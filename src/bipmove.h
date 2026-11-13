@@ -204,6 +204,10 @@ int bipmove_move_pill(bipmove_bsp_t *b, const float position[3], const float vel
  * (t = depth) or 0. Feature query radius = height / 2 + query_distance + width (collision_fix_pill's). */
 int bipmove_test_point(bipmove_bsp_t *b, const float point[3], float height, float width, float query_distance, bipmove_hit_t *deepest);
 
+/* collision_features_test_point over the features of the given object parts ALONE (no structure, no gather): the pill against one object, as biped_fix_position
+ * tests the biped against the vehicle it left (units/bipeds.c:1331-1353). Same query radius as bipmove_test_point with query_distance 0. Returns 1 and fills hit (t = depth) or 0. */
+int bipmove_parts_test_point(const bipmove_object_t *objs, int count, const float point[3], float height, float width, bipmove_hit_t *deepest);
+
 /* collision_fix_pill (collisions.c:993, structure only): the nearest of 17 offsets at `distance` where the pill is free and rests on
  * a floor steeper than 40 degrees from vertical, else a fallback. Returns 1 when new_position was set. */
 int bipmove_fix_pill(bipmove_bsp_t *b, const float old_position[3], float distance, float height, float width, float new_position[3]);

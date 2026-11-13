@@ -155,6 +155,7 @@ typedef struct { float seat[3]; int vi; int relaxed; float centre[3]; } vehicle_
 static struct { uint32_t type_count; float *reach; } vehicle_coll;   /* level.c vehcoll_t: no hulls in this harness */
 static int vehicle_hull_solid(unsigned type) { (void)type; return 0; }   /* VEHICLES B: no hulls in this harness (tests/test_vehcoll.py) */
 static int vehicle_hull_inside(int vi, const float p[3]) { (void)vi; (void)p; return 0; }
+static int vehicle_hull_pill(int vi, const float base[3]) { (void)vi; (void)base; return 0; }   /* #284: no hulls here (tests/exit_spot_test.c runs the real one) */
 static int vehcoll_trace(const void *vc, const vehicles_t *vs, const vehicle_defs_t *defs, const float a[3], const float b[3], float radius, int ignore, uint64_t skip, coll_trace_t *t) {
     (void)vc; (void)vs; (void)defs; (void)a; (void)b; (void)radius; (void)ignore; (void)skip; t->fraction = 1.0f; return 0; }   /* #284: no hulls (vehicle_hull_solid 0 returns first) */
 static uint8_t vehicle_left_now;   /* #284: level.c's, beside vehicle_player_leave */

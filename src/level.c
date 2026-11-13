@@ -9919,6 +9919,7 @@ static int vehicle_objects_gather(const float center[3], float radius, int ignor
 typedef struct { float seat[3]; int vi; int relaxed; float centre[3]; } vehicle_exit_ctx_t;   /* vehicle_exit_fit's ctx: the seat's world position, the vehicle slot, the pass (0 the ray from the seat, 1 from the bounding centre, 2 none), the bounding centre */
 static int vehicle_hull_solid(unsigned type) { return type < vehicle_coll.type_count && vehicle_coll.types[type].part_count; }
 static int vehicle_hull_inside(int vi, const float p[3]) { return vehcoll_point_inside(&vehicle_coll, &vehicles, &vehicle_defs, vi, p); }
+static int vehicle_hull_pill(int vi, const float base[3]) { return vehcoll_pill_inside(&vehicle_coll, &vehicles, &vehicle_defs, vi, base, COLL_HEAD, COLL_RADIUS); }   /* #284: the mover's test */
 
 /* The vehicle a walking actor does not collide with: the one it walks to board (the port's boarding walk ends at the floor under the seat marker, inside the hull; OpenCE
  * walks to the entry point beside it, action_vehicle_find_destination) or sits in. VEHCOLL_IGNORE_BASE + slot, -1 none. */
@@ -37115,6 +37116,7 @@ static int vehicle_exit_fit(void *ctx, const float p[3], float feet[3]) {
     const float head[3] = { pos[0], pos[1], pos[2] + COLL_HEAD };
     if (vehicle_hull_inside(c->vi, pos) || vehicle_hull_inside(c->vi, head)) return 0;
     if (vehicle_exit_sphere_touches(c, pos) || vehicle_exit_sphere_touches(c, head)) return 0;
+    if (vehicle_hull_pill(c->vi, pos)) return 0;   /* #284 (her b40 boot 2026-11-13, after 5e1c104f): the radial sweep misses a fender or a wheel arch beside the spot; the mover's own feature test does not */
     memcpy(feet, pos, 12);
     return 1;
 }

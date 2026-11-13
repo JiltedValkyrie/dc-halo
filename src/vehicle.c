@@ -2565,6 +2565,7 @@ static __attribute__((noinline)) void path_eval(const vehicle_defs_t *d, vehicle
 
 int vehicle_record_play(vehicles_t *vs, const vehicle_defs_t *d, int vi, int recording, int mode) {
     if (vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created) return 0;
+    if (vs->v[vi].flags & VEH_F_DEAD) return 0;          /* #297: a wreck has no seat power (damage.c:1362 object_deplete_body); a later command list fell through to its baked path and the shot-down a30 Banshee flew on */
     vehicle_t *v = &vs->v[vi];
     const dcvh_placement_t *pl = &d->placements[v->placement];
     if (recording >= VEHICLE_FIGHTER_LIST_BASE && vehicle_fighter_command(vs, d, vi, recording - VEHICLE_FIGHTER_LIST_BASE)) {
@@ -2604,7 +2605,7 @@ void vehicle_record_head_start(vehicles_t *vs, const vehicle_defs_t *d, int vi, 
 
 void vehicle_set_hover(vehicles_t *vs, int vi, int on) {
     if (vi < 0 || vi >= VEHICLE_MAX || !vs->v[vi].created) return;
-    if (on) vs->v[vi].flags |= VEH_F_HOVER; else vs->v[vi].flags &= ~VEH_F_HOVER;
+    if (on && !(vs->v[vi].flags & VEH_F_DEAD)) vs->v[vi].flags |= VEH_F_HOVER; else vs->v[vi].flags &= ~VEH_F_HOVER;   /* #297: no hold on a wreck (it would freeze in the air) */
 }
 
 int vehicle_recording_time(const vehicles_t *vs, const vehicle_defs_t *d, int vi) {

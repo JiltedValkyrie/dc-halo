@@ -197,6 +197,14 @@ int vehcoll_trace(const vehcoll_t *vc, const vehicles_t *vs, const vehicle_defs_
     return t->fraction < 1.0f;
 }
 
+int vehcoll_pill_inside(const vehcoll_t *vc, const vehicles_t *vs, const vehicle_defs_t *defs, int vi, const float base[3], float height, float radius) {
+    if (!vc || !vc->part_count || !vs || !defs || vi < 0 || vi >= VEHICLE_MAX) return 0;
+    bipmove_object_t o[BIPMOVE_MAX_OBJECT_PARTS];
+    const int n = gather_one(vc, &vs->v[vi], defs, shz_vec3_init(base[0], base[1], base[2] + height * 0.5f), height * 0.5f + radius + 0.1f, o, 0, BIPMOVE_MAX_OBJECT_PARTS);
+    bipmove_hit_t deep;
+    return n > 0 && bipmove_parts_test_point(o, n, base, height, radius, &deep) && deep.t > 0.001f;
+}
+
 int vehcoll_point_inside(const vehcoll_t *vc, const vehicles_t *vs, const vehicle_defs_t *defs, int vi, const float point[3]) {
     if (!vc || !vc->part_count || !vs || !defs || vi < 0 || vi >= VEHICLE_MAX) return 0;
     bipmove_object_t o[8];

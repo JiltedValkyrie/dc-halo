@@ -53,4 +53,8 @@ int vehcoll_gather(const vehcoll_t *vc, const vehicles_t *vs, const vehicle_defs
 int vehcoll_trace(const vehcoll_t *vc, const vehicles_t *vs, const vehicle_defs_t *defs, const float a[3], const float b[3], float radius, int ignore, uint64_t skip,
                   coll_trace_t *t);
 int vehcoll_point_inside(const vehcoll_t *vc, const vehicles_t *vs, const vehicle_defs_t *defs, int vi, const float point[3]);
+/* #284: 1 when a biped pill (base = the lower sphere's centre, the upper one `height` higher, `radius`) is in vehicle vi's hull deeper than 0.001 wu, by the mover's own
+ * feature test (bipmove_parts_test_point over vi's parts only): a pill the point and sphere tests pass but that the mover finds in a part can walk nowhere. 0 for a vehicle
+ * that is not solid. */
+int vehcoll_pill_inside(const vehcoll_t *vc, const vehicles_t *vs, const vehicle_defs_t *defs, int vi, const float base[3], float height, float radius);
 #endif
