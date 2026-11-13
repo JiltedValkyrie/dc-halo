@@ -1748,6 +1748,12 @@ def cmd_gui(args):
         print(error, file=sys.stderr)
         return 2
     here = Path(__file__).resolve().parent
+    quiet = ROOT / "tools" / "quiet_proc.py"   # #322: pythonw has no console: every console child (a Build's powershell, python, git, ...) would flash its own window and take the focus
+    if quiet.is_file() and not GUI_HIDDEN:   # (tests build the window hidden and must not patch their own process)
+        spec = importlib.util.spec_from_file_location("dce_quiet_proc", quiet)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.install()
 
     def sibling(name):
         spec = importlib.util.spec_from_file_location("launcher_" + name, here / (name + ".py"))
