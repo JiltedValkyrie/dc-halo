@@ -316,7 +316,7 @@ Campaign heap at every map end load: minus the same 0.5-0.9 KB (text). VRAM 0, A
 inits both from zero). VMU 0 bytes (HALOCFG 334 B read again on the MP boot).
 
 Cost at the row (transient, not resident): one heap block of MP.BIN size (2,116.7 KB today), only between A on the row and the jump. Heap at the menu MEASURED:
-b12 free 7,224 / 7,384 KB at every menu (docs/plans/RESOURCE_AUDIT_b12.md); worst `largest` measured 3,576 KB (G1, the fragmented menu after the a10
+b12 free 7,224 / 7,384 KB at every menu (docs/archive/build/RESOURCE_AUDIT_b12.md); worst `largest` measured 3,576 KB (G1, the fragmented menu after the a10
 tunnel reload, PERF_NOTES `HEAPFRAG menu buffers: free 11452 KB, largest 3576 KB`). So even the worst measured menu has 1,459 KB over today's image. HYPOTHESIS
 until the row prints it for the b-image that ships.
 
