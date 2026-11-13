@@ -24,7 +24,7 @@ class ConvertOneTests(unittest.TestCase):
             calls.append([str(a) for a in args])
             target = Path(args[-1])
             if args[0] == "ffmpeg":
-                target.write_bytes(bytes(44) + struct.pack("<h", 1) * pcm_samples)   # the decoded PCM (a 44 byte WAV header, then samples)
+                target.write_bytes(bytes(36) + b"data" + struct.pack("<I", 2 * pcm_samples) + struct.pack("<h", 1) * pcm_samples)   # the decoded PCM (a 44 byte WAV header ending in its data chunk, as ffmpeg -fflags +bitexact writes it; convert_audio.even_wav reads it)
             else:
                 target.write_bytes(b"\x00" * 16)                                       # the encoded ADPCM
             return mock.Mock(returncode=0)

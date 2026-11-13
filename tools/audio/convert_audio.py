@@ -101,6 +101,17 @@ def ima_wav(raw, rate, channels):
             + fmt + b"data" + struct.pack("<I", len(raw)) + raw), len(raw) // align * 64
 
 
+def even_wav(wav, channels):
+    """The 44-byte header PCM16 wav with one silent frame more when its frame count is odd (else unchanged). KOS utils/wav2adpcm pcm2adpcm
+    writes a byte every second sample: an odd last sample is never written and that byte is uninitialised memory, a different byte every bake
+    (MEASURED 2026-11-13: a30 aivox.bin, 618 clips, each its last byte). Mono keeps its size: the byte is the last sample and a silent one."""
+    assert wav[36:40] == b"data", "even_wav: not a 44-byte header PCM wav"
+    if (len(wav) - 44) // (2 * channels) % 2 == 0:
+        return wav
+    pad = b"\0" * (2 * channels)
+    return wav[:4] + struct.pack("<I", struct.unpack_from("<I", wav, 4)[0] + len(pad)) + wav[8:40] + struct.pack("<I", struct.unpack_from("<I", wav, 40)[0] + len(pad)) + wav[44:] + pad
+
+
 def convert_one(job, ffmpeg, wav2adpcm, tmp, soxr=True):
     """job: (key, raw, compression, rate, source channels, max rate[, output channels]). An output of one channel from a stereo source is ffmpeg's L+R downmix."""
     key, raw, comp, rate, channels, max_rate, *extra = job
@@ -117,10 +128,12 @@ def convert_one(job, ffmpeg, wav2adpcm, tmp, soxr=True):
     subprocess.run([*args, *disc_profile.resample_args(out_rate, rate, soxr), "-ac", str(out_channels), "-c:a", "pcm_s16le",
                     "-fflags", "+bitexact", "-flags:a", "+bitexact", str(pcm)], check=True)
     flags = ["-n", "-i", "-t"] if out_channels == 2 else ["-n", "-t"]
+    wav = pcm.read_bytes()
+    pcm_samples = array.array("h")
+    pcm_samples.frombytes(wav[44:])
+    pcm.write_bytes(even_wav(wav, out_channels))   # an odd count: one silent sample, so the encoder writes every byte (reproducible bakes)
     subprocess.run([wav2adpcm, *flags, str(pcm), str(out)], check=True, capture_output=True)
     data = out.read_bytes()
-    pcm_samples = array.array("h")
-    pcm_samples.frombytes(pcm.read_bytes()[44:])
     samples = len(pcm_samples) // out_channels
     rms = math.sqrt(sum(x * x for x in pcm_samples) / max(1, len(pcm_samples)))
     peak = max((abs(x) for x in pcm_samples), default=0)
