@@ -4904,6 +4904,66 @@ class MainWindow(QMainWindow):
         self.say(f"{e.label} moved to {spot[0]:g} {spot[1]:g} {spot[2]:g} (was {was[0]:g} {was[1]:g} {was[2]:g}; Edit > Edit skull place types it back)")
         return spot
 
+    def _bsp_name_of(self, e):
+        """The BSP an entity stands in: its own, or the cutscene scene's."""
+        if getattr(e, "bsp_name", None):
+            return e.bsp_name
+        sc = self.state.scene
+        names = self.catalog.bsp_names if self.catalog is not None else []
+        return names[sc.bsp] if sc is not None and sc.bsp is not None and 0 <= sc.bsp < len(names) else None
+
+    def _view_tris(self):
+        """Triangles the 3D view shows now (viewstats ESTIMATE, the overlay's number) or None when there is no view yet."""
+        try:
+            self._vp("set_entities", self.state.entities())
+            return int(self.viewport.renderer.view_cost(self.viewport.camera).tris)
+        except Exception:   # noqa: BLE001 - a readout, never a reason to fail a move
+            return None
+
+    def move_actor_here(self, ray):
+        """Right click the level > Move actor here (#320): the selected actor goes to the collision surface under the cursor, keeping its height above the floor and its facing.
+        Stored as the profile offset (tools/mapeditor/movehere.py says how); Details > MOVE shows it, Reset puts it back. Problems at the spot go to Budget & Issues as warnings."""
+        from . import movehere as MH
+        s = self.state
+        if ray is None or len(s.selection) != 1:
+            self.say("Select one actor, then right click the level where it should stand.")
+            return None
+        key = s.selection[0]
+        e = s.lookup(key)
+        why = s._offset_skip(e) if e is not None else "unknown item"
+        if why:
+            self.say(why)
+            return None
+        name = self._bsp_name_of(e)
+        path = self.catalog.paths.file(f"bsp/{name}.dcc") if name else None
+        if path is None or not path.is_file():
+            self.say(f"No collision for {name or 'this scene'} (bsp/{name}.dcc is not built): Move actor here needs it.")
+            return None
+        import arena_bake
+        spot = MH.spot_from_ray(arena_bake.Coll(path), ray[0], ray[1], e.position)
+        if spot is None:
+            self.say("The cursor is not over the level surface (the actor stays).")
+            return None
+        before = self._view_tris()
+        old = tuple(e.position)
+        spot.checks = spot.checks + MH.data_checks(s.entities(), e, spot.point)     # AI spawns: player starts and trigger volumes from the scenario data
+        if e.source == "gameplay":
+            coll = arena_bake.Coll(path)
+            spot.checks = spot.checks + MH.nav_check(coll, MH.leaf_clusters(self.catalog.paths.file(f"bsp/{name}.dcv")), spot.point)
+        r = s.move_actor_to(key, spot.point, spot.checks)
+        if not r.changed:
+            self.say(r.skipped[0][1] if r.skipped else "Nothing moved.")
+            return None
+        after = self._view_tris()
+        moved = math.dist(old, spot.point)
+        tris = "" if before is None or after is None else f" View {before:,} -> {after:,} triangles (estimate)."
+        warn = f" {len(spot.checks)} warning(s) in Budget & Issues." if spot.checks else ""
+        if e.source == "gameplay":
+            warn += " Rebake the map: the game starts it there only after a rebake."
+        self.say(f"{e.label} moved {moved:.1f} wu.{tris}{warn} Details > MOVE > Reset puts it back.", 15000)
+        self._refresh_panels()
+        return spot
+
     def edit_skull(self):
         """Edit > Edit skull place: 'x y z [bsp]' of the selected skull place, validated and saved through tools/mapeditor/skulls.py
         (skull_places.json, then the generated src/skull_places.h); the other gameplay markers stay read-only."""
@@ -5287,6 +5347,8 @@ class MainWindow(QMainWindow):
             if ray is not None:   # only a right click in the view has a point on the floor
                 m.addAction("Move skull here (to the floor under the cursor)", self.slot(self.move_skull_here, ray))
             m.addAction(self.a_skull)
+        elif len(keys) == 1 and getattr(self.viewport, "last_context_ray", None) is not None and (e0 := s.lookup(keys[0])) is not None and s._offset_skip(e0) is None:
+            m.addAction("Move actor here (to the surface under the cursor)", self.slot(self.move_actor_here, self.viewport.last_context_ray))
         m.addSeparator()
         show = m.addMenu("Show as")
         for a in (self.a_model, self.a_card, self.a_default):

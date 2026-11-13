@@ -77,7 +77,11 @@ NEVER_PLACED_TEXT = "OpenCE never places this object (not automatic, no script c
 NOT_IN_CAMPAIGN_TEXT = "no effect in the campaign (the campaign never loads this kind of row)"
 OFFSET_DEVICE_TEXT = "Can't move: doors and switches bind to their place and the mission script addresses them by name."
 OFFSET_NAMED_TEXT = "Can't move: the mission script finds this object by its name and place."
-OFFSET_NOTE = {("cutscene",): "Moves it in cutscenes only. Anything attached to it moves with it.",
+OFFSET_NOTE = {("gameplay",): "Moves where the AI spawn starts (the game rebuilds with it). Its patrol route and facing stay.",
+               ("cutscene", "gameplay"): "Cutscene people move in cutscenes only; an AI spawn moves where it starts in the game.",
+               ("gameplay", "placement"): "Level objects move everywhere; an AI spawn moves where it starts (its patrol route stays).",
+               ("cutscene", "gameplay", "placement"): "Cutscene people move in cutscenes only; level objects and AI spawns move in the game too.",
+               ("cutscene",): "Moves it in cutscenes only. Anything attached to it moves with it.",
                ("placement",): "Moves it everywhere, in the game and in cutscenes. Doors, switches and objects the mission script names can't be moved.",
                ("cutscene", "placement"): "Cutscene people move in cutscenes only; level objects move in the game too."}
 HIDDEN_TEXT = {"cutscene": "Hidden in cutscene: it still moves, talks and carries what is attached to it, but is not drawn.",
@@ -603,6 +607,8 @@ class EditorState:
         self.ctx_generation = 0
         self._undo, self._redo = [], []
         self._card_cache = {}
+        self._rebake_cache = None
+        self.move_checks = {}            # key -> (offset, [(code, text)]): what Move actor here found at the spot (#320)
         self._cam_cache = None
         self._issue_cache = None
         self._pinned_cache = None
@@ -961,6 +967,10 @@ class EditorState:
         e.draw_off = bool(row.get("draw_off")) if row and e.source == "placement" else False
         if e.source == "placement" and not e.cutscene_hidden:
             e.cutscene_hidden = any(self._row(k).get("cutscene_hidden") for k in self.cutscene_twins(e))
+        if row and e.source == "gameplay" and e.marker is not None and e.marker.spawn_id is not None:
+            e.offset = cp.row_offset(row)[0]
+            if any(e.offset):     # an AI spawn: the start moves, its patrol points and facing stay (convert_campaign.apply_spawn_offsets)
+                e.position = tuple(float(p) + d for p, d in zip(e.position, e.offset))
         if row and e.source != "gameplay":
             e.offset, e.yaw_offset = cp.row_offset(row)
             if any(e.offset) or e.yaw_offset:     # the drawn pose, as src/level.c adds it; the unresolved entity keeps the scenario pose
@@ -1362,9 +1372,12 @@ class EditorState:
         self._apply_changes(label, changes)
         return result
 
-    def _spawn_row(self, mk, before, *, disabled=KEEP, model=KEEP, model_name="", lod=KEEP):
-        """The profile `spawns` row of an AI spawn marker (None when it neither disables, re-models nor pins the LOD of
+    def _spawn_row(self, mk, before, *, disabled=KEEP, model=KEEP, model_name="", lod=KEEP, offset=KEEP):
+        """The profile `spawns` row of an AI spawn marker (None when it neither disables, re-models, pins the LOD of nor moves
         the spawn); fields not named keep what `before` holds."""
+        if offset is KEEP:
+            offset = (before or {}).get("offset")
+        offset = cp.normalize_offset(offset)
         if disabled is KEEP:
             disabled = bool((before or {}).get("disabled"))
         if model is KEEP:
@@ -1372,7 +1385,7 @@ class EditorState:
             model_name = (before or {}).get("model_name", "")
         if lod is KEEP:
             lod = _row_lod(before)
-        if not disabled and model is None and lod is None:
+        if not disabled and model is None and lod is None and offset is None:
             return None
         row = {"id": int(mk.spawn_id), "encounter": mk.encounter, "squad": mk.squad}
         if model is not None:
@@ -1383,6 +1396,8 @@ class EditorState:
             row["disabled"] = True
         if lod is not None:
             row["lod"] = lod
+        if offset is not None:
+            row["offset"] = offset
         return row
 
     def set_model(self, keys, model_tag) -> OpResult:
@@ -1788,7 +1803,9 @@ class EditorState:
         if e is None:
             return "unknown item"
         if e.source == "gameplay":
-            return "gameplay markers (AI spawns, spawn points) are not moved here"
+            if e.marker is None or e.marker.spawn_id is None:
+                return "only AI spawns move here (not triggers, events, doors or starts)"
+            return "removed from the game: nothing to move" if e.disabled else None
         if e.source == "cutscene":
             return None
         if e.disabled:
@@ -1844,7 +1861,12 @@ class EditorState:
             move = [h if w is KEEP else w for h, w in zip(held, wanted)]
             rep = cp.normalize_representation((before or {}).get("representation"))
             kwargs = dict(offset=move, yaw_offset=cp.row_offset(before)[1] if turn is KEEP else turn)
-            if e.source == "cutscene":
+            if e.source == "gameplay":
+                if turn is not KEEP and turn:
+                    result.skipped.append((key, "an AI spawn keeps its facing: it cannot be turned here"))
+                    continue
+                after = self._spawn_row(e.marker, before, offset=move)
+            elif e.source == "cutscene":
                 after = self._make_row(key, rep, (before or {}).get("model_tag"), (before or {}).get("variant"), before, **kwargs)
             else:
                 after = self._make_row(key, rep, None, None, before, **kwargs)
@@ -1855,6 +1877,56 @@ class EditorState:
             result.changed.append(key)
         self._apply_changes(result.label, changes, coalesce="offset:" + ",".join(sorted(changes)))
         return result
+
+    def move_actor_to(self, key, point, checks=()) -> OpResult:
+        """#320 Move actor here: put one actor / placement at the world `point` (its origin) by changing its profile offset to old offset + the shift (the cap is cp.OFFSET_MAX per axis:
+        past it the move is refused with the reason). `checks` = [(code, text)] problems found at the spot (movehere.check_spot); they show as warnings in Budget & Issues
+        while the offset stays what this move made it. Facing is not touched. One undo step."""
+        result = OpResult("Move")
+        e = self.lookup(key)
+        why = self._offset_skip(e)
+        if why:
+            result.skipped.append((key, why))
+            return result
+        held = cp.row_offset(self._row_copy(key))[0]
+        want = [round(h + float(point[i]) - float(e.position[i]), 1) for i, h in enumerate(held)]
+        inner = self.set_offset([key], *want)
+        result.changed, result.skipped = inner.changed, inner.skipped
+        if inner.changed or (inner.skipped and inner.skipped[0][1] == "already there"):
+            self.move_checks[key] = (tuple(want), list(checks))
+        return result
+
+    def rebake_warnings(self) -> list:
+        """#320 D2: an AI spawn whose profile offset is not the one the package was baked with (runtime_audit.json `offset`, none = 0): the editor draws the new start, the package still holds
+        the old one (a profile change without a rebake, or a bake older than the offset field), so the game would start it elsewhere until the map is rebaked."""
+        token = (self.revision, self.ctx_generation)
+        if self._rebake_cache is not None and self._rebake_cache[0] == token:
+            return self._rebake_cache[1]
+        out = []
+        wanted = {r["id"] for r in self.profile.get("spawns", []) if isinstance(r, dict) and isinstance(r.get("id"), int) and r.get("offset")}
+        for e in self.entities():
+            mk = e.marker if e.source == "gameplay" else None
+            if mk is None or mk.spawn_id is None or not (e.key in {f"gp:spawn:{i}" for i in wanted} or any(mk.baked_offset)):
+                continue
+            now = tuple(round(v, 1) for v in cp.row_offset(self._row(e.key))[0])
+            baked = tuple(round(v, 1) for v in mk.baked_offset)
+            if now != baked:
+                out.append(cp.Issue(cp.WARNING, "spawn_rebake_needed", f"{self.describe(e.key)}: rebake needed. The editor shows the start moved by {now[0]:g}, {now[1]:g}, {now[2]:g} wu, "
+                                    f"the built package holds {baked[0]:g}, {baked[1]:g}, {baked[2]:g}: the game starts it elsewhere until the map is rebaked.", [e.key]))
+        self._rebake_cache = (token, out)
+        return out
+
+    def move_warnings(self) -> list:
+        """The warnings of the last Move actor here for every actor still at the offset that move made (an undo, a Reset or a nudge drops them)."""
+        out = []
+        for key, (offset, checks) in list(self.move_checks.items()):
+            e = self.lookup(key)
+            now = cp.row_offset(self._row_copy(key))[0] if e is not None else None
+            if now is None or tuple(round(v, 1) for v in now) != tuple(offset):
+                self.move_checks.pop(key, None)
+                continue
+            out.extend(cp.Issue(cp.WARNING, code, f"{self.describe(key)}: {text}", [key]) for code, text in checks)
+        return out
 
     def set_halo(self, keys, brightness=KEEP, size=KEEP, feather=KEEP, depth=KEEP, hue=KEEP, x=KEEP, y=KEEP, z=KEEP,
                  top=KEEP) -> OpResult:
@@ -2510,7 +2582,8 @@ class EditorState:
             except Exception as error:   # noqa: BLE001 - e.g. an asset file vanished while the editor was open
                 found = [cp.Issue(cp.ERROR, "check_failed", f"The profile check could not run: {error}", [])]
             self._issue_cache = ((self.revision, self.ctx_generation), found, None)
-        return self._issue_cache[1]
+        extra = self.move_warnings() + self.rebake_warnings()
+        return self._issue_cache[1] + extra if extra else self._issue_cache[1]
 
     def budget(self) -> dict:
         self.issues()

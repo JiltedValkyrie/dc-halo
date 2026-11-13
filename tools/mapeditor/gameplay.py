@@ -77,6 +77,7 @@ class Marker:
     encounter: str = ""
     squad: str = ""
     switch: "tuple | None" = None         # (source bsp, destination bsp) for a BSP-switch volume
+    baked_offset: tuple = (0.0, 0.0, 0.0)  # an AI spawn: the offset the package was last baked with (runtime_audit.json `offset`); the rebake check compares it with the profile's
 
 
 def cstr(raw) -> str:
@@ -139,6 +140,11 @@ def build_entities(package, audit, inventory, bsp_names, bsps_of_point, model_na
         wps = rest[:24]
         flags = rest[24] if len(rest) > 24 else 0
         entry = manifest[sid] if sid < len(manifest) else {}
+        baked_offset = (0.0, 0.0, 0.0)
+        baked = entry.get("offset")     # #320 D2: the package holds the MOVED start; the scenario position is that minus what the last bake added (State.resolve adds the profile's live offset)
+        if isinstance(baked, (list, tuple)) and len(baked) == 3:
+            x, y, z = x - float(baked[0]), y - float(baked[1]), z - float(baked[2])
+            baked_offset = tuple(float(v) for v in baked)
         enc = entry.get("encounter") or (encounters[ei]["name"] if ei < len(encounters) else f"encounter {ei}")
         squads = encounters[ei].get("squads", []) if ei < len(encounters) else []
         squad = entry.get("squad") or (squads[si]["name"] if si < len(squads) else f"squad {si}")
@@ -157,7 +163,7 @@ def build_entities(package, audit, inventory, bsp_names, bsps_of_point, model_na
         if baked_lod in (1, 2):
             details.append(("Baked LOD", "High" if baked_lod == 1 else "Low"))
         marker = Marker("encounters", (enc, squad), details, "SPAWN", COLOR.get(fac, COLOR["neutral"]), points=points,
-                        bsps=(int(bsp),), spawn_id=int(sid), encounter=enc, squad=squad)
+                        bsps=(int(bsp),), spawn_id=int(sid), encounter=enc, squad=squad, baked_offset=baked_offset)
         spawn_pos[sid] = ((x, y, z), int(bsp))
         out.append(make(f"gp:spawn:{sid}", "spawn", f"{unit}  {enc}/{squad} #{sid}", (x, y, z), (yaw, 0.0, 0.0), marker,
                         model_tag=int(model) if model != NONE else None, model_name=model_names.get(model, entry.get("unit", ""))))

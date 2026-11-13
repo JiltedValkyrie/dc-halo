@@ -2807,6 +2807,39 @@ def spawn_model_overrides(profile):
             if isinstance(r, dict) and isinstance(r.get("id"), int) and r.get("model_tag") is not None}
 
 
+def spawn_offsets(profile):
+    """{spawn id: (dx, dy, dz) wu} the dce-map-editor profile moves an AI spawn by (schema 3 `spawns` rows with `offset`, #320 D2; cutscene_profiles.row_offset, at most OFFSET_MAX per axis)."""
+    if not profile:
+        return {}
+    import cutscene_profiles as cp
+    out = {}
+    for r in profile.get("spawns", []):
+        if isinstance(r, dict) and isinstance(r.get("id"), int):
+            off = cp.row_offset(r)[0]
+            if any(off):
+                out[int(r["id"])] = tuple(float(v) for v in off)
+    return out
+
+
+def apply_spawn_offsets(spawns, manifest, offsets):
+    """Move the spawn rows (SPAWN_ROW bytes, in id order) by `offsets` {id: (dx, dy, dz)}: ONLY the starting position gets the shift. The waypoints stay: the row's 8 waypoints and the starting
+    location's command list (ai.bin, shared by other spawns, started by ai.c) are the same go-to points and the list keeps the scenario's, so the moved actor starts elsewhere and walks the
+    ORIGINAL route (Senior, src check). The facing, BSP, flags and every other field stay. The manifest entry records {"offset": [...]} so the editor can recover the scenario position from the baked package. An id past the rows is ignored
+    (the editor's staleness check names it). Returns the number of rows moved. DEPARTURE (her request, authoring tool): OpenCE places the actor at the scenario's starting location
+    (ai/encounters.c encounter_get_actor_starting_location); the row is the port's copy of that location, so the shift is a bake-time edit and the runtime reads the row as it always did."""
+    moved = 0
+    for sid, off in offsets.items():
+        if not 0 <= sid < len(spawns):
+            continue
+        r = list(struct.unpack(SPAWN_ROW, spawns[sid]))
+        for k in range(3):
+            r[9 + k] += off[k]
+        spawns[sid] = struct.pack(SPAWN_ROW, *r)
+        manifest[sid]["offset"] = [round(v, 3) for v in off]
+        moved += 1
+    return moved
+
+
 def group_rows(inv):
     """Scenario device groups, index = scenario index (runtime group i == scenario group i, devices.c create_initial_device_groups)."""
     groups = inv["device groups"]
@@ -3305,6 +3338,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
                                   *nb["row"]["position"], nb["row"]["rotation"][0], 0, *([0.0] * 24), (index + 1) << SPAWN_NAMED_SHIFT))
         spawn_manifest.append({"id": sid, "encounter": encounter["name"], "squad": squad["name"], "unit": pack.tags[unit].path, "model": model, "bsp": bsp, "disabled": False,
                                "model_original": model, "named": nb["object"]})
+    apply_spawn_offsets(spawns, spawn_manifest, spawn_offsets(profile))   # #320 D2: the editor's "Move actor here" on an AI spawn
     if len(spawns) > MAX_SPAWNS: raise ValueError(f"too many spawn records ({len(spawns)} > {MAX_SPAWNS}, src/campaign.h CAMPAIGN_MAX_SPAWNS)")
     if directory.name in DISC1_MAPS and len(spawns) + 24 > DISC1_SPAWNS:   # campaign.h CAMPAIGN_DYNAMIC_SPAWNS runtime rows included: a disc 1 save holds 768 rows
         raise ValueError(f"too many spawn records for a disc 1 map ({len(spawns)} + 24 runtime rows > {DISC1_SPAWNS}, src/campaign.h CAMPAIGN_DISC1_SPAWNS)")
@@ -3602,7 +3636,7 @@ def main(argv=None):
     target, counts, approximations = package(root, profile, module)
     print(f"{target}: {target.stat().st_size:,} bytes, {counts[5]} tracks, {counts[3]} spawns, {counts[4]} devices, "
           f"{len(disabled_spawn_ids(profile))} spawns disabled, {len(spawn_model_overrides(profile))} re-modelled, "
-          f"{len(spawn_lod_overrides(profile))} LOD-pinned by the editor profile")
+          f"{len(spawn_lod_overrides(profile))} LOD-pinned, {len(spawn_offsets(profile))} moved by the editor profile")
     print(f"{approximations} explicit approximations in campaign/runtime_audit.json")
 
 
