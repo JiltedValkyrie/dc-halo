@@ -1,0 +1,15 @@
+newmtl marine_body
+Kd 0.8 0.8 0.8
+map_Kd marine_body_2089.png
+
+newmtl face_marcus
+Kd 0.8 0.8 0.8
+map_Kd face_marcus_364.png
+
+newmtl marine_body
+Kd 0.8 0.8 0.8
+map_Kd marine_body_2089.png
+
+newmtl marine_body
+Kd 0.8 0.8 0.8
+map_Kd marine_body_2089.png

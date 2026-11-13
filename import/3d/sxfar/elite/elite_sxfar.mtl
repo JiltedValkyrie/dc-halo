@@ -1,0 +1,15 @@
+newmtl elite_arms
+Kd 0.8 0.8 0.8
+map_Kd elite_arms_2295.png
+
+newmtl elite_head
+Kd 0.8 0.8 0.8
+map_Kd elite_head_2301.png
+
+newmtl elite_legs
+Kd 0.8 0.8 0.8
+map_Kd elite_legs_2298.png
+
+newmtl elite_torso
+Kd 0.8 0.8 0.8
+map_Kd elite_torso_2290.png

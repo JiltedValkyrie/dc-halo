@@ -1,0 +1,11 @@
+newmtl grunt_arms_and_legs
+Kd 0.8 0.8 0.8
+map_Kd grunt_arms_and_legs_2160.png
+
+newmtl grunt_torso
+Kd 0.8 0.8 0.8
+map_Kd grunt_torso_2156.png
+
+newmtl grunt_head_and_back
+Kd 0.8 0.8 0.8
+map_Kd grunt_head_and_back_2154.png
