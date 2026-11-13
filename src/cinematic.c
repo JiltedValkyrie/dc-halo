@@ -21,6 +21,8 @@ enum { OP_BSP = 1, OP_CAMERA, OP_CREATE, OP_DESTROY, OP_MOVE, OP_SCALE,
        OP_OFFSET = 26,  /* dce-map-editor 'Offset': aux 1, value[0..2] world units added to the drawn position, value[3] radians added to
                          * the drawn yaw (level.c cinematic_models, after the floor snap). OpenCE draws the object where the scenario /
                          * recording says; a Dreamcast departure for an actor that sits in a bad spot. CREATE resets it */
+       OP_LIGHTS = 45,  /* #318 dce-map-editor 'Dynamic lights': aux 1 = this actor takes no dynamic point light (level.c placement_t.no_dynlight; OpenCE lights every object,
+                         * object_lights.c lights_prepare_for_object_dynamic: a Dreamcast frame time departure the user picks per actor). CREATE resets it */
        OP_FIRE_SOUND = 44, /* #58: a recorded unit holds its primary trigger: arg the held weapon's fire sound, aux the shooter, value[0] the run's ticks, value[1] the shot period (CINEMATIC_FIRE_SOUND) */
        OP_SCREEN_FX = 43, /* hs cinematic_screen_effect_*: arg 0 start (aux 1 = clear the tint), 1 stop, 2 set_filter (value[0..3] light lo hi, desaturation lo hi, value[4] additive 1,
                          * value[5] seconds), 3 set_filter_desaturation_tint (value[0..2]), 4 set_video (aux the overbright 0 none 1 2x 2 4x, value[0] the noise 0..1); cinematic_frame_t.screen_light / screen_desat / screen_tint / screen_video. Convolution is not compiled */
@@ -408,7 +410,7 @@ size_t cinematic_mesh_model_tags(unsigned scene, unsigned bsp, uint32_t *out, si
 static int validate_event(const event_t *e) {
     if ((e->op == OP_ATTACH || e->op == OP_DETACH || e->op == OP_VARIANT) && (e->arg >= 65536 || e->aux >= 65536)) return 0;
 
-    if (e->op < OP_BSP || (e->op > OP_MARKER_EFFECT && e->op != OP_FIRST_PERSON && e->op != OP_HERO && e->op != OP_TITLE && e->op != OP_SOUND_CLASS && e->op != OP_EMOTION && e->op != OP_MODEL_TINT && e->op != OP_FIRE && e->op != OP_COUNTDOWN && e->op != OP_SCREEN_FX && e->op != OP_FIRE_SOUND) || e->tick > 108000) return 0;
+    if (e->op < OP_BSP || (e->op > OP_MARKER_EFFECT && e->op != OP_FIRST_PERSON && e->op != OP_HERO && e->op != OP_TITLE && e->op != OP_SOUND_CLASS && e->op != OP_EMOTION && e->op != OP_MODEL_TINT && e->op != OP_FIRE && e->op != OP_COUNTDOWN && e->op != OP_SCREEN_FX && e->op != OP_FIRE_SOUND && e->op != OP_LIGHTS) || e->tick > 108000) return 0;
     if (e->op == OP_FIRE_SOUND && (e->arg >= 65536 || e->aux >= 65536 || !(e->value[0] >= 1.0f && e->value[0] <= 3600.0f) || !(e->value[1] >= 1.0f && e->value[1] <= 60.0f))) return 0;
     if (e->op == OP_COUNTDOWN && (e->arg || e->aux > 2 || !(e->value[0] >= 0.0f && e->value[0] <= 16000000.0f) || !(e->value[1] >= 0.0f && e->value[1] <= 1.0f))) return 0;
     if (e->op == OP_FIRE && (e->arg >= 65536 || e->aux < 1 || e->aux > 3600 || !(e->value[3] >= 0.0f && e->value[3] < 256.0f) || !(e->value[0] > -100000.0f && e->value[0] < 100000.0f) ||
@@ -456,6 +458,7 @@ static int validate_event(const event_t *e) {
     if (e->op == OP_LOD && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;
     if (e->op == OP_HIDE && (e->arg >= 65536 || e->aux != 1)) return 0;
     if (e->op == OP_HERO && (e->arg >= 65536 || e->aux < 1 || e->aux > 2)) return 0;
+    if (e->op == OP_LIGHTS && (e->arg >= 65536 || e->aux != 1)) return 0;
     if (e->op == OP_TITLE && (e->arg >= 65536 || e->aux >= 8192 ||
                               (e->value[6] != 0.0f && (e->value[6] != 1.0f || !(e->value[0] >= 0 && e->value[0] <= 640) || !(e->value[1] >= 0 && e->value[1] <= 480) || (e->value[2] != 0.0f && e->value[2] != 1.0f) ||
                                                        !(e->value[3] >= 0 && e->value[3] <= 600) || !(e->value[4] >= 0 && e->value[4] <= 600) || !(e->value[5] >= 0 && e->value[5] <= 16777215.0f))))) return 0;
@@ -746,7 +749,7 @@ static int apply(const event_t *e) {
         actor->parent_object = UINT32_MAX;
         actor->animation_index = -1; actor->animation_start = 0; actor->animation_end = 0; actor->animation_loops = 0; actor->blend_on = 0; actor->animation_world = 0;
         actor->variant = 0; actor->recording_token = 0; actor->movie_star = 0;
-        actor->representation = 0; actor->lod = 0; actor->hidden = 0; actor->shadow_hero = 0; actor->detach_pending = 0;
+        actor->representation = 0; actor->lod = 0; actor->hidden = 0; actor->shadow_hero = 0; actor->no_dynlight = 0; actor->detach_pending = 0;
         actor->offset[0] = actor->offset[1] = actor->offset[2] = actor->offset[3] = 0;
         actor->path = -1; actor->path_z = -1; actor->locomotion_clip = NULL; actor->locomotion_frame = 0;
         actor->animation_turn = 0; actor->path_turn = 0;
@@ -799,6 +802,10 @@ static int apply(const event_t *e) {
     case OP_HIDE:
         actor = find_actor(e->arg);
         if (actor) actor->hidden = 1;
+        break;
+    case OP_LIGHTS:   /* #318 */
+        actor = find_actor(e->arg);
+        if (actor) actor->no_dynlight = 1;
         break;
     case OP_OFFSET:
         actor = find_actor(e->arg);

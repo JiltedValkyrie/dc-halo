@@ -6617,7 +6617,11 @@ static void shadow_model_flags(model_t *m, const char *name) {
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; uint8_t *melee_blob; uint32_t melee_size; uint8_t *aim_blob; uint32_t aim_size; } graph_t;   /* aim_blob: the DCAI row (the aiming screen bounds per class, anim_aim_find); NULL: no row */
 static void aim_cache_reset(void);
 #define MAX_GRAPHS 48   /* a10 + machine graphs + one first person graph per weapon kind: the largest anims.pak (d40) holds 28 + 5 graphs in all */
-typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero, bot, at_rest, nodraw; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; uint8_t aim_on, aim_moving; uint16_t emotion1; int16_t aim_idle; float aim[3], aim_yaw; uint8_t outpost_pl, ff_terminal, portal_door, card_far; } placement_t;   /* portal_door: this machine covers a doorway portal (portal_doors_build): it keeps MODEL_FAR, not OBJECT DISTANCE */   /* ff_terminal: FIREFIGHT's buy terminal (ff_term): never solid, drawn at FFT_ALPHA */   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; bot: FIREFIGHT's Chief bot slot 1..3 (0 none; firefight_bot_bodies), whose change colour is its armour copy row (ff_slot[bot - 1].row), shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero, bot, at_rest, nodraw; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; uint8_t aim_on, aim_moving; uint16_t emotion1; int16_t aim_idle; uint8_t no_dynlight; float aim[3], aim_yaw; uint8_t outpost_pl, ff_terminal, portal_door, card_far; } placement_t;
+#if defined(__sh__)
+_Static_assert(sizeof(placement_t) == 164, "#318: no_dynlight sits in the padding before aim (placement_t stays 164 B on the SH-4)");
+#endif
+   /* portal_door: this machine covers a doorway portal (portal_doors_build): it keeps MODEL_FAR, not OBJECT DISTANCE */   /* ff_terminal: FIREFIGHT's buy terminal (ff_term): never solid, drawn at FFT_ALPHA */   /* corpse: corpse_pool slot + 1 (M4), 0 none; script_name: named static scenario object (one per .pl row, assign_script_names), script_manual: that object is 'not automatic'; bot: FIREFIGHT's Chief bot slot 1..3 (0 none; firefight_bot_bodies), whose change colour is its armour copy row (ff_slot[bot - 1].row), shadow_hero: the editor's Hero shadow (cinematic OP_HERO, 0 rules / 1 force on / 2 force off), blob_only: the first person Chief's shadow stand-in (player_shadow_enqueue: hidden, never drawn, a round blob and no FAIRY cone), cine_held: a cutscene weapon in a non-hero's hand, drawn as the gameplay held-weapon card (cine_held_card_test, draw_models); an actor placement (actor >= 0) is posed from its gameplay animator, not from anim; vehicle: vehicles.v[] slot + 1 of a gameplay vehicle (P-B3), posed by pose_vehicle; seated: the Chief drawn in a vehicle seat (anim = the seat idle, never the bind pose at range) */
 /* placement_t.lod: the dce-map-editor per-instance LOD choice (0 auto: the character LOD rule; 1 high: never lowered by it; 2 low). */
 enum { PLACEMENT_LOD_AUTO, PLACEMENT_LOD_HIGH, PLACEMENT_LOD_LOW };
 static inline int placement_lod(const placement_t *pl) { return pl->lod <= PLACEMENT_LOD_LOW ? pl->lod : PLACEMENT_LOD_AUTO; }
@@ -6774,7 +6778,11 @@ typedef struct {
     float ray_centre[3], ray_dir[3], hit[3], normal[3], fraction;
     uint8_t ray_valid, ray_hit;
     uint8_t sword;   /* OBJECT LIGHTING ROOM LIGHT: a held sword's light reached it at the last query (sword_reaches): queried again every frame until none does */
+    uint8_t cine_lit;   /* #318 CINE_LIT_*: this frame's cutscene live light pick (cine_lit_mark) and the one its lamp fold was queried with; in the padding (the struct keeps its size) */
 } placement_light_t;
+#if defined(__sh__)
+_Static_assert(sizeof(placement_light_t) == 280, "#318: cine_lit sits in the padding (placement_light_t stays 280 B on the SH-4)");
+#endif
 static placement_light_t gallery_ground_light;   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the one placement's ray result against the floor (shadow_prepare) */
 static placement_light_t *placement_light;
 /* Per placement: its glow disc (dce-map-editor profile `halo`, .pl bytes 32-47, tools/assets/cutscene_profiles.py HALO_STRUCT),
@@ -11559,8 +11567,20 @@ static float chief_knob(int i) { return tuners_live() ? gallery_halo[i] : galler
  * default) does not, it folds the two brightest lamps into the ambient (lamp_glow_object). CHLIT POINT LIGHTS (default OFF, so a release is unchanged; live with the tuners) runs the placed lights as point lights on the
  * CHARACTERS of a baked cutscene or in-level cinematic at ROOM LIGHT: dyn_frame_update builds the frame list, dyn_object_prepare picks for a character only, the lamp fold is skipped for that character, the world's chunks
  * and the swords' / headlights' folds are untouched (dyn_lights_on stays 0). Cost: per vertex of a lit part only while a light reaches him (none: no pass at all). */
-static int cine_point_lights(void) { return object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP && (cinema_mode || cinematic_on) && chief_knob(GH_CH_PTL) > 0.5f; }
-static int cine_point_lights_on(const model_t *m) { return (m->character || m->chief) && cine_point_lights(); }
+/* #318 (her ask 2026-11-12, Lead go for b7): CINE_DYN_LIGHTS 1 makes it the default for every lit OBJECT of a cutscene (characters, vehicles, props), whatever OBJECT LIGHTING says, and lifts the
+ * #294 extension that kept the objects of an in-level cinematic at FULL dark to the lights; the walls keep their rule (SIMPLE: the baked lamps, no BSP light pass). OpenCE lights every object in a
+ * cutscene too (lights_prepare_for_object_dynamic, the F81 trace): this is the faithful look. Halo: DCE DEPARTURES (performance, the SH-4 lights per vertex): the editor's per actor Dynamic lights Off
+ * (OP_LIGHTS, placement_t.no_dynlight) and the budget CINE_LIT_BUDGET (cine_lit_mark); both keep the baked lamp fold instead (lamp_glow_object), as before #318. No turning gel on a cutscene object
+ * (her #294 reason: the sweeping lamps were stressful): dyn_object_prepare. CINE_DYN_LIGHTS 0: the tuning room's CHLIT POINT LIGHTS knob, characters only, as before. */
+#define CINE_DYN_LIGHTS 1
+/* The budget: lit light-vertices a frame (each lit vertex x its object's lights, dyn_part_vertices). ESTIMATE, not booted: the light term ~0.25 us a light-vertex = 1.5 ms,
+ * plus the pass's ~0.15 us a lit vertex: 1.95 ms when every object has 2 lights (3,000 vertices), 2.4 ms with 1 light each (6,000 vertices). Taken nearest first in the
+ * opaque pass's distance order (placement_order); the object that crosses it is still lit whole, the ones after keep the fold. RAM: cine_lv, 4 B. */
+#define CINE_LIT_BUDGET 6000u
+enum { CINE_LIT_PICK = 1, CINE_LIT_FOLDED = 2 };   /* placement_light_t.cine_lit: this frame's pick; the pick the lamp fold was queried with */
+static uint32_t cine_lv;
+static int cine_point_lights(void) { return object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP && (cinema_mode || cinematic_on) && (CINE_DYN_LIGHTS || chief_knob(GH_CH_PTL) > 0.5f); }
+static int cine_light_kind(const model_t *m) { return CINE_DYN_LIGHTS || m->character || m->chief; }
 /* CHFX: REFLECTION X multiplies the Chief's lighting reflection tint ALPHA (draw_env_light[0]): the cutscene mask pass then draws (alpha x X - 0.5) beyond the 0.5 baked into the colour map (x20 0.95 -> 0.78, x30 0.99 -> 0.84,
  * a10 cryo 0.79 -> 0.57, a30 bridge 0.5 -> 0.175 instead of 0.45 / 0.49 / 0.29 / none at X 1), and the visor's reflection pass takes the same alpha. Her approved look from the tuning image (2026-10-31): X 1.35. It is the
  * DEFAULT in every baked cutscene and in the viewer (the slider default); gameplay and the in-level cinematics (x30: F83) keep 1.0 unless the tuners are live (DEBUG INFO). */
@@ -12784,6 +12804,7 @@ static __attribute__((noinline)) void skull_part_vertices(const uint8_t *src, ui
  * no gel (rasterizer_xbox.c :1092-1150). Only lit parts call it (draw_part: not the flat glass, glow or screen colours). */
 static __attribute__((noinline)) void dyn_part_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
     const draw_ctx_t *c = &draw_ctx;
+    if (cinema_mode || cinematic_on) cine_lv += vertex_count * (uint32_t)dyn_obj.count;   /* #318 CINE_LIT_BUDGET */
     const uint32_t alpha = (uint32_t)draw_alpha << 24;
     for (uint32_t i = 0; i < vertex_count; i++) {
         const uint8_t *vb = src + i * 24;
@@ -14157,6 +14178,21 @@ static unsigned model_light_flags(const model_t *m) {
     if (!strcmp(name, "levels\\a10\\devices\\chairs\\chair pod\\chair pod")) return OBJLIGHT_BRIGHTEN;   /* A10 CHAIR POD: the frozen a10 map's one carrier, a separate line (revert = delete it) */
     return 0;
 }
+/* #318: a cutscene object's live light pick for this frame, into placement_light_t.cine_lit (draw_models, before placement_lighting): every lit object of a cutscene unless the
+ * editor turned it off or the frame's budget is spent. The translucent pass keeps the opaque pass's pick (L->frame is this frame's), so both passes agree. */
+static int cine_lit_now(const model_t *m, const placement_t *pl) {
+    return (cinema_mode || cinematic_on) && !pl->no_dynlight && cine_lv < CINE_LIT_BUDGET && cine_light_kind(m) && (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS || cine_point_lights());
+}
+static int cine_lit_of(uint32_t index, const model_t *m, const placement_t *pl) {
+    if (placement_light && index < placement_capacity) return placement_light[index].cine_lit & CINE_LIT_PICK;
+    return cine_lit_now(m, pl);
+}
+static void cine_lit_mark(uint32_t index, const model_t *m, const placement_t *pl, int translucent) {
+    if (!placement_light || index >= placement_capacity) return;
+    placement_light_t *L = &placement_light[index];
+    if (translucent && L->frame == light_frame) return;
+    L->cine_lit = (uint8_t)((L->cine_lit & CINE_LIT_FOLDED) | (cine_lit_now(m, pl) ? CINE_LIT_PICK : 0));
+}
 static const objlight_lighting_t *placement_lighting(uint32_t index, const model_t *m, const placement_t *pl) {
     { const objlight_lighting_t *room = chief_room_lighting(m); if (room) return room; }   /* the CHIEF tuning room's ROOM (the viewer only) */
     if (!light_grid.layer_count || !placement_light || index >= placement_capacity)
@@ -14169,17 +14205,20 @@ static const objlight_lighting_t *placement_lighting(uint32_t index, const model
     shz_vec3_t moved = shz_vec3_sub(shz_vec3_init(c[0], c[1], c[2]), shz_vec3_init(L->centre[0], L->centre[1], L->centre[2]));
     float moved2 = shz_vec3_dot(moved, moved);
     const int sword = sword_reaches(c, r) || muzzle_reaches(c, r);   /* a moving sword's light, a shot's muzzle light (#182): the query follows it, not only the object's own movement */
+    const int live = (L->cine_lit & CINE_LIT_PICK) != 0;   /* #318: the live lights light it, no fold; a changed pick queries again (the fold follows the budget) */
+    const int relit = live != ((L->cine_lit & CINE_LIT_FOLDED) != 0);
+    L->cine_lit = (uint8_t)(live ? CINE_LIT_PICK | CINE_LIT_FOLDED : 0);
     if (!L->st.primed || moved2 > LIGHT_JUMP * LIGHT_JUMP) {
         objlight_object(&light_grid, c, r, model_light_flags(m), &L->desired);
-        lamp_glow_object(c, r, &L->desired, cine_point_lights_on(m));   /* ROOM LIGHT: the baked lamps (lamp_bake); not on a character that takes the live point lights */
+        lamp_glow_object(c, r, &L->desired, live);   /* ROOM LIGHT: the baked lamps (lamp_bake); not on a character that takes the live point lights */
         if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) muzzle_glow_object(c, r, &L->desired, MUZZLE_GLOW_K);   /* #182: a shot's muzzle light (FULL: a frame light) */
         L->st.primed = 0;
         objlight_state_update(&L->st, &L->desired, 1);
         memcpy(L->centre, c, sizeof(c));
     } else {
-        if (moved2 > LIGHT_REQUERY * LIGHT_REQUERY || sword || L->sword) {   /* L->sword: once more after the sword left, so its tint goes */
+        if (moved2 > LIGHT_REQUERY * LIGHT_REQUERY || sword || L->sword || relit) {   /* L->sword: once more after the sword left, so its tint goes */
             objlight_object(&light_grid, c, r, model_light_flags(m), &L->desired);
-            lamp_glow_object(c, r, &L->desired, cine_point_lights_on(m));
+            lamp_glow_object(c, r, &L->desired, live);
             if (object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP) muzzle_glow_object(c, r, &L->desired, MUZZLE_GLOW_K);   /* #182 */
             memcpy(L->centre, c, sizeof(c));
         }
@@ -14525,7 +14564,7 @@ static void dyn_frame_finish(void) {
     }
     dyn_fade_apply();   /* #260: after every push, so the cap ranks the whole list */
     dyn_lights_on = live && dyn_frame.count > 0;   /* the world's chunks and everything below keep their rule: ROOM LIGHT bakes the lamps into the walls */
-    dyn_obj_lights = dyn_frame.count > 0 && !(live && cinematic_on && !cinema_mode);   /* #294 extension (her x20 question): in an in-level cinematic at FULL the objects take no live point light, the moving lamps do not sweep Chief and Cortana; render only, nothing re-baked, the walls keep their lights, her setting is untouched and gameplay is as before */
+    dyn_obj_lights = dyn_frame.count > 0 && (CINE_DYN_LIGHTS || !(live && cinematic_on && !cinema_mode));   /* #318 lifts it (CINE_DYN_LIGHTS): the sweep is what she disliked, and a cutscene object takes none (dyn_object_prepare) */   /* #294 extension (her x20 question): in an in-level cinematic at FULL the objects take no live point light, the moving lamps do not sweep Chief and Cortana; render only, nothing re-baked, the walls keep their lights, her setting is untouched and gameplay is as before */
 }
 
 /* Once a frame (render_world): the objects' incoming values (the device function modes, devices.c:273-350, else the exported constant), their
@@ -14659,6 +14698,7 @@ static const device_t *dyn_light_device(const placement_t *pl, int live) {
 }
 static void dyn_frame_update(void) {
     CHEST_UPDATE();
+    cine_lv = 0;   /* #318: the cutscene budget, a frame */
     dyn_lights_on = 0;
     dyn_obj_lights = 0;
     dyn_frame.count = 0;
@@ -14876,7 +14916,9 @@ static void dyn_object_prepare(const model_t *m, const placement_t *pl, uint32_t
     dyn_obj_shadow = -1;
     dyn_obj_fill[0] = dyn_obj_fill[1] = dyn_obj_fill[2] = 0.0f;
     if (!dyn_obj_lights) return;
-    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS && !m->character && !m->chief) return;   /* the cutscene point lights are the characters' only */
+    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS && !cine_light_kind(m)) return;   /* CINE_DYN_LIGHTS 0: the cutscene point lights are the characters' only */
+    const int cine = cinema_mode || cinematic_on;
+    if (cine && !cine_lit_of(index, m, pl)) return;   /* #318: the editor's Dynamic lights Off, or past the frame's budget: the lamp fold lights it (placement_lighting) */
     float c[3];
     const float r = object_sphere(m, pl, c);
     int idx[DYNLIGHT_PER_OBJECT];
@@ -14896,7 +14938,8 @@ static void dyn_object_prepare(const model_t *m, const placement_t *pl, uint32_t
          * lights carry no gel, so on PC the sweep shows on walls only). Every model, a10's displays too since
          * her 2026-11-10 lift. */
         const uint32_t lflags = dyn_frame.l[idx[k]].flags;
-        const int gel_on_model = !DCE_MULTIPLAYER && (lflags & DYNLIGHT_F_PORT_SPIN) && lamp_sweep_k > 0.0f && d->gel != NULL && !gels++;   /* campaign only: nothing rides in a match */
+        const int gel_on_model = !DCE_MULTIPLAYER && !cine && (lflags & DYNLIGHT_F_PORT_SPIN) && lamp_sweep_k > 0.0f && d->gel != NULL && !gels++;   /* campaign only: nothing rides in a match; #318 no turning gel on a cutscene object */
+        if (cine && (lflags & DYNLIGHT_F_PORT_SWEPT)) { d->fscale = 0.0f; d->foffset = 1.0f; }   /* #318: nor LAMP SWEEP's cone: the light is its plain omni self on a cutscene object (the walls keep the sweep) */
         if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS && lamp_fill_k > 0.0f) {
             const shz_vec3_t to = shz_vec3_init(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
             const float w = lamp_fill_k * shz_saturatef(1.0f - shz_vec3_dot(to, to) * d->inv_r2);
@@ -14931,7 +14974,7 @@ static void chief_light_log(const model_t *m, const placement_t *pl, const objli
     const int flat = L && shz_fabsf(L->ambient[0] - def.ambient[0]) < 1e-3f && shz_fabsf(L->light0_color[0] - def.light0_color[0]) < 1e-3f && shz_fabsf(L->light1_color[0] - def.light1_color[0]) < 1e-3f;
     printf("CHIEF LIGHT: at %.2f %.2f %.2f r %.2f | %s | gain %.2f | mode %d (%s) frame lights %d lamps %u | tuners %d\n", (double)c[0], (double)c[1], (double)c[2], (double)r,
            !L ? "no light (the fixed sun)" : flat ? "DEFAULT lighting (no floor under him, or no grid)" : "grid sample", (double)(m->chief && tuners_live() ? chief_knob(GH_CH_GAIN) : OBJ_LIGHT_GAIN), object_lighting_mode,
-           object_lighting_mode >= VIDEO_LIGHTING_LIGHTS ? "point lights live" : cine_point_lights() ? "cutscene point lights live (CHLIT POINT LIGHTS)" : "point lights OFF: lamps folded into the ambient", dyn_frame.count, (unsigned)lamp_bake.light_count, tuners_live());
+           object_lighting_mode >= VIDEO_LIGHTING_LIGHTS ? "point lights live" : cine_point_lights() ? "cutscene point lights live (#318)" : "point lights OFF: lamps folded into the ambient", dyn_frame.count, (unsigned)lamp_bake.light_count, tuners_live());
     if (L)
         printf("CHIEF LIGHT: amb %.2f %.2f %.2f | l0 %.2f %.2f %.2f dir %.2f %.2f %.2f | l1 %.2f %.2f %.2f dir %.2f %.2f %.2f | tint %.2f %.2f %.2f %.2f\n", (double)L->ambient[0], (double)L->ambient[1], (double)L->ambient[2],
                (double)L->light0_color[0], (double)L->light0_color[1], (double)L->light0_color[2], (double)L->light0_dir[0], (double)L->light0_dir[1], (double)L->light0_dir[2],
@@ -18681,6 +18724,7 @@ static void draw_models(int translucent) {
         }
         /* VIDEO MORE OBJECT LIGHTING: OpenCE's lightmap lighting at both values (FULL adds the dynamic lights); space shots keep their lifted sun (no lightmap there) */
         const int lightmap_lit = !(cinema_mode && space_exterior);
+        cine_lit_mark(placement_order[k].i, m, pl, translucent);   /* #318: before the lighting, which folds the lamps only into an object the live lights skip */
         const objlight_lighting_t *light = lightmap_lit || m->has_env || m->has_sheen ? placement_lighting(placement_order[k].i, m, pl) : NULL;
         /* VEHICLE REFLECTIONS BASIC: the ridden vehicle gets the matcap pass (draw_matcap_part, the shared chrome); MEDIUM / FULL keep the real pass.
          * Dreamcast departure (CPU, VRAM): matcap.h. */
@@ -41465,6 +41509,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         p->non_speaking=a->non_speaking;p->lod=a->lod;   /* OP_LOD: the dce-map-editor per-actor LOD */
         p->shadow_hero=a->shadow_hero;   /* OP_HERO: the dce-map-editor Hero shadow */
         p->hidden=a->hidden;   /* OP_HIDE: posed and mounted (it may carry children), never drawn */
+        p->no_dynlight=a->no_dynlight;   /* #318 OP_LIGHTS: the dce-map-editor Dynamic lights Off */
         if(X10PERF) {   /* CINEMA PERF HELD WEAPONS: which placements are carried */
             const uint32_t pk=(uint32_t)(p-placements);
             if(pk<4096u) { if(a->parent_object!=UINT32_MAX) cperf_child[pk>>3]|=(uint8_t)(1u<<(pk&7)); else cperf_child[pk>>3]&=(uint8_t)~(1u<<(pk&7)); }

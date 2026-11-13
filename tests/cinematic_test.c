@@ -443,6 +443,17 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "lights")) {
+        /* tests/test_cinematic.py lights_fixture: #318 OP_LIGHTS turns the actor's dynamic lights off; CREATE resets it to lit */
+        assert(cinematic_start(0) == 0);
+        assert(actor_of(5) && actor_of(5)->no_dynlight == 1);
+        assert(cinematic_update(1.0f / 30.0f) == 1);
+        assert(actor_of(6) && actor_of(6)->no_dynlight == 0 && actor_of(7)->no_dynlight == 0 && actor_of(5)->no_dynlight == 1);
+        assert(cinematic_update(1.0f / 30.0f) == 1);
+        assert(actor_of(5)->no_dynlight == 0);
+        cinematic_unload();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "velocity")) {
         /* tests/test_cinematic.py velocity_fixture: an effect part's object flies at 30 wu/s from tick 3; level.c cinematic_projectiles stops it where it hits
          * the hull (cinematic_projectile_stop: hidden, never moved again, the detonation effect queued as CINEMATIC_EFFECT facing the surface) */

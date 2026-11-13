@@ -258,7 +258,7 @@ class DynlightTest(unittest.TestCase):
         options = body("static void video_apply_options(const video_t *video) {")
         self.assertIn("if (lamp_bake.on) lamp_bake_revert();", options)
         self.assertIn("lamp_bake_apply();", options)
-        self.assertEqual(body("static const objlight_lighting_t *placement_lighting(").count("lamp_glow_object(c, r, &L->desired, cine_point_lights_on(m));"), 2)
+        self.assertEqual(body("static const objlight_lighting_t *placement_lighting(").count("lamp_glow_object(c, r, &L->desired, live);"), 2)   # #318: live = this frame's cutscene pick (cine_lit_mark)
         self.assertIn("lamp_glow_object(cam, 0.25f, &fp_lit, 0);", body("static void draw_viewmodel(int translucent) {"))
         self.assertIn("if (live_lights || object_lighting_mode != VIDEO_LIGHTING_LIGHTMAP || !lamp_bake.light_count) return;",
                       body("static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, int live_lights) {"))   # live_lights: WORLD_LOOK #4, a character on the cutscene point lights
