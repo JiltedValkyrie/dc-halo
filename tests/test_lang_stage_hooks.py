@@ -51,6 +51,18 @@ class Hooks(unittest.TestCase):
             disc = self.stage(tmp, built=b"x", ships=False)
             self.assertFalse((disc / "lang_pt.bin").exists())          # lang.c offers a language only with its table AND the font paks
 
+    def test_the_committed_tables_reach_the_disc(self):   # PT-BR and RU from src: the stage bakes each in its code page; with the font paks lang_probe offers three languages
+        import lang_strings as ls
+        text = (ROOT / "src" / "lang.c").read_text(encoding="utf-8")
+        self.assertIn('{ NULL, "/cd/lang_pt.bin", "/cd/lang_ru.bin" }', text)
+        self.assertIn('return lang_now == LANG_RU ? "/cd/dossier_fonts_ru.pak" : "/cd/dossier_fonts.pak";', text)   # PT-BR draws with the Latin pak (0xA1..0xFF)
+        with tempfile.TemporaryDirectory() as tmp:
+            disc = Path(tmp) / "disc"
+            build_map.stage_lang_tables(disc, True)
+            for code, lang in (("pt", "pt-br"), ("ru", "ru")):
+                src = json.loads((ROOT / "src" / f"lang_{code}.json").read_text(encoding="utf-8"))
+                self.assertEqual((disc / f"lang_{code}.bin").read_bytes(), ls.bake(ls.load(), src, lang))
+
     def test_a_committed_translation_wins(self):
         with tempfile.TemporaryDirectory() as tmp:
             disc = self.stage(tmp, built=b"baked-made-up", committed=True)

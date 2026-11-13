@@ -122,6 +122,17 @@ class TableTests(unittest.TestCase):
         data = ls.bake(rows, ru, "ru")
         self.assertLessEqual(len(data), 12 + 8 * len(rows) + 0x10000)
 
+    def test_portuguese_text(self):   # the translator's PT-BR (2026-11-13): every key, Latin-1 (the Latin Saira pak, no font of its own), under the cap, formats kept
+        pt = json.loads((ROOT / "src/lang_pt.json").read_text(encoding="utf-8"))
+        rows = ls.load()
+        self.assertEqual(pt["lang"], "pt-br")
+        self.assertEqual({(r["text"], r.get("ctx")) for r in pt["strings"]}, {(r["text"], r.get("ctx")) for r in rows})
+        data = ls.bake(rows, pt)   # the file's "lang": Latin-1; refuses a letter outside it, a format whose conversions differ
+        self.assertLessEqual(len(data), 12 + 8 * len(rows) + ls.BLOB_MAX)
+        tr = {r["text"]: r["tr"] for r in pt["strings"] if not r.get("ctx")}
+        for dev in ("BOULDER HULLS", "WATER DEPTH TEST", "TELEPORT TO CLUSTER"):   # dev-image rows read English (Lead's D2 rule)
+            self.assertEqual(tr[dev], dev)
+
     def test_language_names(self):   # each in itself, in the codes of the pak in use (convert_fonts LATIN_NAME_GLYPHS / RU_NAME_GLYPHS)
         sys.path.insert(0, str(ROOT / "tools/assets"))
         import convert_fonts as cf

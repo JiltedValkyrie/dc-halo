@@ -1586,7 +1586,7 @@
   },
   {
    "text": "DIRECT CONNECT",
-   "tr": "ПРЯМОЕ ПОДКЛЮЧЕНИЕ"
+   "tr": "ПРЯМАЯ СВЯЗЬ"
   },
   {
    "text": "DIRECT RENDER",
@@ -4451,7 +4451,7 @@
   },
   {
    "text": "STATUS",
-   "tr": "СОСТОЯНИЕ"
+   "tr": "СТАТУС"
   },
   {
    "text": "STAY CONNECTED",
@@ -4775,7 +4775,7 @@
   },
   {
    "text": "TELEPORT TO CLUSTER",
-   "tr": "ТЕЛЕПОРТ К КЛАСТЕРУ"
+   "tr": "К КЛАСТЕРУ"
   },
   {
    "text": "TERMINUS",
