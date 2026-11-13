@@ -64,7 +64,7 @@ class CampaignOnly(unittest.TestCase):
         mp_block = menu[menu.index("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n/* The MULTIPLAYER ELF"):]
         mp_block = mp_block[:mp_block.index("#else")]
         self.assertNotIn("VROW_EYE_ADAPT", mp_block)
-        self.assertIn("VROW_WEAPON_SHAKE, VROW_EYE_ADAPT },", menu)
+        self.assertIn("VROW_CONTRAST PVR_FX_CAMERA_ROWS, VROW_EYE_ADAPT },", menu)   # CAMERA since her spec 2026-11-12 (was EFFECTS' last row)
 
 
 class Halos217(unittest.TestCase):
@@ -114,7 +114,7 @@ class EyeAdapt218(unittest.TestCase):
         menu = text("menu.c")
         rows = menu[menu.index("const video_preset_t video_presets[VIDEO_PRESETS] = {"):]
         rows = rows[:rows.index("};")]
-        ends = re.findall(r", (\d) \},", rows)
+        ends = re.findall(r", (\d)(?: PVR_FX_PRESET\(\d\))? \},", rows)
         self.assertEqual(ends, ["0", "1", "1", "1"])   # Performance OFF, the rest ON
 
     def test_save_bits(self):

@@ -401,12 +401,12 @@ class MpVideo(unittest.TestCase):
         rows = mp[mp.index("video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {"):mp.index("};")]
         for gone in ("VROW_DRAW_DISTANCE", "VROW_BUMP,", "VROW_CUTSCENE_DETAIL", "VROW_AGE", "VROW_SHADER_GRASS", "VROW_SHADER_SNOW", "VROW_TOOL_THEATRE", "VROW_TOOL_LOOK_DIAG", "VROW_TOOL_DIRECT_FX", "VROW_CMP_HIDE", "VROW_FLASHLIGHT_SENS"):
             self.assertNotIn(gone, rows, gone)
-        for kept in ("VROW_SHADER_WATER", "VROW_OBJECT_DISTANCE", "VROW_FLASHLIGHT"):
+        for kept in ("VROW_SHADER_WATER", "VROW_OBJECT_DISTANCE"):   # FLASHLIGHT and OBJECT LIGHTING have no row now (her decision 2026-11-12)
             self.assertIn(kept, rows, kept)
         # each count is its row list's length (both SHADERS_TEST builds)
         lists = re.findall(r"^    \{ (VROW_[^}]*) \},", rows, re.M)
-        shaders_test = [len(re.findall(r"VROW_\w+", l)) for l in lists[:5] + [lists[5]] + lists[7:]]   # DISPLAY, CAMERA (#307), DISTANCE, OBJECTS, SHINE, then EFFECTS
-        shaders_off = [len(re.findall(r"VROW_\w+", l)) for l in lists[:5] + [lists[6]] + lists[7:]]
+        shaders_test = [len(re.findall(r"VROW_\w+", l)) for l in lists[:4] + [lists[4]] + lists[6:]]   # DISPLAY, CAMERA (#307), DISTANCE, OBJECTS (no LIGHTING tab since her decision 2026-11-12), then EFFECTS
+        shaders_off = [len(re.findall(r"VROW_\w+", l)) for l in lists[:4] + [lists[5]] + lists[6:]]
         counts = re.findall(r"const int video_tab_row_count\[VIDEO_TABS_ALL\] = \{ ([\d, ]+) \};", mp)
         self.assertEqual([[int(x) for x in c.split(",")] for c in counts], [shaders_test, shaders_off])
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")

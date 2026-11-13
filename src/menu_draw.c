@@ -878,7 +878,11 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             snprintf(value, cap, "%s", m->weapon_shake ? "ON" : "OFF"); break;
 #if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
         case VROW_EYE_ADAPT:   /* #218 (Gouache's note rules: what, not how); the campaign ELF's row only */
+#if PVR_FX_SUBSET
+            *label = "EYE ADAPT"; *note = v->eye_adapt ? "The view adapts to bright and dark." : "The view does not adapt to bright and dark.";   /* her spec 2026-11-12: the SH4DER EYE (0.40) replaces the old darkening */
+#else
             *label = "EYE ADAPT"; *note = v->eye_adapt ? "A bright light dims what is around it a little." : "Bright lights leave the rest of the view as it is.";
+#endif
             snprintf(value, cap, "%s", v->eye_adapt ? "ON" : "OFF"); break;
 #endif
         case VROW_FAR_PROPS:   /* level.c xfar_on: the XFAR far-far trees (cross-quads) and rocks; campaign only, OUTPOST / FIREFIGHT always show them */
@@ -985,6 +989,12 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = "Particle draw path, for a speed test. Same picture. Not saved.";
             snprintf(value, cap, "< %s >", v->direct_fx ? "ON" : "OFF");
             break;
+#if PVR_FX_SUBSET
+        case VROW_BLOOM_ON: *label = "BLOOM"; *note = "Glow round bright spots."; snprintf(value, cap, "%s", v->fx_bloom_on == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-12: On / Off only, the strength is fixed (DEBUG > SH4DER) */
+        case VROW_GODRAYS_ON: *label = "GODRAYS"; *note = "Streaks of light from the sun."; snprintf(value, cap, "%s", v->fx_rays_on == 1 ? "ON" : "OFF"); break;
+        case VROW_FX_VIG: *label = "VIGNETTE"; *note = "Darker corners of the picture."; snprintf(value, cap, "%s", v->fx_vig ? "ON" : "OFF"); break;
+        case VROW_FX_GRAIN: *label = "GRAIN"; *note = "Fine film grain over the picture."; snprintf(value, cap, "%s", v->fx_grain ? "ON" : "OFF"); break;
+#endif
 #if PVR_FX_LIVE
         case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_SHAFTS: case VROW_FX_CA: case VROW_FX_TAA: {   /* #303 (dev images only): the library's frame effects */
             const int s = id == VROW_FX_EYE ? v->fx_eye : id == VROW_FX_BLOOM ? v->fx_bloom : id == VROW_FX_RAYS ? v->fx_rays : id == VROW_FX_SHAFTS ? v->fx_shafts : id == VROW_FX_CA ? v->fx_ca : v->fx_taa;
@@ -999,12 +1009,10 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             if (s) snprintf(value, cap, "< %.2f >", (double)lv); else snprintf(value, cap, "< OFF >");
             break;
         }
-        case VROW_FX_VIG: case VROW_FX_GRAIN: case VROW_FX_AO: case VROW_FX_VISOR: {   /* #303 step 5 (dev images only) */
-            const int on = id == VROW_FX_VIG ? v->fx_vig : id == VROW_FX_GRAIN ? v->fx_grain : id == VROW_FX_AO ? v->fx_ao : v->fx_visor;
-            *label = id == VROW_FX_VIG ? "VIGNETTE" : id == VROW_FX_GRAIN ? "GRAIN" : id == VROW_FX_AO ? "CAVITY" : "THERMAL";
-            *note = id == VROW_FX_VIG ? "Darker corners. Not saved."
-                  : id == VROW_FX_GRAIN ? "Film grain over the picture. Uses 8 KB. Not saved."
-                  : id == VROW_FX_AO ? "Darker creases where light turns. Uses 16 KB. Not saved."
+        case VROW_FX_AO: case VROW_FX_VISOR: {   /* #303 step 5 (dev images only) */
+            const int on = id == VROW_FX_AO ? v->fx_ao : v->fx_visor;
+            *label = id == VROW_FX_AO ? "CAVITY" : "THERMAL";
+            *note = id == VROW_FX_AO ? "Darker creases where light turns. Uses 16 KB. Not saved."
                   : "Heat-camera colours. 640x480 only. Not saved.";
             snprintf(value, cap, "< %s >", on ? "ON" : "OFF");
             break;
@@ -3721,15 +3729,13 @@ static void page_theme_ask(page_t *p, const menu_t *m) {
 
 /* The first start's third question (menu.c PAGE_EXPERIENCE; Cortana's layout, her texts 2026-11-02): rows = VIDEO_PRESET_*, drawn in the chosen theme. Platform UI, not OpenCE. */
 static void page_experience(page_t *p, const menu_t *m) {
-    static const char *const names[VIDEO_PRESETS] = { "PERFORMANCE", "BALANCED", "FIDELITY", "XTREME" };
-    static const char *const notes[VIDEO_PRESETS] = {
+    static const char *const names[VIDEO_PRESETS_ACTIVE] = { "PERFORMANCE", "BALANCED" };
+    static const char *const notes[VIDEO_PRESETS_ACTIVE] = {
         "Fewer effects, shorter view. Uses the least CPU.",
-        "The middle road. Detail steps down if frames drop, so the frame rate holds.",
-        "Best picture that still plays. For graphics snobs who want to see what a Dreamcast can do.",
-        "Everything up to 11. Best at 320x240. Not responsible if your Dreamcast catches fire at 640x480." };   /* MENU_WORDING.md G1 (her jokes kept) */
-    const int row = m->experience_row < 0 ? 0 : m->experience_row >= VIDEO_PRESETS ? VIDEO_PRESETS - 1 : m->experience_row;
+        "The middle road. Detail steps down if frames drop, so the frame rate holds." };   /* MENU_WORDING.md G1; FIDELITY and XTREME removed, her spec 2026-11-12 */
+    const int row = m->experience_row < 0 ? 0 : m->experience_row >= VIDEO_PRESETS_ACTIVE ? VIDEO_PRESETS_ACTIVE - 1 : m->experience_row;   /* (menu.c video_presets_active is 2 here; the arrays are 2) */
     begin(p, "EXPERIENCE", 0, 0);
-    for (int i = 0; i < VIDEO_PRESETS; i++) list_row(p, i, names[i], NULL, i == row);
+    for (int i = 0; i < VIDEO_PRESETS_ACTIVE; i++) list_row(p, i, names[i], NULL, i == row);
     card_t c = { 0 };
     c.note = notes[row];
     c.extra = "SETTINGS changes it later.";   /* UI-11: the panel */
@@ -3900,6 +3906,12 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
 #if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
         case VROW_EYE_ADAPT: chips_from(c, off_on, 2, v->eye_adapt == 1); break;   /* #218 */
 #endif
+#if PVR_FX_SUBSET
+        case VROW_BLOOM_ON: chips_from(c, off_on, 2, v->fx_bloom_on == 1); break;
+        case VROW_GODRAYS_ON: chips_from(c, off_on, 2, v->fx_rays_on == 1); break;
+        case VROW_FX_VIG: chips_from(c, off_on, 2, !!v->fx_vig); break;
+        case VROW_FX_GRAIN: chips_from(c, off_on, 2, !!v->fx_grain); break;
+#endif
         case VROW_OBJECT_DETAIL: {   /* in video_object_order (the strings are by stored value) */
             const char *names[VIDEO_OBJECT_DETAIL_LEVELS];
             for (int i = 0; i < VIDEO_OBJECT_DETAIL_LEVELS; i++) names[i] = object_levels[video_object_order[i]];
@@ -3947,7 +3959,7 @@ const char *menu_draw_video_note(const menu_t *m, int tab, int row) {
 static const mw_hint_t hints_video[4] = { { MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }, { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
 
 static void page_video(page_t *p, const menu_t *m) {
-    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "CAMERA", "DISTANCE", "OBJECTS", "SHINE", "EFFECTS", "INFO", "RENDER", "COMPARE", "TOOLS", PVR_FX_TAB_NAMES "SKULLS" };
+    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "CAMERA", "DISTANCE", "OBJECTS", "EFFECTS", "INFO", "RENDER", "COMPARE", "TOOLS", PVR_FX_TAB_NAMES "SKULLS" };
     const int tab = m->video_tab, rows = video_tab_row_count[tab];
     const int first = tab >= VIDEO_TABS ? VIDEO_TABS : 0;   /* PAGE_DEBUG: the same page over its own tabs */
     begin_tab(p, first ? "DEBUG" : "VIDEO", tab_names[tab], 0);

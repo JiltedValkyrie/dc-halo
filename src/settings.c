@@ -49,7 +49,7 @@
                       * v13: Balanced detail maps and bump maps are 6 wu (bytes unchanged) */
 /* bindings: from byte 16, every scheme, every action, both slots, 16 bit ids, then two chord modifiers per scheme */
 #define BINDINGS_END (16 + CONTROLS_SCHEMES * ACT_SAVED * CONTROLS_SLOTS * 2 + CONTROLS_SCHEMES * 2 * 2)   /* ACT_SAVED: the table's actions since v2; #276 FLASHLIGHT sits at SETTINGS_SIZE_FLASH_KEYS */
-_Static_assert(SETTINGS_SIZE_FLASH_KEYS + CONTROLS_SCHEMES * CONTROLS_SLOTS * 2 == SETTINGS_SIZE_GRADE && SETTINGS_SIZE_GRADE + 2 == SETTINGS_SIZE && ACT_SAVED + 1 == ACT_COUNT, "#276 the flashlight bindings, then the two VIDEO BRIGHTNESS / CONTRAST bytes, fill the blob's tail");
+_Static_assert(SETTINGS_SIZE_FLASH_KEYS + CONTROLS_SCHEMES * CONTROLS_SLOTS * 2 == SETTINGS_SIZE_GRADE && SETTINGS_SIZE_GRADE + 2 == SETTINGS_SIZE_FX && SETTINGS_SIZE_FX + 1 == SETTINGS_SIZE && ACT_SAVED + 1 == ACT_COUNT, "#276 the flashlight bindings, then the two VIDEO BRIGHTNESS / CONTRAST bytes, fill the blob's tail");
 #define VIDEO_MORE_AT 304   /* v3 five options; v5 bump (F-BUMP-REMOVE 2026-11-05: byte 309 is read, clamped and written back; no menu row and no preset match, only the a10 monitors screen reads it (level.c bump_screen_far)); v6 reflection quality, selected target, and three target enables; v7 object lighting, shadows; v8 reflection distance;
                                * v9: bytes 6-8 the environment / vehicle / armour reflection levels (6-10 were quality, target, three toggles) */
 _Static_assert(BINDINGS_END <= VIDEO_MORE_AT, "bindings overlap the version 3 video options");
@@ -76,11 +76,11 @@ static int draw_index(uint8_t b) {
 /* The presets as HALOCFG v42 stored them (WATER RIPPLES was no QUALITY knob: its column is not read). v43_values reads each v42 preset value as the v43 one, so a save older than
  * v43 that was a preset is still that preset for every older step (match_v42) and for the v43 step at the end of settings_unpack. */
 static const video_preset_t v42_presets[VIDEO_PRESETS] = {
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, VIDEO_OBJECT_PERFORMANCE, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 0, 1, 0 },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, VIDEO_OBJECT_PERFORMANCE, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 0, 1, 0 PVR_FX_PRESET(0) },
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DYNAMIC_STRONG, VIDEO_OBJECT_DYNAMIC_STRONG, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
-      VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_FULL, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT, 1, 0, 1, 1 },
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_INDEX(90), VIDEO_OBJECT_DYNAMIC_STRONG, 2, 1, 5, 4, VIDEO_REFL_FULL, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 3, VIDEO_AA_2X, 4, 1, VIDEO_VEH_FIDELITY, 2, 1, 0, 1, 1 },
-    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, 0, 1, 1 },
+      VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_FULL, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT, 1, 0, 1, 1 PVR_FX_PRESET(0) },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_INDEX(90), VIDEO_OBJECT_DYNAMIC_STRONG, 2, 1, 5, 4, VIDEO_REFL_FULL, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 3, VIDEO_AA_2X, 4, 1, VIDEO_VEH_FIDELITY, 2, 1, 0, 1, 1 PVR_FX_PRESET(0) },
+    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, 0, 1, 1 PVR_FX_PRESET(0) },
 };
 static inline int v42_preset_fov(int preset) { return preset < 2 ? 60 : 70; }
 static int migrate_v42;   /* settings_unpack: the save is older than v43 */
@@ -138,9 +138,9 @@ static int saved_preset_of(const video_t *v) { return saved_preset_match(v, 0); 
  * presets migrate as presets; any custom mix is left exactly as the player saved it. OBJECT DETAIL in v39 menu values (settings_unpack shifts the old byte first). */
 static int video_preset_of_v9(const video_t *v) {
     static const video_preset_t old[3] = {
-        { 0, VIDEO_DRAW_60, VIDEO_OBJECT_PERFORMANCE, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF, 0, 0, 0, 0, 0, 0, 0, 0 },   /* vehicle particles, anti-aliasing, object distance and armour detail: not compared (version 9 had none) */
-        { 1, VIDEO_DRAW_60, VIDEO_OBJECT_BALANCED, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2, VIDEO_AA_OFF, 0, 0, 0, 0, 0, 0, 0, 0 },
-        { 1, VIDEO_DRAW_COUNT - 1, VIDEO_OBJECT_FIDELITY, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_OFF, 0, 0, 0, 0, 0, 0, 0, 0 },
+        { 0, VIDEO_DRAW_60, VIDEO_OBJECT_PERFORMANCE, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF, 0, 0, 0, 0, 0, 0, 0, 0 PVR_FX_PRESET(0) },   /* vehicle particles, anti-aliasing, object distance and armour detail: not compared (version 9 had none) */
+        { 1, VIDEO_DRAW_60, VIDEO_OBJECT_BALANCED, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2, VIDEO_AA_OFF, 0, 0, 0, 0, 0, 0, 0, 0 PVR_FX_PRESET(0) },
+        { 1, VIDEO_DRAW_COUNT - 1, VIDEO_OBJECT_FIDELITY, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_OFF, 0, 0, 0, 0, 0, 0, 0, 0 PVR_FX_PRESET(0) },
     };
     for (int p = 0; p < 3; p++) {
         const video_preset_t *q = &old[p];
@@ -286,6 +286,9 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[SETTINGS_GEN_BYTE] = (uint8_t)(SETTINGS_GEN_MARK | SETTINGS_GENERATION);   /* #283 the settings generation (byte 325 was the FLASHLIGHT SENSITIVITY / AUTO FLASHLIGHT step, retired by #276: an older build reads a value past its steps and clamps it) */
     out[SETTINGS_SIZE_GRADE] = (uint8_t)(video_grade_clamp(m->video.grade_brightness) + VIDEO_GRADE_RANGE);   /* VIDEO BRIGHTNESS / CONTRAST (video_grade.h): step + 10, optional, no version step */
     out[SETTINGS_SIZE_GRADE + 1] = (uint8_t)(video_grade_clamp(m->video.grade_contrast) + VIDEO_GRADE_RANGE);
+#if PVR_FX_SUBSET
+    out[SETTINGS_SIZE_FX] = (uint8_t)(128 | (m->video.fx_bloom_on == 1) | (m->video.fx_rays_on == 1) << 1 | (m->video.fx_vig != 0) << 2 | (m->video.fx_grain != 0) << 3);   /* BLOOM / GODRAYS / VIGNETTE / GRAIN: bit 7 = written */
+#endif
     out[343] = (uint8_t)(m->video.crt_filter >= 0 && m->video.crt_filter < VIDEO_CRT_COUNT ? m->video.crt_filter : VIDEO_CRT_OFF);   /* FILTER (#155): byte 343, optional, no version step */
     memcpy(out, "HALO", 4);
     out[4] = VERSION;
@@ -347,6 +350,18 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
         (uint8_t)((m->video.cutscene_detail >= 0 && m->video.cutscene_detail < VIDEO_DETAIL_LEVELS ? m->video.cutscene_detail + 1 : 0) << 5);   /* GODMODE and FREEZE AI: this session only; bits 5-7 CUTSCENE DETAIL + 1 (2026-10-28, no version step; 0 = never stored) */
 }
 
+
+/* OBJECT LIGHTING (her decision 2026-11-12): no row, always the preset's value (SIMPLE on Performance, FULL on Balanced). A saved byte is written and ignored: the value is the
+ * preset's whichever preset the rest of the save matches; a save matching none takes Balanced's (FULL). */
+static void video_lighting_from_preset(video_t *v) {
+    for (int p = 0; p < video_presets_active; p++) {
+        video_t t = *v;
+        t.object_lighting = video_presets[p].object_lighting;
+        if (video_preset_match(&t, 1) == p) { v->object_lighting = t.object_lighting; return; }
+    }
+    v->object_lighting = video_presets[VIDEO_PRESET_DEFAULT].object_lighting;
+}
+
 int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     if (!data || size < 16 || memcmp(data, "HALO", 4) || data[4] < 1 || data[4] > VERSION)
         return -1;
@@ -372,6 +387,14 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
 #endif
     m->video.grade_brightness = size > SETTINGS_SIZE_GRADE && data[SETTINGS_SIZE_GRADE] <= 2 * VIDEO_GRADE_RANGE ? (int8_t)(data[SETTINGS_SIZE_GRADE] - VIDEO_GRADE_RANGE) : 0;   /* BRIGHTNESS / CONTRAST: a shorter save, or a byte past 20: neutral */
     m->video.grade_contrast = size > SETTINGS_SIZE_GRADE + 1 && data[SETTINGS_SIZE_GRADE + 1] <= 2 * VIDEO_GRADE_RANGE ? (int8_t)(data[SETTINGS_SIZE_GRADE + 1] - VIDEO_GRADE_RANGE) : 0;
+#if PVR_FX_SUBSET
+    if (size > SETTINGS_SIZE_FX && (data[SETTINGS_SIZE_FX] & 128)) {   /* her spec 2026-11-12: the player's On / Off rows */
+        m->video.fx_bloom_on = data[SETTINGS_SIZE_FX] & 1; m->video.fx_rays_on = data[SETTINGS_SIZE_FX] >> 1 & 1;
+        m->video.fx_vig = data[SETTINGS_SIZE_FX] >> 2 & 1; m->video.fx_grain = data[SETTINGS_SIZE_FX] >> 3 & 1;
+    } else {   /* a save without them: BLOOM / GODRAYS take the QUALITY preset's (below), VIGNETTE and GRAIN OFF (her change 2026-11-12) */
+        m->video.fx_bloom_on = m->video.fx_rays_on = VIDEO_EYE_ANY; m->video.fx_vig = m->video.fx_grain = 0;
+    }
+#endif
     m->video.crt_filter = size > 343 && data[343] < VIDEO_CRT_COUNT ? data[343] : VIDEO_CRT_OFF;   /* FILTER (#155): byte 343; a save shorter than 344 bytes reads OFF (#173 byte 344 follows it) */
     m->unlocks = size >= SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK : 0;
     {   /* DEBUG (byte 322): OFF from a shorter save; menu_sanitize clears them again on a release image */
@@ -711,6 +734,18 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         m->video.campaign_fov = preset == VIDEO_PRESET_CUSTOM ? 70 : video_preset_fov(preset);
     }
     if (m->video.eye_adapt == VIDEO_EYE_ANY) m->video.eye_adapt = video_preset_of(&m->video) != VIDEO_PRESET_PERFORMANCE;   /* #218: a save from before it takes its preset's (Performance OFF), any mix ON */
+#if PVR_FX_SUBSET
+    if (m->video.fx_bloom_on == VIDEO_EYE_ANY || m->video.fx_rays_on == VIDEO_EYE_ANY) {   /* a save without them: the preset's (Performance OFF, the rest ON), any mix ON */
+        const int on = video_preset_of(&m->video) != VIDEO_PRESET_PERFORMANCE;
+        m->video.fx_bloom_on = m->video.fx_rays_on = (int8_t)on;
+    }
+#endif
+    video_lighting_from_preset(&m->video);
+    video_shine_lock(&m->video);   /* her spec 2026-11-12: the three SHINE rows are gone, an old save's values read as the locked ones (so the preset below can match) */
+    {   /* FIDELITY and XTREME were removed (her spec 2026-11-12): a save that holds one reads as BALANCED, the highest remaining preset; no version step */
+        const int legacy = video_preset_legacy(&m->video);
+        if (legacy >= video_presets_active && legacy < VIDEO_PRESETS) video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
+    }
     return 0;
 }
 

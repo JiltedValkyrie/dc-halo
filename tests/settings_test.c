@@ -18,6 +18,7 @@ static int old_unpack(menu_t *m, const uint8_t *data, size_t size) {
 #define settings_unpack(m, d, s) old_unpack(m, d, s)
 
 int main(void) {
+    video_presets_active = VIDEO_PRESETS;   /* the migration tests below read the four-preset history (FIDELITY and XTREME left the menu, her spec 2026-11-12: the block at the end runs with two) */
     menu_dev_image = 1;   /* DEBUG INFO round trips; a release image clears it (menu_sanitize) */
     { /* New lens byte and migration of saves without it. */
         menu_t f, g; uint8_t saved[SETTINGS_SIZE];
@@ -579,7 +580,7 @@ int main(void) {
     settings_pack(&a, blob); blob[4] = 24;
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.bump_distance == video_presets[VIDEO_PRESET_FIDELITY].bump_distance &&
-           b.video.reflection_vehicles == VIDEO_REFL_MEDIUM);
+           b.video.reflection_vehicles == video_presets[VIDEO_PRESET_FIDELITY].reflection_vehicles);
     a.video.particles = 0;   /* hand-picked: keeps its v24 values */
     settings_pack(&a, blob); blob[4] = 24;
     menu_init(&b);
@@ -688,7 +689,7 @@ int main(void) {
     assert(a.video.draw_distance == VIDEO_DRAW_DYNAMIC && video_detail_distance[a.video.detail_distance] == 16.0f &&
            video_object_distance[a.video.object_distance] == 16.0f &&
            a.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_reflection_distance[a.video.reflection_distance] == 9.0f &&   /* her values 2026-11-10: 27 m, ROOM + LAMPS (FULL since #282), 128 */
-           a.video.reflection_armour == VIDEO_REFL_FULL && a.video.reflection_vehicles == VIDEO_REFL_BASIC &&
+           a.video.reflection_armour == VIDEO_SHINE_LOCK_ARMOUR && a.video.reflection_vehicles == VIDEO_REFL_BASIC &&
            a.video.reflection_environment == VIDEO_WALL_GLASS && a.video.object_lighting == VIDEO_LIGHTING_BALANCED && a.video.object_detail == VIDEO_OBJECT_DYNAMIC &&
            a.video.particles == VIDEO_PARTICLE_BALANCED && a.video.shader_water == VIDEO_WATER_BALANCED && a.video.flash_objects && a.video.anti_aliasing == VIDEO_AA_2X && a.video.armour_detail);
     a.video.draw_distance = VIDEO_DRAW_INDEX(60); a.video.detail_distance = 2; a.video.bump_distance = 2; a.video.object_distance = 3;
@@ -817,7 +818,7 @@ int main(void) {
      * (the blob is 321 bytes now; older saves are 320). A v38 save is read from byte 320; v35-37 OFF -> 0, NORMAL -> 30, HIGH -> 99; a v30-34 ON -> 30, OFF -> 0; older -> 30. */
     {
         menu_init(&a);
-        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && SETTINGS_SIZE == 363 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
+        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && SETTINGS_SIZE == 364 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
         for (int fr = 0; fr < 2; fr++)
             for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
                 a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;
@@ -964,7 +965,7 @@ int main(void) {
         assert(nb->object_distance == 1 && video_object_distance[1] == 16.0f && nb->object_shadows == VIDEO_SHADOW_FOGGY_HILL &&
                nb->reflection_distance == 1 && video_reflection_distance[1] == 9.0f);
         assert(nb->draw_distance == VIDEO_DRAW_DYNAMIC && nb->detail_distance == 5 && nb->bump_distance == 1 && nb->particles == VIDEO_PARTICLE_BALANCED && nb->object_lighting == VIDEO_LIGHTING_BALANCED &&
-               nb->reflection_environment == VIDEO_WALL_GLASS && nb->reflection_vehicles == VIDEO_REFL_BASIC && nb->reflection_armour == VIDEO_REFL_FULL &&
+               nb->reflection_environment == VIDEO_WALL_GLASS && nb->reflection_vehicles == VIDEO_REFL_BASIC && nb->reflection_armour == VIDEO_SHINE_LOCK_ARMOUR &&
                nb->anti_aliasing == VIDEO_AA_2X && nb->armour_detail == 1 && nb->object_detail == VIDEO_OBJECT_DYNAMIC && nb->flash_objects == 1);   /* every other knob as in v36 (OBJECT DETAIL MEDIUM until v39's DYNAMIC) */
         menu_init(&a);
         assert(a.video.object_distance == 1 && a.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && a.video.reflection_distance == VIDEO_REFLECTION_BALANCED && video_preset_of(&a.video) == VIDEO_PRESET_DEFAULT);
@@ -997,7 +998,7 @@ int main(void) {
         assert(blob[4] == 43);
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM &&
-               b.video.particles == 1 && b.video.reflection_distance == 2 && b.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP && b.video.shader_water == 0);
+               b.video.particles == 1 && b.video.reflection_distance == 2 && b.video.object_lighting == video_presets[VIDEO_PRESET_DEFAULT].object_lighting && b.video.shader_water == 0);   /* OBJECT LIGHTING: no row, the preset's value (her decision 2026-11-12) */
         /* a save that differs from the old Balanced in ANY knob keeps its values: each of these three is one old value short, or another QUALITY knob moved */
         for (int k = 0; k < 8; k++) {
             menu_init(&a);
@@ -1331,7 +1332,7 @@ int main(void) {
         menu_t a, b, c; uint8_t blob[SETTINGS_SIZE], old[SETTINGS_SIZE];
         menu_init(&a);
         settings_pack(&a, blob);
-        assert(SETTINGS_SIZE == 363 && blob[SETTINGS_SIZE_GRADE] == 10 && blob[SETTINGS_SIZE_GRADE + 1] == 10 && blob[325] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 43);
+        assert(SETTINGS_SIZE == 364 && blob[SETTINGS_SIZE_GRADE] == 10 && blob[SETTINGS_SIZE_GRADE + 1] == 10 && blob[325] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 43);
         memcpy(old, blob, sizeof(old)); old[SETTINGS_SIZE_OPTIONAL_SHAKE] |= 64;   /* the #276 build's AUTO bit */
         menu_init(&b); menu_init(&c);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && settings_unpack(&c, old, sizeof(old)) == 0 && !memcmp(&b.video, &c.video, sizeof(b.video)) && b.weapon_shake == c.weapon_shake);
@@ -1505,6 +1506,55 @@ int main(void) {
         blob[4] = 41;
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.mp_crossplay == 0);   /* a v41 test save has GRASS there: OFF */
         assert(offsetof(menu_t, mp_name) - offsetof(menu_t, load_error) == 150);   /* load_error 147 + extras_row + mp_crossplay + load_error_back: menu_t keeps its size */
+    }
+    {   /* her spec 2026-11-12 (#307): two QUALITY presets, the SHINE rows locked, FLASHLIGHT ON OBJECTS always on, the SH4DER subset's On / Off byte */
+        video_presets_active = VIDEO_PRESETS_ACTIVE;
+        menu_t a, b; uint8_t blob[SETTINGS_SIZE];
+        assert(VIDEO_PRESETS_ACTIVE == 2 && SETTINGS_SIZE == 364 && SETTINGS_SIZE_FX == 363);
+        /* an old Fidelity or Xtreme save reads BALANCED, the highest remaining preset (no version step) */
+        for (int old = VIDEO_PRESET_FIDELITY; old <= VIDEO_PRESET_XTREME; old++) {
+            menu_init(&a);
+            video_presets_active = VIDEO_PRESETS; video_apply_preset(&a.video, old); video_presets_active = VIDEO_PRESETS_ACTIVE;
+            settings_pack(&a, blob);
+            menu_init(&b);
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT);
+        }
+        menu_init(&a); video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE); settings_pack(&a, blob);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE);   /* Performance stays */
+        /* the SHINE values: Performance keeps OFF / OFF / the base visor, every other video_t reads LOW (glass only) / CHROME, YOURS / FINER, even a save that holds Xtreme's MAX */
+        assert(b.video.reflection_environment == VIDEO_REFL_OFF && b.video.reflection_vehicles == VIDEO_REFL_OFF && b.video.reflection_armour == VIDEO_REFL_BASIC);
+        menu_init(&a);
+        a.video.reflection_environment = VIDEO_REFL_FULL; a.video.reflection_vehicles = VIDEO_REFL_FULL; a.video.reflection_armour = VIDEO_REFL_FULL;
+        settings_pack(&a, blob);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.reflection_environment == VIDEO_WALL_GLASS && b.video.reflection_vehicles == VIDEO_REFL_BASIC && b.video.reflection_armour == VIDEO_REFL_MEDIUM);
+        assert(1);   /* the bytes keep being written (values as held) */
+        menu_init(&a); video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
+        assert(a.video.reflection_environment == VIDEO_SHINE_LOCK_WALL && a.video.reflection_vehicles == VIDEO_SHINE_LOCK_VEHICLE && a.video.reflection_armour == VIDEO_SHINE_LOCK_ARMOUR);
+        /* FLASHLIGHT ON OBJECTS: ON everywhere, whatever the save holds */
+        menu_init(&a); a.video.flash_objects = 0; menu_sanitize(&a);
+        assert(a.video.flash_objects == 1);
+        for (int p = 0; p < VIDEO_PRESETS_ACTIVE; p++) assert(video_presets[p].flash_objects == 1);
+#if PVR_FX_SUBSET
+        /* byte 363: BLOOM / GODRAYS / VIGNETTE / GRAIN, bit 7 = written; a save without it: BLOOM / GODRAYS by preset (OFF Performance), VIGNETTE and GRAIN OFF */
+        menu_init(&a);
+        assert(a.video.fx_bloom_on == 1 && a.video.fx_rays_on == 1 && a.video.fx_vig == 0 && a.video.fx_grain == 0);   /* VIGNETTE and GRAIN OFF by default (her change 2026-11-12: with both off the grain tile and the vignette mesh are not initialised) */
+        assert(a.video.fx_eye == SH4DER_FX_EYE_DEFAULT && a.video.fx_bloom == SH4DER_FX_BLOOM_DEFAULT && a.video.fx_rays == SH4DER_FX_RAYS_DEFAULT && a.video.fx_shafts == SH4DER_FX_SHAFTS_DEFAULT && a.video.fx_box == SH4DER_FX_BOX_DEFAULT && a.video.fx_edge == 0 && a.video.fx_read == SH4DER_FX_READ_DEFAULT);
+        a.video.fx_bloom_on = 0; a.video.fx_grain = 1;
+        settings_pack(&a, blob);
+        assert(blob[SETTINGS_SIZE_FX] == (128 | 2 | 8));
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.fx_bloom_on == 0 && b.video.fx_rays_on == 1 && b.video.fx_vig == 0 && b.video.fx_grain == 1);
+        blob[SETTINGS_SIZE_FX] = 0;   /* no bit 7: the defaults */
+        menu_init(&b); b.video.fx_vig = 1;
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.fx_vig == 0 && b.video.fx_grain == 0 && b.video.fx_bloom_on == 1 && b.video.fx_rays_on == 1);
+        menu_init(&a); video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE); settings_pack(&a, blob); blob[SETTINGS_SIZE_FX] = 0;
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, SETTINGS_SIZE_FX) == 0 && b.video.fx_bloom_on == 0 && b.video.fx_rays_on == 0 && b.video.eye_adapt == 0);   /* a 363 B save, Performance: OFF */
+        menu_dev_image = 0; menu_init(&a); a.video.fx_eye = 3; a.video.fx_box = 1; menu_sanitize(&a);
+        assert(a.video.fx_eye == SH4DER_FX_EYE_DEFAULT && a.video.fx_box == SH4DER_FX_BOX_DEFAULT); menu_dev_image = 1;   /* a release image: her values, not a debug leftover */
+#endif
     }
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;

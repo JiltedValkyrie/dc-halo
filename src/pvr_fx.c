@@ -1,7 +1,7 @@
 /* SH4DER-PVR effects (src/pvr_fx.h; #303 step 2): the frame read, EYE, BLOOM, RAYS, CURVE. The calls and their order are the library demo's (cortana scratch sh4der_demo/main.c effects()):
  * read the frame on screen, take last frame's gain and glow off it, solve the eye, upload the bloom map, then draw the look layers, the bloom and the rays; the stamp goes last of the frame. */
 #include "pvr_fx.h"
-#if PVR_FX_LIVE
+#if PVR_FX_SUBSET
 #include <kos.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,18 +12,22 @@
 #include "sh4der_look.h"
 #include "sh4der_glow.h"
 #include "sh4der_shafts.h"
-#include "sh4der_ca.h"
 #include "sh4der_lens.h"
+#if PVR_FX_LIVE
+#include "sh4der_ca.h"
 #include "sh4der_focus.h"
 #include "sh4der_visor.h"
 #include "sh4der_ao.h"
+#endif
 /* sh4der_lens.c's Dreamcast side has no prototypes in sh4der_lens.h (reported to Cortana 2026-11-11): declared here as the .c defines them. */
 int sh4der_lens_init(void);
 void sh4der_lens_forget(void);
 int sh4der_lens_vignette_setup(float w, float h);
 void sh4der_lens_vignette_draw(void);
 void sh4der_lens_grain(uint32_t frame, float w, float h);
+#if PVR_FX_LIVE
 #include "sh4der_taa.h"
+#endif
 
 #define FX_LOOK_Z 435.0f     /* over the torch (432) and the darkening's world (440 is EYE ADAPT's own), as the demo: the look layers */
 #define FX_BLOOM_Z 447.0f    /* the bloom and the rays, over EYE ADAPT (440 / 445), under REC ROOM's map (450) and the HUD (1000) */
@@ -58,6 +62,7 @@ static int row_eye, row_bloom, row_rays, row_curve, row_shafts, row_ca, row_taa;
 static int row_box, row_edge, row_copies, row_halo, row_read;   /* #132: the box step, the stored-inverted ray copies and glow passes (pvr_fx.h) */
 /* LENS page (step 5): the library's overlays with its own strengths; each part is allocated when its row is on and freed when it is off */
 static int row_vig, row_grain, row_focus, row_ao, row_visor;
+#if PVR_FX_LIVE   /* the dev tier only: FOCUS, AO, VISOR (not in the release subset) */
 static sh4der_focus_gpu_t focus_gpu;
 static uint16_t *focus_buf;                    /* the box-blurred grid, 128 x 64 RGB565, 32 byte aligned (16 KB RAM) */
 static sh4der_shafts_gpu_t ao_gpu;             /* the screen cavity map is the shafts' multiply mesh at scale 1 (16 KB VRAM) */
@@ -68,8 +73,7 @@ static sh4der_visor_gpu_t visor_gpu;
 static uint16_t *visor_buf;                    /* the thermal map, 128 x 64 RGB565 (16 KB RAM) */
 static uint16_t visor_lut[SH4DER_VISOR_LUT_BINS];
 static sh4der_visor_fade_t visor_fade;
-static uint8_t focus_ok, focus_tried, ao_ok, ao_tried, visor_ok, visor_tried, lens_tried, lens_ok, vig_set;
-static uint32_t lens_frame;
+static uint8_t focus_ok, focus_tried, ao_ok, ao_tried, visor_ok, visor_tried;
 /* CA / TAA: the frame texture(s) (VIDEO mode sized), the TAA state and what this frame does */
 static sh4der_ca_gpu_t ca_gpu;
 static int ca_half = -1, ca_bad_half = -1;
@@ -78,6 +82,9 @@ static sh4der_taa_t taa;
 static sh4der_taa_frame_t taa_f;
 static uint8_t taa_inited, taa_have, taa_cur, diverted_now, taa_now;
 static float jit_x, jit_y, ca_strength, walk_prev_x, walk_prev_y;
+#endif
+static uint8_t lens_tried, lens_ok, vig_set;   /* the grain tile and the vignette (the release subset) */
+static uint32_t lens_frame;
 static float sun_u, sun_v, sun_share, sun_facing;
 static sh4der_shafts_gpu_t shafts_gpu;   /* SH4FTS: the shade map's texture (16 KB VRAM) */
 static uint16_t *shade_buf;              /* its RAM map, 128 x 64 RGB565, 32 byte aligned (16 KB, malloc while SH4FTS is on) */
@@ -85,6 +92,11 @@ static uint8_t shafts_ok, shafts_tried, shade_dirty;
 static pvr_poly_hdr_t look_hdr[4];
 static uint8_t hdr_ready;
 static uint32_t read_us;
+
+/* The VRAM gate (#132 / #303 release tier, her answer 2026-11-12): a part is made only when `kb` KB still leave the reserve (SH4DER_FX_VRAM_RESERVE_KB) free; otherwise its row idles, one serial row. */
+static int vram_fits(unsigned kb) {
+    return pvr_mem_available() >= (unsigned long)(kb + SH4DER_FX_VRAM_RESERVE_KB) * 1024ul;
+}
 
 static void flat_header(pvr_poly_hdr_t *h, int src, int dst) {
     pvr_poly_cxt_t c;
@@ -304,7 +316,12 @@ static void rays_merged(const sh4der_glow_t *g, float w, float h, float su, floa
 }
 
 void sh4der_fx_set_lens(int vignette, int grain, int focus, int ao, int visor) {
-    row_vig = vignette == 1; row_grain = grain == 1; row_focus = focus > 0 && focus < SH4DER_FX_FOCUS_STEPS ? focus : 0; row_ao = ao == 1; row_visor = visor == 1;
+    row_vig = vignette == 1; row_grain = grain == 1;
+#if PVR_FX_LIVE
+    row_focus = focus > 0 && focus < SH4DER_FX_FOCUS_STEPS ? focus : 0; row_ao = ao == 1; row_visor = visor == 1;
+#else
+    (void)focus; (void)ao; (void)visor;   /* the release subset has no FOCUS, AO or VISOR */
+#endif
 }
 int sh4der_fx_active(void) { return row_eye || row_bloom || row_rays || row_shafts || row_vig || row_grain || row_focus || row_ao || row_visor; }
 uint32_t sh4der_fx_read_us(void) { return read_us; }
@@ -322,6 +339,7 @@ static void release(void) {
 }
 
 /* The frame textures, once per request (a size and a count): setup returns 0 with short_kb when the VRAM is short, one row, not tried again until the request changes. */
+#if PVR_FX_LIVE   /* CA / TAA diverts the frame into a texture: the dev tier only (the release subset draws the plain screen) */
 static void ca_setup(int half, unsigned n) {
     if (half == ca_half && n == ca_n) return;
     if (half == ca_bad_half && n == ca_bad_n) return;
@@ -406,13 +424,20 @@ int sh4der_fx_composite(void) {
     return 1;
 }
 
+#endif
+
 void sh4der_fx_forget(void) {
+#if PVR_FX_LIVE
     memset(&ca_gpu, 0, sizeof(ca_gpu));   /* the PVR's textures (the frame textures too) went: nothing to free */
     ca_half = -1; ca_n = 0; ca_bad_half = -1; ca_bad_n = 0;
     taa_have = taa_cur = diverted_now = 0;   /* the PVR's textures went: the map is gone, nothing to free; the state is rebuilt when a row is on */
+#endif
     if (fx) { fx->bloom_ok = fx->bloom_tried = fx->bloom_have = 0; }
     shafts_ok = shafts_tried = 0;   /* the texture went with the PVR's; the RAM map stays and is cleared again */
-    focus_ok = focus_tried = ao_ok = ao_tried = visor_ok = visor_tried = lens_ok = lens_tried = vig_set = 0;   /* the lens, focus, cavity and visor textures went too; the RAM stays */
+#if PVR_FX_LIVE
+    focus_ok = focus_tried = ao_ok = ao_tried = visor_ok = visor_tried = 0;   /* the focus, cavity and visor textures went too; the RAM stays */
+#endif
+    lens_ok = lens_tried = vig_set = 0;   /* the grain tile went too */
     sh4der_lens_forget();
     shade_dirty = 1;
     hdr_ready = 0;
@@ -440,6 +465,10 @@ static void want_bloom(int on) {
     }
     if (fx->bloom_ok || fx->bloom_tried) return;
     fx->bloom_tried = 1;
+    if (!vram_fits(17)) {
+        printf("SH4DER FX: BLOOM / RAYS need 17 KB over the %u KB reserve, %lu KB free: idle\n", (unsigned)SH4DER_FX_VRAM_RESERVE_KB, (unsigned long)(pvr_mem_available() / 1024u));
+        return;
+    }
     if (sh4der_glow_init(&fx->bloom)) {
         fx->bloom_ok = 1;
         fx->bloom.keep = 128;   /* each upload half way to the new map: no pulse from a read that is one or two frames old (the demo's) */
@@ -461,6 +490,10 @@ static void want_shafts(int on) {
     }
     if (shafts_ok || shafts_tried) return;
     shafts_tried = 1;
+    if (!vram_fits(16)) {
+        printf("SH4DER FX: SH4FTS needs 16 KB over the %u KB reserve, %lu KB free: idle\n", (unsigned)SH4DER_FX_VRAM_RESERVE_KB, (unsigned long)(pvr_mem_available() / 1024u));
+        return;
+    }
     if (!shade_buf) shade_buf = (uint16_t *)memalign(32, SH4DER_GLOW_TEX_W * SH4DER_GLOW_TEX_H * 2u);
     if (shade_buf && sh4der_shafts_init(&shafts_gpu) == 0) {
         shafts_ok = 1;
@@ -473,10 +506,16 @@ static void want_shafts(int on) {
 }
 
 /* The LENS page's parts: each one's texture and RAM when its row is on, given back when it is off; a part that does not fit says so once and idles. */
+#if PVR_FX_LIVE
 static void lens_free_ram(void **p) { free(*p); *p = NULL; }
+#endif
 static void want_lens(int vig, int grain, int focus, int ao, int visor) {
     (void)vig;
-    if (grain && !lens_tried) { lens_tried = 1; lens_ok = sh4der_lens_init(); if (!lens_ok) printf("SH4DER FX: GRAIN needs 8 KB of VRAM, %lu KB free: idle\n", (unsigned long)(pvr_mem_available() / 1024u)); }
+#if !PVR_FX_LIVE
+    (void)focus; (void)ao; (void)visor;
+#endif
+    if (grain && !lens_tried) { lens_tried = 1; lens_ok = vram_fits(8) ? sh4der_lens_init() : 0; if (!lens_ok) printf("SH4DER FX: GRAIN needs 8 KB of VRAM, %lu KB free: idle\n", (unsigned long)(pvr_mem_available() / 1024u)); }
+#if PVR_FX_LIVE
     if (!focus) { if (focus_ok) { pvr_mem_free(focus_gpu.tex); focus_ok = 0; } focus_tried = 0; lens_free_ram((void **)&focus_buf); }
     else if (!focus_ok && !focus_tried) {
         focus_tried = 1;
@@ -509,6 +548,7 @@ static void want_lens(int vig, int grain, int focus, int ao, int visor) {
         if (visor_buf && sh4der_visor_init(&visor_gpu) == 0) { visor_ok = 1; sh4der_visor_lut(visor_lut); printf("SH4DER FX: VISOR (thermal) on, VRAM %lu KB free\n", (unsigned long)(pvr_mem_available() / 1024u)); }
         else printf("SH4DER FX: VISOR needs about 20 KB of VRAM and 16 KB of RAM, %lu KB VRAM free: idle\n", (unsigned long)(pvr_mem_available() / 1024u));
     }
+#endif
 }
 
 void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_lit, int paused) {
@@ -611,6 +651,7 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
         left = row_rays && sun_share > 0.0f ? sun_share * sh4der_fx_rays_value(row_rays) : 0.0f;
         rays_merged(&s->bloom, w, h, sun_u, sun_v, shz_fminf(left, 4.0f), sh4der_fx_copies(row_copies), feathered);   /* the old four passes' cap; 6 copies (RAY COPIES, #132): a longer, smoother streak than the default 4 */
     }
+#if PVR_FX_LIVE
     /* the LENS page: the read's grid through the library's own passes, under the HUD, over the glow */
     if (!s->dead) {
         if (row_ao && ao_ok) {
@@ -640,6 +681,7 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
             }
         }
     }
+#endif
     if (row_vig) { if (!vig_set) vig_set = (uint8_t)sh4der_lens_vignette_setup(w, h); if (vig_set) sh4der_lens_vignette_draw(); }
     if (row_grain && lens_ok) sh4der_lens_grain(lens_frame++, w, h);
     sh4der_frame_next(&s->hist, s->layer_n ? s->eye.gain : 1.0f, s->layer_n ? s->eye.gain_ln : 0.0f, drawn);   /* this frame's stamp, and what it is drawn with */
@@ -648,4 +690,4 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
 void sh4der_fx_stamp(void) {
     if (fx) sh4der_frame_stamp_draw(fx->hist.id, FX_STAMP_Z);
 }
-#endif /* PVR_FX_LIVE */
+#endif /* PVR_FX_SUBSET */

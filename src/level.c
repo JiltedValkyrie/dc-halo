@@ -26221,11 +26221,19 @@ static float dd_map_ceiling(void) {
 static float dd_start_pct(void) { const float c = dd_map_ceiling(); return c < DYN_START_PCT ? c : DYN_START_PCT; }
 static void video_apply_options(const video_t *video) {
     crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
+#if PVR_FX_SUBSET
+    {   /* #303 / #132, her spec 2026-11-12: the player's On / Off rows run the fixed strengths (the DEBUG rows can move them): EYE ADAPT = the EYE value (the SH4DER EYE replaces expo_draw), BLOOM and GODRAYS their value,
+         * SH4FTS follows GODRAYS, VIGNETTE and GRAIN their rows; the dev-only effects (CA, TAA, FOCUS, CAVITY, THERMAL) are 0 outside a dev image */
+        const int eye_on = video && video->eye_adapt == 1, bloom_on = video && video->fx_bloom_on == 1, rays_on = video && video->fx_rays_on == 1;
+        int ca = 0, taa = 0, focus = 0, ao = 0, visor = 0;
 #if PVR_FX_LIVE
-    sh4der_fx_set(video && menu_dev_image ? video->fx_eye : 0, video && menu_dev_image ? video->fx_bloom : 0, video && menu_dev_image ? video->fx_rays : 0, video && menu_dev_image ? video->fx_curve : 0, video && menu_dev_image ? video->fx_shafts : 0, video && menu_dev_image ? video->fx_ca : 0, video && menu_dev_image ? video->fx_taa : 0);   /* #303: a release image draws none */
-    sh4der_fx_set_box(video && menu_dev_image ? video->fx_box : 0, video && menu_dev_image ? video->fx_edge : 0, video && menu_dev_image ? video->fx_copies : 0, video && menu_dev_image ? video->fx_halo : 0);   /* #132 */
-    sh4der_fx_set_read(video && menu_dev_image ? video->fx_read : 0);   /* #303 FRAME READ */
-    sh4der_fx_set_lens(video && menu_dev_image ? video->fx_vig : 0, video && menu_dev_image ? video->fx_grain : 0, video && menu_dev_image ? video->fx_focus : 0, video && menu_dev_image ? video->fx_ao : 0, video && menu_dev_image ? video->fx_visor : 0);
+        if (video && menu_dev_image) { ca = video->fx_ca; taa = video->fx_taa; focus = video->fx_focus; ao = video->fx_ao; visor = video->fx_visor; }
+#endif
+        sh4der_fx_set(eye_on ? video->fx_eye : 0, bloom_on ? video->fx_bloom : 0, rays_on ? video->fx_rays : 0, video ? video->fx_curve : 0, rays_on ? video->fx_shafts : 0, ca, taa);
+        sh4der_fx_set_box(video ? video->fx_box : 0, video ? video->fx_edge : 0, video ? video->fx_copies : 0, video ? video->fx_halo : 0);   /* #132 */
+        sh4der_fx_set_read(video ? video->fx_read : 0);   /* #303 FRAME READ */
+        sh4der_fx_set_lens(video ? video->fx_vig : 0, video ? video->fx_grain : 0, focus, ao, visor);
+    }
 #endif
     fx_direct = video && menu_dev_image && !mp_mode && video->direct_fx;   /* #278 DIRECT RENDER (dev images, the campaign, this session) */
     look_diag_k = AIM_LOOK_DIAG_K + (video && menu_dev_image && !mp_mode ? (float)video->look_diag * AIM_LOOK_DIAG_STEP : 0.0f);   /* #266 b3 LOOK DIAGONAL (dev images, the campaign, this session) */
@@ -26328,7 +26336,11 @@ static void video_apply_options(const video_t *video) {
     armour_detail = video ? video->armour_detail != 0 : 1;
     water_ripple_step = video ? video->shader_water : 0;
 #if !DCE_MULTIPLAYER
+#if PVR_FX_SUBSET
+    eye_adapt_on = 0;   /* her spec 2026-11-12: EYE ADAPT On runs the SH4DER EYE 0.40 (video_apply_options) in place of this darkening */
+#else
     eye_adapt_on = video ? video->eye_adapt == 1 : 1;   /* #218 EYE ADAPT (expo_draw) */
+#endif
 #endif
     gallery_bias = video && video->shader_mip_bias ? 3u : 0u;   /* MIP BIAS (a QUALITY knob, 0.75 in every preset, her call 2026-11-02): prim_world's D-adjust 0.75, the viewer's tool; world and hero opaque headers. a10 too since her 2026-11-10 lift */
     if (gallery_bias) gallery_ss = 0;
@@ -26471,7 +26483,7 @@ static void level_pvr_start(const video_t *video) {
     shield_tex_forget();
     vfx_tex_forget();
     crt_filter_forget();   /* #155 */
-#if PVR_FX_LIVE
+#if PVR_FX_SUBSET
     sh4der_fx_forget();   /* #303: the bloom map went with the PVR's textures */
 #endif
 #if SHADERS_TEST
@@ -26506,7 +26518,7 @@ static void menu_pvr_start(void) {
     shield_tex_forget();
     vfx_tex_forget();
     crt_filter_forget();   /* #155 */
-#if PVR_FX_LIVE
+#if PVR_FX_SUBSET
     sh4der_fx_forget();   /* #303: the bloom map went with the PVR's textures */
 #endif
     fog_sent_valid = 0;
@@ -27614,7 +27626,7 @@ static void draw_sun(void) {
     }
 }
 
-#if PVR_FX_LIVE
+#if PVR_FX_SUBSET
 /* #303 DEBUG > SH4DER (dev images; every row OFF otherwise: nothing here runs): the sun's place on screen and how much of it is seen (the glow's rays), then the frame read and the effects (pvr_fx.c). */
 static void sh4der_fx_hook(void) {
     if (!sh4der_fx_active()) { sh4der_fx_draw(0.0f, 0.0f, 640u, 480u, 0, 1); return; }   /* all rows OFF: frees the state */
@@ -29158,7 +29170,9 @@ static void render_world(void) {
     expo_draw();   /* #218 EYE ADAPT: after the world's translucent list, under the HUD */
 #if PVR_FX_LIVE
     if (sh4der_fx_composite()) { scr_mid -= fx_jit_x; fx_jit_x = 0.0f; }   /* #303: the texture's scene ends, the screen's begins with the picture (plain, CA, the TAA history); the effects and the HUD go on it */
-    sh4der_fx_hook();   /* #303: the frame read, EYE / BLOOM / RAYS (DEBUG > SH4DER, dev images only) */
+#endif
+#if PVR_FX_SUBSET
+    sh4der_fx_hook();   /* #303: the frame read, EYE / BLOOM / RAYS / SH4FTS / VIGNETTE / GRAIN (the SH4DER subset; the DEBUG rows move the values in a dev image) */
 #endif
 #endif
     video_grade_draw();   /* VIDEO BRIGHTNESS / CONTRAST: over the picture and the effects, under the HUD (neutral: nothing) */
@@ -29222,8 +29236,10 @@ static void render_world(void) {
     }
     profile_overlay_draw();   /* the achievement toast and the SAVING corner, over everything (a pause, a cutscene: the toast sits under the top letterbox bar, #134) */
     crt_filter_draw(0.0f, 640.0f * hud_scale_x + 2.0f * hud_off, 480.0f * hud_scale);   /* #155 VIDEO FILTER: last, over the HUD and the pause menu (nothing at OFF) */
-#if PVR_FX_LIVE
+#if PVR_FX_SUBSET
     sh4der_fx_stamp();   /* #303: the frame's stamp, last of all (nothing with the rows OFF) */
+#endif
+#if PVR_FX_LIVE
     if (sh4der_fx_composite()) { scr_mid -= fx_jit_x; fx_jit_x = 0.0f; }   /* never left in the texture: a path that skipped the composite (HUD absent that frame) */
     if (fx_jit_x != 0.0f) { scr_mid -= fx_jit_x; fx_jit_x = 0.0f; }
 #endif

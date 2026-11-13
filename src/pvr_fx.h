@@ -13,11 +13,23 @@
 #ifndef DCE_PVR_FX
 #define DCE_PVR_FX 0
 #endif
-#if DCE_PVR_FX && !DCE_MULTIPLAYER
+/* Two tiers (release tier, her 2026-11-12 spec: BLOOM, GODRAYS, EYE, VIGNETTE, GRAIN, SH4FTS are player settings, so the release link carries them; Cortana + Junior, #132 / #303):
+ *   DCE_PVR_FX 0  no SH4DER code at all (the match ELF is always 0).
+ *   DCE_PVR_FX 2  the release subset, PVR_FX_SUBSET: the frame read, EYE, BLOOM, RAYS, CURVE, SH4FTS, BOX / EDGE / COPIES / HALO / READ, VIGNETTE, GRAIN (objects sh4der_frame, glow, shafts, lens + pvr_fx.c).
+ *   DCE_PVR_FX 1  the dev tier (PARITYTEST), PVR_FX_LIVE: the subset plus CA, TAA, FOCUS, AO, VISOR (objects sh4der_ca, focus, visor, the frame texture) and the DEBUG > SH4DER / LENS tabs.
+ * Campaign ELF only. */
+#if DCE_PVR_FX >= 1 && !DCE_MULTIPLAYER
+#define PVR_FX_SUBSET 1
+#else
+#define PVR_FX_SUBSET 0
+#endif
+#if DCE_PVR_FX == 1 && !DCE_MULTIPLAYER
 #define PVR_FX_LIVE 1
 #else
 #define PVR_FX_LIVE 0
 #endif
+/* The VRAM gate (her answer 2026-11-12, Parity's reserve): the bloom map (17 KB), SH4FTS (16 KB) and the grain tile (8 KB) are made only while the pool keeps this much free after them. */
+#define SH4DER_FX_VRAM_RESERVE_KB 448
 
 /* The rows' steps: 0 is OFF (CURVE: straight). The first ON step of each is her demo preset. */
 #define SH4DER_FX_EYE_STEPS 21     /* OFF, then 0.05 .. 1.00 in 0.05 steps (her preset 0.25 = step 5) */
@@ -50,6 +62,7 @@ static inline float sh4der_fx_rays_value(int s) { return sh4der_fx_ladder(s, SH4
 #define SH4DER_FX_BOX_DEFAULT_ON 8
 #define SH4DER_FX_EDGE_STEPS 7        /* BOX EDGE: 0 HARD (the 32 px tile edge), then 0.05 .. 0.30 of the box, the glow and rays fade to 0 over that width inside the box edge */
 #define SH4DER_FX_EDGE_DEFAULT_ON 2   /* 0.10 */
+#define SH4DER_FX_BOX_DEFAULT 15      /* her defaults 2026-11-12 (#308): the BOX the player never touches, ONE constant (15 = size 1.00; 0 = OFF), the debug row starts here; EDGE 0 = HARD (the feather shows a dotted texture, #308) */
 #define SH4DER_FX_COPIES_STEPS 6
 #define SH4DER_FX_HALO_STEPS 3
 static inline float sh4der_fx_box_size(int s) { return s > 0 && s < SH4DER_FX_BOX_STEPS ? 0.25f + 0.05f * (float)s : 0.0f; }
@@ -57,6 +70,24 @@ static inline float sh4der_fx_edge_width(int s) { return s > 0 && s < SH4DER_FX_
 static inline int sh4der_fx_copies(int s) { return s >= 0 && s < SH4DER_FX_COPIES_STEPS ? SH4DER_FX_COPIES_STEPS - s : SH4DER_FX_COPIES_STEPS; }
 static inline int sh4der_fx_halo_passes(int s) { return s >= 0 && s < SH4DER_FX_HALO_STEPS ? SH4DER_FX_HALO_STEPS - s : SH4DER_FX_HALO_STEPS; }
 void sh4der_fx_set_box(int box, int edge, int copies, int halo);
+
+/* The player's EFFECTS / CAMERA rows and the debug values behind them (her spec 2026-11-12: "values hidden from Settings, only On/Off; adjustable in debug only"). PVR_FX_SUBSET = the effects a release image may carry
+ * (DCE_PVR_FX >= 1, campaign ELF only; Cortana's tier block in this header defines it, this copy keeps the meaning if that block is not merged first); PVR_FX_LIVE (above) is the dev set on top.
+ * BLOOM and GODRAYS (On / Off) follow the QUALITY preset (OFF on Performance), VIGNETTE and GRAIN are ON, EYE ADAPT On runs the EYE value, SH4FTS runs with GODRAYS; every strength is a fixed value the DEBUG rows can change. */
+#ifndef PVR_FX_SUBSET
+#if DCE_PVR_FX >= 1 && !DCE_MULTIPLAYER
+#define PVR_FX_SUBSET 1
+#else
+#define PVR_FX_SUBSET 0
+#endif
+#endif
+#define SH4DER_FX_EYE_DEFAULT 8       /* EYE 0.40 (step x 0.05), driven by EYE ADAPT */
+#define SH4DER_FX_BLOOM_DEFAULT 10    /* BLOOM 0.50 */
+#define SH4DER_FX_RAYS_DEFAULT 10     /* GODRAYS 0.50 */
+#define SH4DER_FX_SHAFTS_DEFAULT 8    /* SH4FTS 0.40 */
+#define SH4DER_FX_COPIES_DEFAULT 5    /* RAY COPIES 1: stored inverted (sh4der_fx_copies) */
+#define SH4DER_FX_HALO_DEFAULT 2      /* GLOW PASSES 1: stored inverted (sh4der_fx_halo_passes) */
+#define SH4DER_FX_READ_DEFAULT 1      /* FRAME READ 1 READ */
 /* FRAME READ (#303, Senior): 0 the library's read (the glow cell's darker of two pixels 3 right and 3 down), 1 one 32-bit read a cell (the darker of two pixels side by side). */
 void sh4der_fx_set_read(int one);
 

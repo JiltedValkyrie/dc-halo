@@ -61,6 +61,8 @@ class MonitorEyeCarrier(unittest.TestCase):
         names = [f.strip() for f in fields.replace("int ", "").split(",")]
         at = names.index("reflection_armour")
         enum = {k: int(v) for k, v in re.findall(r"#define (VIDEO_REFL_[A-Z]+) (\d+)", MENU_H)}
+        enum["VIDEO_SHINE_LOCK_ARMOUR"] = enum["VIDEO_REFL_MEDIUM"]   # her spec 2026-11-12: CHARACTER SHINE locked to FINER (MEDIUM) at every preset but Performance
+        enum["VIDEO_SHINE_LOCK_WALL"] = enum["VIDEO_SHINE_LOCK_VEHICLE"] = 0
         table = MENU_C[MENU_C.index("const video_preset_t video_presets[VIDEO_PRESETS] = {"):]
         rows = re.findall(r"\{([^{}]*)\}", table[:table.index("};")])
         self.assertEqual(len(rows), 4)

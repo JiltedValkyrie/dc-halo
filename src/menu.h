@@ -1,7 +1,7 @@
 #ifndef DCE_MENU_H
 #include "pvr_fx.h"   /* #303: PVR_FX_LIVE, the build switch (plain header) */
 #if PVR_FX_LIVE
-#define PVR_FX_ROW_ENUM , VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_VIG, VROW_FX_GRAIN, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO, VROW_FX_READ
+#define PVR_FX_ROW_ENUM , VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO, VROW_FX_READ
 #else
 #define PVR_FX_ROW_ENUM
 #endif
@@ -147,10 +147,15 @@ typedef struct {
                            * settings.c neither saves nor loads it, no preset sets it, a release image keeps it 0 (menu_sanitize) */
     int8_t grade_brightness, grade_contrast;   /* (last) VIDEO BRIGHTNESS / CONTRAST (video_grade.h): a step from neutral, -10 .. 10 (0 = the plain picture, so a zeroed video_t is neutral), shown as 0 .. 100, 50 = normal. Not a QUALITY knob:
                             * no preset sets it and changing it never reads CUSTOM. HALOCFG bytes 361-362 (step + 10, optional, no version step; a save without them: neutral). Both ELFs; level.c video_grade_draw */
-#if PVR_FX_LIVE
-    uint8_t fx_eye, fx_bloom, fx_rays, fx_curve, fx_shafts, fx_ca, fx_taa;
+#if PVR_FX_SUBSET
+    int8_t fx_bloom_on, fx_rays_on;   /* (last) her spec 2026-11-12: EFFECTS BLOOM / GODRAYS On / Off, QUALITY knobs (OFF on Performance; -1 = a save without them takes the preset's, settings_unpack). The strengths below are the debug values behind them */
+    uint8_t fx_eye, fx_bloom, fx_rays, fx_curve, fx_shafts;
     uint8_t fx_box, fx_edge, fx_copies, fx_halo, fx_read;   /* (last) #132 DEBUG > SH4DER BOX (0 OFF, 1..15 = size 0.30..1.00), RAY COPIES and GLOW PASSES (stored inverted: 0 = the old 6 copies / 3 passes, so a zeroed video_t keeps the old picture); this session only */
-    uint8_t fx_vig, fx_grain, fx_focus, fx_ao, fx_visor;   /* (last) #303 DEBUG > LENS: VIGNETTE, GRAIN, FOCUS (0 OFF, 1 DISC, 2 BAND, 3 RECT), AO, VISOR (thermal): same rules as the SH4DER rows */   /* (last) #303 DEBUG > SH4DER EYE / BLOOM / RAYS / CURVE (dev images only): a step each (pvr_fx.h SH4DER_FX_*_STEPS, 0 = OFF, CURVE 0 = STRAIGHT). This session only:
+    uint8_t fx_vig, fx_grain;   /* CAMERA VIGNETTE / GRAIN: player rows, OFF by default for every preset (her change 2026-11-12), HALOCFG byte 363 */
+#endif
+#if PVR_FX_LIVE
+    uint8_t fx_ca, fx_taa;
+    uint8_t fx_focus, fx_ao, fx_visor;   /* (last) #303 DEBUG > LENS: VIGNETTE, GRAIN, FOCUS (0 OFF, 1 DISC, 2 BAND, 3 RECT), AO, VISOR (thermal): same rules as the SH4DER rows */   /* (last) #303 DEBUG > SH4DER EYE / BLOOM / RAYS / CURVE (dev images only): a step each (pvr_fx.h SH4DER_FX_*_STEPS, 0 = OFF, CURVE 0 = STRAIGHT). This session only:
                            * settings.c neither saves nor loads them, no preset sets them, a release image keeps them 0 (menu_sanitize): the release picture is byte-identical */
 #endif
     uint8_t direct_fx;    /* (last) #278 DEBUG > TOOLS DIRECT RENDER (dev images only): 1 = draw_fx writes its particle vertices with KOS direct render, 0 = pvr_prim (the release
@@ -267,7 +272,7 @@ void vmu_screens_migrate(int screens[VMU_SLOTS], uint8_t *spare);   /* a save st
 /* The VIDEO page is tabs (L / R switch, wrapping), at most VIDEO_TAB_MAX_ROWS rows each, so a tab never scrolls. QUALITY is only DISPLAY's first
  * row; any change below reads CUSTOM. video_tab_rows names each tab's rows (menu.c handles a row by its id,
  * main.c draws it by the same table). */
-enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_CAMERA, VIDEO_TAB_DISTANCE, VIDEO_TAB_OBJECTS, VIDEO_TAB_SHINE, VIDEO_TAB_EFFECTS, VIDEO_TABS, VIDEO_TAB_INFO = VIDEO_TABS, VIDEO_TAB_RENDER, VIDEO_TAB_COMPARE, VIDEO_TAB_TOOLS, PVR_FX_TAB_ENUM VIDEO_TAB_SKULLS,
+enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_CAMERA, VIDEO_TAB_DISTANCE, VIDEO_TAB_OBJECTS, VIDEO_TAB_EFFECTS, VIDEO_TABS, VIDEO_TAB_INFO = VIDEO_TABS, VIDEO_TAB_RENDER, VIDEO_TAB_COMPARE, VIDEO_TAB_TOOLS, PVR_FX_TAB_ENUM VIDEO_TAB_SKULLS,
        VIDEO_TABS_ALL };   /* INFO .. SKULLS (SH4DER before it: #303): PAGE_DEBUG's tabs (SETTINGS > DEBUG, dev images only), the same row table and input as PAGE_VIDEO */
 typedef enum {
     VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_FILTER, VROW_DEFAULTS,    /* DISPLAY (FIELD OF VIEW sits on CAMERA since #307; the id kept) */
@@ -287,6 +292,7 @@ typedef enum {
     , VROW_SKULL_GRUNT                                                                              /* SKULLS (DEBUG page): GRUNT BIRTHDAY PARTY dev override, session only; players use EXTRAS > SKULLS */
     , VROW_EYE_ADAPT                                                                                /* EFFECTS (#218, the campaign ELF's table only): last, so no other id moves */
     , VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER, VROW_LAMP_FILL, VROW_LAMP_SWEEP, VROW_TOOL_LOOK_DIAG, VROW_TOOL_DIRECT_FX, VROW_FLASH_CARVE_START, VROW_FLASH_CARVE_END
+    , VROW_BLOOM_ON, VROW_GODRAYS_ON, VROW_FX_VIG, VROW_FX_GRAIN   /* EFFECTS BLOOM / GODRAYS and CAMERA VIGNETTE / GRAIN (her spec 2026-11-12: On / Off player rows, the SH4DER subset; ids always present, a build without the subset never lists them) */
     , VROW_BRIGHTNESS, VROW_CONTRAST   /* CAMERA (VIDEO BRIGHTNESS / CONTRAST, video_grade.h, #307): after the campaign rows; the PVR_FX_ROW_ENUM ids (dev images) come two later than before: nothing stores a row id (settings.c saves values, not rows; m->video_row is a position, the tab tables name the ids by name) */
     PVR_FX_ROW_ENUM   /* #303 SH4DER (DEBUG page, the campaign ELF acts; a match locks them). TOOLS: DIRECT RENDER (#278, the campaign ELF's table only, last); LOOK DIAGONAL (#266 b3, the campaign ELF's table only, last). RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last of the rows that existed then (BRIGHTNESS / CONTRAST were added before PVR_FX_ROW_ENUM, so its ids moved by 2; nothing stores an id) */
 } video_row_id_t;
@@ -522,7 +528,8 @@ extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];  
 /* Quality presets (DISPLAY tab, first row): one choice sets the resolution, anti-aliasing and every performance option. Widescreen and
  * the HUD margin are the player's display, not a quality level, and are left alone. The label reads CUSTOM whenever the options do not
  * match a preset exactly (changing one, or loading such a save); picking a preset, or RESTORE DEFAULTS (Balanced), sets them all. */
-#define VIDEO_PRESETS 4
+#define VIDEO_PRESETS 4   /* the table's rows (settings.c migrates old saves through all four) */
+#define VIDEO_PRESETS_ACTIVE 2   /* PERFORMANCE and BALANCED are the presets (her spec 2026-11-12: FIDELITY and XTREME removed); the two rows stay in the table for settings_unpack's migration of an old save, which then reads as BALANCED */
 #define VIDEO_PRESET_CUSTOM VIDEO_PRESETS
 #define VIDEO_PRESET_PERFORMANCE 0
 #define VIDEO_PRESET_DEFAULT 1   /* Balanced */
@@ -530,8 +537,25 @@ extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];  
 #define VIDEO_PRESET_XTREME 3
 typedef struct { int res_index, draw_distance, object_detail, particles, flash_objects, detail_distance, bump_distance,
                  reflection_environment, reflection_vehicles, reflection_armour, object_lighting, object_shadows,
-                 reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles, cutscene_detail, far_props, shader_water, shader_mip_bias, eye_adapt; } video_preset_t;
+                 reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles, cutscene_detail, far_props, shader_water, shader_mip_bias, eye_adapt;
+#if PVR_FX_SUBSET
+                 int fx_bloom_on, fx_rays_on, fx_lens_off;   /* BLOOM / GODRAYS: QUALITY knobs since her spec 2026-11-12 (OFF on Performance, ON on the rest); fx_lens_off: VIGNETTE and GRAIN must be OFF too (Performance, #311: no full-screen layer at all) */
+#endif
+               } video_preset_t;
+#if PVR_FX_SUBSET
+#define PVR_FX_PRESET(on) , on, on, !(on)   /* a preset row's BLOOM / GODRAYS columns, and VIGNETTE / GRAIN held OFF where those are */
+#else
+#define PVR_FX_PRESET(on)
+#endif
+/* The SHINE rows are gone (her spec 2026-11-12): WALL + GLASS SHINE LOW, VEHICLE SHINE CHROME YOURS, CHARACTER SHINE FINER at every preset but Performance, which keeps its own (OFF / OFF / the base visor). video_shine_lock (menu.c)
+ * puts a loaded or changed video_t on the rule, menu_sanitize and settings_unpack call it: an old save with Xtreme's MAX reads the locked values, no version step, the saved bytes (VIDEO_MORE_AT + 6..8) keep being written. */
+#define VIDEO_SHINE_LOCK_WALL VIDEO_WALL_GLASS   /* LOW: shine on glass only */
+#define VIDEO_SHINE_LOCK_VEHICLE VIDEO_REFL_BASIC   /* CHROME, YOURS */
+#define VIDEO_SHINE_LOCK_ARMOUR VIDEO_REFL_MEDIUM   /* FINER */
+void video_shine_lock(video_t *v);
 extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity, xtreme */
+extern int video_presets_active;   /* the presets the menu offers: VIDEO_PRESETS_ACTIVE (2); tests/settings_test.c sets VIDEO_PRESETS to run the migrations of old four-preset saves (4 B) */
+int video_preset_legacy(const video_t *video);   /* like video_preset_of over all four table rows (an old save's FIDELITY / XTREME), or VIDEO_PRESET_CUSTOM */
 int video_preset_of(const video_t *video);   /* 0..VIDEO_PRESETS-1, or VIDEO_PRESET_CUSTOM */
 void video_apply_preset(video_t *video, int preset);
 /* FIREFIGHT's FRAME RATE row (Halo: DCE DEPARTURE, not OpenCE: the Xbox game is 30): the video options a run uses. 30 (rate60 0): the saved ones as they are.

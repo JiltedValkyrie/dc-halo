@@ -310,10 +310,9 @@ The page is five tabs (`menu.c video_tab_rows`, drawn from the same table in `me
 | Tab | Rows |
 |---|---|
 | DISPLAY | Quality, Screen shape, Resolution, Frame rate, Anti-aliasing, HUD margin, HUD size, Filter, Restore defaults |
-| CAMERA | Field of view, Brightness, Contrast |
+| CAMERA | Field of view, Brightness, Contrast, Vignette, Grain, Eye adapt |
 | DISTANCE | Draw distance, Object distance, Far props, Detail distance, Reflection distance |
-| OBJECTS | Object detail, Cutscene detail, Object lighting, Object shadows, Armour detail, Flashlight on objects, Chest motion |
-| SHINE | Wall + glass shine, Vehicle shine, Character shine |
+| OBJECTS | Object detail, Cutscene detail, Object shadows, Armour detail, Chest motion |
 | EFFECTS | Particles, Vehicle particles, Water ripples (OFF, 25 / 50 / 75 / 100 %; a QUALITY knob since HALOCFG v43: OFF / OFF / 100 % / 100 %), Weapon shake (ON / OFF, default ON, in no preset; #197, the menu_t byte 344, not video_t; last row); test images also Grass (OFF, SOFT, SHARP; SHARP from the next level), Snow (OFF, LOW, HIGH); OFF by default, in no preset. Shader test rows exist only in test images |
 
 MULTIPLAYER ELF (disc 3, F15.d): `menu.c` has its own `video_tab_rows` without DRAW DISTANCE, CUTSCENE DETAIL, AGE (Chest motion), GRASS, SNOW, PLAY SCENE and ENEMY HIDE/SLEEP OFF (no effect in a match); a match draws at a fixed 100% (`level.c video_apply_options`, `MP_DRAW_OPTION` = `VIDEO_DRAW_MP`, while `mp_mode`; was 90% until 2026-11-06), the saved values untouched, and hides no player by range (`veil_on` is 0 while `mp_mode`). QUALITY's note there: "Sets every tab, AGE aside. In a match: 90% distance." (paused: "Sets all but resolution and AGE. XTREME asks first. In a match: 90% distance.") Debug in a match (her order 2026-11-05, F-MP-DEBUG-OFF): a match shows debug information only. Information still works: DEBUG INFO, SERIAL LOG, UPFAILS, LOG ON SCREEN, KEEP TAG NAMES and the log-to-file row. Every other DEBUG, COMPARE and TOOLS row (the cards, the forced detail ladder, the COMPARE toggles, TELEPORT, NEXT CLUSTER, GODMODE, FREEZE AI, SHOW HIDDEN WALLS, HIDE GRAV LIFT, GIVE OVER SHIELD / CAMO, PLAY SCENE) is greyed in the MP ELF, reads OFF, note "Off in a match.", and `level.c video_apply_options` masks the cheat bits (`menu.h MENU_DBG_CHEAT`), the cards and the ladder while `mp_mode`; GODMODE, GIVE and TELEPORT also test `mp_mode`. The saved set is untouched and works again in the campaign.
