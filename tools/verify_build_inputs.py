@@ -27,6 +27,9 @@ Each failure names the map, the file, why, and the exact command that fixes it. 
      current (gallery_status), story_art.pak = assets_build/story_art.pak and newer than docs/images/outpost (absent folder: warning).
   6a. Disc profile (tools/assets/disc_profile.py): the map audio (audio_manifest.json encoding.profile) and the songs (profile_record.json) were
      baked with the cuts the build is made with (DISC_CUTS, PLAY_MODE); a switch needs the audio steps run again. Nothing recorded is "full".
+  7. Locked chunk visibility (#310, tools/assets/static_bakes.py): every staged .vis of a BSP the lock names is the approved table byte for byte
+     (artifact and rejected: tools/assets/static_bakes/chunkvis/<bsp>.vis, intentional-none: no table or an empty one), and the store holds the
+     recorded bytes. Never a ray: it compares hashes.
   6. A release (numbered) image (--release, or --cdi named halo-dce-v<NN>-b<N>...cdi, or DCE_RELEASE=1): the Halo 2 maps of her
      scene clips (H2_SCENE_MAPS, in DCE_H2_MAPS or export/h2/maps).  Any other build: a warning.
 """
@@ -46,6 +49,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import devmode  # noqa: E402  (the dev flag file: /devmode.bin)
 sys.path.append(str(Path(__file__).resolve().parent / "assets"))   # appended: tools/ never shadows a tools/assets module
 import disc_profile  # noqa: E402  (the disc-space cuts and what they were baked with; standard library only)
+import static_bakes  # noqa: E402  (#310 locked chunk visibility; standard library only)
 
 ROOT = Path(__file__).resolve().parents[1]
 MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
@@ -776,7 +780,47 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
             bad.append(f"story art: story_art.pak is built but not staged. Fix: {stage_cmd()}")
         elif not same_bytes(art, staged_art):
             bad.append(f"story art: staged story_art.pak differs from assets_build/story_art.pak (stale stage). Fix: {stage_cmd()}")
+    bad += chunkvis_problems(disc, root)
     return bad, warn
+
+
+def chunkvis_problems(disc: Path, root: Path) -> list:
+    """7. The staged .vis of every locked BSP (static_bakes.MANIFEST under `root`) against the approved bytes; a missing manifest (a test tree) checks nothing."""
+    store = Path(root) / "tools" / "assets" / "static_bakes"
+    if not (store / "chunkvis.json").is_file():
+        return []
+    try:
+        manifest = static_bakes.load_manifest(store / "chunkvis.json")
+    except (OSError, ValueError) as e:
+        return [f"chunk visibility lock: tools/assets/static_bakes/chunkvis.json unreadable ({e}). Fix: git checkout tools/assets/static_bakes"]
+    bad = []
+    folders = {m: [m] for m in {r["map"] for r in manifest["bsps"].values()}}
+    for ff, host in FF_FOLDERS.items():
+        folders.setdefault(host, []).append(ff)
+    for name, rec in sorted(manifest["bsps"].items()):
+        approved = None
+        if rec["status"] != "intentional-none":
+            try:
+                data = (store / "chunkvis" / rec["artifact"]).read_bytes()
+            except OSError:
+                data = b""
+            if hashlib.sha256(data).hexdigest() != rec["vis_sha256"]:
+                bad.append(f"chunk visibility lock: approved {rec['artifact']} is not the recorded bytes. Fix: git checkout tools/assets/static_bakes")
+                continue
+            approved = rec["vis_sha256"]
+        for folder in folders[rec["map"]]:
+            staged = disc / folder / "bsp" / f"{name}.vis"
+            if not (disc / folder / "bsp" / f"{name}.dcb").is_file():
+                continue   # BSP not staged in this folder (a FIREFIGHT copy stages only the BSPs its run opens)
+            fix = f"python tools/assets/build_map.py --map {rec['map']} --only chunk-vis (restores the locked table, no rays), then {stage_cmd()}"
+            if approved is None:
+                if staged.is_file() and (staged.stat().st_size < 40 or struct.unpack_from("<I", staged.read_bytes(), 32)[0] != 0):
+                    bad.append(f"{folder}: staged bsp/{name}.vis is a table the lock does not approve ({rec['reason']}). Fix: {fix}")
+            elif not staged.is_file():
+                bad.append(f"{folder}: staged bsp/{name}.vis is missing (locked {rec['status']}). Fix: {fix}")
+            elif hashlib.sha256(staged.read_bytes()).hexdigest() != approved:
+                bad.append(f"{folder}: staged bsp/{name}.vis is not the locked table (#310). Fix: {fix}")
+    return bad
 
 OUTPOST_SONGS = ("dce_outpost_opening.dcm", "dce_outpost_covenant.dcm", "dce_outpost_flood.dcm", "dce_outpost_endtheme.dcm")   # tools/assets/outpost_music.py SONGS
 OUTPOST_SONG_FULL_RATE = 44100   # outpost_music.py FULL_DCM_RATE

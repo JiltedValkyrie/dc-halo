@@ -1,6 +1,6 @@
 # Locked static bakes
 
-2026-11-12. User directive. Plan READY; implementation OPEN. Issue [#310](https://github.com/JiltedValkyrie/dc-halo/issues/310). Tracker: [F-STATIC-BAKES](../../plans/FEATURE_GAPS.md).
+2026-11-12. User directive. Steps 1-3 and 5 CODED (Senior); step 4 lands with the commit. Issue [#310](https://github.com/JiltedValkyrie/dc-halo/issues/310). Tracker: [F-STATIC-BAKES](../../plans/FEATURE_GAPS.md).
 
 ## Rule going forward
 
@@ -67,3 +67,15 @@ Developer refresh is separate, explicit, scoped by map/BSP; command/flag still t
 - Exact staged-byte comparisons, `tests/test_chunkvis.py`, build-map/staging/verifier/launcher tests, and `tests/test_no_local_paths.py`. No ray-heavy assertion added to routine reuse tests; spy producer invocation and validate small synthetic geometry.
 - Before implementation merge/image: full suite **10 shards**. Shared renderer/BSP-code edits additionally need a10 display locks; prefer no such edit. Existing-map hardware check confirms no geometry disappearance/regression; no emulator boot in this planning task.
 - Log actual before/after visibility-stage seconds, restored bytes and ray-bake count when implemented. No performance boot result invented for this docs-only plan. Tracker remains **OPEN** until code and reuse tests land; boot confirmation recorded separately.
+
+## Implemented (steps 1-3, 2026-11-12)
+
+- Store: `tools/assets/static_bakes/chunkvis/<bsp>.vis` + `chunkvis.json`, in version control (her word: in the repo, no bundle). Fresh clone has them; no fetch.
+- Key: `static_bakes.visibility_key()` hashes exactly what `export_chunk_vis.load_bsp` / `bake_bsp` read (chunk bounds, strip-order triangle xyz, opacity, outdoor count) + pinned recipe `r1`. Standard library only. Cheap path: `.dcb` sha256 equal = no decode.
+- Adoption proof: each of the six tables baked 2026-11-06 (staged disc) and 2026-11-12 from inputs with the same key, bytes identical. `c40_c` `.dcb` changed between them, key equal: a non-visibility edit keeps the lock. `c40_c` recorded `rejected`, staged as before, runtime off.
+- Resolver in `build_map.py` (`chunk_vis_locked`, campaign `build()`, a10 `run_a10_step`, `stage_map`) and `verify_build_inputs.py` point 7. Exporter runs only for an outdoor BSP with no record.
+- Leftover: no source-map digest recorded (retail map path is private; `.dcb` sha256 is the provenance); one geometry profile (`dcb-float`); developer refresh written (below).
+
+## Developer refresh (step 5, 2026-11-12)
+
+`python tools/assets/static_bakes.py --refresh --maps <map> --bsp <bsp>`: one BSP, on purpose. Bakes a candidate into `assets_build/<map>/static_bakes_candidate/` (never over the approved table), checks DCVS v1 format, exact length and chunk count against the `.dcb` it was baked from (which must not change during the bake), stores it as `<bsp>.<sha12>.vis`, keeps the replaced record in `history` (its bytes stay in the store), bumps the manifest revision, then restores the new table locally. Unchanged key: nothing baked. Exporter constants matching no `RECIPES` entry: refused until a new recipe is named. An existing record keeps its runtime eligibility; a new one records `src/level.c chunk_vis_validated`. Commit `tools/assets/static_bakes` after. A normal build meeting an outdoor BSP with no record runs the exporter with `--bsp` for it only and prints the refresh line.

@@ -50,6 +50,7 @@ import outpost_roster   # OUTPOST roster data (docs/plans/OUTPOST.md): its file 
 import outpost_lines    # OUTPOST's authored chat lines and story texts: repo data too, packed by their tools and staged beside the hosts
 import outpost_story
 import pack_bsp         # F-BSP-VPACK (#138): the packed disc copy of the BSPs it names (a50 interiors)
+import static_bakes     # #310 locked chunk visibility: the approved .vis of every locked BSP, no ray for an unchanged map
 import mp_maps          # MULTIPLAYER disc 3 (docs/archive/multiplayer/MP_PORT_PLAN.md S4): its maps build as alpha maps + the netgame / mp-nav steps
 # the OUTPOST files the build writes from repo data (a host source folder may hold its own, which wins): name -> the tool's bytes
 OUTPOST_REPO_FILES = {outpost_roster.BIN_NAME: outpost_roster.roster_bytes, outpost_lines.BIN_NAME: outpost_lines.lines_bytes, outpost_story.BIN_NAME: outpost_story.story_bytes}
@@ -313,6 +314,16 @@ def step_phase(step):
     return PHASE.get(step, "P0")
 
 
+def chunk_vis_locked(name):
+    """#310 (docs/archive/build/STATIC_BAKES_PLAN.md): the lock (tools/assets/static_bakes/chunkvis.json) reuses or restores every locked BSP of the map and
+    returns the outdoor BSPs it does not cover ([] = the exporter must not run), None with no lock or no bsp step yet (the exporter runs as it always did).
+    Checked before CHUNK_VIS_LOCK and its thread budget; an explicit --only chunk-vis does not defeat it. A BSP whose visibility inputs moved stops the
+    build here (SystemExit), never a silent rebake; static_bakes.py --refresh is the developer's way to move a locked table."""
+    if not (B / name / "bsp" / "bsp_index.json").is_file():
+        return None
+    return static_bakes.lock_step(name, B)
+
+
 def run_exclusive(command):
     """One chunk-vis step at a time over all maps being built, with the whole bake thread budget (not the 1/width share the maps side by side get)."""
     import bake_limits
@@ -411,8 +422,16 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None)
         t = time.time()
         LAST_STEP[name] = step
         print(f"== {phase + ' ' if phase else ''}{name} {step}", flush=True)
+        left = chunk_vis_locked(name) if step in CHUNK_VIS_STEPS else None
+        if left == []:
+            print(f"   {name} {step} done in {time.time() - t:.0f}s", flush=True)
+            continue
         try:
-            run_exclusive(command) if step in CHUNK_VIS_STEPS else run(command)
+            if step not in CHUNK_VIS_STEPS:
+                run(command)
+            else:
+                for one in ([[*command, "--bsp", b] for b in left] if left else [command]):   # only the BSPs the lock does not cover: a locked neighbour is never rebaked
+                    run_exclusive(one)
         except subprocess.CalledProcessError as e:
             # sfx_areas.py exit 2 = "re-encode": the sound quality plan (sfx/sfx_quality.json) names class rates the audio was not converted at
             # (a map's first full audio build, c10 2026-10-30). Up to SFX_REENCODE_PASSES runs: the audio steps up to this one again, convert_audio.py reads the plan;
@@ -517,6 +536,7 @@ def stage_map(name, disc):
     arenas = ROOT / "tools" / "assets" / "outpost_arenas" / f"{name}.bin"   # OUTPOST M2: this map's contract pieces (arena_bake.py, repo data): read one piece at a time on a run's entry, never resident (src/firefight_arena_file.h)
     if arenas.exists():
         copy(arenas, dst / "arenas.bin")
+    chunk_vis_locked(name)   # #310: the locked .vis restored before it is copied (an outdoor BSP the lock does not cover keeps what its bake wrote)
     import ram_ladder   # docs/plans/RAM_DEGRADE_LADDER.md: a tight BSP leaves out the files its ladder steps name (tools/assets/ram_ladder.json), by data
     ladder = ram_ladder.load()
     for f in (src / "bsp").glob("*"):
@@ -797,6 +817,9 @@ SOUND_RAM = 2 * 1024 * 1024  # AICA
 def run_a10_step(step, profile_path=None):
     t = time.time()
     print(f"== {step}", flush=True)
+    if step in CHUNK_VIS_STEPS and chunk_vis_locked(FULL_CAMPAIGN) == []:   # a10: every BSP intentional-none (rooms; F78 / F82 displays)
+        print(f"   {step} done in {time.time() - t:.0f}s", flush=True)
+        return
     command = [sys.executable, *[str(ROOT / s) if s.endswith(".py") else s for s in A10_STEPS[step]]]   # script paths only: option values such as --map a10 stay literal
     if step in ("campaign-runtime", "placements", "cinematics") and profile_path:
         command.extend(("--profile", str(profile_path)))
