@@ -50,7 +50,7 @@ import outpost_roster   # OUTPOST roster data (docs/plans/OUTPOST.md): its file 
 import outpost_lines    # OUTPOST's authored chat lines and story texts: repo data too, packed by their tools and staged beside the hosts
 import outpost_story
 import pack_bsp         # F-BSP-VPACK (#138): the packed disc copy of the BSPs it names (a50 interiors)
-import step_stamps      # #315 S1 / S2: per-step stamps (record after a step; DCE_STEP_STAMPS=dry reports what would be skipped)
+import step_stamps      # #315: per-step stamps (record after a step; a current step is skipped; DCE_STEP_STAMPS=dry reports, =off runs every step)
 import static_bakes     # #310 locked chunk visibility: the approved .vis of every locked BSP, no ray for an unchanged map
 import mp_maps          # MULTIPLAYER disc 3 (docs/archive/multiplayer/MP_PORT_PLAN.md S4): its maps build as alpha maps + the netgame / mp-nav steps
 # the OUTPOST files the build writes from repo data (a host source folder may hold its own, which wins): name -> the tool's bytes
@@ -348,7 +348,7 @@ def stamp_before(name, step, command=None):
 
 
 def stamp_skips(name, step, before):
-    """#315 S3 (DCE_STEP_STAMPS=skip only; nothing sets it before the S2 compare passes): True when the step is current and is not run. A cached
+    """#315 S3 (the default; DCE_STEP_STAMPS=off or dry run every step): True when the step is current and is not run. A cached
     step (bitmaps, models) gets its own outputs back from .step_cache/ first, so the later steps that rewrite them in place run as before."""
     if before is None or step_stamps.mode() != "skip":
         return False
