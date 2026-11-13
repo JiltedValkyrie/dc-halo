@@ -50,6 +50,21 @@ static const lang_key_t *lang_keys;
 static const char *lang_blob, *lang_blob_end;
 static uint32_t lang_count;
 static int lang_now = LANG_EN;
+unsigned lang_offered = 1u << LANG_EN;
+uint8_t lang_subtitle_data;
+
+const char *lang_name(int lang) {
+    static const char *const names[LANG_COUNT] = { "ENGLISH", "PORTUGU\xCA" "S" };   /* each in itself, Latin-1 ("PORTUGUES" with the circumflex) */
+    return names[lang_included(lang) ? lang : LANG_EN];
+}
+
+int lang_step(int lang, int dir) {
+    for (int i = 1; i <= LANG_COUNT; i++) {
+        const int l = ((lang + dir * i) % LANG_COUNT + LANG_COUNT) % LANG_COUNT;
+        if (lang_offered >> l & 1u) return l;
+    }
+    return LANG_EN;
+}
 
 uint32_t lang_hash(const char *ctx, const char *en) {
     uint32_t h = 2166136261u;
@@ -91,7 +106,7 @@ int lang_use(const void *table, size_t size) {
 }
 
 void lang_set(int lang) {
-    lang_now = lang_included(lang) && lang != LANG_EN && lang_keys ? lang : LANG_EN;   /* phase 1: English is the only language; a code with no table reads English */
+    lang_now = lang_included(lang) && lang != LANG_EN && (lang_offered >> lang & 1u) && lang_keys ? lang : LANG_EN;   /* phase 1: English is the only language; a code with no table reads English */
     if (lang_now == LANG_EN) lang_hook = NULL;
 }
 

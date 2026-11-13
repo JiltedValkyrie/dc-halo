@@ -50,7 +50,7 @@
                       * v13: Balanced detail maps and bump maps are 6 wu (bytes unchanged) */
 /* bindings: from byte 16, every scheme, every action, both slots, 16 bit ids, then two chord modifiers per scheme */
 #define BINDINGS_END (16 + CONTROLS_SCHEMES * ACT_SAVED * CONTROLS_SLOTS * 2 + CONTROLS_SCHEMES * 2 * 2)   /* ACT_SAVED: the table's actions since v2; #276 FLASHLIGHT sits at SETTINGS_SIZE_FLASH_KEYS */
-_Static_assert(SETTINGS_SIZE_FLASH_KEYS + CONTROLS_SCHEMES * CONTROLS_SLOTS * 2 == SETTINGS_SIZE_GRADE && SETTINGS_SIZE_GRADE + 2 == SETTINGS_SIZE_FX && SETTINGS_SIZE_FX + 1 == SETTINGS_SIZE_LANG && SETTINGS_SIZE_LANG + 1 == SETTINGS_SIZE && ACT_SAVED + 1 == ACT_COUNT, "#276 the flashlight bindings, then the two VIDEO BRIGHTNESS / CONTRAST bytes, fill the blob's tail");
+_Static_assert(SETTINGS_SIZE_FLASH_KEYS + CONTROLS_SCHEMES * CONTROLS_SLOTS * 2 == SETTINGS_SIZE_GRADE && SETTINGS_SIZE_GRADE + 2 == SETTINGS_SIZE_FX && SETTINGS_SIZE_FX + 1 == SETTINGS_SIZE_LANG && SETTINGS_SIZE_LANG + 1 == SETTINGS_SIZE_SUBS && SETTINGS_SIZE_SUBS + 1 == SETTINGS_SIZE && ACT_SAVED + 1 == ACT_COUNT, "#276 the flashlight bindings, then the two VIDEO BRIGHTNESS / CONTRAST bytes, fill the blob's tail");
 #define VIDEO_MORE_AT 304   /* v3 five options; v5 bump (F-BUMP-REMOVE 2026-11-05: byte 309 is read, clamped and written back; no menu row and no preset match, only the a10 monitors screen reads it (level.c bump_screen_far)); v6 reflection quality, selected target, and three target enables; v7 object lighting, shadows; v8 reflection distance;
                                * v9: bytes 6-8 the environment / vehicle / armour reflection levels (6-10 were quality, target, three toggles) */
 _Static_assert(BINDINGS_END <= VIDEO_MORE_AT, "bindings overlap the version 3 video options");
@@ -287,8 +287,9 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[SETTINGS_GEN_BYTE] = (uint8_t)(SETTINGS_GEN_MARK | SETTINGS_GENERATION);   /* #283 the settings generation (byte 325 was the FLASHLIGHT SENSITIVITY / AUTO FLASHLIGHT step, retired by #276: an older build reads a value past its steps and clamps it) */
     out[SETTINGS_SIZE_GRADE] = (uint8_t)(video_grade_clamp(m->video.grade_brightness) + VIDEO_GRADE_RANGE);   /* VIDEO BRIGHTNESS / CONTRAST (video_grade.h): step + 10, optional, no version step */
     out[SETTINGS_SIZE_GRADE + 1] = (uint8_t)(video_grade_clamp(m->video.grade_contrast) + VIDEO_GRADE_RANGE);
+    out[SETTINGS_SIZE_LANG] = lang_included(m->language) ? m->language : LANG_EN;   /* every ELF writes both (the MP ELF saves too) */
+    out[SETTINGS_SIZE_SUBS] = m->subtitles <= MENU_SUBS_ON ? m->subtitles : MENU_SUBS_FOLLOW;
 #if PVR_FX_SUBSET
-    out[SETTINGS_SIZE_LANG] = lang_included(m->language) ? m->language : LANG_EN;
     out[SETTINGS_SIZE_FX] = (uint8_t)(128 | (m->video.fx_bloom_on == 1) | (m->video.fx_rays_on == 1) << 1 | (m->video.fx_vig != 0) << 2 | (m->video.fx_grain != 0) << 3);   /* BLOOM / GODRAYS / VIGNETTE / GRAIN: bit 7 = written */
 #endif
     out[343] = (uint8_t)(m->video.crt_filter >= 0 && m->video.crt_filter < VIDEO_CRT_COUNT ? m->video.crt_filter : VIDEO_CRT_OFF);   /* FILTER (#155): byte 343, optional, no version step */
@@ -397,6 +398,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         m->video.fx_bloom_on = m->video.fx_rays_on = VIDEO_EYE_ANY; m->video.fx_vig = m->video.fx_grain = 0;
     }
 #endif
+    m->subtitles = size > SETTINGS_SIZE_SUBS && data[SETTINGS_SIZE_SUBS] <= MENU_SUBS_ON ? data[SETTINGS_SIZE_SUBS] : MENU_SUBS_FOLLOW;   /* a shorter save: follow the language */
     m->language = size > SETTINGS_SIZE_LANG && lang_included(data[SETTINGS_SIZE_LANG]) ? data[SETTINGS_SIZE_LANG] : LANG_EN;   /* F-LANG-TABLE: a shorter save, or a language this image does not carry: English */
     m->video.crt_filter = size > 343 && data[343] < VIDEO_CRT_COUNT ? data[343] : VIDEO_CRT_OFF;   /* FILTER (#155): byte 343; a save shorter than 344 bytes reads OFF (#173 byte 344 follows it) */
     m->unlocks = size >= SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK : 0;

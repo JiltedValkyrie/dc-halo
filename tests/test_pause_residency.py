@@ -150,7 +150,7 @@ int main(void) {
     tap(CONT_B);check(2);
     /* a VIDEO tab from the resident menu: an option change applies on resume without a PVR restart (a new resolution waits for the next level) */
     begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS */
-    menu.settings_row=SROW_VIDEO;
+    for(int r=0;r<menu_settings_rows(&menu);r++) if(menu_settings_row_id(&menu,r)==SROW_VIDEO) menu.settings_row=r;   /* a row index, not the id (hidden rows) */
     tap(CONT_A);                                                    /* VIDEO */
     tap(CONT_LTRIG);                                                /* L wraps from DISPLAY to EFFECTS */
     tap(CONT_DPAD_LEFT);                                            /* EFFECTS starts on particles: 128 -> 64 */
@@ -163,7 +163,7 @@ int main(void) {
     video_presets_active=VIDEO_PRESETS;   /* FIDELITY and XTREME left the menu (her spec 2026-11-12, VIDEO_PRESETS_ACTIVE 2): the 320x240 question stays tested through the four-row table the migration keeps */
     menu.video.res_index=1;
     begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS */
-    menu.settings_row=SROW_VIDEO;
+    for(int r=0;r<menu_settings_rows(&menu);r++) if(menu_settings_row_id(&menu,r)==SROW_VIDEO) menu.settings_row=r;   /* a row index, not the id (hidden rows) */
     tap(CONT_A);   /* VIDEO */
     video_apply_preset(&menu.video,VIDEO_PRESET_FIDELITY);menu.video.res_index=1;
     save_result=0;save_calls=0;

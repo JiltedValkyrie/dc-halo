@@ -107,8 +107,9 @@ class TableTests(unittest.TestCase):
 
     def test_settings_byte(self):
         h = (ROOT / "src/settings.h").read_text(encoding="utf-8")
-        self.assertIn("#define SETTINGS_SIZE 365", h)
+        self.assertIn("#define SETTINGS_SIZE 366", h)
         self.assertIn("#define SETTINGS_SIZE_LANG 364", h)
+        self.assertIn("#define SETTINGS_SIZE_SUBS 365", h)
         self.assertIn("lang_set(menu.language);", (ROOT / "src/main.c").read_text(encoding="utf-8"))   # the saved language at boot
 
 
@@ -164,6 +165,22 @@ class TablePathTests(unittest.TestCase):
                 same = b"\n".join(l for l in lines if not l.startswith((b"K ", b"ASKED ")))
                 self.assertGreater(en.count(b"\nT "), 1000, "the dump drew too few texts")
                 self.assertEqual(same, en, f"build {flags}: the table's path moved the menu")
+
+
+    def test_language_rows_lay_out(self):   # patch S: a disc offering PORTUGUES and subtitles: LANGUAGE and SUBTITLES on the hub, no overlap, inside the screen
+        cc = compiler()
+        with tempfile.TemporaryDirectory() as d:
+            for k, flags in enumerate(BUILDS[:2]):
+                exe = build(cc, ROOT / "src", d, "menu_overlap_test.c", OVERLAP_SRC + ("lang.c",), ["-DMENU_LANG=1", *flags], f"offer_{k}")
+                rc, dump, err = overlap_dump(cc, exe, LANG_OFFER="1")
+                self.assertEqual(rc, 0, err)
+                hub = [l.rstrip(b"\r") for l in dump.split(b"\n") if l.startswith(b"T ")]
+                for text in (b" LANGUAGE", b" SUBTITLES", b" < PORTUGU\xcaS >", b" < ENGLISH >", b" < ON >", b" < OFF >"):
+                    self.assertTrue(any(l.endswith(text) for l in hub), text)
+                rc, plain, err = overlap_dump(cc, exe)   # the same build on an English-only disc: neither row
+                self.assertEqual(rc, 0, err)
+                lines = [l.rstrip(b"\r") for l in plain.split(b"\n")]
+                self.assertFalse(any(l.endswith((b" SUBTITLES", b" LANGUAGE")) for l in lines))
 
 
 def base_src(tmp, base):

@@ -523,6 +523,10 @@ in progress the row is not listed, like the other extras. Leaving the page stops
 
 Controls: [CONTROLS.md](CONTROLS.md#discography-controls).
 
+## Language and subtitles (SETTINGS)
+
+On a disc that carries another language or subtitles, SETTINGS starts with two rows. LANGUAGE lists the languages on the disc, each written in itself; LEFT / RIGHT / A change it and the menus change at once. SUBTITLES is ON or OFF; until you pick, it is ON in any language but English and OFF in English. RESTORE ALL DEFAULTS keeps the language and sets SUBTITLES back to that rule. A disc with English only shows neither row.
+
 ## VMU screens (SETTINGS > CONSOLE > VMU SCREENS)
 
 Two VMUs: VMU 1 is the first VMU found (port A first), VMU 2 the next. Each shows one screen while you play; LEFT / RIGHT or A picks it, RESTORE DEFAULTS puts back LEADERBOARD and CORTANA. Saved with the settings.

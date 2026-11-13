@@ -249,7 +249,9 @@ enum { DG_VIEW_LIST, DG_VIEW_ALBUM, DG_VIEW_PLAYER };   /* PAGE_DISCOG: PLAY ALL
 enum { DG_BUTTON_BACK, DG_BUTTON_PAUSE, DG_BUTTON_NEXT, DG_BUTTON_LOOP_ONE, DG_BUTTON_LOOP_ALL, DG_BUTTONS };
 #define SETTINGS_ROWS 6   /* the hub: controls, video, audio, console, theme, restore all defaults (GODMODE is DEBUG TOOLS only: her ruling 2026-10-28) */
 #define SETTINGS_ROWS_MAX (SETTINGS_ROWS + 2)   /* + MASTER CHIEF before RESTORE ALL DEFAULTS when MENU_UNLOCK_H2_CHIEF is set, + DEBUG last on a dev image */
-enum { SROW_CONTROLS, SROW_VIDEO, SROW_AUDIO, SROW_CONSOLE, SROW_THEME, SROW_CHIEF, SROW_DEFAULTS, SROW_DEBUG, SROW_IDS };   /* the SETTINGS rows by id; an OUTPOST / FIREFIGHT run hides VIDEO and DEBUG */
+#define SETTINGS_ROWS_ALL (SETTINGS_ROWS_MAX + 2)   /* + LANGUAGE and SUBTITLES first, when the disc offers a language past English or subtitles (lang.h) */
+enum { MENU_SUBS_FOLLOW, MENU_SUBS_OFF, MENU_SUBS_ON };   /* SUBTITLES: follow = ON past English, OFF in English (Gouache 11-13) */
+enum { SROW_LANGUAGE, SROW_SUBTITLES, SROW_CONTROLS, SROW_VIDEO, SROW_AUDIO, SROW_CONSOLE, SROW_THEME, SROW_CHIEF, SROW_DEFAULTS, SROW_DEBUG, SROW_IDS };   /* the SETTINGS rows by id; an OUTPOST / FIREFIGHT run hides VIDEO and DEBUG */
 enum { AROW_VOLUME, AROW_SOUNDS, AROW_DEFAULTS, AUDIO_ROWS };   /* SETTINGS > AUDIO */
 enum { COROW_VMU, COROW_DEFAULTS, CONSOLE_ROWS };   /* SETTINGS > CONSOLE */
 /* VMU SCREENS page (from SETTINGS): what each controller VMU LCD shows while a level plays (vmu.c draws them). VMU 1 and 2 are the first two
@@ -704,6 +706,7 @@ typedef struct {
     menu_net_view_t mp_net;           /* HOST / JOIN / the dot: menu_net_tick */
 #endif
     uint8_t language;                 /* F-LANG-TABLE: lang.h lang_t, HALOCFG byte 364; menu_init's 0 = English; no RESTORE DEFAULTS touches it */
+    uint8_t subtitles;                /* F-LANG-TABLE SUBTITLES: MENU_SUBS_*, HALOCFG byte 365 */
 } menu_t;
 /* PAGE_OP_IMPORT: the 64 case-sensitive symbols on a grid of 8 columns x 8 rows (cell k is opsh_alphabet[k]); the stages */
 #define IMP_COLS 8
@@ -826,6 +829,7 @@ int menu_map_unlocked(unsigned map);
 int menu_rumble_percent(int index);                   /* 0 OFF, 25, 50, 75, 100, 125, 150; an index out of range reads the default, 75 */
 int menu_settings_rows(const menu_t *m);              /* SETTINGS_ROWS, or SETTINGS_ROWS_MAX when the MASTER CHIEF row is offered */
 int menu_settings_row_id(const menu_t *m, int row);   /* the SROW_* id of a SETTINGS row */
+int menu_subtitles_on(const menu_t *m);              /* SUBTITLES as it reads: the stored choice, or follow the language */
 /* #159 (Gouache): a stepped row's value at an end hides the chevron that would do nothing (its space kept); a wrapping or flipping row keeps both */
 #define MENU_END_FIRST 1u   /* LEFT does nothing */
 #define MENU_END_LAST 2u    /* RIGHT does nothing */
