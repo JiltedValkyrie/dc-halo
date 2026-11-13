@@ -35,6 +35,14 @@ class BuildPythonTests(unittest.TestCase):
 
 
 class PrepareTests(unittest.TestCase):
+    def setUp(self):
+        fresh = patch.object(launcher, "ensure_fresh_deps")   # tests/test_fresh_deps.py covers it; here no clone, no fetch
+        fresh.start()
+        self.addCleanup(fresh.stop)
+        cap = patch.object(launcher, "cap_cores", return_value=1)   # tests/test_build_cores_314.py covers it; the test runner is never pinned
+        cap.start()
+        self.addCleanup(cap.stop)
+
     def test_missing_packages_install_without_a_question(self):
         ran = []
         with patch.object(launcher, "build_env_ready", side_effect=[False, True, True]), patch.object(launcher, "missing_build_deps", return_value=[]):

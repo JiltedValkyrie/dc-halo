@@ -410,6 +410,9 @@ def run_checks(cfg):
     chk(shutil.which("ffmpeg") is not None, "FFmpeg available for Xbox menu audio decoding", FIX["ffmpeg"])
     invader = ROOT / "third_party" / "invader" / "src" / "tag" / "hek" / "definition"
     chk(invader.is_dir(), "Invader tag definitions available", FIX["invader"])
+    for name, why, fix in fresh_deps().problems(build_content(cfg)):   # #313: SH4ZAM at its pin, OpenCE's pinned commit (Build fetches them)
+        if name != "Invader definitions":
+            chk(False, f"{name}: {why}", fix)
     return out
 
 
@@ -1071,9 +1074,38 @@ def new_requirements(before, run=subprocess.run):
     return [a for a in after if a["message"] not in known]
 
 
+BAKE_LIMITS = ROOT / "tools" / "assets" / "bake_limits.py"
+
+
+def bake_limits():
+    spec = importlib.util.spec_from_file_location("bake_limits", BAKE_LIMITS)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def cap_cores(say=print):
+    """#314 (her b5 report: "I set it to 28 cores and it used all 32"): the Cores number is the most logical cores the WHOLE build may use. Only the bake
+    tools pinned themselves (bake_limits.apply); the launcher's own steps (Halo 2 map preparation, menu audio / graphics), build-game.ps1's other children,
+    make, the compilers and ffmpeg ran on every core. The launcher pins its own process to the first <budget> cores before the first step: every process
+    a step starts inherits that mask from its creation (no race). Returns the budget."""
+    limits = bake_limits()
+    limits.leave_cores_free()
+    n = limits.budget()
+    say(f"Cores: this build uses at most {n} of {os.cpu_count() or n} logical cores.\n")
+    return n
+
+
 def kos_env(cfg):
     env = dict(os.environ)
     env.update({k: v for k, v in cfg.items() if v})
+    try:
+        n = bake_limits().budget(reserve=env.get("BAKE_RESERVE_THREADS") or None)
+    except ValueError:
+        n = None
+    if n:   # the libraries' worker pools (Numba, OpenMP, OpenBLAS) never above the Cores number; bake_limits.apply lowers it further per process
+        for var in ("NUMBA_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+            env[var] = str(min(n, int(env[var]) if str(env.get(var, "")).isdigit() else n))
     if not cfg.get("PYTHON") and build_venv_python().is_file():
         env["PYTHON"] = str(build_venv_python())   # build-game.ps1 (Find-WindowsPython) and its child steps use the build Python too
     return env
@@ -1088,10 +1120,31 @@ def build_env_ready():
                for module, _package in PY_REQUIREMENTS)
 
 
+FRESH_DEPS = ROOT / "tools" / "fresh_deps.py"   # #313: the public repos a fresh clone lacks (SH4ZAM at its pin, Invader, OpenCE's pinned commit)
+
+
+def fresh_deps():
+    spec = importlib.util.spec_from_file_location("fresh_deps", FRESH_DEPS)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def ensure_fresh_deps(cfg, say=print):
+    """Clone / fetch the public source a build of this content needs (tools/fresh_deps.py ensure); RuntimeError with the fix when something is still
+    missing, before the first long step (her b5 log: the OpenCE pinned commit stopped Build after the whole campaign compile, #313)."""
+    left = fresh_deps().ensure(build_content(cfg), say=lambda t: say(t + "\n"))
+    if left:
+        raise RuntimeError("; ".join(f"{name}: {why}. Fix: {fix}" for name, why, fix in left))
+
+
 def prepare_build_env(cfg, ask=input, say=print, run_step=None):
     """Repair missing build Python packages automatically before any long step.
     Other tools (host gcc, FFmpeg, mkdcdisc) still use their install questions.
-    A failed Python setup stops the build instead of falling through to a partial environment."""
+    A failed Python setup stops the build instead of falling through to a partial environment.
+    First the public source repos and pins a fresh clone lacks (ensure_fresh_deps): fetched, or the build stops here."""
+    ensure_fresh_deps(cfg, say)
+    cap_cores(say)
     if not build_env_ready():
         say("Setting up missing build Python packages automatically ...\n")
         argv = [sys.executable, str(BUILD_VENV_SETUP)]
