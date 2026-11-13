@@ -3533,6 +3533,7 @@ static void h2_arena_textures_prepare(const char *name) {
 /* The tag index must be (re)read: none open, or a campaign load gave its names back (tag_names_drop): every loader reads names. */
 static int tag_index_needs_open(void) { return !asset_tag_count() || asset_tag_names_dropped(); }
 static void xfar_load_meshes(void);
+static void sxfar_load_meshes(void);
 #if DCE_MULTIPLAYER
 static void mp_female_load(void);   /* the female Spartan (spartan_f.bin), after the level's models */
 #endif
@@ -3944,6 +3945,7 @@ static int load_assets(const char *name) {
     if (mp_mode) mp_female_load();   /* before the XFAR load: its RAM still counts in the XFAR row, the row follows its own load (test_ram_priority) */
 #endif
     xfar_load_meshes();   /* XFAR: the far-far props' meshes (gameplay only, optional; the cards after every texture, below) */
+    sxfar_load_meshes();   /* SUPER XFAR (#265): the characters' third geometry, counted in the same RAM row */
     ram_step_row(RAM_STEP_XFAR_MESHES);
     if (firefight_mode) firefight_bsp_arena_after_models();   /* ... its props as objcoll instances and the arena's hook over the level's collision */
     load_phase("models");
@@ -4183,6 +4185,7 @@ static int load_assets_firefight(const char *name) {
     objcoll_load(map_file("campaign/objcoll.pak"));   /* the collision tags of the host's scenery: the props' (P70); missing = no props */
     if (load_models(name) < 0) return -1;
     xfar_load_meshes();   /* OUTPOST / FIREFIGHT: trees and rocks are XFAR only, never the mesh (FF_XFAR_MESH_WU) */
+    sxfar_load_meshes();   /* SUPER XFAR (#265) */
     firefight_props_collide();   /* every prop an objcoll instance (hidden until it is live) */
     coll_set_extra(firefight_extra_trace);   /* after load_models: nothing it did may replace the arena's hook */
     load_phase("models");
@@ -8242,6 +8245,42 @@ static void xfar_load_meshes(void) {
     if (f) fclose(f);
     xfar_meshes_loaded = meshes + selfs;
     if (meshes || selfs) printf("XFAR: %u far-far meshes (%lu KB RAM), %u props on their own mesh, out to %.0f wu\n", meshes, (unsigned long)(ram / 1024), selfs, (double)XFAR_WU);
+}
+/* SUPER XFAR (#265, model_tier.h model_tier_sxfar_hold): a character's third geometry, held in its m->xfar (a character never has a far-far prop mesh;
+ * xfar_on asks !m->character). Gameplay only (campaign, FIREFIGHT), not FAR PROPS: the rows are the bake's, none (or no models_x.pak) is today's look. */
+static uint32_t sxfar_meshes_drawn;   /* VERBOSE PROPS row */
+static void sxfar_load_meshes(void) {
+    if ((!campaign_mode && !firefight_mode) || cinema_mode || gallery_on || !models) return;
+    unsigned meshes = 0, refused = 0;
+    size_t ram = 0;
+    uint32_t head[2];
+    FILE *f = fopen(map_file("models_x.pak"), "rb");
+    if (f && read_at(f, 0, head, 8) && !memcmp(head, "DCMT", 4) && head[1] && head[1] <= 1024) {
+        uint32_t *rows = malloc((size_t)head[1] * MODEL_TIER_PAK_WORDS * 4);
+        if (rows && loading_read(f, 8, rows, (size_t)head[1] * MODEL_TIER_PAK_WORDS * 4))
+            for (uint32_t i = 0; i < model_count; i++) {
+                model_t *m = &models[i];
+                if (!m->character || m->hero || m->chief || m->shared_mesh || m->xfar || !m->data) continue;
+                const int k = model_sxfar_row(rows, head[1], m->tag, m->model_crc, sys_free_ram(), XFAR_RAM_MARGIN);
+                if (k == MODEL_SXFAR_NONE) continue;
+                if (k < 0) { refused++; if (k == MODEL_SXFAR_RAM) upfail_note("sxfar mesh", "RAM under XFAR_RAM_MARGIN", m->tag, -1, 0); continue; }
+                const uint32_t *r = rows + (uint32_t)k * MODEL_TIER_PAK_WORDS;
+                model_t *x = calloc(1, sizeof(model_t));
+                const model_row_t row = { .file = f, .offset = r[1], .size = r[2], .crc = r[3], .tier = MODEL_TIER_PAK_ARENA };
+                if (!x || load_model(x, &row) < 0 || x->nodes != m->nodes) { if (x) { free_model(x); free(x); } refused++; continue; }   /* posed with the base's skin */
+                x->tag = m->tag; x->character = m->character;
+                m->xfar = x;
+                meshes++; ram += r[2];
+            }
+        free(rows);
+    }
+    if (f) fclose(f);
+    if (meshes || refused) printf("SXFAR: %u character meshes (%lu B RAM), %u refused, under %.0f px\n", meshes, (unsigned long)ram, refused, (double)MODEL_TIER_SXFAR_PIXELS);
+}
+#define SXFAR_STATE 2u   /* placement_floor_far bit 1: drawn as the SUPER XFAR mesh last opaque pass (bit 0: the far head's state) */
+/* The mesh a character draws at lod (1 far): its SUPER XFAR one when the opaque pass put it past 24 px. The detail and fog passes ask the same. */
+static const model_t *sxfar_mesh(const model_t *m, uint32_t placement, int lod) {
+    return lod && m->xfar && m->character && placement_floor_far && placement < placement_capacity && (placement_floor_far[placement] & SXFAR_STATE) ? (const model_t *)m->xfar : m;
 }
 #if DCE_MULTIPLAYER
 static void mp_female_load(void) {
@@ -17256,7 +17295,7 @@ static float xfar_alpha(float dist2) {
 }
 static int xfar_on(const model_t *m, const placement_t *pl) {
     const int mesh = m->xfar && !(dbg_bits & MENU_DBG_ROCKS_OFF), card = m->xquad && !(dbg_bits & MENU_DBG_QUADS_OFF);   /* DEBUG COMPARE: FAR ROCKS / CROSS-QUADS OFF */
-    return far_props_on && (mesh || card) && far_scenery(pl) && xfar_near_reach() < xfar_reach();
+    return far_props_on && (mesh || card) && !m->character && far_scenery(pl) && xfar_near_reach() < xfar_reach();   /* a character's m->xfar is its SUPER XFAR mesh */
 }
 
 /* 1: the vehicle in vehicles.v[slot] keeps the far clip and never fades: the player aboard (driver, gunner or passenger), or a shooter at its
@@ -18312,7 +18351,7 @@ static void draw_models(int translucent) {
     if (!translucent) {
         memset(hot_model, 0, sizeof(hot_model));
         ffp_solid = ffp_cull_reach = ffp_cull_rects = ffp_cull_cluster = ffp_none = 0;
-        xfar_quads_drawn = xfar_meshes_drawn = xfar_budget_skipped = 0;
+        xfar_quads_drawn = xfar_meshes_drawn = xfar_budget_skipped = sxfar_meshes_drawn = 0;
         occl_frame++;
         door_stamp++;   /* the door gate asks the previous pass's stamp of door_drawn */
         card_count = 0;
@@ -18547,9 +18586,9 @@ static void draw_models(int translucent) {
         /* a FIREFIGHT Chief bot may take the far mesh, never up close (her rule 2026-10-25: the camera is close in third person and the far model's arms break up close; model_tier_far_allowed) */
         const int lod_far = !pl->vehicle && (!pl->bot || model_tier_far_allowed(dist2)) &&
                             (floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high,
-                                                                     *floor_far_state, CHAR_FLOOR_HOLD)
+                                                                     *floor_far_state & 1u, CHAR_FLOOR_HOLD)
                                                : model_tier_far(&m->tier, focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high));
-        if (floor_far_state && !translucent) *floor_far_state = (uint8_t)lod_far;
+        if (floor_far_state && !translucent) *floor_far_state = (uint8_t)(lod_far | (*floor_far_state & SXFAR_STATE));
         /* The near floor of a non-hero character (user rulings 2026-10-22: "never show that up close"; docs/PERF_NOTES.md "Character near floor"):
          * its far head (convert_models.py CHARACTER_FLOOR) is OpenCE's own switch to super low, models.c:1059-1063 below detail_cutoff_pixels[1]
          * (the marine 30 px of projected diameter, about 12.2 wu). Inside it the near mesh (impostor_choice_t floor_near: no Performance card or
@@ -18663,6 +18702,13 @@ static void draw_models(int translucent) {
             mode = IMPOSTOR_DRAW_FAR;
         if (mode == IMPOSTOR_DRAW_FAR && far_scenery(pl) && impostor_camera_inside(pl->r, pl->pos, pl->scale, m->lo, m->hi, cam))
             mode = IMPOSTOR_DRAW_NEAR;   /* the camera is inside the model (a30 start in pod_of_death): its low LOD has no interior, so the near one (docs/archive/feature/VEHICLES.md) */
+        if (m->xfar && m->character && placement_floor_far && !translucent) {   /* SUPER XFAR (#265): past 24 px, a far draw takes the third geometry; the translucent pass reads it */
+            uint8_t *const sx = &placement_floor_far[placement_order[k].i];
+            const int on = mode == IMPOSTOR_DRAW_FAR && !cinema_mode && !pl->cinema_anim && !pl->movie_star && !pl->vehicle && !pl->seated &&
+                           (int)placement_order[k].i != player_foot_placement &&
+                           model_tier_sxfar_hold(m->tier.radius > 0.0f ? m->tier.radius : m->radius, focal, pl->scale, lod_depth, (*sx & SXFAR_STATE) != 0, CHAR_FLOOR_HOLD);
+            *sx = (uint8_t)((*sx & ~SXFAR_STATE) | (on ? SXFAR_STATE : 0u));
+        }
         if (kept && !translucent)   /* placement_kept: what this frame did, for the next one's thresholds */
             *kept = (uint8_t)(KEPT_SEEN | (*kept & KEPT_DOOR) | (mode == IMPOSTOR_DRAW_NONE && choice.list_full ? KEPT_DROPPED : 0) | (mode == IMPOSTOR_DRAW_FAR && far_scenery(pl) ? KEPT_LOW : 0));
         const int counted_char = !translucent && m->character && !m->hero && !pl->vehicle;
@@ -18766,7 +18812,9 @@ static void draw_models(int translucent) {
 #if !DCE_MULTIPLAYER
         if (m->beam_emitter && pl->device >= 0) beam_rgb[0] = beam_rgb[1] = beam_rgb[2] = beam_fade(&devices.dev[pl->device]);   /* #171 */
 #endif
-        build_ctx(mp_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);
+#define sx_dm sxfar_mesh(mp_dm, placement_order[k].i, mode == IMPOSTOR_DRAW_FAR)   /* SUPER XFAR: same nodes, this skin (a macro, as mp_dm: no new declaration here) */
+        build_ctx(sx_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);
+        if (sx_dm != mp_dm && !translucent) sxfar_meshes_drawn++;   /* VERBOSE PROPS: SXFAR */
         if (cortana_fx) cortana_shade_prepare(m, sh4der_knobs(), 0);   /* after build_ctx: it reads her node rows; zero cost beyond 1.0 wu (the distance fade turns it off) */
         dyn_object_prepare(m, pl, placement_order[k].i);   /* its dynamic lights (OBJECT LIGHTING value 2), count 0 otherwise */
         if (m->chief && show_stats > 0 && !translucent && !pl->seated) chief_light_log(m, pl, lightmap_lit ? light : NULL);   /* CHIEF LIGHT row (DEBUG INFO) */
@@ -18786,7 +18834,7 @@ static void draw_models(int translucent) {
         draw_glass_vehicle = pl->vehicle != 0;   /* a vehicle's glass follows VEHICLE REFLECTIONS (draw_glass_part) */
         draw_glass_near = shz_sqrtf(dist2) - m->radius * pl->scale;   /* draw_glass_part: glass past REFLECTION DISTANCE is skipped */
         /* Posed node-sphere cull: after the pose and build_ctx (the capture_held and bookkeeping below still run), before any vertex work. */
-        const int pose_skip = pose_cull_setup(mp_dm, pl);
+        const int pose_skip = pose_cull_setup(sx_dm, pl);
         prof_pcull[PCULL_CINEMA] += pl->cinema_anim != 0;
         prof_pcull[PCULL_SKIPPED] += pose_skip;
         /* shadow volume heroes (items 7a / 7b): the limbs for draw_shadow_volumes, and the hero's own opaque parts receive (a labelled departure) */
@@ -18861,9 +18909,10 @@ static void draw_models(int translucent) {
         const float far_keep = frame_far_z;
         if (BEAM_ANY(m)) frame_far_z = shz_fmaxf(frame_far_z, BEAM_FAR_WU);   /* #194c: its triangles never cut at the DRAW DISTANCE far clip */
 #endif
-        draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
+        draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
         draw_hide_mask = 0;
         if (cortana_fx && !pose_skip) cortana_halos_draw(m, sh4der_knobs());   /* DRAW TEST: depth tested, never over a wall or the Chief */
+#undef sx_dm
 #undef mp_dm   /* after its last use, draw_regions above (the campaign ELF's macro; a no-op in the MP ELF) */
 #if !DCE_MULTIPLAYER
         if (BEAM_ANY(m)) frame_far_z = far_keep;   /* #194c: the far clip back (only the beam moved it) */
@@ -23114,9 +23163,9 @@ static void draw_model_detail(int heroes) {
         if (q->placement >= placement_count) continue;
         const placement_t *pl = &placements[q->placement];
 #if DCE_MULTIPLAYER
-        const model_t *m = mp_body_pick(&models[pl->model], pl);   /* #43: a female bot's layer lies on her mesh, as the opaque pass drew it (no male shell rim) */
+        const model_t *m = sxfar_mesh(mp_body_pick(&models[pl->model], pl), q->placement, q->lod);   /* #43: a female bot's layer lies on her mesh, as the opaque pass drew it (no male shell rim) */
 #else
-        const model_t *m = &models[pl->model];
+        const model_t *m = sxfar_mesh(&models[pl->model], q->placement, q->lod);   /* SUPER XFAR: the mesh the opaque pass drew */
 #endif
         if (!m->chief != !heroes) continue;
         model_detail_near_sq = q->near_sq;
@@ -23975,9 +24024,9 @@ static void draw_planar_fog(void) {
         if (q->placement >= placement_count) continue;
         const placement_t *pl = &placements[q->placement];
 #if DCE_MULTIPLAYER
-        const model_t *m = mp_body_pick(&models[pl->model], pl);   /* #43: the fog lies on a female bot's own mesh (no lighter male shell inside the fog) */
+        const model_t *m = sxfar_mesh(mp_body_pick(&models[pl->model], pl), q->placement, q->lod);   /* #43: the fog lies on a female bot's own mesh (no lighter male shell inside the fog) */
 #else
-        const model_t *m = &models[pl->model];
+        const model_t *m = sxfar_mesh(&models[pl->model], q->placement, q->lod);   /* SUPER XFAR: the mesh the opaque pass drew */
 #endif
         build_ctx(m, pl, q->skin ? pfog_skin[q->skin - 1] : NULL, NULL);
         draw_tier = q->tier;
@@ -24748,8 +24797,8 @@ static void verbose_build(float y) {
                          (unsigned long)xfar_quads_drawn,(unsigned long)xfar_quads_loaded,(unsigned long)xfar_meshes_drawn,(unsigned long)xfar_meshes_loaded);
                 vb_row(y+294,line);
             } else {   /* campaign: proof the far trees and rocks draw (a30 b8: 'no far cards seen'); reach numbers in wu, DYNAMIC's live percent, and the far-far the object budget dropped */
-                snprintf(line,sizeof(line),"XFAR cross-quads %lu/%lu meshes %lu/%lu  budget skip %lu  reach: mesh %.0f xfar %.0f clip %.0f wu  draw %d%%  DYN %s ema %.1f ms target %.0f ceil %.0f%% s1 %s",
-                         (unsigned long)xfar_quads_drawn,(unsigned long)xfar_quads_loaded,(unsigned long)xfar_meshes_drawn,(unsigned long)xfar_meshes_loaded,(unsigned long)xfar_budget_skipped,
+                snprintf(line,sizeof(line),"XFAR cross-quads %lu/%lu meshes %lu/%lu  budget skip %lu  SXFAR %lu  reach: mesh %.0f xfar %.0f clip %.0f wu  draw %d%%  DYN %s ema %.1f ms target %.0f ceil %.0f%% s1 %s",
+                         (unsigned long)xfar_quads_drawn,(unsigned long)xfar_quads_loaded,(unsigned long)xfar_meshes_drawn,(unsigned long)xfar_meshes_loaded,(unsigned long)xfar_budget_skipped,(unsigned long)sxfar_meshes_drawn,
                          (double)object_reach(),(double)xfar_reach(),(double)far_gameplay,dd_on?menu_dyndist_live_pct:(int)(draw_scale*100.0f+0.5f),
                          dd_on?"on":"OFF",(double)dd_ctl.ema_ms,(double)dd_ctl.target,(double)dd_ctl.max_pct,!dd_ctl.s1_on?"off":dd_ctl.s1_sat?"saturated":"dropping");   /* is DYNAMIC running, what it measures, and is S1 holding S2 back */
                 vb_row(y+294,line);

@@ -109,10 +109,10 @@ class LevelWiring(unittest.TestCase):
 
     def test_draw_models_culls_after_the_pose_before_vertex_work(self):
         body = function("draw_models")
-        build = body.index("build_ctx(mp_dm, pl, posed ? skin : NULL")
+        build = body.index("build_ctx(sx_dm, pl, posed ? skin : NULL")
         shooter = body.index("draw_no_far = placement_shooter(pl) || placement_enemy(pl) || enemy_ship;")   # shooters, live enemies and enemy ships skip the far plane
-        setup = body.index("pose_cull_setup(mp_dm, pl)")
-        regions = body.index("draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR")
+        setup = body.index("pose_cull_setup(sx_dm, pl)")
+        regions = body.index("draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR")
         clear = body.index("pose_cull.on = 0;")
         held = body.index("capture_held(m, pl")
         self.assertLess(build, shooter)

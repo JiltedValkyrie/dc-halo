@@ -133,6 +133,21 @@ static inline unsigned model_tier_rider(unsigned tier, int seated_or_dead, int c
  * the world distance, not the view depth). The player's own body is not asked. level.c draw_models: lod_far for a bot, floor_near for an enemy without a far head of its own. */
 static inline int model_tier_far_allowed(float dist2) { return dist2 >= MODEL_TIER_FAR_MIN_WU * MODEL_TIER_FAR_MIN_WU; }
 
+/* SUPER XFAR (#265, her ruling 2026-11-13: "xxfar when they are <24px ... never appear above 24px"; Halo: DCE DEPARTURE F-SUPER-XFAR, SH-4 vertex
+ * cost): a third character geometry (90..110 triangles, Cortana's boxes) past the far mesh. OpenCE models.c:1059-1063 stops at super low, the last
+ * slot below detail_cutoff_pixels; this one is below that. The measure is the one render_model walks: render_objects.c:456-471 gives it
+ * render_cameras.c:340-354 (projection_world_to_screen.j / max(|view depth|, 0.1) * radius * 2; j is the port's focal, the radius the tier's, as
+ * model_tier_far; models.c:1207 is its inverse, a debug label). The hold band lies past the edge only: in at edge + 2 * hold, out at the edge, so it is
+ * never drawn above 24 px. */
+#define MODEL_TIER_SXFAR_PIXELS 24.0f
+static inline int model_tier_sxfar_hold(float radius, float focal, float scale, float depth, int was_sxfar, float hold) {
+    if (!(radius > 0.0f)) return 0;
+    float z = shz_fabsf(depth);
+    if (z < 0.1f) z = 0.1f;
+    const float edge = focal * 2.0f * radius * scale * (1.0f / MODEL_TIER_SXFAR_PIXELS);
+    return z > (was_sxfar ? edge : edge + 2.0f * hold);
+}
+
 /* Character tier side paks (tools/assets/convert_models.py CHARACTER_TIERS, user rulings 2026-10-22): a non-hero character with hand cuts of
  * Halo's low, medium and high slots is three whole blobs without a tier table; models.pak holds the Performance one (the low cut), models_b.pak
  * the Balanced one (the medium cut), models_f.pak the Fidelity and Xtreme one (the high cut, never super high). A side pak is 'DCMT' | count |
@@ -173,6 +188,21 @@ static inline int model_tier_pak_find(const uint32_t *rows, uint32_t count, uint
     for (uint32_t i = 0; rows && i < count; i++)
         if (rows[i * MODEL_TIER_PAK_WORDS] == tag) return (int)i;
     return -1;
+}
+
+/* SUPER XFAR rows ride in models_x.pak (the far-far props' DCMT side pak, same {tag, offset, size, base crc} row). A character's row is taken only when
+ * its crc is the loaded models.pak blob's (a stale bake reads as none) and the heap keeps `margin` past it. The blob is checked after its load:
+ * the same node count as the base (it is posed with the base's skin), at most MODEL_SXFAR_MAX_BYTES. Returns the row, -1 none. */
+#define MODEL_SXFAR_MAX_BYTES (16u * 1024u)
+enum { MODEL_SXFAR_NONE = -1, MODEL_SXFAR_STALE = -2, MODEL_SXFAR_SIZE = -3, MODEL_SXFAR_RAM = -4 };
+static inline int model_sxfar_row(const uint32_t *rows, uint32_t count, uint32_t tag, uint32_t base_crc, size_t free_ram, size_t margin) {
+    const int k = model_tier_pak_find(rows, count, tag);
+    if (k < 0) return MODEL_SXFAR_NONE;
+    const uint32_t *r = rows + (uint32_t)k * MODEL_TIER_PAK_WORDS;
+    if (r[3] != base_crc) return MODEL_SXFAR_STALE;
+    if (!r[2] || r[2] > MODEL_SXFAR_MAX_BYTES) return MODEL_SXFAR_SIZE;
+    if (free_ram < (size_t)r[2] + margin) return MODEL_SXFAR_RAM;
+    return k;
 }
 
 #endif

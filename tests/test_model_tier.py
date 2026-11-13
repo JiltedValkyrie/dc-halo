@@ -55,7 +55,7 @@ class RuleTests(unittest.TestCase):
         self.assertIn("fwd_axis[2])), pl->movie_star))\n            : chief_low_only(m) ? MODEL_TIER_PERFORMANCE", body)   # F85 (her ruling 2026-10-31): the Chief draws Halo's low outside a baked cutscene and the viewer, at every OBJECT DETAIL
         self.assertIn(": cinematic_on && m->character && !m->chief ? cine_tier : m->character ? play_tier : hero_tier;", body)   # every other character as before (a baked scene's: F-CUTSCENE-DETAIL, test_chief_cine_tier); F83: an in-level cinematic is not a baked cutscene   # F83 (her directive 2026-10-31): an in-level cinematic (x30) draws the Chief as gameplay does; only the baked cutscenes pick his tier
         self.assertIn("const unsigned tier = camera_in_hull ? MODEL_TIER_XTREME : johnson_high && m->tier.rows ? MODEL_TIER_FIDELITY", body)
-        self.assertLess(body.index("draw_tier = drawn_tier;"), body.index("draw_regions(mp_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"))
+        self.assertLess(body.index("draw_tier = drawn_tier;"), body.index("draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"))
         self.assertIn("q->tier = (uint8_t)drawn_tier;", body)   # the detail layer lies on the same geometry
         # the Chief seated in a gameplay vehicle or dead: Halo's low; cutscenes keep their pick (user ruling 2026-10-24)
         self.assertIn("const unsigned rider_tier = model_tier_rider(tier, m->chief && (pl->seated || pl->corpse || pl->bot), cinema_mode || cinematic_on);", body)

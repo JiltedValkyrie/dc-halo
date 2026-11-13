@@ -16,7 +16,8 @@
 #define SIZE_BOOST 1.5f  /* callers' scale 1 was a 24px BIOS cell; Halo's glyphs are ~13px tall */
 #define ATLAS_BYTES (ATLAS_W*ATLAS_H/2)   /* H1 (Lead 2026-11-13): 4 bit palette texels, 16 KB an atlas (was ARGB4444, 64 KB): VRAM -96 KB for the two */
 /* HUD_PAL_BANK: 4 bit bank 29, entries 464..479: free in a level (a10 planet 8 bit bank 0, sun ramp 8 bit bank 2) and in a scene (banks 31, 61, 63,
- * 8 bit 2, 3); the pause DOSSIER keeps bank 30 (its entry 0 is white, ours black: the old atlas's empty texel) */
+ * 8 bit 2, 3); the pause DOSSIER keeps bank 30 (its entry 0 is white, ours black: the old atlas's empty texel). Banks 16..31 are
+ * 8 bit bank 1: no 8 bit palette may take bank 1 (sun_glow.h, menu_sink_hud.c keep the same rule) */
 #define HUD_PAL_BANK 29
 typedef struct { pvr_ptr_t atlas; pvr_poly_hdr_t header; uint8_t advance[95]; } text_atlas_t;
 static text_atlas_t fonts[2];
