@@ -191,19 +191,30 @@ class Recompute(unittest.TestCase):
         events, report = co.apply(scene(), harmless, "x20", 700, map_name="d20")                               # d20 x20: Keyes
         self.assertEqual(events, scene())
         self.assertIn("camera-critical", report["refused"][0])
-        events, _ = co.apply(scene(), harmless, "x10", 700, map_name="d20")                                      # another scene of the same map: applied
-        self.assertEqual(len(co.apply(scene(), profile(rows=[("x10", 2, 45, {"eye": [11, 0, 2]}, {})]), "x10", 700, map_name="d20")[1]["applied"]), 1)
-        self.assertEqual(len(co.apply(scene(), harmless, "x20", 700, map_name="a10")[1]["applied"]), 1)         # the same scene id on another map: applied
+        events, _ = co.apply(scene(), harmless, "x30", 700, map_name="d20")                                      # a scene of the same map that is not on the list (d20 lift): applied
+        self.assertEqual(len(co.apply(scene(), profile(rows=[("x30", 2, 45, {"eye": [11, 0, 2]}, {})]), "x30", 700, map_name="d20")[1]["applied"]), 1)
+        self.assertEqual(len(co.apply(scene(), harmless, "x20", 700, map_name="b30")[1]["applied"]), 1)         # the same scene id on another map (b30 extraction_exit is SAFE): applied
         events, report = co.apply(scene(), profile(rows=[("x10", 2, 45, {"eye": [11, 0, 2]}, {})]), "x10", 700, map_name="c40")
         self.assertEqual(events, scene())
         self.assertTrue(report["refused"])
         events, report = co.apply(scene(), profile(rows=[("x20", 2, 45, {"eye": [11, 0, 2]}, {"needs_lead": True, "lead_ok": True})]), "x20", 700, map_name="d20")
         self.assertEqual(len(report["applied"]), 1)                                                              # approved
 
-    def test_the_list_is_exactly_the_two_scenes_scholar_confirmed(self):
-        self.assertEqual(co.CAMERA_CRITICAL, {"d20": ("x20",), "c40": ("x10",)})
-        self.assertTrue(co.is_critical("d20", "x20") and co.is_critical("c40", "x10"))
-        self.assertFalse(co.is_critical("d20", "x30") or co.is_critical("c40", "x20") or co.is_critical("d40", "x30") or co.is_critical(None, "x20"))
+    def test_the_list_is_scholars_critical_table_in_editor_ids(self):
+        self.assertEqual(co.CAMERA_CRITICAL, {"a10": ("x10", "x20", "x30", "x20_handover"), "a50": ("x20",), "c10": ("x10", "x20"), "c20": ("x10",), "c40": ("x10",), "d20": ("x10", "x20"),
+                                              "d40": ("x10", "x20", "x30", "bridge", "lose")})
+        self.assertTrue(co.is_critical("d20", "x20") and co.is_critical("c40", "x10") and co.is_critical("d40", "x30") and co.is_critical("a10", "x30"))
+        self.assertFalse(co.is_critical("d20", "x30") or co.is_critical("c40", "x20") or co.is_critical("a50", "x10") or co.is_critical("c20", "x20") or co.is_critical(None, "x20"))
+        self.assertFalse(co.is_critical("a30", "x10") or co.is_critical("b30", "x10") or co.is_critical("b40", "x20"))                            # the SAFE table: a30 bridge, b30, b40
+
+    def test_the_bake_names_a_scene_by_its_table_name_and_is_critical_too(self):
+        """campaign_maps CINEMATIC_SCENES order: d20 insertion / captain / lift / fall / outro, a50 extraction / rescue / energy_lift, c10 x50 / extraction, d40 x70 / x70_legendary / insertion / bridge / lose."""
+        for map_name, scene, expected in (("d20", "captain", True), ("d20", "insertion", True), ("d20", "lift", False), ("d20", "fall", False), ("d20", "outro", False),
+                                          ("a50", "rescue", True), ("a50", "extraction", False), ("a50", "energy_lift", False), ("c10", "x50", True), ("c10", "extraction", True),
+                                          ("c40", "insertion", True), ("c40", "extraction", False), ("c20", "insertion", True), ("c20", "extraction", False),
+                                          ("d40", "insertion", True), ("d40", "x70", True), ("d40", "x70_legendary", True), ("d40", "bridge", True), ("d40", "lose", True),
+                                          ("a30", "bridge", False), ("b30", "ledge", False), ("b40", "insertion", False), ("a10", "x20_handover", True)):
+            self.assertEqual(co.is_critical(map_name, scene), expected, (map_name, scene))
 
     def test_cut_changes_are_refused_without_the_flag(self):
         events, report = co.apply(scene(), profile(rows=[("x20", 4, 600, {"tick": 650}, {})]), "x20", 700)       # the cut at 600 retimed

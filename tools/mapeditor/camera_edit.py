@@ -23,7 +23,7 @@ import camera_overrides as CO  # noqa: E402
 import cutscene_profiles as cp  # noqa: E402
 
 LOOK_LIMIT_DEG = CO.LOOK_LIMIT_DEG          # the look direction may move this much before it is "not the same shot" (Lead 2026-11-12; to tune)
-CAMERA_CRITICAL = CO.CAMERA_CRITICAL        # keep as framed: d20 x20 (Keyes, #147) and c40 x10 (the Chief turns, #144); Scholar extends it when she has the other scene ids (camera_overrides.py)
+CAMERA_CRITICAL = CO.CAMERA_CRITICAL        # keep as framed: Scholar's CRITICAL table, editor scene ids (camera_overrides.py, docs/archive/campaign/CAMERA_CRITICAL.md)
 FOCUS = CO.FOCUS
 
 
