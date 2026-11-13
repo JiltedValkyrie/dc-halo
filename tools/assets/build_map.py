@@ -584,6 +584,9 @@ def strip_sbsp(data):
     return b"DCTG" + struct.pack("<I", len(keep)) + bytes(table) + b"\0" * (at - head) + bytes(body)
 
 
+SUBTITLE_FILES = ("subtitles_en.bin", "subtitles_pt_br.bin", "subtitles_ru.bin")   # F-SUBTITLES-DCSB (tools/assets/subtitle_blob.py file_name): baked from the player's own MCC install by the sister repo's 'subtitles' step; absent without it, so nothing is staged (the copy loops skip a missing file)
+
+
 def stage_map(name, disc):
     """Copy one built map's runtime files into disc/<name>; returns the staged byte count."""
     src, dst = B / name, disc / name
@@ -596,7 +599,7 @@ def stage_map(name, disc):
     if (src / "bodymesh.bin").exists() and (src / "campaign" / "runtime_audit.json").exists():
         import body_mesh   # the lead's rule: a map over the floor tripwire drops its largest non-hero body mesh, never raises the tripwire
         body_mesh.fit(name)
-    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cross_quads.pak", "cutscene_cards.pak", "anims.pak", "anims_ff.pak", "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin", "vehcoll.pak", "vehfeat.pak", "ffbody.bin", "mpgame.bin", "mpnav.bin", "mpcamo.bin", "spartan_f.bin", *(f"mp{k}_{h2}.bin" for h2 in mp_maps.MP_H2_HOSTED for k in ("game", "nav")), *(f"vehicles_{h2}.bin" for h2 in mp_maps.MP_H2_VEHICLES)):   # ffbody.bin: FIREFIGHT's extra clips of the Chief (convert_anims.py), never read by the campaign
+    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cross_quads.pak", "cutscene_cards.pak", "anims.pak", "anims_ff.pak", *SUBTITLE_FILES, "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin", "vehcoll.pak", "vehfeat.pak", "ffbody.bin", "mpgame.bin", "mpnav.bin", "mpcamo.bin", "spartan_f.bin", *(f"mp{k}_{h2}.bin" for h2 in mp_maps.MP_H2_HOSTED for k in ("game", "nav")), *(f"vehicles_{h2}.bin" for h2 in mp_maps.MP_H2_VEHICLES)):   # ffbody.bin: FIREFIGHT's extra clips of the Chief (convert_anims.py), never read by the campaign
         if (src / f).exists():
             copy(src / f, dst / f)
     if (src / "tags.pak").exists():
@@ -1392,7 +1395,7 @@ def stage_a10_disc():
         import body_mesh   # floor fit before staging (body_mesh.fit: drops the largest non-hero body mesh over the tripwire)
         body_mesh.fit("a10")
     for name in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cutscene_cards.pak", "anims.pak", 
-                 "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin",
+                 *SUBTITLE_FILES, "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin",
                  "ffbody.bin"):   # F-A10-BODY-LOCO: the Chief's FIREFIGHT clips (stand moves, turns, crouch, landings, aim, melee) for an a10 OUTPOST contract body; level.c ff_body_merge, firefight_mode only: the campaign never opens it
         if (a / name).exists():
             copy(a / name, A10 / name)
