@@ -85,7 +85,7 @@ class FairyLayerTests(unittest.TestCase):
             self.assertIn(text, shadow_h)
         capture = level[level.index("static void fairy_capture("):]
         capture = capture[:capture.index("\n}\n")]
-        for text in ("dynlight_reach(lamps, lamp_count, &dyn_set, c, rr, (int)placement, idx, inten, SHADOW_FOOT_LAYERS + 1)", "idx[i] == dyn_obj_main", "lamp_bake.lights",
+        for text in ("dynlight_reach_for(lamps, lamp_count, &dyn_set, c, rr, (int)placement, dyn_class_of(m, pl), idx, inten, SHADOW_FOOT_LAYERS + 1)", "idx[i] == dyn_obj_main", "lamp_bake.lights",
                      "shadow_foot_layer_weight(shz_sqrtf(shz_mag_sqr3f(dx, dy, dz)), l->radius)", "dist2 < layer_range * layer_range"):
             self.assertIn(text, capture)
         layers = level[level.index("static unsigned fairy_layers("):]

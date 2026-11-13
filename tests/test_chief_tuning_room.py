@@ -137,8 +137,8 @@ class CutscenePointLights(unittest.TestCase):
         self.assertIn("if (!dyn_obj_lights) return;", prep)
         self.assertIn("if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS && !cine_light_kind(m)) return;", prep)
         self.assertIn("if (cine && !cine_lit_of(index, m, pl)) return;", prep)      # #318: the editor's Off and the budget keep the fold
-        self.assertEqual(body(LEVEL, "static const objlight_lighting_t *placement_lighting(").count("lamp_glow_object(c, r, &L->desired, live);"), 2)   # both queries
-        fold = body(LEVEL, "static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, int live_lights) {")
+        self.assertEqual(body(LEVEL, "static const objlight_lighting_t *placement_lighting(").count("lamp_glow_object(c, r, &L->desired, live, dyn_class_of(m, pl));"), 2)   # both queries
+        fold = body(LEVEL, "static void lamp_glow_object(const float c[3], float r, objlight_lighting_t *L, int live_lights, uint32_t cls) {")
         self.assertIn("if (live_lights || object_lighting_mode != VIDEO_LIGHTING_LIGHTMAP || !lamp_bake.light_count) return;", fold)
         self.assertLess(fold.index("sword_glow_object(c, r, L);"), fold.index("if (live_lights"))   # the swords' fold stays whatever
 
