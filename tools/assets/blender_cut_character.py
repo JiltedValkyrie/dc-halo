@@ -40,6 +40,17 @@ CUTS = {
                "far": {"ratio": 0.45, "maxerr": 0.25, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "passes": (), "mirror": False,
                        "keep": (4, 23), "holes": dict(BASE["holes"], radius=0.012, near=0.04)}},
     # a marine is 0.65 wu tall, T pose, arms along y: hands |y| > 0.27, boots z < 0.07
+    # The Flood forms of d20 / c10 (#304 / #287, Lead GO 2026-11-13): the far tier is a sealed cut of Halo's super low, about a third of it, drawn past the Jackal's switch distance.
+    # The Flood have no symmetric rig to protect: no mirror twins, blended vertices free, coarse error (the form is a mass of limbs seen at 4+ wu).
+    "floodcombat_human": {"dir": "characters/floodcombat_human", "map": "d20", "passes": (), "low": dict(BASE, mirror=False), "medium": dict(BASE, mirror=False), "high": dict(BASE, mirror=False),
+                          "far": {"ratio": 0.35, "maxerr": 0.25, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "keep": (10,), "passes": (), "mirror": False,
+                                  "holes": dict(BASE["holes"], radius=0.012, near=0.04)}},
+    "floodcarrier": {"dir": "characters/floodcarrier", "map": "d20", "passes": (), "low": dict(BASE, mirror=False), "medium": dict(BASE, mirror=False), "high": dict(BASE, mirror=False),
+                     "far": {"ratio": 0.35, "maxerr": 0.25, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "passes": (), "mirror": False,
+                             "holes": dict(BASE["holes"], radius=0.012, near=0.04)}},
+    "floodcombat_elite": {"dir": "characters/floodcombat_elite", "map": "d20", "passes": (), "low": dict(BASE, mirror=False), "medium": dict(BASE, mirror=False), "high": dict(BASE, mirror=False),
+                          "far": {"ratio": 0.35, "maxerr": 0.25, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "keep": (13,), "passes": (), "mirror": False,
+                                  "holes": dict(BASE["holes"], radius=0.012, near=0.04)}},
     "marine_armored": {"dir": "characters/marine_armored", "passes": (
         {"name": "hands", "box": ((-1, 0.27, 0.3), (1, 1, 0.7)), "fuse": True, "ratio": 0.35, "maxerr": 0.02, "uv_tol": 0.1, "area_tol": 0.6},
         {"name": "boots", "box": ((-1, 0, -0.05), (1, 1, 0.07)), "ratio": 0.5, "maxerr": 0.015, "uv_tol": 0.05, "area_tol": 0.5}),
@@ -50,6 +61,18 @@ CUTS = {
                 "holes": dict(BASE["holes"], radius=0.012, near=0.04)}},
 }
 BLEND = 0.99   # a vertex whose weight is below this, between two different nodes, is blended: it never moves
+
+
+def clamp_uv_to_source(fuv0, fpart0, fuv, fpart):
+    """The cut's face-corner UVs ([[uv, uv, uv] per face], fpart = each face's part) clamped to the min / max of the SOURCE corners of the same part (fuv0 / fpart0). A quadric collapse may
+    place a UV a little off its chart; import_3d.fit_uv refuses a part that leaves the range the model stores. -> the new list; the inputs stay as they are."""
+    import numpy as np
+    bounds = {}
+    for fi, corners in enumerate(fuv0):
+        arr = np.asarray(corners, np.float64)
+        lo_hi = bounds.setdefault(fpart0[fi], [arr.min(axis=0), arr.max(axis=0)])
+        lo_hi[0], lo_hi[1] = np.minimum(lo_hi[0], arr.min(axis=0)), np.maximum(lo_hi[1], arr.max(axis=0))
+    return [[tuple(float(x) for x in np.clip(np.asarray(c, np.float64), bounds[fpart[i]][0], bounds[fpart[i]][1])) for c in corners] for i, corners in enumerate(fuv)]
 
 
 def slot_geometries(node, slots=SLOTS):
@@ -77,7 +100,7 @@ def host(name, slots=SLOTS):
     import convert_models as cm
     import export_3d as e3
     key = CUTS[name]["dir"]
-    m = ht.load_map("a10" if name not in ("jackal", "hunter", "marine") else "a30")
+    m = ht.load_map(CUTS[name].get("map") or ("a10" if name not in ("jackal", "hunter", "marine") else "a30"))
     tags = m.find("mode")
     names = i3.model_names(tags)
     tag = next(t for t in tags if names[t.index] == key)
@@ -239,6 +262,9 @@ else:
             keep_i = [i for i in range(len(f0)) if alive[i]]
             cur = ([faces[i] for i in keep_i], [fuv[i] for i in keep_i], [p0[i] for i in keep_i], [fnrm[i] for i in keep_i])
         faces, fuv, fpart_cut, fnrm = cur
+        # a UV stays inside its source part's own range: a collapse may place a corner a little off its chart (the carrier's far cut: -0.023..1.002), and import_3d.fit_uv
+        # refuses a part that leaves the range the model stores (base map scale, -1..1) instead of clipping it (clamp_uv_to_source, pinned by tests/test_flood_far.py)
+        fuv = clamp_uv_to_source(fuv0, fpart0, fuv, fpart_cut)
         alive = [True] * len(faces)
         fpart = fpart_cut
         sq.write_back(objs, P, faces, fuv, fpart, fnrm, alive, list(range(len(order))))

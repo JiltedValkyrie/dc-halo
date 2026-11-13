@@ -1,0 +1,8 @@
+newmtl flood_fronds
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\flood_tentacles_1581.png
+
+newmtl floodcombat_elite_skin
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\floodcombat_elite_1578.png
+
