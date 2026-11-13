@@ -27,6 +27,21 @@ class CineLights(unittest.TestCase):
         self.assertIn("cine_lv = 0;   /* #318: the cutscene budget, a frame */", body("static void dyn_frame_update(void) {"))
         self.assertIn("if (cinema_mode || cinematic_on) cine_lv += vertex_count * (uint32_t)dyn_obj.count;", body("static __attribute__((noinline)) void dyn_part_vertices("))
 
+    def test_performance_has_no_cutscene_lights(self):
+        # #311 (her order 2026-11-12: dynamic lights OFF on Performance): the #318 cutscene lights follow the PLAYER's OBJECT LIGHTING (a baked cutscene runs at
+        # SIMPLE, #294, so object_lighting_mode cannot tell); SIMPLE, the Performance value, lights no cutscene object. The editor's per actor Off stays (no_dynlight).
+        line = LEVEL[LEVEL.index("static int cine_point_lights(void) {"):]
+        self.assertTrue(line[:line.index("\n")].startswith("static int cine_point_lights(void) { return player_lighting_full && "))
+        self.assertIn("static int player_lighting_full = 1;", LEVEL)
+        setup = LEVEL[LEVEL.index("    object_lighting_mode = cinema_mode ? VIDEO_LIGHTING_LIGHTMAP : video_lighting_kept["):]
+        nxt = setup[setup.index("\n") + 1:]
+        self.assertTrue(nxt.startswith("    player_lighting_full = video_lighting_kept[video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, "
+                                       "VIDEO_LIGHTING_DEFAULT)] >= VIDEO_LIGHTING_LIGHTS;"))   # the player's value, read even while cinema_mode forces SIMPLE
+        menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
+        perf = menu[menu.index("const video_preset_t video_presets[VIDEO_PRESETS] = {"):]
+        self.assertIn("VIDEO_LIGHTING_LIGHTMAP", perf[:perf.index("},")])   # Performance's OBJECT LIGHTING: SIMPLE
+        self.assertIn("!pl->no_dynlight", body("static int cine_lit_now("))   # her per actor Automatic / Off combo is kept
+
     def test_pick_rule(self):
         now = body("static int cine_lit_now(")
         for text in ("(cinema_mode || cinematic_on)", "!pl->no_dynlight", "cine_lv < CINE_LIT_BUDGET", "cine_light_kind(m)",
