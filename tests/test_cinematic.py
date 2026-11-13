@@ -893,8 +893,14 @@ class CinematicTests(unittest.TestCase):
                 subprocess.run([str(exe), str(path), "reject"], check=True)
             path.write_bytes(offset_fixture())
             subprocess.run([str(exe), str(path), "offset"], check=True)
-            for field, value in ((12, 0), (12, 2), (16, 101.0), (20, -101.0), (24, 101.0), (28, 3.5), (28, -3.5), (8, 65536)):
-                damaged = bytearray(offset_fixture())        # OP_OFFSET aux must be 1, each axis within 100 wu, yaw within pi
+            far = bytearray(offset_fixture())              # #288: 500 wu on each axis is accepted (the limit was 100) and reaches the actor whole
+            for field, value in ((16, 500.0), (20, -500.0), (24, 250.0)):
+                struct.pack_into("<f", far, 72 + 2 * 48 + field, value)
+            path.write_bytes(far)
+            subprocess.run([str(exe), str(path), "offsetfar"], check=True)
+            inf, nan = float("inf"), float("nan")
+            for field, value in ((12, 0), (12, 2), (16, 501.0), (20, -501.0), (24, 501.0), (16, inf), (20, nan), (24, -inf), (28, nan), (28, 3.5), (28, -3.5), (8, 65536)):
+                damaged = bytearray(offset_fixture())        # OP_OFFSET aux must be 1, each axis within 500 wu and finite, yaw within pi
                 struct.pack_into("<f" if isinstance(value, float) else "<I", damaged, 72 + 2 * 48 + field, value)
                 path.write_bytes(damaged)
                 subprocess.run([str(exe), str(path), "reject"], check=True)

@@ -367,7 +367,10 @@ class ProfileDataTests(unittest.TestCase):
         self.assertEqual(cp.normalize_offset([0.04, 1.26, -3]), [0.0, 1.3, -3.0])
         self.assertIsNone(cp.normalize_offset([0, 0.01, 0]))                      # rounds to nothing
         self.assertIsNone(cp.normalize_offset(None))
-        for bad in ([1, 2], "abc", [1, 2, True], [1, 2, 101], [float("nan"), 0, 0]):
+        self.assertEqual(cp.OFFSET_MAX, 500.0)                                    # #288: an actor placed far from where he belongs (was 100)
+        self.assertEqual(cp.normalize_offset([500, -500, 250.04]), [500.0, -500.0, 250.0])   # the whole range is taken
+        self.assertEqual(cp.HALO_OFFSET_MAX, 100.0)                               # the halo's s16 bytes keep their range
+        for bad in ([1, 2], "abc", [1, 2, True], [1, 2, 501], [-500.1, 0, 0], [float("nan"), 0, 0], [float("inf"), 0, 0], [0, -float("inf"), 0], [0, 0, 1e30]):
             with self.assertRaises(ValueError, msg=bad):
                 cp.normalize_offset(bad)
         self.assertEqual(cp.normalize_yaw_offset(90.4), 90)
@@ -561,7 +564,7 @@ class ValidatorTests(unittest.TestCase):
         self.assertEqual(self.codes(issues, cp.ERROR), [])
         self.assertIn("offset_set", self.codes(issues))
         self.assertNotIn("noop_row", self.codes(issues))
-        for bad in ({"offset": [1, 2]}, {"offset": [500, 0, 0]}, {"yaw_offset": 300}, {"yaw_offset": True}):
+        for bad in ({"offset": [1, 2]}, {"offset": [501, 0, 0]}, {"yaw_offset": 300}, {"yaw_offset": True}):
             self.assertIn("offset_invalid", self.codes(cp.check_profile(self.profile({**actor, **bad}), ctx), cp.ERROR), bad)
         box = {"kind": "scenery", "block_index": 1, "model_tag": 1001, "pos": [31, 31, 31], "yaw_offset": 20}
         issues = cp.check_profile(self.profile(placements=[box]), self.ctx())
