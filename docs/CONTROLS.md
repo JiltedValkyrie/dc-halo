@@ -339,10 +339,10 @@ The rows below are described by what they do, not by tab.
   | Bridge screen bump (a10 `monitors` only, no menu row) | off | 3 wu |
   | Object distance | 16 wu | 16 wu |
   | Far props | ON | ON |
-  | Wall + glass shine | OFF | LOW |
+  | Wall + glass shine (no menu row: fixed) | OFF | LOW |
   | Reflection distance | 6 wu | 12 wu |
-  | Vehicle shine | OFF | CHROME, YOURS |
-  | Character shine | LIGHT | FINEST, FOES TOO |
+  | Vehicle shine (no menu row: fixed) | OFF | CHROME, YOURS |
+  | Character shine (no menu row: fixed) | LIGHT | FINEST, FOES TOO |
   | Object lighting | SIMPLE | FULL |
   | Object shadows | FAIRY | ROCKFORT (LOW) |
   | Armour detail | OFF | ON |
