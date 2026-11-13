@@ -1,4 +1,5 @@
 #include "menu_widgets.h"
+#include "lang.h"
 #include <string.h>
 
 static const mw_theme_t mw_themes[3] = {
@@ -29,6 +30,19 @@ int mw_dossier_pct(mw_font_t font, int pct) {
 #include "menu_theme_colours.h"
 
 static int text_w(const mw_sink_t *s, mw_font_t font, const char *t, int scale_pct) { return s->width(s->user, font, t, scale_pct); }
+
+/* ---- the language (lang.h, design D): mw_lang_sink puts lang_tr in front of a sink's text and width; English (NULL hook): the sink itself */
+static void (*tr_text_of)(void *user, mw_font_t font, int x, int baseline, const char *s, uint32_t argb, int scale_pct);
+static int (*tr_width_of)(void *user, mw_font_t font, const char *s, int scale_pct);
+static void tr_text(void *user, mw_font_t font, int x, int baseline, const char *t, uint32_t argb, int pct) { tr_text_of(user, font, x, baseline, lang_tr(t), argb, pct); }
+static int tr_width(void *user, mw_font_t font, const char *t, int pct) { return tr_width_of(user, font, lang_tr(t), pct); }
+mw_sink_t mw_lang_sink(const mw_sink_t *s) {
+    mw_sink_t out = *s;
+    if (!lang_hook || s->text == tr_text) return out;   /* English: the sink itself */
+    tr_text_of = s->text; tr_width_of = s->width;   /* one menu frame draws through one sink at a time */
+    out.text = tr_text; out.width = tr_width;
+    return out;
+}
 
 /* ---- chevrons: a triangle from one rect per column (left / right) or per row (up / down) */
 void mw_chevron(const mw_sink_t *s, int x, int y, int h, mw_dir_t dir, uint32_t argb) {
@@ -220,7 +234,15 @@ void mw_help_strip(const mw_sink_t *s, const mw_hint_t *hints, int count, int x0
 
 /* ---- text */
 static void hard_spaces(char *p, size_t n) { for (size_t i = 0; i < n; i++) if (p[i] == MW_HARD_SPACE) p[i] = ' '; }   /* a word's MW_HARD_SPACE is measured and drawn as ' ' */
+static int wrap_lines(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int max_lines, int scale_pct, int draw);
 static int wrap(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int max_lines, int scale_pct, int draw) {
+    text = lang_tr(text);   /* the whole text in the language first; its lines are pieces of it (lang_raw: no lookup of a piece) */
+    lang_raw++;
+    const int n = wrap_lines(s, font, x, baseline, text, argb, max_w, lead, max_lines, scale_pct, draw);
+    lang_raw--;
+    return n;
+}
+static int wrap_lines(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int max_lines, int scale_pct, int draw) {
     /* line and trial are 160 bytes; nothing is ever written past either: a word is taken in pieces of at most 158 bytes, a line only grows while it still has room for ' ' + the word + NUL, and a word that is
      * wider than the whole line (or longer than a piece) is broken hard at the width, never left to run past the box. NULL and empty text draw nothing. */
     char line[160], trial[160];
@@ -322,7 +344,15 @@ int mw_fit_scale(const mw_sink_t *s, mw_font_t font, const char *text, int max_w
     return floor_pct;
 }
 
+static int text_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_width, int pct, int floor_pct, int align_right);
 int mw_text_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_width, int pct, int floor_pct, int align_right) {
+    text = lang_tr(text);   /* in the language before it is measured and cut (a cut text is a piece: lang_raw) */
+    lang_raw++;
+    const int w = text_fit(s, font, x, baseline, text, argb, max_width, pct, floor_pct, align_right);
+    lang_raw--;
+    return w;
+}
+static int text_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_width, int pct, int floor_pct, int align_right) {
     char buffer[96];
     const int p = mw_fit_scale(s, font, text, max_width, pct, floor_pct);
     int w = text_w(s, font, text, p);

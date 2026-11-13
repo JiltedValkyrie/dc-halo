@@ -27,6 +27,7 @@ typedef struct {
      * up 0 everything sits in front of the page (menu_sink_hud.c hud_layer). Every pop-up (pop_card, confirm_card, the load error, the MULTIPLAYER failure) opens and closes it. */
     void (*layer)(void *user, int up);
 } mw_sink_t;
+mw_sink_t mw_lang_sink(const mw_sink_t *s);   /* lang.h: the sink with lang_tr in front of its text and width; English, the sink itself */
 static inline void mw_layer(const mw_sink_t *s, int up) { if (s->layer) s->layer(s->user, up); }
 #define MW_IMAGE_BEGIN (-1)
 #define MW_IMAGE_END (-2)

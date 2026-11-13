@@ -82,7 +82,7 @@ class MpDebugOff(unittest.TestCase):
         self.assertIn("    (void)row;\n    return 0;", lock)   # the campaign ELF: nothing locked
         self.assertIn("if (menu_dbg_row_locked(video_tab_rows[m->video_tab][*row])) return MENU_SILENT;", menu_c)
         self.assertIn("const int dbg_off = menu_dbg_row_locked(row_id);", draw)
-        self.assertIn('if (dbg_off) { snprintf(shown[r], sizeof(shown[r]), "OFF"); note = "Off in a match."; }', draw)
+        self.assertIn('if (dbg_off) { lang_snprintf(shown[r], sizeof(shown[r]), "OFF"); note = "Off in a match."; }', draw)
         self.assertIn("const int locked = dbg_off ||", draw)
         self.assertIn("int menu_dbg_row_locked(int row);", read("src/menu.h"))
 

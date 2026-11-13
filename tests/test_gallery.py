@@ -260,7 +260,7 @@ class AnimationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "t.exe"
             subprocess.run([cc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
-                            str(ROOT / "tests/gallery_row_test.c"), str(ROOT / "src/menu_widgets.c"), str(ROOT / "src/anim.c"),
+                            str(ROOT / "tests/gallery_row_test.c"), str(ROOT / "src/menu_widgets.c"), str(ROOT / "src/lang.c"), str(ROOT / "src/anim.c"),
                             str(ROOT / "third_party/sh4zam/source/sw/shz_xmtrx_sw.c"), "-lm", "-o", str(exe)], check=True)
             paks = [str(ROOT / "assets_build" / m / "anims.pak") for m in MAPS if (ROOT / "assets_build" / m / "anims.pak").is_file()]
             out = subprocess.run([str(exe), *paks], capture_output=True, text=True).stdout

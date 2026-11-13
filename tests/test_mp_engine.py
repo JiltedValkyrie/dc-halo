@@ -419,8 +419,8 @@ class MpCarnage(MpEngineHost):
     """F15.e (her b3 item 6): the match's CARNAGE REPORT (src/mp_carnage.h, OpenCE game/game_engine.c:2724-2953), the pause's first row and the postgame screen."""
 
     def test_report(self):
-        self.run_c([], test="mp_carnage_test.c", tag="mp_carnage", sources=("src/menu_widgets.c",))
-        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], test="mp_carnage_test.c", tag="mp_carnage", sources=("src/menu_widgets.c",))
+        self.run_c([], test="mp_carnage_test.c", tag="mp_carnage", sources=("src/menu_widgets.c", "src/lang.c"))
+        self.run_c(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], test="mp_carnage_test.c", tag="mp_carnage", sources=("src/menu_widgets.c", "src/lang.c"))
 
     def test_level_wiring(self):
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")

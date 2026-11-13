@@ -93,21 +93,21 @@ void vmu_screens_defaults(int screens[VMU_SLOTS]) { memcpy(screens, vmu_defaults
 
 const char *vmu_screen_name(int screen) {
 #if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
-    static const str_id_t names[VMU_SCREEN_COUNT] = { STR_VMU_FPS, STR_VMU_LOGO, STR_VMU_TRIS, STR_VMU_POSITION, STR_VMU_FRAME_TIME, STR_VMU_CORTANA, STR_VMU_LOADOUT, STR_VMU_LEADERBOARD };
+    static const char *const names[VMU_SCREEN_COUNT] = { "FPS COUNTER", "HALO LOGO", "TRIS / VERTS", "POSITION", "FRAME TIME", "CORTANA", "LOADOUT", "LEADERBOARD" };
 #else
-    static const str_id_t names[VMU_SCREEN_COUNT] = { STR_VMU_FPS, STR_VMU_LOGO, STR_VMU_TRIS, STR_VMU_POSITION, STR_VMU_FRAME_TIME, STR_VMU_CORTANA, STR_VMU_LOADOUT };
+    static const char *const names[VMU_SCREEN_COUNT] = { "FPS COUNTER", "HALO LOGO", "TRIS / VERTS", "POSITION", "FRAME TIME", "CORTANA", "LOADOUT" };
 #endif
-    return screen >= 0 && screen < VMU_SCREEN_COUNT ? T(names[screen]) : "?";
+    return screen >= 0 && screen < VMU_SCREEN_COUNT ? names[screen] : "?";
 }
 
 const char *vmu_screen_note(int screen) {   /* MENU_WORDING.md G3i and section 10 (Gouache + Scholar) */
-    static const str_id_t notes[VMU_SCREEN_COUNT] = { STR_VMU_FPS_NOTE, STR_VMU_LOGO_NOTE, STR_VMU_TESTERS_NOTE, STR_VMU_TESTERS_NOTE, STR_VMU_TESTERS_NOTE,
+    static const char *const notes[VMU_SCREEN_COUNT] = { "Frames a second, big digits.", "The Halo mark.", "For testers.", "For testers.", "For testers.",
 #if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
-                                                         STR_VMU_CORTANA_NOTE, STR_VMU_LOADOUT_NOTE, STR_VMU_LEADERBOARD_NOTE };
+                                                         "Cortana keeps you company.", "Your guns, ammo and grenades on the little screen.", "Match kills, deaths and ratios, one player at a time." };
 #else
-                                                         STR_VMU_CORTANA_NOTE, STR_VMU_LOADOUT_NOTE };
+                                                         "Cortana keeps you company.", "Your guns, ammo and grenades on the little screen." };
 #endif
-    return screen >= 0 && screen < VMU_SCREEN_COUNT ? T(notes[screen]) : "";
+    return screen >= 0 && screen < VMU_SCREEN_COUNT ? notes[screen] : "";
 }
 
 #if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
@@ -521,28 +521,28 @@ uint32_t menu_mp_join_ip(const menu_t *m) {
 }
 uint16_t menu_mp_join_port(const menu_t *m) { return (uint16_t)mp_join_field(m, MENU_MP_JOIN_ADDR, MENU_MP_JOIN_PORT); }
 /* the pop-up of each MP_FAIL_*: its title and words (Gouache + Scholar 11-05; the link's own causes named, Gouache asked: net.h NET_E_*, net_play.h NET_PLAY_*) */
-static const struct { uint8_t kind; str_id_t text; } mp_fails[MP_FAIL_COUNT] = {
-    [MP_FAIL_ROOM_VEHICLES] = { MENU_POP_HOST, STR_MP_FAIL_ROOM_VEHICLES },   /* F-MP-ROOM-RULES */
-    [MP_FAIL_ADDRESS] = { MENU_POP_JOIN, STR_MP_FAIL_ADDRESS },
-    [MP_FAIL_PORT] = { MENU_POP_JOIN, STR_MP_FAIL_PORT },
-    [MP_FAIL_CLOSING_JOIN] = { MENU_POP_JOIN, STR_MP_FAIL_CLOSING },   /* net_play_open: the link CLOSING (or FAILED, not yet closed) */
-    [MP_FAIL_CLOSING_HOST] = { MENU_POP_HOST, STR_MP_FAIL_CLOSING },
-    [MP_FAIL_NO_LINK] = { MENU_POP_NET, STR_MP_FAIL_NO_LINK },   /* NET_E_NO_ADAPTER: no BBA, no modem */
-    [MP_FAIL_DHCP] = { MENU_POP_NET, STR_MP_FAIL_DHCP },        /* NET_E_DHCP */
-    [MP_FAIL_DIALTONE] = { MENU_POP_NET, STR_MP_FAIL_DIALTONE },              /* NET_E_NO_DIALTONE */
-    [MP_FAIL_CARRIER] = { MENU_POP_NET, STR_MP_FAIL_CARRIER },                        /* NET_E_NO_CARRIER */
-    [MP_FAIL_LOGIN] = { MENU_POP_NET, STR_MP_FAIL_LOGIN },                        /* NET_E_PPP: ppp_init, no PPP device, the login (Parity 11-05) */
-    [MP_FAIL_PORT_BUSY_HOST] = { MENU_POP_HOST, STR_MP_FAIL_PORT_BUSY },                       /* NET_E_BIND */
-    [MP_FAIL_PORT_BUSY_JOIN] = { MENU_POP_JOIN, STR_MP_FAIL_PORT_BUSY },
-    [MP_FAIL_NOMEM] = { MENU_POP_NET, STR_MP_FAIL_NOMEM },                  /* NET_E_NOMEM */
-    [MP_FAIL_NET_START] = { MENU_POP_NET, STR_MP_FAIL_NET_START },                    /* NET_E_SOCKET */
-    [MP_FAIL_LINK_LOST] = { MENU_POP_NET, STR_MP_FAIL_LINK_LOST },                         /* NET_E_LINK_LOST */
-    [MP_FAIL_NO_ANSWER] = { MENU_POP_JOIN, STR_MP_FAIL_NO_ANSWER },                       /* NET_PLAY_NO_ANSWER: no WELCOME in 10 s */
-    [MP_FAIL_REFUSED] = { MENU_POP_JOIN, STR_MP_FAIL_REFUSED },                       /* NET_PLAY_REFUSED: full, closed, map, game type */
-    [MP_FAIL_VERSION] = { MENU_POP_JOIN, STR_MP_FAIL_VERSION },   /* NET_PLAY_REFUSED: NET_R_OLD / NEW / BUILD */
-    [MP_FAIL_DATA] = { MENU_POP_JOIN, STR_MP_FAIL_DATA },    /* F-MP-DATA-POPUP: lobby data_error, NET_R_MAP */
-    [MP_FAIL_PLAYER_DATA] = { MENU_POP_JOIN, STR_MP_FAIL_PLAYER_DATA },   /* F-MP-DATA-POPUP: this host refused a HELLO on version or build, once a room */
-    [MP_FAIL_HOST_LOST] = { MENU_POP_LOST, STR_MP_FAIL_HOST_LOST },                    /* NET_PLAY_LOST: silent 15 s */
+static const struct { uint8_t kind; const char *text; } mp_fails[MP_FAIL_COUNT] = {
+    [MP_FAIL_ROOM_VEHICLES] = { MENU_POP_HOST, "Dial-up allows 2 players with vehicles. Turn vehicles off." },   /* F-MP-ROOM-RULES */
+    [MP_FAIL_ADDRESS] = { MENU_POP_JOIN, "The address is not valid. Check all four numbers." },
+    [MP_FAIL_PORT] = { MENU_POP_JOIN, "The port must be between 1 and 65535." },
+    [MP_FAIL_CLOSING_JOIN] = { MENU_POP_JOIN, "The last connection is still closing. Try again." },   /* net_play_open: the link CLOSING (or FAILED, not yet closed) */
+    [MP_FAIL_CLOSING_HOST] = { MENU_POP_HOST, "The last connection is still closing. Try again." },
+    [MP_FAIL_NO_LINK] = { MENU_POP_NET, "No network link. Check the cable and the adapter." },   /* NET_E_NO_ADAPTER: no BBA, no modem */
+    [MP_FAIL_DHCP] = { MENU_POP_NET, "The network gave no address. Check the router." },        /* NET_E_DHCP */
+    [MP_FAIL_DIALTONE] = { MENU_POP_NET, "No dial tone. Check the phone cable." },              /* NET_E_NO_DIALTONE */
+    [MP_FAIL_CARRIER] = { MENU_POP_NET, "The number did not answer." },                        /* NET_E_NO_CARRIER */
+    [MP_FAIL_LOGIN] = { MENU_POP_NET, "The dial-up connection failed." },                        /* NET_E_PPP: ppp_init, no PPP device, the login (Parity 11-05) */
+    [MP_FAIL_PORT_BUSY_HOST] = { MENU_POP_HOST, "The port is in use." },                       /* NET_E_BIND */
+    [MP_FAIL_PORT_BUSY_JOIN] = { MENU_POP_JOIN, "The port is in use." },
+    [MP_FAIL_NOMEM] = { MENU_POP_NET, "Not enough memory for the network." },                  /* NET_E_NOMEM */
+    [MP_FAIL_NET_START] = { MENU_POP_NET, "The network could not start." },                    /* NET_E_SOCKET */
+    [MP_FAIL_LINK_LOST] = { MENU_POP_NET, "The connection dropped." },                         /* NET_E_LINK_LOST */
+    [MP_FAIL_NO_ANSWER] = { MENU_POP_JOIN, "No answer from the host." },                       /* NET_PLAY_NO_ANSWER: no WELCOME in 10 s */
+    [MP_FAIL_REFUSED] = { MENU_POP_JOIN, "The host refused the join." },                       /* NET_PLAY_REFUSED: full, closed, map, game type */
+    [MP_FAIL_VERSION] = { MENU_POP_JOIN, "Your disc does not match the host. Both need the same build." },   /* NET_PLAY_REFUSED: NET_R_OLD / NEW / BUILD */
+    [MP_FAIL_DATA] = { MENU_POP_JOIN, "This disc's game data does not match the host." },    /* F-MP-DATA-POPUP: lobby data_error, NET_R_MAP */
+    [MP_FAIL_PLAYER_DATA] = { MENU_POP_JOIN, "A player's disc did not match yours. They were not let in." },   /* F-MP-DATA-POPUP: this host refused a HELLO on version or build, once a room */
+    [MP_FAIL_HOST_LOST] = { MENU_POP_LOST, "The host stopped answering." },                    /* NET_PLAY_LOST: silent 15 s */
 };
 /* LOCAL (LAN) CROSSPLAY one step: NONE or PC, bit 5 (upstream's XBOX bit stays as saved, read as NONE) */
 static void mp_lan_xplay_step(menu_t *m, int r) {
@@ -555,12 +555,12 @@ static void mp_lan_xplay_step(menu_t *m, int r) {
 }
 menu_sound_t menu_mp_fail(menu_t *m, int why) {
     if ((unsigned)why >= MP_FAIL_COUNT) return MENU_SILENT;
-    menu_show_load_error(m, T(mp_fails[why].text));
+    menu_show_load_error(m, mp_fails[why].text);
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG   /* TEST IMAGE ONLY text: the dial's numbers (no serial port on a console) */
     extern const char *net_link_modem_diag(void);
-    if (why == MP_FAIL_LOGIN) snprintf(m->load_error, sizeof m->load_error, "Dial-up failed. %s", net_link_modem_diag());
+    if (why == MP_FAIL_LOGIN) lang_snprintf(m->load_error, sizeof m->load_error, "Dial-up failed. %s", net_link_modem_diag());
     extern const char *net_link_modem_stall_row(void);
-    if (why == MP_FAIL_HOST_LOST) snprintf(m->load_error, sizeof m->load_error, "%s %s", T(mp_fails[why].text), net_link_modem_stall_row());
+    if (why == MP_FAIL_HOST_LOST) lang_snprintf(m->load_error, sizeof m->load_error, "%s %s", mp_fails[why].text, net_link_modem_stall_row());
 #endif
     m->load_error_back = mp_fails[why].kind;
     return MENU_MOVE;
@@ -1014,7 +1014,7 @@ void menu_save_failed(menu_t *m, const char *why) {
     m->video = m->video_before;
     m->launch_level = 0;
     m->page = PAGE_VIDEO;
-    snprintf(m->video_notice, sizeof(m->video_notice), "%s", why && why[0] ? why : T(STR_SAVE_FAILED));
+    lang_snprintf(m->video_notice, sizeof(m->video_notice), "%s", why && why[0] ? why : "The game could not be saved.");
 }
 
 int menu_help_lines(const char *p) {
@@ -1341,7 +1341,7 @@ int menu_main_shown_row_of(const menu_t *m, int id) { return main_row_for(main_m
 #define MENU_REPEAT_DELAY_MS 400
 #define MENU_REPEAT_INTERVAL_MS 140
 void menu_show_load_error(menu_t *m, const char *text) {
-    snprintf(m->load_error, sizeof(m->load_error), "%s", text ? text : "");
+    lang_snprintf(m->load_error, sizeof(m->load_error), "%s", text ? text : "");
     m->load_error_back = 0;
     m->previous = ~0u;   /* the press that ended the level is not a press on OK: it must be let go first */
     m->direction = 0;

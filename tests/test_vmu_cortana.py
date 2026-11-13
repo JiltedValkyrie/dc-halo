@@ -35,8 +35,8 @@ class CortanaTests(unittest.TestCase):
         menu_c, menu_h = read("src/menu.c"), read("src/menu.h")
         self.assertIn("vmu_defaults[VMU_SLOTS] = { VMU_SCREEN_LEADERBOARD, VMU_SCREEN_CORTANA };", menu_c)   # F-VMU-LOADOUT (her 11-03): VMU 2 = Cortana
         self.assertRegex(menu_h, r"VMU_SCREEN_FRAME, VMU_SCREEN_CORTANA, VMU_SCREEN_LOADOUT, VMU_SCREEN_LEADERBOARD, VMU_SCREEN_COUNT")   # appended: saved ids keep their meaning
-        self.assertIn("STR_VMU_CORTANA, STR_VMU_LOADOUT, STR_VMU_LEADERBOARD }", menu_c)   # the names: src/lang_en.json (F-LANG-TABLE)
-        self.assertIn('"Cortana keeps you company."', read("src/lang_en.inc"))   # her card note (MENU_WORDING.md G3i)
+        self.assertIn('"CORTANA", "LOADOUT", "LEADERBOARD" }', menu_c)
+        self.assertIn('"Cortana keeps you company."', menu_c)   # her card note (MENU_WORDING.md G3i)
         self.assertNotIn("no screen on two VMUs", menu_c.lower())
         self.assertNotIn("_Static_assert(VMU_SCREEN_COUNT > VMU_SLOTS", menu_c)
         self.assertIn("vmu_screen_note(vmu_screen_effective(m->vmu_screen, m->vmu_row))", read("src/menu_draw.c"))   # the card says what the picked screen is

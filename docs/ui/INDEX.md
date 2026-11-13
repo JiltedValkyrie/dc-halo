@@ -20,4 +20,4 @@ Menus, pause, button labels, pregame theme, player guide and controls. One row p
 | UI-14 | Menu layout morning call (Gouache) | Her 11-05 morning rulings on logo and the MAIN panel, answered | DONE | 2026-11-05 | [MORNING_NOTE_2026-11-05.md](../archive/ui/MORNING_NOTE_2026-11-05.md) |
 | UI-15 | Menu timing probe | Default OFF, capped wall-time buckets for title stalls | CODED | 2026-11-04 | [MENU_TIMING_PROBE.md](../archive/ui/MENU_TIMING_PROBE.md) |
 | UI-16 | Multiplayer navigation | Hub, FIND MATCH and shared setup; guarded unfinished entries; host checks only | REPLACED by UI-13 (feature/mp030-merge) | 2026-11-04 | [MULTIPLAYER_NAVIGATION.md](../archive/ui/MULTIPLAYER_NAVIGATION.md) |
-| UI-17 | Language table (F-LANG-TABLE) | English string table, T(id), language byte; PT-BR next | PARTLY | 2026-11-13 | [LANG_TABLE.md](../archive/ui/LANG_TABLE.md) |
+| UI-17 | Language table (F-LANG-TABLE) | English stays literal, the menu asks lang_tr; hash table per language, language byte; PT-BR next | PARTLY | 2026-11-13 | [LANG_TABLE.md](../archive/ui/LANG_TABLE.md) |

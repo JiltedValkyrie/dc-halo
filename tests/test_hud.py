@@ -71,7 +71,7 @@ class ControlsTests(unittest.TestCase):
         self.run_c("settings_test.c", ["settings.c", "menu.c", "lang.c", "controls.c", "map.c"])
 
     def test_menu_widgets(self):
-        self.assertIn("menu_widgets_test: ok", self.run_c("menu_widgets_test.c", ["menu_widgets.c"]))
+        self.assertIn("menu_widgets_test: ok", self.run_c("menu_widgets_test.c", ["menu_widgets.c", "lang.c"]))
 
 
 class HudSoundAssetTests(unittest.TestCase):

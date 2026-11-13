@@ -74,7 +74,7 @@ class PlayerBodySource(unittest.TestCase):
         self.assertIn("loading_set_stage_hook(load_ram_row);", self.c)
         self.assertIn('printf("LOADRAM %lu KB free', self.c)
         loading = (ROOT / "src/loading.c").read_text(encoding="utf-8")
-        self.assertRegex(loading, r"if\(stage_hook && strcmp\(current_stage,stage \? stage : T\(STR_LOADING_STAGE\)\)\) stage_hook\(")   # once per stage, before current_stage changes
+        self.assertRegex(loading, r"if\(stage_hook && strcmp\(current_stage,stage \? stage : \"Loading\"\)\) stage_hook\(")   # once per stage, before current_stage changes
 
     def test_the_seated_chief_needs_the_body(self):
         """why it must not be skipped: the seat draw and the seat clips read player_body."""

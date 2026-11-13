@@ -11,6 +11,10 @@
 #include "outpost_chat.h"
 #include "outpost_docs.h"
 #include "firefight_players.h"
+#if defined(MENU_LANG) && MENU_LANG   /* tests/test_lang.py: LANG_TABLE=<a baked table> draws through it; built with src/lang.c */
+#include "lang.h"
+static int lang_miss(const char *s);
+#endif
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* the MULTIPLAYER page (tests/test_menu_overlap.py builds it a second time with the MP ELF's -D) */
 #include "menu_mp_opt.h"
@@ -39,6 +43,9 @@ static int rec_width(void *u, mw_font_t f, const char *s, int pct) { (void)u; re
 static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t argb, int pct) {
     (void)u; (void)argb;
     if (dump) printf("T %d %d %d %d %08lx %s\n", (int)f, x, b, pct, (unsigned long)argb, s);
+#if defined(MENU_LANG) && MENU_LANG
+    if (lang_miss(s)) printf("MISS %s\n", s);
+#endif
     if (text_count < 512) {
         text_t *t = &texts[text_count++];
         t->font = f; t->x = x; t->base = b; t->pct = pct; t->width = rec_width(NULL, f, s, pct);
@@ -67,6 +74,35 @@ static void cap_of(mw_font_t f, int pct, int *top, int *bottom) {
 static int failures, states;
 static char what[200];
 
+#if defined(MENU_LANG) && MENU_LANG
+/* F-LANG-TABLE: the table's hook wrapped; every text it is asked for on this page is noted (K <hash> when found), and a drawn text the table holds that
+ * no lookup saw is a MISS (a sink without the proxy, a raw text that skipped its entry). */
+static const char *(*table_hook)(const char *, const char *);
+static uint32_t asked[4096]; static int asked_count;
+static const char *seen_hook(const char *ctx, const char *en) {
+    const char *r = table_hook(ctx, en);
+    if (asked_count < 4096) asked[asked_count++] = lang_hash(ctx, en);
+    if (dump && r != en) printf("K %08lx\n", (unsigned long)lang_hash(ctx, en));
+    return r;
+}
+static int lang_miss(const char *s) {
+    if (!table_hook || !s[0] || table_hook(NULL, s) == s) return 0;
+    const uint32_t h = lang_hash(NULL, s);
+    for (int i = 0; i < asked_count; i++) if (asked[i] == h) return 0;
+    return 1;
+}
+static void lang_table_load(void) {
+    const char *path = getenv("LANG_TABLE");
+    FILE *f = path ? fopen(path, "rb") : NULL;
+    if (!f) return;
+    static uint32_t table[32768];
+    const size_t n = fread(table, 1, sizeof table, f);
+    fclose(f);
+    if (lang_use(table, n) != 0) { fprintf(stderr, "LANG_TABLE: not a table\n"); exit(2); }
+    table_hook = lang_hook; lang_hook = seen_hook;
+}
+#endif
+
 static void analyse(int wide);
 static void check_page(const menu_t *m, int wide) {
     menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 1000, "v0.5.5 Build 999 Debug Mode (abcdef0-dirty)", "", section_name, 0 };   /* F-MP-VERSION: the widest short lines ("v0.55 b999", "MP 0.15 b999", title "v0.55 b999  MP 0.15") drawn and checked on every page */
@@ -74,7 +110,13 @@ static void check_page(const menu_t *m, int wide) {
         info.music_ready = music != 1; info.music_muted = music == 2;
         text_count = 0; chip_count = 0;
         if (dump) printf("PAGE %d [%s] music %d\n", (int)m->page, what, music);
+#if defined(MENU_LANG) && MENU_LANG
+        asked_count = 0;
+#endif
         menu_draw_page(&sink, m, &info);
+#if defined(MENU_LANG) && MENU_LANG
+        if (dump && table_hook) printf("ASKED %d\n", asked_count);   /* lookups this frame (the CPU line) */
+#endif
         states++;
         analyse(wide);
     }
@@ -125,6 +167,9 @@ int main(int argc, char **argv) {
         if (failures - before != 3) { fprintf(stderr, "menu_overlap: the detector self test found %d problems, wanted 3\n", failures - before); return 2; }
         failures = 0;
     }
+#if defined(MENU_LANG) && MENU_LANG
+    lang_table_load();   /* after the detector's own texts */
+#endif
     static const unsigned arena_masks[4] = { 0x33u, 0x0Fu, 0x3Fu, 0x03u };
     for (int wide = 0; wide < 2; wide++) {
         /* FIREFIGHT / MISSIONS: every row, every side, every arena the menu can offer, players, frame rate, every disc */

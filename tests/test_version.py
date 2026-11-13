@@ -102,7 +102,7 @@ class VersionTests(unittest.TestCase):
 
     def shown(self, which, *full):
         """menu_draw.c version_text, compiled alone: what the pages draw for each halo_version_string() text ("" when it parses nothing)."""
-        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8").replace("lang_snprintf(", "snprintf(")   # F-LANG-TABLE: English is snprintf
         i = draw.index("enum { VERSION_CAMPAIGN")
         fn = draw[i:draw.index("\n}\n", draw.index("static int version_text(", i)) + 3]
         return self.compiled('typedef struct { const char *version; } menu_draw_info_t;\n' + fn +

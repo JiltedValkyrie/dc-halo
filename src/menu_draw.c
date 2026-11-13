@@ -1,4 +1,5 @@
 #include "menu_draw.h"
+#include "lang.h"
 #include "profile.h"   /* #23 ACHIEVEMENTS / #33 SKULLS pages and the SAVING corner */
 /* The words (Gouache, final copy 2026-11-06; Scholar's names, Parity fact checked): one copy for the list, the toast and the tests. Rows in profile_save.h order (the bit number). Points: mission 10, egg 10,
  * skull 10, difficulty 10 / 20 / 40 / 60 (Easy .. Legendary), Finish the Fight 20, Headhunter 30, It's Thinking 100. */
@@ -193,14 +194,14 @@ static const uint8_t crumb_file[PAGE_DEBUG + 1] = {   /* by page; 0: no line */
     [PAGE_THEME_ASK] = CRUMB_FIRST, [PAGE_EXPERIENCE] = CRUMB_FIRST, [PAGE_SCHEME_ASK] = CRUMB_FIRST, [PAGE_SCHEME_WARN] = CRUMB_FIRST };
 static int crumb_text(const menu_t *m, const char *title, const char *tab, char *out, size_t cap) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    if (m->page == PAGE_MP_CUSTOM) { snprintf(out, cap, "FILE 02 / MULTIPLAYER / %s", title); return 1; }   /* UI-09 brief */
+    if (m->page == PAGE_MP_CUSTOM) { lang_snprintf(out, cap, "FILE 02 / MULTIPLAYER / %s", title); return 1; }   /* UI-09 brief */
 #endif
-    if (m->page == PAGE_EXTRAS) { snprintf(out, cap, "FILE 04 / EXTRAS"); return 1; }
+    if (m->page == PAGE_EXTRAS) { lang_snprintf(out, cap, "FILE 04 / EXTRAS"); return 1; }
     const int file = (unsigned)m->page <= PAGE_DEBUG ? crumb_file[m->page] : 0;
     if (!file) return 0;
     if (file == 1 && (m->page == PAGE_CAMPAIGN || m->page == PAGE_CAMPAIGN_START)) title = "CAMPAIGN";
-    if (file == CRUMB_FIRST) snprintf(out, cap, "FIRST START / %s", title);
-    else snprintf(out, cap, tab ? "FILE %02d / %s / %s" : "FILE %02d / %s", file, title, tab);
+    if (file == CRUMB_FIRST) lang_snprintf(out, cap, "FIRST START / %s", title);
+    else lang_snprintf(out, cap, tab ? "FILE %02d / %s / %s" : "FILE %02d / %s", file, title, tab);
     return 1;
 }
 
@@ -218,7 +219,7 @@ static int version_text(const menu_draw_info_t *info, int which, char *out, size
     static const char *const forms[3] = { "v" VERSION_C " b%s", "MP " VERSION_MP_C " b%s", "v" VERSION_C " b%s  MP " VERSION_MP_C };
     char b[8];   /* the build number */
     if (!info->version || sscanf(info->version, "v%*[0-9.] Build %7s", b) != 1) return 0;
-    snprintf(out, size, forms[which], b);
+    lang_snprintf(out, size, forms[which], b);
     return 1;
 }
 
@@ -338,7 +339,7 @@ static void panel_row(const page_t *p, int base, const list_item_t *it, int sele
     char bracket[48];
     const char *value = it->value;
     if (value && value[0] && (it->dim & LIST_ADJUST)) {
-        snprintf(bracket, sizeof(bracket), "%c %s %c", (it->dim & LIST_END_FIRST) ? FONT_GHOST_LT : '<', value, (it->dim & LIST_END_LAST) ? FONT_GHOST_GT : '>');
+        lang_snprintf(bracket, sizeof(bracket), "%c %s %c", (it->dim & LIST_END_FIRST) ? FONT_GHOST_LT : '<', value, (it->dim & LIST_END_LAST) ? FONT_GHOST_GT : '>');
         value = bracket;
     }
     const int has_value = value && value[0];
@@ -366,7 +367,7 @@ static void list_row_at(const page_t *p, int base, const list_item_t *it, int se
     const int dim = it->dim & LIST_DIM;
     if (p->numbered) {   /* DOSSIER v2: the row's number in slate */
         char number[12];
-        snprintf(number, sizeof(number), "%02d", index + 1);
+        lang_snprintf(number, sizeof(number), "%02d", index + 1);
         s->text(s->user, MW_FONT_SMALL, LIST_X + 4 + shift, base, number, dim ? MW_FAINT : MW_MUTE, 100);
         shift += NUMBER_W;
     }
@@ -466,7 +467,7 @@ menu_memory_t menu_memory;
 #define MEM_TOP 380   /* the block's first baseline; FEET FIRST: under the card, CARD_X..CARD_R (pass 2, Gouache) */
 static void memory_meter(const mw_sink_t *s, int x, int r, int y, const char *label, int used, int total) {   /* used / total in hundredths of a MB */
     char figure[48];
-    snprintf(figure, sizeof(figure), "%d.%02d / %d.%02d", used / 100, used % 100, total / 100, total % 100);
+    lang_snprintf(figure, sizeof(figure), "%d.%02d / %d.%02d", used / 100, used % 100, total / 100, total % 100);
     s->text(s->user, MW_FONT_SMALL, x, y, label, MW_MUTE, 100);
     const int bx = x + 62, bw = r - bx - tw(s, MW_FONT_SMALL, "00.00 / 00.00", 100) - 12;
     s->rect(s->user, bx, y - 6, bw, 4, 0x407f97b0u);
@@ -578,7 +579,7 @@ static int pop_card(const mw_sink_t *s, int x, int y, int w, const char *name, c
     const char *stop = strstr(line, ". ");
     const int up = width > full - hint_w - 12, split = width > full && stop;   /* up: the hint beside the name, the line its whole width */
     char first[80];
-    snprintf(first, sizeof first, "%.*s", split ? (int)(stop - line) + 1 : (int)strlen(line), line);
+    lang_snprintf(first, sizeof first, "%.*s", split ? (int)(stop - line) + 1 : (int)strlen(line), line);
     const int top = panel ? 16 : 24, lead = panel ? 15 : 20, h = top + (split ? 2 : 1) * lead + (panel ? 8 : 12);   /* the panel: inside the note's three lines, above MEMORY */
     mw_layer(s, 1);
     s->rect(s->user, x, y, w, h, ((MW_POP_ALPHA * a / 255u) << 24) | MW_POP_RGB);
@@ -807,48 +808,48 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = m->campaign_active ? "Sets every option but resolution and AGE. XTREME asks first."
                                        : "Sets every tab at once, AGE aside. Change one and it reads CUSTOM.";
 #endif
-            snprintf(value, cap, "%s", presets[video_preset_match(v, m->campaign_active)]); break;
+            lang_snprintf(value, cap, "%s", presets[video_preset_match(v, m->campaign_active)]); break;
         case VROW_WIDESCREEN:
             *label = "SCREEN SHAPE";
             *note = v->res_index == VIDEO_RES_WIDE ? "Set the TV to stretch. No 4:3 at 768x480."
                                                    : "Match your TV. Widescreen: set the TV to stretch.";
-            snprintf(value, cap, "%s", video_shape_names[v->widescreen >= 0 && v->widescreen < VIDEO_SHAPE_COUNT ? v->widescreen : 0]); break;
+            lang_snprintf(value, cap, "%s", video_shape_names[v->widescreen >= 0 && v->widescreen < VIDEO_SHAPE_COUNT ? v->widescreen : 0]); break;
         case VROW_RESOLUTION:   /* the video mode of levels and cutscenes (level.c level_pvr_start); menus always run at 640x480 */
             *label = "RESOLUTION";
-            if (video_res_locked(v)) { *note = "320x240 with REC ROOM. Next load."; snprintf(value, cap, "320x240"); break; }   /* #199: greyed, the stored value kept */
-            if (m->campaign_active) { *note = "Locked in a running game. Quit to the title to change it."; snprintf(value, cap, "%dx%d", width, video_res_height[v->res_index]); break; }
+            if (video_res_locked(v)) { *note = "320x240 with REC ROOM. Next load."; lang_snprintf(value, cap, "320x240"); break; }   /* #199: greyed, the stored value kept */
+            if (m->campaign_active) { *note = "Locked in a running game. Quit to the title to change it."; lang_snprintf(value, cap, "%dx%d", width, video_res_height[v->res_index]); break; }
             *note = v->res_index == VIDEO_RES_WIDE ? "Experimental wide picture. May blank the screen. Next load."
                   : width >= 640 ? "640x480: sharp. RIGHT tests 768x480 (experimental, back after 10 s). Applies on the next load."
                                  : "320x240: softer picture. Applies on the next load.";
-            snprintf(value, cap, "< %dx%d >", width, video_res_height[v->res_index]); break;
+            lang_snprintf(value, cap, "< %dx%d >", width, video_res_height[v->res_index]); break;
         case VROW_CAMPAIGN_FOV:
             *label = "FIELD OF VIEW";
             *note = "View width, 40 to 90 degrees. Cutscenes unchanged.";
-            snprintf(value, cap, "< %d DEG >", v->campaign_fov); break;
+            lang_snprintf(value, cap, "< %d DEG >", v->campaign_fov); break;
         case VROW_BRIGHTNESS:   /* video_grade.h: 0 .. 100 on 21 steps, 50 = normal (a step from neutral stored) */
             *label = "BRIGHTNESS"; *note = "How light the picture is, 0 to 100. 50 adds nothing.";
-            snprintf(value, cap, "< %d >", video_grade_shown(v->grade_brightness)); break;
+            lang_snprintf(value, cap, "< %d >", video_grade_shown(v->grade_brightness)); break;
         case VROW_CONTRAST:
             *label = "CONTRAST"; *note = "How far light and dark are apart, 0 to 100. 50 adds nothing.";
-            snprintf(value, cap, "< %d >", video_grade_shown(v->grade_contrast)); break;
+            lang_snprintf(value, cap, "< %d >", video_grade_shown(v->grade_contrast)); break;
         case VROW_FRAME_RATE:
             *label = "FRAME RATE";
             *note = v->frame_rate == VIDEO_FPS_UNCAPPED ? "Up to 60 frames a second. Camera and aim feel lighter."
                                                          : "A steady 30 frames a second.";
-            snprintf(value, cap, "< %s >", v->frame_rate == VIDEO_FPS_UNCAPPED ? "UNCAPPED" : "30 CAP"); break;
+            lang_snprintf(value, cap, "< %s >", v->frame_rate == VIDEO_FPS_UNCAPPED ? "UNCAPPED" : "30 CAP"); break;
         case VROW_HUD_MARGIN:
             *label = "HUD MARGIN"; *note = "Keeps the HUD off the screen edges.";
-            snprintf(value, cap, "%s", margins[v->hud_margin]); break;
+            lang_snprintf(value, cap, "%s", margins[v->hud_margin]); break;
         case VROW_HUD_SIZE:
             *label = "HUD SIZE"; *note = "Makes the shield bar, ammo and messages bigger.";
-            snprintf(value, cap, "< %d %% >", 100 + 25 * v->hud_size); break;
+            lang_snprintf(value, cap, "< %d %% >", 100 + 25 * v->hud_size); break;
         case VROW_FILTER:   /* #155: a picture look, no preset sets it; the drawing is level.c's (Cortana) */
             *label = "FILTER";
             *note = v->crt_filter == VIDEO_CRT_FLAT ? "An old flat TV: fine lines, shimmering colour dots, a soft glow."
                   : v->crt_filter == VIDEO_CRT_TV ? "Teleport back to the year 2001, slam sugary beverages and crunchy snacks."
                   : v->crt_filter == VIDEO_CRT_GRAMPA ? "Wood paneling, a haze of smoke, a tube older than the couch."
                   : "A clean picture.";
-            snprintf(value, cap, "< %s >", crt_filter_names[v->crt_filter >= 0 && v->crt_filter < VIDEO_CRT_COUNT ? v->crt_filter : VIDEO_CRT_OFF]); break;
+            lang_snprintf(value, cap, "< %s >", crt_filter_names[v->crt_filter >= 0 && v->crt_filter < VIDEO_CRT_COUNT ? v->crt_filter : VIDEO_CRT_OFF]); break;
         case VROW_DEFAULTS:
             *label = "RESTORE DEFAULTS"; *note = "Every video option back to Balanced."; break;
         case VROW_DRAW_DISTANCE:
@@ -857,25 +858,25 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                 static char dyn_note[144];   /* level.c dd_frame, dyndist.h: after OBJECT DETAIL DYNAMIC, this, then the detail maps; 50% floor in a vehicle (dyndist_mode) */
                 const int strong = v->draw_distance == VIDEO_DRAW_DYNAMIC_STRONG;
                 const char *const base = strong ? "Holds 30 frames a second: 30 to 90%; 50% in a vehicle." : "Holds 30 frames a second: 50 to 90%.";
-                if (menu_dyndist_live_pct > 0) snprintf(dyn_note, sizeof(dyn_note), "%s Now %d%%.", base, menu_dyndist_live_pct);
-                else snprintf(dyn_note, sizeof(dyn_note), "%s", base);
+                if (menu_dyndist_live_pct > 0) lang_snprintf(dyn_note, sizeof(dyn_note), "%s Now %d%%.", base, menu_dyndist_live_pct);
+                else lang_snprintf(dyn_note, sizeof(dyn_note), "%s", base);
                 *note = dyn_note;
-                snprintf(value, cap, strong ? "< DYNAMIC (STRONG) >" : "< DYNAMIC >"); break;
+                lang_snprintf(value, cap, strong ? "< DYNAMIC (STRONG) >" : "< DYNAMIC >"); break;
             }
-            snprintf(value, cap, "< %d%% >", video_draw_percent(v->draw_distance)); break;
+            lang_snprintf(value, cap, "< %d%% >", video_draw_percent(v->draw_distance)); break;
         case VROW_DETAIL_DISTANCE:
             *label = "DETAIL DISTANCE"; *note = "Fine surface detail on walls this close.";
-            if (video_detail_distance[v->detail_distance] <= 0.0f) { snprintf(value, cap, "< OFF >"); }
-            else { snprintf(value, cap, "< %d m >", metres(video_detail_distance[v->detail_distance])); }
+            if (video_detail_distance[v->detail_distance] <= 0.0f) { lang_snprintf(value, cap, "< OFF >"); }
+            else { lang_snprintf(value, cap, "< %d m >", metres(video_detail_distance[v->detail_distance])); }
             break;
         case VROW_OBJECT_DISTANCE:   /* level.c object_reach: props, vehicles and allied / neutral bipeds fade out here; enemies keep their own rule */
             *label = "OBJECT DISTANCE"; *note = "Props, vehicles and allies fade past this. Enemies show when they fight you.";
-            if (video_object_distance[v->object_distance] <= 0.0f) { snprintf(value, cap, "< FAR >"); }
-            else { snprintf(value, cap, "< %d m >", metres(video_object_distance[v->object_distance])); }
+            if (video_object_distance[v->object_distance] <= 0.0f) { lang_snprintf(value, cap, "< FAR >"); }
+            else { lang_snprintf(value, cap, "< %d m >", metres(video_object_distance[v->object_distance])); }
             break;
         case VROW_WEAPON_SHAKE:   /* #173 / #197: menu_t, not video_t; the note says the value */
             *label = "WEAPON SHAKE"; *note = m->weapon_shake ? "Your view kicks with each shot." : "A steady view when you fire.";
-            snprintf(value, cap, "%s", m->weapon_shake ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", m->weapon_shake ? "ON" : "OFF"); break;
 #if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
         case VROW_EYE_ADAPT:   /* #218 (Gouache's note rules: what, not how); the campaign ELF's row only */
 #if PVR_FX_SUBSET
@@ -883,20 +884,20 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
 #else
             *label = "EYE ADAPT"; *note = v->eye_adapt ? "A bright light dims what is around it a little." : "Bright lights leave the rest of the view as it is.";
 #endif
-            snprintf(value, cap, "%s", v->eye_adapt ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->eye_adapt ? "ON" : "OFF"); break;
 #endif
         case VROW_FAR_PROPS:   /* level.c xfar_on: the XFAR far-far trees (cross-quads) and rocks; campaign only, OUTPOST / FIREFIGHT always show them */
             *label = "FAR PROPS"; *note = "Trees and rocks stay to 152 m. OFF: they fade with objects. Next load.";
-            snprintf(value, cap, "%s", v->far_props ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->far_props ? "ON" : "OFF"); break;
         case VROW_OBJECT_DETAIL:
             *label = "OBJECT DETAIL"; *note = level_notes[v->object_detail];
-            snprintf(value, cap, "%s", object_levels[v->object_detail]); break;
+            lang_snprintf(value, cap, "%s", object_levels[v->object_detail]); break;
         case VROW_CUTSCENE_DETAIL:
             *label = "CUTSCENE DETAIL"; *note = "The heroes in cutscenes. MEDIUM and up: Cortana glows.";
-            snprintf(value, cap, "%s", levels[v->cutscene_detail]); break;
+            lang_snprintf(value, cap, "%s", levels[v->cutscene_detail]); break;
         case VROW_OBJECT_LIGHTING:
             *label = "OBJECT LIGHTING"; *note = lighting_notes[video_lighting_pos(v)];
-            snprintf(value, cap, "%s", lighting[video_lighting_pos(v)]); break;
+            lang_snprintf(value, cap, "%s", lighting[video_lighting_pos(v)]); break;
         case VROW_OBJECT_SHADOWS:
             *label = "OBJECT SHADOWS";
             {   /* the user's names (2026-10-22); a deprecated value (never offered, menu_sanitize moves it) reads as its replacement */
@@ -917,83 +918,83 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                     "Experimental. Hard floor shadows on those near you; cutscenes add self-shading. Next load." };   /* MENU_WORDING.md G3 (Gouache + Scholar 2026-11-03); SH4DOW-DC's copyright sits in the credits */
                 const int s = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
                 *note = notes[s];
-                snprintf(value, cap, "< %s >", names[s]);
+                lang_snprintf(value, cap, "< %s >", names[s]);
             }
             break;
         case VROW_ARMOUR_DETAIL:   /* level.c draw_hero_detail: OpenCE's detail map on the Chief's armour and the first person hands (the hands' shed under load, S1 of dyndist.h, is FRAME FAR step 0: the hands lose the grain first, OBJECT DETAIL DYNAMIC only) */
             *label = "ARMOUR DETAIL"; *note = "Fine detail on the armour. OFF: plain.";
-            snprintf(value, cap, "%s", v->armour_detail ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->armour_detail ? "ON" : "OFF"); break;
         case VROW_AGE:   /* level.c jig_prepare: Cortana's chest springs, a few vertices a frame; AGE is a general setting, today it drives Cortana's physics; not a QUALITY knob */
             *label = "AGE";
             *note = "The \"Tomonobu Itagaki would be proud\" option.";
-            if (v->age <= 0) snprintf(value, cap, "< OFF >"); else snprintf(value, cap, "< %d >", v->age > VIDEO_AGE_MAX ? VIDEO_AGE_MAX : v->age);   /* no option name in a value (Gouache) */
+            if (v->age <= 0) lang_snprintf(value, cap, "< OFF >"); else lang_snprintf(value, cap, "< %d >", v->age > VIDEO_AGE_MAX ? VIDEO_AGE_MAX : v->age);   /* no option name in a value (Gouache) */
             break;
         case VROW_SHADER_WATER:   /* level.c draw_detail: two of the tag's four ripple rows (water_rows.h) */
             *label = "WATER RIPPLES"; *note = "A busier moving surface.";
-            if (v->shader_water <= 0) snprintf(value, cap, "< OFF >"); else snprintf(value, cap, "< %d%% >", v->shader_water * 25);
+            if (v->shader_water <= 0) lang_snprintf(value, cap, "< OFF >"); else lang_snprintf(value, cap, "< %d%% >", v->shader_water * 25);
             break;
 #if SHADERS_TEST
         case VROW_SHADER_GRASS: {   /* level.c draw_near_ground */
             static const char *const grass[VIDEO_GRASS_VALUES] = { "< OFF >", "< SOFT >", "< SHARP >" };
             *label = "GRASS"; *note = v->shader_grass == 2 ? "Crisp blades. Applies from the next level." : "Blades and rough turf close to you.";
-            snprintf(value, cap, "%s", grass[v->shader_grass < 0 || v->shader_grass >= VIDEO_GRASS_VALUES ? 0 : v->shader_grass]); break;
+            lang_snprintf(value, cap, "%s", grass[v->shader_grass < 0 || v->shader_grass >= VIDEO_GRASS_VALUES ? 0 : v->shader_grass]); break;
         }
         case VROW_SHADER_SNOW:
             *label = "SNOW"; *note = "A soft crust close to you.";
-            snprintf(value, cap, "%s", v->shader_snow == 2 ? "< HIGH >" : v->shader_snow == 1 ? "< LOW >" : "< OFF >"); break;
+            lang_snprintf(value, cap, "%s", v->shader_snow == 2 ? "< HIGH >" : v->shader_snow == 1 ? "< LOW >" : "< OFF >"); break;
         case VROW_SHADER_WATER_Z: {
             static const char *const water_z[VIDEO_WATER_Z_VALUES] = { "< OFF >", "< LADDER >", "< RIPPLE >", "< NEAR >" };
             *label = "WATER DEPTH TEST"; *note = "Test image only. Compare water edges.";
-            snprintf(value, cap, "%s", water_z[v->shader_water_z < 0 || v->shader_water_z >= VIDEO_WATER_Z_VALUES ? 0 : v->shader_water_z]); break;
+            lang_snprintf(value, cap, "%s", water_z[v->shader_water_z < 0 || v->shader_water_z >= VIDEO_WATER_Z_VALUES ? 0 : v->shader_water_z]); break;
         }
         case VROW_SHADER_FORCE_DETAIL: {
             static const char *const force[VIDEO_FORCE_DETAIL_VALUES] = { "< OFF >", "< 49 M >", "< 37 M >", "< 27 M >", "< 18 M >", "< 9 M >" };
             *label = "FORCE DETAIL"; *note = "Test image only. Fixes the fine detail range.";
-            snprintf(value, cap, "%s", force[v->shader_force_detail < 0 || v->shader_force_detail >= VIDEO_FORCE_DETAIL_VALUES ? 0 : v->shader_force_detail]); break;
+            lang_snprintf(value, cap, "%s", force[v->shader_force_detail < 0 || v->shader_force_detail >= VIDEO_FORCE_DETAIL_VALUES ? 0 : v->shader_force_detail]); break;
         }
         case VROW_SHADER_DETAIL_FADE:
             *label = "DETAIL FADE"; *note = "Test image only. Fine detail fades later.";
-            snprintf(value, cap, "%s", v->shader_detail_fade ? "< 85 % >" : "< 70 % >"); break;
+            lang_snprintf(value, cap, "%s", v->shader_detail_fade ? "< 85 % >" : "< 70 % >"); break;
         case VROW_SHADER_MIP_BIAS:
             *label = "MIP BIAS"; *note = "Test image only. Sharper far textures, may shimmer.";
-            snprintf(value, cap, "%s", v->shader_mip_bias ? "< 0.75 >" : "< 1.00 >"); break;
+            lang_snprintf(value, cap, "%s", v->shader_mip_bias ? "< 0.75 >" : "< 1.00 >"); break;
 #endif
         case VROW_WALL_REFLECTIONS:
             *label = "WALL + GLASS SHINE"; *note = wall_notes[v->reflection_environment];   /* every glass follows this row (menu.h video_wall_glass) */
-            snprintf(value, cap, "%s", wall_levels[v->reflection_environment]); break;
+            lang_snprintf(value, cap, "%s", wall_levels[v->reflection_environment]); break;
         case VROW_REFLECTION_DISTANCE:
             *label = "REFLECTION DISTANCE"; *note = "How far shine reaches. Further when zoomed.";
-            snprintf(value, cap, "< %d m >", metres(video_reflection_distance[v->reflection_distance])); break;
+            lang_snprintf(value, cap, "< %d m >", metres(video_reflection_distance[v->reflection_distance])); break;
         case VROW_VEHICLE_REFLECTIONS:
             *label = "VEHICLE SHINE"; *note = vehicle_notes[v->reflection_vehicles];   /* vehicle glass follows WALL + GLASS SHINE */
-            snprintf(value, cap, "%s", vehicle_levels[v->reflection_vehicles]); break;
+            lang_snprintf(value, cap, "%s", vehicle_levels[v->reflection_vehicles]); break;
         case VROW_ARMOUR_REFLECTIONS:
             *label = "CHARACTER SHINE"; *note = shine_notes[v->reflection_armour];
-            snprintf(value, cap, "%s", shine_levels[v->reflection_armour]); break;
+            lang_snprintf(value, cap, "%s", shine_levels[v->reflection_armour]); break;
         case VROW_PARTICLES:
             *label = "PARTICLES";
             *note = v->particles == VIDEO_PARTICLE_XTREME ? "Sparks, smoke and marks at once. Rocket trail 2.4 s."
                   : v->particles == 2 ? "Sparks, smoke and marks at once. Rocket trail 2 s."
                   : v->particles == 1 ? "Sparks, smoke and marks at once. Rocket trail 1 s."
                   : "Sparks, smoke and marks at once. Rocket trail 0.5 s.";
-            if (v->particles == VIDEO_PARTICLE_XTREME) snprintf(value, cap, "< 256, ALL EMITTERS >");
-            else snprintf(value, cap, "< %d >", video_particle_cap[v->particles]);
+            if (v->particles == VIDEO_PARTICLE_XTREME) lang_snprintf(value, cap, "< 256, ALL EMITTERS >");
+            else lang_snprintf(value, cap, "< %d >", video_particle_cap[v->particles]);
             break;
         case VROW_TOOL_LOOK_DIAG:   /* #266 b3 (dev images only): aim_look_square's blend, AIM_LOOK_DIAG_K + a step */
             *label = "LOOK DIAGONAL";
             *note = "Stick look speed on a diagonal. 0% before, 100% the original. Not saved.";
-            snprintf(value, cap, "< %d%% >", VIDEO_LOOK_DIAG_PCT(v->look_diag));
+            lang_snprintf(value, cap, "< %d%% >", VIDEO_LOOK_DIAG_PCT(v->look_diag));
             break;
         case VROW_TOOL_DIRECT_FX:   /* #278 (dev images only): draw_fx's vertex path, for the FX ms row of the frame profile */
             *label = "DIRECT RENDER";
             *note = "Particle draw path, for a speed test. Same picture. Not saved.";
-            snprintf(value, cap, "< %s >", v->direct_fx ? "ON" : "OFF");
+            lang_snprintf(value, cap, "< %s >", v->direct_fx ? "ON" : "OFF");
             break;
 #if PVR_FX_SUBSET
-        case VROW_BLOOM_ON: *label = "BLOOM"; *note = "Glow round bright spots."; snprintf(value, cap, "%s", v->fx_bloom_on == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-12: On / Off only, the strength is fixed (DEBUG > SH4DER) */
-        case VROW_GODRAYS_ON: *label = "GODRAYS"; *note = "Streaks of light from the sun."; snprintf(value, cap, "%s", v->fx_rays_on == 1 ? "ON" : "OFF"); break;
-        case VROW_FX_VIG: *label = "VIGNETTE"; *note = "Darker corners of the picture."; snprintf(value, cap, "%s", v->fx_vig ? "ON" : "OFF"); break;
-        case VROW_FX_GRAIN: *label = "GRAIN"; *note = "Fine film grain over the picture."; snprintf(value, cap, "%s", v->fx_grain ? "ON" : "OFF"); break;
+        case VROW_BLOOM_ON: *label = "BLOOM"; *note = "Glow round bright spots."; lang_snprintf(value, cap, "%s", v->fx_bloom_on == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-12: On / Off only, the strength is fixed (DEBUG > SH4DER) */
+        case VROW_GODRAYS_ON: *label = "GODRAYS"; *note = "Streaks of light from the sun."; lang_snprintf(value, cap, "%s", v->fx_rays_on == 1 ? "ON" : "OFF"); break;
+        case VROW_FX_VIG: *label = "VIGNETTE"; *note = "Darker corners of the picture."; lang_snprintf(value, cap, "%s", v->fx_vig ? "ON" : "OFF"); break;
+        case VROW_FX_GRAIN: *label = "GRAIN"; *note = "Fine film grain over the picture."; lang_snprintf(value, cap, "%s", v->fx_grain ? "ON" : "OFF"); break;
 #endif
 #if PVR_FX_LIVE
         case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_SHAFTS: case VROW_FX_CA: case VROW_FX_TAA: {   /* #303 (dev images only): the library's frame effects */
@@ -1006,7 +1007,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                   : id == VROW_FX_SHAFTS ? "Dark shapes cast shade from the sun. Uses 16 KB. Not saved."
                   : id == VROW_FX_CA ? "Colour split at the edges. Needs 160-640 KB. Not saved."
                   : "Smooths edges over frames. 320x240 only, 320 KB.";
-            if (s) snprintf(value, cap, "< %.2f >", (double)lv); else snprintf(value, cap, "< OFF >");
+            if (s) lang_snprintf(value, cap, "< %.2f >", (double)lv); else lang_snprintf(value, cap, "< OFF >");
             break;
         }
         case VROW_FX_AO: case VROW_FX_VISOR: {   /* #303 step 5 (dev images only) */
@@ -1014,78 +1015,78 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = id == VROW_FX_AO ? "CAVITY" : "THERMAL";
             *note = id == VROW_FX_AO ? "Darker creases where light turns. Uses 16 KB. Not saved."
                   : "Heat-camera colours. 640x480 only. Not saved.";
-            snprintf(value, cap, "< %s >", on ? "ON" : "OFF");
+            lang_snprintf(value, cap, "< %s >", on ? "ON" : "OFF");
             break;
         }
         case VROW_FX_BOX:   /* #132 (dev images only): where the glow and rays may draw */
             *label = "BOX";
             *note = "Glow and rays only inside a middle box. Not saved.";
-            if (v->fx_box) snprintf(value, cap, "< %.2f >", (double)sh4der_fx_box_size(v->fx_box)); else snprintf(value, cap, "< OFF >");
+            if (v->fx_box) lang_snprintf(value, cap, "< %.2f >", (double)sh4der_fx_box_size(v->fx_box)); else lang_snprintf(value, cap, "< OFF >");
             break;
         case VROW_FX_EDGE:   /* #132 (dev images only) */
             *label = "BOX EDGE";
             *note = "Soft edge for the box. Glow and rays only. Not saved.";
-            if (v->fx_edge) snprintf(value, cap, "< %.2f >", (double)sh4der_fx_edge_width(v->fx_edge)); else snprintf(value, cap, "< HARD >");
+            if (v->fx_edge) lang_snprintf(value, cap, "< %.2f >", (double)sh4der_fx_edge_width(v->fx_edge)); else lang_snprintf(value, cap, "< HARD >");
             break;
         case VROW_FX_COPIES:   /* #132 (dev images only) */
             *label = "RAY COPIES";
             *note = "More copies make longer rays. Not saved.";
-            snprintf(value, cap, "< %d >", sh4der_fx_copies(v->fx_copies));
+            lang_snprintf(value, cap, "< %d >", sh4der_fx_copies(v->fx_copies));
             break;
         case VROW_FX_HALO:   /* #132 (dev images only) */
             *label = "GLOW PASSES";
             *note = "Extra passes add glow only above 1.00. Not saved.";
-            snprintf(value, cap, "< %d >", sh4der_fx_halo_passes(v->fx_halo));
+            lang_snprintf(value, cap, "< %d >", sh4der_fx_halo_passes(v->fx_halo));
             break;
         case VROW_FX_FOCUS: {   /* #303 step 5 (dev images only) */
             static const char *const shapes[SH4DER_FX_FOCUS_STEPS] = { "OFF", "DISC", "BAND", "RECT" };
             *label = "FOCUS";
             *note = "Blur round a sharp area. 640x480 only. Not saved.";
-            snprintf(value, cap, "< %s >", shapes[v->fx_focus < SH4DER_FX_FOCUS_STEPS ? v->fx_focus : 0]);
+            lang_snprintf(value, cap, "< %s >", shapes[v->fx_focus < SH4DER_FX_FOCUS_STEPS ? v->fx_focus : 0]);
             break;
         }
         case VROW_FX_CURVE:   /* #303 (dev images only) */
             *label = "BLOOM CURVE";
             *note = "How the glow starts: straight or squared. Not saved.";
-            snprintf(value, cap, "< %s >", v->fx_curve ? "SQUARED" : "STRAIGHT");
+            lang_snprintf(value, cap, "< %s >", v->fx_curve ? "SQUARED" : "STRAIGHT");
             break;
         case VROW_FX_READ:   /* #303 (dev images only): the glow's source, two reads a cell or one */
             *label = "FRAME READ";
             *note = v->fx_read ? "Thin lines may glow. Uses the least CPU. Not saved." : "Two reads a cell. Uses more CPU. Not saved.";   /* F-NOTES-NEUTRAL: the allowed cost words only (test_menu_text_pass) */
-            snprintf(value, cap, "< %s >", v->fx_read ? "1 READ" : "2 READS");
+            lang_snprintf(value, cap, "< %s >", v->fx_read ? "1 READ" : "2 READS");
             break;
         case VROW_FX_FOG_COLOUR: {   /* #312 (dev images only) */
             static const char *const colours[MENU_FOG_COLOUR_STEPS] = { "DEFAULT", "TAG", "BLACK", "GREY 12%", "GREY 25%", "GREY 50%" };
             *label = "FOG COLOUR";
             *note = "Colour of the distance fog. Not saved.";
-            snprintf(value, cap, "< %s >", colours[v->fx_fog_colour < MENU_FOG_COLOUR_STEPS ? v->fx_fog_colour : 0]);
+            lang_snprintf(value, cap, "< %s >", colours[v->fx_fog_colour < MENU_FOG_COLOUR_STEPS ? v->fx_fog_colour : 0]);
             break;
         }
         case VROW_FX_FOG_DIST: {   /* #312 (dev images only): where the fog turns solid, as a share of DRAW DISTANCE */
             static const uint8_t pct[MENU_FOG_DIST_STEPS] = { 90, 100, 80, 70, 60, 50 };
             *label = "FOG DISTANCE";
             *note = "Where the fog turns solid, % of draw distance. Not saved.";
-            snprintf(value, cap, "< %d%% >", pct[v->fx_fog_dist < MENU_FOG_DIST_STEPS ? v->fx_fog_dist : 0]);
+            lang_snprintf(value, cap, "< %d%% >", pct[v->fx_fog_dist < MENU_FOG_DIST_STEPS ? v->fx_fog_dist : 0]);
             break;
         }
 #endif
         case VROW_TOOL_THEATRE:   /* F-THEATRE (dev images only) */
             *label = "PLAY SCENE";
             *note = "LEFT / RIGHT picks a cutscene, A plays it. Writes no save.";
-            if (m->campaign_active) snprintf(value, cap, "END THE GAME FIRST");
-            else snprintf(value, cap, "< %s >", theatre_scenes[menu_theatre_pick].name);
+            if (m->campaign_active) lang_snprintf(value, cap, "END THE GAME FIRST");
+            else lang_snprintf(value, cap, "< %s >", theatre_scenes[menu_theatre_pick].name);
             break;
         case VROW_VEHICLE_PARTICLES:   /* Halo: DCE DEPARTURE (src/vehicle_fx_density.h): visual only, no gameplay */
             *label = "VEHICLE PARTICLES";
             *note = "Dust, spray, smoke and fire from vehicles.";
-            snprintf(value, cap, "< %d%% >", (int)video_vehicle_particle_pct[v->vehicle_particles]); break;
+            lang_snprintf(value, cap, "< %d%% >", (int)video_vehicle_particle_pct[v->vehicle_particles]); break;
         case VROW_FLASHLIGHT:
             *label = "FLASHLIGHT ON OBJECTS"; *note = v->flash_objects ? "Flashlight also lights characters and props." : "Flashlight lights walls only.";
-            snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
         case VROW_DEBUG_INFO:
             *label = "DEBUG INFO";
             *note = "Frame rate and timings on screen.";
-            snprintf(value, cap, "< %s >", debug_name(m->debug_info)); break;
+            lang_snprintf(value, cap, "< %s >", debug_name(m->debug_info)); break;
         case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_UPFAILS: case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_LADDER:
         case VROW_DEBUG_KEEPNAMES: case VROW_DEBUG_SERIAL: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION: case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_DEBUG_GRENADE_FLEE: case VROW_TOOL_TELEPORT:
         case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT: case VROW_SKULL_GRUNT:
@@ -1094,7 +1095,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             debug_row_text(v, id, label, value, cap, note); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
             *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480." : video_aa_locked(v) ? "Off with AERIALS. Next load." : v->anti_aliasing == VIDEO_AA_2X ? "Smooths edges, HUD too. Next load." : "No edge smoothing.";
-            snprintf(value, cap, "< %s >", video_aa_on(v) ? "2X" : "OFF"); break;   /* #199: OFF while AERIALS */
+            lang_snprintf(value, cap, "< %s >", video_aa_on(v) ? "2X" : "OFF"); break;   /* #199: OFF while AERIALS */
         default:
             *label = ""; *note = ""; break;
     }
@@ -1114,57 +1115,57 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
         case VROW_DEBUG_SHIP_CARDS:   /* level.c debug_ship_cards (dev images only) */
             *label = "DISABLE VEHICLE CARDS";
             *note = "Banshee, Ghost, Wraith and dropship draw their simplest model far away. Applies on the next load.";
-            snprintf(value, cap, "%s", v->debug_ship_cards ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_ship_cards ? "ON" : "OFF"); break;
         case VROW_DEBUG_ALL_CARDS:
             *label = "DISABLE ALL CARDS";
             *note = "No flat pictures: things draw their model up close and vanish where the picture was. Applies on the next load.";
-            snprintf(value, cap, "%s", v->debug_all_cards ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_all_cards ? "ON" : "OFF"); break;
         case VROW_DEBUG_MEMLOG:
             *label = "MEMORY LOG";
             *note = "Screen of free memory per load phase, failed sounds and freed tag names. Next load fills it.";
-            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_MEMLOG ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_MEMLOG ? "ON" : "OFF"); break;
         case VROW_DEBUG_LOGSCREEN:
             *label = "LOG ON SCREEN";
             *note = "The last 100 serial log lines on screen, a page at a time, for screenshots.";
-            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_LOGSCREEN ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_LOGSCREEN ? "ON" : "OFF"); break;
         case VROW_DEBUG_LADDER: {
             static const char *const steps[MENU_DBG_LADDER_STEPS] = { "< OFF >", "< L1 >", "< L1+L2 >", "< L1+L2+L4 >" };
             *label = "FORCE RAM LADDER";
             *note = "Forces the tight-map steps (L1, L2, L4) on any map. Applies on the next load.";
-            snprintf(value, cap, "%s", steps[v->debug_ladder < 0 ? 0 : v->debug_ladder >= MENU_DBG_LADDER_STEPS ? MENU_DBG_LADDER_STEPS - 1 : v->debug_ladder]); break;
+            lang_snprintf(value, cap, "%s", steps[v->debug_ladder < 0 ? 0 : v->debug_ladder >= MENU_DBG_LADDER_STEPS ? MENU_DBG_LADDER_STEPS - 1 : v->debug_ladder]); break;
         }
         case VROW_DEBUG_KEEPNAMES:
             *label = "KEEP TAG NAMES";
             *note = "Keeps map file names loaded, so each log line names its file. Applies on the next load.";
-            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_KEEPNAMES ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_KEEPNAMES ? "ON" : "OFF"); break;
         case VROW_DEBUG_SERIAL:
             *label = "SERIAL LOG";
             *note = "Full log on the serial cable. Loads take more time. Next load.";
-            snprintf(value, cap, "%s", v->debug_serial ? "FULL" : SERIAL_VERBOSE ? "GATE ROWS" : "QUIET"); break;   /* a PARITYTEST image starts at GATE ROWS (the flood off), FULL sends all */
+            lang_snprintf(value, cap, "%s", v->debug_serial ? "FULL" : SERIAL_VERBOSE ? "GATE ROWS" : "QUIET"); break;   /* a PARITYTEST image starts at GATE ROWS (the flood off), FULL sends all */
         case VROW_CMP_HIDE:
             *label = "ENEMY HIDE/SLEEP OFF";
             *note = "Enemies past the object distance drawn and targetable again; far ones keep thinking. Applies at once.";
-            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_HIDE_OFF ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_HIDE_OFF ? "ON" : "OFF"); break;
         case VROW_CMP_TREES:
             *label = "CROSS-QUADS OFF";
             *note = "Far trees past the object distance are not drawn as crossed pictures. At once.";
-            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_QUADS_OFF ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_QUADS_OFF ? "ON" : "OFF"); break;
         case VROW_CMP_ROCKS:
             *label = "FAR ROCKS OFF";
             *note = "Far rocks and small props past the object distance are not drawn. At once.";
-            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_ROCKS_OFF ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_ROCKS_OFF ? "ON" : "OFF"); break;
         case VROW_CMP_BALANCED:
             *label = "BALANCED NEAR/FAR OFF";
             *note = "At Balanced every enemy gets the sharper model again, not just the aimed and nearest ones. At once.";
-            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_BALANCED_OFF ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_BALANCED_OFF ? "ON" : "OFF"); break;
         case VROW_CMP_SPHERE:
             *label = "SPHERE CAP OFF";
             *note = "Real reflection maps on walls, glass and vehicles in play, as the setting says. On resume.";
-            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_SPHERE_OFF ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_SPHERE_OFF ? "ON" : "OFF"); break;
         case VROW_CMP_REJECT_OFF:
             *label = "SURFACE REJECT OFF";
             *note = "Collision tests every nearby surface in full. Same result, uses more CPU. At once.";
-            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_REJECT_OFF ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_REJECT_OFF ? "ON" : "OFF"); break;
         case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER: case VROW_LAMP_FILL: case VROW_LAMP_SWEEP: {   /* F-FLASH-TUNE and the two lamp rows (flashlight_tune.h): this session only */
             static const char *const names[FLT_ROWS] = { "FLASHLIGHT CORE", "FLASHLIGHT EDGE", "FLASHLIGHT REACH", "FLASHLIGHT AMBER", "FLASHLIGHT POWER", "LAMP FILL", "LAMP SWEEP" };
             static const char *const notes[FLT_ROWS] = { "Full strength this far off the aim. Not saved.", "The light ends this far off the aim. Not saved.", "How far the light carries. Not saved.",
@@ -1173,94 +1174,94 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             const int r = (int)id - VROW_FLASH_CORE, n = flt_value(r, v->flash_tune[r]);
             *label = names[r];
             *note = notes[r];
-            if (r == FLT_REACH) snprintf(value, cap, "< %d M >", (int)((float)n * FLT_METRES_PER_WU + 0.5f));
-            else snprintf(value, cap, r <= FLT_EDGE ? "< %d DEG >" : "< %d%% >", n);
+            if (r == FLT_REACH) lang_snprintf(value, cap, "< %d M >", (int)((float)n * FLT_METRES_PER_WU + 0.5f));
+            else lang_snprintf(value, cap, r <= FLT_EDGE ? "< %d DEG >" : "< %d%% >", n);
             break;
         }
         case VROW_FLASH_CARVE_START: case VROW_FLASH_CARVE_END: {   /* #293 (dev images): the note is the live read-out where the player stands */
             static char live[64];
             const float n = id == VROW_FLASH_CARVE_START ? menu_carve_start_value() : menu_carve_end_value();
             *label = id == VROW_FLASH_CARVE_START ? "CARVE START" : "CARVE END";
-            snprintf(live, sizeof live, "Light here %d%%. Dark outside the spot %d%%. Not saved.", menu_carve_lum_pct, menu_carve_share_pct);
+            lang_snprintf(live, sizeof live, "Light here %d%%. Dark outside the spot %d%%. Not saved.", menu_carve_lum_pct, menu_carve_share_pct);
             *note = live;
-            snprintf(value, cap, "< %d%% >", (int)(n * 100.0f + 0.5f));
+            lang_snprintf(value, cap, "< %d%% >", (int)(n * 100.0f + 0.5f));
             break;
         }
         case VROW_FLASH_BEAM: {
             static const char *const beams[FLT_BEAMS + 1] = { "< CUSTOM >", "< XBOX >", "< SPOT A >", "< SPOT C >", "< SPOT B >" };
             *label = "FLASHLIGHT BEAM";
             *note = "Four ready shapes, wide to tight. Not saved.";
-            snprintf(value, cap, "%s", beams[flt_beam_of(v->flash_tune) + 1]);
+            lang_snprintf(value, cap, "%s", beams[flt_beam_of(v->flash_tune) + 1]);
             break;
         }
         case VROW_DEBUG_GRENADE_FLEE:
             *label = "GRENADE FLEE";
             *note = "Enemies dive or run from a live grenade. Uses more CPU. At once.";
-            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_GRENADE_FLEE ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_GRENADE_FLEE ? "ON" : "OFF"); break;
         case VROW_CMP_KEEP_ON:
             *label = "KEEP ACROSS BSP";
             *note = "Next part of a level reuses what it shares. Loads take less time.";
-            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_KEEP_ON ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_KEEP_ON ? "ON" : "OFF"); break;
         case VROW_CMP_BOULDER_HULLS:
             *label = "BOULDER HULLS";
             *note = "Walking and AI use simple hulls on the four desert boulder types. Shots keep the real rock. At once.";
-            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_BOULDER_HULLS ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_BOULDER_HULLS ? "ON" : "OFF"); break;
         case VROW_CMP_PERCEPTION:
             *label = "ENEMY EYES FROM TAGS";
             *note = "Enemies see by their own sight range and angle.";
-            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_PERCEPTION ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_PERCEPTION ? "ON" : "OFF"); break;
         case VROW_TOOL_TELEPORT:
             *label = "TELEPORT TO CLUSTER";
             *note = "LEFT / RIGHT picks a room of this map, A moves you to its middle when you resume.";
 #if SERIAL_VERBOSE
             if (menu_debug_control_first >= 0 && menu_debug_pick >= menu_debug_control_first) {   /* level.c debug_teleport_control: the picks past the rooms */
                 *note = "A stands you in front of the control when you resume.";
-                snprintf(value, cap, "< CONTROL %d OF %d >", menu_debug_pick - menu_debug_control_first + 1, menu_debug_control_count);
+                lang_snprintf(value, cap, "< CONTROL %d OF %d >", menu_debug_pick - menu_debug_control_first + 1, menu_debug_control_count);
                 break;
             }
 #endif
-            if (menu_debug_clusters > 0) snprintf(value, cap, "< %d OF %d%s >", menu_debug_pick + 1, menu_debug_clusters,
+            if (menu_debug_clusters > 0) lang_snprintf(value, cap, "< %d OF %d%s >", menu_debug_pick + 1, menu_debug_clusters,
                                                   menu_debug_cluster_valid && !menu_debug_cluster_valid(menu_debug_pick) ? " EMPTY" : "");
-            else snprintf(value, cap, "IN A LEVEL ONLY");
+            else lang_snprintf(value, cap, "IN A LEVEL ONLY");
             break;
         case VROW_TOOL_NEXT:
             *label = "NEXT CLUSTER";
             *note = "A moves you to the middle of the next room of this map, in order, when you resume.";
-            if (menu_debug_clusters > 0) snprintf(value, cap, "%d OF %d", menu_debug_pick + 1, menu_debug_clusters);
-            else snprintf(value, cap, "IN A LEVEL ONLY");
+            if (menu_debug_clusters > 0) lang_snprintf(value, cap, "%d OF %d", menu_debug_pick + 1, menu_debug_clusters);
+            else lang_snprintf(value, cap, "IN A LEVEL ONLY");
             break;
         case VROW_TOOL_GOD:
             *label = "GODMODE";
             *note = "You take no damage. At once. Campaign only: never in OUTPOST or FIREFIGHT.";
-            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_GOD ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_GOD ? "ON" : "OFF"); break;
         case VROW_TOOL_FREEZE:
             *label = "FREEZE AI";
             *note = "Every character stands still and does not think or shoot. At once.";
-            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_FREEZE ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_FREEZE ? "ON" : "OFF"); break;
         case VROW_TOOL_VIS:
             *label = "SHOW HIDDEN WALLS";
             *note = "Draws the ground and walls that hills and buildings hide. For comparing. At once.";
-            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_VIS_OFF ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_VIS_OFF ? "ON" : "OFF"); break;
         case VROW_TOOL_LIFT:
             *label = "HIDE GRAV LIFT";
             *note = "Hides the lift beam. At once.";
-            snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_LIFT_OFF ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_LIFT_OFF ? "ON" : "OFF"); break;
         case VROW_TOOL_GIVE_SHIELD:
             *label = "GIVE OVER SHIELD";
             *note = "Gives the over shield on the next frame. Session only.";
-            snprintf(value, cap, "%s", "< A >"); break;
+            lang_snprintf(value, cap, "%s", "< A >"); break;
         case VROW_TOOL_GIVE_CAMO:
             *label = "GIVE CAMO";
             *note = "Gives active camouflage on the next frame. Session only.";
-            snprintf(value, cap, "%s", "< A >"); break;
+            lang_snprintf(value, cap, "%s", "< A >"); break;
         case VROW_SKULL_GRUNT:   /* GitHub #33: Gouache + Scholar wording; the value is the skull's own ON / OFF */
             *label = "GRUNT BIRTHDAY PARTY";
             *note = "Grunt headshots burst into confetti and cheers.";
-            snprintf(value, cap, "%s", v->skull_party ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->skull_party ? "ON" : "OFF"); break;
         case VROW_DEBUG_UPFAILS:
             *label = "UPFAILS";
             *note = "Lists every texture, picture, model and file that failed to load, on screen and in the log.";
-            snprintf(value, cap, "%s", v->debug_upfails ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_upfails ? "ON" : "OFF"); break;
         default: *label = ""; *note = ""; break;
     }
 }
@@ -1337,7 +1338,7 @@ static void page_achievements(page_t *p, const menu_t *m) {
         const int kind = profile_page_row(i, &idx);
         if (kind == PRF_ROW_HEAD_OUTPOST || kind == PRF_ROW_HEAD_MP) {   /* #51 a block header: the block's count at its right, never selectable */
             const int mp = kind == PRF_ROW_HEAD_MP;
-            snprintf(heads[mp], sizeof(heads[mp]), "%u OF %u", mp ? profile_mp_earned() : profile_outpost_earned(), PRF_PAGE_BLOCK_ROWS);
+            lang_snprintf(heads[mp], sizeof(heads[mp]), "%u OF %u", mp ? profile_mp_earned() : profile_outpost_earned(), PRF_PAGE_BLOCK_ROWS);
             items[i] = (list_item_t){ mp ? "MULTIPLAYER" : "OUTPOST", heads[mp], 0, LIST_DIM };
             continue;
         }
@@ -1349,9 +1350,9 @@ static void page_achievements(page_t *p, const menu_t *m) {
     char count[24];
     unsigned sel;
     const int skind = profile_page_row((unsigned)row, &sel);
-    if (skind == PRF_ROW_OUTPOST || skind == PRF_ROW_HEAD_OUTPOST) snprintf(count, sizeof(count), "%u OF %u", profile_outpost_earned(), PRF_PAGE_BLOCK_ROWS);
-    else if (skind == PRF_ROW_MP || skind == PRF_ROW_HEAD_MP) snprintf(count, sizeof(count), "%u OF %u", profile_mp_earned(), PRF_PAGE_BLOCK_ROWS);
-    else snprintf(count, sizeof(count), "%u OF %u", profile_earned_count(), profile_shown_count());
+    if (skind == PRF_ROW_OUTPOST || skind == PRF_ROW_HEAD_OUTPOST) lang_snprintf(count, sizeof(count), "%u OF %u", profile_outpost_earned(), PRF_PAGE_BLOCK_ROWS);
+    else if (skind == PRF_ROW_MP || skind == PRF_ROW_HEAD_MP) lang_snprintf(count, sizeof(count), "%u OF %u", profile_mp_earned(), PRF_PAGE_BLOCK_ROWS);
+    else lang_snprintf(count, sizeof(count), "%u OF %u", profile_earned_count(), profile_shown_count());
     profile_count_head(p, count);
     md_tick_only = 1;
     list_rows(p, items, (int)rows, row);
@@ -1378,7 +1379,7 @@ static void page_skulls(page_t *p, const menu_t *m) {
     }
     begin(p, "SKULLS", 0, 0);
     char count[24];
-    snprintf(count, sizeof(count), "%u OF %u", (unsigned)__builtin_popcount(profile.p.skulls_found & PRF_SKULL_SHIPPED), rows);
+    lang_snprintf(count, sizeof(count), "%u OF %u", (unsigned)__builtin_popcount(profile.p.skulls_found & PRF_SKULL_SHIPPED), rows);
     profile_count_head(p, count);
     if (!profile_may_earn() && !md_panel) p->s->text(p->s->user, MW_FONT_SMALL, LIST_X, 88, "Skulls on, achievements off.", MW_FAINT, 100);
     md_tick_only = 1;
@@ -1442,7 +1443,7 @@ static const char *ff_side_away(const menu_t *m, int side, char *buf, size_t cap
     const unsigned disc = menu_ff_side_disc(m, side);
     if (m->single_image) return "Not on this image.";
     if (!disc) return "Not on this disc.";
-    snprintf(buf, cap, "On disc %u: START asks for it.", disc);
+    lang_snprintf(buf, cap, "On disc %u: START asks for it.", disc);
     return buf;
 }
 
@@ -1492,23 +1493,23 @@ static void page_firefight(page_t *p, const menu_t *m) {
     };
     const int rate = (m->ff_table.flags & FFR_FLAG_FPS30) ? 1 : 0;
     char value[24], arena_value[24], rate_value[12], players_note[200];   /* the card points at these after the row blocks close: function scope */
-    snprintf(value, sizeof(value), ok ? "< %s >" : "%s", sides[side]);   /* pass 2 G4: a fight this disc cannot host keeps its name, dimmed; the card says why */
+    lang_snprintf(value, sizeof(value), ok ? "< %s >" : "%s", sides[side]);   /* pass 2 G4: a fight this disc cannot host keeps its name, dimmed; the card says why */
     begin(p, OUTPOST_RELEASE ? "FIREFIGHT" : "OUTPOST FIREFIGHT", 0, 0);
     list_row_ex(p, 0, "FIGHT", value, m->ff_row == 0, ok ? 0 : LIST_VALUE_DIM);
-    snprintf(arena_value, sizeof(arena_value), "< %s >", arenas[arena]);
+    lang_snprintf(arena_value, sizeof(arena_value), "< %s >", arenas[arena]);
     char arena_row[32];
-    snprintf(arena_row, sizeof(arena_row), "%s  %u m", arena_value, (unsigned)barrier_m[arena]);   /* section 7 (Gouache): ARENA  PURGATORY  55 m */
+    lang_snprintf(arena_row, sizeof(arena_row), "%s  %u m", arena_value, (unsigned)barrier_m[arena]);   /* section 7 (Gouache): ARENA  PURGATORY  55 m */
     list_row(p, 1, "ARENA", arena_row, m->ff_row == 1);
     const unsigned diff = ffd_level_from_flags(m->ff_table.flags);   /* DIFFICULTY (src/firefight_difficulty.h): the HALOFIRE flags, NORMAL by default */
     char diff_value[16], diff_note[400];
-    snprintf(diff_value, sizeof(diff_value), "< %s >", ff_diff_names[diff]);
+    lang_snprintf(diff_value, sizeof(diff_value), "< %s >", ff_diff_names[diff]);
     list_row(p, MENU_FF_ROW_DIFF, "DIFFICULTY", diff_value, m->ff_row == MENU_FF_ROW_DIFF);
-    snprintf(rate_value, sizeof(rate_value), "< %s >", rates[rate]);
+    lang_snprintf(rate_value, sizeof(rate_value), "< %s >", rates[rate]);
     list_row(p, MENU_FF_ROW_FPS, "FRAME RATE", rate_value, m->ff_row == MENU_FF_ROW_FPS);
     const unsigned players = menu_ff_players_of(m, ffa_players_from_flags(m->ff_table.flags));
     static const char *const players_options[4] = { "1", "2", "3", "4" };
     char players_value[12];
-    snprintf(players_value, sizeof(players_value), "< %u >", players);
+    lang_snprintf(players_value, sizeof(players_value), "< %u >", players);
     list_row(p, MENU_FF_ROW_PLAYERS, "PLAYERS", players_value, m->ff_row == MENU_FF_ROW_PLAYERS);
     list_row(p, MENU_FF_ROW_START, "START", NULL, m->ff_row == MENU_FF_ROW_START);
     list_row(p, MENU_FF_ROW_SCORES, "HIGH SCORES", NULL, m->ff_row == MENU_FF_ROW_SCORES);
@@ -1536,8 +1537,8 @@ static void page_firefight(page_t *p, const menu_t *m) {
         const ffd_step_t *st = ffd_step(ff_step_free(diff));
         const int units = (int)(st->units * 100.0f + 0.5f) - 100, gap = (int)(st->interval * 100.0f + 0.5f) - 100;   /* percent, rounded */
         const int dmg = (int)(st->damage_add * 100.0f + (st->damage_add >= 0.0f ? 0.5f : -0.5f)), pts = (int)(st->score * 100.0f + 0.5f);
-        if (diff == FF_DIFF_NORMAL) snprintf(diff_note, sizeof(diff_note), "Harder waves pay more. Points x%d.%02d.", pts / 100, pts % 100);   /* MENU_WORDING.md G4 */
-        else snprintf(diff_note, sizeof(diff_note), "%s: %d%% %s enemies, %d%% %s apart, %d%% %s damage taken. Points x%d.%02d.", ff_diff_names[diff],
+        if (diff == FF_DIFF_NORMAL) lang_snprintf(diff_note, sizeof(diff_note), "Harder waves pay more. Points x%d.%02d.", pts / 100, pts % 100);   /* MENU_WORDING.md G4 */
+        else lang_snprintf(diff_note, sizeof(diff_note), "%s: %d%% %s enemies, %d%% %s apart, %d%% %s damage taken. Points x%d.%02d.", ff_diff_names[diff],
                       units < 0 ? -units : units, units < 0 ? "fewer" : "more", gap < 0 ? -gap : gap, gap < 0 ? "less time" : "more time", dmg < 0 ? -dmg : dmg, dmg < 0 ? "less" : "more", pts / 100, pts % 100);
         c.name = "DIFFICULTY";
         c.value = ff_diff_names[diff];
@@ -1572,20 +1573,20 @@ static void page_firefight(page_t *p, const menu_t *m) {
         if (OUTPOST_RELEASE) {   /* OUTPOST: only the bots she has recruited and seated are named, and offered */
             uint8_t ids[OPS_SLOTS];
             const unsigned seated = menu_ff_bots_seated(m, ids), bots = players - 1u;
-            size_t n = (size_t)snprintf(players_note, sizeof(players_note), "%u: ", players);
-            if (!bots) n += (size_t)snprintf(players_note + n, sizeof(players_note) - n, "alone. A death ends the run.");
+            size_t n = (size_t)lang_snprintf(players_note, sizeof(players_note), "%u: ", players);
+            if (!bots) n += (size_t)lang_snprintf(players_note + n, sizeof(players_note) - n, "alone. A death ends the run.");
             else {
-                n += (size_t)snprintf(players_note + n, sizeof(players_note) - n, "you and %u bot%s: ", bots, bots == 1u ? "" : "s");
+                n += (size_t)lang_snprintf(players_note + n, sizeof(players_note) - n, "you and %u bot%s: ", bots, bots == 1u ? "" : "s");
                 for (unsigned i = 0; i < bots; i++) {
                     char friend_name[8];
                     const char *who = opr_rows[ids[i] < OPS_ROSTER ? ids[i] : 0].callsign;   /* a friend (id 21..28) has no roster row: its name is built from the save */
                     if (ids[i] >= OPS_ROSTER) { ops_import_name(&m->op.import[ids[i] - OPS_ID_IMPORT0], friend_name); who = friend_name; }
-                    n += (size_t)snprintf(players_note + n, sizeof(players_note) - n, "%s%.8s", i == 0 ? "" : i + 1u == bots ? " and " : ", ", who);
+                    n += (size_t)lang_snprintf(players_note + n, sizeof(players_note) - n, "%s%.8s", i == 0 ? "" : i + 1u == bots ? " and " : ", ", who);
                 }
-                n += (size_t)snprintf(players_note + n, sizeof(players_note) - n, ".");
+                n += (size_t)lang_snprintf(players_note + n, sizeof(players_note) - n, ".");
             }
             if (seated < OPS_SLOTS && n < sizeof(players_note))
-                snprintf(players_note + n, sizeof(players_note) - n, ops_recruited(&m->op) + ops_import_count(&m->op) > seated ? " Seat more bots on ROSTER." : " Recruit more bots on ROSTER.");
+                lang_snprintf(players_note + n, sizeof(players_note) - n, ops_recruited(&m->op) + ops_import_count(&m->op) > seated ? " Seat more bots on ROSTER." : " Recruit more bots on ROSTER.");
             c.note = players_note;
         }
     } else if (!OUTPOST_RELEASE && m->ff_row == MENU_FF_ROW_CODEX) {
@@ -1659,7 +1660,7 @@ static int net_indicator(const page_t *p, const menu_net_view_t *v, const char *
     const int bars = v->ind.state == NET_IND_ONLINE || v->ind.state == NET_IND_WAITING ? net_bars_lit(quality) : 0;   /* CONNECTING / LEAVING / LOST: no bars */
     const uint32_t col = net_q_colour(quality), txt = bars == 0 && quality == NET_Q_BAD ? NET_DOT_BAD : bars == 1 ? MW_WARN : MW_WHITE;   /* lost: red, alone */
     char t[48];
-    if (ms >= 0) snprintf(t, sizeof(t), "%s  %s %d ms", word, net_link_word(v->link), ms); else snprintf(t, sizeof(t), "%s", word);
+    if (ms >= 0) lang_snprintf(t, sizeof(t), "%s  %s %d ms", word, net_link_word(v->link), ms); else lang_snprintf(t, sizeof(t), "%s", word);
     int r = CARD_R - 8;
     net_bars(s, r - NET_BARS_W, NET_IND_BASE, bars, col);
     r -= NET_BARS_W + 8;
@@ -1695,7 +1696,7 @@ static const char *net_link_status(const menu_net_view_t *v) {
 }
 static int net_joined(const menu_net_view_t *v) { return v->status == NET_PLAY_JOINED || v->status == NET_PLAY_PEER_QUIET; }
 static void net_ip_text(uint32_t ip, char out[16]) {   /* 3 digits an octet, as the JOIN page types it */
-    snprintf(out, 16, "%03u.%03u.%03u.%03u", (unsigned)(ip >> 24), (unsigned)(ip >> 16 & 0xFFu), (unsigned)(ip >> 8 & 0xFFu), (unsigned)(ip & 0xFFu));
+    lang_snprintf(out, 16, "%03u.%03u.%03u.%03u", (unsigned)(ip >> 24), (unsigned)(ip >> 16 & 0xFFu), (unsigned)(ip >> 8 & 0xFFu), (unsigned)(ip & 0xFFu));
 }
 /* a list line that is not a row (STATUS, the HOST address): its value on a second line when it does not fit beside the label; returns the next baseline */
 static int net_line(const page_t *p, int base, const char *label, const char *value, int selected, int dim) {
@@ -1723,7 +1724,7 @@ static void mp_title(page_t *p, const char *parent, const char *page, const char
     }
     const mw_sink_t *s = p->s;
     char t[40];
-    snprintf(t, sizeof(t), "/ %s", page);
+    lang_snprintf(t, sizeof(t), "/ %s", page);
     int pct = panel_pct(MW_FONT_HEADER, 12);
     const int w = tw(s, MW_FONT_HEADER, parent, pct) + 8 + tw(s, MW_FONT_HEADER, t, pct), room = PANEL_VALUE_R - PANEL_TEXT_X;
     if (w > room) pct = pct * room / w - 1;
@@ -1754,7 +1755,7 @@ static void net_plate(const page_t *p, int x, int y, int w, const net_play_slot_
     if (sl->is_host) mw_text_right(s, MW_FONT_SMALL, x + w - 8, y + 19, "HOST", MW_ACCENT, 100);
     if (sl->ping_ms != NET_PING_NONE) {
         char t[16];
-        snprintf(t, sizeof(t), "%u ms", (unsigned)sl->ping_ms);
+        lang_snprintf(t, sizeof(t), "%u ms", (unsigned)sl->ping_ms);
         mw_text_right(s, MW_FONT_SMALL, x + w - 26, y + 35, t, MW_MUTE, 100);
         net_bars(s, x + w - 21, y + 35, net_bars_lit(sl->quality), MW_WHITE);
     }
@@ -1772,7 +1773,7 @@ static const char *const lan_xplay_notes[MENU_LAN_XPLAYS] = { "Dreamcast console
 /* HOST: STATUS, ADDRESS by kind of host (typed direct: public; LOCAL (LAN): this console's; listed: none), START (both READY; alone on a typed host, the bots). The plates once the link is up. */
 /* HOST ADDRESS row (Gouache + Scholar, MP_OPTIONS_TREE.md "HOST page ADDRESS row"): the value and the note for the lookup's state. The port is the fixed 05150. */
 static void host_address(const menu_net_view_t *v, char value[16], const char **note) {
-    snprintf(value, 16, "%s", "NONE");
+    lang_snprintf(value, 16, "%s", "NONE");
     switch (v->pub_state) {
     case PA_OPEN: case PA_UNCONFIRMED:
         if (v->pub_ip) { net_ip_text(v->pub_ip, value); *note = v->pub_state == PA_OPEN ? "Friends type this address. Port 05150 is open." : "The router did not open port 05150. Open it by hand, then share this address."; return; }
@@ -1781,7 +1782,7 @@ static void host_address(const menu_net_view_t *v, char value[16], const char **
     case PA_SILENT: *note = "The router did not answer. Look up your address there and open port 05150."; return;
     case PA_NOLINK: *note = "No network link. Check the cable and the adapter."; return;
     case PA_GATED: *note = "This connection hides your address. Use FIND MATCH to host."; return;
-    default: snprintf(value, 16, "%s", "..."); *note = "Asking the router for your address."; return;
+    default: lang_snprintf(value, 16, "%s", "..."); *note = "Asking the router for your address."; return;
     }
 }
 
@@ -1791,7 +1792,7 @@ static const char *net_diag_st(const char *st) {
     static char buf[64];
     const char *row = net_link_modem_row();
     if (!row[0]) return st;
-    snprintf(buf, sizeof buf, "%s %s", st, row);
+    lang_snprintf(buf, sizeof buf, "%s %s", st, row);
     return buf;
 }
 #else
@@ -1808,13 +1809,13 @@ static void page_mp_host(page_t *p, const menu_t *m) {
     int base = net_line(p, p->list_top, "STATUS", net_diag_st(st), 0, 0);
     const int h2h = m->mp_kind == MP_KIND_H2H, lan_ip = m->mp_kind == MP_KIND_LAN && v->ip;   /* a listed host (FIND MATCH) draws no address at all */
     if (h2h) base = net_line(p, base, "ADDRESS", addr, 0, v->pub_ip ? 0 : LIST_DIM);
-    else if (lan_ip) { char lan[16], row[32]; net_ip_text(v->ip, lan); snprintf(row, sizeof(row), "%s : %05u", lan, v->port ? (unsigned)v->port : (unsigned)NET_PORT_DEFAULT); base = net_line(p, base, "ADDRESS", row, 0, 0); addr_note = "Others on your network type this address."; }
+    else if (lan_ip) { char lan[16], row[32]; net_ip_text(v->ip, lan); lang_snprintf(row, sizeof(row), "%s : %05u", lan, v->port ? (unsigned)v->port : (unsigned)NET_PORT_DEFAULT); base = net_line(p, base, "ADDRESS", row, 0, 0); addr_note = "Others on your network type this address."; }
     {
         const int change = v->round_room;   /* F-MP-ROOM-RULES: a room back from a match */
         if (change && v->match.map < MAP_MP_COUNT) {
             const map_info_t *mi = map_info((unsigned)(MAP_MP_FIRST + v->match.map));
             char game[48];
-            snprintf(game, sizeof(game), "%s, %s", mi ? mi->title : "?", net_game_name(v->match.gametype));
+            lang_snprintf(game, sizeof(game), "%s, %s", mi ? mi->title : "?", net_game_name(v->match.gametype));
             base = net_line(p, base, "GAME", game, 0, 0);
         }
         base = net_line(p, base, "START", NULL, !(change && m->mp_host_row), v->can_start || (!net_joined(v) && m->mp_kind != MP_KIND_FIND) ? 0 : LIST_DIM);   /* both READY: the network match; alone on a typed host: the bots */
@@ -1824,7 +1825,7 @@ static void page_mp_host(page_t *p, const menu_t *m) {
     if (v->players) {   /* the link is up: the plates */
         const mw_sink_t *s = p->s;
         char head[24];
-        snprintf(head, sizeof(head), "PLAYERS  %u / %u", (unsigned)v->players, (unsigned)(v->capacity ? v->capacity : NET_MAX_HUMANS));
+        lang_snprintf(head, sizeof(head), "PLAYERS  %u / %u", (unsigned)v->players, (unsigned)(v->capacity ? v->capacity : NET_MAX_HUMANS));
         const int hy = md_panel ? md_rows_end + 18 : 104, top = md_panel ? hy + 14 : NET_PLATE_TOP;   /* UI-11: the plates under the rows, inside the panel */
         s->text(s->user, MW_FONT_ITEM, CARD_X, hy, head, MW_HEAD, md_panel ? panel_pct(MW_FONT_ITEM, 10) : 100);
         s->rect(s->user, CARD_X, hy + 8, CARD_W, 1, md_panel ? mw_theme->hair : MW_RULE);
@@ -1902,7 +1903,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         if (!m->mp_native || v->reason == MENU_NATIVE_GAME_PENDING) {
 #endif
         const map_info_t *mi = v->match.map < MAP_MP_COUNT ? map_info((unsigned)(MAP_MP_FIRST + v->match.map)) : NULL;
-        snprintf(setup, sizeof(setup), "%s, %s, %u %s", mp_type_names[v->match.gametype < MP_TYPE_COUNT ? v->match.gametype : 0], mi ? mi->title : "?", (unsigned)v->match.score, v->match.gametype == NET_GAME_CTF ? "captures" : v->match.gametype == NET_GAME_RACE ? "laps" : v->match.gametype == NET_GAME_ODDBALL || v->match.gametype == NET_GAME_KING || v->match.gametype == NET_GAME_CRAZY_KING ? "min" : "kills");
+        lang_snprintf(setup, sizeof(setup), "%s, %s, %u %s", mp_type_names[v->match.gametype < MP_TYPE_COUNT ? v->match.gametype : 0], mi ? mi->title : "?", (unsigned)v->match.score, v->match.gametype == NET_GAME_CTF ? "captures" : v->match.gametype == NET_GAME_RACE ? "laps" : v->match.gametype == NET_GAME_ODDBALL || v->match.gametype == NET_GAME_KING || v->match.gametype == NET_GAME_CRAZY_KING ? "min" : "kills");
 #if DCE_OPENCE
         }
 #endif
@@ -2006,7 +2007,7 @@ static int online_setup_card(card_t *c,char slot[16],char note[96]) {
     c->name="SET UP ONLINE PLAY";c->adjustable=0;c->options=NULL;c->option_count=0;
     if(v->state==DSET_NO_CARD)strcpy(slot,"NO VMU");
     else if(v->state==DSET_CHECKING)strcpy(slot,"CHECKING VMU");
-    else snprintf(slot,16,"VMU %c%u",'A'+v->port,v->unit);
+    else lang_snprintf(slot,16,"VMU %c%u",'A'+v->port,v->unit);
     c->value=slot;
     switch(v->state) {
     case DSET_CHECKING:c->note="Checking online-play setup...";break;
@@ -2019,7 +2020,7 @@ static int online_setup_card(card_t *c,char slot[16],char note[96]) {
     case DSET_SETUP_FAILED: {
         extern void directory_console_last_text(char *,size_t);
         char last[64];directory_console_last_text(last,sizeof last);
-        snprintf(note,96,"Could not finish. %s",last);c->note=note;
+        lang_snprintf(note,96,"Could not finish. %s",last);c->note=note;
         break;
     }
 #else
@@ -2032,7 +2033,7 @@ static int online_setup_card(card_t *c,char slot[16],char note[96]) {
     case DSET_RENEW:c->note="Online-play setup needs to be renewed.";break;
     case DSET_CORRUPT:c->note="Online-play setup could not be verified.";break;
     case DSET_FULL:
-        snprintf(note,96,"%u free block%s required for online setup.",v->needed,v->needed==1?"":"s");c->note=note;break;
+        lang_snprintf(note,96,"%u free block%s required for online setup.",v->needed,v->needed==1?"":"s");c->note=note;break;
     case DSET_CHANGED:c->note="The VMU changed. Checking again...";break;
     default:c->note="Could not read this VMU. Reinsert it.";break;
     }
@@ -2048,7 +2049,7 @@ static void setup_date(uint32_t utc, char out[16]) {
     const uint32_t yoe = (doe - doe / 1460u + doe / 36524u - doe / 146096u) / 365u, doy = doe - (365u * yoe + yoe / 4u - yoe / 100u);
     const uint32_t mp = (5u * doy + 2u) / 153u, d = doy - (153u * mp + 2u) / 5u + 1u, mo = mp < 10u ? mp + 3u : mp - 9u, y = yoe + era * 400u + (mo <= 2u);
     /* The % keep GCC's width check inside 16 bytes (-Wformat-truncation); y < 2107, mo 1..12 and d 1..31 are unchanged by them. */
-    snprintf(out, 16, "%04u-%02u-%02u", (unsigned)(y % 10000u), (unsigned)(mo % 100u), (unsigned)(d % 100u));
+    lang_snprintf(out, 16, "%04u-%02u-%02u", (unsigned)(y % 10000u), (unsigned)(mo % 100u), (unsigned)(d % 100u));
 }
 static const mw_hint_t hints_setup_wait[1] = { { MW_BTN_B, "CANCEL" } };
 /* The dot alone at the header's right end, no word and no bars (ONLINE SETUP, Gouache 11-10: the full title keeps its size; the page's note says the state).
@@ -2076,10 +2077,10 @@ static void page_mp_setup(page_t *p, const menu_t *m) {
     const int idle = !v || v->state == DSET_IDLE || v->state == DSET_CANCELLED;
     if (!idle && v->state == DSET_READY) {
         c.name = "ONLINE SETUP";
-        snprintf(slot, sizeof slot, "VMU %c%u", 'A' + v->port, v->unit);
+        lang_snprintf(slot, sizeof slot, "VMU %c%u", 'A' + v->port, v->unit);
         c.value = slot;
-        if (v->until) { setup_date(v->until, when); snprintf(note, sizeof note, "Set up. Valid until %s. It renews each time you go online.", when); }
-        else snprintf(note, sizeof note, "Set up on this VMU. It renews each time you go online.");
+        if (v->until) { setup_date(v->until, when); lang_snprintf(note, sizeof note, "Set up. Valid until %s. It renews each time you go online.", when); }
+        else lang_snprintf(note, sizeof note, "Set up on this VMU. It renews each time you go online.");
         c.note = note;
         row.label = "RENEW NOW";
     } else if (idle) {
@@ -2136,12 +2137,12 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
                           r->official && v->feed_down ? "OFFICIAL. Game list offline, so not confirmed online." :
                           r->official && r->joinable ? "OFFICIAL SERVER" : v->state == DB_STALE ? "This list is out of date. Try REFRESH." :
                           r->reason < sizeof reasons / sizeof reasons[0] ? reasons[r->reason] : NULL;
-        snprintf(note, size, "%s  %s  v%u%s%s", r->map, r->mode, r->version, why ? "  " : "", why ? why : "");
+        lang_snprintf(note, size, "%s  %s  v%u%s%s", r->map, r->mode, r->version, why ? "  " : "", why ? why : "");
         c->note = note;
         return 1;
     }
     if (selected == 0 && v->pages > 1 && v->state != DB_LOADING) {
-        snprintf(note, size, "%u games%s. Left and right change page.", v->total, v->partial ? " shown of more" : "");
+        lang_snprintf(note, size, "%u games%s. Left and right change page.", v->total, v->partial ? " shown of more" : "");
         c->note = note;
         return 1;
     }
@@ -2158,10 +2159,10 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
     char page_text[24];
     static char public_note[128];
     const int public_list = menu_mp_crossplay_on(m) && v;
-    if (public_list && v->pages > 1) { snprintf(page_text, sizeof page_text, "PAGE %u/%u", v->page + 1u, v->pages); rows[0].value = page_text; }
+    if (public_list && v->pages > 1) { lang_snprintf(page_text, sizeof page_text, "PAGE %u/%u", v->page + 1u, v->pages); rows[0].value = page_text; }
 #endif
     for (unsigned i = 0; i < count; ++i) {
-        snprintf(slots[i], sizeof slots[i], "%u/%u", v->rows[i].players, v->rows[i].capacity);
+        lang_snprintf(slots[i], sizeof slots[i], "%u/%u", v->rows[i].players, v->rows[i].capacity);
         rows[i+2].label = v->rows[i].name;
         rows[i+2].value = slots[i];
         rows[i+2].dim = v->state != DB_READY || !v->rows[i].joinable ? LIST_DIM : 0;
@@ -2202,7 +2203,7 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
         if (v->error != DB_ERR_JOIN) {
             extern void directory_fetch_last_text(char *,size_t);
             static char diag_note[96];char last[40];directory_fetch_last_text(last,sizeof last);
-            snprintf(diag_note,sizeof diag_note,"No list. Code %d. %s",(int)v->error,last);c.note=diag_note;
+            lang_snprintf(diag_note,sizeof diag_note,"No list. Code %d. %s",(int)v->error,last);c.note=diag_note;
         }
 #endif
     } else if (selected >= 2) {
@@ -2260,17 +2261,17 @@ static void page_mp(page_t *p, const menu_t *m) {
     for (int i = 0; i < MAP_MP_COUNT; i++) { const map_info_t *mi = map_info((unsigned)(MAP_MP_FIRST + i)); map_names[i] = mi ? mi->title : "?"; }
     char score_names[16][8];
     const char *scores[16];
-    for (int i = 0; i < score_n && i < 16; i++) { snprintf(score_names[i], sizeof(score_names[i]), "%d", mp_type_score_value(type, i)); scores[i] = score_names[i]; }
+    for (int i = 0; i < score_n && i < 16; i++) { lang_snprintf(score_names[i], sizeof(score_names[i]), "%d", mp_type_score_value(type, i)); scores[i] = score_names[i]; }
     const char *offered_names[MENU_MP_TYPES];   /* only the types whose art draws (mp_type_offered) */
     int offered_n = 0, offered_at = 0;
     for (int t = 0; t < MENU_MP_TYPES; t++) if (mp_type_offered(t)) { if (t == type) offered_at = offered_n; offered_names[offered_n++] = types[t]; }
     char type_value[24], map_value[24], bots_value[16], team_value[12], score_value[12], skill_value[16], note[128];
-    snprintf(type_value, sizeof(type_value), "< %s >", types[type]);
-    snprintf(map_value, sizeof(map_value), "< %s >", map_names[map]);
-    snprintf(bots_value, sizeof(bots_value), locked ? "%d" : "< %d >", bots);
-    snprintf(team_value, sizeof(team_value), "< %s >", teams[team]);
-    snprintf(score_value, sizeof(score_value), "< %s >", scores[score]);
-    snprintf(skill_value, sizeof(skill_value), locked ? "%s" : "< %s >", skills[skill]);
+    lang_snprintf(type_value, sizeof(type_value), "< %s >", types[type]);
+    lang_snprintf(map_value, sizeof(map_value), "< %s >", map_names[map]);
+    lang_snprintf(bots_value, sizeof(bots_value), locked ? "%d" : "< %d >", bots);
+    lang_snprintf(team_value, sizeof(team_value), "< %s >", teams[team]);
+    lang_snprintf(score_value, sizeof(score_value), "< %s >", scores[score]);
+    lang_snprintf(skill_value, sizeof(skill_value), locked ? "%s" : "< %s >", skills[skill]);
     const char *const lock_note = "No bots during crossplay.";
     mp_title(p, off ? "OFFLINE (BOTS)" : m->mp_kind == MP_KIND_H2H ? "HEAD-TO-HEAD (IP)" : m->mp_kind == MP_KIND_FIND ? "FIND MATCH" : "LOCAL (LAN)", "SET UP MATCH", off ? NULL : "CONNECTION LOST");
     int k = 0;
@@ -2299,15 +2300,15 @@ static void page_mp(page_t *p, const menu_t *m) {
     case MP_ROW_MAP: {
         const map_mp_t *mm = map_mp((unsigned)(MAP_MP_FIRST + map));
         const int swapped = mm && strcmp(mm->folder, mm->info.id) != 0;   /* a Halo 2 arena on a CE map's folder (map.c): its weapons are the CE stand-ins */
-        snprintf(note, sizeof(note), "%s%s", map_notes[map], swapped ? " Some weapons swapped for their closest match." : "");   /* WHAT, not WHERE: no disc number (Cortana 2026-11-03) */
+        lang_snprintf(note, sizeof(note), "%s%s", map_notes[map], swapped ? " Some weapons swapped for their closest match." : "");   /* WHAT, not WHERE: no disc number (Cortana 2026-11-03) */
         c.name = "MAP"; c.value = map_value; c.options = map_names; c.option_count = MAP_MP_COUNT; c.option_current = map; c.note = map_off ? "Not available during crossplay." : note;
         break;
     }
     case MP_ROW_XPLAY: c.name = "CROSSPLAY"; c.value = lan_xplay_names[lx]; c.note = lan_xplay_notes[lx]; break;
     case MP_ROW_BOTS:
         if (locked) { c.name = "BOTS"; c.adjustable = 0; c.note = lock_note; faint = 1; break; }
-        if (!bots) snprintf(note, sizeof(note), "No bots: you alone on the map.");
-        else snprintf(note, sizeof(note), tg ? "%d players in all, split across both teams." : "%d players in all.", bots + 1);   /* one line on the card (no orphan word) */
+        if (!bots) lang_snprintf(note, sizeof(note), "No bots: you alone on the map.");
+        else lang_snprintf(note, sizeof(note), tg ? "%d players in all, split across both teams." : "%d players in all.", bots + 1);   /* one line on the card (no orphan word) */
         c.name = "BOTS"; c.value = bots_value; c.options = bot_counts + off; c.option_count = MENU_MP_BOTS_MAX + 1 - off; c.option_current = bots - off; c.note = note;
         break;
     case MP_ROW_TEAM: c.name = "TEAM"; c.value = team_value; c.options = teams; c.option_count = 2; c.option_current = team; c.note = "Pick your side."; break;
@@ -2468,13 +2469,13 @@ static void page_mp_opt(page_t *p, const menu_t *m) {
             mpo_score_word(type, m->mp_score, value, sizeof(value));
         } else if (ids[i] == MPO_TEAM_MIRROR) {
             label = "TEAM PLAY";
-            snprintf(value, sizeof(value), "%s", mpo_word("OFF|ON", mp_type_teams(type), word, sizeof(word)));
+            lang_snprintf(value, sizeof(value), "%s", mpo_word("OFF|ON", mp_type_teams(type), word, sizeof(word)));
             if (mode != MP_MODE_SLAYER) flags = LIST_DIM;
         } else {
             const mpo_def_t *d = mpo_def(ids[i]);
             const int idx = mp_setting_get(&cur, ids[i]);
             label = d->label;
-            snprintf(value, sizeof(value), "%s", mpo_word(d->vals, idx < 0 ? 0 : idx, word, sizeof(word)));
+            lang_snprintf(value, sizeof(value), "%s", mpo_word(d->vals, idx < 0 ? 0 : idx, word, sizeof(word)));
             if (!d->live) flags = LIST_DIM;
         }
         list_row_ex(p, i, label, value, sub == i, flags);
@@ -2511,7 +2512,7 @@ static void page_mp_custom(page_t *p, const menu_t *m) {
     char callsign[MP_CALLSIGN_CAP], tag[MENU_MP_NAME_LEN + 3];
     mp_callsign(m, callsign);
     if (m->profile_edit) { int n = 0; for (int i = 0; i < MENU_MP_NAME_LEN; i++) { const int at = i == m->profile_pos; if (at) tag[n++] = '['; tag[n++] = m->mp_name[i] ? m->mp_name[i] : ' '; if (at) tag[n++] = ']'; } tag[n] = 0; }   /* as the PROFILE page */
-    else snprintf(tag, sizeof(tag), "%s", callsign);
+    else lang_snprintf(tag, sizeof(tag), "%s", callsign);
     begin(p, "CUSTOMISE", 0, 0);
     list_row(p, MP_CUSTOM_NAME, "NAME", tag, row == MP_CUSTOM_NAME);
     list_row_ex(p, MP_CUSTOM_COLOUR, "COLOUR", shades[armour], row == MP_CUSTOM_COLOUR, LIST_ADJUST);
@@ -2519,7 +2520,7 @@ static void page_mp_custom(page_t *p, const menu_t *m) {
     list_row(p, MP_CUSTOM_DONE, "DONE", NULL, row == MP_CUSTOM_DONE);
     if (md_panel) {   /* the swatch left of the COLOUR value, 44 x 22 centred on the 18 px bar */
         char v[24];
-        snprintf(v, sizeof(v), "< %s >", shades[armour]);
+        lang_snprintf(v, sizeof(v), "< %s >", shades[armour]);
         const int sx = PANEL_VALUE_R - tw(p->s, MW_FONT_ITEM, v, panel_pct(MW_FONT_ITEM, 10)) - 10 - 44, sy = p->list_top - PANEL_ROW_OFF + PANEL_PITCH * MP_CUSTOM_COLOUR - 2;
         p->s->rect(p->s->user, sx, sy, 44, 22, shade);
         p->s->rect(p->s->user, sx, sy, 44, 1, mw_theme->hair); p->s->rect(p->s->user, sx, sy + 21, 44, 1, mw_theme->hair);
@@ -2543,7 +2544,7 @@ static void page_mp_custom(page_t *p, const menu_t *m) {
     if (md_panel) p->s->text(p->s->user, MW_FONT_SMALL, PANEL_TEXT_X, plate_y - 8, "YOUR PLATE", MW_MUTE, 100);
     net_play_slot_t you = { 0 };
     you.present = 1; you.is_you = 1; you.ping_ms = NET_PING_NONE;
-    snprintf(you.name, sizeof(you.name), "%s", callsign);
+    lang_snprintf(you.name, sizeof(you.name), "%s", callsign);
     net_plate(p, CARD_X, plate_y, CARD_W, &you, shade);
     if (m->profile_edit) footer(p, hints_adjust, 2, NULL, 0); else footer(p, hints_custom, 3, NULL, 0);
 }
@@ -2563,17 +2564,17 @@ static void page_outpost(page_t *p, const menu_t *m) {
     };
     const int row = m->op_row >= 0 && m->op_row < OP_ROWS ? m->op_row : 0;
     char roster_count[16], base_value[24], archive_value[16], story_value[16];
-    snprintf(story_value, sizeof(story_value), "%u OF %u", opc_cleared_count(m->op.chain), (unsigned)OPC_CONTRACTS);
-    if (od_new(&m->op)) snprintf(archive_value, sizeof(archive_value), "%u NEW", od_new(&m->op)); else archive_value[0] = 0;
-    if (ops_base_open(&m->op)) snprintf(base_value, sizeof(base_value), "%lu SUPPLY", (unsigned long)m->op.supply);
-    else snprintf(base_value, sizeof(base_value), "CLOSED");
-    snprintf(roster_count, sizeof(roster_count), "%u OF %u", ops_recruited(&m->op), (unsigned)OPR_RECRUITABLE);
+    lang_snprintf(story_value, sizeof(story_value), "%u OF %u", opc_cleared_count(m->op.chain), (unsigned)OPC_CONTRACTS);
+    if (od_new(&m->op)) lang_snprintf(archive_value, sizeof(archive_value), "%u NEW", od_new(&m->op)); else archive_value[0] = 0;
+    if (ops_base_open(&m->op)) lang_snprintf(base_value, sizeof(base_value), "%lu SUPPLY", (unsigned long)m->op.supply);
+    else lang_snprintf(base_value, sizeof(base_value), "CLOSED");
+    lang_snprintf(roster_count, sizeof(roster_count), "%u OF %u", ops_recruited(&m->op), (unsigned)OPR_RECRUITABLE);
     begin(p, "OUTPOST", 0, 0);
     for (int i = 0; i < OP_ROWS; i++) list_row(p, i, names[i], i == OP_ROW_ROSTER ? roster_count : i == OP_ROW_BASE ? base_value : i == OP_ROW_PROFILE ? m->op.tag : i == OP_ROW_CODEX ? archive_value : i == OP_ROW_STORY ? story_value : NULL, i == row);
     card_t c = { 0 };
     c.name = names[row];
     char codex_note[48];
-    snprintf(codex_note, sizeof(codex_note), "Read to the end: NEW clears, %u SUPPLY.", (unsigned)OD_READ_POINTS);   /* MENU_WORDING.md G5 */
+    lang_snprintf(codex_note, sizeof(codex_note), "Read to the end: NEW clears, %u SUPPLY.", (unsigned)OD_READ_POINTS);   /* MENU_WORDING.md G5 */
     c.note = row == OP_ROW_CODEX && archive_value[0] ? codex_note : notes[row];
     card_draw(p, &c);
     footer(p, hints_select, 2, NULL, 0);
@@ -2587,7 +2588,7 @@ static int contract_badge(unsigned stars) { return (int)menu_icon_of_stars(stars
 static void best_text(const menu_t *m, unsigned n, char *out, size_t cap) {
     const int step = m->op.chain_step[n - 1u] - (int)opc_stars(n) + 1;
     if (!m->op.chain_best[n - 1u]) { out[0] = 0; return; }
-    snprintf(out, cap, "Best %lu on %s.", (unsigned long)m->op.chain_best[n - 1u], step >= 0 && step < FF_DIFFS ? ff_diff_names[step] : ff_diff_names[FF_DIFF_NORMAL]);
+    lang_snprintf(out, cap, "Best %lu on %s.", (unsigned long)m->op.chain_best[n - 1u], step >= 0 && step < FF_DIFFS ? ff_diff_names[step] : ff_diff_names[FF_DIFF_NORMAL]);
 }
 /* the briefing as a card note: the story's two lines (the order), then the ledger (the enemy, the objective); ledger NULL: one run, as the OBJECTIVE block shows it */
 static void brief_split(const menu_t *m, unsigned n, char *out, size_t cap, char *ledger, size_t lcap) {
@@ -2596,9 +2597,9 @@ static void brief_split(const menu_t *m, unsigned n, char *out, size_t cap, char
     const int k = m->story ? ost_brief(m->story, n, lines) : 0;
     size_t at = 0;
     out[0] = 0;
-    for (int i = 0; i < k && i < 2; i++) { at += (size_t)snprintf(out + at, cap - at, "%s ", lines[i] ? lines[i] : ""); if (at >= cap) at = cap - 1u; }   /* snprintf returns the length it wanted: never past the buffer */
+    for (int i = 0; i < k && i < 2; i++) { at += (size_t)lang_snprintf(out + at, cap - at, "%s ", lines[i] ? lines[i] : ""); if (at >= cap) at = cap - 1u; }   /* snprintf returns the length it wanted: never past the buffer */
     if (ledger) { if (at) out[at - 1u] = 0; at = 0; } else { ledger = out + at; lcap = cap - at; }
-    snprintf(ledger, lcap, "Enemy: %s. Hold %s for 10 waves%s.", c ? opc_side_names[c->side] : "?", c ? c->place : "?", c && (c->flags & OPC_F_MAYHEM) ? "; the last wave is MAYHEM" : "");
+    lang_snprintf(ledger, lcap, "Enemy: %s. Hold %s for 10 waves%s.", c ? opc_side_names[c->side] : "?", c ? c->place : "?", c && (c->flags & OPC_F_MAYHEM) ? "; the last wave is MAYHEM" : "");
 }
 static void brief_text(const menu_t *m, unsigned n, char *out, size_t cap) { brief_split(m, n, out, cap, NULL, 0); }
 /* the card's last line for a contract that cannot start as it is (NULL: nothing to say): locked, or open but on the other disc (START then asks for that disc) */
@@ -2607,10 +2608,10 @@ static uint32_t refusal_colour(const char *refusal) { return !strncmp(refusal, "
 static const char *contract_refusal(const menu_t *m, unsigned n, char *buf, size_t cap) {
     const opc_contract_t *c = opc_get(n);
     if (!c) return NULL;
-    if (!opc_open(m->op.chain, n)) { snprintf(buf, cap, "LOCKED: CLEAR CONTRACT %u FIRST", n - 1u); return buf; }
+    if (!opc_open(m->op.chain, n)) { lang_snprintf(buf, cap, "LOCKED: CLEAR CONTRACT %u FIRST", n - 1u); return buf; }
     if (!(m->con_present >> (n - 1u) & 1u)) {
-        if (m->single_image) snprintf(buf, cap, "NOT ON THIS IMAGE");   /* a complete image has every map: a missing file, no disc to ask for */
-        else snprintf(buf, cap, "ON DISC %u: START ASKS FOR IT", (unsigned)c->disc);
+        if (m->single_image) lang_snprintf(buf, cap, "NOT ON THIS IMAGE");   /* a complete image has every map: a missing file, no disc to ask for */
+        else lang_snprintf(buf, cap, "ON DISC %u: START ASKS FOR IT", (unsigned)c->disc);
         return buf;
     }
     return NULL;
@@ -2618,8 +2619,8 @@ static const char *contract_refusal(const menu_t *m, unsigned n, char *buf, size
 static void page_op_story(page_t *p, const menu_t *m, int contracts) {
     const unsigned next = opc_next(m->op.chain);
     char refusal[64], best[48], brief[240], ledger[128], count[16], nextv[16];
-    snprintf(count, sizeof(count), "%u OF %u", opc_cleared_count(m->op.chain), (unsigned)OPC_CONTRACTS);
-    if (next) snprintf(nextv, sizeof(nextv), "%u", next); else snprintf(nextv, sizeof(nextv), "ALL CLEARED");
+    lang_snprintf(count, sizeof(count), "%u OF %u", opc_cleared_count(m->op.chain), (unsigned)OPC_CONTRACTS);
+    if (next) lang_snprintf(nextv, sizeof(nextv), "%u", next); else lang_snprintf(nextv, sizeof(nextv), "ALL CLEARED");
     card_t c = { 0 };
     if (!contracts) {
         begin(p, "STORY", 0, 0);
@@ -2651,14 +2652,14 @@ static void page_op_story(page_t *p, const menu_t *m, int contracts) {
     char labels[OPC_CONTRACTS][48], values[OPC_CONTRACTS][16];
     for (unsigned i = 1; i <= OPC_CONTRACTS; i++) {
         const int open = opc_open(m->op.chain, i);
-        snprintf(labels[i - 1u], sizeof(labels[0]), "%u %s", i, opc_contracts[i - 1u].place);
-        if (opc_done(m->op.chain, i)) snprintf(values[i - 1u], sizeof(values[0]), "CLEARED");
-        else if (!open) snprintf(values[i - 1u], sizeof(values[0]), "LOCKED");
+        lang_snprintf(labels[i - 1u], sizeof(labels[0]), "%u %s", i, opc_contracts[i - 1u].place);
+        if (opc_done(m->op.chain, i)) lang_snprintf(values[i - 1u], sizeof(values[0]), "CLEARED");
+        else if (!open) lang_snprintf(values[i - 1u], sizeof(values[0]), "LOCKED");
         else if (!(m->con_present >> (i - 1u) & 1u)) {
-            if (m->single_image) snprintf(values[i - 1u], sizeof(values[0]), "MISSING");   /* single image: no disc number */
-            else snprintf(values[i - 1u], sizeof(values[0]), "DISC %u", (unsigned)opc_contracts[i - 1u].disc);
+            if (m->single_image) lang_snprintf(values[i - 1u], sizeof(values[0]), "MISSING");   /* single image: no disc number */
+            else lang_snprintf(values[i - 1u], sizeof(values[0]), "DISC %u", (unsigned)opc_contracts[i - 1u].disc);
         }
-        else snprintf(values[i - 1u], sizeof(values[0]), "OPEN");   /* her word is AVAILABLE; it does not fit the row beside the longer place names (tried, rendered) */
+        else lang_snprintf(values[i - 1u], sizeof(values[0]), "OPEN");   /* her word is AVAILABLE; it does not fit the row beside the longer place names (tried, rendered) */
         items[i - 1u] = (list_item_t){ labels[i - 1u], values[i - 1u], 0, !open && !opc_done(m->op.chain, i) };
     }
     begin(p, "CONTRACTS", 0, 0);
@@ -2683,7 +2684,7 @@ static void page_op_briefing(page_t *p, const menu_t *m) {
     const opc_contract_t *k = opc_get(n);
     const unsigned level = ops_mission_difficulty(&m->op), step = ff_step_of(k->stars, level);
     char title[24], brief[240], story[160], ledger[128], note[260], best[48], refusal[64];
-    snprintf(title, sizeof(title), "CONTRACT %u", n);
+    lang_snprintf(title, sizeof(title), "CONTRACT %u", n);
     begin(p, title, 0, 0);
     list_row(p, 0, "DIFFICULTY", ff_diff_names[level], m->brief_row == BRIEF_ROW_DIFFICULTY);
     list_row(p, 1, "START", NULL, m->brief_row != BRIEF_ROW_DIFFICULTY);
@@ -2693,7 +2694,7 @@ static void page_op_briefing(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     static const char *const words[FF_DIFFS] = { "EASY", "NORMAL", "HEROIC", "LEGENDARY" };
     if (m->brief_row == BRIEF_ROW_DIFFICULTY) {
-        { const int pts = (int)(ffd_steps[step].score * 100.0f + 0.5f); snprintf(note, sizeof(note), "Harder waves pay more. Points x%d.%02d.", pts / 100, pts % 100); }   /* MENU_WORDING.md G4: one line, both places */
+        { const int pts = (int)(ffd_steps[step].score * 100.0f + 0.5f); lang_snprintf(note, sizeof(note), "Harder waves pay more. Points x%d.%02d.", pts / 100, pts % 100); }   /* MENU_WORDING.md G4: one line, both places */
         c.name = "DIFFICULTY"; c.value = ff_diff_names[level]; c.adjustable = 1;
         c.options = words; c.option_count = FF_DIFFS; c.option_current = (int)level;
         c.note = note;
@@ -2718,11 +2719,11 @@ static void page_op_profile(page_t *p, const menu_t *m) {
     const int made = (o->flags & OPS_F_CREATED) != 0, ok = opp_callsign_ok(o);
     char tag[12], hue[12], picks[16];
     { int n = 0; for (int i = 0; i < OPS_TAG_LEN; i++) { const int at = m->profile_edit && i == m->profile_pos; if (at) tag[n++] = '['; tag[n++] = o->tag[i] ? o->tag[i] : ' '; if (at) tag[n++] = ']'; } tag[n] = 0; }   /* the letter being edited in brackets; a 0 (the callsign ends there) shows as a space */
-    snprintf(hue, sizeof(hue), "%u", (unsigned)o->colour);
-    snprintf(picks, sizeof(picks), "%u OF %u", ops_interest_count(o), (unsigned)OPS_INTEREST_PICKS);
+    lang_snprintf(hue, sizeof(hue), "%u", (unsigned)o->colour);
+    lang_snprintf(picks, sizeof(picks), "%u OF %u", ops_interest_count(o), (unsigned)OPS_INTEREST_PICKS);
     /* made (OPS_F_CREATED): only the TAG and DONE can change, the rest is shown dimmed; DONE is off, and says why, while the callsign is not allowed */
     char id[8];
-    snprintf(id, sizeof(id), "%04X", (unsigned)o->char_id);
+    lang_snprintf(id, sizeof(id), "%04X", (unsigned)o->char_id);
     list_item_t items[PROFILE_ROWS];
     memset(items, 0, sizeof(items));
     char friend_code[OPSH_TEXT_LEN];
@@ -2754,8 +2755,8 @@ static void page_op_profile(page_t *p, const menu_t *m) {
         c.note = m->profile_edit ? "UP / DOWN change the letter, LEFT / RIGHT move on, A or B when done. A blank makes it shorter." : "One to four characters: A-Z, 0-9, a hyphen in place 2 or 3. Your squad calls you by it.";
     } else if (row == PROFILE_FRIEND) {
         c.name = "FRIEND ID"; c.value = friend_code;
-        if (friend_ok) snprintf(friend_note, sizeof(friend_note), "Your code. A friend types it in ROSTER, IMPORT. Your progress is never shared.");
-        else snprintf(friend_note, sizeof(friend_note), "No code while the callsign is not allowed.");
+        if (friend_ok) lang_snprintf(friend_note, sizeof(friend_note), "Your code. A friend types it in ROSTER, IMPORT. Your progress is never shared.");
+        else lang_snprintf(friend_note, sizeof(friend_note), "No code while the callsign is not allowed.");
         c.note = friend_note;
     } else if (row == PROFILE_COLOUR) {
         c.name = "COLOUR"; c.value = hue; c.adjustable = 1; c.slider_max = 255; c.slider_value = o->colour;
@@ -2814,15 +2815,15 @@ static void page_op_roster(page_t *p, const menu_t *m) {
     for (int i = 0; i < OPS_ROSTER; i++) {
         const int st = o->bot[i].state, seat = ops_slot_of(o, (unsigned)i);
         seats[i][0] = 0;
-        if (st == OPS_BOT_RECRUITED) { if (seat >= 0) snprintf(seats[i], sizeof(seats[i]), "SEAT %d", seat % 3 + 1); else snprintf(seats[i], sizeof(seats[i]), "IN RESERVE"); }
-        else if (st == OPS_BOT_UNLOCKED) snprintf(seats[i], sizeof(seats[i]), "NEW");
+        if (st == OPS_BOT_RECRUITED) { if (seat >= 0) lang_snprintf(seats[i], sizeof(seats[i]), "SEAT %d", seat % 3 + 1); else lang_snprintf(seats[i], sizeof(seats[i]), "IN RESERVE"); }
+        else if (st == OPS_BOT_UNLOCKED) lang_snprintf(seats[i], sizeof(seats[i]), "NEW");
         items[i] = (list_item_t){ st == OPS_BOT_LOCKED ? "? ? ?" : opr_rows[i].callsign, seats[i], 0, st == OPS_BOT_LOCKED };
     }
     for (int r = OPS_ROSTER; r < rows - 1; r++) {   /* one row per imported friend, in slot order, with the icon */
         const int slot = menu_op_roster_import(m, r);
         const int seat = ops_slot_of(o, (unsigned)OPS_ID_IMPORT0 + (unsigned)slot);
         ops_import_name(&o->import[slot], names[r - OPS_ROSTER]);
-        if (seat >= 0) snprintf(import_seats[r - OPS_ROSTER], sizeof(import_seats[0]), "SEAT %d", seat % 3 + 1); else snprintf(import_seats[r - OPS_ROSTER], sizeof(import_seats[0]), "IN RESERVE");
+        if (seat >= 0) lang_snprintf(import_seats[r - OPS_ROSTER], sizeof(import_seats[0]), "SEAT %d", seat % 3 + 1); else lang_snprintf(import_seats[r - OPS_ROSTER], sizeof(import_seats[0]), "IN RESERVE");
         items[r] = (list_item_t){ names[r - OPS_ROSTER], import_seats[r - OPS_ROSTER], 0, LIST_ICON };
     }
     items[rows - 1] = (list_item_t){ "IMPORT", NULL, 0, 0 };
@@ -2843,21 +2844,21 @@ static void page_op_roster(page_t *p, const menu_t *m) {
         const int seat = ops_slot_of(o, (unsigned)OPS_ID_IMPORT0 + (unsigned)imp);
         ops_import_name(im, name);
         const unsigned at = import_bio_note(name, im->tier, im->interests, note, sizeof(note));
-        snprintf(note + at, sizeof(note) - at, " Trust: %s. A seats them in the team. L sends them home.", oaf_tier_name[ops_affinity_tier_of(im->affinity)]);
-        if (seat >= 0) snprintf(value, sizeof(value), "SEAT %d", seat % 3 + 1); else snprintf(value, sizeof(value), "IN RESERVE");
+        lang_snprintf(note + at, sizeof(note) - at, " Trust: %s. A seats them in the team. L sends them home.", oaf_tier_name[ops_affinity_tier_of(im->affinity)]);
+        if (seat >= 0) lang_snprintf(value, sizeof(value), "SEAT %d", seat % 3 + 1); else lang_snprintf(value, sizeof(value), "IN RESERVE");
     } else if (import_row) {
-        snprintf(name, sizeof(name), "IMPORT");
-        snprintf(value, sizeof(value), "%u OF %u HELD", ops_import_count(o), (unsigned)OPS_IMPORTS);
-        snprintf(note, sizeof(note), "Enter a friend's FRIEND ID (on their PROFILE page) to add them as a recruit. Up to %u friends.", (unsigned)OPS_IMPORTS);
+        lang_snprintf(name, sizeof(name), "IMPORT");
+        lang_snprintf(value, sizeof(value), "%u OF %u HELD", ops_import_count(o), (unsigned)OPS_IMPORTS);
+        lang_snprintf(note, sizeof(note), "Enter a friend's FRIEND ID (on their PROFILE page) to add them as a recruit. Up to %u friends.", (unsigned)OPS_IMPORTS);
     } else if (st == OPS_BOT_LOCKED) {
-        snprintf(name, sizeof(name), "LOCKED");
+        lang_snprintf(name, sizeof(name), "LOCKED");
         value[0] = 0;
-        if (r->flags & OPR_F_REWARD) snprintf(note, sizeof(note), "%s", OCX_SIM_LOCKED_HINT);
-        else if (opc_unlocking((unsigned)row)) snprintf(note, sizeof(note), "Clear contract %u, %s, to bring this person to the outpost.", opc_unlocking((unsigned)row), opc_contracts[opc_unlocking((unsigned)row) - 1u].place);
+        if (r->flags & OPR_F_REWARD) lang_snprintf(note, sizeof(note), "%s", OCX_SIM_LOCKED_HINT);
+        else if (opc_unlocking((unsigned)row)) lang_snprintf(note, sizeof(note), "Clear contract %u, %s, to bring this person to the outpost.", opc_unlocking((unsigned)row), opc_contracts[opc_unlocking((unsigned)row) - 1u].place);
     } else {
-        snprintf(name, sizeof(name), "%s", r->callsign);
-        snprintf(value, sizeof(value), "%s", st == OPS_BOT_UNLOCKED ? "A: RECRUIT" : seats[row][0] ? seats[row] : "");
-        snprintf(note, sizeof(note), "%s %s. %s. %s. Trust: %s.", have && card.rank_role ? card.rank_role : "", opr_skill_names[r->skill % OPR_SKILLS], opr_weapon_names[r->pref_weapon % 8], opr_drive_names[r->drive_pref % 3],
+        lang_snprintf(name, sizeof(name), "%s", r->callsign);
+        lang_snprintf(value, sizeof(value), "%s", st == OPS_BOT_UNLOCKED ? "A: RECRUIT" : seats[row][0] ? seats[row] : "");
+        lang_snprintf(note, sizeof(note), "%s %s. %s. %s. Trust: %s.", have && card.rank_role ? card.rank_role : "", opr_skill_names[r->skill % OPR_SKILLS], opr_weapon_names[r->pref_weapon % 8], opr_drive_names[r->drive_pref % 3],
                  oaf_tier_name[ops_affinity_tier(o, (unsigned)row)]);
     }
     card_t c = { 0 };
@@ -2879,7 +2880,7 @@ static const char *import_error_text(const menu_t *m, char *buf, size_t cap) {
         case OPSH_E_DUPLICATE: {
             char name[8];
             ops_import_name(&m->op.import[m->imp_slot >= 0 && m->imp_slot < OPS_IMPORTS ? m->imp_slot : 0], name);
-            snprintf(buf, cap, "ALREADY IN YOUR SQUAD: %s", name);
+            lang_snprintf(buf, cap, "ALREADY IN YOUR SQUAD: %s", name);
             return buf;
         }
         case 0: return NULL;
@@ -2911,18 +2912,18 @@ static void page_op_import(page_t *p, const menu_t *m) {
         }
         const char *text = import_error_text(m, err, sizeof(err));
         if (text) mw_wrap(s, MW_FONT_SMALL, LIST_X + 4, y0 + IMP_ROWS * cell_h + 22, text, 0xffffa060u, LIST_W - 8, 16, 2, 100);   /* one refusal under the grid, gone at the next key */
-        snprintf(name, sizeof(name), "FRIEND ID");
-        snprintf(value, sizeof(value), "%d OF %d", m->imp_n, OPSH_SYMBOLS);
-        snprintf(note, sizeof(note), "8 symbols, case sensitive (A-Z, a-z, 0-9, + /). D-pad picks, A types, B deletes, R clears.");
+        lang_snprintf(name, sizeof(name), "FRIEND ID");
+        lang_snprintf(value, sizeof(value), "%d OF %d", m->imp_n, OPSH_SYMBOLS);
+        lang_snprintf(note, sizeof(note), "8 symbols, case sensitive (A-Z, a-z, 0-9, + /). D-pad picks, A types, B deletes, R clears.");
     } else if (m->imp_stage == IMP_CONFIRM) {
         if (md_panel) md_rows_end = PANEL_ROWS_TOP + 36;   /* the typed code is the row */
         const ops_share_t *d = &m->imp_decoded;
         mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4, p->list_top + 2, code, MW_WHITE, LIST_W - 8, MD_ROW_SCALE, 72, 0);
         menu_imp_new_name(m, newname);
-        snprintf(name, sizeof(name), "%s", newname);
-        snprintf(value, sizeof(value), "%s %s", d->gender ? "FEMALE" : "MALE", opsh_role_name(opsh_role(d->interests)));
+        lang_snprintf(name, sizeof(name), "%s", newname);
+        lang_snprintf(value, sizeof(value), "%s %s", d->gender ? "FEMALE" : "MALE", opsh_role_name(opsh_role(d->interests)));
         const unsigned at = import_bio_note(newname, d->tier, d->interests, note, sizeof(note));
-        snprintf(note + at, sizeof(note) - at, " Starts as a stranger. A keeps this friend, B goes back to the code.");
+        lang_snprintf(note + at, sizeof(note) - at, " Starts as a stranger. A keeps this friend, B goes back to the code.");
         icon = 1;
     } else {   /* the full squad: the 8 held; UP / DOWN pick one, then the last question */
         list_item_t items[OPS_IMPORTS];
@@ -2938,17 +2939,17 @@ static void page_op_import(page_t *p, const menu_t *m) {
         }
         list_rows(p, items, n, at);
         if (m->imp_stage == IMP_FULL) {
-            snprintf(name, sizeof(name), "SQUAD FULL");
-            snprintf(value, sizeof(value), "%d OF %d HELD", n, OPS_IMPORTS);
-            snprintf(note, sizeof(note), "You keep %d friends already. Pick the one to send home to make room for %.4s. Nothing changes until you say so.", n, m->imp_decoded.tag);
+            lang_snprintf(name, sizeof(name), "SQUAD FULL");
+            lang_snprintf(value, sizeof(value), "%d OF %d HELD", n, OPS_IMPORTS);
+            lang_snprintf(note, sizeof(note), "You keep %d friends already. Pick the one to send home to make room for %.4s. Nothing changes until you say so.", n, m->imp_decoded.tag);
         } else {
             const int slot = m->imp_slot >= 0 && m->imp_slot < OPS_IMPORTS ? m->imp_slot : 0;
             ops_import_name(&m->op.import[slot], name);
-            snprintf(value, sizeof(value), "SEND HOME?");
+            lang_snprintf(value, sizeof(value), "SEND HOME?");
             if (m->imp_pending) {
                 menu_imp_new_name(m, newname);
-                snprintf(note, sizeof(note), "SEND %s HOME FOR %s? A sends them home; B goes back.", name, newname);
-            } else snprintf(note, sizeof(note), "SEND %s HOME? A sends them home and their trust with you is lost. B cancels.", name);
+                lang_snprintf(note, sizeof(note), "SEND %s HOME FOR %s? A sends them home; B goes back.", name, newname);
+            } else lang_snprintf(note, sizeof(note), "SEND %s HOME? A sends them home and their trust with you is lost. B cancels.", name);
         }
     }
     card_draw(p, &c);
@@ -3022,7 +3023,7 @@ static void page_op_codex_story(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     if (open) {
         c.name = titles[row]; c.value = od_read(o, (unsigned)row) ? "READ" : "NEW";
-        snprintf(note, sizeof(note), "%s", row == 0 ? "The opening: how the detachment came to the platform. A reads it again." : row == OD_TIE_IN ? "How the contracts came about. A reads it." : row == OD_BRIDGE ? "A page for the second disc. A reads it." : row == OD_ENDING ? "The ending of the outpost's first chapter. A reads it." :
+        lang_snprintf(note, sizeof(note), "%s", row == 0 ? "The opening: how the detachment came to the platform. A reads it again." : row == OD_TIE_IN ? "How the contracts came about. A reads it." : row == OD_BRIDGE ? "A page for the second disc. A reads it." : row == OD_ENDING ? "The ending of the outpost's first chapter. A reads it." :
                  "The contract report and a diary page. UP / DOWN scroll; A pauses.");
         if (!od_read(o, (unsigned)row)) c.status = "READ TO THE END: NEW CLEARS, 25 SUPPLY";
     } else {
@@ -3061,15 +3062,15 @@ static void page_op_codex(page_t *p, const menu_t *m) {
     if (locked || !have) {
         mw_text_fit(s, MW_FONT_HEADER, x, top + 30, "LOCKED", MW_HEAD, CARD_W, md_panel ? panel_pct(MW_FONT_HEADER, 12) : 100, 60, 0);
         static char hint[120];
-        if (r->flags & OPR_F_REWARD) snprintf(hint, sizeof(hint), "%s", OCX_SIM_LOCKED_HINT);
-        else if (opc_unlocking((unsigned)row)) snprintf(hint, sizeof(hint), "Clear contract %u, %s, to bring this person to the outpost.", opc_unlocking((unsigned)row), opc_contracts[opc_unlocking((unsigned)row) - 1u].place);
+        if (r->flags & OPR_F_REWARD) lang_snprintf(hint, sizeof(hint), "%s", OCX_SIM_LOCKED_HINT);
+        else if (opc_unlocking((unsigned)row)) lang_snprintf(hint, sizeof(hint), "Clear contract %u, %s, to bring this person to the outpost.", opc_unlocking((unsigned)row), opc_contracts[opc_unlocking((unsigned)row) - 1u].place);
         else hint[0] = 0;
         count = codex_wrap(s, hint, CARD_W - 16, lines, 0, CODEX_LINES_MAX);
     } else {
         char head[96];
         if (r->flags & OPR_F_FIXED_COLOUR) s->rect(s->user, x, top + 14, 14, 14, r->argb);
         mw_text_fit(s, MW_FONT_HEADER, x + ((r->flags & OPR_F_FIXED_COLOUR) ? 22 : 0), top + 30, r->callsign, MW_HEAD, CARD_W - 120, md_panel ? panel_pct(MW_FONT_HEADER, 12) : 100, 60, 0);
-        snprintf(head, sizeof(head), "%s   AGE %d", card.full ? card.full : "", card.age);
+        lang_snprintf(head, sizeof(head), "%s   AGE %d", card.full ? card.full : "", card.age);
         mw_text_fit(s, MW_FONT_SMALL, x, top + 52, head, MW_BODY, CARD_W, 100, 70, 0);
         s->rect(s->user, x, top + 60, CARD_W, 1, MW_RULE);
         struct { const char *title, *text; } fields[] = {
@@ -3124,13 +3125,13 @@ static void page_op_talk(page_t *p, const menu_t *m) {
     }
     if (!count) items[count++] = (list_item_t){ "(NOTHING TO SAY)", NULL, 0, 1 };
     char title[40];
-    snprintf(title, sizeof(title), "TALK: %.12s", opr_rows[id].callsign);
+    lang_snprintf(title, sizeof(title), "TALK: %.12s", opr_rows[id].callsign);
     begin(p, title, 0, 0);
     if (md_panel) p->list_bottom = 238;   /* four topics in the window, the talk under them */
     list_rows(p, items, count, sel);
     const int top = md_panel ? 232 : p->card_top, x = CARD_X;
     char head[48];
-    snprintf(head, sizeof(head), "%s   %s", m->op.tag, m->talk_stage ? "CHOOSE" : oaf_tier_name[ops_affinity_tier(&m->op, (unsigned)id)]);
+    lang_snprintf(head, sizeof(head), "%s   %s", m->op.tag, m->talk_stage ? "CHOOSE" : oaf_tier_name[ops_affinity_tier(&m->op, (unsigned)id)]);
     mw_text_fit(s, MW_FONT_SMALL, x, top + 26, head, MW_MUTE, CARD_W, 100, 70, 0);
     s->rect(s->user, md_panel ? 0 : x, top + 34, md_panel ? PANEL_PAGE_W : CARD_W, 1, md_panel ? mw_theme->hair : MW_RULE);
     codex_line_t lines[48];
@@ -3138,8 +3139,8 @@ static void page_op_talk(page_t *p, const menu_t *m) {
     char texts[MENU_TALK_LOG][MENU_TALK_LINE + 24];
     for (int i = 0; i < m->talk_log_n && i < MENU_TALK_LOG; i++) {
         const int who = m->talk_who[i];
-        snprintf(texts[i], sizeof(texts[i]), "%.12s: %.96s", who == 0 ? m->op.tag : who == 1 ? opr_rows[id].callsign : "NOTE", m->talk_log[i]);
-        if (who == 2) snprintf(texts[i], sizeof(texts[i]), "%s", m->talk_log[i]);
+        lang_snprintf(texts[i], sizeof(texts[i]), "%.12s: %.96s", who == 0 ? m->op.tag : who == 1 ? opr_rows[id].callsign : "NOTE", m->talk_log[i]);
+        if (who == 2) lang_snprintf(texts[i], sizeof(texts[i]), "%s", m->talk_log[i]);
         nl = codex_wrap(s, texts[i], CARD_W - 16, lines, nl, 48);
     }
     const int pitch = RD_PITCH(), first_y = top + 58, last_y = RD_BOTTOM(), visible = (last_y - first_y) / pitch + 1;
@@ -3177,22 +3178,22 @@ static void page_op_fieldops(page_t *p, const menu_t *m) {
     switch (r->kind) {
         case OT_MERGED:
             name = "TRAINING MERGED";
-            snprintf(note, sizeof(note), "%u levels and %u XP came in from the VMU card. Paid: %u SUPPLY, and as much EARNED.", r->levels, r->xp, r->supply);
+            lang_snprintf(note, sizeof(note), "%u levels and %u XP came in from the VMU card. Paid: %u SUPPLY, and as much EARNED.", r->levels, r->xp, r->supply);
             break;
         case OT_NOTHING_NEW:
             name = "NOTHING NEW";
-            snprintf(note, sizeof(note), "The VMU card holds no training newer than the last merge. Nothing paid.");
+            lang_snprintf(note, sizeof(note), "The VMU card holds no training newer than the last merge. Nothing paid.");
             break;
         case OT_OTHERS_ONLY:
             name = "NOT YOURS";
-            snprintf(note, sizeof(note), "The VMU cards hold another character's training. Nothing was taken.");
+            lang_snprintf(note, sizeof(note), "The VMU cards hold another character's training. Nothing was taken.");
             break;
         default:
-            snprintf(note, sizeof(note), "No FIELD OPS character on a VMU card. Copy FIELDCHR to a VMU in any slot, then start the game again.");
+            lang_snprintf(note, sizeof(note), "No FIELD OPS character on a VMU card. Copy FIELDCHR to a VMU in any slot, then start the game again.");
             break;
     }
-    snprintf(value, sizeof(value), "%lu SUPPLY", (unsigned long)o->supply);
-    snprintf(status, sizeof(status), "SHIELD %u  MOVE %u  MELEE %u  REVIVE %u  AIM %u", (unsigned)o->train.level[0], (unsigned)o->train.level[1], (unsigned)o->train.level[2], (unsigned)o->train.level[3], (unsigned)o->train.level[4]);
+    lang_snprintf(value, sizeof(value), "%lu SUPPLY", (unsigned long)o->supply);
+    lang_snprintf(status, sizeof(status), "SHIELD %u  MOVE %u  MELEE %u  REVIVE %u  AIM %u", (unsigned)o->train.level[0], (unsigned)o->train.level[1], (unsigned)o->train.level[2], (unsigned)o->train.level[3], (unsigned)o->train.level[4]);
     begin(p, "FIELD OPS", 0, 0);
     list_row(p, 0, "REPORT", value, 1);
     card_t c = { 0 };
@@ -3215,10 +3216,10 @@ static void page_op_base(page_t *p, const menu_t *m) {
     memset(items, 0, sizeof(items));
     for (int f = 0; f < OPS_FACILITIES; f++) {
         const unsigned l = obase_level(o->base, (unsigned)f);
-        if (l >= OBA_LEVELS) snprintf(levels[f], sizeof(levels[f]), "MAX"); else snprintf(levels[f], sizeof(levels[f]), "LEVEL %u", l);
+        if (l >= OBA_LEVELS) lang_snprintf(levels[f], sizeof(levels[f]), "MAX"); else lang_snprintf(levels[f], sizeof(levels[f]), "LEVEL %u", l);
         items[f] = (list_item_t){ obase_rows[f].name, levels[f], 0, !open };
     }
-    snprintf(levels[BASE_ROW_PRACTICE], sizeof(levels[BASE_ROW_PRACTICE]), "%s", obase_range(o->base).open ? "OPEN" : "CLOSED");
+    lang_snprintf(levels[BASE_ROW_PRACTICE], sizeof(levels[BASE_ROW_PRACTICE]), "%s", obase_range(o->base).open ? "OPEN" : "CLOSED");
     items[BASE_ROW_PRACTICE] = (list_item_t){ "PRACTICE", levels[BASE_ROW_PRACTICE], 0, !open || !obase_range(o->base).open };
     begin(p, "BASE", 0, 0);
     list_rows(p, items, BASE_ROWS, row);
@@ -3227,7 +3228,7 @@ static void page_op_base(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     const char *pick_names[4];
     const int msg = open ? m->base_msg % 6 : 0;   /* closed: the count alone (the message would repeat the note) */
-    snprintf(status, sizeof(status), "%lu SUPPLY%s%s", (unsigned long)o->supply, msg ? "   " : "", messages[msg]);
+    lang_snprintf(status, sizeof(status), "%lu SUPPLY%s%s", (unsigned long)o->supply, msg ? "   " : "", messages[msg]);
     c.status = status;
     if (!open) {
         c.name = "BASE CLOSED"; c.note = "The detachment holds no base yet. Clear contract 5, THE RUBBLE, and the outpost moves in.";
@@ -3239,8 +3240,8 @@ static void page_op_base(page_t *p, const menu_t *m) {
         int engineer = 0;
         for (unsigned i = 0; i < OPS_ROSTER && i < OPR_COUNT; i++) if (o->bot[i].state == OPS_BOT_RECRUITED && opr_rows[i].skill == OPR_SKILL_ENGINEER) engineer = 1;
         const uint32_t price = obase_cost(o->base, f, engineer);
-        if (price) snprintf(value, sizeof(value), "LEVEL %u   NEXT %lu", l, (unsigned long)price); else snprintf(value, sizeof(value), "LEVEL %u   MAX", l);
-        snprintf(note, sizeof(note), "%s.%s%s", obase_rows[f].line[l], price ? " NEXT: " : "", price ? obase_rows[f].line[l + 1] : "");
+        if (price) lang_snprintf(value, sizeof(value), "LEVEL %u   NEXT %lu", l, (unsigned long)price); else lang_snprintf(value, sizeof(value), "LEVEL %u   MAX", l);
+        lang_snprintf(note, sizeof(note), "%s.%s%s", obase_rows[f].line[l], price ? " NEXT: " : "", price ? obase_rows[f].line[l + 1] : "");
         c.name = obase_rows[f].name; c.value = value; c.note = note;
         if (f == OBA_ARMOURY && l >= 2) {   /* the second weapon: LEFT / RIGHT */
             uint8_t picks[4];
@@ -3260,17 +3261,17 @@ static void page_op_armour_up(page_t *p, const menu_t *m) {
     static const char *const stats[3] = { "SHIELD RECHARGE DELAY", "MOVEMENT SPEED", "MELEE DAMAGE" };   /* oc_stat_t OC_SHIELD_DELAY, OC_MOVE_SPEED, OC_MELEE_DAMAGE */
     const unsigned now = (unsigned)(m->au_new < 0 ? 0 : m->au_new >= OA_TIERS ? OA_TIERS - 1 : m->au_new), was = (unsigned)(m->au_old < 0 ? 0 : m->au_old >= OA_TIERS ? OA_TIERS - 1 : m->au_old);
     char name[40], value[40], note[240];
-    snprintf(name, sizeof(name), "%s > %s", oa_name[was], oa_name[now]);
+    lang_snprintf(name, sizeof(name), "%s > %s", oa_name[was], oa_name[now]);
     const unsigned tier = oa_tier_for(m->op.chain, m->op.tier), next = oa_next_contract(tier);   /* the story chain (C05 MARK V, C15 MARK VI) */
-    if (next) snprintf(value, sizeof(value), "NEXT ARMOUR AT C%02u", next);
-    else snprintf(value, sizeof(value), "TOP ARMOUR");
+    if (next) lang_snprintf(value, sizeof(value), "NEXT ARMOUR AT C%02u", next);
+    else lang_snprintf(value, sizeof(value), "TOP ARMOUR");
     oc_levels_t lv = { (uint8_t)now, 0, 0, 0 };
-    int n = snprintf(note, sizeof(note), "You earned a new armour. Bonuses: ");
+    int n = lang_snprintf(note, sizeof(note), "You earned a new armour. Bonuses: ");
     for (int s = 0; s < 3 && n > 0 && n < (int)sizeof(note) - 50; s++) {
         const int amount = oc_source_amount(s, OC_SRC_ARMOUR, OC_WHO_PLAYER, &lv);
-        if (amount) n += snprintf(note + n, sizeof(note) - (size_t)n, "%s%s %c%d.%d%%", n > 34 ? ", " : "", stats[s], oc_shortens(s) ? '-' : '+', amount / 10, amount % 10);
+        if (amount) n += lang_snprintf(note + n, sizeof(note) - (size_t)n, "%s%s %c%d.%d%%", n > 34 ? ", " : "", stats[s], oc_shortens(s) ? '-' : '+', amount / 10, amount % 10);
     }
-    snprintf(note + n, sizeof(note) - (size_t)n, ". They replace the last tier's.");
+    lang_snprintf(note + n, sizeof(note) - (size_t)n, ". They replace the last tier's.");
     begin(p, "ARMOUR UP", 0, 0);
     list_row(p, 0, "FROM", oa_name[was], 0);
     list_row(p, 1, "TO", oa_name[now], 1);
@@ -3309,14 +3310,14 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
     const int rows = t->count ? t->count : 1;
     list_item_t items[FFR_MAX];
     for (int i = 0; i < rows; i++) {
-        if (!t->count) { snprintf(label[i], sizeof(label[i]), "NO RUNS YET"); value[i][0] = 0; }
+        if (!t->count) { lang_snprintf(label[i], sizeof(label[i]), "NO RUNS YET"); value[i][0] = 0; }
         else {
-            snprintf(label[i], sizeof(label[i]), "%lu", (unsigned long)t->e[i].score);
+            lang_snprintf(label[i], sizeof(label[i]), "%lu", (unsigned long)t->e[i].score);
             char pl[8];
             ffr_players_text(pl, sizeof(pl), t->e[i].humans ? t->e[i].humans : 1u, t->e[i].bots);
             char contract[8] = "";
-            if (t->e[i].contract) snprintf(contract, sizeof(contract), " C%u", (unsigned)t->e[i].contract);
-            snprintf(value[i], sizeof(value[i]), "%s W%u%s %c%s", pl, (unsigned)t->e[i].wave, t->e[i].won ? "*" : "", ff_diff_names[ffr_entry_level(&t->e[i])][0], contract);
+            if (t->e[i].contract) lang_snprintf(contract, sizeof(contract), " C%u", (unsigned)t->e[i].contract);
+            lang_snprintf(value[i], sizeof(value[i]), "%s W%u%s %c%s", pl, (unsigned)t->e[i].wave, t->e[i].won ? "*" : "", ff_diff_names[ffr_entry_level(&t->e[i])][0], contract);
         }
         items[i] = (list_item_t){ label[i], value[i][0] ? value[i] : NULL, 0, 0 };
     }
@@ -3328,15 +3329,15 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
         const ffr_entry_t *e = &t->e[k];
         const int fav = ffr_favourite(e);
 #if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
-        snprintf(name, sizeof(name), "#%u  %lu", (unsigned)k + 1u, (unsigned long)e->score);
+        lang_snprintf(name, sizeof(name), "#%u  %lu", (unsigned)k + 1u, (unsigned long)e->score);
 #else
-        snprintf(name, sizeof(name), "#%d  %lu", k + 1, (unsigned long)e->score);
+        lang_snprintf(name, sizeof(name), "#%d  %lu", k + 1, (unsigned long)e->score);
 #endif
         char pl[8];
         ffr_players_text(pl, sizeof(pl), e->humans ? e->humans : 1u, e->bots);
         char contract[16] = "";
-        if (e->contract) snprintf(contract, sizeof(contract), ", contract %u", (unsigned)e->contract);
-        snprintf(note, sizeof(note), "Wave %u%s, vs %s%s%s, %s, %s%s. Time %u:%02u. %u kills. Favourite weapon: %s.", (unsigned)e->wave, e->won ? " (all 10 cleared)" : "",
+        if (e->contract) lang_snprintf(contract, sizeof(contract), ", contract %u", (unsigned)e->contract);
+        lang_snprintf(note, sizeof(note), "Wave %u%s, vs %s%s%s, %s, %s%s. Time %u:%02u. %u kills. Favourite weapon: %s.", (unsigned)e->wave, e->won ? " (all 10 cleared)" : "",
                  sides[(e->side & 15) < MENU_FF_SIDES ? (e->side & 15) : 0], arena_suffix(e->side >> 4), e->endless ? ", endless" : "", pl, ff_diff_names[ffr_entry_level(e)], contract,
                  (unsigned)(e->seconds / 60u), (unsigned)(e->seconds % 60u), (unsigned)e->kills, fav >= 0 ? ffr_weapon_names[fav] : "none");
         c.name = name;
@@ -3446,8 +3447,8 @@ static void page_audio(page_t *p, const menu_t *m) {
     static const char *const labels[AUDIO_ROWS] = { "MUSIC VOLUME", "MENU SOUNDS", "RESTORE DEFAULTS" };
     static const char *const notes[AUDIO_ROWS] = { "How loud the music is.", "The cursor and button sounds.", "Music volume and menu sounds." };
     char volume[16];
-    if (m->music_enabled && m->music_volume) snprintf(volume, sizeof(volume), "%d%%", m->music_volume * 10);
-    else snprintf(volume, sizeof(volume), "OFF");
+    if (m->music_enabled && m->music_volume) lang_snprintf(volume, sizeof(volume), "%d%%", m->music_volume * 10);
+    else lang_snprintf(volume, sizeof(volume), "OFF");
     const char *values[AUDIO_ROWS] = { volume, on_off[!!m->effects_enabled], NULL };
     begin(p, "AUDIO", 0, 0);
     const unsigned volume_ends = menu_row_ends(m, PAGE_AUDIO, AROW_VOLUME);
@@ -3482,8 +3483,8 @@ static void page_vmu(page_t *p, const menu_t *m) {
     begin(p, "VMU SCREENS", 0, 0);
     char label[VMU_SLOTS][8], value[VMU_SLOTS][24];
     for (int i = 0; i < VMU_SLOTS; i++) {
-        snprintf(label[i], sizeof(label[i]), "VMU %d", i + 1);
-        snprintf(value[i], sizeof(value[i]), "%s", vmu_screen_name(vmu_screen_effective(m->vmu_screen, i)));
+        lang_snprintf(label[i], sizeof(label[i]), "VMU %d", i + 1);
+        lang_snprintf(value[i], sizeof(value[i]), "%s", vmu_screen_name(vmu_screen_effective(m->vmu_screen, i)));
         list_row(p, i, label[i], value[i], i == m->vmu_row);
     }
     list_row(p, VMU_SLOTS, "RESTORE DEFAULTS", NULL, m->vmu_row == VMU_SLOTS);
@@ -3503,16 +3504,16 @@ static void page_controls(page_t *p, const menu_t *m) {
         "Change what each button does.", "What each button does now.", "All schemes, bindings and rumble."
     };
     char speed[8];
-    snprintf(speed, sizeof(speed), "%d", m->controls.look_sens);
+    lang_snprintf(speed, sizeof(speed), "%d", m->controls.look_sens);
     char rumble[16];
-    if (menu_rumble_percent(m->rumble_strength)) snprintf(rumble, sizeof(rumble), "%d%%", menu_rumble_percent(m->rumble_strength));
-    else snprintf(rumble, sizeof(rumble), "OFF");
+    if (menu_rumble_percent(m->rumble_strength)) lang_snprintf(rumble, sizeof(rumble), "%d%%", menu_rumble_percent(m->rumble_strength));
+    else lang_snprintf(rumble, sizeof(rumble), "OFF");
     const char *values[CONTROLS_ROWS] = { controls_scheme_name(m->controls.scheme), speed, on_off[!!m->controls.invert_y], rumble, NULL, NULL, NULL };
     begin(p, "CONTROLS", 0, 0);
     list_item_t items[CONTROLS_ROWS];
     for (int i = 0; i < CONTROLS_ROWS; i++) items[i] = (list_item_t){ labels[i], values[i], 0, 0 };
     char scheme_short[24];   /* G3f: the row's short form, the scheme's name without its bracket */
-    snprintf(scheme_short, sizeof(scheme_short), "%s", values[0]);
+    lang_snprintf(scheme_short, sizeof(scheme_short), "%s", values[0]);
     char *bracket = strstr(scheme_short, " (");
     if (bracket) *bracket = 0;
     items[0].value = scheme_short;
@@ -3534,7 +3535,7 @@ static void page_controls(page_t *p, const menu_t *m) {
 static void campaign_save_resume(const menu_t *m, char *label, size_t label_n, const char **value) {
     const map_info_t *saved = map_info((unsigned)m->save_map);
     if (m->save_won && (unsigned)m->save_map + 1u < MAP_COUNT) saved = map_info((unsigned)m->save_map + 1u);
-    snprintf(label, label_n, "RESUME %s", saved ? saved->title : "?");
+    lang_snprintf(label, label_n, "RESUME %s", saved ? saved->title : "?");
     *value = difficulty_names[m->save_difficulty & 3];
 }
 
@@ -3585,15 +3586,15 @@ static void page_campaign(page_t *p, const menu_t *m) {
     const map_info_t *level = map_info((unsigned)m->level);
     if (!level) level = map_info(MAP_A10);
     char disc[40], note[96], section[40];
-    snprintf(disc, sizeof(disc), "Disc %d.", level->disc);
+    lang_snprintf(disc, sizeof(disc), "Disc %d.", level->disc);
     const int active = m->campaign_active, dev = menu_dev_image != 0;
     const int rows = (active ? 6 : 3) + dev;
     const int level_row = active ? 3 : 1, diff_row = active ? 4 : 2, section_row = dev ? diff_row + 1 : -1;
     if (dev) {
-        if (m->level == MAP_A10) snprintf(section, sizeof(section), "%s", p->info->section_name ? p->info->section_name((unsigned)m->start_section) : "");
+        if (m->level == MAP_A10) lang_snprintf(section, sizeof(section), "%s", p->info->section_name ? p->info->section_name((unsigned)m->start_section) : "");
         else {
             const unsigned bsp = map_start_bsp((unsigned)m->level, (unsigned)m->start_section);
-            snprintf(section, sizeof(section), "%s", level->bsps[bsp < level->bsp_count ? bsp : 0]);
+            lang_snprintf(section, sizeof(section), "%s", level->bsps[bsp < level->bsp_count ? bsp : 0]);
             for (char *ch = section; *ch; ch++) if (*ch >= 'a' && *ch <= 'z') *ch = (char)(*ch - 32);   /* upper case like the menu font */
         }
     }
@@ -3608,7 +3609,7 @@ static void page_campaign(page_t *p, const menu_t *m) {
     if (!active && !p->info->level_paused && page_banner(p, m->level)) p->card_top = BANNER_CARD_TOP;   /* after the scrim begin() draws: the rule stays on top */
     list_item_t items[LIST_ROWS_MAX];
     char level_number[16];
-    snprintf(level_number, sizeof(level_number), "%02d", m->level + 1);   /* the campaign order, 01-10 */
+    lang_snprintf(level_number, sizeof(level_number), "%02d", m->level + 1);   /* the campaign order, 01-10 */
     for (int i = 0; i < rows; i++) {
         const int at = dev && i > section_row ? i - 1 : i;   /* ABANDON TO TITLE under START POINT */
         const char *label = i == section_row ? "START POINT" : i == level_row ? level->title : active ? active_labels[at] : i == 0 ? "START" : "DIFFICULTY";
@@ -3625,8 +3626,8 @@ static void page_campaign(page_t *p, const menu_t *m) {
         c.name = level->title; c.adjustable = 1;   /* the level's name at one size, the chips under it */
         c.options = level_numbers; c.option_count = MAP_COUNT; c.option_current = m->level;
         c.note = level->alpha ? "Preview only: this level is unfinished." : "Choose any level.";
-        if (m->single_image) snprintf(note, sizeof(note), "%s", c.note);   /* every map on this image: no disc to name (disc_single_image) */
-        else snprintf(note, sizeof(note), "%s %s", disc, c.note);
+        if (m->single_image) lang_snprintf(note, sizeof(note), "%s", c.note);   /* every map on this image: no disc to name (disc_single_image) */
+        else lang_snprintf(note, sizeof(note), "%s %s", disc, c.note);
         c.note = note;
     } else if (r == diff_row) {
         c.name = "DIFFICULTY"; c.value = difficulty_names[m->difficulty & 3]; c.adjustable = 1; c.ends = menu_row_ends(m, PAGE_CAMPAIGN, r);   /* clamped EASY .. LEGENDARY */
@@ -3693,7 +3694,7 @@ static void page_wide_test(page_t *p, const menu_t *m) {
     list_row(p, 1, "CANCEL", NULL, m->wide_choice == 1);
     char note[160];
     const uint64_t left_ms = p->info->now < m->wide_deadline ? m->wide_deadline - p->info->now : 0;
-    snprintf(note, sizeof(note), "If you can read this, press UP then %s. Otherwise do nothing: it goes back to 640x480 in %u s.", mw_keyboard_keys() ? "ENTER" : "A", (unsigned)((left_ms + 999) / 1000));
+    lang_snprintf(note, sizeof(note), "If you can read this, press UP then %s. Otherwise do nothing: it goes back to 640x480 in %u s.", mw_keyboard_keys() ? "ENTER" : "A", (unsigned)((left_ms + 999) / 1000));
     card_t c = { 0 };
     c.name = "TESTING 768x480";
     c.note = note;
@@ -3809,7 +3810,7 @@ static void page_help(page_t *p, const menu_t *m) {
 static void page_guide(page_t *p, const menu_t *m) {
     const mw_sink_t *s = p->s;
     char title[64];
-    snprintf(title, sizeof(title), "BUTTON GUIDE");
+    lang_snprintf(title, sizeof(title), "BUTTON GUIDE");
     begin(p, title, 0, 1);
     s->text(s->user, MW_FONT_SMALL, LIST_X, 144, controls_scheme_name(m->controls.scheme), MW_MUTE, 100);
     const controls_map_t *map = &m->controls.maps[m->controls.scheme];
@@ -3819,8 +3820,8 @@ static void page_guide(page_t *p, const menu_t *m) {
         int col = a / 6, base = 178 + (a % 6) * 38, x = LIST_X + col * (col_w + 12);
         controls_binding_text(map, a, binding, sizeof(binding));
         const int shared = (a == ACT_CROUCH || a == ACT_SWITCH_WEAPON) && controls_actions_share_input(map, ACT_CROUCH, ACT_SWITCH_WEAPON);   /* one button, tap crouch / hold swap (controls.h CONTROLS_TAP_TIME) */
-        if (shared && strlen(binding) + 8 < sizeof(binding)) strcat(binding, a == ACT_CROUCH ? " (TAP)" : " (HOLD)");
-        if ((a == ACT_FLASHLIGHT || a == controls_light_partner(map)) && controls_light_partner(map) >= 0 && strlen(binding) + 8 < sizeof(binding)) strcat(binding, a == ACT_FLASHLIGHT ? " (HOLD)" : " (TAP)");   /* #276 / #292: tap melee (or reload) / hold the flashlight, as the crouch / swap pair */
+        if (shared && strlen(binding) + 8 < sizeof(binding)) strncat(binding, LT(a == ACT_CROUCH ? " (TAP)" : " (HOLD)"), sizeof(binding) - 1 - strlen(binding));
+        if ((a == ACT_FLASHLIGHT || a == controls_light_partner(map)) && controls_light_partner(map) >= 0 && strlen(binding) + 8 < sizeof(binding)) strncat(binding, LT(a == ACT_FLASHLIGHT ? " (HOLD)" : " (TAP)"), sizeof(binding) - 1 - strlen(binding));   /* #276 / #292: tap melee (or reload) / hold the flashlight, as the crouch / swap pair */
         mw_text_fit(s, MW_FONT_ITEM, x, base, controls_action_name(a), MW_ITEM, col_w, MD_ROW_SCALE, 72, 0);
         mw_text_fit(s, MW_FONT_SMALL, x, base + 16, binding, MW_VALUE, col_w, 100, 80, 0);
     }
@@ -3828,8 +3829,8 @@ static void page_guide(page_t *p, const menu_t *m) {
     {   /* FIREFIGHT's bot chat (src/firefight_chat.h, a Halo: DCE extra): the wheel's input in this scheme, as the game finds it (the first free D-pad direction, else START held) */
         char hint[24], wheel[48];
         ffc_wheel_hint_text(map, hint, sizeof(hint));
-        if (m->controls.scheme == SCHEME_KEY_MOUSE) snprintf(wheel, sizeof(wheel), "chat: T or ENTER");
-        else snprintf(wheel, sizeof(wheel), "chat wheel: %s", hint);
+        if (m->controls.scheme == SCHEME_KEY_MOUSE) lang_snprintf(wheel, sizeof(wheel), "chat: T or ENTER");
+        else lang_snprintf(wheel, sizeof(wheel), "chat wheel: %s", hint);
         mw_text_fit(s, MW_FONT_SMALL, LIST_X + (col_w + 12), 178 + 6 * 38, wheel, MW_MUTE, col_w, 100, 80, 0);
     }
     static const mw_hint_t back[1] = { { MW_BTN_B, "BACK" } };
@@ -3887,8 +3888,8 @@ static void chips_from(chips_t *c, const char *const *names, int count, int curr
 static void chips_distance(chips_t *c, const float *values, int count, int current, const char *zero) {
     c->count = count > VIDEO_CHIPS ? VIDEO_CHIPS : count;
     for (int i = 0; i < c->count; i++) {
-        if (values[i] <= 0.0f) snprintf(c->text[i], sizeof(c->text[i]), "%s", zero);
-        else snprintf(c->text[i], sizeof(c->text[i]), "%d", metres(values[i]));
+        if (values[i] <= 0.0f) lang_snprintf(c->text[i], sizeof(c->text[i]), "%s", zero);
+        else lang_snprintf(c->text[i], sizeof(c->text[i]), "%d", metres(values[i]));
         c->chip[i] = c->text[i];
     }
     c->current = current;
@@ -4003,7 +4004,7 @@ static void page_video(page_t *p, const menu_t *m) {
         const video_row_id_t row_id = video_tab_rows[tab][r];
         const char *row_value = row_id == VROW_ARMOUR_REFLECTIONS ? shine_short[m->video.reflection_armour & 3] : shown[r];   /* G3f: short in the row, long on the card */
         const int dbg_off = menu_dbg_row_locked(row_id);   /* MP ELF: a debug enhancement or cheat is off in a match (information rows stay) */
-        if (dbg_off) { snprintf(shown[r], sizeof(shown[r]), "OFF"); note = "Off in a match."; }
+        if (dbg_off) { lang_snprintf(shown[r], sizeof(shown[r]), "OFF"); note = "Off in a match."; }
         const int locked = dbg_off || (m->campaign_active && row_id == VROW_RESOLUTION) ||   /* greyed: nothing changes it in a running game */
                            (video_aa_locked(&m->video) && row_id == VROW_ANTI_ALIASING) ||   /* ... or 2X anti-aliasing at 768x480 and with AERIALS (#199) */
                            (video_res_locked(&m->video) && row_id == VROW_RESOLUTION);   /* ... or the resolution with REC ROOM (#199) */
@@ -4014,7 +4015,7 @@ static void page_video(page_t *p, const menu_t *m) {
         items[r] = (list_item_t){ label, row_value, 0, locked | (locked ? 0 : LIST_ADJUST | (ends & MENU_END_FIRST ? LIST_END_FIRST : 0) | (ends & MENU_END_LAST ? LIST_END_LAST : 0)) };
         if (r == m->video_row) {
             c.name = label; picked_note = note;
-            snprintf(current, sizeof(current), "%.39s", shown[r]);
+            lang_snprintf(current, sizeof(current), "%.39s", shown[r]);
             chips = row_chips;
             for (int i = 0; i < chips.count; i++) chips.chip[i] = chips.text[i];   /* the pointers of the copy */
             c.adjustable = value[0] != 0 && !locked;
@@ -4051,11 +4052,11 @@ static void page_video(page_t *p, const menu_t *m) {
 
 /* ---- REMAP: the actions as a window of nine rows with a progress bar; the card holds the two slots */
 static void binding_name(const controls_binding_t *b, char *name, size_t cap) {
-    if (!b->input) snprintf(name, cap, "-");
+    if (!b->input) lang_snprintf(name, cap, "-");
     else if (b->modifier) {
         char a[20], c[20];
         controls_input_name(b->input, a, sizeof(a)); controls_input_name(b->modifier, c, sizeof(c));
-        snprintf(name, cap, "%s+%s", a, c);
+        lang_snprintf(name, cap, "%s+%s", a, c);
     } else controls_input_name(b->input, name, cap);
 }
 
@@ -4093,7 +4094,7 @@ static void page_remap(page_t *p, const menu_t *m) {
             s->rect(s->user, CARD_X, y - 18, CARD_W, 1, edge); s->rect(s->user, CARD_X, y + 23, CARD_W, 1, edge);
             s->rect(s->user, CARD_X, y - 18, 1, 42, edge); s->rect(s->user, CARD_R - 1, y - 18, 1, 42, edge);
             char label[8];
-            snprintf(label, sizeof(label), "SLOT %d", slot + 1);
+            lang_snprintf(label, sizeof(label), "SLOT %d", slot + 1);
             s->text(s->user, MW_FONT_SMALL, CARD_X + 10, y - 2, label, MW_MUTE, 100);
             mw_text_fit(s, MW_FONT_ITEM, CARD_X + 10, y + 17, name, active ? MW_WHITE : MW_BODY, CARD_W - 20 - (active ? 36 : 0), 100, 75, 0);
             if (active && md_panel) { s->rect(s->user, CARD_X, y - 18, 3, 42, MW_ACCENT); mw_text_right(s, MW_FONT_SMALL, CARD_R - 10, y + 17, "< >", MW_MUTE, 100); }   /* UI-11: a hair box, the accent bar at its left */
@@ -4122,7 +4123,7 @@ static void page_discog(page_t *p, const menu_t *m) {
         discog_time_text(dp->pos_ms, now, sizeof(now));
         discog_time_text(dp->len_ms, total, sizeof(total));
         const char *artist = discog_artist(dp->flat);
-        snprintf(note, sizeof(note), "%s%s%s / %s. %s%s%s. %s%s", md_panel ? artist : "", md_panel && artist[0] ? ". " : "", now, total, tr->subtitle, tr->subtitle[0] ? ". " : "", discog_albums[album].name,
+        lang_snprintf(note, sizeof(note), "%s%s%s / %s. %s%s%s. %s%s", md_panel ? artist : "", md_panel && artist[0] ? ". " : "", now, total, tr->subtitle, tr->subtitle[0] ? ". " : "", discog_albums[album].name,
                  dp->paused ? "Paused" : "Playing", dp->loop == DP_LOOP_ONE ? ". Loop 1." : dp->loop == DP_LOOP_ALL ? ". Loop all." : "");
         begin(p, discog_albums[album].name, 0, 0);
         list_row(p, 0, tr->title, NULL, 1);
@@ -4153,7 +4154,7 @@ static void page_discog(page_t *p, const menu_t *m) {
             static char track_note[160];
             c.name = tr->title;
             c.value = discog_artist(flats[sel]);
-            if (md_panel && c.value[0]) { snprintf(track_note, sizeof(track_note), "%s. %s", c.value, tr->subtitle[0] ? tr->subtitle : "Press A to play it."); c.note = track_note; }   /* UI-11: the panel has no card name / value: the credit leads the note */
+            if (md_panel && c.value[0]) { lang_snprintf(track_note, sizeof(track_note), "%s. %s", c.value, tr->subtitle[0] ? tr->subtitle : "Press A to play it."); c.note = track_note; }   /* UI-11: the panel has no card name / value: the credit leads the note */
             else c.note = tr->subtitle[0] ? tr->subtitle : "Press A to play it.";
         }
         card_draw(p, &c);
@@ -4173,7 +4174,7 @@ static void page_discog(page_t *p, const menu_t *m) {
         } else {
             static char note[64];
             const int count = dp_album_rows(m->dg_present, rows[row], flats);
-            snprintf(note, sizeof(note), "%s%s%d track%s. Press A to see them.", md_panel && discog_albums[rows[row]].artist[0] ? discog_albums[rows[row]].artist : "", md_panel && discog_albums[rows[row]].artist[0] ? ". " : "", count, count == 1 ? "" : "s");
+            lang_snprintf(note, sizeof(note), "%s%s%d track%s. Press A to see them.", md_panel && discog_albums[rows[row]].artist[0] ? discog_albums[rows[row]].artist : "", md_panel && discog_albums[rows[row]].artist[0] ? ". " : "", count, count == 1 ? "" : "s");
             c.name = discog_albums[rows[row]].name;
             c.value = discog_albums[rows[row]].artist[0] ? discog_albums[rows[row]].artist : NULL;
             c.note = note;
@@ -4202,7 +4203,7 @@ static void page_ff_codex(page_t *p, const menu_t *m) {
     s->rect(s->user, x, top + 14, 14, 14, who->argb);
     mw_text_fit(s, MW_FONT_HEADER, x + 22, top + 30, who->name, MW_HEAD, CARD_W - 120, md_panel ? panel_pct(MW_FONT_HEADER, 12) : 100, 60, 0);
     char head[96];
-    snprintf(head, sizeof(head), "%s   AGE %d", who->full, who->age);
+    lang_snprintf(head, sizeof(head), "%s   AGE %d", who->full, who->age);
     mw_text_fit(s, MW_FONT_SMALL, x, top + 52, head, MW_BODY, CARD_W, 100, 70, 0);
     s->rect(s->user, x, top + 60, CARD_W, 1, MW_RULE);
 
@@ -4267,6 +4268,8 @@ static void mp_fail_popup(const mw_sink_t *s, const char *text, int kind) {
 #endif
 void menu_draw_load_error(const mw_sink_t *s, const char *text, int kind) {   /* kind MENU_POP_*: HOP = F15.exec's hop pop-up, no title, B BACK (Gouache 11-04) */
     if (!text || !text[0]) return;
+    const mw_sink_t lang_sink = mw_lang_sink(s);   /* lang.h: English, the sink itself */
+    s = &lang_sink;
     mw_layer(s, 1);   /* the dim and the card over the page's letters */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (kind >= MENU_POP_JOIN) { s->rect(s->user, 0, 0, 640, 480, 0x66000000u); mp_fail_popup(s, text, kind); mw_layer(s, 0); return; }   /* the page behind dimmed, black 40 % (Gouache 11-05) */
@@ -4376,6 +4379,8 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
 }
 
 int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *info) {
+    const mw_sink_t lang_sink = mw_lang_sink(s);   /* lang.h: every page's text and width through lang_tr; English, the sink itself */
+    s = &lang_sink;
     if (s->image) s->image(s->user, MW_IMAGE_BEGIN, 0, 0, 0, 0, 0);   /* the page's pictures start over (menu_sink_frame.c) */
     md_logo = 0;
     const int drawn = draw_page_body(s, m, info);

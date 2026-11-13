@@ -30,7 +30,7 @@ class FlashlightToggle(unittest.TestCase):
         for gone in ("flash_auto", "flash_sens", "flash_sensitivity", "light_auto"):   # AUTO FLASHLIGHT removed (her order 2026-11-11)
             self.assertNotIn(gone, level)
         draw = read("src/menu_draw.c")
-        self.assertIn('strcat(binding, a == ACT_FLASHLIGHT ? " (HOLD)" : " (TAP)");', draw)   # #292: the partner (melee, or a reload remap) taps
+        self.assertIn('strncat(binding, LT(a == ACT_FLASHLIGHT ? " (HOLD)" : " (TAP)"), sizeof(binding) - 1 - strlen(binding));', draw)   # #292: the partner (melee, or a reload remap) taps
         self.assertIn("mw_text_fit(s, MW_FONT_SMALL, LIST_X + (col_w + 12), 178 + 6 * 38, wheel,", draw)
         self.assertIn("reload_light_shared=(uint8_t)controls_actions_share_input(scheme_map,ACT_RELOAD,ACT_FLASHLIGHT);", level)
         self.assertIn("return offer || reload_light_shared ? tap : held;", level)
