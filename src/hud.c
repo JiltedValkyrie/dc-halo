@@ -130,6 +130,20 @@ static void text_draw(int small,float x,float y,const char *text,float scale,uns
 }
 
 void hud_text_counts(unsigned *calls,unsigned *chars) { *calls=text_calls;*chars=text_chars; }
+int hud_large_glyph(unsigned c,hud_glyph_t *g) {
+    if(!fonts[0].atlas || c<33 || c>126) return 0;
+    const unsigned cell=c-32;
+    g->u0=((cell%16)*CELL_W+.5f)/ATLAS_W;g->v0=((cell/16)*CELL_H+.5f)/ATLAS_H;
+    g->u1=g->u0+(CELL_W-1)/(float)ATLAS_W;g->v1=g->v0+(CELL_H-1)/(float)ATLAS_H;
+    g->dx=-(float)CELL_PAD;g->dy=-(float)CELL_BASE;g->w=CELL_W;g->h=CELL_H;
+    return 1;
+}
+unsigned hud_large_advance(unsigned c) { return c>=32 && c<=126 ? fonts[0].advance[c-32] : 0; }
+const void *hud_large_header(void) {
+    if(!fonts[0].atlas) return NULL;
+    pal_sync();
+    return &fonts[0].header;
+}
 int hud_text_ready(void) { return fonts[0].atlas && fonts[1].atlas; }
 void hud_text(float x,float y,const char *text,float scale,unsigned max_columns,uint32_t color) {
     text_draw(0,x,y,text,scale,max_columns,color);

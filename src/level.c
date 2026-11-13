@@ -127,6 +127,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "hud.h"
 #include "credits.h"
 #include "lang.h"
+#include "subtitles.h"   /* F-SUBTITLES: the voice lines at the bottom of the screen */
 #include "menu_buffers.h"
 #include "alloc_guard.h"
 #include "settings.h"
@@ -4367,7 +4368,23 @@ static unsigned vram_watch_n;   /* #263 VRAM CHECK (vram_check): the watched sph
 #else
 #define vram_check_forget() ((void)0)
 #endif
+/* F-SUBTITLES (Lead 2026-11-13): the level's lines in the language in use (the map folder's subtitles_<code>.bin, beside audio/dialogue_index.bin whose tags it keys)
+ * while SUBTITLES reads ON, campaign and its cutscenes only. After the load, before the HEAP row: the heap keeps SUBS_RAM_FLOOR after the blob and the font row, the
+ * VRAM the lazy reserve after the row. Refused: no subtitles this level, one log line (subs_state 2 until the next load). */
+#define SUBS_RAM_FLOOR (2048u * 1024u)
+static uint8_t subs_state;   /* 0 closed, 1 open, 2 refused this level */
+static void subtitles_level_open(void) {
+    static const char *const code[LANG_COUNT] = { "en", "pt_br", "ru" };   /* tools/assets/subtitle_blob.py file_name */
+    const int lang = lang_get();
+    if (subs_state || !pause_menu || !menu_subtitles_on(pause_menu) || mp_mode || firefight_mode || !(campaign_mode || cinema_mode) || !lang_included(lang)) return;
+    char rel[24];
+    snprintf(rel, sizeof(rel), "subtitles_%s.bin", code[lang]);
+    subs_state = subtitles_open(map_file(rel), lang == LANG_RU ? "/cd/subtitle_font_ru.pak" : "/cd/subtitle_font_latin.pak", lang, SUBS_RAM_FLOOR, lazy_reserve) ? 2 : 1;
+}
+
 static void unload_assets(void) {
+    subtitles_close();   /* the callers drained the PVR: the font row's VRAM goes with the textures */
+    subs_state = 0;
     vram_check_forget();   /* #263: the watched addresses go with the pool's textures */
     unload_bsp();
     unload_models();
@@ -29435,6 +29452,7 @@ static void render_world(void) {
         if(scene_skip_prompt && !(scene_skip_lock>=0.0f && frame && frame->elapsed>=scene_skip_lock)) hud_text(500,15,"START SKIP",.6f,12,0xffd0d0d0);   /* only while START skips (play_campaign_scene); OpenCE has no prompt */
         cperf_draw();   /* CINEMA PERF (X10PERF images only) */
     }
+    subtitles_draw(cinema_mode || cinematic_on);   /* F-SUBTITLES: over the letterbox and the HUD, under the pause; no speaker name in a cutscene */
     upfails_draw();   /* DEBUG UPFAILS: nothing unless the row is on and something failed */
     dbg_log_draw();   /* DEBUG MEMORY LOG / LOG ON SCREEN */
     if (show_stats)
@@ -30344,6 +30362,8 @@ static int resident_pause(void) {
         free(bump_basis); bump_basis=NULL;
         free(detail_pool); free(detail_pool_slot); free(detail_pool_stamp); detail_pool=NULL; detail_pool_slot=NULL; detail_pool_stamp=NULL; detail_pool_used=0;
     }
+    if(menu_subtitles_on(pause_menu)) subtitles_level_open();   /* SUBTITLES turned ON in the pause: this level's lines now (a refusal stays for the level) */
+    else if(subs_state==1) { render_drain();subtitles_close();subs_state=0; }   /* ... OFF: their RAM and VRAM go */
     if(pause_menu->dirty && !ff_profile_held) {   /* FIREFIGHT 60: the video set is the run's profile, never saved (level_firefight restores and keeps the flag) */
         settings_save(pause_menu);pause_menu->dirty=0;
     }
@@ -40353,6 +40373,7 @@ resident_fallback:
         const size_t freed = asset_tag_names_drop(tag_name_runtime);
         printf("TAGNAMES: %lu KB of tag names freed after load\n", (unsigned long)(freed / 1024));
     }
+    subtitles_level_open();   /* F-SUBTITLES: before the HEAP row, which then counts them */
     {   /* HEAP row: what the heap has left now the level is loaded (the RAM ladder's number; LOADRAM rows are the stages before it) */
         struct mallinfo mi=mallinfo();
         char frag[112];
@@ -41297,6 +41318,7 @@ after_input:
             if(opening_quiet_result) { transition=opening_quiet_result;opening_quiet_result=0; }
             UPD_MARK("campaign_events");
             if(!gameplay.player.dead && !map_lost) autosave_frame(dt);
+            subtitles_tick((uint32_t)(dt*1000.0f+0.5f));   /* F-SUBTITLES: a line's hold runs on game time; the pause freezes it */
             UPD_MARK("autosave");
             fall_speed=player_fall;grounded=player_grounded;
             if(transition==2 && level_switch_keep_ok(video)) goto bsp_switch;   /* KEEP ACROSS BSP: the switch stays inside level_view */

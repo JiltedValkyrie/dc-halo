@@ -191,7 +191,12 @@ static const entry_t *find_entry(uint32_t tag, int randomize) {
     return &entries[lo];
 }
 
+void (*dialogue_line_hook)(uint32_t tag, unsigned perm, uint32_t ms);
+/* The rank of a voice entry among its tag's entries (the index is sorted by tag, then pak offset): the DCSB key's perm */
+static unsigned perm_of(const entry_t *entry) { return (unsigned)(entry - find_entry(entry->tag, 0)); }
+
 static void stop_channel(channel_t *channel) {
+    if (channel->active && channel->kind == CH_VOICE && channel->entry && dialogue_line_hook) dialogue_line_hook(channel->entry->tag, perm_of(channel->entry), 0);
     if (channel->active) snd_stream_stop(channel->handle);
     channel->active = 0;
     channel->kind = CH_FREE;
@@ -586,7 +591,10 @@ int dialogue_play_over(uint32_t tag, int volume) {
     if (channel < 0) return last_error = DIALOGUE_BUSY;
     clear_loop((unsigned)channel);
     int result = start_channel((unsigned)channel, tag, volume, 256, CH_VOICE, 1);
-    if (result == DIALOGUE_OK) { last_voice = channel; last_voice_born = channels[channel].born; }
+    if (result == DIALOGUE_OK) {
+        last_voice = channel; last_voice_born = channels[channel].born;
+        if (dialogue_line_hook) dialogue_line_hook(tag, (unsigned)(channels[channel].entry - first), duration(channels[channel].entry));   /* first: the tag's lowest entry */
+    }
     return result;
 }
 

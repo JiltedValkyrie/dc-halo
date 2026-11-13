@@ -28,4 +28,10 @@ float hud_text_height(float scale);
 /* MSGDIAG (real-hardware report: messages not shown): the glyph atlases are in VRAM (both), and the text calls / glyph quads drawn since boot. */
 int hud_text_ready(void);
 void hud_text_counts(unsigned *calls, unsigned *chars);
+/* F-SUBTITLES (subtitles.c draws its own quads from the large font's atlas, at the font's own size): an ASCII glyph's texel rectangle (u0 v0 u1 v1, as text_draw
+ * samples it), its quad (w x h, 640x480 px before the squeeze) placed at the pen + dx and the baseline + dy. 0: not ASCII 33..126, or no atlas. */
+typedef struct { float u0, v0, u1, v1, dx, dy, w, h; } hud_glyph_t;
+int hud_large_glyph(unsigned c, hud_glyph_t *g);
+unsigned hud_large_advance(unsigned c);   /* the pen advance of ASCII 32..126 at the font's size, 0 any other byte */
+const void *hud_large_header(void);       /* the atlas's pvr_poly_hdr_t (the bank 29 entries written first, as every text call), NULL without the atlas */
 #endif
