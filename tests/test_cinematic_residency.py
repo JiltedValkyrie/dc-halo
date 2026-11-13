@@ -264,6 +264,8 @@ static int gsky_uses(int entry) { (void)entry; return 0; }   /* no other map's s
 static void gsky_free(void) {}
 static void hero512_forget(void) {}   /* level.c: unload_assets clears the cutscene 512 px list, none here */
 static void holo_flip_reset(void) {}   /* level.c: unload_assets clears the holo flipbooks' frame choice (HOLO FLIPBOOKS), none here */
+static void subtitles_close(void) {}   /* subtitles.c F-SUBTITLES: unload_assets frees the level's lines, none open here */
+static unsigned char subs_state;
 static int16_t *leaf_clusters;
 static uint32_t leaf_cluster_count;
 static int cinema_mode,loading_bsp;

@@ -31,6 +31,9 @@ static void shadow_proxy_sync(void) {}   /* the shadow proxy rows follow the sha
 static void rumble_pause(int on) { (void)on; }   /* rumble.h: the pause silences the motor (2ca15e2, 72b3a8e): stubbed */
 static void rumble_apply_strength(void) {}   /* level.c: RUMBLE STRENGTH read every pause frame: stubbed */
 static void pause_fonts_sync(int open) { (void)open; }   /* level.c: the pause menu fonts in and out: stubbed */
+static unsigned char subs_state;   /* level.c F-SUBTITLES: the pause's SUBTITLES toggle opens / closes the level's lines: stubbed */
+static void subtitles_level_open(void) {}
+static void subtitles_close(void) {}
 #define prf_save_point(state, in_menu) 0   /* level.c #9: the profile save point at the pause open (tests/test_save_points.py): stubbed */
 static int ff_profile_held;   /* FIREFIGHT FRAME RATE 60 holds its video profile in the menu: the resume does not save then (level.c; 77): 0 here */
 #define PROFILE_JOB(job, statement) do { statement; } while(0)

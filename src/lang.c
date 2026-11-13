@@ -145,6 +145,8 @@ void lang_probe(void) {
         if (lang_on_disc(lang_files[l]) && lang_on_disc(lang_dossier_pak())) lang_offered |= 1u << l;
         lang_now = now;
     }
+    /* F-SUBTITLES: the disc has baked lines when the first map has a blob in any language (src/level.c subtitles_level_open reads each map's own) */
+    lang_subtitle_data = (uint8_t)(lang_on_disc("/cd/a10/subtitles_en.bin") || lang_on_disc("/cd/a10/subtitles_pt_br.bin") || lang_on_disc("/cd/a10/subtitles_ru.bin"));
 }
 
 void lang_table_close(void) {

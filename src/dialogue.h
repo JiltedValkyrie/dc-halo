@@ -58,6 +58,9 @@ float dialogue_mouth_aperture(void);
  * bit 7) and back at 0.007. The loop and impulse streams of every other class are scaled by it here; callers of other sound paths (sfx_play) may multiply it too. */
 float dialogue_duck_gain(void);
 int dialogue_last_error(void); /* callback/transition failure; reset by next play */
+/* F-SUBTITLES: a voice permutation started (ms: its length) or ended (ms 0: stopped, replaced or played out). perm: its rank among the tag's entries of
+ * dialogue_index.bin (the pak offset order, tools/assets/subtitle_blob.py perm_order). NULL: nobody listens (subtitles.c sets it while a blob is open). */
+extern void (*dialogue_line_hook)(uint32_t tag, unsigned perm, uint32_t ms);
 float dialogue_duck_factor(void);           /* the ducking every non-dialogue class is scaled by while a dialogue class plays (sound_manager.c refresh_sounds :3429-3445), 1.0 when none does */
 uint32_t dialogue_aica_reserved_bytes(void); /* 64 KB budgeted; the four pooled mono KOS streams of 16 KB use all of it */
 

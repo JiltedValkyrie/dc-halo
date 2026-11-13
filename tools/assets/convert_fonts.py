@@ -18,6 +18,9 @@ Russian text (src/lang_ru.json) uses in Exo 2 Regular (OFL 1.1, third_party/exo2
 names the other languages in themselves (LANG_NAME_GLYPHS: spare codes the text never uses; src/lang.c lang_name).
 Only while src/menu_widgets.h MW_DOSSIER_SAIRA is 1 (F-DOSSIER-SAIRA-DISC, Lead 11-03): at 0 the Saira loaders compile out, so the pak is not written and
 tools/assets/build_map.py never stages one (23,422 B off the disc); the credits' typeface lines go with it (src/credits_text.c).
+And the subtitle rows (F-SUBTITLES, src/subtitles.c): assets_build/menu/subtitle_font_latin.pak and subtitle_font_ru.pak, one row each, the bytes >= 0x80 only
+(ASCII draws from the HUD's large font atlas), packed 2: the Latin row is the large font's own Latin-1 glyphs (its level index as linear coverage, as the HUD
+atlas reads it), the Russian row Exo 2 SemiBold (600) at em 19 by CP1251 byte (Gouache 2026-11-13: x-height 10 as the large font's, cap 14).
 Pen model: draw the glyph at (pen_x - origin_x, baseline_y - origin_y), then pen_x += advance.
 """
 import argparse
@@ -32,6 +35,10 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "assets_build" / "menu" / "fonts.pak"
 DOSSIER_OUT = OUT.with_name("dossier_fonts.pak")
 DOSSIER_RU_OUT = OUT.with_name("dossier_fonts_ru.pak")
+SUBTITLE_LATIN_OUT = OUT.with_name("subtitle_font_latin.pak")   # F-SUBTITLES: src/level.c subtitles_level_open, read only while a level's lines need it
+SUBTITLE_RU_OUT = OUT.with_name("subtitle_font_ru.pak")
+SUBTITLE_RU = (600, 19)   # Exo 2 weight, em px (Gouache 2026-11-13, Lead yes): VRAM 16 KB (256 x 128 at 4 bpp), RAM ~1.3 KB of glyph rows after the upload
+SUBTITLE_FIRST = 0x80
 LANG_RU_JSON = ROOT / "src" / "lang_ru.json"
 EXO2 = ROOT / "third_party" / "exo2" / "Exo2-wght.ttf"
 EXO2_WEIGHT = 400   # Regular (Gouache 2026-11-13)
@@ -121,11 +128,11 @@ def empty_font():
 SAIRA_LATIN1 = tuple(range(0xA1, 0x100))   # H2 (Lead 2026-11-13, F-LANG-TABLE): Latin-1 past the no-break space, for the Latin languages' menu text (PT-BR first)
 
 
-def exo2(em):
-    """Exo 2 Regular at `em` px (the variable font at weight EXO2_WEIGHT)."""
+def exo2(em, weight=EXO2_WEIGHT):
+    """Exo 2 at `em` px (the variable font at `weight`, Regular unless asked)."""
     from PIL import ImageFont
     font = ImageFont.truetype(str(EXO2), em, layout_engine=ImageFont.Layout.BASIC)
-    font.set_variation_by_axes([EXO2_WEIGHT])
+    font.set_variation_by_axes([weight])
     return font
 
 
@@ -144,7 +151,7 @@ def ru_codes(row, text=None):
             + [(c, ch, None) for c, ch in RU_NAME_GLYPHS])
 
 
-def build_saira(path, size, track, codes=None):
+def build_saira(path, size, track, codes=None, weight=EXO2_WEIGHT):
     """One font blob of a TTF at em `size`: PIL's BASIC layout, rounded advance + track. codes: (byte, character, Exo 2 em or None for this TTF), default
     the Latin pak's row. The line metrics are always this TTF's: another face's letters never widen a row."""
     from PIL import Image, ImageDraw, ImageFont
@@ -153,7 +160,7 @@ def build_saira(path, size, track, codes=None):
     glyphs, faces = [], {}
     for code, ch, em in codes if codes is not None else latin_codes([r[1] for r in DOSSIER_FONTS].index(size)):
         if em is not None:
-            font_now = faces[em] = faces.get(em) or exo2(em)
+            font_now = faces[em] = faces.get(em) or exo2(em, weight)
         else:
             font_now = font
         l, t, r, b = font_now.getbbox(ch, anchor="ls")
@@ -182,6 +189,48 @@ def build_saira(path, size, track, codes=None):
                 atlas[(gy + row) * (ATLAS_W // 2) + x // 2] |= n << 4 if x & 1 else n
     space = glyphs[0][2][3]
     return struct.pack("<8H", asc, desc, asc + desc, len(glyphs), ATLAS_W, height, space, 2) + struct.pack("<256H", *mapping) + bytes(table) + bytes(atlas)
+
+
+def subtitle_latin(large):
+    """The Latin subtitle row from the large font's blob (fonts.pak row 1): its glyphs of the bytes >= 0x80, re-packed into their own atlas, packed 2 with the
+    same nibbles (the HUD atlas reads a nibble n as alpha n * 17: the row looks as the HUD's ASCII)."""
+    asc, desc, line, count, w, h, space, packed = struct.unpack_from("<8H", large)
+    mapping = struct.unpack_from("<256H", large, 16)
+    atlas = large[16 + 512 + 10 * count:]
+    def nib(x, y):
+        b = atlas[y * ((w + 1) // 2) + x // 2]
+        return b >> 4 if x & 1 else b & 15
+    glyphs = []
+    for code in range(SUBTITLE_FIRST, 256):
+        if mapping[code] == NONE:
+            continue
+        gx, gy, gw, gh, ox, oy, adv, _ = struct.unpack_from("<HHBBbbBB", large, 16 + 512 + 10 * mapping[code])
+        glyphs.append((gw, gh, (code, ox, oy, adv, [[nib(gx + c, gy + r) for c in range(gw)] for r in range(gh)])))
+    return _subtitle_row(asc, desc, line, space, glyphs)
+
+
+def _subtitle_row(asc, desc, line, space, glyphs):
+    pos, height = pack(glyphs)
+    out = bytearray((ATLAS_W + 1) // 2 * height)
+    mapping = [NONE] * 256
+    table = bytearray()
+    for i, ((w, h, (code, ox, oy, adv, px)), (gx, gy)) in enumerate(zip(glyphs, pos)):
+        mapping[code] = i
+        table += struct.pack("<HHBBbbBB", gx, gy, w, h, ox, oy, adv, 0)
+        for r in range(h):
+            for c in range(w):
+                x = gx + c
+                out[(gy + r) * (ATLAS_W // 2) + x // 2] |= px[r][c] << 4 if x & 1 else px[r][c]
+    return struct.pack("<8H", asc, desc, line, len(glyphs), ATLAS_W, height, space, 2) + struct.pack("<256H", *mapping) + bytes(table) + bytes(out)
+
+
+SUBTITLE_RU_CHARS = "".join(chr(c) for c in range(0x410, 0x450)) + "Ёё«»–—°"   # 66 letters, then « » – — °
+
+
+def subtitle_ru():
+    """The Russian subtitle row: Exo 2 SemiBold em 19 (SUBTITLE_RU) by CP1251 byte, the letters and the marks a line can carry (subtitle_blob.py folds the rest)."""
+    weight, em = SUBTITLE_RU
+    return build_saira(EXO2, em, 0, [(ch.encode("cp1251")[0], ch, em) for ch in SUBTITLE_RU_CHARS], weight)
 
 
 def write_pak(path, blobs):
@@ -224,6 +273,8 @@ def main():
             OUT.parent.mkdir(parents=True, exist_ok=True)
             preview(i, name, info)
     print(f"Original Halo fonts: {OUT} ({write_pak(OUT, blobs)} bytes)")
+    print(f"Subtitle row Latin: {SUBTITLE_LATIN_OUT} ({write_pak(SUBTITLE_LATIN_OUT, [subtitle_latin(blobs[1])])} bytes)")   # F-SUBTITLES
+    print(f"Subtitle row RU: {SUBTITLE_RU_OUT} ({write_pak(SUBTITLE_RU_OUT, [subtitle_ru()])} bytes)")
     if dossier_ships():
         print(f"DOSSIER fonts: {DOSSIER_OUT} ({write_pak(DOSSIER_OUT, [build_saira(SAIRA / (name + '.ttf'), size, track) for name, size, track in DOSSIER_FONTS])} bytes)")
         if LANG_RU_JSON.is_file():   # H3: the Russian rows, only with the Russian text
