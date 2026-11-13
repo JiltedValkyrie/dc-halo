@@ -24,9 +24,9 @@ class MenuLabels(unittest.TestCase):
     def test_docs_agree(self):
         guide = (ROOT / "docs" / "GAME_GUIDE.md").read_text(encoding="utf-8")
         controls = (ROOT / "docs" / "CONTROLS.md").read_text(encoding="utf-8")
-        self.assertIn("| Wall + glass shine | off, low, medium, high, max |", guide)
-        self.assertIn("Performance off, Balanced low, Fidelity high, Xtreme max. |", guide)
-        self.assertIn("  | Wall + glass shine | OFF | LOW | HIGH | MAX |", controls)
+        self.assertIn("| Wall + glass shine (no menu row: fixed, her spec 2026-11-12) | off or low |", guide)
+        self.assertIn("Performance off, Balanced low. |", guide)
+        self.assertIn("  | Wall + glass shine (no menu row: fixed) | OFF | LOW |", controls)
 
 
 if __name__ == "__main__":

@@ -74,7 +74,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("| Vehicle particles (the vehicles' own dust, spray, smoke, fire and exhaust, as a share of Halo's count) | 50% | 70% |", readme)
         self.assertIn("| EFFECTS | Particles, Vehicle particles, Water ripples, Weapon shake, Bloom (On / Off), Godrays (On / Off) (test images also: Grass, Snow) |", readme)
         self.assertIn("| Vehicle particles | 25, 40, 50, 60, 70, 80, 90, 100 % |", readme)
-        self.assertIn("  | Vehicle particles | 50% | 70% | 80% | 100% |", controls)
+        self.assertIn("  | Vehicle particles | 50% | 70% |", controls)
         self.assertIn("| EFFECTS | Particles, Vehicle particles, Water ripples (OFF, 25 / 50 / 75 / 100 %", controls)
         self.assertIn("**Vehicle particles** (Halo: DCE DEPARTURE", controls)
         # the in-game hint says what the row does, in the HUD's capitals

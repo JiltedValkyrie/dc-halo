@@ -51,7 +51,7 @@ class FarPropsTests(unittest.TestCase):
     def test_docs_say_on_in_every_preset(self):
         docs = Path(__file__).resolve().parents[1] / "docs"
         controls = (docs / "CONTROLS.md").read_text(encoding="utf-8")
-        self.assertIn("| Far props | ON | ON | ON | ON |", controls)
+        self.assertIn("| Far props | ON | ON |", controls)
         self.assertNotIn("| Far props | OFF |", controls)
         self.assertIn("ON (default, new installs) / OFF", controls)
         self.assertIn("only a v40 save is read, a v39 or older save takes the default ON", controls)
