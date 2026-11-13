@@ -21,3 +21,4 @@ Built mechanics and their specs. One row per item. Detail files agent-only, in d
 | FEA-15 | VMU minigame: train and share your OUTPOST Spartan (design and feasibility, F57) | VMU minigame design only | LIVING | 2026-10-30 | [VMU_MINIGAME.md](../archive/feature/VMU_MINIGAME.md) |
 | FEA-16 | Spec: add all 8 player weapons to Halo DCE (a10 behaviour unchanged) | Eight player weapons spec (W1-W9 coded) | LIVING | 2026-10-26 | [WEAPONS_SPEC.md](../archive/feature/WEAPONS_SPEC.md) |
 | FEA-17 | Phase 6 weapon trigger audit (a10) | Weapon trigger, heat and age audit vs OpenCE | LIVING | 2026-10-30 | [WEAPON_AUDIT.md](../archive/feature/WEAPON_AUDIT.md) |
+| FEA-18 | MCC Halo CE localization tables (reverse notes) | The <XX>_Halo1.bin string table format, counts, subtitle lines, how ids map to our strings; research, no code, nothing copied | LIVING | 2026-11-13 | [MCC_LOCALIZATION_BIN.md](../archive/feature/MCC_LOCALIZATION_BIN.md) |
