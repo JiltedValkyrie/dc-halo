@@ -278,8 +278,13 @@ CHARACTER_SLOT_LODS = {"characters\\elite\\elite_special\\elite_special": ("medi
 # 1,351); far is Cortana's sealed cut of that super low with both heads Halo's own (import/3d/<map>/characters/jackal/jackal_far.obj,
 # FAR_OVERRIDE: 349 drawn). Its far head carries MODEL_TIER_NEAR_WU: in gameplay level.c switches at a world distance per OBJECT DETAIL
 # (model_tier.h model_tier_near_wu: 4 / 5 / 6 / 7 wu), not at OpenCE's projected pixels (models.c:1059-1063).
-CHARACTER_FAR_CUTS = {"characters\\jackal\\jackal"}
-CHARACTER_NEAR_WU = {"characters\\jackal\\jackal"}
+# The Flood forms of d20 / c10 (#304 / #287, her b2 boot: the Flood tank the Keyes frame; Lead GO 2026-11-13, DEPARTURE, performance): the far geometry stays Halo's own lowest
+# authored slot, whole, but a sealed cut of it (import/3d/<map>/characters/<form>/<form>_far.obj, tools/assets/blender_cut_character.py): human 504 -> 288 triangles, combat elite
+# 536 -> 389, carrier 1022 -> 356. The far slot is stored in models.pak already (FAR_OVERRIDE replaces it), so the cut shrinks the blob: no new tier, no new runtime. The
+# gameplay switch to it is the Jackal's world distance (CHARACTER_NEAR_WU: 4 / 5 / 6 / 7 wu, model_tier.h).
+FLOOD_FAR_CUTS = {"characters\\floodcombat_human\\floodcombat_human", "characters\\floodcombat elite\\floodcombat elite", "characters\\floodcarrier\\floodcarrier"}
+CHARACTER_FAR_CUTS = {"characters\\jackal\\jackal"} | FLOOD_FAR_CUTS
+CHARACTER_NEAR_WU = {"characters\\jackal\\jackal"} | FLOOD_FAR_CUTS
 
 
 def halo_lods_of(path):
