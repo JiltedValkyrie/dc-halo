@@ -1414,6 +1414,20 @@ class Catalog:
         return [name for i, name in enumerate(F.EDITOR_SCENES) if i < len(held) and held[i][1] > 0]
 
     @_locked
+    def light_owners(self):
+        """The placements that own a dynamic light the Dreamcast build uses, as 'kind:block' ids (assets_build/<map>/lights.json, written by the bake: export_dynamic_lights.py), or None
+        when the map has not been baked with lights (the editor then lets every light-kind placement through: #299 'This light affects')."""
+        cache = self.__dict__.setdefault("_light_owners", {})
+        if "set" not in cache:
+            path = self.paths.file("lights.json")
+            doc = F.load_json(path, None) if path.exists() else None
+            if isinstance(doc, dict) and isinstance(doc.get("bsps"), dict):
+                cache["set"] = {row.get("placement") for bsp in doc["bsps"].values() for row in (bsp or {}).get("lights", ()) if row.get("placement")}
+            else:
+                cache["set"] = None
+        return cache["set"]
+
+    @_locked
     def source_cameras(self, scene):
         """The scene's UNEDITED camera keys (radians, dicts with index / tick / camera_id / bsp / eye / yaw / pitch / roll / fov / duration / relative) from campaign/cinematics_report.json
         (build_cinematics writes them before it applies the profile's camera edits), or None when the bin was built before that and the bin's own cameras are all there is (#319)."""
