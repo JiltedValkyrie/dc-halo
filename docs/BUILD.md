@@ -353,6 +353,22 @@ so every player's own build ships it). Layout in `config/xppins.example.cfg`:
 - `make gallery` checks the staged gallery the same way (`verify_build_inputs.py --gallery-only`).
 - Read only, against any tree: `python tools/verify_build_inputs.py assets_build/disc assets_build --cdi out/halo-dce-v<NN>-b<N>.cdi` lists everything a numbered build would refuse.
 
+## Bake step stamps: a current step is skipped (#315, Lead 2026-11-13)
+
+`tools/assets/step_stamps.py` stamps the declared steps (audio, cinematics, bitmaps, models, mp-nav, mp-nav-<h2>): their scripts and imports, the
+repo data and the assets_build files they read, the settings and tool versions, and the bytes they wrote. A step is skipped only when that stamp
+is unchanged AND every recorded output still has its bytes; any other step always runs. bitmaps / models keep their own outputs in
+`assets_build/<map>/.step_cache/` and a skip copies them back, because later steps rewrite those paks in place. A step whose outputs a later
+step rewrites and that has no cache (campaign audio: music.bin, cutscene.bin, audio_manifest.json, tagindex.bin) is never current, so it runs.
+
+- Default: skip. `DCE_STEP_STAMPS=off` runs every step (still records); `DCE_STEP_STAMPS=dry` runs every step and writes
+  `build/reports/step_stamps_dry.jsonl`; `python tools/assets/step_stamps.py --compare` checks that report.
+- Proof (S2, 2026-11-13, commit cac6fa91, `build_map.py --all --mp-all --effort 0`, two bakes in a row, dry): 82 would-skip steps wrote the same
+  bytes, 0 DIFFERENT (bitmaps 22, models 22, mp-nav 17, audio 13, cinematics 8). Bake 2 still ran: campaign audio on 9 maps (rewritten later,
+  see above), c10 cinematics (its own bin was declared as an input; removed).
+- Not cached: campaign audio would need 456 MB more in `.step_cache` (9 maps, MEASURED) for about 1,410 s of audio step time per bake
+  (MEASURED, summed over the maps, which run side by side).
+
 ## Bake, build and test rules (learned the hard way)
 
 Written 2026-11-10 after the b10 / b11 / b12 night. Rulings: docs/EXECUTIVEACTIONS.md.

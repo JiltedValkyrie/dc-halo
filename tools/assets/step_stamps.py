@@ -16,7 +16,9 @@ with no row in STEPS is never current: undeclared = always run. bitmaps and mode
 ff-terminal, skull-model) rewrite their paks in place, so their own outputs are kept in .step_cache/ as written and a skip copies those back.
 
 S2 (DCE_STEP_STAMPS=dry): build_map.py prints "would skip" for a current step and runs it anyway; the dry report
-(build/reports/step_stamps_dry.jsonl) is compared with a full bake before any skip is turned on (S3). Host only: nothing here reaches the disc.
+(build/reports/step_stamps_dry.jsonl) is compared with a full bake (--compare). S3 (Lead 2026-11-13, after the S2 proof: 82 would-skip steps,
+0 DIFFERENT, docs/BUILD.md "Bake step stamps"): skip is the default; DCE_STEP_STAMPS=off runs every step (and still records). Host only: nothing here
+reaches the disc.
 
     python tools/assets/step_stamps.py --map c40            # each declared step: current, or why not
 """
@@ -40,7 +42,7 @@ ROOT = Path(__file__).resolve().parents[2]
 B = ROOT / "assets_build"
 STAMPS = "step_stamps.json"   # assets_build/<map>/step_stamps.json, PC only (never staged: .json)
 DRY_REPORT = ROOT / "build" / "reports" / "step_stamps_dry.jsonl"
-MODE_VAR = "DCE_STEP_STAMPS"  # unset: record only; "dry": record + report "would skip" (S2); a skip mode comes with S3
+MODE_VAR = "DCE_STEP_STAMPS"  # unset / "skip": a current step is skipped (S3, the default); "dry": record + report "would skip" (S2); "off": record only
 DISC_KEYS = ("HALO_XISO", "HALO2_XISO")
 MODULE_DIRS = ("tools/assets", "tools/audio", "tools")   # where a bake script's `import x` is found (the bake puts these on sys.path)
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
@@ -73,7 +75,9 @@ STEPS: dict = {
                  *VEHICLE_C),
         "inputs": ("campaign/inventory.json", "campaign/scripts.json", "audio/audio_manifest.json", "models.json", "tags.pak", "tagindex.bin",
                    "attachments.json", "anims.pak", "bsp/*.dcc", "impostors.json", "campaign/scripted_impostors.json", "campaign/cinematic_anims.json",
-                   "placements.json", "campaign/runtime_audit.json", "campaign/cinematics.bin", "^cutscene-profile-build.json"),   # ^: a10's frozen pin
+                   "placements.json", "campaign/runtime_audit.json", "^cutscene-profile-build.json"),   # ^: a10's frozen pin
+        # not campaign/cinematics.bin: the step's own output (the old file reaches only the profile check's messages, cutscene_profiles ctx.cinematics), and
+        # current() already wants it as recorded. As an input every changed bin cost one more run (S2 proof: c10, bake 2 "inputs changed", same bytes).
         "settings": ("HALO_XISO",),
         "tools": ("gcc",),   # no gcc: the vehicles hold their pose (other bytes, no error), so "none" is an identity too
         "outputs": ("campaign/cinematics.bin", "campaign/cinematic_paths.bin", "campaign/cinematic_vpaths.bin", "campaign/cinematic_anims.pak",
@@ -416,9 +420,9 @@ def compare(report=None, built=None):
 
 
 def mode():
-    """unset: record only; "dry": record + report (S2); "skip": a current step is not run (a cached one is restored from CACHE_DIR). Nothing sets
-    "skip" until the S2 compare of every declared step shows 0 DIFFERENT (Lead / Parity)."""
-    return os.environ.get(MODE_VAR, "").strip().lower()
+    """"skip" (unset, the default since the S2 proof, Lead 2026-11-13): a current step is not run (a cached one is restored from CACHE_DIR);
+    "dry": record + report (S2), every step runs; "off": every step runs, record only."""
+    return os.environ.get(MODE_VAR, "").strip().lower() or "skip"
 
 
 def main(argv=None):

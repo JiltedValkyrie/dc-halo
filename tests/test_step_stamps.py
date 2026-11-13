@@ -172,7 +172,8 @@ class Stamps(unittest.TestCase):
         with mock.patch.object(bm, "B", self.map.parent), mock.patch.object(bm, "steps", return_value=table), mock.patch.object(bm, "check_cs_patch"), \
              mock.patch.object(bm, "record_bake"), mock.patch.object(bm, "run", side_effect=fake_run), \
              mock.patch.object(ss, "DRY_REPORT", Path(self.tmp.name) / "dry.jsonl"), contextlib.redirect_stdout(io.StringIO()) as out:
-            bm.build("c40")   # record only
+            with mock.patch.dict(os.environ, {ss.MODE_VAR: "off"}):
+                bm.build("c40")   # record only
             self.assertIn("bitmaps", ss.read(self.map))
             with mock.patch.dict(os.environ, {ss.MODE_VAR: "dry"}):
                 bm.build("c40")
@@ -261,6 +262,22 @@ class Stamps(unittest.TestCase):
         ss.dry_report("c40", "models", False, "not declared (always runs)", report)
         rows = [json.loads(line) for line in report.read_text(encoding="utf-8").splitlines()]
         self.assertEqual([(r["step"], r["would_skip"]) for r in rows], [("bitmaps", True), ("models", False)])
+
+
+class SkipDefault(unittest.TestCase):   # the real STEPS table (Stamps.setUp swaps in its own)
+    def test_skip_is_the_default_and_off_runs_every_step(self):
+        # Lead 2026-11-13: skip ON after the S2 proof (82 would-skip steps wrote the same bytes, 0 DIFFERENT; docs/BUILD.md "Bake step stamps")
+        for value, want in (("", "skip"), ("  ", "skip"), ("skip", "skip"), ("SKIP", "skip"), ("dry", "dry"), ("off", "off")):
+            with mock.patch.dict(os.environ, {ss.MODE_VAR: value}):
+                self.assertEqual(ss.mode(), want, value)
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(ss.mode(), "skip")
+
+    def test_cinematics_does_not_stamp_its_own_bin(self):
+        # S2 proof: c10's bake 2 ran again ("inputs changed: campaign/cinematics.bin") though it wrote the same bytes; the bin is the step's output
+        row = ss.STEPS["cinematics"]
+        self.assertIn("campaign/cinematics.bin", row["outputs"])
+        self.assertNotIn("campaign/cinematics.bin", row["inputs"])
 
 
 if __name__ == "__main__":
