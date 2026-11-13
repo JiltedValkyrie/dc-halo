@@ -138,24 +138,43 @@ class Scheduling(unittest.TestCase):
 
 
 class BuildFilter(unittest.TestCase):
-    def test_build_runs_only_the_steps_of_its_phase_in_table_order(self):
+    def phase_counts(self, lock):
+        """Steps run per phase, with chunk_vis_locked answering `lock` (#310: None = no lock for the map, [] = every BSP covered, a list = the
+        BSPs the lock does not cover)."""
         ran = []
-        saved = (bm.run, bm.run_exclusive, bm.record_bake, bm.check_cs_patch, bm.steps)
+        saved = (bm.run, bm.run_exclusive, bm.record_bake, bm.check_cs_patch, bm.steps, bm.chunk_vis_locked)
         table = {s: ["x"] for s in ("bsp", "object-lights", "audio", "campaign", "sfx", "chunk-vis", "models")}
         try:
             bm.run = lambda command, env=None: ran.append("run")
-            bm.run_exclusive = lambda command: ran.append("excl")
+            bm.run_exclusive = lambda command: ran.append(("excl", tuple(command)))
             bm.record_bake = lambda *a: None
             bm.check_cs_patch = lambda name: ()
             bm.steps = lambda name: dict(table)
-            out = []
+            bm.chunk_vis_locked = lambda name: lock
+            out, excl = [], []
             for phase in bm.PHASES:
                 ran.clear()
                 bm.build("a30", None, False, False, phase)
                 out.append((phase, len(ran)))
+                excl += [r[1] for r in ran if isinstance(r, tuple)]
         finally:
-            bm.run, bm.run_exclusive, bm.record_bake, bm.check_cs_patch, bm.steps = saved
+            bm.run, bm.run_exclusive, bm.record_bake, bm.check_cs_patch, bm.steps, bm.chunk_vis_locked = saved
+        return out, excl
+
+    def test_build_runs_only_the_steps_of_its_phase_in_table_order(self):
+        # an unlocked map (no chunk-vis lock): P4 runs its producer once, as before #310
+        out, excl = self.phase_counts(None)
         self.assertEqual([("P0", 2), ("P1", 1), ("P2a", 1), ("P2b", 1), ("P2c", 1), ("P3", 0), ("P4", 1)], out)
+        self.assertEqual([("x",)], excl)
+
+    def test_a_locked_map_skips_the_chunk_vis_producer_and_a_partial_lock_bakes_only_the_rest(self):
+        # #310: the lock covers every BSP -> P4 runs nothing; the other phases are unchanged
+        out, excl = self.phase_counts([])
+        self.assertEqual([("P0", 2), ("P1", 1), ("P2a", 1), ("P2b", 1), ("P2c", 1), ("P3", 0), ("P4", 0)], out)
+        self.assertEqual([], excl)
+        out, excl = self.phase_counts(["a30_b"])   # one outdoor BSP the lock does not cover: only that one, by --bsp
+        self.assertEqual(("P4", 1), out[-1])
+        self.assertEqual([("x", "--bsp", "a30_b")], excl)
 
 
 if __name__ == "__main__":
