@@ -3,20 +3,32 @@
 #include "hud.h"
 #include "menu_sink_frame.h"
 #include <kos.h>
+#include <kos/mm.h>
+#include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #if MW_DOSSIER_SAIRA
 #define DOSSIER_RESERVE (448u * 1024u)   /* VRAM LEDGER's gate: a match (held while the game runs) never eats it */
-#define DOSSIER_PAUSE_MARGIN (64u * 1024u)   /* #201 (Lead ruling, Saira on every map): a paused game uploads nothing, so the pause borrows its 32 KB from the reserve and gives it back on close */
-#define DOSSIER_VRAM_MAX (32u * 1024u)   /* the three atlases (256 x (66 + 46 + 36), padded 128 + 64 + 64 = 32,768 B, tests/test_dossier_fonts.py): a bigger pak is refused, the gate below stays true */
-_Static_assert((256u * 128u + 256u * 64u + 256u * 64u) / 2u <= DOSSIER_VRAM_MAX, "the three atlases of the bake: Medium 17 px 256 x 128, 14 px 256 x 64, 11 px 256 x 64, 4 bits");
+#define DOSSIER_PAUSE_MARGIN (64u * 1024u)   /* #201 (Lead ruling, Saira on every map): a paused game uploads nothing, so the pause borrows its 40 KB from the reserve and gives it back on close */
+#define DOSSIER_VRAM_MAX (40u * 1024u)   /* the three atlases with Latin-1 (H2: 256 x (118 + 94 + 60), padded 128 + 128 + 64 = 40,960 B, tests/test_dossier_fonts.py; ASCII only was 32 KB; H1's HUD fonts freed 96 KB): a bigger pak is refused, the gate below stays true */
+_Static_assert((256u * 128u + 256u * 128u + 256u * 64u) / 2u <= DOSSIER_VRAM_MAX, "the three atlases of the bake: Medium 17 px 256 x 128, 14 px 256 x 128, 11 px 256 x 64, 4 bits");
+#define DOSSIER_PAK_RAM (48u * 1024u)       /* dossier_fonts.pak, read whole while a pause page is open (H2: 42,144 B; tests/test_dossier_fonts.py keeps the bake under it) */
+#define DOSSIER_UPLOAD_RAM (16u * 1024u)    /* dossier_upload's twiddle buffer, the biggest atlas: 256 x 128 at 4 bits */
+#define DOSSIER_RAM_FLOOR (2048u * 1024u)   /* the gameplay rule: a map keeps 2 MB free; the pause font never takes it below (H2b, Parity) */
 #define DOSSIER_PAL_BANK 30              /* 4 bit bank 30, entries 480..495 (inside 8 bit bank 1, so no 8 bit palette may use bank 1). Gameplay holds only the a10 planet (8 bit bank 0) and the sun ramp (8 bit bank 2, sun_glow.h); the title scene (banks 31, 61, 63, 8 bit 2, 3) is shut before a level */
 #define DOSSIER_ATLASES 3
 typedef struct { pvr_ptr_t mem; pvr_poly_hdr_t header; float w, h; } dossier_atlas_t;
 static dossier_atlas_t dossier_atlas[DOSSIER_ATLASES];
 static size_t dossier_vram;
+
+static size_t dossier_free_ram(void) {   /* = sys_free_ram (level.c), the LOADRAM rows' number */
+    struct mallinfo mi = mallinfo();
+    uintptr_t heap_end = (uintptr_t)mm_sbrk(0);
+    size_t heap_top = _arch_mem_top - THD_KERNEL_STACK_SIZE;
+    return mi.fordblks + (heap_end < heap_top ? heap_top - heap_end : 0);
+}
 
 static int pow2_at_least(int v) { int p = 8; while (p < v) p <<= 1; return p; }
 /* PowerVR twiddle, as credits_art.c: x on the odd bits, y on the even bits; a rectangle is a row of twiddled squares of its shorter side (w >= h here) */
@@ -86,7 +98,13 @@ void menu_hud_dossier_palette(void) {
 
 int menu_hud_dossier_open(int paused) {
     const uint64_t start = timer_ms_gettime64();
-    const size_t before = pvr_mem_available();
+    const size_t before = pvr_mem_available(), ram = dossier_free_ram();
+    if (ram < DOSSIER_PAK_RAM + DOSSIER_UPLOAD_RAM + DOSSIER_RAM_FLOOR) {   /* RAM first: the pak is read before the VRAM upload */
+        printf("DOSSIER: pause keeps the HUD fonts (RAM %lu KB free, %lu KB needed)\n", (unsigned long)(ram / 1024),
+               (unsigned long)((DOSSIER_PAK_RAM + DOSSIER_UPLOAD_RAM + DOSSIER_RAM_FLOOR) / 1024));   /* once per open: the pause draws in the HUD fonts */
+        menu_hud_dossier_close();
+        return -1;
+    }
     if (before < (paused ? DOSSIER_PAUSE_MARGIN : DOSSIER_RESERVE) + DOSSIER_VRAM_MAX || font_dossier_load("/cd/dossier_fonts.pak") ||
         dossier_upload(&dossier_atlas[0], FONT_DOSSIER_TITLE) || dossier_upload(&dossier_atlas[1], FONT_DOSSIER_TEXT) || dossier_upload(&dossier_atlas[2], FONT_DOSSIER_SMALL)) {
         printf("DOSSIER: pause keeps the HUD fonts (VRAM %lu KB free)\n", (unsigned long)(pvr_mem_available() / 1024));
