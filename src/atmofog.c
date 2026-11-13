@@ -72,6 +72,12 @@ float atmofog_density_clipped(const atmofog_params_t *p, float clip, float depth
     return f + (1.0f - f) * clip_ramp(clip, depth);
 }
 
+float atmofog_void_scale(const atmofog_params_t *p, float clip) {
+    if (clip <= 0.0f)
+        return 1.0f;
+    return shz_saturatef(atmofog_density_at(p, clip * ATMOFOG_CLIP_OPAQUE));
+}
+
 int atmofog_table_clipped(const atmofog_params_t *p, float clip, float table[ATMOFOG_TABLE], float *far_depth) {
     float density, start, maximum;
     if (!atmofog_resolve(p, &density, &start, &maximum)) {

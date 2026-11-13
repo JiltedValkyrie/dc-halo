@@ -225,7 +225,7 @@ class LevelWiringTests(unittest.TestCase):
         self.assertLess(body.index("sky_index = "), body.index("update_fog();"))
         fog = function("update_fog")
         for call in ("atmofog_select(sky_index", "atmofog_update(&fog_state", "pvr_fog_table_custom(table)", "pvr_fog_far_depth(far_depth)",
-                     "atmofog_table_clipped(&fog_state.cur, clip,", "!cinema_mode && (draw_scale < 1.0f || !own_solid) && (fog_atmo || fog_tinted) && !gallery_on && md->loaded && n ? far_gameplay : 0.0f",
+                     "atmofog_table_clipped(&send, clip,", "!cinema_mode && (draw_scale < 1.0f || !own_solid) && (fog_atmo || fog_tinted) && !gallery_on && md->loaded && n ? far_gameplay : 0.0f",
                      "clip != fog_sent_clip", "fog_on = fog_atmo || clip > 0.0f;"):
             self.assertIn(call, fog)
         # OpenCE's fog already solid inside the far clip keeps its own table at 100%; a cluster with no OpenCE fog takes the ramp alone only with a
@@ -233,6 +233,16 @@ class LevelWiringTests(unittest.TestCase):
         self.assertIn("const int own_solid = fog_atmo && density >= 1.0f && maximum <= far_gameplay;", fog)
         self.assertIn("fog_atmo = atmofog_resolve(&fog_state.cur, &density, &start, &maximum);", fog)
         self.assertIn("const int fog_tinted = fog_state.cur.color[0] > 0.0f || fog_state.cur.color[1] > 0.0f || fog_state.cur.color[2] > 0.0f;", fog)
+        # #312 VOID: in a cluster with no sky and the clip ramp on, the colour sent is the tag colour x OpenCE's density at the ramp's solid end, stepped a frame at a time,
+        # and the same colour goes behind the world; the debug rows compile only into a dev image
+        for text in ("const int fog_void = sky_index < 0 && clip > 0.0f;", "fog_void ? atmofog_void_scale(&fog_state.cur, clip) : 1.0f;",
+                     "shz_clampf(void_want - fog_void_k, -FOG_VOID_STEP, FOG_VOID_STEP) : void_want;", "shz_vec3_scale(shz_vec3_init(send.color[0], send.color[1], send.color[2]), void_k);",
+                     "memcmp(&fog_sent, &send, sizeof(fog_sent))", "fog_sent = send;", "pvr_fog_table_color(1.0f, send.color[0], send.color[1], send.color[2]);"):
+            self.assertIn(text, fog)
+        self.assertEqual(fog.count("#if PVR_FX_LIVE"), 2)
+        self.assertEqual(fog.count("dbg_fog_"), 7)   # every use sits inside the two guarded blocks
+        self.assertIn("if (fog_void_bg && fog_on && map_current() != MAP_A10)", body)
+        self.assertLess(body.index("update_fog();"), body.index("pvr_set_bg_color(fog_sent.color[0], fog_sent.color[1], fog_sent.color[2]);"))
         # the planar fog's inputs are OpenCE's atmospheric fog only, never the clip ramp (fog_on is also set for the ramp alone)
         sky = LEVEL[LEVEL.index("pfog_on = has && planarfog_select("):][:400]
         for needle in ("fog_atmo ? fog_state.cur.start : 0.0f", "fog_atmo ? fog_state.cur.opaque : 0.0f", "fog_atmo ? fog_state.cur.max_density : 0.0f"):

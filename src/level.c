@@ -2378,6 +2378,13 @@ static unsigned fail_recent_n;
  * dbg_ship_cards: DISABLE VEHICLE CARDS (no enemy ship far card: load_models' card_tried, load_cards; a ship whose LOD is NONE draws its far mesh while the list has room);
  * dbg_all_cards: DISABLE ALL CARDS (load_cards, load_motion_cards and xfar_load_cross_quads load nothing: no atlas, every model is its mesh or culled); dbg_upfails: UPFAILS. */
 static int dbg_ship_cards, dbg_all_cards, dbg_upfails;
+#if PVR_FX_LIVE
+/* #312 DEBUG > LENS FOG COLOUR / FOG DISTANCE (dev images only, this session; update_fog): dbg_fog_colour 0 DEFAULT (the indoor VOID rule), 1 TAG (the tag colour everywhere,
+ * the picture before #312), 2.. a flat grey in every cluster (dbg_fog_grey); dbg_fog_dist: where the clip ramp turns solid, as a share of the far clip (dbg_fog_reach x 90 %). */
+static uint8_t dbg_fog_colour, dbg_fog_dist;
+static const float dbg_fog_grey[MENU_FOG_COLOUR_STEPS] = { 0.0f, 0.0f, 0.0f, 0.12f, 0.25f, 0.50f };
+static const float dbg_fog_reach[MENU_FOG_DIST_STEPS] = { 1.0f, 100.0f / 90.0f, 80.0f / 90.0f, 70.0f / 90.0f, 60.0f / 90.0f, 50.0f / 90.0f };
+#endif
 static unsigned dbg_bits;   /* MENU_DBG_* of the DEBUG / COMPARE / TOOLS tabs (dev images only), 0 in a release image */
 /* CINEMA PERF (X10PERF=1 test image only, the lead's order 2026-10-30: the a10 x10 bridge shot fell from 30 fps on b10 to ~19 since b11). Each bit leaves one piece of a baked
  * scene's frame out, so she can flip it in the scene and watch the fps: hold L + R, D-pad up / down picks a row, A flips it (the line at the top of the screen says which). Once a
@@ -26305,6 +26312,10 @@ static void video_apply_options(const video_t *video) {
     dbg_ship_cards = menu_dev_image && video && video->debug_ship_cards && !mp_mode;   /* DEBUG (dev images only): the cards act at the next load; never in a match */
     dbg_all_cards = menu_dev_image && video && video->debug_all_cards && !mp_mode;
     dbg_upfails = menu_dev_image && video && video->debug_upfails;
+#if PVR_FX_LIVE
+    dbg_fog_colour = menu_dev_image && video && video->fx_fog_colour < MENU_FOG_COLOUR_STEPS ? video->fx_fog_colour : 0;   /* #312: applies at once, never saved */
+    dbg_fog_dist = menu_dev_image && video && video->fx_fog_dist < MENU_FOG_DIST_STEPS ? video->fx_fog_dist : 0;
+#endif
 #if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
     dbg_upfails = 1;   /* test image: a failure lists itself on screen without a menu visit */
 #endif
@@ -27233,6 +27244,9 @@ static int sky_mesh_detail(void) {
 /* This frame's atmospheric fog (atmofog.h): OpenCE's selection for the camera cluster's sky, smoothed as scenario.c smooths it, onto the PVR
  * fog table. The registers are written only when the fog changes (KOS pvr_fog.c asks for changes outside a render: a change lands while the
  * previous frame may still render, a one frame blend at most). fog_on then makes prim_fogged mark the world and model headers. */
+#define FOG_VOID_STEP 0.05f   /* #312: the void scale moves by at most this a frame (a doorway between a sky cluster and a roofed one: no colour jump) */
+static float fog_void_k = 1.0f;
+static int fog_void_bg;   /* this frame's camera cluster has no sky and the clip ramp is on: render_world puts the fog colour sent behind the world */
 static void update_fog(void) {
     const map_data_t *md = map_data();
     atmofog_params_t outdoor[MAP_MAX_SKIES], indoor[MAP_MAX_SKIES], target;
@@ -27255,16 +27269,37 @@ static void update_fog(void) {
     const int own_solid = fog_atmo && density >= 1.0f && maximum <= far_gameplay;
     const int fog_tinted = fog_state.cur.color[0] > 0.0f || fog_state.cur.color[1] > 0.0f || fog_state.cur.color[2] > 0.0f;
     float clip = !cinema_mode && (draw_scale < 1.0f || !own_solid) && (fog_atmo || fog_tinted) && !gallery_on && md->loaded && n ? far_gameplay : 0.0f;
+#if PVR_FX_LIVE
+    if (dbg_fog_colour >= 2 && !cinema_mode && !gallery_on && md->loaded && n) clip = far_gameplay;   /* DEBUG FOG COLOUR: a flat colour shows in every cluster */
+    clip *= dbg_fog_reach[dbg_fog_dist];   /* DEBUG FOG DISTANCE: where the ramp turns solid (x 1 = 90 % of the far clip) */
+#endif
     fog_on = fog_atmo || clip > 0.0f;
-    if (fog_on && (!fog_sent_valid || clip != fog_sent_clip || memcmp(&fog_sent, &fog_state.cur, sizeof(fog_sent)))) {
+    /* #312 Halo: DCE DEPARTURE (her ruling 2026-11-12, VOID; atmofog.h atmofog_void_scale): a cluster with no sky has a black PVR background, and the clip ramp drove the
+     * indoor fog colour to full strength in front of it (c20: solid blue walls, black holes behind the cut). There the colour sent is the tag colour x OpenCE's own density
+     * at the ramp's solid end, so the ramp fades to black and OpenCE's haze stays on top; render_world puts the same colour behind the world (fog_void_bg), so the cut does
+     * not show where OpenCE's fog is thick either (a30 / b30 0.8-1.0, c10 0.85, d40 0.6). OpenCE: scenario.c scenario_get_atmospheric_fog 1490-1506 (the indoor fog of sky
+     * 0, colour unscaled; no far cut to hide). Sky clusters and cutscenes (clip 0) keep the tag colour. */
+    const int fog_void = sky_index < 0 && clip > 0.0f;
+    const float void_want = fog_void ? atmofog_void_scale(&fog_state.cur, clip) : 1.0f;
+    fog_void_k = fog_sent_valid ? fog_void_k + shz_clampf(void_want - fog_void_k, -FOG_VOID_STEP, FOG_VOID_STEP) : void_want;
+    fog_void_bg = fog_void;
+    atmofog_params_t send = fog_state.cur;
+    float void_k = fog_void_k;
+#if PVR_FX_LIVE
+    if (dbg_fog_colour == 1) { void_k = 1.0f; fog_void_bg = 0; }   /* TAG: the picture before #312 */
+    else if (dbg_fog_colour >= 2) { send.color[0] = send.color[1] = send.color[2] = dbg_fog_grey[dbg_fog_colour]; void_k = 1.0f; }
+#endif
+    const shz_vec3_t sent_colour = shz_vec3_scale(shz_vec3_init(send.color[0], send.color[1], send.color[2]), void_k);
+    send.color[0] = sent_colour.x; send.color[1] = sent_colour.y; send.color[2] = sent_colour.z;
+    if (fog_on && (!fog_sent_valid || clip != fog_sent_clip || memcmp(&fog_sent, &send, sizeof(fog_sent)))) {
         static float table[ATMOFOG_TABLE];
         float far_depth;
-        atmofog_table_clipped(&fog_state.cur, clip, table, &far_depth);
-        pvr_fog_table_color(1.0f, fog_state.cur.color[0], fog_state.cur.color[1], fog_state.cur.color[2]);
-        pvr_fog_vertex_color(fog_state.cur.color[0], fog_state.cur.color[1], fog_state.cur.color[2]);   /* enemy ships' VERTEX fog (ship_vfog) */
+        atmofog_table_clipped(&send, clip, table, &far_depth);
+        pvr_fog_table_color(1.0f, send.color[0], send.color[1], send.color[2]);
+        pvr_fog_vertex_color(send.color[0], send.color[1], send.color[2]);   /* enemy ships' VERTEX fog (ship_vfog) */
         pvr_fog_far_depth(far_depth);
         pvr_fog_table_custom(table);
-        fog_sent = fog_state.cur;
+        fog_sent = send;
         fog_sent_clip = clip;
         fog_sent_valid = 1;
     }
@@ -29075,6 +29110,8 @@ static void render_world(void) {
             pvr_set_bg_color(0.0f, 0.0f, 0.0f);
     }
     update_fog();
+    if (fog_void_bg && fog_on && map_current() != MAP_A10)   /* #312: a roofed cluster: the fog colour sent (near black, update_fog) behind the world, so the far cut does not show */
+        pvr_set_bg_color(fog_sent.color[0], fog_sent.color[1], fog_sent.color[2]);
     {   /* planar fog (planarfog.h): the camera cluster's (render.c:468-475); indoors its opaque distance stays within the atmospheric one (:466-471) */
         /* OBJECT DETAIL Fidelity and Xtreme only (user 2026-10-23, after the Covenant decks of a10a looked bad and cost frame time on Performance and
          * Balanced; the same gate as the lightmap layer, lm_layer_on). */

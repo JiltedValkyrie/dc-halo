@@ -1,10 +1,12 @@
 #ifndef DCE_MENU_H
 #include "pvr_fx.h"   /* #303: PVR_FX_LIVE, the build switch (plain header) */
 #if PVR_FX_LIVE
-#define PVR_FX_ROW_ENUM , VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO, VROW_FX_READ
+#define PVR_FX_ROW_ENUM , VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST
 #else
 #define PVR_FX_ROW_ENUM
 #endif
+#define MENU_FOG_COLOUR_STEPS 6   /* #312 DEBUG > LENS FOG COLOUR / FOG DISTANCE (level.c dbg_fog_grey, dbg_fog_reach) */
+#define MENU_FOG_DIST_STEPS 6
 #if PVR_FX_LIVE
 #define PVR_FX_TAB_ENUM VIDEO_TAB_SH4DER, VIDEO_TAB_LENS,
 #else
@@ -155,6 +157,7 @@ typedef struct {
 #endif
 #if PVR_FX_LIVE
     uint8_t fx_ca, fx_taa;
+    uint8_t fx_fog_colour, fx_fog_dist;   /* (last) #312 DEBUG > LENS FOG COLOUR (0 DEFAULT, 1 TAG, 2 BLACK, 3..5 GREY 12 / 25 / 50 %) and FOG DISTANCE (0 = 90 % of the far clip, then 100, 80, 70, 60, 50 %): dev images, this session only */
     uint8_t fx_focus, fx_ao, fx_visor;   /* (last) #303 DEBUG > LENS: VIGNETTE, GRAIN, FOCUS (0 OFF, 1 DISC, 2 BAND, 3 RECT), AO, VISOR (thermal): same rules as the SH4DER rows */   /* (last) #303 DEBUG > SH4DER EYE / BLOOM / RAYS / CURVE (dev images only): a step each (pvr_fx.h SH4DER_FX_*_STEPS, 0 = OFF, CURVE 0 = STRAIGHT). This session only:
                            * settings.c neither saves nor loads them, no preset sets them, a release image keeps them 0 (menu_sanitize): the release picture is byte-identical */
 #endif

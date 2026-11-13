@@ -63,6 +63,13 @@ int atmofog_table(const atmofog_params_t *p, float table[ATMOFOG_TABLE], float *
 int atmofog_table_clipped(const atmofog_params_t *p, float clip, float table[ATMOFOG_TABLE], float *far_depth);
 float atmofog_density_clipped(const atmofog_params_t *p, float clip, float depth);
 
+/* #312 Dreamcast departure (her ruling 2026-11-12, VOID): in a cluster with no sky the PVR background is black, and the clip ramp above drove the indoor fog COLOUR to full
+ * strength at the clip (c20: OpenCE's fog is 10 % blue, the ramp made it solid blue, with black holes behind the cut). There the ramp fades to BLACK and OpenCE's haze stays
+ * on top: the colour sent is the tag colour times this scale, OpenCE's own density where the ramp turns solid (ATMOFOG_CLIP_OPAQUE x clip). c20 0.10 (black to the eye), a
+ * fog OpenCE has nearly solid inside the clip keeps nearly its colour (c10 0.85, d40 0.60), no OpenCE fog 0. clip 0 (cutscenes): 1, the tag colour. The PVR has one fog
+ * colour for the table, so OpenCE's haze before the ramp is darker by the same scale (the leftover difference). */
+float atmofog_void_scale(const atmofog_params_t *p, float clip);
+
 /* The view depth table entry i stands for, for a far depth D: D / s_i. */
 float atmofog_entry_depth(unsigned i, float far_depth);
 

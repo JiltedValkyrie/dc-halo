@@ -1054,6 +1054,20 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = v->fx_read ? "Thin lines may glow. Uses the least CPU. Not saved." : "Two reads a cell. Uses more CPU. Not saved.";   /* F-NOTES-NEUTRAL: the allowed cost words only (test_menu_text_pass) */
             snprintf(value, cap, "< %s >", v->fx_read ? "1 READ" : "2 READS");
             break;
+        case VROW_FX_FOG_COLOUR: {   /* #312 (dev images only) */
+            static const char *const colours[MENU_FOG_COLOUR_STEPS] = { "DEFAULT", "TAG", "BLACK", "GREY 12%", "GREY 25%", "GREY 50%" };
+            *label = "FOG COLOUR";
+            *note = "Colour of the distance fog. Not saved.";
+            snprintf(value, cap, "< %s >", colours[v->fx_fog_colour < MENU_FOG_COLOUR_STEPS ? v->fx_fog_colour : 0]);
+            break;
+        }
+        case VROW_FX_FOG_DIST: {   /* #312 (dev images only): where the fog turns solid, as a share of DRAW DISTANCE */
+            static const uint8_t pct[MENU_FOG_DIST_STEPS] = { 90, 100, 80, 70, 60, 50 };
+            *label = "FOG DISTANCE";
+            *note = "Where the fog turns solid, % of draw distance. Not saved.";
+            snprintf(value, cap, "< %d%% >", pct[v->fx_fog_dist < MENU_FOG_DIST_STEPS ? v->fx_fog_dist : 0]);
+            break;
+        }
 #endif
         case VROW_TOOL_THEATRE:   /* F-THEATRE (dev images only) */
             *label = "PLAY SCENE";

@@ -93,6 +93,16 @@ int main(void) {
         if (z >= 86.4f) CHECK(table[i] == 1.0f, "no-fog ramp: solid from 90%% of the clip (entry %d)", i);
     }
 
+    /* #312 the void scale: OpenCE's density where the clip ramp turns solid (90 % of the clip); c20's indoor fog (10 % blue, start 10, opaque 30) */
+    atmofog_params_t c20_in = { { 0.06f, 0.07f, 0.53f }, 0.10f, 10.0f, 30.0f };
+    CHECK(NEAR(atmofog_void_scale(&c20_in, 90.0f), 0.10f, 1e-6f), "c20 at 100%%: the fog's own 10%% (%g)", atmofog_void_scale(&c20_in, 90.0f));
+    CHECK(NEAR(atmofog_void_scale(&c20_in, 27.0f), 0.10f * (24.3f - 10.0f) / 20.0f, 1e-6f), "c20 at 30%%: OpenCE's term at 24.3 wu");
+    CHECK(atmofog_void_scale(&c20_in, 0.0f) == 1.0f, "no clip (cutscenes): the tag colour");
+    atmofog_select(-1, 1, a30_out, a30_in, &p);
+    CHECK(NEAR(atmofog_void_scale(&p, 160.0f), 0.8f, 1e-6f), "a30 indoors at 100%%: 0.8");
+    atmofog_select(1, 2, a10_out, a10_in, &p);
+    CHECK(atmofog_void_scale(&p, 96.0f) == 0.0f, "no OpenCE fog: the ramp fades to black");
+
     /* smoothing (scenario.c:1516-1549): a first frame or a jump of 15 wu or more takes the target whole; a short move steps toward it */
     atmofog_state_t st;
     memset(&st, 0, sizeof(st));
