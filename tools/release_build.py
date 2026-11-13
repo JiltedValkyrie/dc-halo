@@ -54,20 +54,52 @@ def stale_allowed(name, step):
 KEEP_NAME = re.compile(r"^(ambient|dialogue_index).*\.bin$|chunk|collision|audio.*\.pak|sound.*\.pak", re.I)
 KEEP_SUFFIX = (".dcb", ".dcc", ".vis")   # .vis: the chunk visibility sidecars in <map>/bsp (#310 locked bakes)
 KEEP_SKIP = ("disc", "static_bakes_candidate")   # the staged disc is a copy; static_bakes.py --refresh writes candidates there for review
-# Each keep file and the tools that write it (Parity 2026-11-12): a full rebake may change a keep file only when one of ITS producers (the script or a
-# local module it imports, PRODUCER_DIRS) changed since the bake that made it; any other change stops and names the file. First match wins.
-PRODUCERS = (
-    (re.compile(r"\.dcb$", re.I), ("tools/assets/convert_bsp.py", "tools/assets/convert_h2bsp.py")),
-    (re.compile(r"\.dcc$", re.I), ("tools/assets/convert_collision.py", "tools/assets/convert_h2bsp.py")),
-    (re.compile(r"\.vis$", re.I), ("tools/assets/export_chunk_vis.py", "tools/assets/static_bakes.py")),
-    (re.compile(r"^ambient.*\.bin$", re.I), ("tools/assets/ambient_bank.py", "tools/assets/h2_ambience.py")),
-    (re.compile(r"^dialogue_index.*\.bin$|audio.*\.pak$|sound.*\.pak$", re.I),
-     ("tools/assets/fanfare_audio.py", "tools/assets/build_dialogue.py", "tools/audio/stitch_music.py", "tools/assets/weapon_audio.py")),
-    (re.compile(r"collision", re.I), ("tools/assets/convert_object_collision.py", "tools/assets/convert_door_collision.py",
-                                      "tools/assets/convert_vehicle_collision.py", "tools/assets/convert_collision.py")),
-    (re.compile(r"chunk", re.I), ("tools/assets/convert_bsp.py", "tools/assets/export_chunk_vis.py")),
+# The keep kinds, by file name (first match wins). KEEP_NAME above selects the files; this says which kind each one is.
+KEEP_KINDS = (
+    (re.compile(r"\.dcb$", re.I), "dcb"),
+    (re.compile(r"\.dcc$", re.I), "dcc"),
+    (re.compile(r"\.vis$", re.I), "vis"),
+    (re.compile(r"^ambient.*\.bin$", re.I), "ambient"),
+    (re.compile(r"^dialogue_index.*\.bin$", re.I), "dialogue_index"),
+    (re.compile(r"audio.*\.pak$|sound.*\.pak$", re.I), "audio_pak"),
+    (re.compile(r"collision", re.I), "collision"),
+    (re.compile(r"chunk", re.I), "chunk"),
 )
+# The tools that WRITE each kind into assets_build (Parity 316d, 2026-11-12: a writer must write the file, a reader is not listed; a copy into disc/ is
+# not a keep file, KEEP_SKIP). tests/test_release_build.py scans tools/ for a write next to each kind's file name and fails on a writer not listed here.
+# A keep file may change only when a writer that can write ITS path (writers_for) changed since the bake that made it, or the migration allowance.
+KEEP_WRITERS = {
+    "dcb": (
+        "tools/assets/convert_bsp.py",        # <map>/bsp/<short>.dcb: the campaign and MP maps' BSPs
+        "tools/assets/convert_h2bsp.py",      # h2/<name>/<name>.dcb and .objects.dcb (--out): a Halo 2 arena
+        "tools/assets/refresh_materials.py",  # <map>/bsp/*.dcb rewritten in place (the material bindings)
+    ),
+    "dcc": (
+        "tools/assets/convert_collision.py",  # <map>/bsp/<name>.dcc: the collision BSP (--map)
+        "tools/assets/convert_h2bsp.py",      # h2/<name>/<name>.dcc and .objects.dcc: a Halo 2 arena
+    ),
+    "vis": (
+        "tools/assets/export_chunk_vis.py",   # <map>/bsp/<name>.vis: the baked chunk visibility, or an empty table
+        "tools/assets/static_bakes.py",       # <map>/bsp/<name>.vis: the approved bytes restored from its store before the P4 lock (#310 apply)
+    ),
+    "ambient": (
+        "tools/assets/ambient_bank.py",       # <map>/sfx/ambient.bin
+        "tools/assets/h2_ambience.py",        # <host>/sfx/ambient.bin: the hosted Halo 2 arenas' beds
+    ),
+    "dialogue_index": (
+        "tools/assets/build_dialogue.py",     # <audio>/dialogue_index.bin (--audio: assets_build/audio, or a map's audio folder)
+        "tools/assets/discography_pack.py",   # strip_map: <audio>/dialogue_index.bin rewritten in place
+        "tools/assets/outpost_music.py",      # menu/dialogue_index.bin (--output: assets_build/menu)
+    ),
+    "audio_pak": (),   # no tool writes an audio or sound pak into assets_build today (the sfx groups are sfx_<name>.bin)
+    "collision": (),   # no tool writes a file with collision in its name into assets_build today
+    "chunk": (),       # no tool writes a file with chunk in its name into assets_build today
+}
+# Tracked data a writer copies into a keep kind: a change under these folders explains a change of that kind, as a writer change does (#310: the
+# approved .vis store and its manifest; static_bakes.py writes from them).
+KEEP_DATA = {"vis": ("tools/assets/static_bakes/",)}
 PRODUCER_DIRS = ("tools/assets", "tools/audio", "tools")   # where a producer's `import x` is looked up (the bake scripts put these on sys.path)
+MIGRATED = "migrated.json"   # written with the first record of a tree that had none (the migration allowance, used once; next to LAST_BAKE)
 MAP_ORDER = ("a10", "c40", "c10", "b40", "d40", "d20", "a50", "b30", "c20", "a30")   # longest first (b13 batch)
 
 
@@ -122,9 +154,42 @@ def producer_files(scripts, root=ROOT):
     return seen
 
 
-def producers_of(rel):
+def keep_kind(rel):
+    """The kind of a keep file (KEEP_KINDS, by file name), or None."""
     name = rel.rsplit("/", 1)[-1]
-    return next((scripts for pattern, scripts in PRODUCERS if pattern.search(name)), ())
+    return next((kind for pattern, kind in KEEP_KINDS if pattern.search(name)), None)
+
+
+def writers_for(rel, kind):
+    """The tools that can write THIS keep file, decided from its path (per file, Parity 316d): the first folder is the map, 'h2' for a Halo 2 arena,
+    'audio' for the shared audio folder or 'menu' for the menu music; the folder under the map is what the writer writes into: bsp/ (BSP, collision,
+    vis: never h2/), sfx/ (ambient beds: ambient_bank for any map, h2_ambience only for the MP hosts of MP_H2_HOSTED), audio/ (dialogue index).
+    A path with no folder above its file narrows nothing: the whole list of its kind. A path that no writer can produce narrows to nothing, so a
+    change there stops the build."""
+    import mp_maps   # the map sets are read only here (no top-level import: release_build stays standard library)
+    parts = rel.split("/")
+    if len(parts) < 2:
+        return KEEP_WRITERS[kind]
+    folder, inner = parts[0], parts[1:-1]
+    hosts = set(mp_maps.MP_H2_HOSTED.values())
+
+    def can_write(script):
+        name = script.rsplit("/", 1)[-1]
+        if name == "convert_h2bsp.py":
+            return folder == "h2"
+        if name in ("convert_bsp.py", "convert_collision.py", "refresh_materials.py", "export_chunk_vis.py", "static_bakes.py"):
+            return folder != "h2" and inner[:1] == ["bsp"]
+        if name == "ambient_bank.py":
+            return folder != "h2" and inner[:1] == ["sfx"]
+        if name == "h2_ambience.py":
+            return folder in hosts and inner[:1] == ["sfx"]
+        if name in ("build_dialogue.py", "discography_pack.py"):
+            return inner == ["audio"] or (folder == "audio" and not inner)
+        if name == "outpost_music.py":
+            return folder == "menu" and not inner
+        return True   # a writer this rule does not know is never narrowed away
+
+    return tuple(script for script in KEEP_WRITERS[kind] if can_write(script))
 
 
 def source_identity(run=subprocess.run):
@@ -213,10 +278,13 @@ def changed_files(old, new, run=subprocess.run):
     return None if r.returncode else {line.strip() for line in r.stdout.splitlines() if line.strip()}
 
 
-def keep_compare(path=KEEP_BEFORE, built=BUILT, run=subprocess.run, say=print, last=LAST_BAKE):
+def keep_compare(path=KEEP_BEFORE, built=BUILT, run=subprocess.run, say=print, last=LAST_BAKE, verdict=None):
     """'' = pass, else the one line that stops the build. Never a silent skip (Parity 2026-11-12): a source or settings change during the build, or a
-    bake that edits a tracked file, stops. A keep file may only change when one of its own producers (PRODUCERS, with their local imports) changed since
-    the bake that made it, or that bake had other discs / play mode; every allowed change is listed. A first bake (no keep files yet) has nothing to protect."""
+    bake that edits a tracked file, stops. A keep file may only change when a writer that can write ITS path (writers_for) changed since the bake that
+    made it, or that bake had other discs / play mode, or the tree has no record (migration, used once: the marker is written with the first record).
+    Every changed file gets one line in build/release/keep_changed.txt: the producer change that explains it, or NO producer changed. A first bake (no
+    keep files yet) has nothing to protect. verdict (a dict) gets migrated=True when this bake makes the tree's first record."""
+    verdict = {} if verdict is None else verdict
     if not path.is_file():
         return "no keep hashes from before the bake: run python tools/release_build.py preflight before the bake"
     head, before = read_keep(path)
@@ -236,16 +304,23 @@ def keep_compare(path=KEEP_BEFORE, built=BUILT, run=subprocess.run, say=print, l
     if not before:
         say("keep-identical: first bake in this tree (no keep files before it)")
         return ""
+    made = head.get("made_by")
+    if made is None:
+        verdict["migrated"] = True   # the tree's first record goes out with the migration marker (record_bake), changed files or not
     say(f"keep-identical: {len(before)} file(s) compared, {len(changed)} changed")
     if not changed:
         return ""
     LOGS.mkdir(parents=True, exist_ok=True)
-    (LOGS / "keep_changed.txt").write_text("\n".join(changed) + "\n", encoding="utf-8")
-    made = head.get("made_by")
+    keep_log = LOGS / "keep_changed.txt"
     if made is None:
-        say("keep-identical: allowed, the files come from a bake with no record (before #316); every changed file is in build/release/keep_changed.txt")
+        if (last.parent / MIGRATED).is_file():
+            return ("the migration already ran (build/release/migrated.json) and build/release/last_bake.json is gone: restore that file, or make a "
+                    f"bake with no keep change (first changed: {changed[0]})")
+        keep_log.write_text("\n".join(f"{r}: migration, the bake had no record" for r in changed) + "\n", encoding="utf-8")
+        say("keep-identical: allowed, the files come from a bake with no record (migration); every changed file is in build/release/keep_changed.txt")
         return ""
     if made["settings"] != now["settings"]:
+        keep_log.write_text("\n".join(f"{r}: other discs or play mode since the bake that made it" for r in changed) + "\n", encoding="utf-8")
         say("keep-identical: allowed, the discs or the way you play changed since the bake that made them; every changed file is in build/release/keep_changed.txt")
         return ""
     diff = changed_files(made["head"], now["head"], run) if made["head"] != now["head"] else set()
@@ -254,12 +329,15 @@ def keep_compare(path=KEEP_BEFORE, built=BUILT, run=subprocess.run, say=print, l
                 f"checked against their producers (first: {changed[0]}): report it with build/release/keep_changed.txt")
     cache, unexplained, explained = {}, [], []
     for rel in changed:
-        scripts = producers_of(rel.replace(" (gone)", ""))
+        name = rel.replace(" (gone)", "")
+        kind = keep_kind(name)
+        scripts = writers_for(name, kind) if kind else ()
         if scripts not in cache:
             cache[scripts] = producer_files(scripts)
-        hit = sorted(cache[scripts] & diff)
+        data = KEEP_DATA.get(kind, ()) if any(s.endswith("/static_bakes.py") for s in scripts) else ()
+        hit = sorted((cache[scripts] & diff) | {d for d in diff if d.startswith(data)})   # startswith(()) is False: no data, no extra hit
         (explained.append(f"{rel}: {hit[0]}") if hit else unexplained.append(rel))
-    (LOGS / "keep_changed.txt").write_text("\n".join([*(f"{r}: NO producer changed" for r in unexplained), *explained]) + "\n", encoding="utf-8")
+    keep_log.write_text("\n".join([*(f"{r}: NO producer changed" for r in unexplained), *explained]) + "\n", encoding="utf-8")
     if unexplained:
         return (f"{len(unexplained)} file(s) a bake must never change did change while their producers did not (first: {unexplained[0]}): report it "
                 f"with build/release/keep_changed.txt; the image was not built")
@@ -267,10 +345,15 @@ def keep_compare(path=KEEP_BEFORE, built=BUILT, run=subprocess.run, say=print, l
     return ""
 
 
-def record_bake(run=subprocess.run, last=LAST_BAKE):
-    """After the gates passed: this source and these settings made the keep files the next build compares."""
+def record_bake(run=subprocess.run, last=LAST_BAKE, migrated=False):
+    """After the gates passed: this source and these settings made the keep files the next build compares. migrated (keep_compare's verdict): this is the
+    tree's first record, so the migration marker goes in with it (once); with the marker and no last_bake.json the allowance is refused."""
     last.parent.mkdir(parents=True, exist_ok=True)
-    last.write_text(json.dumps(source_identity(run)) + "\n", encoding="utf-8")
+    now = source_identity(run)
+    last.write_text(json.dumps(now) + "\n", encoding="utf-8")
+    marker = last.parent / MIGRATED
+    if migrated and not marker.is_file():
+        marker.write_text(json.dumps({"date": time.strftime("%Y-%m-%d"), "head": now["head"]}) + "\n", encoding="utf-8")
 
 
 # ---- stale, audio, locks ----------------------------------------------------------------------------------------------------------------------------
@@ -338,12 +421,13 @@ def unit_problem(name, run=subprocess.run, say=print):
 
 def gates(run=subprocess.run, say=print):
     """Every release gate after the bake, in Parity's order; '' = all passed, else the line of the first that stopped."""
-    for gate in (lambda: keep_compare(run=run, say=say), lambda: stale_problem(say), lambda: audio_problem(say),
+    verdict = {}
+    for gate in (lambda: keep_compare(run=run, say=say, verdict=verdict), lambda: stale_problem(say), lambda: audio_problem(say),
                  *(lambda n=n: unit_problem(n, run, say) for n in LOCK_TESTS + CENSUS_TESTS + OPTIONAL_CENSUS)):
         line = gate()
         if line:
             return line
-    record_bake(run)
+    record_bake(run, migrated=verdict.get("migrated", False))
     return ""
 
 

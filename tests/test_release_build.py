@@ -1,6 +1,8 @@
 """#316 (her order 2026-11-12): the launcher builds EXACTLY like Lead's full release (TESTER) image: tools/release_build.py holds the image arguments and
 the gates (Parity's release list, the b13 batch moved into the repo), tools/audio_consistency.py the audio gate, launcher.build_steps runs them in order."""
+import ast
 import json
+import re
 import struct
 import subprocess
 import sys
@@ -16,6 +18,67 @@ import launcher  # noqa: E402
 import release_build as rb  # noqa: E402
 
 PS = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass"]
+
+
+# Readers of a keep kind's file name that are NOT writers, reviewed by hand (Parity 316d): (kind, tool) -> why it is not in KEEP_WRITERS.
+DROPPED = {
+    ("dcb", "tools/assets/ambient_bank.py"): "reads the .dcb; its writes are ambient.bin (listed under ambient) and loops, details, report",
+    ("dcb", "tools/assets/arena_bake.py"): "reads the .dcb (collision); writes its report text and <map>.bin rows, no keep name",
+    ("dcb", "tools/assets/arena_census.py"): "reads the .dcb; writes census.json",
+    ("dcb", "tools/assets/static_bakes.py"): "reads the .dcb (the visibility key, #310); its writes are bsp/<name>.vis (listed under vis)",
+    ("dcb", "tools/assets/build_map.py"): "copies the BSPs into disc/ only (stage_map, stage_a10_disc, stage_mp_hosted): KEEP_SKIP",
+    ("dcb", "tools/assets/convert_campaign.py"): "writes .dccp packages, not a .dcb",
+    ("dcb", "tools/assets/convert_placements.py"): "reads the .dcb and .dcc; writes bsp/<short>.pl and placements.json",
+    ("dcb", "tools/assets/export_chunk_vis.py"): "reads the .dcb; the file it writes is the .vis (listed under vis)",
+    ("dcb", "tools/assets/h2_ambience.py"): "mark_staged writes the staged disc copy only (KEEP_SKIP); build writes ambient.bin (listed under ambient)",
+    ("dcb", "tools/assets/sfx_areas.py"): "reads the .dcb; writes sfx_<group>.bin and json, no keep name",
+    ("dcb", "tools/assets/stage_h2_arena.py"): "writes the host's staged folder (disc/<host>): KEEP_SKIP",
+    ("dcb", "tools/assets/vehicle_audio.py"): "writes vehsfx.bin and loops.bin, no keep name",
+    ("dcc", "tools/assets/arena_bake.py"): "reads the .dcc (collision) for the arena centres; writes its report and rows",
+    ("dcc", "tools/assets/build_map.py"): "copies into disc/ only (KEEP_SKIP)",
+    ("dcc", "tools/assets/convert_placements.py"): "reads the .dcc; writes .pl and placements.json",
+    ("dcc", "tools/assets/recorded_paths.py"): "reads the .dcc through PlaneProbe; writes paths and reports",
+    ("dialogue_index", "tools/assets/build_map.py"): "reads the index; copies it into disc/ only (KEEP_SKIP)",
+    ("vis", "tools/assets/build_map.py"): "copies the .vis into disc/ only (KEEP_SKIP)",
+}
+FILE_NAME = re.compile(r"[\w.{}*-]*\.\w+")   # a file-name-like string constant (f-string parts and glob patterns included)
+
+
+def scan_writers(base, prefix="tools"):
+    """(kind, '<prefix>/<path>') for every function under base that writes (open in a write mode, write_bytes, write_text, copy, replace, ...) and
+    names a keep file of that kind in a string constant of its code (docstrings and comments do not count). A reader is not reported."""
+    found = set()
+    for path in sorted(Path(base).rglob("*.py")):
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+        except SyntaxError:
+            continue
+        for fn in ast.walk(tree):
+            if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            body = fn.body[1:] if fn.body and isinstance(fn.body[0], ast.Expr) and isinstance(fn.body[0].value, ast.Constant) else fn.body
+            code = ast.Module(body=body, type_ignores=[])
+            if not any(isinstance(c, ast.Call) and is_write_call(c) for c in ast.walk(code)):
+                continue
+            kinds = set()
+            for node in ast.walk(code):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    for token in re.split(r"[/\\]", node.value):
+                        if FILE_NAME.fullmatch(token):
+                            kinds |= {kind for pattern, kind in rb.KEEP_KINDS if pattern.search(token)}
+            found |= {(kind, f"{prefix}/{path.relative_to(base).as_posix()}") for kind in kinds}
+    return found
+
+
+def is_write_call(call):
+    func = call.func
+    name = func.attr if isinstance(func, ast.Attribute) else func.id if isinstance(func, ast.Name) else ""
+    if name in ("write_bytes", "write_text", "savez", "savez_compressed", "tofile", "rename", "replace", "copy", "copy2", "copyfile", "move", "copytree"):
+        return True
+    if name == "open":
+        mode = call.args[1] if len(call.args) > 1 else next((k.value for k in call.keywords if k.arg == "mode"), None)
+        return isinstance(mode, ast.Constant) and isinstance(mode.value, str) and bool(re.search(r"[wax]", mode.value))
+    return False
 
 
 class FakeGit:
@@ -124,20 +187,38 @@ class KeepIdentical(unittest.TestCase):
         self.assertEqual("", self.compare(FakeGit(head="b" * 40, diff="tools/assets/convert_bsp.py\n")))
         self.assertIn("1 change(s), each with its producer changed since aaaaaaaa", self.lines[-1])
         self.assertEqual("a30/bsp/a30_a.dcb: tools/assets/convert_bsp.py\n", (self.tmp / "keep_changed.txt").read_text(encoding="utf-8"))
-        (self.built / "a30" / "bsp" / "a30_a.vis").write_bytes(b"other")   # the .vis producer (export_chunk_vis / static_bakes) did not change
+        (self.built / "a30" / "bsp" / "a30_a.vis").write_bytes(b"other")   # the .vis writer (export_chunk_vis) did not change
         line = self.compare(FakeGit(head="b" * 40, diff="tools/assets/convert_bsp.py\nsrc/level.c\n"))
         self.assertIn("1 file(s) a bake must never change did change while their producers did not (first: a30/bsp/a30_a.vis)", line)
         self.assertIn("a30/bsp/a30_a.vis: NO producer changed", (self.tmp / "keep_changed.txt").read_text(encoding="utf-8"))
         self.assertIn("not in this clone's history", self.compare(FakeGit(head="b" * 40, diff_code=128)))
 
-    def test_producers_are_the_writers_and_their_module_imports(self):
-        self.assertEqual(rb.producers_of("a30/bsp/a30_b.vis"), ("tools/assets/export_chunk_vis.py", "tools/assets/static_bakes.py"))
-        self.assertIn("tools/assets/convert_bsp.py", rb.producer_files(rb.producers_of("a30/bsp/a30_a.dcb")))
-        self.assertIn("tools/assets/convert_collision.py", rb.producer_files(rb.producers_of("a30/bsp/a30_a.dcc")))
-        self.assertIn("tools/assets/build_dialogue.py", rb.producer_files(rb.producers_of("a30/audio/dialogue_index.bin")))
-        self.assertIn("tools/assets/ambient_bank.py", rb.producer_files(rb.producers_of("a30/sfx/ambient.bin")))
-        for rel in ("a.dcb", "a.dcc", "a.vis", "ambient.bin", "dialogue_index.bin"):
-            self.assertLess(len(rb.producer_files(rb.producers_of(rel))), 30, rel)   # never the whole bake (a transitive closure is about 92)
+    def test_producers_are_the_writers_that_can_write_the_path_and_their_module_imports(self):
+        self.assertIn("tools/assets/convert_bsp.py", rb.producer_files(rb.writers_for("a30/bsp/a30_a.dcb", "dcb")))
+        self.assertIn("tools/assets/convert_collision.py", rb.producer_files(rb.writers_for("a30/bsp/a30_a.dcc", "dcc")))
+        self.assertIn("tools/assets/build_dialogue.py", rb.producer_files(rb.writers_for("a30/audio/dialogue_index.bin", "dialogue_index")))
+        self.assertIn("tools/assets/ambient_bank.py", rb.producer_files(rb.writers_for("a30/sfx/ambient.bin", "ambient")))
+        for rel, kind in (("a.dcb", "dcb"), ("a.dcc", "dcc"), ("a.vis", "vis"), ("ambient.bin", "ambient"), ("dialogue_index.bin", "dialogue_index")):
+            self.assertLess(len(rb.producer_files(rb.writers_for(rel, kind))), 30, rel)   # never the whole bake (a transitive closure is about 92)
+
+    def test_writers_are_narrowed_by_the_path_of_the_file(self):
+        cases = {
+            ("a30/bsp/a30_a.dcb", "dcb"): ("tools/assets/convert_bsp.py", "tools/assets/refresh_materials.py"),
+            ("h2/midship/midship.dcb", "dcb"): ("tools/assets/convert_h2bsp.py",),
+            ("h2/midship/midship.dcc", "dcc"): ("tools/assets/convert_h2bsp.py",),
+            ("a30/bsp/a30_a.dcc", "dcc"): ("tools/assets/convert_collision.py",),
+            ("a30/bsp/a30_b.vis", "vis"): ("tools/assets/export_chunk_vis.py", "tools/assets/static_bakes.py"),
+            ("h2/midship/midship.vis", "vis"): (),   # no vis writer writes into h2/
+            ("a30/sfx/ambient.bin", "ambient"): ("tools/assets/ambient_bank.py",),
+            ("hangemhigh/sfx/ambient.bin", "ambient"): ("tools/assets/ambient_bank.py", "tools/assets/h2_ambience.py"),
+            ("a30/audio/dialogue_index.bin", "dialogue_index"): ("tools/assets/build_dialogue.py", "tools/assets/discography_pack.py"),
+            ("audio/dialogue_index.bin", "dialogue_index"): ("tools/assets/build_dialogue.py", "tools/assets/discography_pack.py"),
+            ("menu/dialogue_index.bin", "dialogue_index"): ("tools/assets/outpost_music.py",),
+            ("a30/vis/x.dcb", "dcb"): (),   # no writer puts a .dcb in that folder: a change there cannot be explained
+        }
+        for (rel, kind), want in cases.items():
+            self.assertEqual(rb.writers_for(rel, kind), want, rel)
+        self.assertEqual(rb.writers_for("a.dcb", "dcb"), rb.KEEP_WRITERS["dcb"])   # no folder above the file: the whole list of its kind
 
     def test_no_silent_skip(self):
         # Parity 1: a dirty tree after the bake, a source change during the build, or no hashes from before all STOP
@@ -160,6 +241,83 @@ class KeepIdentical(unittest.TestCase):
         self.assertEqual(set(head), {"now", "made_by"})
         self.assertEqual(set(head["now"]), {"head", "clean", "settings"})
         self.assertRegex(head["now"]["settings"], r"^[0-9a-f]{16}$")
+
+    def test_a_writer_of_another_path_does_not_explain_a_file(self):
+        # Parity 316d, per file: refresh_materials.py writes a campaign BSP, so it explains a30's .dcb and cannot explain a Halo 2 arena's; the
+        # arena's writer is convert_h2bsp.py (and the modules it imports at module level: convert_bsp among them, not refresh_materials)
+        (self.built / "h2" / "midship").mkdir(parents=True)
+        (self.built / "h2" / "midship" / "midship.dcb").write_bytes(b"h2")
+        self.made_by(FakeGit())
+        self.save(FakeGit(head="b" * 40))
+        (self.built / "a30" / "bsp" / "a30_a.dcb").write_bytes(b"other")
+        (self.built / "h2" / "midship" / "midship.dcb").write_bytes(b"other")
+        line = self.compare(FakeGit(head="b" * 40, diff="tools/assets/refresh_materials.py\n"))
+        self.assertIn("1 file(s) a bake must never change did change while their producers did not (first: h2/midship/midship.dcb)", line)
+        self.assertEqual("h2/midship/midship.dcb: NO producer changed\na30/bsp/a30_a.dcb: tools/assets/refresh_materials.py\n",
+                         (self.tmp / "keep_changed.txt").read_text(encoding="utf-8"))
+
+    def test_a_hosted_ambient_bed_is_explained_only_by_its_own_writers(self):
+        (self.built / "hangemhigh" / "sfx").mkdir(parents=True)
+        (self.built / "hangemhigh" / "sfx" / "ambient.bin").write_bytes(b"host")
+        (self.built / "a30" / "sfx").mkdir(parents=True)
+        (self.built / "a30" / "sfx" / "ambient.bin").write_bytes(b"a30")
+        self.made_by(FakeGit())
+        self.save(FakeGit(head="b" * 40))
+        (self.built / "hangemhigh" / "sfx" / "ambient.bin").write_bytes(b"new host")
+        (self.built / "a30" / "sfx" / "ambient.bin").write_bytes(b"new a30")
+        line = self.compare(FakeGit(head="b" * 40, diff="tools/assets/h2_ambience.py\n"))   # h2_ambience writes the MP hosts only
+        self.assertIn("(first: a30/sfx/ambient.bin)", line)
+        self.assertEqual("a30/sfx/ambient.bin: NO producer changed\nhangemhigh/sfx/ambient.bin: tools/assets/h2_ambience.py\n",
+                         (self.tmp / "keep_changed.txt").read_text(encoding="utf-8"))
+
+    def test_the_approved_vis_store_explains_a_campaign_vis_only(self):
+        # #310: static_bakes.py writes bsp/<name>.vis from tools/assets/static_bakes/ (manifest + store), so a store change explains a .vis change
+        (self.built / "a50" / "bsp").mkdir(parents=True)
+        (self.built / "a50" / "bsp" / "a50_exterior.vis").write_bytes(b"old")
+        (self.built / "h2" / "midship").mkdir(parents=True)
+        (self.built / "h2" / "midship" / "midship.vis").write_bytes(b"h2")
+        self.made_by(FakeGit())
+        self.save(FakeGit(head="b" * 40))
+        (self.built / "a50" / "bsp" / "a50_exterior.vis").write_bytes(b"approved")
+        (self.built / "h2" / "midship" / "midship.vis").write_bytes(b"other")
+        line = self.compare(FakeGit(head="b" * 40, diff="tools/assets/static_bakes/chunkvis.json\n"))
+        self.assertIn("(first: h2/midship/midship.vis)", line)   # no vis writer writes into h2/
+        self.assertEqual("h2/midship/midship.vis: NO producer changed\na50/bsp/a50_exterior.vis: tools/assets/static_bakes/chunkvis.json\n",
+                         (self.tmp / "keep_changed.txt").read_text(encoding="utf-8"))
+
+    def test_the_migration_allowance_is_used_once_and_its_marker_outlives_the_record(self):
+        self.save(FakeGit())   # no record yet: the first bake of this tree
+        (self.built / "a30" / "bsp" / "a30_a.dcb").write_bytes(b"other")
+        verdict = {}
+        with patch.object(rb, "LOGS", self.tmp):
+            self.assertEqual("", rb.keep_compare(self.keep, self.built, FakeGit(), self.lines.append, self.last, verdict))
+        self.assertTrue(verdict["migrated"])
+        self.assertIn("a30/bsp/a30_a.dcb: migration, the bake had no record", (self.tmp / "keep_changed.txt").read_text(encoding="utf-8"))
+        rb.record_bake(FakeGit(), self.last, migrated=verdict["migrated"])
+        self.assertTrue((self.tmp / "migrated.json").is_file())
+        self.last.unlink()   # deleting the record must not reopen the allowance
+        self.assertIn("the migration already ran", self.compare(FakeGit()))
+
+    def test_the_first_record_writes_the_marker_even_with_no_change(self):
+        self.save(FakeGit())
+        verdict = {}
+        with patch.object(rb, "LOGS", self.tmp):
+            self.assertEqual("", rb.keep_compare(self.keep, self.built, FakeGit(), self.lines.append, self.last, verdict))
+        self.assertTrue(verdict["migrated"])
+        rb.record_bake(FakeGit(), self.last, migrated=True)
+        marker = json.loads((self.tmp / "migrated.json").read_text(encoding="utf-8"))
+        self.assertEqual(marker["head"], "a" * 40)   # HEAD of the bake that made the first record
+        self.assertRegex(marker["date"], r"^\d{4}-\d{2}-\d{2}$")
+
+    def test_a_record_with_a_made_by_writes_no_marker(self):
+        self.made_by(FakeGit())
+        self.save(FakeGit())
+        verdict = {}
+        with patch.object(rb, "LOGS", self.tmp):
+            self.assertEqual("", rb.keep_compare(self.keep, self.built, FakeGit(), self.lines.append, self.last, verdict))
+        self.assertNotIn("migrated", verdict)
+        rb.record_bake(FakeGit(), self.last, migrated=False)
+        self.assertFalse((self.tmp / "migrated.json").exists())
 
 
 class Preflight(unittest.TestCase):
@@ -276,6 +434,26 @@ class AudioConsistency(unittest.TestCase):
 
     def test_no_bake_is_a_problem(self):
         self.assertEqual(1, audio_consistency.check(ROOT, lambda t: None, Path(tempfile.mkdtemp()) / "none"))
+
+
+class WriterTable(unittest.TestCase):
+    """Parity 316d: every tool that writes a keep kind's file is in KEEP_WRITERS, or a reviewed reader in DROPPED; a new writer cannot be forgotten."""
+
+    def test_every_writer_of_a_keep_kind_is_listed_or_dropped_with_a_reason(self):
+        found = scan_writers(ROOT / "tools")
+        self.assertEqual([], sorted(k for k in found if k[1] not in rb.KEEP_WRITERS[k[0]] and k not in DROPPED),
+                         "a writer not in KEEP_WRITERS (or a reader to add to DROPPED with its reason)")
+        self.assertEqual([], sorted(k for k in DROPPED if k not in found), "a DROPPED entry that no longer matches a writing function")
+        self.assertEqual([], sorted((kind, s) for kind, scripts in rb.KEEP_WRITERS.items() for s in scripts if (kind, s) not in found),
+                         "a listed writer that does not write that kind")
+
+    def test_the_scan_finds_a_new_writer_and_not_a_reader_or_a_docstring(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "new_writer.py").write_text('def go(out):\n    (out / "a30" / "bsp" / "a30.dcc").write_bytes(b"")\n', encoding="utf-8")
+            Path(tmp, "reader.py").write_text('def read(p):\n    return (p / "a.dcc").read_bytes()\n', encoding="utf-8")
+            Path(tmp, "docs.py").write_text('def doc():\n    """writes a.dcc"""\n    return 1\n', encoding="utf-8")
+            Path(tmp, "glob.py").write_text('def scan(p):\n    for f in p.glob("*.dcb"):\n        f.write_bytes(b"")\n', encoding="utf-8")
+            self.assertEqual({("dcc", "tools/new_writer.py"), ("dcb", "tools/glob.py")}, scan_writers(Path(tmp)))
 
 
 if __name__ == "__main__":
