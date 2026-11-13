@@ -300,8 +300,8 @@ const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3, 4, 3, 4, 7, 2, 8, 8, 1 }
 #else
 #if PVR_FX_LIVE
 #define PVR_FX_TAB_ROWS { VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO },   /* SH4DER (#303): the library's frame effects, all OFF, this session only */ \
-    { VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_READ },   /* LENS (#303 step 5; FRAME READ: the glow tab is full; VIGNETTE and GRAIN are CAMERA rows since her spec 2026-11-12) */
-#define PVR_FX_TAB_COUNTS 11, 4,
+    { VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST },   /* LENS (#303 step 5; FRAME READ: the glow tab is full; VIGNETTE and GRAIN are CAMERA rows since her spec 2026-11-12; #312 the two FOG rows) */
+#define PVR_FX_TAB_COUNTS 11, 6,
 #else
 #define PVR_FX_TAB_ROWS
 #define PVR_FX_TAB_COUNTS
@@ -787,6 +787,8 @@ void menu_sanitize(menu_t *m) {
     m->video.fx_focus = menu_dev_image && m->video.fx_focus < SH4DER_FX_FOCUS_STEPS ? m->video.fx_focus : 0;
     m->video.fx_ao = menu_dev_image && m->video.fx_ao == 1;
     m->video.fx_visor = menu_dev_image && m->video.fx_visor == 1;
+    m->video.fx_fog_colour = menu_dev_image && m->video.fx_fog_colour < MENU_FOG_COLOUR_STEPS ? m->video.fx_fog_colour : 0;   /* #312: a release image keeps the map's fog */
+    m->video.fx_fog_dist = menu_dev_image && m->video.fx_fog_dist < MENU_FOG_DIST_STEPS ? m->video.fx_fog_dist : 0;
 #endif
     m->video.debug_all_cards = menu_dev_image && m->video.debug_all_cards != 0;
     m->video.debug_upfails = menu_dev_image && m->video.debug_upfails != 0;
@@ -902,6 +904,8 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_FX_AO: case VROW_FX_VISOR: return 0u;   /* OFF / ON toggles */
         case VROW_FX_CURVE: return 0u;   /* a toggle: STRAIGHT / SQUARED */
         case VROW_FX_READ: return 0u;    /* a toggle: 2 READS / 1 READ */
+        case VROW_FX_FOG_COLOUR: return ends_at(v->fx_fog_colour, MENU_FOG_COLOUR_STEPS);   /* #312 */
+        case VROW_FX_FOG_DIST: return ends_at(v->fx_fog_dist, MENU_FOG_DIST_STEPS);
 #endif
         case VROW_FLASH_CARVE_START: return ends_at(menu_carve_start, MENU_CARVE_START_STEPS);   /* #293 */
         case VROW_FLASH_CARVE_END: return ends_at(menu_carve_end, MENU_CARVE_END_STEPS);
@@ -2638,6 +2642,16 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!menu_dev_image) return MENU_SILENT;
                 m->video.fx_read = !m->video.fx_read;
                 break;
+            case VROW_FX_FOG_COLOUR: case VROW_FX_FOG_DIST: {   /* #312: LEFT / RIGHT step, A steps and wraps; applies at once (level.c video_apply_options), never saved */
+                const int colour = video_tab_rows[m->video_tab][*row] == VROW_FX_FOG_COLOUR;
+                uint8_t *f = colour ? &m->video.fx_fog_colour : &m->video.fx_fog_dist;
+                const int n = colour ? MENU_FOG_COLOUR_STEPS : MENU_FOG_DIST_STEPS;
+                if (!menu_dev_image) return MENU_SILENT;
+                const int to = accept ? (*f + 1) % n : *f + ((movement & INPUT_LEFT) ? -1 : 1);
+                if (to < 0 || to >= n) return MENU_SILENT;
+                *f = (uint8_t)to;
+                break;
+            }
 #endif
 #if !PVR_FX_SUBSET
             case VROW_BLOOM_ON: case VROW_GODRAYS_ON: case VROW_FX_VIG: case VROW_FX_GRAIN: break;   /* never listed without the SH4DER subset */

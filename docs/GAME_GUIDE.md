@@ -145,6 +145,8 @@ Distance fog is always on: each map uses its sky's fog. On the Pillar of
 Autumn the interior fades to black from 3 m to fully black at 366 m; on a30 the outdoors fades toward blue-grey up to
 half density at 488 m, the interiors toward purple up to 80% at 366 m. Draw distance adds the fade to the far clip
 described above, at 100% too, except where the map's own fog is already solid inside the far clip.
+Indoors and underground (anywhere with no sky above, such as the Library) that last fade goes to black, not to the
+fog's colour: the map's own haze stays as strong as the map sets it, and the far end of a long hall is dark.
 The thick smoke fog inside the Pillar of Autumn (the Covenant decks of a10a) is drawn at **Object detail
 High and Super high only (Fidelity and Xtreme)**; Performance and Balanced keep just the distance fog.
 
