@@ -14,7 +14,8 @@ Profile schema 3 (schema 1 and 2 files load transparently, a missing list means 
   spawns: AI spawn rows of campaign/a10.dccp (id = row index, names from campaign/runtime_audit.json). `disabled: true`
   leaves the spawn out of the Dreamcast build (convert_campaign.py writes CAMPAIGN_SPAWN_DISABLED); `model_tag` draws the
   actor with another model (the row's model_tag in the package; health, shield, size and behaviour stay those of the
-  original actor kind). Key 'gp:spawn:<id>'.
+  original actor kind). `offset` [dx, dy, dz] wu (at most OFFSET_MAX each) moves the spawn: convert_campaign adds it to the row's starting position only (#320 D2; the patrol
+  waypoints and the facing stay: the actor starts elsewhere and walks the original route). Key 'gp:spawn:<id>'.
 Representation vocabulary: "Default" = no representation key / no row (port policy decides), "Model" = 'mesh', "Card" = 'card'.
 Legacy 'source' rows are read as Default.
 Schema 3 placement fields (Dreamcast departures the user asks for; OpenCE has neither, docs/DCE_MAP_EDITOR.md):
@@ -389,8 +390,11 @@ def upgrade_profile(profile: dict, fingerprint: str | None = None) -> dict:
     for row in (*out["actors"], *out["placements"], *out["spawns"]):
         if isinstance(row, dict) and "lod" in row and row["lod"] in (None, "", "auto", "Auto"):
             row.pop("lod")
+    for row in out["spawns"]:
+        if isinstance(row, dict) and "offset" in row and row["offset"] in (None, [], [0, 0, 0], [0.0, 0.0, 0.0]):
+            row.pop("offset")
     out["spawns"] = [r for r in out["spawns"] if isinstance(r, dict) and (r.get("disabled") or r.get("model_tag") is not None
-                                                                          or r.get("lod") is not None)]
+                                                                          or r.get("lod") is not None or r.get("offset") is not None)]
     for row in out["actors"]:
         if isinstance(row, dict) and row.get("representation") in (None, "", "source", "default"):
             row.pop("representation", None)
@@ -851,14 +855,15 @@ def spawn_override(profile: dict, spawn_id: int) -> dict:
 
 
 def set_spawn_override(profile: dict, spawn_id: int, encounter: str, squad: str, disabled: bool = False,
-                       model_tag: int | None = None, model_name: str | None = None, *, lod: str | None = None) -> None:
-    """Disable one AI spawn of the campaign package, draw it with another model and/or pin its character LOD (high / low).
+                       model_tag: int | None = None, model_name: str | None = None, *, lod: str | None = None, offset=None) -> None:
+    """Disable one AI spawn of the campaign package, draw it with another model, pin its character LOD (high / low) and/or move it by `offset` [dx, dy, dz] wu.
     A row with none of these is removed. `encounter`/`squad` are the staleness checks against campaign/runtime_audit.json."""
     if int(spawn_id) < 0:
         raise ValueError("spawn id must be >= 0")
     level = normalize_lod(lod)
+    move = normalize_offset(offset)
     profile["spawns"] = [r for r in profile.get("spawns", []) if not (isinstance(r, dict) and r.get("id") == int(spawn_id))]
-    if disabled or model_tag is not None or level is not None:
+    if disabled or model_tag is not None or level is not None or move is not None:
         row = {"id": int(spawn_id), "encounter": str(encounter or ""), "squad": str(squad or "")}
         if model_tag is not None:
             row["model_tag"] = int(model_tag)
@@ -868,6 +873,8 @@ def set_spawn_override(profile: dict, spawn_id: int, encounter: str, squad: str,
             row["disabled"] = True
         if level is not None:
             row["lod"] = level
+        if move is not None:
+            row["offset"] = move
         profile["spawns"].append(row)
     profile["spawns"].sort(key=lambda r: r["id"])
 
@@ -1612,8 +1619,13 @@ def _check_spawn(row, ctx: ProfileContext, issues: list, seen: set):
     level = _check_lod(row, key, issues)
     if level is False:
         return
-    if not disabled and tag is None and level is None:
-        issues.append(_issue(INFO, "noop_row", f"{key} has no effect (not disabled, no model change, Auto LOD)", key))
+    try:
+        move = normalize_offset(row.get("offset"))
+    except (TypeError, ValueError) as error:
+        issues.append(_issue(ERROR, "offset_invalid", f"{key}: {error}", key))
+        return
+    if not disabled and tag is None and level is None and move is None:
+        issues.append(_issue(INFO, "noop_row", f"{key} has no effect (not disabled, no model change, Auto LOD, not moved)", key))
         return
     if tag is not None and tag not in ctx.models:
         issues.append(_issue(ERROR, "model_missing", f"{key}: model tag {tag} is not in models.pak", key))
@@ -1636,6 +1648,9 @@ def _check_spawn(row, ctx: ProfileContext, issues: list, seen: set):
             return
     else:
         where = f"{row.get('encounter')}/{row.get('squad')}"
+    if move:
+        issues.append(_issue(INFO, "spawn_moved", f"{key} {where} starts {move[0]:g}, {move[1]:g}, {move[2]:g} wu from the scenario's starting location (her request, authoring tool: the "
+                             "actor keeps its AI, so the position changes the fight; OpenCE places it at the scenario's starting location, ai/encounters.c encounter_get_actor_starting_location)", key))
     if disabled:
         issues.append(_issue(INFO, "spawn_disabled", f"{key} {where} is left out of the Dreamcast build; scripts see the "
                              "squad as never placed (user departure: OpenCE places it)", key))

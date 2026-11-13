@@ -745,7 +745,7 @@ class LodEdits(StateCase):
         self.cut("level:a10a")
         self.assertEqual(s.set_offset(["pl:machine:0"], 1).skipped[0][1], S.OFFSET_DEVICE_TEXT)
         self.assertEqual(s.set_offset(["pl:biped:0"], 1).skipped[0][1], S.NOT_IN_CAMPAIGN_TEXT)
-        self.assertEqual(s.set_offset(["gp:spawn:0"], 1).changed, [])
+        self.assertEqual(s.set_offset(["gp:volume:0"], 1).changed, [])        # triggers, events, doors and starts stay; an AI spawn moves since #320 D2
         self.assertFalse(s.shared_fields(["pl:machine:0"]).offset.enabled)
 
     def test_cutscene_actor_lod_undo_redo_and_mixed(self):
