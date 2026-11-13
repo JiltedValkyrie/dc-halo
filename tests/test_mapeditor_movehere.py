@@ -364,6 +364,15 @@ class NavAndRebake(TS.StateCase):
             self.assertIsNone(MH.leaf_clusters(path))
             path.write_bytes(b"junk")
             self.assertIsNone(MH.leaf_clusters(path))
+            for bad in ((0, 3, -1, 1), (0, 2, -2, 1)):                                           # 3 = the cluster count (past the last), -2 = below -1: the game discards the table
+                path.write_bytes(pvs + struct.pack("<4sI", b"DCLF", 4) + struct.pack("<4h", *bad))
+                self.assertIsNone(MH.leaf_clusters(path), bad)
+            path.write_bytes(struct.pack("<4sII", b"DCPV", 3, 2) + struct.pack("<6I", *range(6)) + table)   # words != (3 + 31) / 32: the whole PVS is dropped
+            self.assertIsNone(MH.leaf_clusters(path))
+            path.write_bytes(struct.pack("<4sII", b"DCPV", 257, 9) + bytes(257 * 9 * 4) + table)   # more than 256 clusters
+            self.assertIsNone(MH.leaf_clusters(path))
+            path.write_bytes(pvs + struct.pack("<4sI", b"DCLF", 4) + struct.pack("<4h", 0, 2, -1, 1))
+            self.assertEqual(MH.leaf_clusters(path).tolist(), [0, 2, -1, 1])
         self.assertIsNone(MH.leaf_clusters(Path("no_such_file.dcv")))
 
 
