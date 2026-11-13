@@ -13813,6 +13813,23 @@ static void model_node_bind(const model_t *m, unsigned node, anim_mat_t *out) {
     }
 }
 
+/* #288 (b7): a cutscene actor whose clip is world relative (a graph idle: d20 Keyes' flood_captain; a scene clip: #105) keeps its real position in the placement
+ * (cinematic_models), so the frustum, LOD, card, light and shadow read where it stands; OpenCE drops the position and facing only from the node matrix
+ * (objects.c:2785, :2833 object_compute_node_matrices; the object's own position stays). cine_world_base: that position (before OP_OFFSET), per cutscene row;
+ * cine_world_shift takes it back out of a matrix built from the row: node 0 lands in world space, the OP_OFFSET move and yaw (about the actor) on top.
+ * 128 x 12 + 16 = 1,552 B BSS. cinematic_models clears and refills the mask each frame; a placement_matrix call earlier in the frame reads last
+ * frame's rows with last frame's mask and base: the same frame's set, so self-consistent (Parity 2026-11-12). */
+static float cine_world_base[CINEMATIC_MAX_ACTORS][3];
+static uint32_t cine_world_mask[CINEMATIC_MAX_ACTORS / 32];
+
+static void cine_world_shift(const placement_t *pl, anim_mat_t *place) {
+    if (!cinema_mode || pl < placements + static_placement_count || pl >= placements + placement_count) return;   /* a row of the table only (not a copy) */
+    const size_t k = (size_t)(pl - placements) - static_placement_count;
+    if (k >= CINEMATIC_MAX_ACTORS || !(cine_world_mask[k >> 5] >> (k & 31) & 1u)) return;
+    const shz_vec3_t b = shz_mat3x3_transform_vec3((const shz_mat3x3_t *)place->elem, shz_vec3_deref(cine_world_base[k]));   /* the axes (scale in) times the base */
+    place->elem[9] -= b.x; place->elem[10] -= b.y; place->elem[11] -= b.z;
+}
+
 /* A placement's model -> world matrix (row-major r, scale, position) as anim_mat_t. */
 static void placement_matrix(const placement_t *pl, anim_mat_t *place) {
     float *e = place->elem;
@@ -13829,6 +13846,7 @@ static void placement_matrix(const placement_t *pl, anim_mat_t *place) {
         e[k * 3 + 2] = pl->r[6 + k] * pl->scale;
     }
     e[9] = pl->pos[0]; e[10] = pl->pos[1]; e[11] = pl->pos[2];
+    cine_world_shift(pl, place);   /* #288: a world relative cutscene row */
 }
 
 /* CHEST MOTION (src/secondary_motion.h; DEPARTURE, the user's request 2026-10-22, kill switch CORTANA_JIGGLE): the chest spring of a Cortana placement.
@@ -41237,6 +41255,7 @@ static int cinematic_mount(const cinematic_frame_t *frame,unsigned i,uint8_t sta
             shz_mat3x3_transpose((const shz_mat3x3_t *)parent->r,place_axes);
             shz_mat3x3_scale(place_axes,place_axes,parent->scale);
             memcpy(place.elem+9,parent->pos,12);
+            cine_world_shift(parent,&place);   /* #288: a world relative parent */
             anim_mat_identity(&node_world);
             if(node>=0) {
                 if(node>=m->nodes) {
@@ -41292,6 +41311,7 @@ static int cinematic_focus(const cinematic_frame_t *frame,float out[3]) {
     shz_mat3x3_transpose((const shz_mat3x3_t *)p->r,axes);
     shz_mat3x3_scale(axes,axes,p->scale>0.0f?p->scale:1.0f);
     memcpy(place.elem+9,p->pos,12);
+    cine_world_shift(p,&place);   /* #288 */
     anim_mat_identity(&node_world);
     if(m->nodes>0) {
         const uint8_t *n=m->data+m->off[0];
@@ -41396,6 +41416,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
     placement_count=static_placement_count;
     cine_shake_tick=frame->elapsed>0.0f?(uint32_t)(frame->elapsed*30.0f):0u;
     cine_lifepod_scene=0;   /* shadow.h shadow_actor_t.lifepod_scene: set below by any lifepod actor of the scene */
+    memset(cine_world_mask,0,sizeof(cine_world_mask));   /* #288: set below per world relative row */
     for(uint32_t i=0;i<frame->actor_count;i++) {
         const cinematic_actor_t *a=&frame->actors[i];unsigned model=model_count;
         for(unsigned j=0;j<model_count;j++) if(models[j].tag==a->model_tag) { model=j;break; }
@@ -41472,8 +41493,9 @@ static int cinematic_models(const cinematic_frame_t *frame) {
         }
         if((p->cinema_anim && a->animation_world) ||   /* #105 (c20 extraction grab index, c10 x50, d20): a world relative clip (OpenCE objects.c:2785 / :2833): node 0 is in world space, the object's position and facing are not applied */
            (!p->cinema_anim && p->anim.anim>=0 && models[model].graph && anim_world_relative(&models[model].graph->set,p->anim.anim))) {   /* #288: the same for a graph idle (d20 captain: Keyes' flood_captain idle) */
-            p->pos[0]=p->pos[1]=p->pos[2]=0.0f;
-            rotation(a->offset[3],0.0f,0.0f,p->r);
+            const size_t k=(size_t)(p-placements)-static_placement_count;   /* #288: the position stays (cull, LOD, light, shadow); cine_world_shift drops it from the matrix */
+            if(k<CINEMATIC_MAX_ACTORS) { memcpy(cine_world_base[k],p->pos,12);cine_world_mask[k>>5]|=1u<<(k&31); }
+            rotation(a->offset[3],0.0f,0.0f,p->r);   /* the facing is not applied either; the OP_OFFSET yaw turns it about where it stands */
         }
         /* dce-map-editor OP_OFFSET (Dreamcast departure): after the floor snap and the static-prop match above, both of which
          * compare the unmoved position; cinematic_mount below carries every child of this actor with the offset pose */
@@ -41509,6 +41531,7 @@ static int cinematic_actor_marker(const cinematic_frame_t *frame,uint32_t object
     shz_mat3x3_transpose((const shz_mat3x3_t *)parent->r,place_axes);
     shz_mat3x3_scale(place_axes,place_axes,parent->scale>0.0f?parent->scale:1.0f);
     memcpy(place.elem+9,parent->pos,12);
+    cine_world_shift(parent,&place);   /* #288 */
     anim_mat_identity(&node_world);
     if(node>=0) {
         anim_mat_t bind[ANIM_MAX_NODES];
