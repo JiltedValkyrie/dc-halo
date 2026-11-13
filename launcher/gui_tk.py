@@ -572,7 +572,7 @@ class TkView:
                 b.bind("<Button-1>", lambda e: cmd())
             return b
         step("-", lambda: c.set_threads(m["use"] - 1), m["can_dec"]).pack(side="left")
-        self._label(row, f"Use {m['use']} of {m['of']}", bg=PAL["PAGE"]).pack(side="left", padx=px(12))
+        self._label(row, f"Build uses {m['use']} of {m['of']} cores", bg=PAL["PAGE"]).pack(side="left", padx=px(12))
         step("+", lambda: c.set_threads(m["use"] + 1), m["can_inc"]).pack(side="left")
         self._label(f, m["recommend_text"], font="small", fg="ACC").place(x=px(GUTTER), y=px(y + 56))
         self._label(f, m["hint"], font="small", fg="SEC").place(x=px(GUTTER), y=px(y + 72))

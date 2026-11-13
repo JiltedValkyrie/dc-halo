@@ -69,6 +69,20 @@ $h2maps = Join-Path $root "tools\assets\h2_maps.py"
 if ($DryRun) { Write-Host "[dry run] <Windows Python> $h2prep --prepare-map"; Write-Host "[dry run] <Windows Python> $h2maps"; Write-Host "[dry run] <Windows Python> $h2prep --no-preview --out build\cortana_check.dcactor (must equal the tracked package)" }
 else {
     $py = Find-WindowsPython
+    # #313: what a fresh clone lacks from outside the repo (tools/fresh_deps.py: SH4ZAM at its pin, Invader definitions, the OpenCE pinned commit for the
+    # multiplayer directory) is cloned / fetched here, or the build stops now with one line, never after the long compile.
+    # #314: the Cores number (BAKE_RESERVE_THREADS, launcher Build page) is the most logical cores the whole build uses: this process is pinned to the first
+    # <budget> cores, so every child (Python, bash, make, the compilers, ffmpeg, mkdcdisc) inherits the mask; the libraries' pools get the same cap.
+    $capText = (& $py (Join-Path $root "tools\assets\bake_limits.py") budget)
+    if ($LASTEXITCODE -eq 0 -and "$capText".Trim() -match '^\d+$') {
+        $cap = [int]"$capText".Trim(); $logical = [Environment]::ProcessorCount
+        if ($cap -lt $logical -and $logical -le 64) { [System.Diagnostics.Process]::GetCurrentProcess().ProcessorAffinity = [IntPtr][long]((([uint64]1) -shl $cap) - 1) }
+        foreach ($v in "NUMBA_NUM_THREADS", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS") { $have = [int](Get-Item "env:$v" -ErrorAction SilentlyContinue).Value; if (-not $have -or $have -gt $cap) { Set-Item "env:$v" "$cap" } }
+        Write-Host "Cores: this build uses at most $cap of $logical logical cores"
+    }
+    & $py (Join-Path $root "tools\fresh_deps.py") --ensure --content $Content
+    if ($LASTEXITCODE -ne 0) { throw "A dependency the build needs is missing (the line above says which and how to fix it)" }
+    if (-not $env:OPENCE_SOURCE) { $env:OPENCE_SOURCE = Join-Path $root "third_party\OpenCE" }   # after the clone: mk/directory.mk reads it; a developer's own checkout in config.local wins
     # Numba makes the asset bake several times faster with byte-identical output (the bake scripts use it when present, NumPy otherwise).
     # Fetch it when it is missing; a failed install only costs speed, never the build.
     & $py -c "import numba" 2>$null
