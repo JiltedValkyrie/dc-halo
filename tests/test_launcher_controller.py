@@ -69,7 +69,7 @@ def make_logic(**over):
         ROOT=HERE, KEYS={"HALO_XISO": "", "EMU": "", "DC_OUT": "", "PLAY_MODE": ""}, EMU_CHOICES=("", "flycast", "demul", "ask"), MODES=("emulator", "gdemu"),
         MODE_NAMES={"emulator": "Emulator", "gdemu": "GDemu"}, CONTENTS=("campaign",), CONTENT_NAMES={"campaign": "Campaign"}, FILE_KEYS={"FLYCAST_EXE"},
         EMULATORS=("flycast", "demul"), STOPPED=130, UPDATE_KEYS=("UPDATE_CHECK", "UPDATE_LAST"), __file__=str(HERE / "launcher.py"),
-        load_file=lambda: dict(disk), load=lambda: dict(disk), guess=lambda cfg: {"DC_OUT": "out"}, bake_effort=lambda cfg: "fast",
+        load_file=lambda: dict(disk), load=lambda: dict(disk), guess=lambda cfg: {"DC_OUT": "out"},
         flycast_console_on=lambda cfg: cfg.get("FLYCAST_CONSOLE") == "1", built_image=lambda cfg: Path("out/halo.cdi"), update_choice=lambda cfg: None,
         gui_config_to_save=lambda file_cfg, now, image, built, edited: {**file_cfg, "edited": ",".join(sorted(edited)), "DC_IMAGE": image},
         save=lambda c: (saved.append(dict(c)), disk.update(c)),
@@ -111,7 +111,7 @@ class StartUp(unittest.TestCase):
         self.assertEqual(c.values["HALO_XISO"], "ce.iso")
         self.assertEqual(c.values["DC_OUT"], "out")           # a guess fills only an empty key
         self.assertEqual(c.values["EMU"], "")
-        self.assertEqual(c.effort, "fast")
+        self.assertFalse(hasattr(c, "effort"))   # #316: no bake-effort choice, the Cores setting is the only throttle
         self.assertEqual(c.image, str(Path("out/halo.cdi")))
         self.assertFalse(c.console)
 
@@ -138,12 +138,12 @@ class Settings(unittest.TestCase):
         c, ui, L = make()
         c.set_value("EMU", "flycast")
         c.console = True
-        c.effort = "slow"
         L.disk["UPDATE_LAST"] = "5"
         c.grab()
         saved = L.saved[-1]
         self.assertEqual(saved["edited"], "EMU")
-        self.assertEqual((saved["BAKE_EFFORT"], saved["FLYCAST_CONSOLE"], saved["UPDATE_LAST"]), ("slow", "1", "5"))
+        self.assertEqual((saved["FLYCAST_CONSOLE"], saved["UPDATE_LAST"]), ("1", "5"))
+        self.assertNotIn("BAKE_EFFORT", saved)
         c.grab()
         self.assertEqual(L.saved[-1]["edited"], "")   # saved values are no longer "edited"
 
@@ -154,12 +154,12 @@ class Settings(unittest.TestCase):
         self.assertTrue(L.saved)
         self.assertTrue(ui.names("refresh"))
 
-    def test_current_ignores_empty_fields_and_adds_effort(self):
+    def test_current_ignores_empty_fields(self):
         c, ui, L = make()
         c.values["HALO_XISO"] = " "
         cur = c.current()
         self.assertEqual(cur["HALO_XISO"], "ce.iso")
-        self.assertEqual(cur["BAKE_EFFORT"], "fast")
+        self.assertNotIn("BAKE_EFFORT", cur)
 
     def test_pick_fills_the_field_only_when_not_cancelled(self):
         c, ui, L = make()

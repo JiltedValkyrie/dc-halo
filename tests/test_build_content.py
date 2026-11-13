@@ -42,7 +42,7 @@ class LauncherProfiles(unittest.TestCase):
             self.assertEqual(launcher.build_content(cfg(mode, "nonsense")), "campaign")
         steps = launcher.build_steps(cfg("emulator"))
         self.assertEqual(len(steps), 5)
-        self.assertEqual(steps[4][1], PS + ["-File", str(ROOT / "tools" / "build-game.ps1"), "-BakeEffort", steps[4][1][-1]])
+        self.assertEqual(steps[4][1], PS + ["-File", str(ROOT / "tools" / "build-game.ps1")])   # #316: no -BakeEffort, build-game.ps1 bakes every map at once
         self.assertNotIn("-Content", steps[4][1])   # the campaign build's command line is the old one
 
     def test_nine_combinations(self):
@@ -57,9 +57,10 @@ class LauncherProfiles(unittest.TestCase):
                 mp = [s for s in steps if s[0].startswith("Bake multiplayer")]
                 full = content == "both" and mode != "gdrom"   # F15.exec: ONE single image of both halves (build-game.ps1 -Content both)
                 if full:
-                    self.assertEqual(labels[4:], ["Bake both halves, compile the game and write the disc image"], mode)
-                    self.assertEqual(steps[4][1], PS + ["-File", script, "-Content", "both", "-BakeEffort", steps[4][1][-1]])
-                    self.assertEqual([i.name for i in images], ["halo-dce-v*-b*-full-mp*-PARITYTEST.cdi"], mode)
+                    self.assertEqual(labels[4:], ["Check the tree and note what the bake must not change", "Bake both halves", "Check the bake",
+                                                  "Compile the game and write the disc image"], mode)   # #316: the release path (tests/test_release_build.py)
+                    self.assertEqual(steps[5][1], PS + ["-File", script, "-Content", "both", "-BakeOnly"])
+                    self.assertEqual([i.name for i in images], ["halo-dce-v*-b*-full-mp*.cdi"], mode)   # the TESTER name, no -PARITYTEST
                     continue
                 self.assertEqual(camp, content in ("campaign", "both"), (mode, content))
                 self.assertEqual(len(mp), int(content in ("multiplayer", "both")), (mode, content))
