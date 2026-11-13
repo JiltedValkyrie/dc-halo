@@ -18,13 +18,29 @@ import math
 CAMERA = 2
 FOCUS = 27
 LOOK_LIMIT_DEG = 5.0   # the look direction may move this much before it is "not the same shot" (Lead 2026-11-12; to tune)
-# Camera-critical scenes: keep as framed. Scholar's list was GitHub issue numbers; from their titles (Lead 2026-11-12): #147 = the d20 captain cutscene (d20 x20, keyes_flood, Keyes) and
-# #144 = c40 x10 (the insertion, the Chief turns). The other ids (d20 outro #148 / #184, d40 x70 #151) are not known as scene ids yet: Scholar extends this list when she has them.
-CAMERA_CRITICAL = {"d20": ("x20",), "c40": ("x10",)}
+# Camera-critical scenes: keep as framed. Scholar's CRITICAL table (docs/archive/campaign/CAMERA_CRITICAL.md, #319), written with the EDITOR's scene ids: the map's cinematic scenes in
+# table order, the first three are x10 / x20 / x30 (tools/mapeditor/formats.py EDITOR_SCENES), checked against the baked catalog 2026-11-13:
+#   a10 x10 / x20 / x30 (+ x20_handover, compiled, not edited)   a50 rescue = x20          c10 x50 = x10, extraction = x20     c20 insertion = x10    c40 insertion = x10 (#144)
+#   d20 insertion = x10, captain = x20 (#147, cutscene_captain)  d40 x70 = x10, x70_legendary = x20, insertion = x30 (the "d40 x30" of the open list), bridge and lose (slots 4 / 5, not edited)
+# The bake names a scene by its table name (captain, insertion, ...), the editor by its slot (x20): is_critical() accepts either.
+CAMERA_CRITICAL = {"a10": ("x10", "x20", "x30", "x20_handover"), "a50": ("x20",), "c10": ("x10", "x20"), "c20": ("x10",), "c40": ("x10",), "d20": ("x10", "x20"),
+                   "d40": ("x10", "x20", "x30", "bridge", "lose")}
+EDITOR_SLOTS = ("x10", "x20", "x30")
+
+
+def scene_slot(map_name, scene):
+    """The editor id (x10 / x20 / x30) of a bake scene name on a map (captain on d20 = x20), or the name itself when it has none."""
+    try:
+        import campaign_maps
+        names = [row[0] for row in campaign_maps.cinematic_scenes(campaign_maps.load(str(map_name)))]
+    except (ImportError, ValueError, KeyError, AttributeError, OSError):
+        return scene
+    return EDITOR_SLOTS[names.index(scene)] if scene in names and names.index(scene) < len(EDITOR_SLOTS) else scene
 
 
 def is_critical(map_name, scene) -> bool:
-    return scene in CAMERA_CRITICAL.get(str(map_name or ""), ())
+    listed = CAMERA_CRITICAL.get(str(map_name or ""), ())
+    return scene in listed or (bool(listed) and scene_slot(map_name, scene) in listed)
 
 
 def forward_vector(yaw_deg, pitch_deg, roll_deg):

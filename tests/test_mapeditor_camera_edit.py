@@ -114,9 +114,9 @@ class ShotRule(unittest.TestCase):
         check = CE.shot_check(degrees(), degrees(), [], critical=True)
         self.assertFalse(check.same_shot)
         self.assertIn("camera-critical", check.reasons[0])
-        self.assertEqual(CE.CAMERA_CRITICAL, {"d20": ("x20",), "c40": ("x10",)})                       # exactly the two scenes Scholar's issue titles confirm (the bake's list: camera_overrides)
-        self.assertTrue(CE.is_critical("d20", "x20") and CE.is_critical("c40", "x10"))
-        self.assertFalse(CE.is_critical("d20", "x10") or CE.is_critical("d20", "x30") or CE.is_critical("c40", "x20") or CE.is_critical("d40", "x30") or CE.is_critical("a10", "x10") or CE.is_critical(None, "x20"))
+        self.assertIs(CE.CAMERA_CRITICAL, CE.CO.CAMERA_CRITICAL)                                        # Scholar's CRITICAL table, the bake's list (camera_overrides)
+        self.assertTrue(CE.is_critical("d20", "x20") and CE.is_critical("c40", "x10") and CE.is_critical("d40", "x30") and CE.is_critical("a10", "x10") and CE.is_critical("a50", "x20"))
+        self.assertFalse(CE.is_critical("d20", "x30") or CE.is_critical("c40", "x20") or CE.is_critical("a50", "x10") or CE.is_critical("b30", "x10") or CE.is_critical(None, "x20"))
 
 
 class CamTimeline(TS.FakeTimeline):
@@ -154,6 +154,7 @@ class StateApi(TS.StateCase):
         self.state = S.EditorState(self.catalog, ctx=ctx, clock=lambda: self.clock[0])
         self.state.set_scene("cutscene:x10")
         self.state.camera_subjects = lambda tick: []          # the shot has no framed subject unless a test says so
+        self.state.camera_map_id = lambda: "fake"             # the fake x10 is on no map's camera-critical list (a10 x10 is, Scholar's table); the real maps are tested below
 
     def rows(self):
         return self.state.profile.get("cameras", [])
@@ -224,6 +225,16 @@ class StateApi(TS.StateCase):
         s.edit_camera_key(2, {"duration": 700.0})                                                    # a move that the key at 400 cuts short
         self.assertEqual(s.camera_key_frames(2).cut_short_by, 400)
         self.assertEqual(s.camera_key_frames(2).end_tick, min(45 + 700, s.ticks))
+
+    def test_326_the_same_edit_waits_for_lead_on_a_critical_scene_of_the_real_map(self):
+        """The camera-critical table reaches the state: a10 x10 (the Autumn reveal) is on Scholar's CRITICAL list, so even a harmless edit there waits for Lead."""
+        s = self.state
+        s.camera_map_id = lambda: "b30"                        # b30 is on the SAFE list: the harmless edit does not wait
+        s.edit_camera_key(2, {"yaw": 29.0})
+        self.assertFalse(self.rows()[0].get("needs_lead"))
+        s.camera_map_id = lambda: "a10"                        # a10 x10: the same kind of edit waits
+        s.edit_camera_key(2, {"yaw": 29.5})
+        self.assertTrue(self.rows()[0]["needs_lead"])
 
     def test_a_subject_leaving_the_frame_comes_from_the_alive_actors(self):
         s = self.state
@@ -369,6 +380,11 @@ class RealEdit(unittest.TestCase):
         st = self.state("x10")
         v = next(x for x in st.camera_views() if x.tick == 530)
         before = self.cost(st, v)
+        waits = st.edit_camera_key(v.index, {"eye": self.lowered(v)})
+        self.assertFalse(waits.same_shot)                                                   # d20 x10 (the insertion) is on Scholar's CRITICAL table (#326): even this edit waits for Lead
+        self.assertIn("camera-critical", waits.reasons[0])
+        st.undo()
+        st.camera_map_id = lambda: "b40"                                                  # the shot rule and the cost below are measured as if the scene were not on the list
         check = st.edit_camera_key(v.index, {"eye": self.lowered(v)})
         self.assertTrue(check.same_shot, check.reasons)
         after_view = next(x for x in st.camera_views() if x.index == v.index)
