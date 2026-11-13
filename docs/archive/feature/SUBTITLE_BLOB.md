@@ -1,6 +1,6 @@
 # DCSB: the baked subtitle blob (prototype format, Junior, 2026-11-13, revised the same day)
 
-Written for: Senior (the draw note reads this), Parity (review). Text only, nothing from MCC in the repository: the bake that fills a blob lives in the sister repo and works from the player's own install; this repository holds the format and a writer / reader tested with made-up text.
+Written for: Senior (the draw note reads this), Parity (review). Text only, no translation text in the repository: the bake that fills a blob is a separate localisation step; this repository holds the format and a writer / reader tested with made-up text.
 
 **DEPARTURE (adds a reader OpenCE lacks).** OpenCE: `sound_definitions.h:91` `subtitle_data` is a field of the sound tag only, there is no reader of it in OpenCE (the Xbox game has no subtitles). The port adds one: a lookup of a text by the dialogue permutation that starts, drawn on screen. Gameplay, sound and AI are untouched; the lookup runs when a dialogue permutation starts (dialogue.c), never per frame.
 
@@ -23,7 +23,7 @@ pool        : NUL terminated strings in the language's single byte code page (La
 
 Little endian. `perm` is a RANK by PAK OFFSET, not the tag's own permutation index: `build_dialogue.py build_index` sorts the entries by (tag, pak offset) and `src/dialogue.c` picks `entries[first + pick]` in that order, so the rank is the position in that sort; a permutation the converter skipped (no data, another compression) has no entry, so the ranks are dense. `subtitle_blob.perm_order` computes it from each row's dialog pak `offset` (the audio manifest of the same build); the permutation's index in the tag is never the key.
 
-`tools/assets/subtitle_blob.py`: `pack` / `unpack` / `lookup` (the reference of the game's bsearch, a tool: it does not check what the C reader must) / `select_ties` / `perm_order` / `file_name`. Characters the code page lacks are folded (curly quotes, dashes, the ellipsis, full width letters; U+E900, MCC's speaker separator, is dropped); anything else stops the bake with the character named. `unpack` raises `SubtitleError` for a damaged blob, a code page error included.
+`tools/assets/subtitle_blob.py`: `pack` / `unpack` / `lookup` (the reference of the game's bsearch, a tool: it does not check what the C reader must) / `select_ties` / `perm_order` / `file_name`. Characters the code page lacks are folded (curly quotes, dashes, the ellipsis, full width letters; U+E900, the source's speaker separator, is dropped); anything else stops the bake with the character named. `unpack` raises `SubtitleError` for a damaged blob, a code page error included.
 
 C side, for the draw note:
 
