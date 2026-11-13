@@ -95,7 +95,7 @@ def git(args, run=subprocess.run):
 
 
 def has_commit(source, revision, run=subprocess.run):
-    return git(["-c", f"safe.directory={Path(source).as_posix()}", "-C", str(source), "cat-file", "-e", revision + "^{commit}"], run).returncode == 0
+    return git(["-c", f"safe.directory={Path(source).as_posix()}", "-C", str(source), "cat-file", "-e", revision + "^0"], run).returncode == 0   # ^0 peels to the commit like ^{commit}; MSYS2's git (make's PATH) is a Cygwin program and its runtime brace-expands ^{commit} to ^commit: 'lacks pinned commit' with the pin held (#313)
 
 
 def problems(content="campaign", run=subprocess.run, failed=None):

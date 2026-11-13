@@ -65,7 +65,7 @@ def pinned_opence(revision=PIN):
     git = ["git", "-c", "safe.directory=*", "-C", value]
     try:
         root = subprocess.run(git + ["rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=30)
-        held = subprocess.run(git + ["cat-file", "-e", revision + "^{commit}"], capture_output=True, timeout=30)
+        held = subprocess.run(git + ["cat-file", "-e", revision + "^0"], capture_output=True, timeout=30)   # ^{commit}: brace-expanded by MSYS2 git (#313)
     except (OSError, subprocess.SubprocessError):
         return None
     if root.returncode or held.returncode:

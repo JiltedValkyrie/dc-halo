@@ -206,6 +206,28 @@ class Dependencies(Tree):
         self.assertIn("does not exist", left[0][1])
 
 
+class PinRevisionForm(unittest.TestCase):
+    """#313 (Lead, 2026-11-13): make disc with no build/directory-deps said 'OpenCE checkout lacks pinned commit' with the pin held. make's PATH (MINGW64 + KOS
+    environ) finds MSYS2's /usr/bin/git, a Cygwin program: its runtime brace-expands a Windows command line, so ^{commit} reached git as ^commit. ^0 has no brace."""
+    FILES = ("tools/fresh_deps.py", "tools/net/prepare_directory_tls.py", "tools/net/prepare_directory_crypto.py", "tests/opence_path.py")
+
+    def test_no_brace_revision_is_passed_to_git(self):
+        for rel in self.FILES:
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertEqual(re.findall(r"""['"]\^\{""", text), [], rel)   # a string starting ^{ (comments may name the old form)
+            self.assertRegex(text, r"""['"]\^0['"]""", rel)
+
+    @unittest.skipUnless(sys.platform == "win32" and Path(os.environ.get("MSYS2_ROOT", "C:/msys64"), "usr/bin/git.exe").is_file(), "MSYS2 git only on Windows")
+    def test_msys_git_finds_a_held_commit(self):
+        msys_git = str(Path(os.environ.get("MSYS2_ROOT", "C:/msys64"), "usr/bin/git.exe"))
+        head = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True, creationflags=0x08000000).stdout.strip()
+        run = lambda argv, **kw: subprocess.run([msys_git, *argv[1:]], creationflags=0x08000000, **kw)
+        self.assertTrue(fd.has_commit(ROOT, head, run))
+        self.assertFalse(fd.has_commit(ROOT, "0" * 40, run))
+        braced = run(["git", "-c", f"safe.directory={ROOT.as_posix()}", "-C", str(ROOT), "cat-file", "-e", head + "^{commit}"], capture_output=True)
+        self.assertNotEqual(braced.returncode, 0)   # the old form: fails though the commit is held (if this ever passes, MSYS2 stopped expanding braces)
+
+
 class Wiring(unittest.TestCase):
     def test_build_game_runs_it_before_the_first_long_step(self):
         ps = (ROOT / "tools" / "build-game.ps1").read_text(encoding="utf-8")
