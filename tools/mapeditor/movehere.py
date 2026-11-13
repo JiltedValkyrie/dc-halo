@@ -91,13 +91,16 @@ def leaf_clusters(dcv_path):
     try:
         data = Path(dcv_path).read_bytes()
         magic, count, words = struct.unpack_from("<4sII", data, 0)
-        if magic != b"DCPV":
+        if magic != b"DCPV" or count > 256 or words != (count + 31) // 32:     # level.c: the whole PVS (and so the table after it) is dropped on a bad header
             return None
         off = 12 + count * words * 4
         tag, leaves = struct.unpack_from("<4sI", data, off)
         if tag != b"DCLF" or not 0 < leaves <= 65536:
             return None
-        return np.frombuffer(data, "<i2", leaves, off + 8)
+        table = np.frombuffer(data, "<i2", leaves, off + 8)
+        if len(table) != leaves or (table < -1).any() or (table >= count).any():   # level.c: an entry outside -1 .. cluster count discards the table (cluster_at then tests the boxes)
+            return None
+        return table
     except (OSError, struct.error, ValueError):
         return None
 
