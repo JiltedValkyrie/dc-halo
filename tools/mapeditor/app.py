@@ -5874,10 +5874,25 @@ def check_install(workspace=None, map_id=None) -> int:
     return code
 
 
+def install_quiet_children() -> bool:
+    """#322: the editor runs under pythonw (no console), so every console program a Bake card starts (python bake workers, git, the launcher's helpers) would flash a terminal
+    window and take the focus. tools/quiet_proc.py install() makes every child start with CREATE_NO_WINDOW (nothing when a console exists, e.g. a terminal run). Loaded by path
+    like the launcher does. True when it patched Popen now."""
+    import importlib.util
+    path = ROOT / "tools" / "quiet_proc.py"
+    if not path.is_file():
+        return False
+    spec = importlib.util.spec_from_file_location("dce_quiet_proc", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return bool(module.install())
+
+
 def main(argv=None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     if args.check:
         return check_install(args.workspace, args.map)
+    install_quiet_children()   # before any Bake card or helper child exists
     from .catalog import Catalog
     if hasattr(QtCore.Qt, "HighDpiScaleFactorRoundingPolicy"):
         QApplication.setHighDpiScaleFactorRoundingPolicy(QtCore.Qt.HighDpiScaleFactorRoundingPolicy.PassThrough)
