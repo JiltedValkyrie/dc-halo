@@ -1501,7 +1501,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
     lang_snprintf(arena_row, sizeof(arena_row), "%s  %u m", arena_value, (unsigned)barrier_m[arena]);   /* section 7 (Gouache): ARENA  PURGATORY  55 m */
     list_row(p, 1, "ARENA", arena_row, m->ff_row == 1);
     const unsigned diff = ffd_level_from_flags(m->ff_table.flags);   /* DIFFICULTY (src/firefight_difficulty.h): the HALOFIRE flags, NORMAL by default */
-    char diff_value[16], diff_note[400];
+    char diff_value[24], diff_note[400];   /* PT-BR / RU: "< %s >" of the hardest name, 15 */
     lang_snprintf(diff_value, sizeof(diff_value), "< %s >", ff_diff_names[diff]);
     list_row(p, MENU_FF_ROW_DIFF, "DIFFICULTY", diff_value, m->ff_row == MENU_FF_ROW_DIFF);
     lang_snprintf(rate_value, sizeof(rate_value), "< %s >", rates[rate]);
@@ -2267,7 +2267,7 @@ static void page_mp(page_t *p, const menu_t *m) {
     const char *offered_names[MENU_MP_TYPES];   /* only the types whose art draws (mp_type_offered) */
     int offered_n = 0, offered_at = 0;
     for (int t = 0; t < MENU_MP_TYPES; t++) if (mp_type_offered(t)) { if (t == type) offered_at = offered_n; offered_names[offered_n++] = types[t]; }
-    char type_value[24], map_value[24], bots_value[16], team_value[12], score_value[12], skill_value[16], note[128];
+    char type_value[24], map_value[24], bots_value[16], team_value[24], score_value[24], skill_value[24], note[128];   /* PT-BR / RU: "< VERMELHO >" 12, the hardest skill 15 (the PT-BR / RU table lengths) */
     lang_snprintf(type_value, sizeof(type_value), "< %s >", types[type]);
     lang_snprintf(map_value, sizeof(map_value), "< %s >", map_names[map]);
     lang_snprintf(bots_value, sizeof(bots_value), locked ? "%d" : "< %d >", bots);
@@ -2620,7 +2620,7 @@ static const char *contract_refusal(const menu_t *m, unsigned n, char *buf, size
 }
 static void page_op_story(page_t *p, const menu_t *m, int contracts) {
     const unsigned next = opc_next(m->op.chain);
-    char refusal[64], best[48], brief[240], ledger[128], count[16], nextv[16];
+    char refusal[64], best[48], brief[240], ledger[128], count[16], nextv[24];   /* nextv: "ALL CLEARED" in PT-BR is 14 */
     lang_snprintf(count, sizeof(count), "%u OF %u", opc_cleared_count(m->op.chain), (unsigned)OPC_CONTRACTS);
     if (next) lang_snprintf(nextv, sizeof(nextv), "%u", next); else lang_snprintf(nextv, sizeof(nextv), "ALL CLEARED");
     card_t c = { 0 };
@@ -3226,7 +3226,7 @@ static void page_op_base(page_t *p, const menu_t *m) {
     begin(p, "BASE", 0, 0);
     list_rows(p, items, BASE_ROWS, row);
     static const char *const messages[6] = { "", "BOUGHT.", "NOT ENOUGH SUPPLY.", "ALREADY AT THE TOP LEVEL.", "CLEAR CONTRACT 5, THE RUBBLE, TO OPEN THE BASE.", "BUY THE SHOOTING RANGE FIRST." };
-    char value[48], note[300], status[64];
+    char value[48], note[300], status[96];   /* status: the supply count and a message, PT-BR 75 (the PT-BR / RU table lengths) */
     card_t c = { 0 };
     const char *pick_names[4];
     const int msg = open ? m->base_msg % 6 : 0;   /* closed: the count alone (the message would repeat the note) */
@@ -3308,7 +3308,7 @@ static void page_ff_scores(page_t *p, const menu_t *m) {
     static const char *const sides[MENU_FF_SIDES] = { "FLOOD", "COVENANT", "QUARANTINE" };
     const ffr_table_t *t = &m->ff_table;
     begin(p, "HIGH SCORES", 0, 0);
-    char label[FFR_MAX][16], value[FFR_MAX][24];
+    char label[FFR_MAX][24], value[FFR_MAX][24];   /* label: "NO RUNS YET" in RU is 15 */
     const int rows = t->count ? t->count : 1;
     list_item_t items[FFR_MAX];
     for (int i = 0; i < rows; i++) {
