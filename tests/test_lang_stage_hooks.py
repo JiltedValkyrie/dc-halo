@@ -1,4 +1,4 @@
-"""The PT-BR menu table of the player's own MCC install (sister repo, tools/assets/export_lang_mcc.py: assets_build/lang_pt.bin) reaches the disc root and sits in load order (F-LANG-TABLE, src/lang.c
+"""The PT-BR menu table a localisation step bakes (assets_build/lang_pt.bin) reaches the disc root and sits in load order (F-LANG-TABLE, src/lang.c
 lang_files[LANG_PT_BR] = /cd/lang_pt.bin). Inert without the file; a committed src/lang_pt.json (a human translation) wins."""
 import json
 import sys
@@ -53,8 +53,8 @@ class Hooks(unittest.TestCase):
 
     def test_a_committed_translation_wins(self):
         with tempfile.TemporaryDirectory() as tmp:
-            disc = self.stage(tmp, built=b"MCC-made-up", committed=True)
-            self.assertNotEqual((disc / "lang_pt.bin").read_bytes(), b"MCC-made-up")   # the stage baked src/lang_pt.json, the MCC table was not copied over it
+            disc = self.stage(tmp, built=b"baked-made-up", committed=True)
+            self.assertNotEqual((disc / "lang_pt.bin").read_bytes(), b"baked-made-up")   # the stage baked src/lang_pt.json, the baked table was not copied over it
 
 
 if __name__ == "__main__":

@@ -1,5 +1,5 @@
 """The three places the subtitle blobs (F-SUBTITLES-DCSB, tools/assets/subtitle_blob.py file_name: subtitles_en.bin, subtitles_pt_br.bin) have to be named so a baked file reaches the disc,
-sits in load order and is checked against its build. The files exist only after the sister repo's 'subtitles' step (the player's own MCC install): without them every tuple below is inert."""
+sits in load order and is checked against its build. The files exist only after the separate 'subtitles' localisation step: without them every tuple below is inert."""
 import sys
 import tempfile
 import unittest
@@ -47,7 +47,7 @@ class Hooks(unittest.TestCase):
             self.assertIn(n, vbi.STAGED_SAME)
 
     def test_nothing_changes_without_the_files(self):
-        """A missing file is skipped by the stage loops (an exists() test) and by the verify (src.is_file()): the build of a player without MCC is as before."""
+        """A missing file is skipped by the stage loops (an exists() test) and by the verify (src.is_file()): a build without those files is as before."""
         text = (ROOT / "tools" / "verify_build_inputs.py").read_text(encoding="utf-8")
         self.assertIn("if src.is_file() and not dst.is_file():", text)
         self.assertIn("if (src / f).exists():", (ROOT / "tools" / "assets" / "build_map.py").read_text(encoding="utf-8"))

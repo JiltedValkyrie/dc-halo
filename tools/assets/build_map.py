@@ -584,7 +584,7 @@ def strip_sbsp(data):
     return b"DCTG" + struct.pack("<I", len(keep)) + bytes(table) + b"\0" * (at - head) + bytes(body)
 
 
-SUBTITLE_FILES = ("subtitles_en.bin", "subtitles_pt_br.bin", "subtitles_ru.bin")   # F-SUBTITLES-DCSB (tools/assets/subtitle_blob.py file_name): baked from the player's own MCC install by the sister repo's 'subtitles' step; absent without it, so nothing is staged (the copy loops skip a missing file)
+SUBTITLE_FILES = ("subtitles_en.bin", "subtitles_pt_br.bin", "subtitles_ru.bin")   # F-SUBTITLES-DCSB (tools/assets/subtitle_blob.py file_name): baked by the separate 'subtitles' localisation step; absent without it, so nothing is staged (the copy loops skip a missing file)
 
 
 def stage_map(name, disc):
@@ -638,7 +638,7 @@ def stage_map(name, disc):
     if index_rows and (name in DIALOGUE_MAPS or index_rows != b"\0\0\0\0"):   # the streamed campaign audio (a30, F4); aivox.bin and the manifest stay on the PC. A host's index emptied by discography_pack.py (c40, d40: the fight music is /cd/ffmusic now) stays off the disc
         for f in ("dialogue_index.bin", "music.bin", "dialog.bin", "cutscene.bin") if name in DIALOGUE_MAPS else ("dialogue_index.bin", "music.bin"):   # a host with only the DISCOGRAPHY arena songs (d40) has no dialog or cutscene stream: its stale PC-side files stay off the disc
             copy(src / "audio" / f, dst / "audio" / f)
-    for f in sorted(src.glob("subtitles_*.bin")):   # F-SUBTITLES: the map's lines per language (tools/assets/subtitle_blob.py, baked in the sister repo), keyed by the tags of audio/dialogue_index.bin
+    for f in sorted(src.glob("subtitles_*.bin")):   # F-SUBTITLES: the map's lines per language (tools/assets/subtitle_blob.py, baked by the separate localisation step), keyed by the tags of audio/dialogue_index.bin
         copy(f, dst / f.name)
     for f in ("cinematics.bin", "cinematic_paths.bin", "cinematic_vpaths.bin", "cinematic_anims.pak", "scripted_impostors.pak"):   # a map with baked cutscenes (build_cinematics.py); cinematics_report.json stays on the PC
         if (src / "campaign" / f).exists():
@@ -1358,7 +1358,7 @@ def stage_lang_tables(disc, ships):
         disc.mkdir(parents=True, exist_ok=True)
         (disc / f"lang_{code}.bin").write_bytes(data)
         print(f"LANG: {src.name} -> lang_{code}.bin ({len(data)} B)")
-    built = B / "lang_pt.bin"   # the PT-BR menu table the sister repo's step bakes from the player's own MCC install (export_lang_mcc.py, assets_build only); absent without it, and a committed src/lang_pt.json (a human translation, baked above) wins
+    built = B / "lang_pt.bin"   # the PT-BR menu table a localisation step bakes (assets_build only); absent without it, and a committed src/lang_pt.json (a human translation, baked above) wins
     if ships and built.is_file() and not (ROOT / "src" / "lang_pt.json").is_file():
         disc.mkdir(parents=True, exist_ok=True)
         (disc / "lang_pt.bin").write_bytes(built.read_bytes())

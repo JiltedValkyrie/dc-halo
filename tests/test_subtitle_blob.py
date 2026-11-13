@@ -1,4 +1,4 @@
-"""DCSB, the baked subtitle blob (tools/assets/subtitle_blob.py, docs/archive/feature/SUBTITLE_BLOB.md). Every text here is MADE UP: no MCC line is in the repository or in a test."""
+"""DCSB, the baked subtitle blob (tools/assets/subtitle_blob.py, docs/archive/feature/SUBTITLE_BLOB.md). Every text here is MADE UP: no real line is in the repository or in a test."""
 import struct
 import sys
 import unittest

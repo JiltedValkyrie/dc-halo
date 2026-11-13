@@ -13,7 +13,7 @@ hold * 10 ms, and draws it with the language's font, which maps by byte.
                 table, 255 none) | u16 text offset | u16 hold (10 ms; 0 = the clip's length). A line break is one LF in the text.
   pool        : NUL terminated strings in the language's single byte code page (Latin-1 for EN and PT_BR, CP1251 for RU), speaker names first; every text offset below 65,536
 
-A baked blob holds only what the player's own install gave the bake; this module knows nothing about MCC: it packs whatever rows it is given (the tests use made-up text).
+A baked blob holds only what the localisation step gave the bake; this module knows nothing about where the text came from: it packs whatever rows it is given (the tests use made-up text).
 """
 import struct
 import unicodedata
@@ -27,7 +27,7 @@ NO_SPEAKER = 255
 MAX_POOL = 65535
 MAX_PERMS = 32   # OpenCE's 32 random permutations (tools/assets/build_dialogue.py build_index)
 SELECTABLE = ("tie",)   # tie rows of the tie list; anything else (ambiguous, unsure, missing) is used only when a human approved the clip
-# typographic marks the single byte pages lack, folded to their plain form before encoding (anything else that does not encode stops the bake); U+E900 is MCC's speaker separator
+# typographic marks the single byte pages lack, folded to their plain form before encoding (anything else that does not encode stops the bake); U+E900 is the source's speaker separator
 FOLD = {"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-", "…": "...", " ": " ", "": ""}
 
 
