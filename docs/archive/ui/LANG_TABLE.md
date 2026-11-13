@@ -37,6 +37,19 @@ byte for byte the old one; no PT text, no menu row, no HUD font change yet.
 - HALOCFG byte 364 (`SETTINGS_SIZE_LANG`, size 365, one VMU block): the `lang_t` code. A shorter save, or a code with no table, reads English.
   main.c calls `lang_set(menu.language)` after `settings_load`.
 
+## Russian on the disc (H3, Lead 2026-11-13)
+
+- `LANG_RU` = 2. `lang_probe` (boot) offers a language when `/cd/lang_<code>.bin` and its menu font are on the disc (opens, reads nothing).
+- The table is in RAM only while a menu or pause page is up: `lang_set` / the title's font sync read it, `release_menu_buffers` frees it
+  before every load ("language table" owner), the pause reads it again over its own fonts and frees it on close. A read needs the file +
+  2,048 KB free (`LANG_RAM_FLOOR`); refused: English text, one line `LANG: lang_ru.bin not loaded (..)`, not asked again until the close.
+  Pause fonts refused (the Halo fonts have no Cyrillic): no table, English text.
+- The menu / pause pak follows the language (`lang_dossier_pak`): Russian `dossier_fonts_ru.pak` (by CP1251 byte), else `dossier_fonts.pak`.
+  The title swaps it when LANGUAGE changes. LANGUAGE shows only off a level (`!campaign_active`, her order 2026-11-13): no switch in game.
+- Names in themselves in both paks: Latin-1 0x80..0x85 hold Р У С К И Й (РУССКИЙ), CP1251 0x80 holds the Ê of PORTUGUÊS (`lang_name`).
+- Exo 2 at 17 / 15 / 11 px beside Saira 17 / 14 / 11: x-height equal on all rows, cap equal at 14 / 11; at 17 px the hinted cap is 13 to 12.
+- Cost: RU menu +49.6 KB (table), pak 39.2 KB (Latin 42.5); RU pause +49.6 + 39.2 KB; gameplay resident 0; VRAM 40 KB as Latin; disc +88 KB.
+
 ## SETTINGS rows (patch S, her go 2026-11-13; Lead call: hidden on an English-only disc)
 
 - `lang_offered` (a bit per `lang_t` the disc has a table for, English always) and `lang_subtitle_data` (baked subtitles on the disc) decide the

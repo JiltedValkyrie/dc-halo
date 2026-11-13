@@ -45,7 +45,8 @@ int menu_rumble_percent(int index) {
 
 static int main_mode(const menu_t *m);
 static int settings_shown(const menu_t *m, int id) {
-    if (id == SROW_LANGUAGE) return (lang_offered & ~(1u << LANG_EN)) != 0;   /* F-LANG-TABLE: only past English (Lead 11-13: a row that does nothing does not ship) */
+    if (id == SROW_LANGUAGE) return !m->campaign_active && (lang_offered & ~(1u << LANG_EN)) != 0;   /* F-LANG-TABLE: only past English (Lead 11-13: a row that does nothing does not ship);
+                                                       only off a level (her order 11-13: no switching in game; every in-level menu sets campaign_active) */
     if (id == SROW_SUBTITLES) return (lang_offered & ~(1u << LANG_EN)) != 0 || lang_subtitle_data;
     if (id == SROW_CHIEF) return (m->unlocks & (int)MENU_UNLOCK_H2_CHIEF) != 0;
     if (id == SROW_DEBUG) return menu_dev_image && main_mode(m) != 2;

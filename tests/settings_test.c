@@ -1619,13 +1619,17 @@ int main(void) {
         assert(menu_settings_rows(&a) == rows + 2 && menu_settings_row_id(&a, 0) == SROW_LANGUAGE && menu_settings_row_id(&a, 1) == SROW_SUBTITLES);
         uint64_t t = 2000;
         a.page = PAGE_SETTINGS; a.settings_row = 0;
-        menu_update(&a, 0, t += 20); menu_update(&a, INPUT_RIGHT, t += 20);   /* LANGUAGE steps to the next offered one; no table loaded: the text stays English */
-        assert(a.language == LANG_PT_BR && lang_get() == LANG_EN && menu_subtitles_on(&a));
+        menu_update(&a, 0, t += 20); menu_update(&a, INPUT_RIGHT, t += 20);   /* LANGUAGE steps to the next offered one; no table on this disc (H3: /cd unread): the text stays English */
+        assert(a.language == LANG_PT_BR && lang_get() == LANG_PT_BR && lang_hook == NULL && menu_subtitles_on(&a));
         menu_update(&a, 0, t += 20); menu_update(&a, INPUT_RIGHT, t += 20);
         assert(a.language == LANG_EN && !menu_subtitles_on(&a));             /* wraps */
         a.settings_row = 1;
         menu_update(&a, 0, t += 20); menu_update(&a, INPUT_ACCEPT, t += 20);   /* SUBTITLES flips and is stored */
         assert(a.subtitles == MENU_SUBS_ON && menu_subtitles_on(&a));
+        a.campaign_active = 1;   /* her order 11-13: in a game (the pause, the main menu over a level) SETTINGS has no LANGUAGE; SUBTITLES stays */
+        assert(menu_settings_rows(&a) == rows + 1 && menu_settings_row_id(&a, 0) == SROW_SUBTITLES);
+        a.campaign_active = 0;
+        lang_set(LANG_EN);
         lang_offered = 1u << LANG_EN; lang_subtitle_data = 0;
     }
     puts("Settings pack/unpack, clamping and rejection: PASS");

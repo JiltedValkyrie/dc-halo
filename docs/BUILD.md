@@ -410,6 +410,15 @@ Scratch:
 - Lead recycles after each commit (sessions report "scratch done: paths"). Nothing is deleted from disk.
 - The recycle script refuses ReparsePoints, tracked edits and paths in use.
 
+## Languages on the disc (F-LANG-TABLE, H3)
+
+A translation is `src/lang_<code>.json` (our own text; Russian: `src/lang_ru.json`, Gouache 2026-11-13). The disc stage bakes each one to
+`/cd/lang_<code>.bin` in its code page (`tools/lang_strings.py bake --lang`, Russian CP1251) and `tools/assets/convert_fonts.py` writes the
+Russian menu font `dossier_fonts_ru.pak` (Saira ASCII + the Cyrillic the text uses in Exo 2 Regular, third_party/exo2, OFL 1.1). The game offers
+a language only when both files are on the disc; `tools/verify_build_inputs.py` refuses a disc with `src/lang_ru.json` and either file missing.
+Russian adds about 88 KB to every disc profile (no cut: `lang_ru.bin` 50,748 B + `dossier_fonts_ru.pak` 39,150 B); the Latin pak grows 308 B
+(the Russian name's six letters).
+
 ## Logo and menu labels
 
 Edit `tools/assets/data/menu_logo_white.png`, then run `python tools/extract-menu-graphics.py --logos-only` and rebuild.

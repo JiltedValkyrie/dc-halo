@@ -41,7 +41,7 @@ class Players(unittest.TestCase):
         self.assertIn("menu_ff_players_max(m) > 1u", menu)
         self.assertIn("(now % top) + 1u", menu)
         self.assertIn("menu_ff_players_of(m, ffa_players_from_flags(m->ff_table.flags))", draw)
-        self.assertIn('"you and %u bot%s: "', draw)
+        self.assertIn('bots == 1u ? "you and %u bot: " : "you and %u bots: ", bots', draw)   # a whole phrase per count (6bb7199d, Parity: Russian agrees by number)
         self.assertIn("c.option_count = (int)top;", draw)
         self.assertIn("rate_value[12], players_note[200];", draw)   # the card reads the note after the row's block closed: function scope (tests/test_menu_scope.py checks every buffer)
         self.assertEqual(draw.count("players_note[200]"), 1)

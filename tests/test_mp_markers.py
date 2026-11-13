@@ -104,7 +104,7 @@ class Saira(unittest.TestCase):
         self.assertIn("#else" + "\n" + "#define MW_MP_SAIRA 0", w)   # the campaign ELF: mw_dossier_text unchanged
         self.assertIn("(mw_menu_page || MW_MP_SAIRA) && mw_dossier_loaded", w)
         level = read("src/level.c")
-        self.assertIn("static void pause_fonts_sync(int open) {" + "\n" + "    static int refused;" + "\n" + "    if (mp_mode) return;", level)   # the match's pause never frees its copy
+        self.assertIn("static void pause_fonts_sync(int open) {" + "\n" + "    static int refused;" + "\n" + "    if (mp_mode) { pause_lang_sync(open); return; }", level)   # the match's pause never frees its copy (H3: only the language table goes with the pause)
         self.assertIn("            if(mp_mode) mp_fonts_open();", level)
         self.assertIn("        mp_vram_min_end();" + "\n" + "        mp_fonts_close();", level)   # freed before the next load's PVR set-up
         self.assertIn("mw_mp_saira = 1;", re.search(r"static void mp_markers_draw[(]void[)] [{](.*?)" + "\n" + "[}]" + "\n", level, re.S).group(1))

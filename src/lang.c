@@ -2,7 +2,14 @@
 #include "lang.h"
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#ifdef _arch_dreamcast
+#include <kos.h>
+#include <kos/mm.h>
+#include <malloc.h>
+#endif
+#include "discio_route.h"   /* last: fopen / fread read the disc through discio, as font.c */
 
 /* NULL hook = English: the text passes untouched */
 const char *(*lang_hook)(const char *ctx, const char *en);
@@ -53,9 +60,10 @@ static int lang_now = LANG_EN;
 unsigned lang_offered = 1u << LANG_EN;
 uint8_t lang_subtitle_data;
 
-const char *lang_name(int lang) {
-    static const char *const names[LANG_COUNT] = { "ENGLISH", "PORTUGU\xCA" "S" };   /* each in itself, Latin-1 ("PORTUGUES" with the circumflex) */
-    return names[lang_included(lang) ? lang : LANG_EN];
+const char *lang_name(int lang) {   /* each in itself, in the codes of the pak in use (tools/assets/convert_fonts.py LATIN_NAME_GLYPHS, RU_NAME_GLYPHS) */
+    static const char *const latin[LANG_COUNT] = { "ENGLISH", "PORTUGU\xCA" "S", "\x80\x81\x82\x82\x83\x84\x85" };   /* Latin-1; РУССКИЙ in 0x80..0x85 */
+    static const char *const cyrillic[LANG_COUNT] = { "ENGLISH", "PORTUGU\x80" "S", "\xD0\xD3\xD1\xD1\xCA\xC8\xC9" };   /* CP1251; the Ê in 0x80 */
+    return (lang_now == LANG_RU ? cyrillic : latin)[lang_included(lang) ? lang : LANG_EN];
 }
 
 int lang_step(int lang, int dir) {
@@ -105,9 +113,91 @@ int lang_use(const void *table, size_t size) {
     return 0;
 }
 
+/* The disc side (H3). Codes in lang_t order; English has no file. */
+static const char *const lang_files[LANG_COUNT] = { NULL, "/cd/lang_pt.bin", "/cd/lang_ru.bin" };
+static void *lang_owned;   /* the table lang_table_open read; lang_use may also point at a caller's (the host tests) */
+static size_t lang_owned_size;
+static uint8_t lang_refused;   /* lang_table_open failed: not asked again until a close or a lang_set (one serial line per open) */
+#define LANG_RAM_FLOOR (2048u * 1024u)   /* the gameplay rule: a map keeps 2 MB free; a table never takes it below (as menu_sink_hud.c DOSSIER_RAM_FLOOR) */
+
+static size_t lang_free_ram(void) {   /* = sys_free_ram (level.c), the LOADRAM rows' number; the host build has no guard */
+#ifdef _arch_dreamcast
+    struct mallinfo mi = mallinfo();
+    uintptr_t heap_end = (uintptr_t)mm_sbrk(0);
+    size_t heap_top = _arch_mem_top - THD_KERNEL_STACK_SIZE;
+    return mi.fordblks + (heap_end < heap_top ? heap_top - heap_end : 0);
+#else
+    return (size_t)-1;
+#endif
+}
+
+static int lang_on_disc(const char *path) {
+    FILE *f = path ? fopen(path, "rb") : NULL;
+    if (f) fclose(f);
+    return f != NULL;
+}
+
+void lang_probe(void) {
+    lang_offered = 1u << LANG_EN;
+    for (int l = LANG_EN + 1; l < LANG_COUNT; l++) {
+        const int now = lang_now;
+        lang_now = l;   /* lang_dossier_pak of that language */
+        if (lang_on_disc(lang_files[l]) && lang_on_disc(lang_dossier_pak())) lang_offered |= 1u << l;
+        lang_now = now;
+    }
+}
+
+void lang_table_close(void) {
+    lang_hook = NULL;
+    lang_keys = NULL;
+    free(lang_owned);
+    lang_owned = NULL;
+    lang_owned_size = 0;
+    lang_refused = 0;
+}
+
+size_t lang_table_release(void) {
+    const size_t bytes = lang_owned_size;
+    lang_table_close();
+    return bytes;
+}
+
+int lang_table_open(void) {
+    if (lang_now == LANG_EN) return 0;
+    if (lang_owned) return 0;
+    if (lang_refused) return -1;
+    const char *path = lang_files[lang_now];
+    FILE *f = fopen(path, "rb");
+    long size = -1;
+    const char *why = "missing";
+    void *data = NULL;
+    if (f && !fseek(f, 0, SEEK_END)) size = ftell(f);
+    if (f && size > 12 && size <= 12 + 8 * 0x2000 + 0x10000) {   /* a table: header, keys, at most a 64 KB blob */
+        why = "RAM short";
+        if (lang_free_ram() >= (size_t)size + LANG_RAM_FLOOR && !fseek(f, 0, SEEK_SET) && (data = malloc((size_t)size))) {
+            why = "bad table";
+            if (fread(data, 1, (size_t)size, f) != (size_t)size || lang_use(data, (size_t)size)) { free(data); data = NULL; }
+        }
+    }
+    if (f) fclose(f);
+    if (!data) {
+        lang_hook = NULL;
+        lang_refused = 1;
+        printf("LANG: %s not loaded (%s, RAM %lu KB free): English text\n", path + 4, why, (unsigned long)(lang_free_ram() / 1024));
+        return -1;
+    }
+    lang_owned = data;
+    lang_owned_size = (size_t)size;
+    return 0;
+}
+
+const char *lang_dossier_pak(void) { return lang_now == LANG_RU ? "/cd/dossier_fonts_ru.pak" : "/cd/dossier_fonts.pak"; }
+
 void lang_set(int lang) {
-    lang_now = lang_included(lang) && lang != LANG_EN && (lang_offered >> lang & 1u) && lang_keys ? lang : LANG_EN;   /* phase 1: English is the only language; a code with no table reads English */
-    if (lang_now == LANG_EN) lang_hook = NULL;
+    const int was = lang_now;
+    lang_now = lang_included(lang) && lang != LANG_EN && (lang_offered >> lang & 1u) ? lang : LANG_EN;   /* a code with no table on the disc reads English */
+    if (lang_now != was || lang_now == LANG_EN) lang_table_close();
+    lang_table_open();   /* English: nothing */
 }
 
 int lang_get(void) { return lang_now; }

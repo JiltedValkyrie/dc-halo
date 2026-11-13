@@ -13,6 +13,9 @@ Font blob (little endian):
 The system font (id 3) has no reader in the port: an empty row, so FONT_COUNT stands (heap diet, -32 KB on every map).
 Also writes assets_build/menu/dossier_fonts.pak (F-DOSSIER-SAIRA, the DOSSIER theme): the same layout with three rows, all Saira Semi Condensed Medium at 17 / 14 / 11 px (OFL 1.1, third_party/saira-semi-condensed),
 packed 2: linear coverage, nibble * 17. Tracking is baked into the advance; no kerning. ASCII 32..126 plus E9 and F1 (#49).
+And assets_build/menu/dossier_fonts_ru.pak (H3, F-LANG-TABLE): the same three rows for Russian, the map by CP1251 byte: ASCII in Saira, the Cyrillic the
+Russian text (src/lang_ru.json) uses in Exo 2 Regular (OFL 1.1, third_party/exo2) at the em whose cap height is Saira's, its other marks in Saira. Each pak also
+names the other languages in themselves (LANG_NAME_GLYPHS: spare codes the text never uses; src/lang.c lang_name).
 Only while src/menu_widgets.h MW_DOSSIER_SAIRA is 1 (F-DOSSIER-SAIRA-DISC, Lead 11-03): at 0 the Saira loaders compile out, so the pak is not written and
 tools/assets/build_map.py never stages one (23,422 B off the disc); the credits' typeface lines go with it (src/credits_text.c).
 Pen model: draw the glyph at (pen_x - origin_x, baseline_y - origin_y), then pen_x += advance.
@@ -28,6 +31,15 @@ import halotags as ht  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "assets_build" / "menu" / "fonts.pak"
 DOSSIER_OUT = OUT.with_name("dossier_fonts.pak")
+DOSSIER_RU_OUT = OUT.with_name("dossier_fonts_ru.pak")
+LANG_RU_JSON = ROOT / "src" / "lang_ru.json"
+EXO2 = ROOT / "third_party" / "exo2" / "Exo2-wght.ttf"
+EXO2_WEIGHT = 400   # Regular (Gouache 2026-11-13)
+EXO2_EM = (17, 15, 11)   # per DOSSIER_FONTS row: Exo 2's x-height equals Saira Medium's at 17 / 14 / 11 px, its cap too at 14 / 11 (11 / 8 px); hinting draws whole-pixel ems, so at 17 px the cap is 13 to Saira's 12 (tests/test_dossier_fonts.py)
+# A language's name in itself on the LANGUAGE row, in spare codes of the other pak (src/lang.c lang_name keeps the same codes): Latin-1 0x80..0x85 carry
+# the six letters of РУССКИЙ; CP1251 0x80 (Ђ, no Russian text uses it) carries the Ê of PORTUGUÊS.
+LATIN_NAME_GLYPHS = ((0x80, "\u0420"), (0x81, "\u0423"), (0x82, "\u0421"), (0x83, "\u041a"), (0x84, "\u0418"), (0x85, "\u0419"))   # Р У С К И Й
+RU_NAME_GLYPHS = ((0x80, "\u00ca"),)   # Ê
 SAIRA = ROOT / "third_party" / "saira-semi-condensed"
 DOSSIER_FONTS = (("SairaSemiCondensed-Medium", 17, 1), ("SairaSemiCondensed-Medium", 14, 1), ("SairaSemiCondensed-Medium", 11, 1))   # font.h FONT_DOSSIER_TITLE, _TEXT, _SMALL; px em, px tracking (Gouache, Medium only: the Bold row is gone)
 ATLAS_W = 256
@@ -109,19 +121,46 @@ def empty_font():
 SAIRA_LATIN1 = tuple(range(0xA1, 0x100))   # H2 (Lead 2026-11-13, F-LANG-TABLE): Latin-1 past the no-break space, for the Latin languages' menu text (PT-BR first)
 
 
-def build_saira(path, size, track):
-    """One font blob of a TTF at em `size`: PIL's BASIC layout, rounded advance + track."""
+def exo2(em):
+    """Exo 2 Regular at `em` px (the variable font at weight EXO2_WEIGHT)."""
+    from PIL import ImageFont
+    font = ImageFont.truetype(str(EXO2), em, layout_engine=ImageFont.Layout.BASIC)
+    font.set_variation_by_axes([EXO2_WEIGHT])
+    return font
+
+
+def latin_codes(row):
+    """The Latin pak: ASCII, Latin-1 0xA1..0xFF (was only é and ñ, #49 Piñata / Madrigal Début), then the Russian name's letters (appended: no glyph above moves)."""
+    return [(c, chr(c), None) for c in (*range(32, 127), *SAIRA_LATIN1)] + [(c, ch, EXO2_EM[row]) for c, ch in LATIN_NAME_GLYPHS]
+
+
+def ru_codes(row, text=None):
+    """The Russian pak, by CP1251 byte: ASCII, then every other character the Russian text uses (Cyrillic in Exo 2, marks in Saira), then the Ê of PORTUGUÊS."""
+    import json
+    if text is None:
+        text = "".join(r.get("tr", "") for r in json.loads(LANG_RU_JSON.read_text(encoding="utf-8"))["strings"])
+    used = sorted({ch for ch in text if ord(ch) > 126}, key=lambda ch: ch.encode("cp1251"))
+    return ([(c, chr(c), None) for c in range(32, 127)] + [(ch.encode("cp1251")[0], ch, EXO2_EM[row] if 0x400 <= ord(ch) <= 0x4ff else None) for ch in used]
+            + [(c, ch, None) for c, ch in RU_NAME_GLYPHS])
+
+
+def build_saira(path, size, track, codes=None):
+    """One font blob of a TTF at em `size`: PIL's BASIC layout, rounded advance + track. codes: (byte, character, Exo 2 em or None for this TTF), default
+    the Latin pak's row. The line metrics are always this TTF's: another face's letters never widen a row."""
     from PIL import Image, ImageDraw, ImageFont
     font = ImageFont.truetype(str(path), size, layout_engine=ImageFont.Layout.BASIC)
     asc, desc = font.getmetrics()
-    glyphs = []
-    for code in (*range(32, 127), *SAIRA_LATIN1):   # ASCII, then Latin-1 0xA1..0xFF (was only é and ñ, #49 Piñata / Madrigal Début)
-        ch = chr(code)
-        l, t, r, b = font.getbbox(ch, anchor="ls")
+    glyphs, faces = [], {}
+    for code, ch, em in codes if codes is not None else latin_codes([r[1] for r in DOSSIER_FONTS].index(size)):
+        if em is not None:
+            font_now = faces[em] = faces.get(em) or exo2(em)
+        else:
+            font_now = font
+        l, t, r, b = font_now.getbbox(ch, anchor="ls")
         im = Image.new("L", (max(r - l, 0) + 2, max(b - t, 0) + 2), 0)
-        ImageDraw.Draw(im).text((-l + 1, -t + 1), ch, font=font, fill=255, anchor="ls")
+        ImageDraw.Draw(im).text((-l + 1, -t + 1), ch, font=font_now, fill=255, anchor="ls")
         box = im.getbbox()
-        advance = int(round(font.getlength(ch))) + track
+        advance = int(round(font_now.getlength(ch))) + track
         if not box:
             glyphs.append((0, 0, (code, 0, 0, advance, None)))
             continue
@@ -187,6 +226,9 @@ def main():
     print(f"Original Halo fonts: {OUT} ({write_pak(OUT, blobs)} bytes)")
     if dossier_ships():
         print(f"DOSSIER fonts: {DOSSIER_OUT} ({write_pak(DOSSIER_OUT, [build_saira(SAIRA / (name + '.ttf'), size, track) for name, size, track in DOSSIER_FONTS])} bytes)")
+        if LANG_RU_JSON.is_file():   # H3: the Russian rows, only with the Russian text
+            ru = [build_saira(SAIRA / (name + '.ttf'), size, track, ru_codes(i)) for i, (name, size, track) in enumerate(DOSSIER_FONTS)]
+            print(f"DOSSIER fonts RU: {DOSSIER_RU_OUT} ({write_pak(DOSSIER_RU_OUT, ru)} bytes)")
     else:
         print("DOSSIER fonts: not written (MW_DOSSIER_SAIRA 0: the Halo fonts; the disc stage skips dossier_fonts.pak)")
 

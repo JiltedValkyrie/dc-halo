@@ -579,6 +579,11 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
     elif known and ships and not staged:
         bad.append(f"menu: src/menu_widgets.h MW_DOSSIER_SAIRA is 1 but dossier_fonts.pak is not in {disc} (DOSSIER would fall back to the Halo fonts). "
                    f"Fix: python tools/assets/convert_fonts.py, then {stage_cmd()}")
+    # H3 (F-LANG-TABLE): Russian ships as a pair: /cd/lang_ru.bin (the stage bakes src/lang_ru.json) and dossier_fonts_ru.pak (its letters); one alone is not offered
+    if known and ships and (root / "src" / "lang_ru.json").is_file():
+        for name, fix in (("lang_ru.bin", stage_cmd()), ("dossier_fonts_ru.pak", f"python tools/assets/convert_fonts.py, then {stage_cmd()}")):
+            if not (disc / name).is_file():
+                bad.append(f"menu: src/lang_ru.json is committed but {name} is not in {disc} (LANGUAGE would not offer Russian). Fix: {fix}")
 
     # the disc root: the gallery (her viewer, the H2 Chief and OUTPOST's bodies read it outside the viewer too)
     gpak = built / "gallery" / "disc1"
