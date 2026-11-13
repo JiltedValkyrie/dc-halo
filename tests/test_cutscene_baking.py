@@ -427,7 +427,7 @@ class ExplicitProfileBakeTests(unittest.TestCase):
         seen = []
         with mock.patch.object(self.builder.subprocess, "run", side_effect=lambda command, check: seen.append(command)), \
                 contextlib.redirect_stdout(io.StringIO()):
-            self.builder.run_a10_step("impostors")
+            self.builder.run_a10_step("impostors", bake_impostors=True)   # the full bake (#315: without it only the card rows)
         self.assertEqual(seen[0][-1], "--preview")
         self.assertTrue(seen[0][1].endswith("bake_impostors.py"))
 
