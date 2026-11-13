@@ -231,6 +231,8 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "head_ss_cache.h"   /* head_ss_*'s pack cache and vertex runs (tests/head_ss_cache_test.c) */
 #include "sh4der_bloom.h"   /* third_party/sh4der-core/include: SH4DER-CORE's blade effect (the tube / blocker glow of a material group: the energy sword's blades, sh4der_blade_*) and its bloom (sh4der_bloom_*) */
 #include "sh4der_holo.h"   /* CORTANA2: SH4DER-CORE's holo effect: Cortana's chest core constants (SH4DER_HOLO_*) and the shared breath span (SH4DER_BREATH_SPAN) */
+#include "sh4der_look.h"   /* VIDEO BRIGHTNESS / CONTRAST (video_grade_draw): the look grade's layers, header-only math (no object linked) */
+#include "video_grade.h"
 #include "ram_priority.h"   /* RAM PRIORITY (F68 / F84): the load steps in order, essential or addition; ram_step_row prints the heap at each */
 #include "serial_tier.h"   /* QUIET / FULL serial rows (F-SERIAL-TIER) */
 #if DCE_MULTIPLAYER
@@ -20572,9 +20574,9 @@ static void torch_draw(void) {
     if (verts_left <= 8u + SH4DER_TORCH_VERTS) return;
     if (!torch_ready) { sh4der_torch_headers(torch_hdr); torch_ready = 1; }
     float rx, ry;
-    sh4der_torch_radii(scr_sx * fsaa_x, scr_sy, sh4der_torch_tan_of_cos2(flashlight_look.cos2_outer), &rx, &ry);
-    const float w = (640.0f * rscale_x + 2.0f * scr_off) * fsaa_x, h = 480.0f * rscale;
-    const unsigned n = sh4der_torch_carve_mesh_to(torch_v, scr_cx * fsaa_x, scr_cy, rx, ry, k * dark, sh4der_torch_umax(scr_cx * fsaa_x, scr_cy, rx, ry, w, h));   /* out past the corners at any EDGE, field of view or screen width */
+    sh4der_torch_radii(scr_sx, scr_sy, sh4der_torch_tan_of_cos2(flashlight_look.cos2_outer), &rx, &ry);
+    const float w = 640.0f * rscale_x + 2.0f * scr_off, h = 480.0f * rscale;   /* #306: scr_cx, scr_sx and rscale_x already carry fsaa_x (video_setup_target): the vertex x space of AA 2X, 1280 wide; a second multiply by fsaa_x put the torch at the right edge, twice as wide as tall */
+    const unsigned n = sh4der_torch_carve_mesh_to(torch_v, scr_cx, scr_cy, rx, ry, k * dark, sh4der_torch_umax(scr_cx, scr_cy, rx, ry, w, h));   /* out past the corners at any EDGE, field of view or screen width */
     sh4der_torch_draw(&torch_hdr[0], torch_v, n, TORCH_Z);
     /* Her tuning (2026-11-11: "adjust the inner-outer radii, length of beam, and strength / colour"): every DEBUG > RENDER flashlight row reaches the torch. EDGE: the
      * circle (rx, ry above). CORE: the hot centre, its tangent over the edge's, so 14 / 30 degrees give the library's SH4DER_TORCH_HOT_U (the release rows, 14 / 22: 0.29). POWER: the
@@ -20582,7 +20584,7 @@ static void torch_draw(void) {
     const float c2o = flashlight_look.cos2_outer, c2i = c2o + shz_invf(flashlight_look.inv_cos2);
     const float hot_u = SH4DER_TORCH_HOT_U * sh4der_torch_tan_of_cos2(c2i) * shz_invf(sh4der_torch_tan_of_cos2(c2o)) * (1.0f / 0.43185f);   /* 0.43185: tan 14 / tan 30 degrees, the release rows */
     const float kb = shz_clampf(k * flashlight_look.strength * (1.0f / SH4DER_TORCH_NEAR_K), 0.0f, 1.5f);   /* against the library's strength, not the release one: SPOT C (0.85) keeps the x1.5 core she saw on b6 */
-    const unsigned nb = sh4der_torch_boost_mesh_core(torch_v, scr_cx * fsaa_x, scr_cy, rx, ry, kb, flashlight_look.tint_g, flashlight_look.tint_b, hot_u);
+    const unsigned nb = sh4der_torch_boost_mesh_core(torch_v, scr_cx, scr_cy, rx, ry, kb, flashlight_look.tint_g, flashlight_look.tint_b, hot_u);
     sh4der_torch_draw(&torch_hdr[1], torch_v, nb, TORCH_Z + 0.25f);
     verts_left -= n + nb;
     frame_vertices += n + nb;
@@ -20613,7 +20615,7 @@ static void expo_draw(void) {
             hdr_ready = 1;
         }
         const uint32_t g = expo_argb(expo.d);
-        const float w = (640.0f * rscale_x + 2.0f * scr_off) * fsaa_x, h = 480.0f * rscale;
+        const float w = 640.0f * rscale_x + 2.0f * scr_off, h = 480.0f * rscale;   /* #306: rscale_x already carries fsaa_x (the torch had the same double scale) */
         pvr_prim(&hdr, sizeof(hdr));
         for (int q = 0; q < 4; q++) {
             pvr_vertex_t v;
@@ -20639,6 +20641,54 @@ static void expo_draw(void) {
 #else
 #define lh_ring_forget() ((void)0)
 #endif
+
+/* VIDEO BRIGHTNESS / CONTRAST (video_grade.h; Halo: DCE DEPARTURE, an addition, her request 2026-11-12; 3D picture only, under the HUD: the HUD keeps its colours): the picture's grade as SH4DER-CORE's
+ * sh4der_look_solve gives it, laid after the world's translucent list as up to SH4DER_LOOK_LAYERS full-screen untextured quads (the kinds' blends are sh4der_look.h's: MULTIPLY src ZERO / dst DESTCOLOR, BOOST DESTCOLOR / ONE,
+ * ADD ONE / ONE, INVERT INVDESTCOLOR / ZERO), each 4 vertices, z rising so the auto sort keeps their order. Neutral (both steps 0): no layer, nothing drawn, the picture is the one without the option.
+ * Read from the menu's video options each frame so the pause menu shows it at once. 4 headers (128 B), no VRAM. */
+#define GRADE_Z 448.0f   /* over EYE ADAPT's darkening (440) and its cores (445), under REC ROOM's map (450), the sun's flare (900) and the HUD (1000) */
+static void video_grade_draw(void) {
+    static pvr_poly_hdr_t hdr[4];
+    static uint8_t hdr_ready;
+    if (!pause_menu) return;
+    const int brightness = video_grade_clamp(pause_menu->video.grade_brightness), contrast = video_grade_clamp(pause_menu->video.grade_contrast);
+    if (!brightness && !contrast) return;
+    const sh4der_look_grade_t grade = { { 1.0f, 1.0f, 1.0f }, { 0.0f, 0.0f, 0.0f }, video_grade_contrast(contrast), video_grade_exposure(brightness) };
+    sh4der_look_layer_t layer[SH4DER_LOOK_LAYERS];
+    const int n = sh4der_look_solve(&grade, layer);
+    if (n <= 0 || verts_left <= 8u + 4u * (uint32_t)n) return;
+    if (!hdr_ready) {
+        static const int src_of[4] = { PVR_BLEND_ZERO, PVR_BLEND_DESTCOLOR, PVR_BLEND_ONE, PVR_BLEND_INVDESTCOLOR };   /* sh4der_look.h's kinds: MULTIPLY, BOOST, ADD, INVERT */
+        static const int dst_of[4] = { PVR_BLEND_DESTCOLOR, PVR_BLEND_ONE, PVR_BLEND_ONE, PVR_BLEND_ZERO };
+        for (int k = 0; k < 4; k++) {
+            pvr_poly_cxt_t c;
+            pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
+            c.gen.culling = PVR_CULLING_NONE;
+            c.gen.fog_type = PVR_FOG_DISABLE;
+            c.depth.comparison = PVR_DEPTHCMP_ALWAYS;
+            c.depth.write = PVR_DEPTHWRITE_DISABLE;
+            c.blend.src = src_of[k]; c.blend.dst = dst_of[k];
+            pvr_poly_compile(&hdr[k], &c);
+        }
+        hdr_ready = 1;
+    }
+    const float w = 640.0f * hud_scale_x + 2.0f * hud_off, h = 480.0f * hud_scale;   /* the screen in the PVR's own units (AA 2X doubles x, 320 x 240 halves both) */
+    for (int i = 0; i < n; i++) {
+        const uint32_t argb = sh4der_look_argb(&layer[i]);
+        pvr_prim(&hdr[layer[i].kind & 3], sizeof(hdr[0]));
+        for (int q = 0; q < 4; q++) {   /* KOS direct render (the header above stays pvr_prim, as ta_vertex): the vertex straight into the store queue */
+            pvr_vertex_t *d = pvr_dr_target();
+            d->flags = q == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+            d->oargb = 0; d->argb = argb;
+            d->x = (q & 1) ? w : 0.0f; d->y = (q & 2) ? h : 0.0f; d->z = GRADE_Z + 0.1f * (float)i;
+            d->u = d->v = 0.0f;
+            pvr_dr_commit(d);
+        }
+    }
+    verts_left -= 4u * (uint32_t)n;
+    frame_vertices += 4u * (uint32_t)n;
+    frame_triangles += 2u * (uint32_t)n;
+}
 
 /* Vehicle lights: the headlights and taillights of a vehicle tag's attachments. OpenCE (all read 2026-10-29): objects.c attachments_new makes one light per attachment at the
  * marker of that name, EVERY instance (object_lights.c :1249-1290 flares each of model_get_marker_by_name's markers, up to 8; models.c :832-905): the Warthog's
@@ -26173,6 +26223,8 @@ static void video_apply_options(const video_t *video) {
     crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
 #if PVR_FX_LIVE
     sh4der_fx_set(video && menu_dev_image ? video->fx_eye : 0, video && menu_dev_image ? video->fx_bloom : 0, video && menu_dev_image ? video->fx_rays : 0, video && menu_dev_image ? video->fx_curve : 0, video && menu_dev_image ? video->fx_shafts : 0, video && menu_dev_image ? video->fx_ca : 0, video && menu_dev_image ? video->fx_taa : 0);   /* #303: a release image draws none */
+    sh4der_fx_set_box(video && menu_dev_image ? video->fx_box : 0, video && menu_dev_image ? video->fx_edge : 0, video && menu_dev_image ? video->fx_copies : 0, video && menu_dev_image ? video->fx_halo : 0);   /* #132 */
+    sh4der_fx_set_read(video && menu_dev_image ? video->fx_read : 0);   /* #303 FRAME READ */
     sh4der_fx_set_lens(video && menu_dev_image ? video->fx_vig : 0, video && menu_dev_image ? video->fx_grain : 0, video && menu_dev_image ? video->fx_focus : 0, video && menu_dev_image ? video->fx_ao : 0, video && menu_dev_image ? video->fx_visor : 0);
 #endif
     fx_direct = video && menu_dev_image && !mp_mode && video->direct_fx;   /* #278 DIRECT RENDER (dev images, the campaign, this session) */
@@ -29109,6 +29161,7 @@ static void render_world(void) {
     sh4der_fx_hook();   /* #303: the frame read, EYE / BLOOM / RAYS (DEBUG > SH4DER, dev images only) */
 #endif
 #endif
+    video_grade_draw();   /* VIDEO BRIGHTNESS / CONTRAST: over the picture and the effects, under the HUD (neutral: nothing) */
 #if SHADERS_TEST
     ng_refused_line();
 #endif

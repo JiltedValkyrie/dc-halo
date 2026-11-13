@@ -12,6 +12,17 @@ def read(rel):
 
 
 class TorchPins(unittest.TestCase):
+    def test_torch_centre_and_radii_are_not_scaled_twice(self):   # #306: scr_cx, scr_sx, rscale_x carry fsaa_x already (video_setup_target); AA 2X put the torch at the right edge, twice as wide as tall
+        level = read("src/level.c")
+        i = level.index("static void torch_draw(void) {")
+        body = level[i:level.index("\n}\n", i)]
+        self.assertNotIn("* fsaa_x", body)
+        self.assertIn("sh4der_torch_radii(scr_sx, scr_sy,", body)
+        self.assertIn("sh4der_torch_boost_mesh_core(torch_v, scr_cx, scr_cy,", body)
+        self.assertNotIn("(640.0f * rscale_x + 2.0f * scr_off) * fsaa_x", level)   # EYE ADAPT's quad had the same double width
+        self.assertIn("rscale_x = rscale * fsaa_x;", level)   # the premise: the scale already holds fsaa_x
+        self.assertIn("scr_mid = 320.0f * rscale_x + scr_off;", level)
+
     def test_flashlight_term_is_the_near_add(self):
         head = read("src/flashlight.h")
         self.assertIn('#include "sh4der_torch.h"', head)

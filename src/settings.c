@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "theatre.h"
+#include "video_grade.h"   /* VIDEO BRIGHTNESS / CONTRAST: the step range (plain header) */
 
 #define VERSION 43   /* v43 (her picks 2026-11-02, F-PRESETS-V43): new presets (menu.c video_presets; the v42 rows are v42_presets), DRAW DISTANCE value DYNAMIC (byte 304 = 102; 101 is now
                       * DYNAMIC (STRONG), the v39-42 DYNAMIC), OBJECT DETAIL value 5 = DYNAMIC (0 is now DYNAMIC (STRONG)), WATER RIPPLES a QUALITY knob, byte 327 bit 2 the
@@ -48,7 +49,7 @@
                       * v13: Balanced detail maps and bump maps are 6 wu (bytes unchanged) */
 /* bindings: from byte 16, every scheme, every action, both slots, 16 bit ids, then two chord modifiers per scheme */
 #define BINDINGS_END (16 + CONTROLS_SCHEMES * ACT_SAVED * CONTROLS_SLOTS * 2 + CONTROLS_SCHEMES * 2 * 2)   /* ACT_SAVED: the table's actions since v2; #276 FLASHLIGHT sits at SETTINGS_SIZE_FLASH_KEYS */
-_Static_assert(SETTINGS_SIZE_FLASH_KEYS + CONTROLS_SCHEMES * CONTROLS_SLOTS * 2 == SETTINGS_SIZE && ACT_SAVED + 1 == ACT_COUNT, "#276 the flashlight bindings fill the blob's tail");
+_Static_assert(SETTINGS_SIZE_FLASH_KEYS + CONTROLS_SCHEMES * CONTROLS_SLOTS * 2 == SETTINGS_SIZE_GRADE && SETTINGS_SIZE_GRADE + 2 == SETTINGS_SIZE && ACT_SAVED + 1 == ACT_COUNT, "#276 the flashlight bindings, then the two VIDEO BRIGHTNESS / CONTRAST bytes, fill the blob's tail");
 #define VIDEO_MORE_AT 304   /* v3 five options; v5 bump (F-BUMP-REMOVE 2026-11-05: byte 309 is read, clamped and written back; no menu row and no preset match, only the a10 monitors screen reads it (level.c bump_screen_far)); v6 reflection quality, selected target, and three target enables; v7 object lighting, shadows; v8 reflection distance;
                                * v9: bytes 6-8 the environment / vehicle / armour reflection levels (6-10 were quality, target, three toggles) */
 _Static_assert(BINDINGS_END <= VIDEO_MORE_AT, "bindings overlap the version 3 video options");
@@ -283,6 +284,8 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[329] = (uint8_t)(m->video.shader_snow < 0 || m->video.shader_snow >= VIDEO_SNOW_VALUES ? 0 : m->video.shader_snow);
 #endif
     out[SETTINGS_GEN_BYTE] = (uint8_t)(SETTINGS_GEN_MARK | SETTINGS_GENERATION);   /* #283 the settings generation (byte 325 was the FLASHLIGHT SENSITIVITY / AUTO FLASHLIGHT step, retired by #276: an older build reads a value past its steps and clamps it) */
+    out[SETTINGS_SIZE_GRADE] = (uint8_t)(video_grade_clamp(m->video.grade_brightness) + VIDEO_GRADE_RANGE);   /* VIDEO BRIGHTNESS / CONTRAST (video_grade.h): step + 10, optional, no version step */
+    out[SETTINGS_SIZE_GRADE + 1] = (uint8_t)(video_grade_clamp(m->video.grade_contrast) + VIDEO_GRADE_RANGE);
     out[343] = (uint8_t)(m->video.crt_filter >= 0 && m->video.crt_filter < VIDEO_CRT_COUNT ? m->video.crt_filter : VIDEO_CRT_OFF);   /* FILTER (#155): byte 343, optional, no version step */
     memcpy(out, "HALO", 4);
     out[4] = VERSION;
@@ -367,6 +370,8 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->video.shader_grass = version >= 42 && size >= SETTINGS_SIZE_TEST && data[328] < VIDEO_GRASS_VALUES ? data[328] : 0;
     m->video.shader_snow = version >= 42 && size >= SETTINGS_SIZE_TEST && data[329] < VIDEO_SNOW_VALUES ? data[329] : 0;
 #endif
+    m->video.grade_brightness = size > SETTINGS_SIZE_GRADE && data[SETTINGS_SIZE_GRADE] <= 2 * VIDEO_GRADE_RANGE ? (int8_t)(data[SETTINGS_SIZE_GRADE] - VIDEO_GRADE_RANGE) : 0;   /* BRIGHTNESS / CONTRAST: a shorter save, or a byte past 20: neutral */
+    m->video.grade_contrast = size > SETTINGS_SIZE_GRADE + 1 && data[SETTINGS_SIZE_GRADE + 1] <= 2 * VIDEO_GRADE_RANGE ? (int8_t)(data[SETTINGS_SIZE_GRADE + 1] - VIDEO_GRADE_RANGE) : 0;
     m->video.crt_filter = size > 343 && data[343] < VIDEO_CRT_COUNT ? data[343] : VIDEO_CRT_OFF;   /* FILTER (#155): byte 343; a save shorter than 344 bytes reads OFF (#173 byte 344 follows it) */
     m->unlocks = size >= SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK : 0;
     {   /* DEBUG (byte 322): OFF from a shorter save; menu_sanitize clears them again on a release image */

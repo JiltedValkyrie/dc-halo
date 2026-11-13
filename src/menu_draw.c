@@ -38,6 +38,7 @@ const char *profile_skull_name(unsigned skull) { return skull < PRF_SKULLS ? prf
 #include "theatre.h"
 #include "serial_tier.h"   /* SERIAL LOG: the image's default */
 #include "pvr_fx.h"   /* #303: the SH4DER rows' level names, PVR_FX_LIVE (plain header) */
+#include "video_grade.h"   /* BRIGHTNESS / CONTRAST: the shown 0 .. 100 (plain header) */
 #if PVR_FX_LIVE
 #define PVR_FX_TAB_NAMES "SH4DER", "LENS",
 #else
@@ -824,6 +825,12 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "FIELD OF VIEW";
             *note = "View width, 40 to 90 degrees. Cutscenes unchanged.";
             snprintf(value, cap, "< %d DEG >", v->campaign_fov); break;
+        case VROW_BRIGHTNESS:   /* video_grade.h: 0 .. 100 on 21 steps, 50 = normal (a step from neutral stored) */
+            *label = "BRIGHTNESS"; *note = "How light the picture is, 0 to 100. 50 is normal.";
+            snprintf(value, cap, "< %d >", video_grade_shown(v->grade_brightness)); break;
+        case VROW_CONTRAST:
+            *label = "CONTRAST"; *note = "How far light and dark are apart, 0 to 100. 50 is normal.";
+            snprintf(value, cap, "< %d >", video_grade_shown(v->grade_contrast)); break;
         case VROW_FRAME_RATE:
             *label = "FRAME RATE";
             *note = v->frame_rate == VIDEO_FPS_UNCAPPED ? "Up to 60 frames a second. Camera and aim feel lighter."
@@ -1002,6 +1009,26 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             snprintf(value, cap, "< %s >", on ? "ON" : "OFF");
             break;
         }
+        case VROW_FX_BOX:   /* #132 (dev images only): where the glow and rays may draw */
+            *label = "BOX";
+            *note = "Glow and rays only inside a middle box. Not saved.";
+            if (v->fx_box) snprintf(value, cap, "< %.2f >", (double)sh4der_fx_box_size(v->fx_box)); else snprintf(value, cap, "< OFF >");
+            break;
+        case VROW_FX_EDGE:   /* #132 (dev images only) */
+            *label = "BOX EDGE";
+            *note = "Soft edge for the box. Glow and rays only. Not saved.";
+            if (v->fx_edge) snprintf(value, cap, "< %.2f >", (double)sh4der_fx_edge_width(v->fx_edge)); else snprintf(value, cap, "< HARD >");
+            break;
+        case VROW_FX_COPIES:   /* #132 (dev images only) */
+            *label = "RAY COPIES";
+            *note = "More copies make longer rays. Not saved.";
+            snprintf(value, cap, "< %d >", sh4der_fx_copies(v->fx_copies));
+            break;
+        case VROW_FX_HALO:   /* #132 (dev images only) */
+            *label = "GLOW PASSES";
+            *note = "Extra passes add glow only above 1.00. Not saved.";
+            snprintf(value, cap, "< %d >", sh4der_fx_halo_passes(v->fx_halo));
+            break;
         case VROW_FX_FOCUS: {   /* #303 step 5 (dev images only) */
             static const char *const shapes[SH4DER_FX_FOCUS_STEPS] = { "OFF", "DISC", "BAND", "RECT" };
             *label = "FOCUS";
@@ -1013,6 +1040,11 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "BLOOM CURVE";
             *note = "How the glow starts: straight or squared. Not saved.";
             snprintf(value, cap, "< %s >", v->fx_curve ? "SQUARED" : "STRAIGHT");
+            break;
+        case VROW_FX_READ:   /* #303 (dev images only): the glow's source, two reads a cell or one */
+            *label = "FRAME READ";
+            *note = v->fx_read ? "Thin lines may glow. Uses the least CPU. Not saved." : "Two reads a cell. Uses more CPU. Not saved.";   /* F-NOTES-NEUTRAL: the allowed cost words only (test_menu_text_pass) */
+            snprintf(value, cap, "< %s >", v->fx_read ? "1 READ" : "2 READS");
             break;
 #endif
         case VROW_TOOL_THEATRE:   /* F-THEATRE (dev images only) */
@@ -3915,7 +3947,7 @@ const char *menu_draw_video_note(const menu_t *m, int tab, int row) {
 static const mw_hint_t hints_video[4] = { { MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }, { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
 
 static void page_video(page_t *p, const menu_t *m) {
-    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "DISTANCE", "OBJECTS", "SHINE", "EFFECTS", "INFO", "RENDER", "COMPARE", "TOOLS", PVR_FX_TAB_NAMES "SKULLS" };
+    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "CAMERA", "DISTANCE", "OBJECTS", "SHINE", "EFFECTS", "INFO", "RENDER", "COMPARE", "TOOLS", PVR_FX_TAB_NAMES "SKULLS" };
     const int tab = m->video_tab, rows = video_tab_row_count[tab];
     const int first = tab >= VIDEO_TABS ? VIDEO_TABS : 0;   /* PAGE_DEBUG: the same page over its own tabs */
     begin_tab(p, first ? "DEBUG" : "VIDEO", tab_names[tab], 0);
@@ -3972,6 +4004,8 @@ static void page_video(page_t *p, const menu_t *m) {
     if (video_tab_rows[tab][m->video_row] == VROW_CAMPAIGN_FOV) { c.slider_max = VIDEO_FOV_MAX - VIDEO_FOV_MIN; c.slider_value = m->video.campaign_fov - VIDEO_FOV_MIN; }
     if (video_tab_rows[tab][m->video_row] == VROW_SHADER_WATER) { c.slider_max = VIDEO_WATER_RIPPLE_STEPS; c.slider_value = m->video.shader_water; }
     if (video_tab_rows[tab][m->video_row] == VROW_AGE) { c.slider_max = VIDEO_AGE_MAX; c.slider_value = m->video.age; }   /* AGE: a number slider, no chips */
+    if (video_tab_rows[tab][m->video_row] == VROW_BRIGHTNESS) { c.slider_max = 2 * VIDEO_GRADE_RANGE; c.slider_value = video_grade_clamp(m->video.grade_brightness) + VIDEO_GRADE_RANGE; }   /* BRIGHTNESS / CONTRAST: a slider, 50 in the middle */
+    if (video_tab_rows[tab][m->video_row] == VROW_CONTRAST) { c.slider_max = 2 * VIDEO_GRADE_RANGE; c.slider_value = video_grade_clamp(m->video.grade_contrast) + VIDEO_GRADE_RANGE; }
     if (!p->info->saved_ok) { c.status = "No VMU: settings not saved."; c.status_colour = MW_WARN; }   /* G3: a save that worked is silence */
     if (m->video_notice[0]) { c.extra_title = "XTREME NOT APPLIED"; c.extra = m->video_notice; }
     if (m->filter_pop) {   /* #199 the FILTER note card (Gouache's strings): what changes at the next load; menu.c closes it */
