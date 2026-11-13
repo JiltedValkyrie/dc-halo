@@ -121,8 +121,11 @@ class Scope(unittest.TestCase):
 
     def test_convert_bitmaps_is_untouched(self):
         text = (ROOT / "tools/assets/convert_bitmaps.py").read_text(encoding="utf-8")
-        for word in ("straight_resize", "senv_bases", "patch_senv_straight", "mp_bitmaps"):
+        for word in ("straight_resize", "senv_bases", "patch_senv_straight"):   # the MP ground blend lives in mp_bitmaps.py only
             self.assertNotIn(word, text)
+        # #315 sharding 2: convert_bitmaps names the wrapper in a comment (its --chunk children run the same entry script, so the wrapper's patches apply there) but never imports it
+        for stmt in ("import mp_bitmaps", "from mp_bitmaps", "__import__(\"mp_bitmaps\")"):
+            self.assertNotIn(stmt, text)
 
 
 if __name__ == "__main__":
