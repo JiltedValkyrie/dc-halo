@@ -46,7 +46,7 @@ def _sibling(name):
 
 PLAY_LABELS = {"emulator": "Emulator", "gdemu": "GDemu", "gdrom": "GD-ROM", "build": "Just build"}
 SKIPPED = {"gdemu": "Skipped: you play on GDemu.", "gdrom": "Skipped: you play on GD-ROM.", "build": "Skipped: build only."}
-LONG_BUILD = "A full build takes a long time, often hours. More cores make it faster."
+LONG_BUILD = "A full build bakes every map at once and takes a long time, often hours. More cores make it faster."
 BACKGROUND = "It runs in the background. Keep using the PC. Closing the launcher stops the build."
 STEP_LINE = re.compile(r"== Build step (\d+) of (\d+): (.*?)( \(second try\))? ==")
 
@@ -382,39 +382,50 @@ class Controller:
         if self.updating:
             self.ui.info("Halo: DCE", "An update is running. Build after it finishes.")
             return
-        self.building = True
-        self.build_error = None
-        self.progress = {"step": 0, "total": 0, "label": "Getting ready", "t0": self.now(), "cores": self.threads()}
-        self.stop.update(on=False, proc=None, thread=None)
-        self.ui.select_page("build")
-        self.ui.clear_log()
-        lines = self._lines = queue.Queue()
-        stop = self.stop
+        ok, who = L.acquire_build_lock("the launcher BUILD page")   # one build at a time across the launcher and the map editor's bake (tools/build_lock.py)
+        if not ok:
+            self.ui.info("Halo: DCE", f"A build is already running: {who}. Wait for it to finish.")
+            return
+        try:   # the lock is taken. This try covers the thread START too: a failure up to and including thread.start() gives the lock back here; once the worker runs, its own finally gives it back (a second release is a no-op)
+            self.building = True
+            self.build_error = None
+            self.progress = {"step": 0, "total": 0, "label": "Getting ready", "t0": self.now(), "cores": self.threads()}
+            self.stop.update(on=False, proc=None, thread=None)
+            self.ui.select_page("build")
+            self.ui.clear_log()
+            lines = self._lines = queue.Queue()
+            stop = self.stop
 
-        def ask_from_worker(prompt):   # a dialog must open on the window thread: the pump below shows it and wakes the worker
-            box = {"answer": "n", "done": threading.Event()}
-            lines.put(("ask", prompt, box))
-            while not box["done"].wait(0.2):
-                if stop["on"]:
-                    return "n"
-            return box["answer"]
+            def ask_from_worker(prompt):   # a dialog must open on the window thread: the pump below shows it and wakes the worker
+                box = {"answer": "n", "done": threading.Event()}
+                lines.put(("ask", prompt, box))
+                while not box["done"].wait(0.2):
+                    if stop["on"]:
+                        return "n"
+                return box["answer"]
 
-        def work():
-            code = 1
-            try:
-                say = lambda t: lines.put(("text", t))
-                L.prepare_build_env(c, ask_from_worker, say,
-                                    lambda argv: L.run_streaming([("Set up the build Python", argv)], L.kos_env(c), say,
-                                                                 on_proc=lambda p: stop.update(proc=p), stopped=lambda: stop["on"]))
-                code = L.run_streaming(L.build_steps(c), L.kos_env(c), say,
-                                       on_proc=lambda p: stop.update(proc=p), stopped=lambda: stop["on"],
-                                       recover=L.make_recover(c, ask_from_worker, say))
-            except Exception as exc:   # a missing powershell or a bad path must not leave the window stuck in "building"
-                lines.put(("text", f"\nThe build could not run: {exc}\n"))
-            finally:
-                lines.put(("done", code))
-        stop["thread"] = threading.Thread(target=work, daemon=True)
-        stop["thread"].start()
+            def work():
+                code = 1
+                try:
+                    say = lambda t: lines.put(("text", t))
+                    L.prepare_build_env(c, ask_from_worker, say,
+                                        lambda argv: L.run_streaming([("Set up the build Python", argv)], L.kos_env(c), say,
+                                                                     on_proc=lambda p: stop.update(proc=p), stopped=lambda: stop["on"]))
+                    code = L.run_streaming(L.build_steps(c), L.kos_env(c), say,
+                                           on_proc=lambda p: stop.update(proc=p), stopped=lambda: stop["on"],
+                                           recover=L.make_recover(c, ask_from_worker, say), guard=getattr(L, "build_lock_problem", None))
+                except Exception as exc:   # a missing powershell or a bad path must not leave the window stuck in "building"
+                    lines.put(("text", f"\nThe build could not run: {exc}\n"))
+                finally:
+                    if L.release_build_lock() is False:   # the lock was lost to another build while this one ran (the guard stops it at the next step; this says it at the end too)
+                        lines.put(("text", "\nThe build lock (build/build.lock) was taken by another build while this one ran: check the log above.\n"))
+                    lines.put(("done", code))
+            stop["thread"] = threading.Thread(target=work, daemon=True)
+            stop["thread"].start()
+        except BaseException:
+            self.building = False
+            L.release_build_lock()
+            raise
         self.ui.refresh()
         self.pump()
 

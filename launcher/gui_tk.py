@@ -131,7 +131,7 @@ class Chrome:
 class TkView:
     """The ui object of controller.Controller."""
 
-    def __init__(self, make_controller, assets=None, version_text="", hidden=False, scale=None):
+    def __init__(self, make_controller, assets=None, version_text="", hidden=False, scale=None, page=None):
         make_dpi_aware()
         own_taskbar_button()
         self.root = root = tk.Tk()
@@ -166,7 +166,7 @@ class TkView:
         root.protocol("WM_DELETE_WINDOW", self.c.request_close)
         root.bind("<Alt-F4>", lambda e: (self.c.request_close(), "break")[1])
         first = self.c.start()
-        self.select_page(first)
+        self.select_page(page if page in PAGES else first)   # `launcher.py --page build` (the map editor's Build game): that page; no argument: the controller's own first page
         self.refresh()
         if not hidden:
             root.deiconify()

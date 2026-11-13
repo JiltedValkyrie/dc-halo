@@ -31,6 +31,40 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+_LOCK_MODULES = {}
+
+
+def _build_lock():
+    """tools/build_lock.py (the one build lock the map editor shares, #316 / #317), loaded by path; None when this checkout has no such file."""
+    path = ROOT / "tools" / "build_lock.py"
+    if not path.is_file():
+        return None
+    if path not in _LOCK_MODULES:   # loaded once per path: the token this process took the lock with lives in the module (release and the step guard must see it)
+        spec = importlib.util.spec_from_file_location("dce_build_lock", path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _LOCK_MODULES[path] = module
+    return _LOCK_MODULES[path]
+
+
+def acquire_build_lock(owner):
+    """(True, "") when this process may build now; (False, text naming the live build) when another build (the map editor's bake, another launcher) holds the lock."""
+    lock = _build_lock()
+    return lock.acquire(owner, ROOT) if lock else (True, "")
+
+
+def release_build_lock():
+    """Give the lock back; False when it was lost meanwhile (another build took it: tools/build_lock.py lost())."""
+    lock = _build_lock()
+    return lock.release(ROOT) if lock else True
+
+
+def build_lock_problem():
+    """None while this build still holds the lock; else the text saying it no longer does (the build stops at its next step boundary)."""
+    lock = _build_lock()
+    return lock.lost(ROOT) if lock else None
 CFG = ROOT / "config" / "config.local"
 KEYS = {
     "KOS_BASE": "KallistiOS root (contains kernel/ and include/)",
@@ -1394,8 +1428,23 @@ def cmd_build(_):
     except RuntimeError as exc:
         print(str(exc), file=sys.stderr)
         return 1
+    ok, who = acquire_build_lock("launcher build")
+    if not ok:
+        print(f"A build is already running: {who}. Wait for it to finish.", file=sys.stderr)
+        return 1
+    try:
+        return build_all(cfg)
+    finally:
+        release_build_lock()
+
+
+def build_all(cfg):
     steps = build_steps(cfg)
     for n, (label, argv) in enumerate(steps, 1):
+        problem = build_lock_problem()
+        if problem:
+            print(f"\nBuild stopped: {problem}", file=sys.stderr)
+            return 1
         print(f"\n== Build step {n} of {len(steps)}: {label} ==", flush=True)
         result = subprocess.call(argv, env=kos_env(cfg))
         if result and sys.stdin.isatty() and make_recover(cfg, input, print)(label):
@@ -1607,13 +1656,21 @@ def _run_step(argv, env, emit, popen, on_proc, stopped):
     return proc.wait()
 
 
-def run_streaming(steps, env, emit, popen=subprocess.Popen, on_proc=None, stopped=lambda: False, recover=None):
+def run_streaming(steps, env, emit, popen=subprocess.Popen, on_proc=None, stopped=lambda: False, recover=None, guard=None):
     """Run [(label, argv)] one after another, sending every output line to emit(text). Returns 0, the first failing exit
     code, or STOPPED when `stopped()` turned true (on_proc(proc) hands the running process to whoever may stop it).
-    A failing step asks recover(label) once; when that fixed something (an installed package) the step runs again, once."""
+    A failing step asks recover(label) once; when that fixed something (an installed package) the step runs again, once.
+    guard() is asked before every step and after the last: a text back (the build lock was lost to another build) stops the build with exit code 1."""
+    def lost():
+        problem = guard() if guard else None
+        if problem:
+            emit(f"\nBuild stopped: {problem}\n")
+        return bool(problem)
     for n, (label, argv) in enumerate(steps, 1):
         if stopped():
             break
+        if lost():
+            return 1
         emit(f"\n== Build step {n} of {len(steps)}: {label} ==\n")
         code = _run_step(argv, env, emit, popen, on_proc, stopped)
         if code and not stopped() and recover is not None and recover(label):
@@ -1625,6 +1682,8 @@ def run_streaming(steps, env, emit, popen=subprocess.Popen, on_proc=None, stoppe
             emit(f"\nBuild stopped in step {n} ({label}), exit code {code}. Read the lines above for the reason.\n")
             return code
     else:
+        if lost():
+            return 1
         emit("\nBuild finished.\n")
         return 0
     emit("\nBuild stopped by you. Files it was writing may be incomplete: build again before you play.\n")
@@ -1667,8 +1726,27 @@ def gui_config_to_save(file_cfg, fields, image_text, newest, edited=None):
 GUI_HIDDEN = False   # tests: the window is built and drawn, never shown
 
 
-def cmd_gui(_):
+GUI_PAGES = ("play", "build", "setup", "settings")   # gui_tk.PAGES: the pages `--page NAME` can open on
+
+
+def gui_page(args):
+    """The page named by `--page NAME` in the window's arguments: (page or None, error text or None). None = the launcher's own choice (unchanged default)."""
+    args = list(args or [])
+    if "--page" not in args:
+        return None, None
+    at = args.index("--page")
+    name = args[at + 1].lower() if at + 1 < len(args) else ""
+    if name not in GUI_PAGES:
+        return None, "--page needs one of: " + ", ".join(GUI_PAGES)
+    return name, None
+
+
+def cmd_gui(args):
     """The window: gui_tk.TkView draws, controller.Controller decides (both toolkit-free except gui_tk). Nothing is written to config.local until a control is used."""
+    page, error = gui_page(args)
+    if error:
+        print(error, file=sys.stderr)
+        return 2
     here = Path(__file__).resolve().parent
 
     def sibling(name):
@@ -1685,12 +1763,12 @@ def cmd_gui(_):
                 return globals()[name]
             except KeyError:
                 raise AttributeError(name) from None
-    return view.run(lambda ui: controller.Controller(Logic(), ui), version_text=controller.version_label(ROOT / "src" / "version.h"), hidden=GUI_HIDDEN)
+    return view.run(lambda ui: controller.Controller(Logic(), ui), version_text=controller.version_label(ROOT / "src" / "version.h"), hidden=GUI_HIDDEN, page=page)
 
 
 HELP = f"""Halo: DCE launcher. First time? Run 'setup', then follow the line that says Next.
 
-  {L}             open the window (Start here / Play / Settings)
+  {L}             open the window (Start here / Play / Settings); '--page build' opens it on the BUILD page (also: play, setup, settings)
   {L} status      the checklist: what is done, what is next
   {L} setup       choose your Halo CE and Halo 2 discs (asks; saves to config/config.local)
   {L} install     fetch Flycast and the build tools, one question at a time
@@ -1704,14 +1782,14 @@ HELP = f"""Halo: DCE launcher. First time? Run 'setup', then follow the line tha
 def main():
     cmds = {"gui": cmd_gui, "setup": cmd_setup, "doctor": cmd_doctor, "status": cmd_status, "repos": cmd_repos,
             "install": cmd_install, "build": cmd_build, "run": cmd_run, "requirements": cmd_requirements}
-    if len(sys.argv) < 2:
+    if len(sys.argv) < 2 or sys.argv[1] == "--page":   # no command (or only --page NAME): the window
         try:
             import tkinter  # noqa: F401
         except ImportError:
             print("This Python has no tkinter, so there is no window. The terminal steps work the same:\n")
             print(HELP)
             return cmd_status(None)
-        return cmd_gui(None)
+        return cmd_gui(sys.argv[1:])
     if sys.argv[1] not in cmds:
         print(HELP, file=sys.stderr if sys.argv[1] not in ("help", "-h", "--help") else sys.stdout)
         return 0 if sys.argv[1] in ("help", "-h", "--help") else 2

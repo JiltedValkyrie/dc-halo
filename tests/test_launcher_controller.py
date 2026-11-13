@@ -73,7 +73,7 @@ def make_logic(**over):
         flycast_console_on=lambda cfg: cfg.get("FLYCAST_CONSOLE") == "1", built_image=lambda cfg: Path("out/halo.cdi"), update_choice=lambda cfg: None,
         gui_config_to_save=lambda file_cfg, now, image, built, edited: {**file_cfg, "edited": ",".join(sorted(edited)), "DC_IMAGE": image},
         save=lambda c: (saved.append(dict(c)), disk.update(c)),
-        build_problem=lambda c: "", prepare_build_env=lambda c, ask, say, run: None,
+        build_problem=lambda c: "", acquire_build_lock=lambda owner: (True, ""), release_build_lock=lambda: None, prepare_build_env=lambda c, ask, say, run: None,
         run_streaming=lambda steps, env, say, **kw: (say("compiling\n"), 0)[1], build_steps=lambda c: [("x", ["y"])], kos_env=lambda c: {},
         make_recover=lambda c, ask, say: None, stop_build_now=lambda state, wait=3.0: state.update(on=True),
         checklist=steps_for, next_step=lambda s: next((x for x in s if not x["ok"]), None), play_mode=lambda c: c.get("PLAY_MODE") or "emulator",
@@ -384,6 +384,38 @@ class Build(unittest.TestCase):
             finish_build(c)
             self.assertEqual(ui.status, text)
             self.assertEqual(c.image, str(Path("out/halo.cdi")))   # a failed or stopped build never swaps the image
+
+    def test_the_build_lock_is_taken_for_the_build_and_given_back(self):   # one build at a time across the launcher and the map editor's bake (tools/build_lock.py)
+        events = []
+        c, ui, L = make(acquire_build_lock=lambda owner: (events.append(("take", owner)), (True, ""))[1], release_build_lock=lambda: events.append(("give",)),
+                        run_streaming=lambda steps, env, say, **kw: (events.append(("run",)), 0)[1])
+        c.start_build()
+        finish_build(c)
+        self.assertEqual([e[0] for e in events], ["take", "run", "give"])
+
+    def test_the_build_page_says_it_bakes_every_map_at_once(self):   # Parity 2026-11-12 (condition 3): the BUILD page, not only the editor's tip
+        c, ui, L = make()
+        self.assertIn("bakes every map at once", c.build_model()["long"])
+        self.assertIn("long time", c.build_model()["long"])
+
+    def test_a_failure_after_the_lock_is_taken_gives_it_back(self):
+        events = []
+        c, ui, L = make(acquire_build_lock=lambda owner: (events.append("take"), (True, ""))[1], release_build_lock=lambda: events.append("give"))
+        def boom(name):
+            raise RuntimeError("window gone")
+        ui.select_page = boom
+        with self.assertRaises(RuntimeError):
+            c.start_build()
+        self.assertEqual(events, ["take", "give"])
+        self.assertFalse(c.building)
+
+    def test_a_build_that_holds_the_lock_elsewhere_is_refused(self):
+        ran = []
+        c, ui, L = make(acquire_build_lock=lambda owner: (False, "the map editor's bake (pid 7, since 21:40)"), run_streaming=lambda steps, env, say, **kw: (ran.append(1), 0)[1])
+        c.start_build()
+        self.assertFalse(c.building)
+        self.assertEqual(ran, [])
+        self.assertEqual(ui.names("info")[0][2], "A build is already running: the map editor's bake (pid 7, since 21:40). Wait for it to finish.")
 
     def test_a_problem_blocks_and_nothing_runs(self):
         c, ui, L = make(build_problem=lambda c: "Halo 2 disc missing")

@@ -200,16 +200,48 @@ def game_image_path(root: Path = ROOT) -> Path:
     return Path(dc_out) / _build_number_module().image_name()
 
 
-def game_build_steps(root: Path = ROOT, command=None) -> list:
-    """The editor's 'Build game' (Build > Build game): tools/build-game.ps1 (pinned-version bake, then make disc) with
-    CDI_OUT set to the numbered image the build will write (an earlier numbered image is never overwritten; a name that is not
-    numbered is refused). `command` replaces the argv (tests run a fake command; the real build never runs in tests)."""
-    out = game_image_path(root)
-    if not NUMBERED_IMAGE.match(out.name):
-        raise ValueError(f"the game build only writes a numbered image (halo-dce-v<NN>-b<N>.cdi), not {out.name}")
-    argv = list(command) if command else ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                                          str(Path(root) / "tools" / "build-game.ps1")]
-    return [BuildStep("Build the game", "build", argv, {"CDI_OUT": str(out)})]
+_LOCK_MODULE = []
+
+
+def _build_lock_module():
+    """tools/build_lock.py, loaded ONCE: the token this process took the lock with lives in the module, so every call here must see the same one."""
+    if not _LOCK_MODULE:
+        spec = importlib.util.spec_from_file_location("dce_build_lock", Path(__file__).resolve().parents[1] / "build_lock.py")   # beside the editor package, whatever ROOT is
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _LOCK_MODULE.append(module)
+    return _LOCK_MODULE[0]
+
+
+def build_lock_holder(root: Path = ROOT):
+    """Text naming the live build that holds the one build lock (tools/build_lock.py: the launcher's full build or another bake), or None."""
+    return _build_lock_module().holder(root)
+
+
+def _windowless_python() -> str:
+    """pythonw.exe beside this python.exe (no console window beside the launcher's own, as dc-halo.exe does); python itself where there is none."""
+    exe = Path(sys.executable)
+    pythonw = exe.with_name("pythonw.exe")
+    return str(pythonw) if os.name == "nt" and pythonw.is_file() else str(exe)
+
+
+def launcher_command(root: Path = ROOT):
+    """argv that opens the game launcher on its BUILD page, the first of: dc-halo.exe, dc-halo.bat, python launcher/launcher.py --page build. None when the folder has no launcher.
+    Build > Build game starts this and nothing else: the launcher is the one build path (her ruling 2026-11-12, #316 / #317)."""
+    root = Path(root)
+    if (root / "dc-halo.exe").is_file():
+        return [str(root / "dc-halo.exe"), "--page", "build"]
+    if (root / "dc-halo.bat").is_file():
+        return ["cmd", "/c", str(root / "dc-halo.bat"), "--page", "build"]
+    if (root / "launcher" / "launcher.py").is_file():
+        return [_windowless_python(), str(root / "launcher" / "launcher.py"), "--page", "build"]
+    return None
+
+
+def open_launcher(argv, root: Path = ROOT):
+    """Start the launcher visible (not hidden, not waited for): its own window, its own process; closing the editor does not touch it."""
+    flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) if os.name == "nt" else 0
+    return subprocess.Popen([str(a) for a in argv], cwd=str(root), creationflags=flags)
 
 
 def prerequisite_text(problems) -> str:
@@ -246,12 +278,23 @@ if HAVE_QT:
         def start(self, steps) -> bool:
             if self._running:
                 return False
-            self._steps = list(steps)
-            self._index = -1
-            self._cancelled = False
-            self._running = True
-            self._tail = []
-            self._next()
+            lock = _build_lock_module()
+            ok, who = lock.acquire("the map editor's bake", ROOT)   # one build at a time across the editor and the launcher
+            if not ok:
+                self.log.emit(f"A build is already running: {who}. Wait for it to finish.")
+                self.finished.emit(False, f"A build is already running: {who}")
+                return False
+            try:   # the lock is taken: a failure before the first step runs must give it back (a normal end gives it back in _finish)
+                self._steps = list(steps)
+                self._index = -1
+                self._cancelled = False
+                self._running = True
+                self._tail = []
+                self._next()
+            except BaseException:
+                self._running = False
+                lock.release(ROOT)
+                raise
             return True
 
         def cancel(self):
@@ -274,6 +317,10 @@ if HAVE_QT:
 
         # -- internals
         def _next(self):
+            problem = _build_lock_module().lost(ROOT)   # one holder is DETECTED at every step boundary (bounded to one step): the lock must still carry this bake's token
+            if problem:
+                self._finish(False, "Bake stopped: " + problem)
+                return
             self._index += 1
             if self._index >= len(self._steps):
                 self._finish(True, self.done_message)
@@ -350,5 +397,7 @@ if HAVE_QT:
             if not self._running:
                 return
             self._running = False
+            if _build_lock_module().release(ROOT) is False and ok:   # a bake that ended fine but lost its lock on the way says so
+                ok, message = False, "Bake stopped: build/build.lock was taken by another build while this one ran."
             self.log.emit(message)
             self.finished.emit(ok, message)
