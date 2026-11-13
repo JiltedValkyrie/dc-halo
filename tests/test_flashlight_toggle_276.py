@@ -36,7 +36,8 @@ class FlashlightToggle(unittest.TestCase):
         self.assertIn("return offer || reload_light_shared ? tap : held;", level)
         self.assertIn('"sound\\\\sfx\\\\weapons\\\\assault rifle\\\\flashlight"', level)
         self.assertIn("flashlight_unit_reset(&chief_light);", level)
-        self.assertIn("const float head_on = head_power;", level)   # the headlights keep the luminance switch
+        self.assertNotIn("const float head_on = head_power;", level)   # b5: the Warthog lamps are the player's switch, not the luminance switch
+        self.assertIn("if (vlamps_tick(chief_light_toggle && player_vehicle >= 0)", level)   # b5: the same press while seated
 
     def test_the_light_survives_a_bsp_switch_300(self):
         """#300 (her b6: "the manual flashlight does not stay on between bsp chunks"): level_view's reload_scene reset the unit on every BSP switch; the switch now carries it (OpenCE keeps the unit datum)."""
