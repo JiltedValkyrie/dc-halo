@@ -31,6 +31,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import warnings
 from pathlib import Path
@@ -43,6 +44,7 @@ MODE_VAR = "DCE_STEP_STAMPS"  # unset: record only; "dry": record + report "woul
 DISC_KEYS = ("HALO_XISO", "HALO2_XISO")
 MODULE_DIRS = ("tools/assets", "tools/audio", "tools")   # where a bake script's `import x` is found (the bake puts these on sys.path)
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+RECORD_LOCK = threading.Lock()   # a map's jobs run side by side (a host and its arenas, #315 sharding 1): one writer of step_stamps.json at a time
 
 VEHICLE_C = ("tests/vehicle_bake_probe.c", "tests/plane_probe.c", "src/vehicle.c", "src/vehicle.h", "src/collision.c", "src/collision.h",
              "src/campaign.h", "third_party/sh4zam/include/**/*")   # the host DLLs cinematic_vehicles / recorded_paths compile (their %TEMP% cache is keyed by mtime)
@@ -257,13 +259,18 @@ def record(map_dir, step, before, since=None, secs=None):
         return False
     if since is not None and max((map_dir / rel).stat().st_mtime for rel in outputs) < since - 2:
         return False
+    with RECORD_LOCK:
+        _write(map_dir, step, before, outputs, secs)
+    return True
+
+
+def _write(map_dir, step, before, outputs, secs):
     rec = read(map_dir)
     rec[step] = {"stamp": before["stamp"], "parts": before["parts"], "outputs": outputs, "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                  **({"secs": round(secs, 1)} if secs is not None else {})}
     tmp = map_dir / (STAMPS + ".tmp")
     tmp.write_text(json.dumps(rec, indent=1, sort_keys=True), encoding="utf-8")
     os.replace(tmp, map_dir / STAMPS)
-    return True
 
 
 def current(map_dir, step, now=None):
