@@ -89,7 +89,7 @@ class Bake(unittest.TestCase):
         # the converter packs the twin under the same tag, and convert_tag leaves the gameplay entry alone without the hook
         src = (ROOT / "tools/assets/convert_bitmaps.py").read_text(encoding="utf-8")
         self.assertIn("convert_tag(m, t, None, FAR_TWINS[t.index])", src)
-        self.assertIn("rows.append((t.index, FAR_TWIN_DATA_INDEX,", src)
+        self.assertIn("out_ents.append((t.index, FAR_TWIN_DATA_INDEX,", src)   # #315 sharding 2: convert_one hands the entry back, add_entries lays it out
         self.assertIn("if bi == 0 and twin is not None:", src)
 
 
