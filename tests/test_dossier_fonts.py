@@ -92,7 +92,7 @@ class Lifetime(unittest.TestCase):
 
     def test_palette_bank_is_free(self):
         for name in SRC.iterdir():
-            if name.suffix in (".c", ".h") and name.name not in ("scene.c", "menu_sink_hud.c", "level.c"):
+            if name.suffix in (".c", ".h") and name.name not in ("scene.c", "menu_sink_hud.c", "level.c", "hud.c"):   # hud.c: H1 HUD text atlases, 4 bit bank 29 (tests/test_hud_pal4.py)
                 self.assertNotIn("PVR_TXRFMT_PAL", name.read_text(encoding="utf-8", errors="replace"), name.name)
 
     def test_dossier_keeps_the_global_palette_format(self):
