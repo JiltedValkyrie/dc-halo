@@ -335,15 +335,27 @@ def run_exclusive(command):
         run(command, env)
 
 
-def stamp_before(name, step):
+def stamp_before(name, step, command=None):
     """#315 S1: the step's stamp, taken before it runs (it may rewrite its own inputs); None for an undeclared step. S2 (DCE_STEP_STAMPS=dry):
     also say whether the step would be skipped, and run it anyway; the decision goes to the dry report."""
-    before = step_stamps.stamp(B / name, step) if (B / name).is_dir() else None
+    before = step_stamps.stamp(B / name, step, command) if (B / name).is_dir() else None
     if step_stamps.mode() == "dry":
         ok, why = step_stamps.current(B / name, step, before) if before else (False, "not declared (always runs)")
         print(f"   {name} {step}: {'would skip' if ok else 'runs'} ({why})", flush=True)
         step_stamps.dry_report(name, step, ok, why, expected=step_stamps.read(B / name).get(step, {}).get("outputs") if ok else None)
     return before
+
+
+def stamp_skips(name, step, before):
+    """#315 S3 (DCE_STEP_STAMPS=skip only; nothing sets it before the S2 compare passes): True when the step is current and is not run. A cached
+    step (bitmaps, models) gets its own outputs back from .step_cache/ first, so the later steps that rewrite them in place run as before."""
+    if before is None or step_stamps.mode() != "skip":
+        return False
+    ok, why = step_stamps.current(B / name, step, before)
+    if ok and step_stamps.declared(step).get("cache") and not step_stamps.restore(B / name, step):
+        ok, why = False, "cache could not be restored"
+    print(f"   {name} {step}: {'skipped, ' + why if ok else 'runs (' + why + ')'}", flush=True)
+    return ok
 
 
 def record_bake(name, step, since):
@@ -480,7 +492,9 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None,
         if left == []:
             print(f"   {name} {step} done in {time.time() - t:.0f}s", flush=True)
             continue
-        before = stamp_before(name, step)
+        before = stamp_before(name, step, command)
+        if stamp_skips(name, step, before):
+            continue
         try:
             if step not in CHUNK_VIS_STEPS:
                 run(command)
@@ -887,9 +901,11 @@ def run_a10_step(step, profile_path=None, bake_impostors=False):
             return
         command.extend(card_args)
     print(f"== {step}", flush=True)
-    before = stamp_before(FULL_CAMPAIGN, step)
     if step in ("campaign-runtime", "placements", "cinematics") and profile_path:
         command.extend(("--profile", str(profile_path)))
+    before = stamp_before(FULL_CAMPAIGN, step, command)   # with --profile: the pin (assets_build/cutscene-profile-build.json) is a cinematics input
+    if stamp_skips(FULL_CAMPAIGN, step, before):
+        return
     subprocess.run(command, check=True)
     record_bake("a10", step, t)   # bake_record.json: the generator hashes (tools/verify_build_inputs.py STEP_SOURCES)
     step_stamps.record(B / FULL_CAMPAIGN, step, before, t, time.time() - t)   # #315 S1
