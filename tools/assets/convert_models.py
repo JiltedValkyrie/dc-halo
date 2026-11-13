@@ -283,6 +283,7 @@ CHARACTER_SLOT_LODS = {"characters\\elite\\elite_special\\elite_special": ("medi
 # authored slot, whole, but a sealed cut of it (import/3d/<map>/characters/<form>/<form>_far.obj, tools/assets/blender_cut_character.py): human 504 -> 288 triangles, combat elite
 # 509 -> 389, carrier 1022 -> 356. The far slot is stored in models.pak already (FAR_OVERRIDE replaces it), so the cut shrinks the blob: no new tier, no new runtime. The
 # switch to it is the grunts' and elites' (BALANCED near set; the far head's 50 px elsewhere: CHARACTER_FAR_HEAD).
+CHARACTER_TIERS_OFF = {"characters\\flood_captain\\flood_captain"}   # #328 (her pick, the 1,294 triangle cut of G0 and G1): never the three tier blobs, which would copy the cut into every slot and drop Halo's punched head (G2, super high only, the variant 100 permutation); one blob, the cut near and far, G2 as before
 FLOOD_FAR_CUTS = {"characters\\floodcombat_human\\floodcombat_human", "characters\\floodcombat elite\\floodcombat elite", "characters\\floodcarrier\\floodcarrier"}
 CHARACTER_FAR_CUTS = {"characters\\jackal\\jackal"} | FLOOD_FAR_CUTS
 CHARACTER_FAR_HEAD = {"characters\\jackal\\jackal"} | FLOOD_FAR_CUTS   # no Halo detail cutoff of their own: the far head exists at 50 px (floor_head)
@@ -1036,7 +1037,7 @@ def convert(m, tag, only_low=False):
                             "rotation": inst["rotation"], "translation": inst["translation"]})
 
     prop = tag.index in PROP_MODELS and not vehicle and not only_low
-    hand_cut = bool(OVERRIDE) and tag.path in FAR_ONLY   # the lifepod's hand cut (import/3d, blender_decimate_prop.py) is the model: no second machine pass over it
+    hand_cut = bool(OVERRIDE) and (tag.path in FAR_ONLY or tag.path in CHARACTER_TIERS_OFF)   # the lifepod's hand cut (import/3d, blender_decimate_prop.py) is the model: no second machine pass over it; the d20 Flood captain's too (#328)
     plant_cut = PLANT_CUT_ON and prop and not OVERRIDE and next((n for k, n in PLANT_CUT_TRIS.items() if tag.path.startswith(k)), 0)   # near triangles, 0: none
     budget = None if (halo_lods or DECIMATE or only_low or (prop and not plant_cut) or hand_cut or ("\\fp\\") in tag.path or not BUDGETS) else BUDGETS.get(tag.index, DEFAULT_BUDGET)
     if plant_cut and budget is not None:
@@ -1588,7 +1589,7 @@ def slot_geometry(p, geoms, slot):
 
 def character_tiered(tag):
     """True when `tag` (a non-hero biped model) has every part of its low, medium and high geometries hand cut (OVERRIDE, import/3d)."""
-    if not CHARACTER_TIERS_ON or tag.index not in BIPED_MODELS or tag.path in HERO_MODELS or halo_lods_of(tag.path):
+    if not CHARACTER_TIERS_ON or tag.index not in BIPED_MODELS or tag.path in HERO_MODELS or tag.path in CHARACTER_TIERS_OFF or halo_lods_of(tag.path):
         return False
     geoms = tag.node["geometries"]
     gs = {slot_geometry(p, geoms, slot) for _, slot in CHARACTER_TIERS for r in tag.node["regions"] for p in r["permutations"]} - {-1}
