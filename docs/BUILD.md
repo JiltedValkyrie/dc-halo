@@ -240,6 +240,7 @@ Two build switches are ON for every image, TESTER and PARITYTEST included (she r
 | Switch | What it does | ELF text (measured, kos-cc 15.2) |
 |---|---|---|
 | `COLLISION_O3` (default 1; tracker F-COLLISION-O3) | the walk and trace objects (`bipmove`, `collision`, `objcoll`, `actor_mover`, `devices`) at `-O3` | +18,112 B |
+| `MODEL_SUPPORT_O3` (default 1; tracker F-MODEL-SUPPORT-O3) | the model path's support objects (`anim`, `fx`, `objlight`, `dynlight`, `matfx`) at `-O3`; `level.c` untouched | +22,340 B (anim +6,568, fx +6,960, objlight +5,260, dynlight +1,840, matfx +1,712; data / bss 0) |
 | `LEVEL_MODELS_O3` (default 1; tracker F-LEVEL-O3, `src/level_opt.h`) | `level.c`'s 20 hot draw functions at `-O3`; the F78 / F82 display paths stay at their `-O2` code | +44,576 B |
 | `LEVEL_COLD_SIZE` (default 1; tracker F-B10-LEVEL-COLD, `src/level_opt.h`) | the offset: `level.c`'s 19 functions that never run in a gameplay frame (ONI DATABASE viewer helpers, DEBUG INFO / serial diag, level and model loaders) marked `cold`, built for size; not `level_gallery` itself (sh-elf-gcc 15.2 ICE with `-m4-single`, the b11 image build); display paths and `pv_*` unchanged (tests/test_level_opt.py compiles the cold campaign and MP builds) | -69,010 B (campaign PARITYTEST), -68,526 B (campaign release), -70,931 B (MP) |
 

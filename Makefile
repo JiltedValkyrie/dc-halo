@@ -233,6 +233,21 @@ $(COLLISION_O3_OBJS): $(COLLISION_O3_STAMP)
 ifeq ($(COLLISION_O3),1)
 $(COLLISION_O3_OBJS): EXTRA_CFLAGS += -O3
 endif
+# MODEL_SUPPORT_O3 (make argument or environment; tracker F-MODEL-SUPPORT-O3, her order 2026-11-12: speed, not size): the model path's support objects at -O3: anim (the skin
+# matrices), fx (particles), objlight and dynlight (the light a model takes), matfx (material effects). ON by default; MODEL_SUPPORT_O3=0 is the A/B escape. level.c is not touched
+# (its F78 / F82 display paths and LEVEL_HOT list are level_opt.h's). ELF text +22,340 B, data / bss 0. =0 adds nothing: every compile command is the one before this switch.
+# EXTRA_CFLAGS comes after OPTFLAGS, so -O3 wins. Its own stamp rebuilds these objects (and the MP ELF's, mk/mp.mk) whenever the value changes.
+MODEL_SUPPORT_O3 ?= 1
+MODEL_SUPPORT_O3_OBJS = build/anim.o build/fx.o build/objlight.o build/dynlight.o build/matfx.o
+MODEL_SUPPORT_O3_STAMP = build/model_support_o3_stamp.txt
+$(MODEL_SUPPORT_O3_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(MODEL_SUPPORT_O3)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+$(MODEL_SUPPORT_O3_OBJS): $(MODEL_SUPPORT_O3_STAMP)
+ifeq ($(MODEL_SUPPORT_O3),1)
+$(MODEL_SUPPORT_O3_OBJS): EXTRA_CFLAGS += -O3
+endif
 # LEVEL_MODELS_O3 (make argument or environment; tracker F-LEVEL-O3; src/level_opt.h): ON by default since her yes 2026-11-10 (b9 PARITYTEST ran well, a10 displays checked by eye); LEVEL_MODELS_O3=0 is the A/B escape. level.c's 20 hot
 # draw functions at -O3 (ELF text +44.6 KB, data / bss 0), the a10 F78 / F82 display paths kept at their -O2 code (tests/test_level_opt.py). =0 adds nothing:
 # every compile command is the one before this switch. Its own stamp rebuilds level.o (and the MP ELF's, mk/mp.mk) whenever the value changes. A relink, no bake.

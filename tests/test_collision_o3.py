@@ -19,7 +19,7 @@ class CollisionO3(unittest.TestCase):
     def test_o3_only_inside_the_switch(self):
         for text, objs in ((MAKEFILE, "$(COLLISION_O3_OBJS)"), (MP, "$(MP_COLLISION_O3_OBJS)")):
             self.assertIn(f"ifeq ($(COLLISION_O3),1)\n{objs}: EXTRA_CFLAGS += -O3\nendif\n", text)
-            outside = re.sub(r"ifeq \(\$\(COLLISION_O3\),1\)\n.*?\nendif\n|^#[^\n]*", "", text, flags=re.S | re.M)
+            outside = re.sub(r"ifeq \(\$\((?:COLLISION_O3|MODEL_SUPPORT_O3)\),1\)\n.*?\nendif\n|^#[^\n]*", "", text, flags=re.S | re.M)
             self.assertNotIn("-O3", outside)
 
     def test_the_five_objects_and_their_stamp(self):
