@@ -82,6 +82,24 @@ def _draw_readout(painter, lines, left, bottom, QFont, QFontMetricsF, QRectF, QB
         painter.drawText(rect.left() + 8, rect.top() + 5 + fm.ascent() + i * fm.height(), t)
 
 
+def _draw_cost(painter, lines, right, top, QFont, QFontMetricsF, QRectF, QBrush, QColor, Qt, heavy):
+    """The view-cost readout (viewstats.py), top right of the picture: small, monospace, red heading when the view is over the 6,000-triangle budget."""
+    font = QFont("Consolas")
+    font.setStyleHint(QFont.Monospace)
+    font.setPointSizeF(8.5)
+    painter.setFont(font)
+    fm = QFontMetricsF(font)
+    w = max(fm.horizontalAdvance(t) for t in lines) + 16
+    h = fm.height() * len(lines) + 10
+    rect = QRectF(right - w, top, w, h)
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(QBrush(QColor(12, 14, 18, 150)))
+    painter.drawRoundedRect(rect, 4, 4)
+    for i, t in enumerate(lines):
+        painter.setPen(QColor(255, 140, 110, 240) if heavy and i in (1, 4) else QColor(205, 210, 220, 230) if i else QColor(150, 200, 255, 235))
+        painter.drawText(rect.left() + 8, rect.top() + 5 + fm.ascent() + i * fm.height(), t)
+
+
 def draw_overlay(painter, renderer, camera, width, height, viewport=None, scale=1.0, hover_key=None, marquee=None,
                  letterbox=False, speed_text=None, game_view=False, pilot_text=None, readout_lines=None):
     """Paint the overlay. width/height are the renderer's device pixels; `marquee` is (x0, y0, x1, y1) in painter coordinates."""
@@ -103,6 +121,9 @@ def draw_overlay(painter, renderer, camera, width, height, viewport=None, scale=
         painter.drawText(QPointF(r.left() + 10, r.top() + 20), pilot_text or "CINEMATIC CAMERA  4:3  640x480")
     if readout_lines:
         _draw_readout(painter, readout_lines, vx * scale + 12, (height - vy) * scale - 12, QFont, QFontMetricsF, QRectF, QBrush, QColor, Qt)
+    if renderer.show.get("cost") and not game_view and (letterbox or renderer.bsp is not None or renderer.entities):
+        stats = renderer.view_cost(camera)
+        _draw_cost(painter, stats.lines(), (vx + vw) * scale - 12, (height - vy - vh) * scale + (30 if letterbox else 12), QFont, QFontMetricsF, QRectF, QBrush, QColor, Qt, stats.heavy)
     if game_view:
         painter.restore()
         return

@@ -125,7 +125,7 @@ class Renderer:
         self.hover = None
         self.mode = "lit"
         self.show = {"grid": True, "bsp": True, "labels": "selected", "bounds": False, "cards_as_cards": True,
-                     "game_view": False, "context": True, "cinematic": False, "detail": "chosen"}
+                     "game_view": False, "context": True, "cinematic": False, "detail": "chosen", "cost": True}
         self.texture_budget = 0.05  # seconds of texture decode/upload per frame; the rest streams in over the next frames
         self.pilot = False          # looking through a cinematic camera: no grid or axes, the picture is what the game draws
         self.exposure = 1.0
@@ -439,6 +439,26 @@ class Renderer:
         self._nocard = np.array([r.index for r in recs if r.kind == "nocard"], np.int64)
         self._flags_dirty = True
         self._id_sig = None
+
+    def view_cost(self, camera):
+        """viewstats.ViewStats of this camera for what the renderer holds (BSP, drawn entities, the Detail preview): the overlay's numbers. ESTIMATE (tools/mapeditor/viewstats.py
+        says what it cannot mirror). Cached per pose and per entity set, so a still camera costs nothing."""
+        from .. import viewstats
+        key = (tuple(np.round(camera.position, 3)), round(camera.yaw, 5), round(camera.pitch, 5), round(camera.roll, 5), round(camera.fov, 5), round(camera.aspect, 4),
+               getattr(self, "_entity_version", 0), id(self.bsp), bool(self.show["bsp"]), self.show.get("detail"), bool(self.show["context"]), bool(self.show["game_view"]), len(self.entities))
+        hit = getattr(self, "_cost_cache", None)
+        if hit is not None and hit[0] == key:
+            return hit[1]
+
+        def model_of(e, lod):
+            try:
+                return self.catalog.model(int(e.model_tag), int(e.variant or 0), lod, e.source == "cutscene") if self.catalog is not None else None
+            except (KeyError, ValueError):
+                return None
+
+        stats = viewstats.view_stats(camera, self.bsp, self._drawn_entities(), model_of, self.draw_lod, bool(self.show["bsp"]))
+        self._cost_cache = (key, stats)
+        return stats
 
     def draw_lod(self, e) -> int:
         """Geometry level to draw for an entity: the game's choice for it (Entity.draw_lod: far only for 'Always low' on a model
