@@ -278,7 +278,7 @@ The launcher's Build (BOTH, Emulator or GDemu) makes the same image as the team'
    - the tracked tree has changes;
    - for an image with MULTIPLAYER, `XP_OFFICIAL_PINS_FILE` is set but the file is missing or invalid (its value is never printed).
 
-   With the key unset (a player's own clone: no pins file is in the repo) it prints one warning and the build goes on: the disc has no official crossplay server, and broadband still lists v42 servers. It then hashes what a bake must never change: BSPs, collision, chunk visibility (`bsp/*.vis`), ambient and dialogue indexes, audio paks. The staged disc and `static_bakes_candidate/` are left out.
+   With the key unset it uses the repo's own `config/xppins.cfg` (the official servers); only with no file at all does it print one warning and go on with no official crossplay server (broadband still lists v42 servers). It then hashes what a bake must never change: BSPs, collision, chunk visibility (`bsp/*.vis`), ambient and dialogue indexes, audio paks. The staged disc and `static_bakes_candidate/` are left out.
 2. `build-game.ps1 -Content both -BakeOnly`: every map at once, then the saved editor version. There is no bake-effort choice; the Cores number is the only throttle.
 3. `release_build.py gates`, stopping at the first failure with one line:
    - **Keep-identical.** Never a silent skip.
@@ -316,10 +316,11 @@ copy through `mkdcdisc -f`; the asset stage stays unchanged. An existing staged
 certificate must match the pin. The certificate adds 543 bytes (one data sector),
 with no executable or RAM/VRAM/AICA change. Non-crossplay packaging is unchanged.
 
-Official crossplay servers come from the disc, never from source: crossplay `disc` and `mp-disc`
+Official crossplay servers come from the disc: crossplay `disc` and `mp-disc`
 puts `XPPINS.CFG` at the disc root from `XP_OFFICIAL_PINS_FILE` (make argument or
-environment, else the `config/config.local` key of the same name). Keep that file outside
-the repository; layout in `config/xppins.example.cfg`:
+environment, else the `config/config.local` key of the same name, else the repo's
+`config/xppins.cfg`, the official servers, her ruling 2026-11-13: the invite is readable on every disc anyway,
+so every player's own build ships it). Layout in `config/xppins.example.cfg`:
 
 - 1 to 4 lines `<invite><TAB><name>`, LF or CRLF. Invite: 64 lowercase hex (the first 32
   are the server key's hash). Name: 1 to 15 printable characters.
@@ -385,7 +386,7 @@ Test environment:
 Images:
 - Commit the BUILDS rows BEFORE the next build: `tools/build_number.py` reads them.
 - Images only from a clean committed tree. Order: PARITYTEST, then TESTER. Never overwrite an image.
-- The pins file comes from `XP_OFFICIAL_PINS_FILE` in `config/config.local`: outside the repo, never in the repo or in a message.
+- The pins file: `XP_OFFICIAL_PINS_FILE` in `config/config.local` if set, else the repo's `config/xppins.cfg` (her ruling 2026-11-13: it ships in the repo so every player's own build has the official servers).
 - Build of full / multiplayer adds `MP_CHUPATHINGY=1` and `DIRECTORY_CONSOLE_SETUP=1` itself (#249).
 
 Scratch:
