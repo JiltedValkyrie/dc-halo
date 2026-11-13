@@ -12,6 +12,7 @@ Updated 2026-11-10. Live gap tracker: [plans/FEATURE_GAPS.md](plans/FEATURE_GAPS
 | Image pair for her boots | v0.77 b12 (`halo-dce-v0.77-b12-full-mp0.33.cdi` + `-PARITYTEST`), branch feature/multiplayer; not booted by her yet | 2026-11-10 |
 | Fallback | v0.77 b11 (no heap offset, a50_control 2 KB under the gate) | 2026-11-10 |
 | Superseded | v0.77 b10 (bake defect: do not boot) | 2026-11-10 |
+| Locked static bakes | Plan READY, implementation OPEN: reuse existing map visibility; new maps bake once ([plan](archive/build/STATIC_BAKES_PLAN.md), #310) | 2026-11-12 |
 
 ## Campaign status per map
 
