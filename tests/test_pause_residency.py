@@ -160,6 +160,7 @@ int main(void) {
     assert(!video_changes && option_applies==1 && saves==1 && !menu.dirty);
     assert(draws==length && !pause_active);
     /* XTREME at 320x240 in a running game: a failed save keeps the game, the options go back and the page says why; a saved one quits (4) */
+    video_presets_active=VIDEO_PRESETS;   /* FIDELITY and XTREME left the menu (her spec 2026-11-12, VIDEO_PRESETS_ACTIVE 2): the 320x240 question stays tested through the four-row table the migration keeps */
     menu.video.res_index=1;
     begin();tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_DPAD_DOWN);tap(CONT_A);   /* SETTINGS */
     menu.settings_row=SROW_VIDEO;
@@ -170,6 +171,7 @@ int main(void) {
     tap(CONT_DPAD_RIGHT);tap(CONT_A);                                /* the options went back to FIDELITY: XTREME again, and this time the stub saves */
     save_result_after=1;
     assert(resident_pause()==4 && save_calls==2 && menu.video.res_index==0);
+    video_presets_active=VIDEO_PRESETS_ACTIVE;
     menu.video.res_index=1;
     /* Real pause OFF cleanup: fence first, preserve colour textures, reset failed attempts. */
     textures=calloc(3,sizeof(*textures));

@@ -326,30 +326,30 @@ The rows below are described by what they do, not by tab.
   cost in plain words ("Uses more CPU.", "Loads take more time."), never a judgement such as slow, fast or best. The card shows the cost too (2026-10-24 to 11-03 relative pips; since pass 2 the card shows the last load's measured figures, GAME_GUIDE.md "MEMORY on the card"). WALL + GLASS SHINE stores LOW (glass only) as value 4 (appended, so no saved index moved) and steps
   OFF, LOW, MEDIUM, HIGH, MAX (stored 0, 4, 1, 2, 3: glass only, chrome, tinted chrome, real map; G3g 11-03 labels only; `menu.c video_wall_order`); every glass, vehicle glass included, follows it (`video_wall_glass`).
 
-  | Option | Performance | Balanced | Fidelity | Xtreme |
-  |---|---|---|---|---|
-  | Resolution | 640x480 | 640x480 | 640x480 | 320x240 recommended |
-  | Campaign FOV | 60 | 60 | 60 | 70 |
-  | Draw distance | 30% | DYNAMIC (50-90 %) | 75% | 90% |
-  | Object detail | LOW | DYNAMIC (MEDIUM + FRAME FAR, aim target held) | MEDIUM | SUPER HIGH |
-  | Particles | 32 | 64 | 128 | 256, ALL EMITTERS |
-  | Vehicle particles | 50% | 70% | 80% | 100% |
-  | Flashlight on objects | on | on | on | on |
-  | Detail distance | 3 wu | 16 wu | 24 wu | 24 wu |
-  | Bridge screen bump (a10 `monitors` only, no menu row) | off | 3 wu | 9 wu | 24 wu |
-  | Object distance | 16 wu | 16 wu | 24 wu | far clip |
-  | Far props | ON | ON | ON | ON |
-  | Wall + glass shine | OFF | LOW | HIGH | MAX |
-  | Reflection distance | 6 wu | 12 wu | 12 wu | 24 wu |
-  | Vehicle shine | OFF | CHROME, YOURS | REAL, NEAR | REAL, ALL |
-  | Character shine | LIGHT | FINEST, FOES TOO | FINEST, FOES TOO | FINEST, FOES TOO |
-  | Object lighting | SIMPLE | FULL | FULL | FULL |
-  | Object shadows | FAIRY | ROCKFORT (LOW) | ROCKFORT (HIGH) | ROCKFORT (HIGH) |
-  | Armour detail | OFF | ON | ON | ON |
-  | Anti-aliasing | OFF | 2X | 2X | 2X |
-  | Moving beach surf (b30, no menu row) | 1 wave layer | 2 | 2 | 2 |
-  | Water ripples | OFF | OFF | 100 % | 100 % |
-  | MIP BIAS (`shader_mip_bias`, row in test images only) | 0.75 | 0.75 | 0.75 | 0.75 |
+  | Option | Performance | Balanced |
+  |---|---|---|
+  | Resolution | 640x480 | 640x480 |
+  | Campaign FOV | 60 | 60 |
+  | Draw distance | 30% | DYNAMIC (50-90 %) |
+  | Object detail | LOW | DYNAMIC (MEDIUM + FRAME FAR, aim target held) |
+  | Particles | 32 | 64 |
+  | Vehicle particles | 50% | 70% |
+  | Flashlight on objects | on | on |
+  | Detail distance | 3 wu | 16 wu |
+  | Bridge screen bump (a10 `monitors` only, no menu row) | off | 3 wu |
+  | Object distance | 16 wu | 16 wu |
+  | Far props | ON | ON |
+  | Wall + glass shine | OFF | LOW |
+  | Reflection distance | 6 wu | 12 wu |
+  | Vehicle shine | OFF | CHROME, YOURS |
+  | Character shine | LIGHT | FINEST, FOES TOO |
+  | Object lighting | SIMPLE | FULL |
+  | Object shadows | FAIRY | ROCKFORT (LOW) |
+  | Armour detail | OFF | ON |
+  | Anti-aliasing | OFF | 2X |
+  | Moving beach surf (b30, no menu row) | 1 wave layer | 2 |
+  | Water ripples | OFF | OFF |
+  | MIP BIAS (`shader_mip_bias`, row in test images only) | 0.75 | 0.75 |
 
   HALOCFG v43 (her picks 2026-11-02, F-PRESETS-V43): Performance FLASHLIGHT ON OBJECTS on; Balanced the new DRAW DISTANCE DYNAMIC and OBJECT DETAIL DYNAMIC; Fidelity the values above (FOV 60); WATER RIPPLES joins the presets; AGE (CHEST MOTION) default 35 (her word 2026-11-10; 30 from 2026-11-04; no preset sets it; a saved value is read as saved). MIP BIAS 0.75 in all four (her call 2026-11-02, release 0.5.5): `video_t.shader_mip_bias` (a release field now; the EFFECTS row stays SHADERS_TEST), `video_presets` last column, `level.c video_apply_options` sets `gallery_bias` 3 (prim_world D-adjust 0.75 on world and model opaque headers) in every image, but never on a10 (1.00 there: F78 / F82 frozen); 1.00 reads CUSTOM.
 
