@@ -31,7 +31,7 @@ FIXTURE = r'''
 static float model_far = 12.0f, pickup_far_static = 12.0f;   /* level.c: model_far moves with DYNAMIC, pickup_far_static is the menu's */
 #define CARD_FAR 70.0f
 #define FF_PROP_REACH 200.0f
-typedef struct { int distant; void *card_mem; int enemy_ship; int bridge_always; int xfar_self; void *xquad, *xfar; int beam_emitter; } model_t;   /* xfar_self: level.c XFAR, a light prop on its own mesh; beam_emitter: #171 */
+typedef struct { int distant; void *card_mem; int enemy_ship; int bridge_always; int xfar_self; void *xquad, *xfar; int beam_emitter; int character; } model_t;   /* xfar_self: level.c XFAR, a light prop on its own mesh; beam_emitter: #171; character: xfar_on skips a character (its m->xfar is its SUPER XFAR mesh, 731de0c7 #265) */
 typedef struct { int kind, cinema_anim, cull, actor, corpse, vehicle, seated, representation, bot, portal_door, device; } placement_t;
 #define DEVICE_NAMES 4
 typedef struct { int valid, bound; float bound_radius; } device_t;   /* #105 B big_machine: the OpenCE bounding sphere devices_bind kept */
@@ -60,7 +60,7 @@ static unsigned dbg_bits;   /* level.c DEBUG COMPARE (dev images): off here */
 MAIN = r'''
 static int near(float a, float b) { return fabsf(a - b) < 1e-3f; }
 int main(void) {
-    model_t m = {0, 0, 0, 0, 0, 0, 0, 0}, sky = {1, 0, 0, 0, 0, 0, 0, 0}, ship = {0, 0, 1, 0, 0, 0, 0, 0};
+    model_t m = {0, 0, 0, 0, 0, 0, 0, 0, 0}, sky = {1, 0, 0, 0, 0, 0, 0, 0, 0}, ship = {0, 0, 1, 0, 0, 0, 0, 0, 0};
     int fades;
     placement_t prop = {0}, seat = {0}, veh = {0}, ally = {0}, enemy = {0}, rider = {0};
     seat.seated = 1;

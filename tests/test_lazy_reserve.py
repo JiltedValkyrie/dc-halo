@@ -146,7 +146,7 @@ class LazyReserveTest(unittest.TestCase):
         self.assertIn("xfar_share_left = XFAR_VERTEX_SHARE;", level)
         self.assertIn("if (!inside && (verts_left <= reserve || !xfar_share_left))", level)
         self.assertIn("xfar_share_left = xfar_share_left > used ? xfar_share_left - used : 0;", level)
-        self.assertIn("budget skip %lu  reach: mesh %.0f xfar %.0f clip %.0f wu", level)   # the campaign VERBOSE row
+        self.assertIn("budget skip %lu  SXFAR %lu  reach: mesh %.0f xfar %.0f clip %.0f wu", level)   # the campaign VERBOSE row
 
     def test_host_folders_carry_the_xfar_paks(self):
         bm = read("tools/assets/build_map.py")

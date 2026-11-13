@@ -54,7 +54,7 @@ class PropPolicyTests(unittest.TestCase):
         text = (ROOT / "tools/assets/convert_models.py").read_text(encoding="utf-8")
         self.assertRegex(text, r"budget = None if \(halo_lods or DECIMATE or only_low or \(prop and not plant_cut\) or hand_cut or")
         self.assertIn("prop = tag.index in PROP_MODELS and not vehicle and not only_low", text)
-        self.assertIn("hand_cut = bool(OVERRIDE) and tag.path in FAR_ONLY", text)
+        self.assertIn("hand_cut = bool(OVERRIDE) and (tag.path in FAR_ONLY or tag.path in CHARACTER_TIERS_OFF)", text)   # #328 (5efa6ce8): the d20 Flood captain's hand cut too
         # the other groups keep halo-64's budgets
         self.assertEqual((cm.DEFAULT_BUDGET, cm.FAR_SHARE), (800, 0.25))
         self.assertEqual(cm.GROUP_BUDGETS["weap"], 600)
