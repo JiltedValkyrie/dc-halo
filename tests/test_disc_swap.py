@@ -112,8 +112,7 @@ class Wiring(unittest.TestCase):
         self.assertNotIn("disc ==", prompt.replace("mi->disc", ""))   # no disc id comparison: the dev image holds every map
         self.assertIn("#define DISC_SWAP_PROMPT 1", prompt)
         self.assertIn("if (!DISC_SWAP_PROMPT) return 1;", prompt)
-        self.assertIn("snprintf(stage, sizeof(stage), T(STR_DISC_INSERT), disc);", prompt)   # F-LANG-TABLE: the text is src/lang_en.json's
-        self.assertIn('"c": "\\"INSERT DISC %u\\""', (ROOT / "src/lang_en.json").read_text(encoding="utf-8"))
+        self.assertIn("INSERT DISC %u", prompt)
 
     def test_single_image_rule(self):
         """Her ruling (2026-10-26): the GDemu / emulator image never asks for a disc. disc_single_image = every map's map.bin present (the map table's
@@ -142,7 +141,7 @@ class Wiring(unittest.TestCase):
             near = draw[max(0, at - 700):at]
             self.assertIn("m->single_image" if fmt != '"Disc %d."' else "disc[40]", near, fmt)
         n = draw.index('"%s %s", disc, c.note')
-        self.assertIn("if (m->single_image) snprintf(note, sizeof(note), \"%s\", c.note);", draw[n - 200:n])
+        self.assertIn("if (m->single_image) lang_snprintf(note, sizeof(note), \"%s\", c.note);", draw[n - 200:n])
         self.assertEqual(len(re.findall(r'"[^"]*(?:Disc|DISC) %[ud][^"]*"', draw)), 3, "a new disc-number text in menu_draw.c: put it under m->single_image")
 
     def test_single_image_sort_lists_every_map(self):

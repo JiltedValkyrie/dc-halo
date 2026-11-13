@@ -21,7 +21,6 @@
 #include "menu.h"
 #include "controls_dc.h"
 #include "vmu.h"   /* F-VMU-LOADOUT: the Halo logo on every VMU at INSERT DISC */
-#include "lang.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* MULTIPLAYER: a match map is its netgame file in its folder (MP ELF only) */
 #endif
@@ -72,9 +71,9 @@ static int cancel(void *user) {
 
 static void prompt_draw(const char *title, unsigned disc, int wrong) {   /* the map's prompt and F15.exec's file prompt */
     char stage[24], hint[48];
-    snprintf(stage, sizeof(stage), T(STR_DISC_INSERT), disc);
-    if (wrong) snprintf(hint, sizeof(hint), T(STR_DISC_WRONG), disc);
-    else snprintf(hint, sizeof(hint), T(STR_DISC_BACK));
+    snprintf(stage, sizeof(stage), "INSERT DISC %u", disc);
+    if (wrong) snprintf(hint, sizeof(hint), "NOT DISC %u  -  B: BACK TO MENU", disc);
+    else snprintf(hint, sizeof(hint), "B: BACK TO MENU");
     loading_set_banner(hint);
     loading_title(title);   /* G7 (Gouache 11-03): the screen's title is the level asked for, its name not repeated under it */
     loading_show_now(stage, "");   /* drawn at once: the prompt waits for the player, no load call redraws it */

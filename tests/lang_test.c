@@ -1,22 +1,64 @@
-/* F-LANG-TABLE host test: every STR id through T() prints its English text (tests/test_lang.py compares them with src/lang_en.json), and lang_set keeps English
- * for a value with no table. Line format: "<index> <text>" with the text's bytes as \xHH escapes past ASCII. */
+/* F-LANG-TABLE host test (design D): tests/lang_test <table> with the table tests/test_lang.py bakes (BACK -> VOLTAR, ctx "verb" BACK -> RECUAR,
+ * "< %s >" -> "<< %s >>", "30 CAP" -> "LIMITE 30", "%u KILLS" -> "%u ABATES"). English passes every text through untouched; the table answers by hash,
+ * its own text and a raw text pass through, a bad table leaves English. */
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "lang.h"
 
-int main(void) {
-    int bad = 0;
-    lang_set(LANG_COUNT + 3);
-    if (lang_get() != LANG_EN || lang_table != lang_en) { printf("lang_set took a language with no table\n"); bad = 1; }
-    for (int i = 0; i < STR_COUNT; i++) {
-        const char *s = T((str_id_t)i);
-        if (s != lang_en[i]) { printf("T(%d) is not the English entry\n", i); bad = 1; }
-        printf("%d ", i);
-        for (const unsigned char *p = (const unsigned char *)s; *p; p++) {
-            if (*p >= 32 && *p < 127 && *p != '\\') putchar(*p);
-            else printf("\\x%02X", *p);
-        }
-        putchar('\n');
+static int bad;
+#define CHECK(c) do { if (!(c)) { printf("FAILED line %d: %s\n", __LINE__, #c); bad = 1; } } while (0)
+
+static int same_snprintf(const char *fmt_out, const char *want) { return !strcmp(fmt_out, want); }
+
+int main(int argc, char **argv) {
+    static uint32_t table[4096];
+    char buf[64], ref[64];
+    FILE *f = argc > 1 ? fopen(argv[1], "rb") : NULL;
+    if (!f) { printf("usage: lang_test <table>\n"); return 2; }
+    const size_t size = fread(table, 1, sizeof table, f);
+    fclose(f);
+
+    /* English: no hook, the pointer itself, snprintf's bytes */
+    const char *back = "BACK";
+    CHECK(lang_hook == NULL && lang_tr(back) == back && lang_trc("verb", back) == back && lang_tr(NULL) == NULL);
+    lang_snprintf(buf, sizeof buf, "%-6s|%5.2f|%ld|%*d|%.*s|%%|%c|%x", "ab", 3.14159, -7L, 4, 9, 2, "xyz", 'Z', 255u);
+    snprintf(ref, sizeof ref, "%-6s|%5.2f|%ld|%*d|%.*s|%%|%c|%x", "ab", 3.14159, -7L, 4, 9, 2, "xyz", 'Z', 255u);
+    CHECK(same_snprintf(buf, ref));
+    CHECK(lang_snprintf(buf, 4, "%s", "LONGER") == 6 && !strcmp(buf, "LON"));
+
+    /* a bad table: refused, English stays */
+    uint32_t junk[8] = { 0x12345678u, 0, 4, 0, 0, 0, 0, 0 };
+    CHECK(lang_use(junk, sizeof junk) == -1 && lang_hook == NULL);
+    CHECK(lang_use(table, size - 4) == -1 && lang_hook == NULL);   /* a short read */
+    static uint32_t swapped[4096];
+    memcpy(swapped, table, size);
+    if (swapped[1] >= 2) {   /* two keys out of order */
+        lang_key_t *k = (lang_key_t *)(swapped + 3), t = k[0];
+        k[0] = k[1]; k[1] = t;
+        CHECK(lang_use(swapped, size) == -1 && lang_hook == NULL);
     }
-    printf("lang_test: %d strings, %s\n", (int)STR_COUNT, bad ? "FAILED" : "ok");
+
+    /* the table */
+    CHECK(lang_use(table, size) == 0 && lang_hook != NULL);
+    const char *voltar = lang_tr(back);
+    CHECK(!strcmp(voltar, "VOLTAR"));
+    CHECK(lang_tr(voltar) == voltar);                       /* the table's own text: no second lookup */
+    CHECK(!strcmp(lang_trc("verb", back), "RECUAR"));       /* same English, its other meaning */
+    const char *other = "NOT IN THE TABLE";
+    CHECK(lang_tr(other) == other && lang_tr("") != NULL);
+    lang_raw++;
+    CHECK(lang_tr(back) == back);                           /* a raw text (a wrapped line, a cut text) */
+    lang_raw--;
+    lang_snprintf(buf, sizeof buf, "< %s >", "30 CAP");
+    CHECK(!strcmp(buf, "<< LIMITE 30 >>"));                 /* the format and its piece */
+    lang_snprintf(buf, sizeof buf, "%-6s|%5.2f|%ld|%*d|%.*s|%%|%c|%x", "ab", 3.14159, -7L, 4, 9, 2, "xyz", 'Z', 255u);
+    CHECK(same_snprintf(buf, ref));                         /* the table's walk of a format it has not: snprintf's bytes */
+    lang_snprintf(buf, sizeof buf, "%u KILLS", 12u);
+    CHECK(!strcmp(buf, "12 ABATES"));
+    CHECK(lang_snprintf(buf, 6, "< %s >", "30 CAP") == 15 && !strcmp(buf, "<< LI"));   /* cut like snprintf, the full length back */
+    lang_set(LANG_COUNT + 3);                               /* a code this image has no table for: English */
+    CHECK(lang_get() == LANG_EN && lang_hook == NULL && lang_tr(back) == back);
+    printf("lang_test: %s\n", bad ? "FAILED" : "ok");
     return bad;
 }

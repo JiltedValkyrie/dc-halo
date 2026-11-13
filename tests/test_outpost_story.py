@@ -160,7 +160,7 @@ class Host(unittest.TestCase):
             (Path(t) / "story.bin").write_bytes(ost.pack(ost.load(ROOT / "tools" / "assets" / "outpost_story")))
             exe = Path(t) / "t.exe"
             subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
-                            str(ROOT / "tests/outpost_story_test.c"), str(ROOT / "src/outpost_intro_text.c"), str(ROOT / "src/menu_widgets.c"), str(ROOT / "src/font.c"), str(ROOT / "src/controls.c"),
+                            str(ROOT / "tests/outpost_story_test.c"), str(ROOT / "src/outpost_intro_text.c"), str(ROOT / "src/menu_widgets.c"), str(ROOT / "src/lang.c"), str(ROOT / "src/font.c"), str(ROOT / "src/controls.c"),
                             "-o", str(exe), "-lm"], check=True)
             out = subprocess.run([str(exe), str(PACK), str(Path(t) / "fixture.bin"), str(Path(t) / "story.bin")], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout)
@@ -249,7 +249,7 @@ class ContractLedger(unittest.TestCase):
             exe, story = Path(directory) / "ledger_fit_test.exe", Path(directory) / "outpost_story.bin"
             subprocess.run([sys.executable, str(ROOT / "tools" / "assets" / "outpost_story.py"), "-o", str(story)], check=True, capture_output=True)
             subprocess.run([CC, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-include", str(ROOT / "tests" / "host_no_dialogs.h"), "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party" / "sh4zam" / "include"),
-                            str(ROOT / "tests" / "ledger_fit_test.c"), str(ROOT / "src" / "menu_widgets.c"), str(ROOT / "src" / "font.c"), "-o", str(exe), "-lm"], check=True)
+                            str(ROOT / "tests" / "ledger_fit_test.c"), str(ROOT / "src" / "menu_widgets.c"), str(ROOT / "src" / "lang.c"), str(ROOT / "src" / "font.c"), "-o", str(exe), "-lm"], check=True)
             run = subprocess.run([str(exe), str(PACK), str(story)], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertIn("contract 1: 5 lines at 100 %, last baseline 156 (room 156)", run.stdout)

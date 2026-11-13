@@ -1,32 +1,70 @@
-# F-LANG-TABLE: the player-visible text table
+# F-LANG-TABLE: the player-visible text by language
 
-Her order 2026-11-13 (via Lead; issue #327): language pick, PT-BR first, full menu localisation and subtitles. Phase 1 is the English table only: no PT text, no
-menu row, no HUD font change, English output byte for byte the old one.
+Her order 2026-11-13 (via Lead; issue #327): language pick, PT-BR first, full menu localisation and subtitles. Design D (Lead 2026-11-13, replaces the
+T(STR_id) table of phase 1 patches A / B): the English literals stay at their sites, the menu asks for the text where it draws it. English output is
+byte for byte the old one; no PT text, no menu row, no HUD font change yet.
 
-## What is there (phase 1)
+## How it works
 
-- `src/lang.h` / `src/lang.c`: `str_id_t` (STR_<id>), `T(id)` (one load from `lang_table`), `lang_set` / `lang_get`, `lang_t` (LANG_EN only).
-- `src/lang_en.json`: the list, in enum order. Each row: `id`, `c` (the C literal exactly as the source held it), `text` (what it reads, Latin-1),
-  `file` (the source that uses it). `src/lang_en.inc` is GENERATED from it: `python tools/lang_strings.py gen`.
-- HALOCFG byte 364 (`SETTINGS_SIZE_LANG`, size 364 -> 365, one VMU block still: 128 + 365 = 493 B): optional, no version step. It holds the stable
-  `lang_t` code. A shorter save, or a code this image has no table for (`lang_included()`), reads English. RESTORE DEFAULTS and RESTORE ALL DEFAULTS do not touch it. main.c calls `lang_set(menu.language)`
-  after `settings_load`. The FLASHLIGHT keys of a save are read when the save reaches `SETTINGS_SIZE_GRADE` (it was `SETTINGS_SIZE`, which grew past
-  them: a 361-363 B save from an intermediate build read the default keys).
+- `src/lang.c` / `src/lang.h`: `lang_hook` is NULL while English; `lang_tr(en)` then hands `en` back. Another language: `lang_use(table, size)` checks a
+  baked table and points the hook at a lookup: FNV-1a 32 of the English text (`lang_trc(ctx, en)`: of ctx, 0x1F, en) and a binary search of the sorted
+  index. A text not in the table, an empty text, a text already in the table's blob, and a text drawn while `lang_raw` > 0 pass through.
+- Where the menu asks (no call site holds an id):
+  - the sinks: `menu_draw_page` and `menu_draw_load_error` draw through `mw_lang_sink(s)` (menu_widgets.c), which puts `lang_tr` in front of the sink's
+    text and width. English: the sink itself.
+  - wrapped and cut text: `wrap` / `mw_text_fit` translate the whole text once, then draw the lines and the "..." cut raw (`lang_raw`).
+  - composed text: every `snprintf` of the menu files is `lang_snprintf` (same arguments): the format and each `%s` argument go through `lang_tr`.
+    English: `vsnprintf`, the same bytes. Conversions it walks: `s`; `d i u x X c` (with `l`); `f`; a `*` width or precision (tests/test_lang.py
+    pins the menu's formats to that set).
+  - a piece joined some other way: `LT(text)` (`strncat(binding, LT(" (HOLD)"), room)`).
+- `src/lang_en.json`: what a translator works from, keyed by the English text (`text`, `files`, `ctx` for one English text with two meanings, `fmt`
+  for a format, `level` for the part a level keeps). `python tools/lang_strings.py extract` writes it from the literals of `FILES` (menu.c,
+  menu_draw.c, menu_widgets.c; a run of adjacent pieces and string macros is one text); `extract --check` fails when it is stale.
+- `python tools/lang_strings.py bake IN.json OUT`: a translation `{"strings": [{"text", "ctx"?, "tr"}]}` to the table `lang_use` reads
+  ("DCLT", count, blob size, `{u32 hash, u16 offset, u8 flags, u8 pad}` sorted by hash, the texts). The build stops on a hash collision among the
+  English keys (give one a `ctx`), a text the English list has not, a format whose `%` conversions differ, texts past 65,536 B in all (the bake
+  line prints the margin left; `lang_use` refuses a bigger blob too).
+- The table holds hashes, not the English: the runtime checks only the hash. A drawn text that is not an English key (a player name, a number, a
+  text from a file outside `FILES`) and hashes to a key's hash gets that key's translation. The bake refuses a collision between English keys only;
+  a 32-bit hash over 1,426 keys makes a stray hit about 1 in 3 million per such text (ESTIMATE).
+- HALOCFG byte 364 (`SETTINGS_SIZE_LANG`, size 365, one VMU block): the `lang_t` code. A shorter save, or a code with no table, reads English.
+  main.c calls `lang_set(menu.language)` after `settings_load`.
 
-## Migrating a file (one patch per file or a few)
+## Tests (tests/test_lang.py)
 
-1. `python tools/lang_strings.py scan src/<file>.c`: candidates (literals with three letters, outside comments, #include and printf calls).
-2. For each player-visible literal: a row in `src/lang_en.json` (`c` copied exactly, adjacent pieces too), the call site becomes `T(STR_<id>)`.
-   A static table of literals becomes a table of `str_id_t` (or a `str_id_t` field) read through `T()` at the use: `restore` puts those back too
-   (`STR_id` entry -> literal, `T(expr)` -> `expr`, `str_id_t` -> `const char *`), so the source proof covers tables. A table read in another file
-   moves with that file's patch. `#include "lang.h"` goes with the other project includes (never inside an `#if`, never after `discio_route.h`).
-   A row whose code sits inside an `#if` carries that condition as `"if"` (gen wraps it): the MP ELF's text stays out of the campaign table. The
-   ids of a build are that build's; a later language's disc table is written per ELF from the same json.
-3. `python tools/lang_strings.py gen`.
-4. Proof: `python -m unittest tests.test_lang` (menu dump and pixels, table against literals) and
-   `LANG_PROVE_BASE=<commit before the patch> python -m unittest tests.test_lang.SourceProofTests` (every migrated file put back equals that commit).
-   A static table turned into ids does not restore textually: the menu dump / pixel tests carry that file.
-5. Every host harness that compiles a migrated file links `src/lang.c` too.
+- json = sources; every key a literal (or run) of each file it names; no two keys share a hash; bake refusals; every menu `snprintf` is
+  `lang_snprintf`; the formats' conversions; restore round trip; byte 364.
+- tests/lang_test.c: English passes untouched (pointer, snprintf bytes); a table answers by hash and ctx; its own and raw text pass; a bad table
+  (magic, size, order) leaves English; `lang_snprintf` through the table, cut like snprintf.
+- tests/menu_overlap_test.c with `-DMENU_LANG=1` and `LANG_TABLE=<table>`: through a table that maps every text to itself, the menu's every rect,
+  text and glow (campaign, MP, MP OpenCE: 507,209 / 1,291,317 / 1,320,885 texts) are the English bytes, and no drawn text the table holds skipped the
+  lookup (MISS: 0).
+- `LANG_PROVE_BASE=<commit before the hooks>` (per patch): that commit's own src draws the same dump and the same PPM shots (both themes), and the
+  hooked files put back (`lang_strings.py restore`: `lang_snprintf` -> `snprintf`, `LT(x)` -> `x`, the include) equal its files but for the two sink
+  lines and the two `strncat` lines.
+
+## Coverage (pseudo-locale, 2026-11-13)
+
+A table that marks every word: of 1,426 keys the host harness draws 769. Drawn text still English: 489, nearly all text from files outside `FILES`
+(controls.c button names, outpost / firefight bios and contracts, map and track names, level.c rows). Next: add those files to `FILES` (the sinks
+already translate whole texts from any file); the disc prompt, loading screen and HUD draw outside the menu sinks and need their own hook.
+
+## Cost (measured, sh-elf-gcc -O2, against staging c79888f3)
+
+| | campaign ELF | MP ELF |
+|---|---|---|
+| lang.o (hook, lang_tr, lang_snprintf 0.7 KB, table lookup and check 0.5 KB) | 1,321 B (+876) | 1,321 B (-51) |
+| menu_widgets.o (sink proxy, wrap / fit entries) | +476 B | +476 B |
+| menu_draw.o (lang_snprintf calls replace inlined snprintf) | -424 B | -264 B |
+| menu.o, disc_prompt.o, loading.o (phase 1 sites back to literals) | +181 B | +1,293 B |
+| bss / data | +28 B | +28 B |
+| total resident | +1.1 KB | +1.5 KB |
+
+VRAM 0, AICA 0. English per frame: no lookup (NULL hook; one load and branch per text in wrap / fit).
+
+Another language (ESTIMATE until a PT table exists, PT text 1.25x English): the full table 57 KB (front end); the part a level keeps (the pause and
+what SETTINGS opens: 232 keys) 7.7 KB English, about 9 KB PT. Lookups: 95 per frame mean, 355 worst (OUTPOST CODEX), 146 worst in the pause; host
+21 ns each; SH-4 about 2 us each (hash 7 instructions a byte, 11 search steps), so about 0.7 ms a frame worst, 0.3 ms in the pause.
 
 ## OpenCE (DEPARTURE)
 
@@ -34,10 +72,3 @@ OpenCE has no string table. A language is a whole map folder chosen by the Xbox 
 maps_de, maps_fr, maps_es, maps_it; no PT, no JP), whose tags (`unicode_string_list`, `hud_message_text`) carry the text. The engine's own menu text
 is in those tags too. Sound tags carry `subtitle_data` (sound/sound_definitions.h:91), which no OpenCE code reads. Our menu text is C literals (our
 menus are not OpenCE's), so the table is ours; the tag text (HUD messages, objectives, chapter titles) keeps its bake and needs a per-language bake.
-
-## Cost (measured, sh-elf-gcc 15.2 -O2, phase 1 patch A)
-
-lang.o 148 B; loading.c +127 B, disc_prompt.c -68 B, settings.c +32 B, main.c +16 B code and +4 B bss (menu_t's language byte): about +255 B RAM.
-VRAM 0, AICA 0, per frame 0 (T is one load and an index).
-
-Patch B (menu.c: VMU screen names and notes, the MULTIPLAYER failure pop-ups, the save-failed line, 34 rows): campaign ELF +65 B (lang.o +305, menu.o -240), MP ELF -120 B (lang.o +1232, menu.o -1352).

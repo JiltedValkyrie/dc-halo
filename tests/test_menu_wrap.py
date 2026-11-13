@@ -22,7 +22,7 @@ class MenuWrap(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             exe = Path(directory) / "menu_wrap_test.exe"
             subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-fstack-protector-all", "-I", str(ROOT / "src"), "-I", str(inc), str(ROOT / "tests/menu_wrap_test.c"),
-                            str(ROOT / "src/menu_widgets.c"), "-o", str(exe), "-lm"], check=True, env=env)
+                            str(ROOT / "src/menu_widgets.c"), str(ROOT / "src/lang.c"), "-o", str(exe), "-lm"], check=True, env=env)
             result = subprocess.run([str(exe)], capture_output=True, text=True, env=env)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("menu_wrap_test: ok", result.stdout)

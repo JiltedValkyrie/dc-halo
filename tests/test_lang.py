@@ -1,19 +1,24 @@
-"""F-LANG-TABLE (her order 2026-11-13: PT-BR first, the full menu and subtitles; phase 1 = the English table, byte for byte the old text).
+"""F-LANG-TABLE, design D (Lead 2026-11-13): the English literals stay at their sites; the menu's sinks, wrap, fit and lang_snprintf ask src/lang.c for the
+text in the language in use; another language is a baked table (tools/lang_strings.py bake) read from the disc.
 
-* src/lang_en.json and the generated src/lang_en.inc agree, ids are unique, every "c" literal reads its "text".
-* tests/lang_test.c: T() of every id is the table's English entry with the json's text; a language with no table reads English.
-* English is byte-identical: the menu harnesses (tests/menu_overlap_test.c with MENU_TEXT_DUMP: every rect, text, glow of every page / row / state, three
-  builds; tests/menu_draw_render.c: the PPM shots, both themes) are built from this tree and from this tree with every migrated file put back to its
-  literals (tools/lang_strings.py restore), and their output must be the same bytes.
-* Per migration patch (not in the suite: it needs the commit before the patch): LANG_PROVE_BASE=<commit> runs the source proof, every migrated file put
-  back equals that commit's file.
-Nothing here touches a user directory: the builds live in temporary directories."""
+* src/lang_en.json is what the sources hold (extract --check), and every row's text is a literal (or a literal run) of each file it names.
+* No two English keys share a hash; the bake refuses a collision, a text the English list has not, a format whose % conversions differ.
+* Every snprintf of the menu files is lang_snprintf (a composed text's format and pieces reach the table).
+* tests/lang_test.c: English passes untouched (the pointer, snprintf's bytes), a table answers by hash and context, its own and raw text pass through,
+  a bad table leaves English.
+* tests/menu_overlap_test.c built with -DMENU_LANG: through a table that maps every text to itself the menu's every rect, text and glow (three builds)
+  are English's bytes, and no drawn text the table holds skipped the lookup (MISS).
+* LANG_PROVE_BASE=<the commit before the hooks> (per patch, not in the suite): that commit's menu, built from its own src, draws the same dump and the
+  same pixels in English, and the hooked files put back (lang_strings.py restore) equal its files but for the listed hook lines.
+Nothing here touches a user directory: builds and tables live in temporary directories."""
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tarfile
+import io
 import tempfile
 import unittest
 from pathlib import Path
@@ -24,8 +29,11 @@ import lang_strings as ls  # noqa: E402
 
 PACK = ROOT / "assets_build" / "menu" / "fonts.pak"
 MSYS_GCC = Path("C:/msys64/mingw64/bin/gcc.exe")
-OVERLAP_SRC = ("menu_draw.c", "menu_widgets.c", "font.c", "menu.c", "controls.c", "map.c", "video_costs.c", "lang.c")
-RENDER_SRC = ("menu_draw.c", "menu_widgets.c", "menu_sink_frame.c", "font.c", "menu.c", "controls.c", "map.c", "video_costs.c", "lang.c")
+OVERLAP_SRC = ("menu_draw.c", "menu_widgets.c", "font.c", "menu.c", "controls.c", "map.c", "video_costs.c")
+RENDER_SRC = ("menu_draw.c", "menu_widgets.c", "menu_sink_frame.c", "font.c", "menu.c", "controls.c", "map.c", "video_costs.c")
+BUILDS = ([], ["-DDCE_MULTIPLAYER=1"], ["-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1"])
+PHASE1_SITE = re.compile(r"\bSTR_[A-Z0-9_]+\b|\bT\(|\bstr_id_t\b|\bLANG_STR")   # phase 1 (patches A / B) string ids, gone in design D
+HOOK_LINES = ("    const mw_sink_t lang_sink = mw_lang_sink(s);", "    s = &lang_sink;", "strncat(binding, ")   # the hooks restore does not undo (the third: a translated piece may be longer)
 
 
 def compiler():
@@ -38,39 +46,64 @@ def env_of(cc):
     return env
 
 
-def migrated_files():
-    return sorted({r["file"] for r in ls.load()})
+def identity(rows):
+    """A translation that gives every text back as it is: the table's path costs nothing on screen."""
+    return {"lang": "xx", "strings": [dict({"text": r["text"], "tr": r["text"]}, **({"ctx": r["ctx"]} if r.get("ctx") else {})) for r in rows]}
 
 
 class TableTests(unittest.TestCase):
-    def test_inc_is_generated_from_the_json(self):
-        self.assertEqual(ls.INC.read_text(encoding="utf-8"), ls.inc_text(ls.load()), "python tools/lang_strings.py gen")
+    def test_json_is_the_sources(self):
+        self.assertEqual(ls.JSON.read_text(encoding="utf-8"), ls.dump(ls.extract(old=ls.load())), "python tools/lang_strings.py extract")
 
-    def test_rows(self):
+    def test_every_key_is_a_literal_of_its_files(self):
+        found = {f: {t for _, _, _, t, _ in ls.literals((ROOT / f).read_text(encoding="utf-8"))} for f in ls.FILES}
+        for r in ls.load():
+            self.assertTrue(r["files"], r["text"])
+            for f in r["files"]:
+                self.assertIn(r["text"], found[f], f"{f} no longer holds {r['text']!r}")
+
+    def test_no_two_keys_share_a_hash(self):
         rows = ls.load()
-        self.assertTrue(rows)
-        self.assertEqual(len({r["id"] for r in rows}), len(rows))
-        for r in rows:
-            self.assertRegex(r["id"], r"^[A-Z][A-Z0-9_]*$")
-            self.assertEqual(ls.c_decode(r["c"]).decode("latin-1"), r["text"], r["id"])
-            self.assertTrue((ROOT / r["file"]).exists(), r["file"])
-            self.assertRegex((ROOT / r["file"]).read_text(encoding="utf-8"), rf"\bSTR_{r['id']}\b", f"{r['id']}: no call site or table entry in {r['file']}")
+        hashes = [ls.fnv1a(r.get("ctx"), r["text"]) for r in rows]
+        self.assertEqual(len(set(hashes)), len(rows))
+        self.assertGreater(len(ls.bake(rows, identity(rows))), 12 + 8 * len(rows))
 
-    def test_every_call_site_names_a_row(self):
-        ids = {r["id"] for r in ls.load()}
-        for path in (ROOT / "src").rglob("*.c"):
-            for m in re.finditer(r"\bT\(STR_([A-Z0-9_]+)\)", path.read_text(encoding="utf-8", errors="replace")):
-                self.assertIn(m.group(1), ids, f"{path.name}: T(STR_{m.group(1)}) has no row")
-                self.assertIn(path.relative_to(ROOT).as_posix(), migrated_files(), f"{path.name} uses T() but no row names the file")
+    def test_bake_refuses(self):
+        rows = [{"text": "BACK", "files": []}, {"text": "%u KILLS", "files": [], "fmt": True}, {"text": "100% distance", "files": []}]
+        with self.assertRaisesRegex(ValueError, "not in the English list"):
+            ls.bake(rows, {"strings": [{"text": "FORWARD", "tr": "FRENTE"}]})
+        with self.assertRaisesRegex(ValueError, "conversions differ"):
+            ls.bake(rows, {"strings": [{"text": "%u KILLS", "tr": "%s ABATES"}]})
+        ls.bake(rows, {"strings": [{"text": "100% distance", "tr": "distancia 100%"}]})   # a text, not a format
+        with self.assertRaisesRegex(ValueError, "past the 65536 B"):   # the whole blob, though every text starts below 64 KB
+            ls.bake(rows, {"strings": [{"text": "BACK", "tr": "V" * 40000}, {"text": "100% distance", "tr": "D" * 30000}]})
+        real = ls.fnv1a
+        try:
+            ls.fnv1a = lambda ctx, text: 7   # every key the same hash: the build must stop
+            with self.assertRaisesRegex(ValueError, "hash collision"):
+                ls.bake(rows, {"strings": []})
+        finally:
+            ls.fnv1a = real
 
-    def test_restore_puts_a_table_back(self):
-        rows = [{"id": "A_B", "c": '"A B"'}, {"id": "C", "c": '"C"'}]
-        with tempfile.TemporaryDirectory() as d:
-            f = Path(d) / "x.c"
-            f.write_text('#include "lang.h"\nstatic const str_id_t n[2] = { STR_A_B, STR_C };\nstruct { str_id_t t; } s = { STR_C };\n'
-                         'const char *f(int i) { return i ? T(n[(i)]) : T(STR_A_B); }\n', encoding="utf-8")
-            self.assertEqual(ls.restore(f, rows), 'static const char *const n[2] = { "A B", "C" };\nstruct { const char *t; } s = { "C" };\n'
-                                                  'const char *f(int i) { return i ? n[(i)] : "A B"; }\n')
+    def test_menu_snprintf_is_lang_snprintf(self):
+        for f in ls.FILES:
+            self.assertEqual(ls.lt(ROOT / f)[1], 0, f"{f}: python tools/lang_strings.py lt {f}")
+
+    def test_formats_use_the_walked_conversions(self):   # src/lang.c lang_snprintf walks s, d i u x X c (l), f and * only: another one would read the wrong argument
+        for f in ls.FILES:
+            text = (ROOT / f).read_text(encoding="utf-8")
+            for call in re.finditer(r"\blang_snprintf\(", text):
+                fmt = re.search(r'"((?:[^"\\]|\\.)*)"', text[call.end():call.end() + 400])
+                for conv in ls.CONV.findall(fmt.group(1) if fmt else ""):
+                    self.assertRegex(conv, r"^%(%|[-+ #0]*(\d+|\*)?(\.(\d+|\*))?l?[diuxXcsf])$", f"{f}: {conv}")
+
+    def test_restore_round_trip(self):
+        text = '#include "a.h"\n#include "lang.h"\nvoid f(char *b) { lang_snprintf(b, 9, "< %s >", LT(x ? "A" : "B")); }\n'
+        self.assertEqual(ls.restore_text(text), '#include "a.h"\nvoid f(char *b) { snprintf(b, 9, "< %s >", x ? "A" : "B"); }\n')
+
+    def test_macro_runs(self):
+        rows = {r["text"] for r in ls.load()}
+        self.assertIn("Set up a match for your network. Alone, it is you and the bots.", rows)   # "..." MP_ALONE_BOTS: one text on screen
 
     def test_settings_byte(self):
         h = (ROOT / "src/settings.h").read_text(encoding="utf-8")
@@ -81,63 +114,101 @@ class TableTests(unittest.TestCase):
 
 @unittest.skipUnless(compiler(), "no host C compiler")
 class HostTests(unittest.TestCase):
-    def test_T_reads_the_english_text(self):   # the MP build: every row (a row's "if" keeps MP text out of the campaign ELF)
+    def test_lookup(self):
         cc = compiler()
+        rows = [{"text": "BACK", "files": []}, {"text": "BACK", "ctx": "verb", "files": []}, {"text": "< %s >", "files": [], "fmt": True},
+                {"text": "30 CAP", "files": []}, {"text": "%u KILLS", "files": [], "fmt": True}]
+        tr = {"strings": [{"text": "BACK", "tr": "VOLTAR"}, {"text": "BACK", "ctx": "verb", "tr": "RECUAR"}, {"text": "< %s >", "tr": "<< %s >>"},
+                          {"text": "30 CAP", "tr": "LIMITE 30"}, {"text": "%u KILLS", "tr": "%u ABATES"}]}
         with tempfile.TemporaryDirectory() as d:
+            table = Path(d) / "pt.lang"
+            table.write_bytes(ls.bake(rows, tr))
             exe = Path(d) / "lang_test.exe"
-            subprocess.run([cc, "-std=c11", "-DDCE_MULTIPLAYER=1", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/lang_test.c"), str(ROOT / "src/lang.c"), "-o", str(exe)],
-                           check=True, env=env_of(cc))
-            run = subprocess.run([str(exe)], capture_output=True, env=env_of(cc))
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/lang_test.c"), str(ROOT / "src/lang.c"),
+                            "-o", str(exe)], check=True, env=env_of(cc))
+            run = subprocess.run([str(exe), str(table)], capture_output=True, text=True, env=env_of(cc))
             self.assertEqual(run.returncode, 0, run.stdout)
-            lines = run.stdout.decode("ascii").splitlines()
-            rows = ls.load()
-            self.assertEqual(lines[-1], f"lang_test: {len(rows)} strings, ok")
-            for i, r in enumerate(rows):
-                want = "".join(ch if 32 <= ord(ch) < 127 and ch != "\\" else f"\\x{ord(ch):02X}" for ch in r["text"])
-                self.assertEqual(lines[i], f"{i} {want}", r["id"])
+            self.assertIn("lang_test: ok", run.stdout)
+
+
+def build(cc, src, tmp, main, files, flags, name):
+    exe = Path(tmp) / f"{name}.exe"
+    subprocess.run([cc, "-std=c11", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(src), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests" / main),
+                    *[str(Path(src) / s) for s in files], "-o", str(exe), "-lm"], check=True, env=env_of(cc))
+    return exe
+
+
+def overlap_dump(cc, exe, **extra):
+    run = subprocess.run([str(exe), str(PACK)], capture_output=True, env=dict(env_of(cc), MENU_TEXT_DUMP="1", **extra))
+    return run.returncode, run.stdout, run.stderr.decode("latin-1")[-2000:]
 
 
 @unittest.skipUnless(compiler() and PACK.exists(), "needs a host C compiler and assets_build/menu/fonts.pak")
+class TablePathTests(unittest.TestCase):
+    def test_identity_table_draws_english_and_misses_nothing(self):
+        cc = compiler()
+        rows = ls.load()
+        with tempfile.TemporaryDirectory() as d:
+            table = Path(d) / "xx.lang"
+            table.write_bytes(ls.bake(rows, identity(rows)))
+            for k, flags in enumerate(BUILDS):
+                exe = build(cc, ROOT / "src", d, "menu_overlap_test.c", OVERLAP_SRC + ("lang.c",), ["-DMENU_LANG=1", *flags], f"overlap_{k}")
+                rc_en, en, err = overlap_dump(cc, exe)
+                self.assertEqual(rc_en, 0, err)
+                rc_tb, tb, err = overlap_dump(cc, exe, LANG_TABLE=str(table))
+                self.assertEqual(rc_tb, 0, err)
+                lines = tb.split(b"\n")
+                self.assertGreater(sum(l.startswith(b"K ") for l in lines), 1000, "the table answered too few texts")
+                misses = sorted({l.decode("latin-1") for l in lines if l.startswith(b"MISS ")})
+                self.assertEqual(misses, [], f"build {flags}: drawn without a lookup")
+                same = b"\n".join(l for l in lines if not l.startswith((b"K ", b"ASKED ")))
+                self.assertGreater(en.count(b"\nT "), 1000, "the dump drew too few texts")
+                self.assertEqual(same, en, f"build {flags}: the table's path moved the menu")
+
+
+def base_src(tmp, base):
+    """src/ of the commit before the hooks, from git (no checkout)."""
+    data = subprocess.run(["git", "archive", base, "src"], cwd=ROOT, capture_output=True, check=True).stdout
+    with tarfile.open(fileobj=io.BytesIO(data)) as tar:
+        tar.extractall(tmp, filter="data")
+    return Path(tmp) / "src"
+
+
+@unittest.skipUnless(os.environ.get("LANG_PROVE_BASE") and compiler() and PACK.exists(), "the per-patch proof: LANG_PROVE_BASE=<the commit before the hooks>")
 class EnglishIdentityTests(unittest.TestCase):
-    """This tree against this tree with the literals put back: the menu's every rect, text and glow, and its pixels, must not move a byte."""
+    """This tree against the base commit's own src: the menu's every rect, text and glow, and its pixels, must not move a byte."""
 
     @classmethod
     def setUpClass(cls):
         cls.cc = compiler()
         cls.tmp = tempfile.TemporaryDirectory()
-        cls.literal = Path(cls.tmp.name) / "literal_src"
-        shutil.copytree(ROOT / "src", cls.literal)
-        rows = ls.load()
-        for f in migrated_files():
-            (cls.literal / Path(f).relative_to("src")).write_bytes(ls.restore(ROOT / f, rows).encode("utf-8"))
+        cls.base = base_src(cls.tmp.name, os.environ["LANG_PROVE_BASE"])
+        cls.base_has_lang = (cls.base / "lang.c").exists()
 
     @classmethod
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def build(self, src, main, files, flags, name):
-        exe = Path(self.tmp.name) / f"{name}.exe"
-        subprocess.run([self.cc, "-std=c11", *flags, "-Wall", "-Wextra", "-Werror", "-I", str(src), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests" / main),
-                        *[str(src / s) for s in files], "-o", str(exe), "-lm"], check=True, env=env_of(self.cc))
-        return exe
+    def files(self, src, files):
+        return files + (("lang.c",) if src == ROOT / "src" or self.base_has_lang else ())
 
     def test_menu_layout_dump(self):
-        for k, flags in enumerate(([], ["-DDCE_MULTIPLAYER=1"], ["-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1"])):
+        for k, flags in enumerate(BUILDS):
             out = []
-            for which, src in (("table", ROOT / "src"), ("literal", self.literal)):
-                exe = self.build(src, "menu_overlap_test.c", OVERLAP_SRC, flags, f"overlap_{which}_{k}")
-                run = subprocess.run([str(exe), str(PACK)], capture_output=True, env=dict(env_of(self.cc), MENU_TEXT_DUMP="1"))
-                self.assertEqual(run.returncode, 0, run.stderr.decode("latin-1")[-2000:])
-                out.append(run.stdout)
+            for which, src in (("hooked", ROOT / "src"), ("base", self.base)):
+                exe = build(self.cc, src, self.tmp.name, "menu_overlap_test.c", self.files(src, OVERLAP_SRC), flags, f"overlap_{which}_{k}")
+                rc, dump, err = overlap_dump(self.cc, exe)
+                self.assertEqual(rc, 0, err)
+                out.append(dump)
             self.assertGreater(out[0].count(b"\nT "), 1000, "the dump drew too few texts")
-            self.assertEqual(out[0], out[1], f"build {flags}: the table's English is not the literals' (first difference near byte "
+            self.assertEqual(out[0], out[1], f"build {flags}: English moved (first difference near byte "
                                              f"{next((i for i, (a, b) in enumerate(zip(*out)) if a != b), min(map(len, out)))})")
 
     def test_menu_pixels(self):
         for theme in (False, True):
             shots = []
-            for which, src in (("table", ROOT / "src"), ("literal", self.literal)):
-                exe = self.build(src, "menu_draw_render.c", RENDER_SRC, [], f"render_{which}")
+            for which, src in (("hooked", ROOT / "src"), ("base", self.base)):
+                exe = build(self.cc, src, self.tmp.name, "menu_draw_render.c", self.files(src, RENDER_SRC), [], f"render_{which}")
                 d = Path(self.tmp.name) / f"shots_{which}_{int(theme)}"
                 d.mkdir()
                 env = env_of(self.cc)
@@ -151,15 +222,18 @@ class EnglishIdentityTests(unittest.TestCase):
             for name in shots[0]:
                 self.assertEqual(shots[0][name], shots[1][name], f"theme {int(theme)} {name}: pixels differ")
 
-
-@unittest.skipUnless(os.environ.get("LANG_PROVE_BASE"), "the per-patch source proof: LANG_PROVE_BASE=<the commit before the migration>")
-class SourceProofTests(unittest.TestCase):
-    def test_migrated_files_put_back_equal_the_base(self):
-        base = os.environ["LANG_PROVE_BASE"]
-        rows = ls.load()
-        for f in migrated_files():
-            old = subprocess.run(["git", "show", f"{base}:{f}"], cwd=ROOT, capture_output=True, check=True).stdout.decode("utf-8").replace("\r\n", "\n")
-            self.assertEqual(ls.restore(ROOT / f, rows), old, f"{f}: more than literals changed against {base}")
+    def test_hooked_files_put_back_equal_the_base(self):
+        for f in ls.FILES:
+            if f == "src/menu_widgets.c":
+                continue   # the sinks' proxy, wrap and fit wrappers: the dump and the pixels prove it
+            old = (self.base.parent / f).read_text(encoding="utf-8").replace("\r\n", "\n").split("\n")
+            new = [l for l in ls.restore(ROOT / f, ls.INCLUDE_LINE in old).split("\n")]   # a base past phase 1 (c79888f3) holds menu.c's include
+            kept = [l for l in new if not any(h in l for h in HOOK_LINES[:2])]
+            hooks = [(a, b) for a, b in zip(kept, old) if a != b]
+            self.assertEqual(len(kept), len(old), f"{f}: lines added or removed beyond the hooks")
+            for a, b in hooks:   # a phase 1 site of the base (c79888f3: T(STR_x), str_id_t) is a literal again; the dump and pixels prove the text
+                if not PHASE1_SITE.search(b):
+                    self.assertIn(HOOK_LINES[2], a, f"{f}: more than literals changed:\n{b}\n{a}")
 
 
 if __name__ == "__main__":

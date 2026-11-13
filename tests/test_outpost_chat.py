@@ -141,7 +141,7 @@ class Host(unittest.TestCase):
             (Path(t) / "lines.bin").write_bytes(ol.pack(ol.load(ROOT / "tools" / "assets" / "outpost_lines")))
             exe = Path(t) / "t.exe"
             subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
-                            str(ROOT / "tests/outpost_chat_test.c"), str(ROOT / "src/menu_widgets.c"), str(ROOT / "src/font.c"), str(ROOT / "src/controls.c"), "-o", str(exe), "-lm"], check=True)
+                            str(ROOT / "tests/outpost_chat_test.c"), str(ROOT / "src/menu_widgets.c"), str(ROOT / "src/lang.c"), str(ROOT / "src/font.c"), str(ROOT / "src/controls.c"), "-o", str(exe), "-lm"], check=True)
             out = subprocess.run([str(exe), str(PACK), str(Path(t) / "fixture.bin"), str(Path(t) / "lines.bin")], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout)
         self.assertIn("outpost_chat_test: ok", out.stdout)
