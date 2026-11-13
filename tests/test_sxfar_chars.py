@@ -51,6 +51,25 @@ class Files(unittest.TestCase):
             w = np.array(doc["vertices"])[:, 5]
             self.assertTrue(((w > 0) & (w <= 1)).all(), name)
 
+    def test_the_sentinel_has_one_material_and_the_jackal_shield_sits_on_its_frame(self):
+        """Cortana's fixes of 2026-11-13: the unused sentinel_shield entry is out of the sentinel's mtl (one part), and every vertex of the Jackal's shield disc is on `frame shield`
+        at weight 1.0 (three of them were on wrong bones)."""
+        mtl = sx.files("sentinel")[0].with_suffix(".mtl").read_text(encoding="utf-8")
+        self.assertEqual([line.split()[1] for line in mtl.splitlines() if line.startswith("newmtl ")], ["sentinel_metal"])
+        obj, skin = sx.files("jackal")
+        doc = json.loads(skin.read_text(encoding="utf-8"))
+        shield = doc["nodes"].index("frame shield")
+        used, mat = set(), None
+        for line in obj.read_text(encoding="utf-8").splitlines():
+            if line.startswith("usemtl "):
+                mat = line.split()[1]
+            elif line.startswith("f ") and mat == "jackal_shield":
+                used.update(int(w.split("/")[0]) - 1 for w in line.split()[1:])
+        self.assertGreaterEqual(len(used), 3)
+        for i in sorted(used):
+            row = doc["vertices"][i]
+            self.assertEqual((int(row[3]), int(row[4]), row[5]), (shield, shield, 1.0), f"jackal shield vertex {i}")
+
     def test_no_local_path_in_the_files(self):
         for name in NAMES:
             for p in sx.files(name) + (sx.files(name)[0].with_suffix(".mtl"),):
