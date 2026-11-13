@@ -51,5 +51,19 @@ if exist "%~dp0dc-halo.exe" (
   exit /b 0
 )
 :run_launcher
+if /i "%~1"=="--page" goto run_window
+%PY% "%~dp0launcher\launcher.py" %*
+if errorlevel 1 pause
+exit /b
+:run_window
+rem #316c: the window (--page NAME, as the map editor opens it) starts with pythonw.exe beside the python this file resolved: no console beside it. python.exe is the fallback. pythonw is SILENT: a window that fails to open (a missing module, a bad path) shows nothing here; run 'dc-halo.bat status' (python.exe) to see the error, and dc-halo.exe keeps one in launcher-last.txt in the dc-halo-logs folder. A terminal command (status, build, ...) keeps python.exe: its output is the point.
+set "PYEXE="
+for /f "delims=" %%P in ('%PY% -c "import sys; print(sys.executable)"') do set "PYEXE=%%P"
+if not defined PYEXE goto run_window_python
+for %%F in ("%PYEXE%") do set "PYW=%%~dpFpythonw.exe"
+if not exist "%PYW%" goto run_window_python
+start "" "%PYW%" "%~dp0launcher\launcher.py" %*
+exit /b 0
+:run_window_python
 %PY% "%~dp0launcher\launcher.py" %*
 if errorlevel 1 pause
