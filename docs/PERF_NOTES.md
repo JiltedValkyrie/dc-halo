@@ -2250,7 +2250,7 @@ unchanged. The side paks carry the old blob twice per character (Balanced and Fi
 **Needs** a rebuild of every map's models (the far head is a few dozen bytes per character model; the model crc changes, so the impostor
 cards and scripted cards rebake) and a boot: VERBOSE CHARS and FRAME in a10's hangar and bridge at Performance and Balanced.
 
-**The Jackal: two tiers and the card (her ruling 2026-11-10, #254, F-B13-JACKAL-TIERS; DEPARTURE).** "These guys tank the framerate
+**The Jackal: two tiers and the card (her ruling 2026-11-10, #254, F-B13-JACKAL-TIERS; DEPARTURE).** REVERSED 2026-11-13 (her ruling, "Flood carrier, combat human, combat elite, and Jackal: these all need to follow grunts, elites. Period."): the world-distance switch below is gone (MODEL_TIER_NEAR_WU, model_tier_near_wu and model_tier_far_wu_hold removed). These four follow the grunts and elites: OBJECT DETAIL BALANCED draws the aimed hostile and the nearest hostile near, at most 2 (balanced_near.h, BALANCED_NEAR_MAX 2, 0.5 s hold), the rest on the far mesh; Performance, Fidelity and Xtreme use OpenCE's pixel switch (far head 50 px, CHARACTER_FAR_HEAD; models.c:1059-1063). "These guys tank the framerate
 everywhere"; her budget about 6,000 polygons on screen for 30 fps. Near is Halo's super low, whole, at every OBJECT DETAIL (525 triangles
 drawn, base head and shield); far is Cortana's sealed cut of it with both heads Halo's own (349 drawn; import/3d jackal_far.obj on a30, a50,
 b30, b40, c10, c40, d20). In gameplay the switch is a world distance per OBJECT DETAIL, not the pixels and not the 12.2 wu floor:

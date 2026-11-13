@@ -1,6 +1,6 @@
 """The Flood forms' far tier (#304 / #287, Lead GO 2026-11-13; Halo: DCE DEPARTURE, performance): a sealed cut of Halo's own far geometry (the lowest authored slot, whole),
 made with tools/assets/blender_cut_character.py (the Jackal's recipe, #254) and written as import/3d/<map>/characters/<form>/<form>_far.obj on the maps that carry the form
-(carrier d20; combat human and combat elite c10 d20). Like the Jackal the gameplay switch is a world distance (CHARACTER_NEAR_WU, MODEL_TIER_NEAR_WU).
+(carrier d20; combat human and combat elite c10 d20). Like the Jackal they follow the grunts and elites (her ruling 2026-11-13: OBJECT DETAIL BALANCED's near set, CHARACTER_FAR_HEAD).
 
 Data pins on the files, so a re-export that drops a part or grows the cut fails here before a bake: the triangle counts (every face a triangle), the copies identical, the material
 library by its own name, no drive letter or user folder. Skipped without import/3d. The converter rows and the doc row are pinned always."""
@@ -16,7 +16,7 @@ import convert_models as cm  # noqa: E402
 # tag path -> (import dir name, maps, far triangles after the cut, Halo's far geometry before it)
 FORMS = {
     "characters\\floodcombat_human\\floodcombat_human": ("floodcombat_human", ("c10", "d20"), 288, 504),
-    "characters\\floodcombat elite\\floodcombat elite": ("floodcombat_elite", ("c10", "d20"), 389, 536),
+    "characters\\floodcombat elite\\floodcombat elite": ("floodcombat_elite", ("c10", "d20"), 389, 509),
     "characters\\floodcarrier\\floodcarrier": ("floodcarrier", ("d20",), 356, 1022),
 }
 
@@ -42,10 +42,10 @@ def parse(p):
 
 
 class Converter(unittest.TestCase):
-    def test_the_three_forms_have_a_far_cut_and_the_distance_switch(self):
+    def test_the_three_forms_have_a_far_cut_and_a_far_head(self):
         for tag in FORMS:
             self.assertIn(tag, cm.CHARACTER_FAR_CUTS, tag)
-            self.assertIn(tag, cm.CHARACTER_NEAR_WU, tag)
+            self.assertIn(tag, cm.CHARACTER_FAR_HEAD, tag)
 
     def test_the_cut_recipe_lists_the_three_forms(self):
         text = (ROOT / "tools" / "assets" / "blender_cut_character.py").read_text(encoding="utf-8")

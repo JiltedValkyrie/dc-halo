@@ -103,7 +103,7 @@ static inline int model_slim_plan(const uint8_t *d, uint32_t head_size, uint32_t
     if (tier && tier_off && (tier_count & 0xFFFFu)) {   /* the tier table as model_tier_table reads it; one it would refuse draws the base geometry anyway */
         const uint32_t rows = tier_count & 0xFFFFu, flags = tier_count >> 16, words = (flags & 0xFFu) ? (flags & 0xFFu) : MODEL_TIER_LEGACY_WORDS;
         thead = (flags & 0xFFu) ? ((flags & MODEL_TIER_LADDER) ? 20u : 8u) : 0u;
-        if (!(flags & ~(0xFFu | MODEL_TIER_LADDER | MODEL_TIER_NEAR_WU)) && !((flags & MODEL_TIER_LADDER) && !(flags & 0xFFu)) && !((flags & MODEL_TIER_NEAR_WU) && (flags & 0xFFu) != 1u) && rows == perms && words <= MODEL_TIER_MAX_WORDS && !(tier_off & 3u) &&
+        if (!(flags & ~(0xFFu | MODEL_TIER_LADDER)) && !((flags & MODEL_TIER_LADDER) && !(flags & 0xFFu)) && rows == perms && words <= MODEL_TIER_MAX_WORDS && !(tier_off & 3u) &&
             tier_off <= full_size && full_size - tier_off >= thead + rows * words * 2u) {
             if (!rd(ctx, tier_off + thead, trows, rows * words * 2u)) return -1;
             twords = words;

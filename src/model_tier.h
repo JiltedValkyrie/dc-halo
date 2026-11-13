@@ -28,7 +28,6 @@
 #define MODEL_TIER_LEGACY_WORDS 2   /* geometries per row of a table whose @92 high bits are 0 */
 #define MODEL_TIER_MAX_WORDS 3
 #define MODEL_TIER_LADDER 0x100u    /* @92 high half: the Halo LOD head also carries the ladder cutoffs */
-#define MODEL_TIER_NEAR_WU 0x200u   /* @92 high half, a far head only: in gameplay the far switch is a world distance per OBJECT DETAIL (model_tier_near_wu), not far_pixels */
 
 typedef struct {
     const uint8_t *rows;   /* NULL: no tiers */
@@ -36,20 +35,18 @@ typedef struct {
     float far_pixels;      /* > 0: lod1 below this projected diameter (OpenCE pixels), see model_tier_far */
     float radius;          /* the object's bounding radius for that diameter */
     float ladder[3];       /* > 0: the detail_cutoff_pixels of the balanced, fidelity, xtreme geometries' slots, see model_tier_cinematic */
-    unsigned near_wu;      /* MODEL_TIER_NEAR_WU: the gameplay far switch is model_tier_far_wu_hold (the Jackal, her ruling 2026-11-10) */
 } model_tier_t;
 
 /* The tier table of a blob of `size` bytes with `perms` permutations; rows NULL when it has none or it does not fit. */
 static inline model_tier_t model_tier_table(const uint8_t *d, uint32_t size, unsigned perms) {
-    model_tier_t t = { NULL, 0, 0.0f, 0.0f, { 0.0f, 0.0f, 0.0f }, 0 };
+    model_tier_t t = { NULL, 0, 0.0f, 0.0f, { 0.0f, 0.0f, 0.0f } };
     uint32_t off = 0, count = 0;
     if (size < 96) return t;
     memcpy(&off, d + 88, 4);
     memcpy(&count, d + 92, 4);
     unsigned rows = count & 0xFFFFu, flags = count >> 16, words = flags & 0xFFu, ladder = (flags & MODEL_TIER_LADDER) != 0;
     unsigned head = words ? (ladder ? 20u : 8u) : 0u;
-    if ((flags & ~(0xFFu | MODEL_TIER_LADDER | MODEL_TIER_NEAR_WU)) || (ladder && !words) || ((flags & MODEL_TIER_NEAR_WU) && words != 1)) return t;   /* NEAR_WU: a one-word far head only */
-    t.near_wu = (flags & MODEL_TIER_NEAR_WU) != 0;
+    if ((flags & ~(0xFFu | MODEL_TIER_LADDER)) || (ladder && !words)) return t;
     if (!words) words = MODEL_TIER_LEGACY_WORDS;
     if (!rows || rows != perms || words > MODEL_TIER_MAX_WORDS || off < 96 || (off & 3) || off > size ||
         (size - off) < head || (size - off - head) / (2u * words) < rows)
@@ -135,19 +132,6 @@ static inline unsigned model_tier_rider(unsigned tier, int seated_or_dead, int c
 /* Her refinement (2026-10-25): the far mesh may be used, but never up close: a Chief bot or an enemy takes it only at or past MODEL_TIER_FAR_MIN_WU from the camera (squared distance in,
  * the world distance, not the view depth). The player's own body is not asked. level.c draw_models: lod_far for a bot, floor_near for an enemy without a far head of its own. */
 static inline int model_tier_far_allowed(float dist2) { return dist2 >= MODEL_TIER_FAR_MIN_WU * MODEL_TIER_FAR_MIN_WU; }
-
-/* The Jackal's two tiers (her ruling 2026-11-10, "these guys tank the framerate everywhere"; Halo: DCE DEPARTURE, SH4 vertex cost): near is Halo's super
- * low, far a sealed cut of it (convert_models.py CHARACTER_NEAR_WU), and the switch is this world distance per OBJECT DETAIL, not OpenCE's projected
- * pixels (models.c:1059-1063: below detail_cutoff_pixels) and not MODEL_TIER_FAR_MIN_WU. DRAW DISTANCE moves only the card and the hide. */
-static inline float model_tier_near_wu(unsigned tier) {
-    static const float wu[4] = { 4.0f, 5.0f, 6.0f, 7.0f };   /* Performance, Balanced, Fidelity, Xtreme */
-    return wu[tier > MODEL_TIER_XTREME ? MODEL_TIER_XTREME : tier];
-}
-/* 1: past the edge (the far mesh). It holds the state it was in within `hold` wu of the edge, as model_tier_far_hold. dist: the world distance. */
-static inline int model_tier_far_wu_hold(float dist, unsigned tier, int was_far, float hold) {
-    const float edge = model_tier_near_wu(tier);
-    return dist > (was_far ? edge - hold : edge + hold);
-}
 
 /* Character tier side paks (tools/assets/convert_models.py CHARACTER_TIERS, user rulings 2026-10-22): a non-hero character with hand cuts of
  * Halo's low, medium and high slots is three whole blobs without a tier table; models.pak holds the Performance one (the low cut), models_b.pak

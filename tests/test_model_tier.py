@@ -42,10 +42,9 @@ class RuleTests(unittest.TestCase):
         self.assertIn("if (!lod && m->tier.rows) g = (int16_t)model_tier_geom(&m->tier, perm, draw_tier, g, m->geoms);", body)   # near only, far untouched
         start = LEVEL.index("static void draw_models(")
         body = LEVEL[start:LEVEL.index("\n}\n", start)]
-        self.assertIn("const int lod_far = !pl->vehicle && (!pl->bot || model_tier_far_allowed(dist2)) &&\n                            (near_wu ? model_tier_far_wu_hold(shz_sqrtf(dist2), hero_tier, floor_far_state && *floor_far_state, CHAR_FLOOR_HOLD)", body)   # a gameplay vehicle keeps vehicle_lod
-        self.assertIn(": floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth,", body)   # every other character: the pixel switch
-        self.assertIn("const int near_wu = char_floor && m->tier.near_wu && near_wu_rule_on();", body)   # the Jackal, gameplay only
-        self.assertIn("static inline int near_wu_rule_on(void) { return !cinema_mode && !cinematic_on && !gallery_on; }", LEVEL)
+        self.assertIn("const int lod_far = !pl->vehicle && (!pl->bot || model_tier_far_allowed(dist2)) &&\n                            (floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth,", body)   # a gameplay vehicle keeps vehicle_lod
+        self.assertNotIn("near_wu", body)   # her ruling 2026-11-13: the Jackal and the Flood have no distance switch, they follow the grunts and elites
+        self.assertNotIn("near_wu_rule_on", LEVEL)
         self.assertIn("static inline int cinematic_johnson_high", LEVEL)
         self.assertIn("(cinema_mode && pl->movie_star) || johnson_high", body)
         self.assertIn("const int halo_lod_far = lod_far && !char_floor;", body)   # characters: the near floor (test_character_floor)
@@ -70,7 +69,7 @@ class RuleTests(unittest.TestCase):
         """FIREFIGHT's Chief bots (placement_t.bot) draw Halo's low whatever OBJECT DETAIL says (her rule 2026-10-25); the player's own body keeps its tier."""
         self.assertIn("pl->seated || pl->corpse || pl->bot", LEVEL)
         self.assertIn("p->bot = (uint8_t)(i + 1);", LEVEL)   # firefight_bot_bodies marks the placement
-        self.assertIn("const int lod_far = !pl->vehicle && (!pl->bot || model_tier_far_allowed(dist2)) &&\n                            (near_wu ? model_tier_far_wu_hold(", LEVEL)   # the far mesh, never up close
+        self.assertIn("const int lod_far = !pl->vehicle && (!pl->bot || model_tier_far_allowed(dist2)) &&\n                            (floor_far_state ? model_tier_far_hold(", LEVEL)   # the far mesh, never up close
         self.assertIn("const int near_guard = !char_floor && (placement_enemy(pl) || pl->bot) && !model_tier_far_allowed(dist2);", LEVEL)   # enemies without a far head of their own
         self.assertIn("const int floor_near = (char_floor && !lod_far) || near_guard;", LEVEL)
         self.assertNotIn("p->bot", LEVEL[LEVEL.index("static void firefight_player_body(void) {"):LEVEL.index("static void sync_actor_models(void) {")].split("static void firefight_bot_bodies")[0])   # the third person player is not a bot
@@ -204,22 +203,25 @@ class ConvertTests(unittest.TestCase):
 
 
 class JackalTiers(unittest.TestCase):
-    """The Jackal's two tiers and the card (her ruling 2026-11-10, Halo: DCE DEPARTURE): Halo's super low near at every OBJECT DETAIL, Cortana's
-    sealed cut far (import/3d jackal_far.obj, FAR_OVERRIDE), the switch a world distance (MODEL_TIER_NEAR_WU, model_tier.h model_tier_near_wu)."""
-    JACKAL = "characters\\jackal\\jackal"
+    """The Jackal's two tiers and the card (her ruling 2026-11-10, Halo: DCE DEPARTURE): Halo's super low near at every OBJECT DETAIL, Cortana's sealed cut far
+    (import/3d jackal_far.obj, FAR_OVERRIDE). Her ruling 2026-11-13 reverses the world-distance switch: the Jackal and the Flood forms follow the grunts and elites
+    (OBJECT DETAIL BALANCED's near set, the pixel switch at the other settings)."""
+    JACKAL = r"characters\jackal\jackal"
 
     def test_converter_rows(self):
         self.assertEqual(cm.CHARACTER_SLOT_LODS[self.JACKAL], ("super low", "super low"))
         self.assertIn(self.JACKAL, cm.CHARACTER_FAR_CUTS)
-        self.assertIn(self.JACKAL, cm.CHARACTER_NEAR_WU)
-        self.assertEqual(cm.TIER_NEAR_WU, 0x200)   # model_tier.h MODEL_TIER_NEAR_WU
-        self.assertIn("#define MODEL_TIER_NEAR_WU 0x200u", (ROOT / "src" / "model_tier.h").read_text(encoding="utf-8"))
+        self.assertIn(self.JACKAL, cm.CHARACTER_FAR_HEAD)
+        self.assertFalse(hasattr(cm, "TIER_NEAR_WU"))      # the distance flag is gone from the blob
+        self.assertFalse(hasattr(cm, "CHARACTER_NEAR_WU"))
+        self.assertNotIn("MODEL_TIER_NEAR_WU", (ROOT / "src" / "model_tier.h").read_text(encoding="utf-8"))
         text = (ROOT / "tools" / "assets" / "convert_models.py").read_text(encoding="utf-8")
-        self.assertIn("tier_words = 1 | (TIER_NEAR_WU if tag.path in CHARACTER_NEAR_WU else 0)", text)
+        self.assertIn("tier_words = 1" + chr(10), text)
 
-    def test_balanced_rule_skips_it(self):
-        self.assertIn("!m->far_lighter || m->tier.near_wu || m->hero", LEVEL)
-        self.assertIn("m->far_lighter && !m->tier.near_wu && !m->hero", LEVEL)
+    def test_balanced_rule_asks_it(self):
+        self.assertIn("!m->far_lighter || m->hero || pl->vehicle", LEVEL)
+        self.assertIn("m->far_lighter && !m->hero", LEVEL)
+        self.assertNotIn("tier.near_wu", LEVEL)
 
 
 if __name__ == "__main__":

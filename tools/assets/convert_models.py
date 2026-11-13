@@ -53,8 +53,8 @@ Model blob (little endian):
               HALO_LODS (the Chief, the vehicles): high bits 3 | TIER_LADDER; far_pixels f32 (OpenCE detail_cutoff_pixels of the near slot: lod1 below that
               projected diameter), radius f32 (the biped's bounding radius), ladder 3 x f32 (detail_cutoff_pixels of the balanced, fidelity, xtreme
               geometries' slots: model_tier.h model_tier_cinematic), then 6 B per perm: balanced, fidelity, xtreme geometry s16.
-              CHARACTER_FLOOR (non-hero characters): high bits 1, or 1 | TIER_NEAR_WU (CHARACTER_NEAR_WU, the Jackal: the gameplay switch is a world
-              distance, model_tier.h model_tier_near_wu); far_pixels f32, radius f32, then 2 B per perm: -1.
+              CHARACTER_FLOOR (non-hero characters): high bits 1 (the Jackal and the Flood forms too: CHARACTER_FAR_HEAD); far_pixels f32, radius f32,
+              then 2 B per perm: -1.
               The tier geometries follow the tessellated alternatives (a hero tier adds none; a Halo LOD tier's visor has its own). Not in "triangles" /
               "vertices"; "tiers" lists them. src/model_tier.h picks one by OBJECT DETAIL.
   texanim (VERSION 3 only: a model with an animated or fading shader, texanim.py extend_dcmd; every other blob stays version 2 byte for byte):
@@ -276,15 +276,15 @@ CHARACTER_SLOT_LODS = {"characters\\elite\\elite_special\\elite_special": ("medi
 # The Jackal (her ruling 2026-11-10, "these guys tank the framerate everywhere"; Halo: DCE DEPARTURE, SH4 vertex cost): two tiers and the card.
 # Near is Halo's super low, whole, at every OBJECT DETAIL (CHARACTER_SLOT_LODS above: 525 triangles drawn; the Balanced near was Halo's medium,
 # 1,351); far is Cortana's sealed cut of that super low with both heads Halo's own (import/3d/<map>/characters/jackal/jackal_far.obj,
-# FAR_OVERRIDE: 349 drawn). Its far head carries MODEL_TIER_NEAR_WU: in gameplay level.c switches at a world distance per OBJECT DETAIL
-# (model_tier.h model_tier_near_wu: 4 / 5 / 6 / 7 wu), not at OpenCE's projected pixels (models.c:1059-1063).
+# FAR_OVERRIDE: 349 drawn). Her ruling 2026-11-13 reverses the 2026-11-10 world-distance switch (MODEL_TIER_NEAR_WU, gone): the Jackal, the carrier and both combat forms follow
+# the grunts and elites, OBJECT DETAIL BALANCED's near set (level.c balanced_note: the aimed hostile and the 2 nearest, the rest far) and OpenCE's pixel switch at the other settings.
 # The Flood forms of d20 / c10 (#304 / #287, her b2 boot: the Flood tank the Keyes frame; Lead GO 2026-11-13, DEPARTURE, performance): the far geometry stays Halo's own lowest
 # authored slot, whole, but a sealed cut of it (import/3d/<map>/characters/<form>/<form>_far.obj, tools/assets/blender_cut_character.py): human 504 -> 288 triangles, combat elite
-# 536 -> 389, carrier 1022 -> 356. The far slot is stored in models.pak already (FAR_OVERRIDE replaces it), so the cut shrinks the blob: no new tier, no new runtime. The
-# gameplay switch to it is the Jackal's world distance (CHARACTER_NEAR_WU: 4 / 5 / 6 / 7 wu, model_tier.h).
+# 509 -> 389, carrier 1022 -> 356. The far slot is stored in models.pak already (FAR_OVERRIDE replaces it), so the cut shrinks the blob: no new tier, no new runtime. The
+# switch to it is the grunts' and elites' (BALANCED near set; the far head's 50 px elsewhere: CHARACTER_FAR_HEAD).
 FLOOD_FAR_CUTS = {"characters\\floodcombat_human\\floodcombat_human", "characters\\floodcombat elite\\floodcombat elite", "characters\\floodcarrier\\floodcarrier"}
 CHARACTER_FAR_CUTS = {"characters\\jackal\\jackal"} | FLOOD_FAR_CUTS
-CHARACTER_NEAR_WU = {"characters\\jackal\\jackal"} | FLOOD_FAR_CUTS
+CHARACTER_FAR_HEAD = {"characters\\jackal\\jackal"} | FLOOD_FAR_CUTS   # no Halo detail cutoff of their own: the far head exists at 50 px (floor_head)
 
 
 def halo_lods_of(path):
@@ -299,7 +299,6 @@ def halo_lods_of(path):
 # LOD). Xtreme falls back to the last tier (model_tier.h).
 HERO_TIERS = {"characters\\cyborg\\fp\\fp": (0.8, None)}
 TIER_NAMES = ("balanced", "fidelity", "xtreme")
-TIER_NEAR_WU = 0x200   # @92 high half (model_tier.h MODEL_TIER_NEAR_WU): a far head whose gameplay switch is a world distance (CHARACTER_NEAR_WU)
 TIER_LADDER = 0x100   # @92 high half (model_tier.h MODEL_TIER_LADDER): a Halo LOD head with the three tier slots' detail_cutoff_pixels
 # Props (scenery, machines / doors, controls, light fixtures, placeholders, sound scenery; user ruling 2026-10-21): Halo's own meshes, never
 # machine decimated. halo-64's rule (near at DEFAULT_BUDGET 800, far at FAR_SHARE of it) cut the single geometry that 137 of 162 props in the
@@ -432,8 +431,8 @@ def floor_head(m, tag):
     if not CHARACTER_FLOOR or GALLERY or tag.index not in BIPED_MODELS or tag.path in HERO_MODELS or halo_lods_of(tag.path):
         return None
     far_pixels = float(tag.node[f"{SLOT_NAMES[len(SLOT_NAMES) - 1 - FLOOR_SLOT]} detail cutoff"] or 0.0)
-    if tag.path in CHARACTER_NEAR_WU and far_pixels <= 0.0:
-        far_pixels = 30.0   # the head must exist for the distance switch; its pixels serve only cutscenes (the marine's 30 px)
+    if tag.path in CHARACTER_FAR_HEAD and far_pixels <= 0.0:
+        far_pixels = 50.0   # Halo gives these no cutoff, and the head must exist for the near set's far mesh and the pixel switch: 50 px, the floor far_pixels the grunts, elites and Jackal carry (models.c:1059-1063)
     radius = next((float(t.node["bounding radius"]) for t in m.tags
                    if t.cls == "bipd" and t.node["model"] and t.node["model"].tag.index == tag.index), 0.0)
     return (far_pixels, radius) if far_pixels > 0.0 and radius > 0.0 else None
@@ -1430,7 +1429,7 @@ def convert(m, tag, only_low=False):
         order.append("tier")
     floor = None if tier_geom or only_low else floor_head(m, tag)
     if floor:   # CHARACTER_FLOOR: the far head, one word per permutation (-1: no tier geometry, model_tier_geom keeps lod0)
-        tier_words = 1 | (TIER_NEAR_WU if tag.path in CHARACTER_NEAR_WU else 0)
+        tier_words = 1
         sec["tier"] = struct.pack("<2f", *floor) + struct.pack(f"<{len(perms)}h", *([-1] * len(perms)))
         order.append("tier")
     if any(soft_channels.values()):   # last, so the header's fixed section indices (detail 9, env 10) keep their places
