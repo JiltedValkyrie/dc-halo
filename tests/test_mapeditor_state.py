@@ -1063,7 +1063,7 @@ class SaveAndCategories(StateCase):
         s.set_lod(["gp:spawn:1"], "high")
         self.assertTrue(s.dirty_vs_pinned)
         self.assertEqual(s.quick_save("Saved today").name, "Saved today (2)")      # an automatic name never collides
-        self.assertEqual(S.profile_content(None), ((), (), ()))
+        self.assertEqual(S.profile_content(None), ((), (), (), (), (), ()))   # actors, placements, spawns, cameras, camera_inserts (#319), character LOD distance (#321)
 
     def test_categories_plain_names_and_describe(self):
         s = self.state
@@ -1112,7 +1112,7 @@ class SharedFieldRules(StateCase):
         f = self.fields(0)
         self.assertEqual(f.header, "1 thing selected")
         # crew_a: every control, and 'In the game' greyed with the reason (cutscene people cannot be removed)
-        self.assertEqual(f.visible_controls, {"representation", "lod", "model", "variant", "cards", "enabled", "hidden", "offset", "hero"})
+        self.assertEqual(f.visible_controls, {"representation", "lod", "model", "variant", "cards", "enabled", "hidden", "offset", "hero", "lights"})   # + Dynamic lights (#318)
         self.assertEqual(dict(f.info)["What"], "People")
         self.assertEqual(f.representation.value, None)
         self.assertEqual(dict((l, v) for l, v in f.info)["Name"], "crew_a")

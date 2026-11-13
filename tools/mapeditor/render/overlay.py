@@ -96,7 +96,7 @@ def _draw_cost(painter, lines, right, top, QFont, QFontMetricsF, QRectF, QBrush,
     painter.setBrush(QBrush(QColor(12, 14, 18, 150)))
     painter.drawRoundedRect(rect, 4, 4)
     for i, t in enumerate(lines):
-        painter.setPen(QColor(255, 140, 110, 240) if heavy and i in (1, 4) else QColor(205, 210, 220, 230) if i else QColor(150, 200, 255, 235))
+        painter.setPen(QColor(255, 140, 110, 240) if heavy and i in (1, 5) else QColor(205, 210, 220, 230) if i else QColor(150, 200, 255, 235))
         painter.drawText(rect.left() + 8, rect.top() + 5 + fm.ascent() + i * fm.height(), t)
 
 
