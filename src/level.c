@@ -235,6 +235,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "video_grade.h"
 #include "ram_priority.h"   /* RAM PRIORITY (F68 / F84): the load steps in order, essential or addition; ram_step_row prints the heap at each */
 #include "serial_tier.h"   /* QUIET / FULL serial rows (F-SERIAL-TIER) */
+#include "stack_peak.h"   /* STACK PEAK row (PARITYTEST image only) */
 #if DCE_MULTIPLAYER
 #include <kos/dbgio.h>
 #include <kos/dbglog.h>
@@ -40194,6 +40195,15 @@ resident_fallback:
         heap_new_mark();   /* F-D40C-LOAD: HEAPNEW lists what the level allocates from here on */
         /* DOSSIER VIDEO's MEMORY: one set, one moment (Parity 11-03: level_pvr_start also runs for the credits, OUTPOST intro / reader, cutscenes, so the pool is taken here, from vram_pool, never there) */
         menu_memory=(menu_memory_t){ (uint32_t)(ram_free/1024), (uint32_t)(vram_pool/1024), (uint32_t)(pvr_mem_available()/1024) };
+#if STACK_PEAK_ROW
+        {   /* the main thread's stack high-water mark (src/stack_peak.h; main.c painted it): once per load, PARITYTEST image only */
+            const kthread_t *st = thd_get_current();
+            if (st && st->stack && st->stack_size) {
+                const size_t used = stack_peak_used(st->stack, st->stack_size);
+                printf("STACK PEAK: used %lu B (%lu KB) of %lu KB, painted %d\n", (unsigned long)used, (unsigned long)((used + 1023) / 1024), (unsigned long)(st->stack_size / 1024), stack_peak_painted(st->stack));
+            }
+        }
+#endif
         heap_census_load("after load");   /* log only: names the chunks at the gate row (F-PARITY-BOOT-B23) */
 #if SERIAL_VERBOSE
         alloc_owner_rows("after load");   /* b40_a gate (Lead 2026-11-07): the live chunks of 16 KB or more by the LOADRAM stage that took them, once a load */
