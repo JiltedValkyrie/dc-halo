@@ -251,10 +251,52 @@ class Recompute(unittest.TestCase):
 class Wiring(unittest.TestCase):
     def test_build_cinematics_applies_and_reports(self):
         text = (ROOT / "tools" / "assets" / "build_cinematics.py").read_text(encoding="utf-8")
-        self.assertIn("events, camera_edits = camera_overrides.apply(events, self.profile, name, round(self.tick), map_name=self.map_name)", text)
+        self.assertIn("events, camera_edits = camera_overrides.apply(events, self.profile, camera_overrides.profile_scene(self.scene_names, self.scene_index), round(self.tick), map_name=self.map_name)", text)
         self.assertIn("source_cameras=camera_edits[\"source_cameras\"]", text)
         self.assertIn("CAMERA EDIT REFUSED", text)
         self.assertLess(text.index("camera_overrides.apply("), text.index("events = self.attach_held_weapons(events)"))   # before the held weapons and fire sounds are added
+
+
+class SlotNames(unittest.TestCase):
+    """#319 (Junior 2026-11-13): the editor writes camera / actor rows under the SLOT name (x10, x20, x30: cutscene_profiles.SCENES, by the scene's place in the bin) while a
+    non-a10 map compiles its scenes under its table names (d20: insertion, captain, lift, ...). The bake matches rows by the slot: d20's captain is the editor's x20."""
+    D20 = ("insertion", "captain", "lift", "fall", "outro")
+
+    def test_slot_of_each_compiled_scene(self):
+        self.assertEqual(co.EDITOR_SLOTS, cp.SCENES[:3])
+        self.assertEqual([co.profile_scene(self.D20, i) for i in range(5)], ["x10", "x20", "x30", "fall", "outro"])   # past the editor's three: its own name (no editor row names it)
+        a10 = ("x10", "x20", "x30", "x20_handover")
+        self.assertEqual([co.profile_scene(a10, i) for i in range(4)], list(a10))   # a10: the names are the slots
+
+    def test_a_d20_x20_row_changes_the_captain_scene(self):
+        events = scene()
+        p = profile([("x20", 2, 45, {"eye": [11.0, 0.0, 2.0]}, {"needs_lead": True, "lead_ok": True})])   # the 300-tick sweep at 45
+        out, report = co.apply(events, p, co.profile_scene(self.D20, 1), 700, map_name="d20")
+        self.assertTrue(report["applied"])
+        self.assertEqual(tuple(out[3][4:7]), (11.0, 0.0, 2.0))
+        self.assertTrue(co.is_critical("d20", co.profile_scene(self.D20, 1)))   # the camera-critical list is keyed by slot too: d20's captain is x20
+        out, report = co.apply(events, p, "captain", 700, map_name="d20")
+        self.assertEqual(out, events)   # the old bake's key: the row never matched
+
+    def test_a_scene_past_the_slots_keeps_its_name_and_its_critical_entry(self):
+        # Parity send-back 2026-11-13: d40's bridge is its 4th scene; as x20_handover (not on d40's list) its edits skipped Lead. Its own name is on the list.
+        d40 = ("x70", "x70_legendary", "insertion", "bridge", "lose")
+        self.assertEqual([co.profile_scene(d40, i) for i in range(5)], ["x10", "x20", "x30", "bridge", "lose"])
+        self.assertTrue(all(co.is_critical("d40", co.profile_scene(d40, i)) for i in range(5)))
+        out, report = co.apply(scene(), profile(), co.profile_scene(d40, 3), 700, map_name="d40")
+        self.assertEqual(out, scene())
+        a10 = ("x10", "x20", "x30", "x20_handover")
+        self.assertTrue(co.is_critical("a10", co.profile_scene(a10, 3)))
+
+    def test_wiring(self):
+        bc = (ROOT / "tools" / "assets" / "build_cinematics.py").read_text(encoding="utf-8")
+        self.assertIn("slot = camera_overrides.profile_scene(self.scene_names, self.scene_index)", bc)   # the actor rows (cutscene_hidden, model, LOD ...)
+        self.assertIn("if row.get(\"scene\") == slot and row.get(\"object_index\") == index), {})", bc)
+        self.assertIn("camera_overrides.apply(events, self.profile, camera_overrides.profile_scene(self.scene_names, self.scene_index), round(self.tick), map_name=self.map_name)", bc)
+        self.assertIn("slot=camera_overrides.profile_scene(self.scene_names, self.scene_index)", bc)   # the report row names its slot: the editor finds its source cameras
+        self.assertIn("pin and (pin.get(\"actors\") or pin.get(\"cameras\") or pin.get(\"camera_inserts\"))", bc)   # a pin with camera rows only still reaches the bake
+        cat = (ROOT / "tools" / "mapeditor" / "catalog.py").read_text(encoding="utf-8")
+        self.assertIn("{row.get(\"slot\", row.get(\"name\")): row.get(\"source_cameras\")", cat)
 
 
 if __name__ == "__main__":
