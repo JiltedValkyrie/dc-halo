@@ -1135,6 +1135,7 @@ static float brightness = 1.0f;   /* multiplies baked vertex colours */
  * by the same raw lightmap, so the objects take the same gain to keep OpenCE's object-to-world brightness ratio (Dreamcast adaptation). */
 #define OBJ_LIGHT_GAIN 1.6f
 static int object_lighting_mode = VIDEO_LIGHTING_DEFAULT;
+static int player_lighting_full = 1;   /* #311 (her order 2026-11-12: Performance has no dynamic lights): the player's own OBJECT LIGHTING is FULL. A baked cutscene runs at SIMPLE (#294), so the #318 cutscene lights read this, not object_lighting_mode */
 /* Atmospheric fog (atmofog.h): this frame's fog is on the PVR fog table; fog_on marks the headers that take it (prim_fogged). */
 static atmofog_state_t fog_state;
 static int fog_on;
@@ -11591,7 +11592,7 @@ static float chief_knob(int i) { return tuners_live() ? gallery_halo[i] : galler
 #define CINE_LIT_BUDGET 6000u
 enum { CINE_LIT_PICK = 1, CINE_LIT_FOLDED = 2 };   /* placement_light_t.cine_lit: this frame's pick; the pick the lamp fold was queried with */
 static uint32_t cine_lv;
-static int cine_point_lights(void) { return object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP && (cinema_mode || cinematic_on) && (CINE_DYN_LIGHTS || chief_knob(GH_CH_PTL) > 0.5f); }
+static int cine_point_lights(void) { return player_lighting_full && object_lighting_mode == VIDEO_LIGHTING_LIGHTMAP && (cinema_mode || cinematic_on) && (CINE_DYN_LIGHTS || chief_knob(GH_CH_PTL) > 0.5f); }
 static int cine_light_kind(const model_t *m) { return CINE_DYN_LIGHTS || m->character || m->chief; }
 /* CHFX: REFLECTION X multiplies the Chief's lighting reflection tint ALPHA (draw_env_light[0]): the cutscene mask pass then draws (alpha x X - 0.5) beyond the 0.5 baked into the colour map (x20 0.95 -> 0.78, x30 0.99 -> 0.84,
  * a10 cryo 0.79 -> 0.57, a30 bridge 0.5 -> 0.175 instead of 0.45 / 0.49 / 0.29 / none at X 1), and the visor's reflection pass takes the same alpha. Her approved look from the tuning image (2026-10-31): X 1.35. It is the
@@ -26488,6 +26489,7 @@ static void video_apply_options(const video_t *video) {
         if (far_gameplay < FF_OBJECT_REACH * (1.0f + REACH_FADE)) far_gameplay = FF_OBJECT_REACH * (1.0f + REACH_FADE);   /* object_reach never passes the far clip: keep the fade's share beyond 24 */
     }
     object_lighting_mode = cinema_mode ? VIDEO_LIGHTING_LIGHTMAP : video_lighting_kept[video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, VIDEO_LIGHTING_DEFAULT)];   /* #282: SIMPLE or FULL only. #294 (her ask, for now: the moving lights are stressful in a cutscene): a baked cutscene is always SIMPLE; play_campaign_scene sets cinema_mode before video_setup and clears it before the next video_setup, which gives her setting back (lamp_bake follows the mode just below) */
+    player_lighting_full = video_lighting_kept[video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, VIDEO_LIGHTING_DEFAULT)] >= VIDEO_LIGHTING_LIGHTS;   /* #311: SIMPLE (Performance) = no cutscene point lights either */
     if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) {   /* the lamp glow bake follows OBJECT LIGHTING: out at FULL, in at SIMPLE */
         if (lamp_bake.on) lamp_bake_revert();
     } else if (!lamp_bake.on)

@@ -30,7 +30,7 @@ class CutsceneSimpleLight(unittest.TestCase):
         self.assertIn("dyn_lights_on = live && dyn_frame.count > 0;", level)   # the walls keep their lights
 
     def test_text(self):
-        self.assertIn("Cutscenes use Simple for the walls, and every character, vehicle and prop in them takes the two brightest live lights", read("docs/GAME_GUIDE.md"))   # #318
+        self.assertIn("Cutscenes use Simple for the walls; at Full every character, vehicle and prop in them takes the two brightest live lights", read("docs/GAME_GUIDE.md"))   # #318; #311: at Simple (Performance) none
         self.assertIn("#294 (her ask 2026-11-11", read("docs/CONTROLS.md"))
         self.assertIn("F-CINE-SIMPLE-LIGHT-294 (#294)", read("docs/plans/FEATURE_GAPS.md"))
 
