@@ -147,7 +147,7 @@ typedef struct {
                                     * nor loads it, no preset sets it, a release image keeps it 0 (menu_sanitize) */
     int8_t look_diag;     /* (last) #266 b3 DEBUG > TOOLS LOOK DIAGONAL (dev images only): a step from AIM_LOOK_DIAG_K, -2 .. 2 = 0 / 25 / 50 / 75 / 100 %. This session only:
                            * settings.c neither saves nor loads it, no preset sets it, a release image keeps it 0 (menu_sanitize) */
-    int8_t grade_brightness, grade_contrast;   /* (last) VIDEO BRIGHTNESS / CONTRAST (video_grade.h): a step from neutral, -10 .. 10 (0 = the plain picture, so a zeroed video_t is neutral), shown as 0 .. 100, 50 = normal. Not a QUALITY knob:
+    int8_t grade_brightness, grade_contrast;   /* (last) VIDEO BRIGHTNESS / CONTRAST (video_grade.h): a step from neutral, -10 .. 10 (0 = the plain picture, so a zeroed video_t is neutral), shown as 0 .. 100, 50 = normal; defaults 30 / 70 (menu.c video_defaults, video_grade.h). Not a QUALITY knob:
                             * no preset sets it and changing it never reads CUSTOM. HALOCFG bytes 361-362 (step + 10, optional, no version step; a save without them: neutral). Both ELFs; level.c video_grade_draw */
 #if PVR_FX_SUBSET
     int8_t fx_bloom_on, fx_rays_on;   /* (last) her spec 2026-11-12: EFFECTS BLOOM / GODRAYS On / Off, QUALITY knobs (OFF on Performance; -1 = a save without them takes the preset's, settings_unpack). The strengths below are the debug values behind them */

@@ -826,10 +826,10 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = "View width, 40 to 90 degrees. Cutscenes unchanged.";
             snprintf(value, cap, "< %d DEG >", v->campaign_fov); break;
         case VROW_BRIGHTNESS:   /* video_grade.h: 0 .. 100 on 21 steps, 50 = normal (a step from neutral stored) */
-            *label = "BRIGHTNESS"; *note = "How light the picture is, 0 to 100. 50 is normal.";
+            *label = "BRIGHTNESS"; *note = "How light the picture is, 0 to 100. 50 adds nothing.";
             snprintf(value, cap, "< %d >", video_grade_shown(v->grade_brightness)); break;
         case VROW_CONTRAST:
-            *label = "CONTRAST"; *note = "How far light and dark are apart, 0 to 100. 50 is normal.";
+            *label = "CONTRAST"; *note = "How far light and dark are apart, 0 to 100. 50 adds nothing.";
             snprintf(value, cap, "< %d >", video_grade_shown(v->grade_contrast)); break;
         case VROW_FRAME_RATE:
             *label = "FRAME RATE";

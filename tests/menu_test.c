@@ -1640,7 +1640,8 @@ int main(void) {
     }
     /* BRIGHTNESS / CONTRAST (video_grade.h): CAMERA's last two rows (after FIELD OF VIEW); a step from neutral (0 = 50), LEFT / RIGHT one step, the ends stop, A wraps; no preset sets them, never CUSTOM */
     vgo(&m, VROW_BRIGHTNESS);
-    assert(m.video_tab == VIDEO_TAB_CAMERA && m.video_row == 1 && m.video.grade_brightness == 0 && m.video.grade_contrast == 0);
+    assert(m.video_tab == VIDEO_TAB_CAMERA && m.video_row == 1 && m.video.grade_brightness == -4 && m.video.grade_contrast == 4);   /* her defaults 2026-11-13: 30 / 70 */
+    m.video.grade_brightness = m.video.grade_contrast = 0;   /* the walk below starts at neutral (50 / 50) */
     { const int q = video_preset_of(&m.video);
       assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.grade_brightness == 1 && video_preset_of(&m.video) == q);
       for (int i = 0; i < 20; i++) tap(&m, INPUT_RIGHT);
@@ -1651,7 +1652,7 @@ int main(void) {
     vgo(&m, VROW_CONTRAST);
     assert(m.video_tab == VIDEO_TAB_CAMERA && m.video_row == 2);
     tap(&m, INPUT_LEFT); tap(&m, INPUT_LEFT); assert(m.video.grade_contrast == -2 && m.video.grade_brightness == 0);
-    m.video.grade_brightness = 3;   /* RESTORE DEFAULTS (below) gives both back to neutral */
+    m.video.grade_brightness = 3;   /* RESTORE DEFAULTS (below) gives both back to 30 / 70 */
     vgo(&m, VROW_WEAPON_SHAKE);   /* back to EFFECTS, the last tab */
     tap(&m, INPUT_TAB_NEXT);
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0 && video_preset_of(&m.video) == VIDEO_PRESET_CUSTOM);   /* EFFECTS is the last tab */
@@ -1669,7 +1670,7 @@ int main(void) {
     assert(m.weapon_shake == 0);   /* WEAPON SHAKE (#197): EFFECTS row, RESTORE DEFAULTS sets it ON */
     tap(&m, INPUT_ACCEPT);
     assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && m.video.hud_margin == HUD_MARGIN_DEFAULT && m.video.hud_size == 0 && m.video.crt_filter == VIDEO_CRT_OFF && m.weapon_shake == 1);
-    assert(m.video.grade_brightness == 0 && m.video.grade_contrast == 0);   /* BRIGHTNESS / CONTRAST: RESTORE DEFAULTS gives 50 / 50 */
+    assert(m.video.grade_brightness == -4 && m.video.grade_contrast == 4);   /* BRIGHTNESS / CONTRAST: RESTORE DEFAULTS gives 30 / 70 */
     assert(m.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced's */
     assert(m.video.draw_distance == VIDEO_DRAW_DEFAULT && m.video.object_detail == VIDEO_OBJECT_DETAIL_DEFAULT &&
            m.video.particles == VIDEO_PARTICLE_BALANCED && m.video.flash_objects &&

@@ -20,6 +20,11 @@ PROGRAM = r"""
 #include <math.h>
 #include "sh4der_look.h"
 #include "video_grade.h"
+static int q8(float v) { return (int)(sh4der_sat_(v) * 255.0f + 0.5f); }
+static int blend8(const sh4der_look_layer_t *l, int d) {   /* one layer's PVR blend, 8 bit (level.c video_grade_draw: the INVERT is src INVDESTCOLOR x its colour) */
+    const int s = q8(l->rgb[0]), y = l->kind == SH4DER_LOOK_MULTIPLY ? s * d / 255 : l->kind == SH4DER_LOOK_BOOST ? d + d * s / 255 : l->kind == SH4DER_LOOK_ADD ? d + s : s * (255 - d) / 255;
+    return y > 255 ? 255 : y;
+}
 int main(void) {
     int worst_layers = 0, bright_only_max = 0, contrast_low_max = 0, contrast_high_max = 0;
     for (int b = -10; b <= 10; b++)
@@ -44,6 +49,25 @@ int main(void) {
     printf("%d %d %d %d\n", worst_layers, bright_only_max, contrast_low_max, contrast_high_max);
     printf("%d %d %d %d %d\n", video_grade_shown(-10), video_grade_shown(0), video_grade_shown(10), video_grade_shown(-99), video_grade_shown(99));
     printf("%.2f %.2f %.2f %.2f\n", video_grade_exposure(-10), video_grade_exposure(10), video_grade_contrast(-10), video_grade_contrast(10));
+    { const sh4der_look_grade_t g = { { 1, 1, 1 }, { 0, 0, 0 }, video_grade_contrast(VIDEO_GRADE_CONTRAST_DEFAULT), video_grade_exposure(VIDEO_GRADE_BRIGHTNESS_DEFAULT) };
+      sh4der_look_layer_t l[SH4DER_LOOK_LAYERS];
+      const int solved = sh4der_look_solve(&g, l);
+      printf("%d %d %d %d\n", video_grade_shown(VIDEO_GRADE_BRIGHTNESS_DEFAULT), video_grade_shown(VIDEO_GRADE_CONTRAST_DEFAULT), solved, video_grade_fold(l, solved)); }
+    /* video_grade_fold, 8 bit as the blender: the folded layers give the same byte as the solved ones, every pair, every input */
+    for (int b = -10; b <= 10; b++)
+        for (int c = -10; c <= 10; c++) {
+            const sh4der_look_grade_t g = { { 1, 1, 1 }, { 0, 0, 0 }, video_grade_contrast(c), video_grade_exposure(b) };
+            sh4der_look_layer_t l[SH4DER_LOOK_LAYERS], f[SH4DER_LOOK_LAYERS];
+            const int n = (b || c) ? sh4der_look_solve(&g, l) : 0;
+            for (int i = 0; i < n; i++) f[i] = l[i];
+            const int m = video_grade_fold(f, n);
+            for (int x = 0; x < 256; x++) {
+                int y = x, z = x;
+                for (int i = 0; i < n; i++) y = blend8(&l[i], y);
+                for (int i = 0; i < m; i++) z = blend8(&f[i], z);
+                if (y != z) { printf("FOLD b %d c %d x %d: %d != %d\n", b, c, x, y, z); return 1; }
+            }
+        }
     return 0;
 }
 """
@@ -73,6 +97,7 @@ class Steps(unittest.TestCase):
         self.assertLessEqual(worst, 6)        # SH4DER_LOOK_LAYERS
         self.assertEqual(lines[1], "0 50 100 0 100")   # 0 .. 100, 50 = normal, a step past the range clamps
         self.assertEqual(lines[2], "0.60 1.40 0.70 1.30")
+        self.assertEqual(lines[3], "30 70 4 3")   # her defaults 2026-11-13: 30 / 70, solved to 4 layers, drawn as 3 after video_grade_fold (the cost in the tracker row)
 
 
 class Wiring(unittest.TestCase):
@@ -80,7 +105,7 @@ class Wiring(unittest.TestCase):
         lv = read("src/level.c")
         body = lv[lv.index("static void video_grade_draw(void)"):lv.index("static void video_grade_draw(void)") + 3400]
         self.assertIn("if (!brightness && !contrast) return;", body)        # neutral: nothing drawn, byte-identical
-        self.assertIn("sh4der_look_solve(&grade, layer)", body)
+        self.assertIn("const int n = video_grade_fold(layer, sh4der_look_solve(&grade, layer));", body)   # one quad less, byte-identical
         self.assertIn("GRADE_Z + 0.1f * (float)i", body)
         self.assertIn("pvr_vertex_t *d = pvr_dr_target();", body)           # KOS direct render, the header stays pvr_prim
         self.assertIn("pvr_dr_commit(d);", body)
@@ -100,10 +125,13 @@ class Wiring(unittest.TestCase):
         self.assertIn("VIDEO_TAB_DISPLAY, VIDEO_TAB_CAMERA, VIDEO_TAB_DISTANCE,", mh)
         self.assertIn('{ "DISPLAY", "CAMERA", "DISTANCE", "OBJECTS",', draw)
         self.assertIn("video_grade_clamp(m->video.grade_brightness)", menu)                            # menu_sanitize
-        self.assertIn("m->video.grade_brightness = m->video.grade_contrast = 0;", menu)                # RESTORE DEFAULTS: neutral
-        self.assertIn("pending.grade_brightness = pending.grade_contrast = 0;", menu)
-        self.assertIn('*label = "BRIGHTNESS"; *note = "How light the picture is, 0 to 100. 50 is normal.";', draw)
-        self.assertIn('*label = "CONTRAST"; *note = "How far light and dark are apart, 0 to 100. 50 is normal.";', draw)
+        self.assertIn("m->video.grade_brightness = VIDEO_GRADE_BRIGHTNESS_DEFAULT; m->video.grade_contrast = VIDEO_GRADE_CONTRAST_DEFAULT;", menu)   # menu_init / RESTORE DEFAULTS: 30 / 70
+        self.assertIn("pending.grade_brightness = VIDEO_GRADE_BRIGHTNESS_DEFAULT; pending.grade_contrast = VIDEO_GRADE_CONTRAST_DEFAULT;", menu)   # RESTORE ALL DEFAULTS
+        self.assertNotIn("grade_contrast = 0;", menu)
+        self.assertIn("VIDEO_GRADE_RANGE) : VIDEO_GRADE_BRIGHTNESS_DEFAULT;", st)   # a short save: the default
+        self.assertIn("VIDEO_GRADE_RANGE) : VIDEO_GRADE_CONTRAST_DEFAULT;", st)
+        self.assertIn('*label = "BRIGHTNESS"; *note = "How light the picture is, 0 to 100. 50 adds nothing.";', draw)
+        self.assertIn('*label = "CONTRAST"; *note = "How far light and dark are apart, 0 to 100. 50 adds nothing.";', draw)
         self.assertIn("#define SETTINGS_SIZE_GRADE 361", sh)
         self.assertIn("out[SETTINGS_SIZE_GRADE] = (uint8_t)(video_grade_clamp(m->video.grade_brightness) + VIDEO_GRADE_RANGE);", st)
         self.assertIn("int8_t grade_brightness, grade_contrast;", mh)
