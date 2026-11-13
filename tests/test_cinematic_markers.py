@@ -81,6 +81,9 @@ class MarkerTests(unittest.TestCase):
             match = re.search(r'^static [^\n]*\b'+name+r'\([^\n]*\) \{.*?^\}', source, re.M | re.S)
             self.assertIsNotNone(match)
             functions.append(match.group())
+        shift = re.search(r'^static float cine_world_base\[CINEMATIC_MAX_ACTORS\]\[3\];.*?^static void cine_world_shift\(.*?^\}', source, re.M | re.S)   # #288: cinematic_mount shifts a world relative parent
+        self.assertIsNotNone(shift)
+        functions.insert(0, shift.group())
         harness = r'''
 #include <assert.h>
 #include <math.h>
@@ -97,7 +100,8 @@ typedef struct { int16_t prev; uint8_t kind, w6; float prev_t; } cine_blend_t;  
 static void pose_placement_b(const model_t *m, const animator_t *a, int cinema_anim, float mouth_aperture, int emotion1, const cine_blend_t *bl, anim_mat_t skin[]);
 static model_t models[1]; static placement_t placements[3];
 static const cine_blend_t *cine_blend_of(const placement_t *pl) { (void)pl; return NULL; }   /* no blend row in this scene */
-static unsigned static_placement_count;
+static unsigned static_placement_count, placement_count;
+static int cinema_mode;   /* cine_world_shift: no world relative row in these scenes (mask clear) */
 void cinematic_actor_pose(uint32_t object,const float p[3],float y,float t,float r) {
     (void)object;(void)p;(void)y;(void)t;(void)r;
 }
