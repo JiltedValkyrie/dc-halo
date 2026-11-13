@@ -409,6 +409,17 @@ class Build(unittest.TestCase):
         self.assertTrue(any("The build could not run: no powershell" in t for t in ui.text))
         self.assertIn("Build failed (exit 1)", ui.status)
 
+    def test_python_setup_failure_never_starts_build_steps(self):
+        def fail_setup(*args):
+            raise RuntimeError("Build Python setup failed")
+        c, ui, L = make(prepare_build_env=fail_setup)
+        with unittest.mock.patch.object(L, "build_steps") as steps:
+            c.start_build()
+            finish_build(c)
+        steps.assert_not_called()
+        self.assertTrue(any("Build Python setup failed" in t for t in ui.text))
+        self.assertIn("Build failed (exit 1)", ui.status)
+
     def test_worker_questions_become_dialogs_on_the_window_thread(self):
         seen = {}
 
