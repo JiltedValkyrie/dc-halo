@@ -130,8 +130,11 @@ class Stamps(unittest.TestCase):
         try:
             for step in ("audio", "cinematics", "mp-nav", "mp-nav-zanzibar", "mp-nav-lockout"):
                 self.assertIn(step, ss.STEPS)
-            for never in ("bitmaps", "models"):   # Lead 2026-11-12 option B: later steps rewrite their paks in place
-                self.assertNotIn(never, ss.STEPS)
+            for cached in ("bitmaps", "models"):   # her yes 2026-11-12: later steps rewrite their paks in place, so these are cached
+                self.assertTrue(ss.STEPS[cached]["cache"])
+            for h2 in ("zanzibar", "lockout", "midship", "cyclotron"):   # Parity 2026-11-12: an arena's stamp reads only the arena's own files,
+                for g in ss.STEPS[f"mp-nav-{h2}"]["inputs"]:          # never the host folder the host job is still writing
+                    self.assertTrue(g.startswith("^h2/{arena}/") or g == "mpgame_{arena}.bin", g)
             self.assertIn("sfx/sfx_quality.json", ss.STEPS["audio"]["inputs"])
             self.assertIn("src/vehicle.c", ss.STEPS["cinematics"]["data"])
             closure = ss.source_closure(ss.STEPS["mp-nav"]["sources"])
@@ -176,6 +179,70 @@ class Stamps(unittest.TestCase):
         self.assertEqual(len(ran), 2)   # dry: reported, and run anyway
         self.assertIn("c40 bitmaps: would skip (current)", out.getvalue())
         self.assertEqual(ss.compare(Path(self.tmp.name) / "dry.jsonl", self.map.parent), (["c40 bitmaps"], []))
+
+    def test_the_record_lock_is_for_threads_of_one_process(self):
+        # Parity 2026-11-12: RECORD_LOCK is a threading.Lock; it holds only while build_batches runs a map's jobs as threads (ThreadPoolExecutor)
+        import threading
+        self.assertIsInstance(ss.RECORD_LOCK, type(threading.Lock()))
+        src = (ROOT / "tools" / "assets" / "build_map.py").read_text(encoding="utf-8")
+        body = src[src.index("def build_batches"):src.index("def main")]
+        self.assertIn("ThreadPoolExecutor", body)
+        self.assertNotIn("ProcessPoolExecutor", body)
+
+    def test_a_command_change_is_a_stamp_change(self):
+        self.bake()
+        rec = ss.read(self.map)
+        rec["bitmaps"]["parts"]["command"] = ["tools/assets/convert_bitmaps.py", "--map", "c40"]
+        before = ss.stamp(self.map, "bitmaps", ["tools/assets/convert_bitmaps.py", "--map", "c40"])
+        rec["bitmaps"]["stamp"] = before["stamp"]
+        (self.map / ss.STAMPS).write_text(json.dumps(rec), encoding="utf-8")
+        self.assertTrue(ss.current(self.map, "bitmaps", before)[0])
+        lod = ss.stamp(self.map, "bitmaps", [sys.executable, str(ROOT / "tools/assets/convert_bitmaps.py"), "--map", "c40", "--vehicle-lod"])
+        self.assertEqual(lod["parts"]["command"], ["tools/assets/convert_bitmaps.py", "--map", "c40", "--vehicle-lod"])   # no interpreter, repo-relative
+        self.assertEqual(ss.current(self.map, "bitmaps", lod), (False, "command changed: --map c40 --vehicle-lod"))
+
+    def test_a_cached_step_keeps_its_own_outputs_and_restores_them(self):
+        with mock.patch.dict(ss.STEPS, {"bitmaps": {**ROW, "cache": True}}):
+            self.bake()
+            cache = self.map / ss.CACHE_DIR / "bitmaps"
+            self.assertEqual((cache / "bitmaps.pak").read_bytes(), b"pak")
+            (self.map / "bitmaps.pak").write_bytes(b"pak + preferred-models")   # a later step rewrites it in place
+            self.assertEqual(ss.current(self.map, "bitmaps"), (True, "current"))   # the cache is what the step wrote
+            self.assertTrue(ss.restore(self.map, "bitmaps"))
+            self.assertEqual((self.map / "bitmaps.pak").read_bytes(), b"pak")   # back as the step wrote it; the later steps run again
+            (cache / "bitmaps.json").unlink()
+            self.assertEqual(ss.current(self.map, "bitmaps"), (False, "cache missing: bitmaps.json"))
+            self.assertFalse(ss.restore(self.map, "bitmaps"))
+            self.bake()   # a new bake swaps a fresh cache in
+            (cache / "bitmaps.pak").write_bytes(b"hand edit")
+            self.assertEqual(ss.current(self.map, "bitmaps"), (False, "output changed since its bake: bitmaps.pak"))
+
+    def test_skip_mode_restores_a_cached_step_and_runs_the_rest(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import contextlib
+        import io
+        import build_map as bm
+        ran = []
+
+        def fake_run(command, env=None):
+            ran.append(command[0])
+            if "convert_bitmaps" in command[0]:
+                (self.map / "bitmaps.pak").write_bytes(b"pak")
+                (self.map / "bitmaps.json").write_text("{}")
+            else:   # preferred-models: rewrites bitmaps.pak in place
+                (self.map / "bitmaps.pak").write_bytes((self.map / "bitmaps.pak").read_bytes() + b" + preferred")
+
+        table = {"bitmaps": ["tools/assets/convert_bitmaps.py", "--map", "c40"], "preferred-models": ["tools/assets/apply_preferred_models.py", "--map", "c40"]}
+        with mock.patch.dict(ss.STEPS, {"bitmaps": {**ROW, "cache": True}}), mock.patch.object(bm, "B", self.map.parent), \
+             mock.patch.object(bm, "steps", return_value=table), mock.patch.object(bm, "check_cs_patch"), mock.patch.object(bm, "record_bake"), \
+             mock.patch.object(bm, "run", side_effect=fake_run), contextlib.redirect_stdout(io.StringIO()) as out:
+            bm.build("c40")
+            full = (self.map / "bitmaps.pak").read_bytes()
+            with mock.patch.dict(os.environ, {ss.MODE_VAR: "skip"}):
+                bm.build("c40")
+        self.assertEqual(ran, ["tools/assets/convert_bitmaps.py", "tools/assets/apply_preferred_models.py", "tools/assets/apply_preferred_models.py"])
+        self.assertEqual((self.map / "bitmaps.pak").read_bytes(), full)   # byte-identical to the full bake: restored, then edited once
+        self.assertIn("c40 bitmaps: skipped, current", out.getvalue())
 
     def test_the_dry_report_is_one_line_per_decision(self):
         report = Path(self.tmp.name) / "dry.jsonl"

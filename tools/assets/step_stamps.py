@@ -12,8 +12,8 @@ A stamp is the sha256 of, for one (map, step), taken BEFORE the step runs:
   tools     the external programs whose output is in the bytes (ffmpeg version, wav2adpcm hash, gcc version)
 and the record keeps the sha16 of every output the step wrote (declared globs). A step is "current" only when its stamp matches AND every
 recorded output is there with the same bytes (a hand edit, a half-written file, or a later step that rewrote it in place: not current). A step
-with no row in STEPS is never current: undeclared = always run. bitmaps and models are not declared (Lead 2026-11-12, option B): later steps
-(preferred-models, ff-terminal, skull-model) rewrite their paks in place, so a skip would apply those edits twice.
+with no row in STEPS is never current: undeclared = always run. bitmaps and models are cached steps (her yes 2026-11-12): later steps (preferred-models,
+ff-terminal, skull-model) rewrite their paks in place, so their own outputs are kept in .step_cache/ as written and a skip copies those back.
 
 S2 (DCE_STEP_STAMPS=dry): build_map.py prints "would skip" for a current step and runs it anyway; the dry report
 (build/reports/step_stamps_dry.jsonl) is compared with a full bake before any skip is turned on (S3). Host only: nothing here reaches the disc.
@@ -44,11 +44,17 @@ MODE_VAR = "DCE_STEP_STAMPS"  # unset: record only; "dry": record + report "woul
 DISC_KEYS = ("HALO_XISO", "HALO2_XISO")
 MODULE_DIRS = ("tools/assets", "tools/audio", "tools")   # where a bake script's `import x` is found (the bake puts these on sys.path)
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
-RECORD_LOCK = threading.Lock()   # a map's jobs run side by side (a host and its arenas, #315 sharding 1): one writer of step_stamps.json at a time
+# a map's jobs run side by side (a host and its arenas, #315 sharding 1): one writer of step_stamps.json at a time. A threading.Lock: enough because
+# build_batches runs those jobs as THREADS of one process (ThreadPoolExecutor; tests/test_step_stamps.py pins it). If they ever become processes
+# this lock does not hold: use a lock file then (Parity 2026-11-12).
+RECORD_LOCK = threading.Lock()
 
 VEHICLE_C = ("tests/vehicle_bake_probe.c", "tests/plane_probe.c", "src/vehicle.c", "src/vehicle.h", "src/collision.c", "src/collision.h",
              "src/campaign.h", "third_party/sh4zam/include/**/*")   # the host DLLs cinematic_vehicles / recorded_paths compile (their %TEMP% cache is keyed by mtime)
 NAV = {"sources": ("tools/assets/mp_nav_bake.py",)}
+TAG_DEFS = "third_party/invader/src/tag/hek/definition/*.json"   # halotags' tag schema
+IMPORT_3D = "import/3d/**/*"   # import_3d reads the map's folder and the shared ones (characters, weapons, vehicles, ...); a10 all of it: the whole tree (40 MB)
+CACHE_DIR = ".step_cache"      # assets_build/<map>/.step_cache/<step>/: a cached step's outputs as it wrote them (PC only: staging copies named files only)
 
 # step -> {"sources", "data", "inputs", "settings", "tools", "outputs"}; {map} and {arena} are filled per map / hosted arena. Traced 2026-11-12
 # (build_map.steps and the step scripts, file:line in the #315 S1 patch note). Only these steps can ever be current; every other step always runs.
@@ -67,11 +73,29 @@ STEPS: dict = {
                  *VEHICLE_C),
         "inputs": ("campaign/inventory.json", "campaign/scripts.json", "audio/audio_manifest.json", "models.json", "tags.pak", "tagindex.bin",
                    "attachments.json", "anims.pak", "bsp/*.dcc", "impostors.json", "campaign/scripted_impostors.json", "campaign/cinematic_anims.json",
-                   "placements.json", "campaign/runtime_audit.json", "campaign/cinematics.bin"),
+                   "placements.json", "campaign/runtime_audit.json", "campaign/cinematics.bin", "^cutscene-profile-build.json"),   # ^: a10's frozen pin
         "settings": ("HALO_XISO",),
         "tools": ("gcc",),   # no gcc: the vehicles hold their pose (other bytes, no error), so "none" is an identity too
         "outputs": ("campaign/cinematics.bin", "campaign/cinematic_paths.bin", "campaign/cinematic_vpaths.bin", "campaign/cinematic_anims.pak",
                     "campaign/cinematic_anims.json", "campaign/cinematics_report.json"),
+    },
+    # bitmaps / models (her yes 2026-11-12, cache about 0.20 GB MEASURED): preferred-models, ff-terminal and skull-model rewrite these paks in place
+    # after the step, so a skip copies the step's own outputs back from CACHE_DIR (as it wrote them) and the later steps run as before.
+    "bitmaps": {
+        "sources": ("tools/assets/convert_bitmaps.py", "tools/assets/mp_bitmaps.py"),
+        "data": (IMPORT_3D, "tools/assets/opaque_runtime/{map}.json", "tools/assets/metal_relief.json", TAG_DEFS),
+        "settings": ("HALO_XISO", "DC_BAKE_NUMBA"), "tools": ("numba",),
+        "outputs": ("bitmaps.pak", "bitmaps.json"), "cache": True,
+    },
+    "models": {
+        "sources": ("tools/assets/convert_models.py", "tools/assets/mp_models.py"),
+        "data": (IMPORT_3D, "tools/assets/shadow_proxy/*.json", "assets_editable/dce-map-editor/maps/{map}/reflection_materials.json",
+                 "tools/mapeditor/recommended/reflection/{map}.json", "assets_editable/dce-map-editor/reflection_all_maps.json",
+                 "tools/mapeditor/recommended/reflection/all_maps.json", TAG_DEFS),
+        "inputs": ("reflection_catalog.json",),   # read, merged and written back (the bsp step writes it too)
+        "settings": ("HALO_XISO", "DC_BAKE_NUMBA"), "tools": ("numba",),
+        "outputs": ("models.pak", "models.json", "models_*.pak", "shadow_proxy.pak", "spartan_f.bin", "spartan_f.json", "reflection_catalog.json"),
+        "cache": True,
     },
     "mp-nav": {**NAV, "inputs": ("bsp/*.dcc", "bsp/*.dcm", "mpgame.bin", "campaign/objcoll.pak", "placements.json"), "outputs": ("mpnav.bin",)},
 }
@@ -137,6 +161,12 @@ def tool_identity(name):
     elif name == "gcc":
         exe = shutil.which("gcc")
         line = _first_line([exe, "--version"]) if exe else "none"
+    elif name == "numba":   # the jit path of env_reflect / convert_bitmaps (DC_BAKE_NUMBA): installed or not, and which version
+        try:
+            import importlib.metadata
+            line = importlib.metadata.version("numba")
+        except Exception:   # not installed (PackageNotFoundError) or no metadata
+            line = "none"
     elif name == "wav2adpcm":
         kos = config_value("KOS_BASE")
         exe = next((p for p in (Path(kos) / "utils" / "wav2adpcm" / n for n in ("wav2adpcm.exe", "wav2adpcm")) if p.is_file()), None) if kos else None
@@ -223,8 +253,25 @@ def _inputs(map_dir, globs):
     return out
 
 
-def stamp(map_dir, step):
-    """{"stamp", "parts"} of a declared step, or None for an undeclared one. Take it before the step runs (it may rewrite its own inputs)."""
+def command_key(command):
+    """The step's argv as it means something on any PC: no interpreter, repo paths relative (--vehicle-lod, --aivox-rate N stay)."""
+    out = []
+    for c in command or ():
+        c = str(c)
+        if c == sys.executable:
+            continue
+        if os.path.isabs(c):
+            try:
+                c = Path(c).resolve().relative_to(ROOT).as_posix()
+            except ValueError:
+                pass
+        out.append(c.replace("\\", "/"))
+    return out
+
+
+def stamp(map_dir, step, command=None):
+    """{"stamp", "parts"} of a declared step, or None for an undeclared one. Take it before the step runs (it may rewrite its own inputs).
+    command: the argv the step runs with (its flags change its bytes)."""
     row = declared(step)
     if row is None:
         return None
@@ -236,6 +283,7 @@ def stamp(map_dir, step):
         "inputs": _inputs(map_dir, _fill(row.get("inputs", ()), name, row)),
         "settings": {k: setting(k) for k in row.get("settings", ())},
         "tools": {t: tool_identity(t) for t in row.get("tools", ())},
+        "command": command_key(command),
     }
     return {"stamp": hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:16], "parts": parts}
 
@@ -259,8 +307,38 @@ def record(map_dir, step, before, since=None, secs=None):
         return False
     if since is not None and max((map_dir / rel).stat().st_mtime for rel in outputs) < since - 2:
         return False
+    if row.get("cache"):
+        _cache_outputs(map_dir, step, outputs)
     with RECORD_LOCK:
         _write(map_dir, step, before, outputs, secs)
+    return True
+
+
+def _cache_outputs(map_dir, step, outputs):
+    """The step's outputs as it wrote them, into CACHE_DIR/<step>/ (a fresh folder swapped in: never half the old set and half the new)."""
+    cache = map_dir / CACHE_DIR / step
+    fresh = map_dir / CACHE_DIR / (step + ".new")
+    if fresh.exists():
+        shutil.rmtree(fresh)   # an interrupted earlier copy of this cache (build output)
+    for rel in outputs:
+        (fresh / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(map_dir / rel, fresh / rel)
+    if cache.exists():
+        shutil.rmtree(cache)   # the cache's own earlier copy (build output, rewritten by its own step)
+    os.replace(fresh, cache)
+
+
+def restore(map_dir, step):
+    """S3 skip of a cached step: its outputs back from CACHE_DIR, byte for byte as the step wrote them; True when every file came back."""
+    map_dir = Path(map_dir)
+    rec = read(map_dir).get(step) or {}
+    cache = map_dir / CACHE_DIR / step
+    if not rec or not all((cache / rel).is_file() for rel in rec["outputs"]):
+        return False
+    for rel in rec["outputs"]:
+        tmp = map_dir / (rel + ".restore")
+        shutil.copy2(cache / rel, tmp)
+        os.replace(tmp, map_dir / rel)
     return True
 
 
@@ -283,16 +361,19 @@ def current(map_dir, step, now=None):
         return False, "no stamp yet"
     now = now or stamp(map_dir, step)
     if now["stamp"] != rec["stamp"]:
+        if rec["parts"].get("command") != now["parts"]["command"]:
+            return False, "command changed: " + " ".join(now["parts"]["command"][1:])
         for part in ("sources", "data", "inputs", "settings", "tools"):
             old, new = rec["parts"].get(part, {}), now["parts"][part]
             moved = sorted(k for k in set(old) | set(new) if old.get(k) != new.get(k))
             if moved:
                 return False, f"{part} changed: {moved[0]}" + (f" (+{len(moved) - 1})" if len(moved) > 1 else "")
         return False, "stamp changed"
+    cached = declared(step).get("cache")
     for rel, digest in rec["outputs"].items():
-        p = map_dir / rel
+        p = (map_dir / CACHE_DIR / step / rel) if cached else (map_dir / rel)   # cached: later steps rewrite the live files; the cache holds the step's own
         if not p.is_file():
-            return False, f"output missing: {rel}"
+            return False, f"{'cache' if cached else 'output'} missing: {rel}"
         if sha16(p) != digest:
             return False, f"output changed since its bake: {rel}"
     return True, "current"
@@ -327,6 +408,8 @@ def compare(report=None, built=None):
 
 
 def mode():
+    """unset: record only; "dry": record + report (S2); "skip": a current step is not run (a cached one is restored from CACHE_DIR). Nothing sets
+    "skip" until the S2 compare of every declared step shows 0 DIFFERENT (Lead / Parity)."""
     return os.environ.get(MODE_VAR, "").strip().lower()
 
 
