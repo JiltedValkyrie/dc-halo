@@ -38,6 +38,13 @@ def scene_slot(map_name, scene):
     return EDITOR_SLOTS[names.index(scene)] if scene in names and names.index(scene) < len(EDITOR_SLOTS) else scene
 
 
+def profile_scene(scene_names, index) -> str:
+    """The name profile rows (cameras, camera_inserts, actors) use for the map's compiled scene `index`: the editor slot for the first three (EDITOR_SLOTS: d20's captain, the
+    second scene, is x20), a10's names being those slots; a scene past them keeps its own name (d40 bridge / lose, a10 x20_handover: no editor row names them, and
+    CAMERA_CRITICAL lists them by that name). #319: the bake matched rows by the table name, so no edit of a non-a10 map reached its bin."""
+    return EDITOR_SLOTS[index] if index < len(EDITOR_SLOTS) else scene_names[index]
+
+
 def is_critical(map_name, scene) -> bool:
     listed = CAMERA_CRITICAL.get(str(map_name or ""), ())
     return scene in listed or (bool(listed) and scene_slot(map_name, scene) in listed)

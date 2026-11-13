@@ -675,9 +675,9 @@ class Compiler:
         template = self.templates.get(index)
         if template:
             model, values, variant = template
-            scene = self.scene_names[self.scene_index]
+            slot = camera_overrides.profile_scene(self.scene_names, self.scene_index)   # #319: the editor's slot (d20's captain = x20), not the table name
             override = next((row for row in self.profile.get("actors", [])
-                             if row.get("scene") == scene and row.get("object_index") == index), {})
+                             if row.get("scene") == slot and row.get("object_index") == index), {})
             model = int(override.get("model_tag", model))
             variant = int(override.get("variant", variant))
             representation = normalize_representation(override.get("representation"))
@@ -2217,7 +2217,7 @@ class Compiler:
         events = [(0, BSP, first_camera[3], 0, *([0.0] * 8)),
                   (0, CAMERA, first_camera[2], first_camera[3], *first_camera[4:11], 0.0), *self.events]
         events = sorted((event for event in events if event[0] <= self.tick and event[1]), key=lambda event: event[0])
-        events, camera_edits = camera_overrides.apply(events, self.profile, name, round(self.tick), map_name=self.map_name)   # #319: no runtime change, the bin just holds the edited keys
+        events, camera_edits = camera_overrides.apply(events, self.profile, camera_overrides.profile_scene(self.scene_names, self.scene_index), round(self.tick), map_name=self.map_name)   # #319: no runtime change, the bin just holds the edited keys; rows by the editor's slot
         # x10's glory_halo keeps its source lifetime (CE fidelity plan Phase E, 2026-10-21): autumn_glory_1 creates it at tick 60 and
         # destroys it at 440 (hs_runtime.c hs_evaluate_sleep: sleeps 180 + 100 + 100 after the create), as the camera starts its 375 tick
         # move to autumn_glory_1f. The 2026-10-14 Dreamcast shift that kept it to 680 (the pre-roll counted from the first moving camera)
@@ -2233,7 +2233,7 @@ class Compiler:
         events = [(*event[:11], float(int(event[11]) | 16))
                   if event[1] == CREATE and event[2] not in self.speakers else event
                   for event in events]
-        report = dict(name=name, duration_seconds=self.tick / 30, events=len(events), cameras=len(cameras),
+        report = dict(name=name, slot=camera_overrides.profile_scene(self.scene_names, self.scene_index), duration_seconds=self.tick / 30, events=len(events), cameras=len(cameras),
                       peak_static_actors=self.peak, scripts=sorted(self.visited),
                       approximations=dict(sorted(self.approximations.items())),
                       attached_dialogue_actors=len(self.speakers), source_cameras=camera_edits["source_cameras"],
@@ -2303,7 +2303,7 @@ def main(argv=None):
     elif args.map != "a10" and args.assets.resolve() == (ROOT / "assets_build" / args.map).resolve():
         from cutscene_profiles import map_pin
         pin = map_pin(args.map, args.assets)   # the map's own editor pin: only its cutscene ACTOR rows (hidden, LOD, representation, offset) reach the scenes; placements and spawns are baked elsewhere
-        profile = dict(pin, placements=[], spawns=[]) if pin and pin.get("actors") else None
+        profile = dict(pin, placements=[], spawns=[]) if pin and (pin.get("actors") or pin.get("cameras") or pin.get("camera_inserts")) else None   # #319: camera rows alone reach the scenes too
     inventory = json.loads((campaign / "inventory.json").read_text(encoding="utf-8"))
     model_rows = json.loads((args.assets / "models.json").read_text(encoding="utf-8"))
     import cutscene_profiles as cp

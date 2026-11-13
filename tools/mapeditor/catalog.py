@@ -1421,7 +1421,7 @@ class Catalog:
         if "report" not in cache:
             path = self.paths.file("campaign/cinematics_report.json")
             doc = F.load_json(path, None) if path.exists() else None
-            cache["report"] = {row.get("name"): row.get("source_cameras") for row in (doc or {}).get("scenes", []) if isinstance(row, dict)}
+            cache["report"] = {row.get("slot", row.get("name")): row.get("source_cameras") for row in (doc or {}).get("scenes", []) if isinstance(row, dict)}   # #319: keyed by the editor slot (d20 captain = x20)
         return cache["report"].get(scene)
 
     @_locked
