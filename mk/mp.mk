@@ -182,6 +182,12 @@ $(MP_COLLISION_O3_OBJS): $(COLLISION_O3_STAMP)
 ifeq ($(COLLISION_O3),1)
 $(MP_COLLISION_O3_OBJS): EXTRA_CFLAGS += -O3
 endif
+# MODEL_SUPPORT_O3 (Makefile): the same five objects of the MP ELF, the campaign's stamp
+MP_MODEL_SUPPORT_O3_OBJS = $(patsubst build/%,build/mp/%,$(MODEL_SUPPORT_O3_OBJS))
+$(MP_MODEL_SUPPORT_O3_OBJS): $(MODEL_SUPPORT_O3_STAMP)
+ifeq ($(MODEL_SUPPORT_O3),1)
+$(MP_MODEL_SUPPORT_O3_OBJS): EXTRA_CFLAGS += -O3
+endif
 # LEVEL_MODELS_O3 (Makefile): the MP ELF's level.o, the campaign's stamp
 build/mp/level.o: $(LEVEL_OPT_STAMP)
 ifeq ($(LEVEL_MODELS_O3),1)
