@@ -100,6 +100,17 @@ names as raw ids, so only the campaign package's create / destroy / door events 
 AUTOMATIC. The Outliner search matches the id (`scenery:181`). *Remove from game* warns only when a script really references the object.
 Editor only: no game RAM, VRAM or audio cost.
 
+## This light affects (#299)
+
+Details > *In the game* has **This light affects** for a placed light (a lamp, a display, a fixture: a scenery, machine, control or light-fixture placement that owns a dynamic light;
+once the map is baked, `assets_build/<map>/lights.json` says which ones do). Five boxes, all ticked by default: **Characters, Vehicles, Scenery and machines, Weapons and pickups,
+The level**. Untick a kind and the light leaves it alone: it still lights everything else. A mixed selection shows a half tick; one click changes only its own class and applies to
+every selected light. All five unticked is refused (a light that shines on nothing is a removed placement: use *In the game* off). One undo step. Profile field `light_mask` (placement
+row: the classes the light leaves out, none = the default, no row), baked into bits 8..15 of the light's flags in `bsp/<name>.dyl`; **needs a lights rebake**
+(`build_map.py --only placements,dynamic-lights`). The game filters once per object (`src/level.c dyn_class_of`, `dynlight_pick_for`) and once per chunk for the level, never per vertex.
+A Dreamcast-side departure the user picks (FEATURE_GAPS F-EDITOR-LIGHT-MASK-299, F-LIGHT-OBJECT-MASK-299): OpenCE picks the lights of an object by distance and brightness only
+(`objects/object_lights.c`). Editor only: no game RAM, VRAM or audio cost.
+
 ## Draw: off (still in game)
 
 Details > *In the game* has **Draw: off (still in game)** for level objects (any selection, many at once; *mixed* when they disagree; one undo step). The object stays

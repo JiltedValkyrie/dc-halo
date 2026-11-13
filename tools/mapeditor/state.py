@@ -56,6 +56,10 @@ LOD_LABEL = {None: "Auto", "high": "High", "low": "Low"}
 LOD_PLAIN = {None: "Automatic", "high": "Always high", "low": "Always low"}
 HERO_PLAIN = {None: "Automatic", "on": "Always a hero", "off": "Never a hero"}
 HERO_IDS = {"auto": None, "on": "on", "off": "off"}   # the combo's ids -> the profile value
+LIGHT_MASK_NOTE = ("Tick what this light shines on. Untick a kind and the light leaves it alone (characters, vehicles, scenery and machines, weapons and pickups, the level itself). "
+                   "Everything ticked is the default: nothing changes. Needs a lights rebake.")
+LIGHT_MASK_LABELS = {"characters": "Characters", "vehicles": "Vehicles", "scenery": "Scenery and machines", "pickups": "Weapons and pickups", "level": "The level"}   # = cp.LIGHT_CLASSES
+LIGHT_KINDS = ("scenery", "machine", "control", "light_fixture")   # tools/assets/export_dynamic_lights.py LIGHT_KINDS: the placement kinds that can own a light
 LIGHTS_PLAIN = {None: "Automatic", "off": "Off"}       # Dynamic lights (#318): Automatic = lit by nearby lights; no default by name, she picks the characters
 LIGHTS_IDS = {"auto": None, "off": "off"}
 LIGHTS_NOTE = ("Automatic: lit by nearby lights. Off: this one keeps the room's glow only, no moving light on it. Uses less CPU. Select several characters (Ctrl or Shift in the list) "
@@ -358,6 +362,7 @@ class SharedFields:
     halo: Field = field(default_factory=lambda: Field(False))      # placements: glow disc dict (see cp.normalize_halo) or None, or MIXED
     nodraw: Field = field(default_factory=lambda: Field(False))    # placements: 'Draw: off (still in game)' (True/False/MIXED)
     lights: Field = field(default_factory=lambda: Field(False))    # cutscene actors: Dynamic lights None Automatic / 'off' / MIXED (disabled: why not)
+    lightmask: Field = field(default_factory=lambda: Field(False)) # placements that own a light (#299): {class: True (shines on it) / False / MIXED} over cp.LIGHT_CLASSES
     lod_tiers: tuple = ()            # ((tier name, 'all' | 'some' | 'none'), ...) for TIER_NAMES over the selection's models; () unknown
 
     @property
@@ -373,6 +378,8 @@ class SharedFields:
             names.add("hero")
         if self.lights.visible:
             names.add("lights")
+        if self.lightmask.visible:
+            names.add("lightmask")
         if self.representation.visible:
             names.add("representation")
         if self.lod.visible:
@@ -430,6 +437,7 @@ class OutlinerItem:
     lod: "str | None" = None         # the detail choice (None Automatic)
     cutscene_hidden: bool = False    # actors / placements: 'Hide in cutscene' (a cutscene does not draw it)
     draw_off: bool = False           # placements: 'Draw: off (still in game)'
+    light_mask: tuple = ()           # placements that own a light (#299): the classes its light does NOT affect (cp.LIGHT_CLASSES names), () = every class
     hero: "str | None" = None        # cutscene actors: the Hero shadow choice (None the rules, 'on', 'off')
     lights: "str | None" = None      # cutscene actors: Dynamic lights (None Automatic, 'off')
 
@@ -994,6 +1002,7 @@ class EditorState:
         e.lights = _row_lights(row) if e.source == "cutscene" else None
         e.cutscene_hidden = bool(row.get("cutscene_hidden")) if row and e.source != "gameplay" else False
         e.draw_off = bool(row.get("draw_off")) if row and e.source == "placement" else False
+        e.light_mask = tuple(cp.row_light_mask(row) or ()) if row and e.source == "placement" else ()
         if e.source == "placement" and not e.cutscene_hidden:
             e.cutscene_hidden = any(self._row(k).get("cutscene_hidden") for k in self.cutscene_twins(e))
         if row and e.source == "gameplay" and e.marker is not None and e.marker.spawn_id is not None:
@@ -1307,7 +1316,7 @@ class EditorState:
         return e.model_tag if e is not None else None
 
     def _make_row(self, key, rep, model_tag, variant, before, *, cull=KEEP, disabled=KEEP, lod=KEEP, hidden=KEEP,
-                  offset=KEEP, yaw_offset=KEEP, hero=KEEP, halo=KEEP, draw_off=KEEP, lights=KEEP):
+                  offset=KEEP, yaw_offset=KEEP, hero=KEEP, halo=KEEP, draw_off=KEEP, lights=KEEP, light_mask=KEEP):
         """The profile row for `key` with these values (None when everything is Default), built by cutscene_profiles.
         Placement-only fields (`cull`, `disabled`), `lod`, `hidden`, `offset`, `yaw_offset` and `halo` default to what `before`
         holds (KEEP), so a representation edit never drops a draw distance, a LOD choice, an offset or a glow and the other way round."""
@@ -1342,9 +1351,11 @@ class EditorState:
             disabled = (before or {}).get("disabled", False)
         if draw_off is KEEP:
             draw_off = bool((before or {}).get("draw_off"))
+        if light_mask is KEEP:
+            light_mask = cp.row_light_mask(before)
         cp.set_placement_override(scratch, e.kind, e.block_index, e.model_tag, e.position, rep, e.label,
                                   cull_distance=cull, disabled=disabled, lod=lod, hidden=hidden,
-                                  offset=offset, yaw_offset=yaw_offset, halo=halo, draw_off=draw_off)
+                                  offset=offset, yaw_offset=yaw_offset, halo=halo, draw_off=draw_off, light_mask=light_mask)
         return scratch["placements"][0] if scratch["placements"] else None
 
     def _apply_changes(self, label, changes, coalesce=None):
@@ -1821,6 +1832,57 @@ class EditorState:
             after = self._make_row(key, rep, None, None, before, draw_off=on)
             if after == before:
                 result.skipped.append((key, "already " + ("not drawn" if on else "drawn")))
+                continue
+            changes[key] = (before, after)
+            result.changed.append(key)
+        self._apply_changes(result.label, changes)
+        return result
+
+    def _light_mask_skip(self, e) -> "str | None":
+        """Why 'This light affects' does not apply to a resolved entity (None: it does). The placement must be a kind that can own a light and, once the bake has said which
+        placements do (assets_build/<map>/lights.json, Catalog.light_owners), own one."""
+        if e is None:
+            return "unknown item"
+        if e.source != "placement":
+            return "Only a placed light (a lamp, a display, a fixture) has this: what it shines on."
+        if e.disabled:
+            return "removed from the game: its light is gone"
+        if not e.in_campaign:
+            return NOT_IN_CAMPAIGN_TEXT
+        if e.kind not in LIGHT_KINDS:
+            return f"A {e.kind.replace('_', ' ')} owns no light."
+        owners = getattr(self.catalog, "light_owners", None)
+        owners = owners() if callable(owners) else None
+        if owners is not None and f"{e.kind}:{e.block_index}" not in owners:
+            return "It owns no light the Dreamcast build uses."
+        return None
+
+    def set_light_mask(self, keys, affects) -> OpResult:
+        """'This light affects' (profile light_mask, #299; Halo: DCE DEPARTURE, her ask) for placements that own a light. `affects` = the classes the light SHINES ON (a subset of
+        cp.LIGHT_CLASSES); the row stores the classes it leaves out, nothing when all five are ticked (the default: the placement keeps its Default row). All five unticked is
+        refused: a light that shines on nothing is a removed placement. Needs a lights rebake (build_map.py --only placements,dynamic-lights)."""
+        ticked = {str(a).strip().lower() for a in (affects or ())}
+        unknown = ticked - set(cp.LIGHT_CLASSES)
+        if unknown:
+            raise ValueError(f"unknown light class {sorted(unknown)!r}")
+        if not ticked:
+            result = OpResult("Light affects nothing")
+            result.skipped.extend((k, "A light that shines on nothing is a removed placement: use 'In the game' off.") for k in self._clean(keys))
+            return result
+        left_out = [c for c in cp.LIGHT_CLASSES if c not in ticked] or None
+        result = OpResult("Light affects " + (", ".join(LIGHT_MASK_LABELS[c].lower() for c in cp.LIGHT_CLASSES if c in ticked) if left_out else "everything"))
+        changes = {}
+        for key in self._clean(keys):
+            e = self.lookup(key)
+            why = self._light_mask_skip(e)
+            if why:
+                result.skipped.append((key, why))
+                continue
+            before = self._row_copy(key)
+            rep = cp.normalize_representation((before or {}).get("representation"))
+            after = self._make_row(key, rep, None, None, before, light_mask=left_out)
+            if after == before:
+                result.skipped.append((key, "already so"))
                 continue
             changes[key] = (before, after)
             result.changed.append(key)
@@ -2387,6 +2449,15 @@ class EditorState:
             why = " ".join(dict.fromkeys(lights_skips))
             lights_f = Field(True, False, None, why, tuple((i, label, False, why) for i, label, _, _ in lights_choices))
 
+        # -- light mask (#299): level placements that own a light
+        mask_skips = [self._light_mask_skip(e) for e in ents]
+        owners = [e for e, why in zip(ents, mask_skips) if why is None]
+        if owners and all(e.source == "placement" for e in ents):
+            note = LIGHT_MASK_NOTE + (" The other selected things are skipped." if len(owners) < n else "")
+            lightmask_f = Field(True, True, {c: common(c not in e.light_mask for e in owners) for c in cp.LIGHT_CLASSES}, note)
+        else:
+            lightmask_f = Field(False)
+
         # -- offset: actors and placements. value = [dx, dy, dz, yaw], each an axis value or MIXED
         move_skips = [self._offset_skip(e) for e in ents]
         movers = [e for e, why in zip(ents, move_skips) if why is None]
@@ -2416,7 +2487,7 @@ class EditorState:
                 bake_all = Field(True, False, 0, blocked[0].reason)
         return SharedFields(n, header, sources, mixed_sources, info, extras, representation, shown, model_f, variant_f,
                             cards, bake_all, notes, cull_f, enabled_f, lod_f, hidden_f, offset_f, hero_f, halo_f,
-                            nodraw=nodraw_f, lights=lights_f, lod_tiers=self._tier_rows(ents) if lod_f.visible else ())
+                            nodraw=nodraw_f, lights=lights_f, lightmask=lightmask_f, lod_tiers=self._tier_rows(ents) if lod_f.visible else ())
 
     # ------------------------------------------------------------------------------------------------ outliner
     def outliner_items(self) -> list:

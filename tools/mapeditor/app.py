@@ -1457,6 +1457,7 @@ class DetailsPanel(QWidget):
     drawOffChanged = Signal(bool)
     heroChanged = Signal(object)        # the Hero shadow choice: None (Automatic), 'on' or 'off'
     lightsChanged = Signal(object)      # the Dynamic lights choice (#318): None (Automatic) or 'off'
+    lightMaskChanged = Signal(object)   # 'This light affects' (#299): the list of classes the light shines on (S.LIGHT_MASK_LABELS keys)
     offsetChanged = Signal(str, float)  # axis 'x' | 'y' | 'z' (wu) | 'yaw' (degrees) | 'reset' (all four to 0)
     haloChanged = Signal(str, object)   # field name ('brightness'|'size'|'feather'|'depth'|'hue'|'x'|'y'|'z'|'top') and its new value, or ('reset', None)
     skullFieldChanged = Signal(str, float)   # the selected skull place: 'x' | 'y' | 'z' (wu) | 'bsp' (index)
@@ -1669,6 +1670,18 @@ class DetailsPanel(QWidget):
         self.lights_note = make_label("", "dim", wrap=True)
         for w in (self.lights_title, self.lights, self.lights_note):
             db.addWidget(w)
+        self.lightmask_title = make_label("This light affects", "dim")
+        self.lightmask_boxes = {}
+        db.addWidget(self.lightmask_title)
+        for cls, label in S.LIGHT_MASK_LABELS.items():
+            box = QCheckBox(label)
+            box.setObjectName("light_affects_" + cls)
+            box.setToolTip("Tick what this light shines on; untick a kind and the light leaves it alone. All ticked is the default (nothing changes). Needs a lights rebake.")
+            box.clicked.connect(self._lightmask_clicked)
+            self.lightmask_boxes[cls] = box
+            db.addWidget(box)
+        self.lightmask_note = make_label("", "dim", wrap=True)
+        db.addWidget(self.lightmask_note)
         crow = QHBoxLayout()
         self.cull_override = QCheckBox("Visible up to")
         self.cull_override.setToolTip("Tick to hide it when the camera is farther than this many metres "
@@ -1931,6 +1944,13 @@ class DetailsPanel(QWidget):
     def _lights_activated(self, index):
         if not self._updating:
             self.lightsChanged.emit(S.LIGHTS_IDS[self.lights.itemData(index)])
+
+    def _lightmask_clicked(self, _checked=False):
+        """A click on one class: every box that is not UNchecked is ticked (a box left half ticked by a mixed selection counts as ticked), so one click only changes its own class."""
+        if self._updating:
+            return
+        ticked = [cls for cls, box in self.lightmask_boxes.items() if box.checkState() != Qt.Unchecked]
+        self.lightMaskChanged.emit(ticked)
 
     def _hidden_toggled(self, on):
         if not self._updating:
@@ -2280,7 +2300,7 @@ class DetailsPanel(QWidget):
             self.variant_note.setText("Variants differ across the selection; set one to apply it to all." if mixed else
                                       ("Using the level's own variant." if not on else "Your choice for the selected people."))
         # in the game: remove / put back, visible up to
-        self.dc_box.setVisible(f.cull.visible or f.enabled.visible or f.hidden.visible or f.nodraw.visible or f.offset.visible or f.hero.visible or f.lights.visible)
+        self.dc_box.setVisible(f.cull.visible or f.enabled.visible or f.hidden.visible or f.nodraw.visible or f.offset.visible or f.hero.visible or f.lights.visible or f.lightmask.visible)
         self.offset_box.setVisible(f.offset.visible)
         self.fx_box.setVisible(f.halo.visible)
         if f.halo.visible:
@@ -2314,6 +2334,15 @@ class DetailsPanel(QWidget):
             self.lights.setCurrentIndex(-1 if v is S.MIXED else self.lights.findData({None: "auto", "off": "off"}[v]))
             self.lights.setEnabled(f.lights.enabled)
             self.lights_note.setText(f.lights.reason)
+        for w in (self.lightmask_title, self.lightmask_note, *self.lightmask_boxes.values()):
+            w.setVisible(f.lightmask.visible)
+        if f.lightmask.visible:
+            for cls, box in self.lightmask_boxes.items():
+                v = f.lightmask.value[cls]
+                box.setTristate(v is S.MIXED)
+                box.setCheckState(Qt.PartiallyChecked if v is S.MIXED else (Qt.Checked if v else Qt.Unchecked))
+                box.setEnabled(f.lightmask.enabled)
+            self.lightmask_note.setText(f.lightmask.reason)
         self.cull_override.setVisible(f.cull.visible)
         self.cull.setVisible(f.cull.visible)
         notes = []
@@ -3529,6 +3558,7 @@ class MainWindow(QMainWindow):
         d.haloPasteRequested.connect(self.slot_arg(lambda: self._report(self.state.paste_halo(self.state.selection))))
         d.heroChanged.connect(self.slot_arg(lambda hero: self._report(self.state.set_hero(self.state.selection, hero))))
         d.lightsChanged.connect(self.slot_arg(lambda lights: self._report(self.state.set_dynamic_lights(self.state.selection, lights))))
+        d.lightMaskChanged.connect(self.slot_arg(lambda ticked: self._report(self.state.set_light_mask(self.state.selection, ticked))))
         d.hiddenChanged.connect(self.slot_arg(lambda on: self._report(self.state.set_cutscene_hidden(self.state.selection, on))))
         d.drawOffChanged.connect(self.slot_arg(lambda on: self._report(self.state.set_draw_off(self.state.selection, on))))
         d.bakeRequested.connect(self.slot_arg(lambda req: self.bake([req])))
