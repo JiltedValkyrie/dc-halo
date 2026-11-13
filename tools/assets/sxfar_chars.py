@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """SUPER XFAR of the retail characters (#265; her ruling, Halo: DCE DEPARTURE, SH4 vertex cost). A character far out on the map is drawn as ONE hand made body of at most
-SXFAR_MAX_TRIS triangles, skinned to the model's own bones, so it still moves with the animation: Cortana's boxes (grunt, sentinel, elite, marine, jackal), kept in the repository as
+SXFAR_MAX_TRIS triangles (cap(name): 110, the Flood combat human 128), skinned to the model's own bones, so it still moves with the animation: Cortana's boxes (grunt, sentinel, elite, marine, jackal and the four Flood forms), kept in the repository as
 import/3d/sxfar/<name>/<name>_sxfar.obj + .mtl + .skin.json.
 
 convert_models.py calls build() once per character model; the result is an ordinary DCMD blob (version 1, as custom_models.py writes: no detail table, no tiers) of ONE region, ONE
@@ -24,9 +24,17 @@ import import_3d as i3  # noqa: E402
 
 BS = chr(92)
 SXFAR_MAX_TRIS = 110
+TRI_CAPS = {"floodcombat_human": 128}   # per file stem: her ruling 2026-11-13 allows the Flood combat human 118 triangles (the rest keep 110); the faces orient() doubles stay under 128
 SXFAR_ROOT = ht.ROOT / "import" / "3d" / "sxfar"
-# tag path -> the folder / file stem of its SUPER XFAR files
+# tag path -> the folder / file stem of its SUPER XFAR files (the retail five: characters\<n>\<n>; the Flood forms: the stem is the folder of Cortana's export, the tag path has a space or an underscore of its own)
 SXFAR_MODELS = {f"characters{BS}{n}{BS}{n}": n for n in ("grunt", "sentinel", "elite", "marine", "jackal")}
+SXFAR_MODELS.update({f"characters{BS}floodcombat_human{BS}floodcombat_human": "floodcombat_human", f"characters{BS}floodcombat elite{BS}floodcombat elite": "floodcombat_elite",
+                     f"characters{BS}flood_infection{BS}flood_infection": "flood_infection", f"characters{BS}floodcarrier{BS}floodcarrier": "floodcarrier"})
+
+
+def cap(name):
+    """The most triangles the SUPER XFAR body of file stem `name` may have."""
+    return TRI_CAPS.get(name, SXFAR_MAX_TRIS)
 NO_BITMAP = 0xFFFFFFFF
 
 
@@ -47,6 +55,24 @@ def wanted(tag_path, root=None):
         return None
     obj, skin = files(name, root)
     return name if obj.exists() and skin.exists() else None
+
+
+MAX_CLAMPED_SHARE = 0.3   # a body whose UV corners outside the model's stored range are more than this share of its corners is refused, not clamped
+
+
+def fit_or_clamp(uv, us, vs, label):
+    """The part's UVs inside the model's stored range (int16 / 32767 of (u / us, (1 - v) / vs)): moved by whole tiles when that fits (import_3d.fit_uv), else the few corners just outside the
+    range clamped onto its edge (a sliver of a far body's texture: Cortana's Flood boxes run up to 8 % past 0..1). -> (uv, clamped corner count). SxfarError past MAX_CLAMPED_SHARE."""
+    try:
+        return i3.fit_uv(uv, us, vs, label)[0], 0
+    except i3.ImportMaterialError:
+        lo = np.array([-us * 32768.0 / 32767.0 + 1e-4, 1.0 - vs + 1e-4])
+        hi = np.array([us - 1e-4, 1.0 + vs * 32768.0 / 32767.0 - 1e-4])
+        out = np.clip(np.asarray(uv, np.float64), lo, hi)
+        moved = int((np.abs(out - uv) > 1e-9).any(1).sum())
+        if moved > MAX_CLAMPED_SHARE * len(uv):
+            raise SxfarError(f"{label}: {moved} of {len(uv)} UV corners are outside the stored range") from None
+        return out, moved
 
 
 def short_name(shader_path):
@@ -107,6 +133,7 @@ def build(cm, tag, base_blob, name, root=None):
     for g in groups:
         by_mat.setdefault(g["mat"], []).extend(g["faces"])
     used, V, I, parts = [], [], [], []   # used: base shader index per new shader
+    uv_clamped = 0
     vcount = icount = 0
     for mat, faces in sorted(by_mat.items()):
         want = mat.strip().lower().replace("_", " ")
@@ -137,7 +164,8 @@ def build(cm, tag, base_blob, name, root=None):
             length = np.linalg.norm(nrm, axis=1, keepdims=True)
             out["n"] = np.clip(np.rint(nrm / np.where(length > 0, length, 1) * 127), -127, 127).astype(np.int8)
         if uv is not None:
-            uv, _ = i3.fit_uv(uv, us, vs, f"{obj_path.name}: {mat}")
+            uv, clamped = fit_or_clamp(uv, us, vs, f"{obj_path.name}: {mat}")
+            uv_clamped += clamped
             out["uv"] = np.clip(np.rint(np.stack([uv[:, 0] / us, (1.0 - uv[:, 1]) / vs], -1) * 32767), -32768, 32767).astype(np.int16)
         two = bool(recs[si][4] & 1)
         flat, weak = cm.orient(out, [int(i) for i in tris.reshape(-1)], not two)
@@ -153,8 +181,8 @@ def build(cm, tag, base_blob, name, root=None):
     if not parts:
         raise SxfarError(f"{obj_path.name}: no triangles")
     tris_total = icount // 3
-    if tris_total > SXFAR_MAX_TRIS:
-        raise SxfarError(f"{obj_path.name}: {tris_total} triangles, at most {SXFAR_MAX_TRIS}")
+    if tris_total > cap(name):
+        raise SxfarError(f"{obj_path.name}: {tris_total} triangles, at most {cap(name)}")
     shaders = []
     for si in used:
         tag_, perm, kind, bitmap, flags = recs[si]
@@ -184,5 +212,5 @@ def build(cm, tag, base_blob, name, root=None):
     for k, o in zip(order, offs):
         blob += b"\0" * (o - len(blob))
         blob += sec[k]
-    stats = dict(name=name, nodes=node_count, parts=len(parts), shaders=len(shaders), vertices=len(Va), triangles=tris_total, bytes=len(blob))
+    stats = dict(name=name, nodes=node_count, parts=len(parts), shaders=len(shaders), vertices=len(Va), triangles=tris_total, bytes=len(blob), uv_clamped=uv_clamped)
     return bytes(blob), stats

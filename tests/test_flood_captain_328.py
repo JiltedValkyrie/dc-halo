@@ -82,7 +82,7 @@ class Blob(unittest.TestCase):
             tags = cls.m.find("mode")
             cls.names = i3.model_names(tags)
             cls.tag = next(t for t in tags if t.path == TAG)
-        except Exception as e:   # noqa: BLE001 - no map data here
+        except (Exception, SystemExit) as e:   # noqa: BLE001 - no map data here, or no disc (HALO_XISO unset: halotags exits)
             raise unittest.SkipTest(f"d20 tags not readable: {e!r}")
         cm.OVERRIDE.clear()
         cm.FAR_OVERRIDE.clear()
