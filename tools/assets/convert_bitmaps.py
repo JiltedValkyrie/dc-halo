@@ -2165,14 +2165,229 @@ def replace_tag_entries(archive, tag_index, new):
     return pack_pak(rows, blobs)
 
 
+def convert_one(m, t, kind, preview, out):
+    """One bitmap tag's whole share of the pak: (info row, [(tag, data index, blob, ow, oh, side, height, fmt, flags, mips), ...]) in pak order:
+    its own entries, then the derived ones (env probe, sheen mask, ripple, self-illum, hero512, far twin, change colour copies, sky composites,
+    holo flipbooks). Reads only the tables main set up and the tag itself (ENV_PROBES: this tag's own probe), so tags convert in any order or process."""
+    try:
+        info, ents = convert_tag(m, t)
+    except Exception as e:  # noqa: BLE001
+        print(f"  FAILED {t}: {e!r}")
+        return {"tag": t.index, "name": t.path, "error": repr(e)}, []
+    out_ents = []
+    for bi, e in enumerate(ents):
+        if e is None:
+            continue
+        idx, ow, oh, side, height, fmt, flags, mips, blob, img = e
+        if stubbed_for_kind(t.path, kind):
+            blob = b""
+        out_ents.append((idx, bi, blob, ow, oh, side, height, fmt, flags, mips))
+        if preview:
+            p = out / "preview"
+            p.mkdir(exist_ok=True)
+            img.save(p / f"{t.index:04d}_{bi}_{t.path.replace(chr(92), '_')[-40:]}.png")
+    if ENV_PROBES.get(t.index):
+        blob = ENV_PROBES.pop(t.index)
+        out_ents.append((t.index, ENV_PROBE_DATA_INDEX, blob, ENV_PROBE_SIDE, ENV_PROBE_SIDE, ENV_PROBE_SIDE, 0, FMT_565, F_TWIDDLE, 1))
+        info["env_probe"] = {"data index": ENV_PROBE_DATA_INDEX, "side": ENV_PROBE_SIDE, "bytes": len(blob)}
+    if t.index in SHEEN_MASKS:
+        e = sheen_mask_entry(t)
+        if e is not None:
+            ow, oh, side, height, fmt, flags, mips, blob = e
+            out_ents.append((t.index, rs.MASK_DATA_INDEX, blob, ow, oh, side, height, fmt, flags, mips))
+            info["sheen_mask"] = {"data index": rs.MASK_DATA_INDEX, "side": side, "bytes": len(blob)}
+    if t.index in RIPPLES:
+        e = ripple_entry(m, t)
+        if e is not None:
+            ow, oh, side, height, fmt, flags, mips, blob = e
+            out_ents.append((t.index, RIPPLE_DATA_INDEX, blob, ow, oh, side, height, fmt, flags, mips))
+            info["water_ripple"] = {"data index": RIPPLE_DATA_INDEX, "side": side, "bytes": len(blob)}
+    if t.index in SELF_ILLUM:
+        e = self_illum_entry(m, t)
+        if e is not None:
+            ow, oh, side, height, fmt, flags, mips, blob = e
+            out_ents.append((t.index, SELF_ILLUM_DATA_INDEX, blob, ow, oh, side, height, fmt, flags, mips))
+            info["self_illum"] = {"data index": SELF_ILLUM_DATA_INDEX, "side": side, "bytes": len(blob)}
+    if (hero512_candidate(t.path) or cine_twin_candidate(t.path)) and ents and ents[0] is not None:   # #151 the x70 Longsword / ring maps (d40 only)
+        e = hero512_entry(m, t, ents[0][3])
+        if e is not None:
+            ow, oh, side, height, fmt, flags, mips, blob = e
+            out_ents.append((t.index, HERO512_DATA_INDEX, blob, ow, oh, side, height, fmt, flags, mips))
+            info["hero512"] = {"data index": HERO512_DATA_INDEX, "side": side, "bytes": len(blob)}
+    if t.index in FAR_TWINS:   # #175: the far Pelican's hull base x its detail map, a second entry of the same tag
+        _, ents = convert_tag(m, t, None, FAR_TWINS[t.index])
+        if ents and ents[0] is not None:
+            _, ow, oh, side, height, fmt, flags, mips, blob, _ = ents[0]
+            out_ents.append((t.index, FAR_TWIN_DATA_INDEX, blob, ow, oh, side, height, fmt, flags, mips))
+            info["far_twin"] = {"data index": FAR_TWIN_DATA_INDEX, "side": side, "bytes": len(blob)}
+    for row, colour, mask, *chief in CC_COPIES.get(t.index, []):   # change colours, step 2: one tinted copy per palette row (chief: a Chief bot's colour)
+        _, ents = convert_tag(m, t, (colour, mask, True) if chief else (colour, mask))
+        if ents and ents[0] is not None:
+            _, ow, oh, side, height, fmt, flags, mips, blob, _ = ents[0]
+            out_ents.append((t.index, CC_COPY_DATA_INDEX + row, blob, ow, oh, side, height, fmt, flags, mips))
+            info.setdefault("cc_copies", []).append({"data index": CC_COPY_DATA_INDEX + row, "row": row, "rgb": [round(c, 4) for c in colour],
+                                                     "mask": mask.path, "side": side, "bytes": len(blob)})
+    for data_index, (mask, scale) in sorted(SKY_COMPOSITES.get(t.index, {}).items()):
+        e = sky_composite_entry(m, t, mask, scale)
+        if e is not None:
+            ow, oh, side, height, fmt, flags, mips, blob = e
+            out_ents.append((t.index, data_index, blob, ow, oh, side, height, fmt, flags, mips))
+            info.setdefault("sky_composites", []).append({"data index": data_index, "mask": mask.path, "scale": scale, "side": side, "bytes": len(blob)})
+    if t.path == HOLO_FACE_PATH:   # the holo displays' flipbooks (holo_merge.py, her pick 2026-10-30): 8 frames a placed display type, under the face atlas tag
+        for type_index, frames in holo_flip_entries(m):
+            for f, img in enumerate(frames):
+                levels = mip_chain(img, img.width)
+                blob = vq_encode([pack_pixels(np.asarray(lv), FMT_565) for lv in levels], FMT_565, None, VQ_KMEANS_ITERS)
+                out_ents.append((t.index, HOLO_FLIP_DATA_INDEX + type_index * 8 + f, blob, img.width, img.height, img.width, 0, FMT_565, F_TWIDDLE | F_MIPS | F_VQ, len(levels)))
+                info.setdefault("holo_flip", []).append({"data index": HOLO_FLIP_DATA_INDEX + type_index * 8 + f, "type": type_index, "frame": f, "side": img.width, "bytes": len(blob)})
+    return info, out_ents
+
+
+def add_entries(rows, blobs, ents):
+    """The pak layout: each entry's blob at the next 32 byte boundary."""
+    for idx, bi, blob, ow, oh, side, height, fmt, flags, mips in ents:
+        while len(blobs) % 32:
+            blobs.append(0)
+        rows.append((idx, bi, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
+        blobs += blob
+
+
+CHUNK_MAX = 8   # "auto" stops here: each process holds the map and main's tables (c40 MEASURED 2026-11-12: 30 processes 18.2 s, 14.3 GB peak; 8: 21.5 s, 5.0 GB; one: 99.6 s, 0.34 GB)
+CHUNK_ARG = "--chunk"   # internal: "--chunk K/N" converts tags K, K+N, K+2N, ... and pickles them to stdout (convert_all's child processes)
+
+
+CHUNK_RAM_MB = 700   # one chunk process: the map and main's tables (c40 MEASURED 2026-11-12: 8 chunks + parent 5037 MB = 560 MB each; the largest, d40: 5817 MB / 9 = 650 MB), rounded up
+OOM_EXITS = (3221225495, -1073741801, -9, 137)   # STATUS_NO_MEMORY unsigned and signed, a kill. NOT 0xC0000005 (an access violation is a crash: retried at half the count it would hide a bug)
+
+
+class ChunkMemory(Exception):
+    """A chunk process ran out of memory (MemoryError in its stderr, or a kill / no-memory exit code)."""
+
+
+def chunk_count(argv):
+    """#315 sharding 2: "--chunks N" (or "auto": this process's share of the #314 bake thread budget, bake_limits.worker_threads, at most CHUNK_MAX) processes for the
+    tag loop; 1 = today's single loop. Each process gets budget share // N BLAS threads, so the total never passes the budget. What is WANTED: convert_all grants
+    what the RAM allows (bake_ram), N included."""
+    if "--chunks" not in argv:
+        return 1
+    v = argv[argv.index("--chunks") + 1]
+    if v == "auto":
+        import bake_limits
+        return min(bake_limits.worker_threads(), CHUNK_MAX)
+    return max(1, int(v))
+
+
+def convert_all(m, tags, kind, preview, out, argv, chunks):
+    """(info, entries) per tag, in tag order. chunks > 1: tags K::chunks go to child K (the same entry script, so mp_bitmaps' patches run there
+    too; each repeats main's setup); this process only waits (its own BLAS threads were sized before the split), so chunks x share <= the budget.
+    The merge puts every tag back at its own place, so the pak is the single loop's byte for byte (tests/test_bitmap_chunks.py). A failed child
+    stops the others and raises before anything is written: the old pak stays whole.
+    RAM (Parity 2026-11-12): the wanted count (auto or an explicit N alike) is capped by the free RAM now and by the slots every map baking at once shares
+    (bake_ram: total chunk processes x CHUNK_RAM_MB <= RAM - reserve); a child out of memory sends this map back at half the count, down to the single loop."""
+    chunks = min(chunks, max(1, len(tags)))
+    if chunks > 1:
+        import bake_ram
+        want = chunks
+        chunks = min(want, bake_ram.afford(CHUNK_RAM_MB))
+        slots = bake_ram.Slots()
+        try:
+            chunks = slots.take(chunks, min(bake_ram.capacity(CHUNK_RAM_MB), 4096)) if chunks > 1 else 1
+            if chunks < want:
+                print(f"  --chunks {want} capped to {max(chunks, 1)}: {bake_ram.ram_mb()[1]} MB RAM free, {CHUNK_RAM_MB} MB a chunk, {bake_ram.RESERVE_MB} MB reserve, "
+                      f"slots shared by every map baking")
+            done = None
+            while chunks > 1 and done is None:
+                try:
+                    done = run_chunks(m, tags, kind, preview, out, argv, chunks)
+                except ChunkMemory as e:
+                    print(f"  out of memory: fewer chunks ({e}); {chunks} -> {chunks // 2}")
+                    chunks //= 2
+                    slots.keep(chunks if chunks > 1 else 0)
+            if done is not None:
+                yield from done
+                return
+        finally:
+            slots.release()
+    for t in tags:
+        yield convert_one(m, t, kind, preview, out)
+
+
+def run_chunks(m, tags, kind, preview, out, argv, chunks):
+    """The tag loop in `chunks` child processes -> [(info, entries)] in tag order. ChunkMemory when a child ran out of memory (nothing else was touched); RuntimeError
+    for any other failure."""
+    import os
+    import pickle
+    import subprocess
+    import tempfile
+    import bake_limits
+    env = dict(os.environ)
+    share = str(max(1, bake_limits.worker_threads() // chunks))
+    for var in bake_limits.THREAD_VARS:
+        env[var] = share
+    env[bake_limits.WIDTH_VAR] = str(bake_limits.current_width() * chunks)
+    plain = [a for i, a in enumerate(argv) if a != "--chunks" and (i == 0 or argv[i - 1] != "--chunks")]
+    errs = [tempfile.TemporaryFile() for _ in range(chunks)]   # each child's stderr: the step's log gets it below, and a MemoryError is read from it
+    kids = [subprocess.Popen([sys.executable, sys.argv[0], *plain, CHUNK_ARG, f"{k}/{chunks}"], env=env, stdout=subprocess.PIPE, stderr=errs[k],
+                             creationflags=0x08000000 if os.name == "nt" else 0) for k in range(chunks)]
+    print(f"  {len(tags)} bitmaps in {chunks} processes, {share} threads each (--chunks)")
+    done = [None] * len(tags)
+    try:
+        for k, kid in enumerate(kids):
+            data = kid.stdout.read()
+            code = kid.wait()
+            if code != 0:
+                errs[k].seek(0)
+                text = errs[k].read().decode("utf-8", "replace")
+                sys.stderr.write(text[-4000:])
+                if "MemoryError" in text or code in OOM_EXITS:
+                    raise ChunkMemory(f"chunk {k}/{chunks}: exit {code}")
+                raise RuntimeError(f"bitmaps chunk {k}/{chunks}: exit {code}")
+            errs[k].seek(0)
+            sys.stderr.write(errs[k].read().decode("utf-8", "replace"))
+            for i, row in zip(range(k, len(tags), chunks), pickle.loads(data)):
+                done[i] = row
+    finally:
+        for kid in kids:
+            if kid.poll() is None:
+                kid.kill()   # a sibling failed (or this process was stopped): no chunk keeps running
+                kid.wait()
+        for f in errs:
+            f.close()
+    return done
+
+
+def write_whole(path, data):
+    """data (bytes, or text written as Path.write_text writes it) to path through a temporary file beside it and one rename (os.replace): readers
+    see the old file or the new one, never half."""
+    import os
+    tmp = path.with_name(path.name + ".part")
+    if isinstance(data, str):
+        tmp.write_text(data)
+    else:
+        tmp.write_bytes(data)
+    os.replace(tmp, path)
+
+
+def run_chunk(m, tags, kind, preview, out, spec, stream):
+    """A child of convert_all: its tags' (info, entries), pickled to `stream`; it writes no pak."""
+    import pickle
+    k, n = (int(x) for x in spec.split("/"))
+    stream.write(pickle.dumps([convert_one(m, t, kind, preview, out) for t in tags[k::n]], protocol=pickle.HIGHEST_PROTOCOL))
+    stream.flush()
+
+
 def main(argv):
     global MAP_ID, USE_IMPORT
+    stream = None
+    if CHUNK_ARG in argv:   # a child of convert_all: the pickle goes to the real stdout, every print to stderr
+        stream, sys.stdout = sys.stdout.buffer, sys.stderr
+    chunks = chunk_count(argv)
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
     MAP_ID, USE_IMPORT = name, "--no-import" not in argv
     preview = "--preview" in argv
     only = int(argv[argv.index("--only-tag") + 1]) if "--only-tag" in argv else None
     only_bumps = "--only-bumps" in argv
-    out = ht.ROOT / "assets_build" / name
+    out = Path(argv[argv.index("--out") + 1]) if "--out" in argv else ht.ROOT / "assets_build" / name   # --out: a scratch folder (byte compares)
     out.mkdir(parents=True, exist_ok=True)
     m = ht.load_map(name)
     global TINT_GAIN, TINT_SAT
@@ -2259,111 +2474,16 @@ def main(argv):
             raise ValueError(f"bitmap tag {only} absent from map")
     if "--limit" in argv:
         tags = tags[:int(argv[argv.index("--limit") + 1])]
+    if stream is not None:
+        run_chunk(m, tags, kind, preview, out, argv[argv.index(CHUNK_ARG) + 1], stream)
+        return
+    if only is not None or only_bumps:
+        chunks = 1   # one tag, or the bump maps patched into the old pak: the single loop
     infos, rows, blobs = [], [], bytearray()
-    for n, t in enumerate(tags):
-        try:
-            info, ents = convert_tag(m, t)
-        except Exception as e:  # noqa: BLE001
-            print(f"  FAILED {t}: {e!r}")
-            infos.append({"tag": t.index, "name": t.path, "error": repr(e)})
-            continue
+    for n, (info, ents) in enumerate(convert_all(m, tags, kind, preview, out, argv, chunks)):
         infos.append(info)
-        for bi, e in enumerate(ents):
-            if e is None:
-                continue
-            idx, ow, oh, side, height, fmt, flags, mips, blob, img = e
-            if stubbed_for_kind(t.path, kind):
-                blob = b""
-            while len(blobs) % 32:
-                blobs.append(0)
-            rows.append((idx, bi, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
-            blobs += blob
-            if preview:
-                p = out / "preview"
-                p.mkdir(exist_ok=True)
-                img.save(p / f"{t.index:04d}_{bi}_{t.path.replace(chr(92), '_')[-40:]}.png")
-        if ENV_PROBES.get(t.index):
-            blob = ENV_PROBES.pop(t.index)
-            while len(blobs) % 32:
-                blobs.append(0)
-            rows.append((t.index, ENV_PROBE_DATA_INDEX, len(blobs), len(blob), ENV_PROBE_SIDE, ENV_PROBE_SIDE, ENV_PROBE_SIDE, 0, FMT_565, F_TWIDDLE, 1))
-            blobs += blob
-            info["env_probe"] = {"data index": ENV_PROBE_DATA_INDEX, "side": ENV_PROBE_SIDE, "bytes": len(blob)}
-        if t.index in SHEEN_MASKS:
-            e = sheen_mask_entry(t)
-            if e is not None:
-                ow, oh, side, height, fmt, flags, mips, blob = e
-                while len(blobs) % 32:
-                    blobs.append(0)
-                rows.append((t.index, rs.MASK_DATA_INDEX, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
-                blobs += blob
-                info["sheen_mask"] = {"data index": rs.MASK_DATA_INDEX, "side": side, "bytes": len(blob)}
-        if t.index in RIPPLES:
-            e = ripple_entry(m, t)
-            if e is not None:
-                ow, oh, side, height, fmt, flags, mips, blob = e
-                while len(blobs) % 32:
-                    blobs.append(0)
-                rows.append((t.index, RIPPLE_DATA_INDEX, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
-                blobs += blob
-                info["water_ripple"] = {"data index": RIPPLE_DATA_INDEX, "side": side, "bytes": len(blob)}
-        if t.index in SELF_ILLUM:
-            e = self_illum_entry(m, t)
-            if e is not None:
-                ow, oh, side, height, fmt, flags, mips, blob = e
-                while len(blobs) % 32:
-                    blobs.append(0)
-                rows.append((t.index, SELF_ILLUM_DATA_INDEX, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
-                blobs += blob
-                info["self_illum"] = {"data index": SELF_ILLUM_DATA_INDEX, "side": side, "bytes": len(blob)}
-        if (hero512_candidate(t.path) or cine_twin_candidate(t.path)) and ents and ents[0] is not None:   # #151 the x70 Longsword / ring maps (d40 only)
-            e = hero512_entry(m, t, ents[0][3])
-            if e is not None:
-                ow, oh, side, height, fmt, flags, mips, blob = e
-                while len(blobs) % 32:
-                    blobs.append(0)
-                rows.append((t.index, HERO512_DATA_INDEX, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
-                blobs += blob
-                info["hero512"] = {"data index": HERO512_DATA_INDEX, "side": side, "bytes": len(blob)}
-        if t.index in FAR_TWINS:   # #175: the far Pelican's hull base x its detail map, a second entry of the same tag
-            _, ents = convert_tag(m, t, None, FAR_TWINS[t.index])
-            if ents and ents[0] is not None:
-                _, ow, oh, side, height, fmt, flags, mips, blob, _ = ents[0]
-                while len(blobs) % 32:
-                    blobs.append(0)
-                rows.append((t.index, FAR_TWIN_DATA_INDEX, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
-                blobs += blob
-                info["far_twin"] = {"data index": FAR_TWIN_DATA_INDEX, "side": side, "bytes": len(blob)}
-        for row, colour, mask, *chief in CC_COPIES.get(t.index, []):   # change colours, step 2: one tinted copy per palette row (chief: a Chief bot's colour)
-            _, ents = convert_tag(m, t, (colour, mask, True) if chief else (colour, mask))
-            if ents and ents[0] is not None:
-                _, ow, oh, side, height, fmt, flags, mips, blob, _ = ents[0]
-                while len(blobs) % 32:
-                    blobs.append(0)
-                rows.append((t.index, CC_COPY_DATA_INDEX + row, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
-                blobs += blob
-                info.setdefault("cc_copies", []).append({"data index": CC_COPY_DATA_INDEX + row, "row": row, "rgb": [round(c, 4) for c in colour],
-                                                         "mask": mask.path, "side": side, "bytes": len(blob)})
-        for data_index, (mask, scale) in sorted(SKY_COMPOSITES.get(t.index, {}).items()):
-            e = sky_composite_entry(m, t, mask, scale)
-            if e is not None:
-                ow, oh, side, height, fmt, flags, mips, blob = e
-                while len(blobs) % 32:
-                    blobs.append(0)
-                rows.append((t.index, data_index, len(blobs), len(blob), ow, oh, side, height, fmt, flags, mips))
-                blobs += blob
-                info.setdefault("sky_composites", []).append({"data index": data_index, "mask": mask.path, "scale": scale, "side": side, "bytes": len(blob)})
-        if t.path == HOLO_FACE_PATH:   # the holo displays' flipbooks (holo_merge.py, her pick 2026-10-30): 8 frames a placed display type, under the face atlas tag
-            for type_index, frames in holo_flip_entries(m):
-                for f, img in enumerate(frames):
-                    levels = mip_chain(img, img.width)
-                    blob = vq_encode([pack_pixels(np.asarray(lv), FMT_565) for lv in levels], FMT_565, None, VQ_KMEANS_ITERS)
-                    while len(blobs) % 32:
-                        blobs.append(0)
-                    rows.append((t.index, HOLO_FLIP_DATA_INDEX + type_index * 8 + f, len(blobs), len(blob), img.width, img.height, img.width, 0, FMT_565, F_TWIDDLE | F_MIPS | F_VQ, len(levels)))
-                    blobs += blob
-                    info.setdefault("holo_flip", []).append({"data index": HOLO_FLIP_DATA_INDEX + type_index * 8 + f, "type": type_index, "frame": f, "side": img.width, "bytes": len(blob)})
-        if n % 50 == 0:
+        add_entries(rows, blobs, ents)
+        if n % 50 == 0 and "error" not in info:
             print(f"  {n}/{len(tags)}  pak so far {len(blobs) / 1048576:.2f} MB")
     if only is None and not only_bumps and "--limit" not in argv and USE_IMPORT:   # the lily quads' baked top-down bitmaps (lily_quads.py), each under its own bake tag
         import lily_quads as lq
@@ -2401,10 +2521,10 @@ def main(argv):
         rows = [None] * struct.unpack_from("<I", pak, 4)[0]
     else:
         pak = pack_pak(rows, blobs)
-    (out / "bitmaps.pak").write_bytes(pak)
+    write_whole(out / "bitmaps.pak", pak)   # never a half pak: a stopped bake leaves the old one
     # bitmap index inside a tag is implicit: entries are listed per tag in bitmap-data order (skipped ones omitted);
     # the json records which data indices were skipped.
-    (out / "bitmaps.json").write_text(json.dumps(infos, indent=1))
+    write_whole(out / "bitmaps.json", json.dumps(infos, indent=1))
     if VEHICLE_BASES:
         vehicle_report(infos)
     skipped = sum(1 for i in infos for d in i.get("data", []) if "skipped" in d)

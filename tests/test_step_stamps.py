@@ -201,6 +201,17 @@ class Stamps(unittest.TestCase):
         self.assertEqual(lod["parts"]["command"], ["tools/assets/convert_bitmaps.py", "--map", "c40", "--vehicle-lod"])   # no interpreter, repo-relative
         self.assertEqual(ss.current(self.map, "bitmaps", lod), (False, "command changed: --map c40 --vehicle-lod"))
 
+    def test_the_chunk_count_is_not_part_of_the_stamp(self):
+        # #315 sharding 2: --chunks N|auto picks how many processes, never the bytes; a bake with another count (another PC's budget) keeps the skip and the cache
+        self.bake()
+        plain = ss.stamp(self.map, "bitmaps", ["tools/assets/convert_bitmaps.py", "--map", "c40"])
+        for n in ("auto", "1", "8"):
+            chunked = ss.stamp(self.map, "bitmaps", ["tools/assets/convert_bitmaps.py", "--map", "c40", "--chunks", n, "--vehicle-lod"])
+            self.assertEqual(chunked["parts"]["command"], ["tools/assets/convert_bitmaps.py", "--map", "c40", "--vehicle-lod"])
+        self.assertEqual(ss.stamp(self.map, "bitmaps", ["tools/assets/convert_bitmaps.py", "--map", "c40", "--chunks", "auto"])["stamp"], plain["stamp"])
+        import build_map as bm
+        self.assertEqual(bm.steps("c40")["bitmaps"][1:5], ["--map", "c40", "--chunks", "auto"])
+
     def test_a_cached_step_keeps_its_own_outputs_and_restores_them(self):
         with mock.patch.dict(ss.STEPS, {"bitmaps": {**ROW, "cache": True}}):
             self.bake()
