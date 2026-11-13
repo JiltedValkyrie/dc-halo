@@ -1356,6 +1356,11 @@ def stage_lang_tables(disc, ships):
         disc.mkdir(parents=True, exist_ok=True)
         (disc / f"lang_{code}.bin").write_bytes(data)
         print(f"LANG: {src.name} -> lang_{code}.bin ({len(data)} B)")
+    built = B / "lang_pt.bin"   # the PT-BR menu table the sister repo's step bakes from the player's own MCC install (export_lang_mcc.py, assets_build only); absent without it, and a committed src/lang_pt.json (a human translation, baked above) wins
+    if ships and built.is_file() and not (ROOT / "src" / "lang_pt.json").is_file():
+        disc.mkdir(parents=True, exist_ok=True)
+        (disc / "lang_pt.bin").write_bytes(built.read_bytes())
+        print(f"LANG: assets_build/lang_pt.bin -> lang_pt.bin ({built.stat().st_size} B)")
 
 
 def stage_a10_disc():
