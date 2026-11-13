@@ -344,9 +344,13 @@ class Preflight(unittest.TestCase):
     def test_pins_set_but_missing_or_invalid_stops_and_unset_warns(self):
         # Lead's ruling 2026-11-12 (as mk/mp.mk): a release build that names a pins file needs it valid; a player's clone has none: one warning
         said = []
-        self.assertEqual("", self.run_preflight("both", FakeGit(), "", said))
+        with tempfile.TemporaryDirectory() as empty, patch.object(rb, "ROOT", Path(empty)):   # no config/xppins.cfg in this tree: the repo default (her ruling 2026-11-13) is absent
+            self.assertEqual("", self.run_preflight("both", FakeGit(), "", said))
         self.assertIn("warning: no official crossplay server on this disc", said[0])
         self.assertIn("broadband still lists v42 servers", said[0])
+        said = []
+        self.assertEqual("", self.run_preflight("both", FakeGit(), "", said))   # the repo's own config/xppins.cfg is used
+        self.assertEqual("crossplay pins file: valid", said[0])
         line = self.run_preflight("both", FakeGit(), "Z:/no/such/file.cfg")
         self.assertIn("XP_OFFICIAL_PINS_FILE is set but that file is not there", line)
         self.assertNotIn("Z:/no", line)   # the value is never printed

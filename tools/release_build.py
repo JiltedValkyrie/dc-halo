@@ -230,6 +230,8 @@ def pins_problem(content, say=print):
     if content == "campaign":
         return ""
     pins = config_value("XP_OFFICIAL_PINS_FILE")
+    if not pins and (ROOT / "config" / "xppins.cfg").is_file():
+        pins = str(ROOT / "config" / "xppins.cfg")   # the repo default: the official servers (her ruling 2026-11-13)
     if not pins:
         say("warning: no official crossplay server on this disc (XP_OFFICIAL_PINS_FILE is not set); broadband still lists v42 servers")
         return ""

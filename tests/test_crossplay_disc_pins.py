@@ -102,11 +102,17 @@ class DiscPins(unittest.TestCase):
             self.assertEqual(invite[32:], "0" * 32, "placeholder token only")
             self.assertEqual(len(set(invite[:32])), 1, "placeholder key hash only")
 
+    def test_the_repo_default_pins_file_is_the_official_servers_and_valid(self):
+        # her ruling 2026-11-13: config/xppins.cfg ships in the repo so every player's own build has the official servers
+        rows = pins.parse((ROOT / "config/xppins.cfg").read_bytes())
+        self.assertEqual([name for _, name in rows], ["Dreamcast BBA", "Dreamcast 56k 1", "Dreamcast 56k 2", "Dreamcast 56k 3"])
+
     def test_config_key_documented_and_ignored(self):
         self.assertIn("\nXP_OFFICIAL_PINS_FILE=\n", (ROOT / "config/paths.example.cfg").read_text(encoding="utf8"))
         self.assertIn("XP_OFFICIAL_PINS_FILE", (ROOT / "docs/BUILD.md").read_text(encoding="utf8"))
         make = (ROOT / "mk/mp.mk").read_text(encoding="utf8")
-        self.assertIn("XP_OFFICIAL_PINS_FILE ?= $(shell sed -n 's/^XP_OFFICIAL_PINS_FILE=//p' config/config.local", make)
+        self.assertIn("XP_OFFICIAL_PINS_FILE ?= $(or $(shell sed -n 's/^XP_OFFICIAL_PINS_FILE=//p' config/config.local", make)
+        self.assertIn("$(wildcard config/xppins.cfg))", make)   # her ruling 2026-11-13: the repo's own file is the default
         ignored = subprocess.run(["git", "check-ignore", "-q", "config/config.local"], cwd=ROOT)
         self.assertEqual(ignored.returncode, 0)
 
