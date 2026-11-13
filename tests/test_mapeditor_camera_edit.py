@@ -211,6 +211,20 @@ class StateApi(TS.StateCase):
         s.edit_camera_key(2, None, deleted=True, label="Delete camera key")
         self.assertIsNone(s.camera_key_state(2))                                        # a deleted key has none
 
+    def test_325_a_key_has_a_first_and_a_last_frame(self):
+        """#325: Start frame = where the shot begins (tick), End frame = where it arrives (tick + move length, the key's own pose)."""
+        s = self.state
+        s.edit_camera_key(2, {"eye": [9.0, 0.0, 1.0], "yaw": 90.0})
+        f = s.camera_key_frames(2)
+        self.assertEqual((f.start_tick, f.end_tick, f.cut_short_by), (45, 345, None))                 # source key 2: tick 45, 300 ticks of move; the next key starts at 400
+        self.assertEqual(tuple(f.end.eye), (9.0, 0.0, 1.0))
+        far = s.camera_key_frames(3)                                                                  # a relative camera: no frames of its own
+        self.assertIsNone(far)
+        self.assertEqual(s.camera_key_frames(1).end_tick, s.camera_key_frames(1).start_tick)    # a cut: first frame and last frame are the same tick
+        s.edit_camera_key(2, {"duration": 700.0})                                                    # a move that the key at 400 cuts short
+        self.assertEqual(s.camera_key_frames(2).cut_short_by, 400)
+        self.assertEqual(s.camera_key_frames(2).end_tick, min(45 + 700, s.ticks))
+
     def test_a_subject_leaving_the_frame_comes_from_the_alive_actors(self):
         s = self.state
         s.camera_subjects = lambda tick: [("grunt", (20.0, 0.0, 1.3))]                 # source key 2: eye (10, 0, 2), yaw 28.65 degrees: the grunt is inside its picture
@@ -386,6 +400,18 @@ class RealEdit(unittest.TestCase):
         sampled = st.timeline.camera_at(v.arrive)
         self.assertGreater(float(np.linalg.norm(np.asarray(sampled.eye) - np.asarray(new_eye))), 1.0)   # the timeline sample at the arrive tick is NOT the key (the cause)
 
+    def test_325_x20_start_and_end_frames_differ_for_a_sweep_and_match_for_a_cut(self):
+        st = self.state("x20")
+        sweep = next(x for x in st.camera_views() if x.tick == 195)
+        f = st.camera_key_frames(sweep.index)
+        self.assertEqual((f.start_tick, f.cut_short_by), (195, 295))                                    # the sweep is cut by the key at 295
+        self.assertGreater(float(np.linalg.norm(np.asarray(f.start.eye) - np.asarray(f.end.eye))), 0.5)   # it starts from the previous camera's pose, not the key's
+        np.testing.assert_allclose(f.end.eye, sweep.eye, atol=1e-6)
+        cut = next(x for x in st.camera_views() if x.tick == 475 and x.duration == 0)
+        g = st.camera_key_frames(cut.index)
+        self.assertEqual(g.start_tick, g.end_tick)
+        np.testing.assert_allclose(g.start.eye, g.end.eye, atol=1e-6)                                   # a cut: the first frame IS the key
+
     def test_x20_is_camera_critical_so_the_same_edit_waits_for_lead(self):
         st = self.state("x20")
         v = next(x for x in st.camera_views() if x.tick == 195)
@@ -396,6 +422,16 @@ class RealEdit(unittest.TestCase):
 
 
 class Wiring(unittest.TestCase):
+    def test_325_buttons_columns_and_actions(self):
+        app = (ROOT / "tools" / "mapeditor" / "app.py").read_text(encoding="utf-8")
+        for text in ('("start", "Start frame"', '("end", "End frame"', '"Start tris / verts", "End tris / verts"', "def _look_at_camera_frame(self, which):", '"start": '):
+            self.assertIn(text, app)
+
+    def test_325_the_cell_text_is_tris_over_verts(self):
+        from tools.mapeditor import viewstats as VS
+        self.assertEqual(VS.ViewStats(world_tris=1200, model_tris=34, world_verts=700, model_verts=21).cell(), "1,234 / 721")
+        self.assertEqual(VS.cell(None), "-")
+
     def test_324_the_window_looks_through_the_key_not_the_timeline_sample(self):
         app = (ROOT / "tools" / "mapeditor" / "app.py").read_text(encoding="utf-8")
         self.assertIn("camera_key_state(", app)

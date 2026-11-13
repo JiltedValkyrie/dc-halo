@@ -815,6 +815,21 @@ class EditorState:
                 return CameraState(tuple(float(x) for x in v.eye), math.radians(v.yaw), math.radians(v.pitch), math.radians(v.roll), math.radians(v.fov), int(v.bsp), float(v.tick))
         return None
 
+    def camera_key_frames(self, index):
+        """#325: the first and last frame of a camera key, a namespace(start, end, start_tick, end_tick, cut_short_by) or None (deleted, relative, unknown key). start = the shot camera at the key's
+        tick (a move begins from the PREVIOUS pose, a cut is the key itself); end = the key's own pose at tick + move length (clamped to the scene's end). cut_short_by = the tick of the next
+        key when it starts before the move arrives (the move never reaches its pose in the game), else None. Edits included."""
+        from types import SimpleNamespace
+        view = next((v for v in self.camera_views() if v.index is not None and v.index == int(index)), None)
+        end = self.camera_key_state(index)
+        if view is None or end is None:
+            return None
+        tl = self.timeline
+        end_tick = int(min(float(view.arrive), float(self.ticks)))
+        later = [c.tick for c in tl.camera_events if c.tick > view.tick]
+        cut = min(later) if later and min(later) < view.arrive else None
+        return SimpleNamespace(start=tl.camera_at(int(view.tick)), end=end, start_tick=int(view.tick), end_tick=end_tick, cut_short_by=cut)
+
     def reset_camera_key(self, index) -> bool:
         new = copy.deepcopy(self.profile)
         cp.clear_camera_override(new, self.scene.name, int(index))

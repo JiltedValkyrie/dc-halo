@@ -49,6 +49,10 @@ class ViewStats:
     def verts(self):
         return self.world_verts + self.model_verts + self.cards * CARD_VERTS
 
+    def cell(self) -> str:
+        """'tris / verts' for a table cell (ESTIMATE like the rest)."""
+        return f"{self.tris:,} / {self.verts:,}"
+
     @property
     def ms(self):
         """(low, mid, high) milliseconds ESTIMATE: vertices x the per-vertex costs."""
@@ -69,6 +73,11 @@ class ViewStats:
                 f"Models {self.models}  Cards {self.cards}  Lights {lights}",
                 f"Characters {self.chars}  low {self.chars_low}  saves {self.tris_saved:,} tris (est.)",
                 f"Far {self.far:,.0f} wu   ~{mid:.0f} ms ({low:.0f}-{high:.0f})" + ("   HEAVY" if self.heavy else "")]
+
+
+def cell(stats) -> str:
+    """ViewStats.cell(), or '-' when there are no numbers (a deleted key, a missing BSP)."""
+    return "-" if stats is None else stats.cell()
 
 
 def view_planes(camera):

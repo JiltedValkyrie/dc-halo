@@ -2497,7 +2497,7 @@ class IssuesPanel(QTabWidget):
         self.camera_note = make_label("Pick a cutscene to see what each camera keyframe costs.", "dim", wrap=True)
         cl.addWidget(self.camera_note)
         self.camera_tree = QTreeWidget()
-        self.camera_tree.setHeaderLabels(["Tick", "BSP", "Move", "Tris", "World", "Models", "Verts", "Chunks", "Lights", "Low", "~ms", "Against 6,000 triangles", "Change"])
+        self.camera_tree.setHeaderLabels(["Tick", "BSP", "Move", "Tris", "World", "Models", "Verts", "Chunks", "Lights", "Low", "~ms", "Against 6,000 triangles", "Start tris / verts", "End tris / verts", "Change"])
         self.camera_tree.setRootIsDecorated(False)
         self.camera_tree.setAlternatingRowColors(True)
         self.camera_tree.setUniformRowHeights(True)
@@ -2537,6 +2537,8 @@ class IssuesPanel(QTabWidget):
         self.camera_buttons = {}
         for name, text, tip in (("apply", "Apply values", "Change the selected key to the numbers above"),
                                 ("view", "Set from this view", "Take the editor camera as this key's eye, angles and field of view (move the view first)"),
+                                ("start", "Start frame", "Put the playhead on this key's first frame and look through the shot camera there (a move starts from the previous pose)"),
+                                ("end", "End frame", "Put the playhead where this key arrives and look through the key itself"),
                                 ("insert", "Insert here", "Add a new key at the timeline's tick from the editor camera (a new cut waits for Lead)"),
                                 ("delete", "Delete", "Leave this key out of the game (press again to bring it back)"),
                                 ("reset", "Reset", "Back to the original key"), ("reset_scene", "Reset scene", "Back to the original cameras of the whole cutscene")):
@@ -2587,7 +2589,7 @@ class IssuesPanel(QTabWidget):
             if v.waiting:
                 change += "  WAITING FOR LEAD"
             cells = [f"{v.tick}", f"{v.bsp}", "cut" if v.is_cut else f"{v.duration:.0f} t"] + (["-"] * 8 if s is None else
-                     [f"{s.tris:,}", f"{s.world_tris:,}", f"{s.models + s.cards}", f"{s.verts:,}", f"{s.chunks}/{s.chunks_total}", "-" if s.lights is None else str(s.lights), f"{s.chars_low}/{s.chars}", f"{s.ms[1]:.0f}"]) + ["", change]
+                     [f"{s.tris:,}", f"{s.world_tris:,}", f"{s.models + s.cards}", f"{s.verts:,}", f"{s.chunks}/{s.chunks_total}", "-" if s.lights is None else str(s.lights), f"{s.chars_low}/{s.chars}", f"{s.ms[1]:.0f}"]) + ["", VS.cell(it_.get("start")), VS.cell(s), change]
             row = NumberItem(cells)
             row.arrive = float(v.arrive)
             row.view = v
@@ -2601,9 +2603,9 @@ class IssuesPanel(QTabWidget):
                 for col in range(11):
                     row.setForeground(col, QBrush(color))
             if v.changed or v.new or v.deleted:
-                font = row.font(12)
+                font = row.font(14)
                 font.setBold(True)
-                row.setFont(12, font)
+                row.setFont(14, font)
             t.addTopLevelItem(row)
             if selected is not None and (v.index, (v.row or {}).get("id")) == selected:
                 pick = row
@@ -2618,7 +2620,7 @@ class IssuesPanel(QTabWidget):
         view = getattr(item, "view", None)
         self._camera_filling = True
         editable = view is not None and not view.relative
-        for name in ("apply", "view", "delete", "reset"):
+        for name in ("apply", "view", "delete", "reset", "start", "end"):
             self.camera_buttons[name].setEnabled(editable)
         if view is None:
             self.camera_status.setText("")
@@ -4583,7 +4585,17 @@ class MainWindow(QMainWindow):
                     stats = VS.stats_at(s.timeline, self.catalog, cam, v.bsp, v.arrive, model_of, lambda e: int(getattr(e, "draw_lod", 0) or 0))
                 except (IndexError, KeyError, ValueError):
                     stats = None
-            items.append({"view": v, "stats": stats})
+            start = None
+            if not v.deleted and not v.relative:
+                frames = s.camera_key_frames(v.index) if v.index is not None else None
+                if frames is not None and frames.start is not None:
+                    cam0 = EditorCamera(aspect=4.0 / 3.0)
+                    cam0.apply_camera_state(frames.start, "port")
+                    try:
+                        start = VS.stats_at(s.timeline, self.catalog, cam0, frames.start.bsp, frames.start_tick, model_of, lambda e: int(getattr(e, "draw_lod", 0) or 0))
+                    except (IndexError, KeyError, ValueError):
+                        start = None
+            items.append({"view": v, "stats": stats, "start": start})
         if selected is None:
             current = self.issues.selected_camera_view()
             selected = (current.index, (current.row or {}).get("id")) if current is not None else None
@@ -4608,6 +4620,9 @@ class MainWindow(QMainWindow):
             return
         view = self.issues.selected_camera_view()
         selected = None
+        if name in ("start", "end"):
+            self._look_at_camera_frame(name)
+            return
         try:
             if name == "reset_scene":
                 if self.ui.choose(self, "Reset the cameras", "Put every camera key of this cutscene back to the original?", (("yes", "Reset the scene"), ("cancel", "Keep"))) == "yes":
@@ -4647,6 +4662,25 @@ class MainWindow(QMainWindow):
             self.say(f"{what} changed. It is the same shot (the subject stays framed, the look point and the cuts stay).", 8000)
         else:
             self.say(f"{what} changed, but it is NOT the same shot: " + "; ".join(check.reasons) + ". It waits for Lead and is not baked until Lead clears it.", 20000)
+
+    def _look_at_camera_frame(self, which):
+        """#325 Start frame / End frame of the selected camera key: the playhead and the Pilot camera go to the shot's first frame (the shot camera at the key's tick) or last frame (the key's
+        own pose where it arrives). Says when the next key cuts the move short, so its end is never reached in the game."""
+        s = self.state
+        view = self.issues.selected_camera_view()
+        frames = None if view is None or view.index is None else s.camera_key_frames(view.index)
+        if frames is None:
+            self.say("Pick a camera key you can look through (not a deleted or relative one) first.")
+            return
+        if which == "end":
+            self._look_at_camera_key(frames.end_tick)
+            note = f" The key at tick {frames.cut_short_by} cuts this move short: the game never reaches this pose." if frames.cut_short_by is not None else ""
+            self.say(f"End frame: tick {frames.end_tick}, the key's own pose.{note}", 12000)
+        else:
+            s.set_tick(frames.start_tick)
+            self._pilot_key = None
+            self.set_pilot(True)
+            self.say(f"Start frame: tick {frames.start_tick}, the shot camera as the move begins.", 8000)
 
     def _look_at_camera_key(self, tick):
         """Click a key in the Cameras list: the timeline goes to where it arrives and the Pilot camera looks through THE KEY (its own numbers, edits included), not through the timeline
