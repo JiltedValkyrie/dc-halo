@@ -361,8 +361,8 @@ def check_cs_patch(name):
         raise SystemExit(f"cutscene patch: {error}") from None
 
 
-# IMPOSTORS ARE DEPRECATED (her ruling 2026-10-29, src/level.c IMPOSTORS_DEPRECATED, docs/IMPOSTORS.md): the full 'impostors' bake does not run in a map build (an explicit
-# --only impostors still bakes it) and impostors.pak is never staged. The scripts and any file already in assets_build stay, nothing is deleted. XFAR cross-quads
+# IMPOSTORS ARE DEPRECATED (her ruling 2026-10-29, src/level.c IMPOSTORS_DEPRECATED, docs/IMPOSTORS.md): the full 'impostors' bake does not run in a map build (#315: the
+# step bakes the cutscene card rows only, impostor_card_args; --bake-impostors bakes every model) and impostors.pak is never staged. The scripts and any file already in assets_build stay, nothing is deleted. XFAR cross-quads
 # (cross_quads.pak) are another system and are staged as before. Set False only together with the runtime constant.
 # CUTSCENE CARD ROWS (her ruling 2026-10-30, reverses it for baked scenes only): 'scripted-impostors' (the scenes' clip cards) runs again, and 'cutscene-cards'
 # (cutscene_cards.py) keeps impostors.pak's atlases of the scenes' card rows; both are staged (campaign/scripted_impostors.pak, cutscene_cards.pak) and read in a cutscene only.
@@ -393,6 +393,38 @@ def impostors_current(name):
     return (root / "impostors.pak").is_file() and (root / "impostors.json").is_file() and recorded == pack_fingerprint(name)
 
 
+# #315 (Lead 2026-11-12): with impostors deprecated, a map build bakes only the impostor rows its cutscene cards copy (cutscene_cards.py: the
+# cinematics.bin card actors and the .pl card rows), 40 of 827 rows on the 10 campaign maps (MEASURED 2026-11-12); the full bake is --bake-impostors.
+IMPOSTOR_CARD_INPUTS = "impostor_cards_inputs.json"   # PC only, never staged: what the card rows were last baked from
+IMPOSTOR_CARD_SOURCES = ("tools/assets/bake_impostors.py", "tools/assets/cortana_card.py")
+
+
+def impostor_card_record(name):
+    """{packs, tags, sources}: the packs and weapons.json the bake reads (pack_fingerprint), the card tags the map's scenes ask for, and the bake
+    scripts' hashes. A change of any of them rebakes every card row (a few models: seconds)."""
+    import hashlib
+    import cutscene_cards as cc
+    root = B / name
+    tags = set(cc.cinematic_card_tags(root / "campaign" / "cinematics.bin", cc.held_weapons(root), cc.model_names(root)))
+    tags |= set(cc.placement_card_tags(root / "bsp"))
+    return {"packs": pack_fingerprint(name), "tags": sorted(tags),
+            "sources": {s: hashlib.sha256((ROOT / s).read_bytes()).hexdigest()[:16] for s in IMPOSTOR_CARD_SOURCES}}
+
+
+def impostor_card_args(name):
+    """The arguments that make the impostors step bake the card rows only, or None when there is nothing to bake (no card row, or the record
+    says every card row is current)."""
+    record = impostor_card_record(name)
+    if not record["tags"]:
+        return None
+    try:
+        if json.loads((B / name / IMPOSTOR_CARD_INPUTS).read_text()) == record and (B / name / "impostors.pak").is_file():
+            return None
+    except (OSError, ValueError):
+        pass
+    return ["--only-model", ",".join(map(str, record["tags"]))]
+
+
 def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None):
     """phase: only the steps of that PHASES entry (build_batches runs every phase over all the maps); None = the whole table in its own order."""
     if name == FULL_CAMPAIGN:
@@ -411,12 +443,16 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None)
             continue
         if skip_audio and step == "audio" and (B / name / "audio" / "audio_manifest.json").exists():
             continue
-        if IMPOSTORS_DEPRECATED and step in IMPOSTOR_STEPS and not (only and step in only):
-            print(f"== {name} {step}: skipped (impostors are deprecated in gameplay, 2026-10-29; cutscene-cards keeps the scenes' atlases)", flush=True)
-            continue
+        card_only = IMPOSTORS_DEPRECATED and step in IMPOSTOR_STEPS and not rebake_impostors
+        if card_only:   # #315: the cutscene card rows only (--bake-impostors: the full bake)
+            card_args = impostor_card_args(name)
+            if card_args is None:
+                print(f"== {name} {step}: kept (the cutscene card rows are current; impostors are deprecated in gameplay, --bake-impostors bakes all)", flush=True)
+                continue
+            command = [*command, *card_args]
         # The user, 2026-10-28: rebake the impostors only when a pack of the map is not byte-identical to what they were baked from (the step took
-        # 3-4 minutes per map). An explicit --only impostors or --bake-impostors always bakes.
-        if step == "impostors" and not only and not rebake_impostors and impostors_current(name):
+        # 3-4 minutes per map). --bake-impostors always bakes; the card-only bake has its own record (impostor_card_args).
+        if step == "impostors" and not card_only and not only and not rebake_impostors and impostors_current(name):
             print(f"== {name} impostors: kept (every pack is byte-identical to the last bake's; --bake-impostors rebakes them)", flush=True)
             continue
         t = time.time()
@@ -453,7 +489,9 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None)
                 else:
                     break   # sfx converged
         record_bake(name, step, t)
-        if step == "impostors" and (B / name / "impostors.pak").is_file():
+        if step == "impostors" and card_only:
+            (B / name / IMPOSTOR_CARD_INPUTS).write_text(json.dumps(impostor_card_record(name), indent=1))   # what the next card check compares with
+        elif step == "impostors" and (B / name / "impostors.pak").is_file():
             (B / name / IMPOSTOR_INPUTS).write_text(json.dumps(pack_fingerprint(name), indent=1))   # what the next build compares its packs with
         print(f"   {name} {step} done in {time.time() - t:.0f}s", flush=True)
         if step == "anims":   # first-person rigs of every weapon kind the map has, and their per-map budget (fp_rigs.py)
@@ -814,17 +852,27 @@ A10_PROFILE_STEPS = ("campaign-runtime", "placements", "cinematics", "scripted-i
 SOUND_RAM = 2 * 1024 * 1024  # AICA
 
 
-def run_a10_step(step, profile_path=None):
+def run_a10_step(step, profile_path=None, bake_impostors=False):
     t = time.time()
-    print(f"== {step}", flush=True)
     if step in CHUNK_VIS_STEPS and chunk_vis_locked(FULL_CAMPAIGN) == []:   # a10: every BSP intentional-none (rooms; F78 / F82 displays)
+        print(f"== {step}", flush=True)
         print(f"   {step} done in {time.time() - t:.0f}s", flush=True)
         return
     command = [sys.executable, *[str(ROOT / s) if s.endswith(".py") else s for s in A10_STEPS[step]]]   # script paths only: option values such as --map a10 stay literal
+    card_only = IMPOSTORS_DEPRECATED and step in IMPOSTOR_STEPS and not bake_impostors
+    if card_only:   # #315: the cutscene card rows only, as build() (--bake-impostors: the full bake)
+        card_args = impostor_card_args(FULL_CAMPAIGN)
+        if card_args is None:
+            print(f"== {step}: kept (the cutscene card rows are current; --bake-impostors bakes all)", flush=True)
+            return
+        command.extend(card_args)
+    print(f"== {step}", flush=True)
     if step in ("campaign-runtime", "placements", "cinematics") and profile_path:
         command.extend(("--profile", str(profile_path)))
     subprocess.run(command, check=True)
     record_bake("a10", step, t)   # bake_record.json: the generator hashes (tools/verify_build_inputs.py STEP_SOURCES)
+    if card_only:
+        (B / FULL_CAMPAIGN / IMPOSTOR_CARD_INPUTS).write_text(json.dumps(impostor_card_record(FULL_CAMPAIGN), indent=1))
     print(f"   {step} done in {time.time() - t:.0f}s", flush=True)
 
 
@@ -1227,7 +1275,7 @@ DISC = B / "disc"            # the disc folder the a10 build stages (Makefile DI
 A10_DISC = DISC / FULL_CAMPAIGN
 
 
-def build_a10_map(only=None, stage_only=False, bake_missing=False, skip_audio=False, skip_video=False, force_audio=False):
+def build_a10_map(only=None, stage_only=False, bake_missing=False, skip_audio=False, skip_video=False, force_audio=False, bake_impostors=False):
     """a10's build (the former build_a10.py main, unchanged): the steps of `only` (names or groups, every A10_STEPS step when None), the
     profile pin around them, then the disc staging (stage_a10_disc), which always runs."""
     only = [] if stage_only else expand_steps(only) if only else list(A10_STEPS)
@@ -1247,7 +1295,7 @@ def build_a10_map(only=None, stage_only=False, bake_missing=False, skip_audio=Fa
             continue
         if s == "cinematics" and profile_path and bake_missing:
             bake_missing_cards(profile_path)
-        run_a10_step(s, profile_path)
+        run_a10_step(s, profile_path, bake_impostors)
     if profile_path and "scripted-impostors" in only:
         card_report(profile_path)
     stage_a10_disc()
@@ -1470,7 +1518,7 @@ def main(argv=None):
     parser.add_argument("--only", help="comma-separated steps (a10: also groups, profile-bake)")
     parser.add_argument("--skip-audio", action="store_true", help="keep already converted audio (a10: leave the audio step out)")
     parser.add_argument("--refresh-stale", action="store_true", help="rebake the packs of any built map made by older generator files than this tree's (build-game.ps1 does it first)")
-    parser.add_argument("--bake-impostors", action="store_true", help="a full Alpha map build keeps the impostors it already has; this rebakes them")
+    parser.add_argument("--bake-impostors", action="store_true", help="the full impostor bake (every model); without it only the cutscene card rows are baked")
     parser.add_argument("--stage", nargs="?", const=str(B / "disc"), help="stage the built Alpha maps into this disc folder")
     parser.add_argument("--disc", type=int, choices=(1, 2, mp_maps.DISC_MP), help="with --stage: only that release disc's maps (3: MULTIPLAYER)")
     a10 = parser.add_argument_group("a10 only (the full campaign; it always restages assets_build/disc)")
@@ -1485,7 +1533,8 @@ def main(argv=None):
     if args.map != FULL_CAMPAIGN and (args.stage_only or args.bake_missing_cards or args.skip_video or args.force_audio):
         parser.error("--stage-only, --bake-missing-cards, --skip-video and --force-audio are a10's (--map a10)")
     if args.map == FULL_CAMPAIGN and not args.all:
-        build_a10_map(args.only.split(",") if args.only else None, args.stage_only, args.bake_missing_cards, args.skip_audio, args.skip_video, args.force_audio)
+        build_a10_map(args.only.split(",") if args.only else None, args.stage_only, args.bake_missing_cards, args.skip_audio, args.skip_video, args.force_audio,
+                      args.bake_impostors)
     only = set(args.only.split(",")) if args.only else None
     listed = [m for m in (args.maps or "").split(",") if m]
     unknown_maps = [m for m in listed if m not in BUILDABLE and m not in mp_maps.MP_MAPS]

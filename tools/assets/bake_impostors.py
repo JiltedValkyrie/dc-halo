@@ -467,12 +467,15 @@ def main(argv=None):
     parser.add_argument("--only-model", help="comma-separated model tags to (re)bake; every other row is kept as is")
     parser.add_argument("--preview", action="store_true")
     parser.add_argument("--assets", type=Path, help="asset root (default assets_build/<map>); needs models.pak and anims.pak")
+    parser.add_argument("--out", type=Path, help="write impostors.pak / .json (and previews) here instead of the asset root (#315 byte-compare runs)")
     parser.add_argument("--json-progress", action="store_true",
                         help="print one JSON object per line on stdout (stage, model, done, total, status); log text goes to stderr")
     args = parser.parse_args(argv)
     progress = Progress(args.json_progress)
     only = {int(t) for t in args.only_model.split(",") if t.strip()} if args.only_model else None
     out = args.assets or ht.ROOT / "assets_build" / args.map
+    dest = args.out or out
+    dest.mkdir(parents=True, exist_ok=True)
     data = (out / "models.pak").read_bytes()
     if data[:4] != b"DCMP":
         raise ValueError("models.pak missing or invalid: run convert_models.py first")
@@ -509,8 +512,8 @@ def main(argv=None):
                 continue
             blob, image = baked
             if args.preview:
-                (out / "preview").mkdir(exist_ok=True)
-                image.save(out / "preview" / f"impostor_{tag:04d}_cortana.png")
+                (dest / "preview").mkdir(exist_ok=True)
+                image.save(dest / "preview" / f"impostor_{tag:04d}_cortana.png")
             rows.append((tag, blob))
             infos.append({"tag": tag, "name": path, "side": cortana_card.STATIC_SIDE, "radius": round(model["radius"], 3),
                           "half": round(struct.unpack_from("<f", blob, 16)[0], 3), "cutoff0": cutoff0, "bytes": len(blob),
@@ -530,8 +533,8 @@ def main(argv=None):
             continue
         blob, image = baked
         if args.preview:
-            (out / "preview").mkdir(exist_ok=True)
-            image.save(out / "preview" / f"impostor_{tag:04d}_{path.replace(chr(92), '_')[-40:]}.png")
+            (dest / "preview").mkdir(exist_ok=True)
+            image.save(dest / "preview" / f"impostor_{tag:04d}_{path.replace(chr(92), '_')[-40:]}.png")
         rows.append((tag, blob))
         side = struct.unpack_from("<H", blob, 8)[0]
         infos.append({"tag": tag, "name": path, "side": side, "radius": round(model["radius"], 3),
@@ -540,17 +543,17 @@ def main(argv=None):
         progress.log(f"  {path[-50:]:50} r {model['radius']:6.2f}  {side}  {len(blob) // 1024} KB")
         progress.emit("static", model=tag, done=n + 1, total=len(todo), status="baked", bytes=len(blob))
     if only is not None:
-        previous = dict(read_pak((out / "impostors.pak").read_bytes())) if (out / "impostors.pak").exists() else {}
+        previous = dict(read_pak((dest / "impostors.pak").read_bytes())) if (dest / "impostors.pak").exists() else {}
         for tag in only:
             previous.pop(tag, None)
         previous.update(dict(rows))
         rows = sorted(previous.items())
-        if (out / "impostors.json").exists():
-            infos = [i for i in json.loads((out / "impostors.json").read_text()) if i["tag"] not in only] + infos
+        if (dest / "impostors.json").exists():
+            infos = [i for i in json.loads((dest / "impostors.json").read_text()) if i["tag"] not in only] + infos
             infos.sort(key=lambda i: i["tag"])
     archive = pack(rows)
-    (out / "impostors.pak").write_bytes(archive)
-    (out / "impostors.json").write_text(json.dumps(infos, indent=1))
+    (dest / "impostors.pak").write_bytes(archive)
+    (dest / "impostors.json").write_text(json.dumps(infos, indent=1))
     progress.log(f"{len(rows)} impostors, pak {len(archive) / 1048576:.2f} MB")
     progress.emit("done", done=len(todo), total=len(todo), status="ok", impostors=len(rows))
 
