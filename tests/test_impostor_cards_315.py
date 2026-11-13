@@ -54,6 +54,30 @@ class Scene(unittest.TestCase):
         with mock.patch.object(bm, "IMPOSTOR_CARD_SOURCES", ("tools/assets/cutscene_cards.py",)):   # another bake script: rebake
             self.assertEqual(bm.impostor_card_args("c40"), ["--only-model", "30,40,42"])
 
+    def test_the_encoder_and_the_disc_are_in_the_key(self):
+        # Parity 315b: convert_bitmaps (decode, tint, VQ encoder) and halotags (tag reader) are bake sources; the map's tags come from the disc
+        sources = bm.impostor_card_record("c40")["sources"]
+        for s in ("tools/assets/bake_impostors.py", "tools/assets/convert_bitmaps.py", "tools/assets/halotags.py", "tools/assets/cortana_card.py"):
+            self.assertIn(s, sources)
+        record = self.map / bm.IMPOSTOR_CARD_INPUTS
+        record.write_text(json.dumps(bm.impostor_card_record("c40")), encoding="utf-8")
+        real = bm.step_stamps.sha16
+        with mock.patch.object(bm.step_stamps, "sha16", side_effect=lambda p: "encoder-edit" if Path(p).name == "convert_bitmaps.py" else real(p)):
+            self.assertEqual(bm.impostor_card_args("c40"), ["--only-model", "30,40"])   # an encoder change rebakes the cards
+        self.assertIsNone(bm.impostor_card_args("c40"))
+        disc = self.B / "halo.iso"
+        disc.write_bytes(b"one disc")
+        with mock.patch.dict(bm.os.environ, {"HALO_XISO": str(disc)}):
+            record.write_text(json.dumps(bm.impostor_card_record("c40")), encoding="utf-8")
+            self.assertIsNone(bm.impostor_card_args("c40"))
+            disc.write_bytes(b"another, updated disc")   # other size and time: another map file
+            self.assertEqual(bm.impostor_card_args("c40"), ["--only-model", "30,40"])
+            self.assertNotIn(str(disc), record.read_text(encoding="utf-8"))   # the path is never written
+        other = self.B / "other.iso"
+        other.write_bytes(b"one disc")
+        with mock.patch.dict(bm.os.environ, {"HALO_XISO": str(other)}):   # another disc file, even with the same bytes
+            self.assertEqual(bm.impostor_card_args("c40"), ["--only-model", "30,40"])
+
     def test_a_map_with_no_card_row_bakes_nothing(self):
         (self.map / "campaign" / "cinematics.bin").unlink()
         (self.map / "bsp" / "x.pl").write_bytes(dcpl([(42, 1)]))
