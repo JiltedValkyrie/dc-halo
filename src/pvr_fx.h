@@ -44,6 +44,22 @@ static inline float sh4der_fx_eye_value(int s) { return sh4der_fx_ladder(s, SH4D
 static inline float sh4der_fx_bloom_value(int s) { return sh4der_fx_ladder(s, SH4DER_FX_BLOOM_STEPS); }
 static inline float sh4der_fx_rays_value(int s) { return sh4der_fx_ladder(s, SH4DER_FX_RAYS_STEPS); }
 
+/* #132 (her ruling 2026-11-12: bloom and rays only matter in a middle box, and she sets it): BOX 0 OFF, 1..15 = size 0.30 .. 1.00 of the screen width (height 0.95 x that), centred; the first ON step is her box
+ * 0.65 (step 8). RAY COPIES (1..6) and GLOW PASSES (1..3) are stored inverted: 0 = the old 6 copies / 3 passes, so a zeroed video_t draws what it did. */
+#define SH4DER_FX_BOX_STEPS 16
+#define SH4DER_FX_BOX_DEFAULT_ON 8
+#define SH4DER_FX_EDGE_STEPS 7        /* BOX EDGE: 0 HARD (the 32 px tile edge), then 0.05 .. 0.30 of the box, the glow and rays fade to 0 over that width inside the box edge */
+#define SH4DER_FX_EDGE_DEFAULT_ON 2   /* 0.10 */
+#define SH4DER_FX_COPIES_STEPS 6
+#define SH4DER_FX_HALO_STEPS 3
+static inline float sh4der_fx_box_size(int s) { return s > 0 && s < SH4DER_FX_BOX_STEPS ? 0.25f + 0.05f * (float)s : 0.0f; }
+static inline float sh4der_fx_edge_width(int s) { return s > 0 && s < SH4DER_FX_EDGE_STEPS ? 0.05f * (float)s : 0.0f; }
+static inline int sh4der_fx_copies(int s) { return s >= 0 && s < SH4DER_FX_COPIES_STEPS ? SH4DER_FX_COPIES_STEPS - s : SH4DER_FX_COPIES_STEPS; }
+static inline int sh4der_fx_halo_passes(int s) { return s >= 0 && s < SH4DER_FX_HALO_STEPS ? SH4DER_FX_HALO_STEPS - s : SH4DER_FX_HALO_STEPS; }
+void sh4der_fx_set_box(int box, int edge, int copies, int halo);
+/* FRAME READ (#303, Senior): 0 the library's read (the glow cell's darker of two pixels 3 right and 3 down), 1 one 32-bit read a cell (the darker of two pixels side by side). */
+void sh4der_fx_set_read(int one);
+
 /* The rows' steps, from video_apply_options (this session only). */
 void sh4der_fx_set(int eye, int bloom, int rays, int curve, int shafts, int ca, int taa);
 /* The LENS page (step 5): vignette, grain (sh4der_lens), focus (0 OFF, 1 DISC, 2 BAND, 3 RECT), ao (the screen cavity), visor (THERMAL). 0 / 1 each but focus. All OFF at start; the library's own strengths. */
