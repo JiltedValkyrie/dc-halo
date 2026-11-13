@@ -10,6 +10,9 @@
 #include "menu.h"
 #include "menu_draw.h"
 #include "menu_sink_frame.h"
+#if defined(MENU_LANG) && MENU_LANG   /* LANG_OFFER: a disc with PORTUGUES and subtitles (F-LANG-TABLE); built with src/lang.c */
+#include "lang.h"
+#endif
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "net/directory_browser.h"
 #include "net/directory_setup.h"
@@ -229,6 +232,9 @@ int main(int argc, char **argv) {
         info.controller = n != 13;
         shown.glow_on = 0;
         info.on_scene = 1;
+#if defined(MENU_LANG) && MENU_LANG
+        if (getenv("LANG_OFFER")) { lang_offered = 1u << LANG_EN | 1u << LANG_PT_BR; lang_subtitle_data = 1; if (m.page == PAGE_SETTINGS) m.settings_row = 0; }
+#endif
         if (!menu_draw_page(&sink, &m, &info)) { fprintf(stderr, "page %d not drawn\n", n); return 1; }
         memcpy(out, back, sizeof(out));
         wash(out, menu_page_wash(&m));

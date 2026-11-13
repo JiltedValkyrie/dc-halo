@@ -426,6 +426,22 @@ int main(int argc, char **argv) {
             snprintf(what, sizeof(what), "settings full list wide %d row %d", wide, row);
             check_page(&m, wide);
         }
+#if defined(MENU_LANG) && MENU_LANG
+    if (getenv("LANG_OFFER")) {   /* F-LANG-TABLE: a disc with PORTUGUES and subtitles: LANGUAGE and SUBTITLES on the hub, every row, both languages, both SUBTITLES values */
+        lang_offered = 1u << LANG_EN | 1u << LANG_PT_BR; lang_subtitle_data = 1;
+        for (int wide = 0; wide < 2; wide++)
+            for (int v = 0; v < 4; v++)
+                for (int row = 0; row < SETTINGS_ROWS_ALL; row++) {
+                    menu_init(&m);
+                    if (wide) m.video.res_index = VIDEO_RES_WIDE;
+                    m.page = PAGE_SETTINGS; m.unlocks |= (int)MENU_UNLOCK_H2_CHIEF; m.settings_row = row;
+                    m.language = (uint8_t)(v & 1 ? LANG_PT_BR : LANG_EN); m.subtitles = (uint8_t)(v & 2 ? MENU_SUBS_OFF : MENU_SUBS_FOLLOW);
+                    snprintf(what, sizeof(what), "settings with LANGUAGE wide %d v %d row %d", wide, v, row);
+                    check_page(&m, wide);
+                }
+        lang_offered = 1u << LANG_EN; lang_subtitle_data = 0;
+    }
+#endif
     {   /* the failed-load pop-up on its own (it is drawn over a dimmed page, so only its own texts must stay clear of each other): the A chip and the ENTER plate, short, long and unbreakable messages */
         char word[260];
         memset(word, 'W', 200); word[200] = 0;

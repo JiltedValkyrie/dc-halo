@@ -820,7 +820,7 @@ int main(void) {
      * (the blob is 321 bytes now; older saves are 320). A v38 save is read from byte 320; v35-37 OFF -> 0, NORMAL -> 30, HIGH -> 99; a v30-34 ON -> 30, OFF -> 0; older -> 30. */
     {
         menu_init(&a);
-        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && SETTINGS_SIZE == 365 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
+        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && SETTINGS_SIZE == 366 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
         for (int fr = 0; fr < 2; fr++)
             for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
                 a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;
@@ -1334,7 +1334,7 @@ int main(void) {
         menu_t a, b, c; uint8_t blob[SETTINGS_SIZE], old[SETTINGS_SIZE];
         menu_init(&a);
         settings_pack(&a, blob);
-        assert(SETTINGS_SIZE == 365 && blob[SETTINGS_SIZE_GRADE] == 6 && blob[SETTINGS_SIZE_GRADE + 1] == 14 && blob[325] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 43);
+        assert(SETTINGS_SIZE == 366 && blob[SETTINGS_SIZE_GRADE] == 6 && blob[SETTINGS_SIZE_GRADE + 1] == 14 && blob[325] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 43);
         memcpy(old, blob, sizeof(old)); old[SETTINGS_SIZE_OPTIONAL_SHAKE] |= 64;   /* the #276 build's AUTO bit */
         menu_init(&b); menu_init(&c);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && settings_unpack(&c, old, sizeof(old)) == 0 && !memcmp(&b.video, &c.video, sizeof(b.video)) && b.weapon_shake == c.weapon_shake);
@@ -1515,7 +1515,7 @@ int main(void) {
     {   /* her spec 2026-11-12 (#307): two QUALITY presets, the SHINE rows locked, FLASHLIGHT ON OBJECTS always on, the SH4DER subset's On / Off byte */
         video_presets_active = VIDEO_PRESETS_ACTIVE;
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
-        assert(VIDEO_PRESETS_ACTIVE == 2 && SETTINGS_SIZE == 365 && SETTINGS_SIZE_FX == 363);
+        assert(VIDEO_PRESETS_ACTIVE == 2 && SETTINGS_SIZE == 366 && SETTINGS_SIZE_FX == 363);
         /* an old Fidelity or Xtreme save reads BALANCED, the highest remaining preset (no version step) */
         for (int old = VIDEO_PRESET_FIDELITY; old <= VIDEO_PRESET_XTREME; old++) {
             menu_init(&a);
@@ -1563,7 +1563,7 @@ int main(void) {
     }
     {   /* F-LANG-TABLE (her order 2026-11-13): byte 364 the LANGUAGE, optional; a shorter save or a value past LANG_COUNT reads English; no RESTORE DEFAULTS resets it */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
-        assert(SETTINGS_SIZE == 365 && SETTINGS_SIZE_LANG == 364 && LANG_EN == 0);
+        assert(SETTINGS_SIZE == 366 && SETTINGS_SIZE_LANG == 364 && LANG_EN == 0);
         menu_init(&a);
         assert(a.language == LANG_EN);
         settings_pack(&a, blob);
@@ -1586,6 +1586,47 @@ int main(void) {
         uint64_t t = 1000;
         menu_update(&a, 0, t += 20); menu_update(&a, INPUT_ACCEPT, t += 20);
         assert(a.page == PAGE_SETTINGS && a.language == 1);
+    }
+    {   /* F-LANG-TABLE SUBTITLES: byte 365, 0 follows the language (ON past English), 1 OFF, 2 ON; a shorter save follows; RESTORE ALL DEFAULTS: follow */
+        menu_t a, b; uint8_t blob[SETTINGS_SIZE];
+        assert(SETTINGS_SIZE == 366 && SETTINGS_SIZE_SUBS == 365);
+        menu_init(&a);
+        assert(a.subtitles == MENU_SUBS_FOLLOW && !menu_subtitles_on(&a));   /* English: OFF */
+        a.language = LANG_PT_BR;
+        assert(menu_subtitles_on(&a));                                      /* past English: ON (Gouache) */
+        a.subtitles = MENU_SUBS_OFF; settings_pack(&a, blob);
+        assert(blob[SETTINGS_SIZE_SUBS] == MENU_SUBS_OFF && blob[SETTINGS_SIZE_LANG] == LANG_PT_BR);   /* both outside PVR_FX_SUBSET: the MP ELF saves them too */
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.subtitles == MENU_SUBS_OFF && !menu_subtitles_on(&b));
+        blob[SETTINGS_SIZE_SUBS] = 9;   /* not a value: follow */
+        menu_init(&b); b.subtitles = MENU_SUBS_ON;
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.subtitles == MENU_SUBS_FOLLOW);
+        menu_init(&b); b.subtitles = MENU_SUBS_ON;
+        assert(settings_unpack(&b, blob, SETTINGS_SIZE_SUBS) == 0 && b.subtitles == MENU_SUBS_FOLLOW && b.language == LANG_PT_BR);   /* a 365 B save */
+        menu_init(&a); a.language = LANG_PT_BR; a.subtitles = MENU_SUBS_OFF; a.page = PAGE_DEFAULTS_CONFIRM; a.defaults_choice = 1;
+        uint64_t t = 1000;
+        menu_update(&a, 0, t += 20); menu_update(&a, INPUT_ACCEPT, t += 20);
+        assert(a.page == PAGE_SETTINGS && a.language == LANG_PT_BR && a.subtitles == MENU_SUBS_FOLLOW);
+    }
+    {   /* the SETTINGS hub: LANGUAGE and SUBTITLES hidden while the disc offers only English and no subtitles (Lead 11-13), first when shown */
+        menu_t a;
+        menu_init(&a);
+        const int rows = menu_settings_rows(&a);
+        for (int r = 0; r < rows; r++) assert(menu_settings_row_id(&a, r) != SROW_LANGUAGE && menu_settings_row_id(&a, r) != SROW_SUBTITLES);
+        lang_subtitle_data = 1;
+        assert(menu_settings_rows(&a) == rows + 1 && menu_settings_row_id(&a, 0) == SROW_SUBTITLES);
+        lang_offered = 1u << LANG_EN | 1u << LANG_PT_BR;
+        assert(menu_settings_rows(&a) == rows + 2 && menu_settings_row_id(&a, 0) == SROW_LANGUAGE && menu_settings_row_id(&a, 1) == SROW_SUBTITLES);
+        uint64_t t = 2000;
+        a.page = PAGE_SETTINGS; a.settings_row = 0;
+        menu_update(&a, 0, t += 20); menu_update(&a, INPUT_RIGHT, t += 20);   /* LANGUAGE steps to the next offered one; no table loaded: the text stays English */
+        assert(a.language == LANG_PT_BR && lang_get() == LANG_EN && menu_subtitles_on(&a));
+        menu_update(&a, 0, t += 20); menu_update(&a, INPUT_RIGHT, t += 20);
+        assert(a.language == LANG_EN && !menu_subtitles_on(&a));             /* wraps */
+        a.settings_row = 1;
+        menu_update(&a, 0, t += 20); menu_update(&a, INPUT_ACCEPT, t += 20);   /* SUBTITLES flips and is stored */
+        assert(a.subtitles == MENU_SUBS_ON && menu_subtitles_on(&a));
+        lang_offered = 1u << LANG_EN; lang_subtitle_data = 0;
     }
     puts("Settings pack/unpack, clamping and rejection: PASS");
     return 0;

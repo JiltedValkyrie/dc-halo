@@ -34,6 +34,7 @@ static void defaults(menu_t *m) {
     m->weapon_shake = 1;   /* #173 */
     m->debug_info = 0;
     m->unlocks &= ~(int)MENU_FLAG_ALT_CHIEF;   /* MASTER CHIEF back to the first model; what was found stays found */
+    m->subtitles = MENU_SUBS_FOLLOW;   /* SUBTITLES follows the language again; LANGUAGE stays (who reads, not a setting) */
     vmu_screens_defaults(m->vmu_screen);
 }
 
@@ -44,6 +45,8 @@ int menu_rumble_percent(int index) {
 
 static int main_mode(const menu_t *m);
 static int settings_shown(const menu_t *m, int id) {
+    if (id == SROW_LANGUAGE) return (lang_offered & ~(1u << LANG_EN)) != 0;   /* F-LANG-TABLE: only past English (Lead 11-13: a row that does nothing does not ship) */
+    if (id == SROW_SUBTITLES) return (lang_offered & ~(1u << LANG_EN)) != 0 || lang_subtitle_data;
     if (id == SROW_CHIEF) return (m->unlocks & (int)MENU_UNLOCK_H2_CHIEF) != 0;
     if (id == SROW_DEBUG) return menu_dev_image && main_mode(m) != 2;
     return id != SROW_VIDEO || main_mode(m) != 2;
@@ -72,6 +75,8 @@ static void after_scheme(menu_t *m) {
     if (m->theme_asked) after_theme(m);
     else m->page = PAGE_THEME_ASK;
 }
+
+int menu_subtitles_on(const menu_t *m) { return m->subtitles == MENU_SUBS_FOLLOW ? m->language != LANG_EN : m->subtitles == MENU_SUBS_ON; }
 
 int menu_settings_rows(const menu_t *m) {
     int n = 0;
@@ -2801,6 +2806,14 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             if (!accept) return MENU_SILENT;
             m->page = PAGE_DEBUG;
             if (m->video_tab < VIDEO_TABS) { m->video_tab = VIDEO_TABS; m->video_row = 0; }
+            break;
+        case SROW_LANGUAGE:   /* the offered languages, LEFT / RIGHT / A step and wrap; at once */
+            m->language = (uint8_t)lang_step(m->language, (movement & INPUT_LEFT) ? -1 : 1);
+            lang_set(m->language);
+            m->dirty = 1;
+            break;
+        case SROW_SUBTITLES:   /* two values: LEFT / RIGHT / A all flip it; the pick is stored, it no longer follows the language */
+            m->subtitles = menu_subtitles_on(m) ? MENU_SUBS_OFF : MENU_SUBS_ON;
             break;
         case SROW_THEME:   /* two values: LEFT / RIGHT / A all flip it, live */
             m->theme ^= 1;

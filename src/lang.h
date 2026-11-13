@@ -11,7 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef enum { LANG_EN, LANG_COUNT } lang_t;   /* HALOCFG byte 364 (SETTINGS_SIZE_LANG) holds this code: stable across builds, a new language takes the next one */
+typedef enum { LANG_EN, LANG_PT_BR, LANG_COUNT } lang_t;   /* HALOCFG byte 364 (SETTINGS_SIZE_LANG) holds this code: stable across builds, a new language takes the next one */
 static inline int lang_included(int lang) { return lang >= 0 && lang < LANG_COUNT; }   /* a code this image has a table for; any other saved code reads English */
 
 extern const char *(*lang_hook)(const char *ctx, const char *en);   /* NULL while English */
@@ -29,5 +29,9 @@ uint32_t lang_hash(const char *ctx, const char *en);   /* FNV-1a 32 of ctx, 0x1F
 int lang_use(const void *table, size_t size);   /* a baked table in memory: 0 and the hook on, -1 (and English) when it is not one */
 void lang_set(int lang);   /* LANG_EN or a language whose table is loaded; anything else: English */
 int lang_get(void);
+extern unsigned lang_offered;            /* a bit per lang_t this disc has a table for; English (bit 0) always. The SETTINGS LANGUAGE row shows past English only */
+extern uint8_t lang_subtitle_data;       /* the disc carries baked subtitles: the SUBTITLES row shows */
+const char *lang_name(int lang);         /* the language's name in itself (never looked up) */
+int lang_step(int lang, int dir);        /* the next (dir 1) or previous (-1) offered language, wrapping */
 
 #endif

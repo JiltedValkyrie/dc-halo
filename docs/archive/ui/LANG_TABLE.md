@@ -30,6 +30,22 @@ byte for byte the old one; no PT text, no menu row, no HUD font change yet.
 - HALOCFG byte 364 (`SETTINGS_SIZE_LANG`, size 365, one VMU block): the `lang_t` code. A shorter save, or a code with no table, reads English.
   main.c calls `lang_set(menu.language)` after `settings_load`.
 
+## SETTINGS rows (patch S, her go 2026-11-13; Lead call: hidden on an English-only disc)
+
+- `lang_offered` (a bit per `lang_t` the disc has a table for, English always) and `lang_subtitle_data` (baked subtitles on the disc) decide the
+  rows. LANGUAGE shows past English only; SUBTITLES shows past English or with subtitle data. Both first on the hub (`SROW_LANGUAGE`,
+  `SROW_SUBTITLES`). With English only and no subtitles neither row exists: the menu is the English bytes (dump + pixels vs f4f48620).
+- LANGUAGE: the offered languages, each named in itself (`lang_name`: ENGLISH, PORTUGUES with the circumflex), LEFT / RIGHT / A step and wrap,
+  `lang_set` at once. Codes are stable: `LANG_PT_BR` = 1. A code without a loaded table reads English text.
+- SUBTITLES: HALOCFG byte 365 (`SETTINGS_SIZE_SUBS`, size 366, VMU 128 + 366 = 494 B, one block): 0 follows the language (ON past English, OFF
+  in English: Gouache), 1 OFF, 2 ON. Flipping it stores the pick. RESTORE ALL DEFAULTS sets 0 and keeps LANGUAGE. Nothing draws subtitles yet:
+  the row stores the choice.
+- Bytes 364 and 365 are packed outside `PVR_FX_SUBSET` (before S, byte 364 was packed only on the campaign SH4DER link, so an MP ELF save
+  dropped the LANGUAGE to English); every ELF writes both.
+- Proof: the English dump and PPM shots with the rows hidden equal f4f48620 and c79888f3; the source put-back proof is the hook patch's (D1),
+  S adds menu code.
+- Cost (sh-elf-gcc -O2 vs D1): campaign +0.9 KB (menu_draw +448, menu +216, lang +173, settings +92), MP +0.7 KB; VRAM / AICA 0; per frame 0.
+
 ## Tests (tests/test_lang.py)
 
 - json = sources; every key a literal (or run) of each file it names; no two keys share a hash; bake refusals; every menu `snprintf` is

@@ -3419,8 +3419,9 @@ static void page_pause(page_t *p, const menu_t *m) {
 static const char *const theme_names[2] = { "FEET FIRST", "DOSSIER" };
 
 static void page_settings(page_t *p, const menu_t *m) {
-    static const char *const labels[SROW_IDS] = { "CONTROLS", "VIDEO", "AUDIO", "CONSOLE", "THEME", "MASTER CHIEF", "RESTORE ALL DEFAULTS", "DEBUG" };
+    static const char *const labels[SROW_IDS] = { "LANGUAGE", "SUBTITLES", "CONTROLS", "VIDEO", "AUDIO", "CONSOLE", "THEME", "MASTER CHIEF", "RESTORE ALL DEFAULTS", "DEBUG" };
     static const char *const notes[SROW_IDS] = {
+        "Menu and subtitle text. Changes at once.", "Spoken lines shown as text.",
         "Scheme, look speed, rumble and buttons.", "Picture, distance, detail and effects.", "Music and menu sounds.", "What each VMU shows.",
         "How the menus look.",
         "Which Master Chief you play. Next level.",
@@ -3431,13 +3432,19 @@ static void page_settings(page_t *p, const menu_t *m) {
     const int alt = (m->unlocks & (int)MENU_FLAG_ALT_CHIEF) != 0;
     const int rows = menu_settings_rows(m);
     begin(p, "SETTINGS", 0, 0);
-    for (int i = 0; i < rows; i++) { const int id = menu_settings_row_id(m, i); list_row_ex(p, i, labels[id], id == SROW_CHIEF ? chiefs[alt] : id == SROW_THEME ? theme_names[m->theme != 0] : NULL, i == m->settings_row, LIST_ADJUST); }
+    const char *langs[LANG_COUNT];   /* LANGUAGE: the offered ones, each named in itself */
+    int lang_count = 0, lang_at = 0;
+    for (int l = 0; l < LANG_COUNT; l++) if (lang_offered >> l & 1u) { if (l == m->language) lang_at = lang_count; langs[lang_count++] = lang_name(l); }
+    const int subs = menu_subtitles_on(m);
+    for (int i = 0; i < rows; i++) { const int id = menu_settings_row_id(m, i); list_row_ex(p, i, labels[id], id == SROW_CHIEF ? chiefs[alt] : id == SROW_THEME ? theme_names[m->theme != 0] : id == SROW_LANGUAGE ? lang_name(m->language) : id == SROW_SUBTITLES ? on_off[subs] : NULL, i == m->settings_row, LIST_ADJUST); }
     const int r = menu_settings_row_id(m, m->settings_row);
     card_t c = { 0 };
     c.name = labels[r];
     c.note = notes[r];
     if (r == SROW_THEME) { c.value = theme_names[m->theme != 0]; c.adjustable = 1; c.options = theme_names; c.option_count = 2; c.option_current = m->theme != 0; }
     if (r == SROW_CHIEF) { c.value = chiefs[alt]; c.adjustable = 1; c.options = chiefs; c.option_count = 2; c.option_current = alt; }
+    if (r == SROW_LANGUAGE) { c.value = lang_name(m->language); c.adjustable = 1; c.options = langs; c.option_count = lang_count; c.option_current = lang_at; }
+    if (r == SROW_SUBTITLES) { c.value = on_off[subs]; c.adjustable = 1; c.options = on_off; c.option_count = 2; c.option_current = subs; }
     if (!p->info->saved_ok) { c.status = "No VMU: settings not saved."; c.status_colour = MW_WARN; }   /* G3: a save that worked is silence */
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);
