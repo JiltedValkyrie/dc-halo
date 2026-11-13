@@ -85,6 +85,7 @@ import shadow_proxy as sproxy  # noqa: E402  (the WORLD SERIES / CALIBUR shadow 
 import texanim as ta  # noqa: E402  (shader texture animation records, DCMD v3: CE fidelity Phase C)
 import body_weights as bw  # noqa: E402  (the Flood soft groups: sparse channel at part +36, body_weights.SOFT_MODELS)
 import lily_quads as lq  # noqa: E402  (the c10 lily pad clusters as one quad over a baked top-down bitmap)
+import sxfar_chars as sxc  # noqa: E402  (#265 SUPER XFAR: the retail characters' far-far body, models_x.pak)
 
 VDT = np.dtype([("p", "<f4", 3), ("n", "<u4"), ("b", "<u4"), ("t", "<u4"), ("u", "<i2"), ("v", "<i2"),
                 ("n0", "u1"), ("n1", "u1"), ("w", "<u2")])
@@ -1809,6 +1810,11 @@ def main(argv):
                     (out / "obj").mkdir(exist_ok=True)
                     write_obj(out / "obj" / f"{t.index:04d}_{t.path.replace(chr(92), '_')[-40:]}_arena.obj", a_data)
                 stats["arena_far"] = dict(arena_far_report(data, a_data), blob_bytes=len(a_blob), models_pak_bytes=len(blob))
+        sxfar_name = sxc.wanted(t.path) if ("--no-sxfar" not in argv and "--no-import" not in argv and "error" not in stats and "--lod-only-low" not in argv) else None
+        if sxfar_name:   # #265 SUPER XFAR: the retail character far out, one hand made body skinned to its own bones (sxfar_chars.py): a models_x.pak row, models.pak untouched
+            sx_blob, sx_stats = sxc.build(sys.modules[__name__], t, blob, sxfar_name)
+            xfar_rows.append((t.index, sx_blob, zlib.crc32(blob)))
+            stats["sxfar"] = sx_stats
         xfar_ov = i3.model_overrides(m, t, names, name, xfar=True) if "--no-import" not in argv and t.index in PROP_MODELS else {}   # her hand-made low-poly rock
         if ("--no-xfar" not in argv and not tiers and t.index in PROP_MODELS and "error" not in stats and "--lod-only-low" not in argv
                 and (((arena_organic(t.path) or xfar_mp_tree(t.path)) and stats.get("prop_lod", {}).get("near_tris", 0) > XFAR_MESH_MIN_TRIS) or xfar_ov)):
@@ -1894,7 +1900,7 @@ def main(argv):
     if only is not None and (out / XFAR_PAK).exists():
         xfar_rows = [r for r in read_tier_pak((out / XFAR_PAK).read_bytes()) if r[0] not in only] + xfar_rows
     (out / XFAR_PAK).write_bytes(write_tier_pak(xfar_rows))   # always written (empty without XFAR props): a stale pak never outlives a build
-    print(f"far-far tier: {len(xfar_rows)} props, {sum(len(r[1]) for r in xfar_rows)} bytes ({XFAR_PAK})")
+    print(f"far-far tier: {len(xfar_rows)} rows (props, SUPER XFAR characters), {sum(len(r[1]) for r in xfar_rows)} bytes ({XFAR_PAK})")
     proxy_pak = out / sproxy.PAK_NAME   # always written (empty without proxies): a stale pak never outlives a build
     if only is not None and proxy_pak.exists():
         proxy_rows = [r for r in sproxy.read_pak(proxy_pak.read_bytes()) if r[0] not in only] + proxy_rows

@@ -1,0 +1,19 @@
+newmtl jackal_arms
+Kd 0.8 0.8 0.8
+map_Kd jackal_arms_2475.png
+
+newmtl jackal_legs
+Kd 0.8 0.8 0.8
+map_Kd jackal_legs_2481.png
+
+newmtl jackal_torso
+Kd 0.8 0.8 0.8
+map_Kd jackal_torso_2478.png
+
+newmtl jackal_head
+Kd 0.8 0.8 0.8
+map_Kd jackal_head_2470.png
+
+newmtl jackal_shield
+Kd 0.8 0.8 0.8
+map_Kd shield_noise_1654.png
