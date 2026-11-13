@@ -88,7 +88,7 @@ STEP_SOURCES = {
 }
 STEP_OUTPUTS = (("models.pak", "models"), ("bitmaps.pak", "bitmaps"), ("vehcoll.pak", "vehicle-collision"), ("vehfeat.pak", "vehicle-collision"),
                 ("sfx/matfx.bin", "matfx"), ("sfx/vehsfx.bin", "vehicle-audio"), ("tagindex.bin", "audio"))   # the fanfare wrapper rewrites tagindex.bin on every audio run (a10 keeps its audio in assets_build/audio, so the manifest cannot be the output)
-STAGED_SAME = ("models.pak", "models_x.pak", "cross_quads.pak", "cutscene_cards.pak", "bitmaps.pak", "tagindex.bin", "anims.pak", "anims_ff.pak", "vehcoll.pak", "vehfeat.pak", "sfx/matfx.bin")   # staged == built, byte for byte
+STAGED_SAME = ("models.pak", "models_x.pak", "cross_quads.pak", "cutscene_cards.pak", "bitmaps.pak", "tagindex.bin", "anims.pak", "anims_ff.pak", "vehcoll.pak", "vehfeat.pak", "sfx/matfx.bin", "subtitles_en.bin", "subtitles_pt_br.bin", "subtitles_ru.bin")   # staged == built, byte for byte; the subtitle blobs exist only after the sister repo's step (F-SUBTITLES-DCSB)
 RECORD = "bake_record.json"
 # gallery.pak's inputs (tools/assets/build_gallery.py and what it imports or reads); build_gallery.py records their hashes in GALLERY_RECORD
 GALLERY_SOURCES = tuple("tools/assets/" + n for n in (
