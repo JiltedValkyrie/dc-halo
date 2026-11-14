@@ -618,6 +618,9 @@ void gameplay_allegiance_record(gameplay_t *g, unsigned faction_a, unsigned fact
 /* A saved record (save_t.allegiance_rec, level.c save_apply): active / broken / incidents / ticks to the next forgotten, after gameplay_init and the pair word. which >= 2: nothing. */
 void gameplay_allegiance_restore(gameplay_t *g, unsigned which, int active, int broken, int incidents, int decay_left);
 int gameplay_allegiance_broken(const gameplay_t *g, unsigned which);
+/* #358: the incident a kill of an ally is, before the pair is broken (ai_communication.c:5953-5966): a grenade (damage category 3), high explosive (4) or vehicle (9) kill that is
+ * not a betrayal is unobserved; a grenade kill is never a betrayal. -> 0 (not counted), 1 (accident) or 3 (betrayal). `category` is the jpt damage category (wpn_damage_def_t). */
+int gameplay_allegiance_increment(int betrayal, int observed, unsigned category);
 int gameplay_faction_of_team(int team);
 /* game_team_is_enemy for two port factions (0 when either is GP_NEUTRAL or they are the same faction). For level.c / aim.c, which still read
  * the faction numbers directly (level.c enemy tests, aim.c hostile_to_player): a sentinel is an enemy of the player now unless a script allied them. */

@@ -3154,6 +3154,15 @@ static void flood_relations(void) {
 static gameplay_t checkpoint_copy;
 /* The incident counter of the player's allegiance with the humans (game_allegiance.c game_allegiance_incident, ai_communication.c:5909-6012): a kill of an ally the player is seen to make is a
  * betrayal (+3) unless the victim's encounter saw an enemy lately (an accident, +1); 5 breaks the pair; a decay time (450 ticks at difficulty 1) without one forgets an incident. */
+/* #358: the damage category rule of a kill of an ally (ai_communication.c:5953-5966; jpt categories: 2 bullet, 3 grenade, 4 high explosive, 9 vehicle). */
+static void allegiance_categories(void) {
+    CHECK(gameplay_allegiance_increment(1, 1, 2) == 3 && gameplay_allegiance_increment(0, 1, 2) == 1 && gameplay_allegiance_increment(1, 0, 2) == 0, "a bullet: betrayal 3, accident 1, unseen 0");
+    CHECK(gameplay_allegiance_increment(1, 1, 3) == 1 && gameplay_allegiance_increment(0, 1, 3) == 0, "a grenade: never a betrayal, and an accident with one is unobserved");
+    CHECK(gameplay_allegiance_increment(1, 1, 4) == 3 && gameplay_allegiance_increment(0, 1, 4) == 0, "high explosive: a betrayal counts, an accident is unobserved");
+    CHECK(gameplay_allegiance_increment(1, 1, 9) == 3 && gameplay_allegiance_increment(0, 1, 9) == 0, "a vehicle: a betrayal counts, an accident is unobserved");
+    CHECK(gameplay_allegiance_increment(1, 0, 3) == 0 && gameplay_allegiance_increment(0, 1, 0) == 1, "nobody saw it: nothing; no definition (category 0): the plain rule");
+}
+
 static void allegiance_incidents(void) {
     gameplay_init(&game, 1, 90);
     game.friendly_damage = 1;
@@ -4377,7 +4386,7 @@ int main(int argc, char **argv) {
     active_camo();
 #endif
     blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
-    flood_relations(); allegiance_incidents(); script_berserk(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
+    flood_relations(); allegiance_incidents(); allegiance_categories(); script_berserk(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
     if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); backstab(); grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10();
 #if GP_ACTOR_CAMO
         active_camo_variant();

@@ -167,8 +167,8 @@ int gameplay_set_allegiance(gameplay_t *g, unsigned a, unsigned b, int friendly)
  * (+3) when the victim's encounter had seen no enemy for 270 ticks or ever (enemy_visible_timer NONE / >= 270) or the pair is already broken, else an accident (+1), counted only when a
  * friend of the victim's team within 18 wu saw it (find_global_actor_to_talk same team; the victim's own team only here). At 5 the pair breaks (friendly bit cleared, ally kept: the
  * mission script's ai_allegiance_broken is true); every incident and every provocation (damage by the player, ai.c:1355 game_allegiance_provoke) restarts the decay clock, and each decay
- * time without one forgets an incident, the last one mending the pair. DIFFERENCES: the damage category nuances (ai_communication.c:5950-5964: types 3, 4 and 9) are not modelled (the port keeps
- * no damage category), the witness is any living unit of the victim's faction within 18 wu (not the talk-ability test), the broken status reaches the actors through hostile() at once (OpenCE
+ * time without one forgets an incident, the last one mending the pair. The damage category rule (ai_communication.c:5953-5966: grenade 3, high explosive 4, vehicle 9) is
+ * gameplay_allegiance_increment (#358). DIFFERENCES: a kill with no damage definition (host tables off) counts as category 0, the witness is any living unit of the victim's faction within 18 wu (not the talk-ability test), the broken status reaches the actors through hostile() at once (OpenCE
  * also waits for the witness to communicate it for the human team: requires_communication). */
 static int allegiance_index(unsigned a, unsigned b) {
     const unsigned other = a == GP_PLAYER ? b : b == GP_PLAYER ? a : 0;
@@ -212,8 +212,14 @@ static void allegiance_provoke(gameplay_t *g, unsigned faction) {
     if (r->incidents > 0 && r->decay_time) r->decay_left = r->decay_time;
 }
 
-/* The player killed actor `victim` (already dead). */
-static void allegiance_incident(gameplay_t *g, const gameplay_actor_t *victim) {
+int gameplay_allegiance_increment(int betrayal, int observed, unsigned category) {
+    if ((category == 3u || category == 4u || category == 9u) && !betrayal) observed = 0;   /* :5953-5962 */
+    if (category == 3u) betrayal = 0;                                                       /* :5964-5966 */
+    return observed ? (betrayal ? 3 : 1) : 0;
+}
+
+/* The player killed actor `victim` (already dead) with damage of jpt category `category`. */
+static void allegiance_incident(gameplay_t *g, const gameplay_actor_t *victim, unsigned category) {
     const int i = allegiance_index(GP_PLAYER, victim->faction);
     if (i < 0 || !g->allegiance[i].active) return;
     gameplay_allegiance_t *r = &g->allegiance[i];
@@ -226,8 +232,9 @@ static void allegiance_incident(gameplay_t *g, const gameplay_actor_t *victim) {
             if (w != victim && w->occupied && w->state != GP_DEAD && w->faction == victim->faction && distance2(w->pos, victim->pos) <= 18.0f * 18.0f) observed = 1;
         }
     }
-    if (!observed) return;
-    r->incidents = (int16_t)(r->incidents + (betrayal ? 3 : 1));
+    const int add = r->broken ? 3 : gameplay_allegiance_increment(betrayal, observed, category);   /* broken: the enemy-hostility branch (:5920-5924), no category rule */
+    if (!add) return;
+    r->incidents = (int16_t)(r->incidents + add);
     if (r->decay_time) r->decay_left = r->decay_time;
     if (r->incidents >= GP_ALLEGIANCE_THRESHOLD && !r->broken) allegiance_set_broken(g, i, 1);
 }
@@ -1338,7 +1345,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
     a->body_decay_timer = 0;   /* damage.c:1310: every damage that reaches the body step restarts the decay clock */
     if (a->health <= 0.0f) {
         a->health = 0.0f; a->shield = 0.0f; a->state = GP_DEAD; a->target = -2;
-        if (by_player) allegiance_incident(g, a);
+        if (by_player) allegiance_incident(g, a, def ? def->category : 0u);
         if (destroyed_after_dying_kind(a)) detach_destroyed_needles(g, body);   /* the kill destroys these units (see detach_destroyed_needles) */
         gameplay_hit_t record;
         const gameplay_hit_t *death = hit;
