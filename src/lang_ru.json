@@ -5030,6 +5030,10 @@
    "tr": "Эксперимент. Жёсткие тени на полу у ближних; в роликах — и самозатенение. При следующей загрузке."
   },
   {
+   "text": "Experimental: tilt, swing and reel the rod to play.",
+   "tr": "Эксперимент: играйте наклоном, взмахом и катушкой удочки."
+  },
+  {
    "text": "Explosions reach twice as far.",
    "tr": "Взрывы достают вдвое дальше."
   },
@@ -5164,6 +5168,10 @@
   {
    "text": "FIRST START / %s",
    "tr": "ПЕРВЫЙ ЗАПУСК / %s"
+  },
+  {
+   "text": "FISHING ROD (EXP)",
+   "tr": "УДОЧКА (ЭКСП.)"
   },
   {
    "text": "FLAG AT HOME TO SCORE",
