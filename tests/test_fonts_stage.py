@@ -21,7 +21,8 @@ class FontStamp(unittest.TestCase):
         self.ru.write_text('{"strings": []}', encoding="utf-8")
         out = t / "fonts.pak"
         self.patch = mock.patch.multiple(cf, OUT=out, SUBTITLE_LATIN_OUT=t / "sl.pak", SUBTITLE_RU_OUT=t / "sr.pak", DOSSIER_OUT=t / "d.pak",
-                                         DOSSIER_RU_OUT=t / "dr.pak", STAMP=t / "fonts_stamp.json", LANG_RU_JSON=self.ru)
+                                         DOSSIER_RU_OUT=t / "dr.pak", HUD_RU_OUT=t / "hr.pak", STAMP=t / "fonts_stamp.json",
+                                         LANG_RU_JSON=self.ru)
         self.patch.start()
         for p in cf.outputs():
             p.write_bytes(b"pak " + p.name.encode())
@@ -46,6 +47,15 @@ class FontStamp(unittest.TestCase):
         self.record()
         cf.SUBTITLE_RU_OUT.unlink()           # a pak gone
         self.assertFalse(cf.current("a10"))
+        cf.SUBTITLE_RU_OUT.write_bytes(b"pak sr.pak")
+        self.record()
+        self.assertTrue(cf.current("a10"))
+        cf.HUD_RU_OUT.unlink()                # O3: the RU HUD letters are one of the paks
+        self.assertFalse(cf.current("a10"))
+
+    def test_no_real_pak_is_touched(self):   # O3b (Lead): every output of the test lives in its temporary folder
+        for p in cf.outputs():
+            self.assertTrue(str(p).startswith(self.tmp.name), p)
 
     def test_stamp_names_the_inputs(self):
         s = cf.stamp("a10")

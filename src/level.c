@@ -42633,13 +42633,13 @@ int level_outpost_range(const controls_t *controls, const video_t *video, int mu
 }
 
 int level_outpost_intro(const video_t *video, int music_volume, const char tag[5], int female) {
-    release_menu_buffers();
-    lang_level_open(NULL, LANG_MODE_OUTPOST);   /* O2: the scene's text (H and O; the menu's tables went with the buffers) */   /* the title music's stream is alive here: its fill buffer stays (audio_release_buffers), everything else goes */
+    release_menu_buffers();   /* the title music's stream is alive here: its fill buffer stays (audio_release_buffers), everything else goes */
     loading_title(NULL);   /* G7 */
     wide_forced_off=1;   /* the scene runs at 640x480 */
     level_pvr_start(video);
     video_setup(video);
     hud_init();
+    lang_level_open(NULL, LANG_MODE_OUTPOST);   /* O2: the scene's text (H and O; the menu's tables went with the buffers); O3: after hud_init, whose atlas decides */
     const int finished = outpost_intro_play(tag, female, music_volume);
     lang_level_close();
     hud_shutdown();
@@ -42648,12 +42648,12 @@ int level_outpost_intro(const video_t *video, int music_volume, const char tag[5
 }
 int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, const char tag[5], int female, int music_volume) {
     release_menu_buffers();
-    lang_level_open(NULL, LANG_MODE_OUTPOST);   /* O2: the scene's text (H and O; the menu's tables went with the buffers) */
     loading_title(NULL);   /* G7 */
     wide_forced_off=1;
     level_pvr_start(video);
     video_setup(video);
     hud_init();
+    lang_level_open(NULL, LANG_MODE_OUTPOST);   /* O2: the scene's text (H and O; the menu's tables went with the buffers); O3: after hud_init, whose atlas decides */
     const int finished = outpost_reader_play_doc(doc, tag, female, music_volume);
     lang_level_close();
     hud_shutdown();
@@ -42662,12 +42662,12 @@ int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, con
 }
 int level_outpost_reader(const video_t *video, unsigned doc, const char tag[5], int female, int music_volume) {
     release_menu_buffers();
-    lang_level_open(NULL, LANG_MODE_OUTPOST);   /* O2: the scene's text (H and O; the menu's tables went with the buffers) */
     loading_title(NULL);   /* G7 */
     wide_forced_off=1;
     level_pvr_start(video);
     video_setup(video);
     hud_init();
+    lang_level_open(NULL, LANG_MODE_OUTPOST);   /* O2: the scene's text (H and O; the menu's tables went with the buffers); O3: after hud_init, whose atlas decides */
     const int finished = outpost_reader_play(doc, tag, female, music_volume);
     lang_level_close();
     hud_shutdown();

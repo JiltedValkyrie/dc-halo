@@ -162,16 +162,16 @@ int lang_use(const void *table, size_t size) { return lang_use_blob(LANG_BLOB_M,
 /* The disc side (H3). Codes in lang_t order; English has no file. */
 static const char *const lang_files[LANG_COUNT] = { NULL, "/cd/lang_pt.bin", "/cd/lang_ru.bin" };
 static const char *const lang_codes[LANG_COUNT] = { "en", "pt", "ru" };   /* the file names' code: lang_<code>_hud.bin, <map>/lang_<code>.bin, lang_<code>_ff.bin / _op.bin */
-/* D2: a language whose letters the HUD font (hud.c, ASCII + n tilde) draws: only then the level reads H, T, B. None yet: PT-BR's accents come with the
- * accent atlas (step 2), Russian with its own HUD path. */
+/* D2: a language whose letters the HUD font draws: only then the level reads H, T, B. O3: PT-BR and RU, when hud_init made their atlas (lang_hud_glyphs). */
 #ifndef LANG_LEVEL_GLYPHS
-#define LANG_LEVEL_GLYPHS { 0, 0, 0 }
+#define LANG_LEVEL_GLYPHS { 0, 1, 1 }
 #endif
 static const uint8_t lang_level_glyphs[LANG_COUNT] = LANG_LEVEL_GLYPHS;
 static uint8_t lang_refused;   /* lang_table_open failed: not asked again until a close or a lang_set (one serial line per open) */
-#define LANG_RAM_FLOOR (2048u * 1024u)   /* the gameplay rule: a map keeps 2 MB free; a table never takes it below (as menu_sink_hud.c DOSSIER_RAM_FLOOR) */
+static uint8_t lang_hud_ok;   /* O3: hud.c's atlas holds the language's letters (lang_hud_glyphs from hud_init / hud_shutdown) */
+void lang_hud_glyphs(int on) { lang_hud_ok = on != 0; }
 
-static size_t lang_free_ram(void) {   /* = sys_free_ram (level.c), the LOADRAM rows' number; the host build has no guard */
+size_t lang_free_ram(void) {   /* = sys_free_ram (level.c), the LOADRAM rows' number; the host build has no guard */
 #ifdef _arch_dreamcast
     struct mallinfo mi = mallinfo();
     uintptr_t heap_end = (uintptr_t)mm_sbrk(0);
@@ -280,7 +280,7 @@ int lang_menu_mode_open(int mode) {
 
 int lang_level_open(const char *map_dir, int mode) {
     lang_level_close();
-    if (lang_now == LANG_EN || !lang_level_glyphs[lang_now]) return 0;
+    if (lang_now == LANG_EN || !lang_level_glyphs[lang_now] || !lang_hud_ok) return 0;   /* O3: refused atlas = English text, hud.c said so in its line */
     char path[3][64];
     snprintf(path[0], sizeof path[0], "/cd/lang_%s_hud.bin", lang_codes[lang_now]);
     snprintf(path[1], sizeof path[1], "%s/lang_%s.bin", map_dir ? map_dir : "/cd", lang_codes[lang_now]);
