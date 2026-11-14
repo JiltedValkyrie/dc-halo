@@ -1278,6 +1278,10 @@
    "tr": "Conectado. Jogo: não nesta versão."
   },
   {
+   "text": "Connecting...",
+   "tr": "Conectando..."
+  },
+  {
    "text": "Connection lost. JOIN to try again.",
    "tr": "Conexão perdida. ENTRAR para tentar de novo."
   },
@@ -1320,6 +1324,10 @@
   {
    "text": "Could not read this VMU. Reinsert it.",
    "tr": "Não foi possível ler este VMU. Insira-o de novo."
+  },
+  {
+   "text": "Could not save to the VMU. Reinsert it, then try again.",
+   "tr": "Não foi possível salvar no VMU. Reinsira e tente de novo."
   },
   {
    "text": "Could not verify the game list's certificate.",
@@ -1520,6 +1528,10 @@
   {
    "text": "Dial-up failed. %s",
    "tr": "Falha na discagem. %s"
+  },
+  {
+   "text": "Dialling. About 30 seconds.",
+   "tr": "Discando. Cerca de 30 segundos."
   },
   {
    "text": "Disc %d.",
@@ -2994,6 +3006,10 @@
    "tr": "Nenhum diretório de partidas configurado."
   },
   {
+   "text": "No network found. Check the cable or modem, then try again.",
+   "tr": "Sem rede. Verifique o cabo ou o modem e tente de novo."
+  },
+  {
    "text": "No network link. Check the cable and the adapter.",
    "tr": "Sem conexão de rede. Confira o cabo e o adaptador."
   },
@@ -3048,6 +3064,10 @@
   {
    "text": "Not enough memory to load matches.",
    "tr": "Memória insuficiente para carregar partidas."
+  },
+  {
+   "text": "Not enough memory. Return to the title screen, then try again.",
+   "tr": "Memória insuficiente. Volte à tela inicial e tente de novo."
   },
   {
    "text": "Not on this disc.",
@@ -3800,7 +3820,7 @@
   },
   {
    "text": "SET UP",
-   "tr": "CONFIGURADO"
+   "tr": "CONFIGURAR"
   },
   {
    "text": "SET UP MATCH",
@@ -3923,12 +3943,20 @@
    "tr": "SISTEMA"
   },
   {
+   "text": "Saves online setup to this VMU. Connects to the internet.",
+   "tr": "Salva a configuração online neste VMU e conecta à internet."
+  },
+  {
    "text": "Saves your last checkpoint, then leaves for the title.",
    "tr": "Salva seu último ponto de controle e volta à tela de título."
   },
   {
    "text": "Saves your last checkpoint.",
    "tr": "Salva seu último ponto de controle."
+  },
+  {
+   "text": "Saving to VMU. Do not remove it.",
+   "tr": "Salvando no VMU. Não o remova."
   },
   {
    "text": "Scheme, look speed, rumble and buttons.",
@@ -4021,6 +4049,10 @@
   {
    "text": "Sets every tab, AGE aside. In a match: 100% distance.",
    "tr": "Ajusta todas as abas, exceto IDADE. Em partida: 100% de distância."
+  },
+  {
+   "text": "Setup did not finish. Try again.",
+   "tr": "A configuração não terminou. Tente de novo."
   },
   {
    "text": "Shine on glass only.",
@@ -4375,6 +4407,14 @@
    "tr": "A conexão caiu."
   },
   {
+   "text": "The connection dropped. Try again.",
+   "tr": "A conexão caiu. Tente de novo."
+  },
+  {
+   "text": "The console clock is not set. Set it, then try again.",
+   "tr": "O relógio do console não está ajustado. Ajuste e tente de novo."
+  },
+  {
    "text": "The contract report and a diary page. UP / DOWN scroll; A pauses.",
    "tr": "O relatório do contrato e uma página do diário. CIMA / BAIXO rolam; A pausa."
   },
@@ -4503,6 +4543,18 @@
    "tr": "As regras deste tipo de jogo."
   },
   {
+   "text": "The saved setup is damaged. Set it up again.",
+   "tr": "A configuração salva está danificada. Configure de novo."
+  },
+  {
+   "text": "The server could not be verified. Try again later.",
+   "tr": "Não foi possível verificar o servidor. Tente mais tarde."
+  },
+  {
+   "text": "The server did not answer. Try again later.",
+   "tr": "O servidor não respondeu. Tente mais tarde."
+  },
+  {
    "text": "The shooting range is closed. Buy it first (SHOOTING RANGE).",
    "tr": "O estande de tiro está fechado. Compre primeiro (ESTANDE DE TIRO)."
   },
@@ -4533,6 +4585,10 @@
   {
    "text": "This connection hides your address. Use FIND MATCH to host.",
    "tr": "Esta conexão esconde seu endereço. Use BUSCAR PARTIDA para criar."
+  },
+  {
+   "text": "This disc cannot go online. Use the online disc.",
+   "tr": "Este disco não acessa a internet. Use o disco online."
   },
   {
    "text": "This disc's game data does not match the host.",

@@ -1873,6 +1873,10 @@
    "tr": "Подключено. Игры в этой сборке нет."
   },
   {
+   "text": "Connecting...",
+   "tr": "Подключение..."
+  },
+  {
    "text": "Connection lost. JOIN to try again.",
    "tr": "Связь потеряна. ВОЙТИ — попробовать снова."
   },
@@ -1915,6 +1919,10 @@
   {
    "text": "Could not read this VMU. Reinsert it.",
    "tr": "Не удалось прочитать VMU. Вставьте его заново."
+  },
+  {
+   "text": "Could not save to the VMU. Reinsert it, then try again.",
+   "tr": "Не удалось сохранить на VMU. Вставьте снова и повторите."
   },
   {
    "text": "Could not verify the game list's certificate.",
@@ -2147,6 +2155,10 @@
   {
    "text": "Dial-up failed. %s",
    "tr": "Ошибка модема. %s"
+  },
+  {
+   "text": "Dialling. About 30 seconds.",
+   "tr": "Набор номера. Около 30 секунд."
   },
   {
    "text": "Disc %d.",
@@ -3809,6 +3821,10 @@
    "tr": "Каталог матчей не настроен."
   },
   {
+   "text": "No network found. Check the cable or modem, then try again.",
+   "tr": "Сеть не найдена. Проверьте кабель или модем и повторите."
+  },
+  {
    "text": "No network link. Check the cable and the adapter.",
    "tr": "Нет связи с сетью. Проверьте кабель и адаптер."
   },
@@ -3863,6 +3879,10 @@
   {
    "text": "Not enough memory to load matches.",
    "tr": "Не хватает памяти, чтобы загрузить матчи."
+  },
+  {
+   "text": "Not enough memory. Return to the title screen, then try again.",
+   "tr": "Мало памяти. Вернитесь на титульный экран и повторите."
   },
   {
    "text": "Not on this disc.",
@@ -4930,12 +4950,20 @@
    "tr": "СИСТЕМА"
   },
   {
+   "text": "Saves online setup to this VMU. Connects to the internet.",
+   "tr": "Сохраняет настройку сети на VMU. Подключается к интернету."
+  },
+  {
    "text": "Saves your last checkpoint, then leaves for the title.",
    "tr": "Сохраняет последнюю контрольную точку и выходит на заставку."
   },
   {
    "text": "Saves your last checkpoint.",
    "tr": "Сохраняет последнюю контрольную точку."
+  },
+  {
+   "text": "Saving to VMU. Do not remove it.",
+   "tr": "Сохранение на VMU. Не извлекайте его."
   },
   {
    "text": "Scheme, look speed, rumble and buttons.",
@@ -5056,6 +5084,10 @@
   {
    "text": "Sets every tab, AGE aside. In a match: 100% distance.",
    "tr": "Задаёт все вкладки, кроме ВОЗРАСТА. В матче: дальность 100%."
+  },
+  {
+   "text": "Setup did not finish. Try again.",
+   "tr": "Настройка не завершена. Повторите."
   },
   {
    "text": "Shafted",
@@ -5434,6 +5466,14 @@
    "tr": "Соединение оборвалось."
   },
   {
+   "text": "The connection dropped. Try again.",
+   "tr": "Связь прервалась. Повторите."
+  },
+  {
+   "text": "The console clock is not set. Set it, then try again.",
+   "tr": "Часы консоли не установлены. Установите и повторите."
+  },
+  {
    "text": "The contract report and a diary page. UP / DOWN scroll; A pauses.",
    "tr": "Отчёт о контракте и страница дневника. ВВЕРХ / ВНИЗ — листать; A — пауза."
   },
@@ -5562,6 +5602,18 @@
    "tr": "Правила этого типа игры."
   },
   {
+   "text": "The saved setup is damaged. Set it up again.",
+   "tr": "Сохранённая настройка повреждена. Настройте заново."
+  },
+  {
+   "text": "The server could not be verified. Try again later.",
+   "tr": "Не удалось проверить сервер. Повторите позже."
+  },
+  {
+   "text": "The server did not answer. Try again later.",
+   "tr": "Сервер не ответил. Повторите позже."
+  },
+  {
    "text": "The shooting range is closed. Buy it first (SHOOTING RANGE).",
    "tr": "Тир закрыт. Сначала купите его (ТИР)."
   },
@@ -5592,6 +5644,10 @@
   {
    "text": "This connection hides your address. Use FIND MATCH to host.",
    "tr": "Это соединение скрывает ваш адрес. Для хоста — НАЙТИ МАТЧ."
+  },
+  {
+   "text": "This disc cannot go online. Use the online disc.",
+   "tr": "Этот диск не выходит в сеть. Нужен сетевой диск."
   },
   {
    "text": "This disc's game data does not match the host.",
