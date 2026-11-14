@@ -5,7 +5,8 @@
 
 /* Original Halo UI fonts (tools/assets/convert_fonts.py -> fonts.pak). Pen model: glyph drawn at
  * (pen_x - origin_x, baseline - origin_y), pen_x += advance. Latin-1 only. */
-typedef enum { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL, FONT_SYSTEM, FONT_COUNT, FONT_DOSSIER_TITLE = FONT_COUNT, FONT_DOSSIER_TEXT, FONT_DOSSIER_SMALL, FONT_ALL } font_id_t;   /* FONT_DOSSIER_*: dossier_fonts.pak (Saira Semi Condensed Medium 17 / 14 / 11 px: page name, rows, notes), while font_dossier_ready */
+typedef enum { FONT_INTERSTATE, FONT_LARGE, FONT_SMALL, FONT_SYSTEM, FONT_COUNT, FONT_DOSSIER_TITLE = FONT_COUNT, FONT_DOSSIER_TEXT, FONT_DOSSIER_SMALL,
+               FONT_HUD_RU_LARGE, FONT_HUD_RU_SMALL, FONT_ALL } font_id_t;   /* FONT_HUD_RU_*: hud_fonts_ru.pak (O3: Exo 2 Cyrillic at the HUD sizes), only while hud.c builds its atlas */   /* FONT_DOSSIER_*: dossier_fonts.pak (Saira Semi Condensed Medium 17 / 14 / 11 px: page name, rows, notes), while font_dossier_ready */
 
 typedef struct {
     uint16_t x, y;       /* atlas position */
@@ -26,6 +27,8 @@ int font_dossier_load(const char *path);           /* F-DOSSIER-SAIRA: 0 = ok; n
 void font_dossier_free(void);
 const uint8_t *font_atlas(font_id_t id, int *w, int *h);   /* the raw atlas of a packed font (its row is (w + 1) / 2 bytes), for a PVR copy */
 int font_dossier_ready(void);
+int font_hud_ru_load(const char *path);            /* O3: hud_fonts_ru.pak into FONT_HUD_RU_*: 0 = ok; hud.c reads it while it builds the RU atlas, then frees it */
+void font_hud_ru_free(void);
 
 int font_ascent(font_id_t id);
 int font_line_height(font_id_t id);

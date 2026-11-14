@@ -73,6 +73,9 @@ enum { LANG_MODE_CAMPAIGN, LANG_MODE_FIREFIGHT, LANG_MODE_OUTPOST };   /* lang_l
  * none yet, step 2 brings the accent atlas); English: nothing. Returns the tables read. */
 int lang_level_open(const char *map_dir, int mode);   /* map_dir NULL: no map, no T (the OUTPOST opening and readers: H and O) */
 void lang_level_close(void);             /* unload_assets: H, T, B freed, the level hook off */
+void lang_hud_glyphs(int on);            /* O3: hud.c's atlas holds the language's letters (hud_init 1, a refused atlas or hud_shutdown 0): lang_level_open reads only then */
+size_t lang_free_ram(void);              /* the heap's free bytes (level.c sys_free_ram's number); the host build: no guard */
+#define LANG_RAM_FLOOR (2048u * 1024u)   /* the gameplay rule: a map keeps 2 MB free; a table never takes it below (as menu_sink_hud.c DOSSIER_RAM_FLOOR) */
 /* D2b: the OUTPOST table is the menu's (OUTPOST draws on menu pages): LANG_MODE_OUTPOST reads /cd/lang_<code>_op.bin beside the menu table (only with it,
  * 2,048 KB free after it, never over a level's B: the pause of a FIREFIGHT level keeps its own), any other mode frees it. Refused: English text, one
  * serial line, not asked again until the pages close. lang_table_close / lang_table_release free it too. Returns 0, or -1 refused. */

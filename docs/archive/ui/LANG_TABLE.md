@@ -177,3 +177,14 @@ menus are not OpenCE's), so the table is ours; the tag text (HUD messages, objec
 - The codex cards (OUTPOST CODEX, FIREFIGHT bots) and the OUTPOST talk log: codex_wrap looks the whole field up and wraps the translation; its lines are
   pieces (drawn raw), a field title is a key of its own.
 - Typed chat keywords stay English (Lead call 2026-11-13: the input scheme; a word list per language is a later feature).
+
+## HUD letters (O3, Lead VRAM yes, Gouache look 2026-11-13)
+
+- English keeps Halo's 256 x 128 HUD atlas (ASCII + ñ), byte for byte. PT-BR and RU make a 256 x 256 atlas at hud_init (16 x 21 cells, baseline
+  17: Halo's LARGE Latin-1 capitals reach 17 px): ASCII + Halo's own Latin-1 0xA0-0xFF (PT-BR), or ASCII + Exo 2 Cyrillic from `/cd/hud_fonts_ru.pak`
+  (RU: А-я, Ё ё, « », the em dash; LARGE Exo 700 em 17, SMALL 600 em 13, caps 12 / 10 px to Halo's 13 / 10, track 0; a LARGE letter wider than
+  a cell takes two; 1 px between a Cyrillic letter and Halo's punctuation after it). Digits, Latin and the other marks stay Halo's.
+- The level's tables are read only when that atlas was made (`lang_hud_glyphs`): a refused atlas (VRAM under 64 KB + 96 KB reserve, heap under
+  64 KB + 2,048 KB, no RU pak) leaves English text and one serial line. The OUTPOST scenes open their tables after hud_init.
+- VRAM: +32 KB for PT / RU (64 KB for the two atlases, English 32 KB); RU with the subtitle row +48 KB over English. The VRAM LEDGER row
+  "hud language atlas" gives the free VRAM after it.

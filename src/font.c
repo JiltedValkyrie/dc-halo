@@ -105,7 +105,7 @@ int font_dossier_load(const char *path) {
     size_t size;
     uint8_t *data = read_pak(path, &size);
     if (!data) return -1;
-    if (parse_pak(data, size, fonts + FONT_COUNT, FONT_ALL - FONT_COUNT)) { free(data); return -1; }
+    if (parse_pak(data, size, fonts + FONT_COUNT, FONT_HUD_RU_LARGE - FONT_COUNT)) { free(data); return -1; }
     free(dossier_owned);
     dossier_owned = data;
     return 0;
@@ -124,15 +124,31 @@ void font_dossier_free(void) {}
 int font_dossier_ready(void) { return 0; }
 #endif
 
+/* O3: hud_fonts_ru.pak, two rows (FONT_HUD_RU_LARGE, _SMALL): the Cyrillic of the RU HUD atlas; read for hud_init, freed after it */
+static uint8_t *hud_ru_owned;
+int font_hud_ru_load(const char *path) {
+    size_t size;
+    uint8_t *data = read_pak(path, &size);
+    if (!data) return -1;
+    if (parse_pak(data, size, fonts + FONT_HUD_RU_LARGE, FONT_ALL - FONT_HUD_RU_LARGE)) { free(data); return -1; }
+    free(hud_ru_owned);
+    hud_ru_owned = data;
+    return 0;
+}
+void font_hud_ru_free(void) {
+    free(hud_ru_owned);
+    hud_ru_owned = NULL;
+}
+static int owner_ready(font_id_t id) { return id < FONT_COUNT ? ready : id < FONT_HUD_RU_LARGE ? dossier_owned != NULL : id < FONT_ALL && hud_ru_owned != NULL; }
 const uint8_t *font_atlas(font_id_t id, int *w, int *h) {
-    if (id < FONT_COUNT ? !ready : id >= FONT_ALL || !dossier_owned) return NULL;
+    if (!owner_ready(id)) return NULL;
     *w = fonts[id].atlas_w; *h = fonts[id].atlas_h;
     return fonts[id].atlas;
 }
 
 int font_ready(void) { return ready; }
 
-static int usable(font_id_t id) { return id < FONT_COUNT ? ready : id < FONT_ALL && dossier_owned; }
+static int usable(font_id_t id) { return owner_ready(id); }
 
 void font_shutdown(void) {
     ready = 0;
@@ -140,6 +156,7 @@ void font_shutdown(void) {
     free(owned);
     owned = NULL;
     font_dossier_free();
+    font_hud_ru_free();
 }
 
 int font_ascent(font_id_t id) { return usable(id) ? fonts[id].ascent : 0; }

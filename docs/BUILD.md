@@ -425,6 +425,9 @@ does not match the tree (the converter and its imports, `src/menu_widgets.h`, `s
 pak is missing or not as written; its lines go to `build/convert_fonts.log`, one line on the console. A stage-only build (a10 already baked) gets
 new paks when the Russian text or the converter changes; a fresh clone gets them at its first stage.
 
+With the Russian text the font step also writes `hud_fonts_ru.pak` (14,756 B, every disc profile): the HUD's Cyrillic, read at a level's start and
+freed (O3); without it a Russian level keeps English HUD text.
+
 **Subtitles (F-SUBTITLES-BAKE, #327).** The dialogue lines are our own text, committed per language and map as `assets_editable/subtitles/<code>/<map>.json` (`en`, `pt_br`, `ru`; one row per clip permutation: folder, clip, tag, speaker, text). The `subtitles` step (`tools/assets/convert_subtitles.py`, after `dialogue`) bakes each to `assets_build/<map>/subtitles_<code>.bin` (DCSB, `tools/assets/subtitle_blob.py`; Latin-1 en and pt_br, CP1251 ru); a row the build does not hold (tag, folder or permutation) stops the step naming it. No file for a map and language: nothing is baked and the step's older output is removed. A10 rows use the folders x10, x20, x30. `--out <folder>` (tests) reads a map's audio from `<folder>/<map>/audio`, a10 too: with another layout the step stops on the missing file, never writes a wrong blob. Host only; resident cost per map and language is the blob (about 10 KB for the 191 Russian a10 lines).
 
 ## Logo and menu labels

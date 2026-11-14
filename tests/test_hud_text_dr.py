@@ -17,9 +17,12 @@ HUD = (ROOT / "src/hud.c").read_text()
 
 def text_draw_source():
     start = HUD.index("static void text_draw(int small,")
-    ghost = HUD.index("static unsigned ghost_char(unsigned c)")   # #159: text_draw's hidden-chevron helper comes with it
+    ghost = HUD.index("static int ru_gap(unsigned prev,unsigned c)")   # O3: the RU gap and the cell map's lookup, then #159's hidden-chevron helper
     body = HUD[start:HUD.index("\n}\n", start) + 3].replace("    text=LH(text);   /* D2: the level's language (English: the hook is NULL, the text itself) */\n", "")   # D2: LH, English the text itself
-    return "#define FONT_GHOST_LT '\\x01'\n#define FONT_GHOST_GT '\\x02'\n" + HUD[ghost:HUD.index("\n", ghost) + 1] + body
+    helpers = HUD[ghost:HUD.index("\n", HUD.index("static unsigned ghost_char(unsigned c)")) + 1]
+    span = HUD.index("static unsigned cell_span(unsigned c)")
+    helpers = HUD[span:HUD.index("\n", span) + 1] + helpers   # O3: a wide RU letter's two cells (never in English)
+    return "#define FONT_GHOST_LT '\\x01'\n#define FONT_GHOST_GT '\\x02'\n" + helpers + body
 
 
 OLD = r'''
@@ -59,6 +62,9 @@ PRELUDE = r'''
 #define CELL_W 16
 #define HUD_CELL_NTILDE 95
 #define CELL_H 20
+#define CELL_BASE 14
+#define HUD_NO_CELL 0xffu
+#define LANG_RU 2
 #define CELL_PAD 1
 #define ATLAS_W 256
 #define ATLAS_H 128
@@ -70,8 +76,9 @@ PRELUDE = r'''
 typedef struct { uint32_t flags; float x, y, z, u, v; uint32_t argb, oargb; } pvr_vertex_t;
 typedef struct { uint32_t w[8]; } pvr_poly_hdr_t;
 typedef void *pvr_ptr_t;
-typedef struct { pvr_ptr_t atlas; pvr_poly_hdr_t header; uint8_t advance[95]; } text_atlas_t;
+typedef struct { pvr_ptr_t atlas; pvr_poly_hdr_t header; uint8_t advance[192]; uint16_t atlas_h; uint8_t cell_h, base; } text_atlas_t;   /* O3: hud.c's */
 static text_atlas_t fonts[2];
+static uint8_t cell_of[256], wide_of[32], hud_lang;   /* O3: English's layout (hud_layout): ASCII c - 32, the n tilde 95, any other byte '?' */
 static float aspect = 1, hud_scale = 1, hud_scale_x = 1, hud_off = 0, hud_lift = 0;   /* hud_lift: 0 outside a menu pop-up */
 static unsigned text_calls, text_chars;
 static void pal_sync(void) {}   /* H1: the palette check (tests/test_hud_pal4.py); no vertex words */
@@ -89,6 +96,10 @@ static uint32_t rnd(void) { state = state * 1664525u + 1013904223u; return state
 static float frnd(float lo, float hi) { return lo + (hi - lo) * (float)(rnd() & 0xffff) / 65535.0f; }
 int main(void) {
     fonts[0].atlas = fonts[1].atlas = (pvr_ptr_t)1;
+    memset(cell_of, HUD_NO_CELL, sizeof cell_of);
+    for (unsigned c = 32; c < 127; c++) cell_of[c] = (uint8_t)(c - 32);
+    cell_of[0xF1] = HUD_CELL_NTILDE;
+    for (int f = 0; f < 2; f++) { fonts[f].atlas_h = ATLAS_H; fonts[f].cell_h = CELL_H; fonts[f].base = CELL_BASE; }
     for (int f = 0; f < 2; f++) { for (int i = 0; i < 8; i++) fonts[f].header.w[i] = 0x1000u * (f + 1) + i; for (int i = 0; i < 95; i++) fonts[f].advance[i] = 3 + (i * 7 + f) % 14; }
     long runs = 0, bad = 0, quads = 0;
     for (int run = 0; run < 3000; run++) {

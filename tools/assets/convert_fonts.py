@@ -39,6 +39,9 @@ DOSSIER_OUT = OUT.with_name("dossier_fonts.pak")
 DOSSIER_RU_OUT = OUT.with_name("dossier_fonts_ru.pak")
 SUBTITLE_LATIN_OUT = OUT.with_name("subtitle_font_latin.pak")   # F-SUBTITLES: src/level.c subtitles_level_open, read only while a level's lines need it
 SUBTITLE_RU_OUT = OUT.with_name("subtitle_font_ru.pak")
+HUD_RU_OUT = OUT.with_name("hud_fonts_ru.pak")   # O3 (Gouache 2026-11-13, Lead yes): the RU HUD atlas's Cyrillic, src/hud.c reads it at hud_init and frees it
+HUD_RU = ((700, 17), (600, 13))   # Exo 2 weight, em px per HUD row (LARGE, SMALL): stems as Halo's (2.67 / 1.67 px to 2.88 / 1.60), caps 12 / 10 px to Halo's H 13 / 10 (17 the em under Halo's cap: 18 draws 12 too, 19 draws 14)
+HUD_RU_CODES = tuple(range(0xC0, 0x100)) + (0xA8, 0xB8, 0xAB, 0xBB, 0x97)   # CP1251: А-я, Ё ё, « », the em dash (Gouache: Halo keeps digits, Latin, the rest of the marks)
 SUBTITLE_RU = (600, 19)   # Exo 2 weight, em px (Gouache 2026-11-13, Lead yes): VRAM 16 KB (256 x 128 at 4 bpp), RAM ~1.3 KB of glyph rows after the upload
 SUBTITLE_FIRST = 0x80
 LANG_RU_JSON = ROOT / "src" / "lang_ru.json"
@@ -235,6 +238,11 @@ def subtitle_ru():
     return build_saira(EXO2, em, 0, [(ch.encode("cp1251")[0], ch, em) for ch in SUBTITLE_RU_CHARS], weight)
 
 
+def hud_ru():
+    """The two RU HUD rows (HUD_RU): Exo 2 by CP1251 byte (HUD_RU_CODES), track 0, linear 4 bit coverage (packed 2)."""
+    return [build_saira(EXO2, em, 0, [(c, bytes([c]).decode("cp1251"), em) for c in HUD_RU_CODES], weight) for weight, em in HUD_RU]
+
+
 def write_pak(path, blobs):
     out = bytearray(b"DCFT" + struct.pack("<I", len(blobs)))
     offset = 8 + len(blobs) * 12
@@ -264,6 +272,8 @@ def outputs():
         out.append(DOSSIER_OUT)
         if LANG_RU_JSON.is_file():
             out.append(DOSSIER_RU_OUT)
+    if LANG_RU_JSON.is_file():
+        out.append(HUD_RU_OUT)
     return out
 
 
@@ -326,6 +336,8 @@ def main():
             print(f"DOSSIER fonts RU: {DOSSIER_RU_OUT} ({write_pak(DOSSIER_RU_OUT, ru)} bytes)")
     else:
         print("DOSSIER fonts: not written (MW_DOSSIER_SAIRA 0: the Halo fonts; the disc stage skips dossier_fonts.pak)")
+    if LANG_RU_JSON.is_file():   # O3: the RU HUD letters, only with the Russian text
+        print(f"HUD letters RU: {HUD_RU_OUT} ({write_pak(HUD_RU_OUT, hud_ru())} bytes)")
     import json
     STAMP.write_text(json.dumps({"stamp": stamp(args.map), "outputs": written()}, indent=1), encoding="utf-8")
 

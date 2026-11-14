@@ -118,7 +118,7 @@ class TableTests(unittest.TestCase):
         for fn in ("int level_outpost_intro(", "int level_outpost_reader_doc(", "int level_outpost_reader("):
             body = level[level.index(fn):]
             body = body[:body.index("\n}\n")]
-            self.assertIn("release_menu_buffers();\n    lang_level_open(NULL, LANG_MODE_OUTPOST);", body, fn)
+            self.assertIn("    hud_init();\n    lang_level_open(NULL, LANG_MODE_OUTPOST);", body, fn)   # O3: after hud_init, whose atlas decides
             self.assertIn("lang_level_close();\n    hud_shutdown();", body, fn)
         lang = (ROOT / "src/lang.c").read_text(encoding="utf-8")
         self.assertIn("if (i == 1 && !map_dir) continue;", lang)
@@ -213,9 +213,10 @@ class TableTests(unittest.TestCase):
         self.assertIn("lang_slots[LANG_BLOB_B].keys) return 0;", lang)   # never over a level's own B (the FIREFIGHT pause)
         self.assertIn('"/cd/lang_%s_op.bin"', lang)
 
-    def test_level_tables_off_until_the_hud_draws_the_letters(self):   # D2 step 2 (the HUD accent atlas) turns a language on; until then nothing is read in a level
+    def test_level_tables_off_until_the_hud_draws_the_letters(self):   # O3: PT-BR and RU read in a level only when hud_init made their atlas (tests/test_hud_lang_atlas.py)
         lang = (ROOT / "src/lang.c").read_text(encoding="utf-8")
-        self.assertIn("#define LANG_LEVEL_GLYPHS { 0, 0, 0 }", lang)
+        self.assertIn("#define LANG_LEVEL_GLYPHS { 0, 1, 1 }", lang)
+        self.assertIn("if (lang_now == LANG_EN || !lang_level_glyphs[lang_now] || !lang_hud_ok) return 0;", lang)
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         a, b = level.index("    subtitles_level_open();   /* F-SUBTITLES: before the HEAP row"), level.index("struct mallinfo mi=mallinfo();", level.index("    subtitles_level_open();   /* F-SUBTITLES: before the HEAP row"))
         self.assertIn("lang_level_open(map_root(), firefight_mode ? LANG_MODE_FIREFIGHT : LANG_MODE_CAMPAIGN)", level[a:b])
