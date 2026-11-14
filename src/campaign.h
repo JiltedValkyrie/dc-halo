@@ -16,6 +16,8 @@
 #define CAMPAIGN_TRACK_GATE_MASK 0xffu   /* campaign_track_t.gate: the stage the track starts at (0..2) ... */
 #define CAMPAIGN_TRACK_DORMANT 0x100u    /* ... and bit 8: a dormant script, not running until a CAMP_WAKE of it (hs_runtime.c script type dormant) */
 #define CAMPAIGN_MAX_GLOBALS 128
+#define CAMPAIGN_RANDOM_SITES 64      /* begin_random sites with their own run mask (#359): a50 compiles 48 (13 nested in another's child), b40 26, a30 12, d40 7 */
+#define CAMPAIGN_RANDOM_CHILDREN 16   /* children of one site the 16-bit mask holds (OpenCE allows 32, hs_compile.c:430; the most any map has is d40's 14); more run in order */
 #define CAMPAIGN_MAX_ENCOUNTERS 96   /* c40 has 67 scenario encounters, c20 81 (64 until the disc 2 bring-up; a multiple of 32: the blind / deaf bit arrays) */
 #define CAMPAIGN_DISC1_ENCOUNTERS 64 /* the encounter limit of the maps before c10 (map index < CAMPAIGN_DISC2_MAP, convert_campaign.py enforces it): their save files keep the
                                      * 64 encounter wide blind / deaf arrays of SAVE_VERSION 6 (savegame.c save_encounter_words), byte for byte the v0.3.0 layout */
@@ -182,7 +184,9 @@ enum { CAMP_ACTOR_INVULNERABLE, CAMP_ACTOR_VULNERABLE, CAMP_ACTOR_NO_DROP, CAMP_
 #define CAMPAIGN_SPAWN_F_FLASHLIGHT 8u   /* the unit's integrated light is on (CAMP_ACTOR_FLASHLIGHT) */
 enum { CAMP_PLAYING, CAMP_CINEMATIC, CAMP_FINISHED, CAMP_FAILED };
 enum { CAMP_OP_END, CAMP_OP_WAIT, CAMP_OP_DELAY, CAMP_OP_SET, CAMP_OP_EVENT,
-       CAMP_OP_BRANCH, CAMP_OP_JUMP };
+       CAMP_OP_BRANCH, CAMP_OP_JUMP,
+       CAMP_OP_SWITCH };   /* #359 begin_random: a, b one CAMP_P_RANDOM_PICK of n children; goes to entry `pick` of the CAMP_P_JUMP_TABLE rows from predicate c (n + 1 entries: the children,
+                            * then the way out); value 1 on the site's first entry: the run mask clears before the pick */
 enum { CAMP_P_CONST, CAMP_P_GLOBAL, CAMP_P_VOLUME, CAMP_P_BSP, CAMP_P_LIVING,
        CAMP_P_DEVICE, CAMP_P_DIFFICULTY, CAMP_P_NOT, CAMP_P_AND, CAMP_P_OR,
        CAMP_P_EQ, CAMP_P_NE, CAMP_P_LT, CAMP_P_LE, CAMP_P_GT, CAMP_P_GE,
@@ -233,7 +237,12 @@ enum { CAMP_P_CONST, CAMP_P_GLOBAL, CAMP_P_VOLUME, CAMP_P_BSP, CAMP_P_LIVING,
 #define CAMP_CONV_STATUS(s) ((s) & 7u)   /* conv_status low bits: 0 not begun, 1 running, 5 unable, 6 finished; bits 3..7 the variant seed (CAMP_P_CONV_VARIANT) */
 #define CAMP_P_CONV_HOLD (CAMP_P_NONSWARM + 8)   /* arg a conversation k: 1 while the level holds its begin (trigger_distance); arg k + CAMPAIGN_MAX_CONVERSATIONS: while it holds a flagged line (a participant still running to the player: wait_until_speaker / everyone_nearby); 0 otherwise;
                                                  * campaign_t.conv_hold, set by the level each frame. The compiled conversation waits on `not conv_hold` with a hard timeout, so a hold can never hang a thread */
-#define CAMP_P_LAST CAMP_P_CONV_HOLD
+#define CAMP_P_RANDOM_PICK (CAMP_P_NONSWARM + 9)   /* one entry of begin_random (hs_runtime.c:2368-2423 hs_evaluate_begin_random, #359): arg the site, value the children n
+                                                   * (<= CAMPAIGN_RANDOM_CHILDREN); draws random_range(0, n) (random_math.c:202 seed_random_range on the saved random_seed) and returns the
+                                                   * first child not yet run at (draw + index) % n, setting its bit in random_mask[site]; n when every child has run (that entry draws too, as
+                                                   * OpenCE's, and the mask clears). The site's first CAMP_OP_SWITCH (value 1) clears the mask first (the bit vector csmemset of the first entry) */
+#define CAMP_P_JUMP_TABLE (CAMP_P_NONSWARM + 10)   /* not an expression: two CAMP_OP_SWITCH targets a row, arg = entry 2k | entry 2k + 1 << 16 (instruction indices) */
+#define CAMP_P_LAST CAMP_P_JUMP_TABLE
 #define CAMP_CONVERSATION_LINE_GATE 2   /* CAMP_CONVERSATION aux 2: a line with wait_until_speaker_nearby (value 1) / wait_until_everyone_nearby (value 2) comes next; arg the conversation, value = kind + 16 x the speaker's participant */
 #define CAMP_P_DIV (CAMP_P_NONSWARM + 1)   /* binary `/` (hs_runtime.c:2289 *result = *result/argument: the float quotient, as written; d20's enc1_5_spawner); appended after the enum so the
                                           * older values never move */
@@ -351,6 +360,7 @@ typedef struct {
     int16_t timer_ticks, timer_flash_cutoff, timer_x, timer_y, timer_corner;
     uint8_t timer_paused, timer_enabled;
     uint16_t pvs_object;   /* F103a (in the tail padding: the snapshot stays 22968 B): the activating object (objects.c:550 object_pvs_set_object), object name + 1, 0 none; in the revert snapshot, not in a disc save */
+    uint16_t random_mask[CAMPAIGN_RANDOM_SITES];   /* #359: the children of each begin_random site that have run (the bit vector OpenCE keeps on the thread's stack, which the game state holds); in the revert snapshot and the save (SAVE_VERSION 9) */
 } campaign_snapshot_t;
 
 typedef struct {

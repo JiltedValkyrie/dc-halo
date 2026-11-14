@@ -341,10 +341,9 @@ class RealA30Tests(unittest.TestCase):
 
     def test_begin_random_sites(self):
         comp = self.report["compiler"]
-        fallbacks = [a for a in comp.audit if a["operation"] == "begin_random"]
-        self.assertEqual(12, len(fallbacks))              # every a30 site has 8 children: run in order, logged
-        self.assertTrue(all("in order" in a["adaptation"] for a in fallbacks))
-        self.assertEqual(0, comp.random_sites)
+        self.assertEqual([], [a for a in comp.audit if a["operation"] == "begin_random"])
+        self.assertEqual(12, comp.random_sites)           # #359: every a30 site (8 children each, mission_first_wave_1..6 among them) picks as OpenCE, none runs in order
+        self.assertEqual(12 * 9, sum(1 for r in comp.code if r[0] == cc.OPS["switch"]))   # n + 1 entries a site
 
     def test_the_capacity_phase_p_a3_lifted_and_the_audio_of_p_a4(self):
         comp = self.report["compiler"]

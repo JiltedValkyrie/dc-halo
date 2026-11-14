@@ -197,7 +197,7 @@ class RoundTrips(unittest.TestCase):
 # 768 x 32 B x 2, campaign_spawn_pos 768 x 12 B, the snapshot 17,192 B x 2, landing 1,536 B (populate_actors' 6.9 KB of candidates and seat marks were on the stack).
 # Today: rows x 73 x 2 + rows x 32 x 2 + rows x 21 (heap scratch) + 22,232 x 2 + 2,432.
 OLD = 768 * 73 * 2 + 768 * 32 * 2 + 768 * 12 + 17192 * 2 + 1536
-DELTA = {"a10": -98904, "a30": -98904, "a50": -39768, "b30": -98904, "b40": -10200, "c10": 137640, "c20": 48936, "c40": 34152, "d20": -10200, "d40": 78504}   # the per-difficulty squads (encounters.c:2205): rows per map changed, the snapshot is 1280 rows; + 8 B for the two snapshots' activating object (F103a)
+DELTA = {"a10": -98648, "a30": -98648, "a50": -39512, "b30": -98648, "b40": -9944, "c10": 137896, "c20": 49192, "c40": 34408, "d20": -9944, "d40": 78760}   # the per-difficulty squads (encounters.c:2205): rows per map changed, the snapshot is 1280 rows; + 8 B for the two snapshots' activating object (F103a); + 256 B for their begin_random run masks (#359, 128 B each)
 
 
 def rows(name):
@@ -217,7 +217,7 @@ class RamPerMap(unittest.TestCase):
                 missing.append(name)
                 continue
             r = rows(name)
-            new = r * 73 * 2 + r * 32 * 2 + r * 21 + 22972 * 2 + 2432
+            new = r * 73 * 2 + r * 32 * 2 + r * 21 + 23100 * 2 + 2432
             self.assertEqual(delta, new - OLD, f"{name}: {r} rows")
         for name in ("a10", "a30", "a50", "b30", "b40", "d20"):
             self.assertLess(DELTA[name], 0, name)   # lower than the fixed layout; c10, c20, c40, d40 pay for their rows (per-difficulty squads)

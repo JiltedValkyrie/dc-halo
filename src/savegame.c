@@ -112,7 +112,7 @@ static void put_body(writer_t *w, const save_t *s, unsigned actors) {
     put_sparse_f(w, c->delay_target, s->track_count, -1.0f);
     put_sparse_f(w, c->globals, CAMPAIGN_MAX_GLOBALS, 0.0f);
     put32(w, c->bsp); put32(w, c->stage); put32(w, c->difficulty); put32(w, c->status); put32(w, c->objective);
-    put32(w, c->generation); put32(w, c->transition_latch); put32(w, c->random_seed);
+    put32(w, c->generation); put32(w, c->transition_latch); put32(w, c->random_seed);   /* the seed rides along; campaign_restore keeps the live one (#359, random_math.c) */
     for (i = 0; i < CAMPAIGN_MAX_NAV; ++i) { put32(w, c->nav[i].used); put32(w, c->nav[i].flag); put32(w, c->nav[i].arrow); putf(w, c->nav[i].z); }
     put32(w, c->help_show); put32(w, c->help_flash); put32(w, c->action_flags); put32(w, (uint32_t)c->help_message);
     const unsigned rows = save_spawn_rows(s->map);
@@ -180,6 +180,10 @@ static void put_body(writer_t *w, const save_t *s, unsigned actors) {
     }
     for (i = 0; i < 2; ++i) put8(w, s->allegiance_rec[i]);   /* SAVE_VERSION 8: the player's allegiance records */
     for (i = 0; i < 2; ++i) { put16(w, (uint16_t)s->allegiance_incidents[i]); put16(w, (uint16_t)s->allegiance_decay[i]); }
+    unsigned sites = 0;   /* SAVE_VERSION 9: the begin_random sites part way through their children (#359), a count then site, mask each */
+    for (i = 0; i < CAMPAIGN_RANDOM_SITES; ++i) sites += s->script.random_mask[i] != 0;
+    put8(w, (uint8_t)sites);
+    for (i = 0; i < CAMPAIGN_RANDOM_SITES; ++i) if (s->script.random_mask[i]) { put8(w, (uint8_t)i); put16(w, s->script.random_mask[i]); }
 }
 
 /* Removes the last vehicle row that may go: ridden 0 = nobody rides it and nothing rides on it as cargo, 1 = any row the player does not ride. The
@@ -373,6 +377,15 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
         for (i = 0; i < 2; ++i) {
             s->allegiance_incidents[i] = (int16_t)get16(&r); s->allegiance_decay[i] = (int16_t)get16(&r);
             if (s->allegiance_incidents[i] < 0 || s->allegiance_incidents[i] > 64 || s->allegiance_decay[i] < 0 || s->allegiance_decay[i] > 2700) r.bad = 1;
+        }
+    }
+    if (data[4] >= 9) {   /* SAVE_VERSION 9: the begin_random run masks (an older file has none: every site starts clear) */
+        const unsigned sites = get8(&r);
+        if (sites > CAMPAIGN_RANDOM_SITES) r.bad = 1;
+        for (i = 0; i < sites && !r.bad; ++i) {
+            const unsigned site = get8(&r);
+            if (site >= CAMPAIGN_RANDOM_SITES) { r.bad = 1; break; }
+            s->script.random_mask[site] = (uint16_t)get16(&r);
         }
     }
     if (r.bad || r.at != size || s->weapon_kind >= WPN_TYPES) return SAVE_CORRUPT;

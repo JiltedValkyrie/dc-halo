@@ -109,12 +109,12 @@ class RealA50Tests(unittest.TestCase):
     def test_pruned_globals_are_never_an_operand_of_the_code(self):
         comp = self.report["compiler"]
         for op, a, b, c, value in comp.code:
-            if op == cc.OPS["set"]: self.assertTrue(a < comp.global_count or a in (cc.SHAKE_TEMP, *cc.RANDOM_MASKS, cc.RANDOM_DRAW, cc.RUMBLE_TEMP_LOW, cc.RUMBLE_TEMP_HIGH) or cc.SHAKE_TEMP <= a < cc.SHAKE_TEMP + 6, a)   # a scenario slot or a scratch one
+            if op == cc.OPS["set"]: self.assertTrue(a < comp.global_count or a in (cc.SHAKE_TEMP, cc.RUMBLE_TEMP_LOW, cc.RUMBLE_TEMP_HIGH) or cc.SHAKE_TEMP <= a < cc.SHAKE_TEMP + 6, a)   # a scenario slot or a scratch one
         for op, arg, value in comp.pred:
             if op == cc.PRED["global"]: self.assertLess(arg, 128)
         slots = {v for v in comp.gslot_map.values()}
         used = {arg for op, arg, value in comp.pred if op == cc.PRED["global"]}
-        self.assertTrue(used <= slots | set(cc.RANDOM_MASKS) | {cc.RANDOM_DRAW})
+        self.assertTrue(used <= slots)
 
     def test_spawns_fit_the_raised_table(self):
         """476 rows (one per actor of each squad's largest difficulty count, encounters.c:2205) plus the 22 named bipeds of the module (work item J2a): fewer than CAMPAIGN_DISC1_SPAWNS 768 (src/campaign.h)."""

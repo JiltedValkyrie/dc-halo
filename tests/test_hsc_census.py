@@ -246,11 +246,10 @@ class RealA30(unittest.TestCase):
         table = self.census.rejection_table()
         self.assertEqual([], sorted(op for op, row in table.items() if row["class"] == "unclassified"), "classify every new op")
         self.assertNotIn("vehicle_unload", table)   # P-C3: the 96 unloads of the dropship squads are real (CAMP_VEH_UNLOAD)
-        # P-A2: begin_random compiles (all 12 sites have 8 children: each runs once, in order, logged in the audit), so it is no longer rejected
+        # P-A2: begin_random compiles, so it is no longer rejected; #359: all 12 sites (8 children each) get OpenCE's random order (CAMP_P_RANDOM_PICK), no in-order fallback is left
         self.assertNotIn("begin_random", table)
-        fallbacks = [a for a in self.census.compiler.audit if a["operation"] == "begin_random"]
-        self.assertEqual(12, len(fallbacks))
-        self.assertTrue(all("in order" in a["adaptation"] for a in fallbacks))
+        self.assertEqual([], [a for a in self.census.compiler.audit if a["operation"] == "begin_random"])
+        self.assertEqual(12, self.census.compiler.random_sites)
         self.assertEqual(set(), {op for op in table if op in self.census.script_info})   # no static is skipped any more: cutscene_intro plays since P-C5 (F3), cutscene_bridge is a baked scene since C3
         self.assertNotIn("volume_test_objects", table)   # P-B5: the 27 tests over a named Warthog are real predicates (CAMP_P_VEH_IN_VOLUME)
         self.assertNotIn("vehicle_test_seat_list", table)   # P-C2: the Pelican riders (p-riderlf / p-riderrf of the three extraction scripts) are real predicates too

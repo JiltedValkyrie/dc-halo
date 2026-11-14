@@ -27,6 +27,7 @@ static save_t *sample(void) {
     c->spawn_active[0] = 0xff00ff00u; c->spawn_dead[1] = 5u; c->object_touched[3] = 7u; c->object_alive[3] = 5u;
     c->spawn_health[12] = 33.0f; c->conv_status[4] = 6; c->conv_status[58] = 5;   /* a30 reaches conversation 58 */
     c->dormant[0] = 0x80000011u; c->dormant[3] = 0x20000000u;                       /* tracks 0, 4, 31 and 125 still asleep */
+    c->random_mask[3] = 5u; c->random_mask[63] = 0x8001u;                           /* #359: two begin_random sites part way through */
     for (i = 0; i < 32; ++i) c->sound_tags[i] = CAMPAIGN_NONE;
     s->eye[0] = -12.5f; s->eye[1] = 4.0f; s->eye[2] = 1.7f; s->yaw = 1.25f; s->pitch = -0.2f; s->head = 0.65f;
     s->armed = 1; s->hud_hide = 8; s->hud_blink = 2; s->look_invert = 1; s->max_body = 100; s->max_shield = 75;
@@ -83,6 +84,7 @@ static void test_round_trip(void) {
     CHECK(b->script.nav[1].used == 1 && b->script.nav[1].flag == 40 && b->script.nav[1].z == 0.5f && b->script.conv_status[4] == 6);
     CHECK(b->script.conv_status[58] == 5 && !memcmp(b->script.conv_status, a->script.conv_status, sizeof(a->script.conv_status)));
     CHECK(!memcmp(b->script.dormant, a->script.dormant, sizeof(a->script.dormant)) && b->script.dormant[0] == 0x80000011u && b->script.dormant[3] == 0x20000000u);
+    CHECK(!memcmp(b->script.random_mask, a->script.random_mask, sizeof(a->script.random_mask)) && b->script.random_mask[63] == 0x8001u);
     CHECK(b->script.sound_tags[0] == CAMPAIGN_NONE && b->script.sound_remaining[0] == 0.0f);
     CHECK(b->eye[0] == -12.5f && b->yaw == 1.25f && b->head == 0.65f && b->armed && b->hud_hide == 8 && b->look_invert == 1);
     CHECK(b->music == 2905 && b->music_alt == 1 && b->music_volume == 200 && b->health == 80 && b->shield == 33 && b->grenade_type == 1);
@@ -329,13 +331,14 @@ static void test_senses(void) {
     memcpy(copy, buffer, size);
     copy[4] = 5;   /* the version before this one */
     CHECK(save_unpack(b, copy, size) == SAVE_BAD_FORMAT);
-    CHECK(SAVE_VERSION == 8 && SAVE_MIN_VERSION == 6 && CAMPAIGN_DISC1_ENCOUNTERS / 32 == 2 && CAMPAIGN_MAX_ENCOUNTERS / 32 == 3);   /* sample() is a disc 1 map: 64 encounters of bits (tests/test_encounter_cap.py: disc 2 has 96) */
+    CHECK(SAVE_VERSION == 9 && SAVE_MIN_VERSION == 6 && CAMPAIGN_DISC1_ENCOUNTERS / 32 == 2 && CAMPAIGN_MAX_ENCOUNTERS / 32 == 3);   /* sample() is a disc 1 map: 64 encounters of bits (tests/test_encounter_cap.py: disc 2 has 96) */
     free(a); free(b);
 }
 
-/* A file as the version before SAVE_VERSION 8 wrote it: the last ten bytes of the body (the incident counters) cut, the header's size and checksum made again, the version set. */
-static size_t legacy(uint8_t *out, const uint8_t *in, size_t size, unsigned version) {
-    const size_t n = size - 10, body = n - 28;
+/* A file as an older version wrote it: the last `cut` bytes of the body cut (version 6 / 7: the incident counters and the begin_random count, 11; version 8: the count, 1),
+ * the header's size and checksum made again, the version set. */
+static size_t legacy(uint8_t *out, const uint8_t *in, size_t size, unsigned version, size_t cut) {
+    const size_t n = size - cut, body = n - 28;
     uint32_t crc;
     memcpy(out, in, n);
     out[4] = (uint8_t)version;
@@ -349,6 +352,7 @@ static void test_allegiance(void) {
     static uint8_t buffer[SAVE_MAX_BYTES + 64], copy[SAVE_MAX_BYTES + 64];
     save_t *a = sample(), *b = calloc(1, sizeof(*b));
     size_t size;
+    memset(a->script.random_mask, 0, sizeof(a->script.random_mask));   /* no begin_random part way through: the body ends with its one count byte */
     for (unsigned bits = 0; bits < (1u << SAVE_ALLEGIANCE_PAIRS); ++bits) {   /* every combination of the fifteen pairs (ten of the fighting factions, then the player with each) */
         a->allegiance = (uint16_t)bits;
         size = save_pack(a, buffer, sizeof(buffer));
@@ -371,7 +375,7 @@ static void test_allegiance(void) {
      * Version 6 and 7 files have no incident counters (ten bytes at the end of the body, SAVE_VERSION 8). */
     a->allegiance = 0;
     size = save_pack(a, buffer, sizeof(buffer));
-    size_t old = legacy(copy, buffer, size, 6);
+    size_t old = legacy(copy, buffer, size, 6, 11);
     CHECK(save_unpack(b, copy, old) == SAVE_OK && b->allegiance == (1u << 10) && b->allegiance_rec[0] == 0 && b->allegiance_rec[1] == 0);   /* the old start state: the player and the marines friends only */
     copy[18] = 0x05;                                                                          /* human+covenant, human+sentinel */
     CHECK(save_unpack(b, copy, old) == SAVE_OK && b->allegiance == (0x05u | 1u << 10 | (0x05u << 11)));
@@ -379,10 +383,13 @@ static void test_allegiance(void) {
     CHECK(save_unpack(b, copy, old) == SAVE_OK && b->allegiance == (0x3ffu | 1u << 10 | (0x0fu << 11)));
     copy[19] = 0x04;
     CHECK(save_unpack(b, copy, old) == SAVE_CORRUPT);
-    old = legacy(copy, buffer, size, 7);
+    old = legacy(copy, buffer, size, 7, 11);
     CHECK(save_unpack(b, copy, old) == SAVE_OK && b->allegiance == 0 && b->allegiance_rec[0] == 0);   /* a version 7 word is the fifteen pairs as they are */
     memcpy(copy, buffer, size);
-    copy[4] = 9;
+    old = legacy(copy, buffer, size, 8, 1);
+    CHECK(save_unpack(b, copy, old) == SAVE_OK && !b->script.random_mask[3]);                /* a version 8 file has no begin_random masks: every site starts clear */
+    memcpy(copy, buffer, size);
+    copy[4] = 10;
     CHECK(save_unpack(b, copy, size) == SAVE_BAD_FORMAT);                                     /* a file from the future */
     /* SAVE_VERSION 8: the player's incident counters ride at the end of the body */
     a->allegiance = 0;
@@ -394,12 +401,23 @@ static void test_allegiance(void) {
     for (unsigned k = 0; k < 10; k++) {
         if (k == 4 || k == 8) continue;   /* a damaged counter byte is refused: the checksum already covers it, so patch it and fix the checksum */
         memcpy(copy, buffer, size);
-        const size_t at = size - 10 + k;
+        const size_t at = size - 11 + k;
         copy[at] = (k < 2) ? 4 : (k & 1) ? 0xff : 0x7f;   /* flags past 3; a negative or absurd count */
         const size_t body = size - 28;
         uint32_t crc = save_crc32(copy + 28, body);
         copy[24] = (uint8_t)crc; copy[25] = (uint8_t)(crc >> 8); copy[26] = (uint8_t)(crc >> 16); copy[27] = (uint8_t)(crc >> 24);
         CHECK(save_unpack(b, copy, size) == SAVE_CORRUPT);
+    }
+    /* SAVE_VERSION 9 (#359): the begin_random sites part way through, a count then site, mask each; a count or site past CAMPAIGN_RANDOM_SITES is refused */
+    a->script.random_mask[0] = 0x0005u; a->script.random_mask[CAMPAIGN_RANDOM_SITES - 1] = 0x8000u;
+    const size_t two = save_pack(a, buffer, sizeof(buffer));
+    CHECK(two == size + 6 && save_unpack(b, buffer, two) == SAVE_OK && !memcmp(b->script.random_mask, a->script.random_mask, sizeof(a->script.random_mask)));
+    for (unsigned k = 0; k < 2; k++) {
+        memcpy(copy, buffer, two);
+        copy[two - 7 + k] = k ? CAMPAIGN_RANDOM_SITES : CAMPAIGN_RANDOM_SITES + 1;   /* k 0: the count, k 1: the first site */
+        const uint32_t crc = save_crc32(copy + 28, two - 28);
+        copy[24] = (uint8_t)crc; copy[25] = (uint8_t)(crc >> 8); copy[26] = (uint8_t)(crc >> 16); copy[27] = (uint8_t)(crc >> 24);
+        CHECK(save_unpack(b, copy, two) == SAVE_CORRUPT);
     }
     free(a); free(b);
 }
