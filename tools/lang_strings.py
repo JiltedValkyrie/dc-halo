@@ -27,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 JSON = ROOT / "src" / "lang_en.json"
 INCLUDE_LINE = '#include "lang.h"'
-FILES = ("src/menu.c", "src/menu_draw.c", "src/menu_widgets.c")   # the files whose text reaches the hooked sinks (menu_draw_page, menu_draw_load_error)
+FILES = ("src/menu.c", "src/menu_draw.c", "src/menu_widgets.c", "src/net/directory_console_text.h")   # the files whose text reaches the hooked sinks (menu_draw_page, menu_draw_load_error)
 LEVEL_FILES = ()   # files drawn only in a level (the HUD, level.c's overlays): every row they hold keeps in a level; the pause's rows: LEVEL_TEXTS
 # D2: whole files whose text the level draws (hud.c's text sink and the menu sinks look each one up), and the blobs it goes in. controls.c and map.c are the
 # menu's too (the CONTROLS page, the level list). Not here: outpost_names.h, outpost_callsigns.h (names, never translated), level.c (SITE_FILES).
