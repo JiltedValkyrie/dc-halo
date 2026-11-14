@@ -738,7 +738,7 @@
   },
   {
    "text": "60 fps for this run only, video at Performance. Crowded waves hold 30. Saved settings unchanged.",
-   "tr": "60 кадров/с только на этот заход, видео — «Скорость». В плотных волнах — 30. Сохранённые настройки не меняются."
+   "tr": "Только этот забег: 60 кадров/с, видео «Скорость». В плотных волнах — 30. Ваши настройки не меняются."
   },
   {
    "text": "640x480: sharp. RIGHT tests 768x480 (experimental, back after 10 s). Applies on the next load.",
@@ -5018,7 +5018,7 @@
   },
   {
    "text": "Experimental. Hard floor shadows on those near you; cutscenes add self-shading. Next load.",
-   "tr": "Эксперимент. Жёсткие тени на полу у ближних персонажей; в роликах ещё и самозатенение. При следующей загрузке."
+   "tr": "Эксперимент. Жёсткие тени на полу у ближних; в роликах — и самозатенение. При следующей загрузке."
   },
   {
    "text": "Explosions reach twice as far.",
@@ -10606,7 +10606,7 @@
   },
   {
    "text": "Pick up to three likes. Squad mates who share one warm to you sooner. A opens the list.",
-   "tr": "Выберите до трёх увлечений. Товарищи с общим увлечением сближаются с вами быстрее. A — открыть список."
+   "tr": "Выберите до трёх увлечений. С общим увлечением товарищи сближаются быстрее. A — список."
   },
   {
    "text": "Pick your side.",
@@ -13199,7 +13199,7 @@
   },
   {
    "text": "Survive at least one wave in OUTPOST FIREFIGHT and your run is kept here.",
-   "tr": "Переживите хотя бы одну волну в АВАНПОСТ: ПЕРЕСТРЕЛКА, и заход останется здесь."
+   "tr": "Переживите хотя бы одну волну в АВАНПОСТ: ПЕРЕСТРЕЛКА, и забег останется здесь."
   },
   {
    "text": "Switch. Now.",
