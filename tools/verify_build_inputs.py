@@ -416,7 +416,7 @@ def rebake_steps(map_name: str, steps) -> list:
     want += chain
     if map_name in FF_TERMINAL_COPIED and ("models" in steps or "bitmaps" in steps):
         want.append("ff-terminal")
-    if skull_model_problem_map(map_name) and any(x in steps for x in ("tags", "models", "bitmaps", "custom-models", "skull-model")):
+    if skull_model_problem_map(map_name) and any(x in steps for x in ("tags", "models", "bitmaps", "custom-models", "skull-model", "anims")):
         want.append("skull-model")   # after the steps that append to / slice models.pak, bitmaps.pak and the tagindex
     return [x for x in dict.fromkeys(want) if x not in IMPOSTOR_STEPS]
 
@@ -430,6 +430,22 @@ def rebake_cmd(map_name: str, steps) -> str:
 
 
 SKULL_MODEL_NAME = "weapons\\ball\\ball"   # tools/assets/skull_model.py MODEL_NAME
+
+
+SKULL_BALL_KEYS = (0xB0000000, 0xD0000000, 0x8F000001)   # tools/assets/skull_model.py BALL_GUN_KEY | tag, BALL_ARMS_KEY | tag, GRAPH_KEY | BALL_FP_ANTR_KEY
+
+
+def ball_fp_present(anims: Path, tag: int) -> bool:
+    """True when anims.pak (DCAP: count, rows of key / offset / size) holds the held skull's three rows (#331); only the index is read."""
+    try:
+        with anims.open("rb") as f:
+            head = f.read(8)
+            count = struct.unpack_from("<I", head, 4)[0] if head[:4] == b"DCAP" and len(head) == 8 else 0
+            table = f.read(12 * count) if count <= 65536 else b""
+    except (OSError, struct.error):
+        return False
+    keys = {struct.unpack_from("<I", table, 12 * i)[0] for i in range(len(table) // 12)}
+    return all(k in keys for k in (SKULL_BALL_KEYS[0] | tag, SKULL_BALL_KEYS[1] | tag, SKULL_BALL_KEYS[2]))
 
 
 def skull_model_problem(built: Path, map_name: str, root: Path = ROOT) -> str:
@@ -450,6 +466,10 @@ def skull_model_problem(built: Path, map_name: str, root: Path = ROOT) -> str:
         tag = rep["model_tag"]
         if "own_bitmap" not in rep:
             return "skull_model.json is from before #214 (the skull wears the floor texture, not its own map)"
+        if "ball_fp" not in rep:
+            return "skull_model.json has no ball_fp (#331: the held skull's oddball arm set in anims.pak)"
+        if not ball_fp_present(built / map_name / "anims.pak", tag):
+            return "anims.pak lacks the ball first person rows (#331: an anims rebake or custom-models rewrote it; skull_model.py puts them back)"
         raw = tagindex.read_bytes()
         count = struct.unpack_from("<I", raw, 4)[0]
         if tag >= count:
