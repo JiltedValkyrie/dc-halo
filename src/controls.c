@@ -580,7 +580,10 @@ void controls_rod_step(controls_rod_t *r, controls_input_t *in, float dt) {
     }
     const float k = 1.0f - shz_expf(-dt * (1.0f / ROD_TAU));
     for (int i = 0; i < 3; i++) r->g[i] += h[i] * k;
-    if (!r->auto_ok && (r->seen_t += dt) >= ROD_AUTO_TIME) { r->auto_ok = 1; for (int i = 0; i < 3; i++) r->auto_rest[i] = r->g[i]; }
+    if (!r->auto_ok) {   /* the automatic level: the rod held STILL for ROD_AUTO_TIME (fuzz 2026-11-14: a level taken mid-swing turned the view for good, until LEVEL ROD) */
+        r->seen_t = shz_mag_sqr3f(h[0], h[1], h[2]) < ROD_STILL * ROD_STILL ? r->seen_t + dt : 0.0f;
+        if (r->seen_t >= ROD_AUTO_TIME) { r->auto_ok = 1; for (int i = 0; i < 3; i++) r->auto_rest[i] = r->g[i]; }
+    }
     const int fire = in->rod_reel > ROD_REEL_FIRE;   /* the value IS the speed, held 100 ms between updates */
     in->rod_fire_pressed = (uint8_t)(fire && !r->fire);
     in->rod_fire = (uint8_t)fire;
@@ -610,7 +613,8 @@ void controls_rod_apply(controls_out_t *co, const controls_input_t *in, const in
         rod_look(co, pitch > 0.0f ? ACT_LOOK_UP : ACT_LOOK_DOWN, rod_rate(pitch));
         rod_look(co, roll > 0.0f ? ACT_LOOK_RIGHT : ACT_LOOK_LEFT, rod_rate(roll));
     }
-    if (co->pressed & (1u << ACT_MELEE)) {   /* the melee button's tap is the grenade: the swing is the melee (its hold stays the light, #292) */
+    if ((co->pressed & (1u << ACT_MELEE)) && !in->have_mouse && !in->have_keyboard) {   /* the melee button's tap is the grenade: the swing is the melee (its hold stays the light, #292).
+        * Only the rod's own (fuzz 2026-11-14: with a mouse or keyboard in, their melee button turned into a grenade too); those have their own grenade binding, so the rod's B stays melee then */
         co->pressed = (co->pressed & ~(1u << ACT_MELEE)) | 1u << ACT_GRENADE;
         co->held |= 1u << ACT_GRENADE;
         co->value[ACT_GRENADE] = 1.0f;

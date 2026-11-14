@@ -79,7 +79,7 @@ typedef struct {
     uint8_t rod_reel;             /* reel speed (rtrig): 0 stopped .. 255 at 360 rpm, updated every 100 ms */
     uint8_t rod_melee, rod_fire, rod_fire_pressed, rod_auto_ok;   /* a flick this frame; the reel turning (and its first frame); rod_auto_rest is set */
     float rod_g[3];               /* the low-passed vector (gravity: the tilt), counts */
-    float rod_auto_rest[3];       /* g 0.5 s after the rod was seen: the level until LEVEL ROD is pressed */
+    float rod_auto_rest[3];       /* g once the rod was held still 0.5 s: the level until LEVEL ROD is pressed */
 } controls_input_t;
 
 typedef struct {
@@ -166,7 +166,8 @@ static inline void controls_rod_filter(controls_input_t *in) {
 #define ROD_FLICK 48.0f          /* high-pass magnitude for a melee (counts, about 4 G), ESTIMATE */
 #define ROD_LOCKOUT 0.3f         /* between two flick melees (s) */
 #define ROD_REEL_FIRE 0x10       /* reel speed that holds fire, about 22 rpm, ESTIMATE */
-#define ROD_AUTO_TIME 0.5f       /* the automatic level after the rod is seen (s) */
+#define ROD_AUTO_TIME 0.5f       /* the automatic level: the rod held still this long (s) */
+#define ROD_STILL 2.75f          /* still = every reading within a quarter G of the tilt (counts), ESTIMATE until her rod's noise is read */
 #define ROD_SIGN_PITCH (-1.0f)   /* look up = -Z tilt (tip up: gravity leaves Y toward -Z); U until her rod */
 #define ROD_SIGN_ROLL 1.0f       /* turn right = +X tilt; U until her rod */
 typedef struct { float g[3], melee_wait, seen_t; int primed, auto_ok, fire; float auto_rest[3]; } controls_rod_t;
