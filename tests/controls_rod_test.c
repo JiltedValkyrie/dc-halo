@@ -49,6 +49,27 @@ int main(void) {
     as_pad(&in, &rod, faces);
     CHECK((in.pad & (1u << PAD_L)) && in.ltrig == 128);
 
+    /* #351 gap: detection by word OR by name (fake devices) */
+    const unsigned ROD = 0x0a0f00ffu, PAD = 0x000f06feu;   /* two made-up capability words */
+    CHECK(controls_rod_detect(ROD, ROD, "", 30));                                  /* the exact word, no name */
+    CHECK(controls_rod_detect(PAD, ROD, "Dreamcast Fishing Controller", 30));     /* another word, the name says rod */
+    CHECK(controls_rod_detect(PAD, ROD, "FISHING CONTROLLER", 30) && controls_rod_detect(PAD, ROD, "tsuri fish rod", 30));   /* any case, anywhere in the name */
+    CHECK(!controls_rod_detect(PAD, ROD, "Dreamcast Controller", 30));             /* neither: a plain pad */
+    CHECK(!controls_rod_detect(PAD, ROD, "Interact Fission", 30) && !controls_rod_detect(PAD, ROD, "", 30) && !controls_rod_detect(PAD, ROD, NULL, 30));
+    /* the name field is 30 bytes and not NUL-terminated: nothing is read past its size */
+    CHECK(controls_rod_name("xxxxxxxxxxxxxxxxxxxxxxxxxxFISH", 30) == 1 && controls_rod_name("xxxxxxxxxxxxxxxxxxxxxxxxxxFISH", 29) == 0);   /* 26..29: cut at 29 bytes, no match */
+    /* the once-per-device log */
+    {
+        controls_padlog_t log; memset(&log, 0, sizeof(log));
+        int a, b;
+        CHECK(controls_padlog_due(&log, &a, ROD) == 1);                            /* first sight */
+        CHECK(controls_padlog_due(&log, &a, ROD) == 0 && controls_padlog_due(&log, &a, ROD) == 0);   /* the same device: silent */
+        CHECK(controls_padlog_due(&log, &b, PAD) == 1);                            /* another device */
+        CHECK(controls_padlog_due(&log, &a, PAD) == 1);                            /* the same pointer, another word: logged */
+        unsigned printed = 3;
+        for (unsigned i = 0; i < 40; i++) printed += (unsigned)controls_padlog_due(&log, (i & 1) ? &a : &b, ROD + i);   /* a device that keeps changing: capped */
+        CHECK(printed == 8);
+    }
     printf("controls_rod_test: ok\n");
     return 0;
 }
