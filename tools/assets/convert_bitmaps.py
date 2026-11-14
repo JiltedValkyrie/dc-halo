@@ -746,6 +746,7 @@ def apply_wear(m, img, wear):
 # far_twin_entry). The gameplay entries are byte for byte what they were. OpenCE keeps the layer on its low geometry at every distance, with the grey mip fade; Dreamcast departure.
 FAR_TWIN_DATA_INDEX = 0xB3   # src/level.c FAR_TWIN_DATA_INDEX (0xB0 hero 512, 0xB1 gallery face original, 0xB2 env probe)
 FAR_TWIN_SHADERS = (chr(92).join(("vehicles", "pelican", "shaders", "hull")),)   # the soso whose base map gets the twin (the far Pelican's hull)
+FAR_TWIN_SIDE = 128   # the twin is 128 px VQ (7,510 B) in every map: the plan Parity passed; the base map's own vehicle budget is 256 px in a30 a50 b30 b40 c10 d40 (23,894 B), the twin followed it until now
 FAR_TWIN_CONTRAST = 1.0   # the detail's deviation from its mean, as the near layer applies it; below 1 softens the far Pelican's mottling (Cortana's look knob)
 FAR_TWINS = {}   # base bitmap tag index -> (detail map tag, su, sv, detail function index: 0 double biased multiply C = 2*C*D, 1 multiply)
 
@@ -1833,6 +1834,8 @@ def convert_tag(m, tag, cc=None, twin=None):
         veh = VEHICLE.get(tag.index) if cat == "default" else None
         if veh:
             limit = min(veh["side"], VEHICLE_SIDE_CAP.get(tag.path.lower(), veh["side"]))
+        if twin is not None:   # #175: the far twin keeps its 128 px whatever the hull base map's budget is
+            limit = min(limit, FAR_TWIN_SIDE)
         if cat is None:
             sub["skipped"] = f"{bd['type']} {bd['format']} {node['usage']}"
             info.setdefault("data", []).append(sub)
