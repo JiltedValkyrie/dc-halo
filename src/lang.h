@@ -80,5 +80,10 @@ size_t lang_free_ram(void);              /* the heap's free bytes (level.c sys_f
  * 2,048 KB free after it, never over a level's B: the pause of a FIREFIGHT level keeps its own), any other mode frees it. Refused: English text, one
  * serial line, not asked again until the pages close. lang_table_close / lang_table_release free it too. Returns 0, or -1 refused. */
 int lang_menu_mode_open(int mode);
+/* #344: the OUTPOST story translated (/cd/lang_<code>_story.bin, tools/assets/outpost_story.py story_bytes_lang; the same image as outpost_story.bin), the whole file in a
+ * malloc'ed buffer the caller frees, 2,048 KB kept free after it. NULL (silent): English in use, no menu table open (its font draws the letters), not on the disc, RAM short;
+ * the caller reads outpost_story.bin. lang_level_text: a scene after hud_init draws the language's letters (lang_level_open's rule): the reader takes the translation only then. */
+void *lang_story_load(size_t *size);
+int lang_level_text(void);
 
 #endif
