@@ -28129,7 +28129,7 @@ static void profile_overlay_draw(void) {
     static int toast_code;
     const uint32_t now = (uint32_t)timer_ms_gettime64();
     if (profile_toast_hold) {   /* #261: released by gameplay that runs (a tick passed since the last frame drawn), not a load, a scene or a pause */
-        if (profile_toast_tick != UINT32_MAX && (uint32_t)gameplay.tick != profile_toast_tick && !cinema_mode && !cinematic_on && !pause_active) profile_toast_hold = 0;
+        if (profile_toast_tick != UINT32_MAX && (uint32_t)gameplay.tick != profile_toast_tick && !cinema_mode && !cinematic_on && !pause_active && gameplay.tick >= 2u) profile_toast_hold = 0;   /* gameplay_init zeroes the tick: a map whose script starts its intro scene after the first drawn frame must not pop the toast under it */
         profile_toast_tick = (uint32_t)gameplay.tick;
     }
     {   /* #134 (her call, b8): the toast shows over a cutscene too, with its fanfare: an unlock made as a scene starts no longer plays the fanfare under a hidden toast */
