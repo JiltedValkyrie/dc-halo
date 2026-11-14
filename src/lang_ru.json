@@ -113,6 +113,10 @@
    "tr": " (все 10 отбиты)"
   },
   {
+   "text": " AND ",
+   "tr": " И"
+  },
+  {
    "text": " ENDLESS",
    "tr": " БЕСКОНЕЧНО"
   },
@@ -479,6 +483,10 @@
   {
    "text": "%s %s. %s. %s. Trust: %s.",
    "tr": "%s %s. %s. %s. Доверие: %s."
+  },
+  {
+   "text": "%s IS NOW %s",
+   "tr": "%s ТЕПЕРЬ: %s"
   },
   {
    "text": "%s Now %d%%.",
@@ -1117,6 +1125,22 @@
    "tr": "Завод Ковенанта: уступы, лифты и водопад."
   },
   {
+   "text": "A DEAD REFINERY. NARROW LANES.",
+   "tr": "МЁРТВЫЙ ЗАВОД. УЗКИЕ ПРОХОДЫ."
+  },
+  {
+   "text": "A DEBT",
+   "tr": "ДОЛГ"
+  },
+  {
+   "text": "A DRY FLAT. NOTHING TO HIDE BEHIND.",
+   "tr": "СУХАЯ РАВНИНА. СПРЯТАТЬСЯ НЕГДЕ."
+  },
+  {
+   "text": "A HOME",
+   "tr": "ДОМ"
+  },
+  {
    "text": "A JOKE",
    "tr": "ШУТКА"
   },
@@ -1125,12 +1149,44 @@
    "tr": "НАД НИМ СТОИТ СТОЛБ СВЕТА, ПОКА ВЫ ЕГО НЕ ВОЗЬМЁТЕ."
   },
   {
+   "text": "A MARS DOME CITY",
+   "tr": "КУПОЛЬНЫЙ ГОРОД НА МАРСЕ"
+  },
+  {
+   "text": "A MENTOR",
+   "tr": "НАСТАВНИК"
+  },
+  {
    "text": "A NAME FOR THE CHANNEL",
    "tr": "ИМЯ ДЛЯ КАНАЛА"
   },
   {
    "text": "A Room with a Door",
    "tr": "Комната с дверью"
+  },
+  {
+   "text": "A SHIP",
+   "tr": "КОРАБЛЬ"
+  },
+  {
+   "text": "A SHIP FAMILY",
+   "tr": "СЕМЕЙНЫЙ КОРАБЛЬ"
+  },
+  {
+   "text": "A SIBLING",
+   "tr": "БРАТ ИЛИ СЕСТРА"
+  },
+  {
+   "text": "A SPARTAN SHARED BY A PLAYER.",
+   "tr": "СПАРТАН ОТ ДРУГОГО ИГРОКА."
+  },
+  {
+   "text": "A SQUAD",
+   "tr": "ОТРЯД"
+  },
+  {
+   "text": "A SURVIVOR OF REACH",
+   "tr": "ИЗ ВЫЖИВШИХ НА ПРЕДЕЛЕ"
   },
   {
    "text": "A baker's fourth child, drafted into the fleet's galley and then into the line when they found he could shoot. He was the cook of a survey team that sat three days in a tree above the swamp yard when the Flood came out, and he gave the detachment his last tin of biscuits before he asked to stay. He brings snacks to every briefing, remembers everyone's tea order and fears an empty larder. He is the one who wrote the platoon's first newsletter, which was entirely recipes.",
@@ -1601,6 +1657,18 @@
    "tr": "ПАТРОНЫ ПОПОЛНЕНЫ"
   },
   {
+   "text": "AN EARTH COAST CITY",
+   "tr": "ПРИБРЕЖНЫЙ ГОРОД НА ЗЕМЛЕ"
+  },
+  {
+   "text": "AN EARTH INLAND TOWN",
+   "tr": "ГОРОДОК В ГЛУБИНКЕ НА ЗЕМЛЕ"
+  },
+  {
+   "text": "AN OUTER COLONY FARM",
+   "tr": "ФЕРМА ВНЕШНЕЙ КОЛОНИИ"
+  },
+  {
    "text": "ANCHOR",
    "tr": "ЯКОРЬ"
   },
@@ -1845,6 +1913,10 @@
    "tr": "Сглаживание выключится при следующей загрузке."
   },
   {
+   "text": "Any service before the Spartan programme.",
+   "tr": "Любая служба до программы «Спартан»."
+  },
+  {
    "text": "Anybody home?",
    "tr": "Есть кто дома?"
   },
@@ -2065,8 +2137,16 @@
    "tr": "СИНИЙ"
   },
   {
+   "text": "BOARD GAMES",
+   "tr": "НАСТОЛЬНЫЕ ИГРЫ"
+  },
+  {
    "text": "BONDED",
    "tr": "СВОЙ"
+  },
+  {
+   "text": "BOOKS",
+   "tr": "КНИГИ"
   },
   {
    "text": "BOT",
@@ -2513,6 +2593,10 @@
    "tr": "ПРОВЕРКА VMU"
   },
   {
+   "text": "CHEERY",
+   "tr": "БОДРЫЙ"
+  },
+  {
    "text": "CHIEF",
    "tr": "ШЕФ"
   },
@@ -2531,6 +2615,10 @@
   {
    "text": "CHOOSE ANOTHER",
    "tr": "ВЫБРАТЬ ДРУГОЙ"
+  },
+  {
+   "text": "CIVILIAN JOB",
+   "tr": "ГРАЖДАНСКАЯ РАБОТА"
   },
   {
    "text": "CLASSIC (STICK MOVES)",
@@ -2617,6 +2705,18 @@
    "tr": "КОНСОЛЬ"
   },
   {
+   "text": "CONTACT: COVENANT REMNANT FORCES.",
+   "tr": "КОНТАКТ: ОСТАТКИ СИЛ КОВЕНАНТА."
+  },
+  {
+   "text": "CONTACT: FLOOD. DO NOT LET THEM CLOSE.",
+   "tr": "КОНТАКТ: ПОТОП. НЕ ПОДПУСКАЙТЕ БЛИЗКО."
+  },
+  {
+   "text": "CONTACT: QUARANTINE. ALL OF THEM.",
+   "tr": "КОНТАКТ: КАРАНТИН. ВСЕ СРАЗУ."
+  },
+  {
    "text": "CONTINUE",
    "tr": "ПРОДОЛЖИТЬ"
   },
@@ -2651,6 +2751,14 @@
   {
    "text": "CONTROLS in the menu changes it later.",
    "tr": "Позже это меняется в меню УПРАВЛЕНИЕ."
+  },
+  {
+   "text": "COOKING",
+   "tr": "КУЛИНАРИЯ"
+  },
+  {
+   "text": "CORPSMAN",
+   "tr": "САНИТАР"
   },
   {
    "text": "CORTANA",
@@ -3413,6 +3521,10 @@
    "tr": "СТАНДАРТ"
   },
   {
+   "text": "DEFINING LOSS",
+   "tr": "ГЛАВНАЯ ПОТЕРЯ"
+  },
+  {
    "text": "DELETE",
    "tr": "СТЕРЕТЬ"
   },
@@ -3445,6 +3557,10 @@
    "tr": "СЛОЖНОСТЬ"
   },
   {
+   "text": "DIG SITE HELD. THE SURVEY IS BACK.",
+   "tr": "РАСКОП УДЕРЖАН. РАЗВЕДКА ВЕРНУЛАСЬ."
+  },
+  {
    "text": "DIGIT",
    "tr": "ЦИФРА"
   },
@@ -3475,6 +3591,14 @@
   {
    "text": "DISTANCE",
    "tr": "ДАЛЬНОСТЬ"
+  },
+  {
+   "text": "DOCK WORKER",
+   "tr": "ДОКЕР"
+  },
+  {
+   "text": "DOGS",
+   "tr": "СОБАКИ"
   },
   {
    "text": "DONE",
@@ -3529,6 +3653,10 @@
    "tr": "ВОДИТЕЛЬ"
   },
   {
+   "text": "DRIVES IF NOBODY",
+   "tr": "ВОДИТ, ЕСЛИ НЕКОМУ"
+  },
+  {
    "text": "DRIVING",
    "tr": "ВОЖДЕНИЕ"
   },
@@ -3539,6 +3667,10 @@
   {
    "text": "DUAL STICK: the second stick looks. Needs a PantherDC or USB4Maple adapter.",
    "tr": "ДВА СТИКА: второй стик — обзор. Нужен адаптер PantherDC или USB4Maple."
+  },
+  {
+   "text": "DUTY",
+   "tr": "ДОЛГ СЛУЖБЫ"
   },
   {
    "text": "Damage and Spin",
@@ -4293,6 +4425,10 @@
    "tr": "ДАЛЬНИЕ ПРЕДМЕТЫ"
   },
   {
+   "text": "FARMHAND",
+   "tr": "БАТРАК"
+  },
+  {
    "text": "FAV WEAPON",
    "tr": "ЛЮБИМОЕ ОРУЖИЕ"
   },
@@ -4311,6 +4447,10 @@
   {
    "text": "FEMALE",
    "tr": "ЖЕНСКИЙ"
+  },
+  {
+   "text": "FIELD HELD. THE OUTPOST HAS A FLOOR.",
+   "tr": "ПОЛЕ УДЕРЖАНО. У АВАНПОСТА ЕСТЬ ПОЛ."
   },
   {
    "text": "FIELD OF VIEW",
@@ -4403,6 +4543,10 @@
   {
    "text": "FOLLOW ME",
    "tr": "ЗА МНОЙ"
+  },
+  {
+   "text": "FORERUNNER",
+   "tr": "ПРЕДТЕЧИ"
   },
   {
    "text": "FORWARD OUTPOST",
@@ -4861,6 +5005,10 @@
    "tr": "ПОЛ"
   },
   {
+   "text": "GENTLE",
+   "tr": "МЯГКИЙ"
+  },
+  {
    "text": "GET READY",
    "tr": "ПРИГОТОВЬТЕСЬ"
   },
@@ -5181,6 +5329,10 @@
    "tr": "ЛОГОТИП HALO"
   },
   {
+   "text": "HAULER",
+   "tr": "ПЕРЕВОЗЧИК"
+  },
+  {
    "text": "HEAD-TO-HEAD (IP)",
    "tr": "ОДИН НА ОДИН (IP)"
   },
@@ -5267,6 +5419,10 @@
   {
    "text": "HOLD START: CHAT WHEEL   (A QUICK TAP: MENU)",
    "tr": "ДЕРЖАТЬ START: КОЛЕСО ЧАТА   (КОРОТКО: МЕНЮ)"
+  },
+  {
+   "text": "HOLD THE FIELD FOR TEN WAVES.",
+   "tr": "УДЕРЖИТЕ ПОЛЕ ДЕСЯТЬ ВОЛН."
   },
   {
    "text": "HOME",
@@ -5803,6 +5959,14 @@
   {
    "text": "Hurts. Come get me.",
    "tr": "Больно. Заберите меня."
+  },
+  {
+   "text": "I HEARD THE STORY",
+   "tr": "МНЕ РАССКАЗАЛИ ИСТОРИЮ"
+  },
+  {
+   "text": "I SERVED BESIDE THE CHIEF",
+   "tr": "СЛУЖБА РЯДОМ С ШЕФОМ"
   },
   {
    "text": "I Would Have Been Your Daddy...",
@@ -6441,6 +6605,10 @@
    "tr": "УБИЙСТВА"
   },
   {
+   "text": "KILN SAYS MIND THE PILLARS.",
+   "tr": "KILN ГОВОРИТ: ОСТОРОЖНО, КОЛОННЫ."
+  },
+  {
    "text": "KIN",
    "tr": "РОДНЯ"
   },
@@ -6525,8 +6693,16 @@
    "tr": "ЯЗЫК"
   },
   {
+   "text": "LAST HOLD SECURED. THE SITE IS OURS.",
+   "tr": "ПОСЛЕДНИЙ РУБЕЖ ВЗЯТ. МЕСТО НАШЕ."
+  },
+  {
    "text": "LAST LEVEL",
    "tr": "ПОСЛЕДНИЙ УРОВЕНЬ"
+  },
+  {
+   "text": "LAST LINE. LOW GRAVITY, HIGH NOISE.",
+   "tr": "ПОСЛЕДНИЙ РУБЕЖ. НИЗКАЯ ГРАВИТАЦИЯ, ШУМ."
   },
   {
    "text": "LAST MISSION",
@@ -6613,8 +6789,16 @@
    "tr": "СВЕТОВОЙ МОСТ"
   },
   {
+   "text": "LIGHTS BACK ON. NOBODY LEFT BEHIND.",
+   "tr": "СВЕТ ВЕРНУЛСЯ. НИКТО НЕ БРОШЕН."
+  },
+  {
    "text": "LIKE...?",
    "tr": "НРАВИТСЯ...?"
+  },
+  {
+   "text": "LIKES ",
+   "tr": "ЛЮБИТ"
   },
   {
    "text": "LIMIT",
@@ -6649,6 +6833,14 @@
    "tr": "ВХОД НЕ УДАЛСЯ"
   },
   {
+   "text": "LOGISTICS",
+   "tr": "ЛОГИСТИКА"
+  },
+  {
+   "text": "LONG SIGHT LINES. MAKE THEM COUNT.",
+   "tr": "ДЛИННЫЕ ЛИНИИ ОБЗОРА. ИСПОЛЬЗУЙТЕ ИХ."
+  },
+  {
    "text": "LOOK DOWN",
    "tr": "ВЗГЛЯД ВНИЗ"
   },
@@ -6679,6 +6871,14 @@
   {
    "text": "LOOTED +%u",
    "tr": "ТРОФЕИ +%u"
+  },
+  {
+   "text": "LOUD",
+   "tr": "ГРОМКИЙ"
+  },
+  {
+   "text": "LOVES TO DRIVE",
+   "tr": "ЛЮБИТ ВОДИТЬ"
   },
   {
    "text": "LOW CAIRN",
@@ -6933,6 +7133,10 @@
    "tr": "МОРПЕХ М МАРКУС"
   },
   {
+   "text": "MARINE RIFLEMAN",
+   "tr": "СТРЕЛОК МОРПЕХОВ"
+  },
+  {
    "text": "MARKSMAN",
    "tr": "СТРЕЛОК-СНАЙПЕР"
   },
@@ -6957,12 +7161,20 @@
    "tr": "ХАОС!"
   },
   {
+   "text": "MECHANICS",
+   "tr": "МЕХАНИКА"
+  },
+  {
    "text": "MED BAY",
    "tr": "МЕДОТСЕК"
   },
   {
    "text": "MEDIC",
    "tr": "МЕДИК"
+  },
+  {
+   "text": "MEDIC'S AIDE",
+   "tr": "САНИТАР-ПОМОЩНИК"
   },
   {
    "text": "MELEE",
@@ -7349,6 +7561,10 @@
    "tr": "ТЁЗКА"
   },
   {
+   "text": "NAVY HULL TECH",
+   "tr": "ТЕХНИК КОРПУСА ФЛОТА"
+  },
+  {
    "text": "NEEDLER",
    "tr": "ИГОЛЬНИК"
   },
@@ -7437,6 +7653,10 @@
    "tr": "НЕТ КЛАВИАТУРЫ В ПОРТАХ A B C D"
   },
   {
+   "text": "NO LINES ON THIS DISC.",
+   "tr": "НА ЭТОМ ДИСКЕ НЕТ РЕПЛИК."
+  },
+  {
    "text": "NO MORE THIS RUN",
    "tr": "БОЛЬШЕ НЕТ В ЭТОМ ЗАБЕГЕ"
   },
@@ -7459,6 +7679,14 @@
   {
    "text": "NO VMU",
    "tr": "НЕТ VMU"
+  },
+  {
+   "text": "NOBODY",
+   "tr": "НИКТО"
+  },
+  {
+   "text": "NOBODY LEAVES.",
+   "tr": "НИКТО НЕ УХОДИТ."
   },
   {
    "text": "NONE",
@@ -7523,6 +7751,10 @@
   {
    "text": "NOTE",
    "tr": "ЗАМЕТКА"
+  },
+  {
+   "text": "NOTHING IN PARTICULAR",
+   "tr": "НИЧЕГО ОСОБЕННОГО"
   },
   {
    "text": "NOTHING NEW",
@@ -7989,6 +8221,14 @@
    "tr": "ОК"
   },
   {
+   "text": "OLD SHIPYARD, NEW ENEMY.",
+   "tr": "СТАРАЯ ВЕРФЬ, НОВЫЙ ВРАГ."
+  },
+  {
+   "text": "OLD WAR STORIES",
+   "tr": "СТАРЫЕ ВОЕННЫЕ БАЙКИ"
+  },
+  {
    "text": "ON",
    "tr": "ВКЛ"
   },
@@ -8007,6 +8247,14 @@
   {
    "text": "ONE IS OUT ALREADY",
    "tr": "ОДНА УЖЕ ВЫЕХАЛА"
+  },
+  {
+   "text": "ONE MORE BEFORE THE END.",
+   "tr": "ЕЩЁ ОДИН ПЕРЕД КОНЦОМ."
+  },
+  {
+   "text": "ONE OF THE RING'S SURVIVORS",
+   "tr": "ИЗ ВЫЖИВШИХ НА КОЛЬЦЕ"
   },
   {
    "text": "ONE VEHICLE MORE",
@@ -8051,6 +8299,10 @@
   {
    "text": "OUTPOST",
    "tr": "АВАНПОСТ"
+  },
+  {
+   "text": "OUTPOST CALLING. DROP ZONE IS HOT.",
+   "tr": "АВАНПОСТ ВЫЗЫВАЕТ. ВЫСАДКА ПОД ОГНЁМ."
   },
   {
    "text": "OUTPOST FIREFIGHT",
@@ -8531,6 +8783,14 @@
   {
    "text": "PICK: RIFLE OR PLASMA RIFLE",
    "tr": "ВЫБОР: ВИНТОВКА ИЛИ ПЛАЗМЕННАЯ"
+  },
+  {
+   "text": "PILOT",
+   "tr": "ПИЛОТ"
+  },
+  {
+   "text": "PILOT'S APPRENTICE",
+   "tr": "УЧЕНИК ПИЛОТА"
   },
   {
    "text": "PINK",
@@ -9109,6 +9369,10 @@
    "tr": "ТИХИЙ"
   },
   {
+   "text": "QUILL WALKED THIS GROUND BEFORE.",
+   "tr": "QUILL УЖЕ ХОДИЛА ПО ЭТОЙ ЗЕМЛЕ."
+  },
+  {
    "text": "QUIT MATCH",
    "tr": "ВЫЙТИ ИЗ МАТЧА"
   },
@@ -9198,12 +9462,20 @@
    "tr": "КРАСНЫЙ"
   },
   {
+   "text": "REEF KNOWS WHERE EVERY BEAM IS.",
+   "tr": "REEF ЗНАЕТ, ГДЕ КАЖДАЯ БАЛКА."
+  },
+  {
    "text": "REFLECTION DISTANCE",
    "tr": "ДАЛЬНОСТЬ ОТРАЖЕНИЙ"
   },
   {
    "text": "REFRESH",
    "tr": "ОБНОВИТЬ"
+  },
+  {
+   "text": "REFUSES TO DRIVE",
+   "tr": "ОТКАЗЫВАЕТСЯ ВОДИТЬ"
   },
   {
    "text": "RELATIONSHIP",
@@ -9286,6 +9558,10 @@
    "tr": "НАЗАД НА КОРАБЛЬ"
   },
   {
+   "text": "REVENGE",
+   "tr": "МЕСТЬ"
+  },
+  {
    "text": "REVIVE IN 5 SECONDS",
    "tr": "ПОДЪЁМ ЗА 5 СЕКУНД"
   },
@@ -9334,6 +9610,10 @@
    "tr": "ПОД КОЛЁСА +%u"
   },
   {
+   "text": "ROCK FIELD BY THE OLD DIG SITE.",
+   "tr": "КАМЕНИСТОЕ ПОЛЕ У СТАРОГО РАСКОПА."
+  },
+  {
    "text": "ROCKET LAUNCHER",
    "tr": "РАКЕТОМЁТ"
   },
@@ -9348,6 +9628,10 @@
   {
    "text": "ROCKFORT (LOW)",
    "tr": "ROCKFORT (НИЗКО)"
+  },
+  {
+   "text": "ROLE: ",
+   "tr": "РОЛЬ:"
   },
   {
    "text": "ROMANCE FLAVOUR",
@@ -9388,6 +9672,10 @@
   {
    "text": "RUNNER",
    "tr": "БЕГУН"
+  },
+  {
+   "text": "RUNNING",
+   "tr": "БЕГ"
   },
   {
    "text": "Race",
@@ -9814,6 +10102,10 @@
    "tr": "ЛИСТАТЬ"
   },
   {
+   "text": "SEA",
+   "tr": "МОРЕ"
+  },
+  {
    "text": "SEAT",
    "tr": "В КОМАНДУ"
   },
@@ -9848,6 +10140,10 @@
   {
    "text": "SENTINEL",
    "tr": "СТРАЖ"
+  },
+  {
+   "text": "SERVICE BEFORE",
+   "tr": "ПРЕЖНЯЯ СЛУЖБА"
   },
   {
    "text": "SET UP",
@@ -9916,6 +10212,10 @@
   {
    "text": "SHOTGUN",
    "tr": "ДРОБОВИК"
+  },
+  {
+   "text": "SHOTGUNS",
+   "tr": "ДРОБОВИКИ"
   },
   {
    "text": "SHUTTLE BAY",
@@ -9990,6 +10290,10 @@
    "tr": "СНАЙПЕРСКАЯ ВИНТОВКА"
   },
   {
+   "text": "SNIPING",
+   "tr": "СНАЙПИНГ"
+  },
+  {
    "text": "SNOWFIELD DROP",
    "tr": "ВЫСАДКА НА СНЕГ"
   },
@@ -10030,6 +10334,10 @@
    "tr": "ОТРЯД ПОЛОН"
   },
   {
+   "text": "STARS",
+   "tr": "ЗВЁЗДЫ"
+  },
+  {
    "text": "START",
    "tr": "START"
   },
@@ -10052,6 +10360,10 @@
   {
    "text": "STAY CONNECTED",
    "tr": "ОСТАВАТЬСЯ В СЕТИ"
+  },
+  {
+   "text": "STEADY",
+   "tr": "НЕВОЗМУТИМЫЙ"
   },
   {
    "text": "STICK",
@@ -10882,6 +11194,10 @@
    "tr": "ЦЕЛЕЙ СБИТО  %u"
   },
   {
+   "text": "TEACHER",
+   "tr": "УЧИТЕЛЬ"
+  },
+  {
    "text": "TEAL",
    "tr": "БИРЮЗА"
   },
@@ -10950,6 +11266,10 @@
    "tr": "ПАДЕНИЕ"
   },
   {
+   "text": "THE FLAT IS QUIET. SURVEY MOVES IN.",
+   "tr": "НА РАВНИНЕ ТИХО. РАЗВЕДКА ЗАХОДИТ."
+  },
+  {
    "text": "THE GAME GOES ON: YOU CAN BE HIT",
    "tr": "ИГРА ИДЁТ: ВАС МОГУТ РАНИТЬ"
   },
@@ -10968,6 +11288,10 @@
   {
    "text": "THE INDEX",
    "tr": "ИНДЕКС"
+  },
+  {
+   "text": "THE LAMPS ARE OUT.",
+   "tr": "ЛАМПЫ ПОГАСЛИ."
   },
   {
    "text": "THE LAST RUN",
@@ -11018,6 +11342,10 @@
    "tr": "НОВОБРАНЕЦ"
   },
   {
+   "text": "THE OLD SIM CORE IS BACK ONLINE.",
+   "tr": "СТАРОЕ ЯДРО СИМУЛЯТОРА СНОВА В СЕТИ."
+  },
+  {
    "text": "THE PEACE IS NOT QUIET",
    "tr": "МИР БЕЗ ТИШИНЫ"
   },
@@ -11036,6 +11364,10 @@
   {
    "text": "THE RANGE AI REPORTS:",
    "tr": "ИИ СТРЕЛЬБИЩА СООБЩАЕТ:"
+  },
+  {
+   "text": "THE RING IS OURS. KILN IS SMILING.",
+   "tr": "КОЛЬЦО НАШЕ. KILN УЛЫБАЕТСЯ."
   },
   {
    "text": "THE RUBBLE",
@@ -11086,6 +11418,14 @@
    "tr": "ТЕМА"
   },
   {
+   "text": "THEY KEEP COMING. SO DO WE.",
+   "tr": "ОНИ ИДУТ. МЫ ТОЖЕ."
+  },
+  {
+   "text": "THEY STOPPED COMING. FOR NOW.",
+   "tr": "ОНИ ПЕРЕСТАЛИ ИДТИ. ПОКА."
+  },
+  {
    "text": "THIS LEVEL",
    "tr": "ЭТОТ УРОВЕНЬ"
   },
@@ -11104,6 +11444,10 @@
   {
    "text": "TO",
    "tr": "СТАЛО"
+  },
+  {
+   "text": "TO PROTECT SOMEONE",
+   "tr": "ЗАЩИТИТЬ КОГО-ТО"
   },
   {
    "text": "TOP ARMOUR",
@@ -11128,6 +11472,10 @@
   {
    "text": "TRY AGAIN",
    "tr": "ЕЩЁ РАЗ"
+  },
+  {
+   "text": "TURRETS",
+   "tr": "ТУРЕЛИ"
   },
   {
    "text": "TV FILTER",
@@ -11740,6 +12088,10 @@
   {
    "text": "The story, contract by contract.",
    "tr": "История, контракт за контрактом."
+  },
+  {
+   "text": "The thing the war cost you. Your squad will remember it.",
+   "tr": "Что вам стоила война. Отряд это запомнит."
   },
   {
    "text": "The trained go at the front.",
@@ -12414,6 +12766,10 @@
    "tr": "ВАРТХОГ НА ПОДХОДЕ"
   },
   {
+   "text": "WATCH YOUR SIX AND YOUR BATTERY.",
+   "tr": "СЛЕДИТЕ ЗА ТЫЛОМ И ЗА БАТАРЕЕЙ."
+  },
+  {
    "text": "WATER RIPPLES",
    "tr": "РЯБЬ НА ВОДЕ"
   },
@@ -12466,6 +12822,18 @@
    "tr": "ОРУЖИЕ"
   },
   {
+   "text": "WEARS MARK V ARMOUR.",
+   "tr": "БРОНЯ MARK V."
+  },
+  {
+   "text": "WEARS MARK VI ARMOUR.",
+   "tr": "БРОНЯ MARK VI."
+  },
+  {
+   "text": "WEARS VOLUNTEER GEAR.",
+   "tr": "СНАРЯЖЕНИЕ ДОБРОВОЛЬЦА."
+  },
+  {
    "text": "WHAT COMES NEXT",
    "tr": "ЧТО ДАЛЬШЕ"
   },
@@ -12510,8 +12878,16 @@
    "tr": "КТО МОЖЕТ ПОЙТИ"
   },
   {
+   "text": "WHY I JOINED",
+   "tr": "ПОЧЕМУ Я ЗДЕСЬ"
+  },
+  {
    "text": "WHY JOIN",
    "tr": "ПОЧЕМУ ВСТУПИЛ"
+  },
+  {
+   "text": "WIRED",
+   "tr": "ВЗВИНЧЕННЫЙ"
   },
   {
    "text": "WITH BALL",
@@ -12750,6 +13126,10 @@
    "tr": "Что показывают датчик движения и экран."
   },
   {
+   "text": "What you did before the program took adult volunteers.",
+   "tr": "Чем вы занимались до того, как программа стала брать взрослых."
+  },
+  {
    "text": "What you have earned.",
    "tr": "Что вы заработали."
   },
@@ -12780,6 +13160,10 @@
   {
    "text": "When the Maw was sealed, the platform's crew-training core finished its last module. The program office had sent a sealed packet of the Navy's records of the Chief's engagements, and the range AI rebuilt a fireteam member from them: where he stood, when he moved, what he picked up. It is a record, not the man. The Chief is missing, and the simulation does not pretend otherwise. It speaks to nobody and is switched off when the run ends.",
    "tr": "Когда «Пасть» запечатали, учебное ядро платформы завершило последний модуль. Управление программы прислало запечатанный пакет с записями флота о боях шефа, и ИИ стрельбища воссоздал по ним бойца огневой группы: где он стоял, когда двигался, что подбирал. Это запись, а не человек. Шеф пропал без вести, и симуляция не делает вид, что это не так. Она ни с кем не говорит и отключается, когда забег заканчивается."
+  },
+  {
+   "text": "Where you grew up. Your squad will ask.",
+   "tr": "Где вы выросли. Отряд спросит."
   },
   {
    "text": "Whew! That was close!",
@@ -12832,6 +13216,10 @@
   {
    "text": "Why are they always squishy?",
    "tr": "Почему они всегда такие мягкие?"
+  },
+  {
+   "text": "Why you put your name down.",
+   "tr": "Почему вы записались."
   },
   {
    "text": "Win a Capture the Flag match.",
@@ -12932,6 +13320,10 @@
   {
    "text": "XTREME uses 320x240. Saves, then goes to the main menu. RESUME plays at 320x240.",
    "tr": "XTREME работает в 320x240. Игра сохранится и выйдет в главное меню. ПРОДОЛЖИТЬ — уже в 320x240."
+  },
+  {
+   "text": "YARD SECURED. ROOM FOR A REAL BASE.",
+   "tr": "ВЕРФЬ ВЗЯТА. МЕСТО ДЛЯ НАСТОЯЩЕЙ БАЗЫ."
   },
   {
    "text": "YELLOW",
@@ -13318,12 +13710,24 @@
    "tr": "возвращаются. Обычно»."
   },
   {
+   "text": "barricade",
+   "tr": "баррикада"
+  },
+  {
    "text": "black",
    "tr": "чёрный"
   },
   {
+   "text": "boulder",
+   "tr": "валун"
+  },
+  {
    "text": "bulkhead. Someone hangs a flag",
    "tr": "переборке. Кто-то вешает флаг"
+  },
+  {
+   "text": "bush",
+   "tr": "куст"
   },
   {
    "text": "came from. What you did. What",
@@ -13352,6 +13756,10 @@
   {
    "text": "commander",
    "tr": "командир"
+  },
+  {
+   "text": "computer",
+   "tr": "компьютер"
   },
   {
    "text": "counted, watched and held.",
@@ -13410,8 +13818,16 @@
    "tr": "полноспектральное зрение"
   },
   {
+   "text": "generator",
+   "tr": "генератор"
+  },
+  {
    "text": "grunt",
    "tr": "грант"
+  },
+  {
+   "text": "gun rack",
+   "tr": "оружейная стойка"
   },
   {
    "text": "gun turret",
@@ -13586,6 +14002,10 @@
    "tr": "ремеслу другого. Таков план."
   },
   {
+   "text": "oxy tank",
+   "tr": "кислородный баллон"
+  },
+  {
    "text": "pick up",
    "tr": "подобрать"
   },
@@ -13628,6 +14048,10 @@
   {
    "text": "right trigger",
    "tr": "правый курок"
+  },
+  {
+   "text": "rock",
+   "tr": "камень"
   },
   {
    "text": "rocket launcher",
@@ -13696,6 +14120,10 @@
   {
    "text": "still circles the gas giant",
    "tr": "всё ещё кружат у газового гиганта"
+  },
+  {
+   "text": "stump",
+   "tr": "пень"
   },
   {
    "text": "survived too. Sentinels, silver",
@@ -13794,6 +14222,14 @@
    "tr": "в космос. Трафарет на раме:"
   },
   {
+   "text": "tree",
+   "tr": "дерево"
+  },
+  {
+   "text": "trunk",
+   "tr": "ствол"
+  },
+  {
    "text": "unarmed",
    "tr": "без оружия"
   },
@@ -13808,6 +14244,10 @@
   {
    "text": "update less often",
    "tr": "обновляется реже"
+  },
+  {
+   "text": "uplink",
+   "tr": "передатчик"
   },
   {
    "text": "us, then. Good.\"",
