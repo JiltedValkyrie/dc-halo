@@ -6731,6 +6731,7 @@ static model_t *armsmodel;   /* first-person hands, animated by the pistol's gra
 #define FP_KINDS WPN_TYPES      /* first-person rigs loaded: every kind the map's weapons.bin lists with a first person model */
 #define MODEL_EXTRA (2 * FP_KINDS)   /* first-person weapons and their separately mapped hands */
 static model_t *gun_models[WPN_TYPES], *hand_models[WPN_TYPES];
+static model_t *ball_gun, *ball_hands;   /* #331: the held skull's first-person pair over weapons\ball\fp (skull_ball_load), NULL: the grip path of #39 */
 _Static_assert(WPN_TYPES == GP_WEAPON_KINDS, "gameplay pickups are indexed by weapon kind");
 /* weapons.bin (v4) lists all eight kinds; the player plays them all since W7 (inventory, projectile pool, first-person rigs:
  * docs/archive/feature/WEAPONS_SPEC.md W2-W7). Actors carry all eight (hitscan data). */
@@ -7333,7 +7334,7 @@ static void unload_models(void) {
     fp_arms_detail = 0;
     lod_pressure = lod_calm_frames = 0; viewmodel = armsmodel = NULL; model_count = placement_count = 0; player_foot_placement = -1;
     frame_far_level_reset();
-    memset(gun_models,0,sizeof(gun_models)); memset(hand_models,0,sizeof(hand_models));
+    memset(gun_models,0,sizeof(gun_models)); memset(hand_models,0,sizeof(hand_models)); ball_gun = ball_hands = NULL;
     for(unsigned k=0;k<WPN_TYPES;k++) held_models[k]=-1;
     held_extra_count=0;
     grenade_models[0]=grenade_models[1]=-1;
@@ -10835,6 +10836,33 @@ static void firefight_props_sync(void) {
  * A synthesised row here (the FIREFIGHT ring, the BUY TERMINAL) has no halo: its trailing 16 bytes are zeroed, which
  * placement_halo_unpack reads as "no halo" (brightness 0), the same as an old .pl file that predates this field. */
 #define PL_ROW_BYTES 48
+/* #331 (Junior's bake 04cd92ea, tools/assets/skull_model.py): OpenCE's weapons\ball\ball readies its own first-person graph weapons\ball\fp (ready, idle, moving, melee). anims.pak of a map with a
+ * skull place has it: BALL_GUN_KEY | the skull model's tag maps the skull's one node onto the graph's `frame skull`, BALL_ARMS_KEY | it the hands. Two slots after the first-person models: copies sharing
+ * the skull's and the hands' meshes (as load_viewmodel copies the hands), each a rig over the one graph (13.8 KB). Kept across a kept BSP switch with the guns (keep_build_set). No row (a map baked
+ * before it), no slot, no rig: NULL, the skull rides the readied gun's grip as before (#39). */
+#define BALL_GUN_KEY 0xB0000000u
+#define BALL_ARMS_KEY 0xD0000000u
+static model_t *skull_ball_copy(const model_t *src, uint32_t key) {
+    model_t *c = model_slot_next();
+    if (!c) return NULL;
+    *c = *src;
+    c->shared_mesh = 1; c->rig = NULL; c->graph = NULL; c->card = NULL; c->card_mem = 0; c->motion_cards = NULL; c->cinema_rig = NULL; c->cinema_blob = NULL; c->proxy_row = NULL;
+    load_anims(c, key);
+    if (!c->rig) { model_slot_failed(c); return NULL; }   /* shared_mesh: free_model frees the rig only */
+    model_slot_taken(c);
+    return c;
+}
+static void skull_ball_load(void) {
+    if (ball_gun || skull_art_tag == UINT32_MAX || cinema_mode) return;
+    const model_t *skull = NULL, *hands = NULL;
+    for (uint32_t j = 0; j < model_count && !skull; j++) if (models[j].tag == skull_art_tag && !models[j].shared_mesh && models[j].data) skull = &models[j];
+    for (unsigned w = 0; w < FP_KINDS && !hands; w++) if (hand_models[w] && hand_models[w]->rig) hands = hand_models[w];
+    model_t *g = skull && hands ? skull_ball_copy(skull, BALL_GUN_KEY | skull_art_tag) : NULL;
+    model_t *h = g ? skull_ball_copy(hands, BALL_ARMS_KEY | skull_art_tag) : NULL;
+    if (g && !h) model_slot_failed(g);
+    if (h) { ball_gun = g; ball_hands = h; }
+    printf("SKULL fp: %s\n", h ? "the ball's arm set" : !skull || !hands ? "no skull or hands model: the grip" : "no ball rows in anims.pak: the grip");
+}
 static int ff_pak_has(const uint32_t *table, uint32_t mcount, uint32_t tag) {
     if (tag == WPN_NONE || tag == UINT32_MAX) return 0;
     for (uint32_t k = 0; k < mcount; k++) if (table[k * 3] == tag) return 1;
@@ -11146,7 +11174,7 @@ static int load_models(const char *name) {
             goto done;
         mcount = pak_head[1];
         tier_pak_open();   /* latches OBJECT DETAIL's tier for the level (model_row) */
-        model_capacity = mcount + MODEL_EXTRA + (firefight_mode ? FFA_BOTS : 0);   /* FIREFIGHT: room for the bots' bodies (ff_bodies_load) */
+        model_capacity = mcount + MODEL_EXTRA + (firefight_mode ? FFA_BOTS : 0) + (skull_art_wanted() ? 2u : 0u);   /* FIREFIGHT: room for the bots' bodies (ff_bodies_load); #331: the held skull's pair (skull_ball_load), only where a skull can be held */
         table = malloc((size_t)mcount * 12 + 4);
         models = calloc(model_capacity, sizeof(model_t));
         if (!table || !models || !loading_read(pakf, 8, table, mcount * 12)) goto fail;
@@ -11438,6 +11466,7 @@ static int load_models(const char *name) {
      * the next shot while the music is already playing. */
     campaign_body_placeholder_free();   /* the body's hole goes back BEFORE the first person rigs load (F68: our own 1 MiB hole was still held when load_viewmodel ran and starved the rigs; the body, an addition, degrades first) */
     if (!cinema_mode && !((resident_reload || bsp_switch_keep) && gun_models[0])) load_viewmodel(pakf, table, mcount);   /* a resident reload keeps the first person guns and hands (load_viewmodel always loads new copies) */
+    skull_ball_load();   /* #331: after the hands (a kept load keeps the pair) */
     ram_step_row(RAM_STEP_FP_RIGS);
     if (campaign_mode && !cinema_mode && player_body < 0) player_body_load(pakf, table, mcount);   /* M4: after the first person rigs, which need their slots first */
     ram_step_row(RAM_STEP_PLAYER_BODY);
@@ -19649,18 +19678,22 @@ static void resolve_card_requests(void) {
  * and the Chief's hands, both models over that one graph. */
 static fp_weapon_t fp;
 static int fp_ready;                          /* the weapon and its graph are there */
+static uint8_t fp_ball;                       /* #331: fp plays the ball's graph (viewmodel = ball_gun) */
 static anim_mat_t fp_world[ANIM_MAX_NODES];   /* graph matrices of this frame, camera space (x forward, y left, z up) */
 static float throttle_forward, throttle_left;
 static int airborne;
 
 static float fp_prev_reload;
+/* #331: a held skull readies the ball (OpenCE weapons\ball\ball, flags 216 "must be readied"): its pair, not the gun's */
+static inline int skull_ball_view(void) { return skull_held && skull_world_ok() && skull_art_model >= 0 && ball_gun && ball_hands; }
 static void viewmodel_init(void) {
     fp_prev_reload = 0.0f;
-    viewmodel=gun_models[weapon.kind];armsmodel=hand_models[weapon.kind];
+    fp_ball = (uint8_t)skull_ball_view();
+    viewmodel = fp_ball ? ball_gun : gun_models[weapon.kind]; armsmodel = fp_ball ? ball_hands : hand_models[weapon.kind];
     fp_ready = viewmodel && viewmodel->graph && viewmodel->rig;
     if (fp_ready) {
         fp_init(&fp, &viewmodel->graph->set);
-        fp_set_overheated(&fp, weapon.overheated);
+        if (!fp_ball) fp_set_overheated(&fp, weapon.overheated);
         fp_message(&fp, FP_MSG_READY);
     }
 }
@@ -19668,7 +19701,17 @@ static void viewmodel_init(void) {
 /* fp_prev_reload (above): weapon.reload_t of the last frame; a chained shotgun reload is told from a new one by it */
 static uint8_t fp_shotgun_empty;   /* the shotgun's reload began on an empty magazine: it ends with the pump (exit empty) */
 static void viewmodel_update(float dt, int ev, int mag_before, int drew) {
+    if (skull_ball_view() != fp_ball) viewmodel_init();   /* #331: taken, dropped, a revert, the model bound on the first frame: the pair or the gun, with its ready clip */
     int reloading = weapon.reload_t > 0.0f;
+    if (fp_ready && fp_ball) {   /* #331: the ball's clips only (ready, idle, the moving overlay, melee from the swing); it fires, reloads and overheats nothing (SKULL_NO_FIRE), no gun sound */
+        fp_prev_reload = weapon.reload_t;
+        if (drew) fp_message(&fp, FP_MSG_READY);
+        fp_update(&fp, dt, throttle_forward, throttle_left, airborne, yaw, pitch);
+        anim_mat_t root;
+        anim_mat_identity(&root);
+        fp_build(&fp, 0, &root, fp_world);
+        return;
+    }
     if (!fp_ready) {
         fp_prev_reload = weapon.reload_t;
         return;
@@ -19745,7 +19788,8 @@ static int weapon_effect_position(const char *name, float out[3]) {
 }
 static int fp_skin_ready;
 /* F-SKULL-HELD-FIX (#39, Lead GO 2026-11-06; no ball bake, no new clips): the held skull rides the weapon's grip in the posed first-person rig, the gun's `primary trigger` marker (where the
- * right hand's finger is in every fp clip, melee included), else the gun's root node. Camera space out (x forward, y left, z up); 0: no rig. */
+ * right hand's finger is in every fp clip, melee included), else the gun's root node. #331: with the ball's pair the viewmodel is ball_gun, one node with no marker: its root node is the
+ * graph's `frame skull`, where the ball's clips hold it. Camera space out (x forward, y left, z up); 0: no rig. */
 static int skull_hand_grip(float local[3]) {
     if (!viewmodel || !fp_ready || !viewmodel->rig) return 0;
     unsigned node;
@@ -26313,7 +26357,7 @@ static void draw_weapon_effects(void) {
     f.grenades_total = campaign_mode ? gameplay.player.grenades + gameplay.player.plasma_grenades : 0;
     f.grenade_hidden = f.weapon_kind < 0 || (player_vehicle >= 0 && !player_seat_fire) || f.reloading ||
                        (weapon_def((unsigned)f.weapon_kind)->flags & WPN_FLAG_PREVENTS_GRENADES);   /* hud_weapon.c:584 + weapons.c:810: no weapon, the sword, a reload, a driver / gunner seat */
-    if (skull_hand_view() && player_vehicle < 0 && !f.reloading) f.grenade_hidden = 0;   /* the skull in hand: grenades still throw (her order), their count shows */
+    if (skull_hand_view() && player_vehicle < 0 && !f.reloading) f.grenade_hidden = 0;   /* the skull in hand: the grenade count still shows (#331: the ball blocks the throw, SKULL_NO_FIRE at ACT_GRENADE, OpenCE weapons\ball\ball flags 216) */
 #if DCE_MULTIPLAYER
     if (mp_level_ball_hand() >= 0) { f.weapon_kind = -1; f.grenade_hidden = 1; }   /* #214: the ball in hand: its hud interface is null (no ammo, no reticle) and it throws no grenade */
 #endif
@@ -36560,7 +36604,7 @@ static void player_hand_muzzle(float out[3]) {
 /* #195 probe (PARITYTEST only, 0 B in release): the first shot of each weapon kind a level, the first-person gun's markers posed this frame in camera space (x forward, y left,
  * z up, wu) and on screen (px from the centre, +x right, +y down), and the flash origin (player_hand_muzzle's fixed 0.5 / -0.10 / -0.06), so the boot names the barrel marker. */
 static void fp_marker_probe(void) {
-    if (!serial_verbose || ff_tp_active() || !viewmodel || !fp_ready || !viewmodel->rig || weapon.kind >= 32u || (fp_probe_kinds >> weapon.kind & 1u)) return;
+    if (!serial_verbose || ff_tp_active() || !viewmodel || !fp_ready || fp_ball || !viewmodel->rig || weapon.kind >= 32u || (fp_probe_kinds >> weapon.kind & 1u)) return;   /* #331: the ball's pair is no weapon kind */
     fp_probe_kinds |= 1u << weapon.kind;
     printf("FPMARK kind %u markers %u flash cam 0.500 -0.100 -0.060 px %.0f %.0f focal %.0f\n", (unsigned)weapon.kind, (unsigned)viewmodel->markers,
            0.10f * shz_invf(0.5f) * focal, 0.06f * shz_invf(0.5f) * focal, focal);
@@ -39724,7 +39768,7 @@ static int keep_build_set(const char *next_name, int next_bsp) {
     for (int i = 0; i < VEHICLE_TYPES_MAX; i++) if (vehicle_model[i] >= 0 && (uint32_t)vehicle_model[i] < model_count) keep_set[vehicle_model[i]] = 1;
     for (unsigned k = 0; k < WPN_TYPES; k++) if (held_models[k] >= 0 && (uint32_t)held_models[k] < model_count) keep_set[held_models[k]] = 1;
     for (unsigned g = 0; g < 2; g++) if (grenade_models[g] >= 0 && (uint32_t)grenade_models[g] < model_count) keep_set[grenade_models[g]] = 1;
-    keep_mark_ptr(viewmodel); keep_mark_ptr(armsmodel);
+    keep_mark_ptr(viewmodel); keep_mark_ptr(armsmodel); keep_mark_ptr(ball_gun); keep_mark_ptr(ball_hands);   /* #331: and their meshes' owners (the pass below) */
     for (unsigned w = 0; w < WPN_TYPES; w++) { keep_mark_ptr(gun_models[w]); keep_mark_ptr(hand_models[w]); }
     if (player_body >= 0 && (uint32_t)player_body < model_count) keep_set[player_body] = 1;
     /* the owners: a kept shared mesh (the hands' copies, the player's body) reads its owner's data; a kept blast door draws its far model (door_far_p1) */
@@ -39859,6 +39903,7 @@ static int keep_check_ok(void) {
         if (placements[i].model >= model_count || models[placements[i].model].tag == KEEP_HOLE_TAG) { printf("KEEP CHECK: placement %lu names an empty model slot\n", (unsigned long)i); return 0; }
     for (unsigned w = 0; w < WPN_TYPES; w++)
         if ((gun_models[w] && gun_models[w]->tag == KEEP_HOLE_TAG) || (hand_models[w] && hand_models[w]->tag == KEEP_HOLE_TAG)) { printf("KEEP CHECK: a first person model is an empty slot\n"); return 0; }
+    if ((ball_gun && ball_gun->tag == KEEP_HOLE_TAG) || (ball_hands && ball_hands->tag == KEEP_HOLE_TAG)) { printf("KEEP CHECK: the skull's first person pair is an empty slot\n"); return 0; }   /* #331 */
     if (player_body >= 0 && ((uint32_t)player_body >= model_count || models[player_body].tag == KEEP_HOLE_TAG)) { printf("KEEP CHECK: the body is an empty slot\n"); return 0; }
     unsigned missing = 0;
     for (uint32_t i = 0; i < campaign.spawn_count; i++) {
