@@ -193,4 +193,56 @@ static inline void dyndist_update(dyndist_t *d, float work_ms, float dt) {
         else if (d->target < dyndist_top(d)) d->target += DYN_STEP_PCT;   /* then S2; at the top S1 recovers (dyndist_s1_may_recover) */
     }
 }
+
+/* CUTSCENE DYNAMIC (#337, Lead 2026-11-14; DEPARTURE: OpenCE has no dynamic detail in a cinematic, perf / Dreamcast limit): one step at a CAMERA CUT only, never
+ * mid-shot (the cut hides it). At a cut, the smoothed frame time (S2's, DYN_EMA_S) over DYN_SLOW_MS: pct down DYN_CINE_STEP_PCT, never under DYN_CINE_FLOOR_PCT
+ * (nor under a start already lower); under DYN_CINE_UP_MS: a step back up, never over the start. An in-level cinematic: pct scales the far clip (level.c
+ * dd_cine_frame); a baked scene: its extras' far-mesh switch (focal x pct, so OpenCE's pixel cutoff x 1 / pct, render_objects.c:456-471). Each scene from
+ * the top, never saved. */
+#define DYN_CINE_STEP_PCT 10.0f
+#define DYN_CINE_FLOOR_PCT 70.0f
+#define DYN_CINE_UP_MS 27.0f   /* back up only with room for the step (about 10 % of 30 ms): no flip at every cut */
+typedef struct { float pct, top, floor_pct, ema_ms; int primed; unsigned cuts; } dyncine_t;
+
+static inline void dyncine_start(dyncine_t *c, float pct, float ema_ms, int primed) {
+    c->pct = c->top = pct;
+    c->floor_pct = pct < DYN_CINE_FLOOR_PCT ? pct : DYN_CINE_FLOOR_PCT;
+    c->ema_ms = ema_ms; c->primed = primed; c->cuts = 0;
+}
+
+/* Every scene frame: the smoothed time only, nothing steps. */
+static inline void dyncine_frame(dyncine_t *c, float work_ms, float dt) {
+    if (dt <= 0.0f) return;
+    if (dt > DYN_MAX_DT) dt = DYN_MAX_DT;
+    if (!c->primed) { c->ema_ms = work_ms; c->primed = 1; return; }
+    const float a = dt / DYN_EMA_S;
+    c->ema_ms += (work_ms - c->ema_ms) * (a > 1.0f ? 1.0f : a);
+}
+
+/* An in-level scene's floor at a cut: min(start, DYN_CINE_FLOOR_PCT), lifted to `need` (the pct that keeps its farthest scripted actor inside), never over the start;
+ * pct under it goes up at once. 1 when pct moved. */
+static inline int dyncine_floor(dyncine_t *c, float need) {
+    float f = c->top < DYN_CINE_FLOOR_PCT ? c->top : DYN_CINE_FLOOR_PCT;
+    if (need > f) f = need;
+    if (f > c->top) f = c->top;
+    c->floor_pct = f;
+    if (c->pct >= f) return 0;
+    c->pct = f;
+    return 1;
+}
+
+/* A camera cut: 1 when pct moved. */
+static inline int dyncine_cut(dyncine_t *c) {
+    c->cuts++;
+    if (!c->primed) return 0;
+    if (c->ema_ms > DYN_SLOW_MS && c->pct > c->floor_pct) { c->pct -= DYN_CINE_STEP_PCT; if (c->pct < c->floor_pct) c->pct = c->floor_pct; return 1; }
+    if (c->ema_ms < DYN_CINE_UP_MS && c->pct < c->top) { c->pct += DYN_CINE_STEP_PCT; if (c->pct > c->top) c->pct = c->top; return 1; }
+    return 0;
+}
+
+/* A baked scene's extra, the only placement its step reaches: a scene actor that is no movie star, does not speak, is no hero (the Chief, Cortana, Johnson: the
+ * caller folds them into `hero`) and is not the camera's focus. */
+static inline int dyncine_extra(int scene_actor, int movie_star, int non_speaking, int hero, int focus) {
+    return scene_actor && !movie_star && non_speaking && !hero && !focus;
+}
 #endif

@@ -196,6 +196,39 @@ int main(void) {
     run(&d, 10.0f, 5.0f);
     CHECK(d.target == 50.0f, "underground: the 90 cap never lifts a lower ceiling (only a30 has caves, ceiling 95)");
 
+    {   /* #337 CUTSCENE DYNAMIC: a baked scene, 12 extras, 2 speakers, the Chief and the camera's focus; slow frames (45 ms) */
+        struct { int actor, star, non_speaking, hero, focus; } cast[16];
+        for (int i = 0; i < 16; i++) { cast[i].actor = 1; cast[i].star = 0; cast[i].non_speaking = 1; cast[i].hero = 0; cast[i].focus = 0; }
+        cast[12].non_speaking = 0; cast[13].non_speaking = 0;   /* two speakers */
+        cast[14].hero = 1; cast[14].star = 1;                   /* the Chief, a movie star */
+        cast[15].focus = 1;                                     /* the shot's focus */
+        int extras = 0;
+        for (int i = 0; i < 16; i++) extras += dyncine_extra(cast[i].actor, cast[i].star, cast[i].non_speaking, cast[i].hero, cast[i].focus);
+        CHECK(extras == 12, "only the 12 extras are stepped: speakers, the hero and the focus never");
+        CHECK(!dyncine_extra(0, 0, 1, 0, 0), "a level placement (no scene actor) is never stepped");
+        dyncine_t c;
+        dyncine_start(&c, 100.0f, 0.0f, 0);
+        for (int f = 0; f < 300; f++) dyncine_frame(&c, 45.0f, DT);
+        CHECK(c.pct == 100.0f && c.ema_ms > 44.0f, "no step without a cut, however slow the shot");
+        CHECK(dyncine_cut(&c) && c.pct == 90.0f, "a slow cut: one 10 % step");
+        CHECK(dyncine_cut(&c) && c.pct == 80.0f, "the next slow cut: one more");
+        CHECK(dyncine_cut(&c) && c.pct == 70.0f, "and one more");
+        CHECK(!dyncine_cut(&c) && c.pct == 70.0f, "never under the 70 % floor");
+        CHECK(c.cuts == 4, "every cut counted");
+        for (int f = 0; f < 300; f++) dyncine_frame(&c, 29.0f, DT);
+        CHECK(!dyncine_cut(&c) && c.pct == 70.0f, "29 ms: no room for the step back, no flip at every cut");
+        for (int f = 0; f < 300; f++) dyncine_frame(&c, 20.0f, DT);
+        CHECK(dyncine_cut(&c) && c.pct == 80.0f, "a fast cut: a step back");
+        CHECK(dyncine_cut(&c) && dyncine_cut(&c) && c.pct == 100.0f && !dyncine_cut(&c), "never over the start");
+        dyncine_start(&c, 60.0f, 45.0f, 1);   /* in-level, S2 already at 60 % */
+        CHECK(c.floor_pct == 60.0f && !dyncine_cut(&c) && c.pct == 60.0f, "a start under the floor: the scene holds there");
+        dyncine_start(&c, 90.0f, 45.0f, 1);
+        CHECK(dyncine_cut(&c) && dyncine_cut(&c) && c.pct == 70.0f, "in-level: 90 -> 70");
+        CHECK(dyncine_floor(&c, 85.0f) && c.pct == 85.0f && !dyncine_cut(&c), "an actor past the clip lifts it at once, and the floor holds");
+        CHECK(!dyncine_floor(&c, 120.0f) || c.pct == 90.0f, "never over the start");
+        CHECK(c.pct == 90.0f && c.floor_pct == 90.0f, "the lift stops at the start");
+    }
+
     printf("dyndist_test: ok\n");
     return 0;
 }

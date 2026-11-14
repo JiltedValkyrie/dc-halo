@@ -42,7 +42,7 @@ class RuleTests(unittest.TestCase):
         self.assertIn("if (!lod && m->tier.rows) g = (int16_t)model_tier_geom(&m->tier, perm, draw_tier, g, m->geoms);", body)   # near only, far untouched
         start = LEVEL.index("static void draw_models(")
         body = LEVEL[start:LEVEL.index("\n}\n", start)]
-        self.assertIn("const int lod_far = !pl->vehicle && (!pl->bot || model_tier_far_allowed(dist2)) &&\n                            (floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth,", body)   # a gameplay vehicle keeps vehicle_lod
+        self.assertIn("const int lod_far = !pl->vehicle && (!pl->bot || model_tier_far_allowed(dist2)) &&\n                            (floor_far_state ? model_tier_far_hold(&m->tier, tier_focal, pl->scale, lod_depth,", body)   # a gameplay vehicle keeps vehicle_lod
         self.assertNotIn("near_wu", body)   # her ruling 2026-11-13: the Jackal and the Flood have no distance switch, they follow the grunts and elites
         self.assertNotIn("near_wu_rule_on", LEVEL)
         self.assertIn("static inline int cinematic_johnson_high", LEVEL)
