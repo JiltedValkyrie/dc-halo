@@ -316,6 +316,13 @@ copy through `mkdcdisc -f`; the asset stage stays unchanged. An existing staged
 certificate must match the pin. The certificate adds 543 bytes (one data sector),
 with no executable or RAM/VRAM/AICA change. Non-crossplay packaging is unchanged.
 
+The DCE directory (ONLINE SETUP and the server list, #339) comes from the disc too: with `DIRECTORY_CONSOLE_SETUP=1`, `disc` and
+`mp-disc` put `DIRDCE.CFG` at the disc root from `DIRECTORY_CONFIG_FILE` (make argument or environment, else the `config/config.local`
+key of the same name), through `tools/net/stage_directory_config.py` (checks the DCEDIR header and the network version; make the file with
+`tools/net/configure_directory.py --family dce`: the directory's HTTPS origin, its Ed25519 master public key, the DER trust anchor). That is
+deployment identity, never in the repository. Unset: one warning line, no file, the build goes on; the disc's ONLINE SETUP then says
+"This disc cannot go online." (the b6 / b7 images had none). Campaign and stock MP images are unchanged.
+
 Official crossplay servers come from the disc: crossplay `disc` and `mp-disc`
 puts `XPPINS.CFG` at the disc root from `XP_OFFICIAL_PINS_FILE` (make argument or
 environment, else the `config/config.local` key of the same name, else the repo's

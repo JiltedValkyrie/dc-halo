@@ -77,7 +77,14 @@ const struct directory_setup_view *menu_online_view(void) {return directory_setu
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
 int menu_online_capture(void) {return directory_console_active();}
 #endif
+/* #339: a held failure note goes with the button that dismissed it; the row says which (her b6: the note "flashed away", nothing said why). */
+static void online_why_dismiss(const char *by) {
+    if(!directory_setup_view()->why)return;
+    printf("ONLINE SETUP: note %u cleared by %s\n",(unsigned)directory_setup_view()->why,by);
+    directory_setup_why_clear();
+}
 void menu_online_cancel(void) {
+    online_why_dismiss("cancel");
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
     directory_console_cancel();
 #endif
@@ -144,6 +151,7 @@ static void online_poll(menu_t *m) {
  * card needs now; CLOCK and FULL need the player first). */
 void menu_online_open(menu_t *m) { (void)online_begin(m, 3); }
 void menu_online_act(menu_t *m) {
+    online_why_dismiss("A");   /* #339: TRY AGAIN on a held note: the try below starts from what the card needs now */
     const directory_setup_view_t *v = directory_setup_view();
     if ((v->state == DSET_READY || v->state == DSET_SYNC) && !directory_console_active()) directory_platform_disarm();
     /* RENEW NOW on a set-up card (networking review E-1, 2026-11-09): the page's row on a READY card. It was a silent re-check: online_begin renews

@@ -94,10 +94,10 @@ int main(void) {
 class ConsoleLinkClose(unittest.TestCase):
     def test_poll_wiring(self):
         source = (ROOT / "src/net/directory_console_kos.c").read_text(encoding="utf-8")
-        self.assertIn("if(net_link_state()==NET_L_DOWN){if(open_link()<0)fail(DSET_SETUP_FAILED);return 0;}", source)
+        self.assertIn("if(net_link_state()==NET_L_DOWN){if(open_link()<0)fail(DWHY_NO_NETWORK,\"link-open\");return 0;}", source)
         self.assertIn("if(cancelled||result)close_opened_link();", source)
         self.assertIn("else link_opened=0;", source)
-        self.assertIn("static void fail(uint8_t state){release();close_opened_link();directory_setup_present(state,0);}", source)
+        self.assertIn("static void fail(uint8_t why,const char *step){try_row(step,-1);release();close_opened_link();directory_setup_fail(DSET_SETUP_FAILED,why);}", source)   # #339: the reason is held
         self.assertIn("if(!c)return;", source)
         self.assertNotIn("net_link_open(0,NULL)<0)fail", source)
 

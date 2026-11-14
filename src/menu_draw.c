@@ -2066,6 +2066,22 @@ static void setup_date(uint32_t utc, char out[16]) {
     lang_snprintf(out, 16, "%04u-%02u-%02u", (unsigned)(y % 10000u), (unsigned)(mo % 100u), (unsigned)(d % 100u));
 }
 static const mw_hint_t hints_setup_wait[1] = { { MW_BTN_B, "CANCEL" } };
+/* #339 (Gouache 2026-11-14): a failed setup's held reason, what happened then what to do. A dropped link says so, unless the disc or the console failed first. */
+static const char *online_why_note(unsigned why, int lost) {
+    if (lost && why != DWHY_NO_CONFIG && why != DWHY_NO_VMU && why != DWHY_MEMORY) return DCON_TEXT_LOST;
+    switch (why) {
+    case DWHY_NO_CONFIG: return DCON_TEXT_NO_CONFIG;
+    case DWHY_NO_NETWORK: return DCON_TEXT_NO_NETWORK;
+    case DWHY_SERVER: return DCON_TEXT_SERVER;
+    case DWHY_VERIFY: return DCON_TEXT_VERIFY;
+    case DWHY_VMU_SAVE: return DCON_TEXT_VMU_SAVE;
+    case DWHY_NO_VMU: return DCON_TEXT_NO_VMU;
+    case DWHY_MEMORY: return DCON_TEXT_MEMORY;
+    case DWHY_DAMAGED: return DCON_TEXT_DAMAGED;
+    case DWHY_CLOCK: return DCON_TEXT_CLOCK;
+    default: return DCON_TEXT_FAILED;
+    }
+}
 /* The dot alone at the header's right end, no word and no bars (ONLINE SETUP, Gouache 11-10: the full title keeps its size; the page's note says the state).
  * lost_said: the page's note says the link was lost; a lost link shows its red dot only then (red beside calm words tells two stories). */
 static void net_indicator_dot(const page_t *p, const menu_net_view_t *v, int lost_said) {
@@ -2087,9 +2103,19 @@ static void page_mp_setup(page_t *p, const menu_t *m) {
     const mw_hint_t *hints = hints_select; int hint_count = 2;   /* Gouache 11-10: the row names what A does, the footer says A SELECT (the version keeps its place) */
     mp_title(p, "MULTIPLAYER", "ONLINE SETUP", NULL);   /* one title at one size, whatever the link does: the dot alone beside it */
     const int lost = m->mp_net.lost || m->mp_net.ind.state == NET_IND_LOST;
-    net_indicator_dot(p, &m->mp_net, lost && v && v->state == DSET_SETUP_FAILED);
+    const int held = v && v->why;   /* #339: a failed setup's reason stays up until a button press, whatever a later check of the card found */
+    net_indicator_dot(p, &m->mp_net, lost && v && (v->state == DSET_SETUP_FAILED || held));
     const int idle = !v || v->state == DSET_IDLE || v->state == DSET_CANCELLED;
-    if (!idle && v->state == DSET_READY) {
+    if (held) {
+        c.name = "ONLINE SETUP";
+        if (v->why != DWHY_NO_VMU && v->why != DWHY_NO_CONFIG) { lang_snprintf(slot, sizeof slot, "VMU %c%u", 'A' + v->port, v->unit); c.value = slot; }
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG && defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+        { extern void directory_console_last_text(char *,size_t); char last[64]; directory_console_last_text(last, sizeof last); lang_snprintf(note, sizeof note, "Could not finish. %s", last); c.note = note; }
+#else
+        c.note = online_why_note(v->why, lost);
+#endif
+        row.label = "TRY AGAIN";
+    } else if (!idle && v->state == DSET_READY) {
         c.name = "ONLINE SETUP";
         lang_snprintf(slot, sizeof slot, "VMU %c%u", 'A' + v->port, v->unit);
         c.value = slot;

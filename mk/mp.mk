@@ -43,6 +43,9 @@ endif
 # Make argument or environment first, else config/config.local (layout: config/xppins.example.cfg). Lazy: only mp-disc reads it.
 # Unset: the repo's own config/xppins.cfg (the official servers, her ruling 2026-11-13); no file at all = no official server (one warning line).
 XP_OFFICIAL_PINS_FILE ?= $(or $(shell sed -n 's/^XP_OFFICIAL_PINS_FILE=//p' config/config.local 2>/dev/null | tail -n 1 | tr -d '\r'),$(wildcard config/xppins.cfg))
+# The public DCE directory config (DIRDCE.CFG on a disc with ONLINE SETUP, #339): deployment identity, never in the repository.
+# Make argument or environment first, else config/config.local. Unset: one warning line, no file on the disc, the build goes on.
+DIRECTORY_CONFIG_FILE ?= $(shell sed -n 's/^DIRECTORY_CONFIG_FILE=//p' config/config.local 2>/dev/null | tail -n 1 | tr -d '\r')
 MP_OPENCE ?= 0
 MP_OPENCE_WORLD_PROBE ?= 0
 ifeq ($(MP_OPENCE_WORLD_PROBE),1)
@@ -319,6 +322,7 @@ ifeq ($(MP_CHUPATHINGY),1)
 	"$(PYTHON)" tools/net/prepare_crossplay_ca.py --disc "$(MP_DISC_ASSETS)" build/mp/crossplay >> build/mp/exec_files.txt
 	"$(PYTHON)" tools/net/prepare_crossplay_pins.py --disc "$(MP_DISC_ASSETS)" build/mp/crossplay --pins "$(XP_OFFICIAL_PINS_FILE)" >> build/mp/exec_files.txt
 endif
+	$(if $(filter 1,$(DIRECTORY_CONSOLE_SETUP)),"$(PYTHON)" tools/net/stage_directory_config.py --disc "$(MP_DISC_ASSETS)" build/mp/directory --config "$(DIRECTORY_CONFIG_FILE)" >> build/mp/exec_files.txt)   # #339: DIRDCE.CFG, warns when unset
 	$(PYTHON) tools/check_disc_tail.py "$(MP_DISC_ASSETS)"
 	"$(MKDCDISC)" -e "$(MP_TARGET)" -D "$(MP_DISC_ASSETS)" -o "$(MP_CDI_TMP)" -n "HALO DCE MP" -s "HALODCE001" $(if $(filter 0,$(MP_PADDING)),--no-padding) --allow-overwrite $$(tr -d '\r' < build/mp/exec_files.txt)
 	mv -f "$(MP_CDI_TMP)" "$(MP_CDI_OUT)"

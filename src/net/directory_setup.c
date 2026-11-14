@@ -25,8 +25,9 @@ uint32_t directory_setup_begin(int hosting) {
 }
 void directory_setup_cancel(void) {
     job.wanted=0;if(job.thread)job.cancel=1;
-    view.state=DSET_CANCELLED;view.revision++;
+    view.state=DSET_CANCELLED;view.why=DWHY_NONE;view.revision++;
 }
+void directory_setup_why_clear(void) {if(view.why){view.why=DWHY_NONE;view.revision++;}}
 void directory_setup_poll(void) {
     if(job.thread&&job.done) {
         __sync_synchronize();thd_join(job.thread,NULL);job.thread=NULL;
@@ -49,5 +50,9 @@ const directory_setup_view_t *directory_setup_view(void) {return &view;}
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
 void directory_setup_present(uint8_t state,uint8_t needed) {
     if(view.state!=state||view.needed!=needed){view.state=state;view.needed=needed;view.revision++;}
+}
+void directory_setup_fail(uint8_t state,uint8_t why) {
+    directory_setup_present(state,0);
+    if(view.why!=why){view.why=why;view.revision++;}
 }
 #endif
