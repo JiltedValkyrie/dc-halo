@@ -73,5 +73,9 @@ enum { LANG_MODE_CAMPAIGN, LANG_MODE_FIREFIGHT, LANG_MODE_OUTPOST };   /* lang_l
  * none yet, step 2 brings the accent atlas); English: nothing. Returns the tables read. */
 int lang_level_open(const char *map_dir, int mode);
 void lang_level_close(void);             /* unload_assets: H, T, B freed, the level hook off */
+/* D2b: the OUTPOST table is the menu's (OUTPOST draws on menu pages): LANG_MODE_OUTPOST reads /cd/lang_<code>_op.bin beside the menu table (only with it,
+ * 2,048 KB free after it, never over a level's B: the pause of a FIREFIGHT level keeps its own), any other mode frees it. Refused: English text, one
+ * serial line, not asked again until the pages close. lang_table_close / lang_table_release free it too. Returns 0, or -1 refused. */
+int lang_menu_mode_open(int mode);
 
 #endif

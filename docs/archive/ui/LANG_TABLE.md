@@ -72,8 +72,8 @@ Four tables a language, each its own file and its own 65,536 B cap; English has 
 
 | table | holds | file | in memory | English keys / bytes |
 |---|---|---|---|---|
-| M | menu and pause pages (menu.c, menu_draw.c, menu_widgets.c; controls.c and map.c names too) | `lang_<code>.bin` | only while a page is up | 1,381 / 33,787 B |
-| H | HUD, prompts, control names, level toasts, map names (hud_game.c, controls.c, controls_ui.h, map.c, musicstream.c, credits headers, level.c sites) | `lang_<code>_hud.bin` | with the level | 217 / 2,782 B |
+| M | menu and pause pages (menu.c, menu_draw.c, menu_widgets.c; controls.c and map.c names too) | `lang_<code>.bin` | only while a page is up | 1,380 / 33,778 B |
+| H | HUD, prompts, control names, level toasts, map names (hud_game.c, controls.c, controls_ui.h, map.c, musicstream.c, credits headers, level.c sites) | `lang_<code>_hud.bin` | with the level | 215 / 2,755 B |
 | T | the map's tag text (hmt, ustr) | `<map>/lang_<code>.bin` | with the level | not yet (the tags tool) |
 | F | FIREFIGHT (firefight*.h, ff_*.h, level.c LB sites) | `lang_<code>_ff.bin` | a FIREFIGHT level only | 1,274 / 26,677 B |
 | O | OUTPOST (outpost_*.h / .c, level.c LB sites) | `lang_<code>_op.bin` | OUTPOST only | 792 / 30,818 B |
@@ -88,8 +88,13 @@ Four tables a language, each its own file and its own 65,536 B cap; English has 
 - level.c: `lang_level_open(map_root(), mode)` after the load beside the subtitles, before the HEAP row (each table keeps 2,048 KB free or is not
   read: English, one line a level); `lang_level_close()` in unload_assets. Off until step 2 (`LANG_LEVEL_GLYPHS { 0, 0, 0 }`: the HUD atlas is ASCII
   and the n tilde only): nothing is read in a level yet. MP: never.
-- OUTPOST draws on menu pages (main.c, menu.c, menu_draw.c), not in a level: O goes with the menu table's lifecycle (open with the OUTPOST pages,
-  free on exit), still to wire.
+- OUTPOST draws on menu pages (main.c, menu.c, menu_draw.c), not in a level: O goes with the menu table (D2b). main.c draw_menu asks
+  `lang_menu_mode_open(LANG_MODE_OUTPOST)` while a page from PAGE_OUTPOST to PAGE_OP_FIELDOPS is up, any other page frees it; it is read into slot B
+  only beside the menu table, never over a level's own B (the FIREFIGHT pause), with the 2,048 KB floor; refused: English, one line
+  ("LANG: lang_<code>_op.bin not loaded (..): English OUTPOST text"), not asked again until the pages close; not on the disc: silent.
+  lang_table_release (before every load) counts and frees it with M.
+- English-only by design: the VMU hint (controls_hint_text: the VMU font has no accents, vmu_bio_hint_text reads "HOLD "), the HUD's read-failure
+  line (a LANG DEV region). The pause SAVE result line takes its warning colour from `pause_save_failed`, not from the English "not saved".
 - The list (tools/lang_strings.py): `blob` per row (M if absent); whole files (`BLOB_FILES`, `BLOB_GLOBS`, minus `BLOB_SKIP` names / callsigns);
   level.c only at `LH` / `LB` sites and lines marked `/* LANG H */` / `/* LANG B */`; credits only the `H()` headers; `/* LANG DEV BEGIN */` ..
   `/* LANG DEV END */` regions (DEBUG, COMPARE, TOOLS, SH4DER / LENS, START POINT, VMU dev screens, the test-image rows) are in no table;

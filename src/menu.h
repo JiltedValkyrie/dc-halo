@@ -599,6 +599,7 @@ typedef struct {
     video_t video_before;           /* the video options as they were when XTREME asked to save and quit (launch_level 8): menu_save_failed puts them back */
     uint8_t pause_save;             /* #79 pause SAVE row: 1 asked (menu.c), 2 the SAVING corner is on screen, the write is the next frame (level.c resident_pause); 0 idle */
     char pause_save_result[64];     /* #79: the last SAVE row result line (level_save_message), cleared when the pause opens */
+    uint8_t pause_save_failed;      /* the SAVE row's write failed: the result line in the warning colour (the line is in the player's language) */
     char video_notice[96];          /* VIDEO page: why XTREME was not applied (the save failed); cleared by the next press */
     uint8_t pause_confirm;          /* #215 (her ask): the confirm card open for this pause row + 1 (RESTART CHECKPOINT, RESTART LEVEL, SAVE AND QUIT), 0 none */
     uint8_t pause_confirm_yes;      /* #215: YES lit; the card opens on NO */

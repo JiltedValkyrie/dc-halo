@@ -37,7 +37,7 @@ int hud_help_expand(const uint16_t *text, int length, const controls_map_t *map,
             for (int j = 0; j < n && k < cap - 1; j++) out[k++] = a[j];
             continue;
         }
-        char name[24], label[40];
+        char name[24], label[48];   /* PT "as teclas CIMA ESQUERDA BAIXO DIREITA no teclado" is 48 with its 0 */
         int n = 0;
         while (i + 1 < length && n < 23 && ((text[i + 1] >= 'a' && text[i + 1] <= 'z') || text[i + 1] == '-')) name[n++] = (char)text[++i];
         name[n] = 0;

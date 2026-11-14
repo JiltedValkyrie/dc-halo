@@ -167,6 +167,15 @@ class TableTests(unittest.TestCase):
             self.assertIsNone(re.search(r"/\*\s*LANG [HB]\s*\*/", text), f)
             self.assertIsNone(re.search(r"\bL[HBA]\(", text), f)
 
+    def test_outpost_table_is_the_menus(self):   # D2b (Lead 2026-11-13): OUTPOST draws on menu pages: its table comes with them, goes with the menu table
+        main = (ROOT / "src/main.c").read_text(encoding="utf-8")
+        self.assertIn("lang_menu_mode_open(m->page >= PAGE_OUTPOST && m->page <= PAGE_OP_FIELDOPS ? LANG_MODE_OUTPOST : LANG_MODE_CAMPAIGN);", main)
+        lang = (ROOT / "src/lang.c").read_text(encoding="utf-8")
+        release = lang[lang.index("size_t lang_table_release(void) {"):]
+        self.assertIn("lang_menu_mode ? lang_slots[LANG_BLOB_B].owned_size : 0", release[:400])   # freed before every load (menu_buffers)
+        self.assertIn("lang_slots[LANG_BLOB_B].keys) return 0;", lang)   # never over a level's own B (the FIREFIGHT pause)
+        self.assertIn('"/cd/lang_%s_op.bin"', lang)
+
     def test_level_tables_off_until_the_hud_draws_the_letters(self):   # D2 step 2 (the HUD accent atlas) turns a language on; until then nothing is read in a level
         lang = (ROOT / "src/lang.c").read_text(encoding="utf-8")
         self.assertIn("#define LANG_LEVEL_GLYPHS { 0, 0, 0 }", lang)

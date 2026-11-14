@@ -3414,7 +3414,7 @@ static void page_pause(page_t *p, const menu_t *m) {
     card_t c = { 0 };   /* pass 2 G2: no repeated title, the panel is the note and the OBJECTIVE */
     c.note = notes[m->pause_row];
     if (m->objective[0]) { c.extra_title = "OBJECTIVE"; c.extra = m->objective; c.extra_lines = 1; }
-    if (m->pause_save_result[0]) { c.status = m->pause_save_result; c.status_colour = strstr(m->pause_save_result, "not saved") ? MW_WARN : 0; }   /* #79: the SAVE row's result line */
+    if (m->pause_save_result[0]) { c.status = m->pause_save_result; c.status_colour = m->pause_save_failed ? MW_WARN : 0; }   /* #79: the SAVE row's result line */
     card_draw(p, &c);
     if (m->pause_save == 2) saving_corner_draw(p);   /* #79: the frame before the write */
     footer(p, hints_pause, 2, NULL, 0);

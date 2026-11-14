@@ -92,6 +92,9 @@ int main(int argc, char **argv) {
     lang_table_close();
     CHECK(lang_hook == NULL && LA(back) == back && LH(jump) == jump);
     CHECK(lang_level_open("/cd/a10", LANG_MODE_FIREFIGHT) == 0 && LH(jump) == jump);   /* English (and no HUD letters yet): nothing read */
+    CHECK(lang_menu_mode_open(LANG_MODE_OUTPOST) == 0 && lang_menu_mode_open(LANG_MODE_CAMPAIGN) == 0 && lang_hook == NULL);   /* D2b: English, nothing read */
+    CHECK(lang_use(table, size) == 0 && lang_menu_mode_open(LANG_MODE_OUTPOST) == 0 && !strcmp(lang_tr(back), "VOLTAR"));   /* no menu table read from a disc: none */
+    CHECK(lang_table_release() == 0 && lang_hook == NULL);
     printf("lang_test: %s\n", bad ? "FAILED" : "ok");
     return bad;
 }

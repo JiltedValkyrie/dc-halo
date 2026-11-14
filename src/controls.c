@@ -437,7 +437,7 @@ void controls_hint_text(const controls_map_t *map, int action, char *out, size_t
     if (!b->input) { snprintf(out, size, "NOT SET"); return; }
     controls_input_name(b->input, a, sizeof(a));
     const int hold = (action == ACT_SWITCH_WEAPON && controls_actions_share_input(map, action, ACT_CROUCH)) || (action == ACT_FLASHLIGHT && controls_light_partner(map) >= 0);
-    if (b->modifier) { controls_input_name(b->modifier, c, sizeof(c)); snprintf(out, size, LA("%s%s AND %s"), hold ? LA("HOLD ") : "", c, a); }
+    if (b->modifier) { controls_input_name(b->modifier, c, sizeof(c)); snprintf(out, size, "%s%s AND %s", hold ? "HOLD " : "", c, a); }   /* the VMU's: English (its font, vmu_bio_hint_text's "HOLD ") */
     else snprintf(out, size, "%s%s", hold ? "HOLD " : "", a);
 }
 

@@ -200,13 +200,21 @@ static void slot_close(int blob) {
     lang_hooks();
 }
 
+static uint8_t lang_menu_mode, lang_menu_refused;   /* D2b: the mode table the menu read into B (LANG_MODE_OUTPOST), 0 none; the mode refused */
+
+static void lang_menu_mode_close(void) {
+    if (lang_menu_mode) slot_close(LANG_BLOB_B);
+    lang_menu_mode = lang_menu_refused = 0;
+}
+
 void lang_table_close(void) {
+    lang_menu_mode_close();
     slot_close(LANG_BLOB_M);
     lang_refused = 0;
 }
 
 size_t lang_table_release(void) {
-    const size_t bytes = lang_slots[LANG_BLOB_M].owned_size;
+    const size_t bytes = lang_slots[LANG_BLOB_M].owned_size + (lang_menu_mode ? lang_slots[LANG_BLOB_B].owned_size : 0);
     lang_table_close();
     return bytes;
 }
@@ -246,6 +254,25 @@ int lang_table_open(void) {
     return 0;
 }
 
+int lang_menu_mode_open(int mode) {
+    if (mode != LANG_MODE_OUTPOST) { if (lang_menu_mode || lang_menu_refused) lang_menu_mode_close(); return 0; }
+    if (lang_menu_mode == mode) return 0;
+    if (lang_menu_refused == mode) return -1;
+    if (lang_now == LANG_EN || !lang_slots[LANG_BLOB_M].owned || lang_slots[LANG_BLOB_B].keys) return 0;   /* English; no menu table; a level's B */
+    char path[40];
+    const char *why;
+    snprintf(path, sizeof path, "/cd/lang_%s_op.bin", lang_codes[lang_now]);
+    const int r = slot_read(LANG_BLOB_B, path, &why);
+    if (r < 0) {
+        lang_menu_refused = (uint8_t)mode;
+        printf("LANG: %s not loaded (%s, RAM %lu KB free): English OUTPOST text\n", path + 4, why, (unsigned long)(lang_free_ram() / 1024));
+        return -1;
+    }
+    if (r == 0) lang_menu_mode = (uint8_t)mode;
+    else lang_menu_refused = (uint8_t)mode;   /* not on the disc (no OUTPOST row translated yet): silent, not asked again */
+    return 0;
+}
+
 int lang_level_open(const char *map_dir, int mode) {
     lang_level_close();
     if (lang_now == LANG_EN || !lang_level_glyphs[lang_now]) return 0;
@@ -270,6 +297,7 @@ int lang_level_open(const char *map_dir, int mode) {
 
 void lang_level_close(void) {
     for (int b = LANG_BLOB_H; b < LANG_BLOBS; b++) slot_close(b);
+    lang_menu_mode = lang_menu_refused = 0;   /* a menu OUTPOST table in B went with them */
 }
 
 const char *lang_dossier_pak(void) { return lang_now == LANG_RU ? "/cd/dossier_fonts_ru.pak" : "/cd/dossier_fonts.pak"; }
