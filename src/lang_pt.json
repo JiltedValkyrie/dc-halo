@@ -2130,6 +2130,26 @@
    "tr": "RECORDES"
   },
   {
+   "text": "HOLD D-PAD DOWN",
+   "tr": "SEGURE D-PAD BAIXO"
+  },
+  {
+   "text": "HOLD D-PAD LEFT",
+   "tr": "SEGURE D-PAD ESQ."
+  },
+  {
+   "text": "HOLD D-PAD RIGHT",
+   "tr": "SEGURE D-PAD DIR."
+  },
+  {
+   "text": "HOLD D-PAD UP",
+   "tr": "SEGURE D-PAD CIMA"
+  },
+  {
+   "text": "HOLD START",
+   "tr": "SEGURE START"
+  },
+  {
    "text": "HOMETOWN",
    "tr": "ORIGEM"
   },

@@ -525,7 +525,39 @@ static void test_flashlight(void) {
     frame(0.1f); frame(0.1f); assert(PRESSED(ACT_FLASHLIGHT) && controls_light_partner(&map) == ACT_RELOAD);
 }
 
+/* #335: the binding names in the language in use. lang_any_find is weak in lang.h (the host tests link without lang.c); this strong one stands in for a baked table: LT, B and D-PAD DOWN
+ * in a pseudo language, "NOT SET" too. English (tr_on 0) hands every text back, as before. A composed binding is made of its pieces: it never had a row of its own. */
+static int tr_on;
+const char *lang_any_find(const char *en) {
+    if (!tr_on) return en;
+    if (!strcmp(en, "LT")) return "GATILHO E";
+    if (!strcmp(en, "D-PAD DOWN")) return "CRUZ BAIXO";
+    if (!strcmp(en, "NOT SET")) return "SEM TECLA";
+    return en;
+}
+static void test_binding_lang(void) {
+    char text[64], name[24];
+    begin(SCHEME_CLASSIC);
+    controls_bind(&map, ACT_GRENADE, 0, IN_PAD + PAD_DDOWN);
+    controls_bind(&map, ACT_GRENADE, 1, IN_PAD + PAD_L);
+    controls_bind(&map, ACT_JUMP, 0, 0);
+    controls_bind(&map, ACT_JUMP, 1, 0);
+    controls_binding_text(&map, ACT_GRENADE, text, sizeof(text));
+    assert(!strcmp(text, "D-PAD DOWN / LT"));                       /* English: the names themselves */
+    tr_on = 1;
+    controls_binding_text(&map, ACT_GRENADE, text, sizeof(text));
+    assert(!strcmp(text, "CRUZ BAIXO / GATILHO E"));               /* each input in the language */
+    controls_binding_text(&map, ACT_JUMP, text, sizeof(text));
+    assert(!strcmp(text, "SEM TECLA"));
+    controls_input_name(IN_PAD + PAD_L, name, sizeof(name));
+    assert(!strcmp(name, "LT"));                                   /* the VMU's and the help hints' name stays English */
+    controls_input_name_lang(IN_PAD + PAD_L, name, sizeof(name));
+    assert(!strcmp(name, "GATILHO E"));
+    tr_on = 0;
+}
+
 int main(void) {
+    test_binding_lang();
     test_flashlight();
     test_classic();
     test_vehicle_map();

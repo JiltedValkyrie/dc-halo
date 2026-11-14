@@ -124,6 +124,7 @@ int controls_input_is_digital(unsigned input);
 const char *controls_action_name(int action);
 const char *controls_scheme_name(int scheme);
 void controls_input_name(unsigned input, char *out, size_t size);
+void controls_input_name_lang(unsigned input, char *out, size_t size);   /* #335: the same in the language in use (LA); controls_binding_text uses it */
 /* "L + B", "W / UP" for what an action is bound to in this map (both slots, joined). */
 void controls_binding_text(const controls_map_t *map, int action, char *out, size_t size);
 /* The short text of the first binding of an action for a one line hint ("PUSH <this> TO TOGGLE HUD" on a VMU): "Y", "D-PAD UP", "WHEEL", a modifier as "L AND B", and "HOLD " in front when

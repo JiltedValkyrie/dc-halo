@@ -3563,7 +3563,7 @@ static void page_controls(page_t *p, const menu_t *m) {
     list_item_t items[CONTROLS_ROWS];
     for (int i = 0; i < CONTROLS_ROWS; i++) items[i] = (list_item_t){ labels[i], values[i], 0, 0 };
     char scheme_short[24];   /* G3f: the row's short form, the scheme's name without its bracket */
-    lang_snprintf(scheme_short, sizeof(scheme_short), "%s", values[0]);
+    lang_snprintf(scheme_short, sizeof(scheme_short), "%s", values[0]);   /* #335: the name in the language first, then cut at its bracket (PT and RU keep " (") */
     char *bracket = strstr(scheme_short, " (");
     if (bracket) *bracket = 0;
     items[0].value = scheme_short;
@@ -3859,6 +3859,13 @@ static void page_help(page_t *p, const menu_t *m) {
     footer(p, lines > MENU_HELP_VISIBLE ? scroll : plain, lines > MENU_HELP_VISIBLE ? 3 : 2, NULL, 0);
 }
 
+/* #335: what ffc_wheel_hint_text says ("HOLD B", "HOLD D-PAD UP", "HOLD START"), in the MENU's table: that function's LB texts are the FIREFIGHT table's, which a menu page has not loaded. Same inputs, same words. */
+static void wheel_hint_menu(const controls_map_t *map, char *out, size_t size) {
+    if (ffc_wheel_b(map)) { lang_snprintf(out, size, "HOLD B"); return; }
+    const int pad = ffc_wheel_pad(map);
+    lang_snprintf(out, size, pad == PAD_DUP ? "HOLD D-PAD UP" : pad == PAD_DDOWN ? "HOLD D-PAD DOWN" : pad == PAD_DLEFT ? "HOLD D-PAD LEFT" : pad == PAD_DRIGHT ? "HOLD D-PAD RIGHT" : "HOLD START");
+}
+
 static void page_guide(page_t *p, const menu_t *m) {
     const mw_sink_t *s = p->s;
     char title[64];
@@ -3880,7 +3887,7 @@ static void page_guide(page_t *p, const menu_t *m) {
     mw_text_fit(s, MW_FONT_SMALL, LIST_X, 178 + 6 * 38, m->controls.scheme == SCHEME_KEY_MOUSE ? "ESC: pause  mouse: aim" : "START: pause", MW_MUTE, col_w, 100, 80, 0);   /* #276 (Gouache): one line under the grid, pause under column 1, chat under column 2 (FLASHLIGHT took the sixth row) */
     {   /* FIREFIGHT's bot chat (src/firefight_chat.h, a Halo: DCE extra): the wheel's input in this scheme, as the game finds it (the first free D-pad direction, else START held) */
         char hint[24], wheel[48];
-        ffc_wheel_hint_text(map, hint, sizeof(hint));
+        wheel_hint_menu(map, hint, sizeof(hint));
         if (m->controls.scheme == SCHEME_KEY_MOUSE) lang_snprintf(wheel, sizeof(wheel), "chat: T or ENTER");
         else lang_snprintf(wheel, sizeof(wheel), "chat wheel: %s", hint);
         mw_text_fit(s, MW_FONT_SMALL, LIST_X + (col_w + 12), 178 + 6 * 38, wheel, MW_MUTE, col_w, 100, 80, 0);
@@ -4107,9 +4114,9 @@ static void binding_name(const controls_binding_t *b, char *name, size_t cap) {
     if (!b->input) lang_snprintf(name, cap, "-");
     else if (b->modifier) {
         char a[20], c[20];
-        controls_input_name(b->input, a, sizeof(a)); controls_input_name(b->modifier, c, sizeof(c));
+        controls_input_name_lang(b->input, a, sizeof(a)); controls_input_name_lang(b->modifier, c, sizeof(c));   /* #335: each input in the language; lang_snprintf only translated its format */
         lang_snprintf(name, cap, "%s+%s", a, c);
-    } else controls_input_name(b->input, name, cap);
+    } else controls_input_name_lang(b->input, name, cap);
 }
 
 #define REMAP_VISIBLE 9
