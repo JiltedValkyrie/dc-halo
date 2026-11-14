@@ -343,9 +343,11 @@ static void panel_row(const page_t *p, int base, const list_item_t *it, int sele
         value = bracket;
     }
     const int has_value = value && value[0];
+    const int two = has_value && it->two_line;   /* Gouache 2026-11-14 (OUTPOST profile backstory): the label alone on line 1 at the full width, the value on line 2 right-aligned, as list_row_at does */
     int room = PANEL_VALUE_R - PANEL_TEXT_X;
-    if (has_value) room -= tw(s, MW_FONT_ITEM, value, pct) + 14;
-    if (base - PANEL_ROW_OFF + PANEL_PITCH > md_rows_end) md_rows_end = base - PANEL_ROW_OFF + PANEL_PITCH;
+    if (has_value && !two) room -= tw(s, MW_FONT_ITEM, value, pct) + 14;
+    const int row_end = base - PANEL_ROW_OFF + PANEL_PITCH + (two ? VALUE_LINE : 0);
+    if (row_end > md_rows_end) md_rows_end = row_end;
     const int shift = (it->dim & LIST_ICON) ? LIST_ICON_W : 0;   /* an imported friend: its icon before the name (as the other rows) */
     if (shift) opi_draw(s, PANEL_TEXT_X, base - PANEL_ROW_OFF + 1, 1, dim ? 0.5f : 1.0f);
     mw_text_fit(s, MW_FONT_ITEM, PANEL_TEXT_X + shift, base, it->label, colour, room - shift, pct, 60, 0);
@@ -355,7 +357,8 @@ static void panel_row(const page_t *p, int base, const list_item_t *it, int sele
 #else
     const uint32_t value_colour = selected ? colour : dim ? MW_FAINT : MW_VALUE;
 #endif
-    if (has_value) mw_text_fit(s, MW_FONT_ITEM, PANEL_VALUE_R, base, value, value_colour, PANEL_VALUE_R - PANEL_TEXT_X - 40, pct, 60, 1);
+    if (two) mw_text_fit(s, MW_FONT_ITEM, PANEL_VALUE_R, base + VALUE_LINE, value, value_colour, PANEL_VALUE_R - PANEL_TEXT_X - 12, pct, 60, 1);   /* also on the selected row: the panel's card is only the note, nothing else shows the current choice (list_row_at hides it because ITS card does) */
+    else if (has_value) mw_text_fit(s, MW_FONT_ITEM, PANEL_VALUE_R, base, value, value_colour, PANEL_VALUE_R - PANEL_TEXT_X - 40, pct, 60, 1);
 }
 
 static void list_row_at(const page_t *p, int base, const list_item_t *it, int selected, int index) {
@@ -2161,7 +2164,7 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
 #endif
     if (v->state == DB_EMPTY) { c->note = "No games are listed right now."; return 1; }
     if (v->state == DB_ERROR) {
-        c->note = v->error == DB_ERR_CA ? DCON_TEXT_NO_CONFIG :
+        c->note = v->error == DB_ERR_CA ? "This disc cannot show online games. Use the online disc." :
                   v->error == DB_ERR_ENTROPY ? "Needs VMU online setup. Press A on REFRESH." :
                   v->error == DB_ERR_CLOCK ? "Set the console clock before connecting." :
                   v->error == DB_ERR_VERIFY ? "Could not verify the game list's certificate." :
