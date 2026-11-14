@@ -146,9 +146,10 @@ class BuildTests(Sandbox):
         self.assertIsNone(launcher.build_problem({**both, "KOS_BASE": str(kos)}))
 
     def test_build_stops_at_the_first_failing_step_and_says_which(self):
+        # the machine-wide build lock is mocked: a real build or bake running elsewhere made cmd_build return 1 instead of the step's 3
         calls = []
         with patch.object(launcher, "load", return_value={}), patch.object(launcher, "build_problem", return_value=None), \
-                patch.object(launcher, "missing_build_deps", return_value=[]), patch.object(launcher, "prepare_build_env"), \
+                patch.object(launcher, "missing_build_deps", return_value=[]), patch.object(launcher, "prepare_build_env"), patch.object(launcher, "acquire_build_lock", return_value=(True, "")), patch.object(launcher, "release_build_lock"), patch.object(launcher, "build_lock_problem", return_value=None), \
                 patch.object(launcher.subprocess, "call", side_effect=lambda argv, env=None: calls.append(argv) or (3 if len(calls) == 2 else 0)):
             code, text = run(launcher.cmd_build, None)
         self.assertEqual(code, 3)
