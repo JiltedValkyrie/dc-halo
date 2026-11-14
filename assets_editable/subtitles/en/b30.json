@@ -1,0 +1,677 @@
+[
+ {
+  "folder": "b30",
+  "clip": "b30_020_cortana",
+  "tag": 2851,
+  "perm_name": "B30_020_Cortana",
+  "seconds": 0.839,
+  "speaker": "Cortana",
+  "en": "Area secure."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_030_pilot",
+  "tag": 2852,
+  "perm_name": "B30_030_Pilot",
+  "seconds": 5.224,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Affirmative Echo 419 inbound. Somebody order a Warthog."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_031_sarge2",
+  "tag": 2853,
+  "perm_name": "B30_031_Sarge2",
+  "seconds": 2.328,
+  "speaker": "Sgt. Johnson",
+  "en": "Hey, I didn't know you made house calls, Foehammer!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_031_fitzgerald",
+  "tag": 2854,
+  "perm_name": "B30_031_Fitzgerald",
+  "seconds": 1.988,
+  "speaker": "Marine",
+  "en": "Music to my ears, Foehammer."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_032_pilot",
+  "tag": 2855,
+  "perm_name": "B30_032_Pilot",
+  "seconds": 2.595,
+  "speaker": "Pilot (Echo 419)",
+  "en": "You know our motto, we deliver!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_060_cortana",
+  "tag": 2856,
+  "perm_name": "B30_060_Cortana",
+  "seconds": 2.101,
+  "speaker": "Cortana",
+  "en": "You two, we could use a hand."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_070_bisenti",
+  "tag": 2857,
+  "perm_name": "B30_070_Bisenti",
+  "seconds": 1.033,
+  "speaker": "Marine",
+  "en": "I GOT SHOTGUN!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_070_fitzgerald",
+  "tag": 2858,
+  "perm_name": "B30_070_Fitzgerald",
+  "seconds": 0.705,
+  "speaker": "Marine",
+  "en": "shotgun"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_070_mendoza",
+  "tag": 2859,
+  "perm_name": "B30_070_Mendoza",
+  "seconds": 1.088,
+  "speaker": "Marine",
+  "en": "VIMS ON SHOTGUN!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_080_cortana",
+  "tag": 2860,
+  "perm_name": "B30_080_Cortana",
+  "seconds": 1.292,
+  "speaker": "Cortana",
+  "en": "OK, let's move out."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_040_cortana",
+  "tag": 2861,
+  "perm_name": "B30_040_Cortana",
+  "seconds": 3.431,
+  "speaker": "Cortana",
+  "en": "Let's go find the map room that will show us the location of Halo's control center."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_090_cortana",
+  "tag": 2862,
+  "perm_name": "B30_090_Cortana",
+  "seconds": 5.103,
+  "speaker": "Cortana",
+  "en": "There, in the cliff wall. I'll bet the silent cartographer is somewhere inside that facility."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_100_bisenti",
+  "tag": 2863,
+  "perm_name": "B30_100_Bisenti",
+  "seconds": 4.246,
+  "speaker": "Marine",
+  "en": "Anyone else see what I see? Are we supposed to get around that, huh?"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_100_fitzgerald",
+  "tag": 2864,
+  "perm_name": "B30_100_Fitzgerald",
+  "seconds": 3.016,
+  "speaker": "Marine",
+  "en": "Looks like a Covenant position ahead, dug in pretty well, sir."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_100_mendoza",
+  "tag": 2865,
+  "perm_name": "B30_100_Mendoza",
+  "seconds": 3.77,
+  "speaker": "Marine",
+  "en": "We gotta come in a welcoming party, sir. They're dogging real tight, too."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_110_cortana",
+  "tag": 2866,
+  "perm_name": "B30_110_Cortana",
+  "seconds": 5.535,
+  "speaker": "Cortana",
+  "en": "They're already inside. We have to get in there and stop them before they learn the location of the control center."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_120_cortana",
+  "tag": 2867,
+  "perm_name": "B30_120_Cortana",
+  "seconds": 3.709,
+  "speaker": "Cortana",
+  "en": "The Covenant are putting up a real fight. The Cartographer must be here."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_130_cortana",
+  "tag": 2868,
+  "perm_name": "B30_130_Cortana",
+  "seconds": 3.869,
+  "speaker": "Cortana",
+  "en": "My analysis indicates that the map room should be at the bottom floor of this facility."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_140_cortana",
+  "tag": 2869,
+  "perm_name": "B30_140_Cortana",
+  "seconds": 1.367,
+  "speaker": "Cortana",
+  "en": "Let's keep going inside."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_150_cortana",
+  "tag": 2870,
+  "perm_name": "B30_150_Cortana",
+  "seconds": 1.382,
+  "speaker": "Cortana",
+  "en": "Don't let them lock the doors!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_160_cortana",
+  "tag": 2871,
+  "perm_name": "B30_160_Cortana",
+  "seconds": 5.076,
+  "speaker": "Cortana",
+  "en": "Interesting. I underestimated the Covenant's understanding of Halo Subsystems."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_170_cortana",
+  "tag": 2872,
+  "perm_name": "B30_170_Cortana",
+  "seconds": 3.709,
+  "speaker": "Cortana",
+  "en": "They've locked the doors, and we don't have enough firepower to get through them."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_180_cortana",
+  "tag": 2873,
+  "perm_name": "B30_180_Cortana",
+  "seconds": 1.585,
+  "speaker": "Cortana",
+  "en": "Cortana to Keyes"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_190_captkeyes",
+  "tag": 2874,
+  "perm_name": "B30_190_CaptKeyes",
+  "seconds": 3.971,
+  "speaker": "Captain Keyes",
+  "en": "Go ahead, Cortana. Have you found the control center?"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_200_cortana",
+  "tag": 2875,
+  "perm_name": "B30_200_Cortana",
+  "seconds": 7.877,
+  "speaker": "Cortana",
+  "en": "Negative, Captain. The Covenant have impeded our progress. We can't proceed unless we can disable this installation security system."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_210_captkeyes",
+  "tag": 2876,
+  "perm_name": "B30_210_CaptKeyes",
+  "seconds": 4.905,
+  "speaker": "Captain Keyes",
+  "en": "Understood. We're still en route to the objective. I may be out of contact when we get there."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_220_captkeyes",
+  "tag": 2877,
+  "perm_name": "B30_220_CaptKeyes",
+  "seconds": 7.599,
+  "speaker": "Captain Keyes",
+  "en": "Here are your orders. I want you to use any means necessary to force your way into the facility and find Halo's control center."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_230_captkeyes",
+  "tag": 2878,
+  "perm_name": "B30_230_CaptKeyes",
+  "seconds": 5.822,
+  "speaker": "Captain Keyes",
+  "en": "We have to get to the center, before the Covenant, and failure is not an option."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_240_pilot",
+  "tag": 2879,
+  "perm_name": "B30_240_Pilot",
+  "seconds": 5.477,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Echo 419 to ground teams, I'll stay on station and keep an eye out for Covenant bogeys."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_250_sarge2",
+  "tag": 2880,
+  "perm_name": "B30_250_Sarge2",
+  "seconds": 3.57,
+  "speaker": "Sgt. Johnson",
+  "en": "Second squad, ready to roll! Soon as everybody's topside!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_250_fitzgerald",
+  "tag": 2881,
+  "perm_name": "B30_250_Fitzgerald",
+  "seconds": 3.855,
+  "speaker": "Marine",
+  "en": "Second squad is prepped and ready to move out as soon as everyone's topside."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_260_bisenti",
+  "tag": 2882,
+  "perm_name": "B30_260_Bisenti",
+  "seconds": 2.728,
+  "speaker": "Marine",
+  "en": "LZ looks secure, sir. Nothing moving."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_260_mendoza",
+  "tag": 2884,
+  "perm_name": "B30_260_Mendoza",
+  "seconds": 2.879,
+  "speaker": "Marine",
+  "en": "Secure here, sir. The LZ is all clear."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_270_captkeyes",
+  "tag": 2885,
+  "perm_name": "B30_270_CaptKeyes",
+  "seconds": 2.728,
+  "speaker": "Captain Keyes",
+  "en": "Good luck, people. Keyes out."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_290_cortana",
+  "tag": 2886,
+  "perm_name": "B30_290_Cortana",
+  "seconds": 2.813,
+  "speaker": "Cortana",
+  "en": "We need to find the security override to get this door open."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_320_cortana",
+  "tag": 2887,
+  "perm_name": "B30_320_Cortana",
+  "seconds": 10.182,
+  "speaker": "Cortana",
+  "en": "This isn't the map room. Analyzing. This is a security override station for the main facility, located somewhere else on this island."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_330_cortana",
+  "tag": 2888,
+  "perm_name": "B30_330_Cortana",
+  "seconds": 3.355,
+  "speaker": "Cortana",
+  "en": "Shut the system down so the Covenant won't be able to lock us out."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_340_cortana",
+  "tag": 2889,
+  "perm_name": "B30_340_Cortana",
+  "seconds": 2.653,
+  "speaker": "Cortana",
+  "en": "Use the holo panel to shut down the security system."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_310_cortana",
+  "tag": 2890,
+  "perm_name": "B30_310_Cortana",
+  "seconds": 3.64,
+  "speaker": "Cortana",
+  "en": "We should now have access to the main facility. Let's find the map room."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_300_cortana",
+  "tag": 2891,
+  "perm_name": "B30_300_Cortana",
+  "seconds": 3.257,
+  "speaker": "Cortana",
+  "en": "Good. That should open the door that leads into the main shaft."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_450_pilot",
+  "tag": 2892,
+  "perm_name": "B30_450_Pilot",
+  "seconds": 4.18,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Foehammer of ground teams, you've got two enemy dropships coming in fast!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_500_sarge2",
+  "tag": 2893,
+  "perm_name": "B30_500_Sarge2",
+  "seconds": 5.689,
+  "speaker": "Sgt. Johnson",
+  "en": "Damn it! Okay, people, we got company coming. Let's set the table. Engage enemy forces on sight!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_500_fitzgerald",
+  "tag": 2894,
+  "perm_name": "B30_500_Fitzgerald",
+  "seconds": 2.09,
+  "speaker": "Marine",
+  "en": "Everybody get ready for company!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_510_cortana",
+  "tag": 2895,
+  "perm_name": "B30_510_Cortana",
+  "seconds": 3.773,
+  "speaker": "Cortana",
+  "en": "It'll be easier to hold them off from inside the structure. Can you get inside?"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_520_sarge2",
+  "tag": 2896,
+  "perm_name": "B30_520_Sarge2",
+  "seconds": 2.984,
+  "speaker": "Sgt. Johnson",
+  "en": "Negative! They're closing in too fast! Negative!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_520_fitzgerald",
+  "tag": 2897,
+  "perm_name": "B30_520_Bisenti",
+  "seconds": 3.448,
+  "speaker": "Marine",
+  "en": "Negative! They're coming too fast! They're right on top of us!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_530_sarge2",
+  "tag": 2898,
+  "perm_name": "B30_530_Sarge2",
+  "seconds": 4.638,
+  "speaker": "Sgt. Johnson",
+  "en": "Chief, you've got to find the cartographer! We'll keep him busy as long as we can!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_530_fitzgerald",
+  "tag": 2899,
+  "perm_name": "B30_530_Fitzgerald",
+  "seconds": 5.909,
+  "speaker": "Marine",
+  "en": "You better go for the cartographer, chief. We'll hold him off as long as we can. Good luck, sir."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_540_cortana",
+  "tag": 2900,
+  "perm_name": "B30_540_Cortana",
+  "seconds": 2.113,
+  "speaker": "Cortana",
+  "en": "Give him hell, Marine."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_550_cortana",
+  "tag": 2901,
+  "perm_name": "B30_550_Cortana",
+  "seconds": 5.004,
+  "speaker": "Cortana",
+  "en": "We'll be in a tight spot if we don't get out of here before additional reinforcements arrive. Let's find that map."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_560_cortana",
+  "tag": 2902,
+  "perm_name": "B30_560_Cortana",
+  "seconds": 2.775,
+  "speaker": "Cortana",
+  "en": "There. That holo panel should activate the map."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_590_cortana",
+  "tag": 2903,
+  "perm_name": "B30_590_Cortana",
+  "seconds": 4.754,
+  "speaker": "Cortana",
+  "en": "Interesting. A shrine is an unlikely place to put such a significant installation."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_600_cortana",
+  "tag": 2904,
+  "perm_name": "B30_600_Cortana",
+  "seconds": 1.933,
+  "speaker": "Cortana",
+  "en": "Cortana to Captain Keyes"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_610_pilot",
+  "tag": 2905,
+  "perm_name": "B30_610_Pilot",
+  "seconds": 5.727,
+  "speaker": "Pilot (Echo 419)",
+  "en": "The captain has dropped out of contact, Cortana. His ship may be out of range or having equipment problems."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_620_cortana",
+  "tag": 2906,
+  "perm_name": "B30_620_Cortana",
+  "seconds": 9.985,
+  "speaker": "Cortana",
+  "en": "Keep trying. Let me know when you've re-established contact, and then tell them that the Master Chief and I have determined the location of the Control Center. We'll be heading there as soon as we're topside."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_630_pilot",
+  "tag": 2907,
+  "perm_name": "B30_630_Pilot",
+  "seconds": 2.601,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Affirmative, Foehammer out."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_350_pilot 2",
+  "tag": 2908,
+  "perm_name": "B30_350_Pilot 2",
+  "seconds": 6.522,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Mayday! Mayday! Dropship Bravo 22 taking enemy fire! Repeat! We are under heavy fire and are losing altitude!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_390_cortana",
+  "tag": 2909,
+  "perm_name": "B30_390_Cortana",
+  "seconds": 2.276,
+  "speaker": "Cortana",
+  "en": "Understood. We're on our way."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_400_cortana",
+  "tag": 2910,
+  "perm_name": "B30_400_Cortana",
+  "seconds": 6.049,
+  "speaker": "Cortana",
+  "en": "Chief, Bravo 22 was bringing us some heavy weapons. After I saw we were up against Hunters, I thought you could use them."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_410_cortana",
+  "tag": 2911,
+  "perm_name": "B30_410_Cortana",
+  "seconds": 3.323,
+  "speaker": "Cortana",
+  "en": "Let's move down the beach. Keep an eye out for any cargo we can salvage."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_690_cortana",
+  "tag": 2912,
+  "perm_name": "B30_690_Cortana",
+  "seconds": 4.598,
+  "speaker": "Cortana",
+  "en": "Cortana to Echo 419. The Chief and I are topside, requesting pickup."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_700_pilot",
+  "tag": 2913,
+  "perm_name": "B30_700_Pilot",
+  "seconds": 2.13,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Roger, on my way."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_681_cortana",
+  "tag": 2914,
+  "perm_name": "B30_681_Cortana",
+  "seconds": 3.106,
+  "speaker": "Cortana",
+  "en": "It looks like there is a path into the interior of the island."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_682_cortana",
+  "tag": 2915,
+  "perm_name": "B30_682_Cortana",
+  "seconds": 4.76,
+  "speaker": "Cortana",
+  "en": "Well, there's the entrance to the security substation, but it looks like we'll have to look for another way up."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_580_cortana",
+  "tag": 2956,
+  "perm_name": "B30_580_Cortana",
+  "seconds": 8.513,
+  "speaker": "Cortana",
+  "en": "Analyzing. Halo's control center is located there. That structure appears to be some sort of temple or shrine, if I've interpreted this correctly."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_extract_010_cortana",
+  "tag": 2961,
+  "perm_name": "B30_extract_010_Cortana",
+  "seconds": 5.132,
+  "speaker": "Cortana",
+  "en": "Let's get moving. Foehammer. Here are coordinates in a flight plan I've worked out."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_extract_020_pilot",
+  "tag": 2962,
+  "perm_name": "B30_extract_020_Pilot",
+  "seconds": 2.917,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Uh, Cortana, these coordinates are underground!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_extract_050_cortana",
+  "tag": 2963,
+  "perm_name": "B30_extract_050_Cortana",
+  "seconds": 7.517,
+  "speaker": "Cortana",
+  "en": "The Covenant did a thorough seismic scan, and my analysis shows that Halo is honeycombed with deep tunnels, which circle the whole ring."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_extract_060_pilot",
+  "tag": 2964,
+  "perm_name": "B30_extract_060_Pilot",
+  "seconds": 5.399,
+  "speaker": "Pilot (Echo 419)",
+  "en": "I hope your analysis is on the money, Cortana. This Pelican won't turn on a dime."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_extract_070_cortana",
+  "tag": 2965,
+  "perm_name": "B30_extract_070_Cortana",
+  "seconds": 7.285,
+  "speaker": "Cortana",
+  "en": "Look on the bright side, Foehammer. The last thing the Covenant will expect is an aerial insertion from underground."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_insert_010_cortana",
+  "tag": 2969,
+  "perm_name": "B30_insert_010_Cortana",
+  "seconds": 9.358,
+  "speaker": "Cortana",
+  "en": "The Covenant believe that what they call the Silent Cartographer is somewhere under this island. The Cartographer is a map room that will lead us to Halo's control center."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_insert_020_cortana",
+  "tag": 2970,
+  "perm_name": "B30_insert_020_Cortana",
+  "seconds": 4.545,
+  "speaker": "Cortana",
+  "en": "The island has multiple structures and installations. One of them contains the map room."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_insert_030_pilot",
+  "tag": 2971,
+  "perm_name": "B30_insert_030_Pilot",
+  "seconds": 4.38,
+  "speaker": "Pilot (Echo 419)",
+  "en": "We're approaching the LZ! It's gonna be hot! Get set to come out swinging!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_insert_040_pilot",
+  "tag": 2972,
+  "perm_name": "B30_insert_040_Pilot",
+  "seconds": 2.255,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Touchdown! Hit it, Marines!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_insert_050_sarge2",
+  "tag": 2973,
+  "perm_name": "B30_insert_050_Sarge2",
+  "seconds": 1.309,
+  "speaker": "Sgt. Johnson",
+  "en": "Go, go, go!"
+ }
+]

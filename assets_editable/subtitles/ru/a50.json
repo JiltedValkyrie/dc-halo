@@ -1,0 +1,1271 @@
+[
+ {
+  "folder": "a50",
+  "clip": "a50_prison_020_captkeyes",
+  "tag": 2590,
+  "perm_name": "A50_prison_020_CaptKeyes",
+  "seconds": 6.197,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Соваться сюда было безрассудно. Вы оба должны были понимать."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_030_captkeyes",
+  "tag": 2591,
+  "perm_name": "A50_prison_030_CaptKeyes",
+  "seconds": 3.814,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Морпехи, заряжайте оружие. Будьте готовы выдвигаться."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_040_marines",
+  "tag": 2592,
+  "perm_name": "a50_prison_040_marines",
+  "seconds": 0.679,
+  "speaker_ru": "Морпехи",
+  "ru": "Так точно!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_060_captkeyes",
+  "tag": 2593,
+  "perm_name": "A50_prison_060_CaptKeyes",
+  "seconds": 7.758,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Пока Ковенант держал нас здесь, я слышал, как охранники говорили об этом кольце. Они называют его… Ореол."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_070_cortana",
+  "tag": 2596,
+  "perm_name": "A50_prison_070_Cortana",
+  "seconds": 19.772,
+  "speaker_ru": "Кортана",
+  "ru": "Минутку, сэр. Вхожу в боевую сеть Ковенанта. По данным из их сетей, кольцо имеет какое-то глубокое религиозное значение. Если я верно анализирую, они считают Ореол оружием невообразимой мощи."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_080_captkeyes",
+  "tag": 2597,
+  "perm_name": "A50_prison_080_CaptKeyes",
+  "seconds": 6.307,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Значит, правда. Ковенант твердил, что тот, кто владеет Ореолом, владеет судьбой вселенной."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_090_cortana",
+  "tag": 2598,
+  "perm_name": "A50_prison_090_Cortana",
+  "seconds": 15.897,
+  "speaker_ru": "Кортана",
+  "ru": "Теперь понятно. Я перехватила сообщения поисковой группы Ковенанта. Я думала, они ищут мостик крейсера, который я повредила над кольцом. Но им нужен центр управления Ореолом."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_100_captkeyes",
+  "tag": 2599,
+  "perm_name": "A50_prison_100_CaptKeyes",
+  "seconds": 7.869,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Плохие новости. Если Ореол — оружие и Ковенант получит над ним контроль, они используют его против нас и уничтожат всё человечество."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_110_captkeyes",
+  "tag": 2600,
+  "perm_name": "A50_prison_110_CaptKeyes",
+  "seconds": 6.179,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Чиф, Кортана, новое задание. Нам нужно опередить Ковенант и добраться до центра управления Ореолом."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_120_captkeyes",
+  "tag": 2601,
+  "perm_name": "A50_prison_120_CaptKeyes",
+  "seconds": 1.916,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Морпехи, вперёд!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_130_marine1",
+  "tag": 2602,
+  "perm_name": "A50_prison_130_marine1",
+  "seconds": 0.673,
+  "speaker_ru": "Морпех",
+  "ru": "Так точно!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_130_marine2",
+  "tag": 2603,
+  "perm_name": "A50_prison_130_marine2",
+  "seconds": 0.389,
+  "speaker_ru": "Морпех",
+  "ru": "Сэр!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_130_marine3",
+  "tag": 2604,
+  "perm_name": "A50_prison_130_marine3",
+  "seconds": 0.668,
+  "speaker_ru": "Морпех",
+  "ru": "Понял, сэр!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_140_captkeyes",
+  "tag": 2607,
+  "perm_name": "A50_prison_140_CaptKeyes",
+  "seconds": 1.712,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Чиф, ты ведёшь."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_extract_010_cortana",
+  "tag": 2614,
+  "perm_name": "A50_extract_010_Cortana",
+  "seconds": 2.281,
+  "speaker_ru": "Кортана",
+  "ru": "Готово. Десантный корабль отцеплен."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_extract_020_captkeyes",
+  "tag": 2615,
+  "perm_name": "A50_extract_020_CaptKeyes",
+  "seconds": 2.534,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Все, по машинам. Заходим на борт."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_extract_030_cortana",
+  "tag": 2616,
+  "perm_name": "A50_extract_030_Cortana",
+  "seconds": 2.975,
+  "speaker_ru": "Кортана",
+  "ru": "Минутку, сэр. Подключаюсь к системам корабля."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_extract_040_captkeyes",
+  "tag": 2617,
+  "perm_name": "A50_extract_040_CaptKeyes",
+  "seconds": 3.024,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Не надо. Поведу эту птичку сам."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_extract_050_cortana",
+  "tag": 2618,
+  "perm_name": "A50_extract_050_Cortana",
+  "seconds": 1.727,
+  "speaker_ru": "Кортана",
+  "ru": "Капитан! Охотники!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_extract_060_captkeyes",
+  "tag": 2619,
+  "perm_name": "A50_extract_060_CaptKeyes",
+  "seconds": 0.848,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Держитесь!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_extract_070_aussie",
+  "tag": 2622,
+  "perm_name": "A50_extract_070_Aussie",
+  "seconds": 0.836,
+  "speaker_ru": "Морпех",
+  "ru": "Красота, сэр!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_extract_080_captkeyes",
+  "tag": 2623,
+  "perm_name": "A50_extract_080_CaptKeyes",
+  "seconds": 1.8,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Пора рассчитаться."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_070_cortana",
+  "tag": 2803,
+  "perm_name": "A50_070_Cortana",
+  "seconds": 4.792,
+  "speaker_ru": "Кортана",
+  "ru": "Держись правее, по высотке. Так увидим позиции Ковенанта, не засветившись."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_080_cortana",
+  "tag": 2804,
+  "perm_name": "A50_080_Cortana",
+  "seconds": 7.448,
+  "speaker_ru": "Кортана",
+  "ru": "Стационарные орудия Ковенанта у следующего прохода. Снимай наводчиков снайперкой, пока я вызываю морпехов."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_110_cortana",
+  "tag": 2805,
+  "perm_name": "A50_110_Cortana",
+  "seconds": 11.645,
+  "speaker_ru": "Кортана",
+  "ru": "Готовьтесь выдвигаться на поддержку, сержант. Мастер Чиф скрытно снимет как можно больше врагов. Не открывайте огонь, пока противник не ответит нам. Так мы сохраним элемент внезапности."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_130_sarge",
+  "tag": 2806,
+  "perm_name": "A50_130_Sarge",
+  "seconds": 1.608,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Огонь! Огонь!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_130_bisenti",
+  "tag": 2807,
+  "perm_name": "A50_130_Bisenti",
+  "seconds": 0.958,
+  "speaker_ru": "Морпех",
+  "ru": "Получай!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_140_cortana",
+  "tag": 2808,
+  "perm_name": "A50_140_Cortana",
+  "seconds": 3.651,
+  "speaker_ru": "Кортана",
+  "ru": "Тревога! Ковенант бежит к стационарному орудию! Сними его!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_141_sarge",
+  "tag": 2809,
+  "perm_name": "A50_141_Sarge",
+  "seconds": 5.46,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Отличная работа, морпехи! Вам, наверное, идти первыми, сэр. Мы сразу за вами."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_141_bisenti",
+  "tag": 2810,
+  "perm_name": "A50_141_Bisenti",
+  "seconds": 2.278,
+  "speaker_ru": "Морпех",
+  "ru": "Вышло! Мы прямо за вами, Чиф!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_160_cortana",
+  "tag": 2811,
+  "perm_name": "A50_160_Cortana",
+  "seconds": 4.069,
+  "speaker_ru": "Кортана",
+  "ru": "Стой! Датчик движения показывает движение за поворотом."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_161_mendoza",
+  "tag": 2812,
+  "perm_name": "A50_161_Mendoza",
+  "seconds": 2.508,
+  "speaker_ru": "Морпех",
+  "ru": "Выдвинемся, как только позовёте, Кортана."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_190_cortana",
+  "tag": 2813,
+  "perm_name": "A50_190_Cortana",
+  "seconds": 4.656,
+  "speaker_ru": "Кортана",
+  "ru": "Впереди силы Ковенанта. Тропа слева позволит обойти их."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_191_sarge",
+  "tag": 2814,
+  "perm_name": "A50_191_Sarge",
+  "seconds": 2.342,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Отойдём, пока займёте позицию, Чиф."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_191_fitzgerald",
+  "tag": 2815,
+  "perm_name": "A50_191_Fitzgerald",
+  "seconds": 2.653,
+  "speaker_ru": "Морпех",
+  "ru": "Отойдём, пока займёте позицию, Чиф."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_200_cortana",
+  "tag": 2816,
+  "perm_name": "A50_200_Cortana",
+  "seconds": 4.888,
+  "speaker_ru": "Кортана",
+  "ru": "Кортана — огневой группе «Чарли». Двигайтесь слева, зайдёте врагу во фланг."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_201_sarge",
+  "tag": 2817,
+  "perm_name": "A50_201_Sarge",
+  "seconds": 0.94,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Вас понял."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_201_fitzgerald",
+  "tag": 2818,
+  "perm_name": "A50_201_Fitzgerald",
+  "seconds": 0.908,
+  "speaker_ru": "Морпех",
+  "ru": "Вас понял!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_210_cortana",
+  "tag": 2819,
+  "perm_name": "A50_210_Cortana",
+  "seconds": 5.799,
+  "speaker_ru": "Кортана",
+  "ru": "Кортана — огневой группе «Чарли». Чиф прикрывает левый фланг. Советую двигаться по центру."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_211_sarge",
+  "tag": 2820,
+  "perm_name": "A50_211_Sarge",
+  "seconds": 1.776,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Так точно. Выдвигаемся."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_211_bisenti",
+  "tag": 2821,
+  "perm_name": "A50_211_Bisenti",
+  "seconds": 2.171,
+  "speaker_ru": "Морпех",
+  "ru": "Так точно! Выдвигаемся!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_220_cortana",
+  "tag": 2822,
+  "perm_name": "A50_220_Cortana",
+  "seconds": 2.31,
+  "speaker_ru": "Кортана",
+  "ru": "Мы прямо под кораблём."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_221_sarge",
+  "tag": 2823,
+  "perm_name": "A50_221_Sarge",
+  "seconds": 1.28,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Молодцы, морпехи!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_221_bisenti",
+  "tag": 2824,
+  "perm_name": "A50_221_Bisenti",
+  "seconds": 2.424,
+  "speaker_ru": "Морпех",
+  "ru": "Ну что, мы крутые или как?"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_230_mendoza",
+  "tag": 2825,
+  "perm_name": "A50_230_Mendoza",
+  "seconds": 6.838,
+  "speaker_ru": "Морпех",
+  "ru": "Боже, никогда не думал подойти к такой штуке так близко. Как мы залезем внутрь этого монстра?"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_230_fitzgerald",
+  "tag": 2826,
+  "perm_name": "A50_230_Fitzgerald",
+  "seconds": 2.641,
+  "speaker_ru": "Морпех",
+  "ru": "Если лезем внутрь, нужен план."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_240_cortana",
+  "tag": 2827,
+  "perm_name": "A50_240_Cortana",
+  "seconds": 9.863,
+  "speaker_ru": "Кортана",
+  "ru": "Ковенант перебрасывает войска и грузы между кораблём и поверхностью на гравилифте. Устроим засаду у погрузочной зоны и зайдём внутрь на лифте."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_241_bisenti",
+  "tag": 2828,
+  "perm_name": "A50_241_Bisenti",
+  "seconds": 5.027,
+  "speaker_ru": "Морпех",
+  "ru": "И всего-то? Это же про нас. Немногие, гордые, расходные."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_250_bisenti",
+  "tag": 2829,
+  "perm_name": "A50_250_Bisenti",
+  "seconds": 2.128,
+  "speaker_ru": "Морпех",
+  "ru": "Контакт! Враг на виду!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_250_mendoza",
+  "tag": 2830,
+  "perm_name": "A50_250_Mendoza",
+  "seconds": 3.1,
+  "speaker_ru": "Морпех",
+  "ru": "Вижу силы Ковенанта! Бей их, «Чарли»!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_260_bisenti",
+  "tag": 2831,
+  "perm_name": "A50_260_Bisenti",
+  "seconds": 3.318,
+  "speaker_ru": "Морпех",
+  "ru": "Чёрт! Эти орудия нас в клочья порвут!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_260_fitzgerald",
+  "tag": 2832,
+  "perm_name": "A50_260_Fitzgerald",
+  "seconds": 3.3,
+  "speaker_ru": "Морпех",
+  "ru": "Сэр! Эти чёртовы орудия прижали нас!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_280_fitzgerald",
+  "tag": 2833,
+  "perm_name": "A50_280_Fitzgerald",
+  "seconds": 2.261,
+  "speaker_ru": "Морпех",
+  "ru": "Отличный выстрел, сэр! Вперёд!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_280_mendoza",
+  "tag": 2834,
+  "perm_name": "A50_280_Mendoza",
+  "seconds": 2.038,
+  "speaker_ru": "Морпех",
+  "ru": "Спасибо, сэр. Вперёд!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_570_cortana",
+  "tag": 2835,
+  "perm_name": "A50_570_Cortana",
+  "seconds": 4.005,
+  "speaker_ru": "Кортана",
+  "ru": "Кортана — «Эхо-419». Запрашиваю подкрепление на нашу позицию."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_600_pilot",
+  "tag": 2836,
+  "perm_name": "A50_600_Pilot",
+  "seconds": 3.93,
+  "speaker_ru": "Пилот («Эхо-419»)",
+  "ru": "Принято, Кортана. «Эхо-419» на подлёте."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_300_cortana",
+  "tag": 2837,
+  "perm_name": "A50_300_Cortana",
+  "seconds": 2.67,
+  "speaker_ru": "Кортана",
+  "ru": "Тревога! Десантные корабли Ковенанта!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_301_bisenti",
+  "tag": 2838,
+  "perm_name": "A50_301_Bisenti",
+  "seconds": 1.521,
+  "speaker_ru": "Морпех",
+  "ru": "Вечно что-нибудь!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_340_bisenti",
+  "tag": 2840,
+  "perm_name": "A50_340_Bisenti",
+  "seconds": 4.58,
+  "speaker_ru": "Морпех",
+  "ru": "Район взят. Приводим гравилифт в порядок. Морпехи, готовьтесь к абордажу."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_350_fitzgerald",
+  "tag": 2841,
+  "perm_name": "A50_350_Fitzgerald",
+  "seconds": 1.025,
+  "speaker_ru": "Морпех",
+  "ru": "Так точно!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_310_cortana",
+  "tag": 2842,
+  "perm_name": "A50_310_Cortana",
+  "seconds": 5.288,
+  "speaker_ru": "Кортана",
+  "ru": "Кортана — «Эхо-419». Мы у гравилифта, ждём подкрепление."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_320_pilot",
+  "tag": 2843,
+  "perm_name": "A50_320_Pilot",
+  "seconds": 4.699,
+  "speaker_ru": "Пилот («Эхо-419»)",
+  "ru": "Принято, Кортана. Держитесь, ребята. Фоэхаммер, конец связи."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_360_cortana",
+  "tag": 2844,
+  "perm_name": "A50_360_Cortana",
+  "seconds": 8.014,
+  "speaker_ru": "Кортана",
+  "ru": "Внутри корабля я смогу выйти на нейроинтерфейс капитана. Скорее всего, он в карцере или рядом, поиск сузится."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_330_pilot",
+  "tag": 2845,
+  "perm_name": "A50_330_Pilot",
+  "seconds": 3.535,
+  "speaker_ru": "Пилот («Эхо-419»)",
+  "ru": "«Эхо-419» на подлёте. Освободите зону высадки."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_380_cortana",
+  "tag": 2846,
+  "perm_name": "A50_380_Cortana",
+  "seconds": 7.964,
+  "speaker_ru": "Кортана",
+  "ru": "Мы внутри. Держу сигнал нейроинтерфейса капитана. Защиты Ковенанта не видно."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_390_bisenti",
+  "tag": 2847,
+  "perm_name": "A50_390_Bisenti",
+  "seconds": 3.579,
+  "speaker_ru": "Морпех",
+  "ru": "Что? Ковенанта тут нет. Будто дом пустой."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_400_mendoza",
+  "tag": 2848,
+  "perm_name": "A50_400_Mendoza",
+  "seconds": 2.334,
+  "speaker_ru": "Морпех",
+  "ru": "Контакт! Много контактов!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_410_fitzgerald",
+  "tag": 2849,
+  "perm_name": "A50_410_Fitzgerald",
+  "seconds": 2.638,
+  "speaker_ru": "Морпех",
+  "ru": "Нет Ковенанта! Надо же было ляпнуть!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_420_mendoza",
+  "tag": 2850,
+  "perm_name": "A50_420_Mendoza",
+  "seconds": 1.013,
+  "speaker_ru": "Морпех",
+  "ru": "Район чист, сэр."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_430_mendoza",
+  "tag": 2851,
+  "perm_name": "A50_430_Mendoza",
+  "seconds": 2.366,
+  "speaker_ru": "Морпех",
+  "ru": "Надо двигаться дальше. Как та дверь?"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_440_mendoza",
+  "tag": 2852,
+  "perm_name": "A50_440_Mendoza",
+  "seconds": 3.326,
+  "speaker_ru": "Морпех",
+  "ru": "Дверь заперта, сэр. Обойти не могу. Здесь не пройти."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_440_fitzgerald",
+  "tag": 2853,
+  "perm_name": "A50_440_Fitzgerald",
+  "seconds": 2.255,
+  "speaker_ru": "Морпех",
+  "ru": "Дверь заперта, сэр! Не пройти!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_450_cortana",
+  "tag": 2854,
+  "perm_name": "A50_450_Cortana",
+  "seconds": 2.902,
+  "speaker_ru": "Кортана",
+  "ru": "Можно обойти по боковым проходам."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_451_bisenti",
+  "tag": 2855,
+  "perm_name": "A50_451_Bisenti",
+  "seconds": 6.589,
+  "speaker_ru": "Морпех",
+  "ru": "В таком узком месте мы — мишени. Удержим позицию, если найдёте обход и откроете дверь с той стороны, Чиф."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_470_cortana",
+  "tag": 2856,
+  "perm_name": "A50_470_Cortana",
+  "seconds": 2.331,
+  "speaker_ru": "Кортана",
+  "ru": "Чиф, посмотрим, как открыть эту дверь."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_480_cortana",
+  "tag": 2857,
+  "perm_name": "A50_480_Cortana",
+  "seconds": 7.639,
+  "speaker_ru": "Кортана",
+  "ru": "Погоди. Вон запертая дверь, морпехи ждут за ней. Управление должно быть в этой комнате."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_500_bisenti",
+  "tag": 2858,
+  "perm_name": "A50_500_Bisenti",
+  "seconds": 0.911,
+  "speaker_ru": "Морпех",
+  "ru": "Чисто, сэр!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_520_cortana",
+  "tag": 2859,
+  "perm_name": "A50_520_Cortana",
+  "seconds": 1.254,
+  "speaker_ru": "Кортана",
+  "ru": "Нам пора двигаться."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_530_fitzgerald",
+  "tag": 2860,
+  "perm_name": "A50_530_Fitzgerald",
+  "seconds": 2.914,
+  "speaker_ru": "Морпех",
+  "ru": "Всем спокойно, кричите, если что увидите."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_580_pilot",
+  "tag": 2861,
+  "perm_name": "A50_580_Pilot",
+  "seconds": 6.653,
+  "speaker_ru": "Пилот («Эхо-419»)",
+  "ru": "Фоэхаммер на связи, Кортана. Слышу вас, но вы внутри корабля Ковенанта. Не уверена, что смогу…"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_590_cortana",
+  "tag": 2862,
+  "perm_name": "A50_590_Cortana",
+  "seconds": 5.457,
+  "speaker_ru": "Кортана",
+  "ru": "Наведитесь на мой сигнал, заходите быстро и низко. Ангар — по правому борту."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_610_bisenti",
+  "tag": 2863,
+  "perm_name": "A50_610_Bisenti",
+  "seconds": 3.706,
+  "speaker_ru": "Морпех",
+  "ru": "Берегись! Ковенант бежит к пульту двери! Снимай его!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_612_bisenti",
+  "tag": 2864,
+  "perm_name": "A50_612_Bisenti",
+  "seconds": 3.706,
+  "speaker_ru": "Морпех",
+  "ru": "Внимание! Бегут к переключателю! Прикройте пульт!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_611_mendoza",
+  "tag": 2865,
+  "perm_name": "A50_611_Mendoza",
+  "seconds": 2.818,
+  "speaker_ru": "Морпех",
+  "ru": "Контакт! Ковенант бежит к пульту двери!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_620_cortana",
+  "tag": 2867,
+  "perm_name": "A50_620_Cortana",
+  "seconds": 1.834,
+  "speaker_ru": "Кортана",
+  "ru": "Тревога! Дверь ангара закрыта."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_621_cortana",
+  "tag": 2868,
+  "perm_name": "A50_621_Cortana",
+  "seconds": 7.053,
+  "speaker_ru": "Кортана",
+  "ru": "Кортана — «Эхо-419». Отход, дверь закрыта. Оставайтесь на месте, вызовем, когда откроем."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_630_pilot",
+  "tag": 2869,
+  "perm_name": "A50_630_Pilot",
+  "seconds": 3.535,
+  "speaker_ru": "Пилот («Эхо-419»)",
+  "ru": "Поняла. «Эхо-419» ждёт."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_640_cortana",
+  "tag": 2870,
+  "perm_name": "A50_640_Cortana",
+  "seconds": 4.148,
+  "speaker_ru": "Кортана",
+  "ru": "Поднимемся на второй уровень и откроем ангар с того пульта."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_090_cortana",
+  "tag": 2871,
+  "perm_name": "A50_090_Cortana",
+  "seconds": 3.924,
+  "speaker_ru": "Кортана",
+  "ru": "Кортана — огневой группе «Чарли». Слышите меня?"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_100_sarge",
+  "tag": 2872,
+  "perm_name": "A50_100_Sarge",
+  "seconds": 3.077,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "«Чарли», слышим отлично. Говорите."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_100_fitzgerald",
+  "tag": 2873,
+  "perm_name": "A50_100_Fitzgerald",
+  "seconds": 2.519,
+  "speaker_ru": "Морпех",
+  "ru": "Слышим отлично. Говорите."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_050_cortana",
+  "tag": 2874,
+  "perm_name": "A50_prison_050_Cortana",
+  "seconds": 2.932,
+  "speaker_ru": "Кортана",
+  "ru": "Капитан, времени мало. Нам стоит…"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_660_cortana",
+  "tag": 2876,
+  "perm_name": "A50_660_Cortana",
+  "seconds": 4.621,
+  "speaker_ru": "Кортана",
+  "ru": "Вызову подкрепление. Нет смысла лезть вперёд меньшими силами."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_661_cortana",
+  "tag": 2877,
+  "perm_name": "A50_661_Cortana",
+  "seconds": 9.149,
+  "speaker_ru": "Кортана",
+  "ru": "Кортана — Фоэхаммер. Нужны силы поддержки. Открываем ангар. Заходите, высаживайте резерв по сигналу."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_670_pilot",
+  "tag": 2878,
+  "perm_name": "A50_670_Pilot",
+  "seconds": 4.113,
+  "speaker_ru": "Пилот («Эхо-419»)",
+  "ru": "Поняла, Кортана. «Эхо-419» ждёт вашего сигнала."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_680_cortana",
+  "tag": 2879,
+  "perm_name": "A50_680_Cortana",
+  "seconds": 5.724,
+  "speaker_ru": "Кортана",
+  "ru": "Кортана — «Эхо-419». Ангар открыт. Заходите на посадку."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_690_pilot",
+  "tag": 2880,
+  "perm_name": "A50_690_Pilot",
+  "seconds": 2.926,
+  "speaker_ru": "Пилот («Эхо-419»)",
+  "ru": "Принято. «Эхо-419» на подлёте."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_710_bisenti",
+  "tag": 2881,
+  "perm_name": "A50_710_Bisenti",
+  "seconds": 3.617,
+  "speaker_ru": "Морпех",
+  "ru": "Эй, куда теперь? Все двери на этом уровне заперты."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_720_cortana",
+  "tag": 2882,
+  "perm_name": "A50_720_Cortana",
+  "seconds": 5.712,
+  "speaker_ru": "Кортана",
+  "ru": "Минутку. Войду в боевую сеть Ковенанта и найду код отмены, чтобы открыть дверь."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_730_mendoza",
+  "tag": 2883,
+  "perm_name": "A50_730_Mendoza",
+  "seconds": 3.019,
+  "speaker_ru": "Морпех",
+  "ru": "Поторопитесь, Кортана! Весь день их не удержать!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_740_cortana",
+  "tag": 2884,
+  "perm_name": "A50_740_Cortana",
+  "seconds": 5.785,
+  "speaker_ru": "Кортана",
+  "ru": "Работаю. Посмотрела бы я, как вы взломаете 128 000-битный ключ шифрования."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_750_cortana",
+  "tag": 2885,
+  "perm_name": "A50_750_Cortana",
+  "seconds": 6.838,
+  "speaker_ru": "Кортана",
+  "ru": "Есть. Дверь открыта, проходите. Не гарантирую, что она не запрётся снова."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_760_cortana",
+  "tag": 2886,
+  "perm_name": "A50_760_Cortana",
+  "seconds": 4.705,
+  "speaker_ru": "Кортана",
+  "ru": "Похоже на командный центр корабля. Сигнал капитана сильный. Мы близко."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_770_sarge",
+  "tag": 2887,
+  "perm_name": "A50_770_Sarge",
+  "seconds": 4.952,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Хорошее место, Чиф. Присмотрим тут, пока вы идёте за капитаном. Удачи."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_770_fitzgerald",
+  "tag": 2888,
+  "perm_name": "A50_770_Fitzgerald",
+  "seconds": 5.007,
+  "speaker_ru": "Морпех",
+  "ru": "Хорошее место, Чиф. Присмотрим тут, пока вы идёте за капитаном. Удачи, сэр!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_780_cortana",
+  "tag": 2889,
+  "perm_name": "A50_780_Cortana",
+  "seconds": 2.868,
+  "speaker_ru": "Кортана",
+  "ru": "Похоже, это камеры."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_790_cortana",
+  "tag": 2890,
+  "perm_name": "A50_790_Cortana",
+  "seconds": 5.233,
+  "speaker_ru": "Кортана",
+  "ru": "Тут, наверное, несколько камер. Капитан в одной из них, продолжаем искать."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_800_fitzgerald",
+  "tag": 2891,
+  "perm_name": "A50_800_Fitzgerald",
+  "seconds": 0.908,
+  "speaker_ru": "Морпех",
+  "ru": "ЭТО ЧИФ!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_800_bisenti",
+  "tag": 2892,
+  "perm_name": "A50_800_Bisenti",
+  "seconds": 2.093,
+  "speaker_ru": "Морпех",
+  "ru": "Чиф! Чиф! Выпустите меня!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_810_captkeyes",
+  "tag": 2893,
+  "perm_name": "A50_810_CaptKeyes",
+  "seconds": 3.695,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Осторожно, Чиф. У охраны Ковенанта маскировочная броня."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_820_bisenti",
+  "tag": 2894,
+  "perm_name": "A50_820_Bisenti",
+  "seconds": 4.153,
+  "speaker_ru": "Морпех",
+  "ru": "Да, отличный выстрел! Нравится, приятель? А ещё хочешь?"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_830_captkeyes",
+  "tag": 2895,
+  "perm_name": "A50_830_CaptKeyes",
+  "seconds": 0.964,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Молодец, Чиф."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_840_bisenti",
+  "tag": 2896,
+  "perm_name": "A50_840_Bisenti",
+  "seconds": 2.734,
+  "speaker_ru": "Морпех",
+  "ru": "Это было потрясающе, сэр! Вы им так вломили, что…"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_850_captkeyes",
+  "tag": 2897,
+  "perm_name": "A50_850_CaptKeyes",
+  "seconds": 6.348,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Заткнись, капрал. Чиф, открой камеры и выбираемся отсюда к чёрту. Пульт питания вдоль задней стены."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_880_cortana",
+  "tag": 2898,
+  "perm_name": "A50_880_Cortana",
+  "seconds": 2.212,
+  "speaker_ru": "Кортана",
+  "ru": "Вернёмся в ангар, вызовем эвакуацию."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_890_bisenti",
+  "tag": 2899,
+  "perm_name": "A50_890_Bisenti",
+  "seconds": 0.717,
+  "speaker_ru": "Морпех",
+  "ru": "ЧТО ЗА…"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_890_fitzgerald",
+  "tag": 2900,
+  "perm_name": "A50_890_Fitzgerald",
+  "seconds": 0.929,
+  "speaker_ru": "Морпех",
+  "ru": "Эй, какого чёрта?"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_900_cortana",
+  "tag": 2901,
+  "perm_name": "A50_900_Cortana",
+  "seconds": 1.335,
+  "speaker_ru": "Кортана",
+  "ru": "Ещё элиты раскрываются!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_910_captkeyes",
+  "tag": 2902,
+  "perm_name": "A50_910_CaptKeyes",
+  "seconds": 2.232,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Сам справлюсь, Кортана."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_920_cortana",
+  "tag": 2903,
+  "perm_name": "A50_920_Cortana",
+  "seconds": 7.593,
+  "speaker_ru": "Кортана",
+  "ru": "Сэр, не спорьте. Отчитаете меня или отключите потом, а сейчас надо вытащить вас целым."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_930_cortana",
+  "tag": 2904,
+  "perm_name": "A50_930_Cortana",
+  "seconds": 10.269,
+  "speaker_ru": "Кортана",
+  "ru": "Близко. Морпехи, держитесь с капитаном. Чиф и я зачистим район от Ковенанта. Идите за нами, но капитана берегите."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_940_captkeyes",
+  "tag": 2905,
+  "perm_name": "A50_940_CaptKeyes",
+  "seconds": 2.612,
+  "speaker_ru": "Капитан Киз",
+  "ru": "А-а-а!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_950_bisenti",
+  "tag": 2906,
+  "perm_name": "A50_950_Bisenti",
+  "seconds": 2.853,
+  "speaker_ru": "Морпех",
+  "ru": "Боже, нет! Кажется, он мёртв!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_950_mendoza",
+  "tag": 2907,
+  "perm_name": "A50_950_Mendoza",
+  "seconds": 3.236,
+  "speaker_ru": "Морпех",
+  "ru": "Капитан Киз! Нет! Кажется, он мёртв!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_960_cortana",
+  "tag": 2908,
+  "perm_name": "A50_960_Cortana",
+  "seconds": 5.013,
+  "speaker_ru": "Кортана",
+  "ru": "Нет! Без капитана Ковенант уже победил."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_970_cortana",
+  "tag": 2909,
+  "perm_name": "A50_970_Cortana",
+  "seconds": 0.67,
+  "speaker_ru": "Кортана",
+  "ru": "Получилось!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_971_cortana",
+  "tag": 2910,
+  "perm_name": "A50_971_Cortana",
+  "seconds": 4.719,
+  "speaker_ru": "Кортана",
+  "ru": "Кортана — «Эхо-419». Капитан у нас, нужна срочная эвакуация."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_980_pilot",
+  "tag": 2911,
+  "perm_name": "A50_980_Pilot",
+  "seconds": 9.63,
+  "speaker_ru": "Пилот («Эхо-419»)",
+  "ru": "Нет, Кортана! Патрули Ковенанта висят на хвосте, не могу оторваться. Ищите себе транспорт. Простите!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_990_cortana",
+  "tag": 2912,
+  "perm_name": "A50_990_Cortana",
+  "seconds": 2.862,
+  "speaker_ru": "Кортана",
+  "ru": "Принято, Фоэхаммер. Кортана, конец связи."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_991_cortana",
+  "tag": 2913,
+  "perm_name": "A50_991_Cortana",
+  "seconds": 3.695,
+  "speaker_ru": "Кортана",
+  "ru": "Авиация отрезана, капитан. Держим позицию до её подхода."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_1000_bisenti",
+  "tag": 2914,
+  "perm_name": "A50_1000_Bisenti",
+  "seconds": 4.255,
+  "speaker_ru": "Морпех",
+  "ru": "Блин, мы в ловушке! Мы в полной заднице, мужик!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_1000_fitzgerald",
+  "tag": 2915,
+  "perm_name": "A50_1000_Fitzgerald",
+  "seconds": 3.776,
+  "speaker_ru": "Морпех",
+  "ru": "Отлично! Теперь мы в ловушке! Мы в заднице!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_1010_captkeyes",
+  "tag": 2916,
+  "perm_name": "A50_1010_CaptKeyes",
+  "seconds": 8.58,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Хватит ныть, солдат. Кортана, если вы с Чифом затащите нас в один из их десантных кораблей, я выведу нас отсюда."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_1020_cortana",
+  "tag": 2917,
+  "perm_name": "A50_1020_Cortana",
+  "seconds": 3.802,
+  "speaker_ru": "Кортана",
+  "ru": "Есть, капитан. Один десантный корабль Ковенанта ещё у причала."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_120_sarge",
+  "tag": 2918,
+  "perm_name": "A50_120_Sarge",
+  "seconds": 2.113,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Так точно. Передайте Чифу, идём."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_120_mendoza",
+  "tag": 2919,
+  "perm_name": "A50_120_Mendoza",
+  "seconds": 2.844,
+  "speaker_ru": "Морпех",
+  "ru": "Так точно. Скажите Чифу, что мы идём."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_insert_010_cortana",
+  "tag": 2967,
+  "perm_name": "A50_insert_010_Cortana",
+  "seconds": 11.523,
+  "speaker_ru": "Кортана",
+  "ru": "Противник захватил капитана Киза и держит его на борту одного из крейсеров, «Истина и Примирение». Корабль сейчас висит примерно в 300 метрах над дальним краем плато."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_insert_020_bisenti",
+  "tag": 2968,
+  "perm_name": "A50_insert_020_Bisenti",
+  "seconds": 5.158,
+  "speaker_ru": "Морпех",
+  "ru": "И как внутрь попасть, если он в воздухе? Корпус выдал мне винтовку, а не крылья."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_insert_030_sarge",
+  "tag": 2969,
+  "perm_name": "A50_insert_030_Sarge",
+  "seconds": 5.37,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Гравилифт перевозит войска и грузы между кораблём и поверхностью. Вот наш билет внутрь!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_insert_050_cortana",
+  "tag": 2970,
+  "perm_name": "A50_insert_050_Cortana",
+  "seconds": 5.332,
+  "speaker_ru": "Кортана",
+  "ru": "Внутри я должна поймать сигнал нейроимплантов капитана Киза."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_insert_080_sarge",
+  "tag": 2975,
+  "perm_name": "A50_insert_080_Sarge",
+  "seconds": 2.958,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Бей их, морпехи! Давай! Нам не по часам платят!"
+ }
+]
