@@ -14,5 +14,11 @@ int hud_help_token(const char *name, const controls_map_t *map, char *label, siz
 /* text[0..length) as the help screen's ASCII into out (cap bytes, always terminated): \r dropped, characters through hud_ascii_unit, tokens through hud_help_token
  * ("Use the %move" does not say "the the"), and the Banshee's Xbox SETTINGS sentence as this port's menu. Returns the chars written. */
 int hud_help_expand(const uint16_t *text, int length, const controls_map_t *map, char *out, int cap);
+/* D2 T: hud_help_expand in two steps, so the level's table can swap the text between them. The template: text as ASCII with its %name tokens as written and
+ * the Banshee sentence swapped (the T key; at most HUD_HELP_TEMPLATE - 1 chars); expand_text: the tokens of an ASCII text through hud_help_token, each label
+ * through LA. hud_help_expand = template, LH, expand_text. */
+#define HUD_HELP_TEMPLATE 640   /* menu.h help[640]: the longest help string (a10) is under it */
+int hud_help_template(const uint16_t *text, int length, char *out, int cap);
+int hud_help_expand_text(const char *text, const controls_map_t *map, char *out, int cap);
 
 #endif

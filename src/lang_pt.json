@@ -5857,6 +5857,1362 @@
   {
    "text": "unit hud tag not found",
    "tr": "tag hud da unidade não encontrada"
+  },
+  {
+   "text": "Checkpoint... ",
+   "tr": "Ponto de controle... "
+  },
+  {
+   "text": "Checkpoint... done",
+   "tr": "Ponto de controle... pronto"
+  },
+  {
+   "text": "Loading...",
+   "tr": "Carregando..."
+  },
+  {
+   "text": "Loading... done",
+   "tr": "Carregando... pronto"
+  },
+  {
+   "text": "Picked up %d canisters for flamethrower",
+   "tr": "Pegou %d cilindros para lança-chamas"
+  },
+  {
+   "text": "Picked up %d fragmentation grenades",
+   "tr": "Pegou %d granadas de fragmentação"
+  },
+  {
+   "text": "Picked up %d plasma grenades",
+   "tr": "Pegou %d granadas de plasma"
+  },
+  {
+   "text": "Picked up %d rounds for assault rifle",
+   "tr": "Pegou %d balas para fuzil de assalto"
+  },
+  {
+   "text": "Picked up %d rounds for energy sword",
+   "tr": "Pegou %d cargas para espada de energia"
+  },
+  {
+   "text": "Picked up %d rounds for flag",
+   "tr": "Pegou %d cargas para bandeira"
+  },
+  {
+   "text": "Picked up %d rounds for fuel rod gun",
+   "tr": "Pegou %d cargas para canhão de combustível"
+  },
+  {
+   "text": "Picked up %d rounds for gravity rifle",
+   "tr": "Pegou %d cargas para fuzil gravitacional"
+  },
+  {
+   "text": "Picked up %d rounds for needler",
+   "tr": "Pegou %d cargas para needler"
+  },
+  {
+   "text": "Picked up %d rounds for pistol",
+   "tr": "Pegou %d balas para pistola"
+  },
+  {
+   "text": "Picked up %d rounds for plasma pistol",
+   "tr": "Pegou %d cargas para pistola de plasma"
+  },
+  {
+   "text": "Picked up %d rounds for plasma rifle",
+   "tr": "Pegou %d cargas para fuzil de plasma"
+  },
+  {
+   "text": "Picked up %d rounds for rocket launcher",
+   "tr": "Pegou %d foguetes para lança-foguetes"
+  },
+  {
+   "text": "Picked up %d rounds for shotgun",
+   "tr": "Pegou %d cartuchos para escopeta"
+  },
+  {
+   "text": "Picked up %d rounds for sniper rifle",
+   "tr": "Pegou %d balas para fuzil de precisão"
+  },
+  {
+   "text": "Picked up a flamethrower",
+   "tr": "Pegou um lança-chamas"
+  },
+  {
+   "text": "Picked up a fragmentation grenade",
+   "tr": "Pegou uma granada de fragmentação"
+  },
+  {
+   "text": "Picked up a fuel rod gun",
+   "tr": "Pegou um canhão de combustível"
+  },
+  {
+   "text": "Picked up a gravity rifle",
+   "tr": "Pegou um fuzil gravitacional"
+  },
+  {
+   "text": "Picked up a health pack",
+   "tr": "Pegou um kit de saúde"
+  },
+  {
+   "text": "Picked up a needler",
+   "tr": "Pegou um needler"
+  },
+  {
+   "text": "Picked up a pistol",
+   "tr": "Pegou uma pistola"
+  },
+  {
+   "text": "Picked up a plasma grenade",
+   "tr": "Pegou uma granada de plasma"
+  },
+  {
+   "text": "Picked up a plasma pistol",
+   "tr": "Pegou uma pistola de plasma"
+  },
+  {
+   "text": "Picked up a plasma rifle",
+   "tr": "Pegou um fuzil de plasma"
+  },
+  {
+   "text": "Picked up a rocket launcher",
+   "tr": "Pegou um lança-foguetes"
+  },
+  {
+   "text": "Picked up a shotgun",
+   "tr": "Pegou uma escopeta"
+  },
+  {
+   "text": "Picked up a sniper rifle",
+   "tr": "Pegou um fuzil de precisão"
+  },
+  {
+   "text": "Picked up active camouflage",
+   "tr": "Pegou camuflagem ativa"
+  },
+  {
+   "text": "Picked up an assault rifle",
+   "tr": "Pegou um fuzil de assalto"
+  },
+  {
+   "text": "Picked up an energy sword",
+   "tr": "Pegou uma espada de energia"
+  },
+  {
+   "text": "Picked up an over shield",
+   "tr": "Pegou um sobrescudo"
+  },
+  {
+   "text": "Picked up double speed",
+   "tr": "Pegou velocidade dupla"
+  },
+  {
+   "text": "Picked up full-spectrum vision",
+   "tr": "Pegou visão de espectro total"
+  },
+  {
+   "text": "Picked up the flag",
+   "tr": "Pegou a bandeira"
+  },
+  {
+   "text": "Picked up the odd ball",
+   "tr": "Pegou o Oddball"
+  },
+  {
+   "text": "%d canisters for flamethrower",
+   "tr": "%d cilindros para lança-chamas"
+  },
+  {
+   "text": "%d fragmentation grenades",
+   "tr": "%d granadas de fragmentação"
+  },
+  {
+   "text": "%d plasma grenades",
+   "tr": "%d granadas de plasma"
+  },
+  {
+   "text": "%d rounds for assault rifle",
+   "tr": "%d balas para fuzil de assalto"
+  },
+  {
+   "text": "%d rounds for energy sword",
+   "tr": "%d cargas para espada de energia"
+  },
+  {
+   "text": "%d rounds for flag",
+   "tr": "%d cargas para bandeira"
+  },
+  {
+   "text": "%d rounds for fuel rod gun",
+   "tr": "%d cargas para canhão de combustível"
+  },
+  {
+   "text": "%d rounds for gravity rifle",
+   "tr": "%d cargas para fuzil gravitacional"
+  },
+  {
+   "text": "%d rounds for needler",
+   "tr": "%d cargas para needler"
+  },
+  {
+   "text": "%d rounds for pistol",
+   "tr": "%d balas para pistola"
+  },
+  {
+   "text": "%d rounds for plasma pistol",
+   "tr": "%d cargas para pistola de plasma"
+  },
+  {
+   "text": "%d rounds for plasma rifle",
+   "tr": "%d cargas para fuzil de plasma"
+  },
+  {
+   "text": "%d rounds for rocket launcher",
+   "tr": "%d foguetes para lança-foguetes"
+  },
+  {
+   "text": "%d rounds for shotgun",
+   "tr": "%d cartuchos para escopeta"
+  },
+  {
+   "text": "%d rounds for sniper rifle",
+   "tr": "%d balas para fuzil de precisão"
+  },
+  {
+   "text": "Banshee",
+   "tr": "Banshee"
+  },
+  {
+   "text": "D-pad down",
+   "tr": "D-pad baixo"
+  },
+  {
+   "text": "D-pad left",
+   "tr": "D-pad esq."
+  },
+  {
+   "text": "D-pad right",
+   "tr": "D-pad dir."
+  },
+  {
+   "text": "D-pad up",
+   "tr": "D-pad cima"
+  },
+  {
+   "text": "Ghost",
+   "tr": "Ghost"
+  },
+  {
+   "text": "Kestrel",
+   "tr": "Kestrel"
+  },
+  {
+   "text": "Pelican",
+   "tr": "Pelican"
+  },
+  {
+   "text": "Scorpion",
+   "tr": "Scorpion"
+  },
+  {
+   "text": "Warthog",
+   "tr": "Warthog"
+  },
+  {
+   "text": "Wraith",
+   "tr": "Wraith"
+  },
+  {
+   "text": "a flamethrower",
+   "tr": "um lança-chamas"
+  },
+  {
+   "text": "a fragmentation grenade",
+   "tr": "uma granada de fragmentação"
+  },
+  {
+   "text": "a fuel rod gun",
+   "tr": "um canhão de combustível"
+  },
+  {
+   "text": "a gravity rifle",
+   "tr": "um fuzil gravitacional"
+  },
+  {
+   "text": "a health pack",
+   "tr": "um kit de saúde"
+  },
+  {
+   "text": "a needler",
+   "tr": "um needler"
+  },
+  {
+   "text": "a pistol",
+   "tr": "uma pistola"
+  },
+  {
+   "text": "a plasma grenade",
+   "tr": "uma granada de plasma"
+  },
+  {
+   "text": "a plasma pistol",
+   "tr": "uma pistola de plasma"
+  },
+  {
+   "text": "a plasma rifle",
+   "tr": "um fuzil de plasma"
+  },
+  {
+   "text": "a rocket launcher",
+   "tr": "um lança-foguetes"
+  },
+  {
+   "text": "a shotgun",
+   "tr": "uma escopeta"
+  },
+  {
+   "text": "a sniper rifle",
+   "tr": "um fuzil de precisão"
+  },
+  {
+   "text": "active camouflage",
+   "tr": "camuflagem ativa"
+  },
+  {
+   "text": "an assault rifle",
+   "tr": "um fuzil de assalto"
+  },
+  {
+   "text": "an energy sword",
+   "tr": "uma espada de energia"
+  },
+  {
+   "text": "an over shield",
+   "tr": "um sobrescudo"
+  },
+  {
+   "text": "back",
+   "tr": "BACK"
+  },
+  {
+   "text": "black",
+   "tr": "preto"
+  },
+  {
+   "text": "cargo",
+   "tr": "banco de carga"
+  },
+  {
+   "text": "double speed",
+   "tr": "velocidade dupla"
+  },
+  {
+   "text": "driver",
+   "tr": "banco do motorista"
+  },
+  {
+   "text": "full-spectrum vision",
+   "tr": "visão de espectro total"
+  },
+  {
+   "text": "gun turret",
+   "tr": "canhão"
+  },
+  {
+   "text": "gunner",
+   "tr": "banco do artilheiro"
+  },
+  {
+   "text": "left thumbstick",
+   "tr": "analógico esq."
+  },
+  {
+   "text": "left trigger",
+   "tr": "gatilho esq."
+  },
+  {
+   "text": "lifepod",
+   "tr": "módulo de fuga"
+  },
+  {
+   "text": "right thumbstick",
+   "tr": "analógico dir."
+  },
+  {
+   "text": "right trigger",
+   "tr": "gatilho dir."
+  },
+  {
+   "text": "side",
+   "tr": "banco lateral"
+  },
+  {
+   "text": "start",
+   "tr": "START"
+  },
+  {
+   "text": "switch",
+   "tr": "interruptor"
+  },
+  {
+   "text": "the flag",
+   "tr": "a bandeira"
+  },
+  {
+   "text": "the odd ball",
+   "tr": "o Oddball"
+  },
+  {
+   "text": "white",
+   "tr": "branco"
+  },
+  {
+   "text": " Press ",
+   "tr": " Aperte "
+  },
+  {
+   "text": " for ",
+   "tr": " para "
+  },
+  {
+   "text": " seat of ",
+   "tr": " do "
+  },
+  {
+   "text": " to ",
+   "tr": " para "
+  },
+  {
+   "text": " to enter ",
+   "tr": " para entrar no "
+  },
+  {
+   "text": " to exit ",
+   "tr": " para sair do "
+  },
+  {
+   "text": " to flip ",
+   "tr": " para virar o "
+  },
+  {
+   "text": " to pick up ",
+   "tr": " para pegar "
+  },
+  {
+   "text": " to swap ",
+   "tr": " para trocar "
+  },
+  {
+   "text": " to swap for ",
+   "tr": " para trocar por "
+  },
+  {
+   "text": " to switch to ",
+   "tr": " para mudar para "
+  },
+  {
+   "text": " to touch device ",
+   "tr": " para acionar o "
+  },
+  {
+   "text": "Waiting to respawn...teammate in combat",
+   "tr": "Esperando para renascer...colega em combate"
+  },
+  {
+   "text": "Waiting to respawn...teammate moving too fast",
+   "tr": "Esperando para renascer...colega se movendo rápido demais"
+  },
+  {
+   "text": "Waiting to respawn...teammate must exit vehicle",
+   "tr": "Esperando para renascer...colega precisa sair do veículo"
+  },
+  {
+   "text": "Waiting to respawn...too many enemies nearby",
+   "tr": "Esperando para renascer...inimigos demais por perto"
+  },
+  {
+   "text": ">> NAV POINTS are temporary indicators that appear on your \n    heads-up display (HUD).\n>> NAV POINTS indicate the direction and distance of important\n    events or targets.",
+   "tr": ">> PONTOS DE NAVEGAÇÃO são indicadores temporários que aparecem \n    no seu HUD.\n>> PONTOS DE NAVEGAÇÃO indicam a direção e a distância de eventos\n    ou alvos importantes."
+  },
+  {
+   "text": ">> Press %action to reload.\n>> Press %rotate-weapons to switch weapons.\n>> Hold %action when standing on a weapon to swap it with your\n    current weapon.\n>> You can only carry two weapons at one time.\n>> Use %crouch to zoom the pistol.",
+   "tr": ">> Aperte %action para recarregar.\n>> Aperte %rotate-weapons para trocar de arma.\n>> Segure %action em cima de uma arma para trocá-la pela sua\n    arma atual.\n>> Você só pode carregar duas armas ao mesmo tempo.\n>> Use %crouch para dar zoom na pistola."
+  },
+  {
+   "text": ">> Use %use-equipment to melee attack enemies.\n>> Melee attacks are silent and instantly kill enemies when you\n    attack from behind.",
+   "tr": ">> Use %use-equipment para golpear inimigos corpo a corpo.\n>> Ataques corpo a corpo são silenciosos e matam inimigos na hora\n    quando você ataca pelas costas."
+  },
+  {
+   "text": ">> You can edit your pitch inversion, button layout, movement\n    controls and other settings.\n>> To edit your settings, press START, select SAVE AND QUIT\n    to return to the MAIN MENU, and then select SETTINGS.",
+   "tr": ">> Você pode editar a inversão do eixo Y, a disposição dos botões,\n    os controles de movimento e outras configurações.\n>> Para editar as configurações, aperte START, escolha SALVAR E SAIR\n    para voltar ao MENU PRINCIPAL e depois escolha CONFIGURAÇÕES."
+  },
+  {
+   "text": "AI Constructs and Cyborgs First!",
+   "tr": "Constructos de IA e Ciborgues Primeiro!"
+  },
+  {
+   "text": "Reveille",
+   "tr": "Alvorada"
+  },
+  {
+   "text": "Total Carnage",
+   "tr": "Carnificina Total"
+  },
+  {
+   "text": "Click  to crouch under obstacles",
+   "tr": "Aperte  para agachar sob obstáculos"
+  },
+  {
+   "text": "Complete training diagnostic",
+   "tr": "Concluir o diagnóstico de treinamento"
+  },
+  {
+   "text": "Energy Shields Charged Press  to continue",
+   "tr": "Escudos de energia carregados Aperte  para continuar"
+  },
+  {
+   "text": "Energy Shields Charging",
+   "tr": "Escudos de energia carregando"
+  },
+  {
+   "text": "Energy Shields Recharging",
+   "tr": "Escudos de energia recarregando"
+  },
+  {
+   "text": "Find Captain Keyes on the Bridge",
+   "tr": "Encontrar o capitão Keyes na ponte"
+  },
+  {
+   "text": "Get off the Pillar of Autumn",
+   "tr": "Sair da Pillar of Autumn"
+  },
+  {
+   "text": "Look up and move forward to climb ladders",
+   "tr": "Olhar para cima e avançar para subir escadas"
+  },
+  {
+   "text": "Self-Diagnostic Software Enabled",
+   "tr": "Software de autodiagnóstico ativado"
+  },
+  {
+   "text": "Stand on the red square",
+   "tr": "Ficar sobre o quadrado vermelho"
+  },
+  {
+   "text": "Target each of the flashing lights",
+   "tr": "Mirar em cada uma das luzes piscantes"
+  },
+  {
+   "text": "Use  to break down the door",
+   "tr": "Use  para derrubar a porta"
+  },
+  {
+   "text": "Use  to exit the cryo-tube",
+   "tr": "Use  para sair do criotubo"
+  },
+  {
+   "text": "Use  to fire your weapon",
+   "tr": "Use  para atirar com sua arma"
+  },
+  {
+   "text": "Use  to jump over obstacles",
+   "tr": "Use  para pular obstáculos"
+  },
+  {
+   "text": "Use  to look around",
+   "tr": "Use  para olhar ao redor"
+  },
+  {
+   "text": "Use  to look up and down",
+   "tr": "Use  para olhar para cima e para baixo"
+  },
+  {
+   "text": "Use  to move Use  to look",
+   "tr": "Use  para mover Use  para olhar"
+  },
+  {
+   "text": "Use  to move forward and backward Use  to sidestep left and right",
+   "tr": "Use  para avançar e recuar Use  para andar de lado, à esquerda e à direita"
+  },
+  {
+   "text": "Use  to throw grenades",
+   "tr": "Use  para lançar granadas"
+  },
+  {
+   "text": "Use  to turn left and right Use  to look up and down",
+   "tr": "Use  para virar à esquerda e à direita Use  para olhar para cima e para baixo"
+  },
+  {
+   "text": "Use  to use your flashlight",
+   "tr": "Use  para usar a lanterna"
+  },
+  {
+   "text": "Vertical looking is now inverted Look up and down",
+   "tr": "O eixo Y agora está invertido Olhar para cima e para baixo"
+  },
+  {
+   "text": "Vertical looking is now inverted Press  to try it the other way Press  to leave it like it is",
+   "tr": "O eixo Y agora está invertido Aperte  para testar do outro jeito Aperte  para deixar como está"
+  },
+  {
+   "text": "Vertical looking is now inverted Target each of the flashing lights",
+   "tr": "O eixo Y agora está invertido Mirar em cada uma das luzes piscantes"
+  },
+  {
+   "text": "Vertical looking is now normal Look up and down",
+   "tr": "O eixo Y agora está normal Olhar para cima e para baixo"
+  },
+  {
+   "text": "Vertical looking is now normal Press  to try it the other way Press  to leave it like it is",
+   "tr": "O eixo Y agora está normal Aperte  para testar do outro jeito Aperte  para deixar como está"
+  },
+  {
+   "text": " to break down the door",
+   "tr": " para derrubar a porta"
+  },
+  {
+   "text": " to continue",
+   "tr": " para continuar"
+  },
+  {
+   "text": " to crouch under obstacles",
+   "tr": " para agachar sob obstáculos"
+  },
+  {
+   "text": " to exit the cryo-tube",
+   "tr": " para sair do criotubo"
+  },
+  {
+   "text": " to fire your weapon",
+   "tr": " para atirar com sua arma"
+  },
+  {
+   "text": " to jump over obstacles",
+   "tr": " para pular obstáculos"
+  },
+  {
+   "text": " to leave it like it is",
+   "tr": " para deixar como está"
+  },
+  {
+   "text": " to look",
+   "tr": " para olhar"
+  },
+  {
+   "text": " to look around",
+   "tr": " para olhar ao redor"
+  },
+  {
+   "text": " to look up and down",
+   "tr": " para olhar para cima e para baixo"
+  },
+  {
+   "text": " to move",
+   "tr": " para mover"
+  },
+  {
+   "text": " to move forward and backward",
+   "tr": " para avançar e recuar"
+  },
+  {
+   "text": " to sidestep left and right",
+   "tr": " para andar de lado, à esquerda e à direita"
+  },
+  {
+   "text": " to throw grenades",
+   "tr": " para lançar granadas"
+  },
+  {
+   "text": " to try it the other way",
+   "tr": " para testar do outro jeito"
+  },
+  {
+   "text": " to turn left and right",
+   "tr": " para virar à esquerda e à direita"
+  },
+  {
+   "text": " to use your flashlight",
+   "tr": " para usar a lanterna"
+  },
+  {
+   "text": "> Complete training diagnostic",
+   "tr": "> Concluir o diagnóstico de treinamento"
+  },
+  {
+   "text": "> Find Captain Keyes on the Bridge",
+   "tr": "> Encontrar o capitão Keyes na ponte"
+  },
+  {
+   "text": "> Get off the Pillar of Autumn",
+   "tr": "> Sair da Pillar of Autumn"
+  },
+  {
+   "text": "Click ",
+   "tr": "Aperte "
+  },
+  {
+   "text": "Energy Shields Charged",
+   "tr": "Escudos de energia carregados"
+  },
+  {
+   "text": "Look up and down",
+   "tr": "Olhar para cima e para baixo"
+  },
+  {
+   "text": "Use ",
+   "tr": "Use "
+  },
+  {
+   "text": "Vertical looking is now inverted",
+   "tr": "O eixo Y agora está invertido"
+  },
+  {
+   "text": "Vertical looking is now normal",
+   "tr": "O eixo Y agora está normal"
+  },
+  {
+   "text": ">> Use the %left-stick to control your acceleration and\n    to turn the camera left and right.\n>> The Warthog will automatically turn in the direction the camera\n    is looking when you accelerate.\n>> Marines will enter your vehicle if you stop next to them.",
+   "tr": ">> Use %left-stick para controlar a aceleração e\n    girar a câmera para a esquerda e para a direita.\n>> O Warthog vira sozinho na direção para onde a câmera\n    aponta quando você acelera.\n>> Os Fuzileiros entram no seu veículo se você parar perto deles."
+  },
+  {
+   "text": ">> Use the %move to control your acceleration.\n>> Use the %look to turn the camera.\n>> The Warthog will automatically turn in the direction the camera\n    is looking when you accelerate.\n>> Marines will enter your vehicle if you stop next to them.",
+   "tr": ">> Use %move para controlar a aceleração.\n>> Use %look para girar a câmera.\n>> O Warthog vira sozinho na direção para onde a câmera\n    aponta quando você acelera.\n>> Os Fuzileiros entram no seu veículo se você parar perto deles."
+  },
+  {
+   "text": "Flawless Cowboy",
+   "tr": "Caubói Impecável"
+  },
+  {
+   "text": "Reunion Tour",
+   "tr": "Turnê de Reencontro"
+  },
+  {
+   "text": "activate light bridge",
+   "tr": "ativar ponte de luz"
+  },
+  {
+   "text": "Click in  to zoom the sniper rifle",
+   "tr": "Aperte  para dar zoom no fuzil de precisão"
+  },
+  {
+   "text": "Evade Covenant patrols",
+   "tr": "Evitar patrulhas do Covenant"
+  },
+  {
+   "text": "Evade the Covenant patrols searching for you\nHead for higher ground\nSearch for other lifeboats and human survivors",
+   "tr": "Evitar as patrulhas do Covenant que procuram por você\nSubir para terreno mais alto\nProcurar outros botes salva-vidas e sobreviventes humanos"
+  },
+  {
+   "text": "Protect the human survivors",
+   "tr": "Proteger os sobreviventes humanos"
+  },
+  {
+   "text": "Search for additional survivors",
+   "tr": "Procurar sobreviventes adicionais"
+  },
+  {
+   "text": "Search for last survivors",
+   "tr": "Procurar os últimos sobreviventes"
+  },
+  {
+   "text": "Search for the last group of human survivors\nProtect the human survivors\nWait for an evac dropship to arrive",
+   "tr": "Procurar o último grupo de sobreviventes humanos\nProteger os sobreviventes humanos\nEsperar a nave de desembarque de evacuação chegar"
+  },
+  {
+   "text": "Search for the three additional groups of human survivors\nProtect the human survivors\nWait for an evac dropship to arrive",
+   "tr": "Procurar os três grupos adicionais de sobreviventes humanos\nProteger os sobreviventes humanos\nEsperar a nave de desembarque de evacuação chegar"
+  },
+  {
+   "text": "Search for the two remaining groups of human survivors\nProtect the human survivors\nWait for an evac dropship to arrive",
+   "tr": "Procurar os dois grupos restantes de sobreviventes humanos\nProteger os sobreviventes humanos\nEsperar a nave de desembarque de evacuação chegar"
+  },
+  {
+   "text": "Stay with the survivors\nProtect the human survivors\nWait for an evac dropship to arrive",
+   "tr": "Ficar com os sobreviventes\nProteger os sobreviventes humanos\nEsperar a nave de desembarque de evacuação chegar"
+  },
+  {
+   "text": "    and human survivors",
+   "tr": "    e sobreviventes humanos"
+  },
+  {
+   "text": "    groups of human survivors",
+   "tr": "    de sobreviventes humanos"
+  },
+  {
+   "text": "    human survivors",
+   "tr": "    sobreviventes humanos"
+  },
+  {
+   "text": "    searching for you",
+   "tr": "    que procuram por você"
+  },
+  {
+   "text": "    to arrive",
+   "tr": "    chegar"
+  },
+  {
+   "text": " to zoom the sniper rifle",
+   "tr": " para dar zoom no fuzil de precisão"
+  },
+  {
+   "text": "> Evade the Covenant patrols",
+   "tr": "> Evitar as patrulhas do Covenant"
+  },
+  {
+   "text": "> Head for higher ground",
+   "tr": "> Subir para terreno mais alto"
+  },
+  {
+   "text": "> Protect the human survivors",
+   "tr": "> Proteger os sobreviventes humanos"
+  },
+  {
+   "text": "> Search for other lifeboats",
+   "tr": "> Procurar outros botes salva-vidas"
+  },
+  {
+   "text": "> Search for the last group of",
+   "tr": "> Procurar o último grupo de"
+  },
+  {
+   "text": "> Search for the three additional",
+   "tr": "> Procurar os três grupos adicionais"
+  },
+  {
+   "text": "> Search for the two remaining",
+   "tr": "> Procurar os dois grupos restantes"
+  },
+  {
+   "text": "> Stay with the survivors",
+   "tr": "> Ficar com os sobreviventes"
+  },
+  {
+   "text": "> Wait for an evac dropship",
+   "tr": "> Esperar a nave de desembarque de evacuação"
+  },
+  {
+   "text": ">> Evade Covenant patrols",
+   "tr": ">> Evitar patrulhas do Covenant"
+  },
+  {
+   "text": ">> Protect the human survivors",
+   "tr": ">> Proteger os sobreviventes humanos"
+  },
+  {
+   "text": ">> Search for additional survivors",
+   "tr": ">> Procurar sobreviventes adicionais"
+  },
+  {
+   "text": ">> Search for last survivors",
+   "tr": ">> Procurar os últimos sobreviventes"
+  },
+  {
+   "text": "Click in ",
+   "tr": "Aperte "
+  },
+  {
+   "text": "open muster bay door",
+   "tr": "abrir porta da baía de reunião"
+  },
+  {
+   "text": "open prison doors",
+   "tr": "abrir portas da prisão"
+  },
+  {
+   "text": "open shuttle bay door",
+   "tr": "abrir porta da baía de atracação"
+  },
+  {
+   "text": "release dropship clamps",
+   "tr": "soltar travas da nave"
+  },
+  {
+   "text": "Board the Covenant Battle Cruiser",
+   "tr": "Embarcar no cruzador de batalha do Covenant"
+  },
+  {
+   "text": "Find the ship's brig and rescue Captain Keyes",
+   "tr": "Encontrar a prisão da nave e resgatar o capitão Keyes"
+  },
+  {
+   "text": "Return to Shuttle Bay for Extraction",
+   "tr": "Voltar à baía de atracação para a extração"
+  },
+  {
+   "text": "Use  when zoomed in to activate night vision",
+   "tr": "Use  com zoom para ativar a visão noturna"
+  },
+  {
+   "text": "    Captain Keyes",
+   "tr": "    o capitão Keyes"
+  },
+  {
+   "text": "    Extraction",
+   "tr": "    a extração"
+  },
+  {
+   "text": " when zoomed in to activate night vision",
+   "tr": " com zoom para ativar a visão noturna"
+  },
+  {
+   "text": ">> Board the Covenant Battle Cruiser",
+   "tr": ">> Embarcar no cruzador de batalha do Covenant"
+  },
+  {
+   "text": ">> Find the ship's brig and rescue",
+   "tr": ">> Encontrar a prisão da nave e resgatar"
+  },
+  {
+   "text": ">> Return to Shuttle Bay for",
+   "tr": ">> Voltar à baía de atracação para"
+  },
+  {
+   "text": "It's Quiet...",
+   "tr": "Silêncio Demais..."
+  },
+  {
+   "text": "Shafted",
+   "tr": "Ferrado"
+  },
+  {
+   "text": "activate Silent Cartographer",
+   "tr": "ativar o Cartógrafo Silencioso"
+  },
+  {
+   "text": "shut down the security system",
+   "tr": "desligar o sistema de segurança"
+  },
+  {
+   "text": "Activate the map room",
+   "tr": "Ativar a sala de mapas"
+  },
+  {
+   "text": "Clear the landing beach of hostiles",
+   "tr": "Limpar a praia de desembarque dos inimigos"
+  },
+  {
+   "text": "Find the Silent Cartographer",
+   "tr": "Encontrar o Cartógrafo Silencioso"
+  },
+  {
+   "text": "Find the door's security override",
+   "tr": "Encontrar o desbloqueio de segurança da porta"
+  },
+  {
+   "text": "Find the entrance to the map room",
+   "tr": "Encontrar a entrada da sala de mapas"
+  },
+  {
+   "text": "Find the main facility security override",
+   "tr": "Encontrar o desbloqueio de segurança principal da instalação"
+  },
+  {
+   "text": "Return to the surface for extraction",
+   "tr": "Voltar à superfície para a extração"
+  },
+  {
+   "text": "    override",
+   "tr": "    principal da instalação"
+  },
+  {
+   "text": "> Activate the map room",
+   "tr": "> Ativar a sala de mapas"
+  },
+  {
+   "text": "> Clear the landing beach of hostiles",
+   "tr": "> Limpar a praia de desembarque dos inimigos"
+  },
+  {
+   "text": "> Find the Silent Cartographer",
+   "tr": "> Encontrar o Cartógrafo Silencioso"
+  },
+  {
+   "text": "> Find the door's security override",
+   "tr": "> Encontrar o desbloqueio de segurança da porta"
+  },
+  {
+   "text": "> Find the entrance to the map room",
+   "tr": "> Encontrar a entrada da sala de mapas"
+  },
+  {
+   "text": "> Find the main facility security",
+   "tr": "> Encontrar o desbloqueio de segurança"
+  },
+  {
+   "text": "> Return to the surface for extraction",
+   "tr": "> Voltar à superfície para a extração"
+  },
+  {
+   "text": ">> Use %left-stick to control your acceleration and\n    to turn the camera left and right.\n>> Use %right-stick to pitch the camera up and down.\n>> The Banshee will automatically turn in the direction the camera\n    is looking when you accelerate.\n>> Push the look control up to climb. SETTINGS > CONTROLS > INVERT LOOK Y swaps it.",
+   "tr": ">> Use %left-stick para controlar a aceleração e\n    para girar a câmera para a esquerda e para a direita.\n>> Use %right-stick para inclinar a câmera para cima e para baixo.\n>> O Banshee vira sozinho na direção para onde a câmera\n    aponta quando você acelera.\n>> Empurre o controle da câmera para cima para subir. CONFIGURAÇÕES > CONTROLES > INVERTER EIXO Y troca isso."
+  },
+  {
+   "text": ">> Use %move to control your acceleration.\n>> Use %look to turn the camera and to pitch it up and down.\n>> The Banshee will automatically turn in the direction the camera\n    is looking when you accelerate.\n>> Push the look control up to climb. SETTINGS > CONTROLS > INVERT LOOK Y swaps it.",
+   "tr": ">> Use %move para controlar a aceleração.\n>> Use %look para girar a câmera e inclinar para cima e para baixo.\n>> O Banshee vira sozinho na direção para onde a câmera\n    aponta quando você acelera.\n>> Empurre o controle da câmera para cima para subir. CONFIGURAÇÕES > CONTROLES > INVERTER EIXO Y troca isso."
+  },
+  {
+   "text": ">> Use the %left-stick to control your acceleration and to turn \n    the camera left and right.\n>> Use the %right-stick to pitch the camera up and down.\n>> The Scorpion automatically turns where the camera points \n    when you accelerate.\n>> %primary-trigger fires the main cannon. %throw-grenade fires the machine gun.\n>> Marines will climb aboard the Scorpion if you stop next to them.",
+   "tr": ">> Use %left-stick para controlar a aceleração e para girar \n    a câmera para a esquerda e para a direita.\n>> Use %right-stick para inclinar a câmera para cima e para baixo.\n>> O Scorpion vira sozinho para onde a câmera aponta \n    quando você acelera.\n>> %primary-trigger dispara o canhão principal. %throw-grenade dispara a metralhadora.\n>> Os Fuzileiros embarcam no Scorpion se você parar perto deles."
+  },
+  {
+   "text": ">> Use the %move to control your acceleration.\n>> Use the %look to turn the camera and to pitch it up and down.\n>> The Scorpion automatically turns where the camera points \n    when you accelerate.\n>> %primary-trigger fires the main cannon. %throw-grenade fires the machine gun.\n>> Marines will climb aboard the Scorpion if you stop next to them.",
+   "tr": ">> Use %move para controlar a aceleração.\n>> Use %look para girar a câmera e inclinar para cima e para baixo.\n>> O Scorpion vira sozinho para onde a câmera aponta \n    quando você acelera.\n>> %primary-trigger dispara o canhão principal. %throw-grenade dispara a metralhadora.\n>> Os Fuzileiros embarcam no Scorpion se você parar perto deles."
+  },
+  {
+   "text": "I Would Have Been Your Daddy...",
+   "tr": "Eu Teria Sido Seu Papai..."
+  },
+  {
+   "text": "If I Had a Super Weapon...",
+   "tr": "Se Eu Tivesse uma Superarma..."
+  },
+  {
+   "text": "Rolling Thunder",
+   "tr": "Trovão Rolante"
+  },
+  {
+   "text": "activate lift",
+   "tr": "ativar o elevador"
+  },
+  {
+   "text": "open door",
+   "tr": "abrir porta"
+  },
+  {
+   "text": "Find Halo's Control Room",
+   "tr": "Encontrar a sala de controle do Halo"
+  },
+  {
+   "text": "Reach the transition to the second chasm",
+   "tr": "Chegar à transição para o segundo abismo"
+  },
+  {
+   "text": "Reach the transition to the third chasm",
+   "tr": "Chegar à transição para o terceiro abismo"
+  },
+  {
+   "text": "    second chasm",
+   "tr": "    segundo abismo"
+  },
+  {
+   "text": "    third chasm",
+   "tr": "    terceiro abismo"
+  },
+  {
+   "text": ">> Find Halo's Control Room",
+   "tr": ">> Encontrar a sala de controle do Halo"
+  },
+  {
+   "text": ">> Reach the transition to the ",
+   "tr": ">> Chegar à transição para o "
+  },
+  {
+   "text": "activate energy bridge",
+   "tr": "ativar ponte de energia"
+  },
+  {
+   "text": "Climb the Tower",
+   "tr": "Subir a torre"
+  },
+  {
+   "text": "Escape!",
+   "tr": "Escapar!"
+  },
+  {
+   "text": "Locate Captain Keyes",
+   "tr": "Localizar o capitão Keyes"
+  },
+  {
+   "text": ">> Climb the Tower",
+   "tr": ">> Subir a torre"
+  },
+  {
+   "text": ">> Escape!",
+   "tr": ">> Escapar!"
+  },
+  {
+   "text": ">> Locate Captain Keyes",
+   "tr": ">> Localizar o capitão Keyes"
+  },
+  {
+   "text": "Follow the Monitor to the Index",
+   "tr": "Seguir o Monitor até o Índice"
+  },
+  {
+   "text": "Hold your position until the Monitor returns",
+   "tr": "Manter a posição até o Monitor voltar"
+  },
+  {
+   "text": "Recover the Index",
+   "tr": "Recuperar o Índice"
+  },
+  {
+   "text": "    Monitor returns",
+   "tr": "    Monitor voltar"
+  },
+  {
+   "text": ">> Follow the Monitor to the Index",
+   "tr": ">> Seguir o Monitor até o Índice"
+  },
+  {
+   "text": ">> Hold your position until the",
+   "tr": ">> Manter a posição até o"
+  },
+  {
+   "text": ">> Recover the Index",
+   "tr": ">> Recuperar o Índice"
+  },
+  {
+   "text": "Breaking Stuff to Look Tough",
+   "tr": "Quebrando Tudo para Parecer Durão"
+  },
+  {
+   "text": "Final Run",
+   "tr": "Corrida Final"
+  },
+  {
+   "text": "The Gun Pointed at the Head of the Universe",
+   "tr": "A Arma Apontada para a Cabeça do Universo"
+  },
+  {
+   "text": "The Tunnels Below",
+   "tr": "Os Túneis Lá Embaixo"
+  },
+  {
+   "text": "activate blast door",
+   "tr": "ativar porta blindada"
+  },
+  {
+   "text": "Destroy Pulse Generator #1",
+   "tr": "Destruir Gerador de Pulso #1"
+  },
+  {
+   "text": "Destroy Pulse Generator #2",
+   "tr": "Destruir Gerador de Pulso #2"
+  },
+  {
+   "text": "Destroy Pulse Generator #3",
+   "tr": "Destruir Gerador de Pulso #3"
+  },
+  {
+   "text": "Find and enter lower entrance to Canyon B",
+   "tr": "Encontrar e entrar pela entrada inferior do Cânion B"
+  },
+  {
+   "text": "Go to Canyon B",
+   "tr": "Ir ao Cânion B"
+  },
+  {
+   "text": "Locate and destroy Pulse Generator #1",
+   "tr": "Localizar e destruir Gerador de Pulso #1"
+  },
+  {
+   "text": "Locate and destroy Pulse Generator #2",
+   "tr": "Localizar e destruir Gerador de Pulso #2"
+  },
+  {
+   "text": "Locate and destroy Pulse Generator #3",
+   "tr": "Localizar e destruir Gerador de Pulso #3"
+  },
+  {
+   "text": "Move through tunnels and enter Canyon A",
+   "tr": "Atravessar os túneis e entrar no Cânion A"
+  },
+  {
+   "text": "Move through underground tunnels",
+   "tr": "Atravessar os túneis subterrâneos"
+  },
+  {
+   "text": "    Canyon A",
+   "tr": "    Cânion A"
+  },
+  {
+   "text": "    Generator #1",
+   "tr": "    #1"
+  },
+  {
+   "text": "    Generator #2",
+   "tr": "    #2"
+  },
+  {
+   "text": "    Generator #3",
+   "tr": "    #3"
+  },
+  {
+   "text": "    to Canyon B",
+   "tr": "    do Cânion B"
+  },
+  {
+   "text": "> Destroy Pulse Generator #1",
+   "tr": "> Destruir Gerador de Pulso #1"
+  },
+  {
+   "text": "> Destroy Pulse Generator #2",
+   "tr": "> Destruir Gerador de Pulso #2"
+  },
+  {
+   "text": "> Destroy Pulse Generator #3",
+   "tr": "> Destruir Gerador de Pulso #3"
+  },
+  {
+   "text": "> Find and enter lower entrance",
+   "tr": "> Encontrar e entrar pela entrada inferior"
+  },
+  {
+   "text": "> Go to Canyon B",
+   "tr": "> Ir ao Cânion B"
+  },
+  {
+   "text": "> Locate and destroy Pulse",
+   "tr": "> Localizar e destruir Gerador de Pulso"
+  },
+  {
+   "text": "> Move through tunnels and enter",
+   "tr": "> Atravessar os túneis e entrar no"
+  },
+  {
+   "text": "> Move through underground tunnels",
+   "tr": "> Atravessar os túneis subterrâneos"
+  },
+  {
+   "text": "Escape via the shuttle bay",
+   "tr": "Escapar pela baía de atracação"
+  },
+  {
+   "text": "Find a way into the control room",
+   "tr": "Encontrar um jeito de entrar na sala de controle"
+  },
+  {
+   "text": "Find another way into the ship",
+   "tr": "Encontrar outro jeito de entrar na nave"
+  },
+  {
+   "text": "Follow Cortana's directions back to the control room",
+   "tr": "Seguir as instruções da Cortana de volta à sala de controle"
+  },
+  {
+   "text": "Get out of the ship by jumping, and find another route in",
+   "tr": "Sair da nave pulando e encontrar outra rota de entrada"
+  },
+  {
+   "text": "Hold your position under the lift until it re-activates",
+   "tr": "Manter a posição sob o elevador até ele ser reativado"
+  },
+  {
+   "text": "Recover Captain Keyes",
+   "tr": "Resgatar o capitão Keyes"
+  },
+  {
+   "text": "    and find another route in",
+   "tr": "    e encontrar outra rota de entrada"
+  },
+  {
+   "text": "    to the control room",
+   "tr": "    à sala de controle"
+  },
+  {
+   "text": "    until it re-activates",
+   "tr": "    até ele ser reativado"
+  },
+  {
+   "text": ">> Escape via the shuttle bay",
+   "tr": ">> Escapar pela baía de atracação"
+  },
+  {
+   "text": ">> Find a way into the control room",
+   "tr": ">> Encontrar um jeito de entrar na sala de controle"
+  },
+  {
+   "text": ">> Find another way into the ship",
+   "tr": ">> Encontrar outro jeito de entrar na nave"
+  },
+  {
+   "text": ">> Follow Cortana's directions back",
+   "tr": ">> Seguir as instruções da Cortana de volta"
+  },
+  {
+   "text": ">> Get out of the ship by jumping,",
+   "tr": ">> Sair da nave pulando,"
+  },
+  {
+   "text": ">> Hold your position under the lift",
+   "tr": ">> Manter a posição sob o elevador"
+  },
+  {
+   "text": ">> Recover Captain Keyes",
+   "tr": ">> Resgatar o capitão Keyes"
+  },
+  {
+   "text": "retract exhaust coupling",
+   "tr": "recolher acoplamento de exaustão"
+  },
+  {
+   "text": "Destroy the open vent core with a grenade or rocket",
+   "tr": "Destruir o núcleo aberto da ventilação com uma granada ou um foguete"
+  },
+  {
+   "text": "Escape from the Pillar of Autumn before it's too late",
+   "tr": "Escapar da Pillar of Autumn antes que seja tarde demais"
+  },
+  {
+   "text": "Get to engineering by way of the cryo storage facility",
+   "tr": "Chegar à engenharia passando pela instalação de armazenamento criogênico"
+  },
+  {
+   "text": "Get to the elevator on the third floor",
+   "tr": "Chegar ao elevador do terceiro andar"
+  },
+  {
+   "text": "Make your way to the bridge",
+   "tr": "Seguir para a ponte"
+  },
+  {
+   "text": "Use the controls on the third floor to retract an exhaust manifold",
+   "tr": "Usar os controles do terceiro andar para recolher um coletor de exaustão"
+  },
+  {
+   "text": "    a grenade or rocket",
+   "tr": "    uma granada ou um foguete"
+  },
+  {
+   "text": "    before it's too late",
+   "tr": "    antes que seja tarde demais"
+  },
+  {
+   "text": "    the cryo storage facility",
+   "tr": "    instalação de armazenamento criogênico"
+  },
+  {
+   "text": "    third floor",
+   "tr": "    terceiro andar"
+  },
+  {
+   "text": "    to retract an exhaust manifold",
+   "tr": "    para recolher um coletor de exaustão"
+  },
+  {
+   "text": ">> Destroy the open vent core with",
+   "tr": ">> Destruir o núcleo aberto da ventilação com"
+  },
+  {
+   "text": ">> Escape from the Pillar of Autumn",
+   "tr": ">> Escapar da Pillar of Autumn"
+  },
+  {
+   "text": ">> Get to engineering by way of",
+   "tr": ">> Chegar à engenharia passando pela"
+  },
+  {
+   "text": ">> Get to the elevator on the",
+   "tr": ">> Chegar ao elevador do"
+  },
+  {
+   "text": ">> Make your way to the bridge",
+   "tr": ">> Seguir para a ponte"
+  },
+  {
+   "text": ">> Use the controls on the third floor",
+   "tr": ">> Usar os controles do terceiro andar"
   }
  ]
 }

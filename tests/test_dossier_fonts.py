@@ -89,7 +89,7 @@ class Pak(unittest.TestCase):
             while th < h:
                 th *= 2
             vram += w * th // 2
-            for b in set(text.replace("\x1f", " ").encode("cp1251")) | set(range(32, 127)) | {0x80}:   # MW_HARD_SPACE draws as a space
+            for b in set(text.replace("\x1f", " ").replace("\n", " ").encode("cp1251")) | set(range(32, 127)) | {0x80}:   # MW_HARD_SPACE draws as a space
                 self.assertNotEqual(mapping[b], 0xFFFF, f"{size} px byte {b:#x}")
 
             def height(code):

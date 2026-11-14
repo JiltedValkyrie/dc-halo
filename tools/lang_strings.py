@@ -5,7 +5,8 @@ key), "files" where it is a literal, "ctx" a context key for one English text wi
 format (the site reads LT(...)), "level" drawn in a level too (the part a level keeps), "blob" the tables it goes in (D2, Lead 2026-11-13; absent: "M"):
 M the menu and pause pages (lang_<code>.bin, only while a page is up), H the level's HUD, prompts, controls and map names (lang_<code>_hud.bin, with the
 level), F FIREFIGHT (lang_<code>_ff.bin) and O OUTPOST (lang_<code>_op.bin), only in that mode. A translator does M and H first, F and O last. The
-map's tag text (T, one table per map) is not in this list: the localisation step reads it from the tags (the HUD's hmt and ustr text), as the subtitles.
+map's tag text is in src/tag_text_en.json (tools/lang_tags.py, from the built maps): its ui\\ rows go in H, a map's in T (<map>/lang_<code>.bin, one
+table a map, baked by build_map stage_map); load_all() is both lists, the bake's English.
 
   python tools/lang_strings.py extract [--check]   write src/lang_en.json from the literals of FILES, BLOB_FILES and SITE_FILES (--check: exit 1 when it differs)
   python tools/lang_strings.py blobs               each blob's keys and English bytes (the cap is per blob)
@@ -41,7 +42,7 @@ SITE_FILES = ("src/level.c",)   # mixed files (debug rows next to prompts): only
 LINE_MARK = re.compile(r"/\*\s*LANG ([HB])\s*\*/")
 SITE_CALL = {"LH": "H", "LB": "FO"}
 MARK_BLOB = {"H": "H", "B": "FO"}
-BLOB_ORDER = "MHFO"
+BLOB_ORDER = "MHTFO"
 ONLY_CALLS = {"src/credits_text.c": ("H",)}   # the credits: the headers (H("Music")) are text, the names (N(...)) are not
 DEV_BEGIN, DEV_END = "LANG DEV BEGIN", "LANG DEV END"   # a comment pair around dev-image rows (DEBUG, COMPARE, TOOLS, test-image rows): never in a table
 C_WORDS = {"return", "case", "else", "do", "sizeof", "goto"}   # a word a literal may follow that is not a macro
@@ -356,6 +357,28 @@ def load(path=JSON):
     return json.loads(Path(path).read_text(encoding="utf-8"))["strings"]
 
 
+TAGS = ROOT / "src" / "tag_text_en.json"   # D2 T: the maps' tag text (tools/lang_tags.py from the built tags): H rows (ui\ tags) and T rows (a map's)
+TOKEN = re.compile(r"%[a-z-]+")   # a help row's control tokens (src/hud_help.c hud_help_expand_text)
+
+
+def load_all(path=JSON, tags=TAGS):
+    """The bake's English list: src/lang_en.json and the tag rows ({"text", "blob", "maps"?, "kind", "fmt"?}); a tag text the code also has: one row, both
+    tables (blob_join)."""
+    rows = [dict(r) for r in load(path)]
+    by = {(r["text"], r.get("ctx")): r for r in rows}
+    for t in json.loads(Path(tags).read_text(encoding="utf-8"))["strings"] if Path(tags).is_file() else ():
+        r = by.get((t["text"], None))
+        if r is None:
+            r = by[(t["text"], None)] = dict(t)
+            rows.append(r)
+            continue
+        r["blob"] = blob_join(blob_of(r), t["blob"])
+        for k in ("maps", "kind", "fmt"):
+            if k in t:
+                r[k] = t[k]
+    return rows
+
+
 def dump(rows):
     return "{\n  \"strings\": [\n" + ",\n".join("    " + json.dumps(r, ensure_ascii=False) for r in rows) + "\n  ]\n}\n"
 
@@ -426,9 +449,10 @@ def blob_of(row):
     return row.get("blob", "M")
 
 
-def bake(english, translation, lang=None, blob="M"):
+def bake(english, translation, lang=None, blob="M", map_name=None):
     """The table src/lang.c lang_use_blob() reads: "DCLT", count, blob size, (hash u32, offset u16, flags u8, pad u8) sorted by hash, the texts in the
-    language's code page (CODEPAGES: `lang`, else the translation's "lang", else pt-br). Only the rows of `blob` (M, H, B; None: every row); none: b"" (no file)."""
+    language's code page (CODEPAGES: `lang`, else the translation's "lang", else pt-br). Only the rows of `blob` (M, H, T, F, O; None: every row), for T only
+    the rows of `map_name`; none: b"" (no file)."""
     lang = (lang or translation.get("lang") or "pt-br").lower()
     if lang not in CODEPAGES:
         raise ValueError(f"no code page for language {lang!r} (CODEPAGES: {', '.join(CODEPAGES)})")
@@ -447,6 +471,10 @@ def bake(english, translation, lang=None, blob="M"):
             raise ValueError(f"not in the English list: {k!r}")
         if blob and blob not in blob_of(en[k]):
             continue
+        if blob == "T" and map_name not in en[k].get("maps", ()):
+            continue
+        if en[k].get("kind") == "help" and sorted(TOKEN.findall(r["text"])) != sorted(TOKEN.findall(r["tr"])):
+            raise ValueError(f"{r['text'][:60]!r}: the translation's %name control tokens differ")
         if en[k].get("fmt") and CONV.findall(r["text"]) != CONV.findall(r["tr"]):   # a format only: "100% distance" is text
             raise ValueError(f"{r['text']!r}: the translation's % conversions differ")
         off = len(texts)
@@ -503,15 +531,15 @@ def main(argv):
         sys.stdout.buffer.write(restore(argv[2]).encode("utf-8"))
         return 0
     if len(argv) == 2 and argv[1] == "blobs":
-        for b, (k, n) in sorted(blob_sizes(load()).items(), key=lambda x: BLOB_ORDER.index(x[0])):
+        for b, (k, n) in sorted(blob_sizes(load_all()).items(), key=lambda x: BLOB_ORDER.index(x[0])):
             print(f"{b}: {k} keys, {n} B English of {BLOB_MAX} B")
         return 0
     if len(argv) >= 4 and argv[1] == "bake":
         opts = dict(zip(argv[4::2], argv[5::2]))
-        if len(argv) % 2 or set(opts) - {"--lang", "--blob"}:
+        if len(argv) % 2 or set(opts) - {"--lang", "--blob", "--map"}:
             print(__doc__)
             return 2
-        data = bake(load(), json.loads(Path(argv[2]).read_text(encoding="utf-8")), opts.get("--lang"), opts.get("--blob", "M"))
+        data = bake(load_all(), json.loads(Path(argv[2]).read_text(encoding="utf-8")), opts.get("--lang"), opts.get("--blob", "M"), opts.get("--map"))
         Path(argv[3]).write_bytes(data)
         texts = struct.unpack_from("<I", data, 8)[0] if data else 0
         print(f"{argv[3]}: {len(data)} B, texts {texts} of {BLOB_MAX} B ({BLOB_MAX - texts} B left)")

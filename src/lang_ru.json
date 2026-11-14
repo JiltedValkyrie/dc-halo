@@ -1,6 +1,102 @@
 {
  "strings": [
   {
+   "text": "    Canyon A",
+   "tr": "    ущелье A"
+  },
+  {
+   "text": "    Captain Keyes",
+   "tr": "    капитана Киза"
+  },
+  {
+   "text": "    Extraction",
+   "tr": "    для эвакуации"
+  },
+  {
+   "text": "    Generator #1",
+   "tr": "    генератор 1"
+  },
+  {
+   "text": "    Generator #2",
+   "tr": "    генератор 2"
+  },
+  {
+   "text": "    Generator #3",
+   "tr": "    генератор 3"
+  },
+  {
+   "text": "    Monitor returns",
+   "tr": "    вернётся Монитор"
+  },
+  {
+   "text": "    a grenade or rocket",
+   "tr": "    гранатой или ракетой"
+  },
+  {
+   "text": "    and find another route in",
+   "tr": "    и найдите другой вход"
+  },
+  {
+   "text": "    and human survivors",
+   "tr": "    и выживших людей"
+  },
+  {
+   "text": "    before it's too late",
+   "tr": "    пока не поздно"
+  },
+  {
+   "text": "    groups of human survivors",
+   "tr": "    группы выживших людей"
+  },
+  {
+   "text": "    human survivors",
+   "tr": "    выживших людей"
+  },
+  {
+   "text": "    override",
+   "tr": "    главного комплекса"
+  },
+  {
+   "text": "    searching for you",
+   "tr": "    ищущих вас"
+  },
+  {
+   "text": "    second chasm",
+   "tr": "    ко второй пропасти"
+  },
+  {
+   "text": "    the cryo storage facility",
+   "tr": "    через криохранилище"
+  },
+  {
+   "text": "    third chasm",
+   "tr": "    к третьей пропасти"
+  },
+  {
+   "text": "    third floor",
+   "tr": "    третьем этаже"
+  },
+  {
+   "text": "    to Canyon B",
+   "tr": "    в ущелье B"
+  },
+  {
+   "text": "    to arrive",
+   "tr": "    эвакуационный корабль"
+  },
+  {
+   "text": "    to retract an exhaust manifold",
+   "tr": "    отведите выхлопной коллектор"
+  },
+  {
+   "text": "    to the control room",
+   "tr": "    обратно в центр управления"
+  },
+  {
+   "text": "    until it re-activates",
+   "tr": "    пока он не заработает"
+  },
+  {
    "text": " (HOLD)",
    "tr": " (ДЕРЖАТЬ)"
   },
@@ -15,6 +111,10 @@
   {
    "text": " NEXT: ",
    "tr": " ДАЛЕЕ: "
+  },
+  {
+   "text": " Press ",
+   "tr": " Нажмите "
   },
   {
    "text": " Recruit more bots on ROSTER.",
@@ -41,12 +141,144 @@
    "tr": " и "
   },
   {
+   "text": " for ",
+   "tr": " — "
+  },
+  {
+   "text": " seat of ",
+   "tr": ": "
+  },
+  {
    "text": " shown of more",
    "tr": " (показаны не все)"
   },
   {
+   "text": " to ",
+   "tr": " — "
+  },
+  {
+   "text": " to break down the door",
+   "tr": " — выбить дверь"
+  },
+  {
+   "text": " to continue",
+   "tr": " — продолжить"
+  },
+  {
+   "text": " to crouch under obstacles",
+   "tr": " — пригнуться под препятствием"
+  },
+  {
+   "text": " to enter ",
+   "tr": " — занять "
+  },
+  {
+   "text": " to exit ",
+   "tr": " — выйти: "
+  },
+  {
+   "text": " to exit the cryo-tube",
+   "tr": " — выйти из криокапсулы"
+  },
+  {
+   "text": " to fire your weapon",
+   "tr": " — стрелять"
+  },
+  {
+   "text": " to flip ",
+   "tr": " — перевернуть: "
+  },
+  {
+   "text": " to jump over obstacles",
+   "tr": " — перепрыгнуть препятствие"
+  },
+  {
+   "text": " to leave it like it is",
+   "tr": " — оставить как есть"
+  },
+  {
+   "text": " to look",
+   "tr": " — смотреть"
+  },
+  {
+   "text": " to look around",
+   "tr": " — осмотреться"
+  },
+  {
+   "text": " to look up and down",
+   "tr": " — смотреть вверх и вниз"
+  },
+  {
+   "text": " to move",
+   "tr": " — двигаться"
+  },
+  {
+   "text": " to move forward and backward",
+   "tr": " — идти вперёд и назад"
+  },
+  {
+   "text": " to pick up ",
+   "tr": " — подобрать "
+  },
+  {
+   "text": " to sidestep left and right",
+   "tr": " — шагать влево и вправо"
+  },
+  {
+   "text": " to swap ",
+   "tr": " — сменить "
+  },
+  {
+   "text": " to swap for ",
+   "tr": " — сменить на "
+  },
+  {
+   "text": " to switch to ",
+   "tr": " — переключиться на "
+  },
+  {
+   "text": " to throw grenades",
+   "tr": " — бросать гранаты"
+  },
+  {
+   "text": " to touch device ",
+   "tr": " — использовать "
+  },
+  {
+   "text": " to try it the other way",
+   "tr": " — попробовать наоборот"
+  },
+  {
+   "text": " to turn left and right",
+   "tr": " — поворачивать влево и вправо"
+  },
+  {
+   "text": " to use your flashlight",
+   "tr": " — включить фонарь"
+  },
+  {
+   "text": " to zoom the sniper rifle",
+   "tr": " — приблизить снайперский прицел"
+  },
+  {
+   "text": " when zoomed in to activate night vision",
+   "tr": " в режиме прицела, чтобы включить ночное видение"
+  },
+  {
    "text": "%d OF %d HELD",
    "tr": "УДЕРЖАНО %d ИЗ %d"
+  },
+  {
+   "text": "%d canisters for flamethrower",
+   "tr": "баллоны для огнемёта: %d"
+  },
+  {
+   "text": "%d fragmentation grenades",
+   "tr": "осколочные гранаты: %d"
+  },
+  {
+   "text": "%d plasma grenades",
+   "tr": "плазменные гранаты: %d"
   },
   {
    "text": "%d players in all, split across both teams.",
@@ -55,6 +287,54 @@
   {
    "text": "%d players in all.",
    "tr": "Всего игроков: %d."
+  },
+  {
+   "text": "%d rounds for assault rifle",
+   "tr": "патроны к штурмовой винтовке: %d"
+  },
+  {
+   "text": "%d rounds for energy sword",
+   "tr": "заряд энергетического меча: %d"
+  },
+  {
+   "text": "%d rounds for flag",
+   "tr": "для флага: %d"
+  },
+  {
+   "text": "%d rounds for fuel rod gun",
+   "tr": "стержни к топливной пушке: %d"
+  },
+  {
+   "text": "%d rounds for gravity rifle",
+   "tr": "заряд гравитационной винтовки: %d"
+  },
+  {
+   "text": "%d rounds for needler",
+   "tr": "иглы к игольнику: %d"
+  },
+  {
+   "text": "%d rounds for pistol",
+   "tr": "патроны к пистолету: %d"
+  },
+  {
+   "text": "%d rounds for plasma pistol",
+   "tr": "заряд плазменного пистолета: %d"
+  },
+  {
+   "text": "%d rounds for plasma rifle",
+   "tr": "заряд плазменной винтовки: %d"
+  },
+  {
+   "text": "%d rounds for rocket launcher",
+   "tr": "ракеты к ракетомёту: %d"
+  },
+  {
+   "text": "%d rounds for shotgun",
+   "tr": "патроны к дробовику: %d"
+  },
+  {
+   "text": "%d rounds for sniper rifle",
+   "tr": "патроны к снайперской винтовке: %d"
   },
   {
    "text": "%lu SUPPLY",
@@ -393,6 +673,266 @@
    "tr": "< XTREME >"
   },
   {
+   "text": "> Activate the map room",
+   "tr": "> Включите картографический зал"
+  },
+  {
+   "text": "> Clear the landing beach of hostiles",
+   "tr": "> Зачистите пляж высадки от врагов"
+  },
+  {
+   "text": "> Complete training diagnostic",
+   "tr": "> Пройдите тренировочную диагностику"
+  },
+  {
+   "text": "> Destroy Pulse Generator #1",
+   "tr": "> Уничтожьте импульсный генератор 1"
+  },
+  {
+   "text": "> Destroy Pulse Generator #2",
+   "tr": "> Уничтожьте импульсный генератор 2"
+  },
+  {
+   "text": "> Destroy Pulse Generator #3",
+   "tr": "> Уничтожьте импульсный генератор 3"
+  },
+  {
+   "text": "> Evade the Covenant patrols",
+   "tr": "> Уходите от патрулей Ковенанта,"
+  },
+  {
+   "text": "> Find Captain Keyes on the Bridge",
+   "tr": "> Найдите капитана Киза на мостике"
+  },
+  {
+   "text": "> Find and enter lower entrance",
+   "tr": "> Найдите нижний вход"
+  },
+  {
+   "text": "> Find the Silent Cartographer",
+   "tr": "> Найдите Безмолвного картографа"
+  },
+  {
+   "text": "> Find the door's security override",
+   "tr": "> Найдите отключение защиты двери"
+  },
+  {
+   "text": "> Find the entrance to the map room",
+   "tr": "> Найдите вход в картографический зал"
+  },
+  {
+   "text": "> Find the main facility security",
+   "tr": "> Найдите пульт защиты"
+  },
+  {
+   "text": "> Get off the Pillar of Autumn",
+   "tr": "> Покиньте «Столп Осени»"
+  },
+  {
+   "text": "> Go to Canyon B",
+   "tr": "> Идите в ущелье B"
+  },
+  {
+   "text": "> Head for higher ground",
+   "tr": "> Пробирайтесь на возвышенность"
+  },
+  {
+   "text": "> Locate and destroy Pulse",
+   "tr": "> Найдите и уничтожьте импульсный"
+  },
+  {
+   "text": "> Move through tunnels and enter",
+   "tr": "> Пройдите туннелями в"
+  },
+  {
+   "text": "> Move through underground tunnels",
+   "tr": "> Пройдите подземными туннелями"
+  },
+  {
+   "text": "> Protect the human survivors",
+   "tr": "> Защитите выживших людей"
+  },
+  {
+   "text": "> Return to the surface for extraction",
+   "tr": "> Поднимитесь на поверхность для эвакуации"
+  },
+  {
+   "text": "> Search for other lifeboats",
+   "tr": "> Ищите другие шлюпки"
+  },
+  {
+   "text": "> Search for the last group of",
+   "tr": "> Найдите последнюю группу"
+  },
+  {
+   "text": "> Search for the three additional",
+   "tr": "> Найдите ещё три"
+  },
+  {
+   "text": "> Search for the two remaining",
+   "tr": "> Найдите оставшиеся две"
+  },
+  {
+   "text": "> Stay with the survivors",
+   "tr": "> Оставайтесь с выжившими"
+  },
+  {
+   "text": "> Wait for an evac dropship",
+   "tr": "> Ждите"
+  },
+  {
+   "text": ">> Board the Covenant Battle Cruiser",
+   "tr": ">> Проникните на боевой крейсер Ковенанта"
+  },
+  {
+   "text": ">> Climb the Tower",
+   "tr": ">> Поднимитесь на башню"
+  },
+  {
+   "text": ">> Destroy the open vent core with",
+   "tr": ">> Уничтожьте открытое ядро"
+  },
+  {
+   "text": ">> Escape from the Pillar of Autumn",
+   "tr": ">> Покиньте «Столп Осени»,"
+  },
+  {
+   "text": ">> Escape via the shuttle bay",
+   "tr": ">> Уходите через ангар шаттлов"
+  },
+  {
+   "text": ">> Escape!",
+   "tr": ">> Бегите!"
+  },
+  {
+   "text": ">> Evade Covenant patrols",
+   "tr": ">> Уходите от патрулей Ковенанта"
+  },
+  {
+   "text": ">> Find Halo's Control Room",
+   "tr": ">> Найдите центр управления Ореола"
+  },
+  {
+   "text": ">> Find a way into the control room",
+   "tr": ">> Найдите путь в центр управления"
+  },
+  {
+   "text": ">> Find another way into the ship",
+   "tr": ">> Найдите другой путь на корабль"
+  },
+  {
+   "text": ">> Find the ship's brig and rescue",
+   "tr": ">> Найдите тюрьму корабля и спасите"
+  },
+  {
+   "text": ">> Follow Cortana's directions back",
+   "tr": ">> Следуйте указаниям Кортаны"
+  },
+  {
+   "text": ">> Follow the Monitor to the Index",
+   "tr": ">> Следуйте за Монитором к Индексу"
+  },
+  {
+   "text": ">> Get out of the ship by jumping,",
+   "tr": ">> Выпрыгните из корабля"
+  },
+  {
+   "text": ">> Get to engineering by way of",
+   "tr": ">> Пройдите в машинное отделение"
+  },
+  {
+   "text": ">> Get to the elevator on the",
+   "tr": ">> Доберитесь до лифта на"
+  },
+  {
+   "text": ">> Hold your position under the lift",
+   "tr": ">> Держите позицию под лифтом,"
+  },
+  {
+   "text": ">> Hold your position until the",
+   "tr": ">> Держите позицию, пока не"
+  },
+  {
+   "text": ">> Locate Captain Keyes",
+   "tr": ">> Найдите капитана Киза"
+  },
+  {
+   "text": ">> Make your way to the bridge",
+   "tr": ">> Пробейтесь на мостик"
+  },
+  {
+   "text": ">> NAV POINTS are temporary indicators that appear on your \n    heads-up display (HUD).\n>> NAV POINTS indicate the direction and distance of important\n    events or targets.",
+   "tr": ">> НАВИГАЦИОННЫЕ МЕТКИ — временные указатели на вашем\n    индикаторе (HUD).\n>> НАВИГАЦИОННЫЕ МЕТКИ показывают направление и расстояние\n    до важных событий или целей."
+  },
+  {
+   "text": ">> Press %action to reload.\n>> Press %rotate-weapons to switch weapons.\n>> Hold %action when standing on a weapon to swap it with your\n    current weapon.\n>> You can only carry two weapons at one time.\n>> Use %crouch to zoom the pistol.",
+   "tr": ">> Нажмите %action, чтобы перезарядить оружие.\n>> Нажмите %rotate-weapons, чтобы сменить оружие.\n>> Удерживайте %action, стоя на оружии, чтобы обменять его\n    на текущее.\n>> Одновременно можно нести только два вида оружия.\n>> Нажмите %crouch, чтобы приблизить прицел пистолета."
+  },
+  {
+   "text": ">> Protect the human survivors",
+   "tr": ">> Защитите выживших людей"
+  },
+  {
+   "text": ">> Reach the transition to the ",
+   "tr": ">> Доберитесь до перехода "
+  },
+  {
+   "text": ">> Recover Captain Keyes",
+   "tr": ">> Спасите капитана Киза"
+  },
+  {
+   "text": ">> Recover the Index",
+   "tr": ">> Заберите Индекс"
+  },
+  {
+   "text": ">> Return to Shuttle Bay for",
+   "tr": ">> Вернитесь в ангар шаттлов"
+  },
+  {
+   "text": ">> Search for additional survivors",
+   "tr": ">> Ищите других выживших"
+  },
+  {
+   "text": ">> Search for last survivors",
+   "tr": ">> Ищите последних выживших"
+  },
+  {
+   "text": ">> Use %left-stick to control your acceleration and\n    to turn the camera left and right.\n>> Use %right-stick to pitch the camera up and down.\n>> The Banshee will automatically turn in the direction the camera\n    is looking when you accelerate.\n>> Push the look control up to climb. SETTINGS > CONTROLS > INVERT LOOK Y swaps it.",
+   "tr": ">> Используйте %left-stick, чтобы управлять газом\n    и поворачивать камеру влево и вправо.\n>> Используйте %right-stick, чтобы наклонять камеру вверх и вниз.\n>> При разгоне Банши сам поворачивает туда,\n    куда смотрит камера.\n>> Отклоните обзор вверх, чтобы набрать высоту. НАСТРОЙКИ > УПРАВЛЕНИЕ > ИНВЕРСИЯ ОСИ Y меняет это."
+  },
+  {
+   "text": ">> Use %move to control your acceleration.\n>> Use %look to turn the camera and to pitch it up and down.\n>> The Banshee will automatically turn in the direction the camera\n    is looking when you accelerate.\n>> Push the look control up to climb. SETTINGS > CONTROLS > INVERT LOOK Y swaps it.",
+   "tr": ">> Используйте %move, чтобы управлять газом.\n>> Используйте %look, чтобы поворачивать и наклонять камеру.\n>> При разгоне Банши сам поворачивает туда,\n    куда смотрит камера.\n>> Отклоните обзор вверх, чтобы набрать высоту. НАСТРОЙКИ > УПРАВЛЕНИЕ > ИНВЕРСИЯ ОСИ Y меняет это."
+  },
+  {
+   "text": ">> Use %use-equipment to melee attack enemies.\n>> Melee attacks are silent and instantly kill enemies when you\n    attack from behind.",
+   "tr": ">> Нажмите %use-equipment, чтобы ударить врага в ближнем бою.\n>> Удары в ближнем бою бесшумны и убивают сразу, если\n    атаковать со спины."
+  },
+  {
+   "text": ">> Use the %left-stick to control your acceleration and\n    to turn the camera left and right.\n>> The Warthog will automatically turn in the direction the camera\n    is looking when you accelerate.\n>> Marines will enter your vehicle if you stop next to them.",
+   "tr": ">> Используйте %left-stick, чтобы управлять газом\n    и поворачивать камеру влево и вправо.\n>> При разгоне Вартхог сам поворачивает туда,\n    куда смотрит камера.\n>> Морпехи сядут в машину, если остановиться рядом с ними."
+  },
+  {
+   "text": ">> Use the %left-stick to control your acceleration and to turn \n    the camera left and right.\n>> Use the %right-stick to pitch the camera up and down.\n>> The Scorpion automatically turns where the camera points \n    when you accelerate.\n>> %primary-trigger fires the main cannon. %throw-grenade fires the machine gun.\n>> Marines will climb aboard the Scorpion if you stop next to them.",
+   "tr": ">> Используйте %left-stick, чтобы управлять газом\n    и поворачивать камеру влево и вправо.\n>> Используйте %right-stick, чтобы наклонять камеру вверх и вниз.\n>> При разгоне Скорпион сам поворачивает туда,\n    куда смотрит камера.\n>> %primary-trigger — главная пушка. %throw-grenade — пулемёт.\n>> Морпехи заберутся на Скорпион, если остановиться рядом с ними."
+  },
+  {
+   "text": ">> Use the %move to control your acceleration.\n>> Use the %look to turn the camera and to pitch it up and down.\n>> The Scorpion automatically turns where the camera points \n    when you accelerate.\n>> %primary-trigger fires the main cannon. %throw-grenade fires the machine gun.\n>> Marines will climb aboard the Scorpion if you stop next to them.",
+   "tr": ">> Используйте %move, чтобы управлять газом.\n>> Используйте %look, чтобы поворачивать и наклонять камеру.\n>> При разгоне Скорпион сам поворачивает туда,\n    куда смотрит камера.\n>> %primary-trigger — главная пушка. %throw-grenade — пулемёт.\n>> Морпехи заберутся на Скорпион, если остановиться рядом с ними."
+  },
+  {
+   "text": ">> Use the %move to control your acceleration.\n>> Use the %look to turn the camera.\n>> The Warthog will automatically turn in the direction the camera\n    is looking when you accelerate.\n>> Marines will enter your vehicle if you stop next to them.",
+   "tr": ">> Используйте %move, чтобы управлять газом.\n>> Используйте %look, чтобы поворачивать камеру.\n>> При разгоне Вартхог сам поворачивает туда,\n    куда смотрит камера.\n>> Морпехи сядут в машину, если остановиться рядом с ними."
+  },
+  {
+   "text": ">> Use the controls on the third floor",
+   "tr": ">> Пультом на третьем этаже"
+  },
+  {
+   "text": ">> You can edit your pitch inversion, button layout, movement\n    controls and other settings.\n>> To edit your settings, press START, select SAVE AND QUIT\n    to return to the MAIN MENU, and then select SETTINGS.",
+   "tr": ">> Можно изменить инверсию обзора, раскладку кнопок,\n    управление движением и другие настройки.\n>> Для этого нажмите START, выберите СОХРАНИТЬ И ВЫЙТИ,\n    чтобы вернуться в ГЛАВНОЕ МЕНЮ, затем выберите НАСТРОЙКИ."
+  },
+  {
    "text": "A Covenant plant of ledges, lifts and a waterfall.",
    "tr": "Завод Ковенанта: уступы, лифты и водопад."
   },
@@ -617,6 +1157,10 @@
    "tr": "ВОЗРАСТ"
   },
   {
+   "text": "AI Constructs and Cyborgs First!",
+   "tr": "Сначала ИИ и киборги!"
+  },
+  {
    "text": "ALL CLEARED",
    "tr": "ВСЁ ПРОЙДЕНО"
   },
@@ -675,6 +1219,10 @@
   {
    "text": "AUDIO",
    "tr": "ЗВУК"
+  },
+  {
+   "text": "Activate the map room",
+   "tr": "Включите картографический зал"
   },
   {
    "text": "After a level loads",
@@ -889,6 +1437,10 @@
    "tr": "Бандана"
   },
   {
+   "text": "Banshee",
+   "tr": "Банши"
+  },
+  {
    "text": "Begin the level with the options below.",
    "tr": "Начать уровень с настройками ниже."
   },
@@ -903,6 +1455,10 @@
   {
    "text": "Birth of a Spartan",
    "tr": "Рождение спартанца"
+  },
+  {
+   "text": "Board the Covenant Battle Cruiser",
+   "tr": "Проникните на боевой крейсер Ковенанта"
   },
   {
    "text": "Body-shaped blue-grey shadows. Next load. Used with permission by John\u001fBrooks.",
@@ -931,6 +1487,10 @@
   {
    "text": "Bots react in 0.8 s and miss often.",
    "tr": "Боты реагируют за 0,8 с и часто промахиваются."
+  },
+  {
+   "text": "Breaking Stuff to Look Tough",
+   "tr": "Ломаем всё ради крутости"
   },
   {
    "text": "Bright lights leave the rest of the view as it is.",
@@ -1237,6 +1797,14 @@
    "tr": "Проверка файлов игры. Подождите."
   },
   {
+   "text": "Checkpoint... ",
+   "tr": "Контрольная точка... "
+  },
+  {
+   "text": "Checkpoint... done",
+   "tr": "Контрольная точка... готово"
+  },
+  {
    "text": "Choose any level to play.",
    "tr": "Выберите любой уровень."
   },
@@ -1261,12 +1829,40 @@
    "tr": "Пройти все контракты."
   },
   {
+   "text": "Clear the landing beach of hostiles",
+   "tr": "Зачистите пляж высадки от врагов"
+  },
+  {
+   "text": "Click ",
+   "tr": "Нажмите "
+  },
+  {
+   "text": "Click  to crouch under obstacles",
+   "tr": "Нажмите  — пригнуться под препятствием"
+  },
+  {
+   "text": "Click in ",
+   "tr": "Нажмите "
+  },
+  {
+   "text": "Click in  to zoom the sniper rifle",
+   "tr": "Нажмите  — приблизить снайперский прицел"
+  },
+  {
+   "text": "Climb the Tower",
+   "tr": "Поднимитесь на башню"
+  },
+  {
    "text": "Closes the connection.",
    "tr": "Закрывает соединение."
   },
   {
    "text": "Closing the connection.",
    "tr": "Соединение закрывается."
+  },
+  {
+   "text": "Complete training diagnostic",
+   "tr": "Пройдите тренировочную диагностику"
   },
   {
    "text": "Connect to a compatible PC host.",
@@ -1335,6 +1931,22 @@
   {
    "text": "Crush Crush",
    "tr": "Дави-дави"
+  },
+  {
+   "text": "D-pad down",
+   "tr": "крестовину вниз"
+  },
+  {
+   "text": "D-pad left",
+   "tr": "крестовину влево"
+  },
+  {
+   "text": "D-pad right",
+   "tr": "крестовину вправо"
+  },
+  {
+   "text": "D-pad up",
+   "tr": "крестовину вверх"
   },
   {
    "text": "D20 CAPTAIN",
@@ -1497,8 +2109,24 @@
    "tr": "К выделенным серверам не подключиться."
   },
   {
+   "text": "Destroy Pulse Generator #1",
+   "tr": "Уничтожьте импульсный генератор 1"
+  },
+  {
+   "text": "Destroy Pulse Generator #2",
+   "tr": "Уничтожьте импульсный генератор 2"
+  },
+  {
+   "text": "Destroy Pulse Generator #3",
+   "tr": "Уничтожьте импульсный генератор 3"
+  },
+  {
    "text": "Destroy the Pillar of Autumn.",
    "tr": "Уничтожить «Столп Осени»."
+  },
+  {
+   "text": "Destroy the open vent core with a grenade or rocket",
+   "tr": "Уничтожьте открытое ядро гранатой или ракетой"
   },
   {
    "text": "Destroy the pulse generators.",
@@ -1621,6 +2249,22 @@
    "tr": "Враг: %s. Удержать %s 10 волн%s."
   },
   {
+   "text": "Energy Shields Charged",
+   "tr": "Энергощиты заряжены"
+  },
+  {
+   "text": "Energy Shields Charged Press  to continue",
+   "tr": "Энергощиты заряжены Нажмите  — продолжить"
+  },
+  {
+   "text": "Energy Shields Charging",
+   "tr": "Энергощиты заряжаются"
+  },
+  {
+   "text": "Energy Shields Recharging",
+   "tr": "Энергощиты перезаряжаются"
+  },
+  {
    "text": "Enter a friend's FRIEND ID (on their PROFILE page) to add them as a recruit. Up to %u friends.",
    "tr": "Введите ID ДРУГА (на его странице ПРОФИЛЬ), чтобы добавить друга как новобранца. Друзей — до %u."
   },
@@ -1629,8 +2273,28 @@
    "tr": "Введите адрес и порт хоста."
   },
   {
+   "text": "Escape from the Pillar of Autumn before it's too late",
+   "tr": "Покиньте «Столп Осени», пока не поздно"
+  },
+  {
    "text": "Escape the Pillar of Autumn.",
    "tr": "Сбежать со «Столпа Осени»."
+  },
+  {
+   "text": "Escape via the shuttle bay",
+   "tr": "Уходите через ангар шаттлов"
+  },
+  {
+   "text": "Escape!",
+   "tr": "Бегите!"
+  },
+  {
+   "text": "Evade Covenant patrols",
+   "tr": "Уходите от патрулей Ковенанта"
+  },
+  {
+   "text": "Evade the Covenant patrols searching for you\nHead for higher ground\nSearch for other lifeboats and human survivors",
+   "tr": "Уходите от патрулей Ковенанта, ищущих вас\nПробирайтесь на возвышенность\nИщите другие шлюпки и выживших людей"
   },
   {
    "text": "Every album, back to back.",
@@ -1809,6 +2473,30 @@
    "tr": "Меньше эффектов, короче обзор. Меньше всего нагружает CPU."
   },
   {
+   "text": "Final Run",
+   "tr": "Последний рывок"
+  },
+  {
+   "text": "Find Captain Keyes on the Bridge",
+   "tr": "Найдите капитана Киза на мостике"
+  },
+  {
+   "text": "Find Halo's Control Room",
+   "tr": "Найдите центр управления Ореола"
+  },
+  {
+   "text": "Find a way into the control room",
+   "tr": "Найдите путь в центр управления"
+  },
+  {
+   "text": "Find and enter lower entrance to Canyon B",
+   "tr": "Найдите нижний вход в ущелье B"
+  },
+  {
+   "text": "Find another way into the ship",
+   "tr": "Найдите другой путь на корабль"
+  },
+  {
    "text": "Find every skull.",
    "tr": "Найти все черепа."
   },
@@ -1849,6 +2537,10 @@
    "tr": "Найти череп «Пиньята»."
   },
   {
+   "text": "Find the Silent Cartographer",
+   "tr": "Найдите Безмолвного картографа"
+  },
+  {
    "text": "Find the T-Rex.",
    "tr": "Найти ти-рекса."
   },
@@ -1857,12 +2549,28 @@
    "tr": "Найти повреждённый файл в базе данных ONI."
   },
   {
+   "text": "Find the door's security override",
+   "tr": "Найдите отключение защиты двери"
+  },
+  {
+   "text": "Find the entrance to the map room",
+   "tr": "Найдите вход в картографический зал"
+  },
+  {
+   "text": "Find the main facility security override",
+   "tr": "Найдите пульт защиты главного комплекса"
+  },
+  {
    "text": "Find the map room.",
    "tr": "Найти зал карты."
   },
   {
    "text": "Find the pipe.",
    "tr": "Найти трубку."
+  },
+  {
+   "text": "Find the ship's brig and rescue Captain Keyes",
+   "tr": "Найдите тюрьму корабля и спасите капитана Киза"
   },
   {
    "text": "Finding matches...",
@@ -1931,6 +2639,18 @@
   {
    "text": "Flashlight lights walls only.",
    "tr": "Фонарь освещает только стены."
+  },
+  {
+   "text": "Flawless Cowboy",
+   "tr": "Безупречный ковбой"
+  },
+  {
+   "text": "Follow Cortana's directions back to the control room",
+   "tr": "Следуйте указаниям Кортаны обратно в центр управления"
+  },
+  {
+   "text": "Follow the Monitor to the Index",
+   "tr": "Следуйте за Монитором к Индексу"
   },
   {
    "text": "Foot cones to 61 m, up to 8 a character.",
@@ -2029,6 +2749,26 @@
    "tr": "ЗЕЛЁНЫЙ"
   },
   {
+   "text": "Get off the Pillar of Autumn",
+   "tr": "Покиньте «Столп Осени»"
+  },
+  {
+   "text": "Get out of the ship by jumping, and find another route in",
+   "tr": "Выпрыгните из корабля и найдите другой вход"
+  },
+  {
+   "text": "Get to engineering by way of the cryo storage facility",
+   "tr": "Пройдите в машинное отделение через криохранилище"
+  },
+  {
+   "text": "Get to the elevator on the third floor",
+   "tr": "Доберитесь до лифта на третьем этаже"
+  },
+  {
+   "text": "Ghost",
+   "tr": "Призрак"
+  },
+  {
    "text": "Glow round bright spots.",
    "tr": "Свечение вокруг ярких мест."
   },
@@ -2039,6 +2779,10 @@
   {
    "text": "Go back and REFRESH to try again.",
    "tr": "Вернитесь и снова выберите ОБНОВИТЬ."
+  },
+  {
+   "text": "Go to Canyon B",
+   "tr": "Идите в ущелье B"
   },
   {
    "text": "Got to Know You",
@@ -2169,6 +2913,10 @@
    "tr": "Услышать песню."
   },
   {
+   "text": "Hold ",
+   "tr": "Удерживайте "
+  },
+  {
    "text": "Hold the Door",
    "tr": "Держать дверь"
   },
@@ -2183,6 +2931,14 @@
   {
    "text": "Hold the hill. The most time on it wins.",
    "tr": "Удерживайте холм. Побеждает тот, кто дольше на нём."
+  },
+  {
+   "text": "Hold your position under the lift until it re-activates",
+   "tr": "Держите позицию под лифтом, пока он не заработает"
+  },
+  {
+   "text": "Hold your position until the Monitor returns",
+   "tr": "Держите позицию, пока не вернётся Монитор"
   },
   {
    "text": "Holds 30 frames a second: 30 to 90%; 50% in a vehicle.",
@@ -2249,6 +3005,10 @@
    "tr": "Вид меню."
   },
   {
+   "text": "I Would Have Been Your Daddy...",
+   "tr": "Я мог бы стать твоим папочкой..."
+  },
+  {
    "text": "ICEFALL",
    "tr": "ICEFALL"
   },
@@ -2305,6 +3065,10 @@
    "tr": "IVORY TOWER"
   },
   {
+   "text": "If I Had a Super Weapon...",
+   "tr": "Будь у меня супероружие..."
+  },
+  {
    "text": "If you can read this, press UP then %s. Otherwise do nothing: it goes back to 640x480 in %u s.",
    "tr": "Если вы это читаете, нажмите ВВЕРХ, затем %s. Иначе ничего не делайте: через %u с вернётся 640x480."
   },
@@ -2319,6 +3083,10 @@
   {
    "text": "Iron",
    "tr": "Железо"
+  },
+  {
+   "text": "It's Quiet...",
+   "tr": "Тихо..."
   },
   {
    "text": "It's Thinking",
@@ -2415,6 +3183,10 @@
   {
    "text": "Keeps the HUD off the screen edges.",
    "tr": "Отодвигает HUD от краёв экрана."
+  },
+  {
+   "text": "Kestrel",
+   "tr": "Kestrel"
   },
   {
    "text": "Keyes",
@@ -2597,12 +3369,44 @@
    "tr": "Грузоподъёмность"
   },
   {
+   "text": "Loading...",
+   "tr": "Загрузка..."
+  },
+  {
+   "text": "Loading... done",
+   "tr": "Загрузка... готово"
+  },
+  {
+   "text": "Locate Captain Keyes",
+   "tr": "Найдите капитана Киза"
+  },
+  {
+   "text": "Locate and destroy Pulse Generator #1",
+   "tr": "Найдите и уничтожьте импульсный генератор 1"
+  },
+  {
+   "text": "Locate and destroy Pulse Generator #2",
+   "tr": "Найдите и уничтожьте импульсный генератор 2"
+  },
+  {
+   "text": "Locate and destroy Pulse Generator #3",
+   "tr": "Найдите и уничтожьте импульсный генератор 3"
+  },
+  {
    "text": "Lock and Load",
    "tr": "К бою готов"
   },
   {
    "text": "Locked in a running game. Quit to the title to change it.",
    "tr": "Во время игры не меняется. Выйдите на заставку, чтобы сменить."
+  },
+  {
+   "text": "Look up and down",
+   "tr": "Посмотрите вверх и вниз"
+  },
+  {
+   "text": "Look up and move forward to climb ladders",
+   "tr": "Смотрите вверх и идите вперёд, чтобы лезть по лестнице"
   },
   {
    "text": "MALE",
@@ -2685,6 +3489,10 @@
    "tr": "Дебют мадригала"
   },
   {
+   "text": "Make your way to the bridge",
+   "tr": "Пробейтесь на мостик"
+  },
+  {
    "text": "Makes the shield bar, ammo and messages bigger.",
    "tr": "Крупнее полоса щита, патроны и сообщения."
   },
@@ -2747,6 +3555,14 @@
   {
    "text": "Models, music and the cutscenes you have seen.",
    "tr": "Модели, музыка и просмотренные ролики."
+  },
+  {
+   "text": "Move through tunnels and enter Canyon A",
+   "tr": "Пройдите туннелями в ущелье A"
+  },
+  {
+   "text": "Move through underground tunnels",
+   "tr": "Пройдите подземными туннелями"
   },
   {
    "text": "Moving players show on your tracker.",
@@ -3381,6 +4197,10 @@
    "tr": "Пауза"
   },
   {
+   "text": "Pelican",
+   "tr": "Пеликан"
+  },
+  {
    "text": "Pick a level and difficulty.",
    "tr": "Выберите уровень и сложность."
   },
@@ -3395,6 +4215,150 @@
   {
    "text": "Pick your side.",
    "tr": "Выберите сторону."
+  },
+  {
+   "text": "Picked up %d canisters for flamethrower",
+   "tr": "Подобраны баллоны для огнемёта: %d"
+  },
+  {
+   "text": "Picked up %d fragmentation grenades",
+   "tr": "Подобраны осколочные гранаты: %d"
+  },
+  {
+   "text": "Picked up %d plasma grenades",
+   "tr": "Подобраны плазменные гранаты: %d"
+  },
+  {
+   "text": "Picked up %d rounds for assault rifle",
+   "tr": "Подобраны патроны к штурмовой винтовке: %d"
+  },
+  {
+   "text": "Picked up %d rounds for energy sword",
+   "tr": "Подобран заряд энергетического меча: %d"
+  },
+  {
+   "text": "Picked up %d rounds for flag",
+   "tr": "Подобрано для флага: %d"
+  },
+  {
+   "text": "Picked up %d rounds for fuel rod gun",
+   "tr": "Подобраны стержни к топливной пушке: %d"
+  },
+  {
+   "text": "Picked up %d rounds for gravity rifle",
+   "tr": "Подобран заряд гравитационной винтовки: %d"
+  },
+  {
+   "text": "Picked up %d rounds for needler",
+   "tr": "Подобраны иглы к игольнику: %d"
+  },
+  {
+   "text": "Picked up %d rounds for pistol",
+   "tr": "Подобраны патроны к пистолету: %d"
+  },
+  {
+   "text": "Picked up %d rounds for plasma pistol",
+   "tr": "Подобран заряд плазменного пистолета: %d"
+  },
+  {
+   "text": "Picked up %d rounds for plasma rifle",
+   "tr": "Подобран заряд плазменной винтовки: %d"
+  },
+  {
+   "text": "Picked up %d rounds for rocket launcher",
+   "tr": "Подобраны ракеты к ракетомёту: %d"
+  },
+  {
+   "text": "Picked up %d rounds for shotgun",
+   "tr": "Подобраны патроны к дробовику: %d"
+  },
+  {
+   "text": "Picked up %d rounds for sniper rifle",
+   "tr": "Подобраны патроны к снайперской винтовке: %d"
+  },
+  {
+   "text": "Picked up a flamethrower",
+   "tr": "Подобрано: огнемёт"
+  },
+  {
+   "text": "Picked up a fragmentation grenade",
+   "tr": "Подобрано: осколочная граната"
+  },
+  {
+   "text": "Picked up a fuel rod gun",
+   "tr": "Подобрано: топливная пушка"
+  },
+  {
+   "text": "Picked up a gravity rifle",
+   "tr": "Подобрано: гравитационная винтовка"
+  },
+  {
+   "text": "Picked up a health pack",
+   "tr": "Подобрано: аптечка"
+  },
+  {
+   "text": "Picked up a needler",
+   "tr": "Подобрано: игольник"
+  },
+  {
+   "text": "Picked up a pistol",
+   "tr": "Подобрано: пистолет"
+  },
+  {
+   "text": "Picked up a plasma grenade",
+   "tr": "Подобрано: плазменная граната"
+  },
+  {
+   "text": "Picked up a plasma pistol",
+   "tr": "Подобрано: плазменный пистолет"
+  },
+  {
+   "text": "Picked up a plasma rifle",
+   "tr": "Подобрано: плазменная винтовка"
+  },
+  {
+   "text": "Picked up a rocket launcher",
+   "tr": "Подобрано: ракетомёт"
+  },
+  {
+   "text": "Picked up a shotgun",
+   "tr": "Подобрано: дробовик"
+  },
+  {
+   "text": "Picked up a sniper rifle",
+   "tr": "Подобрано: снайперская винтовка"
+  },
+  {
+   "text": "Picked up active camouflage",
+   "tr": "Подобрано: активный камуфляж"
+  },
+  {
+   "text": "Picked up an assault rifle",
+   "tr": "Подобрано: штурмовая винтовка"
+  },
+  {
+   "text": "Picked up an energy sword",
+   "tr": "Подобрано: энергетический меч"
+  },
+  {
+   "text": "Picked up an over shield",
+   "tr": "Подобрано: сверхщит"
+  },
+  {
+   "text": "Picked up double speed",
+   "tr": "Подобрано: двойная скорость"
+  },
+  {
+   "text": "Picked up full-spectrum vision",
+   "tr": "Подобрано: полноспектральное зрение"
+  },
+  {
+   "text": "Picked up the flag",
+   "tr": "Подобрано: флаг"
+  },
+  {
+   "text": "Picked up the odd ball",
+   "tr": "Подобрано: мяч"
   },
   {
    "text": "Picture, distance, detail and effects.",
@@ -3433,6 +4397,10 @@
    "tr": "Игра с ботами только на этой консоли."
   },
   {
+   "text": "Press ",
+   "tr": "Нажмите "
+  },
+  {
    "text": "Press A to play it.",
    "tr": "A — воспроизвести."
   },
@@ -3447,6 +4415,10 @@
   {
    "text": "Props, vehicles and allies fade past this. Enemies show when they fight you.",
    "tr": "Предметы, техника и союзники дальше этого исчезают. Враги видны, когда сражаются с вами."
+  },
+  {
+   "text": "Protect the human survivors",
+   "tr": "Защитите выживших людей"
   },
   {
    "text": "Public games cannot be joined.",
@@ -3642,6 +4614,14 @@
    "tr": "Добраться до центра управления."
   },
   {
+   "text": "Reach the transition to the second chasm",
+   "tr": "Доберитесь до перехода ко второй пропасти"
+  },
+  {
+   "text": "Reach the transition to the third chasm",
+   "tr": "Доберитесь до перехода к третьей пропасти"
+  },
+  {
    "text": "Read to the end: NEW clears, %u SUPPLY.",
    "tr": "Дочитайте: метка НОВОЕ уйдёт, ПРИПАСЫ +%u."
   },
@@ -3656,6 +4636,14 @@
   {
    "text": "Real reflections on every vehicle in cutscenes; chrome on yours in play.",
    "tr": "Точные отражения на всей технике в роликах; в игре — хром на вашей."
+  },
+  {
+   "text": "Recover Captain Keyes",
+   "tr": "Спасите капитана Киза"
+  },
+  {
+   "text": "Recover the Index",
+   "tr": "Заберите Индекс"
   },
   {
    "text": "Red against Blue. The team with most kills wins.",
@@ -3688,6 +4676,26 @@
   {
    "text": "Resume your saved game where you left off.",
    "tr": "Продолжить сохранённую игру с того же места."
+  },
+  {
+   "text": "Return to Shuttle Bay for Extraction",
+   "tr": "Вернитесь в ангар шаттлов для эвакуации"
+  },
+  {
+   "text": "Return to the surface for extraction",
+   "tr": "Поднимитесь на поверхность для эвакуации"
+  },
+  {
+   "text": "Reunion Tour",
+   "tr": "Тур воссоединения"
+  },
+  {
+   "text": "Reveille",
+   "tr": "Подъём"
+  },
+  {
+   "text": "Rolling Thunder",
+   "tr": "Раскаты грома"
   },
   {
    "text": "Rounder models up close. Cortana glows. Next load.",
@@ -3934,6 +4942,30 @@
    "tr": "Схема, скорость обзора, вибрация и кнопки."
   },
   {
+   "text": "Scorpion",
+   "tr": "Скорпион"
+  },
+  {
+   "text": "Search for additional survivors",
+   "tr": "Ищите других выживших"
+  },
+  {
+   "text": "Search for last survivors",
+   "tr": "Ищите последних выживших"
+  },
+  {
+   "text": "Search for the last group of human survivors\nProtect the human survivors\nWait for an evac dropship to arrive",
+   "tr": "Найдите последнюю группу выживших людей\nЗащитите выживших людей\nЖдите эвакуационный корабль"
+  },
+  {
+   "text": "Search for the three additional groups of human survivors\nProtect the human survivors\nWait for an evac dropship to arrive",
+   "tr": "Найдите ещё три группы выживших людей\nЗащитите выживших людей\nЖдите эвакуационный корабль"
+  },
+  {
+   "text": "Search for the two remaining groups of human survivors\nProtect the human survivors\nWait for an evac dropship to arrive",
+   "tr": "Найдите оставшиеся две группы выживших людей\nЗащитите выживших людей\nЖдите эвакуационный корабль"
+  },
+  {
    "text": "Second Skin",
    "tr": "Вторая кожа"
   },
@@ -3948,6 +4980,10 @@
   {
    "text": "Select REFRESH to find matches.",
    "tr": "Выберите ОБНОВИТЬ, чтобы найти матчи."
+  },
+  {
+   "text": "Self-Diagnostic Software Enabled",
+   "tr": "Самодиагностика включена"
   },
   {
    "text": "Set foot on the ring.",
@@ -4020,6 +5056,10 @@
   {
    "text": "Sets every tab, AGE aside. In a match: 100% distance.",
    "tr": "Задаёт все вкладки, кроме ВОЗРАСТА. В матче: дальность 100%."
+  },
+  {
+   "text": "Shafted",
+   "tr": "Шахта"
   },
   {
    "text": "Shine on glass only.",
@@ -4106,6 +5146,10 @@
    "tr": "Лестницы, палубы и узкие проходы под снегом."
   },
   {
+   "text": "Stand on the red square",
+   "tr": "Встаньте на красный квадрат"
+  },
+  {
    "text": "Start again with the options below.",
    "tr": "Начать заново с настройками ниже."
   },
@@ -4116,6 +5160,10 @@
   {
    "text": "Start the match.",
    "tr": "Начать матч."
+  },
+  {
+   "text": "Stay with the survivors\nProtect the human survivors\nWait for an evac dropship to arrive",
+   "tr": "Оставайтесь с выжившими\nЗащитите выживших людей\nЖдите эвакуационный корабль"
   },
   {
    "text": "Stays at this resolution. You stay in your game.",
@@ -4302,6 +5350,10 @@
    "tr": "Принесите их флаг на свою базу. Побеждает тот, у кого больше захватов."
   },
   {
+   "text": "Target each of the flashing lights",
+   "tr": "Наведитесь на каждый мигающий огонь"
+  },
+  {
    "text": "Teleport back to the year 2001, slam sugary beverages and crunchy snacks.",
    "tr": "Телепорт в 2001 год: сладкая газировка и хрустящие снеки."
   },
@@ -4316,6 +5368,10 @@
   {
    "text": "The \"Tomonobu Itagaki would be proud\" option.",
    "tr": "Вариант «Томонобу Итагаки гордился бы»."
+  },
+  {
+   "text": "The Gun Pointed at the Head of the Universe",
+   "tr": "Пушка у виска Вселенной"
   },
   {
    "text": "The Halo mark.",
@@ -4340,6 +5396,10 @@
   {
    "text": "The Silent Cartographer",
    "tr": "Безмолвный картограф"
+  },
+  {
+   "text": "The Tunnels Below",
+   "tr": "Туннели внизу"
   },
   {
    "text": "The VMU card holds no training newer than the last merge. Nothing paid.",
@@ -4582,6 +5642,10 @@
    "tr": "Слишком много игроков для модема."
   },
   {
+   "text": "Total Carnage",
+   "tr": "Полная бойня"
+  },
+  {
    "text": "Touch every flag in order. The most laps wins.",
    "tr": "Касайтесь флагов по порядку. Побеждает тот, у кого больше кругов."
   },
@@ -4662,6 +5726,62 @@
    "tr": "До восьми знаков. Другие игроки видят это на вашей табличке."
   },
   {
+   "text": "Use ",
+   "tr": "Используйте "
+  },
+  {
+   "text": "Use  to break down the door",
+   "tr": "Нажмите  — выбить дверь"
+  },
+  {
+   "text": "Use  to exit the cryo-tube",
+   "tr": "Нажмите  — выйти из криокапсулы"
+  },
+  {
+   "text": "Use  to fire your weapon",
+   "tr": "Нажмите  — стрелять"
+  },
+  {
+   "text": "Use  to jump over obstacles",
+   "tr": "Нажмите  — перепрыгнуть препятствие"
+  },
+  {
+   "text": "Use  to look around",
+   "tr": "Используйте  — осмотреться"
+  },
+  {
+   "text": "Use  to look up and down",
+   "tr": "Используйте  — смотреть вверх и вниз"
+  },
+  {
+   "text": "Use  to move Use  to look",
+   "tr": "Используйте  — двигаться Используйте  — смотреть"
+  },
+  {
+   "text": "Use  to move forward and backward Use  to sidestep left and right",
+   "tr": "Используйте  — идти вперёд и назад Используйте  — шагать влево и вправо"
+  },
+  {
+   "text": "Use  to throw grenades",
+   "tr": "Нажмите  — бросать гранаты"
+  },
+  {
+   "text": "Use  to turn left and right Use  to look up and down",
+   "tr": "Используйте  — поворачивать влево и вправо Используйте  — смотреть вверх и вниз"
+  },
+  {
+   "text": "Use  to use your flashlight",
+   "tr": "Нажмите  — включить фонарь"
+  },
+  {
+   "text": "Use  when zoomed in to activate night vision",
+   "tr": "Нажмите   в режиме прицела, чтобы включить ночное видение"
+  },
+  {
+   "text": "Use the controls on the third floor to retract an exhaust manifold",
+   "tr": "Пультом на третьем этаже отведите выхлопной коллектор"
+  },
+  {
    "text": "VARGA RING",
    "tr": "VARGA RING"
   },
@@ -4716,6 +5836,34 @@
   {
    "text": "Vehicles need a broadband adapter.",
    "tr": "Технике нужен широкополосный адаптер."
+  },
+  {
+   "text": "Vertical looking is now inverted",
+   "tr": "Вертикальный обзор инвертирован"
+  },
+  {
+   "text": "Vertical looking is now inverted Look up and down",
+   "tr": "Вертикальный обзор инвертирован Посмотрите вверх и вниз"
+  },
+  {
+   "text": "Vertical looking is now inverted Press  to try it the other way Press  to leave it like it is",
+   "tr": "Вертикальный обзор инвертирован Нажмите  — попробовать наоборот Нажмите  — оставить как есть"
+  },
+  {
+   "text": "Vertical looking is now inverted Target each of the flashing lights",
+   "tr": "Вертикальный обзор инвертирован Наведитесь на каждый мигающий огонь"
+  },
+  {
+   "text": "Vertical looking is now normal",
+   "tr": "Вертикальный обзор обычный"
+  },
+  {
+   "text": "Vertical looking is now normal Look up and down",
+   "tr": "Вертикальный обзор обычный Посмотрите вверх и вниз"
+  },
+  {
+   "text": "Vertical looking is now normal Press  to try it the other way Press  to leave it like it is",
+   "tr": "Вертикальный обзор обычный Нажмите  — попробовать наоборот Нажмите  — оставить как есть"
   },
   {
    "text": "View width, 40 to 90 degrees. Cutscenes unchanged.",
@@ -4814,8 +5962,28 @@
    "tr": "Ждём, пока хост начнёт матч."
   },
   {
+   "text": "Waiting to respawn...teammate in combat",
+   "tr": "Ожидание возрождения... союзник в бою"
+  },
+  {
+   "text": "Waiting to respawn...teammate moving too fast",
+   "tr": "Ожидание возрождения... союзник движется слишком быстро"
+  },
+  {
+   "text": "Waiting to respawn...teammate must exit vehicle",
+   "tr": "Ожидание возрождения... союзник должен выйти из машины"
+  },
+  {
+   "text": "Waiting to respawn...too many enemies nearby",
+   "tr": "Ожидание возрождения... рядом слишком много врагов"
+  },
+  {
    "text": "Want a TV filter? You can change it later in VIDEO.",
    "tr": "Нужен ТВ-фильтр? Позже его можно сменить в разделе ВИДЕО."
+  },
+  {
+   "text": "Warthog",
+   "tr": "Вартхог"
   },
   {
    "text": "Wave %u%s, vs %s%s%s, %s, %s%s. Time %u:%02u. %u kills. Favourite weapon: %s.",
@@ -4912,6 +6080,10 @@
   {
    "text": "Wood paneling, a haze of smoke, a tube older than the couch.",
    "tr": "Деревянные панели, дымка, кинескоп старше дивана."
+  },
+  {
+   "text": "Wraith",
+   "tr": "Рейф"
   },
   {
    "text": "XTREME NOT APPLIED",
@@ -5046,8 +6218,108 @@
    "tr": "ZANZIBAR"
   },
   {
+   "text": "a flamethrower",
+   "tr": "огнемёт"
+  },
+  {
+   "text": "a fragmentation grenade",
+   "tr": "осколочную гранату"
+  },
+  {
+   "text": "a fuel rod gun",
+   "tr": "топливную пушку"
+  },
+  {
+   "text": "a gravity rifle",
+   "tr": "гравитационную винтовку"
+  },
+  {
+   "text": "a health pack",
+   "tr": "аптечку"
+  },
+  {
+   "text": "a needler",
+   "tr": "игольник"
+  },
+  {
+   "text": "a pistol",
+   "tr": "пистолет"
+  },
+  {
+   "text": "a plasma grenade",
+   "tr": "плазменную гранату"
+  },
+  {
+   "text": "a plasma pistol",
+   "tr": "плазменный пистолет"
+  },
+  {
+   "text": "a plasma rifle",
+   "tr": "плазменную винтовку"
+  },
+  {
+   "text": "a rocket launcher",
+   "tr": "ракетомёт"
+  },
+  {
+   "text": "a shotgun",
+   "tr": "дробовик"
+  },
+  {
+   "text": "a sniper rifle",
+   "tr": "снайперскую винтовку"
+  },
+  {
+   "text": "activate Silent Cartographer",
+   "tr": "включить Безмолвного картографа"
+  },
+  {
+   "text": "activate blast door",
+   "tr": "открыть гермодверь"
+  },
+  {
+   "text": "activate energy bridge",
+   "tr": "включить энергетический мост"
+  },
+  {
+   "text": "activate lift",
+   "tr": "включить лифт"
+  },
+  {
+   "text": "activate light bridge",
+   "tr": "включить световой мост"
+  },
+  {
+   "text": "active camouflage",
+   "tr": "активный камуфляж"
+  },
+  {
    "text": "alone. A death ends the run.",
    "tr": "в одиночку. Смерть заканчивает заход."
+  },
+  {
+   "text": "an assault rifle",
+   "tr": "штурмовую винтовку"
+  },
+  {
+   "text": "an energy sword",
+   "tr": "энергетический меч"
+  },
+  {
+   "text": "an over shield",
+   "tr": "сверхщит"
+  },
+  {
+   "text": "back",
+   "tr": "заднее место"
+  },
+  {
+   "text": "black",
+   "tr": "чёрный"
+  },
+  {
+   "text": "cargo",
+   "tr": "место в кузове"
   },
   {
    "text": "chat wheel: %s",
@@ -5058,8 +6330,36 @@
    "tr": "чат: T или ENTER"
   },
   {
+   "text": "double speed",
+   "tr": "двойную скорость"
+  },
+  {
+   "text": "driver",
+   "tr": "место водителя"
+  },
+  {
    "text": "fewer",
    "tr": "меньше"
+  },
+  {
+   "text": "full-spectrum vision",
+   "tr": "полноспектральное зрение"
+  },
+  {
+   "text": "gun turret",
+   "tr": "турель"
+  },
+  {
+   "text": "gunner",
+   "tr": "место стрелка"
+  },
+  {
+   "text": "left thumbstick",
+   "tr": "левый стик"
+  },
+  {
+   "text": "left trigger",
+   "tr": "левый курок"
   },
   {
    "text": "less",
@@ -5068,6 +6368,10 @@
   {
    "text": "less time",
    "tr": "короче"
+  },
+  {
+   "text": "lifepod",
+   "tr": "спасательная капсула"
   },
   {
    "text": "more",
@@ -5082,12 +6386,72 @@
    "tr": "нет"
   },
   {
+   "text": "open door",
+   "tr": "открыть дверь"
+  },
+  {
+   "text": "open muster bay door",
+   "tr": "открыть дверь сборного отсека"
+  },
+  {
+   "text": "open prison doors",
+   "tr": "открыть двери тюрьмы"
+  },
+  {
+   "text": "open shuttle bay door",
+   "tr": "открыть дверь ангара шаттлов"
+  },
+  {
+   "text": "release dropship clamps",
+   "tr": "снять захваты десантного корабля"
+  },
+  {
+   "text": "retract exhaust coupling",
+   "tr": "отвести выхлопную муфту"
+  },
+  {
+   "text": "right thumbstick",
+   "tr": "правый стик"
+  },
+  {
+   "text": "right trigger",
+   "tr": "правый курок"
+  },
+  {
+   "text": "shut down the security system",
+   "tr": "отключить систему защиты"
+  },
+  {
+   "text": "side",
+   "tr": "боковое место"
+  },
+  {
+   "text": "start",
+   "tr": "START"
+  },
+  {
+   "text": "switch",
+   "tr": "переключатель"
+  },
+  {
+   "text": "the flag",
+   "tr": "флаг"
+  },
+  {
+   "text": "the odd ball",
+   "tr": "мяч"
+  },
+  {
    "text": "update less often",
    "tr": "обновляется реже"
   },
   {
    "text": "v%*[0-9.] Build %7s",
    "tr": "v%*[0-9.] Build %7s"
+  },
+  {
+   "text": "white",
+   "tr": "белый"
   },
   {
    "text": "you and %u bot: ",
