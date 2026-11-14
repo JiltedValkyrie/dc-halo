@@ -27,7 +27,7 @@ Compiled campaign runtime, maps, cutscene census, gaps and plans. One row per it
 | CMP-21 | MAP_STARTS: campaign map starts and checkpoints vs OpenCE | Campaign map starts vs OpenCE; P items open | LIVING | 2026-10-27 | [MAP_STARTS.md](../archive/campaign/MAP_STARTS.md) |
 | CMP-22 | MAP_STARTS notes: P5b scope, P4 design, P7b ruling, P8b (2026-10-26) | Companion notes for MAP_STARTS (P5b, P4, P7b, P8b); merge into MAP_STARTS.md | MERGED | 2026-10-26 | [MAP_STARTS_NOTES.md](../archive/campaign/MAP_STARTS_NOTES.md) |
 | CMP-23 | RAM degrade ladder: tight maps shed OUR additions, never gameplay | RAM degrade ladder; tight maps shed our additions (partly coded) | LIVING | 2026-10-27 | [RAM_DEGRADE_LADDER.md](../archive/campaign/RAM_DEGRADE_LADDER.md) |
-| CMP-24 | b10 / b11 status (brief for Codex) | b10/b11 per-piece history (AGENTS names it) | LIVING | 2026-10-30 | [b10block.md](../b10block.md) |
+| CMP-24 | b10 / b11 status (brief for Codex) | b10/b11 per-piece history (AGENTS names it) | ARCHIVED | 2026-11-14 | [b10block.md](../archive/campaign/b10block.md) |
 | CMP-25 | Campaign feature gaps: census of 2026-10-29 (standing updated 2026-10-30) | Living gap tracker (HARD RULE, fixed path) | LIVING | 2026-10-31 | [FEATURE_GAPS.md](../plans/FEATURE_GAPS.md) |
 | CMP-27 | a50 cinematic + sequence audit | Lore vs OpenCE compile, a50; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_a50.md](../archive/campaign/CINEMATIC_AUDIT_a50.md) |
 | CMP-29 | b30 cinematic + sequence audit | Lore vs OpenCE compile, b30; MISSING ranked | OPEN | 2026-11-01 | [CINEMATIC_AUDIT_b30.md](../archive/campaign/CINEMATIC_AUDIT_b30.md) |
@@ -55,3 +55,4 @@ Compiled campaign runtime, maps, cutscene census, gaps and plans. One row per it
 | CMP-50 | Cutscene audit, OpenCE source side (Parity) | What OpenCE does per cutscene step vs src/, P0 rows ranked, read-only | OPEN | 2026-11-04 | [CUTSCENE_OPENCE_AUDIT.md](../archive/campaign/CUTSCENE_OPENCE_AUDIT.md) |
 | CMP-52 | Camera-critical cutscene scenes (Scholar, #319) | CRITICAL / SAFE tables for the camera editor: a camera edit on a CRITICAL scene waits for Lead; editor ids confirmed 2026-11-13 | LIVING | 2026-11-13 | [CAMERA_CRITICAL.md](../archive/campaign/CAMERA_CRITICAL.md) |
 | CMP-51 | Boot checklist, next full image | One line per CODED row to check on boot; 2026-11-04 snapshot, FEATURE_GAPS boot column is live | SNAPSHOT | 2026-11-04 | [BOOT_CHECKLIST_NEXT_IMAGE.md](../archive/campaign/BOOT_CHECKLIST_NEXT_IMAGE.md) |
+| CMP-53 | d20 object and triangle count | Measure only (#304 #287 #288): full-LOD triangles per model tag from placements.json and models.json | DONE | 2026-11-12 | [D20_OBJECT_COUNT.md](../archive/campaign/D20_OBJECT_COUNT.md) |

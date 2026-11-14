@@ -29,7 +29,7 @@ Read [AGENTS.md](../../../AGENTS.md) once. In short:
 - The project is one shared tree. Edit your own files freely; for a file other people also touch (`src/level.c`, `src/gameplay.c`, `src/menu_draw.c`, the docs), re-read it right before you edit and keep each change small.
 - Send changes as a branch or a patch against the current commit (`git diff <base>`), with the tests you ran. The lead integrates and builds; commits to `main` go through the lead.
 - Check your changes compile for the Dreamcast, not only on the PC: `kos-cc -fsyntax-only` on the changed source (the commands are in [BUILD.md](../../BUILD.md) and [PERF_NOTES.md](../../PERF_NOTES.md)).
-- Current state and open items: [b10block.md](../../b10block.md). The per-map status is [docs/archive/campaign/MAPS.md](../campaign/MAPS.md); the long plan is [ROADMAP.md](../../ROADMAP.md).
+- Current state and open items: [b10block.md](../campaign/b10block.md). The per-map status is [docs/archive/campaign/MAPS.md](../campaign/MAPS.md); the long plan is [ROADMAP.md](../../ROADMAP.md).
 
 ## 4. Areas and where to start
 
