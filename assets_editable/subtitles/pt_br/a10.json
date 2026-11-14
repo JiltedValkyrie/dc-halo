@@ -1,0 +1,1721 @@
+[
+ {
+  "folder": "x10",
+  "clip": "keyes01",
+  "tag": 1747,
+  "perm_name": "keyes01",
+  "seconds": 3.14,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Cortana, só preciso saber: nós os despistamos?"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor01",
+  "tag": 1748,
+  "perm_name": "cor01",
+  "seconds": 1.866,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Nós dois sabemos a resposta."
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes02",
+  "tag": 1751,
+  "perm_name": "keyes02",
+  "seconds": 3.312,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Fizemos um salto às cegas. Como eles conseguiram?"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor02",
+  "tag": 1752,
+  "perm_name": "cor02",
+  "seconds": 2.981,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Chegar antes? As naves do Covenant são mais rápidas."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor03",
+  "tag": 1753,
+  "perm_name": "cor03",
+  "seconds": 4.473,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Fomos rastreados desde Reach. Minhas opções de manobra eram limitadas."
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes03",
+  "tag": 1754,
+  "perm_name": "keyes03",
+  "seconds": 1.968,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Navegávamos às escuras, sim."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor04",
+  "tag": 1755,
+  "perm_name": "cor04",
+  "seconds": 3.669,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Ninguém deixaria de ver o rombo que abrimos no subespaço."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor04b",
+  "tag": 1758,
+  "perm_name": "cor04b",
+  "seconds": 2.186,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Nos esperavam do outro lado do planeta."
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes04",
+  "tag": 1759,
+  "perm_name": "keyes04",
+  "seconds": 1.486,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Então, qual é a situação?"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor05",
+  "tag": 1760,
+  "perm_name": "cor05",
+  "seconds": 3.323,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Os caças varrem o resto do piquete deles. Nada sério."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor05b",
+  "tag": 1761,
+  "perm_name": "cor05b",
+  "seconds": 9.761,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Isolei assinaturas de aproximação de vários grupos de batalha classe CCS, três naves capitais por grupo. E em uns 90 segundos, estarão em cima de nós."
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes05",
+  "tag": 1762,
+  "perm_name": "keyes05",
+  "seconds": 3.799,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Então é isso. Retorne a nave ao alerta de combate alfa."
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes06",
+  "tag": 1763,
+  "perm_name": "keyes06",
+  "seconds": 1.495,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Todos aos seus postos."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor06",
+  "tag": 1764,
+  "perm_name": "cor06",
+  "seconds": 0.749,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Todos, senhor?"
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes07",
+  "tag": 1765,
+  "perm_name": "keyes07",
+  "seconds": 0.996,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Todos."
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes08",
+  "tag": 1766,
+  "perm_name": "keyes08",
+  "seconds": 0.891,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "e, Cortana..."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor07",
+  "tag": 1771,
+  "perm_name": "cor07",
+  "seconds": 0.369,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Hum."
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes09",
+  "tag": 1782,
+  "perm_name": "keyes09",
+  "seconds": 2.412,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Recepção calorosa aos nossos velhos amigos."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor08",
+  "tag": 1783,
+  "perm_name": "cor08",
+  "seconds": 1.068,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Já comecei."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor09",
+  "tag": 1790,
+  "perm_name": "cor01",
+  "seconds": 4.11,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Atenção, pessoal de combate: dirijam-se aos postos de batalha."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor10",
+  "tag": 1791,
+  "perm_name": "cor02",
+  "seconds": 7.671,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "5º pelotão, protejam as eclusas do convés 11. 14º pelotão, juntem-se à 22ª Tática na antepara Charlie 14."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor11",
+  "tag": 1792,
+  "perm_name": "cor03",
+  "seconds": 4.278,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Isto não é um exercício. Repito: isto não é um exercício."
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt01",
+  "tag": 1793,
+  "perm_name": "sgt01",
+  "seconds": 2.209,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Ouviram a moça! Mexam-se com vontade!"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05g",
+  "tag": 1794,
+  "perm_name": "1",
+  "seconds": 5.692,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Rapazes, olhos no alvo, dedo no gatilho, e todo mundo volta pra casa inteiro."
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05h",
+  "tag": 1795,
+  "perm_name": "1",
+  "seconds": 1.054,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Não é, fuzileiros?"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05",
+  "tag": 1796,
+  "perm_name": "sgt05a",
+  "seconds": 13.569,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Mais uma vez, é nosso trabalho terminar o que os pilotinhos começaram. Vamos deixar esta nave, pelotão, e enfrentar o Covenant em terra firme. Quando encontrarmos o inimigo, vamos arrancar as caveiras da espinha deles e jogar longe, rindo!"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05b",
+  "tag": 1797,
+  "perm_name": "sgt05b",
+  "seconds": 1.411,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Não é, fuzileiros?"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05c",
+  "tag": 1798,
+  "perm_name": "sgt05c",
+  "seconds": 15.006,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Agora é que a gente mostra pra esses filhos da mãe de queixo rachado e cabeça de lula que eles não podiam ter escolhido inimigo pior que a raça humana. Vamos explodir esses insetos idiotas até não sobrar nada pra atirar, e aí vamos estrangulá-los com as próprias tripas."
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05d",
+  "tag": 1799,
+  "perm_name": "sgt05d",
+  "seconds": 1.721,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Não é, fuzileiros?"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05e",
+  "tag": 1800,
+  "perm_name": "sgt05e",
+  "seconds": 21.743,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Deixamos esses insetos idiotas no meio do nada pra não botarem as garras imundas na Terra. Mas topamos com algo que eles querem tanto que estão se atropelando pra pegar. Eu não ligo se é a máquina filha da mãe do próprio Deus ou um bambolê gigante: eles não vão levar. O que vão levar é chumbo na barriga e uma poça do próprio sangue pra se afogar!"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05f",
+  "tag": 1801,
+  "perm_name": "sgt05f",
+  "seconds": 1.89,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Não é, fuzileiros?"
+ },
+ {
+  "folder": "x10",
+  "clip": "mar01",
+  "tag": 1802,
+  "perm_name": "mar01",
+  "seconds": 1.443,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Senhor, sim, senhor!"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt06",
+  "tag": 1803,
+  "perm_name": "sgt06",
+  "seconds": 3.785,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Hum, pode apostar que é! Agora, andando! Passo acelerado!"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor12",
+  "tag": 1806,
+  "perm_name": "cor04",
+  "seconds": 6.087,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Atenção, todo o pessoal: voltamos a enfrentar o inimigo. Contato externo e interno iminente."
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt07",
+  "tag": 1807,
+  "perm_name": "sgt07",
+  "seconds": 3.294,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Seus novatos que queriam ver o Covenant de perto!"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt08",
+  "tag": 1808,
+  "perm_name": "sgt08",
+  "seconds": 2.075,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "HOJE É O SEU DIA DE SORTE!"
+ },
+ {
+  "folder": "x10",
+  "clip": "ass01",
+  "tag": 1813,
+  "perm_name": "ass01",
+  "seconds": 2.229,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Opa, senhor?"
+ },
+ {
+  "folder": "x10",
+  "clip": "tec01",
+  "tag": 1814,
+  "perm_name": "tec01",
+  "seconds": 2.229,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Certo, vamos descongelá-lo."
+ },
+ {
+  "folder": "x10",
+  "clip": "ass02",
+  "tag": 1815,
+  "perm_name": "ass02",
+  "seconds": 4.319,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Certo, ativando sistemas de baixo nível. Os sinais vitais estão bons."
+ },
+ {
+  "folder": "x10",
+  "clip": "ass03",
+  "tag": 1816,
+  "perm_name": "ass03",
+  "seconds": 2.043,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Abrindo a cápsula em 30 segundos."
+ },
+ {
+  "folder": "x10",
+  "clip": "ass04",
+  "tag": 1817,
+  "perm_name": "ass04",
+  "seconds": 2.415,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Está ativo! Soltando os pinos em cinco!"
+ },
+ {
+  "folder": "x20",
+  "clip": "chief01",
+  "tag": 1824,
+  "perm_name": "chief01",
+  "seconds": 1.271,
+  "speaker_pt_br": "Master Chief",
+  "pt_br": "Capitão Keyes."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes01",
+  "tag": 1827,
+  "perm_name": "keyes01",
+  "seconds": 1.637,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Bom ver você, Master Chief."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes02",
+  "tag": 1828,
+  "perm_name": "keyes02",
+  "seconds": 1.419,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "As coisas não vão bem."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes02b",
+  "tag": 1829,
+  "perm_name": "keyes02b",
+  "seconds": 2.824,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "A Cortana fez o possível, mas não tivemos chance."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor01",
+  "tag": 1830,
+  "perm_name": "cor01",
+  "seconds": 3.921,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Doze naves superiores do Covenant contra um só cruzador Halcyon."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor01b",
+  "tag": 1832,
+  "perm_name": "cor01b",
+  "seconds": 1.596,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Contra isso, três bastam."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor01c",
+  "tag": 1833,
+  "perm_name": "cor01c",
+  "seconds": 1.051,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "...quatro abates."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor02",
+  "tag": 1834,
+  "perm_name": "cor02",
+  "seconds": 0.766,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Durma bem."
+ },
+ {
+  "folder": "x20",
+  "clip": "chief02",
+  "tag": 1835,
+  "perm_name": "chief02",
+  "seconds": 2.366,
+  "speaker_pt_br": "Master Chief",
+  "pt_br": "Apesar da sua pilotagem, sim."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor03",
+  "tag": 1836,
+  "perm_name": "cor03",
+  "seconds": 1.126,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Sentiu saudade, é?"
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes03",
+  "tag": 1841,
+  "perm_name": "keyes03",
+  "seconds": 1.03,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Relatório."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor04",
+  "tag": 1842,
+  "perm_name": "cor04",
+  "seconds": 3.486,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Deve ter sido um grupo de abordagem. Carga de antimatéria."
+ },
+ {
+  "folder": "x20",
+  "clip": "flightofficer01",
+  "tag": 1843,
+  "perm_name": "davididunn",
+  "seconds": 2.862,
+  "speaker_pt_br": "Oficial de Voo",
+  "pt_br": "Senhora! Controle de tiro do canhão fora do ar!"
+ },
+ {
+  "folder": "x20",
+  "clip": "cor05",
+  "tag": 1844,
+  "perm_name": "cor05",
+  "seconds": 2.226,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Capitão, o canhão era a última arma."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes04",
+  "tag": 1845,
+  "perm_name": "keyes04",
+  "seconds": 5.343,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Muito bem. Vou iniciar o Protocolo Cole, artigo 2. Vamos abandonar a Autumn."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes05",
+  "tag": 1846,
+  "perm_name": "keyes05",
+  "seconds": 1.486,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Você também, Cortana."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor06",
+  "tag": 1847,
+  "perm_name": "cor06",
+  "seconds": 2.064,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "E você? Vai afundar com a nave?"
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes06",
+  "tag": 1850,
+  "perm_name": "keyes06",
+  "seconds": 1.567,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Por assim dizer."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes07",
+  "tag": 1851,
+  "perm_name": "keyes07",
+  "seconds": 2.769,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Vou tentar pousar a Autumn no objeto achado."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor07",
+  "tag": 1852,
+  "perm_name": "cor07",
+  "seconds": 4.008,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Com todo o respeito, senhor, esta guerra já tem heróis mortos demais."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes08",
+  "tag": 1853,
+  "perm_name": "keyes08",
+  "seconds": 10.159,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Agradeço a preocupação, Cortana, mas não depende de mim. O protocolo é claro. A destruição ou captura da IA de uma nave é absolutamente inaceitável, e isso significa que você vai deixar a nave."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes09",
+  "tag": 1854,
+  "perm_name": "keyes09",
+  "seconds": 6.275,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Defina zonas de pouso de emergência, envie-as ao meu laço neural e prepare-se para a transferência do núcleo."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor08",
+  "tag": 1855,
+  "perm_name": "cor08",
+  "seconds": 0.737,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Sim, senhor."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes10",
+  "tag": 1858,
+  "perm_name": "keyes10",
+  "seconds": 10.255,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "É aí que você entra, Chief. Tire a Cortana desta nave. Mantenha-a longe do inimigo. Se a capturarem, saberão de tudo. Posicionamento de tropas, pesquisa de armas."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes10b",
+  "tag": 1859,
+  "perm_name": "keyes10b",
+  "seconds": 0.958,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Terra."
+ },
+ {
+  "folder": "x20",
+  "clip": "chief03",
+  "tag": 1860,
+  "perm_name": "chief03",
+  "seconds": 0.848,
+  "speaker_pt_br": "Master Chief",
+  "pt_br": "Entendido."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor09",
+  "tag": 1861,
+  "perm_name": "cor09",
+  "seconds": 4.368,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "A Autumn seguirá em manobras evasivas até você iniciar a sequência de pouso."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor09b",
+  "tag": 1862,
+  "perm_name": "cor09b",
+  "seconds": 4.42,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Não que você vá ouvir, mas sugiro deixar o pouso com minhas sub-rotinas."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes12",
+  "tag": 1863,
+  "perm_name": "keyes12",
+  "seconds": 2.818,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Excelente trabalho, Cortana. Obrigado."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes12b",
+  "tag": 1864,
+  "perm_name": "keyes12b",
+  "seconds": 0.938,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Está pronto?"
+ },
+ {
+  "folder": "x20",
+  "clip": "cor10",
+  "tag": 1865,
+  "perm_name": "cor10",
+  "seconds": 0.821,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Pode me tirar."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes14",
+  "tag": 1868,
+  "perm_name": "keyes14",
+  "seconds": 1.956,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Boa sorte, Master Chief."
+ },
+ {
+  "folder": "x20",
+  "clip": "x20_unique3",
+  "tag": 1869,
+  "perm_name": "foley3",
+  "seconds": 7.84,
+  "speaker_pt_br": "",
+  "pt_br": "Não vou impedir você."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_340_cortana",
+  "tag": 1875,
+  "perm_name": "A10_flavor_340_Cortana",
+  "seconds": 4.058,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Hum. Sua arquitetura não é muito diferente da Autumn."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_350_chief",
+  "tag": 1876,
+  "perm_name": "A10_flavor_350_Chief",
+  "seconds": 1.55,
+  "speaker_pt_br": "Master Chief",
+  "pt_br": "Nada de gracinhas."
+ },
+ {
+  "folder": "x30",
+  "clip": "mar1_01",
+  "tag": 1955,
+  "perm_name": "mar1_01",
+  "seconds": 1.567,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Ai, não. Ai, não."
+ },
+ {
+  "folder": "x30",
+  "clip": "mar1_02",
+  "tag": 1956,
+  "perm_name": "mar1_02",
+  "seconds": 0.688,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "AAAH!"
+ },
+ {
+  "folder": "x30",
+  "clip": "cor_01",
+  "tag": 1957,
+  "perm_name": "cor_01",
+  "seconds": 2.296,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Seria uma ótima hora para ir embora."
+ },
+ {
+  "folder": "x30",
+  "clip": "che_01",
+  "tag": 1961,
+  "perm_name": "che_01",
+  "seconds": 0.758,
+  "speaker_pt_br": "Master Chief",
+  "pt_br": "Pisa fundo."
+ },
+ {
+  "folder": "x30",
+  "clip": "lif_01",
+  "tag": 1962,
+  "perm_name": "lif_01",
+  "seconds": 1.402,
+  "speaker_pt_br": "",
+  "pt_br": "Ah, senhor!"
+ },
+ {
+  "folder": "x30",
+  "clip": "lif_02",
+  "tag": 1977,
+  "perm_name": "lif_02",
+  "seconds": 3.039,
+  "speaker_pt_br": "",
+  "pt_br": "Desacoplados, indo à distância mínima de segurança."
+ },
+ {
+  "folder": "x30",
+  "clip": "mar1_03",
+  "tag": 1980,
+  "perm_name": "mar1_03",
+  "seconds": 2.696,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Vamos conseguir, senhor? Não quero morrer aqui."
+ },
+ {
+  "folder": "x30",
+  "clip": "cor_02",
+  "tag": 1981,
+  "perm_name": "cor_02",
+  "seconds": 0.482,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Olha!"
+ },
+ {
+  "folder": "x30",
+  "clip": "mar2_01",
+  "tag": 1984,
+  "perm_name": "mar2_01",
+  "seconds": 1.506,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "O que é aquilo, tenente?"
+ },
+ {
+  "folder": "x30",
+  "clip": "lif_04",
+  "tag": 1985,
+  "perm_name": "lif_04",
+  "seconds": 2.424,
+  "speaker_pt_br": "",
+  "pt_br": "Sei lá, mas vamos pousar nele."
+ },
+ {
+  "folder": "x30",
+  "clip": "mar1_04",
+  "tag": 1986,
+  "perm_name": "mar1_04_brian",
+  "seconds": 1.765,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Quer eles? Ela foi atingida!"
+ },
+ {
+  "folder": "x30",
+  "clip": "cor_03",
+  "tag": 1987,
+  "perm_name": "cor_03",
+  "seconds": 3.544,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Sabia. A Autumn está acelerando. Keyes vai descer no manual."
+ },
+ {
+  "folder": "x30",
+  "clip": "lif_05",
+  "tag": 2013,
+  "perm_name": "lif_05",
+  "seconds": 4.49,
+  "speaker_pt_br": "",
+  "pt_br": "Atenção, pessoal, é agora. Entramos na atmosfera do anel em cinco."
+ },
+ {
+  "folder": "x30",
+  "clip": "cor_04",
+  "tag": 2014,
+  "perm_name": "cor_04",
+  "seconds": 1.675,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Certeza que não quer sentar?"
+ },
+ {
+  "folder": "x30",
+  "clip": "che_02",
+  "tag": 2015,
+  "perm_name": "che_02",
+  "seconds": 0.763,
+  "speaker_pt_br": "Master Chief",
+  "pt_br": "Ficaremos bem."
+ },
+ {
+  "folder": "x30",
+  "clip": "cor_05",
+  "tag": 2016,
+  "perm_name": "cor_05",
+  "seconds": 2.157,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Se eu tivesse dedos, estariam cruzados."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_540_crewman",
+  "tag": 2878,
+  "perm_name": "A10_540_crewman",
+  "seconds": 4.191,
+  "speaker_pt_br": "Tripulante 1",
+  "pt_br": "Chief, aqui está tudo seguro. Devem precisar do senhor em outro lugar."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_570_bisenti",
+  "tag": 2879,
+  "perm_name": "A10_570_Bisenti",
+  "seconds": 2.624,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Chief, a Cortana mandou ir pra ponte, correndo."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_650_fitzgerald",
+  "tag": 2880,
+  "perm_name": "A10_650_Fitzgerald",
+  "seconds": 2.232,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Que diabos? Algo nos atingiu?"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_660_mendoza",
+  "tag": 2881,
+  "perm_name": "A10_660_Mendoza",
+  "seconds": 1.62,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Andando! De volta pra eclusa!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_670_bisenti",
+  "tag": 2882,
+  "perm_name": "A10_670_Bisenti",
+  "seconds": 2.064,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Vá, Chief. Nós protegemos a eclusa."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_680_mendoza",
+  "tag": 2883,
+  "perm_name": "A10_680_Mendoza",
+  "seconds": 2.148,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Sob fogo! Precisamos de uma mão!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_580_aussie",
+  "tag": 2884,
+  "perm_name": "A10_580_Aussie",
+  "seconds": 3.895,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Senhor, o capitão o aguarda na ponte, urgente. Melhor me seguir."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_230_cortana",
+  "tag": 2885,
+  "perm_name": "A10_flavor_230_Cortana",
+  "seconds": 6.011,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Usam as eclusas dos botes salva-vidas pra acoplar as naves de abordagem. Nós saímos, eles entram. Espertinhos."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_250_cortana",
+  "tag": 2886,
+  "perm_name": "A10_flavor_250_Cortana",
+  "seconds": 2.252,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Cuidado. Agora somos dois aqui, lembra?"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_260_cortana",
+  "tag": 2887,
+  "perm_name": "A10_flavor_260_Cortana",
+  "seconds": 2.694,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Ajude os fuzileiros, Chief. É sua especialidade."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_240_cortana",
+  "tag": 2888,
+  "perm_name": "A10_flavor_240_Cortana",
+  "seconds": 1.675,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Covenant no patamar acima."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_710_cortana",
+  "tag": 2889,
+  "perm_name": "A10_710_Cortana",
+  "seconds": 1.727,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Cápsulas saindo! Vamos logo!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_730_cortana",
+  "tag": 2890,
+  "perm_name": "A10_730_Cortana",
+  "seconds": 4.003,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "O Covenant está destruindo as cápsulas. Não nos querem naquele anel."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_740_cortana",
+  "tag": 2891,
+  "perm_name": "A10_740_Cortana",
+  "seconds": 1.567,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Portas blindadas fechando."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_750_cortana",
+  "tag": 2892,
+  "perm_name": "A10_750_Cortana",
+  "seconds": 4.51,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Vamos pelos acessos de manutenção. Siga o ponto de navegação até uma abertura."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_810_cortana",
+  "tag": 2893,
+  "perm_name": "A10_810_Cortana",
+  "seconds": 2.11,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "O Covenant quis pegar você cochilando."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_270_cortana",
+  "tag": 2894,
+  "perm_name": "A10_flavor_270_Cortana",
+  "seconds": 4.804,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Os danos à superestrutura são extensos. Não sei quanto mais a Autumn aguenta."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_820_cortana",
+  "tag": 2895,
+  "perm_name": "A10_820_Cortana",
+  "seconds": 2.754,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Último bote salva-vidas! Embarque antes que parta!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_760_cortana",
+  "tag": 2896,
+  "perm_name": "A10_760_Cortana",
+  "seconds": 2.708,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Detecto Covenant se movendo fora dos acessos."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_770_cortana",
+  "tag": 2897,
+  "perm_name": "A10_770_Cortana",
+  "seconds": 2.667,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Radar de movimento ativo. Vamos achar uma saída."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_780_cortana",
+  "tag": 2898,
+  "perm_name": "A10_780_Cortana",
+  "seconds": 2.139,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Estão em cima de nós! Outro caminho!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_790_cortana",
+  "tag": 2899,
+  "perm_name": "A10_790_Cortana",
+  "seconds": 2.093,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Perto demais. Precisamos de outra rota."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_800_cortana",
+  "tag": 2900,
+  "perm_name": "A10_800_Cortana",
+  "seconds": 1.474,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Radar de movimento limpo."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_010_cortana",
+  "tag": 2927,
+  "perm_name": "A10_flavor_010_Cortana",
+  "seconds": 7.332,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Equipes de fogo, dirijam-se às posições de defesa Alfa a Sierra. Sensores mostram naves de abordagem do Covenant a caminho. Preparem-se para repelir a abordagem."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_020_cortana",
+  "tag": 2928,
+  "perm_name": "A10_flavor_020_Cortana",
+  "seconds": 5.834,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Alerta geral! Grupos de abordagem nos conveses 4, 7 e 12 a bombordo! Equipe Baker, engajar!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_030_cortana",
+  "tag": 2929,
+  "perm_name": "A10_flavor_030_Cortana",
+  "seconds": 5.097,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Atenção: Covenant nos conveses 3 e 9 a bombordo. Equipe Alfa, enfrentar invasores."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_040_cortana",
+  "tag": 2930,
+  "perm_name": "A10_flavor_040_Cortana",
+  "seconds": 5.256,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Abordagem inimiga nos conveses 8 a 10 a boreste. Equipe Echo, interceptem o Covenant."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_050_cortana",
+  "tag": 2931,
+  "perm_name": "A10_flavor_050_Cortana",
+  "seconds": 7.213,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Naves de abordagem do Covenant detectadas nos conveses 4, 5, 7, 8 e 11 a bombordo. Todas as equipes de combate disponíveis, respondam."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_060_cortana",
+  "tag": 2932,
+  "perm_name": "A10_flavor_060_Cortana",
+  "seconds": 5.494,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Equipe Baker em combate com o Covenant no convés 7 a bombordo. Segurança, deem apoio."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_070_cortana",
+  "tag": 2933,
+  "perm_name": "A10_flavor_070_Cortana",
+  "seconds": 6.789,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Atenção: invasores do Covenant nos conveses quatro e seis a estibordo. A Equipe Sierra relata forte resistência. Equipes de segurança, apoiem."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_080_cortana",
+  "tag": 2934,
+  "perm_name": "A10_flavor_080_Cortana",
+  "seconds": 7.909,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Alerta: equipes Alpha e Charlie relatam combate pesado nos conveses 5 a 9 a bombordo. Equipe Foxtrot, sigam para os conveses 8 e 10 a boreste e aguardem."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_090_cortana",
+  "tag": 2935,
+  "perm_name": "A10_flavor_090_Cortana",
+  "seconds": 4.6,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Equipes de reserva Tango a X-Ray, para os conveses 5 e 6 a bombordo, rápido."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_100_cortana",
+  "tag": 2936,
+  "perm_name": "A10_flavor_100_Cortana",
+  "seconds": 3.657,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Reservas Oscar e Romeo aos conveses 9-11 a bombordo."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_110_captkeyes",
+  "tag": 2937,
+  "perm_name": "A10_flavor_110_CaptKeyes",
+  "seconds": 4.226,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Equipes dos conveses 7 e 8, recuem para a posição de defesa secundária."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_120_captkeyes",
+  "tag": 2938,
+  "perm_name": "A10_flavor_120_CaptKeyes",
+  "seconds": 5.567,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Equipes de reserva nos conveses 5 a 9, recuem para a posição defensiva secundária."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_130_captkeyes",
+  "tag": 2939,
+  "perm_name": "A10_flavor_130_CaptKeyes",
+  "seconds": 5.097,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Tripulação e pessoal de operações dos conveses 1 a 4. Às estações de evacuação, já!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_140_captkeyes",
+  "tag": 2940,
+  "perm_name": "A10_flavor_140_CaptKeyes",
+  "seconds": 5.105,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Tripulação e pessoal de operações dos conveses 9 a 12, às estações de evacuação já."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_150_captkeyes",
+  "tag": 2941,
+  "perm_name": "A10_flavor_150_CaptKeyes",
+  "seconds": 4.717,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Todo o pessoal restante, aos botes! Recuem às estações de evacuação."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_160_captkeyes",
+  "tag": 2942,
+  "perm_name": "A10_flavor_160_CaptKeyes",
+  "seconds": 4.185,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Equipes Alpha a November, às estações de evacuação mais próximas."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_170_captkeyes",
+  "tag": 2943,
+  "perm_name": "A10_flavor_170_CaptKeyes",
+  "seconds": 3.585,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Equipes de combate Sierra a Victor, preparem-se para evacuar."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_210_captkeyes",
+  "tag": 2944,
+  "perm_name": "A10_flavor_210_CaptKeyes",
+  "seconds": 4.336,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Todo o pessoal de combate, recuar para as posições defensivas terciárias."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_101_cryotech",
+  "tag": 2945,
+  "perm_name": "A10_101_CryoTech",
+  "seconds": 2.043,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Olhe para mim para começarmos."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_261_cryotech",
+  "tag": 2946,
+  "perm_name": "A10_261_CryoTech",
+  "seconds": 2.395,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Senhor, olhe para mim e vamos começar."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_011_cryoassist",
+  "tag": 2947,
+  "perm_name": "A10_011_CryoAssist",
+  "seconds": 2.325,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "O tubo dele está verde. Ciclo completo."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_010_cryotech",
+  "tag": 2948,
+  "perm_name": "A10_010_CryoTech",
+  "seconds": 3.561,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Desculpe o degelo rápido, Master Chief. Está uma correria."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_020_cryotech",
+  "tag": 2949,
+  "perm_name": "A10_020_CryoTech",
+  "seconds": 2.017,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "A desorientação deve passar rápido."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_030_cryoassist",
+  "tag": 2950,
+  "perm_name": "A10_030_CryoAssist",
+  "seconds": 2.72,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Bem-vindo de volta, senhor. Pronto pra luta."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_040_cryotech",
+  "tag": 2951,
+  "perm_name": "A10_040_CryoTech",
+  "seconds": 4.856,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Chief, olhe em volta. Preciso calibrar o diagnóstico da sua armadura."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_050_cryotech",
+  "tag": 2952,
+  "perm_name": "A10_050_CryoTech",
+  "seconds": 1.176,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Ótimo. Obrigado."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_051_cryoassist",
+  "tag": 2953,
+  "perm_name": "A10_051_CryoAssist",
+  "seconds": 2.223,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Ligando seus monitores de saúde, senhor."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_052_cryotech",
+  "tag": 2954,
+  "perm_name": "A10_052_CryoTech",
+  "seconds": 2.159,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Vitais ok, sem queimadura de gelo."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_070_cryotech",
+  "tag": 2955,
+  "perm_name": "A10_070_CryoTech",
+  "seconds": 2.334,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Certo, senhor, pode sair do criotubo."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_080_cryotech",
+  "tag": 2958,
+  "perm_name": "A10_080_CryoTech",
+  "seconds": 6.615,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Dei a você uma dose dupla do estimulante de despertar. Dê uma volta pela baia criogênica e me encontre na estação de diagnóstico óptico quando estiver pronto."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_090_cryotech",
+  "tag": 2959,
+  "perm_name": "A10_090_CryoTech",
+  "seconds": 1.393,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Fique no quadrado vermelho."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_130_cryotech",
+  "tag": 2960,
+  "perm_name": "A10_130_CryoTech",
+  "seconds": 4.615,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Sei que os técnicos de armamento costumam cuidar dos seus sensores de mira, mas estamos sem tempo, Chief."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_140_cryotech",
+  "tag": 2961,
+  "perm_name": "A10_140_CryoTech",
+  "seconds": 4.569,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Basta olhar cada painel piscando pra mirar. Ao travar, ele muda de cor."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_150_cryotech",
+  "tag": 2962,
+  "perm_name": "A10_150_CryoTech",
+  "seconds": 1.617,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Certo, parece bom."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_160_cryoassist",
+  "tag": 2963,
+  "perm_name": "A10_160_CryoAssist",
+  "seconds": 5.947,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Senhor, estou com erros de calibração. Vou inverter sua mira vertical. Veja se prefere assim."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_170_cryoassist",
+  "tag": 2964,
+  "perm_name": "A10_170_CryoAssist",
+  "seconds": 2.148,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Mire nas luzes piscando de novo."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_210_cryoassist",
+  "tag": 2965,
+  "perm_name": "A10_210_CryoAssist",
+  "seconds": 4.168,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Certo, deixo a mira invertida, mas você pode mudar isso depois."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_220_cryoassist",
+  "tag": 2966,
+  "perm_name": "A10_220_CryoAssist",
+  "seconds": 4.104,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Vou deixar a inclinação normal, mas pode mudar depois, se quiser."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_180_cryoassist",
+  "tag": 2967,
+  "perm_name": "A10_180_CryoAssist",
+  "seconds": 1.962,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Melhor assim, ou volto ao normal?"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_190_cryoassist",
+  "tag": 2968,
+  "perm_name": "A10_190_CryoAssist",
+  "seconds": 2.531,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Certo, olhe para cima e para baixo de novo."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_200_cryoassist",
+  "tag": 2969,
+  "perm_name": "A10_200_CryoAssist",
+  "seconds": 2.22,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Deixo assim ou troco de novo?"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_230_cryoassist",
+  "tag": 2970,
+  "perm_name": "A10_230_CryoAssist",
+  "seconds": 2.096,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Vamos ao teste do escudo de energia."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_240_cryotech",
+  "tag": 2971,
+  "perm_name": "A10_240_CryoTech",
+  "seconds": 2.203,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Me siga até a Estação de Teste de Escudo."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_260_cryotech",
+  "tag": 2972,
+  "perm_name": "A10_260_CryoTech",
+  "seconds": 2.453,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Fique no quadrado amarelo. É rapidinho."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_310_cryotech",
+  "tag": 2973,
+  "perm_name": "A10_310_CryoTech",
+  "seconds": 2.267,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Certo, ligue os escudos dele."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_320_cryoassist",
+  "tag": 2974,
+  "perm_name": "A10_320_CryoAssist",
+  "seconds": 2.65,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Certo. Escudo totalmente carregado."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_330_cryotech",
+  "tag": 2975,
+  "perm_name": "A10_330_CryoTech",
+  "seconds": 2.842,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Certo, senhor, baixe-os para testar a recarga."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_340_cryoassist",
+  "tag": 2977,
+  "perm_name": "A10_340_CryoAssist",
+  "seconds": 2.981,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Recarga normal, tudo verde no painel."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_350_captkeyes",
+  "tag": 2978,
+  "perm_name": "A10_350_CaptKeyes",
+  "seconds": 4.484,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Ponte para Crio 2, aqui é o capitão Keyes. Mandem o Master Chief à ponte agora."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_360_cryotech",
+  "tag": 2979,
+  "perm_name": "A10_360_CryoTech",
+  "seconds": 2.667,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Capitão, vamos pular o teste de armas hoje."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_370_captkeyes",
+  "tag": 2980,
+  "perm_name": "A10_370_CaptKeyes",
+  "seconds": 1.173,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Rápido, tripulante."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_380_cryotech",
+  "tag": 2981,
+  "perm_name": "A10_380_CryoTech",
+  "seconds": 0.682,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Sim, senhor."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_390_cryotech",
+  "tag": 2982,
+  "perm_name": "A10_390_CryoTech",
+  "seconds": 3.233,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "O capitão está nervoso, melhor irmos. Achamos armas depois."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_400_cryoassist",
+  "tag": 2983,
+  "perm_name": "A10_400_CryoAssist",
+  "seconds": 2.548,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Deixo ao menos o autodiagnóstico rodando."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_410_cryotech",
+  "tag": 2984,
+  "perm_name": "A10_410_CryoTech",
+  "seconds": 2.56,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Boa ideia. Vá pro seu grupo de evacuação, Sam."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_420_cryoassist",
+  "tag": 2985,
+  "perm_name": "A10_420_CryoAssist",
+  "seconds": 3.384,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Afirmativo. É só reiniciar o computador e saio daqui."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_430_cryoassist",
+  "tag": 2987,
+  "perm_name": "A10_430_CryoAssist",
+  "seconds": 5.529,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Meu Deus, estão forçando a porta! Segurança! Invasores na Crio 2!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_440_cryoassist",
+  "tag": 2988,
+  "perm_name": "A10_440_CryoAssist",
+  "seconds": 5.23,
+  "speaker_pt_br": "Assistente Técnico",
+  "pt_br": "Não! Por favor, não! NÃÃÃO!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_449_cryotech",
+  "tag": 2989,
+  "perm_name": "A10_449_CryoTech",
+  "seconds": 1.3,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Sam! Sam!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_681_cortana",
+  "tag": 2990,
+  "perm_name": "A10_681_Cortana",
+  "seconds": 3.706,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Espere. Precisamos passar, mas uma explosão danificou a porta."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_682_cortana",
+  "tag": 2991,
+  "perm_name": "A10_682_Cortana",
+  "seconds": 8.71,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Analisando. O mecanismo de controle da porta está fora do ar, mas sofreu muito dano. Você deve conseguir abri-la na pancada com a coronha da arma."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_450_cryotech",
+  "tag": 2993,
+  "perm_name": "A10_450_CryoTech",
+  "seconds": 1.611,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Vamos dar o fora daqui."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_460_cryotech",
+  "tag": 2994,
+  "perm_name": "A10_460_CryoTech",
+  "seconds": 0.557,
+  "speaker_pt_br": "Técnico Criogênico",
+  "pt_br": "Por aqui."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_480_crewman",
+  "tag": 3000,
+  "perm_name": "A10_480_crewman",
+  "seconds": 2.604,
+  "speaker_pt_br": "Tripulante 1",
+  "pt_br": "Atrás de nós! Estão logo atrás de nós!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_490_crewman2",
+  "tag": 3001,
+  "perm_name": "A10_490_crewman2",
+  "seconds": 2.818,
+  "speaker_pt_br": "Tripulante 1",
+  "pt_br": "Fechem essas portas blindadas! Andem! Andem!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_500_crewman3",
+  "tag": 3002,
+  "perm_name": "A10_500_crewman3",
+  "seconds": 1.225,
+  "speaker_pt_br": "Tripulante 1",
+  "pt_br": "ME ESPERA!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_610_aussie",
+  "tag": 3003,
+  "perm_name": "A10_610_Aussie",
+  "seconds": 0.83,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Sai daí, Chief!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_620_aussie",
+  "tag": 3004,
+  "perm_name": "A10_620_Aussie",
+  "seconds": 1.576,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Keyes nos espera, senhor."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_290_captkeyes",
+  "tag": 3005,
+  "perm_name": "A10_flavor_290_CaptKeyes",
+  "seconds": 3.593,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Não deixo carregada, filho. Terá que achar munição no caminho."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_300_captkeyes",
+  "tag": 3006,
+  "perm_name": "A10_flavor_300_CaptKeyes",
+  "seconds": 2.984,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Vá, Master Chief. Não há nada a fazer aqui."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_310_captkeyes",
+  "tag": 3007,
+  "perm_name": "A10_flavor_310_CaptKeyes",
+  "seconds": 3.164,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Eu lhe dei uma ordem, soldado. Saia desta nave."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_641_cortana",
+  "tag": 3008,
+  "perm_name": "A10_641_Cortana",
+  "seconds": 4.67,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Precisamos ir, Chief. Temos que sair da nave antes que o Covenant a domine."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_642_cortana",
+  "tag": 3009,
+  "perm_name": "A10_642_Cortana",
+  "seconds": 1.515,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Que diabos está fazendo?"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_643_cortana",
+  "tag": 3010,
+  "perm_name": "A10_643_Cortana",
+  "seconds": 3.939,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Segurança à ponte. Master Chief descontrolado. Peguem ele, rapazes."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_690_captkeyes",
+  "tag": 3016,
+  "perm_name": "A10_690_CaptKeyes",
+  "seconds": 7.056,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "A todos, aqui é o capitão. Preparem-se para abandonar a nave. Equipes de combate, repilam os invasores até o pessoal de operações sair."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_700_captkeyes",
+  "tag": 3017,
+  "perm_name": "A10_700_CaptKeyes",
+  "seconds": 1.152,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Boa sorte. Keyes, desligo."
+ }
+]
