@@ -14,7 +14,7 @@ typedef char check_spawn_size[sizeof(campaign_spawn_t) == 60 ? 1 : -1];   /* ver
 typedef char check_door_size[sizeof(campaign_door_t) == 128 ? 1 : -1];   /* version 4 */
 typedef char check_group_size[sizeof(campaign_group_t) == 40 ? 1 : -1];
 typedef char check_track_size[sizeof(campaign_track_t) == 44 ? 1 : -1];
-typedef char check_snapshot_size[sizeof(campaign_snapshot_t) == 22972 ? 1 : -1];   /* + the activating object (F103a, 4 B with alignment): 22972; 1280 spawns (the per-difficulty squads): 22968; + the HUD timer: 22248; 1216 spawns (disc 2): 22232; 768 spawns: 17192 (the save of a disc 1 map still writes 768 rows, savegame.c); version 6: 192 tracks (16804 with 160), version 5: 160 tracks, 64 conversations, dormant bits, 768 spawns (CAMPAIGN_MAX_SPAWNS was 512: 13924; host and SH4 agree: 4 byte members only) */
+typedef char check_snapshot_size[sizeof(campaign_snapshot_t) == 23100 ? 1 : -1];   /* + the begin_random run masks (#359, 64 x 2 B after the activating object, 4 B alignment): 23100; + the activating object (F103a, 4 B with alignment): 22972; 1280 spawns (the per-difficulty squads): 22968; + the HUD timer: 22248; 1216 spawns (disc 2): 22232; 768 spawns: 17192 (the save of a disc 1 map still writes 768 rows, savegame.c); version 6: 192 tracks (16804 with 160), version 5: 160 tracks, 64 conversations, dormant bits, 768 spawns (CAMPAIGN_MAX_SPAWNS was 512: 13924; host and SH4 agree: 4 byte members only) */
 
 static int finite_float(float value) {
     union { float f; uint32_t u; } bits;
@@ -380,6 +380,8 @@ static int validate_expression(const campaign_t *c, uint32_t start, uint32_t cou
         if (p->op > CAMP_P_LAST || !finite_float(p->value)) return 0;
         if (p->op == CAMP_P_CONV_STATUS && p->arg >= CAMPAIGN_MAX_CONVERSATIONS) return 0;
         if (p->op == CAMP_P_CONV_HOLD && p->arg >= 2 * CAMPAIGN_MAX_CONVERSATIONS) return 0;
+        if (p->op == CAMP_P_JUMP_TABLE) return 0;   /* a switch table, never part of an expression */
+        if (p->op == CAMP_P_RANDOM_PICK && (p->arg >= CAMPAIGN_RANDOM_SITES || !(p->value >= 1.0f) || p->value > (float)CAMPAIGN_RANDOM_CHILDREN)) return 0;
         if (p->op == CAMP_P_CONV_VARIANT && ((p->arg&255u) >= CAMPAIGN_MAX_CONVERSATIONS || (p->arg>>16&255u) < 1u || (p->arg>>16&255u) > 6u || (p->arg>>24))) return 0;
         if (p->op == CAMP_P_CAN_SEE && (p->arg & 0xff000000u) == CAMP_SEE_FLAG && (p->arg & 0xffffu) >= c->point_count) return 0;
         if (p->op == CAMP_P_ACTORS_VOLUME && (((uint32_t)p->value>>1)&255u) >= c->volume_count) return 0;
@@ -399,6 +401,20 @@ static int validate_expression(const campaign_t *c, uint32_t start, uint32_t cou
         else if (++depth > 32) return 0;
     }
     return depth==1;
+}
+
+/* CAMP_P_RANDOM_PICK: one entry of a begin_random site (hs_runtime.c:2368-2423). */
+static float random_pick(campaign_t *c, uint32_t site, uint32_t n) {
+    uint16_t *mask=c->state.random_mask+site;
+    uint32_t i;
+    c->state.random_seed=c->state.random_seed*1664525u+1013904223u;   /* random_math.c:196 seed_random */
+    const uint32_t draw=n*(c->state.random_seed>>16)>>16;              /* :202 seed_random_range(0, n) */
+    for (i=0;i<n;++i) {
+        const uint32_t child=(draw+i)%n;
+        if (!(*mask>>child&1u)) { *mask|=(uint16_t)(1u<<child); return (float)child; }
+    }
+    *mask=0;
+    return (float)n;
 }
 
 static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
@@ -462,6 +478,7 @@ static float evaluate(campaign_t *c, uint32_t start, uint32_t count) {
             case CAMP_P_OBJ_HEALTH: a=object_health(c,p->arg); break;
             case CAMP_P_CONV_STATUS: a=(float)CAMP_CONV_STATUS(c->state.conv_status[p->arg]); break;
             case CAMP_P_CONV_HOLD: a=bit_get(c->conv_hold,p->arg) ? 1.0f : 0.0f; break;
+            case CAMP_P_RANDOM_PICK: a=random_pick(c,p->arg,(uint32_t)p->value); break;
             case CAMP_P_CONV_VARIANT: {   /* the participant's variant of this conversation, the same for each of its lines */
                 const uint32_t conv=p->arg&255u, part=p->arg>>8&255u, n=p->arg>>16&255u;
                 a=(float)(((uint32_t)(c->state.conv_status[conv]>>3)+part*3u)%n);
@@ -564,13 +581,24 @@ static int validate(campaign_t *c) {
             (t->gate&~(CAMPAIGN_TRACK_GATE_MASK|CAMPAIGN_TRACK_DORMANT)) || (t->gate&CAMPAIGN_TRACK_GATE_MASK)>2 || !memchr(t->name,0,32)) return 0;
         for (j=t->start;j<t->start+t->count;++j) {
             campaign_instruction_t *in=c->instructions+j;
-            if (in->op>CAMP_OP_JUMP || !finite_float(in->value)) return 0;
-            if ((in->op==CAMP_OP_WAIT || in->op==CAMP_OP_DELAY || in->op==CAMP_OP_BRANCH) &&
+            if (in->op>CAMP_OP_SWITCH || !finite_float(in->value)) return 0;
+            if ((in->op==CAMP_OP_WAIT || in->op==CAMP_OP_DELAY || in->op==CAMP_OP_BRANCH || in->op==CAMP_OP_SWITCH) &&
                 !validate_expression(c,in->a,in->b)) return 0;
             if (in->op==CAMP_OP_WAIT && in->c>32767u) return 0;   /* the period is a short in OpenCE (hs_runtime.c:2564) */
             if (in->op==CAMP_OP_SET && (in->a>=c->global_count || !validate_expression(c,in->b,in->c))) return 0;
             if (in->op==CAMP_OP_BRANCH && (in->c<t->start || in->c>=t->start+t->count)) return 0;
             if (in->op==CAMP_OP_JUMP && (in->a<t->start || in->a>=t->start+t->count)) return 0;
+            if (in->op==CAMP_OP_SWITCH) {   /* the pick is 0 .. n: n + 1 table entries, each inside the track */
+                uint32_t k,n;
+                if (in->b!=1 || c->predicates[in->a].op!=CAMP_P_RANDOM_PICK || (in->value!=0.0f && in->value!=1.0f)) return 0;
+                n=(uint32_t)c->predicates[in->a].value;
+                if (in->c>c->predicate_count || (n+2u)/2u>c->predicate_count-in->c) return 0;
+                for (k=0;k<=n;++k) {
+                    const campaign_predicate_t *e=c->predicates+in->c+k/2u;
+                    const uint32_t to=e->arg>>(16u*(k&1u))&0xffffu;
+                    if (e->op!=CAMP_P_JUMP_TABLE || to<t->start || to>=t->start+t->count) return 0;
+                }
+            }
             if (in->op==CAMP_OP_EVENT) {
                 if (in->a>CAMP_GC) return 0;
                 if (in->a==CAMP_HUD_TIMER && (in->c>CAMP_TIMER_PAUSE || ((in->c==CAMP_TIMER_SET || in->c==CAMP_TIMER_WARNING) && in->b+1u>=c->global_count) ||
@@ -785,7 +813,7 @@ void campaign_start(campaign_t *c, unsigned difficulty) {
     if (!c->storage) { failure(c,"Campaign not loaded"); return; }
     memcpy(c->state.globals,c->initial_globals,c->global_count*sizeof(float));
     c->state.difficulty=difficulty>3 ? 1 : difficulty;
-    c->state.random_seed=7u;
+    c->state.random_seed=0xDEADBEEFu;   /* game.c:412 options->random_seed, set at game_initialize_for_new_map (:660) (#359) */
     c->state.help_message=-1;
     c->state.generation=c->package_id;
     for (i=0;i<32;++i) c->state.sound_tags[i]=CAMPAIGN_NONE;
@@ -882,6 +910,12 @@ void campaign_update(campaign_t *c, float dt, const float player_center[3]) {
                 return;
             case CAMP_OP_BRANCH: if (!evaluate(c,in->a,in->b)) next=in->c; break;
             case CAMP_OP_JUMP: next=in->a; break;
+            case CAMP_OP_SWITCH: {
+                if (in->value!=0.0f) c->state.random_mask[c->predicates[in->a].arg]=0;   /* the site's first entry */
+                const uint32_t k=(uint32_t)evaluate(c,in->a,in->b);
+                next=c->predicates[in->c+k/2u].arg>>(16u*(k&1u))&0xffffu;
+                break;
+            }
             default: failure(c,"Campaign invalid opcode"); return;
             }
             c->state.pc[track]=next;
@@ -1103,7 +1137,9 @@ int campaign_restore(campaign_t *c, const campaign_snapshot_t *saved) {
             saved->door_position[i]<0 || saved->door_position[i]>1 || saved->door_power[i]<0 || saved->door_power[i]>1) return -1;
     if (saved->help_message<-1 || saved->help_message>255) return -1;
     for (i=0;i<c->spawn_count;++i) if (!finite_float(saved->spawn_health[i])) return -1;
+    const uint32_t seed=c->state.random_seed;   /* #359: the seed is random_math_globals (random_math.c:76-101), outside the game state: a revert or a load draws on from it */
     c->state=*saved;
+    c->state.random_seed=seed;
     campaign_dynamic_rebuild(c,&c->state);   /* the runtime rows are what the state says (campaign.h) */
     memset(c->landing,0,sizeof(c->landing));   /* the P-A5 dropship interim is not saved: a restored squad is at its start */
     if (c->state.status==CAMP_CINEMATIC) c->state.status=CAMP_PLAYING; /* Unacknowledged scene replays. */

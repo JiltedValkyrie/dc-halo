@@ -847,7 +847,7 @@ converter wrote (`tests/test_campaign_split.py`, `A10_GOLDEN`).
   constant (the value that lets a `sleep_until` pass when only `and`/`or`/`not` lie between the wait and the predicate, 1 at an even `not` depth and 0 at an odd one; else 0), and every skip is a row of
   `runtime_audit.json` `skipped` (script, op, kind, count, behaviour, polarity). `gated_waits` lists the waits made only of skipped predicates and constants, with `passes` and `deadlock_risk`.
 * Static scripts are compiled into their call site (OpenCE runs a static script in the caller's thread); recursion or more than 4 nested bodies fail; parameters are not supported (no script uses them).
-* `begin_random`: exact OpenCE rule for up to 4 children (globals 122..124), larger sites run their children once each in order. Departure and constraint: vehicles SPEC D1 and adaptation 14.
+* `begin_random`: exact OpenCE rule (hs_runtime.c:2368-2423) on every site since #359: CAMP_P_RANDOM_PICK (the draw, the walk, a 16-bit run mask per site in the snapshot and the save) and CAMP_OP_SWITCH (n + 1 16-bit targets in CAMP_P_JUMP_TABLE rows, two a row); the seed is OpenCE's (0xDEADBEEF at a new map, not restored by a revert or a load); up to 64 sites and 16 children, a larger site runs its children once each in order (no map has one). Before #359: up to 4 children (globals 122..124), vehicles SPEC D1 and adaptation 14.
 * `python tools/assets/convert_campaign.py --map a30 --dry-run` compiles a30 in memory and prints the skip table; it writes nothing. Since P-A4 (below) `build_map.py --map a30` writes the full package.
 
 ## Wake and capacity (vehicles spec P-A3)

@@ -5,6 +5,7 @@ a10's and must keep failing closed.
 """
 from pathlib import Path
 import itertools
+import random
 import sys
 import types
 import unittest
@@ -269,7 +270,7 @@ class StaticInlineTests(unittest.TestCase):
 class VM:
     """Just enough of the campaign instruction set to run a begin_random: set / branch / jump / event / end and the predicate tokens."""
     def __init__(self, compiler, draws):
-        self.c, self.draws, self.g, self.spawned = compiler, iter(draws), {}, []
+        self.c, self.draws, self.g, self.spawned, self.masks = compiler, iter(draws), {}, [], {}
         self.names = {i: n for n, i in cc.PRED.items()}
 
     def value(self, start, length):
@@ -283,6 +284,16 @@ class VM:
                 draw = next(self.draws)
                 assert low <= draw < high
                 stack.append(float(draw))
+            elif name == "random_pick":   # src/campaign.c random_pick: the draw is next(draws), the walk and the site's mask as the VM's
+                site, n = arg, int(value)
+                draw = next(self.draws)
+                assert 0 <= draw < n
+                for index in range(n):
+                    child = (draw + index) % n
+                    if not self.masks[site] >> child & 1:
+                        self.masks[site] |= 1 << child; stack.append(float(child)); break
+                else:
+                    self.masks[site] = 0; stack.append(float(n))
             else:
                 b, a = stack.pop(), stack.pop()
                 stack.append({"=": float(a == b), "!=": float(a != b), "or": float(bool(a) or bool(b)), "+": a + b}[name])
@@ -303,6 +314,13 @@ class VM:
             elif op == cc.OPS["jump"]:
                 pc = a
                 continue
+            elif op == cc.OPS["switch"]:
+                if self.c.code[pc][4]: self.masks[self.c.pred[a][1]] = 0   # the site's first entry clears its mask
+                k = int(self.value(a, b))
+                row = self.c.pred[c + k // 2]
+                assert row[0] == cc.PRED["jump_table"]
+                pc = row[1] >> (16 * (k & 1)) & 0xffff
+                continue
             elif op == cc.OPS["event"] and a == cc.EVENT["spawn"]: self.spawned.append(b)
             pc += 1
         return self.spawned
@@ -321,45 +339,76 @@ def opence_order(n, draws):
 
 
 class BeginRandomTests(unittest.TestCase):
+    """#359: every site gets the exact rule through CAMP_P_RANDOM_PICK; each entry draws, the last one (all children run) too, as OpenCE's."""
     def body(self, n):
         return ["begin_random"] + [["ai_place", ("ref", 17, k)] for k in range(n)]
 
+    def run_draws(self, c, draws):
+        vm = VM(c, tuple(draws) + (0,))   # the entry that finds every child run draws once more
+        order = vm.run()
+        self.assertEqual([], list(vm.draws))
+        return order
+
     def test_every_draw_sequence_matches_the_opence_rule(self):
-        for n in range(1, cc.RANDOM_EXACT_MAX + 1):
+        for n in range(1, 6):
             c = compiled(self.body(n), strict=True)
             self.assertEqual(1, c.random_sites)
             for draws in itertools.product(range(n), repeat=n):
-                self.assertEqual(opence_order(n, draws), VM(c, draws).run(), (n, draws))
+                self.assertEqual(opence_order(n, draws), self.run_draws(c, draws), (n, draws))
+
+    def test_up_to_sixteen_children(self):
+        rng = random.Random(359)
+        for n in (8, 14, cc.RANDOM_EXACT_MAX):
+            c = compiled(self.body(n), strict=True)
+            for _ in range(50):
+                draws = [rng.randrange(n) for _ in range(n)]
+                self.assertEqual(opence_order(n, draws), self.run_draws(c, draws), (n, draws))
 
     def test_the_cyclic_start_is_not_a_uniform_permutation(self):
         # draw 0,0 runs child 0 then child 1; draw 0,1 runs child 0 then child 1 too: the second pick walks forward from the draw
         c = compiled(self.body(3), strict=True)
-        self.assertEqual([0, 1, 2], VM(c, (0, 0, 0)).run())
-        self.assertEqual([0, 2, 1], VM(c, (0, 2, 0)).run())
-        self.assertEqual([2, 0, 1], VM(c, (2, 2, 1)).run())
+        self.assertEqual([0, 1, 2], self.run_draws(c, (0, 0, 0)))
+        self.assertEqual([0, 2, 1], self.run_draws(c, (0, 2, 0)))
+        self.assertEqual([2, 0, 1], self.run_draws(c, (2, 2, 1)))
 
-    def test_two_sites_get_two_masks_the_third_runs_in_order(self):
-        c = compiled(["begin", self.body(2), self.body(2), self.body(3)], strict=False)
-        self.assertEqual(2, c.random_sites)
-        self.assertEqual(cc.RANDOM_MASKS, tuple(sorted({row[1] for row in c.code if row[0] == cc.OPS["set"] and row[1] in cc.RANDOM_MASKS})))
-        self.assertTrue(any("in order" in a["adaptation"] for a in c.audit))
-        self.assertEqual([], c.skips)
+    def test_each_site_has_its_own_mask_and_a_nested_one_too(self):
+        nested = ["begin_random", ["ai_place", ("ref", 17, 0)], self.body(2)]
+        c = compiled(["begin", self.body(2), self.body(3), nested], strict=True)
+        self.assertEqual(4, c.random_sites)
+        picks = [(c.pred[r[1]][1], r[4]) for r in c.code if r[0] == cc.OPS["switch"]]
+        self.assertEqual(sorted({site for site, _ in picks}), [0, 1, 2, 3])
+        self.assertEqual([1, 1, 1, 1], [sum(1 for s, i in picks if s == site and i) for site in range(4)])   # one initializing entry per site
+        self.assertEqual([], c.audit)
+        # site 0: draws 0 0 + done; site 1: 2 1 0 + done; site 2 draws 1 (the nested site 3: 1 0 + done), then 0 (its child 0) + done
+        vm = VM(c, (0, 0, 0, 2, 1, 0, 0, 1, 1, 0, 0, 0, 0)); order = vm.run()
+        self.assertEqual([], list(vm.draws))
+        self.assertEqual([0, 1, 2, 1, 0, 1, 0, 0], order)
 
-    def test_eight_children_run_once_each_in_order(self):
-        c = compiled(self.body(8), strict=False)
+    def test_seventeen_children_run_once_each_in_order(self):
+        c = compiled(self.body(cc.RANDOM_EXACT_MAX + 1), strict=False)
         self.assertEqual(0, c.random_sites)
-        self.assertEqual(list(range(8)), VM(c, ()).run())
+        self.assertEqual(list(range(cc.RANDOM_EXACT_MAX + 1)), VM(c, ()).run())
         self.assertEqual(1, sum("in order" in a["adaptation"] for a in c.audit))
 
     def test_strict_mode_refuses_what_does_not_fit(self):
-        with self.assertRaisesRegex(ValueError, "scratch globals"):
-            compiled(self.body(8), strict=True)
+        with self.assertRaisesRegex(ValueError, "run masks"):
+            compiled(self.body(cc.RANDOM_EXACT_MAX + 1), strict=True)
 
-    def test_the_scratch_globals_are_free(self):
-        reserved = set(range(cc.SHAKE_TEMP, cc.SHAKE_TEMP + 6)) | {cc.RUMBLE_TEMP_LOW, cc.RUMBLE_TEMP_HIGH, cc.STAGE_GLOBAL}
-        scratch = {cc.RANDOM_DRAW, *cc.RANDOM_MASKS}
-        self.assertEqual(set(), scratch & reserved)
-        self.assertTrue(all(0 <= g < 128 for g in scratch))
+    def test_the_sites_match_the_runtime(self):
+        header = (ROOT / "src" / "campaign.h").read_text(encoding="utf-8")
+        self.assertIn(f"#define CAMPAIGN_RANDOM_SITES {cc.RANDOM_SITES} ", header)
+        self.assertIn(f"#define CAMPAIGN_RANDOM_CHILDREN {cc.RANDOM_EXACT_MAX} ", header)
+        self.assertIn(f"#define CAMP_P_RANDOM_PICK (CAMP_P_NONSWARM + {cc.PRED['random_pick'] - cc.PRED['nonswarm']})", header)
+        self.assertIn(f"#define CAMP_P_JUMP_TABLE (CAMP_P_NONSWARM + {cc.PRED['jump_table'] - cc.PRED['nonswarm']})", header)
+
+    def test_no_scratch_global_and_one_row_a_child(self):
+        # the pick goes through CAMP_OP_SWITCH: no global is set, and a site of n children costs n + 1 switches and (n + 2) // 2 table rows
+        for n in (1, 4, 14):
+            c = compiled(self.body(n), strict=True)
+            self.assertEqual([], [r for r in c.code if r[0] == cc.OPS["set"]])
+            self.assertEqual(n + 1, sum(1 for r in c.code if r[0] == cc.OPS["switch"]))
+            self.assertEqual([], [r for r in c.code if r[0] == cc.OPS["jump"]])
+            self.assertEqual((n + 2) // 2, sum(1 for p in c.pred if p[0] == cc.PRED["jump_table"]))   # two 16-bit targets a row
 
 
 if __name__ == "__main__":

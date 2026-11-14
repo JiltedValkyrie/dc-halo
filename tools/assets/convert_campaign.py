@@ -32,12 +32,12 @@ DISC1_SPAWNS = 768   # src/campaign.h CAMPAIGN_DISC1_SPAWNS: a map before c10 ke
 MAX_ENCOUNTERS = 96   # src/campaign.h CAMPAIGN_MAX_ENCOUNTERS: campaign.c validate refuses a spawn row of a higher encounter (c40 has 67 encounters, c20 81)
 DISC1_ENCOUNTERS = 64   # src/campaign.h CAMPAIGN_DISC1_ENCOUNTERS: a map before c10 keeps the 64 encounter save layout (savegame.c save_encounter_words)
 DISC1_MAPS = ("a10", "a30", "a50", "b30", "b40")   # map.h index < CAMPAIGN_DISC2_MAP
-OPS = {n: i for i, n in enumerate(("end", "wait", "delay", "set", "event", "branch", "jump"))}
+OPS = {n: i for i, n in enumerate(("end", "wait", "delay", "set", "event", "branch", "jump", "switch"))}   # switch: CAMP_OP_SWITCH (#359)
 PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living", "device", "difficulty",
                                  "not", "and", "or", "=", "!=", "<", "<=", ">", ">=", "+", "-", "*", "max", "strength", "sound_time",
                                  "random_range", "actors_volume", "can_see", "quiet", "action", "grenades", "saving", "cl_status", "shield", "random_int", "conv_status", "look_inverted", "joystick_normal",
                                  "group", "safe_save", "safe_speak", "living_fraction", "game_time",
-                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted", "ai_status", "nonswarm", "/", "hud_timer", "obj_health", "player_health", "device_power", "allegiance_broken", "conv_variant", "conv_hold"))}   # nonswarm: CAMP_P_NONSWARM (c40 / d20); /: CAMP_P_DIV; reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
+                                 "veh_seat_test", "veh_in_volume", "veh_rec_time", "camera_time", "weapon_readied", "night_vision", "veh_going", "reverted", "ai_status", "nonswarm", "/", "hud_timer", "obj_health", "player_health", "device_power", "allegiance_broken", "conv_variant", "conv_hold", "random_pick", "jump_table"))}   # random_pick, jump_table: CAMP_P_RANDOM_PICK, CAMP_P_JUMP_TABLE (#359); nonswarm: CAMP_P_NONSWARM (c40 / d20); /: CAMP_P_DIV; reverted: CAMP_P_REVERTED (work item F); veh_going: CAMP_P_VEH_GOING (work item E); the nine before it: src/campaign.h CAMP_P_GROUP .. CAMP_P_GAME_TIME (P-A4), CAMP_P_VEH_SEAT_TEST, CAMP_P_VEH_IN_VOLUME (P-B5), CAMP_P_VEH_REC_TIME, CAMP_P_CAMERA_TIME (P-C2)
 WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\shotgun\\shotgun", "weapons\\rocket launcher\\rocket launcher", "weapons\\needler\\needler")   # WPN_* order (src/weapon.h, export_weapons.py ORDER)
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
@@ -95,9 +95,8 @@ SHAKE_TEMP = 116   # six scratch globals: max translation (3) then max rotation 
 TIMER_TEMP = 122   # two scratch globals: the minutes and seconds of hud_set_timer_time / hud_set_timer_warning_time (CAMP_HUD_TIMER reads them at the event)
 TIMER_OPS = {"hud_set_timer_time": 0, "hud_set_timer_warning_time": 1, "hud_set_timer_position": 2, "show_hud_timer": 3, "pause_hud_timer": 4}   # src/campaign.h CAMP_TIMER_*
 RUMBLE_TEMP_LOW, RUMBLE_TEMP_HIGH = 125, 126
-RANDOM_DRAW = 124          # begin_random: the draw of the entry being dispatched (read at once, never across a yield, so every site shares it)
-RANDOM_MASKS = (122, 123)  # begin_random: one 'children already run' bit mask per site (kept across the children's waits)
-RANDOM_EXACT_MAX = 4       # begin_random children for which the exact OpenCE rule is emitted (spec D1); more run in order
+RANDOM_SITES = 64          # begin_random sites with a run mask of their own (src/campaign.h CAMPAIGN_RANDOM_SITES, #359)
+RANDOM_EXACT_MAX = 16      # begin_random children the 16-bit run mask holds (CAMPAIGN_RANDOM_CHILDREN); more run in order
 MAX_INLINE_DEPTH = 4       # nested static script bodies inlined into one call site (spec D1)
 SKIP_ERRORS = (ValueError, KeyError, IndexError, TypeError)   # what skip-and-log mode records instead of raising
 SKIP_CONSTANTS = {}        # op name -> constant of a skipped predicate outside a gating context (default 0); one entry per op that needs another
@@ -1233,54 +1232,39 @@ class Compiler:
             self.inline_stack.pop()
 
     def begin_random(self, datum, args):
-        """hs_runtime.c hs_evaluate_begin_random: re-entered once per child; each entry draws random_range(0, n) and runs the first
-        child not yet run at (draw + index) % n. Emitted as a loop: draw, dispatch on the draw and the 'already run' mask, run the child,
-        add its bit, repeat until the mask is full. Needs a mask global per site (RANDOM_MASKS) and n <= RANDOM_EXACT_MAX; more children
-        run once each IN ORDER (labelled: the same effects and total time, not the random order), strict mode refuses."""
+        """hs_runtime.c:2368-2423 hs_evaluate_begin_random: re-entered once per child; each entry draws random_range(0, n) and runs the first
+        child not yet run at (draw + index) % n; the entry that finds every child run draws too and returns. Emitted as a loop on
+        CAMP_P_RANDOM_PICK (the draw, the walk and the site's run mask in the VM, #359) and CAMP_OP_SWITCH: the pick goes through a table of
+        n + 1 16-bit targets (CAMP_P_JUMP_TABLE rows, two a row) to its child, each child ends in the next pick, the pick n leaves. A site past RANDOM_SITES or with more than RANDOM_EXACT_MAX children runs them once each IN ORDER
+        (labelled: the same effects and total time, not the random order), strict mode refuses."""
         n = len(args)
         if n == 0:
             return
-        if n > RANDOM_EXACT_MAX or self.random_sites >= len(RANDOM_MASKS) or self.global_count > RANDOM_MASKS[0]:
+        if n > RANDOM_EXACT_MAX or self.random_sites >= RANDOM_SITES:
             if self.strict:
-                raise ValueError(f"{self.owner}: begin_random of {n} children does not fit the scratch globals")
+                raise ValueError(f"{self.owner}: begin_random of {n} children does not fit the run masks")
             for child in args:
                 self.statement(child)
             self.note(datum, f"begin_random of {n} children: each child runs once, in order, not in a random order "
-                             f"(a {n}-bit run mask and its dispatch need scratch globals the 128 entry table does not have)")
+                             f"(more than {RANDOM_EXACT_MAX} children or {RANDOM_SITES} sites do not fit the run masks)")
             return
-        mask = RANDOM_MASKS[self.random_sites]
+        site = self.random_sites
         self.random_sites += 1
-        full = float((1 << n) - 1)
-        self.set_constant(mask, 0)
-        top = len(self.code)
-        start = len(self.pred); self.token("global", mask); self.token("const", value=full); self.token("!=")
-        done = self.emit("branch", start, 3)   # every child has run: the entry that returns the value
-        start = len(self.pred); self.token("const", value=0); self.token("const", value=n); self.token("random_int")
-        self.emit("set", RANDOM_DRAW, start, 3)
-        jumps = [[] for _ in range(n)]
-        for draw in range(n):
-            start = len(self.pred); self.token("global", RANDOM_DRAW); self.token("const", value=draw); self.token("=")
-            is_draw = self.emit("branch", start, 3)
-            for index in range(n):
-                child = (draw + index) % n
-                start = len(self.pred)
-                for k, value in enumerate(v for v in range(1 << n) if not v >> child & 1):   # the bit of `child` is clear
-                    self.token("global", mask); self.token("const", value=value); self.token("=")
-                    if k: self.token("or")
-                unrun = self.emit("branch", start, len(self.pred) - start)
-                jumps[child].append(self.emit("jump"))
-                self.code[unrun][3] = len(self.code)
-            self.emit("jump", top)   # not reached: the mask is not full, so some child is clear
-            self.code[is_draw][3] = len(self.code)
-        self.emit("jump", top)
-        for child, body in enumerate(args):
-            for jump in jumps[child]:
-                self.code[jump][1] = len(self.code)
+        table = len(self.pred)
+        for _ in range((n + 2) // 2): self.token("jump_table")   # the n + 1 targets, two a row, filled in below
+        def pick(initialize):
+            start = len(self.pred); self.token("random_pick", site, value=n)
+            self.emit("switch", start, 1, table, value=initialize)
+        targets = []
+        pick(1)
+        for body in args:
+            targets.append(len(self.code))
             self.statement(body)
-            start = len(self.pred); self.token("global", mask); self.token("const", value=1 << child); self.token("+")
-            self.emit("set", mask, start, 3)
-            self.emit("jump", top)
-        self.code[done][3] = len(self.code)
+            pick(0)
+        targets.append(len(self.code))   # the way out: the pick is n, every child has run
+        for k, to in enumerate(targets):
+            if to > 0xffff: raise ValueError(f"{self.owner}: begin_random target {to} past the 16-bit switch table")
+            self.pred[table + k // 2][1] |= to << (16 * (k & 1))
 
     def _expression(self, datum):
         name, args, n = self.parse(datum)
@@ -2643,10 +2627,12 @@ class Compiler:
         """The code and predicate rows the package holds. The offset of the conversation tracks: an expression whose tokens another one already holds points at those (12 B a token; an
         expression is only ever read start .. start + count). a10 keeps its tables as they are (frozen output)."""
         if getattr(self.map, "INLINE_CONVERSATIONS", False): return self.code, self.pred
-        fields = {OPS["wait"]: (1, 2), OPS["delay"]: (1, 2), OPS["branch"]: (1, 2), OPS["set"]: (2, 3)}
+        fields = {OPS["wait"]: (1, 2), OPS["delay"]: (1, 2), OPS["branch"]: (1, 2), OPS["switch"]: (1, 2), OPS["set"]: (2, 3)}
         row = lambda t: (t[0], t[1], isinstance(t[2], Dur), float(t[2]))
         code = [list(i) for i in self.code]
-        spans = sorted(((code[i][f[1]], code[i][f[0]], i, f) for i in range(len(code)) for f in [fields.get(code[i][0])] if f), key=lambda s: (-s[0], s[1]))
+        spans = [(code[i][f[1]], code[i][f[0]], i, f) for i in range(len(code)) for f in [fields.get(code[i][0])] if f]
+        spans += [((int(self.pred[code[i][1]][2]) + 2) // 2, code[i][3], i, (3,)) for i in range(len(code)) if code[i][0] == OPS["switch"]]   # a switch's table (#359)
+        spans.sort(key=lambda s: (-s[0], s[1]))
         pool, slices = [], {}
         for count, start, i, f in spans:
             key = tuple(row(t) for t in self.pred[start:start + count])

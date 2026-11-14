@@ -1129,7 +1129,7 @@ static void test_a30_predicates_are_validated(void) {
     p[0]=(campaign_predicate_t){CAMP_P_ALLEGIANCE_BROKEN,1,0};          /* ai_allegiance_broken of the player: arg 0 the humans, 1 the sentinels */
     CHECK(CAMP_P_ALLEGIANCE_BROKEN==CAMP_P_DEVICE_POWER+1 && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_CONV_VARIANT,3u|1u<<8|3u<<16,0};  /* a conversation participant's variant: conversation 3, participant 1, 3 candidates */
-    CHECK(CAMP_P_CONV_VARIANT==CAMP_P_ALLEGIANCE_BROKEN+1 && CAMP_P_CONV_HOLD==CAMP_P_CONV_VARIANT+1 && CAMP_P_CONV_HOLD==CAMP_P_LAST && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
+    CHECK(CAMP_P_CONV_VARIANT==CAMP_P_ALLEGIANCE_BROKEN+1 && CAMP_P_CONV_HOLD==CAMP_P_CONV_VARIANT+1 && CAMP_P_RANDOM_PICK==CAMP_P_CONV_HOLD+1 && CAMP_P_JUMP_TABLE==CAMP_P_RANDOM_PICK+1 && CAMP_P_JUMP_TABLE==CAMP_P_LAST && load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_CONV_HOLD,3,0};                  /* F26: a conversation the level holds */
     CHECK(load_package(&c,one,1,code,3,p,1)==0);campaign_free(&c);
     p[0]=(campaign_predicate_t){CAMP_P_CONV_HOLD,CAMPAIGN_MAX_CONVERSATIONS+5,0};   /* a line hold of conversation 5 */
@@ -1187,6 +1187,90 @@ static void test_random_int(void) {
     CHECK(under45>200 && under45<400);   /* about half of 600 below the mean */
     CHECK(hit[0] && hit[1] && hit[2] && hit[3]);
     campaign_free(&c);
+}
+
+/* #359: begin_random (hs_runtime.c:2368-2423). CAMP_P_RANDOM_PICK draws seed_random_range(0, n) on every entry, the one that finds every child run too, runs the first
+ * child not yet run at (draw + index) % n and keeps the site's run mask in the snapshot; a bad site or child count is refused at load. */
+static void test_begin_random_pick(void) {
+    static campaign_track_t one[1]={{0,7,0,"b"}};
+    static campaign_instruction_t code[7]={ {CAMP_OP_SET,0,0,1,0}, {CAMP_OP_SET,1,1,1,0}, {CAMP_OP_SET,2,1,1,0}, {CAMP_OP_SET,3,1,1,0}, {CAMP_OP_SET,4,1,1,0},
+                                            {CAMP_OP_SET,5,2,1,0}, {CAMP_OP_END,0,0,0,0} };
+    static const campaign_predicate_t p[3]={ {CAMP_P_RANDOM_PICK,6,4.0f}, {CAMP_P_RANDOM_PICK,6,4.0f}, {CAMP_P_RANDOM_PICK,63,16.0f} };
+    static const campaign_predicate_t bad_site[1]={ {CAMP_P_RANDOM_PICK,64,4.0f} }, bad_n[1]={ {CAMP_P_RANDOM_PICK,0,17.0f} };
+    static campaign_instruction_t one_set[2]={ {CAMP_OP_SET,0,0,1,0}, {CAMP_OP_END,0,0,0,0} };
+    static campaign_track_t two[1]={{0,2,0,"x"}};
+    campaign_t c={0};
+    unsigned i,k,mask=0,seen=0;
+    CHECK(load_package(&c,one,1,code,7,p,3)==0);
+    campaign_start(&c,1);
+    uint32_t seed=c.state.random_seed;
+    campaign_update(&c,1.0f/30.0f,(const float[3]){0,0,0});
+    for (i=0;i<5;++i) {
+        seed=seed*1664525u+1013904223u;
+        const unsigned draw=4u*(seed>>16)>>16;
+        unsigned want=4;
+        for (k=0;k<4;++k) if (!(mask>>((draw+k)%4u)&1u)) { want=(draw+k)%4u; mask|=1u<<want; break; }
+        CHECK(c.state.globals[i]==(float)want);
+        if (want<4) seen|=1u<<want;
+    }
+    CHECK(seen==15u && c.state.random_mask[6]==0);   /* each child once, then the done entry clears the mask */
+    CHECK(c.state.globals[5]>=0.0f && c.state.globals[5]<16.0f && c.state.random_mask[63]==(uint16_t)(1u<<(unsigned)c.state.globals[5]));
+    seed=seed*1664525u+1013904223u;
+    CHECK(c.state.random_seed==seed);   /* six draws, no more */
+    campaign_free(&c);
+    campaign_t d={0};
+    CHECK(load_package(&d,two,1,one_set,2,bad_site,1)!=0);
+    campaign_free(&d);
+    campaign_t e={0};
+    CHECK(load_package(&e,two,1,one_set,2,bad_n,1)!=0);
+    campaign_free(&e);
+    /* CAMP_OP_SWITCH, as convert_campaign.py emits a site: pick, the n + 1 targets two a CAMP_P_JUMP_TABLE row, each child sets its global then picks again, the pick n leaves */
+    static campaign_track_t sw[1]={{0,7,0,"s"}};
+    static campaign_instruction_t swc[7]={ {CAMP_OP_SWITCH,0,1,3,1}, {CAMP_OP_SET,0,2,1,0}, {CAMP_OP_SWITCH,1,1,3,0}, {CAMP_OP_SET,1,2,1,0}, {CAMP_OP_SWITCH,1,1,3,0},
+                                           {CAMP_OP_SET,2,2,1,0}, {CAMP_OP_END,0,0,0,0} };
+    static campaign_predicate_t swp[5]={ {CAMP_P_RANDOM_PICK,0,2.0f}, {CAMP_P_RANDOM_PICK,0,2.0f}, {CAMP_P_CONST,0,1.0f},
+                                         {CAMP_P_JUMP_TABLE,1u|3u<<16,0}, {CAMP_P_JUMP_TABLE,5u,0} };
+    campaign_t f={0};
+    CHECK(load_package(&f,sw,1,swc,7,swp,5)==0);
+    campaign_start(&f,1);
+    f.state.random_mask[0]=3u;   /* the first entry (value 1) clears what an earlier pass left */
+    campaign_update(&f,1.0f/30.0f,(const float[3]){0,0,0});
+    CHECK(f.state.globals[0]==1.0f && f.state.globals[1]==1.0f && f.state.globals[2]==1.0f && f.state.random_mask[0]==0);   /* both children ran, then the way out */
+    campaign_free(&f);
+    swp[4].arg=7u;   /* a target past the track's end */
+    campaign_t g={0};
+    CHECK(load_package(&g,sw,1,swc,7,swp,5)!=0);
+    campaign_free(&g);
+    swp[4].arg=5u; swc[0].c=4;   /* the table runs past the predicates (needs rows 4 and 5) */
+    campaign_t h={0};
+    CHECK(load_package(&h,sw,1,swc,7,swp,5)!=0);
+    campaign_free(&h);
+    swc[0].c=2;   /* a table row that is not CAMP_P_JUMP_TABLE */
+    campaign_t i2={0};
+    CHECK(load_package(&i2,sw,1,swc,7,swp,5)!=0);
+    campaign_free(&i2);
+    swc[0].c=3; swc[0].a=2;   /* a switch on anything but a pick */
+    campaign_t j2={0};
+    CHECK(load_package(&j2,sw,1,swc,7,swp,5)!=0);
+    campaign_free(&j2);
+    swc[0].a=0;
+    swc[0].value=2.0f;   /* a first-entry flag that is not 0 or 1 */
+    campaign_t k2={0};
+    CHECK(load_package(&k2,sw,1,swc,7,swp,5)!=0);
+    campaign_free(&k2);
+    swc[0].value=1.0f;
+    /* the seed (#359): OpenCE's 0xDEADBEEF at a new map, and a restore keeps drawing on from the live seed (random_math_globals is not game state); the run masks revert */
+    campaign_t r={0};
+    campaign_snapshot_t *snap=calloc(1,sizeof(*snap));
+    CHECK(load_package(&r,sw,1,swc,7,swp,5)==0 && snap);
+    campaign_start(&r,1);
+    CHECK(r.state.random_seed==0xDEADBEEFu);
+    r.state.random_mask[0]=1u;
+    campaign_save(&r,snap);
+    r.state.random_seed=12345u; r.state.random_mask[0]=3u;
+    CHECK(campaign_restore(&r,snap)==0 && r.state.random_seed==12345u && r.state.random_mask[0]==1u);
+    free(snap);
+    campaign_free(&r);
 }
 
 static void test_unplaced_biped_health_guard(void) {
@@ -1836,6 +1920,7 @@ int main(int argc,char **argv) {
     test_a30_predicates_are_validated();
     test_unplaced_biped_health_guard();
     test_random_int();
+    test_begin_random_pick();
     test_device_power_predicate();
     test_vehicle_predicates();
     test_vehicle_events_are_validated();
