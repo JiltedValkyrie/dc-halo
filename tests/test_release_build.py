@@ -1,6 +1,7 @@
 """#316 (her order 2026-11-12): the launcher builds EXACTLY like Lead's full release (TESTER) image: tools/release_build.py holds the image arguments and
 the gates (Parity's release list, the b13 batch moved into the repo), tools/audio_consistency.py the audio gate, launcher.build_steps runs them in order."""
 import ast
+import hashlib
 import json
 import re
 import struct
@@ -374,7 +375,7 @@ class Gates(unittest.TestCase):
              patch.object(rb, "audio_problem", gate("audio", "audio consistency: 2 problem(s)")), patch.object(rb, "unit_problem", gate("unit")), \
              patch.object(rb, "record_bake", gate("record")):
             self.assertEqual("audio consistency: 2 problem(s)", rb.gates(say=lambda t: None))
-        self.assertEqual(seen, ["keep", "stale", "audio"])   # no record of a bake whose gates stopped
+        self.assertEqual(seen, ["stale", "keep", "audio"])   # #329: the stale refresh before the keep check; no record of a bake whose gates stopped
         seen.clear()
         names = []
         with patch.object(rb, "keep_compare", gate("keep")), patch.object(rb, "stale_problem", gate("stale")), \
@@ -418,6 +419,102 @@ class Gates(unittest.TestCase):
             self.assertIn("first: ratrace: matfx", line)
             self.assertIn("--refresh-stale", line)
         self.assertFalse(rb.stale_allowed("a30", "audio"))
+
+    def test_a_refreshable_stale_is_refreshed_once_and_checked_again(self):
+        # #329: the launcher never asks for a hand command
+        seen, said = [], []
+        lines = iter(["stale bake on 1 map(s) (first: a10: audio)", ""])
+        with patch.object(rb, "stale_problem", lambda say=print, advice=True: (seen.append(advice), next(lines))[1]):
+            calls = []
+            self.assertEqual("", rb.stale_gate(said.append, refresh=lambda: (calls.append(1), 0)[1]))
+        self.assertEqual(calls, [1])
+        self.assertEqual(seen, [False, False])
+        self.assertTrue(any("refreshing it now" in t for t in said))
+
+    def test_still_stale_after_the_refresh_stops_with_a_plain_reason_and_never_refreshes_twice(self):
+        calls = []
+        with patch.object(rb, "stale_problem", lambda say=print, advice=True: "stale bake on 1 map(s) (first: a30: sfx)"):
+            line = rb.stale_gate(lambda t: None, refresh=lambda: (calls.append(1), 0)[1])
+        self.assertEqual(calls, [1])
+        self.assertIn("a30: sfx", line)
+        self.assertIn("even after the automatic refresh", line)
+        self.assertNotIn("run python", line)
+
+    def test_a_failed_refresh_stops_and_names_its_log(self):
+        with patch.object(rb, "stale_problem", lambda say=print, advice=True: "stale bake on 1 map(s) (first: a10: audio)"):
+            line = rb.stale_gate(lambda t: None, refresh=lambda: 3)
+        self.assertIn("exit 3", line)
+        self.assertIn("refresh_stale.log", line)
+
+    def keep_case(self, tmp, bake_changes_ambient):
+        """a built tree with a10 keep files, a baseline, and the sources unchanged; -> (built, logs, keep_before, last, ident)."""
+        ident = {"head": "h1", "settings": "s1"}
+        built, logs = Path(tmp) / "assets_build", Path(tmp) / "logs"
+        (built / "a10").mkdir(parents=True)
+        logs.mkdir()
+        (built / "a10" / "dialogue_index.bin").write_bytes(b"old dialogue")
+        (built / "a10" / "ambient_a.bin").write_bytes(b"old ambient")
+        keep_before = logs / "keep_before.txt"
+        rows = [f"{hashlib.sha256(p.read_bytes()).hexdigest()[:16]} {p.relative_to(built).as_posix()}" for p in rb.keep_files(built)]
+        keep_before.write_text(json.dumps({"now": ident, "made_by": ident}) + "\n" + "\n".join(rows) + "\n", encoding="utf-8")
+        if bake_changes_ambient:
+            (built / "a10" / "ambient_a.bin").write_bytes(b"changed by the bake, before the refresh")
+        last = logs / "last_bake.json"
+        last.write_text(json.dumps(ident), encoding="utf-8")
+        return built, logs, keep_before, last, ident
+
+    def run_gate_then_keep(self, bake_changes_ambient):
+        with tempfile.TemporaryDirectory() as tmp:
+            built, logs, keep_before, last, ident = self.keep_case(tmp, bake_changes_ambient)
+            stale = iter(["stale bake on 1 map(s) (first: a10: audio)", ""])
+
+            def refresh():   # the refresh rebakes dialogue_index.bin from the new models / tagindex
+                (built / "a10" / "dialogue_index.bin").write_bytes(b"new dialogue from the new models")
+                return 0
+            with patch.object(rb, "stale_problem", lambda say=print, advice=True: next(stale)), patch.object(rb, "LOGS", logs), \
+                 patch.object(rb, "source_identity", lambda run=None: ident), patch.object(rb, "dirty_files", lambda run=None: []):
+                self.assertEqual("", rb.stale_gate(lambda t: None, refresh=refresh, keep_path=keep_before, built=built))
+                line = rb.keep_compare(path=keep_before, built=built, run=None, say=lambda t: None, last=last)
+            return line, (logs / "keep_refreshed.txt").read_text(encoding="utf-8")
+
+    def test_the_refresh_outputs_pass_the_keep_check(self):
+        # #329, her a10 case: a models rebake -> stale -> refresh -> dialogue_index.bin changed (build_dialogue did not) -> the build goes on
+        line, refreshed = self.run_gate_then_keep(False)
+        self.assertEqual("", line)
+        self.assertIn("a10/dialogue_index.bin: rewritten by the stale refresh", refreshed)
+
+    def test_a_file_the_refresh_did_not_write_still_stops_the_keep_check(self):
+        # the bake changed ambient_a.bin and no producer changed: stopped even though a refresh ran; the dialogue index (the refresh's) is not named
+        line, _ = self.run_gate_then_keep(True)
+        self.assertIn("1 file(s) a bake must never change", line)
+        self.assertIn("a10/ambient_a.bin", line)
+        self.assertNotIn("dialogue_index", line)
+
+    def test_a_file_the_bake_changed_and_the_refresh_changed_again_keeps_its_old_baseline(self):
+        pre, post = {"a10/x.bin": "old"}, {"a10/x.bin": "again"}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "keep_before.txt"
+            path.write_text("{}\n" + "orig a10/x.bin\n", encoding="utf-8")
+            self.assertEqual(rb.keep_rebaseline(pre, post, path, lambda t: None), [])   # it did not equal the baseline before the refresh
+            self.assertIn("orig a10/x.bin", path.read_text(encoding="utf-8"))
+
+    def test_nothing_stale_never_starts_the_refresh(self):
+        with patch.object(rb, "stale_problem", lambda say=print, advice=True: ""):
+            self.assertEqual("", rb.stale_gate(lambda t: None, refresh=lambda: self.fail("the refresh must not run")))
+
+    def test_the_refresh_is_hidden_and_logged(self):
+        text = (ROOT / "tools" / "release_build.py").read_text(encoding="utf-8")
+        body = text[text.index("def refresh_stale_hidden"):text.index("def stale_gate")]
+        self.assertIn('"--refresh-stale"', body)
+        self.assertIn("hidden(", body)
+        self.assertIn("refresh_stale.log", body)
+
+    def test_build_game_refreshes_again_after_the_preferred_models(self):
+        ps = (ROOT / "tools" / "build-game.ps1").read_text(encoding="utf-8")
+        first, second = ps.index("--refresh-stale"), ps.rindex("--refresh-stale")
+        self.assertGreater(second, first)
+        self.assertGreater(second, ps.index("Preferred model application failed"))   # a10 audio chain after models / custom-models / preferred models (#329)
+        self.assertLess(second, ps.index('"--stage-only"', second))
 
     def test_plan_check_names_a_step_outside_the_table(self):
         self.assertEqual(rb.plan_problems({"a10": "bitmaps,models", "a30": "bitmaps"}), [])

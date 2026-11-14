@@ -359,7 +359,7 @@ def record_bake(run=subprocess.run, last=LAST_BAKE, migrated=False):
 
 
 # ---- stale, audio, locks ----------------------------------------------------------------------------------------------------------------------------
-def stale_problem(say=print):
+def stale_problem(say=print, advice=True):
     sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tools" / "assets")]
     import build_map
     import mp_maps
@@ -380,8 +380,62 @@ def stale_problem(say=print):
         say("stale: every recorded step current on every baked map")
         return ""
     first = next(iter(stops))
-    return (f"stale bake on {len(stops)} map(s) (first: {first}: {', '.join(stops[first])}): run python tools/assets/build_map.py --refresh-stale, "
-            f"then Build again")
+    line = f"stale bake on {len(stops)} map(s) (first: {first}: {', '.join(stops[first])})"
+    return f"{line}: run python tools/assets/build_map.py --refresh-stale, then Build again" if advice else line
+
+
+def refresh_stale_hidden():
+    """#329: build_map.py --refresh-stale, hidden, logged to build/release/refresh_stale.log like the other bake steps. -> its exit code."""
+    LOGS.mkdir(parents=True, exist_ok=True)
+    proc, out = hidden([sys.executable, str(ROOT / "tools" / "assets" / "build_map.py"), "--refresh-stale"], LOGS / "refresh_stale.log")
+    code = proc.wait()
+    out.close()
+    return code
+
+
+def keep_digests(built=BUILT):
+    return {p.relative_to(built).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()[:16] for p in keep_files(built)}
+
+
+def keep_rebaseline(pre, post, path=KEEP_BEFORE, say=print):
+    """#329: the keep baseline (keep_before.txt) takes the files a stale refresh itself rewrote. Only a file that still equalled the baseline just before the
+    refresh (the refresh, not the bake, changed it: a models rebake changes dialogue_index.bin and the refresh rebakes it from the new models / tagindex).
+    A file the bake had already changed, or one the refresh did not write, keeps its baseline, so keep_compare still stops it unless its producer changed.
+    Listed in build/release/keep_refreshed.txt. -> the files re-baselined."""
+    if not path.is_file():
+        return []
+    lines = path.read_text(encoding="utf-8").splitlines()
+    rows = {}
+    for i, line in enumerate(lines[1:], 1):
+        if line.strip():
+            digest, rel = line.split(" ", 1)
+            rows[rel] = (i, digest)
+    taken = [rel for rel, (i, digest) in sorted(rows.items()) if pre.get(rel) == digest and post.get(rel) not in (None, digest)]
+    for rel in taken:
+        lines[rows[rel][0]] = f"{post[rel]} {rel}"
+    if taken:
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        (path.parent / "keep_refreshed.txt").write_text("\n".join(f"{r}: rewritten by the stale refresh" for r in taken) + "\n", encoding="utf-8")
+        say(f"keep-identical: {len(taken)} file(s) the stale refresh rewrote are the new baseline (build/release/keep_refreshed.txt)")
+    return taken
+
+
+def stale_gate(say=print, refresh=None, keep_path=KEEP_BEFORE, built=BUILT):
+    """#329 (her rule: nothing by hand): a stale bake the refresh can clear (a10 audio after a models rebake) is refreshed here, once, then checked again; the
+    build stops only when it is still stale, with the plain reason. The 13 MP false positives never reach the refresh (stale_allowed). The files the refresh
+    rewrote become the keep baseline (keep_rebaseline), so the keep check that follows does not stop its own outputs."""
+    line = stale_problem(say, advice=False)
+    if not line:
+        return ""
+    say(f"{line}: refreshing it now (build_map.py --refresh-stale, hidden, build/release/refresh_stale.log)")
+    pre = keep_digests(built) if keep_path.is_file() else {}
+    code = (refresh or refresh_stale_hidden)()
+    if code:
+        return f"{line}: the automatic refresh failed (exit {code}, build/release/refresh_stale.log)"
+    if pre:
+        keep_rebaseline(pre, keep_digests(built), keep_path, say)
+    again = stale_problem(say, advice=False)
+    return f"{again} even after the automatic refresh (build/release/refresh_stale.log)" if again else ""
 
 
 def audio_problem(say=print):
@@ -424,7 +478,7 @@ def unit_problem(name, run=subprocess.run, say=print):
 def gates(run=subprocess.run, say=print):
     """Every release gate after the bake, in Parity's order; '' = all passed, else the line of the first that stopped."""
     verdict = {}
-    for gate in (lambda: keep_compare(run=run, say=say, verdict=verdict), lambda: stale_problem(say), lambda: audio_problem(say),
+    for gate in (lambda: stale_gate(say), lambda: keep_compare(run=run, say=say, verdict=verdict), lambda: audio_problem(say),   # #329: the stale refresh first, so the keep check sees its files
                  *(lambda n=n: unit_problem(n, run, say) for n in LOCK_TESTS + CENSUS_TESTS + OPTIONAL_CENSUS)):
         line = gate()
         if line:
