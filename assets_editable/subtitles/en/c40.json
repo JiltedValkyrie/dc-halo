@@ -6,7 +6,7 @@
   "perm_name": "C40_insert_010_MONITOR",
   "seconds": 4.653,
   "speaker": "343 Guilty Spark",
-  "en": "which means that any organism with sufficient mass and cognitive capability is a potential factor."
+  "en": "Which means that any organism with sufficient mass and cognitive capability is a potential vector."
  },
  {
   "folder": "c40",
@@ -87,7 +87,7 @@
   "perm_name": "C40_insert_110_CORTANA",
   "seconds": 7.233,
   "speaker": "Cortana",
-  "en": "I've spent the last 12 hours cooped up in here watching you toady about helping that thing get set to slit our throats."
+  "en": "I've spent the last 12 hours cooped up in here watching you toady about, helping that thing get set to slit our throats."
  },
  {
   "folder": "c40",
@@ -105,7 +105,7 @@
   "perm_name": "B40_insert_130_CORTANA",
   "seconds": 4.362,
   "speaker": "Cortana",
-  "en": "Oh! I didn't realize. He's your pal, is he your chum?"
+  "en": "Oh, I didn't realize. He's your pal, is he? Your chum?"
  },
  {
   "folder": "c40",
@@ -123,7 +123,7 @@
   "perm_name": "C40_insert_150_CHIEF",
   "seconds": 7.07,
   "speaker": "Master Chief",
-  "en": "Yes, activate Halo's defenses and destroy the Flood, which is why we brought the index to the control center."
+  "en": "Yes. Activate Halo's defenses and destroy the Flood, which is why we brought the Index to the Control Center."
  },
  {
   "folder": "c40",
@@ -186,7 +186,7 @@
   "perm_name": "C40_insert_230_CHIEF",
   "seconds": 0.551,
   "speaker": "Master Chief",
-  "en": "Enough."
+  "en": "ENOUGH!"
  },
  {
   "folder": "c40",
@@ -213,7 +213,7 @@
   "perm_name": "C40_insert_260_CORTANA",
   "seconds": 7.915,
   "speaker": "Cortana",
-  "en": "Humans, Covenant, whatever, we are all equally edible. The only way to stop the Flood is to starve them to death."
+  "en": "Humans, Covenant, whatever. We are all equally edible. The only way to stop the Flood is to starve them to death."
  },
  {
   "folder": "c40",
@@ -258,7 +258,7 @@
   "perm_name": "C40_insert_330_CORTANA",
   "seconds": 1.829,
   "speaker": "Cortana",
-  "en": "left out that little detail, did he?"
+  "en": "Left out that little detail, did he?"
  },
  {
   "folder": "c40",
@@ -294,7 +294,7 @@
   "perm_name": "C40_insert_370_CORTANA",
   "seconds": 2.485,
   "speaker": "Cortana",
-  "en": "We need to go right now."
+  "en": "We need to go right now!"
  },
  {
   "folder": "c40",
@@ -303,7 +303,7 @@
   "perm_name": "C40_insert_380_MONITOR",
   "seconds": 12.611,
   "speaker": "343 Guilty Spark",
-  "en": "Last time you asked me, if it were my choice, would I do it? Having had considerable time to ponder your query, my answer has not changed. There is no choice. We must activate the ring."
+  "en": "Last time you asked me if it were my choice, would I do it? Having had considerable time to ponder your query, my answer has not changed. There is no choice. We must activate the ring."
  },
  {
   "folder": "c40",
@@ -312,7 +312,7 @@
   "perm_name": "C40_insert_390_CORTANA",
   "seconds": 2.337,
   "speaker": "Cortana",
-  "en": "Get us out of here."
+  "en": "Get. Us. Out. Of. Here."
  },
  {
   "folder": "c40",
@@ -375,7 +375,7 @@
   "perm_name": "C40_extract_040_Cortana",
   "seconds": 4.31,
   "speaker": "Cortana",
-  "en": "There's a teleportation grid that runs throughout Halo. That's how the Monitor moves about so quickly."
+  "en": "There's a teleportation grid that runs throughout Halo. That's how the monitor moves about so quickly."
  },
  {
   "folder": "c40",
@@ -402,7 +402,7 @@
   "perm_name": "C40_extract_070_Cortana",
   "seconds": 3.358,
   "speaker": "Cortana",
-  "en": "But I'm pretty sure I can pull it from your suit without permanently damaging your shield."
+  "en": "But I'm pretty sure I can pull it from your suit without permanently damaging your shields."
  },
  {
   "folder": "c40",
@@ -429,7 +429,7 @@
   "perm_name": "C40_020_Cortana",
   "seconds": 4.522,
   "speaker": "Cortana",
-  "en": "We can't let the Monitor activate Halo, we have to stop him, we have to destroy Halo."
+  "en": "We can't let the monitor activate Halo. We have to stop him. We have to destroy Halo."
  },
  {
   "folder": "c40",
@@ -447,7 +447,7 @@
   "perm_name": "C40_040_Cortana",
   "seconds": 10.701,
   "speaker": "Cortana",
-  "en": "I'm going to search what's left of the Covenant battle net and see if I can locate the Pillar of Autumn's crash site. If the ship's fusion reactors are still relatively intact, we can use them to destroy Halo."
+  "en": "I'm going to search what's left of the Covenant battle-net and see if I can locate the Pillar of Autumn's crash site. If the ship's fusion reactors are still relatively intact, we can use them to destroy Halo."
  },
  {
   "folder": "c40",
@@ -456,7 +456,7 @@
   "perm_name": "C40_050_Cortana",
   "seconds": 9.172,
   "speaker": "Cortana",
-  "en": "I haven't located the crash site yet, but we need to buy some time, in case the Monitor or his sentinels find a way to activate Halo's final weapon without the index."
+  "en": "I haven't located the crash site yet, but we need to buy some time in case the monitor or his sentinels find a way to activate Halo's final weapon without the index."
  },
  {
   "folder": "c40",
@@ -465,7 +465,7 @@
   "perm_name": "C40_060_Cortana",
   "seconds": 16.033,
   "speaker": "Cortana",
-  "en": "The machinery in these canyons are Halo's primary firing mechanisms. They consist of three phase pulse generators that amplify Halo's signal and allow it to fire deep into space. The power levels are enormous. I can't even begin to calculate the pulses range."
+  "en": "The machinery in these canyons are Halo's primary firing mechanisms. They consist of three phase pulse generators that amplify Halo's signal and allow it to fire deep into space. The power levels are enormous. I can't even begin to calculate the pulse's range."
  },
  {
   "folder": "c40",
@@ -474,7 +474,7 @@
   "perm_name": "C40_070_Cortana",
   "seconds": 7.515,
   "speaker": "Cortana",
-  "en": "So, if we damage or destroy these generators, the Monitor will need to repair them before Halo can be used. That should buy us some time."
+  "en": "So, if we damage or destroy these generators, the monitor will need to repair them before Halo can be used. That should buy us some time."
  },
  {
   "folder": "c40",
@@ -483,7 +483,7 @@
   "perm_name": "C40_080_Cortana",
   "seconds": 5.419,
   "speaker": "Cortana",
-  "en": "I'm marking the location of the nearest pulse generator with a nav point, we need to move in and neutralize the device."
+  "en": "I'm marking the location of the nearest pulse generator with a nav point. We need to move in and neutralize the device."
  },
  {
   "folder": "c40",
@@ -492,7 +492,7 @@
   "perm_name": "C40_090_Cortana",
   "seconds": 4.934,
   "speaker": "Cortana",
-  "en": "Wait, we should commandeer one of those Banshees, we'll need it to reach the Pulse Generator in time."
+  "en": "Wait, we should commandeer one of those banshees. We'll need it to reach the pulse generator in time."
  },
  {
   "folder": "c40",
@@ -501,7 +501,7 @@
   "perm_name": "C40_230_Cortana",
   "seconds": 7.613,
   "speaker": "Cortana",
-  "en": "I've located the Pillar of Autumn. She put down 1200 kilometers up spin. Energy readings show her fusion reactors are still powered up."
+  "en": "I located the Pillar of Autumn. She put down 1,200 kilometers up spin. Energy readings show her fusion reactors are still powered up."
  },
  {
   "folder": "c40",
@@ -510,7 +510,7 @@
   "perm_name": "C40_240_Cortana",
   "seconds": 9.979,
   "speaker": "Cortana",
-  "en": "The systems on the Pillar of Autumn have failsafes even I can't override without authorization from the captain. We'll need to find him, or his neural implants, to start the fusion core detonation."
+  "en": "The systems on the Pillar of Autumn have failsafes even I can't override without authorization from the Captain. We'll need to find him, or his neural implants, to start the fusion core detonation."
  },
  {
   "folder": "c40",
@@ -519,7 +519,7 @@
   "perm_name": "C40_250_Cortana",
   "seconds": 3.213,
   "speaker": "Cortana",
-  "en": "One target remaining, let's take care of the final pulse generator."
+  "en": "One target remaining. Let's take care of the final pulse generator."
  },
  {
   "folder": "c40",
@@ -528,7 +528,7 @@
   "perm_name": "C40_260_Cortana",
   "seconds": 5.523,
   "speaker": "Cortana",
-  "en": "That tunnel leads to the next section of Canyon. The final pulse generator we need to destroy is through there."
+  "en": "That tunnel leads to the next section of canyon. The final pulse generator we need to destroy is through there."
  },
  {
   "folder": "c40",
@@ -537,7 +537,7 @@
   "perm_name": "C40_210_Cortana",
   "seconds": 6.118,
   "speaker": "Cortana",
-  "en": "Wait, we haven't destroyed the pulse generator yet. Find a Banshee and fly to the location marked by the nav point."
+  "en": "Wait! We haven't destroyed the pulse generator yet. Find a Banshee and fly to the location marked by the nav point."
  },
  {
   "folder": "c40",
@@ -555,7 +555,7 @@
   "perm_name": "C40_220_Cortana",
   "seconds": 3.048,
   "speaker": "Cortana",
-  "en": "That did it, the Pulse Generator overloaded one more to go."
+  "en": "That did it. The pulse generator overloaded. One more to go."
  },
  {
   "folder": "c40",
@@ -573,7 +573,7 @@
   "perm_name": "C40_190_Cortana",
   "seconds": 2.54,
   "speaker": "Cortana",
-  "en": "Head through that door, that's the way to the next canyon."
+  "en": "Head through that door. That's the way to the next canyon."
  },
  {
   "folder": "c40",
@@ -609,7 +609,7 @@
   "perm_name": "C40_150_Cortana",
   "seconds": 10.266,
   "speaker": "Cortana",
-  "en": "We need to interrupt the pulse generator's energy stream. I've adjusted your shield system so that it will deliver an EMP burst to disrupt the generator. But you'll need to walk into the beam to trigger it."
+  "en": "We need to interrupt the pulse generator's energy stream. I've adjusted your shield system so that it will deliver an EMP burst to disrupt the generator, but you'll need to walk into the beam to trigger it."
  },
  {
   "folder": "c40",
@@ -636,6 +636,6 @@
   "perm_name": "C40_010_Cortana",
   "seconds": 0.572,
   "speaker": "Cortana",
-  "en": "Look out."
+  "en": "Look out!"
  }
 ]

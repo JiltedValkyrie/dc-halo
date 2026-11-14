@@ -231,7 +231,7 @@
   "perm_name": "B40_040_Bisenti",
   "seconds": 5.442,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Aqui é a Equipe Zulu. Alguém me ouve? Estamos cercados! Alguém me ouve? Câmbio!"
+  "pt_br": "Aqui é a Equipe Zulu! Alguém me ouve? Estamos com o Covenant em cima de nós! Alguém me ouve? Câmbio!"
  },
  {
   "folder": "b40",
@@ -276,7 +276,7 @@
   "perm_name": "B40_101_Bisenti",
   "seconds": 4.249,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Recebido, mas aqui não tem formalidade. Acelera aí, gata."
+  "pt_br": "Recebido! Mas, com todo o respeito, pisa fundo, gata!"
  },
  {
   "folder": "b40",
@@ -465,7 +465,7 @@
   "perm_name": "B40_310_Bisenti",
   "seconds": 3.434,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Ei! Eles têm apoio blindado! Cuidado com esses tanques!"
+  "pt_br": "Droga! Eles têm apoio blindado! Cuidado com esses tanques!"
  },
  {
   "folder": "b40",
@@ -474,7 +474,7 @@
   "perm_name": "B40_310_Mendoza",
   "seconds": 3.483,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Contato, contato! Tanques de morteiro chegando!"
+  "pt_br": "Contato! Contato! Tanques de morteiro do Covenant chegando!"
  },
  {
   "folder": "b40",
@@ -483,7 +483,7 @@
   "perm_name": "B40_310_Fitzgerald",
   "seconds": 3.881,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Tanque de morteiro inimigo na minha posição. Vai ser dia cheio."
+  "pt_br": "Tanques de morteiro inimigos na minha posição! Vai ser um dia cheio!"
  },
  {
   "folder": "b40",
@@ -519,7 +519,7 @@
   "perm_name": "B40_340_Bisenti",
   "seconds": 3.474,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Lá vêm eles! Abrigo! Tanques de morteiro vão nos destroçar!"
+  "pt_br": "Lá vêm eles! Protejam-se ou esses tanques de morteiro vão nos destroçar!"
  },
  {
   "folder": "b40",
@@ -529,15 +529,6 @@
   "seconds": 4.647,
   "speaker_pt_br": "Fuzileiro",
   "pt_br": "Certo, fuzileiros, vamos abrir essas latas! Avancem e engajem os alvos!"
- },
- {
-  "folder": "b40",
-  "clip": "b40_340_aussie",
-  "tag": 3146,
-  "perm_name": "B40_340_Aussie",
-  "seconds": 2.897,
-  "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Acertem os monotanques! Avança, avança!"
  },
  {
   "folder": "b40",
@@ -564,7 +555,7 @@
   "perm_name": "B40_380_Bisenti",
   "seconds": 4.586,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Droga! Acabamos de perder um Scorpion! Ah, cara, estamos ferrados!"
+  "pt_br": "Droga! Acabamos de perder o Scorpion! Ah, cara, estamos ferrados!"
  },
  {
   "folder": "b40",
@@ -591,7 +582,7 @@
   "perm_name": "B40_380_Aussie",
   "seconds": 2.197,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "MORRAM! O Covenant detonou o tanque!"
+  "pt_br": "Ah, o Covenant acabou de detonar o nosso tanque!"
  },
  {
   "folder": "b40",
@@ -627,7 +618,7 @@
   "perm_name": "B40_430_Fitzgerald",
   "seconds": 3.93,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Tem mais vindo lá dentro. Cara, esses caras são baratas."
+  "pt_br": "Mais Covenant à vista! Cara, esses caras são que nem barata!"
  },
  {
   "folder": "b40",
@@ -645,7 +636,7 @@
   "perm_name": "B40_450_Bisenti",
   "seconds": 4.42,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Senhor, o Covenant está entrincheirado nas pedras! Estamos encurralados!"
+  "pt_br": "Opa, senhor! O Covenant está entrincheirado nas pedras lá em cima! Estamos encurralados!"
  },
  {
   "folder": "b40",
@@ -654,7 +645,7 @@
   "perm_name": "B40_450_Mendoza",
   "seconds": 3.117,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Covenant cavando nas pedras, senhor! Não podemos sair!"
+  "pt_br": "O Covenant está entrincheirado nas pedras, senhor! Não podemos avançar!"
  },
  {
   "folder": "b40",
@@ -717,7 +708,7 @@
   "perm_name": "B40_480_Fitzgerald",
   "seconds": 2.47,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Recebido, cobrimos o Master Chief daqui."
+  "pt_br": "Recebido! Vamos segurar aqui e cobrir o Master Chief!"
  },
  {
   "folder": "b40",
@@ -744,7 +735,7 @@
   "perm_name": "B40_410_Mendoza",
   "seconds": 7.187,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Silêncio. Alguém mais ouve alguma coisa? Nave de desembarque! Cubram a nave! Chegando!"
+  "pt_br": "Silêncio! Alguém mais ouve alguma coisa? Nave de desembarque! Nave do Covenant chegando!"
  },
  {
   "folder": "b40",
@@ -807,7 +798,7 @@
   "perm_name": "B40_520_Fitzgerald",
   "seconds": 3.271,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Mete bronca nele, senhor. Equipe Zulu, desligo."
+  "pt_br": "Mete bronca neles, senhor. Equipe Zulu, desligo."
  },
  {
   "folder": "b40",

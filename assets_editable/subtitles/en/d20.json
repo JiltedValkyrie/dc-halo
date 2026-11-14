@@ -6,7 +6,7 @@
   "perm_name": "D20_insert_052_Cortana",
   "seconds": 2.647,
   "speaker": "Cortana",
-  "en": "Oh, I see. The coordinate data needs to be..."
+  "en": "Oh, I see. The coordinate data needs to be-"
  },
  {
   "folder": "d20",
@@ -15,7 +15,7 @@
   "perm_name": "D20_insert_053_Cortana",
   "seconds": 1.091,
   "speaker": "Cortana",
-  "en": "Right, sorry."
+  "en": "Right. Sorry."
  },
  {
   "folder": "d20",
@@ -51,7 +51,7 @@
   "perm_name": "D20_CaptFlood_030_Cortana",
   "seconds": 4.258,
   "speaker": "Cortana",
-  "en": "No human life signs detected, the captain. He's one of them."
+  "en": "No human life signs detected. The Captain... he's one of them!"
  },
  {
   "folder": "d20",
@@ -60,7 +60,7 @@
   "perm_name": "D20_CaptFlood_050_Cortana",
   "seconds": 2.682,
   "speaker": "Cortana",
-  "en": "We can't let the Flood get off this ring. You know what he'd expect."
+  "en": "We can't let the Flood get off this ring! You know what he'd expect!"
  },
  {
   "folder": "d20",
@@ -87,7 +87,7 @@
   "perm_name": "D20_010_Cortana",
   "seconds": 7.189,
   "speaker": "Cortana",
-  "en": "I can read the Captain's CNI transponder, he's in the control room. But I'm not detecting any human life signs."
+  "en": "I can read the Captain's CNI transponder. He's in the control room. But I'm not detecting any human life signs."
  },
  {
   "folder": "d20",
@@ -105,7 +105,7 @@
   "perm_name": "D20_030_Cortana",
   "seconds": 13.415,
   "speaker": "Cortana",
-  "en": "analyzing damage. This hole was caused by some kind of explosive. Very powerful if it tore through the ship's hull. All I detect down there are pools of coolant. We should continue our search somewhere else."
+  "en": "Analyzing damage. This hole was caused by some kind of explosive. Very powerful if it tore through the ship's hull. All I detect down there are pools of coolant. We should continue our search somewhere else."
  },
  {
   "folder": "d20",
@@ -123,7 +123,7 @@
   "perm_name": "D20_070_Cortana",
   "seconds": 9.616,
   "speaker": "Cortana",
-  "en": "Warning, threat level increasing. That jump into the coolant is looking better all the time, Chief. Trust me. It's deep enough to cushion our fall."
+  "en": "Warning! Threat level increasing! That jump into the coolant is looking better all the time, Chief. Trust me. It's deep enough to cushion our fall."
  },
  {
   "folder": "d20",
@@ -141,7 +141,7 @@
   "perm_name": "D20_072_Cortana",
   "seconds": 2.783,
   "speaker": "Cortana",
-  "en": "That jump into the coolant is looking better all the time, Chief."
+  "en": "That jump into the coolant is looking better all the time, chief."
  },
  {
   "folder": "d20",
@@ -177,7 +177,7 @@
   "perm_name": "D20_130_Cortana",
   "seconds": 8.983,
   "speaker": "Cortana",
-  "en": "The crash did more damage than I suspected, analyzing. Coolant leakage rate is significant, the ship's reactor should already have gone critical."
+  "en": "The crash did more damage than I suspected. Analyzing. Coolant leakage rate is significant. The ship's reactor should already have gone critical."
  },
  {
   "folder": "d20",
@@ -195,7 +195,7 @@
   "perm_name": "D20_150_Cortana",
   "seconds": 9.015,
   "speaker": "Cortana",
-  "en": "Wait. The Covenant and Flood are attacking each other. I recommend we wait until they've worn each other down, then we'll only have to deal with the stragglers."
+  "en": "Wait. The Covenant and Flood are attacking each other. I recommend we wait until they've worn each other down. Then we'll only have to deal with the stragglers."
  },
  {
   "folder": "d20",
@@ -222,7 +222,7 @@
   "perm_name": "D20_190_Cortana",
   "seconds": 6.745,
   "speaker": "Cortana",
-  "en": "The Covenant battle net is a mess. I can't access the ship's schematics. My records indicate that a shuttle bay should be here."
+  "en": "The Covenant battle net is a mess! I can't access the ship's schematics. My records indicate that a shuttle bay should be here."
  },
  {
   "folder": "d20",
@@ -267,7 +267,7 @@
   "perm_name": "D20_250_Cortana",
   "seconds": 4.391,
   "speaker": "Cortana",
-  "en": "Perfect. Grab one of the Escort Banshees and we'll use it to return to the Pillar of Autumn."
+  "en": "Perfect. Grab one of the escort banshees and we'll use it to return to the Pillar of Autumn."
  },
  {
   "folder": "d20",
@@ -276,7 +276,7 @@
   "perm_name": "D20_flavor_020_Cortana",
   "seconds": 2.929,
   "speaker": "Cortana",
-  "en": "Captain? Captain? I've lost him."
+  "en": "Captain? Captain?! I've lost him."
  },
  {
   "folder": "d20",
@@ -285,7 +285,7 @@
   "perm_name": "D20_flavor_030_CaptKeyes",
   "seconds": 3.486,
   "speaker": "Captain Keyes",
-  "en": "I gave you an order soldier, now pull out!"
+  "en": "I gave you an order, soldier. Now pull out!"
  },
  {
   "folder": "d20",
@@ -294,7 +294,7 @@
   "perm_name": "D20_flavor_040_Cortana",
   "seconds": 2.548,
   "speaker": "Cortana",
-  "en": "He's delirious, in pain we have to find him."
+  "en": "He's delirious! In pain, we have to find him!"
  },
  {
   "folder": "d20",
@@ -303,6 +303,6 @@
   "perm_name": "D20_flavor_060_Cortana",
   "seconds": 3.361,
   "speaker": "Cortana",
-  "en": "The captain, his vitals are fading, please Chief, hurry!"
+  "en": "The captain! His vitals are fading! Please, chief, hurry!"
  }
 ]

@@ -132,7 +132,7 @@
   "perm_name": "c20_flavor_110_Monitor",
   "seconds": 5.898,
   "speaker_pt_br": "343 Guilty Spark",
-  "pt_br": "Os laboratórios desta instalação são impressionantes. Talvez você tenha tempo de visitá-los depois."
+  "pt_br": "Os laboratórios desta instalação são impressionantes. Talvez tenhamos tempo de visitá-los depois."
  },
  {
   "folder": "c20",
@@ -142,15 +142,6 @@
   "seconds": 11.491,
   "speaker_pt_br": "343 Guilty Spark",
   "pt_br": "Estas Sentinelas complementam seus sistemas de combate, mas sugiro uma armadura de combate Classe 12, no mínimo. Seu modelo atual só registra Classe 2, inadequada para este trabalho."
- },
- {
-  "folder": "c20",
-  "clip": "c20_090_monitor",
-  "tag": 1469,
-  "perm_name": "C20_090_Monitor",
-  "seconds": 11.198,
-  "speaker_pt_br": "343 Guilty Spark",
-  "pt_br": "Com licença, uma ruptura no conduto de plasma no setor 55524 interrompeu o fluxo de energia de um conjunto gravítico de manutenção. Os reparos exigem minha atenção. Retornarei em breve."
  },
  {
   "folder": "c20",
@@ -249,7 +240,7 @@
   "perm_name": "c20_flavor_150_Monitor",
   "seconds": 9.906,
   "speaker_pt_br": "343 Guilty Spark",
-  "pt_br": "Suponho que a outra espécie presente na instalação seja responsável por liberar o Flood. São muito insistentes ao tentar acessar áreas restritas."
+  "pt_br": "Suponho que a outra espécie presente na instalação seja responsável por liberar o Flood. Parecem muito insistentes ao tentar acessar áreas restritas."
  },
  {
   "folder": "c20",
