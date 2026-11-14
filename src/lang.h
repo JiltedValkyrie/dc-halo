@@ -22,11 +22,37 @@ int lang_snprintf(char *buf, size_t n, const char *fmt, ...) __attribute__((form
                                            lang_tr (a composed text's pieces); the bake keeps a format's % conversions in order. English: vsnprintf */
 #define LT(text) lang_tr(text)             /* a piece composed without lang_snprintf: strncat(b, LT(" (HOLD)"), room) */
 
+/* D2 (Lead 2026-11-13): the level's text. Four tables a language: M the menu (above), H the HUD / prompts / controls / map names (with the level), T the
+ * map's tag text (hmt, ustr: with the level, <map>/lang_<code>.bin), B the mode's: FIREFIGHT or OUTPOST (only in that mode; two files, each under the cap). hud.c's text sink and the LH / LB sites
+ * look in H, T and B only (the HUD font draws what they hold; the menu table's letters are the Saira paks'). lang.c's two lookups are declared weak here
+ * (no data in this header: mingw names an object's weak aliases after its first global), so a file that draws HUD text links without lang.c (the host
+ * tests): absent, the text itself. English: the text itself, the code English runs is the code it ran. */
+#ifndef LANG_C
+__attribute__((weak))
+#endif
+const char *lang_level_find(const char *en);   /* H, T, B (the HUD's text sink, LH / LB) */
+#ifndef LANG_C
+__attribute__((weak))
+#endif
+const char *lang_any_find(const char *en);     /* every table loaded: controls.c's names show in the menu and in the HUD (LA) */
+#ifdef LANG_C
+static inline const char *lang_lh(const char *en) { return en ? lang_level_find(en) : en; }
+static inline const char *lang_la(const char *en) { return en ? lang_any_find(en) : en; }
+#else
+static inline const char *lang_lh(const char *en) { return en && lang_level_find ? lang_level_find(en) : en; }
+static inline const char *lang_la(const char *en) { return en && lang_any_find ? lang_any_find(en) : en; }
+#endif
+#define LH(text) lang_lh(text)   /* a level text of the H table (tools/lang_strings.py SITE_FILES reads the literal) */
+#define LB(text) lang_lh(text)   /* the same, the mode's table (FIREFIGHT or OUTPOST) */
+#define LA(text) lang_la(text)
+
 #define LANG_MAGIC 0x544c4344u   /* "DCLT" */
 typedef struct { uint32_t hash; uint16_t off; uint8_t flags; uint8_t pad; } lang_key_t;   /* the bake's index row, sorted by hash; flags: LANG_KEY_LEVEL */
 #define LANG_KEY_LEVEL 1u   /* drawn in a level too (the pause, the HUD): the part a level keeps */
 uint32_t lang_hash(const char *ctx, const char *en);   /* FNV-1a 32 of ctx, 0x1F, en (en alone without ctx): the bake's key */
+enum { LANG_BLOB_M, LANG_BLOB_H, LANG_BLOB_T, LANG_BLOB_B, LANG_BLOBS };
 int lang_use(const void *table, size_t size);   /* a baked table in memory: 0 and the hook on, -1 (and English) when it is not one */
+int lang_use_blob(int blob, const void *table, size_t size);   /* the same for one of the four (lang_use: LANG_BLOB_M); NULL: that one off */
 void lang_set(int lang);   /* LANG_EN, or an offered language (its table read now, lang_table_open); anything else: English */
 int lang_get(void);
 extern unsigned lang_offered;            /* a bit per lang_t this disc has a table for; English (bit 0) always. The SETTINGS LANGUAGE row shows past English only */
@@ -41,5 +67,11 @@ int lang_table_open(void);               /* the language in use's table into mem
 void lang_table_close(void);             /* the table freed and English text; the language in use stays */
 size_t lang_table_release(void);         /* menu_buffers owner: lang_table_close, the bytes it freed */
 const char *lang_dossier_pak(void);      /* the menu / pause Saira pak of the language in use: Russian has its own (Cyrillic, CP1251 map) */
+enum { LANG_MODE_CAMPAIGN, LANG_MODE_FIREFIGHT, LANG_MODE_OUTPOST };   /* lang_level_open's mode: which B file (lang_<code>_ff.bin, lang_<code>_op.bin) */
+/* D2: the level's tables, read after the level's load (before the HEAP row): H, T (map_dir/lang_<code>.bin), B for a FIREFIGHT or OUTPOST mode. Each keeps
+ * 2,048 KB free after it or is not read (English text, one serial line a level). Only for a language whose letters the HUD font draws (LANG_LEVEL_GLYPHS:
+ * none yet, step 2 brings the accent atlas); English: nothing. Returns the tables read. */
+int lang_level_open(const char *map_dir, int mode);
+void lang_level_close(void);             /* unload_assets: H, T, B freed, the level hook off */
 
 #endif

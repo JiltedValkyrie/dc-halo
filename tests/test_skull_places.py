@@ -4,16 +4,20 @@ the one campaign-only gate."""
 import json
 import re
 import shutil
+import sys
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import lang_strings  # noqa: E402  (D2: source() is the English view of a hooked file)
 
 
 def read(name):
-    return (ROOT / name).read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+    text = lang_strings.source(ROOT / name) if name in ("src/level.c", "src/hud_game.c") else (ROOT / name).read_text(encoding="utf-8", errors="replace")
+    return text.replace("\r\n", "\n")
 
 
 class SkullPlaces(unittest.TestCase):

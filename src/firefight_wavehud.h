@@ -8,6 +8,7 @@
 #define DCE_FIREFIGHT_WAVEHUD_H
 
 #include <stdint.h>
+#include "lang.h"
 #include <sh4zam/shz_sh4zam.h>
 #include <stdio.h>
 #include <string.h>
@@ -28,20 +29,20 @@ static inline void fwh_lines(const ff_dir_t *d, unsigned left, int score, unsign
     switch (d->state) {
     case FF_DIR_PRE:
         snprintf(top, top_size, "GET READY");
-        snprintf(bottom, bottom_size, "WAVE 1 IN %d", (int)(d->pre_left + 0.99f));
+        snprintf(bottom, bottom_size, LB("WAVE 1 IN %d"), (int)(d->pre_left + 0.99f));
         break;
     case FF_DIR_BREAK:
-        snprintf(top, top_size, "WAVE %d CLEARED", d->wave);
-        snprintf(bottom, bottom_size, "NEXT WAVE IN %d    SCORE %d", (int)(d->break_left + 0.99f), score);
+        snprintf(top, top_size, LB("WAVE %d CLEARED"), d->wave);
+        snprintf(bottom, bottom_size, LB("NEXT WAVE IN %d    SCORE %d"), (int)(d->break_left + 0.99f), score);
         break;
     case FF_DIR_VICTORY:
         snprintf(top, top_size, "VICTORY");
-        snprintf(bottom, bottom_size, "SCORE %d    KILLS %u", score, kills);
+        snprintf(bottom, bottom_size, LB("SCORE %d    KILLS %u"), score, kills);
         break;
     default:   /* FF_DIR_WAVE and FF_DIR_FINISH: the fight */
-        if (d->endless) snprintf(top, top_size, "WAVE %d  ENDLESS", d->wave);
-        else snprintf(top, top_size, "WAVE %d OF %d%s", d->wave, FF_WAVES, ff_dir_is_mayhem(d) ? "  MAYHEM" : "");
-        snprintf(bottom, bottom_size, "ENEMIES LEFT %u    SCORE %d    KILLS %u", left, score, kills);
+        if (d->endless) snprintf(top, top_size, LB("WAVE %d  ENDLESS"), d->wave);
+        else snprintf(top, top_size, LB("WAVE %d OF %d%s"), d->wave, FF_WAVES, ff_dir_is_mayhem(d) ? LB("  MAYHEM") : "");
+        snprintf(bottom, bottom_size, LB("ENEMIES LEFT %u    SCORE %d    KILLS %u"), left, score, kills);
         break;
     }
 }

@@ -62,6 +62,10 @@ class Hooks(unittest.TestCase):
             for code, lang in (("pt", "pt-br"), ("ru", "ru")):
                 src = json.loads((ROOT / "src" / f"lang_{code}.json").read_text(encoding="utf-8"))
                 self.assertEqual((disc / f"lang_{code}.bin").read_bytes(), ls.bake(ls.load(), src, lang))
+                for blob, name in (("H", "hud"), ("F", "ff"), ("O", "op")):   # D2: the level's tables; none while the translation has no row of one
+                    want = ls.bake(ls.load(), src, lang, blob)
+                    path = disc / f"lang_{code}_{name}.bin"
+                    self.assertEqual(path.read_bytes() if path.exists() else b"", want)
 
     def test_a_committed_translation_wins(self):
         with tempfile.TemporaryDirectory() as tmp:

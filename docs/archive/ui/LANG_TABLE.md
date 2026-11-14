@@ -66,6 +66,40 @@ byte for byte the old one; no PT text, no menu row, no HUD font change yet.
   S adds menu code.
 - Cost (sh-elf-gcc -O2 vs D1): campaign +0.9 KB (menu_draw +448, menu +216, lang +173, settings +92), MP +0.7 KB; VRAM / AICA 0; per frame 0.
 
+## D2: a table per use (Lead 2026-11-13)
+
+Four tables a language, each its own file and its own 65,536 B cap; English has none (0 resident, the literals stay).
+
+| table | holds | file | in memory | English keys / bytes |
+|---|---|---|---|---|
+| M | menu and pause pages (menu.c, menu_draw.c, menu_widgets.c; controls.c and map.c names too) | `lang_<code>.bin` | only while a page is up | 1,381 / 33,787 B |
+| H | HUD, prompts, control names, level toasts, map names (hud_game.c, controls.c, controls_ui.h, map.c, musicstream.c, credits headers, level.c sites) | `lang_<code>_hud.bin` | with the level | 217 / 2,782 B |
+| T | the map's tag text (hmt, ustr) | `<map>/lang_<code>.bin` | with the level | not yet (the tags tool) |
+| F | FIREFIGHT (firefight*.h, ff_*.h, level.c LB sites) | `lang_<code>_ff.bin` | a FIREFIGHT level only | 1,274 / 26,677 B |
+| O | OUTPOST (outpost_*.h / .c, level.c LB sites) | `lang_<code>_op.bin` | OUTPOST only | 792 / 30,818 B |
+
+- B split in two: OUTPOST and FIREFIGHT as one table were 56,043 B English, a translation (x1.15) past the cap; one mode at a time, one file read.
+- Sites: hud.c's text sink and both width calls look up `LH(text)` (H, T, F / O: the HUD font's letters, never M's). A format of a level file goes
+  through the table before the numbers: `LH` / `LB` / `LA` (LA every table loaded: controls.c's names show in the menu and the HUD). A whole text
+  that was the format (`snprintf(b, n, "TEXT")`) is `snprintf(b, n, "%s", LB("TEXT"))`: a translation is never read as a format.
+- `lang_level_find` / `lang_any_find` (lang.c) are declared weak in lang.h, no data in the header: a host test without lang.c reads English; mingw
+  names an object's weak aliases after its first global, so a header global broke the link (`.weak.ffa_slot_id.lang_level_hook` twice) and a COFF weak
+  definition in several objects read a wrong address at -O2.
+- level.c: `lang_level_open(map_root(), mode)` after the load beside the subtitles, before the HEAP row (each table keeps 2,048 KB free or is not
+  read: English, one line a level); `lang_level_close()` in unload_assets. Off until step 2 (`LANG_LEVEL_GLYPHS { 0, 0, 0 }`: the HUD atlas is ASCII
+  and the n tilde only): nothing is read in a level yet. MP: never.
+- OUTPOST draws on menu pages (main.c, menu.c, menu_draw.c), not in a level: O goes with the menu table's lifecycle (open with the OUTPOST pages,
+  free on exit), still to wire.
+- The list (tools/lang_strings.py): `blob` per row (M if absent); whole files (`BLOB_FILES`, `BLOB_GLOBS`, minus `BLOB_SKIP` names / callsigns);
+  level.c only at `LH` / `LB` sites and lines marked `/* LANG H */` / `/* LANG B */`; credits only the `H()` headers; `/* LANG DEV BEGIN */` ..
+  `/* LANG DEV END */` regions (DEBUG, COMPARE, TOOLS, SH4DER / LENS, START POINT, VMU dev screens, the test-image rows) are in no table;
+  not text in a level table: a path, a file name, a tag identifier, an alphabet. A header's text macro joins a run in any file ("by John"
+  MW_HARD_SPACE_S "Brooks." is one key; was two fragments that never matched); a literal after another macro is a tag path's piece. `restore`
+  drops the marks, the wrappers and the `"%s", LB(...)` form: the English view of every hooked file is the tip's but for the open / close lines.
+- The translator's order: M and H first, F and O last; the rows still to do per table: `python tools/lang_strings.py blobs` and the rows absent
+  from `src/lang_<code>.json` (2026-11-13: PT and RU M 107, H 85, F 1,221, O 647, by first table). The dev / fragment rows left both tables
+  (169, plus the two shadow-note fragments joined).
+
 ## Tests (tests/test_lang.py)
 
 - json = sources; every key a literal (or run, or `lang_trc` site) of each file it names; no two keys share a hash; bake refusals; the code page

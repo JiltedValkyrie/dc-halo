@@ -56,10 +56,13 @@ class TableTests(unittest.TestCase):
         self.assertEqual(ls.JSON.read_text(encoding="utf-8"), ls.dump(ls.extract(old=ls.load())), "python tools/lang_strings.py extract")
 
     def test_every_key_is_a_literal_of_its_files(self):
-        src = {f: (ROOT / f).read_text(encoding="utf-8") for f in ls.FILES}
-        found = {f: {t for _, _, _, t, _ in ls.literals(src[f])} for f in ls.FILES}
-        sites = {f: {(ls.text_of(m.group(2)), ls.text_of(m.group(1))) for m in ls.CTX_SITE.finditer(src[f])} for f in ls.FILES}   # lang_trc: text, ctx
-        for r in ls.load():
+        rows = ls.load()
+        files = sorted({f for r in rows for f in r["files"]})
+        self.assertLessEqual(set(files), set(ls.blob_files()))
+        src = {f: (ROOT / f).read_text(encoding="utf-8") for f in files}
+        found = {f: {t for _, _, _, t, _ in ls.literals(src[f])} for f in files}
+        sites = {f: {(ls.text_of(m.group(2)), ls.text_of(m.group(1))) for m in ls.CTX_SITE.finditer(src[f])} for f in files}   # lang_trc: text, ctx
+        for r in rows:
             self.assertTrue(r["files"], r["text"])
             for f in r["files"]:
                 self.assertTrue(r["text"] in found[f] or (r["text"], r.get("ctx")) in sites[f], f"{f} no longer holds {r['text']!r}")
@@ -115,23 +118,63 @@ class TableTests(unittest.TestCase):
         self.assertIn(("READ", None), rows)   # ... and the A hint, one English text
         self.assertEqual(ls.restore_text('x = y ? lang_trc("state", "READ") : "NEW";\n'), 'x = y ? "READ" : "NEW";\n')
 
-    def test_russian_text(self):   # H3: src/lang_ru.json is Gouache's translation of every key, CP1251, under the cap, formats kept
+    def test_russian_text(self):   # H3: src/lang_ru.json is Gouache's translation, CP1251, each table under the cap, formats kept
         ru = json.loads((ROOT / "src/lang_ru.json").read_text(encoding="utf-8"))
         rows = ls.load()
-        self.assertEqual({(r["text"], r.get("ctx")) for r in ru["strings"]}, {(r["text"], r.get("ctx")) for r in rows})
-        data = ls.bake(rows, ru, "ru")
-        self.assertLessEqual(len(data), 12 + 8 * len(rows) + 0x10000)
+        self.assertLessEqual({(r["text"], r.get("ctx")) for r in ru["strings"]}, {(r["text"], r.get("ctx")) for r in rows})   # D2: H, F, O rows come later
+        for blob in ls.BLOB_ORDER:
+            data = ls.bake(rows, ru, "ru", blob)
+            self.assertLessEqual(len(data), 12 + 8 * len(rows) + 0x10000)
 
     def test_portuguese_text(self):   # the translator's PT-BR (2026-11-13): every key, Latin-1 (the Latin Saira pak, no font of its own), under the cap, formats kept
         pt = json.loads((ROOT / "src/lang_pt.json").read_text(encoding="utf-8"))
         rows = ls.load()
         self.assertEqual(pt["lang"], "pt-br")
-        self.assertEqual({(r["text"], r.get("ctx")) for r in pt["strings"]}, {(r["text"], r.get("ctx")) for r in rows})
-        data = ls.bake(rows, pt)   # the file's "lang": Latin-1; refuses a letter outside it, a format whose conversions differ
-        self.assertLessEqual(len(data), 12 + 8 * len(rows) + ls.BLOB_MAX)
-        tr = {r["text"]: r["tr"] for r in pt["strings"] if not r.get("ctx")}
-        for dev in ("BOULDER HULLS", "WATER DEPTH TEST", "TELEPORT TO CLUSTER"):   # dev-image rows read English (Lead's D2 rule)
-            self.assertEqual(tr[dev], dev)
+        self.assertLessEqual({(r["text"], r.get("ctx")) for r in pt["strings"]}, {(r["text"], r.get("ctx")) for r in rows})   # D2: H, F, O rows come later
+        for blob in ls.BLOB_ORDER:
+            data = ls.bake(rows, pt, blob=blob)   # the file's "lang": Latin-1; refuses a letter outside it, a format whose conversions differ
+            self.assertLessEqual(len(data), 12 + 8 * len(rows) + ls.BLOB_MAX)
+
+    def test_dev_rows_are_not_in_the_list(self):   # D2 (Lead): the dev-image rows (LANG DEV regions) read English and are in no table
+        texts = {r["text"] for r in ls.load()}
+        for dev in ("BOULDER HULLS", "WATER DEPTH TEST", "TELEPORT TO CLUSTER", "SH4DER", "TRIS / VERTS", "START POINT", "DEBUG INFO", "GODMODE"):
+            self.assertNotIn(dev, texts)
+        for frag in ("ata", "but", "_shielded", "_defensive"):   # a piece of a run or of a tag path (FF_SE "_defensive") is no key
+            self.assertNotIn(frag, texts)
+        self.assertIn("Body-shaped blue-grey shadows. Next load. Used with permission by John\x1fBrooks.", texts)   # a header's macro joins the run
+
+    def test_blobs(self):   # D2: M the menu, H the HUD (with the level), F FIREFIGHT, O OUTPOST (each only in its mode); the cap is per table
+        rows = ls.load()
+        of = lambda f: {b for r in rows if r["files"] == [f] for b in ls.blob_of(r)}   # a text of that file alone (a shared one is in each file's tables)
+        self.assertEqual(of("src/menu_draw.c"), {"M"})
+        self.assertEqual(of("src/hud_game.c"), {"H"})
+        self.assertEqual(of("src/firefight_wavehud.h"), {"F"})
+        self.assertEqual(of("src/outpost_talk.c"), {"O"})
+        self.assertLessEqual({"M", "H"}, of("src/controls.c"))
+        by = {r["text"]: ls.blob_of(r) for r in rows}
+        self.assertEqual(by["SKULL FOUND"], "H")   # level.c: LH / a /* LANG H */ line
+        self.assertEqual(by["WAVE %d OF %d%s"], "F")
+        for r in rows:
+            if ls.blob_of(r) != "M":
+                self.assertIsNone(ls.NOT_TEXT.search(r["text"]), r["text"])   # no path, file name, tag identifier
+        for blob, (keys, size) in ls.blob_sizes(rows).items():
+            self.assertLessEqual(size * 4 // 3, ls.BLOB_MAX, f"{blob}: {size} B English leaves no room for a longer translation")
+
+    def test_restore_drops_the_markers(self):
+        for f in ("src/menu_draw.c", "src/menu.c", "src/level.c", "src/hud_game.c"):
+            text = ls.restore(ROOT / f, True)
+            self.assertNotIn("LANG DEV", text, f)
+            self.assertIsNone(re.search(r"/\*\s*LANG [HB]\s*\*/", text), f)
+            self.assertIsNone(re.search(r"\bL[HBA]\(", text), f)
+
+    def test_level_tables_off_until_the_hud_draws_the_letters(self):   # D2 step 2 (the HUD accent atlas) turns a language on; until then nothing is read in a level
+        lang = (ROOT / "src/lang.c").read_text(encoding="utf-8")
+        self.assertIn("#define LANG_LEVEL_GLYPHS { 0, 0, 0 }", lang)
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        a, b = level.index("    subtitles_level_open();   /* F-SUBTITLES: before the HEAP row"), level.index("struct mallinfo mi=mallinfo();", level.index("    subtitles_level_open();   /* F-SUBTITLES: before the HEAP row"))
+        self.assertIn("lang_level_open(map_root(), firefight_mode ? LANG_MODE_FIREFIGHT : LANG_MODE_CAMPAIGN)", level[a:b])
+        u = level.index("static void unload_assets(void) {")
+        self.assertIn("lang_level_close();", level[u:level.index("\n}\n", u)])
 
     def test_language_names(self):   # each in itself, in the codes of the pak in use (convert_fonts LATIN_NAME_GLYPHS / RU_NAME_GLYPHS)
         sys.path.insert(0, str(ROOT / "tools/assets"))
@@ -200,16 +243,20 @@ class HostTests(unittest.TestCase):
     def test_lookup(self):
         cc = compiler()
         rows = [{"text": "BACK", "files": []}, {"text": "BACK", "ctx": "verb", "files": []}, {"text": "< %s >", "files": [], "fmt": True},
-                {"text": "30 CAP", "files": []}, {"text": "%u KILLS", "files": [], "fmt": True}]
+                {"text": "30 CAP", "files": []}, {"text": "%u KILLS", "files": [], "fmt": True},
+                {"text": "WAVE %d", "files": [], "fmt": True, "blob": "HF"}, {"text": "JUMP", "files": [], "blob": "MH"}]
         tr = {"strings": [{"text": "BACK", "tr": "VOLTAR"}, {"text": "BACK", "ctx": "verb", "tr": "RECUAR"}, {"text": "< %s >", "tr": "<< %s >>"},
-                          {"text": "30 CAP", "tr": "LIMITE 30"}, {"text": "%u KILLS", "tr": "%u ABATES"}]}
+                          {"text": "30 CAP", "tr": "LIMITE 30"}, {"text": "%u KILLS", "tr": "%u ABATES"},
+                          {"text": "WAVE %d", "tr": "ONDA %d"}, {"text": "JUMP", "tr": "PULAR"}]}
         with tempfile.TemporaryDirectory() as d:
             table = Path(d) / "pt.lang"
             table.write_bytes(ls.bake(rows, tr))
+            hud = Path(d) / "pt_hud.lang"
+            hud.write_bytes(ls.bake(rows, tr, blob="H"))   # D2: WAVE %d and JUMP only
             exe = Path(d) / "lang_test.exe"
             subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/lang_test.c"), str(ROOT / "src/lang.c"),
                             "-o", str(exe)], check=True, env=env_of(cc))
-            run = subprocess.run([str(exe), str(table)], capture_output=True, text=True, env=env_of(cc))
+            run = subprocess.run([str(exe), str(table), str(hud)], capture_output=True, text=True, env=env_of(cc))
             self.assertEqual(run.returncode, 0, run.stdout)
             self.assertIn("lang_test: ok", run.stdout)
 

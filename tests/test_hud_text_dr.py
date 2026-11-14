@@ -18,7 +18,8 @@ HUD = (ROOT / "src/hud.c").read_text()
 def text_draw_source():
     start = HUD.index("static void text_draw(int small,")
     ghost = HUD.index("static unsigned ghost_char(unsigned c)")   # #159: text_draw's hidden-chevron helper comes with it
-    return "#define FONT_GHOST_LT '\\x01'\n#define FONT_GHOST_GT '\\x02'\n" + HUD[ghost:HUD.index("\n", ghost) + 1] + HUD[start:HUD.index("\n}\n", start) + 3]
+    body = HUD[start:HUD.index("\n}\n", start) + 3].replace("    text=LH(text);   /* D2: the level's language (English: the hook is NULL, the text itself) */\n", "")   # D2: LH, English the text itself
+    return "#define FONT_GHOST_LT '\\x01'\n#define FONT_GHOST_GT '\\x02'\n" + HUD[ghost:HUD.index("\n", ghost) + 1] + body
 
 
 OLD = r'''

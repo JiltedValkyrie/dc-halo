@@ -1,4 +1,5 @@
 /* lang.h: the language in use and its baked table (tools/lang_strings.py bake). English needs neither: the hook stays NULL. */
+#define LANG_C   /* lang.h: this file defines lang_level_find / lang_any_find */
 #include "lang.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -53,9 +54,14 @@ int lang_snprintf(char *buf, size_t n, const char *fmt, ...) {
     return total;
 }
 
-static const lang_key_t *lang_keys;
-static const char *lang_blob, *lang_blob_end;
-static uint32_t lang_count;
+typedef struct {
+    const lang_key_t *keys;
+    const char *blob, *blob_end;
+    uint32_t count;
+    void *owned;   /* read from the disc (freed on close); a caller's table (the host tests) is not */
+    size_t owned_size;
+} lang_slot_t;
+static lang_slot_t lang_slots[LANG_BLOBS];
 static int lang_now = LANG_EN;
 unsigned lang_offered = 1u << LANG_EN;
 uint8_t lang_subtitle_data;
@@ -84,39 +90,77 @@ uint32_t lang_hash(const char *ctx, const char *en) {
     return h;
 }
 
-static const char *lang_find(const char *ctx, const char *en) {
-    if (!en[0] || (en >= lang_blob && en < lang_blob_end)) return en;   /* empty, or already this language's text */
-    const uint32_t h = lang_hash(ctx, en);
-    uint32_t lo = 0, hi = lang_count;
-    while (lo < hi) {
-        const uint32_t mid = (lo + hi) >> 1;
-        if (lang_keys[mid].hash < h) lo = mid + 1; else hi = mid;
-    }
-    return lo < lang_count && lang_keys[lo].hash == h ? lang_blob + lang_keys[lo].off : en;
-}
-
-int lang_use(const void *table, size_t size) {
-    const uint32_t *w = table;
-    lang_hook = NULL;
-    lang_keys = NULL;
-    if (!table || size < 12 || w[0] != LANG_MAGIC) return -1;
-    const uint32_t count = w[1], blob = w[2];
-    if ((size_t)12 + (size_t)count * sizeof(lang_key_t) + blob != size || !blob || blob > 0x10000u || ((const char *)table)[size - 1]) return -1;
-    const lang_key_t *keys = (const lang_key_t *)(w + 3);
-    for (uint32_t i = 0; i < count; i++)
-        if (keys[i].off >= blob || (i && keys[i].hash <= keys[i - 1].hash)) return -1;   /* in the blob; sorted, no two alike (the bake refuses a collision) */
-    lang_keys = keys;
-    lang_count = count;
-    lang_blob = (const char *)(keys + count);
-    lang_blob_end = lang_blob + blob;
-    lang_hook = lang_find;
+static int lang_in_any(const char *s) {   /* already a table's text (a translated piece passed on): never looked up again */
+    for (int b = 0; b < LANG_BLOBS; b++)
+        if (lang_slots[b].keys && s >= lang_slots[b].blob && s < lang_slots[b].blob_end) return 1;
     return 0;
 }
 
+static const char *slot_find(const lang_slot_t *t, uint32_t h) {
+    uint32_t lo = 0, hi = t->count;
+    while (lo < hi) {
+        const uint32_t mid = (lo + hi) >> 1;
+        if (t->keys[mid].hash < h) lo = mid + 1; else hi = mid;
+    }
+    return lo < t->count && t->keys[lo].hash == h ? t->blob + t->keys[lo].off : NULL;
+}
+
+static const char *find_in(int first, const char *ctx, const char *en) {
+    if (!en[0] || lang_in_any(en)) return en;   /* empty, or already this language's text */
+    const uint32_t h = lang_hash(ctx, en);
+    for (int b = first; b < LANG_BLOBS; b++) {
+        const char *t = lang_slots[b].keys ? slot_find(&lang_slots[b], h) : NULL;
+        if (t) return t;
+    }
+    return en;
+}
+static const char *lang_find(const char *ctx, const char *en) { return find_in(LANG_BLOB_M, ctx, en); }   /* the menu sinks: every table */
+static uint8_t lang_level_on, lang_any_on;   /* a level table / any table in memory */
+const char *lang_level_find(const char *en) { return lang_level_on ? find_in(LANG_BLOB_H, NULL, en) : en; }   /* the HUD: H, T, B (the HUD font's letters) */
+const char *lang_any_find(const char *en) { return lang_any_on ? find_in(LANG_BLOB_M, NULL, en) : en; }
+
+static void lang_hooks(void) {
+    int any = 0, level = 0;
+    for (int b = 0; b < LANG_BLOBS; b++) {
+        any |= lang_slots[b].keys != NULL;
+        level |= b != LANG_BLOB_M && lang_slots[b].keys != NULL;
+    }
+    lang_hook = any ? lang_find : NULL;
+    lang_level_on = (uint8_t)level;
+    lang_any_on = (uint8_t)any;
+}
+
+int lang_use_blob(int blob, const void *table, size_t size) {
+    const uint32_t *w = table;
+    if (blob < 0 || blob >= LANG_BLOBS) return -1;
+    lang_slot_t *t = &lang_slots[blob];
+    t->keys = NULL;
+    lang_hooks();
+    if (!table || size < 12 || w[0] != LANG_MAGIC) return -1;
+    const uint32_t count = w[1], bytes = w[2];
+    if ((size_t)12 + (size_t)count * sizeof(lang_key_t) + bytes != size || !bytes || bytes > 0x10000u || ((const char *)table)[size - 1]) return -1;
+    const lang_key_t *keys = (const lang_key_t *)(w + 3);
+    for (uint32_t i = 0; i < count; i++)
+        if (keys[i].off >= bytes || (i && keys[i].hash <= keys[i - 1].hash)) return -1;   /* in the blob; sorted, no two alike (the bake refuses a collision) */
+    t->keys = keys;
+    t->count = count;
+    t->blob = (const char *)(keys + count);
+    t->blob_end = t->blob + bytes;
+    lang_hooks();
+    return 0;
+}
+
+int lang_use(const void *table, size_t size) { return lang_use_blob(LANG_BLOB_M, table, size); }
+
 /* The disc side (H3). Codes in lang_t order; English has no file. */
 static const char *const lang_files[LANG_COUNT] = { NULL, "/cd/lang_pt.bin", "/cd/lang_ru.bin" };
-static void *lang_owned;   /* the table lang_table_open read; lang_use may also point at a caller's (the host tests) */
-static size_t lang_owned_size;
+static const char *const lang_codes[LANG_COUNT] = { "en", "pt", "ru" };   /* the file names' code: lang_<code>_hud.bin, <map>/lang_<code>.bin, lang_<code>_ff.bin / _op.bin */
+/* D2: a language whose letters the HUD font (hud.c, ASCII + n tilde) draws: only then the level reads H, T, B. None yet: PT-BR's accents come with the
+ * accent atlas (step 2), Russian with its own HUD path. */
+#ifndef LANG_LEVEL_GLYPHS
+#define LANG_LEVEL_GLYPHS { 0, 0, 0 }
+#endif
+static const uint8_t lang_level_glyphs[LANG_COUNT] = LANG_LEVEL_GLYPHS;
 static uint8_t lang_refused;   /* lang_table_open failed: not asked again until a close or a lang_set (one serial line per open) */
 #define LANG_RAM_FLOOR (2048u * 1024u)   /* the gameplay rule: a map keeps 2 MB free; a table never takes it below (as menu_sink_hud.c DOSSIER_RAM_FLOOR) */
 
@@ -149,48 +193,83 @@ void lang_probe(void) {
     lang_subtitle_data = (uint8_t)(lang_on_disc("/cd/a10/subtitles_en.bin") || lang_on_disc("/cd/a10/subtitles_pt_br.bin") || lang_on_disc("/cd/a10/subtitles_ru.bin"));
 }
 
+static void slot_close(int blob) {
+    lang_slot_t *t = &lang_slots[blob];
+    free(t->owned);
+    memset(t, 0, sizeof *t);
+    lang_hooks();
+}
+
 void lang_table_close(void) {
-    lang_hook = NULL;
-    lang_keys = NULL;
-    free(lang_owned);
-    lang_owned = NULL;
-    lang_owned_size = 0;
+    slot_close(LANG_BLOB_M);
     lang_refused = 0;
 }
 
 size_t lang_table_release(void) {
-    const size_t bytes = lang_owned_size;
+    const size_t bytes = lang_slots[LANG_BLOB_M].owned_size;
     lang_table_close();
     return bytes;
 }
 
-int lang_table_open(void) {
-    if (lang_now == LANG_EN) return 0;
-    if (lang_owned) return 0;
-    if (lang_refused) return -1;
-    const char *path = lang_files[lang_now];
+/* One table from the disc into its slot, past the 2 MB floor. 0 read; 1 not on the disc (silent: a language may have no H / T / B); -1 refused (*why). */
+static int slot_read(int blob, const char *path, const char **why) {
     FILE *f = fopen(path, "rb");
     long size = -1;
-    const char *why = "missing";
     void *data = NULL;
-    if (f && !fseek(f, 0, SEEK_END)) size = ftell(f);
-    if (f && size > 12 && size <= 12 + 8 * 0x2000 + 0x10000) {   /* a table: header, keys, at most a 64 KB blob */
-        why = "RAM short";
+    *why = "missing";
+    if (!f) return 1;
+    if (!fseek(f, 0, SEEK_END)) size = ftell(f);
+    if (size > 12 && size <= 12 + 8 * 0x2000 + 0x10000) {   /* a table: header, keys, at most a 64 KB blob */
+        *why = "RAM short";
         if (lang_free_ram() >= (size_t)size + LANG_RAM_FLOOR && !fseek(f, 0, SEEK_SET) && (data = malloc((size_t)size))) {
-            why = "bad table";
-            if (fread(data, 1, (size_t)size, f) != (size_t)size || lang_use(data, (size_t)size)) { free(data); data = NULL; }
+            *why = "bad table";
+            if (fread(data, 1, (size_t)size, f) != (size_t)size || lang_use_blob(blob, data, (size_t)size)) { free(data); data = NULL; }
         }
     }
-    if (f) fclose(f);
-    if (!data) {
-        lang_hook = NULL;
+    fclose(f);
+    if (!data) return -1;
+    lang_slots[blob].owned = data;
+    lang_slots[blob].owned_size = (size_t)size;
+    return 0;
+}
+
+int lang_table_open(void) {
+    if (lang_now == LANG_EN) return 0;
+    if (lang_slots[LANG_BLOB_M].owned) return 0;
+    if (lang_refused) return -1;
+    const char *path = lang_files[lang_now], *why;
+    if (slot_read(LANG_BLOB_M, path, &why)) {
         lang_refused = 1;
         printf("LANG: %s not loaded (%s, RAM %lu KB free): English text\n", path + 4, why, (unsigned long)(lang_free_ram() / 1024));
         return -1;
     }
-    lang_owned = data;
-    lang_owned_size = (size_t)size;
     return 0;
+}
+
+int lang_level_open(const char *map_dir, int mode) {
+    lang_level_close();
+    if (lang_now == LANG_EN || !lang_level_glyphs[lang_now]) return 0;
+    char path[3][64];
+    snprintf(path[0], sizeof path[0], "/cd/lang_%s_hud.bin", lang_codes[lang_now]);
+    snprintf(path[1], sizeof path[1], "%s/lang_%s.bin", map_dir ? map_dir : "/cd", lang_codes[lang_now]);
+    snprintf(path[2], sizeof path[2], "/cd/lang_%s_%s.bin", lang_codes[lang_now], mode == LANG_MODE_OUTPOST ? "op" : "ff");
+    const int blob[3] = { LANG_BLOB_H, LANG_BLOB_T, LANG_BLOB_B };
+    int read = 0;
+    for (int i = 0; i < (mode == LANG_MODE_FIREFIGHT || mode == LANG_MODE_OUTPOST ? 3 : 2); i++) {
+        const char *why;
+        const int r = slot_read(blob[i], path[i], &why);
+        if (r < 0) {   /* one line a level: the first refusal stops the rest (English text, never a crash) */
+            printf("LANG: %s not loaded (%s, RAM %lu KB free): English text this level\n", path[i], why, (unsigned long)(lang_free_ram() / 1024));
+            lang_level_close();
+            return 0;
+        }
+        read += r == 0;
+    }
+    return read;
+}
+
+void lang_level_close(void) {
+    for (int b = LANG_BLOB_H; b < LANG_BLOBS; b++) slot_close(b);
 }
 
 const char *lang_dossier_pak(void) { return lang_now == LANG_RU ? "/cd/dossier_fonts_ru.pak" : "/cd/dossier_fonts.pak"; }
@@ -198,7 +277,7 @@ const char *lang_dossier_pak(void) { return lang_now == LANG_RU ? "/cd/dossier_f
 void lang_set(int lang) {
     const int was = lang_now;
     lang_now = lang_included(lang) && lang != LANG_EN && (lang_offered >> lang & 1u) ? lang : LANG_EN;   /* a code with no table on the disc reads English */
-    if (lang_now != was || lang_now == LANG_EN) lang_table_close();
+    if (lang_now != was || lang_now == LANG_EN) { lang_table_close(); lang_level_close(); }
     lang_table_open();   /* English: nothing */
 }
 

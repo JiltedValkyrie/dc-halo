@@ -16,7 +16,7 @@ MAIN = (SRC / "main.c").read_text(encoding="utf-8", errors="replace")
 SINK = (SRC / "menu_sink_frame.c").read_text(encoding="utf-8", errors="replace")
 HUD = (SRC / "menu_sink_hud.c").read_text(encoding="utf-8", errors="replace")
 DOSSIER_PAK_BYTES = 42452   # H2 Latin-1 (was 23,482 with ASCII + two accents) + H3 the Russian name's six letters: RAM only while a pause page is open
-DOSSIER_RU_PAK_BYTES = 39150   # H3: ASCII + the Cyrillic and marks src/lang_ru.json uses + the Ê of PORTUGUÊS
+DOSSIER_RU_PAK_BYTES = 39120   # H3: ASCII + the Cyrillic and marks src/lang_ru.json uses + the Ê of PORTUGUÊS (D2: 39,150 before the dev rows left the table)
 LEVEL = (SRC / "level.c").read_text(encoding="utf-8", errors="replace")
 WIDGETS = (SRC / "menu_widgets.c").read_text(encoding="utf-8", errors="replace")
 
@@ -89,7 +89,7 @@ class Pak(unittest.TestCase):
             while th < h:
                 th *= 2
             vram += w * th // 2
-            for b in set(text.encode("cp1251")) | set(range(32, 127)) | {0x80}:
+            for b in set(text.replace("\x1f", " ").encode("cp1251")) | set(range(32, 127)) | {0x80}:   # MW_HARD_SPACE draws as a space
                 self.assertNotEqual(mapping[b], 0xFFFF, f"{size} px byte {b:#x}")
 
             def height(code):

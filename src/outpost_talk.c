@@ -5,6 +5,7 @@
 #include "outpost_talk.h"
 #include "outpost_team.h"
 #include "outpost_files.h"
+#include "lang.h"
 
 static void *talk_data;
 static oct_img_t talk_img;
@@ -73,7 +74,7 @@ static void reply(menu_t *m, int topic, int other, int interest, int arena, cons
         if (after > before) m->op.bot[m->talk_id].affinity = (uint8_t)after;
         talk_mem.affinity[m->talk_id] = m->op.bot[m->talk_id].affinity;
         if (oaf_tier_up(before, after) >= 0) {
-            snprintf(ask, sizeof(ask), "%s IS NOW %s", opr_rows[m->talk_id].callsign, oaf_tier_name[oaf_tier(after)]);
+            snprintf(ask, sizeof(ask), LB("%s IS NOW %s"), opr_rows[m->talk_id].callsign, LB(oaf_tier_name[oaf_tier(after)]));
             log_push(m, 2, ask);
         }
     }

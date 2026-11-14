@@ -70,6 +70,28 @@ int main(int argc, char **argv) {
     lang_set(LANG_RU);                                      /* not offered: English */
     CHECK(lang_get() == LANG_EN && !strcmp(lang_dossier_pak(), "/cd/dossier_fonts.pak"));
     CHECK(lang_get() == LANG_EN && lang_hook == NULL && lang_tr(back) == back);
+
+    /* D2: the level's tables. M alone: the HUD hook off (LH is English), LA reads M; H in: LH and LA read it, M still the menu's; H out: the hook off */
+    static uint32_t hud[1024];
+    f = argc > 2 ? fopen(argv[2], "rb") : NULL;
+    const size_t hud_size = f ? fread(hud, 1, sizeof hud, f) : 0;
+    if (f) fclose(f);
+    CHECK(hud_size > 12);
+    const char *jump = "JUMP", *wave = "WAVE %d";
+    CHECK(lang_use(table, size) == 0);
+    CHECK(LH(jump) == jump && LB(wave) == wave && !strcmp(LA(back), "VOLTAR"));
+    CHECK(lang_use_blob(LANG_BLOB_H, hud, hud_size) == 0);
+    CHECK(!strcmp(LH(jump), "PULAR") && !strcmp(LB(wave), "ONDA %d") && !strcmp(LA(jump), "PULAR"));
+    CHECK(LH(back) == back && !strcmp(lang_tr(back), "VOLTAR"));   /* the HUD hook never reads the menu's table */
+    snprintf(buf, sizeof buf, LB(wave), 3);
+    CHECK(!strcmp(buf, "ONDA 3"));
+    CHECK(LH(NULL) == NULL && LA(NULL) == NULL);
+    CHECK(lang_use_blob(LANG_BLOB_H, NULL, 0) == -1 && LH(jump) == jump);
+    CHECK(lang_use_blob(LANG_BLOBS, hud, hud_size) == -1);
+    lang_level_close();
+    lang_table_close();
+    CHECK(lang_hook == NULL && LA(back) == back && LH(jump) == jump);
+    CHECK(lang_level_open("/cd/a10", LANG_MODE_FIREFIGHT) == 0 && LH(jump) == jump);   /* English (and no HUD letters yet): nothing read */
     printf("lang_test: %s\n", bad ? "FAILED" : "ok");
     return bad;
 }

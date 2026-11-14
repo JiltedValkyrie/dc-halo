@@ -99,9 +99,9 @@ void vmu_screens_defaults(int screens[VMU_SLOTS]) { memcpy(screens, vmu_defaults
 
 const char *vmu_screen_name(int screen) {
 #if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
-    static const char *const names[VMU_SCREEN_COUNT] = { "FPS COUNTER", "HALO LOGO", "TRIS / VERTS", "POSITION", "FRAME TIME", "CORTANA", "LOADOUT", "LEADERBOARD" };
+    static const char *const names[VMU_SCREEN_COUNT] = { "FPS COUNTER", "HALO LOGO", /* LANG DEV BEGIN */ "TRIS / VERTS", "POSITION", "FRAME TIME", /* LANG DEV END */ "CORTANA", "LOADOUT", "LEADERBOARD" };
 #else
-    static const char *const names[VMU_SCREEN_COUNT] = { "FPS COUNTER", "HALO LOGO", "TRIS / VERTS", "POSITION", "FRAME TIME", "CORTANA", "LOADOUT" };
+    static const char *const names[VMU_SCREEN_COUNT] = { "FPS COUNTER", "HALO LOGO", /* LANG DEV BEGIN */ "TRIS / VERTS", "POSITION", "FRAME TIME", /* LANG DEV END */ "CORTANA", "LOADOUT" };
 #endif
     return screen >= 0 && screen < VMU_SCREEN_COUNT ? names[screen] : "?";
 }

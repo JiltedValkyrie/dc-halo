@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "firefight_record.h"
+#include "lang.h"
 #include "firefight_waves.h"
 #include "menu_widgets.h"
 #include "firefight_chat.h"   /* the live chat log box: ffc_log_count / ffc_log_get, the speakers' names and colours */
@@ -163,10 +164,10 @@ static inline void ffrep_draw_full(const mw_sink_t *s, const ffrep_t *r, const c
     s->rect(s->user, FFREP_X, 128, 64, 3, MW_ACCENT);
     char players[8];
     ffr_players_text(players, sizeof(players), r->humans ? r->humans : 1u, r->bots);
-    snprintf(line, sizeof(line), "RUN SUMMARY    %s    %s    %s    %s", arena_name, side_name, players, victory ? "VICTORY" : "GAME OVER");
+    snprintf(line, sizeof(line), LB("RUN SUMMARY    %s    %s    %s    %s"), LB(arena_name), LB(side_name), players, LB(victory ? "VICTORY" : "GAME OVER"));
     mw_text_fit(s, MW_FONT_SMALL, FFREP_X, 152, line, MW_BODY, FFREP_R - FFREP_X, 100, 70, 0);
     if (r->rank >= 0) {
-        snprintf(line, sizeof(line), "NEW HIGH SCORE  #%d", r->rank + 1);
+        snprintf(line, sizeof(line), LB("NEW HIGH SCORE  #%d"), r->rank + 1);
         mw_text_fit(s, MW_FONT_SMALL, FFREP_R, 118, line, MW_WARN, 240, 100, 70, 1);
     }
     const int lx = FFREP_X, w = FFREP_LEFT_W;

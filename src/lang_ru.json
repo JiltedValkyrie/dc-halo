@@ -13,10 +13,6 @@
    "tr": " (все 10 отбиты)"
   },
   {
-   "text": " EMPTY",
-   "tr": " ПУСТО"
-  },
-  {
    "text": " NEXT: ",
    "tr": " ДАЛЕЕ: "
   },
@@ -217,16 +213,8 @@
    "tr": ". Они заменяют бонусы прошлой ступени."
   },
   {
-   "text": "1 READ",
-   "tr": "1 ЧТЕНИЕ"
-  },
-  {
    "text": "1: alone. A death ends the run.",
    "tr": "1: в одиночку. Смерть заканчивает заход."
-  },
-  {
-   "text": "2 READS",
-   "tr": "2 ЧТЕНИЯ"
   },
   {
    "text": "27 contracts in order. Each clear opens the next.",
@@ -309,10 +297,6 @@
    "tr": "< ХРОМ, ВАШ >"
   },
   {
-   "text": "< CONTROL %d OF %d >",
-   "tr": "< ПУЛЬТ %d ИЗ %d >"
-  },
-  {
    "text": "< CUSTOM >",
    "tr": "< СВОЙ >"
   },
@@ -345,16 +329,8 @@
    "tr": "< ПОЛНЫЙ >"
   },
   {
-   "text": "< HARD >",
-   "tr": "< ЖЁСТКИЙ >"
-  },
-  {
    "text": "< HIGH >",
    "tr": "< ВЫСОКИЙ >"
-  },
-  {
-   "text": "< LADDER >",
-   "tr": "< ЛЕСЕНКА >"
   },
   {
    "text": "< LARGE >",
@@ -375,10 +351,6 @@
   {
    "text": "< MEDIUM >",
    "tr": "< СРЕДНИЙ >"
-  },
-  {
-   "text": "< NEAR >",
-   "tr": "< БЛИЗКО >"
   },
   {
    "text": "< NONE >",
@@ -405,14 +377,6 @@
    "tr": "< ТОЧНЫЕ, РЯДОМ >"
   },
   {
-   "text": "< RIPPLE >",
-   "tr": "< РЯБЬ >"
-  },
-  {
-   "text": "< SHARP >",
-   "tr": "< ЧЁТКИЙ >"
-  },
-  {
    "text": "< SIMPLE >",
    "tr": "< ПРОСТОЙ >"
   },
@@ -421,28 +385,8 @@
    "tr": "< МАЛЫЙ >"
   },
   {
-   "text": "< SOFT >",
-   "tr": "< МЯГКИЙ >"
-  },
-  {
-   "text": "< SPOT A >",
-   "tr": "< ТОЧКА A >"
-  },
-  {
-   "text": "< SPOT B >",
-   "tr": "< ТОЧКА B >"
-  },
-  {
-   "text": "< SPOT C >",
-   "tr": "< ТОЧКА C >"
-  },
-  {
    "text": "< SUPER HIGH >",
    "tr": "< ОЧЕНЬ ВЫСОКИЙ >"
-  },
-  {
-   "text": "< XBOX >",
-   "tr": "< XBOX >"
   },
   {
    "text": "< XTREME >",
@@ -513,10 +457,6 @@
    "tr": "Длинный узкий зал с комнатой на каждом конце."
   },
   {
-   "text": "A moves you to the middle of the next room of this map, in order, when you resume.",
-   "tr": "A — по порядку в центр следующей комнаты карты, при возврате в игру."
-  },
-  {
    "text": "A night arena, near black. Bring the flashlight.",
    "tr": "Ночная арена, почти темно. Пригодится фонарь."
   },
@@ -573,16 +513,8 @@
    "tr": "Снежная башня: мостки и глубокие обрывы."
   },
   {
-   "text": "A soft crust close to you.",
-   "tr": "Мягкий наст рядом с вами."
-  },
-  {
    "text": "A soft round blob under the 16 nearest characters.",
    "tr": "Мягкое круглое пятно под 16 ближайшими персонажами."
-  },
-  {
-   "text": "A stands you in front of the control when you resume.",
-   "tr": "A — встать перед пультом при возврате в игру."
   },
   {
    "text": "A starts a practice run: target dummies, no waves, no score. Saved records stay.",
@@ -793,10 +725,6 @@
    "tr": "Штурм центра управления"
   },
   {
-   "text": "At Balanced every enemy gets the sharper model again, not just the aimed and nearest ones. At once.",
-   "tr": "В режиме «Баланс» все враги снова получают чёткую модель, а не только ближайшие и те, в кого вы целитесь. Сразу."
-  },
-  {
    "text": "B30 EXTRACTION EXIT",
    "tr": "B30 ВЫХОД НА ЭВАКУАЦИЮ"
   },
@@ -829,20 +757,12 @@
    "tr": "БАЛАНС"
   },
   {
-   "text": "BALANCED NEAR/FAR OFF",
-   "tr": "БАЛАНС ВБЛИЗИ/ВДАЛИ ВЫКЛ"
-  },
-  {
    "text": "BALL TYPE",
    "tr": "ТИП МЯЧА"
   },
   {
    "text": "BALLS",
    "tr": "МЯЧИ"
-  },
-  {
-   "text": "BAND",
-   "tr": "ПОЛОСА"
   },
   {
    "text": "BANSHEE OUT",
@@ -893,10 +813,6 @@
    "tr": "СВЕЧЕНИЕ"
   },
   {
-   "text": "BLOOM CURVE",
-   "tr": "КРИВАЯ СВЕЧЕНИЯ"
-  },
-  {
    "text": "BLUE",
    "tr": "СИНИЙ"
   },
@@ -915,18 +831,6 @@
   {
    "text": "BOUGHT.",
    "tr": "КУПЛЕНО."
-  },
-  {
-   "text": "BOULDER HULLS",
-   "tr": "ОБОЛОЧКИ ВАЛУНОВ"
-  },
-  {
-   "text": "BOX",
-   "tr": "РАМКА"
-  },
-  {
-   "text": "BOX EDGE",
-   "tr": "КРАЙ РАМКИ"
   },
   {
    "text": "BRIEFING",
@@ -985,14 +889,6 @@
    "tr": "Бандана"
   },
   {
-   "text": "Banshee, Ghost, Wraith and dropship draw their simplest model far away. Applies on the next load.",
-   "tr": "Банши, Призрак, Рейф и десантный корабль вдали — в простейшей модели. При следующей загрузке."
-  },
-  {
-   "text": "Begin later in the mission.",
-   "tr": "Начать дальше по ходу миссии."
-  },
-  {
    "text": "Begin the level with the options below.",
    "tr": "Начать уровень с настройками ниже."
   },
@@ -1009,16 +905,8 @@
    "tr": "Рождение спартанца"
   },
   {
-   "text": "Blades and rough turf close to you.",
-   "tr": "Травинки и неровный дёрн рядом с вами."
-  },
-  {
-   "text": "Blur round a sharp area. 640x480 only. Not saved.",
-   "tr": "Размытие вокруг чёткой зоны. Только 640x480. Не сохраняется."
-  },
-  {
-   "text": "Body-shaped blue-grey shadows. Next load. Used with permission by John",
-   "tr": "Тени по форме тела, сине-серые. При следующей загрузке. С разрешения Джона"
+   "text": "Body-shaped blue-grey shadows. Next load. Used with permission by John\u001fBrooks.",
+   "tr": "Тени по форме тела, сине-серые. При следующей загрузке. С разрешения Джона\u001fБрукса."
   },
   {
    "text": "Boom",
@@ -1049,10 +937,6 @@
    "tr": "Яркий свет не меняет остальную картинку."
   },
   {
-   "text": "Brooks.",
-   "tr": "Брукса."
-  },
-  {
    "text": "C10 EXTRACTION",
    "tr": "C10 ЭВАКУАЦИЯ"
   },
@@ -1071,10 +955,6 @@
   {
    "text": "C40 INSERTION",
    "tr": "C40 ВЫСАДКА"
-  },
-  {
-   "text": "CA",
-   "tr": "CA"
   },
   {
    "text": "CALIBUR",
@@ -1115,18 +995,6 @@
   {
    "text": "CARTOGRAPHER FOUND",
    "tr": "КАРТОГРАФ НАЙДЕН"
-  },
-  {
-   "text": "CARVE END",
-   "tr": "КОНЕЦ ВЫРЕЗА"
-  },
-  {
-   "text": "CARVE START",
-   "tr": "НАЧАЛО ВЫРЕЗА"
-  },
-  {
-   "text": "CAVITY",
-   "tr": "ВПАДИНЫ"
   },
   {
    "text": "CHANGE",
@@ -1217,10 +1085,6 @@
    "tr": "ЦВЕТ"
   },
   {
-   "text": "COMPARE",
-   "tr": "СРАВНЕНИЕ"
-  },
-  {
    "text": "CONNECT DREAMCAST CONTROLLER",
    "tr": "ПОДКЛЮЧИТЕ КОНТРОЛЛЕР DREAMCAST"
   },
@@ -1299,10 +1163,6 @@
   {
    "text": "CREDITS",
    "tr": "ТИТРЫ"
-  },
-  {
-   "text": "CROSS-QUADS OFF",
-   "tr": "КРЕСТ-КВАДЫ ВЫКЛ"
   },
   {
    "text": "CROSSPLAY",
@@ -1409,18 +1269,6 @@
    "tr": "Соединение закрывается."
   },
   {
-   "text": "Collision tests every nearby surface in full. Same result, uses more CPU. At once.",
-   "tr": "Столкновения проверяют каждую ближнюю поверхность целиком. Итог тот же, нагрузка на CPU выше. Сразу."
-  },
-  {
-   "text": "Colour of the distance fog. Not saved.",
-   "tr": "Цвет дальнего тумана. Не сохраняется."
-  },
-  {
-   "text": "Colour split at the edges. Needs 160-640 KB. Not saved.",
-   "tr": "Расслоение цвета по краям. Нужно 160–640 КБ. Не сохраняется."
-  },
-  {
    "text": "Connect to a compatible PC host.",
    "tr": "Подключиться к совместимому хосту на ПК."
   },
@@ -1485,10 +1333,6 @@
    "tr": "Ковенант, Потоп и редкие стражи. За стражей — втрое больше."
   },
   {
-   "text": "Crisp blades. Applies from the next level.",
-   "tr": "Чёткие травинки. Со следующего уровня."
-  },
-  {
    "text": "Crush Crush",
    "tr": "Дави-дави"
   },
@@ -1541,10 +1385,6 @@
    "tr": "ОТЛАДКА"
   },
   {
-   "text": "DEBUG INFO",
-   "tr": "ИНФО ОТЛАДКИ"
-  },
-  {
    "text": "DEFAULT",
    "tr": "СТАНДАРТ"
   },
@@ -1555,10 +1395,6 @@
   {
    "text": "DETAIL DISTANCE",
    "tr": "ДАЛЬНОСТЬ ДЕТАЛЕЙ"
-  },
-  {
-   "text": "DETAIL FADE",
-   "tr": "ЗАТУХАНИЕ ДЕТАЛЕЙ"
   },
   {
    "text": "DIAL-UP",
@@ -1587,22 +1423,6 @@
   {
    "text": "DIRECT CONNECT",
    "tr": "ПРЯМАЯ СВЯЗЬ"
-  },
-  {
-   "text": "DIRECT RENDER",
-   "tr": "ПРЯМОЙ РЕНДЕР"
-  },
-  {
-   "text": "DISABLE ALL CARDS",
-   "tr": "ВСЕ КАРТОЧКИ ВЫКЛ"
-  },
-  {
-   "text": "DISABLE VEHICLE CARDS",
-   "tr": "КАРТОЧКИ ТЕХНИКИ ВЫКЛ"
-  },
-  {
-   "text": "DISC",
-   "tr": "ДИСК"
   },
   {
    "text": "DISC %u",
@@ -1669,16 +1489,8 @@
    "tr": "Тёмное стекло и одна ледяно-голубая линия."
   },
   {
-   "text": "Dark shapes cast shade from the sun. Uses 16 KB. Not saved.",
-   "tr": "Тёмные формы отбрасывают тень от солнца. Занимает 16 КБ. Не сохраняется."
-  },
-  {
    "text": "Darker corners of the picture.",
    "tr": "Затемнённые углы картинки."
-  },
-  {
-   "text": "Darker creases where light turns. Uses 16 KB. Not saved.",
-   "tr": "Темнее в складках и изломах. Занимает 16 КБ. Не сохраняется."
   },
   {
    "text": "Dedicated servers cannot be joined.",
@@ -1717,10 +1529,6 @@
    "tr": "Отключитесь, прежде чем это менять."
   },
   {
-   "text": "Draws the ground and walls that hills and buildings hide. For comparing. At once.",
-   "tr": "Рисует землю и стены, скрытые холмами и зданиями. Для сравнения. Сразу."
-  },
-  {
    "text": "Dreamcast consoles only. Bots and every map.",
    "tr": "Только консоли Dreamcast. Боты и все карты."
   },
@@ -1751,18 +1559,6 @@
   {
    "text": "EFFECTS",
    "tr": "ЭФФЕКТЫ"
-  },
-  {
-   "text": "END THE GAME FIRST",
-   "tr": "СНАЧАЛА ЗАВЕРШИТЕ ИГРУ"
-  },
-  {
-   "text": "ENEMY EYES FROM TAGS",
-   "tr": "ГЛАЗА ВРАГОВ ИЗ ТЕГОВ"
-  },
-  {
-   "text": "ENEMY HIDE/SLEEP OFF",
-   "tr": "СКРЫТИЕ/СОН ВРАГОВ ВЫКЛ"
   },
   {
    "text": "ENGINE DOWN",
@@ -1797,10 +1593,6 @@
    "tr": "БОНУСЫ"
   },
   {
-   "text": "EYE",
-   "tr": "ГЛАЗ"
-  },
-  {
    "text": "EYE ADAPT",
    "tr": "АДАПТАЦИЯ ГЛАЗА"
   },
@@ -1825,18 +1617,6 @@
    "tr": "Игра закончится и для другого игрока."
   },
   {
-   "text": "Enemies dive or run from a live grenade. Uses more CPU. At once.",
-   "tr": "Враги отпрыгивают или бегут от гранаты. Нагрузка на CPU выше. Сразу."
-  },
-  {
-   "text": "Enemies past the object distance drawn and targetable again; far ones keep thinking. Applies at once.",
-   "tr": "Враги за дальностью объектов снова видны и доступны как цели; дальние продолжают думать. Сразу."
-  },
-  {
-   "text": "Enemies see by their own sight range and angle.",
-   "tr": "Враги видят в пределах своей дальности и угла обзора."
-  },
-  {
    "text": "Enemy: %s. Hold %s for 10 waves%s.",
    "tr": "Враг: %s. Удержать %s 10 волн%s."
   },
@@ -1855,10 +1635,6 @@
   {
    "text": "Every album, back to back.",
    "tr": "Все альбомы подряд."
-  },
-  {
-   "text": "Every character stands still and does not think or shoot. At once.",
-   "tr": "Все персонажи замирают: не думают и не стреляют. Сразу."
   },
   {
    "text": "Every contract is cleared. CONTRACTS lists them; any of them can be played again for a better score.",
@@ -1905,10 +1681,6 @@
    "tr": "Взрывы достают вдвое дальше."
   },
   {
-   "text": "Extra passes add glow only above 1.00. Not saved.",
-   "tr": "Лишние проходы дают свечение только выше 1.00. Не сохраняется."
-  },
-  {
    "text": "Extra wait after you kill yourself.",
    "tr": "Дольше ждать после самоубийства."
   },
@@ -1923,10 +1695,6 @@
   {
    "text": "FAR PROPS",
    "tr": "ДАЛЬНИЕ ПРЕДМЕТЫ"
-  },
-  {
-   "text": "FAR ROCKS OFF",
-   "tr": "ДАЛЬНИЕ КАМНИ ВЫКЛ"
   },
   {
    "text": "FEET FIRST",
@@ -2001,60 +1769,16 @@
    "tr": "САМОВОЗВРАТ ФЛАГА"
   },
   {
-   "text": "FLASHLIGHT AMBER",
-   "tr": "ТЁПЛЫЙ ТОН ФОНАРЯ"
-  },
-  {
-   "text": "FLASHLIGHT BEAM",
-   "tr": "ЛУЧ ФОНАРЯ"
-  },
-  {
-   "text": "FLASHLIGHT CORE",
-   "tr": "ЦЕНТР ЛУЧА"
-  },
-  {
-   "text": "FLASHLIGHT EDGE",
-   "tr": "КРАЙ ЛУЧА"
-  },
-  {
    "text": "FLASHLIGHT ON OBJECTS",
    "tr": "ФОНАРЬ НА ОБЪЕКТАХ"
-  },
-  {
-   "text": "FLASHLIGHT POWER",
-   "tr": "СИЛА ФОНАРЯ"
-  },
-  {
-   "text": "FLASHLIGHT REACH",
-   "tr": "ДАЛЬНОСТЬ ФОНАРЯ"
   },
   {
    "text": "FLOOD",
    "tr": "ПОТОП"
   },
   {
-   "text": "FOCUS",
-   "tr": "ФОКУС"
-  },
-  {
-   "text": "FOG COLOUR",
-   "tr": "ЦВЕТ ТУМАНА"
-  },
-  {
-   "text": "FOG DISTANCE",
-   "tr": "ДАЛЬНОСТЬ ТУМАНА"
-  },
-  {
    "text": "FOGGY",
    "tr": "ТУМАН"
-  },
-  {
-   "text": "FORCE DETAIL",
-   "tr": "ВСЕГДА ДЕТАЛИ"
-  },
-  {
-   "text": "FORCE RAM LADDER",
-   "tr": "ВСЕГДА ЛЕСЕНКА RAM"
   },
   {
    "text": "FPS COUNTER",
@@ -2063,18 +1787,6 @@
   {
    "text": "FRAME RATE",
    "tr": "ЧАСТОТА КАДРОВ"
-  },
-  {
-   "text": "FRAME READ",
-   "tr": "ЧТЕНИЕ КАДРА"
-  },
-  {
-   "text": "FRAME TIME",
-   "tr": "ВРЕМЯ КАДРА"
-  },
-  {
-   "text": "FREEZE AI",
-   "tr": "ЗАМОРОЗИТЬ ИИ"
   },
   {
    "text": "FRIEND ID",
@@ -2089,20 +1801,8 @@
    "tr": "БЫЛО"
   },
   {
-   "text": "FULL",
-   "tr": "ПОЛНЫЙ"
-  },
-  {
    "text": "Famine",
    "tr": "Голод"
-  },
-  {
-   "text": "Far rocks and small props past the object distance are not drawn. At once.",
-   "tr": "Дальние камни и мелкие предметы за дальностью объектов не рисуются. Сразу."
-  },
-  {
-   "text": "Far trees past the object distance are not drawn as crossed pictures. At once.",
-   "tr": "Дальние деревья за дальностью объектов не рисуются крестом из картинок. Сразу."
   },
   {
    "text": "Fewer effects, shorter view. Uses the least CPU.",
@@ -2249,20 +1949,8 @@
    "tr": "Для тестеров."
   },
   {
-   "text": "Forces the tight-map steps (L1, L2, L4) on any map. Applies on the next load.",
-   "tr": "Ступени тесных карт (L1, L2, L4) на любой карте. При следующей загрузке."
-  },
-  {
    "text": "Forward Outpost",
    "tr": "Передовой аванпост"
-  },
-  {
-   "text": "Four ready shapes, wide to tight. Not saved.",
-   "tr": "Четыре готовые формы, от широкой до узкой. Не сохраняется."
-  },
-  {
-   "text": "Frame rate and timings on screen.",
-   "tr": "Частота кадров и тайминги на экране."
   },
   {
    "text": "Frames a second, big digits.",
@@ -2279,14 +1967,6 @@
   {
    "text": "Full House",
    "tr": "Аншлаг"
-  },
-  {
-   "text": "Full log on the serial cable. Loads take more time. Next load.",
-   "tr": "Полный лог по последовательному кабелю. Загрузка дольше. При следующей загрузке."
-  },
-  {
-   "text": "Full strength this far off the aim. Not saved.",
-   "tr": "Полная сила на таком удалении от прицела. Не сохраняется."
   },
   {
    "text": "Full-detail models up close. Next load.",
@@ -2325,28 +2005,8 @@
    "tr": "ТИП ИГРЫ"
   },
   {
-   "text": "GATE ROWS",
-   "tr": "ПРОВЕРКИ"
-  },
-  {
    "text": "GENDER",
    "tr": "ПОЛ"
-  },
-  {
-   "text": "GIVE CAMO",
-   "tr": "ДАТЬ КАМУФЛЯЖ"
-  },
-  {
-   "text": "GIVE OVER SHIELD",
-   "tr": "ДАТЬ СВЕРХЩИТ"
-  },
-  {
-   "text": "GLOW PASSES",
-   "tr": "ПРОХОДЫ СВЕЧЕНИЯ"
-  },
-  {
-   "text": "GODMODE",
-   "tr": "БЕССМЕРТИЕ"
   },
   {
    "text": "GODRAYS",
@@ -2355,10 +2015,6 @@
   {
    "text": "GRAIN",
    "tr": "ЗЕРНО"
-  },
-  {
-   "text": "GRASS",
-   "tr": "ТРАВА"
   },
   {
    "text": "GRAVITY LIFT",
@@ -2373,44 +2029,8 @@
    "tr": "ЗЕЛЁНЫЙ"
   },
   {
-   "text": "GRENADE FLEE",
-   "tr": "БЕГСТВО ОТ ГРАНАТ"
-  },
-  {
-   "text": "GREY 12%",
-   "tr": "СЕРЫЙ 12%"
-  },
-  {
-   "text": "GREY 25%",
-   "tr": "СЕРЫЙ 25%"
-  },
-  {
-   "text": "GREY 50%",
-   "tr": "СЕРЫЙ 50%"
-  },
-  {
-   "text": "GRUNT BIRTHDAY PARTY",
-   "tr": "ДЕНЬ РОЖДЕНИЯ ГРАНТА"
-  },
-  {
-   "text": "Gives active camouflage on the next frame. Session only.",
-   "tr": "Даёт активный камуфляж со следующего кадра. Только на этот сеанс."
-  },
-  {
-   "text": "Gives the over shield on the next frame. Session only.",
-   "tr": "Даёт сверхщит со следующего кадра. Только на этот сеанс."
-  },
-  {
-   "text": "Glow and rays only inside a middle box. Not saved.",
-   "tr": "Свечение и лучи только в центральной рамке. Не сохраняется."
-  },
-  {
    "text": "Glow round bright spots.",
    "tr": "Свечение вокруг ярких мест."
-  },
-  {
-   "text": "Glow round bright spots. Uses 17 KB. Not saved.",
-   "tr": "Свечение вокруг ярких мест. Занимает 17 КБ. Не сохраняется."
   },
   {
    "text": "Go back and HOST to try again.",
@@ -2489,10 +2109,6 @@
    "tr": "ГЕРОИЧЕСКИЙ"
   },
   {
-   "text": "HIDE GRAV LIFT",
-   "tr": "СКРЫТЬ ГРАВИЛИФТ"
-  },
-  {
    "text": "HIGH GROUND",
    "tr": "HIGH GROUND"
   },
@@ -2553,14 +2169,6 @@
    "tr": "Услышать песню."
   },
   {
-   "text": "Heat-camera colours. 640x480 only. Not saved.",
-   "tr": "Цвета тепловизора. Только 640x480. Не сохраняется."
-  },
-  {
-   "text": "Hides the lift beam. At once.",
-   "tr": "Скрывает луч лифта. Сразу."
-  },
-  {
    "text": "Hold the Door",
    "tr": "Держать дверь"
   },
@@ -2605,20 +2213,12 @@
    "tr": "Как далеко виден блеск. При зуме — дальше."
   },
   {
-   "text": "How far the light carries. Not saved.",
-   "tr": "Как далеко бьёт свет. Не сохраняется."
-  },
-  {
    "text": "How far the world is drawn. Fog hides the edge.",
    "tr": "Как далеко рисуется мир. Туман скрывает край."
   },
   {
    "text": "How fast the carrier runs.",
    "tr": "Как быстро бегает несущий мяч."
-  },
-  {
-   "text": "How hard a turning lamp's beam sweeps. Not saved.",
-   "tr": "Размах луча вращающейся лампы. Не сохраняется."
   },
   {
    "text": "How hard the pad shakes.",
@@ -2641,16 +2241,8 @@
    "tr": "Сколько раз вы возрождаетесь."
   },
   {
-   "text": "How strong the light is. Not saved.",
-   "tr": "Сила света. Не сохраняется."
-  },
-  {
    "text": "How the contracts came about. A reads it.",
    "tr": "Откуда взялись контракты. A — читать."
-  },
-  {
-   "text": "How the glow starts: straight or squared. Not saved.",
-   "tr": "Как нарастает свечение: линейно или в квадрате. Не сохраняется."
   },
   {
    "text": "How the menus look.",
@@ -2669,10 +2261,6 @@
    "tr": "В БОЮ"
   },
   {
-   "text": "IN A LEVEL ONLY",
-   "tr": "ТОЛЬКО НА УРОВНЕ"
-  },
-  {
    "text": "IN RESERVE",
    "tr": "В ЗАПАСЕ"
   },
@@ -2687,10 +2275,6 @@
   {
    "text": "INFINITE|1|3|5",
    "tr": "БЕСКОНЕЧНО|1|3|5"
-  },
-  {
-   "text": "INFO",
-   "tr": "ИНФО"
   },
   {
    "text": "INSTANT|5 S|10 S|15 S",
@@ -2785,10 +2369,6 @@
    "tr": "ОСТАВИТЬ"
   },
   {
-   "text": "KEEP ACROSS BSP",
-   "tr": "ХРАНИТЬ МЕЖДУ BSP"
-  },
-  {
    "text": "KEEP CURRENT",
    "tr": "ОСТАВИТЬ ТЕКУЩЕЕ"
   },
@@ -2803,10 +2383,6 @@
   {
    "text": "KEEP MY SETTINGS",
    "tr": "ОСТАВИТЬ МОИ НАСТРОЙКИ"
-  },
-  {
-   "text": "KEEP TAG NAMES",
-   "tr": "ХРАНИТЬ ИМЕНА ТЕГОВ"
   },
   {
    "text": "KESTREL YARD",
@@ -2837,10 +2413,6 @@
    "tr": "KOS"
   },
   {
-   "text": "Keeps map file names loaded, so each log line names its file. Applies on the next load.",
-   "tr": "Держит имена файлов карты в памяти: каждая строка лога называет свой файл. При следующей загрузке."
-  },
-  {
    "text": "Keeps the HUD off the screen edges.",
    "tr": "Отодвигает HUD от краёв экрана."
   },
@@ -2863,14 +2435,6 @@
   {
    "text": "King of the Hill",
    "tr": "Царь горы"
-  },
-  {
-   "text": "LAMP FILL",
-   "tr": "ЗАЛИВКА ЛАМП"
-  },
-  {
-   "text": "LAMP SWEEP",
-   "tr": "РАЗМАХ ЛАМП"
   },
   {
    "text": "LANDFALL",
@@ -2897,14 +2461,6 @@
    "tr": "ВЫХОД"
   },
   {
-   "text": "LEFT / RIGHT picks a cutscene, A plays it. Writes no save.",
-   "tr": "ВЛЕВО / ВПРАВО — выбор ролика, A — смотреть. Сохранение не пишется."
-  },
-  {
-   "text": "LEFT / RIGHT picks a room of this map, A moves you to its middle when you resume.",
-   "tr": "ВЛЕВО / ВПРАВО — выбор комнаты карты, A — в её центр при возврате в игру."
-  },
-  {
    "text": "LEFT / RIGHT: slot 1 or 2. A: change it, then press the new button.",
    "tr": "ВЛЕВО / ВПРАВО: ячейка 1 или 2. A: сменить, затем нажмите новую кнопку."
   },
@@ -2919,10 +2475,6 @@
   {
    "text": "LEGENDARY",
    "tr": "ЛЕГЕНДАРНЫЙ"
-  },
-  {
-   "text": "LENS",
-   "tr": "ЛИНЗА"
   },
   {
    "text": "LEVEL",
@@ -2977,16 +2529,8 @@
    "tr": "LOCKOUT"
   },
   {
-   "text": "LOG ON SCREEN",
-   "tr": "ЛОГ НА ЭКРАНЕ"
-  },
-  {
    "text": "LOGIN FAILED",
    "tr": "ВХОД НЕ УДАЛСЯ"
-  },
-  {
-   "text": "LOOK DIAGONAL",
-   "tr": "ОБЗОР ПО ДИАГОНАЛИ"
   },
   {
    "text": "LOOK SPEED",
@@ -3037,16 +2581,8 @@
    "tr": "Левый стик — движение, правый — обзор. Нужен адаптер PantherDC или USB4Maple."
   },
   {
-   "text": "Light here %d%%. Dark outside the spot %d%%. Not saved.",
-   "tr": "Свет здесь %d%%. Тьма вне пятна %d%%. Не сохраняется."
-  },
-  {
    "text": "Light shine, coarse.",
    "tr": "Лёгкий блеск, грубый."
-  },
-  {
-   "text": "Lists every texture, picture, model and file that failed to load, on screen and in the log.",
-   "tr": "Показывает все текстуры, картинки, модели и файлы, что не загрузились, — на экране и в логе."
   },
   {
    "text": "Lives, health, shields and respawn.",
@@ -3105,20 +2641,12 @@
    "tr": "ПАМЯТЬ"
   },
   {
-   "text": "MEMORY LOG",
-   "tr": "ЛОГ ПАМЯТИ"
-  },
-  {
    "text": "MENU SOUNDS",
    "tr": "ЗВУКИ МЕНЮ"
   },
   {
    "text": "MIDSHIP",
    "tr": "MIDSHIP"
-  },
-  {
-   "text": "MIP BIAS",
-   "tr": "СДВИГ MIP"
   },
   {
    "text": "MISSING",
@@ -3221,10 +2749,6 @@
    "tr": "Модели, музыка и просмотренные ролики."
   },
   {
-   "text": "More copies make longer rays. Not saved.",
-   "tr": "Больше копий — длиннее лучи. Не сохраняется."
-  },
-  {
    "text": "Moving players show on your tracker.",
    "tr": "Движущиеся игроки видны на датчике движения."
   },
@@ -3279,10 +2803,6 @@
   {
    "text": "NEXT ARMOUR AT C%02u",
    "tr": "СЛЕДУЮЩАЯ БРОНЯ НА C%02u"
-  },
-  {
-   "text": "NEXT CLUSTER",
-   "tr": "СЛЕДУЮЩИЙ КЛАСТЕР"
   },
   {
    "text": "NO",
@@ -3405,10 +2925,6 @@
    "tr": "Новые игроки могут войти во время матча."
   },
   {
-   "text": "Next part of a level reuses what it shares. Loads take less time.",
-   "tr": "Следующая часть уровня берёт общее из памяти. Загрузка короче."
-  },
-  {
    "text": "No FIELD OPS character on a VMU card. Copy FIELDCHR to a VMU in any slot, then start the game again.",
    "tr": "На карте VMU нет персонажа ВЫЛАЗОК. Скопируйте FIELDCHR на VMU в любом слоте и перезапустите игру."
   },
@@ -3463,10 +2979,6 @@
   {
    "text": "No edge smoothing.",
    "tr": "Без сглаживания краёв."
-  },
-  {
-   "text": "No flat pictures: things draw their model up close and vanish where the picture was. Applies on the next load.",
-   "tr": "Без плоских картинок: вблизи объекты рисуются моделью и исчезают там, где была картинка. При следующей загрузке."
   },
   {
    "text": "No games are listed right now.",
@@ -3809,10 +3321,6 @@
    "tr": "ИГРАТЬ ВСЁ"
   },
   {
-   "text": "PLAY SCENE",
-   "tr": "ПОКАЗАТЬ СЦЕНУ"
-  },
-  {
    "text": "PLAYER JOINED",
    "tr": "ИГРОК ВОШЁЛ"
   },
@@ -3835,10 +3343,6 @@
   {
    "text": "PORT IN USE",
    "tr": "ПОРТ ЗАНЯТ"
-  },
-  {
-   "text": "POSITION",
-   "tr": "ПОЗИЦИЯ"
   },
   {
    "text": "PRACTICE",
@@ -3871,10 +3375,6 @@
   {
    "text": "PURPLE",
    "tr": "ЛИЛОВЫЙ"
-  },
-  {
-   "text": "Particle draw path, for a speed test. Same picture. Not saved.",
-   "tr": "Способ отрисовки частиц, для теста скорости. Картинка та же. Не сохраняется."
   },
   {
    "text": "Paused",
@@ -3993,14 +3493,6 @@
    "tr": "ЗВАНИЕ И РОЛЬ"
   },
   {
-   "text": "RAY COPIES",
-   "tr": "КОПИИ ЛУЧЕЙ"
-  },
-  {
-   "text": "RAYS",
-   "tr": "ЛУЧИ"
-  },
-  {
    "text": "READ",
    "tr": "ЧИТАТЬ"
   },
@@ -4026,10 +3518,6 @@
    "tr": "НАБРАТЬ / В КОМАНДУ"
   },
   {
-   "text": "RECT",
-   "tr": "ОКНО"
-  },
-  {
    "text": "RED",
    "tr": "КРАСНЫЙ"
   },
@@ -4052,10 +3540,6 @@
   {
    "text": "REMAP CONTROLS",
    "tr": "НАЗНАЧИТЬ КНОПКИ"
-  },
-  {
-   "text": "RENDER",
-   "tr": "РЕНДЕР"
   },
   {
    "text": "RENEW",
@@ -4160,10 +3644,6 @@
   {
    "text": "Read to the end: NEW clears, %u SUPPLY.",
    "tr": "Дочитайте: метка НОВОЕ уйдёт, ПРИПАСЫ +%u."
-  },
-  {
-   "text": "Real reflection maps on walls, glass and vehicles in play, as the setting says. On resume.",
-   "tr": "Точные карты отражений на стенах, стекле и технике в игре, по этой настройке. При возврате в игру."
   },
   {
    "text": "Real reflections in cutscenes; in play it looks as HIGH.",
@@ -4318,10 +3798,6 @@
    "tr": "ОТПРАВИТЬ ДОМОЙ?"
   },
   {
-   "text": "SERIAL LOG",
-   "tr": "ЛОГ SERIAL"
-  },
-  {
    "text": "SET UP",
    "tr": "НАСТРОИТЬ"
   },
@@ -4350,14 +3826,6 @@
    "tr": "ПОЛ"
   },
   {
-   "text": "SH4DER",
-   "tr": "SH4DER"
-  },
-  {
-   "text": "SH4FTS",
-   "tr": "SH4FTS"
-  },
-  {
    "text": "SHADOWS",
    "tr": "ТЕНИ"
   },
@@ -4376,10 +3844,6 @@
   {
    "text": "SHIP ESCAPE",
    "tr": "ПОБЕГ С КОРАБЛЯ"
-  },
-  {
-   "text": "SHOW HIDDEN WALLS",
-   "tr": "ПОКАЗАТЬ СКРЫТЫЕ СТЕНЫ"
   },
   {
    "text": "SIMPLE",
@@ -4406,10 +3870,6 @@
    "tr": "СЛОТ %d"
   },
   {
-   "text": "SNOW",
-   "tr": "СНЕГ"
-  },
-  {
    "text": "SNOWFIELD DROP",
    "tr": "ВЫСАДКА НА СНЕГ"
   },
@@ -4422,24 +3882,12 @@
    "tr": "СКОРОСТЬ С МЯЧОМ"
   },
   {
-   "text": "SPHERE CAP OFF",
-   "tr": "ПРЕДЕЛ СФЕРЫ ВЫКЛ"
-  },
-  {
    "text": "SQUAD FULL",
    "tr": "ОТРЯД ПОЛОН"
   },
   {
-   "text": "SQUARED",
-   "tr": "В КВАДРАТЕ"
-  },
-  {
    "text": "START",
    "tr": "START"
-  },
-  {
-   "text": "START POINT",
-   "tr": "ТОЧКА СТАРТА"
   },
   {
    "text": "START: pause",
@@ -4462,20 +3910,12 @@
    "tr": "ИСТОРИЯ"
   },
   {
-   "text": "STRAIGHT",
-   "tr": "ЛИНЕЙНО"
-  },
-  {
    "text": "SUBTITLES",
    "tr": "СУБТИТРЫ"
   },
   {
    "text": "SUICIDE PENALTY",
    "tr": "ШТРАФ ЗА САМОУБИЙСТВО"
-  },
-  {
-   "text": "SURFACE REJECT OFF",
-   "tr": "ОТСЕВ ПОВЕРХНОСТЕЙ ВЫКЛ"
   },
   {
    "text": "SYSTEM",
@@ -4492,10 +3932,6 @@
   {
    "text": "Scheme, look speed, rumble and buttons.",
    "tr": "Схема, скорость обзора, вибрация и кнопки."
-  },
-  {
-   "text": "Screen of free memory per load phase, failed sounds and freed tag names. Next load fills it.",
-   "tr": "Экран свободной памяти по фазам загрузки, несработавших звуков и освобождённых имён тегов. Заполнится при следующей загрузке."
   },
   {
    "text": "Second Skin",
@@ -4634,20 +4070,8 @@
    "tr": "Небольшие комнаты лаборатории, связанные только телепортами."
   },
   {
-   "text": "Smooths edges over frames. 320x240 only, 320 KB.",
-   "tr": "Сглаживает края по кадрам. Только 320x240, 320 КБ."
-  },
-  {
    "text": "Smooths edges, HUD too. Next load.",
    "tr": "Сглаживает края, и HUD тоже. При следующей загрузке."
-  },
-  {
-   "text": "Soft edge for the box. Glow and rays only. Not saved.",
-   "tr": "Мягкий край рамки. Только свечение и лучи. Не сохраняется."
-  },
-  {
-   "text": "Soft light lamps add to characters. Not saved.",
-   "tr": "Мягкий свет, который лампы добавляют персонажам. Не сохраняется."
   },
   {
    "text": "Sparks, smoke and marks at once. Rocket trail 0.5 s.",
@@ -4686,10 +4110,6 @@
    "tr": "Начать заново с настройками ниже."
   },
   {
-   "text": "Start in another area; the story begins again.",
-   "tr": "Начать в другом месте; история начнётся заново."
-  },
-  {
    "text": "Start the level again.",
    "tr": "Начать уровень заново."
   },
@@ -4710,10 +4130,6 @@
    "tr": "Стик и D-pad, или кнопки, два стика, мышь."
   },
   {
-   "text": "Stick look speed on a diagonal. 0% before, 100% the original. Not saved.",
-   "tr": "Скорость обзора стиком по диагонали. 0% — как было, 100% — оригинал. Не сохраняется."
-  },
-  {
    "text": "Streaks of light from the sun.",
    "tr": "Полосы света от солнца."
   },
@@ -4722,20 +4138,12 @@
    "tr": "Надеть броню"
   },
   {
-   "text": "Sun streaks. Needs the glow's 17 KB. Not saved.",
-   "tr": "Солнечные полосы. Нужны 17 КБ свечения. Не сохраняется."
-  },
-  {
    "text": "Survive at least one wave in OUTPOST FIREFIGHT and your run is kept here.",
    "tr": "Переживите хотя бы одну волну в АВАНПОСТ: ПЕРЕСТРЕЛКА, и заход останется здесь."
   },
   {
    "text": "T-Rex",
    "tr": "Ти-рекс"
-  },
-  {
-   "text": "TAA",
-   "tr": "TAA"
   },
   {
    "text": "TAB",
@@ -4772,10 +4180,6 @@
   {
    "text": "TEAM SCORING",
    "tr": "СЧЁТ КОМАНДЫ"
-  },
-  {
-   "text": "TELEPORT TO CLUSTER",
-   "tr": "К КЛАСТЕРУ"
   },
   {
    "text": "TERMINUS",
@@ -4854,20 +4258,12 @@
    "tr": "ТЕМА"
   },
   {
-   "text": "THERMAL",
-   "tr": "ТЕПЛОВИЗОР"
-  },
-  {
    "text": "THIS LEVEL",
    "tr": "ЭТОТ УРОВЕНЬ"
   },
   {
    "text": "TO",
    "tr": "СТАЛО"
-  },
-  {
-   "text": "TOOLS",
-   "tr": "СЕРВИС"
   },
   {
    "text": "TOP ARMOUR",
@@ -4880,10 +4276,6 @@
   {
    "text": "TRAINING MERGED",
    "tr": "ТРЕНИРОВКА ОБЪЕДИНЕНА"
-  },
-  {
-   "text": "TRIS / VERTS",
-   "tr": "ТРЕУГ / ВЕРШ"
   },
   {
    "text": "TRY AGAIN",
@@ -4912,22 +4304,6 @@
   {
    "text": "Teleport back to the year 2001, slam sugary beverages and crunchy snacks.",
    "tr": "Телепорт в 2001 год: сладкая газировка и хрустящие снеки."
-  },
-  {
-   "text": "Test image only. Compare water edges.",
-   "tr": "Только тестовый образ. Сравните края воды."
-  },
-  {
-   "text": "Test image only. Fine detail fades later.",
-   "tr": "Только тестовый образ. Мелкие детали гаснут позже."
-  },
-  {
-   "text": "Test image only. Fixes the fine detail range.",
-   "tr": "Только тестовый образ. Фиксирует дальность мелких деталей."
-  },
-  {
-   "text": "Test image only. Sharper far textures, may shimmer.",
-   "tr": "Только тестовый образ. Дальние текстуры чётче, возможно мерцание."
   },
   {
    "text": "Test panels, comparisons and tools.",
@@ -5054,16 +4430,8 @@
    "tr": "Хост перестал отвечать."
   },
   {
-   "text": "The last 100 serial log lines on screen, a page at a time, for screenshots.",
-   "tr": "Последние 100 строк лога serial на экране, по странице, для скриншотов."
-  },
-  {
    "text": "The last connection is still closing. Try again.",
    "tr": "Прошлое соединение ещё закрывается. Попробуйте снова."
-  },
-  {
-   "text": "The light ends this far off the aim. Not saved.",
-   "tr": "Свет заканчивается на таком удалении от прицела. Не сохраняется."
   },
   {
    "text": "The map's own starting weapons, or the same everywhere.",
@@ -5108,10 +4476,6 @@
   {
    "text": "The people behind Halo.",
    "tr": "Люди, создавшие Halo."
-  },
-  {
-   "text": "The picture adapts to bright and dark. Not saved.",
-   "tr": "Картинка подстраивается под свет и тьму. Не сохраняется."
   },
   {
    "text": "The port is in use.",
@@ -5164,10 +4528,6 @@
   {
    "text": "The whole level starts over.",
    "tr": "Весь уровень начинается заново."
-  },
-  {
-   "text": "Thin lines may glow. Uses the least CPU. Not saved.",
-   "tr": "Тонкие линии могут светиться. Меньше всего нагружает CPU. Не сохраняется."
   },
   {
    "text": "This connection hides your address. Use FIND MATCH to host.",
@@ -5258,10 +4618,6 @@
    "tr": "Два корабля друг напротив друга, связаны только телепортами."
   },
   {
-   "text": "Two reads a cell. Uses more CPU. Not saved.",
-   "tr": "Два чтения на ячейку. Нагрузка на CPU выше. Не сохраняется."
-  },
-  {
    "text": "Two sides, Red and Blue.",
    "tr": "Две стороны: красные и синие."
   },
@@ -5288,10 +4644,6 @@
   {
    "text": "UP/DOWN",
    "tr": "ВВЕРХ/ВНИЗ"
-  },
-  {
-   "text": "UPFAILS",
-   "tr": "UPFAILS"
   },
   {
    "text": "USE 320X240",
@@ -5402,10 +4754,6 @@
    "tr": "ВНИМАНИЕ! На этой сложности сохранённый прогресс уровня будет потерян."
   },
   {
-   "text": "WATER DEPTH TEST",
-   "tr": "ТЕСТ ГЛУБИНЫ ВОДЫ"
-  },
-  {
    "text": "WATER RIPPLES",
    "tr": "РЯБЬ НА ВОДЕ"
   },
@@ -5466,16 +4814,8 @@
    "tr": "Ждём, пока хост начнёт матч."
   },
   {
-   "text": "Walking and AI use simple hulls on the four desert boulder types. Shots keep the real rock. At once.",
-   "tr": "Ходьба и ИИ используют простые оболочки четырёх видов пустынных валунов. Выстрелы попадают по настоящему камню. Сразу."
-  },
-  {
    "text": "Want a TV filter? You can change it later in VIDEO.",
    "tr": "Нужен ТВ-фильтр? Позже его можно сменить в разделе ВИДЕО."
-  },
-  {
-   "text": "Warmth of the light. 0% is white. Not saved.",
-   "tr": "Теплота света. 0% — белый. Не сохраняется."
   },
   {
    "text": "Wave %u%s, vs %s%s%s, %s, %s%s. Time %u:%02u. %u kills. Favourite weapon: %s.",
@@ -5516,10 +4856,6 @@
   {
    "text": "What you have earned.",
    "tr": "Что вы заработали."
-  },
-  {
-   "text": "Where the fog turns solid, % of draw distance. Not saved.",
-   "tr": "Где туман становится сплошным, % дальности прорисовки. Не сохраняется."
   },
   {
    "text": "Which Master Chief you play. Next level.",
@@ -5630,10 +4966,6 @@
    "tr": "Друзей у вас уже: %d. Выберите, кого отправить домой, чтобы освободить место для %.4s. Без вашего слова ничего не изменится."
   },
   {
-   "text": "You take no damage. At once. Campaign only: never in OUTPOST or FIREFIGHT.",
-   "tr": "Вы не получаете урона. Сразу. Только кампания: никогда в АВАНПОСТЕ или ПЕРЕСТРЕЛКЕ."
-  },
-  {
    "text": "Your Spartan: callsign, colour, background, likes.",
    "tr": "Ваш спартанец: позывной, цвет, прошлое, увлечения."
   },
@@ -5716,18 +5048,6 @@
   {
    "text": "alone. A death ends the run.",
    "tr": "в одиночку. Смерть заканчивает заход."
-  },
-  {
-   "text": "ata",
-   "tr": "ata"
-  },
-  {
-   "text": "ata skull.",
-   "tr": "ata skull."
-  },
-  {
-   "text": "but",
-   "tr": "but"
   },
   {
    "text": "chat wheel: %s",

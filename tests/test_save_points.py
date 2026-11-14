@@ -9,14 +9,17 @@
 import os
 import re
 import shutil
+import sys
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LEVEL = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
-HUD_C = (ROOT / "src/hud_game.c").read_text(encoding="utf-8").replace("\r\n", "\n")
+sys.path.insert(0, str(ROOT / "tools"))
+import lang_strings  # noqa: E402  (D2: source() is the English view of a hooked file)
+LEVEL = lang_strings.source(ROOT / "src/level.c").replace("\r\n", "\n")
+HUD_C = lang_strings.source(ROOT / "src/hud_game.c").replace("\r\n", "\n")
 HUD_H = (ROOT / "src/hud_game.h").read_text(encoding="utf-8").replace("\r\n", "\n")
 
 
