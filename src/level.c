@@ -34753,6 +34753,21 @@ static void player_outside_map_kill(void) {
     printf("OUTSIDE MAP: the player fell to (%.1f, %.1f, %.1f), outside every cluster below z %.0f: killed (bipeds.c:4181 biped_check_discard)\n",(double)cam[0],(double)cam[1],(double)cam[2],(double)PLAYER_DISCARD_Z);
     gameplay_damage_player(&gameplay,10000,&combat_world);
 }
+/* #290 (her d20 report 2026-11-11: she jumped out of the Covenant ship and stayed alive on nothing; Parity's trace 2026-11-14). OpenCE has no kill for it: game/players.c:3030-3032 a unit outside the loaded
+ * structure BSP "would fall forever", and only co-op rescues it (COOP_STRANDED_TICKS, 2 s, players.c:3050-3052, players_coop_rescue_stranded ~:3085); a fall death in single player is a script volume
+ * (hs/hs.c:2464-2472, :4475-4483) and d20's scripts.json has none. DEPARTURE (Lead's night approval 2026-11-14, F-STRANDED-KILL-290): the port's own rule, campaign on foot only: the player outside
+ * every cluster (cluster_at, the same test as player_outside_map_kill above) and not on the ground (`airborne`) for STRANDED_TICKS game ticks (60 = 2 s at 30 Hz) takes a kill, 10000 as
+ * firefight_kill_volumes does (gameplay_damage_player: the death clock reverts to the checkpoint). Nothing in a match, FIREFIGHT, a cutscene or a vehicle; a GODMODE player is not hurt (the damage call refuses). */
+#define STRANDED_TICKS 60u
+static uint32_t stranded_since = UINT32_MAX;   /* the game tick the player first stood outside every cluster in the air; UINT32_MAX none */
+static void player_stranded_kill(void) {
+    if(!campaign_mode || firefight_mode || mp_mode || cinema_mode || cinematic_on || !walk_mode || player_vehicle>=0 || gameplay.player.dead || !airborne || cluster_at(cam)>=0) { stranded_since=UINT32_MAX; return; }
+    if(stranded_since==UINT32_MAX) { stranded_since=(uint32_t)gameplay.tick; return; }
+    if((uint32_t)gameplay.tick-stranded_since<STRANDED_TICKS) return;
+    stranded_since=UINT32_MAX;
+    printf("STRANDED: the player stood outside every cluster and off the ground for %u ticks at (%.1f, %.1f, %.1f): killed (#290, port rule)\n",(unsigned)STRANDED_TICKS,(double)cam[0],(double)cam[1],(double)cam[2]);
+    gameplay_damage_player(&gameplay,10000,&combat_world);
+}
 static void actor_fall_kills(void) {
     for(int i=0;i<GP_MAX_ACTORS;i++) {   /* bipeds.c:838-851 biped_falling_damage: a biped that falls faster than the tag's maximum falling velocity takes the maximum distance damage (a kill), so an
                                           * actor over a hole in the collision does not fall forever and stay in the living count. Run after gameplay_update, not inside the actor loop. Departure: only this
@@ -41377,6 +41392,7 @@ after_input:
             PROFILE_JOB(FP_AI, carrier_burst_flush());   /* the infection forms of the carriers that burst in this update */
             PHYS_JOB(PS_SETTLE, actor_settle());   /* the actors in the air that did not walk: gravity (OpenCE steps every biped's physics every tick) */ UPD_MARK("gameplay+flush+settle");
             player_outside_map_kill();   /* #14: outside every cluster below z -2000 wu, the player is gone (OpenCE biped_check_discard) */
+            player_stranded_kill();      /* #290: outside every cluster and in the air for 2 s: the port's kill (OpenCE only rescues a stranded co-op player) */
             actor_veil_frame(dt);   /* ENEMY HIDE AND SLEEP: who is drawn and targetable, who sleeps */
             conv_gate_frame();      /* F26: the conversations' runs to the player and their holds, once per update */
             static uint32_t frag_smoke_tick[GP_MAX_PROJECTILES];
