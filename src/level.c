@@ -20953,7 +20953,7 @@ static void expo_draw(void) {
 static void video_grade_draw(void) {
     static pvr_poly_hdr_t hdr[4];
     static uint8_t hdr_ready;
-    if (!pause_menu || DCE_MULTIPLAYER || firefight_mode) return;   /* #353: BRIGHTNESS / CONTRAST are not used in a match or FIREFIGHT (the saved values stay) */
+    if (!pause_menu || DCE_MULTIPLAYER || firefight_mode) return;   /* #354: BRIGHTNESS / CONTRAST are not used in a match or FIREFIGHT (the saved values stay) */
     const int brightness = video_grade_clamp(pause_menu->video.grade_brightness), contrast = video_grade_clamp(pause_menu->video.grade_contrast);
     if (!brightness && !contrast) return;
     const sh4der_look_grade_t grade = { { 1.0f, 1.0f, 1.0f }, { 0.0f, 0.0f, 0.0f }, video_grade_contrast(contrast), video_grade_exposure(brightness) };
@@ -26542,7 +26542,7 @@ static float dd_map_ceiling(void) {
     return 100.0f;
 }
 static float dd_start_pct(void) { const float c = dd_map_ceiling(); return c < DYN_START_PCT ? c : DYN_START_PCT; }
-/* #353 (her order 2026-11-14: "Multiplayer and Firefight MUST RUN FAST. Nothing from the Effects tab is allowed on multiplayer or firefight and settings will be ignored"; Halo: DCE DEPARTURE):
+/* #354 (her order 2026-11-14: "Multiplayer and Firefight MUST RUN FAST. Nothing from the Effects tab is allowed on multiplayer or firefight and settings will be ignored"; Halo: DCE DEPARTURE):
  * in a match and in FIREFIGHT (OUTPOST runs as one) every non-light effect row takes the Performance row's value, whatever the saved video_t says: PARTICLES, VEHICLE PARTICLES, WATER RIPPLES,
  * VIDEO FILTER, EYE ADAPT, BLOOM, GODRAYS, VIGNETTE, GRAIN, and the CAMERA tab's BRIGHTNESS / CONTRAST (neutral; FIELD OF VIEW stays; video_grade_draw skips). One place: `dst` is a stack copy, the saved settings are never written. Dynamic lights keep the player's setting (OBJECT LIGHTING, the flashlight
  * and muzzle lights: flash_objects), her word the same day (a match is not dense with triangles). The campaign gets `src` itself. The preset test (surf_layers, tex_cap) reads the SAVED video_t. */
@@ -26774,7 +26774,7 @@ static void level_pvr_start(const video_t *video) {
     pvr_shutdown();
     loading_forget_text_sheet();   /* F121: the pool is gone with the PVR */
     video_t live;
-    video = video_live(&live, video);   /* #353: VIDEO FILTER OFF in a match, so REC ROOM's 320x240 and AERIALS' AA-off do not apply there */
+    video = video_live(&live, video);   /* #354: VIDEO FILTER OFF in a match, so REC ROOM's 320x240 and AERIALS' AA-off do not apply there */
     screen_low = video_low(video);
     screen_wide = video_wide(video);
     screen_fsaa = video && video_aa_on(video) && !screen_wide;   /* #199: not with AERIALS (menu.h video_aa_on) */
@@ -39768,7 +39768,7 @@ static void settle_in_volume(const campaign_volume_t *v) {
 static int pvr_mode_matches(const video_t *saved) {
     if (!saved) return 1;
     video_t live;
-    const video_t *v = video_live(&live, saved);   /* #353 */
+    const video_t *v = video_live(&live, saved);   /* #354 */
     const int sv = video_shadow_volume[video_option(v->object_shadows, VIDEO_SHADOW_COUNT, VIDEO_SHADOW_DEFAULT)] != 0;
     return video_low(v) == (screen_low != 0) && video_wide(v) == (screen_wide != 0) && video_aa_on(v) == (screen_fsaa != 0) && sv == (shadow_mod_on != 0);
 }
@@ -46493,7 +46493,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     campaign_error[0] = 0;
     loading_error = 0;
     campaign_mode = 1;
-    menu_match_fx_off = 1;   /* #353: the VIDEO rows a FIREFIGHT run ignores show dim (menu_fx_row_forced) */
+    menu_match_fx_off = 1;   /* #354: the VIDEO rows a FIREFIGHT run ignores show dim (menu_fx_row_forced) */
     firefight_mode = 1;
     vehicle_ai_set_kind_hook(vehicle_ai_dce_kind_hook, &vehicle_defs);   /* HOGDRV, Halo: DCE DEPARTURE: a bot at a Warthog's wheel drives it (FIREFIGHT / OUTPOST only; removed below) */
     vehicle_ai_set_goal_clamp(ffv_clamp_goal, NULL);   /* ... and its goals stay inside the arena's barrier */

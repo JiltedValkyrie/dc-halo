@@ -1,4 +1,4 @@
-"""#353 (her order 2026-11-14): in a multiplayer match and in FIREFIGHT every non-light Effects value takes the Performance row's value, from one gate (level.c video_live), on a stack copy:
+"""#354 (her order 2026-11-14): in a multiplayer match and in FIREFIGHT every non-light Effects value takes the Performance row's value, from one gate (level.c video_live), on a stack copy:
 the saved settings are never written, the campaign gets its own video_t, dynamic lights keep the player's setting."""
 import re
 import unittest

@@ -1,5 +1,5 @@
 """#351: a Dreamcast fishing rod plugged into the port reads as a plain pad (accel Z on the left trigger at rest 128, accel X / Y on the second stick) and would hold L forever and drift the
-look. controls_dc.c detects it (cont_is_type CONT_TYPE_FISHING_ROD) and src/controls.h controls_rod_filter drops the trigger and second-stick channels; the thumb stick and the buttons stay.
+look. controls_dc.c detects it by its product name (controls_rod_name: the type word equals a dual-analog pad's) and src/controls.h controls_rod_filter drops the trigger and second-stick channels; the thumb stick and the buttons stay.
 Host test tests/controls_rod_test.c with a fake cont_cond; the KOS call itself is pinned in the source."""
 import os
 import shutil

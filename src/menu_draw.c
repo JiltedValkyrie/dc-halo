@@ -797,7 +797,7 @@ static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "CH
                                                                  * CHAO was ITALIAN, ROCKFORT was FOGGY HILL (her 2026-11-03; identifiers keep the old names) */
 
 static void debug_row_text(const video_t *v, video_row_id_t id, const char **label, char *value, size_t cap, const char **note);   /* below the pages marker */
-#define MENU_FX_OFF_NOTE "Not used in MULTIPLAYER and FIREFIGHT."   /* #353 (Gouache's text): the one note on every dim EFFECTS / CAMERA row in a match and in FIREFIGHT; PT / RU rows in src/lang_pt.json / lang_ru.json */
+#define MENU_FX_OFF_NOTE "Not used in MULTIPLAYER and FIREFIGHT."   /* #354 (Gouache's text): the one note on every dim EFFECTS / CAMERA row in a match and in FIREFIGHT; PT / RU rows in src/lang_pt.json / lang_ru.json */
 static void video_row_text(const menu_t *m, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
     const video_t *v = &m->video;
     int width = video_res_width[v->res_index];
@@ -2507,7 +2507,7 @@ static void page_mp_opt(page_t *p, const menu_t *m) {
         if (MPO_IS_DC(ids[i])) {
             video_row_text(m, (video_row_id_t)mpo_dc_rows[ids[i] - MPO_DC_BASE], &label, value, sizeof(value), &dc_note);
             flags = 0;   /* VIDEO's value text carries its own "< >" */
-            if (menu_fx_row_forced(mpo_dc_rows[ids[i] - MPO_DC_BASE])) { flags = LIST_DIM; dc_note = MENU_FX_OFF_NOTE; }   /* #353: PARTICLES / VEHICLE PARTICLES are not used in a match */
+            if (menu_fx_row_forced(mpo_dc_rows[ids[i] - MPO_DC_BASE])) { flags = LIST_DIM; dc_note = MENU_FX_OFF_NOTE; }   /* #354: PARTICLES / VEHICLE PARTICLES are not used in a match */
             if (mpo_dc_rows[ids[i] - MPO_DC_BASE] == VROW_OBJECT_SHADOWS) label = "SHADOWS";   /* the long value would shrink the label */
         } else if (ids[i] == MPO_SCORE_MIRROR) {
             label = mpo_score_label(mode);
@@ -4081,7 +4081,7 @@ static void page_video(page_t *p, const menu_t *m) {
         const char *row_value = row_id == VROW_ARMOUR_REFLECTIONS ? shine_short[m->video.reflection_armour & 3] : shown[r];   /* G3f: short in the row, long on the card */
         const int dbg_off = menu_dbg_row_locked(row_id);   /* MP ELF: a debug enhancement or cheat is off in a match (information rows stay) */
         if (dbg_off) { lang_snprintf(shown[r], sizeof(shown[r]), "OFF"); note = "Off in a match."; }
-        const int fx_off = menu_fx_row_forced(row_id);   /* #353: dim, the saved value stays shown, one note */
+        const int fx_off = menu_fx_row_forced(row_id);   /* #354: dim, the saved value stays shown, one note */
         if (fx_off) note = MENU_FX_OFF_NOTE;
         const int locked = dbg_off || fx_off || (m->campaign_active && row_id == VROW_RESOLUTION) ||   /* greyed: nothing changes it in a running game */
                            (video_aa_locked(&m->video) && row_id == VROW_ANTI_ALIASING) ||   /* ... or 2X anti-aliasing at 768x480 and with AERIALS (#199) */
