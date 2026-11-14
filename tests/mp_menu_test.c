@@ -312,8 +312,11 @@ int main(void) {
     CHECK(m.page == PAGE_MP_OPTP && m.mp_opt_page == MPO_PAGE_DREAMCAST && m.mp_opt_sub == 0);
     { const int far_before = m.video.far_props; for (int k = 0; k < 6; k++) { int d0 = m.video.object_distance, p0 = m.video.particles; (void)d0; (void)p0; tap(&m, INPUT_DOWN); }
       CHECK(m.mp_opt_sub < MPO_DC_ROWS && m.video.far_props == far_before && m.page == PAGE_MP_OPTP); }
-    m.mp_opt_sub = 4;   /* PARTICLES */
-    { const int p0 = m.video.particles; tap(&m, INPUT_RIGHT); CHECK(m.video.particles != p0 && m.page == PAGE_MP_OPTP && m.mp_opt_sub == 4); }
+    m.mp_opt_sub = 4;   /* PARTICLES: #353, a match ignores it: the row is dim and inert, the saved value stays */
+    { const int p0 = m.video.particles; tap(&m, INPUT_RIGHT); CHECK(m.video.particles == p0 && m.page == PAGE_MP_OPTP && m.mp_opt_sub == 4); }
+    m.mp_opt_sub = 5;   /* VEHICLE PARTICLES: the same */
+    { const int v0 = m.video.vehicle_particles; tap(&m, INPUT_RIGHT); CHECK(m.video.vehicle_particles == v0 && m.page == PAGE_MP_OPTP && m.mp_opt_sub == 5); }
+    CHECK(menu_fx_row_forced(VROW_PARTICLES) && menu_fx_row_forced(VROW_VEHICLE_PARTICLES) && !menu_fx_row_forced(VROW_OBJECT_DETAIL) && !menu_fx_row_forced(VROW_CAMPAIGN_FOV));   /* the lights and FIELD OF VIEW stay live */
     mpo_restore_all(); m.page = PAGE_MP; m.mp_row = MP_ROW_START;
 
     /* F15.exec R1: the campaign half runs in the campaign ELF: CAMPAIGN and OUTPOST ask main.c for the hop back (launch 19, HALO.BIN) */
