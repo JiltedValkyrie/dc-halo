@@ -51,7 +51,7 @@ static inline int ost_open(ost_img_t *im, const void *data, size_t n) {
     if (pool != lines_off + 4 * (size_t)lines || pool >= n) return 0;
     for (unsigned i = 0; i < entries; i++) {
         const uint8_t *e = d + 12 + 16 * (size_t)i;
-        if (ost_u16(e + 2) + (size_t)ost_u16(e + 4) > lines || pool + ost_u32(e + 12) >= n) return 0;
+        if (ost_u16(e + 2) + (size_t)ost_u16(e + 4) > lines || ost_u32(e + 12) >= n - pool) return 0;   /* pool < n: no size_t wrap on the 32 bit SH-4 */
         if (i && ((unsigned)e[0] << 8 | e[1]) <= ((unsigned)e[-16] << 8 | e[-15])) return 0;
     }
     for (unsigned i = 0; i < lines; i++) {
