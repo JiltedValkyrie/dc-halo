@@ -47,7 +47,7 @@ class NativeHit(unittest.TestCase):
                     if keep: (Path(keep) / (name + "-run.log")).write_text(run.stdout + run.stderr)
                     self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
                     self.assertIn("PASS damage campaign", run.stdout)
-                    self.assertIn(f"gameplay state {45272 + 16 * mp} B", run.stdout)
+                    self.assertIn(f"gameplay state {46048 + 16 * mp} B", run.stdout)   # #256 unstick (b005d413): +776 B in both builds; 45272 before
                     if bound: self.assertIn("PASS native collision seam", run.stdout)
                     lines.append(run.stdout.split(";")[0])
                     print(name, run.stdout.strip())

@@ -60,7 +60,7 @@ class Pages(unittest.TestCase):
 
     def test_sources_are_cited(self):
         bible = read("docs/archive/firefight/FIREFIGHT_BOTS.md")
-        self.assertGreaterEqual(len(re.findall(r"\]\(https://", bible)), 6)   # 1-2 sources per namesake
+        self.assertGreaterEqual(len(re.findall(r"\]\(https://", bible)), 5)   # 1-2 sources per namesake: 5 since 5d9c7817 (Scholar dropped the REEF Yidinji sentence and its link, a clan-held story wrongly paraphrased); 6 before
         for word in ("**REEF.**", "**KILN.**", "**QUILL.**", "Source quality"):
             self.assertIn(word, bible)
 

@@ -42,7 +42,10 @@ class NativeDirectoryCrypto(response_tests.DirectoryResponse):
         source = pinned_opence()
         if not source: raise unittest.SkipTest('requires OPENCE_SOURCE pinned checkout')
         super().setUpClass()
-        cls.prepared = prepare(Path(source), Path(cls.tmp.name) / 'native')
+        try:
+            cls.prepared = prepare(Path(source), Path(cls.tmp.name) / 'native')
+        except SystemExit as stop:   # tools/net require_pin: its own git call can miss a pin that pinned_opence found (safe.directory form); a SystemExit skips the class cleanups, so response.so stayed loaded and the temp dir delete failed at exit on Windows
+            raise unittest.SkipTest(str(stop))
         cc = shutil.which(os.environ.get('CC', 'cc'))
         lib = Path(cls.tmp.name) / 'native-provider.so'
         cls.provider_sources = cls.sources + [str(ROOT / 'src/net/directory_crypto.c')] + [
