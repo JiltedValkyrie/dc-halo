@@ -96,6 +96,9 @@ static int mp_bot_row_linked(const wpn_variant_t *v, int link) { return v && lin
 static unsigned far_forgets; static uint32_t far_forgot = UINT32_MAX;
 static void frame_far_forget_actor(uint32_t id) { far_forgets++; far_forgot = id; }
 
+/* gameplay.c file static (#348): gameplay_spawn clears a reused slot's unstick walk; the slice is cut out of gameplay.c without that table (tested in the unstick tests). */
+static void unstick_forget(int slot) { (void)slot; }
+
 #include "native_lifecycle_source.inc"
 
 static void reset(native_fixture_t *native, mp_run_t *r) {
