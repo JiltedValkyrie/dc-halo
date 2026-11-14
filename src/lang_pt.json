@@ -5097,6 +5097,766 @@
   {
    "text": "you and %u bots: ",
    "tr": "você e %u bots: "
+  },
+  {
+   "text": " keys",
+   "tr": " no teclado"
+  },
+  {
+   "text": "%s%s AND %s",
+   "tr": "%s%s E %s"
+  },
+  {
+   "text": "2ND STICK DOWN",
+   "tr": "ANALÓG. 2 BAIXO"
+  },
+  {
+   "text": "2ND STICK LEFT",
+   "tr": "ANALÓG. 2 ESQ."
+  },
+  {
+   "text": "2ND STICK RIGHT",
+   "tr": "ANALÓG. 2 DIR."
+  },
+  {
+   "text": "2ND STICK UP",
+   "tr": "ANALÓG. 2 CIMA"
+  },
+  {
+   "text": "BACKSPACE",
+   "tr": "BACKSPACE"
+  },
+  {
+   "text": "BATTLE CREEK",
+   "tr": "BATTLE CREEK"
+  },
+  {
+   "text": "BLOOD GULCH",
+   "tr": "BLOOD GULCH"
+  },
+  {
+   "text": "BOARDING ACTION",
+   "tr": "BOARDING ACTION"
+  },
+  {
+   "text": "CAPS LOCK",
+   "tr": "CAPS LOCK"
+  },
+  {
+   "text": "CHILL OUT",
+   "tr": "CHILL OUT"
+  },
+  {
+   "text": "CHIRON TL34",
+   "tr": "CHIRON TL34"
+  },
+  {
+   "text": "CLASSIC (STICK MOVES)",
+   "tr": "CLÁSSICO (ANALÓGICO ANDA)"
+  },
+  {
+   "text": "CROUCH",
+   "tr": "AGACHAR"
+  },
+  {
+   "text": "DAMNATION",
+   "tr": "DAMNATION"
+  },
+  {
+   "text": "DERELICT",
+   "tr": "DERELICT"
+  },
+  {
+   "text": "DOWN",
+   "tr": "BAIXO"
+  },
+  {
+   "text": "END",
+   "tr": "END"
+  },
+  {
+   "text": "ESCAPE",
+   "tr": "ESC"
+  },
+  {
+   "text": "FIRE",
+   "tr": "ATIRAR"
+  },
+  {
+   "text": "FLASHLIGHT",
+   "tr": "LANTERNA"
+  },
+  {
+   "text": "HANG 'EM HIGH",
+   "tr": "HANG 'EM HIGH"
+  },
+  {
+   "text": "HOLD ",
+   "tr": "SEGURE "
+  },
+  {
+   "text": "HOME",
+   "tr": "HOME"
+  },
+  {
+   "text": "INSERT",
+   "tr": "INSERT"
+  },
+  {
+   "text": "JUMP",
+   "tr": "PULAR"
+  },
+  {
+   "text": "KEY %02X",
+   "tr": "TECLA %02X"
+  },
+  {
+   "text": "KEYBOARD + MOUSE",
+   "tr": "TECLADO + MOUSE"
+  },
+  {
+   "text": "LEFT",
+   "tr": "ESQUERDA"
+  },
+  {
+   "text": "LEFT ALT",
+   "tr": "ALT ESQ."
+  },
+  {
+   "text": "LEFT CTRL",
+   "tr": "CTRL ESQ."
+  },
+  {
+   "text": "LEFT SHIFT",
+   "tr": "SHIFT ESQ."
+  },
+  {
+   "text": "LONGEST",
+   "tr": "LONGEST"
+  },
+  {
+   "text": "LOOK DOWN",
+   "tr": "OLHAR ABAIXO"
+  },
+  {
+   "text": "LOOK LEFT",
+   "tr": "OLHAR À ESQ."
+  },
+  {
+   "text": "LOOK RIGHT",
+   "tr": "OLHAR À DIR."
+  },
+  {
+   "text": "LOOK UP",
+   "tr": "OLHAR ACIMA"
+  },
+  {
+   "text": "MELEE",
+   "tr": "GOLPE"
+  },
+  {
+   "text": "MOUSE DOWN",
+   "tr": "MOUSE BAIXO"
+  },
+  {
+   "text": "MOUSE LEFT",
+   "tr": "MOUSE ESQ."
+  },
+  {
+   "text": "MOUSE MIDDLE",
+   "tr": "MOUSE MEIO"
+  },
+  {
+   "text": "MOUSE RIGHT",
+   "tr": "MOUSE DIR."
+  },
+  {
+   "text": "MOUSE SIDE",
+   "tr": "MOUSE LATERAL"
+  },
+  {
+   "text": "MOUSE UP",
+   "tr": "MOUSE CIMA"
+  },
+  {
+   "text": "MOVE BACK",
+   "tr": "RECUAR"
+  },
+  {
+   "text": "MOVE FORWARD",
+   "tr": "AVANÇAR"
+  },
+  {
+   "text": "NOT SET",
+   "tr": "NENHUM"
+  },
+  {
+   "text": "PAD %u",
+   "tr": "NUM %u"
+  },
+  {
+   "text": "PAD .",
+   "tr": "NUM ."
+  },
+  {
+   "text": "PAD 0",
+   "tr": "NUM 0"
+  },
+  {
+   "text": "PAGE DOWN",
+   "tr": "PAGE DOWN"
+  },
+  {
+   "text": "PAGE UP",
+   "tr": "PAGE UP"
+  },
+  {
+   "text": "PRISONER",
+   "tr": "PRISONER"
+  },
+  {
+   "text": "RAT RACE",
+   "tr": "RAT RACE"
+  },
+  {
+   "text": "RELOAD",
+   "tr": "RECARREGAR"
+  },
+  {
+   "text": "RIGHT",
+   "tr": "DIREITA"
+  },
+  {
+   "text": "RIGHT ALT",
+   "tr": "ALT DIR."
+  },
+  {
+   "text": "RIGHT CTRL",
+   "tr": "CTRL DIR."
+  },
+  {
+   "text": "RIGHT SHIFT",
+   "tr": "SHIFT DIR."
+  },
+  {
+   "text": "SIDEWINDER",
+   "tr": "SIDEWINDER"
+  },
+  {
+   "text": "SOUTHPAW (STICK LOOKS)",
+   "tr": "CANHOTO (ANALÓGICO MIRA)"
+  },
+  {
+   "text": "SPACE",
+   "tr": "ESPAÇO"
+  },
+  {
+   "text": "STICK DOWN",
+   "tr": "ANALÓG. BAIXO"
+  },
+  {
+   "text": "STICK LEFT",
+   "tr": "ANALÓG. ESQ."
+  },
+  {
+   "text": "STICK RIGHT",
+   "tr": "ANALÓG. DIR."
+  },
+  {
+   "text": "STICK UP",
+   "tr": "ANALÓG. CIMA"
+  },
+  {
+   "text": "STRAFE LEFT",
+   "tr": "MOVER À ESQ."
+  },
+  {
+   "text": "STRAFE RIGHT",
+   "tr": "MOVER À DIR."
+  },
+  {
+   "text": "SWITCH GRENADE",
+   "tr": "TROCAR GRANADA"
+  },
+  {
+   "text": "SWITCH WEAPON",
+   "tr": "TROCAR ARMA"
+  },
+  {
+   "text": "THROW GRENADE",
+   "tr": "LANÇAR GRANADA"
+  },
+  {
+   "text": "UP",
+   "tr": "CIMA"
+  },
+  {
+   "text": "WHEEL",
+   "tr": "RODA"
+  },
+  {
+   "text": "WHEEL DOWN",
+   "tr": "RODA BAIXO"
+  },
+  {
+   "text": "WHEEL UP",
+   "tr": "RODA CIMA"
+  },
+  {
+   "text": "WIZARD",
+   "tr": "WIZARD"
+  },
+  {
+   "text": "ZOOM",
+   "tr": "ZOOM"
+  },
+  {
+   "text": "beavercreek",
+   "tr": "beavercreek"
+  },
+  {
+   "text": "bloodgulch",
+   "tr": "bloodgulch"
+  },
+  {
+   "text": "boardingaction",
+   "tr": "boardingaction"
+  },
+  {
+   "text": "carousel",
+   "tr": "carousel"
+  },
+  {
+   "text": "chillout",
+   "tr": "chillout"
+  },
+  {
+   "text": "damnation",
+   "tr": "damnation"
+  },
+  {
+   "text": "hangemhigh",
+   "tr": "hangemhigh"
+  },
+  {
+   "text": "longest",
+   "tr": "longest"
+  },
+  {
+   "text": "prisoner",
+   "tr": "prisoner"
+  },
+  {
+   "text": "putput",
+   "tr": "putput"
+  },
+  {
+   "text": "ratrace",
+   "tr": "ratrace"
+  },
+  {
+   "text": "sidewinder",
+   "tr": "sidewinder"
+  },
+  {
+   "text": "the",
+   "tr": "as teclas"
+  },
+  {
+   "text": "the D-pad",
+   "tr": "o direcional"
+  },
+  {
+   "text": "the face buttons",
+   "tr": "os botões frontais"
+  },
+  {
+   "text": "the left stick",
+   "tr": "o analógico esquerdo"
+  },
+  {
+   "text": "the mouse",
+   "tr": "o mouse"
+  },
+  {
+   "text": "the right stick",
+   "tr": "o analógico direito"
+  },
+  {
+   "text": "the stick",
+   "tr": "o analógico"
+  },
+  {
+   "text": "wizard",
+   "tr": "wizard"
+  },
+  {
+   "text": "x10hangar",
+   "tr": "x10hangar"
+  },
+  {
+   "text": "D-PAD DOWN",
+   "tr": "D-PAD BAIXO"
+  },
+  {
+   "text": "D-PAD LEFT",
+   "tr": "D-PAD ESQ."
+  },
+  {
+   "text": "D-PAD RIGHT",
+   "tr": "D-PAD DIR."
+  },
+  {
+   "text": "D-PAD UP",
+   "tr": "D-PAD CIMA"
+  },
+  {
+   "text": "cyclotron",
+   "tr": "cyclotron"
+  },
+  {
+   "text": "lockout",
+   "tr": "lockout"
+  },
+  {
+   "text": "midship",
+   "tr": "midship"
+  },
+  {
+   "text": "zanzibar",
+   "tr": "zanzibar"
+  },
+  {
+   "text": " to %s the %s skull",
+   "tr": " para %s a caveira \"%s\""
+  },
+  {
+   "text": "2ND STICK",
+   "tr": "ANALÓGICO 2"
+  },
+  {
+   "text": "<globals>",
+   "tr": "<globals>"
+  },
+  {
+   "text": "Additional Art",
+   "tr": "Arte Adicional"
+  },
+  {
+   "text": "Additional Music",
+   "tr": "Música Adicional"
+  },
+  {
+   "text": "Additional Programming",
+   "tr": "Programação Adicional"
+  },
+  {
+   "text": "Additional Sound",
+   "tr": "Som Adicional"
+  },
+  {
+   "text": "Additional Staff",
+   "tr": "Equipe Adicional"
+  },
+  {
+   "text": "Additional Writing",
+   "tr": "Roteiro Adicional"
+  },
+  {
+   "text": "Addtional Voices:",
+   "tr": "Vozes Adicionais:"
+  },
+  {
+   "text": "Art Director",
+   "tr": "Diretor de Arte"
+  },
+  {
+   "text": "Artists",
+   "tr": "Artistas"
+  },
+  {
+   "text": "Assistant Art Lead",
+   "tr": "Líder Assistente de Arte"
+  },
+  {
+   "text": "Audio Lead, Sound Design & Original Music",
+   "tr": "Líder de Áudio, Som e Trilha Original"
+  },
+  {
+   "text": "BUNGIE",
+   "tr": "BUNGIE"
+  },
+  {
+   "text": "CONNECT CONTROLLER",
+   "tr": "CONECTE O CONTROLE"
+  },
+  {
+   "text": "Cinematic Artists",
+   "tr": "Artistas de Cinemáticas"
+  },
+  {
+   "text": "Damage and Spin",
+   "tr": "Danos e Lábia"
+  },
+  {
+   "text": "Designers",
+   "tr": "Designers"
+  },
+  {
+   "text": "Director of Cinematics",
+   "tr": "Diretor de Cinemáticas"
+  },
+  {
+   "text": "Draft Dodgers",
+   "tr": "Fugitivos do Alistamento"
+  },
+  {
+   "text": "Dreamcast Maths Library",
+   "tr": "Matemática para Dreamcast"
+  },
+  {
+   "text": "Dreamcast Port",
+   "tr": "Port para Dreamcast"
+  },
+  {
+   "text": "Dreamcast SDK",
+   "tr": "SDK do Dreamcast"
+  },
+  {
+   "text": "Executive Producer",
+   "tr": "Produtor Executivo"
+  },
+  {
+   "text": "Halo Manual",
+   "tr": "Manual do Halo"
+  },
+  {
+   "text": "Halo Reference",
+   "tr": "Referência do Halo"
+  },
+  {
+   "text": "Halo: Combat Evolved",
+   "tr": "Halo: Combat Evolved"
+  },
+  {
+   "text": "Halo: Dreamcast Evolved",
+   "tr": "Halo: Dreamcast Evolved"
+  },
+  {
+   "text": "Hold ",
+   "tr": "Segure "
+  },
+  {
+   "text": "Hold %s to use your flashlight",
+   "tr": "Segure %s para usar a lanterna"
+  },
+  {
+   "text": "Lead Designer",
+   "tr": "Designer-Chefe"
+  },
+  {
+   "text": "Lead Producer",
+   "tr": "Produtor-Chefe"
+  },
+  {
+   "text": "Level complete: saved to VMU.",
+   "tr": "Fase concluída: jogo salvo no VMU."
+  },
+  {
+   "text": "Licences",
+   "tr": "Licenças"
+  },
+  {
+   "text": "Localization Lead",
+   "tr": "Líder de Localização"
+  },
+  {
+   "text": "MOUSE",
+   "tr": "MOUSE"
+  },
+  {
+   "text": "Matte and Concept Artist",
+   "tr": "Artista Conceitual e de Matte"
+  },
+  {
+   "text": "Multiplayer Artists",
+   "tr": "Artistas de Multiplayer"
+  },
+  {
+   "text": "Multiplayer Lead Designer",
+   "tr": "Designer-Chefe de Multiplayer"
+  },
+  {
+   "text": "Multiplayer Programmers",
+   "tr": "Programadores de Multiplayer"
+  },
+  {
+   "text": "Multiplayer Project Lead",
+   "tr": "Líder do Projeto Multiplayer"
+  },
+  {
+   "text": "Music",
+   "tr": "Música"
+  },
+  {
+   "text": "Networking",
+   "tr": "Rede"
+  },
+  {
+   "text": "No VMU: game not saved.",
+   "tr": "Sem VMU: o jogo não foi salvo."
+  },
+  {
+   "text": "No checkpoint reached: game not saved.",
+   "tr": "Sem ponto de controle: o jogo não foi salvo."
+  },
+  {
+   "text": "Personal Thanks",
+   "tr": "Agradecimentos Pessoais"
+  },
+  {
+   "text": "Press ",
+   "tr": "Aperte "
+  },
+  {
+   "text": "Producer",
+   "tr": "Produtor"
+  },
+  {
+   "text": "Product Manager",
+   "tr": "Gerente de Produto"
+  },
+  {
+   "text": "Product Planner",
+   "tr": "Planejador de Produto"
+  },
+  {
+   "text": "Programmers",
+   "tr": "Programadores"
+  },
+  {
+   "text": "Project Lead",
+   "tr": "Líder do Projeto"
+  },
+  {
+   "text": "SKULL FOUND",
+   "tr": "CAVEIRA ACHADA"
+  },
+  {
+   "text": "START SKIP",
+   "tr": "START PULAR"
+  },
+  {
+   "text": "STICK",
+   "tr": "ANALÓGICO"
+  },
+  {
+   "text": "Save too large: game not saved.",
+   "tr": "Arquivo grande demais: o jogo não foi salvo."
+  },
+  {
+   "text": "Saved to VMU.",
+   "tr": "Salvo no VMU."
+  },
+  {
+   "text": "Shadow Technique",
+   "tr": "Técnica de Sombras"
+  },
+  {
+   "text": "Sound Designer",
+   "tr": "Designer de Som"
+  },
+  {
+   "text": "Special Thank You",
+   "tr": "Agradecimento Especial"
+  },
+  {
+   "text": "Special Thanks",
+   "tr": "Agradecimentos Especiais"
+  },
+  {
+   "text": "Storyboard Artist",
+   "tr": "Artista de Storyboard"
+  },
+  {
+   "text": "TARGET DISTANCE:",
+   "tr": "DISTÂNCIA DO ALVO:"
+  },
+  {
+   "text": "TARGET ELEVATION:",
+   "tr": "ELEVAÇÃO DO ALVO:"
+  },
+  {
+   "text": "Test Leads",
+   "tr": "Líderes de Testes"
+  },
+  {
+   "text": "Test Manager",
+   "tr": "Gerente de Testes"
+  },
+  {
+   "text": "Testers",
+   "tr": "Testadores"
+  },
+  {
+   "text": "Tools",
+   "tr": "Ferramentas"
+  },
+  {
+   "text": "Typeface",
+   "tr": "Fonte"
+  },
+  {
+   "text": "User Interface Designer",
+   "tr": "Designer de Interface"
+  },
+  {
+   "text": "User Interface Lead",
+   "tr": "Líder de Interface"
+  },
+  {
+   "text": "User Interface Programmer",
+   "tr": "Programador de Interface"
+  },
+  {
+   "text": "User Testing Lead",
+   "tr": "Líder de Testes com Usuários"
+  },
+  {
+   "text": "VMU full: game not saved. Needs %u blocks.",
+   "tr": "VMU cheio: o jogo não foi salvo. Requer %u blocos."
+  },
+  {
+   "text": "VMU write failed: game not saved.",
+   "tr": "Falha ao gravar no VMU: o jogo não foi salvo."
+  },
+  {
+   "text": "Voice Talent",
+   "tr": "Elenco de Vozes"
+  },
+  {
+   "text": "You were telefragged",
+   "tr": "Você foi telefragado"
+  },
+  {
+   "text": "[START]",
+   "tr": "[START]"
+  },
+  {
+   "text": "activate",
+   "tr": "ativar"
+  },
+  {
+   "text": "pick up",
+   "tr": "pegar"
+  },
+  {
+   "text": "put down",
+   "tr": "largar"
+  },
+  {
+   "text": "unit hud tag not found",
+   "tr": "tag hud da unidade não encontrada"
   }
  ]
 }

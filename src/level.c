@@ -30312,7 +30312,7 @@ static int resident_pause(void) {
         if(pause_menu->pause_save==2) {   /* #79: the SAVING corner was on screen last frame; the game is paused, so the 1-2 s VMU write stalls nothing. Failure stays in the pause (no quit), the result line says why */
             pvr_wait_ready();
             save_why="pause";
-            (void)save_write_ex(0,1);
+            pause_menu->pause_save_failed=!save_write_ex(0,1);
             snprintf(pause_menu->pause_save_result,sizeof(pause_menu->pause_save_result),"%s",level_save_message());
             pause_menu->pause_save=0;
         }

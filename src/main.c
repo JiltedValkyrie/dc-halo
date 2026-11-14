@@ -279,6 +279,7 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
         return;
     }
     dossier_fonts_sync(m);
+    lang_menu_mode_open(m->page >= PAGE_OUTPOST && m->page <= PAGE_OP_FIELDOPS ? LANG_MODE_OUTPOST : LANG_MODE_CAMPAIGN);   /* D2b: OUTPOST's text with its pages */
     if (!menu_cache_changed(&frame_cache, m, &info)) { scene_hold_ui(); return; }   /* the frame in memory is what this page looks like */
     /* SH4ZAM (shz_mem.h): frame and backdrop are memalign(32) buffers of 600 KB, a multiple of 32 */
     if (scene_ready()) shz_memset8(frame,0,W * H * sizeof(*frame));

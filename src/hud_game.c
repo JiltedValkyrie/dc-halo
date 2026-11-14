@@ -1323,7 +1323,9 @@ static void hud_game_frame_inner(const hud_frame_t *f) {
     keyboard_mouse = f->keyboard_mouse;
     if (hud_game_ready() < 0) {   /* never hide a failure: say what could not be read */
         char text[96];
+        /* LANG DEV BEGIN: a developer's line, English only (tools/lang_strings.py) */
         snprintf(text, sizeof(text), "HUD: cannot read %s", fail_reason ? fail_reason : "assets");
+        /* LANG DEV END */
         hud_small_text(20, 20, text, 0xffff5050);
         return;
     }
