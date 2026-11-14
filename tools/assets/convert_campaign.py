@@ -64,6 +64,7 @@ BANSHEE_RECORDING_BASE = 900   # P-C4: the "recording" of a Banshee flight = thi
 VEH_ANY = 1023                                                                                                     # CAMP_VEH_ANY: an EXIT of whatever vehicle the unit sits in
 VEH_UNIT_PLAYER, VEH_UNIT_SELF = NONE, NONE - 1                                                                    # CAMP_VEH_UNIT_PLAYER, CAMP_VEH_UNIT_SELF
 CAMERA_AUX = {"cinematic": 0, "control": 1, "set": 2, "skip": 3, "near_clip": 4, "dead": 5}                                                              # CAMP_CAMERA_*
+FADE_FUNCTIONS = ("linear", "early", "very early", "late", "very late", "cosine")   # FunctionType (tag enum order) = objfunc.h OBJFUNC_TRANSITION_* = OpenCE transition types
 SCREEN_FLASH = 5                                                                                                   # CAMP_SCREEN_FLASH
 NAV_OBJECT = 0x80000000   # src/campaign.h CAMP_NAV_OBJECT: a nav event whose reference is a scenario object name, not a cutscene flag
 NAV_ACTOR = 0x40000000    # src/campaign.h CAMP_NAV_ACTOR: ... the first living unit of an ai reference: kind in bits 24-25, the reference's low 24 bits
@@ -768,7 +769,11 @@ class Compiler:
         """The screen flash, the two vibration motors and the sound of a damage effect on the player (player_effects.c; hs damage_new / damage_object)."""
         ticks, intensity = int(round(info["duration"] * 30)), int(round(max(0.0, min(1.0, info["intensity"])) * 255))
         rgb = [int(round(max(0.0, min(1.0, c)) * 255)) for c in info["color"][1:4]]   # real_argb_color: alpha first
-        self.event("screen", ticks | intensity << 16, SCREEN_FLASH, rgb[0] << 16 | rgb[1] << 8 | rgb[2])
+        # #349: player_effects.c:792-794 evaluates the jpt's fade_function on maximum * time left / duration; its index (FunctionType: linear, early, very early, late, very late, cosine =
+        # objfunc.h OBJFUNC_TRANSITION_*) rides in bits 24-31 (hud_game.c), 0 linear as every package before it
+        fade = FADE_FUNCTIONS.index(info["fade"])
+        if ticks > 0xffff: raise ValueError(f"{self.owner}: screen flash of {ticks} ticks")
+        self.event("screen", ticks | intensity << 16 | fade << 24, SCREEN_FLASH, rgb[0] << 16 | rgb[1] << 8 | rgb[2])
         for motor, (frequency, duration, _) in enumerate((info["low"], info["high"])):
             if frequency > 0 and duration > 0: self.event("player", int(round(duration * 30)) | motor << 16, PLAYER_AUX["rumble"], frequency)
         if info["sound"] != NONE: self.event("dialogue", info["sound"], 1, 1.0)
@@ -1733,7 +1738,7 @@ class Compiler:
             # vibration and sound; the flag lies inside the trigger volume the player stands in when the script fires it (yellow_square)
             info = self.damage_info(self.nodes[args[0]]["data"] & 0xffff)
             if info is None or info["damage"] > 0: raise ValueError(f"{self.owner}: damage_new of a damaging effect at {datum}")
-            if info["flash_type"] != "lighten" or info["fade"] != "linear" or any(m[2] != "linear" for m in (info["low"], info["high"])):
+            if info["flash_type"] != "lighten" or any(m[2] != "linear" for m in (info["low"], info["high"])):   # the screen's fade_function is evaluated (#349); the motors' are not
                 raise ValueError(f"{self.owner}: damage effect with another flash or fade at {datum}")
             self.player_effect_events(info)
             self.note(datum, "Damage effect applied to the player unconditionally: the zapper's flag lies in the volume the player is held in")
@@ -1755,7 +1760,7 @@ class Compiler:
             # material rows (shield x0.5) and the screen effect do not change the outcome, and the dead player's screen is the death view
             lethal = not info["only_shields"] and info["lower"] * min(info["player_modifiers"]) >= 300.0
             scaled = not lethal and (info["only_shields"] or any(abs(m - 1.0) > 1e-6 for m in info["player_modifiers"]))   # c40's generator pulse (only_hurts_shields, damage flag bit 6), d40's oven
-            standard = info["flash_type"] == "lighten" and (scaled or (info["fade"] == "linear" and all(m[2] == "linear" for m in (info["low"], info["high"]))))   # scaled: the screen fade and motor fades run linear (the oven's `late`, DEPARTURE)
+            standard = info["flash_type"] == "lighten" and (scaled or all(m[2] == "linear" for m in (info["low"], info["high"])))   # the screen's fade_function is evaluated (#349); scaled: the motor fades run linear (DEPARTURE)
             if not lethal and not standard:
                 raise ValueError(f"{self.owner}: damage effect with another flash or fade at {datum}")
             if scaled:

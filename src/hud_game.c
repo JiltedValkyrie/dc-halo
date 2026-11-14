@@ -21,6 +21,7 @@
 #include "sfx.h"
 #include "weapon.h"
 #include "lang.h"
+#include "objfunc.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define MAX_BLOBS 64   /* the globals, the unit / grenade huds and eight weapon hud chains (weapons.bin lists all WPN_TYPES) */
@@ -1124,7 +1125,7 @@ static struct { int on, last; float amount; } letterbox;
 #define TITLE_SLOTS 4
 static struct { int string, start, up, no_shadow, fade_in, fade_out, right; float left, top; uint32_t rgb; } titles[TITLE_SLOTS] = { { .string = -1 }, { .string = -1 }, { .string = -1 }, { .string = -1 } };
 static struct { uint32_t rgb; int ticks, start, out, active; } fade;
-static struct { uint32_t rgb; int ticks, start, active; float intensity; } flash;   /* a damage effect's screen flash */
+static struct { uint32_t rgb; int ticks, start, active, fade; float intensity; } flash;   /* a damage effect's screen flash; fade: the jpt fade_function (OBJFUNC_TRANSITION_*) */
 
 static const pvr_poly_hdr_t *blend_header(void) {   /* untextured, source alpha over what is behind */
     static pvr_poly_hdr_t header;
@@ -1175,8 +1176,9 @@ void hud_game_screen(int kind, int arg, uint32_t rgb, int now) {
     else if (kind == CAMP_SCREEN_TITLE) {   /* arg = the string, rgb = the value: up_time ticks | no_shadow << 12 (0: a package from before MAP_STARTS P6, up 120 with a shadow) */
         hud_game_title(arg, rgb, NULL, now);
     }
-    else if (kind == CAMP_SCREEN_FLASH) {   /* player_effects.c:530: lighten, intensity = maximum * time left / duration (linear) */
-        flash.rgb = rgb & 0xffffff; flash.ticks = arg & 0xffff; flash.start = now; flash.intensity = (float)(arg >> 16) * (1.0f / 255.0f);
+    else if (kind == CAMP_SCREEN_FLASH) {   /* player_effects.c:792-794: lighten, intensity = transition_function_evaluate(fade_function, maximum * time left / duration) */
+        flash.rgb = rgb & 0xffffff; flash.ticks = arg & 0xffff; flash.start = now; flash.intensity = (float)(arg >> 16 & 0xff) * (1.0f / 255.0f);
+        flash.fade = (int)((unsigned)arg >> 24);   /* #349: bits 24-31; a package from before it writes 0 = linear (the old picture) */
         flash.active = flash.ticks > 0;
     }
     else if (kind == CAMP_SCREEN_FADE_IN || kind == CAMP_SCREEN_FADE_OUT) {
@@ -1258,7 +1260,7 @@ static void draw_screen_effects(int now) {
         if (left <= 0.0f) flash.active = 0;
         else {
             float quad_x[4] = { full_x0, full_x1, full_x0, full_x1 }, quad_y[4] = { 0, 0, HUD_HEIGHT, HUD_HEIGHT };
-            uint32_t argb = ((uint32_t)(flash.intensity * left * 255.0f + 0.5f) << 24) | flash.rgb;
+            uint32_t argb = ((uint32_t)(objfunc_transition(flash.fade, flash.intensity * left) * 255.0f + 0.5f) << 24) | flash.rgb;   /* #349: the curve of the maximum times the time left (:792-794) */
             quad(additive_header(), quad_x, quad_y, 0, 0, 0, 0, argb, argb);
         }
     }
