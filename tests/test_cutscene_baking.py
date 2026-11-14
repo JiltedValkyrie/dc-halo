@@ -493,10 +493,12 @@ class ExplicitProfileBakeTests(unittest.TestCase):
             write_pair(a10 / "bsp", "a10a")
             disc = tmp / "assets_build/disc"
             ran = []
+            langs = []   # stage_lang_tables imports tools/lang_strings.py from the copy's ROOT (#344): the stage only has to ask for the tables, the bake is tests/test_lang_stage_hooks.py
             fonts = []   # convert_fonts.py needs the whole tree (halotags, the font sources): the stage only has to ask for it, the real call is tests/test_fresh_deps / the launcher's
-            with mock.patch.object(self.builder, "B", tmp / "assets_build"), mock.patch.object(self.builder, "DISC", disc),                     mock.patch.object(self.builder, "A10_DISC", disc / "a10"), mock.patch.object(self.builder, "ROOT", tmp),                     mock.patch.object(self.builder, "run_a10_step", side_effect=lambda *a: ran.append(a)),                     mock.patch.object(self.builder, "ensure_fonts", side_effect=lambda: fonts.append(1)),                     mock.patch.object(self.builder, "campaign_dependencies", return_value={}),                     mock.patch.object(self.builder, "freeze_pin", side_effect=AssertionError("stage-only must not read the pin")),                     contextlib.redirect_stdout(io.StringIO()):
+            with mock.patch.object(self.builder, "B", tmp / "assets_build"), mock.patch.object(self.builder, "DISC", disc),                     mock.patch.object(self.builder, "A10_DISC", disc / "a10"), mock.patch.object(self.builder, "ROOT", tmp),                     mock.patch.object(self.builder, "run_a10_step", side_effect=lambda *a: ran.append(a)),                     mock.patch.object(self.builder, "ensure_fonts", side_effect=lambda: fonts.append(1)),                     mock.patch.object(self.builder, "stage_lang_tables", side_effect=lambda *args: langs.append(args)),                     mock.patch.object(self.builder, "campaign_dependencies", return_value={}),                     mock.patch.object(self.builder, "freeze_pin", side_effect=AssertionError("stage-only must not read the pin")),                     contextlib.redirect_stdout(io.StringIO()):
                 self.builder.main(["--map", "a10", "--stage-only"])
             self.assertEqual(ran, [])
+            self.assertEqual(len(langs), 1)   # and for the language tables once (stage_a10_disc, #344)
             self.assertEqual(fonts, [1])   # stage_a10_disc asks for the fonts exactly once (Lead 2026-11-13), as before
             staged = {str(p.relative_to(disc / "a10")).replace("\\", "/") for p in (disc / "a10").rglob("*") if p.is_file()}
             self.assertTrue({"models.pak", "bsp/a10a.pl", "bsp/a10a.dcb", "campaign/cinematics.bin"} <= staged, staged)
