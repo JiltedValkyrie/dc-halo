@@ -3069,7 +3069,7 @@
    "tr": "ПОДКЛЮЧИТЕ КОНТРОЛЛЕР DREAMCAST"
   },
   {
-   "text": "CONNECTED; GAMEPLAY PENDING",
+   "text": "CONNECTED, NO MATCHES YET",
    "tr": "ПОДКЛЮЧЕНО, ИГРЫ ПОКА НЕТ"
   },
   {
@@ -3171,6 +3171,10 @@
   {
    "text": "CORTANA'S WARNING",
    "tr": "ПРЕДУПРЕЖДЕНИЕ КОРТАНЫ"
+  },
+  {
+   "text": "COULD NOT JOIN",
+   "tr": "НЕ УДАЛОСЬ ПОДКЛЮЧИТЬСЯ"
   },
   {
    "text": "COULD NOT LOAD LEVEL",
@@ -3497,6 +3501,10 @@
    "tr": "Шеф?! Пожалуйста!"
   },
   {
+   "text": "Choose another game type.",
+   "tr": "Выберите другой тип игры."
+  },
+  {
    "text": "Choose any level to play.",
    "tr": "Выберите любой уровень."
   },
@@ -3669,16 +3677,16 @@
    "tr": "Подключиться к совместимому хосту на ПК."
   },
   {
-   "text": "Connected. Gameplay: not in this build.",
-   "tr": "Подключено. Игры в этой сборке нет."
-  },
-  {
    "text": "Connecting...",
    "tr": "Подключение..."
   },
   {
    "text": "Connection lost. JOIN to try again.",
    "tr": "Связь потеряна. ВОЙТИ — попробовать снова."
+  },
+  {
+   "text": "Connects to a PC host. Matches come in a later build.",
+   "tr": "Подключение к хосту на ПК. Матчи — в будущих сборках."
   },
   {
    "text": "Consoles on the same network.",
@@ -8457,6 +8465,18 @@
    "tr": "МАТЧ"
   },
   {
+   "text": "MATCH CANNOT START",
+   "tr": "МАТЧ НЕЛЬЗЯ НАЧАТЬ"
+  },
+  {
+   "text": "MATCH DID NOT START",
+   "tr": "МАТЧ НЕ НАЧАЛСЯ"
+  },
+  {
+   "text": "MATCH NOT AVAILABLE",
+   "tr": "МАТЧ НЕДОСТУПЕН"
+  },
+  {
    "text": "MAX",
    "tr": "МАКС"
   },
@@ -10347,10 +10367,6 @@
   {
    "text": "PC hosting: not in this build.",
    "tr": "Хоста на ПК в этой сборке нет."
-  },
-  {
-   "text": "PC map test. Gameplay is incomplete.",
-   "tr": "Проверка карты ПК. Игра неполная."
   },
   {
    "text": "PEOPLE",
@@ -12486,10 +12502,6 @@
    "tr": "Защищённое соединение недоступно."
   },
   {
-   "text": "Security certificate is missing from this disc.",
-   "tr": "На этом диске нет сертификата безопасности."
-  },
-  {
    "text": "See you on the other side!",
    "tr": "Увидимся на той стороне!"
   },
@@ -14062,10 +14074,6 @@
    "tr": "Тестировщики"
   },
   {
-   "text": "Tests a PC connection. PC gameplay: not in this build.",
-   "tr": "Проверяет связь с ПК. Игры с ПК в этой сборке нет."
-  },
-  {
    "text": "Textbook.",
    "tr": "Как по учебнику."
   },
@@ -14654,8 +14662,16 @@
    "tr": "Начало: как подразделение попало на платформу. A — читать снова."
   },
   {
+   "text": "The other console stopped answering. Try again.",
+   "tr": "Другая консоль не отвечает. Повторите."
+  },
+  {
    "text": "The other console's address.",
    "tr": "Адрес другой консоли."
+  },
+  {
+   "text": "The other players did not answer in time. Try again.",
+   "tr": "Другие игроки не ответили вовремя. Повторите."
   },
   {
    "text": "The packet from the program",
@@ -14998,6 +15014,10 @@
    "tr": "Этот диск не выходит в сеть. Нужен сетевой диск."
   },
   {
+   "text": "This disc cannot show online games. Use the online disc.",
+   "tr": "На этом диске нет сетевых игр. Нужен сетевой диск."
+  },
+  {
    "text": "This disc's game data does not match the host.",
    "tr": "Данные игры на этом диске не совпадают с хостом."
   },
@@ -15038,12 +15058,12 @@
    "tr": "В этом матче нет мест."
   },
   {
-   "text": "This match is not available to join.",
-   "tr": "В этот матч войти нельзя."
+   "text": "This match is not available on this console. Pick another.",
+   "tr": "Этот матч недоступен на этой консоли. Выберите другой."
   },
   {
-   "text": "This match is not supported.",
-   "tr": "Этот матч не поддерживается."
+   "text": "This match is not available to join.",
+   "tr": "В этот матч войти нельзя."
   },
   {
    "text": "This mode needs a broadband adapter.",
@@ -15220,10 +15240,6 @@
   {
    "text": "UNSUPPORTED MAP OR RULES",
    "tr": "КАРТА/ПРАВИЛА НЕДОСТУПНЫ"
-  },
-  {
-   "text": "UNSUPPORTED MATCH",
-   "tr": "МАТЧ НЕ ПОДДЕРЖИВАЕТСЯ"
   },
   {
    "text": "UP",
@@ -15872,6 +15888,10 @@
   {
    "text": "Waiting for the host to start the match.",
    "tr": "Ждём, пока хост начнёт матч."
+  },
+  {
+   "text": "Waiting for the other players. B: cancel",
+   "tr": "Ждём других игроков. B: отмена"
   },
   {
    "text": "Waiting to respawn...teammate in combat",

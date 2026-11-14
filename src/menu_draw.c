@@ -1899,8 +1899,8 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     if (m->mp_native && !v->checking && !v->data_error && !v->error && v->ind.state != NET_IND_LEAVING) {
         switch (v->reason) {
         case MENU_NATIVE_WAIT_PLAYER: st = "WAITING FOR A SECOND PLAYER"; break;
-        case MENU_NATIVE_UNSUPPORTED: st = "UNSUPPORTED MATCH"; break;
-        case MENU_NATIVE_GAME_PENDING: st = "CONNECTED; GAMEPLAY PENDING"; break;
+        case MENU_NATIVE_UNSUPPORTED: st = "MATCH NOT AVAILABLE"; break;
+        case MENU_NATIVE_GAME_PENDING: st = "CONNECTED, NO MATCHES YET"; break;
         case MENU_NATIVE_REJECTED: st = "HOST REFUSED THE CONNECTION"; break;
         case MENU_NATIVE_CONNECTION: st = "CONNECTION ENDED"; break;
         case MENU_NATIVE_GAME_RUNNING: st = "GAME ALREADY RUNNING"; break;
@@ -1969,11 +1969,11 @@ static void page_mp_join(page_t *p, const menu_t *m) {
 #endif
 #if DCE_OPENCE
     if (m->mp_native && row == MP_JOIN_GO) {
-        if (net_joined(v)) c.note = v->reason == MENU_NATIVE_UNSUPPORTED ? "This match is not supported." :
+        if (net_joined(v)) c.note = v->reason == MENU_NATIVE_UNSUPPORTED ? "Choose another game type." :
 #if DCE_OPENCE_WORLD_PROBE
-            "PC map test. Gameplay is incomplete.";
+            "Connected to a PC host. Matches come in a later build.";
 #else
-            "Connected. Gameplay: not in this build.";
+            "Connected to a PC host. Matches come in a later build.";
 #endif
         else if (!v->busy && !v->lost && !v->error && !v->data_error) c.note = "Connect to a compatible PC host.";
     }
@@ -2161,7 +2161,7 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
 #endif
     if (v->state == DB_EMPTY) { c->note = "No games are listed right now."; return 1; }
     if (v->state == DB_ERROR) {
-        c->note = v->error == DB_ERR_CA ? "Security certificate is missing from this disc." :
+        c->note = v->error == DB_ERR_CA ? "This disc cannot show online games. Use the online disc." :
                   v->error == DB_ERR_ENTROPY ? "Needs VMU online setup. Press A on REFRESH." :
                   v->error == DB_ERR_CLOCK ? "Set the console clock before connecting." :
                   v->error == DB_ERR_VERIFY ? "Could not verify the game list's certificate." :
@@ -2452,9 +2452,9 @@ static void page_mp_kind(page_t *p, const menu_t *m) {
 #if DCE_OPENCE
         c.note = !find ? lan_xplay_notes[lx] : m->mp_net.busy ? "Disconnect before changing this setting." :
 #if DCE_OPENCE_WORLD_PROBE
-            "PC map test. Gameplay is incomplete.";
+            "Connects to a PC host. Matches come in a later build.";
 #else
-            "Tests a PC connection. PC gameplay: not in this build.";
+            "Connects to a PC host. Matches come in a later build.";
 #endif
 #else
         c.note = lan_xplay_notes[lx];
@@ -4330,6 +4330,17 @@ void menu_draw_load_error(const mw_sink_t *s, const char *text, int kind) {   /*
     if (kind >= MENU_POP_JOIN) { s->rect(s->user, 0, 0, 640, 480, 0x66000000u); mp_fail_popup(s, text, kind); mw_layer(s, 0); return; }   /* the page behind dimmed, black 40 % (Gouache 11-05) */
 #endif
     const int back = kind;   /* LOAD 0 or HOP 1 here */
+    char title_text[48];
+    const char *title = "COULD NOT LOAD LEVEL";
+    const char *split = back ? NULL : strchr(text, '\n');   /* "TITLE\nline" (the crossplay failures, Gouache's wording): a title of its own; no newline keeps today's title */
+    if (split) {
+        size_t n = (size_t)(split - text);
+        if (n >= sizeof title_text) n = sizeof title_text - 1;
+        memcpy(title_text, text, n);
+        title_text[n] = 0;
+        title = title_text;
+        text = split + 1;
+    }
     const int x = (640 - POPUP_W) / 2, tx = x + POPUP_PAD, tw_ = POPUP_W - 2 * POPUP_PAD;
     int pct = 100;
     while (pct > 70 && mw_wrap_lines(s, MW_FONT_SMALL, text, tw_, pct) > MD_POPUP_LINES) pct -= 5;
@@ -4344,7 +4355,7 @@ void menu_draw_load_error(const mw_sink_t *s, const char *text, int kind) {   /*
     s->rect(s->user, x, y, POPUP_W, 2, (0xe6u << 24) | MW_ACCENT_RGB);
     s->rect(s->user, x, y + h - 2, POPUP_W, 2, (0xe6u << 24) | MW_ACCENT_RGB);
     if (!back) {
-        mw_text_fit(s, MW_FONT_ITEM, tx, y + 32, "COULD NOT LOAD LEVEL", MW_WARN, tw_, 100, 80, 0);
+        mw_text_fit(s, MW_FONT_ITEM, tx, y + 32, title, MW_WARN, tw_, 100, 80, 0);
         s->rect(s->user, tx, y + 42, tw_, 1, MW_RULE);
     }
     mw_wrap(s, MW_FONT_SMALL, tx, y + title_h + 14, text, MW_WHITE, tw_, lead, MD_POPUP_LINES, pct);
