@@ -8905,7 +8905,8 @@ static inline int skull_hand_view(void) { return skull_held && skull_world_ok() 
 #endif
 #define SKULL_HAND_X 160.0f      /* Gouache 2026-11-06, at 640x480 from the screen centre: the skull centre 1/4 in from the right edge (x +160) ... */
 #define SKULL_HAND_Y (-80.0f)    /* ... and 1/3 up from the bottom (y 80 below the centre): right hand, low, never over the centre */
-#define SKULL_HAND_SPAN 72.0f    /* the skull spans 15 % of the screen height (72 of 480 px); first cut was a fixed scale 1.2 = ~190 px, 40 % */
+#define SKULL_HAND_SPAN 96.0f    /* the skull spans 20 % of the screen height (96 of 480 px; Gouache: 104 crowds the reticle and reads as a HUD badge, 104 only if she still says tiny, never above 110); #331 (her b7: 'very tiny'): was 72 px, 15 % (Gouache 2026-11-06), a first cut was a fixed scale 1.2 = ~190 px, 40 %. Gouache's verdict on the test image */
+#define SKULL_HAND_DROP 0.15f    /* #331 (her b7: 'a little high in the hands'): the skull at the posed grip sits this share of its own diameter lower (skull_hand_at); the screen spot (no arms) is unchanged */
 #define SKULL_HAND_FWD 0.30f     /* wu ahead of the eye; the screen figures above are worked back to wu from the lens (focal) so they hold at any field of view */
 #define SKULL_ARC_TICKS 11.0f    /* the DRAWN arc: up and across in 6 ticks (CE's key frame), back at rest at tick 11 (367 ms); the blow and the cooldown stay on the 28 frame swing */
 static void skull_hand_place(placement_t *pl, const model_t *m) {
@@ -19753,7 +19754,7 @@ static void skull_hand_at(placement_t *pl, const model_t *m, const float local[3
         pl->r[i * 3 + 0] = -fwd_axis[i];   /* the face turned to the player, as skull_hand_place */
         pl->r[i * 3 + 1] = right_axis[i];
         pl->r[i * 3 + 2] = up_axis[i];
-        pl->pos[i] = view_eye[i] + fwd_axis[i] * (local[0] + c[0]) + right_axis[i] * (-local[1] - c[1]) + up_axis[i] * (local[2] - c[2]);
+        pl->pos[i] = view_eye[i] + fwd_axis[i] * (local[0] + c[0]) + right_axis[i] * (-local[1] - c[1]) + up_axis[i] * (local[2] - c[2] - SKULL_HAND_DROP * SKULL_HAND_SPAN * k);
     }
 }
 /* The rig's placement: exactly at the eye, rig x -> forward, y -> left, z -> up (draw_viewmodel, and draw_hero_detail for the same z). */
@@ -40794,7 +40795,7 @@ resident_fallback:
 #if DCE_MULTIPLAYER
                 if (!mp_level_guest())
 #endif
-                if(((co.pressed>>ACT_SWITCH_WEAPON)&1) && campaign_armed && !gthrow_busy(&player_throw) && weapon_switch(&weapon)) { viewmodel_init();zoom_level=-1; }   /* not during a throw (units.c:5778-5779) */
+                if(((co.pressed>>ACT_SWITCH_WEAPON)&1) && campaign_armed && !gthrow_busy(&player_throw) && !SKULL_NO_FIRE() && weapon_switch(&weapon)) { viewmodel_init();zoom_level=-1; }   /* #331: a held skull is the readied item (the gun is not drawn): the switch would cycle to weapons nobody sees */   /* not during a throw (units.c:5778-5779) */
                 if((co.pressed>>ACT_CROUCH)&1) crouch_latched=(uint8_t)!crouch_latched;
                 /* OpenCE bipeds.c ~3925: crouch moves toward its target by runtime_crouch_transition_velocity, the pill height and
                  * camera height following it (a10 cyborg: 0.2 s). A body that cannot stand stays crouched: on the OpenCE mover that is the exact standing pill against the features
@@ -40836,7 +40837,7 @@ resident_fallback:
                     if(fp_ready) fp_message(&fp,FP_MSG_MELEE);   /* the skull in hand too: the weapon's melee clip swings the arms and the skull rides the grip (F-SKULL-HELD-FIX) */
                     ff_tp_action_start(FF_TP_ACT_MELEE);   /* TP2: the third person melee clip on the same tick (cosmetic, OpenCE bipeds.c:4366) */
                 }
-                if(((co.pressed>>ACT_GRENADE)&1) && !MP_CARRYING() && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && player_throw_begin()) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw */
+                if(((co.pressed>>ACT_GRENADE)&1) && !MP_CARRYING() && !SKULL_NO_FIRE() && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && player_throw_begin()) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw; #331: the ball (weapon flags 216, bit 6) too: a held skull throws nothing, OpenCE weapon_prevents_grenade_throwing */
                     /* units.c:4520-4634 unit_throw_grenade_begin: the throw starts (the first person throw animation, unzoom, the matg throwing effect at the thrower); the grenade leaves at the key frame below */
 #if DCE_MULTIPLAYER
                     mp_fx_note(-1, NET_SNAP_EV_THROW);
