@@ -157,7 +157,7 @@ class TeleportToControl(unittest.TestCase):
         self.assertLess(gate, frame.index("if (menu_debug_pick >= menu_debug_clusters) menu_debug_pick = 0;"))
         block = frame[gate:frame.index("#endif", gate)]
         self.assertIn("menu_debug_control_first = menu_debug_clusters; menu_debug_clusters += menu_debug_control_count; menu_debug_cluster_valid = debug_pick_ok;", block)
-        self.assertIn("if (i >= 0 && !cinematic_on && !gameplay.player.dead) { prf_cheat(&profile); debug_teleport_control(i); }", block)   # as the cluster jump; #23 locks the profile
+        self.assertIn("if (i >= 0 && !cinematic_on && !gameplay.player.dead) { SKULL_CHEAT_SRC(3); prf_cheat(&profile); debug_teleport_control(i); }", block)   # as the cluster jump; #23 locks the profile
         self.assertRegex(LEVEL, r"#if START_POINT_TOOLS\n/\* TELEPORT TO CLUSTER, the control picks")
         self.assertIn("#if SHADERS_TEST || START_POINT_TOOLS\nstatic int debug_pick_ok(int c)", LEVEL)
         self.assertEqual(LEVEL.count("debug_teleport_control(i);"), 1)
