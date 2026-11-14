@@ -12559,7 +12559,9 @@ static __attribute__((noinline)) void shield_vertices(const model_t *m, const ui
  * glass_mean (the map's mean x MATCAP_GAIN). No vertex mask (the pad byte is not one for glass). Unfogged layer: scaled per vertex by what the fog
  * leaves. A vertex adding nothing is OUT_DARK. */
 static float glass_mean[3];
-static __attribute__((noinline)) void glass_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count, int sphere) {
+#define GLASS_MATCAP_CAP 0.5f   /* #189 (Gouache SHIP 2026-11-14): the model glass matcap's vertex colour at most this: an oblique pane's slide-with-the-camera highlight was up to +0.95 (white over the veil), now light grey; head on (0.10-0.47) untouched */
+/* capped: 1 the model glass matcap (env_mode 5) off a screen pane; 0 the sphere map, a screen pane (F78 / F82 displays identical) */
+static __attribute__((noinline)) void glass_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count, int sphere, int capped) {
     const draw_ctx_t *c = &draw_ctx;
     const float *ve = view_mat.elem;
     const shz_vec3_t axes[3] = { shz_vec3_init(ve[0], ve[3], ve[6]), shz_vec3_init(ve[1], ve[4], ve[7]), shz_vec3_init(ve[2], ve[5], ve[8]) };
@@ -12587,6 +12589,7 @@ static __attribute__((noinline)) void glass_vertices(const model_t *m, const uin
         if (keep > 0.0f) keep *= 1.0f - detail_fade_at(glass_fade, shz_sqrtf(shz_vec3_dot(p, p)));   /* REFLECTION DISTANCE fade */
         o[3] = u; o[4] = v;
         o[5] = rgb[0] * glass_mean[0] * keep; o[6] = rgb[1] * glass_mean[1] * keep; o[7] = rgb[2] * glass_mean[2] * keep;
+        if (capped) { o[5] = shz_fminf(o[5], GLASS_MATCAP_CAP); o[6] = shz_fminf(o[6], GLASS_MATCAP_CAP); o[7] = shz_fminf(o[7], GLASS_MATCAP_CAP); }
         if (!(o[5] + o[6] + o[7] > 0.004f))
             xf_out[i] |= OUT_DARK;
         if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD))) {   /* the projected copy part_vertices made: nearer by ENV_Z_BIAS, packed with this colour */
@@ -13679,7 +13682,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         else if (env_mode == 6)   /* the shield flare on the arms (draw_shield_part) */
             shield_vertices(m, src, vertex_count);
         else if (env_mode >= 4)   /* the glass reflection (draw_glass_part): 4 the sphere map, 5 the chrome matcap */
-            glass_vertices(m, src, vertex_count, env_mode == 4);
+            glass_vertices(m, src, vertex_count, env_mode == 4, env_mode == 5 && !screen_feather);
         else if (env_mode)   /* the reflection pass (draw_env_part passes use_nrm 0: the flat loop above): the same positions, its own uv and colour */
             env_vertices(m, src, vertex_count);
     } else
