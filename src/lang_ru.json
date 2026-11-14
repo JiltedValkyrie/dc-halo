@@ -145,6 +145,10 @@
    "tr": " — "
   },
   {
+   "text": " keys",
+   "tr": " на клавиатуре"
+  },
+  {
    "text": " seat of ",
    "tr": ": "
   },
@@ -357,6 +361,10 @@
    "tr": "%s Сейчас %d%%."
   },
   {
+   "text": "%s%s AND %s",
+   "tr": "%s%s И %s"
+  },
+  {
    "text": "%s%s%d track. Press A to see them.",
    "tr": "%s%sТреков: %d. A — открыть."
   },
@@ -503,6 +511,22 @@
   {
    "text": "2: you and REEF (Blue), a teammate who follows, shoots and revives you. The default.",
    "tr": "2: вы и REEF (синий) — напарник идёт следом, стреляет и поднимает вас. По умолчанию."
+  },
+  {
+   "text": "2ND STICK DOWN",
+   "tr": "СТИК 2 ВНИЗ"
+  },
+  {
+   "text": "2ND STICK LEFT",
+   "tr": "СТИК 2 ВЛЕВО"
+  },
+  {
+   "text": "2ND STICK RIGHT",
+   "tr": "СТИК 2 ВПРАВО"
+  },
+  {
+   "text": "2ND STICK UP",
+   "tr": "СТИК 2 ВВЕРХ"
   },
   {
    "text": "30 CAP",
@@ -1297,6 +1321,10 @@
    "tr": "НАЗАД"
   },
   {
+   "text": "BACKSPACE",
+   "tr": "BACKSPACE"
+  },
+  {
    "text": "BACKSTORY",
    "tr": "ПРОШЛОЕ"
   },
@@ -1545,6 +1573,10 @@
    "tr": "ВОЙТИ НЕЛЬЗЯ"
   },
   {
+   "text": "CAPS LOCK",
+   "tr": "CAPS LOCK"
+  },
+  {
    "text": "CAPTAIN KEYES",
    "tr": "КАПИТАН КИЗ"
   },
@@ -1603,6 +1635,10 @@
   {
    "text": "CHOOSE ANOTHER",
    "tr": "ВЫБРАТЬ ДРУГОЙ"
+  },
+  {
+   "text": "CLASSIC (STICK MOVES)",
+   "tr": "КЛАССИКА (СТИК — ХОДЬБА)"
   },
   {
    "text": "CLEAR",
@@ -1727,6 +1763,10 @@
   {
    "text": "CROSSPLAY",
    "tr": "КРОССПЛЕЙ"
+  },
+  {
+   "text": "CROUCH",
+   "tr": "ПРИСЕСТЬ"
   },
   {
    "text": "CRT (FLATSCREEN)",
@@ -1941,6 +1981,22 @@
    "tr": "Дави-дави"
   },
   {
+   "text": "D-PAD DOWN",
+   "tr": "КРЕСТ. ВНИЗ"
+  },
+  {
+   "text": "D-PAD LEFT",
+   "tr": "КРЕСТ. ВЛЕВО"
+  },
+  {
+   "text": "D-PAD RIGHT",
+   "tr": "КРЕСТ. ВПРАВО"
+  },
+  {
+   "text": "D-PAD UP",
+   "tr": "КРЕСТ. ВВЕРХ"
+  },
+  {
    "text": "D-pad down",
    "tr": "крестовину вниз"
   },
@@ -2077,6 +2133,10 @@
    "tr": "ДОСЬЕ"
   },
   {
+   "text": "DOWN",
+   "tr": "ВНИЗ"
+  },
+  {
    "text": "DRAW DISTANCE",
    "tr": "ПРОРИСОВКА"
   },
@@ -2201,6 +2261,10 @@
    "tr": "ЭФФЕКТЫ"
   },
   {
+   "text": "END",
+   "tr": "END"
+  },
+  {
    "text": "ENGINE DOWN",
    "tr": "ОТКАЗ ДВИГАТЕЛЯ"
   },
@@ -2215,6 +2279,10 @@
   {
    "text": "ESC: pause  mouse: aim",
    "tr": "ESC: пауза  мышь: прицел"
+  },
+  {
+   "text": "ESCAPE",
+   "tr": "ESC"
   },
   {
    "text": "ESCAPE POD",
@@ -2429,6 +2497,10 @@
    "tr": "ТОНЧАЙШИЙ"
   },
   {
+   "text": "FIRE",
+   "tr": "ОГОНЬ"
+  },
+  {
    "text": "FIREFIGHT",
    "tr": "ПЕРЕСТРЕЛКА"
   },
@@ -2443,6 +2515,10 @@
   {
    "text": "FLAG MUST RESET",
    "tr": "САМОВОЗВРАТ ФЛАГА"
+  },
+  {
+   "text": "FLASHLIGHT",
+   "tr": "ФОНАРЬ"
   },
   {
    "text": "FLASHLIGHT ON OBJECTS",
@@ -2873,6 +2949,38 @@
    "tr": "РЕКОРДЫ"
   },
   {
+   "text": "HOLD ",
+   "tr": "ДЕРЖАТЬ "
+  },
+  {
+   "text": "HOLD B",
+   "tr": "ДЕРЖАТЬ B"
+  },
+  {
+   "text": "HOLD D-PAD DOWN",
+   "tr": "ДЕРЖАТЬ КРЕСТ. ВНИЗ"
+  },
+  {
+   "text": "HOLD D-PAD LEFT",
+   "tr": "ДЕРЖАТЬ КРЕСТ. ВЛЕВО"
+  },
+  {
+   "text": "HOLD D-PAD RIGHT",
+   "tr": "ДЕРЖАТЬ КРЕСТ. ВПРАВО"
+  },
+  {
+   "text": "HOLD D-PAD UP",
+   "tr": "ДЕРЖАТЬ КРЕСТ. ВВЕРХ"
+  },
+  {
+   "text": "HOLD START",
+   "tr": "ДЕРЖАТЬ START"
+  },
+  {
+   "text": "HOME",
+   "tr": "HOME"
+  },
+  {
    "text": "HOMETOWN",
    "tr": "РОДНОЙ ГОРОД"
   },
@@ -3049,6 +3157,10 @@
    "tr": "БЕСКОНЕЧНО|1|3|5"
   },
   {
+   "text": "INSERT",
+   "tr": "INSERT"
+  },
+  {
    "text": "INSTANT|5 S|10 S|15 S",
    "tr": "СРАЗУ|5 С|10 С|15 С"
   },
@@ -3141,6 +3253,10 @@
    "tr": "ВХОД..."
   },
   {
+   "text": "JUMP",
+   "tr": "ПРЫЖОК"
+  },
+  {
    "text": "Join that console's match.",
    "tr": "Войти в матч этой консоли."
   },
@@ -3167,6 +3283,14 @@
   {
    "text": "KESTREL YARD",
    "tr": "KESTREL YARD"
+  },
+  {
+   "text": "KEY %02X",
+   "tr": "КЛАВИША %02X"
+  },
+  {
+   "text": "KEYBOARD + MOUSE",
+   "tr": "КЛАВИАТУРА + МЫШЬ"
   },
   {
    "text": "KEYES",
@@ -3245,12 +3369,28 @@
    "tr": "ВЫХОД"
   },
   {
+   "text": "LEFT",
+   "tr": "ВЛЕВО"
+  },
+  {
    "text": "LEFT / RIGHT: slot 1 or 2. A: change it, then press the new button.",
    "tr": "ВЛЕВО / ВПРАВО: ячейка 1 или 2. A: сменить, затем нажмите новую кнопку."
   },
   {
    "text": "LEFT / RIGHT: slot 1 or 2. ENTER: change it, then press the new button.",
    "tr": "ВЛЕВО / ВПРАВО: ячейка 1 или 2. ENTER: сменить, затем нажмите новую кнопку."
+  },
+  {
+   "text": "LEFT ALT",
+   "tr": "ЛЕВЫЙ ALT"
+  },
+  {
+   "text": "LEFT CTRL",
+   "tr": "ЛЕВЫЙ CTRL"
+  },
+  {
+   "text": "LEFT SHIFT",
+   "tr": "ЛЕВЫЙ SHIFT"
   },
   {
    "text": "LEFT/RIGHT",
@@ -3317,8 +3457,24 @@
    "tr": "ВХОД НЕ УДАЛСЯ"
   },
   {
+   "text": "LOOK DOWN",
+   "tr": "ВЗГЛЯД ВНИЗ"
+  },
+  {
+   "text": "LOOK LEFT",
+   "tr": "ВЗГЛЯД ВЛЕВО"
+  },
+  {
+   "text": "LOOK RIGHT",
+   "tr": "ВЗГЛЯД ВПРАВО"
+  },
+  {
    "text": "LOOK SPEED",
    "tr": "СКОРОСТЬ ОБЗОРА"
+  },
+  {
+   "text": "LOOK UP",
+   "tr": "ВЗГЛЯД ВВЕРХ"
   },
   {
    "text": "LOOP 1",
@@ -3449,6 +3605,10 @@
    "tr": "МАКС"
   },
   {
+   "text": "MELEE",
+   "tr": "УДАР"
+  },
+  {
    "text": "MELEE DAMAGE",
    "tr": "УРОН УДАРОМ"
   },
@@ -3473,8 +3633,40 @@
    "tr": "ОГРАНИЧЕНО ДЛЯ МОДЕМА"
   },
   {
+   "text": "MOUSE DOWN",
+   "tr": "МЫШЬ ВНИЗ"
+  },
+  {
+   "text": "MOUSE LEFT",
+   "tr": "МЫШЬ ЛЕВАЯ"
+  },
+  {
+   "text": "MOUSE MIDDLE",
+   "tr": "МЫШЬ СРЕДНЯЯ"
+  },
+  {
+   "text": "MOUSE RIGHT",
+   "tr": "МЫШЬ ПРАВАЯ"
+  },
+  {
+   "text": "MOUSE SIDE",
+   "tr": "МЫШЬ БОКОВАЯ"
+  },
+  {
+   "text": "MOUSE UP",
+   "tr": "МЫШЬ ВВЕРХ"
+  },
+  {
    "text": "MOVE",
    "tr": "ПЕРЕХОД"
+  },
+  {
+   "text": "MOVE BACK",
+   "tr": "НАЗАД"
+  },
+  {
+   "text": "MOVE FORWARD",
+   "tr": "ВПЕРЁД"
   },
   {
    "text": "MOVEMENT SPEED",
@@ -3719,6 +3911,10 @@
   {
    "text": "NOT ON THIS IMAGE",
    "tr": "НЕТ В ЭТОМ ОБРАЗЕ"
+  },
+  {
+   "text": "NOT SET",
+   "tr": "НЕ ЗАДАНО"
   },
   {
    "text": "NOT SET UP",
@@ -4105,8 +4301,28 @@
    "tr": "Другие в вашей сети вводят этот адрес."
   },
   {
+   "text": "PAD %u",
+   "tr": "NUM %u"
+  },
+  {
+   "text": "PAD .",
+   "tr": "NUM ."
+  },
+  {
+   "text": "PAD 0",
+   "tr": "NUM 0"
+  },
+  {
    "text": "PAGE %u/%u",
    "tr": "СТР. %u/%u"
+  },
+  {
+   "text": "PAGE DOWN",
+   "tr": "PAGE DOWN"
+  },
+  {
+   "text": "PAGE UP",
+   "tr": "PAGE UP"
   },
   {
    "text": "PARTICLES",
@@ -4526,6 +4742,10 @@
    "tr": "ОТНОШЕНИЯ"
   },
   {
+   "text": "RELOAD",
+   "tr": "ПЕРЕЗАРЯДКА"
+  },
+  {
    "text": "REMAP",
    "tr": "НАЗНАЧИТЬ"
   },
@@ -4592,6 +4812,22 @@
   {
    "text": "RETURN TO THE SHIP",
    "tr": "НАЗАД НА КОРАБЛЬ"
+  },
+  {
+   "text": "RIGHT",
+   "tr": "ВПРАВО"
+  },
+  {
+   "text": "RIGHT ALT",
+   "tr": "ПРАВЫЙ ALT"
+  },
+  {
+   "text": "RIGHT CTRL",
+   "tr": "ПРАВЫЙ CTRL"
+  },
+  {
+   "text": "RIGHT SHIFT",
+   "tr": "ПРАВЫЙ SHIFT"
   },
   {
    "text": "ROCKFORT (HIGH)",
@@ -4902,6 +5138,14 @@
    "tr": "ВЫСАДКА НА СНЕГ"
   },
   {
+   "text": "SOUTHPAW (STICK LOOKS)",
+   "tr": "ЛЕВША (СТИК — ОБЗОР)"
+  },
+  {
+   "text": "SPACE",
+   "tr": "ПРОБЕЛ"
+  },
+  {
    "text": "SPARTAN",
    "tr": "СПАРТАНЕЦ"
   },
@@ -4934,8 +5178,32 @@
    "tr": "ОСТАВАТЬСЯ В СЕТИ"
   },
   {
+   "text": "STICK DOWN",
+   "tr": "СТИК ВНИЗ"
+  },
+  {
+   "text": "STICK LEFT",
+   "tr": "СТИК ВЛЕВО"
+  },
+  {
+   "text": "STICK RIGHT",
+   "tr": "СТИК ВПРАВО"
+  },
+  {
+   "text": "STICK UP",
+   "tr": "СТИК ВВЕРХ"
+  },
+  {
    "text": "STORY",
    "tr": "ИСТОРИЯ"
+  },
+  {
+   "text": "STRAFE LEFT",
+   "tr": "ШАГ ВЛЕВО"
+  },
+  {
+   "text": "STRAFE RIGHT",
+   "tr": "ШАГ ВПРАВО"
   },
   {
    "text": "SUBTITLES",
@@ -4944,6 +5212,14 @@
   {
    "text": "SUICIDE PENALTY",
    "tr": "ШТРАФ ЗА САМОУБИЙСТВО"
+  },
+  {
+   "text": "SWITCH GRENADE",
+   "tr": "СМЕНА ГРАНАТЫ"
+  },
+  {
+   "text": "SWITCH WEAPON",
+   "tr": "СМЕНА ОРУЖИЯ"
   },
   {
    "text": "SYSTEM",
@@ -5340,6 +5616,10 @@
   {
    "text": "THIS LEVEL",
    "tr": "ЭТОТ УРОВЕНЬ"
+  },
+  {
+   "text": "THROW GRENADE",
+   "tr": "БРОСОК ГРАНАТЫ"
   },
   {
    "text": "TO",
@@ -5758,6 +6038,10 @@
    "tr": "МАТЧ НЕ ПОДДЕРЖИВАЕТСЯ"
   },
   {
+   "text": "UP",
+   "tr": "ВВЕРХ"
+  },
+  {
    "text": "UP / DOWN change the letter, LEFT / RIGHT move on, A or B when done. A blank makes it shorter.",
    "tr": "ВВЕРХ / ВНИЗ — буква, ВЛЕВО / ВПРАВО — дальше, A или B — готово. Пробел укорачивает."
   },
@@ -5968,6 +6252,18 @@
   {
    "text": "WEAPON SHAKE",
    "tr": "ОТДАЧА"
+  },
+  {
+   "text": "WHEEL",
+   "tr": "КОЛЕСО"
+  },
+  {
+   "text": "WHEEL DOWN",
+   "tr": "КОЛЕСО ВНИЗ"
+  },
+  {
+   "text": "WHEEL UP",
+   "tr": "КОЛЕСО ВВЕРХ"
   },
   {
    "text": "WHICH CONTROLS DO YOU HAVE?",
@@ -6274,6 +6570,10 @@
    "tr": "ZANZIBAR"
   },
   {
+   "text": "ZOOM",
+   "tr": "ПРИЦЕЛ"
+  },
+  {
    "text": "a flamethrower",
    "tr": "огнемёт"
   },
@@ -6490,12 +6790,40 @@
    "tr": "переключатель"
   },
   {
+   "text": "the",
+   "tr": "клавиши"
+  },
+  {
+   "text": "the D-pad",
+   "tr": "крестовина"
+  },
+  {
+   "text": "the face buttons",
+   "tr": "кнопки A B X Y"
+  },
+  {
    "text": "the flag",
    "tr": "флаг"
   },
   {
+   "text": "the left stick",
+   "tr": "левый стик"
+  },
+  {
+   "text": "the mouse",
+   "tr": "мышь"
+  },
+  {
    "text": "the odd ball",
    "tr": "мяч"
+  },
+  {
+   "text": "the right stick",
+   "tr": "правый стик"
+  },
+  {
+   "text": "the stick",
+   "tr": "стик"
   },
   {
    "text": "update less often",

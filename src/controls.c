@@ -406,13 +406,23 @@ static const char *key_name(unsigned k, char *buf) {
     return buf;
 }
 
+static const char *input_name(unsigned input, char *tmp) {
+    if (input >= IN_PAD && input < IN_PAD + PAD_INPUTS) return pad_names[input - IN_PAD];
+    if (input >= IN_MOUSE && input < IN_MOUSE + MOUSE_INPUTS) return mouse_names[input - IN_MOUSE];
+    if (input >= IN_KEY && input < IN_KEY + 256) return key_name(input - IN_KEY, tmp);
+    return "NONE";
+}
+
 void controls_input_name(unsigned input, char *out, size_t size) {
     char tmp[16];
-    const char *name = "NONE";
-    if (input >= IN_PAD && input < IN_PAD + PAD_INPUTS) name = pad_names[input - IN_PAD];
-    else if (input >= IN_MOUSE && input < IN_MOUSE + MOUSE_INPUTS) name = mouse_names[input - IN_MOUSE];
-    else if (input >= IN_KEY && input < IN_KEY + 256) name = key_name(input - IN_KEY, tmp);
-    snprintf(out, size, "%s", name);
+    snprintf(out, size, "%s", input_name(input, tmp));
+}
+
+/* #335: the same name in the language in use (LA: the tables loaded, English the text itself). A key made from a number (PAD 3, KEY 4A, F5) came out of LA's own format already. The VMU and
+ * the help hints keep controls_input_name (English: the VMU font has no other letters). */
+void controls_input_name_lang(unsigned input, char *out, size_t size) {
+    char tmp[16];
+    snprintf(out, size, "%s", LA(input_name(input, tmp)));
 }
 
 void controls_binding_text(const controls_map_t *map, int action, char *out, size_t size) {
@@ -422,12 +432,12 @@ void controls_binding_text(const controls_map_t *map, int action, char *out, siz
         const controls_binding_t *b = &map->slot[action][s];
         char a[24], c[24];
         if (!b->input) continue;
-        controls_input_name(b->input, a, sizeof(a));
-        if (b->modifier) { controls_input_name(b->modifier, c, sizeof(c)); used += (size_t)snprintf(out + used, size - used, "%s%s + %s", used ? " / " : "", a, c); }
+        controls_input_name_lang(b->input, a, sizeof(a));   /* #335: each input in the player's language (the BUTTON GUIDE and the pause overlay), a composed binding had no row of its own */
+        if (b->modifier) { controls_input_name_lang(b->modifier, c, sizeof(c)); used += (size_t)snprintf(out + used, size - used, "%s%s + %s", used ? " / " : "", a, c); }
         else used += (size_t)snprintf(out + used, size - used, "%s%s", used ? " / " : "", a);
         if (used >= size) { out[size - 1] = 0; return; }
     }
-    if (!used) snprintf(out, size, "NOT SET");
+    if (!used) snprintf(out, size, "%s", LA("NOT SET"));
 }
 
 void controls_hint_text(const controls_map_t *map, int action, char *out, size_t size) {
