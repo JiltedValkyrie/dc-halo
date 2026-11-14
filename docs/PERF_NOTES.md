@@ -3092,13 +3092,14 @@ Built in a scratch copy of the tree with kos-cc (-m4-single), MP flags as `tools
 | ELF | text | data | bss | vs b7 |
 |---|---|---|---|---|
 | Campaign TESTER | 2,329,224 | 15,776 | 1,774,828 | text +6,048, data 0, bss +1,632 |
-| MP crossplay TESTER (full image) | 2,870,140 | 17,068 | 1,285,004 | text +6,956, data 0, bss +896 |
+| MP crossplay TESTER (full image, clean tree) | 2,869,076 | 17,068 | 1,285,004 | text +5,892, data 0, bss +896 (the b7 ELF itself held 9 PARITYTEST crossplay objects, see below) |
 | Campaign PARITYTEST | 2,393,208 | 15,880 | 1,808,684 | no b7 row |
 | MP crossplay PARITYTEST | 2,934,108 | 17,200 | 1,319,372 | no b7 row |
 | MP default TESTER (no crossplay, no console setup) | 2,731,416 | 17,068 | 1,302,700 | reference only, not shipped |
 
 - Campaign bss +1,632 B: gameplay state +772 and its checkpoint copy +772 (#256), firefight allies +80.
-- Crossplay against the default MP ELF: MP_CHUPATHINGY text +126,288 B, bss +5,120 B; DIRECTORY_CONSOLE_SETUP on top text +12,436 B, bss -22,816 B.
-- Offset (ESTIMATE until a LOADRAM / HEAP row of a crossplay match): the native load drops the tag names at its end (`level.c` TAGNAMES after the native load, `asset_tag_names_drop`), 65-72 KB of heap per crossplay map (Blood Gulch 74,028 B, Hang Em High 67,715 B, source comment). It covers the growth since b7 (text +6,956 B, bss +896 B) many times over. The serial row to read: `TAGNAMES: <KB> KB of tag names freed after the native load`.
+- Crossplay against the default MP ELF (both clean, TESTER): MP_CHUPATHINGY + DIRECTORY_CONSOLE_SETUP text +137,660 B, data 0, bss -17,696 B (console setup moves the 22,972 B probe to the heap).
+- Mixed trees (fixed in mk/mp.mk the same day): the 8 `crossplay_*.o` and `xp_route_kos.o` get `-DSERIAL_VERBOSE` but were not on the serial stamp, so a TESTER build after a PARITYTEST one in the same tree kept their verbose copies (+1,064 B text, the XPLIST / XPROUTE rows; the b7 TESTER MP ELF has both strings). `DIRECTORY_CONSOLE_SETUP` was not on the OpenCE stamp either, so flipping it rebuilt only some objects. A size is only comparable from a clean tree or after the fix.
+- Offset (ESTIMATE until a LOADRAM / HEAP row of a crossplay match): the native load drops the tag names at its end (`level.c` TAGNAMES after the native load, `asset_tag_names_drop`), 65-72 KB of heap per crossplay map (Blood Gulch 74,028 B, Hang Em High 67,715 B, source comment). It covers the growth since b7 (text +5,892 B, bss +896 B) many times over; it does not cover the whole crossplay code (+137,660 B text, Lead's waiver as POC-only, EXECUTIVEACTIONS). The serial row to read: `TAGNAMES: <KB> KB of tag names freed after the native load`.
 - Gotcha: an MP ELF built without `DIRECTORY_CONSOLE_SETUP=1` has 22,972 B more bss (`campaign.c campaign_opening_bsp` keeps its `campaign_snapshot_t probe` static; with console setup the probe is on the heap only for that check). Compare MP sizes only between builds with the same flags.
 - Warnings: campaign 10, MP 20 (crossplay adds 4 missing-initializer rows in src/net/directory_*.c), all old kinds; no errors. `level.c` `r->blow[p]` array-bounds (MP) is a false positive: every writer of `game.count` caps it at 8 (mp_game_init, mp_level_seat p < NET_MAX_HUMANS 4, net_roster_take humans + bots <= NET_MAX_PLAYERS, the native roster <= OPENCE_PLAYER_SLOTS 8).
