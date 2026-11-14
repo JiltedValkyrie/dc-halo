@@ -74,6 +74,15 @@ class TutorialOpTests(unittest.TestCase):
         info['damage']=5.0
         with self.assertRaisesRegex(ValueError,'damaging'): self.compile(['damage_new',('ref',26,77),('ref',12,3)],damage_info=lambda tag: info)
 
+    def test_screen_flash_carries_the_fade_function(self):   # #349: player_effects.c:792-794 evaluates the jpt fade_function; its index rides in bits 24-31 (hud_game.c)
+        self.assertEqual(cc.FADE_FUNCTIONS,("linear","early","very early","late","very late","cosine"))
+        for k,fade in enumerate(cc.FADE_FUNCTIONS):
+            info=dict(sound=-1,damage=0.0,flash_type='lighten',fade=fade,intensity=1.0,color=[0.0,1.0,1.0,1.0],duration=3.0,low=(0.0,0.0,'linear'),high=(0.0,0.0,'linear'))
+            c=self.compile(['damage_new',('ref',26,77),('ref',12,3)],damage_info=lambda tag: info)
+            self.assertEqual(self.events(c,'screen'),[(90|255<<16|k<<24,cc.SCREEN_FLASH,float(0xffffff))])   # linear: 0, the bytes of every package before #349
+        info['low']=(0.5,0.5,'late')   # the motors' fades are still not evaluated: refused as before
+        with self.assertRaisesRegex(ValueError,'another flash or fade'): self.compile(['damage_new',('ref',26,77),('ref',12,3)],damage_info=lambda tag: info)
+
     def test_sound_impulse_stop_and_sfx_loops(self):
         c=self.compile(['sound_impulse_stop',('ref',24,2975)],['sound_looping_start',('ref',27,2765),('ref',0,0),1.0],['sound_looping_stop',('ref',27,2765)],sfx_loops={2765})
         self.assertEqual(self.events(c,'dialogue'),[(2975,3,0.0)])
