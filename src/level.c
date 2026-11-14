@@ -27914,6 +27914,12 @@ static int cinematic_x70_cockpit(void) {
  * silhouette; a world relative clip (pos 0, node 0 in world space) is boxed at its rest place. Outside the F-X70-COCKPIT-FLARE windows only (they keep cine = 0). */
 #define CINE_SUN_MIN_WU 1.0f   /* objects under this bounding radius (a character, a weapon) do not hide the sun */
 static float cine_sun_vis = 1.0f;
+/* A cutscene on a flare map with no collision: the camera's sun, hidden by cine_sun_blocked (draw_sun). */
+static int sun_cine_here(int occl) {
+    int cine = !occl && sun_flare_tag(map_current()) && (cinema_mode || cinematic_on) && !gallery_on;
+    if (cine && map_current() == 9u && cinematic_x70_cockpit()) cine = 0;   /* DEPARTURE F-X70-COCKPIT-FLARE: see cinematic_x70_cockpit */
+    return cine;
+}
 static int cine_sun_blocked(const float d[3]) {
     for (uint32_t i = 0; i < placement_count; i++) {
         const placement_t *pl = &placements[i];
@@ -27950,8 +27956,7 @@ static void draw_sun(void) {
     }
     /* Flare maps' gameplay: the ghosts show wherever the sun is on screen, past the corona's cutoff, so the occlusion runs there too */
     /* A cutscene with no collision loaded: the same projection through its camera, no rays (DEPARTURE: F-SUN-MAPS); the cluster's sky_index still says indoors */
-    int cine = !occl && sun_flare_tag(map_current()) && (cinema_mode || cinematic_on) && !gallery_on;
-    if (cine && map_current() == 9u && cinematic_x70_cockpit()) cine = 0;   /* DEPARTURE F-X70-COCKPIT-FLARE: see cinematic_x70_cockpit */
+    const int cine = sun_cine_here(occl);
     float sv[3] = { 0, 0, 0 };
     float share = 0.0f;
     const int cut = occl && sun_in_cine && (sun_cam_cut() | sun_was_reset);   /* every cutscene frame, so the last camera is the last frame's; a pan back on screen = a cut */
@@ -28024,7 +28029,8 @@ static void sh4der_fx_hook(void) {
             const float inv = shz_invf(z);
             su = 0.5f + 0.5f * x * inv * shz_invf(frustum_x);
             sv = 0.5f - 0.5f * y * inv * shz_invf(frustum_y);
-            share = sun_occl_here() ? (float)sun_occ.visibility * (1.0f / 255.0f) : 1.0f;   /* the sun's own occlusion read (draw_sun) */
+            const int occl = sun_occl_here();   /* #352: the sun's own occlusion read (draw_sun); a cutscene with no collision its blocked test; nothing traced (gallery, fly mode): no rays */
+            share = occl ? (float)sun_occ.visibility * (1.0f / 255.0f) : sun_cine_here(occl) ? cine_sun_vis : 0.0f;
             facing = z;   /* the cosine between the view axis and the sun (unit vectors) */
         }
     }
