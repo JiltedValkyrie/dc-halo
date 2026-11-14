@@ -8,6 +8,7 @@ OPENCE_SOURCE names the checkout's source folder (the one holding units/, physic
 """
 import os
 from pathlib import Path
+import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -54,6 +55,15 @@ def opence_file(relative):
     return path if path.exists() else None
 
 
+def native_path(path):
+    """A path git printed, in the form this Python opens. MSYS2's git (make's PATH puts /usr/bin first) is a Cygwin program: --show-toplevel comes back as /d/work/x, which Python
+    on Windows reads as the folder d on drive D. Other forms (and every other OS) pass through."""
+    match = re.match(r"^/([A-Za-z])(/.*)?$", path)
+    if os.name == "nt" and match:
+        return match.group(1).upper() + ":" + (match.group(2) or "/")
+    return path
+
+
 def pinned_opence(revision=PIN):
     """The OpenCE checkout's root as a str when it holds the pinned commit, else None (the caller skips).
 
@@ -70,4 +80,4 @@ def pinned_opence(revision=PIN):
         return None
     if root.returncode or held.returncode:
         return None
-    return root.stdout.strip()
+    return native_path(root.stdout.strip())

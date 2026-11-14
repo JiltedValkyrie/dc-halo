@@ -1,0 +1,5 @@
+# Test modules the shards run ALONE, after the 10 shards (tools/run_tests.py). One module a line; the reason after '#'.
+test_bitmap_chunks        # MemoryError under the 10-way load; passes alone (Parity's serial log, 19 tests)
+test_directory_crypto     # loads a DLL into a temp dir: alone, Windows can always delete it at exit
+test_cinematic            # test_pinned_profile_stream_differs_from_legacy: build_cinematics fails only with the shards together (F-SUITE-LOAD-ARTIFACT)
+test_cutscene_audio_audit # A10Tests setUpClass: MemoryError in zlib decompress with the shards together (F-SUITE-LOAD-ARTIFACT)

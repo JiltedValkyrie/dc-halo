@@ -48,5 +48,26 @@ class Pin(unittest.TestCase):
             self.assertEqual(Path(opence_path.pinned_opence(self.head)).resolve(), self.root.resolve())
 
 
+class NativePath(unittest.TestCase):
+    """#313 / Parity's shard logs: MSYS2's git (first on make's PATH) prints --show-toplevel as /d/work/x; Python on Windows read that as the folder d on drive D, and the pin tests failed."""
+    def test_msys_form_becomes_a_drive_path_on_windows(self):
+        with mock.patch.object(os, "name", "nt"):
+            self.assertEqual(opence_path.native_path("/d/work/opence"), "D:/work/opence")
+            self.assertEqual(opence_path.native_path("/c"), "C:/")
+            self.assertEqual(opence_path.native_path("D:/work/opence"), "D:/work/opence")   # git for Windows: already native
+            self.assertEqual(opence_path.native_path("/home/x/opence"), "/home/x/opence")   # a longer first word is not a drive
+        with mock.patch.object(os, "name", "posix"):
+            self.assertEqual(opence_path.native_path("/d/work/opence"), "/d/work/opence")
+
+    @unittest.skipUnless(os.name == "nt" and Path(os.environ.get("MSYS2_ROOT", "C:/msys64"), "usr/bin/git.exe").is_file(), "MSYS2 git only on Windows")
+    def test_pinned_opence_with_msys_git_first_on_the_path(self):
+        base = Pin("test_missing_pin_is_none_not_an_error")
+        base.setUp()
+        self.addCleanup(base.tearDown)
+        msys = str(Path(os.environ.get("MSYS2_ROOT", "C:/msys64"), "usr/bin"))
+        with mock.patch.dict(os.environ, {"PATH": msys + os.pathsep + os.environ["PATH"], "OPENCE_SOURCE": str(base.root / "source")}):
+            self.assertEqual(Path(opence_path.pinned_opence(base.head)).resolve(), base.root.resolve())
+
+
 if __name__ == "__main__":
     unittest.main()
