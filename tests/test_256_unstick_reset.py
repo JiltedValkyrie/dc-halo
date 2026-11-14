@@ -37,6 +37,11 @@ class UnstickReset(unittest.TestCase):
         self.assertLess(at, lv.index("gameplay_unstick_reset();", at))
         self.assertLess(lv.index("gameplay_unstick_reset();", at) - at, 300)   # the next line
 
+    def test_a_reused_slot_forgets_the_escape(self):   # #348: as perception_forget, so a new unit never walks the old one's escape point
+        c = read("src/gameplay.c")
+        self.assertIn("static void unstick_forget(int slot) { memset(&unstick[slot], 0, sizeof unstick[slot]); }", c)
+        self.assertIn("    perception_forget(slot);\n    unstick_forget(slot);   /* #348 */", body(c, "int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,"))
+
     def test_the_hitch_row_reads_the_count(self):
         self.assertIn("unstick %u |\", n, occ, awake, dorm, dead, gameplay_unstick_count());", read("src/level.c"))
 
