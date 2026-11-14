@@ -69,6 +69,24 @@ int main(int argc, char **argv) {
     CHECK(find(shown_version));   /* the page behind is still drawn, dimmed */
     mw_set_keyboard_keys(0);
 
+    /* Gouache's crossplay wording (level.c campaign_error "TITLE\nline"): the part before the newline is the pop-up's title, the rest its text; no newline keeps COULD NOT LOAD LEVEL */
+    menu_show_load_error(&m, "COULD NOT JOIN\nThe other console stopped answering. Try again.");
+    draw(&m, 1);
+    CHECK(find("COULD NOT JOIN") && find("The other console stopped answering") && find("Try again."));
+    CHECK(!find("COULD NOT LOAD LEVEL"));
+    for (int i = 0; i < shown_n; i++) CHECK(!strchr(shown[i].text, '\n') && !strstr(shown[i].text, "POC"));
+    menu_show_load_error(&m, "Level a30_a failed: Out of RAM");   /* no newline: today's title */
+    draw(&m, 1);
+    CHECK(find("COULD NOT LOAD LEVEL") && find("Out of RAM") && !find("COULD NOT JOIN"));
+    menu_show_load_error(&m, "MATCH DID NOT START\nThe other players did not answer in time. Try again.");
+    draw(&m, 1);
+    CHECK(find("MATCH DID NOT START") && find("did not answer in time") && !find("COULD NOT LOAD LEVEL"));
+    menu_show_load_error(&m, "MATCH CANNOT START\nThis match is not available on this console. Pick another.");
+    draw(&m, 1);
+    CHECK(find("MATCH CANNOT START") && find("not available on this console") && !find("COULD NOT LOAD LEVEL"));
+    menu_show_load_error(&m, full);   /* leave the state as the next block expects it */
+    mw_set_keyboard_keys(0);
+
     /* the keyboard plate */
     m.controls.scheme = SCHEME_KEY_MOUSE;
     draw(&m, 1);

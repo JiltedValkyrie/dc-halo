@@ -127,6 +127,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "hud.h"
 #include "credits.h"
 #include "lang.h"
+#include "net/crossplay_text.h"   /* the crossplay failure pop-ups: title + newline + line (Gouache), pieces apart for the language tables */
 #include "subtitles.h"   /* F-SUBTITLES: the voice lines at the bottom of the screen */
 #include "menu_buffers.h"
 #include "alloc_guard.h"
@@ -47176,10 +47177,10 @@ static void mp_level_poll(void) {
         if (postgame && l->finished==1 && mp_postgame_drain_over(mp_run->last_tick,(uint32_t)timer_ms_gettime64())) l->finished=2;   /* 30 s after the end: stop draining, the report stays (perf re-review P3; the UDP window is 450 ticks, TCP had no cap) */
         if (postgame && !l->failure && !mp_run->native->world.failure) return;
         if (postgame || !opence_lobby_probe_current(l) || mp_run->native->world.failure) {
-            snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY POC: world or connection failed (%d)",mp_run->native->world.failure);
+            snprintf(campaign_error,sizeof campaign_error,XPLAY_TITLE_JOIN "\n" XPLAY_LINE_JOIN); printf("CROSSPLAY: world or connection failed (%d)\n",mp_run->native->world.failure);   /* once, at the end: the code is for the serial log, not the player (Gouache) */
 #else /* POC-ONLY BASELINE */
         if (!opence_lobby_probe_current(l) || mp_run->native.world.failure) {
-            snprintf(campaign_error,sizeof campaign_error,"PC map test: world or connection failed (%d)",mp_run->native.world.failure);
+            snprintf(campaign_error,sizeof campaign_error,XPLAY_TITLE_JOIN "\n" XPLAY_LINE_JOIN); printf("CROSSPLAY: world or connection failed (%d)\n",mp_run->native.world.failure);   /* once, at the end: the code is for the serial log, not the player (Gouache) */
 #endif /* POC-ONLY END */
             mp_leave=1;
         }
@@ -51243,10 +51244,10 @@ static int mp_native_wait_loaded(void) {
         controls_input_t input; controls_dc_poll(&input,0.016f);
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         if (controls_ui_edges(&input,&r->native->previous)&CONTROLS_UI_BACK) return 0;
-        loading_show("CROSSPLAY POC", "Synchronizing players. B / BACKSPACE: cancel");
+        loading_show(LH("CROSSPLAY"), LH("Waiting for the other players. B: cancel"));
 #else /* POC-ONLY BASELINE */
         if (controls_ui_edges(&input,&r->native.previous)&CONTROLS_UI_BACK) return 0;
-        loading_show("PC map test", "Gameplay is incomplete. B / BACKSPACE: cancel");
+        loading_show(LH("CROSSPLAY"), LH("Waiting for the other players. B: cancel"));
 #endif /* POC-ONLY END */
         mp_level_poll();
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -51279,9 +51280,9 @@ static int mp_native_wait_loaded(void) {
         thd_sleep(16);
     }
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-    snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY POC: object/pose/clock synchronization timed out"); return -1;
+    snprintf(campaign_error,sizeof campaign_error,XPLAY_TITLE_SYNC "\n" XPLAY_LINE_SYNC); return -1;
 #else /* POC-ONLY BASELINE */
-    snprintf(campaign_error,sizeof campaign_error,"PC map test: object/pose/clock synchronization timed out"); return -1;
+    snprintf(campaign_error,sizeof campaign_error,XPLAY_TITLE_SYNC "\n" XPLAY_LINE_SYNC); return -1;
 #endif /* POC-ONLY END */
 }
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -51421,11 +51422,11 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
             r->native->fire_origin_tick=-8;
             r->native->biped_tag=named_tag("dpib","characters\\cyborg_mp\\cyborg_mp");
             if (begun!=1 || !reports || authority!=1 || r->native->biped_tag==UINT32_MAX)
-                snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY POC: native content binding failed");
+                snprintf(campaign_error,sizeof campaign_error,XPLAY_TITLE_BIND "\n" XPLAY_LINE_BIND);
 #else /* POC-ONLY BASELINE */
             r->native.biped_tag=named_tag("dpib","characters\\cyborg_mp\\cyborg_mp");
             if (begun!=1 || r->native.biped_tag==UINT32_MAX)
-                snprintf(campaign_error,sizeof campaign_error,"PC map test: native content binding failed");
+                snprintf(campaign_error,sizeof campaign_error,XPLAY_TITLE_BIND "\n" XPLAY_LINE_BIND);
 #endif /* POC-ONLY END */
         }
 #endif

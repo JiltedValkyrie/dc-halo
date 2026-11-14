@@ -1474,10 +1474,6 @@
    "tr": "CONECTE O CONTROLE DO DREAMCAST"
   },
   {
-   "text": "CONNECTED; GAMEPLAY PENDING",
-   "tr": "CONECTADO; JOGO PENDENTE"
-  },
-  {
    "text": "CONNECTING",
    "tr": "CONECTANDO"
   },
@@ -1692,10 +1688,6 @@
   {
    "text": "Connect to a compatible PC host.",
    "tr": "Conecte-se a um PC anfitrião compatível."
-  },
-  {
-   "text": "Connected. Gameplay: not in this build.",
-   "tr": "Conectado. Jogo: não nesta versão."
   },
   {
    "text": "Connecting...",
@@ -4926,10 +4918,6 @@
    "tr": "Hospedar no PC: não nesta versão."
   },
   {
-   "text": "PC map test. Gameplay is incomplete.",
-   "tr": "Teste de mapa do PC. Jogabilidade incompleta."
-  },
-  {
    "text": "PEOPLE",
    "tr": "PESSOAS"
   },
@@ -5963,10 +5951,6 @@
    "tr": "A configuração de conexão segura não está disponível."
   },
   {
-   "text": "Security certificate is missing from this disc.",
-   "tr": "O certificado de segurança não está neste disco."
-  },
-  {
    "text": "Select REFRESH to find matches.",
    "tr": "Selecione ATUALIZAR para achar partidas."
   },
@@ -6799,10 +6783,6 @@
    "tr": "Painéis de teste, comparações e ferramentas."
   },
   {
-   "text": "Tests a PC connection. PC gameplay: not in this build.",
-   "tr": "Testa uma conexão com PC. Jogo com PC: não nesta versão."
-  },
-  {
    "text": "That is all I will put down.",
    "tr": "Isso é tudo que vou escrever."
   },
@@ -7463,10 +7443,6 @@
    "tr": "Não dá para entrar nesta partida."
   },
   {
-   "text": "This match is not supported.",
-   "tr": "Esta partida não é suportada."
-  },
-  {
    "text": "This mode needs a broadband adapter.",
    "tr": "Este modo requer um adaptador de banda larga."
   },
@@ -7553,10 +7529,6 @@
   {
    "text": "UNSUPPORTED MAP OR RULES",
    "tr": "MAPA OU REGRAS NÃO SUPORTADOS"
-  },
-  {
-   "text": "UNSUPPORTED MATCH",
-   "tr": "PARTIDA NÃO SUPORTADA"
   },
   {
    "text": "UP / DOWN change the letter, LEFT / RIGHT move on, A or B when done. A blank makes it shorter.",
@@ -20047,6 +20019,50 @@
    "text": "CLOSE",
    "blob": "O",
    "tr": "PRÓXIMO"
+  },
+  {
+   "text": "COULD NOT JOIN",
+   "tr": "NÃO FOI POSSÍVEL ENTRAR"
+  },
+  {
+   "text": "The other console stopped answering. Try again.",
+   "tr": "O outro console parou de responder. Tente de novo."
+  },
+  {
+   "text": "Waiting for the other players. B: cancel",
+   "tr": "Esperando os outros jogadores. B: cancelar"
+  },
+  {
+   "text": "MATCH DID NOT START",
+   "tr": "A PARTIDA NÃO COMEÇOU"
+  },
+  {
+   "text": "The other players did not answer in time. Try again.",
+   "tr": "Os outros jogadores não responderam a tempo. Tente de novo."
+  },
+  {
+   "text": "MATCH CANNOT START",
+   "tr": "A PARTIDA NÃO PODE COMEÇAR"
+  },
+  {
+   "text": "This match is not available on this console. Pick another.",
+   "tr": "Esta partida não está disponível neste console. Escolha outra."
+  },
+  {
+   "text": "Connects to a PC host. Matches come in a later build.",
+   "tr": "Conecta a um PC anfitrião. As partidas vêm numa versão futura."
+  },
+  {
+   "text": "MATCH NOT AVAILABLE",
+   "tr": "PARTIDA INDISPONÍVEL"
+  },
+  {
+   "text": "Choose another game type.",
+   "tr": "Escolha outro tipo de jogo."
+  },
+  {
+   "text": "This disc cannot show online games. Use the online disc.",
+   "tr": "Este disco não tem jogos online. Use o disco online."
   }
  ]
 }
