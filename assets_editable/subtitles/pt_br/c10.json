@@ -24,7 +24,7 @@
   "perm_name": "men02",
   "seconds": 6.258,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Ei, se o Covenant quiser se preocupar com essa parte da minha história, por mim tudo bem."
+  "pt_br": "Ei, se o Covenant quiser apagar essa parte da minha história, por mim tudo bem."
  },
  {
   "folder": "x50",
@@ -195,7 +195,7 @@
   "perm_name": "men09",
   "seconds": 3.483,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Vou tentar, senhor, mas o Covenant trancou bem isso."
+  "pt_br": "Vou tentar, senhor, mas parece que o Covenant se esforçou pra trancar isso bem."
  },
  {
   "folder": "x50",
@@ -258,7 +258,7 @@
   "perm_name": "x50_mar1_02",
   "seconds": 8.934,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Temos contatos, muitos, mas não estão vindo, estão aí e atravessam a gente! Que diabos? Nããão!"
+  "pt_br": "Temos contatos! Muitos! Mas não estão vindo! Só estão olhando através da gente! Que diabos? Ah, não!"
  },
  {
   "folder": "x50",
@@ -276,7 +276,7 @@
   "perm_name": "sgt14",
   "seconds": 5.338,
   "speaker_pt_br": "Sgt. Johnson",
-  "pt_br": "Então você volta pra posição do segundo esquadrão e descobre que merda está rolando."
+  "pt_br": "Mendoza, volta pra posição do segundo esquadrão e descobre que merda está rolando!"
  },
  {
   "folder": "x50",
@@ -492,7 +492,7 @@
   "perm_name": "C10_insert_040_Pilot",
   "seconds": 6.954,
   "speaker_pt_br": "Piloto",
-  "pt_br": "Quando achar o rádio do Capitão Keyes, avise. Eu vou buscar você."
+  "pt_br": "Quando achar o Capitão Keyes, avise pelo rádio, e eu vou buscar vocês."
  },
  {
   "folder": "c10",
@@ -537,7 +537,7 @@
   "perm_name": "C10_090_CrazyMarine",
   "seconds": 2.801,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Achem outro esconderijo, monstros em todo lugar!"
+  "pt_br": "Achem seu próprio esconderijo! Os monstros estão em todo lugar!"
  },
  {
   "folder": "c10",
@@ -568,15 +568,6 @@
  },
  {
   "folder": "c10",
-  "clip": "c10_130_crazymarine",
-  "tag": 2933,
-  "perm_name": "C10_130_CrazyMarine",
-  "seconds": 14.968,
-  "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Ha, Sargento, Mendoza, mas Sandy, meu Deus, as coisas levaram eles. Sumiram, entendeu? Foram embora!"
- },
- {
-  "folder": "c10",
   "clip": "c10_140_crazymarine",
   "tag": 2934,
   "perm_name": "C10_140_CrazyMarine",
@@ -600,7 +591,7 @@
   "perm_name": "C10_191_Aussie",
   "seconds": 10.051,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Graças a Deus você chegou. Estamos perdidos aqui há horas. Depois que perdemos contato com o resto da missão, fomos pro ponto de encontro e essas coisas nos emboscaram. Temos que sair daqui."
+  "pt_br": "Senhor, graças a Deus você chegou. Estamos perdidos aqui há horas. Depois que perdemos contato com o resto da missão, fomos pro ponto de encontro, e essas coisas nos emboscaram! Temos que sair daqui!"
  },
  {
   "folder": "c10",

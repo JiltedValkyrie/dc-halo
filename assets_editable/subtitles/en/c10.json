@@ -15,7 +15,7 @@
   "perm_name": "sgt01",
   "seconds": 5.999,
   "speaker": "Sgt. Johnson",
-  "en": "Watch your mouth son. This stuff is your history. It should remind you grunts what we're fighting to protect."
+  "en": "Watch your mouth, son! This stuff is your history! It should remind you grunts what we're fighting to protect!"
  },
  {
   "folder": "x50",
@@ -24,7 +24,7 @@
   "perm_name": "men02",
   "seconds": 6.258,
   "speaker": "Marine",
-  "en": "Hey, if the Covenant want to worry about this particular part of my history, that's fine by me."
+  "en": "Hey, if the Covenant want to wipe out this particular part of my history, that's fine by me."
  },
  {
   "folder": "x50",
@@ -60,7 +60,7 @@
   "perm_name": "sgt03",
   "seconds": 1.178,
   "speaker": "Sgt. Johnson",
-  "en": "Go! Go! Go!"
+  "en": "GO! GO! GO!"
  },
  {
   "folder": "x50",
@@ -87,7 +87,7 @@
   "perm_name": "sgt06",
   "seconds": 3.41,
   "speaker": "Sgt. Johnson",
-  "en": "Wait here for the Captain and his squad, then get your ass inside."
+  "en": "Wait here for the captain and his squad, then get your ass inside."
  },
  {
   "folder": "x50",
@@ -114,7 +114,7 @@
   "perm_name": "men05",
   "seconds": 3.364,
   "speaker": "Marine",
-  "en": "Oh, which is weird, right? I mean, look at it."
+  "en": "Which is weird, right? I mean, look at it!"
  },
  {
   "folder": "x50",
@@ -159,7 +159,7 @@
   "perm_name": "sgt10",
   "seconds": 4.516,
   "speaker": "Sgt. Johnson",
-  "en": "Looks like a Covenant patrol. Bad ass elite units. All KIA."
+  "en": "Looks like a Covenant patrol. Bad-ass elite units. All KIA."
  },
  {
   "folder": "x50",
@@ -168,7 +168,7 @@
   "perm_name": "key02",
   "seconds": 3.065,
   "speaker": "Captain Keyes",
-  "en": "Real pretty, friend of yours."
+  "en": "Real pretty. Friend of yours?"
  },
  {
   "folder": "x50",
@@ -186,7 +186,7 @@
   "perm_name": "key03",
   "seconds": 2.467,
   "speaker": "Captain Keyes",
-  "en": "Right well, let's get this door open"
+  "en": "Right, well, let's get this door open."
  },
  {
   "folder": "x50",
@@ -195,7 +195,7 @@
   "perm_name": "men09",
   "seconds": 3.483,
   "speaker": "Marine",
-  "en": "I'll try sir, but it looks like these Covenant works pretty hard to lock it down."
+  "en": "I'll try sir, but it looks like these Covenant worked pretty hard to lock it down."
  },
  {
   "folder": "x50",
@@ -222,7 +222,7 @@
   "perm_name": "men11",
   "seconds": 4.026,
   "speaker": "Marine",
-  "en": "I got a bad feeling about this"
+  "en": "I got a bad feeling about this."
  },
  {
   "folder": "x50",
@@ -240,7 +240,7 @@
   "perm_name": "x50_mar1_01",
   "seconds": 2.545,
   "speaker": "Marine",
-  "en": "Captain Sarge, can you hear me?"
+  "en": "Captain, Sarge, can you hear me?"
  },
  {
   "folder": "x50",
@@ -258,7 +258,7 @@
   "perm_name": "x50_mar1_02",
   "seconds": 8.934,
   "speaker": "Marine",
-  "en": "We've got contacts, lots of them, but they're not coming in, they're just there and through us! What the hell? Noooooo!"
+  "en": "We've got contacts! Lots of them! But, they're not coming in! They're just staring through us! What the? Oh no!"
  },
  {
   "folder": "x50",
@@ -267,7 +267,7 @@
   "perm_name": "sgt13",
   "seconds": 2.307,
   "speaker": "Sgt. Johnson",
-  "en": "Corporal, do you copy? Over!"
+  "en": "Corporal! Do you copy? Over!"
  },
  {
   "folder": "x50",
@@ -276,7 +276,7 @@
   "perm_name": "sgt14",
   "seconds": 5.338,
   "speaker": "Sgt. Johnson",
-  "en": "Then those will get your ass back up the second squad's position and find out what the hell is going on."
+  "en": "Mendoza, get your ass back up to second squad's position and find out what the hell is going on!"
  },
  {
   "folder": "x50",
@@ -285,7 +285,7 @@
   "perm_name": "sgt15",
   "seconds": 2.705,
   "speaker": "Sgt. Johnson",
-  "en": "I don't have time for your lip soldier! I gave you an order!"
+  "en": "I don't have time for your lip, soldier! I gave you an order!"
  },
  {
   "folder": "x50",
@@ -330,7 +330,7 @@
   "perm_name": "men15",
   "seconds": 1.884,
   "speaker": "Marine",
-  "en": "There, Mira!"
+  "en": "There! Mira!"
  },
  {
   "folder": "x50",
@@ -357,7 +357,7 @@
   "perm_name": "bis04",
   "seconds": 1.892,
   "speaker": "Marine",
-  "en": "Hold still, hold still!"
+  "en": "HOLD STILL! HOLD STILL!"
  },
  {
   "folder": "x50",
@@ -366,7 +366,7 @@
   "perm_name": "sgt17",
   "seconds": 0.787,
   "speaker": "Sgt. Johnson",
-  "en": "Let them have it!"
+  "en": "LET'EM HAVE IT!"
  },
  {
   "folder": "x50",
@@ -393,7 +393,7 @@
   "perm_name": "sgt18",
   "seconds": 2.267,
   "speaker": "Sgt. Johnson",
-  "en": "God damn it Jenkins, fire your weapon!"
+  "en": "God dammit Jenkins! Fire your weapon!"
  },
  {
   "folder": "x50",
@@ -429,7 +429,7 @@
   "perm_name": "sgt20",
   "seconds": 0.604,
   "speaker": "Sgt. Johnson",
-  "en": "Jenkins!"
+  "en": "JENKINS!"
  },
  {
   "folder": "c10",
@@ -438,7 +438,7 @@
   "perm_name": "C10_extract_010_Monitor",
   "seconds": 5.802,
   "speaker": "343 Guilty Spark",
-  "en": "Greetings. I am the Monitor of installation 04. I am 343 Guilty Spark."
+  "en": "Greetings. I am the Monitor of Installation 04. I am 343 Guilty Spark."
  },
  {
   "folder": "c10",
@@ -447,7 +447,7 @@
   "perm_name": "C10_extract_020_Monitor",
   "seconds": 1.445,
   "speaker": "343 Guilty Spark",
-  "en": "Someone has released the Flood."
+  "en": "Someone has released the Flood!"
  },
  {
   "folder": "c10",
@@ -465,7 +465,7 @@
   "perm_name": "C10_extract_040_Monitor",
   "seconds": 1.263,
   "speaker": "343 Guilty Spark",
-  "en": "Come this way."
+  "en": "Come, this way!"
  },
  {
   "folder": "c10",
@@ -474,7 +474,7 @@
   "perm_name": "C10_extract_050_Pilot",
   "seconds": 4.13,
   "speaker": "Pilot (Echo 419)",
-  "en": "Chief, I've lost your signal. Where'd you go? Chief! Chief!"
+  "en": "Chief, I've lost your signal! Where'd you go? Chief! Chief!"
  },
  {
   "folder": "c10",
@@ -492,7 +492,7 @@
   "perm_name": "C10_insert_040_Pilot",
   "seconds": 6.954,
   "speaker": "Pilot",
-  "en": "When you locate Captain Keyes's radio in, and I'll come pick you up."
+  "en": "When you locate Captain Keyes, radio in, and I'll come pick you up."
  },
  {
   "folder": "c10",
@@ -501,7 +501,7 @@
   "perm_name": "C10_050_CrazyMarine",
   "seconds": 3.779,
   "speaker": "Marine",
-  "en": "Stay back! Stay back! You're not turning me into one of those things!"
+  "en": "STAY BACK! STAY BACK! YOU'RE NOT TURNING ME INTO ONE OF THOSE THINGS!"
  },
  {
   "folder": "c10",
@@ -510,7 +510,7 @@
   "perm_name": "C10_060_CrazyMarine",
   "seconds": 2.606,
   "speaker": "Marine",
-  "en": "I'll blow your brains out! Get away from me!"
+  "en": "I'LL BLOW YOUR BRAINS OUT! GET AWAY FROM ME!"
  },
  {
   "folder": "c10",
@@ -528,7 +528,7 @@
   "perm_name": "C10_080_CrazyMarine",
   "seconds": 2.905,
   "speaker": "Marine",
-  "en": "Don't touch me, you freaks! I won't be like you, I'll die first!"
+  "en": "Don't touch me, you freaks! I won't be like you, I'll DIE FIRST!"
  },
  {
   "folder": "c10",
@@ -537,7 +537,7 @@
   "perm_name": "C10_090_CrazyMarine",
   "seconds": 2.801,
   "speaker": "Marine",
-  "en": "Find your own hiding place to monsters are everywhere!"
+  "en": "Find your own hiding place! The monsters are everywhere!"
  },
  {
   "folder": "c10",
@@ -546,7 +546,7 @@
   "perm_name": "C10_100_CrazyMarine",
   "seconds": 6.893,
   "speaker": "Marine",
-  "en": "Play dead. That's what I did. Play dead. They took the live ones. Oh, God. I can still hear them. Monsters."
+  "en": "Play dead! That's what I did! Play dead! They took the live ones! Oh god, I can still hear them! Monsters!"
  },
  {
   "folder": "c10",
@@ -564,16 +564,7 @@
   "perm_name": "C10_120_CrazyMarine",
   "seconds": 2.354,
   "speaker": "Marine",
-  "en": "Just leave me alone!"
- },
- {
-  "folder": "c10",
-  "clip": "c10_130_crazymarine",
-  "tag": 2933,
-  "perm_name": "C10_130_CrazyMarine",
-  "seconds": 14.968,
-  "speaker": "Marine",
-  "en": "Hah, Sarge, Mendoza, but Sandy, oh God, the things took them away, away, away, away, they went away. They're gone, get it, gone!"
+  "en": "JUST LEAVE ME ALONE!"
  },
  {
   "folder": "c10",
@@ -582,7 +573,7 @@
   "perm_name": "C10_140_CrazyMarine",
   "seconds": 1.004,
   "speaker": "Marine",
-  "en": "They won't get me!"
+  "en": "THEY WON'T GET ME!"
  },
  {
   "folder": "c10",
@@ -591,7 +582,7 @@
   "perm_name": "C10_200_Pilot",
   "seconds": 10.095,
   "speaker": "Pilot (Echo 419)",
-  "en": "This is Echo 419. Chief, is that you? I lost your signal when you disappeared inside the structure. What's going on down there? I'm tracking movement all over the place."
+  "en": "This is Echo 419! Chief, is that you? I lost your signal when you disappeared inside the structure! What's going on down there? I'm tracking movement all over the place!"
  },
  {
   "folder": "c10",
@@ -600,7 +591,7 @@
   "perm_name": "C10_191_Aussie",
   "seconds": 10.051,
   "speaker": "Marine",
-  "en": "So, thank God you're here. We've been lost out here for hours. After we lost contact with the rest of the mission, we headed for the RV point, and then these things that they ambushed us. We've got to get out of here."
+  "en": "Sir, thank God you're here. We've been lost out here for hours. After we lost contact with the rest of the mission, we headed for the RV point and then these things, they ambushed us! We gotta get out of here!"
  },
  {
   "folder": "c10",

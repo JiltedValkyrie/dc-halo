@@ -42,7 +42,7 @@
   "perm_name": "C20_extract_030_Monitor",
   "seconds": 2.078,
   "speaker": "343 Guilty Spark",
-  "en": "The Flood is spreading, we must hurry!"
+  "en": "The Flood is spreading! We must hurry!"
  },
  {
   "folder": "c20",
@@ -51,7 +51,7 @@
   "perm_name": "C20_010_Monitor",
   "seconds": 2.389,
   "speaker": "343 Guilty Spark",
-  "en": "We are near the index chamber. Follow me."
+  "en": "We are near the index chamber, follow me."
  },
  {
   "folder": "c20",
@@ -96,7 +96,7 @@
   "perm_name": "c20_flavor_020_Monitor",
   "seconds": 3.82,
   "speaker": "343 Guilty Spark",
-  "en": "The Flood must not escape the installation. They consume all."
+  "en": "The Flood must not escape the installation. They consume all!"
  },
  {
   "folder": "c20",
@@ -123,7 +123,7 @@
   "perm_name": "C20_130_Monitor",
   "seconds": 2.537,
   "speaker": "343 Guilty Spark",
-  "en": "We must continue. This way please."
+  "en": "We must continue. This way, please."
  },
  {
   "folder": "c20",
@@ -132,7 +132,7 @@
   "perm_name": "c20_flavor_110_Monitor",
   "seconds": 5.898,
   "speaker": "343 Guilty Spark",
-  "en": "This installation's research facilities are most impressive. Perhaps you will have time to see them later."
+  "en": "This installation's research facilities are most impressive. Perhaps we'll have time to see them later."
  },
  {
   "folder": "c20",
@@ -141,16 +141,7 @@
   "perm_name": "C20_070_Monitor",
   "seconds": 11.491,
   "speaker": "343 Guilty Spark",
-  "en": "These Sentinels will supplement your combat systems, but I suggest you upgrade to at least a Class 12 combat skin. Your current model only scans as a Class 2, which is ill-suited for this kind of work."
- },
- {
-  "folder": "c20",
-  "clip": "c20_090_monitor",
-  "tag": 1469,
-  "perm_name": "C20_090_Monitor",
-  "seconds": 11.198,
-  "speaker": "343 Guilty Spark",
-  "en": "Pardon me, a plasma conduit breach in section 55524 has disrupted power flow to a gravitic maintenance assembly. Repairs require my attention. I will return soon."
+  "en": "These sentinels will supplement your combat systems, but I suggest you upgrade to at least a class 12 combat skin. Your current model only scans as a class 2, which is ill-suited for this kind of work."
  },
  {
   "folder": "c20",
@@ -186,7 +177,7 @@
   "perm_name": "c20_flavor_030_Monitor",
   "seconds": 6.095,
   "speaker": "343 Guilty Spark",
-  "en": "The Sentinels can use their weapons to manage the Flood, only for a short time. Speed is of the essence."
+  "en": "The Sentinels can use their weapons to manage the Flood only for a short time. Speed is of the essence."
  },
  {
   "folder": "c20",
@@ -204,7 +195,7 @@
   "perm_name": "C20_190_Monitor",
   "seconds": 3.587,
   "speaker": "343 Guilty Spark",
-  "en": "I am gratified to see you. You should remain with me."
+  "en": "I am gratified to see you! You should remain with me!"
  },
  {
   "folder": "c20",
@@ -240,7 +231,7 @@
   "perm_name": "c20_flavor_090_Monitor",
   "seconds": 7.221,
   "speaker": "343 Guilty Spark",
-  "en": "The index is naturally our first priority. We cannot activate the installation's fail-safes without the index."
+  "en": "The Index is naturally our first priority. We cannot activate the installation's failsafes without the Index."
  },
  {
   "folder": "c20",
@@ -249,7 +240,7 @@
   "perm_name": "c20_flavor_150_Monitor",
   "seconds": 9.906,
   "speaker": "343 Guilty Spark",
-  "en": "I would conjecture that the other species currently on the installation is responsible for releasing the Flood. They are most persistent in their attempts to access restricted areas."
+  "en": "I would conjecture that the other species currently on the installation is responsible for releasing the Flood. They seem most persistent in their attempts to access restricted areas."
  },
  {
   "folder": "c20",
@@ -258,7 +249,7 @@
   "perm_name": "c20_flavor_130_Monitor",
   "seconds": 15.662,
   "speaker": "343 Guilty Spark",
-  "en": "Why, naturally, the Flood is simply too dangerous to release, and mass sterilization protocols may again need to be enacted. Of course, samples were kept here after the last catastrophic outbreak for study. It seems that decision may have been an error."
+  "en": "Why, naturally, the Flood is simply too dangerous to release, and mass sterilization protocols may again need to be enacted. Of course, samples were kept here after the last catastrophic outbreak, for study. It seems, that decision may have been an error."
  },
  {
   "folder": "c20",
