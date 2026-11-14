@@ -6457,6 +6457,18 @@
    "tr": "Хорошее оружие!"
   },
   {
+   "text": "Nice work, team!",
+   "tr": "Отличная работа, команда!"
+  },
+  {
+   "text": "Nice! Uh, sir.",
+   "tr": "Здорово! Э-э, сэр."
+  },
+  {
+   "text": "Ninety percent? I'd say ninety.",
+   "tr": "Девяносто процентов? Я бы сказала, девяносто."
+  },
+  {
    "text": "No FIELD OPS character on a VMU card. Copy FIELDCHR to a VMU in any slot, then start the game again.",
    "tr": "На карте VMU нет персонажа ВЫЛАЗОК. Скопируйте FIELDCHR на VMU в любом слоте и перезапустите игру."
   },
@@ -6475,6 +6487,10 @@
   {
    "text": "No VMU: settings not saved.",
    "tr": "Нет VMU: настройки не сохраняются."
+  },
+  {
+   "text": "No ammo. Move.",
+   "tr": "Нет патронов. Двигайтесь."
   },
   {
    "text": "No answer from the host.",
@@ -6521,8 +6537,16 @@
    "tr": "Без сглаживания краёв."
   },
   {
+   "text": "No fancy stuff, just shoot.",
+   "tr": "Без фокусов, просто стреляйте."
+  },
+  {
    "text": "No games are listed right now.",
    "tr": "Сейчас в списке нет игр."
+  },
+  {
+   "text": "No idea. Go on.",
+   "tr": "Без понятия. Дальше."
   },
   {
    "text": "No list. Code %d. %s",
@@ -6541,12 +6565,24 @@
    "tr": "Нет связи с сетью. Проверьте кабель и адаптер."
   },
   {
+   "text": "No no no, hang on, boss!",
+   "tr": "Нет-нет-нет, держитесь, босс!"
+  },
+  {
+   "text": "No no, it's okay!",
+   "tr": "Нет-нет, всё хорошо!"
+  },
+  {
    "text": "No official servers on this disc.",
    "tr": "На этом диске нет официальных серверов."
   },
   {
    "text": "No official servers on this disc. Modem cannot join.",
    "tr": "На этом диске нет официальных серверов. Через модем не войти."
+  },
+  {
+   "text": "No problem!",
+   "tr": "Без проблем!"
   },
   {
    "text": "No runs yet. Survive a wave to be on the list.",
@@ -6573,12 +6609,48 @@
    "tr": "Без блеска; стекло только тонировано."
   },
   {
+   "text": "No way I'm driving!",
+   "tr": "Ни за что не поведу!"
+  },
+  {
+   "text": "No way! Okay, maybe.",
+   "tr": "Ни за что! Ладно, может быть."
+  },
+  {
+   "text": "No... Chief... no.",
+   "tr": "Нет... шеф... нет."
+  },
+  {
+   "text": "Nobody else? I'll drive.",
+   "tr": "Больше никого? Поведу."
+  },
+  {
+   "text": "Nobody gets past me. Hopefully.",
+   "tr": "Мимо меня никто не пройдёт. Надеюсь."
+  },
+  {
    "text": "Nobody has joined.",
    "tr": "Никто не вошёл."
   },
   {
+   "text": "Nobody touches you.",
+   "tr": "Вас никто не тронет."
+  },
+  {
    "text": "Not available during crossplay.",
    "tr": "Недоступно в кроссплее."
+  },
+  {
+   "text": "Not bad at all.",
+   "tr": "Совсем неплохо."
+  },
+  {
+   "text": "Not budging!",
+   "tr": "Ни с места!"
+  },
+  {
+   "text": "Not driving. I'll gun.",
+   "tr": "Не поведу. Я за пушку."
   },
   {
    "text": "Not enough memory for the network.",
@@ -6597,6 +6669,42 @@
    "tr": "Мало памяти. Вернитесь на титульный экран и повторите."
   },
   {
+   "text": "Not great, not great.",
+   "tr": "Плохо, плохо."
+  },
+  {
+   "text": "Not me! I'll gun!",
+   "tr": "Не я! Я за пушку!"
+  },
+  {
+   "text": "Not moving, boss.",
+   "tr": "Стою, босс."
+  },
+  {
+   "text": "Not moving.",
+   "tr": "Стою."
+  },
+  {
+   "text": "Not much. Sorry.",
+   "tr": "Немного. Простите."
+  },
+  {
+   "text": "Not my favourite. Gun.",
+   "tr": "Не моё любимое. Пушка."
+  },
+  {
+   "text": "Not my turn? Okay, gunner!",
+   "tr": "Не моя очередь? Ладно, стрелок!"
+  },
+  {
+   "text": "Not offended. Much.",
+   "tr": "Не обижаюсь. Почти."
+  },
+  {
+   "text": "Not on my watch.",
+   "tr": "Не в мою смену."
+  },
+  {
    "text": "Not on this disc.",
    "tr": "Нет на этом диске."
   },
@@ -6613,8 +6721,24 @@
    "tr": "Пока не просмотрено."
   },
   {
+   "text": "Not today, boss!",
+   "tr": "Не сегодня, босс!"
+  },
+  {
+   "text": "Noted. Moving on.",
+   "tr": "Учтено. Дальше."
+  },
+  {
    "text": "Nothing changes.",
    "tr": "Ничего не меняется."
+  },
+  {
+   "text": "Nothing gets through.",
+   "tr": "Никто не пройдёт."
+  },
+  {
+   "text": "Now we're talking.",
+   "tr": "Вот это разговор."
   },
   {
    "text": "OBJECT DETAIL",
@@ -6737,6 +6861,10 @@
    "tr": "Чудной мяч"
   },
   {
+   "text": "Of course!",
+   "tr": "Конечно!"
+  },
+  {
    "text": "Off at 768x480.",
    "tr": "При 768x480 выключено."
   },
@@ -6749,6 +6877,10 @@
    "tr": "ВЫКЛ: в матче по модему до 4 игроков, ВКЛ: до 2."
   },
   {
+   "text": "Off the vehicle.",
+   "tr": "Из машины."
+  },
+  {
    "text": "Off with AERIALS. Next load.",
    "tr": "С АНТЕННОЙ выключено. При следующей загрузке."
   },
@@ -6757,20 +6889,224 @@
    "tr": "ВЫКЛ: все гибнут намного быстрее."
   },
   {
+   "text": "Oh my gosh, three!",
+   "tr": "Боже мой, трое!"
+  },
+  {
+   "text": "Oh no, it hurts, it hurts!",
+   "tr": "Ой нет, больно, больно!"
+  },
+  {
+   "text": "Oh no, it's bumpy!",
+   "tr": "Ой нет, трясёт!"
+  },
+  {
+   "text": "Oh no. Oh yes. Okay.",
+   "tr": "Ой нет. Ой да. Ладно."
+  },
+  {
+   "text": "Oh thank goodness!",
+   "tr": "Слава богу!"
+  },
+  {
+   "text": "Oh that's going on my wall.",
+   "tr": "Это я повешу на стену."
+  },
+  {
+   "text": "Oh! Thank you, sir!",
+   "tr": "Ой! Спасибо, сэр!"
+  },
+  {
+   "text": "Oh! You're welcome!",
+   "tr": "Ой! Пожалуйста!"
+  },
+  {
+   "text": "Oh, that's a big boy.",
+   "tr": "Ох, вот это громила."
+  },
+  {
+   "text": "Oh, that's everything at once.",
+   "tr": "Ох, это всё сразу."
+  },
+  {
+   "text": "Oh. Okay. Sorry.",
+   "tr": "Ой. Ладно. Простите."
+  },
+  {
+   "text": "Okay okay okay hold still.",
+   "tr": "Так, так, так, не двигайтесь."
+  },
+  {
+   "text": "Okay okay okay... big.",
+   "tr": "Так, так, так... большой."
+  },
+  {
+   "text": "Okay okay, space it is.",
+   "tr": "Ладно, ладно, дистанция так дистанция."
+  },
+  {
+   "text": "Okay shooting the big sack.",
+   "tr": "Так, стреляю в большой мешок."
+  },
+  {
+   "text": "Okay that wasn't nice.",
+   "tr": "Так, это было некрасиво."
+  },
+  {
+   "text": "Okay that's a lot of kills.",
+   "tr": "Так, это много убитых."
+  },
+  {
+   "text": "Okay! Attacking!",
+   "tr": "Ладно! Атакую!"
+  },
+  {
+   "text": "Okay! Back to fighting!",
+   "tr": "Ладно! Снова в бой!"
+  },
+  {
+   "text": "Okay! Back to work!",
+   "tr": "Ладно! За работу!"
+  },
+  {
+   "text": "Okay! Backing up!",
+   "tr": "Ладно! Отхожу!"
+  },
+  {
+   "text": "Okay! Engine off!",
+   "tr": "Ладно! Мотор заглушен!"
+  },
+  {
+   "text": "Okay! Final wave! Okay!",
+   "tr": "Так! Последняя волна! Так!"
+  },
+  {
+   "text": "Okay! Not leaving you!",
+   "tr": "Ладно! Не брошу вас!"
+  },
+  {
+   "text": "Okay! Off I go!",
+   "tr": "Ладно! Пошла!"
+  },
+  {
+   "text": "Okay! On your tail!",
+   "tr": "Ладно! Я за вами!"
+  },
+  {
+   "text": "Okay! Picking you up!",
+   "tr": "Ладно! Подбираю вас!"
+  },
+  {
+   "text": "Okay! Taking the turret!",
+   "tr": "Ладно! Беру турель!"
+  },
+  {
+   "text": "Okay, staying right here.",
+   "tr": "Ладно, остаюсь прямо здесь."
+  },
+  {
+   "text": "Okay, that's on the road.",
+   "tr": "Так, это на дороге."
+  },
+  {
+   "text": "Okay, watching your six!",
+   "tr": "Ладно, слежу за тылом!"
+  },
+  {
+   "text": "Okay. Breathe. Breathe.",
+   "tr": "Так. Дыши. Дыши."
+  },
+  {
+   "text": "Okay. Deep breath. Driving.",
+   "tr": "Так. Глубокий вдох. Веду."
+  },
+  {
+   "text": "Okay. Driving.",
+   "tr": "Ладно. Веду."
+  },
+  {
+   "text": "Okay. Okay. We can do this.",
+   "tr": "Так. Так. Мы справимся."
+  },
+  {
+   "text": "Okay. Out of your way.",
+   "tr": "Ладно. Не мешаю."
+  },
+  {
    "text": "On disc %u: START asks for it.",
    "tr": "На диске %u: START запросит его."
+  },
+  {
+   "text": "On foot again.",
+   "tr": "Снова пешком."
+  },
+  {
+   "text": "On foot!",
+   "tr": "Пешком!"
+  },
+  {
+   "text": "On it! Pew pew.",
+   "tr": "Есть! Пиу-пиу."
+  },
+  {
+   "text": "On my way, boss!",
+   "tr": "Уже иду, босс!"
+  },
+  {
+   "text": "On my way.",
+   "tr": "Уже иду."
+  },
+  {
+   "text": "On the gun, boss!",
+   "tr": "За пушкой, босс!"
+  },
+  {
+   "text": "On the gun.",
+   "tr": "За пушкой."
+  },
+  {
+   "text": "On you, Chief.",
+   "tr": "За вами, шеф."
+  },
+  {
+   "text": "On you.",
+   "tr": "За вами."
+  },
+  {
+   "text": "On your feet. Move.",
+   "tr": "Вставайте. Двигайтесь."
+  },
+  {
+   "text": "On your six.",
+   "tr": "Прикрываю тыл."
+  },
+  {
+   "text": "On your tail.",
+   "tr": "Я за вами."
   },
   {
    "text": "One flag; sides swap attack and defence on the clock.",
    "tr": "Один флаг; стороны меняются атакой и защитой по таймеру."
   },
   {
+   "text": "One less to scrub off the hull.",
+   "tr": "Одним меньше отскребать с корпуса."
+  },
+  {
    "text": "One other console, by its address.",
    "tr": "Одна консоль, по её адресу."
   },
   {
+   "text": "One round. Respect.",
+   "tr": "Один выстрел. Уважаю."
+  },
+  {
    "text": "One to four characters: A-Z, 0-9, a hyphen in place 2 or 3. Your squad calls you by it.",
    "tr": "От одного до четырёх знаков: A-Z, 0-9, дефис на 2-м или 3-м месте. Так вас зовёт отряд."
+  },
+  {
+   "text": "One.",
+   "tr": "Один."
   },
   {
    "text": "Online needs a listed score and a Halo CE map.",
@@ -6801,6 +7137,14 @@
    "tr": "Засчитывается только ваша отмеченная цель."
   },
   {
+   "text": "Ooh! What's that one do?",
+   "tr": "Ух! А это что делает?"
+  },
+  {
+   "text": "Ooh, new toy!",
+   "tr": "Ух, новая игрушка!"
+  },
+  {
    "text": "Open the match and wait.",
    "tr": "Откройте матч и ждите."
   },
@@ -6819,6 +7163,58 @@
   {
    "text": "Others on your network type this address.",
    "tr": "Другие в вашей сети вводят этот адрес."
+  },
+  {
+   "text": "Out of ammo? Swap!",
+   "tr": "Нет патронов? Смените!"
+  },
+  {
+   "text": "Out of the car!",
+   "tr": "Из машины!"
+  },
+  {
+   "text": "Out of the wagon!",
+   "tr": "Из повозки!"
+  },
+  {
+   "text": "Out! Everybody out!",
+   "tr": "Выходим! Все выходим!"
+  },
+  {
+   "text": "Out! Getting out!",
+   "tr": "Выхожу! Выхожу!"
+  },
+  {
+   "text": "Out! Out out out!",
+   "tr": "Наружу! Наружу, наружу!"
+  },
+  {
+   "text": "Out, Chief!",
+   "tr": "Выходите, шеф!"
+  },
+  {
+   "text": "Out.",
+   "tr": "Выхожу."
+  },
+  {
+   "text": "Out. Out now.",
+   "tr": "Выходите. Сейчас же."
+  },
+  {
+   "text": "Out? Use your pistol!",
+   "tr": "Пусто? Берите пистолет!"
+  },
+  {
+   "text": "Ow! It's me! It's Quill!",
+   "tr": "Ай! Это я! Это Quill!"
+  },
+  {
+   "text": "Ow! Not the target!",
+   "tr": "Ай! Я не мишень!"
+  },
+  {
+   "text": "Ow. Okay. Ow. Down.",
+   "tr": "Ай. Ладно. Ай. Лежу."
   },
   {
    "text": "PAD %u",
@@ -6961,6 +7357,30 @@
    "tr": "ЛИЛОВЫЙ"
   },
   {
+   "text": "Pardon?",
+   "tr": "Простите?"
+  },
+  {
+   "text": "Parked!",
+   "tr": "Припарковалась!"
+  },
+  {
+   "text": "Parked, sir!",
+   "tr": "Припарковалась, сэр!"
+  },
+  {
+   "text": "Parked.",
+   "tr": "Стоим."
+  },
+  {
+   "text": "Patch kit's out, hold on!",
+   "tr": "Аптечка в руках, держитесь!"
+  },
+  {
+   "text": "Patching. Hold on.",
+   "tr": "Латаю. Держитесь."
+  },
+  {
    "text": "Paused",
    "tr": "Пауза"
   },
@@ -6969,8 +7389,20 @@
    "tr": "Пеликан"
   },
   {
+   "text": "Perfect aim, bumpy ride!",
+   "tr": "Меткий выстрел, тряская дорога!"
+  },
+  {
+   "text": "Perfect! Sorry, perfect!",
+   "tr": "Идеально! Простите, идеально!"
+  },
+  {
    "text": "Personal Thanks",
    "tr": "Личная благодарность"
+  },
+  {
+   "text": "Phew. Solid ground.",
+   "tr": "Фух. Твёрдая земля."
   },
   {
    "text": "Pick a level and difficulty.",
@@ -7133,8 +7565,40 @@
    "tr": "Подобрано: мяч"
   },
   {
+   "text": "Picks a spot and holds it; calls out the hidden and the flanking enemy; lets the fight come to her.",
+   "tr": "Выбирает точку и держит её; сообщает о скрытом и обходящем враге; ждёт, пока бой придёт к ней."
+  },
+  {
+   "text": "Pickup in progress!",
+   "tr": "Подбираю!"
+  },
+  {
+   "text": "Pickup! On my way!",
+   "tr": "Подбор! Уже иду!"
+  },
+  {
+   "text": "Pickup, copy.",
+   "tr": "Подбор, принято."
+  },
+  {
    "text": "Picture, distance, detail and effects.",
    "tr": "Картинка, дальность, детали и эффекты."
+  },
+  {
+   "text": "Pilar's gonna freak!",
+   "tr": "Пилар с ума сойдёт!"
+  },
+  {
+   "text": "Pilar's gonna hear about this.",
+   "tr": "Пилар об этом узнает."
+  },
+  {
+   "text": "Pilar's gonna love this story.",
+   "tr": "Пилар понравится эта история."
+  },
+  {
+   "text": "Pilar... I'm sorry.",
+   "tr": "Пилар... прости."
   },
   {
    "text": "Pillar of Autumn",
@@ -7169,6 +7633,66 @@
    "tr": "Игра с ботами только на этой консоли."
   },
   {
+   "text": "Please be okay please!",
+   "tr": "Только бы вы были в порядке, прошу!"
+  },
+  {
+   "text": "Please don't be a Hunter.",
+   "tr": "Только бы не охотник."
+  },
+  {
+   "text": "Please don't make me drive.",
+   "tr": "Только не заставляйте меня вести."
+  },
+  {
+   "text": "Please don't shoot me!",
+   "tr": "Не стреляйте в меня, пожалуйста!"
+  },
+  {
+   "text": "Please get behind something!",
+   "tr": "Пожалуйста, спрячьтесь за чем-нибудь!"
+  },
+  {
+   "text": "Please let me gun.",
+   "tr": "Пожалуйста, дайте мне пушку."
+  },
+  {
+   "text": "Please let me live.",
+   "tr": "Только бы выжить."
+  },
+  {
+   "text": "Plenty left, Chief.",
+   "tr": "Ещё много, шеф."
+  },
+  {
+   "text": "Plenty, I counted!",
+   "tr": "Много, я посчитала!"
+  },
+  {
+   "text": "Pods about to burst, Chief!",
+   "tr": "Мешки сейчас лопнут, шеф!"
+  },
+  {
+   "text": "Pop it, then run.",
+   "tr": "Лопните его и бегите."
+  },
+  {
+   "text": "Pop! Lights out.",
+   "tr": "Хлоп! Свет погас."
+  },
+  {
+   "text": "Position held, sir!",
+   "tr": "Позиция удержана, сэр!"
+  },
+  {
+   "text": "Position held.",
+   "tr": "Позиция удержана."
+  },
+  {
+   "text": "Precision work, boss.",
+   "tr": "Ювелирная работа, босс."
+  },
+  {
    "text": "Press ",
    "tr": "Нажмите "
   },
@@ -7181,8 +7705,16 @@
    "tr": "A — играть."
   },
   {
+   "text": "Pressure is the point.",
+   "tr": "Давление и есть суть."
+  },
+  {
    "text": "Preview only: this level is unfinished.",
    "tr": "Только предпросмотр: уровень не закончен."
+  },
+  {
+   "text": "Private grade. Scout and scribe: keeps the squad's log.",
+   "tr": "Звание рядового. Разведчица и летописец: ведёт журнал отряда."
   },
   {
    "text": "Producer",
@@ -7213,12 +7745,32 @@
    "tr": "Защитите выживших людей"
   },
   {
+   "text": "Proud of you all.",
+   "tr": "Горжусь вами всеми."
+  },
+  {
    "text": "Public games cannot be joined.",
    "tr": "В публичные игры не войти."
   },
   {
+   "text": "Pull back. Now.",
+   "tr": "Назад. Сейчас же."
+  },
+  {
    "text": "Push up to look down.",
    "tr": "Вверх — взгляд вниз."
+  },
+  {
+   "text": "Push! Push!",
+   "tr": "Вперёд! Вперёд!"
+  },
+  {
+   "text": "Pushing up!",
+   "tr": "Продвигаюсь!"
+  },
+  {
+   "text": "Pushing.",
+   "tr": "Давлю."
   },
   {
    "text": "Put every button of this scheme back to its default.",
@@ -7239,6 +7791,34 @@
   {
    "text": "QUIT MATCH",
    "tr": "ВЫЙТИ ИЗ МАТЧА"
+  },
+  {
+   "text": "Quick reload, crew.",
+   "tr": "Быстрая перезарядка, команда."
+  },
+  {
+   "text": "Quick! Reload!",
+   "tr": "Быстрее! Перезарядка!"
+  },
+  {
+   "text": "Quick, get in!",
+   "tr": "Быстрее, садитесь!"
+  },
+  {
+   "text": "Quill! Chief's biggest fan.",
+   "tr": "Quill! Главная поклонница шефа."
+  },
+  {
+   "text": "Quill! Ex logistics. Sorry.",
+   "tr": "Quill! Бывший логист. Простите."
+  },
+  {
+   "text": "Quill! Sorrel Aldana! Uh, Quill.",
+   "tr": "Quill! Соррел Алдана! Э-э, Quill."
+  },
+  {
+   "text": "Quill, White team. Hi!",
+   "tr": "Quill, белая команда. Привет!"
   },
   {
    "text": "RACE TYPE",
@@ -7414,6 +7994,10 @@
    "tr": "Гонка"
   },
   {
+   "text": "Rather shoot than steer? Fine.",
+   "tr": "Лучше стрелять, чем рулить? Ладно."
+  },
+  {
    "text": "Reach full trust with a teammate.",
    "tr": "Добиться полного доверия напарника."
   },
@@ -7438,6 +8022,10 @@
    "tr": "Дочитайте: метка НОВОЕ уйдёт, ПРИПАСЫ +%u."
   },
   {
+   "text": "Ready.",
+   "tr": "Готов."
+  },
+  {
    "text": "Real reflections in cutscenes; in play it looks as HIGH.",
    "tr": "Точные отражения в роликах; в игре — как ВЫСОКИЙ."
   },
@@ -7448,6 +8036,10 @@
   {
    "text": "Real reflections on every vehicle in cutscenes; chrome on yours in play.",
    "tr": "Точные отражения на всей технике в роликах; в игре — хром на вашей."
+  },
+  {
+   "text": "Really? Wow. Thanks!",
+   "tr": "Правда? Ого. Спасибо!"
   },
   {
    "text": "Recover Captain Keyes",
@@ -7462,8 +8054,56 @@
    "tr": "Красные против синих. Побеждает команда, у которой больше убийств."
   },
   {
+   "text": "Reef! I fix and shoot things.",
+   "tr": "Reef! Чиню и стреляю."
+  },
+  {
+   "text": "Reef, Blue team. Pleased!",
+   "tr": "Reef, синяя команда. Рада знакомству!"
+  },
+  {
+   "text": "Reef. Hull rigger by trade.",
+   "tr": "Reef. Такелажник корпусов по профессии."
+  },
+  {
+   "text": "Reef. Yard rat. Sergeant now.",
+   "tr": "Reef. Верфевая крыса. Теперь сержант."
+  },
+  {
+   "text": "Refuses to drive. Rides the gun and is happy there.",
+   "tr": "Отказывается водить. Сидит за пушкой и этим довольна."
+  },
+  {
+   "text": "Rejoining the dance.",
+   "tr": "Снова в танце."
+  },
+  {
+   "text": "Relax, I've done this before.",
+   "tr": "Расслабьтесь, я это уже делала."
+  },
+  {
    "text": "Reload the last checkpoint.",
    "tr": "Загрузить последнюю контрольную точку."
+  },
+  {
+   "text": "Reload! I'll cover.",
+   "tr": "Перезарядка! Прикрою."
+  },
+  {
+   "text": "Reload! Reload!",
+   "tr": "Перезарядка! Перезарядка!"
+  },
+  {
+   "text": "Reload. I'll watch.",
+   "tr": "Перезаряжайтесь. Я слежу."
+  },
+  {
+   "text": "Reload. Take stock.",
+   "tr": "Перезарядка. Проверьте запас."
+  },
+  {
+   "text": "Repeat?",
+   "tr": "Повторите?"
   },
   {
    "text": "Replay the cutscenes you have seen.",
@@ -7486,8 +8126,28 @@
    "tr": "При следующей загрузке разрешение станет 320x240. Сглаживание останется включённым."
   },
   {
+   "text": "Respect, Chief.",
+   "tr": "Уважаю, шеф."
+  },
+  {
+   "text": "Respect.",
+   "tr": "Уважаю."
+  },
+  {
+   "text": "Rest easy, Chief.",
+   "tr": "Покойтесь с миром, шеф."
+  },
+  {
+   "text": "Rest.",
+   "tr": "Отдых."
+  },
+  {
    "text": "Resume your saved game where you left off.",
    "tr": "Продолжить сохранённую игру с того же места."
+  },
+  {
+   "text": "Retreat! Retreat!",
+   "tr": "Отступаем! Отступаем!"
   },
   {
    "text": "Return to Shuttle Bay for Extraction",
@@ -7506,12 +8166,116 @@
    "tr": "Подъём"
   },
   {
+   "text": "Revive first. Copy.",
+   "tr": "Сначала поднять. Принято."
+  },
+  {
+   "text": "Revive me. Please.",
+   "tr": "Поднимите меня. Пожалуйста."
+  },
+  {
+   "text": "Reviving first! Okay!",
+   "tr": "Сначала поднимаю! Ладно!"
+  },
+  {
+   "text": "Reviving first. Everything else waits.",
+   "tr": "Сначала поднимаю. Остальное подождёт."
+  },
+  {
+   "text": "Reviving! Reviving!",
+   "tr": "Поднимаю! Поднимаю!"
+  },
+  {
+   "text": "Reviving. Quiet.",
+   "tr": "Поднимаю. Тихо."
+  },
+  {
+   "text": "Riding the big gun!",
+   "tr": "Я за большой пушкой!"
+  },
+  {
+   "text": "Rifle and a smile.",
+   "tr": "Винтовка и улыбка."
+  },
+  {
+   "text": "Rifle, sir. Always rifle.",
+   "tr": "Винтовка, сэр. Всегда винтовка."
+  },
+  {
+   "text": "Rifle. Always rifle.",
+   "tr": "Винтовка. Всегда винтовка."
+  },
+  {
+   "text": "Rifle. I qualified on it!",
+   "tr": "Винтовка. Я сдавала по ней зачёт!"
+  },
+  {
+   "text": "Rifle. What else.",
+   "tr": "Винтовка. Что ещё."
+  },
+  {
+   "text": "Right back at you.",
+   "tr": "И вам того же."
+  },
+  {
+   "text": "Right behind you!",
+   "tr": "Прямо за вами!"
+  },
+  {
+   "text": "Right behind you, boss.",
+   "tr": "Прямо за вами, босс."
+  },
+  {
+   "text": "Right behind you.",
+   "tr": "Прямо за вами."
+  },
+  {
+   "text": "Right between the eyes!",
+   "tr": "Прямо между глаз!"
+  },
+  {
+   "text": "Right here, Chief.",
+   "tr": "Здесь, шеф."
+  },
+  {
+   "text": "Right in the visor!",
+   "tr": "Прямо в забрало!"
+  },
+  {
+   "text": "Right next to you, sir!",
+   "tr": "Прямо рядом с вами, сэр!"
+  },
+  {
+   "text": "Right on the rivet.",
+   "tr": "Прямо в заклёпку."
+  },
+  {
+   "text": "Right?! Uh, right.",
+   "tr": "Правда?! Э-э, правда."
+  },
+  {
    "text": "Rolling Thunder",
    "tr": "Раскаты грома"
   },
   {
+   "text": "Rooted. Like a tree.",
+   "tr": "Корнями в землю. Как дерево."
+  },
+  {
+   "text": "Rough road. Hold.",
+   "tr": "Плохая дорога. Держитесь."
+  },
+  {
+   "text": "Round two, Chief.",
+   "tr": "Второй раунд, шеф."
+  },
+  {
    "text": "Rounder models up close. Cortana glows. Next load.",
    "tr": "Вблизи модели круглее. Кортана светится. При следующей загрузке."
+  },
+  {
+   "text": "Rude! But okay.",
+   "tr": "Грубо! Но ладно."
   },
   {
    "text": "Rules, players, items and indicators for matches you host.",
@@ -7810,6 +8574,10 @@
    "tr": "СИСТЕМА"
   },
   {
+   "text": "Same, boss. Same.",
+   "tr": "Так же, босс. Так же."
+  },
+  {
    "text": "Save too large: game not saved.",
    "tr": "Сохранение слишком велико: игра не сохранена."
   },
@@ -7832,6 +8600,10 @@
   {
    "text": "Saving to VMU. Do not remove it.",
    "tr": "Сохранение на VMU. Не извлекайте его."
+  },
+  {
+   "text": "Say again.",
+   "tr": "Повторите."
   },
   {
    "text": "Scheme, look speed, rumble and buttons.",
@@ -7862,6 +8634,10 @@
    "tr": "Найдите оставшиеся две группы выживших людей\nЗащитите выживших людей\nЖдите эвакуационный корабль"
   },
   {
+   "text": "Seat's taken. Gun it is!",
+   "tr": "Место занято. Значит, пушка!"
+  },
+  {
    "text": "Second Skin",
    "tr": "Вторая кожа"
   },
@@ -7874,12 +8650,20 @@
    "tr": "На этом диске нет сертификата безопасности."
   },
   {
+   "text": "See you on the other side!",
+   "tr": "Увидимся на той стороне!"
+  },
+  {
    "text": "Select REFRESH to find matches.",
    "tr": "Выберите ОБНОВИТЬ, чтобы найти матчи."
   },
   {
    "text": "Self-Diagnostic Software Enabled",
    "tr": "Самодиагностика включена"
+  },
+  {
+   "text": "Sergeant grade. Anchor: holds a point for the squad.",
+   "tr": "Звание сержанта. Якорь: держит точку для отряда."
   },
   {
    "text": "Set foot on the ring.",
@@ -7958,12 +8742,24 @@
    "tr": "Настройка не завершена. Повторите."
   },
   {
+   "text": "Seventy percent. Roughly.",
+   "tr": "Семьдесят процентов. Примерно."
+  },
+  {
    "text": "Shadow Technique",
    "tr": "Техника теней"
   },
   {
    "text": "Shafted",
    "tr": "Шахта"
+  },
+  {
+   "text": "She's dead. Move.",
+   "tr": "Ей конец. Двигайтесь."
+  },
+  {
+   "text": "She's done, get off!",
+   "tr": "Ей конец, прыгайте!"
   },
   {
    "text": "Shine on glass only.",
@@ -7976,6 +8772,10 @@
   {
    "text": "Shine on more walls, in each level's own colour.",
    "tr": "Блеск на большем числе стен, в цвете каждого уровня."
+  },
+  {
+   "text": "Shoot it far away.",
+   "tr": "Стреляйте издалека."
   },
   {
    "text": "Simpler characters. Two sharp at a time: aimed, then nearest.",
