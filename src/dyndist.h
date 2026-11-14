@@ -195,18 +195,19 @@ static inline void dyndist_update(dyndist_t *d, float work_ms, float dt) {
 }
 
 /* CUTSCENE DYNAMIC (#337, Lead 2026-11-14; DEPARTURE: OpenCE has no dynamic detail in a cinematic, perf / Dreamcast limit): one step at a CAMERA CUT only, never
- * mid-shot (the cut hides it). At a cut, the smoothed frame time (S2's, DYN_EMA_S) over DYN_SLOW_MS: pct down DYN_CINE_STEP_PCT, never under DYN_CINE_FLOOR_PCT
- * (nor under a start already lower); under DYN_CINE_UP_MS: a step back up, never over the start. An in-level cinematic: pct scales the far clip (level.c
+ * mid-shot (the cut hides it). At a cut, the smoothed frame time (S2's, DYN_EMA_S) over DYN_SLOW_MS: pct down DYN_CINE_STEP_PCT, never under the scene's floor
+ * (DYN_CINE_FLOOR_PCT in-level, DYN_CINE_BAKED_FLOOR_PCT baked; nor under a start already lower); under DYN_CINE_UP_MS: a step back up, never over the start. An in-level cinematic: pct scales the far clip (level.c
  * dd_cine_frame); a baked scene: its extras' far-mesh switch (focal x pct, so OpenCE's pixel cutoff x 1 / pct, render_objects.c:456-471). Each scene from
  * the top, never saved. */
 #define DYN_CINE_STEP_PCT 10.0f
-#define DYN_CINE_FLOOR_PCT 70.0f
+#define DYN_CINE_FLOOR_PCT 70.0f        /* in-level: the far clip (no mesh changes) */
+#define DYN_CINE_BAKED_FLOOR_PCT 80.0f  /* baked: the extras' far mesh, cutoff x 1.25 at most (Gouache 2026-11-14: at 70 % the far mesh reaches marines close enough to read hands and helmet edge) */
 #define DYN_CINE_UP_MS 27.0f   /* back up only with room for the step (about 10 % of 30 ms): no flip at every cut */
 typedef struct { float pct, top, floor_pct, ema_ms; int primed; unsigned cuts; } dyncine_t;
 
-static inline void dyncine_start(dyncine_t *c, float pct, float ema_ms, int primed) {
+static inline void dyncine_start(dyncine_t *c, float pct, float floor_pct, float ema_ms, int primed) {
     c->pct = c->top = pct;
-    c->floor_pct = pct < DYN_CINE_FLOOR_PCT ? pct : DYN_CINE_FLOOR_PCT;
+    c->floor_pct = pct < floor_pct ? pct : floor_pct;
     c->ema_ms = ema_ms; c->primed = primed; c->cuts = 0;
 }
 
