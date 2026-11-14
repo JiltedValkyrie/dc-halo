@@ -11,7 +11,7 @@ The pin `tests/test_firefight_bots.py` checks the names, ages and colours here a
 | Slot / armour | bot 2, BLUE | bot 3, RED | bot 4, WHITE |
 | Full name | Tamsin Ouko | Dov Reznik | Sorrel Aldana |
 | Age | 34 | 41 | 24 |
-| Rank and role | Sergeant grade. Anchor: holds a point for the squad. | Master Sergeant grade. Veteran gunner: the squad's anvil. | Private grade. Scout and scribe: keeps the squad's log. |
+| Rank and role | Sergeant grade. Anchor: holds a point for the squad. | Gunnery Sergeant grade. Veteran gunner: the squad's anvil. | Private grade. Scout and scribe: keeps the squad's log. |
 | Hometown | Tern Landing, a tidal colony | Varga Station, a refinery ring | Low Cairn, a mining town |
 | Relationship | Engaged to Bram Teague, a tug pilot, who taught her to drive | Divorced from Mirela; a daughter, Anja, 12, lives with her mother; he writes every week | Girlfriend Pilar Voss, a med tech on Pellam Dock; they write letters |
 | Driving (`drive_pref`) | LOVES: takes the wheel first | IF NOBODY: drives if nobody else will | REFUSES: rides the gun, happy there |
@@ -35,8 +35,7 @@ Voice: earnest, nervous, polite, fast, "uh", "sorry", numbers and estimates, exc
 The lead asked for real sources. What the search found, and how good it is:
 
 **REEF.** A reef is a living wall built slowly by small creatures; it stops what rushes it and hides under the surface. Sailors' lore made hidden rocks and reefs the cause of wrecks, the way ancient sources have the Sirens lure ships onto rocky shores with a song
-([New World Encyclopedia, "Siren"](https://www.newworldencyclopedia.org/entry/Siren): the Sirens "enchant" the sailor "and crash his ship upon the Sirens' rocky shore"). In the Yidinji (Cairns region) creation story of the Sacred Fish the reef is made by a broken warning
-([AIATSIS, "Ocean Guardian"](https://aiatsis.gov.au/blog/ocean-guardian): Gunya spears a fish he was told to leave alone, the sea rises, the lava cools into the reef). Source quality: the first is a general reference, the second a cultural institute's account of one telling; neither says "patience", that reading is the port's own, from how reefs grow.
+([New World Encyclopedia, "Siren"](https://www.newworldencyclopedia.org/entry/Siren): the Sirens "enchant" the sailor "and crash his ship upon the Sirens' rocky shore"). Source quality: a general reference; it does not say "patience", that reading is the port's own, from how reefs grow.
 Taken for REEF: **patient, a barrier that holds** (she anchors a point and the fight goes around her), **a warner of hidden hazards** (she calls the flank and the hidden), **a hummer whose tune draws fire** (the siren: she hums on the comm), saying "Slow water wins."
 
 **KILN.** Kilns turn clay into something hard by fire. A potters' custom, described in "Who are the kiln gods anyway?" ([Mesh and Cloth](https://meshandcloth.substack.com/p/who-are-the-kiln-gods-anyway)), is a little clay figure by the pit and a prayer to the kiln gods to keep the work from cracking (its "Homer" attribution for a kiln poem is a legend, treat it with caution).
