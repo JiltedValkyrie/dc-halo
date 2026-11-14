@@ -1,0 +1,614 @@
+[
+ {
+  "folder": "x50",
+  "clip": "men01",
+  "tag": 1612,
+  "perm_name": "men01",
+  "seconds": 3.161,
+  "speaker": "Marine",
+  "en": "Why do we always have to listen to this old stuff, Sarge?"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt01",
+  "tag": 1613,
+  "perm_name": "sgt01",
+  "seconds": 5.999,
+  "speaker": "Sgt. Johnson",
+  "en": "Watch your mouth son. This stuff is your history. It should remind you grunts what we're fighting to protect."
+ },
+ {
+  "folder": "x50",
+  "clip": "men02",
+  "tag": 1614,
+  "perm_name": "men02",
+  "seconds": 6.258,
+  "speaker": "Marine",
+  "en": "Hey, if the Covenant want to worry about this particular part of my history, that's fine by me."
+ },
+ {
+  "folder": "x50",
+  "clip": "bis01",
+  "tag": 1615,
+  "perm_name": "bis01",
+  "seconds": 2.255,
+  "speaker": "Marine",
+  "en": "Yeah, better it than us"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt02",
+  "tag": 1616,
+  "perm_name": "sgt02",
+  "seconds": 5.817,
+  "speaker": "Sgt. Johnson",
+  "en": "You ask him real nice next time you see him, Bisenti, I'm sure they'll be happy to oblige."
+ },
+ {
+  "folder": "x50",
+  "clip": "pilot01",
+  "tag": 1617,
+  "perm_name": "x50_pilot_01",
+  "seconds": 3.187,
+  "speaker": "Pilot (Echo 419)",
+  "en": "LZ looks clear! I'm bringing us down!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt03",
+  "tag": 1618,
+  "perm_name": "sgt03",
+  "seconds": 1.178,
+  "speaker": "Sgt. Johnson",
+  "en": "Go! Go! Go!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt04",
+  "tag": 1621,
+  "perm_name": "sgt04",
+  "seconds": 1.222,
+  "speaker": "Sgt. Johnson",
+  "en": "Stay close Jenkins!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt04b",
+  "tag": 1622,
+  "perm_name": "sgt04b",
+  "seconds": 1.495,
+  "speaker": "Sgt. Johnson",
+  "en": "Mendoza, move it up!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt06",
+  "tag": 1623,
+  "perm_name": "sgt06",
+  "seconds": 3.41,
+  "speaker": "Sgt. Johnson",
+  "en": "Wait here for the Captain and his squad, then get your ass inside."
+ },
+ {
+  "folder": "x50",
+  "clip": "bis02",
+  "tag": 1624,
+  "perm_name": "bis02",
+  "seconds": 0.56,
+  "speaker": "Marine",
+  "en": "Sir!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt05",
+  "tag": 1625,
+  "perm_name": "sgt05",
+  "seconds": 1.62,
+  "speaker": "Sgt. Johnson",
+  "en": "Okay, let's move!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men05",
+  "tag": 1626,
+  "perm_name": "men05",
+  "seconds": 3.364,
+  "speaker": "Marine",
+  "en": "Oh, which is weird, right? I mean, look at it."
+ },
+ {
+  "folder": "x50",
+  "clip": "men06",
+  "tag": 1627,
+  "perm_name": "men06",
+  "seconds": 3.66,
+  "speaker": "Marine",
+  "en": "Something scrambled the insides"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt09",
+  "tag": 1628,
+  "perm_name": "sgt09",
+  "seconds": 1.895,
+  "speaker": "Sgt. Johnson",
+  "en": "What's that? Plasma scoring?"
+ },
+ {
+  "folder": "x50",
+  "clip": "men07",
+  "tag": 1629,
+  "perm_name": "men07",
+  "seconds": 4.525,
+  "speaker": "Marine",
+  "en": "Yeah, I don't know. Maybe there was an accident, you know, friendly fire or something?"
+ },
+ {
+  "folder": "x50",
+  "clip": "key01",
+  "tag": 1630,
+  "perm_name": "key01",
+  "seconds": 1.666,
+  "speaker": "Captain Keyes",
+  "en": "What do we have, Sergeant?"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt10",
+  "tag": 1631,
+  "perm_name": "sgt10",
+  "seconds": 4.516,
+  "speaker": "Sgt. Johnson",
+  "en": "Looks like a Covenant patrol. Bad ass elite units. All KIA."
+ },
+ {
+  "folder": "x50",
+  "clip": "key02",
+  "tag": 1632,
+  "perm_name": "key02",
+  "seconds": 3.065,
+  "speaker": "Captain Keyes",
+  "en": "Real pretty, friend of yours."
+ },
+ {
+  "folder": "x50",
+  "clip": "men08",
+  "tag": 1633,
+  "perm_name": "men08",
+  "seconds": 1.326,
+  "speaker": "Marine",
+  "en": "Now we just met."
+ },
+ {
+  "folder": "x50",
+  "clip": "key03",
+  "tag": 1634,
+  "perm_name": "key03",
+  "seconds": 2.467,
+  "speaker": "Captain Keyes",
+  "en": "Right well, let's get this door open"
+ },
+ {
+  "folder": "x50",
+  "clip": "men09",
+  "tag": 1635,
+  "perm_name": "men09",
+  "seconds": 3.483,
+  "speaker": "Marine",
+  "en": "I'll try sir, but it looks like these Covenant works pretty hard to lock it down."
+ },
+ {
+  "folder": "x50",
+  "clip": "key04",
+  "tag": 1636,
+  "perm_name": "key04",
+  "seconds": 1.956,
+  "speaker": "Captain Keyes",
+  "en": "Just do it, son."
+ },
+ {
+  "folder": "x50",
+  "clip": "men10",
+  "tag": 1638,
+  "perm_name": "men10",
+  "seconds": 0.766,
+  "speaker": "Marine",
+  "en": "Yes, sir."
+ },
+ {
+  "folder": "x50",
+  "clip": "men11",
+  "tag": 1639,
+  "perm_name": "men11",
+  "seconds": 4.026,
+  "speaker": "Marine",
+  "en": "I got a bad feeling about this"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt11",
+  "tag": 1640,
+  "perm_name": "sgt11",
+  "seconds": 2.676,
+  "speaker": "Sgt. Johnson",
+  "en": "Boy, you always got a bad feeling about something."
+ },
+ {
+  "folder": "x50",
+  "clip": "mar101",
+  "tag": 1641,
+  "perm_name": "x50_mar1_01",
+  "seconds": 2.545,
+  "speaker": "Marine",
+  "en": "Captain Sarge, can you hear me?"
+ },
+ {
+  "folder": "x50",
+  "clip": "key05",
+  "tag": 1642,
+  "perm_name": "key05",
+  "seconds": 2.247,
+  "speaker": "Captain Keyes",
+  "en": "What's going on, soldier?"
+ },
+ {
+  "folder": "x50",
+  "clip": "mar102",
+  "tag": 1643,
+  "perm_name": "x50_mar1_02",
+  "seconds": 8.934,
+  "speaker": "Marine",
+  "en": "We've got contacts, lots of them, but they're not coming in, they're just there and through us! What the hell? Noooooo!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt13",
+  "tag": 1644,
+  "perm_name": "sgt13",
+  "seconds": 2.307,
+  "speaker": "Sgt. Johnson",
+  "en": "Corporal, do you copy? Over!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt14",
+  "tag": 1647,
+  "perm_name": "sgt14",
+  "seconds": 5.338,
+  "speaker": "Sgt. Johnson",
+  "en": "Then those will get your ass back up the second squad's position and find out what the hell is going on."
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt15",
+  "tag": 1649,
+  "perm_name": "sgt15",
+  "seconds": 2.705,
+  "speaker": "Sgt. Johnson",
+  "en": "I don't have time for your lip soldier! I gave you an order!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men13",
+  "tag": 1650,
+  "perm_name": "men13",
+  "seconds": 2.734,
+  "speaker": "Marine",
+  "en": "But Sarge, listen!"
+ },
+ {
+  "folder": "x50",
+  "clip": "key06",
+  "tag": 1651,
+  "perm_name": "key06",
+  "seconds": 1.808,
+  "speaker": "Captain Keyes",
+  "en": "What is that?"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt16",
+  "tag": 1652,
+  "perm_name": "sgt16",
+  "seconds": 1.646,
+  "speaker": "Sgt. Johnson",
+  "en": "Where's that coming from Mendoza?"
+ },
+ {
+  "folder": "x50",
+  "clip": "men14",
+  "tag": 1653,
+  "perm_name": "men14",
+  "seconds": 1.747,
+  "speaker": "Marine",
+  "en": "Everywhere I don't"
+ },
+ {
+  "folder": "x50",
+  "clip": "men15",
+  "tag": 1654,
+  "perm_name": "men15",
+  "seconds": 1.884,
+  "speaker": "Marine",
+  "en": "There, Mira!"
+ },
+ {
+  "folder": "x50",
+  "clip": "mar201",
+  "tag": 1657,
+  "perm_name": "x50_mar2_01",
+  "seconds": 2.601,
+  "speaker": "Marine",
+  "en": "Ah! Ah!"
+ },
+ {
+  "folder": "x50",
+  "clip": "mar202",
+  "tag": 1658,
+  "perm_name": "x50_mar2_02",
+  "seconds": 2.043,
+  "speaker": "Marine",
+  "en": "Get it out! Get it out!"
+ },
+ {
+  "folder": "x50",
+  "clip": "bis04",
+  "tag": 1659,
+  "perm_name": "bis04",
+  "seconds": 1.892,
+  "speaker": "Marine",
+  "en": "Hold still, hold still!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt17",
+  "tag": 1660,
+  "perm_name": "sgt17",
+  "seconds": 0.787,
+  "speaker": "Sgt. Johnson",
+  "en": "Let them have it!"
+ },
+ {
+  "folder": "x50",
+  "clip": "bis06",
+  "tag": 1661,
+  "perm_name": "bis06",
+  "seconds": 1.353,
+  "speaker": "Marine",
+  "en": "AHHHHH!"
+ },
+ {
+  "folder": "x50",
+  "clip": "key07",
+  "tag": 1662,
+  "perm_name": "key07",
+  "seconds": 2.218,
+  "speaker": "Captain Keyes",
+  "en": "Sergeant, we're surrounded!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt18",
+  "tag": 1663,
+  "perm_name": "sgt18",
+  "seconds": 2.267,
+  "speaker": "Sgt. Johnson",
+  "en": "God damn it Jenkins, fire your weapon!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men16",
+  "tag": 1664,
+  "perm_name": "men16",
+  "seconds": 1.776,
+  "speaker": "Marine",
+  "en": "There are too many, Sarge!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt19",
+  "tag": 1665,
+  "perm_name": "sgt19",
+  "seconds": 1.901,
+  "speaker": "Sgt. Johnson",
+  "en": "Don't even think about it, Marine!"
+ },
+ {
+  "folder": "x50",
+  "clip": "key08",
+  "tag": 1667,
+  "perm_name": "key08",
+  "seconds": 3.68,
+  "speaker": "Captain Keyes",
+  "en": "Get back here, Marine! That's an order!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt20",
+  "tag": 1668,
+  "perm_name": "sgt20",
+  "seconds": 0.604,
+  "speaker": "Sgt. Johnson",
+  "en": "Jenkins!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_010_monitor",
+  "tag": 1682,
+  "perm_name": "C10_extract_010_Monitor",
+  "seconds": 5.802,
+  "speaker": "343 Guilty Spark",
+  "en": "Greetings. I am the Monitor of installation 04. I am 343 Guilty Spark."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_020_monitor",
+  "tag": 1683,
+  "perm_name": "C10_extract_020_Monitor",
+  "seconds": 1.445,
+  "speaker": "343 Guilty Spark",
+  "en": "Someone has released the Flood."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_030_monitor",
+  "tag": 1684,
+  "perm_name": "C10_extract_030_Monitor",
+  "seconds": 5.256,
+  "speaker": "343 Guilty Spark",
+  "en": "My function is to prevent it from leaving this installation, but I require your assistance."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_040_monitor",
+  "tag": 1685,
+  "perm_name": "C10_extract_040_Monitor",
+  "seconds": 1.263,
+  "speaker": "343 Guilty Spark",
+  "en": "Come this way."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_050_pilot",
+  "tag": 1686,
+  "perm_name": "C10_extract_050_Pilot",
+  "seconds": 4.13,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Chief, I've lost your signal. Where'd you go? Chief! Chief!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_insert_030_pilot",
+  "tag": 2922,
+  "perm_name": "C10_insert_030_Pilot",
+  "seconds": 8.986,
+  "speaker": "Pilot (Echo 419)",
+  "en": "The last transmission from the captain's dropship was from this area. That was over 12 hours ago."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_insert_040_pilot",
+  "tag": 2923,
+  "perm_name": "C10_insert_040_Pilot",
+  "seconds": 6.954,
+  "speaker": "Pilot",
+  "en": "When you locate Captain Keyes's radio in, and I'll come pick you up."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_050_crazymarine",
+  "tag": 2925,
+  "perm_name": "C10_050_CrazyMarine",
+  "seconds": 3.779,
+  "speaker": "Marine",
+  "en": "Stay back! Stay back! You're not turning me into one of those things!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_060_crazymarine",
+  "tag": 2926,
+  "perm_name": "C10_060_CrazyMarine",
+  "seconds": 2.606,
+  "speaker": "Marine",
+  "en": "I'll blow your brains out! Get away from me!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_070_crazymarine",
+  "tag": 2927,
+  "perm_name": "C10_070_CrazyMarine",
+  "seconds": 2.575,
+  "speaker": "Marine",
+  "en": "GAAAH! AAAAAAAAAAAAH!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_080_crazymarine",
+  "tag": 2928,
+  "perm_name": "C10_080_CrazyMarine",
+  "seconds": 2.905,
+  "speaker": "Marine",
+  "en": "Don't touch me, you freaks! I won't be like you, I'll die first!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_090_crazymarine",
+  "tag": 2929,
+  "perm_name": "C10_090_CrazyMarine",
+  "seconds": 2.801,
+  "speaker": "Marine",
+  "en": "Find your own hiding place to monsters are everywhere!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_100_crazymarine",
+  "tag": 2930,
+  "perm_name": "C10_100_CrazyMarine",
+  "seconds": 6.893,
+  "speaker": "Marine",
+  "en": "Play dead. That's what I did. Play dead. They took the live ones. Oh, God. I can still hear them. Monsters."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_110_crazymarine",
+  "tag": 2931,
+  "perm_name": "C10_110_CrazyMarine",
+  "seconds": 4.133,
+  "speaker": "Marine",
+  "en": "AHHH! AHHH! AHHH! AHHH!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_120_crazymarine",
+  "tag": 2932,
+  "perm_name": "C10_120_CrazyMarine",
+  "seconds": 2.354,
+  "speaker": "Marine",
+  "en": "Just leave me alone!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_130_crazymarine",
+  "tag": 2933,
+  "perm_name": "C10_130_CrazyMarine",
+  "seconds": 14.968,
+  "speaker": "Marine",
+  "en": "Hah, Sarge, Mendoza, but Sandy, oh God, the things took them away, away, away, away, they went away. They're gone, get it, gone!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_140_crazymarine",
+  "tag": 2934,
+  "perm_name": "C10_140_CrazyMarine",
+  "seconds": 1.004,
+  "speaker": "Marine",
+  "en": "They won't get me!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_200_pilot",
+  "tag": 2936,
+  "perm_name": "C10_200_Pilot",
+  "seconds": 10.095,
+  "speaker": "Pilot (Echo 419)",
+  "en": "This is Echo 419. Chief, is that you? I lost your signal when you disappeared inside the structure. What's going on down there? I'm tracking movement all over the place."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_191_aussie",
+  "tag": 2937,
+  "perm_name": "C10_191_Aussie",
+  "seconds": 10.051,
+  "speaker": "Marine",
+  "en": "So, thank God you're here. We've been lost out here for hours. After we lost contact with the rest of the mission, we headed for the RV point, and then these things that they ambushed us. We've got to get out of here."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_230_pilot",
+  "tag": 2938,
+  "perm_name": "C10_230_Pilot",
+  "seconds": 7.744,
+  "speaker": "Pilot (Echo 419)",
+  "en": "There's a large tower a few hundred meters from your current position. Find a way above the fog and foliage canopy and I can move in and pick you up."
+ }
+]

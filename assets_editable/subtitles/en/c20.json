@@ -1,0 +1,290 @@
+[
+ {
+  "folder": "c20",
+  "clip": "c20_insert_020_monitor",
+  "tag": 1324,
+  "perm_name": "C20_insert_020_Monitor",
+  "seconds": 3.457,
+  "speaker": "343 Guilty Spark",
+  "en": "We must collect the index before we can activate the installation."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_310_monitor",
+  "tag": 1330,
+  "perm_name": "C20_310_Monitor",
+  "seconds": 4.557,
+  "speaker": "343 Guilty Spark",
+  "en": "The energy barrier surrounding the index will deactivate when we reach the ground floor."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_320_monitor",
+  "tag": 1331,
+  "perm_name": "C20_320_Monitor",
+  "seconds": 2.235,
+  "speaker": "343 Guilty Spark",
+  "en": "You may now retrieve the index."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_extract_020_monitor",
+  "tag": 1338,
+  "perm_name": "C20_extract_020_Monitor",
+  "seconds": 12.283,
+  "speaker": "343 Guilty Spark",
+  "en": "Protocol requires that I take possession of the index for transport. Your organic form renders you vulnerable to infection. The index must not fall into the hands of the Flood before we reach the control room and activate the installation."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_extract_030_monitor",
+  "tag": 1339,
+  "perm_name": "C20_extract_030_Monitor",
+  "seconds": 2.078,
+  "speaker": "343 Guilty Spark",
+  "en": "The Flood is spreading, we must hurry!"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_010_monitor",
+  "tag": 1457,
+  "perm_name": "C20_010_Monitor",
+  "seconds": 2.389,
+  "speaker": "343 Guilty Spark",
+  "en": "We are near the index chamber. Follow me."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_020_monitor",
+  "tag": 1458,
+  "perm_name": "C20_020_Monitor",
+  "seconds": 3.962,
+  "speaker": "343 Guilty Spark",
+  "en": "The energy field above us contains the index. We must get up there."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_040_monitor",
+  "tag": 1459,
+  "perm_name": "C20_040_Monitor",
+  "seconds": 4.493,
+  "speaker": "343 Guilty Spark",
+  "en": "The security doors have sealed automatically. I will go access the override to open them."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_050_monitor",
+  "tag": 1460,
+  "perm_name": "C20_050_Monitor",
+  "seconds": 3.367,
+  "speaker": "343 Guilty Spark",
+  "en": "Please follow closely. This portal is the first of ten."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_010_monitor",
+  "tag": 1462,
+  "perm_name": "c20_flavor_010_Monitor",
+  "seconds": 5.28,
+  "speaker": "343 Guilty Spark",
+  "en": "If the Flood escapes this Halo, it will of course consume all viable hosts in this galaxy."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_020_monitor",
+  "tag": 1463,
+  "perm_name": "c20_flavor_020_Monitor",
+  "seconds": 3.82,
+  "speaker": "343 Guilty Spark",
+  "en": "The Flood must not escape the installation. They consume all."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_040_monitor",
+  "tag": 1464,
+  "perm_name": "c20_flavor_040_Monitor",
+  "seconds": 4.731,
+  "speaker": "343 Guilty Spark",
+  "en": "You can see how the body has been transformed by the genetic restructuring of the Flood infection."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_050_monitor",
+  "tag": 1465,
+  "perm_name": "c20_flavor_050_Monitor",
+  "seconds": 14.756,
+  "speaker": "343 Guilty Spark",
+  "en": "The small creatures carry spores that cause a host to mutate. The mutated host then produces spores that can pass the Flood to others. It is insidious and elegant. As long as any hosts remain, the Flood is virulent."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_130_monitor",
+  "tag": 1466,
+  "perm_name": "C20_130_Monitor",
+  "seconds": 2.537,
+  "speaker": "343 Guilty Spark",
+  "en": "We must continue. This way please."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_110_monitor",
+  "tag": 1467,
+  "perm_name": "c20_flavor_110_Monitor",
+  "seconds": 5.898,
+  "speaker": "343 Guilty Spark",
+  "en": "This installation's research facilities are most impressive. Perhaps you will have time to see them later."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_070_monitor",
+  "tag": 1468,
+  "perm_name": "C20_070_Monitor",
+  "seconds": 11.491,
+  "speaker": "343 Guilty Spark",
+  "en": "These Sentinels will supplement your combat systems, but I suggest you upgrade to at least a Class 12 combat skin. Your current model only scans as a Class 2, which is ill-suited for this kind of work."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_090_monitor",
+  "tag": 1469,
+  "perm_name": "C20_090_Monitor",
+  "seconds": 11.198,
+  "speaker": "343 Guilty Spark",
+  "en": "Pardon me, a plasma conduit breach in section 55524 has disrupted power flow to a gravitic maintenance assembly. Repairs require my attention. I will return soon."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_180_monitor",
+  "tag": 1470,
+  "perm_name": "C20_180_Monitor",
+  "seconds": 4.217,
+  "speaker": "343 Guilty Spark",
+  "en": "This is not the correct direction. If you do not follow me, you may become lost."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_120_monitor",
+  "tag": 1471,
+  "perm_name": "C20_120_Monitor",
+  "seconds": 2.537,
+  "speaker": "343 Guilty Spark",
+  "en": "Please stay close. Time is short."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_140_monitor",
+  "tag": 1472,
+  "perm_name": "C20_140_Monitor",
+  "seconds": 9.021,
+  "speaker": "343 Guilty Spark",
+  "en": "Flood activity has caused a failure in a drone control subsystem. I must reset the backup unit. Please continue on. I will rejoin you when I've completed my task."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_030_monitor",
+  "tag": 1473,
+  "perm_name": "c20_flavor_030_Monitor",
+  "seconds": 6.095,
+  "speaker": "343 Guilty Spark",
+  "en": "The Sentinels can use their weapons to manage the Flood, only for a short time. Speed is of the essence."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_200_monitor",
+  "tag": 1474,
+  "perm_name": "C20_200_Monitor",
+  "seconds": 0.926,
+  "speaker": "343 Guilty Spark",
+  "en": "Please wait here."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_190_monitor",
+  "tag": 1475,
+  "perm_name": "C20_190_Monitor",
+  "seconds": 3.587,
+  "speaker": "343 Guilty Spark",
+  "en": "I am gratified to see you. You should remain with me."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_070_monitor",
+  "tag": 1476,
+  "perm_name": "c20_flavor_070_Monitor",
+  "seconds": 5.811,
+  "speaker": "343 Guilty Spark",
+  "en": "Your environment suit should serve you well when the Flood begins to alter the atmosphere. You are a good planner."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_060_monitor",
+  "tag": 1477,
+  "perm_name": "c20_flavor_060_Monitor",
+  "seconds": 3.944,
+  "speaker": "343 Guilty Spark",
+  "en": "The Flood will spread from planet to planet, consuming all in its path."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_080_monitor",
+  "tag": 1478,
+  "perm_name": "c20_flavor_080_Monitor",
+  "seconds": 5.085,
+  "speaker": "343 Guilty Spark",
+  "en": "The installation was well conceived. It is surely the only way to end the Flood threat."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_090_monitor",
+  "tag": 1479,
+  "perm_name": "c20_flavor_090_Monitor",
+  "seconds": 7.221,
+  "speaker": "343 Guilty Spark",
+  "en": "The index is naturally our first priority. We cannot activate the installation's fail-safes without the index."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_150_monitor",
+  "tag": 1480,
+  "perm_name": "c20_flavor_150_Monitor",
+  "seconds": 9.906,
+  "speaker": "343 Guilty Spark",
+  "en": "I would conjecture that the other species currently on the installation is responsible for releasing the Flood. They are most persistent in their attempts to access restricted areas."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_130_monitor",
+  "tag": 1481,
+  "perm_name": "c20_flavor_130_Monitor",
+  "seconds": 15.662,
+  "speaker": "343 Guilty Spark",
+  "en": "Why, naturally, the Flood is simply too dangerous to release, and mass sterilization protocols may again need to be enacted. Of course, samples were kept here after the last catastrophic outbreak for study. It seems that decision may have been an error."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_140_monitor",
+  "tag": 1482,
+  "perm_name": "c20_flavor_140_Monitor",
+  "seconds": 10.995,
+  "speaker": "343 Guilty Spark",
+  "en": "The installation was specifically built to study and contain the Flood. Their survival as a race was dependent upon it. I am grateful to see that some of them survived to reproduce."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_210_monitor",
+  "tag": 1483,
+  "perm_name": "C20_210_Monitor",
+  "seconds": 2.856,
+  "speaker": "343 Guilty Spark",
+  "en": "I will deactivate the security lock. Wait here."
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_100_monitor",
+  "tag": 1484,
+  "perm_name": "c20_flavor_100_Monitor",
+  "seconds": 6.606,
+  "speaker": "343 Guilty Spark",
+  "en": "The Flood are already hard at work repairing your vessel. Its parasitic nature belies the Flood's intelligence."
+ }
+]
