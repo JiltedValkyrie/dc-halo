@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
 SERIAL_LIST = ROOT / "tools" / "test_serial.txt"
 SHARDS = 10
-HIDDEN = 0x08000000 if os.name == "nt" else 0   # CREATE_NO_WINDOW
+CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0   # hidden workers: no console window (tests/test_quiet_proc_322.py reads the name)
 
 
 def discover(only=None):
@@ -82,7 +82,7 @@ def start(modules, log, tmp):
     """One hidden unittest worker over `modules`; stdout and stderr go to `log`."""
     handle = open(log, "wb")
     argv = [sys.executable, "-B", "-m", "unittest", *["tests." + m for m in modules]]
-    proc = subprocess.Popen(argv, cwd=ROOT, env=worker_env(tmp), stdout=handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=HIDDEN)
+    proc = subprocess.Popen(argv, cwd=ROOT, env=worker_env(tmp), stdout=handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW)
     return proc, handle
 
 
