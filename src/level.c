@@ -5297,6 +5297,8 @@ static inline void glass_rgb_set(uint32_t bgr) {   /* 0xBBGGRR, as the BSP row's
     glass_rgb[1] = (float)((bgr >> 8) & 255u) * (1.0f / 255.0f);
     glass_rgb[2] = (float)((bgr >> 16) & 255u) * (1.0f / 255.0f);
 }
+#define VEH_GLASS_VEIL_BGR 0xC0AEB4u    /* #255: PC's glass, light violet-grey (R 180, G 174, B 192), 0xBBGGRR */
+#define VEH_GLASS_VEIL_ALPHA 64u        /* #255: 25 %: "a little more opaque"; Gouache tunes */
 static inline void glass_rgb_reset(void) { glass_rgb[0] = .68f; glass_rgb[1] = .78f; glass_rgb[2] = .88f; }   /* a pak without glass records: the old wash */
 static inline void surf_slide(const bsp_world_env *row, int layer) {
     surf_u = shz_fmodf(fx_time * (layer ? row->perp[2] : row->perp[0]), 1.0f);   /* whole repeats dropped to keep the float small */
@@ -15840,6 +15842,16 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 screen_feather = screen ? 2 : 0;
                 draw_part(m, part, 0, m->cull[shader], NULL);
                 screen_feather = 0;
+                glass_rgb_reset();
+            }
+            if (glass && !screen) {   /* #255 GLASS VEIL (DEPARTURE, her ask 2026-11-10): past the reflection's reach the tint alone reads as a hole; a thin
+                                                           * alpha layer of PC's light violet-grey, after the tint, under the reflection. Every glass (her 2026-11-14), screen panes excepted (a10 command display, fb_monitor: F78 / F82) */
+                glass_rgb_set(VEH_GLASS_VEIL_BGR);
+                draw_kind = 4;
+                draw_alpha = VEH_GLASS_VEIL_ALPHA;
+                prim_world(&glass_header);
+                draw_part(m, part, 0, m->cull[shader], NULL);
+                draw_alpha = 255;
                 glass_rgb_reset();
             }
             if (glass && !t) {   /* no diffuse map: the tint pass was its base */

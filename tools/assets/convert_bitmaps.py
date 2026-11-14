@@ -1377,7 +1377,9 @@ def windshield_fresnel_ramp(h, w):
 #                shape): floor = floor_centre + (floor_top - floor_centre) x min(1, ramp / ramp_top). So the top middle is about floor_top, the bottom sides reach about 73 %.
 # Alpha rule: where the mask alpha is above 0 the alpha = the larger of the old fresnel alpha (min(mask, the 0.10..0.40 target)) and the floor, so no existing alpha is ever lowered;
 # where the mask is 0 the alpha stays 0 (the pane shape comes from the mask).
-WINDSHIELD_GLASS = {"rgb": (151, 143, 164), "floor_centre": 0.60, "floor_top": 0.75, "ramp_top": 0.65}
+# #255 (2026-11-14): the runtime glass veil (level.c VEH_GLASS_VEIL_ALPHA, 25 %) now draws over every glass, this pane too; the floor is lowered so the two together
+# keep the 60 / 75 % she approved: 1 - (1 - 0.47) x 0.75 = 0.60, 1 - (1 - 0.67) x 0.75 = 0.75.
+WINDSHIELD_GLASS = {"rgb": (151, 143, 164), "floor_centre": 0.47, "floor_top": 0.67, "ramp_top": 0.65}
 
 
 def apply_windshield_fresnel(m, img):
