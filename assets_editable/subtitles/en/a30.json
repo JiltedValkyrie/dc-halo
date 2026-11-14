@@ -1,0 +1,1190 @@
+[
+ {
+  "folder": "a30",
+  "clip": "a30_010_cortana",
+  "tag": 2649,
+  "perm_name": "A30_010_Cortana",
+  "seconds": 1.977,
+  "speaker": "Cortana",
+  "en": "Chief? Chief, can you hear me?"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_020_cortana",
+  "tag": 2650,
+  "perm_name": "A30_020_Cortana",
+  "seconds": 2.879,
+  "speaker": "Cortana",
+  "en": "At last! Are you alright? Can you move?"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_030_cortana",
+  "tag": 2651,
+  "perm_name": "A30_030_Cortana",
+  "seconds": 4.145,
+  "speaker": "Cortana",
+  "en": "The others. The impact. There's nothing we can do."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_040_cortana",
+  "tag": 2652,
+  "perm_name": "A30_040_Cortana",
+  "seconds": 7.236,
+  "speaker": "Cortana",
+  "en": "I disabled the lifeboat's signal beacon to throw off Covenant search teams. Other lifeboats probably made it down too. We should search for survivors."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_050_cortana",
+  "tag": 2653,
+  "perm_name": "A30_050_Cortana",
+  "seconds": 3.326,
+  "speaker": "Cortana",
+  "en": "Warning. I've detected multiple Covenant dropships on approach."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_060_cortana",
+  "tag": 2654,
+  "perm_name": "A30_060_Cortana",
+  "seconds": 6.22,
+  "speaker": "Cortana",
+  "en": "I recommend moving into those hills. If we're lucky, the Covenant will believe that everyone aboard this lifeboat died in a crash."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_070_cortana",
+  "tag": 2655,
+  "perm_name": "A30_070_Cortana",
+  "seconds": 4.435,
+  "speaker": "Cortana",
+  "en": "We should evacuate the area and find other survivors before Covenant search teams arrive."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_080_cortana",
+  "tag": 2656,
+  "perm_name": "A30_080_Cortana",
+  "seconds": 3.349,
+  "speaker": "Cortana",
+  "en": "Warning, we should evacuate the area before Covenant forces arrive."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_090_cortana",
+  "tag": 2657,
+  "perm_name": "A30_090_Cortana",
+  "seconds": 5.88,
+  "speaker": "Cortana",
+  "en": "Alert! Covenant dropship inbound! They must be looking for survivors. I recommend immediate evasion."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_100_cortana",
+  "tag": 2658,
+  "perm_name": "A30_100_Cortana",
+  "seconds": 2.873,
+  "speaker": "Cortana",
+  "en": "It doesn't look like they saw us, but we should leave before they spot us."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_110_cortana",
+  "tag": 2659,
+  "perm_name": "A30_110_Cortana",
+  "seconds": 3.309,
+  "speaker": "Cortana",
+  "en": "Alert! Covenant dropship has detected us here they come!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_120_cortana",
+  "tag": 2660,
+  "perm_name": "A30_120_Cortana",
+  "seconds": 8.02,
+  "speaker": "Cortana",
+  "en": "Interesting. The ring supports wildlife. The builders must possess incredible terraforming technology."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_130_cortana",
+  "tag": 2661,
+  "perm_name": "A30_130_Cortana",
+  "seconds": 5.39,
+  "speaker": "Cortana",
+  "en": "I'm reading thousands of types of flora. The ring's ecosystem is incredibly sophisticated."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_140_cortana",
+  "tag": 2662,
+  "perm_name": "A30_140_Cortana",
+  "seconds": 4.049,
+  "speaker": "Cortana",
+  "en": "I'm reading a lifeboat beacon over the next hill. We should check to see if there are any survivors."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_150_bisenti",
+  "tag": 2663,
+  "perm_name": "A30_150_Bisenti",
+  "seconds": 2.174,
+  "speaker": "Marine",
+  "en": "Good to see you, sir! Welcome to the party!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_150_fitzgerald",
+  "tag": 2664,
+  "perm_name": "A30_150_Fitzgerald",
+  "seconds": 3.971,
+  "speaker": "Marine",
+  "en": "Good to see you, sir. I thought we were the only ones who made it off the Pillar of Autumn."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_150_mendoza",
+  "tag": 2665,
+  "perm_name": "A30_150_Mendoza",
+  "seconds": 2.415,
+  "speaker": "Marine",
+  "en": "Thank God, Master Chief. I thought we were in real trouble."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_160_sarge",
+  "tag": 2666,
+  "perm_name": "A30_160_Sarge",
+  "seconds": 6.957,
+  "speaker": "Sgt. Johnson",
+  "en": "It's a mess, sir. We're scattered all over this valley. We called for evac, but until you showed up, I thought we were cooked."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_180_cortana",
+  "tag": 2667,
+  "perm_name": "A30_180_Cortana",
+  "seconds": 3.355,
+  "speaker": "Cortana",
+  "en": "Don't worry, Sergeant. We'll stay here until evac arrives."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_190_cortana",
+  "tag": 2668,
+  "perm_name": "A30_190_Cortana",
+  "seconds": 5.904,
+  "speaker": "Cortana",
+  "en": "Where are you going? That lifeboat's beacon is our only chance of getting reunited with the rest of the crew. We have to stay with it."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_200_cortana",
+  "tag": 2669,
+  "perm_name": "A30_200_Cortana",
+  "seconds": 5.329,
+  "speaker": "Cortana",
+  "en": "We couldn't save them. I recommend that we stay near the beacon and wait for extraction."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_210_bisenti",
+  "tag": 2670,
+  "perm_name": "A30_210_Bisenti",
+  "seconds": 3.109,
+  "speaker": "Marine",
+  "en": "Heads up! I've got a Covenant dropship heading in! Over here!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_210_fitzgerald",
+  "tag": 2671,
+  "perm_name": "A30_210_Fitzgerald",
+  "seconds": 4.676,
+  "speaker": "Marine",
+  "en": "Look sharp! Covenant dropship on approach! I could use some help over here!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_220_bisenti",
+  "tag": 2672,
+  "perm_name": "A30_220_Bisenti",
+  "seconds": 4.365,
+  "speaker": "Marine",
+  "en": "Uh-oh! Another bandit dropping in behind us! They're trying to flank us!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_220_fitzgerald",
+  "tag": 2673,
+  "perm_name": "A30_220_Fitzgerald",
+  "seconds": 2.978,
+  "speaker": "Marine",
+  "en": "Damn it! Another Covenant landing craft to the rear!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_240_sarge",
+  "tag": 2674,
+  "perm_name": "A30_240_Sarge",
+  "seconds": 3.831,
+  "speaker": "Sgt. Johnson",
+  "en": "Fall back, Marines! Back to that main structure! Move! Move!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_250_pilot",
+  "tag": 2675,
+  "perm_name": "A30_250_Pilot",
+  "seconds": 7.088,
+  "speaker": "Pilot (Echo 419)",
+  "en": "This is Pelican Echo 419. Anybody readin' me? Repeat, any UNSC personnel, respond!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_260_sarge",
+  "tag": 2676,
+  "perm_name": "A30_260_Sarge",
+  "seconds": 5.654,
+  "speaker": "Sgt. Johnson",
+  "en": "Roger, Echo 419. This is Fireteam Charlie. We read you five by five. That you, Foehammer?"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_260_fitzgerald",
+  "tag": 2677,
+  "perm_name": "A30_260_Fitzgerald",
+  "seconds": 6.072,
+  "speaker": "Marine",
+  "en": "Roger, Echo 419. This is Fireteam Charlie. We read you five by five. That you, Foehammer?"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_260_cortana",
+  "tag": 2678,
+  "perm_name": "A30_260_Cortana",
+  "seconds": 4.792,
+  "speaker": "Cortana",
+  "en": "Roger, Echo 419, this is Fireteam Charlie. We read you. Is that Foehammer?"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_261_pilot",
+  "tag": 2679,
+  "perm_name": "A30_261_Pilot",
+  "seconds": 2.917,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Roger, Fireteam Charlie. Good to hear from you."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_262_sarge",
+  "tag": 2680,
+  "perm_name": "A30_262_Sarge",
+  "seconds": 4.946,
+  "speaker": "Sgt. Johnson",
+  "en": "If you're not too busy, Foehammer, we can use a lift. We have survivors to transport to the command shuttle."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_262_fitzgerald",
+  "tag": 2681,
+  "perm_name": "A30_262_Fitzgerald",
+  "seconds": 6.316,
+  "speaker": "Marine",
+  "en": "If you're not too busy, Foehammer, we could use a lift! We have survivors to transport to the command shuttle!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_262_cortana",
+  "tag": 2682,
+  "perm_name": "A30_262_Cortana",
+  "seconds": 2.885,
+  "speaker": "Cortana",
+  "en": "Foehammer, we need transportation to the command shuttle."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_300_pilot",
+  "tag": 2683,
+  "perm_name": "A30_300_Pilot",
+  "seconds": 1.678,
+  "speaker": "Pilot (Echo 419)",
+  "en": "I'm on my way."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_310_cortana",
+  "tag": 2684,
+  "perm_name": "A30_310_Cortana",
+  "seconds": 2.418,
+  "speaker": "Cortana",
+  "en": "Look! More lifeboats! They're coming in fast!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_330_cortana",
+  "tag": 2685,
+  "perm_name": "A30_330_Cortana",
+  "seconds": 3.254,
+  "speaker": "Cortana",
+  "en": "If those lifeboats make it down, the Covenant are going to be right on top of them."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_331_cortana",
+  "tag": 2686,
+  "perm_name": "A30_331_Cortana",
+  "seconds": 6.072,
+  "speaker": "Cortana",
+  "en": "Foehammer, we need you to disengage your Warthog. The Master Chief and I are going to see if we can save some soldiers."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_340_pilot",
+  "tag": 2687,
+  "perm_name": "A30_340_Pilot",
+  "seconds": 1.451,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Roger, Cortana."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_350_pilot",
+  "tag": 2688,
+  "perm_name": "A30_350_Pilot",
+  "seconds": 4.336,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Okay, Charlie Team, Warthog deployed. Saddle up and give them hell!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_360_cortana",
+  "tag": 2689,
+  "perm_name": "A30_360_Cortana",
+  "seconds": 4.226,
+  "speaker": "Cortana",
+  "en": "Roger, Foehammer. Stand by to evac survivors and transport them to safety."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_370_pilot",
+  "tag": 2690,
+  "perm_name": "A30_370_Pilot",
+  "seconds": 5.335,
+  "speaker": "Pilot (Echo 419)",
+  "en": "That's affirmative. Echo 419 staying on station. Foehammer out."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_380_cortana",
+  "tag": 2691,
+  "perm_name": "A30_380_Cortana",
+  "seconds": 3.071,
+  "speaker": "Cortana",
+  "en": "The Master Chief and I need some backup, can you spare a few men?"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_390_sarge",
+  "tag": 2692,
+  "perm_name": "A30_390_Sarge",
+  "seconds": 6.081,
+  "speaker": "Sgt. Johnson",
+  "en": "Sure Cortana, alright ladies, volunteers step up, on the double, the rest of you get to the dropship."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_390_fitzgerald",
+  "tag": 2693,
+  "perm_name": "A30_390_Fitzgerald",
+  "seconds": 6.356,
+  "speaker": "Marine",
+  "en": "Sure, Cortana. Alright, who's in? Volunteer, step up! On the double! The rest of you, get to the dropship!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_400_bisenti",
+  "tag": 2694,
+  "perm_name": "A30_400_Bisenti",
+  "seconds": 0.679,
+  "speaker": "Marine",
+  "en": "Sure thing!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_410_mendoza",
+  "tag": 2695,
+  "perm_name": "A30_410_Mendoza",
+  "seconds": 1.283,
+  "speaker": "Marine",
+  "en": "Ready to roll!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_420_cortana",
+  "tag": 2696,
+  "perm_name": "A30_420_Cortana",
+  "seconds": 4.728,
+  "speaker": "Cortana",
+  "en": "Survivors will probably stick close to their emergency beacons. We need to find where the lifeboats landed."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_430_cortana",
+  "tag": 2697,
+  "perm_name": "A30_430_Cortana",
+  "seconds": 2.873,
+  "speaker": "Cortana",
+  "en": "We need that Warthog if we want to get to the other lifeboats in time."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_460_cortana",
+  "tag": 2698,
+  "perm_name": "A30_460_Cortana",
+  "seconds": 5.764,
+  "speaker": "Cortana",
+  "en": "This cave is not a natural formation. Someone built it, so it must lead somewhere."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_470_cortana",
+  "tag": 2699,
+  "perm_name": "A30_470_Cortana",
+  "seconds": 4.56,
+  "speaker": "Cortana",
+  "en": "There must be some mechanism to cross this chasm. Look for a control panel or switch."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_480_cortana",
+  "tag": 2700,
+  "perm_name": "A30_480_Cortana",
+  "seconds": 3.425,
+  "speaker": "Cortana",
+  "en": "Lifeboat detected. No sign of survivors."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_490_bisenti",
+  "tag": 2701,
+  "perm_name": "A30_490_Bisenti",
+  "seconds": 7.61,
+  "speaker": "Marine",
+  "en": "Man, what a mess. The weapons lockers must have broken open. There's weapons and supplies all over the place. Where's the bodies, though?"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_490_fitzgerald",
+  "tag": 2702,
+  "perm_name": "A30_490_Fitzgerald",
+  "seconds": 7.474,
+  "speaker": "Marine",
+  "en": "The lifeboat's totaled, sir. There are supplies and weapons all over the place, but I can't find any bodies. Maybe somebody made it out of here alive."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_490_mendoza",
+  "tag": 2703,
+  "perm_name": "A30_490_Mendoza",
+  "seconds": 4.31,
+  "speaker": "Marine",
+  "en": "This lifeboat is trash, Chief. There are weapons and supplies, but no bodies."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_520_cortana",
+  "tag": 2704,
+  "perm_name": "A30_520_Cortana",
+  "seconds": 1.544,
+  "speaker": "Cortana",
+  "en": "I've called for an evac."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_521_fitzgerald",
+  "tag": 2705,
+  "perm_name": "A30_521_Fitzgerald",
+  "seconds": 3.968,
+  "speaker": "Marine",
+  "en": "Roger that. Marines! Assemble for evac! Pronto!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_540_cortana",
+  "tag": 2706,
+  "perm_name": "A30_540_Cortana",
+  "seconds": 2.612,
+  "speaker": "Cortana",
+  "en": "We should search the interior of those structures before we leave."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_550_cortana",
+  "tag": 2707,
+  "perm_name": "A30_550_Cortana",
+  "seconds": 2.441,
+  "speaker": "Cortana",
+  "en": "We can't leave yet, we need to wait for the dropship."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_560_cortana",
+  "tag": 2708,
+  "perm_name": "A30_560_Cortana",
+  "seconds": 7.181,
+  "speaker": "Cortana",
+  "en": "Cortana to Echo 419. Foehammer, belay the evac order. We weren't able to save any Marines from that lifeboat."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_570_cortana",
+  "tag": 2709,
+  "perm_name": "A30_570_Cortana",
+  "seconds": 2.342,
+  "speaker": "Cortana",
+  "en": "We should secure the area before the dropship arrives."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_580_cortana",
+  "tag": 2710,
+  "perm_name": "A30_580_Cortana",
+  "seconds": 5.822,
+  "speaker": "Cortana",
+  "en": "Where are you going? We can't abandon those Marines. We need to stay near the RV point until Foehammer arrives."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_590_cortana",
+  "tag": 2711,
+  "perm_name": "A30_590_Cortana",
+  "seconds": 5.097,
+  "speaker": "Cortana",
+  "en": "We... didn't rescue any of the Marines. A hundred percent casualties."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_600_cortana",
+  "tag": 2712,
+  "perm_name": "A30_600_Cortana",
+  "seconds": 3.23,
+  "speaker": "Cortana",
+  "en": "Survivors detected. Marines are concealed in those rocks."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_610_cortana",
+  "tag": 2713,
+  "perm_name": "A30_610_Cortana",
+  "seconds": 5.422,
+  "speaker": "Cortana",
+  "en": "Stand by, Marines. I've called Echo 419 for evac. We should dust off shortly."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_650_cortana",
+  "tag": 2714,
+  "perm_name": "A30_650_Cortana",
+  "seconds": 1.361,
+  "speaker": "Cortana",
+  "en": "We shouldn't just leave them there."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_660_cortana",
+  "tag": 2715,
+  "perm_name": "A30_660_Cortana",
+  "seconds": 2.705,
+  "speaker": "Cortana",
+  "en": "Where are you going? The dropship is coming here to pick us up."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_670_cortana",
+  "tag": 2716,
+  "perm_name": "A30_670_Cortana",
+  "seconds": 7.245,
+  "speaker": "Cortana",
+  "en": "Cortana to Echo 419. Foehammer, stand by. We weren't able to rescue anyone here. We'll call in when we need you."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_680_cortana",
+  "tag": 2717,
+  "perm_name": "A30_680_Cortana",
+  "seconds": 2.139,
+  "speaker": "Cortana",
+  "en": "What are you doing? We have to stay with the Marines!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_690_cortana",
+  "tag": 2718,
+  "perm_name": "A30_690_Cortana",
+  "seconds": 3.12,
+  "speaker": "Cortana",
+  "en": "They're all dead. We didn't save them."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_720_bisenti",
+  "tag": 2719,
+  "perm_name": "A30_720_Bisenti",
+  "seconds": 2.453,
+  "speaker": "Marine",
+  "en": "Heads up! I've got a Covenant dropship down there!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_720_fitzgerald",
+  "tag": 2720,
+  "perm_name": "A30_720_Fitzgerald",
+  "seconds": 2.368,
+  "speaker": "Marine",
+  "en": "Sir, I've got a Covenant dropship down there!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_720_mendoza",
+  "tag": 2721,
+  "perm_name": "A30_720_Mendoza",
+  "seconds": 2.702,
+  "speaker": "Marine",
+  "en": "Contact! Coming to dropship, down there!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_730_bisenti",
+  "tag": 2722,
+  "perm_name": "A30_730_Bisenti",
+  "seconds": 1.724,
+  "speaker": "Marine",
+  "en": "I got another dropship!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_730_fitzgerald",
+  "tag": 2723,
+  "perm_name": "A30_730_Fitzgerald",
+  "seconds": 2.653,
+  "speaker": "Marine",
+  "en": "Watch out! I've got a Covenant dropship down there!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_730_mendoza",
+  "tag": 2724,
+  "perm_name": "A30_730_Mendoza",
+  "seconds": 1.207,
+  "speaker": "Marine",
+  "en": "Another dropship!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_740_bisenti",
+  "tag": 2725,
+  "perm_name": "A30_740_Bisenti",
+  "seconds": 2.247,
+  "speaker": "Marine",
+  "en": "Uh-oh! More Covenant approaching!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_740_fitzgerald",
+  "tag": 2726,
+  "perm_name": "A30_740_Fitzgerald",
+  "seconds": 2.653,
+  "speaker": "Marine",
+  "en": "Watch out! Enemy reinforcements detected!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_740_mendoza",
+  "tag": 2727,
+  "perm_name": "A30_740_Mendoza",
+  "seconds": 2.203,
+  "speaker": "Marine",
+  "en": "Look out! We're coming and incoming!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_750_cortana",
+  "tag": 2728,
+  "perm_name": "A30_750_Cortana",
+  "seconds": 2.641,
+  "speaker": "Cortana",
+  "en": "We should make sure the area is clear of Covenant stragglers."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_700_bisenti",
+  "tag": 2729,
+  "perm_name": "A30_700_Bisenti",
+  "seconds": 1.939,
+  "speaker": "Marine",
+  "en": "Come on, let's get out of here!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_700_fitzgerald",
+  "tag": 2730,
+  "perm_name": "A30_700_Fitzgerald",
+  "seconds": 2.157,
+  "speaker": "Marine",
+  "en": "Okay, Marines, retreat!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_700_mendoza",
+  "tag": 2731,
+  "perm_name": "A30_700_Mendoza",
+  "seconds": 2.586,
+  "speaker": "Marine",
+  "en": "Fall back! Everyone, fall back!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_760_cortana",
+  "tag": 2732,
+  "perm_name": "A30_760_Cortana",
+  "seconds": 2.804,
+  "speaker": "Cortana",
+  "en": "There are some Marines hiding in the hills above the structure."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_770_mendoza",
+  "tag": 2733,
+  "perm_name": "A30_770_Mendoza",
+  "seconds": 4.38,
+  "speaker": "Marine",
+  "en": "You're a sight for sore eyes, Chief. We're in a bad way. We've got wounded here."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_780_cortana",
+  "tag": 2734,
+  "perm_name": "A30_780_Cortana",
+  "seconds": 1.759,
+  "speaker": "Cortana",
+  "en": "I'll call in a dropship to pick them up."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_790_fitzgerald",
+  "tag": 2735,
+  "perm_name": "A30_790_Fitzgerald",
+  "seconds": 4.667,
+  "speaker": "Marine",
+  "en": "I think I got a few of those Covenant bastards, but I'm hit! Take my sniper rifle, sir!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_790_mendoza",
+  "tag": 2736,
+  "perm_name": "A30_790_Mendoza",
+  "seconds": 3.988,
+  "speaker": "Marine",
+  "en": "I think I got a few of them, but I'm hit. Take my sniper rifle, sir."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_800_cortana",
+  "tag": 2737,
+  "perm_name": "A30_800_Cortana",
+  "seconds": 1.367,
+  "speaker": "Cortana",
+  "en": "We need to stay with the Marines."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_810_cortana",
+  "tag": 2738,
+  "perm_name": "A30_810_Cortana",
+  "seconds": 1.46,
+  "speaker": "Cortana",
+  "en": "We should wait here for the dropship."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_820_cortana",
+  "tag": 2739,
+  "perm_name": "A30_820_Cortana",
+  "seconds": 6.304,
+  "speaker": "Cortana",
+  "en": "Cortana to Echo 419. Stay on station, Foehammer. We have no survivors for pickup."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_830_cortana",
+  "tag": 2740,
+  "perm_name": "A30_830_Cortana",
+  "seconds": 3.558,
+  "speaker": "Cortana",
+  "en": "Stop! We need to stay here with the Marines until evac arrives."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_840_cortana",
+  "tag": 2741,
+  "perm_name": "A30_840_Cortana",
+  "seconds": 1.344,
+  "speaker": "Cortana",
+  "en": "No survivors, Master Chief."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_850_cortana",
+  "tag": 2742,
+  "perm_name": "A30_850_Cortana",
+  "seconds": 2.537,
+  "speaker": "Cortana",
+  "en": "Let's make sure there are no Covenant hiding in the area."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_440_cortana",
+  "tag": 2743,
+  "perm_name": "A30_440_Cortana",
+  "seconds": 14.031,
+  "speaker": "Cortana",
+  "en": "I've hacked into the Covenant battle network. They're actually broadcasting tactical data on unencrypted channels. We should show them who they're dealing with. Master Chief, I'm going to use your suit's transcom system to monitor their chatter."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1010_cortana",
+  "tag": 2744,
+  "perm_name": "A30_1010_Cortana",
+  "seconds": 15.537,
+  "speaker": "Cortana",
+  "en": "There's new traffic on the Covenant battle network. A lot more crew made it off the Autumn than I had predicted. The Captain really gave them hell. If we can find Captain Keyes and the other survivors, we have a chance to coordinate an effective resistance."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1130_cortana",
+  "tag": 2745,
+  "perm_name": "A30_1130_Cortana",
+  "seconds": 13.41,
+  "speaker": "Cortana",
+  "en": "Warning. I've picked up reports that the Covenant has located and secured the Pillar of Autumn's crash site. The good news is the Captain is still alive. The bad news is that the Covenant have captured the entire surviving command crew."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1140_cortana",
+  "tag": 2746,
+  "perm_name": "A30_1140_Cortana",
+  "seconds": 3.828,
+  "speaker": "Cortana",
+  "en": "Let's hurry and find the final lifeboat so we can link up with the rest of the survivors."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_500_cortana",
+  "tag": 2747,
+  "perm_name": "A30_500_Cortana",
+  "seconds": 2.348,
+  "speaker": "Cortana",
+  "en": "Maybe they took cover in that structure. Let's check it out."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_860_cortana",
+  "tag": 2775,
+  "perm_name": "A30_860_Cortana",
+  "seconds": 1.904,
+  "speaker": "Cortana",
+  "en": "We need to find the other two lifeboats."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_870_cortana",
+  "tag": 2776,
+  "perm_name": "A30_870_Cortana",
+  "seconds": 2.191,
+  "speaker": "Cortana",
+  "en": "The last lifeboat is near the cliff edge."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_880_cortana",
+  "tag": 2777,
+  "perm_name": "A30_880_Cortana",
+  "seconds": 1.927,
+  "speaker": "Cortana",
+  "en": "The last lifeboat is near the head of the river."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_890_cortana",
+  "tag": 2778,
+  "perm_name": "A30_890_Cortana",
+  "seconds": 2.618,
+  "speaker": "Cortana",
+  "en": "The last lifeboat is in the mountains near a rockslide."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_900_cortana",
+  "tag": 2779,
+  "perm_name": "A30_900_Cortana",
+  "seconds": 3.326,
+  "speaker": "Cortana",
+  "en": "I've located the final lifeboat. I'll give you a nav point to the beacon."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_930_pilot",
+  "tag": 2780,
+  "perm_name": "A30_930_Pilot",
+  "seconds": 3.257,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Echo 419 to Cortana, come in!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_940_cortana",
+  "tag": 2781,
+  "perm_name": "A30_940_Cortana",
+  "seconds": 4.043,
+  "speaker": "Cortana",
+  "en": "We read you Echo 419. We have survivors and need immediate dust-off."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_950_pilot",
+  "tag": 2782,
+  "perm_name": "A30_950_Pilot",
+  "seconds": 2.624,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Roger, Cortana. On my way."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_960_pilot",
+  "tag": 2783,
+  "perm_name": "A30_960_Pilot",
+  "seconds": 3.286,
+  "speaker": "Pilot (Echo 419)",
+  "en": "I've spotted additional lifeboats in your area."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_970_pilot",
+  "tag": 2784,
+  "perm_name": "A30_970_Pilot",
+  "seconds": 1.974,
+  "speaker": "Pilot (Echo 419)",
+  "en": "One near a rockslide!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_980_pilot",
+  "tag": 2785,
+  "perm_name": "A30_980_Pilot",
+  "seconds": 2.606,
+  "speaker": "Pilot (Echo 419)",
+  "en": "And another near the head of the river!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_990_pilot",
+  "tag": 2786,
+  "perm_name": "A30_990_Pilot",
+  "seconds": 4.545,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Hard to see from my altitude, but it looks like there are more survivors."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1000_cortana",
+  "tag": 2787,
+  "perm_name": "A30_1000_Cortana",
+  "seconds": 2.577,
+  "speaker": "Cortana",
+  "en": "Acknowledged. We're on our way."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1030_pilot",
+  "tag": 2788,
+  "perm_name": "A30_1030_Pilot",
+  "seconds": 2.241,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Run near the cliff edge!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1040_pilot",
+  "tag": 2789,
+  "perm_name": "A30_1040_Pilot",
+  "seconds": 2.322,
+  "speaker": "Pilot (Echo 419)",
+  "en": "And another near the cliff edge!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1050_pilot",
+  "tag": 2790,
+  "perm_name": "A30_1050_Pilot",
+  "seconds": 5.462,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Echo 419 to Cortana, this is Foehammer. Cortana, do you read?"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1060_cortana",
+  "tag": 2791,
+  "perm_name": "A30_1060_Cortana",
+  "seconds": 5.584,
+  "speaker": "Cortana",
+  "en": "We weren't able to save any Marines, Echo 419. Stay on station until we call in."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1070_pilot",
+  "tag": 2792,
+  "perm_name": "A30_1070_Pilot",
+  "seconds": 4.423,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Damn. Acknowledge Cortana. Foehammer out."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1080_pilot",
+  "tag": 2793,
+  "perm_name": "A30_1080_Pilot",
+  "seconds": 4.728,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Echo 419 to Cortana. Foehammer on station and ready for another pickup."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1090_cortana",
+  "tag": 2794,
+  "perm_name": "A30_1090_Cortana",
+  "seconds": 3.46,
+  "speaker": "Cortana",
+  "en": "Affirmative, Foehammer. We're ready for dust-off. Approach when ready."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1100_cortana",
+  "tag": 2795,
+  "perm_name": "A30_1100_Cortana",
+  "seconds": 3.582,
+  "speaker": "Cortana",
+  "en": "We're going to look for the last lifeboat, Echo 419. Good luck."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1110_pilot",
+  "tag": 2796,
+  "perm_name": "A30_1110_Pilot",
+  "seconds": 4.865,
+  "speaker": "Pilot (Echo 419)",
+  "en": "This is Foehammer. Cortana, do you read? Respond!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1120_cortana",
+  "tag": 2797,
+  "perm_name": "A30_1120_Cortana",
+  "seconds": 6.867,
+  "speaker": "Cortana",
+  "en": "We read you, Foehammer. But we were unable to save the Marines. We're going to try to find the final lifeboat now."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_060_cortana",
+  "tag": 2802,
+  "perm_name": "A30_extract_060_Cortana",
+  "seconds": 3.823,
+  "speaker": "Cortana",
+  "en": "We should move out, Lieutenant, and then we'll need your help on a rescue mission."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_010_cortana",
+  "tag": 2803,
+  "perm_name": "A30_extract_010_Cortana",
+  "seconds": 1.3,
+  "speaker": "Cortana",
+  "en": "That's the last of them."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_020_pilot",
+  "tag": 2804,
+  "perm_name": "A30_extract_020_Pilot",
+  "seconds": 2.328,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Roger that, I'm on my way."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_030_cortana",
+  "tag": 2805,
+  "perm_name": "A30_extract_030_Cortana",
+  "seconds": 10.257,
+  "speaker": "Cortana",
+  "en": "New traffic on the Covenant battle-net. I found Captain Keyes. He's being held on a Covenant cruiser, the Truth and Reconciliation, a ship I disabled before we abandoned the Autumn."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_040_cortana",
+  "tag": 2806,
+  "perm_name": "A30_extract_040_Cortana",
+  "seconds": 4.946,
+  "speaker": "Cortana",
+  "en": "The Truth and Reconciliation touched down on a desert plateau roughly 300 km upspin."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1141_cortana",
+  "tag": 2807,
+  "perm_name": "A30_1141_Cortana",
+  "seconds": 2.374,
+  "speaker": "Cortana",
+  "en": "There's our ride. Get aboard and let's get out of here."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_050_pilot",
+  "tag": 2808,
+  "perm_name": "A30_extract_050_Pilot",
+  "seconds": 3.715,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Welcome aboard, Master Chief. Ready for dust-off."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_insert_010_cortana",
+  "tag": 2824,
+  "perm_name": "A30_insert_010_Cortana",
+  "seconds": 1.982,
+  "speaker": "Cortana",
+  "en": "We're coming in too fast!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_insert_020_lifeboatpilot",
+  "tag": 2825,
+  "perm_name": "A30_insert_020_LifeboatPil",
+  "seconds": 3.178,
+  "speaker": "",
+  "en": "Damn! Airbrake failure! They blew too early!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_insert_030_lifeboatpilot",
+  "tag": 2826,
+  "perm_name": "A30_insert_030_LifeboatPil",
+  "seconds": 3.413,
+  "speaker": "",
+  "en": "I'm losing her! Brace for impact!"
+ }
+]

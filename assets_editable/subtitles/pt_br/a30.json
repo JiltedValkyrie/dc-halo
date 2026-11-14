@@ -1,0 +1,1190 @@
+[
+ {
+  "folder": "a30",
+  "clip": "a30_010_cortana",
+  "tag": 2649,
+  "perm_name": "A30_010_Cortana",
+  "seconds": 1.977,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Chief? Chief, está me ouvindo?"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_020_cortana",
+  "tag": 2650,
+  "perm_name": "A30_020_Cortana",
+  "seconds": 2.879,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Finalmente! Você está bem? Consegue se mexer?"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_030_cortana",
+  "tag": 2651,
+  "perm_name": "A30_030_Cortana",
+  "seconds": 4.145,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Os outros. O impacto. Não há nada que possamos fazer."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_040_cortana",
+  "tag": 2652,
+  "perm_name": "A30_040_Cortana",
+  "seconds": 7.236,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Desliguei o sinalizador do bote pra despistar as buscas do Covenant. Outros botes devem ter pousado também. Vamos procurar sobreviventes."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_050_cortana",
+  "tag": 2653,
+  "perm_name": "A30_050_Cortana",
+  "seconds": 3.326,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Atenção. Várias naves de desembarque do Covenant chegando."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_060_cortana",
+  "tag": 2654,
+  "perm_name": "A30_060_Cortana",
+  "seconds": 6.22,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Recomendo seguir para aquelas colinas. Com sorte, o Covenant vai achar que todos deste bote morreram na queda."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_070_cortana",
+  "tag": 2655,
+  "perm_name": "A30_070_Cortana",
+  "seconds": 4.435,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Vamos evacuar e achar outros sobreviventes antes das buscas do Covenant."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_080_cortana",
+  "tag": 2656,
+  "perm_name": "A30_080_Cortana",
+  "seconds": 3.349,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Atenção, devemos deixar a área antes que o Covenant chegue."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_090_cortana",
+  "tag": 2657,
+  "perm_name": "A30_090_Cortana",
+  "seconds": 5.88,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Alerta! Nave do Covenant chegando! Devem estar caçando sobreviventes. Recomendo evasão imediata."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_100_cortana",
+  "tag": 2658,
+  "perm_name": "A30_100_Cortana",
+  "seconds": 2.873,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Parece que não nos viram. Vamos antes que nos vejam."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_110_cortana",
+  "tag": 2659,
+  "perm_name": "A30_110_Cortana",
+  "seconds": 3.309,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Alerta! A nave do Covenant nos detectou, lá vêm eles!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_120_cortana",
+  "tag": 2660,
+  "perm_name": "A30_120_Cortana",
+  "seconds": 8.02,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Interessante. O anel abriga vida selvagem. Os construtores devem ter uma tecnologia incrível de terraformação."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_130_cortana",
+  "tag": 2661,
+  "perm_name": "A30_130_Cortana",
+  "seconds": 5.39,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Detecto milhares de tipos de flora. O ecossistema do anel é incrivelmente sofisticado."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_140_cortana",
+  "tag": 2662,
+  "perm_name": "A30_140_Cortana",
+  "seconds": 4.049,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Capto um sinalizador de bote além da colina. Vamos ver se há sobreviventes."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_150_bisenti",
+  "tag": 2663,
+  "perm_name": "A30_150_Bisenti",
+  "seconds": 2.174,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Bom ver você, senhor! Bem-vindo à festa!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_150_fitzgerald",
+  "tag": 2664,
+  "perm_name": "A30_150_Fitzgerald",
+  "seconds": 3.971,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Bom ver você, senhor. Achei que só nós tínhamos saído da Pillar of Autumn."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_150_mendoza",
+  "tag": 2665,
+  "perm_name": "A30_150_Mendoza",
+  "seconds": 2.415,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Graças a Deus, Master Chief. Achei que era o fim."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_160_sarge",
+  "tag": 2666,
+  "perm_name": "A30_160_Sarge",
+  "seconds": 6.957,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Tá uma zona, senhor. Estamos espalhados pelo vale todo. Pedimos resgate, mas até o senhor chegar, achei que estávamos fritos."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_180_cortana",
+  "tag": 2667,
+  "perm_name": "A30_180_Cortana",
+  "seconds": 3.355,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Calma, sargento. Vamos ficar aqui até o resgate chegar."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_190_cortana",
+  "tag": 2668,
+  "perm_name": "A30_190_Cortana",
+  "seconds": 5.904,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Aonde vai? O sinalizador do bote é nossa única chance de reunir o resto da tripulação. Temos que ficar com ele."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_200_cortana",
+  "tag": 2669,
+  "perm_name": "A30_200_Cortana",
+  "seconds": 5.329,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Não conseguimos salvá-los. Recomendo ficar perto do sinalizador e esperar a extração."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_210_bisenti",
+  "tag": 2670,
+  "perm_name": "A30_210_Bisenti",
+  "seconds": 3.109,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Olho vivo! Nave de desembarque do Covenant chegando! Aqui!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_210_fitzgerald",
+  "tag": 2671,
+  "perm_name": "A30_210_Fitzgerald",
+  "seconds": 4.676,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Olho vivo! Nave de desembarque do Covenant chegando! Preciso de ajuda aqui!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_220_bisenti",
+  "tag": 2672,
+  "perm_name": "A30_220_Bisenti",
+  "seconds": 4.365,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Xi! Outro bandido descendo atrás da gente! Querem nos flanquear!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_220_fitzgerald",
+  "tag": 2673,
+  "perm_name": "A30_220_Fitzgerald",
+  "seconds": 2.978,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Droga! Outra nave do Covenant pousando atrás de nós!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_240_sarge",
+  "tag": 2674,
+  "perm_name": "A30_240_Sarge",
+  "seconds": 3.831,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Recuar, fuzileiros! De volta à estrutura principal! Vai! Vai!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_250_pilot",
+  "tag": 2675,
+  "perm_name": "A30_250_Pilot",
+  "seconds": 7.088,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Aqui é o Pelican Echo 419. Alguém na escuta? Repito, qualquer militar da UNSC, responda!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_260_sarge",
+  "tag": 2676,
+  "perm_name": "A30_260_Sarge",
+  "seconds": 5.654,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Entendido, Echo 419. Aqui é a Equipe Charlie. Recebemos alto e claro. É você, Foehammer?"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_260_fitzgerald",
+  "tag": 2677,
+  "perm_name": "A30_260_Fitzgerald",
+  "seconds": 6.072,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Entendido, Echo 419. Aqui é a Equipe Charlie. Recebemos alto e claro. É você, Foehammer?"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_260_cortana",
+  "tag": 2678,
+  "perm_name": "A30_260_Cortana",
+  "seconds": 4.792,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Entendido, Echo 419, aqui é a Equipe Charlie. Recebemos. É a Foehammer?"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_261_pilot",
+  "tag": 2679,
+  "perm_name": "A30_261_Pilot",
+  "seconds": 2.917,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Entendido, Equipe Charlie. Bom ouvir vocês."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_262_sarge",
+  "tag": 2680,
+  "perm_name": "A30_262_Sarge",
+  "seconds": 4.946,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Foehammer, se não estiver ocupada, uma carona cai bem. Temos sobreviventes pra nave de comando."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_262_fitzgerald",
+  "tag": 2681,
+  "perm_name": "A30_262_Fitzgerald",
+  "seconds": 6.316,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Se não estiver ocupada, Foehammer, uma carona cairia bem! Temos sobreviventes para levar à nave de comando!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_262_cortana",
+  "tag": 2682,
+  "perm_name": "A30_262_Cortana",
+  "seconds": 2.885,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Foehammer, precisamos de carona até a nave de comando."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_300_pilot",
+  "tag": 2683,
+  "perm_name": "A30_300_Pilot",
+  "seconds": 1.678,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Estou a caminho."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_310_cortana",
+  "tag": 2684,
+  "perm_name": "A30_310_Cortana",
+  "seconds": 2.418,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Olhe! Mais botes! Estão chegando rápido!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_330_cortana",
+  "tag": 2685,
+  "perm_name": "A30_330_Cortana",
+  "seconds": 3.254,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Se esses botes pousarem, o Covenant cai em cima deles."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_331_cortana",
+  "tag": 2686,
+  "perm_name": "A30_331_Cortana",
+  "seconds": 6.072,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Foehammer, precisamos que solte o Warthog. O Master Chief e eu vamos tentar salvar alguns soldados."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_340_pilot",
+  "tag": 2687,
+  "perm_name": "A30_340_Pilot",
+  "seconds": 1.451,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Entendido, Cortana."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_350_pilot",
+  "tag": 2688,
+  "perm_name": "A30_350_Pilot",
+  "seconds": 4.336,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Certo, Equipe Charlie, Warthog no chão. Subam e mandem bala neles!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_360_cortana",
+  "tag": 2689,
+  "perm_name": "A30_360_Cortana",
+  "seconds": 4.226,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Entendido, Foehammer. Aguarde para levar os sobreviventes em segurança."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_370_pilot",
+  "tag": 2690,
+  "perm_name": "A30_370_Pilot",
+  "seconds": 5.335,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Afirmativo. Echo 419 fica em posição. Foehammer desligando."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_380_cortana",
+  "tag": 2691,
+  "perm_name": "A30_380_Cortana",
+  "seconds": 3.071,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "O Master Chief e eu precisamos de apoio. Pode ceder uns homens?"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_390_sarge",
+  "tag": 2692,
+  "perm_name": "A30_390_Sarge",
+  "seconds": 6.081,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Claro, Cortana. Certo, mocinhas, voluntários um passo à frente, já! O resto, pra nave de desembarque."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_390_fitzgerald",
+  "tag": 2693,
+  "perm_name": "A30_390_Fitzgerald",
+  "seconds": 6.356,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Claro, Cortana. Certo, quem topa? Voluntários, um passo à frente! Passo acelerado! O resto, pra nave!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_400_bisenti",
+  "tag": 2694,
+  "perm_name": "A30_400_Bisenti",
+  "seconds": 0.679,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Pode deixar!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_410_mendoza",
+  "tag": 2695,
+  "perm_name": "A30_410_Mendoza",
+  "seconds": 1.283,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Pronto pra ação!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_420_cortana",
+  "tag": 2696,
+  "perm_name": "A30_420_Cortana",
+  "seconds": 4.728,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Sobreviventes devem ficar perto dos sinalizadores. Temos que achar onde os botes pousaram."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_430_cortana",
+  "tag": 2697,
+  "perm_name": "A30_430_Cortana",
+  "seconds": 2.873,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Sem esse Warthog, não chegamos aos outros botes a tempo."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_460_cortana",
+  "tag": 2698,
+  "perm_name": "A30_460_Cortana",
+  "seconds": 5.764,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Esta caverna não é uma formação natural. Alguém a construiu, então deve levar a algum lugar."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_470_cortana",
+  "tag": 2699,
+  "perm_name": "A30_470_Cortana",
+  "seconds": 4.56,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Deve haver um mecanismo para cruzar o abismo. Procure um painel ou interruptor."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_480_cortana",
+  "tag": 2700,
+  "perm_name": "A30_480_Cortana",
+  "seconds": 3.425,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Bote detectado. Nenhum sinal de sobreviventes."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_490_bisenti",
+  "tag": 2701,
+  "perm_name": "A30_490_Bisenti",
+  "seconds": 7.61,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Cara, que bagunça. Os armários de armas devem ter arrebentado. Tem arma e suprimento pra todo lado. Mas cadê os corpos?"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_490_fitzgerald",
+  "tag": 2702,
+  "perm_name": "A30_490_Fitzgerald",
+  "seconds": 7.474,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "O bote deu perda total, senhor. Tem suprimentos e armas por todo lado, mas não acho nenhum corpo. Talvez alguém tenha saído vivo daqui."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_490_mendoza",
+  "tag": 2703,
+  "perm_name": "A30_490_Mendoza",
+  "seconds": 4.31,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Este bote virou sucata, Chief. Tem armas e suprimentos, mas nenhum corpo."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_520_cortana",
+  "tag": 2704,
+  "perm_name": "A30_520_Cortana",
+  "seconds": 1.544,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Chamei o resgate."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_521_fitzgerald",
+  "tag": 2705,
+  "perm_name": "A30_521_Fitzgerald",
+  "seconds": 3.968,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Entendido. Fuzileiros! Reunir para evacuação! Já!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_540_cortana",
+  "tag": 2706,
+  "perm_name": "A30_540_Cortana",
+  "seconds": 2.612,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Vasculhe o interior das estruturas antes de irmos."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_550_cortana",
+  "tag": 2707,
+  "perm_name": "A30_550_Cortana",
+  "seconds": 2.441,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Não podemos ir ainda, temos que esperar a nave."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_560_cortana",
+  "tag": 2708,
+  "perm_name": "A30_560_Cortana",
+  "seconds": 7.181,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Cortana para Echo 419. Foehammer, cancele a ordem de resgate. Não conseguimos salvar nenhum fuzileiro daquele bote."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_570_cortana",
+  "tag": 2709,
+  "perm_name": "A30_570_Cortana",
+  "seconds": 2.342,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Vamos assegurar a área antes de a nave chegar."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_580_cortana",
+  "tag": 2710,
+  "perm_name": "A30_580_Cortana",
+  "seconds": 5.822,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Aonde vai? Não podemos abandonar esses fuzileiros. Temos que ficar no ponto de encontro até Foehammer chegar."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_590_cortana",
+  "tag": 2711,
+  "perm_name": "A30_590_Cortana",
+  "seconds": 5.097,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Nós... não resgatamos nenhum fuzileiro. Cem por cento de baixas."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_600_cortana",
+  "tag": 2712,
+  "perm_name": "A30_600_Cortana",
+  "seconds": 3.23,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Sobreviventes detectados. Fuzileiros escondidos nas pedras."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_610_cortana",
+  "tag": 2713,
+  "perm_name": "A30_610_Cortana",
+  "seconds": 5.422,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Aguardem, fuzileiros. Chamei a Echo 419 para a evacuação. Decolamos em breve."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_650_cortana",
+  "tag": 2714,
+  "perm_name": "A30_650_Cortana",
+  "seconds": 1.361,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Não devemos largá-los lá."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_660_cortana",
+  "tag": 2715,
+  "perm_name": "A30_660_Cortana",
+  "seconds": 2.705,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Aonde você vai? A nave vem nos buscar aqui."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_670_cortana",
+  "tag": 2716,
+  "perm_name": "A30_670_Cortana",
+  "seconds": 7.245,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Cortana para Echo 419. Foehammer, aguarde. Não conseguimos resgatar ninguém aqui. Chamamos quando precisarmos de você."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_680_cortana",
+  "tag": 2717,
+  "perm_name": "A30_680_Cortana",
+  "seconds": 2.139,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Que é isso? Temos que ficar com os fuzileiros!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_690_cortana",
+  "tag": 2718,
+  "perm_name": "A30_690_Cortana",
+  "seconds": 3.12,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Estão todos mortos. Não os salvamos."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_720_bisenti",
+  "tag": 2719,
+  "perm_name": "A30_720_Bisenti",
+  "seconds": 2.453,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Atenção! Tem uma nave do Covenant lá embaixo!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_720_fitzgerald",
+  "tag": 2720,
+  "perm_name": "A30_720_Fitzgerald",
+  "seconds": 2.368,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Senhor, nave do Covenant lá embaixo!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_720_mendoza",
+  "tag": 2721,
+  "perm_name": "A30_720_Mendoza",
+  "seconds": 2.702,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Contato! Nave de desembarque lá embaixo!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_730_bisenti",
+  "tag": 2722,
+  "perm_name": "A30_730_Bisenti",
+  "seconds": 1.724,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Outra nave de desembarque!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_730_fitzgerald",
+  "tag": 2723,
+  "perm_name": "A30_730_Fitzgerald",
+  "seconds": 2.653,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Cuidado! Tem uma nave do Covenant lá embaixo!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_730_mendoza",
+  "tag": 2724,
+  "perm_name": "A30_730_Mendoza",
+  "seconds": 1.207,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Outra nave!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_740_bisenti",
+  "tag": 2725,
+  "perm_name": "A30_740_Bisenti",
+  "seconds": 2.247,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Xi! Mais Covenant chegando!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_740_fitzgerald",
+  "tag": 2726,
+  "perm_name": "A30_740_Fitzgerald",
+  "seconds": 2.653,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Cuidado! Reforços inimigos detectados!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_740_mendoza",
+  "tag": 2727,
+  "perm_name": "A30_740_Mendoza",
+  "seconds": 2.203,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Cuidado! Fogo inimigo chegando!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_750_cortana",
+  "tag": 2728,
+  "perm_name": "A30_750_Cortana",
+  "seconds": 2.641,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Vamos limpar a área dos últimos do Covenant."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_700_bisenti",
+  "tag": 2729,
+  "perm_name": "A30_700_Bisenti",
+  "seconds": 1.939,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Vamos, vamos sair daqui!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_700_fitzgerald",
+  "tag": 2730,
+  "perm_name": "A30_700_Fitzgerald",
+  "seconds": 2.157,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Certo, fuzileiros, recuar!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_700_mendoza",
+  "tag": 2731,
+  "perm_name": "A30_700_Mendoza",
+  "seconds": 2.586,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Recuar! Todo mundo, recuar!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_760_cortana",
+  "tag": 2732,
+  "perm_name": "A30_760_Cortana",
+  "seconds": 2.804,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Há fuzileiros escondidos nas colinas acima da estrutura."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_770_mendoza",
+  "tag": 2733,
+  "perm_name": "A30_770_Mendoza",
+  "seconds": 4.38,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Que bom ver você, Chief. A coisa tá feia. Temos feridos aqui."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_780_cortana",
+  "tag": 2734,
+  "perm_name": "A30_780_Cortana",
+  "seconds": 1.759,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Chamo uma nave pra buscá-los."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_790_fitzgerald",
+  "tag": 2735,
+  "perm_name": "A30_790_Fitzgerald",
+  "seconds": 4.667,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Acho que peguei uns desgraçados do Covenant, mas fui atingido! Pegue meu fuzil de precisão, senhor!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_790_mendoza",
+  "tag": 2736,
+  "perm_name": "A30_790_Mendoza",
+  "seconds": 3.988,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Acho que acertei uns, mas fui baleado. Fique com meu fuzil de precisão, senhor."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_800_cortana",
+  "tag": 2737,
+  "perm_name": "A30_800_Cortana",
+  "seconds": 1.367,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Vamos ficar com os fuzileiros."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_810_cortana",
+  "tag": 2738,
+  "perm_name": "A30_810_Cortana",
+  "seconds": 1.46,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Vamos esperar a nave aqui."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_820_cortana",
+  "tag": 2739,
+  "perm_name": "A30_820_Cortana",
+  "seconds": 6.304,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Cortana para Echo 419. Fique em posição, Foehammer. Não há sobreviventes para buscar."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_830_cortana",
+  "tag": 2740,
+  "perm_name": "A30_830_Cortana",
+  "seconds": 3.558,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Pare! Temos que ficar aqui com os fuzileiros até o resgate chegar."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_840_cortana",
+  "tag": 2741,
+  "perm_name": "A30_840_Cortana",
+  "seconds": 1.344,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Sem sobreviventes, Master Chief."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_850_cortana",
+  "tag": 2742,
+  "perm_name": "A30_850_Cortana",
+  "seconds": 2.537,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Vamos ver se não há Covenant escondido por aqui."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_440_cortana",
+  "tag": 2743,
+  "perm_name": "A30_440_Cortana",
+  "seconds": 14.031,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Invadi a rede de batalha do Covenant. Pasme: eles transmitem dados táticos em canais sem criptografia. Vamos mostrar com quem estão lidando. Master Chief, vou usar o sistema transcom da sua armadura para monitorar a conversa deles."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1010_cortana",
+  "tag": 2744,
+  "perm_name": "A30_1010_Cortana",
+  "seconds": 15.537,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Há novo tráfego na rede de batalha do Covenant. Muito mais tripulantes saíram da Autumn do que eu previa. O capitão infernizou a vida deles. Se acharmos o capitão Keyes e os outros sobreviventes, temos chance de coordenar uma resistência eficaz."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1130_cortana",
+  "tag": 2745,
+  "perm_name": "A30_1130_Cortana",
+  "seconds": 13.41,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Atenção. Captei relatos de que o Covenant localizou e tomou o local da queda da Pillar of Autumn. A boa notícia: o capitão ainda está vivo. A má notícia: o Covenant capturou toda a tripulação de comando sobrevivente."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1140_cortana",
+  "tag": 2746,
+  "perm_name": "A30_1140_Cortana",
+  "seconds": 3.828,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Rápido, vamos achar o último bote e nos juntar aos outros sobreviventes."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_500_cortana",
+  "tag": 2747,
+  "perm_name": "A30_500_Cortana",
+  "seconds": 2.348,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Talvez tenham se abrigado ali dentro. Vamos ver."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_860_cortana",
+  "tag": 2775,
+  "perm_name": "A30_860_Cortana",
+  "seconds": 1.904,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Temos que achar os outros dois botes."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_870_cortana",
+  "tag": 2776,
+  "perm_name": "A30_870_Cortana",
+  "seconds": 2.191,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "O último bote fica na beira do penhasco."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_880_cortana",
+  "tag": 2777,
+  "perm_name": "A30_880_Cortana",
+  "seconds": 1.927,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "O último bote fica na nascente do rio."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_890_cortana",
+  "tag": 2778,
+  "perm_name": "A30_890_Cortana",
+  "seconds": 2.618,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "O último bote fica nas montanhas, perto de um deslizamento."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_900_cortana",
+  "tag": 2779,
+  "perm_name": "A30_900_Cortana",
+  "seconds": 3.326,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Achei o último bote. Mando um ponto de navegação pro sinalizador."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_930_pilot",
+  "tag": 2780,
+  "perm_name": "A30_930_Pilot",
+  "seconds": 3.257,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Echo 419 para Cortana, responda!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_940_cortana",
+  "tag": 2781,
+  "perm_name": "A30_940_Cortana",
+  "seconds": 4.043,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Recebemos, Echo 419. Temos sobreviventes e precisamos de extração imediata."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_950_pilot",
+  "tag": 2782,
+  "perm_name": "A30_950_Pilot",
+  "seconds": 2.624,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Entendido, Cortana. A caminho."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_960_pilot",
+  "tag": 2783,
+  "perm_name": "A30_960_Pilot",
+  "seconds": 3.286,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Avistei mais botes na sua área."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_970_pilot",
+  "tag": 2784,
+  "perm_name": "A30_970_Pilot",
+  "seconds": 1.974,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Um perto de um deslizamento!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_980_pilot",
+  "tag": 2785,
+  "perm_name": "A30_980_Pilot",
+  "seconds": 2.606,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "E outro perto da nascente do rio!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_990_pilot",
+  "tag": 2786,
+  "perm_name": "A30_990_Pilot",
+  "seconds": 4.545,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Difícil ver daqui de cima, mas parece que há mais sobreviventes."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1000_cortana",
+  "tag": 2787,
+  "perm_name": "A30_1000_Cortana",
+  "seconds": 2.577,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Entendido. Estamos a caminho."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1030_pilot",
+  "tag": 2788,
+  "perm_name": "A30_1030_Pilot",
+  "seconds": 2.241,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Um perto da beira do penhasco!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1040_pilot",
+  "tag": 2789,
+  "perm_name": "A30_1040_Pilot",
+  "seconds": 2.322,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "E outro perto da beira do penhasco!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1050_pilot",
+  "tag": 2790,
+  "perm_name": "A30_1050_Pilot",
+  "seconds": 5.462,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Echo 419 para Cortana, aqui é Foehammer. Cortana, está na escuta?"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1060_cortana",
+  "tag": 2791,
+  "perm_name": "A30_1060_Cortana",
+  "seconds": 5.584,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Não conseguimos salvar nenhum fuzileiro, Echo 419. Fique em posição até chamarmos."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1070_pilot",
+  "tag": 2792,
+  "perm_name": "A30_1070_Pilot",
+  "seconds": 4.423,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Droga. Ciente, Cortana. Foehammer desligando."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1080_pilot",
+  "tag": 2793,
+  "perm_name": "A30_1080_Pilot",
+  "seconds": 4.728,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Echo 419 para Cortana. Foehammer em posição e pronta pra outra coleta."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1090_cortana",
+  "tag": 2794,
+  "perm_name": "A30_1090_Cortana",
+  "seconds": 3.46,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Afirmativo, Foehammer. Prontos para decolar. Venha quando puder."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1100_cortana",
+  "tag": 2795,
+  "perm_name": "A30_1100_Cortana",
+  "seconds": 3.582,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Vamos procurar o último bote, Echo 419. Boa sorte."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1110_pilot",
+  "tag": 2796,
+  "perm_name": "A30_1110_Pilot",
+  "seconds": 4.865,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Aqui é Foehammer. Cortana, está na escuta? Responda!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1120_cortana",
+  "tag": 2797,
+  "perm_name": "A30_1120_Cortana",
+  "seconds": 6.867,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Recebemos, Foehammer. Mas não conseguimos salvar os fuzileiros. Agora vamos tentar achar o último bote."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_060_cortana",
+  "tag": 2802,
+  "perm_name": "A30_extract_060_Cortana",
+  "seconds": 3.823,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Vamos partir, tenente. Depois precisamos da sua ajuda num resgate."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_010_cortana",
+  "tag": 2803,
+  "perm_name": "A30_extract_010_Cortana",
+  "seconds": 1.3,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Eram os últimos."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_020_pilot",
+  "tag": 2804,
+  "perm_name": "A30_extract_020_Pilot",
+  "seconds": 2.328,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Entendido, estou a caminho."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_030_cortana",
+  "tag": 2805,
+  "perm_name": "A30_extract_030_Cortana",
+  "seconds": 10.257,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Novo tráfego na rede de batalha do Covenant. Achei o capitão Keyes. Está preso num cruzador do Covenant, a Truth and Reconciliation, uma nave que eu avariei antes de abandonarmos a Autumn."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_040_cortana",
+  "tag": 2806,
+  "perm_name": "A30_extract_040_Cortana",
+  "seconds": 4.946,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "A Truth and Reconciliation pousou num planalto desértico, a uns 300 km no sentido da rotação."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1141_cortana",
+  "tag": 2807,
+  "perm_name": "A30_1141_Cortana",
+  "seconds": 2.374,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Lá está nossa carona. Suba e vamos embora."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_050_pilot",
+  "tag": 2808,
+  "perm_name": "A30_extract_050_Pilot",
+  "seconds": 3.715,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Bem-vindo a bordo, Master Chief. Pronta para decolar."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_insert_010_cortana",
+  "tag": 2824,
+  "perm_name": "A30_insert_010_Cortana",
+  "seconds": 1.982,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Estamos descendo rápido demais!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_insert_020_lifeboatpilot",
+  "tag": 2825,
+  "perm_name": "A30_insert_020_LifeboatPil",
+  "seconds": 3.178,
+  "speaker_pt_br": "",
+  "pt_br": "Droga! Falha no freio aéreo! Dispararam cedo demais!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_insert_030_lifeboatpilot",
+  "tag": 2826,
+  "perm_name": "A30_insert_030_LifeboatPil",
+  "seconds": 3.413,
+  "speaker_pt_br": "",
+  "pt_br": "Tô perdendo a nave! Preparem-se pro impacto!"
+ }
+]
