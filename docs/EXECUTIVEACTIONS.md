@@ -729,3 +729,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Evidence (Senior, tag data): the Hunter biped carries light attachments 'characters\hunter\powerup' and 'weapons\fuel rod gun\illumination' at its primary trigger and 'fuelrod flare' at rodflare, trigger 'charged illumination' 1.0; OpenCE self-illumination is the summed brightness of attached lights (Parity: objects/object_lights.c:1367-1403, units/units.c:7859). The port draws model self-illumination only for the monitor and the baton (convert_models.py GLOW_VERTEX_MODELS); the PVR has no second texture pass per model. She asked for the glow on 2026-11-04.
 - Call: YES. The glow replaces lights the hardware path drops. Leftover difference: halo and core instead of the model lit, visible to 150 wu.
 - Why: a hardware-path limit with the data to prove the original shows a charge light; cost is 8 verts.
+
+## 2026-11-14 (Lead, autonomous): b8 PARITYTEST image built on 1516f144 as the baseline; the passed queue goes into b9
+- Question: the b8 bake was half done when Classic + Mouse, the MP / Firefight Effects gate, the d20 Banshee fix and the loader-fuzz fixes passed Parity; stop and restart the bake, or finish b8 and build b9?
+- Sides: stopping would kill hours of needed bake work (her rule: never kill needed in-flight work); finishing gives Parity an image to boot now (a10 glass, Hunter shot, godrays, VRAMMAP rows for #340).
+- Call: finish b8 (halo-dce-v0.81-b8-full-mp0.33-PARITYTEST.cdi, clean tree, BUILDS row bc69e1ae), commit the passed queue on staging, build b9 (incremental bake: d20 and the changed sources) when Parity's suite on the new tip passes.
+- Why: b8 is a clean baseline to test now; b9 costs only the incremental bake; nothing is pushed while she is away.
