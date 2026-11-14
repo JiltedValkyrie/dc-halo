@@ -46614,6 +46614,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
 _Static_assert(MP_ITEMS_MAX + MP_BOT_FLIP_ROWS <= MP_BOT_ITEM_BITS, "every netgame item spot needs a bit in the bot brain's item mask (mp_bot.h MP_BOT_ITEM_BITS)");
 #include "mp_bot_inv.h"     /* what a bot carries and takes (F-MP-BOT-AMMO, F-MP-BOT-TAKE) */
 #include "mp_carnage.h"   /* the CARNAGE REPORT (F15.e) */
+#include "postgame_cap.h"   /* the postgame drain's wall cap */
 #include "mp_types.h"     /* the GAME TYPE row: the retail variants and their SCORE rows (F15.mode) */
 #include "mp_modes.h"     /* the game types' rules: King, CTF, Oddball, Race (one state in the match) */
 #include "mp_deathvox.h"  /* the players' death sounds (F15.y) */
@@ -47172,6 +47173,7 @@ static void mp_level_poll(void) {
         /* Host-ended match: the report, not CONNECTION LOST. #244 D1: an orderly close leaves no failure (opence_lobby.c postgame_end, F-XP-POSTGAME-EXIT);
          * a link, tunnel, timeout, socket or bad-frame end during the report still does, and still shows. */
         const int postgame=mp_native_postgame_poll(mp_run);
+        if (postgame && l->finished==1 && mp_postgame_drain_over(mp_run->last_tick,(uint32_t)timer_ms_gettime64())) l->finished=2;   /* 30 s after the end: stop draining, the report stays (perf re-review P3; the UDP window is 450 ticks, TCP had no cap) */
         if (postgame && !l->failure && !mp_run->native->world.failure) return;
         if (postgame || !opence_lobby_probe_current(l) || mp_run->native->world.failure) {
             snprintf(campaign_error,sizeof campaign_error,"CROSSPLAY POC: world or connection failed (%d)",mp_run->native->world.failure);
