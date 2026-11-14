@@ -86,6 +86,22 @@ class Bake(unittest.TestCase):
                 self.assertIn(text, str(raised.exception))
                 self.assertFalse((out / "a30" / "subtitles_en.bin").exists())          # nothing half written
 
+    def test_a_multi_permutation_row_without_perm_name_is_found_by_its_perm_index(self):
+        # the translators' CSV has the 0-based perm of the manifest's own order for the clip, not the manifest's name
+        rows = [{"folder": "x10", "clip": "line_a", "tag": 10, "perm": 0, "speaker": "Cap", "en": "First in the manifest"},
+                {"folder": "x10", "clip": "line_a", "tag": 10, "perm": 1, "speaker": "Cap", "en": "Second in the manifest"}]
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out = self.tree(tmp, rows, ("en",))
+            self.run_bake(src, out, "en")
+            blob = (out / "a30" / "subtitles_en.bin").read_bytes()
+            self.assertEqual(sb.lookup(blob, 10, 1)[1], "First in the manifest")    # manifest entry 0 is at pak offset 900, rank 1
+            self.assertEqual(sb.lookup(blob, 10, 0)[1], "Second in the manifest")
+            rows[1]["perm"] = 5
+            (src / "en" / "a30.json").write_text(json.dumps(rows), encoding="utf-8")
+            with self.assertRaises(SystemExit) as raised:
+                self.run_bake(src, out, "en")
+            self.assertIn("0 permutations match", str(raised.exception))
+
     def test_two_rows_for_one_permutation_stop(self):
         with tempfile.TemporaryDirectory() as tmp:
             src, out = self.tree(tmp, ROWS + [dict(ROWS[0])])
