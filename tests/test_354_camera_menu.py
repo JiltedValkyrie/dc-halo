@@ -1,4 +1,4 @@
-"""#353 (her order 2026-11-14): in a match and in FIREFIGHT the EFFECTS rows and the CAMERA tab's BRIGHTNESS, CONTRAST, VIGNETTE, GRAIN and EYE ADAPT are dim, inert, show the saved value and carry one note
+"""#354 (her order 2026-11-14): in a match and in FIREFIGHT the EFFECTS rows and the CAMERA tab's BRIGHTNESS, CONTRAST, VIGNETTE, GRAIN and EYE ADAPT are dim, inert, show the saved value and carry one note
 (MENU_FX_OFF_NOTE, Gouache's text); FIELD OF VIEW and the light rows stay live; level.c video_live forces the same list and video_grade_draw skips."""
 import re
 import unittest
@@ -51,8 +51,8 @@ class CameraMenu(unittest.TestCase):
         self.assertIn("menu_match_fx_off = 0;\n    firefight_mode = 0;", self.level)
 
     def test_docs(self):
-        self.assertIn("(#353)", read("docs/GAME_GUIDE.md"))
-        self.assertIn("(#353)", read("docs/CONTROLS.md"))
+        self.assertIn("(#354)", read("docs/GAME_GUIDE.md"))
+        self.assertIn("(#354)", read("docs/CONTROLS.md"))
 
 
 if __name__ == "__main__":

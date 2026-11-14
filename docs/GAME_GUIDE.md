@@ -6,6 +6,8 @@ What the menus and extras do, in the order a player meets them. The in-game menu
 sticks, so a PantherDC or a USB4Maple adapter, and lets you keep it or choose another. With a second stick, the right stick scrolls the menus up and down like the D-pad (a one-stick pad is unchanged). The answer is saved with the settings (CONTROLS changes it later). With KEYBOARD + MOUSE the menus show
 the keys (ENTER, ESC, Q, E) instead of the pad's buttons and the title says PRESS ENTER. BUTTON GUIDE lists the bindings of the scheme you picked, remaps included.
 
+**Fishing rod (EXP).** A Dreamcast fishing rod plays with its thumb stick and buttons. SETTINGS > CONTROLS > FISHING ROD (EXP) (OFF by default) adds tilt to look and turn, a swing for melee and the reel for fire; the row shows only while a rod is plugged in (see [CONTROLS](CONTROLS.md)).
+
 ## Video settings
 
 Hold LEFT / RIGHT on sliders: one immediate step, then one step every 140 ms after a 400 ms delay. Short taps move one step; AGE also keeps one-step repeats.
@@ -112,6 +114,8 @@ The VIDEO card (FEET FIRST; DOSSIER at the right of its foot block) and the firs
 | DISTANCE | Draw distance, Object distance, Far props, Detail distance, Reflection distance |
 | OBJECTS | Object detail, Cutscene detail, Object shadows, Armour detail, Chest motion |
 | EFFECTS | Particles, Vehicle particles, Water ripples, Weapon shake, Bloom (On / Off, off by default), Godrays (On / Off, off by default), Filter (test images also: Grass, Snow) |
+
+Godrays: the rays fade as the sun is blocked (by terrain or a building, in play and in cutscenes). There are none in a vehicle cockpit view, the gallery or fly mode, and none in Multiplayer or Firefight.
 
 
 | Setting | Values | What it does |
@@ -483,7 +487,7 @@ TEAM games: a small triangle in your team's colour floats over every teammate at
 
 Video in a match: draw distance fixed at 100%, whatever the preset (see [Video settings](#video-settings)).
 
-Effects in a match and in Firefight (#353): the EFFECTS rows (Particles, Vehicle particles, Water ripples, Bloom, Godrays, Filter) and, on CAMERA, Brightness, Contrast, Vignette, Grain and Eye adapt are not used in Multiplayer and Firefight. They show dim with your saved value; the lights and Field of view keep working. Your settings come back in the campaign.
+Effects in a match and in Firefight (#354): the EFFECTS rows (Particles, Vehicle particles, Water ripples, Bloom, Godrays, Filter) and, on CAMERA, Brightness, Contrast, Vignette, Grain and Eye adapt are not used in Multiplayer and Firefight. They show dim with your saved value; the lights and Field of view keep working. Your settings come back in the campaign. OUTPOST runs are Firefight, so they follow the same rule.
 
 ## RECORDINGS (extras: scene replay)
 
