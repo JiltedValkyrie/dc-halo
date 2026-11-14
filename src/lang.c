@@ -114,7 +114,14 @@ static const char *find_in(int first, const char *ctx, const char *en) {
     }
     return en;
 }
-static const char *lang_find(const char *ctx, const char *en) { return find_in(LANG_BLOB_M, ctx, en); }   /* the menu sinks: every table */
+static uint8_t lang_menu_mode, lang_menu_refused;   /* D2b: the mode table the menu read into B (LANG_MODE_OUTPOST), 0 none; the mode refused */
+static const char *lang_find(const char *ctx, const char *en) {   /* the menu sinks: every table; on the OUTPOST pages its table first (O2: "QUIET" is OUTPOST's word there) */
+    if (lang_menu_mode && en[0] && lang_slots[LANG_BLOB_B].keys && !lang_in_any(en)) {
+        const char *t = slot_find(&lang_slots[LANG_BLOB_B], lang_hash(ctx, en));
+        if (t) return t;
+    }
+    return find_in(LANG_BLOB_M, ctx, en);
+}
 static uint8_t lang_level_on, lang_any_on;   /* a level table / any table in memory */
 const char *lang_level_find(const char *en) { return lang_level_on ? find_in(LANG_BLOB_H, NULL, en) : en; }   /* the HUD: H, T, B (the HUD font's letters) */
 const char *lang_any_find(const char *en) { return lang_any_on ? find_in(LANG_BLOB_M, NULL, en) : en; }
@@ -200,8 +207,6 @@ static void slot_close(int blob) {
     lang_hooks();
 }
 
-static uint8_t lang_menu_mode, lang_menu_refused;   /* D2b: the mode table the menu read into B (LANG_MODE_OUTPOST), 0 none; the mode refused */
-
 static void lang_menu_mode_close(void) {
     if (lang_menu_mode) slot_close(LANG_BLOB_B);
     lang_menu_mode = lang_menu_refused = 0;
@@ -283,6 +288,7 @@ int lang_level_open(const char *map_dir, int mode) {
     const int blob[3] = { LANG_BLOB_H, LANG_BLOB_T, LANG_BLOB_B };
     int read = 0;
     for (int i = 0; i < (mode == LANG_MODE_FIREFIGHT || mode == LANG_MODE_OUTPOST ? 3 : 2); i++) {
+        if (i == 1 && !map_dir) continue;   /* O2: no map (the OUTPOST opening, a reader): no T */
         const char *why;
         const int r = slot_read(blob[i], path[i], &why);
         if (r < 0) {   /* one line a level: the first refusal stops the rest (English text, never a crash) */

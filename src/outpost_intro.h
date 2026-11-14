@@ -14,6 +14,7 @@
 #include <string.h>
 #include "credits_draw.h"
 #include "outpost_callsigns.h"   /* the pick lines: what she says about the callsign (oc_response) */
+#include "lang.h"   /* O2: a line's template in the player's language before the fill */
 
 enum { OI_BLANK, OI_HEADER, OI_TEXT };
 typedef struct { uint8_t kind; const char *text; } oi_line_t;
@@ -95,7 +96,7 @@ static inline void outpost_doc_line(const oi_doc_t *d, unsigned i, const char *t
     char t[OI_TAG_MAX + 1];
     outpost_intro_tag(tag, t);
     if (!t[0]) snprintf(t, sizeof(t), "???");
-    const char *in = d && i < d->count ? d->lines[i].text : "";
+    const char *in = d && i < d->count ? LB(d->lines[i].text) : "";   /* O2: the template (pick fields, {TAG}, {SIR}) is the key: the filled line never is */
     char pick[OI_PICK_MAX];
     size_t n = 0;
     if (!cap) return;
@@ -104,7 +105,7 @@ static inline void outpost_doc_line(const oi_doc_t *d, unsigned i, const char *t
         const char *with = NULL;
         size_t skip = 0;
         if (!strncmp(in, "{TAG}", 5)) { with = t; skip = 5; }
-        else if (!strncmp(in, "{SIR}", 5)) { with = female ? "ma'am" : "sir"; skip = 5; }
+        else if (!strncmp(in, "{SIR}", 5)) { with = female ? LB("ma'am") : LB("sir"); skip = 5; }
         if (with) { while (*with && n + 1 < cap) out[n++] = *with++; in += skip; }
         else out[n++] = *in++;
     }

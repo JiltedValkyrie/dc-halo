@@ -90,6 +90,43 @@ class TableTests(unittest.TestCase):
         finally:
             ls.fnv1a = real
 
+    def test_bake_own_text(self):   # O2 (Parity 2026-11-13): "QUIET" is a log level in M and the OUTPOST voice in O; a "blob" row is that table's text only
+        rows = [{"text": "QUIET", "files": [], "blob": "MO"}, {"text": "BACK", "files": []}]
+        tr = {"strings": [{"text": "QUIET", "tr": "MINIMO"}, {"text": "QUIET", "blob": "O", "tr": "QUIETO"}, {"text": "BACK", "tr": "VOLTAR"}]}
+        m, o = ls.bake(rows, tr), ls.bake(rows, tr, blob="O")
+        self.assertIn(b"MINIMO\0", m)
+        self.assertNotIn(b"QUIETO", m)
+        self.assertIn(b"QUIETO\0", o)
+        self.assertNotIn(b"MINIMO", o)
+        self.assertEqual(ls.bake(rows, {"strings": [{"text": "QUIET", "blob": "O", "tr": "QUIETO"}]}, blob="M")[4:8], b"\0\0\0\0")   # O's row alone: M has none
+        with self.assertRaisesRegex(ValueError, "is not one of its tables"):
+            ls.bake(rows, {"strings": [{"text": "QUIET", "blob": "H", "tr": "X"}]})
+        with self.assertRaisesRegex(ValueError, "is not one of its tables"):
+            ls.bake(rows, {"strings": [{"text": "QUIET", "blob": "MO", "tr": "X"}]}, blob="O")
+
+    def test_own_rows_are_real_tables(self):   # every "blob" row of a translation names one of its text's tables (the bake refuses otherwise)
+        en = {(r["text"], r.get("ctx")): r for r in ls.load_all()}
+        for path in sorted((ROOT / "src").glob("lang_*.json")):
+            if path.name == "lang_en.json":
+                continue
+            for r in json.loads(path.read_text(encoding="utf-8"))["strings"]:
+                if r.get("blob"):
+                    self.assertIn(r["blob"], ls.blob_of(en[(r["text"], r.get("ctx"))]), (path.name, r["text"]))
+
+    def test_outpost_scenes_read_their_table(self):   # O2: the opening and the readers have no menu table (release_menu_buffers): H and O for the scene, no T
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        for fn in ("int level_outpost_intro(", "int level_outpost_reader_doc(", "int level_outpost_reader("):
+            body = level[level.index(fn):]
+            body = body[:body.index("\n}\n")]
+            self.assertIn("release_menu_buffers();\n    lang_level_open(NULL, LANG_MODE_OUTPOST);", body, fn)
+            self.assertIn("lang_level_close();\n    hud_shutdown();", body, fn)
+        lang = (ROOT / "src/lang.c").read_text(encoding="utf-8")
+        self.assertIn("if (i == 1 && !map_dir) continue;", lang)
+        intro = (ROOT / "src/outpost_intro.h").read_text(encoding="utf-8")
+        self.assertIn('LB(d->lines[i].text)', intro)   # the template is the key (pick fields, {TAG}, {SIR}), never the filled line
+        self.assertIn('with = female ? LB("ma\'am") : LB("sir");', intro)
+        self.assertIn("LB(opx_interest_name[interest])", (ROOT / "src/outpost_chat.h").read_text(encoding="utf-8"))
+
     def test_bake_code_page(self):   # RU (Gouache 2026-11-13): a language's texts in its single-byte page, the blob cap still the cap
         rows = [{"text": "BACK", "files": []}, {"text": "ON", "files": []}]
         ru = {"lang": "ru", "strings": [{"text": "BACK", "tr": "\u041d\u0410\u0417\u0410\u0414"}, {"text": "ON", "tr": "\u0412\u041a\u041b"}]}
@@ -268,6 +305,39 @@ class HostTests(unittest.TestCase):
             run = subprocess.run([str(exe), str(table), str(hud)], capture_output=True, text=True, env=env_of(cc))
             self.assertEqual(run.returncode, 0, run.stdout)
             self.assertIn("lang_test: ok", run.stdout)
+
+    def test_outpost_own_text(self):   # O2 pseudo-locale pair: QUIET -> MINIMO on a menu page, QUIETO on the OUTPOST pages and in its scenes
+        cc = compiler()
+        rows = [{"text": "QUIET", "files": [], "blob": "MO"}, {"text": "BACK", "files": []}]
+        tr = {"strings": [{"text": "QUIET", "tr": "MINIMO"}, {"text": "QUIET", "blob": "O", "tr": "QUIETO"}, {"text": "BACK", "tr": "VOLTAR"}]}
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "m.lang").write_bytes(ls.bake(rows, tr))
+            (Path(d) / "o.lang").write_bytes(ls.bake(rows, tr, blob="O"))
+            exe = Path(d) / "lang_o2_test.exe"
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/lang_o2_test.c"), "-o", str(exe)],
+                           check=True, env=env_of(cc))
+            run = subprocess.run([str(exe), str(Path(d) / "m.lang"), str(Path(d) / "o.lang")], capture_output=True, text=True, env=env_of(cc))
+            self.assertEqual(run.returncode, 0, run.stdout)
+            self.assertIn("lang_o2_test: ok", run.stdout)
+
+    def test_chat_lower_case(self):   # O2: the %I word lower-cased in the language's code page; English A-Z as before
+        cc = compiler()
+        head = (ROOT / "src/outpost_chat.h").read_text(encoding="utf-8")
+        fn = head[head.index("static inline char oct_lower(char ch) {"):]
+        fn = fn[:fn.index("\n}\n") + 3]
+        main = ('#include <stdio.h>\nstatic int now;\nenum { LANG_EN, LANG_PT_BR, LANG_RU };\nstatic int lang_get(void) { return now; }\n' + fn +
+                'int main(void) {\n    int bad = 0;\n    for (int c = 1; c < 256; c++) {\n        const unsigned l = (unsigned char)oct_lower((char)c);\n'
+                '        const unsigned en = c >= 65 && c <= 90 ? (unsigned)c + 32u : (c >= 0xC0 && c <= 0xDE && c != 0xD7 ? (unsigned)c + 32u : (unsigned)c);\n'
+                '        if (l != en) { printf("latin %02x %02x\\n", c, l); bad = 1; }\n    }\n    now = LANG_RU;\n'
+                '    for (int c = 1; c < 256; c++) {\n        const unsigned l = (unsigned char)oct_lower((char)c);\n'
+                '        const unsigned ru = c >= 65 && c <= 90 ? (unsigned)c + 32u : c >= 0xC0 && c <= 0xDF ? (unsigned)c + 32u : c == 0xA8 ? 0xB8u : (unsigned)c;\n'
+                '        if (l != ru) { printf("cp1251 %02x %02x\\n", c, l); bad = 1; }\n    }\n    puts(bad ? "FAILED" : "ok");\n    return bad;\n}\n')
+        with tempfile.TemporaryDirectory() as d:
+            src, exe = Path(d) / "oct_lower.c", Path(d) / "oct_lower.exe"
+            src.write_text(main, encoding="utf-8")
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", str(src), "-o", str(exe)], check=True, env=env_of(cc))
+            run = subprocess.run([str(exe)], capture_output=True, text=True, env=env_of(cc))
+            self.assertEqual(run.returncode, 0, run.stdout)
 
 
 def build(cc, src, tmp, main, files, flags, name):

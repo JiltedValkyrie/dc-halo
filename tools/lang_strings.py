@@ -12,7 +12,7 @@ table a map, baked by build_map stage_map); load_all() is both lists, the bake's
   python tools/lang_strings.py blobs               each blob's keys and English bytes (the cap is per blob)
   python tools/lang_strings.py lt FILE             wrap the format literals of FILE's snprintf calls in LT(); writes only when restore gives the file back
   python tools/lang_strings.py restore FILE        FILE with LT(x) back to x and the lang.h include dropped (stdout): its English view
-  python tools/lang_strings.py bake IN.json OUT [--lang L] [--blob B]   a translation {"lang"?, "strings": [{"text", "ctx"?, "tr"}]} in language L (CODEPAGES;
+  python tools/lang_strings.py bake IN.json OUT [--lang L] [--blob B]   a translation {"lang"?, "strings": [{"text", "ctx"?, "blob"?, "tr"}]} in language L (CODEPAGES;
                                                  --lang or the file's "lang", default pt-br) -> the table of blob B (default M) lang_use_blob() reads, its texts in L's
                                                  code page; refuses a hash collision, a text the English list has not, a format whose % conversions differ, a blob
                                                  past 65,536 B
@@ -50,7 +50,7 @@ DEFINE = re.compile(r"(?m)^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)[ \t]+(.*)$") 
 LIT = re.compile(r'"(?:[^"\\\n]|\\.)*"')
 SKIP_CALLS = {"printf", "fprintf", "dbglog", "puts", "perror", "assert", "_Static_assert", "strcmp", "strncmp", "strstr", "strcasecmp", "memcmp",
               "strchr", "strrchr", "fopen", "open", "fs_open", "getenv", "lang_trc", "dbgio_printf", "map_file", "find_tag"}   # lang_trc: its own rows (CTX_SITE)
-NOT_TEXT = re.compile(r"\\|\||^/|%s/|\.(?:bin|pak|dcm|txt|wav|adp)$|^_|^[a-z0-9]+_[a-z0-9_]*$|^[a-z0-9_]+\.[a-z]+$|ABCDEFGHIJ")   # a tag path (levels\a10\...), a
+NOT_TEXT = re.compile(r"\\|(?<! )\|(?! )|^/|%s/|\.(?:bin|pak|dcm|txt|wav|adp)$|^_|^[a-z0-9]+_[a-z0-9_]*$|^[a-z0-9_]+\.[a-z]+$|ABCDEFGHIJ")   # a tag path (levels\a10\...), a
 # chat matcher list (music|songs|...), a disc path or file name, a tag identifier (a50_hangar, _shielded), an alphabet: the code reads them, nobody does
 MARK = r"/\*[ \t]*LANG (?:DEV (?:BEGIN|END)\b[^*]*|[HB][ \t]*)\*/"   # a D2 marker comment (restore drops it)
 MARK_LINE = re.compile(r"(?m)^[ \t]*" + MARK + r"[ \t]*\r?\n")
@@ -156,7 +156,7 @@ def mask(text):
 
 def is_text(t):
     """A literal a player reads: three letters in a row, or a two-letter word alone (ON, OK, NO, LT; "< ON >" a value): Gouache 2026-11-13, ON was missing."""
-    return bool(re.search(r"[A-Za-z]{3}", t) or re.fullmatch(r"[<\s]*[A-Za-z]{2}[>\s]*", t))
+    return bool(re.search(r"[A-Za-z]{3}|[A-Za-z]{2}'[A-Za-z]{2}", t) or re.fullmatch(r"[<\s]*[A-Za-z]{2}[>\s]*", t))   # O2: ma'am
 
 
 def enclosing_call(code, pos):
@@ -465,11 +465,16 @@ def bake(english, translation, lang=None, blob="M", map_name=None):
             raise ValueError(f"hash collision: {seen[h]!r} and {(t, ctx)!r}: give one a ctx")
         seen[h] = (t, ctx)
     keys, texts = [], bytearray()
+    own = {(r["text"], r.get("ctx")) for r in translation["strings"] if blob and r.get("blob") == blob}   # O2: a table's own text for an English text
     for r in translation["strings"]:
         k = (r["text"], r.get("ctx"))
         if k not in en:
             raise ValueError(f"not in the English list: {k!r}")
+        if r.get("blob") and (len(r["blob"]) != 1 or r["blob"] not in blob_of(en[k])):
+            raise ValueError(f"{k!r}: \"blob\" {r['blob']!r} is not one of its tables ({blob_of(en[k])})")
         if blob and blob not in blob_of(en[k]):
+            continue
+        if r.get("blob") != blob and (r.get("blob") or k in own):   # another table's own text; or the plain row where this table has its own
             continue
         if blob == "T" and map_name not in en[k].get("maps", ()):
             continue

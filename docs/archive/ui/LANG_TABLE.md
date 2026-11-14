@@ -112,6 +112,16 @@ Four tables a language, each its own file and its own 65,536 B cap; English has 
 - The translator's order: M and H first, F and O last; the rows still to do per table: `python tools/lang_strings.py blobs` and the rows absent
   from `src/lang_<code>.json` (2026-11-13: PT and RU M 107, H 85, F 1,221, O 647, by first table). The dev / fragment rows left both tables
   (169, plus the two shadow-note fragments joined).
+- O2 (the translator's OUTPOST questions, Parity 2026-11-13): one English text with two meanings in two tables ("QUIET" the log level in M and the
+  OUTPOST voice in O; "CLOSE" the menu button in M and the affinity tier in O) takes a row with `"blob": "O"` in `src/lang_<code>.json`: that table's
+  own text, it wins over the plain row in O and is in no other table; the bake refuses a `blob` that is not one letter of the text's tables. On the
+  OUTPOST pages (`lang_menu_mode` set) the menu lookup asks O before M; the OUTPOST scenes (LB) read H, T, B as before, so O's own row wins there too.
+- The OUTPOST opening and its readers (level_outpost_intro / _reader / _reader_doc) run with the menu tables released: each opens H and O for the
+  scene (`lang_level_open(NULL, LANG_MODE_OUTPOST)`: no map, no T) and closes them before hud_shutdown; under the level gate like a level.
+- The opening's lines are looked up as templates (LB before the fill: `{TAG}`, `{SIR}` and the four pick fields stay in the key); a pick line is one
+  row whose four fields are split by " | " (the extractor keeps spaced pipes as text; a bare `|` is still a code); `{SIR}` reads LB("sir") /
+  LB("ma'am"); the chat's `%I` word is the roster word through LB, lower-cased with the code page's capitals (oct_lower: Latin-1 0xC0-0xDE but 0xD7,
+  CP1251 0xC0-0xDF and 0xA8).
 
 ## Tests (tests/test_lang.py)
 
