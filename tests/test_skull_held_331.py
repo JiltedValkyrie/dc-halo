@@ -32,5 +32,49 @@ class HeldSkull(unittest.TestCase):
         self.assertNotIn("SKULL_HAND_DROP", place[:place.index("\n}\n")])
 
 
+def body(name):
+    at = LEVEL[LEVEL.index(name):]
+    return at[:at.index("\n}\n")]
+
+
+class BallArms(unittest.TestCase):   # #331 runtime: the oddball arm set Junior baked (04cd92ea, tools/assets/skull_model.py)
+    def test_the_keys_are_the_bake_s(self):
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "assets"))
+        import skull_model
+        self.assertIn("#define BALL_GUN_KEY 0x%08Xu" % skull_model.BALL_GUN_KEY, LEVEL)
+        self.assertIn("#define BALL_ARMS_KEY 0x%08Xu" % skull_model.BALL_ARMS_KEY, LEVEL)
+
+    def test_the_pair_loads_after_the_hands_and_shares_the_meshes(self):
+        load = body("static void skull_ball_load(void) {")
+        self.assertIn("skull_ball_copy(skull, BALL_GUN_KEY | skull_art_tag)", load)
+        self.assertIn("skull_ball_copy(hands, BALL_ARMS_KEY | skull_art_tag)", load)
+        self.assertIn("if (g && !h) model_slot_failed(g);", load)   # both or neither
+        copy = body("static model_t *skull_ball_copy(")
+        self.assertIn("c->shared_mesh = 1;", copy)
+        self.assertIn("c->proxy_row = NULL;", copy)   # free_model frees proxy_row even on a shared copy
+        vm = LEVEL.index("load_viewmodel(pakf, table, mcount);   /* a resident")
+        self.assertLess(vm, LEVEL.index("skull_ball_load();", vm))
+        self.assertIn("(skull_art_wanted() ? 2u : 0u)", LEVEL)   # two slots only where a skull can be held
+        self.assertIn("keep_mark_ptr(ball_gun); keep_mark_ptr(ball_hands);", LEVEL)
+        self.assertIn("ball_gun = ball_hands = NULL;", body("static void unload_models(void) {"))
+
+    def test_viewmodel_init_takes_the_pair_only_while_a_skull_is_held(self):
+        self.assertIn("static inline int skull_ball_view(void) { return skull_held && skull_world_ok() && skull_art_model >= 0 && ball_gun && ball_hands; }", LEVEL)
+        init = body("static void viewmodel_init(void) {")
+        self.assertIn("viewmodel = fp_ball ? ball_gun : gun_models[weapon.kind]; armsmodel = fp_ball ? ball_hands : hand_models[weapon.kind];", init)
+        self.assertIn("fp_message(&fp, FP_MSG_READY);", init)
+        upd = body("static void viewmodel_update(float dt, int ev, int mag_before, int drew) {")
+        self.assertLess(upd.index("if (skull_ball_view() != fp_ball) viewmodel_init();"), upd.index("if (fp_ready && fp_ball)"))   # a drop / revert gives the gun back with its ready clip
+        ball = upd[upd.index("if (fp_ready && fp_ball)"):upd.index("return;", upd.index("if (fp_ready && fp_ball)"))]
+        for msg in ("FP_MSG_FIRE", "FP_MSG_RELOAD", "FP_MSG_OVERHEATING", "sfx_play"):
+            self.assertNotIn(msg, ball)   # the ball fires, reloads and overheats nothing
+        self.assertIn("fp_update(&fp, dt,", ball)
+
+    def test_the_skull_rides_frame_skull(self):   # ball_gun has one node and no marker: skull_hand_grip falls to its root, the graph's `frame skull`
+        grip = body("static int skull_hand_grip(float local[3]) {")
+        self.assertIn("else if (viewmodel->rig->map[0] < ANIM_MAX_NODES) at = &fp_world[viewmodel->rig->map[0]];", grip)
+
+
 if __name__ == "__main__":
     unittest.main()
