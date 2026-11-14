@@ -25,7 +25,7 @@ class ToastHoldTests(unittest.TestCase):
 
     def test_held_toast_waits_for_running_gameplay(self):
         draw = body("static void profile_overlay_draw(void) {")
-        self.assertIn("if (profile_toast_tick != UINT32_MAX && (uint32_t)gameplay.tick != profile_toast_tick && !cinema_mode && !cinematic_on && !pause_active) profile_toast_hold = 0;", draw)
+        self.assertIn("if (profile_toast_tick != UINT32_MAX && (uint32_t)gameplay.tick != profile_toast_tick && !cinema_mode && !cinematic_on && !pause_active && gameplay.tick >= 2u) profile_toast_hold = 0;", draw)   # Parity: tick >= 2, past gameplay_init's zero
         self.assertIn("if (!toast_code && profile.toast_n && !profile_toast_hold) {", draw)
         self.assertLess(draw.index("profile_toast_hold = 0;"), draw.index("prf_toast_pop(&profile)"))   # released before the pop of the same frame
 
