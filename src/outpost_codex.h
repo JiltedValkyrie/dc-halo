@@ -49,7 +49,7 @@ static const ocx_card_t ocx_cards[OCX_CARDS] = {
         "Private grade. Runner: flanks, melees and never stands still.", "Harrow Fen, a peat-cutting village.",
         "None close; the village was emptied in the war, and she writes to its old schoolteacher.", "Drives if nobody else will, fast and with the window down.",
         "Moving is living.", "Circles the squad, hits the flank hard and comes back before the enemy has finished turning.",
-        "She volunteered at twenty-four, trained by an instructor who was in the first Spartan class, a woman she calls \"Palmer's year\" and will not say more about. She joined on the rock shelf above the Landfall beach, running supplies between posts on foot because the trucks were gone, and ran the shelf edge to edge before the first wave to learn it. She cannot sit through a briefing, knots her bootlaces twice and is afraid of standing in the open waiting. She plays board games as she fights: fast and to win.",
+        "She volunteered at twenty-four, trained by an instructor who was in the first Spartan class, a woman she will not name and will not say more about. She joined on the rock shelf above the Landfall beach, running supplies between posts on foot because the trucks were gone, and ran the shelf edge to edge before the first wave to learn it. She cannot sit through a briefing, knots her bootlaces twice and is afraid of standing in the open waiting. She plays board games as she fights: fast and to win.",
         "A sloe is the small bitter blackthorn berry: it is hard and tart, grows wild on thorn bushes and is picked after the first frost to make something sweet. So SLOE is sharp, prickly and quick, and better for being left out in the cold.",
     },
     [7] = {   /* HASP */

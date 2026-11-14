@@ -68,7 +68,7 @@ static const ffb_person_t ffb_people[FFB_BOTS] = {
         "Girlfriend Pilar Voss, a med tech on Pellam Dock; they write letters.", "Refuses to drive. Rides the gun and is happy there.",
         "I write it down so it happened.", "Keeps close to the squad and hits whatever comes near; never the first to start a long range fight.",
         "A logistics clerk and half a medical degree before the aptitude tests found her; the fleet recruited her and she took it to pay for Pilar's last year. A recruited adult, the newest of the three. She keeps a paper logbook of every wave, quotes numbers, says uh and sorry, whistles when scared and is afraid of falling behind and of deep water. She thinks the Chief is a hero and has said so too often.",
-        "The quill is the writer's tool: Thoth and Seshat, the Egyptian patrons of scribes, are the ones who write down and measure what is true, and a scribe's pen was held to carry that duty. A porcupine does not shoot its quills, a myth says it does; they only stick in whatever touches it. So QUILL records everything and counts, and she defends by contact: she does not start it, she finishes it.",
+        "The quill is the writer's tool: Thoth and Seshat, the Egyptian patrons of scribes, are the ones who write down and measure what is true. A porcupine does not shoot its quills, a myth says it does; they only stick in whatever touches it. So QUILL records everything and counts, and she defends by contact: she does not start it, she finishes it.",
     },
 };
 

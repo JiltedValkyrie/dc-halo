@@ -313,6 +313,66 @@
    "tr": " в режиме прицела, чтобы включить ночное видение"
   },
   {
+   "text": "\"And Command?\" you ask.",
+   "tr": "«А командование?» — спрашиваете"
+  },
+  {
+   "text": "\"Bram taught me to drive. Tug",
+   "tr": "«Брам научил меня водить. Пилот"
+  },
+  {
+   "text": "\"Command sent your file.\"",
+   "tr": "вы. «Командование прислало"
+  },
+  {
+   "text": "\"Eleven years at Kestrel Yard,\"",
+   "tr": "«Одиннадцать лет в Кестрел-Ярде, —"
+  },
+  {
+   "text": "\"He went in alone,\" a corporal",
+   "tr": "«Он пошёл туда один, — каждый раз"
+  },
+  {
+   "text": "\"Others come when we have",
+   "tr": "«Другие придут, когда мы удержим"
+  },
+  {
+   "text": "\"Sergeant Ouko. Everyone says",
+   "tr": "«Сержант Оуко. Все зовут меня"
+  },
+  {
+   "text": "\"Then the net knows who you are.\" | \"I like your style... | \"Don't come crying to me if | that callsign...\"",
+   "tr": "«Теперь эфир знает, кто вы». | «Мне нравится ваш стиль... | «Не приходите плакаться, | этот позывной...»"
+  },
+  {
+   "text": "\"Three breaches,\" Reef says.",
+   "tr": "«Три пробоины, — говорит Reef. —"
+  },
+  {
+   "text": "\"We hold the fourth. Covenant",
+   "tr": "Мы держим четвёртый отсек."
+  },
+  {
+   "text": "\"You are the new volunteer.",
+   "tr": "«Вы новый доброволец."
+  },
+  {
+   "text": "\"load bearing\". Tested. Trusted.",
+   "tr": "«несущий». Проверено. Надёжно."
+  },
+  {
+   "text": "\"when\" the way riggers say",
+   "tr": "говорит так, как такелажники —"
+  },
+  {
+   "text": "\"{TAG}. Can you hold a door.\"",
+   "tr": "«{TAG}. Сможете удержать дверь»."
+  },
+  {
+   "text": "\"{TAG}. Fine.\" | \"{TAG}. Impressive!\" | \"{TAG}. Are you serious?\" | \"I don't know how you got",
+   "tr": "«{TAG}. Годится». | «{TAG}. Впечатляет!» | «{TAG}. Вы серьёзно?» | «Не знаю, как вы получили"
+  },
+  {
    "text": "%d OF %d HELD",
    "tr": "УДЕРЖАНО %d ИЗ %d"
   },
@@ -1065,6 +1125,10 @@
    "tr": "НАД НИМ СТОИТ СТОЛБ СВЕТА, ПОКА ВЫ ЕГО НЕ ВОЗЬМЁТЕ."
   },
   {
+   "text": "A NAME FOR THE CHANNEL",
+   "tr": "ИМЯ ДЛЯ КАНАЛА"
+  },
+  {
    "text": "A Room with a Door",
    "tr": "Комната с дверью"
   },
@@ -1141,6 +1205,10 @@
    "tr": "A — случайный выбор всего на странице, позывного тоже (допустимого). Только для новых профилей."
   },
   {
+   "text": "A farm hand's son and a loud boy, Marine at eighteen and a gun crew's loudest voice since. He came out with a transport crew to fix their gun at the cruiser's hangar and stayed for the shooting, calling every target he saw. He fears being quiet at the wrong moment and hums when he cannot shout. He says a sergeant from the ring taught him that a plan nobody hears is not a plan.",
+   "tr": "Сын батрака и громкий мальчишка, морпех в восемнадцать и с тех пор самый громкий голос орудийного расчёта. Прилетел с транспортной командой чинить их пушку в ангаре крейсера и остался на перестрелку, называя каждую цель, что видел. Боится промолчать в неподходящий момент и напевает, когда нельзя кричать. Говорит, что сержант с кольца научил его: план, которого никто не слышит, — не план."
+  },
+  {
    "text": "A flat floor under the host level's sky.",
    "tr": "Ровный пол под небом исходного уровня."
   },
@@ -1153,12 +1221,64 @@
    "tr": "Полный сверхщит, сразу."
   },
   {
+   "text": "A gantry is the tall frame that carries a crane or a launch gantry: it holds the heavy thing up while others do the work beneath. So GANTRY is the frame the squad hangs its fight on: tall, loud and steady.",
+   "tr": "Гантри — высокая рама, что несёт кран или стартовую ферму: держит тяжёлое наверху, пока внизу работают другие. Поэтому GANTRY — рама, на которой отряд держит свой бой: высокая, громкая и надёжная."
+  },
+  {
+   "text": "A grandfather who built the first launch ramp; she sends him a pressed flower from every site.",
+   "tr": "Дед, построивший первую стартовую рампу; она шлёт ему засушенный цветок с каждого места."
+  },
+  {
+   "text": "A grandmother, Oda, who taught her to fix everything; they trade repair tips.",
+   "tr": "Бабушка Ода, научившая её чинить всё подряд; они обмениваются советами по ремонту."
+  },
+  {
+   "text": "A grown son, Pavel, a surveyor; they argue about football by letter.",
+   "tr": "Взрослый сын Павел, геодезист; они спорят о футболе в письмах."
+  },
+  {
+   "text": "A harbour pilot's apprentice before the war and a Marine breacher during it, with a laugh people hear across the deck. He came down with the second drop at the swamp, where the Flood were out and the doors were the problem, and asked who else needed a door opened. He cooks for the whole mess, sings off key and fears being the one who waits outside when others go in.",
+   "tr": "До войны ученик портового лоцмана, на войне штурмовик морской пехоты, вскрывающий двери, со смехом, который слышно через всю палубу. Спустился со второй высадкой на болото, где вышел Потоп, а бедой были двери, и спросил, кому ещё нужно открыть дверь. Готовит на всю столовую, фальшиво поёт и боится остаться тем, кто ждёт снаружи, когда остальные входят."
+  },
+  {
+   "text": "A hasp is the hinged metal strap that fastens a door or a chest to its staple, the part a padlock goes through. It holds a thing shut until somebody chooses to open it. So HASP is the opposite of what he looks like: he is the man who decides when the door opens.",
+   "tr": "Пробой — шарнирная металлическая планка, что запирает дверь или сундук на скобу, та часть, сквозь которую идёт навесной замок. Он держит вещь закрытой, пока кто-то не решит её открыть. Поэтому HASP — противоположность тому, как выглядит: это он решает, когда открывается дверь."
+  },
+  {
+   "text": "A hauler's son who drove his first truck at eleven and a transport at nineteen. He came in on the transport to the snow canyons under the bridges, asked where the vehicles were, was told none, and ran the canyon on foot. He stayed because a Spartan's kit would let him carry more than a crane. He talks to every engine, sings badly and fears a vehicle he cannot fix. He says he once drove a column through a burning pass in the war and will not say more.",
+   "tr": "Сын перевозчика: первый грузовик повёл в одиннадцать, транспорт — в девятнадцать. Прибыл на транспорте в снежные каньоны под мостами, спросил, где машины, услышал, что их нет, и пробежал каньон пешком. Остался, потому что снаряжение программы «Спартан» позволит ему нести больше крана. Говорит с каждым мотором, плохо поёт и боится машины, которую не сможет починить. Говорит, что однажды на войне провёл колонну через горящий перевал, и больше ни слова."
+  },
+  {
    "text": "A high stone yard of ramps, pits and tombstones.",
    "tr": "Высокий каменный двор: пандусы, ямы и надгробия."
   },
   {
+   "text": "A hospital records clerk who became a corpsman in the war and has kept a tally of every patient since. He was the medic of a survey team sent to count what lies under the island; the remnant came down the shaft, and he spent four days in the override room until the detachment opened the door. His team flew home. He did not. He writes everything down: the names, the times, the small jokes. He fears being the last to know and keeps three notebooks. He says the best medicine is a good record, a steady hand and a hot drink.",
+   "tr": "Регистратор больничного архива, ставший на войне санитаром и с тех пор ведущий счёт каждому пациенту. Был медиком разведгруппы, посланной пересчитать, что лежит под островом; остатки врага спустились по шахте, и он провёл четыре дня в комнате ручного управления, пока отряд не открыл дверь. Его группа улетела домой. Он — нет. Записывает всё: имена, время, мелкие шутки. Боится узнать последним и ведёт три блокнота. Говорит, что лучшее лекарство — хорошая запись, твёрдая рука и горячее питьё."
+  },
+  {
+   "text": "A husband of six years, Emeka, who runs a bakery and sends bread by every courier.",
+   "tr": "Муж Эмека, шесть лет в браке, держит пекарню и шлёт хлеб с каждым курьером."
+  },
+  {
+   "text": "A husband who teaches and two sons who send drawings of the war; he answers them in print.",
+   "tr": "Муж-учитель и два сына, что присылают рисунки о войне; он отвечает им печатными буквами."
+  },
+  {
+   "text": "A junebug is the big bright beetle that bumps against the screen on a warm night in early summer: shiny, noisy and always heading for the nearest light. Children catch them in jars. So JUNEBUG goes straight to the glow, glitters and hums.",
+   "tr": "Майский жук — большой яркий жук, что бьётся о сетку тёплой ночью в начале лета: блестящий, шумный и всегда летящий к ближайшему свету. Дети ловят их в банки. Поэтому JUNEBUG летит прямо на свет, блестит и жужжит."
+  },
+  {
    "text": "A keyboard and a mouse.",
    "tr": "Клавиатура и мышь."
+  },
+  {
+   "text": "A lantern is a light carried by hand so that someone can see ahead: the lamp of the watchman, the ferryman and the one who goes first into the cellar. It does not drive the dark away, only a few steps of it. So LANTERN shows the way and stays near the one she lights.",
+   "tr": "Фонарь — свет, который несут в руке, чтобы видеть впереди: лампа сторожа, перевозчика и того, кто первым спускается в погреб. Он не прогоняет тьму, только несколько шагов её. Поэтому LANTERN показывает путь и держится рядом с тем, кому светит."
+  },
+  {
+   "text": "A large family: eight siblings, a table that seats twelve, a mother who writes weekly.",
+   "tr": "Большая семья: восемь братьев и сестёр, стол на двенадцать мест, мать пишет каждую неделю."
   },
   {
    "text": "A logistics clerk and half a medical degree before the aptitude tests found her; the fleet recruited her and she took it to pay for Pilar's last year. A recruited adult, the newest of the three. She keeps a paper logbook of every wave, quotes numbers, says uh and sorry, whistles when scared and is afraid of falling behind and of deep water. She thinks the Chief is a hero and has said so too often.",
@@ -1167,6 +1287,14 @@
   {
    "text": "A long narrow hall with a room at each end.",
    "tr": "Длинный узкий зал с комнатой на каждом конце."
+  },
+  {
+   "text": "A mothball is the camphor ball that keeps cloth safe in a chest through the years: it is put away, left alone and found whole when the box is opened again. So MOTHBALL has been kept for a long time, and is still good.",
+   "tr": "Нафталиновый шарик хранит ткань в сундуке годами: его убирают, оставляют в покое и находят целым, когда сундук снова открывают. Поэтому MOTHBALL долго лежал про запас и всё ещё годен."
+  },
+  {
+   "text": "A mother who still runs the clinic she grew up in; they speak on the first of every month.",
+   "tr": "Мать до сих пор ведёт клинику, в которой выросла; они созваниваются первого числа каждого месяца."
   },
   {
    "text": "A night arena, near black. Bring the flashlight.",
@@ -1189,12 +1317,20 @@
    "tr": "Риф — живая стена, что растёт медленно: он останавливает всё, что на него несётся, и прячется под водой, а старые моряки винили рифы в крушениях, как винили сирен, что песней гонят корабли на скалы. Поэтому REEF терпелива: преграда, что держит, страж скрытого и напевающая, чья мелодия притягивает огонь."
   },
   {
+   "text": "A refit platform at the edge",
+   "tr": "Ремонтная платформа на краю"
+  },
+  {
    "text": "A restores every page. B keeps them.",
    "tr": "A — сбросить все страницы. B — оставить."
   },
   {
    "text": "A restores this page. B keeps it.",
    "tr": "A — сбросить эту страницу. B — оставить."
+  },
+  {
+   "text": "A rifle leans by the lock with",
+   "tr": "У шлюза стоит винтовка, на"
   },
   {
    "text": "A rifle. It's, uh, loud.",
@@ -1207,6 +1343,14 @@
   {
    "text": "A seaside base facing a beach under a great wheel.",
    "tr": "Приморская база напротив пляжа под огромным колесом."
+  },
+  {
+   "text": "A sergeant meets you at the lock.",
+   "tr": "У шлюза вас встречает сержант."
+  },
+  {
+   "text": "A sloe is the small bitter blackthorn berry: it is hard and tart, grows wild on thorn bushes and is picked after the first frost to make something sweet. So SLOE is sharp, prickly and quick, and better for being left out in the cold.",
+   "tr": "Тёрн — маленькая горькая ягода терновника: твёрдая и терпкая, растёт дико на колючих кустах, и её собирают после первых заморозков, чтобы сделать что-то сладкое. Поэтому в SLOE — острота, колючесть и скорость, и холод идёт на пользу."
   },
   {
    "text": "A small Covenant hall around a raised centre.",
@@ -1225,6 +1369,14 @@
    "tr": "Небольшая квадратная арена вокруг центральной колонны."
   },
   {
+   "text": "A small, fast marine from a launch town, the best sprinter in her company and the worst at sitting still. She was with a survey squad pinned two days on a ledge in the icefall canyon, and when the detachment came down she ran a line of flares along the ice so the drop knew where the ground was. She keeps one lit flare in her pocket for luck. She is not afraid of anything she can outrun, and is afraid of being caught in a corner. She says she listened to the ring's survivors on the radio and ran for the recruiting hall the same week.",
+   "tr": "Маленькая быстрая морпех из стартового городка, лучшая бегунья своей роты и худшая по части усидчивости. Была с разведотрядом, прижатым два дня на уступе в каньоне ледопада, и когда спустился отряд, протянула по льду линию фальшфейеров, чтобы высадка знала, где земля. Носит в кармане один зажжённый фальшфейер на удачу. Не боится ничего, от чего можно убежать, и боится оказаться загнанной в угол. Говорит, что слушала по радио выживших с кольца и в ту же неделю побежала на призывной пункт."
+  },
+  {
+   "text": "A smelter hand's daughter who joined a drop-and-hit unit at nineteen and has jumped everywhere since. She dropped into the snow bowl with the heavy kit and a joke about snowmen that nobody laughed at, and answered the remnant's landing with a rocket and then another. She laughs at danger, sings to rockets and fears one thing: being sent home. She keeps a pot of coals in her kit because cold hands make a bad shot. She says she listened to the stories of the ring and wanted to be in one.",
+   "tr": "Дочь рабочего плавильни: в девятнадцать вступила в десантно-штурмовую часть и с тех пор прыгала куда угодно. Высадилась в снежную чашу с тяжёлым снаряжением и шуткой про снеговиков, над которой никто не засмеялся, и ответила на высадку остатков врага ракетой, а потом ещё одной. Смеётся над опасностью, поёт ракетам и боится одного: что её отправят домой. Держит в снаряжении горшок с углями, потому что холодные руки плохо стреляют. Говорит, что слушала истории о кольце и захотела попасть в одну из них."
+  },
+  {
    "text": "A snow canyon of cliffs and rock terraces.",
    "tr": "Снежный каньон: скалы и каменные террасы."
   },
@@ -1235,6 +1387,10 @@
   {
    "text": "A soft round blob under the 16 nearest characters.",
    "tr": "Мягкое круглое пятно под 16 ближайшими персонажами."
+  },
+  {
+   "text": "A spud is the potato, and also the short-handled spade used to dig one: the root crop that fed whole armies on long marches and wars. It is plain, forgiving and keeps. So SPUD is the new recruit who will grow into a lot more than he looks.",
+   "tr": "Спад — это картошка, а ещё короткая лопатка, которой её копают: корнеплод, что кормил целые армии в долгих походах и войнах. Простой, неприхотливый и долго хранится. Поэтому SPUD — новобранец, который вырастет в куда большее, чем кажется."
   },
   {
    "text": "A starts a practice run: target dummies, no waves, no score. Saved records stay.",
@@ -1269,12 +1425,32 @@
    "tr": "A — вкл./выкл. До трёх. Товарищи с тем же интересом сближаются с вами быстрее."
   },
   {
+   "text": "A town surveyor's apprentice and a lookout in the fleet. She came down with the lamp drop to the library tower, said aloud on the drop that she was afraid of the dark, lit a lamp at every corner and asked to join if she could bring the lamps. She is brave in daylight, afraid of the dark and says so cheerfully, which the squad finds braver. She knows the name of every star over the debris field and keeps a notebook of the ones she lost.",
+   "tr": "Ученица городского землемера и наблюдатель во флоте. Спустилась с высадкой ламп в башню библиотеки, прямо во время высадки сказала вслух, что боится темноты, зажгла лампу в каждом углу и попросилась вступить, если можно взять лампы. Смела при свете дня, боится темноты и весело об этом говорит, и отряд считает это смелее. Знает имя каждой звезды над полем обломков и ведёт блокнот тех, кого потеряла."
+  },
+  {
+   "text": "A twin, Anselm, a lamplighter's clerk; she sends him a star chart every season.",
+   "tr": "Брат-близнец Ансельм, писарь у фонарщика; она шлёт ему звёздную карту каждый сезон."
+  },
+  {
    "text": "A wide canyon with two bases, long sight lines.",
    "tr": "Широкий каньон с двумя базами, дальний обзор."
   },
   {
    "text": "A wide dry flat, long sight lines, little cover.",
    "tr": "Широкая сухая равнина, дальний обзор, мало укрытий."
+  },
+  {
+   "text": "A widow, Hester, remembered in a pocket photograph; a granddaughter writes to him.",
+   "tr": "Вдовец; жена Эстер осталась на карманной фотографии; ему пишет внучка."
+  },
+  {
+   "text": "A wife, Maribel, and a small daughter, Pia, who has a tiny toy turret.",
+   "tr": "Жена Марибель и маленькая дочь Пия, у которой есть крошечная игрушечная турель."
+  },
+  {
+   "text": "A younger brother, Ko, who works the smelter; they argue about her haircut.",
+   "tr": "Младший брат Ко работает на плавильне; они спорят о её стрижке."
   },
   {
    "text": "A10 X20 HANDOVER",
@@ -1537,6 +1713,10 @@
    "tr": "Дополнительные голоса:"
   },
   {
+   "text": "Adults. Marines, medics, riggers,",
+   "tr": "добровольцев. Взрослых: морпехов,"
+  },
+  {
    "text": "After a level loads",
    "tr": "После загрузки уровня"
   },
@@ -1565,12 +1745,20 @@
    "tr": "Цель, огонь. Это я могу."
   },
   {
+   "text": "Aldous Fennimore",
+   "tr": "Олдос Феннимор"
+  },
+  {
    "text": "Alive and kicking.",
    "tr": "Ещё живём."
   },
   {
    "text": "All in. Hold the line.",
    "tr": "Все здесь. Держим линию."
+  },
+  {
+   "text": "All of them want ships,",
+   "tr": "Все хотят кораблей"
   },
   {
    "text": "All players are ready. Select START.",
@@ -1625,6 +1813,10 @@
    "tr": "Открытая снежная чаша и дверь Предтеч. Волна 10 — хаос."
   },
   {
+   "text": "An outpost does not win",
+   "tr": "Аванпост ничего не"
+  },
+  {
    "text": "Anchored. Not moving.",
    "tr": "Стою насмерть. Ни шагу."
   },
@@ -1643,6 +1835,10 @@
   {
    "text": "Another wave. Standard.",
    "tr": "Ещё волна. Как обычно."
+  },
+  {
+   "text": "Ansel Brandt",
+   "tr": "Ансель Брандт"
   },
   {
    "text": "Anti-aliasing turns off at the next load.",
@@ -1679,6 +1875,10 @@
   {
    "text": "Argh. Cover me.",
    "tr": "Ар-р. Прикройте."
+  },
+  {
+   "text": "Armour is earned, mission by",
+   "tr": "Её зарабатывают, миссия за"
   },
   {
    "text": "Armour. Aim for the seams.",
@@ -1803,6 +2003,10 @@
   {
    "text": "BASE CLOSED",
    "tr": "БАЗА ЗАКРЫТА"
+  },
+  {
+   "text": "BASIS, 2554",
+   "tr": "БАЗИС, 2554"
   },
   {
    "text": "BBA",
@@ -2033,6 +2237,10 @@
    "tr": "Начать уровень с настройками ниже."
   },
   {
+   "text": "Behind it, the hull is open",
+   "tr": "За ним корпус открыт"
+  },
+  {
    "text": "Behind you.",
    "tr": "Сзади."
   },
@@ -2049,6 +2257,10 @@
    "tr": "Лучшая смена."
   },
   {
+   "text": "Bethan Achterberg",
+   "tr": "Бетан Ахтерберг"
+  },
+  {
    "text": "Better than textbook.",
    "tr": "Лучше, чем по учебнику."
   },
@@ -2063,6 +2275,10 @@
   {
    "text": "Birth of a Spartan",
    "tr": "Рождение спартанца"
+  },
+  {
+   "text": "Black Quarry, a mining depot.",
+   "tr": "Блэк-Куорри, горнодобывающий склад."
   },
   {
    "text": "Board the Covenant Battle Cruiser",
@@ -2119,6 +2335,10 @@
   {
    "text": "Breathe. Aim.",
    "tr": "Вдох. Прицел."
+  },
+  {
+   "text": "Breathe. Then we move.",
+   "tr": "Вдох. Потом идём."
   },
   {
    "text": "Breathe. We breathe.",
@@ -2297,6 +2517,14 @@
    "tr": "ШЕФ"
   },
   {
+   "text": "CHIEF (SIM)",
+   "tr": "ШЕФ (СИМ.)"
+  },
+  {
+   "text": "CHIEF (SIM).",
+   "tr": "ШЕФ (СИМ.)."
+  },
+  {
    "text": "CHOOSE",
    "tr": "ВЫБРАТЬ"
   },
@@ -2311,6 +2539,10 @@
   {
    "text": "CLEAR",
    "tr": "ОЧИСТИТЬ"
+  },
+  {
+   "text": "CLEAR CONTRACT 27, THE LAST RUN.",
+   "tr": "ВЫПОЛНИТЕ КОНТРАКТ 27, ПОСЛЕДНИЙ ЗАБЕГ."
   },
   {
    "text": "CLEAR CONTRACT 5, THE RUBBLE, TO OPEN THE BASE.",
@@ -2489,12 +2721,24 @@
    "tr": "ГОЛУБОЙ"
   },
   {
+   "text": "Calder Voss",
+   "tr": "Колдер Восс"
+  },
+  {
+   "text": "Call it out, call it out!",
+   "tr": "Докладывай, докладывай!"
+  },
+  {
    "text": "Callsign not allowed",
    "tr": "Позывной недопустим"
   },
   {
    "text": "Callsign not allowed: DONE comes back when the callsign is a clean one.",
    "tr": "Позывной недопустим: ГОТОВО вернётся, когда позывной станет допустимым."
+  },
+  {
+   "text": "Can I go next?",
+   "tr": "Можно мне следующим?"
   },
   {
    "text": "Can I see it after?",
@@ -2511,6 +2755,10 @@
   {
    "text": "Can you rephrase that?",
    "tr": "Можно другими словами?"
+  },
+  {
+   "text": "Candlewick Row, a chandler's quarter.",
+   "tr": "Кэндлвик-Роу, квартал свечников."
   },
   {
    "text": "Capture the Flag",
@@ -2547,6 +2795,10 @@
   {
    "text": "Carry your own flag into their base to score.",
    "tr": "Очко — когда ваш флаг внесён на их базу."
+  },
+  {
+   "text": "Cass Alderidge",
+   "tr": "Касс Олдеридж"
   },
   {
    "text": "Catch your breath, boss.",
@@ -2741,6 +2993,10 @@
    "tr": "Художники видеороликов"
   },
   {
+   "text": "Circles the squad, hits the flank hard and comes back before the enemy has finished turning.",
+   "tr": "Обходит отряд по кругу, жёстко бьёт во фланг и возвращается, пока враг не успел развернуться."
+  },
+  {
    "text": "Clean hit.",
    "tr": "Чистое попадание."
   },
@@ -2749,12 +3005,24 @@
    "tr": "Чисто."
   },
   {
+   "text": "Clear THE LAST RUN to read the ending.",
+   "tr": "Пройдите ПОСЛЕДНИЙ ЗАБЕГ, чтобы прочесть финал."
+  },
+  {
    "text": "Clear a wave, rest, take the loot. Ten waves, then endless.",
    "tr": "Отбейте волну, передохните, заберите добычу. Десять волн, дальше — без конца."
   },
   {
    "text": "Clear contract %u, %s, to bring this person to the outpost.",
    "tr": "Пройдите контракт %u, «%s», чтобы этот человек пришёл на аванпост."
+  },
+  {
+   "text": "Clear contract %u, %s, to open this page.",
+   "tr": "Выполните контракт %u, «%s», чтобы открыть эту страницу."
+  },
+  {
+   "text": "Clear contract %u, %s, to open this report.",
+   "tr": "Выполните контракт %u, «%s», чтобы открыть этот отчёт."
   },
   {
    "text": "Clear every contract.",
@@ -2801,6 +3069,10 @@
    "tr": "Поднимитесь на башню"
   },
   {
+   "text": "Climbs into any turret that exists, keeps up a running commentary and never leaves a post the squad needs.",
+   "tr": "Лезет в любую турель, какая есть, не умолкая комментирует и никогда не бросает пост, нужный отряду."
+  },
+  {
    "text": "Close as I can!",
    "tr": "Как можно ближе!"
   },
@@ -2819,6 +3091,10 @@
   {
    "text": "Closing the connection.",
    "tr": "Соединение закрывается."
+  },
+  {
+   "text": "Combat simulation",
+   "tr": "Боевая симуляция"
   },
   {
    "text": "Coming to get you!",
@@ -2847,6 +3123,14 @@
   {
    "text": "Coming.",
    "tr": "Иду."
+  },
+  {
+   "text": "Command does not send people",
+   "tr": "Командование не шлёт людей"
+  },
+  {
+   "text": "Command wants every fragment",
+   "tr": "Командование хочет каждый осколок"
   },
   {
    "text": "Complete training diagnostic",
@@ -2919,6 +3203,18 @@
   {
    "text": "Copy. Stop.",
    "tr": "Принято. Стоп."
+  },
+  {
+   "text": "Corporal grade. Driver: the best hands on any wheel.",
+   "tr": "Звание капрала. Водитель: лучшие руки на любом руле."
+  },
+  {
+   "text": "Corporal grade. Gunner: turret and noise.",
+   "tr": "Звание капрала. Пулемётчик: турель и шум."
+  },
+  {
+   "text": "Corporal grade. Runner: small, fast, loves flares.",
+   "tr": "Звание капрала. Бегун: маленький рост, скорость, любовь к фальшфейерам."
   },
   {
    "text": "Cortana keeps you company.",
@@ -3007,6 +3303,14 @@
   {
    "text": "Covering.",
    "tr": "Прикрываю."
+  },
+  {
+   "text": "Crews weld the doors shut.",
+   "tr": "Бригады заваривают двери."
+  },
+  {
+   "text": "Crosses open ground to reach a downed friend, says it is nothing, and reloads while she works.",
+   "tr": "Пересекает открытое место, чтобы добраться до упавшего товарища, говорит, что это пустяки, и перезаряжается, пока работает."
   },
   {
    "text": "Crush Crush",
@@ -3249,6 +3553,10 @@
    "tr": "Чёрт."
   },
   {
+   "text": "Dario Lindqvist",
+   "tr": "Дарио Линдквист"
+  },
+  {
    "text": "Dark glass, one ice-blue line.",
    "tr": "Тёмное стекло и одна ледяно-голубая линия."
   },
@@ -3473,6 +3781,10 @@
    "tr": "Дверь открыта, я пошла."
   },
   {
+   "text": "Doors are for opening.",
+   "tr": "Двери для того, чтобы их открывать."
+  },
+  {
    "text": "Dov Reznik",
    "tr": "Дов Резник"
   },
@@ -3513,6 +3825,10 @@
    "tr": "Упали? Нажмите, чтобы встать. Одно бесплатно на лёгком, ещё 3 за забег."
   },
   {
+   "text": "Dray Lock, a canal junction.",
+   "tr": "Дрей-Лок, узел каналов."
+  },
+  {
    "text": "Dreamcast Maths Library",
    "tr": "Математическая библиотека Dreamcast"
   },
@@ -3545,8 +3861,52 @@
    "tr": "За руль, да!"
   },
   {
+   "text": "Drives if nobody else will and tends to treat the road as a suggestion.",
+   "tr": "Водит, если больше некому, и считает дорогу скорее пожеланием."
+  },
+  {
+   "text": "Drives if nobody else will, and then to the nearest explosion.",
+   "tr": "Водит, если больше некому, и сразу к ближайшему взрыву."
+  },
+  {
+   "text": "Drives if nobody else will, fast and with the window down.",
+   "tr": "Водит, если больше некому, быстро и с опущенным окном."
+  },
+  {
+   "text": "Drives if nobody else will, with a clipboard on the dash.",
+   "tr": "Водит, если больше некому, с планшетом на приборной панели."
+  },
+  {
+   "text": "Drives if nobody else will; has a sack of rations in every seat.",
+   "tr": "Водит, если больше некому; на каждом сиденье по мешку пайков."
+  },
+  {
+   "text": "Drives if nobody else will; likes anything that goes fast and has a flare gun.",
+   "tr": "Водит, если больше некому; любит всё, что быстро ездит и имеет ракетницу."
+  },
+  {
+   "text": "Drives if nobody else will; narrates every turn out loud.",
+   "tr": "Водит, если больше некому; каждый поворот объявляет вслух."
+  },
+  {
+   "text": "Drives if nobody else will; treats it as a pod drop with wheels.",
+   "tr": "Водит, если больше некому; это для него высадка в капсуле, только на колёсах."
+  },
+  {
+   "text": "Drives if nobody else will; treats the vehicle like a drop pod.",
+   "tr": "Водит, если больше некому; обращается с машиной, как с десантной капсулой."
+  },
+  {
    "text": "Drives if nobody else will; would rather ride the gun.",
    "tr": "Водит, если больше некому; охотнее сидит за пушкой."
+  },
+  {
+   "text": "Drives only as recorded.",
+   "tr": "Водит только как записано."
+  },
+  {
+   "text": "Drives only when nobody else can and then calmly, like a bus.",
+   "tr": "Водит, только когда больше никто не может, и тогда спокойно, как автобус."
   },
   {
    "text": "Driving, Chief!",
@@ -3581,6 +3941,10 @@
    "tr": "Пусто. Перезарядка."
   },
   {
+   "text": "Dunmere Yards, a rail town.",
+   "tr": "Данмир-Ярдс, железнодорожный город."
+  },
+  {
    "text": "Dust, spray, smoke and fire from vehicles.",
    "tr": "Пыль, брызги, дым и огонь от техники."
   },
@@ -3607,6 +3971,10 @@
   {
    "text": "ENEMIES LEFT %u    SCORE %d    KILLS %u",
    "tr": "ВРАГОВ ОСТАЛОСЬ %u    СЧЁТ %d    УБИЙСТВ %u"
+  },
+  {
+   "text": "ENGAGEMENTS.",
+   "tr": "СТОЛКНОВЕНИЯ."
   },
   {
    "text": "ENGINE DOWN",
@@ -3665,6 +4033,10 @@
    "tr": "Каждая смерть добавляет это к ожиданию. Убийство снимает."
   },
   {
+   "text": "Each volunteer is asked",
+   "tr": "Каждому добровольцу задают"
+  },
+  {
    "text": "Earn a million supply.",
    "tr": "Заработать миллион припасов."
   },
@@ -3707,6 +4079,14 @@
   {
    "text": "Eleven years as a hull rigger at Kestrel Yard, then four in the fleet, the last as a marine sergeant seconded to the Spartan detachment. The yard shut when the war budget moved and the fleet wanted riggers who could work under fire, so she signed for the pay and the rank. A recruited adult, not raised for this. She hums old sea songs on the comm, names her rifles after ships, jokes when she is frightened and fears silence on the line. She thinks the Chief is the man the rest of them are practising for.",
    "tr": "Одиннадцать лет такелажником корпусов на верфи «Кестрел-Ярд», потом четыре во флоте, последний — сержантом морской пехоты при отряде «Спартан». Верфь закрыли, когда военный бюджет ушёл, а флоту нужны были такелажники, способные работать под огнём, и она подписалась ради жалованья и звания. Завербованная взрослая, её к этому не растили. Напевает в эфире старые морские песни, называет винтовки в честь кораблей, шутит, когда страшно, и боится тишины на линии. Считает шефа тем, ради кого остальные тренируются."
+  },
+  {
+   "text": "Eleven years in a drop-and-hit unit; a man who has been dropped out of the sky onto hostile ground more times than he counts. He came down with the drop and held the canyon under the control room beside the detachment, and did not step back once while the remnant came up the ramps. He was among those who landed at the ring's last hour, and he does not discuss it. He fears falling back, always has a pocketful of nails and says the real thing that frightens him is a quiet landing.",
+   "tr": "Одиннадцать лет в десантно-штурмовой части; человек, которого сбрасывали с неба на вражескую землю чаще, чем он считает. Спустился с высадкой и держал каньон под центром управления рядом с отрядом и ни разу не отступил, пока остатки врага поднимались по рампам. Был среди тех, кто высадился в последний час кольца, и об этом не говорит. Боится отступления, всегда носит карман гвоздей и говорит, что по-настоящему его пугает только тихая высадка."
+  },
+  {
+   "text": "Ember Flats, a smelter town.",
+   "tr": "Эмбер-Флэтс, город плавилен."
   },
   {
    "text": "Empty! Empty!",
@@ -3821,6 +4201,10 @@
    "tr": "Все настройки видео — на «Баланс»."
   },
   {
+   "text": "Every volunteer needs a call sign.",
+   "tr": "Каждому добровольцу — позывной."
+  },
+  {
    "text": "Everybody hold on!",
    "tr": "Все держитесь!"
   },
@@ -3851,6 +4235,18 @@
   {
    "text": "Everyone invisible, all the time.",
    "tr": "Все невидимы, всё время."
+  },
+  {
+   "text": "Everything else gets decided",
+   "tr": "Всё остальное решится"
+  },
+  {
+   "text": "Everything has a good reason to break.",
+   "tr": "У всего есть веская причина сломаться."
+  },
+  {
+   "text": "Everything is better with food.",
+   "tr": "С едой всё лучше."
   },
   {
    "text": "Ew ew ew carrier.",
@@ -4009,6 +4405,10 @@
    "tr": "ЗА МНОЙ"
   },
   {
+   "text": "FORWARD OUTPOST",
+   "tr": "ПЕРЕДОВОЙ АВАНПОСТ"
+  },
+  {
    "text": "FPS COUNTER",
    "tr": "СЧЁТЧИК FPS"
   },
@@ -4051,6 +4451,14 @@
   {
    "text": "Far side. Understood.",
    "tr": "Дальняя сторона. Ясно."
+  },
+  {
+   "text": "Fast, fast, fast.",
+   "tr": "Быстро, быстро, быстро."
+  },
+  {
+   "text": "Fenwick Close, a market town.",
+   "tr": "Фенвик-Клоуз, торговый город."
   },
   {
    "text": "Few seconds.",
@@ -4277,6 +4685,10 @@
    "tr": "Безупречный ковбой"
   },
   {
+   "text": "Flint is the stone struck for the first spark: early people knapped it into blades and knives and made fire from it with steel. It does one thing, with patience, and a good spark is not wasted. So FLINT waits, strikes once and moves on.",
+   "tr": "Кремень — камень, из которого высекают первую искру: древние люди оббивали его в лезвия и ножи и добывали из него огонь сталью. Он делает одно дело, терпеливо, и хорошая искра не пропадает зря. Поэтому FLINT ждёт, бьёт один раз и идёт дальше."
+  },
+  {
    "text": "Focus fire.",
    "tr": "Огонь в одну точку."
   },
@@ -4351,6 +4763,10 @@
   {
    "text": "Forward Outpost",
    "tr": "Передовой аванпост"
+  },
+  {
+   "text": "Fourteen years a marine designated marksman. After the war he held a signal relay alone for five months with a rifle and a crate of ration tins, because nobody had told him to stop. The survey found him there. He came ashore at Landfall behind the first wave, took the beach rocks and asked to join, to stand somewhere that mattered. He counts his breaths, keeps a pebble of salt in his pocket and fears being the last one watching. He heard the ring's last landing on that relay and sat up all night; he has never said why.",
+   "tr": "Четырнадцать лет штатным снайпером морской пехоты. После войны пять месяцев в одиночку держал ретранслятор с винтовкой и ящиком консервов, потому что никто не велел ему прекратить. Там его и нашла разведка. Высадился в Лэндфолле за первой волной, занял прибрежные скалы и попросился вступить, чтобы стоять там, где это важно. Считает вдохи, носит в кармане крупинку соли и боится остаться последним, кто смотрит. Услышал последнюю высадку на кольцо на том ретрансляторе и просидел без сна всю ночь; почему — так и не сказал."
   },
   {
    "text": "Frames a second, big digits.",
@@ -4557,6 +4973,10 @@
    "tr": "Девушка — Пилар Восс, медтехник на доке «Пеллам»; они пишут друг другу письма."
   },
   {
+   "text": "Give me a mount and a reason.",
+   "tr": "Дайте мне станок и повод."
+  },
+  {
    "text": "Giving you room, boss.",
    "tr": "Даю место, босс."
   },
@@ -4633,6 +5053,10 @@
    "tr": "Хорошо. Пошли."
   },
   {
+   "text": "Good. We are short.\"",
+   "tr": "Хорошо. Нас не хватает»."
+  },
+  {
    "text": "Got him! Uh, sorry. Good.",
    "tr": "Попала! Э-э, простите. Хорошо."
   },
@@ -4663,6 +5087,10 @@
   {
    "text": "Grenades never run out. Four players or fewer.",
    "tr": "Гранаты не кончаются. Не больше четырёх игроков."
+  },
+  {
+   "text": "Grins, shoulders the launcher, calls the shot and counts the seconds out loud.",
+   "tr": "Ухмыляется, вскидывает ракетомёт на плечо, объявляет выстрел и вслух считает секунды."
   },
   {
    "text": "Group discount!",
@@ -4715,6 +5143,10 @@
   {
    "text": "Gunner? I'm on the gun!",
    "tr": "Стрелок? Я за пушкой!"
+  },
+  {
+   "text": "Gunnery Sergeant grade. Marksman, retired and recalled.",
+   "tr": "Звание комендор-сержанта. Снайпер, отставной и возвращённый на службу."
   },
   {
    "text": "Gunnery Sergeant grade. Veteran gunner: the squad's anvil.",
@@ -4961,12 +5393,24 @@
    "tr": "Рада помочь!"
   },
   {
+   "text": "Hard as nails is the old saying: a nail is driven in and stays, and a bent one is hammered straight and used again. It is a small, tough thing that holds a house together. So NAILS holds where he is put, bent or not.",
+   "tr": "«Крепкий, как гвоздь» — старая поговорка: гвоздь вбивают, и он держится, а гнутый выпрямляют молотком и пускают снова. Маленькая крепкая вещь, на которой держится дом. Поэтому NAILS держится там, куда его поставили, гнутый или нет."
+  },
+  {
+   "text": "Hard as nails.",
+   "tr": "Крепкий, как гвоздь."
+  },
+  {
    "text": "Hard floor shadows under those near you, vehicles too. Next load.",
    "tr": "Жёсткие тени на полу под ближними, и под техникой. При следующей загрузке."
   },
   {
    "text": "Harder waves pay more. Points x%d.%02d.",
    "tr": "Чем тяжелее волны, тем выше награда. Очки x%d.%02d."
+  },
+  {
+   "text": "Harrow Fen, a peat-cutting village.",
+   "tr": "Харроу-Фен, торфяная деревня."
   },
   {
    "text": "Head. Good.",
@@ -5117,6 +5561,10 @@
    "tr": "Здравия желаю, сэр!"
   },
   {
+   "text": "His whole family: parents, two older brothers and a dog, Crumb.",
+   "tr": "Вся его семья: родители, два старших брата и пёс Крошка."
+  },
+  {
    "text": "Hit something. Moving on.",
    "tr": "Во что-то врезались. Едем дальше."
   },
@@ -5195,6 +5643,10 @@
   {
    "text": "Hold the ball, be It, or be the Juggernaut.",
    "tr": "Держите мяч, будьте водящим или Джаггернаутом."
+  },
+  {
+   "text": "Hold the door. Hold the line.",
+   "tr": "Держите дверь. Держите линию."
   },
   {
    "text": "Hold the hill, which moves every minute.",
@@ -5367,6 +5819,10 @@
   {
    "text": "I can hear my heartbeat.",
    "tr": "Слышу своё сердце."
+  },
+  {
+   "text": "I can see it. Do you?",
+   "tr": "Я его вижу. А вы?"
   },
   {
    "text": "I can't believe it!",
@@ -5721,6 +6177,14 @@
    "tr": "ВЗЯТЬ НЕ УДАЛОСЬ"
   },
   {
+   "text": "IT IS A RECORD, NOT THE MAN.",
+   "tr": "ЭТО ЗАПИСЬ, А НЕ ЧЕЛОВЕК."
+  },
+  {
+   "text": "IT JOINS THE ROSTER AS:",
+   "tr": "ВХОДИТ В СОСТАВ КАК:"
+  },
+  {
    "text": "ITEMS",
    "tr": "ПРЕДМЕТЫ"
   },
@@ -5735,6 +6199,10 @@
   {
    "text": "If you can read this, press UP then %s. Otherwise do nothing: it goes back to 640x480 in %u s.",
    "tr": "Если вы это читаете, нажмите ВВЕРХ, затем %s. Иначе ничего не делайте: через %u с вернётся 640x480."
+  },
+  {
+   "text": "Ilse Marchetti",
+   "tr": "Ильзе Маркетти"
   },
   {
    "text": "In, in! Come on!",
@@ -5781,6 +6249,14 @@
    "tr": "Не может быть, чтобы всё."
   },
   {
+   "text": "It ended on a world older",
+   "tr": "Она кончилась на мире, что старше"
+  },
+  {
+   "text": "It is not a question.",
+   "tr": "Это не вопрос."
+  },
+  {
    "text": "It is what it is.",
    "tr": "Как есть, так есть."
   },
@@ -5821,12 +6297,20 @@
    "tr": "Горим!? Выходите!"
   },
   {
+   "text": "It's only a bump.",
+   "tr": "Просто кочка."
+  },
+  {
    "text": "It's over.",
    "tr": "Всё."
   },
   {
    "text": "It's quiet. I don't like it.",
    "tr": "Тихо. Мне это не нравится."
+  },
+  {
+   "text": "Its hull is open to the vacuum",
+   "tr": "Её корпус открыт вакууму"
   },
   {
    "text": "JENKINS' HELMET",
@@ -5911,6 +6395,10 @@
   {
    "text": "KESTREL YARD",
    "tr": "KESTREL YARD"
+  },
+  {
+   "text": "KESTREL. \"I name them after",
+   "tr": "KESTREL. «Я называю их в честь"
   },
   {
    "text": "KEY %02X",
@@ -6377,6 +6865,18 @@
    "tr": "Смотрите вверх и идите вперёд, чтобы лезть по лестнице"
   },
   {
+   "text": "Loves to drive, and talks the engine through every hill.",
+   "tr": "Любит водить и уговаривает мотор на каждом подъёме."
+  },
+  {
+   "text": "Loves to drive. Calls a crash \"a bump\".",
+   "tr": "Любит водить. Аварию называет «кочкой»."
+  },
+  {
+   "text": "Loves to drive. Is not yet good at it, and is thrilled anyway.",
+   "tr": "Любит водить. Пока получается плохо, но восторг всё равно."
+  },
+  {
    "text": "Loves to drive. Takes the wheel first.",
    "tr": "Любит водить. Первым хватается за руль."
   },
@@ -6613,6 +7113,26 @@
    "tr": "Карты нет на этом диске."
   },
   {
+   "text": "Marines bring hands, wheels",
+   "tr": "Морпехи приносят руки, колёса"
+  },
+  {
+   "text": "Marisol Tanaka-Wren",
+   "tr": "Марисоль Танака-Рен"
+  },
+  {
+   "text": "Marit Okonkwo",
+   "tr": "Марит Оконкво"
+  },
+  {
+   "text": "Marks the enemy for the squad, whispers when it is dark and sticks close to anyone with a light.",
+   "tr": "Отмечает врага для отряда, шепчет в темноте и держится рядом с тем, у кого свет."
+  },
+  {
+   "text": "Master Sergeant grade. Turret man: loud and loyal.",
+   "tr": "Звание мастер-сержанта. Человек турели: громкий и верный."
+  },
+  {
    "text": "Match kills, deaths and ratios, one player at a time.",
    "tr": "Убийства, смерти и соотношения в матче, по одному игроку."
   },
@@ -6623,6 +7143,10 @@
   {
    "text": "Matte and Concept Artist",
    "tr": "Художник фонов и концептов"
+  },
+  {
+   "text": "Mattock Quay, a fishing town.",
+   "tr": "Мэтток-Ки, рыбацкий город."
   },
   {
    "text": "May blank the screen. 2X anti-aliasing is forced off.",
@@ -6705,6 +7229,10 @@
    "tr": "Доброе утро."
   },
   {
+   "text": "Most answer before it is",
+   "tr": "Большинство отвечает раньше,"
+  },
+  {
    "text": "Mount up.",
    "tr": "По машинам."
   },
@@ -6727,6 +7255,10 @@
   {
    "text": "Moving in.",
    "tr": "Вхожу."
+  },
+  {
+   "text": "Moving is living.",
+   "tr": "Движение — жизнь."
   },
   {
    "text": "Moving out.",
@@ -7013,6 +7545,10 @@
    "tr": "Нужен второй стик; без него обзор — на D-pad."
   },
   {
+   "text": "Nessa Ferreira-Boyd",
+   "tr": "Несса Феррейра-Бойд"
+  },
+  {
    "text": "Networking",
    "tr": "Сетевой код"
   },
@@ -7125,6 +7661,10 @@
    "tr": "Контрольной точки ещё нет, сохранять нечего."
   },
   {
+   "text": "No childhood training. Adults",
+   "tr": "Без обучения с детства. Взрослые"
+  },
+  {
    "text": "No code while the callsign is not allowed.",
    "tr": "Кода нет, пока позывной недопустим."
   },
@@ -7193,6 +7733,10 @@
    "tr": "На этом диске нет официальных серверов. Через модем не войти."
   },
   {
+   "text": "No one is handed a suit.",
+   "tr": "Броню никому не вручают."
+  },
+  {
    "text": "No problem!",
    "tr": "Без проблем!"
   },
@@ -7249,8 +7793,24 @@
    "tr": "Никто не вошёл."
   },
   {
+   "text": "Nobody laughs any more.",
+   "tr": "Никто больше не смеётся."
+  },
+  {
+   "text": "Nobody tells him to stop.",
+   "tr": "Никто не велит ему замолчать."
+  },
+  {
    "text": "Nobody touches you.",
    "tr": "Вас никто не тронет."
+  },
+  {
+   "text": "None close; the village was emptied in the war, and she writes to its old schoolteacher.",
+   "tr": "Близких нет; деревня опустела в войну, и она пишет её старой учительнице."
+  },
+  {
+   "text": "Not applicable. A training simulation.",
+   "tr": "Не применимо. Учебная симуляция."
   },
   {
    "text": "Not available during crossplay.",
@@ -7339,6 +7899,10 @@
   {
    "text": "Not today, boss!",
    "tr": "Не сегодня, босс!"
+  },
+  {
+   "text": "Not unkind. Measuring.",
+   "tr": "Не враждебно. Оценивающе."
   },
   {
    "text": "Noted. Moving on.",
@@ -7473,6 +8037,10 @@
    "tr": "ОТКРЫТО"
   },
   {
+   "text": "OPENING",
+   "tr": "ПРОЛОГ"
+  },
+  {
    "text": "ORANGE",
    "tr": "ОРАНЖЕВЫЙ"
   },
@@ -7495,6 +8063,10 @@
   {
    "text": "OVERSHIELD",
    "tr": "СВЕРХЩИТ"
+  },
+  {
+   "text": "Odalys Quintero-Reid",
+   "tr": "Одалис Кинтеро-Рид"
   },
   {
    "text": "Oddball",
@@ -7741,6 +8313,10 @@
    "tr": "Один выстрел. Уважаю."
   },
   {
+   "text": "One shot, one word.",
+   "tr": "Один выстрел, одно слово."
+  },
+  {
    "text": "One to four characters: A-Z, 0-9, a hyphen in place 2 or 3. Your squad calls you by it.",
    "tr": "От одного до четырёх знаков: A-Z, 0-9, дефис на 2-м или 3-м месте. Так вас зовёт отряд."
   },
@@ -7801,8 +8377,28 @@
    "tr": "Открываем ваш матч."
   },
   {
+   "text": "Opens with a grenade, laughs at his own plan and always has a second charge in a pocket he did not mention.",
+   "tr": "Начинает с гранаты, смеётся над собственным планом и всегда держит второй заряд в кармане, о котором не сказал."
+  },
+  {
+   "text": "Orrin Ford, a river port.",
+   "tr": "Оррин-Форд, речной порт."
+  },
+  {
+   "text": "Ostra Bluff, a salt-flat town.",
+   "tr": "Остра-Блафф, город на солончаке."
+  },
+  {
+   "text": "Others follow where she went.",
+   "tr": "программы. Другие идут за ней."
+  },
+  {
    "text": "Others on your network type this address.",
    "tr": "Другие в вашей сети вводят этот адрес."
+  },
+  {
+   "text": "Others only heard it told,",
+   "tr": "Другие только слышали рассказ,"
   },
   {
    "text": "Out of ammo? Swap!",
@@ -7889,6 +8485,10 @@
    "tr": "ПАРТНЁР"
   },
   {
+   "text": "PAUSE",
+   "tr": "ПАУЗА"
+  },
+  {
    "text": "PAUSED",
    "tr": "ПАУЗА"
   },
@@ -7963,6 +8563,10 @@
   {
    "text": "PLASMA RIFLE",
    "tr": "ПЛАЗМЕННАЯ ВИНТОВКА"
+  },
+  {
+   "text": "PLAY",
+   "tr": "ПУСК"
   },
   {
    "text": "PLAY / PAUSE",
@@ -8041,6 +8645,14 @@
    "tr": "ЛИЛОВЫЙ"
   },
   {
+   "text": "Palmer was of its first class.",
+   "tr": "Палмер — из первого набора"
+  },
+  {
+   "text": "Paper is the plain flat stuff of letters, records and maps: it keeps what was said when nobody remembers. A fresh sheet is a promise and a crumpled one a story. So PAPER writes it down, and the squad is remembered.",
+   "tr": "Бумага — простая плоская основа писем, записей и карт: она хранит сказанное, когда никто уже не помнит. Чистый лист — обещание, а смятый — история. Поэтому PAPER всё записывает, и отряд помнят."
+  },
+  {
    "text": "Pardon?",
    "tr": "Простите?"
   },
@@ -8071,6 +8683,10 @@
   {
    "text": "Pelican",
    "tr": "Пеликан"
+  },
+  {
+   "text": "Percy Nakamura-Hale",
+   "tr": "Перси Накамура-Хейл"
   },
   {
    "text": "Perfect aim, bumpy ride!",
@@ -8397,8 +9013,24 @@
    "tr": "Только предпросмотр: уровень не закончен."
   },
   {
+   "text": "Private first class grade. Marksman and mess cook.",
+   "tr": "Звание рядового первого класса. Снайпер и повар столовой."
+  },
+  {
+   "text": "Private grade. Driver: green and thrilled.",
+   "tr": "Звание рядового. Водитель: зелёный и в восторге."
+  },
+  {
+   "text": "Private grade. Runner: flanks, melees and never stands still.",
+   "tr": "Звание рядового. Бегун: фланги, рукопашная и ни минуты на месте."
+  },
+  {
    "text": "Private grade. Scout and scribe: keeps the squad's log.",
    "tr": "Звание рядового. Разведчица и летописец: ведёт журнал отряда."
+  },
+  {
+   "text": "Private grade. Scout: spots and marks for the squad.",
+   "tr": "Звание рядового. Разведчик: замечает и отмечает для отряда."
   },
   {
    "text": "Producer",
@@ -8449,6 +9081,10 @@
    "tr": "Вперёд! Вперёд!"
   },
   {
+   "text": "Pushes close with the shotgun, whistles through the fight and is bad at holding still when told to wait.",
+   "tr": "Лезет вплотную с дробовиком, насвистывает весь бой и плохо стоит на месте, когда велят ждать."
+  },
+  {
    "text": "Pushing up!",
    "tr": "Продвигаюсь!"
   },
@@ -8493,6 +9129,10 @@
    "tr": "Быстрее, садитесь!"
   },
   {
+   "text": "Quiet does not last",
+   "tr": "Тишина долго не длится"
+  },
+  {
    "text": "Quill! Chief's biggest fan.",
    "tr": "Quill! Главная поклонница шефа."
   },
@@ -8507,6 +9147,10 @@
   {
    "text": "Quill, White team. Hi!",
    "tr": "Quill, белая команда. Привет!"
+  },
+  {
+   "text": "Quillon Park, a university town.",
+   "tr": "Квиллон-Парк, университетский город."
   },
   {
    "text": "RACE TYPE",
@@ -8754,6 +9398,10 @@
    "tr": "Лучше стрелять, чем рулить? Ладно."
   },
   {
+   "text": "Ravenscar Dock, a whaling harbour.",
+   "tr": "Рейвенскар-Док, китобойная гавань."
+  },
+  {
    "text": "Reach full trust with a teammate.",
    "tr": "Добиться полного доверия напарника."
   },
@@ -8810,6 +9458,14 @@
    "tr": "Красные против синих. Побеждает команда, у которой больше убийств."
   },
   {
+   "text": "Reef stops at a sealed hatch.",
+   "tr": "Reef останавливается у люка."
+  },
+  {
+   "text": "Reef types it into the roster",
+   "tr": "Reef вносит его в список"
+  },
+  {
    "text": "Reef! I fix and shoot things.",
    "tr": "Reef! Чиню и стреляю."
   },
@@ -8822,12 +9478,28 @@
    "tr": "Reef. Такелажник корпусов по профессии."
   },
   {
+   "text": "Reef. Welcome aboard, {SIR}.\"",
+   "tr": "Reef. Добро пожаловать, {SIR}»."
+  },
+  {
    "text": "Reef. Yard rat. Sergeant now.",
    "tr": "Reef. Верфевая крыса. Теперь сержант."
   },
   {
    "text": "Refuses to drive. Rides the gun and is happy there.",
    "tr": "Отказывается водить. Сидит за пушкой и этим довольна."
+  },
+  {
+   "text": "Refuses to drive. Wants a high place and a clear line.",
+   "tr": "Отказывается водить. Хочет высокое место и чистую линию огня."
+  },
+  {
+   "text": "Refuses to drive: he is slow, careful and has opinions about road speed.",
+   "tr": "Отказывается водить: он медленный, осторожный и имеет мнение о скорости на дороге."
+  },
+  {
+   "text": "Refuses to drive: she does not like the dark window ahead of her.",
+   "tr": "Отказывается водить: ей не нравится тёмное стекло перед ней."
   },
   {
    "text": "Rejoining the dance.",
@@ -8868,6 +9540,10 @@
   {
    "text": "Replay the scenes you have seen.",
    "tr": "Пересмотреть увиденные сцены."
+  },
+  {
+   "text": "Replays the recorded fights at full speed: steady aim, no wasted movement, and no words.",
+   "tr": "Воспроизводит записанные бои на полной скорости: твёрдый прицел, ни одного лишнего движения и ни слова."
   },
   {
    "text": "Rescue Captain Keyes.",
@@ -9010,6 +9686,10 @@
    "tr": "Правда?! Э-э, правда."
   },
   {
+   "text": "Roland Teague-Ng",
+   "tr": "Роланд Тиг-Нг"
+  },
+  {
    "text": "Rolling Thunder",
    "tr": "Раскаты грома"
   },
@@ -9030,8 +9710,16 @@
    "tr": "Вблизи модели круглее. Кортана светится. При следующей загрузке."
   },
   {
+   "text": "Ruben Okafor",
+   "tr": "Рубен Окафор"
+  },
+  {
    "text": "Rude! But okay.",
    "tr": "Грубо! Но ладно."
+  },
+  {
+   "text": "Rue Terrace, a hill town with lit streets.",
+   "tr": "Ру-Террас, холмистый город с освещёнными улицами."
   },
   {
    "text": "Rules, players, items and indicators for matches you host.",
@@ -9042,12 +9730,20 @@
    "tr": "Правила, игроки, предметы и индикаторы этого матча."
   },
   {
+   "text": "Rumour says the Office holds",
+   "tr": "По слухам, ONI держит"
+  },
+  {
    "text": "Run a little faster each time you die.",
    "tr": "С каждой смертью бег чуть быстрее."
   },
   {
    "text": "Run a little slower each kill you make.",
    "tr": "С каждым убийством бег чуть медленнее."
+  },
+  {
+   "text": "Run by the outpost's range AI under the commander; answers to no one.",
+   "tr": "Управляется ИИ стрельбища аванпоста под началом командира; не подчиняется никому."
   },
   {
    "text": "Running Riot",
@@ -9234,8 +9930,16 @@
    "tr": "СБОКУ"
   },
   {
+   "text": "SIM is short for simulation. Training simulations built from recorded scans and records are old practice, and an AI that can rebuild a place can rebuild a method. This one is a pilot, and the outpost does not yet know how far it can be trusted.",
+   "tr": "SIM — сокращение от «симуляция». Учебные симуляции по записанным сканам и отчётам — давняя практика, и ИИ, способный воссоздать место, способен воссоздать и манеру. Эта — опытная, и аванпост пока не знает, насколько ей можно доверять."
+  },
+  {
    "text": "SIMPLE",
    "tr": "ПРОСТОЙ"
+  },
+  {
+   "text": "SIMULATION. Built from the Chief's recorded engagements.",
+   "tr": "СИМУЛЯЦИЯ. Собрана по записям боёв шефа."
   },
   {
    "text": "SIMULATOR ONLINE",
@@ -9248,6 +9952,10 @@
   {
    "text": "SKILL",
    "tr": "НАВЫК"
+  },
+  {
+   "text": "SKIP",
+   "tr": "ПРОПУСК"
   },
   {
    "text": "SKULL FOUND",
@@ -9418,6 +10126,10 @@
    "tr": "СИСТЕМА"
   },
   {
+   "text": "Salve is the ointment rubbed into a wound: the oldest medicine is a balm and a steady hand, and the word is also what a person does to a hurt feeling. So SALVE soothes, mends and does not make a fuss of it.",
+   "tr": "Бальзам — мазь, которую втирают в рану: древнейшее лекарство — снадобье и твёрдая рука, а ещё так говорят о том, что утешает обиду. Поэтому SALVE успокаивает, лечит и не поднимает из этого шума."
+  },
+  {
    "text": "Same, boss. Same.",
    "tr": "Так же, босс. Так же."
   },
@@ -9510,6 +10222,30 @@
    "tr": "Звание сержанта. Якорь: держит точку для отряда."
   },
   {
+   "text": "Sergeant grade. Breacher: opens the door and goes first.",
+   "tr": "Звание сержанта. Штурмовик: открывает дверь и идёт первым."
+  },
+  {
+   "text": "Sergeant grade. Combat medic: heads for the downed first.",
+   "tr": "Звание сержанта. Боевой медик: первым идёт к упавшим."
+  },
+  {
+   "text": "Sergeant grade. Demolitions: grenades first, plans second.",
+   "tr": "Звание сержанта. Подрывник: сначала гранаты, потом планы."
+  },
+  {
+   "text": "Sergeant grade. Engineer: refills the ammo, fixes the vehicles.",
+   "tr": "Звание сержанта. Инженер: пополняет патроны, чинит машины."
+  },
+  {
+   "text": "Sergeant grade. ODST type: does not retreat.",
+   "tr": "Звание сержанта. Тип ODST: не отступает."
+  },
+  {
+   "text": "Sergeant grade. ODST type: grins before every launch.",
+   "tr": "Звание сержанта. Тип ODST: ухмыляется перед каждым сбросом."
+  },
+  {
    "text": "Set foot on the ring.",
    "tr": "Ступить на кольцо."
   },
@@ -9598,6 +10334,30 @@
    "tr": "Шахта"
   },
   {
+   "text": "She has read it. She does not",
+   "tr": "ваше дело». Она его прочла."
+  },
+  {
+   "text": "She hums something old, a sea",
+   "tr": "Она напевает что-то старое,"
+  },
+  {
+   "text": "She looks you over once.",
+   "tr": "Она окидывает вас одним взглядом."
+  },
+  {
+   "text": "She tries it once more, on the",
+   "tr": "Она пробует ещё раз, в эфир,"
+  },
+  {
+   "text": "She volunteered at twenty-four, trained by an instructor who was in the first Spartan class, a woman she will not name and will not say more about. She joined on the rock shelf above the Landfall beach, running supplies between posts on foot because the trucks were gone, and ran the shelf edge to edge before the first wave to learn it. She cannot sit through a briefing, knots her bootlaces twice and is afraid of standing in the open waiting. She plays board games as she fights: fast and to win.",
+   "tr": "Пошла добровольцем в двадцать четыре; её обучала инструктор из первого набора «Спартан», женщина, которую она не называет и о которой больше не говорит. Вступила на скальном уступе над пляжем Лэндфолла, бегом носила припасы между постами, потому что грузовиков не осталось, и до первой волны пробежала уступ из конца в конец, чтобы его выучить. Не может высидеть инструктаж, завязывает шнурки дважды и боится стоять на открытом месте в ожидании. В настольные игры играет так же, как воюет: быстро и на победу."
+  },
+  {
+   "text": "She walks you down the spine",
+   "tr": "Она ведёт вас по хребту"
+  },
+  {
    "text": "She's dead. Move.",
    "tr": "Ей конец. Двигайтесь."
   },
@@ -9626,12 +10386,20 @@
    "tr": "Стреляйте по шарику, босс!"
   },
   {
+   "text": "Shoots calmly from behind cover, passes biscuits to the wounded and cheers every kill aloud.",
+   "tr": "Спокойно стреляет из укрытия, раздаёт раненым галеты и вслух радуется каждому убитому."
+  },
+  {
    "text": "Should I do something?",
    "tr": "Мне что-то сделать?"
   },
   {
    "text": "Should've been me.",
    "tr": "Это должен был быть я."
+  },
+  {
+   "text": "Shouts every call-out, fires in long loud bursts from the nearest turret and is hoarse by wave six.",
+   "tr": "Выкрикивает каждый доклад, бьёт длинными громкими очередями из ближайшей турели и к шестой волне хрипнет."
   },
   {
    "text": "Showtime.",
@@ -9654,12 +10422,24 @@
    "tr": "Сэр."
   },
   {
+   "text": "Sister Ines, a freight pilot, who beats him at cards by post.",
+   "tr": "Сестра Инес, пилот грузовика, обыгрывает его в карты по почте."
+  },
+  {
+   "text": "Skerry Cove, a smugglers' harbour.",
+   "tr": "Скерри-Коув, гавань контрабандистов."
+  },
+  {
    "text": "Skulls on, achievements off.",
    "tr": "Черепа включены, достижения выключены."
   },
   {
    "text": "Skulls you have found. Switch them on.",
    "tr": "Найденные черепа. Включите их."
+  },
+  {
+   "text": "Skylark Mesa, a desert launch town.",
+   "tr": "Скайларк-Меса, пустынный стартовый городок."
   },
   {
    "text": "Slayer",
@@ -9672,6 +10452,10 @@
   {
    "text": "Slayer, Team Slayer, CTF, Oddball, King, Crazy King or Race, up to 7 bots.",
    "tr": "Бойня, командная бойня, захват флага, чудной мяч, царь горы, безумный царь или гонка, до 7 ботов."
+  },
+  {
+   "text": "Slow is smooth. Smooth is fast.",
+   "tr": "Медленно — значит плавно. Плавно — значит быстро."
   },
   {
    "text": "Slow water wins.",
@@ -9702,8 +10486,44 @@
    "tr": "Сглаживает края, и HUD тоже. При следующей загрузке."
   },
   {
+   "text": "So a new program takes volunteers.",
+   "tr": "Поэтому новая программа берёт"
+  },
+  {
+   "text": "So they will be the next ones.",
+   "tr": "Значит, следующими будут они."
+  },
+  {
    "text": "Solid choice.",
    "tr": "Надёжный выбор."
+  },
+  {
+   "text": "Some Jackal crews sell to anyone.",
+   "tr": "Иные команды шакалов продают всем."
+  },
+  {
+   "text": "Some at Command do not believe",
+   "tr": "Кое-кто в командовании не верит"
+  },
+  {
+   "text": "Some of the Flood survived it.",
+   "tr": "Часть Потопа уцелела."
+  },
+  {
+   "text": "Some of the ring's own machines",
+   "tr": "Уцелели и машины самого кольца."
+  },
+  {
+   "text": "Some of them were at the ring.",
+   "tr": "Некоторые из них были на кольце."
+  },
+  {
+   "text": "Some pieces want peace.",
+   "tr": "Одни части хотят мира."
+  },
+  {
+   "text": "Some want the old war back.",
+   "tr": "Другие хотят прежней войны."
   },
   {
    "text": "Somebody has to. Me.",
@@ -9732,6 +10552,14 @@
   {
    "text": "Someone else drives.",
    "tr": "Ведёт кто-то другой."
+  },
+  {
+   "text": "Someone paints a number on a",
+   "tr": "Кто-то рисует номер на"
+  },
+  {
+   "text": "Something will burn.",
+   "tr": "Что-нибудь загорится."
   },
   {
    "text": "Something with a big bang.",
@@ -9806,6 +10634,10 @@
    "tr": "Спартанец"
   },
   {
+   "text": "Spartans. The program runs on.",
+   "tr": "Спартанов. Программа идёт."
+  },
+  {
    "text": "Special Thank You",
    "tr": "Особое спасибо"
   },
@@ -9824,6 +10656,14 @@
   {
    "text": "Squad cards, talks and the documents you have found.",
    "tr": "Карточки отряда, разговоры и найденные документы."
+  },
+  {
+   "text": "Staff Sergeant grade. Marksman: the squad's long eye.",
+   "tr": "Звание штаб-сержанта. Снайпер: дальний глаз отряда."
+  },
+  {
+   "text": "Staff Sergeant grade. Medic who writes everything down.",
+   "tr": "Звание штаб-сержанта. Медик, который всё записывает."
   },
   {
    "text": "Stairs, decks and narrow lanes under snow.",
@@ -9934,6 +10774,10 @@
    "tr": "Разрешение остаётся. Вы остаётесь в игре."
   },
   {
+   "text": "Stays behind the line with a toolkit, fixes what the squad breaks and gets a surprised look when it is shot at.",
+   "tr": "Держится за линией с ящиком инструментов, чинит то, что ломает отряд, и удивляется, когда по нему стреляют."
+  },
+  {
    "text": "Steel and white, thin lines.",
    "tr": "Сталь и белое, тонкие линии."
   },
@@ -9968,6 +10812,10 @@
   {
    "text": "Storyboard Artist",
    "tr": "Художник раскадровки"
+  },
+  {
+   "text": "Streaks across open ground to a better position, fires a flare and has already moved before it lands.",
+   "tr": "Пролетает открытое место к лучшей позиции, пускает фальшфейер и уже сменила место, пока он падает."
   },
   {
    "text": "Streaks of light from the sun.",
@@ -10066,8 +10914,16 @@
    "tr": "СПАСИБО"
   },
   {
+   "text": "THE CHIEF'S RECORDED",
+   "tr": "ЗАПИСАННЫЕ БОИ ШЕФА"
+  },
+  {
    "text": "THE CLIFFSIDE",
    "tr": "СКЛОН УТЁСА"
+  },
+  {
+   "text": "THE CONTRACTS",
+   "tr": "КОНТРАКТЫ"
   },
   {
    "text": "THE CONTROL DECK",
@@ -10076,6 +10932,14 @@
   {
    "text": "THE CONTROL ROOM",
    "tr": "ЦЕНТР УПРАВЛЕНИЯ"
+  },
+  {
+   "text": "THE CORE'S LAST MODULE IS:",
+   "tr": "ПОСЛЕДНИЙ МОДУЛЬ ЯДРА:"
+  },
+  {
+   "text": "THE DEEPER DEBRIS",
+   "tr": "ГЛУБИНА ОБЛОМКОВ"
   },
   {
    "text": "THE FACILITY YARD",
@@ -10110,8 +10974,16 @@
    "tr": "ПОСЛЕДНИЙ ЗАБЕГ"
   },
   {
+   "text": "THE LAST RUN HELD.",
+   "tr": "ПОСЛЕДНИЙ ЗАБЕГ ВЫДЕРЖАН."
+  },
+  {
    "text": "THE LEDGE",
    "tr": "УСТУП"
+  },
+  {
+   "text": "THE LEGEND",
+   "tr": "ЛЕГЕНДА"
   },
   {
    "text": "THE LIBRARY",
@@ -10134,8 +11006,20 @@
    "tr": "ДОЛГИЙ ПУТЬ ДОМОЙ (ЛЕГЕНДАРНЫЙ)"
   },
   {
+   "text": "THE LONG WATCH",
+   "tr": "ДОЛГИЙ ДОЗОР"
+  },
+  {
    "text": "THE MAW",
    "tr": "ПАСТЬ"
+  },
+  {
+   "text": "THE NEW RECRUIT",
+   "tr": "НОВОБРАНЕЦ"
+  },
+  {
+   "text": "THE PEACE IS NOT QUIET",
+   "tr": "МИР БЕЗ ТИШИНЫ"
   },
   {
    "text": "THE PILLAR OF AUTUMN",
@@ -10150,8 +11034,16 @@
    "tr": "ВЗВОД"
   },
   {
+   "text": "THE RANGE AI REPORTS:",
+   "tr": "ИИ СТРЕЛЬБИЩА СООБЩАЕТ:"
+  },
+  {
    "text": "THE RUBBLE",
    "tr": "РУИНЫ"
+  },
+  {
+   "text": "THE SEALED PACKET IS OPEN.",
+   "tr": "ЗАПЕЧАТАННЫЙ ПАКЕТ ВСКРЫТ."
   },
   {
    "text": "THE SILENT CARTOGRAPHER",
@@ -10172,6 +11064,14 @@
   {
    "text": "THE TRUTH AND RECONCILIATION",
    "tr": "ИСТИНА И ПРИМИРЕНИЕ"
+  },
+  {
+   "text": "THE VOLUNTEERS",
+   "tr": "ДОБРОВОЛЬЦЫ"
+  },
+  {
+   "text": "THE WALK IN",
+   "tr": "ОБХОД"
   },
   {
    "text": "THE WARTHOG",
@@ -10282,6 +11182,18 @@
    "tr": "Выполняет приказы буквально и до конца; короткие плотные очереди вблизи; держится на передовой."
   },
   {
+   "text": "Takes the farthest firing spot and names each target before he fires; goes quiet when the squad is rushed.",
+   "tr": "Занимает самую дальнюю огневую точку и называет каждую цель перед выстрелом; замолкает, когда на отряд наседают."
+  },
+  {
+   "text": "Takes the quietest spot, fires rarely and lets the squad forget he is there until a target drops.",
+   "tr": "Занимает самое тихое место, стреляет редко, и отряд забывает о нём, пока не упадёт цель."
+  },
+  {
+   "text": "Takes the wheel before anyone asks and runs the squad where it needs to be, whatever is in the way.",
+   "tr": "Садится за руль, пока никто не попросил, и везёт отряд туда, куда нужно, что бы ни стояло на пути."
+  },
+  {
    "text": "Taking a nap, boss?",
    "tr": "Вздремнули, босс?"
   },
@@ -10292,6 +11204,10 @@
   {
    "text": "Taking the turret.",
    "tr": "Беру турель."
+  },
+  {
+   "text": "Tallow is rendered animal fat: it was candles, lamp oil, soap and the grease that kept axles from squealing. It is the plain, humble stuff that keeps a household running and a wheel turning. So TALLOW keeps things going, quietly, and smells faintly of the workshop.",
+   "tr": "Сало — топлёный животный жир: из него делали свечи, лампадное масло, мыло и смазку, чтобы не скрипели оси. Простая, скромная вещь, на которой держится хозяйство и крутится колесо. Поэтому TALLOW тихо поддерживает всё на ходу и слегка пахнет мастерской."
   },
   {
    "text": "Tamsin Ouko",
@@ -10336,6 +11252,10 @@
   {
    "text": "Tell Pilar I... Ow.",
    "tr": "Скажите Пилар, что я... Ай."
+  },
+  {
+   "text": "Tern Landing accent, rigger's",
+   "tr": "Акцент Терн-Лэндинга, руки"
   },
   {
    "text": "Tern Landing, a tidal colony.",
@@ -10388,6 +11308,10 @@
   {
    "text": "Thanks.",
    "tr": "Спасибо."
+  },
+  {
+   "text": "That is meant to make up",
+   "tr": "Это должно восполнить"
   },
   {
    "text": "That looks powerful!",
@@ -10522,6 +11446,18 @@
    "tr": "Вариант «Томонобу Итагаки гордился бы»."
   },
   {
+   "text": "The Brutes signed nothing.",
+   "tr": "Бруты не подписали ничего."
+  },
+  {
+   "text": "The Covenant broke into pieces.",
+   "tr": "Ковенант раскололся на части."
+  },
+  {
+   "text": "The Elites turned on the Prophets",
+   "tr": "Элиты восстали против Пророков"
+  },
+  {
    "text": "The Gun Pointed at the Head of the Universe",
    "tr": "Пушка у виска Вселенной"
   },
@@ -10538,6 +11474,10 @@
    "tr": "Долгий дозор"
   },
   {
+   "text": "The Master Chief is listed",
+   "tr": "Мастер Чиф числится"
+  },
+  {
    "text": "The Maw",
    "tr": "Пасть"
   },
@@ -10546,8 +11486,20 @@
    "tr": "Адрес хоста на ПК."
   },
   {
+   "text": "The Sentinels come for both.\"",
+   "tr": "За теми и другими — стражи»."
+  },
+  {
    "text": "The Silent Cartographer",
    "tr": "Безмолвный картограф"
+  },
+  {
+   "text": "The Spartans are not many,",
+   "tr": "Спартанов немного,"
+  },
+  {
+   "text": "The Spartans of the war are few.",
+   "tr": "Спартанов той войны мало."
   },
   {
    "text": "The Tunnels Below",
@@ -10576,6 +11528,10 @@
   {
    "text": "The address is not valid. Check all four numbers.",
    "tr": "Неверный адрес. Проверьте все четыре числа."
+  },
+  {
+   "text": "The air tastes of metal.",
+   "tr": "Воздух отдаёт металлом."
   },
   {
    "text": "The ball appears somewhere new.",
@@ -10624,6 +11580,10 @@
   {
    "text": "The face buttons move, the stick looks, the D-pad acts. One stick is enough. The default.",
    "tr": "Кнопки — движение, стик — обзор, D-pad — действия. Хватит одного стика. По умолчанию."
+  },
+  {
+   "text": "The first ring broke in the sky",
+   "tr": "Первое кольцо разбилось в небе"
   },
   {
    "text": "The flag goes home by itself, not by touch.",
@@ -10694,8 +11654,16 @@
    "tr": "Номер не ответил."
   },
   {
+   "text": "The old ones are spoken for",
+   "tr": "Старые уже заняты"
+  },
+  {
    "text": "The one with the trigger.",
    "tr": "Та, что с курком."
+  },
+  {
+   "text": "The opening plays after you finish PROFILE.",
+   "tr": "Пролог начнётся после заполнения ПРОФИЛЯ."
   },
   {
    "text": "The opening: how the detachment came to the platform. A reads it again.",
@@ -10710,6 +11678,10 @@
    "tr": "Люди, создавшие Halo."
   },
   {
+   "text": "The platform is quiet now.",
+   "tr": "Платформа сейчас тиха."
+  },
+  {
    "text": "The port is in use.",
    "tr": "Порт занят."
   },
@@ -10718,8 +11690,12 @@
    "tr": "Порт должен быть от 1 до 65535."
   },
   {
-   "text": "The quill is the writer's tool: Thoth and Seshat, the Egyptian patrons of scribes, are the ones who write down and measure what is true, and a scribe's pen was held to carry that duty. A porcupine does not shoot its quills, a myth says it does; they only stick in whatever touches it. So QUILL records everything and counts, and she defends by contact: she does not start it, she finishes it.",
-   "tr": "Перо — орудие пишущего: Тот и Сешат, египетские покровители писцов, записывают и измеряют истину, и считалось, что перо писца несёт этот долг. Дикобраз не стреляет иглами, хоть миф и говорит обратное; они лишь вонзаются в того, кто его тронет. Поэтому QUILL всё записывает и считает, а защищается при касании: она не начинает, она заканчивает."
+   "text": "The quill is the writer's tool: Thoth and Seshat, the Egyptian patrons of scribes, are the ones who write down and measure what is true. A porcupine does not shoot its quills, a myth says it does; they only stick in whatever touches it. So QUILL records everything and counts, and she defends by contact: she does not start it, she finishes it.",
+   "tr": "Перо — орудие пишущего: Тот и Сешат, египетские покровители писцов, записывают и измеряют истину. Дикобраз не стреляет иглами, хоть миф и говорит обратное; они лишь вонзаются в того, кто его тронет. Поэтому QUILL всё записывает и считает, а защищается при касании: она не начинает, она заканчивает."
+  },
+  {
+   "text": "The ring left more than rubble.",
+   "tr": "Кольцо оставило не только обломки."
   },
   {
    "text": "The room plays this next.",
@@ -10754,12 +11730,20 @@
    "tr": "Тир закрыт. Сначала купите его (ТИР)."
   },
   {
+   "text": "The silence after it is the",
+   "tr": "Тишину после него она"
+  },
+  {
    "text": "The stick moves, the D-pad looks, the face buttons act. One stick is enough.",
    "tr": "Стик — движение, D-pad — обзор, кнопки — действия. Хватит одного стика."
   },
   {
    "text": "The story, contract by contract.",
    "tr": "История, контракт за контрактом."
+  },
+  {
+   "text": "The trained go at the front.",
+   "tr": "Обученные идут впереди."
   },
   {
    "text": "The usual. Rifle.",
@@ -10778,8 +11762,16 @@
    "tr": "Ожидание после смерти."
   },
   {
+   "text": "The war is over.",
+   "tr": "Война окончена."
+  },
+  {
    "text": "The whole level starts over.",
    "tr": "Весь уровень начинается заново."
+  },
+  {
+   "text": "The youngest on the roster and the newest to the war: a farmhand who joined the day the program opened its doors to anyone with a steady pulse. He came down with the second wave at the grav lift field, asked what he could drive and was told nothing, so he ran, shot and kept up, mostly. He has never been in a real fight before this one and says so to anyone who asks. He writes home on every page and fears his brothers will think he did not try.",
+   "tr": "Самый молодой в составе и самый новый на войне: батрак, вступивший в тот день, когда программа открыла двери всем с ровным пульсом. Спустился со второй волной на поле гравилифта, спросил, что ему водить, услышал «ничего» и потому бегал, стрелял и в основном не отставал. До этого ни разу не был в настоящем бою и говорит это любому, кто спросит. Пишет домой на каждой странице и боится, что братья решат, будто он не старался."
   },
   {
    "text": "There he is! Welcome back.",
@@ -10794,8 +11786,32 @@
    "tr": "Где-то есть патроны!"
   },
   {
+   "text": "They did not volunteer for rank.",
+   "tr": "Они пошли не ради званий."
+  },
+  {
+   "text": "They do not get a legend.",
+   "tr": "Легенды им не достаётся."
+  },
+  {
+   "text": "They get a bunk, a rifle",
+   "tr": "Им достаётся койка, винтовка"
+  },
+  {
+   "text": "They get each other.",
+   "tr": "Зато они есть друг у друга."
+  },
+  {
+   "text": "They saw one man walk into",
+   "tr": "Они видели, как один человек"
+  },
+  {
    "text": "Think nothing of it.",
    "tr": "Пустяки."
+  },
+  {
+   "text": "Thirty-four years in the Marines, retired once and recalled twice. He was one of the marines who got off the ring, and he talks about it only when someone asks the right question, which is hardly ever. He was pinned on the cliffside in 2552, and came back to it with the detachment to take the right fort and the long rifle. He folds his clothes, hates being rushed and fears being too old to be useful.",
+   "tr": "Тридцать четыре года в морской пехоте, раз в отставке и дважды возвращён. Один из морпехов, что выбрались с кольца, и говорит об этом, только когда кто-то задаст правильный вопрос, а это почти никогда. В 2552 году его прижали на склоне утёса, и он вернулся туда с отрядом, чтобы взять правый форт и длинную винтовку. Аккуратно складывает одежду, терпеть не может спешки и боится стать слишком старым, чтобы быть полезным."
   },
   {
    "text": "This connection hides your address. Use FIND MATCH to host.",
@@ -10866,6 +11882,10 @@
    "tr": "Три по цене одного."
   },
   {
+   "text": "Three half-sisters who think he sells insurance; he has not corrected them.",
+   "tr": "Три сводные сестры думают, что он продаёт страховки; он их не разубеждает."
+  },
+  {
    "text": "Three, four. Whatever. Good.",
    "tr": "Три, четыре. Неважно. Хорошо."
   },
@@ -10894,8 +11914,16 @@
    "tr": "Время уходит."
   },
   {
+   "text": "To holler is to call across a distance: the old farm call from the field to the house, the shout that carries over a valley. It is a signal that everyone, near and far, knows how to answer. So HOLLER calls it out, and the squad answers.",
+   "tr": "Холлер — оклик через расстояние: старый фермерский зов с поля к дому, крик, что разносится над долиной. Сигнал, на который все, близкие и дальние, знают, как ответить. Поэтому HOLLER кричит, а отряд отвечает."
+  },
+  {
    "text": "Told you I'd get you.",
    "tr": "Говорила же, что вытащу."
+  },
+  {
+   "text": "Tomasz Idowu",
+   "tr": "Томаш Идову"
   },
   {
    "text": "Too many players for a modem.",
@@ -10904,6 +11932,14 @@
   {
    "text": "Tools",
    "tr": "Инструменты"
+  },
+  {
+   "text": "Torben Aiello",
+   "tr": "Торбен Айелло"
+  },
+  {
+   "text": "Torque is the twist that turns a wheel: the force that does the work while the engine only makes noise. A torque wrench keeps a bolt from being too tight or too loose. So TORQUE turns things the right amount, usually straight through the problem.",
+   "tr": "Крутящий момент — усилие, что вращает колесо: сила, которая делает работу, пока мотор только шумит. Динамометрический ключ не даёт затянуть болт слишком туго или слишком слабо. Поэтому TORQUE поворачивает всё ровно настолько, насколько надо, обычно прямо сквозь проблему."
   },
   {
    "text": "Total Carnage",
@@ -10942,12 +11978,20 @@
    "tr": "Попробуйте другое оружие!"
   },
   {
+   "text": "Tuck Hollow, an orchard farm.",
+   "tr": "Так-Холлоу, ферма с садами."
+  },
+  {
    "text": "Tug pilot's fiancee. I drive.",
    "tr": "Невеста пилота буксира. Я вожу."
   },
   {
    "text": "Turn speed and mouse speed.",
    "tr": "Скорость поворота и мыши."
+  },
+  {
+   "text": "Twenty years in the Marines and most of them on a gun, from tank commander to a turret crew leader. He was the gunner of the team sent back to check the welds on the wrecked cruiser's hangar; when the doors gave, his team went home hurt and he was told to wait, and he waited on the mount until the detachment came in. He is loud, loyal and has never once left a friend behind. He fears being given a desk and keeps a dog-eared photo of the gun crew he came up with. He talks about the ring in the present tense.",
+   "tr": "Двадцать лет в морской пехоте, и почти все за орудием, от командира танка до начальника расчёта турели. Был стрелком группы, посланной проверить сварку в ангаре разбитого крейсера; когда двери не выдержали, его группа вернулась домой ранеными, а ему велели ждать, и он ждал за станком, пока не пришёл отряд. Громкий, верный и ни разу не бросил друга. Боится, что его посадят за стол, и хранит потрёпанное фото расчёта, с которым начинал. О кольце говорит в настоящем времени."
   },
   {
    "text": "Two Betrayals",
@@ -11310,6 +12354,10 @@
    "tr": "Актёры озвучки"
   },
   {
+   "text": "Volunteers for every job, asks questions during the fight and apologises to the enemy when he misses.",
+   "tr": "Вызывается на любую работу, задаёт вопросы посреди боя и извиняется перед врагом, когда промахивается."
+  },
+  {
    "text": "WAITING",
    "tr": "ОЖИДАНИЕ"
   },
@@ -11418,6 +12466,10 @@
    "tr": "ОРУЖИЕ"
   },
   {
+   "text": "WHAT COMES NEXT",
+   "tr": "ЧТО ДАЛЬШЕ"
+  },
+  {
    "text": "WHEEL",
    "tr": "КОЛЕСО"
   },
@@ -11452,6 +12504,10 @@
   {
    "text": "WHO ARE YOU",
    "tr": "КТО ТЫ"
+  },
+  {
+   "text": "WHO CAN GO",
+   "tr": "КТО МОЖЕТ ПОЙТИ"
   },
   {
    "text": "WHY JOIN",
@@ -11520,6 +12576,10 @@
   {
    "text": "Waiting.",
    "tr": "Жду."
+  },
+  {
+   "text": "Walks straight at the enemy with a shotgun, takes every hit and does not fall back until told twice.",
+   "tr": "Идёт прямо на врага с дробовиком, принимает каждый удар и не отступает, пока не скажут дважды."
   },
   {
    "text": "Want a TV filter? You can change it later in VIDEO.",
@@ -11646,6 +12706,10 @@
    "tr": "С возвращением, шеф."
   },
   {
+   "text": "Welcome to the outpost, {TAG}.",
+   "tr": "На аванпосте вам рады, {TAG}."
+  },
+  {
    "text": "Well done.",
    "tr": "Молодцы."
   },
@@ -11656,6 +12720,10 @@
   {
    "text": "Well, this is peaceful.",
    "tr": "Что ж, тут спокойно."
+  },
+  {
+   "text": "Wendell Pruitt",
+   "tr": "Уэнделл Прюитт"
   },
   {
    "text": "What each VMU shows in a level.",
@@ -11686,6 +12754,10 @@
    "tr": "Что вы заработали."
   },
   {
+   "text": "What's the worst that happens?",
+   "tr": "Что худшего может случиться?"
+  },
+  {
    "text": "Whatever happens, good shooting.",
    "tr": "Что бы ни было, стреляли хорошо."
   },
@@ -11704,6 +12776,10 @@
   {
    "text": "Wheel's mine.",
    "tr": "Руль мой."
+  },
+  {
+   "text": "When the Maw was sealed, the platform's crew-training core finished its last module. The program office had sent a sealed packet of the Navy's records of the Chief's engagements, and the range AI rebuilt a fireteam member from them: where he stood, when he moved, what he picked up. It is a record, not the man. The Chief is missing, and the simulation does not pretend otherwise. It speaks to nobody and is switched off when the run ends.",
+   "tr": "Когда «Пасть» запечатали, учебное ядро платформы завершило последний модуль. Управление программы прислало запечатанный пакет с записями флота о боях шефа, и ИИ стрельбища воссоздал по ним бойца огневой группы: где он стоял, когда двигался, что подбирал. Это запись, а не человек. Шеф пропал без вести, и симуляция не делает вид, что это не так. Она ни с кем не говорит и отключается, когда забег заканчивается."
   },
   {
    "text": "Whew! That was close!",
@@ -11748,6 +12824,10 @@
   {
    "text": "Whoa. Stopping!",
    "tr": "Ой. Торможу!"
+  },
+  {
+   "text": "Whoever holds earns the suit.",
+   "tr": "Кто удержит — заслужит броню."
   },
   {
    "text": "Why are they always squishy?",
@@ -11830,6 +12910,18 @@
    "tr": "Рейф"
   },
   {
+   "text": "Wren's Landing, a hill farm.",
+   "tr": "Ренс-Лэндинг, холмистая ферма."
+  },
+  {
+   "text": "Write it down.",
+   "tr": "Запишите."
+  },
+  {
+   "text": "Writes in a small notebook between patients, labels every wound by number and revives the squad in order.",
+   "tr": "Пишет в маленький блокнот между пациентами, нумерует каждую рану и поднимает отряд по порядку."
+  },
+  {
    "text": "XTREME NOT APPLIED",
    "tr": "XTREME НЕ ПРИМЕНЁН"
   },
@@ -11876,6 +12968,10 @@
   {
    "text": "You against bots on this console. No network.",
    "tr": "Вы против ботов на этой консоли. Без сети."
+  },
+  {
+   "text": "You chose {TAG}.",
+   "tr": "Вы выбрали {TAG}."
   },
   {
    "text": "You drive. I shoot.",
@@ -12022,6 +13118,10 @@
    "tr": "Ваш отряд. Каждое первое прохождение приводит кого-то нового."
   },
   {
+   "text": "Your transport docks at the dark",
+   "tr": "Ваш транспорт стыкуется у тёмного"
+  },
+  {
    "text": "Your view kicks with each shot.",
    "tr": "Обзор дёргается при каждом выстреле."
   },
@@ -12062,6 +13162,10 @@
    "tr": "аптечку"
   },
   {
+   "text": "a name scratched on the stock:",
+   "tr": "прикладе нацарапано имя:"
+  },
+  {
    "text": "a needler",
    "tr": "игольник"
   },
@@ -12092,6 +13196,10 @@
   {
    "text": "a sniper rifle",
    "tr": "снайперскую винтовку"
+  },
+  {
+   "text": "above Threshold. What was left",
+   "tr": "над Порогом. Его остатки"
   },
   {
    "text": "activate",
@@ -12138,6 +13246,50 @@
    "tr": "сверхщит"
   },
   {
+   "text": "and a chance to prove",
+   "tr": "и шанс доказать,"
+  },
+  {
+   "text": "and anything the ring left.",
+   "tr": "и всего, что оставило кольцо."
+  },
+  {
+   "text": "and falls on Basis like rain.",
+   "tr": "и падают на Базис, как дождь."
+  },
+  {
+   "text": "and guns. Each learns the",
+   "tr": "и пушки. Каждый учится"
+  },
+  {
+   "text": "and he is not here to copy.",
+   "tr": "а его здесь нет, чтобы подражать."
+  },
+  {
+   "text": "and patient, still burn what",
+   "tr": "всё ещё жгут всё, чего коснулся"
+  },
+  {
+   "text": "and says it once aloud,",
+   "tr": "и произносит один раз вслух,"
+  },
+  {
+   "text": "and signed a ceasefire after.",
+   "tr": "а после подписали перемирие."
+  },
+  {
+   "text": "and told again, in mess halls.",
+   "tr": "снова и снова, в столовых."
+  },
+  {
+   "text": "answer it. She nods.",
+   "tr": "отвечаете на неё. Она кивает."
+  },
+  {
+   "text": "anything. It holds a place,",
+   "tr": "выигрывает. Он держит место,"
+  },
+  {
    "text": "armed elite form",
    "tr": "вооружённая тварь-элит"
   },
@@ -12146,16 +13298,36 @@
    "tr": "вооружённая тварь-человек"
   },
   {
+   "text": "ask whose side you are on.",
+   "tr": "на чьей вы стороне."
+  },
+  {
    "text": "assault rifle",
    "tr": "штурмовая винтовка"
+  },
+  {
+   "text": "at the edge of the debris.",
+   "tr": "на краю поля обломков."
   },
   {
    "text": "back",
    "tr": "заднее место"
   },
   {
+   "text": "back. Mostly.\"",
+   "tr": "возвращаются. Обычно»."
+  },
+  {
    "text": "black",
    "tr": "чёрный"
+  },
+  {
+   "text": "bulkhead. Someone hangs a flag",
+   "tr": "переборке. Кто-то вешает флаг"
+  },
+  {
+   "text": "came from. What you did. What",
+   "tr": "«Откуда вы. Что делали."
   },
   {
    "text": "cargo",
@@ -12174,8 +13346,16 @@
    "tr": "чат: T или ENTER"
   },
   {
+   "text": "choose. Shorter is fine.",
+   "tr": "выбор. Можно короче."
+  },
+  {
    "text": "commander",
    "tr": "командир"
+  },
+  {
+   "text": "counted, watched and held.",
+   "tr": "учесть, стеречь и удержать."
   },
   {
    "text": "double speed",
@@ -12198,12 +13378,28 @@
    "tr": "элит спецназа с плазменной винтовкой"
   },
   {
+   "text": "end of the platform.",
+   "tr": "конца платформы."
+  },
+  {
    "text": "energy sword",
    "tr": "энергетический меч"
   },
   {
    "text": "fewer",
    "tr": "меньше"
+  },
+  {
+   "text": "finished being asked.",
+   "tr": "чем его успевают задать."
+  },
+  {
+   "text": "fire. Same dark. Worse pay.\"",
+   "tr": "огнём. Та же тьма. Платят хуже»."
+  },
+  {
+   "text": "frame reads DO NOT. Someone",
+   "tr": "НЕ ОТКРЫВАТЬ. Кто-то"
   },
   {
    "text": "fuel rod",
@@ -12226,12 +13422,52 @@
    "tr": "место стрелка"
   },
   {
+   "text": "hands, a dent in the helmet.",
+   "tr": "такелажника, вмятина на шлеме."
+  },
+  {
+   "text": "has added: WE MEAN IT.",
+   "tr": "дописал: МЫ СЕРЬЁЗНО."
+  },
+  {
+   "text": "held something worth holding.",
+   "tr": "то, что стоит держать."
+  },
+  {
    "text": "hunter",
    "tr": "охотник"
   },
   {
+   "text": "in it. It sends volunteers.\"",
+   "tr": "Оно шлёт добровольцев»."
+  },
+  {
+   "text": "in one. That one is enough.",
+   "tr": "в одном. Одного достаточно."
+  },
+  {
+   "text": "in the fighting.",
+   "tr": "в бою."
+  },
+  {
+   "text": "in the last year of the war",
+   "tr": "в последний год войны,"
+  },
+  {
+   "text": "in three places and sealed",
+   "tr": "в трёх местах и загерметизирован"
+  },
+  {
    "text": "infection form",
    "tr": "инфекционная тварь"
+  },
+  {
+   "text": "it cost. Same as the rest of",
+   "tr": "Чего это стоило. Как у всех"
+  },
+  {
+   "text": "it. They say so quietly.",
+   "tr": "в это. И говорит об этом тихо."
   },
   {
    "text": "jackal",
@@ -12258,6 +13494,18 @@
    "tr": "спасательная капсула"
   },
   {
+   "text": "lights work. All the doors do.",
+   "tr": "работает. Все двери — тоже."
+  },
+  {
+   "text": "look at her hands. \"Riggers",
+   "tr": "на её руки. — Такелажники"
+  },
+  {
+   "text": "ma'am",
+   "tr": "мэм"
+  },
+  {
    "text": "major elite",
    "tr": "элит-майор"
   },
@@ -12274,6 +13522,14 @@
    "tr": "элит-рядовой"
   },
   {
+   "text": "missing in action.",
+   "tr": "пропавшим без вести."
+  },
+  {
+   "text": "mission, and so is the training",
+   "tr": "миссией, как и обучение,"
+  },
+  {
    "text": "more",
    "tr": "больше"
   },
@@ -12286,8 +13542,24 @@
    "tr": "игольник"
   },
   {
+   "text": "net, to the empty platform.",
+   "tr": "на пустую платформу."
+  },
+  {
    "text": "none",
    "tr": "нет"
+  },
+  {
+   "text": "of the debris, dead since the war.",
+   "tr": "поля обломков, мёртвая с войны."
+  },
+  {
+   "text": "of the platform. Half the",
+   "tr": "платформы. Половина ламп"
+  },
+  {
+   "text": "one question: will you go on?",
+   "tr": "один вопрос: вы пойдёте дальше?"
   },
   {
    "text": "open door",
@@ -12306,8 +13578,24 @@
    "tr": "открыть дверь ангара шаттлов"
   },
   {
+   "text": "or lost. The rule here is plain:",
+   "tr": "или потеряны. Правило простое:"
+  },
+  {
+   "text": "other's trade. That is the plan.",
+   "tr": "ремеслу другого. Таков план."
+  },
+  {
    "text": "pick up",
    "tr": "подобрать"
+  },
+  {
+   "text": "pilot. We are getting married",
+   "tr": "буксира. Мы поженимся, когда"
+  },
+  {
+   "text": "pilots. People who already know",
+   "tr": "медиков, такелажников, пилотов."
   },
   {
    "text": "pistol",
@@ -12346,12 +13634,32 @@
    "tr": "ракетомёт"
   },
   {
+   "text": "salvage crews come for the",
+   "tr": "За обломками приходят сборщики"
+  },
+  {
+   "text": "say what was in it. \"Where you",
+   "tr": "Что в нём, она не говорит."
+  },
+  {
+   "text": "says, every time. \"Pelican",
+   "tr": "говорит капрал. — Пеликан"
+  },
+  {
    "text": "sentinel",
    "tr": "страж"
   },
   {
+   "text": "she says, when she sees you",
+   "tr": "говорит она, заметив ваш взгляд"
+  },
+  {
    "text": "shielded sentinel",
    "tr": "страж со щитом"
+  },
+  {
+   "text": "ships,\" she says. \"Ships come",
+   "tr": "кораблей, — говорит она. — Корабли"
   },
   {
    "text": "shotgun",
@@ -12366,6 +13674,14 @@
    "tr": "боковое место"
   },
   {
+   "text": "sir",
+   "tr": "сэр"
+  },
+  {
+   "text": "song, under her breath.",
+   "tr": "морскую песню, себе под нос."
+  },
+  {
    "text": "start",
    "tr": "START"
   },
@@ -12378,8 +13694,32 @@
    "tr": "элит-невидимка с плазменной винтовкой"
   },
   {
+   "text": "still circles the gas giant",
+   "tr": "всё ещё кружат у газового гиганта"
+  },
+  {
+   "text": "survived too. Sentinels, silver",
+   "tr": "Стражи, серебристые и терпеливые,"
+  },
+  {
    "text": "switch",
    "tr": "переключатель"
+  },
+  {
+   "text": "than anyone will say aloud.",
+   "tr": "чем кто-либо скажет вслух."
+  },
+  {
+   "text": "than humanity, and cost more",
+   "tr": "человечества, и стоила больше,"
+  },
+  {
+   "text": "that goes with each new suit.",
+   "tr": "что идёт с каждой новой бронёй."
+  },
+  {
+   "text": "that is longer for every suit.",
+   "tr": "длиннее для каждой новой брони."
   },
   {
    "text": "the",
@@ -12388,6 +13728,18 @@
   {
    "text": "the D-pad",
    "tr": "крестовина"
+  },
+  {
+   "text": "the Flood touches. They do not",
+   "tr": "Потоп. Они не спрашивают,"
+  },
+  {
+   "text": "the dark, and the dark blink.",
+   "tr": "ушёл во тьму, и тьма моргнула."
+  },
+  {
+   "text": "the difference.",
+   "tr": "разницу."
   },
   {
    "text": "the face buttons",
@@ -12418,6 +13770,30 @@
    "tr": "стик"
   },
   {
+   "text": "the woman who built the first",
+   "tr": "у себя женщину, создавшую первых"
+  },
+  {
+   "text": "they were worth the trouble.",
+   "tr": "что они стоили хлопот."
+  },
+  {
+   "text": "thing she hates most. You",
+   "tr": "ненавидит больше всего. Вы"
+  },
+  {
+   "text": "to a place with three holes",
+   "tr": "туда, где три дыры в корпусе."
+  },
+  {
+   "text": "to see how it sounds on the net.",
+   "tr": "проверить, как он звучит в эфире."
+  },
+  {
+   "text": "to space. A stencil on the",
+   "tr": "в космос. Трафарет на раме:"
+  },
+  {
    "text": "unarmed",
    "tr": "без оружия"
   },
@@ -12426,16 +13802,64 @@
    "tr": "тварь без оружия"
   },
   {
+   "text": "up to four characters, yours to",
+   "tr": "до четырёх символов, на ваш"
+  },
+  {
    "text": "update less often",
    "tr": "обновляется реже"
+  },
+  {
+   "text": "us, then. Good.\"",
+   "tr": "нас, значит. Хорошо»."
   },
   {
    "text": "v%*[0-9.] Build %7s",
    "tr": "v%*[0-9.] Build %7s"
   },
   {
+   "text": "wanted riggers who weld under",
+   "tr": "понадобились те, кто варит под"
+  },
+  {
+   "text": "watches, and calls for help",
+   "tr": "наблюдает и зовёт на помощь,"
+  },
+  {
+   "text": "weld in the dark. Then the war",
+   "tr": "варят в темноте. Потом войне"
+  },
+  {
+   "text": "what the job costs.",
+   "tr": "Тех, кто уже знает цену работе."
+  },
+  {
+   "text": "when there is something to call.",
+   "tr": "когда есть повод позвать."
+  },
+  {
+   "text": "when this is over.\" She says",
+   "tr": "всё закончится». «Когда» она"
+  },
+  {
+   "text": "where the lights come back on.",
+   "tr": "там, где снова зажёгся свет."
+  },
+  {
    "text": "white",
    "tr": "белый"
+  },
+  {
+   "text": "who volunteered, and a course",
+   "tr": "добровольцы и курс, который"
+  },
+  {
+   "text": "would not fit.\"",
+   "tr": "бы не пролез»."
+  },
+  {
+   "text": "wreck. Flood comes for us.",
+   "tr": "Ковенанта. За нами — Потоп."
   },
   {
    "text": "you and %u bot: ",
@@ -12444,6 +13868,14 @@
   {
    "text": "you and %u bots: ",
    "tr": "вы и %u бота: "
+  },
+  {
+   "text": "| the net's updated.\" | you get picked on.\" | \"I'm going to keep my eyes",
+   "tr": "| эфир обновлён». | если вас задразнят». | «Я буду за вами"
+  },
+  {
+   "text": "| | | on you... LOSR.\"",
+   "tr": "| | | присматривать... LOSR»."
   }
  ]
 }
