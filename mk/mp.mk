@@ -148,6 +148,8 @@ $(MP_ALLOC_WRAP_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/mp/alloc_tag.o: $(MP_ALLOC_WRAP_STAMP)
 $(DIRECTORY_SERIAL_OBJS): $(MP_SERIAL_STAMP)
+# the crossplay objects and xp_route_kos.o get -DSERIAL_VERBOSE in their own rules: without the stamp a TESTER build after a PARITYTEST one in the same tree kept their verbose copies (+1,064 B text)
+$(filter build/mp/crossplay_%.o build/mp/xp_route_kos.o,$(MP_ONLY_OBJS)): $(MP_SERIAL_STAMP)
 # F15.exec PARITYTEST switch (src/exec_hop.c): a PARITYTEST MP image takes the way back's prompt path on a single image too
 build/mp/exec_hop.o: $(MP_SERIAL_STAMP)
 build/mp/exec_hop.o: EXTRA_CFLAGS += -DMP_EXEC_FORCE_SWAP=$(MP_SERIAL_VERBOSE)
@@ -203,10 +205,11 @@ endif
 
 # Switching the explicit image option invalidates objects with conditional menu
 # layout/linkage; never reuse an OFF object's definitions in an ON image.
+# DIRECTORY_CONSOLE_SETUP too: it moves menu.h's MP_HUB_* rows and campaign.c's probe (a mixed tree linked an ELF with half its objects built without it).
 MP_OPENCE_STAMP = build/mp/opence_stamp.txt
 $(MP_OPENCE_STAMP): FORCE
 	@mkdir -p build/mp
-	@echo "$(MP_OPENCE) $(MP_OPENCE_WORLD_PROBE) $(MP_CHUPATHINGY)" > $@.tmp
+	@echo "$(MP_OPENCE) $(MP_OPENCE_WORLD_PROBE) $(MP_CHUPATHINGY) $(DIRECTORY_CONSOLE_SETUP)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 $(MP_OBJS) $(MP_ONLY_OBJS): $(MP_OPENCE_STAMP)
 
