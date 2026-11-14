@@ -4,6 +4,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -28,8 +29,33 @@ class Host(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stdout)
         self.assertIn("firefight_chat_test: ok", out.stdout)
 
+    def test_the_language(self):   # F2: a bot line in the player's language before the OUTPOST swaps; PT sir word; Chief by the English line; letters kept
+        sys.path.insert(0, str(ROOT / "tools"))
+        import lang_strings as ls
+        pairs = [("Following, sir!", "Seguindo, senhor!"), ("Hi, sir!", "Senhor, oi!"), ("Chief's down. Cover!", "O Chief caiu. Cobre!"),
+                 ("I trained with the Chief.", "Treinei com o Chief."), ("Health's low, Chief!", "Saúde baixa, Chief!")]
+        rows = [{"text": en, "files": [], "blob": "F"} for en, _ in pairs]
+        with tempfile.TemporaryDirectory() as t:
+            table, exe = Path(t) / "pt_ff.lang", Path(t) / "t.exe"
+            table.write_bytes(ls.bake(rows, {"lang": "pt-br", "strings": [{"text": en, "tr": tr} for en, tr in pairs]}, blob="F"))
+            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                            str(ROOT / "tests/firefight_chat_lang_test.c"), str(ROOT / "src/menu_widgets.c"), str(ROOT / "src/font.c"), str(ROOT / "src/controls.c"),
+                            "-o", str(exe), "-lm"], check=True)
+            out = subprocess.run([str(exe), str(table)], capture_output=True, text=True)
+        self.assertEqual(out.returncode, 0, out.stdout)
+        self.assertIn("firefight_chat_lang_test: ok", out.stdout)
+
 
 class Pins(unittest.TestCase):
+    def test_codex_looks_up_the_field_then_wraps(self):   # F2: a codex field is one key; its wrapped lines are pieces (raw), a field title its own key
+        menu = read("src/menu_draw.c")
+        wrap = menu[menu.index("static int codex_wrap("):]
+        wrap = wrap[:wrap.index("\n}\n")]
+        self.assertIn("const char *at = LT(text);\n    lang_raw++;", wrap)
+        self.assertIn("lang_raw--;\n    return count;", wrap)
+        self.assertIn("if (!l->kind) lang_raw++;", menu)
+        self.assertEqual(menu.count("codex_draw_line(s, "), 3)
+
     def test_no_heap_no_io_no_texture(self):
         header = re.sub(r"/\*.*?\*/", "", read("src/firefight_chat.h"), flags=re.S)
         for word in ("malloc", "fopen", "pvr_", "texture", "bitmap", "printf(\"", "socket", "http"):

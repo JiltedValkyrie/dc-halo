@@ -94,15 +94,42 @@ static inline uint32_t ffc_who_argb(int who) {
 }
 
 /* ---- the log ---- */
-/* Copies printable ASCII only, at most FFC_TEXT_MAX characters, always NUL terminated. */
+/* Copies printable text only (ASCII 0x20-0x7E and 0xA0-0xFF: a translation's letters, Latin-1 or CP1251; never a control byte), at most FFC_TEXT_MAX
+ * characters, always NUL terminated. */
 static inline void ffc_copy_clean(char *out, size_t cap, const char *in) {
     size_t n = 0;
     if (cap == 0) return;
     for (; in && *in && n + 1 < cap && n < FFC_TEXT_MAX; in++) {
         const unsigned char ch = (unsigned char)*in;
-        if (ch >= 0x20 && ch < 0x7f) out[n++] = (char)ch;
+        if ((ch >= 0x20 && ch < 0x7f) || ch >= 0xa0) out[n++] = (char)ch;
     }
     out[n] = 0;
+}
+/* F2: lower case in the language's code page: A-Z, Latin-1 0xC0-0xDE but the sign 0xD7; CP1251 0xC0-0xDF and 0xA8. English: A-Z as before. */
+static inline char ffc_lower(char ch) {
+    const unsigned u = (unsigned char)ch;
+    const int ru = lang_get() == LANG_RU;
+    if (u >= 'A' && u <= 'Z') return (char)(u + 32);
+    if (u >= 0xC0 && u <= (ru ? 0xDFu : 0xDEu) && (ru || u != 0xD7)) return (char)(u + 32);
+    if (ru && u == 0xA8) return (char)0xB8;
+    return ch;
+}
+/* F2: a word letter for the swaps (ASCII, and a code page's letters 0xC0-0xFF); lower case for a compare (ASCII; the words below are ASCII). */
+static inline int ffc_letter(char ch) { const unsigned u = (unsigned char)ch; return (u >= 'a' && u <= 'z') || (u >= 'A' && u <= 'Z') || u >= 0xc0; }
+/* the English line names the legend ("the Chief", "Master Chief"): its translation's Chief words are the legend too */
+static inline int ffc_legend(const char *en) {
+    char prev[8] = { 0 };
+    for (size_t i = 0; en[i]; ) {
+        if (!ffc_letter(en[i])) { i++; continue; }
+        size_t j = i;
+        char word[8] = { 0 };
+        while (ffc_letter(en[j])) { if (j - i < sizeof(word) - 1) word[j - i] = (char)(en[j] >= 'A' && en[j] <= 'Z' ? en[j] + 32 : en[j]); j++; }
+        if (j - i >= sizeof(word)) word[0] = 0;
+        if (!strcmp(word, "chief") && (!strcmp(prev, "the") || !strcmp(prev, "master"))) return 1;
+        memcpy(prev, word, sizeof(prev));
+        i = j;
+    }
+    return 0;
 }
 /* OUTPOST: who the player is. tag: 4 characters A-Z / 0-9 (anything else is dropped, upper case), "" or NULL: back to FIREFIGHT (nothing is swapped). */
 static inline void ffc_set_player(ffc_t *c, const char *tag, int female) {
@@ -117,24 +144,33 @@ static inline void ffc_set_player(ffc_t *c, const char *tag, int female) {
 }
 /* The bots' lines say "Chief" to the player and "sir": in OUTPOST the player is a new Spartan, so "Chief" (and "Chief's") becomes the TAG and "sir" follows the player's gender
  * ("ma'am"), the case of the first letter kept. Whole words only; "the Chief" and "Master Chief" are left alone (the legend, which OUTPOST's lines mention). One line is about the real Chief, not the player (Quill's "Chief's biggest fan": she is a fan of the legend, which is
- * canon-safe), and stays as written; the swap cannot tell the two uses apart, so that line is the one exception. */
-static inline void ffc_subst(const ffc_t *c, const char *in, char *out, size_t cap) {
+ * canon-safe), and stays as written; the swap cannot tell the two uses apart, so that line is the one exception.
+ * F2: in = the line in the player's language, en = its English (in itself in English). A translation's article is no clue (PT "O Chief caiu" is the player):
+ * its Chief words are the player unless the English line names the legend; its "sir" word is the language's (ffc_sir_words). */
+static inline void ffc_subst_tr(const ffc_t *c, const char *en, const char *in, char *out, size_t cap) {
     size_t n = 0;
     char prev[8] = { 0 };   /* the word before: "the Chief" and "Master Chief" are the legend, not the player (OUTPOST's lines, src/outpost_chat.h) */
     if (!cap) return;
-    if ((!c->tag[0] && !c->spartan) || !strcmp(in, "Quill! Chief's biggest fan.")) { snprintf(out, cap, "%s", in); return; }
+    if ((!c->tag[0] && !c->spartan) || !strcmp(en, "Quill! Chief's biggest fan.")) { snprintf(out, cap, "%s", in); return; }
+    /* "sir" in each language and its word for a woman (the first letter's case kept); a language with no row swaps nothing (RU: Gouache's word) */
+    /* LANG DEV BEGIN: words matched in a line, not drawn: no table rows */
+    static const struct { uint8_t lang; char sir[7], maam[8]; } ffc_sir_words[] = { { LANG_EN, "sir", "ma'am" }, { LANG_PT_BR, "senhor", "senhora" } };
+    /* LANG DEV END */
+    const int tr = in != en, legend = tr && ffc_legend(en), lang = lang_get();
+    const char *sir = NULL, *maam = NULL;
+    for (size_t w = 0; w < sizeof(ffc_sir_words) / sizeof(ffc_sir_words[0]); w++)
+        if (ffc_sir_words[w].lang == (tr ? lang : LANG_EN)) { sir = ffc_sir_words[w].sir; maam = ffc_sir_words[w].maam; }
     for (size_t i = 0; in[i] && n + 1 < cap; ) {
-        const int letter = (in[i] >= 'a' && in[i] <= 'z') || (in[i] >= 'A' && in[i] <= 'Z');
-        if (!letter) { out[n++] = in[i++]; continue; }
+        if (!ffc_letter(in[i])) { out[n++] = in[i++]; continue; }
         size_t j = i;
-        while ((in[j] >= 'a' && in[j] <= 'z') || (in[j] >= 'A' && in[j] <= 'Z')) j++;
+        while (ffc_letter(in[j])) j++;
         char word[8] = { 0 };
         const size_t wl = j - i;
         if (wl < sizeof(word)) for (size_t k = 0; k < wl; k++) word[k] = (char)(in[i + k] >= 'A' && in[i + k] <= 'Z' ? in[i + k] + 32 : in[i + k]);
         const char *swap = NULL;
         char buf[8];
-        if (!strcmp(word, "chief") && strcmp(prev, "the") && strcmp(prev, "master")) swap = c->tag[0] ? c->tag : "Spartan";
-        else if (c->female && !strcmp(word, "sir")) { snprintf(buf, sizeof(buf), "%s", in[i] >= 'A' && in[i] <= 'Z' ? "Ma'am" : "ma'am"); swap = buf; }
+        if (!strcmp(word, "chief") && (tr ? !legend : strcmp(prev, "the") && strcmp(prev, "master"))) swap = c->tag[0] ? c->tag : "Spartan";
+        else if (c->female && sir && !strcmp(word, sir)) { snprintf(buf, sizeof(buf), "%s", maam); if (in[i] >= 'A' && in[i] <= 'Z') buf[0] = (char)(buf[0] - 32); swap = buf; }
         if (swap) { for (size_t k = 0; swap[k] && n + 1 < cap; k++) out[n++] = swap[k]; }
         else for (size_t k = i; k < j && n + 1 < cap; k++) out[n++] = in[k];
         memcpy(prev, word, sizeof(prev));
@@ -142,10 +178,11 @@ static inline void ffc_subst(const ffc_t *c, const char *in, char *out, size_t c
     }
     out[n] = 0;
 }
+static inline void ffc_subst(const ffc_t *c, const char *in, char *out, size_t cap) { ffc_subst_tr(c, in, in, out, cap); }
 static inline void ffc_push(ffc_t *c, int who, const char *text) {
     ffc_line_t *l = &c->log[c->log_head];
     char swapped[2 * FFC_TEXT_MAX + 8];
-    if (who >= 1 && text) { ffc_subst(c, text, swapped, sizeof(swapped)); text = swapped; }
+    if (who >= 1 && text) { ffc_subst_tr(c, text, LB(text), swapped, sizeof(swapped)); text = swapped; }   /* F2: the bot's line in the player's language, then the swaps */
     l->who = (uint8_t)who;
     l->age = 0.0f;
     ffc_copy_clean(l->text, sizeof(l->text), text);
@@ -607,8 +644,8 @@ static inline int ffc_wheel_update(ffc_t *c, int hold, float x, float y, int lef
     if (!w) return FFC_WHEEL_CANCELLED;
     const int rule = ffc_rule_of_intent(w->intent);
     char echo[24];
-    snprintf(echo, sizeof(echo), "%s", w->label);   /* the player's line is the wedge's words in sentence case */
-    for (size_t i = 1; echo[i]; i++) if (echo[i] >= 'A' && echo[i] <= 'Z') echo[i] = (char)(echo[i] + 32);
+    snprintf(echo, sizeof(echo), "%s", LB(w->label));   /* the player's line is the wedge's words in sentence case (F2: in the player's language) */
+    for (size_t i = 1; echo[i]; i++) echo[i] = ffc_lower(echo[i]);
     if (c->wheel_target) {
         char to[32];
         snprintf(to, sizeof(to), "%s, %s", ffc_who_name(c->wheel_target), echo);

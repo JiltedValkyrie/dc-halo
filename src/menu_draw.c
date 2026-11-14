@@ -2976,8 +2976,10 @@ static void page_op_import(page_t *p, const menu_t *m) {
 #define CODEX_LINES_MAX 120
 typedef struct { const char *text; int length; uint8_t kind; } codex_line_t;   /* kind 0 body, 1 field title */
 
+/* F2: the whole text in the language first (a field is one key), its lines are pieces of it (lang_raw: no lookup of a probe; codex_draw_body draws them raw) */
 static int codex_wrap(const mw_sink_t *s, const char *text, int width, codex_line_t *lines, int count, int cap) {
-    const char *at = text;
+    const char *at = LT(text);
+    lang_raw++;
     while (*at && count < cap) {
         while (*at == ' ') at++;
         const char *start = at, *best = at;
@@ -2999,7 +3001,18 @@ static int codex_wrap(const mw_sink_t *s, const char *text, int width, codex_lin
         lines[count++] = (codex_line_t){ start, best_len, 0 };
         at = best;
     }
+    lang_raw--;
     return count;
+}
+/* a wrapped line: a body line is a piece of a looked-up text (raw), a field title a key of its own */
+static void codex_draw_line(const mw_sink_t *s, int x, int y, const codex_line_t *l, uint32_t argb) {
+    char buf[96];
+    const int n = l->length < (int)sizeof(buf) - 1 ? l->length : (int)sizeof(buf) - 1;
+    memcpy(buf, l->text, (size_t)n);
+    buf[n] = 0;
+    if (!l->kind) lang_raw++;
+    s->text(s->user, MW_FONT_SMALL, x, y, buf, argb, 100);
+    if (!l->kind) lang_raw--;
 }
 
 /* CODEX (OUTPOST, a Halo: DCE DEPARTURE): the 21 people as a list (a locked one is a silhouette), the selected one's card scrolls: name, age, then the eight fields of outpost_codex.h ocx_card (rank and role ... namesake). A talks. */
@@ -3098,11 +3111,7 @@ static void page_op_codex(page_t *p, const menu_t *m) {
     int scroll = m->cdx_scroll < 0 ? 0 : m->cdx_scroll > menu_codex_max_scroll ? menu_codex_max_scroll : m->cdx_scroll;
     for (int i = 0; i < visible && scroll + i < count; i++) {
         const codex_line_t *l = &lines[scroll + i];
-        char buf[96];
-        const int n = l->length < (int)sizeof(buf) - 1 ? l->length : (int)sizeof(buf) - 1;
-        memcpy(buf, l->text, (size_t)n);
-        buf[n] = 0;
-        s->text(s->user, MW_FONT_SMALL, x + (l->kind ? 0 : 8), first_y + i * pitch, buf, l->kind ? MW_MUTE : MW_WHITE, 100);
+        codex_draw_line(s, x + (l->kind ? 0 : 8), first_y + i * pitch, l, l->kind ? MW_MUTE : MW_WHITE);
     }
     if (count > visible) {
         mw_scrollbar_t bar;
@@ -3154,13 +3163,7 @@ static void page_op_talk(page_t *p, const menu_t *m) {
     }
     const int pitch = RD_PITCH(), first_y = top + 58, last_y = RD_BOTTOM(), visible = (last_y - first_y) / pitch + 1;
     const int from = nl > visible ? nl - visible : 0;   /* the newest at the bottom */
-    for (int i = from; i < nl; i++) {
-        char buf[96];
-        const int n = lines[i].length < (int)sizeof(buf) - 1 ? lines[i].length : (int)sizeof(buf) - 1;
-        memcpy(buf, lines[i].text, (size_t)n);
-        buf[n] = 0;
-        s->text(s->user, MW_FONT_SMALL, x, first_y + (i - from) * pitch, buf, MW_WHITE, 100);
-    }
+    for (int i = from; i < nl; i++) codex_draw_line(s, x, first_y + (i - from) * pitch, &lines[i], MW_WHITE);
     static const mw_hint_t hints[2] = { { MW_BTN_A, "ASK" }, { MW_BTN_B, "BACK" } };
     footer(p, hints, 2, NULL, 0);
 }
@@ -4242,11 +4245,7 @@ static void page_ff_codex(page_t *p, const menu_t *m) {
     int scroll = m->ff_codex_scroll < 0 ? 0 : m->ff_codex_scroll > menu_codex_max_scroll ? menu_codex_max_scroll : m->ff_codex_scroll;
     for (int i = 0; i < visible && scroll + i < count; i++) {
         const codex_line_t *l = &lines[scroll + i];
-        char buf[96];
-        const int n = l->length < (int)sizeof(buf) - 1 ? l->length : (int)sizeof(buf) - 1;
-        memcpy(buf, l->text, (size_t)n);
-        buf[n] = 0;
-        s->text(s->user, MW_FONT_SMALL, x + (l->kind ? 0 : 8), first_y + i * pitch, buf, l->kind ? MW_MUTE : MW_WHITE, 100);
+        codex_draw_line(s, x + (l->kind ? 0 : 8), first_y + i * pitch, l, l->kind ? MW_MUTE : MW_WHITE);
     }
     if (count > visible) {
         mw_scrollbar_t bar;
