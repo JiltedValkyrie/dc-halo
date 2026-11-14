@@ -8,6 +8,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include "outpost_save.h"
+#include "lang.h"
 #include "outpost_chain.h"
 #include "outpost_story.h"   /* OST_DOC_* */
 
@@ -57,7 +58,7 @@ static inline unsigned od_new(const ops_t *o) {
 /* "OPENING", "MESS HALL / COVENANT", "THE LONG WATCH" */
 static inline void od_title(unsigned id, char *out, size_t cap) {
     if (id == 0) snprintf(out, cap, "OPENING");
-    else if (id <= OPC_CONTRACTS) snprintf(out, cap, "%u %s", id, opc_contracts[id - 1u].place);
+    else if (id <= OPC_CONTRACTS) snprintf(out, cap, "%u %s", id, LB(opc_contracts[id - 1u].place));
     else if (id == OD_TIE_IN) snprintf(out, cap, "THE CONTRACTS");
     else if (id == OD_ENDING) snprintf(out, cap, "THE LONG WATCH");
     else if (id == OD_BRIDGE) snprintf(out, cap, "THE DEEPER DEBRIS");

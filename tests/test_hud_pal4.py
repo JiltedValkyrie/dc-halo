@@ -141,7 +141,9 @@ class HudPal4Tests(unittest.TestCase):
         draw = piece("static void text_draw(int small,")
         line = "    pal_sync();   /* one register read; the 16 entries only after a format change */\n"
         self.assertEqual(draw.count(line), 1)
-        self.assertEqual(hashlib.sha256(draw.replace(line, "").encode()).hexdigest(), TEXT_DRAW_F8680A27)
+        lh = "    text=LH(text);   /* D2: the level's language (English: the hook is NULL, the text itself) */\n"   # D2: the level's language, English the text itself
+        self.assertEqual(draw.count(lh), 1)
+        self.assertEqual(hashlib.sha256(draw.replace(line, "").replace(lh, "").encode()).hexdigest(), TEXT_DRAW_F8680A27)
         for define in ("#define CELL_W 16", "#define CELL_H 20", "#define CELL_PAD 1", "#define ATLAS_W 256", "#define ATLAS_H 128", "#define SIZE_BOOST 1.5f"):
             self.assertIn(define, HUD)   # the cells the UVs and the quads come from
 

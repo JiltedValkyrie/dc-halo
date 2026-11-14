@@ -1,16 +1,22 @@
 """The player-visible text by language (F-LANG-TABLE, src/lang.h, design D: the English literals stay at their sites, the menu sinks translate).
 
-src/lang_en.json is the English list a translator works from: {"strings": [{"text", "files", "ctx"?, "fmt"?, "level"?}]}. "text" is the English (the key),
-"files" where it is a literal, "ctx" a context key for one English text with two meanings (the site reads lang_trc(ctx, text)), "fmt" a composed text's
-format (the site reads LT(...)), "level" drawn in a level too (the part a level keeps).
+src/lang_en.json is the English list a translator works from: {"strings": [{"text", "files", "ctx"?, "fmt"?, "level"?, "blob"?}]}. "text" is the English (the
+key), "files" where it is a literal, "ctx" a context key for one English text with two meanings (the site reads lang_trc(ctx, text)), "fmt" a composed text's
+format (the site reads LT(...)), "level" drawn in a level too (the part a level keeps), "blob" the tables it goes in (D2, Lead 2026-11-13; absent: "M"):
+M the menu and pause pages (lang_<code>.bin, only while a page is up), H the level's HUD, prompts, controls and map names (lang_<code>_hud.bin, with the
+level), F FIREFIGHT (lang_<code>_ff.bin) and O OUTPOST (lang_<code>_op.bin), only in that mode. A translator does M and H first, F and O last. The
+map's tag text (T, one table per map) is not in this list: the localisation step reads it from the tags (the HUD's hmt and ustr text), as the subtitles.
 
-  python tools/lang_strings.py extract [--check]   write src/lang_en.json from the literals of FILES (--check: exit 1 when it differs)
+  python tools/lang_strings.py extract [--check]   write src/lang_en.json from the literals of FILES, BLOB_FILES and SITE_FILES (--check: exit 1 when it differs)
+  python tools/lang_strings.py blobs               each blob's keys and English bytes (the cap is per blob)
   python tools/lang_strings.py lt FILE             wrap the format literals of FILE's snprintf calls in LT(); writes only when restore gives the file back
   python tools/lang_strings.py restore FILE        FILE with LT(x) back to x and the lang.h include dropped (stdout): its English view
-  python tools/lang_strings.py bake IN.json OUT [--lang L]    a translation {"lang"?, "strings": [{"text", "ctx"?, "tr"}]} in language L (CODEPAGES; --lang
-                                                 or the file's "lang", default pt-br) -> the table lang_use() reads, its texts in L's code page; refuses a hash
-                                                    collision, a text the English list has not, a format whose % conversions differ
+  python tools/lang_strings.py bake IN.json OUT [--lang L] [--blob B]   a translation {"lang"?, "strings": [{"text", "ctx"?, "tr"}]} in language L (CODEPAGES;
+                                                 --lang or the file's "lang", default pt-br) -> the table of blob B (default M) lang_use_blob() reads, its texts in L's
+                                                 code page; refuses a hash collision, a text the English list has not, a format whose % conversions differ, a blob
+                                                 past 65,536 B
 """
+import bisect
 import json
 import re
 import struct
@@ -22,10 +28,34 @@ JSON = ROOT / "src" / "lang_en.json"
 INCLUDE_LINE = '#include "lang.h"'
 FILES = ("src/menu.c", "src/menu_draw.c", "src/menu_widgets.c")   # the files whose text reaches the hooked sinks (menu_draw_page, menu_draw_load_error)
 LEVEL_FILES = ()   # files drawn only in a level (the HUD, level.c's overlays): every row they hold keeps in a level; the pause's rows: LEVEL_TEXTS
+# D2: whole files whose text the level draws (hud.c's text sink and the menu sinks look each one up), and the blobs it goes in. controls.c and map.c are the
+# menu's too (the CONTROLS page, the level list). Not here: outpost_names.h, outpost_callsigns.h (names, never translated), level.c (SITE_FILES).
+BLOB_FILES = {
+    "src/hud_game.c": "H", "src/controls.c": "MH", "src/controls_ui.h": "H", "src/map.c": "MH", "src/musicstream.c": "H", "src/credits_play.c": "H",
+    "src/credits_text.c": "H",
+    "src/outpost_intro_play.c": "O", "src/outpost_intro_text.c": "O", "src/outpost_talk.c": "O",
+}
+BLOB_GLOBS = (("src/firefight*.h", "F"), ("src/ff_*.h", "F"), ("src/outpost_*.h", "O"))
+BLOB_SKIP = ("src/outpost_names.h", "src/outpost_callsigns.h")
+SITE_FILES = ("src/level.c",)   # mixed files (debug rows next to prompts): only LH("...") (H), LB("...") (F and O) and the literals of a line marked /* LANG H */ or /* LANG B */
+LINE_MARK = re.compile(r"/\*\s*LANG ([HB])\s*\*/")
+SITE_CALL = {"LH": "H", "LB": "FO"}
+MARK_BLOB = {"H": "H", "B": "FO"}
+BLOB_ORDER = "MHFO"
+ONLY_CALLS = {"src/credits_text.c": ("H",)}   # the credits: the headers (H("Music")) are text, the names (N(...)) are not
+DEV_BEGIN, DEV_END = "LANG DEV BEGIN", "LANG DEV END"   # a comment pair around dev-image rows (DEBUG, COMPARE, TOOLS, test-image rows): never in a table
+C_WORDS = {"return", "case", "else", "do", "sizeof", "goto"}   # a word a literal may follow that is not a macro
 DEFINE = re.compile(r"(?m)^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)[ \t]+(.*)$")   # an object-like macro (a function-like one has "(" at the name)
 LIT = re.compile(r'"(?:[^"\\\n]|\\.)*"')
 SKIP_CALLS = {"printf", "fprintf", "dbglog", "puts", "perror", "assert", "_Static_assert", "strcmp", "strncmp", "strstr", "strcasecmp", "memcmp",
-              "strchr", "strrchr", "fopen", "open", "fs_open", "getenv", "lang_trc"}   # lang_trc: its own rows (CTX_SITE), with the context
+              "strchr", "strrchr", "fopen", "open", "fs_open", "getenv", "lang_trc", "dbgio_printf", "map_file", "find_tag"}   # lang_trc: its own rows (CTX_SITE)
+NOT_TEXT = re.compile(r"\\|\||^/|%s/|\.(?:bin|pak|dcm|txt|wav|adp)$|^_|^[a-z0-9]+_[a-z0-9_]*$|^[a-z0-9_]+\.[a-z]+$|ABCDEFGHIJ")   # a tag path (levels\a10\...), a
+# chat matcher list (music|songs|...), a disc path or file name, a tag identifier (a50_hangar, _shielded), an alphabet: the code reads them, nobody does
+MARK = r"/\*[ \t]*LANG (?:DEV (?:BEGIN|END)\b[^*]*|[HB][ \t]*)\*/"   # a D2 marker comment (restore drops it)
+MARK_LINE = re.compile(r"(?m)^[ \t]*" + MARK + r"[ \t]*\r?\n")
+MARK_INLINE = re.compile(r"[ \t]*" + MARK)
+_LL, _ARG = r'L[HB]\("(?:[^"\\]|\\.)*"\)', r"[\w>.\[\]-]+"
+WHOLE_SITE = re.compile(r"(snprintf\(\s*" + _ARG + r"\s*,\s*sizeof\s*\(?" + _ARG + r"\)?\s*,\s*)\"%s\", ((?:[^,;()?]+\?\s*)?" + _LL + r"(?:\s*:\s*" + _LL + r")?)(\s*\);)")
 CTX_SITE = re.compile(r'\blang_trc\(\s*("(?:[^"\\\n]|\\.)*")\s*,\s*("(?:[^"\\\n]|\\.)*")\s*\)')   # lang_trc("ctx", "text"): one English text, two meanings
 # The single-byte code page of each language's texts (the font's glyph row per byte; H3 maps the Cyrillic of CP1251). Not UTF-8: a Russian table is
 # 68,930 B in UTF-8, past the 65,536 B blob, and 39,023 B in CP1251. English keys stay Latin-1 (the C literals' bytes).
@@ -136,12 +166,40 @@ def enclosing_call(code, pos):
             depth += 1
         elif ch == "(":
             if depth == 0:
-                m = re.search(r"([A-Za-z_]\w*)\s*$", code[:i])
-                return m.group(1) if m else ""
+                j = i
+                while j > 0 and code[j - 1] in " \t\n":
+                    j -= 1
+                k = j
+                while k > 0 and (code[k - 1].isalnum() or code[k - 1] == "_"):
+                    k -= 1
+                name = code[k:j]
+                return name if name and not name[0].isdigit() else ""
             depth -= 1
         elif ch in ";{}" and depth == 0:
             return ""
     return ""
+
+
+def text_macros(text):
+    """{NAME: text} of the #define NAME "..." ["..."] of a source (literals only)."""
+    out = {}
+    for d in DEFINE.finditer(text):
+        body = re.sub(r"/\*.*?\*/|//.*", "", d.group(2)).strip()
+        pieces = LIT.findall(body)
+        if pieces and not LIT.sub("", body).strip():
+            out[d.group(1)] = "".join(text_of(c) for c in pieces)
+    return out
+
+
+_HEADER_MACROS = {}
+
+
+def header_macros():
+    """The text macros of every src/*.h: a file's run may end in a header's macro ("John" MW_HARD_SPACE_S "Brooks.")."""
+    if not _HEADER_MACROS:
+        for h in sorted((ROOT / "src").glob("*.h")):
+            _HEADER_MACROS.update(text_macros(h.read_text(encoding="utf-8", errors="replace")))
+    return _HEADER_MACROS
 
 
 def literals(text):
@@ -149,7 +207,7 @@ def literals(text):
     outside comments and preprocessor lines and not an argument of a printf-family, assert, compare or file call."""
     m = mask(text)
     code = "".join(ch if k == "c" or ch == "\n" else ("\x01" if k == "s" else " ") for ch, k in zip(text, m))
-    out, macros = [], {}
+    out, macros = [], dict(header_macros())
     for d in DEFINE.finditer(text):   # #define NAME "..." ["..."] (a list of literals: each one; only literals: NAME joins a run below)
         body, at, pieces, pure = d.group(2), 0, [], True
         while at < len(body):
@@ -172,9 +230,23 @@ def literals(text):
             macros[d.group(1)] = "".join(text_of(c) for _, _, c in pieces)
     for lit in LIT.finditer(text):
         a = lit.start()
-        if m[a] != "s" or (a and m[a - 1] == "s"):
+        k = a - 1
+        while k >= 0 and text[k] in " \t\n" and m[k] == "c":
+            k -= 1
+        if m[a] != "s" or (k >= 0 and m[k] == "s"):   # a later piece of "Madrigal D\xe9" "but": the run above has it
             continue
         b, t = lit.end(), text_of(lit.group())
+        i = k + 1
+        while i > 0 and (text[i - 1].isalnum() or text[i - 1] == "_") and m[i - 1] == "c":
+            i -= 1
+        before = text[i:k + 1]
+        if before and not before[0].isdigit() and before not in C_WORDS:   # NAME "piece": a macro's run (FF_FL_HUM " needler": a tag path)
+            q = i - 1
+            while q >= 0 and text[q] in " \t\n" and m[q] == "c":
+                q -= 1
+            if before not in macros or (q >= 0 and m[q] == "s"):   # a tag path's piece, or the run of the literal before the macro has it
+                continue
+            a, t = i, macros[before] + t
         while True:
             j = b
             while j < len(text) and text[j] in " \t\n" and m[j] == "c":
@@ -197,17 +269,66 @@ def literals(text):
     return out
 
 
-def extract(files=FILES, old=None):
+def dev_spans(text):
+    """The [begin, end) spans between a LANG DEV BEGIN and its LANG DEV END comment."""
+    spans, at = [], 0
+    while True:
+        a = text.find(DEV_BEGIN, at)
+        if a < 0:
+            return spans
+        b = text.find(DEV_END, a)
+        b = len(text) if b < 0 else b
+        spans.append((a, b))
+        at = b + 1
+
+
+def blob_files():
+    """{file: blobs} of every file the list reads: FILES (M), BLOB_FILES, BLOB_GLOBS, SITE_FILES (their sites say the blob)."""
+    out = {f: "M" for f in FILES}
+    for pattern, blob in BLOB_GLOBS:
+        for p in sorted(ROOT.glob(pattern)):
+            f = p.relative_to(ROOT).as_posix()
+            if f not in BLOB_SKIP:
+                out.setdefault(f, blob)
+    out.update(BLOB_FILES)
+    for f in SITE_FILES:
+        out[f] = ""
+    return out
+
+
+def blob_join(a, b):
+    return "".join(sorted(set(a) | set(b), key=BLOB_ORDER.index))
+
+
+def extract(files=None, old=None):
     """The English list from the sources; a row's ctx / level kept from the old list."""
     keep = {(r["text"], r.get("ctx")): r for r in (old or [])}
     rows = {}
-    for f in files:
+    for f, blob in (blob_files() if files is None else {x: "M" for x in files}).items():
         text = (ROOT / f).read_text(encoding="utf-8")
-        for _, _, _, t, call in literals(text):
+        dev = dev_spans(text)
+        line_blob, nl = {}, [i for i, ch in enumerate(text) if ch == "\n"]
+        if f in SITE_FILES:
+            mk = mask(text)
+            for mark in LINE_MARK.finditer(text):
+                if mk[mark.start()] == "m":
+                    line_blob[bisect.bisect_left(nl, mark.start())] = MARK_BLOB[mark.group(1)]
+        for a, _, _, t, call in literals(text):
+            if any(x <= a < y for x, y in dev) or (blob != "M" and NOT_TEXT.search(t)):
+                continue
+            if f in SITE_FILES:
+                site_blob = SITE_CALL.get(call) or line_blob.get(bisect.bisect_left(nl, a))
+                if not site_blob:
+                    continue
+            elif f in ONLY_CALLS and call not in ONLY_CALLS[f]:
+                continue
+            else:
+                site_blob = blob
             r = rows.setdefault(t, {"text": t, "files": []})
             if f not in r["files"]:
                 r["files"].append(f)
-            if (call == "LT" or call in FORMAT_CALLS) and CONV.search(t.replace("%%", "")):   # a format: its translation keeps the conversions
+            r["blob"] = blob_join(r.get("blob", ""), site_blob)
+            if (call in ("LT", "LH", "LB", "LA") or call in FORMAT_CALLS) and CONV.search(t.replace("%%", "")):   # a format: its translation keeps the conversions
                 r["fmt"] = True
         mk = mask(text)
         for site in CTX_SITE.finditer(text):   # lang_trc("ctx", "text"): a row per context, whatever the text's length (a plural "s")
@@ -217,11 +338,15 @@ def extract(files=FILES, old=None):
             r = rows.setdefault((t, ctx), {"text": t, "ctx": ctx, "files": []})
             if f not in r["files"]:
                 r["files"].append(f)
+            r["blob"] = blob_join(r.get("blob", ""), blob or "H")
+    for r in rows.values():   # "M" alone is the default: the menu's rows read as they did
+        if r.get("blob") == "M":
+            del r["blob"]
     for (t, ctx), r in keep.items():   # a context row (lang_trc at its site) or a level mark stays the translator's
         if ctx and (t, ctx) in rows:
-            rows[(t, ctx)] = dict(r, files=rows[(t, ctx)]["files"])
+            rows[(t, ctx)] = dict({k: v for k, v in r.items() if k != "blob"}, files=rows[(t, ctx)]["files"], **({"blob": rows[(t, ctx)]["blob"]} if "blob" in rows[(t, ctx)] else {}))
         elif ctx and t in rows:
-            rows[(t, ctx)] = dict(r, files=rows[t]["files"])
+            rows[(t, ctx)] = dict({k: v for k, v in r.items() if k != "blob"}, files=rows[t]["files"], **({"blob": rows[t]["blob"]} if "blob" in rows[t] else {}))
         elif r.get("level") and t in rows:
             rows[t]["level"] = True
     return sorted(rows.values(), key=lambda r: (r["text"], r.get("ctx") or ""))
@@ -261,9 +386,11 @@ def restore_text(text, keep_include=False):
     if not keep_include:
         text = text.replace(INCLUDE_LINE + "\n", "", 1)
     text = re.sub(r"\blang_snprintf\(", "snprintf(", text)
+    text = MARK_INLINE.sub("", MARK_LINE.sub("", text))
+    text = WHOLE_SITE.sub(lambda m: m.group(1) + m.group(2) + m.group(3), text)   # snprintf(b, n, "%s", LB("TEXT")): the format was the text
     text = CTX_SITE.sub(lambda m: m.group(2), text)   # lang_trc("ctx", "text") -> "text"
     out, i = [], 0
-    for m in re.finditer(r"\bLT\(", text):
+    for m in re.finditer(r"\bL[THBA]\(", text):
         if m.start() < i:
             continue
         depth, j = 1, m.end()
@@ -290,14 +417,18 @@ def source(path):
     if hit and hit[0] == stamp:
         return hit[1]
     raw = path.read_text(encoding="utf-8", errors="replace")
-    text = restore_text(raw) if "LT(" in raw or "lang_snprintf(" in raw else raw
+    text = restore_text(raw) if re.search(r"\bL[THBA]\(|lang_snprintf\(|LANG (?:DEV|[HB] )", raw) else raw
     _SOURCE_CACHE[path] = (stamp, text)
     return text
 
 
-def bake(english, translation, lang=None):
-    """The table src/lang.c lang_use() reads: "DCLT", count, blob size, (hash u32, offset u16, flags u8, pad u8) sorted by hash, the texts in the
-    language's code page (CODEPAGES: `lang`, else the translation's "lang", else pt-br)."""
+def blob_of(row):
+    return row.get("blob", "M")
+
+
+def bake(english, translation, lang=None, blob="M"):
+    """The table src/lang.c lang_use_blob() reads: "DCLT", count, blob size, (hash u32, offset u16, flags u8, pad u8) sorted by hash, the texts in the
+    language's code page (CODEPAGES: `lang`, else the translation's "lang", else pt-br). Only the rows of `blob` (M, H, B; None: every row); none: b"" (no file)."""
     lang = (lang or translation.get("lang") or "pt-br").lower()
     if lang not in CODEPAGES:
         raise ValueError(f"no code page for language {lang!r} (CODEPAGES: {', '.join(CODEPAGES)})")
@@ -309,25 +440,39 @@ def bake(english, translation, lang=None):
         if h in seen:
             raise ValueError(f"hash collision: {seen[h]!r} and {(t, ctx)!r}: give one a ctx")
         seen[h] = (t, ctx)
-    keys, blob = [], bytearray()
+    keys, texts = [], bytearray()
     for r in translation["strings"]:
         k = (r["text"], r.get("ctx"))
         if k not in en:
             raise ValueError(f"not in the English list: {k!r}")
+        if blob and blob not in blob_of(en[k]):
+            continue
         if en[k].get("fmt") and CONV.findall(r["text"]) != CONV.findall(r["tr"]):   # a format only: "100% distance" is text
             raise ValueError(f"{r['text']!r}: the translation's % conversions differ")
-        off = len(blob)
+        off = len(texts)
         try:
-            blob += r["tr"].encode(page) + b"\0"
+            texts += r["tr"].encode(page) + b"\0"
         except UnicodeEncodeError as e:
             raise ValueError(f"{r['text']!r}: {r['tr'][e.start:e.end]!r} is not in {page} ({lang})") from None
         keys.append((fnv1a(k[1], k[0]), off, KEY_LEVEL if en[k].get("level") else 0))
+    if not keys and blob != "M":   # a level table with no row yet: no file (the menu's table is always one: lang_probe offers by it)
+        return b""
     keys.sort()
-    while len(blob) % 4:
-        blob += b"\0"
-    if len(blob) > BLOB_MAX:   # the whole blob, not only a start: the offsets are 16 bits
-        raise ValueError(f"the texts are {len(blob)} B, past the {BLOB_MAX} B a table holds (16 bit offsets)")
-    return struct.pack("<III", MAGIC, len(keys), len(blob)) + b"".join(struct.pack("<IHBB", h, o, f, 0) for h, o, f in keys) + bytes(blob)
+    while len(texts) % 4:
+        texts += b"\0"
+    if len(texts) > BLOB_MAX:   # the whole blob, not only a start: the offsets are 16 bits
+        raise ValueError(f"blob {blob}: the texts are {len(texts)} B, past the {BLOB_MAX} B a table holds (16 bit offsets)")
+    return struct.pack("<III", MAGIC, len(keys), len(texts)) + b"".join(struct.pack("<IHBB", h, o, f, 0) for h, o, f in keys) + bytes(texts)
+
+
+def blob_sizes(rows):
+    """{blob: (keys, English bytes with the NULs)}: what each table holds when every row is translated as long as the English."""
+    out = {}
+    for r in rows:
+        for b in blob_of(r):
+            k, n = out.get(b, (0, 0))
+            out[b] = (k + 1, n + len(r["text"].encode("latin-1")) + 1)
+    return out
 
 
 def main(argv):
@@ -357,11 +502,19 @@ def main(argv):
     if len(argv) == 3 and argv[1] == "restore":
         sys.stdout.buffer.write(restore(argv[2]).encode("utf-8"))
         return 0
-    if len(argv) in (4, 6) and argv[1] == "bake" and (len(argv) == 4 or argv[4] == "--lang"):
-        data = bake(load(), json.loads(Path(argv[2]).read_text(encoding="utf-8")), argv[5] if len(argv) == 6 else None)
+    if len(argv) == 2 and argv[1] == "blobs":
+        for b, (k, n) in sorted(blob_sizes(load()).items(), key=lambda x: BLOB_ORDER.index(x[0])):
+            print(f"{b}: {k} keys, {n} B English of {BLOB_MAX} B")
+        return 0
+    if len(argv) >= 4 and argv[1] == "bake":
+        opts = dict(zip(argv[4::2], argv[5::2]))
+        if len(argv) % 2 or set(opts) - {"--lang", "--blob"}:
+            print(__doc__)
+            return 2
+        data = bake(load(), json.loads(Path(argv[2]).read_text(encoding="utf-8")), opts.get("--lang"), opts.get("--blob", "M"))
         Path(argv[3]).write_bytes(data)
-        blob = struct.unpack_from("<I", data, 8)[0]
-        print(f"{argv[3]}: {len(data)} B, texts {blob} of {BLOB_MAX} B ({BLOB_MAX - blob} B left)")
+        texts = struct.unpack_from("<I", data, 8)[0] if data else 0
+        print(f"{argv[3]}: {len(data)} B, texts {texts} of {BLOB_MAX} B ({BLOB_MAX - texts} B left)")
         return 0
     print(__doc__)
     return 2

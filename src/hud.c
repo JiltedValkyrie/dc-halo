@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "hud.h"
+#include "lang.h"   /* D2: LH, the level tables (H, T, B) */
 #include "hud_game.h"
 #include "font.h"
 /* Glyph atlases rendered from Halo's own large and small UI fonts: 16x20 cells, 16 per row, ASCII 32..126. */
@@ -91,6 +92,7 @@ static unsigned ghost_char(unsigned c) { return c==(unsigned char)FONT_GHOST_LT?
 static void text_draw(int small,float x,float y,const char *text,float scale,unsigned max_columns,uint32_t color) {
     const text_atlas_t *font=&fonts[small];
     if(!font->atlas || !text || !max_columns) return;
+    text=LH(text);   /* D2: the level's language (English: the hook is NULL, the text itself) */
     float k=scale*(small?1.0f:SIZE_BOOST),left=x; unsigned column=0;
     pal_sync();   /* one register read; the 16 entries only after a format change */
     pvr_prim(&font->header,sizeof(font->header));
@@ -159,6 +161,7 @@ float hud_text_width(const char *text,float scale) {
     const text_atlas_t *font=&fonts[0];
     float k=scale*SIZE_BOOST,w=0;
     if(!text || !font->atlas) return 0;
+    text=LH(text);   /* the width of what text_draw draws */
     for(;*text;text++) {
         unsigned c=ghost_char((unsigned char)*text);
         if(c<32 || c>126) c='?';
@@ -171,6 +174,7 @@ float hud_small_text_width(const char *text) {
     const text_atlas_t *font=&fonts[1];
     float w=0;
     if(!text || !font->atlas) return 0;
+    text=LH(text);
     for(;*text;text++) {
         unsigned c=ghost_char((unsigned char)*text);
         if(c<32 || c>126) c='?';

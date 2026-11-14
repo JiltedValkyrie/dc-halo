@@ -14,10 +14,6 @@
    "tr": " (todas as 10 vencidas)"
   },
   {
-   "text": " EMPTY",
-   "tr": " EMPTY"
-  },
-  {
    "text": " NEXT: ",
    "tr": " PRÓXIMO: "
   },
@@ -218,16 +214,8 @@
    "tr": ". Substituem os do nível anterior."
   },
   {
-   "text": "1 READ",
-   "tr": "1 READ"
-  },
-  {
    "text": "1: alone. A death ends the run.",
    "tr": "1: sozinho. Uma morte encerra a rodada."
-  },
-  {
-   "text": "2 READS",
-   "tr": "2 READS"
   },
   {
    "text": "27 contracts in order. Each clear opens the next.",
@@ -310,10 +298,6 @@
    "tr": "< CROMO, O SEU >"
   },
   {
-   "text": "< CONTROL %d OF %d >",
-   "tr": "< CONTROL %d OF %d >"
-  },
-  {
    "text": "< CUSTOM >",
    "tr": "< MANUAL >"
   },
@@ -346,16 +330,8 @@
    "tr": "< TOTAL >"
   },
   {
-   "text": "< HARD >",
-   "tr": "< HARD >"
-  },
-  {
    "text": "< HIGH >",
    "tr": "< ALTO >"
-  },
-  {
-   "text": "< LADDER >",
-   "tr": "< LADDER >"
   },
   {
    "text": "< LARGE >",
@@ -376,10 +352,6 @@
   {
    "text": "< MEDIUM >",
    "tr": "< MÉDIO >"
-  },
-  {
-   "text": "< NEAR >",
-   "tr": "< NEAR >"
   },
   {
    "text": "< NONE >",
@@ -406,14 +378,6 @@
    "tr": "< REAL, PRÓXIMOS >"
   },
   {
-   "text": "< RIPPLE >",
-   "tr": "< RIPPLE >"
-  },
-  {
-   "text": "< SHARP >",
-   "tr": "< SHARP >"
-  },
-  {
    "text": "< SIMPLE >",
    "tr": "< SIMPLES >"
   },
@@ -422,28 +386,8 @@
    "tr": "< PEQUENA >"
   },
   {
-   "text": "< SOFT >",
-   "tr": "< SOFT >"
-  },
-  {
-   "text": "< SPOT A >",
-   "tr": "< SPOT A >"
-  },
-  {
-   "text": "< SPOT B >",
-   "tr": "< SPOT B >"
-  },
-  {
-   "text": "< SPOT C >",
-   "tr": "< SPOT C >"
-  },
-  {
    "text": "< SUPER HIGH >",
    "tr": "< ALTÍSSIMO >"
-  },
-  {
-   "text": "< XBOX >",
-   "tr": "< XBOX >"
   },
   {
    "text": "< XTREME >",
@@ -514,10 +458,6 @@
    "tr": "Salão longo e estreito com uma sala em cada ponta."
   },
   {
-   "text": "A moves you to the middle of the next room of this map, in order, when you resume.",
-   "tr": "A leva você ao meio da próxima sala deste mapa, em ordem, ao continuar."
-  },
-  {
    "text": "A night arena, near black. Bring the flashlight.",
    "tr": "Arena noturna, quase um breu. Leve a lanterna."
   },
@@ -574,16 +514,8 @@
    "tr": "Torre nevada de passarelas e quedas longas."
   },
   {
-   "text": "A soft crust close to you.",
-   "tr": "Uma crosta macia perto de você."
-  },
-  {
    "text": "A soft round blob under the 16 nearest characters.",
    "tr": "Mancha redonda suave sob os 16 personagens mais próximos."
-  },
-  {
-   "text": "A stands you in front of the control when you resume.",
-   "tr": "A põe você diante do painel ao continuar."
   },
   {
    "text": "A starts a practice run: target dummies, no waves, no score. Saved records stay.",
@@ -794,10 +726,6 @@
    "tr": "Ataque à Sala de Controle"
   },
   {
-   "text": "At Balanced every enemy gets the sharper model again, not just the aimed and nearest ones. At once.",
-   "tr": "Em Equilíbrio todo inimigo volta ao modelo mais nítido, não só os mirados e próximos. Na hora."
-  },
-  {
    "text": "B30 EXTRACTION EXIT",
    "tr": "B30 SAÍDA DE EXTRAÇÃO"
   },
@@ -830,20 +758,12 @@
    "tr": "EQUILÍBRIO"
   },
   {
-   "text": "BALANCED NEAR/FAR OFF",
-   "tr": "BALANCED NEAR/FAR OFF"
-  },
-  {
    "text": "BALL TYPE",
    "tr": "TIPO DE BOLA"
   },
   {
    "text": "BALLS",
    "tr": "BOLAS"
-  },
-  {
-   "text": "BAND",
-   "tr": "FAIXA"
   },
   {
    "text": "BANSHEE OUT",
@@ -894,10 +814,6 @@
    "tr": "BLOOM"
   },
   {
-   "text": "BLOOM CURVE",
-   "tr": "BLOOM CURVE"
-  },
-  {
    "text": "BLUE",
    "tr": "AZUL"
   },
@@ -916,18 +832,6 @@
   {
    "text": "BOUGHT.",
    "tr": "COMPRADO."
-  },
-  {
-   "text": "BOULDER HULLS",
-   "tr": "BOULDER HULLS"
-  },
-  {
-   "text": "BOX",
-   "tr": "BOX"
-  },
-  {
-   "text": "BOX EDGE",
-   "tr": "BOX EDGE"
   },
   {
    "text": "BRIEFING",
@@ -986,14 +890,6 @@
    "tr": "Bandana"
   },
   {
-   "text": "Banshee, Ghost, Wraith and dropship draw their simplest model far away. Applies on the next load.",
-   "tr": "Banshee, Ghost, Wraith e nave de tropas usam o modelo simples ao longe. No próximo carregamento."
-  },
-  {
-   "text": "Begin later in the mission.",
-   "tr": "Comece mais adiante na missão."
-  },
-  {
    "text": "Begin the level with the options below.",
    "tr": "Comece a fase com as opções abaixo."
   },
@@ -1010,16 +906,8 @@
    "tr": "Nascimento de um Spartan"
   },
   {
-   "text": "Blades and rough turf close to you.",
-   "tr": "Folhas de grama e capim rasteiro perto de você."
-  },
-  {
-   "text": "Blur round a sharp area. 640x480 only. Not saved.",
-   "tr": "Desfoque em volta de uma área nítida. Só 640x480. Não é salvo."
-  },
-  {
-   "text": "Body-shaped blue-grey shadows. Next load. Used with permission by John",
-   "tr": "Sombras azul-cinza no formato do corpo. No próximo carregamento. Com permissão de John"
+   "text": "Body-shaped blue-grey shadows. Next load. Used with permission by John\u001fBrooks.",
+   "tr": "Sombras azul-cinza no formato do corpo. No próximo carregamento. Com permissão de John\u001fBrooks."
   },
   {
    "text": "Boom",
@@ -1050,10 +938,6 @@
    "tr": "Luzes fortes não mudam o resto da imagem."
   },
   {
-   "text": "Brooks.",
-   "tr": "Brooks."
-  },
-  {
    "text": "C10 EXTRACTION",
    "tr": "C10 EXTRAÇÃO"
   },
@@ -1072,10 +956,6 @@
   {
    "text": "C40 INSERTION",
    "tr": "C40 INSERÇÃO"
-  },
-  {
-   "text": "CA",
-   "tr": "CA"
   },
   {
    "text": "CALIBUR",
@@ -1116,18 +996,6 @@
   {
    "text": "CARTOGRAPHER FOUND",
    "tr": "CARTÓGRAFO ENCONTRADO"
-  },
-  {
-   "text": "CARVE END",
-   "tr": "CARVE END"
-  },
-  {
-   "text": "CARVE START",
-   "tr": "CARVE START"
-  },
-  {
-   "text": "CAVITY",
-   "tr": "CAVITY"
   },
   {
    "text": "CHANGE",
@@ -1218,10 +1086,6 @@
    "tr": "COR"
   },
   {
-   "text": "COMPARE",
-   "tr": "COMPARE"
-  },
-  {
    "text": "CONNECT DREAMCAST CONTROLLER",
    "tr": "CONECTE O CONTROLE DO DREAMCAST"
   },
@@ -1300,10 +1164,6 @@
   {
    "text": "CREDITS",
    "tr": "CRÉDITOS"
-  },
-  {
-   "text": "CROSS-QUADS OFF",
-   "tr": "CROSS-QUADS OFF"
   },
   {
    "text": "CROSSPLAY",
@@ -1410,18 +1270,6 @@
    "tr": "Encerrando a conexão."
   },
   {
-   "text": "Collision tests every nearby surface in full. Same result, uses more CPU. At once.",
-   "tr": "A colisão testa cada superfície próxima por inteiro. Mesmo resultado, usa mais CPU. Na hora."
-  },
-  {
-   "text": "Colour of the distance fog. Not saved.",
-   "tr": "Cor da névoa distante. Não é salvo."
-  },
-  {
-   "text": "Colour split at the edges. Needs 160-640 KB. Not saved.",
-   "tr": "Cores separadas nas bordas. Requer 160-640 KB. Não é salvo."
-  },
-  {
    "text": "Connect to a compatible PC host.",
    "tr": "Conecte-se a um PC anfitrião compatível."
   },
@@ -1486,10 +1334,6 @@
    "tr": "Covenant, Flood e uma ou outra Sentinela. Sentinelas valem o triplo."
   },
   {
-   "text": "Crisp blades. Applies from the next level.",
-   "tr": "Grama nítida. Vale a partir da próxima fase."
-  },
-  {
    "text": "Crush Crush",
    "tr": "Paixonite"
   },
@@ -1542,10 +1386,6 @@
    "tr": "DEBUG"
   },
   {
-   "text": "DEBUG INFO",
-   "tr": "DEBUG INFO"
-  },
-  {
    "text": "DEFAULT",
    "tr": "PADRÃO"
   },
@@ -1556,10 +1396,6 @@
   {
    "text": "DETAIL DISTANCE",
    "tr": "ALCANCE DO DETALHE"
-  },
-  {
-   "text": "DETAIL FADE",
-   "tr": "DETAIL FADE"
   },
   {
    "text": "DIAL-UP",
@@ -1588,22 +1424,6 @@
   {
    "text": "DIRECT CONNECT",
    "tr": "CONEXÃO DIRETA"
-  },
-  {
-   "text": "DIRECT RENDER",
-   "tr": "DIRECT RENDER"
-  },
-  {
-   "text": "DISABLE ALL CARDS",
-   "tr": "DISABLE ALL CARDS"
-  },
-  {
-   "text": "DISABLE VEHICLE CARDS",
-   "tr": "DISABLE VEHICLE CARDS"
-  },
-  {
-   "text": "DISC",
-   "tr": "DISC"
   },
   {
    "text": "DISC %u",
@@ -1670,16 +1490,8 @@
    "tr": "Vidro escuro, uma linha azul-gelo."
   },
   {
-   "text": "Dark shapes cast shade from the sun. Uses 16 KB. Not saved.",
-   "tr": "Formas escuras projetam sombra do sol. Usa 16 KB. Não é salvo."
-  },
-  {
    "text": "Darker corners of the picture.",
    "tr": "Cantos da imagem mais escuros."
-  },
-  {
-   "text": "Darker creases where light turns. Uses 16 KB. Not saved.",
-   "tr": "Dobras mais escuras onde a luz muda. Usa 16 KB. Não é salvo."
   },
   {
    "text": "Dedicated servers cannot be joined.",
@@ -1718,10 +1530,6 @@
    "tr": "Desconecte antes de mudar esta configuração."
   },
   {
-   "text": "Draws the ground and walls that hills and buildings hide. For comparing. At once.",
-   "tr": "Desenha o chão e as paredes que morros e prédios escondem. Para comparar. Na hora."
-  },
-  {
    "text": "Dreamcast consoles only. Bots and every map.",
    "tr": "Só consoles Dreamcast. Bots e todos os mapas."
   },
@@ -1752,18 +1560,6 @@
   {
    "text": "EFFECTS",
    "tr": "EFEITOS"
-  },
-  {
-   "text": "END THE GAME FIRST",
-   "tr": "END THE GAME FIRST"
-  },
-  {
-   "text": "ENEMY EYES FROM TAGS",
-   "tr": "ENEMY EYES FROM TAGS"
-  },
-  {
-   "text": "ENEMY HIDE/SLEEP OFF",
-   "tr": "ENEMY HIDE/SLEEP OFF"
   },
   {
    "text": "ENGINE DOWN",
@@ -1798,10 +1594,6 @@
    "tr": "EXTRAS"
   },
   {
-   "text": "EYE",
-   "tr": "EYE"
-  },
-  {
    "text": "EYE ADAPT",
    "tr": "ADAPTAÇÃO"
   },
@@ -1826,18 +1618,6 @@
    "tr": "Encerra o jogo também para o outro jogador."
   },
   {
-   "text": "Enemies dive or run from a live grenade. Uses more CPU. At once.",
-   "tr": "Inimigos se jogam ou fogem de granada ativa. Usa mais CPU. Na hora."
-  },
-  {
-   "text": "Enemies past the object distance drawn and targetable again; far ones keep thinking. Applies at once.",
-   "tr": "Inimigos além da distância de objetos aparecem e viram alvo; os distantes seguem pensando. Na hora."
-  },
-  {
-   "text": "Enemies see by their own sight range and angle.",
-   "tr": "Inimigos enxergam pelo próprio alcance e ângulo de visão."
-  },
-  {
    "text": "Enemy: %s. Hold %s for 10 waves%s.",
    "tr": "Inimigo: %s. Defender %s por 10 ondas%s."
   },
@@ -1856,10 +1636,6 @@
   {
    "text": "Every album, back to back.",
    "tr": "Todos os álbuns, em sequência."
-  },
-  {
-   "text": "Every character stands still and does not think or shoot. At once.",
-   "tr": "Todo personagem fica parado e não pensa nem atira. Na hora."
   },
   {
    "text": "Every contract is cleared. CONTRACTS lists them; any of them can be played again for a better score.",
@@ -1906,10 +1682,6 @@
    "tr": "Explosões alcançam o dobro da distância."
   },
   {
-   "text": "Extra passes add glow only above 1.00. Not saved.",
-   "tr": "Passes extras só somam brilho acima de 1.00. Não é salvo."
-  },
-  {
    "text": "Extra wait after you kill yourself.",
    "tr": "Espera extra quando você se mata."
   },
@@ -1924,10 +1696,6 @@
   {
    "text": "FAR PROPS",
    "tr": "CENÁRIO DISTANTE"
-  },
-  {
-   "text": "FAR ROCKS OFF",
-   "tr": "FAR ROCKS OFF"
   },
   {
    "text": "FEET FIRST",
@@ -2002,60 +1770,16 @@
    "tr": "BANDEIRA VOLTA SOZINHA"
   },
   {
-   "text": "FLASHLIGHT AMBER",
-   "tr": "FLASHLIGHT AMBER"
-  },
-  {
-   "text": "FLASHLIGHT BEAM",
-   "tr": "FLASHLIGHT BEAM"
-  },
-  {
-   "text": "FLASHLIGHT CORE",
-   "tr": "FLASHLIGHT CORE"
-  },
-  {
-   "text": "FLASHLIGHT EDGE",
-   "tr": "FLASHLIGHT EDGE"
-  },
-  {
    "text": "FLASHLIGHT ON OBJECTS",
    "tr": "LANTERNA EM OBJETOS"
-  },
-  {
-   "text": "FLASHLIGHT POWER",
-   "tr": "FLASHLIGHT POWER"
-  },
-  {
-   "text": "FLASHLIGHT REACH",
-   "tr": "FLASHLIGHT REACH"
   },
   {
    "text": "FLOOD",
    "tr": "FLOOD"
   },
   {
-   "text": "FOCUS",
-   "tr": "FOCUS"
-  },
-  {
-   "text": "FOG COLOUR",
-   "tr": "FOG COLOUR"
-  },
-  {
-   "text": "FOG DISTANCE",
-   "tr": "FOG DISTANCE"
-  },
-  {
    "text": "FOGGY",
    "tr": "FOGGY"
-  },
-  {
-   "text": "FORCE DETAIL",
-   "tr": "FORCE DETAIL"
-  },
-  {
-   "text": "FORCE RAM LADDER",
-   "tr": "FORCE RAM LADDER"
   },
   {
    "text": "FPS COUNTER",
@@ -2064,18 +1788,6 @@
   {
    "text": "FRAME RATE",
    "tr": "TAXA DE QUADROS"
-  },
-  {
-   "text": "FRAME READ",
-   "tr": "FRAME READ"
-  },
-  {
-   "text": "FRAME TIME",
-   "tr": "FRAME TIME"
-  },
-  {
-   "text": "FREEZE AI",
-   "tr": "FREEZE AI"
   },
   {
    "text": "FRIEND ID",
@@ -2090,20 +1802,8 @@
    "tr": "DE"
   },
   {
-   "text": "FULL",
-   "tr": "FULL"
-  },
-  {
    "text": "Famine",
    "tr": "Fome"
-  },
-  {
-   "text": "Far rocks and small props past the object distance are not drawn. At once.",
-   "tr": "Rochas e pequenos objetos além da distância de objetos não são desenhados. Na hora."
-  },
-  {
-   "text": "Far trees past the object distance are not drawn as crossed pictures. At once.",
-   "tr": "Árvores além da distância de objetos não são desenhadas como imagens cruzadas. Na hora."
   },
   {
    "text": "Fewer effects, shorter view. Uses the least CPU.",
@@ -2250,20 +1950,8 @@
    "tr": "Para testadores."
   },
   {
-   "text": "Forces the tight-map steps (L1, L2, L4) on any map. Applies on the next load.",
-   "tr": "Força os passos de mapa apertado (L1, L2, L4) em qualquer mapa. No próximo carregamento."
-  },
-  {
    "text": "Forward Outpost",
    "tr": "Posto Avançado"
-  },
-  {
-   "text": "Four ready shapes, wide to tight. Not saved.",
-   "tr": "Quatro formas prontas, de larga a estreita. Não é salvo."
-  },
-  {
-   "text": "Frame rate and timings on screen.",
-   "tr": "Taxa de quadros e tempos na tela."
   },
   {
    "text": "Frames a second, big digits.",
@@ -2280,14 +1968,6 @@
   {
    "text": "Full House",
    "tr": "Casa Cheia"
-  },
-  {
-   "text": "Full log on the serial cable. Loads take more time. Next load.",
-   "tr": "Log completo no cabo serial. Carregamentos demoram mais. No próximo carregamento."
-  },
-  {
-   "text": "Full strength this far off the aim. Not saved.",
-   "tr": "Força total até este ângulo da mira. Não é salvo."
   },
   {
    "text": "Full-detail models up close. Next load.",
@@ -2326,28 +2006,8 @@
    "tr": "TIPO DE JOGO"
   },
   {
-   "text": "GATE ROWS",
-   "tr": "GATE ROWS"
-  },
-  {
    "text": "GENDER",
    "tr": "GÊNERO"
-  },
-  {
-   "text": "GIVE CAMO",
-   "tr": "GIVE CAMO"
-  },
-  {
-   "text": "GIVE OVER SHIELD",
-   "tr": "GIVE OVER SHIELD"
-  },
-  {
-   "text": "GLOW PASSES",
-   "tr": "GLOW PASSES"
-  },
-  {
-   "text": "GODMODE",
-   "tr": "GODMODE"
   },
   {
    "text": "GODRAYS",
@@ -2356,10 +2016,6 @@
   {
    "text": "GRAIN",
    "tr": "GRANULAÇÃO"
-  },
-  {
-   "text": "GRASS",
-   "tr": "GRASS"
   },
   {
    "text": "GRAVITY LIFT",
@@ -2374,44 +2030,8 @@
    "tr": "VERDE"
   },
   {
-   "text": "GRENADE FLEE",
-   "tr": "GRENADE FLEE"
-  },
-  {
-   "text": "GREY 12%",
-   "tr": "GREY 12%"
-  },
-  {
-   "text": "GREY 25%",
-   "tr": "GREY 25%"
-  },
-  {
-   "text": "GREY 50%",
-   "tr": "GREY 50%"
-  },
-  {
-   "text": "GRUNT BIRTHDAY PARTY",
-   "tr": "GRUNT BIRTHDAY PARTY"
-  },
-  {
-   "text": "Gives active camouflage on the next frame. Session only.",
-   "tr": "Dá camuflagem ativa no próximo quadro. Só nesta sessão."
-  },
-  {
-   "text": "Gives the over shield on the next frame. Session only.",
-   "tr": "Dá o sobrescudo no próximo quadro. Só nesta sessão."
-  },
-  {
-   "text": "Glow and rays only inside a middle box. Not saved.",
-   "tr": "Brilho e raios só dentro de uma caixa central. Não é salvo."
-  },
-  {
    "text": "Glow round bright spots.",
    "tr": "Brilho em volta de pontos claros."
-  },
-  {
-   "text": "Glow round bright spots. Uses 17 KB. Not saved.",
-   "tr": "Brilho em volta de pontos claros. Usa 17 KB. Não é salvo."
   },
   {
    "text": "Go back and HOST to try again.",
@@ -2490,10 +2110,6 @@
    "tr": "HEROICO"
   },
   {
-   "text": "HIDE GRAV LIFT",
-   "tr": "HIDE GRAV LIFT"
-  },
-  {
    "text": "HIGH GROUND",
    "tr": "HIGH GROUND"
   },
@@ -2554,14 +2170,6 @@
    "tr": "Ouvir a canção."
   },
   {
-   "text": "Heat-camera colours. 640x480 only. Not saved.",
-   "tr": "Cores de câmera térmica. Só 640x480. Não é salvo."
-  },
-  {
-   "text": "Hides the lift beam. At once.",
-   "tr": "Oculta o feixe do elevador. Na hora."
-  },
-  {
    "text": "Hold the Door",
    "tr": "Segure a Porta"
   },
@@ -2606,20 +2214,12 @@
    "tr": "Até onde o reflexo alcança. Mais longe com zoom."
   },
   {
-   "text": "How far the light carries. Not saved.",
-   "tr": "Até onde a luz chega. Não é salvo."
-  },
-  {
    "text": "How far the world is drawn. Fog hides the edge.",
    "tr": "Até onde o mundo é desenhado. A névoa esconde a borda."
   },
   {
    "text": "How fast the carrier runs.",
    "tr": "Velocidade de quem carrega a bola."
-  },
-  {
-   "text": "How hard a turning lamp's beam sweeps. Not saved.",
-   "tr": "Força da varredura do feixe de uma luz giratória. Não é salvo."
   },
   {
    "text": "How hard the pad shakes.",
@@ -2642,16 +2242,8 @@
    "tr": "Quantas vezes você renasce."
   },
   {
-   "text": "How strong the light is. Not saved.",
-   "tr": "Intensidade da luz. Não é salvo."
-  },
-  {
    "text": "How the contracts came about. A reads it.",
    "tr": "Como os contratos surgiram. A para ler."
-  },
-  {
-   "text": "How the glow starts: straight or squared. Not saved.",
-   "tr": "Como o brilho começa: linear ou quadrático. Não é salvo."
   },
   {
    "text": "How the menus look.",
@@ -2670,10 +2262,6 @@
    "tr": "EM COMBATE"
   },
   {
-   "text": "IN A LEVEL ONLY",
-   "tr": "IN A LEVEL ONLY"
-  },
-  {
    "text": "IN RESERVE",
    "tr": "NA RESERVA"
   },
@@ -2688,10 +2276,6 @@
   {
    "text": "INFINITE|1|3|5",
    "tr": "INFINITAS|1|3|5"
-  },
-  {
-   "text": "INFO",
-   "tr": "INFO"
   },
   {
    "text": "INSTANT|5 S|10 S|15 S",
@@ -2786,10 +2370,6 @@
    "tr": "MANTER"
   },
   {
-   "text": "KEEP ACROSS BSP",
-   "tr": "KEEP ACROSS BSP"
-  },
-  {
    "text": "KEEP CURRENT",
    "tr": "MANTER ATUAL"
   },
@@ -2804,10 +2384,6 @@
   {
    "text": "KEEP MY SETTINGS",
    "tr": "MANTER MEUS AJUSTES"
-  },
-  {
-   "text": "KEEP TAG NAMES",
-   "tr": "KEEP TAG NAMES"
   },
   {
    "text": "KESTREL YARD",
@@ -2838,10 +2414,6 @@
    "tr": "KOS"
   },
   {
-   "text": "Keeps map file names loaded, so each log line names its file. Applies on the next load.",
-   "tr": "Mantém os nomes de arquivo do mapa; cada linha do log cita o arquivo. No próximo carregamento."
-  },
-  {
    "text": "Keeps the HUD off the screen edges.",
    "tr": "Afasta o HUD das bordas da tela."
   },
@@ -2864,14 +2436,6 @@
   {
    "text": "King of the Hill",
    "tr": "Rei da Colina"
-  },
-  {
-   "text": "LAMP FILL",
-   "tr": "LAMP FILL"
-  },
-  {
-   "text": "LAMP SWEEP",
-   "tr": "LAMP SWEEP"
   },
   {
    "text": "LANDFALL",
@@ -2898,14 +2462,6 @@
    "tr": "SAINDO"
   },
   {
-   "text": "LEFT / RIGHT picks a cutscene, A plays it. Writes no save.",
-   "tr": "ESQUERDA / DIREITA escolhe uma cena, A reproduz. Não salva nada."
-  },
-  {
-   "text": "LEFT / RIGHT picks a room of this map, A moves you to its middle when you resume.",
-   "tr": "ESQUERDA / DIREITA escolhe uma sala deste mapa; A leva você ao centro dela ao continuar."
-  },
-  {
    "text": "LEFT / RIGHT: slot 1 or 2. A: change it, then press the new button.",
    "tr": "ESQUERDA / DIREITA: slot 1 ou 2. A: troque, depois aperte o novo botão."
   },
@@ -2920,10 +2476,6 @@
   {
    "text": "LEGENDARY",
    "tr": "LENDÁRIO"
-  },
-  {
-   "text": "LENS",
-   "tr": "LENS"
   },
   {
    "text": "LEVEL",
@@ -2978,16 +2530,8 @@
    "tr": "LOCKOUT"
   },
   {
-   "text": "LOG ON SCREEN",
-   "tr": "LOG ON SCREEN"
-  },
-  {
    "text": "LOGIN FAILED",
    "tr": "FALHA NO LOGIN"
-  },
-  {
-   "text": "LOOK DIAGONAL",
-   "tr": "LOOK DIAGONAL"
   },
   {
    "text": "LOOK SPEED",
@@ -3038,16 +2582,8 @@
    "tr": "Analógico esquerdo move, o direito gira a câmera. Requer adaptador PantherDC ou USB4Maple."
   },
   {
-   "text": "Light here %d%%. Dark outside the spot %d%%. Not saved.",
-   "tr": "Luz aqui %d%%. Escuro fora do foco %d%%. Não é salvo."
-  },
-  {
    "text": "Light shine, coarse.",
    "tr": "Reflexo leve, sem refinamento."
-  },
-  {
-   "text": "Lists every texture, picture, model and file that failed to load, on screen and in the log.",
-   "tr": "Lista toda textura, imagem, modelo e arquivo que falhou ao carregar, na tela e no log."
   },
   {
    "text": "Lives, health, shields and respawn.",
@@ -3106,20 +2642,12 @@
    "tr": "MEMÓRIA"
   },
   {
-   "text": "MEMORY LOG",
-   "tr": "MEMORY LOG"
-  },
-  {
    "text": "MENU SOUNDS",
    "tr": "SONS DO MENU"
   },
   {
    "text": "MIDSHIP",
    "tr": "MIDSHIP"
-  },
-  {
-   "text": "MIP BIAS",
-   "tr": "MIP BIAS"
   },
   {
    "text": "MISSING",
@@ -3222,10 +2750,6 @@
    "tr": "Modelos, músicas e as cenas que você já viu."
   },
   {
-   "text": "More copies make longer rays. Not saved.",
-   "tr": "Mais cópias fazem raios mais longos. Não é salvo."
-  },
-  {
    "text": "Moving players show on your tracker.",
    "tr": "Jogadores em movimento aparecem no seu radar."
   },
@@ -3280,10 +2804,6 @@
   {
    "text": "NEXT ARMOUR AT C%02u",
    "tr": "PRÓXIMA ARMADURA EM C%02u"
-  },
-  {
-   "text": "NEXT CLUSTER",
-   "tr": "NEXT CLUSTER"
   },
   {
    "text": "NO",
@@ -3406,10 +2926,6 @@
    "tr": "Novos jogadores podem entrar durante a partida."
   },
   {
-   "text": "Next part of a level reuses what it shares. Loads take less time.",
-   "tr": "A próxima parte de uma fase reusa o que compartilha. Carregar leva menos tempo."
-  },
-  {
    "text": "No FIELD OPS character on a VMU card. Copy FIELDCHR to a VMU in any slot, then start the game again.",
    "tr": "Sem personagem de OPERAÇÕES no VMU. Copie FIELDCHR para um VMU em qualquer slot e reinicie o jogo."
   },
@@ -3464,10 +2980,6 @@
   {
    "text": "No edge smoothing.",
    "tr": "Sem suavização de bordas."
-  },
-  {
-   "text": "No flat pictures: things draw their model up close and vanish where the picture was. Applies on the next load.",
-   "tr": "Sem imagens planas: o modelo aparece de perto e some onde havia a imagem. No próximo carregamento."
   },
   {
    "text": "No games are listed right now.",
@@ -3810,10 +3322,6 @@
    "tr": "TOCAR TUDO"
   },
   {
-   "text": "PLAY SCENE",
-   "tr": "PLAY SCENE"
-  },
-  {
    "text": "PLAYER JOINED",
    "tr": "JOGADOR ENTROU"
   },
@@ -3836,10 +3344,6 @@
   {
    "text": "PORT IN USE",
    "tr": "PORTA EM USO"
-  },
-  {
-   "text": "POSITION",
-   "tr": "POSITION"
   },
   {
    "text": "PRACTICE",
@@ -3872,10 +3376,6 @@
   {
    "text": "PURPLE",
    "tr": "ROXO"
-  },
-  {
-   "text": "Particle draw path, for a speed test. Same picture. Not saved.",
-   "tr": "Modo de desenho de partículas, para teste de velocidade. Mesma imagem. Não é salvo."
   },
   {
    "text": "Paused",
@@ -3994,14 +3494,6 @@
    "tr": "POSTO E FUNÇÃO"
   },
   {
-   "text": "RAY COPIES",
-   "tr": "RAY COPIES"
-  },
-  {
-   "text": "RAYS",
-   "tr": "RAYS"
-  },
-  {
    "text": "READ",
    "tr": "LER"
   },
@@ -4027,10 +3519,6 @@
    "tr": "RECRUTAR / ESCALAR"
   },
   {
-   "text": "RECT",
-   "tr": "RECT"
-  },
-  {
    "text": "RED",
    "tr": "VERMELHO"
   },
@@ -4053,10 +3541,6 @@
   {
    "text": "REMAP CONTROLS",
    "tr": "REMAPEAR CONTROLES"
-  },
-  {
-   "text": "RENDER",
-   "tr": "RENDER"
   },
   {
    "text": "RENEW",
@@ -4161,10 +3645,6 @@
   {
    "text": "Read to the end: NEW clears, %u SUPPLY.",
    "tr": "Leia até o fim: o NOVO some, %u SUPRIMENTOS."
-  },
-  {
-   "text": "Real reflection maps on walls, glass and vehicles in play, as the setting says. On resume.",
-   "tr": "Mapas de reflexo reais em paredes, vidro e veículos no jogo, como na opção. Ao continuar."
   },
   {
    "text": "Real reflections in cutscenes; in play it looks as HIGH.",
@@ -4319,10 +3799,6 @@
    "tr": "MANDAR P/ CASA?"
   },
   {
-   "text": "SERIAL LOG",
-   "tr": "SERIAL LOG"
-  },
-  {
    "text": "SET UP",
    "tr": "CONFIGURADO"
   },
@@ -4351,14 +3827,6 @@
    "tr": "SEXO"
   },
   {
-   "text": "SH4DER",
-   "tr": "SH4DER"
-  },
-  {
-   "text": "SH4FTS",
-   "tr": "SH4FTS"
-  },
-  {
    "text": "SHADOWS",
    "tr": "SOMBRAS"
   },
@@ -4377,10 +3845,6 @@
   {
    "text": "SHIP ESCAPE",
    "tr": "FUGA DA NAVE"
-  },
-  {
-   "text": "SHOW HIDDEN WALLS",
-   "tr": "SHOW HIDDEN WALLS"
   },
   {
    "text": "SIMPLE",
@@ -4407,10 +3871,6 @@
    "tr": "SLOT %d"
   },
   {
-   "text": "SNOW",
-   "tr": "SNOW"
-  },
-  {
    "text": "SNOWFIELD DROP",
    "tr": "SALTO NA NEVE"
   },
@@ -4423,24 +3883,12 @@
    "tr": "VELOCIDADE COM BOLA"
   },
   {
-   "text": "SPHERE CAP OFF",
-   "tr": "SPHERE CAP OFF"
-  },
-  {
    "text": "SQUAD FULL",
    "tr": "ESQUADRÃO CHEIO"
   },
   {
-   "text": "SQUARED",
-   "tr": "SQUARED"
-  },
-  {
    "text": "START",
    "tr": "START"
-  },
-  {
-   "text": "START POINT",
-   "tr": "START POINT"
   },
   {
    "text": "START: pause",
@@ -4463,20 +3911,12 @@
    "tr": "HISTÓRIA"
   },
   {
-   "text": "STRAIGHT",
-   "tr": "STRAIGHT"
-  },
-  {
    "text": "SUBTITLES",
    "tr": "LEGENDAS"
   },
   {
    "text": "SUICIDE PENALTY",
    "tr": "PENA POR SUICÍDIO"
-  },
-  {
-   "text": "SURFACE REJECT OFF",
-   "tr": "SURFACE REJECT OFF"
   },
   {
    "text": "SYSTEM",
@@ -4493,10 +3933,6 @@
   {
    "text": "Scheme, look speed, rumble and buttons.",
    "tr": "Esquema, velocidade da câmera, vibração e botões."
-  },
-  {
-   "text": "Screen of free memory per load phase, failed sounds and freed tag names. Next load fills it.",
-   "tr": "Tela de memória livre por etapa, falhas de som e tags liberadas. Preenchida no próximo carregamento."
   },
   {
    "text": "Second Skin",
@@ -4635,20 +4071,8 @@
    "tr": "Pequenas salas de laboratório ligadas só por teletransportes."
   },
   {
-   "text": "Smooths edges over frames. 320x240 only, 320 KB.",
-   "tr": "Suaviza bordas ao longo dos quadros. Só 320x240, 320 KB."
-  },
-  {
    "text": "Smooths edges, HUD too. Next load.",
    "tr": "Suaviza bordas, o HUD também. No próximo carregamento."
-  },
-  {
-   "text": "Soft edge for the box. Glow and rays only. Not saved.",
-   "tr": "Borda suave para a caixa. Só brilho e raios. Não é salvo."
-  },
-  {
-   "text": "Soft light lamps add to characters. Not saved.",
-   "tr": "Luz suave das lâmpadas nos personagens. Não é salvo."
   },
   {
    "text": "Sparks, smoke and marks at once. Rocket trail 0.5 s.",
@@ -4687,10 +4111,6 @@
    "tr": "Recomece com as opções abaixo."
   },
   {
-   "text": "Start in another area; the story begins again.",
-   "tr": "Comece em outra área; a história recomeça."
-  },
-  {
    "text": "Start the level again.",
    "tr": "Recomece a fase."
   },
@@ -4711,10 +4131,6 @@
    "tr": "Analógico + direcional, ou botões frontais, dois analógicos, mouse."
   },
   {
-   "text": "Stick look speed on a diagonal. 0% before, 100% the original. Not saved.",
-   "tr": "Velocidade da câmera com o analógico na diagonal. 0% antes, 100% a original. Não é salvo."
-  },
-  {
    "text": "Streaks of light from the sun.",
    "tr": "Raios de luz do sol."
   },
@@ -4723,20 +4139,12 @@
    "tr": "Vestir a Armadura"
   },
   {
-   "text": "Sun streaks. Needs the glow's 17 KB. Not saved.",
-   "tr": "Raios de sol. Requer os 17 KB do brilho. Não é salvo."
-  },
-  {
    "text": "Survive at least one wave in OUTPOST FIREFIGHT and your run is kept here.",
    "tr": "Sobreviva a pelo menos uma onda em OUTPOST FIREFIGHT e sua rodada fica guardada aqui."
   },
   {
    "text": "T-Rex",
    "tr": "T-Rex"
-  },
-  {
-   "text": "TAA",
-   "tr": "TAA"
   },
   {
    "text": "TAB",
@@ -4773,10 +4181,6 @@
   {
    "text": "TEAM SCORING",
    "tr": "PONTOS DA EQUIPE"
-  },
-  {
-   "text": "TELEPORT TO CLUSTER",
-   "tr": "TELEPORT TO CLUSTER"
   },
   {
    "text": "TERMINUS",
@@ -4855,20 +4259,12 @@
    "tr": "TEMA"
   },
   {
-   "text": "THERMAL",
-   "tr": "THERMAL"
-  },
-  {
    "text": "THIS LEVEL",
    "tr": "ESTA FASE"
   },
   {
    "text": "TO",
    "tr": "PARA"
-  },
-  {
-   "text": "TOOLS",
-   "tr": "TOOLS"
   },
   {
    "text": "TOP ARMOUR",
@@ -4881,10 +4277,6 @@
   {
    "text": "TRAINING MERGED",
    "tr": "TREINO MESCLADO"
-  },
-  {
-   "text": "TRIS / VERTS",
-   "tr": "TRIS / VERTS"
   },
   {
    "text": "TRY AGAIN",
@@ -4913,22 +4305,6 @@
   {
    "text": "Teleport back to the year 2001, slam sugary beverages and crunchy snacks.",
    "tr": "Volte a 2001 e mande ver em refrigerante e salgadinho crocante."
-  },
-  {
-   "text": "Test image only. Compare water edges.",
-   "tr": "Só na imagem de teste. Compare as bordas da água."
-  },
-  {
-   "text": "Test image only. Fine detail fades later.",
-   "tr": "Só na imagem de teste. O detalhe fino some mais longe."
-  },
-  {
-   "text": "Test image only. Fixes the fine detail range.",
-   "tr": "Só na imagem de teste. Fixa o alcance do detalhe fino."
-  },
-  {
-   "text": "Test image only. Sharper far textures, may shimmer.",
-   "tr": "Só na imagem de teste. Texturas distantes mais nítidas, podem cintilar."
   },
   {
    "text": "Test panels, comparisons and tools.",
@@ -5055,16 +4431,8 @@
    "tr": "O anfitrião parou de responder."
   },
   {
-   "text": "The last 100 serial log lines on screen, a page at a time, for screenshots.",
-   "tr": "As últimas 100 linhas do log serial na tela, uma página por vez, para capturas."
-  },
-  {
    "text": "The last connection is still closing. Try again.",
    "tr": "A última conexão ainda está fechando. Tente de novo."
-  },
-  {
-   "text": "The light ends this far off the aim. Not saved.",
-   "tr": "A luz termina a esta distância da mira. Não é salvo."
   },
   {
    "text": "The map's own starting weapons, or the same everywhere.",
@@ -5109,10 +4477,6 @@
   {
    "text": "The people behind Halo.",
    "tr": "As pessoas por trás do Halo."
-  },
-  {
-   "text": "The picture adapts to bright and dark. Not saved.",
-   "tr": "A imagem se adapta ao claro e ao escuro. Não é salvo."
   },
   {
    "text": "The port is in use.",
@@ -5165,10 +4529,6 @@
   {
    "text": "The whole level starts over.",
    "tr": "A fase inteira recomeça."
-  },
-  {
-   "text": "Thin lines may glow. Uses the least CPU. Not saved.",
-   "tr": "Linhas finas podem brilhar. Usa o mínimo de CPU. Não é salvo."
   },
   {
    "text": "This connection hides your address. Use FIND MATCH to host.",
@@ -5259,10 +4619,6 @@
    "tr": "Duas naves frente a frente, ligadas só por teletransportes."
   },
   {
-   "text": "Two reads a cell. Uses more CPU. Not saved.",
-   "tr": "Duas leituras por célula. Usa mais CPU. Não é salvo."
-  },
-  {
    "text": "Two sides, Red and Blue.",
    "tr": "Dois lados, Vermelho e Azul."
   },
@@ -5289,10 +4645,6 @@
   {
    "text": "UP/DOWN",
    "tr": "CIMA/BAIXO"
-  },
-  {
-   "text": "UPFAILS",
-   "tr": "UPFAILS"
   },
   {
    "text": "USE 320X240",
@@ -5403,10 +4755,6 @@
    "tr": "AVISO! Esta dificuldade descarta seu progresso salvo nesta fase."
   },
   {
-   "text": "WATER DEPTH TEST",
-   "tr": "WATER DEPTH TEST"
-  },
-  {
    "text": "WATER RIPPLES",
    "tr": "ONDAS NA ÁGUA"
   },
@@ -5467,16 +4815,8 @@
    "tr": "Esperando o anfitrião iniciar a partida."
   },
   {
-   "text": "Walking and AI use simple hulls on the four desert boulder types. Shots keep the real rock. At once.",
-   "tr": "Andar e IA: formas simples nos quatro tipos de rocha do deserto. Tiros usam a rocha real. Na hora."
-  },
-  {
    "text": "Want a TV filter? You can change it later in VIDEO.",
    "tr": "Quer um filtro de TV? Dá para mudar depois em VÍDEO."
-  },
-  {
-   "text": "Warmth of the light. 0% is white. Not saved.",
-   "tr": "Temperatura da luz. 0% é branco. Não é salvo."
   },
   {
    "text": "Wave %u%s, vs %s%s%s, %s, %s%s. Time %u:%02u. %u kills. Favourite weapon: %s.",
@@ -5517,10 +4857,6 @@
   {
    "text": "What you have earned.",
    "tr": "O que você conquistou."
-  },
-  {
-   "text": "Where the fog turns solid, % of draw distance. Not saved.",
-   "tr": "Onde a névoa fica sólida, % da distância de visão. Não é salvo."
   },
   {
    "text": "Which Master Chief you play. Next level.",
@@ -5631,10 +4967,6 @@
    "tr": "Você já tem %d amigos. Escolha quem mandar para casa e abra vaga para %.4s. Nada muda até você confirmar."
   },
   {
-   "text": "You take no damage. At once. Campaign only: never in OUTPOST or FIREFIGHT.",
-   "tr": "Você não sofre dano. Na hora. Só na campanha: nunca em OUTPOST ou FIREFIGHT."
-  },
-  {
    "text": "Your Spartan: callsign, colour, background, likes.",
    "tr": "Seu Spartan: indicativo, cor, história, gostos."
   },
@@ -5717,18 +5049,6 @@
   {
    "text": "alone. A death ends the run.",
    "tr": "só você. Uma morte encerra a rodada."
-  },
-  {
-   "text": "ata",
-   "tr": "ata"
-  },
-  {
-   "text": "ata skull.",
-   "tr": "ata skull."
-  },
-  {
-   "text": "but",
-   "tr": "but"
   },
   {
    "text": "chat wheel: %s",

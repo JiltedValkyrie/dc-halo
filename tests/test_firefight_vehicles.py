@@ -2,6 +2,7 @@
 tests/firefight_vehicles_test.c) and the level glue pins: the host's vehicles.bin is loaded for the run, FIREFIGHT owns its vehicles, the Warthog's model
 is loaded without a BSP placement, the switch, the arena gravity reaching the vehicles, ffmaw carrying the three files."""
 import os
+import sys
 import re
 import shutil
 import subprocess
@@ -11,6 +12,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import lang_strings  # noqa: E402  (D2: source() is the English view of a hooked file)
 
 
 def body(text, head):
@@ -34,7 +37,7 @@ class FirefightVehicleRules(unittest.TestCase):
 class LevelGlue(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        cls.level = lang_strings.source(ROOT / "src/level.c")
 
     def test_switch_and_load(self):
         self.assertIn("#ifndef FIREFIGHT_VEHICLES\n#define FIREFIGHT_VEHICLES 1\n#endif", self.level)

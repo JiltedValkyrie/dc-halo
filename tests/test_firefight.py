@@ -1,6 +1,7 @@
 """FIREFIGHT piece A (docs/archive/firefight/FIREFIGHT.md): the host tests of the arena and the in-memory campaign, and the source pins that keep the departure label, the
 hosted wiring and the agreement of the menu, README and CONTROLS. The arena itself runs in level.c and is booted by the user."""
 import os
+import sys
 import re
 import shutil
 import subprocess
@@ -9,10 +10,12 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import lang_strings  # noqa: E402  (D2: source() is the English view of a hooked file)
 
 
 def read(path):
-    return (ROOT / path).read_text(encoding="utf-8")
+    return lang_strings.source(ROOT / path) if path in ("src/level.c", "src/hud_game.c") else (ROOT / path).read_text(encoding="utf-8")
 
 
 def sh4zam_include():

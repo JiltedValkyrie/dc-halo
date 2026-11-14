@@ -20,6 +20,7 @@
 #include "level.h"
 #include "sfx.h"
 #include "weapon.h"
+#include "lang.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 #define MAX_BLOBS 64   /* the globals, the unit / grenade huds and eight weapon hud chains (weapons.bin lists all WPN_TYPES) */
@@ -631,7 +632,7 @@ static int skull_prompt_runs(dc_run_t *runs) {
     snprintf(text, sizeof(text), "%s", skull_drop_prompt ? "Hold " : "Press ");
     put_text(&runs[0], text);
     int count = 1 + expand_icon(18, "swap_weapon", &runs[1]);
-    snprintf(text, sizeof(text), " to %s the %s skull", skull_drop_prompt ? "put down" : "pick up", skull_name);
+    snprintf(text, sizeof(text), LH(" to %s the %s skull"), LH(skull_drop_prompt ? "put down" : "pick up"), LH(skull_name));
     put_text(&runs[count], text);
     return count + 1;
 }
@@ -873,7 +874,7 @@ static void draw_messages(int now) {
                 count = 1;
                 runs[0].icon = -1;
                 controls_input_name(controls_map->slot[ACT_FLASHLIGHT][0].input ? controls_map->slot[ACT_FLASHLIGHT][0].input : controls_map->slot[ACT_FLASHLIGHT][1].input, key, sizeof(key));
-                snprintf(runs[0].text, sizeof(runs[0].text), "Hold %s to use your flashlight", key);
+                snprintf(runs[0].text, sizeof(runs[0].text), LH("Hold %s to use your flashlight"), key);
             }
             /* hud_messaging.c:1463: flashing help takes get_flash_color of the messaging colour from the flash start */
             uint32_t color = help_flash_on && swap_item < 0 && !skull_name[0] && !veh_prompt ? hud_color_alpha(hud_flash_color(&g->messaging.color, help_flash_start, now))
@@ -1453,11 +1454,13 @@ void hud_game_diag(unsigned vtx_used, unsigned vtx_total, unsigned verts_left, i
         printf("HUD: TA vertex buffer %u of %u KB used last frame (TR budget left %u): the end of the translucent list, where the HUD text is drawn, may be dropped\n", diag.vtx_kb, diag.vtx_total_kb, verts_left);
 }
 
+/* LANG DEV BEGIN: DEBUG INFO's HUD row, English only */
 void hud_game_diag_row(char *out, int cap) {
     snprintf(out, (size_t)cap, "MSG help q %u shown %u  item q %u shown %u  dropped %u  tags miss %02x  atlas %s  glyphs %u  VTX %u/%u KB  last '%.20s'", diag.help_set, diag.help_shown,
              diag.item_set, diag.item_shown, diag.dropped, (unsigned)diag.tags_missing, hud_text_ready() ? "ok" : "NO", diag.frame_chars, diag.vtx_kb, diag.vtx_total_kb,
              diag.last_item[0] ? diag.last_item : diag.last_shown);
 }
+/* LANG DEV END */
 
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "level_mp.h"   /* MP block's own header after discio_route.h: no file reads in it (tests/test_discio.py rule) */

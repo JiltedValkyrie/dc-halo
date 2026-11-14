@@ -22,7 +22,7 @@ class DebugStartPoints(unittest.TestCase):
         self.assertIn("const int dev=menu_dev_image!=0;", menu)
         self.assertIn("int rows=(m->campaign_active?6:3)+dev;", menu)
         draw = read("src/menu_draw.c")
-        self.assertIn('label = i == section_row ? "START POINT"', draw)
+        self.assertIn('label = i == section_row ? /* LANG DEV BEGIN */ "START POINT"', draw)
         self.assertIn("const int at = dev && i > section_row ? i - 1 : i;", draw)   # ABANDON TO TITLE moves under it
 
     def test_start_uses_the_level_select_path(self):

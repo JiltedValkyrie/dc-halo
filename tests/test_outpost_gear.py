@@ -1,11 +1,14 @@
 """#80 OUTPOST GEAR (her order 2026-11-07): the buy terminal's third tab, BIOFOAM (code name ADRENALINE; 250, three a run, #117: the action key gets you up while down, EASY one free, with the over shield) and OVERSHIELD (150, the pickup's state at once).
 The rules are host tested by tests/ff_terminal_test.c (test_ff_terminal.py runs it); level.c cannot be built on the host, so these are the source rules of its wiring."""
 import re
+import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LEVEL = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+sys.path.insert(0, str(ROOT / "tools"))
+import lang_strings  # noqa: E402  (D2: source() is the English view of a hooked file)
+LEVEL = lang_strings.source(ROOT / "src/level.c").replace("\r\n", "\n")
 FFT = (ROOT / "src/ff_terminal.h").read_text(encoding="utf-8").replace("\r\n", "\n")
 
 

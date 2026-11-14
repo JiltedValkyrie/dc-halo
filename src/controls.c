@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "controls.h"
+#include "lang.h"
 
 #define PAD(n) ((uint16_t)(IN_PAD + (n)))
 #define KEY(n) ((uint16_t)(IN_KEY + (n)))
@@ -390,7 +391,7 @@ static const char *key_name(unsigned k, char *buf) {
     if (k >= 0x1e && k <= 0x26) { buf[0] = (char)('1' + k - 0x1e); buf[1] = 0; return buf; }
     if (k == 0x27) return "0";
     if (k >= 0x3a && k <= 0x45) { snprintf(buf, 8, "F%u", k - 0x3a + 1); return buf; }
-    if (k >= 0x59 && k <= 0x61) { snprintf(buf, 8, "PAD %u", k - 0x59 + 1); return buf; }
+    if (k >= 0x59 && k <= 0x61) { snprintf(buf, 8, LA("PAD %u"), k - 0x59 + 1); return buf; }
     switch (k) {
     case 0x28: return "ENTER"; case 0x29: return "ESCAPE"; case 0x2a: return "BACKSPACE"; case 0x2b: return "TAB"; case 0x2c: return "SPACE";
     case 0x2d: return "-"; case 0x2e: return "="; case 0x2f: return "["; case 0x30: return "]"; case 0x31: return "\\";
@@ -401,7 +402,7 @@ static const char *key_name(unsigned k, char *buf) {
     case KEY_LCTRL: return "LEFT CTRL"; case KEY_LSHIFT: return "LEFT SHIFT"; case KEY_LALT: return "LEFT ALT";
     case KEY_RCTRL: return "RIGHT CTRL"; case KEY_RSHIFT: return "RIGHT SHIFT"; case KEY_RALT: return "RIGHT ALT";
     }
-    snprintf(buf, 12, "KEY %02X", k);
+    snprintf(buf, 12, LA("KEY %02X"), k);
     return buf;
 }
 
@@ -436,7 +437,7 @@ void controls_hint_text(const controls_map_t *map, int action, char *out, size_t
     if (!b->input) { snprintf(out, size, "NOT SET"); return; }
     controls_input_name(b->input, a, sizeof(a));
     const int hold = (action == ACT_SWITCH_WEAPON && controls_actions_share_input(map, action, ACT_CROUCH)) || (action == ACT_FLASHLIGHT && controls_light_partner(map) >= 0);
-    if (b->modifier) { controls_input_name(b->modifier, c, sizeof(c)); snprintf(out, size, "%s%s AND %s", hold ? "HOLD " : "", c, a); }
+    if (b->modifier) { controls_input_name(b->modifier, c, sizeof(c)); snprintf(out, size, LA("%s%s AND %s"), hold ? LA("HOLD ") : "", c, a); }
     else snprintf(out, size, "%s%s", hold ? "HOLD " : "", a);
 }
 

@@ -40,11 +40,11 @@ const char *profile_skull_name(unsigned skull) { return skull < PRF_SKULLS ? prf
 #include "serial_tier.h"   /* SERIAL LOG: the image's default */
 #include "pvr_fx.h"   /* #303: the SH4DER rows' level names, PVR_FX_LIVE (plain header) */
 #include "video_grade.h"   /* BRIGHTNESS / CONTRAST: the shown 0 .. 100 (plain header) */
-#if PVR_FX_LIVE
+#if PVR_FX_LIVE   /* LANG DEV BEGIN */
 #define PVR_FX_TAB_NAMES "SH4DER", "LENS",
 #else
 #define PVR_FX_TAB_NAMES
-#endif
+#endif   /* LANG DEV END */
 #if SERIAL_VERBOSE
 extern int menu_debug_control_first, menu_debug_control_count;   /* level.c (START_POINT_TOOLS): TELEPORT TO CLUSTER's control picks */
 #endif
@@ -933,7 +933,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "WATER RIPPLES"; *note = "A busier moving surface.";
             if (v->shader_water <= 0) lang_snprintf(value, cap, "< OFF >"); else lang_snprintf(value, cap, "< %d%% >", v->shader_water * 25);
             break;
-#if SHADERS_TEST
+#if SHADERS_TEST   /* LANG DEV BEGIN: test-image rows, English only (tools/lang_strings.py) */
         case VROW_SHADER_GRASS: {   /* level.c draw_near_ground */
             static const char *const grass[VIDEO_GRASS_VALUES] = { "< OFF >", "< SOFT >", "< SHARP >" };
             *label = "GRASS"; *note = v->shader_grass == 2 ? "Crisp blades. Applies from the next level." : "Blades and rough turf close to you.";
@@ -958,7 +958,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_SHADER_MIP_BIAS:
             *label = "MIP BIAS"; *note = "Test image only. Sharper far textures, may shimmer.";
             lang_snprintf(value, cap, "%s", v->shader_mip_bias ? "< 0.75 >" : "< 1.00 >"); break;
-#endif
+#endif   /* LANG DEV END */
         case VROW_WALL_REFLECTIONS:
             *label = "WALL + GLASS SHINE"; *note = wall_notes[v->reflection_environment];   /* every glass follows this row (menu.h video_wall_glass) */
             lang_snprintf(value, cap, "%s", wall_levels[v->reflection_environment]); break;
@@ -980,6 +980,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             if (v->particles == VIDEO_PARTICLE_XTREME) lang_snprintf(value, cap, "< 256, ALL EMITTERS >");
             else lang_snprintf(value, cap, "< %d >", video_particle_cap[v->particles]);
             break;
+        /* LANG DEV BEGIN: the dev tools rows, English only (tools/lang_strings.py) */
         case VROW_TOOL_LOOK_DIAG:   /* #266 b3 (dev images only): aim_look_square's blend, AIM_LOOK_DIAG_K + a step */
             *label = "LOOK DIAGONAL";
             *note = "Stick look speed on a diagonal. 0% before, 100% the original. Not saved.";
@@ -990,13 +991,14 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = "Particle draw path, for a speed test. Same picture. Not saved.";
             lang_snprintf(value, cap, "< %s >", v->direct_fx ? "ON" : "OFF");
             break;
+        /* LANG DEV END */
 #if PVR_FX_SUBSET
         case VROW_BLOOM_ON: *label = "BLOOM"; *note = "Glow round bright spots."; lang_snprintf(value, cap, "%s", v->fx_bloom_on == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-12: On / Off only, the strength is fixed (DEBUG > SH4DER) */
         case VROW_GODRAYS_ON: *label = "GODRAYS"; *note = "Streaks of light from the sun."; lang_snprintf(value, cap, "%s", v->fx_rays_on == 1 ? "ON" : "OFF"); break;
         case VROW_FX_VIG: *label = "VIGNETTE"; *note = "Darker corners of the picture."; lang_snprintf(value, cap, "%s", v->fx_vig ? "ON" : "OFF"); break;
         case VROW_FX_GRAIN: *label = "GRAIN"; *note = "Fine film grain over the picture."; lang_snprintf(value, cap, "%s", v->fx_grain ? "ON" : "OFF"); break;
 #endif
-#if PVR_FX_LIVE
+#if PVR_FX_LIVE   /* LANG DEV BEGIN: the SH4DER / LENS rows (dev images only) */
         case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_SHAFTS: case VROW_FX_CA: case VROW_FX_TAA: {   /* #303 (dev images only): the library's frame effects */
             const int s = id == VROW_FX_EYE ? v->fx_eye : id == VROW_FX_BLOOM ? v->fx_bloom : id == VROW_FX_RAYS ? v->fx_rays : id == VROW_FX_SHAFTS ? v->fx_shafts : id == VROW_FX_CA ? v->fx_ca : v->fx_taa;
             const float lv = id == VROW_FX_EYE ? sh4der_fx_eye_value(s) : id == VROW_FX_BLOOM ? sh4der_fx_bloom_value(s) : id == VROW_FX_RAYS ? sh4der_fx_rays_value(s) : id == VROW_FX_SHAFTS ? sh4der_fx_shafts_value(s) : id == VROW_FX_CA ? sh4der_fx_ca_value(s) : sh4der_fx_taa_value(s);
@@ -1076,6 +1078,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             if (m->campaign_active) lang_snprintf(value, cap, "END THE GAME FIRST");
             else lang_snprintf(value, cap, "< %s >", theatre_scenes[menu_theatre_pick].name);
             break;
+        /* LANG DEV END */
         case VROW_VEHICLE_PARTICLES:   /* Halo: DCE DEPARTURE (src/vehicle_fx_density.h): visual only, no gameplay */
             *label = "VEHICLE PARTICLES";
             *note = "Dust, spray, smoke and fire from vehicles.";
@@ -1083,10 +1086,12 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_FLASHLIGHT:
             *label = "FLASHLIGHT ON OBJECTS"; *note = v->flash_objects ? "Flashlight also lights characters and props." : "Flashlight lights walls only.";
             lang_snprintf(value, cap, "%s", v->flash_objects ? "ON" : "OFF"); break;
+        /* LANG DEV BEGIN: DEBUG INFO, the title code's row */
         case VROW_DEBUG_INFO:
             *label = "DEBUG INFO";
             *note = "Frame rate and timings on screen.";
             lang_snprintf(value, cap, "< %s >", debug_name(m->debug_info)); break;
+        /* LANG DEV END */
         case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_UPFAILS: case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_LADDER:
         case VROW_DEBUG_KEEPNAMES: case VROW_DEBUG_SERIAL: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION: case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_DEBUG_GRENADE_FLEE: case VROW_TOOL_TELEPORT:
         case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT: case VROW_SKULL_GRUNT:
@@ -1109,6 +1114,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
 
 
 /* ---- pages */
+/* LANG DEV BEGIN: debug_row_text, English only (tools/lang_strings.py) */
 /* The DEBUG, COMPARE and TOOLS rows (dev images only, menu_dev_image): engineering text for the testers (memory words allowed here, not in the player rows). */
 static void debug_row_text(const video_t *v, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
     switch (id) {
@@ -1265,6 +1271,7 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
         default: *label = ""; *note = ""; break;
     }
 }
+/* LANG DEV END */
 
 #if (defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER) || !defined(__sh__)   /* SH-4 campaign ELF stays the base; host tests run this path */
 __attribute__((unused)) static const char *const late_names[2] = { "OFF", "ON" };   /* JOIN IN PROGRESS */
@@ -1786,7 +1793,7 @@ static void host_address(const menu_net_view_t *v, char value[16], const char **
     }
 }
 
-#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG   /* TEST IMAGE ONLY text: connect speed and uplink drops beside the status */
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG   /* TEST IMAGE ONLY text: connect speed and uplink drops beside the status */   /* LANG DEV BEGIN */
 const char *net_link_modem_row(void);
 static const char *net_diag_st(const char *st) {
     static char buf[64];
@@ -1797,7 +1804,7 @@ static const char *net_diag_st(const char *st) {
 }
 #else
 #define net_diag_st(st) (st)
-#endif
+#endif   /* LANG DEV END */
 static void page_mp_host(page_t *p, const menu_t *m) {
     const menu_net_view_t *v = &m->mp_net;
     const char *st = net_link_status(v);
@@ -3621,7 +3628,7 @@ static void page_campaign(page_t *p, const menu_t *m) {
     lang_snprintf(level_number, sizeof(level_number), "%02d", m->level + 1);   /* the campaign order, 01-10 */
     for (int i = 0; i < rows; i++) {
         const int at = dev && i > section_row ? i - 1 : i;   /* ABANDON TO TITLE under START POINT */
-        const char *label = i == section_row ? "START POINT" : i == level_row ? level->title : active ? active_labels[at] : i == 0 ? "START" : "DIFFICULTY";
+        const char *label = i == section_row ? /* LANG DEV BEGIN */ "START POINT" /* LANG DEV END */ : i == level_row ? level->title : active ? active_labels[at] : i == 0 ? "START" : "DIFFICULTY";
         const char *value = i == diff_row ? difficulty_names[m->difficulty & 3] : i == level_row ? level_number : i == section_row ? section : NULL;
         const unsigned ends = i == diff_row ? menu_row_ends(m, PAGE_CAMPAIGN, i) : 0;   /* #159: DIFFICULTY clamps; LEVEL and START POINT wrap and keep both */
         items[i] = (list_item_t){ label, value, 0, i == diff_row || i == level_row || i == section_row ? LIST_ADJUST | (ends & MENU_END_FIRST ? LIST_END_FIRST : 0) | (ends & MENU_END_LAST ? LIST_END_LAST : 0) : 0 };   /* UI-11: these rows step with LEFT / RIGHT */
@@ -3648,8 +3655,10 @@ static void page_campaign(page_t *p, const menu_t *m) {
             "You face opponents who have never known defeat, who laugh in alien tongues at your efforts to survive. This is suicide." };
         c.note = difficulty_notes[m->difficulty & 3];
     } else if (r == section_row) {
+        /* LANG DEV BEGIN: START POINT, dev images only (F-DEBUG-START-POINTS) */
         c.name = "START POINT"; c.value = section; c.adjustable = 1;
         c.note = m->level == MAP_A10 ? "Begin later in the mission." : "Start in another area; the story begins again.";
+        /* LANG DEV END */
     } else if (active) {
         const int at = dev && r > section_row ? r - 1 : r;
         c.name = active_labels[at]; c.note = active_notes[at];
@@ -3983,10 +3992,10 @@ const char *menu_draw_video_note(const menu_t *m, int tab, int row) {
 static const mw_hint_t hints_video[4] = { { MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }, { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
 
 static void page_video(page_t *p, const menu_t *m) {
-    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "CAMERA", "DISTANCE", "OBJECTS", "EFFECTS", "INFO", "RENDER", "COMPARE", "TOOLS", PVR_FX_TAB_NAMES "SKULLS" };
+    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "CAMERA", "DISTANCE", "OBJECTS", "EFFECTS", /* LANG DEV BEGIN */ "INFO", "RENDER", "COMPARE", "TOOLS", /* LANG DEV END */ PVR_FX_TAB_NAMES "SKULLS" };
     const int tab = m->video_tab, rows = video_tab_row_count[tab];
     const int first = tab >= VIDEO_TABS ? VIDEO_TABS : 0;   /* PAGE_DEBUG: the same page over its own tabs */
-    begin_tab(p, first ? "DEBUG" : "VIDEO", tab_names[tab], 0);
+    begin_tab(p, first ? /* LANG DEV BEGIN */ "DEBUG" /* LANG DEV END */ : "VIDEO", tab_names[tab], 0);
     if (md_panel) { p->list_top += 22; p->list_bottom = PANEL_FOOT_RULE - 50 - 70; }   /* UI-11: the tab names are the line under the page name; the rows stop above the note and MEMORY */
     else if (mw_theme->rules) {   /* DOSSIER v2 ledger (Gouache): the rows full width, the card a foot block under them (rule at 262), MEMORY at its right */
         md_list_w = CARD_R - LIST_X; md_card_x = LIST_X; md_card_r = MEM_X - 20;

@@ -1347,17 +1347,22 @@ def build_a10_map(only=None, stage_only=False, bake_missing=False, skip_audio=Fa
 
 def stage_lang_tables(disc, ships):
     """H3 (F-LANG-TABLE): each translation src/lang_<code>.json baked to /cd/lang_<code>.bin in its code page (tools/lang_strings.py), from the committed
-    text at every stage (nothing stale to check). Only with the Saira paks: the menu font carries the letters (src/lang.c lang_probe needs both files)."""
+    text at every stage (nothing stale to check). Only with the Saira paks: the menu font carries the letters (src/lang.c lang_probe needs both files).
+    D2: the level's tables beside it (src/lang.c lang_level_open): H lang_<code>_hud.bin, F lang_<code>_ff.bin, O lang_<code>_op.bin; none while the
+    translation has no row of that table."""
     sys.path.insert(0, str(ROOT / "tools"))
     import lang_strings
     for src in sorted((ROOT / "src").glob("lang_*.json")) if ships else ():
         code = src.stem[len("lang_"):]
         if code == "en":
             continue
-        data = lang_strings.bake(lang_strings.load(), json.loads(src.read_text(encoding="utf-8")), {"pt": "pt-br"}.get(code, code))
+        english, tr, lang = lang_strings.load(), json.loads(src.read_text(encoding="utf-8")), {"pt": "pt-br"}.get(code, code)
         disc.mkdir(parents=True, exist_ok=True)
-        (disc / f"lang_{code}.bin").write_bytes(data)
-        print(f"LANG: {src.name} -> lang_{code}.bin ({len(data)} B)")
+        for blob, name in (("M", f"lang_{code}.bin"), ("H", f"lang_{code}_hud.bin"), ("F", f"lang_{code}_ff.bin"), ("O", f"lang_{code}_op.bin")):
+            data = lang_strings.bake(english, tr, lang, blob)
+            if data:
+                (disc / name).write_bytes(data)
+                print(f"LANG: {src.name} -> {name} ({len(data)} B)")
     built = B / "lang_pt.bin"   # the PT-BR menu table a localisation step bakes (assets_build only); absent without it, and a committed src/lang_pt.json (a human translation, baked above) wins
     if ships and built.is_file() and not (ROOT / "src" / "lang_pt.json").is_file():
         disc.mkdir(parents=True, exist_ok=True)

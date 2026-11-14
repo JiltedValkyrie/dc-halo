@@ -4385,6 +4385,7 @@ static void subtitles_level_open(void) {
 static void unload_assets(void) {
     subtitles_close();   /* the callers drained the PVR: the font row's VRAM goes with the textures */
     subs_state = 0;
+    lang_level_close();   /* D2: the level's H, T, F tables */
     vram_check_forget();   /* #263: the watched addresses go with the pool's textures */
     unload_bsp();
     unload_models();
@@ -28087,7 +28088,7 @@ static void profile_overlay_draw(void) {
                 const int skull = toast_code & PRF_TOAST_SKULL;
                 const unsigned grow = skull ? 0u : (unsigned)toast_code - 1u, a2 = grow >= PRF_A2_BASE ? grow - PRF_A2_BASE : 0u;   /* #51: a code past 31 is an ach2 row (OUTPOST, MULTIPLAYER) */
                 const char *name = skull ? profile_skull_name((unsigned)(toast_code & 7)) : grow >= PRF_A2_BASE ? profile_ach2_name(a2) : profile_ach_name(grow);
-                if (skull) snprintf(count, sizeof(count), "SKULL FOUND");
+                if (skull) snprintf(count, sizeof(count), "%s", LH("SKULL FOUND"));   /* LANG H */
                 else if (grow >= PRF_A2_BASE) snprintf(count, sizeof(count), "%u / %u", a2 >= PRF_A2_MP0 ? profile_mp_earned() : profile_outpost_earned(), PRF_PAGE_BLOCK_ROWS);   /* the count of its own block */
                 else snprintf(count, sizeof(count), "%u / %u", profile_earned_count(), profile_shown_count());
                 const float cw = hud_text_width(count, 0.55f);
@@ -28104,7 +28105,7 @@ static void profile_overlay_draw(void) {
     if (now < saving_until) {
         const float w = 120.0f;
         profile_slab(640 - 16 - w, 480 - 16 - PRF_TOAST_H, w, PRF_TOAST_H, 1.0f);
-        hud_text(640 - 16 - w + 14, 480 - 16 - PRF_TOAST_H + 26 - 11, "SAVING", 0.55f, 100, 0xff7f97b0u);
+        hud_text(640 - 16 - w + 14, 480 - 16 - PRF_TOAST_H + 26 - 11, "SAVING", 0.55f, 100, 0xff7f97b0u);   /* LANG H */
     }
 }
 /* A mission won (level_campaign status 4: main.c main_won_map_private in OpenCE): its achievement, and on d40 (the last map) the campaign finish with its difficulty (campaign 0 easy .. 3 impossible =
@@ -28401,14 +28402,14 @@ static void firefight_overlay_draw(void) {
             mw_text_fit(s, MW_FONT_SMALL, x + 124, base, binding, MW_VALUE, 140, 100, 70, 0);
         }
         ffc_chat_help_line(map, line, sizeof(line));   /* the chat (83's firefight_chat.h): the wheel's exact input follows the live map, and what a tap of START does */
-        if (ff_keyboard_seen || pause_menu->controls.scheme == SCHEME_KEY_MOUSE) mw_text_fit(s, MW_FONT_SMALL, 54, 378, "TYPE: T OR ENTER, ENTER SENDS, ESC CANCELS", MW_MUTE, 530, 100, 70, 0);   /* a pad only DC: no typing line */
-        if (ff_keyboard_port >= 0) { char kb[40]; snprintf(kb, sizeof(kb), "KEYBOARD FOUND ON PORT %c", 'A' + ff_keyboard_port); mw_text_fit(s, MW_FONT_SMALL, 54, 414, kb, MW_MUTE, 530, 100, 70, 0); }   /* any port: the pad's need not be the keyboard's */
-        else mw_text_fit(s, MW_FONT_SMALL, 54, 414, "NO KEYBOARD FOUND ON PORT A B C OR D", MW_MUTE, 530, 100, 70, 0);
+        if (ff_keyboard_seen || pause_menu->controls.scheme == SCHEME_KEY_MOUSE) mw_text_fit(s, MW_FONT_SMALL, 54, 378, "TYPE: T OR ENTER, ENTER SENDS, ESC CANCELS", MW_MUTE, 530, 100, 70, 0);   /* a pad only DC: no typing line */   /* LANG B */
+        if (ff_keyboard_port >= 0) { char kb[40]; snprintf(kb, sizeof(kb), LB("KEYBOARD FOUND ON PORT %c"), 'A' + ff_keyboard_port); mw_text_fit(s, MW_FONT_SMALL, 54, 414, kb, MW_MUTE, 530, 100, 70, 0); }   /* any port: the pad's need not be the keyboard's */
+        else mw_text_fit(s, MW_FONT_SMALL, 54, 414, "NO KEYBOARD FOUND ON PORT A B C OR D", MW_MUTE, 530, 100, 70, 0);   /* LANG B */
         mw_text_fit(s, MW_FONT_SMALL, 54, 394, line, MW_MUTE, 530, 100, 70, 0);
     } else if (ff_overlay.tab == FFO_TAB_CHAT) {   /* the last lines, oldest at the top; UP / DOWN scroll back */
         const ffc_t *c = ff_overlay_chat();
         const int count = c ? ffc_log_count(c) : 0;
-        if (!count) mw_text_fit(s, MW_FONT_SMALL, 54, 120, "No messages yet.", MW_MUTE, 530, 100, 80, 0);
+        if (!count) mw_text_fit(s, MW_FONT_SMALL, 54, 120, "No messages yet.", MW_MUTE, 530, 100, 80, 0);   /* LANG B */
         const int first = count > FFO_CHAT_SHOWN ? count - FFO_CHAT_SHOWN - ff_overlay.scroll : 0;
         for (int i = 0; i < FFO_CHAT_SHOWN && first + i < count; i++) {
             int who = 0;
@@ -28420,48 +28421,48 @@ static void firefight_overlay_draw(void) {
         }
     } else if (ff_overlay.tab == FFO_TAB_WAVE) {
         const int lx = 40, rx = 325, w = 275;
-        if (d->state == FF_DIR_PRE) snprintf(line, sizeof(line), "BEFORE WAVE 1");
+        if (d->state == FF_DIR_PRE) snprintf(line, sizeof(line), "%s", LB("BEFORE WAVE 1"));   /* LANG B */
         else snprintf(line, sizeof(line), "%d%s%s", d->wave, ff_dir_is_mayhem(d) ? "  MAYHEM" : "", d->endless ? "  ENDLESS" : "");
-        ffo_row(s, lx, w, 116, "WAVE", line);
+        ffo_row(s, lx, w, 116, "WAVE", line);   /* LANG B */
         snprintf(line, sizeof(line), "%u / %u", ff.live, ff_dir_live_cap(d));
-        ffo_row(s, lx, w, 140, "ENEMIES ALIVE", line);
+        ffo_row(s, lx, w, 140, "ENEMIES ALIVE", line);   /* LANG B */
         const float next = ffo_next_wave_s(d->state == FF_DIR_PRE, d->state == FF_DIR_BREAK, d->state == FF_DIR_WAVE, d->pre_left, d->break_left, d->wave_t, FF_WAVE_MAX_S);
-        if (d->state == FF_DIR_WAVE) snprintf(line, sizeof(line), "WHEN CLEARED");   /* WAVES: a wave ends when all its enemies are dead */
-        else if (next >= 0.0f) snprintf(line, sizeof(line), "%d s", (int)(next + 0.99f)); else snprintf(line, sizeof(line), "NONE");
-        ffo_row(s, lx, w, 164, "NEXT WAVE", line);
+        if (d->state == FF_DIR_WAVE) snprintf(line, sizeof(line), "%s", LB("WHEN CLEARED"));   /* WAVES: a wave ends when all its enemies are dead */   /* LANG B */
+        else if (next >= 0.0f) snprintf(line, sizeof(line), "%d s", (int)(next + 0.99f)); else snprintf(line, sizeof(line), "%s", LB("NONE"));   /* LANG B */
+        ffo_row(s, lx, w, 164, "NEXT WAVE", line);   /* LANG B */
         const float health = (gameplay.player.health + (gameplay.player.shield > 100.0f ? 100.0f : gameplay.player.shield)) * 0.5f;
         snprintf(line, sizeof(line), "%d", ff.score + (!ff.over ? ff_open_wave_score(d->wave, health) : 0));
-        ffo_row(s, lx, w, 188, "POINTS", line);   /* #118 */
+        ffo_row(s, lx, w, 188, "POINTS", line);   /* #118 */   /* LANG B */
         snprintf(line, sizeof(line), "%u", ff.kills);
-        ffo_row(s, lx, w, 212, "KILLS", line);
+        ffo_row(s, lx, w, 212, "KILLS", line);   /* LANG B */
         ffrep_time_text((uint32_t)d->clock, line, sizeof(line));
-        ffo_row(s, lx, w, 236, "TIME", line);
-        ffo_row(s, rx, w, 116, "SIDE", ff_side_names[ff.side]);
-        ffo_row(s, rx, w, 140, "ARENA", ff_place_name());
-        ffo_row(s, rx, w, 164, "FRAME RATE", ff_fps60 ? "60" : "30");
+        ffo_row(s, lx, w, 236, "TIME", line);   /* LANG B */
+        ffo_row(s, rx, w, 116, "SIDE", ff_side_names[ff.side]);   /* LANG B */
+        ffo_row(s, rx, w, 140, "ARENA", ff_place_name());   /* LANG B */
+        ffo_row(s, rx, w, 164, "FRAME RATE", ff_fps60 ? "60" : "30");   /* LANG B */
         const ffa_t *a = ff_overlay_allies();
         int listed = 0;
         for (int i = 0; a && i < FFA_BOTS; i++) {
             const unsigned st = a->bot[i].state;
             if (st == FFA_ABSENT) continue;
             if (st == FFA_ALIVE) snprintf(line, sizeof(line), "%d / %d", (int)a->bot[i].health, (int)a->bot[i].shield);
-            else if (st == FFA_DOWNED) snprintf(line, sizeof(line), "DOWN %d s", (int)(a->bot_v[i].downed_left + 0.99f));
-            else snprintf(line, sizeof(line), "DEAD");
+            else if (st == FFA_DOWNED) snprintf(line, sizeof(line), LB("DOWN %d s"), (int)(a->bot_v[i].downed_left + 0.99f));
+            else snprintf(line, sizeof(line), "%s", LB("DEAD"));   /* LANG B */
             ffo_row_c(s, rx, w, 200 + listed * 24, ffa_name(i + 1), line, ffa_argb(i + 1));
             listed++;
         }
-        if (!listed) ffo_row(s, rx, w, 200, "ALLIES", "NONE");
+        if (!listed) ffo_row(s, rx, w, 200, "ALLIES", "NONE");   /* LANG B */
     } else {   /* CARNAGE: the report of the run so far, the same layout as the end screen */
         ffrep_t r;
         if (ff_overlay_report(&r)) ffrep_draw_full(s, &r, ff_place_name(), ff_side_names[ff.side], 0, FFREP_NO_STRIP | FFREP_NO_SCRIM, ff_overlay_chat());   /* no CONTINUE strip, no scrim of its own: the overlay has both */
-        else { mw_card(s, 40, 90, 560, 316); mw_text_fit(s, MW_FONT_SMALL, 54, 120, "The carnage report of this run shows here as it goes.", MW_MUTE, 530, 100, 80, 0); }
+        else { mw_card(s, 40, 90, 560, 316); mw_text_fit(s, MW_FONT_SMALL, 54, 120, "The carnage report of this run shows here as it goes.", MW_MUTE, 530, 100, 80, 0); }   /* LANG B */
     }
     for (int r = 0; r < FFO_ROWS; r++) {   /* the buttons */
         const int x = 40 + r * 190;
         if (r == ff_overlay.row) mw_selected_bar(s, x, 418, 180, 30, 0);
         mw_text_fit(s, MW_FONT_ITEM, x + 14, 440, ffo_row_names[r], r == ff_overlay.row ? MW_WHITE : MW_ITEM, 156, MW_ITEM_SCALE, 70, 0);
     }
-    mw_text_fit(s, MW_FONT_SMALL, 40, 468, "LT / RT  TABS     LEFT / RIGHT  CHOOSE     A  SELECT     B / START  BACK TO THE FIGHT", MW_MUTE, 560, 100, 70, 0);
+    mw_text_fit(s, MW_FONT_SMALL, 40, 468, "LT / RT  TABS     LEFT / RIGHT  CHOOSE     A  SELECT     B / START  BACK TO THE FIGHT", MW_MUTE, 560, 100, 70, 0);   /* LANG B */
 }
 
 /* NAME TAGS and TYPING DOTS (src/firefight_tags.h; Halo: DCE DEPARTURE: Halo 2 floats names over allies, CE does not). Drawn inside render_world, so `cam` and the axes are the render camera (the third
@@ -28544,8 +28545,8 @@ static void firefight_chat_hint_draw(void) {
     if (ff_chat_hold > 0.2f && ff_chat_hold < 1.0f) {   /* B or START is being held towards the wheel */
         s->rect(s->user, 268, 404, 104, 6, 0x80000000u);
         s->rect(s->user, 269, 405, (int)(102.0f * ff_chat_hold), 4, 0xffffd796u);
-        const int w = s->width(s->user, MW_FONT_SMALL, "CHAT WHEEL", 100);
-        s->text(s->user, MW_FONT_SMALL, 320 - w / 2, 398, "CHAT WHEEL", 0xffffd796u, 100);
+        const int w = s->width(s->user, MW_FONT_SMALL, "CHAT WHEEL", 100);   /* LANG B */
+        s->text(s->user, MW_FONT_SMALL, 320 - w / 2, 398, "CHAT WHEEL", 0xffffd796u, 100);   /* LANG B */
     }
     if (ff.chat_hint_left <= 0.0f || !hud_controls) return;
     char text[64];
@@ -28694,7 +28695,7 @@ static void firefight_hud(void) {
         if (hv >= 0) {
             const float dx = vehicles.v[hv].com[0] - gameplay.player_pos[0], dy = vehicles.v[hv].com[1] - gameplay.player_pos[1];
             const int metres = (int)(shz_vec2_magnitude(shz_vec2_init(dx, dy)) * 3.048f + 0.5f);   /* 1 wu = 10 ft */
-            snprintf(line, sizeof(line), "%s  %d O'CLOCK  %d M", ff_veh.notice == 1 ? "WARTHOG INBOUND" : "WARTHOG", ffvh_clock(dx, dy, yaw), metres);
+            snprintf(line, sizeof(line), LB("%s  %d O'CLOCK  %d M"), ff_veh.notice == 1 ? LB("WARTHOG INBOUND") : LB("WARTHOG"), ffvh_clock(dx, dy, yaw), metres);   /* LANG B */
             ff_center(122.0f, line, 0.7f, ff_fade(0x9cff9c, FFVH_NOTICE_S - ff_veh.notice_age));
         }
     }
@@ -28715,7 +28716,7 @@ static void firefight_hud(void) {
                 rect(70.0f, y + 7.0f, 64.0f, 3.0f, 0x80000000u);
                 rect(70.0f, y + 7.0f, 64.0f * (b->shield < 0.0f ? 0.0f : b->shield > 100.0f ? 1.0f : b->shield * 0.01f), 3.0f, 0xff60b0ffu);
             } else {
-                snprintf(line, sizeof(line), b->state == FFA_DOWNED ? "DOWN %d" : "DEAD", (int)(ff_allies.bot_v[i].downed_left + 0.99f));
+                snprintf(line, sizeof(line), b->state == FFA_DOWNED ? LB("DOWN %d") : LB("DEAD"), (int)(ff_allies.bot_v[i].downed_left + 0.99f));   /* LANG B */
                 hud_small_text(70.0f, y, line, b->state == FFA_DOWNED ? 0xffffb060u : 0xff808080u);
             }
         }
@@ -28723,7 +28724,7 @@ static void firefight_hud(void) {
             if (ff_allies.bot[i].state == FFA_DOWNED && ff_allies.player_state == FFA_ALIVE && !ff.over) {
                 const float dx = ff_allies.bot[i].pos[0] - gameplay.player_pos[0], dy = ff_allies.bot[i].pos[1] - gameplay.player_pos[1];
                 if (shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) < 6.0f * 6.0f) {
-                    snprintf(line, sizeof(line), "CROUCH BY %s TO REVIVE", ffa_name((int)i + 1));
+                    snprintf(line, sizeof(line), LB("CROUCH BY %s TO REVIVE"), ffa_name((int)i + 1));
                     ff_center(330.0f, line, 0.6f, ffa_argb((int)i + 1));
                     if (ff_allies.reviving[i + 1] != 0xFF && ff_allies.bot_v[i].progress > 0.0f) {
                         rect(260.0f, 352.0f, 120.0f, 6.0f, 0x80000000u);
@@ -28733,32 +28734,32 @@ static void firefight_hud(void) {
             }
     }
     if (ff_allies.player_state == FFA_DOWNED && !ff.over) {   /* the player is down: the countdown and the reviver's progress */
-        snprintf(line, sizeof(line), "DOWN  %d", (int)(ff_allies.player_v.downed_left + 0.99f));
+        snprintf(line, sizeof(line), LB("DOWN  %d"), (int)(ff_allies.player_v.downed_left + 0.99f));
         ff_center(150.0f, line, 1.2f, 0xffff6040);
         if (fft_adrenaline_hold(firefight_biofoam_held(), ff_term.adren_block)) {   /* #117: the get-up's prompt, the terminal's key token (Gouache final) */
             char key[24] = "X";
             if (hud_controls) controls_binding_text(hud_controls, ACT_RELOAD, key, sizeof(key));
             char up[64];
-            snprintf(up, sizeof(up), "%s  BIOFOAM  GET UP   %u LEFT", key, firefight_biofoam_held());
+            snprintf(up, sizeof(up), LB("%s  BIOFOAM  GET UP   %u LEFT"), key, firefight_biofoam_held());
             ff_center(184.0f, up, 0.6f, 0xffffffff);
         }
         rect(240.0f, 214.0f, 160.0f, 6.0f, 0x80000000u);
         rect(240.0f, 214.0f, 160.0f * (ff_allies.player_v.downed_left / FFV_DOWNED_SECONDS), 6.0f, 0xffff6040u);
         if (ff_allies.player_v.progress > 0.0f) {
-            ff_center(236.0f, "REVIVING", 0.6f, 0xffffd796);
+            ff_center(236.0f, "REVIVING", 0.6f, 0xffffd796);   /* LANG B */
             rect(240.0f, 262.0f, 160.0f, 6.0f, 0x80000000u);
             rect(240.0f, 262.0f, 160.0f * ff_allies.player_v.progress, 6.0f, 0xffffd796u);
         }
     }
     if (ff.over) {
-        ff_center(150.0f, "GAME OVER", 1.2f, 0xffff6040);
-        snprintf(line, sizeof(line), "WAVE %d    POINTS %d    KILLS %u", d->wave, ff.score, ff.kills);   /* #118 */
+        ff_center(150.0f, "GAME OVER", 1.2f, 0xffff6040);   /* LANG B */
+        snprintf(line, sizeof(line), LB("WAVE %d    POINTS %d    KILLS %u"), d->wave, ff.score, ff.kills);   /* #118 */
         ff_center(215.0f, line, 0.6f, 0xffffffff);
     } else if (d->state == FF_DIR_VICTORY) {
-        ff_center(140.0f, "VICTORY", 1.3f, 0xff9fe870);
-        snprintf(line, sizeof(line), "POINTS %d    KILLS %u", ff.score, ff.kills);   /* #118 */
+        ff_center(140.0f, "VICTORY", 1.3f, 0xff9fe870);   /* LANG B */
+        snprintf(line, sizeof(line), LB("POINTS %d    KILLS %u"), ff.score, ff.kills);   /* #118 */
         ff_center(210.0f, line, 0.6f, 0xffffffff);
-        ff_center(270.0f, ff.contract || ff.mission >= 0 ? "CONTRACT COMPLETE" : "A  ENDLESS        B  FINISH", 0.6f, 0xffe8f6ff);   /* CONTRACT END: a contract has no ENDLESS */
+        ff_center(270.0f, ff.contract || ff.mission >= 0 ? "CONTRACT COMPLETE" : "A  ENDLESS        B  FINISH", 0.6f, 0xffe8f6ff);   /* CONTRACT END: a contract has no ENDLESS */   /* LANG B */
     }
 }
 
@@ -29429,7 +29430,7 @@ static void render_world(void) {
     if(campaign_mode && !cinema_mode) {
         /* M4: no red flash and no "YOU DIED - RETRYING" while dead (neither is in OpenCE; player_effect_update wipes the flash of the killing blow) */
         if(gameplay.player.damage_flash>0 && !gameplay.player.dead) rect(0,0,640,480,0x30ff1000);
-        if(controller_missing) hud_text(140,180,"CONNECT CONTROLLER",1,32,0xffffffff);
+        if(controller_missing) hud_text(140,180,"CONNECT CONTROLLER",1,32,0xffffffff);   /* LANG H */
     }
     if(cinema_mode) {
         const cinematic_frame_t *frame=cinematic_frame();
@@ -29449,7 +29450,7 @@ static void render_world(void) {
             }
             hud_game_scene_title(now);
         }
-        if(scene_skip_prompt && !(scene_skip_lock>=0.0f && frame && frame->elapsed>=scene_skip_lock)) hud_text(500,15,"START SKIP",.6f,12,0xffd0d0d0);   /* only while START skips (play_campaign_scene); OpenCE has no prompt */
+        if(scene_skip_prompt && !(scene_skip_lock>=0.0f && frame && frame->elapsed>=scene_skip_lock)) hud_text(500,15,"START SKIP",.6f,12,0xffd0d0d0);   /* only while START skips (play_campaign_scene); OpenCE has no prompt */   /* LANG H */
         cperf_draw();   /* CINEMA PERF (X10PERF images only) */
     }
     subtitles_draw(cinema_mode || cinematic_on);   /* F-SUBTITLES: over the letterbox and the HUD, under the pause; no speaker name in a cutscene */
@@ -30648,11 +30649,11 @@ static int save_write_ex(int won,int quiet) {
     save_message[0]=0;
     heap_frag_row("vmu save");   /* D0: what save_build's devices_t + save_t + gameplay_t copies (~240 KB) get to take from */
     save_t *s=save_build(won);
-    if(!s) { if(quiet) snprintf(save_message,sizeof(save_message),"No checkpoint reached: game not saved.");return 0; }
+    if(!s) { if(quiet) snprintf(save_message,sizeof(save_message),"%s", LH("No checkpoint reached: game not saved."));return 0; }   /* LANG H */
     static uint8_t blob[SAVE_MAX_BYTES];
     size_t size=save_pack(s,blob,sizeof(blob));
     free(s);
-    if(!size) { snprintf(save_message,sizeof(save_message),"Save too large: game not saved.");return 0; }
+    if(!size) { snprintf(save_message,sizeof(save_message),"%s", LH("Save too large: game not saved."));return 0; }   /* LANG H */
     if(!quiet) loading_show("Saving game","VMU");
     int ok=0;
     const unsigned blocks=(unsigned)((size+SAVE_FILE_OVERHEAD+SAVE_BLOCK-1)/SAVE_BLOCK);
@@ -30660,10 +30661,10 @@ static int save_write_ex(int won,int quiet) {
     const int r=save_vmu_write(blob,size);
     const unsigned long ms=(unsigned long)(timer_ms_gettime64()-t0);
     switch(r) {
-    case SAVE_VMU_OK: ok=1;snprintf(save_message,sizeof(save_message),won ? "Level complete: saved to VMU." : "Saved to VMU.");break;
-    case SAVE_VMU_NONE: snprintf(save_message,sizeof(save_message),"No VMU: game not saved.");break;
-    case SAVE_VMU_FULL: snprintf(save_message,sizeof(save_message),"VMU full: game not saved. Needs %u blocks.",blocks);break;
-    default: snprintf(save_message,sizeof(save_message),"VMU write failed: game not saved.");break;
+    case SAVE_VMU_OK: ok=1;snprintf(save_message,sizeof(save_message),"%s", won ? LH("Level complete: saved to VMU.") : LH("Saved to VMU."));break;   /* LANG H */
+    case SAVE_VMU_NONE: snprintf(save_message,sizeof(save_message),"%s", LH("No VMU: game not saved."));break;   /* LANG H */
+    case SAVE_VMU_FULL: snprintf(save_message,sizeof(save_message),LH("VMU full: game not saved. Needs %u blocks."),blocks);break;
+    default: snprintf(save_message,sizeof(save_message),"%s", LH("VMU write failed: game not saved."));break;   /* LANG H */
     }
     /* #9: one row a write (QUIET images too: a one-line summary) */
     printf("SAVE %s: %s, %u blocks, %lu ms\n",why,r==SAVE_VMU_OK ? "ok" : r==SAVE_VMU_NONE ? "none" : r==SAVE_VMU_FULL ? "full" : "failed",blocks,ms);
@@ -32473,15 +32474,15 @@ static void firefight_callout(const char *text) {
     ff.call[slot].age = 0.0f;
 }
 static void firefight_callouts(unsigned bits) {
-    if (bits & FF_C_HEADSHOT) { char t[28]; snprintf(t, sizeof(t), "HEADSHOT +%u", FF_STYLE_HEADSHOT); firefight_callout(t); }
-    if (bits & FF_C_MELEE) { char t[28]; snprintf(t, sizeof(t), "MELEE +%u", FF_STYLE_MELEE); firefight_callout(t); }
-    if (bits & FF_C_GRENADE) { char t[28]; snprintf(t, sizeof(t), "GRENADE +%u", FF_STYLE_GRENADE); firefight_callout(t); }
-    if (bits & FF_C_ROADKILL) { char t[28]; snprintf(t, sizeof(t), "ROADKILL +%u", FF_STYLE_ROADKILL); firefight_callout(t); }
-    if (bits & FF_C_AIRBORNE) { char t[28]; snprintf(t, sizeof(t), "AIRBORNE +%u", FF_STYLE_AIRBORNE); firefight_callout(t); }
-    if (bits & FF_C_LOOTED) { char t[28]; snprintf(t, sizeof(t), "LOOTED +%u", FF_STYLE_LOOTED); firefight_callout(t); }
-    if (bits & FF_C_MULTIKILL) { char t[28]; snprintf(t, sizeof(t), "MULTIKILL +%u", FF_STYLE_MULTI); firefight_callout(t); }
-    if (bits & FF_C_MAYHEM) firefight_callout("MAYHEM!");
-    if (bits & FF_C_NO_DAMAGE) { char t[28]; snprintf(t, sizeof(t), "NO DAMAGE +%u", FF_STYLE_NO_DAMAGE); firefight_callout(t); }
+    if (bits & FF_C_HEADSHOT) { char t[28]; snprintf(t, sizeof(t), LB("HEADSHOT +%u"), FF_STYLE_HEADSHOT); firefight_callout(t); }
+    if (bits & FF_C_MELEE) { char t[28]; snprintf(t, sizeof(t), LB("MELEE +%u"), FF_STYLE_MELEE); firefight_callout(t); }
+    if (bits & FF_C_GRENADE) { char t[28]; snprintf(t, sizeof(t), LB("GRENADE +%u"), FF_STYLE_GRENADE); firefight_callout(t); }
+    if (bits & FF_C_ROADKILL) { char t[28]; snprintf(t, sizeof(t), LB("ROADKILL +%u"), FF_STYLE_ROADKILL); firefight_callout(t); }
+    if (bits & FF_C_AIRBORNE) { char t[28]; snprintf(t, sizeof(t), LB("AIRBORNE +%u"), FF_STYLE_AIRBORNE); firefight_callout(t); }
+    if (bits & FF_C_LOOTED) { char t[28]; snprintf(t, sizeof(t), LB("LOOTED +%u"), FF_STYLE_LOOTED); firefight_callout(t); }
+    if (bits & FF_C_MULTIKILL) { char t[28]; snprintf(t, sizeof(t), LB("MULTIKILL +%u"), FF_STYLE_MULTI); firefight_callout(t); }
+    if (bits & FF_C_MAYHEM) firefight_callout("MAYHEM!");   /* LANG B */
+    if (bits & FF_C_NO_DAMAGE) { char t[28]; snprintf(t, sizeof(t), LB("NO DAMAGE +%u"), FF_STYLE_NO_DAMAGE); firefight_callout(t); }
 }
 
 /* GP_EVENT_ACTOR_DEAD (combat_event, before the row is marked dead): the kill record is on the actor. The player's kills earn style: a headshot (the part of the killing hit),
@@ -32578,7 +32579,7 @@ static void firefight_take_supply(unsigned amount) {
     char t[28];
 #if OUTPOST_RELEASE
     ff.loot_supply += amount;
-    snprintf(t, sizeof(t), "SUPPLY +%u", amount);
+    snprintf(t, sizeof(t), LB("SUPPLY +%u"), amount);
 #else
     for (unsigned k = 0; k < WPN_TYPES; k++) {
         const wpn_def_t *d = weapon_def(k);
@@ -32586,7 +32587,7 @@ static void firefight_take_supply(unsigned amount) {
     }
     uint8_t *g = gameplay.player.grenade_type ? &gameplay.player.plasma_grenades : &gameplay.player.grenades;
     if (*g < GP_GRENADE_MAX) (*g)++;
-    snprintf(t, sizeof(t), "AMMO +1 MAG");   /* #118 (Gouache final) */
+    snprintf(t, sizeof(t), "%s", LB("AMMO +1 MAG"));   /* #118 (Gouache final) */   /* LANG B */
 #endif
     firefight_callout(t);
     const uint32_t snd = weapon_def(WPN_RIFLE)->pickup_sound;
@@ -32986,7 +32987,7 @@ static void firefight_wave_end(int wave, int by_timer) {
             printf("FIREFIGHT terminal: the bought %s is cleared (%s)\n", k == FFT_V_WARTHOG ? "Warthog" : "Ghost", (v->flags & VEH_F_DEAD) ? "a wreck" : "on its back");
         }
     }
-    snprintf(t, sizeof(t), by_timer ? "WAVE %d OVER  +%d POINTS" : "WAVE %d CLEARED  +%d POINTS", wave, gained);   /* #118 (Gouache final) */
+    snprintf(t, sizeof(t), by_timer ? LB("WAVE %d OVER  +%d POINTS") : LB("WAVE %d CLEARED  +%d POINTS"), wave, gained);   /* #118 (Gouache final) */
     firefight_say(t);
     ffc_event(&ff.chat, FFC_S_WAVE_CLEAR, FFC_NO_BOT);
     if (OUTPOST_RELEASE) { uint32_t together = 0, together_imp = 0; for (unsigned i = 0; i < ff.bots && i < FFA_BOTS; i++) { const int id = ff_oaf_id((int)i), imp = ff_oaf_imp_slot((int)i); if (id >= 0) together |= 1u << id; else if (imp >= 0) together_imp |= 1u << imp; } oaf_wave_won(&ff_oaf, together); oaf_wave_won(&ff_oaf_imp, together_imp); }   /* O7: +1 trust each (a friend's import has its own tracker) */
@@ -33277,7 +33278,7 @@ static void firefight_biofoam_use(int pressed) {
     firefight_player_up();
     gameplay_debug_give(&gameplay, 1, 0);   /* the over shield pickup's own state (gameplay.c GP_PICKUP_SHIELD), no gate; a charge already running is the same flag, not a second one */
     char note[40];
-    snprintf(note, sizeof(note), "BIOFOAM  %u LEFT", firefight_biofoam_held());
+    snprintf(note, sizeof(note), LB("BIOFOAM  %u LEFT"), firefight_biofoam_held());
     firefight_say(note);
     printf("OUTPOST BIOFOAM: up in place, %u charges left (%u bought, %u free)\n", firefight_biofoam_held(), (unsigned)ff_term.adren_bought, (unsigned)ff_term.adren_free);
 }
@@ -33334,7 +33335,7 @@ static void firefight_allies_frame(float dt) {
         unsigned given = 0;
         for (unsigned k = 0; k < WPN_TYPES; k++) if (weapon_has(&weapon, k)) given += weapon_add_ammo(&weapon, k, (unsigned)weapon_def(k)->rounds_loaded_maximum);
         printf("OUTPOST %s refilled the player's ammo: %u rounds\n", ffa_name((int)i + 1), given);
-        if (given) firefight_say("AMMO REFILLED");
+        if (given) firefight_say("AMMO REFILLED");   /* LANG B */
     }
     if (ff_allies.player_state == FFA_DOWNED && ffa_all_lost(&ff_allies) && !fft_adrenaline_hold(firefight_biofoam_held(), ff_term.adren_block)) {   /* nobody left to come (#117: a charge held keeps the run on: the get-up or the countdown) */
         ff_allies.player_state = FFA_DEAD;
@@ -33901,13 +33902,13 @@ static void firefight_range_tick(float dt) {
             ff_range.lane[k][0] = walk ? -y * inv : 0.0f; ff_range.lane[k][1] = walk ? x * inv : 0.0f;
             firefight_range_spawn(k);
         }
-        firefight_say("SHOOTING RANGE  NO SCORE");
+        firefight_say("SHOOTING RANGE  NO SCORE");   /* LANG B */
         printf("OUTPOST SHOOTING RANGE: %u targets, %u walking, test drive %s\n", (unsigned)ff_range.cfg.targets, (unsigned)ff_range.cfg.walking, ff_range.cfg.test_drive ? "yes" : "no");
     }
     for (unsigned k = 0; k < ff_range.cfg.targets && k < OBA_RANGE_MAX; k++) {
         const int row = ff_range.row[k];
         if (row < 0 || !campaign_spawn_alive(&campaign, (uint32_t)row)) {
-            if (row >= 0) { ff_range.row[k] = -1; ff_range.downs++; char t[40]; snprintf(t, sizeof(t), "TARGETS DOWN  %u", ff_range.downs); firefight_say(t); }
+            if (row >= 0) { ff_range.row[k] = -1; ff_range.downs++; char t[40]; snprintf(t, sizeof(t), LB("TARGETS DOWN  %u"), ff_range.downs); firefight_say(t); }
             if ((ff_range.down[k] += dt) >= (float)OBA_RANGE_RESPAWN_S) firefight_range_spawn(k);
             continue;
         }
@@ -34149,7 +34150,7 @@ static void firefight_tick(float dt, int accept, int back) {
             if (((accept_edge || back_edge) && ff.victory_age > 0.5f) || ff.victory_age >= 4.0f) { firefight_record_run(); firefight_report_open(1, accept, back); }
             return;
         }
-        if (accept_edge) { ff_dir_go_endless(&ff.dir); firefight_say("ENDLESS"); }
+        if (accept_edge) { ff_dir_go_endless(&ff.dir); firefight_say("ENDLESS"); }   /* LANG B */
         else if (back_edge) { firefight_record_run(); firefight_report_open(1, accept, back); }   /* FINISH: the run is recorded, then the report; leaving it leaves FIREFIGHT */
         return;
     }
@@ -34204,13 +34205,13 @@ static void firefight_tick(float dt, int accept, int back) {
         ffc_event(&ff.chat, ff.dir.wave == FF_WAVES ? FFC_S_WAVE_10 : FFC_S_WAVE_START, FFC_NO_BOT);
         if (ff.chat_hint_n < 3 && ff.chat.bots_present) { ff.chat_hint_n++; ff.chat_hint_left = 8.0f; }   /* the chat hint: the first three waves, 8 s each */
         char t[48];
-        snprintf(t, sizeof(t), "WAVE %d", ff.dir.wave);
+        snprintf(t, sizeof(t), LB("WAVE %d"), ff.dir.wave);
         firefight_say(t);
         printf("FIREFIGHT wave %d begins at %.0f s: %u to make, %u alive, damage x%.2f, roster reach %u of %u\n", ff.dir.wave, (double)ff.dir.clock, ff.dir.to_spawn, live,
                (double)ff_wave_damage_scale_at(ff.dir.wave, ff.dir.step), ff_roster_reach_at(ff.dir.roster, ff.dir.wave, ff.dir.step), ff.dir.roster);
     }
     if (events & FF_EV_VICTORY) {
-        firefight_say("VICTORY");
+        firefight_say("VICTORY");   /* LANG B */
         ffc_event(&ff.chat, FFC_S_VICTORY, FFC_NO_BOT);
         firefight_mission_clear();   /* O6: the contract is cleared */
         printf("FIREFIGHT VICTORY: score %d, %u kills, %.0f s\n", ff.score, ff.kills, (double)ff.dir.clock);
@@ -36958,8 +36959,8 @@ static void firefight_terminal_buy(void) {
     const unsigned tab = ff_term_menu.tab;
     const fft_item_t *it = firefight_terminal_item(tab, rows[ff_term_menu.row]);
     const int st = firefight_terminal_row_state(tab, it);
-    if (st == FFT_MAX || st == FFT_CHARGED) { firefight_terminal_note(st == FFT_MAX ? "NO MORE THIS RUN" : "ALREADY CHARGED"); return; }
-    if (st != FFT_OK) { firefight_terminal_note(st == FFT_SHORT ? "NOT ENOUGH SUPPLY" : st == FFT_OWNED ? (tab == FFT_TAB_WEAPONS ? "YOU CARRY IT" : "ONE IS OUT ALREADY") : "TWO VEHICLES ARE OUT"); return; }
+    if (st == FFT_MAX || st == FFT_CHARGED) { firefight_terminal_note(st == FFT_MAX ? "NO MORE THIS RUN" : "ALREADY CHARGED"); return; }   /* LANG B */
+    if (st != FFT_OK) { firefight_terminal_note(st == FFT_SHORT ? "NOT ENOUGH SUPPLY" : st == FFT_OWNED ? (tab == FFT_TAB_WEAPONS ? "YOU CARRY IT" : "ONE IS OUT ALREADY") : "TWO VEHICLES ARE OUT"); return; }   /* LANG B */
     char line[40];
     if (tab == FFT_TAB_WEAPONS) {
         const unsigned k = it->item;
@@ -36972,7 +36973,7 @@ static void firefight_terminal_buy(void) {
         if (weapon_count(&weapon) >= 2) dropped = weapon_drop_current(&weapon, &dk, &dl, &dr, &da) == 1;   /* the swap's rule (update_weapon_swap): the weapon in hand goes to the floor */
         if (!weapon_take(&weapon, k, d->rounds_loaded_maximum, d->rounds_total_maximum, 0.0f)) {
             weapon = before;
-            firefight_terminal_note("IT COULD NOT BE TAKEN");
+            firefight_terminal_note("IT COULD NOT BE TAKEN");   /* LANG B */
             return;
         }
         if (!fft_spend(&outpost.supply, ff.loot_supply, &ff_term.loot_spent, it->cost)) { weapon = before; return; }   /* the spend after the take (review 2026-10-27) */
@@ -36992,11 +36993,11 @@ static void firefight_terminal_buy(void) {
         const int vi = firefight_vehicle_spawn(type, FFT_VEHICLE_PLAYER_WU, 1);   /* the clear spot nearest the player (he stands at the terminal) */
         ff_spawn_reserve = 0;
         ff_spawn_face_out = 0;
-        if (vi < 0) { firefight_terminal_note("NO ROOM FOR IT NOW"); return; }   /* nothing spent */
+        if (vi < 0) { firefight_terminal_note("NO ROOM FOR IT NOW"); return; }   /* nothing spent */   /* LANG B */
         if (!fft_spend(&outpost.supply, ff.loot_supply, &ff_term.loot_spent, it->cost)) { vehicle_destroy(&vehicles, vi); return; }
         ff_term.veh_serial[it->item] = vehicles.v[vi].serial;
     }
-    snprintf(line, sizeof(line), "%s  -%u SUPPLY", it->name, (unsigned)it->cost);
+    snprintf(line, sizeof(line), LB("%s  -%u SUPPLY"), it->name, (unsigned)it->cost);
     firefight_terminal_note(line);
     printf("FIREFIGHT terminal: bought %s for %u SUPPLY (balance %lu: saved %lu, crates left %lu)\n", it->name, (unsigned)it->cost, (unsigned long)firefight_terminal_balance(),
            (unsigned long)outpost.supply, (unsigned long)(ff.loot_supply > ff_term.loot_spent ? ff.loot_supply - ff_term.loot_spent : 0u));
@@ -37053,44 +37054,44 @@ static void firefight_terminal_draw(void) {
         if (!ff_term.offer) return;
         char key[24] = "X";
         if (hud_controls) controls_binding_text(hud_controls, ACT_RELOAD, key, sizeof(key));
-        snprintf(line, sizeof(line), "%s TO USE TERMINAL", key);
+        snprintf(line, sizeof(line), LB("%s TO USE TERMINAL"), key);
         const int w = s->width(s->user, MW_FONT_ITEM, line, MW_ITEM_SCALE);
         mw_text_fit(s, MW_FONT_ITEM, 320 - w / 2, 330, line, MW_WHITE, 600, MW_ITEM_SCALE, 70, 0);
         return;
     }
     rect(0, 0, 640, 480, ff_term_menu.paused ? 0xb0000810 : 0x80000810);   /* paused: the pause menu's dim; during a wave lighter, the fight shows through */
-    mw_text_fit(s, MW_FONT_ITEM, 40, 40, "SUPPLY TERMINAL", MW_HEAD, 300, MW_ITEM_SCALE, 70, 0);
-    snprintf(line, sizeof(line), "BALANCE  %lu SUPPLY", (unsigned long)firefight_terminal_balance());
+    mw_text_fit(s, MW_FONT_ITEM, 40, 40, "SUPPLY TERMINAL", MW_HEAD, 300, MW_ITEM_SCALE, 70, 0);   /* LANG B */
+    snprintf(line, sizeof(line), LB("BALANCE  %lu SUPPLY"), (unsigned long)firefight_terminal_balance());
     mw_text_fit(s, MW_FONT_SMALL, 600, 40, line, MW_VALUE, 280, 100, 70, 1);
     int lo, hi;
     mw_draw_tabs(s, fft_tab_names, FFT_TABS, ff_term_menu.tab, 40, 600, 72, &lo, &hi);
     mw_card(s, 40, 90, 560, 316);
     uint8_t rows[FFT_ROWS_MAX];
     const unsigned n = firefight_terminal_rows(rows);
-    if (!n) mw_text_fit(s, MW_FONT_SMALL, 54, 120, ff_term_menu.tab == FFT_TAB_WEAPONS ? "Nothing to buy on this host." : "No vehicle to buy on this run.", MW_MUTE, 530, 100, 80, 0);
+    if (!n) mw_text_fit(s, MW_FONT_SMALL, 54, 120, ff_term_menu.tab == FFT_TAB_WEAPONS ? "Nothing to buy on this host." : "No vehicle to buy on this run.", MW_MUTE, 530, 100, 80, 0);   /* LANG B */
     for (unsigned r = 0; r < n; r++) {
         const fft_item_t *it = firefight_terminal_item(ff_term_menu.tab, rows[r]);
         const int st = firefight_terminal_row_state(ff_term_menu.tab, it);
         const int base = 126 + (int)r * 32;
         if (r == ff_term_menu.row) mw_selected_bar(s, 48, base - 22, 544, 30, 0);
         const uint32_t argb = st != FFT_OK ? MW_FAINT : r == ff_term_menu.row ? MW_WHITE : MW_ITEM;   /* locked rows grey */
-        if (ff_term_menu.tab == FFT_TAB_GEAR && it->item == FFT_G_ADRENALINE) snprintf(line, sizeof(line), "%s  %u HELD", it->name, firefight_biofoam_held());   /* the charges not used yet */
+        if (ff_term_menu.tab == FFT_TAB_GEAR && it->item == FFT_G_ADRENALINE) snprintf(line, sizeof(line), LB("%s  %u HELD"), it->name, firefight_biofoam_held());   /* the charges not used yet */
         else snprintf(line, sizeof(line), "%s", it->name);
         mw_text_fit(s, MW_FONT_ITEM, 62, base, line, argb, 330, MW_ITEM_SCALE, 70, 0);
-        if (st == FFT_MAX) snprintf(line, sizeof(line), "MAX");
-        else if (st == FFT_CHARGED) snprintf(line, sizeof(line), "CHARGED");
-        else if (st == FFT_OWNED) snprintf(line, sizeof(line), ff_term_menu.tab == FFT_TAB_WEAPONS ? "CARRIED" : "OUT");
-        else if (st == FFT_LIMIT) snprintf(line, sizeof(line), "LIMIT");
+        if (st == FFT_MAX) snprintf(line, sizeof(line), "%s", LB("MAX"));   /* LANG B */
+        else if (st == FFT_CHARGED) snprintf(line, sizeof(line), "%s", LB("CHARGED"));   /* LANG B */
+        else if (st == FFT_OWNED) snprintf(line, sizeof(line), "%s", ff_term_menu.tab == FFT_TAB_WEAPONS ? LB("CARRIED") : LB("OUT"));   /* LANG B */
+        else if (st == FFT_LIMIT) snprintf(line, sizeof(line), "%s", LB("LIMIT"));   /* LANG B */
         else snprintf(line, sizeof(line), "%u", (unsigned)it->cost);
         mw_text_fit(s, MW_FONT_ITEM, 578, base, line, argb, 160, MW_ITEM_SCALE, 70, 1);
     }
     if (ff_term.note[0] && ff_term.note_left > 0.0f) mw_text_fit(s, MW_FONT_SMALL, 54, 396, ff_term.note, MW_WARN, 530, 100, 70, 0);
     else if (ff_term_menu.tab == FFT_TAB_GEAR && ff_term_menu.row < n) {   /* #80: the selected GEAR row's note (Gouache); the warn note wins while shown */
         const fft_item_t *it = firefight_terminal_item(FFT_TAB_GEAR, rows[ff_term_menu.row]);
-        mw_text_fit(s, MW_FONT_SMALL, 54, 396, it->item == FFT_G_ADRENALINE ? (ff_term.adren_free ? "Down? Press to get back up. One free on Easy, 3 more a run." : "Down? Press to get back up where you fell. 3 a run.") : "A full overshield, at once.", MW_MUTE, 530, 100, 70, 0);
+        mw_text_fit(s, MW_FONT_SMALL, 54, 396, it->item == FFT_G_ADRENALINE ? (ff_term.adren_free ? "Down? Press to get back up. One free on Easy, 3 more a run." : "Down? Press to get back up where you fell. 3 a run.") : "A full overshield, at once.", MW_MUTE, 530, 100, 70, 0);   /* LANG B */
     }
-    mw_text_fit(s, MW_FONT_SMALL, 40, 440, "THE GAME GOES ON: YOU CAN BE HIT", MW_WARN, 560, 100, 70, 0);
-    mw_text_fit(s, MW_FONT_SMALL, 40, 468, "LT / RT  TABS     UP / DOWN  CHOOSE     A  BUY     B / START  CLOSE", MW_MUTE, 560, 100, 70, 0);
+    mw_text_fit(s, MW_FONT_SMALL, 40, 440, "THE GAME GOES ON: YOU CAN BE HIT", MW_WARN, 560, 100, 70, 0);   /* LANG B */
+    mw_text_fit(s, MW_FONT_SMALL, 40, 468, "LT / RT  TABS     UP / DOWN  CHOOSE     A  BUY     B / START  CLOSE", MW_MUTE, 560, 100, 70, 0);   /* LANG B */
 }
 /* The player's start: the ring's centre is the terminal's, so he starts behind it facing it (a flat arena: FFT_START_BACK back along the start's yaw; a BSP arena: on the inner ring's weapon slot most behind him, a baked spot, empty since the terminal sells the weapons), never inside it; never on the SHOOTING RANGE. */
 static void firefight_terminal_start(campaign_point_t *start, const ff_bsp_arena_t *a) {
@@ -40374,6 +40375,7 @@ resident_fallback:
         printf("TAGNAMES: %lu KB of tag names freed after load\n", (unsigned long)(freed / 1024));
     }
     subtitles_level_open();   /* F-SUBTITLES: before the HEAP row, which then counts them */
+    if (!mp_mode) lang_level_open(map_root(), firefight_mode ? LANG_MODE_FIREFIGHT : LANG_MODE_CAMPAIGN);   /* D2: H, T, F; each keeps 2,048 KB free or is not read */
     {   /* HEAP row: what the heap has left now the level is loaded (the RAM ladder's number; LOADRAM rows are the stages before it) */
         struct mallinfo mi=mallinfo();
         char frag[112];
@@ -46263,7 +46265,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
         if (ff.mission >= 0 && ff_match_step != FF_STEP_TODAY) printf("FIREFIGHT DIFFICULTY: contract %d plays NORMAL (step 3), not the row's %s\n", ff.mission, ff_diff_names[ff_match_level]);
         ff_wave_reset(&ff.wave);
         ff.hit_serial = gameplay.player.hit_serial;
-        firefight_say("GET READY");
+        firefight_say("GET READY");   /* LANG B */
         printf("FIREFIGHT %s seed %08lx, %s, %u rows, %u runtime rows\n", ff_arenas[arena].name, (unsigned long)ff_world.seed, ff_side_names[side], (unsigned)campaign_package_spawns(&campaign), (unsigned)campaign.dynamic_count);
         {   /* the campaign's sound: the dialogue streams carry the music. FIREFIGHT's own music folder first (/cd/FF_MUSIC_DIR: the fight songs, the same for every host and contract map);
              * a disc without it: the map's own index (its loop then plays, firefight_music); no index at all: dialogue_init fails and the arena plays nothing */
@@ -48648,7 +48650,7 @@ static void mp_level_teleport(mp_run_t *r) {
         if (r->tele_frag[p] < 90 || !r->body[p].alive) continue;
         r->tele_frag[p] = 0;
         r->blow[p] = GP_TARGET_NONE;
-        if (p == 0) { hud_game_print("You were telefragged"); gameplay_damage_player(&gameplay, 10000, &combat_world); }   /* players_show_telefragged: string 183 */
+        if (p == 0) { hud_game_print("You were telefragged"); gameplay_damage_player(&gameplay, 10000, &combat_world); }   /* players_show_telefragged: string 183 */   /* LANG H */
         else if (mp_level_bot_slot(p) >= 0) gameplay_damage_actor(&gameplay, mp_level_bot_slot(p), 10000, &combat_world);
     }
     r->tele_blocking = 0;

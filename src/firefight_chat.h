@@ -10,6 +10,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "lang.h"
 #include <stdio.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
@@ -676,7 +677,7 @@ static inline int ffc_bhold_update(ffc_bhold_t *h, uint32_t *pad, int allowed, f
 static inline void ffc_wheel_hint_text(const controls_map_t *map, char *out, size_t size) {
     if (ffc_wheel_b(map)) { snprintf(out, size, "HOLD B"); return; }
     const int pad = ffc_wheel_pad(map);
-    snprintf(out, size, "HOLD %s", pad == PAD_DUP ? "D-PAD UP" : pad == PAD_DDOWN ? "D-PAD DOWN" : pad == PAD_DLEFT ? "D-PAD LEFT" : pad == PAD_DRIGHT ? "D-PAD RIGHT" : "START");
+    snprintf(out, size, LB("HOLD %s"), LB(pad == PAD_DUP ? "D-PAD UP" : pad == PAD_DDOWN ? "D-PAD DOWN" : pad == PAD_DLEFT ? "D-PAD LEFT" : pad == PAD_DRIGHT ? "D-PAD RIGHT" : "START"));
 }
 
 /* How to chat on this input, for the one line shown the first waves of a run and for the overlay's CONTROLS tab (her first playtest: she HELD START, the quick tap opened the menu, and she never found the
@@ -686,19 +687,19 @@ static inline void ffc_chat_hint_line(const controls_map_t *map, int keyboard_on
     if (ffc_wheel_b(map)) { snprintf(out, size, "HOLD B: CHAT WHEEL   (A QUICK TAP: MELEE)"); return; }
     const int pad = ffc_wheel_pad(map);
     if (pad < 0) { snprintf(out, size, "HOLD START: CHAT WHEEL   (A QUICK TAP: MENU)"); return; }
-    snprintf(out, size, "HOLD %s: CHAT WHEEL   (START: MENU)", pad == PAD_DUP ? "D-PAD UP" : pad == PAD_DDOWN ? "D-PAD DOWN" : pad == PAD_DLEFT ? "D-PAD LEFT" : "D-PAD RIGHT");
+    snprintf(out, size, LB("HOLD %s: CHAT WHEEL   (START: MENU)"), LB(pad == PAD_DUP ? "D-PAD UP" : pad == PAD_DDOWN ? "D-PAD DOWN" : pad == PAD_DLEFT ? "D-PAD LEFT" : "D-PAD RIGHT"));
 }
 /* The keyboard's line for a pad scheme: a keyboard was found (her second playtest: a keyboard beside the pad on DUAL STICK and "not sure how" to type). port: 0..3 = A..D, negative none (empty). */
 static inline void ffc_chat_keyboard_line(int port, char *out, size_t size) {
     if (port < 0 || port > 3) { if (size) out[0] = 0; return; }
-    snprintf(out, size, "KEYBOARD ON PORT %c: PRESS T TO CHAT", 'A' + port);
+    snprintf(out, size, LB("KEYBOARD ON PORT %c: PRESS T TO CHAT"), 'A' + port);
 }
 /* The overlay's sentence about the wheel: the exact input, what the stick does, and what a tap of START does. */
 static inline void ffc_chat_help_line(const controls_map_t *map, char *out, size_t size) {
     if (ffc_wheel_b(map)) { snprintf(out, size, "CHAT WHEEL: HOLD B, STICK PICKS, RELEASE SENDS. A TAP OF B IS STILL THE MELEE"); return; }
     const int pad = ffc_wheel_pad(map);
     if (pad < 0) { snprintf(out, size, "CHAT WHEEL: HOLD START 1/3 S, STICK PICKS, RELEASE SENDS. A TAP OPENS THIS MENU"); return; }
-    snprintf(out, size, "CHAT WHEEL: HOLD %s, STICK PICKS, RELEASE SENDS. START OPENS THIS MENU", pad == PAD_DUP ? "D-PAD UP" : pad == PAD_DDOWN ? "D-PAD DOWN" : pad == PAD_DLEFT ? "D-PAD LEFT" : "D-PAD RIGHT");
+    snprintf(out, size, LB("CHAT WHEEL: HOLD %s, STICK PICKS, RELEASE SENDS. START OPENS THIS MENU"), LB(pad == PAD_DUP ? "D-PAD UP" : pad == PAD_DDOWN ? "D-PAD DOWN" : pad == PAD_DLEFT ? "D-PAD LEFT" : "D-PAD RIGHT"));
 }
 
 /* ---- drawing (flat quads and the menu's text; 640 x 480) ---- */
@@ -735,13 +736,13 @@ static inline void ffc_draw_wheel(const mw_sink_t *s, const ffc_t *c, const char
     }
     const char *to = c->wheel_target ? ffc_who_name(c->wheel_target) : "ALL";
     char line[32];
-    snprintf(line, sizeof(line), "TO: %s", to);
+    snprintf(line, sizeof(line), LB("TO: %s"), LB(to));
     s->rect(s->user, cx - 54, cy - 18, 108, 36, MW_CARD);
     s->rect(s->user, cx - 54, cy - 18, 108, 2, 0xe678cdf5u);
     if (c->wheel_target) s->rect(s->user, cx - 48, cy - 8, 6, 14, ffc_who_argb(c->wheel_target));
     mw_text_fit(s, MW_FONT_SMALL, cx - 38, cy + 4, line, MW_WHITE, 88, 100, 70, 0);
     char footer[96];
-    snprintf(footer, sizeof(footer), "%s   RELEASE: SEND   B: CANCEL   LEFT / RIGHT: WHO", hint ? hint : "HOLD");
+    snprintf(footer, sizeof(footer), LB("%s   RELEASE: SEND   B: CANCEL   LEFT / RIGHT: WHO"), hint ? hint : LB("HOLD"));
     mw_text_fit(s, MW_FONT_SMALL, 40, 402, footer, MW_BODY, 560, 100, 70, 0);
 }
 
