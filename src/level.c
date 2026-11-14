@@ -51141,7 +51141,7 @@ static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t 
     const int result=mp_native_unit_impl(ctx,slot,accepted);
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
     { static unsigned sig[2],logged; const opence_player_inbox_t *q=accepted;
-      if (slot<2 && q && logged<120) { const unsigned now=(unsigned)q->unit.flags|((unsigned)q->valid<<8)|((unsigned)(q->local_unit&0xff)<<16)|((unsigned)((q->native_id)&0xff)<<24)^(result?0u:0x80000000u);
+      if (slot<2 && q && logged<40) { const unsigned now=(unsigned)q->unit.flags|((unsigned)q->valid<<8)|((unsigned)(q->local_unit&0xff)<<16)|((unsigned)((q->native_id)&0xff)<<24)^(result?0u:0x80000000u);
         if (now!=sig[slot]) { sig[slot]=now; logged++; mp_run_t *rr=ctx;
           printf("QAUNIT slot=%u own=%d valid=%02x flags=%02x lu=%u lg=%u nid=%ld res=%d why=%d tick=%lu dead=%d pose_actor=%d\n",slot,(int)(slot==rr->native->world.players.local_slot),
             (unsigned)q->valid,(unsigned)q->unit.flags,(unsigned)q->local_unit,(unsigned)q->local_generation,(long)q->native_id,result,mp_native_unit_why,(unsigned long)gameplay.tick,(int)gameplay.player.dead,(int)rr->native->pose_actor); } } }
@@ -51149,7 +51149,7 @@ static int mp_native_unit(void *ctx, unsigned slot, const opence_player_inbox_t 
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
     if (!result) {
         static unsigned logged; mp_run_t *r=ctx;
-        if (logged<60) { logged++; const opence_player_inbox_t *q=accepted;
+        if (logged<20) { logged++; const opence_player_inbox_t *q=accepted;
             printf("QAUNIT0 why=%d slot=%u local=%u valid=%02x lu=%u lg=%u nid=%ld flags=%02x pose=%d life=%ld/%ld pose_actor=%d dead=%d\n",mp_native_unit_why,slot,(unsigned)r->native->world.players.local_slot,
                 q?(unsigned)q->valid:0u,q?(unsigned)q->local_unit:0u,q?(unsigned)q->local_generation:0u,q?(long)q->native_id:0l,q?(unsigned)q->unit.flags:0u,0,
                 (long)r->native->life[slot],(long)r->native->life_id[slot],(int)r->native->pose_actor,(int)gameplay.player.dead); }
