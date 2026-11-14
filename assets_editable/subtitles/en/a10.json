@@ -325,15 +325,6 @@
  },
  {
   "folder": "x10",
-  "clip": "ass01",
-  "tag": 1813,
-  "perm_name": "ass01",
-  "seconds": 2.229,
-  "speaker": "Tech Assistant",
-  "en": "Whoa, sir?"
- },
- {
-  "folder": "x10",
   "clip": "tec01",
   "tag": 1814,
   "perm_name": "tec01",
@@ -988,15 +979,6 @@
   "seconds": 2.754,
   "speaker": "Cortana",
   "en": "There's one last lifeboat quickly, get aboard before it launches!"
- },
- {
-  "folder": "a10",
-  "clip": "a10_760_cortana",
-  "tag": 2896,
-  "perm_name": "A10_760_Cortana",
-  "seconds": 2.708,
-  "speaker": "Cortana",
-  "en": "I'm detecting Covenant movement outside the access ways."
  },
  {
   "folder": "a10",

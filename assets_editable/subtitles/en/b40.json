@@ -1,0 +1,902 @@
+[
+ {
+  "folder": "b40",
+  "clip": "b40_insert_010_pilot",
+  "tag": 996,
+  "perm_name": "B40_insert_010_Pilot",
+  "seconds": 2.116,
+  "speaker": "Pilot (Echo 419)",
+  "en": "This is as far as I can go!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_insert_020_cortana",
+  "tag": 997,
+  "perm_name": "B40_insert_020_Cortana",
+  "seconds": 3.857,
+  "speaker": "Cortana",
+  "en": "Roger that. We'll be able to find our way to the control center from here."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_insert_020_pilot",
+  "tag": 998,
+  "perm_name": "B40_insert_020_Pilot",
+  "seconds": 2.545,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Good luck, Foehammer out."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_010_cortana",
+  "tag": 1004,
+  "perm_name": "B40_extract_010_CORTANA",
+  "seconds": 1.704,
+  "speaker": "Cortana",
+  "en": "This is it, Halo's Control Center."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_030_chief",
+  "tag": 1015,
+  "perm_name": "B40_extract_030_CHIEF",
+  "seconds": 0.833,
+  "speaker": "Master Chief",
+  "en": "You alright?"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_040_cortana",
+  "tag": 1016,
+  "perm_name": "B40_extract_040_CORTANA",
+  "seconds": 1.559,
+  "speaker": "Cortana",
+  "en": "Never been better."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_050_cortana",
+  "tag": 1017,
+  "perm_name": "B40_extract_050_CORTANA",
+  "seconds": 5.396,
+  "speaker": "Cortana",
+  "en": "You can't imagine the wealth of information. The knowledge so much so fast, it's glorious."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_060_chief",
+  "tag": 1018,
+  "perm_name": "B40_extract_060_CHIEF",
+  "seconds": 2.522,
+  "speaker": "Master Chief",
+  "en": "So, what sort of weapon is it?"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_070_cortana",
+  "tag": 1019,
+  "perm_name": "B40_extract_070_CORTANA",
+  "seconds": 1.1,
+  "speaker": "Cortana",
+  "en": "What are you talking about?"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_080_chief",
+  "tag": 1020,
+  "perm_name": "B40_extract_080_CHIEF",
+  "seconds": 4.342,
+  "speaker": "Master Chief",
+  "en": "Let's stay focused. Halo, how do we use it against the Covenant?"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_090_cortana",
+  "tag": 1021,
+  "perm_name": "B40_extract_090_CORTANA",
+  "seconds": 5.695,
+  "speaker": "Cortana",
+  "en": "This ring isn't a cudgel you barbarian, it's something else, something much more important."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_100_cortana",
+  "tag": 1022,
+  "perm_name": "B40_extract_100_CORTANA",
+  "seconds": 15.511,
+  "speaker": "Cortana",
+  "en": "The Covenant were right. This ring. It's Forerunner. Give me a second to access. Yes, the Forerunner built this place, what they called a fortress world, in order to... Wait. No, that can't be."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_101_cortana",
+  "tag": 1023,
+  "perm_name": "B40_extract_101_CORTANA",
+  "seconds": 0.444,
+  "speaker": "Cortana",
+  "en": "Oh."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_110_cortana",
+  "tag": 1024,
+  "perm_name": "B40_extract_110_CORTANA",
+  "seconds": 2.891,
+  "speaker": "Cortana",
+  "en": "Those Covenant fools, they must have known, there must have been signs."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_120_chief",
+  "tag": 1025,
+  "perm_name": "B40_extract_120_CHIEF",
+  "seconds": 2.104,
+  "speaker": "Master Chief",
+  "en": "Slow down you're losing me"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_130_cortana",
+  "tag": 1026,
+  "perm_name": "B40_extract_130_CORTANA",
+  "seconds": 5.68,
+  "speaker": "Cortana",
+  "en": "The Covenant found something, buried in this ring, something horrible, and now, they're afraid."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_140_chief",
+  "tag": 1027,
+  "perm_name": "B40_extract_140_CHIEF",
+  "seconds": 1.797,
+  "speaker": "Master Chief",
+  "en": "Something buried, where?"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_150_cortana",
+  "tag": 1028,
+  "perm_name": "B40_extract_150_CORTANA",
+  "seconds": 1.875,
+  "speaker": "Cortana",
+  "en": "the captain, we've got to stop the captain."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_170_cortana",
+  "tag": 1030,
+  "perm_name": "B40_extract_170_CORTANA",
+  "seconds": 3.913,
+  "speaker": "Cortana",
+  "en": "The weapons cache he's looking for, it's not really, we can't let him get inside."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_180_chief",
+  "tag": 1031,
+  "perm_name": "B40_extract_180_CHIEF",
+  "seconds": 1.771,
+  "speaker": "Master Chief",
+  "en": "I don't understand."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_190_cortana",
+  "tag": 1032,
+  "perm_name": "B40_extract_190_CORTANA",
+  "seconds": 3.654,
+  "speaker": "Cortana",
+  "en": "There's no time, get out of here, find Keyes, stop him."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_200_cortana",
+  "tag": 1033,
+  "perm_name": "B40_extract_200_CORTANA",
+  "seconds": 1.355,
+  "speaker": "Cortana",
+  "en": "before it's too late."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_020_cortana",
+  "tag": 3107,
+  "perm_name": "B40_020_Cortana",
+  "seconds": 4.603,
+  "speaker": "Cortana",
+  "en": "The Covenant presence here is stronger than I anticipated. They seem to have the entire region secured."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_030_cortana",
+  "tag": 3108,
+  "perm_name": "B40_030_Cortana",
+  "seconds": 10.298,
+  "speaker": "Cortana",
+  "en": "Interesting. The weather patterns here seem natural, not artificial. I wonder if the ring's environment systems are malfunctioning, or if the designers wanted the installation to have inclement weather."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_040_sarge",
+  "tag": 3109,
+  "perm_name": "B40_040_Sarge",
+  "seconds": 5.396,
+  "speaker": "Sgt. Johnson",
+  "en": "This is Fireteam Zulu requesting immediate assistance from any UNSC forces. Does anyone copy? Over."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_040_bisenti",
+  "tag": 3110,
+  "perm_name": "B40_040_Bisenti",
+  "seconds": 5.442,
+  "speaker": "Marine",
+  "en": "This is fire team Zulu. Can anyone hear me? We got covered in all over us. Can anyone hear me? Over!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_050_cortana",
+  "tag": 3111,
+  "perm_name": "B40_050_Cortana",
+  "seconds": 2.667,
+  "speaker": "Cortana",
+  "en": "I didn't think there were any human forces left on this part of the ring."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_060_cortana",
+  "tag": 3112,
+  "perm_name": "B40_060_Cortana",
+  "seconds": 2.519,
+  "speaker": "Cortana",
+  "en": "Cortana to Fireteam Zulu, I read you."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_100_cortana",
+  "tag": 3113,
+  "perm_name": "B40_100_Cortana",
+  "seconds": 3.738,
+  "speaker": "Cortana",
+  "en": "Fireteam Zulu, this is Cortana. Hold position. We're on our way."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_101_sarge",
+  "tag": 3114,
+  "perm_name": "B40_101_Sarge",
+  "seconds": 1.797,
+  "speaker": "Sgt. Johnson",
+  "en": "Roger that make it quick"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_101_bisenti",
+  "tag": 3115,
+  "perm_name": "B40_101_Bisenti",
+  "seconds": 4.249,
+  "speaker": "Marine",
+  "en": "Roger that, but we don't do respect. Step on it, baby."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_110_cortana",
+  "tag": 3116,
+  "perm_name": "B40_110_Cortana",
+  "seconds": 6.975,
+  "speaker": "Cortana",
+  "en": "analyzing. If Halo is a weapon, this entire valley must be the firing mechanism."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_120_sarge",
+  "tag": 3117,
+  "perm_name": "B40_120_Sarge",
+  "seconds": 3.956,
+  "speaker": "Sgt. Johnson",
+  "en": "Cortana, this is Fireteam Zulu. We've got a situation here. What's your ETA?"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_120_bisenti",
+  "tag": 3118,
+  "perm_name": "B40_120_Bisenti",
+  "seconds": 6.124,
+  "speaker": "Marine",
+  "en": "Cortana I don't want to be a pain in the ass or anything, but we need some help down here. Where's the reinforcements?"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_130_cortana",
+  "tag": 3119,
+  "perm_name": "B40_130_Cortana",
+  "seconds": 2.728,
+  "speaker": "Cortana",
+  "en": "We read you Fireteam Zulu on our way."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_140_cortana",
+  "tag": 3120,
+  "perm_name": "B40_140_Cortana",
+  "seconds": 1.982,
+  "speaker": "Cortana",
+  "en": "We should hurry they can't hold out much longer."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_150_bisenti",
+  "tag": 3121,
+  "perm_name": "B40_150_Bisenti",
+  "seconds": 2.038,
+  "speaker": "Marine",
+  "en": "Master Chief Sir, good to see you!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_150_fitzgerald",
+  "tag": 3122,
+  "perm_name": "B40_150_Fitzgerald",
+  "seconds": 1.811,
+  "speaker": "Marine",
+  "en": "Glad you can make it to the party, sir!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_160_sarge",
+  "tag": 3123,
+  "perm_name": "B40_160_Sarge",
+  "seconds": 3.425,
+  "speaker": "Sgt. Johnson",
+  "en": "That's the last of them, area secure. Stand down, team."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_160_mendoza",
+  "tag": 3124,
+  "perm_name": "B40_160_Mendoza",
+  "seconds": 2.65,
+  "speaker": "Marine",
+  "en": "Well that's all of them, the area is secure."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_180_sarge",
+  "tag": 3125,
+  "perm_name": "B40_180_Sarge",
+  "seconds": 11.601,
+  "speaker": "Sgt. Johnson",
+  "en": "They did their damnedest, that's for sure. This is all that's left in my platoon. The Covenant are down here in force, and they brought plenty of toys. I wouldn't have given us a snowball's chance until you showed up, Chief."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_180_bisenti",
+  "tag": 3126,
+  "perm_name": "B40_180_Bisenti",
+  "seconds": 6.142,
+  "speaker": "Marine",
+  "en": "Yeah, they gave it the best shot, but they didn't count on running into the biggest squad of marine badasses in the Corps."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_210_bisenti",
+  "tag": 3127,
+  "perm_name": "B40_210_Bisenti",
+  "seconds": 3.524,
+  "speaker": "Marine",
+  "en": "Party crashes squad, come in and dropship, headed this way!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_210_fitzgerald",
+  "tag": 3129,
+  "perm_name": "B40_210_Fitzgerald",
+  "seconds": 4.513,
+  "speaker": "Marine",
+  "en": "Contact! Contact! I make a Covenant dropship moving towards our position!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_220_fitzgerald",
+  "tag": 3130,
+  "perm_name": "B40_220_Fitzgerald",
+  "seconds": 2.667,
+  "speaker": "Marine",
+  "en": "Enemy force is eliminated, the area is secure."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_230_bisenti",
+  "tag": 3131,
+  "perm_name": "B40_230_Bisenti",
+  "seconds": 3.451,
+  "speaker": "Marine",
+  "en": "Oh crap. Let's get the hell out of here, man. Somebody call the dropship."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_240_sarge",
+  "tag": 3132,
+  "perm_name": "B40_240_Sarge",
+  "seconds": 5.82,
+  "speaker": "Sgt. Johnson",
+  "en": "Stow that garbage right now, mister! You're a marine, so act like a dammit, we've got a job to do!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_240_mendoza",
+  "tag": 3133,
+  "perm_name": "B40_240_Mendoza",
+  "seconds": 3.794,
+  "speaker": "Marine",
+  "en": "Shut up! Show some backbone, amigo! We're all in this together!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_250_cortana",
+  "tag": 3134,
+  "perm_name": "B40_250_Cortana",
+  "seconds": 5.538,
+  "speaker": "Cortana",
+  "en": "Negative team, no evac available at this time. But the chief and I could use some assistance."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_260_sarge",
+  "tag": 3135,
+  "perm_name": "B40_260_Sarge",
+  "seconds": 5.985,
+  "speaker": "Sgt. Johnson",
+  "en": "Okay, Marines, time to pay back to Chief for pulling your sorry tails out of the fire. Prepare to move out!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_260_mendoza",
+  "tag": 3136,
+  "perm_name": "B40_260_Mendoza",
+  "seconds": 5.361,
+  "speaker": "Marine",
+  "en": "You heard that team? The Marines are looking for a few dead aliens. Let's move out!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_310_bisenti",
+  "tag": 3137,
+  "perm_name": "B40_310_Bisenti",
+  "seconds": 3.434,
+  "speaker": "Marine",
+  "en": "Hey! They got armor support! Watch out for those tanks!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_310_mendoza",
+  "tag": 3138,
+  "perm_name": "B40_310_Mendoza",
+  "seconds": 3.483,
+  "speaker": "Marine",
+  "en": "Contact contact coming in mortar tanks are moving in"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_310_fitzgerald",
+  "tag": 3139,
+  "perm_name": "B40_310_Fitzgerald",
+  "seconds": 3.881,
+  "speaker": "Marine",
+  "en": "Enemy mortar tank sighted at my position. It's gonna be a busy day."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_310_aussie",
+  "tag": 3140,
+  "perm_name": "B40_310_Aussie",
+  "seconds": 4.783,
+  "speaker": "Marine",
+  "en": "Bloody hell. Enemy forces have armor support. Time to earn our pay, boys."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_320_cortana",
+  "tag": 3141,
+  "perm_name": "B40_320_Cortana",
+  "seconds": 2.781,
+  "speaker": "Cortana",
+  "en": "The Covenant placed their tanks to defend the entrance to the tunnel."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_330_cortana",
+  "tag": 3142,
+  "perm_name": "B40_330_Cortana",
+  "seconds": 2.74,
+  "speaker": "Cortana",
+  "en": "We need to get to that tunnel, Marines. Let's move in!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_340_bisenti",
+  "tag": 3143,
+  "perm_name": "B40_340_Bisenti",
+  "seconds": 3.474,
+  "speaker": "Marine",
+  "en": "Here they come! Take cover! Those mortar tanks will tear us apart!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_340_fitzgerald",
+  "tag": 3145,
+  "perm_name": "B40_340_Fitzgerald",
+  "seconds": 4.647,
+  "speaker": "Marine",
+  "en": "Okay, Marines, let's crack those cans open. Move in, engage targets now!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_340_aussie",
+  "tag": 3146,
+  "perm_name": "B40_340_Aussie",
+  "seconds": 2.897,
+  "speaker": "Marine",
+  "en": "Hit those monotanks, Marines! Move, move, move!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_350_bisenti",
+  "tag": 3147,
+  "perm_name": "B40_350_Bisenti",
+  "seconds": 4.331,
+  "speaker": "Marine",
+  "en": "Looks like that armor wasn't so tough after all. Let's mop up the rest of them!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_360_cortana",
+  "tag": 3148,
+  "perm_name": "B40_360_Cortana",
+  "seconds": 3.918,
+  "speaker": "Cortana",
+  "en": "The tunnel door is locked. We need to find the door's controls and open it."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_380_bisenti",
+  "tag": 3149,
+  "perm_name": "B40_380_Bisenti",
+  "seconds": 4.586,
+  "speaker": "Marine",
+  "en": "Damn it! We just lost a scorpion! Ah man, we're screwed!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_380_mendoza",
+  "tag": 3150,
+  "perm_name": "B40_380_Mendoza",
+  "seconds": 2.801,
+  "speaker": "Marine",
+  "en": "Damn it! The scorpion just bought it!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_380_fitzgerald",
+  "tag": 3151,
+  "perm_name": "B40_380_Fitzgerald",
+  "seconds": 4.728,
+  "speaker": "Marine",
+  "en": "Our scorpion has been destroyed! Say again, our scorpion has been destroyed!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_380_aussie",
+  "tag": 3152,
+  "perm_name": "B40_380_Aussie",
+  "seconds": 2.197,
+  "speaker": "Marine",
+  "en": "DIE! The Covenant just scrapped that tank!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_420_cortana",
+  "tag": 3153,
+  "perm_name": "B40_420_Cortana",
+  "seconds": 4.191,
+  "speaker": "Cortana",
+  "en": "Cortana to Fire Team Zulu, the tunnel is open! Get ready to move in!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_430_bisenti",
+  "tag": 3154,
+  "perm_name": "B40_430_Bisenti",
+  "seconds": 1.065,
+  "speaker": "Marine",
+  "en": "We're comin' in!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_430_mendoza",
+  "tag": 3155,
+  "perm_name": "B40_430_Mendoza",
+  "seconds": 2.136,
+  "speaker": "Marine",
+  "en": "Oh man, more Covenant!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_430_fitzgerald",
+  "tag": 3156,
+  "perm_name": "B40_430_Fitzgerald",
+  "seconds": 3.93,
+  "speaker": "Marine",
+  "en": "More coming inside it. Man, these guys are like cockroaches."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_430_aussie",
+  "tag": 3157,
+  "perm_name": "B40_430_Aussie",
+  "seconds": 2.046,
+  "speaker": "Marine",
+  "en": "Contact! More Covenant forces sighted!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_450_bisenti",
+  "tag": 3158,
+  "perm_name": "B40_450_Bisenti",
+  "seconds": 4.42,
+  "speaker": "Marine",
+  "en": "Whoa! Sir, the Covenant are dug in up on those rocks! They got us pinned down here!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_450_mendoza",
+  "tag": 3159,
+  "perm_name": "B40_450_Mendoza",
+  "seconds": 3.117,
+  "speaker": "Marine",
+  "en": "Covenant forces are in trenching those rocks, sir. We can't move!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_450_fitzgerald",
+  "tag": 3160,
+  "perm_name": "B40_450_Fitzgerald",
+  "seconds": 5.309,
+  "speaker": "Marine",
+  "en": "Master Chief, the Covenant have taken a position in those rocks above us, we're completely pinned down."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_450_aussie",
+  "tag": 3161,
+  "perm_name": "B40_450_Aussie",
+  "seconds": 3.669,
+  "speaker": "Marine",
+  "en": "It looks like the Covenant are duggin' up there in those rocks, Chief. We're totally hemmed in."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_460_cortana",
+  "tag": 3162,
+  "perm_name": "B40_460_Cortana",
+  "seconds": 1.219,
+  "speaker": "Cortana",
+  "en": "We need to get up this ridge."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_470_cortana",
+  "tag": 3163,
+  "perm_name": "B40_470_Cortana",
+  "seconds": 7.901,
+  "speaker": "Cortana",
+  "en": "Marines, hold your positions. We'll handle those guns. Master Chief, we should scale the ridge and get below those stationary guns."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_480_bisenti",
+  "tag": 3164,
+  "perm_name": "B40_480_Bisenti",
+  "seconds": 4.577,
+  "speaker": "Marine",
+  "en": "I'm in no hurry for a heroic charge on those guns, Cortana, holding position."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_480_mendoza",
+  "tag": 3165,
+  "perm_name": "B40_480_Mendoza",
+  "seconds": 4.447,
+  "speaker": "Marine",
+  "en": "Holding position! Everybody, keep your eyes peeled and cover the Master Chief!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_480_fitzgerald",
+  "tag": 3166,
+  "perm_name": "B40_480_Fitzgerald",
+  "seconds": 2.47,
+  "speaker": "Marine",
+  "en": "Roger, we'll move here and cover the Master Chief."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_480_aussie",
+  "tag": 3167,
+  "perm_name": "B40_480_Aussie",
+  "seconds": 1.678,
+  "speaker": "Marine",
+  "en": "affirmative holding position."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_410_bisenti",
+  "tag": 3168,
+  "perm_name": "B40_410_Bisenti",
+  "seconds": 5.924,
+  "speaker": "Marine",
+  "en": "Shh! Anybody else hear that? Oh man! Covenant dropship inbound! Take cover!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_410_mendoza",
+  "tag": 3169,
+  "perm_name": "B40_410_Mendoza",
+  "seconds": 7.187,
+  "speaker": "Marine",
+  "en": "Quiet. Anyone else hear something? Dropship! Cover the dropship! Inbound!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_410_fitzgerald",
+  "tag": 3170,
+  "perm_name": "B40_410_Fitzgerald",
+  "seconds": 6.272,
+  "speaker": "Marine",
+  "en": "Quiet. Anyone else hear something? Dropship! Covenant dropship inbound!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_410_aussie",
+  "tag": 3171,
+  "perm_name": "B40_410_Aussie",
+  "seconds": 4.029,
+  "speaker": "Marine",
+  "en": "Crikey! Look sharp boys! Enemy dropship inbound! Let's move!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_500_aussie",
+  "tag": 3172,
+  "perm_name": "B40_500_Aussie",
+  "seconds": 2.456,
+  "speaker": "Marine",
+  "en": "The Covenant are dropping in behind us! We're trapped!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_510_cortana",
+  "tag": 3173,
+  "perm_name": "B40_510_Cortana",
+  "seconds": 10.104,
+  "speaker": "Cortana",
+  "en": "Cortana to Fireteam Zulu. I've sent a distress call tagged with your current position. Hold your position and await evac. The Master Chief and I are going to continue on ahead."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_520_bisenti",
+  "tag": 3174,
+  "perm_name": "B40_520_Bisenti",
+  "seconds": 3.3,
+  "speaker": "Marine",
+  "en": "Roger, okay people, evac birds on its way!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_520_mendoza",
+  "tag": 3175,
+  "perm_name": "B40_520_Mendoza",
+  "seconds": 1.942,
+  "speaker": "Marine",
+  "en": "Roger good luck"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_520_fitzgerald",
+  "tag": 3176,
+  "perm_name": "B40_520_Fitzgerald",
+  "seconds": 3.271,
+  "speaker": "Marine",
+  "en": "Give him a hell, sir. Fire team Zulu out."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_520_aussie",
+  "tag": 3177,
+  "perm_name": "B40_520_Aussie",
+  "seconds": 2.383,
+  "speaker": "Marine",
+  "en": "That's affirmative. Fire team Zulu out."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_530_cortana",
+  "tag": 3178,
+  "perm_name": "B40_530_Cortana",
+  "seconds": 3.564,
+  "speaker": "Cortana",
+  "en": "Resistance appears to be increasing, we must be close to the control center."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_540_cortana",
+  "tag": 3179,
+  "perm_name": "B40_540_Cortana",
+  "seconds": 5.892,
+  "speaker": "Cortana",
+  "en": "Analyzing. This must be the control room. Subtle."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_570_cortana",
+  "tag": 3180,
+  "perm_name": "B40_570_Cortana",
+  "seconds": 5.82,
+  "speaker": "Cortana",
+  "en": "The entrance to the control center is at the top of that pyramid structure. Bring me up there and I should be able to get us inside."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_550_cortana",
+  "tag": 3181,
+  "perm_name": "B40_550_Cortana",
+  "seconds": 5.66,
+  "speaker": "Cortana",
+  "en": "Look, Covenant Banshees. We can use them to fly straight to the control structure. Don't let anyone else touch them."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_560_cortana",
+  "tag": 3182,
+  "perm_name": "B40_560_Cortana",
+  "seconds": 4.142,
+  "speaker": "Cortana",
+  "en": "Alert Covenant forces have secured the banshees, we'll have to find another way down."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_590_cortana",
+  "tag": 3183,
+  "perm_name": "B40_590_Cortana",
+  "seconds": 7.056,
+  "speaker": "Cortana",
+  "en": "Scanning. Covenant forces in the vicinity have been eliminated. Let's move on to Halo's Control Center."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_600_cortana",
+  "tag": 3184,
+  "perm_name": "B40_600_Cortana",
+  "seconds": 4.203,
+  "speaker": "Cortana",
+  "en": "The entrance to the control center is located at the top of the pyramid, let's get up there."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_580_cortana",
+  "tag": 3185,
+  "perm_name": "B40_580_Cortana",
+  "seconds": 3.448,
+  "speaker": "Cortana",
+  "en": "We should commandeer one of those ghosts. We're going to need the firepower."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_170_cortana",
+  "tag": 3186,
+  "perm_name": "B40_170_Cortana",
+  "seconds": 3.094,
+  "speaker": "Cortana",
+  "en": "I thought the Covenant had eliminated all the Marine forces in this area."
+ }
+]
