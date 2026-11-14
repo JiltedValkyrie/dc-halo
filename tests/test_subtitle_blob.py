@@ -70,6 +70,16 @@ class Format(unittest.TestCase):
         self.assertEqual(sb.lookup(blob, 8, 1)[1], CYRILLIC)
         self.assertEqual(len(blob), 16 + 2 + 8 + len("Бета") + 1 + len(CYRILLIC) + 1)   # one byte a letter
 
+    def test_the_fold_is_per_code_page(self):
+        # RU (cp1251) keeps the dashes, the guillemets and the degree sign (the subtitle font row draws them, convert_fonts.py SUBTITLE_RU_CHARS); the ellipsis is not in that row and folds
+        ru = sb.unpack(sb.pack([dict(clip=1, text="Да – нет — «Тест» 90°…")], "RU"))["lines"][0]["text"]
+        self.assertEqual(ru, "Да – нет — «Тест» 90°...")
+        blob = sb.pack([dict(clip=1, text="–—«»°")], "RU")
+        self.assertTrue(blob.endswith(b"\x96\x97\xab\xbb\xb0\x00"))                  # the cp1251 bytes of the font row's marks
+        # EN and PT_BR (Latin-1): the dashes and the ellipsis fold as before
+        for language in ("EN", "PT_BR"):
+            self.assertEqual(sb.unpack(sb.pack([dict(clip=1, text="a – b — c…")], language))["lines"][0]["text"], "a - b - c...")
+
     def test_typographic_marks_are_folded_and_other_letters_refused(self):
         d = sb.unpack(sb.pack([dict(clip=1, text="“Fake” – it’s…")]))
         self.assertEqual(d["lines"][0]["text"], '"Fake" - it\'s...')
