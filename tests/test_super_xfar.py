@@ -45,7 +45,10 @@ class SuperXfarRule(unittest.TestCase):
 class SuperXfarWiring(unittest.TestCase):
     def test_loader(self):
         body = function("static void sxfar_load_meshes(void) {")
-        self.assertIn("if ((!campaign_mode && !firefight_mode) || cinema_mode || gallery_on || !models) return;", body)   # gameplay only
+        self.assertIn("if ((!campaign_mode && !firefight_mode) || cinema_mode || gallery_on || !models) {", body)   # gameplay only
+        self.assertIn('if (models) printf("SXFAR: off (%s)\\n"', body)   # #332: a boot says why none was asked
+        self.assertIn('printf("SXFAR rows %u loaded (%lu B RAM), %u stale, %u size, %u ram, %u nodes, %u no-row (pak %s), under %.0f px\\n"', body)   # #332: once a load, always
+        self.assertNotIn("if (meshes ||", body)
         self.assertIn("if (!m->character || m->hero || m->chief || m->shared_mesh || m->xfar || !m->data) continue;", body)
         self.assertIn("model_sxfar_row(rows, head[1], m->tag, m->model_crc, sys_free_ram(), XFAR_RAM_MARGIN)", body)   # the prop XFAR RAM gate
         self.assertIn("x->nodes != m->nodes", body)   # posed with the base's skin

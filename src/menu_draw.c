@@ -1064,6 +1064,11 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             lang_snprintf(value, cap, "< %s >", colours[v->fx_fog_colour < MENU_FOG_COLOUR_STEPS ? v->fx_fog_colour : 0]);
             break;
         }
+        case VROW_FX_VIG_MESH:   /* #333 (dev images only): the vignette's mesh, the same look */
+            *label = "VIGNETTE MESH";
+            *note = menu_vig_classic ? "Darker edges. Uses more CPU. Not saved." : "Darker edges. Uses the least CPU. Not saved.";
+            lang_snprintf(value, cap, "< %s >", menu_vig_classic ? "CLASSIC" : "PVR");
+            break;
         case VROW_FX_FOG_DIST: {   /* #312 (dev images only): where the fog turns solid, as a share of DRAW DISTANCE */
             static const uint8_t pct[MENU_FOG_DIST_STEPS] = { 90, 100, 80, 70, 60, 50 };
             *label = "FOG DISTANCE";

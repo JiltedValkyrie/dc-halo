@@ -8276,24 +8276,33 @@ static void xfar_load_meshes(void) {
  * xfar_on asks !m->character). Gameplay only (campaign, FIREFIGHT), not FAR PROPS: the rows are the bake's, none (or no models_x.pak) is today's look. */
 static uint32_t sxfar_meshes_drawn;   /* VERBOSE PROPS row */
 static void sxfar_load_meshes(void) {
-    if ((!campaign_mode && !firefight_mode) || cinema_mode || gallery_on || !models) return;
-    unsigned meshes = 0, refused = 0;
+    if ((!campaign_mode && !firefight_mode) || cinema_mode || gallery_on || !models) {   /* #332: a boot shows why no row was asked */
+        if (models) printf("SXFAR: off (%s)\n", cinema_mode ? "cutscene" : gallery_on ? "viewer" : "mode");
+        return;
+    }
+    unsigned meshes = 0, stale = 0, big = 0, low_ram = 0, bad = 0, no_row = 0;   /* #332: each refusal counted apart (bad: the load failed or the nodes differ) */
     size_t ram = 0;
     uint32_t head[2];
     FILE *f = fopen(map_file("models_x.pak"), "rb");
+    const char *pak = !f ? "missing" : "bad";
     if (f && read_at(f, 0, head, 8) && !memcmp(head, "DCMT", 4) && head[1] && head[1] <= 1024) {
+        pak = "ok";
         uint32_t *rows = malloc((size_t)head[1] * MODEL_TIER_PAK_WORDS * 4);
         if (rows && loading_read(f, 8, rows, (size_t)head[1] * MODEL_TIER_PAK_WORDS * 4))
             for (uint32_t i = 0; i < model_count; i++) {
                 model_t *m = &models[i];
                 if (!m->character || m->hero || m->chief || m->shared_mesh || m->xfar || !m->data) continue;
                 const int k = model_sxfar_row(rows, head[1], m->tag, m->model_crc, sys_free_ram(), XFAR_RAM_MARGIN);
-                if (k == MODEL_SXFAR_NONE) continue;
-                if (k < 0) { refused++; if (k == MODEL_SXFAR_RAM) upfail_note("sxfar mesh", "RAM under XFAR_RAM_MARGIN", m->tag, -1, 0); continue; }
+                if (k == MODEL_SXFAR_NONE) { no_row++; continue; }
+                if (k < 0) {
+                    if (k == MODEL_SXFAR_STALE) stale++; else if (k == MODEL_SXFAR_SIZE) big++; else low_ram++;
+                    if (k == MODEL_SXFAR_RAM) upfail_note("sxfar mesh", "RAM under XFAR_RAM_MARGIN", m->tag, -1, 0);
+                    continue;
+                }
                 const uint32_t *r = rows + (uint32_t)k * MODEL_TIER_PAK_WORDS;
                 model_t *x = calloc(1, sizeof(model_t));
                 const model_row_t row = { .file = f, .offset = r[1], .size = r[2], .crc = r[3], .tier = MODEL_TIER_PAK_ARENA };
-                if (!x || load_model(x, &row) < 0 || x->nodes != m->nodes) { if (x) { free_model(x); free(x); } refused++; continue; }   /* posed with the base's skin */
+                if (!x || load_model(x, &row) < 0 || x->nodes != m->nodes) { if (x) { free_model(x); free(x); } bad++; continue; }   /* posed with the base's skin */
                 x->tag = m->tag; x->character = m->character;
                 m->xfar = x;
                 meshes++; ram += r[2];
@@ -8301,7 +8310,8 @@ static void sxfar_load_meshes(void) {
         free(rows);
     }
     if (f) fclose(f);
-    if (meshes || refused) printf("SXFAR: %u character meshes (%lu B RAM), %u refused, under %.0f px\n", meshes, (unsigned long)ram, refused, (double)MODEL_TIER_SXFAR_PIXELS);
+    printf("SXFAR rows %u loaded (%lu B RAM), %u stale, %u size, %u ram, %u nodes, %u no-row (pak %s), under %.0f px\n", meshes, (unsigned long)ram, stale, big, low_ram, bad, no_row, pak,
+           (double)MODEL_TIER_SXFAR_PIXELS);   /* #332: once a load, always (her b6 saw no far tier: the boot has to say why) */
 }
 #define SXFAR_STATE 2u   /* placement_floor_far bit 1: drawn as the SUPER XFAR mesh last opaque pass (bit 0: the far head's state) */
 /* The mesh a character draws at lod (1 far): its SUPER XFAR one when the opaque pass put it past 24 px. The detail and fog passes ask the same. */
@@ -26419,6 +26429,7 @@ static void video_apply_options(const video_t *video) {
         sh4der_fx_set_box(video ? video->fx_box : 0, video ? video->fx_edge : 0, video ? video->fx_copies : 0, video ? video->fx_halo : 0);   /* #132 */
         sh4der_fx_set_read(video ? video->fx_read : 0);   /* #303 FRAME READ */
         sh4der_fx_set_lens(video ? video->fx_vig : 0, video ? video->fx_grain : 0, focus, ao, visor);
+        sh4der_fx_set_vig_classic(menu_dev_image && menu_vig_classic);   /* #333 DEBUG > LENS VIGNETTE MESH (dev images, this session); the release draws PVR */
     }
 #endif
     fx_direct = video && menu_dev_image && !mp_mode && video->direct_fx;   /* #278 DIRECT RENDER (dev images, the campaign, this session) */

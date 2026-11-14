@@ -95,6 +95,8 @@ void sh4der_fx_set_read(int one);
 void sh4der_fx_set(int eye, int bloom, int rays, int curve, int shafts, int ca, int taa);
 /* The LENS page (step 5): vignette, grain (sh4der_lens), focus (0 OFF, 1 DISC, 2 BAND, 3 RECT), ao (the screen cavity), visor (THERMAL). 0 / 1 each but focus. All OFF at start; the library's own strengths. */
 void sh4der_fx_set_lens(int vignette, int grain, int focus, int ao, int visor);
+/* #333 the vignette's mesh: 0 PVR (the release: 16 spokes x 3 bands, 102 vertices), 1 CLASSIC (the library's 32 x 9, 594). DEBUG > LENS VIGNETTE MESH, dev images, this session only. */
+void sh4der_fx_set_vig_classic(int classic);
 /* CA and TAA (the frame texture). The texture is the VIDEO mode's size (640x480: 640 KB, 320x240: 160 KB; TAA holds two) and only those two modes: not the widescreen modes, not AA 2X, not REC ROOM (its trail shares the PVR's one
  * stride register). TAA is locked off unless the mode is 320x240 (her ruling). No VRAM: the row idles and one row says "CA: needs N KB more VRAM". RES is the existing VIDEO > RESOLUTION row: no row of its own. */
 /* Once a frame, before the scene begins: what the rows need this frame. yaw, pitch (radians), focal (render pixels), the camera's x, y, dt for the walk. allowed: 0 in a mode the texture cannot be (wide, AA 2X, REC ROOM). */
