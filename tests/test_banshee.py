@@ -83,7 +83,7 @@ class CompilerTests(unittest.TestCase):
         mod = module()
         mod.BANSHEE_LIST_PILOTS = True
         self.assertEqual(self.events(self.compiler(load, mod=mod)), [(0x80010003, 12 | 2 << 8, 1.0)])
-        self.assertEqual(self.events(self.compiler(load)), [])   # d40's trench pilots stay as baked
+        self.assertEqual(self.events(self.compiler(load)), [])   # a module without the flag keeps the note (d20 and d40 set it, #357)
 
     def test_the_pilot_is_loaded_into_the_driver_seat_and_the_list_is_flown(self):
         c = self.compiler(*self.SCRIPT)
