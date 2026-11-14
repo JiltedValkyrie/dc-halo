@@ -11,13 +11,14 @@ PRUNE_UNUSED_GLOBALS = True
 PARK_THREADS = True   # PARK_THREADS: (sleep -1 <script>) of another thread parks it until a (wake) (CAMP_WAKE aux 1 / 0), as OpenCE hs_runtime.c:2575-2655 hs_evaluate_sleep and :1468-1509 hs_wake; without it the Flood spawners and managers a script parks ran on forever (docs/plans/FEATURE_GAPS.md F-PARK-THREADS)
 # The escape: the scenario places 8 Warthogs (trench_jeep1..4, asspain_1..3 and one unnamed); OpenCE's finale is a drive through the trench. The runtime simulates the Warthog
 # (docs/VEHICLES.md P-B, the same tag as a30 / b30), so it is placed and drivable. The Banshees, banshee_cinematic, pelican_crashing, c_dropship and gun turrets are not
-# simulated here: their script ops are skipped and logged (as b40 / c40 / d20).
+# simulated here: their script ops are skipped and logged (as b40 / c40 / d20). Since then the Banshee and turret (2026-10-29), c_dropship and pelican_crashing (#355) are.
 VEHICLES = True
-SIMULATED_VEHICLES = ("warthog", "banshee", "c gun turret")   # 2026-10-29 (lead order: every vehicle): the trench Banshees (v_trench_banshee_1/2) and the Maw's gun turrets (enc7_7_turret_left/right, placed from the start, enc6_5_turret); the dropships, pelican_crashing and banshee_cinematic stay unsimulated
+SIMULATED_VEHICLES = ("warthog", "banshee", "c gun turret", "c_dropship", "pelican_crashing")   # 2026-10-29 (lead order: every vehicle): the trench Banshees (v_trench_banshee_1/2) and the Maw's gun turrets (enc7_7_turret_left/right, placed from the start, enc6_5_turret); #355 (2026-11-14): the c_dropship (enc6_5_dropship) and pelican_crashing (v_trench_pelican) fly their baked recordings, no hull (convert_vehicle_collision.py SOLID); banshee_cinematic stays unsimulated
 SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner"), "banshee": ("B-driver",), "c gun turret": ("GT-gunner",)}   # the a30 tag's seats (tests/test_campaign_disc2.py compares them with assets_build/d40/vehicles.json)
 # 2026-10-30: the two trench Banshees fly a recording (trench_attack_banshee_1 / _2: object_teleport to a flag, recording_play, no end action, then an AI pilot takes over): the
 # recordings are baked into vehpaths.bin (recorded_paths.py D40_BANSHEE_RECORDINGS) and the plain recording_play of a ship ends in a hold at its last pose.
-VEHICLE_PATH_OBJECTS = ("v_trench_banshee_1", "v_trench_banshee_2")
+# #355: enc6_5_dropship (enc6_5_6, flag 44, recording 0) and v_trench_pelican (trench_attack_pelican, flag 331, recording 8, the trench crash) fly theirs too (recorded_paths.py D40_PLANE_CHAINS).
+VEHICLE_PATH_OBJECTS = ("v_trench_banshee_1", "v_trench_banshee_2", "enc6_5_dropship", "v_trench_pelican")
 RECORDING_PLAY_ENDS_IN_HOVER = True
 UNIT_SEAT_NOTES = {"nipple_grunt": ("noncombat", "the grunt antr has no \"noncombat\" seat (stand, alert, crouch only): OpenCE finds no seat of that name and keeps the unit's, so the call changes nothing")}
 FLAGS = 0
