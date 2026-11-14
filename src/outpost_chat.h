@@ -105,7 +105,7 @@ static inline unsigned oct_u24(const uint8_t *p) { return (unsigned)p[0] | (unsi
 static inline int oct_img_open(oct_img_t *im, const void *data, size_t n) {
     const uint8_t *d = (const uint8_t *)data;
     memset(im, 0, sizeof(*im));
-    if (!d || n < 12 || memcmp(d, "OLN1", 4)) return 0;
+    if (!d || n < 12 || memcmp(d, "OLN1", 4) || d[n - 1]) return 0;   /* the pool ends in a NUL (the bake NUL ends every text): a file cut mid-string cannot make a text run past the buffer, as ost_open */
     const unsigned count = (unsigned)d[4] | (unsigned)d[5] << 8;
     const size_t pool = (size_t)d[8] | (size_t)d[9] << 8 | (size_t)d[10] << 16 | (size_t)d[11] << 24;
     if (pool != 12 + 8 * (size_t)count || pool > n) return 0;

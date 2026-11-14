@@ -27140,7 +27140,9 @@ static void load_sky_mesh(int sky, const char *name) {
     for (int want = 0; want < 2; want++)
         for (unsigned r = 0; r < h[2]; r++) {
             const uint8_t *region = d + off[1] + r * 40;
-            if (!strstr((const char *)region, want ? "galaxy" : "space")) continue;
+            char region_name[33];   /* the 32 byte name field, NUL ended here: a blob whose name has no NUL would run strstr past the end */
+            memcpy(region_name, region, 32); region_name[32] = 0;
+            if (!strstr(region_name, want ? "galaxy" : "space")) continue;
             uint16_t first_perm;
             int16_t g;
             memcpy(&first_perm, region + 32, 2);

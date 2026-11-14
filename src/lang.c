@@ -145,7 +145,7 @@ int lang_use_blob(int blob, const void *table, size_t size) {
     lang_hooks();
     if (!table || size < 12 || w[0] != LANG_MAGIC) return -1;
     const uint32_t count = w[1], bytes = w[2];
-    if ((size_t)12 + (size_t)count * sizeof(lang_key_t) + bytes != size || !bytes || bytes > 0x10000u || ((const char *)table)[size - 1]) return -1;
+    if (count > (size - 12) / sizeof(lang_key_t) || (size_t)12 + (size_t)count * sizeof(lang_key_t) + bytes != size || !bytes || bytes > 0x10000u || ((const char *)table)[size - 1]) return -1;
     const lang_key_t *keys = (const lang_key_t *)(w + 3);
     for (uint32_t i = 0; i < count; i++)
         if (keys[i].off >= bytes || (i && keys[i].hash <= keys[i - 1].hash)) return -1;   /* in the blob; sorted, no two alike (the bake refuses a collision) */
