@@ -12,7 +12,7 @@ PREFIX='port/third_party/mbedtls/'
 
 def require_pin(source,revision):
     """Plain message when the checkout lacks the pinned commit; git's own error names neither the pin nor the fix."""
-    held=subprocess.run(['git','-c',f'safe.directory={Path(source).as_posix()}','-C',str(source),'cat-file','-e',revision+'^0'],capture_output=True)   # ^0 peels to the commit like ^{commit}; MSYS2's git (make's PATH) is a Cygwin program and its runtime brace-expands ^{commit} to ^commit: 'lacks pinned commit' with the pin held (#313)
+    held=subprocess.run(['git','-c','safe.directory=*','-C',str(source),'cat-file','-e',revision+'^0'],capture_output=True)   # ^0 peels to the commit like ^{commit}; MSYS2's git (make's PATH) is a Cygwin program and its runtime brace-expands ^{commit} to ^commit: 'lacks pinned commit' with the pin held (#313)
     if held.returncode:
         raise SystemExit(f'OpenCE checkout lacks pinned commit {revision}. Run: git -C <OPENCE_SOURCE> fetch origin {revision} (no checkout needed). See docs/MULTIPLAYER_BUILD.md.')
 
