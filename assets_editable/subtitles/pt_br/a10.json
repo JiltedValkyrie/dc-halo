@@ -325,15 +325,6 @@
  },
  {
   "folder": "x10",
-  "clip": "ass01",
-  "tag": 1813,
-  "perm_name": "ass01",
-  "seconds": 2.229,
-  "speaker_pt_br": "Assistente Técnico",
-  "pt_br": "Opa, senhor?"
- },
- {
-  "folder": "x10",
   "clip": "tec01",
   "tag": 1814,
   "perm_name": "tec01",
@@ -988,15 +979,6 @@
   "seconds": 2.754,
   "speaker_pt_br": "Cortana",
   "pt_br": "Último bote salva-vidas! Embarque antes que parta!"
- },
- {
-  "folder": "a10",
-  "clip": "a10_760_cortana",
-  "tag": 2896,
-  "perm_name": "A10_760_Cortana",
-  "seconds": 2.708,
-  "speaker_pt_br": "Cortana",
-  "pt_br": "Detecto Covenant se movendo fora dos acessos."
  },
  {
   "folder": "a10",

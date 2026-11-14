@@ -1,0 +1,308 @@
+[
+ {
+  "folder": "d20",
+  "clip": "d20_insert_052_cortana",
+  "tag": 1935,
+  "perm_name": "D20_insert_052_Cortana",
+  "seconds": 2.647,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Ah, entendi. Os dados de coordenadas precisam ser..."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_053_cortana",
+  "tag": 1936,
+  "perm_name": "D20_insert_053_Cortana",
+  "seconds": 1.091,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Certo, desculpa."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_010_cortana",
+  "tag": 1941,
+  "perm_name": "D20_insert_010_Cortana",
+  "seconds": 9.587,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "A rede do Covenant é um caos absoluto. Pelo que consegui juntar, a liderança mandou todas as naves abandonarem o Halo ao descobrir o Flood, mas chegou tarde demais."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_020_cortana",
+  "tag": 1942,
+  "perm_name": "D20_insert_020_Cortana",
+  "seconds": 11.291,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "O Flood dominou este cruzador e o desativou. O Covenant tem medo de que o Flood conserte a nave e a use para fugir do Halo. Eles enviaram uma equipe de ataque para neutralizar o Flood e consertar a nave para uma partida imediata."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_030_cortana",
+  "tag": 1943,
+  "perm_name": "D20_insert_030_Cortana",
+  "seconds": 10.347,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Tenho um bom sinal do transponder CNI do capitão Keyes. Ele está vivo, e os implantes estão intactos. Há interferência do reator danificado do cruzador. Vou me aproximar o máximo que puder."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_030_cortana",
+  "tag": 1951,
+  "perm_name": "D20_CaptFlood_030_Cortana",
+  "seconds": 4.258,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Nenhum sinal de vida humana detectado. O capitão. Ele é um deles."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_050_cortana",
+  "tag": 1952,
+  "perm_name": "D20_CaptFlood_050_Cortana",
+  "seconds": 2.682,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Não podemos deixar o Flood sair deste anel. Você sabe o que ele esperaria."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_060_cortana",
+  "tag": 1955,
+  "perm_name": "D20_CaptFlood_060_Cortana",
+  "seconds": 1.724,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "É o que ele queria que fizéssemos."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_061_cortana",
+  "tag": 1959,
+  "perm_name": "D20_CaptFlood_061_Cortana",
+  "seconds": 2.682,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Está feito. Tenho o código. Devemos ir."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_010_cortana",
+  "tag": 2318,
+  "perm_name": "D20_010_Cortana",
+  "seconds": 7.189,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Consigo ler o transponder CNI do capitão, ele está na sala de controle. Mas não estou detectando nenhum sinal de vida humana."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_020_cortana",
+  "tag": 2319,
+  "perm_name": "D20_020_Cortana",
+  "seconds": 6.798,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Os danos causados pela queda e pelo Flood bloquearam todos os acessos próximos à sala de controle. Devemos encontrar outra entrada."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_030_cortana",
+  "tag": 2320,
+  "perm_name": "D20_030_Cortana",
+  "seconds": 13.415,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Estou analisando os danos. Este buraco foi causado por algum tipo de explosivo. Muito potente, para ter rasgado o casco da nave. Lá embaixo, detecto apenas poças de refrigerante. Devemos continuar a busca em outro lugar."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_050_cortana",
+  "tag": 2321,
+  "perm_name": "D20_050_Cortana",
+  "seconds": 1.829,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Há tantos que não consigo rastrear todos."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_070_cortana",
+  "tag": 2322,
+  "perm_name": "D20_070_Cortana",
+  "seconds": 9.616,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Alerta, o nível de ameaça está aumentando. Pular no líquido de refrigeração parece cada vez melhor a cada minuto, Chief. Confie em mim. É fundo o suficiente para amortecer nossa queda."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_071_cortana",
+  "tag": 2323,
+  "perm_name": "D20_071_Cortana",
+  "seconds": 1.591,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Alerta, o nível de ameaça está aumentando."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_072_cortana",
+  "tag": 2324,
+  "perm_name": "D20_072_Cortana",
+  "seconds": 2.783,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Pular no líquido de refrigeração parece cada vez melhor, Chief."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_073_cortana",
+  "tag": 2325,
+  "perm_name": "D20_073_Cortana",
+  "seconds": 2.232,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Confie em mim, é fundo o suficiente para amortecer nossa queda."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_090_cortana",
+  "tag": 2326,
+  "perm_name": "D20_090_Cortana",
+  "seconds": 2.397,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Chief, precisamos pular agora!"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_120_cortana",
+  "tag": 2327,
+  "perm_name": "D20_120_Cortana",
+  "seconds": 2.664,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Vamos sair daqui e achar outro jeito de voltar para a nave."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_130_cortana",
+  "tag": 2328,
+  "perm_name": "D20_130_Cortana",
+  "seconds": 8.983,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "A queda causou mais dano do que eu suspeitava, analisando. O vazamento de refrigerante é significativo. O reator da nave já deveria ter entrado em colapso."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_140_cortana",
+  "tag": 2329,
+  "perm_name": "D20_140_Cortana",
+  "seconds": 2.409,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Devemos seguir por aqui, em direção ao elevador gravitacional da nave."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_150_cortana",
+  "tag": 2330,
+  "perm_name": "D20_150_Cortana",
+  "seconds": 9.015,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Espere. O Covenant e o Flood estão atacando um ao outro. Recomendo que esperemos até se desgastarem; depois, só teremos que lidar com os retardatários."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_160_cortana",
+  "tag": 2331,
+  "perm_name": "D20_160_Cortana",
+  "seconds": 7.285,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Fonte de energia detectada. Ali está o elevador gravitacional. Ele ainda está operacional. É a nossa entrada de volta."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_180_cortana",
+  "tag": 2332,
+  "perm_name": "D20_180_Cortana",
+  "seconds": 2.545,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Devemos conseguir entrar na sala de controle a partir daqui."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_190_cortana",
+  "tag": 2333,
+  "perm_name": "D20_190_Cortana",
+  "seconds": 6.745,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "A rede de batalha do Covenant está uma bagunça. Não consigo acessar os esquemas da nave. Meus registros indicam que deveria haver um hangar de transporte aqui."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_200_cortana",
+  "tag": 2334,
+  "perm_name": "D20_200_Cortana",
+  "seconds": 3.855,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Olhe nos cantos. O Flood está juntando corpos aqui."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_210_cortana",
+  "tag": 2335,
+  "perm_name": "D20_210_Cortana",
+  "seconds": 4.319,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Parece outro hangar. Devemos conseguir chegar à sala de controle a partir do terceiro nível."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_220_cortana",
+  "tag": 2336,
+  "perm_name": "D20_220_Cortana",
+  "seconds": 1.881,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "A sala de controle deveria ficar por aqui."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_240_cortana",
+  "tag": 2337,
+  "perm_name": "D20_240_Cortana",
+  "seconds": 4.119,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Precisamos voltar à Pillar of Autumn. Vamos ao hangar e achar uma carona."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_250_cortana",
+  "tag": 2338,
+  "perm_name": "D20_250_Cortana",
+  "seconds": 4.391,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Perfeito. Pegue uma das Banshees de escolta e vamos usá-la para voltar à Pillar of Autumn."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_020_cortana",
+  "tag": 2340,
+  "perm_name": "D20_flavor_020_Cortana",
+  "seconds": 2.929,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Capitão? Capitão? Eu o perdi."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_030_captkeyes",
+  "tag": 2341,
+  "perm_name": "D20_flavor_030_CaptKeyes",
+  "seconds": 3.486,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Eu lhe dei uma ordem, soldado, agora recue!"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_040_cortana",
+  "tag": 2342,
+  "perm_name": "D20_flavor_040_Cortana",
+  "seconds": 2.548,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "Ele está delirando e com dor, precisamos encontrá-lo."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_060_cortana",
+  "tag": 2344,
+  "perm_name": "D20_flavor_060_Cortana",
+  "seconds": 3.361,
+  "speaker_pt_br": "Cortana",
+  "pt_br": "O capitão, os sinais vitais dele estão caindo. Por favor, Chief, depressa!"
+ }
+]

@@ -1,0 +1,641 @@
+[
+ {
+  "folder": "c40",
+  "clip": "c40_insert_010_monitor",
+  "tag": 514,
+  "perm_name": "C40_insert_010_MONITOR",
+  "seconds": 4.653,
+  "speaker": "343 Guilty Spark",
+  "en": "which means that any organism with sufficient mass and cognitive capability is a potential factor."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_030_monitor",
+  "tag": 517,
+  "perm_name": "C40_insert_030_MONITOR",
+  "seconds": 1.297,
+  "speaker": "343 Guilty Spark",
+  "en": "Is something wrong?"
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_040_chief",
+  "tag": 518,
+  "perm_name": "C40_insert_040_CHIEF",
+  "seconds": 1.791,
+  "speaker": "Master Chief",
+  "en": "No, nothing."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_050_monitor",
+  "tag": 519,
+  "perm_name": "C40_insert_050_MONITOR",
+  "seconds": 1.26,
+  "speaker": "343 Guilty Spark",
+  "en": "Splendid, shall we?"
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_060_monitor",
+  "tag": 520,
+  "perm_name": "C40_insert_060_MONITOR",
+  "seconds": 11.593,
+  "speaker": "343 Guilty Spark",
+  "en": "Unfortunately, my usefulness to this particular endeavor has come to an end. Protocol does not allow units with my classification to perform a task as important as the reunification of the index with the caller."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_070_monitor",
+  "tag": 521,
+  "perm_name": "C40_insert_070_MONITOR",
+  "seconds": 2.592,
+  "speaker": "343 Guilty Spark",
+  "en": "That final step is reserved for you, Reclaimer."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_080_monitor",
+  "tag": 525,
+  "perm_name": "C40_insert_080_MONITOR",
+  "seconds": 2.148,
+  "speaker": "343 Guilty Spark",
+  "en": "Haha, that wasn't supposed to happen."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_090_cortana",
+  "tag": 527,
+  "perm_name": "C40_insert_090_CORTANA",
+  "seconds": 1.277,
+  "speaker": "Cortana",
+  "en": "Oh, really?"
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_100_chief",
+  "tag": 530,
+  "perm_name": "C40_insert_100_CHIEF",
+  "seconds": 0.636,
+  "speaker": "Master Chief",
+  "en": "Cortana."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_110_cortana",
+  "tag": 533,
+  "perm_name": "C40_insert_110_CORTANA",
+  "seconds": 7.233,
+  "speaker": "Cortana",
+  "en": "I've spent the last 12 hours cooped up in here watching you toady about helping that thing get set to slit our throats."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_120_chief",
+  "tag": 534,
+  "perm_name": "C40_insert_120_CHIEF",
+  "seconds": 1.977,
+  "speaker": "Master Chief",
+  "en": "Hold on now, he's a friend."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_130_cortana",
+  "tag": 535,
+  "perm_name": "B40_insert_130_CORTANA",
+  "seconds": 4.362,
+  "speaker": "Cortana",
+  "en": "Oh! I didn't realize. He's your pal, is he your chum?"
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_140_cortana",
+  "tag": 536,
+  "perm_name": "B40_insert_140_CORTANA",
+  "seconds": 3.338,
+  "speaker": "Cortana",
+  "en": "Do you have any idea what that bastard almost made you do?"
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_150_chief",
+  "tag": 537,
+  "perm_name": "C40_insert_150_CHIEF",
+  "seconds": 7.07,
+  "speaker": "Master Chief",
+  "en": "Yes, activate Halo's defenses and destroy the Flood, which is why we brought the index to the control center."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_160_cortana",
+  "tag": 538,
+  "perm_name": "C40_insert_160_CORTANA",
+  "seconds": 0.717,
+  "speaker": "Cortana",
+  "en": "You mean this?"
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_180_cortana",
+  "tag": 540,
+  "perm_name": "C40_insert_180_CORTANA",
+  "seconds": 1.251,
+  "speaker": "Cortana",
+  "en": "SOD OFF!"
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_190_monitor",
+  "tag": 541,
+  "perm_name": "C40_insert_190_MONITOR",
+  "seconds": 2.868,
+  "speaker": "343 Guilty Spark",
+  "en": "What impertinence! I shall purge you at once!"
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_200_cortana",
+  "tag": 542,
+  "perm_name": "C40_insert_200_CORTANA",
+  "seconds": 1.251,
+  "speaker": "Cortana",
+  "en": "You sure that's a good idea?"
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_210_monitor",
+  "tag": 549,
+  "perm_name": "C40_insert_210_MONITOR",
+  "seconds": 3.773,
+  "speaker": "343 Guilty Spark",
+  "en": "How dare you?"
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_220_cortana",
+  "tag": 550,
+  "perm_name": "C40_insert_220_CORTANA",
+  "seconds": 4.673,
+  "speaker": "Cortana",
+  "en": "Do what? I have the index. You can just float and sputter."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_230_chief",
+  "tag": 551,
+  "perm_name": "C40_insert_230_CHIEF",
+  "seconds": 0.551,
+  "speaker": "Master Chief",
+  "en": "Enough."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_240_chief",
+  "tag": 552,
+  "perm_name": "C40_insert_240_CHIEF",
+  "seconds": 4.49,
+  "speaker": "Master Chief",
+  "en": "The Flood is spreading. If we activate Halo's defenses, we can wipe them out."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_250_cortana",
+  "tag": 553,
+  "perm_name": "C40_insert_250_CORTANA",
+  "seconds": 8.438,
+  "speaker": "Cortana",
+  "en": "You have no idea how this ring works, do you? Why, the Forerunners built it? Halo doesn't kill Flood, it kills their food."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_260_cortana",
+  "tag": 554,
+  "perm_name": "C40_insert_260_CORTANA",
+  "seconds": 7.915,
+  "speaker": "Cortana",
+  "en": "Humans, Covenant, whatever, we are all equally edible. The only way to stop the Flood is to starve them to death."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_270_cortana",
+  "tag": 555,
+  "perm_name": "C40_insert_270_CORTANA",
+  "seconds": 6.31,
+  "speaker": "Cortana",
+  "en": "And that's exactly what Halo is designed to do. Wipe the galaxy clean of all sentient life."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_280_cortana",
+  "tag": 556,
+  "perm_name": "C40_insert_280_CORTANA",
+  "seconds": 2.563,
+  "speaker": "Cortana",
+  "en": "You don't believe me? Ask him."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_290_chief",
+  "tag": 558,
+  "perm_name": "C40_insert_290_CHIEF",
+  "seconds": 0.853,
+  "speaker": "Master Chief",
+  "en": "Is it true?"
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_310_monitor",
+  "tag": 560,
+  "perm_name": "B40_insert_310_MONITOR",
+  "seconds": 1.054,
+  "speaker": "343 Guilty Spark",
+  "en": "But you already knew that."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_330_cortana",
+  "tag": 562,
+  "perm_name": "C40_insert_330_CORTANA",
+  "seconds": 1.829,
+  "speaker": "Cortana",
+  "en": "left out that little detail, did he?"
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_340_monitor",
+  "tag": 565,
+  "perm_name": "C40_insert_340_MONITOR",
+  "seconds": 5.843,
+  "speaker": "343 Guilty Spark",
+  "en": "We have followed outbreak containment procedure to the letter. You are with me each step of the way as we manage this crisis."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_350_cortana",
+  "tag": 566,
+  "perm_name": "C40_insert_350_CORTANA",
+  "seconds": 1.538,
+  "speaker": "Cortana",
+  "en": "Chief, I'm picking up movement."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_360_monitor",
+  "tag": 567,
+  "perm_name": "C40_insert_360_MONITOR",
+  "seconds": 2.316,
+  "speaker": "343 Guilty Spark",
+  "en": "Why would you hesitate to do what you've already done?"
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_370_cortana",
+  "tag": 568,
+  "perm_name": "C40_insert_370_CORTANA",
+  "seconds": 2.485,
+  "speaker": "Cortana",
+  "en": "We need to go right now."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_380_monitor",
+  "tag": 569,
+  "perm_name": "C40_insert_380_MONITOR",
+  "seconds": 12.611,
+  "speaker": "343 Guilty Spark",
+  "en": "Last time you asked me, if it were my choice, would I do it? Having had considerable time to ponder your query, my answer has not changed. There is no choice. We must activate the ring."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_390_cortana",
+  "tag": 570,
+  "perm_name": "C40_insert_390_CORTANA",
+  "seconds": 2.337,
+  "speaker": "Cortana",
+  "en": "Get us out of here."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_400_monitor",
+  "tag": 571,
+  "perm_name": "C40_insert_400_MONITOR",
+  "seconds": 9.276,
+  "speaker": "343 Guilty Spark",
+  "en": "If you are unwilling to help, I will simply find another. Still, I must have the index. Give your construct to me, or I will be forced to take her from you."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_410_chief",
+  "tag": 572,
+  "perm_name": "C40_insert_410_CHIEF",
+  "seconds": 2.186,
+  "speaker": "Master Chief",
+  "en": "That's not going to happen."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_420_monitor",
+  "tag": 573,
+  "perm_name": "C40_insert_420_MONITOR",
+  "seconds": 0.575,
+  "speaker": "343 Guilty Spark",
+  "en": "So be it."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_extract_010_chief",
+  "tag": 577,
+  "perm_name": "C40_extract_010_Chief",
+  "seconds": 1.788,
+  "speaker": "Master Chief",
+  "en": "Let's find a ride and get to the captain."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_extract_020_cortana",
+  "tag": 578,
+  "perm_name": "C40_extract_020_Cortana",
+  "seconds": 1.193,
+  "speaker": "Cortana",
+  "en": "No, that'll take too long."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_extract_030_chief",
+  "tag": 579,
+  "perm_name": "C40_extract_030_Chief",
+  "seconds": 1.17,
+  "speaker": "Master Chief",
+  "en": "You have a better idea?"
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_extract_040_cortana",
+  "tag": 580,
+  "perm_name": "C40_extract_040_Cortana",
+  "seconds": 4.31,
+  "speaker": "Cortana",
+  "en": "There's a teleportation grid that runs throughout Halo. That's how the Monitor moves about so quickly."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_extract_050_cortana",
+  "tag": 581,
+  "perm_name": "C40_extract_050_Cortana",
+  "seconds": 7.372,
+  "speaker": "Cortana",
+  "en": "I learned how to tap into the grid when I was in the control center. Unfortunately, each jump requires a rather consequential expenditure of energy."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_extract_060_chief",
+  "tag": 582,
+  "perm_name": "C40_extract_060_Chief",
+  "seconds": 2.281,
+  "speaker": "Master Chief",
+  "en": "Something tells me I'm not gonna like this."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_extract_070_cortana",
+  "tag": 583,
+  "perm_name": "C40_extract_070_Cortana",
+  "seconds": 3.358,
+  "speaker": "Cortana",
+  "en": "But I'm pretty sure I can pull it from your suit without permanently damaging your shield."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_extract_080_cortana",
+  "tag": 584,
+  "perm_name": "C40_extract_080_Cortana",
+  "seconds": 2.093,
+  "speaker": "Cortana",
+  "en": "Needless to say, I think we should only try this once."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_extract_090_chief",
+  "tag": 585,
+  "perm_name": "C40_extract_090_Chief",
+  "seconds": 0.389,
+  "speaker": "Master Chief",
+  "en": "Do it."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_020_cortana",
+  "tag": 2732,
+  "perm_name": "C40_020_Cortana",
+  "seconds": 4.522,
+  "speaker": "Cortana",
+  "en": "We can't let the Monitor activate Halo, we have to stop him, we have to destroy Halo."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_030_cortana",
+  "tag": 2733,
+  "perm_name": "C40_030_Cortana",
+  "seconds": 19.511,
+  "speaker": "Cortana",
+  "en": "According to my analysis of the available data, I believe the best course of action is somewhat risky. An explosion of sufficient size will help destabilize the ring and will cut through a number of primary systems. We need to trigger a detonation on a large scale, however. A Starship's fusion reactor is going critical, would do the job."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_040_cortana",
+  "tag": 2734,
+  "perm_name": "C40_040_Cortana",
+  "seconds": 10.701,
+  "speaker": "Cortana",
+  "en": "I'm going to search what's left of the Covenant battle net and see if I can locate the Pillar of Autumn's crash site. If the ship's fusion reactors are still relatively intact, we can use them to destroy Halo."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_050_cortana",
+  "tag": 2735,
+  "perm_name": "C40_050_Cortana",
+  "seconds": 9.172,
+  "speaker": "Cortana",
+  "en": "I haven't located the crash site yet, but we need to buy some time, in case the Monitor or his sentinels find a way to activate Halo's final weapon without the index."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_060_cortana",
+  "tag": 2736,
+  "perm_name": "C40_060_Cortana",
+  "seconds": 16.033,
+  "speaker": "Cortana",
+  "en": "The machinery in these canyons are Halo's primary firing mechanisms. They consist of three phase pulse generators that amplify Halo's signal and allow it to fire deep into space. The power levels are enormous. I can't even begin to calculate the pulses range."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_070_cortana",
+  "tag": 2737,
+  "perm_name": "C40_070_Cortana",
+  "seconds": 7.515,
+  "speaker": "Cortana",
+  "en": "So, if we damage or destroy these generators, the Monitor will need to repair them before Halo can be used. That should buy us some time."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_080_cortana",
+  "tag": 2738,
+  "perm_name": "C40_080_Cortana",
+  "seconds": 5.419,
+  "speaker": "Cortana",
+  "en": "I'm marking the location of the nearest pulse generator with a nav point, we need to move in and neutralize the device."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_090_cortana",
+  "tag": 2739,
+  "perm_name": "C40_090_Cortana",
+  "seconds": 4.934,
+  "speaker": "Cortana",
+  "en": "Wait, we should commandeer one of those Banshees, we'll need it to reach the Pulse Generator in time."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_230_cortana",
+  "tag": 2740,
+  "perm_name": "C40_230_Cortana",
+  "seconds": 7.613,
+  "speaker": "Cortana",
+  "en": "I've located the Pillar of Autumn. She put down 1200 kilometers up spin. Energy readings show her fusion reactors are still powered up."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_240_cortana",
+  "tag": 2741,
+  "perm_name": "C40_240_Cortana",
+  "seconds": 9.979,
+  "speaker": "Cortana",
+  "en": "The systems on the Pillar of Autumn have failsafes even I can't override without authorization from the captain. We'll need to find him, or his neural implants, to start the fusion core detonation."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_250_cortana",
+  "tag": 2742,
+  "perm_name": "C40_250_Cortana",
+  "seconds": 3.213,
+  "speaker": "Cortana",
+  "en": "One target remaining, let's take care of the final pulse generator."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_260_cortana",
+  "tag": 2743,
+  "perm_name": "C40_260_Cortana",
+  "seconds": 5.523,
+  "speaker": "Cortana",
+  "en": "That tunnel leads to the next section of Canyon. The final pulse generator we need to destroy is through there."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_210_cortana",
+  "tag": 2744,
+  "perm_name": "C40_210_Cortana",
+  "seconds": 6.118,
+  "speaker": "Cortana",
+  "en": "Wait, we haven't destroyed the pulse generator yet. Find a Banshee and fly to the location marked by the nav point."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_270_cortana",
+  "tag": 2747,
+  "perm_name": "C40_270_Cortana",
+  "seconds": 2.409,
+  "speaker": "Cortana",
+  "en": "Final target neutralized. Let's get out of here."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_220_cortana",
+  "tag": 2748,
+  "perm_name": "C40_220_Cortana",
+  "seconds": 3.048,
+  "speaker": "Cortana",
+  "en": "That did it, the Pulse Generator overloaded one more to go."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_200_cortana",
+  "tag": 2749,
+  "perm_name": "C40_200_Cortana",
+  "seconds": 2.371,
+  "speaker": "Cortana",
+  "en": "Okay, let's take care of the next pulse generator."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_190_cortana",
+  "tag": 2751,
+  "perm_name": "C40_190_Cortana",
+  "seconds": 2.54,
+  "speaker": "Cortana",
+  "en": "Head through that door, that's the way to the next canyon."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_180_cortana",
+  "tag": 2752,
+  "perm_name": "C40_180_Cortana",
+  "seconds": 6.298,
+  "speaker": "Cortana",
+  "en": "The second pulse generator is located in the adjacent canyon. Move out and I'll mark the target with a nav point when we get closer."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_170_cortana",
+  "tag": 2753,
+  "perm_name": "C40_170_Cortana",
+  "seconds": 7.422,
+  "speaker": "Cortana",
+  "en": "objective accomplished, the pulse generator has overloaded. Scanning. The generator's central core is offline. Well done."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_120_cortana",
+  "tag": 2754,
+  "perm_name": "C40_120_Cortana",
+  "seconds": 5.407,
+  "speaker": "Cortana",
+  "en": "That's the pulse generator. The center core is the signal amplifier. That's what we need to shut down."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_150_cortana",
+  "tag": 2755,
+  "perm_name": "C40_150_Cortana",
+  "seconds": 10.266,
+  "speaker": "Cortana",
+  "en": "We need to interrupt the pulse generator's energy stream. I've adjusted your shield system so that it will deliver an EMP burst to disrupt the generator. But you'll need to walk into the beam to trigger it."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_160_cortana",
+  "tag": 2756,
+  "perm_name": "C40_160_Cortana",
+  "seconds": 6.502,
+  "speaker": "Cortana",
+  "en": "The EMP blast should neutralize the generator, but it will also drain your shields and leave you vulnerable until they recharge."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_110_cortana",
+  "tag": 2757,
+  "perm_name": "C40_110_Cortana",
+  "seconds": 3.509,
+  "speaker": "Cortana",
+  "en": "Good. Let's get moving. The nav point marks our target."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_010_cortana",
+  "tag": 2758,
+  "perm_name": "C40_010_Cortana",
+  "seconds": 0.572,
+  "speaker": "Cortana",
+  "en": "Look out."
+ }
+]

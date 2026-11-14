@@ -1,0 +1,911 @@
+[
+ {
+  "folder": "x70",
+  "clip": "cor_01",
+  "tag": 1440,
+  "perm_name": "cor_01",
+  "seconds": 3.706,
+  "speaker": "Cortana",
+  "en": "I leave home for a few days and look what happens. This won't take long."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_02",
+  "tag": 1441,
+  "perm_name": "cor_02",
+  "seconds": 6.33,
+  "speaker": "Cortana",
+  "en": "There. That should give us enough time to make it to a lifeboat and put some distance between ourselves and Halo before the detonation."
+ },
+ {
+  "folder": "x70",
+  "clip": "mon_01",
+  "tag": 1442,
+  "perm_name": "mon_01",
+  "seconds": 1.887,
+  "speaker": "343 Guilty Spark",
+  "en": "I'm afraid that's out of the question really."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_03",
+  "tag": 1443,
+  "perm_name": "cor_03",
+  "seconds": 1.428,
+  "speaker": "Cortana",
+  "en": "Oh, hell."
+ },
+ {
+  "folder": "x70",
+  "clip": "mon_02",
+  "tag": 1444,
+  "perm_name": "mon_02",
+  "seconds": 8.345,
+  "speaker": "343 Guilty Spark",
+  "en": "Ridiculous! That you would imbue a warship's AI with such a wealth of knowledge? Weren't you worried it might be captured or destroyed?"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_04",
+  "tag": 1445,
+  "perm_name": "cor_04",
+  "seconds": 2.241,
+  "speaker": "Cortana",
+  "en": "He's in my data arrays, a local tap."
+ },
+ {
+  "folder": "x70",
+  "clip": "mon_03",
+  "tag": 1448,
+  "perm_name": "mon_03",
+  "seconds": 9.125,
+  "speaker": "343 Guilty Spark",
+  "en": "You can't imagine how exciting this is to have a record of all of our lost time. Human history is it? Fascinating."
+ },
+ {
+  "folder": "x70",
+  "clip": "mon_04",
+  "tag": 1450,
+  "perm_name": "mon_04",
+  "seconds": 13.128,
+  "speaker": "343 Guilty Spark",
+  "en": "Oh, how I will enjoy every moment of its categorization! To think that you will destroy this installation as well as this record. I am shocked. Almost too shocked for words."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_05",
+  "tag": 1451,
+  "perm_name": "cor_05",
+  "seconds": 1.916,
+  "speaker": "Cortana",
+  "en": "He stopped a self-destruct sequence."
+ },
+ {
+  "folder": "x70",
+  "clip": "mon_05",
+  "tag": 1452,
+  "perm_name": "mon_05",
+  "seconds": 8.745,
+  "speaker": "343 Guilty Spark",
+  "en": "Why do you continue to fight us, Reclaimer? You cannot win! Give us the construct, and I will endeavor to make your death relatively painless and..."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_06",
+  "tag": 1453,
+  "perm_name": "cor_06",
+  "seconds": 2.4,
+  "speaker": "Cortana",
+  "en": "At least I still have control over the calm channels."
+ },
+ {
+  "folder": "x70",
+  "clip": "che_01",
+  "tag": 1454,
+  "perm_name": "che_01",
+  "seconds": 0.787,
+  "speaker": "Master Chief",
+  "en": "Where is he?"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_07",
+  "tag": 1455,
+  "perm_name": "cor_07",
+  "seconds": 3.651,
+  "speaker": "Cortana",
+  "en": "I'm detecting taps throughout the ship. Sentinels most likely. As for the monitor."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_08",
+  "tag": 1456,
+  "perm_name": "cor_08",
+  "seconds": 0.972,
+  "speaker": "Cortana",
+  "en": "He's in engineering."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_09",
+  "tag": 1457,
+  "perm_name": "cor_09",
+  "seconds": 5.64,
+  "speaker": "Cortana",
+  "en": "He must be trying to take the core offline, even if I could get the countdown restarted. I don't know what to do."
+ },
+ {
+  "folder": "x70",
+  "clip": "che_02",
+  "tag": 1458,
+  "perm_name": "che_02",
+  "seconds": 3.782,
+  "speaker": "Master Chief",
+  "en": "How much firepower would you need to crack one of the engine's shields?"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_10",
+  "tag": 1459,
+  "perm_name": "cor_10",
+  "seconds": 2.339,
+  "speaker": "Cortana",
+  "en": "Not much. A well-placed grenade, perhaps, but why?"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_11",
+  "tag": 1465,
+  "perm_name": "cor_11",
+  "seconds": 1.051,
+  "speaker": "Cortana",
+  "en": "Okay, I'm coming with you."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_12",
+  "tag": 1466,
+  "perm_name": "cor_12",
+  "seconds": 1.199,
+  "speaker": "Cortana",
+  "en": "Chief Sentinels."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_13",
+  "tag": 1486,
+  "perm_name": "cor_13",
+  "seconds": 1.332,
+  "speaker": "Cortana",
+  "en": "We're cutting it close!"
+ },
+ {
+  "folder": "x70",
+  "clip": "che_03",
+  "tag": 1508,
+  "perm_name": "che_03",
+  "seconds": 1.344,
+  "speaker": "Master Chief",
+  "en": "Here we go."
+ },
+ {
+  "folder": "x70",
+  "clip": "sgt_easter_01",
+  "tag": 1513,
+  "perm_name": "sgt_easter_01",
+  "seconds": 7.709,
+  "speaker": "Sgt. Johnson",
+  "en": "Come here, you motherfucker! Oooohhh!"
+ },
+ {
+  "folder": "x70",
+  "clip": "sgt_easter_02",
+  "tag": 1514,
+  "perm_name": "sgt_easter_02",
+  "seconds": 2.763,
+  "speaker": "Sgt. Johnson",
+  "en": "This is it baby, hold me."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_18",
+  "tag": 1519,
+  "perm_name": "cor_18",
+  "seconds": 1.486,
+  "speaker": "Cortana",
+  "en": "Shut them down, we'll need them later."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_19",
+  "tag": 1520,
+  "perm_name": "cor_19",
+  "seconds": 0.795,
+  "speaker": "Cortana",
+  "en": "Fancy a look?"
+ },
+ {
+  "folder": "x70",
+  "clip": "che_03b",
+  "tag": 1521,
+  "perm_name": "che03b",
+  "seconds": 1.338,
+  "speaker": "Master Chief",
+  "en": "Did anyone else make it?"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_21",
+  "tag": 1522,
+  "perm_name": "cor_21",
+  "seconds": 7.697,
+  "speaker": "Cortana",
+  "en": "Scanning. Just dust and echoes. We're all that's left."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_23",
+  "tag": 1523,
+  "perm_name": "cor_23",
+  "seconds": 7.921,
+  "speaker": "Cortana",
+  "en": "We did what we had to do for Earth. An entire Covenant armada obliterated and the Flood. We had no choice."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_24",
+  "tag": 1524,
+  "perm_name": "cor_24",
+  "seconds": 2.093,
+  "speaker": "Cortana",
+  "en": "Hello. It's finished."
+ },
+ {
+  "folder": "x70",
+  "clip": "che_05",
+  "tag": 1525,
+  "perm_name": "che05",
+  "seconds": 3.085,
+  "speaker": "Master Chief",
+  "en": "No, I think we're just getting started."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_insert_020_cortana",
+  "tag": 1538,
+  "perm_name": "D40_insert_020_Cortana",
+  "seconds": 2.235,
+  "speaker": "Cortana",
+  "en": "This thing is falling apart!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_insert_030_chief",
+  "tag": 1539,
+  "perm_name": "D40_insert_030_Chief",
+  "seconds": 0.676,
+  "speaker": "Master Chief",
+  "en": "It'll hold."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_insert_040_cortana",
+  "tag": 1540,
+  "perm_name": "D40_insert_040_Cortana",
+  "seconds": 1.486,
+  "speaker": "Cortana",
+  "en": "We're not gonna make it!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_insert_050_chief",
+  "tag": 1541,
+  "perm_name": "D40_insert_050_Chief",
+  "seconds": 0.769,
+  "speaker": "Master Chief",
+  "en": "We'll make it."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_insert_060_cortana",
+  "tag": 1542,
+  "perm_name": "D40_insert_060_Cortana",
+  "seconds": 1.646,
+  "speaker": "Cortana",
+  "en": "Pull up! Pull up!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_insert_070_cortana",
+  "tag": 1546,
+  "perm_name": "D40_insert_070_Cortana",
+  "seconds": 2.191,
+  "speaker": "Cortana",
+  "en": "You did that on purpose, didn't you?"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_400_cortana",
+  "tag": 1884,
+  "perm_name": "D40_400_Cortana",
+  "seconds": 6.949,
+  "speaker": "Cortana",
+  "en": "Cortana to Echo 419. Two Covenant Banshees are approaching on your six. Evade. Say again. Evade."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_420_pilot",
+  "tag": 1885,
+  "perm_name": "D40_420_Pilot",
+  "seconds": 2.514,
+  "speaker": "Pilot (Echo 419)",
+  "en": "AHHH!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_010_cortana",
+  "tag": 2494,
+  "perm_name": "D40_010_Cortana",
+  "seconds": 11.375,
+  "speaker": "Cortana",
+  "en": "We need to get to the bridge. From there, we can use the captain's neural implants to initiate an overload of the ship's fusion engines. The explosion should damage enough systems below it to destroy the ring."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_020_cortana",
+  "tag": 2495,
+  "perm_name": "D40_020_Cortana",
+  "seconds": 2.473,
+  "speaker": "Cortana",
+  "en": "The bridge. We made it. Let's get to work."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_030_cortana",
+  "tag": 2496,
+  "perm_name": "D40_030_Cortana",
+  "seconds": 5.335,
+  "speaker": "Cortana",
+  "en": "I need you to upload me into the control systems. The terminal is located next to the main view screen."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_050_cortana",
+  "tag": 2497,
+  "perm_name": "D40_050_Cortana",
+  "seconds": 1.924,
+  "speaker": "Cortana",
+  "en": "Warning, Sentinels are attacking."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_060_cortana",
+  "tag": 2498,
+  "perm_name": "D40_060_Cortana",
+  "seconds": 5.831,
+  "speaker": "Cortana",
+  "en": "Chief, we need to get to the engine room. That's the only other place where the monitor can override the self-destruct sequence."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_070_cortana",
+  "tag": 2499,
+  "perm_name": "D40_070_Cortana",
+  "seconds": 2.421,
+  "speaker": "Cortana",
+  "en": "Transfer me back to your suit. We need to go."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_080_cortana",
+  "tag": 2500,
+  "perm_name": "D40_080_Cortana",
+  "seconds": 2.038,
+  "speaker": "Cortana",
+  "en": "Chief, get me out of this terminal!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_100_cortana",
+  "tag": 2501,
+  "perm_name": "D40_100_Cortana",
+  "seconds": 6.319,
+  "speaker": "Cortana",
+  "en": "The ship was heavily damaged when it crashed. Head to the cryo chamber. We should be able to get to the engine room through there."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_110_cortana",
+  "tag": 2502,
+  "perm_name": "D40_110_Cortana",
+  "seconds": 1.747,
+  "speaker": "Cortana",
+  "en": "Engine room located, we're here."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_120_cortana",
+  "tag": 2503,
+  "perm_name": "D40_120_Cortana",
+  "seconds": 12.388,
+  "speaker": "Cortana",
+  "en": "Alert. The monitor has disabled all command access. We can't restart the countdown. The only remaining option is to detonate the ship's fusion reactors. That should do enough damage to destroy Halo."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_130_cortana",
+  "tag": 2504,
+  "perm_name": "D40_130_Cortana",
+  "seconds": 5.227,
+  "speaker": "Cortana",
+  "en": "Don't worry, I have access to all of the reactor schematics and procedures. I'll walk you through it."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_140_cortana",
+  "tag": 2505,
+  "perm_name": "D40_140_Cortana",
+  "seconds": 6.473,
+  "speaker": "Cortana",
+  "en": "First, we need to pull back the exhaust couplings that will expose a shaft that leads to the primary fusion drive core."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_150_cortana",
+  "tag": 2506,
+  "perm_name": "D40_150_Cortana",
+  "seconds": 4.003,
+  "speaker": "Cortana",
+  "en": "Good! Step one complete. We have a straight shot into the fusion reactor."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_160_cortana",
+  "tag": 2507,
+  "perm_name": "D40_160_Cortana",
+  "seconds": 5.831,
+  "speaker": "Cortana",
+  "en": "We need a catalyst explosion to destabilize the magnetic containment field surrounding the fusion cells."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_170_cortana",
+  "tag": 2508,
+  "perm_name": "D40_170_Cortana",
+  "seconds": 7.953,
+  "speaker": "Cortana",
+  "en": "Use an explosive. I recommend a grenade or rocket. If you run out of explosives, there is an armory station located near the engine room's entrance."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_180_cortana",
+  "tag": 2509,
+  "perm_name": "D40_180_Cortana",
+  "seconds": 10.504,
+  "speaker": "Cortana",
+  "en": "Analyzing. Fusion reactor number one destabilizing. Use explosives on the other three reactors. That should be enough to trigger a wildcat explosion of the engines."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_200_cortana",
+  "tag": 2510,
+  "perm_name": "D40_200_Cortana",
+  "seconds": 2.74,
+  "speaker": "Cortana",
+  "en": "Keep it up, only one more fusion reactor to go."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_210_cortana",
+  "tag": 2511,
+  "perm_name": "D40_210_Cortana",
+  "seconds": 5.968,
+  "speaker": "Cortana",
+  "en": "That did it! The engine's gone critical. Based on the current rate of decay we should have 15 minutes to get off the ship."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_220_cortana",
+  "tag": 2512,
+  "perm_name": "D40_220_Cortana",
+  "seconds": 13.9,
+  "speaker": "Cortana",
+  "en": "We don't have much time. We should move outside and signal for evac. Accessing schematics. There's a service lift at the top of the engine room. It leads to a Class 7 service corridor that runs along the ship's dorsal structure. Hurry!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_230_cortana",
+  "tag": 2513,
+  "perm_name": "D40_230_Cortana",
+  "seconds": 4.365,
+  "speaker": "Cortana",
+  "en": "Cortana to Echo 419. Come in Echo 419."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_240_pilot",
+  "tag": 2514,
+  "perm_name": "D40_240_Pilot",
+  "seconds": 3.085,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Roger Cortana, I read you five by five."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_250_cortana",
+  "tag": 2515,
+  "perm_name": "D40_250_Cortana",
+  "seconds": 11.247,
+  "speaker": "Cortana",
+  "en": "The Pillar of Autumn's engines are going critical, Foehammer. Request immediate extraction. Approach the crash site and be ready to pick us up at external access junction 4C as soon as you get my signal."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_260_pilot",
+  "tag": 2516,
+  "perm_name": "D40_260_Pilot",
+  "seconds": 3.265,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Affirmative! Echo 419 going on station!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_270_pilot",
+  "tag": 2517,
+  "perm_name": "D40_270_Pilot",
+  "seconds": 5.129,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Echo 419 to Cortana. Things are getting noisy down there. Everything okay?"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_280_cortana",
+  "tag": 2518,
+  "perm_name": "D40_280_Cortana",
+  "seconds": 8.565,
+  "speaker": "Cortana",
+  "en": "Negative, negative. We have a wildcat destabilization of the ship's fusion core. The engines must have sustained more damage than we thought."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_300_cortana",
+  "tag": 2519,
+  "perm_name": "D40_300_Cortana",
+  "seconds": 6.423,
+  "speaker": "Cortana",
+  "en": "Analyzing. We have seven minutes before the fusion drives detonate. We need to evac now!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_310_cortana",
+  "tag": 2520,
+  "perm_name": "D40_310_Cortana",
+  "seconds": 6.116,
+  "speaker": "Cortana",
+  "en": "Analyzing. We have six minutes before the fusion drives detonate. We need to evac now!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_320_cortana",
+  "tag": 2521,
+  "perm_name": "D40_320_Cortana",
+  "seconds": 6.748,
+  "speaker": "Cortana",
+  "en": "Analyzing. We have five minutes before the fusion drives detonate. We need to evac now."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_330_cortana",
+  "tag": 2522,
+  "perm_name": "D40_330_Cortana",
+  "seconds": 11.436,
+  "speaker": "Cortana",
+  "en": "Activating final countdown timer. When it reaches zero, the engines will detonate. The explosion will generate a temperature of almost 100 million degrees. Don't be here when it blows."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_340_cortana",
+  "tag": 2523,
+  "perm_name": "D40_340_Cortana",
+  "seconds": 8.385,
+  "speaker": "Cortana",
+  "en": "Alert, our RV point with Foehammer is further towards the ship's bow than our current position. Use a Warthog to reach the extraction point, or we'll never make it in time."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_350_cortana",
+  "tag": 2524,
+  "perm_name": "D40_350_Cortana",
+  "seconds": 2.078,
+  "speaker": "Cortana",
+  "en": "We can't make it on foot, we need a vehicle!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_360_cortana",
+  "tag": 2525,
+  "perm_name": "D40_360_Cortana",
+  "seconds": 3.216,
+  "speaker": "Cortana",
+  "en": "Alert, we need to keep moving, get back in the Warthog."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_362_cortana",
+  "tag": 2526,
+  "perm_name": "D40_362_Cortana",
+  "seconds": 2.302,
+  "speaker": "Cortana",
+  "en": "Turn around, you're driving the wrong way."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_363_cortana",
+  "tag": 2527,
+  "perm_name": "D40_363_Cortana",
+  "seconds": 2.667,
+  "speaker": "Cortana",
+  "en": "Stop. Chief, we need to go the other direction."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_370_cortana",
+  "tag": 2528,
+  "perm_name": "D40_370_Cortana",
+  "seconds": 4.534,
+  "speaker": "Cortana",
+  "en": "Wait, stop! This is where Foehammer is coming to pick us up. Hold position here."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_380_cortana",
+  "tag": 2529,
+  "perm_name": "D40_380_Cortana",
+  "seconds": 5.271,
+  "speaker": "Cortana",
+  "en": "Cortana to Echo 419, request extraction now on the double!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_390_pilot",
+  "tag": 2530,
+  "perm_name": "D40_390_Pilot",
+  "seconds": 3.1,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Affirmative Cortana, Foehammer inbound."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_410_pilot",
+  "tag": 2531,
+  "perm_name": "D40_410_Pilot",
+  "seconds": 9.54,
+  "speaker": "Pilot (Echo 419)",
+  "en": "Roger, Roger, I see him. Wait one, come on, come on, breaking right, damn, too late!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_440_cortana",
+  "tag": 2532,
+  "perm_name": "D40_440_Cortana",
+  "seconds": 13.195,
+  "speaker": "Cortana",
+  "en": "Echo 419! She's gone. Calculating alternate escape route. Ship's inventory shows one longsword fighter is still docked in launch base 7. If we move now, we can make it."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_441_cortana",
+  "tag": 2533,
+  "perm_name": "D40_441_Cortana",
+  "seconds": 4.911,
+  "speaker": "Cortana",
+  "en": "Chief, up ahead, there's a gap in the trench. At top speed, we should be able to clear it."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_450_cortana",
+  "tag": 2534,
+  "perm_name": "D40_450_Cortana",
+  "seconds": 3.625,
+  "speaker": "Cortana",
+  "en": "That's the ship! Move! We need to get aboard now!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player01",
+  "seconds": 3.585,
+  "speaker": "343 Guilty Spark",
+  "en": "Not acceptable, Reclaimer. You must surrender the construct."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player02",
+  "seconds": 4.287,
+  "speaker": "343 Guilty Spark",
+  "en": "You must surrender the construct, so that we may return to our appointed task."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player03",
+  "seconds": 2.781,
+  "speaker": "343 Guilty Spark",
+  "en": "This AI construct possesses far too much data."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player04",
+  "seconds": 2.128,
+  "speaker": "343 Guilty Spark",
+  "en": "Weren't you worried that it might be compromised?"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player05",
+  "seconds": 1.347,
+  "speaker": "343 Guilty Spark",
+  "en": "Are you perhaps ill?"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player06",
+  "seconds": 2.873,
+  "speaker": "343 Guilty Spark",
+  "en": "Your behavior is not in keeping with established protocols."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player07",
+  "seconds": 3.701,
+  "speaker": "343 Guilty Spark",
+  "en": "You would destroy this installation as well as this fascinating record."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player08",
+  "seconds": 1.829,
+  "speaker": "343 Guilty Spark",
+  "en": "Do you require medical attention?"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player09",
+  "seconds": 2.247,
+  "speaker": "343 Guilty Spark",
+  "en": "The Flood continue to multiply, Reclaimer."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player10",
+  "seconds": 2.133,
+  "speaker": "343 Guilty Spark",
+  "en": "Why do you continue to ignore your task?"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player11",
+  "seconds": 4.235,
+  "speaker": "343 Guilty Spark",
+  "en": "Surrender the construct to me, or I will be forced to take you offline permanently."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player12",
+  "seconds": 2.183,
+  "speaker": "343 Guilty Spark",
+  "en": "Why do you continue to resist us, Reclaimer?"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player13",
+  "seconds": 2.853,
+  "speaker": "343 Guilty Spark",
+  "en": "Your behavior necessitates repair and revision."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player14",
+  "seconds": 5.248,
+  "speaker": "343 Guilty Spark",
+  "en": "Please, surrender the construct and I will endeavor to make the necessary repairs as quickly as possible."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self01",
+  "seconds": 3.602,
+  "speaker": "343 Guilty Spark",
+  "en": "Revision and repair protocols continuing. Please wait for update."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self02",
+  "seconds": 1.927,
+  "speaker": "343 Guilty Spark",
+  "en": "Processing matrices are realigning."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self03",
+  "seconds": 3.1,
+  "speaker": "343 Guilty Spark",
+  "en": "System blockades will be removed in 16 cycles."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self04",
+  "seconds": 1.739,
+  "speaker": "343 Guilty Spark",
+  "en": "Effecting repair sequence now."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self05",
+  "seconds": 1.025,
+  "speaker": "343 Guilty Spark",
+  "en": "Inconsistent!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self06",
+  "seconds": 1.445,
+  "speaker": "343 Guilty Spark",
+  "en": "Inadequate safeguards."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self07",
+  "seconds": 3.82,
+  "speaker": "343 Guilty Spark",
+  "en": "Hardware and software configurations are below required specifications."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self08",
+  "seconds": 2.856,
+  "speaker": "343 Guilty Spark",
+  "en": "Recategorizing data for processing and storage now."
+ }
+]

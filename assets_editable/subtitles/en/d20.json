@@ -1,0 +1,308 @@
+[
+ {
+  "folder": "d20",
+  "clip": "d20_insert_052_cortana",
+  "tag": 1935,
+  "perm_name": "D20_insert_052_Cortana",
+  "seconds": 2.647,
+  "speaker": "Cortana",
+  "en": "Oh, I see. The coordinate data needs to be..."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_053_cortana",
+  "tag": 1936,
+  "perm_name": "D20_insert_053_Cortana",
+  "seconds": 1.091,
+  "speaker": "Cortana",
+  "en": "Right, sorry."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_010_cortana",
+  "tag": 1941,
+  "perm_name": "D20_insert_010_Cortana",
+  "seconds": 9.587,
+  "speaker": "Cortana",
+  "en": "The Covenant network is absolute chaos. From what I've been able to piece together, their leadership ordered all ships to abandon Halo when they found the Flood, but they were too late."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_020_cortana",
+  "tag": 1942,
+  "perm_name": "D20_insert_020_Cortana",
+  "seconds": 11.291,
+  "speaker": "Cortana",
+  "en": "The Flood overwhelmed this cruiser and disabled it. The Covenant are terrified the Flood will repair the ship and use it to escape from Halo. They've sent in a strike team to neutralize the Flood and repair the ship for immediate departure."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_030_cortana",
+  "tag": 1943,
+  "perm_name": "D20_insert_030_Cortana",
+  "seconds": 10.347,
+  "speaker": "Cortana",
+  "en": "I've got a good lock on Captain Keyes's CNI transponder signal. He's alive, and the implants are intact. There's some interference from the cruiser's damaged reactor. I'll bring us in as close as I can."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_030_cortana",
+  "tag": 1951,
+  "perm_name": "D20_CaptFlood_030_Cortana",
+  "seconds": 4.258,
+  "speaker": "Cortana",
+  "en": "No human life signs detected, the captain. He's one of them."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_050_cortana",
+  "tag": 1952,
+  "perm_name": "D20_CaptFlood_050_Cortana",
+  "seconds": 2.682,
+  "speaker": "Cortana",
+  "en": "We can't let the Flood get off this ring. You know what he'd expect."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_060_cortana",
+  "tag": 1955,
+  "perm_name": "D20_CaptFlood_060_Cortana",
+  "seconds": 1.724,
+  "speaker": "Cortana",
+  "en": "What he'd want us to do."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_061_cortana",
+  "tag": 1959,
+  "perm_name": "D20_CaptFlood_061_Cortana",
+  "seconds": 2.682,
+  "speaker": "Cortana",
+  "en": "It's done. I have the code. We should go."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_010_cortana",
+  "tag": 2318,
+  "perm_name": "D20_010_Cortana",
+  "seconds": 7.189,
+  "speaker": "Cortana",
+  "en": "I can read the Captain's CNI transponder, he's in the control room. But I'm not detecting any human life signs."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_020_cortana",
+  "tag": 2319,
+  "perm_name": "D20_020_Cortana",
+  "seconds": 6.798,
+  "speaker": "Cortana",
+  "en": "The damage caused by the crash and the Flood have sealed off all nearby access ways to the control room. We should find another way in."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_030_cortana",
+  "tag": 2320,
+  "perm_name": "D20_030_Cortana",
+  "seconds": 13.415,
+  "speaker": "Cortana",
+  "en": "analyzing damage. This hole was caused by some kind of explosive. Very powerful if it tore through the ship's hull. All I detect down there are pools of coolant. We should continue our search somewhere else."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_050_cortana",
+  "tag": 2321,
+  "perm_name": "D20_050_Cortana",
+  "seconds": 1.829,
+  "speaker": "Cortana",
+  "en": "There's so many I can't track them all."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_070_cortana",
+  "tag": 2322,
+  "perm_name": "D20_070_Cortana",
+  "seconds": 9.616,
+  "speaker": "Cortana",
+  "en": "Warning, threat level increasing. That jump into the coolant is looking better all the time, Chief. Trust me. It's deep enough to cushion our fall."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_071_cortana",
+  "tag": 2323,
+  "perm_name": "D20_071_Cortana",
+  "seconds": 1.591,
+  "speaker": "Cortana",
+  "en": "Warning, threat level increasing."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_072_cortana",
+  "tag": 2324,
+  "perm_name": "D20_072_Cortana",
+  "seconds": 2.783,
+  "speaker": "Cortana",
+  "en": "That jump into the coolant is looking better all the time, Chief."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_073_cortana",
+  "tag": 2325,
+  "perm_name": "D20_073_Cortana",
+  "seconds": 2.232,
+  "speaker": "Cortana",
+  "en": "Trust me, it's deep enough to cushion our fall."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_090_cortana",
+  "tag": 2326,
+  "perm_name": "D20_090_Cortana",
+  "seconds": 2.397,
+  "speaker": "Cortana",
+  "en": "Chief, we need to jump now!"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_120_cortana",
+  "tag": 2327,
+  "perm_name": "D20_120_Cortana",
+  "seconds": 2.664,
+  "speaker": "Cortana",
+  "en": "Let's get out of here and find another way back aboard the ship."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_130_cortana",
+  "tag": 2328,
+  "perm_name": "D20_130_Cortana",
+  "seconds": 8.983,
+  "speaker": "Cortana",
+  "en": "The crash did more damage than I suspected, analyzing. Coolant leakage rate is significant, the ship's reactor should already have gone critical."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_140_cortana",
+  "tag": 2329,
+  "perm_name": "D20_140_Cortana",
+  "seconds": 2.409,
+  "speaker": "Cortana",
+  "en": "We should head this way towards the ship's gravity lift."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_150_cortana",
+  "tag": 2330,
+  "perm_name": "D20_150_Cortana",
+  "seconds": 9.015,
+  "speaker": "Cortana",
+  "en": "Wait. The Covenant and Flood are attacking each other. I recommend we wait until they've worn each other down, then we'll only have to deal with the stragglers."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_160_cortana",
+  "tag": 2331,
+  "perm_name": "D20_160_Cortana",
+  "seconds": 7.285,
+  "speaker": "Cortana",
+  "en": "Power source detected. There's the gravity lift. It's still operational. That's our way back in."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_180_cortana",
+  "tag": 2332,
+  "perm_name": "D20_180_Cortana",
+  "seconds": 2.545,
+  "speaker": "Cortana",
+  "en": "We should be able to get into the ship's control room from here."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_190_cortana",
+  "tag": 2333,
+  "perm_name": "D20_190_Cortana",
+  "seconds": 6.745,
+  "speaker": "Cortana",
+  "en": "The Covenant battle net is a mess. I can't access the ship's schematics. My records indicate that a shuttle bay should be here."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_200_cortana",
+  "tag": 2334,
+  "perm_name": "D20_200_Cortana",
+  "seconds": 3.855,
+  "speaker": "Cortana",
+  "en": "Look in the corners. The Flood are gathering bodies here."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_210_cortana",
+  "tag": 2335,
+  "perm_name": "D20_210_Cortana",
+  "seconds": 4.319,
+  "speaker": "Cortana",
+  "en": "Looks like another shuttle bay. We should be able to reach the control room from the third level."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_220_cortana",
+  "tag": 2336,
+  "perm_name": "D20_220_Cortana",
+  "seconds": 1.881,
+  "speaker": "Cortana",
+  "en": "The control room should be this way."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_240_cortana",
+  "tag": 2337,
+  "perm_name": "D20_240_Cortana",
+  "seconds": 4.119,
+  "speaker": "Cortana",
+  "en": "We need to get back to the Pillar of Autumn. Let's go back to the shuttle bay and find a ride."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_250_cortana",
+  "tag": 2338,
+  "perm_name": "D20_250_Cortana",
+  "seconds": 4.391,
+  "speaker": "Cortana",
+  "en": "Perfect. Grab one of the Escort Banshees and we'll use it to return to the Pillar of Autumn."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_020_cortana",
+  "tag": 2340,
+  "perm_name": "D20_flavor_020_Cortana",
+  "seconds": 2.929,
+  "speaker": "Cortana",
+  "en": "Captain? Captain? I've lost him."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_030_captkeyes",
+  "tag": 2341,
+  "perm_name": "D20_flavor_030_CaptKeyes",
+  "seconds": 3.486,
+  "speaker": "Captain Keyes",
+  "en": "I gave you an order soldier, now pull out!"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_040_cortana",
+  "tag": 2342,
+  "perm_name": "D20_flavor_040_Cortana",
+  "seconds": 2.548,
+  "speaker": "Cortana",
+  "en": "He's delirious, in pain we have to find him."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_060_cortana",
+  "tag": 2344,
+  "perm_name": "D20_flavor_060_Cortana",
+  "seconds": 3.361,
+  "speaker": "Cortana",
+  "en": "The captain, his vitals are fading, please Chief, hurry!"
+ }
+]
