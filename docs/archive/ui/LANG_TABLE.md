@@ -166,3 +166,14 @@ OpenCE has no string table. A language is a whole map folder chosen by the Xbox 
 maps_de, maps_fr, maps_es, maps_it; no PT, no JP), whose tags (`unicode_string_list`, `hud_message_text`) carry the text. The engine's own menu text
 is in those tags too. Sound tags carry `subtitle_data` (sound/sound_definitions.h:91), which no OpenCE code reads. Our menu text is C literals (our
 menus are not OpenCE's), so the table is ours; the tag text (HUD messages, objectives, chapter titles) keeps its bake and needs a per-language bake.
+
+## FIREFIGHT chat and codex (F2, Lead go 2026-11-13)
+
+- A bot line is looked up when it enters the log (ffc_push: LB), then the OUTPOST swaps run on the translation: the TAG for the player's Chief
+  (a translation's article is no clue, PT "O Chief caiu" is the player; when the English line names the legend, "the Chief" / "Master Chief", its
+  translation is left alone), the language's "sir" word for a female player (ffc_sir_words: EN sir / ma'am, PT senhor / senhora; a language with no
+  row swaps nothing). The log keeps 0xA0-0xFF (the code page's letters), never a control byte.
+- The wheel's echo line is the wedge's words in the player's language, lower case in the code page (ffc_lower).
+- The codex cards (OUTPOST CODEX, FIREFIGHT bots) and the OUTPOST talk log: codex_wrap looks the whole field up and wraps the translation; its lines are
+  pieces (drawn raw), a field title is a key of its own.
+- Typed chat keywords stay English (Lead call 2026-11-13: the input scheme; a word list per language is a later feature).

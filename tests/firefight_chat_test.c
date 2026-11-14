@@ -296,7 +296,9 @@ int main(int argc, char **argv) {
     big[399] = 0;
     ffc_copy_clean(clean, sizeof(clean), big);
     CHECK(strlen(clean) <= FFC_TEXT_MAX && clean[FFC_TEXT_MAX] == 0);
-    for (size_t k = 0; clean[k]; k++) CHECK((unsigned char)clean[k] >= 0x20 && (unsigned char)clean[k] < 0x7f);
+    for (size_t k = 0; clean[k]; k++) CHECK(((unsigned char)clean[k] >= 0x20 && (unsigned char)clean[k] < 0x7f) || (unsigned char)clean[k] >= 0xa0);   /* F2: a translation's letters pass, control bytes never */
+    ffc_copy_clean(clean, sizeof(clean), "Sa\xfa\x01" "de \xe9 \x9f\x7f\xd0\xe0");
+    CHECK(!strcmp(clean, "Sa\xfa" "de \xe9 \xd0\xe0"));
     ffc_copy_clean(clean, 1, "abc"); CHECK(clean[0] == 0);
     ffc_copy_clean(clean, sizeof(clean), NULL); CHECK(clean[0] == 0);
     ffc_init(&c, 9, 3);
