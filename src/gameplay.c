@@ -123,7 +123,8 @@ static uint32_t random_next(gameplay_t *g) { return aif_next(&g->rng); }   /* ai
  * non-combatants: the monitor, the cinematic wounded marines). Before the allegiance table the human and the sentinel were never enemies here,
  * a stand-in for a sentinel that no map spawned. */
 static const gameplay_mp_t *mp_match;   /* MULTIPLAYER (gameplay.h gameplay_mp_set): NULL outside a match */
-void gameplay_mp_set(const gameplay_mp_t *mp) { mp_match = mp; }
+static void unstick_clear(void);
+void gameplay_mp_set(const gameplay_mp_t *mp) { mp_match = mp; unstick_clear(); }   /* #256: a match starts with no escape walk */
 const gameplay_mp_t *gameplay_mp_get(void) { return mp_match; }
 
 /* a match: the players' teams (game_team_is_enemy over player teams); a faction with no team (GP_NEUTRAL, -1) is nobody's enemy. Out of line and cold so
@@ -399,6 +400,7 @@ static void perception_forget(int slot) {
 void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed) {
     perception_reset();
     gameplay_aifire_reset();
+    unstick_clear();   /* #256 */
     mp_match = NULL;   /* every level start (campaign_begin_state) ends any match; a match sets its hook after this (gameplay.h gameplay_mp_set) */
     gameplay_persistent_t *pool = g->persistent;
     uint16_t cap = g->persistent_cap;
@@ -2206,6 +2208,14 @@ static void monitor_fly(gameplay_actor_t *a) {
 #define GP_UNSTICK_CALM 300
 #define GP_UNSTICK_TRIES 6
 #define GP_UNSTICK_LOGS 24
+/* The watch's state, per actor slot (runtime only: gameplay.h gameplay_unstick_reset): the spot the push is counted from, the escape point, the pushing ticks, the tick it was last asked (low 16
+ * bits), the tick of the last escape, the escape walk's ticks left, the tries in a row (24 B a unit); the escapes since the reset (the HITCHX2 rows); the decisions made this tick (at most
+ * GP_UNSTICK_PER_TICK: a crowd stuck at once spreads over ticks). One live simulation runs gameplay_update; a checkpoint copy never does. */
+static struct { float ref[2], goal[2]; uint16_t push, seen, last; uint8_t until, tries; } unstick[GP_MAX_ACTORS];
+static uint16_t unstick_count, unstick_budget;
+static void unstick_clear(void) { memset(unstick, 0, sizeof unstick); unstick_count = unstick_budget = 0; }
+void gameplay_unstick_reset(void) { unstick_clear(); }
+unsigned gameplay_unstick_count(void) { return unstick_count; }
 static int unstick_open(const gameplay_world_t *w, const float me[3], float dx, float dy, float length) {
     if (!w || !w->trace) return 1;
     const float a[3] = { me[0], me[1], me[2] + 0.45f }, e[3] = { me[0] + dx * length, me[1] + dy * length, me[2] + 0.45f };
@@ -2219,26 +2229,26 @@ static int unstick_open(const gameplay_world_t *w, const float me[3], float dx, 
 /* The escape walk's goal while it runs (1), else 0. */
 static int unstick_goal(gameplay_t *g, const gameplay_actor_t *a, float out[3]) {
     const int slot = (int)(a - g->actors);
-    if (slot < 0 || slot >= GP_MAX_ACTORS || !g->unstick[slot].until || (a->ai_flags & GP_AI_OBEY)) return 0;
-    g->unstick[slot].until--;
-    out[0] = g->unstick[slot].goal[0]; out[1] = g->unstick[slot].goal[1]; out[2] = a->pos[2];
+    if (slot < 0 || slot >= GP_MAX_ACTORS || !unstick[slot].until || (a->ai_flags & GP_AI_OBEY)) return 0;
+    unstick[slot].until--;
+    out[0] = unstick[slot].goal[0]; out[1] = unstick[slot].goal[1]; out[2] = a->pos[2];
     return 1;
 }
 /* blocked: the move this tick made under half its step. goal: where the unit was walking. */
 static void unstick_watch(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world, const float goal[3], int blocked) {
     const int slot = (int)(a - g->actors);
     if (slot < 0 || slot >= GP_MAX_ACTORS || (a->ai_flags & GP_AI_OBEY)) return;
-    __typeof__(g->unstick[0]) *u = &g->unstick[slot];
+    __typeof__(unstick[0]) *u = &unstick[slot];
     const uint16_t now = (uint16_t)g->tick;
     const shz_vec2_t here = shz_vec2_init(a->pos[0], a->pos[1]);
     if ((uint16_t)(now - u->seen) > 3u || !blocked || shz_vec2_distance_sqr(here, shz_vec2_init(u->ref[0], u->ref[1])) > 0.25f) { u->ref[0] = a->pos[0]; u->ref[1] = a->pos[1]; u->push = 0; }
     u->seen = now;
     if (!blocked || u->until || ++u->push < GP_UNSTICK_TICKS) return;
-    if (g->unstick_budget >= GP_UNSTICK_PER_TICK) { u->push = GP_UNSTICK_TICKS - 1u; return; }   /* asked again next tick */
+    if (unstick_budget >= GP_UNSTICK_PER_TICK) { u->push = GP_UNSTICK_TICKS - 1u; return; }   /* asked again next tick */
     if ((uint16_t)(now - u->last) > GP_UNSTICK_CALM) u->tries = 0;
     u->push = 0;
     if (u->tries >= GP_UNSTICK_TRIES) return;   /* boxed in for good: no more asking until it has been free for GP_UNSTICK_CALM ticks (u->last stays) */
-    g->unstick_budget++;
+    unstick_budget++;
     u->tries++;
     const shz_vec2_t way = shz_vec2_init(goal[0] - a->pos[0], goal[1] - a->pos[1]);
     const float len = shz_vec2_magnitude(way), length = u->tries >= 4 ? 4.0f : 2.0f;
@@ -2254,8 +2264,8 @@ static void unstick_watch(gameplay_t *g, gameplay_actor_t *a, const gameplay_wor
         if (unstick_open(world, a->pos, sc.cos, sc.sin, 2.0f)) { pick = shz_vec2_init(sc.cos, sc.sin); found = 1; }
     }
     u->last = now;
-    g->unstick_count++;
-    if (g->unstick_count <= GP_UNSTICK_LOGS)   /* once an escape, the first GP_UNSTICK_LOGS a level: the count goes on in the HITCHX2 rows */
+    unstick_count++;
+    if (unstick_count <= GP_UNSTICK_LOGS)   /* once an escape, the first GP_UNSTICK_LOGS a level: the count goes on in the HITCHX2 rows */
         printf("UNSTICK: slot %d kind %u at (%.1f %.1f %.1f) try %u %s\n", slot, (unsigned)a->kind, a->pos[0], a->pos[1], a->pos[2], (unsigned)u->tries, found ? (u->tries == 3 ? "back" : "round") : "boxed in");
     if (!found) return;
     u->goal[0] = a->pos[0] + pick.x * length; u->goal[1] = a->pos[1] + pick.y * length;
@@ -4986,7 +4996,7 @@ static void native_tick_boundary(const gameplay_t *g, unsigned phase, unsigned k
 #endif
 
 void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gameplay_world_t *world) {
-    g->unstick_budget = 0;   /* #256: the escapes decided this tick */
+    unstick_budget = 0;   /* #256: the escapes decided this tick */
     if (!valid_pos(feet) || !finite_float(dt) || dt <= 0.0f) return;
     float previous[3] = { g->player_pos[0], g->player_pos[1], g->player_pos[2] };
     CP_PUSH(CW_OTHER, CP_ENT_NONE);
