@@ -1313,6 +1313,10 @@ def _flight_tick(m, s, target, throttle, want=None):
 # fighter model as the command lists. DEPARTURES: first order flight, as fly_list; the path is baked for the whole recording and holds its last pose, so the AI pilot's own flight
 # starts when the recording ends (OpenCE lets it take over 450 ticks earlier); a recorded (not AI) pilot also pitches the facing by the tag's +0x364 angle (:1004), not modelled.
 D40_BANSHEE_RECORDINGS = {"v_trench_banshee_1": (332, 10), "v_trench_banshee_2": (333, 9)}
+# d20 (#353, 2026-11-14): the two ending Banshees (ending_banshee1 / _2: object_create, object_teleport to cutscene flag 13 / 14, recording_play_and_hover of recording 17 / 18,
+# called from ending_banshees in enc7_2) were never baked, so the port logged "no baked path" and they stayed at the flag. Same fighter model as d40; the Elites of
+# enc7_4 ride in by vehicle_load_magic and leave at recording_time. OpenCE cutscene/recorded_animations.c:651 recorded_animation_play_and_hover (hs.c:4895).
+D20_BANSHEE_RECORDINGS = {"ending_banshee1": (13, 17), "ending_banshee2": (14, 18)}
 
 
 def fly_controls(m, s, controls):
@@ -1326,9 +1330,9 @@ def fly_controls(m, s, controls):
 
 
 def bake_banshee_recordings(root, stride=PATH_STRIDE, only=None):
-    """-> {(object name, recording): (blob, poses)} for the map's D40_BANSHEE_RECORDINGS (hover at the end)."""
+    """-> {(object name, recording): (blob, poses)} for the map's D40_ / D20_BANSHEE_RECORDINGS (hover at the end)."""
     root = Path(root)
-    chains = {"d40": D40_BANSHEE_RECORDINGS}.get(root.name, {})
+    chains = {"d40": D40_BANSHEE_RECORDINGS, "d20": D20_BANSHEE_RECORDINGS}.get(root.name, {})
     if not chains: return {}
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import halotags as ht

@@ -24,7 +24,7 @@ SEAT_LABELS = {"banshee": ("B-driver",), "banshee_oldplayback": ("B-driver",), "
 PERMUTATIONS = (("head", "~damaged"), ("left arm", "~damaged"), ("right arm", "~damaged"), ("", "~damaged"))
 FLAGS = 0
 BANSHEE_LIST_PILOTS = True   # ending_banshees: enc7_4/elites1 and elites2 (one unit each) fly ending_banshee1 / 2 and leave at recording_time
-VEHICLE_PATH_OBJECTS = ("enc5_7_dropship", "outro_dropship")   # the two dropships of enc5_7_dropship_delivery and outro_dropship fly baked recordings (recorded_paths.py D20_PLANE_CHAINS)
+VEHICLE_PATH_OBJECTS = ("enc5_7_dropship", "outro_dropship", "ending_banshee1", "ending_banshee2")   # the two dropships of enc5_7_dropship_delivery and outro_dropship fly baked recordings (recorded_paths.py D20_PLANE_CHAINS); #353: the ending Banshees fly theirs (D20_BANSHEE_RECORDINGS)
 RECORDING_PLAY_ENDS_IN_HOVER = True   # enc5_7_dropship_delivery: recording_play (no end action) of the dropship, destroyed after its recording_time (OpenCE leaves the ship to its physics at the end; the port holds the last pose)
 PLACED_DEAD_OBJECTS = True   # the scenario bipeds 0_*, 1_*, 2_*, 2x_* (flags 1, not placed) are placed-dead bodies: section1 / enc4_8 / enc3_8 destroy and create them by name (campaign/bodies.bin, as c10 / d40)
 # OpenCE encounters.c:2158 encounter_create places min_count actors (Easy, Normal), the average (Hard) or max_count (Impossible): a squad whose counts are both 0 places nothing (as b40).
