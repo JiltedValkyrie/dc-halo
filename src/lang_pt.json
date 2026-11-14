@@ -2303,6 +2303,10 @@
    "tr": "Experimental. Sombra dura no chão dos próximos; nas cenas, autossombra. No próximo carregamento."
   },
   {
+   "text": "Experimental: tilt, swing and reel the rod to play.",
+   "tr": "Experimental: incline, sacuda e gire o molinete para jogar."
+  },
+  {
    "text": "Explosions reach twice as far.",
    "tr": "Explosões alcançam o dobro da distância."
   },
@@ -2405,6 +2409,10 @@
   {
    "text": "FIRST START / %s",
    "tr": "PRIMEIRO USO / %s"
+  },
+  {
+   "text": "FISHING ROD (EXP)",
+   "tr": "VARA DE PESCA (EXP)"
   },
   {
    "text": "FLAG AT HOME TO SCORE",
