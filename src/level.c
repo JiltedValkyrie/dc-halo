@@ -17935,6 +17935,13 @@ static void balanced_near_frame(void) {
 static framefar_t ff_ctl;
 static unsigned frame_far_seen;   /* the characters FRAME FAR could draw far last frame (the VERBOSE row's m) */
 static int frame_far_on;   /* OBJECT DETAIL DYNAMIC or DYNAMIC (STRONG) (video_apply_options) */
+/* #337 CUTSCENE DYNAMIC (dyndist.h dyncine_t; DEPARTURE, docs/plans/FEATURE_GAPS.md F-CINE-DYN-337): a baked scene's extras switch to their far mesh at focal x cine_dyn_scale
+ * (1 = OpenCE's cutoff, render_objects.c:456-471; 0.7 at the floor). dd_cine_frame sets both at a camera cut; the far mesh is in the resident blob (a cutscene load keeps it). */
+static float cine_dyn_scale = 1.0f;
+static uint32_t cine_dyn_focus = UINT32_MAX;   /* the camera's focus placement this shot (never stepped), UINT32_MAX none */
+static int cine_dyn_extra(const model_t *m, const placement_t *pl, uint32_t k) {
+    return dyncine_extra(cinema_mode && k >= static_placement_count, pl->movie_star, pl->non_speaking, m->hero || m->chief || m->cortana || cinematic_johnson_high(m, pl), k == cine_dyn_focus);
+}
 /* OBJECT DETAIL DYNAMIC (HALOCFG v43, her ask 2026-11-02): the character the aim assist has (aim_cur), or the last one it had until it finds another, is never drawn far by
  * FRAME FAR, so it keeps the Balanced tier's MEDIUM geometry. DYNAMIC (STRONG) (the v39-42 rule) has no hold. frame_far_held: that character's key, -1 none. */
 static int frame_far_hold_aim, frame_far_held = -1;
@@ -18632,10 +18639,11 @@ static void draw_models(int translucent) {
         uint8_t *const floor_far_state = char_floor && placement_floor_far ? &placement_floor_far[placement_order[k].i] : NULL;
         /* The floor's edge holds its state within CHAR_FLOOR_HOLD wu (model_tier_far_hold); the translucent pass reads what the opaque pass left. */
         /* a FIREFIGHT Chief bot may take the far mesh, never up close (her rule 2026-10-25: the camera is close in third person and the far model's arms break up close; model_tier_far_allowed) */
+        const float tier_focal = cine_dyn_scale < 1.0f && cine_dyn_extra(m, pl, placement_order[k].i) ? focal * cine_dyn_scale : focal;   /* #337: a baked scene's extra after a slow cut */
         const int lod_far = !pl->vehicle && (!pl->bot || model_tier_far_allowed(dist2)) &&
-                            (floor_far_state ? model_tier_far_hold(&m->tier, focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high,
+                            (floor_far_state ? model_tier_far_hold(&m->tier, tier_focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high,
                                                                      *floor_far_state & 1u, CHAR_FLOOR_HOLD)
-                                               : model_tier_far(&m->tier, focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high));
+                                               : model_tier_far(&m->tier, tier_focal, pl->scale, lod_depth, (cinema_mode && pl->movie_star) || johnson_high));
         if (floor_far_state && !translucent) *floor_far_state = (uint8_t)(lod_far | (*floor_far_state & SXFAR_STATE));
         /* The near floor of a non-hero character (user rulings 2026-10-22: "never show that up close"; docs/PERF_NOTES.md "Character near floor"):
          * its far head (convert_models.py CHARACTER_FLOOR) is OpenCE's own switch to super low, models.c:1059-1063 below detail_cutoff_pixels[1]
@@ -27545,14 +27553,18 @@ static uint8_t sun_probe_said;
 static int sun_occl_here(void) {
     return sun_flare_tag(map_current()) && ((campaign_mode && walk_mode) || cinema_mode || cinematic_on) && !gallery_on && coll_loaded();
 }
-/* A cutscene's camera cut (over 10 degrees or 1.5 wu in a frame): every ray again at once, as OpenCE's per-frame query (rasterizer_lights.c:668-705) sees the new shot at once;
+/* A camera cut (over 10 degrees or 1.5 wu in a frame) against the caller's last camera, which it then takes: sun_cam_cut and the cutscene DYNAMIC step (#337, dd_cine_frame). */
+static int cam_cut_since(float last_cam[3], float last_fwd[3]) {
+    const shz_vec3_t d = shz_vec3_init(cam[0] - last_cam[0], cam[1] - last_cam[1], cam[2] - last_cam[2]);
+    const int cut = shz_vec3_dot(shz_vec3_init(aim_fwd[0], aim_fwd[1], aim_fwd[2]), shz_vec3_init(last_fwd[0], last_fwd[1], last_fwd[2])) < 0.985f || shz_vec3_dot(d, d) > 2.25f;
+    memcpy(last_cam, cam, 12); memcpy(last_fwd, aim_fwd, 12);
+    return cut;
+}
+/* A cutscene's camera cut: every ray again at once, as OpenCE's per-frame query (rasterizer_lights.c:668-705) sees the new shot at once;
  * two rays a frame would hold the old shot's sun for up to 6 frames. Gameplay's camera never jumps: two a frame, unchanged. */
 static __attribute__((noinline)) int sun_cam_cut(void) {
     static float last_cam[3], last_fwd[3];
-    const shz_vec3_t d = shz_vec3_init(cam[0] - last_cam[0], cam[1] - last_cam[1], cam[2] - last_cam[2]);
-    const int cut = shz_vec3_dot(shz_vec3_init(aim_fwd[0], aim_fwd[1], aim_fwd[2]), shz_vec3_init(last_fwd[0], last_fwd[1], last_fwd[2])) < 0.985f || shz_vec3_dot(d, d) > 2.25f;
-    memcpy(last_cam, cam, sizeof(last_cam)); memcpy(last_fwd, aim_fwd, sizeof(last_fwd));
-    return cut;
+    return cam_cut_since(last_cam, last_fwd);
 }
 
 /* Rays stop at the BSP (through glass, as sight_ray_clear; its outer box is the sky, sun_ray_hit_is_sky), scenery with a coll tag, doors: world_trace_sight's three. */
@@ -29215,13 +29227,85 @@ static int ug_frame(void) {   /* 1: the player is in a cave of the table */
     return ug_latched;
 }
 
+/* #337 CUTSCENE DYNAMIC (dyndist.h dyncine_t): a scene steps only at a camera cut. An in-level cinematic (DRAW DISTANCE DYNAMIC): the far clip, from S2's pct,
+ * never closer than the farthest scripted actor + 2 wu (model_far / card_far stay: no actor changes mesh). A baked scene (OBJECT DETAIL DYNAMIC): its extras' far-mesh
+ * switch (cine_dyn_extra), from 100 %. One "CINE DYN" row a step, DD_CINE_ROW_CAP a scene. */
+static dyncine_t dd_cine;
+static int dd_cine_live;          /* 1 baked, 2 in-level: a scene's step runs; 0 in play */
+static float dd_cine_t = -1.0f;   /* the scene's last elapsed: going back = a new scene */
+static float dd_cine_cam[3], dd_cine_fwd[3];
+static unsigned dd_cine_rows;
+#define DD_CINE_ROW_CAP 40u
+
+static void dd_cine_end(void) {   /* play again (or a new scene): S2's own far clip back, the extras at OpenCE's cutoff */
+    dd_cine_t = -1.0f;
+    cine_dyn_scale = 1.0f;
+    cine_dyn_focus = UINT32_MAX;
+    if (dd_cine_live == 2) far_gameplay = map_far * draw_scale;   /* the in-level step moved only far_gameplay */
+    dd_cine_live = 0;
+}
+
+static uint32_t dd_cine_focus(const cinematic_frame_t *fr) {   /* the placement of the camera's focus object (cinematic_focus's mapping), UINT32_MAX none */
+    if (!fr || fr->focus_object == UINT32_MAX) return UINT32_MAX;
+    for (unsigned i = 0; i < fr->actor_count; i++)
+        if (fr->actors[i].object_index == fr->focus_object) return static_placement_count + i;
+    return UINT32_MAX;
+}
+
+static float dd_cine_actor_pct(void) {   /* in-level: the pct whose far clip keeps the farthest scripted actor + 2 wu inside */
+    float far2 = 0.0f;
+    for (uint32_t k = 0; k < placement_count; k++) {
+        const placement_t *pl = &placements[k];
+        if (!pl->cinema_anim || pl->hidden) continue;
+        const float d2 = shz_mag_sqr3f(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]);
+        if (d2 > far2) far2 = d2;
+    }
+    return map_far > 0.0f ? (shz_sqrtf(far2) + 2.0f) * 100.0f * shz_invf(map_far) : 100.0f;
+}
+
+static unsigned dd_cine_extras(void) {   /* the row's count: the extras a baked step reaches */
+    unsigned n = 0;
+    for (uint32_t k = static_placement_count; k < placement_count; k++)
+        n += (unsigned)(models[placements[k].model].tier.far_pixels > 0.0f && cine_dyn_extra(&models[placements[k].model], &placements[k], k));
+    return n;
+}
+
+static void dd_cine_frame(void) {
+    const int kind = cinema_mode ? (frame_far_on ? 1 : 0) : (dd_on ? 2 : 0);   /* baked: OBJECT DETAIL DYNAMIC; in-level: DRAW DISTANCE DYNAMIC; else the scene holds */
+    if (!kind) return;
+    const cinematic_frame_t *fr = cinematic_frame();
+    const float t = fr ? fr->elapsed : 0.0f;
+    if (dd_cine_live != kind || t < dd_cine_t) {   /* a new scene: from the top, nothing of the last one */
+        if (dd_cine_live) dd_cine_end();
+        dd_cine_live = kind;
+        dyncine_start(&dd_cine, kind == 2 ? dd_ctl.pct : 100.0f, dd_ctl.ema_ms, dd_ctl.primed);
+        cam_cut_since(dd_cine_cam, dd_cine_fwd);   /* the scene's first camera is no cut */
+        dd_cine_rows = 0;
+    }
+    dd_cine_t = t;
+    const uint64_t idle = frame_profile.last_us[FP_VBLANK] + frame_profile.last_us[FP_OVERLAY];
+    const uint64_t total = frame_profile.last_total;
+    if (total && total <= 100000) dyncine_frame(&dd_cine, (float)(total > idle ? total - idle : 0) * 0.001f, (float)total * 1e-6f);   /* a load or hitch is not the scene's cost */
+    if (!cam_cut_since(dd_cine_cam, dd_cine_fwd)) return;
+    if (kind == 1) cine_dyn_focus = dd_cine_focus(fr);   /* every cut: the new shot's focus is never stepped */
+    const float was = dd_cine.pct;
+    const int lifted = kind == 2 && dyncine_floor(&dd_cine, dd_cine_actor_pct());   /* in-level: an actor past the clip lifts it at once */
+    if (!(dyncine_cut(&dd_cine) | lifted)) return;
+    if (kind == 2) far_gameplay = map_far * dd_cine.pct * 0.01f;
+    else cine_dyn_scale = dd_cine.pct * 0.01f;
+    if (dd_cine_rows++ < DD_CINE_ROW_CAP)
+        printf("CINE DYN: cut %u, pct %.0f -> %.0f, ms %.1f, %s, %u extras\n", dd_cine.cuts, (double)was, (double)dd_cine.pct, (double)dd_cine.ema_ms, kind == 2 ? "in-level" : "baked", kind == 1 ? dd_cine_extras() : 0u);
+}
+
 static void dd_frame(void) {
     /* S1's step 0 reaches dd_ctl every frame, held or not, DRAW DISTANCE DYNAMIC or not: dyndist_s1_active (the FP hands' armour detail pass) reads it. Without
      * DRAW DISTANCE DYNAMIC only S1's inputs are set (S2 / S3 absent, dd_ctl is not stepped). shed = framefar.h hands_shed: set on S1's first step, cleared after its last,
      * and reported only while frame_far_hands_live (OBJECT DETAIL DYNAMIC, campaign play): off, FIREFIGHT / OUTPOST, paused, a cutscene or the gallery clear it. */
     if (!dd_on) dyndist_stages(&dd_ctl, frame_far_on, frame_far_sat, 0, 0);
     dyndist_s1_shed(&dd_ctl, frame_far_hands_shed && frame_far_hands_live());   /* cleared off DYNAMIC, outside campaign play (FIREFIGHT / OUTPOST), held frames */
-    if (!dd_on || gallery_on || pause_active || cinema_mode || cinematic_on || !frame_profile.last_total) return;
+    if (cinema_mode || cinematic_on) { if (!gallery_on && !pause_active) dd_cine_frame(); return; }   /* #337: a scene steps at its cuts only */
+    if (dd_cine_live) dd_cine_end();
+    if (!dd_on || gallery_on || pause_active || !frame_profile.last_total) return;
     const uint64_t idle = frame_profile.last_us[FP_VBLANK] + frame_profile.last_us[FP_OVERLAY];
     const uint64_t total = frame_profile.last_total;
     if (total > 100000) return;   /* a load or other hitch is not the scene's cost */
