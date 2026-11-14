@@ -47,6 +47,57 @@ class DockShield(unittest.TestCase):
         self.assertIn("out[key] = [q for q in out[key] if not (x0 <= q[0] <= x1 and y0 <= q[1] <= y1)]", bake)   # nobody spawns shut in
 
 
+class PodBayShields(unittest.TestCase):
+    """Contract 2 LIFEBOAT BAY (her report 2026-11-14, #343): the three lifepod channels are shut at their corridor mouths by hand-placed shields."""
+
+    MOUTHS = ((-70.0, -68.25), (-67.5, -65.5), (-64.75, -63.0))   # open x at y 38.5, z 2.6 (probe of a10e.dcc)
+    CHANNELS = ((-70.0, -68.25), (-67.25, -65.75), (-64.75, -63.25))   # open x at y 40 .. 43
+
+    @classmethod
+    def setUpClass(cls):
+        import sys
+        for p in (str(ROOT), str(ROOT / "tools" / "assets")):
+            if p not in sys.path:
+                sys.path.insert(0, p)
+        import arena_bake
+        cls.ab = arena_bake
+
+    def test_row_carries_the_dock_and_the_three_shields(self):
+        row = next(r for r in self.ab.ARENAS if r["contract"] == 2)
+        self.assertEqual(row["docks"], [self.ab.LIFEPOD_DOCKS] + self.ab.POD_BAY_SHIELDS)
+        self.assertEqual(len(self.ab.POD_BAY_SHIELDS), 3)
+
+    def test_each_shield_spans_its_mouth_and_stays_inside_the_walls(self):
+        for d, (lo, hi) in zip(self.ab.POD_BAY_SHIELDS, self.MOUTHS):
+            self.assertEqual(d["n"], (0.0, 1.0))
+            self.assertLessEqual(d["c"][0] - d["half"], lo + 0.1, d)   # covers the opening
+            self.assertGreaterEqual(d["c"][0] + d["half"], hi - 0.1, d)
+            self.assertLess(d["half"], (hi - lo) / 2 + 0.2, d)   # not into the pillars: no extra wall for the player to find
+            self.assertLess(d["z0"], 2.04)
+            self.assertGreater(d["z1"], 2.04 + 3.0)   # over the door height: no jump clears it
+
+    def test_nothing_is_baked_behind_them(self):
+        for d in self.ab.POD_BAY_SHIELDS:
+            x0, y0, x1, y1 = d["keep_out"]
+            self.assertTrue(x0 < d["c"][0] < x1 and y0 > d["c"][1] and y1 > 40.0, d)   # the channel from the mouth to the launch doors (y 43)
+
+    def test_channels_are_no_go_cells_without_a_kill_volume(self):
+        for d, (lo, hi) in zip(self.ab.POD_BAY_SHIELDS, self.CHANNELS):
+            x0, y0, x1, y1 = d["nogo_rect"]
+            self.assertTrue(y0 <= 39 and y1 >= 43 and x0 <= lo + 0.3 and x1 >= hi - 0.3, d)   # the cells cover the open channel (probe at z 2.6, y 40..43) from its mouth to the launch doors
+        arena_file = read("src/firefight_arena_file.h")
+        self.assertNotIn("n->boxes == 0", arena_file)   # a grid with no kill volume is a valid piece
+        level = read("src/level.c")
+        self.assertIn("(ff_allies.nogo && ff_allies.nogo->boxes)) return;", level)   # firefight_bots_steer stays on with keep-out cells only
+
+    def test_staged_file_carries_the_seals(self):
+        import struct
+        raw = (ROOT / "tools/assets/outpost_arenas/a10.bin").read_bytes()
+        for d in self.ab.POD_BAY_SHIELDS:
+            rec = struct.pack("<7f", d["c"][0], d["c"][1], d["n"][0], d["n"][1], d["half"], d["z0"], d["z1"]) + struct.pack("<2h", 32767, -1)
+            self.assertEqual(raw.count(rec), 1, "a10.bin is stale: run tools/assets/arena_bake.py")
+
+
 class PitShield(unittest.TestCase):
     """Contract 3 CRASH SITE (her report 2026-10-29): the river pocket west of the landing zone is shut off by a hand-placed shield, so it cannot be walked into."""
 

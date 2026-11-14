@@ -102,6 +102,12 @@ AUTO = None            # near / ring_r / ground_up worked out by the bake (new p
 # (the loader wants a non-negative id; ai_portal_blocked only compares it).
 SEAL_NO_PORTAL = 32767
 LIFEPOD_DOCKS = dict(c=(-88.5, 44.5), n=(0.0, 1.0), half=1.6, z0=1.5, z1=5.5, keep_out=(-97.0, 34.0, -86.0, 44.5))   # keep_out: x0, y0, x1, y1 of the shut-off block
+# POD BAY SHIELDS (her report 2026-11-14, #343: "the lifepod airlocks are wide open to space and the bots get stuck there"; DEPARTURE as the dock shield, no OpenCE counterpart): the three pod channels (lifepod devices 217-219 at x -69.2 / -66.7 / -64.0, y 39.4)
+# open onto the corridor at y 38.5 (probe of a10e.dcc at z 2.6: open x -70.0..-68.25, -67.5..-65.5, -64.75..-63.0; the walls between them end at y 37.75) and run north to the launch doors at y 43. No render portal stands on a mouth, so these are hand-placed glow walls
+# like LIFEPOD_DOCKS (portal SEAL_NO_PORTAL: solid to bodies, shots and vehicles by ff_seal_trace, no lane ends behind one by ffsr_sweep). 0 KB VRAM (the barrier glow), 32 B each in the piece file.
+# nogo_rect: the channel's no-go cells (firefight_nogo.h bits, no kill volume): the bots' move and cover picks keep out of them, so no bot walks into a channel and pushes on the shield (x0, y0, x1, y1 whole wu; the bots' height gate is the shield's z0 .. z1).
+POD_BAY_SHIELDS = [dict(c=(cx, 38.5), n=(0.0, 1.0), half=hw, z0=1.5, z1=5.5, keep_out=(cx - 1.2, 38.6, cx + 1.2, 43.2), nogo_rect=nr)
+                   for cx, hw, nr in ((-69.15, 0.95, (-70, 39, -68, 43)), (-66.5, 1.1, (-67, 39, -65, 43)), (-63.9, 0.95, (-65, 39, -63, 43)))]
 # PIT SHIELD (her report 2026-10-29, OUTPOST contract 3 CRASH SITE: "I still fall down a tiny waterfall area and get stuck"; debug POS 9.37 -74.01 56.69): the river bed west of the landing zone is a pocket
 # whose floor (55.3 .. 56.9) lies 1.0 .. 2.6 wu under the bank (57.9 and over). The slope up is under the ledge recovery's ORC_DROP_WU (outpost_recover.h, 2 wu: a drop of 1.5 is a step by its test), so
 # nothing fetched her out. Her spot is 21.5 wu from the centre (the pocket starts 18.9), inside the barrier circle (22 wu) and out of the baked area (its west edge is about x 13.3): a hand-placed shield
@@ -123,7 +129,7 @@ ROOM = dict(NEW, barrier=0, flood=True, ground_up=AUTO, cells=700, reach=26.0)
 CUT = dict(ROOM, barrier=1)
 ARENAS += [
     row("a10", 0, "a10b", -22.2, -1.6, 12.0, "a10b cafeteria", "MESS HALL", contract=1, cz=0.0, **ROOM),
-    row("a10", 0, "a10e", -68.7, 33.7, 12.0, "a10e lifepod bay", "LIFEBOAT BAY", contract=2, cz=2.0, **dict(ROOM, reach=30.0, docks=[LIFEPOD_DOCKS])),
+    row("a10", 0, "a10e", -68.7, 33.7, 12.0, "a10e lifepod bay", "LIFEBOAT BAY", contract=2, cz=2.0, **dict(ROOM, reach=30.0, docks=[LIFEPOD_DOCKS] + POD_BAY_SHIELDS)),
     row("a30", 0, "a30_a", 24.0, -58.3, 22.0, "a30_a lz", "CRASH SITE", contract=3, **dict(NEW, docks=[PIT_SHIELD])),
     row("a30", 0, "a30_b", -523.9, 54.3, 22.0, "a30_b cliff", "THE CLIFFSIDE", contract=4, **NEW),
     row("a30", 0, "a30_b", -382.9, 174.1, 22.0, "a30_b rubble", "THE RUBBLE", contract=5, **NEW),
@@ -795,6 +801,8 @@ def bake_arena(r, ras, coll=None, bsp_dir=None):
         for key in ("spawns", "ring", "starts"):
             out[key] = [q for q in out[key] if not (x0 <= q[0] <= x1 and y0 <= q[1] <= y1)]
     assert len(out["seals"]) <= SEALS_MAX
+    out["keepouts"] = [(d["nogo_rect"], d["z0"], d["z1"]) for d in r.get("docks", []) if d.get("nogo_rect")]
+    assert not (out["keepouts"] and kept), (r["name"], "kill volumes and keep-out cells in one piece: the file has one grid")
     out.update(near=near, radius=radius, nogo=kept, grid=grid, frontier=frontier, cell=GRID)
     return out
 
@@ -977,7 +985,7 @@ def piece_bytes(a, r):
     starts, ring, spawns = r["starts"][:STARTS], r["ring"][:RING], r["spawns"][:SPAWNS]
     vehicles, drive = r["vehicles"][:VEHICLES], r["drive"][:DRIVE]
     out = name_field(a["map"], 8) + name_field(a["bsp"], 24) + name_field(a["name"], 28)
-    out += bytes([a["arena"], a["barrier"], near_dm, up_dm, len(starts), len(ring), len(spawns), len(vehicles), len(drive), a["contract"], 1 if r["nogo"] else 0, len(r["seals"])])   # the last byte: the sealers (0: none, as the files before them)
+    out += bytes([a["arena"], a["barrier"], near_dm, up_dm, len(starts), len(ring), len(spawns), len(vehicles), len(drive), a["contract"], 1 if r["nogo"] or r["keepouts"] else 0, len(r["seals"])])   # the last byte: the sealers (0: none, as the files before them)
     out += b"".join(f32(v) for v in (cx, cy, r["z"], r["radius"]))
     for p in starts:
         out += f32(p[0]) + f32(p[1]) + f32(p[2]) + f32(r["yaw"])
@@ -1006,6 +1014,20 @@ def piece_bytes(a, r):
                 out += bytes(raw) + bytes([1 if holes else 0, 0, 0, 0])
             elif holes:
                 out += bytes(raw)
+    if r["keepouts"]:   # keep-out cells only (no kill volume): boxes 0, the grid over the rectangles, the height gate over their z (firefight_nogo.h; holes none)
+        x0 = min(k[0][0] for k in r["keepouts"]); y0 = min(k[0][1] for k in r["keepouts"])
+        x1 = max(k[0][2] for k in r["keepouts"]); y1 = max(k[0][3] for k in r["keepouts"])
+        gw, gh = x1 - x0, y1 - y0
+        assert 0 < gw < 256 and 0 < gh < 256 and gw * gh <= 2048 * 8, a["name"]
+        out += bytes([0, gw, gh, 0])
+        out += struct.pack("<hhhh", x0 * 10, y0 * 10, dm(min(k[1] for k in r["keepouts"]), False), dm(max(k[2] for k in r["keepouts"]), True))
+        raw = bytearray((gw * gh + 7) // 8)
+        for (rx0, ry0, rx1, ry1), _, _ in r["keepouts"]:
+            for j in range(ry0 - y0, ry1 - y0):
+                for i in range(rx0 - x0, rx1 - x0):
+                    n = j * gw + i
+                    raw[n >> 3] |= 1 << (n & 7)
+        out += bytes(raw) + bytes([0, 0, 0, 0])
     for q in r["seals"]:   # firefight_arena_file.h: f32 centre[2] normal[2] half z0 z1, i16 portal, i16 door row
         out += b"".join(f32(v) for v in (q["c"][0], q["c"][1], q["n"][0], q["n"][1], q["half"], q["z0"], q["z1"])) + struct.pack("<hh", q["portal"], q["door"])
     assert len(out) <= 8192, (a["name"], len(out))

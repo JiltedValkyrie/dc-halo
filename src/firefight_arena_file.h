@@ -99,7 +99,7 @@ static inline int ffaf_parse(const uint8_t *rec, size_t len, int contract, ffaf_
     if (has_nogo) {
         ff_nogo_t *n = &out->nogo;
         n->boxes = ffaf_u8(&c); n->gw = ffaf_u8(&c); n->gh = ffaf_u8(&c); (void)ffaf_u8(&c);
-        if (c.bad || n->boxes == 0 || n->boxes > FFNG_BOXES || n->gw == 0 || n->gh == 0 || (size_t)n->gw * n->gh > FFAF_NOGO_BYTES * 8u) goto bad;
+        if (c.bad || n->boxes > FFNG_BOXES || n->gw == 0 || n->gh == 0 || (size_t)n->gw * n->gh > FFAF_NOGO_BYTES * 8u) goto bad;
         for (unsigned b = 0; b < n->boxes; b++) for (unsigned k = 0; k < 6; k++) n->box[b][k] = ffaf_i16(&c);
         n->gx = ffaf_i16(&c); n->gy = ffaf_i16(&c); n->gz0 = ffaf_i16(&c); n->gz1 = ffaf_i16(&c);
         const size_t bytes = ((size_t)n->gw * n->gh + 7u) / 8u;
