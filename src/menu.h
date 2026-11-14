@@ -195,6 +195,8 @@ extern int menu_theatre_pick;   /* TOOLS > PLAY SCENE: theatre_scenes row (launc
 #define MENU_GIVE_SHIELD 1u
 #define MENU_GIVE_CAMO 2u
 extern unsigned menu_debug_give;
+extern int menu_match_fx_off;   /* level.c: 1 while a FIREFIGHT run is loaded (always true in the MP ELF, menu_fx_row_forced); campaign 0 */
+int menu_fx_row_forced(int row);   /* #353: 1 for a VIDEO row a match / FIREFIGHT ignores (PARTICLES, VEHICLE PARTICLES, WATER RIPPLES, FILTER, EYE ADAPT, BLOOM, GODRAYS, BRIGHTNESS, CONTRAST, VIGNETTE, GRAIN): dim, inert, the saved value shown. FIELD OF VIEW and the light rows stay live (level.c video_live) */
 int menu_dbg_row_locked(int row);   /* the MP ELF: 1 for a DEBUG / COMPARE / TOOLS row that is not information (menu.h MENU_DBG_CHEAT, the cards, FORCE RAM LADDER, TELEPORT, GIVE): greyed, inert, reads OFF. The campaign ELF: 0 */
 extern int (*menu_debug_cluster_valid)(int cluster);   /* level.c: 0 for a cluster with no chunk or the world-spanning one (shown EMPTY, NEXT CLUSTER skips it); NULL: every one */
 /* 1 on a dev image (main.c reads /cd/devmode.bin at boot: 'DEVM' = dev; 6f's build writes it, promote_image.py patches it to 'RELS'): the VIDEO menu's DEBUG tab and

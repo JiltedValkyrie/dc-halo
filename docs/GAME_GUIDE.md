@@ -483,6 +483,8 @@ TEAM games: a small triangle in your team's colour floats over every teammate at
 
 Video in a match: draw distance fixed at 100%, whatever the preset (see [Video settings](#video-settings)).
 
+Effects in a match and in Firefight (#353): the EFFECTS rows (Particles, Vehicle particles, Water ripples, Bloom, Godrays, Filter) and, on CAMERA, Brightness, Contrast, Vignette, Grain and Eye adapt are not used in Multiplayer and Firefight. They show dim with your saved value; the lights and Field of view keep working. Your settings come back in the campaign.
+
 ## RECORDINGS (extras: scene replay)
 
 MAIN MENU > EXTRAS > THEATRE (the RECORDINGS list) is a Halo: DCE extra that is **not in the original Halo** (a departure from OpenCE). The row is faint until you have seen your first cutscene in the campaign, and EXTRAS is not listed over a running game. A plays a scene, B goes back. A scene you have not seen shows as ?????; a scene counts as seen even if you skipped it. CREDITS joins the list after the last level's ending. A replay plays alone: scene changes in the world around it are those of the map's start, and it writes no save.
