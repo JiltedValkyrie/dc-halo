@@ -419,6 +419,8 @@ a language only when both files are on the disc; `tools/verify_build_inputs.py` 
 Russian adds about 88 KB to every disc profile (no cut: `lang_ru.bin` 50,748 B + `dossier_fonts_ru.pak` 39,150 B); the Latin pak grows 308 B
 (the Russian name's six letters).
 
+**Subtitles (F-SUBTITLES-BAKE, #327).** The dialogue lines are our own text, committed per language and map as `assets_editable/subtitles/<code>/<map>.json` (`en`, `pt_br`, `ru`; one row per clip permutation: folder, clip, tag, speaker, text). The `subtitles` step (`tools/assets/convert_subtitles.py`, after `dialogue`) bakes each to `assets_build/<map>/subtitles_<code>.bin` (DCSB, `tools/assets/subtitle_blob.py`; Latin-1 en and pt_br, CP1251 ru); a row the build does not hold (tag, folder or permutation) stops the step naming it. No file for a map and language: nothing is baked and the step's older output is removed. A10 rows use the folders x10, x20, x30. `--out <folder>` (tests) reads a map's audio from `<folder>/<map>/audio`, a10 too: with another layout the step stops on the missing file, never writes a wrong blob. Host only; resident cost per map and language is the blob (about 10 KB for the 191 Russian a10 lines).
+
 ## Logo and menu labels
 
 Edit `tools/assets/data/menu_logo_white.png`, then run `python tools/extract-menu-graphics.py --logos-only` and rebuild.

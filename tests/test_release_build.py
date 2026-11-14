@@ -40,6 +40,7 @@ DROPPED = {
     ("dcc", "tools/assets/convert_placements.py"): "reads the .dcc; writes .pl and placements.json",
     ("dcc", "tools/assets/recorded_paths.py"): "reads the .dcc through PlaneProbe; writes paths and reports",
     ("dialogue_index", "tools/assets/build_map.py"): "reads the index; copies it into disc/ only (KEEP_SKIP)",
+    ("dialogue_index", "tools/assets/convert_subtitles.py"): "reads dialogue_index.bin (the permutation rank); writes only subtitles_<code>.bin",
     ("vis", "tools/assets/build_map.py"): "copies the .vis into disc/ only (KEEP_SKIP)",
 }
 FILE_NAME = re.compile(r"[\w.{}*-]*\.\w+")   # a file-name-like string constant (f-string parts and glob patterns included)

@@ -219,7 +219,8 @@ def steps(name):
                          + (["--aivox-rate", str(AIVOX_RATE_MAPS[name])] if name in AIVOX_RATE_MAPS else [])
         table["stitch-music"] = ["tools/audio/stitch_music.py", *m]
         table["dialogue"] = [T + "build_dialogue.py", "--audio", f"assets_build/{name}/audio"]
-        order[at:at] = ["stitch-music", "dialogue"]
+        table["subtitles"] = [T + "convert_subtitles.py", *m]   # F-SUBTITLES-BAKE: assets_editable/subtitles/<code>/<map>.json -> subtitles_<code>.bin; inert without the file, removes its own older output
+        order[at:at] = ["stitch-music", "dialogue", "subtitles"]
         table = {k: table[k] for k in order}
     if name in MAPS:   # F-GRUNT-BIRTHDAY: the skull fanfare (Halo 2 Grunt Birthday Party, 14553 B) appended to the sfx pak + a tagindex row by name (fanfare_audio.py; convert_audio.py untouched; after custom_models / ff-terminal rows, found by name on a re-run)
         table["audio"] = [T + "fanfare_audio.py"] + table["audio"][1:]
@@ -301,7 +302,7 @@ CHUNK_VIS_LOCK = threading.Lock()
 PHASES = ("P0", "P1", "P2a", "P2b", "P2c", "P3", "P4")
 PHASE = {
     "object-lights": "P1", "dynamic-lights": "P1", "planar-fog": "P1",
-    "audio": "P2a", "stitch-music": "P2a", "dialogue": "P2a", "discography-arena": "P2a", "weapon-audio": "P2a", "ambient": "P2a", "footsteps": "P2a", "matfx": "P2a", "vehfx": "P2a", "vehicle-audio": "P2a",
+    "audio": "P2a", "stitch-music": "P2a", "dialogue": "P2a", "subtitles": "P2a", "discography-arena": "P2a", "weapon-audio": "P2a", "ambient": "P2a", "footsteps": "P2a", "matfx": "P2a", "vehfx": "P2a", "vehicle-audio": "P2a",
     "campaign": "P2b", "vehicle-paths": "P2b", "campaign-runtime": "P2b", "cinematics": "P2b",
     "aivox": "P2c", "outpost-voices": "P2c", "h2-ambience": "P2c", "sfx": "P2c", "sfx-use": "P2c", "credits-audio": "P2c", "credits-art": "P2c",
     "impostors": "P3", "cutscene-cards": "P3", "ff-terminal": "P3", "skull-model": "P3",
@@ -870,6 +871,7 @@ A10_STEPS = {
     "audio": ["tools/assets/fanfare_audio.py"],   # F-GRUNT-BIRTHDAY: convert_audio + the skull fanfare (sfx pak entry + tagindex row)
     "stitch-music": ["tools/audio/stitch_music.py"],
     "dialogue": ["tools/assets/build_dialogue.py"],
+    "subtitles": ["tools/assets/convert_subtitles.py"],   # F-SUBTITLES-BAKE: the committed translations -> subtitles_<code>.bin (a10 rows: folders x10 x20 x30); after dialogue
     "campaign-runtime": ["tools/assets/convert_campaign.py"],
     "cinematics": ["tools/assets/build_cinematics.py"],
     "scripted-impostors": ["tools/assets/bake_scripted_impostors.py"],  # needs cinematic graphs + models
