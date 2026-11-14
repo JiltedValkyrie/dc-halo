@@ -38,6 +38,12 @@ int main(void) {
     CHECK((in.pad & (1u << PAD_A)) && (in.pad & (1u << PAD_X)));     /* the face buttons kept */
     CHECK(in.start == 1 && in.have_pad == 1);                        /* START and the pad itself kept */
 
+    /* the thumb stick raises the d-pad bits too (spec 1.4): a rod must not press them */
+    as_pad(&in, &rod, faces | (1u << PAD_DUP) | (1u << PAD_DLEFT));
+    controls_rod_filter(&in);
+    CHECK(!(in.pad & ((1u << PAD_DUP) | (1u << PAD_DDOWN) | (1u << PAD_DLEFT) | (1u << PAD_DRIGHT))));
+    CHECK((in.pad & (1u << PAD_A)) && (in.pad & (1u << PAD_X)));   /* the face buttons stay */
+
     /* the reel turning (rtrig up) must not fire R either */
     fake_cond_t turning = rod; turning.rtrig = 200;
     as_pad(&in, &turning, faces);
@@ -45,17 +51,39 @@ int main(void) {
     controls_rod_filter(&in);
     CHECK(!(in.pad & (1u << PAD_R)) && in.rtrig == 0);
 
-    /* a plain pad is never filtered (controls_dc.c calls it only for CONT_TYPE_FISHING_ROD): its triggers and second stick stay as read */
-    as_pad(&in, &rod, faces);
-    CHECK((in.pad & (1u << PAD_L)) && in.ltrig == 128);
+    /* the device decision as controls_dc.c makes it: the filter runs only when the NAME says rod. The capability word is the SAME 0xFE063F00 for the rod and for any dual-analog pad (Sega's
+     * spec 00 3F 06 FE = KOS CONT_TYPE_DUAL_ANALOG_CONTROLLER = CONT_TYPE_FISHING_ROD): it decides nothing. */
+    const unsigned WORD_DUAL = 0xFE063F00u, WORD_OTHER = 0xFE0600FEu;
+    const unsigned ROD = WORD_DUAL, PAD = WORD_OTHER;   /* the log test below only needs two different words */
+    typedef struct { unsigned word; const char *name; } fake_dev_t;
+    const fake_dev_t dual_pad = { WORD_DUAL, " Dual Analog Controller   " }, real_rod = { WORD_DUAL, " Dreamcast Fishing Controller " }, other_word_rod = { WORD_OTHER, " Dreamcast Fishing Controller " };
+    const fake_cond_t stick2 = { 8u, 90, 200, 150, 100, 30, 220 };   /* a dual-analog pad: both triggers pressed, both sticks moved */
+    const unsigned dpad = (1u << PAD_DUP) | (1u << PAD_DLEFT);
+    {   /* (a) a dual-analog pad whose name is NOT a rod: triggers and second stick untouched, d-pad untouched */
+        as_pad(&in, &stick2, faces | dpad);
+        const controls_input_t before = in;
+        if (controls_rod_name(dual_pad.name, 30)) controls_rod_filter(&in);
+        CHECK(!memcmp(&before, &in, sizeof(in)));
+        CHECK((in.pad & (1u << PAD_L)) && (in.pad & (1u << PAD_R)) && in.ltrig == 200 && in.rtrig == 90 && in.second_stick == 1 && (in.pad & dpad) == dpad);
+    }
+    {   /* (b) the rod (its word AND its name): the accelerometer and reel zeroed, the d-pad bits cleared, the thumb stick and the buttons kept */
+        as_pad(&in, &rod, faces | dpad);
+        if (controls_rod_name(real_rod.name, 30)) controls_rod_filter(&in);
+        CHECK(in.ltrig == 0 && in.rtrig == 0 && !(in.pad & ((1u << PAD_L) | (1u << PAD_R))) && in.rx == 0 && in.ry == 0 && in.second_stick == 0);
+        CHECK(!(in.pad & dpad));
+        CHECK(in.lx == 72 && in.ly == -68 && (in.pad & (1u << PAD_A)) && (in.pad & (1u << PAD_X)) && in.start == 1);
+    }
+    {   /* (c) a rod that reports ANOTHER word, with the name: still a rod */
+        as_pad(&in, &rod, faces | dpad);
+        if (controls_rod_name(other_word_rod.name, 30)) controls_rod_filter(&in);
+        CHECK(in.ltrig == 0 && !(in.pad & (1u << PAD_L)) && !(in.pad & dpad) && in.lx == 72 && in.ly == -68);
+    }
 
-    /* #351 gap: detection by word OR by name (fake devices) */
-    const unsigned ROD = 0x0a0f00ffu, PAD = 0x000f06feu;   /* two made-up capability words */
-    CHECK(controls_rod_detect(ROD, ROD, "", 30));                                  /* the exact word, no name */
-    CHECK(controls_rod_detect(PAD, ROD, "Dreamcast Fishing Controller", 30));     /* another word, the name says rod */
-    CHECK(controls_rod_detect(PAD, ROD, "FISHING CONTROLLER", 30) && controls_rod_detect(PAD, ROD, "tsuri fish rod", 30));   /* any case, anywhere in the name */
-    CHECK(!controls_rod_detect(PAD, ROD, "Dreamcast Controller", 30));             /* neither: a plain pad */
-    CHECK(!controls_rod_detect(PAD, ROD, "Interact Fission", 30) && !controls_rod_detect(PAD, ROD, "", 30) && !controls_rod_detect(PAD, ROD, NULL, 30));
+    /* detection by NAME only (Sega's spec: " Dreamcast Fishing Controller ", 30 B space padded; the capability word 0xFE063F00 is any dual-analog pad's) */
+    CHECK(controls_rod_name(" Dreamcast Fishing Controller ", 30));   /* the product name exactly as Sega's spec gives it */
+    CHECK(controls_rod_name("FISHING CONTROLLER", 30) && controls_rod_name("tsuri fish rod", 30));   /* any case, anywhere in the name */
+    CHECK(!controls_rod_name("Dreamcast Controller", 30) && !controls_rod_name(" Dual Analog Controller    ", 30));   /* a pad with the SAME word as the rod (dual analog) is not a rod */
+    CHECK(!controls_rod_name("Interact Fission", 30) && !controls_rod_name("", 30) && !controls_rod_name(NULL, 30));
     /* the name field is 30 bytes and not NUL-terminated: nothing is read past its size */
     CHECK(controls_rod_name("xxxxxxxxxxxxxxxxxxxxxxxxxxFISH", 30) == 1 && controls_rod_name("xxxxxxxxxxxxxxxxxxxxxxxxxxFISH", 29) == 0);   /* 26..29: cut at 29 bytes, no match */
     /* the once-per-device log */
