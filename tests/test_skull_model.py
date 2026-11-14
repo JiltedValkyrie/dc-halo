@@ -156,6 +156,11 @@ class OwnMapRules(unittest.TestCase):
         (work / place / "skull_model.json").write_text(json.dumps({"model_tag": 0}), encoding="utf-8")
         self.assertIn("before #214", V.skull_model_problem(work, place))
         (work / place / "skull_model.json").write_text(json.dumps({"model_tag": 0, "own_bitmap": True}), encoding="utf-8")
+        self.assertIn("no ball_fp", V.skull_model_problem(work, place))   # #331: a report from before the held skull's oddball arm set
+        (work / place / "skull_model.json").write_text(json.dumps({"model_tag": 0, "own_bitmap": True, "ball_fp": {}}), encoding="utf-8")
+        self.assertIn("lacks the ball first person rows", V.skull_model_problem(work, place))   # ... and an anims.pak without the three rows
+        rows = [(K.BALL_GUN_KEY | 0, b"DCAR"), (K.BALL_ARMS_KEY | 0, b"DCAR"), (K.GRAPH_KEY | K.BALL_FP_ANTR_KEY, b"DCN2")]
+        (work / place / "anims.pak").write_bytes(cust.write_anims(rows))
         self.assertEqual(V.skull_model_problem(work, place), "")
 
 

@@ -16,7 +16,16 @@ bitmap row in bitmaps.pak / bitmaps.json / tagindex.bin per map (2,736 B on the 
 `--floor-texture` keeps the older look (the surface beside the place, skull_model_textures.json, 0 KB VRAM). An older build's first own row `gameball_skull` is taken out again.
 It is idempotent: its own row is found by name, reused (same tag number) and replaced. custom_models.apply slices the tagindex back to the retail count, so this step
 runs AFTER custom-models / preferred-models (build_map.py order) and any rebake of tags / models / bitmaps / custom-models runs it again.
-Cost per map: the DCMD about 11.5 KB RAM / disc, plus the own map 2,736 B (RAM + VRAM + disc) unless --floor-texture (the numbers are in skull_model.json)."""
+Cost per map: the DCMD about 11.5 KB RAM / disc, plus the own map 2,736 B (RAM + VRAM + disc) unless --floor-texture (the numbers are in skull_model.json).
+
+#331 (her b7: the held skull should use the oddball arm set, idle / walk / melee): the ball's FIRST PERSON graph `weapons\\ball\\fp\\fp` (OpenCE: the ball is a weapon whose first person
+animations pose the Chief's hands and the ball, 38 nodes = the hands' 37 + `frame skull`) is baked into the same maps' anims.pak, three rows (keys below), clips first-person idle,
+melee, moving, overlays and ready (the 83 frame `posing` clip is left out: 14.6 KB, never played). The runtime (level.c viewmodel_init, Senior) makes the held pair from them:
+  GRAPH_KEY | BALL_FP_ANTR_KEY   'DCN2' of the five clips (the graph's own node list)
+  BALL_GUN_KEY  | skull model tag   'DCAR' of the skull model's node 0 over that graph: the node `frame skull`
+  BALL_ARMS_KEY | skull model tag   'DCAR' of the hands (characters\\cyborg\\fp\\fp of the map) over that graph, by node name
+No tag, no models.pak or tagindex row: nothing but anims.pak rows (they do not touch the world skull, which has no rig). Idempotent (its own keys are replaced); convert_anims and
+custom_models rewrite anims.pak, so it runs here, after them (build_map.py order, skull-model)."""
 from __future__ import annotations
 
 import argparse
@@ -38,6 +47,13 @@ OWN_SIDE = 32   # texels a side; 32 x 32 RGB565 + mips = 6 pad + 2,730 B
 SOURCE_MAP = "bloodgulch"
 SOURCE_MODEL = 1588
 NONE = 0xFFFFFFFF
+BALL_FP_NAME = "weapons\\ball\\fp\\fp"   # the ball weapon's first person animations (antr) in the Xbox map
+BALL_FP_ANTR_KEY = 0x0F000001      # the baked graph's antr number in anims.pak (GRAPH_KEY | it; far above any tag index, which are 16 bits)
+BALL_GUN_KEY = 0xB0000000          # | the skull model's tag: the model's rig over the ball graph (the node `frame skull`)
+BALL_ARMS_KEY = 0xD0000000         # | the skull model's tag: the hands over the ball graph
+BALL_SKULL_NODE = "frame skull"
+BALL_CLIPS_DROPPED = ("first-person posing",)   # 83 frames x 176 B, never played in the field
+GRAPH_KEY = 0x80000000
 TARGET_TRIS = 120   # Lead call 2026-11-06 (Parity memory gate): about 4 KB RAM per map, silhouette still readable at 5 m
 
 
@@ -55,6 +71,49 @@ def build_source(source=SOURCE_MAP):
     finally:
         cm.DECIMATE = None
     return blob, stats
+
+
+def build_ball_fp(source=SOURCE_MAP):
+    """-> dict(graph = the DCN2 blob of the ball's first person clips, names = its node names, clips = [the clip names baked], dropped = [..]) from the Xbox map's tags.pak."""
+    import anim_lib as al
+    import convert_anims as ca
+    import convert_collision as cc
+    import halotags as ht
+    m = ht.load_map(source)
+    antr = [t for t in m.tags if t.cls == "antr" and t.path == BALL_FP_NAME]
+    if len(antr) != 1:
+        raise SystemExit(f"{source}: {len(antr)} animation graphs named {BALL_FP_NAME}")
+    blob = cc.read_pak(ROOT / "assets_build" / source)[antr[0].index][1]
+    _nodes, clips = al.load_antr(blob)
+    keep = {i for i, a in enumerate(clips) if a.name not in BALL_CLIPS_DROPPED and a.data is not None and a.frames > 0}
+    graph, count, names = ca.bake_graph(blob, keep=keep)
+    if BALL_SKULL_NODE not in names:
+        raise SystemExit(f"{BALL_FP_NAME}: no node {BALL_SKULL_NODE!r}")
+    return dict(graph=graph, names=names, clips=[clips[i].name for i in sorted(keep)], dropped=[a.name for i, a in enumerate(clips) if i not in keep], count=count)
+
+
+def ball_fp_rows(root, mtag, ball, model_nodes_of_arms):
+    """The three anims.pak rows (key, blob) of the held skull for the map folder `root`: model_nodes_of_arms = the map's hands model nodes (halotags dicts with "name")."""
+    import convert_anims as ca
+    models = dict(cust.read_models((root / "models.pak").read_bytes()))
+    skull = models[mtag]
+    nodes = struct.unpack_from("<8H", skull, 4)[0]
+    index = ball["names"].index(BALL_SKULL_NODE)
+    gun = struct.pack("<4sIHH", b"DCAR", BALL_FP_ANTR_KEY, nodes, 0) + bytes([index] + [255] * (nodes - 1))
+    gun += b"\0" * (-len(gun) % 4)
+    arms, missing = ca.bake_map(BALL_FP_ANTR_KEY, ball["names"], model_nodes_of_arms)
+    return [(GRAPH_KEY | BALL_FP_ANTR_KEY, ball["graph"]), (BALL_GUN_KEY | mtag, gun), (BALL_ARMS_KEY | mtag, arms)], missing
+
+
+def apply_ball_fp(root, mtag, ball, arms_nodes):
+    """Replace this step's anims.pak rows (found by key) with fresh ones. -> report dict."""
+    root = Path(root)
+    rows, missing = ball_fp_rows(root, mtag, ball, arms_nodes)
+    keys = {k for k, _ in rows} | {BALL_GUN_KEY | mtag, BALL_ARMS_KEY | mtag}
+    old = [(k, b) for k, b in cust.read_anims((root / "anims.pak").read_bytes()) if k not in keys]
+    (root / "anims.pak").write_bytes(cust.write_anims(old + rows))
+    return {"graph_bytes": len(ball["graph"]), "rig_bytes": len(rows[1][1]) + len(rows[2][1]), "clips": ball["clips"], "dropped": ball["dropped"], "hand_nodes_unmapped": missing,
+            "keys": ["0x%08X" % k for k, _ in rows]}
 
 
 def build_bitmap(source=SOURCE_MAP, side=OWN_SIDE):
@@ -109,7 +168,7 @@ def retarget(blob, bitmap_tag):
     return bytes(out)
 
 
-def apply(root, source=SOURCE_MAP, built=None, texture=None, own=None):
+def apply(root, source=SOURCE_MAP, built=None, texture=None, own=None, ball=None):
     """Append (or replace) the ball in the built files of `root`. `own` = build_bitmap()'s (row, data, image): the ball wears its own new map; None: the resident `texture` of
     the map (skull_model_textures.json). Returns the report dict."""
     root = Path(root)
@@ -167,6 +226,12 @@ def apply(root, source=SOURCE_MAP, built=None, texture=None, own=None):
     report = {"model_tag": mtag, "bitmap_tag": btag, "bitmap": wanted, "own_bitmap": own is not None, "model_bytes": len(model_blob),
               "bitmap_bytes": len(own[0][8]) if own is not None else 0, "vram_bytes": len(own[0][8]) - 6 if own is not None else 0,
               "vertices": stats["vertices"], "triangles": stats["triangles"], "source": source}
+    if ball is not None and (root / "anims.pak").is_file():   # #331: the held skull's oddball arm set (anims.pak rows only)
+        import halotags as ht
+        arms = [t for t in ht.load_map(root.name).tags if t.cls == "mode" and t.path == "characters\\cyborg\\fp\\fp"]
+        if len(arms) != 1:
+            raise cust.CustomModelError(f"{root.name}: {len(arms)} models named characters\\cyborg\\fp\\fp (the hands)")
+        report["ball_fp"] = apply_ball_fp(root, mtag, ball, arms[0].node["nodes"])
     (root / "skull_model.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
     return report
 
@@ -183,13 +248,15 @@ def main(argv=None):
     maps = [a.map] if a.map else sorted({p["map"] for p in places})
     built = build_source(a.source)
     own = None if a.floor_texture else build_bitmap(a.source)
+    ball = build_ball_fp(a.source)
     if own is not None and a.proof:
         Path(a.proof).mkdir(parents=True, exist_ok=True)
         own[2].resize((OWN_SIDE * 16, OWN_SIDE * 16), 0).save(Path(a.proof) / "gameball_l00_32.png")   # 0 = NEAREST
     base = Path(a.assets) if a.assets else ROOT / "assets_build"
     for name in maps:
-        r = apply(base / name, a.source, built, own=own)
-        print(f"{name}: skull model tag {r['model_tag']} ({r['model_bytes']} B, {r['triangles']} tris) wears bitmap tag {r['bitmap_tag']} {r['bitmap']} ({r['vram_bytes']} B VRAM)")
+        r = apply(base / name, a.source, built, own=own, ball=ball)
+        print(f"{name}: skull model tag {r['model_tag']} ({r['model_bytes']} B, {r['triangles']} tris) wears bitmap tag {r['bitmap_tag']} {r['bitmap']} ({r['vram_bytes']} B VRAM)"
+              + (f"; ball fp graph {r['ball_fp']['graph_bytes']} B + rigs {r['ball_fp']['rig_bytes']} B in anims.pak" if "ball_fp" in r else ""))
 
 
 if __name__ == "__main__":
