@@ -56,6 +56,7 @@ MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
 MP_H2_VEHICLES = ("zanzibar",)   # mirror of mp_maps.MP_H2_VEHICLES
 MP_H2_HOSTED = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch"}   # tools/assets/mp_maps.py MP_H2_HOSTED (standard library only here: a mirror, tests/test_mp_disc3.py keeps them equal)
 MP_CE_MAPS = ("beavercreek", "sidewinder", "damnation", "ratrace", "prisoner", "hangemhigh", "chillout", "carousel", "boardingaction", "bloodgulch", "wizard", "putput", "longest")   # mp_maps.MP_MAPS (tests/test_mp_dco_touch.py keeps them equal)
+H2_ARENA_GENERATORS = ("tools/assets/convert_h2bsp.py", "tools/assets/h2bsp.py", "tools/assets/h2map.py", "tools/assets/h2_shader_roles.py", "tools/assets/h2_collision.py", "tools/assets/h2_objects.py")   # what makes assets_build/h2/<arena>/<arena>.dcb and .h2bm (the staged hosted arenas are copies of them)
 MP_HOSTED_BSP_FILES =(".dcb", ".dco", ".dcn", ".dcc", ".dcm", ".h2bm", ".pl")   # build_map.stage_mp_hosted: what level.c opens of a hosted match map
 DISC_OF = {"a10": 1, "a30": 1, "a50": 1, "b30": 1, "b40": 1, "c10": 2, "c20": 2, "c40": 2, "d20": 2, "d40": 2}   # tools/assets/build_map.py MAPS
 CORTANA_MODELS = {   # map -> the retail model path the H2 package is built onto (apply_preferred_models.py PREFER_ALSO)
@@ -651,6 +652,19 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
             if gone:
                 bad.append(f"multiplayer: {host} hosts {h2}, but {disc / host / 'bsp'} lacks {', '.join(gone)} (the match would not load). "
                            f"Fix: python tools/assets/build_map.py --map {host} --stage-only, then python tools/stage_discs.py")
+
+    # 0b2. the converted Halo 2 arena a hosted match (and FIREFIGHT) stages is older than the converter that makes it: nothing else notices (assets_build/h2 has no bake record), and the
+    # stage copies the old bytes (#163, 2026-11-14: zanzibar and cyclotron were still the 2026-10-27 conversion, before the palm cut-out of 2026-11-08, so the palms kept their dark squares)
+    for h2, host in MP_H2_HOSTED.items():
+        outputs = [built / "h2" / h2 / (h2 + s) for s in (".dcb", ".h2bm")]
+        if not all(p.is_file() for p in outputs):
+            continue
+        made = min(p.stat().st_mtime for p in outputs)
+        newer = [g for g in H2_ARENA_GENERATORS if times(g) > made + 2]
+        if newer:
+            (bad if release else warn).append(
+                f"multiplayer: assets_build/h2/{h2} was converted before {', '.join(newer)} changed (the staged {host} arena is that old copy). "
+                f"Fix: python tools/assets/convert_h2bsp.py {h2}.map --out assets_build/h2/{h2} (the Halo 2 map from export/h2/maps), then python tools/assets/build_map.py --map {host} --stage-only")
 
     # 0c. MULTIPLAYER chunk owners (F-MP-DCO-TOUCH, tools/assets/dco_touch.py): a staged match map's .dco names every cluster its chunks touch (a wall within 0.2 wu of
     # a cluster border is drawn from both sides), and the staged copy is the built one

@@ -190,6 +190,27 @@ class VerifyBuildInputsTests(unittest.TestCase):
         (self.fx.disc / "devmode.bin").write_bytes(b"DEVM" + b"\0" * 2044)   # there are no dev builds: a DEVM flag never comes out of a build
         self.assertRefused("devmode.bin")
 
+    def test_h2_arena_converted_before_its_converter_changed_is_refused_for_a_release(self):   # #163: zanzibar / cyclotron staged the 2026-10-27 conversion
+        for name in ("zanzibar.dcb", "zanzibar.h2bm"):
+            put(self.fx.built / "h2/zanzibar" / name, b"old", OLD)
+        put(self.fx.root / "tools/assets/convert_h2bsp.py", "# the palm cut-out\n", NEW)   # the converter changed after the conversion
+        bad, warn = self.fx.check(release=True)
+        line = next(line for line in bad if "assets_build/h2/zanzibar" in line)
+        self.assertIn("tools/assets/convert_h2bsp.py", line)
+        self.assertIn("Fix: python tools/assets/convert_h2bsp.py zanzibar.map --out assets_build/h2/zanzibar", line)
+        bad, warn = self.fx.check(release=False)   # an ordinary build: a loud warning, not a refusal
+        self.assertFalse([line for line in bad if "assets_build/h2" in line])
+        self.assertTrue([line for line in warn if "assets_build/h2/zanzibar" in line])
+        for name in ("zanzibar.dcb", "zanzibar.h2bm"):   # reconverted after the change: clean
+            put(self.fx.built / "h2/zanzibar" / name, b"new", NEW + 60)
+        bad, warn = self.fx.check(release=True)
+        self.assertFalse([line for line in bad + warn if "assets_build/h2" in line])
+
+    def test_no_h2_conversion_in_the_tree_is_not_this_checks_business(self):
+        put(self.fx.root / "tools/assets/convert_h2bsp.py", "# changed\n", NEW)
+        bad, warn = self.fx.check(release=True)
+        self.assertFalse([line for line in bad + warn if "assets_build/h2" in line])   # stage_mp_hosted raises on a missing conversion itself
+
     def test_clean_fixture_passes_fast_with_no_warning(self):
         t = time.time()
         bad, warn = self.fx.check(release=True)
