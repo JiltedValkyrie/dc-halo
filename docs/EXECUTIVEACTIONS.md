@@ -735,3 +735,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: stopping would kill hours of needed bake work (her rule: never kill needed in-flight work); finishing gives Parity an image to boot now (a10 glass, Hunter shot, godrays, VRAMMAP rows for #340).
 - Call: finish b8 (halo-dce-v0.81-b8-full-mp0.33-PARITYTEST.cdi, clean tree, BUILDS row bc69e1ae), commit the passed queue on staging, build b9 (incremental bake: d20 and the changed sources) when Parity's suite on the new tip passes.
 - Why: b8 is a clean baseline to test now; b9 costs only the incremental bake; nothing is pushed while she is away.
+
+## 2026-11-14 (Lead, autonomous): OUTPOST stays inside the MP / Firefight Effects gate
+- Question: OUTPOST runs on the Firefight engine (every run goes through level_firefight, firefight_mode = 1), so the gate that forces the Effects and CAMERA rows off covers it; her order named only multiplayer and Firefight.
+- Sides: inside (it is Firefight underneath, "Firefight must run fast", one flag, nothing special to maintain); outside (a story mode with its own look; three one-line edits and a test pin would flip it: `firefight_mode && !outpost_pl_on`).
+- Call: INSIDE until she says otherwise.
+- Why: her speed rule for Firefight applies to the same engine and the same arena cost; flipping later is three lines.
