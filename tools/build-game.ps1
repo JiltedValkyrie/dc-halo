@@ -131,6 +131,10 @@ else {
         $preferredAny = $true
     }
     if ($preferredAny) {
+        # #329: apply_preferred_models rewrites models.pak / tagindex.bin, which can drop a10's fanfare row: refresh again AFTER it so the audio chain runs
+        # after models / bitmaps / custom-models / preferred models (a read-only stale check, and nothing to do, when everything is current).
+        & $py (Join-Path $root "tools\assets\build_map.py") --refresh-stale
+        if ($LASTEXITCODE -ne 0) { throw "Stale bake refresh after the preferred models failed (exit $LASTEXITCODE)" }
         & $py (Join-Path $root "tools\assets\build_map.py") --map a10 --stage-only
         if ($LASTEXITCODE -ne 0) { throw "Disc staging after preferred models failed (exit $LASTEXITCODE)" }
     }
