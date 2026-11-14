@@ -558,6 +558,8 @@ typedef struct {
      * fighting the player): the player's rays pass through it (hitscan, projectiles, melee fan, aim assist: gameplay_ray_actors, aim.c). Set each frame by level.c. */
     uint8_t actor_veiled[GP_MAX_ACTORS];
     struct { uint8_t kind, age; } dive[GP_MAX_ACTORS];   /* F-PARITY-EVADE (gameplay.c "AI dive"), per actor slot (gameplay_actor_t keeps its size): kind 0 none, else 1 + GP_DIVE_* while the dive / evade clip runs; age = ticks played */
+    struct { float ref[2], goal[2]; uint16_t push, seen, last; uint8_t until, tries; } unstick[GP_MAX_ACTORS];   /* #256 (her 11-14: a unit pushing against something for 2 s goes another way), per actor slot (gameplay_actor_t keeps its size): the spot the push is counted from, the escape point, the pushing ticks, the tick it was last asked (low 16 bits), the tick of the last escape, the escape walk's ticks left, the tries in a row (24 B a unit) */
+    uint16_t unstick_count, unstick_budget;   /* #256: escapes this level (the HITCHX2 rows); the decisions made this tick (at most GP_UNSTICK_PER_TICK: a crowd stuck at once spreads over ticks) */
     uint32_t rng, tick, events, dropped_ticks, projectile_serial;
     uint32_t player_shot_tick;   /* F-GRUNT-GRENADE: the tick the player last fired (gameplay_fire_projectile / gameplay_hitscan_def with owner -1): a target "shooting" (prop->shooting) for the danger emotion */
     struct { uint8_t trying, wind, danger; uint32_t check; float aim[3]; } gren[GP_MAX_ACTORS];   /* per actor slot (gameplay_actor_t keeps its size): grenade_trying_to_throw (actions.c :3302), the wind-up ticks left of a throw (0 none), the tick + 1 of the last check (:3352), the planned throw velocity in wu a tick */

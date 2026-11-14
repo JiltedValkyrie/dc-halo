@@ -29081,7 +29081,7 @@ static void ft_hitch_rows(unsigned n) {   /* the two HITCHX rows of hitch #n (fr
     }
     unsigned top = PS_PLAYER;
     for (unsigned i = PS_PLAYER; i < PS_PARTS; i++) if (ft_phys_us[i] > ft_phys_us[top]) top = i;
-    k = snprintf(b, sizeof(b), "HITCHX2 #%u act %u/%u/%u/%u |", n, occ, awake, dorm, dead);
+    k = snprintf(b, sizeof(b), "HITCHX2 #%u act %u/%u/%u/%u unstick %u |", n, occ, awake, dorm, dead, (unsigned)gameplay.unstick_count);   /* #256: the escapes of this level */
     for (unsigned i = PS_PLAYER; i < PS_PARTS && k > 0 && k < (int)FT_LINE; i++)
         if (ft_phys_us[i] >= 1000u) k += snprintf(b + k, sizeof(b) - (size_t)k, " %s %lu/%lu", ft_part_name[i], (unsigned long)(ft_phys_us[i] / 1000u), (unsigned long)ft_phys_calls[i]);
     if (k > 0 && k < (int)FT_LINE) k += snprintf(b + k, sizeof(b) - (size_t)k, " | top %s | mv %lu wk %lu pr %lu/%lu us %lu | %.0f %.0f %.0f veh %d heap %luK",

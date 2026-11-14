@@ -130,7 +130,7 @@ static inline mp_bot_skill_t mp_bot_skill(int skill) {
 #define MP_BOT_STUCK_TICKS 60          /* alive, not SPAWN, and no 0.5 wu of progress for 2 s: a stand-still (mp_bot_stuck) */
 #define MP_BOT_STUCK_WU 0.5f
 #define MP_BOT_WALL_HOLD_TICKS 150      /* #40: a chase that was BLOCKED stands and fires this long (5 s) before it walks at the target again: the target is where no route goes (a deck above, a pocket below) */
-#define MP_BOT_PUSH_TICKS 30           /* #256 (her rule 2026-11-10): a walk pushing against something with no 0.5 wu of progress for 1 s is BLOCKED (MP_BOT_STUCK_TICKS names a hold) */
+#define MP_BOT_PUSH_TICKS 60           /* #256 (her rule 2026-11-10, 1 s; her order 2026-11-14: 2 s, bots and enemies alike): a walk pushing against something with no 0.5 wu of progress for 2 s is BLOCKED (MP_BOT_STUCK_TICKS names a hold) */
 #define MP_BOT_UNSTICK_TRIES 8         /* #256: the random ways an unstick tries, 45 degrees apart from a random start */
 #define MP_BOT_UNSTICK_TICKS 20        /* a blocked walk: the route and goal are dropped and it walks 2 wu for 0.67 s (mp_bot_unstick_kind: over, under, around), then plans again */
 enum { MP_UNSTICK_HOP, MP_UNSTICK_CROUCH, MP_UNSTICK_AROUND };   /* #169 S1: the recoveries of a life in turn (a player hops a lip, crouches under a pipe, then turns away) */
