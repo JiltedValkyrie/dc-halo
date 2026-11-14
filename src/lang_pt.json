@@ -1379,7 +1379,7 @@
   },
   {
    "text": "CHARACTER SHINE",
-   "tr": "BRILHO"
+   "tr": "REFLEXO"
   },
   {
    "text": "CHECK",
@@ -2291,7 +2291,7 @@
   },
   {
    "text": "Experimental. Hard floor shadows on those near you; cutscenes add self-shading. Next load.",
-   "tr": "Experimental. Sombra dura no chão de quem está perto; cena com autossombra. No próximo carregamento."
+   "tr": "Experimental. Sombra dura no chão dos próximos; nas cenas, autossombra. No próximo carregamento."
   },
   {
    "text": "Explosions reach twice as far.",
@@ -4643,7 +4643,7 @@
   },
   {
    "text": "OBJECT SHADOWS",
-   "tr": "SOMBRA OBJETOS"
+   "tr": "SOMBRA DE OBJETO"
   },
   {
    "text": "OBJECTIVE",
