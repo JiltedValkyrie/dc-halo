@@ -77,7 +77,7 @@ class PvrFx(unittest.TestCase):
         self.assertIn("#define PVR_FX_SUBSET 1", h)
         self.assertIn("#if DCE_PVR_FX == 1 && !DCE_MULTIPLAYER", h)
         self.assertIn("#define PVR_FX_LIVE 1", h)
-        self.assertIn("#define SH4DER_FX_VRAM_MARGIN_KB 32", h)   # #336: size + 32 KB + the lazy bytes still to come (tests/test_336_fx_gate.py), not a fixed 448 KB
+        self.assertIn("#define SH4DER_FX_VRAM_MARGIN_KB 48", h)   # #336: size + 32 KB + the lazy bytes still to come (tests/test_336_fx_gate.py), not a fixed 448 KB
         for f in ("src/level.c", "src/main.c", "src/menu.c", "src/menu_draw.c", "src/menu.h", "src/pvr_fx.c"):
             self.assertIn("PVR_FX_LIVE", read(f), f)
         lv = read("src/level.c")
