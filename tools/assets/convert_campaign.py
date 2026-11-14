@@ -2057,7 +2057,10 @@ class Compiler:
                 self.veh_event("load_squad", vname, ref, self.seat_mask(args[0], self.nodes[args[1]].get("text") or ""))
                 self.pilots_loaded(ref, vname)
                 return
-            if vname is not None and what == "ai_actors" and found[1] in ("wraith", "ghost"):
+            # #356 (2026-11-14, the skip census): the covenant gun turret too (d40 enc7_7: enc7_7_cov/left_gunner, right_gunner into enc7_7_turret_left / _right; b40 ext_a_setup: ext_a_turret_a).
+            # It fell to the note below, so the turrets stood empty and the gunners fought on foot. vehicle_ride_load seats a simulated, non-kinematic vehicle's gunner seat (sim_seat)
+            # as units.c vehicle_scripting_load_magic -> unit_enter_seat -> unit_update_driver_and_gunner does.
+            if vname is not None and what == "ai_actors" and found[1] in ("wraith", "ghost", "c gun turret"):
                 # #272 (her b2 / b13: no Wraith ever fires): units.c vehicle_scripting_load_magic of a squad into a simulated Wraith's / Ghost's matching free seats ("driver": the
                 # Wraith's wraith-driver, the Ghost's G-driver / G-driver elite), at once. It fell to the note below: the Wraiths stood empty. The runtime seats them as OpenCE
                 # (src/vehicle.c vehicle_ride_load: the alien scout's driver seat, the Wraith's driver + gunner by its seat flags, unit_update_driver_and_gunner). c40 e5_a .. e62_a, b40.
