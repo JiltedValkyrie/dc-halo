@@ -87,6 +87,18 @@ class MpMakefile(unittest.TestCase):
             self.assertIn("build/mp/" + name + ".o", links[0])
         self.assertIn("opence_stamp.txt", enabled)
 
+    def test_console_setup_in_the_stamp(self):   # it changes menu.h's MP_HUB_* enum and campaign.c: a flip must rebuild every MP object
+        mp = (ROOT / "mk" / "mp.mk").read_text(encoding="utf-8")
+        self.assertIn('@echo "$(MP_OPENCE) $(MP_OPENCE_WORLD_PROBE) $(MP_CHUPATHINGY) $(DIRECTORY_CONSOLE_SETUP)" > $@.tmp', mp)
+        self.assertIn("$(MP_OBJS) $(MP_ONLY_OBJS): $(MP_OPENCE_STAMP)", mp)
+
+    def test_every_verbose_object_on_the_serial_stamp(self):   # an object compiled with -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) must rebuild when the tier flips
+        mp = (ROOT / "mk" / "mp.mk").read_text(encoding="utf-8")
+        self.assertIn("$(filter build/mp/crossplay_%.o build/mp/xp_route_kos.o,$(MP_ONLY_OBJS)): $(MP_SERIAL_STAMP)", mp)
+        self.assertLess(mp.index("MP_ONLY_OBJS += build/mp/crossplay_catalog.o"), mp.index("$(filter build/mp/crossplay_%.o"))   # the list is whole when the rule is read
+        rules = [l for l in mp.splitlines() if l.startswith("build/mp/") and ":" in l and "%" in l.split(":")[0]]
+        self.assertIn("build/mp/crossplay_%.o: src/net/crossplay_%.c $(SHADERS_STAMP)", rules)
+
     def test_makefile_only_change_is_the_last_line(self):
         lines = [l for l in (ROOT / "Makefile").read_text(encoding="utf-8").splitlines() if l.strip()]
         self.assertEqual(lines[-1], INCLUDE)
