@@ -20067,6 +20067,10 @@
   {
    "text": "This disc cannot go online. LOCAL (LAN) still works.",
    "tr": "Este disco não entra online. LOCAL (LAN) ainda funciona."
+  },
+  {
+   "text": "Not used in MULTIPLAYER and FIREFIGHT.",
+   "tr": "Não usado em MULTIPLAYER e FIREFIGHT."
   }
  ]
 }

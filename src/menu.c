@@ -250,6 +250,20 @@ uint32_t recording_mark(uint32_t played, unsigned map, unsigned scene) {
 int menu_recording_rows(const menu_t *m) { return RECORDINGS - !(m->played >> RECORDING_LEGENDARY & 1u); }
 int menu_recording_id(const menu_t *m, int row) { return row >= RECORDING_LEGENDARY && !(m->played >> RECORDING_LEGENDARY & 1u) ? row + 1 : row; }
 unsigned menu_debug_give;
+int menu_match_fx_off;
+int menu_fx_row_forced(int row) {   /* #353 (her order 2026-11-14): see menu.h; the same list level.c video_live forces */
+#if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
+    if (!menu_match_fx_off) return 0;
+#endif
+    switch (row) {
+        case VROW_PARTICLES: case VROW_VEHICLE_PARTICLES: case VROW_SHADER_WATER: case VROW_FILTER: case VROW_EYE_ADAPT: case VROW_BRIGHTNESS: case VROW_CONTRAST:
+#if PVR_FX_SUBSET
+        case VROW_BLOOM_ON: case VROW_GODRAYS_ON: case VROW_FX_VIG: case VROW_FX_GRAIN:
+#endif
+            return 1;
+        default: return 0;
+    }
+}
 int menu_dbg_row_locked(int row) {   /* her order 2026-11-05: a match shows debug information only (menu.h MENU_DBG_INFO); the MP ELF has no campaign, so these rows never act in it */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     switch (row) {
@@ -2406,6 +2420,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (!accept && !horizontal) return MENU_SILENT;
     if (m->page == PAGE_VIDEO || m->page == PAGE_DEBUG) {
         if (menu_dbg_row_locked(video_tab_rows[m->video_tab][*row])) return MENU_SILENT;   /* a match: debug information only */
+        if (menu_fx_row_forced(video_tab_rows[m->video_tab][*row])) return MENU_SILENT;   /* #353: the rows a match / FIREFIGHT ignores */
         switch (video_tab_rows[m->video_tab][*row]) {   /* the row's id (menu.h video_row_id_t), whichever tab it is on */
             case VROW_QUALITY: {   /* preset: LEFT/RIGHT step and stop at the ends, A cycles and wraps; from CUSTOM either way gives Balanced */
                 int current = video_preset_match(&m->video, m->campaign_active), next;

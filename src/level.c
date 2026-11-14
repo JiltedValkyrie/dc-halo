@@ -20953,7 +20953,7 @@ static void expo_draw(void) {
 static void video_grade_draw(void) {
     static pvr_poly_hdr_t hdr[4];
     static uint8_t hdr_ready;
-    if (!pause_menu) return;
+    if (!pause_menu || DCE_MULTIPLAYER || firefight_mode) return;   /* #353: BRIGHTNESS / CONTRAST are not used in a match or FIREFIGHT (the saved values stay) */
     const int brightness = video_grade_clamp(pause_menu->video.grade_brightness), contrast = video_grade_clamp(pause_menu->video.grade_contrast);
     if (!brightness && !contrast) return;
     const sh4der_look_grade_t grade = { { 1.0f, 1.0f, 1.0f }, { 0.0f, 0.0f, 0.0f }, video_grade_contrast(contrast), video_grade_exposure(brightness) };
@@ -26542,7 +26542,26 @@ static float dd_map_ceiling(void) {
     return 100.0f;
 }
 static float dd_start_pct(void) { const float c = dd_map_ceiling(); return c < DYN_START_PCT ? c : DYN_START_PCT; }
+/* #353 (her order 2026-11-14: "Multiplayer and Firefight MUST RUN FAST. Nothing from the Effects tab is allowed on multiplayer or firefight and settings will be ignored"; Halo: DCE DEPARTURE):
+ * in a match and in FIREFIGHT (OUTPOST runs as one) every non-light effect row takes the Performance row's value, whatever the saved video_t says: PARTICLES, VEHICLE PARTICLES, WATER RIPPLES,
+ * VIDEO FILTER, EYE ADAPT, BLOOM, GODRAYS, VIGNETTE, GRAIN, and the CAMERA tab's BRIGHTNESS / CONTRAST (neutral; FIELD OF VIEW stays; video_grade_draw skips). One place: `dst` is a stack copy, the saved settings are never written. Dynamic lights keep the player's setting (OBJECT LIGHTING, the flashlight
+ * and muzzle lights: flash_objects), her word the same day (a match is not dense with triangles). The campaign gets `src` itself. The preset test (surf_layers, tex_cap) reads the SAVED video_t. */
+static const video_t *video_live(video_t *dst, const video_t *src) {
+    if (!src || !(DCE_MULTIPLAYER || firefight_mode)) return src;
+    const video_preset_t *p = &video_presets[VIDEO_PRESET_PERFORMANCE];
+    *dst = *src;
+    dst->particles = p->particles; dst->vehicle_particles = p->vehicle_particles; dst->shader_water = p->shader_water;
+    dst->crt_filter = VIDEO_CRT_OFF; dst->eye_adapt = 0;
+    dst->grade_brightness = dst->grade_contrast = 0;   /* CAMERA: BRIGHTNESS / CONTRAST neutral; FIELD OF VIEW stays */
+#if PVR_FX_SUBSET
+    dst->fx_bloom_on = dst->fx_rays_on = 0; dst->fx_vig = dst->fx_grain = 0;
+#endif
+    return dst;
+}
 static void video_apply_options(const video_t *video) {
+    const video_t *const saved = video;
+    video_t live;
+    video = video_live(&live, video);
     crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
 #if PVR_FX_SUBSET
     {   /* #303 / #132, her spec 2026-11-12: the player's On / Off rows run the fixed strengths (the DEBUG rows can move them): EYE ADAPT = the EYE value (the SH4DER EYE replaces expo_draw), BLOOM and GODRAYS their value,
@@ -26681,8 +26700,8 @@ static void video_apply_options(const video_t *video) {
 #endif
     vehicle_fx_set_percent(video && video->vehicle_particles >= 0 && video->vehicle_particles < VIDEO_VEHICLE_PARTICLE_COUNT ? video_vehicle_particle_pct[video->vehicle_particles] : 100);   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE, src/vehicle_fx_density.h) */
     jig_set_age(video ? video->age : JIG_AGE_DEFAULT);
-    surf_layers = video && video_preset_of(video) == VIDEO_PRESET_PERFORMANCE ? 1 : 2;   /* beach surf: one layer on Performance */
-    tex_cap_on = video && (video_preset_of(video) == VIDEO_PRESET_PERFORMANCE || (WIDE_TEXCAP && screen_wide));   /* 128 px actors + landscape: Performance, and 768x480 (its pool is 453 KB smaller) (texcap.h) */
+    surf_layers = video && video_preset_of(saved) == VIDEO_PRESET_PERFORMANCE ? 1 : 2;   /* beach surf: one layer on Performance */
+    tex_cap_on = video && (video_preset_of(saved) == VIDEO_PRESET_PERFORMANCE || (WIDE_TEXCAP && screen_wide));   /* 128 px actors + landscape: Performance, and 768x480 (its pool is 453 KB smaller) (texcap.h) */
     detail_far = video_detail_distance[video_option(video ? video->detail_distance : -1, VIDEO_DETAIL_DISTANCE_COUNT,
                                                     VIDEO_DETAIL_DISTANCE_DEFAULT)];
     if (dd_on)   /* S3 (dyndist.h, off: DYN_S3_ENABLE): DRAW DISTANCE DYNAMIC would walk the detail distance down from this value to 6 wu (never OFF: the uploads at load test > 0); dd_frame writes detail_far */
@@ -26754,6 +26773,8 @@ static void video_setup_target(const video_t *video) {
 static void level_pvr_start(const video_t *video) {
     pvr_shutdown();
     loading_forget_text_sheet();   /* F121: the pool is gone with the PVR */
+    video_t live;
+    video = video_live(&live, video);   /* #353: VIDEO FILTER OFF in a match, so REC ROOM's 320x240 and AERIALS' AA-off do not apply there */
     screen_low = video_low(video);
     screen_wide = video_wide(video);
     screen_fsaa = video && video_aa_on(video) && !screen_wide;   /* #199: not with AERIALS (menu.h video_aa_on) */
@@ -39744,8 +39765,10 @@ static void settle_in_volume(const campaign_volume_t *v) {
  * every resident clip with its pins. RESET or READ AGAIN (the same code the first load runs): the BSP file and everything derived from it, the collision,
  * the mover, lights, planar fog, attachments, the placements and their device / object collision binding, the vehicle table, the sound modules' small
  * tables (ambient, aivox, footsteps, material effects, vehicle sound, the weapon loop), the actors, the fx pool and the view model state. */
-static int pvr_mode_matches(const video_t *v) {
-    if (!v) return 1;
+static int pvr_mode_matches(const video_t *saved) {
+    if (!saved) return 1;
+    video_t live;
+    const video_t *v = video_live(&live, saved);   /* #353 */
     const int sv = video_shadow_volume[video_option(v->object_shadows, VIDEO_SHADOW_COUNT, VIDEO_SHADOW_DEFAULT)] != 0;
     return video_low(v) == (screen_low != 0) && video_wide(v) == (screen_wide != 0) && video_aa_on(v) == (screen_fsaa != 0) && sv == (shadow_mod_on != 0);
 }
@@ -46469,6 +46492,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     campaign_error[0] = 0;
     loading_error = 0;
     campaign_mode = 1;
+    menu_match_fx_off = 1;   /* #353: the VIDEO rows a FIREFIGHT run ignores show dim (menu_fx_row_forced) */
     firefight_mode = 1;
     vehicle_ai_set_kind_hook(vehicle_ai_dce_kind_hook, &vehicle_defs);   /* HOGDRV, Halo: DCE DEPARTURE: a bot at a Warthog's wheel drives it (FIREFIGHT / OUTPOST only; removed below) */
     vehicle_ai_set_goal_clamp(ffv_clamp_goal, NULL);   /* ... and its goals stay inside the arena's barrier */
@@ -46599,6 +46623,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     loading_set_banner(NULL);
     dialogue_shutdown();
     campaign_mode = 0;
+    menu_match_fx_off = 0;
     firefight_mode = 0;
     vehicle_ai_set_kind_hook(NULL, NULL);   /* the campaign: OpenCE's driver kinds only (the Warthog's AI driver is a passenger, actors.c :1588-1636) */
     vehicle_ai_set_goal_clamp(NULL, NULL);

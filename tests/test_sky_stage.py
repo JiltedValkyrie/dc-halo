@@ -189,7 +189,7 @@ class RuntimeWiringTests(unittest.TestCase):
 
     def test_surf_layers(self):
         for text in ("#define SURF_ROW 4u", "XF_SURF", "surf_slide(srow, 0)", "surf_slide(srow, 1)", "surf_xf_chunk = c;",
-                     "surf_layers > 1", "surf_layers = video && video_preset_of(video) == VIDEO_PRESET_PERFORMANCE ? 1 : 2;"):
+                     "surf_layers > 1", "surf_layers = video && video_preset_of(saved) == VIDEO_PRESET_PERFORMANCE ? 1 : 2;"):
             self.assertIn(text, self.src, text)
 
     def test_cloud_drift(self):
