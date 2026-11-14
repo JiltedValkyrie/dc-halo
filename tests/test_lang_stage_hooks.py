@@ -61,9 +61,9 @@ class Hooks(unittest.TestCase):
             build_map.stage_lang_tables(disc, True)
             for code, lang in (("pt", "pt-br"), ("ru", "ru")):
                 src = json.loads((ROOT / "src" / f"lang_{code}.json").read_text(encoding="utf-8"))
-                self.assertEqual((disc / f"lang_{code}.bin").read_bytes(), ls.bake(ls.load(), src, lang))
+                self.assertEqual((disc / f"lang_{code}.bin").read_bytes(), ls.bake(ls.load_all(), src, lang))
                 for blob, name in (("H", "hud"), ("F", "ff"), ("O", "op")):   # D2: the level's tables; none while the translation has no row of one
-                    want = ls.bake(ls.load(), src, lang, blob)
+                    want = ls.bake(ls.load_all(), src, lang, blob)
                     path = disc / f"lang_{code}_{name}.bin"
                     self.assertEqual(path.read_bytes() if path.exists() else b"", want)
 

@@ -651,6 +651,7 @@ def stage_map(name, disc):
         (dst / PREVIEW_MARKER).write_bytes(b"1")
     stage_h2_arenas(name, dst)
     stage_mp_hosted(name, dst)
+    stage_lang_map(name, dst)   # D2 T: the map's tag text per language (after the copy: the folder was just made new)
     return sum(p.stat().st_size for p in dst.rglob("*") if p.is_file())
 
 
@@ -1347,6 +1348,28 @@ def build_a10_map(only=None, stage_only=False, bake_missing=False, skip_audio=Fa
     stage_a10_disc()
 
 
+def stage_lang_map(name, dst):
+    """D2 T (F-LANG-TABLE): each translation's rows of this map's tag text, baked to dst/lang_<code>.bin (src/lang.c lang_level_open reads map_dir/lang_<code>.bin);
+    none while the translation has none of the map's rows, none without the Saira paks (no language is offered then). -> the bytes written."""
+    import convert_fonts
+    if not convert_fonts.dossier_ships():
+        return 0
+    sys.path.insert(0, str(ROOT / "tools"))
+    import lang_strings
+    english, n = None, 0
+    for src in sorted((ROOT / "src").glob("lang_*.json")):
+        code = src.stem[len("lang_"):]
+        if code == "en":
+            continue
+        english = english or lang_strings.load_all()
+        data = lang_strings.bake(english, json.loads(src.read_text(encoding="utf-8")), {"pt": "pt-br"}.get(code, code), "T", name)
+        if data:
+            (dst / f"lang_{code}.bin").write_bytes(data)
+            n += len(data)
+            print(f"LANG: {src.name} -> {name}/lang_{code}.bin ({len(data)} B)")
+    return n
+
+
 def stage_lang_tables(disc, ships):
     """H3 (F-LANG-TABLE): each translation src/lang_<code>.json baked to /cd/lang_<code>.bin in its code page (tools/lang_strings.py), from the committed
     text at every stage (nothing stale to check). Only with the Saira paks: the menu font carries the letters (src/lang.c lang_probe needs both files).
@@ -1358,7 +1381,7 @@ def stage_lang_tables(disc, ships):
         code = src.stem[len("lang_"):]
         if code == "en":
             continue
-        english, tr, lang = lang_strings.load(), json.loads(src.read_text(encoding="utf-8")), {"pt": "pt-br"}.get(code, code)
+        english, tr, lang = lang_strings.load_all(), json.loads(src.read_text(encoding="utf-8")), {"pt": "pt-br"}.get(code, code)
         disc.mkdir(parents=True, exist_ok=True)
         for blob, name in (("M", f"lang_{code}.bin"), ("H", f"lang_{code}_hud.bin"), ("F", f"lang_{code}_ff.bin"), ("O", f"lang_{code}_op.bin")):
             data = lang_strings.bake(english, tr, lang, blob)
@@ -1372,8 +1395,22 @@ def stage_lang_tables(disc, ships):
         print(f"LANG: assets_build/lang_pt.bin -> lang_pt.bin ({built.stat().st_size} B)")
 
 
+def ensure_fonts():
+    """The font paks of this tree before a disc stage (Lead 2026-11-13: a fresh clone's stage-only build had no dossier_fonts_ru.pak): convert_fonts.py
+    --if-stale, its lines in build/convert_fonts.log, one line here; a failure stops the stage (verify_build_inputs would refuse the disc later)."""
+    log = ROOT / "build" / "convert_fonts.log"
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with log.open("w", encoding="utf-8") as f:
+        r = subprocess.run([sys.executable, str(ROOT / "tools" / "assets" / "convert_fonts.py"), "--if-stale"], stdout=f, stderr=subprocess.STDOUT, cwd=ROOT)
+    last = (log.read_text(encoding="utf-8", errors="replace").strip().splitlines() or [""])[-1]
+    if r.returncode:
+        raise SystemExit(f"convert_fonts.py failed (exit {r.returncode}), see {log}: {last}")
+    print(last if last.startswith("fonts: current") else f"fonts: rebuilt ({log})", flush=True)
+
+
 def stage_a10_disc():
     """Stage assets_build/disc: the menu files, the gallery, a10/ (with the dependency report), then every other built map (stage_alpha_maps)."""
+    ensure_fonts()
     import mover_files   # every BSP needs its .dcm: the OpenCE mover is not optional on a disc (K2-C3)
     mover_files.require(B / "a10" / "bsp", B / "a10" / "campaign")   # a missing / stale .dcm or objfeat.pak is a build failure: the fallback mover cannot leave the a30 start pod
     A10 = A10_DISC

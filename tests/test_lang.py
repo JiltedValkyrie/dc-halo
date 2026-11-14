@@ -120,7 +120,7 @@ class TableTests(unittest.TestCase):
 
     def test_russian_text(self):   # H3: src/lang_ru.json is Gouache's translation, CP1251, each table under the cap, formats kept
         ru = json.loads((ROOT / "src/lang_ru.json").read_text(encoding="utf-8"))
-        rows = ls.load()
+        rows = ls.load_all()   # D2 T: the tag rows too
         self.assertLessEqual({(r["text"], r.get("ctx")) for r in ru["strings"]}, {(r["text"], r.get("ctx")) for r in rows})   # D2: H, F, O rows come later
         for blob in ls.BLOB_ORDER:
             data = ls.bake(rows, ru, "ru", blob)
@@ -128,7 +128,7 @@ class TableTests(unittest.TestCase):
 
     def test_portuguese_text(self):   # the translator's PT-BR (2026-11-13): every key, Latin-1 (the Latin Saira pak, no font of its own), under the cap, formats kept
         pt = json.loads((ROOT / "src/lang_pt.json").read_text(encoding="utf-8"))
-        rows = ls.load()
+        rows = ls.load_all()   # D2 T: the tag rows too
         self.assertEqual(pt["lang"], "pt-br")
         self.assertLessEqual({(r["text"], r.get("ctx")) for r in pt["strings"]}, {(r["text"], r.get("ctx")) for r in rows})   # D2: H, F, O rows come later
         for blob in ls.BLOB_ORDER:

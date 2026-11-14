@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Convert the original Halo font tags to a Dreamcast glyph pack.
 
-  python tools/assets/convert_fonts.py [--map a10] [--preview]
+  python tools/assets/convert_fonts.py [--map a10] [--preview] [--if-stale]
+  --if-stale: nothing when assets_build/menu/fonts_stamp.json matches this tree's inputs (the converter and its imports, src/menu_widgets.h,
+  src/lang_ru.json, the Saira and Exo 2 files, the map, HALO_XISO) and every pak it wrote is there as written; build_map stages with it.
 
 Writes assets_build/menu/fonts.pak (disc root, /cd/fonts.pak):
   'DCFT' | count | count x {font_id u32, offset u32, length u32}, then font blobs.
@@ -252,11 +254,53 @@ def preview(font_id, name, info):
     Image.frombytes("L", (ATLAS_W, height), bytes(atlas)).save(OUT.parent / f"font{font_id}_{Path(name.replace(chr(92), '/')).name.replace(' ', '_')}.png")
 
 
+STAMP = OUT.with_name("fonts_stamp.json")   # PC only (.json never goes on the disc: build_map PC_ONLY_SUFFIXES)
+
+
+def outputs():
+    """The paks main() writes in this tree."""
+    out = [OUT, SUBTITLE_LATIN_OUT, SUBTITLE_RU_OUT]
+    if dossier_ships():
+        out.append(DOSSIER_OUT)
+        if LANG_RU_JSON.is_file():
+            out.append(DOSSIER_RU_OUT)
+    return out
+
+
+def stamp(map_name):
+    """What the paks are made from: {repo path: sha16 or None}, the map and the disc image setting."""
+    import step_stamps
+    paths = [*step_stamps.source_closure(["tools/assets/convert_fonts.py"]), MENU_WIDGETS_H, LANG_RU_JSON, EXO2, *sorted(SAIRA.glob("*.ttf"))]
+    def rel(p):
+        p = Path(p)
+        return p.resolve().relative_to(ROOT.resolve()).as_posix() if p.is_absolute() and p.resolve().is_relative_to(ROOT.resolve()) else p.as_posix()
+    return {"inputs": {rel(p): step_stamps.sha16(ROOT / rel(p)) if (ROOT / rel(p)).is_file() else None for p in paths},
+            "map": map_name, "disc": step_stamps.config_value("HALO_XISO")}
+
+
+def written():
+    import step_stamps
+    return {p.name: step_stamps.sha16(p) if p.is_file() else None for p in outputs()}
+
+
+def current(map_name):
+    import json
+    try:
+        old = json.loads(STAMP.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return old.get("stamp") == stamp(map_name) and old.get("outputs") == written() and None not in old.get("outputs", {None: None}).values()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--map", default="a10")
     ap.add_argument("--preview", action="store_true", help="also write atlas PNGs next to the pak")
+    ap.add_argument("--if-stale", action="store_true", help="nothing when the paks are this tree's (fonts_stamp.json)")
     args = ap.parse_args()
+    if args.if_stale and current(args.map):
+        print(f"fonts: current ({', '.join(written())})")
+        return
     game = ht.load_map(args.map)
     tags = {t.path: t for t in game.find("font")}
     blobs = []
@@ -282,6 +326,8 @@ def main():
             print(f"DOSSIER fonts RU: {DOSSIER_RU_OUT} ({write_pak(DOSSIER_RU_OUT, ru)} bytes)")
     else:
         print("DOSSIER fonts: not written (MW_DOSSIER_SAIRA 0: the Halo fonts; the disc stage skips dossier_fonts.pak)")
+    import json
+    STAMP.write_text(json.dumps({"stamp": stamp(args.map), "outputs": written()}, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -1053,6 +1053,8 @@ int hud_game_message_text(int index, char *out, int cap) {
         k += snprintf(out + k, (size_t)(cap - k), "%s", p);
     }
     objective_lines(out);   /* the » markers and '|n' lines of the objective messages */
+    const char *tr = LH(out);   /* D2 T: the objective in the player's language (the pause draws it as is) */
+    if (tr != out) snprintf(out, (size_t)cap, "%s", tr);
     return out[0] != 0;
 }
 
@@ -1069,6 +1071,8 @@ void hud_game_item(int string_index, int quantity, int ticks) {
     }
     char raw[96], out[192];
     to_ascii(text, length, raw, sizeof(raw));
+    const char *tr = LH(raw);   /* D2 T: the item line in the player's language before its count (the translation keeps the one %d) */
+    if (tr != raw) snprintf(raw, sizeof(raw), "%s", tr);
     char *d = strstr(raw, "%d");
     if (d) { *d = 0; snprintf(out, sizeof(out), "%s%d%s", raw, quantity, d + 2); }
     else snprintf(out, sizeof(out), "%s", raw);

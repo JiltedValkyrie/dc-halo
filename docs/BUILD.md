@@ -419,6 +419,12 @@ a language only when both files are on the disc; `tools/verify_build_inputs.py` 
 Russian adds about 88 KB to every disc profile (no cut: `lang_ru.bin` 50,748 B + `dossier_fonts_ru.pak` 39,150 B); the Latin pak grows 308 B
 (the Russian name's six letters).
 
+Every disc stage (`build_map.py` stage_a10_disc: the launcher, `build-game.ps1` and `make disc` all stage through it) first runs
+`convert_fonts.py --if-stale`: it writes `fonts.pak`, the subtitle rows and the DOSSIER paks only when `assets_build/menu/fonts_stamp.json` (PC only)
+does not match the tree (the converter and its imports, `src/menu_widgets.h`, `src/lang_ru.json`, the Saira and Exo 2 files, the map, `HALO_XISO`) or a
+pak is missing or not as written; its lines go to `build/convert_fonts.log`, one line on the console. A stage-only build (a10 already baked) gets
+new paks when the Russian text or the converter changes; a fresh clone gets them at its first stage.
+
 **Subtitles (F-SUBTITLES-BAKE, #327).** The dialogue lines are our own text, committed per language and map as `assets_editable/subtitles/<code>/<map>.json` (`en`, `pt_br`, `ru`; one row per clip permutation: folder, clip, tag, speaker, text). The `subtitles` step (`tools/assets/convert_subtitles.py`, after `dialogue`) bakes each to `assets_build/<map>/subtitles_<code>.bin` (DCSB, `tools/assets/subtitle_blob.py`; Latin-1 en and pt_br, CP1251 ru); a row the build does not hold (tag, folder or permutation) stops the step naming it. No file for a map and language: nothing is baked and the step's older output is removed. A10 rows use the folders x10, x20, x30. `--out <folder>` (tests) reads a map's audio from `<folder>/<map>/audio`, a10 too: with another layout the step stops on the missing file, never writes a wrong blob. Host only; resident cost per map and language is the blob (about 10 KB for the 191 Russian a10 lines).
 
 ## Logo and menu labels

@@ -74,7 +74,7 @@ Four tables a language, each its own file and its own 65,536 B cap; English has 
 |---|---|---|---|---|
 | M | menu and pause pages (menu.c, menu_draw.c, menu_widgets.c; controls.c and map.c names too) | `lang_<code>.bin` | only while a page is up | 1,380 / 33,778 B |
 | H | HUD, prompts, control names, level toasts, map names (hud_game.c, controls.c, controls_ui.h, map.c, musicstream.c, credits headers, level.c sites) | `lang_<code>_hud.bin` | with the level | 215 / 2,755 B |
-| T | the map's tag text (hmt, ustr) | `<map>/lang_<code>.bin` | with the level | not yet (the tags tool) |
+| T | the map's tag text (levels\\<map>\\ hmt, custom object names, the map's help screen) | `<map>/lang_<code>.bin` | with the level | 222 / 9,219 B, a map 136 - 2,440 B |
 | F | FIREFIGHT (firefight*.h, ff_*.h, level.c LB sites) | `lang_<code>_ff.bin` | a FIREFIGHT level only | 1,274 / 26,677 B |
 | O | OUTPOST (outpost_*.h / .c, level.c LB sites) | `lang_<code>_op.bin` | OUTPOST only | 792 / 30,818 B |
 
@@ -93,6 +93,14 @@ Four tables a language, each its own file and its own 65,536 B cap; English has 
   only beside the menu table, never over a level's own B (the FIREFIGHT pause), with the 2,048 KB floor; refused: English, one line
   ("LANG: lang_<code>_op.bin not loaded (..): English OUTPOST text"), not asked again until the pages close; not on the disc: silent.
   lang_table_release (before every load) counts and frees it with M.
+- T (tools/lang_tags.py -> src/tag_text_en.json, from the built maps' tags.pak + tagindex.bin; `--check` compares): the keys are the strings the runtime
+  looks up. A hud message's text piece, a line each (draw_runs hands the sink one line; a piece around a button icon is its own key, the translator sees
+  "kind": "run"); the pause objective whole (hud_game_message_text: LH after objective_lines); the help screen as its template (hud_help.c
+  hud_help_template: the tokens kept as written, the Banshee sentence already this port's; LH between template and expand; a translation keeps the same
+  %name tokens, the bake refuses one that does not; each token's words through LA); an item line before its count (hud_game_item: LH before the %d
+  split, one %d kept); a custom object name, a pickup's weapon after "Picked up ", an icon text. ui\\ tags are the same text in every map: H (+120 rows,
+  2,368 B English); levels\\<map>\\ and the map's help: T, baked per map by stage_map (stage_lang_map), no file while a translation has none of the
+  map's rows. The tag authors' placeholders ("<something should go here>", "<need a string>") are no rows. Still under the level gate (nothing read).
 - English-only by design: the VMU hint (controls_hint_text: the VMU font has no accents, vmu_bio_hint_text reads "HOLD "), the HUD's read-failure
   line (a LANG DEV region). The pause SAVE result line takes its warning colour from `pause_save_failed`, not from the English "not saved".
 - The list (tools/lang_strings.py): `blob` per row (M if absent); whole files (`BLOB_FILES`, `BLOB_GLOBS`, minus `BLOB_SKIP` names / callsigns);
