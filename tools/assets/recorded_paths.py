@@ -1045,6 +1045,15 @@ D20_PLANE_CHAINS = {
     "enc5_7_dropship": ("c_dropship", 11, ((1, "hover"),)),
     "outro_dropship": ("c_dropship", 15, ((7, "hover"),)),
 }
+# d40 (#355, 2026-11-14): the two ships the scripts fly in gameplay. enc6_5_6 -> enc6_5_dropship: object_create, object_teleport to cutscene flag 44, recording_play (unit) of
+# recording 0 (449 ticks), sleep recording_time, vehicle_hover true, object_set_ranged_attack_inhibited false; trench_pelican_thread -> trench_attack_pelican: object_create,
+# object_teleport to flag 331, recording_play of recording 8 (v_rec_trench_pelican_crash, 924 ticks), effects at flags 334..336, object_destroy 15 ticks after recording_time.
+# Both are plain recording_play (no end action, recorded_animations.c:633): the module's RECORDING_PLAY_ENDS_IN_HOVER holds the last pose. Before the fix c_dropship and
+# pelican_crashing were not in d40's SIMULATED_VEHICLES, so every op of both was skipped: no ship, the trench crash never flew.
+D40_PLANE_CHAINS = {
+    "enc6_5_dropship": ("c_dropship", 44, ((0, "hover"),)),
+    "v_trench_pelican": ("pelican_crashing", 331, ((8, "hover"),)),
+}
 PATH_STRIDE = 4                  # ticks between keys, chosen in the appendix (stride sweep)
 HOLD_TICKS = 60                  # the pause between two recordings of a chain (vehicle_hover false then the next play): no effect, measured 0 wu
 
@@ -1080,7 +1089,7 @@ def bake_a30_planes(root, stride=PATH_STRIDE, ground=True, dtype=np.float64, wor
     flags = ht.load_map(root.name).find("scnr")[0].node["cutscene flags"]
     models = {t["path"].replace("\\", "/").split("/")[-1]: plane_model(vj, i) for i, t in enumerate(vj["types"]) if t["vehicle_type"] == 3}
     out = {}
-    chains = {"a50": A50_PLANE_CHAINS, "b30": B30_PLANE_CHAINS, "b40": B40_PLANE_CHAINS, "c10": C10_PLANE_CHAINS, "d20": D20_PLANE_CHAINS}.get(root.name, A30_PLANE_CHAINS)
+    chains = {"a50": A50_PLANE_CHAINS, "b30": B30_PLANE_CHAINS, "b40": B40_PLANE_CHAINS, "c10": C10_PLANE_CHAINS, "d20": D20_PLANE_CHAINS, "d40": D40_PLANE_CHAINS}.get(root.name, A30_PLANE_CHAINS)
     for key, (path, flag, steps) in chains.items():
         name = key.split("#")[0]
         if only is not None and name not in only: continue
@@ -1100,6 +1109,7 @@ def bake_a30_planes(root, stride=PATH_STRIDE, ground=True, dtype=np.float64, wor
         g = None
         if ground:
             dcc = (a50_ground_bsp(root, fl["position"]) if root.name in ("a50", "b40", "c10", "d20") else b30_ground_bsp(root, key, fl["position"]) if root.name == "b30"
+                   else D40_GROUND_BSP[name] if root.name == "d40"
                    else "a30_b" if fl["position"][0] < -300 else "a30_a")   # a30: which BSP the flag is in (bsp_index.json bounds; the two overlap near x -300..-384)
             if dcc: g = PlaneProbe(root / "bsp" / f"{dcc}.dcc", work=work).ground
         for (index, _), (blob, poses) in zip(steps, bake_chain(models[path], state, controls, [mode for _, mode in steps], stride, g, dtype)):
@@ -1114,6 +1124,12 @@ def a50_ground_bsp(root, position, margin=5.0):
         lo, hi = row.get("lo"), row.get("hi")
         if lo and hi and all(lo[k] - margin <= position[k] <= hi[k] + margin for k in range(3)): return name
     return None
+
+
+# #355: the d40 BSP each ship flies over, the one loaded while its script runs. enc6_5 is in d40g (index 6: flag 44 at x 460 is inside d40g only); the trench is past the
+# "bsp 6,7" switch volume (x 557.5 .. 563.3, OpenCE structure_bsp switch to d40h, index 7) and flag 331 is at x 611, inside both d40g and d40h bounds, so the bounds alone
+# (a50_ground_bsp) would pick d40g. d40_terrain (8) and d40_space (9) are cinematic sets only.
+D40_GROUND_BSP = {"enc6_5_dropship": "d40g", "v_trench_pelican": "d40h"}
 
 
 def b30_ground_bsp(root, key, position):

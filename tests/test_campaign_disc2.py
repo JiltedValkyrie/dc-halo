@@ -511,8 +511,7 @@ class RealD40Tests(_MapCase, unittest.TestCase):
     STARTS = (0, 1, 2, 3, 4, 5, 6, 7)
     UNITS = {'characters\\elite\\elite special': 24, 'characters\\flood_infection\\flood_infection': 614, 'characters\\floodcarrier\\floodcarrier': 26, 'characters\\floodcombat elite\\floodcombat elite': 101, 'characters\\floodcombat_human\\floodcombat_human': 82, 'characters\\grunt\\grunt specops': 57, 'characters\\hunter\\hunter': 8, 'characters\\monitor\\monitor': 1, 'characters\\monitor\\monitor_no_light': 1, 'characters\\sentinel\\sentinel': 77}
     EXPECTED_SKIPS = {"custom_animation": 1, 
-                      "object_destroy_all": 1, "object_set_ranged_attack_inhibited": 1, "object_teleport": 2, "recording_play": 2, "recording_time": 2,
-                      "vehicle_hover": 1}   # 2026-10-30: the manifold detectors are damage targets (d40 DAMAGE_TARGETS: unit_get_health, can / cannot take damage) and the explosion effect_new calls compile; the trench Banshees' recording_play / recording_time compile (their paths are baked); the other drops are the baked d40 cutscenes (another lane)   # x70_finale is no skip: its call is the movie of the difficulty (CINEMATIC_SCENES)   # 2026-11-05 F-D40-BREAKABLE: breakable_surfaces_reset / _enable are explicit substitutions (convert_campaign 'optional' set: d40 runs with glass breaking OFF, the port has no break system), no longer skips: 12 -> 10 rows
+                      "object_destroy_all": 1, "object_set_ranged_attack_inhibited": 1}   # #355 (2026-11-14): enc6_5_dropship and v_trench_pelican compile (object_teleport 2, recording_play 2, recording_time 2, vehicle_hover 1 gone; the dropship's ranged attack stays a skip)   # 2026-10-30: the manifold detectors are damage targets (d40 DAMAGE_TARGETS: unit_get_health, can / cannot take damage) and the explosion effect_new calls compile; the trench Banshees' recording_play / recording_time compile (their paths are baked); the other drops are the baked d40 cutscenes (another lane)   # x70_finale is no skip: its call is the movie of the difficulty (CINEMATIC_SCENES)   # 2026-11-05 F-D40-BREAKABLE: breakable_surfaces_reset / _enable are explicit substitutions (convert_campaign 'optional' set: d40 runs with glass breaking OFF, the port has no break system), no longer skips: 12 -> 10 rows
 
     def test_the_placed_dead_flood_are_bodies(self):
         """MAP_STARTS P8b. asspain_9 / asspain_10 (mission) and nipple_flood_1a..1i (food_nipple_test) are Flood bodies placed dead (scenario flags 1), no longer "cannot be created": campaign/bodies.bin
@@ -580,7 +579,7 @@ class D40Warthog(unittest.TestCase):
     scripts compile (units.c:1688 unit_scripting_vehicle_test_seat_list); every other vehicle class is skipped and logged (docs/archive/campaign/CAMPAIGN_RUNTIME.md "d40 Warthog")."""
     def test_module_and_build(self):
         m = campaign_maps.load("d40")
-        self.assertEqual(("warthog", "banshee", "c gun turret"), m.SIMULATED_VEHICLES)   # the Banshees and gun turrets since 2026-10-29
+        self.assertEqual(("warthog", "banshee", "c gun turret", "c_dropship", "pelican_crashing"), m.SIMULATED_VEHICLES)   # the Banshees and gun turrets since 2026-10-29, the two scripted ships since #355
         v = json.loads((ROOT / "assets_build/d40/vehicles.json").read_text())["model"]
         labels = {t["path"].replace("\\", "/").split("/")[-1]: [s["label"] for s in v["seats"][t["first_seat"]:t["first_seat"] + t["seat_count"]]] for t in v["types"]}
         self.assertEqual(list(m.SEAT_LABELS["warthog"]), labels["warthog"])
@@ -595,9 +594,10 @@ class D40Warthog(unittest.TestCase):
         comp = report["compiler"]
         self.assertEqual(14, sum(1 for p in comp.pred if p[0] == cc.PRED["veh_seat_test"]))
         logged = [k for k in comp.skips if "does not simulate" in str(k["reason"])]
-        # the trench Banshees and the gun turrets are simulated since 2026-10-29 (ai_vehicle_encounter, ai_go_to_vehicle compile); the dropships stay logged
+        # the trench Banshees and the gun turrets are simulated since 2026-10-29 (ai_vehicle_encounter, ai_go_to_vehicle compile); enc6_5_dropship and v_trench_pelican since #355
         self.assertTrue({k["op"] for k in logged} <= {"recording_play", "recording_time", "vehicle_hover"}, {k["op"] for k in logged})
         self.assertEqual(0, sum(1 for k in logged if k["op"] == "ai_vehicle_encounter"))
+        self.assertEqual([], [k for k in logged if str(k["reason"]).startswith(("enc6_5_dropship:", "trench_attack_pelican:"))])   # #355: both ships compile
 
 
 class FreeActors(unittest.TestCase):
