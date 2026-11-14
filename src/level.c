@@ -2544,6 +2544,18 @@ static uint32_t env_lazy_bytes(void);   /* #186: the model reflection maps that 
 static uint32_t lazy_reserve = FIT_SLACK;   /* set per load by lazy_reserve_decide */
 #define LAZY_EXTRA (lazy_reserve - FIT_SLACK)
 static uint8_t lazy_vram_rows;   /* F-VRAM-LAZY-LOG: rows printed this load (reset in lazy_reserve_decide) */
+/* #336: the lazy uploads' bytes still to come (pvr_fx.c's effect gate): lazy_reserve_decide's sum now (effects\ / weapons\ bitmaps not resident and not refused, the model spheres),
+ * capped as there; 0 in a cutscene. The holo flipbooks are taken after the fit (holo_flip_preload). A walk over the entries, asked at most once a second per idle effect. */
+uint32_t level_lazy_left(void) {
+    if (cinema_mode || !textures) return 0;
+    uint32_t sum = env_lazy_bytes();
+    for (uint32_t i = 0; i < entry_count; i++) {
+        if (textures[i].mem || textures[i].tried || !entries[i].size) continue;
+        const char *n = asset_tag_name(entries[i].tag);
+        if (n && (!strncmp(n, "effects\\", 8) || !strncmp(n, "weapons\\", 8))) sum += (entries[i].size + 31u) & ~31u;
+    }
+    return sum > LAZY_RESERVE_MAX ? LAZY_RESERVE_MAX : sum;
+}
 static uint32_t lazy_reserve_decide(void) {
     uint32_t sum = 0;
     lazy_vram_rows = 0;
