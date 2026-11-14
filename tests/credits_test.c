@@ -85,7 +85,7 @@ int main(void) {
         assert(w < credits_line_count - 4 && !strcmp(credits_lines[w + 1].text, "Written by John Brooks") && !strcmp(credits_lines[w + 2].text, "Copyright 2000 Blue Shift, Inc.") &&
                !strcmp(credits_lines[w + 3].text, "Used with permission") && credits_lines[w + 4].kind == CREDITS_BLANK && !strcmp(credits_lines[w + 5].text, "Dreamcast port code"));
 #if MP_CHUPATHINGY
-        assert(!strcmp(credits_lines[w + 6].text, "This crossplay image as a whole:") && !strcmp(credits_lines[w + 7].text, "GNU AGPL 3.0, source on the disc"));
+        assert(!strcmp(credits_lines[w + 6].text, "This online disc as a whole:") && !strcmp(credits_lines[w + 7].text, "GNU AGPL 3.0, source on the disc"));
 #else
         assert(!strcmp(credits_lines[w + 6].text, "(c) 2026 Jilted Valkyrie, MIT License"));
 #endif

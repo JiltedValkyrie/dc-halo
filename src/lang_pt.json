@@ -7411,10 +7411,6 @@
    "tr": "Esta conexão esconde seu endereço. Use BUSCAR PARTIDA para criar."
   },
   {
-   "text": "This disc cannot go online. Use the online disc.",
-   "tr": "Este disco não acessa a internet. Use o disco online."
-  },
-  {
    "text": "This disc's game data does not match the host.",
    "tr": "Os dados deste disco não batem com os do anfitrião."
   },
@@ -20061,8 +20057,16 @@
    "tr": "Escolha outro tipo de jogo."
   },
   {
-   "text": "This disc cannot show online games. Use the online disc.",
-   "tr": "Este disco não tem jogos online. Use o disco online."
+   "text": "CONNECTED, NO MATCHES YET",
+   "tr": "CONECTADO, AINDA SEM PARTIDAS"
+  },
+  {
+   "text": "Connected to a PC host. Matches come in a later build.",
+   "tr": "Conectado a um PC anfitrião. As partidas vêm numa versão futura."
+  },
+  {
+   "text": "This disc cannot go online. LOCAL (LAN) still works.",
+   "tr": "Este disco não entra online. LOCAL (LAN) ainda funciona."
   }
  ]
 }

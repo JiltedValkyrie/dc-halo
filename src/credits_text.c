@@ -128,7 +128,7 @@ const credits_line_t credits_lines[] = {
     N("World Series shadows"), N("Written by John Brooks"), N("Copyright 2000 Blue Shift, Inc."), N("Used with permission"), B,
     N("Dreamcast port code"),
 #if MP_CHUPATHINGY
-    N("This crossplay image as a whole:"), N("GNU AGPL 3.0, source on the disc"),
+    N("This online disc as a whole:"), N("GNU AGPL 3.0, source on the disc"),
 #else
     N("(c) 2026 Jilted Valkyrie, MIT License"),
 #endif

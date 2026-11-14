@@ -3677,6 +3677,10 @@
    "tr": "Подключиться к совместимому хосту на ПК."
   },
   {
+   "text": "Connected to a PC host. Matches come in a later build.",
+   "tr": "Подключено к хосту на ПК. Матчи — в будущих сборках."
+  },
+  {
    "text": "Connecting...",
    "tr": "Подключение..."
   },
@@ -15010,12 +15014,8 @@
    "tr": "Это соединение скрывает ваш адрес. Для хоста — НАЙТИ МАТЧ."
   },
   {
-   "text": "This disc cannot go online. Use the online disc.",
-   "tr": "Этот диск не выходит в сеть. Нужен сетевой диск."
-  },
-  {
-   "text": "This disc cannot show online games. Use the online disc.",
-   "tr": "На этом диске нет сетевых игр. Нужен сетевой диск."
+   "text": "This disc cannot go online. LOCAL (LAN) still works.",
+   "tr": "Этот диск не выходит в сеть. ЛОКАЛЬНО (LAN) работает."
   },
   {
    "text": "This disc's game data does not match the host.",
