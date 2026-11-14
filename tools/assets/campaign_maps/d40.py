@@ -18,6 +18,10 @@ SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner"), "banshee": ("
 # 2026-10-30: the two trench Banshees fly a recording (trench_attack_banshee_1 / _2: object_teleport to a flag, recording_play, no end action, then an AI pilot takes over): the
 # recordings are baked into vehpaths.bin (recorded_paths.py D40_BANSHEE_RECORDINGS) and the plain recording_play of a ship ends in a hold at its last pose.
 # #355: enc6_5_dropship (enc6_5_6, flag 44, recording 0) and v_trench_pelican (trench_attack_pelican, flag 331, recording 8, the trench crash) fly theirs too (recorded_paths.py D40_PLANE_CHAINS).
+# #357 (2026-11-14, the skip census): trench_attack_banshee_1 / _2 seat their pilot ((vehicle_load_magic ship "b-driver" (list_get (ai_actors trench_banshee_pilots/pilotN) 0)), 450 ticks
+# before the recording ends, then ai_vehicle_encounter): without the flag the load fell to "Omitted staging", the Elites stood at their spawn and the Banshees never fought (vehicle.c fighter_tick
+# needs a seated pilot). The d20 list_get branch (convert_campaign.py); units.c vehicle_scripting_load_magic.
+BANSHEE_LIST_PILOTS = True
 VEHICLE_PATH_OBJECTS = ("v_trench_banshee_1", "v_trench_banshee_2", "enc6_5_dropship", "v_trench_pelican")
 RECORDING_PLAY_ENDS_IN_HOVER = True
 UNIT_SEAT_NOTES = {"nipple_grunt": ("noncombat", "the grunt antr has no \"noncombat\" seat (stand, alert, crouch only): OpenCE finds no seat of that name and keeps the unit's, so the call changes nothing")}
