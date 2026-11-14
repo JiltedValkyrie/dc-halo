@@ -5,7 +5,7 @@
 
 A committed file is a JSON list of rows, one per clip permutation: {"folder", "clip", "tag", "perm_name"?, "seconds"?, "speaker", "text"} (the translators' files carry the text under its language key,
 "en" / "pt_br" (or "pt-br", "pt") / "ru", and the speaker as "speaker_<code>"; both shapes are read). The row names its clip; this step finds the clip in the build's audio_manifest.json
-(sound\\dialog\\<folder>\\<clip> + tag, + perm_name when the tag has several permutations) and takes the permutation's rank among that tag's pak offsets in dialogue_index.bin, the order src/dialogue.c
+(sound\\dialog\\<folder>\\<clip> + tag; when the tag has several permutations: perm_name, else the row's `perm` index in the manifest's own order, else the clip name) and takes the permutation's rank among that tag's pak offsets in dialogue_index.bin, the order src/dialogue.c
 picks in. A row the build does not hold (tag, folder or permutation missing, or two rows for one permutation) STOPS the step naming the row: no clip silently lacks its line.
 Hold is 0: the line shows for the clip's own length. No file for a map and language: nothing is baked and an older subtitles_<code>.bin of this step is removed (a build without the translation ships no
 subtitle text). Code pages as lang_strings CODEPAGES (subtitle_blob.LANGUAGES: Latin-1 en / pt_br, cp1251 ru). Host only: nothing resident changes (the DCSB gates are in src/subtitles.c).
@@ -56,7 +56,7 @@ def read_rows(path, language):
         text = first(r, TEXT_KEYS[language])
         try:
             row = dict(folder=str(r["folder"]), clip=str(r["clip"]), tag=int(r["tag"]), perm_name=str(r["perm_name"]) if r.get("perm_name") not in (None, "") else None,
-                       text=text, speaker=first(r, SPEAKER_KEYS[language]))
+                       perm=int(r["perm"]) if r.get("perm") not in (None, "") else None, text=text, speaker=first(r, SPEAKER_KEYS[language]))
         except (KeyError, ValueError, TypeError) as e:
             raise BakeError(f"{Path(path).name} row {n} ({r.get('folder')}/{r.get('clip')}): {e!r} is missing or not a number") from None
         if not row["text"]:
@@ -86,8 +86,13 @@ def clip_permutation(row, manifest, offsets):
     mine = [e for e in manifest["entries"] if e.get("sound") == sound and e.get("tag") == row["tag"]]
     if not mine:
         raise BakeError(f"{who}: not in the audio manifest of this build (folder, clip or tag differ: the translation file is stale for this map)")
-    if len(mine) > 1:
-        mine = [e for e in mine if e.get("perm") == (row["perm_name"] or row["clip"])]
+    if len(mine) > 1:   # several permutations of one tag: by name, else by the row's perm index in the manifest's own order (the order extract_clips numbered them in), else by the clip name
+        if row["perm_name"]:
+            mine = [e for e in mine if e.get("perm") == row["perm_name"]]
+        elif row["perm"] is not None:
+            mine = mine[row["perm"]:row["perm"] + 1]
+        else:
+            mine = [e for e in mine if e.get("perm") == row["clip"]]
     if len(mine) != 1:
         raise BakeError(f"{who}: {len(mine)} permutations match (name its perm_name)")
     offset = mine[0]["offset"]
