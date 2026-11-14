@@ -55,6 +55,9 @@ static int tex_make(pvr_ptr_t *mem, uint8_t *ready, pvr_poly_hdr_t *hdr, int t1)
     for (unsigned y = 0; y < CRT_LINE_SIDE; y++)
         for (unsigned x = 0; x < CRT_LINE_SIDE; x++) px[y * CRT_LINE_SIDE + x] = t1 ? crt_t1_texel(x, y) : crt_flat_texel(x, y);
     if (!(*mem = pvr_mem_malloc(sizeof(px)))) return 0;
+#if SERIAL_VERBOSE
+    printf("CRT: %s texture %u B at %08lx, %lu KB free\n", t1 ? "T1" : "FLATSCREEN", (unsigned)sizeof(px), (unsigned long)(uintptr_t)*mem, (unsigned long)(pvr_mem_available() / 1024u));   /* #340 VRAM MAP: the FILTER's own row */
+#endif
     pvr_txr_load(px, *mem, sizeof(px));
     pvr_poly_cxt_t c;
     pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_NONTWIDDLED, CRT_LINE_SIDE, CRT_LINE_SIDE, *mem, PVR_FILTER_NONE);   /* point: each row exact */

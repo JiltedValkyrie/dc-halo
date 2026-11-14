@@ -3574,6 +3574,13 @@ static void load_mover(const char *path) {
 void alloc_tag_new_load(void);
 #endif
 #if SERIAL_VERBOSE
+void alloc_vram_new_pvr(void);   /* alloc_tag.c #340 VRAM MAP: the VRAMMAP rows of a new pool */
+void alloc_vram_flush(void);
+#define VRAM_MAP_NEW_PVR() alloc_vram_new_pvr()
+#else
+#define VRAM_MAP_NEW_PVR() ((void)0)
+#endif
+#if SERIAL_VERBOSE
 static int ft_ring_yield(void);
 #else
 #define ft_ring_yield() 0
@@ -26730,6 +26737,7 @@ static void level_pvr_start(const video_t *video) {
 #if PVR_FX_SUBSET
     sh4der_fx_forget();   /* #303: the bloom map went with the PVR's textures */
 #endif
+    VRAM_MAP_NEW_PVR();   /* #340 */
 #if SHADERS_TEST
     ng_pictures_forget();
 #endif
@@ -26765,6 +26773,7 @@ static void menu_pvr_start(void) {
 #if PVR_FX_SUBSET
     sh4der_fx_forget();   /* #303: the bloom map went with the PVR's textures */
 #endif
+    VRAM_MAP_NEW_PVR();   /* #340 */
     fog_sent_valid = 0;
 }
 
@@ -40593,6 +40602,7 @@ resident_fallback:
         heap_census_load("after load");   /* log only: names the chunks at the gate row (F-PARITY-BOOT-B23) */
 #if SERIAL_VERBOSE
         alloc_owner_rows("after load");   /* b40_a gate (Lead 2026-11-07): the live chunks of 16 KB or more by the LOADRAM stage that took them, once a load */
+        alloc_vram_flush();   /* #340 VRAM MAP: the load's last run row */
 #endif
     }
 #if DCE_MULTIPLAYER
