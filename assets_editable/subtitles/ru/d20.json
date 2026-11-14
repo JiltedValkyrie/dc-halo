@@ -1,0 +1,308 @@
+[
+ {
+  "folder": "d20",
+  "clip": "d20_insert_052_cortana",
+  "tag": 1935,
+  "perm_name": "D20_insert_052_Cortana",
+  "seconds": 2.647,
+  "speaker_ru": "Кортана",
+  "ru": "Ага, понятно. Данные координат надо…"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_053_cortana",
+  "tag": 1936,
+  "perm_name": "D20_insert_053_Cortana",
+  "seconds": 1.091,
+  "speaker_ru": "Кортана",
+  "ru": "Точно, прости."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_010_cortana",
+  "tag": 1941,
+  "perm_name": "D20_insert_010_Cortana",
+  "seconds": 9.587,
+  "speaker_ru": "Кортана",
+  "ru": "Сеть Ковенанта — полный хаос. Насколько я поняла, их командование приказало всем кораблям покинуть Ореол, когда нашли Потоп, но было уже поздно."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_020_cortana",
+  "tag": 1942,
+  "perm_name": "D20_insert_020_Cortana",
+  "seconds": 11.291,
+  "speaker_ru": "Кортана",
+  "ru": "Потоп захватил этот крейсер и вывел его из строя. Ковенант боится, что Потоп починит корабль и сбежит на нём с Ореола. Они прислали ударную группу: уничтожить Потоп и срочно починить корабль."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_030_cortana",
+  "tag": 1943,
+  "perm_name": "D20_insert_030_Cortana",
+  "seconds": 10.347,
+  "speaker_ru": "Кортана",
+  "ru": "Я чётко ловлю транспондер CNI капитана Киза. Он жив, импланты целы. Есть помехи от повреждённого реактора крейсера. Подведу нас как можно ближе."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_030_cortana",
+  "tag": 1951,
+  "perm_name": "D20_CaptFlood_030_Cortana",
+  "seconds": 4.258,
+  "speaker_ru": "Кортана",
+  "ru": "Признаков жизни людей нет. Капитан — один из них."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_050_cortana",
+  "tag": 1952,
+  "perm_name": "D20_CaptFlood_050_Cortana",
+  "seconds": 2.682,
+  "speaker_ru": "Кортана",
+  "ru": "Потоп не уйдёт с кольца. Ты знаешь, чего он ждёт."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_060_cortana",
+  "tag": 1955,
+  "perm_name": "D20_CaptFlood_060_Cortana",
+  "seconds": 1.724,
+  "speaker_ru": "Кортана",
+  "ru": "Чего он хотел бы от нас."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_061_cortana",
+  "tag": 1959,
+  "perm_name": "D20_CaptFlood_061_Cortana",
+  "seconds": 2.682,
+  "speaker_ru": "Кортана",
+  "ru": "Готово. Код у меня. Пора уходить."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_010_cortana",
+  "tag": 2318,
+  "perm_name": "D20_010_Cortana",
+  "seconds": 7.189,
+  "speaker_ru": "Кортана",
+  "ru": "Вижу транспондер CNI капитана, он в центре управления. Но признаков жизни людей не регистрирую."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_020_cortana",
+  "tag": 2319,
+  "perm_name": "D20_020_Cortana",
+  "seconds": 6.798,
+  "speaker_ru": "Кортана",
+  "ru": "Обломки и Потоп перекрыли все подходы к центру управления. Нужен другой путь."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_030_cortana",
+  "tag": 2320,
+  "perm_name": "D20_030_Cortana",
+  "seconds": 13.415,
+  "speaker_ru": "Кортана",
+  "ru": "Анализирую повреждения. Эту дыру проделала взрывчатка, очень мощная, раз пробила корпус. Внизу вижу только лужи охладителя. Продолжим поиски в другом месте."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_050_cortana",
+  "tag": 2321,
+  "perm_name": "D20_050_Cortana",
+  "seconds": 1.829,
+  "speaker_ru": "Кортана",
+  "ru": "Их слишком много, не отследить."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_070_cortana",
+  "tag": 2322,
+  "perm_name": "D20_070_Cortana",
+  "seconds": 9.616,
+  "speaker_ru": "Кортана",
+  "ru": "Внимание, угроза растёт. Прыжок в охладитель выглядит всё заманчивее, Чиф. Поверь мне. Там достаточно глубоко, чтобы смягчить падение."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_071_cortana",
+  "tag": 2323,
+  "perm_name": "D20_071_Cortana",
+  "seconds": 1.591,
+  "speaker_ru": "Кортана",
+  "ru": "Внимание, угроза растёт."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_072_cortana",
+  "tag": 2324,
+  "perm_name": "D20_072_Cortana",
+  "seconds": 2.783,
+  "speaker_ru": "Кортана",
+  "ru": "Прыжок в охладитель всё заманчивее, Чиф."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_073_cortana",
+  "tag": 2325,
+  "perm_name": "D20_073_Cortana",
+  "seconds": 2.232,
+  "speaker_ru": "Кортана",
+  "ru": "Поверь, он глубокий, смягчит падение."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_090_cortana",
+  "tag": 2326,
+  "perm_name": "D20_090_Cortana",
+  "seconds": 2.397,
+  "speaker_ru": "Кортана",
+  "ru": "Чиф, прыгаем сейчас!"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_120_cortana",
+  "tag": 2327,
+  "perm_name": "D20_120_Cortana",
+  "seconds": 2.664,
+  "speaker_ru": "Кортана",
+  "ru": "Уходим отсюда, ищем другой путь на борт."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_130_cortana",
+  "tag": 2328,
+  "perm_name": "D20_130_Cortana",
+  "seconds": 8.983,
+  "speaker_ru": "Кортана",
+  "ru": "Авария хуже, чем я думала. Анализирую. Утечка охладителя большая, реактор давно должен был пойти вразнос."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_140_cortana",
+  "tag": 2329,
+  "perm_name": "D20_140_Cortana",
+  "seconds": 2.409,
+  "speaker_ru": "Кортана",
+  "ru": "Идём сюда, к гравилифту корабля."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_150_cortana",
+  "tag": 2330,
+  "perm_name": "D20_150_Cortana",
+  "seconds": 9.015,
+  "speaker_ru": "Кортана",
+  "ru": "Подождём. Ковенант и Потоп режут друг друга. Когда измотают, разберёмся с отставшими."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_160_cortana",
+  "tag": 2331,
+  "perm_name": "D20_160_Cortana",
+  "seconds": 7.285,
+  "speaker_ru": "Кортана",
+  "ru": "Источник энергии обнаружен. Гравилифт работает. Это наш путь внутрь."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_180_cortana",
+  "tag": 2332,
+  "perm_name": "D20_180_Cortana",
+  "seconds": 2.545,
+  "speaker_ru": "Кортана",
+  "ru": "Отсюда попадём в центр управления."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_190_cortana",
+  "tag": 2333,
+  "perm_name": "D20_190_Cortana",
+  "seconds": 6.745,
+  "speaker_ru": "Кортана",
+  "ru": "Боевая сеть Ковенанта в хаосе, схем корабля не достать. По моим данным, здесь должен быть ангар шаттлов."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_200_cortana",
+  "tag": 2334,
+  "perm_name": "D20_200_Cortana",
+  "seconds": 3.855,
+  "speaker_ru": "Кортана",
+  "ru": "Смотри по углам. Потоп собирает тут тела."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_210_cortana",
+  "tag": 2335,
+  "perm_name": "D20_210_Cortana",
+  "seconds": 4.319,
+  "speaker_ru": "Кортана",
+  "ru": "Ещё один ангар шаттлов. В центр управления попадём с третьего уровня."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_220_cortana",
+  "tag": 2336,
+  "perm_name": "D20_220_Cortana",
+  "seconds": 1.881,
+  "speaker_ru": "Кортана",
+  "ru": "Центр управления — туда."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_240_cortana",
+  "tag": 2337,
+  "perm_name": "D20_240_Cortana",
+  "seconds": 4.119,
+  "speaker_ru": "Кортана",
+  "ru": "Надо вернуться на «Столп Осени». Назад в ангар, ищем транспорт."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_250_cortana",
+  "tag": 2338,
+  "perm_name": "D20_250_Cortana",
+  "seconds": 4.391,
+  "speaker_ru": "Кортана",
+  "ru": "Отлично. Берём эскортный «Банши» и на нём вернёмся на «Столп Осени»."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_020_cortana",
+  "tag": 2340,
+  "perm_name": "D20_flavor_020_Cortana",
+  "seconds": 2.929,
+  "speaker_ru": "Кортана",
+  "ru": "Капитан? Капитан? Я его потеряла."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_030_captkeyes",
+  "tag": 2341,
+  "perm_name": "D20_flavor_030_CaptKeyes",
+  "seconds": 3.486,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Я же приказал, солдат, отходи!"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_040_cortana",
+  "tag": 2342,
+  "perm_name": "D20_flavor_040_Cortana",
+  "seconds": 2.548,
+  "speaker_ru": "Кортана",
+  "ru": "Он в бреду, ему больно. Надо найти его."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_060_cortana",
+  "tag": 2344,
+  "perm_name": "D20_flavor_060_Cortana",
+  "seconds": 3.361,
+  "speaker_ru": "Кортана",
+  "ru": "Капитан, жизненные показатели падают. Чиф, быстрее!"
+ }
+]

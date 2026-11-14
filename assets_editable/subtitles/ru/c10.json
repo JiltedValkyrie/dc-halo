@@ -1,0 +1,614 @@
+[
+ {
+  "folder": "x50",
+  "clip": "men01",
+  "tag": 1612,
+  "perm_name": "men01",
+  "seconds": 3.161,
+  "speaker_ru": "Морпех",
+  "ru": "Зачем нам вечно слушать эту древнюю муть, Сарж?"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt01",
+  "tag": 1613,
+  "perm_name": "sgt01",
+  "seconds": 5.999,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Следи за языком, сынок. Это твоя история. Она должна напоминать вам, салагам, за что мы деремся."
+ },
+ {
+  "folder": "x50",
+  "clip": "men02",
+  "tag": 1614,
+  "perm_name": "men02",
+  "seconds": 6.258,
+  "speaker_ru": "Морпех",
+  "ru": "Если Ковенанту охота разбираться с этой частью моей истории, я не против."
+ },
+ {
+  "folder": "x50",
+  "clip": "bis01",
+  "tag": 1615,
+  "perm_name": "bis01",
+  "seconds": 2.255,
+  "speaker_ru": "Морпех",
+  "ru": "Ага, пусть лучше они, чем мы."
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt02",
+  "tag": 1616,
+  "perm_name": "sgt02",
+  "seconds": 5.817,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Попроси их вежливо при встрече, Бисенти. Уверен, они охотно пойдут навстречу."
+ },
+ {
+  "folder": "x50",
+  "clip": "pilot01",
+  "tag": 1617,
+  "perm_name": "x50_pilot_01",
+  "seconds": 3.187,
+  "speaker_ru": "Пилот («Эхо-419»)",
+  "ru": "Посадочная зона чистая! Снижаюсь!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt03",
+  "tag": 1618,
+  "perm_name": "sgt03",
+  "seconds": 1.178,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Давай! Давай! Давай!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt04",
+  "tag": 1621,
+  "perm_name": "sgt04",
+  "seconds": 1.222,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Держись рядом, Дженкинс!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt04b",
+  "tag": 1622,
+  "perm_name": "sgt04b",
+  "seconds": 1.495,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Мендоса, двигай вперёд!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt06",
+  "tag": 1623,
+  "perm_name": "sgt06",
+  "seconds": 3.41,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Жди здесь капитана с его отрядом, потом живо внутрь."
+ },
+ {
+  "folder": "x50",
+  "clip": "bis02",
+  "tag": 1624,
+  "perm_name": "bis02",
+  "seconds": 0.56,
+  "speaker_ru": "Морпех",
+  "ru": "Сэр!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt05",
+  "tag": 1625,
+  "perm_name": "sgt05",
+  "seconds": 1.62,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Так, двигаем!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men05",
+  "tag": 1626,
+  "perm_name": "men05",
+  "seconds": 3.364,
+  "speaker_ru": "Морпех",
+  "ru": "Странно, да? Серьёзно, посмотри на него."
+ },
+ {
+  "folder": "x50",
+  "clip": "men06",
+  "tag": 1627,
+  "perm_name": "men06",
+  "seconds": 3.66,
+  "speaker_ru": "Морпех",
+  "ru": "Что-то перемешало ему все внутренности."
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt09",
+  "tag": 1628,
+  "perm_name": "sgt09",
+  "seconds": 1.895,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Это что? Плазменный ожог?"
+ },
+ {
+  "folder": "x50",
+  "clip": "men07",
+  "tag": 1629,
+  "perm_name": "men07",
+  "seconds": 4.525,
+  "speaker_ru": "Морпех",
+  "ru": "Не знаю. Может, огонь по своим или что-то такое?"
+ },
+ {
+  "folder": "x50",
+  "clip": "key01",
+  "tag": 1630,
+  "perm_name": "key01",
+  "seconds": 1.666,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Что у нас, сержант?"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt10",
+  "tag": 1631,
+  "perm_name": "sgt10",
+  "seconds": 4.516,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Похоже на патруль Ковенанта. Крутые элиты. Все погибли."
+ },
+ {
+  "folder": "x50",
+  "clip": "key02",
+  "tag": 1632,
+  "perm_name": "key02",
+  "seconds": 3.065,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Ну и красота. Твой приятель?"
+ },
+ {
+  "folder": "x50",
+  "clip": "men08",
+  "tag": 1633,
+  "perm_name": "men08",
+  "seconds": 1.326,
+  "speaker_ru": "Морпех",
+  "ru": "Нет, только познакомились."
+ },
+ {
+  "folder": "x50",
+  "clip": "key03",
+  "tag": 1634,
+  "perm_name": "key03",
+  "seconds": 2.467,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Ладно, давай откроем эту дверь."
+ },
+ {
+  "folder": "x50",
+  "clip": "men09",
+  "tag": 1635,
+  "perm_name": "men09",
+  "seconds": 3.483,
+  "speaker_ru": "Морпех",
+  "ru": "Попробую, сэр, но Ковенант её явно крепко запер."
+ },
+ {
+  "folder": "x50",
+  "clip": "key04",
+  "tag": 1636,
+  "perm_name": "key04",
+  "seconds": 1.956,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Делай, сынок."
+ },
+ {
+  "folder": "x50",
+  "clip": "men10",
+  "tag": 1638,
+  "perm_name": "men10",
+  "seconds": 0.766,
+  "speaker_ru": "Морпех",
+  "ru": "Есть, сэр."
+ },
+ {
+  "folder": "x50",
+  "clip": "men11",
+  "tag": 1639,
+  "perm_name": "men11",
+  "seconds": 4.026,
+  "speaker_ru": "Морпех",
+  "ru": "Плохое у меня предчувствие."
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt11",
+  "tag": 1640,
+  "perm_name": "sgt11",
+  "seconds": 2.676,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Сынок, у тебя вечно плохие предчувствия."
+ },
+ {
+  "folder": "x50",
+  "clip": "mar101",
+  "tag": 1641,
+  "perm_name": "x50_mar1_01",
+  "seconds": 2.545,
+  "speaker_ru": "Морпех",
+  "ru": "Капитан? Сарж? Вы меня слышите?"
+ },
+ {
+  "folder": "x50",
+  "clip": "key05",
+  "tag": 1642,
+  "perm_name": "key05",
+  "seconds": 2.247,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Что происходит, боец?"
+ },
+ {
+  "folder": "x50",
+  "clip": "mar102",
+  "tag": 1643,
+  "perm_name": "x50_mar1_02",
+  "seconds": 8.934,
+  "speaker_ru": "Морпех",
+  "ru": "Контакт, их много, но они не лезут, они просто здесь и сквозь нас! Какого чёрта? Нееет!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt13",
+  "tag": 1644,
+  "perm_name": "sgt13",
+  "seconds": 2.307,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Капрал, ты на связи? Приём!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt14",
+  "tag": 1647,
+  "perm_name": "sgt14",
+  "seconds": 5.338,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Тогда живо к позиции второго отделения, выясните, какого чёрта там творится."
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt15",
+  "tag": 1649,
+  "perm_name": "sgt15",
+  "seconds": 2.705,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Некогда мне твою болтовню, боец! Я приказал!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men13",
+  "tag": 1650,
+  "perm_name": "men13",
+  "seconds": 2.734,
+  "speaker_ru": "Морпех",
+  "ru": "Но, Сарж, слушайте!"
+ },
+ {
+  "folder": "x50",
+  "clip": "key06",
+  "tag": 1651,
+  "perm_name": "key06",
+  "seconds": 1.808,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Что это?"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt16",
+  "tag": 1652,
+  "perm_name": "sgt16",
+  "seconds": 1.646,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Откуда это, Мендоса?"
+ },
+ {
+  "folder": "x50",
+  "clip": "men14",
+  "tag": 1653,
+  "perm_name": "men14",
+  "seconds": 1.747,
+  "speaker_ru": "Морпех",
+  "ru": "Отовсюду! Я не…"
+ },
+ {
+  "folder": "x50",
+  "clip": "men15",
+  "tag": 1654,
+  "perm_name": "men15",
+  "seconds": 1.884,
+  "speaker_ru": "Морпех",
+  "ru": "Вон там, Мира!"
+ },
+ {
+  "folder": "x50",
+  "clip": "mar201",
+  "tag": 1657,
+  "perm_name": "x50_mar2_01",
+  "seconds": 2.601,
+  "speaker_ru": "Морпех",
+  "ru": "А! А!"
+ },
+ {
+  "folder": "x50",
+  "clip": "mar202",
+  "tag": 1658,
+  "perm_name": "x50_mar2_02",
+  "seconds": 2.043,
+  "speaker_ru": "Морпех",
+  "ru": "Вытащите его! Вытащите!"
+ },
+ {
+  "folder": "x50",
+  "clip": "bis04",
+  "tag": 1659,
+  "perm_name": "bis04",
+  "seconds": 1.892,
+  "speaker_ru": "Морпех",
+  "ru": "Не дёргайся, не дёргайся!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt17",
+  "tag": 1660,
+  "perm_name": "sgt17",
+  "seconds": 0.787,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Огонь по ним!"
+ },
+ {
+  "folder": "x50",
+  "clip": "bis06",
+  "tag": 1661,
+  "perm_name": "bis06",
+  "seconds": 1.353,
+  "speaker_ru": "Морпех",
+  "ru": "АААА!"
+ },
+ {
+  "folder": "x50",
+  "clip": "key07",
+  "tag": 1662,
+  "perm_name": "key07",
+  "seconds": 2.218,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Сержант, нас окружили!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt18",
+  "tag": 1663,
+  "perm_name": "sgt18",
+  "seconds": 2.267,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Чёрт возьми, Дженкинс, стреляй уже!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men16",
+  "tag": 1664,
+  "perm_name": "men16",
+  "seconds": 1.776,
+  "speaker_ru": "Морпех",
+  "ru": "Их слишком много, Сарж!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt19",
+  "tag": 1665,
+  "perm_name": "sgt19",
+  "seconds": 1.901,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Даже не думай, морпех!"
+ },
+ {
+  "folder": "x50",
+  "clip": "key08",
+  "tag": 1667,
+  "perm_name": "key08",
+  "seconds": 3.68,
+  "speaker_ru": "Капитан Киз",
+  "ru": "Назад, морпех! Это приказ!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt20",
+  "tag": 1668,
+  "perm_name": "sgt20",
+  "seconds": 0.604,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Дженкинс!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_010_monitor",
+  "tag": 1682,
+  "perm_name": "C10_extract_010_Monitor",
+  "seconds": 5.802,
+  "speaker_ru": "343 Виновная Искра",
+  "ru": "Приветствую. Я Монитор Установки 04. Я — 343 Виновная Искра."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_020_monitor",
+  "tag": 1683,
+  "perm_name": "C10_extract_020_Monitor",
+  "seconds": 1.445,
+  "speaker_ru": "343 Виновная Искра",
+  "ru": "Кто-то выпустил Потоп."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_030_monitor",
+  "tag": 1684,
+  "perm_name": "C10_extract_030_Monitor",
+  "seconds": 5.256,
+  "speaker_ru": "343 Виновная Искра",
+  "ru": "Моя функция — не дать ему покинуть эту установку, но мне нужна ваша помощь."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_040_monitor",
+  "tag": 1685,
+  "perm_name": "C10_extract_040_Monitor",
+  "seconds": 1.263,
+  "speaker_ru": "343 Виновная Искра",
+  "ru": "Сюда, пожалуйста."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_050_pilot",
+  "tag": 1686,
+  "perm_name": "C10_extract_050_Pilot",
+  "seconds": 4.13,
+  "speaker_ru": "Пилот («Эхо-419»)",
+  "ru": "Чиф, я потеряла твой сигнал. Куда ты делся? Чиф! Чиф!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_insert_030_pilot",
+  "tag": 2922,
+  "perm_name": "C10_insert_030_Pilot",
+  "seconds": 8.986,
+  "speaker_ru": "Пилот («Эхо-419»)",
+  "ru": "Последний сигнал от десантного корабля капитана пришёл отсюда. Это было больше 12 часов назад."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_insert_040_pilot",
+  "tag": 2923,
+  "perm_name": "C10_insert_040_Pilot",
+  "seconds": 6.954,
+  "speaker_ru": "Пилот",
+  "ru": "Найдёте капитана Киза — выходите на связь, я вас заберу."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_050_crazymarine",
+  "tag": 2925,
+  "perm_name": "C10_050_CrazyMarine",
+  "seconds": 3.779,
+  "speaker_ru": "Морпех",
+  "ru": "Назад! Назад! Не смей превращать меня в одну из этих тварей!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_060_crazymarine",
+  "tag": 2926,
+  "perm_name": "C10_060_CrazyMarine",
+  "seconds": 2.606,
+  "speaker_ru": "Морпех",
+  "ru": "Я вышибу тебе мозги! Отойди от меня!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_070_crazymarine",
+  "tag": 2927,
+  "perm_name": "C10_070_CrazyMarine",
+  "seconds": 2.575,
+  "speaker_ru": "Морпех",
+  "ru": "АААА! АААААААААААА!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_080_crazymarine",
+  "tag": 2928,
+  "perm_name": "C10_080_CrazyMarine",
+  "seconds": 2.905,
+  "speaker_ru": "Морпех",
+  "ru": "Не трогайте меня, уроды! Я не стану таким, лучше сдохну!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_090_crazymarine",
+  "tag": 2929,
+  "perm_name": "C10_090_CrazyMarine",
+  "seconds": 2.801,
+  "speaker_ru": "Морпех",
+  "ru": "Найди себе укрытие, монстры повсюду!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_100_crazymarine",
+  "tag": 2930,
+  "perm_name": "C10_100_CrazyMarine",
+  "seconds": 6.893,
+  "speaker_ru": "Морпех",
+  "ru": "Притворись мёртвым. Я так и сделал. Они забирали живых. Боже, я до сих пор их слышу. Монстры."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_110_crazymarine",
+  "tag": 2931,
+  "perm_name": "C10_110_CrazyMarine",
+  "seconds": 4.133,
+  "speaker_ru": "Морпех",
+  "ru": "АААА! АААА! АААА! АААА!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_120_crazymarine",
+  "tag": 2932,
+  "perm_name": "C10_120_CrazyMarine",
+  "seconds": 2.354,
+  "speaker_ru": "Морпех",
+  "ru": "Оставьте меня в покое!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_130_crazymarine",
+  "tag": 2933,
+  "perm_name": "C10_130_CrazyMarine",
+  "seconds": 14.968,
+  "speaker_ru": "Морпех",
+  "ru": "Ха, Сарж, Мендоса, а Сэнди... Боже, твари их унесли, унесли, унесли. Их нет, понимаешь? Ушли, нет их!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_140_crazymarine",
+  "tag": 2934,
+  "perm_name": "C10_140_CrazyMarine",
+  "seconds": 1.004,
+  "speaker_ru": "Морпех",
+  "ru": "Меня не возьмут!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_200_pilot",
+  "tag": 2936,
+  "perm_name": "C10_200_Pilot",
+  "seconds": 10.095,
+  "speaker_ru": "Пилот («Эхо-419»)",
+  "ru": "Говорит «Эхо-419». Чиф, это ты? Я потеряла твой сигнал, когда ты исчез внутри строения. Что там творится? Я засекаю движение во всех направлениях."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_191_aussie",
+  "tag": 2937,
+  "perm_name": "C10_191_Aussie",
+  "seconds": 10.051,
+  "speaker_ru": "Морпех",
+  "ru": "Слава богу, вы здесь. Мы несколько часов плутали. Потеряв связь с остальными, пошли к точке сбора, и тут эти твари устроили нам засаду. Надо выбираться."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_230_pilot",
+  "tag": 2938,
+  "perm_name": "C10_230_Pilot",
+  "seconds": 7.744,
+  "speaker_ru": "Пилот («Эхо-419»)",
+  "ru": "В нескольких сотнях метров от тебя большая башня. Найди путь над туманом и кроной, и я смогу подлететь и забрать тебя."
+ }
+]

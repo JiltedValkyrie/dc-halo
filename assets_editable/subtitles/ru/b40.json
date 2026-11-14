@@ -1,0 +1,902 @@
+[
+ {
+  "folder": "b40",
+  "clip": "b40_insert_010_pilot",
+  "tag": 996,
+  "perm_name": "B40_insert_010_Pilot",
+  "seconds": 2.116,
+  "speaker_ru": "Пилот («Эхо-419»)",
+  "ru": "Дальше я не могу!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_insert_020_cortana",
+  "tag": 997,
+  "perm_name": "B40_insert_020_Cortana",
+  "seconds": 3.857,
+  "speaker_ru": "Кортана",
+  "ru": "Принято. Дальше найдём дорогу к центру управления сами."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_insert_020_pilot",
+  "tag": 998,
+  "perm_name": "B40_insert_020_Pilot",
+  "seconds": 2.545,
+  "speaker_ru": "Пилот («Эхо-419»)",
+  "ru": "Удачи. Фоэхаммер, конец связи."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_010_cortana",
+  "tag": 1004,
+  "perm_name": "B40_extract_010_CORTANA",
+  "seconds": 1.704,
+  "speaker_ru": "Кортана",
+  "ru": "Вот он, центр управления Ореола."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_030_chief",
+  "tag": 1015,
+  "perm_name": "B40_extract_030_CHIEF",
+  "seconds": 0.833,
+  "speaker_ru": "Мастер Чиф",
+  "ru": "Ты в порядке?"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_040_cortana",
+  "tag": 1016,
+  "perm_name": "B40_extract_040_CORTANA",
+  "seconds": 1.559,
+  "speaker_ru": "Кортана",
+  "ru": "Лучше не бывает."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_050_cortana",
+  "tag": 1017,
+  "perm_name": "B40_extract_050_CORTANA",
+  "seconds": 5.396,
+  "speaker_ru": "Кортана",
+  "ru": "Ты не представляешь, сколько информации. Знания идут так быстро, это великолепно."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_060_chief",
+  "tag": 1018,
+  "perm_name": "B40_extract_060_CHIEF",
+  "seconds": 2.522,
+  "speaker_ru": "Мастер Чиф",
+  "ru": "Так что это за оружие?"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_070_cortana",
+  "tag": 1019,
+  "perm_name": "B40_extract_070_CORTANA",
+  "seconds": 1.1,
+  "speaker_ru": "Кортана",
+  "ru": "О чём ты?"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_080_chief",
+  "tag": 1020,
+  "perm_name": "B40_extract_080_CHIEF",
+  "seconds": 4.342,
+  "speaker_ru": "Мастер Чиф",
+  "ru": "Не отвлекайся. Ореол, как нам его использовать против Ковенанта?"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_090_cortana",
+  "tag": 1021,
+  "perm_name": "B40_extract_090_CORTANA",
+  "seconds": 5.695,
+  "speaker_ru": "Кортана",
+  "ru": "Это кольцо не дубинка, варвар. Тут нечто другое, куда важнее."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_100_cortana",
+  "tag": 1022,
+  "perm_name": "B40_extract_100_CORTANA",
+  "seconds": 15.511,
+  "speaker_ru": "Кортана",
+  "ru": "Ковенант был прав. Это кольцо, оно Предтеч. Дай секунду на доступ. Да, Предтечи построили это место, мир-крепость, чтобы... Стоп. Нет, этого не может быть."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_101_cortana",
+  "tag": 1023,
+  "perm_name": "B40_extract_101_CORTANA",
+  "seconds": 0.444,
+  "speaker_ru": "Кортана",
+  "ru": "Ох."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_110_cortana",
+  "tag": 1024,
+  "perm_name": "B40_extract_110_CORTANA",
+  "seconds": 2.891,
+  "speaker_ru": "Кортана",
+  "ru": "Глупцы! Они должны были знать, были же знаки!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_120_chief",
+  "tag": 1025,
+  "perm_name": "B40_extract_120_CHIEF",
+  "seconds": 2.104,
+  "speaker_ru": "Мастер Чиф",
+  "ru": "Помедленнее, я не успеваю."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_130_cortana",
+  "tag": 1026,
+  "perm_name": "B40_extract_130_CORTANA",
+  "seconds": 5.68,
+  "speaker_ru": "Кортана",
+  "ru": "Ковенант нашёл в кольце что-то погребённое. Что-то ужасное, и теперь им страшно."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_140_chief",
+  "tag": 1027,
+  "perm_name": "B40_extract_140_CHIEF",
+  "seconds": 1.797,
+  "speaker_ru": "Мастер Чиф",
+  "ru": "Погребённое? Где?"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_150_cortana",
+  "tag": 1028,
+  "perm_name": "B40_extract_150_CORTANA",
+  "seconds": 1.875,
+  "speaker_ru": "Кортана",
+  "ru": "Надо остановить капитана."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_170_cortana",
+  "tag": 1030,
+  "perm_name": "B40_extract_170_CORTANA",
+  "seconds": 3.913,
+  "speaker_ru": "Кортана",
+  "ru": "Тайник, который он ищет, — это не совсем… Нельзя пускать его внутрь!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_180_chief",
+  "tag": 1031,
+  "perm_name": "B40_extract_180_CHIEF",
+  "seconds": 1.771,
+  "speaker_ru": "Мастер Чиф",
+  "ru": "Не понимаю."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_190_cortana",
+  "tag": 1032,
+  "perm_name": "B40_extract_190_CORTANA",
+  "seconds": 3.654,
+  "speaker_ru": "Кортана",
+  "ru": "Времени нет. Уходи, найди Киза и останови его."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_200_cortana",
+  "tag": 1033,
+  "perm_name": "B40_extract_200_CORTANA",
+  "seconds": 1.355,
+  "speaker_ru": "Кортана",
+  "ru": "пока не поздно."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_020_cortana",
+  "tag": 3107,
+  "perm_name": "B40_020_Cortana",
+  "seconds": 4.603,
+  "speaker_ru": "Кортана",
+  "ru": "Ковенант здесь сильнее, чем я думала. Похоже, весь регион под их контролем."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_030_cortana",
+  "tag": 3108,
+  "perm_name": "B40_030_Cortana",
+  "seconds": 10.298,
+  "speaker_ru": "Кортана",
+  "ru": "Любопытно. Погода здесь природная, а не искусственная. Может, сбоят системы среды кольца, а может, строители хотели такую непогоду."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_040_sarge",
+  "tag": 3109,
+  "perm_name": "B40_040_Sarge",
+  "seconds": 5.396,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Говорит огневая группа «Зулу». Нужна срочная помощь любых сил ККОН. Кто слышит? Приём."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_040_bisenti",
+  "tag": 3110,
+  "perm_name": "B40_040_Bisenti",
+  "seconds": 5.442,
+  "speaker_ru": "Морпех",
+  "ru": "Огневая группа «Зулу». Кто-нибудь слышит? Ковенант повсюду! Приём!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_050_cortana",
+  "tag": 3111,
+  "perm_name": "B40_050_Cortana",
+  "seconds": 2.667,
+  "speaker_ru": "Кортана",
+  "ru": "Не думала, что здесь ещё остались люди."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_060_cortana",
+  "tag": 3112,
+  "perm_name": "B40_060_Cortana",
+  "seconds": 2.519,
+  "speaker_ru": "Кортана",
+  "ru": "Кортана — «Зулу». Слышу вас."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_100_cortana",
+  "tag": 3113,
+  "perm_name": "B40_100_Cortana",
+  "seconds": 3.738,
+  "speaker_ru": "Кортана",
+  "ru": "Огневая группа «Зулу», это Кортана. Держать позицию. Мы уже идём."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_101_sarge",
+  "tag": 3114,
+  "perm_name": "B40_101_Sarge",
+  "seconds": 1.797,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Принято. Давайте быстрее."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_101_bisenti",
+  "tag": 3115,
+  "perm_name": "B40_101_Bisenti",
+  "seconds": 4.249,
+  "speaker_ru": "Морпех",
+  "ru": "Принято, но церемоний мы не любим. Жми, детка!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_110_cortana",
+  "tag": 3116,
+  "perm_name": "B40_110_Cortana",
+  "seconds": 6.975,
+  "speaker_ru": "Кортана",
+  "ru": "Анализирую. Если Ореол — оружие, вся эта долина — его механизм стрельбы."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_120_sarge",
+  "tag": 3117,
+  "perm_name": "B40_120_Sarge",
+  "seconds": 3.956,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Кортана, это «Зулу», у нас беда. Когда будете?"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_120_bisenti",
+  "tag": 3118,
+  "perm_name": "B40_120_Bisenti",
+  "seconds": 6.124,
+  "speaker_ru": "Морпех",
+  "ru": "Кортана, не хочу ныть, но нам тут нужна помощь. Где подкрепление?"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_130_cortana",
+  "tag": 3119,
+  "perm_name": "B40_130_Cortana",
+  "seconds": 2.728,
+  "speaker_ru": "Кортана",
+  "ru": "Слышу вас, «Зулу». Уже в пути."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_140_cortana",
+  "tag": 3120,
+  "perm_name": "B40_140_Cortana",
+  "seconds": 1.982,
+  "speaker_ru": "Кортана",
+  "ru": "Быстрее, они долго не выдержат."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_150_bisenti",
+  "tag": 3121,
+  "perm_name": "B40_150_Bisenti",
+  "seconds": 2.038,
+  "speaker_ru": "Морпех",
+  "ru": "Мастер Чиф, сэр, рад вас видеть!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_150_fitzgerald",
+  "tag": 3122,
+  "perm_name": "B40_150_Fitzgerald",
+  "seconds": 1.811,
+  "speaker_ru": "Морпех",
+  "ru": "Рад, что вы успели, сэр!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_160_sarge",
+  "tag": 3123,
+  "perm_name": "B40_160_Sarge",
+  "seconds": 3.425,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Это последние, территория зачищена. Отбой, команда."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_160_mendoza",
+  "tag": 3124,
+  "perm_name": "B40_160_Mendoza",
+  "seconds": 2.65,
+  "speaker_ru": "Морпех",
+  "ru": "Ну вот и всё, территория зачищена."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_180_sarge",
+  "tag": 3125,
+  "perm_name": "B40_180_Sarge",
+  "seconds": 11.601,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Они сражались отчаянно, это точно. От моего взвода осталось вот это. Ковенант здесь в силе, техники полно. Без вас, Чиф, нам бы и шанса не было."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_180_bisenti",
+  "tag": 3126,
+  "perm_name": "B40_180_Bisenti",
+  "seconds": 6.142,
+  "speaker_ru": "Морпех",
+  "ru": "Да, старались, но не ждали, что наткнутся на крутейший отряд морпехов Корпуса."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_210_bisenti",
+  "tag": 3127,
+  "perm_name": "B40_210_Bisenti",
+  "seconds": 3.524,
+  "speaker_ru": "Морпех",
+  "ru": "Незваные гости, отряд! Десантный корабль летит сюда!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_210_fitzgerald",
+  "tag": 3129,
+  "perm_name": "B40_210_Fitzgerald",
+  "seconds": 4.513,
+  "speaker_ru": "Морпех",
+  "ru": "Контакт! Контакт! Ковенантский десант идёт к нашим позициям!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_220_fitzgerald",
+  "tag": 3130,
+  "perm_name": "B40_220_Fitzgerald",
+  "seconds": 2.667,
+  "speaker_ru": "Морпех",
+  "ru": "Противник уничтожен, территория зачищена."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_230_bisenti",
+  "tag": 3131,
+  "perm_name": "B40_230_Bisenti",
+  "seconds": 3.451,
+  "speaker_ru": "Морпех",
+  "ru": "Блин. Валим отсюда! Вызовите корабль!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_240_sarge",
+  "tag": 3132,
+  "perm_name": "B40_240_Sarge",
+  "seconds": 5.82,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Прекрати, рядовой! Ты морпех, так и веди себя как морпех. Работа ждёт!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_240_mendoza",
+  "tag": 3133,
+  "perm_name": "B40_240_Mendoza",
+  "seconds": 3.794,
+  "speaker_ru": "Морпех",
+  "ru": "Заткнись! Покажи характер, амиго! Мы все в одной связке!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_250_cortana",
+  "tag": 3134,
+  "perm_name": "B40_250_Cortana",
+  "seconds": 5.538,
+  "speaker_ru": "Кортана",
+  "ru": "Никак нет, группа: эвакуации сейчас нет. Но нам с Чифом пригодится помощь."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_260_sarge",
+  "tag": 3135,
+  "perm_name": "B40_260_Sarge",
+  "seconds": 5.985,
+  "speaker_ru": "Сержант Джонсон",
+  "ru": "Ладно, морпехи, пора отплатить Чифу: он вытащил ваши шкуры из огня. Приготовиться к выдвижению!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_260_mendoza",
+  "tag": 3136,
+  "perm_name": "B40_260_Mendoza",
+  "seconds": 5.361,
+  "speaker_ru": "Морпех",
+  "ru": "Слышали? Морпехам нужно несколько дохлых пришельцев. Вперёд!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_310_bisenti",
+  "tag": 3137,
+  "perm_name": "B40_310_Bisenti",
+  "seconds": 3.434,
+  "speaker_ru": "Морпех",
+  "ru": "Эй! У них броневая поддержка! Осторожно с танками!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_310_mendoza",
+  "tag": 3138,
+  "perm_name": "B40_310_Mendoza",
+  "seconds": 3.483,
+  "speaker_ru": "Морпех",
+  "ru": "Контакт, контакт! Идут миномётные танки!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_310_fitzgerald",
+  "tag": 3139,
+  "perm_name": "B40_310_Fitzgerald",
+  "seconds": 3.881,
+  "speaker_ru": "Морпех",
+  "ru": "Миномётный танк у моей позиции. День будет жаркий."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_310_aussie",
+  "tag": 3140,
+  "perm_name": "B40_310_Aussie",
+  "seconds": 4.783,
+  "speaker_ru": "Морпех",
+  "ru": "Вот чёрт. У врага броня. Пора отрабатывать деньги, парни."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_320_cortana",
+  "tag": 3141,
+  "perm_name": "B40_320_Cortana",
+  "seconds": 2.781,
+  "speaker_ru": "Кортана",
+  "ru": "Ковенант поставил танки у входа в туннель."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_330_cortana",
+  "tag": 3142,
+  "perm_name": "B40_330_Cortana",
+  "seconds": 2.74,
+  "speaker_ru": "Кортана",
+  "ru": "Нам нужно в тот туннель, морпехи. Вперёд!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_340_bisenti",
+  "tag": 3143,
+  "perm_name": "B40_340_Bisenti",
+  "seconds": 3.474,
+  "speaker_ru": "Морпех",
+  "ru": "Идут! В укрытие! Эти танки нас в клочья разнесут!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_340_fitzgerald",
+  "tag": 3145,
+  "perm_name": "B40_340_Fitzgerald",
+  "seconds": 4.647,
+  "speaker_ru": "Морпех",
+  "ru": "Ладно, морпехи, вскрываем эти банки. Вперёд, огонь по целям!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_340_aussie",
+  "tag": 3146,
+  "perm_name": "B40_340_Aussie",
+  "seconds": 2.897,
+  "speaker_ru": "Морпех",
+  "ru": "Бей миномётные танки, морпехи! Вперёд, вперёд!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_350_bisenti",
+  "tag": 3147,
+  "perm_name": "B40_350_Bisenti",
+  "seconds": 4.331,
+  "speaker_ru": "Морпех",
+  "ru": "Броня оказалась не такой уж крепкой. Добьём остальных!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_360_cortana",
+  "tag": 3148,
+  "perm_name": "B40_360_Cortana",
+  "seconds": 3.918,
+  "speaker_ru": "Кортана",
+  "ru": "Дверь туннеля заперта. Надо найти управление и открыть её."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_380_bisenti",
+  "tag": 3149,
+  "perm_name": "B40_380_Bisenti",
+  "seconds": 4.586,
+  "speaker_ru": "Морпех",
+  "ru": "Чёрт! Потеряли Скорпион! Ну всё, нам конец!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_380_mendoza",
+  "tag": 3150,
+  "perm_name": "B40_380_Mendoza",
+  "seconds": 2.801,
+  "speaker_ru": "Морпех",
+  "ru": "Чёрт! Скорпион подбили!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_380_fitzgerald",
+  "tag": 3151,
+  "perm_name": "B40_380_Fitzgerald",
+  "seconds": 4.728,
+  "speaker_ru": "Морпех",
+  "ru": "Наш Скорпион уничтожен! Повторяю, наш Скорпион уничтожен!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_380_aussie",
+  "tag": 3152,
+  "perm_name": "B40_380_Aussie",
+  "seconds": 2.197,
+  "speaker_ru": "Морпех",
+  "ru": "Сдохни! Танк Ковенанта в металлолом!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_420_cortana",
+  "tag": 3153,
+  "perm_name": "B40_420_Cortana",
+  "seconds": 4.191,
+  "speaker_ru": "Кортана",
+  "ru": "Кортана — «Зулу». Туннель открыт! Готовьтесь заходить!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_430_bisenti",
+  "tag": 3154,
+  "perm_name": "B40_430_Bisenti",
+  "seconds": 1.065,
+  "speaker_ru": "Морпех",
+  "ru": "Идём!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_430_mendoza",
+  "tag": 3155,
+  "perm_name": "B40_430_Mendoza",
+  "seconds": 2.136,
+  "speaker_ru": "Морпех",
+  "ru": "Ох, ещё ковенанты!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_430_fitzgerald",
+  "tag": 3156,
+  "perm_name": "B40_430_Fitzgerald",
+  "seconds": 3.93,
+  "speaker_ru": "Морпех",
+  "ru": "Внутри ещё больше. Чёрт, эти твари как тараканы."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_430_aussie",
+  "tag": 3157,
+  "perm_name": "B40_430_Aussie",
+  "seconds": 2.046,
+  "speaker_ru": "Морпех",
+  "ru": "Контакт! Новые силы Ковенанта!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_450_bisenti",
+  "tag": 3158,
+  "perm_name": "B40_450_Bisenti",
+  "seconds": 4.42,
+  "speaker_ru": "Морпех",
+  "ru": "Ого! Сэр, Ковенант окопался на тех скалах! Нас прижали к земле!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_450_mendoza",
+  "tag": 3159,
+  "perm_name": "B40_450_Mendoza",
+  "seconds": 3.117,
+  "speaker_ru": "Морпех",
+  "ru": "Ковенант в скалах, сэр. Мы не можем двинуться!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_450_fitzgerald",
+  "tag": 3160,
+  "perm_name": "B40_450_Fitzgerald",
+  "seconds": 5.309,
+  "speaker_ru": "Морпех",
+  "ru": "Мастер Чиф, Ковенант занял позицию на скалах над нами, нас полностью прижали."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_450_aussie",
+  "tag": 3161,
+  "perm_name": "B40_450_Aussie",
+  "seconds": 3.669,
+  "speaker_ru": "Морпех",
+  "ru": "Ковенант окопался на скалах, Чиф. Мы в полном окружении."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_460_cortana",
+  "tag": 3162,
+  "perm_name": "B40_460_Cortana",
+  "seconds": 1.219,
+  "speaker_ru": "Кортана",
+  "ru": "Нам на гребень!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_470_cortana",
+  "tag": 3163,
+  "perm_name": "B40_470_Cortana",
+  "seconds": 7.901,
+  "speaker_ru": "Кортана",
+  "ru": "Морпехи, держите позиции. Пушки возьмём мы. Чиф, идём на гребень и зайдём под эти орудия."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_480_bisenti",
+  "tag": 3164,
+  "perm_name": "B40_480_Bisenti",
+  "seconds": 4.577,
+  "speaker_ru": "Морпех",
+  "ru": "Не тороплюсь геройски лезть на эти пушки, Кортана. Держу позицию."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_480_mendoza",
+  "tag": 3165,
+  "perm_name": "B40_480_Mendoza",
+  "seconds": 4.447,
+  "speaker_ru": "Морпех",
+  "ru": "Держим позицию! Всем смотреть в оба и прикрывать Мастера Чифа!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_480_fitzgerald",
+  "tag": 3166,
+  "perm_name": "B40_480_Fitzgerald",
+  "seconds": 2.47,
+  "speaker_ru": "Морпех",
+  "ru": "Принято, прикроем Мастера Чифа."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_480_aussie",
+  "tag": 3167,
+  "perm_name": "B40_480_Aussie",
+  "seconds": 1.678,
+  "speaker_ru": "Морпех",
+  "ru": "Так точно, держим позицию."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_410_bisenti",
+  "tag": 3168,
+  "perm_name": "B40_410_Bisenti",
+  "seconds": 5.924,
+  "speaker_ru": "Морпех",
+  "ru": "Тсс! Кто-нибудь слышит? Ох! Десант Ковенанта на подходе! В укрытие!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_410_mendoza",
+  "tag": 3169,
+  "perm_name": "B40_410_Mendoza",
+  "seconds": 7.187,
+  "speaker_ru": "Морпех",
+  "ru": "Тихо. Кто-нибудь слышит? Корабль! В укрытие! На подходе!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_410_fitzgerald",
+  "tag": 3170,
+  "perm_name": "B40_410_Fitzgerald",
+  "seconds": 6.272,
+  "speaker_ru": "Морпех",
+  "ru": "Тихо. Кто-нибудь слышит? Десант! Ковенантский десантный корабль на подходе!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_410_aussie",
+  "tag": 3171,
+  "perm_name": "B40_410_Aussie",
+  "seconds": 4.029,
+  "speaker_ru": "Морпех",
+  "ru": "Ну и дела! Смотреть в оба, парни! Вражеский десант! Вперёд!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_500_aussie",
+  "tag": 3172,
+  "perm_name": "B40_500_Aussie",
+  "seconds": 2.456,
+  "speaker_ru": "Морпех",
+  "ru": "Ковенант высаживается сзади! Мы в ловушке!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_510_cortana",
+  "tag": 3173,
+  "perm_name": "B40_510_Cortana",
+  "seconds": 10.104,
+  "speaker_ru": "Кортана",
+  "ru": "Кортана — «Зулу». Я отправила сигнал бедствия с вашими координатами. Держите позицию и ждите эвакуацию. Мы с Чифом идём дальше."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_520_bisenti",
+  "tag": 3174,
+  "perm_name": "B40_520_Bisenti",
+  "seconds": 3.3,
+  "speaker_ru": "Морпех",
+  "ru": "Принято, ребята, борт эвакуации уже летит!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_520_mendoza",
+  "tag": 3175,
+  "perm_name": "B40_520_Mendoza",
+  "seconds": 1.942,
+  "speaker_ru": "Морпех",
+  "ru": "Принято, удачи!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_520_fitzgerald",
+  "tag": 3176,
+  "perm_name": "B40_520_Fitzgerald",
+  "seconds": 3.271,
+  "speaker_ru": "Морпех",
+  "ru": "Задайте им жару, сэр. Огневая группа «Зулу», конец связи."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_520_aussie",
+  "tag": 3177,
+  "perm_name": "B40_520_Aussie",
+  "seconds": 2.383,
+  "speaker_ru": "Морпех",
+  "ru": "Так точно. «Зулу», конец связи."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_530_cortana",
+  "tag": 3178,
+  "perm_name": "B40_530_Cortana",
+  "seconds": 3.564,
+  "speaker_ru": "Кортана",
+  "ru": "Сопротивление растёт. Значит, центр управления близко."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_540_cortana",
+  "tag": 3179,
+  "perm_name": "B40_540_Cortana",
+  "seconds": 5.892,
+  "speaker_ru": "Кортана",
+  "ru": "Анализирую. Это и есть центр управления. Тонко, ничего не скажешь."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_570_cortana",
+  "tag": 3180,
+  "perm_name": "B40_570_Cortana",
+  "seconds": 5.82,
+  "speaker_ru": "Кортана",
+  "ru": "Вход в центр управления на вершине пирамиды. Доставь меня туда, и я проведу нас внутрь."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_550_cortana",
+  "tag": 3181,
+  "perm_name": "B40_550_Cortana",
+  "seconds": 5.66,
+  "speaker_ru": "Кортана",
+  "ru": "Смотри, Банши Ковенанта. На них долетим прямо до центра управления. Никому их не отдавай."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_560_cortana",
+  "tag": 3182,
+  "perm_name": "B40_560_Cortana",
+  "seconds": 4.142,
+  "speaker_ru": "Кортана",
+  "ru": "Внимание: Ковенант захватил Банши. Ищем другой путь вниз."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_590_cortana",
+  "tag": 3183,
+  "perm_name": "B40_590_Cortana",
+  "seconds": 7.056,
+  "speaker_ru": "Кортана",
+  "ru": "Сканирую. Силы Ковенанта поблизости уничтожены. Идём к центру управления Ореола."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_600_cortana",
+  "tag": 3184,
+  "perm_name": "B40_600_Cortana",
+  "seconds": 4.203,
+  "speaker_ru": "Кортана",
+  "ru": "Вход в центр управления на вершине пирамиды, поднимаемся."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_580_cortana",
+  "tag": 3185,
+  "perm_name": "B40_580_Cortana",
+  "seconds": 3.448,
+  "speaker_ru": "Кортана",
+  "ru": "Возьмём один из тех Призраков. Нам нужна огневая мощь."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_170_cortana",
+  "tag": 3186,
+  "perm_name": "B40_170_Cortana",
+  "seconds": 3.094,
+  "speaker_ru": "Кортана",
+  "ru": "Я думала, Ковенант уничтожил всех морпехов здесь."
+ }
+]
