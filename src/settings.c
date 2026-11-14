@@ -49,8 +49,9 @@
                       * v20: OBJECT SHADOWS value 4 = 16 CAST (the Fidelity / Xtreme presets'; a v19 Fidelity or Xtreme save stored 3, bytes unchanged). v19: byte 319 ARMOUR DETAIL (the Chief's detail map, on / off). v18: bytes 313-314 the VMU screens, a nibble per VMU (port A first). v17: Performance WALL / VEHICLE REFLECTIONS are OFF, Balanced walls BASIC again (bytes unchanged). v16: Balanced walls were MEDIUM. v15: OBJECT DETAIL 3 = XTREME, the Xtreme preset's (bytes unchanged). v14: byte 318 the OBJECT DISTANCE index.
                       * v13: Balanced detail maps and bump maps are 6 wu (bytes unchanged) */
 /* bindings: from byte 16, every scheme, every action, both slots, 16 bit ids, then two chord modifiers per scheme */
-#define BINDINGS_END (16 + CONTROLS_SCHEMES * ACT_SAVED * CONTROLS_SLOTS * 2 + CONTROLS_SCHEMES * 2 * 2)   /* ACT_SAVED: the table's actions since v2; #276 FLASHLIGHT sits at SETTINGS_SIZE_FLASH_KEYS */
-_Static_assert(SETTINGS_SIZE_FLASH_KEYS + CONTROLS_SCHEMES * CONTROLS_SLOTS * 2 == SETTINGS_SIZE_GRADE && SETTINGS_SIZE_GRADE + 2 == SETTINGS_SIZE_FX && SETTINGS_SIZE_FX + 1 == SETTINGS_SIZE_LANG && SETTINGS_SIZE_LANG + 1 == SETTINGS_SIZE_SUBS && SETTINGS_SIZE_SUBS + 1 == SETTINGS_SIZE && ACT_SAVED + 1 == ACT_COUNT, "#276 the flashlight bindings, then the two VIDEO BRIGHTNESS / CONTRAST bytes, fill the blob's tail");
+/* CLASSIC + MOUSE (SCHEME_CLASSIC_MOUSE, b8) has a FIXED layout: it is not in this table. The save is one VMU block (128 B header + 366 of 512), 18 B are free, a scheme needs 76. */
+#define BINDINGS_END (16 + CONTROLS_SCHEMES_LEGACY * ACT_SAVED * CONTROLS_SLOTS * 2 + CONTROLS_SCHEMES_LEGACY * 2 * 2)   /* ACT_SAVED: the table's actions since v2; #276 FLASHLIGHT sits at SETTINGS_SIZE_FLASH_KEYS */
+_Static_assert(SETTINGS_SIZE_FLASH_KEYS + CONTROLS_SCHEMES_LEGACY * CONTROLS_SLOTS * 2 == SETTINGS_SIZE_GRADE && SETTINGS_SIZE_GRADE + 2 == SETTINGS_SIZE_FX && SETTINGS_SIZE_FX + 1 == SETTINGS_SIZE_LANG && SETTINGS_SIZE_LANG + 1 == SETTINGS_SIZE_SUBS && SETTINGS_SIZE_SUBS + 1 == SETTINGS_SIZE && ACT_SAVED + 1 == ACT_COUNT, "#276 the flashlight bindings, then the two VIDEO BRIGHTNESS / CONTRAST bytes, fill the blob's tail");
 #define VIDEO_MORE_AT 304   /* v3 five options; v5 bump (F-BUMP-REMOVE 2026-11-05: byte 309 is read, clamped and written back; no menu row and no preset match, only the a10 monitors screen reads it (level.c bump_screen_far)); v6 reflection quality, selected target, and three target enables; v7 object lighting, shadows; v8 reflection distance;
                                * v9: bytes 6-8 the environment / vehicle / armour reflection levels (6-10 were quality, target, three toggles) */
 _Static_assert(BINDINGS_END <= VIDEO_MORE_AT, "bindings overlap the version 3 video options");
@@ -310,18 +311,18 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[15] = (uint8_t)m->video.anti_aliasing;   /* old saves hold 0 here = OFF */
     /* bindings from byte 16: every scheme, every action, both slots, 16 bit input ids; then the two chord modifiers */
     uint8_t *p = out + 16;
-    for (int s = 0; s < CONTROLS_SCHEMES; s++)
+    for (int s = 0; s < CONTROLS_SCHEMES_LEGACY; s++)
         for (int a = 0; a < ACT_SAVED; a++)
             for (int k = 0; k < CONTROLS_SLOTS; k++) {
                 uint16_t v = m->controls.maps[s].slot[a][k].input;
                 *p++ = (uint8_t)v; *p++ = (uint8_t)(v >> 8);
             }
-    for (int s = 0; s < CONTROLS_SCHEMES; s++)   /* #276 FLASHLIGHT, in the tail */
+    for (int s = 0; s < CONTROLS_SCHEMES_LEGACY; s++)   /* #276 FLASHLIGHT, in the tail */
         for (int k = 0; k < CONTROLS_SLOTS; k++) {
             uint16_t v = m->controls.maps[s].slot[ACT_FLASHLIGHT][k].input;
             out[SETTINGS_SIZE_FLASH_KEYS + (s * CONTROLS_SLOTS + k) * 2] = (uint8_t)v; out[SETTINGS_SIZE_FLASH_KEYS + (s * CONTROLS_SLOTS + k) * 2 + 1] = (uint8_t)(v >> 8);
         }
-    for (int s = 0; s < CONTROLS_SCHEMES; s++)
+    for (int s = 0; s < CONTROLS_SCHEMES_LEGACY; s++)
         for (int i = 0; i < 2; i++) {
             uint16_t v = m->controls.maps[s].slot[i ? ACT_SWITCH_GRENADE : ACT_GRENADE][0].modifier;
             *p++ = (uint8_t)v; *p++ = (uint8_t)(v >> 8);
@@ -512,20 +513,20 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         m->video.hud_margin = data[14];
         m->video.anti_aliasing = data[15];   /* zero padding before it existed: OFF */
         const uint8_t *p = data + 16;
-        for (int s = 0; s < CONTROLS_SCHEMES; s++)
+        for (int s = 0; s < CONTROLS_SCHEMES_LEGACY; s++)
             for (int a = 0; a < ACT_SAVED; a++)
                 for (int k = 0; k < CONTROLS_SLOTS; k++) {
                     m->controls.maps[s].slot[a][k].input = (uint16_t)(p[0] | p[1] << 8);
                     m->controls.maps[s].slot[a][k].modifier = 0;
                     p += 2;
                 }
-        for (int s = 0; s < CONTROLS_SCHEMES; s++)
+        for (int s = 0; s < CONTROLS_SCHEMES_LEGACY; s++)
             for (int i = 0; i < 2; i++) {
                 m->controls.maps[s].slot[i ? ACT_SWITCH_GRENADE : ACT_GRENADE][0].modifier = (uint16_t)(p[0] | p[1] << 8);
                 p += 2;
             }
         /* #276 FLASHLIGHT: the tail, else (a save from before it) the default: the scheme's own reload button held, KEYBOARD + MOUSE Q. Before the migrations below, which compare whole maps. */
-        for (int s = 0; s < CONTROLS_SCHEMES; s++)
+        for (int s = 0; s < CONTROLS_SCHEMES_LEGACY; s++)
             for (int k = 0; k < CONTROLS_SLOTS; k++) {
                 controls_binding_t *b = &m->controls.maps[s].slot[ACT_FLASHLIGHT][k];
                 const uint8_t *q = data + SETTINGS_SIZE_FLASH_KEYS + (s * CONTROLS_SLOTS + k) * 2;
@@ -547,7 +548,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             if (!memcmp(&old, &m->controls.maps[sc], sizeof(old))) controls_scheme_defaults(&m->controls.maps[sc], sc);
         }
     }
-    for (int sc = 0; sc < CONTROLS_SCHEMES; sc++) {   /* #292: a pad map whose flashlight is still #276's (its reload button, slot 2 empty) takes the scheme's new one; by content, no version step */
+    for (int sc = 0; sc < CONTROLS_SCHEMES_LEGACY; sc++) {   /* #292: a pad map whose flashlight is still #276's (its reload button, slot 2 empty) takes the scheme's new one; by content, no version step */
         controls_map_t *c = &m->controls.maps[sc];
         if (sc == SCHEME_KEY_MOUSE || !c->slot[ACT_RELOAD][0].input || c->slot[ACT_FLASHLIGHT][1].input || c->slot[ACT_FLASHLIGHT][0].input != c->slot[ACT_RELOAD][0].input) continue;
         controls_map_t d;

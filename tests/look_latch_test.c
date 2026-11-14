@@ -17,7 +17,7 @@ static void press(controls_input_t *in, int scheme, int dir, int on) {
     if (scheme == SCHEME_CLASSIC) { if (on) in->pad |= 1u << classic[dir]; else in->pad &= ~(1u << classic[dir]); return; }
     if (scheme == SCHEME_FACE_MOVE) { if (dir == UP) in->ly = -v; if (dir == DOWN) in->ly = v; if (dir == LEFT) in->lx = -v; if (dir == RIGHT) in->lx = v; return; }
     if (scheme == SCHEME_DUAL_STICK) { if (dir == UP) in->ry = -v; if (dir == DOWN) in->ry = v; if (dir == LEFT) in->rx = -v; if (dir == RIGHT) in->rx = v; return; }
-    {   /* KEYBOARD + MOUSE: the mouse */
+    {   /* KEYBOARD + MOUSE and CLASSIC + MOUSE: the mouse */
         const float d = on ? 40.0f : 0.0f;
         if (dir == UP) in->mouse_dy = -d;
         if (dir == DOWN) in->mouse_dy = d;
@@ -38,18 +38,18 @@ static unsigned run(int scheme, int input_off, int pad_has_second_stick, unsigne
     for (int dir = 0; dir < 4; dir++) {
         memset(&in, 0, sizeof(in));
         in.have_pad = 1;
-        in.have_mouse = scheme == SCHEME_KEY_MOUSE;
+        in.have_mouse = scheme == SCHEME_KEY_MOUSE || scheme == SCHEME_CLASSIC_MOUSE;
         for (int f = 0; f < 30; f++) {   /* half a second at 60 Hz */
             memset(&in, 0, sizeof(in));
             in.have_pad = 1;
-            in.have_mouse = scheme == SCHEME_KEY_MOUSE;
+            in.have_mouse = scheme == SCHEME_KEY_MOUSE || scheme == SCHEME_CLASSIC_MOUSE;
             if (pad_has_second_stick || scheme != SCHEME_DUAL_STICK) press(&in, scheme, dir, 1);
-            controls_eval(&map, scheme == SCHEME_KEY_MOUSE ? controls_key_mouse_pad_map() : controls_keyboard_mouse_extra_map(), &in, &st, 1.0f / 60.0f, &out);
+            controls_eval(&map, controls_overlay_map(scheme, &in), &in, &st, 1.0f / 60.0f, &out);
             const controls_out_t raw = out;
             if (input_off) controls_input_off(&out);
             latched |= controls_look_latch(&raw, .2f);
             /* the camera turns when the look value (or the mouse) reads on the frame level.c applies it from */
-            if (out.value[ACT_LOOK_UP + dir] > .2f || (scheme == SCHEME_KEY_MOUSE && (out.mouse_look[0] != 0 || out.mouse_look[1] != 0))) *turned |= 1u << dir;
+            if (out.value[ACT_LOOK_UP + dir] > .2f || ((scheme == SCHEME_KEY_MOUSE || scheme == SCHEME_CLASSIC_MOUSE) && (out.mouse_look[0] != 0 || out.mouse_look[1] != 0))) *turned |= 1u << dir;
         }
     }
     return latched;

@@ -218,6 +218,22 @@ int main(void) {
         assert(settings_unpack(&n, blob, sizeof(blob)) == 0);
         assert(n.controls.maps[sc].slot[ACT_JUMP][0].input == (sc == SCHEME_CLASSIC ? IN_PAD + PAD_A : IN_PAD + PAD_DDOWN) && n.controls.maps[sc].slot[ACT_RELOAD][0].input == IN_PAD + PAD_L);
     }
+    {   /* #347 CLASSIC + MOUSE: the scheme byte (4) is kept; its layout is FIXED, the save has no room for a map (one VMU block: 128 + SETTINGS_SIZE of 512, 18 B free, a scheme needs 76),
+         * so the blob is the size it was and the four saved tables are byte for byte where they were */
+        menu_t o, n;
+        menu_init(&o);
+        o.controls.scheme = SCHEME_CLASSIC_MOUSE;
+        controls_bind(&o.controls.maps[SCHEME_CLASSIC_MOUSE], ACT_FIRE, 0, IN_PAD + PAD_A);   /* not saved: the next boot has the default */
+        settings_pack(&o, blob);
+        assert(blob[8] == SCHEME_CLASSIC_MOUSE && SETTINGS_SIZE == 366 && 128 + SETTINGS_SIZE <= 512);
+        menu_init(&n);
+        assert(settings_unpack(&n, blob, sizeof(blob)) == 0);
+        assert(n.controls.scheme == SCHEME_CLASSIC_MOUSE);
+        controls_map_t d;
+        controls_scheme_defaults(&d, SCHEME_CLASSIC_MOUSE);
+        assert(!memcmp(&n.controls.maps[SCHEME_CLASSIC_MOUSE], &d, sizeof(d)));
+        assert(16 + SCHEME_CLASSIC_MOUSE * ACT_SAVED * CONTROLS_SLOTS * 2 + SCHEME_CLASSIC_MOUSE * 2 * 2 == 304);   /* bytes 16..303 hold the four saved schemes exactly: the table did not move */
+    }
     /* damaged binding ids are dropped, an out of range scheme is clamped */
     settings_pack(&a, blob);
     blob[8] = 77; blob[16] = 0xff; blob[17] = 0xff;

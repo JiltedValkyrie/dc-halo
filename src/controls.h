@@ -8,6 +8,8 @@
  *   DUAL STICK   left stick moves and strafes, second stick looks; D-pad left grenade, right grenade type, down toggle crouch
  *                (up unused); A jump, B melee, X reload/action, Y swap weapon (no Y-hold crouch)
  *   KEY + MOUSE  OpenCE's own defaults (port/linux/README.md "Controls"): W A S D, mouse aim, left mouse fire, ...
+ *   CLASSIC + MOUSE  the pad is the left hand (stick moves, LT jumps, D-pad crouch / reload / grenade type / light, START pauses), the mouse the right (look, left click fire, right click
+ *                grenade, side button melee, wheel click zoom, wheel switches weapon: the OpenCE mouse buttons). No mouse plugged in: it plays as CLASSIC.
  * Every action takes two bindings that the REMAP page changes. A binding may need a modifier held (the default grenade is L
  * with the melee button held, as before the remap existed). OpenCE: player_control.c (look, zoom), input_abstraction.c. */
 #ifndef HALO_CONTROLS_H
@@ -25,7 +27,8 @@ enum {
     ACT_COUNT
 };
 #define ACT_SAVED ACT_FLASHLIGHT   /* the actions the HALOCFG binding table holds from byte 16 (settings.c); the flashlight's bindings sit in the save's tail */
-enum { SCHEME_CLASSIC, SCHEME_FACE_MOVE, SCHEME_DUAL_STICK, SCHEME_KEY_MOUSE, CONTROLS_SCHEMES };
+enum { SCHEME_CLASSIC, SCHEME_FACE_MOVE, SCHEME_DUAL_STICK, SCHEME_KEY_MOUSE, SCHEME_CLASSIC_MOUSE, CONTROLS_SCHEMES };
+#define CONTROLS_SCHEMES_LEGACY SCHEME_CLASSIC_MOUSE   /* the schemes the HALOCFG binding table holds from byte 16 (settings.c); CLASSIC + MOUSE (#347 b8) sits in the save's tail */
 #define CONTROLS_SLOTS 2
 #define CONTROLS_TAP_TIME 0.3f   /* shared crouch/swap button: tap crouch, hold swap; melee tap on release; #276 reload / flashlight: hold toggles the light */
 
@@ -107,7 +110,11 @@ unsigned controls_look_latch(const controls_out_t *out, float threshold);
  * D-pad looks): the DUAL STICK map's own D-pad is the grenade / grenade type / crouch, so the D-pad cannot simply be added to it. The player's maps, REMAP and BUTTON GUIDE are unchanged;
  * this is the map the frame evaluates (and the HUD prompts name). */
 int controls_dual_fallback(int scheme, const controls_input_t *in);
+/* The scheme the frame plays: DUAL STICK on a pad with one stick, and CLASSIC + MOUSE with no mouse plugged in, play as CLASSIC (a saved choice is never changed). */
+int controls_scheme_effective(int scheme, const controls_input_t *in);
 const controls_map_t *controls_effective_map(const controls_map_t *maps, int scheme, const controls_input_t *in);
+/* The map evaluated beside the player's: KEY + MOUSE the classic pad, CLASSIC + MOUSE (a mouse in) the keyboard's rows alone (its own mouse rows are the scheme's), else the keyboard and mouse defaults. */
+const controls_map_t *controls_overlay_map(int scheme, const controls_input_t *in);
 /* The second stick's rest value and whether it is a stick at all (controls_dc.c keeps one of these). The state starts again, rest and "seen to move" forgotten, when another pad answers, when its capability
  * bits change, or when no pad answered in between (KOS keeps the same device pointer for a slot across an unplug and replug, so the pointer alone cannot tell a new pad). */
 typedef struct { const void *id; unsigned caps; int valid, rest_set, seen; int8_t rest_rx, rest_ry; } controls_stick2_t;
@@ -144,6 +151,11 @@ static inline void controls_rod_filter(controls_input_t *in) {
     in->rx = in->ry = in->rx_rest = in->ry_rest = 0;
     in->second_stick = 0;
 }
+/* #347: the mouse's wheel is OpenCE's one switch per scroll (xinput_sdl.c:853-868 wheel_update: a scroll presses once, the next only after the wheel was still for WHEEL_SCROLL_GAP_MS).
+ * raw: notches (positive up) summed since the last call; returns the notches the frame acts on (+-1 at the start of a scroll, else 0). dt in seconds. */
+#define CONTROLS_WHEEL_GAP 0.2f
+typedef struct { float still; int scrolling; } controls_wheel_t;
+int controls_wheel_step(controls_wheel_t *w, int raw, float dt);
 /* Value of one input this frame: 0..1 (stick directions after the dead zone), pixels for mouse motion, notches for the wheel. */
 float controls_input_value(const controls_input_t *in, unsigned input);
 /* A pad input that is a digital button (not a stick or the mouse's motion). */

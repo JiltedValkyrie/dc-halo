@@ -2,12 +2,58 @@
 #include <sh4zam/shz_sh4zam.h>
 #include <dc/maple/keyboard.h>
 #include <dc/maple/mouse.h>
+#include <dc/vblank.h>
 #include <stdlib.h>
 #include <string.h>
 #include "controls_dc.h"
 #include "menu.h"
 
 static void set_key(controls_input_t *in, unsigned usage) { in->keys[usage >> 3] |= (uint8_t)(1u << (usage & 7)); }
+
+/* #347: KOS overwrites the mouse's dx / dy / dz at every Maple reply (mouse.c:57-62, one poll a VBL, maple_irq.c:228-245), so a frame at 30 fps that reads the status once sees every second
+ * movement and wheel notch lost. A VBL handler (vblank.h) adds them up; controls_dc_poll takes the sums once per VBL (two polls in one frame, the gallery's, see the same movement). A reply
+ * that was late is read twice (a stale dx counted again): the wheel's one switch per scroll (controls_wheel_step) and a movement of 1 pixel make it harmless. */
+static struct { int dx, dy, dz; uint8_t buttons; uint32_t seq; } mouse_acc;   /* written by the handler (IRQ), read with interrupts off */
+static struct { float dx, dy; int wheel; uint8_t buttons; uint32_t seen; controls_wheel_t step; } mouse_taken;
+static int mouse_hooked;
+
+static void mouse_vbl(uint32_t code, void *data) {
+    (void)code; (void)data;
+    maple_device_t *md = maple_enum_type(0, MAPLE_FUNC_MOUSE);
+    const mouse_state_t *ms = md ? (const mouse_state_t *)maple_dev_status(md) : NULL;
+    if (ms) {
+        mouse_acc.dx += ms->dx; mouse_acc.dy += ms->dy; mouse_acc.dz += ms->dz;
+        mouse_acc.buttons |= (uint8_t)ms->buttons;
+    } else
+        mouse_acc.dx = mouse_acc.dy = mouse_acc.dz = mouse_acc.buttons = 0;   /* unplugged: no stale movement when it comes back */
+    mouse_acc.seq++;
+}
+
+/* What the mouse did since the last VBL taken: the movement and wheel are summed, a button is down if it was at any VBL of the interval. */
+static void mouse_take(controls_input_t *in, float dt) {
+    if (!mouse_hooked) { mouse_hooked = 1; vblank_handler_add(mouse_vbl, NULL); }
+    const irq_mask_t old = irq_disable();
+    if (mouse_acc.seq != mouse_taken.seen) {
+        const int dx = mouse_acc.dx, dy = mouse_acc.dy, dz = mouse_acc.dz;
+        const uint8_t buttons = mouse_acc.buttons;
+        mouse_taken.seen = mouse_acc.seq;
+        mouse_acc.dx = mouse_acc.dy = mouse_acc.dz = 0;
+        mouse_acc.buttons = 0;
+        irq_restore(old);
+        mouse_taken.dx = (float)dx; mouse_taken.dy = (float)dy;
+        mouse_taken.wheel = controls_wheel_step(&mouse_taken.step, -dz, dt);   /* the Maple mouse reports a scroll toward the user as positive */
+        mouse_taken.buttons = 0;
+        if (buttons & MOUSE_LEFTBUTTON) mouse_taken.buttons |= 1u << MOUSE_BTN_LEFT;
+        if (buttons & MOUSE_MIDDLEBUTTON) mouse_taken.buttons |= 1u << MOUSE_BTN_MIDDLE;
+        if (buttons & MOUSE_RIGHTBUTTON) mouse_taken.buttons |= 1u << MOUSE_BTN_RIGHT;
+        if (buttons & MOUSE_SIDEBUTTON) mouse_taken.buttons |= 1u << MOUSE_BTN_SIDE;
+    } else
+        irq_restore(old);
+    in->mouse_buttons = mouse_taken.buttons;
+    in->mouse_dx = mouse_taken.dx;
+    in->mouse_dy = mouse_taken.dy;
+    in->wheel = mouse_taken.wheel;
+}
 
 void controls_dc_poll(controls_input_t *in, float dt) {
     memset(in, 0, sizeof(*in));
@@ -64,15 +110,7 @@ void controls_dc_poll(controls_input_t *in, float dt) {
     mouse_state_t *ms = md ? (mouse_state_t *)maple_dev_status(md) : NULL;
     if (ms) {
         in->have_mouse = 1;
-        if (ms->buttons & MOUSE_LEFTBUTTON) in->mouse_buttons |= 1u << MOUSE_BTN_LEFT;
-        if (ms->buttons & MOUSE_MIDDLEBUTTON) in->mouse_buttons |= 1u << MOUSE_BTN_MIDDLE;
-        if (ms->buttons & MOUSE_RIGHTBUTTON) in->mouse_buttons |= 1u << MOUSE_BTN_RIGHT;
-        if (ms->buttons & MOUSE_SIDEBUTTON) in->mouse_buttons |= 1u << MOUSE_BTN_SIDE;
-        float scale = dt * 60.0f;
-        scale = shz_clampf(scale, 1.0f, 6.0f);
-        in->mouse_dx = (float)ms->dx * scale;
-        in->mouse_dy = (float)ms->dy * scale;
-        in->wheel = -ms->dz;   /* the Maple mouse reports a scroll toward the user as positive */
+        mouse_take(in, dt);
     }
 }
 

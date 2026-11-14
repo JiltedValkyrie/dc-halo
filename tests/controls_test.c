@@ -483,11 +483,11 @@ static void test_hint_text(void) {
 /* #276 / #292: FLASHLIGHT on a pad: CLASSIC and SOUTHPAW hold the MELEE button (a tap still melees, the reload is a plain press), DUAL STICK presses the free D-pad up, KEYBOARD Q. A light
  * remapped onto the reload button still holds there; a remap onto a button of its own presses at once. */
 static void test_flashlight(void) {
-    const unsigned melee_of[CONTROLS_SCHEMES] = { IN_PAD + PAD_B, IN_PAD + PAD_DRIGHT, IN_PAD + PAD_B, 0 };
+    const unsigned melee_of[CONTROLS_SCHEMES] = { IN_PAD + PAD_B, IN_PAD + PAD_DRIGHT, IN_PAD + PAD_B, 0, IN_MOUSE + MOUSE_BTN_SIDE };
     for (int s = 0; s < CONTROLS_SCHEMES; s++) {
         controls_map_t m;
         controls_scheme_defaults(&m, s);
-        const unsigned light = s == SCHEME_KEY_MOUSE ? IN_KEY + 0x14u : s == SCHEME_DUAL_STICK ? IN_PAD + PAD_DUP : melee_of[s];
+        const unsigned light = s == SCHEME_KEY_MOUSE ? IN_KEY + 0x14u : s == SCHEME_DUAL_STICK || s == SCHEME_CLASSIC_MOUSE ? IN_PAD + PAD_DUP : melee_of[s];
         assert(m.slot[ACT_FLASHLIGHT][0].input == light && !m.slot[ACT_FLASHLIGHT][1].input);
         assert(!controls_actions_share_input(&m, ACT_RELOAD, ACT_FLASHLIGHT));                      /* #292: the reload is its own button again */
         assert(controls_actions_share_input(&m, ACT_MELEE, ACT_FLASHLIGHT) == (s == SCHEME_CLASSIC || s == SCHEME_FACE_MOVE));
@@ -556,7 +556,97 @@ static void test_binding_lang(void) {
     tr_on = 0;
 }
 
+/* #347 CLASSIC + MOUSE (b8, her order 2026-11-14): the pad is the left hand, the mouse the right (OpenCE port/linux/README.md "Controls" for the mouse buttons). */
+static void test_classic_mouse(void) {
+    controls_map_t m;
+    controls_scheme_defaults(&m, SCHEME_CLASSIC_MOUSE);
+    assert(!strcmp(controls_scheme_name(SCHEME_CLASSIC_MOUSE), "CLASSIC + MOUSE") && CONTROLS_SCHEMES == 5 && SCHEME_CLASSIC_MOUSE == 4);
+    const struct { int act; unsigned in; } want[] = {
+        { ACT_FORWARD, IN_PAD + PAD_LS_UP }, { ACT_BACK, IN_PAD + PAD_LS_DOWN }, { ACT_STRAFE_LEFT, IN_PAD + PAD_LS_LEFT }, { ACT_STRAFE_RIGHT, IN_PAD + PAD_LS_RIGHT },
+        { ACT_LOOK_UP, IN_MOUSE + MOUSE_MOVE_UP }, { ACT_LOOK_DOWN, IN_MOUSE + MOUSE_MOVE_DOWN }, { ACT_LOOK_LEFT, IN_MOUSE + MOUSE_MOVE_LEFT }, { ACT_LOOK_RIGHT, IN_MOUSE + MOUSE_MOVE_RIGHT },
+        { ACT_JUMP, IN_PAD + PAD_L }, { ACT_CROUCH, IN_PAD + PAD_DDOWN }, { ACT_RELOAD, IN_PAD + PAD_DLEFT }, { ACT_SWITCH_GRENADE, IN_PAD + PAD_DRIGHT }, { ACT_FLASHLIGHT, IN_PAD + PAD_DUP },
+        { ACT_FIRE, IN_MOUSE + MOUSE_BTN_LEFT }, { ACT_GRENADE, IN_MOUSE + MOUSE_BTN_RIGHT }, { ACT_MELEE, IN_MOUSE + MOUSE_BTN_SIDE }, { ACT_ZOOM, IN_MOUSE + MOUSE_BTN_MIDDLE },
+        { ACT_SWITCH_WEAPON, IN_MOUSE + MOUSE_WHEEL_ANY },
+    };
+    for (unsigned i = 0; i < sizeof(want) / sizeof(want[0]); i++)
+        assert(m.slot[want[i].act][0].input == want[i].in && !m.slot[want[i].act][0].modifier && !m.slot[want[i].act][1].input);
+    for (int a = 0; a < ACT_COUNT; a++) {   /* every action has an input, none is bound twice, and none is a key (a keyboard plays through the overlay) */
+        assert(m.slot[a][0].input);
+        assert(m.slot[a][0].input < IN_KEY || m.slot[a][0].input >= IN_MOUSE);
+        for (int b = a + 1; b < ACT_COUNT; b++) assert(m.slot[a][0].input != m.slot[b][0].input);
+    }
+    assert(!controls_actions_share_input(&m, ACT_RELOAD, ACT_FLASHLIGHT) && !controls_actions_share_input(&m, ACT_MELEE, ACT_FLASHLIGHT) && controls_light_partner(&m) == -1);   /* the light has its own D-pad button: a plain press */
+    assert(!controls_actions_share_input(&m, ACT_CROUCH, ACT_SWITCH_WEAPON));   /* a toggle crouch, the wheel swaps */
+    /* a mouse plugged in: it plays, and the keyboard rows of the overlay stay; the overlay holds no mouse row of its own */
+    controls_input_t cin;
+    memset(&cin, 0, sizeof(cin));
+    cin.have_pad = 1; cin.have_mouse = 1;
+    assert(controls_scheme_effective(SCHEME_CLASSIC_MOUSE, &cin) == SCHEME_CLASSIC_MOUSE);
+    const controls_map_t *ov = controls_overlay_map(SCHEME_CLASSIC_MOUSE, &cin);
+    for (int a = 0; a < ACT_COUNT; a++)
+        for (int k = 0; k < CONTROLS_SLOTS; k++) assert(ov->slot[a][k].input < IN_MOUSE || ov->slot[a][k].input >= IN_MOUSE + MOUSE_INPUTS);
+    assert(ov->slot[ACT_FORWARD][0].input == IN_KEY + 0x1a && ov != controls_keyboard_mouse_extra_map());
+    /* no mouse: nobody could look, so it plays as CLASSIC (the saved choice is the caller's, untouched), with the full overlay */
+    cin.have_mouse = 0;
+    controls_map_t maps[CONTROLS_SCHEMES];
+    for (int s = 0; s < CONTROLS_SCHEMES; s++) controls_scheme_defaults(&maps[s], s);
+    assert(controls_scheme_effective(SCHEME_CLASSIC_MOUSE, &cin) == SCHEME_CLASSIC && controls_effective_map(maps, SCHEME_CLASSIC_MOUSE, &cin) == &maps[SCHEME_CLASSIC]);
+    assert(controls_overlay_map(SCHEME_CLASSIC_MOUSE, &cin) == controls_keyboard_mouse_extra_map());
+    assert(controls_scheme_effective(SCHEME_CLASSIC, &cin) == SCHEME_CLASSIC && controls_scheme_effective(SCHEME_KEY_MOUSE, &cin) == SCHEME_KEY_MOUSE);
+    /* play: stick moves, LT jumps, the D-pad does not look, the mouse looks and fires */
+    begin(SCHEME_CLASSIC_MOUSE);
+    in.have_mouse = 1;
+    in.ly = -128; in.lx = 127; button(IN_PAD + PAD_DUP, 1); button(IN_PAD + PAD_DLEFT, 1);
+    frame(0.033f);
+    assert(out.value[ACT_FORWARD] > 0.99f && out.value[ACT_STRAFE_RIGHT] > 0.99f && out.value[ACT_LOOK_UP] == 0.0f && out.value[ACT_LOOK_LEFT] == 0.0f);   /* the D-pad does not look */
+    assert(PRESSED(ACT_FLASHLIGHT) && PRESSED(ACT_RELOAD));
+    button(IN_PAD + PAD_DUP, 0); button(IN_PAD + PAD_DLEFT, 0); in.ly = in.lx = 0; button(IN_PAD + PAD_L, 1);
+    frame(0.033f);
+    assert(PRESSED(ACT_JUMP) && !HELD(ACT_GRENADE) && !HELD(ACT_FIRE));
+    button(IN_PAD + PAD_L, 0); button(IN_PAD + PAD_A, 1); button(IN_PAD + PAD_B, 1); button(IN_PAD + PAD_X, 1); button(IN_PAD + PAD_Y, 1); button(IN_PAD + PAD_R, 1);
+    frame(0.033f);
+    assert(!out.held);   /* the right hand's pad buttons do nothing */
+    button(IN_PAD + PAD_A, 0); button(IN_PAD + PAD_B, 0); button(IN_PAD + PAD_X, 0); button(IN_PAD + PAD_Y, 0); button(IN_PAD + PAD_R, 0);
+    in.mouse_dx = 12.0f; in.mouse_dy = -3.0f; in.mouse_buttons = 1u << MOUSE_BTN_LEFT;
+    frame(0.033f);
+    assert(HELD(ACT_FIRE) && out.mouse_look[0] == 12.0f && out.mouse_look[1] == -3.0f);
+    in.mouse_dx = in.mouse_dy = 0.0f; in.mouse_buttons = 1u << MOUSE_BTN_RIGHT;
+    frame(0.033f);
+    assert(HELD(ACT_GRENADE) && !HELD(ACT_FIRE));
+    in.mouse_buttons = 1u << MOUSE_BTN_SIDE;
+    frame(0.033f);
+    assert(PRESSED(ACT_MELEE));   /* a plain button, no chord modifier and nothing shares it: the melee acts at once */
+    in.mouse_buttons = 0;
+    frame(0.033f);
+    in.mouse_buttons = 1u << MOUSE_BTN_MIDDLE;
+    frame(0.033f);
+    assert(HELD(ACT_ZOOM));
+    in.mouse_buttons = 0; in.wheel = 1;
+    frame(0.033f);
+    assert(PRESSED(ACT_SWITCH_WEAPON));
+}
+
+/* #347: the wheel is OpenCE's one switch per scroll (xinput_sdl.c:853-868 wheel_update, WHEEL_SCROLL_GAP_MS 200). */
+static void test_wheel_step(void) {
+    controls_wheel_t w;
+    memset(&w, 0, sizeof(w));
+    assert(controls_wheel_step(&w, 0, 0.033f) == 0);
+    assert(controls_wheel_step(&w, 1, 0.033f) == 1);                                       /* a scroll starts: one switch */
+    for (int i = 0; i < 4; i++) assert(controls_wheel_step(&w, 1, 0.033f) == 0);           /* its later notches are swallowed */
+    for (int i = 0; i < 5; i++) assert(controls_wheel_step(&w, 0, 0.033f) == 0);           /* 165 ms still: not yet */
+    assert(controls_wheel_step(&w, 1, 0.033f) == 0);                                       /* a notch before the gap ends is the same scroll */
+    for (int i = 0; i < 5; i++) assert(controls_wheel_step(&w, 0, 0.033f) == 0);           /* 165 ms again: still the scroll */
+    for (int i = 0; i < 2; i++) controls_wheel_step(&w, 0, 0.033f);                        /* past 200 ms: it ended */
+    assert(!w.scrolling);
+    assert(controls_wheel_step(&w, -3, 0.033f) == -1);                                     /* the next scroll, the other way, notches summed: one switch */
+    for (int i = 0; i < 3; i++) assert(controls_wheel_step(&w, 0, 0.1f) == 0);
+    assert(!w.scrolling);
+    assert(controls_wheel_step(&w, 2, 1.0f / 60.0f) == 1);                                 /* 60 Hz menu polls: the same */
+}
+
 int main(void) {
+    test_classic_mouse();
+    test_wheel_step();
     test_binding_lang();
     test_flashlight();
     test_classic();

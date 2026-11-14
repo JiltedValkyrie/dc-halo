@@ -139,6 +139,26 @@ void controls_scheme_defaults(controls_map_t *m, int scheme) {
         set(m, ACT_SWITCH_GRENADE, KEY(0x1b), 0);                 /* X */
         set(m, ACT_FLASHLIGHT, KEY(0x14), 0);                     /* Q (#276: Halo PC's key) */
         break;
+    case SCHEME_CLASSIC_MOUSE:   /* the pad is the left hand, the mouse the right: the mouse rows are OpenCE's (README.md "Controls"), the D-pad is free for the actions (#347 b8, her order 2026-11-14) */
+        set(m, ACT_FORWARD, PAD(PAD_LS_UP), 0);
+        set(m, ACT_BACK, PAD(PAD_LS_DOWN), 0);
+        set(m, ACT_STRAFE_LEFT, PAD(PAD_LS_LEFT), 0);
+        set(m, ACT_STRAFE_RIGHT, PAD(PAD_LS_RIGHT), 0);
+        set(m, ACT_LOOK_UP, MOUSE(MOUSE_MOVE_UP), 0);
+        set(m, ACT_LOOK_DOWN, MOUSE(MOUSE_MOVE_DOWN), 0);
+        set(m, ACT_LOOK_LEFT, MOUSE(MOUSE_MOVE_LEFT), 0);
+        set(m, ACT_LOOK_RIGHT, MOUSE(MOUSE_MOVE_RIGHT), 0);
+        set(m, ACT_JUMP, PAD(PAD_L), 0);                       /* LT */
+        set(m, ACT_CROUCH, PAD(PAD_DDOWN), 0);                 /* a toggle in level.c: D-pad down is not shared with the weapon swap */
+        set(m, ACT_RELOAD, PAD(PAD_DLEFT), 0);                 /* reload / action */
+        set(m, ACT_SWITCH_GRENADE, PAD(PAD_DRIGHT), 0);
+        set(m, ACT_FLASHLIGHT, PAD(PAD_DUP), 0);               /* a plain press: the button is its own (#292) */
+        set(m, ACT_FIRE, MOUSE(MOUSE_BTN_LEFT), 0);
+        set(m, ACT_GRENADE, MOUSE(MOUSE_BTN_RIGHT), 0);
+        set(m, ACT_MELEE, MOUSE(MOUSE_BTN_SIDE), 0);
+        set(m, ACT_ZOOM, MOUSE(MOUSE_BTN_MIDDLE), 0);          /* the wheel's click */
+        set(m, ACT_SWITCH_WEAPON, MOUSE(MOUSE_WHEEL_ANY), 0);  /* a scroll either way: one switch (controls_wheel_step) */
+        break;
     default:   /* SCHEME_CLASSIC (STICK MOVES; user 2026-10-23: swap the D-pad and the face buttons): the stick walks, the D-pad looks, the face diamond is the action diamond
                 * (Y tap crouch / hold swap, A jump, X reload / use, B melee) */
         set(m, ACT_FORWARD, PAD(PAD_LS_UP), 0);
@@ -218,6 +238,26 @@ const controls_map_t *controls_keyboard_mouse_extra_map(void) {
     static int ready;
     if (!ready) { controls_scheme_defaults(&map, SCHEME_KEY_MOUSE); ijkl_look(&map); ready = 1; }
     return &map;
+}
+
+/* The overlay of CLASSIC + MOUSE: the keyboard's rows of the extra map alone (a keyboard beside the pad still plays); its mouse rows are the scheme's own, so a remap of them is not undone. */
+static const controls_map_t *keyboard_only_map(void) {
+    static controls_map_t map;
+    static int ready;
+    if (!ready) {
+        map = *controls_keyboard_mouse_extra_map();
+        for (int a = 0; a < ACT_COUNT; a++)
+            for (int k = 0; k < CONTROLS_SLOTS; k++)
+                if (map.slot[a][k].input >= IN_MOUSE && map.slot[a][k].input < IN_MOUSE + MOUSE_INPUTS) map.slot[a][k].input = map.slot[a][k].modifier = 0;
+        ready = 1;
+    }
+    return &map;
+}
+
+const controls_map_t *controls_overlay_map(int scheme, const controls_input_t *in) {
+    if (scheme == SCHEME_KEY_MOUSE) return controls_key_mouse_pad_map();
+    if (scheme == SCHEME_CLASSIC_MOUSE && in->have_mouse) return keyboard_only_map();
+    return controls_keyboard_mouse_extra_map();
 }
 
 /* ---- evaluation ---- */
@@ -372,7 +412,7 @@ static const char *const action_names[ACT_COUNT] = {
     "JUMP", "CROUCH", "FIRE", "THROW GRENADE", "MELEE", "RELOAD", "ZOOM", "SWITCH WEAPON", "SWITCH GRENADE", "FLASHLIGHT"
 };
 static const char *const scheme_names[CONTROLS_SCHEMES] = {
-    "CLASSIC (STICK MOVES)", "SOUTHPAW (STICK LOOKS)", "DUAL STICK", "KEYBOARD + MOUSE"
+    "CLASSIC (STICK MOVES)", "SOUTHPAW (STICK LOOKS)", "DUAL STICK", "KEYBOARD + MOUSE", "CLASSIC + MOUSE"
 };
 
 const char *controls_action_name(int a) { return a >= 0 && a < ACT_COUNT ? action_names[a] : "?"; }
@@ -494,8 +534,28 @@ int controls_input_icon(unsigned input) {
 
 int controls_dual_fallback(int scheme, const controls_input_t *in) { return scheme == SCHEME_DUAL_STICK && in->have_pad && !in->second_stick; }
 
+int controls_scheme_effective(int scheme, const controls_input_t *in) {
+    if (controls_dual_fallback(scheme, in)) return SCHEME_CLASSIC;
+    if (scheme == SCHEME_CLASSIC_MOUSE && !in->have_mouse) return SCHEME_CLASSIC;   /* no mouse: nobody could look; the saved choice stays */
+    return scheme;
+}
+
 const controls_map_t *controls_effective_map(const controls_map_t *maps, int scheme, const controls_input_t *in) {
-    return &maps[controls_dual_fallback(scheme, in) ? SCHEME_CLASSIC : scheme];
+    return &maps[controls_scheme_effective(scheme, in)];
+}
+
+/* #347, OpenCE xinput_sdl.c:853-868 + 1055-1090 wheel_update: a scroll switches once; the wheel must be still for CONTROLS_WHEEL_GAP before the next one counts. The notches of the scroll's
+ * later frames are swallowed. */
+int controls_wheel_step(controls_wheel_t *w, int raw, float dt) {
+    if (w->scrolling) {
+        if (raw) w->still = 0.0f;
+        else if ((w->still += dt) >= CONTROLS_WHEEL_GAP) w->scrolling = 0;
+        return 0;
+    }
+    if (!raw) return 0;
+    w->scrolling = 1;
+    w->still = 0.0f;
+    return raw > 0 ? 1 : -1;
 }
 
 void controls_input_off(controls_out_t *out) {

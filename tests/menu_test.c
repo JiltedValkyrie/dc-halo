@@ -129,8 +129,8 @@ int main(void) {
     /* The first start (user 2026-10-24): no MENU_FLAG_SCHEME_ASKED, so START asks which controls the player has; DUAL STICK says it needs a PantherDC or a USB4Maple adapter. */
     assert(!(m.unlocks & (int)MENU_FLAG_SCHEME_ASKED));
     assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_SCHEME_ASK && m.scheme_row == m.controls.scheme);
-    tap(&m, INPUT_UP); tap(&m, INPUT_UP); tap(&m, INPUT_UP); tap(&m, INPUT_UP);
-    assert(m.scheme_row == m.controls.scheme && m.page == PAGE_SCHEME_ASK);   /* four rows wrap */
+    tap(&m, INPUT_UP); tap(&m, INPUT_UP); tap(&m, INPUT_UP); tap(&m, INPUT_UP); tap(&m, INPUT_UP);
+    assert(m.scheme_row == m.controls.scheme && m.page == PAGE_SCHEME_ASK);   /* five rows wrap (CLASSIC + MOUSE is the fifth) */
     assert(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_TITLE && !(m.unlocks & (int)MENU_FLAG_SCHEME_ASKED));   /* B: back, asked again */
     tap(&m, INPUT_ACCEPT);
     m.scheme_row = SCHEME_DUAL_STICK;
@@ -1098,7 +1098,10 @@ int main(void) {
     tap(&m, INPUT_LEFT);
     assert(m.controls.scheme == SCHEME_CLASSIC);
     tap(&m, INPUT_LEFT);
-    assert(m.controls.scheme == SCHEME_KEY_MOUSE);   /* LEFT wraps */
+    assert(m.controls.scheme == SCHEME_CLASSIC_MOUSE);   /* LEFT wraps (CLASSIC + MOUSE is the fifth) */
+    m.controls_row = CROW_REMAP;   /* its layout is fixed: the save has no room for its map (settings.c), so REMAP stays shut */
+    assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_CONTROLS);
+    m.controls_row = CROW_SCHEME;
     tap(&m, INPUT_RIGHT);
     tap(&m, INPUT_RIGHT);
     tap(&m, INPUT_RIGHT);

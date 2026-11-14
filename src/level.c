@@ -40791,13 +40791,13 @@ resident_fallback:
         {   maple_device_t *kbd_dev=cin.have_keyboard ? maple_enum_type(0,MAPLE_FUNC_KEYBOARD) : NULL; ff_keyboard_port=kbd_dev ? kbd_dev->port : -1; }
         controls_out_t co;
         const controls_map_t *scheme_map=controls_effective_map(ctl->maps,ctl->scheme,&cin);   /* DUAL STICK on a pad without a second stick plays as CLASSIC (controls.h) */
-        const int scheme_eff=controls_dual_fallback(ctl->scheme,&cin) ? SCHEME_CLASSIC : ctl->scheme;
+        const int scheme_eff=controls_scheme_effective(ctl->scheme,&cin);   /* ... and CLASSIC + MOUSE with no mouse */
         hud_controls=scheme_map;
         reload_light_shared=(uint8_t)controls_actions_share_input(scheme_map,ACT_RELOAD,ACT_FLASHLIGHT);   /* #276 */
         ff_scheme_now=ctl->scheme;
         int ff_start_tap=0;
         const int ff_chat_owns=firefight_mode && firefight_chat_input(&cin,scheme_map,dt,&ff_start_tap);   /* the chat's typing or wheel holds the input this frame; HOLD B takes B out of cin.pad first */
-        PROFILE_JOB(FP_INPUT, controls_eval(scheme_map,ctl->scheme==SCHEME_KEY_MOUSE?controls_key_mouse_pad_map():controls_keyboard_mouse_extra_map(),&cin,&cstate,dt,&co));
+        PROFILE_JOB(FP_INPUT, controls_eval(scheme_map,controls_overlay_map(ctl->scheme,&cin),&cin,&cstate,dt,&co));
         if(perf_pad_poll(st)) memset(&co,0,sizeof(co));   /* VERBOSE perf overlay chord (hold L + R, X next view, Y freeze): the game gets no input while it is held */
         const controls_out_t raw=co;   /* what the player did: the scripts' action tests see it even while input is off (player_control.c:1821) */
         look_diag(&raw,&cin,ctl->scheme,dt);
@@ -40813,7 +40813,7 @@ resident_fallback:
 #endif
         pitch_sign=(look_invert_script>=0 ? look_invert_script : ctl->invert_y) ? -1.0f : 1.0f;
         look_inverted_now=pitch_sign<0.0f;
-        joystick_normal_now=scheme_eff==SCHEME_DUAL_STICK || scheme_eff==SCHEME_KEY_MOUSE;
+        joystick_normal_now=scheme_eff==SCHEME_DUAL_STICK || scheme_eff==SCHEME_KEY_MOUSE || scheme_eff==SCHEME_CLASSIC_MOUSE;
         script_camera_update(dt);
         if(!st) st=&blank_pad;   /* the fly mode and debug codes read the pad's raw buttons; no pad reads as nothing pressed */
         player_seat_fire_update();   /* 9c_hog_passenger_fire: may the seated player use his own weapon this frame (the seat rule, src/seat_fire.h) */
@@ -45888,7 +45888,7 @@ int level_gallery(const controls_t *controls, const video_t *video, int *unlocks
     /* The model viewer has ONE layout for every single stick scheme (user 2026-10-23: "any Dreamcast single stick gets the old classic including southpaw; southpaw is for in game only"):
      * the old CLASSIC, the stick moves the pivot, the face buttons orbit, the D-pad turns the model and carries the viewer's actions, whatever the gameplay CLASSIC or SOUTHPAW are. DUAL STICK keeps its own. */
     static controls_map_t gallery_classic_map;
-    const int gallery_single_stick = ctl->scheme == SCHEME_CLASSIC || ctl->scheme == SCHEME_FACE_MOVE;
+    const int gallery_single_stick = ctl->scheme == SCHEME_CLASSIC || ctl->scheme == SCHEME_FACE_MOVE || ctl->scheme == SCHEME_CLASSIC_MOUSE;   /* CLASSIC + MOUSE: the viewer's pad is the old classic, the mouse looks through the extra map */
     if (gallery_single_stick) controls_classic_defaults_v38(&gallery_classic_map);
     const controls_map_t *map = gallery_single_stick ? &gallery_classic_map : &ctl->maps[ctl->scheme];
     const unsigned entry_map = map_current();   /* put back on the way out */
