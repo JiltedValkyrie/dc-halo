@@ -39,6 +39,7 @@ static int has(const char *s) { return strstr(drawn, s) != NULL; }
 static int count(const char *s) { int n = 0; for (const char *p = drawn; (p = strstr(p, s)) != NULL; p += strlen(s)) n++; return n; }
 
 static menu_t m;
+static uint8_t why_next;   /* #339: the held reason the next draw's view carries */
 static void draw(const char *name, int page, int state, int ind, int trying, int lost) {
     const mw_sink_t sink = { NULL, rect, text, width, NULL, NULL, NULL };
     const menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 0, "v0.5.5 Build 8 (host)", "", NULL, 1 };
@@ -46,7 +47,7 @@ static void draw(const char *name, int page, int state, int ind, int trying, int
     m.page = (menu_page_t)page; m.mp_hub_row = MP_HUB_SETUP; m.mp_leave_row = MP_LEAVE_STAY;
     m.mp_net.ind.state = (uint8_t)ind; m.mp_net.ind.quality = NET_Q_GOOD; m.mp_net.ind.ping_ms = NET_PING_NONE; m.mp_net.trying = (uint8_t)trying; m.mp_net.lost = (uint8_t)lost;
     memset(&view, 0, sizeof view);
-    view.state = (uint8_t)state; view.unit = 1; view.needed = 2;
+    view.state = (uint8_t)state; view.unit = 1; view.needed = 2; view.why = why_next;
     drawn[0] = 0; bars = dot = title_pct = 0; shot = name;
     if (!menu_draw_page(&sink, &m, &info)) { failures++; printf("FAIL %s not drawn\n", name); }
 }
@@ -101,6 +102,30 @@ int main(void) {
     draw("failed, lost", PAGE_MP_SETUP, DSET_SETUP_FAILED, NET_IND_LOST, 0, 1);
     CHECK(has(DCON_TEXT_LOST) && !has(DCON_TEXT_FAILED) && dot == 9);
     CHECK(strlen(DCON_TEXT_DIALLING) <= 60 && strlen(DCON_TEXT_LOST) <= 60);   /* the menu note rule */
+    {   /* #339 (her b6: the failure "flashed away"; Gouache's notes 2026-11-14): a held reason stays up over whatever a later check found, TRY AGAIN on the row */
+        static const struct { uint8_t why; const char *note; } held[] = {
+            { DWHY_NO_CONFIG, DCON_TEXT_NO_CONFIG }, { DWHY_NO_NETWORK, DCON_TEXT_NO_NETWORK }, { DWHY_SERVER, DCON_TEXT_SERVER }, { DWHY_VERIFY, DCON_TEXT_VERIFY },
+            { DWHY_VMU_SAVE, DCON_TEXT_VMU_SAVE }, { DWHY_NO_VMU, DCON_TEXT_NO_VMU }, { DWHY_MEMORY, DCON_TEXT_MEMORY }, { DWHY_DAMAGED, DCON_TEXT_DAMAGED },
+            { DWHY_CLOCK, DCON_TEXT_CLOCK }, { DWHY_OTHER, DCON_TEXT_FAILED } };
+        static const int under[3] = { DSET_SETUP_FAILED, DSET_NEEDS_TRANSFER, DSET_READY };
+        for (unsigned i = 0; i < sizeof held / sizeof *held; i++) {
+            CHECK(strlen(held[i].note) <= 64);   /* Gouache: all under 64 */
+            for (int u = 0; u < 3; u++) {
+                why_next = held[i].why;
+                draw("held", PAGE_MP_SETUP, under[u], NET_IND_NONE, 0, 0);
+                CHECK(has(held[i].note) && has("TRY AGAIN") && !has(DCON_TEXT_OFFER) && !has("RENEW NOW") && !dot && bars == 1);
+            }
+        }
+        why_next = DWHY_SERVER;
+        draw("held, lost", PAGE_MP_SETUP, DSET_SETUP_FAILED, NET_IND_LOST, 0, 1);
+        CHECK(has(DCON_TEXT_LOST) && !has(DCON_TEXT_SERVER) && dot == 9);
+        why_next = DWHY_NO_CONFIG;
+        draw("held no config, lost", PAGE_MP_SETUP, DSET_SETUP_FAILED, NET_IND_LOST, 0, 1);
+        CHECK(has(DCON_TEXT_NO_CONFIG) && !has(DCON_TEXT_LOST) && !has("VMU A1"));
+        why_next = DWHY_NONE;
+        draw("cleared", PAGE_MP_SETUP, DSET_NEEDS_TRANSFER, NET_IND_NONE, 0, 0);
+        CHECK(has(DCON_TEXT_OFFER) && has(DCON_TEXT_BUTTON));
+    }
 
     /* the hub row's value: never blank */
     static const struct { int state; const char *value; } hub[12] = {

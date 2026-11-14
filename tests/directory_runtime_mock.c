@@ -29,7 +29,8 @@ uint32_t directory_setup_begin(int hosting) {
     setup.state=(uint8_t)(setup_left?DSET_CHECKING:setup_target);return setup.generation;
 }
 void directory_setup_poll(void) {if(setup_left&&!--setup_left){setup.state=(uint8_t)setup_target;setup.revision++;}}
-void directory_setup_cancel(void) {setup_left=0;setup.state=DSET_CANCELLED;setup.revision++;}
+void directory_setup_cancel(void) {setup_left=0;setup.state=DSET_CANCELLED;setup.why=DWHY_NONE;setup.revision++;}
+void directory_setup_why_clear(void) {if(setup.why){setup.why=DWHY_NONE;setup.revision++;}}   /* #339 */
 int directory_setup_drained(void) {return !setup_left;}
 int directory_setup_device_changed(void) {return 0;}
 const directory_setup_view_t *directory_setup_view(void) {return &setup;}

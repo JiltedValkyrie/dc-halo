@@ -300,6 +300,7 @@ ifeq ($(MP_CHUPATHINGY),1)
 	"$(PYTHON)" tools/net/prepare_crossplay_ca.py --disc "$(DISC_ASSETS)" build/crossplay >> build/exec_files.txt
 	"$(PYTHON)" tools/net/prepare_crossplay_pins.py --disc "$(DISC_ASSETS)" build/crossplay --pins "$(XP_OFFICIAL_PINS_FILE)" >> build/exec_files.txt
 endif
+	$(if $(filter 1,$(DIRECTORY_CONSOLE_SETUP)),"$(PYTHON)" tools/net/stage_directory_config.py --disc "$(DISC_ASSETS)" build/directory --config "$(DIRECTORY_CONFIG_FILE)" >> build/exec_files.txt)   # #339: the public DCE directory config (DIRDCE.CFG) for ONLINE SETUP and the server list; warns when unset, never fails
 	# -s: a fixed serial. Without it mkdcdisc makes IND-<hash of the binary>, and Flycast's per-game VMU (keyed on the serial) is a new, empty card every build
 	"$(MKDCDISC)" -e "$(TARGET)" -D "$(DISC_ASSETS)" $(if $(DISC_SORT_ON),-S "$(DISC_SORT_FILE)") -o "$(CDI_TMP)" -n "HALO DCE" -s "HALODCE001" --allow-overwrite $$(tr -d '\r' < build/exec_files.txt)
 	mv -f "$(CDI_TMP)" "$(CDI_OUT)"

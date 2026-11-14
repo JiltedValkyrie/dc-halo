@@ -113,7 +113,7 @@ class DirectoryConsole(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn('online_setup_look: 0 failures', run.stdout)
         text = (ROOT/'src/net/directory_console_text.h').read_text()
-        for line in ('Dialling. About 30 seconds.', 'Connection lost. Try again.'):
+        for line in ('Dialling. About 30 seconds.', 'The connection dropped. Try again.'):
             self.assertIn('"'+line+'"', text)
 
     def test_disconnect_is_bounded_and_says_so(self):
@@ -140,7 +140,7 @@ class DirectoryConsole(unittest.TestCase):
         self.assertIn('DCON_TEXT_OFFER', draw)
         text = (ROOT/'src/net/directory_console_text.h').read_text()
         for line in ('Saves online setup to this VMU. Connects to the internet.', 'Connecting...',
-                     'Saving to VMU. Do not remove it.', 'Could not finish online setup. Try again.'):
+                     'Saving to VMU. Do not remove it.', 'Setup did not finish. Try again.'):
             self.assertIn('"'+line+'"', text)
         self.assertNotIn('DCON_TEXT_WORKING', text)
         self.assertNotIn('DCON_TEXT_GATHER', draw + text)   # #271: no wiggle screen, no percent

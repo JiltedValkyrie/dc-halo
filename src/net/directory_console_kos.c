@@ -35,6 +35,7 @@ typedef struct {
     volatile int cancel,done;
     int result;
     uint8_t gather,hosting,gathered,random_ready;
+    uint8_t why;   /* #339: DWHY_NO_CONFIG when the worker found no usable DIRDCE.CFG; else the result says it */
 } console_t;
 static console_t *c;
 static void console_tap(const void *bytes,size_t size) {
@@ -66,6 +67,13 @@ static void dcon_log(const char *step) {
 #else
 #define dcon_log(step) ((void)0)
 #endif
+/* #339: one row a setup attempt on every image (step, result, link state, heap): release images said nothing (dcon_log is SERIAL_VERBOSE only). About 70 B, once a try. */
+static uint8_t try_said;
+static void try_row(const char *step,int result) {
+    if(try_said)return;
+    try_said=1;
+    printf("ONLINE SETUP: %s r=%d link=%d heap=%u KB\n",step,result,(int)net_link_state(),(unsigned)(directory_platform_heap_free()/1024u));
+}
 static volatile uint8_t vmu_writing; /* worker sets it around the real write; the game thread shows the save line only then */
 int directory_console_active(void){return c!=NULL;}
 void directory_console_kos_set_clock(uint32_t utc) {
@@ -213,7 +221,7 @@ static void *worker(void *context) {
     dcon_log("worker-start");
     directory_console_kos_vmu_ops(&o,j->device);
     o.signed_time=signed_time;o.post=post;o.master_key=j->endpoint.master_key;
-    if(!directory_runtime_endpoint(&j->endpoint,DB_PROTOCOL_DCE)||j->endpoint.network_version!=NET_DIRECTORY_VERSION)j->result=DCON_NET;
+    if(!directory_runtime_endpoint(&j->endpoint,DB_PROTOCOL_DCE)||j->endpoint.network_version!=NET_DIRECTORY_VERSION){j->result=DCON_NET;j->why=DWHY_NO_CONFIG;}   /* #339: no DIRDCE.CFG, or one of another version */
     else if(j->gather)j->result=directory_console_setup(&o,j->root,j->hosting);
     else if(!directory_platform_session()->armed) {
         const struct {uint64_t ns;time_t rtc;uintptr_t stack;uint32_t ip;} extra={timer_ns_gettime64(),rtc_unix_secs(),(uintptr_t)&o,net_link_ip()};
@@ -226,13 +234,25 @@ static void *worker(void *context) {
     __sync_synchronize();j->done=1;return NULL;
 }
 static void passive_step(void);
+#ifndef DIRECTORY_CONFIG_ROOT
+#define DIRECTORY_CONFIG_ROOT "/cd"   /* as directory_runtime.c */
+#endif
+/* #339: the disc's public directory config (DIRDCE.CFG, tools/net/stage_directory_config.py) is there: checked before any dial, so a disc without it says so at once. */
+static int disc_configured(void) {
+    FILE *f=fopen(DIRECTORY_CONFIG_ROOT "/DIRDCE.CFG","rb");
+    if(!f)return 0;
+    fclose(f);return 1;
+}
 int directory_console_begin(int gather,int hosting) {
     if(c)return 1;
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
     printf("DCON job=%u\n",(unsigned)sizeof(console_t));heap_low=UINT32_MAX;dcon_log("begin");
 #endif
+    try_said=0;directory_setup_why_clear();
     maple_device_t *device=maple_enum_type(0,MAPLE_FUNC_MEMCARD);
-    if(!device||directory_platform_heap_free()<MIN_HEAP||!(c=calloc(1,sizeof *c))){directory_setup_present(DSET_SETUP_FAILED,0);return 0;}
+    if(!disc_configured()){try_row("no-config",DCON_NET);directory_setup_fail(DSET_SETUP_FAILED,DWHY_NO_CONFIG);return 0;}
+    if(!device){try_row("no-vmu",DCON_IO);directory_setup_fail(DSET_SETUP_FAILED,DWHY_NO_VMU);return 0;}
+    if(directory_platform_heap_free()<MIN_HEAP||!(c=calloc(1,sizeof *c))){try_row("memory",DCON_IO);directory_setup_fail(DSET_SETUP_FAILED,DWHY_MEMORY);return 0;}
     c->device=device;c->gather=(uint8_t)(gather!=0);c->hosting=(uint8_t)(hosting!=0);
     if(gather){directory_pool_init(&c->pool);passive_step();}   /* #271: no wiggle screen; the pad is a free bonus while the link comes up */
     else c->gathered=1;
@@ -268,7 +288,7 @@ static void passive_step(void) {
     cont_state_t *s=pad?maple_dev_status(pad):NULL;
     if(s)directory_pool_input(&c->pool,s->buttons,(uint8_t)s->ltrig,(uint8_t)s->rtrig,(uint8_t)s->joyx,(uint8_t)s->joyy,timer_ns_gettime64());
 }
-static void fail(uint8_t state){release();close_opened_link();directory_setup_present(state,0);}
+static void fail(uint8_t why,const char *step){try_row(step,-1);release();close_opened_link();directory_setup_fail(DSET_SETUP_FAILED,why);}
 int directory_console_poll(void) {
     if(!c)return 0;
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
@@ -276,31 +296,35 @@ int directory_console_poll(void) {
 #endif
     if(!c->thread) {
         if(!c->gathered)passive_step();
-        if(net_link_state()==NET_L_DOWN){if(open_link()<0)fail(DSET_SETUP_FAILED);return 0;}
-        if(net_link_state()==NET_L_FAILED){net_link_close();fail(DSET_SETUP_FAILED);return 0;}
+        if(net_link_state()==NET_L_DOWN){if(open_link()<0)fail(DWHY_NO_NETWORK,"link-open");return 0;}
+        if(net_link_state()==NET_L_FAILED){net_link_close();fail(DWHY_NO_NETWORK,"link-failed");return 0;}
         if(net_link_state()!=NET_L_UP)return 0;
         if(!c->gathered) {   /* the key is made once the link is up (its timing is in the pool): boot clock, timers, uptime, stack, the console's own ID */
             const struct {uint64_t ns,ms,id;time_t rtc;uintptr_t stack;} extra={timer_ns_gettime64(),timer_ms_gettime64(),syscall_sysinfo_id(),rtc_unix_secs(),(uintptr_t)&c};
             directory_pool_mix(&c->pool,&extra,sizeof extra);
-            if(directory_pool_finish(&c->pool,c->root)){fail(DSET_SETUP_FAILED);return 0;}
+            if(directory_pool_finish(&c->pool,c->root)){fail(DWHY_OTHER,"key");return 0;}
             c->gathered=1;dcon_log("key-made");
         }
         const kthread_attr_t attr={.create_detached=false,.stack_size=32*1024,.prio=PRIO_DEFAULT,.label="online-setup"};
         c->thread=thd_create_ex(&attr,worker,c);
-        if(!c->thread)fail(DSET_SETUP_FAILED);
+        if(!c->thread)fail(DWHY_MEMORY,"thread");
         return 0;
     }
     if(!c->done){if(!c->cancel)directory_setup_present(vmu_writing?DSET_SAVING:DSET_CONNECTING,0);return 0;}
     __sync_synchronize();
-    const int result=c->result,cancelled=c->cancel;release();
+    const int result=c->result,cancelled=c->cancel,no_config=c->why==DWHY_NO_CONFIG;release();
     if(cancelled||result)close_opened_link();   /* the setup did not finish: the link it opened goes with it */
     else link_opened=0;                          /* finished: the link is handed on to the next step, not closed here */
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG && defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
     dcon_last_result=result;
 #endif
+    try_row(cancelled?"cancelled":!result?"ok":no_config?"no-config":"worker",result);
     if(cancelled){directory_setup_present(DSET_CANCELLED,0);return 0;}
     if(!result)return 1;
-    directory_setup_present(result==DCON_FULL?DSET_FULL:result==DCON_KEY_BAD||result==DCON_SEED_BAD||result==DCON_STALE?DSET_CORRUPT:DSET_SETUP_FAILED,0);
+    if(result==DCON_FULL){directory_setup_present(DSET_FULL,0);return 0;}   /* its own note names the blocks it needs */
+    const uint8_t why=no_config?DWHY_NO_CONFIG:result==DCON_NET?DWHY_SERVER:result==DCON_VERIFY||result==DCON_ENROLL?DWHY_VERIFY:result==DCON_IO?DWHY_VMU_SAVE:
+                      result==DCON_KEY_BAD||result==DCON_SEED_BAD?DWHY_DAMAGED:result==DCON_STALE?DWHY_CLOCK:DWHY_OTHER;
+    directory_setup_fail(result==DCON_KEY_BAD||result==DCON_SEED_BAD||result==DCON_STALE?DSET_CORRUPT:DSET_SETUP_FAILED,why);
     return 0;
 }
 #endif
