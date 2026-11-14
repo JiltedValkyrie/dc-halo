@@ -1,6 +1,6 @@
 # Boot checklist, b2 image
 
-One page: what to look at per map, and the serial lines to capture. Source: the "Unverified" lines of [docs/b10block.md](../../b10block.md). Nothing here has been booted yet. Capture the whole serial log of every map, then search it for the lines named below.
+One page: what to look at per map, and the serial lines to capture. Source: the "Unverified" lines of [docs/archive/campaign/b10block.md](b10block.md). Nothing here has been booted yet. Capture the whole serial log of every map, then search it for the lines named below.
 
 ## Every map (search the log for these)
 
