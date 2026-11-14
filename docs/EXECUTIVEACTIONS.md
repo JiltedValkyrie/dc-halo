@@ -705,3 +705,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity (credit every shipped typeface, OFL notice). Lead (her rule 11-13 "if we don't have to add it there, then dont"; she trimmed the credits, Saira's line sits behind MW_DOSSIER_SAIRA off; the paks hold rendered glyph bitmaps, not the Font Software; Scholar's reading of OFL, not legal advice).
 - Call: no credits line for either font. OFL.txt and the copyright stay in third_party/exo2 in the repo. Parity: no legal objection. If she wants the line, she says so; it is one row in credits_text.c.
 - Why: her rule; a credit only where one is needed.
+
+## 2026-11-14 (Lead): crossplay code text (+126,288 B vs the default MP ELF) waived as crossplay-image only, measured at boot
+- Question: Cortana's ELF sizes (tip 1008eae6): the crossplay MP ELF is +126,288 B text / +5,120 B bss over the default MP ELF; the named offset (tag names freed after the native load, 65-72 KB per map, ESTIMATE) covers the +6,956 B text growth since b7, not the whole 126 KB. Parity's RAM gate wants an offset or a Lead waiver.
+- Sides: Parity (resident growth needs an offset). Cortana (total is bigger than the offset; waiver needed if the gate means the total). Senior (guards: default MP and campaign +0).
+- Call: WAIVER for the crossplay image only (campaign and default MP ELFs stay +0, pinned by the guards). Condition: the PARITYTEST boot logs LOADRAM / HEAP after load on a crossplay map and the end-of-load free stays above 2 MB; under 2 MB = send back. Number goes into PERF_NOTES after the boot.
+- Why: crossplay is a separate image tier; the gameplay gate (2 MB free at map end) is the real limit and only a boot measures it.
