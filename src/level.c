@@ -35719,7 +35719,7 @@ static void firefight_bots_steer(float dt) {
     unsigned ticks = 0;
     for (ff_bots_acc += dt; ff_bots_acc >= GP_STEP && ticks < gameplay_step_cap; ticks++) ff_bots_acc -= GP_STEP;
     if (ff_bots_acc > GP_STEP) ff_bots_acc = 0.0f;
-    if (!ticks || !ff_world.bsp || ff_allies.nogo) return;
+    if (!ticks || !ff_world.bsp || (ff_allies.nogo && ff_allies.nogo->boxes)) return;
     ai_nav_build();
     const ai_world_t w = { NULL, ai_navigation.portal_count > 0 ? &ai_navigation : NULL, ai_trace, &combat_world, ai_body_trace, NULL };
     for (unsigned i = 0; i < FFA_BOTS; i++) {
