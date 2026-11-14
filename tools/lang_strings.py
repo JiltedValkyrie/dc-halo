@@ -4,7 +4,9 @@ src/lang_en.json is the English list a translator works from: {"strings": [{"tex
 key), "files" where it is a literal, "ctx" a context key for one English text with two meanings (the site reads lang_trc(ctx, text)), "fmt" a composed text's
 format (the site reads LT(...)), "level" drawn in a level too (the part a level keeps), "blob" the tables it goes in (D2, Lead 2026-11-13; absent: "M"):
 M the menu and pause pages (lang_<code>.bin, only while a page is up), H the level's HUD, prompts, controls and map names (lang_<code>_hud.bin, with the
-level), F FIREFIGHT (lang_<code>_ff.bin) and O OUTPOST (lang_<code>_op.bin), only in that mode. A translator does M and H first, F and O last. The
+level), F FIREFIGHT (lang_<code>_ff.bin) and O OUTPOST (lang_<code>_op.bin), only in that mode; S the OUTPOST story (tools/assets/outpost_story/*.txt: the
+reports, the ending, the briefings and debriefs; #344): never a table, the translated story image lang_<code>_story.bin (outpost_story.py story_bytes_lang)
+the STORY pages and the reader open in place of outpost_story.bin. A translator does M and H first, F, O and S last. The
 map's tag text is in src/tag_text_en.json (tools/lang_tags.py, from the built maps): its ui\\ rows go in H, a map's in T (<map>/lang_<code>.bin, one
 table a map, baked by build_map stage_map); load_all() is both lists, the bake's English.
 
@@ -42,7 +44,8 @@ SITE_FILES = ("src/level.c",)   # mixed files (debug rows next to prompts): only
 LINE_MARK = re.compile(r"/\*\s*LANG ([HB])\s*\*/")
 SITE_CALL = {"LH": "H", "LB": "FO"}
 MARK_BLOB = {"H": "H", "B": "FO"}
-BLOB_ORDER = "MHTFO"
+BLOB_ORDER = "MHTFOS"
+STORY_FILES = "tools/assets/outpost_story"   # #344: the S rows' source (outpost_story.story_texts)
 ONLY_CALLS = {"src/credits_text.c": ("H",)}   # the credits: the headers (H("Music")) are text, the names (N(...)) are not
 DEV_BEGIN, DEV_END = "LANG DEV BEGIN", "LANG DEV END"   # a comment pair around dev-image rows (DEBUG, COMPARE, TOOLS, test-image rows): never in a table
 C_WORDS = {"return", "case", "else", "do", "sizeof", "goto"}   # a word a literal may follow that is not a macro
@@ -340,6 +343,14 @@ def extract(files=None, old=None):
             if f not in r["files"]:
                 r["files"].append(f)
             r["blob"] = blob_join(r.get("blob", ""), blob or "H")
+    if files is None:   # #344: the OUTPOST story's texts, blob S (the translated image, never a table)
+        sys.path.insert(0, str(ROOT / "tools" / "assets"))
+        import outpost_story
+        for t in outpost_story.story_texts():
+            r = rows.setdefault(t, {"text": t, "files": []})
+            if STORY_FILES not in r["files"]:
+                r["files"].append(STORY_FILES)
+            r["blob"] = blob_join(r.get("blob", ""), "S")
     for r in rows.values():   # "M" alone is the default: the menu's rows read as they did
         if r.get("blob") == "M":
             del r["blob"]

@@ -488,7 +488,8 @@ static int ff_disc_ready(menu_t *m) {
     ff_arenas_refresh(m);
     return ok && menu_ff_side_ok(m, m->ff_side);
 }
-/* outpost_story.bin (30 KB) is resident only while STORY, CONTRACTS or the BRIEFING is on screen: the briefing lines are read from it. story_release before any level starts. */
+/* outpost_story.bin (54 KB) is resident only while STORY, CONTRACTS or the BRIEFING is on screen: the briefing lines are read from it. story_release before any level starts.
+ * #344: in another language its translation (lang_story_load, the same image and size) stands in, English when the disc has none. */
 static void *story_data;
 static ost_img_t story_img;
 static int story_tried;
@@ -505,7 +506,8 @@ static void story_sync(menu_t *m) {
     size_t n = 0;
     story_tried = 1;
     m->con_present = contracts_present();   /* the disc may have been swapped since the last visit */
-    story_data = outpost_file_load(OST_FILE, &n);
+    story_data = lang_story_load(&n);   /* #344 */
+    if (!story_data || !ost_open(&story_img, story_data, n)) { free(story_data); story_data = outpost_file_load(OST_FILE, &n); }
     if (story_data && ost_open(&story_img, story_data, n)) m->story = &story_img;
     else { free(story_data); story_data = NULL; }   /* not on this disc: the briefing shows the chain table's lines only */
 }
@@ -735,12 +737,21 @@ int main(int argc, char **argv) {
                 void *story_data=outpost_file_load(OST_FILE,&story_n);
                 static ost_img_t story_img;
                 static ost_doc_t story_doc;
+                size_t tr_n=0;
+                void *tr_data=lang_story_load(&tr_n);   /* #344: the document translated beside it; the reader takes it only when the HUD atlas draws its letters */
+                ost_img_t tr_img;
+                ost_doc_t *tr_doc=tr_data ? malloc(sizeof(*tr_doc)) : NULL;   /* ~1.9 KB, only while the reader runs */
+                level_outpost_reader_tr(tr_doc && ost_open(&tr_img,tr_data,tr_n) && ost_load_doc(&tr_img,(unsigned)menu.story_doc,tr_doc) ? &tr_doc->doc : NULL);
+                if(tr_data) printf("OUTPOST STORY RAM: document %d, English %lu B, translated %lu B + %lu B, %lu KB free\n",menu.story_doc,(unsigned long)story_n,(unsigned long)tr_n,(unsigned long)sizeof(*tr_doc),(unsigned long)(lang_free_ram()/1024));   /* #344: the reader's peak (both files), once a reader */
                 if(story_data && ost_open(&story_img,story_data,story_n) && ost_load_doc(&story_img,(unsigned)menu.story_doc,&story_doc)) {
                     osa_select_doc((unsigned)menu.story_doc);   /* the reader's picture(s): OPEN-n, Cnn or END-n (outpost_story_art.h) */
                     const int finished=level_outpost_reader_doc(&menu.video,&story_doc.doc,oc_label(menu.op.tag),menu.op.gender==OPS_GENDER_FEMALE,menu.music_enabled?menu.music_volume*255/10:0);
                     om_last=-1;   /* the reader gave the stream back at the title theme: the page asks for its song again */
                     if(od_finish_read(&menu.op,(unsigned)menu.story_doc,finished)) menu.op_dirty=1;   /* closed early: still NEW (Lead 11-02, reverses tester report b8) */
                 } else printf("OUTPOST STORY: document %d is not on this disc\n",menu.story_doc);
+                level_outpost_reader_tr(NULL);
+                free(tr_doc);
+                free(tr_data);
                 free(story_data);
                 if(menu.story_back) { menu.page=(menu_page_t)menu.story_back; menu.story_back=0; }   /* the auto-play: on to the contract list, ARMOUR UP or the reward */
                 else if(menu.page!=PAGE_OP_ARMOUR_UP) menu.page=PAGE_OP_CODEX;   /* back to the CODEX's ARCHIVE section */

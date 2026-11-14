@@ -278,6 +278,23 @@ int lang_menu_mode_open(int mode) {
     return 0;
 }
 
+void *lang_story_load(size_t *size) {
+    if (lang_now == LANG_EN || !lang_slots[LANG_BLOB_M].owned) return NULL;
+    char path[40];
+    snprintf(path, sizeof path, "/cd/lang_%s_story.bin", lang_codes[lang_now]);
+    FILE *f = fopen(path, "rb");
+    long n = -1;
+    void *data = NULL;
+    if (!f) return NULL;
+    if (!fseek(f, 0, SEEK_END)) n = ftell(f);
+    if (n > 12 && n <= 256 * 1024 && lang_free_ram() >= (size_t)n + LANG_RAM_FLOOR && !fseek(f, 0, SEEK_SET) && (data = malloc((size_t)n)) && fread(data, 1, (size_t)n, f) != (size_t)n) { free(data); data = NULL; }
+    fclose(f);
+    if (data && size) *size = (size_t)n;
+    return data;
+}
+
+int lang_level_text(void) { return lang_now != LANG_EN && lang_level_glyphs[lang_now] && lang_hud_ok; }
+
 int lang_level_open(const char *map_dir, int mode) {
     lang_level_close();
     if (lang_now == LANG_EN || !lang_level_glyphs[lang_now] || !lang_hud_ok) return 0;   /* O3: refused atlas = English text, hud.c said so in its line */

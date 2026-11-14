@@ -57,14 +57,14 @@ class TableTests(unittest.TestCase):
 
     def test_every_key_is_a_literal_of_its_files(self):
         rows = ls.load()
-        files = sorted({f for r in rows for f in r["files"]})
+        files = sorted({f for r in rows for f in r["files"] if f != ls.STORY_FILES})   # #344: the story folder's rows (blob S): tests/test_344_story_lang.py
         self.assertLessEqual(set(files), set(ls.blob_files()))
         src = {f: (ROOT / f).read_text(encoding="utf-8") for f in files}
         found = {f: {t for _, _, _, t, _ in ls.literals(src[f])} for f in files}
         sites = {f: {(ls.text_of(m.group(2)), ls.text_of(m.group(1))) for m in ls.CTX_SITE.finditer(src[f])} for f in files}   # lang_trc: text, ctx
         for r in rows:
             self.assertTrue(r["files"], r["text"])
-            for f in r["files"]:
+            for f in (f for f in r["files"] if f != ls.STORY_FILES):
                 self.assertTrue(r["text"] in found[f] or (r["text"], r.get("ctx")) in sites[f], f"{f} no longer holds {r['text']!r}")
 
     def test_no_two_keys_share_a_hash(self):

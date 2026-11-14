@@ -42853,6 +42853,8 @@ int level_outpost_intro(const video_t *video, int music_volume, const char tag[5
     menu_pvr_start();
     return finished;
 }
+static const struct oi_doc *reader_tr_doc;   /* #344: level_outpost_reader_tr */
+void level_outpost_reader_tr(const struct oi_doc *doc) { reader_tr_doc = doc; }
 int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, const char tag[5], int female, int music_volume) {
     release_menu_buffers();
     loading_title(NULL);   /* G7 */
@@ -42861,6 +42863,7 @@ int level_outpost_reader_doc(const video_t *video, const struct oi_doc *doc, con
     video_setup(video);
     hud_init();
     lang_level_open(NULL, LANG_MODE_OUTPOST);   /* O2: the scene's text (H and O; the menu's tables went with the buffers); O3: after hud_init, whose atlas decides */
+    if (reader_tr_doc && lang_level_text()) doc = reader_tr_doc;   /* #344: the translated document when the atlas draws its letters, else the English one */
     const int finished = outpost_reader_play_doc(doc, tag, female, music_volume);
     lang_level_close();
     hud_shutdown();

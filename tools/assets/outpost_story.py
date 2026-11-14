@@ -14,6 +14,10 @@ A source file is a list of lines. `#` starts a comment, a blank line is ignored.
 
     outpost_story.py [-o outpost_story.bin] [--stats] [dir]
 
+By language (#344): every text above is a row of blob S in src/lang_en.json (tools/lang_strings.py, story_texts); story_bytes_lang packs the same image with a
+translation's rows (src/lang_<code>.json) in its code page, lang_<code>_story.bin on the disc (build_map.py stage_lang_tables). A text with no row stays English;
+a translation keeps the placeholders and the pick fields, and the width (34 / 38 / 24 characters).
+
 Image (little endian): "OST2", u16 entries, u16 lines, u32 pool offset; then the entries (16 bytes: kind u8 (0 doc, 1 briefing, 2 debrief), id u8, first line u16, line count u16, u16 0,
 unlock mask u32, title offset u32), sorted by (kind, id); then the lines (4 bytes: kind u8 (0 blank, 1 heading, 2 text), text offset u24); then the pool of NUL terminated strings."""
 import argparse
@@ -159,14 +163,14 @@ def check_complete(entries):
             raise StoryError("document %d unlock mask %#x, expected %#x" % (doc, have[(K_DOC, doc)]["mask"], mask))
 
 
-def pack(entries):
+def pack(entries, page="ascii"):
     pool = bytearray()
     offs = {}
 
     def put(s):
         if s not in offs:
             offs[s] = len(pool)
-            pool.extend(s.encode("ascii") + b"\0")
+            pool.extend(s.encode(page) + b"\0")
         return offs[s]
     lines = []
     ent = bytearray()
@@ -188,6 +192,67 @@ def story_bytes():
     entries = load(DEFAULT_DIR)
     check_complete(entries)
     return pack(entries)
+
+
+def story_texts(directory=DEFAULT_DIR):
+    """#344: the texts a player reads (the titles, the headings and lines, the briefings, the debriefs) once each, in source order: the English keys of blob S"""
+    out = {}
+    for e in load(directory):
+        for t in ([e["title"]] if e["title"] else []) + [t for k, t in e["lines"] if k != L_BLANK]:
+            out.setdefault(t, None)
+    return list(out)
+
+
+def check_tr(en, tr, width, page):
+    """a translation of one story text: the same placeholders and pick fields (an empty answer stays empty), at most `width` characters filled, every letter in `page`"""
+    if "|" in en or "|" in tr:
+        a, b = [f.strip() for f in en.split("|")], [f.strip() for f in tr.split("|")]
+        if len(a) != len(b) or [not f for f in a] != [not f for f in b]:
+            raise StoryError("the pick fields differ: %r -> %r" % (en, tr))
+        for x, y in zip(a, b):
+            if y:
+                check_tr(x, y, width, page)
+        return
+    if not tr.strip():
+        raise StoryError("empty translation of %r" % en)
+    if sorted(re.findall(r"\{[A-Z]+\}", en)) != sorted(re.findall(r"\{[A-Z]+\}", tr)):
+        raise StoryError("the placeholders differ: %r -> %r" % (en, tr))
+    if any(ord(ch) < 0x20 or ch == "\x7f" for ch in tr):
+        raise StoryError("a control character in %r" % tr)
+    try:
+        tr.encode(page)
+    except UnicodeEncodeError as e:
+        raise StoryError("%r is not in %s: %r" % (tr[e.start:e.end], page, tr)) from None
+    if filled_len(tr) > width:
+        raise StoryError("%d characters (max %d): %r" % (filled_len(tr), width, tr))
+
+
+def story_bytes_lang(translation, page, problems=None):
+    """#344: the story image with a translation's rows ({"strings": [{"text", "tr", "ctx"?}]}, src/lang_<code>.json) in code page `page`; b"" when no story text has a row.
+    A row check_tr refuses raises; with a `problems` list it is kept English there and its reason appended (the stage's warning, never a failed disc)."""
+    entries = load(DEFAULT_DIR)
+    check_complete(entries)
+    texts = set(story_texts())
+    tr = {r["text"]: r["tr"] for r in translation["strings"] if not r.get("ctx") and r["text"] in texts and r.get("tr")}
+    if not tr:
+        return b""
+    def take(en, width):
+        try:
+            check_tr(en, tr[en], width, page)
+        except StoryError as e:
+            if problems is None:
+                raise
+            problems.append(str(e))
+            return en
+        return tr[en]
+    for e in entries:
+        if e["title"] in tr:
+            e["title"] = take(e["title"], 24)
+        width = DOC_WIDTH if e["kind"] == K_DOC else SHORT_WIDTH
+        for i, (k, t) in enumerate(e["lines"]):
+            if t in tr:
+                e["lines"][i] = (k, take(t, width))
+    return pack(entries, page)
 
 
 def main(argv=None):

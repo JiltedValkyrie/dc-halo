@@ -1374,7 +1374,8 @@ def stage_lang_tables(disc, ships):
     """H3 (F-LANG-TABLE): each translation src/lang_<code>.json baked to /cd/lang_<code>.bin in its code page (tools/lang_strings.py), from the committed
     text at every stage (nothing stale to check). Only with the Saira paks: the menu font carries the letters (src/lang.c lang_probe needs both files).
     D2: the level's tables beside it (src/lang.c lang_level_open): H lang_<code>_hud.bin, F lang_<code>_ff.bin, O lang_<code>_op.bin; none while the
-    translation has no row of that table."""
+    translation has no row of that table. #344: the OUTPOST story translated, lang_<code>_story.bin (outpost_story.story_bytes_lang, src/lang.c lang_story_load),
+    none while no story text has a row."""
     sys.path.insert(0, str(ROOT / "tools"))
     import lang_strings
     for src in sorted((ROOT / "src").glob("lang_*.json")) if ships else ():
@@ -1388,6 +1389,11 @@ def stage_lang_tables(disc, ships):
             if data:
                 (disc / name).write_bytes(data)
                 print(f"LANG: {src.name} -> {name} ({len(data)} B)")
+        problems = []
+        story = outpost_story.story_bytes_lang(tr, lang_strings.CODEPAGES[lang], problems)
+        if story:
+            (disc / f"lang_{code}_story.bin").write_bytes(story)
+            print(f"LANG: {src.name} -> lang_{code}_story.bin ({len(story)} B)" + (f", {len(problems)} rows kept English (first: {problems[0]})" if problems else ""))
     built = B / "lang_pt.bin"   # the PT-BR menu table a localisation step bakes (assets_build only); absent without it, and a committed src/lang_pt.json (a human translation, baked above) wins
     if ships and built.is_file() and not (ROOT / "src" / "lang_pt.json").is_file():
         disc.mkdir(parents=True, exist_ok=True)
