@@ -115,6 +115,26 @@ void controls_stick2_absent(controls_stick2_t *st);   /* no pad answered this po
 /* One poll of a present pad: id its device, caps its capability bits (any value that changes with the pad's kind), rx / ry the second stick now. Fills the rest value; returns 1 when the
  * stick has been seen to move 48 or more from its rest. */
 int controls_stick2_poll(controls_stick2_t *st, const void *id, unsigned caps, int8_t rx, int8_t ry, int8_t *rest_rx, int8_t *rest_ry);
+/* #351 gap: KOS cont_is_type is an EXACT match of the capability word (controller.c:55-58), so a real rod that reports another word would not be detected and would hold L again. The rod is
+ * therefore also recognised by its maple product name (info.product_name: 30 bytes, NOT NUL-terminated; "FISH" in any case, which a Sega "Fishing Controller" carries and no ordinary pad does).
+ * The helpers take plain values (the word, KOS's rod word, the name and its size) so the host test can feed fake devices. */
+static inline int controls_rod_name(const char *name, unsigned size) {
+    for (unsigned i = 0; name && i + 4 <= size; i++) {
+        if (!name[i]) break;
+        if ((name[i] | 0x20) == 'f' && (name[i + 1] | 0x20) == 'i' && (name[i + 2] | 0x20) == 's' && (name[i + 3] | 0x20) == 'h') return 1;
+    }
+    return 0;
+}
+static inline int controls_rod_detect(unsigned word, unsigned rod_word, const char *name, unsigned size) { return word == rod_word || controls_rod_name(name, size); }
+/* Log a pad's capability word and name ONCE per device (its id and word change): at most 8 lines a run (serial rule), so a pad that comes and goes cannot flood the line. */
+typedef struct { const void *id; unsigned word, logs; } controls_padlog_t;
+static inline int controls_padlog_due(controls_padlog_t *log, const void *id, unsigned word) {
+    if (log->id == id && log->word == word) return 0;
+    log->id = id; log->word = word;
+    if (log->logs >= 8) return 0;
+    log->logs++;
+    return 1;
+}
 /* #351: a Dreamcast fishing rod (ASCII HKT-8700, KOS CONT_TYPE_FISHING_ROD) reports its ACCELERATION sensor on the pad's trigger and second-stick channels (Sega's spec via Flycast issue
  * #681: A1 reel -> rtrig, A2 accel Z -> ltrig (rests 128), A3 / A4 the thumb stick -> joyx / joyy, A5 / A6 accel X / Y -> joy2x / joy2y). Read as a plain pad it would hold L forever and drift
  * the look. Accel and reel are NOT triggers or a stick: the rod keeps its thumb stick and buttons only, until her yes on a rod mapping. Called by controls_dc.c on a rod after the pad was read. */

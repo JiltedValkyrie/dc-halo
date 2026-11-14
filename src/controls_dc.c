@@ -33,7 +33,12 @@ void controls_dc_poll(controls_input_t *in, float dt) {
             const int seen = controls_stick2_poll(&st2, pad, caps, in->rx, in->ry, &in->rx_rest, &in->ry_rest);
             in->second_stick = seen || cont_has_capabilities(pad, CONT_CAPABILITY_ANALOG2_X | CONT_CAPABILITY_ANALOG2_Y) > 0;
         }
-        if (cont_is_type(pad, CONT_TYPE_FISHING_ROD) == 1) {   /* #351: its accelerometer and reel ride the trigger / second-stick channels: not a trigger or a stick */
+        {   /* the capability word and the maple name, once per device: a rod that reports another word is added from this line */
+            static controls_padlog_t plog;
+            const unsigned word = (unsigned)pad->info.function_data[0];
+            if (controls_padlog_due(&plog, pad, word)) printf("CONTROLS: pad type %08lx '%.30s'\n", (unsigned long)word, pad->info.product_name);
+        }
+        if (controls_rod_detect((unsigned)pad->info.function_data[0], CONT_TYPE_FISHING_ROD, pad->info.product_name, (unsigned)sizeof(pad->info.product_name))) {   /* #351: its accelerometer and reel ride the trigger / second-stick channels: not a trigger or a stick; the type word OR the name says rod */
             static int logged;
             controls_rod_filter(in);
             if (!logged) { logged = 1; printf("CONTROLS: fishing rod: accelerometer and reel ignored, thumb stick and buttons only\n"); }
