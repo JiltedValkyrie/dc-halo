@@ -43,6 +43,40 @@ class Source(unittest.TestCase):
         self.assertIn("if (lod && t && kind == 0", LEVEL)
 
 
+class Size(unittest.TestCase):
+    """The twin is 128 px VQ, 7,510 B a map (the cost Parity passed and the tracker states). It followed the hull base map's own vehicle budget until 2026-11-14: a30 a50 b30 b40 c10 d40
+    baked 256 px, 23,894 B (+16,384 B VRAM a map when a far Pelican draws)."""
+    def test_the_cap_is_in_the_source(self):
+        src = (ROOT / "tools/assets/convert_bitmaps.py").read_text(encoding="utf-8")
+        self.assertEqual(cbm.FAR_TWIN_SIDE, 128)
+        self.assertIn("if twin is not None:", src)
+        self.assertIn("limit = min(limit, FAR_TWIN_SIDE)", src)
+        self.assertLess(src.index("limit = min(veh[\"side\"]"), src.index("limit = min(limit, FAR_TWIN_SIDE)"))   # after the vehicle budget set the limit
+
+    def test_built_maps_carry_the_small_twin(self):
+        import struct
+        built = sorted((ROOT / "assets_build").glob("*/bitmaps.pak"))
+        if not built:
+            self.skipTest("no built maps")
+        seen = 0
+        converter = (ROOT / "tools/assets/convert_bitmaps.py").stat().st_mtime
+        for pak in built:
+            if pak.stat().st_mtime < converter:   # baked before this converter: a rebake is pending, not a fault
+                continue
+            data = pak.read_bytes()
+            if data[:4] != b"DCBM":
+                continue
+            count, = struct.unpack_from("<I", data, 4)
+            for i in range(count):
+                tag, _off, size, _ow, _oh, side, _fmt, _flags, _mips, index, _h = struct.unpack_from("<IIIHHHBBBBH8x", data, 8 + 32 * i)
+                if index == cbm.FAR_TWIN_DATA_INDEX:
+                    seen += 1
+                    with self.subTest(map=pak.parent.name, tag=tag):
+                        self.assertEqual((side, size), (128, 7510))
+        if not seen:
+            self.skipTest("no far twin in the built maps")
+
+
 class Bake(unittest.TestCase):
     def setUp(self):
         self.decode = cbm.decode
