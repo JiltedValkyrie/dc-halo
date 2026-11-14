@@ -711,3 +711,9 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity (resident growth needs an offset). Cortana (total is bigger than the offset; waiver needed if the gate means the total). Senior (guards: default MP and campaign +0).
 - Call: WAIVER for the crossplay image only (campaign and default MP ELFs stay +0, pinned by the guards). Condition: the PARITYTEST boot logs LOADRAM / HEAP after load on a crossplay map and the end-of-load free stays above 2 MB; under 2 MB = send back. Number goes into PERF_NOTES after the boot.
 - Why: crossplay is a separate image tier; the gameplay gate (2 MB free at map end) is the real limit and only a boot measures it.
+
+## 2026-11-14 (Lead): seven graphics DEPARTURE rows get the Lead yes (hardware reasons), she can veto at her boot
+- Question: tracker audit (Junior, Parity) found 12 DEPARTURE rows with no Lead / her yes. Cortana wrote the what / cost / why for the graphics ones (D:\dc-halo-tmp\cortana\night\departures_graphics_for_her.md, kept in scratch).
+- Call: YES, as Lead, for F-X1-DESAT-GREY, F-X1-LIGHT, F-X1-VIDEO-MASK, F-X1-VIDEO-NOISE, F-MUZZLE-LIGHT (#154), F-FUEL-TRAIL, F-C10-X50. Each differs from OpenCE only because the PVR cannot read the frame back (X1), has no per-pixel blend (VIDEO-MASK), the vertex or RAM budget forbids the original (FUEL-TRAIL 120 points per ball, C10-X50 100 live forms, MUZZLE-LIGHT no light-tag export). Costs are in the rows. Her boot can veto any one; a veto reopens that row.
+- Still no ruling (need the owner's reason first): F-NW-COMPACT-PRECISION (#240 B11), F-CHAR-LOD-DISTANCE-321 (#321), F31, F-CINE-BANSHEE-AUDIO-SCENE, F-HUNTER-CHARGE (also no reason in the row).
+- Why: all seven are hardware limits with a cost in the row; sitting unruled hides them from the audit.
