@@ -124,6 +124,7 @@ static uint32_t random_next(gameplay_t *g) { return aif_next(&g->rng); }   /* ai
  * a stand-in for a sentinel that no map spawned. */
 static const gameplay_mp_t *mp_match;   /* MULTIPLAYER (gameplay.h gameplay_mp_set): NULL outside a match */
 static void unstick_clear(void);
+static void unstick_forget(int slot);
 void gameplay_mp_set(const gameplay_mp_t *mp) { mp_match = mp; unstick_clear(); }   /* #256: a match starts with no escape walk */
 const gameplay_mp_t *gameplay_mp_get(void) { return mp_match; }
 
@@ -469,6 +470,7 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
     bombard_miss[slot] = 0;   /* a reused slot: no stale 0x80 */
     memset(a, 0, sizeof(*a));
     perception_forget(slot);
+    unstick_forget(slot);   /* #348 */
     actor_speed_scale[slot] = actor_clip_speed[slot] = 0.0f;   /* a fresh unit walks at its kind's speed */
     memset(&g->gren[slot], 0, sizeof(g->gren[slot]));
     g->dive[slot].kind = g->dive[slot].age = 0;
@@ -2214,6 +2216,7 @@ static void monitor_fly(gameplay_actor_t *a) {
 static struct { float ref[2], goal[2]; uint16_t push, seen, last; uint8_t until, tries; } unstick[GP_MAX_ACTORS];
 static uint16_t unstick_count, unstick_budget;
 static void unstick_clear(void) { memset(unstick, 0, sizeof unstick); unstick_count = unstick_budget = 0; }
+static void unstick_forget(int slot) { memset(&unstick[slot], 0, sizeof unstick[slot]); }   /* #348: a reused slot walks no escape of the unit before it */
 void gameplay_unstick_reset(void) { unstick_clear(); }
 unsigned gameplay_unstick_count(void) { return unstick_count; }
 static int unstick_open(const gameplay_world_t *w, const float me[3], float dx, float dy, float length) {
