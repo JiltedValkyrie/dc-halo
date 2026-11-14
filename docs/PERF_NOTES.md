@@ -3085,3 +3085,20 @@ Enemy tiers (Jackal, grunt, elite, Flood) and the SUPER XFAR mesh (under 24 px, 
 - Must NOT appear: `Model tier fallback: X -> models.pak`, `RAM LADDER L2: ... enemies load their base tier` (the tier lost to RAM).
 - The Chief and hands are the only slimmed characters (`MODEL SLIM: ... low tier only`); an enemy never is.
 - Release images log QUIET: the VERBOSE rows need a PARITYTEST image or SERIAL LOG = FULL with stats on VERBOSE. Test a30 / c20 / d20 with a Jackal group at distance.
+
+## 2026-11-14 ELF sizes at staging 1008eae6 vs b7 (Cortana compile check; sh-elf-size, not booted)
+Built in a scratch copy of the tree with kos-cc (-m4-single), MP flags as `tools/build-game.ps1` passes for a full image (`MP_CHUPATHINGY=1 DIRECTORY_CONSOLE_SETUP=1`). b7 = the TESTER ELFs of v0.81 b7 (03b776b2); no b7 PARITYTEST ELF was kept, so the PARITYTEST tier has no b7 row.
+
+| ELF | text | data | bss | vs b7 |
+|---|---|---|---|---|
+| Campaign TESTER | 2,329,224 | 15,776 | 1,774,828 | text +6,048, data 0, bss +1,632 |
+| MP crossplay TESTER (full image) | 2,870,140 | 17,068 | 1,285,004 | text +6,956, data 0, bss +896 |
+| Campaign PARITYTEST | 2,393,208 | 15,880 | 1,808,684 | no b7 row |
+| MP crossplay PARITYTEST | 2,934,108 | 17,200 | 1,319,372 | no b7 row |
+| MP default TESTER (no crossplay, no console setup) | 2,731,416 | 17,068 | 1,302,700 | reference only, not shipped |
+
+- Campaign bss +1,632 B: gameplay state +772 and its checkpoint copy +772 (#256), firefight allies +80.
+- Crossplay against the default MP ELF: MP_CHUPATHINGY text +126,288 B, bss +5,120 B; DIRECTORY_CONSOLE_SETUP on top text +12,436 B, bss -22,816 B.
+- Offset (ESTIMATE until a LOADRAM / HEAP row of a crossplay match): the native load drops the tag names at its end (`level.c` TAGNAMES after the native load, `asset_tag_names_drop`), 65-72 KB of heap per crossplay map (Blood Gulch 74,028 B, Hang Em High 67,715 B, source comment). It covers the growth since b7 (text +6,956 B, bss +896 B) many times over. The serial row to read: `TAGNAMES: <KB> KB of tag names freed after the native load`.
+- Gotcha: an MP ELF built without `DIRECTORY_CONSOLE_SETUP=1` has 22,972 B more bss (`campaign.c campaign_opening_bsp` keeps its `campaign_snapshot_t probe` static; with console setup the probe is on the heap only for that check). Compare MP sizes only between builds with the same flags.
+- Warnings: campaign 10, MP 20 (crossplay adds 4 missing-initializer rows in src/net/directory_*.c), all old kinds; no errors. `level.c` `r->blow[p]` array-bounds (MP) is a false positive: every writer of `game.count` caps it at 8 (mp_game_init, mp_level_seat p < NET_MAX_HUMANS 4, net_roster_take humans + bots <= NET_MAX_PLAYERS, the native roster <= OPENCE_PLAYER_SLOTS 8).
