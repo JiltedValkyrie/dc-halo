@@ -92,6 +92,7 @@
 #include "theatre.h"
 #include "sun_glow.h"
 #include "sky_depth.h"
+#include "dcmd_fit.h"
 #include "weapon.h"
 #include "fx.h"
 #include "anim.h"
@@ -984,6 +985,7 @@ static int *material_env_texture;          /* sphere-map pak entry per material,
 static int sky_available, sky_index = -1, space_exterior;
 static int sky_depth_legacy;   /* 1: the pre-2026-10-23 sky depths and KOS zclip (sky_depth.h; L + R in the VERBOSE pause menu) */
 typedef struct { uint32_t tris, verts, quads, parts; float zmin, zmax; } sky_stat_t;
+static unsigned sky_dcmd_refused;   /* sky DCMD blobs refused this load: a table or a part past the blob (dcmd_fit.h); one SKY row each */
 static unsigned sky_skipped;   /* sky parts left out because their texture did not upload (texture_for NULL), this load: the SKY row */
 static sky_stat_t sky_stat, sky_last;   /* this frame's sky submission, the last whole frame (the SKY row) */
 static int space_stars = -1, space_galaxy = -1, space_nebula = -1;
@@ -4360,7 +4362,7 @@ static void unload_bsp(void) {
     chunk_order = NULL; chunk_order_count = 0;
     pvs = NULL; pvs_count = pvs_words = 0; chunk_owner = NULL;
     max_chunk_vertices = 0;
-    sky_available = 0; sky_index = -1;
+    sky_available = 0; sky_index = -1; sky_dcmd_refused = 0;
     gsky_free();   /* its texture headers point into the textures this unload frees */
     sky_mesh_ready[0] = sky_mesh_ready[1] = 0;
     space_stars = space_galaxy = space_nebula = -1;
@@ -27095,10 +27097,11 @@ static void load_sky_mesh(int sky, const char *name) {
     uint32_t size = row.size;
     uint8_t *d = malloc(size);
     if (!d || !loading_read(row.file, row.offset, d, size) || size < 72 || memcmp(d, "DCMD", 4)) { free(d); return; }
+    if (!dcmd_tables_fit(d, size)) { sky_dcmd_refused++; printf("SKY: %s refused: a table past its %lu B\n", name, (unsigned long)size); free(d); return; }
     uint16_t h[8];
-    uint32_t off[9], vcount;
+    uint32_t off[9], vcount, icount;
     float us, vs;
-    memcpy(h, d + 4, 16); memcpy(&vcount, d + 20, 4); memcpy(&us, d + 28, 4); memcpy(&vs, d + 32, 4); memcpy(off, d + 36, 36);
+    memcpy(h, d + 4, 16); memcpy(&vcount, d + 20, 4); memcpy(&icount, d + 24, 4); memcpy(&us, d + 28, 4); memcpy(&vs, d + 32, 4); memcpy(off, d + 36, 36);
     sky_mesh_t *s = &sky_mesh[sky];
     unsigned nv = 0, ni = 0;
     float radius = 0;
@@ -27119,7 +27122,7 @@ static void load_sky_mesh(int sky, const char *name) {
             for (unsigned q = 0; q < part_count && first_part + q < h[6]; q++) {
                 uint32_t p[4];
                 memcpy(p, d + off[6] + (first_part + q) * 40 + 4, 16);   /* first vertex, count, first index, count */
-                if (p[0] + p[1] > vcount || nv + p[1] > SKY_MAX_VERTICES || ni + p[3] > SKY_MAX_INDICES) continue;
+                if (!dcmd_part_fits(p, vcount, icount) || nv + p[1] > SKY_MAX_VERTICES || ni + p[3] > SKY_MAX_INDICES) continue;
                 for (uint32_t i = 0; i < p[1]; i++) {
                     const uint8_t *src = d + off[7] + (p[0] + i) * 24;
                     int16_t uv[2];
@@ -27386,6 +27389,7 @@ static void gsky_load(int sky) {
     uint8_t *d = malloc(size);
     /* read_at, not loading_read: this runs in play (a new cluster's sky), never with a loading screen */
     if (!d || !read_at(row.file, row.offset, d, size) || size < 96 || memcmp(d, "DCMD", 4)) { free(d); return; }
+    if (!dcmd_tables_fit(d, size)) { sky_dcmd_refused++; printf("SKY: sky %d model refused: a table past its %lu B\n", sky, (unsigned long)size); free(d); return; }
     uint16_t h[8];
     uint32_t off[9], vcount, icount;
     float us, vs;
@@ -27417,7 +27421,7 @@ static void gsky_load(int sky) {
             uint32_t p[4];
             memcpy(&shader, part, 2);
             memcpy(p, part + 4, 16);   /* first vertex, count, first index, count */
-            if (shader < 0 || shader >= h[4] || p[0] + p[1] > vcount || nv + p[1] > vcount || ni + p[3] > icount) continue;
+            if (shader < 0 || shader >= h[4] || !dcmd_part_fits(p, vcount, icount) || nv + p[1] > vcount || ni + p[3] > icount) continue;
             const uint8_t *sh = d + off[4] + shader * 16;
             uint16_t kind;
             uint32_t base;
@@ -27494,8 +27498,8 @@ static void gsky_load(int sky) {
     {   /* the console log of the sky that will draw (the SKY row in VERBOSE has the per frame numbers) */
         unsigned tr = 0;
         for (unsigned i = 0; i < gsky.np; i++) tr += gsky.part[i].blended;
-        printf("SKY: sky %d %u parts (%u op, %u tr) %u verts %u tris, %u without texture, depth %s zclip %g, near 1/%g (#296)\n", sky, (unsigned)gsky.np, (unsigned)gsky.np - tr, tr,
-               (unsigned)nv, (unsigned)ni / 3u, (unsigned)sky_skipped, sky_depth_legacy ? "legacy" : "safe", (double)sky_zclip(sky_depth_legacy), (double)sky_inv_cap(gsky.np));
+        printf("SKY: sky %d %u parts (%u op, %u tr) %u verts %u tris, %u without texture, %u refused, depth %s zclip %g, near 1/%g (#296)\n", sky, (unsigned)gsky.np, (unsigned)gsky.np - tr, tr,
+               (unsigned)nv, (unsigned)ni / 3u, (unsigned)sky_skipped, sky_dcmd_refused, sky_depth_legacy ? "legacy" : "safe", (double)sky_zclip(sky_depth_legacy), (double)sky_inv_cap(gsky.np));
     }
 }
 
