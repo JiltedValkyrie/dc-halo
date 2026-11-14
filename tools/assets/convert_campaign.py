@@ -805,7 +805,7 @@ class Compiler:
             raise ValueError(f"{self.owner}: {name} {teams[0]} {teams[1]} joins a team with itself: one faction in the port, nothing to ally (ai_allegiance of one team) at {datum}")
         self.event("allegiance", teams[0], teams[1], 0.0 if name.endswith("remove") else 1.0)
         self.note(datum, f"OpenCE game_allegiance_{'remove' if name.endswith('remove') else 'create'} of teams {teams[0]} and {teams[1]}: factions {first} and {second} are "
-                         f"{'enemies again' if name.endswith('remove') else 'not enemies'} (gameplay_set_allegiance); the incident counter and betrayal rule are not ported")
+                         f"{'enemies again' if name.endswith('remove') else 'not enemies'} (gameplay_set_allegiance); the player's pair with the humans / sentinels keeps OpenCE's incident counter (gameplay.c allegiance_incident, #358)")
 
     def cryo_enter(self, args):
         """`(unit_enter_vehicle (player0) cryotube_N "ct-driver")` of a10: CAMP_CHOREO_PLAYER_ENTER on the tube (OpenCE units.c
