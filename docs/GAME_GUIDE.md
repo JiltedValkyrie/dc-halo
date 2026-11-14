@@ -32,7 +32,7 @@ Keep this section in sync with `menu.c video_presets` / `video_apply_options` (s
 
 ### Presets (what QUALITY sets)
 
-There are two presets now (her spec 2026-11-12: FIDELITY and XTREME removed; an old save that held either reads as BALANCED). Every row climbs from Performance to Balanced: DYNAMIC draw distance (50 to 90%; the only preset with it, Performance is a fixed 30%, Fidelity 75%, Xtreme 90%) and DYNAMIC object detail (Medium's models, lowers far characters on slow frames; the only preset with it), full armour
+There are two presets now (her spec 2026-11-12: FIDELITY and XTREME removed; an old save that held either reads as BALANCED). Every row climbs from Performance to Balanced: DYNAMIC draw distance (50 to 90%; the only preset with it, Performance is a fixed 30%, Fidelity 75%, Xtreme 90%) and DYNAMIC object detail (Medium's models, lowers far characters on slow frames; the only preset with it), full armour Since her b6 orders (2026-11-13, #333) Performance takes DYNAMIC (STRONG) draw distance (30 to 90%) and DYNAMIC (STRONG) object detail and 27 m detail maps; Balanced turns BLOOM and GODRAYS off; VIGNETTE is on by default (Performance keeps it off). A save keeps the values it stored: one made with the old Performance or Balanced values reads CUSTOM until a preset is picked.
 shine. Fidelity keeps Medium's character models and spends the rest on distance: 73 m detail maps and objects, High shine.
 
 **First start.** After the control and theme questions, a new profile is asked **WHAT KIND OF EXPERIENCE DO YOU WANT?**: PERFORMANCE, BALANCED (highlighted), FIDELITY or XTREME, the same four QUALITY presets. XTREME asks the 320x240 question first. B goes back to the theme. A save from an older version is never asked.
@@ -41,17 +41,17 @@ shine. Fidelity keeps Medium's character models and spends the rest on distance:
 |---|---|---|
 | Campaign FOV | 60 degrees | 60 degrees |
 | Resolution | 640x480 | 640x480 |
-| Draw distance | 30% | DYNAMIC (50 to 90%) |
-| Object detail (gameplay) | Low | DYNAMIC (Medium's models; under 30 fps the first-person hands lose their armour detail first, then the furthest characters go simpler; the one you aim at, or last aimed at, keeps its model) |
+| Draw distance | DYNAMIC (STRONG) (30 to 90%) | DYNAMIC (50 to 90%) |
+| Object detail (gameplay) | DYNAMIC (STRONG) (Medium's models; under 30 fps the hands, then the furthest characters go simpler) | DYNAMIC (Medium's models; under 30 fps the first-person hands lose their armour detail first, then the furthest characters go simpler; the one you aim at, or last aimed at, keeps its model) |
 | Cutscene detail (the Chief, Cortana and other stars; everyone else in cutscenes that load their own scene stays at low) | Medium | Medium (the Chief alone is High while the camera is within about 15 metres of him) |
-| Enemies far away | lowest model past 14 m | past 41 m |
+| Enemies far away | past 41 m | past 41 m |
 | Particles (live sprites) | 32 | 128 |
 | Vehicle particles (the vehicles' own dust, spray, smoke, fire and exhaust, as a share of Halo's count) | 50% | 70% |
 | Steam, fire and smoke from Halo's own emitters (burning wreckage, steam pipes, sparking panels, waterfall spray) | the 4 nearest within 46 m, at half Halo's rate | the 8 nearest within 76 m, 3/4 rate |
 | Plasma ground light | the nearest 2 bolts within 37 m light the floor | same |
 | Scorch and blood marks (count / life / fade) | 24 / 8 s / 2 s | 64 / 22 s / 5 s |
 | Flashlight on objects | on (no setting: ON everywhere, her spec 2026-11-12) | on (no setting) |
-| Detail maps | 9 m | 49 m |
+| Detail maps | 27 m | 49 m |
 | Bridge screen bump (Pillar of Autumn nav screens, no menu row) | off | 9 m |
 | Object distance | 49 m | 49 m |
 | Far props | On | On |
@@ -72,6 +72,8 @@ shine. Fidelity keeps Medium's character models and spends the rest on distance:
 | Water ripples | off | 25% |
 | Texture sharpness (mip bias) | 0.75 | 0.75 |
 | Eye adapt (campaign: a bright light dims the view around it by up to 25 %) | off | on |
+| Bloom, Godrays | off | off |
+| Vignette, Grain | off (one turned on reads Custom) | the player's (Vignette on, Grain off by default) |
 
 Weapon battery percentage and heat follow the held weapon. Ammo/grenade digits use Halo's own size at Halo anchors, with solid colour and a one-pixel dark shadow for TV readability; empty counts show zero. Plasma pistol hold keeps its charging hum and green glow. Overheated plasma weapons vent at up to 12 puffs/s on all presets.
 
@@ -95,7 +97,7 @@ The blood takes sprites from the same count, and the splats share the scorch mar
 | Frame rate (DISPLAY) | 30 cap / uncapped | 30 cap, in every preset (none sets it; RESTORE DEFAULTS puts it back). 30 cap locks the picture to 30 frames a second. Uncapped draws a frame every refresh, up to 60: it mostly smooths the camera and aim, not the actors. Applies at once, also from the pause menu. ONI DATABASE (the model viewer) is always 30 and ignores the row. OUTPOST FIREFIGHT has its own FRAME RATE row (see OUTPOST FIREFIGHT). |
 | HUD margin | none / small / medium / large | medium (24x18 px in from the edges) |
 | HUD size (DISPLAY) | 100 / 125 / 150 % | 100 %. Shield bar, ammo and messages bigger; REC ROOM adds a step on top (100 % reads as 125 %, never past 150 %). The crosshair keeps its size. Applies at once, also from the pause menu. No preset sets it. |
-| Filter (DISPLAY) | off / CRT (FLATSCREEN) / AERIALS / REC ROOM | off. A picture look for the TV: CRT (FLATSCREEN) is an old flat set: AERIALS' fine lines and red / green / blue colour dots that shimmer, with a light colour flicker and a soft glow, without the dropout line, the noisy bottom rows, the tracking band or the rounded corners; AERIALS is a tube set playing a tape: lines with a colour stripe mask that crawls, glow, rounded corners, a light colour flicker, noisy bottom rows, now and then one thin white dropout line (about every 4 seconds) and a slow tracking band rolling down (4 seconds, about every 30 seconds); REC ROOM is all of AERIALS plus colour that runs about 16 pixels to the right of its edges, stronger from bright spots, with a little light spilling past them (the picture's light stays sharp, the HUD too), drifting colour specks and soft dark smudges near the bottom and the sides (never over the crosshair), a purple and green wobble at the screen's rim for about 2 seconds after each load and, faintly, once every minute or two, and a faint moving film grain; in play it adds a warm trail 4 pixels to the right of everything, the HUD too (on a few maps the textures are a little softer with it on, or the look stays AERIALS). AERIALS turns anti-aliasing off; REC ROOM sets the resolution to 320x240 and keeps anti-aliasing. A short note pops up when you pick either; your own values return when the filter changes, both at the next load. Off is the clean picture. No preset sets it (changing it never makes the preset CUSTOM); RESTORE DEFAULTS puts it back to off. |
+| Filter (EFFECTS) | off / CRT (FLATSCREEN) / AERIALS / REC ROOM | off. A picture look for the TV: CRT (FLATSCREEN) is an old flat set: AERIALS' fine lines and red / green / blue colour dots that shimmer, with a light colour flicker and a soft glow, without the dropout line, the noisy bottom rows, the tracking band or the rounded corners; AERIALS is a tube set playing a tape: lines with a colour stripe mask that crawls, glow, rounded corners, a light colour flicker, noisy bottom rows, now and then one thin white dropout line (about every 4 seconds) and a slow tracking band rolling down (4 seconds, about every 30 seconds); REC ROOM is all of AERIALS plus colour that runs about 16 pixels to the right of its edges, stronger from bright spots, with a little light spilling past them (the picture's light stays sharp, the HUD too), drifting colour specks and soft dark smudges near the bottom and the sides (never over the crosshair), a purple and green wobble at the screen's rim for about 2 seconds after each load and, faintly, once every minute or two, and a faint moving film grain; in play it adds a warm trail 4 pixels to the right of everything, the HUD too (on a few maps the textures are a little softer with it on, or the look stays AERIALS). AERIALS turns anti-aliasing off; REC ROOM sets the resolution to 320x240 and keeps anti-aliasing. A short note pops up when you pick either; your own values return when the filter changes, both at the next load. Off is the clean picture. No preset sets it (changing it never makes the preset CUSTOM); RESTORE DEFAULTS puts it back to off. |
 
 ### MEMORY on the card
 
@@ -105,11 +107,11 @@ The VIDEO card (FEET FIRST; DOSSIER at the right of its foot block) and the firs
 
 | Tab | Rows |
 |---|---|
-| DISPLAY | Quality, Screen shape, Resolution, Frame rate, Anti-aliasing, HUD margin, HUD size, Filter, Restore defaults |
-| CAMERA | Field of view, Brightness, Contrast, Vignette, Grain, Eye adapt (Brightness 50 and Contrast 60 by default, in no preset; Vignette and Grain: off by default, On / Off; the Performance preset keeps both off, one turned on reads Custom) |
+| DISPLAY | Quality, Screen shape, Resolution, Frame rate, Anti-aliasing, HUD margin, HUD size, Restore defaults |
+| CAMERA | Field of view, Brightness, Contrast, Vignette, Grain, Eye adapt (Brightness 50 and Contrast 60 by default, in no preset; Vignette on and Grain off by default, On / Off; the Performance preset keeps both off, one turned on reads Custom) |
 | DISTANCE | Draw distance, Object distance, Far props, Detail distance, Reflection distance |
 | OBJECTS | Object detail, Cutscene detail, Object shadows, Armour detail, Chest motion |
-| EFFECTS | Particles, Vehicle particles, Water ripples, Weapon shake, Bloom (On / Off), Godrays (On / Off) (test images also: Grass, Snow) |
+| EFFECTS | Particles, Vehicle particles, Water ripples, Weapon shake, Bloom (On / Off, off by default), Godrays (On / Off, off by default), Filter (test images also: Grass, Snow) |
 
 
 | Setting | Values | What it does |

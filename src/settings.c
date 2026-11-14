@@ -74,6 +74,8 @@ static int draw_index(uint8_t b) {
     return VIDEO_DRAW_VALUES;
 }
 
+#define video_presets video_preset_rows   /* #333: settings_unpack's steps read the rows before #333 (menu.c video_presets_saved) */
+
 /* The presets as HALOCFG v42 stored them (WATER RIPPLES was no QUALITY knob: its column is not read). v43_values reads each v42 preset value as the v43 one, so a save older than
  * v43 that was a preset is still that preset for every older step (match_v42) and for the v43 step at the end of settings_unpack. */
 static const video_preset_t v42_presets[VIDEO_PRESETS] = {
@@ -357,11 +359,16 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
 /* OBJECT LIGHTING (her decision 2026-11-12): no row, always the preset's value (SIMPLE on Performance, FULL on Balanced). A saved byte is written and ignored: the value is the
  * preset's whichever preset the rest of the save matches; a save matching none takes Balanced's (FULL). */
 static void video_lighting_from_preset(video_t *v) {
-    for (int p = 0; p < video_presets_active; p++) {
-        video_t t = *v;
-        t.object_lighting = video_presets[p].object_lighting;
-        if (video_preset_match(&t, 1) == p) { v->object_lighting = t.object_lighting; return; }
+    const video_preset_t *const keep = video_preset_rows;
+    for (int old = 0; old < 2; old++) {   /* #333: today's presets, then the rows before #333 (a stored old Performance keeps SIMPLE) */
+        video_presets_saved(old);
+        for (int p = 0; p < video_presets_active; p++) {
+            video_t t = *v;
+            t.object_lighting = video_presets[p].object_lighting;
+            if (video_preset_match(&t, 1) == p) { v->object_lighting = t.object_lighting; video_preset_rows = keep; return; }
+        }
     }
+    video_preset_rows = keep;
     v->object_lighting = video_presets[VIDEO_PRESET_DEFAULT].object_lighting;
 }
 
@@ -371,6 +378,8 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     int version = data[4];
     migrate_v42 = version < 43;
     if (version >= 2 && size < (version >= 38 ? (size_t)SETTINGS_SIZE_V38 : (size_t)SETTINGS_SIZE_V35)) return -1;   /* versions 2 to 4 share the 320 byte blob */
+    const video_preset_t *const rows_in_force = video_preset_rows;
+    video_presets_saved(1);   /* #333: the steps below see the presets the save was made with (the rows before #333); put back before OBJECT LIGHTING and the FIDELITY / XTREME step */
     memset(m->mp_name, 0, sizeof(m->mp_name));
     if (size > 342) { for (int i = 0; i < MENU_MP_NAME_LEN && data[335 + i]; i++) { const char c = (char)data[335 + i]; if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || (c == '-' && (i == 1 || i == 2)))) break; m->mp_name[i] = c; } }   /* a bad byte ends the name */
     m->mp_armour = size > 334 && (data[334] & 63u) <= 18 ? data[334] : 0;   /* UI-09: 0 not set (a shorter save, or a bad byte); bits 6-7 SEX ride along (11-05) */
@@ -745,6 +754,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         m->video.fx_bloom_on = m->video.fx_rays_on = (int8_t)on;
     }
 #endif
+    video_preset_rows = rows_in_force;
     video_lighting_from_preset(&m->video);
     video_shine_lock(&m->video);   /* her spec 2026-11-12: the three SHINE rows are gone, an old save's values read as the locked ones (so the preset below can match) */
     {   /* FIDELITY and XTREME were removed (her spec 2026-11-12): a save that holds one reads as BALANCED, the highest remaining preset; no version step */

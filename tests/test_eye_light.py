@@ -114,7 +114,7 @@ class EyeAdapt218(unittest.TestCase):
         menu = text("menu.c")
         rows = menu[menu.index("const video_preset_t video_presets[VIDEO_PRESETS] = {"):]
         rows = rows[:rows.index("};")]
-        ends = re.findall(r", (\d)(?: PVR_FX_PRESET\(\d\))? \},", rows)
+        ends = re.findall(r", (\d)(?: PVR_FX_PRESET(?:\(\d\)|_QUIET))? \},", rows)   # #333: Balanced's BLOOM / GODRAYS OFF (PVR_FX_PRESET_QUIET)
         self.assertEqual(ends, ["0", "1", "1", "1"])   # Performance OFF, the rest ON
 
     def test_save_bits(self):

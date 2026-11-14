@@ -159,7 +159,7 @@ class PvrFx(unittest.TestCase):
         self.assertIn("(mode << 16)", c)
         self.assertIn("sh4der_fx_copies(row_copies)", c)
         self.assertIn("{ VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO },", read("src/menu.c"))
-        self.assertIn("#define PVR_FX_TAB_COUNTS 11, 6,", read("src/menu.c"))
+        self.assertIn("#define PVR_FX_TAB_COUNTS 11, 7,", read("src/menu.c"))   # #333 LENS + VIGNETTE MESH
         self.assertIn("#define SH4DER_FX_EDGE_STEPS 7", h)   # BOX EDGE: HARD, then 0.05 .. 0.30 of the box
         self.assertIn("static void feather_layer(", c)       # the glow and the rays as a grid that fades to 0 over the edge inside the box
         self.assertIn("box_clip(sh, 1, w, h, 1);", c)         # SH4FTS: the hard tile edge only
@@ -173,7 +173,7 @@ class PvrFx(unittest.TestCase):
         for need in ("GRAIN needs 8 KB of VRAM", "FOCUS needs 16 KB of VRAM and 16 KB of RAM", "AO needs 16 KB of VRAM and 40 KB of RAM", "VISOR needs about 20 KB of VRAM"):
             self.assertIn(need, c)   # each part: one row, idle
         menu = read("src/menu.c")
-        self.assertIn("{ VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST },", menu)
+        self.assertIn("{ VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH },", menu)   # #333
         self.assertIn("m->video.fx_focus = menu_dev_image && m->video.fx_focus < SH4DER_FX_FOCUS_STEPS ? m->video.fx_focus : 0;", menu)
         self.assertIn("sh4der_fx_set_lens(", read("src/level.c"))
 

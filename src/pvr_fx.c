@@ -348,6 +348,56 @@ static void rays_merged(const sh4der_glow_t *g, float w, float h, float su, floa
     }
 }
 
+/* #333 PVR vignette (her b6 order; Cortana's mesh B, Gouache's pick "felt, not seen"): the library's look on fewer vertices. 16 spokes (sh4der_lens_vig_spokes on a 16 spoke
+ * shape, the same rim past the corners), 3 bands, its rings at 0.60 / 0.80 / 1.00 and the rim, each ring the library's multiplier there (sh4der_lens_vig_m: 1.00, 0.84, 0.60, 0.55):
+ * 102 vertices a frame for CLASSIC's 594; max 10.3 / 255 off CLASSIC (Cortana's raster, vig_mock numbers). Same fill (72 % of the screen), one TR header, pvr_prim strips. */
+#define VIG_PVR_RINGS 4
+static const float vig_pvr_ring[VIG_PVR_RINGS - 1] = { 0.60f, 0.80f, 1.00f };   /* metric radius (1 at the middle of a screen edge); the 4th ring is the rim */
+static uint8_t vig_classic, vig_pvr_set;
+static sh4der_lens_vig_t vig_pvr;
+static sh4der_lens_spokes_t vig_pvr_spokes;
+static float vig_pvr_lam[VIG_PVR_RINGS];   /* each ring as a share of the rim */
+static uint32_t vig_pvr_argb[VIG_PVR_RINGS];
+static pvr_poly_hdr_t vig_pvr_hdr;
+void sh4der_fx_set_vig_classic(int classic) { vig_classic = classic == 1; }
+static int vig_pvr_setup(float w, float h) {
+    pvr_poly_cxt_t c;
+    sh4der_lens_vig_default(&vig_pvr, w, h);
+    vig_pvr.spokes = 16;
+    if (!sh4der_lens_vig_spokes(&vig_pvr, &vig_pvr_spokes)) return 0;
+    const float rim = 1.1f * sh4der_lens_vig_r(&vig_pvr, 0.5f * w, 0.5f * h);   /* sh4der_lens_vig_band's rim */
+    for (int i = 0; i < VIG_PVR_RINGS; i++) {
+        const float rho = i < VIG_PVR_RINGS - 1 ? shz_fminf(vig_pvr_ring[i], rim) : rim;
+        vig_pvr_lam[i] = rho * shz_invf(rim);
+        vig_pvr_argb[i] = sh4der_lens_vig_argb(&vig_pvr, sh4der_lens_vig_m(&vig_pvr, rho));
+    }
+    pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);   /* the library's vignette header (sh4der_lens_init): multiply, no depth, no culling, Gouraud */
+    c.depth.comparison = PVR_DEPTHCMP_ALWAYS;
+    c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    c.gen.culling = PVR_CULLING_NONE;
+    c.gen.shading = PVR_SHADE_GOURAUD;
+    c.blend.src = PVR_BLEND_DESTCOLOR;
+    c.blend.dst = PVR_BLEND_ZERO;
+    pvr_poly_compile(&vig_pvr_hdr, &c);
+    return 1;
+}
+static void vig_pvr_draw(void) {
+    const float hw = 0.5f * vig_pvr.w, hh = 0.5f * vig_pvr.h;
+    const unsigned n = vig_pvr_spokes.n;
+    pvr_vertex_t p = { 0 };
+    p.z = SH4DER_LENS_Z_VIG;
+    pvr_prim(&vig_pvr_hdr, sizeof(vig_pvr_hdr));
+    for (int b = 0; b < VIG_PVR_RINGS - 1; b++)   /* band b: ring b to ring b + 1, one strip round the screen (spoke 0 again last) */
+        for (unsigned j = 0; j <= n; j++)
+            for (int k = 0; k < 2; k++) {
+                p.flags = j == n && k ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+                p.x = hw + vig_pvr_spokes.px[j] * vig_pvr_lam[b + k];
+                p.y = hh + vig_pvr_spokes.py[j] * vig_pvr_lam[b + k];
+                p.argb = vig_pvr_argb[b + k];
+                pvr_prim(&p, sizeof(p));
+            }
+}
+
 void sh4der_fx_set_lens(int vignette, int grain, int focus, int ao, int visor) {
     row_vig = vignette == 1; row_grain = grain == 1;
 #if PVR_FX_LIVE
@@ -470,7 +520,7 @@ void sh4der_fx_forget(void) {
 #if PVR_FX_LIVE
     focus_ok = focus_tried = ao_ok = ao_tried = visor_ok = visor_tried = 0;   /* the focus, cavity and visor textures went too; the RAM stays */
 #endif
-    lens_ok = lens_tried = vig_set = 0;   /* the grain tile went too */
+    lens_ok = lens_tried = vig_set = vig_pvr_set = 0;   /* the grain tile went too */
     sh4der_lens_forget();
     shade_dirty = 1;
     hdr_ready = 0;
@@ -718,7 +768,8 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
         }
     }
 #endif
-    if (row_vig) { if (!vig_set) vig_set = (uint8_t)sh4der_lens_vignette_setup(w, h); if (vig_set) sh4der_lens_vignette_draw(); }
+    if (row_vig && vig_classic) { if (!vig_set) vig_set = (uint8_t)sh4der_lens_vignette_setup(w, h); if (vig_set) sh4der_lens_vignette_draw(); }   /* #333 CLASSIC: DEBUG > LENS */
+    else if (row_vig) { if (!vig_pvr_set) vig_pvr_set = (uint8_t)vig_pvr_setup(w, h); if (vig_pvr_set) vig_pvr_draw(); }   /* #333 PVR: the release vignette */
     if (row_grain && lens_ok) sh4der_lens_grain(lens_frame++, w, h);
     sh4der_frame_next(&s->hist, s->layer_n ? s->eye.gain : 1.0f, s->layer_n ? s->eye.gain_ln : 0.0f, drawn);   /* this frame's stamp, and what it is drawn with */
 }

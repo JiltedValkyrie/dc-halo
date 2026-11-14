@@ -1,7 +1,7 @@
 #ifndef DCE_MENU_H
 #include "pvr_fx.h"   /* #303: PVR_FX_LIVE, the build switch (plain header) */
 #if PVR_FX_LIVE
-#define PVR_FX_ROW_ENUM , VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST
+#define PVR_FX_ROW_ENUM , VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH
 #else
 #define PVR_FX_ROW_ENUM
 #endif
@@ -185,6 +185,7 @@ extern int menu_debug_clusters, menu_debug_pick, menu_debug_teleport;
 #define MENU_CARVE_START_DEFAULT 6   /* 0.30 */
 #define MENU_CARVE_END_DEFAULT 12    /* 0.80 */
 extern int menu_carve_start, menu_carve_end;
+extern int menu_vig_classic;   /* #333 DEBUG > LENS VIGNETTE MESH: 0 PVR (the release), 1 CLASSIC; dev images, never saved */
 extern int menu_carve_lum_pct, menu_carve_share_pct;
 static inline float menu_carve_start_value(void) { return (float)menu_carve_start * 0.05f; }
 static inline float menu_carve_end_value(void) { return 0.20f + (float)menu_carve_end * 0.05f; }
@@ -405,6 +406,7 @@ extern const int video_particle_cap[VIDEO_PARTICLE_COUNT];   /* 32 64 128 256 (f
 extern const uint8_t video_vehicle_particle_pct[VIDEO_VEHICLE_PARTICLE_COUNT];   /* 25 40 50 60 70 80 90 100 */
 #define VIDEO_DETAIL_DISTANCE_COUNT 7
 #define VIDEO_DETAIL_DISTANCE_DEFAULT 5   /* 16 wu: Balanced (v28; 6 wu before) */
+#define VIDEO_DETAIL_DISTANCE_PERFORMANCE 3   /* 9 wu = 27 m: Performance (#333, her b6; 3 wu before) */
 extern const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT];   /* world units: 0 (off) 3 6 9 12 16 24 */
 #define VIDEO_BUMP_DISTANCE_COUNT 7
 #define VIDEO_BUMP_DISTANCE_DEFAULT 1   /* 3 wu: Balanced (v28; 6 wu before) */
@@ -544,13 +546,15 @@ typedef struct { int res_index, draw_distance, object_detail, particles, flash_o
                  reflection_environment, reflection_vehicles, reflection_armour, object_lighting, object_shadows,
                  reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles, cutscene_detail, far_props, shader_water, shader_mip_bias, eye_adapt;
 #if PVR_FX_SUBSET
-                 int fx_bloom_on, fx_rays_on, fx_lens_off;   /* BLOOM / GODRAYS: QUALITY knobs since her spec 2026-11-12 (OFF on Performance, ON on the rest); fx_lens_off: VIGNETTE and GRAIN must be OFF too (Performance, #311: no full-screen layer at all) */
+                 int fx_bloom_on, fx_rays_on, fx_lens_off;   /* BLOOM / GODRAYS: QUALITY knobs since her spec 2026-11-12 (OFF on Performance and, #333, Balanced; ON on the old Fidelity / Xtreme rows); fx_lens_off: VIGNETTE and GRAIN must be OFF too (Performance, #311: no full-screen layer at all) */
 #endif
                } video_preset_t;
 #if PVR_FX_SUBSET
 #define PVR_FX_PRESET(on) , on, on, !(on)   /* a preset row's BLOOM / GODRAYS columns, and VIGNETTE / GRAIN held OFF where those are */
+#define PVR_FX_PRESET_QUIET , 0, 0, 0     /* #333 (her b6): BLOOM and GODRAYS OFF, VIGNETTE / GRAIN free (Balanced) */
 #else
 #define PVR_FX_PRESET(on)
+#define PVR_FX_PRESET_QUIET
 #endif
 /* The SHINE rows are gone (her spec 2026-11-12): WALL + GLASS SHINE LOW, VEHICLE SHINE CHROME YOURS, CHARACTER SHINE FINER at every preset but Performance, which keeps its own (OFF / OFF / the base visor). video_shine_lock (menu.c)
  * puts a loaded or changed video_t on the rule, menu_sanitize and settings_unpack call it: an old save with Xtreme's MAX reads the locked values, no version step, the saved bytes (VIDEO_MORE_AT + 6..8) keep being written. */
@@ -560,6 +564,9 @@ typedef struct { int res_index, draw_distance, object_detail, particles, flash_o
 void video_shine_lock(video_t *v);
 extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity, xtreme */
 extern int video_presets_active;   /* the presets the menu offers: VIDEO_PRESETS_ACTIVE (2); tests/settings_test.c sets VIDEO_PRESETS to run the migrations of old four-preset saves (4 B) */
+/* #333: the rows video_preset_match / video_apply_preset read: video_presets, or (settings_unpack only, an older save) the rows before #333 */
+extern const video_preset_t *video_preset_rows;
+void video_presets_saved(int old);
 int video_preset_legacy(const video_t *video);   /* like video_preset_of over all four table rows (an old save's FIDELITY / XTREME), or VIDEO_PRESET_CUSTOM */
 int video_preset_of(const video_t *video);   /* 0..VIDEO_PRESETS-1, or VIDEO_PRESET_CUSTOM */
 void video_apply_preset(video_t *video, int preset);

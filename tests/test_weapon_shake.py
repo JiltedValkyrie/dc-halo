@@ -34,7 +34,7 @@ class Pins(unittest.TestCase):
         h, c, d = read("src/menu.h"), read("src/menu.c"), read("src/menu_draw.c")
         self.assertIn("CROW_RUMBLE, CROW_REMAP", h)   # #197: no longer on CONTROLS
         self.assertIn("VROW_SHADER_WATER, VROW_WEAPON_SHAKE", h)
-        self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_WEAPON_SHAKE },", c)   # #197 (Gouache): VIDEO > EFFECTS, last row
+        self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_WEAPON_SHAKE, VROW_FILTER },", c)   # #197 (Gouache): VIDEO > EFFECTS; FILTER after it since 2026-11-13
         self.assertIn("int weapon_shake;", h)
         self.assertIn('"RUMBLE STRENGTH", "REMAP CONTROLS"', d)
         self.assertIn('*label = "WEAPON SHAKE";', d)
