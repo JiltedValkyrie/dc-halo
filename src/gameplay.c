@@ -2192,9 +2192,79 @@ static void monitor_fly(gameplay_actor_t *a) {
     if (a->state != GP_ATTACK) a->state = GP_IDLE;   /* no walk clip, and no a->moving: its countdown (update) zeroes vel, which the flight keeps */
 }
 
+/* ---- #256 UNSTICK (her 11-14: "an enemy or bot that pushes against something and does not move for more than 2 s moves in a different direction", every AI unit: Outpost, Firefight, campaign,
+ * the bots; never off a ledge). Halo: DCE DEPARTURE. OpenCE's actor handles a blocked path in its own way (the pathfinder's obstacle and the biped's thwarted movement, units/bipeds.c; actor_moving.c
+ * control.movement_thwarted, which a->blocked mirrors); it has no timed side step. The watch counts the ticks a walking unit made under half its step AND stayed within 0.5 wu of where the count began
+ * (a move that works, or 0.5 wu of progress, starts it over). At GP_UNSTICK_TICKS (2 s) it picks a way: tries 1 and 2 a way 2 wu long, 45 degrees apart from a hash start, not within 45 degrees of
+ * where it was pushing; try 3 a step straight back; tries 4 to 6 a 4 wu way; then it stops asking until it has been free for 10 s (a unit boxed in for good costs nothing). A way is open when a ray at the knee
+ * height to its end is clear and a ray down at 1 wu and at 2 wu hits floor (never off a ledge). The escape walk (GP_UNSTICK_WALK ticks) replaces the unit's goal in move_actor, then the normal goal
+ * comes back. Not under a command list (OBEY: the script owns the walk). No jump or crouch: the actors have neither (the MP bots' own watch, mp_bot.h mp_bot_stuck, hops and crouches). Cost: at most
+ * GP_UNSTICK_PER_TICK decisions a tick, each up to 3 rays a way; nothing for a unit that moves. */
+#define GP_UNSTICK_TICKS 60
+#define GP_UNSTICK_WALK 20
+#define GP_UNSTICK_PER_TICK 2
+#define GP_UNSTICK_CALM 300
+#define GP_UNSTICK_TRIES 6
+#define GP_UNSTICK_LOGS 24
+static int unstick_open(const gameplay_world_t *w, const float me[3], float dx, float dy, float length) {
+    if (!w || !w->trace) return 1;
+    const float a[3] = { me[0], me[1], me[2] + 0.45f }, e[3] = { me[0] + dx * length, me[1] + dy * length, me[2] + 0.45f };
+    if (w->trace(w->user, a, e, 0.0f) < 1.0f) return 0;
+    for (int k = 1; k <= 2; k++) {
+        const float x = me[0] + dx * (float)k, y = me[1] + dy * (float)k, from[3] = { x, y, me[2] + 0.5f }, to[3] = { x, y, me[2] - 0.25f };
+        if (w->trace(w->user, from, to, 0.0f) >= 1.0f) return 0;   /* nothing under it: a ledge */
+    }
+    return 1;
+}
+/* The escape walk's goal while it runs (1), else 0. */
+static int unstick_goal(gameplay_t *g, const gameplay_actor_t *a, float out[3]) {
+    const int slot = (int)(a - g->actors);
+    if (slot < 0 || slot >= GP_MAX_ACTORS || !g->unstick[slot].until || (a->ai_flags & GP_AI_OBEY)) return 0;
+    g->unstick[slot].until--;
+    out[0] = g->unstick[slot].goal[0]; out[1] = g->unstick[slot].goal[1]; out[2] = a->pos[2];
+    return 1;
+}
+/* blocked: the move this tick made under half its step. goal: where the unit was walking. */
+static void unstick_watch(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world, const float goal[3], int blocked) {
+    const int slot = (int)(a - g->actors);
+    if (slot < 0 || slot >= GP_MAX_ACTORS || (a->ai_flags & GP_AI_OBEY)) return;
+    __typeof__(g->unstick[0]) *u = &g->unstick[slot];
+    const uint16_t now = (uint16_t)g->tick;
+    const shz_vec2_t here = shz_vec2_init(a->pos[0], a->pos[1]);
+    if ((uint16_t)(now - u->seen) > 3u || !blocked || shz_vec2_distance_sqr(here, shz_vec2_init(u->ref[0], u->ref[1])) > 0.25f) { u->ref[0] = a->pos[0]; u->ref[1] = a->pos[1]; u->push = 0; }
+    u->seen = now;
+    if (!blocked || u->until || ++u->push < GP_UNSTICK_TICKS) return;
+    if (g->unstick_budget >= GP_UNSTICK_PER_TICK) { u->push = GP_UNSTICK_TICKS - 1u; return; }   /* asked again next tick */
+    if ((uint16_t)(now - u->last) > GP_UNSTICK_CALM) u->tries = 0;
+    u->push = 0;
+    if (u->tries >= GP_UNSTICK_TRIES) return;   /* boxed in for good: no more asking until it has been free for GP_UNSTICK_CALM ticks (u->last stays) */
+    g->unstick_budget++;
+    u->tries++;
+    const shz_vec2_t way = shz_vec2_init(goal[0] - a->pos[0], goal[1] - a->pos[1]);
+    const float len = shz_vec2_magnitude(way), length = u->tries >= 4 ? 4.0f : 2.0f;
+    const shz_vec2_t head = len > 0.05f ? shz_vec2_scale(way, 1.0f / len) : shz_vec2_init(1.0f, 0.0f);
+    uint32_t h = ((uint32_t)slot * 0x9E3779B1u) ^ (g->tick * 0x85EBCA6Bu);
+    h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12;
+    shz_vec2_t pick = shz_vec2_init(0.0f, 0.0f);
+    int found = 0;
+    if (u->tries == 3) { pick = shz_vec2_scale(head, -1.0f); found = unstick_open(world, a->pos, pick.x, pick.y, 2.0f); }   /* a step straight back */
+    for (int k = 0; k < 8 && !found; k++) {
+        const shz_sincos_t sc = shz_sincosf((float)((h & 0xffu) + (unsigned)k * 32u) * (6.2831853f / 256.0f));
+        if (sc.cos * head.x + sc.sin * head.y > 0.7071f) continue;   /* within 45 degrees of where it was pushing: the same way */
+        if (unstick_open(world, a->pos, sc.cos, sc.sin, 2.0f)) { pick = shz_vec2_init(sc.cos, sc.sin); found = 1; }
+    }
+    u->last = now;
+    g->unstick_count++;
+    if (g->unstick_count <= GP_UNSTICK_LOGS)   /* once an escape, the first GP_UNSTICK_LOGS a level: the count goes on in the HITCHX2 rows */
+        printf("UNSTICK: slot %d kind %u at (%.1f %.1f %.1f) try %u %s\n", slot, (unsigned)a->kind, a->pos[0], a->pos[1], a->pos[2], (unsigned)u->tries, found ? (u->tries == 3 ? "back" : "round") : "boxed in");
+    if (!found) return;
+    u->goal[0] = a->pos[0] + pick.x * length; u->goal[1] = a->pos[1] + pick.y * length;
+    u->until = GP_UNSTICK_WALK;
+}
+
 static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_t *world) {
     const float *goal = NULL;
-    float contact[3];
+    float contact[3], escape[3];
     if (a->ai_flags & GP_AI_SEATED) { a->state = GP_IDLE; return; }   /* the seat carries it (level.c vehicle_riders_frame) */
     if (a->ai_flags & GP_AI_BRAINDEAD) { a->state = GP_IDLE; return; }
     if (hovers(a->kind)) {
@@ -2208,7 +2278,9 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
         face_target(a);
         return;
     }
-    if (a->melee_state == GP_MELEE_CHARGE) {
+    if (unstick_goal(g, a, escape)) {
+        goal = escape;   /* #256: the escape walk of a unit that pushed against something for 2 s */
+    } else if (a->melee_state == GP_MELEE_CHARGE) {
         /* action_charge.c:752-775 actor_move_to_prop: the charge runs at the target, whatever the fight action wanted. A weaponless unit (src/ai.c charge) follows the
          * path points src/ai.c steers it by (its goal_valid can only be that: it fights no firing position); the others, and a unit inside the accept radius, go straight. */
         goal = melee_only(a) && a->goal_valid ? a->goal : contact_goal(g, a, contact);   /* a unit at the pill's edge stands and turns: melee_try_strike needs its alignment */
@@ -2291,6 +2363,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
         float made = shz_sqrtf((a->pos[0] - before[0]) * (a->pos[0] - before[0]) + (a->pos[1] - before[1]) * (a->pos[1] - before[1]));
         /* by the progress alone: coll_slide_height answers "not blocked" when it hit a slope (normal.z > 0.7) it could not climb, and the body then crawls */
         if (made < 0.5f * step) { if (a->blocked < 255) a->blocked++; } else a->blocked = 0;
+        unstick_watch(g, a, world, goal, made < 0.5f * step);   /* #256 */
     } else for (int k = 0; k < 3; k++) a->pos[k] += delta[k];
     remember(g, a);
 }
@@ -4913,6 +4986,7 @@ static void native_tick_boundary(const gameplay_t *g, unsigned phase, unsigned k
 #endif
 
 void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gameplay_world_t *world) {
+    g->unstick_budget = 0;   /* #256: the escapes decided this tick */
     if (!valid_pos(feet) || !finite_float(dt) || dt <= 0.0f) return;
     float previous[3] = { g->player_pos[0], g->player_pos[1], g->player_pos[2] };
     CP_PUSH(CW_OTHER, CP_ENT_NONE);

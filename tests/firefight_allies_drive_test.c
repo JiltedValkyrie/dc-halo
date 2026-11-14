@@ -19,6 +19,13 @@ static void world_event(void *u, unsigned k, uint32_t id, const float p[3], cons
 static void ffa_on_event(void *user, unsigned kind, int slot, float arg) { (void)user; (void)arg; if (event_count < 32) { events[event_count] = kind; event_slot[event_count++] = (unsigned)slot; } }
 static int saw(unsigned kind, unsigned slot) { for (unsigned i = 0; i < event_count; i++) if (events[i] == kind && event_slot[i] == slot) return 1; return 0; }
 
+/* #256: a wall at x = 5 (a move that would end past it is refused) and a ledge at y > 3 (no floor there) */
+static float wall_trace(void *u, const float a[3], const float b[3], float r) {
+    (void)u; (void)r;
+    if (a[0] == b[0] && a[1] == b[1]) return b[1] > 3.0f ? 1.0f : 0.5f;   /* the floor probe: a hit unless over the ledge */
+    return (a[0] < 5.0f) != (b[0] < 5.0f) ? 0.5f : 1.0f;
+}
+static int wall_move(void *u, float pos[3], const float d[3]) { (void)u; if (pos[0] + d[0] >= 5.0f) { pos[1] += d[1]; return 1; } for (int k = 0; k < 3; k++) pos[k] += d[k]; return 0; }
 typedef struct { int res[4]; float clock; } run_t;
 static gameplay_world_t world(void) { gameplay_world_t w = { trace, move, world_event, NULL, trace_n, NULL, NULL, NULL }; return w; }
 
@@ -335,6 +342,26 @@ int main(void) {
         CHECK(over_at > 30 * 9 && allies.tac[0].hunt_over == FFA_HUNT_OVER_CLEAR, "ATTACK: over about %.1f s after the last enemy (over %u)", FFA_HUNT_QUIET_S, allies.tac[0].hunt_over);
         allies.orders[0].stance = FFB_STANCE_NORMAL; ticks(1, &r, 0, NULL);
         CHECK(allies.tac[0].hunt == FFA_HUNT_IDLE, "ATTACK: a new order starts a new hunt");
+    }
+    /* #256 UNSTICK: a unit told to walk into a wall (x >= 5) pushes 2 s, then goes another open way (no ledge: y > 3 has no floor), and the normal goal comes back */
+    {
+        setup(1, origin);
+        const float at[3] = { 4, 0, 0 };
+        const int u = gameplay_spawn(&game, 200, 1, 1, GP_MARINE, GP_HUMAN, at, 0.0f);
+        game.actors[u].goal_valid = 1; game.actors[u].goal[0] = 12; game.actors[u].goal[1] = 0; game.actors[u].goal[2] = 0;
+        gameplay_world_t w = world();
+        w.trace = wall_trace; w.move = wall_move;
+        unsigned first = 0; float max_y = -1e9f;
+        for (unsigned i = 0; i < 30 * 12; i++) {
+            gameplay_update(&game, GP_STEP, game.player_pos, &w);
+            game.actors[u].goal_valid = i < 30 * 6 ? 1 : 0;
+            if (!first && game.unstick_count) first = i + 1;
+            if (game.actors[u].pos[1] > max_y) max_y = game.actors[u].pos[1];
+        }
+        CHECK(first >= 55 && first <= 75, "#256: the first escape after about 2 s of pushing (tick %u)", first);
+        CHECK(game.unstick_count >= 1 && game.unstick_count <= 6, "#256: a bounded number of tries (%u)", (unsigned)game.unstick_count);
+        CHECK(max_y < 3.0f, "#256: never off the ledge (y %f)", max_y);
+        CHECK(fabsf(game.actors[u].pos[1]) > 0.3f || game.actors[u].pos[0] < 3.5f, "#256: it went another way (%f, %f)", game.actors[u].pos[0], game.actors[u].pos[1]);
     }
     /* B3: the level's eyes. A fake world with a wall (x 17.5 .. 18.5, y -6 .. 6) blocks the line of sight; the COVER stance hides behind what hides it and peeks back out; a fake route sends a far bot round a corner */
     {

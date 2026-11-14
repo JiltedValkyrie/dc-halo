@@ -31,7 +31,7 @@ class MpBotStuck(unittest.TestCase):
 
     def test_push_rule(self):   # #256 (her rule 2026-11-10): 1 s of pushing, then a random open way with floor (never off a ledge); tests/mp_bot_test.c runs it
         bot = read("src/mp_bot.h")
-        self.assertIn("#define MP_BOT_PUSH_TICKS 30", bot)
+        self.assertIn("#define MP_BOT_PUSH_TICKS 60", bot)
         self.assertIn("if (++b->stuck_walk < MP_BOT_PUSH_TICKS) return;", bot)
         self.assertIn("if (w->los(w->user, from, to)) return 0;   /* nothing under it: a ledge */", bot)
         self.assertIn("if (!open) { o->move = 0; return; }", bot)

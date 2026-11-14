@@ -716,7 +716,7 @@ int main(void) {
             if (world.tick % 30 == 0) mp_bot_plan(&b, &world, &work, 0);
             if (b.stuck_why == MP_STUCK_BLOCKED) { blocked_at = world.tick; goal_before = g; }
         }
-        CHECK(blocked_at >= MP_BOT_PUSH_TICKS && blocked_at <= MP_BOT_PUSH_TICKS + MP_BOT_SPAWN_TICKS + 2, "#256: no progress for 1 s while walking: BLOCKED");
+        CHECK(blocked_at >= MP_BOT_PUSH_TICKS && blocked_at <= MP_BOT_PUSH_TICKS + MP_BOT_SPAWN_TICKS + 2, "#256: no progress for 2 s while walking: BLOCKED");
         CHECK(goal_before != MP_NAV_NONE && b.goal_node == MP_NAV_NONE && b.route_n == 0 && b.stuck_n == 1, "route and goal dropped, one recovery");
         CHECK(o.move && fabsf(shz_sqrtf((o.move_to[0] - 1.0f) * (o.move_to[0] - 1.0f) + (o.move_to[1] - 1.0f) * (o.move_to[1] - 1.0f)) - 2.0f) < 0.01f, "walks 2 wu one way");
         CHECK(o.hop && !o.crouch, "#169 S1: the first recovery hops as it sets off");
@@ -765,7 +765,7 @@ int main(void) {
             const float dx = (o.move_to[0] - 1.0f) * 0.5f, dy = (o.move_to[1] - 1.0f) * 0.5f;
             if (!o.move || dx >= 0.25f || dy < -0.25f) bad++;
         }
-        CHECK(first >= MP_BOT_PUSH_TICKS - 1 && first <= MP_BOT_PUSH_TICKS + 1, "#256: BLOCKED after 1 s of pushing");
+        CHECK(first >= MP_BOT_PUSH_TICKS - 1 && first <= MP_BOT_PUSH_TICKS + 1, "#256: BLOCKED after 2 s of pushing");
         CHECK(recoveries == 24 && bad == 0, "#256: every recovery walks an open way with floor (not the wall, not the ledge)");
         CHECK(hopped == 0, "#256: the hop's way is shut by the wall: no hop into it");
         floor_on = 0;   /* no floor anywhere (ledges all round) */

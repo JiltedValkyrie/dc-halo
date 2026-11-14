@@ -153,7 +153,7 @@ class DiagnosticRows(unittest.TestCase):
         self.assertIn('"HITCHX1 #%u F %lu map %d %s cap %u/%u | run %u owed %u clamp %u ai %u |"', rows)
         self.assertIn('" t%u %lu/c%lu/a%lu"', rows)
         self.assertIn('" | io %lu | log %lu us prev %lu us"', rows)
-        self.assertIn('"HITCHX2 #%u act %u/%u/%u/%u |"', rows)
+        self.assertIn('"HITCHX2 #%u act %u/%u/%u/%u unstick %u |"', rows)
         self.assertIn('" %s %lu/%lu"', rows)
         self.assertIn('" | top %s | mv %lu wk %lu pr %lu/%lu us %lu | %.0f %.0f %.0f veh %d heap %luK"', rows)
         window = LEVEL[LEVEL.index("static void ft_window_row(void) {"):LEVEL.index("static void ft_frame_diag(const uint32_t f_us) {")]
@@ -171,7 +171,7 @@ class DiagnosticRows(unittest.TestCase):
     def test_lines_fit_the_slot(self):
         # the longest HITCHX1 with 8 ticks and 7 digit numbers, and HITCHX2 with every part over 1 ms, against the 240 byte slot (the snprintf is bounded at FT_LINE + 64 and cut at FT_LINE)
         line1 = "HITCHX1 #40 F 1234 map 10 HALF cap 6/6 | run 6 owed 14 clamp 1 ai 6 |" + "".join(" t%d 123/c120/a12" % t for t in range(1, 7)) + " | io 1234"
-        line2 = "HITCHX2 #40 act 32/32/32/32 |" + "".join(" %s 123/1234" % n for n in ("plyr", "dev", "veh", "settle", "walk", "move", "probe", "corpse", "trace", "sight")) + " | top corpse | mv 1234 wk 12 pr 1234/12345 us 123456 | -1234 -1234 -1234 veh -1 heap 12345K"
+        line2 = "HITCHX2 #40 act 32/32/32/32 unstick 1234 |" + "".join(" %s 123/1234" % n for n in ("plyr", "dev", "veh", "settle", "walk", "move", "probe", "corpse", "trace", "sight")) + " | top corpse | mv 1234 wk 12 pr 1234/12345 us 123456 | -1234 -1234 -1234 veh -1 heap 12345K"
         self.assertLess(len(line1), 240 + 64)
         self.assertGreater(len(line2), 240)   # a worst case row is cut at the slot: the head of the row (steps, parts) is the part that matters, and the cut is bounded
         self.assertIn("strncpy(slot, line, FT_LINE - 1u); slot[FT_LINE - 1u] = 0;", LEVEL)
