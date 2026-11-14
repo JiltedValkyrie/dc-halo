@@ -6542,7 +6542,8 @@ typedef struct {
     uint8_t hand_ok, hand_node; /* an actor variant's hand marker resolved on this model: its node and bind[node] * marker */
     anim_mat_t hand_local;
     uint8_t hand_tried;         /* the hand marker of a body that no spawn variant resolved (an OUTPOST / FIREFIGHT bot's Chief body) was looked up once (model_hand_lazy) */
-    uint8_t trig_state;         /* a weapon model's `primary trigger` marker: 0 not looked up, 1 found (trig_local = bind[node] * marker), 2 none (held_muzzle.h) */
+    uint8_t trig_state;         /* a weapon model's `primary trigger` marker: 0 not looked up, 1 found (trig_local = bind[node] * marker), 2 none (held_muzzle.h); #350 also a body with an integrated weapon */
+    uint8_t trig_node;          /* #350: that marker's node on a body (body_muzzle_capture; the padding before trig_local) */
     anim_mat_t trig_local;
     int16_t stance_idle[WPN_TYPES + 1], stance_move[WPN_TYPES + 1];   /* per weapon kind, [WPN_TYPES] unarmed; -1: idle/move */
     int16_t stance_crouch[WPN_TYPES + 1];   /* J2a: the crouch seat's idle of that weapon class (anim_find_in_seat "crouch"), -1 none: the defensive crouch pose */
@@ -17762,11 +17763,41 @@ static int model_hand_lazy(model_t *m, const char *name) {
     return m->hand_ok;
 }
 
+/* #350: an integrated weapon (no hand marker: the Hunter's fuel rod has no model) is invisible, so OpenCE takes its holder's markers (weapons.c:1897-1908
+ * weapon_get_effect_object_index: an invisible weapon's effect object is its parent) and the shot starts at the BODY's `primary trigger` marker (:2452; the
+ * Hunter's is on its right forearm, the cannon): world = place * skin[node] * bind[node] * marker (bind pose when not posed). Without it gameplay fired from the eye. */
+static void body_muzzle_capture(model_t *m, const placement_t *pl, const anim_mat_t *skin, int actor, unsigned weapon_kind) {
+    if (!m->trig_state) {
+        unsigned node;
+        anim_mat_t marker, bind;
+        if (m->data && model_marker(m, "primary trigger", 0, &node, &marker) && node < ANIM_MAX_NODES) {
+            model_node_bind(m, node, &bind);
+            anim_mat_mul(&bind, &marker, &m->trig_local);
+            m->trig_node = (uint8_t)node;
+            m->trig_state = 1;
+        } else
+            m->trig_state = 2;
+    }
+    if (m->trig_state != 1) return;
+    anim_mat_t place, local, world;
+    placement_matrix(pl, &place);
+    if (skin) anim_mat_mul(&skin[m->trig_node], &m->trig_local, &local);
+    else local = m->trig_local;
+    anim_mat_mul(&place, &local, &world);
+    gameplay_set_actor_muzzle(&gameplay, actor, world.elem + 9, weapon_kind);
+}
+
 /* The weapon an armed actor holds, at its hand: world = place * skin[hand] * bind[hand] * marker (bind pose when not posed).
  * The weapon origin is the grip (grip marker "" in every a10 weapon class, objects.c:4126). */
 static void capture_held(const model_t *m, const placement_t *pl, const anim_mat_t *skin) {
     const gameplay_actor_t *a = &gameplay.actors[pl->actor];
     int w = actor_held_model(a);   /* a kind's model, or the variant's held_model (a weapon that is no kind: the energy sword) */
+    if (w == -2 && a->state != GP_DEAD && a->weapon == GP_WEAPON_UNKNOWN && a->vlink == GP_VLINK_LINKED && !(a->ai_flags & GP_AI_SEATED)) {   /* #350: an integrated weapon */
+        const wpn_variant_t *v = wpn_variant_at(a->variant);
+        const int ally = !gameplay_factions_hostile(&gameplay, a->faction, GP_PLAYER_FACTION);
+        if (v && !v->hand_marker[0] && (skin || !ally)) body_muzzle_capture((model_t *)m, pl, skin, pl->actor, a->weapon);   /* allies only from a posed body, as held_muzzle_capture */
+        return;
+    }
     if (w == -2 || a->state == GP_DEAD || held_count >= GP_MAX_ACTORS) return;
     held_armed++;
     if (!m->hand_ok && !(mp_mode && model_hand_lazy((model_t *)m, "right hand"))) { held_no_hand++; return; }   /* F15.h: a match bot's variant names no hand: the cyborg class's (objects.c:4126) */

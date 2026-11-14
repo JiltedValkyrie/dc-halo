@@ -435,7 +435,9 @@ class CutsceneHeldWeaponTests(unittest.TestCase):
     # 2026-11-08 #132 SH4ZAM sweep: draw_held_cards' 4 reach gates and draw_weapon_mesh's near gate spelled shz_vec2_magnitude_sqr / shz_mag_sqr3f (same terms, same order: float code identical, kos-cc objdump)
     # 2026-11-03 F15.h 90a7252b: capture_held takes the cyborg right hand for a match bot (mp_mode only, campaign object identical); the pin stays a decision (Parity)
     # 2026-11-09 #214: capture_held holds the Oddball ball at a carrier bot's hand in place of its gun, no muzzle (DCE_MULTIPLAYER only, campaign object identical)
-    GAMEPLAY = {"capture_held": "bc45906cc7b182f3", "capture_held_card": "d541028585941c5a", "draw_held_cards": "1bbf6998c5c64ab4",
+    # 2026-11-14 #350: capture_held hands an integrated weapon's muzzle (the Hunter: no weapon model, no hand marker) from the BODY's `primary trigger` (body_muzzle_capture,
+    #   OpenCE weapons.c:1897-1908 + :2452); no card, the held weapons and the cutscene path are unchanged
+    GAMEPLAY = {"capture_held": "392e9b8de5480a05", "capture_held_card": "d541028585941c5a", "draw_held_cards": "1bbf6998c5c64ab4",
                 "hold_weapon": "e9564e35d7957750", "draw_weapon_mesh": "a9dc6f442a1049bd"}   # 2026-11-07 #96: held_card_t.scale (1 for every gameplay card; a cutscene weapon's own object_set_scale) and draw_weapon_mesh's scale argument; 2026-10-28 her b7 boot: a campaign gun is its lowest geometry at every distance; draw_held_cards 2026-10-29 (185ca1b): a dead unit's grenades show their equipment model
 
     def test_the_gameplay_held_weapon_code_is_unchanged(self):
