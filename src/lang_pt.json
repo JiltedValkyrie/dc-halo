@@ -46,6 +46,22 @@
    "tr": " exibidas, há mais"
   },
   {
+   "text": "\"Nobody lands on what is left",
+   "tr": "\"Ninguém pousa no que sobrou"
+  },
+  {
+   "text": "\"The remnants did not sign.",
+   "tr": "\"Os remanescentes não assinaram."
+  },
+  {
+   "text": "\"There is a treaty,\" she says.",
+   "tr": "\"Há um tratado\", diz ela."
+  },
+  {
+   "text": "\"We start where he started,\"",
+   "tr": "\"Começamos onde ele começou,\""
+  },
+  {
    "text": "%d OF %d HELD",
    "tr": "%d DE %d GUARDADOS"
   },
@@ -418,6 +434,10 @@
    "tr": "Imagem limpa."
   },
   {
+   "text": "A contract is one place.",
+   "tr": "Um contrato é um lugar só."
+  },
+  {
    "text": "A dark ring of walkways around a central core.",
    "tr": "Anel escuro de passarelas em volta de um núcleo central."
   },
@@ -446,6 +466,10 @@
    "tr": "Cânion congelado que faz curva entre duas bases."
   },
   {
+   "text": "A held place is chalked white.",
+   "tr": "Lugar mantido: marcado em branco."
+  },
+  {
    "text": "A high stone yard of ramps, pits and tombstones.",
    "tr": "Pátio alto de pedra com rampas, fossos e lápides."
   },
@@ -456,6 +480,10 @@
   {
    "text": "A long narrow hall with a room at each end.",
    "tr": "Salão longo e estreito com uma sala em cada ponta."
+  },
+  {
+   "text": "A new transport is on the",
+   "tr": "Um novo transporte está no"
   },
   {
    "text": "A night arena, near black. Bring the flashlight.",
@@ -616,6 +644,10 @@
   {
    "text": "AGE",
    "tr": "IDADE"
+  },
+  {
+   "text": "AI wrote that down too, and",
+   "tr": "A IA anotou isso também, e"
   },
   {
    "text": "ALL CLEARED",
@@ -1238,6 +1270,10 @@
    "tr": "Verificando os arquivos do jogo. Aguarde."
   },
   {
+   "text": "Cheering takes breath, and the",
+   "tr": "Comemorar cansa, e o"
+  },
+  {
    "text": "Choose any level to play.",
    "tr": "Escolha qualquer fase para jogar."
   },
@@ -1268,6 +1304,14 @@
   {
    "text": "Closing the connection.",
    "tr": "Encerrando a conexão."
+  },
+  {
+   "text": "Command sent a short note. It",
+   "tr": "O Comando enviou um comunicado"
+  },
+  {
+   "text": "Command writes a contract.\"",
+   "tr": "que o Comando faça um contrato.\""
   },
   {
    "text": "Connect to a compatible PC host.",
@@ -1336,6 +1380,10 @@
   {
    "text": "Could not verify the match list.",
    "tr": "Não foi possível verificar a lista de partidas."
+  },
+  {
+   "text": "Counted from the edge. Held by",
+   "tr": "Contado a partir da borda."
   },
   {
    "text": "Covenant, Flood and the odd Sentinel. Sentinels pay three times.",
@@ -1542,6 +1590,10 @@
    "tr": "Desconecte antes de mudar esta configuração."
   },
   {
+   "text": "Doors do not last forever.",
+   "tr": "As portas não duram para sempre."
+  },
+  {
    "text": "Dreamcast consoles only. Bots and every map.",
    "tr": "Só consoles Dreamcast. Bots e todos os mapas."
   },
@@ -1654,6 +1706,10 @@
    "tr": "Todos os contratos concluídos. Em CONTRATOS, qualquer um pode ser jogado de novo por mais pontos."
   },
   {
+   "text": "Every course finished is one",
+   "tr": "Cada curso concluído é mais um"
+  },
+  {
    "text": "Every player for themselves. The most kills wins.",
    "tr": "Cada um por si. Vence quem tiver mais abates."
   },
@@ -1668,6 +1724,10 @@
   {
    "text": "Every setting but video back to its default.",
    "tr": "Todas as configurações, menos vídeo, voltam ao padrão."
+  },
+  {
+   "text": "Every suit earned is one more",
+   "tr": "Cada armadura conquistada é mais"
   },
   {
    "text": "Every video option back to Balanced.",
@@ -1978,6 +2038,10 @@
    "tr": "Amigos digitam este endereço. Porta 05150 aberta."
   },
   {
+   "text": "From them the range AI finished",
+   "tr": "Com eles, a IA do estande terminou"
+  },
+  {
    "text": "Full House",
    "tr": "Casa Cheia"
   },
@@ -2052,6 +2116,10 @@
   {
    "text": "Go back and REFRESH to try again.",
    "tr": "Volte e escolha ATUALIZAR para tentar de novo."
+  },
+  {
+   "text": "Go where they landed. Push them",
+   "tr": "Vá onde pousaram. Expulse-os."
   },
   {
    "text": "Got to Know You",
@@ -2352,6 +2420,14 @@
   {
    "text": "Iron",
    "tr": "Ferro"
+  },
+  {
+   "text": "It does not speak. It walks",
+   "tr": "Ele não fala. Anda ao seu lado"
+  },
+  {
+   "text": "It is a record, not the man.",
+   "tr": "É um registro, não o homem."
   },
   {
    "text": "It's Thinking",
@@ -3066,6 +3142,10 @@
    "tr": "Sem reflexo; vidro só tingido."
   },
   {
+   "text": "Nobody cheered for long.",
+   "tr": "Ninguém comemorou por muito tempo."
+  },
+  {
    "text": "Nobody has joined.",
    "tr": "Ninguém entrou."
   },
@@ -3518,6 +3598,10 @@
    "tr": "SAIR DA PARTIDA"
   },
   {
+   "text": "Quiet. There is a difference,",
+   "tr": "Não seguros. Quietos. Há uma"
+  },
+  {
    "text": "RACE TYPE",
    "tr": "TIPO DE CORRIDA"
   },
@@ -3701,6 +3785,14 @@
   {
    "text": "Red against Blue. The team with most kills wins.",
    "tr": "Vermelho contra Azul. Vence a equipe com mais abates."
+  },
+  {
+   "text": "Reef says. \"Seems right.\"",
+   "tr": "diz Reef. \"Parece certo.\""
+  },
+  {
+   "text": "Reef walks you down the spine",
+   "tr": "Reef leva você pelo corredor"
   },
   {
    "text": "Reload the last checkpoint.",
@@ -3963,6 +4055,10 @@
    "tr": "SISTEMA"
   },
   {
+   "text": "Sangheili who signed it, unless",
+   "tr": "Sangheili que assinaram, a menos"
+  },
+  {
    "text": "Saves online setup to this VMU. Connects to the internet.",
    "tr": "Salva a configuração online neste VMU e conecta à internet."
   },
@@ -4127,6 +4223,26 @@
    "tr": "Suaviza bordas, o HUD também. No próximo carregamento."
   },
   {
+   "text": "So we get contracts.\"",
+   "tr": "Por isso temos contratos.\""
+  },
+  {
+   "text": "Some of you stood in front of",
+   "tr": "Alguns de vocês ficaram diante"
+  },
+  {
+   "text": "Some pieces still hold air and",
+   "tr": "Algumas peças ainda guardam ar e"
+  },
+  {
+   "text": "Someone always wants to know",
+   "tr": "Alguém sempre quer saber"
+  },
+  {
+   "text": "Somewhere beyond the debris a",
+   "tr": "Além dos destroços, um piloto"
+  },
+  {
    "text": "Sparks, smoke and marks at once. Rocket trail 0.5 s.",
    "tr": "Faíscas, fumaça e marcas na hora. Rastro do foguete 0,5 s."
   },
@@ -4247,8 +4363,16 @@
    "tr": "A SALA DE CONTROLE"
   },
   {
+   "text": "THE CORE",
+   "tr": "O NÚCLEO"
+  },
+  {
    "text": "THE FALL",
    "tr": "A QUEDA"
+  },
+  {
+   "text": "THE FIRST ONE",
+   "tr": "O PRIMEIRO CONTRATO"
   },
   {
    "text": "THE HOST LEFT",
@@ -4287,12 +4411,20 @@
    "tr": "A BOCARRA"
   },
   {
+   "text": "THE NEXT DOOR",
+   "tr": "A PRÓXIMA PORTA"
+  },
+  {
    "text": "THE PILLAR OF AUTUMN",
    "tr": "O PILAR DO OUTONO"
   },
   {
    "text": "THE PLAN",
    "tr": "O PLANO"
+  },
+  {
+   "text": "THE RULE",
+   "tr": "A REGRA"
   },
   {
    "text": "THE SILENT CARTOGRAPHER",
@@ -4367,8 +4499,16 @@
    "tr": "Testa uma conexão com PC. Jogo com PC: não nesta versão."
   },
   {
+   "text": "That was never the job.",
+   "tr": "Nunca foi esse o trabalho."
+  },
+  {
    "text": "The \"Tomonobu Itagaki would be proud\" option.",
    "tr": "A opção \"Tomonobu Itagaki ficaria orgulhoso\"."
+  },
+  {
+   "text": "The Chief is still listed",
+   "tr": "O Chief continua listado"
   },
   {
    "text": "The Halo mark.",
@@ -4387,8 +4527,16 @@
    "tr": "A Bocarra"
   },
   {
+   "text": "The Maw is sealed.",
+   "tr": "A Bocarra está selada."
+  },
+  {
    "text": "The PC host's address.",
    "tr": "O endereço do PC anfitrião."
+  },
+  {
+   "text": "The Pillar of Autumn's own",
+   "tr": "Os próprios reatores da"
   },
   {
    "text": "The Silent Cartographer",
@@ -4423,6 +4571,10 @@
    "tr": "A bola aparece em outro lugar."
   },
   {
+   "text": "The board has a name for every",
+   "tr": "Cada lugar tem nome no quadro."
+  },
+  {
    "text": "The connection dropped.",
    "tr": "A conexão caiu."
   },
@@ -4437,6 +4589,10 @@
   {
    "text": "The contract report and a diary page. UP / DOWN scroll; A pauses.",
    "tr": "O relatório do contrato e uma página do diário. CIMA / BAIXO rolam; A pausa."
+  },
+  {
+   "text": "The cruiser. The stern.",
+   "tr": "O cruzador. A popa."
   },
   {
    "text": "The cursor and button sounds.",
@@ -4457,6 +4613,14 @@
   {
    "text": "The face buttons move, the stick looks, the D-pad acts. One stick is enough. The default.",
    "tr": "Os botões frontais movem, o analógico olha, o direcional age. Um analógico basta. O padrão."
+  },
+  {
+   "text": "The first contract is not on",
+   "tr": "O primeiro contrato não está"
+  },
+  {
+   "text": "The first sites are held and",
+   "tr": "Os primeiros sítios estão"
   },
   {
    "text": "The flag goes home by itself, not by touch.",
@@ -4495,6 +4659,10 @@
    "tr": "A última conexão ainda está fechando. Tente de novo."
   },
   {
+   "text": "The ledges. The beach. The",
+   "tr": "As saliências, a praia, o"
+  },
+  {
    "text": "The map's own starting weapons, or the same everywhere.",
    "tr": "As armas iniciais do próprio mapa, ou as mesmas em todos os mapas."
   },
@@ -4513,6 +4681,10 @@
   {
    "text": "The music, track by track.",
    "tr": "A música, faixa por faixa."
+  },
+  {
+   "text": "The net knows it.",
+   "tr": "A rede o conhece."
   },
   {
    "text": "The network could not start.",
@@ -4535,6 +4707,10 @@
    "tr": "O endereço do outro console."
   },
   {
+   "text": "The packet from the program",
+   "tr": "O pacote do escritório do"
+  },
+  {
    "text": "The people behind Halo.",
    "tr": "As pessoas por trás do Halo."
   },
@@ -4545,6 +4721,14 @@
   {
    "text": "The port must be between 1 and 65535.",
    "tr": "A porta deve ficar entre 1 e 65535."
+  },
+  {
+   "text": "The remnant has fewer ships to",
+   "tr": "O remanescente tem menos naves"
+  },
+  {
+   "text": "The rest is the long watch.",
+   "tr": "O resto é a longa vigília."
   },
   {
    "text": "The room plays this next.",
@@ -4567,6 +4751,18 @@
    "tr": "A configuração salva está danificada. Configure de novo."
   },
   {
+   "text": "The sergeant chalked the last",
+   "tr": "A sargento marcou o último"
+  },
+  {
+   "text": "The sergeant is already at the",
+   "tr": "está nele. A sargento já está"
+  },
+  {
+   "text": "The sergeant read it aloud",
+   "tr": "A sargento leu em voz alta"
+  },
+  {
    "text": "The server could not be verified. Try again later.",
    "tr": "Não foi possível verificar o servidor. Tente mais tarde."
   },
@@ -4579,12 +4775,24 @@
    "tr": "O estande de tiro está fechado. Compre primeiro (ESTANDE DE TIRO)."
   },
   {
+   "text": "The sites are quiet. Not safe.",
+   "tr": "Os sítios estão quietos."
+  },
+  {
    "text": "The stick moves, the D-pad looks, the face buttons act. One stick is enough.",
    "tr": "O analógico move, o direcional olha, os botões frontais agem. Um analógico basta."
   },
   {
    "text": "The story, contract by contract.",
    "tr": "A história, contrato por contrato."
+  },
+  {
+   "text": "The survey crews went back to",
+   "tr": "As equipes voltaram aos sítios"
+  },
+  {
+   "text": "The survey goes deeper into the",
+   "tr": "O levantamento avança mais fundo"
   },
   {
    "text": "The view adapts to bright and dark.",
@@ -4601,6 +4809,22 @@
   {
    "text": "The whole level starts over.",
    "tr": "A fase inteira recomeça."
+  },
+  {
+   "text": "They became the ones who held",
+   "tr": "Viraram os que seguraram a"
+  },
+  {
+   "text": "They did not become legends.",
+   "tr": "Eles não viraram lendas."
+  },
+  {
+   "text": "They land where they like.",
+   "tr": "Pousam onde querem."
+  },
+  {
+   "text": "They walked them with lamps and",
+   "tr": "Percorreram tudo com lanternas"
   },
   {
    "text": "This connection hides your address. Use FIND MATCH to host.",
@@ -4841,6 +5065,14 @@
   {
    "text": "WEAPON SHAKE",
    "tr": "TREMOR DA ARMA"
+  },
+  {
+   "text": "WHAT CHANGED",
+   "tr": "O QUE MUDOU"
+  },
+  {
+   "text": "WHAT HELD",
+   "tr": "O QUE RESISTIU"
   },
   {
    "text": "WHICH CONTROLS DO YOU HAVE?",
@@ -5123,8 +5355,36 @@
    "tr": "ZANZIBAR"
   },
   {
+   "text": "a war ends in paperwork.",
+   "tr": "Assim acaba a guerra: em papelada."
+  },
+  {
    "text": "alone. A death ends the run.",
    "tr": "só você. Uma morte encerra a rodada."
+  },
+  {
+   "text": "and kept it.",
+   "tr": "e ficou com ele."
+  },
+  {
+   "text": "and the veterans will tell you",
+   "tr": "diferença, e os veteranos"
+  },
+  {
+   "text": "beside you on the range and",
+   "tr": "no estande. Faz o trabalho"
+  },
+  {
+   "text": "briefing.",
+   "tr": "briefing."
+  },
+  {
+   "text": "broke her too. Her bow was",
+   "tr": "Partiram a nave também. Sua"
+  },
+  {
+   "text": "chalked white. The remnant",
+   "tr": "mantidos e marcados a giz"
   },
   {
    "text": "chat wheel: %s",
@@ -5135,8 +5395,76 @@
    "tr": "chat: T ou ENTER"
   },
   {
+   "text": "debris, where the ring kept its",
+   "tr": "nos destroços, onde o Halo"
+  },
+  {
+   "text": "did not say what it thought.",
+   "tr": "não disse o que pensava."
+  },
+  {
+   "text": "do not believe it, and still",
+   "tr": "Comando ainda não acreditam, e"
+  },
+  {
+   "text": "does the job, the way the",
+   "tr": "do jeito que os registros"
+  },
+  {
+   "text": "dream about. The Flood has",
+   "tr": "para sonhar. O Flood tem"
+  },
+  {
+   "text": "edge of the field. Something",
+   "tr": "está à deriva na borda do"
+  },
+  {
+   "text": "every site you held. The bow.",
+   "tr": "que você manteve. A proa."
+  },
+  {
    "text": "fewer",
    "tr": "menos"
+  },
+  {
+   "text": "fewer doors. Some of the ring's",
+   "tr": "menos portas. Alguns guardas"
+  },
+  {
+   "text": "in the mess. Then she folded",
+   "tr": "no refeitório. Depois dobrou"
+  },
+  {
+   "text": "is aboard.",
+   "tr": "campo. Há algo a bordo."
+  },
+  {
+   "text": "it very small and put it",
+   "tr": "o papel bem pequeno e guardou"
+  },
+  {
+   "text": "it. Some of you saluted. The",
+   "tr": "dele. Alguns saudaram."
+  },
+  {
+   "text": "its last module: a combat",
+   "tr": "seu último módulo: um combate"
+  },
+  {
+   "text": "keeping everyone else off.",
+   "tr": "Mantido com todos longe."
+  },
+  {
+   "text": "keeps out of it.",
+   "tr": "fica fora disso."
+  },
+  {
+   "text": "knows the detachment's call",
+   "tr": "branco. O remanescente conhece"
+  },
+  {
+   "text": "left. The number was smaller",
+   "tr": "restava. O número era"
   },
   {
    "text": "less",
@@ -5147,16 +5475,176 @@
    "tr": "menos tempo"
   },
   {
+   "text": "lock with her measuring look.",
+   "tr": "na eclusa, com olhar avaliador."
+  },
+  {
+   "text": "long. Those are the pieces the",
+   "tr": "quanto tempo. Essas são as peças"
+  },
+  {
+   "text": "marsh. The tower. The canyons.",
+   "tr": "pântano, a torre, os cânions."
+  },
+  {
+   "text": "missing. Some at Command still",
+   "tr": "como desaparecido. Alguns no"
+  },
+  {
    "text": "more",
    "tr": "mais"
+  },
+  {
+   "text": "more reason to trust the next.",
+   "tr": "motivo para confiar no próximo."
   },
   {
    "text": "more time",
    "tr": "mais tempo"
   },
   {
+   "text": "name on the board white. Then",
+   "tr": "nome no quadro, a giz branco."
+  },
+  {
+   "text": "no one, and asked for the next",
+   "tr": "não citou ninguém e pediu o"
+  },
+  {
    "text": "none",
    "tr": "nenhuma"
+  },
+  {
+   "text": "of one man's war, sealed until",
+   "tr": "da Marinha, da guerra de um"
+  },
+  {
+   "text": "of the platform to a board",
+   "tr": "central da plataforma até um"
+  },
+  {
+   "text": "of the ring. Not us, not the",
+   "tr": "do Halo. Nem nós, nem os"
+  },
+  {
+   "text": "off. Seal it. Leave it as it",
+   "tr": "Sele. Deixe como estava."
+  },
+  {
+   "text": "office held the Navy's records",
+   "tr": "programa trazia os registros"
+  },
+  {
+   "text": "old guards sleep where they",
+   "tr": "antigos do Halo dormem onde"
+  },
+  {
+   "text": "own channels.",
+   "tr": "e os usa nos canais próprios."
+  },
+  {
+   "text": "pad. A new volunteer is on it.",
+   "tr": "pouso. Um novo voluntário"
+  },
+  {
+   "text": "painted on it, and a name on",
+   "tr": "pintado nele, e um nome no"
+  },
+  {
+   "text": "place. Most are chalked in red.",
+   "tr": "A maioria: marcada em vermelho."
+  },
+  {
+   "text": "program, to train with.",
+   "tr": "programa treinar."
+  },
+  {
+   "text": "reactors broke the ring. They",
+   "tr": "Pillar of Autumn partiram o Halo."
+  },
+  {
+   "text": "reads a letter twice.",
+   "tr": "médica lê a carta duas vezes."
+  },
+  {
+   "text": "recorded engagements, for the",
+   "tr": "nos combates gravados, para o"
+  },
+  {
+   "text": "records say he did it.",
+   "tr": "dizem que ele fazia."
+  },
+  {
+   "text": "remnants want.",
+   "tr": "que os remanescentes querem."
+  },
+  {
+   "text": "report in a month. That is how",
+   "tr": "próximo relatório em um mês."
+  },
+  {
+   "text": "say so quietly. The core",
+   "tr": "ainda dizem baixinho. O núcleo"
+  },
+  {
+   "text": "set of hands on the line.",
+   "tr": "um par de mãos na linha."
+  },
+  {
+   "text": "she put the chalk in her pocket",
+   "tr": "Depois guardou o giz no bolso"
+  },
+  {
+   "text": "signs now, and says them on its",
+   "tr": "os indicativos do destacamento"
+  },
+  {
+   "text": "simulation of the Chief's",
+   "tr": "simulado do Chief, baseado"
+  },
+  {
+   "text": "tapes and counted what was",
+   "tr": "e fitas. Contaram o que"
+  },
+  {
+   "text": "than the one in the first",
+   "tr": "menor que o do primeiro"
+  },
+  {
+   "text": "thanked the detachment, named",
+   "tr": "curto. Agradeceu ao destacamento,"
+  },
+  {
+   "text": "the door while the others slept.",
+   "tr": "porta enquanto os outros dormiam."
+  },
+  {
+   "text": "the ring at all. It is ours.",
+   "tr": "no Halo de jeito nenhum. É nosso."
+  },
+  {
+   "text": "the roster. It is a good name.",
+   "tr": "elenco. É um bom nome."
+  },
+  {
+   "text": "the work was done.",
+   "tr": "homem, lacrado até o fim."
+  },
+  {
+   "text": "them, and nobody knows for how",
+   "tr": "mantêm, e ninguém sabe por"
+  },
+  {
+   "text": "thrown clear and drifts at the",
+   "tr": "proa foi lançada para longe e"
+  },
+  {
+   "text": "to come home. A girl of twelve",
+   "tr": "para voltar. Uma menina de"
+  },
+  {
+   "text": "tug pilot waits for a signal",
+   "tr": "de rebocador espera um sinal"
   },
   {
    "text": "update less often",
@@ -5165,6 +5653,50 @@
   {
    "text": "v%*[0-9.] Build %7s",
    "tr": "v%*[0-9.] Build %7s"
+  },
+  {
+   "text": "was. Take nothing of the ring.",
+   "tr": "Não leve nada do Halo."
+  },
+  {
+   "text": "weight. The old machines keep",
+   "tr": "peso. As máquinas antigas as"
+  },
+  {
+   "text": "were shut down.",
+   "tr": "foram desligados."
+  },
+  {
+   "text": "what is on the other side.",
+   "tr": "o que há do outro lado."
+  },
+  {
+   "text": "what it is.",
+   "tr": "vão dizer qual é."
+  },
+  {
+   "text": "when. A med tech on a dock",
+   "tr": "pergunta quando. Uma técnica"
+  },
+  {
+   "text": "where she keeps the good ones.",
+   "tr": "onde guarda as boas."
+  },
+  {
+   "text": "with a map pinned to it.",
+   "tr": "quadro com um mapa preso."
+  },
+  {
+   "text": "worst things behind doors.",
+   "tr": "guardava o pior atrás de portas."
+  },
+  {
+   "text": "wreck still tasted of smoke.",
+   "tr": "destroço ainda sabia a fumaça."
+  },
+  {
+   "text": "writes to her father and asks",
+   "tr": "doze anos escreve ao pai e"
   },
   {
    "text": "you and %u bot: ",
@@ -8840,7 +9372,7 @@
   },
   {
    "text": "\"Bram taught me to drive. Tug",
-   "tr": "\"Bram me ensinou a dirigir. Rebocador"
+   "tr": "\"Bram me ensinou a dirigir. Pilota"
   },
   {
    "text": "\"Command sent your file.\"",
@@ -8876,7 +9408,7 @@
   },
   {
    "text": "\"load bearing\". Tested. Trusted.",
-   "tr": "\"suporta carga\". Testado. Confiável."
+   "tr": "\"estrutural\". Testado. Confiável."
   },
   {
    "text": "\"when\" the way riggers say",
@@ -8892,7 +9424,7 @@
   },
   {
    "text": "A refit platform at the edge",
-   "tr": "Uma plataforma de reparos na borda"
+   "tr": "Plataforma de reparos na borda dos"
   },
   {
    "text": "A rifle leans by the lock with",
@@ -8904,7 +9436,7 @@
   },
   {
    "text": "Adults. Marines, medics, riggers,",
-   "tr": "Adultos: fuzileiros, médicos, técnicos,"
+   "tr": "Adultos: fuzileiros, médicos,"
   },
   {
    "text": "All of them want ships,",
@@ -9056,7 +9588,7 @@
   },
   {
    "text": "So a new program takes volunteers.",
-   "tr": "Então o programa aceita voluntários."
+   "tr": "Um novo programa pede voluntários."
   },
   {
    "text": "So they will be the next ones.",
@@ -9064,7 +9596,7 @@
   },
   {
    "text": "Some Jackal crews sell to anyone.",
-   "tr": "Alguns Jackals vendem a qualquer um."
+   "tr": "Uns Jackals vendem a quem quiser."
   },
   {
    "text": "Some at Command do not believe",
@@ -9092,7 +9624,7 @@
   },
   {
    "text": "Someone paints a number on a",
-   "tr": "Alguém pinta um número numa"
+   "tr": "Alguém pinta um número na"
   },
   {
    "text": "Spartans. The program runs on.",
@@ -9260,7 +9792,7 @@
   },
   {
    "text": "and patient, still burn what",
-   "tr": "prateadas, pacientes, queimam o que"
+   "tr": "prateadas e pacientes, queimam"
   },
   {
    "text": "and says it once aloud,",
@@ -9272,7 +9804,7 @@
   },
   {
    "text": "and told again, in mess halls.",
-   "tr": "e contaram de novo, nos refeitórios."
+   "tr": "e recontar nos refeitórios."
   },
   {
    "text": "answer it. She nods.",
@@ -9296,7 +9828,7 @@
   },
   {
    "text": "bulkhead. Someone hangs a flag",
-   "tr": "antepara. Alguém pendura uma bandeira"
+   "tr": "antepara. Alguém pendura"
   },
   {
    "text": "came from. What you did. What",
@@ -9372,7 +9904,7 @@
   },
   {
    "text": "look at her hands. \"Riggers",
-   "tr": "olhar para as mãos dela. \"Montadores"
+   "tr": "olhar as mãos dela. \"Montadores"
   },
   {
    "text": "missing in action.",
@@ -9388,7 +9920,7 @@
   },
   {
    "text": "of the debris, dead since the war.",
-   "tr": "dos destroços, morta desde a guerra."
+   "tr": "destroços, morta desde a guerra."
   },
   {
    "text": "of the platform. Half the",
@@ -9408,11 +9940,11 @@
   },
   {
    "text": "pilot. We are getting married",
-   "tr": "piloto. Vamos nos casar"
+   "tr": "rebocador. Vamos nos casar"
   },
   {
    "text": "pilots. People who already know",
-   "tr": "pilotos. Gente que já sabe"
+   "tr": "montadores, pilotos. Quem já sabe"
   },
   {
    "text": "salvage crews come for the",
@@ -9460,11 +9992,11 @@
   },
   {
    "text": "that is longer for every suit.",
-   "tr": "que fica mais longo a cada armadura."
+   "tr": "que fica maior a cada armadura."
   },
   {
    "text": "the Flood touches. They do not",
-   "tr": "o Flood toca. Elas não"
+   "tr": "o que o Flood toca. Elas não"
   },
   {
    "text": "the dark, and the dark blink.",
@@ -9532,7 +10064,7 @@
   },
   {
    "text": "where the lights come back on.",
-   "tr": "onde as luzes voltam a acender."
+   "tr": "uma bandeira onde a luz volta."
   },
   {
    "text": "who volunteered, and a course",
@@ -9544,7 +10076,7 @@
   },
   {
    "text": "wreck. Flood comes for us.",
-   "tr": "destroço. O Flood vem atrás de nós."
+   "tr": "destroço. Atrás de nós, o Flood."
   },
   {
    "text": "A DEAD REFINERY. NARROW LANES.",
@@ -14233,6 +14765,10 @@
   {
    "text": "\"Then the net knows who you are.\" | \"I like your style... | \"Don't come crying to me if | that callsign...\"",
    "tr": "\"Então a rede sabe quem você é.\" | \"Gostei do seu estilo... | \"Não venha chorar pra mim se | esse indicativo...\""
+  },
+  {
+   "text": "{TAG} has a bunk with a number",
+   "tr": "{TAG} tem um beliche com número"
   },
   {
    "text": "| the net's updated.\" | you get picked on.\" | \"I'm going to keep my eyes",
