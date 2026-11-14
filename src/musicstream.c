@@ -67,9 +67,11 @@ void music_stats_gulp(music_stats_t *s, uint32_t ms) {
 
 size_t music_stats_format(const music_stats_t *s, char *out, size_t size) {
     if (!out || !size) return 0;
+    /* LANG DEV BEGIN: the serial stats line, English only (tools/lang_strings.py) */
     int n = snprintf(out, size, "MUSIC poll gap max %u ms (half %u full %u) late %u dry %u | ring miss %u | reads %u (%u off sector) gulps %u max %u ms",
                      (unsigned)s->max_gap_ms, (unsigned)s->half_ms, (unsigned)s->full_ms, (unsigned)s->late_polls, (unsigned)s->dry_polls, (unsigned)s->ring_misses,
                      (unsigned)s->reads, (unsigned)s->unaligned_reads, (unsigned)s->gulps, (unsigned)s->max_gulp_ms);
+    /* LANG DEV END */
     if (n < 0) { out[0] = 0; return 0; }
     return (size_t)n < size ? (size_t)n : size - 1;
 }

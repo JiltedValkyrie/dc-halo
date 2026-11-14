@@ -71,7 +71,7 @@ enum { LANG_MODE_CAMPAIGN, LANG_MODE_FIREFIGHT, LANG_MODE_OUTPOST };   /* lang_l
 /* D2: the level's tables, read after the level's load (before the HEAP row): H, T (map_dir/lang_<code>.bin), B for a FIREFIGHT or OUTPOST mode. Each keeps
  * 2,048 KB free after it or is not read (English text, one serial line a level). Only for a language whose letters the HUD font draws (LANG_LEVEL_GLYPHS:
  * none yet, step 2 brings the accent atlas); English: nothing. Returns the tables read. */
-int lang_level_open(const char *map_dir, int mode);
+int lang_level_open(const char *map_dir, int mode);   /* map_dir NULL: no map, no T (the OUTPOST opening and readers: H and O) */
 void lang_level_close(void);             /* unload_assets: H, T, B freed, the level hook off */
 /* D2b: the OUTPOST table is the menu's (OUTPOST draws on menu pages): LANG_MODE_OUTPOST reads /cd/lang_<code>_op.bin beside the menu table (only with it,
  * 2,048 KB free after it, never over a level's B: the pause of a FIREFIGHT level keeps its own), any other mode frees it. Refused: English text, one

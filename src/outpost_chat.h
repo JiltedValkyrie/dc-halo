@@ -22,6 +22,17 @@
 #include "outpost_affinity.h"
 #include "outpost_codex.h"
 
+/* O2: a roster word in lower case for a chat line: A-Z, and the capitals of the language's code page (Latin-1 0xC0-0xDE but the sign 0xD7; CP1251 0xC0-0xDF
+ * and 0xA8). English names are A-Z: as before. */
+static inline char oct_lower(char ch) {
+    const unsigned u = (unsigned char)ch;
+    const int ru = lang_get() == LANG_RU;
+    if (u >= 'A' && u <= 'Z') return (char)(u + 32);
+    if (u >= 0xC0 && u <= (ru ? 0xDFu : 0xDEu) && (ru || u != 0xD7)) return (char)(u + 32);
+    if (ru && u == 0xA8) return (char)0xB8;
+    return ch;
+}
+
 /* The TALK page's text area is at least this wide (layout pixels, SMALL face at 100 %): a speaker's name, then the line. A mission's lines (the situations) fit firefight_chat.h's panel. */
 #define OCT_TALK_PANEL_W 400
 
@@ -294,7 +305,7 @@ static inline void oct_fill(const oct_mem_t *m, const char *in, int other, int i
         else if (c == 'I') {
             if (interest >= 0 && interest < OPX_INTERESTS) {
                 size_t k = 0;
-                for (const char *p = opx_interest_name[interest]; *p && k + 1 < sizeof(word); p++, k++) word[k] = (char)(*p >= 'A' && *p <= 'Z' ? *p + 32 : *p);
+                for (const char *p = LB(opx_interest_name[interest]); *p && k + 1 < sizeof(word); p++, k++) word[k] = oct_lower(*p);   /* O2: the player's language */
                 word[k] = 0;
             } else w = "that";
         } else if (c == 'H' || c == 'J' || c == 'S' || c == 'W' || c == 'L') {
