@@ -1,5 +1,5 @@
 """Gouache's crossplay player wording (2026-11-14, his table items 1a-1e, 2, 3, 4): what happened, then what to do; no POC, no PC map test, no number on screen (the error code goes to the
-serial log). Strings and the title split only: src/net/crossplay_text.h, level.c campaign_error "TITLE\nline", menu_draw_load_error. The pop-up itself is tests/load_error_popup_test.c."""
+serial log). Strings and the title split only: src/crossplay_text.h, level.c campaign_error "TITLE\nline", menu_draw_load_error. The pop-up itself is tests/load_error_popup_test.c."""
 import re
 import unittest
 from pathlib import Path
@@ -14,7 +14,7 @@ def read(rel):
 
 class Wording(unittest.TestCase):
     def test_the_pieces_are_gouaches(self):
-        header = read("src/net/crossplay_text.h")
+        header = read("src/crossplay_text.h")
         for name, text in (("JOIN", ("COULD NOT JOIN", "The other console stopped answering. Try again.")),
                            ("SYNC", ("MATCH DID NOT START", "The other players did not answer in time. Try again.")),
                            ("BIND", ("MATCH CANNOT START", "This match is not available on this console. Pick another."))):
