@@ -576,7 +576,11 @@ int xp_begin(xp_tunnel_t *t, const xp_io_t *io, void *ctx, const char *invite, c
     crypto_x25519_public_key(s->public_key, s->secret);
     xp_sha256(s->public_key, 32, digest);
     id_from_hash(digest, t->id);
-    derive(token, "seal", NULL, s->join_key);
+    derive(token, "seal", NULL, s->join_key);   /* #338: keyed by the invite's token alone: anyone holding the invite (public: every listing, the pinned rows of config/xppins.cfg) can open a
+                                                    * join and read the joiner's LAN and STUN address. The joiner knows only host_hash before ACCEPT, so no DH key exists yet; binding the seal
+                                                    * to the host needs its public key in the invite (an invite v2, the host clients and the server too): the wire stays as the other clients
+                                                    * speak it (crossplay). Admission is not the token: ACCEPT must hash to host_hash and carry the DH-keyed MAC (accept_received). This side
+                                                    * only joins (it sends 'J', never answers one): a rate limit on sealed J messages is the host's and the server's. */
     make_topic(token, "host", t->host_id, s->host_topic);
     make_topic(token, "joiner", t->id, s->my_topic);
     io->random(ctx, s->nonce, 8); s->nonce_time = io->now_ms(ctx) | 1;

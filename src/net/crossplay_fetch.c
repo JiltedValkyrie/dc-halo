@@ -122,7 +122,8 @@ int crossplay_https_get(const crossplay_fetch_t *f, crossplay_fetch_stats_t *sta
         snprintf(port, sizeof port, "%u", f->port ? f->port : 443u);
         hints.ai_socktype = SOCK_STREAM; hints.ai_family = AF_INET;
         t = f->milliseconds(f->context);
-        r = getaddrinfo(f->host, port, &hints, &addresses);
+        r = getaddrinfo(f->host, port, &hints, &addresses);   /* #338: blocking, it cannot be cut off at the budget (the stack's resolver keeps its own retries); this is the
+                                                                 * worker thread, the budget is checked again right after, stats->ms_dns says what it took */
         stats->ms_dns = f->milliseconds(f->context) - t;
         if (r || !active(f, started)) goto done;
     }

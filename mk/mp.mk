@@ -39,7 +39,8 @@ $(error MP_CHUPATHINGY requires MP_OPENCE_WORLD_PROBE=1)
 endif
 MP_FLAGS += -DDCE_CHUPATHINGY_POC=1
 endif
-# Official crossplay servers (XPPINS.CFG on a crossplay disc): deployment identity, never in the repository.
+# Official crossplay servers (XPPINS.CFG on a crossplay disc): deployment identity. The official rows ARE in the repository (config/xppins.cfg, her ruling 2026-11-13,
+# DEPARTURE S3-7, #338); a private deployment names its own file.
 # Make argument or environment first, else config/config.local (layout: config/xppins.example.cfg). Lazy: only mp-disc reads it.
 # Unset: the repo's own config/xppins.cfg (the official servers, her ruling 2026-11-13); no file at all = no official server (one warning line).
 XP_OFFICIAL_PINS_FILE ?= $(or $(shell sed -n 's/^XP_OFFICIAL_PINS_FILE=//p' config/config.local 2>/dev/null | tail -n 1 | tr -d '\r'),$(wildcard config/xppins.cfg))

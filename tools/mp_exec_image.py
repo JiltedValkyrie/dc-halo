@@ -112,6 +112,14 @@ def disc_files(folder, out_dir, elfs):
     return args
 
 
+def disc_words(args):
+    """#338: the Makefile reads this list word-split ($$(tr -d '\\r' < exec_files.txt)): a space in a path would split it, so none may have one"""
+    for a in args:
+        if not a or any(ch.isspace() for ch in a):
+            raise ValueError(f"disc list argument {a!r} has a space (the Makefile splits the list on spaces)")
+    return " ".join(args)
+
+
 def main(argv):
     if argv and argv[0] == "--disc":
         rest = argv[1:]
@@ -125,7 +133,7 @@ def main(argv):
             print(__doc__)
             return 2
         try:
-            print(" ".join(disc_files(rest[0], rest[1], elfs)))
+            print(disc_words(disc_files(rest[0], rest[1], elfs)))
         except ValueError as e:
             print(f"mp_exec_image: {e}", file=sys.stderr)
             return 1
