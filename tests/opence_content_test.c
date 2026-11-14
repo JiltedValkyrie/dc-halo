@@ -371,6 +371,37 @@ int main(int argc, char **argv) {
     CHECK(sizeof(t) == 84 && !memcmp(t.source_sha256, hashes, 32));
     CHECK(t.slots[0] == 3 && t.slots[1] == 7 && t.local_slot == 7);
     CHECK(opence_content_ticket_current(&t, &s, 91));
+    /* PR #222-#226 perf re-review N1: the settings CRC is cached by what is hashed; alternating two settings blocks, flipping a byte and flipping it back always gives the CRC of
+     * the block in hand, never the last one's. */
+    {
+        opence_session_t a_s = s, b_s = s;
+        b_s.settings.players[0][0]++;
+        opence_load_ticket_t ta, tb, ta2;
+        CHECK(opence_content_ticket(&ta, &a_s, 91, &p, &v, read_at, &source));
+        CHECK(opence_content_ticket(&tb, &b_s, 91, &p, &v, read_at, &source));
+        CHECK(ta.settings_crc != tb.settings_crc);
+        for (unsigned i = 0; i < 6; ++i) {
+            opence_session_t *w = (i & 1) ? &b_s : &a_s;
+            opence_load_ticket_t *want = (i & 1) ? &tb : &ta;
+            opence_load_ticket_t got;
+            CHECK(opence_content_ticket(&got, w, 91, &p, &v, read_at, &source));
+            CHECK(got.settings_crc == want->settings_crc);
+            CHECK(opence_content_ticket_current(want, w, 91));
+            CHECK(!opence_content_ticket_current(want, (i & 1) ? &a_s : &b_s, 91));   /* the other block's ticket is not current */
+        }
+        a_s.settings.players[1][0]++;   /* an in-place edit with the same revision: the next ask sees it */
+        CHECK(!opence_content_ticket_current(&ta, &a_s, 91));
+        a_s.settings.players[1][0]--;
+        CHECK(opence_content_ticket_current(&ta, &a_s, 91));
+        CHECK(opence_content_ticket(&ta2, &a_s, 91, &p, &v, read_at, &source) && ta2.settings_crc == ta.settings_crc);
+        /* the value itself is the plain CRC-32 of the four spans (the cache changes when it is computed, not what it is) */
+        uint32_t c = UINT32_MAX;
+        const uint8_t *spans[4] = { a_s.settings.map_rules, a_s.settings.ending, &a_s.settings.players[0][0], a_s.settings.player_slots };
+        const size_t sizes[4] = { sizeof(a_s.settings.map_rules), sizeof(a_s.settings.ending), sizeof(a_s.settings.players), sizeof(a_s.settings.player_slots) };
+        for (unsigned k = 0; k < 4; ++k)
+            for (size_t i = 0; i < sizes[k]; ++i) { c ^= spans[k][i]; for (unsigned bit = 0; bit < 8; ++bit) c = (c >> 1) ^ (0xedb88320u & (0u - (c & 1u))); }
+        CHECK(~c == ta.settings_crc);
+    }
     CHECK(!opence_content_ticket_current(&t, &s, 92));
     s.revision++; CHECK(!opence_content_ticket_current(&t, &s, 91)); s.revision--;
     s.admission_seed++; CHECK(!opence_content_ticket_current(&t, &s, 91)); s.admission_seed--;

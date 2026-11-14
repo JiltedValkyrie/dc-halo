@@ -14,11 +14,25 @@ static uint32_t crc_more(uint32_t crc, const uint8_t *p, size_t n) {
     }
     return crc;
 }
+/* The bitwise CRC-32 over the settings' 562 B costs about 0.15-0.2 ms (ESTIMATE) and ran every menu frame while a native session is pending (ticket_current from opence_lobby.c,
+ * menu_net.c, menu.c; PR #222-#226 perf re-review N1). The settings change only with a session revision, but a caller may edit them in place, so the cache is keyed by what is
+ * hashed, not by the revision alone: a 64-bit FNV-1a over the same bytes (about 562 steps, a few us) picks the last CRC back up. Parity: a 32-bit key would return a stale CRC on a
+ * collision (about 2^-32 a change); 64 bits make that 2^-64, and the CRC is a consistency check between two consoles, not authentication. One entry, 13 B of BSS, game thread only (the
+ * transport worker never asks); a different settings block recomputes and replaces it. */
 static uint32_t settings_crc(const opence_settings_t *s) {
+    static uint64_t cached_key;
+    static uint32_t cached_crc;
+    static uint8_t cached;
+    const uint8_t *b = (const uint8_t *)s;
+    uint64_t key = UINT64_C(14695981039346656037);
+    for (size_t i = 0; i < sizeof(*s); ++i) key = (key ^ b[i]) * UINT64_C(1099511628211);
+    if (cached && key == cached_key) return cached_crc;
     uint32_t c = crc_more(UINT32_MAX, s->map_rules, sizeof(s->map_rules));
     c = crc_more(c, s->ending, sizeof(s->ending));
     c = crc_more(c, &s->players[0][0], sizeof(s->players));
-    return ~crc_more(c, s->player_slots, sizeof(s->player_slots));
+    c = ~crc_more(c, s->player_slots, sizeof(s->player_slots));
+    cached_key = key; cached_crc = c; cached = 1;
+    return c;
 }
 static int session_valid(const opence_session_t *s) {
     return s && s->settings_valid && s->revision &&
