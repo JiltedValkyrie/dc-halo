@@ -76,8 +76,8 @@ DUAL STICK looks with the pad's second analog stick. A standard Dreamcast pad ha
   * tilt the rod tip up / down: look up / down; tilt (roll) it left / right: turn. A rate, like a stick: 15 % of a full tilt does nothing, then the further, the faster. LOOK SPEED and INVERT LOOK Y apply.
   * swing it (a quick flick): melee, once every 0.3 s at most.
   * turn the reel: fire, held while the reel turns (it lets go 0.1 to 0.2 s after the reel stops: the rod reports the reel every 0.1 s).
-  * the scheme's melee button: a tap throws a grenade (the rod has no L for the grenade chord), a hold still turns the flashlight on / off.
-  * level: the rod is level where you held it 0.5 s after it was plugged in; on the FISHING ROD (EXP) row, hold the rod level and press A to set the level (saved).
+  * the scheme's melee button: a tap throws a grenade (the rod has no L for the grenade chord), a hold still turns the flashlight on / off. With a mouse or keyboard plugged in it stays melee (they have their own grenade button).
+  * level: the rod is level where you first hold it still for 0.5 s after it was plugged in; on the FISHING ROD (EXP) row, hold the rod level and press A to set the level (saved).
   * hold X on the FISHING ROD (EXP) row: the rod's raw readings (X, Y, Z, reel, type word) show on the note line.
   * Known limitation: Test with the rod alone on port A; with a rod and a pad together the first controller in port order is the pad.
   * Zoom has no rod move yet; the numbers (full tilt, flick strength, reel speed) are first guesses until the rod is tested.

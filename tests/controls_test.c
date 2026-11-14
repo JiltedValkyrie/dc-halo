@@ -713,6 +713,20 @@ static void test_rod_layer(void) {
     for (int i = 0; i < 15; i++) { rod_frame(0, 11, 0, 0); light |= (int)PRESSED(ACT_FLASHLIGHT); assert(!PRESSED(ACT_GRENADE)); }
     button(IN_PAD + PAD_B, 0); rod_frame(0, 11, 0, 0);
     assert(light && !PRESSED(ACT_GRENADE) && !PRESSED(ACT_MELEE));
+    /* fuzz 2026-11-14 (1): the automatic level waits for a STILL rod; a level taken mid-swing turned the view for good */
+    begin(SCHEME_CLASSIC);
+    controls_rod_reset(&rod);
+    for (int i = 0; i < 45; i++) { rod_frame((i & 1) ? 9 : -9, 11, (i & 2) ? 6 : -6, 0); assert(!in.rod_auto_ok && !HELD(ACT_LOOK_LEFT) && !HELD(ACT_LOOK_RIGHT)); }   /* 1.5 s of swinging */
+    for (int i = 0; i < 30; i++) rod_frame(0, 11, 0, 0);
+    assert(in.rod_auto_ok && fabsf(in.rod_auto_rest[0]) < 1.0f && fabsf(in.rod_auto_rest[2]) < 1.0f);
+    for (int i = 0; i < 30; i++) rod_frame(0, 11, 0, 0);
+    assert(!HELD(ACT_LOOK_LEFT) && !HELD(ACT_LOOK_RIGHT) && !HELD(ACT_LOOK_UP) && !HELD(ACT_LOOK_DOWN));
+    /* fuzz 2026-11-14 (2): with a mouse or keyboard in, the melee button stays melee (their own grenade button throws); only the rod alone turns its tap into a grenade */
+    in.have_mouse = 1;
+    button(IN_PAD + PAD_B, 1); rod_frame(0, 11, 0, 0);
+    button(IN_PAD + PAD_B, 0); rod_frame(0, 11, 0, 0);
+    assert(PRESSED(ACT_MELEE) && !PRESSED(ACT_GRENADE));
+    in.have_mouse = 0;
     /* the thumb stick's D-pad bits are gone after the #351 filter: no double look on CLASSIC */
     in.pad = (1u << PAD_DUP) | (1u << PAD_A); in.ltrig = 200; in.rx = 90;
     controls_rod_filter(&in);
