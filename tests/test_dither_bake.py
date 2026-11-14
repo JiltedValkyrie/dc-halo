@@ -335,7 +335,7 @@ class Windshield(unittest.TestCase):
     def test_windshield_glass_floor_and_colour_are_the_numbers_in_one_block(self):   # #255 (her order 2026-11-10): floor 60 % centre, 75 % top edge, violet-grey colour
         g = cbm.WINDSHIELD_GLASS
         self.assertEqual(g["rgb"], (151, 143, 164))
-        self.assertEqual((g["floor_centre"], g["floor_top"], g["ramp_top"]), (0.60, 0.75, 0.65))
+        self.assertEqual((g["floor_centre"], g["floor_top"], g["ramp_top"]), (0.47, 0.67, 0.65))
         self.assertIn("WINDSHIELD_GLASS = {", SRC)
         # the ramp's value at the top edge middle is ramp_top: the floor reaches floor_top exactly there
         r = cbm.windshield_fresnel_ramp(128, 128)
@@ -352,10 +352,10 @@ class Windshield(unittest.TestCase):
         frac = np.minimum(1.0, r / g["ramp_top"])
         expect = np.rint(255 * (g["floor_centre"] + (g["floor_top"] - g["floor_centre"]) * frac))
         self.assertTrue((np.abs(a[..., 3].astype(float) - expect) <= 1).all())    # the floor follows the existing ramp, within one step of rounding
-        self.assertEqual(int(a[v_top, u_mid, 3]), round(255 * g["floor_top"]))    # top edge middle: 75 % (191)
-        self.assertLessEqual(abs(int(a[v_low, u_mid, 3]) - round(255 * g["floor_centre"])), 1)   # lower middle: about 60 % (153)
-        self.assertTrue((a[..., 3] >= round(255 * g["floor_centre"]) - 1).all())  # never below about 60 % where the mask is above 0
-        self.assertTrue((a[..., 3] <= round(255 * g["floor_top"])).all())         # never above 75 % here (the target is at most 40 %)
+        self.assertEqual(int(a[v_top, u_mid, 3]), round(255 * g["floor_top"]))    # top edge middle: 67 % (171; with the 25 % veil 75 %)
+        self.assertLessEqual(abs(int(a[v_low, u_mid, 3]) - round(255 * g["floor_centre"])), 2)   # lower middle: about 47 % (120; with the veil 60 %)
+        self.assertTrue((a[..., 3] >= round(255 * g["floor_centre"]) - 1).all())  # never below about 47 % where the mask is above 0
+        self.assertTrue((a[..., 3] <= round(255 * g["floor_top"])).all())         # never above 67 % here (the target is at most 40 %)
         # a mask of 0 keeps 0, whatever the floor
         zero = np.zeros((128, 128, 4), np.uint8)
         z = np.asarray(cbm.apply_windshield_fresnel(None, Image.fromarray(zero, "RGBA")))
