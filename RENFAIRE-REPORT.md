@@ -1,4 +1,4 @@
-# RENFAIRE REPORT: bugs we cannot fix or verify (Junior, 2026-11-14)
+# RENFAIRE REPORT: bugs we cannot fix or verify (Junior, 2026-11-14, updated for b9)
 
 Open issues scanned: 289. Tables below: one line per issue (no paragraphs). A line may sit in two tables (the main reason first). "Needs her boot" = already coded or committed, only the check at the console is missing.
 
@@ -11,6 +11,8 @@ Open issues scanned: 289. Tables below: one line per issue (no paragraphs). A li
 | #277 | Frame read (PVR_FB_ADDR) is all black on her Flycast: LOOK eye … | Flycast cannot read the frame (all black) | a console or a Flycast fix |
 | #339 | ONLINE SETUP (Setup VMU) fails, failure text flashes away, no r… | ONLINE SETUP real-console failure; fix coded, needs the disc config (#341) | console run on a disc with DIRDCE.CFG |
 | #351 | Fishing rod controller reads as a pad: holds L forever and drif… | rod: KOS word == dual analog; name-only detection coded, name unverified on a real rod | a real fishing rod (or Flycast rod): name, d-pad, reel |
+| #351 (type word) | Sega's spec word 0xFE063F00 equals a dual-analog pad's; detection is by the product name " Dreamcast Fishing Controller " only | name unverified on a real rod; its serial line `CONTROLS: pad type <word> '<name>'` is logged once per device | a real rod boot: send that line |
+| #351 (clones) | The Interact Fission clone has another name and is not detected as a rod (it plays as a pad; its name is logged once) | a clone's name is unknown until someone plugs it in | the logged name of a clone, then one line in the name list |
 | #31 | Online: other human reported invisible in a paired match, not r… | other human invisible in a paired match, never reproduced | a console paired run with the NET body rows |
 
 ## no repro (9)
@@ -32,6 +34,7 @@ Open issues scanned: 289. Tables below: one line per issue (no paragraphs). A li
 | # | what | why it is stuck | what is needed |
 |---|---|---|---|
 | #340 | b7: fast rainbow colours on the weapon (and elsewhere) in gamep… | fast rainbow colours on the weapon since the effects started running (b7); VRAM overlap hypothesis only | Cortana's diag row + a PARITYTEST run toggling each effect |
+| #340 (VRAMMAP) | The VRAMMAP diag (a SERIAL_VERBOSE / PARITYTEST link wraps pvr_mem_malloc / pvr_mem_free) landed to test the overlap hypothesis; no result yet | needs a PARITYTEST boot with the rows read | her PARITYTEST b9 boot, the VRAMMAP rows in the serial log |
 | #28 | Modem packet loss: 6 minutes at 7% and a 12 s stall, cause unpr… | modem packet loss, cause unproven | modem console + relay capture |
 | #12 | The Silent Cartographer: frame rate hitches | frame hitches on The Silent Cartographer, no data | a serial log of the hitch (HITCHX rows) |
 | #13 | Two Betrayals: frame rate drops where 343 and Cortana share a s… | frame drops where 343 and Cortana share a scene, no data | a serial log of the scene |
@@ -43,6 +46,7 @@ Open issues scanned: 289. Tables below: one line per issue (no paragraphs). A li
 |---|---|---|---|
 | #341 | Need the DCE directory config (DIRDCE.CFG) for the disc: server… | the disc has no DIRDCE.CFG: server origin, master public key, TLS CA are not in our repo | the three inputs from the server owner |
 | #345 | Crossplay server owner questions: invite seal key binding, join… | invite seal key binding and join rate limit are server / browser-client decisions | answers: invite v2 yes/no, server rate limit |
+| #345 (b9 text) | The crossplay wording and the names-disc note are in; the open questions stay the server owner's: invite seal key binding (v2 yes / no), join rate limit | the server owner has not answered; our side is done | answers; nothing is sent while the PR-review phase is local (her order) |
 | #239 | PR #162 review: MP network robustness (lamb2k): tautological ha… | review/fixes sit on local feature branches; her order: nothing pushed or asked of Lamb2k until the phase ends | their side: server/PR decisions, then a boot |
 | #240 | PR #220 review: cross-play support (lamb2k): SH4ZAM hand math, … | review/fixes sit on local feature branches; her order: nothing pushed or asked of Lamb2k until the phase ends | their side: server/PR decisions, then a boot |
 | #241 | PR #221 review: modem cross-play (lamb2k): fake row shown as of… | review/fixes sit on local feature branches; her order: nothing pushed or asked of Lamb2k until the phase ends | their side: server/PR decisions, then a boot |
@@ -209,6 +213,9 @@ Open issues scanned: 289. Tables below: one line per issue (no paragraphs). A li
 | #350 | Hunters fire from their faces instead of their cannons | fix coded or committed, not booted | her boot of the next image: the b8 page line |
 | #352 | Godrays: sun share is 1.0 where the occlusion probe does not ru… | fix coded or committed, not booted | her boot of the next image: the b8 page line |
 | #353 | d20 (Keyes) end: after Cortana says to take a Banshee the Bansh… | fix coded or committed, not booted | her boot of the next image: the b8 page line |
+| #347 | CLASSIC + MOUSE scheme: the pad moves, the mouse looks and fires (platform UI) | fix coded or committed, not booted | her boot of b9 with a Maple mouse: look, fire, grenade, side melee, wheel zoom / weapon, no-mouse falls back to CLASSIC |
+| #354 | Multiplayer and Firefight run with the Effects floor (every non-light Effects and CAMERA value forced off, rows dim) | fix coded or committed, not booted | her boot of b9: a match and a Firefight run with the dim rows, frame rate, the campaign unchanged; OUTPOST stays inside the gate until she says otherwise |
+| #351 (EXP layer) | FISHING ROD (EXP): tilt looks and turns, swing is melee, reel is fire, hold X readout | coded, not booted; the numbers (dead zone, flick strength, reel speed) are first guesses | a real rod, or Flycast's: read the X-hold readout (type word, name, axis signs), send it, one small patch sets the table |
 
 ## tracker rows CODED and waiting for a boot, with no issue number (172)
 
