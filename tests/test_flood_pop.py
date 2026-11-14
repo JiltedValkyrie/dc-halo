@@ -73,11 +73,31 @@ class FloodPopPins(unittest.TestCase):
         self.assertNotIn("((int)target[2]&2)", LEVEL)
         self.assertNotIn("flood_pop_at(FP_KIND_COMBAT,centre,a->kind==GP_CARRIER", LEVEL)
 
-    def test_blended_items_use_an_alpha_sheet(self):
-        # #196: the vent sheet ('smoke white c generic') is an additive picture, 1555 with opaque black round its dots (d20 cell 0: 58 % opaque black);
-        # draw_flood_pop blends the non-additive items at the tag alpha, so they take the smoke sheet (4444) like the skins and the cloud
-        self.assertNotIn("FX_SHEET_VENT", FLOOD_C)
-        self.assertIn("    out->sheet = FX_SHEET_SMOKE;\n    if (idx == 0) {", FLOOD_C)
+    def test_flesh_bits_are_the_vent_sheet_with_its_key_colour_as_alpha(self):
+        # #196, her word 2026-11-14: the flesh bits stay on the vent sheet (FX_SHEET_VENT); the black round its dots is alpha 0 in the bake, not a different sheet
+        self.assertEqual(FLOOD_C.count("out->sheet = FX_SHEET_VENT;"), 3)   # carrier bits, gun bits, infection / combat bits
+        self.assertIn("    out->sheet = FX_SHEET_SMOKE;\n    if (idx == 0) {", FLOOD_C)   # the cloud and the skins stay on the smoke sheet
+
+    def test_the_bake_reads_the_black_key_as_a_ramped_alpha(self):
+        import sys
+        import numpy as np
+        from PIL import Image
+        sys.path.insert(0, str(ROOT / "tools" / "assets"))
+        import convert_bitmaps as cbm
+        path = chr(92).join(("effects", "particles", "energy", "bitmaps", "smoke white c generic"))
+        self.assertIn(path, cbm.KEY_TO_ALPHA)
+        arr = np.zeros((1, 6, 4), np.uint8)
+        arr[..., 3] = 255                                   # the source: opaque black round the dots
+        for x, level in enumerate((0, cbm.KEY_TO_ALPHA_MAX, cbm.KEY_TO_ALPHA_MAX + cbm.KEY_TO_ALPHA_SPAN // 2, cbm.KEY_TO_ALPHA_MAX + cbm.KEY_TO_ALPHA_SPAN, 200, 255)):
+            arr[0, x, :3] = (level, level // 2, 0)         # the brightest channel is the red one
+        out = np.asarray(cbm.key_black_to_alpha(Image.fromarray(arr, "RGBA")))[0]
+        self.assertEqual([int(v) for v in out[:, 3]], [0, 0, 128, 255, 255, 255])   # key clear, half way half, the span's end and above opaque
+        self.assertEqual(tuple(out[4, :3]), (200, 100, 0))   # the colour is kept
+        half = arr.copy()
+        half[0, 5, 3] = 100                                  # a source alpha is scaled, not replaced
+        self.assertEqual(int(np.asarray(cbm.key_black_to_alpha(Image.fromarray(half, "RGBA")))[0, 5, 3]), 100)
+        src = (ROOT / "tools" / "assets" / "convert_bitmaps.py").read_text(encoding="utf-8")
+        self.assertIn("if tag.path.lower() in KEY_TO_ALPHA and fmt == FMT_1555:\n            fmt = FMT_4444", src.replace("\r\n", "\n"))
 
     def test_tracker_row(self):
         gaps = (ROOT / "docs" / "plans" / "FEATURE_GAPS.md").read_text(encoding="utf-8")

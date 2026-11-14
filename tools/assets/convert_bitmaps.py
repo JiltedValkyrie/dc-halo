@@ -172,6 +172,23 @@ SIDE_CAP_SKIP_MAPS = {"characters\\jackal\\bitmaps\\shield noise": ("a10",)}
 # resize, so a near-transparent texel (alpha 0-6) gets its colour divided by a tiny alpha and lands far above the source's own range (source max RGB 30 / 163 / 187).
 # SCRUB_OUTLIERS: a level-0 texel with alpha <= SCRUB_ALPHA whose RGB is above the source's per-channel max takes the median RGB of its 8 neighbours (alpha kept);
 # one pass over the unchanged resized image, before the mip chain. Deterministic (numpy median, rounded).
+# #196 (her word 2026-11-14: "I want the flesh bits back with their key colour for alpha done"): the Flood pop's flesh bits are cells of the vent sheet, whose source paints the
+# space round its dots opaque BLACK (the key colour; d20 cell 0 was 58 % opaque black), so a blended bit drew black squares. The bake reads that black as alpha 0 (KEY_TO_ALPHA_MAX: a
+# texel whose brightest channel is at or under it); the vent sheet is also drawn additively (fx.c), where a black or alpha 0 texel adds the same nothing.
+KEY_TO_ALPHA = {"effects\\particles\\energy\\bitmaps\\smoke white c generic"}
+KEY_TO_ALPHA_MAX = 12
+KEY_TO_ALPHA_SPAN = 36   # Gouache: a hard cut at 12 leaves texels 13..40 opaque dark, a thin dirty ring on a blended draw; alpha ramps 0 -> 1 over the next 36 levels of the brightest channel
+
+
+def key_black_to_alpha(img):
+    """img (RGBA) with alpha = alpha * clamp((brightest channel - KEY_TO_ALPHA_MAX) / KEY_TO_ALPHA_SPAN, 0, 1): the black key is clear, the dots' dark edge fades in (colour kept: the
+    mip and resize filters must not pull black into the edges). The mid alphas need a 4444 picture (convert_tag forces it for these tags: 1555 would cut them at one bit)."""
+    arr = np.array(img.convert("RGBA"))
+    ramp = np.clip((arr[..., :3].max(axis=2).astype(np.float32) - KEY_TO_ALPHA_MAX) / KEY_TO_ALPHA_SPAN, 0.0, 1.0)
+    arr[..., 3] = np.rint(arr[..., 3].astype(np.float32) * ramp).astype(np.uint8)
+    return Image.fromarray(arr, "RGBA")
+
+
 SCRUB_OUTLIERS = {"vehicles\\c_dropship\\bitmaps\\shield mask"}
 SCRUB_ALPHA = 8
 
@@ -1879,6 +1896,8 @@ def convert_tag(m, tag, cc=None, twin=None):
         side, height = target_size(tag.path, bd["width"], bd["height"], cat, limit)
         if cat == "env":
             side = er.SPHERE_SIDE
+        if tag.path.lower() in KEY_TO_ALPHA:   # #196: the vent sheet's black key colour is alpha
+            img = key_black_to_alpha(img)
         a = np.asarray(img)[..., 3]
         if cat in ("detail", "bump"):
             fmt = FMT_565   # the detail pass modulates colour only (OpenCE rasterizer_xbox_environment.c); alpha unused
@@ -1891,6 +1910,8 @@ def convert_tag(m, tag, cc=None, twin=None):
             fmt = FMT_1555
         else:
             fmt = FMT_4444
+        if tag.path.lower() in KEY_TO_ALPHA and fmt == FMT_1555:
+            fmt = FMT_4444   # #196: the ramped edge keeps its mid alphas (same VQ size as 1555)
         if tag.path.lower() in SCRUB_OUTLIERS and not height:   # #141 round 2: the dropship mask's lone dirt texels, scrubbed at the cap's own size
             ref_max = np.asarray(img.convert("RGBA"))[..., :3].reshape(-1, 3).max(axis=0)   # the source's own range, before any resize
             img = img.resize((side, side), Image.LANCZOS) if img.size != (side, side) else img

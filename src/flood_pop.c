@@ -213,12 +213,13 @@ int flp_item(const fp_slot_t *s, float e, unsigned idx, fp_item_t *out) {
         }
         const unsigned bits = flp_bit_count(kind, tier);
         const unsigned bit0 = 2;
-        if (idx < bit0 + bits) {   /* blood bits: translucent, tag alpha 0.33, one soft cell of the smoke sheet (#196: the vent sheet is an additive picture, opaque black round its dots) */
+        if (idx < bit0 + bits) {   /* blood bits: translucent, tag alpha 0.33, one dot cell (the vent sheet, FX_SHEET_VENT; its black key colour is alpha 0 since the bake, #196, her word 2026-11-14) */
             if (t >= FP_CARRIER_BIT_LIFE) return 0;
             velocity(s, h, v);
             motion(s, e, v, out->pos);
             out->r = FP_CARRIER_BIT_R;
             out->alpha = FP_CARRIER_BIT_ALPHA * (1.0f - t / FP_CARRIER_BIT_LIFE);
+            out->sheet = FX_SHEET_VENT;
             memcpy(out->rgb, blood, sizeof(out->rgb));
             roll(h, t, &out->rot);
             return 1;
@@ -241,6 +242,7 @@ int flp_item(const fp_slot_t *s, float e, unsigned idx, fp_item_t *out) {
             motion(s, e, v, out->pos);
             out->r = FP_GUN_BIT_R;
             out->alpha = 1.0f - t / FP_GUN_PIECE_LIFE;
+            out->sheet = FX_SHEET_VENT;
             memcpy(out->rgb, blood, sizeof(out->rgb));
             roll(h, t, &out->rot);
             return 1;
@@ -263,6 +265,7 @@ int flp_item(const fp_slot_t *s, float e, unsigned idx, fp_item_t *out) {
     motion(s, e, v, out->pos);
     out->r = FP_BIT_R;
     out->alpha = 1.0f - t / FP_BIT_LIFE;
+    out->sheet = FX_SHEET_VENT;
     memcpy(out->rgb, blood, sizeof(out->rgb));
     roll(h, t, &out->rot);
     return 1;
