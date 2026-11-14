@@ -139,6 +139,9 @@ static int seed_write(void *context,const uint8_t in[DIRECTORY_SEED_BYTES]) {
     int result=vmufs_write(context,SEED_FILE,data,length,VMUFS_OVERWRITE)>=0;
     mbedtls_platform_zeroize(data,(size_t)length);free(data);return result;
 }
+/* #338: the entropy is the VMU ratchet (directory_seed.c: HKDF over the seed the console setup provisioned from the PC's OS entropy, a counter step and a write-back
+ * each take), the clock only bounds its use; on purpose no timer or RAM heuristic is mixed in. Its strength is the provisioning's: a copied or rolled-back VMU
+ * repeats a state, which this hardware cannot detect (directory_seed.c header). */
 int directory_platform_seed(uint8_t out[64],uint32_t *utc) {
     if(!out||!utc)return DB_ERR_ENTROPY;
     memset(out,0,64);*utc=0;

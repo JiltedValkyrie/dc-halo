@@ -94,6 +94,14 @@ def disc_args(source: Path, output: Path, pins: Path | None) -> list[str]:
     return ["-f", str(path)]
 
 
+def disc_words(args):
+    """#338: the Makefile reads this list word-split ($$(tr -d '\\r' < exec_files.txt)): a space in a path would split it, so none may have one"""
+    for a in args:
+        if not a or any(ch.isspace() for ch in a):
+            raise ValueError(f"disc list argument {a!r} has a space (the Makefile splits the list on spaces)")
+    return " ".join(args)
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--disc", nargs=2, type=Path, metavar=("SOURCE", "OUTPUT"))
@@ -104,7 +112,7 @@ def main(argv=None) -> int:
         if args.check is not None:
             print(f"{NAME}: {len(parse(args.check.read_bytes()))} official servers")
         elif args.disc is not None:
-            print(" ".join(disc_args(args.disc[0], args.disc[1], Path(args.pins) if args.pins else None)))
+            print(disc_words(disc_args(args.disc[0], args.disc[1], Path(args.pins) if args.pins else None)))
         else:
             p.error("give --disc or --check")
     except (ValueError, OSError) as e:

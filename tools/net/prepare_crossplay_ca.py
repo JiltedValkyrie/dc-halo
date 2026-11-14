@@ -46,6 +46,14 @@ def disc_args(source: Path, output: Path) -> list[str]:
     return ["-f", str(path)]
 
 
+def disc_words(args):
+    """#338: the Makefile reads this list word-split ($$(tr -d '\\r' < exec_files.txt)): a space in a path would split it, so none may have one"""
+    for a in args:
+        if not a or any(ch.isspace() for ch in a):
+            raise ValueError(f"disc list argument {a!r} has a space (the Makefile splits the list on spaces)")
+    return " ".join(args)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("stage", type=Path)
@@ -54,4 +62,4 @@ if __name__ == "__main__":
     if args.disc is None:
         print(stage(args.stage))
     else:
-        print(" ".join(disc_args(args.disc, args.stage)))
+        print(disc_words(disc_args(args.disc, args.stage)))
