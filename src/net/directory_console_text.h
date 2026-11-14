@@ -9,7 +9,7 @@
 #define DCON_TEXT_FAILED "Setup did not finish. Try again."   /* #339 (Gouache 2026-11-14): any other reason */
 #define DCON_TEXT_LOST "The connection dropped. Try again."   /* a setup that failed with the link lost (Gouache 2026-11-10; words 2026-11-14) */
 /* #339 (Gouache 2026-11-14): a failed setup holds one of these until a button press (directory_setup_view_t.why); the code goes to serial only. */
-#define DCON_TEXT_NO_CONFIG "This disc cannot go online. Use the online disc."
+#define DCON_TEXT_NO_CONFIG "This disc cannot go online. LOCAL (LAN) still works."
 #define DCON_TEXT_NO_NETWORK "No network found. Check the cable or modem, then try again."
 #define DCON_TEXT_SERVER "The server did not answer. Try again later."
 #define DCON_TEXT_VERIFY "The server could not be verified. Try again later."

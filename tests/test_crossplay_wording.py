@@ -44,7 +44,9 @@ class Wording(unittest.TestCase):
         self.assertEqual(draw.count('"Connected to a PC host. Matches come in a later build."'), 2)   # the join page, where the player IS connected (Gouache)
         self.assertIn('st = "CONNECTED, NO MATCHES YET"', draw)
         self.assertNotIn("GAMEPLAY PENDING", draw)
-        self.assertIn('"This disc cannot show online games. Use the online disc."', draw)
+        self.assertIn("c->note = v->error == DB_ERR_CA ? DCON_TEXT_NO_CONFIG :", draw)   # one string for both disc notes (Gouache v2)
+        self.assertNotIn("Use the online disc", draw)
+        self.assertIn('#define DCON_TEXT_NO_CONFIG "This disc cannot go online. LOCAL (LAN) still works."', read("src/net/directory_console_text.h"))
         self.assertIn('st = "MATCH NOT AVAILABLE"', draw)
         self.assertIn('"Choose another game type."', draw)
         self.assertIn("const char *title = \"COULD NOT LOAD LEVEL\";", draw)   # no newline: today's title
