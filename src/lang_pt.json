@@ -7213,6 +7213,2654 @@
   {
    "text": ">> Use the controls on the third floor",
    "tr": ">> Usar os controles do terceiro andar"
+  },
+  {
+   "text": "ROCKETS",
+   "tr": "FOGUETES"
+  },
+  {
+   "text": "SHOTGUN",
+   "tr": "ESCOPETA"
+  },
+  {
+   "text": "ANCHOR",
+   "tr": "ÂNCORA"
+  },
+  {
+   "text": "DEMO",
+   "tr": "DEMOLIÇÃO"
+  },
+  {
+   "text": "DRIVER",
+   "tr": "MOTORISTA"
+  },
+  {
+   "text": "ENGINEER",
+   "tr": "ENGENHEIRO"
+  },
+  {
+   "text": "GUNNER",
+   "tr": "ARTILHEIRO"
+  },
+  {
+   "text": "MARKSMAN",
+   "tr": "ATIRADOR DE ELITE"
+  },
+  {
+   "text": "MEDIC",
+   "tr": "MÉDICO"
+  },
+  {
+   "text": "RUNNER",
+   "tr": "CORREDOR"
+  },
+  {
+   "text": "SCOUT",
+   "tr": "EXPLORADOR"
+  },
+  {
+   "text": "SNIPER",
+   "tr": "FRANCO-ATIRADOR"
+  },
+  {
+   "text": "RIFLEMAN",
+   "tr": "FUZILEIRO"
+  },
+  {
+   "text": "Drives if nobody else will; would rather ride the gun.",
+   "tr": "Dirige se ninguém mais quiser; prefere ficar no canhão."
+  },
+  {
+   "text": "THANKS",
+   "tr": "OBRIGADO"
+  },
+  {
+   "text": "WAVE",
+   "tr": "ONDA"
+  },
+  {
+   "text": "ASSAULT RIFLE",
+   "tr": "FUZIL DE ASSALTO"
+  },
+  {
+   "text": "PISTOL",
+   "tr": "PISTOLA"
+  },
+  {
+   "text": "PLASMA PISTOL",
+   "tr": "PISTOLA DE PLASMA"
+  },
+  {
+   "text": "PLASMA RIFLE",
+   "tr": "FUZIL DE PLASMA"
+  },
+  {
+   "text": "ROCKET LAUNCHER",
+   "tr": "LANÇA-FOGUETES"
+  },
+  {
+   "text": "SNIPER RIFLE",
+   "tr": "FUZIL DE PRECISÃO"
+  },
+  {
+   "text": "VICTORY",
+   "tr": "VITÓRIA"
+  },
+  {
+   "text": "GAME OVER",
+   "tr": "FIM DE JOGO"
+  },
+  {
+   "text": "KILLS",
+   "tr": "ABATES"
+  },
+  {
+   "text": "TIME",
+   "tr": "TEMPO"
+  },
+  {
+   "text": "GET READY",
+   "tr": "PREPARAR-SE"
+  },
+  {
+   "text": "%s  %d O'CLOCK  %d M",
+   "tr": "%s  %d HORAS  %d M"
+  },
+  {
+   "text": "%s  %u HELD",
+   "tr": "%s  %u EM POSSE"
+  },
+  {
+   "text": "%s  -%u SUPPLY",
+   "tr": "%s  -%u SUPRIMENTOS"
+  },
+  {
+   "text": "%s  BIOFOAM  GET UP   %u LEFT",
+   "tr": "%s  BIOFOAM  LEVANTAR   %u EM ESTOQUE"
+  },
+  {
+   "text": "%s TO USE TERMINAL",
+   "tr": "%s PARA USAR O TERMINAL"
+  },
+  {
+   "text": "A  ENDLESS        B  FINISH",
+   "tr": "A  SEM FIM        B  TERMINAR"
+  },
+  {
+   "text": "A full overshield, at once.",
+   "tr": "Sobrescudo cheio, na hora."
+  },
+  {
+   "text": "AIRBORNE +%u",
+   "tr": "NO AR +%u"
+  },
+  {
+   "text": "ALLIES",
+   "tr": "ALIADOS"
+  },
+  {
+   "text": "ALREADY CHARGED",
+   "tr": "JÁ CARREGADO"
+  },
+  {
+   "text": "AMMO +1 MAG",
+   "tr": "MUNIÇÃO +1 CARREGADOR"
+  },
+  {
+   "text": "AMMO REFILLED",
+   "tr": "MUNIÇÃO RECARREGADA"
+  },
+  {
+   "text": "BALANCE  %lu SUPPLY",
+   "tr": "SALDO  %lu SUPRIMENTOS"
+  },
+  {
+   "text": "BEFORE WAVE 1",
+   "tr": "ANTES DA ONDA 1"
+  },
+  {
+   "text": "BIOFOAM  %u LEFT",
+   "tr": "BIOFOAM  %u EM ESTOQUE"
+  },
+  {
+   "text": "CARRIED",
+   "tr": "COM VOCÊ"
+  },
+  {
+   "text": "CHARGED",
+   "tr": "CARREGADO"
+  },
+  {
+   "text": "CHAT WHEEL",
+   "tr": "RODA DE CONVERSA"
+  },
+  {
+   "text": "CONTRACT COMPLETE",
+   "tr": "CONTRATO CONCLUÍDO"
+  },
+  {
+   "text": "CROUCH BY %s TO REVIVE",
+   "tr": "AGACHAR PERTO DE %s PARA REVIVER"
+  },
+  {
+   "text": "DEAD",
+   "tr": "MORTO"
+  },
+  {
+   "text": "DOWN  %d",
+   "tr": "CAÍDO  %d"
+  },
+  {
+   "text": "DOWN %d",
+   "tr": "CAÍDO %d"
+  },
+  {
+   "text": "DOWN %d s",
+   "tr": "CAÍDO %d s"
+  },
+  {
+   "text": "Down? Press to get back up where you fell. 3 a run.",
+   "tr": "Caído? Aperte para se levantar onde caiu. 3 por rodada."
+  },
+  {
+   "text": "Down? Press to get back up. One free on Easy, 3 more a run.",
+   "tr": "Caído? Aperte para se levantar. Uma grátis no Fácil, mais 3 por rodada."
+  },
+  {
+   "text": "ENDLESS",
+   "tr": "SEM FIM"
+  },
+  {
+   "text": "ENEMIES ALIVE",
+   "tr": "INIMIGOS VIVOS"
+  },
+  {
+   "text": "GRENADE +%u",
+   "tr": "GRANADA +%u"
+  },
+  {
+   "text": "HEADSHOT +%u",
+   "tr": "TIRO NA CABEÇA +%u"
+  },
+  {
+   "text": "IT COULD NOT BE TAKEN",
+   "tr": "NÃO DÁ PARA PEGAR"
+  },
+  {
+   "text": "KEYBOARD FOUND ON PORT %c",
+   "tr": "TECLADO ENCONTRADO NA PORTA %c"
+  },
+  {
+   "text": "LIMIT",
+   "tr": "LIMITE"
+  },
+  {
+   "text": "LOOTED +%u",
+   "tr": "PILHAGEM +%u"
+  },
+  {
+   "text": "LT / RT  TABS     LEFT / RIGHT  CHOOSE     A  SELECT     B / START  BACK TO THE FIGHT",
+   "tr": "LT / RT  ABAS     ESQ / DIR  ESCOLHER     A  SELECIONAR     B / START  VOLTAR AO COMBATE"
+  },
+  {
+   "text": "LT / RT  TABS     UP / DOWN  CHOOSE     A  BUY     B / START  CLOSE",
+   "tr": "LT / RT  ABAS     CIMA / BAIXO  ESCOLHER     A  COMPRAR     B / START  FECHAR"
+  },
+  {
+   "text": "MAYHEM!",
+   "tr": "CAOS!"
+  },
+  {
+   "text": "MELEE +%u",
+   "tr": "GOLPE +%u"
+  },
+  {
+   "text": "MULTIKILL +%u",
+   "tr": "MULTIABATE +%u"
+  },
+  {
+   "text": "NEXT WAVE",
+   "tr": "PRÓXIMA ONDA"
+  },
+  {
+   "text": "NO DAMAGE +%u",
+   "tr": "SEM DANO +%u"
+  },
+  {
+   "text": "NO KEYBOARD FOUND ON PORT A B C OR D",
+   "tr": "NENHUM TECLADO NAS PORTAS A B C OU D"
+  },
+  {
+   "text": "NO MORE THIS RUN",
+   "tr": "NÃO HÁ MAIS NESTA RODADA"
+  },
+  {
+   "text": "NO ROOM FOR IT NOW",
+   "tr": "SEM ESPAÇO PARA ISSO AGORA"
+  },
+  {
+   "text": "NOT ENOUGH SUPPLY",
+   "tr": "FALTAM SUPRIMENTOS"
+  },
+  {
+   "text": "No messages yet.",
+   "tr": "Nenhuma mensagem ainda."
+  },
+  {
+   "text": "No vehicle to buy on this run.",
+   "tr": "Nenhum veículo para comprar nesta rodada."
+  },
+  {
+   "text": "Nothing to buy on this host.",
+   "tr": "Nada para comprar neste anfitrião."
+  },
+  {
+   "text": "ONE IS OUT ALREADY",
+   "tr": "UM VEÍCULO JÁ ESTÁ FORA"
+  },
+  {
+   "text": "OUT",
+   "tr": "FORA"
+  },
+  {
+   "text": "POINTS",
+   "tr": "PONTOS"
+  },
+  {
+   "text": "POINTS %d    KILLS %u",
+   "tr": "PONTOS %d    ABATES %u"
+  },
+  {
+   "text": "REVIVING",
+   "tr": "REVIVENDO"
+  },
+  {
+   "text": "ROADKILL +%u",
+   "tr": "ATROPELAMENTO +%u"
+  },
+  {
+   "text": "SHOOTING RANGE  NO SCORE",
+   "tr": "ESTANDE DE TIRO  SEM PONTUAÇÃO"
+  },
+  {
+   "text": "SIDE",
+   "tr": "LADO"
+  },
+  {
+   "text": "SUPPLY +%u",
+   "tr": "SUPRIMENTOS +%u"
+  },
+  {
+   "text": "SUPPLY TERMINAL",
+   "tr": "TERMINAL DE SUPRIMENTOS"
+  },
+  {
+   "text": "TARGETS DOWN  %u",
+   "tr": "ALVOS ABATIDOS  %u"
+  },
+  {
+   "text": "THE GAME GOES ON: YOU CAN BE HIT",
+   "tr": "O JOGO CONTINUA: VOCÊ PODE SER ATINGIDO"
+  },
+  {
+   "text": "TWO VEHICLES ARE OUT",
+   "tr": "DOIS VEÍCULOS ESTÃO FORA"
+  },
+  {
+   "text": "TYPE: T OR ENTER, ENTER SENDS, ESC CANCELS",
+   "tr": "DIGITE: T OU ENTER, ENTER ENVIA, ESC CANCELA"
+  },
+  {
+   "text": "The carnage report of this run shows here as it goes.",
+   "tr": "O placar desta rodada aparece aqui conforme ela avança."
+  },
+  {
+   "text": "WARTHOG INBOUND",
+   "tr": "WARTHOG CHEGANDO"
+  },
+  {
+   "text": "WAVE %d",
+   "tr": "ONDA %d"
+  },
+  {
+   "text": "WAVE %d    POINTS %d    KILLS %u",
+   "tr": "ONDA %d    PONTOS %d    ABATES %u"
+  },
+  {
+   "text": "WAVE %d CLEARED  +%d POINTS",
+   "tr": "ONDA %d VENCIDA  +%d PONTOS"
+  },
+  {
+   "text": "WAVE %d OVER  +%d POINTS",
+   "tr": "ONDA %d ENCERRADA  +%d PONTOS"
+  },
+  {
+   "text": "WHEN CLEARED",
+   "tr": "AO VENCER"
+  },
+  {
+   "text": "YOU CARRY IT",
+   "tr": "VOCÊ LEVA ISSO"
+  },
+  {
+   "text": "ACQUAINTED",
+   "tr": "CONHECIDO"
+  },
+  {
+   "text": "BONDED",
+   "tr": "VINCULADO"
+  },
+  {
+   "text": "STRANGER",
+   "tr": "ESTRANHO"
+  },
+  {
+   "text": "TRUSTED",
+   "tr": "CONFIÁVEL"
+  },
+  {
+   "text": "VOLUNTEER",
+   "tr": "VOLUNTÁRIO"
+  },
+  {
+   "text": "10 TARGETS, SOME WALK",
+   "tr": "10 ALVOS, ALGUNS ANDAM"
+  },
+  {
+   "text": "14 TARGETS AND A TEST DRIVE",
+   "tr": "14 ALVOS E UM TESTE DE DIREÇÃO"
+  },
+  {
+   "text": "6 STANDING TARGETS",
+   "tr": "6 ALVOS PARADOS"
+  },
+  {
+   "text": "AFFINITY AS EARNED",
+   "tr": "AFINIDADE NORMAL"
+  },
+  {
+   "text": "AFFINITY GAINS X1.1, TOPICS",
+   "tr": "AFINIDADE GANHA X1.1, TÓPICOS"
+  },
+  {
+   "text": "AFFINITY GAINS X1.2, TOPICS",
+   "tr": "AFINIDADE GANHA X1.2, TÓPICOS"
+  },
+  {
+   "text": "AFFINITY GAINS X1.3, TOPICS",
+   "tr": "AFINIDADE GANHA X1.3, TÓPICOS"
+  },
+  {
+   "text": "ARMOURY",
+   "tr": "ARMAMENTOS"
+  },
+  {
+   "text": "BARRACKS",
+   "tr": "QUARTEL"
+  },
+  {
+   "text": "COMMS",
+   "tr": "COMUNICAÇÕES"
+  },
+  {
+   "text": "MED BAY",
+   "tr": "ENFERMARIA"
+  },
+  {
+   "text": "MOTOR POOL",
+   "tr": "GARAGEM"
+  },
+  {
+   "text": "ONE GRENADE MORE AT THE START",
+   "tr": "UMA GRANADA A MAIS NO INÍCIO"
+  },
+  {
+   "text": "ONE VEHICLE MORE",
+   "tr": "UM VEÍCULO A MAIS"
+  },
+  {
+   "text": "PICK ADDS SHOTGUN, ROCKETS",
+   "tr": "ESCOLHA ADICIONA ESCOPETA, FOGUETES"
+  },
+  {
+   "text": "PICK: RIFLE OR PLASMA RIFLE",
+   "tr": "ESCOLHA: FUZIL OU FUZIL DE PLASMA"
+  },
+  {
+   "text": "PISTOL, RIFLE, 2 GRENADES",
+   "tr": "PISTOLA, FUZIL, 2 GRANADAS"
+  },
+  {
+   "text": "REVIVE IN 5 SECONDS",
+   "tr": "REVIVER EM 5 SEGUNDOS"
+  },
+  {
+   "text": "REVIVES 15% FASTER",
+   "tr": "REVIVER 15% MAIS RÁPIDO"
+  },
+  {
+   "text": "REVIVES 30% FASTER",
+   "tr": "REVIVER 30% MAIS RÁPIDO"
+  },
+  {
+   "text": "REVIVES 40% FASTER (THE CAP)",
+   "tr": "REVIVER 40% MAIS RÁPIDO (O LIMITE)"
+  },
+  {
+   "text": "ROSTER 10, 4 WALK-INS, SKILLS",
+   "tr": "ELENCO 10, 4 DE PASSAGEM, NÍVEIS"
+  },
+  {
+   "text": "ROSTER 15, 6 WALK-INS",
+   "tr": "ELENCO 15, 6 DE PASSAGEM"
+  },
+  {
+   "text": "ROSTER 20, 8 WALK-INS",
+   "tr": "ELENCO 20, 8 DE PASSAGEM"
+  },
+  {
+   "text": "ROSTER 6, 2 WALK-INS",
+   "tr": "ELENCO 6, 2 DE PASSAGEM"
+  },
+  {
+   "text": "SHOOTING RANGE",
+   "tr": "ESTANDE DE TIRO"
+  },
+  {
+   "text": "THE WARTHOG",
+   "tr": "O WARTHOG"
+  },
+  {
+   "text": "TWO MORE AND A TURRET",
+   "tr": "MAIS DOIS E UMA TORRETA"
+  },
+  {
+   "text": "TWO VEHICLES MORE",
+   "tr": "DOIS VEÍCULOS A MAIS"
+  },
+  {
+   "text": "BRIDGE CANYON",
+   "tr": "CÂNION DA PONTE"
+  },
+  {
+   "text": "CONTROL ROOM APPROACH",
+   "tr": "ACESSO À SALA DE CONTROLE"
+  },
+  {
+   "text": "ENGINE ROOM",
+   "tr": "SALA DOS MOTORES"
+  },
+  {
+   "text": "GRAV LIFT FIELD",
+   "tr": "CAMPO DO ELEVADOR GRAVITACIONAL"
+  },
+  {
+   "text": "INDEX VAULT",
+   "tr": "COFRE DO ÍNDICE"
+  },
+  {
+   "text": "LIFEBOAT BAY",
+   "tr": "BAÍA DOS BOTES"
+  },
+  {
+   "text": "MESS HALL",
+   "tr": "REFEITÓRIO"
+  },
+  {
+   "text": "SECURITY CENTRE",
+   "tr": "CENTRAL DE SEGURANÇA"
+  },
+  {
+   "text": "SHUTTLE BAY",
+   "tr": "BAÍA DE ATRACAÇÃO"
+  },
+  {
+   "text": "SHUTTLE BAY, FLOODED",
+   "tr": "BAÍA DE ATRACAÇÃO, INUNDADA"
+  },
+  {
+   "text": "THE CLIFFSIDE",
+   "tr": "A ENCOSTA"
+  },
+  {
+   "text": "THE CONTROL DECK",
+   "tr": "O CONVÉS DE CONTROLE"
+  },
+  {
+   "text": "THE FACILITY YARD",
+   "tr": "O PÁTIO DA INSTALAÇÃO"
+  },
+  {
+   "text": "THE GENERATOR",
+   "tr": "O GERADOR"
+  },
+  {
+   "text": "THE LAST RUN",
+   "tr": "A ÚLTIMA INCURSÃO"
+  },
+  {
+   "text": "THE RUBBLE",
+   "tr": "OS ESCOMBROS"
+  },
+  {
+   "text": "THE SIMULATOR",
+   "tr": "O SIMULADOR"
+  },
+  {
+   "text": "THE STACKS",
+   "tr": "AS ESTANTES"
+  },
+  {
+   "text": "THE SWAMP",
+   "tr": "O PÂNTANO"
+  },
+  {
+   "text": "WAR GAMES 1",
+   "tr": "JOGOS DE GUERRA 1"
+  },
+  {
+   "text": "WAR GAMES 2",
+   "tr": "JOGOS DE GUERRA 2"
+  },
+  {
+   "text": "WAR GAMES 3",
+   "tr": "JOGOS DE GUERRA 3"
+  },
+  {
+   "text": "WAR GAMES 4",
+   "tr": "JOGOS DE GUERRA 4"
+  },
+  {
+   "text": "elite commander energy sword",
+   "tr": "elite comandante com espada de energia"
+  },
+  {
+   "text": "elite specops needler",
+   "tr": "elite de operações especiais com needler"
+  },
+  {
+   "text": "elite specops plasma rifle",
+   "tr": "elite de operações especiais com fuzil de plasma"
+  },
+  {
+   "text": "stealth elite plasma rifle",
+   "tr": "elite furtivo com fuzil de plasma"
+  },
+  {
+   "text": "A JOKE",
+   "tr": "UMA PIADA"
+  },
+  {
+   "text": "ABOUT ME",
+   "tr": "SOBRE MIM"
+  },
+  {
+   "text": "ADVICE",
+   "tr": "CONSELHO"
+  },
+  {
+   "text": "COMPLIMENT",
+   "tr": "ELOGIO"
+  },
+  {
+   "text": "ESTRANGED",
+   "tr": "DISTANCIADO"
+  },
+  {
+   "text": "FAMILY",
+   "tr": "FAMÍLIA"
+  },
+  {
+   "text": "FAV WEAPON",
+   "tr": "ARMA FAVORITA"
+  },
+  {
+   "text": "FEARS",
+   "tr": "MEDOS"
+  },
+  {
+   "text": "FLIRT",
+   "tr": "FLERTE"
+  },
+  {
+   "text": "FRIEND",
+   "tr": "AMIGO"
+  },
+  {
+   "text": "GOODBYE",
+   "tr": "ATÉ MAIS"
+  },
+  {
+   "text": "HELLO",
+   "tr": "OI"
+  },
+  {
+   "text": "HOW ARE YOU",
+   "tr": "TUDO BEM?"
+  },
+  {
+   "text": "KIN",
+   "tr": "PARENTE"
+  },
+  {
+   "text": "LAST MISSION",
+   "tr": "ÚLTIMA MISSÃO"
+  },
+  {
+   "text": "LIKE...?",
+   "tr": "GOSTA DE...?"
+  },
+  {
+   "text": "NEUTRAL",
+   "tr": "NEUTRO"
+  },
+  {
+   "text": "PARTNER",
+   "tr": "PARCEIRO"
+  },
+  {
+   "text": "SKILL",
+   "tr": "HABILIDADE"
+  },
+  {
+   "text": "SMALL TALK",
+   "tr": "PAPO SOLTO"
+  },
+  {
+   "text": "SORRY",
+   "tr": "DESCULPA"
+  },
+  {
+   "text": "STUDENT",
+   "tr": "ALUNO"
+  },
+  {
+   "text": "TEAMMATES?",
+   "tr": "COLEGAS?"
+  },
+  {
+   "text": "THE PLATOON",
+   "tr": "O PELOTÃO"
+  },
+  {
+   "text": "THIS PLACE",
+   "tr": "ESTE LUGAR"
+  },
+  {
+   "text": "WHO ARE YOU",
+   "tr": "QUEM É VOCÊ"
+  },
+  {
+   "text": "WHY JOIN",
+   "tr": "POR QUE ENTROU"
+  },
+  {
+   "text": "a Mars dome city",
+   "tr": "de uma cidade-domo em Marte"
+  },
+  {
+   "text": "a debt",
+   "tr": "uma dívida"
+  },
+  {
+   "text": "a family ship",
+   "tr": "de uma nave da família"
+  },
+  {
+   "text": "a home",
+   "tr": "de um lar"
+  },
+  {
+   "text": "a medic's aide",
+   "tr": "auxiliar de médico"
+  },
+  {
+   "text": "a mentor",
+   "tr": "de um mentor"
+  },
+  {
+   "text": "a ship",
+   "tr": "de uma nave"
+  },
+  {
+   "text": "a sibling",
+   "tr": "de um irmão ou irmã"
+  },
+  {
+   "text": "a squad",
+   "tr": "de um esquadrão"
+  },
+  {
+   "text": "an inland town",
+   "tr": "de uma cidade do interior"
+  },
+  {
+   "text": "an outer farm",
+   "tr": "de uma fazenda afastada"
+  },
+  {
+   "text": "dock work",
+   "tr": "trabalho no porto"
+  },
+  {
+   "text": "duty",
+   "tr": "o dever"
+  },
+  {
+   "text": "farming",
+   "tr": "agricultura"
+  },
+  {
+   "text": "flight school",
+   "tr": "escola de voo"
+  },
+  {
+   "text": "hauling",
+   "tr": "transporte de carga"
+  },
+  {
+   "text": "logistics",
+   "tr": "para a logística"
+  },
+  {
+   "text": "nobody",
+   "tr": "de ninguém"
+  },
+  {
+   "text": "revenge",
+   "tr": "a vingança"
+  },
+  {
+   "text": "someone",
+   "tr": "alguém"
+  },
+  {
+   "text": "someone's safety",
+   "tr": "a segurança de alguém"
+  },
+  {
+   "text": "somewhere",
+   "tr": "algum lugar"
+  },
+  {
+   "text": "teaching",
+   "tr": "ensino"
+  },
+  {
+   "text": "that",
+   "tr": "isso"
+  },
+  {
+   "text": "the Chief",
+   "tr": "o Chief"
+  },
+  {
+   "text": "the Earth coast",
+   "tr": "da costa da Terra"
+  },
+  {
+   "text": "the cockpit",
+   "tr": "para a cabine de pilotagem"
+  },
+  {
+   "text": "the corps",
+   "tr": "para o corpo de fuzileiros"
+  },
+  {
+   "text": "the hull crews",
+   "tr": "para as tripulações do casco"
+  },
+  {
+   "text": "the rifle line",
+   "tr": "para a linha de fogo"
+  },
+  {
+   "text": "the ring",
+   "tr": "para o Halo"
+  },
+  {
+   "text": "the sim",
+   "tr": "a simulação"
+  },
+  {
+   "text": "the site",
+   "tr": "o local"
+  },
+  {
+   "text": "the story",
+   "tr": "a história"
+  },
+  {
+   "text": "MUSIC",
+   "tr": "MÚSICA"
+  },
+  {
+   "text": "(It does not speak.)",
+   "tr": "(Não fala.)"
+  },
+  {
+   "text": "A COMBAT SIMULATION BUILT FROM",
+   "tr": "UMA SIMULAÇÃO CRIADA A PARTIR"
+  },
+  {
+   "text": "A baker's fourth child, drafted into the fleet's galley and then into the line when they found he could shoot. He was the cook of a survey team that sat three days in a tree above the swamp yard when the Flood came out, and he gave the detachment his last tin of biscuits before he asked to stay. He brings snacks to every briefing, remembers everyone's tea order and fears an empty larder. He is the one who wrote the platoon's first newsletter, which was entirely recipes.",
+   "tr": "O quarto filho de um padeiro, recrutado para a cozinha da frota e depois para a linha de frente, quando descobriram que ele sabia atirar. Foi o cozinheiro de uma equipe de levantamento que passou três dias numa árvore acima do pátio do pântano quando os Flood apareceram, e deu ao destacamento sua última lata de biscoitos antes de pedir para ficar. Traz lanches para todas as instruções, lembra o chá de todo mundo e tem medo de despensa vazia. Foi quem escreveu o primeiro boletim do pelotão, que era inteiramente de receitas."
+  },
+  {
+   "text": "A biscuit was a ship's food: twice-baked hard bread that would keep for a voyage and break a tooth. It is the plain thing that carries a crew through a long trip. So BISCUIT is sturdy, filling and always in somebody's pocket.",
+   "tr": "Biscoito era comida de navio: pão duro, assado duas vezes, que se conservava durante uma viagem e quebrava dente. É a coisa simples que sustenta a tripulação numa longa travessia. Então BISCUIT é resistente, nutritivo e sempre está no bolso de alguém."
+  },
+  {
+   "text": "A brigand is a robber of the mountain road, and a figure of legend: the outlaw who steals from the rich and boasts about it. Stories always give him a laugh and a good reason. So BRIGAND steals the enemy's afternoon and enjoys it.",
+   "tr": "Um bandoleiro é um salteador da estrada de montanha, figura de lenda: o foragido que rouba dos ricos e se gaba disso. As histórias sempre lhe dão uma risada e um bom motivo. Então BRIGAND rouba a tarde do inimigo e aproveita."
+  },
+  {
+   "text": "A brother, Mads, lost in the war; a sister, Karin, who writes monthly.",
+   "tr": "Um irmão, Mads, perdido na guerra; uma irmã, Karin, que escreve todo mês."
+  },
+  {
+   "text": "A brother, Teo, runs the family salt works; they trade a postcard a month.",
+   "tr": "Um irmão, Teo, administra a salina da família; trocam um cartão-postal por mês."
+  },
+  {
+   "text": "A cargo handler who drifted into demolition work in the war and was good enough to be kept. He was sent to the generator room with enough charges to end it if the shutdown failed, was not upset when it did not, and asked to stay in case of a next time. He cheats at cards and knows it, tells tall stories about the war and fears the one charge that does not go. He claims he served within sight of the Chief; nobody can prove it, and nobody has caught him in a lie yet.",
+   "tr": "Um operador de carga que virou especialista em demolição na guerra e foi bom o bastante para ficar. Foi mandado à sala do gerador com cargas suficientes para acabar com ela se o desligamento falhasse. Não se chateou quando o desligamento não falhou, e pediu para ficar caso houvesse uma próxima vez. Trapaceia no baralho e sabe disso, conta histórias exageradas da guerra e tem medo da única carga que não explode. Diz que serviu a poucos metros do Chief; ninguém consegue provar, e ninguém o pegou numa mentira até agora."
+  },
+  {
+   "text": "A chandler's granddaughter and a vehicle mechanic, then a combat engineer. She came to the crash site with the detachment, sat in the lifeboat's wreck with her kit open while the others held the ledge, got its beacon to answer, and joined because the program had better generators. She talks to machines as to old friends, gives every tool a name and fears the day nothing she can fix is left. She reads manuals for fun and has read the same manual four times.",
+   "tr": "A neta de um comerciante de velas e mecânica de veículos, depois engenheira de combate. Veio ao local da queda com o destacamento, sentou-se nos destroços do bote salva-vidas com o kit aberto enquanto os outros seguravam a borda, fez o farol responder e se alistou porque o programa tinha geradores melhores. Fala com as máquinas como com velhos amigos, dá nome a cada ferramenta e tem medo do dia em que não sobre nada que ela possa consertar. Lê manuais por diversão e já leu o mesmo manual quatro vezes."
+  },
+  {
+   "text": "A cinder is the glowing remnant of a fire, small and red, that keeps its heat long after the flame has gone. A dropped cinder can start a larger fire than the one it came from. So CINDER stays warm, small and dangerous, and is best handled with care.",
+   "tr": "Uma brasa é o resto incandescente de um fogo, pequena e vermelha, que guarda o calor muito depois de a chama ter ido embora. Uma brasa solta pode começar um fogo maior do que aquele de onde veio. Então CINDER fica quente, pequeno e perigoso, e deve ser manuseado com cuidado."
+  },
+  {
+   "text": "A clinic nurse's daughter, a corpsman at nineteen, nine years of field medicine before the program wanted medics who could also hold a line. She was posted to the detachment after Paper wrote to the program office, and came up with the medical drop to the top floor of the library tower. She hums while she stitches, keeps boiled sweets for the frightened and fears the day her hands shake. She does not talk about the ring; she says she treated people who were.",
+   "tr": "Filha de uma enfermeira de clínica, auxiliar médica aos dezenove anos, com nove anos de medicina de campo antes de o programa querer médicos que também segurassem uma linha. Foi designada ao destacamento depois que Paper escreveu ao escritório do programa, e veio com o lançamento médico até o último andar da torre da biblioteca. Cantarola enquanto costura, guarda balas para os assustados e tem medo do dia em que as mãos tremam. Não fala do Halo; diz que tratou as pessoas que estavam lá."
+  },
+  {
+   "text": "A farm hand's son and a loud boy, Marine at eighteen and a gun crew's loudest voice since. He came out with a transport crew to fix their gun at the cruiser's hangar and stayed for the shooting, calling every target he saw. He fears being quiet at the wrong moment and hums when he cannot shout. He says a sergeant from the ring taught him that a plan nobody hears is not a plan.",
+   "tr": "Filho de um peão de fazenda e um garoto barulhento, fuzileiro aos dezoito anos e a voz mais alta da equipe de canhão desde então. Chegou com uma equipe de transporte para consertar o canhão deles no hangar do cruzador e ficou para o tiroteio, anunciando cada alvo que via. Tem medo de ficar quieto na hora errada e cantarola quando não pode gritar. Diz que um sargento do Halo lhe ensinou que um plano que ninguém escuta não é plano."
+  },
+  {
+   "text": "A gantry is the tall frame that carries a crane or a launch gantry: it holds the heavy thing up while others do the work beneath. So GANTRY is the frame the squad hangs its fight on: tall, loud and steady.",
+   "tr": "Um pórtico é a estrutura alta que sustenta um guindaste ou uma torre de lançamento: segura a coisa pesada enquanto os outros trabalham embaixo. Então GANTRY é a estrutura em que o esquadrão pendura a luta: alta, barulhenta e firme."
+  },
+  {
+   "text": "A grandfather who built the first launch ramp; she sends him a pressed flower from every site.",
+   "tr": "Um avô que construiu a primeira rampa de lançamento; ela manda para ele uma flor prensada de cada local."
+  },
+  {
+   "text": "A grandmother, Oda, who taught her to fix everything; they trade repair tips.",
+   "tr": "Uma avó, Oda, que a ensinou a consertar tudo; trocam dicas de conserto."
+  },
+  {
+   "text": "A grown son, Pavel, a surveyor; they argue about football by letter.",
+   "tr": "Um filho adulto, Pavel, topógrafo; discutem futebol por carta."
+  },
+  {
+   "text": "A harbour pilot's apprentice before the war and a Marine breacher during it, with a laugh people hear across the deck. He came down with the second drop at the swamp, where the Flood were out and the doors were the problem, and asked who else needed a door opened. He cooks for the whole mess, sings off key and fears being the one who waits outside when others go in.",
+   "tr": "Aprendiz de prático de porto antes da guerra e arrombador de fuzileiros durante ela, com uma risada que se ouve do outro lado do convés. Desceu com o segundo lançamento no pântano, onde os Flood estavam soltos e as portas eram o problema, e perguntou quem mais precisava de uma porta aberta. Cozinha para o rancho inteiro, canta desafinado e tem medo de ser o que fica esperando do lado de fora quando os outros entram."
+  },
+  {
+   "text": "A hasp is the hinged metal strap that fastens a door or a chest to its staple, the part a padlock goes through. It holds a thing shut until somebody chooses to open it. So HASP is the opposite of what he looks like: he is the man who decides when the door opens.",
+   "tr": "Um fecho é a tira de metal articulada que prende uma porta ou um baú ao seu grampo, a parte por onde passa o cadeado. Segura uma coisa fechada até alguém decidir abri-la. Então HASP é o oposto do que parece: é o homem que decide quando a porta se abre."
+  },
+  {
+   "text": "A hauler's son who drove his first truck at eleven and a transport at nineteen. He came in on the transport to the snow canyons under the bridges, asked where the vehicles were, was told none, and ran the canyon on foot. He stayed because a Spartan's kit would let him carry more than a crane. He talks to every engine, sings badly and fears a vehicle he cannot fix. He says he once drove a column through a burning pass in the war and will not say more.",
+   "tr": "Filho de um caminhoneiro que dirigiu o primeiro caminhão aos onze e um transporte aos dezenove. Chegou no transporte aos cânions de neve sob as pontes, perguntou onde estavam os veículos, ouviu que não havia nenhum e percorreu o cânion a pé. Ficou porque o equipamento de um Spartan lhe permite carregar mais que um guindaste. Fala com cada motor, canta mal e tem medo de um veículo que não consegue consertar. Diz que uma vez dirigiu uma coluna por um desfiladeiro em chamas na guerra e não diz mais que isso."
+  },
+  {
+   "text": "A hospital records clerk who became a corpsman in the war and has kept a tally of every patient since. He was the medic of a survey team sent to count what lies under the island; the remnant came down the shaft, and he spent four days in the override room until the detachment opened the door. His team flew home. He did not. He writes everything down: the names, the times, the small jokes. He fears being the last to know and keeps three notebooks. He says the best medicine is a good record, a steady hand and a hot drink.",
+   "tr": "Ex-escriturário de registros hospitalares, que virou auxiliar médico na guerra e manteve um registro de cada paciente desde então. Era o médico de uma equipe de levantamento enviada para contar o que havia sob a ilha; os remanescentes desceram pelo poço, e ele passou quatro dias na sala de substituição até o destacamento abrir a porta. A equipe dele voltou para casa. Ele, não. Anota tudo: os nomes, as horas, as pequenas piadas. Tem medo de ser o último a saber e guarda três cadernos. Diz que o melhor remédio é um bom registro, uma mão firme e uma bebida quente."
+  },
+  {
+   "text": "A husband of six years, Emeka, who runs a bakery and sends bread by every courier.",
+   "tr": "Marido há seis anos, Emeka, que administra uma padaria e manda pão por todo mensageiro."
+  },
+  {
+   "text": "A husband who teaches and two sons who send drawings of the war; he answers them in print.",
+   "tr": "Um marido que dá aulas e dois filhos que mandam desenhos da guerra; ele responde com cartas impressas."
+  },
+  {
+   "text": "A junebug is the big bright beetle that bumps against the screen on a warm night in early summer: shiny, noisy and always heading for the nearest light. Children catch them in jars. So JUNEBUG goes straight to the glow, glitters and hums.",
+   "tr": "Um besouro-de-maio é o inseto grande e brilhante que bate na tela numa noite quente de início de verão: reluzente, barulhento e sempre indo para a luz mais próxima. As crianças os colocam em potes. Então JUNEBUG vai direto para o brilho, reluz e zumbe."
+  },
+  {
+   "text": "A lantern is a light carried by hand so that someone can see ahead: the lamp of the watchman, the ferryman and the one who goes first into the cellar. It does not drive the dark away, only a few steps of it. So LANTERN shows the way and stays near the one she lights.",
+   "tr": "Lanterna é a luz carregada na mão para que alguém enxergue adiante: a lâmpada do vigia, do barqueiro e de quem desce primeiro ao porão. Não afasta a escuridão, só alguns passos dela. Então LANTERN mostra o caminho e fica perto de quem ela ilumina."
+  },
+  {
+   "text": "A large family: eight siblings, a table that seats twelve, a mother who writes weekly.",
+   "tr": "Uma família grande: oito irmãos, uma mesa para doze, uma mãe que escreve toda semana."
+  },
+  {
+   "text": "A mothball is the camphor ball that keeps cloth safe in a chest through the years: it is put away, left alone and found whole when the box is opened again. So MOTHBALL has been kept for a long time, and is still good.",
+   "tr": "Naftalina é a bolinha de cânfora que protege o tecido num baú ao longo dos anos: é guardada, deixada em paz e encontrada inteira quando a caixa é aberta de novo. Então MOTHBALL ficou guardado por muito tempo e continua bom."
+  },
+  {
+   "text": "A mother who still runs the clinic she grew up in; they speak on the first of every month.",
+   "tr": "Uma mãe que ainda administra a clínica onde cresceu; falam-se no primeiro dia de todo mês."
+  },
+  {
+   "text": "A sloe is the small bitter blackthorn berry: it is hard and tart, grows wild on thorn bushes and is picked after the first frost to make something sweet. So SLOE is sharp, prickly and quick, and better for being left out in the cold.",
+   "tr": "Abrunho é a pequena baga amarga do abrunheiro: dura e azeda, cresce selvagem em arbustos espinhosos e é colhida depois da primeira geada para fazer algo doce. Então SLOE é afiada, espinhosa e rápida, e melhor por ter ficado no frio."
+  },
+  {
+   "text": "A small, fast marine from a launch town, the best sprinter in her company and the worst at sitting still. She was with a survey squad pinned two days on a ledge in the icefall canyon, and when the detachment came down she ran a line of flares along the ice so the drop knew where the ground was. She keeps one lit flare in her pocket for luck. She is not afraid of anything she can outrun, and is afraid of being caught in a corner. She says she listened to the ring's survivors on the radio and ran for the recruiting hall the same week.",
+   "tr": "Uma fuzileira pequena e rápida de uma cidade de lançamento, a melhor velocista da companhia e a pior em ficar parada. Ela estava com uma equipe de levantamento presa dois dias numa borda da garganta de gelo, e quando o destacamento desceu correu uma linha de sinalizadores sobre o gelo para que o lançamento soubesse onde era o chão. Guarda um sinalizador aceso no bolso para dar sorte. Não tem medo de nada que consiga correr, e tem medo de ser encurralada num canto. Diz que ouviu os sobreviventes do Halo pelo rádio e correu para o centro de recrutamento na mesma semana."
+  },
+  {
+   "text": "A smelter hand's daughter who joined a drop-and-hit unit at nineteen and has jumped everywhere since. She dropped into the snow bowl with the heavy kit and a joke about snowmen that nobody laughed at, and answered the remnant's landing with a rocket and then another. She laughs at danger, sings to rockets and fears one thing: being sent home. She keeps a pot of coals in her kit because cold hands make a bad shot. She says she listened to the stories of the ring and wanted to be in one.",
+   "tr": "Filha de um trabalhador de fundição, entrou numa unidade de lançamento e ataque aos dezenove e vive pulando desde então. Caiu na bacia de neve com o equipamento pesado e uma piada sobre bonecos de neve que ninguém riu, e respondeu ao pouso dos remanescentes com um foguete e depois outro. Ri do perigo, canta para os foguetes e tem medo de uma coisa só: ser mandada para casa. Guarda uma panela de brasas no kit, porque mão fria erra o tiro. Diz que ouviu as histórias do Halo e queria estar em uma delas."
+  },
+  {
+   "text": "A spud is the potato, and also the short-handled spade used to dig one: the root crop that fed whole armies on long marches and wars. It is plain, forgiving and keeps. So SPUD is the new recruit who will grow into a lot more than he looks.",
+   "tr": "Spud é a batata, e também a pá de cabo curto usada para cavá-la: a raiz que alimentou exércitos inteiros em longas marchas e guerras. É simples, paciente e se conserva. Então SPUD é o recruta novo que vai crescer bem mais do que parece."
+  },
+  {
+   "text": "A town surveyor's apprentice and a lookout in the fleet. She came down with the lamp drop to the library tower, said aloud on the drop that she was afraid of the dark, lit a lamp at every corner and asked to join if she could bring the lamps. She is brave in daylight, afraid of the dark and says so cheerfully, which the squad finds braver. She knows the name of every star over the debris field and keeps a notebook of the ones she lost.",
+   "tr": "Aprendiz de agrimensor da cidade e vigia da frota. Desceu com o lançamento de lâmpadas até a torre da biblioteca, disse em voz alta na descida que tinha medo do escuro, acendeu uma lâmpada em cada canto e pediu para entrar se pudesse trazer as lâmpadas. É corajosa à luz do dia, tem medo do escuro e diz isso com alegria, o que o esquadrão acha mais corajoso ainda. Conhece o nome de cada estrela sobre o campo de destroços e guarda um caderno com as que perdeu."
+  },
+  {
+   "text": "A twin, Anselm, a lamplighter's clerk; she sends him a star chart every season.",
+   "tr": "Um gêmeo, Anselm, escriturário de um acendedor de lampiões; ela manda para ele um mapa estelar a cada estação."
+  },
+  {
+   "text": "A widow, Hester, remembered in a pocket photograph; a granddaughter writes to him.",
+   "tr": "Uma viúva, Hester, lembrada numa foto de bolso; uma neta escreve para ele."
+  },
+  {
+   "text": "A wife, Maribel, and a small daughter, Pia, who has a tiny toy turret.",
+   "tr": "Uma esposa, Maribel, e uma filha pequena, Pia, que tem uma torretinha de brinquedo."
+  },
+  {
+   "text": "A younger brother, Ko, who works the smelter; they argue about her haircut.",
+   "tr": "Um irmão mais novo, Ko, que trabalha na fundição; discutem o corte de cabelo dela."
+  },
+  {
+   "text": "Black Quarry, a mining depot.",
+   "tr": "Black Quarry, um depósito de mineração."
+  },
+  {
+   "text": "Breathe. Then we move.",
+   "tr": "Respire. Depois, avançamos."
+  },
+  {
+   "text": "CLEAR CONTRACT 27, THE LAST RUN.",
+   "tr": "CONCLUA O CONTRATO 27, A ÚLTIMA INCURSÃO."
+  },
+  {
+   "text": "Call it out, call it out!",
+   "tr": "Anuncia, anuncia!"
+  },
+  {
+   "text": "Can I go next?",
+   "tr": "Posso ir a seguir?"
+  },
+  {
+   "text": "Candlewick Row, a chandler's quarter.",
+   "tr": "Candlewick Row, um bairro de comerciantes de velas."
+  },
+  {
+   "text": "Circles the squad, hits the flank hard and comes back before the enemy has finished turning.",
+   "tr": "Circula o esquadrão, ataca o flanco com força e volta antes que o inimigo termine de se virar."
+  },
+  {
+   "text": "Climbs into any turret that exists, keeps up a running commentary and never leaves a post the squad needs.",
+   "tr": "Sobe em qualquer torreta que exista, narra sem parar e nunca deixa um posto de que o esquadrão precisa."
+  },
+  {
+   "text": "Combat simulation",
+   "tr": "Simulação de combate"
+  },
+  {
+   "text": "Corporal grade. Driver: the best hands on any wheel.",
+   "tr": "Graduação de cabo. Motorista: as melhores mãos em qualquer volante."
+  },
+  {
+   "text": "Corporal grade. Gunner: turret and noise.",
+   "tr": "Graduação de cabo. Artilheiro: torreta e barulho."
+  },
+  {
+   "text": "Corporal grade. Runner: small, fast, loves flares.",
+   "tr": "Graduação de cabo. Corredor: baixo, rápido, adora sinalizadores."
+  },
+  {
+   "text": "Crosses open ground to reach a downed friend, says it is nothing, and reloads while she works.",
+   "tr": "Atravessa campo aberto para alcançar um amigo caído, diz que não é nada e recarrega enquanto ela trabalha."
+  },
+  {
+   "text": "Doors are for opening.",
+   "tr": "Portas são para abrir."
+  },
+  {
+   "text": "Dray Lock, a canal junction.",
+   "tr": "Dray Lock, um entroncamento de canal."
+  },
+  {
+   "text": "Drives if nobody else will and tends to treat the road as a suggestion.",
+   "tr": "Dirige se ninguém mais quiser e costuma tratar a estrada como uma sugestão."
+  },
+  {
+   "text": "Drives if nobody else will, and then to the nearest explosion.",
+   "tr": "Dirige se ninguém mais quiser, e depois vai até a explosão mais próxima."
+  },
+  {
+   "text": "Drives if nobody else will, fast and with the window down.",
+   "tr": "Dirige se ninguém mais quiser, rápido e com o vidro abaixado."
+  },
+  {
+   "text": "Drives if nobody else will, with a clipboard on the dash.",
+   "tr": "Dirige se ninguém mais quiser, com uma prancheta no painel."
+  },
+  {
+   "text": "Drives if nobody else will; has a sack of rations in every seat.",
+   "tr": "Dirige se ninguém mais quiser; tem um saco de rações em cada banco."
+  },
+  {
+   "text": "Drives if nobody else will; likes anything that goes fast and has a flare gun.",
+   "tr": "Dirige se ninguém mais quiser; gosta de tudo que anda rápido e tem uma pistola sinalizadora."
+  },
+  {
+   "text": "Drives if nobody else will; narrates every turn out loud.",
+   "tr": "Dirige se ninguém mais quiser; narra cada curva em voz alta."
+  },
+  {
+   "text": "Drives if nobody else will; treats it as a pod drop with wheels.",
+   "tr": "Dirige se ninguém mais quiser; trata o veículo como uma cápsula de lançamento com rodas."
+  },
+  {
+   "text": "Drives if nobody else will; treats the vehicle like a drop pod.",
+   "tr": "Dirige se ninguém mais quiser; trata o veículo como uma cápsula de lançamento."
+  },
+  {
+   "text": "Drives only as recorded.",
+   "tr": "Dirige só como gravado."
+  },
+  {
+   "text": "Drives only when nobody else can and then calmly, like a bus.",
+   "tr": "Dirige só quando ninguém mais pode, e então com calma, como num ônibus."
+  },
+  {
+   "text": "Dunmere Yards, a rail town.",
+   "tr": "Dunmere Yards, uma cidade ferroviária."
+  },
+  {
+   "text": "ENGAGEMENTS.",
+   "tr": "DE SEUS COMBATES."
+  },
+  {
+   "text": "Eleven years in a drop-and-hit unit; a man who has been dropped out of the sky onto hostile ground more times than he counts. He came down with the drop and held the canyon under the control room beside the detachment, and did not step back once while the remnant came up the ramps. He was among those who landed at the ring's last hour, and he does not discuss it. He fears falling back, always has a pocketful of nails and says the real thing that frightens him is a quiet landing.",
+   "tr": "Onze anos numa unidade de lançamento e ataque; um homem que já foi jogado do céu em terreno hostil mais vezes do que consegue contar. Desceu com o lançamento e segurou o desfiladeiro sob a sala de controle ao lado do destacamento, e não deu um passo atrás nenhuma vez enquanto os remanescentes subiam as rampas. Estava entre os que pousaram na última hora do Halo, e não fala disso. Tem medo de recuar, sempre carrega um bolso cheio de pregos e diz que o que de fato o assusta é um pouso silencioso."
+  },
+  {
+   "text": "Ember Flats, a smelter town.",
+   "tr": "Ember Flats, uma cidade de fundição."
+  },
+  {
+   "text": "Everything has a good reason to break.",
+   "tr": "Tudo tem um bom motivo para quebrar."
+  },
+  {
+   "text": "Everything is better with food.",
+   "tr": "Tudo é melhor com comida."
+  },
+  {
+   "text": "Fast, fast, fast.",
+   "tr": "Rápido, rápido, rápido."
+  },
+  {
+   "text": "Fenwick Close, a market town.",
+   "tr": "Fenwick Close, uma cidade de mercado."
+  },
+  {
+   "text": "Flint is the stone struck for the first spark: early people knapped it into blades and knives and made fire from it with steel. It does one thing, with patience, and a good spark is not wasted. So FLINT waits, strikes once and moves on.",
+   "tr": "Pederneira é a pedra golpeada para a primeira faísca: os primeiros humanos a lascavam em lâminas e facas e acendiam fogo com aço. Ela faz uma coisa só, com paciência, e uma boa faísca não se desperdiça. Então FLINT espera, golpeia uma vez e segue em frente."
+  },
+  {
+   "text": "Fourteen years a marine designated marksman. After the war he held a signal relay alone for five months with a rifle and a crate of ration tins, because nobody had told him to stop. The survey found him there. He came ashore at Landfall behind the first wave, took the beach rocks and asked to join, to stand somewhere that mattered. He counts his breaths, keeps a pebble of salt in his pocket and fears being the last one watching. He heard the ring's last landing on that relay and sat up all night; he has never said why.",
+   "tr": "Quatorze anos como atirador designado de fuzileiros. Depois da guerra, manteve sozinho um relé de sinais por cinco meses, com um fuzil e uma caixa de latas de ração, porque ninguém lhe mandou parar. O levantamento o encontrou ali. Desembarcou em Landfall logo atrás da primeira onda, tomou as pedras da praia e pediu para entrar, para ficar onde importasse. Conta as respirações, guarda uma pedrinha de sal no bolso e tem medo de ser o último a vigiar. Ouviu o último pouso do Halo naquele relé e ficou acordado a noite toda; nunca disse por quê."
+  },
+  {
+   "text": "Give me a mount and a reason.",
+   "tr": "Me dê um veículo e um motivo."
+  },
+  {
+   "text": "Grins, shoulders the launcher, calls the shot and counts the seconds out loud.",
+   "tr": "Sorri, apoia o lança-foguetes no ombro, anuncia o tiro e conta os segundos em voz alta."
+  },
+  {
+   "text": "Gunnery Sergeant grade. Marksman, retired and recalled.",
+   "tr": "Graduação de sargento de artilharia. Atirador, aposentado e convocado de novo."
+  },
+  {
+   "text": "Hard as nails is the old saying: a nail is driven in and stays, and a bent one is hammered straight and used again. It is a small, tough thing that holds a house together. So NAILS holds where he is put, bent or not.",
+   "tr": "Duro como prego é o velho ditado: o prego entra e fica, e um torto é martelado de volta e reaproveitado. É uma coisa pequena e resistente que segura a casa. Então NAILS fica onde o colocam, torto ou não."
+  },
+  {
+   "text": "Hard as nails.",
+   "tr": "Durão de verdade."
+  },
+  {
+   "text": "Harrow Fen, a peat-cutting village.",
+   "tr": "Harrow Fen, uma vila de corte de turfa."
+  },
+  {
+   "text": "His whole family: parents, two older brothers and a dog, Crumb.",
+   "tr": "Toda a família dele: os pais, dois irmãos mais velhos e um cachorro, Crumb."
+  },
+  {
+   "text": "I can see it. Do you?",
+   "tr": "Eu consigo ver. Você consegue?"
+  },
+  {
+   "text": "IT IS A RECORD, NOT THE MAN.",
+   "tr": "É UM REGISTRO, NÃO O HOMEM."
+  },
+  {
+   "text": "IT JOINS THE ROSTER AS:",
+   "tr": "ENTRA NO ELENCO COMO:"
+  },
+  {
+   "text": "It's only a bump.",
+   "tr": "É só um solavanco."
+  },
+  {
+   "text": "Loves to drive, and talks the engine through every hill.",
+   "tr": "Adora dirigir e conversa com o motor em cada subida."
+  },
+  {
+   "text": "Loves to drive. Calls a crash \"a bump\".",
+   "tr": "Adora dirigir. Chama uma batida de \"um solavanco\"."
+  },
+  {
+   "text": "Loves to drive. Is not yet good at it, and is thrilled anyway.",
+   "tr": "Adora dirigir. Ainda não é bom nisso, e fica animado mesmo assim."
+  },
+  {
+   "text": "Marks the enemy for the squad, whispers when it is dark and sticks close to anyone with a light.",
+   "tr": "Marca o inimigo para o esquadrão, sussurra quando está escuro e fica perto de quem tem uma luz."
+  },
+  {
+   "text": "Master Sergeant grade. Turret man: loud and loyal.",
+   "tr": "Graduação de sargento-mestre. Artilheiro de torreta: barulhento e leal."
+  },
+  {
+   "text": "Mattock Quay, a fishing town.",
+   "tr": "Mattock Quay, uma cidade pesqueira."
+  },
+  {
+   "text": "Moving is living.",
+   "tr": "Mover-se é viver."
+  },
+  {
+   "text": "None close; the village was emptied in the war, and she writes to its old schoolteacher.",
+   "tr": "Ninguém por perto; a vila foi esvaziada na guerra, e ela escreve para a antiga professora de lá."
+  },
+  {
+   "text": "Not applicable. A training simulation.",
+   "tr": "Não se aplica. Uma simulação de treinamento."
+  },
+  {
+   "text": "One shot, one word.",
+   "tr": "Um tiro, uma palavra."
+  },
+  {
+   "text": "Opens with a grenade, laughs at his own plan and always has a second charge in a pocket he did not mention.",
+   "tr": "Abre com uma granada, ri do próprio plano e sempre tem uma segunda carga num bolso que não mencionou."
+  },
+  {
+   "text": "Orrin Ford, a river port.",
+   "tr": "Orrin Ford, um porto fluvial."
+  },
+  {
+   "text": "Ostra Bluff, a salt-flat town.",
+   "tr": "Ostra Bluff, uma cidade de salinas."
+  },
+  {
+   "text": "Paper is the plain flat stuff of letters, records and maps: it keeps what was said when nobody remembers. A fresh sheet is a promise and a crumpled one a story. So PAPER writes it down, and the squad is remembered.",
+   "tr": "Papel é o material simples e liso de cartas, registros e mapas: guarda o que foi dito quando ninguém mais lembra. Uma folha nova é uma promessa, e uma amassada, uma história. Então PAPER anota tudo, e o esquadrão é lembrado."
+  },
+  {
+   "text": "Private first class grade. Marksman and mess cook.",
+   "tr": "Graduação de soldado de primeira classe. Atirador e cozinheiro do rancho."
+  },
+  {
+   "text": "Private grade. Driver: green and thrilled.",
+   "tr": "Graduação de soldado. Motorista: novato e animado."
+  },
+  {
+   "text": "Private grade. Runner: flanks, melees and never stands still.",
+   "tr": "Graduação de soldado. Corredor: flanqueia, luta corpo a corpo e nunca para quieto."
+  },
+  {
+   "text": "Private grade. Scout: spots and marks for the squad.",
+   "tr": "Graduação de soldado. Explorador: localiza e marca alvos para o esquadrão."
+  },
+  {
+   "text": "Pushes close with the shotgun, whistles through the fight and is bad at holding still when told to wait.",
+   "tr": "Avança de perto com a escopeta, assobia durante a luta e tem dificuldade para ficar parado quando mandam esperar."
+  },
+  {
+   "text": "Quillon Park, a university town.",
+   "tr": "Quillon Park, uma cidade universitária."
+  },
+  {
+   "text": "Ravenscar Dock, a whaling harbour.",
+   "tr": "Ravenscar Dock, um porto baleeiro."
+  },
+  {
+   "text": "Refuses to drive. Wants a high place and a clear line.",
+   "tr": "Recusa-se a dirigir. Quer um lugar alto e uma linha de tiro limpa."
+  },
+  {
+   "text": "Refuses to drive: he is slow, careful and has opinions about road speed.",
+   "tr": "Recusa-se a dirigir: é lento, cuidadoso e tem opiniões sobre a velocidade na estrada."
+  },
+  {
+   "text": "Refuses to drive: she does not like the dark window ahead of her.",
+   "tr": "Recusa-se a dirigir: não gosta da janela escura à sua frente."
+  },
+  {
+   "text": "Replays the recorded fights at full speed: steady aim, no wasted movement, and no words.",
+   "tr": "Repete as lutas gravadas em velocidade máxima: mira firme, nenhum movimento desperdiçado e nenhuma palavra."
+  },
+  {
+   "text": "Rue Terrace, a hill town with lit streets.",
+   "tr": "Rue Terrace, uma cidade de morro com ruas iluminadas."
+  },
+  {
+   "text": "Run by the outpost's range AI under the commander; answers to no one.",
+   "tr": "Operada pela IA do estande de tiro do posto, sob o comandante; não responde a ninguém."
+  },
+  {
+   "text": "SIM is short for simulation. Training simulations built from recorded scans and records are old practice, and an AI that can rebuild a place can rebuild a method. This one is a pilot, and the outpost does not yet know how far it can be trusted.",
+   "tr": "SIM é abreviação de simulação. Simulações de treinamento montadas a partir de varreduras e registros são prática antiga, e uma IA que pode reconstruir um lugar pode reconstruir um método. Esta é um projeto-piloto, e o posto ainda não sabe até onde ela pode ser confiável."
+  },
+  {
+   "text": "SIMULATION. Built from the Chief's recorded engagements.",
+   "tr": "SIMULAÇÃO. Montada a partir dos combates gravados do Chief."
+  },
+  {
+   "text": "Salve is the ointment rubbed into a wound: the oldest medicine is a balm and a steady hand, and the word is also what a person does to a hurt feeling. So SALVE soothes, mends and does not make a fuss of it.",
+   "tr": "Salve é o unguento que se passa numa ferida: o remédio mais antigo é um bálsamo e uma mão firme, e a palavra também serve para o que se faz a um sentimento ferido. Então SALVE alivia, cura e não faz drama disso."
+  },
+  {
+   "text": "Sergeant grade. Breacher: opens the door and goes first.",
+   "tr": "Graduação de sargento. Arrombador: abre a porta e entra primeiro."
+  },
+  {
+   "text": "Sergeant grade. Combat medic: heads for the downed first.",
+   "tr": "Graduação de sargento. Médico de combate: vai primeiro até os caídos."
+  },
+  {
+   "text": "Sergeant grade. Demolitions: grenades first, plans second.",
+   "tr": "Graduação de sargento. Demolição: granadas primeiro, planos depois."
+  },
+  {
+   "text": "Sergeant grade. Engineer: refills the ammo, fixes the vehicles.",
+   "tr": "Graduação de sargento. Engenheiro: recarrega a munição e conserta os veículos."
+  },
+  {
+   "text": "Sergeant grade. ODST type: does not retreat.",
+   "tr": "Graduação de sargento. Tipo ODST: não recua."
+  },
+  {
+   "text": "Sergeant grade. ODST type: grins before every launch.",
+   "tr": "Graduação de sargento. Tipo ODST: sorri antes de cada lançamento."
+  },
+  {
+   "text": "She volunteered at twenty-four, trained by an instructor who was in the first Spartan class, a woman she calls \"Palmer's year\" and will not say more about. She joined on the rock shelf above the Landfall beach, running supplies between posts on foot because the trucks were gone, and ran the shelf edge to edge before the first wave to learn it. She cannot sit through a briefing, knots her bootlaces twice and is afraid of standing in the open waiting. She plays board games as she fights: fast and to win.",
+   "tr": "Voluntariou-se aos vinte e quatro, treinada por uma instrutora que esteve na primeira turma Spartan, uma mulher que ela chama de \"o ano de Palmer\" e sobre quem não fala mais. Entrou na plataforma de rocha acima da praia de Landfall, levando suprimentos entre postos a pé porque os caminhões tinham sumido, e percorreu a borda da plataforma de uma ponta a outra antes da primeira onda para conhecê-la. Não consegue ficar sentada numa instrução, amarra os cadarços duas vezes e tem medo de ficar parada em campo aberto esperando. Joga jogos de tabuleiro como luta: rápido e para vencer."
+  },
+  {
+   "text": "Shoots calmly from behind cover, passes biscuits to the wounded and cheers every kill aloud.",
+   "tr": "Atira com calma atrás de cobertura, passa biscoitos aos feridos e comemora cada abate em voz alta."
+  },
+  {
+   "text": "Shouts every call-out, fires in long loud bursts from the nearest turret and is hoarse by wave six.",
+   "tr": "Grita cada anúncio, atira em rajadas longas e barulhentas da torreta mais próxima e fica rouco na onda seis."
+  },
+  {
+   "text": "Sister Ines, a freight pilot, who beats him at cards by post.",
+   "tr": "Irmã Ines, piloto de carga, que o vence no baralho pelo correio."
+  },
+  {
+   "text": "Skerry Cove, a smugglers' harbour.",
+   "tr": "Skerry Cove, um porto de contrabandistas."
+  },
+  {
+   "text": "Skylark Mesa, a desert launch town.",
+   "tr": "Skylark Mesa, uma cidade de lançamento no deserto."
+  },
+  {
+   "text": "Slow is smooth. Smooth is fast.",
+   "tr": "Devagar é suave. Suave é rápido."
+  },
+  {
+   "text": "Something will burn.",
+   "tr": "Alguma coisa vai queimar."
+  },
+  {
+   "text": "Staff Sergeant grade. Marksman: the squad's long eye.",
+   "tr": "Graduação de sargento-chefe. Atirador: o olho de longo alcance do esquadrão."
+  },
+  {
+   "text": "Staff Sergeant grade. Medic who writes everything down.",
+   "tr": "Graduação de sargento-chefe. Médico que anota tudo."
+  },
+  {
+   "text": "Stays behind the line with a toolkit, fixes what the squad breaks and gets a surprised look when it is shot at.",
+   "tr": "Fica atrás da linha com uma caixa de ferramentas, conserta o que o esquadrão quebra e fica surpreso quando levam um tiro."
+  },
+  {
+   "text": "Streaks across open ground to a better position, fires a flare and has already moved before it lands.",
+   "tr": "Corta o campo aberto até uma posição melhor, dispara um sinalizador e já se moveu antes que ele caia."
+  },
+  {
+   "text": "THE CHIEF'S RECORDED",
+   "tr": "DOS REGISTROS DO CHIEF"
+  },
+  {
+   "text": "THE CORE'S LAST MODULE IS:",
+   "tr": "O ÚLTIMO MÓDULO DO NÚCLEO É:"
+  },
+  {
+   "text": "THE LAST RUN HELD.",
+   "tr": "A ÚLTIMA INCURSÃO AGUENTOU."
+  },
+  {
+   "text": "THE RANGE AI REPORTS:",
+   "tr": "A IA DO ESTANDE RELATA:"
+  },
+  {
+   "text": "THE SEALED PACKET IS OPEN.",
+   "tr": "O PACOTE LACRADO ESTÁ ABERTO."
+  },
+  {
+   "text": "Takes the farthest firing spot and names each target before he fires; goes quiet when the squad is rushed.",
+   "tr": "Ocupa a posição de tiro mais distante e nomeia cada alvo antes de atirar; fica quieto quando o esquadrão é apressado."
+  },
+  {
+   "text": "Takes the quietest spot, fires rarely and lets the squad forget he is there until a target drops.",
+   "tr": "Ocupa o lugar mais silencioso, atira raramente e deixa o esquadrão esquecer que ele está lá até um alvo cair."
+  },
+  {
+   "text": "Takes the wheel before anyone asks and runs the squad where it needs to be, whatever is in the way.",
+   "tr": "Assume o volante antes que alguém peça e leva o esquadrão aonde precisa ir, passando por cima do que estiver no caminho."
+  },
+  {
+   "text": "Tallow is rendered animal fat: it was candles, lamp oil, soap and the grease that kept axles from squealing. It is the plain, humble stuff that keeps a household running and a wheel turning. So TALLOW keeps things going, quietly, and smells faintly of the workshop.",
+   "tr": "Sebo é gordura animal derretida: foi vela, óleo de lamparina, sabão e a graxa que impedia os eixos de ranger. É a coisa simples e humilde que mantém a casa funcionando e a roda girando. Então TALLOW mantém tudo andando, em silêncio, e tem um leve cheiro de oficina."
+  },
+  {
+   "text": "The youngest on the roster and the newest to the war: a farmhand who joined the day the program opened its doors to anyone with a steady pulse. He came down with the second wave at the grav lift field, asked what he could drive and was told nothing, so he ran, shot and kept up, mostly. He has never been in a real fight before this one and says so to anyone who asks. He writes home on every page and fears his brothers will think he did not try.",
+   "tr": "O mais jovem do elenco e o mais novo na guerra: um peão rural que entrou no dia em que o programa abriu as portas para qualquer um com pulso firme. Desceu com a segunda onda no campo do elevador gravitacional, perguntou o que podia dirigir, ouviu que nada, e então correu, atirou e acompanhou, na maioria das vezes. Nunca esteve numa luta de verdade antes desta e diz isso a quem perguntar. Escreve para casa em todas as folhas e tem medo de que os irmãos achem que ele não tentou."
+  },
+  {
+   "text": "Thirty-four years in the Marines, retired once and recalled twice. He was one of the marines who got off the ring, and he talks about it only when someone asks the right question, which is hardly ever. He was pinned on the cliffside in 2552, and came back to it with the detachment to take the right fort and the long rifle. He folds his clothes, hates being rushed and fears being too old to be useful.",
+   "tr": "Trinta e quatro anos nos fuzileiros, aposentado uma vez e convocado duas. Foi um dos fuzileiros que saíram do Halo, e só fala disso quando alguém faz a pergunta certa, o que quase nunca acontece. Estava preso na encosta em 2552 e voltou a ela com o destacamento para tomar o forte certo e o fuzil de longo alcance. Dobra as roupas, odeia ser apressado e tem medo de estar velho demais para ser útil."
+  },
+  {
+   "text": "Three half-sisters who think he sells insurance; he has not corrected them.",
+   "tr": "Três meias-irmãs que acham que ele vende seguros; ele não as corrigiu."
+  },
+  {
+   "text": "To holler is to call across a distance: the old farm call from the field to the house, the shout that carries over a valley. It is a signal that everyone, near and far, knows how to answer. So HOLLER calls it out, and the squad answers.",
+   "tr": "Gritar de longe é chamar atravessando a distância: a velha chamada da fazenda, do campo até a casa, o grito que atravessa o vale. É um sinal que todos, perto e longe, sabem responder. Então HOLLER chama, e o esquadrão responde."
+  },
+  {
+   "text": "Torque is the twist that turns a wheel: the force that does the work while the engine only makes noise. A torque wrench keeps a bolt from being too tight or too loose. So TORQUE turns things the right amount, usually straight through the problem.",
+   "tr": "Torque é a torção que gira uma roda: a força que faz o trabalho enquanto o motor só faz barulho. Uma chave de torque evita que um parafuso fique apertado demais ou solto demais. Então TORQUE gira as coisas na medida certa, geralmente atravessando o problema."
+  },
+  {
+   "text": "Tuck Hollow, an orchard farm.",
+   "tr": "Tuck Hollow, uma fazenda de pomar."
+  },
+  {
+   "text": "Twenty years in the Marines and most of them on a gun, from tank commander to a turret crew leader. He was the gunner of the team sent back to check the welds on the wrecked cruiser's hangar; when the doors gave, his team went home hurt and he was told to wait, and he waited on the mount until the detachment came in. He is loud, loyal and has never once left a friend behind. He fears being given a desk and keeps a dog-eared photo of the gun crew he came up with. He talks about the ring in the present tense.",
+   "tr": "Vinte anos nos fuzileiros, a maior parte deles num canhão, de comandante de tanque a chefe de equipe de torreta. Era o artilheiro da equipe enviada para verificar as soldas do hangar do cruzador destruído; quando as portas cederam, a equipe voltou para casa ferida e ele recebeu ordem de esperar, e esperou na montagem até o destacamento chegar. É barulhento, leal e nunca deixou um amigo para trás. Tem medo de receber uma mesa de escritório e guarda uma foto com as pontas gastas da equipe de canhão com quem começou. Fala do Halo no presente."
+  },
+  {
+   "text": "Volunteers for every job, asks questions during the fight and apologises to the enemy when he misses.",
+   "tr": "Se voluntaria para todo serviço, faz perguntas durante a luta e pede desculpas ao inimigo quando erra."
+  },
+  {
+   "text": "Walks straight at the enemy with a shotgun, takes every hit and does not fall back until told twice.",
+   "tr": "Anda direto para o inimigo com uma escopeta, aguenta todo golpe e não recua até ser mandado duas vezes."
+  },
+  {
+   "text": "What's the worst that happens?",
+   "tr": "Qual é o pior que pode acontecer?"
+  },
+  {
+   "text": "When the Maw was sealed, the platform's crew-training core finished its last module. The program office had sent a sealed packet of the Navy's records of the Chief's engagements, and the range AI rebuilt a fireteam member from them: where he stood, when he moved, what he picked up. It is a record, not the man. The Chief is missing, and the simulation does not pretend otherwise. It speaks to nobody and is switched off when the run ends.",
+   "tr": "Quando a Bocarra foi selada, o núcleo de treinamento da plataforma terminou seu último módulo. O escritório do programa enviara um pacote lacrado com os registros da Marinha sobre os combates do Chief, e a IA do estande reconstruiu um membro de equipe a partir deles: onde ele ficava, quando se movia, o que pegava. É um registro, não o homem. O Chief está desaparecido, e a simulação não finge o contrário. Não fala com ninguém e é desligada quando a rodada termina."
+  },
+  {
+   "text": "Wren's Landing, a hill farm.",
+   "tr": "Wren's Landing, uma fazenda de morro."
+  },
+  {
+   "text": "Write it down.",
+   "tr": "Anote isso."
+  },
+  {
+   "text": "Writes in a small notebook between patients, labels every wound by number and revives the squad in order.",
+   "tr": "Escreve num caderninho entre um paciente e outro, marca cada ferimento com um número e reanima o esquadrão em ordem."
+  },
+  {
+   "text": "Clear THE LAST RUN to read the ending.",
+   "tr": "Conclua A ÚLTIMA INCURSÃO para ler o final."
+  },
+  {
+   "text": "Clear contract %u, %s, to open this page.",
+   "tr": "Conclua o contrato %u, %s, para abrir esta página."
+  },
+  {
+   "text": "Clear contract %u, %s, to open this report.",
+   "tr": "Conclua o contrato %u, %s, para abrir este relatório."
+  },
+  {
+   "text": "OPENING",
+   "tr": "ABERTURA"
+  },
+  {
+   "text": "THE CONTRACTS",
+   "tr": "OS CONTRATOS"
+  },
+  {
+   "text": "THE DEEPER DEBRIS",
+   "tr": "OS DESTROÇOS PROFUNDOS"
+  },
+  {
+   "text": "THE LONG WATCH",
+   "tr": "A LONGA VIGÍLIA"
+  },
+  {
+   "text": "The opening plays after you finish PROFILE.",
+   "tr": "A abertura toca depois que você terminar o PERFIL."
+  },
+  {
+   "text": "SKIP",
+   "tr": "PULAR"
+  },
+  {
+   "text": "sir",
+   "tr": "senhor"
+  },
+  {
+   "text": "PAUSE",
+   "tr": "PAUSAR"
+  },
+  {
+   "text": "PLAY",
+   "tr": "TOCAR"
+  },
+  {
+   "text": "\"And Command?\" you ask.",
+   "tr": "\"E o Comando?\", você pergunta."
+  },
+  {
+   "text": "\"Bram taught me to drive. Tug",
+   "tr": "\"Bram me ensinou a dirigir. Rebocador"
+  },
+  {
+   "text": "\"Command sent your file.\"",
+   "tr": "\"O Comando mandou sua ficha.\""
+  },
+  {
+   "text": "\"Eleven years at Kestrel Yard,\"",
+   "tr": "\"Onze anos no Kestrel Yard,\""
+  },
+  {
+   "text": "\"He went in alone,\" a corporal",
+   "tr": "\"Ele entrou sozinho\", um cabo"
+  },
+  {
+   "text": "\"Others come when we have",
+   "tr": "\"Outros vêm quando temos"
+  },
+  {
+   "text": "\"Sergeant Ouko. Everyone says",
+   "tr": "\"Sargento Ouko. Todo mundo diz"
+  },
+  {
+   "text": "\"Three breaches,\" Reef says.",
+   "tr": "\"Três brechas\", diz Reef."
+  },
+  {
+   "text": "\"We hold the fourth. Covenant",
+   "tr": "\"Seguramos a quarta. Do Covenant"
+  },
+  {
+   "text": "\"You are the new volunteer.",
+   "tr": "\"Você é o novo voluntário."
+  },
+  {
+   "text": "\"load bearing\". Tested. Trusted.",
+   "tr": "\"suporta carga\". Testado. Confiável."
+  },
+  {
+   "text": "\"when\" the way riggers say",
+   "tr": "\"quando\", como dizem os montadores"
+  },
+  {
+   "text": "\"{TAG}. Can you hold a door.\"",
+   "tr": "\"{TAG}. Aguenta segurar uma porta?\""
+  },
+  {
+   "text": "A NAME FOR THE CHANNEL",
+   "tr": "UM NOME PARA O CANAL"
+  },
+  {
+   "text": "A refit platform at the edge",
+   "tr": "Uma plataforma de reparos na borda"
+  },
+  {
+   "text": "A rifle leans by the lock with",
+   "tr": "Um fuzil encostado na eclusa,"
+  },
+  {
+   "text": "A sergeant meets you at the lock.",
+   "tr": "Um sargento recebe você na eclusa."
+  },
+  {
+   "text": "Adults. Marines, medics, riggers,",
+   "tr": "Adultos: fuzileiros, médicos, técnicos,"
+  },
+  {
+   "text": "All of them want ships,",
+   "tr": "Todos querem naves,"
+  },
+  {
+   "text": "An outpost does not win",
+   "tr": "Um posto avançado não vence"
+  },
+  {
+   "text": "Armour is earned, mission by",
+   "tr": "A armadura se ganha, missão por"
+  },
+  {
+   "text": "Behind it, the hull is open",
+   "tr": "Atrás dela, o casco está aberto"
+  },
+  {
+   "text": "Command does not send people",
+   "tr": "O Comando não manda gente"
+  },
+  {
+   "text": "Command wants every fragment",
+   "tr": "O Comando quer cada fragmento"
+  },
+  {
+   "text": "Crews weld the doors shut.",
+   "tr": "As equipes soldam as portas."
+  },
+  {
+   "text": "Each volunteer is asked",
+   "tr": "Cada voluntário é perguntado"
+  },
+  {
+   "text": "Every volunteer needs a call sign.",
+   "tr": "Voluntário precisa de indicativo."
+  },
+  {
+   "text": "Everything else gets decided",
+   "tr": "Todo o resto se decide"
+  },
+  {
+   "text": "FORWARD OUTPOST",
+   "tr": "POSTO AVANÇADO"
+  },
+  {
+   "text": "Good. We are short.\"",
+   "tr": "Bom. Estamos com falta.\""
+  },
+  {
+   "text": "Hold the door. Hold the line.",
+   "tr": "Segure a porta. Segure a linha."
+  },
+  {
+   "text": "It ended on a world older",
+   "tr": "Terminou num mundo mais antigo"
+  },
+  {
+   "text": "It is not a question.",
+   "tr": "Não é uma pergunta."
+  },
+  {
+   "text": "Its hull is open to the vacuum",
+   "tr": "O casco está aberto ao vácuo"
+  },
+  {
+   "text": "KESTREL. \"I name them after",
+   "tr": "KESTREL. \"Eu batizo com nomes de"
+  },
+  {
+   "text": "Marines bring hands, wheels",
+   "tr": "Os fuzileiros trazem mãos, rodas"
+  },
+  {
+   "text": "Most answer before it is",
+   "tr": "A maioria responde antes de"
+  },
+  {
+   "text": "No childhood training. Adults",
+   "tr": "Sem treino de infância. Adultos"
+  },
+  {
+   "text": "No one is handed a suit.",
+   "tr": "Ninguém recebe uma armadura."
+  },
+  {
+   "text": "Nobody laughs any more.",
+   "tr": "Ninguém ri mais."
+  },
+  {
+   "text": "Nobody tells him to stop.",
+   "tr": "Ninguém manda ele parar."
+  },
+  {
+   "text": "Not unkind. Measuring.",
+   "tr": "Não é grosseria. Medindo."
+  },
+  {
+   "text": "Others follow where she went.",
+   "tr": "Outros seguiram o caminho dela."
+  },
+  {
+   "text": "Others only heard it told,",
+   "tr": "Outros só ouviram contar,"
+  },
+  {
+   "text": "Palmer was of its first class.",
+   "tr": "Palmer era da primeira turma."
+  },
+  {
+   "text": "Quiet does not last",
+   "tr": "O silêncio não dura"
+  },
+  {
+   "text": "Reef stops at a sealed hatch.",
+   "tr": "Reef para numa escotilha selada."
+  },
+  {
+   "text": "Reef types it into the roster",
+   "tr": "Reef digita no elenco"
+  },
+  {
+   "text": "Reef. Welcome aboard, {SIR}.\"",
+   "tr": "Reef. Bem-vindo a bordo, {SIR}.\""
+  },
+  {
+   "text": "Rumour says the Office holds",
+   "tr": "Dizem que o Escritório guarda"
+  },
+  {
+   "text": "She has read it. She does not",
+   "tr": "Ela leu. Não diz"
+  },
+  {
+   "text": "She hums something old, a sea",
+   "tr": "Ela cantarola algo antigo, uma"
+  },
+  {
+   "text": "She looks you over once.",
+   "tr": "Ela olha você de cima a baixo."
+  },
+  {
+   "text": "She tries it once more, on the",
+   "tr": "Ela testa de novo, na"
+  },
+  {
+   "text": "She walks you down the spine",
+   "tr": "Ela leva você pela espinha"
+  },
+  {
+   "text": "So a new program takes volunteers.",
+   "tr": "Então o programa aceita voluntários."
+  },
+  {
+   "text": "So they will be the next ones.",
+   "tr": "Então eles serão os próximos."
+  },
+  {
+   "text": "Some Jackal crews sell to anyone.",
+   "tr": "Alguns Jackals vendem a qualquer um."
+  },
+  {
+   "text": "Some at Command do not believe",
+   "tr": "Alguns no Comando não acreditam"
+  },
+  {
+   "text": "Some of the Flood survived it.",
+   "tr": "Parte do Flood sobreviveu a ele."
+  },
+  {
+   "text": "Some of the ring's own machines",
+   "tr": "Algumas máquinas do próprio Halo"
+  },
+  {
+   "text": "Some of them were at the ring.",
+   "tr": "Alguns deles estavam no Halo."
+  },
+  {
+   "text": "Some pieces want peace.",
+   "tr": "Alguns pedaços querem paz."
+  },
+  {
+   "text": "Some want the old war back.",
+   "tr": "Outros querem a guerra de volta."
+  },
+  {
+   "text": "Someone paints a number on a",
+   "tr": "Alguém pinta um número numa"
+  },
+  {
+   "text": "Spartans. The program runs on.",
+   "tr": "Spartans. O programa segue."
+  },
+  {
+   "text": "THE LEGEND",
+   "tr": "A LENDA"
+  },
+  {
+   "text": "THE NEW RECRUIT",
+   "tr": "O NOVO RECRUTA"
+  },
+  {
+   "text": "THE PEACE IS NOT QUIET",
+   "tr": "A PAZ NÃO É TRANQUILA"
+  },
+  {
+   "text": "THE VOLUNTEERS",
+   "tr": "OS VOLUNTÁRIOS"
+  },
+  {
+   "text": "THE WALK IN",
+   "tr": "A CAMINHADA"
+  },
+  {
+   "text": "Tern Landing accent, rigger's",
+   "tr": "Sotaque de Tern Landing, mãos de"
+  },
+  {
+   "text": "That is meant to make up",
+   "tr": "Isso deve compensar"
+  },
+  {
+   "text": "The Brutes signed nothing.",
+   "tr": "Os Brutes não assinaram nada."
+  },
+  {
+   "text": "The Covenant broke into pieces.",
+   "tr": "O Covenant se partiu em pedaços."
+  },
+  {
+   "text": "The Elites turned on the Prophets",
+   "tr": "Os Elites traíram os Profetas"
+  },
+  {
+   "text": "The Master Chief is listed",
+   "tr": "O Master Chief consta como"
+  },
+  {
+   "text": "The Sentinels come for both.\"",
+   "tr": "As Sentinelas vêm atrás dos dois.\""
+  },
+  {
+   "text": "The Spartans are not many,",
+   "tr": "Os Spartans não são muitos,"
+  },
+  {
+   "text": "The Spartans of the war are few.",
+   "tr": "Os Spartans da guerra são poucos."
+  },
+  {
+   "text": "The air tastes of metal.",
+   "tr": "O ar tem gosto de metal."
+  },
+  {
+   "text": "The first ring broke in the sky",
+   "tr": "O primeiro Halo se partiu no céu"
+  },
+  {
+   "text": "The old ones are spoken for",
+   "tr": "Os antigos já têm dono"
+  },
+  {
+   "text": "The platform is quiet now.",
+   "tr": "A plataforma está quieta agora."
+  },
+  {
+   "text": "The ring left more than rubble.",
+   "tr": "O Halo deixou mais que escombros."
+  },
+  {
+   "text": "The silence after it is the",
+   "tr": "O silêncio depois é o"
+  },
+  {
+   "text": "The trained go at the front.",
+   "tr": "Os treinados vão na frente."
+  },
+  {
+   "text": "The war is over.",
+   "tr": "A guerra acabou."
+  },
+  {
+   "text": "They did not volunteer for rank.",
+   "tr": "Não se voluntariaram por patente."
+  },
+  {
+   "text": "They do not get a legend.",
+   "tr": "Eles não ganham lenda."
+  },
+  {
+   "text": "They get a bunk, a rifle",
+   "tr": "Ganham um beliche, um fuzil"
+  },
+  {
+   "text": "They get each other.",
+   "tr": "Eles têm uns aos outros."
+  },
+  {
+   "text": "They saw one man walk into",
+   "tr": "Viram um homem entrar"
+  },
+  {
+   "text": "WHAT COMES NEXT",
+   "tr": "O QUE VEM DEPOIS"
+  },
+  {
+   "text": "WHO CAN GO",
+   "tr": "QUEM PODE IR"
+  },
+  {
+   "text": "Welcome to the outpost, {TAG}.",
+   "tr": "Bem-vindo ao posto avançado, {TAG}."
+  },
+  {
+   "text": "Whoever holds earns the suit.",
+   "tr": "Quem segura ganha a armadura."
+  },
+  {
+   "text": "You chose {TAG}.",
+   "tr": "Você escolheu {TAG}."
+  },
+  {
+   "text": "Your transport docks at the dark",
+   "tr": "Seu transporte atraca no escuro"
+  },
+  {
+   "text": "a name scratched on the stock:",
+   "tr": "com um nome riscado na coronha:"
+  },
+  {
+   "text": "above Threshold. What was left",
+   "tr": "sobre Threshold. O que restou"
+  },
+  {
+   "text": "and a chance to prove",
+   "tr": "e a chance de provar"
+  },
+  {
+   "text": "and anything the ring left.",
+   "tr": "e tudo que o Halo deixou."
+  },
+  {
+   "text": "and falls on Basis like rain.",
+   "tr": "e cai sobre Basis como chuva."
+  },
+  {
+   "text": "and guns. Each learns the",
+   "tr": "e armas. Cada um aprende o"
+  },
+  {
+   "text": "and he is not here to copy.",
+   "tr": "e ele não está aqui para copiar."
+  },
+  {
+   "text": "and patient, still burn what",
+   "tr": "prateadas, pacientes, queimam o que"
+  },
+  {
+   "text": "and says it once aloud,",
+   "tr": "e diz em voz alta uma vez,"
+  },
+  {
+   "text": "and signed a ceasefire after.",
+   "tr": "e assinaram um cessar-fogo depois."
+  },
+  {
+   "text": "and told again, in mess halls.",
+   "tr": "e contaram de novo, nos refeitórios."
+  },
+  {
+   "text": "answer it. She nods.",
+   "tr": "responde. Ela assente."
+  },
+  {
+   "text": "anything. It holds a place,",
+   "tr": "nada. Ele mantém um lugar,"
+  },
+  {
+   "text": "ask whose side you are on.",
+   "tr": "perguntam de que lado você está."
+  },
+  {
+   "text": "at the edge of the debris.",
+   "tr": "na borda dos destroços."
+  },
+  {
+   "text": "back. Mostly.\"",
+   "tr": "voltam. Quase sempre.\""
+  },
+  {
+   "text": "bulkhead. Someone hangs a flag",
+   "tr": "antepara. Alguém pendura uma bandeira"
+  },
+  {
+   "text": "came from. What you did. What",
+   "tr": "veio. O que fez. O que"
+  },
+  {
+   "text": "choose. Shorter is fine.",
+   "tr": "escolher. Mais curto serve."
+  },
+  {
+   "text": "counted, watched and held.",
+   "tr": "contado, vigiado e retido."
+  },
+  {
+   "text": "end of the platform.",
+   "tr": "na ponta da plataforma."
+  },
+  {
+   "text": "finished being asked.",
+   "tr": "terminarem de perguntar."
+  },
+  {
+   "text": "fire. Same dark. Worse pay.\"",
+   "tr": "fogo. Mesmo escuro. Pior salário.\""
+  },
+  {
+   "text": "frame reads DO NOT. Someone",
+   "tr": "moldura diz NÃO. Alguém"
+  },
+  {
+   "text": "hands, a dent in the helmet.",
+   "tr": "montador, um amassado no capacete."
+  },
+  {
+   "text": "has added: WE MEAN IT.",
+   "tr": "acrescentou: FALAMOS SÉRIO."
+  },
+  {
+   "text": "held something worth holding.",
+   "tr": "algo que vale a pena segurar."
+  },
+  {
+   "text": "in it. It sends volunteers.\"",
+   "tr": "nele. Manda voluntários.\""
+  },
+  {
+   "text": "in one. That one is enough.",
+   "tr": "num só. Esse basta."
+  },
+  {
+   "text": "in the fighting.",
+   "tr": "na luta."
+  },
+  {
+   "text": "in the last year of the war",
+   "tr": "no último ano da guerra"
+  },
+  {
+   "text": "in three places and sealed",
+   "tr": "em três pontos e selado"
+  },
+  {
+   "text": "it cost. Same as the rest of",
+   "tr": "custou. Igual ao resto de"
+  },
+  {
+   "text": "it. They say so quietly.",
+   "tr": "nisso. Dizem baixinho."
+  },
+  {
+   "text": "lights work. All the doors do.",
+   "tr": "luzes funciona. Todas as portas."
+  },
+  {
+   "text": "look at her hands. \"Riggers",
+   "tr": "olhar para as mãos dela. \"Montadores"
+  },
+  {
+   "text": "missing in action.",
+   "tr": "desaparecido em ação."
+  },
+  {
+   "text": "mission, and so is the training",
+   "tr": "missão, e o treino também"
+  },
+  {
+   "text": "net, to the empty platform.",
+   "tr": "rede, para a plataforma vazia."
+  },
+  {
+   "text": "of the debris, dead since the war.",
+   "tr": "dos destroços, morta desde a guerra."
+  },
+  {
+   "text": "of the platform. Half the",
+   "tr": "da plataforma. Metade das"
+  },
+  {
+   "text": "one question: will you go on?",
+   "tr": "uma pergunta: você vai continuar?"
+  },
+  {
+   "text": "or lost. The rule here is plain:",
+   "tr": "ou se perderam. A regra é simples:"
+  },
+  {
+   "text": "other's trade. That is the plan.",
+   "tr": "ofício do outro. Esse é o plano."
+  },
+  {
+   "text": "pilot. We are getting married",
+   "tr": "piloto. Vamos nos casar"
+  },
+  {
+   "text": "pilots. People who already know",
+   "tr": "pilotos. Gente que já sabe"
+  },
+  {
+   "text": "salvage crews come for the",
+   "tr": "as equipes de resgate vêm pelo"
+  },
+  {
+   "text": "say what was in it. \"Where you",
+   "tr": "o que tinha nela. \"De onde você"
+  },
+  {
+   "text": "says, every time. \"Pelican",
+   "tr": "diz sempre. \"Pelican"
+  },
+  {
+   "text": "she says, when she sees you",
+   "tr": "diz ela, ao ver você"
+  },
+  {
+   "text": "ships,\" she says. \"Ships come",
+   "tr": "naves\", diz ela. \"Elas"
+  },
+  {
+   "text": "song, under her breath.",
+   "tr": "canção de mar, baixinho."
+  },
+  {
+   "text": "still circles the gas giant",
+   "tr": "ainda orbita o gigante gasoso"
+  },
+  {
+   "text": "survived too. Sentinels, silver",
+   "tr": "também sobreviveram. Sentinelas,"
+  },
+  {
+   "text": "than anyone will say aloud.",
+   "tr": "do que alguém admite em voz alta."
+  },
+  {
+   "text": "than humanity, and cost more",
+   "tr": "que a humanidade, e custou mais"
+  },
+  {
+   "text": "that goes with each new suit.",
+   "tr": "que acompanha cada armadura nova."
+  },
+  {
+   "text": "that is longer for every suit.",
+   "tr": "que fica mais longo a cada armadura."
+  },
+  {
+   "text": "the Flood touches. They do not",
+   "tr": "o Flood toca. Elas não"
+  },
+  {
+   "text": "the dark, and the dark blink.",
+   "tr": "no escuro, e o escuro piscou."
+  },
+  {
+   "text": "the difference.",
+   "tr": "a diferença."
+  },
+  {
+   "text": "the woman who built the first",
+   "tr": "a mulher que construiu o primeiro"
+  },
+  {
+   "text": "they were worth the trouble.",
+   "tr": "que valiam o esforço."
+  },
+  {
+   "text": "thing she hates most. You",
+   "tr": "que ela mais odeia. Você"
+  },
+  {
+   "text": "to a place with three holes",
+   "tr": "a um lugar com três furos"
+  },
+  {
+   "text": "to see how it sounds on the net.",
+   "tr": "para ver como soa na rede."
+  },
+  {
+   "text": "to space. A stencil on the",
+   "tr": "para o espaço. Uma placa na"
+  },
+  {
+   "text": "up to four characters, yours to",
+   "tr": "até quatro caracteres, seus para"
+  },
+  {
+   "text": "us, then. Good.\"",
+   "tr": "nós, então. Bom.\""
+  },
+  {
+   "text": "wanted riggers who weld under",
+   "tr": "quis montadores que soldam sob"
+  },
+  {
+   "text": "watches, and calls for help",
+   "tr": "vigia e pede socorro"
+  },
+  {
+   "text": "weld in the dark. Then the war",
+   "tr": "soldam no escuro. Depois a guerra"
+  },
+  {
+   "text": "what the job costs.",
+   "tr": "o que o trabalho custa."
+  },
+  {
+   "text": "when there is something to call.",
+   "tr": "quando há algo para chamar."
+  },
+  {
+   "text": "when this is over.\" She says",
+   "tr": "quando isto acabar.\" Ela diz"
+  },
+  {
+   "text": "where the lights come back on.",
+   "tr": "onde as luzes voltam a acender."
+  },
+  {
+   "text": "who volunteered, and a course",
+   "tr": "que se voluntariaram, e um curso"
+  },
+  {
+   "text": "would not fit.\"",
+   "tr": "não cabia.\""
+  },
+  {
+   "text": "wreck. Flood comes for us.",
+   "tr": "destroço. O Flood vem atrás de nós."
+  },
+  {
+   "text": "A DEAD REFINERY. NARROW LANES.",
+   "tr": "REFINARIA MORTA. PASSAGENS ESTREITAS."
+  },
+  {
+   "text": "A DRY FLAT. NOTHING TO HIDE BEHIND.",
+   "tr": "PLANÍCIE SECA. NADA ONDE SE ESCONDER."
+  },
+  {
+   "text": "CONTACT: COVENANT REMNANT FORCES.",
+   "tr": "CONTATO: REMANESCENTES DO COVENANT."
+  },
+  {
+   "text": "CONTACT: FLOOD. DO NOT LET THEM CLOSE.",
+   "tr": "CONTATO: FLOOD. NÃO DEIXE CHEGAR."
+  },
+  {
+   "text": "CONTACT: QUARANTINE. ALL OF THEM.",
+   "tr": "CONTATO: QUARENTENA. TODOS ELES."
+  },
+  {
+   "text": "DIG SITE HELD. THE SURVEY IS BACK.",
+   "tr": "SÍTIO MANTIDO. O LEVANTAMENTO VOLTOU."
+  },
+  {
+   "text": "FIELD HELD. THE OUTPOST HAS A FLOOR.",
+   "tr": "CAMPO MANTIDO. O POSTO TEM CHÃO."
+  },
+  {
+   "text": "HOLD THE FIELD FOR TEN WAVES.",
+   "tr": "SEGURE O CAMPO POR DEZ ONDAS."
+  },
+  {
+   "text": "KILN SAYS MIND THE PILLARS.",
+   "tr": "KILN DIZ: CUIDADO COM OS PILARES."
+  },
+  {
+   "text": "LAST HOLD SECURED. THE SITE IS OURS.",
+   "tr": "ÚLTIMO PONTO SEGURO. O SÍTIO É NOSSO."
+  },
+  {
+   "text": "LAST LINE. LOW GRAVITY, HIGH NOISE.",
+   "tr": "ÚLTIMA LINHA. GRAVIDADE BAIXA, RUÍDO."
+  },
+  {
+   "text": "LIGHTS BACK ON. NOBODY LEFT BEHIND.",
+   "tr": "LUZES ACESAS. NINGUÉM FICOU ATRÁS."
+  },
+  {
+   "text": "LONG SIGHT LINES. MAKE THEM COUNT.",
+   "tr": "VISÃO LONGA. FAÇA CADA TIRO CONTAR."
+  },
+  {
+   "text": "NOBODY LEAVES.",
+   "tr": "NINGUÉM SAI."
+  },
+  {
+   "text": "OLD SHIPYARD, NEW ENEMY.",
+   "tr": "ESTALEIRO VELHO, INIMIGO NOVO."
+  },
+  {
+   "text": "ONE MORE BEFORE THE END.",
+   "tr": "MAIS UMA ANTES DO FIM."
+  },
+  {
+   "text": "OUTPOST CALLING. DROP ZONE IS HOT.",
+   "tr": "POSTO CHAMANDO. POUSO SOB FOGO."
+  },
+  {
+   "text": "QUILL WALKED THIS GROUND BEFORE.",
+   "tr": "QUILL JÁ PISOU ESTE TERRENO."
+  },
+  {
+   "text": "REEF KNOWS WHERE EVERY BEAM IS.",
+   "tr": "REEF SABE ONDE ESTÁ CADA VIGA."
+  },
+  {
+   "text": "ROCK FIELD BY THE OLD DIG SITE.",
+   "tr": "CAMPO DE ROCHAS PERTO DO SÍTIO VELHO."
+  },
+  {
+   "text": "THE FLAT IS QUIET. SURVEY MOVES IN.",
+   "tr": "PLANÍCIE CALMA. O LEVANTAMENTO ENTRA."
+  },
+  {
+   "text": "THE LAMPS ARE OUT.",
+   "tr": "AS LÂMPADAS ESTÃO APAGADAS."
+  },
+  {
+   "text": "THE OLD SIM CORE IS BACK ONLINE.",
+   "tr": "O NÚCLEO SIM ANTIGO VOLTOU ONLINE."
+  },
+  {
+   "text": "THE RING IS OURS. KILN IS SMILING.",
+   "tr": "O HALO É NOSSO. KILN ESTÁ SORRINDO."
+  },
+  {
+   "text": "THEY KEEP COMING. SO DO WE.",
+   "tr": "ELES CONTINUAM VINDO. NÓS TAMBÉM."
+  },
+  {
+   "text": "THEY STOPPED COMING. FOR NOW.",
+   "tr": "ELES PARARAM DE VIR. POR ENQUANTO."
+  },
+  {
+   "text": "WATCH YOUR SIX AND YOUR BATTERY.",
+   "tr": "OLHO NAS COSTAS E NA BATERIA."
+  },
+  {
+   "text": "YARD SECURED. ROOM FOR A REAL BASE.",
+   "tr": "PÁTIO SEGURO. ESPAÇO PARA UMA BASE."
+  },
+  {
+   "text": "A DEBT",
+   "tr": "UMA DÍVIDA"
+  },
+  {
+   "text": "A HOME",
+   "tr": "UM LAR"
+  },
+  {
+   "text": "A MARS DOME CITY",
+   "tr": "UMA CIDADE-CÚPULA EM MARTE"
+  },
+  {
+   "text": "A MENTOR",
+   "tr": "UM MENTOR"
+  },
+  {
+   "text": "A SHIP",
+   "tr": "UMA NAVE"
+  },
+  {
+   "text": "A SHIP FAMILY",
+   "tr": "UMA FAMÍLIA DE NAVE"
+  },
+  {
+   "text": "A SIBLING",
+   "tr": "UM IRMÃO"
+  },
+  {
+   "text": "A SQUAD",
+   "tr": "UM ESQUADRÃO"
+  },
+  {
+   "text": "A SURVIVOR OF REACH",
+   "tr": "UM SOBREVIVENTE DE REACH"
+  },
+  {
+   "text": "AN EARTH COAST CITY",
+   "tr": "UMA CIDADE COSTEIRA DA TERRA"
+  },
+  {
+   "text": "AN EARTH INLAND TOWN",
+   "tr": "UMA CIDADEZINHA DO INTERIOR"
+  },
+  {
+   "text": "AN OUTER COLONY FARM",
+   "tr": "UMA FAZENDA DE COLÔNIA EXTERNA"
+  },
+  {
+   "text": "CHEERY",
+   "tr": "ALEGRE"
+  },
+  {
+   "text": "CIVILIAN JOB",
+   "tr": "TRABALHO CIVIL"
+  },
+  {
+   "text": "CORPSMAN",
+   "tr": "PARAMÉDICO"
+  },
+  {
+   "text": "DEFINING LOSS",
+   "tr": "PERDA MARCANTE"
+  },
+  {
+   "text": "DOCK WORKER",
+   "tr": "ESTIVADOR"
+  },
+  {
+   "text": "DUTY",
+   "tr": "DEVER"
+  },
+  {
+   "text": "FARMHAND",
+   "tr": "PEÃO DE FAZENDA"
+  },
+  {
+   "text": "GENTLE",
+   "tr": "GENTIL"
+  },
+  {
+   "text": "HAULER",
+   "tr": "CAMINHONEIRO"
+  },
+  {
+   "text": "I HEARD THE STORY",
+   "tr": "OUVI A HISTÓRIA"
+  },
+  {
+   "text": "I SERVED BESIDE THE CHIEF",
+   "tr": "SERVI AO LADO DO CHIEF"
+  },
+  {
+   "text": "LOGISTICS",
+   "tr": "LOGÍSTICA"
+  },
+  {
+   "text": "LOUD",
+   "tr": "BARULHENTO"
+  },
+  {
+   "text": "MARINE RIFLEMAN",
+   "tr": "FUZILEIRO ATIRADOR"
+  },
+  {
+   "text": "MEDIC'S AIDE",
+   "tr": "AUXILIAR DO MÉDICO"
+  },
+  {
+   "text": "NAVY HULL TECH",
+   "tr": "TÉCNICO DE CASCO NAVAL"
+  },
+  {
+   "text": "NOBODY",
+   "tr": "NINGUÉM"
+  },
+  {
+   "text": "ONE OF THE RING'S SURVIVORS",
+   "tr": "UM SOBREVIVENTE DO HALO"
+  },
+  {
+   "text": "PILOT",
+   "tr": "PILOTO"
+  },
+  {
+   "text": "PILOT'S APPRENTICE",
+   "tr": "APRENDIZ DE PILOTO"
+  },
+  {
+   "text": "REVENGE",
+   "tr": "VINGANÇA"
+  },
+  {
+   "text": "SERVICE BEFORE",
+   "tr": "SERVIÇO ANTERIOR"
+  },
+  {
+   "text": "STEADY",
+   "tr": "FIRME"
+  },
+  {
+   "text": "TEACHER",
+   "tr": "PROFESSOR"
+  },
+  {
+   "text": "TO PROTECT SOMEONE",
+   "tr": "PROTEGER ALGUÉM"
+  },
+  {
+   "text": "WHY I JOINED",
+   "tr": "POR QUE ME ALISTEI"
+  },
+  {
+   "text": "WIRED",
+   "tr": "AGITADO"
+  },
+  {
+   "text": "BOARD GAMES",
+   "tr": "JOGOS DE MESA"
+  },
+  {
+   "text": "BOOKS",
+   "tr": "LIVROS"
+  },
+  {
+   "text": "COOKING",
+   "tr": "CULINÁRIA"
+  },
+  {
+   "text": "DOGS",
+   "tr": "CÃES"
+  },
+  {
+   "text": "MECHANICS",
+   "tr": "MECÂNICA"
+  },
+  {
+   "text": "OLD WAR STORIES",
+   "tr": "GUERRAS ANTIGAS"
+  },
+  {
+   "text": "RUNNING",
+   "tr": "CORRIDA A PÉ"
+  },
+  {
+   "text": "SEA",
+   "tr": "MAR"
+  },
+  {
+   "text": "SHOTGUNS",
+   "tr": "ESCOPETAS"
+  },
+  {
+   "text": "SNIPING",
+   "tr": "TIRO DE PRECISÃO"
+  },
+  {
+   "text": "STARS",
+   "tr": "ESTRELAS"
+  },
+  {
+   "text": "TURRETS",
+   "tr": "TORRETAS"
+  },
+  {
+   "text": "Any service before the Spartan programme.",
+   "tr": "Algum serviço antes do programa Spartan."
+  },
+  {
+   "text": "The thing the war cost you. Your squad will remember it.",
+   "tr": "O que a guerra tirou de você. Seu esquadrão vai lembrar."
+  },
+  {
+   "text": "What you did before the program took adult volunteers.",
+   "tr": "O que você fez antes do programa aceitar voluntários adultos."
+  },
+  {
+   "text": "Where you grew up. Your squad will ask.",
+   "tr": "Onde você cresceu. Seu esquadrão vai perguntar."
+  },
+  {
+   "text": "Why you put your name down.",
+   "tr": "Por que você se alistou."
+  },
+  {
+   "text": "DRIVES IF NOBODY",
+   "tr": "DIRIGE SE NINGUÉM QUISER"
+  },
+  {
+   "text": "LOVES TO DRIVE",
+   "tr": "GOSTA DE DIRIGIR"
+  },
+  {
+   "text": "MAR",
+   "tr": "FUZ"
+  },
+  {
+   "text": "REFUSES TO DRIVE",
+   "tr": "NÃO QUER DIRIGIR"
+  },
+  {
+   "text": " AND ",
+   "tr": " E "
+  },
+  {
+   "text": "A SPARTAN SHARED BY A PLAYER.",
+   "tr": "UM SPARTAN COMPARTILHADO POR JOGADOR."
+  },
+  {
+   "text": "LIKES ",
+   "tr": "GOSTA DE "
+  },
+  {
+   "text": "NOTHING IN PARTICULAR",
+   "tr": "NADA EM ESPECIAL"
+  },
+  {
+   "text": "ROLE: ",
+   "tr": "FUNÇÃO: "
+  },
+  {
+   "text": "WEARS MARK V ARMOUR.",
+   "tr": "USA ARMADURA MARK V."
+  },
+  {
+   "text": "WEARS MARK VI ARMOUR.",
+   "tr": "USA ARMADURA MARK VI."
+  },
+  {
+   "text": "WEARS VOLUNTEER GEAR.",
+   "tr": "USA EQUIPAMENTO DE VOLUNTÁRIO."
+  },
+  {
+   "text": "%s IS NOW %s",
+   "tr": "%s AGORA É %s"
+  },
+  {
+   "text": "NO LINES ON THIS DISC.",
+   "tr": "NENHUMA FALA NESTE DISCO."
   }
  ]
 }
