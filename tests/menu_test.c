@@ -1101,7 +1101,21 @@ int main(void) {
     assert(m.controls.scheme == SCHEME_CLASSIC_MOUSE);   /* LEFT wraps (CLASSIC + MOUSE is the fifth) */
     m.controls_row = CROW_REMAP;   /* its layout is fixed: the save has no room for its map (settings.c), so REMAP stays shut */
     assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_CONTROLS);
-    m.controls_row = CROW_SCHEME;
+    m.controls_row = CROW_SCHEME;   /* FISHING ROD (EXP), the last row, always listed (Gouache): UP from the top lands on it; LEFT / RIGHT turn it ON / OFF with or without a rod */
+    tap(&m, INPUT_UP);
+    assert(m.controls_row == CROW_ROD && CROW_ROD == CONTROLS_ROWS - 1 && !m.controls.rod_on);
+    tap(&m, INPUT_RIGHT);
+    assert(m.controls.rod_on == 1);
+    menu_rod_seen = 0;
+    assert(tap(&m, INPUT_ACCEPT) == MENU_SILENT && !m.controls.rod_level);   /* A levels a rod: none here */
+    menu_rod_seen = 1; menu_rod_g[0] = -2.6f; menu_rod_g[1] = 10.6f; menu_rod_g[2] = 0.2f;
+    tap(&m, INPUT_ACCEPT);
+    assert(m.controls.rod_level == 1 && m.controls.rod_rest[0] == -3 && m.controls.rod_rest[1] == 11 && m.controls.rod_rest[2] == 0 && m.controls.rod_on == 1);
+    menu_rod_seen = 0;
+    tap(&m, INPUT_LEFT);
+    assert(!m.controls.rod_on);
+    tap(&m, INPUT_DOWN);
+    assert(m.controls_row == CROW_SCHEME);
     tap(&m, INPUT_RIGHT);
     tap(&m, INPUT_RIGHT);
     tap(&m, INPUT_RIGHT);

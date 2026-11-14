@@ -225,7 +225,7 @@ int main(void) {
         o.controls.scheme = SCHEME_CLASSIC_MOUSE;
         controls_bind(&o.controls.maps[SCHEME_CLASSIC_MOUSE], ACT_FIRE, 0, IN_PAD + PAD_A);   /* not saved: the next boot has the default */
         settings_pack(&o, blob);
-        assert(blob[8] == SCHEME_CLASSIC_MOUSE && SETTINGS_SIZE == 366 && 128 + SETTINGS_SIZE <= 512);
+        assert(blob[8] == SCHEME_CLASSIC_MOUSE && SETTINGS_SIZE == 370 && 128 + SETTINGS_SIZE <= 512);
         menu_init(&n);
         assert(settings_unpack(&n, blob, sizeof(blob)) == 0);
         assert(n.controls.scheme == SCHEME_CLASSIC_MOUSE);
@@ -837,7 +837,7 @@ int main(void) {
      * (the blob is 321 bytes now; older saves are 320). A v38 save is read from byte 320; v35-37 OFF -> 0, NORMAL -> 30, HIGH -> 99; a v30-34 ON -> 30, OFF -> 0; older -> 30. */
     {
         menu_init(&a);
-        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && SETTINGS_SIZE == 366 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
+        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && SETTINGS_SIZE == 370 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
         for (int fr = 0; fr < 2; fr++)
             for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
                 a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;
@@ -1351,7 +1351,7 @@ int main(void) {
         menu_t a, b, c; uint8_t blob[SETTINGS_SIZE], old[SETTINGS_SIZE];
         menu_init(&a);
         settings_pack(&a, blob);
-        assert(SETTINGS_SIZE == 366 && blob[SETTINGS_SIZE_GRADE] == 10 && blob[SETTINGS_SIZE_GRADE + 1] == 12 && blob[325] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 43);
+        assert(SETTINGS_SIZE == 370 && blob[SETTINGS_SIZE_GRADE] == 10 && blob[SETTINGS_SIZE_GRADE + 1] == 12 && blob[325] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 43);
         memcpy(old, blob, sizeof(old)); old[SETTINGS_SIZE_OPTIONAL_SHAKE] |= 64;   /* the #276 build's AUTO bit */
         menu_init(&b); menu_init(&c);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && settings_unpack(&c, old, sizeof(old)) == 0 && !memcmp(&b.video, &c.video, sizeof(b.video)) && b.weapon_shake == c.weapon_shake);
@@ -1560,7 +1560,7 @@ int main(void) {
     {   /* her spec 2026-11-12 (#307): two QUALITY presets, the SHINE rows locked, FLASHLIGHT ON OBJECTS always on, the SH4DER subset's On / Off byte */
         video_presets_active = VIDEO_PRESETS_ACTIVE;
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
-        assert(VIDEO_PRESETS_ACTIVE == 2 && SETTINGS_SIZE == 366 && SETTINGS_SIZE_FX == 363);
+        assert(VIDEO_PRESETS_ACTIVE == 2 && SETTINGS_SIZE == 370 && SETTINGS_SIZE_FX == 363);
         /* an old Fidelity or Xtreme save reads BALANCED, the highest remaining preset (no version step) */
         for (int old = VIDEO_PRESET_FIDELITY; old <= VIDEO_PRESET_XTREME; old++) {
             menu_init(&a);
@@ -1608,7 +1608,7 @@ int main(void) {
     }
     {   /* F-LANG-TABLE (her order 2026-11-13): byte 364 the LANGUAGE, optional; a shorter save or a value past LANG_COUNT reads English; no RESTORE DEFAULTS resets it */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
-        assert(SETTINGS_SIZE == 366 && SETTINGS_SIZE_LANG == 364 && LANG_EN == 0);
+        assert(SETTINGS_SIZE == 370 && SETTINGS_SIZE_LANG == 364 && LANG_EN == 0);
         menu_init(&a);
         assert(a.language == LANG_EN);
         settings_pack(&a, blob);
@@ -1632,9 +1632,24 @@ int main(void) {
         menu_update(&a, 0, t += 20); menu_update(&a, INPUT_ACCEPT, t += 20);
         assert(a.page == PAGE_SETTINGS && a.language == 1);
     }
+    {   /* FISHING ROD (EXP): bytes 366-369 (bit 0 ON, bit 1 LEVEL ROD pressed, the level); a 366 B save (before it) reads OFF and the automatic level; still one VMU block */
+        menu_t a, b; uint8_t blob[SETTINGS_SIZE];
+        assert(SETTINGS_SIZE_ROD == 366 && SETTINGS_SIZE == SETTINGS_SIZE_ROD + 4 && 128 + SETTINGS_SIZE <= 512);
+        menu_init(&a);
+        assert(!a.controls.rod_on && !a.controls.rod_level);
+        a.controls.rod_on = 1; a.controls.rod_level = 1; a.controls.rod_rest[0] = -3; a.controls.rod_rest[1] = 11; a.controls.rod_rest[2] = -128;
+        settings_pack(&a, blob);
+        assert(blob[SETTINGS_SIZE_ROD] == 3 && (int8_t)blob[SETTINGS_SIZE_ROD + 1] == -3 && blob[SETTINGS_SIZE_ROD + 2] == 11 && (int8_t)blob[SETTINGS_SIZE_ROD + 3] == -128);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.controls.rod_on == 1 && b.controls.rod_level == 1 && b.controls.rod_rest[0] == -3 && b.controls.rod_rest[1] == 11 && b.controls.rod_rest[2] == -128);
+        menu_init(&b); b.controls.rod_on = 1; b.controls.rod_level = 1;
+        assert(settings_unpack(&b, blob, SETTINGS_SIZE_ROD) == 0 && !b.controls.rod_on && !b.controls.rod_level && !b.controls.rod_rest[1]);   /* a 366 B save */
+        a.controls.rod_on = 0; settings_pack(&a, blob);
+        assert(blob[SETTINGS_SIZE_ROD] == 2);
+    }
     {   /* F-LANG-TABLE SUBTITLES: byte 365, 0 follows the language (ON past English), 1 OFF, 2 ON; a shorter save follows; RESTORE ALL DEFAULTS: follow */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
-        assert(SETTINGS_SIZE == 366 && SETTINGS_SIZE_SUBS == 365);
+        assert(SETTINGS_SIZE == 370 && SETTINGS_SIZE_SUBS == 365);
         menu_init(&a);
         assert(a.subtitles == MENU_SUBS_FOLLOW && !menu_subtitles_on(&a));   /* English: OFF */
         a.language = LANG_PT_BR;

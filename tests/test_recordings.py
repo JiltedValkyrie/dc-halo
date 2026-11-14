@@ -28,8 +28,8 @@ class Recordings(unittest.TestCase):
 
     def test_one_vmu_block(self):
         size = int(re.search(r"#define SETTINGS_SIZE (\d+)", HEADER).group(1))
-        self.assertEqual(366, size)   # byte 365 SUBTITLES, 364 LANGUAGE (F-LANG-TABLE); bytes 334 ARMOUR, 335..342 NAME: UI-09, 343 FILTER (#155), 344 WEAPON SHAKE (#173), 345..360 FLASHLIGHT bindings (#276), 361-362 BRIGHTNESS / CONTRAST, 363 the SH4DER subset's On / Off byte
-        self.assertEqual(494, 128 + size)   # vmu_pkg_build: 128 B header, no icon, no eyecatch
+        self.assertEqual(370, size)   # bytes 366-369 FISHING ROD (EXP), byte 365 SUBTITLES, 364 LANGUAGE (F-LANG-TABLE); bytes 334 ARMOUR, 335..342 NAME: UI-09, 343 FILTER (#155), 344 WEAPON SHAKE (#173), 345..360 FLASHLIGHT bindings (#276), 361-362 BRIGHTNESS / CONTRAST, 363 the SH4DER subset's On / Off byte
+        self.assertEqual(498, 128 + size)   # vmu_pkg_build: 128 B header, no icon, no eyecatch
         self.assertLessEqual(128 + size, 512)
 
     def test_marked_at_the_campaign_movie_only(self):

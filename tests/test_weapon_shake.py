@@ -52,7 +52,7 @@ class Pins(unittest.TestCase):
 
     def test_save_byte(self):
         st, sh = read("src/settings.c"), read("src/settings.h")
-        self.assertIn("#define SETTINGS_SIZE 366", sh)   # #276: bytes 345..360 the FLASHLIGHT bindings; 361-362 BRIGHTNESS / CONTRAST
+        self.assertIn("#define SETTINGS_SIZE 370", sh)   # #276: bytes 345..360 the FLASHLIGHT bindings; 361-362 BRIGHTNESS / CONTRAST
         self.assertIn("#define SETTINGS_SIZE_OPTIONAL_SHAKE 344", sh)
         self.assertIn("out[SETTINGS_SIZE_OPTIONAL_SHAKE] = (uint8_t)((m->weapon_shake ? 0 : 1) | (m->filter_asked ? 2 : 0) | (m->video.eye_adapt != VIDEO_EYE_ANY ? 4 | (m->video.eye_adapt ? 8 : 0) : 0) | (m->video.hud_size & 3) << 4);", st)   # #276: bit 6 RETIRED (AUTO FLASHLIGHT removed)   # #234 HUD SIZE: bits 4-5 (bits 0-3 shake / filter_asked / eye adapt kept)   # #218: bits 2-3 beside them   # #212: bit 1 beside it
         self.assertIn("m->weapon_shake = size > SETTINGS_SIZE_OPTIONAL_SHAKE ? !(data[SETTINGS_SIZE_OPTIONAL_SHAKE] & 1) : 1;", st)

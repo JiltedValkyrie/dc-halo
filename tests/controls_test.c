@@ -644,7 +644,85 @@ static void test_wheel_step(void) {
     assert(controls_wheel_step(&w, 2, 1.0f / 60.0f) == 1);                                 /* 60 Hz menu polls: the same */
 }
 
+/* FISHING ROD (EXP) (rod_spec.md sec. 8): the layer on fake rod readings. Gravity rests on +Y (11 counts = 1 G, ROD_G_COUNTS). */
+static controls_rod_t rod;
+static void rod_poll(int x, int y, int z, int reel, float dt) {
+    in.have_rod = 1;
+    in.rod_raw[0] = (int8_t)x; in.rod_raw[1] = (int8_t)y; in.rod_raw[2] = (int8_t)z; in.rod_reel = (uint8_t)reel;
+    controls_rod_step(&rod, &in, dt);
+}
+static void rod_frame(int x, int y, int z, int reel) {
+    const float dt = 1.0f / 30.0f;
+    rod_poll(x, y, z, reel, dt);
+    frame(dt);
+    controls_rod_apply(&out, &in, NULL);
+}
+static void test_rod_layer(void) {
+    /* no rod: the layer leaves a frame's output alone, byte for byte (OFF is the same: level.c never calls it) */
+    begin(SCHEME_CLASSIC);
+    button(IN_PAD + PAD_X, 1);
+    frame(1.0f / 30.0f);
+    controls_out_t before = out;
+    controls_rod_apply(&out, &in, NULL);
+    assert(!memcmp(&before, &out, sizeof(out)));
+    /* level: no tilt look before the automatic level (0.5 s), then the rest is where it was held */
+    begin(SCHEME_CLASSIC);
+    controls_rod_reset(&rod);
+    rod_frame(0, 11, 0, 0);
+    assert(!in.rod_auto_ok && out.value[ACT_LOOK_UP] == 0.0f && out.value[ACT_LOOK_DOWN] == 0.0f);
+    for (int i = 0; i < 20; i++) rod_frame(0, 11, 0, 0);
+    assert(in.rod_auto_ok && fabsf(in.rod_auto_rest[1] - 11.0f) < 0.01f && !HELD(ACT_LOOK_UP) && !HELD(ACT_FIRE) && !PRESSED(ACT_MELEE));
+    /* tilt: 36 % of full tip-up looks up past the dead zone, the stick curve (analog), 9 % does nothing; roll turns */
+    for (int i = 0; i < 60; i++) rod_frame(0, 11, -4, 0);
+    assert(out.value[ACT_LOOK_UP] > 0.2f && out.value[ACT_LOOK_UP] < 0.3f && HELD(ACT_LOOK_UP) && !((out.digital >> ACT_LOOK_UP) & 1u) && out.value[ACT_LOOK_DOWN] == 0.0f);
+    for (int i = 0; i < 60; i++) rod_frame(0, 11, -1, 0);
+    assert(out.value[ACT_LOOK_UP] == 0.0f);
+    for (int i = 0; i < 60; i++) rod_frame(6, 11, 0, 0);
+    assert(out.value[ACT_LOOK_RIGHT] > 0.3f && out.value[ACT_LOOK_LEFT] == 0.0f);
+    for (int i = 0; i < 60; i++) rod_frame(-6, 11, 0, 0);
+    assert(out.value[ACT_LOOK_LEFT] > 0.3f && out.value[ACT_LOOK_RIGHT] == 0.0f);
+    /* the saved level wins over the automatic one */
+    const int8_t level[3] = { -6, 11, 0 };
+    controls_rod_apply(&out, &in, level);
+    assert(out.value[ACT_LOOK_LEFT] > 0.3f);   /* the value only grows: a fresh frame shows the level */
+    rod_poll(-6, 11, 0, 0, 1.0f / 30.0f); frame(1.0f / 30.0f); controls_rod_apply(&out, &in, level);
+    assert(out.value[ACT_LOOK_LEFT] == 0.0f && out.value[ACT_LOOK_RIGHT] == 0.0f);
+    for (int i = 0; i < 60; i++) rod_frame(0, 11, 0, 0);
+    /* a flick: a 3-frame spike is exactly one melee, none again for the lockout; a slow 2 s tilt is none */
+    int melees = 0;
+    for (int i = 0; i < 3; i++) { rod_frame(100, 11, 0, 0); melees += (int)PRESSED(ACT_MELEE); }
+    for (int i = 0; i < 8; i++) { rod_frame(0, 11, 0, 0); melees += (int)PRESSED(ACT_MELEE); }   /* the fall back is inside the lockout */
+    assert(melees == 1);
+    for (int i = 0; i < 60; i++) { rod_frame((i * 11) / 60, 11 - (i * 11) / 60, 0, 0); assert(!PRESSED(ACT_MELEE)); }
+    for (int i = 0; i < 60; i++) rod_frame(0, 11, 0, 0);
+    /* the reel: past the threshold fire is held (pressed on its first frame), the reel's 100 ms holds keep it, stopped it lets go; under the threshold never */
+    rod_frame(0, 11, 0, 0x40);
+    assert(HELD(ACT_FIRE) && PRESSED(ACT_FIRE) && out.value[ACT_FIRE] == 1.0f);
+    for (int i = 0; i < 6; i++) { rod_frame(0, 11, 0, 0x40); assert(HELD(ACT_FIRE) && !PRESSED(ACT_FIRE)); }
+    rod_frame(0, 11, 0, 0);
+    assert(!HELD(ACT_FIRE));
+    for (int i = 0; i < 10; i++) { rod_frame(0, 11, 0, ROD_REEL_FIRE); assert(!HELD(ACT_FIRE)); }
+    /* the melee button's tap is the grenade (the swing is the melee); its hold stays the light (#292) */
+    button(IN_PAD + PAD_B, 1); rod_frame(0, 11, 0, 0);
+    button(IN_PAD + PAD_B, 0); rod_frame(0, 11, 0, 0);
+    assert(PRESSED(ACT_GRENADE) && HELD(ACT_GRENADE) && !PRESSED(ACT_MELEE));
+    rod_frame(0, 11, 0, 0);
+    assert(!PRESSED(ACT_GRENADE) && !HELD(ACT_GRENADE));
+    int light = 0;
+    button(IN_PAD + PAD_B, 1);
+    for (int i = 0; i < 15; i++) { rod_frame(0, 11, 0, 0); light |= (int)PRESSED(ACT_FLASHLIGHT); assert(!PRESSED(ACT_GRENADE)); }
+    button(IN_PAD + PAD_B, 0); rod_frame(0, 11, 0, 0);
+    assert(light && !PRESSED(ACT_GRENADE) && !PRESSED(ACT_MELEE));
+    /* the thumb stick's D-pad bits are gone after the #351 filter: no double look on CLASSIC */
+    in.pad = (1u << PAD_DUP) | (1u << PAD_A); in.ltrig = 200; in.rx = 90;
+    controls_rod_filter(&in);
+    assert(in.pad == (1u << PAD_A) && !in.ltrig && !in.rx);
+    /* a dual-analog pad's name is not a rod; the rod's is */
+    assert(controls_rod_name(" Dreamcast Fishing Controller ", 30) && !controls_rod_name("Dreamcast Twin Stick          ", 30));
+}
+
 int main(void) {
+    test_rod_layer();
     test_classic_mouse();
     test_wheel_step();
     test_binding_lang();

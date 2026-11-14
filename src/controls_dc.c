@@ -55,6 +55,21 @@ static void mouse_take(controls_input_t *in, float dt) {
     in->wheel = mouse_taken.wheel;
 }
 
+/* FISHING ROD (EXP) serial readout: at most once a second, only after a value moved more than 4 counts; QUIET images leave the row out (serial_tier.h "ROD: "), FULL sends it. */
+static void rod_readout(const controls_input_t *in, const maple_device_t *pad, float dt) {
+    static int last[6];
+    static float wait;
+    const int now[6] = { in->rod_raw[0], in->rod_raw[1], in->rod_raw[2], in->rod_reel, in->lx, in->ly };
+    if ((wait -= dt) > 0.0f) return;
+    int moved = 0;
+    for (int i = 0; i < 6; i++) if (abs(now[i] - last[i]) > 4) moved = 1;
+    if (!moved) return;
+    memcpy(last, now, sizeof(last));
+    wait = 1.0f;
+    printf("ROD: type %08lx name '%.30s' z %d x %d y %d reel %d stick %d,%d\n", (unsigned long)pad->info.function_data[0], pad->info.product_name,
+           now[2], now[0], now[1], now[3], now[4], now[5]);
+}
+
 void controls_dc_poll(controls_input_t *in, float dt) {
     memset(in, 0, sizeof(*in));
     maple_device_t *pad = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
@@ -84,10 +99,24 @@ void controls_dc_poll(controls_input_t *in, float dt) {
             const unsigned word = (unsigned)pad->info.function_data[0];
             if (controls_padlog_due(&plog, pad, word)) printf("CONTROLS: pad type %08lx '%.30s'\n", (unsigned long)word, pad->info.product_name);
         }
+        static controls_rod_t rod;
         if (controls_rod_name(pad->info.product_name, (unsigned)sizeof(pad->info.product_name))) {   /* #351: its accelerometer and reel ride the trigger / second-stick channels: not a trigger or a stick; the NAME says rod (the capability word is a dual-analog pad's too) */
             static int logged;
+            in->have_rod = 1;   /* FISHING ROD (EXP): the layer's own values, read before the filter zeroes the channels */
+            in->rod_raw[0] = (int8_t)s->joy2x; in->rod_raw[1] = (int8_t)s->joy2y; in->rod_raw[2] = (int8_t)(s->ltrig - 128);
+            in->rod_reel = (uint8_t)s->rtrig;
+            controls_rod_step(&rod, in, dt);
+            rod_readout(in, pad, dt);
             controls_rod_filter(in);
-            if (!logged) { logged = 1; printf("CONTROLS: fishing rod: accelerometer and reel ignored, thumb stick and buttons only\n"); }
+            if (!logged) { logged = 1; printf("CONTROLS: fishing rod: accelerometer and reel ignored unless FISHING ROD (EXP) is on\n"); }
+        } else
+            controls_rod_reset(&rod);   /* a rod plugged in again starts from its reading and levels again */
+        menu_rod_seen = in->have_rod;
+        if (in->have_rod) {
+            for (int i = 0; i < 3; i++) menu_rod_raw[i] = in->rod_raw[i], menu_rod_g[i] = in->rod_g[i];
+            menu_rod_raw[3] = in->rod_reel;
+            menu_rod_word = (unsigned)pad->info.function_data[0];
+            menu_rod_readout = (s->buttons & CONT_X) != 0;   /* X held on the FISHING ROD row: the raw axes on the note line (menu_draw.c) */
         }
         if (s->buttons & CONT_START) in->start = 1;
     }

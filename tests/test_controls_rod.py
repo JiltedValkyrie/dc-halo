@@ -31,7 +31,11 @@ class RodFilter(unittest.TestCase):
         call = text.index("if (controls_rod_name(pad->info.product_name, (unsigned)sizeof(pad->info.product_name))) {")
         self.assertGreater(call, text.index("in->second_stick = seen ||"))   # after the second stick was worked out
         self.assertLess(call, text.index("if (s->buttons & CONT_START) in->start = 1;"))
-        self.assertIn("controls_rod_filter(in);", text[call:call + 400])
+        body = text[call:call + 900]
+        self.assertIn("controls_rod_filter(in);", body)
+        # FISHING ROD (EXP): the layer's raw values and its step are taken BEFORE the filter zeroes the channels
+        self.assertLess(body.index("in->rod_raw[0] = (int8_t)s->joy2x;"), body.index("controls_rod_filter(in);"))
+        self.assertLess(body.index("controls_rod_step(&rod, in, dt);"), body.index("controls_rod_filter(in);"))
         self.assertEqual(text.count("controls_rod_filter("), 1)
         self.assertIn("controls_padlog_due(&plog, pad, word)", text)   # the type word and name logged once per device
         self.assertLess(text.index("controls_padlog_due(&plog, pad, word)"), call)

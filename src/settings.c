@@ -49,9 +49,9 @@
                       * v20: OBJECT SHADOWS value 4 = 16 CAST (the Fidelity / Xtreme presets'; a v19 Fidelity or Xtreme save stored 3, bytes unchanged). v19: byte 319 ARMOUR DETAIL (the Chief's detail map, on / off). v18: bytes 313-314 the VMU screens, a nibble per VMU (port A first). v17: Performance WALL / VEHICLE REFLECTIONS are OFF, Balanced walls BASIC again (bytes unchanged). v16: Balanced walls were MEDIUM. v15: OBJECT DETAIL 3 = XTREME, the Xtreme preset's (bytes unchanged). v14: byte 318 the OBJECT DISTANCE index.
                       * v13: Balanced detail maps and bump maps are 6 wu (bytes unchanged) */
 /* bindings: from byte 16, every scheme, every action, both slots, 16 bit ids, then two chord modifiers per scheme */
-/* CLASSIC + MOUSE (SCHEME_CLASSIC_MOUSE, b8) has a FIXED layout: it is not in this table. The save is one VMU block (128 B header + 366 of 512), 18 B are free, a scheme needs 76. */
+/* CLASSIC + MOUSE (SCHEME_CLASSIC_MOUSE, b8) has a FIXED layout: it is not in this table. The save is one VMU block (128 B header + 370 of 512), 14 B are free, a scheme needs 76. */
 #define BINDINGS_END (16 + CONTROLS_SCHEMES_LEGACY * ACT_SAVED * CONTROLS_SLOTS * 2 + CONTROLS_SCHEMES_LEGACY * 2 * 2)   /* ACT_SAVED: the table's actions since v2; #276 FLASHLIGHT sits at SETTINGS_SIZE_FLASH_KEYS */
-_Static_assert(SETTINGS_SIZE_FLASH_KEYS + CONTROLS_SCHEMES_LEGACY * CONTROLS_SLOTS * 2 == SETTINGS_SIZE_GRADE && SETTINGS_SIZE_GRADE + 2 == SETTINGS_SIZE_FX && SETTINGS_SIZE_FX + 1 == SETTINGS_SIZE_LANG && SETTINGS_SIZE_LANG + 1 == SETTINGS_SIZE_SUBS && SETTINGS_SIZE_SUBS + 1 == SETTINGS_SIZE && ACT_SAVED + 1 == ACT_COUNT, "#276 the flashlight bindings, then the two VIDEO BRIGHTNESS / CONTRAST bytes, fill the blob's tail");
+_Static_assert(SETTINGS_SIZE_FLASH_KEYS + CONTROLS_SCHEMES_LEGACY * CONTROLS_SLOTS * 2 == SETTINGS_SIZE_GRADE && SETTINGS_SIZE_GRADE + 2 == SETTINGS_SIZE_FX && SETTINGS_SIZE_FX + 1 == SETTINGS_SIZE_LANG && SETTINGS_SIZE_LANG + 1 == SETTINGS_SIZE_SUBS && SETTINGS_SIZE_SUBS + 1 == SETTINGS_SIZE_ROD && SETTINGS_SIZE_ROD + 4 == SETTINGS_SIZE && ACT_SAVED + 1 == ACT_COUNT, "#276 the flashlight bindings, then the two VIDEO BRIGHTNESS / CONTRAST bytes, fill the blob's tail");
 #define VIDEO_MORE_AT 304   /* v3 five options; v5 bump (F-BUMP-REMOVE 2026-11-05: byte 309 is read, clamped and written back; no menu row and no preset match, only the a10 monitors screen reads it (level.c bump_screen_far)); v6 reflection quality, selected target, and three target enables; v7 object lighting, shadows; v8 reflection distance;
                                * v9: bytes 6-8 the environment / vehicle / armour reflection levels (6-10 were quality, target, three toggles) */
 _Static_assert(BINDINGS_END <= VIDEO_MORE_AT, "bindings overlap the version 3 video options");
@@ -292,6 +292,8 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[SETTINGS_SIZE_GRADE + 1] = (uint8_t)(video_grade_clamp(m->video.grade_contrast) + VIDEO_GRADE_RANGE);
     out[SETTINGS_SIZE_LANG] = lang_included(m->language) ? m->language : LANG_EN;   /* every ELF writes both (the MP ELF saves too) */
     out[SETTINGS_SIZE_SUBS] = m->subtitles <= MENU_SUBS_ON ? m->subtitles : MENU_SUBS_FOLLOW;
+    out[SETTINGS_SIZE_ROD] = (uint8_t)((m->controls.rod_on != 0) | (m->controls.rod_level != 0) << 1);   /* FISHING ROD (EXP) */
+    for (int i = 0; i < 3; i++) out[SETTINGS_SIZE_ROD + 1 + i] = (uint8_t)m->controls.rod_rest[i];
 #if PVR_FX_SUBSET
     out[SETTINGS_SIZE_FX] = (uint8_t)(128 | (m->video.fx_bloom_on == 1) | (m->video.fx_rays_on == 1) << 1 | (m->video.fx_vig != 0) << 2 | (m->video.fx_grain != 0) << 3);   /* BLOOM / GODRAYS / VIGNETTE / GRAIN: bit 7 = written */
 #endif
@@ -409,6 +411,12 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     }
 #endif
     m->subtitles = size > SETTINGS_SIZE_SUBS && data[SETTINGS_SIZE_SUBS] <= MENU_SUBS_ON ? data[SETTINGS_SIZE_SUBS] : MENU_SUBS_FOLLOW;   /* a shorter save: follow the language */
+    {   /* FISHING ROD (EXP): a shorter save reads OFF and the automatic level */
+        const int rod = size >= SETTINGS_SIZE_ROD + 4;
+        m->controls.rod_on = rod ? data[SETTINGS_SIZE_ROD] & 1 : 0;
+        m->controls.rod_level = rod ? data[SETTINGS_SIZE_ROD] >> 1 & 1 : 0;
+        for (int i = 0; i < 3; i++) m->controls.rod_rest[i] = rod ? (int8_t)data[SETTINGS_SIZE_ROD + 1 + i] : 0;
+    }
     m->language = size > SETTINGS_SIZE_LANG && lang_included(data[SETTINGS_SIZE_LANG]) ? data[SETTINGS_SIZE_LANG] : LANG_EN;   /* F-LANG-TABLE: a shorter save, or a language this image does not carry: English */
     m->video.crt_filter = size > 343 && data[343] < VIDEO_CRT_COUNT ? data[343] : VIDEO_CRT_OFF;   /* FILTER (#155): byte 343; a save shorter than 344 bytes reads OFF (#173 byte 344 follows it) */
     m->unlocks = size >= SETTINGS_SIZE_V39 ? data[SETTINGS_SIZE_V38] & MENU_UNLOCK_MASK : 0;

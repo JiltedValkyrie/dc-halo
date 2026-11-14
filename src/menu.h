@@ -76,8 +76,11 @@ typedef struct {
     int invert_y;     /* push up to look down */
     int look_sens;    /* 1..10, 5 = default turn rates */
     controls_map_t maps[CONTROLS_SCHEMES];   /* the bindings of every scheme, remapped on the REMAP page */
+    int rod_on;           /* FISHING ROD (EXP): 0 OFF (default: #351, the rod plays its thumb stick and buttons), 1 ON (controls_rod_apply) */
+    int rod_level;        /* LEVEL ROD was pressed: rod_rest holds the level, else the automatic one (controls_rod_step) */
+    int8_t rod_rest[3];   /* the rod's low-passed vector held level, counts (X, Y, Z) */
 } controls_t;
-enum { CROW_SCHEME, CROW_LOOK_SPEED, CROW_INVERT, CROW_RUMBLE, CROW_REMAP, CROW_GUIDE, CROW_DEFAULTS, CONTROLS_ROWS };   /* SETTINGS > CONTROLS; WEAPON SHAKE (#173) moved to VIDEO > EFFECTS (#197) */
+enum { CROW_SCHEME, CROW_LOOK_SPEED, CROW_INVERT, CROW_RUMBLE, CROW_REMAP, CROW_GUIDE, CROW_DEFAULTS, CROW_ROD, CONTROLS_ROWS };   /* SETTINGS > CONTROLS; WEAPON SHAKE (#173) moved to VIDEO > EFFECTS (#197) */
 #define REMAP_ROWS (ACT_COUNT + 1)   /* every action, then "restore this scheme" */
 
 /* Video options (VIDEO page), read by the menu scene, intro and level viewer. */
@@ -202,6 +205,10 @@ extern int (*menu_debug_cluster_valid)(int cluster);   /* level.c: 0 for a clust
 /* 1 on a dev image (main.c reads /cd/devmode.bin at boot: 'DEVM' = dev; 6f's build writes it, promote_image.py patches it to 'RELS'): the VIDEO menu's DEBUG tab and
  * '-dev' in the version text. 0 (a release image, a missing file, host tests): no DEBUG tab and every debug row reads OFF. */
 extern int menu_dev_image;
+/* FISHING ROD (EXP): controls_dc.c writes these at every poll (a rod seen, X held, its raw axes); X held on the CROW_ROD row shows the raw axes on the note line. */
+extern int menu_rod_seen, menu_rod_readout, menu_rod_raw[4];   /* raw X, Y, Z, reel */
+extern float menu_rod_g[3];
+extern unsigned menu_rod_word;
 /* DREAMCAST MAGIC (src/gallery.h, level.c level_gallery): the extras model viewer's main menu row. Kill switch: 0 hides the row. */
 #define GALLERY_MODE 1
 /* FIREFIGHT (src/firefight.h, level.c level_firefight): the wave mode of the main menu, after DREAMCAST MAGIC. A Halo: DCE DEPARTURE, not OpenCE. Kill switch: 0 hides the row. */

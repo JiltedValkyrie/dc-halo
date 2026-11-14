@@ -41,7 +41,7 @@ class ClassicMouse(unittest.TestCase):
         self.assertNotRegex(s, r"CONTROLS_SCHEMES[^_]")   # every loop of the HALOCFG table is the legacy four
         self.assertIn("#define BINDINGS_END (16 + CONTROLS_SCHEMES_LEGACY * ACT_SAVED", s)
         h = read("src/settings.h")
-        self.assertIn("#define SETTINGS_SIZE 366", h)   # one VMU block: 128 + 366 of 512, 18 B free
+        self.assertIn("#define SETTINGS_SIZE 370", h)   # one VMU block: 128 + 370 of 512, 14 B free
         self.assertIn("#define CONTROLS_SCHEMES_LEGACY SCHEME_CLASSIC_MOUSE", read("src/controls.h"))
 
     def test_remap_is_closed_on_the_fixed_layout(self):
