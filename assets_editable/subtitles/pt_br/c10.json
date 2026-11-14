@@ -1,0 +1,614 @@
+[
+ {
+  "folder": "x50",
+  "clip": "men01",
+  "tag": 1612,
+  "perm_name": "men01",
+  "seconds": 3.161,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Por que sempre ouvimos esse papo velho, Sargento?"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt01",
+  "tag": 1613,
+  "perm_name": "sgt01",
+  "seconds": 5.999,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Cuidado com a boca, filho. Isso é a sua história. Devia lembrar vocês do que estamos protegendo."
+ },
+ {
+  "folder": "x50",
+  "clip": "men02",
+  "tag": 1614,
+  "perm_name": "men02",
+  "seconds": 6.258,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Ei, se o Covenant quiser se preocupar com essa parte da minha história, por mim tudo bem."
+ },
+ {
+  "folder": "x50",
+  "clip": "bis01",
+  "tag": 1615,
+  "perm_name": "bis01",
+  "seconds": 2.255,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "É, melhor eles do que a gente."
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt02",
+  "tag": 1616,
+  "perm_name": "sgt02",
+  "seconds": 5.817,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Pede com jeitinho quando vê-lo, Bisenti. Tenho certeza que eles vão adorar atender."
+ },
+ {
+  "folder": "x50",
+  "clip": "pilot01",
+  "tag": 1617,
+  "perm_name": "x50_pilot_01",
+  "seconds": 3.187,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "A zona de pouso está limpa! Estou descendo!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt03",
+  "tag": 1618,
+  "perm_name": "sgt03",
+  "seconds": 1.178,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Vai! Vai! Vai!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt04",
+  "tag": 1621,
+  "perm_name": "sgt04",
+  "seconds": 1.222,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Fica perto, Jenkins!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt04b",
+  "tag": 1622,
+  "perm_name": "sgt04b",
+  "seconds": 1.495,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Mendoza, avança!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt06",
+  "tag": 1623,
+  "perm_name": "sgt06",
+  "seconds": 3.41,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Esperem o capitão e o esquadrão dele, depois tratem de meter o rabo lá dentro."
+ },
+ {
+  "folder": "x50",
+  "clip": "bis02",
+  "tag": 1624,
+  "perm_name": "bis02",
+  "seconds": 0.56,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Senhor!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt05",
+  "tag": 1625,
+  "perm_name": "sgt05",
+  "seconds": 1.62,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Certo, vamos!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men05",
+  "tag": 1626,
+  "perm_name": "men05",
+  "seconds": 3.364,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Pois é, estranho, né? Olha só isso."
+ },
+ {
+  "folder": "x50",
+  "clip": "men06",
+  "tag": 1627,
+  "perm_name": "men06",
+  "seconds": 3.66,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Algo bagunçou tudo por dentro."
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt09",
+  "tag": 1628,
+  "perm_name": "sgt09",
+  "seconds": 1.895,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Que é isso? Queimadura de plasma?"
+ },
+ {
+  "folder": "x50",
+  "clip": "men07",
+  "tag": 1629,
+  "perm_name": "men07",
+  "seconds": 4.525,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Sei lá. Talvez tenha sido um acidente, fogo amigo ou algo assim?"
+ },
+ {
+  "folder": "x50",
+  "clip": "key01",
+  "tag": 1630,
+  "perm_name": "key01",
+  "seconds": 1.666,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "O que temos aqui, sargento?"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt10",
+  "tag": 1631,
+  "perm_name": "sgt10",
+  "seconds": 4.516,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Parece uma patrulha do Covenant. Elites durões. Todos mortos."
+ },
+ {
+  "folder": "x50",
+  "clip": "key02",
+  "tag": 1632,
+  "perm_name": "key02",
+  "seconds": 3.065,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Muito bonito. Um amigo seu?"
+ },
+ {
+  "folder": "x50",
+  "clip": "men08",
+  "tag": 1633,
+  "perm_name": "men08",
+  "seconds": 1.326,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Mal nos conhecemos."
+ },
+ {
+  "folder": "x50",
+  "clip": "key03",
+  "tag": 1634,
+  "perm_name": "key03",
+  "seconds": 2.467,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Certo. Vamos abrir essa porta."
+ },
+ {
+  "folder": "x50",
+  "clip": "men09",
+  "tag": 1635,
+  "perm_name": "men09",
+  "seconds": 3.483,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Vou tentar, senhor, mas o Covenant trancou bem isso."
+ },
+ {
+  "folder": "x50",
+  "clip": "key04",
+  "tag": 1636,
+  "perm_name": "key04",
+  "seconds": 1.956,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Só faça, filho."
+ },
+ {
+  "folder": "x50",
+  "clip": "men10",
+  "tag": 1638,
+  "perm_name": "men10",
+  "seconds": 0.766,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Sim, senhor."
+ },
+ {
+  "folder": "x50",
+  "clip": "men11",
+  "tag": 1639,
+  "perm_name": "men11",
+  "seconds": 4.026,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Tenho um mau pressentimento sobre isso."
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt11",
+  "tag": 1640,
+  "perm_name": "sgt11",
+  "seconds": 2.676,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Sempre tem mau pressentimento de alguma coisa."
+ },
+ {
+  "folder": "x50",
+  "clip": "mar101",
+  "tag": 1641,
+  "perm_name": "x50_mar1_01",
+  "seconds": 2.545,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Sargento, consegue me ouvir?"
+ },
+ {
+  "folder": "x50",
+  "clip": "key05",
+  "tag": 1642,
+  "perm_name": "key05",
+  "seconds": 2.247,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "O que está acontecendo, soldado?"
+ },
+ {
+  "folder": "x50",
+  "clip": "mar102",
+  "tag": 1643,
+  "perm_name": "x50_mar1_02",
+  "seconds": 8.934,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Temos contatos, muitos, mas não estão vindo, estão aí e atravessam a gente! Que diabos? Nããão!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt13",
+  "tag": 1644,
+  "perm_name": "sgt13",
+  "seconds": 2.307,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Cabo, na escuta? Câmbio!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt14",
+  "tag": 1647,
+  "perm_name": "sgt14",
+  "seconds": 5.338,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Então você volta pra posição do segundo esquadrão e descobre que merda está rolando."
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt15",
+  "tag": 1649,
+  "perm_name": "sgt15",
+  "seconds": 2.705,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Não tenho tempo pra gracinha, soldado! Eu dei uma ordem!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men13",
+  "tag": 1650,
+  "perm_name": "men13",
+  "seconds": 2.734,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Mas, Sargento, escuta!"
+ },
+ {
+  "folder": "x50",
+  "clip": "key06",
+  "tag": 1651,
+  "perm_name": "key06",
+  "seconds": 1.808,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Que é isso?"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt16",
+  "tag": 1652,
+  "perm_name": "sgt16",
+  "seconds": 1.646,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "De onde vem isso, Mendoza?"
+ },
+ {
+  "folder": "x50",
+  "clip": "men14",
+  "tag": 1653,
+  "perm_name": "men14",
+  "seconds": 1.747,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Em todo lugar menos aqui."
+ },
+ {
+  "folder": "x50",
+  "clip": "men15",
+  "tag": 1654,
+  "perm_name": "men15",
+  "seconds": 1.884,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Ali, Mira!"
+ },
+ {
+  "folder": "x50",
+  "clip": "mar201",
+  "tag": 1657,
+  "perm_name": "x50_mar2_01",
+  "seconds": 2.601,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Ai! Ai!"
+ },
+ {
+  "folder": "x50",
+  "clip": "mar202",
+  "tag": 1658,
+  "perm_name": "x50_mar2_02",
+  "seconds": 2.043,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Tira isso! Tira isso!"
+ },
+ {
+  "folder": "x50",
+  "clip": "bis04",
+  "tag": 1659,
+  "perm_name": "bis04",
+  "seconds": 1.892,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Fica quieto, fica quieto!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt17",
+  "tag": 1660,
+  "perm_name": "sgt17",
+  "seconds": 0.787,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Mandem bala!"
+ },
+ {
+  "folder": "x50",
+  "clip": "bis06",
+  "tag": 1661,
+  "perm_name": "bis06",
+  "seconds": 1.353,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "AAAAH!"
+ },
+ {
+  "folder": "x50",
+  "clip": "key07",
+  "tag": 1662,
+  "perm_name": "key07",
+  "seconds": 2.218,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Sargento, estamos cercados!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt18",
+  "tag": 1663,
+  "perm_name": "sgt18",
+  "seconds": 2.267,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Puta merda, Jenkins, atira com a arma!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men16",
+  "tag": 1664,
+  "perm_name": "men16",
+  "seconds": 1.776,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "São muitos demais, Sargento!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt19",
+  "tag": 1665,
+  "perm_name": "sgt19",
+  "seconds": 1.901,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Nem pense nisso, fuzileiro!"
+ },
+ {
+  "folder": "x50",
+  "clip": "key08",
+  "tag": 1667,
+  "perm_name": "key08",
+  "seconds": 3.68,
+  "speaker_pt_br": "Capitão Keyes",
+  "pt_br": "Volte aqui, fuzileiro! Isso é uma ordem!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt20",
+  "tag": 1668,
+  "perm_name": "sgt20",
+  "seconds": 0.604,
+  "speaker_pt_br": "Sgt. Johnson",
+  "pt_br": "Jenkins!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_010_monitor",
+  "tag": 1682,
+  "perm_name": "C10_extract_010_Monitor",
+  "seconds": 5.802,
+  "speaker_pt_br": "343 Guilty Spark",
+  "pt_br": "Saudações. Sou o Monitor da Instalação 04. Sou 343 Guilty Spark."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_020_monitor",
+  "tag": 1683,
+  "perm_name": "C10_extract_020_Monitor",
+  "seconds": 1.445,
+  "speaker_pt_br": "343 Guilty Spark",
+  "pt_br": "Alguém liberou o Flood."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_030_monitor",
+  "tag": 1684,
+  "perm_name": "C10_extract_030_Monitor",
+  "seconds": 5.256,
+  "speaker_pt_br": "343 Guilty Spark",
+  "pt_br": "Minha função é impedir que ele saia desta instalação, mas preciso da sua ajuda."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_040_monitor",
+  "tag": 1685,
+  "perm_name": "C10_extract_040_Monitor",
+  "seconds": 1.263,
+  "speaker_pt_br": "343 Guilty Spark",
+  "pt_br": "Por aqui."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_050_pilot",
+  "tag": 1686,
+  "perm_name": "C10_extract_050_Pilot",
+  "seconds": 4.13,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Chief, perdi seu sinal. Onde você foi? Chief! Chief!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_insert_030_pilot",
+  "tag": 2922,
+  "perm_name": "C10_insert_030_Pilot",
+  "seconds": 8.986,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "A última transmissão da nave do capitão veio desta área. Isso foi há mais de 12 horas."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_insert_040_pilot",
+  "tag": 2923,
+  "perm_name": "C10_insert_040_Pilot",
+  "seconds": 6.954,
+  "speaker_pt_br": "Piloto",
+  "pt_br": "Quando achar o rádio do Capitão Keyes, avise. Eu vou buscar você."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_050_crazymarine",
+  "tag": 2925,
+  "perm_name": "C10_050_CrazyMarine",
+  "seconds": 3.779,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Fica longe! Fica longe! Não me transforma numa dessas coisas!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_060_crazymarine",
+  "tag": 2926,
+  "perm_name": "C10_060_CrazyMarine",
+  "seconds": 2.606,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Eu estouro seus miolos! Sai de perto!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_070_crazymarine",
+  "tag": 2927,
+  "perm_name": "C10_070_CrazyMarine",
+  "seconds": 2.575,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "GAAAH! AAAAAAAAAAAAH!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_080_crazymarine",
+  "tag": 2928,
+  "perm_name": "C10_080_CrazyMarine",
+  "seconds": 2.905,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Não me toquem, monstros! Morro antes de virar um deles!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_090_crazymarine",
+  "tag": 2929,
+  "perm_name": "C10_090_CrazyMarine",
+  "seconds": 2.801,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Achem outro esconderijo, monstros em todo lugar!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_100_crazymarine",
+  "tag": 2930,
+  "perm_name": "C10_100_CrazyMarine",
+  "seconds": 6.893,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Fingi de morto. Foi o que fiz. Levaram os vivos. Meu Deus, ainda ouço eles. Monstros."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_110_crazymarine",
+  "tag": 2931,
+  "perm_name": "C10_110_CrazyMarine",
+  "seconds": 4.133,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "AAAH! AAAH! AAAH! AAAH!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_120_crazymarine",
+  "tag": 2932,
+  "perm_name": "C10_120_CrazyMarine",
+  "seconds": 2.354,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Me deixem em paz!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_130_crazymarine",
+  "tag": 2933,
+  "perm_name": "C10_130_CrazyMarine",
+  "seconds": 14.968,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Ha, Sargento, Mendoza, mas Sandy, meu Deus, as coisas levaram eles. Sumiram, entendeu? Foram embora!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_140_crazymarine",
+  "tag": 2934,
+  "perm_name": "C10_140_CrazyMarine",
+  "seconds": 1.004,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Não vão me pegar!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_200_pilot",
+  "tag": 2936,
+  "perm_name": "C10_200_Pilot",
+  "seconds": 10.095,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Aqui é Echo 419. Chief, é você? Perdi seu sinal quando você sumiu dentro da estrutura. O que está acontecendo aí embaixo? Estou rastreando movimento por todo lado."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_191_aussie",
+  "tag": 2937,
+  "perm_name": "C10_191_Aussie",
+  "seconds": 10.051,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Graças a Deus você chegou. Estamos perdidos aqui há horas. Depois que perdemos contato com o resto da missão, fomos pro ponto de encontro e essas coisas nos emboscaram. Temos que sair daqui."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_230_pilot",
+  "tag": 2938,
+  "perm_name": "C10_230_Pilot",
+  "seconds": 7.744,
+  "speaker_pt_br": "Piloto (Echo 419)",
+  "pt_br": "Tem uma torre grande a algumas centenas de metros da sua posição. Suba acima da névoa e da copa das árvores e eu posso ir buscar você."
+ }
+]
