@@ -355,11 +355,11 @@ int main(void) {
         for (unsigned i = 0; i < 30 * 12; i++) {
             gameplay_update(&game, GP_STEP, game.player_pos, &w);
             game.actors[u].goal_valid = i < 30 * 6 ? 1 : 0;
-            if (!first && game.unstick_count) first = i + 1;
+            if (!first && gameplay_unstick_count()) first = i + 1;
             if (game.actors[u].pos[1] > max_y) max_y = game.actors[u].pos[1];
         }
         CHECK(first >= 55 && first <= 75, "#256: the first escape after about 2 s of pushing (tick %u)", first);
-        CHECK(game.unstick_count >= 1 && game.unstick_count <= 6, "#256: a bounded number of tries (%u)", (unsigned)game.unstick_count);
+        CHECK(gameplay_unstick_count() >= 1 && gameplay_unstick_count() <= 6, "#256: a bounded number of tries (%u)", gameplay_unstick_count());
         CHECK(max_y < 3.0f, "#256: never off the ledge (y %f)", max_y);
         CHECK(fabsf(game.actors[u].pos[1]) > 0.3f || game.actors[u].pos[0] < 3.5f, "#256: it went another way (%f, %f)", game.actors[u].pos[0], game.actors[u].pos[1]);
     }
