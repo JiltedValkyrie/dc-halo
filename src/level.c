@@ -7772,9 +7772,10 @@ static model_env_t *load_model_env(const uint8_t *d, uint32_t size, uint16_t ver
             et[i].tex = -1;   /* a bitmaps.pak without the mask: no pass */
         if (et[i].tex >= 0) {   /* a bitmaps.pak older than this models.pak holds the cube map's 64 px first face under the same tag: not a sphere map */
             /* #186: a VQ sphere (convert_bitmaps.py ENV_VQ, her ruling 2026-10-27) is a sphere map for the chrome: env_header sets VQ_ENABLE (pvr_format), the
-             * matcap reads its 0xB2 probe (env_probe_for). Glass keeps refusing it: a10's command display pane is a glass record on a VQ sphere (F78, frozen). */
+             * matcap reads its 0xB2 probe (env_probe_for). #189: glass takes it too (Pelican, Warthog, lifepod, cryo, door glass); only a SCREEN pane on a VQ sphere refuses it
+             * (load_model, model_t.screen_glass: a10's command display `monitor huge` and fb_monitor keep their tint-only draw, F78 / F82). */
             const pak_texture *s = &entries[et[i].tex];
-            if ((s->side != ENV_SPHERE_SIDE && s->side != ENV_SPHERE_SIDE_MAX) || s->height || s->fmt != ENV_SPHERE_FMT_565 || (et[i].glass && (s->flags & ENV_SPHERE_BAD_FLAGS)))
+            if ((s->side != ENV_SPHERE_SIDE && s->side != ENV_SPHERE_SIDE_MAX) || s->height || s->fmt != ENV_SPHERE_FMT_565)
                 et[i].tex = -1;
         }
         any |= et[i].tex >= 0 || et[i].glass;
@@ -7785,19 +7786,22 @@ static model_env_t *load_model_env(const uint8_t *d, uint32_t size, uint16_t ver
 
 /* #186: the bytes of the model reflection maps a play draw uploads on first sight (texture_for), not resident yet: the sphere map of a level 3 record
  * (draw_env_part at CHARACTER SHINE FULL) and the x10 ring's mask (draw_ring_part), on a model a static row that is no vehicle places, or a character, never the Chief (a vehicle's own pass
- * is cutscene only, env_caps_apply; the Chief keeps the visor level). effects and weapons tags are lazy_reserve_decide's own sum already. Each entry once. */
+ * is cutscene only, env_caps_apply; the Chief keeps the visor level). #189: and a glass record's VQ sphere (draw_glass_part, 7,510 B) on any placed model, vehicles too, only while glass draws the real map; a screen pane's not. effects and weapons tags are lazy_reserve_decide's own sum already. Each entry once. */
 static uint32_t env_lazy_bytes(void) {
     uint8_t *seen = calloc(entry_count ? entry_count : 1, 1), *drawn = calloc(model_count ? model_count : 1, 1);
     if (!seen || !drawn) { free(seen); free(drawn); return 0; }
     for (uint32_t k = 0; k < placement_count; k++)   /* the static rows that are no vehicle */
-        if (!placements[k].vehicle && placements[k].model < model_count) drawn[placements[k].model] = 1;
+        if (placements[k].model < model_count) drawn[placements[k].model] |= placements[k].vehicle ? 2u : 1u;   /* #189: 2 = a vehicle row (its glass only) */
     uint32_t sum = 0;
     for (uint32_t i = 0; i < model_count; i++) {
         const model_t *m = &models[i];
         if (!(drawn[i] || m->character) || m->chief || !m->env) continue;   /* an actor's model comes per frame (sync_actor_models): a character counts unplaced */
+        const int body = (drawn[i] & 1u) || m->character;   /* a vehicle row counts its glass only (its chrome pass is cutscene only) */
+        const int glass_map = glass_refl_mode(glass_refl, 2, 1) == GLASS_REFL_SPHERE;   /* #189: only the real map uploads (SPHERE CAP OFF); the matcap reads the RAM probe */
         for (unsigned s = 0; s < m->shaders; s++) {
             const model_env_t *ev = &m->env[s];
-            const int t = ev->min_level == ENV_LEVEL_RING ? (ev->tex >= 0 ? ev->mask : -1) : ev->glass ? -1 : env_texture(ev, ENV_LEVEL_FULL);
+            const int screen = s < 32 && (m->screen_glass >> s & 1u);   /* #189: a screen pane's sphere stays out (F78 / F82) */
+            const int t = ev->glass ? (screen || !glass_map || ev->tex < 0 || !(entries[ev->tex].flags & ENV_SPHERE_BAD_FLAGS) ? -1 : ev->tex) : !body ? -1 : ev->min_level == ENV_LEVEL_RING ? (ev->tex >= 0 ? ev->mask : -1) : env_texture(ev, ENV_LEVEL_FULL);
             if (t < 0 || (uint32_t)t >= entry_count || seen[t] || textures[t].mem || textures[t].tried || !entries[t].size) continue;
             seen[t] = 1;
             const char *n = asset_tag_name(entries[t].tag);
@@ -8129,6 +8133,8 @@ static int load_model(model_t *m, const model_row_t *row) {
         if (m->env[i].glass) {   /* glass: its own passes (draw_glass_part); the matcap colour reads the map's RAM copy, loaded now */
             m->has_glass = 1;
             if (i < 32 && shader_screen_name(m, i)) m->screen_glass |= 1u << i;
+            if (shader_screen_name(m, i) && m->env[i].tex >= 0 && (entries[m->env[i].tex].flags & ENV_SPHERE_BAD_FLAGS))
+                m->env[i].tex = -1;   /* #189: a screen pane on a VQ sphere stays tint only, as before (F78 / F82 displays identical) */
             if (i < 32 && shader_screen_open(m, i)) m->screen_open |= 1u << i;   /* #255 */
             if (m->env[i].tex >= 0) env_probe_for(m->env[i].tex);
         } else if (m->env[i].tex >= 0) {

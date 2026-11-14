@@ -476,16 +476,26 @@ class LevelTests(unittest.TestCase):
         return (ROOT / "src/level.c").read_text(encoding="utf8")
 
     def test_vq_chrome_budget(self):
-        """#186: a VQ sphere is a chrome sphere map again (glass still refuses it: F78's pane), and the reflection pass of any model but the Chief shares
+        """#186: a VQ sphere is a chrome sphere map again; #189: glass takes it too, only a screen pane on one refuses it (F78 / F82), and the reflection pass of any model but the Chief shares
         MATCAP_MODEL_BUDGET in gameplay (b30's c_storage crates at CHARACTER SHINE FULL had no cap); a baked scene draws as before."""
         src = self.level()
-        self.assertIn("s->fmt != ENV_SPHERE_FMT_565 || (et[i].glass && (s->flags & ENV_SPHERE_BAD_FLAGS)))", src)
+        self.assertIn("s->fmt != ENV_SPHERE_FMT_565)", src)
+        self.assertIn("if (shader_screen_name(m, i) && m->env[i].tex >= 0 && (entries[m->env[i].tex].flags & ENV_SPHERE_BAD_FLAGS))\n                m->env[i].tex = -1;", src.replace("\r\n", "\n"))
         body = self.body(src, "static void draw_env_part(")
         self.assertIn("const int budgeted = !cinema_mode && !m->chief;", body)
         self.assertIn("if (budgeted && (vertex_count > matcap_model_left || verts_left <= FX_VERTEX_RESERVE + vertex_count))", body)
         self.assertLess(body.index("if (budgeted && (vertex_count"), body.index("pvr_prim(&header"))   # refused before the header goes to the list
         self.assertIn("if (budgeted) matcap_model_left -= vertex_count;", body)
         self.assertLess(src.index("static uint32_t matcap_model_left;"), src.index("static void draw_env_part("))
+
+    def test_glass_sphere_in_lazy_reserve(self):
+        """#189 (Parity): a glass record's VQ sphere uploads on first sight in play only at the real-map glass level, so lazy_reserve_decide counts it then (any placed model, vehicles too); a screen pane's stays out (F78 / F82)."""
+        body = self.body(self.level(), "static uint32_t env_lazy_bytes(void) {")
+        self.assertIn("drawn[placements[k].model] |= placements[k].vehicle ? 2u : 1u;", body)
+        self.assertIn("const int screen = s < 32 && (m->screen_glass >> s & 1u);", body)
+        self.assertIn("const int glass_map = glass_refl_mode(glass_refl, 2, 1) == GLASS_REFL_SPHERE;", body)   # the default matcap reserves 0 B
+        self.assertIn("const int t = ev->glass ? (screen || !glass_map || ev->tex < 0 || !(entries[ev->tex].flags & ENV_SPHERE_BAD_FLAGS) ? -1 : ev->tex) : !body ? -1 :", body)   # VQ glass only
+        self.assertNotIn("ev->glass ? -1 : env_texture", body)
 
     def body(self, text, signature):
         start = text.index(signature)
