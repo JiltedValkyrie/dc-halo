@@ -31,7 +31,7 @@
 /* The VRAM gate (#336, her b6: "Bloom and godrays dont even work": the fixed 448 KB reserve of 2026-11-12 left them idle at 170-292 KB free): the bloom map (17 KB), SH4FTS (16 KB) and
  * the grain tile (8 KB) are made when their size, this margin and the lazy bytes still to come (level.c level_lazy_left: the map's effects\ / weapons\ bitmaps and model spheres not
  * yet resident, capped as the load's lazy reserve) are free; a refusal tries again every SH4DER_FX_RETRY_MS. */
-#define SH4DER_FX_VRAM_MARGIN_KB 32
+#define SH4DER_FX_VRAM_MARGIN_KB 48   /* #340: covers the pause fonts (menu_sink_hud.c DOSSIER_VRAM_MAX 40 KB, made on every pause and outside level_lazy_left) + 8 KB: a part never takes the room they need */
 #define SH4DER_FX_RETRY_MS 1000u
 /* level.c: the lazy uploads' bytes still to come this load (0 in a cutscene) */
 uint32_t level_lazy_left(void);

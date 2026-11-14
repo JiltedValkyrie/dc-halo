@@ -41,7 +41,13 @@ class Gate(unittest.TestCase):
         margin = int(re.search(r"#define SH4DER_FX_VRAM_MARGIN_KB (\d+)", read("src/pvr_fx.h")).group(1))
         self.assertGreater(17 + 448, 170)
         self.assertLessEqual(17 + margin + 100, 170)   # with up to 100 KB of lazy bitmaps still to come the bloom starts at 170 KB free
-        self.assertLessEqual(17 + 16 + 8 + 3 * margin, 448 - 300)   # all three parts together stay far under the old reserve
+        self.assertLessEqual(17 + 16 + 8 + 3 * margin, 448 - 250)   # all three parts together stay far under the old reserve
+
+    def test_margin_holds_the_pause_fonts(self):   # #340: the pause makes the dossier atlases (40 KB) on every open, not counted in level_lazy_left: an effect must leave them room
+        margin = int(re.search(r"#define SH4DER_FX_VRAM_MARGIN_KB (\d+)", read("src/pvr_fx.h")).group(1))
+        dossier = int(re.search(r"#define DOSSIER_VRAM_MAX \((\d+)u \* 1024u\)", read("src/menu_sink_hud.c")).group(1))
+        self.assertGreaterEqual(margin, dossier + 8)   # 40 + 8 KB slack
+        self.assertLessEqual(17 + margin, 140)   # her b7 tightest start (156 KB free before BLOOM, nothing lazy left) still passes
 
     def test_retry_and_rows(self):
         c = read("src/pvr_fx.c")
