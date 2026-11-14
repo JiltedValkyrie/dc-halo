@@ -40,7 +40,20 @@ typedef struct { uint8_t follow, stance, vehicle; float revive_first_until; } ff
 #define FFA_ENGAGE_WU 30.0f       /* an enemy this near makes the bot fight instead of just follow */
 #define FFA_FIGHT_WU 10.0f        /* the range it fights from: it walks to this far from the nearest enemy, no closer than FFA_TOO_CLOSE_WU */
 #define FFA_TOO_CLOSE_WU 4.0f
-#define FFA_LEASH_EXTRA_WU 12.0f  /* how far past its follow distance a bot may go to the fight (COVER 4, PUSH 30) */
+#define FFA_LEASH_EXTRA_WU 12.0f  /* how far past its follow distance a bot may go to the fight (COVER: FFA_COVER_MAX_WU from the player; ATTACK hunts, ffa_bot_hunt) */
+/* #342 (her 11-14: the chat orders do what they say; Halo: DCE DEPARTURE, OpenCE has no squad orders, nothing of OpenCE's changes). COVER ME stays at the player's back; ATTACK goes and searches. */
+#define FFA_COVER_FOLLOW_WU 3.5f  /* COVER ME: its point is this far behind the player (his look), the bots 45 degrees apart */
+#define FFA_COVER_MAX_WU 6.0f     /* ... never farther from him than this, the hide spots too */
+#define FFA_COVER_SLACK_WU 1.5f   /* ... it walks once it is this far off its point */
+#define FFA_COVER_ENGAGE_WU 15.0f /* ... and walks to no fight farther than this from him (it still shoots from where it is) */
+#define FFA_HUNT_WU 40.0f         /* ATTACK: an enemy within this of the player is hunted */
+#define FFA_HUNT_CLOSE_WU 6.0f    /* ... walked to this far off, then gameplay.c move_actor's own chase and fire */
+#define FFA_HUNT_SWEEP_WU 6.0f    /* ... none: its last-seen point, then 4 points this far round it (twice as far round the player when none was seen) */
+#define FFA_HUNT_LEG_S 5.0f       /* ... a sweep point not reached by then is given up */
+#define FFA_HUNT_QUIET_S 10.0f    /* ... no enemy within FFA_HUNT_WU this long: the order is over, it follows */
+#define FFA_HUNT_MAX_S 60.0f      /* ... over after this whatever */
+enum { FFA_HUNT_IDLE, FFA_HUNT_ON, FFA_HUNT_DONE };
+enum { FFA_HUNT_OVER_NONE, FFA_HUNT_OVER_CLEAR, FFA_HUNT_OVER_TIME };
 #define FFA_STRAFE_WU 2.5f        /* one sidestep */
 #define FFA_REPOS_MIN_S 1.5f      /* a strafe or a crouched stand lasts this to FFA_REPOS_MAX_S */
 #define FFA_REPOS_MAX_S 3.5f
@@ -68,7 +81,8 @@ typedef int (*ffa_los_fn)(void *user, const float from[3], const float to[3]);
 #define FFA_REPATH_S 0.5f         /* a bot asks the route at most this often, and when its goal moved FFA_REPATH_WU */
 #define FFA_REPATH_WU 2.0f
 #define FFA_WAYPOINT_WU 1.0f      /* a waypoint is reached this near */
-typedef struct { float timer; float goal[3]; int8_t side; uint8_t retreat, phase, peek_ok, cover_ok, path_n, path_i; uint16_t count; float peek[3], path[FFA_PATH_MAX][3], path_goal[2], repath; int8_t nogo_side; } ffa_tac_t;   /* one bot: the reposition timer, the strafe goal, the side, retreating, strafe (0), crouched stand (1) or walking to the fight (2); OUTPOST M2: the side it goes round a shaft (ff_nogo_steer) */
+typedef struct { float timer; float goal[3]; int8_t side; uint8_t retreat, phase, peek_ok, cover_ok, path_n, path_i; uint16_t count; float peek[3], path[FFA_PATH_MAX][3], path_goal[2], repath; int8_t nogo_side;
+                 float hunt_since, hunt_quiet, hunt_leg, hunt_seen[2]; uint8_t hunt, hunt_seen_ok, hunt_sweep, hunt_over; } ffa_tac_t;   /* one bot: the reposition timer, the strafe goal, the side, retreating, strafe (0), crouched stand (1) or walking to the fight (2); OUTPOST M2: the side it goes round a shaft (ff_nogo_steer); #342 ATTACK's hunt (FFA_HUNT_*: the clocks, the last-seen point, the sweep point, the ending the level reads in hunt_over) */
 #define FFA_REVIVE_FALLBACK_S 12.0f /* the player has been downed this long (FFV_DOWNED_SECONDS - downed_left) with an enemy still at the body: the picked bot goes anyway (a wave 10 swarm on the corpse) */
 
 enum { FFA_ABSENT, FFA_ALIVE, FFA_DOWNED, FFA_DEAD };   /* a bot's state; the player's is ffa_t.player_state (ALIVE, DOWNED, DEAD) */
@@ -105,6 +119,7 @@ typedef struct {
     ffs_bot_t skill[FFA_BOTS];       /* OUTPOST O3: each slot's skill numbers (ffs_resolve after ffa_init); zero = today's */
     float player_revive_time;        /* OUTPOST O9: the player's revive time factor (MED BAY), 0 = 1 */
     uint8_t regroup[FFA_BOTS];       /* 1: a FOLLOW order is fresh (the chat's FFC_REGROUP_S; the level sets it each tick): no tactics, the bot walks to the player */
+    float player_aim[2];             /* #342: the player's look, xy unit (ffa_frame from gameplay_t.player_aim; zero none): COVER ME stands at his back */
 } ffa_t;
 
 /* OUTPOST (Halo: DCE DEPARTURE, docs/archive/outpost/OUTPOST.md 3.1): match slot k (bot k + 1) holds a roster bot of the player's team. outpost_team.h ot_apply fills these before a run; NULL / 0 / -1 is today's three companions.
@@ -210,7 +225,8 @@ static inline void ffa_step(ffa_t *a, float dt, int results[FFA_BOTS + 1]) {
 enum { FFA_WANT_FOLLOW, FFA_WANT_GO_REVIVE, FFA_WANT_REVIVE, FFA_WANT_HOLD,
        FFA_WANT_ADVANCE, FFA_WANT_STRAFE, FFA_WANT_RETREAT,   /* walk to plan.goal and shoot on the way (B1) */
        FFA_WANT_FIGHT,                                        /* stand and shoot, crouched when plan.cover_crouch */
-       FFA_WANT_PICKUP };                                     /* walk to a health or shield pack (B4, ffa_bot_pickup) */
+       FFA_WANT_PICKUP,                                       /* walk to a health or shield pack (B4, ffa_bot_pickup) */
+       FFA_WANT_HUNT };                                       /* #342 ATTACK: walk to plan.goal, there no HOLD (gameplay.c chases and shoots) */
 typedef struct {
     float pos[3];
     float health_fraction;          /* 0..1 of its own health + shield, each as a percent over 200 (a bot with no shield tops out at 0.5) */
@@ -220,6 +236,8 @@ typedef struct {
     float enemy_pos[3];             /* where that enemy is (xy) */
     float clock;                    /* the director clock, seconds (revive_first_until is on it) */
     float enemy_near_bots[FFA_BOTS];/* O3 MEDIC: the nearest living enemy to each downed bot's body, 1e9 none (read only for a bot with FFS_F_REVIVE_BOTS) */
+    int hunt_ok;                    /* #342 ATTACK: 1 = hunt_pos is the living enemy nearest the bot of those within FFA_HUNT_WU of the player (scanned only for an ATTACK bot); 0 none */
+    float hunt_pos[3];
 } ffa_bot_view_t;
 typedef struct {
     int want;                       /* FFA_WANT_* */
@@ -227,6 +245,8 @@ typedef struct {
     float follow_wu;                /* the distance the follow order keeps */
     int crouch;                     /* REVIVE: crouch in the circle */
     int cover_crouch;               /* FIGHT: shoot crouched (B1) */
+    int at_back;                    /* #342 COVER ME: goal is its point at the player's back, back_yaw the way it watches there */
+    float back_yaw;
 } ffa_bot_plan_t;
 
 static inline float ffa_follow_wu(unsigned follow) {
@@ -240,6 +260,17 @@ static inline void ffa_bot_decide(const ffa_t *a, unsigned slot, const ffa_bot_v
     out->want = FFA_WANT_FOLLOW;
     out->follow_wu = ffa_follow_wu(o->follow);
     memcpy(out->goal, a->player_pos, sizeof(out->goal));
+    if (o->stance == FFB_STANCE_COVER) {   /* #342 COVER ME: close, at his back, the bots 45 degrees apart; no look yet: the plain follow */
+        out->follow_wu = FFA_COVER_FOLLOW_WU;
+        const shz_vec2_t aim = shz_vec2_init(a->player_aim[0], a->player_aim[1]);
+        if (shz_vec2_magnitude_sqr(aim) > 0.25f) {
+            static const float spread[3] = { 0.0f, 0.7853982f, -0.7853982f };
+            out->back_yaw = shz_atan2f(-aim.y, -aim.x) + spread[(slot - 1) % 3u];
+            const shz_sincos_t sc = shz_sincosf(out->back_yaw);
+            out->goal[0] = a->player_pos[0] + sc.cos * FFA_COVER_FOLLOW_WU; out->goal[1] = a->player_pos[1] + sc.sin * FFA_COVER_FOLLOW_WU;
+            out->at_back = 1;
+        }
+    }
     if (o->stance == FFB_STANCE_HOLD) { out->want = FFA_WANT_HOLD; memcpy(out->goal, in->pos, sizeof(out->goal)); }
     if (a->player_state == FFA_DOWNED && reviver_slot == (int)slot - 1) {
         const int forced = o->revive_first_until > in->clock;
@@ -320,20 +351,69 @@ static inline int ffa_find_cover(const ffa_t *a, const float B[3], const float E
     return 0;
 }
 
+/* #342 ATTACK (her 11-14: "goes and searches for enemies", not next to the player; Halo: DCE DEPARTURE, OpenCE has no squad orders). On a plain FOLLOW plan of a PUSH bot: the nearest enemy within
+ * FFA_HUNT_WU of the player (ffa_frame's scan: in->hunt_ok / hunt_pos) is walked to FFA_HUNT_CLOSE_WU off, then gameplay.c move_actor chases and shoots it (no HOLD); none: the last-seen point, then 4 sweep points
+ * round it (one line of sight each, clear floor, inside the hunt circle). Over (t->hunt_over: the level puts the chat's stance back to NORMAL and logs it) after FFA_HUNT_QUIET_S with no enemy or FFA_HUNT_MAX_S;
+ * then the normal stance until a new order. A revive, a pack, a fresh FOLLOW and a hurt bot's retreat keep their plans (0: the normal tactics). Cost: no trace while it sees an enemy, one per sweep point. */
+static inline int ffa_bot_hunt(const ffa_t *a, unsigned slot, const ffa_bot_view_t *in, float dt, ffa_tac_t *t, ffa_bot_plan_t *out) {
+    if (a->orders[slot - 1].stance != FFB_STANCE_PUSH) { t->hunt = FFA_HUNT_IDLE; t->hunt_over = FFA_HUNT_OVER_NONE; return 0; }
+    if (t->hunt == FFA_HUNT_IDLE) { t->hunt = FFA_HUNT_ON; t->hunt_since = t->hunt_quiet = t->hunt_leg = 0.0f; t->hunt_seen_ok = t->hunt_sweep = 0; t->hunt_over = FFA_HUNT_OVER_NONE; }
+    if (t->hunt != FFA_HUNT_ON) return 0;
+    t->hunt_since += dt;
+    if (in->hunt_ok) { t->hunt_seen[0] = in->hunt_pos[0]; t->hunt_seen[1] = in->hunt_pos[1]; t->hunt_seen_ok = 1; t->hunt_quiet = t->hunt_leg = 0.0f; t->hunt_sweep = 0; }
+    else t->hunt_quiet += dt;
+    if (t->hunt_quiet >= FFA_HUNT_QUIET_S || t->hunt_since >= FFA_HUNT_MAX_S) {
+        t->hunt = FFA_HUNT_DONE; t->hunt_over = (uint8_t)(t->hunt_quiet >= FFA_HUNT_QUIET_S ? FFA_HUNT_OVER_CLEAR : FFA_HUNT_OVER_TIME);
+        return 0;
+    }
+    if (out->want != FFA_WANT_FOLLOW || a->regroup[slot - 1] || t->retreat || (in->fit < FFA_RETREAT_HEALTH && in->enemy_distance < FFA_RETREAT_WU)) return 0;
+    const shz_vec2_t B = shz_vec2_init(in->pos[0], in->pos[1]);
+    shz_vec2_t g = B;
+    if (in->hunt_ok) {
+        const shz_vec2_t E = shz_vec2_init(in->hunt_pos[0], in->hunt_pos[1]);
+        if (shz_vec2_distance_sqr(B, E) > (FFA_HUNT_CLOSE_WU + 1.0f) * (FFA_HUNT_CLOSE_WU + 1.0f)) g = shz_vec2_add(E, shz_vec2_scale(shz_vec2_normalize_safe(shz_vec2_sub(B, E)), FFA_HUNT_CLOSE_WU));
+    } else {
+        static const float dir[4][2] = { { 1.0f, 0.0f }, { 0.0f, 1.0f }, { -1.0f, 0.0f }, { 0.0f, -1.0f } };
+        const shz_vec2_t P = shz_vec2_init(a->player_pos[0], a->player_pos[1]), C = t->hunt_seen_ok ? shz_vec2_init(t->hunt_seen[0], t->hunt_seen[1]) : P;
+        const float r = t->hunt_seen_ok ? FFA_HUNT_SWEEP_WU : 2.0f * FFA_HUNT_SWEEP_WU;
+        while (t->hunt_sweep <= 4) {   /* 0 the last-seen point, 1..4 round it; the bots start the round at different points */
+            if (t->hunt_sweep == 0) {
+                if (!t->hunt_seen_ok) { t->hunt_sweep++; continue; }
+                g = C;
+            } else {
+                const unsigned k = (t->hunt_sweep + slot) & 3u;
+                g = shz_vec2_add(C, shz_vec2_scale(shz_vec2_init(dir[k][0], dir[k][1]), r));
+                if (t->hunt_leg == 0.0f) {   /* a new sweep point: inside the hunt circle, on clear floor, in sight of the centre */
+                    const float c3[3] = { C.x, C.y, in->pos[2] + 0.5f }, g3[3] = { g.x, g.y, in->pos[2] + 0.5f };
+                    if (shz_vec2_distance_sqr(g, P) > FFA_HUNT_WU * FFA_HUNT_WU || ffa_nogo_blocks(a, c3, g.x, g.y) || (a->los && !a->los(a->env_user, c3, g3))) { t->hunt_sweep++; continue; }
+                }
+            }
+            if (shz_vec2_distance_sqr(B, g) < 1.5f * 1.5f || t->hunt_leg >= FFA_HUNT_LEG_S) { t->hunt_sweep++; t->hunt_leg = 0.0f; continue; }
+            t->hunt_leg += dt;
+            break;
+        }
+        if (t->hunt_sweep > 4) g = B;   /* swept: it waits there for the quiet time */
+    }
+    out->want = FFA_WANT_HUNT; out->goal[0] = g.x; out->goal[1] = g.y; out->goal[2] = in->pos[2];
+    return 1;
+}
+
 /* B1 + B3. Called by ffa_frame on a plan that is plain FOLLOW; it may turn it into ADVANCE (walk to the fight), STRAFE (a sidestep), FIGHT (stand and shoot, crouched when COVER or in the crouched half of
  * the cycle) or RETREAT (fall back when hurt). The COVER stance peeks and hides: it walks to a hidden spot (ffa_find_cover) and crouches there for the reposition time, then steps back to where it was
  * and shoots (Halo: DCE DEPARTURE; the unit that leaves cover to attack is OpenCE's ai/action_uncover.c, HYPOTHESIS for the timings). A hurt bot hides the same way if it can, else falls back behind the player.
  * Cheap: a handful of 2D vector operations per bot per tick, on the nearest-enemy scan the frame already made. HOLD, the revive plans and a bot with no enemy within FFA_ENGAGE_WU are left alone (FOLLOW:
- * the old behaviour). PUSH advances far and then chases by itself (gameplay.c move_actor, the sensed target), never stands. */
+ * the old behaviour). #342: PUSH (ATTACK) is ffa_bot_hunt's; when the hunt leaves the plan (over, a hurt bot) it fights as NORMAL. COVER keeps within FFA_COVER_MAX_WU of the player and walks to no fight
+ * farther than FFA_COVER_ENGAGE_WU from him. */
 static inline void ffa_bot_tactics_pick(const ffa_t *a, unsigned slot, const ffa_bot_view_t *in, float dt, ffa_tac_t *t, ffa_bot_plan_t *out) {
-    const ffb_orders_t *o = &a->orders[slot - 1];
+    if (ffa_bot_hunt(a, slot, in, dt, t, out)) return;
+    const unsigned stance = a->orders[slot - 1].stance == FFB_STANCE_PUSH ? FFB_STANCE_NORMAL : a->orders[slot - 1].stance;
     const int engaged = in->enemy_distance <= FFA_ENGAGE_WU;
-    if (out->want != FFA_WANT_FOLLOW || o->stance == FFB_STANCE_HOLD || !engaged || a->regroup[slot - 1]) { t->retreat = 0; t->timer = 0.0f; t->phase = 0; t->peek_ok = t->cover_ok = 0; return; }
+    if (out->want != FFA_WANT_FOLLOW || stance == FFB_STANCE_HOLD || !engaged || a->regroup[slot - 1]) { t->retreat = 0; t->timer = 0.0f; t->phase = 0; t->peek_ok = t->cover_ok = 0; return; }
     const shz_vec2_t P = shz_vec2_init(a->player_pos[0], a->player_pos[1]), B = shz_vec2_init(in->pos[0], in->pos[1]), E = shz_vec2_init(in->enemy_pos[0], in->enemy_pos[1]);
     const ffs_bot_t *sk = &a->skill[slot - 1];   /* O3: the skill's ranges (zero: the constants) */
     const float fight_wu = ffs_fight_wu(sk, FFA_FIGHT_WU), close_wu = ffs_too_close_wu(sk, FFA_TOO_CLOSE_WU), strafe_wu = ffs_strafe_wu(sk, FFA_STRAFE_WU);
     const int flank = ffs_has(sk, FFS_F_FLANK);
-    const float leash = out->follow_wu + (o->stance == FFB_STANCE_PUSH ? 30.0f : o->stance == FFB_STANCE_COVER ? 4.0f : ffs_leash_extra_wu(sk, FFA_LEASH_EXTRA_WU));
+    const float leash = stance == FFB_STANCE_COVER ? FFA_COVER_MAX_WU : out->follow_wu + ffs_leash_extra_wu(sk, FFA_LEASH_EXTRA_WU);
     if (t->retreat) { if (in->fit >= FFA_RETREAT_RESUME) t->retreat = 0; }
     else if (in->fit < FFA_RETREAT_HEALTH && in->enemy_distance < FFA_RETREAT_WU) {
         t->retreat = 1;
@@ -348,8 +428,9 @@ static inline void ffa_bot_tactics_pick(const ffa_t *a, unsigned slot, const ffa
     if (shz_vec2_distance_sqr(B, P) > leash * leash) return;   /* too far from the player: plain FOLLOW brings it back */
     const float d = shz_vec2_distance(B, E);
     const shz_vec2_t away = shz_vec2_normalize_safe(shz_vec2_sub(B, E));
-    const int cycling = o->stance == FFB_STANCE_COVER && a->los && t->peek_ok;   /* a hide spot is up to 5 wu off the fight position: the range test has that much more slack */
-    if (d > fight_wu + (cycling ? 11.0f : 5.0f) || d < close_wu || t->phase == FFA_PH_ADVANCE) {   /* to the fight range: from far, or backing off from too near; keeps going until it is there */
+    const int cycling = stance == FFB_STANCE_COVER && a->los && t->peek_ok;   /* a hide spot is up to 5 wu off the fight position: the range test has that much more slack */
+    const int far_for_cover = stance == FFB_STANCE_COVER && shz_vec2_distance_sqr(E, P) > FFA_COVER_ENGAGE_WU * FFA_COVER_ENGAGE_WU;   /* #342: COVER ME walks to no far fight */
+    if ((!far_for_cover && (d > fight_wu + (cycling ? 11.0f : 5.0f) || t->phase == FFA_PH_ADVANCE)) || d < close_wu) {   /* to the fight range: from far, or backing off from too near; keeps going until it is there */
         shz_vec2_t g = shz_vec2_add(E, shz_vec2_scale(away, fight_wu));
         if (shz_vec2_distance(g, P) > leash) g = shz_vec2_add(P, shz_vec2_scale(shz_vec2_normalize_safe(shz_vec2_sub(g, P)), leash));   /* never past the leash */
         if (t->phase == FFA_PH_ADVANCE && ((d <= fight_wu + 1.5f && d >= close_wu + 1.0f) || shz_vec2_distance_sqr(B, g) < 0.6f * 0.6f)) { t->phase = FFA_PH_STAND; t->timer = 0.0f; t->peek_ok = 0; }   /* there (or at the leash) */
@@ -360,9 +441,8 @@ static inline void ffa_bot_tactics_pick(const ffa_t *a, unsigned slot, const ffa
             return;
         }
     }
-    if (o->stance == FFB_STANCE_PUSH) return;   /* PUSH never stands: move_actor chases what it senses */
     t->timer -= dt;
-    if (o->stance == FFB_STANCE_COVER && a->los) {   /* hide, peek, hide ... */
+    if (stance == FFB_STANCE_COVER && a->los) {   /* hide, peek, hide ... */
         if (t->timer <= 0.0f) {
             t->count++;
             t->timer = shz_lerpf(FFA_REPOS_MIN_S, FFA_REPOS_MAX_S, ffa_hash01(slot, t->count));
@@ -380,7 +460,7 @@ static inline void ffa_bot_tactics_pick(const ffa_t *a, unsigned slot, const ffa
     if (t->timer <= 0.0f || (t->phase == FFA_PH_STRAFE && shz_vec2_distance_sqr(B, shz_vec2_init(t->goal[0], t->goal[1])) < 0.5f * 0.5f)) {   /* the next position: sidestep one way (until it gets there), then a crouched stand, then the other way */
         t->count++;
         t->timer = shz_lerpf(FFA_REPOS_MIN_S, FFA_REPOS_MAX_S, ffa_hash01(slot, t->count));
-        t->phase = o->stance == FFB_STANCE_COVER ? FFA_PH_STAND : (uint8_t)(t->phase == FFA_PH_STRAFE && !flank ? FFA_PH_STAND : FFA_PH_STRAFE);   /* O3 RUNNER: strafe after strafe, the same way round */
+        t->phase = stance == FFB_STANCE_COVER ? FFA_PH_STAND : (uint8_t)(t->phase == FFA_PH_STRAFE && !flank ? FFA_PH_STAND : FFA_PH_STRAFE);   /* O3 RUNNER: strafe after strafe, the same way round */
         if (t->phase == FFA_PH_STRAFE) {
             t->timer = FFA_STRAFE_MAX_S;
             if (!flank || t->side == 0) t->side = t->side >= 0 ? -1 : 1;

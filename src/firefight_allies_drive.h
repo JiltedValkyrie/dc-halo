@@ -29,13 +29,28 @@ static inline float ffa_nearest_enemy_pos(const gameplay_t *g, const float at[3]
     return best;
 }
 static inline float ffa_nearest_enemy(const gameplay_t *g, const float at[3]) { return ffa_nearest_enemy_pos(g, at, NULL); }
+/* #342 ATTACK: the living enemy nearest the bot of those within FFA_HUNT_WU of the player; 1 found (pos), 0 none. One pass over the actor slots, squared distances. */
+static inline int ffa_hunt_enemy(const gameplay_t *g, const float player[3], const float bot[3], float pos[3]) {
+    float best = 1.0e30f;
+    int found = 0;
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        const gameplay_actor_t *e = &g->actors[i];
+        if (!e->occupied || e->state == GP_DEAD || !ffa_enemy_faction(e->faction)) continue;
+        const shz_vec2_t E = shz_vec2_init(e->pos[0], e->pos[1]);
+        if (shz_vec2_distance_sqr(E, shz_vec2_init(player[0], player[1])) > FFA_HUNT_WU * FFA_HUNT_WU) continue;
+        const float d = shz_vec2_distance_sqr(E, shz_vec2_init(bot[0], bot[1]));
+        if (d < best) { best = d; found = 1; pos[0] = e->pos[0]; pos[1] = e->pos[1]; pos[2] = e->pos[2]; }
+    }
+    return found;
+}
 
 /* The bot's actor: orders it to a goal on the ground (the unit walks and shoots), or to stand (HOLD: shoots from there), crouched or not. */
-static inline void ffa_steer(gameplay_actor_t *b, const ffa_bot_plan_t *plan, unsigned stance, const float player[3]) {
+static inline void ffa_steer(gameplay_actor_t *b, const ffa_bot_plan_t *plan, const float player[3], float dt) {
     int go = 0;
     float goal[3] = { plan->goal[0], plan->goal[1], b->pos[2] };
     switch (plan->want) {
     case FFA_WANT_FOLLOW: {
+        if (plan->at_back) { go = ffa_dist2d(b->pos, plan->goal) > FFA_COVER_SLACK_WU; break; }   /* #342 COVER ME: to its point at his back once it is off it */
         const float d = ffa_dist2d(b->pos, player);
         if (d > plan->follow_wu + 1.0f) {   /* too far: walk to a point on the line to the player, follow_wu * 0.8 short of him */
             const float keep = plan->follow_wu * 0.8f, dx = b->pos[0] - player[0], dy = b->pos[1] - player[1], inv = d > 1.0e-4f ? 1.0f / d : 0.0f;
@@ -45,13 +60,21 @@ static inline void ffa_steer(gameplay_actor_t *b, const ffa_bot_plan_t *plan, un
         break;
     }
     case FFA_WANT_GO_REVIVE: go = 1; break;
+    case FFA_WANT_HUNT: go = ffa_dist2d(b->pos, plan->goal) > 1.0f; break;   /* #342 ATTACK: to the enemy or the sweep point; there no HOLD below, gameplay.c chases and shoots */
     case FFA_WANT_ADVANCE: case FFA_WANT_STRAFE: case FFA_WANT_RETREAT: case FFA_WANT_PICKUP: go = 1; break;   /* B1: the tactics' point, shooting on the way */
     default: break;   /* HOLD, REVIVE: stand */
     }
     b->goal_valid = (uint8_t)go;
     if (go) { b->goal[0] = goal[0]; b->goal[1] = goal[1]; b->goal[2] = goal[2]; }
-    /* standing: shoots from where it is; walking: the goal wins; PUSH never holds (chases what it senses) */
-    if (go || (plan->want == FFA_WANT_FOLLOW && stance == FFB_STANCE_PUSH)) b->ai_flags &= (uint16_t)~GP_AI_HOLD; else b->ai_flags |= GP_AI_HOLD;
+    /* standing: shoots from where it is; walking: the goal wins; a hunt never holds (chases what it senses) */
+    if (go || plan->want == FFA_WANT_HUNT) b->ai_flags &= (uint16_t)~GP_AI_HOLD; else b->ai_flags |= GP_AI_HOLD;
+    if (plan->want == FFA_WANT_FOLLOW && plan->at_back && !go && (b->last_seen <= 0.0f || b->target == -2)) {   /* #342 COVER ME, nothing to shoot: it watches his back (gameplay.c face_target turns it to a target) */
+        float turn = plan->back_yaw - b->yaw;
+        while (turn > 3.14159265f) turn -= 6.2831853f;
+        while (turn < -3.14159265f) turn += 6.2831853f;
+        const float step = 5.2359878f * dt;   /* gameplay.c GP_TURN_STEP: 300 degrees a second */
+        b->yaw += turn > step ? step : turn < -step ? -step : turn;
+    }
     if (plan->crouch || plan->cover_crouch) b->dcrouch |= (uint8_t)(GP_DCROUCH_HELD | GP_DCROUCH_DOWN); else b->dcrouch &= (uint8_t)~(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);
 }
 
@@ -144,6 +167,7 @@ static inline void ffa_nogo_walk(const ffa_t *a, ffa_tac_t *t, gameplay_actor_t 
 /* One tick. results[0..3] as ffa_step. player_alive: the human can be a reviver (not downed, not dead); player_crouched: the crouch control is held. */
 static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int player_crouched, int results[FFA_BOTS + 1]) {
     memcpy(a->player_pos, g->player_pos, sizeof(a->player_pos));
+    { const shz_vec2_t aim = shz_vec2_normalize_safe(shz_vec2_init(g->player_aim[0], g->player_aim[1])); a->player_aim[0] = aim.x; a->player_aim[1] = aim.y; }   /* #342 COVER ME */
     a->player_crouched = (uint8_t)(player_crouched && a->player_state == FFA_ALIVE);
     /* the bots' records from their actors */
     for (unsigned i = 0; i < FFA_BOTS; i++) {
@@ -192,11 +216,12 @@ static inline void ffa_frame(gameplay_t *g, ffa_t *a, float dt, float clock, int
         view.enemy_near_body = enemy_near_body;
         view.clock = clock;
         memcpy(view.enemy_near_bots, enemy_near_bots, sizeof(view.enemy_near_bots));
+        view.hunt_ok = a->orders[i].stance == FFB_STANCE_PUSH && ffa_hunt_enemy(g, a->player_pos, b->pos, view.hunt_pos);   /* #342: only an ATTACK bot scans */
         ffa_bot_plan_t plan;
         ffa_bot_decide(a, i + 1, &view, reviver, &plan);
         ffa_bot_pickup(g, a, i + 1, act, &view, &plan, dt);   /* before the tactics: a pack in the middle of a fight turns the plan into PICKUP, which the tactics then leave alone */
         ffa_bot_tactics(a, i + 1, &view, dt, &a->tac[i], &plan);
-        ffa_steer(act, &plan, a->orders[i].stance, g->player_pos);
+        ffa_steer(act, &plan, g->player_pos, dt);
         ffa_route_goal(a, &a->tac[i], act, dt);
         ffa_nogo_walk(a, &a->tac[i], act, plan.want == FFA_WANT_GO_REVIVE);   /* OUTPOST M2: round INDEX VAULT's shaft, never over it */
         b->crouched = (uint8_t)plan.crouch;   /* it is in the circle and held crouched this tick */

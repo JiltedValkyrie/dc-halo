@@ -33401,7 +33401,12 @@ static void firefight_bots_steer(float dt);   /* C01: below, with firefight_rout
 static void firefight_allies_frame(float dt) {
     if (!ff_allies_ready) firefight_allies_start();
     for (unsigned i = 0; i < FFA_BOTS; i++) {   /* 83: the chat's orders are what the bots read; the revive-first deadline is on the chat's clock, the bots' is the director's */
+        const ffb_orders_t was = ff_allies.orders[i];
         ff_allies.orders[i] = ff.chat.orders[i];
+        if (was.stance != ff.chat.orders[i].stance || was.follow != ff.chat.orders[i].follow) {   /* #342: one row an order change (the player's line or the wheel), every image */
+            static const char *const stance_name[4] = { "NORMAL", "COVER ME", "HOLD", "ATTACK" }, *const follow_name[4] = { "LOOSE", "NORMAL", "TIGHT", "FAR" };
+            printf("FF ORDER: %s %s, follow %s\n", ffa_name((int)i + 1), stance_name[ff.chat.orders[i].stance & 3u], follow_name[ff.chat.orders[i].follow & 3u]);
+        }
         if (ff.chat.orders[i].revive_first_until > 0.0f) ff_allies.orders[i].revive_first_until = ff.chat.orders[i].revive_first_until - ff.chat.clock + ff.dir.clock;
     }
     if (ff_invuln_left > 0.0f) {
@@ -33437,6 +33442,12 @@ static void firefight_allies_frame(float dt) {
     }
     int res[FFA_BOTS + 1];
     ffa_frame(&gameplay, &ff_allies, dt, ff.dir.clock, gameplay.player.crouched, res);
+    for (unsigned i = 0; i < FFA_BOTS; i++) {   /* #342: an ATTACK that is over: the chat's stance back to NORMAL (it follows; a new "attack" is a new hunt), one row, no second row from the change above */
+        if (!ff_allies.tac[i].hunt_over) continue;
+        printf("FF ORDER: %s ATTACK over (%s), follows\n", ffa_name((int)i + 1), ff_allies.tac[i].hunt_over == FFA_HUNT_OVER_TIME ? "time" : "no enemy");
+        ff.chat.orders[i].stance = ff_allies.orders[i].stance = FFB_STANCE_NORMAL;
+        ff_allies.tac[i].hunt_over = FFA_HUNT_OVER_NONE;
+    }
     firefight_bots_steer(dt);   /* C01: the walk of each bot through src/ai.c's chase steering (its stuck detour) */
     if (res[0] == FFV_EV_REVIVED) firefight_player_up();   /* before the next ffa_frame sees player.dead with an ALIVE player */
     for (unsigned i = 0; i < FFA_BOTS; i++) if (res[i + 1] == FFV_EV_REVIVED) firefight_bot_revive(i);

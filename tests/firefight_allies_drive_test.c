@@ -302,6 +302,40 @@ int main(void) {
         int packs = 0, grens = 0; for (int k = 0; k < GP_MAX_PICKUPS; k++) { packs += game.pickups[k].occupied && game.pickups[k].kind == GP_PICKUP_HEALTH; grens += game.pickups[k].occupied && game.pickups[k].kind == GP_PICKUP_GRENADE; }
         CHECK(packs == 1 && grens == 0, "the pack range keeps the health pack resident 12 wu off, not the grenade (%d, %d)", packs, grens);
     }
+    /* #342 COVER ME: the bot stands at the player's back (3.5 wu behind his look), watches that way, walks to no far fight; ATTACK hunts the nearest enemy near the player, sweeps, ends after 10 s with none */
+    {
+        memset(&r, 0, sizeof(r)); setup(2, origin);
+        b = add_bot(1, -12, 3);   /* the player looks +x: his back is -x (a bot in front would meet his body: the level steers round it, ai_chase_steer) */
+        game.player_aim[0] = 1.0f;
+        allies.orders[0].stance = FFB_STANCE_COVER;
+        ticks(30 * 12, &r, 0, NULL);
+        CHECK(ffa_dist2d(game.actors[b].pos, (float[3]){ -FFA_COVER_FOLLOW_WU, 0, 0 }) < FFA_COVER_SLACK_WU + 0.5f, "COVER ME: at his back (%f, %f)", game.actors[b].pos[0], game.actors[b].pos[1]);
+        CHECK(fabsf(sinf(game.actors[b].yaw - 3.14159265f)) < 0.2f && cosf(game.actors[b].yaw - 3.14159265f) > 0.9f, "COVER ME: it watches his back (yaw %f)", game.actors[b].yaw);
+        const float far_foe_at[3] = { 40, 0, 0 };   /* 40 wu from him: no walk to it, COVER keeps within 6 wu */
+        const int ff2 = gameplay_spawn(&game, 30, 1, 1, GP_GRUNT, GP_COVENANT, far_foe_at, 3.14159265f);
+        game.actors[ff2].cooldown = 1.0e9f; game.actors[ff2].health = game.actors[ff2].max_body = 1.0e6f; game.actors[ff2].ai_flags |= GP_AI_BRAINDEAD;
+        float farthest = 0.0f;
+        for (int i = 0; i < 30 * 20; i++) { ticks(1, &r, 0, NULL); const float d = ffa_dist2d(game.actors[b].pos, origin); if (d > farthest) farthest = d; }
+        CHECK(farthest < FFA_COVER_MAX_WU + FFA_COVER_SLACK_WU, "COVER ME: never farther than its limit from him (%f)", farthest);
+    }
+    {
+        memset(&r, 0, sizeof(r)); setup(2, origin);
+        b = add_bot(1, 2, 0);
+        allies.orders[0].stance = FFB_STANCE_PUSH;
+        const float hunt_foe_at[3] = { 30, 0, 0 };
+        const int hf = gameplay_spawn(&game, 31, 1, 1, GP_GRUNT, GP_COVENANT, hunt_foe_at, 3.14159265f);
+        game.actors[hf].cooldown = 1.0e9f; game.actors[hf].health = game.actors[hf].max_body = 1.0e6f; game.actors[hf].ai_flags |= GP_AI_BRAINDEAD;
+        float closest = 1.0e9f;
+        for (int i = 0; i < 30 * 30; i++) { ticks(1, &r, 0, NULL); const float d = ffa_dist2d(game.actors[b].pos, hunt_foe_at); if (d < closest) closest = d; }
+        CHECK(closest < FFA_HUNT_CLOSE_WU + 3.0f, "ATTACK: it goes to the enemy, not beside the player (closest %f)", closest);
+        CHECK(allies.tac[0].hunt_over == FFA_HUNT_OVER_NONE && allies.tac[0].hunt == FFA_HUNT_ON, "ATTACK: still on while the enemy lives");
+        game.actors[hf].state = GP_DEAD;   /* the enemy dies: it sweeps, then 10 s with none ends the order */
+        unsigned over_at = 0;
+        for (unsigned i = 0; i < 30 * 15 && !over_at; i++) { ticks(1, &r, 0, NULL); if (allies.tac[0].hunt_over) over_at = i; }
+        CHECK(over_at > 30 * 9 && allies.tac[0].hunt_over == FFA_HUNT_OVER_CLEAR, "ATTACK: over about %.1f s after the last enemy (over %u)", FFA_HUNT_QUIET_S, allies.tac[0].hunt_over);
+        allies.orders[0].stance = FFB_STANCE_NORMAL; ticks(1, &r, 0, NULL);
+        CHECK(allies.tac[0].hunt == FFA_HUNT_IDLE, "ATTACK: a new order starts a new hunt");
+    }
     /* B3: the level's eyes. A fake world with a wall (x 17.5 .. 18.5, y -6 .. 6) blocks the line of sight; the COVER stance hides behind what hides it and peeks back out; a fake route sends a far bot round a corner */
     {
         static int route_calls;
