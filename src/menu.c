@@ -157,6 +157,9 @@ static void controls_defaults(menu_t *m) {
     m->controls.invert_y = 0;
     m->controls.look_sens = 5;
     for (int s = 0; s < CONTROLS_SCHEMES; s++) controls_scheme_defaults(&m->controls.maps[s], s);
+    m->controls.rod_on = 0;   /* FISHING ROD (EXP): OFF, the automatic level */
+    m->controls.rod_level = 0;
+    memset(m->controls.rod_rest, 0, sizeof(m->controls.rod_rest));
 }
 
 const int video_res_width[VIDEO_RES_COUNT] = { 320, 640, 768 };
@@ -209,6 +212,9 @@ const uint8_t video_wall_shine[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_REFL_
 const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1 };   /* 1: the Chief in a vehicle's seat keeps his volume beside the vehicle's (CALIBUR (HIGH), WORLD SERIES (HIGH) and (COLOUR): the values with vehicle volumes; her rule 6c 2026-10-23). The LOW values: he casts none while he rides, the vehicle keeps its box. Cutscenes only otherwise (user ruling 2026-10-21) */
 const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT] = { 12.0f, 16.0f, 24.0f, 36.0f, 55.0f, 0.0f };
 int menu_dev_image;
+int menu_rod_seen, menu_rod_readout, menu_rod_raw[4];
+float menu_rod_g[3];
+unsigned menu_rod_word;
 int menu_debug_clusters, menu_debug_pick, menu_debug_teleport = -1;
 int menu_theatre_pick = THEATRE_FIRST_PICK;
 int menu_carve_start = MENU_CARVE_START_DEFAULT, menu_carve_end = MENU_CARVE_END_DEFAULT, menu_carve_lum_pct, menu_carve_share_pct;   /* #293 */
@@ -2802,6 +2808,15 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!accept) return MENU_SILENT;
                 controls_defaults(m);
                 m->rumble_strength = RUMBLE_STRENGTH_DEFAULT;
+                break;
+            case CROW_ROD:   /* FISHING ROD (EXP): LEFT / RIGHT OFF / ON, with or without a rod (Gouache 2026-11-14: the row always shows); A with a rod levels it (the vector held now is level) */
+                if (accept && menu_rod_seen) {
+                    for (int i = 0; i < 3; i++) m->controls.rod_rest[i] = (int8_t)clamp((int)(menu_rod_g[i] + (menu_rod_g[i] < 0.0f ? -0.5f : 0.5f)), -128, 127);
+                    m->controls.rod_level = 1;
+                    break;
+                }
+                if (!horizontal) return MENU_SILENT;
+                m->controls.rod_on ^= 1;
                 break;
         }
         return MENU_ACCEPT;

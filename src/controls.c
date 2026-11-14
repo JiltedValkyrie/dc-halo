@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sh4zam/shz_sh4zam.h>
 #include "controls.h"
 #include "lang.h"
 
@@ -556,6 +557,71 @@ int controls_wheel_step(controls_wheel_t *w, int raw, float dt) {
     w->scrolling = 1;
     w->still = 0.0f;
     return raw > 0 ? 1 : -1;
+}
+
+/* ---- FISHING ROD (EXP) layer (controls.h) ---- */
+void controls_rod_reset(controls_rod_t *r) { memset(r, 0, sizeof(*r)); }
+
+void controls_rod_step(controls_rod_t *r, controls_input_t *in, float dt) {
+    const float raw[3] = { in->rod_raw[0], in->rod_raw[1], in->rod_raw[2] };
+    if (!r->primed) {   /* the first poll: g starts at the reading (no ramp from zero that would look like a flick) */
+        r->primed = 1;
+        for (int i = 0; i < 3; i++) r->g[i] = raw[i];
+    }
+    /* a flick: the reading against the tilt so far (the high-pass, taken before this poll moves the low-pass) past ROD_FLICK, one press per ROD_LOCKOUT. A tilt alone is at most
+     * 1 G (ROD_G_COUNTS) from any rest, far under ROD_FLICK, so no "the tilt stayed put" test is needed (the spec's 25 % test would refuse a real flick: its first frame moves g by 20 % of it) */
+    float h[3];
+    for (int i = 0; i < 3; i++) h[i] = raw[i] - r->g[i];
+    in->rod_melee = 0;
+    if (r->melee_wait > 0.0f) r->melee_wait -= dt;
+    if (r->melee_wait <= 0.0f && shz_mag_sqr3f(h[0], h[1], h[2]) > ROD_FLICK * ROD_FLICK) {
+        in->rod_melee = 1;
+        r->melee_wait = ROD_LOCKOUT;
+    }
+    const float k = 1.0f - shz_expf(-dt * (1.0f / ROD_TAU));
+    for (int i = 0; i < 3; i++) r->g[i] += h[i] * k;
+    if (!r->auto_ok && (r->seen_t += dt) >= ROD_AUTO_TIME) { r->auto_ok = 1; for (int i = 0; i < 3; i++) r->auto_rest[i] = r->g[i]; }
+    const int fire = in->rod_reel > ROD_REEL_FIRE;   /* the value IS the speed, held 100 ms between updates */
+    in->rod_fire_pressed = (uint8_t)(fire && !r->fire);
+    in->rod_fire = (uint8_t)fire;
+    r->fire = fire;
+    for (int i = 0; i < 3; i++) { in->rod_g[i] = r->g[i]; in->rod_auto_rest[i] = r->auto_rest[i]; }
+    in->rod_auto_ok = (uint8_t)r->auto_ok;
+}
+
+static float rod_rate(float tilt) {   /* counts of tilt -> 0..1, the dead zone taken out as the stick's */
+    const float a = shz_fabsf(tilt) * (1.0f / ROD_G_COUNTS);
+    return a < ROD_DEAD ? 0.0f : shz_clampf((a - ROD_DEAD) * (1.0f / (1.0f - ROD_DEAD)), 0.0f, 1.0f);
+}
+
+static void rod_look(controls_out_t *co, int action, float v) {
+    if (v <= co->value[action]) return;
+    co->value[action] = v;
+    co->held |= 1u << action;
+    co->digital &= ~(1u << action);   /* analog: the stick curve, not the button ramp */
+}
+
+void controls_rod_apply(controls_out_t *co, const controls_input_t *in, const int8_t *rest) {
+    if (!in->have_rod) return;
+    if (rest || in->rod_auto_ok) {   /* no level yet (the first ROD_AUTO_TIME): no tilt look */
+        float t[3];
+        for (int i = 0; i < 3; i++) t[i] = in->rod_g[i] - (rest ? (float)rest[i] : in->rod_auto_rest[i]);
+        const float pitch = ROD_SIGN_PITCH * t[2], roll = ROD_SIGN_ROLL * t[0];
+        rod_look(co, pitch > 0.0f ? ACT_LOOK_UP : ACT_LOOK_DOWN, rod_rate(pitch));
+        rod_look(co, roll > 0.0f ? ACT_LOOK_RIGHT : ACT_LOOK_LEFT, rod_rate(roll));
+    }
+    if (co->pressed & (1u << ACT_MELEE)) {   /* the melee button's tap is the grenade: the swing is the melee (its hold stays the light, #292) */
+        co->pressed = (co->pressed & ~(1u << ACT_MELEE)) | 1u << ACT_GRENADE;
+        co->held |= 1u << ACT_GRENADE;
+        co->value[ACT_GRENADE] = 1.0f;
+    }
+    if (in->rod_melee) co->pressed |= 1u << ACT_MELEE;
+    if (in->rod_fire) {
+        co->held |= 1u << ACT_FIRE;
+        co->value[ACT_FIRE] = 1.0f;
+        co->digital |= 1u << ACT_FIRE;
+        if (in->rod_fire_pressed) co->pressed |= 1u << ACT_FIRE;
+    }
 }
 
 void controls_input_off(controls_out_t *out) {

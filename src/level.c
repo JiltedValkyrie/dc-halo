@@ -40798,6 +40798,7 @@ resident_fallback:
         int ff_start_tap=0;
         const int ff_chat_owns=firefight_mode && firefight_chat_input(&cin,scheme_map,dt,&ff_start_tap);   /* the chat's typing or wheel holds the input this frame; HOLD B takes B out of cin.pad first */
         PROFILE_JOB(FP_INPUT, controls_eval(scheme_map,controls_overlay_map(ctl->scheme,&cin),&cin,&cstate,dt,&co));
+        if(ctl->rod_on) controls_rod_apply(&co,&cin,ctl->rod_level ? ctl->rod_rest : NULL);   /* FISHING ROD (EXP): tilt look, flick melee, reel fire, the melee button's tap a grenade; OFF: #351 as before */
         if(perf_pad_poll(st)) memset(&co,0,sizeof(co));   /* VERBOSE perf overlay chord (hold L + R, X next view, Y freeze): the game gets no input while it is held */
         const controls_out_t raw=co;   /* what the player did: the scripts' action tests see it even while input is off (player_control.c:1821) */
         look_diag(&raw,&cin,ctl->scheme,dt);

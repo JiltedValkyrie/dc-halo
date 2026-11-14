@@ -74,6 +74,12 @@ typedef struct {
     uint8_t mouse_buttons;        /* bit per MOUSE_BTN_* */
     float mouse_dx, mouse_dy;     /* pixels since last frame */
     int wheel;                    /* notches since last frame, positive up */
+    int have_rod;                 /* FISHING ROD (EXP): a rod by its name (controls_rod_name); the fields below are its own, the trigger / second-stick channels stay zeroed (controls_rod_filter) */
+    int8_t rod_raw[3];            /* accel X (joy2x, right +), Y (joy2y, down +), Z (ltrig - 128, forward +), counts */
+    uint8_t rod_reel;             /* reel speed (rtrig): 0 stopped .. 255 at 360 rpm, updated every 100 ms */
+    uint8_t rod_melee, rod_fire, rod_fire_pressed, rod_auto_ok;   /* a flick this frame; the reel turning (and its first frame); rod_auto_rest is set */
+    float rod_g[3];               /* the low-passed vector (gravity: the tilt), counts */
+    float rod_auto_rest[3];       /* g 0.5 s after the rod was seen: the level until LEVEL ROD is pressed */
 } controls_input_t;
 
 typedef struct {
@@ -151,6 +157,24 @@ static inline void controls_rod_filter(controls_input_t *in) {
     in->rx = in->ry = in->rx_rest = in->ry_rest = 0;
     in->second_stick = 0;
 }
+/* FISHING ROD (EXP) (her order 2026-11-14, Senior's rod_spec; no OpenCE counterpart: DEPARTURE "Dreamcast hardware: rod input"). A layer on top of the player's scheme, never a scheme:
+ * tilt = look (rate past a dead zone; roll turns, the sensor cannot see yaw), a flick = melee, the reel turning = fire, the scheme's melee button (B) a tap = grenade (its hold stays the light).
+ * Counts: +-10 G over 0x11..0xF0, so 1 G = about 11 counts (spec Rev 0.80 via Junior; the signs and whether the sensor reports gravity at rest wait for her rod: ROD_SIGN_*). */
+#define ROD_G_COUNTS 11.0f       /* full tilt (90 degrees, 1 G) in counts, ESTIMATE */
+#define ROD_DEAD 0.15f           /* of full tilt */
+#define ROD_TAU 0.15f            /* the low-pass time constant (s): the tilt */
+#define ROD_FLICK 48.0f          /* high-pass magnitude for a melee (counts, about 4 G), ESTIMATE */
+#define ROD_LOCKOUT 0.3f         /* between two flick melees (s) */
+#define ROD_REEL_FIRE 0x10       /* reel speed that holds fire, about 22 rpm, ESTIMATE */
+#define ROD_AUTO_TIME 0.5f       /* the automatic level after the rod is seen (s) */
+#define ROD_SIGN_PITCH (-1.0f)   /* look up = -Z tilt (tip up: gravity leaves Y toward -Z); U until her rod */
+#define ROD_SIGN_ROLL 1.0f       /* turn right = +X tilt; U until her rod */
+typedef struct { float g[3], melee_wait, seen_t; int primed, auto_ok, fire; float auto_rest[3]; } controls_rod_t;
+void controls_rod_reset(controls_rod_t *r);
+/* One poll of a rod: reads in->rod_raw / rod_reel, fills rod_g, rod_auto_rest / rod_auto_ok, rod_melee, rod_fire / rod_fire_pressed. dt in seconds. */
+void controls_rod_step(controls_rod_t *r, controls_input_t *in, float dt);
+/* ON and a rod: the layer's look, melee and fire added to a frame's output after controls_eval; rest = the saved level (NULL: the automatic one). */
+void controls_rod_apply(controls_out_t *co, const controls_input_t *in, const int8_t *rest);
 /* #347: the mouse's wheel is OpenCE's one switch per scroll (xinput_sdl.c:853-868 wheel_update: a scroll presses once, the next only after the wheel was still for WHEEL_SCROLL_GAP_MS).
  * raw: notches (positive up) summed since the last call; returns the notches the frame acts on (+-1 at the start of a scroll, else 0). dt in seconds. */
 #define CONTROLS_WHEEL_GAP 0.2f
