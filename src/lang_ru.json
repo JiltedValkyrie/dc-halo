@@ -337,6 +337,10 @@
    "tr": "«Он пошёл туда один, — каждый раз"
   },
   {
+   "text": "\"Nobody lands on what is left",
+   "tr": "«Никто не садится на то, что"
+  },
+  {
    "text": "\"Others come when we have",
    "tr": "«Другие придут, когда мы удержим"
   },
@@ -345,8 +349,16 @@
    "tr": "«Сержант Оуко. Все зовут меня"
   },
   {
+   "text": "\"The remnants did not sign.",
+   "tr": "«Остатки Ковенанта не подписывали."
+  },
+  {
    "text": "\"Then the net knows who you are.\" | \"I like your style... | \"Don't come crying to me if | that callsign...\"",
    "tr": "«Теперь эфир знает, кто вы». | «Мне нравится ваш стиль... | «Не приходите плакаться, | этот позывной...»"
+  },
+  {
+   "text": "\"There is a treaty,\" she says.",
+   "tr": "«Есть договор», — говорит она."
   },
   {
    "text": "\"Three breaches,\" Reef says.",
@@ -355,6 +367,10 @@
   {
    "text": "\"We hold the fourth. Covenant",
    "tr": "Мы держим четвёртый отсек."
+  },
+  {
+   "text": "\"We start where he started,\"",
+   "tr": "«Начнём там, где начинал он, —"
   },
   {
    "text": "\"You are the new volunteer.",
@@ -1241,6 +1257,10 @@
    "tr": "Дочь медсестры клиники, санитар в девятнадцать, девять лет полевой медицины, пока программе не понадобились медики, способные держать линию. Её назначили в отряд после письма Paper в управление программы, и она поднялась с медицинским сбросом на верхний этаж башни библиотеки. Напевает, пока зашивает, держит леденцы для испуганных и боится дня, когда задрожат руки. О кольце не говорит; говорит, что лечила тех, кто там был."
   },
   {
+   "text": "A contract is one place.",
+   "tr": "Контракт — одно место. Идите"
+  },
+  {
    "text": "A dark ring of walkways around a central core.",
    "tr": "Тёмное кольцо мостков вокруг центрального ядра."
   },
@@ -1305,6 +1325,10 @@
    "tr": "Сын перевозчика: первый грузовик повёл в одиннадцать, транспорт — в девятнадцать. Прибыл на транспорте в снежные каньоны под мостами, спросил, где машины, услышал, что их нет, и пробежал каньон пешком. Остался, потому что снаряжение программы «Спартан» позволит ему нести больше крана. Говорит с каждым мотором, плохо поёт и боится машины, которую не сможет починить. Говорит, что однажды на войне провёл колонну через горящий перевал, и больше ни слова."
   },
   {
+   "text": "A held place is chalked white.",
+   "tr": "Удержанное место — белым мелом."
+  },
+  {
    "text": "A high stone yard of ramps, pits and tombstones.",
    "tr": "Высокий каменный двор: пандусы, ямы и надгробия."
   },
@@ -1351,6 +1375,10 @@
   {
    "text": "A mother who still runs the clinic she grew up in; they speak on the first of every month.",
    "tr": "Мать до сих пор ведёт клинику, в которой выросла; они созваниваются первого числа каждого месяца."
+  },
+  {
+   "text": "A new transport is on the",
+   "tr": "На площадке новый транспорт."
   },
   {
    "text": "A night arena, near black. Bring the flashlight.",
@@ -1607,6 +1635,10 @@
   {
    "text": "AI Constructs and Cyborgs First!",
    "tr": "Сначала ИИ и киборги!"
+  },
+  {
+   "text": "AI wrote that down too, and",
+   "tr": "записал и это и не сказал,"
   },
   {
    "text": "AIRBORNE +%u",
@@ -2973,6 +3005,10 @@
    "tr": "Контрольная точка... готово"
   },
   {
+   "text": "Cheering takes breath, and the",
+   "tr": "На крики нужно дыхание, а"
+  },
+  {
    "text": "Chief you're hurt! You're hurt!",
    "tr": "Шеф, вы ранены! Ранены!"
   },
@@ -3237,8 +3273,16 @@
    "tr": "Командование не шлёт людей"
   },
   {
+   "text": "Command sent a short note. It",
+   "tr": "Командование прислало короткую"
+  },
+  {
    "text": "Command wants every fragment",
    "tr": "Командование хочет каждый осколок"
+  },
+  {
+   "text": "Command writes a contract.\"",
+   "tr": "без контракта от командования»."
   },
   {
    "text": "Complete training diagnostic",
@@ -3371,6 +3415,10 @@
   {
    "text": "Count 'em later.",
    "tr": "Потом посчитаем."
+  },
+  {
+   "text": "Counted from the edge. Held by",
+   "tr": "Отсчёт — от края. Удержать —"
   },
   {
    "text": "Counted. Enough.",
@@ -3917,6 +3965,10 @@
    "tr": "Двери для того, чтобы их открывать."
   },
   {
+   "text": "Doors do not last forever.",
+   "tr": "Двери не держатся вечно."
+  },
+  {
    "text": "Dov Reznik",
    "tr": "Дов Резник"
   },
@@ -4313,6 +4365,10 @@
    "tr": "Все контракты пройдены. Они в списке КОНТРАКТЫ; любой можно переиграть ради лучшего счёта."
   },
   {
+   "text": "Every course finished is one",
+   "tr": "Каждый пройденный курс —"
+  },
+  {
    "text": "Every player for themselves. The most kills wins.",
    "tr": "Каждый сам за себя. Побеждает тот, у кого больше убийств."
   },
@@ -4327,6 +4383,10 @@
   {
    "text": "Every setting but video back to its default.",
    "tr": "Все настройки, кроме видео, — по умолчанию."
+  },
+  {
+   "text": "Every suit earned is one more",
+   "tr": "Каждая заработанная броня —"
   },
   {
    "text": "Every video option back to Balanced.",
@@ -4933,6 +4993,10 @@
    "tr": "Друзья вводят этот адрес. Порт 05150 открыт."
   },
   {
+   "text": "From them the range AI finished",
+   "tr": "По ним ИИ стрельбища закончил"
+  },
+  {
    "text": "Full House",
    "tr": "Аншлаг"
   },
@@ -5151,6 +5215,10 @@
   {
    "text": "Go to Canyon B",
    "tr": "Идите в ущелье B"
+  },
+  {
+   "text": "Go where they landed. Push them",
+   "tr": "туда, где сели. Вытесните их."
   },
   {
    "text": "Going in! I think!",
@@ -6413,8 +6481,16 @@
    "tr": "Не может быть, чтобы всё."
   },
   {
+   "text": "It does not speak. It walks",
+   "tr": "Оно не говорит. Идёт рядом"
+  },
+  {
    "text": "It ended on a world older",
    "tr": "Она кончилась на мире, что старше"
+  },
+  {
+   "text": "It is a record, not the man.",
+   "tr": "Это запись, а не человек."
   },
   {
    "text": "It is not a question.",
@@ -8013,6 +8089,10 @@
    "tr": "Нет... шеф... нет."
   },
   {
+   "text": "Nobody cheered for long.",
+   "tr": "Никто долго не радовался."
+  },
+  {
    "text": "Nobody else? I'll drive.",
    "tr": "Больше никого? Поведу."
   },
@@ -9397,6 +9477,10 @@
    "tr": "Тишина долго не длится"
   },
   {
+   "text": "Quiet. There is a difference,",
+   "tr": "тихо. Разница есть,"
+  },
+  {
    "text": "Quill! Chief's biggest fan.",
    "tr": "Quill! Главная поклонница шефа."
   },
@@ -9746,12 +9830,20 @@
    "tr": "Красные против синих. Побеждает команда, у которой больше убийств."
   },
   {
+   "text": "Reef says. \"Seems right.\"",
+   "tr": "говорит Reef. — Так правильно»."
+  },
+  {
    "text": "Reef stops at a sealed hatch.",
    "tr": "Reef останавливается у люка."
   },
   {
    "text": "Reef types it into the roster",
    "tr": "Reef вносит его в список"
+  },
+  {
+   "text": "Reef walks you down the spine",
+   "tr": "Reef ведёт вас по хребту"
   },
   {
    "text": "Reef! I fix and shoot things.",
@@ -10446,6 +10538,10 @@
    "tr": "Так же, босс. Так же."
   },
   {
+   "text": "Sangheili who signed it, unless",
+   "tr": "сангхейли, подписавшие договор,"
+  },
+  {
    "text": "Save too large: game not saved.",
    "tr": "Сохранение слишком велико: игра не сохранена."
   },
@@ -10806,6 +10902,10 @@
    "tr": "Значит, следующими будут они."
   },
   {
+   "text": "So we get contracts.\"",
+   "tr": "Поэтому нам дают контракты»."
+  },
+  {
    "text": "Solid choice.",
    "tr": "Надёжный выбор."
   },
@@ -10828,6 +10928,14 @@
   {
    "text": "Some of them were at the ring.",
    "tr": "Некоторые из них были на кольце."
+  },
+  {
+   "text": "Some of you stood in front of",
+   "tr": "Кто-то из вас стоял перед"
+  },
+  {
+   "text": "Some pieces still hold air and",
+   "tr": "Некоторые части ещё держат воздух"
   },
   {
    "text": "Some pieces want peace.",
@@ -10862,6 +10970,10 @@
    "tr": "Кто-нибудь? Хоть кто-то?"
   },
   {
+   "text": "Someone always wants to know",
+   "tr": "Кому-то всегда нужно знать,"
+  },
+  {
    "text": "Someone else drives.",
    "tr": "Ведёт кто-то другой."
   },
@@ -10880,6 +10992,10 @@
   {
    "text": "Something wrong?",
    "tr": "Что-то не так?"
+  },
+  {
+   "text": "Somewhere beyond the debris a",
+   "tr": "Где-то за обломками"
   },
   {
    "text": "Sorrel Aldana",
@@ -11250,6 +11366,10 @@
    "tr": "ЦЕНТР УПРАВЛЕНИЯ"
   },
   {
+   "text": "THE CORE",
+   "tr": "ЯДРО"
+  },
+  {
    "text": "THE CORE'S LAST MODULE IS:",
    "tr": "ПОСЛЕДНИЙ МОДУЛЬ ЯДРА:"
   },
@@ -11264,6 +11384,10 @@
   {
    "text": "THE FALL",
    "tr": "ПАДЕНИЕ"
+  },
+  {
+   "text": "THE FIRST ONE",
+   "tr": "ПЕРВЫЙ КОНТРАКТ"
   },
   {
    "text": "THE FLAT IS QUIET. SURVEY MOVES IN.",
@@ -11342,6 +11466,10 @@
    "tr": "НОВОБРАНЕЦ"
   },
   {
+   "text": "THE NEXT DOOR",
+   "tr": "СЛЕДУЮЩАЯ ДВЕРЬ"
+  },
+  {
    "text": "THE OLD SIM CORE IS BACK ONLINE.",
    "tr": "СТАРОЕ ЯДРО СИМУЛЯТОРА СНОВА В СЕТИ."
   },
@@ -11372,6 +11500,10 @@
   {
    "text": "THE RUBBLE",
    "tr": "РУИНЫ"
+  },
+  {
+   "text": "THE RULE",
+   "tr": "ПРАВИЛО"
   },
   {
    "text": "THE SEALED PACKET IS OPEN.",
@@ -11694,6 +11826,10 @@
    "tr": "Это было потрясающе!"
   },
   {
+   "text": "That was never the job.",
+   "tr": "Не в этом была их работа."
+  },
+  {
    "text": "That went... okay?",
    "tr": "Получилось... нормально?"
   },
@@ -11798,6 +11934,10 @@
    "tr": "Бруты не подписали ничего."
   },
   {
+   "text": "The Chief is still listed",
+   "tr": "Мастер Чиф всё ещё числится"
+  },
+  {
    "text": "The Covenant broke into pieces.",
    "tr": "Ковенант раскололся на части."
   },
@@ -11830,8 +11970,16 @@
    "tr": "Пасть"
   },
   {
+   "text": "The Maw is sealed.",
+   "tr": "Пасть запечатана."
+  },
+  {
    "text": "The PC host's address.",
    "tr": "Адрес хоста на ПК."
+  },
+  {
+   "text": "The Pillar of Autumn's own",
+   "tr": "Кольцо разбили реакторы"
   },
   {
    "text": "The Sentinels come for both.\"",
@@ -11890,6 +12038,10 @@
    "tr": "Большой."
   },
   {
+   "text": "The board has a name for every",
+   "tr": "У каждого места на доске есть имя."
+  },
+  {
    "text": "The carnage report of this run shows here as it goes.",
    "tr": "Итоги боя этого забега появляются здесь по ходу."
   },
@@ -11908,6 +12060,10 @@
   {
    "text": "The contract report and a diary page. UP / DOWN scroll; A pauses.",
    "tr": "Отчёт о контракте и страница дневника. ВВЕРХ / ВНИЗ — листать; A — пауза."
+  },
+  {
+   "text": "The cruiser. The stern.",
+   "tr": "Крейсер. Корма."
   },
   {
    "text": "The cursor and button sounds.",
@@ -11930,8 +12086,16 @@
    "tr": "Кнопки — движение, стик — обзор, D-pad — действия. Хватит одного стика. По умолчанию."
   },
   {
+   "text": "The first contract is not on",
+   "tr": "Первый контракт — вовсе не на"
+  },
+  {
    "text": "The first ring broke in the sky",
    "tr": "Первое кольцо разбилось в небе"
+  },
+  {
+   "text": "The first sites are held and",
+   "tr": "Первые участки удержаны и"
   },
   {
    "text": "The flag goes home by itself, not by touch.",
@@ -11970,6 +12134,10 @@
    "tr": "Прошлое соединение ещё закрывается. Попробуйте снова."
   },
   {
+   "text": "The ledges. The beach. The",
+   "tr": "Уступы. Пляж. Болото."
+  },
+  {
    "text": "The map's own starting weapons, or the same everywhere.",
    "tr": "Стартовое оружие карты или одинаковое везде."
   },
@@ -11988,6 +12156,10 @@
   {
    "text": "The music, track by track.",
    "tr": "Музыка, трек за треком."
+  },
+  {
+   "text": "The net knows it.",
+   "tr": "Эфир его знает."
   },
   {
    "text": "The network could not start.",
@@ -12022,6 +12194,10 @@
    "tr": "Адрес другой консоли."
   },
   {
+   "text": "The packet from the program",
+   "tr": "Пакет из управления программы"
+  },
+  {
    "text": "The people behind Halo.",
    "tr": "Люди, создавшие Halo."
   },
@@ -12040,6 +12216,14 @@
   {
    "text": "The quill is the writer's tool: Thoth and Seshat, the Egyptian patrons of scribes, are the ones who write down and measure what is true. A porcupine does not shoot its quills, a myth says it does; they only stick in whatever touches it. So QUILL records everything and counts, and she defends by contact: she does not start it, she finishes it.",
    "tr": "Перо — орудие пишущего: Тот и Сешат, египетские покровители писцов, записывают и измеряют истину. Дикобраз не стреляет иглами, хоть миф и говорит обратное; они лишь вонзаются в того, кто его тронет. Поэтому QUILL всё записывает и считает, а защищается при касании: она не начинает, она заканчивает."
+  },
+  {
+   "text": "The remnant has fewer ships to",
+   "tr": "У остатков Ковенанта меньше"
+  },
+  {
+   "text": "The rest is the long watch.",
+   "tr": "Остальное — долгий дозор."
   },
   {
    "text": "The ring left more than rubble.",
@@ -12066,6 +12250,18 @@
    "tr": "Сохранённая настройка повреждена. Настройте заново."
   },
   {
+   "text": "The sergeant chalked the last",
+   "tr": "Сержант отметила последнее"
+  },
+  {
+   "text": "The sergeant is already at the",
+   "tr": "Сержант уже ждёт у шлюза"
+  },
+  {
+   "text": "The sergeant read it aloud",
+   "tr": "Сержант зачитала её вслух"
+  },
+  {
    "text": "The server could not be verified. Try again later.",
    "tr": "Не удалось проверить сервер. Повторите позже."
   },
@@ -12082,12 +12278,24 @@
    "tr": "Тишину после него она"
   },
   {
+   "text": "The sites are quiet. Not safe.",
+   "tr": "На участках тихо. Не безопасно —"
+  },
+  {
    "text": "The stick moves, the D-pad looks, the face buttons act. One stick is enough.",
    "tr": "Стик — движение, D-pad — обзор, кнопки — действия. Хватит одного стика."
   },
   {
    "text": "The story, contract by contract.",
    "tr": "История, контракт за контрактом."
+  },
+  {
+   "text": "The survey crews went back to",
+   "tr": "Разведгруппы вернулись на каждый"
+  },
+  {
+   "text": "The survey goes deeper into the",
+   "tr": "Разведка уходит глубже в обломки,"
   },
   {
    "text": "The thing the war cost you. Your squad will remember it.",
@@ -12138,6 +12346,14 @@
    "tr": "Где-то есть патроны!"
   },
   {
+   "text": "They became the ones who held",
+   "tr": "Они стали теми, кто держал"
+  },
+  {
+   "text": "They did not become legends.",
+   "tr": "Они не стали легендами."
+  },
+  {
    "text": "They did not volunteer for rank.",
    "tr": "Они пошли не ради званий."
   },
@@ -12154,8 +12370,16 @@
    "tr": "Зато они есть друг у друга."
   },
   {
+   "text": "They land where they like.",
+   "tr": "Садятся, где хотят."
+  },
+  {
    "text": "They saw one man walk into",
    "tr": "Они видели, как один человек"
+  },
+  {
+   "text": "They walked them with lamps and",
+   "tr": "Их обошли с фонарями и"
   },
   {
    "text": "Think nothing of it.",
@@ -12834,8 +13058,16 @@
    "tr": "СНАРЯЖЕНИЕ ДОБРОВОЛЬЦА."
   },
   {
+   "text": "WHAT CHANGED",
+   "tr": "ЧТО ИЗМЕНИЛОСЬ"
+  },
+  {
    "text": "WHAT COMES NEXT",
    "tr": "ЧТО ДАЛЬШЕ"
+  },
+  {
+   "text": "WHAT HELD",
+   "tr": "ЧТО УДЕРЖАЛИ"
   },
   {
    "text": "WHEEL",
@@ -13590,6 +13822,10 @@
    "tr": "снайперскую винтовку"
   },
   {
+   "text": "a war ends in paperwork.",
+   "tr": "Так война и кончается — бумагами."
+  },
+  {
    "text": "above Threshold. What was left",
    "tr": "над Порогом. Его остатки"
   },
@@ -13658,6 +13894,10 @@
    "tr": "а его здесь нет, чтобы подражать."
   },
   {
+   "text": "and kept it.",
+   "tr": "и оставила его себе."
+  },
+  {
    "text": "and patient, still burn what",
    "tr": "всё ещё жгут всё, чего коснулся"
   },
@@ -13668,6 +13908,10 @@
   {
    "text": "and signed a ceasefire after.",
    "tr": "а после подписали перемирие."
+  },
+  {
+   "text": "and the veterans will tell you",
+   "tr": "и ветераны вам расскажут,"
   },
   {
    "text": "and told again, in mess halls.",
@@ -13714,12 +13958,24 @@
    "tr": "баррикада"
   },
   {
+   "text": "beside you on the range and",
+   "tr": "с вами на стрельбище и делает"
+  },
+  {
    "text": "black",
    "tr": "чёрный"
   },
   {
    "text": "boulder",
    "tr": "валун"
+  },
+  {
+   "text": "briefing.",
+   "tr": "брифинге."
+  },
+  {
+   "text": "broke her too. Her bow was",
+   "tr": "разбили и его. Нос отбросило"
   },
   {
    "text": "bulkhead. Someone hangs a flag",
@@ -13740,6 +13996,10 @@
   {
    "text": "carrier",
    "tr": "носитель"
+  },
+  {
+   "text": "chalked white. The remnant",
+   "tr": "отмечены белым мелом. Остатки"
   },
   {
    "text": "chat wheel: %s",
@@ -13766,12 +14026,36 @@
    "tr": "учесть, стеречь и удержать."
   },
   {
+   "text": "debris, where the ring kept its",
+   "tr": "где кольцо прятало худшее"
+  },
+  {
+   "text": "did not say what it thought.",
+   "tr": "что он об этом думает."
+  },
+  {
+   "text": "do not believe it, and still",
+   "tr": "в командовании до сих пор не верит"
+  },
+  {
+   "text": "does the job, the way the",
+   "tr": "работу так, как, судя по записям,"
+  },
+  {
    "text": "double speed",
    "tr": "двойную скорость"
   },
   {
+   "text": "dream about. The Flood has",
+   "tr": "кораблей, о которых можно мечтать."
+  },
+  {
    "text": "driver",
    "tr": "место водителя"
+  },
+  {
+   "text": "edge of the field. Something",
+   "tr": "на краю поля. На борту"
   },
   {
    "text": "elite commander energy sword",
@@ -13794,8 +14078,16 @@
    "tr": "энергетический меч"
   },
   {
+   "text": "every site you held. The bow.",
+   "tr": "участок, что вы удержали. Нос."
+  },
+  {
    "text": "fewer",
    "tr": "меньше"
+  },
+  {
+   "text": "fewer doors. Some of the ring's",
+   "tr": "У Потопа меньше дверей. Часть"
   },
   {
    "text": "finished being asked.",
@@ -13870,6 +14162,10 @@
    "tr": "в последний год войны,"
   },
   {
+   "text": "in the mess. Then she folded",
+   "tr": "в столовой. Потом сложила её"
+  },
+  {
    "text": "in three places and sealed",
    "tr": "в трёх местах и загерметизирован"
   },
@@ -13878,16 +14174,44 @@
    "tr": "инфекционная тварь"
   },
   {
+   "text": "is aboard.",
+   "tr": "что-то есть."
+  },
+  {
    "text": "it cost. Same as the rest of",
    "tr": "Чего это стоило. Как у всех"
+  },
+  {
+   "text": "it very small and put it",
+   "tr": "в крошечный квадратик и убрала"
+  },
+  {
+   "text": "it. Some of you saluted. The",
+   "tr": "ним. Кто-то отдал честь. ИИ"
   },
   {
    "text": "it. They say so quietly.",
    "tr": "в это. И говорит об этом тихо."
   },
   {
+   "text": "its last module: a combat",
+   "tr": "последний модуль: боевую"
+  },
+  {
    "text": "jackal",
    "tr": "шакал"
+  },
+  {
+   "text": "keeping everyone else off.",
+   "tr": "значит никого не подпускать."
+  },
+  {
+   "text": "keeps out of it.",
+   "tr": "в это не вмешивается."
+  },
+  {
+   "text": "knows the detachment's call",
+   "tr": "Ковенанта теперь знают позывные"
   },
   {
    "text": "left thumbstick",
@@ -13896,6 +14220,10 @@
   {
    "text": "left trigger",
    "tr": "левый курок"
+  },
+  {
+   "text": "left. The number was smaller",
+   "tr": "осталось. Число вышло меньше"
   },
   {
    "text": "less",
@@ -13912,6 +14240,14 @@
   {
    "text": "lights work. All the doors do.",
    "tr": "работает. Все двери — тоже."
+  },
+  {
+   "text": "lock with her measuring look.",
+   "tr": "со своим оценивающим взглядом."
+  },
+  {
+   "text": "long. Those are the pieces the",
+   "tr": "Именно эти части"
   },
   {
    "text": "look at her hands. \"Riggers",
@@ -13934,12 +14270,20 @@
    "tr": "страж-майор"
   },
   {
+   "text": "marsh. The tower. The canyons.",
+   "tr": "Башня. Каньоны."
+  },
+  {
    "text": "minor elite",
    "tr": "элит-рядовой"
   },
   {
    "text": "missing in action.",
    "tr": "пропавшим без вести."
+  },
+  {
+   "text": "missing. Some at Command still",
+   "tr": "пропавшим без вести. Кое-кто"
   },
   {
    "text": "mission, and so is the training",
@@ -13950,8 +14294,16 @@
    "tr": "больше"
   },
   {
+   "text": "more reason to trust the next.",
+   "tr": "ещё повод доверять следующему."
+  },
+  {
    "text": "more time",
    "tr": "длиннее"
+  },
+  {
+   "text": "name on the board white. Then",
+   "tr": "имя на доске белым мелом. Потом"
   },
   {
    "text": "needler",
@@ -13962,16 +14314,44 @@
    "tr": "на пустую платформу."
   },
   {
+   "text": "no one, and asked for the next",
+   "tr": "никого не назвав, и попросило"
+  },
+  {
    "text": "none",
    "tr": "нет"
+  },
+  {
+   "text": "of one man's war, sealed until",
+   "tr": "одного человека, запечатанные"
   },
   {
    "text": "of the debris, dead since the war.",
    "tr": "поля обломков, мёртвая с войны."
   },
   {
+   "text": "of the platform to a board",
+   "tr": "платформы к доске, на которой"
+  },
+  {
    "text": "of the platform. Half the",
    "tr": "платформы. Половина ламп"
+  },
+  {
+   "text": "of the ring. Not us, not the",
+   "tr": "осталось от кольца. Ни мы, ни"
+  },
+  {
+   "text": "off. Seal it. Leave it as it",
+   "tr": "Запечатайте. Оставьте, как было."
+  },
+  {
+   "text": "office held the Navy's records",
+   "tr": "содержал записи флота о войне"
+  },
+  {
+   "text": "old guards sleep where they",
+   "tr": "старых стражей кольца спит"
   },
   {
    "text": "one question: will you go on?",
@@ -14002,8 +14382,20 @@
    "tr": "ремеслу другого. Таков план."
   },
   {
+   "text": "own channels.",
+   "tr": "в своих каналах."
+  },
+  {
    "text": "oxy tank",
    "tr": "кислородный баллон"
+  },
+  {
+   "text": "pad. A new volunteer is on it.",
+   "tr": "На борту — новый доброволец."
+  },
+  {
+   "text": "painted on it, and a name on",
+   "tr": "на ней номером и имя в списке."
   },
   {
    "text": "pick up",
@@ -14022,6 +14414,10 @@
    "tr": "пистолет"
   },
   {
+   "text": "place. Most are chalked in red.",
+   "tr": "Большинство — красным мелом."
+  },
+  {
    "text": "plasma pistol",
    "tr": "плазменный пистолет"
   },
@@ -14030,12 +14426,40 @@
    "tr": "плазменная винтовка"
   },
   {
+   "text": "program, to train with.",
+   "tr": "программе было на чём учиться."
+  },
+  {
    "text": "put down",
    "tr": "положить"
   },
   {
+   "text": "reactors broke the ring. They",
+   "tr": "самого «Столпа Осени». Они же"
+  },
+  {
+   "text": "reads a letter twice.",
+   "tr": "в доке дважды читает письмо."
+  },
+  {
+   "text": "recorded engagements, for the",
+   "tr": "по записанным боям, чтобы"
+  },
+  {
+   "text": "records say he did it.",
+   "tr": "делал он."
+  },
+  {
    "text": "release dropship clamps",
    "tr": "снять захваты десантного корабля"
+  },
+  {
+   "text": "remnants want.",
+   "tr": "нужны остаткам Ковенанта."
+  },
+  {
+   "text": "report in a month. That is how",
+   "tr": "следующий отчёт через месяц."
   },
   {
    "text": "retract exhaust coupling",
@@ -14062,6 +14486,10 @@
    "tr": "За обломками приходят сборщики"
   },
   {
+   "text": "say so quietly. The core",
+   "tr": "и говорит об этом тихо. Ядро"
+  },
+  {
    "text": "say what was in it. \"Where you",
    "tr": "Что в нём, она не говорит."
   },
@@ -14072,6 +14500,14 @@
   {
    "text": "sentinel",
    "tr": "страж"
+  },
+  {
+   "text": "set of hands on the line.",
+   "tr": "ещё одна пара рук в строю."
+  },
+  {
+   "text": "she put the chalk in her pocket",
+   "tr": "она убрала мел в карман"
   },
   {
    "text": "she says, when she sees you",
@@ -14096,6 +14532,14 @@
   {
    "text": "side",
    "tr": "боковое место"
+  },
+  {
+   "text": "signs now, and says them on its",
+   "tr": "отряда и называют их"
+  },
+  {
+   "text": "simulation of the Chief's",
+   "tr": "симуляцию Мастера Чифа"
   },
   {
    "text": "sir",
@@ -14134,12 +14578,24 @@
    "tr": "переключатель"
   },
   {
+   "text": "tapes and counted what was",
+   "tr": "рулетками и пересчитали то, что"
+  },
+  {
    "text": "than anyone will say aloud.",
    "tr": "чем кто-либо скажет вслух."
   },
   {
    "text": "than humanity, and cost more",
    "tr": "человечества, и стоила больше,"
+  },
+  {
+   "text": "than the one in the first",
+   "tr": "того, что звучало на первом"
+  },
+  {
+   "text": "thanked the detachment, named",
+   "tr": "записку. Поблагодарило отряд,"
   },
   {
    "text": "that goes with each new suit.",
@@ -14170,6 +14626,10 @@
    "tr": "разницу."
   },
   {
+   "text": "the door while the others slept.",
+   "tr": "дверь, пока остальные спали."
+  },
+  {
    "text": "the face buttons",
    "tr": "кнопки A B X Y"
   },
@@ -14194,12 +14654,28 @@
    "tr": "правый стик"
   },
   {
+   "text": "the ring at all. It is ours.",
+   "tr": "кольце. Он наш."
+  },
+  {
+   "text": "the roster. It is a good name.",
+   "tr": "Хорошее имя."
+  },
+  {
    "text": "the stick",
    "tr": "стик"
   },
   {
    "text": "the woman who built the first",
    "tr": "у себя женщину, создавшую первых"
+  },
+  {
+   "text": "the work was done.",
+   "tr": "до окончания работы."
+  },
+  {
+   "text": "them, and nobody knows for how",
+   "tr": "машины, и неясно, как долго."
   },
   {
    "text": "they were worth the trouble.",
@@ -14210,8 +14686,16 @@
    "tr": "ненавидит больше всего. Вы"
   },
   {
+   "text": "thrown clear and drifts at the",
+   "tr": "в сторону, теперь он дрейфует"
+  },
+  {
    "text": "to a place with three holes",
    "tr": "туда, где три дыры в корпусе."
+  },
+  {
+   "text": "to come home. A girl of twelve",
+   "tr": "чтобы вернуться домой. Девочка"
   },
   {
    "text": "to see how it sounds on the net.",
@@ -14228,6 +14712,10 @@
   {
    "text": "trunk",
    "tr": "ствол"
+  },
+  {
+   "text": "tug pilot waits for a signal",
+   "tr": "пилот буксира ждёт сигнала,"
   },
   {
    "text": "unarmed",
@@ -14262,12 +14750,32 @@
    "tr": "понадобились те, кто варит под"
   },
   {
+   "text": "was. Take nothing of the ring.",
+   "tr": "С кольца ничего не берите."
+  },
+  {
    "text": "watches, and calls for help",
    "tr": "наблюдает и зовёт на помощь,"
   },
   {
+   "text": "weight. The old machines keep",
+   "tr": "и гравитацию. Их хранят старые"
+  },
+  {
    "text": "weld in the dark. Then the war",
    "tr": "варят в темноте. Потом войне"
+  },
+  {
+   "text": "were shut down.",
+   "tr": "там, где их отключили."
+  },
+  {
+   "text": "what is on the other side.",
+   "tr": "что по ту сторону."
+  },
+  {
+   "text": "what it is.",
+   "tr": "в чём она."
   },
   {
    "text": "what the job costs.",
@@ -14282,6 +14790,14 @@
    "tr": "всё закончится». «Когда» она"
   },
   {
+   "text": "when. A med tech on a dock",
+   "tr": "спрашивает: когда? Медтехник"
+  },
+  {
+   "text": "where she keeps the good ones.",
+   "tr": "туда, где хранит добрые вести."
+  },
+  {
    "text": "where the lights come back on.",
    "tr": "там, где снова зажёгся свет."
   },
@@ -14294,12 +14810,28 @@
    "tr": "добровольцы и курс, который"
   },
   {
+   "text": "with a map pinned to it.",
+   "tr": "приколота карта."
+  },
+  {
+   "text": "worst things behind doors.",
+   "tr": "за дверями."
+  },
+  {
    "text": "would not fit.\"",
    "tr": "бы не пролез»."
   },
   {
+   "text": "wreck still tasted of smoke.",
+   "tr": "в обломках ещё стоял вкус дыма."
+  },
+  {
    "text": "wreck. Flood comes for us.",
    "tr": "Ковенанта. За нами — Потоп."
+  },
+  {
+   "text": "writes to her father and asks",
+   "tr": "двенадцати лет пишет отцу и"
   },
   {
    "text": "you and %u bot: ",
@@ -14308,6 +14840,10 @@
   {
    "text": "you and %u bots: ",
    "tr": "вы и %u бота: "
+  },
+  {
+   "text": "{TAG} has a bunk with a number",
+   "tr": "У {TAG} — койка с выведенным"
   },
   {
    "text": "| the net's updated.\" | you get picked on.\" | \"I'm going to keep my eyes",
