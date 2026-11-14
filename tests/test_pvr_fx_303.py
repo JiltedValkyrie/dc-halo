@@ -77,7 +77,7 @@ class PvrFx(unittest.TestCase):
         self.assertIn("#define PVR_FX_SUBSET 1", h)
         self.assertIn("#if DCE_PVR_FX == 1 && !DCE_MULTIPLAYER", h)
         self.assertIn("#define PVR_FX_LIVE 1", h)
-        self.assertIn("#define SH4DER_FX_VRAM_RESERVE_KB 448", h)
+        self.assertIn("#define SH4DER_FX_VRAM_MARGIN_KB 32", h)   # #336: size + 32 KB + the lazy bytes still to come (tests/test_336_fx_gate.py), not a fixed 448 KB
         for f in ("src/level.c", "src/main.c", "src/menu.c", "src/menu_draw.c", "src/menu.h", "src/pvr_fx.c"):
             self.assertIn("PVR_FX_LIVE", read(f), f)
         lv = read("src/level.c")
@@ -115,8 +115,8 @@ class PvrFx(unittest.TestCase):
     def test_black_read_and_vram_fail_paths(self):
         c = read("src/pvr_fx.c")
         self.assertIn("the frame read is black (an emulator?)", c)           # #277: idle, one row
-        self.assertIn("BLOOM / RAYS need 17 KB of VRAM", c)                 # glow_init refused: one row, idle
-        self.assertIn("if (fx->bloom_ok || fx->bloom_tried) return;", c)    # not tried again until the rows change
+        self.assertIn("SH4DER FX: BLOOM / RAYS need 17 + %u KB over the lazy %lu KB, %lu KB free: idle, asks again", c)   # refused: one row, idle
+        self.assertIn("if (fx->bloom_ok || !fx_retry(&bloom_at)) return;", c)    # #336: asks again every SH4DER_FX_RETRY_MS
         self.assertIn("const int eye_on = row_eye && !s->dead && !torch_lit;", c)   # the torch lit: the eye holds
 
     def test_sh4fts(self):
@@ -124,7 +124,7 @@ class PvrFx(unittest.TestCase):
         self.assertIn("sh4der_shafts_map(shade_buf, SH4DER_GLOW_TEX_W, s->raw, sun_u, sun_v, sh4der_shafts_depth(sh4der_fx_shafts_value(row_shafts), toward));", c)
         self.assertIn("sh4der_shafts_clear(shade_buf, SH4DER_GLOW_TEX_W, SH4DER_GLOW_TEX_H);   /* no light in view", c)   # cleared once
         self.assertIn("memalign(32, SH4DER_GLOW_TEX_W * SH4DER_GLOW_TEX_H * 2u)", c)    # the upload's 32 byte alignment
-        self.assertIn("SH4FTS needs 16 KB of VRAM and 16 KB of RAM", c)                  # the fail row
+        self.assertIn("SH4FTS needs 16 + %u KB over the lazy %lu KB and 16 KB of RAM", c)                  # the fail row
         self.assertIn("const float toward = sun_share > 0.0f && !s->dead ?", c)         # no light in view / a black read: no cast
         level = read("src/level.c")
         self.assertIn("facing = z;", level)
@@ -170,7 +170,7 @@ class PvrFx(unittest.TestCase):
         self.assertIn("sh4der_shafts_draw(&ao_gpu, 0.5f, 0.5f, 1.0f, w, h, FX_AO_Z);", c)                           # the cavity map = the shafts mesh at scale 1
         self.assertIn("sh4der_focus_mask_default(&mask,", c)
         self.assertIn("sh4der_visor_thermal_grid(visor_lut, s->raw, visor_buf);", c)
-        for need in ("GRAIN needs 8 KB of VRAM", "FOCUS needs 16 KB of VRAM and 16 KB of RAM", "AO needs 16 KB of VRAM and 40 KB of RAM", "VISOR needs about 20 KB of VRAM"):
+        for need in ("GRAIN needs 8 + %u KB over the lazy", "FOCUS needs 16 KB of VRAM and 16 KB of RAM", "AO needs 16 KB of VRAM and 40 KB of RAM", "VISOR needs about 20 KB of VRAM"):
             self.assertIn(need, c)   # each part: one row, idle
         menu = read("src/menu.c")
         self.assertIn("{ VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH },", menu)   # #333
