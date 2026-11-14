@@ -2790,7 +2790,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 break;
             }
             case CROW_REMAP:
-                if (!accept) return MENU_SILENT;
+                if (!accept || m->controls.scheme == SCHEME_CLASSIC_MOUSE) return MENU_SILENT;   /* CLASSIC + MOUSE is a fixed layout (settings.c: the save has no room for its map) */
                 m->page = PAGE_REMAP;
                 m->remap_row = 0;
                 break;

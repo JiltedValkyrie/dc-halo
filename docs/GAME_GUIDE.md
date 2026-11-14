@@ -2,7 +2,7 @@
 
 What the menus and extras do, in the order a player meets them. The in-game menu notes carry the same detail next to each setting.
 
-**First start.** With no saved settings the game asks, after PRESS START, which controls you have: CLASSIC, SOUTHPAW, DUAL STICK or KEYBOARD + MOUSE. DUAL STICK warns that it needs two Next it asks for a menu theme: FEET FIRST (the default, dark glass, one ice-blue line) or DOSSIER (steel and white, thin lines). The page shows the highlighted theme; SETTINGS > THEME changes it later. The first boot asks once whether you want a TV filter (OFF, CRT (FLATSCREEN), AERIALS, REC ROOM); B keeps it off. Change it any time in Video, DISPLAY, FILTER.
+**First start.** With no saved settings the game asks, after PRESS START, which controls you have: CLASSIC, SOUTHPAW, DUAL STICK, KEYBOARD + MOUSE or CLASSIC + MOUSE (the pad moves, the mouse looks and fires). DUAL STICK warns that it needs two Next it asks for a menu theme: FEET FIRST (the default, dark glass, one ice-blue line) or DOSSIER (steel and white, thin lines). The page shows the highlighted theme; SETTINGS > THEME changes it later. The first boot asks once whether you want a TV filter (OFF, CRT (FLATSCREEN), AERIALS, REC ROOM); B keeps it off. Change it any time in Video, DISPLAY, FILTER.
 sticks, so a PantherDC or a USB4Maple adapter, and lets you keep it or choose another. With a second stick, the right stick scrolls the menus up and down like the D-pad (a one-stick pad is unchanged). The answer is saved with the settings (CONTROLS changes it later). With KEYBOARD + MOUSE the menus show
 the keys (ENTER, ESC, Q, E) instead of the pad's buttons and the title says PRESS ENTER. BUTTON GUIDE lists the bindings of the scheme you picked, remaps included.
 

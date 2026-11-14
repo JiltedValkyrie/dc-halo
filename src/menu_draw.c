@@ -3567,6 +3567,7 @@ static void page_controls(page_t *p, const menu_t *m) {
     begin(p, "CONTROLS", 0, 0);
     list_item_t items[CONTROLS_ROWS];
     for (int i = 0; i < CONTROLS_ROWS; i++) items[i] = (list_item_t){ labels[i], values[i], 0, 0 };
+    if (m->controls.scheme == SCHEME_CLASSIC_MOUSE) items[CROW_REMAP].dim = LIST_DIM;   /* a fixed layout (Gouache 2026-11-14): the row is faint, the cursor can still rest on it */
     char scheme_short[24];   /* G3f: the row's short form, the scheme's name without its bracket */
     lang_snprintf(scheme_short, sizeof(scheme_short), "%s", values[0]);   /* #335: the name in the language first, then cut at its bracket (PT and RU keep " (") */
     char *bracket = strstr(scheme_short, " (");
@@ -3578,7 +3579,8 @@ static void page_controls(page_t *p, const menu_t *m) {
     c.value = values[m->controls_row];
     c.adjustable = c.value != NULL;
     c.ends = menu_row_ends(m, PAGE_CONTROLS, m->controls_row);
-    c.note = m->controls_row == 0 && m->controls.scheme == SCHEME_DUAL_STICK ? "Needs a second stick; without one the D-pad looks." : notes[m->controls_row];   /* real-hardware report 2026-10-23: the look was dead on a one-stick pad */
+    c.note = m->controls_row == 0 && m->controls.scheme == SCHEME_DUAL_STICK ? "Needs a second stick; without one the D-pad looks." :
+             m->controls_row == CROW_REMAP && m->controls.scheme == SCHEME_CLASSIC_MOUSE ? "This scheme cannot be remapped." : notes[m->controls_row];   /* real-hardware report 2026-10-23: the look was dead on a one-stick pad */
     if (m->controls_row == CROW_INVERT) { c.options = on_off; c.option_count = 2; c.option_current = !!m->controls.invert_y; }
     card_draw(p, &c);
     footer(p, hints_adjust, 2, NULL, 0);
@@ -3767,7 +3769,8 @@ static void page_scheme_ask(page_t *p, const menu_t *m) {
         "The stick moves, the D-pad looks, the face buttons act. One stick is enough.",
         "The face buttons move, the stick looks, the D-pad acts. One stick is enough. The default.",
         "Left stick moves, right stick looks. Needs a PantherDC or a USB4Maple adapter.",
-        "A keyboard and a mouse."
+        "A keyboard and a mouse.",
+        "Move with the pad, look and fire with the mouse."
     };
     begin(p, "CONTROLS", 0, 0);
     const char *names[CONTROLS_SCHEMES];
