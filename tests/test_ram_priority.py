@@ -54,9 +54,11 @@ class RamPriority(unittest.TestCase):
         follows = {"RAM_STEP_BSP": 'load_phase("bsp dcb");', "RAM_STEP_PAK_PVS": 'load_phase("pak/pvs/cones");', "RAM_STEP_TABLES": 'load_phase("coll/lights/tables");',
                    "RAM_STEP_XFAR_MESHES": "xfar_load_meshes();", "RAM_STEP_LAMP_BAKE": "lamp_bake_apply());", "RAM_STEP_CROSS_QUADS": "xfar_load_cross_quads();",
                    "RAM_STEP_CARDS": 'load_phase("model tex/cards");', "RAM_STEP_SHADOW_PROXIES": "shadow_proxy_attach_all();", "RAM_STEP_PLACEMENT_MODELS": "portal_doors_build();",
-                   "RAM_STEP_FP_RIGS": "load_viewmodel(pakf, table, mcount);", "RAM_STEP_PLAYER_BODY": "player_body_load(pakf, table, mcount);"}
+                   "RAM_STEP_FP_RIGS": "skull_ball_load();", "RAM_STEP_PLAYER_BODY": "player_body_load(pakf, table, mcount);"}
         for step, load in follows.items():
             self.assertRegex(LEVEL, re.escape(load) + r"[^\n]*\n\s*ram_step_row\(" + step + r"\);", step)
+        # #331: the held skull's first person gun and hands (skull maps only) are first person rigs too: the FP_RIGS row counts load_viewmodel AND that pair, nothing else between
+        self.assertRegex(LEVEL, re.escape("load_viewmodel(pakf, table, mcount);") + r"[^\n]*\n\s*skull_ball_load\(\);[^\n]*\n\s*ram_step_row\(RAM_STEP_FP_RIGS\);")
 
     def test_the_mover_row_is_printed_on_every_map_and_names_the_case(self):
         self.assertIn('load_phase("mover");\n    }\n    ram_step_row_note(RAM_STEP_MOVER, !coll_loaded() ? "no collision" : cinema_mode ? "skipped: baked scene" : amove_on() ? "OpenCE mover on" : "old mover");', LEVEL)
