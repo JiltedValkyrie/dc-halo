@@ -115,9 +115,10 @@ void controls_stick2_absent(controls_stick2_t *st);   /* no pad answered this po
 /* One poll of a present pad: id its device, caps its capability bits (any value that changes with the pad's kind), rx / ry the second stick now. Fills the rest value; returns 1 when the
  * stick has been seen to move 48 or more from its rest. */
 int controls_stick2_poll(controls_stick2_t *st, const void *id, unsigned caps, int8_t rx, int8_t ry, int8_t *rest_rx, int8_t *rest_ry);
-/* #351 gap: KOS cont_is_type is an EXACT match of the capability word (controller.c:55-58), so a real rod that reports another word would not be detected and would hold L again. The rod is
- * therefore also recognised by its maple product name (info.product_name: 30 bytes, NOT NUL-terminated; "FISH" in any case, which a Sega "Fishing Controller" carries and no ordinary pad does).
- * The helpers take plain values (the word, KOS's rod word, the name and its size) so the host test can feed fake devices. */
+/* #351, Sega's Fishing Controller spec Rev 0.80 (read 2026-11-14): the rod's capability word is 00 3F 06 FE = 0xFE063F00, which is BIT FOR BIT KOS's CONT_TYPE_DUAL_ANALOG_CONTROLLER (and
+ * CONT_TYPE_FISHING_ROD is that same set), so the word cannot tell a rod from any dual-analog pad: cont_is_type(FISHING_ROD) would zero the triggers and right stick of a legitimate pad.
+ * The rod is recognised by its maple product NAME, " Dreamcast Fishing Controller " (30 bytes, space padded, NOT NUL-terminated): "FISH" in any case. A size-bounded scan, plain values, so the
+ * host test can feed fake devices. */
 static inline int controls_rod_name(const char *name, unsigned size) {
     for (unsigned i = 0; name && i + 4 <= size; i++) {
         if (!name[i]) break;
@@ -125,7 +126,6 @@ static inline int controls_rod_name(const char *name, unsigned size) {
     }
     return 0;
 }
-static inline int controls_rod_detect(unsigned word, unsigned rod_word, const char *name, unsigned size) { return word == rod_word || controls_rod_name(name, size); }
 /* Log a pad's capability word and name ONCE per device (its id and word change): at most 8 lines a run (serial rule), so a pad that comes and goes cannot flood the line. */
 typedef struct { const void *id; unsigned word, logs; } controls_padlog_t;
 static inline int controls_padlog_due(controls_padlog_t *log, const void *id, unsigned word) {
@@ -140,7 +140,7 @@ static inline int controls_padlog_due(controls_padlog_t *log, const void *id, un
  * the look. Accel and reel are NOT triggers or a stick: the rod keeps its thumb stick and buttons only, until her yes on a rod mapping. Called by controls_dc.c on a rod after the pad was read. */
 static inline void controls_rod_filter(controls_input_t *in) {
     in->ltrig = in->rtrig = 0;
-    in->pad &= ~((1u << PAD_L) | (1u << PAD_R));
+    in->pad &= ~((1u << PAD_L) | (1u << PAD_R) | (1u << PAD_DUP) | (1u << PAD_DDOWN) | (1u << PAD_DLEFT) | (1u << PAD_DRIGHT));   /* the d-pad bits too: the thumb stick raises Ua / Da / La / Ra at < 0x30 / > 0xD0 (spec 1.4), so a scheme's d-pad actions would fire with the stick */
     in->rx = in->ry = in->rx_rest = in->ry_rest = 0;
     in->second_stick = 0;
 }
