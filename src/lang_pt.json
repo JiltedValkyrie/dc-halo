@@ -14145,6 +14145,40 @@
   {
    "text": "WAVE 1 IN %d",
    "tr": "ONDA 1 EM %d"
+  },
+  {
+   "text": "ma'am",
+   "tr": "senhora"
+  },
+  {
+   "text": "\"{TAG}. Fine.\" | \"{TAG}. Impressive!\" | \"{TAG}. Are you serious?\" | \"I don't know how you got",
+   "tr": "\"{TAG}. Tudo bem.\" | \"{TAG}. Impressionante!\" | \"{TAG}. Tá falando sério?\" | \"Não sei como você conseguiu"
+  },
+  {
+   "text": "\"Then the net knows who you are.\" | \"I like your style... | \"Don't come crying to me if | that callsign...\"",
+   "tr": "\"Então a rede sabe quem você é.\" | \"Gostei do seu estilo... | \"Não venha chorar pra mim se | esse indicativo...\""
+  },
+  {
+   "text": "| the net's updated.\" | you get picked on.\" | \"I'm going to keep my eyes",
+   "tr": "| a rede foi atualizada.\" | pegarem no seu pé.\" | \"Vou ficar de olho"
+  },
+  {
+   "text": "| | | on you... LOSR.\"",
+   "tr": "| | | em você... PRDR.\""
+  },
+  {
+   "text": "QUIET",
+   "blob": "O",
+   "tr": "QUIETO"
+  },
+  {
+   "text": "CLOSE",
+   "blob": "O",
+   "tr": "PRÓXIMO"
+  },
+  {
+   "text": "Ma'am",
+   "tr": "Senhora"
   }
  ]
 }
