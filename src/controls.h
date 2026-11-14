@@ -115,6 +115,15 @@ void controls_stick2_absent(controls_stick2_t *st);   /* no pad answered this po
 /* One poll of a present pad: id its device, caps its capability bits (any value that changes with the pad's kind), rx / ry the second stick now. Fills the rest value; returns 1 when the
  * stick has been seen to move 48 or more from its rest. */
 int controls_stick2_poll(controls_stick2_t *st, const void *id, unsigned caps, int8_t rx, int8_t ry, int8_t *rest_rx, int8_t *rest_ry);
+/* #351: a Dreamcast fishing rod (ASCII HKT-8700, KOS CONT_TYPE_FISHING_ROD) reports its ACCELERATION sensor on the pad's trigger and second-stick channels (Sega's spec via Flycast issue
+ * #681: A1 reel -> rtrig, A2 accel Z -> ltrig (rests 128), A3 / A4 the thumb stick -> joyx / joyy, A5 / A6 accel X / Y -> joy2x / joy2y). Read as a plain pad it would hold L forever and drift
+ * the look. Accel and reel are NOT triggers or a stick: the rod keeps its thumb stick and buttons only, until her yes on a rod mapping. Called by controls_dc.c on a rod after the pad was read. */
+static inline void controls_rod_filter(controls_input_t *in) {
+    in->ltrig = in->rtrig = 0;
+    in->pad &= ~((1u << PAD_L) | (1u << PAD_R));
+    in->rx = in->ry = in->rx_rest = in->ry_rest = 0;
+    in->second_stick = 0;
+}
 /* Value of one input this frame: 0..1 (stick directions after the dead zone), pixels for mouse motion, notches for the wheel. */
 float controls_input_value(const controls_input_t *in, unsigned input);
 /* A pad input that is a digital button (not a stick or the mouse's motion). */

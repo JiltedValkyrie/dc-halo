@@ -1,0 +1,54 @@
+/* tests/controls_rod_test: #351 controls_rod_filter (src/controls.h). A fake cont_cond as controls_dc.c reads it: a fishing rod at rest has ltrig (accel Z) 128, rtrig (reel) 0, joy2x / joy2y
+ * (accel X / Y) wherever the rod hangs, plus its thumb stick and buttons. As a plain pad that holds L and drifts the look; the filter leaves the thumb stick and the buttons and nothing else. */
+#include <stdio.h>
+#include <string.h>
+#include "controls.h"
+
+#define CHECK(c) do { if (!(c)) { fprintf(stderr, "controls_rod_test failed at line %d: %s\n", __LINE__, #c); return 2; } } while (0)
+
+/* the pad block of controls_dc.c controls_dc_poll, on a fake raw condition (the mapping lines, copied): what a rod would have produced before the filter */
+typedef struct { uint16_t buttons; uint8_t rtrig, ltrig, joyx, joyy, joy2x, joy2y; } fake_cond_t;
+static void as_pad(controls_input_t *in, const fake_cond_t *c, unsigned face_pad_bits) {
+    memset(in, 0, sizeof(*in));
+    in->have_pad = 1;
+    in->pad = face_pad_bits;
+    in->ltrig = c->ltrig; in->rtrig = c->rtrig;
+    if (c->ltrig > 64) in->pad |= 1u << PAD_L;
+    if (c->rtrig > 64) in->pad |= 1u << PAD_R;
+    in->lx = (int8_t)((int)c->joyx - 128); in->ly = (int8_t)((int)c->joyy - 128); in->rx = (int8_t)((int)c->joy2x - 128); in->ry = (int8_t)((int)c->joy2y - 128);
+    in->rx_rest = in->rx; in->ry_rest = in->ry; in->second_stick = 1;   /* controls_stick2_poll saw an accel axis move */
+    in->start = (c->buttons & 8u) != 0;
+}
+
+int main(void) {
+    const unsigned faces = (1u << PAD_A) | (1u << PAD_X);
+    const fake_cond_t rod = { 8u, 0, 128, 200, 60, 160, 90 };   /* START, the reel at rest, accel Z 128, the thumb stick right and up, the rod tilted */
+    controls_input_t in;
+
+    as_pad(&in, &rod, faces);
+    CHECK(in.pad & (1u << PAD_L));            /* the bug: as a plain pad the rod holds L */
+    CHECK(in.rx != 0 || in.ry != 0);          /* and drifts the look */
+    CHECK(in.second_stick == 1);
+
+    controls_rod_filter(&in);
+    CHECK(!(in.pad & (1u << PAD_L)) && !(in.pad & (1u << PAD_R)));   /* no trigger buttons */
+    CHECK(in.ltrig == 0 && in.rtrig == 0);                           /* the analogue triggers read 0 (a rest value of 128 is not a trigger) */
+    CHECK(in.rx == 0 && in.ry == 0 && in.rx_rest == 0 && in.ry_rest == 0 && in.second_stick == 0);   /* no second stick */
+    CHECK(in.lx == 72 && in.ly == -68);                              /* the thumb stick kept (joyx 200 - 128, joyy 60 - 128) */
+    CHECK((in.pad & (1u << PAD_A)) && (in.pad & (1u << PAD_X)));     /* the face buttons kept */
+    CHECK(in.start == 1 && in.have_pad == 1);                        /* START and the pad itself kept */
+
+    /* the reel turning (rtrig up) must not fire R either */
+    fake_cond_t turning = rod; turning.rtrig = 200;
+    as_pad(&in, &turning, faces);
+    CHECK(in.pad & (1u << PAD_R));
+    controls_rod_filter(&in);
+    CHECK(!(in.pad & (1u << PAD_R)) && in.rtrig == 0);
+
+    /* a plain pad is never filtered (controls_dc.c calls it only for CONT_TYPE_FISHING_ROD): its triggers and second stick stay as read */
+    as_pad(&in, &rod, faces);
+    CHECK((in.pad & (1u << PAD_L)) && in.ltrig == 128);
+
+    printf("controls_rod_test: ok\n");
+    return 0;
+}

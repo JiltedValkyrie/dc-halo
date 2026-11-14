@@ -33,6 +33,11 @@ void controls_dc_poll(controls_input_t *in, float dt) {
             const int seen = controls_stick2_poll(&st2, pad, caps, in->rx, in->ry, &in->rx_rest, &in->ry_rest);
             in->second_stick = seen || cont_has_capabilities(pad, CONT_CAPABILITY_ANALOG2_X | CONT_CAPABILITY_ANALOG2_Y) > 0;
         }
+        if (cont_is_type(pad, CONT_TYPE_FISHING_ROD) == 1) {   /* #351: its accelerometer and reel ride the trigger / second-stick channels: not a trigger or a stick */
+            static int logged;
+            controls_rod_filter(in);
+            if (!logged) { logged = 1; printf("CONTROLS: fishing rod: accelerometer and reel ignored, thumb stick and buttons only\n"); }
+        }
         if (s->buttons & CONT_START) in->start = 1;
     }
     maple_device_t *kd = maple_enum_type(0, MAPLE_FUNC_KEYBOARD);
