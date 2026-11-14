@@ -29,6 +29,7 @@ MAX_PERMS = 32   # OpenCE's 32 random permutations (tools/assets/build_dialogue.
 SELECTABLE = ("tie",)   # tie rows of the tie list; anything else (ambiguous, unsure, missing) is used only when a human approved the clip
 # typographic marks the single byte pages lack, folded to their plain form before encoding (anything else that does not encode stops the bake); U+E900 is the source's speaker separator
 FOLD = {"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-", "…": "...", " ": " ", "": ""}
+FOLD_KEEP = {"cp1251": ("–", "—")}   # per code page: the marks the page has AND the subtitle font row draws stay (convert_fonts.py SUBTITLE_RU_CHARS: « » – — ° are in the RU row); the ellipsis is not in it, so it folds everywhere
 
 
 class SubtitleError(ValueError):
@@ -47,7 +48,8 @@ def encode(text, language, what="text"):
     SubtitleError names the first character that still does not fit."""
     page = LANGUAGES[language][1]
     out = bytearray()
-    for c in "".join(FOLD.get(c, c) for c in text):
+    fold = {k: v for k, v in FOLD.items() if k not in FOLD_KEEP.get(page, ())}
+    for c in "".join(fold.get(c, c) for c in text):
         try:
             out += c.encode(page)
         except UnicodeEncodeError:
