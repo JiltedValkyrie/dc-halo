@@ -7175,6 +7175,12 @@ static int skull_option;   /* video_apply_options: the DEBUG SKULLS GRUNT BIRTHD
  * when the player turned it ON on the SKULLS page (profile.p.skulls_selected) and this build ships it (PRF_SKULL_SHIPPED). Bits: 0 Bandanna, 3 Mythic, 4 Boom, 5 Famine. */
 enum { SKULL_BANDANNA = 0, SKULL_GRUNT = 1, SKULL_MYTHIC = 3, SKULL_BOOM = 4, SKULL_FAMINE = 5, SKULL_PINATA = 6 };
 static inline int skull_world_ok(void) { return campaign_mode && !firefight_mode && !mp_mode && !cinema_mode; }
+#if SERIAL_VERBOSE
+static uint8_t skull_cheat_src;   /* #331 diag: who locked the profile first (SKULL gate row): 1 DEBUG / COMPARE / TOOLS bit, 2 teleport to a vehicle, 3 teleport to a control, 4 teleport to a cluster, 5 give; 0 with debug_cheating set = the title code (main.c) */
+#define SKULL_CHEAT_SRC(n) do { if (!skull_cheat_src) skull_cheat_src = (n); } while (0)
+#else
+#define SKULL_CHEAT_SRC(n) ((void)0)
+#endif
 static inline int skull_on(unsigned skull) { return skull_world_ok() && (profile.p.skulls_selected & PRF_SKULL_SHIPPED) >> skull & 1u; }
 /* GRUNT BIRTHDAY PARTY: the profile's selection like every skull, or the DEBUG SKULLS row (dev images only, session only: the dev override that puts the party on without a find). The old HALOCFG byte 327 bit 7 is retired. */
 static inline int skull_party_on(void) { return skull_on(SKULL_GRUNT) || (skull_option && menu_dev_image && skull_world_ok()); }
@@ -26495,7 +26501,7 @@ static void video_apply_options(const video_t *video) {
     dbg_bits = menu_dev_image && video ? video->debug_bits : 0u;
     if (firefight_mode) dbg_bits &= ~MENU_DBG_GOD;   /* OUTPOST / FIREFIGHT: GODMODE never (the player's own TOOLS setting is kept for the campaign) */
     if (mp_mode) dbg_bits &= MENU_DBG_INFO;   /* MULTIPLAYER (her order 2026-11-05): debug information only, no cheat bit (menu.h MENU_DBG_CHEAT); mp_mode is the constant 0 in the campaign ELF */
-    if (dbg_bits & MENU_DBG_CHEAT) prf_cheat(&profile);   /* #23: a DEBUG / COMPARE / TOOLS switch that changes the game (GOD, FREEZE, VIS, LIFT, ... MENU_DBG_CHEAT) locks the profile for the session: nothing is earned or found */
+    if (dbg_bits & MENU_DBG_CHEAT) { SKULL_CHEAT_SRC(1); prf_cheat(&profile); }   /* #23: a DEBUG / COMPARE / TOOLS switch that changes the game (GOD, FREEZE, VIS, LIFT, ... MENU_DBG_CHEAT) locks the profile for the session: nothing is earned or found */
     dbg_ladder = menu_dev_image && video && !mp_mode ? video->debug_ladder : 0;
     serial_flood = menu_dev_image && video && video->debug_serial;   /* DEBUG SERIAL LOG: this session's flip of the image's default; on a PARITYTEST image it is the flood (the default there is the gate rows only) */
     serial_verbose = SERIAL_VERBOSE || serial_flood;
@@ -36713,7 +36719,42 @@ static int skull_take_offer(const float feet[3]) {
     return 1;
 }
 
+#if SERIAL_VERBOSE
+/* #331 (her b6 boot: no skull prompt, every skull): ONE row a second, only within 6 wu of a skull place of this map and BSP, SKULL_GATE_ROWS rows a map at most (serial cap), FULL serial only
+ * (a PARITYTEST image or DEBUG SERIAL LOG = FULL), compiled out of a release image. It names the gate that stops the offer by number: world = skull_world_ok, armed = campaign_armed, cheat = the profile is
+ * locked (src: who, skull_cheat_src), cine / veh / offer = what outranks the action button, bsp = the loaded / the place's BSP, free = skull_free, pool = a skull pickup of this place is resident (1) or its
+ * pickup_save row's remaining count (s), near6 / near1 = gameplay_nearest_skull at 6 wu and at the take reach (sight trace included), held = the skull in hand + 1. Read-only: no state changes. */
+#define SKULL_GATE_ROWS 40u
+static void skull_gate_diag(const float feet[3]) {
+    static int8_t map_seen = -1;
+    static uint8_t rows;
+    static uint32_t next_tick;
+    if (!serial_verbose || !campaign_mode || mp_mode) return;
+    if (map_seen != (int8_t)map_current()) { map_seen = (int8_t)map_current(); rows = 0; next_tick = 0; }
+    if (rows >= SKULL_GATE_ROWS || (uint32_t)gameplay.tick < next_tick) return;
+    for (const skull_place_t *p = skull_place_next(NULL); p; p = skull_place_next(p)) {
+        const float dx = p->pos[0] - feet[0], dy = p->pos[1] - feet[1], dz = p->pos[2] - feet[2];
+        const float d2 = shz_mag_sqr3f(dx, dy, dz);
+        if (d2 > 6.0f * 6.0f) continue;
+        int pool = 0, save = -1;
+        for (int i = 0; i < GP_MAX_PICKUPS; i++)
+            if (gameplay.pickups[i].occupied && gameplay.pickups[i].id == SKULL_PICKUP_ID(p->skull)) pool = 1;
+        for (unsigned k = 0; k < gameplay.pickup_save_count; k++)
+            if (gameplay.pickup_save[k].id == SKULL_PICKUP_ID(p->skull)) { save = (int)gameplay.pickup_save[k].remaining; break; }
+        printf("SKULL gate: skull %u d %.2f world %d armed %d cheat %d src %u cine %d veh %d offer v%d c%d dead %d bsp %d/%u free %d pool %d save %d (%u saved) near6 %d near1 %d held %u\n",
+               (unsigned)p->skull, (double)shz_sqrtf(d2), skull_world_ok(), campaign_armed, (int)profile.debug_cheating, (unsigned)skull_cheat_src, cinematic_on, player_vehicle >= 0,
+               vehicle_offer.result >= VEH_ACT_ENTER_VEHICLE, control_offer >= 0, gameplay.player.dead, loading_bsp, (unsigned)p->bsp, skull_free(p->skull), pool, save,
+               gameplay.pickup_save_count, gameplay_nearest_skull(&gameplay, feet, 6.0f, &combat_world), gameplay_nearest_skull(&gameplay, feet, SKULL_TAKE_REACH, &combat_world), (unsigned)skull_held);
+        rows++;
+        next_tick = (uint32_t)gameplay.tick + 30u;
+        return;
+    }
+}
+#endif
 static void update_weapon_swap(const float feet[3]) {
+#if SERIAL_VERBOSE
+    skull_gate_diag(feet);
+#endif
     skull_offer=0;
     hud_game_skull_prompt(NULL,0);
     if(skull_held && gameplay.player.dead) skull_drop(feet);   /* death: where he fell */
@@ -39848,7 +39889,7 @@ static void debug_teleport_frame(void) {
         if (menu_debug_clusters) { menu_debug_clusters += vehicle_picks; menu_debug_cluster_valid = debug_pick_ok; }
         if (v >= 0 && vp && menu_dev_image && !mp_mode && !cinematic_on && !gameplay.player.dead) {   /* DEBUG TELEPORT: 6 wu off its right side, facing it */
             menu_debug_teleport = -1;
-            prf_cheat(&profile);   /* TOOLS TELEPORT to a vehicle (#23: nothing is earned this session; every teleport branch locks the profile) */
+            SKULL_CHEAT_SRC(2); prf_cheat(&profile);   /* TOOLS TELEPORT to a vehicle (#23: nothing is earned this session; every teleport branch locks the profile) */
             if (player_vehicle >= 0) vehicle_player_leave();
             const float side = vp->rot[0] - 1.5707963f;
             cam[0] = vp->pos[0] + 6.0f * shz_cosf(side); cam[1] = vp->pos[1] + 6.0f * shz_sinf(side);
@@ -39867,13 +39908,13 @@ static void debug_teleport_frame(void) {
     if (menu_debug_control_first >= 0 && menu_debug_teleport >= menu_debug_control_first) {
         const int i = debug_control_pick(menu_debug_teleport - menu_debug_control_first);
         menu_debug_teleport = -1;
-        if (i >= 0 && !cinematic_on && !gameplay.player.dead) { prf_cheat(&profile); debug_teleport_control(i); }   /* #23: nothing is earned this session */
+        if (i >= 0 && !cinematic_on && !gameplay.player.dead) { SKULL_CHEAT_SRC(3); prf_cheat(&profile); debug_teleport_control(i); }   /* #23: nothing is earned this session */
     }
 #endif
     if (menu_debug_pick >= menu_debug_clusters) menu_debug_pick = 0;
     const int c = menu_debug_teleport;
     menu_debug_teleport = -1;
-    if (c >= 0 && menu_dev_image && !mp_mode) prf_cheat(&profile);   /* TOOLS TELEPORT / NEXT CLUSTER (#23: nothing is earned this session) */
+    if (c >= 0 && menu_dev_image && !mp_mode) { SKULL_CHEAT_SRC(4); prf_cheat(&profile); }   /* TOOLS TELEPORT / NEXT CLUSTER (#23: nothing is earned this session) */
     if (!menu_dev_image || mp_mode || !debug_cluster_ok(c) || cinematic_on || gameplay.player.dead) return;   /* as CAMP_TELEPORT: not in a scripted scene, not dead; never in a match */
     const float cx = 0.5f * (cluster_lo[c][0] + cluster_hi[c][0]), cy = 0.5f * (cluster_lo[c][1] + cluster_hi[c][1]);
     float z = floor_below_in(cx, cy, cluster_hi[c][2], c);   /* its own chunks, in the PVS or not */
@@ -41178,7 +41219,7 @@ after_input:
                 }
             }
 #endif
-            if (menu_debug_give && menu_dev_image && !mp_mode) prf_cheat(&profile);   /* TOOLS GIVE OVER SHIELD / CAMO (#23) */
+            if (menu_debug_give && menu_dev_image && !mp_mode) { SKULL_CHEAT_SRC(5); prf_cheat(&profile); }   /* TOOLS GIVE OVER SHIELD / CAMO (#23) */
             if (menu_debug_give && menu_dev_image && !mp_mode && !cinematic_on && !cinema_mode && !gameplay.player.dead)   /* DEBUG TOOLS: GIVE OVER SHIELD / CAMO (one shot; never in a match, the request is dropped below) */
                 gameplay_debug_give(&gameplay, menu_debug_give & MENU_GIVE_SHIELD, menu_debug_give & MENU_GIVE_CAMO);
             menu_debug_give = 0;
