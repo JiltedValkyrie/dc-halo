@@ -207,23 +207,22 @@ int main(void) {
         CHECK(extras == 12, "only the 12 extras are stepped: speakers, the hero and the focus never");
         CHECK(!dyncine_extra(0, 0, 1, 0, 0), "a level placement (no scene actor) is never stepped");
         dyncine_t c;
-        dyncine_start(&c, 100.0f, 0.0f, 0);
+        dyncine_start(&c, 100.0f, DYN_CINE_BAKED_FLOOR_PCT, 0.0f, 0);   /* baked */
         for (int f = 0; f < 300; f++) dyncine_frame(&c, 45.0f, DT);
         CHECK(c.pct == 100.0f && c.ema_ms > 44.0f, "no step without a cut, however slow the shot");
         CHECK(dyncine_cut(&c) && c.pct == 90.0f, "a slow cut: one 10 % step");
         CHECK(dyncine_cut(&c) && c.pct == 80.0f, "the next slow cut: one more");
-        CHECK(dyncine_cut(&c) && c.pct == 70.0f, "and one more");
-        CHECK(!dyncine_cut(&c) && c.pct == 70.0f, "never under the 70 % floor");
-        CHECK(c.cuts == 4, "every cut counted");
+        CHECK(!dyncine_cut(&c) && c.pct == 80.0f, "baked: never under the 80 % floor (Gouache: cutoff x 1.25 at most)");
+        CHECK(c.cuts == 3, "every cut counted");
         for (int f = 0; f < 300; f++) dyncine_frame(&c, 29.0f, DT);
-        CHECK(!dyncine_cut(&c) && c.pct == 70.0f, "29 ms: no room for the step back, no flip at every cut");
+        CHECK(!dyncine_cut(&c) && c.pct == 80.0f, "29 ms: no room for the step back, no flip at every cut");
         for (int f = 0; f < 300; f++) dyncine_frame(&c, 20.0f, DT);
-        CHECK(dyncine_cut(&c) && c.pct == 80.0f, "a fast cut: a step back");
-        CHECK(dyncine_cut(&c) && dyncine_cut(&c) && c.pct == 100.0f && !dyncine_cut(&c), "never over the start");
-        dyncine_start(&c, 60.0f, 45.0f, 1);   /* in-level, S2 already at 60 % */
+        CHECK(dyncine_cut(&c) && c.pct == 90.0f, "a fast cut: a step back");
+        CHECK(dyncine_cut(&c) && c.pct == 100.0f && !dyncine_cut(&c), "never over the start");
+        dyncine_start(&c, 60.0f, DYN_CINE_FLOOR_PCT, 45.0f, 1);   /* in-level, S2 already at 60 % */
         CHECK(c.floor_pct == 60.0f && !dyncine_cut(&c) && c.pct == 60.0f, "a start under the floor: the scene holds there");
-        dyncine_start(&c, 90.0f, 45.0f, 1);
-        CHECK(dyncine_cut(&c) && dyncine_cut(&c) && c.pct == 70.0f, "in-level: 90 -> 70");
+        dyncine_start(&c, 90.0f, DYN_CINE_FLOOR_PCT, 45.0f, 1);
+        CHECK(dyncine_cut(&c) && dyncine_cut(&c) && c.pct == 70.0f && !dyncine_cut(&c), "in-level: 90 -> 70, the far clip's floor");
         CHECK(dyncine_floor(&c, 85.0f) && c.pct == 85.0f && !dyncine_cut(&c), "an actor past the clip lifts it at once, and the floor holds");
         CHECK(!dyncine_floor(&c, 120.0f) || c.pct == 90.0f, "never over the start");
         CHECK(c.pct == 90.0f && c.floor_pct == 90.0f, "the lift stops at the start");

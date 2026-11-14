@@ -17936,7 +17936,7 @@ static framefar_t ff_ctl;
 static unsigned frame_far_seen;   /* the characters FRAME FAR could draw far last frame (the VERBOSE row's m) */
 static int frame_far_on;   /* OBJECT DETAIL DYNAMIC or DYNAMIC (STRONG) (video_apply_options) */
 /* #337 CUTSCENE DYNAMIC (dyndist.h dyncine_t; DEPARTURE, docs/plans/FEATURE_GAPS.md F-CINE-DYN-337): a baked scene's extras switch to their far mesh at focal x cine_dyn_scale
- * (1 = OpenCE's cutoff, render_objects.c:456-471; 0.7 at the floor). dd_cine_frame sets both at a camera cut; the far mesh is in the resident blob (a cutscene load keeps it). */
+ * (1 = OpenCE's cutoff, render_objects.c:456-471; 0.8 at the floor, DYN_CINE_BAKED_FLOOR_PCT). dd_cine_frame sets both at a camera cut; the far mesh is in the resident blob (a cutscene load keeps it). */
 static float cine_dyn_scale = 1.0f;
 static uint32_t cine_dyn_focus = UINT32_MAX;   /* the camera's focus placement this shot (never stepped), UINT32_MAX none */
 static int cine_dyn_extra(const model_t *m, const placement_t *pl, uint32_t k) {
@@ -29278,7 +29278,7 @@ static void dd_cine_frame(void) {
     if (dd_cine_live != kind || t < dd_cine_t) {   /* a new scene: from the top, nothing of the last one */
         if (dd_cine_live) dd_cine_end();
         dd_cine_live = kind;
-        dyncine_start(&dd_cine, kind == 2 ? dd_ctl.pct : 100.0f, dd_ctl.ema_ms, dd_ctl.primed);
+        dyncine_start(&dd_cine, kind == 2 ? dd_ctl.pct : 100.0f, kind == 2 ? DYN_CINE_FLOOR_PCT : DYN_CINE_BAKED_FLOOR_PCT, dd_ctl.ema_ms, dd_ctl.primed);
         cam_cut_since(dd_cine_cam, dd_cine_fwd);   /* the scene's first camera is no cut */
         dd_cine_rows = 0;
     }

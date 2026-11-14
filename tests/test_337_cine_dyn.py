@@ -21,6 +21,7 @@ class CineDyn(unittest.TestCase):
         self.assertIn("cam_cut_since(dd_cine_cam, dd_cine_fwd);   /* the scene's first camera is no cut */", f)
         self.assertIn('const int kind = cinema_mode ? (frame_far_on ? 1 : 0) : (dd_on ? 2 : 0);', f)
         self.assertIn('if (dd_cine_live != kind || t < dd_cine_t) {', f)   # each scene from the top
+        self.assertIn("kind == 2 ? DYN_CINE_FLOOR_PCT : DYN_CINE_BAKED_FLOOR_PCT", f)   # Gouache 11-14: baked 80 %, in-level far clip 70 %
         self.assertIn('printf("CINE DYN: cut %u, pct %.0f -> %.0f, ms %.1f, %s, %u extras\\n"', f)
         self.assertIn("if (dd_cine_rows++ < DD_CINE_ROW_CAP)", f)
         self.assertIn("#define DD_CINE_ROW_CAP 40u", LEVEL)
@@ -56,7 +57,7 @@ class CineDyn(unittest.TestCase):
 
     def test_numbers(self):
         h = (ROOT / "src" / "dyndist.h").read_text(encoding="utf-8")
-        for need in ("#define DYN_CINE_STEP_PCT 10.0f", "#define DYN_CINE_FLOOR_PCT 70.0f", "#define DYN_CINE_UP_MS 27.0f"):
+        for need in ("#define DYN_CINE_STEP_PCT 10.0f", "#define DYN_CINE_FLOOR_PCT 70.0f", "#define DYN_CINE_BAKED_FLOOR_PCT 80.0f", "#define DYN_CINE_UP_MS 27.0f"):
             self.assertIn(need, h)
         self.assertNotIn("dd_cine", (ROOT / "src" / "settings.c").read_text(encoding="utf-8"))   # never saved
 
