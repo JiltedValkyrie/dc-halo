@@ -2686,7 +2686,7 @@
   },
   {
    "text": "CONNECTED; GAMEPLAY PENDING",
-   "tr": "ПОДКЛЮЧЕНО; ИГРА ОЖИДАЕТСЯ"
+   "tr": "ПОДКЛЮЧЕНО, ИГРЫ ПОКА НЕТ"
   },
   {
    "text": "CONNECTING",
@@ -10243,7 +10243,7 @@
   },
   {
    "text": "SIMULATOR ONLINE",
-   "tr": "СИМУЛЯТОР ЗАПУЩЕН"
+   "tr": "СИМУЛЯТОР В СЕТИ"
   },
   {
    "text": "SINGLE FLAG",
@@ -12375,7 +12375,7 @@
   },
   {
    "text": "UNSUPPORTED MAP OR RULES",
-   "tr": "НЕТ ПОДДЕРЖКИ КАРТЫ/ПРАВИЛ"
+   "tr": "КАРТА/ПРАВИЛА НЕДОСТУПНЫ"
   },
   {
    "text": "UNSUPPORTED MATCH",
