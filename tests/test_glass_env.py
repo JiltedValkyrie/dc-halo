@@ -210,7 +210,29 @@ class LoaderTests(unittest.TestCase):
         self.assertEqual(out[1], ["-1", "1", str(0x112233 | 1 << 24), "7"])   # no cube: the tint pass alone
         self.assertEqual(out[2], ["5", "1", "0", "7"])                        # no tint flag: reflection only
         self.assertEqual(out[3], ["-1", "0", "0", "1"])                       # a visor record on a kind 4 shader is still refused
-        self.assertEqual(out[4], ["-1", "1", "0", "7"])                       # #186: glass on a VQ sphere stays refused (a10 command display pane, F78)
+        self.assertEqual(out[4], ["6", "1", "0", "7"])                        # #189: glass keeps its VQ sphere here; a screen pane drops it in load_model (below)
+
+    def test_screen_pane_drops_vq_sphere(self):
+        """#189: load_model's screen-pane line, run on the host: a screen pane on a VQ sphere goes back to tint only (a10 command display, fb_monitor: F78 / F82),
+        a screen pane on a 565 sphere and any other glass on a VQ sphere keep their map."""
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        if not cc:
+            self.skipTest("host gcc unavailable")
+        line = re.search(r"^ *if \(shader_screen_name\(m, i\) && m->env\[i\]\.tex >= 0 && \(entries\[m->env\[i\]\.tex\]\.flags & ENV_SPHERE_BAD_FLAGS\)\)\n *m->env\[i\]\.tex = -1;",
+                         LEVEL.replace("\r\n", "\n"), re.M).group()
+        c = ["#include <stdio.h>", "#include <stdint.h>", "#define ENV_SPHERE_BAD_FLAGS 2",
+             "typedef struct { uint8_t flags; } pak_texture;", "typedef struct { int tex; } model_env_t;", "typedef struct { model_env_t *env; } model_t;",
+             "static pak_texture entries[8] = { [5] = {5}, [6] = {7} };",   # 5: a 565 sphere, 6: a VQ sphere
+             "static const int screen[3] = { 1, 1, 0 };",
+             "static int shader_screen_name(const model_t *m, unsigned i) { (void)m; return screen[i]; }",
+             "int main(void) {", "  model_env_t env[3] = { {6}, {5}, {6} };", "  model_t mm = { env }, *m = &mm;",
+             "  for (unsigned i = 0; i < 3; i++) {", line, "  }", '  for (unsigned i = 0; i < 3; i++) printf("%d\\n", env[i].tex);', "  return 0;", "}"]
+        with tempfile.TemporaryDirectory() as tmp:
+            path, exe = Path(tmp) / "t.c", Path(tmp) / "t.exe"
+            path.write_text("\n".join(c) + "\n", encoding="utf-8")
+            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", str(path), "-o", str(exe)], check=True)
+            out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.split()
+        self.assertEqual(out, ["-1", "5", "6"])   # screen + VQ: tint only; screen + 565: its map; glass + VQ: its map
 
 
 def body(start):
