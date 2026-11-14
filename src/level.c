@@ -128,7 +128,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "hud.h"
 #include "credits.h"
 #include "lang.h"
-#include "net/crossplay_text.h"   /* the crossplay failure pop-ups: title + newline + line (Gouache), pieces apart for the language tables */
+#include "crossplay_text.h"   /* the crossplay failure pop-ups: title + newline + line (Gouache), pieces apart for the language tables; outside net/: the campaign build includes no net/ header */
 #include "subtitles.h"   /* F-SUBTITLES: the voice lines at the bottom of the screen */
 #include "menu_buffers.h"
 #include "alloc_guard.h"
