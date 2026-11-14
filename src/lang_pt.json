@@ -62,6 +62,10 @@
    "tr": "\"Começamos onde ele começou,\""
   },
   {
+   "text": "\"eyes up\". Fair.",
+   "tr": "disse \"olho aberto\". Justo."
+  },
+  {
    "text": "%d OF %d HELD",
    "tr": "%d DE %d GUARDADOS"
   },
@@ -303,7 +307,7 @@
   },
   {
    "text": "< 256, ALL EMITTERS >",
-   "tr": "< 256, TODOS OS EMISSORES >"
+   "tr": "< 256, TODAS AS FONTES >"
   },
   {
    "text": "< BALANCED >",
@@ -410,12 +414,104 @@
    "tr": "< XTREME >"
   },
   {
+   "text": "A BREACHER WHO HATES WAITING JOINED.",
+   "tr": "UM ARROMBADOR SEM PACIÊNCIA ENTROU."
+  },
+  {
+   "text": "A COOK CAME DOWN OUT OF THE TREES.",
+   "tr": "UM COZINHEIRO DESCEU DAS ÁRVORES."
+  },
+  {
    "text": "A Covenant plant of ledges, lifts and a waterfall.",
    "tr": "Usina do Covenant com saliências, elevadores e uma cascata."
   },
   {
+   "text": "A DEMO MARINE ASKED FOR MORE.",
+   "tr": "UMA FUZILEIRA DE DEMOLIÇÃO PEDIU MAIS."
+  },
+  {
+   "text": "A DRIVER WHO CALLS CRASHES BUMPS.",
+   "tr": "NO VOLANTE, BATIDA VIRA SOLAVANCO."
+  },
+  {
+   "text": "A FIGHTER LEFT FROM HERE ONCE,",
+   "tr": "UM CAÇA SAIU DAQUI UMA VEZ,"
+  },
+  {
+   "text": "A FORERUNNER BUILDING STANDS",
+   "tr": "UM PRÉDIO FORERUNNER ESTÁ DE PÉ"
+  },
+  {
+   "text": "A GREEN DRIVER WANTS THE WHEEL.",
+   "tr": "UM MOTORISTA NOVATO QUER O VOLANTE."
+  },
+  {
+   "text": "A GUNNER WHO ATE HERE CAME ALONG.",
+   "tr": "UM ARTILHEIRO QUE COMIA AQUI VEIO."
+  },
+  {
+   "text": "A GUNNER WOULD NOT LEAVE THE MOUNT.",
+   "tr": "UM ARTILHEIRO NÃO SAIU DA TORRETA."
+  },
+  {
+   "text": "A LIFEBOAT CAME DOWN IN THE RUBBLE.",
+   "tr": "UM BOTE CAIU NOS ESCOMBROS."
+  },
+  {
+   "text": "A LIFEBOAT THAT CAME DOWN HARD.",
+   "tr": "BOTE QUE CAIU COM FORÇA."
+  },
+  {
+   "text": "A LOUD GUNNER ASKED TO COME ALONG.",
+   "tr": "UM ARTILHEIRO BARULHENTO QUIS VIR."
+  },
+  {
+   "text": "A NAVY CAPTAIN DIED HERE. HOLD IT.",
+   "tr": "UM CAPITÃO NAVAL MORREU AQUI. SEGURE."
+  },
+  {
+   "text": "A REMNANT SHIP HANGS OVER THE FIELD",
+   "tr": "NAVE REMANESCENTE PAIRA SOBRE O CAMPO"
+  },
+  {
+   "text": "A RUNNER LIT US A ROAD OUT.",
+   "tr": "A CORREDORA ILUMINOU NOSSO CAMINHO."
+  },
+  {
    "text": "A Room with a Door",
    "tr": "Uma Sala com Porta"
+  },
+  {
+   "text": "A SCOUT WHO HATES THE DARK STAYED.",
+   "tr": "UMA BATEDORA QUE ODEIA O ESCURO FICOU."
+  },
+  {
+   "text": "A SCOUT WITH A NOTEBOOK SIGNED ON.",
+   "tr": "UMA BATEDORA COM CADERNO SE ALISTOU."
+  },
+  {
+   "text": "A SEALED PACKET CAME FROM THE OFFICE.",
+   "tr": "UM PACOTE LACRADO VEIO DA ONI."
+  },
+  {
+   "text": "A SNIPER CAME ASHORE BEHIND US.",
+   "tr": "SNIPER EM TERRA, LOGO ATRÁS DE NÓS."
+  },
+  {
+   "text": "A SPARTAN MEDIC CALLED IT A GOOD DAY.",
+   "tr": "UMA MÉDICA SPARTAN CHAMOU DE DIA BOM."
+  },
+  {
+   "text": "A SURVEY TEAM IS TRAPPED. HOLD IT.",
+   "tr": "EQUIPE DE LEVANTAMENTO PRESA. SEGURE."
+  },
+  {
+   "text": "A TECH MADE ITS BEACON TALK.",
+   "tr": "UMA TÉCNICA FEZ O FAROL FALAR."
+  },
+  {
+   "text": "A WIDE BOWL OF SNOW, LITTLE COVER.",
+   "tr": "UMA BACIA DE NEVE, POUCA COBERTURA."
   },
   {
    "text": "A beach under Forerunner pylons, stairs and decks.",
@@ -432,6 +528,10 @@
   {
    "text": "A clean picture.",
    "tr": "Imagem limpa."
+  },
+  {
+   "text": "A click is a voice if you have",
+   "tr": "Um clique é uma voz quando se"
   },
   {
    "text": "A contract is one place.",
@@ -454,6 +554,10 @@
    "tr": "Morrer reinicia a fase."
   },
   {
+   "text": "A door is a door. Hold it.",
+   "tr": "Porta é porta. Segure."
+  },
+  {
    "text": "A draws every choice on this page again, the callsign too (a clean one). New profiles only.",
    "tr": "A sorteia de novo cada escolha desta página, o indicativo também (um apropriado). Só perfis novos."
   },
@@ -467,7 +571,7 @@
   },
   {
    "text": "A held place is chalked white.",
-   "tr": "Lugar mantido: marcado em branco."
+   "tr": "Lugar mantido: a giz branco."
   },
   {
    "text": "A high stone yard of ramps, pits and tombstones.",
@@ -478,12 +582,20 @@
    "tr": "Teclado e mouse."
   },
   {
+   "text": "A lifeboat is a good little",
+   "tr": "Um bote é um casco bom e"
+  },
+  {
    "text": "A long narrow hall with a room at each end.",
    "tr": "Salão longo e estreito com uma sala em cada ponta."
   },
   {
+   "text": "A name, once, in a room with",
+   "tr": "Um nome, uma vez, numa sala"
+  },
+  {
    "text": "A new transport is on the",
-   "tr": "Um novo transporte está no"
+   "tr": "Um novo transporte está na"
   },
   {
    "text": "A night arena, near black. Bring the flashlight.",
@@ -508,6 +620,10 @@
   {
    "text": "A restores this page. B keeps it.",
    "tr": "A restaura esta página. B a mantém."
+  },
+  {
+   "text": "A rigger looks at a building",
+   "tr": "Um montador olha um prédio e"
   },
   {
    "text": "A rock field by the old dig site.",
@@ -642,8 +758,16 @@
    "tr": "ANTENA"
   },
   {
+   "text": "AGAIN SINCE THE WAR.",
+   "tr": "DE NOVO, DESDE A GUERRA."
+  },
+  {
    "text": "AGE",
    "tr": "IDADE"
+  },
+  {
+   "text": "AI is the survey AI with a",
+   "tr": "mesma do levantamento, com um"
   },
   {
    "text": "AI wrote that down too, and",
@@ -670,12 +794,56 @@
    "tr": "JÁ ESTÁ NO ESQUADRÃO: %s"
   },
   {
+   "text": "AN ISLAND OUT IN THE RING'S OLD SEA.",
+   "tr": "UMA ILHA NO ANTIGO MAR DO HALO."
+  },
+  {
+   "text": "AN ODST WHO DOES NOT RETREAT STAYED.",
+   "tr": "FICA CONOSCO: ODST QUE NÃO RECUA."
+  },
+  {
+   "text": "AN OLD SNIPER CAME BACK TO SEE IT.",
+   "tr": "UM VELHO ATIRADOR VOLTOU PARA VER."
+  },
+  {
+   "text": "AND CAME DOWN ON THE RING.",
+   "tr": "E CAÍRAM NO HALO."
+  },
+  {
+   "text": "AND DIED ABOARD. THE NAVY",
+   "tr": "E MORREU A BORDO. A MARINHA"
+  },
+  {
+   "text": "AND DROPPED ITS LIFT IN 2552.",
+   "tr": "O ELEVADOR EM 2552."
+  },
+  {
+   "text": "AND LIFTS TROOPS DOWN. CUT THEM OFF.",
+   "tr": "E DESCE TROPAS. INTERCEPTE-AS."
+  },
+  {
+   "text": "AND THE FLOOD THAT NEVER LEFT",
+   "tr": "DOS REMANESCENTES, E O FLOOD QUE"
+  },
+  {
+   "text": "AND TREES UNDER ITS OWN SKY.",
+   "tr": "E ÁRVORES SOB O PRÓPRIO CÉU."
+  },
+  {
+   "text": "ANOTHER RING, FROM RECORDS OUR",
+   "tr": "NO GELO DE OUTRO HALO, SEGUNDO"
+  },
+  {
    "text": "ANTI-ALIASING",
    "tr": "ANTI-ALIASING"
   },
   {
    "text": "ARCHIVE",
    "tr": "ARQUIVO"
+  },
+  {
+   "text": "ARE NAMED ON ITS HULL NOW.",
+   "tr": "TÊM O NOME NO CASCO AGORA."
   },
   {
    "text": "ARENA",
@@ -694,6 +862,10 @@
    "tr": "PERGUNTAR"
   },
   {
+   "text": "ASKED THAT THE DECK BE HELD",
+   "tr": "PEDIU QUE O CONVÉS FOSSE MANTIDO"
+  },
+  {
    "text": "ASSAULT",
    "tr": "ASSALTO"
   },
@@ -706,12 +878,52 @@
    "tr": "ASSETS"
   },
   {
+   "text": "AT ITS HEAD.",
+   "tr": "COM HUNTERS NA FRENTE."
+  },
+  {
+   "text": "AT THE END OF THE BATTLE.",
+   "tr": "NO FIM DA BATALHA."
+  },
+  {
+   "text": "AT US.",
+   "tr": "CONTRA NÓS."
+  },
+  {
    "text": "AUDIO",
    "tr": "ÁUDIO"
   },
   {
    "text": "After a level loads",
    "tr": "Após carregar uma fase"
+  },
+  {
+   "text": "After, a packet came from the",
+   "tr": "Depois, chegou um pacote da"
+  },
+  {
+   "text": "After, the engineers packed up",
+   "tr": "Depois, os engenheiros arrumaram"
+  },
+  {
+   "text": "After, the room went grey",
+   "tr": "Depois, a sala voltou a"
+  },
+  {
+   "text": "After, the sergeant pinned a",
+   "tr": "Depois, a sargento prendeu"
+  },
+  {
+   "text": "After, the tide did not come",
+   "tr": "Depois, a maré não subiu, porque"
+  },
+  {
+   "text": "After, the welders went to",
+   "tr": "Depois, os soldadores foram para"
+  },
+  {
+   "text": "After, {TAG} sat on the cracked",
+   "tr": "Depois, {TAG} sentou no banco"
   },
   {
    "text": "All players are ready. Select START.",
@@ -746,6 +958,14 @@
    "tr": "Vale nevado aberto e uma porta Forerunner. A onda 10 vira caos."
   },
   {
+   "text": "Anja's charm. It held.",
+   "tr": "amuleto da Anja. Aguentou."
+  },
+  {
+   "text": "Anja, I was somewhere today.",
+   "tr": "Anja, hoje estive num lugar."
+  },
+  {
    "text": "Anti-aliasing turns off at the next load.",
    "tr": "O anti-aliasing desliga no próximo carregamento."
   },
@@ -756,6 +976,10 @@
   {
    "text": "Assault on the Control Room",
    "tr": "Ataque à Sala de Controle"
+  },
+  {
+   "text": "At the end the sergeant asked",
+   "tr": "No fim, a sargento perguntou"
   },
   {
    "text": "B30 EXTRACTION EXIT",
@@ -780,6 +1004,10 @@
   {
    "text": "BACK",
    "tr": "VOLTAR"
+  },
+  {
+   "text": "BACK FROM THE SAND.",
+   "tr": "RECUADA DA AREIA."
   },
   {
    "text": "BACKSTORY",
@@ -810,12 +1038,32 @@
    "tr": "BASE FECHADA"
   },
   {
+   "text": "BASE: ONE MORE FACILITY.",
+   "tr": "BASE: MAIS UMA INSTALAÇÃO."
+  },
+  {
    "text": "BBA",
    "tr": "BBA"
   },
   {
+   "text": "BE SEALED.",
+   "tr": "DEVE SER SELADO."
+  },
+  {
+   "text": "BEACH, BY THE SECURITY",
+   "tr": "PRAIA, AO LADO DO PRÉDIO DE"
+  },
+  {
    "text": "BEACHHEAD",
    "tr": "BEACHHEAD"
+  },
+  {
+   "text": "BEFORE THE NEXT SITE. THE NEXT",
+   "tr": "ANTES DO PRÓXIMO LOCAL. O PRÓXIMO"
+  },
+  {
+   "text": "BEHIND THEM.",
+   "tr": "ATRÁS DELA."
   },
   {
    "text": "BEST",
@@ -850,6 +1098,10 @@
    "tr": "AZUL"
   },
   {
+   "text": "BOLTED DOWN. THE TRAYS ARE NOT.",
+   "tr": "PARAFUSADAS. AS BANDEJAS, NÃO."
+  },
+  {
    "text": "BOT",
    "tr": "BOT"
   },
@@ -858,12 +1110,24 @@
    "tr": "NÍVEL DOS BOTS"
   },
   {
+   "text": "BOTH, AND ON US.",
+   "tr": "E ATIRARAM EM AMBOS, E EM NÓS."
+  },
+  {
    "text": "BOTS",
    "tr": "BOTS"
   },
   {
    "text": "BOUGHT.",
    "tr": "COMPRADO."
+  },
+  {
+   "text": "BOW SECTION. THE CREW MESS.",
+   "tr": "PROA. REFEITÓRIO DA TRIPULAÇÃO."
+  },
+  {
+   "text": "BRIDGE CANYON / COVENANT",
+   "tr": "CÂNION DA PONTE / COVENANT"
   },
   {
    "text": "BRIEFING",
@@ -876,6 +1140,14 @@
   {
    "text": "BROWN",
    "tr": "MARROM"
+  },
+  {
+   "text": "BUILDING'S OTHER DOOR, WHERE",
+   "tr": "OUTRA PORTA DO PRÉDIO, ONDE"
+  },
+  {
+   "text": "BUILDING'S OUTER DOOR.",
+   "tr": "SEGURANÇA, PORTA EXTERNA."
   },
   {
    "text": "BUTTON",
@@ -892,6 +1164,14 @@
   {
    "text": "BUY THE SHOOTING RANGE FIRST.",
    "tr": "COMPRE O ESTANDE DE TIRO ANTES."
+  },
+  {
+   "text": "Back aboard, we bolted its",
+   "tr": "De volta a bordo, prendemos os"
+  },
+  {
+   "text": "Back on the platform the core",
+   "tr": "De volta à plataforma, o núcleo"
   },
   {
    "text": "Back to MULTIPLAYER. B does the same.",
@@ -930,12 +1210,28 @@
    "tr": "Acredite em um Herói"
   },
   {
+   "text": "Below, on the sand, {TAG} was",
+   "tr": "Lá embaixo, na areia, {TAG} era"
+  },
+  {
    "text": "Best %lu on %s.",
    "tr": "Recorde %lu no %s."
   },
   {
+   "text": "Between runs the room goes",
+   "tr": "Entre as rodadas a sala fica"
+  },
+  {
+   "text": "Between waves {TAG} stood at",
+   "tr": "Entre as ondas, {TAG} ficou na"
+  },
+  {
    "text": "Birth of a Spartan",
    "tr": "Nascimento de um Spartan"
+  },
+  {
+   "text": "Biscuit. Cook, survey team.",
+   "tr": "Biscuit. Cozinheiro, levantamento."
   },
   {
    "text": "Body-shaped blue-grey shadows. Next load. Used with permission by John\u001fBrooks.",
@@ -966,8 +1262,24 @@
    "tr": "Bots reagem em 0,8 s e erram com frequência."
   },
   {
+   "text": "Bram, I built a room today.",
+   "tr": "trecho. Bram, hoje eu montei uma"
+  },
+  {
+   "text": "Bram, the long job is nearly",
+   "tr": "Bram, o serviço longo quase acaba."
+  },
+  {
+   "text": "Brigand got to use his charges",
+   "tr": "Brigand finalmente pôde usar"
+  },
+  {
    "text": "Bright lights leave the rest of the view as it is.",
    "tr": "Luzes fortes não mudam o resto da imagem."
+  },
+  {
+   "text": "But the light is kind. It",
+   "tr": "Mas a luz é gentil. Não vem de"
   },
   {
    "text": "C10 EXTRACTION",
@@ -994,6 +1306,22 @@
    "tr": "CALIBUR"
   },
   {
+   "text": "CALLS IT THE LIBRARY.",
+   "tr": "LEVANTAMENTO CHAMA DE BIBLIOTECA."
+  },
+  {
+   "text": "CAME AFTER THE RUN. IT STAYS",
+   "tr": "CHEGOU DEPOIS DA RODADA. FICA"
+  },
+  {
+   "text": "CAME FOR BOTH.",
+   "tr": "VIERAM ATRÁS DOS DOIS."
+  },
+  {
+   "text": "CAME TO STRIP THE WRECK. THE",
+   "tr": "VIERAM SAQUEAR O DESTROÇO. O"
+  },
+  {
    "text": "CAMERA",
    "tr": "CÂMERA"
   },
@@ -1016,6 +1344,10 @@
   {
    "text": "CANNOT JOIN",
    "tr": "FALHA AO ENTRAR"
+  },
+  {
+   "text": "CANYONS, COLD AND BRIGHT, WHERE",
+   "tr": "COM CÂNIONS DE NEVE, FRIOS E"
   },
   {
    "text": "CAPTAIN KEYES",
@@ -1047,7 +1379,7 @@
   },
   {
    "text": "CHARACTER SHINE",
-   "tr": "REFLEXO DA ARMADURA"
+   "tr": "BRILHO"
   },
   {
    "text": "CHECK",
@@ -1086,12 +1418,32 @@
    "tr": "A BASE ABRE APÓS O CONTRATO 5, OS ESCOMBROS."
   },
   {
+   "text": "CLEAR THE MESS HALL. TAKE NOTHING.",
+   "tr": "LIMPE O REFEITÓRIO. NÃO PEGUE NADA."
+  },
+  {
+   "text": "CLEAR THE SECOND FLOOR FOR SURVEY.",
+   "tr": "LIMPE O SEGUNDO ANDAR PARA VISTORIA."
+  },
+  {
    "text": "CLEARED",
    "tr": "CONCLUÍDO"
   },
   {
+   "text": "CLIFF, WHERE A LIFEBOAT CAME",
+   "tr": "PENHASCO, ONDE UM BOTE CAIU ENTRE"
+  },
+  {
+   "text": "CLIMB TO ITS DOOR.",
+   "tr": "SOBEM ATÉ A PORTA."
+  },
+  {
    "text": "CLOSE",
    "tr": "FECHAR"
+  },
+  {
+   "text": "CLOSE QUARTERS. ALL THREE SIDES.",
+   "tr": "ESPAÇO FECHADO. OS TRÊS LADOS."
   },
   {
    "text": "CLOSED",
@@ -1158,6 +1510,14 @@
    "tr": "CONTRASTE"
   },
   {
+   "text": "CONTROL ROOM APPROACH / COVENANT",
+   "tr": "ACESSO AO CONTROLE / COVENANT"
+  },
+  {
+   "text": "CONTROL ROOM, WHERE THE RAMPS",
+   "tr": "DE CONTROLE, ONDE AS RAMPAS"
+  },
+  {
    "text": "CONTROL SCHEME",
    "tr": "MAPA DE BOTÕES"
   },
@@ -1168,6 +1528,18 @@
   {
    "text": "CONTROLS in the menu changes it later.",
    "tr": "Mude isso depois em CONTROLES, no menu."
+  },
+  {
+   "text": "CORE HAS ITS RECORDS.",
+   "tr": "NÚCLEO GUARDA OS REGISTROS."
+  },
+  {
+   "text": "CORE. A COVENANT WARSHIP'S",
+   "tr": "PLATAFORMA. CONVÉS DE NAVE DE"
+  },
+  {
+   "text": "CORE. A SIMULATED FORERUNNER",
+   "tr": "PLATAFORMA. UMA INSTALAÇÃO"
   },
   {
    "text": "CORTANA",
@@ -1192,6 +1564,10 @@
   {
    "text": "CRASH SITE",
    "tr": "LOCAL DA QUEDA"
+  },
+  {
+   "text": "CRASH SITE / COVENANT",
+   "tr": "LOCAL DA QUEDA / COVENANT"
   },
   {
    "text": "CREDITS",
@@ -1383,7 +1759,7 @@
   },
   {
    "text": "Counted from the edge. Held by",
-   "tr": "Contado a partir da borda."
+   "tr": "Conta a partir da borda. Mantém-se"
   },
   {
    "text": "Covenant, Flood and the odd Sentinel. Sentinels pay three times.",
@@ -1438,8 +1814,20 @@
    "tr": "BÔNUS DE MORTE"
   },
   {
+   "text": "DEBRIS, FLOOR ON FLOOR OF HALLS",
+   "tr": "ESCOMBROS, ANDAR SOBRE ANDAR DE"
+  },
+  {
    "text": "DEBUG",
    "tr": "DEBUG"
+  },
+  {
+   "text": "DECK, HIGH IN THE HULL.",
+   "tr": "DO CRUZADOR, ALTO NO CASCO."
+  },
+  {
+   "text": "DECK, REBUILT FROM THE NAVY'S",
+   "tr": "GUERRA COVENANT, REFEITO DAS"
   },
   {
    "text": "DEFAULT",
@@ -1460,6 +1848,90 @@
   {
    "text": "DIALLING, ABOUT 30 s",
    "tr": "DISCANDO, CERCA DE 30 s"
+  },
+  {
+   "text": "DIARY OF BISCUIT",
+   "tr": "DIÁRIO DE BISCUIT"
+  },
+  {
+   "text": "DIARY OF BRIGAND",
+   "tr": "DIÁRIO DE BRIGAND"
+  },
+  {
+   "text": "DIARY OF CINDER",
+   "tr": "DIÁRIO DE CINDER"
+  },
+  {
+   "text": "DIARY OF FLINT",
+   "tr": "DIÁRIO DE FLINT"
+  },
+  {
+   "text": "DIARY OF GANTRY",
+   "tr": "DIÁRIO DE GANTRY"
+  },
+  {
+   "text": "DIARY OF HOLLER",
+   "tr": "DIÁRIO DE HOLLER"
+  },
+  {
+   "text": "DIARY OF JUNEBUG",
+   "tr": "DIÁRIO DE JUNEBUG"
+  },
+  {
+   "text": "DIARY OF KILN",
+   "tr": "DIÁRIO DE KILN"
+  },
+  {
+   "text": "DIARY OF LANTERN",
+   "tr": "DIÁRIO DE LANTERN"
+  },
+  {
+   "text": "DIARY OF MOTHBALL",
+   "tr": "DIÁRIO DE MOTHBALL"
+  },
+  {
+   "text": "DIARY OF NAILS",
+   "tr": "DIÁRIO DE NAILS"
+  },
+  {
+   "text": "DIARY OF PAPER",
+   "tr": "DIÁRIO DE PAPER"
+  },
+  {
+   "text": "DIARY OF QUILL",
+   "tr": "DIÁRIO DE QUILL"
+  },
+  {
+   "text": "DIARY OF REEF",
+   "tr": "DIÁRIO DE REEF"
+  },
+  {
+   "text": "DIARY OF SALVE",
+   "tr": "DIÁRIO DE SALVE"
+  },
+  {
+   "text": "DIARY OF SLOE",
+   "tr": "DIÁRIO DE SLOE"
+  },
+  {
+   "text": "DIARY OF SPUD",
+   "tr": "DIÁRIO DE SPUD"
+  },
+  {
+   "text": "DIARY OF TALLOW",
+   "tr": "DIÁRIO DE TALLOW"
+  },
+  {
+   "text": "DIARY OF TORQUE",
+   "tr": "DIÁRIO DE TORQUE"
+  },
+  {
+   "text": "DIARY OF {TAG}",
+   "tr": "DIÁRIO DE {TAG}"
+  },
+  {
+   "text": "DID. THE SURVEY AI CANNOT SAY",
+   "tr": "SOBREVIVEU. A IA DO LEVANTAMENTO"
   },
   {
    "text": "DIFFERENT MAP DATA",
@@ -1506,12 +1978,40 @@
    "tr": "DISTÂNCIA"
   },
   {
+   "text": "DO NOT BLOW IT UP. IT STAYS WHOLE.",
+   "tr": "NÃO A EXPLODA. ELA FICA INTEIRA."
+  },
+  {
    "text": "DONE",
    "tr": "PRONTO"
   },
   {
+   "text": "DONE.",
+   "tr": "SER CONCLUÍDO."
+  },
+  {
+   "text": "DOOR. THE SHAFT GOES DOWN.",
+   "tr": "PORTA EXTERNA. O POÇO DESCE."
+  },
+  {
    "text": "DOSSIER",
    "tr": "DOSSIÊ"
+  },
+  {
+   "text": "DOWN AMONG FALLEN STONE.",
+   "tr": "PEDRAS CAÍDAS."
+  },
+  {
+   "text": "DOWN IS IN SIGHT. A RUNNER JOINED.",
+   "tr": "BAIXO JÁ SE VÊ. UM CORREDOR SE JUNTOU."
+  },
+  {
+   "text": "DOWN THE SHAFT TO THE SECURITY ROOM.",
+   "tr": "PELO POÇO ATÉ A SALA DE SEGURANÇA."
+  },
+  {
+   "text": "DOWN.",
+   "tr": "DESLIGARAM O NÚCLEO."
   },
   {
    "text": "DRAW DISTANCE",
@@ -1528,6 +2028,10 @@
   {
    "text": "DREAMCAST MATCHES",
    "tr": "PARTIDAS DREAMCAST"
+  },
+  {
+   "text": "DRIVE. SHE KEEPS IT, AND STAYS",
+   "tr": "PROPULSOR DELA. ELA FICA COM ELE,"
   },
   {
    "text": "DRIVING",
@@ -1594,6 +2098,14 @@
    "tr": "As portas não duram para sempre."
   },
   {
+   "text": "Dov Reznik. I ate here. Third",
+   "tr": "Dov Reznik. Comi aqui. A terceira"
+  },
+  {
+   "text": "Dov Reznik. Spartan now, Marine",
+   "tr": "Dov Reznik. Spartan agora,"
+  },
+  {
    "text": "Dreamcast consoles only. Bots and every map.",
    "tr": "Só consoles Dreamcast. Bots e todos os mapas."
   },
@@ -1618,6 +2130,18 @@
    "tr": "Poeira, respingos, fumaça e fogo dos veículos."
   },
   {
+   "text": "EARTH IN THE WAR.",
+   "tr": "VISTA SOBRE A TERRA NA GUERRA."
+  },
+  {
+   "text": "EARTH, FROM TRAINING RECORDS. HOLD IT.",
+   "tr": "TERRA, DE REGISTROS DE TREINO. SEGURE."
+  },
+  {
+   "text": "EARTH: SHUT DOWN LONG AGO AND",
+   "tr": "NA TERRA: DESLIGADA HÁ TEMPO E"
+  },
+  {
    "text": "EASY",
    "tr": "FÁCIL"
   },
@@ -1626,8 +2150,20 @@
    "tr": "EFEITOS"
   },
   {
+   "text": "ELITE ALLIES SHARED.",
+   "tr": "REGISTROS DOS ALIADOS ELITES."
+  },
+  {
+   "text": "ELITES IN ACTIVE CAMOUFLAGE.",
+   "tr": "ALGUNS ELITES EM CAMUFLAGEM ATIVA."
+  },
+  {
    "text": "ENGINE DOWN",
    "tr": "MOTOR EM PANE"
+  },
+  {
+   "text": "ENGINE ROOM / QUARANTINE",
+   "tr": "SALA DOS MOTORES / QUARANTINE"
   },
   {
    "text": "ENTER",
@@ -1678,6 +2214,10 @@
    "tr": "Ganhar sua segunda armadura."
   },
   {
+   "text": "Earth. I have never been. It",
+   "tr": "Terra. Nunca estive lá. Tem"
+  },
+  {
    "text": "Ends the game for the other player too.",
    "tr": "Encerra o jogo também para o outro jogador."
   },
@@ -1692,6 +2232,10 @@
   {
    "text": "Enter the host address and port.",
    "tr": "Digite o endereço e a porta do anfitrião."
+  },
+  {
+   "text": "Entry one. Medic. I write",
+   "tr": "Entrada um. Médico. Escrevo"
   },
   {
    "text": "Escape the Pillar of Autumn.",
@@ -1742,6 +2286,14 @@
    "tr": "Todos invisíveis, o tempo todo."
   },
   {
+   "text": "Everyone knows the ship. They",
+   "tr": "Todo mundo conhece a nave."
+  },
+  {
+   "text": "Everyone says a fighter left",
+   "tr": "Todo mundo diz que um caça saiu"
+  },
+  {
    "text": "Experimental wide picture. May blank the screen. Next load.",
    "tr": "Imagem larga experimental. Pode apagar a tela. No próximo carregamento."
   },
@@ -1758,8 +2310,16 @@
    "tr": "Espera extra quando você se mata."
   },
   {
+   "text": "FACILITY IN SNOW AND ICE ON",
+   "tr": "FORERUNNER SIMULADA, NA NEVE E"
+  },
+  {
    "text": "FAIRY",
    "tr": "FAIRY"
+  },
+  {
+   "text": "FALLS. THE FLOOD FELL. WE DID",
+   "tr": "CAI. O FLOOD CAIU. NÓS NÃO"
   },
   {
    "text": "FAR",
@@ -1768,6 +2328,10 @@
   {
    "text": "FAR PROPS",
    "tr": "CENÁRIO DISTANTE"
+  },
+  {
+   "text": "FARTHER THAN THE DOOR.",
+   "tr": "ENTROU ALÉM DA PORTA."
   },
   {
    "text": "FEET FIRST",
@@ -1792,6 +2356,10 @@
   {
    "text": "FIGHT",
    "tr": "LUTAR"
+  },
+  {
+   "text": "FIGHTING FOR THE DECK AND THE",
+   "tr": "DISPUTANDO O CONVÉS E A"
   },
   {
    "text": "FILE %02d / %s",
@@ -1830,6 +2398,10 @@
    "tr": "FIREFIGHT"
   },
   {
+   "text": "FIRST LANDING ON THE RING ITSELF.",
+   "tr": "PRIMEIRA DESCIDA NO PRÓPRIO HALO."
+  },
+  {
    "text": "FIRST START / %s",
    "tr": "PRIMEIRO USO / %s"
   },
@@ -1850,8 +2422,152 @@
    "tr": "FLOOD"
   },
   {
+   "text": "FLOOD LIVE IN IT. SENTINELS",
+   "tr": "FLOOD VIVE NELE. SENTINELAS"
+  },
+  {
+   "text": "FLOODED BAY / QUARANTINE",
+   "tr": "BAÍA INUNDADA / QUARANTINE"
+  },
+  {
+   "text": "FLOOR BELOW.",
+   "tr": "ANDAR ABAIXO."
+  },
+  {
+   "text": "FLOOR. THERE ARE MANY FLOORS.",
+   "tr": "CADA ANDAR. HÁ MUITOS ANDARES."
+  },
+  {
+   "text": "FOE: A REMNANT BAND WHO WANTED",
+   "tr": "INIMIGO: UM BANDO QUE QUERIA O"
+  },
+  {
+   "text": "FOE: A REMNANT BOARDING PARTY,",
+   "tr": "INIMIGO: UMA EQUIPE DE ABORDAGEM"
+  },
+  {
+   "text": "FOE: A REMNANT COLUMN, HUNTERS",
+   "tr": "INIMIGO: UMA COLUNA REMANESCENTE,"
+  },
+  {
+   "text": "FOE: A REMNANT LANDING PARTY,",
+   "tr": "INIMIGO: GRUPO DE DESEMBARQUE,"
+  },
+  {
+   "text": "FOE: A REMNANT LANDING, SOME",
+   "tr": "INIMIGO: DESEMBARQUE REMANESCENTE,"
+  },
+  {
+   "text": "FOE: A REMNANT SALVAGE CREW,",
+   "tr": "INIMIGO: RECUPERADORES,"
+  },
+  {
+   "text": "FOE: A REMNANT SALVAGE TEAM,",
+   "tr": "INIMIGO: RECUPERADORES"
+  },
+  {
+   "text": "FOE: QUARANTINE, ALL OF IT, AT",
+   "tr": "INIMIGO: QUARANTINE, TUDO DE"
+  },
+  {
+   "text": "FOE: QUARANTINE, ALL THREE,",
+   "tr": "INIMIGO: QUARANTINE, OS TRÊS,"
+  },
+  {
+   "text": "FOE: QUARANTINE. A REMNANT CREW",
+   "tr": "INIMIGO: QUARANTINE. REMANESCENTES"
+  },
+  {
+   "text": "FOE: QUARANTINE. THE FLOOD CAME",
+   "tr": "INIMIGO: QUARANTINE. O FLOOD"
+  },
+  {
+   "text": "FOE: QUARANTINE. THE REMNANT",
+   "tr": "INIMIGO: QUARANTINE. OS"
+  },
+  {
+   "text": "FOE: REMNANT AND FLOOD,",
+   "tr": "INIMIGO: REMANESCENTES E FLOOD,"
+  },
+  {
+   "text": "FOE: REMNANT TEAMS TRYING TO",
+   "tr": "INIMIGO: EQUIPES REMANESCENTES"
+  },
+  {
+   "text": "FOE: SIMULATED COVENANT.",
+   "tr": "INIMIGO: COVENANT SIMULADO."
+  },
+  {
+   "text": "FOE: SIMULATED FLOOD.",
+   "tr": "INIMIGO: FLOOD SIMULADO."
+  },
+  {
+   "text": "FOE: SIMULATED QUARANTINE. THE",
+   "tr": "INIMIGO: QUARANTINE SIMULADA. A"
+  },
+  {
+   "text": "FOE: THE FLOOD, POURING OUT OF",
+   "tr": "INIMIGO: O FLOOD, SAINDO DA"
+  },
+  {
+   "text": "FOE: THE FLOOD, UP FROM EVERY",
+   "tr": "INIMIGO: O FLOOD, SUBINDO DE CADA"
+  },
+  {
+   "text": "FOE: THE FLOOD. A REMNANT",
+   "tr": "INIMIGO: O FLOOD. RECUPERADORES"
+  },
+  {
+   "text": "FOE: THE FLOOD. THEY HAVE",
+   "tr": "INIMIGO: O FLOOD. ELES ESTÃO"
+  },
+  {
+   "text": "FOE: THE REMNANT'S BEACHHEAD.",
+   "tr": "INIMIGO: A CABEÇA DE PRAIA DELES."
+  },
+  {
+   "text": "FOE: THE REMNANT'S LINE, PULLED",
+   "tr": "INIMIGO: LINHA DOS REMANESCENTES,"
+  },
+  {
+   "text": "FOE: THE REMNANT'S MAIN BODY ON",
+   "tr": "INIMIGO: TROPA PRINCIPAL DOS"
+  },
+  {
+   "text": "FOE: THE REMNANT, DOWN THE",
+   "tr": "INIMIGO: OS REMANESCENTES, PELAS"
+  },
+  {
+   "text": "FOE: THE SALVAGE CREW'S SECOND",
+   "tr": "INIMIGO: O SEGUNDO GRUPO DE"
+  },
+  {
    "text": "FOGGY",
    "tr": "FOGGY"
+  },
+  {
+   "text": "FOLLOWED EVERYONE.",
+   "tr": "AS SENTINELAS SEGUIRAM TODOS."
+  },
+  {
+   "text": "FOLLOWED THEM. THE SENTINELS",
+   "tr": "EM FORÇA. O FLOOD OS SEGUIU."
+  },
+  {
+   "text": "FOR ONE MORE ROOM ON THE PLATFORM.",
+   "tr": "ENERGIA PARA OUTRA SALA DA PLATAFORMA."
+  },
+  {
+   "text": "FOR THE MACHINES. THE RING'S",
+   "tr": "VIERAM ATRÁS DAS MÁQUINAS. AS"
+  },
+  {
+   "text": "FOR THE WRECK AT THE MAW. A",
+   "tr": "PARA O DESTROÇO NA BOCARRA. UM"
+  },
+  {
+   "text": "FORERUNNER FORTS, SAME PIECE.",
+   "tr": "FORTES FORERUNNER, MESMO PEDAÇO."
   },
   {
    "text": "FPS COUNTER",
@@ -1872,6 +2588,10 @@
   {
    "text": "FROM",
    "tr": "DE"
+  },
+  {
+   "text": "FUSED INTO A RING SECTION.",
+   "tr": "FUNDIDA A UM TRECHO DO HALO."
   },
   {
    "text": "Famine",
@@ -1990,6 +2710,10 @@
    "tr": "Concluindo o cancelamento."
   },
   {
+   "text": "First real wind on the ring.",
+   "tr": "Primeiro vento de verdade no Halo."
+  },
+  {
    "text": "Flags in order, any order, or one flag at a time.",
    "tr": "Bandeiras em ordem, em qualquer ordem ou uma de cada vez."
   },
@@ -2006,6 +2730,22 @@
    "tr": "A lanterna ilumina só as paredes."
   },
   {
+   "text": "Flint. Rifle. I do not write",
+   "tr": "Flint. Fuzil. Não escrevo muito,"
+  },
+  {
+   "text": "Flood wakes too.",
+   "tr": "o Flood também acorda."
+  },
+  {
+   "text": "Flood, and for a moment I just",
+   "tr": "atrás do Flood. Por um momento"
+  },
+  {
+   "text": "Flood, the remnant, the guards.",
+   "tr": "Flood, remanescentes, Sentinelas."
+  },
+  {
    "text": "Foot cones to 61 m, up to 8 a character.",
    "tr": "Cones nos pés até 61 m, no máximo 8 por personagem."
   },
@@ -2018,12 +2758,24 @@
    "tr": "Cones nos pés; os mais próximos sombreiam o próprio corpo, também no jogo."
   },
   {
+   "text": "For a moment I was back, and",
+   "tr": "Por um momento eu estava de"
+  },
+  {
    "text": "For testers.",
    "tr": "Para testadores."
   },
   {
    "text": "Forward Outpost",
    "tr": "Posto Avançado"
+  },
+  {
+   "text": "Four days in the override",
+   "tr": "passou. Quatro dias na sala de"
+  },
+  {
+   "text": "Four days. The room has one",
+   "tr": "Quatro dias. A sala tem uma"
   },
   {
    "text": "Frames a second, big digits.",
@@ -2036,6 +2788,26 @@
   {
    "text": "Friends type this address. Port 05150 is open.",
    "tr": "Amigos digitam este endereço. Porta 05150 aberta."
+  },
+  {
+   "text": "From a tree you see things.",
+   "tr": "De uma árvore, dá para ver muito."
+  },
+  {
+   "text": "From down there it is the",
+   "tr": "Lá de baixo é a ilha"
+  },
+  {
+   "text": "From the ledge the flares",
+   "tr": "Da saliência, os sinalizadores"
+  },
+  {
+   "text": "From the mount you see the",
+   "tr": "Da torreta se vê o"
+  },
+  {
+   "text": "From the top you can see the",
+   "tr": "Do alto dá para ver a"
   },
   {
    "text": "From them the range AI finished",
@@ -2082,6 +2854,10 @@
    "tr": "TIPO DE JOGO"
   },
   {
+   "text": "GAMES RECORDS. SPARTANS HAVE",
+   "tr": "REGISTROS DOS JOGOS DE GUERRA. OS"
+  },
+  {
    "text": "GENDER",
    "tr": "GÊNERO"
   },
@@ -2090,8 +2866,16 @@
    "tr": "RAIOS DE LUZ"
   },
   {
+   "text": "GONE. THE CRADLES ARE NOT. HOLD IT.",
+   "tr": "SE FORAM. OS BERÇOS, NÃO. SEGURE."
+  },
+  {
    "text": "GRAIN",
    "tr": "GRANULAÇÃO"
+  },
+  {
+   "text": "GRAV LIFT FIELD / COVENANT",
+   "tr": "CAMPO DO ELEVADOR GRAV / COVENANT"
   },
   {
    "text": "GRAVITY LIFT",
@@ -2174,6 +2958,14 @@
    "tr": "LOGO HALO"
   },
   {
+   "text": "HANGAR DECK. THE INNER DOORS",
+   "tr": "CONVÉS DO HANGAR. AS PORTAS"
+  },
+  {
+   "text": "HAVE SURVIVED. A SHELL OF IT",
+   "tr": "TER SOBREVIVIDO. UMA CASCA DELE"
+  },
+  {
    "text": "HEAD-TO-HEAD (IP)",
    "tr": "MANO A MANO (IP)"
   },
@@ -2182,8 +2974,20 @@
    "tr": "SAÚDE"
   },
   {
+   "text": "HELD ON THIS SHIP IN THE WAR,",
+   "tr": "PRESO NESTA NAVE NA GUERRA,"
+  },
+  {
    "text": "HELP",
    "tr": "AJUDA"
+  },
+  {
+   "text": "HER BOW DRIFTS FREE. THIS IS",
+   "tr": "A PROA DELA DERIVA LIVRE. ESTA É"
+  },
+  {
+   "text": "HER REACTORS BROKE THE RING.",
+   "tr": "OS REATORES DELA PARTIRAM O HALO."
   },
   {
    "text": "HEROIC",
@@ -2192,6 +2996,10 @@
   {
    "text": "HIGH GROUND",
    "tr": "HIGH GROUND"
+  },
+  {
+   "text": "HIGH GROUND / COVENANT",
+   "tr": "TERRENO ALTO / COVENANT"
   },
   {
    "text": "HIGH SCORES",
@@ -2214,8 +3022,24 @@
    "tr": "SEGURE D-PAD CIMA"
   },
   {
+   "text": "HOLD IT UNTIL THE LAST CREW IS OUT.",
+   "tr": "SEGURE ATÉ A ÚLTIMA EQUIPE SAIR."
+  },
+  {
    "text": "HOLD START",
    "tr": "SEGURE START"
+  },
+  {
+   "text": "HOLD THE LEDGE BY THE LIFEBOAT WRECK.",
+   "tr": "SEGURE A BORDA PERTO DO BOTE CAÍDO."
+  },
+  {
+   "text": "HOLD THE MARSH. THE FLOOD IS OUT.",
+   "tr": "SEGURE O PÂNTANO. O FLOOD ESTÁ SOLTO."
+  },
+  {
+   "text": "HOLD WHILE THE CREWS CUT IT LOOSE.",
+   "tr": "SEGURE ENQUANTO AS EQUIPES O SOLTAM."
   },
   {
    "text": "HOMETOWN",
@@ -2242,6 +3066,18 @@
    "tr": "TAMANHO DO HUD"
   },
   {
+   "text": "HUNTERS AMONG THEM.",
+   "tr": "CAMUFLADOS E HUNTERS ENTRE ELES."
+  },
+  {
+   "text": "HUNTERS WITH THEM.",
+   "tr": "REMANESCENTES, COM HUNTERS."
+  },
+  {
+   "text": "HUNTERS! That is what I said.",
+   "tr": "HUNTERS! Foi o que eu disse. Alto."
+  },
+  {
    "text": "Halo",
    "tr": "Halo"
   },
@@ -2256,6 +3092,14 @@
   {
    "text": "Harder waves pay more. Points x%d.%02d.",
    "tr": "Ondas mais difíceis pagam mais. Pontos x%d.%02d."
+  },
+  {
+   "text": "He did not need to. He stood",
+   "tr": "Não precisava. Ele ficou"
+  },
+  {
+   "text": "He said he knew men who went",
+   "tr": "Disse que conhecia homens que"
   },
   {
    "text": "Headhunter",
@@ -2292,6 +3136,10 @@
   {
    "text": "Holds 30 frames a second: 50 to 90%.",
    "tr": "Mantém 30 quadros por segundo: 50 a 90%."
+  },
+  {
+   "text": "Holler needs someone to shout",
+   "tr": "o Holler precisa de alguém para"
   },
   {
    "text": "Hordes of aliens vie to destroy you, but nerves of steel and a quick trigger finger give you a solid chance to prevail.",
@@ -2350,12 +3198,212 @@
    "tr": "Aparência dos menus."
   },
   {
+   "text": "I am afraid of the dark. I said",
+   "tr": "Tenho medo do escuro. Disse"
+  },
+  {
+   "text": "I am not upset.",
+   "tr": "falhou. Não estou chateado."
+  },
+  {
+   "text": "I am writing, which is not",
+   "tr": "Estou escrevendo, o que não é"
+  },
+  {
+   "text": "I asked to stay. Reef said",
+   "tr": "Pedi para ficar. Reef disse que"
+  },
+  {
+   "text": "I asked to stay. They need a",
+   "tr": "Pedi para ficar. Eles precisam"
+  },
+  {
+   "text": "I asked {TAG} what I could",
+   "tr": "Perguntei a {TAG} o que eu podia"
+  },
+  {
+   "text": "I asked.",
+   "tr": "Eu perguntei."
+  },
+  {
+   "text": "I believe it. It has not lied.",
+   "tr": "Acredito. Ela ainda não mentiu."
+  },
+  {
+   "text": "I came out with the transport",
+   "tr": "Vim com a equipe do transporte"
+  },
+  {
+   "text": "I came up with the medical drop",
+   "tr": "Subi com a equipe médica"
+  },
+  {
+   "text": "I counted them aloud. Quill",
+   "tr": "Contei em voz alta. Quill contou"
+  },
+  {
+   "text": "I did look. Once. I am",
+   "tr": "Eu olhei. Uma vez. Estou"
+  },
+  {
+   "text": "I did not go in. I sat on the",
+   "tr": "Não entrei. Sentei no degrau"
+  },
+  {
+   "text": "I did not shout. First time.",
+   "tr": "Eu não gritei. Pela primeira vez."
+  },
+  {
+   "text": "I do not know from where. It",
+   "tr": "Não sei de onde. Ela desce do"
+  },
+  {
+   "text": "I had my hands on the door",
+   "tr": "Eu estava com as mãos na porta"
+  },
+  {
+   "text": "I had one tin of biscuits left",
+   "tr": "Eu tinha uma lata de biscoitos"
+  },
+  {
+   "text": "I kept low and kept talking.",
+   "tr": "Abaixada, eu não parava de falar."
+  },
+  {
+   "text": "I kept one flare for luck. I",
+   "tr": "Guardei um sinalizador de"
+  },
+  {
+   "text": "I knew him. I said it aloud.",
+   "tr": "Eu o conhecia. Disse em voz alta."
+  },
+  {
+   "text": "I lay in the rocks a long",
+   "tr": "Deitei nas pedras um bom"
+  },
+  {
+   "text": "I left the photo on the fort",
+   "tr": "Deixei a foto no degrau do forte"
+  },
+  {
+   "text": "I looked at them a while. Then",
+   "tr": "Olhei para elas um tempo. Depois"
+  },
+  {
+   "text": "I noticed. I do not notice",
+   "tr": "Eu notei. Não costumo notar"
+  },
+  {
+   "text": "I patched three of ours and",
+   "tr": "Remendei três dos nossos e"
+  },
+  {
+   "text": "I put a lamp at every corner.",
+   "tr": "Pus uma lanterna em cada canto."
+  },
+  {
+   "text": "I put my hand flat on the",
+   "tr": "Pus a mão espalmada sobre o"
+  },
+  {
+   "text": "I ran a line of flares along",
+   "tr": "estendi uma fila de sinalizadores"
+  },
+  {
+   "text": "I ran the shelf before the",
+   "tr": "Corri pela laje antes da"
+  },
+  {
+   "text": "I said I know.",
+   "tr": "sei."
+  },
+  {
+   "text": "I stood a while before the",
+   "tr": "Fiquei parado um tempo antes da"
+  },
+  {
+   "text": "I stood in the doorway after",
+   "tr": "Fiquei na porta depois que os"
+  },
+  {
+   "text": "I stood still for that. Once.",
+   "tr": "Fiquei imóvel por isso. Uma vez."
+  },
+  {
+   "text": "I stowed one again that had",
+   "tr": "de novo um que tinha se"
+  },
+  {
+   "text": "I tapped Anja's charm before",
+   "tr": "Toquei o amuleto da Anja antes"
+  },
+  {
+   "text": "I told {TAG} so. Kindly.",
+   "tr": "Eu disse isso a {TAG}. Com carinho."
+  },
+  {
+   "text": "I walked the beach and did not",
+   "tr": "andei pela praia e não pisei em"
+  },
+  {
+   "text": "I was a rigger again.",
+   "tr": "a ser montadora."
+  },
+  {
+   "text": "I was not on this ship. I knew",
+   "tr": "Eu não estava nesta nave. Conheci"
+  },
+  {
+   "text": "I was on the ring when it fell.",
+   "tr": "Eu estava no Halo quando ele caiu."
+  },
+  {
+   "text": "I was on this cliff once. I",
+   "tr": "Estive neste penhasco uma vez."
+  },
+  {
+   "text": "I was sure. I was sure a lot.",
+   "tr": "tive certeza. Tive muitas vezes."
+  },
+  {
+   "text": "I was told that. Then the",
+   "tr": "tomar. Foi o que me disseram."
+  },
+  {
+   "text": "I went back and did.",
+   "tr": "voltei e fiz."
+  },
+  {
+   "text": "I whistled the last wave.",
+   "tr": "Assobiei a última onda."
+  },
+  {
+   "text": "I will bring them home. Mostly.",
+   "tr": "Trago de volta. Quase sempre."
+  },
+  {
+   "text": "I wrote \"good day\" in Paper's",
+   "tr": "Escrevi \"um bom dia\" no caderno"
+  },
+  {
+   "text": "I wrote that down first.",
+   "tr": "Anotei isso primeiro."
+  },
+  {
    "text": "ICEFALL",
    "tr": "ICEFALL"
   },
   {
+   "text": "ICEFALL / QUARANTINE",
+   "tr": "ICEFALL / QUARANTINE"
+  },
+  {
    "text": "IMPORT",
    "tr": "IMPORTAR"
+  },
+  {
+   "text": "IN 2552. NOW IT IS OUR TURN. HOLD.",
+   "tr": "EM 2552. AGORA É A NOSSA VEZ. SEGURE."
   },
   {
    "text": "IN A FIGHT",
@@ -2366,8 +3414,20 @@
    "tr": "NA RESERVA"
   },
   {
+   "text": "IN THE WATER. IT WAS OPENED IN",
+   "tr": "NA ÁGUA. FOI ABERTO NA"
+  },
+  {
+   "text": "INDEX VAULT / FLOOD",
+   "tr": "COFRE DO ÍNDICE / FLOOD"
+  },
+  {
    "text": "INDICATORS",
    "tr": "INDICADORES"
+  },
+  {
+   "text": "INDOOR PARK HIGH IN A TOWER IN",
+   "tr": "PARQUE COBERTO NUMA TORRE"
   },
   {
    "text": "INFINITE GRENADES",
@@ -2386,6 +3446,10 @@
    "tr": "INTERESSES"
   },
   {
+   "text": "INTO THE CRUISER'S WRECK. THE HANGAR",
+   "tr": "AO HANGAR DO CRUZADOR, CHEIO DE"
+  },
+  {
    "text": "INTO THE LIBRARY",
    "tr": "RUMO À BIBLIOTECA"
   },
@@ -2398,8 +3462,28 @@
    "tr": "JOGADORES INVISÍVEIS"
   },
   {
+   "text": "IS FULL OF SALVAGERS. HOLD THE DECK.",
+   "tr": "RECUPERADORES. SEGURE O CONVÉS."
+  },
+  {
+   "text": "IT IS AN OPEN DOOR AGAIN.",
+   "tr": "E ESTÁ DE PORTA ABERTA DE NOVO."
+  },
+  {
+   "text": "IT ONCE. THE DOOR IS WELDED.",
+   "tr": "A ELA. A PORTA ESTÁ SOLDADA."
+  },
+  {
+   "text": "IT TO FIRE. THE SENTINELS IN",
+   "tr": "DISPARAR. AS SENTINELAS NA SALA"
+  },
+  {
    "text": "ITEMS",
    "tr": "ITENS"
+  },
+  {
+   "text": "ITS GUARDS HAVE NOT HEARD.",
+   "tr": "SUAS SENTINELAS NÃO SOUBERAM."
   },
   {
    "text": "IVORY TOWER",
@@ -2408,6 +3492,14 @@
   {
    "text": "If you can read this, press UP then %s. Otherwise do nothing: it goes back to 640x480 in %u s.",
    "tr": "Se consegue ler isto, aperte CIMA e depois %s. Senão, não faça nada: volta a 640x480 em %u s."
+  },
+  {
+   "text": "In 2552 we sat in the left",
+   "tr": "Em 2552 ficamos no forte da"
+  },
+  {
+   "text": "In the lull before ten, {TAG}",
+   "tr": "Na pausa antes da décima, {TAG}"
   },
   {
    "text": "Infection, combat and carrier forms. Their guns drop for you.",
@@ -2422,16 +3514,60 @@
    "tr": "Ferro"
   },
   {
+   "text": "It did help. Seven, eight,",
+   "tr": "Ajudou, sim. Sete, oito, nove,"
+  },
+  {
    "text": "It does not speak. It walks",
    "tr": "Ele não fala. Anda ao seu lado"
+  },
+  {
+   "text": "It got into the gap at my",
+   "tr": "Entrou na abertura da gola,"
+  },
+  {
+   "text": "It has a door. It shuts.",
+   "tr": "sala. Tem porta. Fecha."
+  },
+  {
+   "text": "It hung there like a cloud",
+   "tr": "Pairava como uma nuvem que já"
   },
   {
    "text": "It is a record, not the man.",
    "tr": "É um registro, não o homem."
   },
   {
+   "text": "It is a thing to watch, a",
+   "tr": "É algo para ver: um voluntário"
+  },
+  {
+   "text": "It is not him. Everyone said",
+   "tr": "Não é ele. Todos disseram"
+  },
+  {
+   "text": "It lies across the tables in",
+   "tr": "mesas em faixas longas, e a"
+  },
+  {
+   "text": "It said Spartans ran this",
+   "tr": "Disse que Spartans já rodaram"
+  },
+  {
+   "text": "It still stung.",
+   "tr": "De mentira. Ainda ardeu."
+  },
+  {
+   "text": "It was very loud. I approve",
+   "tr": "uma vez. Foi muito barulho."
+  },
+  {
    "text": "It's Thinking",
    "tr": "Está Pensando"
+  },
+  {
+   "text": "JACKALS ON THE ROCKS.",
+   "tr": "JACKALS NAS PEDRAS."
   },
   {
    "text": "JENKINS' HELMET",
@@ -2542,16 +3678,44 @@
    "tr": "Killtacular"
   },
   {
+   "text": "Kiln looked at it too, from",
+   "tr": "Kiln olhou para aquilo também, da"
+  },
+  {
+   "text": "Kiln said the next piece was a",
+   "tr": "Kiln disse que o próximo era um"
+  },
+  {
+   "text": "Kiln said the real ones smell.",
+   "tr": "Kiln disse que os de verdade têm"
+  },
+  {
+   "text": "Kiln stood in the water to his",
+   "tr": "Kiln ficou na água até os"
+  },
+  {
    "text": "King of the Hill",
    "tr": "Rei da Colina"
+  },
+  {
+   "text": "LANDED IN STRENGTH. THE FLOOD",
+   "tr": "REMANESCENTES DESEMBARCARAM"
   },
   {
    "text": "LANDFALL",
    "tr": "LANDFALL"
   },
   {
+   "text": "LANDFALL / COVENANT",
+   "tr": "LANDFALL / COVENANT"
+  },
+  {
    "text": "LANGUAGE",
    "tr": "IDIOMA"
+  },
+  {
+   "text": "LAST CREW OUT. THE MAW IS SEALED.",
+   "tr": "ÚLTIMA EQUIPE FORA. A BOCARRA SELADA."
   },
   {
    "text": "LAST LEVEL",
@@ -2568,6 +3732,10 @@
   {
    "text": "LEAVING",
    "tr": "SAINDO"
+  },
+  {
+   "text": "LEDGE ROUND AN OPEN SHAFT. THE",
+   "tr": "UMA BEIRADA EM TORNO DE UM POÇO"
   },
   {
    "text": "LEFT / RIGHT: slot 1 or 2. A: change it, then press the new button.",
@@ -2606,12 +3774,28 @@
    "tr": "SELEÇÃO DE FASE"
   },
   {
+   "text": "LIFEBOAT BAY / COVENANT",
+   "tr": "BAÍA DOS BOTES / COVENANT"
+  },
+  {
+   "text": "LIFEBOAT CELL. IT WILL DO.",
+   "tr": "BOTE. SERVE."
+  },
+  {
+   "text": "LIFT THE LOCK, CAMO ELITES AND",
+   "tr": "TENTANDO SOLTAR A TRAVA. ELITES"
+  },
+  {
    "text": "LIGHT",
    "tr": "LEVE"
   },
   {
    "text": "LIGHT BRIDGE",
    "tr": "PONTE DE LUZ"
+  },
+  {
+   "text": "LIGHT. IT WAS SHUT DOWN IN THE",
+   "tr": "UM NÚCLEO DE LUZ. FOI DESLIGADO"
   },
   {
    "text": "LIVES",
@@ -2624,6 +3808,10 @@
   {
    "text": "LOCAL (LAN)",
    "tr": "LOCAL (LAN)"
+  },
+  {
+   "text": "LOCK IS ON. IT STAYS ON.",
+   "tr": "A MANDOU. A TRAVA FICA LIGADA."
   },
   {
    "text": "LOCKED",
@@ -2652,6 +3840,14 @@
   {
    "text": "LOOP ALL",
    "tr": "REPETIR TUDO"
+  },
+  {
+   "text": "LOSSES.",
+   "tr": "PERDA REAL."
+  },
+  {
+   "text": "LOSSES. SOME REAL BRUISES.",
+   "tr": "PERDA REAL. MACHUCADOS REAIS."
   },
   {
    "text": "LOW CAIRN",
@@ -2714,6 +3910,30 @@
    "tr": "Bloqueado com o jogo em andamento. Saia para a tela de título para mudar."
   },
   {
+   "text": "Log, the bay. Sorrel Aldana,",
+   "tr": "Registro, a baía. Sorrel"
+  },
+  {
+   "text": "Log. Sorrel Aldana, scout.",
+   "tr": "Registro. Sorrel Aldana, batedora."
+  },
+  {
+   "text": "Log. The Maw. Uh, the ship.",
+   "tr": "Registro. A Bocarra. Uh, a nave."
+  },
+  {
+   "text": "Log. The sim. Uh, sorry, the",
+   "tr": "Registro. A sim, quer dizer, a"
+  },
+  {
+   "text": "Loud. In a hangar that big you",
+   "tr": "Num hangar desse tamanho a gente"
+  },
+  {
+   "text": "Lying in the snow a second",
+   "tr": "De costas na neve, um segundo,"
+  },
+  {
    "text": "MALE",
    "tr": "HOMEM"
   },
@@ -2724,6 +3944,14 @@
   {
    "text": "MAP ROOM",
    "tr": "SALA DO MAPA"
+  },
+  {
+   "text": "MARINES CAME ASHORE IN 2552.",
+   "tr": "DESEMBARCARAM EM 2552."
+  },
+  {
+   "text": "MARINES WERE PINNED ON THIS CLIFF",
+   "tr": "FUZILEIROS FORAM PRESOS NESTE PENHASCO"
   },
   {
    "text": "MAROON",
@@ -2754,12 +3982,24 @@
    "tr": "SONS DO MENU"
   },
   {
+   "text": "MESS HALL / COVENANT",
+   "tr": "REFEITÓRIO / COVENANT"
+  },
+  {
    "text": "MIDSHIP",
    "tr": "MIDSHIP"
   },
   {
+   "text": "MIND THE SHAFT. A FALL KILLS.",
+   "tr": "CUIDADO COM O POÇO. UMA QUEDA MATA."
+  },
+  {
    "text": "MISSING",
    "tr": "AUSENTE"
+  },
+  {
+   "text": "MISSION REPORT",
+   "tr": "RELATÓRIO DE MISSÃO"
   },
   {
    "text": "MODEM RESTRICTED",
@@ -2800,6 +4040,10 @@
   {
    "text": "Map not on this disc.",
    "tr": "O mapa não está neste disco."
+  },
+  {
+   "text": "Marisol Tanaka-Wren, demo,",
+   "tr": "Marisol Tanaka-Wren, demolição,"
   },
   {
    "text": "Match kills, deaths and ratios, one player at a time.",
@@ -2878,6 +4122,26 @@
    "tr": "Volume da música e sons do menu."
   },
   {
+   "text": "My hands only shook a bit.",
+   "tr": "Minhas mãos só tremeram um pouco."
+  },
+  {
+   "text": "My rule is simple: go to the",
+   "tr": "Minha regra é simples: ir até"
+  },
+  {
+   "text": "My squad came to count the",
+   "tr": "Meu esquadrão veio contar as"
+  },
+  {
+   "text": "My team flew home. I did not.",
+   "tr": "Minha equipe voltou. Eu não."
+  },
+  {
+   "text": "My team went home hurt. I was",
+   "tr": "Minha equipe voltou ferida. Me"
+  },
+  {
    "text": "Mythic",
    "tr": "Mito"
   },
@@ -2894,6 +4158,10 @@
    "tr": "REQUER UM ADAPTADOR PANTHERDC OU USB4MAPLE"
   },
   {
+   "text": "NESTED HERE SINCE THE WAR.",
+   "tr": "ANINHADOS AQUI DESDE A GUERRA."
+  },
+  {
    "text": "NEW",
    "tr": "NOVO"
   },
@@ -2906,12 +4174,20 @@
    "tr": "NOVIDADE"
   },
   {
+   "text": "NEW MOMBASA, EARTH, FROM WAR",
+   "tr": "EM NEW MOMBASA, NA TERRA, DOS"
+  },
+  {
    "text": "NEXT",
    "tr": "PRÓXIMO"
   },
   {
    "text": "NEXT ARMOUR AT C%02u",
    "tr": "PRÓXIMA ARMADURA EM C%02u"
+  },
+  {
+   "text": "NEXT: A REAL COVENANT HULL.",
+   "tr": "PRÓXIMO: UM CASCO COVENANT DE VERDADE."
   },
   {
    "text": "NO",
@@ -2958,8 +4234,20 @@
    "tr": "SEM VMU"
   },
   {
+   "text": "NOBODY SAYS WHO SENT IT. THE",
+   "tr": "ESTAVA LÁ DENTRO. NINGUÉM DIZ QUEM"
+  },
+  {
+   "text": "NOBODY STRIPS IT. NOBODY NESTS IN IT.",
+   "tr": "NINGUÉM SAQUEIA. NINGUÉM FAZ NINHO."
+  },
+  {
    "text": "NONE",
    "tr": "NENHUM"
+  },
+  {
+   "text": "NONE OF THEM CAME BACK.",
+   "tr": "NENHUM DELES VOLTOU."
   },
   {
    "text": "NONE|5 S|10 S|15 S",
@@ -2990,6 +4278,10 @@
    "tr": "NORMAL|LENTO|RÁPIDO"
   },
   {
+   "text": "NOT ANSWERED.",
+   "tr": "RESPOSTA."
+  },
+  {
    "text": "NOT ENOUGH MEMORY",
    "tr": "MEMÓRIA INSUFICIENTE"
   },
@@ -3010,12 +4302,140 @@
    "tr": "NÃO É SEU"
   },
   {
+   "text": "NOT.",
+   "tr": "CAÍMOS."
+  },
+  {
    "text": "NOTE",
    "tr": "NOTA"
   },
   {
+   "text": "NOTE: A CLOSE QUARTERS DRILL",
+   "tr": "NOTA: EXERCÍCIO DE ESPAÇO FECHADO"
+  },
+  {
+   "text": "NOTE: A SURVEY TEAM WAS INSIDE.",
+   "tr": "NOTA: UMA EQUIPE DE LEVANTAMENTO"
+  },
+  {
+   "text": "NOTE: COMMAND HAS NAMED THE",
+   "tr": "NOTA: O COMANDO DECLAROU O"
+  },
+  {
+   "text": "NOTE: COMMAND ORDERED THE RUN",
+   "tr": "NOTA: O COMANDO ORDENOU A RODADA"
+  },
+  {
+   "text": "NOTE: NOTHING WAS TAKEN FROM",
+   "tr": "NOTA: NADA FOI TIRADO DO"
+  },
+  {
+   "text": "NOTE: ONE MAN WALKED AWAY FROM",
+   "tr": "NOTA: UM HOMEM SAIU VIVO DO"
+  },
+  {
+   "text": "NOTE: SENTINELS HUNG OVER THE",
+   "tr": "NOTA: SENTINELAS PAIRAVAM SOBRE"
+  },
+  {
+   "text": "NOTE: SITE WORK COMPLETE. THE",
+   "tr": "NOTA: TRABALHO NO LOCAL FEITO. O"
+  },
+  {
+   "text": "NOTE: THE AUTUMN'S CAPTAIN WAS",
+   "tr": "NOTA: O CAPITÃO DA AUTUMN FOI"
+  },
+  {
+   "text": "NOTE: THE BUILDING IS A PEN.",
+   "tr": "NOTA: O PRÉDIO É UMA GAIOLA."
+  },
+  {
+   "text": "NOTE: THE CORE RUNS LEANER NOW.",
+   "tr": "NOTA: O NÚCLEO AGORA RODA ENXUTO."
+  },
+  {
+   "text": "NOTE: THE CORE RUNS ON A",
+   "tr": "NOTA: O NÚCLEO RODA NUMA CÉLULA DE"
+  },
+  {
+   "text": "NOTE: THE CRUISER'S WRECK LIES",
+   "tr": "NOTA: O DESTROÇO DO CRUZADOR FICA"
+  },
+  {
+   "text": "NOTE: THE FORTS ARE STILL",
+   "tr": "NOTA: OS FORTES AINDA ESTÃO"
+  },
+  {
+   "text": "NOTE: THE INNER DOORS ARE",
+   "tr": "NOTA: AS PORTAS INTERNAS ESTÃO"
+  },
+  {
+   "text": "NOTE: THE LIGHTS ON THE BRIDGES",
+   "tr": "NOTA: AS LUZES DAS PONTES"
+  },
+  {
+   "text": "NOTE: THE PODS LAUNCHED IN 2552",
+   "tr": "NOTA: CÁPSULAS LANÇADAS EM 2552"
+  },
+  {
+   "text": "NOTE: THE REMNANT CAME FOR HER",
+   "tr": "NOTA: OS REMANESCENTES QUERIAM O"
+  },
+  {
+   "text": "NOTE: THE REMNANT WAS MARCHING",
+   "tr": "NOTA: OS REMANESCENTES MARCHAVAM"
+  },
+  {
+   "text": "NOTE: THE SHAFT KILLS WHATEVER",
+   "tr": "NOTA: O POÇO MATA TUDO O QUE"
+  },
+  {
+   "text": "NOTE: THE SURVEY AI CALLS IT A",
+   "tr": "NOTA: A IA DO LEVANTAMENTO CHAMA"
+  },
+  {
+   "text": "NOTE: THE SURVEY AI WANTS EVERY",
+   "tr": "NOTA: A IA DO LEVANTAMENTO QUER"
+  },
+  {
+   "text": "NOTE: THE TABLES ARE STILL",
+   "tr": "NOTA: AS MESAS AINDA ESTÃO"
+  },
+  {
+   "text": "NOTE: THERE IS NOTHING LEFT FOR",
+   "tr": "NOTA: NÃO SOBROU NADA PARA ELE"
+  },
+  {
+   "text": "NOTE: THEY CAME FOR THE MAP",
+   "tr": "NOTA: QUERIAM A SALA DE MAPAS"
+  },
+  {
+   "text": "NOTE: THEY HAD CUT THE OUTER",
+   "tr": "NOTA: ELES JÁ TINHAM CORTADO A"
+  },
+  {
+   "text": "NOTE: THEY WANTED THE ROOM AT",
+   "tr": "NOTA: ELES QUERIAM A SALA DO"
+  },
+  {
+   "text": "NOTE: UNSC PROPERTY, RECOVERED.",
+   "tr": "NOTA: BEM DA UNSC, RECUPERADO."
+  },
+  {
+   "text": "NOTHING LEFT THE SHIP.",
+   "tr": "NADA SAIU DA NAVE."
+  },
+  {
    "text": "NOTHING NEW",
    "tr": "NADA DE NOVO"
+  },
+  {
+   "text": "NOTHING OF THE RING TAKEN.",
+   "tr": "NADA DO HALO FOI LEVADO. A BASE"
+  },
+  {
+   "text": "Nails. Sergeant. Drop trooper.",
+   "tr": "Nails. Sargento. Paraquedista."
   },
   {
    "text": "Needs VMU online setup. Press A on REFRESH.",
@@ -3030,8 +4450,16 @@
    "tr": "Requer um segundo analógico; sem ele, o direcional mira."
   },
   {
+   "text": "Nessa Ferreira-Boyd, engineer,",
+   "tr": "Nessa Ferreira-Boyd, engenheira,"
+  },
+  {
    "text": "New players can join while the match runs.",
    "tr": "Novos jogadores podem entrar durante a partida."
+  },
+  {
+   "text": "Next time give me wheels.",
+   "tr": "Da próxima, me dê rodas."
   },
   {
    "text": "No FIELD OPS character on a VMU card. Copy FIELDCHR to a VMU in any slot, then start the game again.",
@@ -3146,8 +4574,24 @@
    "tr": "Ninguém comemorou por muito tempo."
   },
   {
+   "text": "Nobody did. We stood with the",
+   "tr": "Ninguém gritou. Ficamos parados,"
+  },
+  {
+   "text": "Nobody fell. Nobody stayed down.",
+   "tr": "Ninguém caiu. Ninguém ficou caído."
+  },
+  {
    "text": "Nobody has joined.",
    "tr": "Ninguém entrou."
+  },
+  {
+   "text": "Nobody laughed. Cold mouths.",
+   "tr": "Ninguém riu. Rostos gelados."
+  },
+  {
+   "text": "Nobody saw me. I hummed one.",
+   "tr": "Ninguém me viu. Cantarolei um"
   },
   {
    "text": "Not available during crossplay.",
@@ -3188,6 +4632,10 @@
   {
    "text": "Nothing changes.",
    "tr": "Nada muda."
+  },
+  {
+   "text": "Now there is only the drop.",
+   "tr": "Agora só resta a queda."
   },
   {
    "text": "OBJECT DETAIL",
@@ -3262,8 +4710,24 @@
    "tr": "NO DISCO %u: START PEDE O DISCO"
   },
   {
+   "text": "ON THE GENERATOR. IT HAS LIT",
+   "tr": "PARA O GERADOR. ELE ACENDEU DE"
+  },
+  {
    "text": "ON: squad mates may tease you in talk once close. Words only. OFF: none.",
    "tr": "LIGADO: companheiros mais chegados podem provocar você na conversa. Só palavras. DESLIGADO: nada."
+  },
+  {
+   "text": "ONCE. THE WRECK EMPTIED ITSELF",
+   "tr": "UMA VEZ. O DESTROÇO SE ESVAZIOU"
+  },
+  {
+   "text": "ONE OF THE AUTUMN'S BOATS LIES.",
+   "tr": "ESTÁ UM DOS BOTES DA AUTUMN."
+  },
+  {
+   "text": "ONE ROAD LEFT: THE RUN TO THE HANGAR.",
+   "tr": "SÓ UMA ROTA: A INCURSÃO AO HANGAR."
   },
   {
    "text": "ONI DATABASE",
@@ -3292,6 +4756,10 @@
   {
    "text": "ORANGE",
    "tr": "LARANJA"
+  },
+  {
+   "text": "OTHER, AND US.",
+   "tr": "SI, E CONTRA NÓS."
   },
   {
    "text": "OUTPOST",
@@ -3328,6 +4796,22 @@
   {
    "text": "On disc %u: START asks for it.",
    "tr": "No disco %u: START pede o disco."
+  },
+  {
+   "text": "On the second run, in the",
+   "tr": "Na segunda rodada, no silêncio"
+  },
+  {
+   "text": "On the way out I stopped at",
+   "tr": "Na saída parei na porta e olhei"
+  },
+  {
+   "text": "On the way out the sergeant",
+   "tr": "Na saída, a sargento"
+  },
+  {
+   "text": "Once. That is what you get.",
+   "tr": "Uma vez. É o que te cabe."
   },
   {
    "text": "One flag; sides swap attack and defence on the clock.",
@@ -3390,12 +4874,36 @@
    "tr": "Outros na sua rede digitam este endereço."
   },
   {
+   "text": "Our team came in on a quiet",
+   "tr": "Nossa equipe chegou numa nave"
+  },
+  {
+   "text": "Our team came to count the",
+   "tr": "Nossa equipe veio contar o"
+  },
+  {
+   "text": "PACKED INTO ONE ROOM.",
+   "tr": "AMONTOADOS NUMA SÓ SALA."
+  },
+  {
+   "text": "PACKET FROM THE PROGRAM OFFICE",
+   "tr": "PACOTE DA ONI PARA O PROGRAMA"
+  },
+  {
    "text": "PAGE %u/%u",
    "tr": "PÁGINA %u/%u"
   },
   {
    "text": "PARTICLES",
    "tr": "PARTÍCULAS"
+  },
+  {
+   "text": "PARTY, CUTTING AT THE CRADLES.",
+   "tr": "RECUPERADORES, CORTANDO OS BERÇOS."
+  },
+  {
+   "text": "PAST THE FIELD. THAT IS WHERE",
+   "tr": "ALÉM DO CAMPO. PARA LÁ IAM OS"
   },
   {
    "text": "PAUSED",
@@ -3430,6 +4938,10 @@
    "tr": "DESEMPENHO"
   },
   {
+   "text": "PILLAR OF AUTUMN'S STERN,",
+   "tr": "POPA DA PILLAR OF AUTUMN,"
+  },
+  {
    "text": "PINK",
    "tr": "ROSA"
   },
@@ -3458,12 +4970,20 @@
    "tr": "JOGADORES NO RADAR"
   },
   {
+   "text": "POD BAY, BOW SECTION.",
+   "tr": "DA AUTUMN, NA PROA."
+  },
+  {
    "text": "PORT",
    "tr": "PORTA"
   },
   {
    "text": "PORT IN USE",
    "tr": "PORTA EM USO"
+  },
+  {
+   "text": "POWER STATION 7, ON ZANZIBAR,",
+   "tr": "EÓLICA 7, EM ZANZIBAR,"
   },
   {
    "text": "PRACTICE",
@@ -3490,12 +5010,24 @@
    "tr": "PERFIL"
   },
   {
+   "text": "PROGRAM OFFICE PACKET IS OPEN.",
+   "tr": "PACOTE DA ONI ESTÁ ABERTO."
+  },
+  {
    "text": "PURGATORY",
    "tr": "PURGATORY"
   },
   {
    "text": "PURPLE",
    "tr": "ROXO"
+  },
+  {
+   "text": "Paper counted them. Quill wrote",
+   "tr": "Paper contou. Quill anotou"
+  },
+  {
+   "text": "Paper wrote \"yet\".",
+   "tr": "Paper escreveu \"ainda\"."
   },
   {
    "text": "Paused",
@@ -3520,6 +5052,22 @@
   {
    "text": "Picture, distance, detail and effects.",
    "tr": "Imagem, distância, detalhe e efeitos."
+  },
+  {
+   "text": "Pilar, I am fine. My boots",
+   "tr": "Pilar, eu estou bem. Minhas botas"
+  },
+  {
+   "text": "Pilar, if I do not write for",
+   "tr": "Pilar, se eu não escrever por"
+  },
+  {
+   "text": "Pilar, it is nearly done. One",
+   "tr": "Pilar, quase acabou. Mais uma"
+  },
+  {
+   "text": "Pilar, they keep the pages.",
+   "tr": "Pilar, eles guardam as páginas."
   },
   {
    "text": "Pillar of Autumn",
@@ -3574,6 +5122,10 @@
    "tr": "Não é possível entrar em jogos públicos."
   },
   {
+   "text": "Purple walls. Curved, like the",
+   "tr": "Paredes roxas. Curvas, como o"
+  },
+  {
    "text": "Push up to look down.",
    "tr": "Empurre para cima para olhar para baixo."
   },
@@ -3590,6 +5142,10 @@
    "tr": "QUARENTENA"
   },
   {
+   "text": "QUARANTINE. THE RING IS DEAD.",
+   "tr": "DE QUARANTINE. O HALO ESTÁ MORTO."
+  },
+  {
    "text": "QUIET",
    "tr": "MÍNIMO"
   },
@@ -3599,7 +5155,11 @@
   },
   {
    "text": "Quiet. There is a difference,",
-   "tr": "Não seguros. Quietos. Há uma"
+   "tr": "seguros. Quietos. Há uma"
+  },
+  {
+   "text": "Quill wrote down every wave.",
+   "tr": "cheiro. Quill anotou cada onda."
   },
   {
    "text": "RACE TYPE",
@@ -3612,6 +5172,10 @@
   {
    "text": "RANDOMISE",
    "tr": "SORTEAR"
+  },
+  {
+   "text": "RANGE AI ADDED SENTINELS. IT",
+   "tr": "IA DO ESTANDE PÔS SENTINELAS. ELA"
   },
   {
    "text": "RANK AND ROLE",
@@ -3631,8 +5195,20 @@
    "tr": "LEIA ATÉ O FIM: O NOVO SOME, 25 SUPRIMENTOS"
   },
   {
+   "text": "REBUILT FROM RECORDS. THE HITS STING.",
+   "tr": "REFEITO DE REGISTROS. OS GOLPES ARDEM."
+  },
+  {
    "text": "REC ROOM",
    "tr": "SALA DE TV"
+  },
+  {
+   "text": "RECONCILIATION AGAIN, THE SAME",
+   "tr": "DE NOVO, O MESMO"
+  },
+  {
+   "text": "RECONCILIATION, CRASHED ON THE",
+   "tr": "CAÍDA NO HALO EM 2552. O CONVÉS DO"
   },
   {
    "text": "RECORDINGS",
@@ -3665,6 +5241,10 @@
   {
    "text": "REMAP CONTROLS",
    "tr": "REMAPEAR CONTROLES"
+  },
+  {
+   "text": "REMNANT AND FLOOD BOTH CLAIM HER.",
+   "tr": "OS REMANESCENTES E O FLOOD O QUEREM."
   },
   {
    "text": "RENEW",
@@ -3711,6 +5291,26 @@
    "tr": "RESTAURAR ESTE ESQUEMA"
   },
   {
+   "text": "RESULT: HELD FOR TEN WAVES",
+   "tr": "RESULTADO: AGUENTAMOS DEZ ONDAS"
+  },
+  {
+   "text": "RESULT: HELD FOR TEN WAVES ON",
+   "tr": "RESULTADO: AGUENTAMOS DEZ ONDAS"
+  },
+  {
+   "text": "RESULT: HELD FOR TEN WAVES.",
+   "tr": "RESULTADO: AGUENTAMOS DEZ ONDAS."
+  },
+  {
+   "text": "RESULT: TEN WAVES. NO LOSSES.",
+   "tr": "RESULTADO: DEZ ONDAS. SEM PERDAS."
+  },
+  {
+   "text": "RESULT: TEN WAVES. NO REAL",
+   "tr": "RESULTADO: DEZ ONDAS. NENHUMA"
+  },
+  {
    "text": "RESUME",
    "tr": "CONTINUAR"
   },
@@ -3727,6 +5327,10 @@
    "tr": "VOLTAR À NAVE"
   },
   {
+   "text": "RING IN 2552. ITS HANGAR DECK.",
+   "tr": "HANGAR."
+  },
+  {
    "text": "ROCKFORT (HIGH)",
    "tr": "ROCKFORT (ALTO)"
   },
@@ -3739,8 +5343,36 @@
    "tr": "TOQUE ROMÂNTICO"
   },
   {
+   "text": "ROOM UNDER THE ISLAND. IT SHOWS",
+   "tr": "SOB A ILHA. ELA MOSTRA ONDE O HALO"
+  },
+  {
+   "text": "ROOM'S LOCK IS SET.",
+   "tr": "DA SALA DE MAPAS."
+  },
+  {
+   "text": "ROOM, RAMPS ROUND A CORE OF",
+   "tr": "FORERUNNER, RAMPAS EM TORNO DE"
+  },
+  {
+   "text": "ROOM. NOBODY GOES UP THE RAMPS.",
+   "tr": "DE CONTROLE. NINGUÉM SOBE AS RAMPAS."
+  },
+  {
+   "text": "ROOM. THE BEACH WHERE THE",
+   "tr": "ANTIGA. A PRAIA ONDE OS FUZILEIROS"
+  },
+  {
    "text": "ROSTER",
    "tr": "ELENCO"
+  },
+  {
+   "text": "ROUND ONE SHAFT. THE SURVEY",
+   "tr": "SALAS EM TORNO DE UM POÇO. O"
+  },
+  {
+   "text": "ROUND THE SURVEY BEACON.",
+   "tr": "EM VOLTA DO FAROL DO LEVANTAMENTO."
   },
   {
    "text": "RT",
@@ -3749,6 +5381,18 @@
   {
    "text": "RUMBLE STRENGTH",
    "tr": "FORÇA DA VIBRAÇÃO"
+  },
+  {
+   "text": "RUN COMPLETE. THE CORE FREED POWER",
+   "tr": "RODADA CONCLUÍDA. O NÚCLEO LIBEROU"
+  },
+  {
+   "text": "RUN COMPLETE. THE CORE LOGGED IT ALL.",
+   "tr": "RODADA FEITA. O NÚCLEO REGISTROU TUDO."
+  },
+  {
+   "text": "RUN: CHIEF (SIM).",
+   "tr": "RODADA: MASTER CHIEF (SIM)."
   },
   {
    "text": "Race",
@@ -3785,6 +5429,22 @@
   {
    "text": "Red against Blue. The team with most kills wins.",
    "tr": "Vermelho contra Azul. Vence a equipe com mais abates."
+  },
+  {
+   "text": "Reef I would like to stay for",
+   "tr": "Disse à Reef que queria ficar"
+  },
+  {
+   "text": "Reef did not grin. She stood",
+   "tr": "sorrio. A Reef não sorriu."
+  },
+  {
+   "text": "Reef held. Kiln held. Quill",
+   "tr": "Reef segurou. Kiln também. Quill"
+  },
+  {
+   "text": "Reef said: \"Again.\" We did.",
+   "tr": "Reef disse: \"De novo.\" Fizemos."
   },
   {
    "text": "Reef says. \"Seems right.\"",
@@ -3827,6 +5487,10 @@
    "tr": "Modelos mais arredondados de perto. Cortana brilha. No próximo carregamento."
   },
   {
+   "text": "Ruben Okafor, demolitions. I",
+   "tr": "Ruben Okafor, demolições. Fui"
+  },
+  {
    "text": "Rules, players, items and indicators for matches you host.",
    "tr": "Regras, jogadores, itens e indicadores das partidas que você cria."
   },
@@ -3863,6 +5527,14 @@
    "tr": "SALT PAN"
   },
   {
+   "text": "SALVAGE CREW CUT THE SEAL.",
+   "tr": "REMANESCENTES ROMPERAM O SELO."
+  },
+  {
+   "text": "SALVAGERS CUT THE OLD SEAL OPEN.",
+   "tr": "RECUPERADORES ROMPERAM O SELO ANTIGO."
+  },
+  {
    "text": "SAVE",
    "tr": "SALVAR"
   },
@@ -3887,6 +5559,18 @@
    "tr": "BORDÃO"
   },
   {
+   "text": "SAYS THE REAL SITE HAS THEM.",
+   "tr": "DIZ QUE O LOCAL REAL AS TEM."
+  },
+  {
+   "text": "SCANS OF A SHIP SEEN ABOVE",
+   "tr": "VARREDURAS DA MARINHA DE UMA NAVE"
+  },
+  {
+   "text": "SCAVENGERS BOARDED THE AUTUMN'S BOW.",
+   "tr": "RECUPERADORES NA PROA DA AUTUMN."
+  },
+  {
    "text": "SCORE",
    "tr": "PONTOS"
   },
@@ -3903,12 +5587,28 @@
    "tr": "ROLAR"
   },
   {
+   "text": "SEAL IT. THE SENTINELS ARE WATCHING.",
+   "tr": "LACRE-A. AS SENTINELAS VIGIAM."
+  },
+  {
+   "text": "SEALED IT AGAIN SINCE.",
+   "tr": "O LACRARAM DE NOVO DESDE ENTÃO."
+  },
+  {
+   "text": "SEALED UNTIL THE SITE WORK IS",
+   "tr": "LACRADO ATÉ O TRABALHO NO LOCAL"
+  },
+  {
    "text": "SEAT",
    "tr": "ESCALAR"
   },
   {
    "text": "SEAT %d",
    "tr": "VAGA %d"
+  },
+  {
+   "text": "SECURITY CENTRE / COVENANT",
+   "tr": "CENTRO DE SEGURANÇA / COVENANT"
   },
   {
    "text": "SELECT",
@@ -3929,6 +5629,10 @@
   {
    "text": "SEND HOME?",
    "tr": "MANDAR P/ CASA?"
+  },
+  {
+   "text": "SENTINELS WOKE AND FIRED ON",
+   "tr": "SENTINELAS DO HALO ACORDARAM"
   },
   {
    "text": "SET UP",
@@ -3979,32 +5683,192 @@
    "tr": "FUGA DA NAVE"
   },
   {
+   "text": "SHIP.",
+   "tr": "NAVE."
+  },
+  {
+   "text": "SHUTTLE BAY / COVENANT",
+   "tr": "BAÍA DE ATRACAÇÃO / COVENANT"
+  },
+  {
    "text": "SIMPLE",
    "tr": "SIMPLE"
+  },
+  {
+   "text": "SIMULATED FLOOD. REAL BRUISES.",
+   "tr": "FLOOD SIMULADO. MACHUCADOS DE VERDADE."
+  },
+  {
+   "text": "SIMULATION REPORT",
+   "tr": "RELATÓRIO DE SIMULAÇÃO"
   },
   {
    "text": "SIMULATOR ONLINE",
    "tr": "SIMULADOR ATIVO"
   },
   {
+   "text": "SIMULATOR RUN. A COVENANT SHIP'S DECK,",
+   "tr": "RODADA. CONVÉS DE NAVE COVENANT,"
+  },
+  {
+   "text": "SIMULATOR RUN. A FACILITY IN ICE.",
+   "tr": "RODADA NO SIMULADOR. BASE NO GELO."
+  },
+  {
+   "text": "SIMULATOR RUN. A PARK IN A TOWER.",
+   "tr": "RODADA NO SIMULADOR. PARQUE NA TORRE."
+  },
+  {
+   "text": "SIMULATOR RUN. AN OLD WIND STATION ON",
+   "tr": "RODADA. UMA USINA EÓLICA ANTIGA NA"
+  },
+  {
    "text": "SINGLE FLAG",
    "tr": "BANDEIRA ÚNICA"
+  },
+  {
+   "text": "SITE HAS EVERYTHING AT ONCE.",
+   "tr": "LOCAL TEM TUDO DE UMA VEZ."
+  },
+  {
+   "text": "SITE: A BURNT SHELL OF THE",
+   "tr": "LOCAL: CASCA QUEIMADA DA"
+  },
+  {
+   "text": "SITE: A FORERUNNER GENERATOR",
+   "tr": "LOCAL: SALA DE GERADOR"
+  },
+  {
+   "text": "SITE: A FORERUNNER TOWER IN THE",
+   "tr": "LOCAL: UMA TORRE FORERUNNER NOS"
+  },
+  {
+   "text": "SITE: A HANGAR AT THE END OF",
+   "tr": "LOCAL: UM HANGAR NO FIM DA"
+  },
+  {
+   "text": "SITE: A LARGE PIECE OF THE RING,",
+   "tr": "LOCAL: UM GRANDE PEDAÇO DO HALO,"
+  },
+  {
+   "text": "SITE: A RING SECTION OF MARSH",
+   "tr": "LOCAL: UM SETOR DE PÂNTANO DO HALO"
+  },
+  {
+   "text": "SITE: A RING SECTION OF SNOW",
+   "tr": "LOCAL: UM TRECHO DO HALO"
+  },
+  {
+   "text": "SITE: A SNOW BOWL DEEPER IN",
+   "tr": "LOCAL: UMA BACIA DE NEVE MAIS"
+  },
+  {
+   "text": "SITE: THE AUTUMN'S FIRST ESCAPE",
+   "tr": "LOCAL: A PRIMEIRA BAÍA DE FUGA"
+  },
+  {
+   "text": "SITE: THE CANYON UNDER THE",
+   "tr": "LOCAL: O CÂNION SOB A SALA"
+  },
+  {
+   "text": "SITE: THE CLIFF BETWEEN TWO OLD",
+   "tr": "LOCAL: O PENHASCO ENTRE DOIS"
+  },
+  {
+   "text": "SITE: THE CRUISER'S CONTROL",
+   "tr": "LOCAL: O CONVÉS DE CONTROLE"
+  },
+  {
+   "text": "SITE: THE ISLAND OF THE OLD MAP",
+   "tr": "LOCAL: A ILHA DA SALA DE MAPAS"
+  },
+  {
+   "text": "SITE: THE OPEN FIELD WHERE THE",
+   "tr": "LOCAL: O CAMPO ABERTO ONDE A TRUTH"
+  },
+  {
+   "text": "SITE: THE OVERRIDE ROOM UNDER",
+   "tr": "LOCAL: A SALA DE BLOQUEIO SOB"
+  },
+  {
+   "text": "SITE: THE PILLAR OF AUTUMN, THE",
+   "tr": "LOCAL: A PILLAR OF AUTUMN, A"
+  },
+  {
+   "text": "SITE: THE PLATFORM'S TRAINING",
+   "tr": "LOCAL: NÚCLEO DE TREINO DA"
+  },
+  {
+   "text": "SITE: THE ROCK SHELF ABOVE THE",
+   "tr": "LOCAL: A LAJE DE ROCHA ACIMA DA"
+  },
+  {
+   "text": "SITE: THE RUBBLE PAST THE",
+   "tr": "LOCAL: OS ESCOMBROS ALÉM DO"
+  },
+  {
+   "text": "SITE: THE SNOW CANYONS UNDER",
+   "tr": "LOCAL: OS CÂNIONS DE NEVE SOB"
+  },
+  {
+   "text": "SITE: THE TOWER'S TOP FLOOR, A",
+   "tr": "LOCAL: O ÚLTIMO ANDAR DA TORRE,"
+  },
+  {
+   "text": "SITE: THE TRAINING CORE. AN",
+   "tr": "LOCAL: O NÚCLEO DE TREINAMENTO. UM"
+  },
+  {
+   "text": "SITE: THE TRAINING CORE. WIND",
+   "tr": "LOCAL: O NÚCLEO DE TREINO. USINA"
+  },
+  {
+   "text": "SITE: THE TRUTH AND",
+   "tr": "LOCAL: A TRUTH AND RECONCILIATION,"
+  },
+  {
+   "text": "SITE: THE YARD OUTSIDE THE",
+   "tr": "LOCAL: O PÁTIO FORA DA"
   },
   {
    "text": "SKULLS",
    "tr": "CAVEIRAS"
   },
   {
+   "text": "SKY.",
+   "tr": "PARA O CÉU."
+  },
+  {
    "text": "SLAYER",
    "tr": "MATANÇA"
+  },
+  {
+   "text": "SLOPES IN LONG WAVES.",
+   "tr": "ENCOSTAS EM ONDAS LONGAS."
   },
   {
    "text": "SLOT %d",
    "tr": "SLOT %d"
   },
   {
+   "text": "SMALL ONES AND HOLDOUT ELITES.",
+   "tr": "OS PEQUENOS E ELITES RESISTENTES."
+  },
+  {
+   "text": "SNOW CANYON. THREE SIDES, ONE FIELD.",
+   "tr": "CÂNION DE NEVE. TRÊS LADOS, UM CAMPO."
+  },
+  {
    "text": "SNOWFIELD DROP",
    "tr": "SALTO NA NEVE"
+  },
+  {
+   "text": "SOME SAY IT WAS USED TO STUDY",
+   "tr": "DIZEM QUE SERVIA PARA ESTUDAR"
+  },
+  {
+   "text": "SOMETHING KNOCKED. LOGGED,",
+   "tr": "COISA BATEU. REGISTRADO, SEM"
   },
   {
    "text": "SPARTAN",
@@ -4039,6 +5903,14 @@
    "tr": "FICAR CONECTADO"
   },
   {
+   "text": "STILL BURN. NOBODY KNOWS FROM",
+   "tr": "SEGUEM ACESAS. NINGUÉM SABE DE"
+  },
+  {
+   "text": "STILL HOLDING AIR. THE LEDGE BY",
+   "tr": "AINDA COM AR. A BORDA PERTO DO"
+  },
+  {
    "text": "STORY",
    "tr": "HISTÓRIA"
   },
@@ -4049,6 +5921,10 @@
   {
    "text": "SUICIDE PENALTY",
    "tr": "PENA POR SUICÍDIO"
+  },
+  {
+   "text": "SURVEY SAYS A KEY TO THE RING",
+   "tr": "ABERTO. O LEVANTAMENTO DIZ: UMA"
   },
   {
    "text": "SYSTEM",
@@ -4093,6 +5969,10 @@
   {
    "text": "Select REFRESH to find matches.",
    "tr": "Selecione ATUALIZAR para achar partidas."
+  },
+  {
+   "text": "Sergeant Ouko read my log",
+   "tr": "A sargento Ouko leu meu registro"
   },
   {
    "text": "Set foot on the ring.",
@@ -4171,6 +6051,18 @@
    "tr": "A configuração não terminou. Tente de novo."
   },
   {
+   "text": "She did not chalk it. She",
+   "tr": "Ela não marcou a giz. Ela"
+  },
+  {
+   "text": "She did not fix the rest.",
+   "tr": "O resto ela não corrigiu."
+  },
+  {
+   "text": "She said they are short.",
+   "tr": "ficar. Ela disse que falta gente."
+  },
+  {
    "text": "Shine on glass only.",
    "tr": "Reflexo só no vidro."
   },
@@ -4211,6 +6103,10 @@
    "tr": "Matança, Matança em Equipe, CTF, Oddball, Rei, Rei Louco ou Corrida, até 7 bots."
   },
   {
+   "text": "Slow is smooth. I fired when",
+   "tr": "Devagar é suave. Atirei quando"
+  },
+  {
    "text": "Small cool blue rooms, ramps and teleporters.",
    "tr": "Salas pequenas em azul frio, rampas e teletransportes."
   },
@@ -4223,8 +6119,16 @@
    "tr": "Suaviza bordas, o HUD também. No próximo carregamento."
   },
   {
+   "text": "So I ran, and shot, and kept",
+   "tr": "Então corri, atirei e acompanhei,"
+  },
+  {
    "text": "So we get contracts.\"",
    "tr": "Por isso temos contratos.\""
+  },
+  {
+   "text": "Some doors you leave shut.",
+   "tr": "Certas portas se deixam fechadas."
   },
   {
    "text": "Some of you stood in front of",
@@ -4232,7 +6136,11 @@
   },
   {
    "text": "Some pieces still hold air and",
-   "tr": "Algumas peças ainda guardam ar e"
+   "tr": "Alguns pedaços ainda têm ar e"
+  },
+  {
+   "text": "Somebody said: it is a base now.",
+   "tr": "agora é uma base."
   },
   {
    "text": "Someone always wants to know",
@@ -4241,6 +6149,10 @@
   {
    "text": "Somewhere beyond the debris a",
    "tr": "Além dos destroços, um piloto"
+  },
+  {
+   "text": "Sorry. I count when I am",
+   "tr": "conto quando estou com medo."
   },
   {
    "text": "Sparks, smoke and marks at once. Rocket trail 0.5 s.",
@@ -4275,6 +6187,10 @@
    "tr": "Escadas, conveses e passagens estreitas sob a neve."
   },
   {
+   "text": "Standing at the edge you feel",
+   "tr": "De pé na beira, você sente"
+  },
+  {
    "text": "Start again with the options below.",
    "tr": "Recomece com as opções abaixo."
   },
@@ -4297,6 +6213,10 @@
   {
    "text": "Stick + D-pad, or face buttons, dual stick, mouse.",
    "tr": "Analógico + direcional, ou botões frontais, dois analógicos, mouse."
+  },
+  {
+   "text": "Still here. Two words. I have",
+   "tr": "Ainda aqui. Duas palavras. Agora"
   },
   {
    "text": "Streaks of light from the sun.",
@@ -4359,6 +6279,62 @@
    "tr": "TESTANDO 768x480"
   },
   {
+   "text": "THE APPROACH HELD. THE DOOR IS SEALED.",
+   "tr": "ACESSO MANTIDO. A PORTA ESTÁ SELADA."
+  },
+  {
+   "text": "THE AUTUMN'S ENGINE HALL. A WAR GRAVE.",
+   "tr": "MOTORES DA AUTUMN. TÚMULO DE GUERRA."
+  },
+  {
+   "text": "THE BACK DOOR IS WELDED SHUT.",
+   "tr": "A PORTA DE TRÁS ESTÁ SOLDADA."
+  },
+  {
+   "text": "THE BASE OPENS ON THE PLATFORM.",
+   "tr": "ABRE NA PLATAFORMA."
+  },
+  {
+   "text": "THE BAY HELD. EVERY CRADLE IS LOGGED.",
+   "tr": "A BAÍA AGUENTOU. CADA BERÇO ANOTADO."
+  },
+  {
+   "text": "THE BEACH IS OURS. THEY PULLED BACK.",
+   "tr": "A PRAIA É NOSSA. ELES RECUARAM."
+  },
+  {
+   "text": "THE BOWL HELD. THE SNOW IS BLACK.",
+   "tr": "BACIA MANTIDA. A NEVE ESTÁ PRETA."
+  },
+  {
+   "text": "THE BRIDGES, ON THE ROAD TO",
+   "tr": "AS PONTES, NA ESTRADA PARA"
+  },
+  {
+   "text": "THE CANYON HELD UNDER THE BRIDGES.",
+   "tr": "O CÂNION FOI MANTIDO SOB AS PONTES."
+  },
+  {
+   "text": "THE CANYON HELD. SO DID THE GUARDS.",
+   "tr": "CÂNION MANTIDO. SENTINELAS TAMBÉM."
+  },
+  {
+   "text": "THE CHARGES SEALED THE WRECK",
+   "tr": "AS CARGAS SELARAM O DESTROÇO"
+  },
+  {
+   "text": "THE CLIFF HELD, BOTH FORTS STANDING.",
+   "tr": "O PENHASCO AGUENTOU. OS FORTES DE PÉ."
+  },
+  {
+   "text": "THE CLIFFSIDE / COVENANT",
+   "tr": "O PENHASCO / COVENANT"
+  },
+  {
+   "text": "THE CONTROL DECK / QUARANTINE",
+   "tr": "CONVÉS DE CONTROLE / QUARANTINE"
+  },
+  {
    "text": "THE CONTROL ROOM",
    "tr": "A SALA DE CONTROLE"
   },
@@ -4367,24 +6343,124 @@
    "tr": "O NÚCLEO"
   },
   {
+   "text": "THE CREWS CALL IT THE MAW.",
+   "tr": "AS EQUIPES A CHAMAM DE BOCARRA."
+  },
+  {
+   "text": "THE CRUISER AGAIN. THE WELDS BROKE.",
+   "tr": "O CRUZADOR DE NOVO. AS SOLDAS CEDERAM."
+  },
+  {
+   "text": "THE CRUISER'S CONTROL DECK.",
+   "tr": "O CONVÉS DE CONTROLE DO CRUZADOR."
+  },
+  {
+   "text": "THE DECK IS HELD, WITH RESPECT.",
+   "tr": "O CONVÉS FOI MANTIDO, COM RESPEITO."
+  },
+  {
+   "text": "THE DECK.",
+   "tr": "CONVÉS."
+  },
+  {
+   "text": "THE DEMOLITION MAN IS NOT UPSET.",
+   "tr": "O DEMOLIDOR NÃO ESTÁ CHATEADO."
+  },
+  {
+   "text": "THE DRILL ENDED IN OUR FAVOUR.",
+   "tr": "O EXERCÍCIO TERMINOU A NOSSO FAVOR."
+  },
+  {
+   "text": "THE ENGINE HALL IS HELD AND QUIET.",
+   "tr": "SALÃO DOS MOTORES: MANTIDO, CALADO."
+  },
+  {
+   "text": "THE ENGINE HALL SHOULD NOT",
+   "tr": "O SALÃO DOS MOTORES NÃO DEVIA"
+  },
+  {
+   "text": "THE ENGINEERS SHUT THE CORE",
+   "tr": "OS ENGENHEIROS"
+  },
+  {
+   "text": "THE FACILITY YARD / FLOOD",
+   "tr": "PÁTIO DA INSTALAÇÃO / FLOOD"
+  },
+  {
    "text": "THE FALL",
    "tr": "A QUEDA"
+  },
+  {
+   "text": "THE FIRST LIFEBOAT BAY. THE PODS ARE",
+   "tr": "A PRIMEIRA BAÍA DOS BOTES. AS CÁPSULAS"
   },
   {
    "text": "THE FIRST ONE",
    "tr": "O PRIMEIRO CONTRATO"
   },
   {
+   "text": "THE FLOOD.",
+   "tr": "O FLOOD."
+  },
+  {
+   "text": "THE GENERATOR / QUARANTINE",
+   "tr": "THE GENERATOR / QUARANTINE"
+  },
+  {
+   "text": "THE GENERATOR IS DARK AND WHOLE.",
+   "tr": "O GERADOR ESTÁ APAGADO E INTEIRO."
+  },
+  {
+   "text": "THE HANGAR HELD. INNER DOORS WELDED.",
+   "tr": "O HANGAR AGUENTOU. PORTAS SOLDADAS."
+  },
+  {
+   "text": "THE HANGAR IS OURS. THE DRIVE STAYS.",
+   "tr": "O HANGAR É NOSSO. O PROPULSOR FICA."
+  },
+  {
+   "text": "THE HIGH GROUND IS OURS. THE DOOR",
+   "tr": "O TERRENO ALTO É NOSSO. A PORTA DE"
+  },
+  {
+   "text": "THE HIGH GROUND OVER THE BEACH.",
+   "tr": "O TERRENO ALTO SOBRE A PRAIA."
+  },
+  {
    "text": "THE HOST LEFT",
    "tr": "O ANFITRIÃO SAIU"
+  },
+  {
+   "text": "THE ICE HAS COME DOWN.",
+   "tr": "CLAROS, ONDE O GELO DESABOU."
   },
   {
    "text": "THE INDEX",
    "tr": "O ÍNDICE"
   },
   {
+   "text": "THE ISLAND, WHERE THE MAP",
+   "tr": "A ILHA, ONDE FICA A TRAVA"
+  },
+  {
+   "text": "THE LAST CANYON BELOW THE CONTROL",
+   "tr": "O ÚLTIMO CÂNION ABAIXO DA SALA"
+  },
+  {
+   "text": "THE LAST RUN / QUARANTINE",
+   "tr": "A ÚLTIMA INCURSÃO / QUARANTINE"
+  },
+  {
+   "text": "THE LAST SURVEY CREW FLEW OUT.",
+   "tr": "SAIU A ÚLTIMA EQUIPE DE CAMPO."
+  },
+  {
    "text": "THE LEDGE",
    "tr": "A BORDA"
+  },
+  {
+   "text": "THE LEDGE HELD. THE WRECK IS SEALED.",
+   "tr": "A BORDA AGUENTOU. O DESTROÇO SELADO."
   },
   {
    "text": "THE LIBRARY",
@@ -4395,8 +6471,24 @@
    "tr": "A BIBLIOTECA CHAMA"
   },
   {
+   "text": "THE LIFEBOAT CAME HOME IN PIECES.",
+   "tr": "O BOTE VOLTOU PARA CASA EM PEDAÇOS."
+  },
+  {
    "text": "THE LIFT",
    "tr": "O ELEVADOR"
+  },
+  {
+   "text": "THE LIFT WENT DARK. THE SHIP LEFT.",
+   "tr": "O ELEVADOR APAGOU. A NAVE SAIU."
+  },
+  {
+   "text": "THE LOCK BELOW HAS SET ITSELF",
+   "tr": "A TRAVA DE BAIXO TRANCOU SOZINHA"
+  },
+  {
+   "text": "THE LONG RUN ENDS IN A HANGAR.",
+   "tr": "A LONGA INCURSÃO TERMINA NUM HANGAR."
   },
   {
    "text": "THE LONG WALK HOME",
@@ -4407,32 +6499,200 @@
    "tr": "LONGA VOLTA PARA CASA (LENDÁRIO)"
   },
   {
+   "text": "THE MACHINE WOKE AGAIN. SHUT IT DOWN.",
+   "tr": "A MÁQUINA ACORDOU DE NOVO. DESLIGUE-A."
+  },
+  {
+   "text": "THE MARSH HELD AROUND THE BEACON.",
+   "tr": "PÂNTANO MANTIDO EM VOLTA DO FAROL."
+  },
+  {
    "text": "THE MAW",
    "tr": "A BOCARRA"
+  },
+  {
+   "text": "THE MESS HALL IS OURS AGAIN.",
+   "tr": "O REFEITÓRIO É NOSSO DE NOVO."
+  },
+  {
+   "text": "THE NEXT CONTRACT IS WHERE",
+   "tr": "O PRÓXIMO CONTRATO É ONDE"
   },
   {
    "text": "THE NEXT DOOR",
    "tr": "A PRÓXIMA PORTA"
   },
   {
+   "text": "THE OPEN DOOR.",
+   "tr": "PORTA ABERTA."
+  },
+  {
+   "text": "THE OTHER END OF HER.",
+   "tr": "A OUTRA PONTA DELA."
+  },
+  {
+   "text": "THE PACKET IS OPEN. THE CORE IS BUSY.",
+   "tr": "PACOTE ABERTO. NÚCLEO OCUPADO."
+  },
+  {
    "text": "THE PILLAR OF AUTUMN",
    "tr": "O PILAR DO OUTONO"
+  },
+  {
+   "text": "THE PLACE IS CHALKED WHITE.",
+   "tr": "O LOCAL ESTÁ MARCADO A GIZ BRANCO."
   },
   {
    "text": "THE PLAN",
    "tr": "O PLANO"
   },
   {
+   "text": "THE PLATFORM HAS PARTS FOR A BASE.",
+   "tr": "A PLATAFORMA TEM PEÇAS PARA UMA BASE."
+  },
+  {
+   "text": "THE RANGE AI KEPT THE RECORD.",
+   "tr": "A IA DO ESTANDE GUARDOU O REGISTRO."
+  },
+  {
+   "text": "THE REMNANT HAS THE BEACH. TAKE IT.",
+   "tr": "REMANESCENTES NA PRAIA. TOME-A."
+  },
+  {
+   "text": "THE REMNANT IS MOVING ON THE TOWER.",
+   "tr": "OS REMANESCENTES VÃO PARA A TORRE."
+  },
+  {
+   "text": "THE REMNANT WAS GOING.",
+   "tr": "REMANESCENTES."
+  },
+  {
+   "text": "THE RIGGERS WELDED IT SHUT.",
+   "tr": "OS MONTADORES A SOLDARAM."
+  },
+  {
+   "text": "THE RING'S CONTROL ROOM.",
+   "tr": "A SALA DE CONTROLE DO HALO."
+  },
+  {
+   "text": "THE RING'S FIRING CHAIN.",
+   "tr": "DA CADEIA DE DISPARO DO HALO."
+  },
+  {
+   "text": "THE RING'S GUARDS FIGHT EVERYONE.",
+   "tr": "AS SENTINELAS DO HALO ATACAM TODOS."
+  },
+  {
+   "text": "THE ROOM HELD. THE LOCK STAYS ON.",
+   "tr": "SALA MANTIDA. A TRAVA CONTINUA LIGADA."
+  },
+  {
+   "text": "THE ROOM WENT QUIET WHEN IT DID.",
+   "tr": "FICARAM QUIETAS QUANDO ELE PAROU."
+  },
+  {
+   "text": "THE RUBBLE / COVENANT",
+   "tr": "OS ESCOMBROS / COVENANT"
+  },
+  {
    "text": "THE RULE",
    "tr": "A REGRA"
+  },
+  {
+   "text": "THE SAME SECTION, OPEN TO THE",
+   "tr": "FUNDO NO MESMO SETOR, ABERTA"
+  },
+  {
+   "text": "THE SECOND FLOOR IS LIT AND OURS.",
+   "tr": "O SEGUNDO ANDAR ESTÁ ACESO. É NOSSO."
+  },
+  {
+   "text": "THE SECOND FLOOR.",
+   "tr": "NO SEGUNDO ANDAR."
+  },
+  {
+   "text": "THE SHIP. THEY FOUGHT EACH",
+   "tr": "NUNCA SAIU DA NAVE. LUTARAM ENTRE"
   },
   {
    "text": "THE SILENT CARTOGRAPHER",
    "tr": "O CARTÓGRAFO SILENCIOSO"
   },
   {
+   "text": "THE SIMULATION ENDED. WE DID NOT.",
+   "tr": "A SIMULAÇÃO TERMINOU. NÓS, NÃO."
+  },
+  {
+   "text": "THE SNOW CANYONS UNDER THE BRIDGES.",
+   "tr": "OS CÂNIONS DE NEVE SOB AS PONTES."
+  },
+  {
+   "text": "THE SPARE POWER GOES TO THE",
+   "tr": "A ENERGIA QUE SOBRA VAI PARA A"
+  },
+  {
+   "text": "THE STACKS / FLOOD",
+   "tr": "AS ESTANTES / FLOOD"
+  },
+  {
+   "text": "THE SURVEY SAYS IT WAS PART OF",
+   "tr": "LEVANTAMENTO DIZ QUE ERA PARTE"
+  },
+  {
+   "text": "THE SURVEY TEAM'S MEDIC STAYED.",
+   "tr": "O MÉDICO DA EQUIPE FICOU."
+  },
+  {
+   "text": "THE SWAMP / FLOOD",
+   "tr": "O PÂNTANO / FLOOD"
+  },
+  {
+   "text": "THE TOP FLOOR HELD. NOBODY FELL.",
+   "tr": "O ÚLTIMO ANDAR RESISTIU. NINGUÉM CAIU."
+  },
+  {
+   "text": "THE TOP FLOOR. THE KEY IS LONG GONE.",
+   "tr": "O ÚLTIMO ANDAR. A CHAVE JÁ SE FOI."
+  },
+  {
+   "text": "THE TOP. THE RING ANSWERED TO",
+   "tr": "TOPO. O HALO JÁ OBEDECEU"
+  },
+  {
+   "text": "THE TOWER IS AN ARCHIVE. IT IS DARK.",
+   "tr": "A TORRE É UM ARQUIVO. ESTÁ ESCURA."
+  },
+  {
+   "text": "THE TRAINING CORE HAS A NEW",
+   "tr": "O NÚCLEO DE TREINO TEM UMA NOVA"
+  },
+  {
    "text": "THE TRUTH AND RECONCILIATION",
    "tr": "VERDADE E RECONCILIAÇÃO"
+  },
+  {
+   "text": "THE WAR.",
+   "tr": "LEVADA NA GUERRA."
+  },
+  {
+   "text": "THE WAR. THE RING'S MACHINES",
+   "tr": "GUERRA. AS MÁQUINAS DO HALO"
+  },
+  {
+   "text": "THE WATER MEETS THE STONE.",
+   "tr": "A ÁGUA ENCONTRA A PEDRA."
+  },
+  {
+   "text": "THE WRECK BEFORE WE GOT IT.",
+   "tr": "DESTROÇO ANTES DE NÓS."
+  },
+  {
+   "text": "THE WRECK'S LONG SERVICE ROAD.",
+   "tr": "ESTRADA DE SERVIÇO DO DESTROÇO."
+  },
+  {
+   "text": "THE YARD AT THE BUILDING'S BACK DOOR.",
+   "tr": "O PÁTIO DA PORTA DE TRÁS DO PRÉDIO."
   },
   {
    "text": "THEATRE",
@@ -4443,8 +6703,24 @@
    "tr": "TEMA"
   },
   {
+   "text": "THEY LEFT US ALONE. FOR NOW.",
+   "tr": "ELAS NOS DEIXARAM EM PAZ. POR ORA."
+  },
+  {
    "text": "THIS LEVEL",
    "tr": "ESTA FASE"
+  },
+  {
+   "text": "THIS PIECE, ALL OF IT AT ONCE.",
+   "tr": "REMANESCENTES AQUI, TODOS JUNTOS."
+  },
+  {
+   "text": "THIS WRECK IN 2552. THE OTHERS",
+   "tr": "DESTROÇO EM 2552. OS OUTROS"
+  },
+  {
+   "text": "THREE SIDES WANT IT. KEEP IT.",
+   "tr": "TRÊS LADOS QUEREM. DEFENDA."
   },
   {
    "text": "TO",
@@ -4459,8 +6735,20 @@
    "tr": "RADAR|MARCADORES|NENHUM"
   },
   {
+   "text": "TRAINED ON THIS ONE.",
+   "tr": "SPARTANS TREINARAM NESTE."
+  },
+  {
    "text": "TRAINING MERGED",
    "tr": "TREINO MESCLADO"
+  },
+  {
+   "text": "TREES AND BURNED STRAGGLERS.",
+   "tr": "AS ÁRVORES E QUEIMAVAM ISOLADOS."
+  },
+  {
+   "text": "TRUTH AND RECONCILIATION HUNG",
+   "tr": "AND RECONCILIATION PAIROU E SOLTOU"
   },
   {
    "text": "TRY AGAIN",
@@ -4487,8 +6775,24 @@
    "tr": "Leve a bandeira deles até sua base. Vence quem capturar mais."
   },
   {
+   "text": "Tamsin Ouko, sergeant. The core",
+   "tr": "Tamsin Ouko, sargento. O núcleo"
+  },
+  {
+   "text": "Tamsin Ouko, sergeant. Today",
+   "tr": "Tamsin Ouko, sargento. Hoje voltei"
+  },
+  {
    "text": "Teleport back to the year 2001, slam sugary beverages and crunchy snacks.",
    "tr": "Volte a 2001 e mande ver em refrigerante e salgadinho crocante."
+  },
+  {
+   "text": "Tell Crumb I was brave.",
+   "tr": "Diz pro Crumb que eu fui corajoso."
+  },
+  {
+   "text": "Ten waves of Elites and their",
+   "tr": "aguentava. Dez ondas de Elites e"
   },
   {
    "text": "Test panels, comparisons and tools.",
@@ -4499,6 +6803,14 @@
    "tr": "Testa uma conexão com PC. Jogo com PC: não nesta versão."
   },
   {
+   "text": "That is all I will put down.",
+   "tr": "Isso é tudo que vou escrever."
+  },
+  {
+   "text": "That is all there is to it.",
+   "tr": "Isso é tudo o que há."
+  },
+  {
    "text": "That was never the job.",
    "tr": "Nunca foi esse o trabalho."
   },
@@ -4507,8 +6819,24 @@
    "tr": "A opção \"Tomonobu Itagaki ficaria orgulhoso\"."
   },
   {
+   "text": "The AI put in the Flood, and",
+   "tr": "A IA pôs o Flood, e depois os"
+  },
+  {
    "text": "The Chief is still listed",
    "tr": "O Chief continua listado"
+  },
+  {
+   "text": "The Flood came for the remnant",
+   "tr": "O Flood foi atrás dos"
+  },
+  {
+   "text": "The Flood from the dark, the",
+   "tr": "O Flood, da escuridão; os"
+  },
+  {
+   "text": "The Flood in it are light and",
+   "tr": "O Flood aqui é feito de luz"
   },
   {
    "text": "The Halo mark.",
@@ -4571,8 +6899,28 @@
    "tr": "A bola aparece em outro lugar."
   },
   {
+   "text": "The bay is a long room of",
+   "tr": "O compartimento é um salão"
+  },
+  {
    "text": "The board has a name for every",
    "tr": "Cada lugar tem nome no quadro."
+  },
+  {
+   "text": "The bridge lights come on",
+   "tr": "As luzes da ponte acendem"
+  },
+  {
+   "text": "The canyon is cold and white",
+   "tr": "O cânion é frio e branco"
+  },
+  {
+   "text": "The cell stays. Its crew are",
+   "tr": "A célula fica. A tripulação está"
+  },
+  {
+   "text": "The column of light does not",
+   "tr": "A coluna de luz não"
   },
   {
    "text": "The connection dropped.",
@@ -4591,12 +6939,32 @@
    "tr": "O relatório do contrato e uma página do diário. CIMA / BAIXO rolam; A pausa."
   },
   {
+   "text": "The core hums under the deck.",
+   "tr": "O núcleo zumbe sob o"
+  },
+  {
+   "text": "The core sits in a room that",
+   "tr": "O núcleo fica numa sala apagada"
+  },
+  {
    "text": "The cruiser. The stern.",
    "tr": "O cruzador. A popa."
   },
   {
    "text": "The cursor and button sounds.",
    "tr": "Os sons do cursor e dos botões."
+  },
+  {
+   "text": "The deck is a high room of",
+   "tr": "O convés é uma sala alta de luz"
+  },
+  {
+   "text": "The deck is cold. Colder than",
+   "tr": "O convés está frio. Mais frio que"
+  },
+  {
+   "text": "The detachment came in through",
+   "tr": "O destacamento entrou pela boca"
   },
   {
    "text": "The detachment holds no base yet. Clear contract 5, THE RUBBLE, and the outpost moves in.",
@@ -4607,12 +6975,24 @@
    "tr": "A conexão discada falhou."
   },
   {
+   "text": "The door is up there at the",
+   "tr": "A porta fica lá em cima, no"
+  },
+  {
    "text": "The ending of the outpost's first chapter. A reads it.",
    "tr": "O fim do primeiro capítulo do posto avançado. A lê."
   },
   {
+   "text": "The engine hall is a cave of",
+   "tr": "O salão dos motores é uma caverna"
+  },
+  {
    "text": "The face buttons move, the stick looks, the D-pad acts. One stick is enough. The default.",
    "tr": "Os botões frontais movem, o analógico olha, o direcional age. Um analógico basta. O padrão."
+  },
+  {
+   "text": "The field is grass. Grass, on",
+   "tr": "O campo é grama. Grama, num Halo"
   },
   {
    "text": "The first contract is not on",
@@ -4620,11 +7000,31 @@
   },
   {
    "text": "The first sites are held and",
-   "tr": "Os primeiros sítios estão"
+   "tr": "Os primeiros locais estão"
+  },
+  {
+   "text": "The first wave you run. By the",
+   "tr": "Na primeira onda você corre. Na"
   },
   {
    "text": "The flag goes home by itself, not by touch.",
    "tr": "A bandeira volta sozinha para a base, não ao ser tocada."
+  },
+  {
+   "text": "The floor is ours. My lamps are",
+   "tr": "O andar é nosso. Minhas lâmpadas"
+  },
+  {
+   "text": "The fog comes and goes like",
+   "tr": "A névoa vai e vem como"
+  },
+  {
+   "text": "The fog sits on the water",
+   "tr": "A névoa repousa sobre a água"
+  },
+  {
+   "text": "The fort is a doorway of grey",
+   "tr": "O forte é uma porta de pedra"
   },
   {
    "text": "The game could not be saved.",
@@ -4633,6 +7033,30 @@
   {
    "text": "The game list could not be read. Try REFRESH.",
    "tr": "Não foi possível ler a lista de partidas. Tente ATUALIZAR."
+  },
+  {
+   "text": "The grey room is the quietest",
+   "tr": "A sala cinza é o lugar mais"
+  },
+  {
+   "text": "The hall has no power. The",
+   "tr": "O salão está sem energia."
+  },
+  {
+   "text": "The halls are tall and the",
+   "tr": "Os salões são altos e a"
+  },
+  {
+   "text": "The halls go up and up. The",
+   "tr": "Os salões sobem e sobem. As"
+  },
+  {
+   "text": "The hangar is a cathedral of",
+   "tr": "O hangar é uma catedral roxa"
+  },
+  {
+   "text": "The hangar is open to the",
+   "tr": "O hangar está aberto às"
   },
   {
    "text": "The heroes in cutscenes. MEDIUM and up: Cortana glows.",
@@ -4655,6 +7079,14 @@
    "tr": "O anfitrião parou de responder."
   },
   {
+   "text": "The instructors of Palmer's",
+   "tr": "Os instrutores da turma de Palmer"
+  },
+  {
+   "text": "The island goes down a long",
+   "tr": "A ilha desce muito fundo."
+  },
+  {
    "text": "The last connection is still closing. Try again.",
    "tr": "A última conexão ainda está fechando. Tente de novo."
   },
@@ -4663,8 +7095,28 @@
    "tr": "As saliências, a praia, o"
   },
   {
+   "text": "The lifeboat's beacon still",
+   "tr": "O farol do bote ainda tinha um"
+  },
+  {
+   "text": "The light had come round to",
+   "tr": "A luz tinha chegado ao lugar onde"
+  },
+  {
+   "text": "The light went out. The",
+   "tr": "A luz apagou. As sentinelas"
+  },
+  {
    "text": "The map's own starting weapons, or the same everywhere.",
    "tr": "As armas iniciais do próprio mapa, ou as mesmas em todos os mapas."
+  },
+  {
+   "text": "The marks in the sand stayed.",
+   "tr": "ficaram."
+  },
+  {
+   "text": "The marsh. Uh. A swamp.",
+   "tr": "O brejo. Uh. Um pântano."
   },
   {
    "text": "The middle road. Detail steps down if frames drop, so the frame rate holds.",
@@ -4695,6 +7147,18 @@
    "tr": "A rede não deu endereço. Confira o roteador."
   },
   {
+   "text": "The new one, Hasp, kept asking",
+   "tr": "O novato, Hasp, vivia perguntando"
+  },
+  {
+   "text": "The next boat we find, I take",
+   "tr": "No próximo bote que acharmos,"
+  },
+  {
+   "text": "The next site is not a room.",
+   "tr": "próximo local não é uma sala."
+  },
+  {
    "text": "The number did not answer.",
    "tr": "O número não atendeu."
   },
@@ -4708,11 +7172,15 @@
   },
   {
    "text": "The packet from the program",
-   "tr": "O pacote do escritório do"
+   "tr": "O pacote da ONI trazia os"
   },
   {
    "text": "The people behind Halo.",
    "tr": "As pessoas por trás do Halo."
+  },
+  {
+   "text": "The pod cradles are empty,",
+   "tr": "Os berços das cápsulas estão"
   },
   {
    "text": "The port is in use.",
@@ -4723,12 +7191,40 @@
    "tr": "A porta deve ficar entre 1 e 65535."
   },
   {
+   "text": "The range AI says the place is",
+   "tr": "A IA do estande diz que o lugar"
+  },
+  {
+   "text": "The remnant came down in the",
+   "tr": "Os remanescentes desceram no"
+  },
+  {
+   "text": "The remnant came down the rocks",
+   "tr": "Os remanescentes desceram as"
+  },
+  {
    "text": "The remnant has fewer ships to",
-   "tr": "O remanescente tem menos naves"
+   "tr": "Os remanescentes têm menos naves"
+  },
+  {
+   "text": "The remnant wanted the ship's",
+   "tr": "Os remanescentes queriam o"
   },
   {
    "text": "The rest is the long watch.",
    "tr": "O resto é a longa vigília."
+  },
+  {
+   "text": "The ring's sea is wrong. No",
+   "tr": "O mar do Halo está errado. Nenhum"
+  },
+  {
+   "text": "The road through the wreck is",
+   "tr": "A estrada pelo destroço é"
+  },
+  {
+   "text": "The room is a ring of ramps",
+   "tr": "A sala é um anel de rampas em"
   },
   {
    "text": "The room plays this next.",
@@ -4747,8 +7243,20 @@
    "tr": "As regras deste tipo de jogo."
   },
   {
+   "text": "The salvagers had a dropship",
+   "tr": "Os recuperadores tinham uma nave"
+  },
+  {
    "text": "The saved setup is damaged. Set it up again.",
    "tr": "A configuração salva está danificada. Configure de novo."
+  },
+  {
+   "text": "The scavengers had pulled the",
+   "tr": "Os recuperadores tinham desmontado"
+  },
+  {
+   "text": "The sergeant asked if I wanted",
+   "tr": "A sargento perguntou se eu queria"
   },
   {
    "text": "The sergeant chalked the last",
@@ -4771,12 +7279,28 @@
    "tr": "O servidor não respondeu. Tente mais tarde."
   },
   {
+   "text": "The ship was huge and quiet.",
+   "tr": "A nave era enorme e quieta."
+  },
+  {
    "text": "The shooting range is closed. Buy it first (SHOOTING RANGE).",
    "tr": "O estande de tiro está fechado. Compre primeiro (ESTANDE DE TIRO)."
   },
   {
    "text": "The sites are quiet. Not safe.",
-   "tr": "Os sítios estão quietos."
+   "tr": "Os locais estão quietos. Não"
+  },
+  {
+   "text": "The snow in the bowl was so",
+   "tr": "A neve na bacia era tão clara"
+  },
+  {
+   "text": "The snow is black now. I grin.",
+   "tr": "A neve agora está preta. Eu"
+  },
+  {
+   "text": "The snow is the realest thing",
+   "tr": "A neve é a coisa mais real que"
   },
   {
    "text": "The stick moves, the D-pad looks, the face buttons act. One stick is enough.",
@@ -4788,11 +7312,19 @@
   },
   {
    "text": "The survey crews went back to",
-   "tr": "As equipes voltaram aos sítios"
+   "tr": "As equipes voltaram a cada local"
   },
   {
    "text": "The survey goes deeper into the",
    "tr": "O levantamento avança mais fundo"
+  },
+  {
+   "text": "The top floor is a ring of",
+   "tr": "O último andar é um anel de"
+  },
+  {
+   "text": "The trees stand in it up to",
+   "tr": "As árvores ficam na água até"
   },
   {
    "text": "The view adapts to bright and dark.",
@@ -4807,20 +7339,88 @@
    "tr": "A espera depois de morrer."
   },
   {
+   "text": "The water runs in stone",
+   "tr": "A água corre em canais de pedra"
+  },
+  {
    "text": "The whole level starts over.",
    "tr": "A fase inteira recomeça."
+  },
+  {
+   "text": "Then a detachment came into",
+   "tr": "Depois um destacamento chegou ao"
+  },
+  {
+   "text": "Then everything came at once.",
+   "tr": "Então tudo veio de uma vez."
+  },
+  {
+   "text": "Then he did. He tapped the",
+   "tr": "Depois entrou. Tocou no"
+  },
+  {
+   "text": "Then he wrote under it, small:",
+   "tr": "Depois escreveu embaixo, miúdo:"
+  },
+  {
+   "text": "Then {TAG} hauled me up by",
+   "tr": "Depois {TAG} me puxou pela"
+  },
+  {
+   "text": "There is a bridge of ice over",
+   "tr": "Há uma ponte de gelo sobre"
+  },
+  {
+   "text": "There is a child's shoe in",
+   "tr": "voltou para arrumar. Há um"
+  },
+  {
+   "text": "There is a light in the hall.",
+   "tr": "Há uma luz no salão."
+  },
+  {
+   "text": "There is a quiet after the",
+   "tr": "Depois da décima onda vem um"
+  },
+  {
+   "text": "There was a wheel on the hill",
+   "tr": "Havia uma roda no morro que"
+  },
+  {
+   "text": "There were floating machines in",
+   "tr": "Havia máquinas flutuantes nas"
   },
   {
    "text": "They became the ones who held",
    "tr": "Viraram os que seguraram a"
   },
   {
+   "text": "They both got the barrel.",
+   "tr": "Os dois levaram fogo do cano."
+  },
+  {
+   "text": "They came down the ramps and",
+   "tr": "Desceram as rampas,"
+  },
+  {
    "text": "They did not become legends.",
    "tr": "Eles não viraram lendas."
   },
   {
+   "text": "They did not shake after.",
+   "tr": "Depois, não tremeram."
+  },
+  {
+   "text": "They held the dunes. I held",
+   "tr": "Eles seguraram as dunas. Eu"
+  },
+  {
    "text": "They land where they like.",
    "tr": "Pousam onde querem."
+  },
+  {
+   "text": "They told me to write one. So.",
+   "tr": "Me mandaram escrever um. Então."
   },
   {
    "text": "They walked them with lamps and",
@@ -4871,16 +7471,36 @@
    "tr": "Este modo requer um adaptador de banda larga."
   },
   {
+   "text": "This time I took the right",
+   "tr": "Desta vez fiquei com o forte da"
+  },
+  {
    "text": "Three are picked. Turn one off first.",
    "tr": "Já há três escolhidos. Desligue um primeiro."
+  },
+  {
+   "text": "Three days in a tree. That is",
+   "tr": "Três dias numa árvore. E não"
   },
   {
    "text": "Time Paradox",
    "tr": "Paradoxo Temporal"
   },
   {
+   "text": "Tomasz Idowu, turret. My team",
+   "tr": "Tomasz Idowu, torreta. Minha"
+  },
+  {
+   "text": "Tomorrow the hull is real.",
+   "tr": "real."
+  },
+  {
    "text": "Too many players for a modem.",
    "tr": "Jogadores demais para um modem."
+  },
+  {
+   "text": "Torque. Driver. I came in on",
+   "tr": "Torque. Motorista. Cheguei no"
   },
   {
    "text": "Touch every flag in order. The most laps wins.",
@@ -4943,6 +7563,14 @@
    "tr": "CIMA / BAIXO trocam a letra, ESQUERDA / DIREITA avançam, A ou B ao terminar. Um espaço encurta."
   },
   {
+   "text": "UP AGAIN. WE GO THERE NEXT.",
+   "tr": "NOVO. VAMOS PARA LÁ EM SEGUIDA."
+  },
+  {
+   "text": "UP FROM BELOW. A REMNANT CAME",
+   "tr": "SUBIU DE BAIXO. REMANESCENTES"
+  },
+  {
    "text": "UP/DOWN",
    "tr": "CIMA/BAIXO"
   },
@@ -4951,8 +7579,16 @@
    "tr": "USAR 320X240"
   },
   {
+   "text": "USED FOR TRAINING SINCE. THE",
+   "tr": "USADA PARA TREINO DESDE ENTÃO. O"
+  },
+  {
    "text": "Unlock every other campaign achievement.",
    "tr": "Desbloquear todas as outras conquistas da campanha."
+  },
+  {
+   "text": "Up here the wind is real.",
+   "tr": "Aqui em cima o vento é de verdade."
   },
   {
    "text": "Up to 60 frames a second. Camera and aim feel lighter.",
@@ -5051,12 +7687,48 @@
    "tr": "REFLEXO: PAREDE + VIDRO"
   },
   {
+   "text": "WAR GAMES 1 / COVENANT",
+   "tr": "JOGOS DE GUERRA 1 / COVENANT"
+  },
+  {
+   "text": "WAR GAMES 2 / COVENANT",
+   "tr": "JOGOS DE GUERRA 2 / COVENANT"
+  },
+  {
+   "text": "WAR GAMES 3 / FLOOD",
+   "tr": "JOGOS DE GUERRA 3 / FLOOD"
+  },
+  {
+   "text": "WAR GAMES 4 / QUARANTINE",
+   "tr": "JOGOS DE GUERRA 4 / QUARANTINE"
+  },
+  {
+   "text": "WAR. SINCE THEN IT HAS RELIT.",
+   "tr": "NA GUERRA E SE REACENDEU. O"
+  },
+  {
+   "text": "WARM INSIDE. NOBODY WENT IN",
+   "tr": "QUENTES POR DENTRO. NINGUÉM"
+  },
+  {
    "text": "WARNING! This difficulty loses your saved progress on this level.",
    "tr": "AVISO! Esta dificuldade descarta seu progresso salvo nesta fase."
   },
   {
+   "text": "WAS KEPT HERE. IT WAS TAKEN IN",
+   "tr": "CHAVE DO HALO FICAVA AQUI. FOI"
+  },
+  {
    "text": "WATER RIPPLES",
    "tr": "ONDAS NA ÁGUA"
+  },
+  {
+   "text": "WE TOOK NOTHING FROM IT. NOT A BOLT.",
+   "tr": "NÃO LEVAMOS NADA. NEM UM PARAFUSO."
+  },
+  {
+   "text": "WE WELDED DID NOT HOLD.",
+   "tr": "INTERNAS QUE SOLDAMOS CEDERAM."
   },
   {
    "text": "WEAPON SET",
@@ -5067,12 +7739,28 @@
    "tr": "TREMOR DA ARMA"
   },
   {
+   "text": "WELDED SHUT. ON THE OTHER SIDE",
+   "tr": "SOLDADAS. DO OUTRO LADO ALGUMA"
+  },
+  {
    "text": "WHAT CHANGED",
    "tr": "O QUE MUDOU"
   },
   {
    "text": "WHAT HELD",
    "tr": "O QUE RESISTIU"
+  },
+  {
+   "text": "WHERE SHE IS.",
+   "tr": "E FICA ONDE ESTÁ."
+  },
+  {
+   "text": "WHERE THE RING KEPT ITS THINGS.",
+   "tr": "GUARDAVA SUAS COISAS."
+  },
+  {
+   "text": "WHERE. NOBODY WENT TO LOOK.",
+   "tr": "ONDE. NINGUÉM FOI VER."
   },
   {
    "text": "WHICH CONTROLS DO YOU HAVE?",
@@ -5091,8 +7779,24 @@
    "tr": "WHITEOUT"
   },
   {
+   "text": "WHITEOUT / QUARANTINE",
+   "tr": "WHITEOUT / QUARANTINE"
+  },
+  {
+   "text": "WHOEVER HOLDS IT HOLDS THE ISLAND.",
+   "tr": "QUEM O SEGURA, SEGURA A ILHA."
+  },
+  {
+   "text": "WHY.",
+   "tr": "NÃO CONSEGUE DIZER POR QUÊ."
+  },
+  {
    "text": "WITH BALL",
    "tr": "COM A BOLA"
+  },
+  {
+   "text": "WITH RESPECT. IT WAS.",
+   "tr": "COM RESPEITO. FOI."
   },
   {
    "text": "WITHOUT BALL",
@@ -5101,6 +7805,10 @@
   {
    "text": "WORLD SERIES",
    "tr": "WORLD SERIES"
+  },
+  {
+   "text": "WRECK A WAR GRAVE. IT IS TO",
+   "tr": "DESTROÇO SEPULTURA DE GUERRA."
   },
   {
    "text": "Waiting for all players to be ready.",
@@ -5131,12 +7839,60 @@
    "tr": "Onda %u%s, contra %s%s%s, %s, %s%s. Tempo %u:%02u. %u abates. Arma favorita: %s."
   },
   {
+   "text": "Wave four, Elites behind the",
+   "tr": "Onda quatro, Elites atrás dos"
+  },
+  {
+   "text": "Wave one: remnant, a crew with",
+   "tr": "Onda um: remanescentes, uma equipe"
+  },
+  {
+   "text": "Wave six, Elites on the wall.",
+   "tr": "Onda seis, Elites na muralha."
+  },
+  {
+   "text": "Wave ten was all of it. The",
+   "tr": "A onda dez foi tudo. O"
+  },
+  {
+   "text": "Wave ten, everything. {TAG}",
+   "tr": "Onda dez, tudo. {TAG}"
+  },
+  {
+   "text": "Wave ten. Sentinels, Flood and",
+   "tr": "Onda dez. Sentinelas, Flood e"
+  },
+  {
+   "text": "Wave three. They came out of",
+   "tr": "Terceira onda. Saíram dos"
+  },
+  {
    "text": "Waves of Flood or Covenant in an arena. Alone or with up to 3 bots.",
    "tr": "Ondas do Flood ou do Covenant numa arena. Sozinho ou com até 3 bots."
   },
   {
+   "text": "We cut it while the line held.",
+   "tr": "Cortamos enquanto a linha"
+  },
+  {
+   "text": "We did better.",
+   "tr": "rodou. Nós nos saímos melhor."
+  },
+  {
+   "text": "We did not talk. It was not",
+   "tr": "Não falamos. Não era o tipo"
+  },
+  {
+   "text": "We stood on the pad and",
+   "tr": "Ficamos na plataforma e"
+  },
+  {
    "text": "Weapons, vehicles and grenades on the map.",
    "tr": "Armas, veículos e granadas no mapa."
+  },
+  {
+   "text": "Wendell Pruitt, private. I",
+   "tr": "Wendell Pruitt, soldado raso. Eu"
   },
   {
    "text": "What each VMU shows in a level.",
@@ -5165,6 +7921,22 @@
   {
    "text": "What you have earned.",
    "tr": "O que você conquistou."
+  },
+  {
+   "text": "When it was over the sky was",
+   "tr": "Quando acabou, o céu estava"
+  },
+  {
+   "text": "When the detachment came down",
+   "tr": "Quando o destacamento desceu,"
+  },
+  {
+   "text": "When the light went out the",
+   "tr": "Quando a luz se apagou, a"
+  },
+  {
+   "text": "When the lights went, {TAG}",
+   "tr": "Quando as luzes apagaram, {TAG}"
   },
   {
    "text": "Which Master Chief you play. Next level.",
@@ -5223,6 +7995,10 @@
    "tr": "Painéis de madeira, uma nuvem de fumaça, um tubo mais velho que o sofá."
   },
   {
+   "text": "Write, they said.",
+   "tr": "Mandaram escrever."
+  },
+  {
    "text": "XTREME NOT APPLIED",
    "tr": "XTREME NÃO APLICADO"
   },
@@ -5259,6 +8035,10 @@
    "tr": "Você contra bots neste console. Sem rede."
   },
   {
+   "text": "You can tell a hull that was",
+   "tr": "Dá para ver um casco que foi"
+  },
+  {
    "text": "You earned a new armour. Bonuses: ",
    "tr": "Você ganhou uma nova armadura. Bônus: "
   },
@@ -5273,6 +8053,10 @@
   {
    "text": "You keep %d friends already. Pick the one to send home to make room for %.4s. Nothing changes until you say so.",
    "tr": "Você já tem %d amigos. Escolha quem mandar para casa e abra vaga para %.4s. Nada muda até você confirmar."
+  },
+  {
+   "text": "You step into a grey room, and",
+   "tr": "convés. Você entra numa sala"
   },
   {
    "text": "Your Spartan: callsign, colour, background, likes.",
@@ -5355,36 +8139,428 @@
    "tr": "ZANZIBAR"
   },
   {
+   "text": "a broken ring, going silver",
+   "tr": "partido, ficando prateada quando"
+  },
+  {
+   "text": "a day. I ate it slowly, by",
+   "tr": "um dia. Comi devagar, perto"
+  },
+  {
+   "text": "a drop, and a wind that goes",
+   "tr": "um precipício, e um vento que"
+  },
+  {
+   "text": "a little. So did I.",
+   "tr": "um pouco. Eu também."
+  },
+  {
+   "text": "a man in green came instead.",
+   "tr": "um homem de verde veio no lugar."
+  },
+  {
+   "text": "a mouth. I did not look at",
+   "tr": "boca. Não olhei para elas."
+  },
+  {
+   "text": "a plate out to the haze. Over",
+   "tr": "como um prato até a névoa. Acima"
+  },
+  {
+   "text": "a ruler. The remnant came",
+   "tr": "com régua. Os remanescentes"
+  },
+  {
+   "text": "a small dark mark, holding the",
+   "tr": "uma marca escura, segurando o"
+  },
+  {
+   "text": "a step on that deck I did not",
+   "tr": "naquele convés sem que eu"
+  },
+  {
    "text": "a war ends in paperwork.",
    "tr": "Assim acaba a guerra: em papelada."
+  },
+  {
+   "text": "a while, it is the swamp.",
+   "tr": "um tempo, é o pântano."
+  },
+  {
+   "text": "about himself. Especially.",
+   "tr": "sobre si mesmo. Sobretudo."
+  },
+  {
+   "text": "after and fixed one spelling.",
+   "tr": "depois e corrigiu uma palavra."
+  },
+  {
+   "text": "after the second floor. Paper",
+   "tr": "depois do segundo andar. Paper"
+  },
+  {
+   "text": "again, faster, for better",
+   "tr": "corri de novo, mais rápido, por"
+  },
+  {
+   "text": "again. Reef asked the AI to",
+   "tr": "ficar cinza. A Reef pediu à"
+  },
+  {
+   "text": "again. Then Reef said \"log",
+   "tr": "\"anota\", e fomos embora. Eu"
   },
   {
    "text": "alone. A death ends the run.",
    "tr": "só você. Uma morte encerra a rodada."
   },
   {
+   "text": "always. Writing, because Quill",
+   "tr": "fuzileiro sempre. Escrevo porque a"
+  },
+  {
+   "text": "and I was glad of that.",
+   "tr": "e eu fiquei feliz com isso."
+  },
+  {
+   "text": "and a floor that hums. You",
+   "tr": "e um chão que zumbe. Você"
+  },
+  {
+   "text": "and a joke about snowmen.",
+   "tr": "piada sobre bonecos de neve."
+  },
+  {
+   "text": "and a purple light came out",
+   "tr": "saía da barriga dela com"
+  },
+  {
+   "text": "and it was {TAG}, and a",
+   "tr": "e era {TAG}, e uma"
+  },
+  {
    "text": "and kept it.",
    "tr": "e ficou com ele."
+  },
+  {
+   "text": "and made the lights come on.",
+   "tr": "acendeu as luzes. Alguém disse:"
+  },
+  {
+   "text": "and never came back to make.",
+   "tr": "deixou às pressas e nunca"
+  },
+  {
+   "text": "and pulled me back onto it",
+   "tr": "e me puxou de volta para ele"
+  },
+  {
+   "text": "and sees the welds. This one",
+   "tr": "vê as soldas. Neste não achei"
+  },
+  {
+   "text": "and shared what they saw.",
+   "tr": "daqui, e contaram o que viram."
+  },
+  {
+   "text": "and stopped.",
+   "tr": "compasso, e parou."
+  },
+  {
+   "text": "and the bend of what is left.",
+   "tr": "e a curva do que sobrou."
+  },
+  {
+   "text": "and the bridges hang over it",
+   "tr": "e as pontes pairam sobre ele"
+  },
+  {
+   "text": "and the sea was still and I",
+   "tr": "estava parado e sobrou tempo entre"
+  },
+  {
+   "text": "and the sentinels came for the",
+   "tr": "remanescentes, e as sentinelas"
+  },
+  {
+   "text": "and the sky is the right way",
+   "tr": "e o céu fica do lado certo,"
+  },
+  {
+   "text": "and the stars came through",
+   "tr": "ali. As estrelas brilhavam"
   },
   {
    "text": "and the veterans will tell you",
    "tr": "diferença, e os veteranos"
   },
   {
+   "text": "and then the next wave.",
+   "tr": "e depois a onda seguinte."
+  },
+  {
+   "text": "and took nothing. I stood where",
+   "tr": "tudo, sem levar nada. Fiquei onde"
+  },
+  {
+   "text": "and we were counted instead.",
+   "tr": "o poço, e fomos contados no lugar."
+  },
+  {
+   "text": "and wrote something about them.",
+   "tr": "e escreveu algo sobre elas."
+  },
+  {
+   "text": "and {TAG} was sitting on a",
+   "tr": "{TAG} estava numa pedra,"
+  },
+  {
+   "text": "any other quiet. The barrel",
+   "tr": "nenhum. O cano estala ao"
+  },
+  {
+   "text": "anything. Kiln took his helmet",
+   "tr": "nada. Kiln tirou o capacete"
+  },
+  {
+   "text": "are leaving. I did not. Then",
+   "tr": "que está deixando. Eu não. Depois"
+  },
+  {
+   "text": "are not.",
+   "tr": "não estão."
+  },
+  {
+   "text": "are still in the bag. I asked",
+   "tr": "estão na bolsa. Pedi para ficar,"
+  },
+  {
+   "text": "as leaves. Tallow put her",
+   "tr": "macias, como folhas. A Tallow"
+  },
+  {
+   "text": "as she passed, the way you",
+   "tr": "ao passar, como quem"
+  },
+  {
+   "text": "ask for that. I needed it.",
+   "tr": "pedi isso. Eu precisava."
+  },
+  {
+   "text": "asked Reef if I could stay.",
+   "tr": "sorte. Perguntei à Reef se podia"
+  },
+  {
+   "text": "at a bad angle and still kept",
+   "tr": "ângulo ruim e ainda manteve os"
+  },
+  {
+   "text": "at it once between waves.",
+   "tr": "para ela uma vez entre as ondas."
+  },
+  {
+   "text": "at it. We are not allowed.",
+   "tr": "atirou nela. Não temos permissão."
+  },
+  {
+   "text": "at last. Not to break the",
+   "tr": "suas cargas. Não para quebrar o"
+  },
+  {
+   "text": "at the black snow a long time,",
+   "tr": "olhou para a neve preta por"
+  },
+  {
+   "text": "at the rim after and looked",
+   "tr": "Ela ficou na borda depois e"
+  },
+  {
+   "text": "back and forth. Somebody",
+   "tr": "de um lado a outro. Alguém"
+  },
+  {
+   "text": "back at. I can do that.",
+   "tr": "gritar de volta. Eu consigo."
+  },
+  {
+   "text": "be said out loud. Then we stood",
+   "tr": "preciso dizer em voz alta. Depois"
+  },
+  {
+   "text": "beacon. It answered on wave",
+   "tr": "farol. Ele respondeu na onda"
+  },
+  {
+   "text": "bed somebody left in a hurry",
+   "tr": "Cada berço é uma cama que alguém"
+  },
+  {
+   "text": "before I did. I said so.",
+   "tr": "mim. Eu falei."
+  },
+  {
+   "text": "before I finished asking.",
+   "tr": "antes que eu terminasse de pedir."
+  },
+  {
+   "text": "before the first wave.",
+   "tr": "tempo antes da primeira onda."
+  },
+  {
+   "text": "behind it, and the light comes",
+   "tr": "sem motor por trás, e a luz desce"
+  },
+  {
+   "text": "behind, just a shape, holding.",
+   "tr": "atrás, só uma silhueta, firme."
+  },
+  {
+   "text": "behind.",
+   "tr": "para trás."
+  },
+  {
+   "text": "below. The dark between the",
+   "tr": "baixo. A escuridão entre as"
+  },
+  {
+   "text": "bench without being told",
+   "tr": "rachado sem que ninguém dissesse"
+  },
+  {
+   "text": "bending behind it. I looked",
+   "tr": "curvando-se atrás dela. Olhei"
+  },
+  {
+   "text": "bends the wrong way. I hate it.",
+   "tr": "do jeito errado. Eu odeio."
+  },
+  {
+   "text": "beside it on the range, and",
+   "tr": "ficamos ao lado dele no estande, e"
+  },
+  {
+   "text": "beside the mount, said nothing,",
+   "tr": "da torreta, sem dizer nada,"
+  },
+  {
    "text": "beside you on the range and",
    "tr": "no estande. Faz o trabalho"
+  },
+  {
+   "text": "big ones used to be the",
+   "tr": "grandes eram os"
+  },
+  {
+   "text": "black metal. Where the",
+   "tr": "de metal negro. Onde ficavam os"
+  },
+  {
+   "text": "book. He underlined it.",
+   "tr": "de Paper. Ele sublinhou."
+  },
+  {
+   "text": "boots went out from under me",
+   "tr": "minhas botas saíram debaixo de mim"
+  },
+  {
+   "text": "breath.",
+   "tr": "presa."
+  },
+  {
+   "text": "breathing. The door in the",
+   "tr": "uma respiração. A porta na"
+  },
+  {
+   "text": "bridge, and we did not move.",
+   "tr": "ponte, e nós não nos mexemos."
   },
   {
    "text": "briefing.",
    "tr": "briefing."
   },
   {
+   "text": "bright I could not look at it",
+   "tr": "que eu não conseguia olhar direto"
+  },
+  {
    "text": "broke her too. Her bow was",
    "tr": "Partiram a nave também. Sua"
   },
   {
+   "text": "broke it in half and gave me",
+   "tr": "partiu ao meio e me deu"
+  },
+  {
+   "text": "building. The salvagers came",
+   "tr": "prédio. Os recuperadores vieram"
+  },
+  {
+   "text": "built us a garden today, high",
+   "tr": "nos fez um jardim hoje, no alto"
+  },
+  {
+   "text": "bump. It was a bump. A big one.",
+   "tr": "solavanco. E foi. Dos grandes."
+  },
+  {
+   "text": "called every one. EVERY ONE.",
+   "tr": "anunciei cada um. CADA UM."
+  },
+  {
+   "text": "called me a rumour. I liked",
+   "tr": "me chamou de boato. Gostei"
+  },
+  {
+   "text": "came back after the welding to",
+   "tr": "equipe voltou após a solda para"
+  },
+  {
+   "text": "came down along them like",
+   "tr": "descida veio por eles como"
+  },
+  {
+   "text": "came down with the second",
+   "tr": "desci com a segunda onda nossa,"
+  },
+  {
+   "text": "came too, and the doors gave.",
+   "tr": "vieram também. As portas cederam."
+  },
+  {
+   "text": "came up the path and I ran it",
+   "tr": "remanescentes subiram o caminho e"
+  },
+  {
+   "text": "came, and he stopped asking.",
+   "tr": "veio, e ele parou de perguntar."
+  },
+  {
+   "text": "canyon's machines. The canyon",
+   "tr": "máquinas do cânion. O cânion"
+  },
+  {
+   "text": "care who came in.",
+   "tr": "com quem entrou."
+  },
+  {
+   "text": "cells in the wall. Tallow put",
+   "tr": "células na parede. Tallow pôs uma"
+  },
+  {
+   "text": "chalked white, with the sky",
+   "tr": "marcada a giz branco, com o céu"
+  },
+  {
    "text": "chalked white. The remnant",
    "tr": "mantidos e marcados a giz"
+  },
+  {
+   "text": "channels with no engine",
+   "tr": "A água corre em canais de pedra"
+  },
+  {
+   "text": "charm, and went to clean a",
+   "tr": "amuleto, e foi limpar uma"
   },
   {
    "text": "chat wheel: %s",
@@ -5395,12 +8571,100 @@
    "tr": "chat: T ou ENTER"
   },
   {
+   "text": "check the doors. The remnant",
+   "tr": "checar as portas. Os remanescentes"
+  },
+  {
+   "text": "clean it. Then she put her",
+   "tr": "tem de limpá-la. Depois pôs a"
+  },
+  {
+   "text": "collar and I laughed out loud",
+   "tr": "e eu ri alto no canal."
+  },
+  {
+   "text": "colour of water seen from",
+   "tr": "cor de água vista de"
+  },
+  {
+   "text": "come loose. It felt owed.",
+   "tr": "soltado. Parecia uma dívida."
+  },
+  {
+   "text": "comes down from the burnt roof",
+   "tr": "teto queimado numa linha só e"
+  },
+  {
+   "text": "comes from no sun I can point",
+   "tr": "sol nenhum que eu possa apontar"
+  },
+  {
+   "text": "cook. I need a kitchen with a",
+   "tr": "de um cozinheiro. Preciso de uma"
+  },
+  {
+   "text": "core. I threw grenades where",
+   "tr": "núcleo. Eu jogava granadas onde"
+  },
+  {
+   "text": "count its machine, whole. It",
+   "tr": "a máquina, inteira. Ela fica"
+  },
+  {
+   "text": "counted with me. We agreed.",
+   "tr": "comigo. Concordamos."
+  },
+  {
+   "text": "crack. The bench did. Again.",
+   "tr": "O banco, sim. De novo."
+  },
+  {
+   "text": "cradle nine. I wrote that",
+   "tr": "sapatinho no berço nove. Eu"
+  },
+  {
+   "text": "cradles. Wave seven, the",
+   "tr": "berços. Onda sete, os pequenos"
+  },
+  {
+   "text": "crew got off this ship. I",
+   "tr": "embora. A tripulação saiu desta"
+  },
+  {
+   "text": "crew to fix their gun and",
+   "tr": "para consertar a arma deles e"
+  },
+  {
+   "text": "cutters. They were taking hull",
+   "tr": "com cortadores. Levavam placas do"
+  },
+  {
+   "text": "dead room that wants one.",
+   "tr": "tem uma sala morta que pede uma."
+  },
+  {
    "text": "debris, where the ring kept its",
    "tr": "nos destroços, onde o Halo"
   },
   {
+   "text": "deck, I took the rail, and I",
+   "tr": "eu peguei o corrimão, e eu"
+  },
+  {
+   "text": "detachment. It went in a breath.",
+   "tr": "destacamento. Sumiu num instante."
+  },
+  {
+   "text": "did not ask why my hands",
+   "tr": "perguntou por que minhas mãos"
+  },
+  {
    "text": "did not say what it thought.",
    "tr": "não disse o que pensava."
+  },
+  {
+   "text": "did not. There were Elites.",
+   "tr": "Havia Elites."
   },
   {
    "text": "do not believe it, and still",
@@ -5411,16 +8675,108 @@
    "tr": "do jeito que os registros"
   },
   {
+   "text": "done. Keep the tug warm.",
+   "tr": "Mantenha o rebocador aquecido."
+  },
+  {
+   "text": "door that shuts.",
+   "tr": "cozinha com porta que feche."
+  },
+  {
+   "text": "doors standing open now like",
+   "tr": "soldadas abertas agora, como uma"
+  },
+  {
+   "text": "down between the leaves in",
+   "tr": "entre as folhas, em manchas."
+  },
+  {
+   "text": "down so it happened.",
+   "tr": "para que acontecesse."
+  },
+  {
+   "text": "down. Paper looked at my hands",
+   "tr": "mochila. Paper olhou minhas mãos"
+  },
+  {
+   "text": "down. Something was kept here",
+   "tr": "lá embaixo. Algo foi guardado"
+  },
+  {
    "text": "dream about. The Flood has",
-   "tr": "para sonhar. O Flood tem"
+   "tr": "com que sonhar. O Flood tem"
+  },
+  {
+   "text": "drive. Nothing, it turns out.",
+   "tr": "dirigir. Nada, como se viu."
+  },
+  {
+   "text": "drive. The Flood wanted us.",
+   "tr": "propulsor. O Flood queria a gente."
+  },
+  {
+   "text": "dropped in with the heavy kit",
+   "tr": "desceu com o kit pesado e uma"
+  },
+  {
+   "text": "dropship sits half in the",
+   "tr": "desembarque está meio na luz,"
+  },
+  {
+   "text": "dust hangs in it, and the",
+   "tr": "suspensa nela, e a nave de"
+  },
+  {
+   "text": "easier.",
+   "tr": "mais fácil."
   },
   {
    "text": "edge of the field. Something",
    "tr": "está à deriva na borda do"
   },
   {
+   "text": "empty and the grass was still",
+   "tr": "vazio, a grama parada, e"
+  },
+  {
+   "text": "end. Nobody says more than",
+   "tr": "fim. Ninguém fala mais"
+  },
+  {
+   "text": "every corner before they came.",
+   "tr": "esquina antes de eles chegarem."
+  },
+  {
+   "text": "every few seconds. I did not",
+   "tr": "a cada poucos segundos. Não"
+  },
+  {
+   "text": "every one. They went. The",
+   "tr": "vazios, todos. Eles foram"
+  },
+  {
    "text": "every site you held. The bow.",
    "tr": "que você manteve. A proa."
+  },
+  {
+   "text": "everything down, so here it",
+   "tr": "tudo, então aqui está,"
+  },
+  {
+   "text": "failed. The plan did not fail.",
+   "tr": "plano falhasse. O plano não"
+  },
+  {
+   "text": "falling behind. I did not fall",
+   "tr": "ficar para trás. Eu não fiquei"
+  },
+  {
+   "text": "fed it the lifeboat's cell and",
+   "tr": "na célula do bote e ele acordou"
+  },
+  {
+   "text": "felt. I wrote the waves. It is",
+   "tr": "senti. Escrevi as ondas. É"
   },
   {
    "text": "fewer",
@@ -5428,39 +8784,399 @@
   },
   {
    "text": "fewer doors. Some of the ring's",
-   "tr": "menos portas. Alguns guardas"
+   "tr": "menos portas. Algumas sentinelas"
+  },
+  {
+   "text": "fight knows it. By the tenth",
+   "tr": "Na décima, você é"
+  },
+  {
+   "text": "fighter went out there is",
+   "tr": "caça saiu, agora há"
+  },
+  {
+   "text": "fighting, so it would be true",
+   "tr": "antes da luta, para que fosse"
+  },
+  {
+   "text": "fills with purple light from",
+   "tr": "enche de luz roxa do nada, e"
+  },
+  {
+   "text": "first time on the ring. The",
+   "tr": "primeira vez no Halo. O chão"
+  },
+  {
+   "text": "first wave, edge to edge, to",
+   "tr": "primeira onda, de borda a borda,"
+  },
+  {
+   "text": "first wave. Nobody told me",
+   "tr": "primeira onda. Ninguém me mandou"
+  },
+  {
+   "text": "first.",
+   "tr": "verdade antes de tudo."
+  },
+  {
+   "text": "flicker. It stands in the",
+   "tr": "tremula. Fica no meio"
+  },
+  {
+   "text": "floating guards shooting all",
+   "tr": "sentinelas flutuantes atirando em"
+  },
+  {
+   "text": "floor by the hole, and the",
+   "tr": "e o buraco fica mais escuro"
+  },
+  {
+   "text": "fog. The small ones pop. The",
+   "tr": "névoa. Os pequenos estouram. Os"
+  },
+  {
+   "text": "for me.",
+   "tr": "Mais ou menos me serve."
+  },
+  {
+   "text": "fort and the long rifle, and",
+   "tr": "direita e o fuzil longo, e"
+  },
+  {
+   "text": "fort and waited to die, and",
+   "tr": "esquerda esperando morrer, e"
+  },
+  {
+   "text": "fought like men who had come a",
+   "tr": "Lutaram como homens que vieram"
+  },
+  {
+   "text": "four of us stand in nothing,",
+   "tr": "quatro ficamos em lugar nenhum,"
+  },
+  {
+   "text": "from here once, at the very",
+   "tr": "daqui uma vez, bem no"
+  },
+  {
+   "text": "front, two Elites behind.",
+   "tr": "na frente, dois Elites atrás."
+  },
+  {
+   "text": "galley apart for wire. They",
+   "tr": "a cozinha em busca de fios."
+  },
+  {
+   "text": "go on, there are only stars.",
+   "tr": "continuar, só há estrelas."
+  },
+  {
+   "text": "going up and away, very far,",
+   "tr": "subindo e se afastando, muito"
+  },
+  {
+   "text": "good at lying.",
+   "tr": "O gelo é muito bom em mentir."
+  },
+  {
+   "text": "got off.",
+   "tr": "saí."
+  },
+  {
+   "text": "grave keeps its own lights.",
+   "tr": "túmulo guarda as próprias luzes."
+  },
+  {
+   "text": "grey breath and hung there,",
+   "tr": "lenta baforada cinzenta, e ficou"
+  },
+  {
+   "text": "grey, and for a breath the",
+   "tr": "cinza, e por um instante os"
+  },
+  {
+   "text": "ground is too even. The sky",
+   "tr": "é plano demais. O céu se curva"
+  },
+  {
+   "text": "gun that was already clean.",
+   "tr": "arma que já estava limpa."
+  },
+  {
+   "text": "had a new run waiting: a combat",
+   "tr": "tinha uma nova rodada: um combate"
+  },
+  {
+   "text": "had a trickle in it. Two years",
+   "tr": "fiozinho de sinal. Dois anos de"
+  },
+  {
+   "text": "had moved up the wall by then.",
+   "tr": "pela parede àquela altura."
+  },
+  {
+   "text": "had other plans. We sat on a",
+   "tr": "teve outros planos. Ficamos"
+  },
+  {
+   "text": "had time between shots.",
+   "tr": "os tiros."
+  },
+  {
+   "text": "had written on in a hurry.",
+   "tr": "alguém tinha escrito às pressas."
+  },
+  {
+   "text": "had written to the office in",
+   "tr": "tinha escrito à ONI, em"
+  },
+  {
+   "text": "half cut loose. They wanted",
+   "tr": "de desembarque meio solta. Queriam"
+  },
+  {
+   "text": "hand on my shoulder. Twice.",
+   "tr": "mão no meu ombro. Duas vezes."
+  },
+  {
+   "text": "hand on the dead core. \"Sleep,\"",
+   "tr": "pôs a mão sobre o núcleo morto."
+  },
+  {
+   "text": "has a sea that moves and a",
+   "tr": "um mar que se move e uma"
+  },
+  {
+   "text": "has none I could find. Someone",
+   "tr": "nenhuma. Alguém rico morou aqui"
+  },
+  {
+   "text": "have never been on, from a",
+   "tr": "onde nunca estive, de um registro"
+  },
+  {
+   "text": "have stood in. It has a weight.",
+   "tr": "já estive. Tem peso."
+  },
+  {
+   "text": "he died, a minute. I tapped",
+   "tr": "ele morreu, um minuto. Toquei o"
+  },
+  {
+   "text": "hear yourself three times.",
+   "tr": "ouve a própria voz três vezes."
+  },
+  {
+   "text": "here it looks like nothing.",
+   "tr": "parece que não é nada."
+  },
+  {
+   "text": "his shins and the fog on his",
+   "tr": "das canelas e a névoa nos"
+  },
+  {
+   "text": "hole is darker for it. I",
+   "tr": "por causa dela. Escrevi isso."
+  },
+  {
+   "text": "hole. I did not write how I",
+   "tr": "buraco. Não escrevi como me"
+  },
+  {
+   "text": "hull, where the hull is not.",
+   "tr": "casco não existe. Cai sobre as"
+  },
+  {
+   "text": "hull. This one hit the stone",
+   "tr": "pequeno. Este bateu na pedra num"
+  },
+  {
+   "text": "if anybody wanted to go up and",
+   "tr": "se alguém queria subir e"
+  },
+  {
+   "text": "in it, and nothing else moves.",
+   "tr": "se move."
+  },
+  {
+   "text": "in it, nose down, the way a",
+   "tr": "destroço está nela, de nariz"
+  },
+  {
+   "text": "in it. Mum, I am not joking.",
+   "tr": "brincando."
+  },
+  {
+   "text": "in one line and lands on the",
+   "tr": "cai no chão ao lado do buraco,"
   },
   {
    "text": "in the mess. Then she folded",
    "tr": "no refeitório. Depois dobrou"
   },
   {
+   "text": "in the pack. I gave it to the",
+   "tr": "na mochila. Dei para o"
+  },
+  {
+   "text": "in, because there is no tide.",
+   "tr": "não há maré. As marcas na areia"
+  },
+  {
+   "text": "in. Light comes down through",
+   "tr": "desce pelo buraco numa só"
+  },
+  {
+   "text": "indoors. Water in channels.",
+   "tr": "dentro de casa. Água em canais."
+  },
+  {
+   "text": "inside of a shell. A ship I",
+   "tr": "interior de uma concha. Uma nave"
+  },
+  {
+   "text": "into one rock twice. It was",
+   "tr": "numa pedra duas vezes. Foi uma"
+  },
+  {
+   "text": "into the open where I could",
+   "tr": "para a área aberta, onde eu"
+  },
+  {
+   "text": "into this marsh once. He did",
+   "tr": "entraram neste pântano uma vez."
+  },
+  {
+   "text": "is a hangar.",
+   "tr": "um hangar."
+  },
+  {
    "text": "is aboard.",
    "tr": "campo. Há algo a bordo."
+  },
+  {
+   "text": "is always a next one.",
+   "tr": "que sempre há uma próxima."
+  },
+  {
+   "text": "is how you know a day went.",
+   "tr": "assim que se sabe que um dia"
+  },
+  {
+   "text": "is still. Then: Kiln is Kiln.",
+   "tr": "está parado. Depois: Kiln é Kiln."
+  },
+  {
+   "text": "is, written down.",
+   "tr": "por escrito."
+  },
+  {
+   "text": "it back. It is not done yet.",
+   "tr": "de volta. Ainda não acabou."
+  },
+  {
+   "text": "it flying. They did not get",
+   "tr": "fazê-la voar. Não conseguiram."
+  },
+  {
+   "text": "it flying. {TAG} took the top",
+   "tr": "{TAG} pegou o convés de cima,"
+  },
+  {
+   "text": "it on the drop, loud, so the",
+   "tr": "isso na descida, alto, para que"
   },
   {
    "text": "it very small and put it",
    "tr": "o papel bem pequeno e guardou"
   },
   {
+   "text": "it was poured. The wreck sits",
+   "tr": "tivesse sido derramada. O"
+  },
+  {
+   "text": "it woke up humming. The range",
+   "tr": "zumbindo. A IA do estande é a"
+  },
+  {
+   "text": "it\", and we went. I logged it.",
+   "tr": "anotei."
+  },
+  {
+   "text": "it, and Reef hummed, one bar,",
+   "tr": "através dela, e Reef cantarolou um"
+  },
+  {
    "text": "it. Some of you saluted. The",
-   "tr": "dele. Alguns saudaram."
+   "tr": "dele. Alguns bateram continência."
+  },
+  {
+   "text": "its cells. The platform has a",
+   "tr": "eu levo as células. A plataforma"
   },
   {
    "text": "its last module: a combat",
    "tr": "seu último módulo: um combate"
   },
   {
+   "text": "its seats in. Somebody walked",
+   "tr": "bancos. Alguém saiu dele. Espero"
+  },
+  {
+   "text": "its sleep. I watched it a",
+   "tr": "sono. Eu a observei uma"
+  },
+  {
+   "text": "jump. Lantern said that is the",
+   "tr": "pular. A Lantern disse que a"
+  },
+  {
    "text": "keeping everyone else off.",
-   "tr": "Mantido com todos longe."
+   "tr": "deixando todos os outros de fora."
   },
   {
    "text": "keeps out of it.",
    "tr": "fica fora disso."
   },
   {
+   "text": "kept them off my back for ten",
+   "tr": "os manteve longe de mim"
+  },
+  {
+   "text": "knees and did not look at it.",
+   "tr": "joelhos e não olhou para aquilo."
+  },
+  {
+   "text": "know how.",
+   "tr": "sei como."
+  },
+  {
    "text": "knows the detachment's call",
-   "tr": "branco. O remanescente conhece"
+   "tr": "branco. Os remanescentes conhecem"
+  },
+  {
+   "text": "learn it. Then the remnant",
+   "tr": "para aprendê-la. Depois os"
+  },
+  {
+   "text": "learned.",
+   "tr": "aprendemos."
+  },
+  {
+   "text": "leave. {TAG} carried my pack",
+   "tr": "saiu. {TAG} desceu com a minha"
+  },
+  {
+   "text": "ledge for two days.",
+   "tr": "numa saliência por dois dias."
+  },
+  {
+   "text": "ledge round a hole. Something",
+   "tr": "beirada em torno do buraco. Algo"
+  },
+  {
+   "text": "left it where it was.",
+   "tr": "deixamos onde estava."
   },
   {
    "text": "left. The number was smaller",
@@ -5475,16 +9191,152 @@
    "tr": "menos tempo"
   },
   {
+   "text": "light comes in through the",
+   "tr": "A luz entra pelo casco, onde o"
+  },
+  {
+   "text": "light going up the wall and",
+   "tr": "subindo pela parede, ouvindo se"
+  },
+  {
+   "text": "light that does not go off",
+   "tr": "luz que não apaga"
+  },
+  {
+   "text": "light with its guts out.",
+   "tr": "com as entranhas à mostra."
+  },
+  {
+   "text": "light, when it comes, is the",
+   "tr": "luz, quando chega, é da"
+  },
+  {
+   "text": "lights is the oldest dark I",
+   "tr": "luzes é a mais antiga em que"
+  },
+  {
+   "text": "lights sleep until you walk",
+   "tr": "luzes dormem até você"
+  },
+  {
+   "text": "like a lid. Somewhere in it",
+   "tr": "como uma tampa. Em algum ponto"
+  },
+  {
+   "text": "like a painting before the",
+   "tr": "como uma pintura antes de o"
+  },
+  {
+   "text": "like somebody drew them with",
+   "tr": "como se alguém as tivesse traçado"
+  },
+  {
+   "text": "like somebody who has to",
+   "tr": "muito tempo, como alguém que"
+  },
+  {
+   "text": "like something breathing in",
+   "tr": "como algo respirando no"
+  },
+  {
+   "text": "listened to it not knock",
+   "tr": "batia de novo. Aí Reef disse:"
+  },
+  {
+   "text": "little ones, and the saws never",
+   "tr": "os pequenos, e as serras não"
+  },
+  {
    "text": "lock with her measuring look.",
    "tr": "na eclusa, com olhar avaliador."
   },
   {
+   "text": "long and got shot. Fake shot.",
+   "tr": "tempo demais e levei um tiro."
+  },
+  {
+   "text": "long bars, and the dust turns",
+   "tr": "poeira gira nela, e nada mais"
+  },
+  {
+   "text": "long way for wire. Grunts in",
+   "tr": "de longe atrás de fios. Grunts"
+  },
+  {
+   "text": "long. At the end of it there",
+   "tr": "longa. No fim dela há"
+  },
+  {
    "text": "long. Those are the pieces the",
-   "tr": "quanto tempo. Essas são as peças"
+   "tr": "quanto tempo. São esses os pedaços"
+  },
+  {
+   "text": "look in the room. Nobody did.",
+   "tr": "olhar na sala. Ninguém quis."
+  },
+  {
+   "text": "looked at it a long time.",
+   "tr": "olhou para aquilo por muito tempo."
+  },
+  {
+   "text": "looked out over the drop and",
+   "tr": "para o precipício e disse,"
+  },
+  {
+   "text": "looked. Somebody's name is",
+   "tr": "O nome de alguém ainda está"
+  },
+  {
+   "text": "loud. {TAG} counted with me.",
+   "tr": "{TAG} contou comigo."
+  },
+  {
+   "text": "louder, it helps the aim.",
+   "tr": "ajuda a mirar."
+  },
+  {
+   "text": "love this.\" Then: \"Again.\"",
+   "tr": "isso.\" Depois: \"De novo.\" O"
+  },
+  {
+   "text": "loved. The seat straps were",
+   "tr": "amado. Os cintos estavam"
+  },
+  {
+   "text": "made a line of small red",
+   "tr": "fizeram uma linha de pequenos"
+  },
+  {
+   "text": "marines who went down into the",
+   "tr": "fuzileiros que desceram ao pântano"
+  },
+  {
+   "text": "marsh. I am afraid of deep",
+   "tr": "pântano. Tenho medo de água"
   },
   {
    "text": "marsh. The tower. The canyons.",
    "tr": "pântano, a torre, os cânions."
+  },
+  {
+   "text": "me. Did not talk. Did not need",
+   "tr": "Não falou. Não precisava. Eu"
+  },
+  {
+   "text": "medic notes everything, even",
+   "tr": "médico anota tudo, até"
+  },
+  {
+   "text": "middle of all of it. From up",
+   "tr": "meio de tudo. Daqui de cima"
+  },
+  {
+   "text": "middle of the bowl like they",
+   "tr": "meio da bacia como se fossem"
+  },
+  {
+   "text": "middle of the room like",
+   "tr": "da sala como algo"
   },
   {
    "text": "missing. Some at Command still",
@@ -5499,24 +9351,136 @@
    "tr": "motivo para confiar no próximo."
   },
   {
+   "text": "more run. I am afraid of",
+   "tr": "incursão. Tenho medo de"
+  },
+  {
    "text": "more time",
    "tr": "mais tempo"
+  },
+  {
+   "text": "much, but the beach was long",
+   "tr": "mas a praia era longa, o mar"
+  },
+  {
+   "text": "much. I noticed.",
+   "tr": "muita coisa. Eu notei."
   },
   {
    "text": "name on the board white. Then",
    "tr": "nome no quadro, a giz branco."
   },
   {
+   "text": "named on the hull now, and a",
+   "tr": "nomeada no casco agora, e um"
+  },
+  {
+   "text": "never looked at the walls. I",
+   "tr": "olhou para as paredes. Eu olhei."
+  },
+  {
+   "text": "never stood on is under you.",
+   "tr": "nunca pisou."
+  },
+  {
+   "text": "new order to the board. Next",
+   "tr": "uma nova ordem no quadro. Próximo"
+  },
+  {
+   "text": "nine, and the numbers were",
+   "tr": "e os números eram um chão."
+  },
+  {
+   "text": "nine. Just a click. Enough.",
+   "tr": "nove: um clique. Bastou."
+  },
+  {
    "text": "no one, and asked for the next",
    "tr": "não citou ninguém e pediu o"
+  },
+  {
+   "text": "no. Wave two, the Flood said no",
+   "tr": "Dissemos não. Onda dois: o Flood"
+  },
+  {
+   "text": "nobody here can read.",
+   "tr": "que ninguém aqui sabe ler."
+  },
+  {
+   "text": "nods, and the ship comes back.",
+   "tr": "a nave volta. Amanhã o casco será"
+  },
+  {
+   "text": "noise of ten waves.",
+   "tr": "barulho de dez ondas."
   },
   {
    "text": "none",
    "tr": "nenhuma"
   },
   {
+   "text": "none on this contract. I said",
+   "tr": "não há nenhum neste contrato. Eu"
+  },
+  {
+   "text": "not a figure of speech.",
+   "tr": "é figura de linguagem."
+  },
+  {
+   "text": "not know. Now {TAG} does.",
+   "tr": "sabe. Agora {TAG} sabe."
+  },
+  {
+   "text": "not like the short word.",
+   "tr": "gosta da palavra curta."
+  },
+  {
+   "text": "not say more.",
+   "tr": "Não disse mais."
+  },
+  {
+   "text": "not think that is the air. I",
+   "tr": "o ar. Acho que é a sala"
+  },
+  {
+   "text": "not write the rest.",
+   "tr": "o resto."
+  },
+  {
+   "text": "not.",
+   "tr": "consegui."
+  },
+  {
+   "text": "nothing now but the dark and",
+   "tr": "só escuridão e"
+  },
+  {
+   "text": "nowhere, and a floor you have",
+   "tr": "aparece um chão onde ninguém"
+  },
+  {
+   "text": "numbers. They still made me",
+   "tr": "e números. Mesmo assim me fez"
+  },
+  {
+   "text": "of its belly with soldiers",
+   "tr": "soldados dentro. Mãe, não estou"
+  },
+  {
+   "text": "of loud, in moderation.",
+   "tr": "Aprovo barulho, com moderação."
+  },
+  {
+   "text": "of my glove now. {TAG} does",
+   "tr": "da minha luva. {TAG} não"
+  },
+  {
    "text": "of one man's war, sealed until",
-   "tr": "da Marinha, da guerra de um"
+   "tr": "de um homem, lacrado até"
+  },
+  {
+   "text": "of the hull, no hiss. Then it",
+   "tr": "do casco, sem chiado. Então se"
   },
   {
    "text": "of the platform to a board",
@@ -5527,52 +9491,256 @@
    "tr": "do Halo. Nem nós, nem os"
   },
   {
+   "text": "of trickle. I sat in the wreck",
+   "tr": "fiozinho. Sentei no destroço com"
+  },
+  {
+   "text": "of us with that thin beam.",
+   "tr": "todos nós com aquele feixe fino."
+  },
+  {
+   "text": "of us, and it is gone, and the",
+   "tr": "todos nós, e já não existe, e"
+  },
+  {
+   "text": "off for a second. In there.",
+   "tr": "por um segundo. Ali dentro."
+  },
+  {
+   "text": "off the torches. Best meal.",
+   "tr": "dos maçaricos. A melhor refeição."
+  },
+  {
    "text": "off. Seal it. Leave it as it",
    "tr": "Sele. Deixe como estava."
   },
   {
+   "text": "off. They were beautiful. I",
+   "tr": "apagados. Eram lindas. Eu"
+  },
+  {
    "text": "office held the Navy's records",
-   "tr": "programa trazia os registros"
+   "tr": "registros da Marinha, da guerra"
+  },
+  {
+   "text": "office. Sealed. Not for now.",
+   "tr": "ONI. Lacrado. Ainda não."
   },
   {
    "text": "old guards sleep where they",
-   "tr": "antigos do Halo dormem onde"
+   "tr": "antigas do Halo dormem onde"
+  },
+  {
+   "text": "on it left a mark. By wave six",
+   "tr": "deixava uma marca. Na sexta onda,"
+  },
+  {
+   "text": "on the ice I called it a",
+   "tr": "no gelo, chamei aquilo de"
+  },
+  {
+   "text": "on the net. Reef said \"noted\".",
+   "tr": "Reef disse \"anotado\"."
+  },
+  {
+   "text": "one in the dead training room",
+   "tr": "na sala de treino apagada e"
+  },
+  {
+   "text": "one rock. Twice.",
+   "tr": "pedra. Duas vezes."
+  },
+  {
+   "text": "one side and the remnant on the",
+   "tr": "os remanescentes do outro. Eu"
+  },
+  {
+   "text": "one who is down. Today the rule",
+   "tr": "quem caiu. Hoje a regra"
+  },
+  {
+   "text": "open door, and I wrote: Kiln",
+   "tr": "porta aberta, e eu escrevi: Kiln"
+  },
+  {
+   "text": "open mouths. Each cradle is a",
+   "tr": "comprido de bocas abertas."
+  },
+  {
+   "text": "open net. Loud. Sorry.",
+   "tr": "aberto. Alto. Desculpa."
+  },
+  {
+   "text": "other side knocked. Twice.",
+   "tr": "alguma coisa bateu. Duas vezes."
+  },
+  {
+   "text": "other. I said \"finally\" on the",
+   "tr": "disse \"finalmente\" no canal"
+  },
+  {
+   "text": "others after. They ran it",
+   "tr": "depois. Rodaram bem mesmo"
+  },
+  {
+   "text": "others held the ledge.",
+   "tr": "outros seguravam a borda."
+  },
+  {
+   "text": "out of it. I hope.",
+   "tr": "que sim."
+  },
+  {
+   "text": "out slow, as if it has time.",
+   "tr": "devagar, como se tivesse tempo."
+  },
+  {
+   "text": "over the side. I did not watch",
+   "tr": "passou pela borda. Não fiquei"
   },
   {
    "text": "own channels.",
-   "tr": "e os usa nos canais próprios."
+   "tr": "e os repetem nos próprios canais."
+  },
+  {
+   "text": "owned it. I disagreed with a",
+   "tr": "donos dela. Discordei com um"
   },
   {
    "text": "pad. A new volunteer is on it.",
-   "tr": "pouso. Um novo voluntário"
+   "tr": "plataforma. Um novo voluntário"
   },
   {
    "text": "painted on it, and a name on",
    "tr": "pintado nele, e um nome no"
   },
   {
+   "text": "painter starts. Then Reef",
+   "tr": "pintor começar. Aí Reef acena, e"
+  },
+  {
+   "text": "panel. I do not know why. The",
+   "tr": "painel. Não sei por quê. A"
+  },
+  {
+   "text": "past. Then they wake. Then the",
+   "tr": "passar. Então acordam. Depois"
+  },
+  {
+   "text": "piece: a swamp, where the old",
+   "tr": "pedaço: um pântano, onde as"
+  },
+  {
+   "text": "pieces. It is the first place",
+   "tr": "É o primeiro lugar que o"
+  },
+  {
+   "text": "place on the platform. No hum",
+   "tr": "quieto da plataforma. Sem zumbido"
+  },
+  {
    "text": "place. Most are chalked in red.",
-   "tr": "A maioria: marcada em vermelho."
+   "tr": "A maioria, a giz vermelho."
+  },
+  {
+   "text": "plates home as relics. We said",
+   "tr": "casco para casa como relíquias."
+  },
+  {
+   "text": "point. Kiln said nothing and",
+   "tr": "graça é essa. Kiln, calado,"
+  },
+  {
+   "text": "private, scout. Uh. New here.",
+   "tr": "Aldana, batedora. Uh. Nova aqui."
   },
   {
    "text": "program, to train with.",
    "tr": "programa treinar."
   },
   {
+   "text": "purple light. The Flood came up",
+   "tr": "roxa. O Flood subiu as rampas."
+  },
+  {
+   "text": "purple with the roof fallen",
+   "tr": "com o teto desabado. A luz"
+  },
+  {
+   "text": "put her hand flat on the weld",
+   "tr": "pôs a mão espalmada na solda"
+  },
+  {
+   "text": "quiet I have had since basic.",
+   "tr": "silêncio que tive desde o básico."
+  },
+  {
+   "text": "quiet between waves, Reef",
+   "tr": "entre as ondas, a Reef olhou"
+  },
+  {
+   "text": "quiet. Then something on the",
+   "tr": "quieto. Então, do outro lado,"
+  },
+  {
    "text": "reactors broke the ring. They",
    "tr": "Pillar of Autumn partiram o Halo."
+  },
+  {
+   "text": "reactors stood there is only a",
+   "tr": "reatores, agora só há um"
   },
   {
    "text": "reads a letter twice.",
    "tr": "médica lê a carta duas vezes."
   },
   {
+   "text": "real wreck will have them all.",
+   "tr": "de verdade vai ter todos eles."
+  },
+  {
+   "text": "real, or was. Elite allies",
+   "tr": "é real, ou foi. Aliados Elites"
+  },
+  {
+   "text": "real. The plasma still stings.",
+   "tr": "ainda queima."
+  },
+  {
+   "text": "reasons.",
+   "tr": "motivos melhores."
+  },
+  {
+   "text": "record once. I told the",
+   "tr": "este registro. Contei aos outros"
+  },
+  {
+   "text": "record somebody made in the",
+   "tr": "que alguém fez na guerra. Os"
+  },
+  {
    "text": "recorded engagements, for the",
    "tr": "nos combates gravados, para o"
   },
   {
+   "text": "recorded engagements.",
+   "tr": "nos combates gravados."
+  },
+  {
    "text": "records say he did it.",
    "tr": "dizem que ele fazia."
+  },
+  {
+   "text": "remnant came down the shaft",
+   "tr": "Depois, os remanescentes desceram"
+  },
+  {
+   "text": "remnant from the sky, and the",
+   "tr": "remanescentes, do céu; e as"
+  },
+  {
+   "text": "remnant, all at once. Kiln was",
+   "tr": "remanescentes, tudo junto. Kiln"
   },
   {
    "text": "remnants want.",
@@ -5583,16 +9751,172 @@
    "tr": "próximo relatório em um mês."
   },
   {
+   "text": "rich lived here once. Then it",
+   "tr": "um dia. Depois virou um parque."
+  },
+  {
+   "text": "rise and called every flank",
+   "tr": "e anunciou cada flanco antes de"
+  },
+  {
+   "text": "road. The dust came out of",
+   "tr": "estrada. A poeira saiu"
+  },
+  {
+   "text": "rock cleaning a rifle like it",
+   "tr": "limpando um fuzil, como num dia"
+  },
+  {
+   "text": "rocket. Then with another one.",
+   "tr": "foguete. Depois com outro."
+  },
+  {
+   "text": "room went blue, then grey, and",
+   "tr": "sala ficou azul, depois cinza,"
+  },
+  {
+   "text": "room. Then the door opened",
+   "tr": "bloqueio. Depois a porta abriu"
+  },
+  {
+   "text": "round a column of light. All",
+   "tr": "volta de uma coluna de luz."
+  },
+  {
+   "text": "run it once more. It did.",
+   "tr": "IA que rodasse de novo. Ela"
+  },
+  {
+   "text": "said \"still here\" on the net",
+   "tr": "disse \"ainda aqui\" na rede"
+  },
+  {
+   "text": "said I do not talk about it.",
+   "tr": "Eu disse que não falo disso."
+  },
+  {
+   "text": "said so. {TAG} did not argue.",
+   "tr": "disse isso. {TAG} não discutiu."
+  },
+  {
+   "text": "said, to nobody, \"Bram would",
+   "tr": "para ninguém: \"O Bram ia adorar"
+  },
+  {
+   "text": "salvage crew. I did not write",
+   "tr": "recuperadores. Não anotei"
+  },
+  {
+   "text": "sat down behind my rock, not",
+   "tr": "sentou atrás da minha pedra, não"
+  },
+  {
+   "text": "saw. Kiln did not say",
+   "tr": "viu. Kiln não disse"
+  },
+  {
    "text": "say so quietly. The core",
    "tr": "ainda dizem baixinho. O núcleo"
+  },
+  {
+   "text": "says a log is not optional.",
+   "tr": "Quill diz: diário não é opcional."
+  },
+  {
+   "text": "scared. {TAG} said count",
+   "tr": "{TAG} mandou contar mais alto,"
+  },
+  {
+   "text": "scope on the sand, and the",
+   "tr": "luneta na areia, e a água não"
+  },
+  {
+   "text": "seats in the dead bay and its",
+   "tr": "bancos dela na baía apagada e as"
+  },
+  {
+   "text": "second job. It has no name.",
+   "tr": "segundo trabalho. Não tem nome."
+  },
+  {
+   "text": "seconds. Nobody saw.",
+   "tr": "Ninguém viu."
+  },
+  {
+   "text": "see them. Good. That is the",
+   "tr": "podia vê-los. Bom. Esse é o"
+  },
+  {
+   "text": "see you. I did not, once.",
+   "tr": "ver você. Não parei. Só uma vez."
+  },
+  {
+   "text": "see.",
+   "tr": "visse."
+  },
+  {
+   "text": "sentinels too, and said the",
+   "tr": "também, e disse que o destroço"
+  },
+  {
+   "text": "sentinels went quiet and sank",
+   "tr": "ficaram quietas e afundaram no"
+  },
+  {
+   "text": "sergeant humming, and the",
+   "tr": "sargento cantarolando, e o"
+  },
+  {
+   "text": "sergeant said, you shout well.",
+   "tr": "disse: você grita bem. Eu disse:"
+  },
+  {
+   "text": "sergeant saw and said nothing,",
+   "tr": "sargento viu e não disse nada,"
   },
   {
    "text": "set of hands on the line.",
    "tr": "um par de mãos na linha."
   },
   {
+   "text": "shared a ration bar and",
+   "tr": "uma barra de ração e vimos"
+  },
+  {
+   "text": "she did not look down once.",
+   "tr": "nem uma vez ela olhou para baixo."
+  },
+  {
    "text": "she put the chalk in her pocket",
    "tr": "Depois guardou o giz no bolso"
+  },
+  {
+   "text": "she said. I did not laugh.",
+   "tr": "\"Durma\", disse ela. Eu não ri."
+  },
+  {
+   "text": "ship just left. Nobody fired",
+   "tr": "simplesmente foi embora. Ninguém"
+  },
+  {
+   "text": "ship to count what is under",
+   "tr": "discreta, para contar o que"
+  },
+  {
+   "text": "shook before the first wave.",
+   "tr": "tremiam antes da primeira onda."
+  },
+  {
+   "text": "shot them the same as real.",
+   "tr": "atirou neles como se fossem reais."
+  },
+  {
+   "text": "shoulders and looked at the",
+   "tr": "ombros e olhou para a"
+  },
+  {
+   "text": "showed, and stood up, and",
+   "tr": "aparecer, levantou-se e"
   },
   {
    "text": "signs now, and says them on its",
@@ -5603,8 +9927,152 @@
    "tr": "simulado do Chief, baseado"
   },
   {
+   "text": "simulation. The range AI does",
+   "tr": "simulação. A IA do estande não"
+  },
+  {
+   "text": "slant of light, the dropship",
+   "tr": "enviesada, a nave de desembarque"
+  },
+  {
+   "text": "small and fast. Mostly is good",
+   "tr": "menos. Sou pequena e rápida."
+  },
+  {
+   "text": "small ones with the grenades.",
+   "tr": "com granadas. Desculpa. Eu"
+  },
+  {
+   "text": "so, one by one, as if it had to",
+   "tr": "isso, um a um, como se fosse"
+  },
+  {
+   "text": "something that had been told",
+   "tr": "quem ouviu dizer onde"
+  },
+  {
+   "text": "something that has been",
+   "tr": "que está ali desde"
+  },
+  {
+   "text": "somewhere to stand. On ten I",
+   "tr": "Ao dez, parei de contar e"
+  },
+  {
+   "text": "stand still where they can",
+   "tr": "parado onde podem"
+  },
+  {
+   "text": "standing there since before",
+   "tr": "antes de haver salas,"
+  },
+  {
+   "text": "stars at one end. Where the",
+   "tr": "estrelas numa ponta. Onde o"
+  },
+  {
+   "text": "stayed for the shooting. The",
+   "tr": "fiquei para o tiroteio. A sargento"
+  },
+  {
+   "text": "stays where it is. My charges",
+   "tr": "onde está. Minhas cargas ainda"
+  },
+  {
+   "text": "step back. I noted that. A",
+   "tr": "recuei. Anotei isso. Um"
+  },
+  {
+   "text": "step for an hour. Then I took",
+   "tr": "por uma hora. Depois peguei"
+  },
+  {
+   "text": "step on one.",
+   "tr": "nenhuma."
+  },
+  {
+   "text": "step where I sat then, and the",
+   "tr": "onde me sentei então, e a"
+  },
+  {
+   "text": "still half cut, the welded",
+   "tr": "ainda meio cortado, as portas"
+  },
+  {
+   "text": "still lit. I asked to stay with",
+   "tr": "seguem acesas. Pedi para ficar"
+  },
+  {
+   "text": "still scratched by the hatch.",
+   "tr": "riscado ao lado da escotilha."
+  },
+  {
+   "text": "stone stays open, black, and",
+   "tr": "pedra fica aberta, negra, e"
+  },
+  {
+   "text": "stone was warm, and that was",
+   "tr": "pedra estava quente, e isso"
+  },
+  {
+   "text": "stone with the dark behind it.",
+   "tr": "cinza, com o escuro atrás."
+  },
+  {
+   "text": "stop hearing the hum. Then",
+   "tr": "para de ouvir o zumbido. Depois"
+  },
+  {
+   "text": "stopped counting and found I",
+   "tr": "descobri que ainda estava de pé"
+  },
+  {
+   "text": "stopped. {TAG} stood on the",
+   "tr": "pararam. {TAG} ficou na elevação"
+  },
+  {
+   "text": "stowed. Somebody did that with",
+   "tr": "recolhidos. Alguém fez isso com"
+  },
+  {
+   "text": "straight. Everything that fell",
+   "tr": "para ela. Tudo que caía nela"
+  },
+  {
+   "text": "strays. They left us alone.",
+   "tr": "isolados. Deixaram-nos em paz."
+  },
+  {
+   "text": "suns on the ice, and the drop",
+   "tr": "sóis vermelhos no gelo, e a"
+  },
+  {
+   "text": "sure which is mine now.",
+   "tr": "certeza de quais são meus agora."
+  },
+  {
+   "text": "swamp with the captain. I will",
+   "tr": "com o capitão. Não vou escrever"
+  },
+  {
+   "text": "table from the hatch, the one",
+   "tr": "mesa a partir da escotilha, a que"
+  },
+  {
+   "text": "talking.",
+   "tr": "falar."
+  },
+  {
    "text": "tapes and counted what was",
-   "tr": "e fitas. Contaram o que"
+   "tr": "e trenas. Contaram o que"
+  },
+  {
+   "text": "taught it to us in basic.",
+   "tr": "Ensinaram pra gente no básico."
+  },
+  {
+   "text": "tenth wave that is not like",
+   "tr": "silêncio que não é como outro"
   },
   {
    "text": "than the one in the first",
@@ -5615,36 +10083,472 @@
    "tr": "curto. Agradeceu ao destacamento,"
   },
   {
+   "text": "that had made up its mind,",
+   "tr": "tinha decidido, e uma luz roxa"
+  },
+  {
+   "text": "that mattered more than all",
+   "tr": "aqui que importava mais que"
+  },
+  {
+   "text": "that turned by itself in a",
+   "tr": "girava sozinha num"
+  },
+  {
+   "text": "that.",
+   "tr": "disso."
+  },
+  {
+   "text": "that. Nobody needs to.",
+   "tr": "do que isso. Nem precisa."
+  },
+  {
+   "text": "the bay doors and left me",
+   "tr": "das portas da baía e me deixou"
+  },
+  {
+   "text": "the bend of what is left,",
+   "tr": "a curva do que restou,"
+  },
+  {
+   "text": "the big one, mine, and we",
+   "tr": "na grande, na minha, e dividimos"
+  },
+  {
+   "text": "the bowl was a page somebody",
+   "tr": "a bacia era uma página em que"
+  },
+  {
+   "text": "the building hums, low, the",
+   "tr": "dela o prédio zumbe baixo, como"
+  },
+  {
+   "text": "the canyon with their beams",
+   "tr": "o cânion com os feixes"
+  },
+  {
+   "text": "the collar, and that was good",
+   "tr": "gola, e isso foi bom"
+  },
+  {
+   "text": "the core has built that I",
+   "tr": "me sentaria. Sentei. Dez"
+  },
+  {
+   "text": "the core has made. It squeaks.",
+   "tr": "o núcleo já fez. Ela range."
+  },
+  {
+   "text": "the count down. That is two of",
+   "tr": "a contagem. Já são dois"
+  },
+  {
+   "text": "the detachment's. I am not",
+   "tr": "do destacamento. Não tenho"
+  },
+  {
+   "text": "the detachment. They said yes",
+   "tr": "com o destacamento. Disseram sim"
+  },
+  {
+   "text": "the door and looked back once.",
+   "tr": "para trás uma vez."
+  },
+  {
    "text": "the door while the others slept.",
    "tr": "porta enquanto os outros dormiam."
+  },
+  {
+   "text": "the door, and did not come in.",
+   "tr": "porta, e não entrou."
+  },
+  {
+   "text": "the fight will be before the",
+   "tr": "vai ser, antes de ela saber."
+  },
+  {
+   "text": "the first wave. It did not",
+   "tr": "da primeira onda. Não quebrou."
+  },
+  {
+   "text": "the flanks, both of them,",
+   "tr": "os flancos, os dois,"
+  },
+  {
+   "text": "the ground was. The ice is very",
+   "tr": "descida saber onde era o chão."
+  },
+  {
+   "text": "the half. I had not eaten in",
+   "tr": "a metade. Eu não comia há"
+  },
+  {
+   "text": "the hangar mouth in a slow",
+   "tr": "pela boca do hangar, em uma"
+  },
+  {
+   "text": "the hangar mouth, the Flood on",
+   "tr": "do hangar, o Flood de um lado e"
+  },
+  {
+   "text": "the haze, where the ring should",
+   "tr": "da névoa, onde o Halo deveria"
+  },
+  {
+   "text": "the hole in one slant, and the",
+   "tr": "diagonal, e a poeira fica"
+  },
+  {
+   "text": "the ice, so the drop knew where",
+   "tr": "ao longo do gelo, para a"
+  },
+  {
+   "text": "the inner doors. Then it got",
+   "tr": "as portas internas. Aí ficou"
+  },
+  {
+   "text": "the island. Count, not take.",
+   "tr": "há sob a ilha. Contar, não"
+  },
+  {
+   "text": "the kind of quiet I mind.",
+   "tr": "de silêncio que me incomoda."
+  },
+  {
+   "text": "the light coming in sideways,",
+   "tr": "com a luz entrando de lado,"
+  },
+  {
+   "text": "the new light came on along",
+   "tr": "acendeu ao longo da parede, uma"
+  },
+  {
+   "text": "the next one. She said there",
+   "tr": "para a próxima. Ela disse"
+  },
+  {
+   "text": "the others went to eat, and",
+   "tr": "outros foram comer, e a luz nova"
+  },
+  {
+   "text": "the place I had stood. It lay",
+   "tr": "eu estivera. Ficou ali um minuto."
+  },
+  {
+   "text": "the ramps. The remnant came",
+   "tr": "Os remanescentes vieram pelas"
+  },
+  {
+   "text": "the reeds, low and fast, in",
+   "tr": "caniços, baixos e rápidos, na"
+  },
+  {
+   "text": "the remnant, and then the",
+   "tr": "remanescentes, e as sentinelas"
+  },
+  {
+   "text": "the rest of the ship. I do",
+   "tr": "o resto da nave. Não acho que seja"
   },
   {
    "text": "the ring at all. It is ours.",
    "tr": "no Halo de jeito nenhum. É nosso."
   },
   {
+   "text": "the rocks. I did, mostly. I am",
+   "tr": "das pedras. Fiquei, mais ou"
+  },
+  {
+   "text": "the rocks. {TAG} ran the",
+   "tr": "segurei as pedras. {TAG} correu"
+  },
+  {
+   "text": "the room turns into snow.",
+   "tr": "cinza, e a sala vira neve."
+  },
+  {
    "text": "the roster. It is a good name.",
    "tr": "elenco. É um bom nome."
   },
   {
+   "text": "the sentinels came down soft",
+   "tr": "e as sentinelas desceram"
+  },
+  {
+   "text": "the shaft breathe. Air comes",
+   "tr": "o poço respirar. Sobe ar"
+  },
+  {
+   "text": "the shape was green. Then it",
+   "tr": "volta, e a silhueta era verde."
+  },
+  {
+   "text": "the slope's edge with the sun",
+   "tr": "beira da encosta com o sol"
+  },
+  {
+   "text": "the stone coming up at them.",
+   "tr": "a pedra caindo em cima. Recolhi"
+  },
+  {
+   "text": "the transport and asked where",
+   "tr": "transporte e perguntei onde"
+  },
+  {
+   "text": "the trees. They burned the",
+   "tr": "árvores. Queimavam os"
+  },
+  {
+   "text": "the vehicles were. They said",
+   "tr": "estavam os veículos. Disseram"
+  },
+  {
+   "text": "the wall one lamp at a time,",
+   "tr": "lâmpada de cada vez, como um"
+  },
+  {
+   "text": "the way a yard wakes at dawn.",
+   "tr": "estaleiro que acorda ao amanhecer."
+  },
+  {
+   "text": "the week before the ring.",
+   "tr": "semana antes do Halo."
+  },
+  {
+   "text": "the welded door, in the light",
+   "tr": "da porta soldada, à luz"
+  },
+  {
    "text": "the work was done.",
-   "tr": "homem, lacrado até o fim."
+   "tr": "o fim do trabalho."
+  },
+  {
+   "text": "the yard at noon and did not",
+   "tr": "pátio ao meio-dia e não"
+  },
+  {
+   "text": "their knees and do not mind.",
+   "tr": "os joelhos e não se importam."
+  },
+  {
+   "text": "their number. Sorry. I could",
+   "tr": "o número deles. Desculpa. Não"
+  },
+  {
+   "text": "them go. I watched my patient.",
+   "tr": "olhando. Olhei o meu paciente."
+  },
+  {
+   "text": "them writing. I am not starting.",
+   "tr": "escrevendo. Eu é que não começo."
+  },
+  {
+   "text": "them written on the inside",
+   "tr": "estão escritas por dentro"
   },
   {
    "text": "them, and nobody knows for how",
    "tr": "mantêm, e ninguém sabe por"
   },
   {
+   "text": "them, in a row, like a word",
+   "tr": "delas, em fila, como uma palavra"
+  },
+  {
+   "text": "them. Good arrangement. I told",
+   "tr": "acertava. Boa combinação."
+  },
+  {
+   "text": "them. I looked at the sights.",
+   "tr": "Olhei para a mira."
+  },
+  {
+   "text": "then I will run.",
+   "tr": "disse: então eu vou correr."
+  },
+  {
+   "text": "there a minute. Then we went.",
+   "tr": "Depois fomos embora."
+  },
+  {
+   "text": "there were rooms, and does not",
+   "tr": "e não se importa"
+  },
+  {
+   "text": "there with the water round",
+   "tr": "ali, com a água em volta"
+  },
+  {
+   "text": "there. Best order of my life.",
+   "tr": "lá. Melhor ordem da minha vida."
+  },
+  {
+   "text": "things woke up in the war.",
+   "tr": "coisas velhas acordaram na guerra."
+  },
+  {
+   "text": "think it is the room keeping",
+   "tr": "guardando o que"
+  },
+  {
+   "text": "third wave and was waiting at",
+   "tr": "terceira onda e esperava em cada"
+  },
+  {
+   "text": "third you are standing where",
+   "tr": "terceira já está onde a luta"
+  },
+  {
+   "text": "thought: this is the first",
+   "tr": "pensei: este é o primeiro"
+  },
+  {
+   "text": "three sides came in at once.",
+   "tr": "Os três lados entraram de"
+  },
+  {
+   "text": "through the doors. Neither took",
+   "tr": "portas. Nenhum deles deu um passo"
+  },
+  {
+   "text": "through the suit I am not",
+   "tr": "atravessa um traje que eu não"
+  },
+  {
    "text": "thrown clear and drifts at the",
    "tr": "proa foi lançada para longe e"
+  },
+  {
+   "text": "ticks as it cools. {TAG} came",
+   "tr": "esfriar. {TAG} veio"
+  },
+  {
+   "text": "time. Did not step back once.",
+   "tr": "todo. Não recuou nenhuma vez."
+  },
+  {
+   "text": "time. It helped.",
+   "tr": "o tempo todo. Ajudou."
+  },
+  {
+   "text": "tired animal lies down.",
+   "tr": "para baixo, como um bicho cansado."
+  },
+  {
+   "text": "to and lies on the rocks like",
+   "tr": "e cai sobre as pedras como se"
   },
   {
    "text": "to come home. A girl of twelve",
    "tr": "para voltar. Uma menina de"
   },
   {
+   "text": "to end the room if the plan",
+   "tr": "para acabar com a sala se o"
+  },
+  {
+   "text": "to rob it. All of us found out",
+   "tr": "roubá-lo. Todos nós descobrimos"
+  },
+  {
+   "text": "to stay on. I said I never",
+   "tr": "continuar. Eu disse que nunca"
+  },
+  {
+   "text": "to stay, in case of next time.",
+   "tr": "para o caso de uma próxima vez."
+  },
+  {
+   "text": "to the floor. The survey can",
+   "tr": "chão. O levantamento pode contar"
+  },
+  {
+   "text": "to. I counted the rounds out",
+   "tr": "contei as balas em voz alta."
+  },
+  {
+   "text": "to. Nobody told me not to.",
+   "tr": "ficar. Ninguém me proibiu."
+  },
+  {
+   "text": "told to wait. I waited.",
+   "tr": "mandaram esperar. Eu esperei."
+  },
+  {
+   "text": "too, in its way.",
+   "tr": "também disse não, do seu jeito."
+  },
+  {
+   "text": "too.",
+   "tr": "também."
+  },
+  {
+   "text": "too. I nearly did not.",
+   "tr": "escrevi isso. Quase não escrevi."
+  },
+  {
+   "text": "took the snow, and when my",
+   "tr": "peguei a neve, e quando"
+  },
+  {
+   "text": "top of the ramps, sealed,",
+   "tr": "topo das rampas, selada,"
+  },
+  {
+   "text": "touch a wall in a house you",
+   "tr": "toca a parede de uma casa"
+  },
+  {
+   "text": "tower heard it before I went in.",
+   "tr": "a torre ouvisse. Só depois entrei."
+  },
+  {
+   "text": "true, since he will read this.",
+   "tr": "verdade, já que ele vai ler isto."
+  },
+  {
    "text": "tug pilot waits for a signal",
    "tr": "de rebocador espera um sinal"
+  },
+  {
+   "text": "turned and it was {TAG}. Good.",
+   "tr": "Então virou-se: era {TAG}. Bom."
+  },
+  {
+   "text": "twice. Reef hummed the whole",
+   "tr": "duas vezes. Reef cantarolou"
+  },
+  {
+   "text": "two of theirs. Theirs meaning",
+   "tr": "dois deles. Deles, quero dizer"
+  },
+  {
+   "text": "under them in a long line.",
+   "tr": "vieram por baixo, em fila longa."
+  },
+  {
+   "text": "up and stood on the step",
+   "tr": "e subiu no degrau ao lado"
+  },
+  {
+   "text": "up in a tower on Earth. Trees",
+   "tr": "de uma torre na Terra. Árvores"
+  },
+  {
+   "text": "up it, cool, from a long way",
+   "tr": "por ele, fresco, de muito longe"
+  },
+  {
+   "text": "up the canyon and under the",
+   "tr": "subiram o cânion, passaram sob a"
+  },
+  {
+   "text": "up, mostly. Kiln says I ran",
+   "tr": "mais ou menos. Kiln diz que bati"
+  },
+  {
+   "text": "up. I stood on the sand too",
+   "tr": "para cima. Fiquei na areia"
   },
   {
    "text": "update less often",
@@ -5655,48 +10559,324 @@
    "tr": "v%*[0-9.] Build %7s"
   },
   {
+   "text": "very quiet. Then very loud.",
+   "tr": "calou. Depois, gritou muito."
+  },
+  {
+   "text": "very slow.",
+   "tr": "longe, muito devagar."
+  },
+  {
+   "text": "very small handwriting. It",
+   "tr": "letra bem miúda. Deu"
+  },
+  {
+   "text": "volunteer learning a place.",
+   "tr": "aprendendo um lugar."
+  },
+  {
+   "text": "waited two years to hear one.",
+   "tr": "espera dois anos para ouvir uma."
+  },
+  {
+   "text": "walked it once, far from here,",
+   "tr": "andaram por ele uma vez, longe"
+  },
+  {
+   "text": "wanting to lie down in it. I",
+   "tr": "de me deitar nela. Não me deitei."
+  },
+  {
+   "text": "war. The Elites in it are not",
+   "tr": "Elites ali não são reais. O plasma"
+  },
+  {
+   "text": "was a park. Now it is a record.",
+   "tr": "Agora é um registro."
+  },
+  {
+   "text": "was any day. I sat down too.",
+   "tr": "qualquer. Eu também sentei."
+  },
+  {
+   "text": "was dead a week ago. Tallow",
+   "tr": "havia uma semana. Tallow o ligou"
+  },
+  {
+   "text": "was harder. Down meant the edge.",
+   "tr": "foi mais dura. Caído era na beira."
+  },
+  {
+   "text": "was kept in the middle once.",
+   "tr": "um dia foi guardado no meio."
+  },
+  {
+   "text": "was like sighting on a held",
+   "tr": "como mirar com a respiração"
+  },
+  {
+   "text": "was sent with enough charges",
+   "tr": "mandado com cargas suficientes"
+  },
+  {
+   "text": "was still standing anyway.",
+   "tr": "mesmo assim."
+  },
+  {
    "text": "was. Take nothing of the ring.",
    "tr": "Não leve nada do Halo."
   },
   {
+   "text": "watched the charges take the",
+   "tr": "vimos as cargas tomarem a"
+  },
+  {
+   "text": "watched the guards drift over",
+   "tr": "as sentinelas derivarem sobre"
+  },
+  {
+   "text": "watched them argue. Kiln said",
+   "tr": "só fiquei vendo a briga. O Kiln"
+  },
+  {
+   "text": "water did not move once. It",
+   "tr": "se mexeu nenhuma vez. Era"
+  },
+  {
+   "text": "water. The water was deep.",
+   "tr": "funda. A água era funda."
+  },
+  {
+   "text": "waterline and pulled them out",
+   "tr": "pela linha d'água e os puxou"
+  },
+  {
+   "text": "wave of ours, not theirs.",
+   "tr": "não a deles."
+  },
+  {
+   "text": "waves. I kept talking to the",
+   "tr": "por dez ondas. Eu falava com o"
+  },
+  {
+   "text": "way the override room did.",
+   "tr": "fazia a sala de bloqueio."
+  },
+  {
+   "text": "way. We did not go in. Yet.",
+   "tr": "Não entramos. Ainda."
+  },
+  {
+   "text": "wearing. I stood in it a while",
+   "tr": "estou usando. Fiquei ali um"
+  },
+  {
    "text": "weight. The old machines keep",
-   "tr": "peso. As máquinas antigas as"
+   "tr": "gravidade. As máquinas antigas os"
+  },
+  {
+   "text": "welders' torches off and the",
+   "tr": "com os maçaricos apagados e a luz"
+  },
+  {
+   "text": "well anyway.",
+   "tr": "assim."
+  },
+  {
+   "text": "went back to the line. Kiln",
+   "tr": "voltou para a linha. Kiln"
+  },
+  {
+   "text": "went in first. I wrote it",
+   "tr": "entrou primeiro. Anotei isso"
   },
   {
    "text": "were shut down.",
    "tr": "foram desligados."
   },
   {
+   "text": "what comes out of it comes",
+   "tr": "o que sai dela vem"
+  },
+  {
    "text": "what is on the other side.",
    "tr": "o que há do outro lado."
+  },
+  {
+   "text": "what it held.",
+   "tr": "o que ele guardava."
   },
   {
    "text": "what it is.",
    "tr": "vão dizer qual é."
   },
   {
+   "text": "what it saw.",
+   "tr": "viu."
+  },
+  {
+   "text": "wheel that turns in the wind,",
+   "tr": "roda que gira com o vento,"
+  },
+  {
+   "text": "when it opened. I did not",
+   "tr": "quando ela abriu. Eu não"
+  },
+  {
+   "text": "when the next wave was. Then it",
+   "tr": "quando seria a próxima onda. Então"
+  },
+  {
+   "text": "when the wind moves it. I kept",
+   "tr": "o vento a mexe. Eu tinha vontade"
+  },
+  {
+   "text": "when you look away. Three of",
+   "tr": "acesas quando você desvia. Três"
+  },
+  {
+   "text": "when you look up and stay on",
+   "tr": "quando você olha para cima, ficam"
+  },
+  {
    "text": "when. A med tech on a dock",
    "tr": "pergunta quando. Uma técnica"
   },
   {
+   "text": "where home was. I did that.",
+   "tr": "era a casa. Isso fui eu."
+  },
+  {
    "text": "where she keeps the good ones.",
-   "tr": "onde guarda as boas."
+   "tr": "onde guarda as boas notícias."
+  },
+  {
+   "text": "which one it was. The light",
+   "tr": "qual era. A luz já tinha subido"
+  },
+  {
+   "text": "which was the right thing.",
+   "tr": "o que foi o certo."
+  },
+  {
+   "text": "while Tallow worked on the",
+   "tr": "enquanto a Tallow trabalhava no"
+  },
+  {
+   "text": "while before the first wave,",
+   "tr": "tempo antes da primeira onda,"
+  },
+  {
+   "text": "whole hangar at once, the",
+   "tr": "hangar inteiro de uma vez: a luz"
+  },
+  {
+   "text": "whole island and the flat sea",
+   "tr": "ilha inteira, o mar calmo"
+  },
+  {
+   "text": "whole island.",
+   "tr": "inteira."
+  },
+  {
+   "text": "whole job, done right.",
+   "tr": "trabalho inteiro, feito direito."
+  },
+  {
+   "text": "whole wave. Sorry.",
+   "tr": "onda inteira. Desculpa."
+  },
+  {
+   "text": "wind does not know.",
+   "tr": "o vento não sabe."
+  },
+  {
+   "text": "wind on it. It lies flat as",
+   "tr": "vento nele. Ele se estende liso"
+  },
+  {
+   "text": "wind that was not there, slow,",
+   "tr": "vento que não estava lá, devagar,"
+  },
+  {
+   "text": "with a glove, so the name",
+   "tr": "luva, para o nome"
   },
   {
    "text": "with a map pinned to it.",
    "tr": "quadro com um mapa preso."
   },
   {
+   "text": "with my kit open while the",
+   "tr": "o kit aberto enquanto os"
+  },
+  {
+   "text": "with the cracked bench. 2552,",
+   "tr": "tem o banco rachado. 2552, na"
+  },
+  {
+   "text": "with the ship's name on it. We",
+   "tr": "com o nome da nave. Nós a"
+  },
+  {
+   "text": "with the sky going by, I",
+   "tr": "com o céu passando, eu"
+  },
+  {
+   "text": "with their shields up. {TAG}",
+   "tr": "pedras, de escudos erguidos. {TAG}"
+  },
+  {
+   "text": "worked.",
+   "tr": "certo."
+  },
+  {
+   "text": "worked. Twice the Flood went",
+   "tr": "trabalhava. Duas vezes o Flood"
+  },
+  {
+   "text": "worse than if it had been cold.",
+   "tr": "foi pior do que se fosse fria."
+  },
+  {
    "text": "worst things behind doors.",
    "tr": "guardava o pior atrás de portas."
   },
   {
+   "text": "would sit in. I did. Ten",
+   "tr": "segundos."
+  },
+  {
    "text": "wreck still tasted of smoke.",
-   "tr": "destroço ainda sabia a fumaça."
+   "tr": "destroço ainda cheirava a fumaça."
+  },
+  {
+   "text": "wreck. To close it. He cried",
+   "tr": "destroço. Para lacrar. Ele chorou"
   },
   {
    "text": "writes to her father and asks",
    "tr": "doze anos escreve ao pai e"
+  },
+  {
+   "text": "writing it here so that it is",
+   "tr": "escrevendo aqui para que fique"
+  },
+  {
+   "text": "wrote between shots. I do not",
+   "tr": "escreveu entre os tiros. Não"
+  },
+  {
+   "text": "wrote that first, before the",
+   "tr": "nave. Escrevi isso primeiro,"
+  },
+  {
+   "text": "wrote that. It is not a wave.",
+   "tr": "Não é uma onda."
+  },
+  {
+   "text": "year have one rule: never",
+   "tr": "têm uma regra: nunca ficar"
   },
   {
    "text": "you and %u bot: ",
@@ -6129,6 +11309,14 @@
   {
    "text": "midship",
    "tr": "midship"
+  },
+  {
+   "text": "you are the place.",
+   "tr": "o lugar."
+  },
+  {
+   "text": "you hear it again, and that",
+   "tr": "você ouve de novo, e é"
   },
   {
    "text": "zanzibar",
@@ -9384,15 +14572,15 @@
   },
   {
    "text": "\"He went in alone,\" a corporal",
-   "tr": "\"Ele entrou sozinho\", um cabo"
+   "tr": "\"Ele entrou sozinho\", diz um cabo,"
   },
   {
    "text": "\"Others come when we have",
-   "tr": "\"Outros vêm quando temos"
+   "tr": "\"Os outros vêm quando a gente"
   },
   {
    "text": "\"Sergeant Ouko. Everyone says",
-   "tr": "\"Sargento Ouko. Todo mundo diz"
+   "tr": "\"Sargento Ouko. Me chamam de"
   },
   {
    "text": "\"Three breaches,\" Reef says.",
@@ -9400,11 +14588,11 @@
   },
   {
    "text": "\"We hold the fourth. Covenant",
-   "tr": "\"Seguramos a quarta. Do Covenant"
+   "tr": "\"Seguramos a quarta. Recuperadores"
   },
   {
    "text": "\"You are the new volunteer.",
-   "tr": "\"Você é o novo voluntário."
+   "tr": "\"Mais um reforço."
   },
   {
    "text": "\"load bearing\". Tested. Trusted.",
@@ -9416,7 +14604,7 @@
   },
   {
    "text": "\"{TAG}. Can you hold a door.\"",
-   "tr": "\"{TAG}. Aguenta segurar uma porta?\""
+   "tr": "\"{TAG}. Você segura uma porta.\""
   },
   {
    "text": "A NAME FOR THE CHANNEL",
@@ -9432,7 +14620,7 @@
   },
   {
    "text": "A sergeant meets you at the lock.",
-   "tr": "Um sargento recebe você na eclusa."
+   "tr": "Na eclusa, uma sargento espera."
   },
   {
    "text": "Adults. Marines, medics, riggers,",
@@ -9468,11 +14656,11 @@
   },
   {
    "text": "Each volunteer is asked",
-   "tr": "Cada voluntário é perguntado"
+   "tr": "A cada voluntário fazem"
   },
   {
    "text": "Every volunteer needs a call sign.",
-   "tr": "Voluntário precisa de indicativo."
+   "tr": "Cada um precisa de um indicativo."
   },
   {
    "text": "Everything else gets decided",
@@ -9484,7 +14672,7 @@
   },
   {
    "text": "Good. We are short.\"",
-   "tr": "Bom. Estamos com falta.\""
+   "tr": "Ótimo. Estamos com pouca gente.\""
   },
   {
    "text": "Hold the door. Hold the line.",
@@ -9532,11 +14720,11 @@
   },
   {
    "text": "Not unkind. Measuring.",
-   "tr": "Não é grosseria. Medindo."
+   "tr": "Sem grosseria. Avaliando."
   },
   {
    "text": "Others follow where she went.",
-   "tr": "Outros seguiram o caminho dela."
+   "tr": "Outros seguem o caminho dela."
   },
   {
    "text": "Others only heard it told,",
@@ -9560,11 +14748,11 @@
   },
   {
    "text": "Reef. Welcome aboard, {SIR}.\"",
-   "tr": "Reef. Bem-vindo a bordo, {SIR}.\""
+   "tr": "Reef. Boas-vindas, {SIR}.\""
   },
   {
    "text": "Rumour says the Office holds",
-   "tr": "Dizem que o Escritório guarda"
+   "tr": "Dizem que a ONI guarda"
   },
   {
    "text": "She has read it. She does not",
@@ -9584,7 +14772,7 @@
   },
   {
    "text": "She walks you down the spine",
-   "tr": "Ela leva você pela espinha"
+   "tr": "Ela leva você pelo corredor"
   },
   {
    "text": "So a new program takes volunteers.",
@@ -9636,7 +14824,7 @@
   },
   {
    "text": "THE NEW RECRUIT",
-   "tr": "O NOVO RECRUTA"
+   "tr": "A CHEGADA"
   },
   {
    "text": "THE PEACE IS NOT QUIET",
@@ -9724,7 +14912,7 @@
   },
   {
    "text": "They do not get a legend.",
-   "tr": "Eles não ganham lenda."
+   "tr": "Eles não ganham uma lenda."
   },
   {
    "text": "They get a bunk, a rifle",
@@ -9748,7 +14936,7 @@
   },
   {
    "text": "Welcome to the outpost, {TAG}.",
-   "tr": "Bem-vindo ao posto avançado, {TAG}."
+   "tr": "Boas-vindas ao posto, {TAG}."
   },
   {
    "text": "Whoever holds earns the suit.",
@@ -9760,7 +14948,7 @@
   },
   {
    "text": "Your transport docks at the dark",
-   "tr": "Seu transporte atraca no escuro"
+   "tr": "Seu transporte atraca na ponta"
   },
   {
    "text": "a name scratched on the stock:",
@@ -9788,7 +14976,7 @@
   },
   {
    "text": "and he is not here to copy.",
-   "tr": "e ele não está aqui para copiar."
+   "tr": "e ele não está aqui de modelo."
   },
   {
    "text": "and patient, still burn what",
@@ -9844,7 +15032,7 @@
   },
   {
    "text": "end of the platform.",
-   "tr": "na ponta da plataforma."
+   "tr": "escura da plataforma."
   },
   {
    "text": "finished being asked.",
@@ -9868,7 +15056,7 @@
   },
   {
    "text": "held something worth holding.",
-   "tr": "algo que vale a pena segurar."
+   "tr": "segura algo que valha a pena."
   },
   {
    "text": "in it. It sends volunteers.\"",
@@ -9896,11 +15084,11 @@
   },
   {
    "text": "it. They say so quietly.",
-   "tr": "nisso. Dizem baixinho."
+   "tr": "nisso. E dizem isso baixinho."
   },
   {
    "text": "lights work. All the doors do.",
-   "tr": "luzes funciona. Todas as portas."
+   "tr": "luzes funciona. As portas, todas."
   },
   {
    "text": "look at her hands. \"Riggers",
@@ -9912,7 +15100,7 @@
   },
   {
    "text": "mission, and so is the training",
-   "tr": "missão, e o treino também"
+   "tr": "missão, assim como o treino"
   },
   {
    "text": "net, to the empty platform.",
@@ -9924,7 +15112,7 @@
   },
   {
    "text": "of the platform. Half the",
-   "tr": "da plataforma. Metade das"
+   "tr": "central da plataforma. Metade das"
   },
   {
    "text": "one question: will you go on?",
@@ -9948,7 +15136,7 @@
   },
   {
    "text": "salvage crews come for the",
-   "tr": "as equipes de resgate vêm pelo"
+   "tr": "do Covenant vêm atrás do"
   },
   {
    "text": "say what was in it. \"Where you",
@@ -9956,7 +15144,7 @@
   },
   {
    "text": "says, every time. \"Pelican",
-   "tr": "diz sempre. \"Pelican"
+   "tr": "toda vez. \"O Pelican"
   },
   {
    "text": "she says, when she sees you",
@@ -9988,7 +15176,7 @@
   },
   {
    "text": "that goes with each new suit.",
-   "tr": "que acompanha cada armadura nova."
+   "tr": "que vem com cada armadura nova."
   },
   {
    "text": "that is longer for every suit.",
@@ -10008,7 +15196,7 @@
   },
   {
    "text": "the woman who built the first",
-   "tr": "a mulher que construiu o primeiro"
+   "tr": "a mulher que criou os primeiros"
   },
   {
    "text": "they were worth the trouble.",
@@ -10056,7 +15244,7 @@
   },
   {
    "text": "when there is something to call.",
-   "tr": "quando há algo para chamar."
+   "tr": "quando há motivo para chamar."
   },
   {
    "text": "when this is over.\" She says",
@@ -10076,7 +15264,7 @@
   },
   {
    "text": "wreck. Flood comes for us.",
-   "tr": "destroço. Atrás de nós, o Flood."
+   "tr": "destroço. O Flood, atrás de nós."
   },
   {
    "text": "A DEAD REFINERY. NARROW LANES.",
@@ -14767,8 +19955,80 @@
    "tr": "\"Então a rede sabe quem você é.\" | \"Gostei do seu estilo... | \"Não venha chorar pra mim se | esse indicativo...\""
   },
   {
+   "text": "{TAG} brought me water and",
+   "tr": "{TAG} me trouxe água e não"
+  },
+  {
+   "text": "{TAG} called targets and I hit",
+   "tr": "{TAG} marcava alvos e eu"
+  },
+  {
+   "text": "{TAG} found a plate on a rail",
+   "tr": "{TAG} achou uma placa num trilho"
+  },
+  {
    "text": "{TAG} has a bunk with a number",
    "tr": "{TAG} tem um beliche com número"
+  },
+  {
+   "text": "{TAG} held beside me the whole",
+   "tr": "{TAG} ficou ao meu lado o tempo"
+  },
+  {
+   "text": "{TAG} held the far side with",
+   "tr": "{TAG} segurou o lado oposto comigo."
+  },
+  {
+   "text": "{TAG} held the foot of the ramp",
+   "tr": "{TAG} segurava o pé da rampa"
+  },
+  {
+   "text": "{TAG} held the ledge while I",
+   "tr": "{TAG} segurou a beira enquanto eu"
+  },
+  {
+   "text": "{TAG} held the middle. I took",
+   "tr": "{TAG} segurava o meio. Eu peguei"
+  },
+  {
+   "text": "{TAG} held the serving line and",
+   "tr": "{TAG} segurou o balcão e nunca"
+  },
+  {
+   "text": "{TAG} kept to the dry ground",
+   "tr": "{TAG} ficou no chão seco"
+  },
+  {
+   "text": "{TAG} knew the halls by the",
+   "tr": "{TAG} conhecia os corredores na"
+  },
+  {
+   "text": "{TAG} pointed. Teamwork.",
+   "tr": "{TAG} apontava. Trabalho em equipe."
+  },
+  {
+   "text": "{TAG} put me on the mount by",
+   "tr": "{TAG} me pôs na torreta perto"
+  },
+  {
+   "text": "{TAG} told me to stay behind",
+   "tr": "{TAG} mandou eu ficar atrás"
+  },
+  {
+   "text": "{TAG} took the bridge end, I",
+   "tr": "{TAG} pegou a ponta da ponte, eu"
+  },
+  {
+   "text": "{TAG} took the last one and",
+   "tr": "{TAG} pegou o último,"
+  },
+  {
+   "text": "{TAG} walked point with me.",
+   "tr": "{TAG} foi na frente comigo."
+  },
+  {
+   "text": "{TAG} wiped the dust off it",
+   "tr": "{TAG} tirou o pó dela com a"
   },
   {
    "text": "| the net's updated.\" | you get picked on.\" | \"I'm going to keep my eyes",
