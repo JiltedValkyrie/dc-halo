@@ -315,6 +315,28 @@ class VerifyBuildInputsTests(unittest.TestCase):
         os.remove(built / "b30" / vbi.RECORD)   # no record at all: rebaking records it
         self.assertIn("models", vbi.stale_bake_steps(built, "b30", self.fx.root))
 
+    def test_a10_anims_without_a_record_or_with_a_changed_converter_is_stale_and_other_maps_are_not(self):
+        # #334 (her b6: a10's ffbody.bin of 2026-11-06 stayed, the contract bodies played idle only): a10 is never part of --all, so its anims step is a recorded step the refresh rebakes
+        built = self.fx.built
+        self.assertEqual(vbi.stale_bake_steps(built, "a10", self.fx.root), [])
+        put(self.fx.root / "tools/assets/convert_anims.py", "# ffbody stand moves\n", OLD)
+        self.assertEqual(vbi.stale_bake_steps(built, "a10", self.fx.root), ["anims"])
+        self.assertEqual(vbi.stale_bake_steps(built, "b30", self.fx.root), [])   # --all rebakes the Alpha maps' anims in every build
+        rec = json.loads((built / "a10" / vbi.RECORD).read_text())
+        del rec["steps"]["anims"]
+        (built / "a10" / vbi.RECORD).write_text(json.dumps(rec))
+        self.assertEqual(vbi.stale_bake_steps(built, "a10", self.fx.root), ["anims"])   # a bake from before the step was recorded
+
+    def test_rebake_steps_for_a10_anims_runs_anims_before_custom_models_and_restores_the_fanfare(self):
+        want = vbi.rebake_steps("a10", ["anims"])
+        self.assertEqual(want[:4], ["anims", "custom-models", "preferred-models", "skull-model"])
+        self.assertIn("audio", want)   # custom_models.apply slices the tagindex back: the fanfare row comes back with the audio chain
+        both = vbi.rebake_steps("a10", ["models", "anims"])
+        self.assertLess(both.index("anims"), both.index("custom-models"))
+        self.assertLess(both.index("custom-models"), both.index("preferred-models"))
+        self.assertIn("--only " + ",".join(want), vbi.rebake_cmd("a10", ["anims"]))
+        self.assertEqual(vbi.rebake_steps("b30", ["anims"])[0], "anims")
+
     def test_rebake_steps_is_the_list_inside_the_printed_command(self):
         for name, steps in (("a10", ["models"]), ("a10", ["bitmaps"]), ("a10", ["matfx"]), ("b30", ["models"]), ("c40", ["bitmaps", "vehicle-collision"])):
             want = vbi.rebake_steps(name, steps)

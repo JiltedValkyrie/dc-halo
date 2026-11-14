@@ -17,7 +17,7 @@ Each failure names the map, the file, why, and the exact command that fixes it. 
   2. Stale stage: every built map of the disc's release disc(s) is staged, and the staged models.pak, bitmaps.pak, tagindex.bin, anims.pak,
      vehcoll.pak, vehfeat.pak and sfx/matfx.bin are byte for byte the built ones; the staged arenas.bin is byte for byte
      tools/assets/outpost_arenas/<map>.bin (also in the FIREFIGHT copies ffc40 / ffmaw).
-  3. Stale bake: a staged models.pak, bitmaps.pak, vehcoll.pak, vehfeat.pak or sfx/matfx.bin made by an older generator (STEP_SOURCES).
+  3. Stale bake: a staged models.pak, bitmaps.pak, vehcoll.pak, vehfeat.pak, anims.pak or sfx/matfx.bin made by an older generator (STEP_SOURCES).
      With a bake record (assets_build/<map>/bake_record.json, written by build_map.py after each recorded step) the
      generator files' hashes decide; without one, the file's time against the generator files' time (git commit time for a clean tracked
      file, so a fresh clone does not look newer than its assets), and a models.pak without a record is a WARNING naming the re-bake.
@@ -84,10 +84,11 @@ STEP_SOURCES = {
     "vehicle-collision": ("tools/assets/convert_vehicle_collision.py",),
     "matfx": ("tools/assets/export_matfx.py",),
     "audio": ("tools/audio/convert_audio.py", "tools/assets/fanfare_audio.py", "tools/audio/data/grunt_birthday_party.json"),   # F-GRUNT-BIRTHDAY: the skull fanfare in the sfx pak + its tagindex row (a bake before the fanfare must not ship)
+    "anims": ("tools/assets/convert_anims.py", "tools/assets/anim_lib.py"),   # #334: anims.pak + ffbody.bin + anims.json (a10 only for the refresh: stale_bake_steps; the Alpha maps are rebaked whole by --all)
     "vehicle-audio": ("tools/assets/vehicle_audio.py", "tools/assets/ambient_bank.py"),   # sfx/vehsfx.bin + the vehl loop blocks (F-CINE-BANSHEE-AUDIO: a d40 vehsfx baked before the Banshee rule must not ship)
 }
 STEP_OUTPUTS = (("models.pak", "models"), ("bitmaps.pak", "bitmaps"), ("vehcoll.pak", "vehicle-collision"), ("vehfeat.pak", "vehicle-collision"),
-                ("sfx/matfx.bin", "matfx"), ("sfx/vehsfx.bin", "vehicle-audio"), ("tagindex.bin", "audio"))   # the fanfare wrapper rewrites tagindex.bin on every audio run (a10 keeps its audio in assets_build/audio, so the manifest cannot be the output)
+                ("sfx/matfx.bin", "matfx"), ("sfx/vehsfx.bin", "vehicle-audio"), ("tagindex.bin", "audio"), ("anims.pak", "anims"))   # the fanfare wrapper rewrites tagindex.bin on every audio run (a10 keeps its audio in assets_build/audio, so the manifest cannot be the output)
 STAGED_SAME = ("models.pak", "models_x.pak", "cross_quads.pak", "cutscene_cards.pak", "bitmaps.pak", "tagindex.bin", "anims.pak", "anims_ff.pak", "vehcoll.pak", "vehfeat.pak", "sfx/matfx.bin", "subtitles_en.bin", "subtitles_pt_br.bin", "subtitles_ru.bin")   # staged == built, byte for byte; the subtitle blobs exist only after the sister repo's step (F-SUBTITLES-DCSB)
 RECORD = "bake_record.json"
 # gallery.pak's inputs (tools/assets/build_gallery.py and what it imports or reads); build_gallery.py records their hashes in GALLERY_RECORD
@@ -385,7 +386,7 @@ def rebake_steps(map_name: str, steps) -> list:
     steps = list(steps)
     # The fanfare (fanfare_audio.py) is a tagindex row past the retail count: custom_models.apply slices the tagindex back to it, so a rebake of tags / custom-models / models / bitmaps
     # drops the row and the next imported actor takes its tag. Those rebakes run audio + sfx after them (bake order tags -> custom-models -> audio -> sfx); audio alone runs sfx after it.
-    fanfare = "audio" in steps or any(x in steps for x in ("tags", "custom-models")) or (map_name == "a10" and any(x in steps for x in ("models", "bitmaps")))   # only a10 runs custom_models.apply (the slice) after models / bitmaps
+    fanfare = "audio" in steps or any(x in steps for x in ("tags", "custom-models")) or (map_name == "a10" and any(x in steps for x in ("models", "bitmaps", "anims")))   # only a10 runs custom_models.apply (the slice) after models / bitmaps
     # convert_audio rewrites every pak of the audio dir: the steps that read it follow, sfx last. A vehicle-audio rebake alone: vehicle-audio, then sfx (the sfx planner reads the new play blocks).
     chain = audio_chain(map_name) if fanfare else ["vehicle-audio", "sfx"] if "vehicle-audio" in steps else []
     if fanfare and "vehicle-audio" in steps and "vehicle-audio" not in chain:
@@ -396,6 +397,11 @@ def rebake_steps(map_name: str, steps) -> list:
             want += ["bitmaps", "hud-sprites"]
         if "models" in steps or "bitmaps" in steps:
             want += ["models", "impostors", "custom-models", "preferred-models", "skull-model", "campaign-runtime", "placements", "cinematics", "scripted-impostors", "cutscene-cards"]
+        if "anims" in steps:   # #334: custom_models.apply rewrites anims.pak after the step (rig records), preferred-models and skull-model follow it as after models; the audio chain below restores the fanfare row
+            if "custom-models" in want:
+                want.insert(want.index("custom-models"), "anims")   # models and anims both stale: anims still runs before custom-models appends to it
+            else:
+                want += ["anims", "custom-models", "preferred-models", "skull-model"]
         want += [s for s in ("matfx", "skull-model") if s in steps]   # a stale skull-model alone is the step itself (it returned [] and build_a10_map([]) then built EVERY step, 2026-11-07 F-BUILD-SFX-PASSES)
         want += chain
         return [x for x in dict.fromkeys(want) if x not in IMPOSTOR_STEPS]
@@ -404,6 +410,8 @@ def rebake_steps(map_name: str, steps) -> list:
         want += ["bitmaps", "hud-sprites"]
     if "models" in steps or "bitmaps" in steps:
         want += ["models"] + (["preferred-models"] if map_name in CORTANA_MODELS else []) + (["impostors", "cutscene-cards"] if has_cutscene_cards(map_name) else [])
+    if "anims" in steps:
+        want += ["anims"] + (["preferred-models"] if map_name in CORTANA_MODELS else [])   # #334: the Cortana preferred models append to anims.pak
     want += [s for s in ("vehicle-collision", "matfx") if s in steps]
     want += chain
     if map_name in FF_TERMINAL_COPIED and ("models" in steps or "bitmaps" in steps):
@@ -495,6 +503,8 @@ def stale_bake_steps(built: Path, map_name: str, root: Path = ROOT) -> list:
     for rel, step in STEP_OUTPUTS:
         if step in stale or not (built / map_name / rel).is_file():
             continue
+        if step == "anims" and map_name != "a10":
+            continue   # #334: --all rebakes every Alpha map's anims in each build; a10 never is part of it (her b6: a10 ffbody.bin of 2026-11-06 stayed, the OUTPOST bodies played idle only)
         if step not in rec:
             stale.append(step)
             continue
