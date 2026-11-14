@@ -5,6 +5,7 @@
 #include <string.h>
 #include "font.h"
 #include "firefight_report.h"
+#include "outpost_persona.h"   /* opx_people[]: every OUTPOST callsign the players table can show */
 
 static int failures;
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); failures++; } } while (0)
@@ -217,6 +218,23 @@ int main(int argc, char **argv) {
             if (!strip && texts[k].font != MW_FONT_HEADER) CHECK(texts[k].base < 404);
         }
         for (int k = 0; k < rect_count; k++) CHECK(rects[k].x + rects[k].w <= 640 && rects[k].y + rects[k].h <= 480);
+    }
+    /* The players table name column (firefight_report.h: mw_text_fit width 62, floor 70 %): every name it can show fits without "..." in the Halo fonts. The column shows the CALLSIGN
+     * (ffc_who_name_c: REEF, KILN, QUILL, an OUTPOST companion's callsign, the player's TAG of 4 at most, SPARTAN), never the full name ("Sorrel Aldana" is 91 px, 63 at 70 %: chat only).
+     * Longest callsign today MOTHBALL: 76 px at 100 %, 62 px at 81 % (Saira 60 px unshrunk). */
+    {
+        const char *extra[] = { "CHIEF", "SPARTAN", "YOU", "WWWW", "0000", "MMMM" };
+        for (unsigned i = 0; i < OPX_BOTS + sizeof(extra) / sizeof(extra[0]); i++) {
+            const char *name = i < OPX_BOTS ? opx_people[i].callsign : extra[i - OPX_BOTS];
+            text_count = 0;
+            mw_text_fit(&sink, MW_FONT_SMALL, 64, 200, name, MW_WHITE, 62, 100, 70, 0);
+            CHECK(text_count == 1 && strstr(texts[0].text, "...") == NULL && texts[0].width <= 62);
+        }
+        for (int who = 1; who <= 3; who++) {
+            text_count = 0;
+            mw_text_fit(&sink, MW_FONT_SMALL, 64, 200, ffc_who_name(who), MW_WHITE, 62, 100, 70, 0);
+            CHECK(text_count == 1 && strstr(texts[0].text, "...") == NULL && texts[0].width <= 62);
+        }
     }
     if (failures) { printf("firefight_report_test: %d failures\n", failures); return 1; }
     printf("firefight_report_test: ok\n");
