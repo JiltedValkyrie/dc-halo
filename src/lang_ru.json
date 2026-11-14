@@ -97,6 +97,10 @@
    "tr": "    пока он не заработает"
   },
   {
+   "text": "  MAYHEM",
+   "tr": "  ХАОС"
+  },
+  {
    "text": " (HOLD)",
    "tr": " (ДЕРЖАТЬ)"
   },
@@ -107,6 +111,10 @@
   {
    "text": " (all 10 cleared)",
    "tr": " (все 10 отбиты)"
+  },
+  {
+   "text": " ENDLESS",
+   "tr": " БЕСКОНЕЧНО"
   },
   {
    "text": " NEXT: ",
@@ -389,12 +397,36 @@
    "tr": "%s   ВОЗРАСТ %d"
   },
   {
+   "text": "%s   RELEASE: SEND   B: CANCEL   LEFT / RIGHT: WHO",
+   "tr": "%s   ОТПУСТИТЬ: ОТПРАВИТЬ   B: ОТМЕНА   ВЛЕВО / ВПРАВО: КОМУ"
+  },
+  {
+   "text": "%s  %d O'CLOCK  %d M",
+   "tr": "%s  НА %d ЧАСОВ  %d М"
+  },
+  {
+   "text": "%s  %u HELD",
+   "tr": "%s  УДЕРЖАНО: %u"
+  },
+  {
+   "text": "%s  -%u SUPPLY",
+   "tr": "%s  -%u ПРИПАСОВ"
+  },
+  {
+   "text": "%s  BIOFOAM  GET UP   %u LEFT",
+   "tr": "%s  БИОПЕНА  ВСТАТЬ   ОСТАЛОСЬ %u"
+  },
+  {
    "text": "%s %s. %s. %s. Trust: %s.",
    "tr": "%s %s. %s. %s. Доверие: %s."
   },
   {
    "text": "%s Now %d%%.",
    "tr": "%s Сейчас %d%%."
+  },
+  {
+   "text": "%s TO USE TERMINAL",
+   "tr": "%s — ТЕРМИНАЛ"
   },
   {
    "text": "%s%s AND %s",
@@ -451,6 +483,10 @@
   {
    "text": "%u min",
    "tr": "%u мин"
+  },
+  {
+   "text": "(It does not speak.)",
+   "tr": "(Оно не говорит.)"
   },
   {
    "text": "(NOTHING TO SAY)",
@@ -537,6 +573,14 @@
    "tr": ". Они заменяют бонусы прошлой ступени."
   },
   {
+   "text": "10 TARGETS, SOME WALK",
+   "tr": "10 МИШЕНЕЙ, ЧАСТЬ ХОДИТ"
+  },
+  {
+   "text": "14 TARGETS AND A TEST DRIVE",
+   "tr": "14 МИШЕНЕЙ И ТЕСТ-ДРАЙВ"
+  },
+  {
    "text": "1: alone. A death ends the run.",
    "tr": "1: в одиночку. Смерть заканчивает заход."
   },
@@ -599,6 +643,10 @@
   {
    "text": "4: you, REEF (Blue), KILN (Red) and QUILL (White).",
    "tr": "4: вы, REEF (синий), KILN (красный) и QUILL (белый)."
+  },
+  {
+   "text": "6 STANDING TARGETS",
+   "tr": "6 НЕПОДВИЖНЫХ МИШЕНЕЙ"
   },
   {
    "text": "60 fps for this run only, video at Performance. Crowded waves hold 30. Saved settings unchanged.",
@@ -997,8 +1045,20 @@
    "tr": ">> Можно изменить инверсию обзора, раскладку кнопок,\n    управление движением и другие настройки.\n>> Для этого нажмите START, выберите СОХРАНИТЬ И ВЫЙТИ,\n    чтобы вернуться в ГЛАВНОЕ МЕНЮ, затем выберите НАСТРОЙКИ."
   },
   {
+   "text": "A  ENDLESS        B  FINISH",
+   "tr": "A  БЕСКОНЕЧНО        B  ЗАВЕРШИТЬ"
+  },
+  {
+   "text": "A COMBAT SIMULATION BUILT FROM",
+   "tr": "БОЕВАЯ СИМУЛЯЦИЯ, СОБРАННАЯ ИЗ"
+  },
+  {
    "text": "A Covenant plant of ledges, lifts and a waterfall.",
    "tr": "Завод Ковенанта: уступы, лифты и водопад."
+  },
+  {
+   "text": "A JOKE",
+   "tr": "ШУТКА"
   },
   {
    "text": "A LIGHT SHAFT STANDS OVER IT UNTIL YOU TAKE IT.",
@@ -1009,20 +1069,56 @@
    "tr": "Комната с дверью"
   },
   {
+   "text": "A baker's fourth child, drafted into the fleet's galley and then into the line when they found he could shoot. He was the cook of a survey team that sat three days in a tree above the swamp yard when the Flood came out, and he gave the detachment his last tin of biscuits before he asked to stay. He brings snacks to every briefing, remembers everyone's tea order and fears an empty larder. He is the one who wrote the platoon's first newsletter, which was entirely recipes.",
+   "tr": "Четвёртый ребёнок пекаря: призван на камбуз флота, а потом в строй, когда выяснилось, что он умеет стрелять. Был поваром разведгруппы, что три дня просидела на дереве над болотистым двором, когда вышел Потоп, и отдал отряду последнюю банку галет, прежде чем попросился остаться. Приносит перекус на каждый инструктаж, помнит, кто какой чай пьёт, и боится пустой кладовой. Это он написал первую газету взвода, целиком из рецептов."
+  },
+  {
    "text": "A beach under Forerunner pylons, stairs and decks.",
    "tr": "Пляж под пилонами Предтеч: лестницы и палубы."
+  },
+  {
+   "text": "A biscuit was a ship's food: twice-baked hard bread that would keep for a voyage and break a tooth. It is the plain thing that carries a crew through a long trip. So BISCUIT is sturdy, filling and always in somebody's pocket.",
+   "tr": "Галета была корабельной едой: дважды пропечённый сухарь, что не портится за плавание и ломает зубы. Простая вещь, на которой команда переживает долгий путь. Поэтому BISCUIT крепкий, сытный и всегда у кого-то в кармане."
+  },
+  {
+   "text": "A brigand is a robber of the mountain road, and a figure of legend: the outlaw who steals from the rich and boasts about it. Stories always give him a laugh and a good reason. So BRIGAND steals the enemy's afternoon and enjoys it.",
+   "tr": "Бриганд — разбойник горной дороги и фигура легенд: изгой, что грабит богатых и хвастается этим. Истории всегда дают ему смех и веский повод. Поэтому BRIGAND крадёт у врага весь день и получает от этого удовольствие."
   },
   {
    "text": "A bright light dims what is around it a little.",
    "tr": "Яркий свет слегка приглушает всё вокруг."
   },
   {
+   "text": "A brother, Mads, lost in the war; a sister, Karin, who writes monthly.",
+   "tr": "Брат Мадс погиб на войне; сестра Карин пишет каждый месяц."
+  },
+  {
+   "text": "A brother, Teo, runs the family salt works; they trade a postcard a month.",
+   "tr": "Брат Тео ведёт семейный солеварный промысел; раз в месяц они обмениваются открытками."
+  },
+  {
    "text": "A busier moving surface.",
    "tr": "Поверхность движется живее."
   },
   {
+   "text": "A cargo handler who drifted into demolition work in the war and was good enough to be kept. He was sent to the generator room with enough charges to end it if the shutdown failed, was not upset when it did not, and asked to stay in case of a next time. He cheats at cards and knows it, tells tall stories about the war and fears the one charge that does not go. He claims he served within sight of the Chief; nobody can prove it, and nobody has caught him in a lie yet.",
+   "tr": "Грузчик, на войне переквалифицировавшийся в подрывника, и настолько хороший, что его оставили. Его отправили в генераторную с зарядами, чтобы всё закончить, если отключение сорвётся; он не расстроился, когда не сорвалось, и попросился остаться на случай следующего раза. Жульничает в карты и знает это, травит байки о войне и боится того единственного заряда, что не сработает. Утверждает, что служил в пределах видимости шефа; доказать никто не может, но и на лжи его пока не поймали."
+  },
+  {
+   "text": "A chandler's granddaughter and a vehicle mechanic, then a combat engineer. She came to the crash site with the detachment, sat in the lifeboat's wreck with her kit open while the others held the ledge, got its beacon to answer, and joined because the program had better generators. She talks to machines as to old friends, gives every tool a name and fears the day nothing she can fix is left. She reads manuals for fun and has read the same manual four times.",
+   "tr": "Внучка торговца корабельными припасами, автомеханик, затем боевой инженер. Пришла к месту крушения с отрядом, сидела в обломках спасательной капсулы с открытым ящиком инструментов, пока остальные держали уступ, заставила её маяк ответить и вступила, потому что у программы генераторы лучше. Говорит с машинами, как со старыми друзьями, даёт имя каждому инструменту и боится дня, когда чинить станет нечего. Читает руководства для удовольствия и одно и то же прочла четыре раза."
+  },
+  {
+   "text": "A cinder is the glowing remnant of a fire, small and red, that keeps its heat long after the flame has gone. A dropped cinder can start a larger fire than the one it came from. So CINDER stays warm, small and dangerous, and is best handled with care.",
+   "tr": "Уголёк — тлеющий остаток огня, маленький и красный, что хранит жар долго после того, как пламя ушло. Обронённый уголёк может разжечь пожар больше того, из которого вышел. Поэтому в CINDER — тепло, малый рост и опасность, и обращаться с этим лучше бережно."
+  },
+  {
    "text": "A clean picture.",
    "tr": "Чистая картинка."
+  },
+  {
+   "text": "A clinic nurse's daughter, a corpsman at nineteen, nine years of field medicine before the program wanted medics who could also hold a line. She was posted to the detachment after Paper wrote to the program office, and came up with the medical drop to the top floor of the library tower. She hums while she stitches, keeps boiled sweets for the frightened and fears the day her hands shake. She does not talk about the ring; she says she treated people who were.",
+   "tr": "Дочь медсестры клиники, санитар в девятнадцать, девять лет полевой медицины, пока программе не понадобились медики, способные держать линию. Её назначили в отряд после письма Paper в управление программы, и она поднялась с медицинским сбросом на верхний этаж башни библиотеки. Напевает, пока зашивает, держит леденцы для испуганных и боится дня, когда задрожат руки. О кольце не говорит; говорит, что лечила тех, кто там был."
   },
   {
    "text": "A dark ring of walkways around a central core.",
@@ -1051,6 +1147,10 @@
   {
    "text": "A frozen canyon that bends between two bases.",
    "tr": "Изогнутый ледяной каньон между двумя базами."
+  },
+  {
+   "text": "A full overshield, at once.",
+   "tr": "Полный сверхщит, сразу."
   },
   {
    "text": "A high stone yard of ramps, pits and tombstones.",
@@ -1213,12 +1313,24 @@
    "tr": "ВЫЙТИ НА ЗАСТАВКУ"
   },
   {
+   "text": "ABOUT ME",
+   "tr": "О СЕБЕ"
+  },
+  {
    "text": "ACCEPT CHANGES",
    "tr": "ПРИНЯТЬ ИЗМЕНЕНИЯ"
   },
   {
+   "text": "ACCURACY",
+   "tr": "ТОЧНОСТЬ"
+  },
+  {
    "text": "ACHIEVEMENTS",
    "tr": "ДОСТИЖЕНИЯ"
+  },
+  {
+   "text": "ACQUAINTED",
+   "tr": "ЗНАКОМЫЙ"
   },
   {
    "text": "ACTION",
@@ -1233,8 +1345,28 @@
    "tr": "ИЗМЕНИТЬ"
   },
   {
+   "text": "ADVICE",
+   "tr": "СОВЕТ"
+  },
+  {
    "text": "AERIALS",
    "tr": "АНТЕННА"
+  },
+  {
+   "text": "AFFINITY AS EARNED",
+   "tr": "СБЛИЖЕНИЕ КАК ЗАРАБОТАНО"
+  },
+  {
+   "text": "AFFINITY GAINS X1.1, TOPICS",
+   "tr": "СБЛИЖЕНИЕ X1.1, ТЕМЫ"
+  },
+  {
+   "text": "AFFINITY GAINS X1.2, TOPICS",
+   "tr": "СБЛИЖЕНИЕ X1.2, ТЕМЫ"
+  },
+  {
+   "text": "AFFINITY GAINS X1.3, TOPICS",
+   "tr": "СБЛИЖЕНИЕ X1.3, ТЕМЫ"
   },
   {
    "text": "AGE",
@@ -1245,12 +1377,24 @@
    "tr": "Сначала ИИ и киборги!"
   },
   {
+   "text": "AIRBORNE +%u",
+   "tr": "В ВОЗДУХЕ +%u"
+  },
+  {
+   "text": "ALL",
+   "tr": "ВСЕМ"
+  },
+  {
    "text": "ALL CLEARED",
    "tr": "ВСЁ ПРОЙДЕНО"
   },
   {
    "text": "ALL CONTRACTS CLEARED",
    "tr": "ВСЕ КОНТРАКТЫ ПРОЙДЕНЫ"
+  },
+  {
+   "text": "ALLIES",
+   "tr": "СОЮЗНИКИ"
   },
   {
    "text": "ALL|NONE|WARTHOG|GHOST|SCORPION",
@@ -1261,12 +1405,28 @@
    "tr": "УЖЕ НА ВЫСШЕМ УРОВНЕ."
   },
   {
+   "text": "ALREADY CHARGED",
+   "tr": "УЖЕ ЗАРЯЖЕНО"
+  },
+  {
    "text": "ALREADY IN YOUR SQUAD: %s",
    "tr": "УЖЕ В ОТРЯДЕ: %s"
   },
   {
    "text": "AMMO",
    "tr": "ПАТРОНЫ"
+  },
+  {
+   "text": "AMMO +1 MAG",
+   "tr": "ПАТРОНЫ +1 МАГАЗИН"
+  },
+  {
+   "text": "AMMO REFILLED",
+   "tr": "ПАТРОНЫ ПОПОЛНЕНЫ"
+  },
+  {
+   "text": "ANCHOR",
+   "tr": "ЯКОРЬ"
   },
   {
    "text": "ANTI-ALIASING",
@@ -1293,6 +1453,10 @@
    "tr": "НОВАЯ БРОНЯ"
   },
   {
+   "text": "ARMOURY",
+   "tr": "ОРУЖЕЙНАЯ"
+  },
+  {
    "text": "ASK",
    "tr": "ВОПРОС"
   },
@@ -1305,8 +1469,16 @@
    "tr": "ШТУРМ ЦЕНТРА УПРАВЛЕНИЯ"
   },
   {
+   "text": "ASSAULT RIFLE",
+   "tr": "ШТУРМОВАЯ ВИНТОВКА"
+  },
+  {
    "text": "ASSETS",
    "tr": "РЕСУРСЫ"
+  },
+  {
+   "text": "ATTACK",
+   "tr": "АТАКА"
   },
   {
    "text": "AUDIO",
@@ -1601,6 +1773,10 @@
    "tr": "ПРОШЛОЕ"
   },
   {
+   "text": "BALANCE  %lu SUPPLY",
+   "tr": "БАЛАНС  %lu ПРИПАСОВ"
+  },
+  {
    "text": "BALANCED",
    "tr": "БАЛАНС"
   },
@@ -1615,6 +1791,10 @@
   {
    "text": "BANSHEE OUT",
    "tr": "ВЫЛЕТ НА БАНШИ"
+  },
+  {
+   "text": "BARRACKS",
+   "tr": "КАЗАРМА"
   },
   {
    "text": "BASE",
@@ -1633,8 +1813,16 @@
    "tr": "BEACHHEAD"
   },
   {
+   "text": "BEFORE WAVE 1",
+   "tr": "ДО ВОЛНЫ 1"
+  },
+  {
    "text": "BEST",
    "tr": "РЕКОРД"
+  },
+  {
+   "text": "BEST CHAIN",
+   "tr": "ЛУЧШАЯ ЦЕПОЧКА"
   },
   {
    "text": "BEST EASY",
@@ -1657,6 +1845,10 @@
    "tr": "БИОПЕНА"
   },
   {
+   "text": "BIOFOAM  %u LEFT",
+   "tr": "БИОПЕНА  ОСТАЛОСЬ %u"
+  },
+  {
    "text": "BLACK",
    "tr": "ЧЁРНЫЙ"
   },
@@ -1667,6 +1859,10 @@
   {
    "text": "BLUE",
    "tr": "СИНИЙ"
+  },
+  {
+   "text": "BONDED",
+   "tr": "СВОЙ"
   },
   {
    "text": "BOT",
@@ -1683,6 +1879,10 @@
   {
    "text": "BOUGHT.",
    "tr": "КУПЛЕНО."
+  },
+  {
+   "text": "BRIDGE CANYON",
+   "tr": "КАНЬОН С МОСТОМ"
   },
   {
    "text": "BRIEFING",
@@ -2013,8 +2213,16 @@
    "tr": "КАПИТАН КИЗ"
   },
   {
+   "text": "CARNAGE",
+   "tr": "ИТОГИ"
+  },
+  {
    "text": "CARNAGE REPORT",
    "tr": "ИТОГИ БОЯ"
+  },
+  {
+   "text": "CARRIED",
+   "tr": "В РУКАХ"
   },
   {
    "text": "CARTOGRAPHER FOUND",
@@ -2041,6 +2249,30 @@
    "tr": "БЛЕСК ПЕРСОНАЖЕЙ"
   },
   {
+   "text": "CHARGED",
+   "tr": "ЗАРЯЖЕНО"
+  },
+  {
+   "text": "CHAT LOG",
+   "tr": "ЖУРНАЛ ЧАТА"
+  },
+  {
+   "text": "CHAT WHEEL",
+   "tr": "КОЛЕСО ЧАТА"
+  },
+  {
+   "text": "CHAT WHEEL: HOLD %s, STICK PICKS, RELEASE SENDS. START OPENS THIS MENU",
+   "tr": "КОЛЕСО ЧАТА: ДЕРЖИТЕ %s, СТИК ВЫБИРАЕТ, ОТПУСК ОТПРАВЛЯЕТ. START ОТКРЫВАЕТ ЭТО МЕНЮ"
+  },
+  {
+   "text": "CHAT WHEEL: HOLD B, STICK PICKS, RELEASE SENDS. A TAP OF B IS STILL THE MELEE",
+   "tr": "КОЛЕСО ЧАТА: ДЕРЖИТЕ B, СТИК ВЫБИРАЕТ, ОТПУСК ОТПРАВЛЯЕТ. КОРОТКОЕ НАЖАТИЕ B — ВСЁ ЕЩЁ УДАР"
+  },
+  {
+   "text": "CHAT WHEEL: HOLD START 1/3 S, STICK PICKS, RELEASE SENDS. A TAP OPENS THIS MENU",
+   "tr": "КОЛЕСО ЧАТА: ДЕРЖИТЕ START 1/3 С, СТИК ВЫБИРАЕТ, ОТПУСК ОТПРАВЛЯЕТ. КОРОТКОЕ НАЖАТИЕ ОТКРЫВАЕТ ЭТО МЕНЮ"
+  },
+  {
    "text": "CHECK",
    "tr": "ПРОВЕРИТЬ"
   },
@@ -2059,6 +2291,10 @@
   {
    "text": "CHECKING VMU",
    "tr": "ПРОВЕРКА VMU"
+  },
+  {
+   "text": "CHIEF",
+   "tr": "ШЕФ"
   },
   {
    "text": "CHOOSE",
@@ -2113,6 +2349,14 @@
    "tr": "ЦВЕТ"
   },
   {
+   "text": "COMMS",
+   "tr": "СВЯЗЬ"
+  },
+  {
+   "text": "COMPLIMENT",
+   "tr": "КОМПЛИМЕНТ"
+  },
+  {
    "text": "CONNECT CONTROLLER",
    "tr": "ПОДКЛЮЧИТЕ КОНТРОЛЛЕР"
   },
@@ -2149,12 +2393,20 @@
    "tr": "КОНТРАКТ %u"
   },
   {
+   "text": "CONTRACT COMPLETE",
+   "tr": "КОНТРАКТ ВЫПОЛНЕН"
+  },
+  {
    "text": "CONTRACTS",
    "tr": "КОНТРАКТЫ"
   },
   {
    "text": "CONTRAST",
    "tr": "КОНТРАСТ"
+  },
+  {
+   "text": "CONTROL ROOM APPROACH",
+   "tr": "ПОДХОД К ЦЕНТРУ УПРАВЛЕНИЯ"
   },
   {
    "text": "CONTROL SCHEME",
@@ -2189,6 +2441,10 @@
    "tr": "АТАКА КОВЕНАНТА"
   },
   {
+   "text": "COVER ME",
+   "tr": "ПРИКРОЙ"
+  },
+  {
    "text": "CRASH SITE",
    "tr": "МЕСТО КРУШЕНИЯ"
   },
@@ -2203,6 +2459,10 @@
   {
    "text": "CROUCH",
    "tr": "ПРИСЕСТЬ"
+  },
+  {
+   "text": "CROUCH BY %s TO REVIVE",
+   "tr": "ПРИСЯДЬТЕ У %s — ПОДНЯТЬ"
   },
   {
    "text": "CRT (FLATSCREEN)",
@@ -2825,6 +3085,14 @@
    "tr": "D40 X70 ЛЕГЕНДАРНЫЙ"
   },
   {
+   "text": "DAMAGE TAKEN",
+   "tr": "ПОЛУЧЕНО УРОНА"
+  },
+  {
+   "text": "DEAD",
+   "tr": "МЁРТВ"
+  },
+  {
    "text": "DEAD LIGHT",
    "tr": "DEAD LIGHT"
   },
@@ -2843,6 +3111,10 @@
   {
    "text": "DELETE",
    "tr": "СТЕРЕТЬ"
+  },
+  {
+   "text": "DEMO",
+   "tr": "ПОДРЫВНИК"
   },
   {
    "text": "DETAIL DISTANCE",
@@ -2913,6 +3185,22 @@
    "tr": "ВНИЗ"
   },
   {
+   "text": "DOWN  %d",
+   "tr": "ЛЕЖИТ  %d"
+  },
+  {
+   "text": "DOWN %d",
+   "tr": "ЛЕЖИТ %d"
+  },
+  {
+   "text": "DOWN %d s",
+   "tr": "ЛЕЖИТ %d с"
+  },
+  {
+   "text": "DOWNS",
+   "tr": "ПАДЕНИЯ"
+  },
+  {
    "text": "DRAW DISTANCE",
    "tr": "ПРОРИСОВКА"
   },
@@ -2927,6 +3215,14 @@
   {
    "text": "DREAMCAST MATCHES",
    "tr": "МАТЧИ DREAMCAST"
+  },
+  {
+   "text": "DRIVE",
+   "tr": "ВЕДИ"
+  },
+  {
+   "text": "DRIVER",
+   "tr": "ВОДИТЕЛЬ"
   },
   {
    "text": "DRIVING",
@@ -3209,6 +3505,14 @@
    "tr": "Лежу. Нужна помощь."
   },
   {
+   "text": "Down? Press to get back up where you fell. 3 a run.",
+   "tr": "Упали? Нажмите, чтобы встать на месте. 3 за забег."
+  },
+  {
+   "text": "Down? Press to get back up. One free on Easy, 3 more a run.",
+   "tr": "Упали? Нажмите, чтобы встать. Одно бесплатно на лёгком, ещё 3 за забег."
+  },
+  {
    "text": "Dreamcast Maths Library",
    "tr": "Математическая библиотека Dreamcast"
   },
@@ -3239,6 +3543,10 @@
   {
    "text": "Driver's seat, yes!",
    "tr": "За руль, да!"
+  },
+  {
+   "text": "Drives if nobody else will; would rather ride the gun.",
+   "tr": "Водит, если больше некому; охотнее сидит за пушкой."
   },
   {
    "text": "Driving, Chief!",
@@ -3289,8 +3597,28 @@
    "tr": "END"
   },
   {
+   "text": "ENDLESS",
+   "tr": "БЕСКОНЕЧНО"
+  },
+  {
+   "text": "ENEMIES ALIVE",
+   "tr": "ВРАГОВ В ЖИВЫХ"
+  },
+  {
+   "text": "ENEMIES LEFT %u    SCORE %d    KILLS %u",
+   "tr": "ВРАГОВ ОСТАЛОСЬ %u    СЧЁТ %d    УБИЙСТВ %u"
+  },
+  {
    "text": "ENGINE DOWN",
    "tr": "ОТКАЗ ДВИГАТЕЛЯ"
+  },
+  {
+   "text": "ENGINE ROOM",
+   "tr": "МАШИННОЕ ОТДЕЛЕНИЕ"
+  },
+  {
+   "text": "ENGINEER",
+   "tr": "ИНЖЕНЕР"
   },
   {
    "text": "ENTER",
@@ -3311,6 +3639,10 @@
   {
    "text": "ESCAPE POD",
    "tr": "КАПСУЛА"
+  },
+  {
+   "text": "ESTRANGED",
+   "tr": "ОТЧУЖДЁН"
   },
   {
    "text": "EXPERIENCE",
@@ -3374,7 +3706,7 @@
   },
   {
    "text": "Eleven years as a hull rigger at Kestrel Yard, then four in the fleet, the last as a marine sergeant seconded to the Spartan detachment. The yard shut when the war budget moved and the fleet wanted riggers who could work under fire, so she signed for the pay and the rank. A recruited adult, not raised for this. She hums old sea songs on the comm, names her rifles after ships, jokes when she is frightened and fears silence on the line. She thinks the Chief is the man the rest of them are practising for.",
-   "tr": "Одиннадцать лет такелажником корпусов на верфи «Кестрел», потом четыре во флоте, последний — сержантом морской пехоты при отряде «Спартан». Верфь закрыли, когда военный бюджет ушёл, а флоту нужны были такелажники, способные работать под огнём, и она подписалась ради жалованья и звания. Завербованная взрослая, её к этому не растили. Напевает в эфире старые морские песни, называет винтовки в честь кораблей, шутит, когда страшно, и боится тишины на линии. Считает шефа тем, ради кого остальные тренируются."
+   "tr": "Одиннадцать лет такелажником корпусов на верфи «Кестрел-Ярд», потом четыре во флоте, последний — сержантом морской пехоты при отряде «Спартан». Верфь закрыли, когда военный бюджет ушёл, а флоту нужны были такелажники, способные работать под огнём, и она подписалась ради жалованья и звания. Завербованная взрослая, её к этому не растили. Напевает в эфире старые морские песни, называет винтовки в честь кораблей, шутит, когда страшно, и боится тишины на линии. Считает шефа тем, ради кого остальные тренируются."
   },
   {
    "text": "Empty! Empty!",
@@ -3553,12 +3885,28 @@
    "tr": "FAIRY"
   },
   {
+   "text": "FAMILY",
+   "tr": "СЕМЬЯ"
+  },
+  {
    "text": "FAR",
    "tr": "ДАЛЕКО"
   },
   {
    "text": "FAR PROPS",
    "tr": "ДАЛЬНИЕ ПРЕДМЕТЫ"
+  },
+  {
+   "text": "FAV WEAPON",
+   "tr": "ЛЮБИМОЕ ОРУЖИЕ"
+  },
+  {
+   "text": "FAVOURITE",
+   "tr": "ЛЮБИМОЕ"
+  },
+  {
+   "text": "FEARS",
+   "tr": "СТРАХИ"
   },
   {
    "text": "FEET FIRST",
@@ -3645,12 +3993,20 @@
    "tr": "ФОНАРЬ НА ОБЪЕКТАХ"
   },
   {
+   "text": "FLIRT",
+   "tr": "ФЛИРТ"
+  },
+  {
    "text": "FLOOD",
    "tr": "ПОТОП"
   },
   {
    "text": "FOGGY",
    "tr": "ТУМАН"
+  },
+  {
+   "text": "FOLLOW ME",
+   "tr": "ЗА МНОЙ"
   },
   {
    "text": "FPS COUNTER",
@@ -3663,6 +4019,10 @@
   {
    "text": "FRAME RATE",
    "tr": "ЧАСТОТА КАДРОВ"
+  },
+  {
+   "text": "FRIEND",
+   "tr": "ДРУГ"
   },
   {
    "text": "FRIEND ID",
@@ -4069,6 +4429,10 @@
    "tr": "НАСТРОЙКИ ИГРЫ"
   },
   {
+   "text": "GAME OVER",
+   "tr": "ИГРА ОКОНЧЕНА"
+  },
+  {
    "text": "GAME TYPE",
    "tr": "ТИП ИГРЫ"
   },
@@ -4081,16 +4445,32 @@
    "tr": "ПОЛ"
   },
   {
+   "text": "GET READY",
+   "tr": "ПРИГОТОВЬТЕСЬ"
+  },
+  {
    "text": "GHOST",
    "tr": "ПРИЗРАК"
+  },
+  {
+   "text": "GO AWAY",
+   "tr": "ОТОЙДИ"
   },
   {
    "text": "GODRAYS",
    "tr": "ЛУЧИ СВЕТА"
   },
   {
+   "text": "GOODBYE",
+   "tr": "ПОКА"
+  },
+  {
    "text": "GRAIN",
    "tr": "ЗЕРНО"
+  },
+  {
+   "text": "GRAV LIFT FIELD",
+   "tr": "ПОЛЕ ГРАВИЛИФТА"
   },
   {
    "text": "GRAVITY LIFT",
@@ -4105,8 +4485,24 @@
    "tr": "ЗЕЛЁНЫЙ"
   },
   {
+   "text": "GRENADE +%u",
+   "tr": "ГРАНАТА +%u"
+  },
+  {
+   "text": "GRENADE KILLS",
+   "tr": "УБИЙСТВА ГРАНАТОЙ"
+  },
+  {
    "text": "GRENADES",
    "tr": "ГРАНАТЫ"
+  },
+  {
+   "text": "GRUNT",
+   "tr": "ГРАНТ"
+  },
+  {
+   "text": "GUNNER",
+   "tr": "ПУЛЕМЁТЧИК"
   },
   {
    "text": "Get behind me!",
@@ -4357,12 +4753,28 @@
    "tr": "ОДИН НА ОДИН (IP)"
   },
   {
+   "text": "HEADSHOT +%u",
+   "tr": "В ГОЛОВУ +%u"
+  },
+  {
+   "text": "HEADSHOTS",
+   "tr": "В ГОЛОВУ"
+  },
+  {
    "text": "HEALTH",
    "tr": "ЗДОРОВЬЕ"
   },
   {
+   "text": "HELLO",
+   "tr": "ПРИВЕТ"
+  },
+  {
    "text": "HELP",
    "tr": "ПОМОЩЬ"
+  },
+  {
+   "text": "HELP ME",
+   "tr": "ПОМОГИ"
   },
   {
    "text": "HEROIC",
@@ -4377,12 +4789,28 @@
    "tr": "РЕКОРДЫ"
   },
   {
+   "text": "HOLD",
+   "tr": "СТОЙ"
+  },
+  {
    "text": "HOLD ",
    "tr": "ДЕРЖАТЬ "
   },
   {
+   "text": "HOLD %s",
+   "tr": "ДЕРЖАТЬ %s"
+  },
+  {
+   "text": "HOLD %s: CHAT WHEEL   (START: MENU)",
+   "tr": "ДЕРЖАТЬ %s: КОЛЕСО ЧАТА   (START: МЕНЮ)"
+  },
+  {
    "text": "HOLD B",
    "tr": "ДЕРЖАТЬ B"
+  },
+  {
+   "text": "HOLD B: CHAT WHEEL   (A QUICK TAP: MELEE)",
+   "tr": "ДЕРЖАТЬ B: КОЛЕСО ЧАТА   (КОРОТКО: УДАР)"
   },
   {
    "text": "HOLD D-PAD DOWN",
@@ -4405,6 +4833,10 @@
    "tr": "ДЕРЖАТЬ START"
   },
   {
+   "text": "HOLD START: CHAT WHEEL   (A QUICK TAP: MENU)",
+   "tr": "ДЕРЖАТЬ START: КОЛЕСО ЧАТА   (КОРОТКО: МЕНЮ)"
+  },
+  {
    "text": "HOME",
    "tr": "HOME"
   },
@@ -4423,6 +4855,10 @@
   {
    "text": "HOST VERSION DIFFERS",
    "tr": "У ХОСТА ДРУГАЯ ВЕРСИЯ"
+  },
+  {
+   "text": "HOW ARE YOU",
+   "tr": "КАК ДЕЛА"
   },
   {
    "text": "HUD MARGIN",
@@ -5241,6 +5677,10 @@
    "tr": "В ЗАПАСЕ"
   },
   {
+   "text": "INDEX VAULT",
+   "tr": "ХРАНИЛИЩЕ ИНДЕКСА"
+  },
+  {
    "text": "INDICATORS",
    "tr": "ИНДИКАТОРЫ"
   },
@@ -5275,6 +5715,10 @@
   {
    "text": "INVISIBLE PLAYERS",
    "tr": "НЕВИДИМЫЕ ИГРОКИ"
+  },
+  {
+   "text": "IT COULD NOT BE TAKEN",
+   "tr": "ВЗЯТЬ НЕ УДАЛОСЬ"
   },
   {
    "text": "ITEMS",
@@ -5477,6 +5921,14 @@
    "tr": "КЛАВИАТУРА + МЫШЬ"
   },
   {
+   "text": "KEYBOARD FOUND ON PORT %c",
+   "tr": "КЛАВИАТУРА В ПОРТУ %c"
+  },
+  {
+   "text": "KEYBOARD ON PORT %c: PRESS T TO CHAT",
+   "tr": "КЛАВИАТУРА В ПОРТУ %c: T — ЧАТ"
+  },
+  {
    "text": "KEYES",
    "tr": "КИЗ"
   },
@@ -5495,6 +5947,14 @@
   {
    "text": "KILL PENALTY",
    "tr": "ШТРАФ ЗА УБИЙСТВО"
+  },
+  {
+   "text": "KILLS",
+   "tr": "УБИЙСТВА"
+  },
+  {
+   "text": "KIN",
+   "tr": "РОДНЯ"
   },
   {
    "text": "KOS",
@@ -5581,6 +6041,10 @@
    "tr": "ПОСЛЕДНИЙ УРОВЕНЬ"
   },
   {
+   "text": "LAST MISSION",
+   "tr": "ПОСЛЕДНЯЯ МИССИЯ"
+  },
+  {
    "text": "LEADERBOARD",
    "tr": "ЛИДЕРЫ"
   },
@@ -5595,6 +6059,10 @@
   {
    "text": "LEFT",
    "tr": "ВЛЕВО"
+  },
+  {
+   "text": "LEFT / RIGHT  CHOOSE     A  SELECT     B  OUTPOST MENU",
+   "tr": "ВЛЕВО / ВПРАВО  ВЫБОР     A  ПРИНЯТЬ     B  МЕНЮ АВАНПОСТА"
   },
   {
    "text": "LEFT / RIGHT: slot 1 or 2. A: change it, then press the new button.",
@@ -5645,12 +6113,24 @@
    "tr": "ВЫБОР УРОВНЯ"
   },
   {
+   "text": "LIFEBOAT BAY",
+   "tr": "ОТСЕК СПАСАТЕЛЬНЫХ КАПСУЛ"
+  },
+  {
    "text": "LIGHT",
    "tr": "ЛЁГКИЙ"
   },
   {
    "text": "LIGHT BRIDGE",
    "tr": "СВЕТОВОЙ МОСТ"
+  },
+  {
+   "text": "LIKE...?",
+   "tr": "НРАВИТСЯ...?"
+  },
+  {
+   "text": "LIMIT",
+   "tr": "ЛИМИТ"
   },
   {
    "text": "LIVES",
@@ -5709,6 +6189,10 @@
    "tr": "ПОВТОР ВСЕХ"
   },
   {
+   "text": "LOOTED +%u",
+   "tr": "ТРОФЕИ +%u"
+  },
+  {
    "text": "LOW CAIRN",
    "tr": "LOW CAIRN"
   },
@@ -5719,6 +6203,14 @@
   {
    "text": "LT",
    "tr": "LT"
+  },
+  {
+   "text": "LT / RT  TABS     LEFT / RIGHT  CHOOSE     A  SELECT     B / START  BACK TO THE FIGHT",
+   "tr": "LT / RT  ВКЛАДКИ     ВЛЕВО / ВПРАВО  ВЫБОР     A  ПРИНЯТЬ     B / START  НАЗАД В БОЙ"
+  },
+  {
+   "text": "LT / RT  TABS     UP / DOWN  CHOOSE     A  BUY     B / START  CLOSE",
+   "tr": "LT / RT  ВКЛАДКИ     ВВЕРХ / ВНИЗ  ВЫБОР     A  КУПИТЬ     B / START  ЗАКРЫТЬ"
   },
   {
    "text": "Lamps and gunfire light characters and walls. Uses more CPU.",
@@ -5917,6 +6409,34 @@
    "tr": "ЗАЛ КАРТЫ"
   },
   {
+   "text": "MARINE F LAURA",
+   "tr": "МОРПЕХ Ж ЛОРА"
+  },
+  {
+   "text": "MARINE F LORRAINE",
+   "tr": "МОРПЕХ Ж ЛОРРЕЙН"
+  },
+  {
+   "text": "MARINE F MICHELLE",
+   "tr": "МОРПЕХ Ж МИШЕЛЬ"
+  },
+  {
+   "text": "MARINE M CAP",
+   "tr": "МОРПЕХ М КЕПКА"
+  },
+  {
+   "text": "MARINE M CHARLES",
+   "tr": "МОРПЕХ М ЧАРЛЬЗ"
+  },
+  {
+   "text": "MARINE M MARCUS",
+   "tr": "МОРПЕХ М МАРКУС"
+  },
+  {
+   "text": "MARKSMAN",
+   "tr": "СТРЕЛОК-СНАЙПЕР"
+  },
+  {
    "text": "MAROON",
    "tr": "БОРДОВЫЙ"
   },
@@ -5933,20 +6453,48 @@
    "tr": "МАКС"
   },
   {
+   "text": "MAYHEM!",
+   "tr": "ХАОС!"
+  },
+  {
+   "text": "MED BAY",
+   "tr": "МЕДОТСЕК"
+  },
+  {
+   "text": "MEDIC",
+   "tr": "МЕДИК"
+  },
+  {
    "text": "MELEE",
    "tr": "УДАР"
+  },
+  {
+   "text": "MELEE +%u",
+   "tr": "УДАР +%u"
   },
   {
    "text": "MELEE DAMAGE",
    "tr": "УРОН УДАРОМ"
   },
   {
+   "text": "MELEE KILLS",
+   "tr": "УБИЙСТВА УДАРОМ"
+  },
+  {
    "text": "MEMORY",
    "tr": "ПАМЯТЬ"
   },
   {
+   "text": "MENTOR",
+   "tr": "НАСТАВНИК"
+  },
+  {
    "text": "MENU SOUNDS",
    "tr": "ЗВУКИ МЕНЮ"
+  },
+  {
+   "text": "MESS HALL",
+   "tr": "СТОЛОВАЯ"
   },
   {
    "text": "MIDSHIP",
@@ -5959,6 +6507,10 @@
   {
    "text": "MODEM RESTRICTED",
    "tr": "ОГРАНИЧЕНО ДЛЯ МОДЕМА"
+  },
+  {
+   "text": "MOTOR POOL",
+   "tr": "АВТОПАРК"
   },
   {
    "text": "MOUSE",
@@ -6013,8 +6565,20 @@
    "tr": "MP "
   },
   {
+   "text": "MULTIKILL +%u",
+   "tr": "МУЛЬТИУБИЙСТВО +%u"
+  },
+  {
+   "text": "MULTIKILLS",
+   "tr": "МУЛЬТИУБИЙСТВА"
+  },
+  {
    "text": "MULTIPLAYER",
    "tr": "МУЛЬТИПЛЕЕР"
+  },
+  {
+   "text": "MUSIC",
+   "tr": "МУЗЫКА"
   },
   {
    "text": "MUSIC VOLUME",
@@ -6253,12 +6817,20 @@
    "tr": "ТЁЗКА"
   },
   {
+   "text": "NEEDLER",
+   "tr": "ИГОЛЬНИК"
+  },
+  {
    "text": "NEEDLES",
    "tr": "ИГЛЫ"
   },
   {
    "text": "NEEDS A PANTHERDC OR A USB4MAPLE ADAPTER",
    "tr": "НУЖЕН АДАПТЕР PANTHERDC ИЛИ USB4MAPLE"
+  },
+  {
+   "text": "NEUTRAL",
+   "tr": "НЕЙТРАЛЬНО"
   },
   {
    "text": "NEW",
@@ -6273,12 +6845,28 @@
    "tr": "НОВАЯ ЗАПИСЬ"
   },
   {
+   "text": "NEW HIGH SCORE  #%d",
+   "tr": "НОВЫЙ РЕКОРД  #%d"
+  },
+  {
    "text": "NEXT",
    "tr": "ДАЛЕЕ"
   },
   {
    "text": "NEXT ARMOUR AT C%02u",
    "tr": "СЛЕДУЮЩАЯ БРОНЯ НА C%02u"
+  },
+  {
+   "text": "NEXT WAVE",
+   "tr": "СЛЕДУЮЩАЯ ВОЛНА"
+  },
+  {
+   "text": "NEXT WAVE IN %d    SCORE %d",
+   "tr": "СЛЕДУЮЩАЯ ВОЛНА ЧЕРЕЗ %d    СЧЁТ %d"
+  },
+  {
+   "text": "NICE",
+   "tr": "КЛАСС"
   },
   {
    "text": "NO",
@@ -6301,6 +6889,10 @@
    "tr": "НЕТ КАРТЫ"
   },
   {
+   "text": "NO DAMAGE +%u",
+   "tr": "БЕЗ УРОНА +%u"
+  },
+  {
    "text": "NO DIAL TONE",
    "tr": "НЕТ ГУДКА"
   },
@@ -6309,12 +6901,24 @@
    "tr": "БЕЗ ФИЛЬТРА"
   },
   {
+   "text": "NO KEYBOARD FOUND ON PORT A B C OR D",
+   "tr": "НЕТ КЛАВИАТУРЫ В ПОРТАХ A B C D"
+  },
+  {
+   "text": "NO MORE THIS RUN",
+   "tr": "БОЛЬШЕ НЕТ В ЭТОМ ЗАБЕГЕ"
+  },
+  {
    "text": "NO NETWORK",
    "tr": "НЕТ СЕТИ"
   },
   {
    "text": "NO NETWORK ADAPTER",
    "tr": "НЕТ СЕТЕВОГО АДАПТЕРА"
+  },
+  {
+   "text": "NO ROOM FOR IT NOW",
+   "tr": "СЕЙЧАС НЕКУДА ВЗЯТЬ"
   },
   {
    "text": "NO RUNS YET",
@@ -6359,6 +6963,10 @@
   {
    "text": "NOT ENOUGH MEMORY",
    "tr": "МАЛО ПАМЯТИ"
+  },
+  {
+   "text": "NOT ENOUGH SUPPLY",
+   "tr": "МАЛО ПРИПАСОВ"
   },
   {
    "text": "NOT ENOUGH SUPPLY.",
@@ -6557,6 +7165,10 @@
    "tr": "Каталог матчей не настроен."
   },
   {
+   "text": "No messages yet.",
+   "tr": "Сообщений пока нет."
+  },
+  {
    "text": "No network found. Check the cable or modem, then try again.",
    "tr": "Сеть не найдена. Проверьте кабель или модем и повторите."
   },
@@ -6607,6 +7219,10 @@
   {
    "text": "No shine; glass only tinted.",
    "tr": "Без блеска; стекло только тонировано."
+  },
+  {
+   "text": "No vehicle to buy on this run.",
+   "tr": "В этом забеге машину не купить."
   },
   {
    "text": "No way I'm driving!",
@@ -6737,6 +7353,10 @@
    "tr": "Никто не пройдёт."
   },
   {
+   "text": "Nothing to buy on this host.",
+   "tr": "У этого хоста купить нечего."
+  },
+  {
    "text": "Now we're talking.",
    "tr": "Вот это разговор."
   },
@@ -6817,6 +7437,18 @@
    "tr": "ВКЛ: сблизившись, товарищи могут заигрывать с вами в разговоре. Только словами. ВЫКЛ: нет."
   },
   {
+   "text": "ONE GRENADE MORE AT THE START",
+   "tr": "НА СТАРТЕ НА ГРАНАТУ БОЛЬШЕ"
+  },
+  {
+   "text": "ONE IS OUT ALREADY",
+   "tr": "ОДНА УЖЕ ВЫЕХАЛА"
+  },
+  {
+   "text": "ONE VEHICLE MORE",
+   "tr": "НА МАШИНУ БОЛЬШЕ"
+  },
+  {
    "text": "ONI DATABASE",
    "tr": "БАЗА ДАННЫХ ONI"
   },
@@ -6845,12 +7477,20 @@
    "tr": "ОРАНЖЕВЫЙ"
   },
   {
+   "text": "OUT",
+   "tr": "ВЫБЫЛ"
+  },
+  {
    "text": "OUTPOST",
    "tr": "АВАНПОСТ"
   },
   {
    "text": "OUTPOST FIREFIGHT",
    "tr": "АВАНПОСТ: ПЕРЕСТРЕЛКА"
+  },
+  {
+   "text": "OUTPOST MENU",
+   "tr": "МЕНЮ АВАНПОСТА"
   },
   {
    "text": "OVERSHIELD",
@@ -7245,6 +7885,10 @@
    "tr": "ЧАСТИЦЫ"
   },
   {
+   "text": "PARTNER",
+   "tr": "ПАРТНЁР"
+  },
+  {
    "text": "PAUSED",
    "tr": "ПАУЗА"
   },
@@ -7277,12 +7921,32 @@
    "tr": "СКОРОСТЬ"
   },
   {
+   "text": "PICK ADDS SHOTGUN, ROCKETS",
+   "tr": "В ВЫБОРЕ ДРОБОВИК, РАКЕТЫ"
+  },
+  {
+   "text": "PICK ME UP",
+   "tr": "ПОДБЕРИ"
+  },
+  {
+   "text": "PICK: RIFLE OR PLASMA RIFLE",
+   "tr": "ВЫБОР: ВИНТОВКА ИЛИ ПЛАЗМЕННАЯ"
+  },
+  {
    "text": "PINK",
    "tr": "РОЗОВЫЙ"
   },
   {
+   "text": "PISTOL",
+   "tr": "ПИСТОЛЕТ"
+  },
+  {
    "text": "PISTOL AMMO",
    "tr": "ПАТРОНЫ ПИСТОЛЕТА"
+  },
+  {
+   "text": "PISTOL, RIFLE, 2 GRENADES",
+   "tr": "ПИСТОЛЕТ, ВИНТОВКА, 2 ГРАНАТЫ"
   },
   {
    "text": "PLASMA CELL",
@@ -7293,12 +7957,24 @@
    "tr": "ПЛАЗМЕННЫЕ ГРАНАТЫ"
   },
   {
+   "text": "PLASMA PISTOL",
+   "tr": "ПЛАЗМЕННЫЙ ПИСТОЛЕТ"
+  },
+  {
+   "text": "PLASMA RIFLE",
+   "tr": "ПЛАЗМЕННАЯ ВИНТОВКА"
+  },
+  {
    "text": "PLAY / PAUSE",
    "tr": "ИГРАТЬ / ПАУЗА"
   },
   {
    "text": "PLAY ALL",
    "tr": "ИГРАТЬ ВСЁ"
+  },
+  {
+   "text": "PLAYER",
+   "tr": "ИГРОК"
   },
   {
    "text": "PLAYER JOINED",
@@ -7315,6 +7991,14 @@
   {
    "text": "PLAYERS ON TRACKER",
    "tr": "ИГРОКИ НА ДАТЧИКЕ"
+  },
+  {
+   "text": "POINTS",
+   "tr": "ОЧКИ"
+  },
+  {
+   "text": "POINTS %d    KILLS %u",
+   "tr": "ОЧКИ %d    УБИЙСТВ %u"
   },
   {
    "text": "PORT",
@@ -7793,6 +8477,10 @@
    "tr": "ВЫЙТИ ИЗ МАТЧА"
   },
   {
+   "text": "QUIT RUN",
+   "tr": "ЗАВЕРШИТЬ ЗАБЕГ"
+  },
+  {
    "text": "Quick reload, crew.",
    "tr": "Быстрая перезарядка, команда."
   },
@@ -7946,8 +8634,36 @@
    "tr": "ПРОДОЛЖИТЬ ИГРУ"
   },
   {
+   "text": "RETRY",
+   "tr": "ЕЩЁ РАЗ"
+  },
+  {
    "text": "RETURN TO THE SHIP",
    "tr": "НАЗАД НА КОРАБЛЬ"
+  },
+  {
+   "text": "REVIVE IN 5 SECONDS",
+   "tr": "ПОДЪЁМ ЗА 5 СЕКУНД"
+  },
+  {
+   "text": "REVIVES 15% FASTER",
+   "tr": "ПОДЪЁМ НА 15% БЫСТРЕЕ"
+  },
+  {
+   "text": "REVIVES 30% FASTER",
+   "tr": "ПОДЪЁМ НА 30% БЫСТРЕЕ"
+  },
+  {
+   "text": "REVIVES 40% FASTER (THE CAP)",
+   "tr": "ПОДЪЁМ НА 40% БЫСТРЕЕ (МАКСИМУМ)"
+  },
+  {
+   "text": "REVIVING",
+   "tr": "ПОДНИМАЕТ"
+  },
+  {
+   "text": "RIFLEMAN",
+   "tr": "СТРЕЛОК"
   },
   {
    "text": "RIGHT",
@@ -7966,6 +8682,22 @@
    "tr": "ПРАВЫЙ SHIFT"
   },
   {
+   "text": "RIVAL",
+   "tr": "СОПЕРНИК"
+  },
+  {
+   "text": "ROADKILL +%u",
+   "tr": "ПОД КОЛЁСА +%u"
+  },
+  {
+   "text": "ROCKET LAUNCHER",
+   "tr": "РАКЕТОМЁТ"
+  },
+  {
+   "text": "ROCKETS",
+   "tr": "РАКЕТЫ"
+  },
+  {
    "text": "ROCKFORT (HIGH)",
    "tr": "ROCKFORT (ВЫСОКО)"
   },
@@ -7982,12 +8714,36 @@
    "tr": "СОСТАВ"
   },
   {
+   "text": "ROSTER 10, 4 WALK-INS, SKILLS",
+   "tr": "СОСТАВ 10, 4 НОВИЧКА, НАВЫКИ"
+  },
+  {
+   "text": "ROSTER 15, 6 WALK-INS",
+   "tr": "СОСТАВ 15, 6 НОВИЧКОВ"
+  },
+  {
+   "text": "ROSTER 20, 8 WALK-INS",
+   "tr": "СОСТАВ 20, 8 НОВИЧКОВ"
+  },
+  {
+   "text": "ROSTER 6, 2 WALK-INS",
+   "tr": "СОСТАВ 6, 2 НОВИЧКА"
+  },
+  {
    "text": "RT",
    "tr": "RT"
   },
   {
    "text": "RUMBLE STRENGTH",
    "tr": "СИЛА ВИБРАЦИИ"
+  },
+  {
+   "text": "RUN SUMMARY    %s    %s    %s    %s",
+   "tr": "ИТОГИ ЗАБЕГА    %s    %s    %s    %s"
+  },
+  {
+   "text": "RUNNER",
+   "tr": "БЕГУН"
   },
   {
    "text": "Race",
@@ -8342,8 +9098,16 @@
    "tr": "СЧЁТ"
   },
   {
+   "text": "SCORE %d    KILLS %u",
+   "tr": "СЧЁТ %d    УБИЙСТВ %u"
+  },
+  {
    "text": "SCORE TO WIN",
    "tr": "СЧЁТ ДЛЯ ПОБЕДЫ"
+  },
+  {
+   "text": "SCOUT",
+   "tr": "РАЗВЕДЧИК"
   },
   {
    "text": "SCREEN SHAPE",
@@ -8360,6 +9124,10 @@
   {
    "text": "SEAT %d",
    "tr": "МЕСТО %d"
+  },
+  {
+   "text": "SECURITY CENTRE",
+   "tr": "ЦЕНТР БЕЗОПАСНОСТИ"
   },
   {
    "text": "SELECT",
@@ -8380,6 +9148,10 @@
   {
    "text": "SEND HOME?",
    "tr": "ОТПРАВИТЬ ДОМОЙ?"
+  },
+  {
+   "text": "SENTINEL",
+   "tr": "СТРАЖ"
   },
   {
    "text": "SET UP",
@@ -8438,6 +9210,30 @@
    "tr": "ПОБЕГ С КОРАБЛЯ"
   },
   {
+   "text": "SHOOTING RANGE",
+   "tr": "СТРЕЛЬБИЩЕ"
+  },
+  {
+   "text": "SHOOTING RANGE  NO SCORE",
+   "tr": "СТРЕЛЬБИЩЕ  БЕЗ СЧЁТА"
+  },
+  {
+   "text": "SHOTGUN",
+   "tr": "ДРОБОВИК"
+  },
+  {
+   "text": "SHUTTLE BAY",
+   "tr": "ШЛЮЗОВОЙ ОТСЕК"
+  },
+  {
+   "text": "SHUTTLE BAY, FLOODED",
+   "tr": "ШЛЮЗОВОЙ ОТСЕК, ПОТОП"
+  },
+  {
+   "text": "SIDE",
+   "tr": "СБОКУ"
+  },
+  {
    "text": "SIMPLE",
    "tr": "ПРОСТОЙ"
   },
@@ -8448,6 +9244,10 @@
   {
    "text": "SINGLE FLAG",
    "tr": "ОДИН ФЛАГ"
+  },
+  {
+   "text": "SKILL",
+   "tr": "НАВЫК"
   },
   {
    "text": "SKULL FOUND",
@@ -8466,12 +9266,28 @@
    "tr": "СЛОТ %d"
   },
   {
+   "text": "SMALL TALK",
+   "tr": "БОЛТОВНЯ"
+  },
+  {
+   "text": "SNIPER",
+   "tr": "СНАЙПЕР"
+  },
+  {
    "text": "SNIPER AMMO",
    "tr": "СНАЙПЕРСКИЕ ПАТРОНЫ"
   },
   {
+   "text": "SNIPER RIFLE",
+   "tr": "СНАЙПЕРСКАЯ ВИНТОВКА"
+  },
+  {
    "text": "SNOWFIELD DROP",
    "tr": "ВЫСАДКА НА СНЕГ"
+  },
+  {
+   "text": "SORRY",
+   "tr": "ПРОСТИ"
   },
   {
    "text": "SOUTHPAW (STICK LOOKS)",
@@ -8484,6 +9300,18 @@
   {
    "text": "SPARTAN",
    "tr": "СПАРТАНЕЦ"
+  },
+  {
+   "text": "SPARTAN F",
+   "tr": "СПАРТАН Ж"
+  },
+  {
+   "text": "SPARTAN F MARK VI",
+   "tr": "СПАРТАН Ж MARK VI"
+  },
+  {
+   "text": "SPARTAN M",
+   "tr": "СПАРТАН М"
   },
   {
    "text": "SPEED WITH BALL",
@@ -8550,6 +9378,14 @@
    "tr": "ШАГ ВПРАВО"
   },
   {
+   "text": "STRANGER",
+   "tr": "ЧУЖОЙ"
+  },
+  {
+   "text": "STUDENT",
+   "tr": "УЧЕНИК"
+  },
+  {
    "text": "SUBTITLES",
    "tr": "СУБТИТРЫ"
   },
@@ -8560,6 +9396,14 @@
   {
    "text": "SUPPLY",
    "tr": "ПРИПАСЫ"
+  },
+  {
+   "text": "SUPPLY +%u",
+   "tr": "ПРИПАСЫ +%u"
+  },
+  {
+   "text": "SUPPLY TERMINAL",
+   "tr": "ТЕРМИНАЛ ПРИПАСОВ"
   },
   {
    "text": "SWITCH GRENADE",
@@ -8778,12 +9622,36 @@
    "tr": "Стреляйте издалека."
   },
   {
+   "text": "Shoot the balloon, boss!",
+   "tr": "Стреляйте по шарику, босс!"
+  },
+  {
+   "text": "Should I do something?",
+   "tr": "Мне что-то сделать?"
+  },
+  {
+   "text": "Should've been me.",
+   "tr": "Это должен был быть я."
+  },
+  {
+   "text": "Showtime.",
+   "tr": "Начинаем."
+  },
+  {
    "text": "Simpler characters. Two sharp at a time: aimed, then nearest.",
    "tr": "Персонажи проще. Чёткие двое: сначала цель, потом ближайший."
   },
   {
    "text": "Simplest models. Flat past 37 m. Next load.",
    "tr": "Простейшие модели. Плоские дальше 37 м. При следующей загрузке."
+  },
+  {
+   "text": "Sir! You're alive!",
+   "tr": "Сэр! Вы живы!"
+  },
+  {
+   "text": "Sir.",
+   "tr": "Сэр."
   },
   {
    "text": "Skulls on, achievements off.",
@@ -8806,6 +9674,10 @@
    "tr": "Бойня, командная бойня, захват флага, чудной мяч, царь горы, безумный царь или гонка, до 7 ботов."
   },
   {
+   "text": "Slow water wins.",
+   "tr": "Тихая вода берёт своё."
+  },
+  {
    "text": "Small cool blue rooms, ramps and teleporters.",
    "tr": "Небольшие прохладные синие комнаты, пандусы и телепорты."
   },
@@ -8814,12 +9686,104 @@
    "tr": "Небольшие комнаты лаборатории, связанные только телепортами."
   },
   {
+   "text": "Smart.",
+   "tr": "Умно."
+  },
+  {
+   "text": "Smooth as a weld seam.",
+   "tr": "Гладко, как сварной шов."
+  },
+  {
+   "text": "Smooth drive, smooth shot!",
+   "tr": "Ровно едем, ровно стреляем!"
+  },
+  {
    "text": "Smooths edges, HUD too. Next load.",
    "tr": "Сглаживает края, и HUD тоже. При следующей загрузке."
   },
   {
+   "text": "Solid choice.",
+   "tr": "Надёжный выбор."
+  },
+  {
+   "text": "Somebody has to. Me.",
+   "tr": "Кто-то должен. Я."
+  },
+  {
+   "text": "Somebody help! I mean me!",
+   "tr": "Помогите кто-нибудь! То есть мне!"
+  },
+  {
+   "text": "Somebody kill the lights.",
+   "tr": "Кто-нибудь, погасите свет."
+  },
+  {
+   "text": "Somebody ordered the jumbo.",
+   "tr": "Кто-то заказал большую порцию."
+  },
+  {
+   "text": "Somebody's bunking headless.",
+   "tr": "Кто-то сегодня спит без головы."
+  },
+  {
+   "text": "Somebody? Anybody?",
+   "tr": "Кто-нибудь? Хоть кто-то?"
+  },
+  {
+   "text": "Someone else drives.",
+   "tr": "Ведёт кто-то другой."
+  },
+  {
+   "text": "Something with a big bang.",
+   "tr": "Что-нибудь, что громко бахает."
+  },
+  {
+   "text": "Something wrong?",
+   "tr": "Что-то не так?"
+  },
+  {
+   "text": "Sorrel Aldana",
+   "tr": "Соррел Алдана"
+  },
+  {
+   "text": "Sorrel. They call me Quill.",
+   "tr": "Соррел. Меня зовут Quill."
+  },
+  {
+   "text": "Sorry! I'm lost.",
+   "tr": "Простите! Я запуталась."
+  },
+  {
+   "text": "Sorry! Not me! I mean sorry!",
+   "tr": "Простите! Не я! То есть простите!"
+  },
+  {
+   "text": "Sorry! Sorry! I mean ow!",
+   "tr": "Простите! Простите! То есть ай!"
+  },
+  {
+   "text": "Sorry, lost me there.",
+   "tr": "Простите, я не поняла."
+  },
+  {
+   "text": "Sorry? What was that?",
+   "tr": "Простите? Что это было?"
+  },
+  {
    "text": "Sound Designer",
    "tr": "Звукорежиссёр"
+  },
+  {
+   "text": "Sound off if hit.",
+   "tr": "Кого задело — голос."
+  },
+  {
+   "text": "Space. Fine.",
+   "tr": "Дистанция. Ладно."
+  },
+  {
+   "text": "Spare. Want it?",
+   "tr": "Запас. Надо?"
   },
   {
    "text": "Sparks, smoke and marks at once. Rocket trail 0.5 s.",
@@ -8836,6 +9800,10 @@
   {
    "text": "Sparks, smoke and marks at once. Rocket trail 2.4 s.",
    "tr": "Искры, дым и следы сразу. След ракеты 2,4 с."
+  },
+  {
+   "text": "Spartan",
+   "tr": "Спартанец"
   },
   {
    "text": "Special Thank You",
@@ -8866,6 +9834,26 @@
    "tr": "Встаньте на красный квадрат"
   },
   {
+   "text": "Standard issue.",
+   "tr": "Штатное."
+  },
+  {
+   "text": "Standing still gets you dead.",
+   "tr": "Стоять на месте — смерть."
+  },
+  {
+   "text": "Standing still.",
+   "tr": "Стою на месте."
+  },
+  {
+   "text": "Standing still. Got it.",
+   "tr": "Стою на месте. Есть."
+  },
+  {
+   "text": "Standing still. Great.",
+   "tr": "Стою на месте. Отлично."
+  },
+  {
    "text": "Start again with the options below.",
    "tr": "Начать заново с настройками ниже."
   },
@@ -8878,8 +9866,68 @@
    "tr": "Начать матч."
   },
   {
+   "text": "Static.",
+   "tr": "Помехи."
+  },
+  {
+   "text": "Stats are going crazy.",
+   "tr": "Счётчики сходят с ума."
+  },
+  {
+   "text": "Stay down a second.",
+   "tr": "Полежите секунду."
+  },
+  {
+   "text": "Stay loose, folks.",
+   "tr": "Не зажимайтесь, народ."
+  },
+  {
+   "text": "Stay low. Hold on.",
+   "tr": "Пригнитесь. Держитесь."
+  },
+  {
+   "text": "Stay put. Pickup.",
+   "tr": "Стойте на месте. Подбираю."
+  },
+  {
+   "text": "Stay sharp. Not done.",
+   "tr": "Не расслабляйтесь. Ещё не всё."
+  },
+  {
+   "text": "Stay tight.",
+   "tr": "Держитесь вместе."
+  },
+  {
+   "text": "Stay together, okay?",
+   "tr": "Держимся вместе, хорошо?"
+  },
+  {
+   "text": "Stay together.",
+   "tr": "Держимся вместе."
+  },
+  {
+   "text": "Stay with me, Chief!",
+   "tr": "Не уходите, шеф!"
+  },
+  {
+   "text": "Stay with me, sir!",
+   "tr": "Не уходите, сэр!"
+  },
+  {
    "text": "Stay with the survivors\nProtect the human survivors\nWait for an evac dropship to arrive",
    "tr": "Оставайтесь с выжившими\nЗащитите выживших людей\nЖдите эвакуационный корабль"
+  },
+  {
+   "text": "Staying close.",
+   "tr": "Держусь рядом."
+  },
+  {
+   "text": "Staying out of your way!",
+   "tr": "Не мешаю!"
+  },
+  {
+   "text": "Staying put.",
+   "tr": "Остаюсь на месте."
   },
   {
    "text": "Stays at this resolution. You stay in your game.",
@@ -8894,6 +9942,30 @@
    "tr": "Стик и D-pad, или кнопки, два стика, мышь."
   },
   {
+   "text": "Sticking close!",
+   "tr": "Держусь рядом!"
+  },
+  {
+   "text": "Still with us?",
+   "tr": "Вы ещё с нами?"
+  },
+  {
+   "text": "Stitching you back.",
+   "tr": "Зашиваю вас."
+  },
+  {
+   "text": "Stopping the car.",
+   "tr": "Останавливаю машину."
+  },
+  {
+   "text": "Stopping! Uh, stopped!",
+   "tr": "Торможу! Э-э, стою!"
+  },
+  {
+   "text": "Stopping.",
+   "tr": "Торможу."
+  },
+  {
    "text": "Storyboard Artist",
    "tr": "Художник раскадровки"
   },
@@ -8906,8 +9978,24 @@
    "tr": "Надеть броню"
   },
   {
+   "text": "Sure thing, I'm here.",
+   "tr": "Конечно, я здесь."
+  },
+  {
+   "text": "Sure.",
+   "tr": "Конечно."
+  },
+  {
    "text": "Survive at least one wave in OUTPOST FIREFIGHT and your run is kept here.",
    "tr": "Переживите хотя бы одну волну в АВАНПОСТ: ПЕРЕСТРЕЛКА, и заход останется здесь."
+  },
+  {
+   "text": "Switch. Now.",
+   "tr": "Смена. Сейчас же."
+  },
+  {
+   "text": "T OR ENTER: CHAT",
+   "tr": "T ИЛИ ENTER: ЧАТ"
   },
   {
    "text": "T-Rex",
@@ -8942,6 +10030,10 @@
    "tr": "ВЫСОТА ЦЕЛИ:"
   },
   {
+   "text": "TARGETS DOWN  %u",
+   "tr": "ЦЕЛЕЙ СБИТО  %u"
+  },
+  {
    "text": "TEAL",
    "tr": "БИРЮЗА"
   },
@@ -8958,6 +10050,10 @@
    "tr": "СЧЁТ КОМАНДЫ"
   },
   {
+   "text": "TEAMMATES?",
+   "tr": "ТОВАРИЩИ?"
+  },
+  {
    "text": "TERMINUS",
    "tr": "TERMINUS"
   },
@@ -8966,12 +10062,36 @@
    "tr": "ПРОБА 768x480"
   },
   {
+   "text": "THANKS",
+   "tr": "СПАСИБО"
+  },
+  {
+   "text": "THE CLIFFSIDE",
+   "tr": "СКЛОН УТЁСА"
+  },
+  {
+   "text": "THE CONTROL DECK",
+   "tr": "ПАЛУБА УПРАВЛЕНИЯ"
+  },
+  {
    "text": "THE CONTROL ROOM",
    "tr": "ЦЕНТР УПРАВЛЕНИЯ"
   },
   {
+   "text": "THE FACILITY YARD",
+   "tr": "ДВОР КОМПЛЕКСА"
+  },
+  {
    "text": "THE FALL",
    "tr": "ПАДЕНИЕ"
+  },
+  {
+   "text": "THE GAME GOES ON: YOU CAN BE HIT",
+   "tr": "ИГРА ИДЁТ: ВАС МОГУТ РАНИТЬ"
+  },
+  {
+   "text": "THE GENERATOR",
+   "tr": "ГЕНЕРАТОР"
   },
   {
    "text": "THE GLOW ON THE FLOOR UNDER A PICKUP HAS ITS COLOUR.",
@@ -8984,6 +10104,10 @@
   {
    "text": "THE INDEX",
    "tr": "ИНДЕКС"
+  },
+  {
+   "text": "THE LAST RUN",
+   "tr": "ПОСЛЕДНИЙ ЗАБЕГ"
   },
   {
    "text": "THE LEDGE",
@@ -9022,12 +10146,36 @@
    "tr": "ПЛАН"
   },
   {
+   "text": "THE PLATOON",
+   "tr": "ВЗВОД"
+  },
+  {
+   "text": "THE RUBBLE",
+   "tr": "РУИНЫ"
+  },
+  {
    "text": "THE SILENT CARTOGRAPHER",
    "tr": "БЕЗМОЛВНЫЙ КАРТОГРАФ"
   },
   {
+   "text": "THE SIMULATOR",
+   "tr": "СИМУЛЯТОР"
+  },
+  {
+   "text": "THE STACKS",
+   "tr": "СТЕЛЛАЖИ"
+  },
+  {
+   "text": "THE SWAMP",
+   "tr": "БОЛОТО"
+  },
+  {
    "text": "THE TRUTH AND RECONCILIATION",
    "tr": "ИСТИНА И ПРИМИРЕНИЕ"
+  },
+  {
+   "text": "THE WARTHOG",
+   "tr": "ВАРТХОГ"
   },
   {
    "text": "THEATRE",
@@ -9042,8 +10190,16 @@
    "tr": "ЭТОТ УРОВЕНЬ"
   },
   {
+   "text": "THIS PLACE",
+   "tr": "ЭТО МЕСТО"
+  },
+  {
    "text": "THROW GRENADE",
    "tr": "БРОСОК ГРАНАТЫ"
+  },
+  {
+   "text": "TIME",
+   "tr": "ВРЕМЯ"
   },
   {
    "text": "TO",
@@ -9054,12 +10210,20 @@
    "tr": "ВЫСШАЯ БРОНЯ"
   },
   {
+   "text": "TOP WEAPON",
+   "tr": "ГЛАВНОЕ ОРУЖИЕ"
+  },
+  {
    "text": "TRACKER|MARKERS|NONE",
    "tr": "ДАТЧИК|МЕТКИ|НЕТ"
   },
   {
    "text": "TRAINING MERGED",
    "tr": "ТРЕНИРОВКА ОБЪЕДИНЕНА"
+  },
+  {
+   "text": "TRUSTED",
+   "tr": "ДОВЕРЕННЫЙ"
   },
   {
    "text": "TRY AGAIN",
@@ -9074,24 +10238,108 @@
    "tr": "ДВА ПРЕДАТЕЛЬСТВА"
   },
   {
+   "text": "TWO MORE AND A TURRET",
+   "tr": "ЕЩЁ ДВА И ТУРЕЛЬ"
+  },
+  {
+   "text": "TWO VEHICLES ARE OUT",
+   "tr": "ДВЕ МАШИНЫ УЖЕ ВЫЕХАЛИ"
+  },
+  {
+   "text": "TWO VEHICLES MORE",
+   "tr": "НА ДВЕ МАШИНЫ БОЛЬШЕ"
+  },
+  {
    "text": "TYPE",
    "tr": "ВВОД"
+  },
+  {
+   "text": "TYPE: T OR ENTER, ENTER SENDS, ESC CANCELS",
+   "tr": "ВВОД: T ИЛИ ENTER, ENTER — ОТПРАВИТЬ, ESC — ОТМЕНА"
+  },
+  {
+   "text": "Take a breath.",
+   "tr": "Переведите дух."
   },
   {
    "text": "Take the Index.",
    "tr": "Забрать Индекс."
   },
   {
+   "text": "Take the gun. I drive.",
+   "tr": "Берите пушку. Я веду."
+  },
+  {
+   "text": "Take the wheel. Gun's mine.",
+   "tr": "Берите руль. Пушка моя."
+  },
+  {
    "text": "Take their flag to your base. The most captures wins.",
    "tr": "Принесите их флаг на свою базу. Побеждает тот, у кого больше захватов."
+  },
+  {
+   "text": "Takes orders literally and finishes them; short hot bursts at close range; stays on the front line.",
+   "tr": "Выполняет приказы буквально и до конца; короткие плотные очереди вблизи; держится на передовой."
+  },
+  {
+   "text": "Taking a nap, boss?",
+   "tr": "Вздремнули, босс?"
+  },
+  {
+   "text": "Taking the turret, Chief.",
+   "tr": "Беру турель, шеф."
+  },
+  {
+   "text": "Taking the turret.",
+   "tr": "Беру турель."
+  },
+  {
+   "text": "Tamsin Ouko",
+   "tr": "Тамсин Оуко"
+  },
+  {
+   "text": "Tamsin Ouko, call me Reef.",
+   "tr": "Тамсин Оуко, зовите меня Reef."
+  },
+  {
+   "text": "Target down. Probably.",
+   "tr": "Цель уничтожена. Наверное."
   },
   {
    "text": "Target each of the flashing lights",
    "tr": "Наведитесь на каждый мигающий огонь"
   },
   {
+   "text": "Taxi's coming, Chief!",
+   "tr": "Такси едет, шеф!"
+  },
+  {
+   "text": "Taxi's here, boss!",
+   "tr": "Такси подано, босс!"
+  },
+  {
+   "text": "Teach me that someday.",
+   "tr": "Научите меня этому когда-нибудь."
+  },
+  {
+   "text": "Team did it.",
+   "tr": "Это сделала команда."
+  },
+  {
+   "text": "Team effort, boss.",
+   "tr": "Общая работа, босс."
+  },
+  {
    "text": "Teleport back to the year 2001, slam sugary beverages and crunchy snacks.",
    "tr": "Телепорт в 2001 год: сладкая газировка и хрустящие снеки."
+  },
+  {
+   "text": "Tell Pilar I... Ow.",
+   "tr": "Скажите Пилар, что я... Ай."
+  },
+  {
+   "text": "Tern Landing, a tidal colony.",
+   "tr": "Терн-Лэндинг, приливная колония."
   },
   {
    "text": "Test Leads",
@@ -9112,6 +10360,162 @@
   {
    "text": "Tests a PC connection. PC gameplay: not in this build.",
    "tr": "Проверяет связь с ПК. Игры с ПК в этой сборке нет."
+  },
+  {
+   "text": "Textbook.",
+   "tr": "Как по учебнику."
+  },
+  {
+   "text": "Thank you! Thank you!",
+   "tr": "Спасибо! Спасибо!"
+  },
+  {
+   "text": "Thanks for the ride, old girl.",
+   "tr": "Спасибо, что довезла, старушка."
+  },
+  {
+   "text": "Thanks! Good as new.",
+   "tr": "Спасибо! Как новенькая."
+  },
+  {
+   "text": "Thanks! I'm blushing.",
+   "tr": "Спасибо! Я краснею."
+  },
+  {
+   "text": "Thanks, boss! Owe you one.",
+   "tr": "Спасибо, босс! Я в долгу."
+  },
+  {
+   "text": "Thanks.",
+   "tr": "Спасибо."
+  },
+  {
+   "text": "That looks powerful!",
+   "tr": "Выглядит мощно!"
+  },
+  {
+   "text": "That means a lot!",
+   "tr": "Это много для меня значит!"
+  },
+  {
+   "text": "That one's off the manifest.",
+   "tr": "Этого вычёркиваем из ведомости."
+  },
+  {
+   "text": "That thing's full of surprises.",
+   "tr": "Эта штука полна сюрпризов."
+  },
+  {
+   "text": "That tree jumped out at me!",
+   "tr": "Это дерево на меня выскочило!"
+  },
+  {
+   "text": "That was a big rock.",
+   "tr": "Это был большой камень."
+  },
+  {
+   "text": "That was a fight.",
+   "tr": "Вот это был бой."
+  },
+  {
+   "text": "That was amazing!",
+   "tr": "Это было потрясающе!"
+  },
+  {
+   "text": "That went... okay?",
+   "tr": "Получилось... нормально?"
+  },
+  {
+   "text": "That'll do.",
+   "tr": "Сойдёт."
+  },
+  {
+   "text": "That's a good one.",
+   "tr": "Хороший."
+  },
+  {
+   "text": "That's a headshot, Chief.",
+   "tr": "Это в голову, шеф."
+  },
+  {
+   "text": "That's a pile.",
+   "tr": "Целая куча."
+  },
+  {
+   "text": "That's a whole row, boss.",
+   "tr": "Целый ряд, босс."
+  },
+  {
+   "text": "That's funny, sir!",
+   "tr": "Смешно, сэр!"
+  },
+  {
+   "text": "That's how it's done.",
+   "tr": "Вот как это делается."
+  },
+  {
+   "text": "That's how you do it.",
+   "tr": "Вот так это делают."
+  },
+  {
+   "text": "That's me.",
+   "tr": "Это я."
+  },
+  {
+   "text": "That's my armour you're hitting.",
+   "tr": "Вы попадаете в мою броню."
+  },
+  {
+   "text": "That's my fault.",
+   "tr": "Это моя вина."
+  },
+  {
+   "text": "That's one life spent.",
+   "tr": "Одна жизнь потрачена."
+  },
+  {
+   "text": "That's one. Next one's worse.",
+   "tr": "Это одна. Следующая будет хуже."
+  },
+  {
+   "text": "That's some shooting, Chief!",
+   "tr": "Вот это стрельба, шеф!"
+  },
+  {
+   "text": "That's the job.",
+   "tr": "Такая работа."
+  },
+  {
+   "text": "That's the spirit.",
+   "tr": "Вот это настрой."
+  },
+  {
+   "text": "That's the way.",
+   "tr": "Вот так."
+  },
+  {
+   "text": "That's what I'm here for.",
+   "tr": "Для этого я и здесь."
+  },
+  {
+   "text": "That's what I'm talking about!",
+   "tr": "Вот об этом я и говорю!"
+  },
+  {
+   "text": "That's what friends are for.",
+   "tr": "Для того и друзья."
+  },
+  {
+   "text": "That's, like, twelve in a row?",
+   "tr": "Это, типа, двенадцать подряд?"
+  },
+  {
+   "text": "That's... that's not good.",
+   "tr": "Это... это нехорошо."
+  },
+  {
+   "text": "That's... that's really big.",
+   "tr": "Это... это очень большое."
   },
   {
    "text": "The \"Tomonobu Itagaki would be proud\" option.",
@@ -9176,6 +10580,14 @@
   {
    "text": "The ball appears somewhere new.",
    "tr": "Мяч появляется в новом месте."
+  },
+  {
+   "text": "The big one.",
+   "tr": "Большой."
+  },
+  {
+   "text": "The carnage report of this run shows here as it goes.",
+   "tr": "Итоги боя этого забега появляются здесь по ходу."
   },
   {
    "text": "The connection dropped.",
@@ -9282,6 +10694,10 @@
    "tr": "Номер не ответил."
   },
   {
+   "text": "The one with the trigger.",
+   "tr": "Та, что с курком."
+  },
+  {
    "text": "The opening: how the detachment came to the platform. A reads it again.",
    "tr": "Начало: как подразделение попало на платформу. A — читать снова."
   },
@@ -9300,6 +10716,10 @@
   {
    "text": "The port must be between 1 and 65535.",
    "tr": "Порт должен быть от 1 до 65535."
+  },
+  {
+   "text": "The quill is the writer's tool: Thoth and Seshat, the Egyptian patrons of scribes, are the ones who write down and measure what is true, and a scribe's pen was held to carry that duty. A porcupine does not shoot its quills, a myth says it does; they only stick in whatever touches it. So QUILL records everything and counts, and she defends by contact: she does not start it, she finishes it.",
+   "tr": "Перо — орудие пишущего: Тот и Сешат, египетские покровители писцов, записывают и измеряют истину, и считалось, что перо писца несёт этот долг. Дикобраз не стреляет иглами, хоть миф и говорит обратное; они лишь вонзаются в того, кто его тронет. Поэтому QUILL всё записывает и считает, а защищается при касании: она не начинает, она заканчивает."
   },
   {
    "text": "The room plays this next.",
@@ -9342,6 +10762,10 @@
    "tr": "История, контракт за контрактом."
   },
   {
+   "text": "The usual. Rifle.",
+   "tr": "Как обычно. Винтовка."
+  },
+  {
    "text": "The view adapts to bright and dark.",
    "tr": "Обзор подстраивается под свет и тьму."
   },
@@ -9356,6 +10780,22 @@
   {
    "text": "The whole level starts over.",
    "tr": "Весь уровень начинается заново."
+  },
+  {
+   "text": "There he is! Welcome back.",
+   "tr": "Вот он! С возвращением."
+  },
+  {
+   "text": "There we go...",
+   "tr": "Ну вот..."
+  },
+  {
+   "text": "There's ammo somewhere!",
+   "tr": "Где-то есть патроны!"
+  },
+  {
+   "text": "Think nothing of it.",
+   "tr": "Пустяки."
   },
   {
    "text": "This connection hides your address. Use FIND MATCH to host.",
@@ -9382,6 +10822,22 @@
    "tr": "В этой игре нет мест."
   },
   {
+   "text": "This is it. Stay alive.",
+   "tr": "Вот и всё. Выживите."
+  },
+  {
+   "text": "This is nuts!",
+   "tr": "Это безумие!"
+  },
+  {
+   "text": "This is the big one.",
+   "tr": "Это крупный."
+  },
+  {
+   "text": "This isn't happening!",
+   "tr": "Этого не может быть!"
+  },
+  {
    "text": "This list is out of date. Try REFRESH.",
    "tr": "Список устарел. Попробуйте ОБНОВИТЬ."
   },
@@ -9406,8 +10862,40 @@
    "tr": "Выбрано три. Сначала отключите одно."
   },
   {
+   "text": "Three for the price of one.",
+   "tr": "Три по цене одного."
+  },
+  {
+   "text": "Three, four. Whatever. Good.",
+   "tr": "Три, четыре. Неважно. Хорошо."
+  },
+  {
+   "text": "Tidy work!",
+   "tr": "Чистая работа!"
+  },
+  {
+   "text": "Tight as a rivet.",
+   "tr": "Плотно, как заклёпка."
+  },
+  {
+   "text": "Tight. Copy.",
+   "tr": "Вместе. Принято."
+  },
+  {
    "text": "Time Paradox",
    "tr": "Временной парадокс"
+  },
+  {
+   "text": "Time to switch, Chief.",
+   "tr": "Пора меняться, шеф."
+  },
+  {
+   "text": "Time's wasting.",
+   "tr": "Время уходит."
+  },
+  {
+   "text": "Told you I'd get you.",
+   "tr": "Говорила же, что вытащу."
   },
   {
    "text": "Too many players for a modem.",
@@ -9438,12 +10926,24 @@
    "tr": "Треугольники над союзниками."
   },
   {
+   "text": "Triple! Call the yard!",
+   "tr": "Тройной! Звоните на верфь!"
+  },
+  {
    "text": "Truth and Reconciliation",
    "tr": "Истина и примирение"
   },
   {
    "text": "Try again, or check the address.",
    "tr": "Попробуйте снова или проверьте адрес."
+  },
+  {
+   "text": "Try the other weapon!",
+   "tr": "Попробуйте другое оружие!"
+  },
+  {
+   "text": "Tug pilot's fiancee. I drive.",
+   "tr": "Невеста пилота буксира. Я вожу."
   },
   {
    "text": "Turn speed and mouse speed.",
@@ -9456,6 +10956,10 @@
   {
    "text": "Two facing ships joined only by teleporters.",
    "tr": "Два корабля друг напротив друга, связаны только телепортами."
+  },
+  {
+   "text": "Two mags. Fine.",
+   "tr": "Два магазина. Ладно."
   },
   {
    "text": "Two sides, Red and Blue.",
@@ -9498,6 +11002,90 @@
    "tr": "ПЕРЕЙТИ НА 320X240"
   },
   {
+   "text": "Uh, Chief? Are you okay?",
+   "tr": "Э-э, шеф? Вы в порядке?"
+  },
+  {
+   "text": "Uh, Chief? Big one!",
+   "tr": "Э-э, шеф? Крупный!"
+  },
+  {
+   "text": "Uh, Chief? That hurt!",
+   "tr": "Э-э, шеф? Это больно!"
+  },
+  {
+   "text": "Uh, I'll try! Sorry!",
+   "tr": "Э-э, попробую! Простите!"
+  },
+  {
+   "text": "Uh, I'll... no, you drive!",
+   "tr": "Э-э, я... нет, ведите вы!"
+  },
+  {
+   "text": "Uh, charge? Charge!",
+   "tr": "Э-э, в атаку? В атаку!"
+  },
+  {
+   "text": "Uh, coming!",
+   "tr": "Э-э, иду!"
+  },
+  {
+   "text": "Uh, hang on, hang on!",
+   "tr": "Э-э, держитесь, держитесь!"
+  },
+  {
+   "text": "Uh, hello, Chief!",
+   "tr": "Э-э, здравствуйте, шеф!"
+  },
+  {
+   "text": "Uh, here we go again!",
+   "tr": "Э-э, опять двадцать пять!"
+  },
+  {
+   "text": "Uh, little help here?",
+   "tr": "Э-э, немного помощи?"
+  },
+  {
+   "text": "Uh, nice shot, Chief!",
+   "tr": "Э-э, хороший выстрел, шеф!"
+  },
+  {
+   "text": "Uh, say again, Chief?",
+   "tr": "Э-э, повторите, шеф?"
+  },
+  {
+   "text": "Uh, sir? You're dry!",
+   "tr": "Э-э, сэр? Вы пустой!"
+  },
+  {
+   "text": "Uh, sorry, say that again?",
+   "tr": "Э-э, простите, ещё раз?"
+  },
+  {
+   "text": "Uh, there's room!",
+   "tr": "Э-э, место есть!"
+  },
+  {
+   "text": "Uh, understood!",
+   "tr": "Э-э, поняла!"
+  },
+  {
+   "text": "Uh, yes! On you!",
+   "tr": "Э-э, да! За вами!"
+  },
+  {
+   "text": "Uh. Is that a record?",
+   "tr": "Э-э. Это рекорд?"
+  },
+  {
+   "text": "Uh... hi? Anyone?",
+   "tr": "Э-э... привет? Кто-нибудь?"
+  },
+  {
+   "text": "Um... I don't know that one.",
+   "tr": "Хм... такого не знаю."
+  },
+  {
    "text": "Unlock every other campaign achievement.",
    "tr": "Открыть все остальные достижения кампании."
   },
@@ -9508,6 +11096,18 @@
   {
    "text": "Up to eight characters. Other players see it on your plate.",
    "tr": "До восьми знаков. Другие игроки видят это на вашей табличке."
+  },
+  {
+   "text": "Up. Good.",
+   "tr": "Встал. Хорошо."
+  },
+  {
+   "text": "Up. Moving.",
+   "tr": "Встал. Двигаюсь."
+  },
+  {
+   "text": "Upgrade time!",
+   "tr": "Время улучшений!"
   },
   {
    "text": "Use ",
@@ -9562,6 +11162,10 @@
    "tr": "Нажмите   в режиме прицела, чтобы включить ночное видение"
   },
   {
+   "text": "Use it well.",
+   "tr": "Распорядитесь с умом."
+  },
+  {
    "text": "Use the controls on the third floor to retract an exhaust manifold",
    "tr": "Пультом на третьем этаже отведите выхлопной коллектор"
   },
@@ -9606,6 +11210,10 @@
    "tr": "ПОДРОБНО"
   },
   {
+   "text": "VICTORY",
+   "tr": "ПОБЕДА"
+  },
+  {
    "text": "VIDEO",
    "tr": "ВИДЕО"
   },
@@ -9642,6 +11250,14 @@
    "tr": "Ошибка записи VMU: игра не сохранена."
   },
   {
+   "text": "VOLUNTEER",
+   "tr": "ДОБРОВОЛЕЦ"
+  },
+  {
+   "text": "Varga Station, a refinery ring.",
+   "tr": "Варга-Стейшн, кольцо переработки."
+  },
+  {
    "text": "Vehicles need a broadband adapter.",
    "tr": "Технике нужен широкополосный адаптер."
   },
@@ -9674,8 +11290,20 @@
    "tr": "Вертикальный обзор обычный Нажмите  — попробовать наоборот Нажмите  — оставить как есть"
   },
   {
+   "text": "Victory, boss!",
+   "tr": "Победа, босс!"
+  },
+  {
+   "text": "Victory. Stay sharp.",
+   "tr": "Победа. Не расслабляйтесь."
+  },
+  {
    "text": "View width, 40 to 90 degrees. Cutscenes unchanged.",
    "tr": "Ширина обзора, от 40 до 90 градусов. Ролики не меняются."
+  },
+  {
+   "text": "Visitors! Put the kettle on.",
+   "tr": "Гости! Ставьте чайник."
   },
   {
    "text": "Voice Talent",
@@ -9710,12 +11338,72 @@
    "tr": "БЛЕСК СТЕН И СТЕКЛА"
   },
   {
+   "text": "WAR GAMES 1",
+   "tr": "ВОЕННЫЕ ИГРЫ 1"
+  },
+  {
+   "text": "WAR GAMES 2",
+   "tr": "ВОЕННЫЕ ИГРЫ 2"
+  },
+  {
+   "text": "WAR GAMES 3",
+   "tr": "ВОЕННЫЕ ИГРЫ 3"
+  },
+  {
+   "text": "WAR GAMES 4",
+   "tr": "ВОЕННЫЕ ИГРЫ 4"
+  },
+  {
    "text": "WARNING! This difficulty loses your saved progress on this level.",
    "tr": "ВНИМАНИЕ! На этой сложности сохранённый прогресс уровня будет потерян."
   },
   {
+   "text": "WARTHOG",
+   "tr": "ВАРТХОГ"
+  },
+  {
+   "text": "WARTHOG INBOUND",
+   "tr": "ВАРТХОГ НА ПОДХОДЕ"
+  },
+  {
    "text": "WATER RIPPLES",
    "tr": "РЯБЬ НА ВОДЕ"
+  },
+  {
+   "text": "WAVE",
+   "tr": "ВОЛНА"
+  },
+  {
+   "text": "WAVE %d",
+   "tr": "ВОЛНА %d"
+  },
+  {
+   "text": "WAVE %d    POINTS %d    KILLS %u",
+   "tr": "ВОЛНА %d    ОЧКИ %d    УБИЙСТВ %u"
+  },
+  {
+   "text": "WAVE %d  ENDLESS",
+   "tr": "ВОЛНА %d  БЕСКОНЕЧНО"
+  },
+  {
+   "text": "WAVE %d CLEARED",
+   "tr": "ВОЛНА %d ОТБИТА"
+  },
+  {
+   "text": "WAVE %d CLEARED  +%d POINTS",
+   "tr": "ВОЛНА %d ОТБИТА  +%d ОЧКОВ"
+  },
+  {
+   "text": "WAVE %d OF %d%s",
+   "tr": "ВОЛНА %d ИЗ %d%s"
+  },
+  {
+   "text": "WAVE %d OVER  +%d POINTS",
+   "tr": "ВОЛНА %d ОКОНЧЕНА  +%d ОЧКОВ"
+  },
+  {
+   "text": "WAVE 1 IN %d",
+   "tr": "ВОЛНА 1 ЧЕРЕЗ %d"
   },
   {
    "text": "WEAPON SET",
@@ -9742,6 +11430,10 @@
    "tr": "КОЛЕСО ВВЕРХ"
   },
   {
+   "text": "WHEN CLEARED",
+   "tr": "КОГДА ОТБИТА"
+  },
+  {
    "text": "WHICH CONTROLS DO YOU HAVE?",
    "tr": "КАКОЕ У ВАС УПРАВЛЕНИЕ?"
   },
@@ -9758,6 +11450,14 @@
    "tr": "WHITEOUT"
   },
   {
+   "text": "WHO ARE YOU",
+   "tr": "КТО ТЫ"
+  },
+  {
+   "text": "WHY JOIN",
+   "tr": "ПОЧЕМУ ВСТУПИЛ"
+  },
+  {
    "text": "WITH BALL",
    "tr": "С МЯЧОМ"
   },
@@ -9768,6 +11468,18 @@
   {
    "text": "WORLD SERIES",
    "tr": "WORLD SERIES"
+  },
+  {
+   "text": "Wait there, I'm on my way!",
+   "tr": "Ждите там, я уже иду!"
+  },
+  {
+   "text": "Wait there, sir!",
+   "tr": "Ждите там, сэр!"
+  },
+  {
+   "text": "Wait there.",
+   "tr": "Ждите там."
   },
   {
    "text": "Waiting for all players to be ready.",
@@ -9806,6 +11518,10 @@
    "tr": "Ожидание возрождения... рядом слишком много врагов"
   },
   {
+   "text": "Waiting.",
+   "tr": "Жду."
+  },
+  {
    "text": "Want a TV filter? You can change it later in VIDEO.",
    "tr": "Нужен ТВ-фильтр? Позже его можно сменить в разделе ВИДЕО."
   },
@@ -9814,16 +11530,132 @@
    "tr": "Вартхог"
   },
   {
+   "text": "Was I too close? Sorry!",
+   "tr": "Я слишком близко? Простите!"
+  },
+  {
+   "text": "Watch it, boss!",
+   "tr": "Осторожно, босс!"
+  },
+  {
+   "text": "Watch your fire.",
+   "tr": "Следите за огнём."
+  },
+  {
+   "text": "Watching your six.",
+   "tr": "Слежу за тылом."
+  },
+  {
+   "text": "Watching. Go.",
+   "tr": "Слежу. Вперёд."
+  },
+  {
+   "text": "Water under the hull.",
+   "tr": "Вода под килем."
+  },
+  {
    "text": "Wave %u%s, vs %s%s%s, %s, %s%s. Time %u:%02u. %u kills. Favourite weapon: %s.",
    "tr": "Волна %u%s, противник: %s%s%s, %s, %s%s. Время %u:%02u. Убийств: %u. Любимое оружие: %s."
+  },
+  {
+   "text": "Wave cleared! Nice teamwork.",
+   "tr": "Волна отбита! Хорошая командная работа."
+  },
+  {
+   "text": "Wave down. Good.",
+   "tr": "Волна отбита. Хорошо."
+  },
+  {
+   "text": "Wave incoming!",
+   "tr": "Волна на подходе!"
+  },
+  {
+   "text": "Wave ten. Dig in.",
+   "tr": "Десятая волна. Окапывайтесь."
+  },
+  {
+   "text": "Wave ten?! That's so many!",
+   "tr": "Десятая волна?! Это так много!"
+  },
+  {
+   "text": "Wave's up. Keep sharp.",
+   "tr": "Волна пошла. Не расслабляйтесь."
   },
   {
    "text": "Waves of Flood or Covenant in an arena. Alone or with up to 3 bots.",
    "tr": "Волны Потопа или Ковенанта на арене. В одиночку или с ботами, до 3."
   },
   {
+   "text": "We did it! Uh, wave clear!",
+   "tr": "У нас получилось! Э-э, волна отбита!"
+  },
+  {
+   "text": "We did it! Wave ten, baby!",
+   "tr": "У нас получилось! Десятая волна, детка!"
+  },
+  {
+   "text": "We did that.",
+   "tr": "Это сделали мы."
+  },
+  {
+   "text": "We failed him.",
+   "tr": "Мы его подвели."
+  },
+  {
+   "text": "We held. Well done.",
+   "tr": "Мы выстояли. Молодцы."
+  },
+  {
+   "text": "We hit something!",
+   "tr": "Мы во что-то врезались!"
+  },
+  {
+   "text": "We lost him.",
+   "tr": "Мы его потеряли."
+  },
+  {
+   "text": "We make a good crew.",
+   "tr": "Мы хорошая команда."
+  },
+  {
+   "text": "We won! We WON!",
+   "tr": "Мы победили! Мы ПОБЕДИЛИ!"
+  },
+  {
+   "text": "We'll sort it out.",
+   "tr": "Разберёмся."
+  },
+  {
+   "text": "We're sitting ducks.",
+   "tr": "Мы тут как мишени."
+  },
+  {
+   "text": "Weapons ready.",
+   "tr": "Оружие наготове."
+  },
+  {
    "text": "Weapons, vehicles and grenades on the map.",
    "tr": "Оружие, техника и гранаты на карте."
+  },
+  {
+   "text": "Weird day, huh.",
+   "tr": "Странный день, а."
+  },
+  {
+   "text": "Welcome back, Chief.",
+   "tr": "С возвращением, шеф."
+  },
+  {
+   "text": "Well done.",
+   "tr": "Молодцы."
+  },
+  {
+   "text": "Well hello!",
+   "tr": "Ну здравствуйте!"
+  },
+  {
+   "text": "Well, this is peaceful.",
+   "tr": "Что ж, тут спокойно."
   },
   {
    "text": "What each VMU shows in a level.",
@@ -9854,6 +11686,34 @@
    "tr": "Что вы заработали."
   },
   {
+   "text": "Whatever happens, good shooting.",
+   "tr": "Что бы ни было, стреляли хорошо."
+  },
+  {
+   "text": "Whatever works.",
+   "tr": "Что сработает."
+  },
+  {
+   "text": "Whatever's loudest.",
+   "tr": "Что погромче."
+  },
+  {
+   "text": "Wheel's mine, Chief!",
+   "tr": "Руль мой, шеф!"
+  },
+  {
+   "text": "Wheel's mine.",
+   "tr": "Руль мой."
+  },
+  {
+   "text": "Whew! That was close!",
+   "tr": "Фух! Чуть не попали!"
+  },
+  {
+   "text": "Whew. Okay. Whew.",
+   "tr": "Фух. Ладно. Фух."
+  },
+  {
    "text": "Which Master Chief you play. Next level.",
    "tr": "Каким Мастером Чифом вы играете. Со следующего уровня."
   },
@@ -9864,6 +11724,34 @@
   {
    "text": "Who fights beside you: the three bots.",
    "tr": "Кто сражается рядом: три бота."
+  },
+  {
+   "text": "Whoa there, stopping!",
+   "tr": "Тпру, торможу!"
+  },
+  {
+   "text": "Whoa! Shiny!",
+   "tr": "Ого! Блестит!"
+  },
+  {
+   "text": "Whoa! Sorry sorry!",
+   "tr": "Ой! Простите, простите!"
+  },
+  {
+   "text": "Whoa, careful!",
+   "tr": "Ой, осторожно!"
+  },
+  {
+   "text": "Whoa. How?",
+   "tr": "Ого. Как?"
+  },
+  {
+   "text": "Whoa. Stopping!",
+   "tr": "Ой. Торможу!"
+  },
+  {
+   "text": "Why are they always squishy?",
+   "tr": "Почему они всегда такие мягкие?"
   },
   {
    "text": "Win a Capture the Flag match.",
@@ -9910,6 +11798,34 @@
    "tr": "Деревянные панели, дымка, кинескоп старше дивана."
   },
   {
+   "text": "Working. Wait.",
+   "tr": "Работаю. Ждите."
+  },
+  {
+   "text": "Wow wow wow.",
+   "tr": "Ого, ого, ого."
+  },
+  {
+   "text": "Wow! From a moving car!",
+   "tr": "Ого! Прямо на ходу!"
+  },
+  {
+   "text": "Wow! Thanks, sir!",
+   "tr": "Ого! Спасибо, сэр!"
+  },
+  {
+   "text": "Wow! We actually did it!",
+   "tr": "Ого! У нас правда получилось!"
+  },
+  {
+   "text": "Wow. Okay. Wow.",
+   "tr": "Ого. Ладно. Ого."
+  },
+  {
+   "text": "Wow. That's a lot of them.",
+   "tr": "Ого. Как их много."
+  },
+  {
    "text": "Wraith",
    "tr": "Рейф"
   },
@@ -9942,12 +11858,28 @@
    "tr": "ВЫ"
   },
   {
+   "text": "YOU CARRY IT",
+   "tr": "ОНО У ВАС"
+  },
+  {
    "text": "YOUR PLATE",
    "tr": "ВАША ТАБЛИЧКА"
   },
   {
+   "text": "Yes! Yes yes yes!",
+   "tr": "Да! Да, да, да!"
+  },
+  {
+   "text": "Yo! Reef here.",
+   "tr": "Йо! Это Reef."
+  },
+  {
    "text": "You against bots on this console. No network.",
    "tr": "Вы против ботов на этой консоли. Без сети."
+  },
+  {
+   "text": "You drive. I shoot.",
+   "tr": "Вы ведёте. Я стреляю."
   },
   {
    "text": "You earned a new armour. Bonuses: ",
@@ -9962,12 +11894,60 @@
    "tr": "Адаптер есть. ДВА СТИКА остаётся."
   },
   {
+   "text": "You hit it! Moving!",
+   "tr": "Попали! Двигаюсь!"
+  },
+  {
    "text": "You keep %d friends already. Pick the one to send home to make room for %.4s. Nothing changes until you say so.",
    "tr": "Друзей у вас уже: %d. Выберите, кого отправить домой, чтобы освободить место для %.4s. Без вашего слова ничего не изменится."
   },
   {
+   "text": "You make it look easy.",
+   "tr": "У вас это выглядит легко."
+  },
+  {
+   "text": "You saved me! Seriously!",
+   "tr": "Вы меня спасли! Серьёзно!"
+  },
+  {
+   "text": "You shoot, I steer. Perfect!",
+   "tr": "Вы стреляете, я рулю. Идеально!"
+  },
+  {
    "text": "You were telefragged",
    "tr": "Вас телефрагнули"
+  },
+  {
+   "text": "You'd do the same!",
+   "tr": "Вы бы сделали то же самое!"
+  },
+  {
+   "text": "You'd do the same.",
+   "tr": "Вы бы сделали то же самое."
+  },
+  {
+   "text": "You're amazing, truly.",
+   "tr": "Вы потрясающий, правда."
+  },
+  {
+   "text": "You're hurt. Get cover.",
+   "tr": "Вы ранены. В укрытие."
+  },
+  {
+   "text": "You're nicer than the manual!",
+   "tr": "Вы добрее, чем устав!"
+  },
+  {
+   "text": "You're red, Chief!",
+   "tr": "Вы в красной зоне, шеф!"
+  },
+  {
+   "text": "You're the best, Chief.",
+   "tr": "Вы лучший, шеф."
+  },
+  {
+   "text": "You're up! You're up!",
+   "tr": "Вы встали! Вы встали!"
   },
   {
    "text": "Your Spartan: callsign, colour, background, likes.",
@@ -9976,6 +11956,10 @@
   {
    "text": "Your armour's colour, around the whole circle. The squad keeps their own colours; the swatch above shows yours.",
    "tr": "Цвет вашей брони, по всему кругу. У отряда свои цвета; образец выше — ваш."
+  },
+  {
+   "text": "Your back's mine.",
+   "tr": "Ваша спина на мне."
   },
   {
    "text": "Your best sixteen runs.",
@@ -10028,6 +12012,10 @@
   {
    "text": "Your shade in free-for-all. Team games use the team colour.",
    "tr": "Ваш оттенок в игре каждый за себя. В командных играх — цвет команды."
+  },
+  {
+   "text": "Your shield's gone.",
+   "tr": "Ваш щит сбит."
   },
   {
    "text": "Your squad. Each first clear brings someone new.",
@@ -10150,6 +12138,18 @@
    "tr": "сверхщит"
   },
   {
+   "text": "armed elite form",
+   "tr": "вооружённая тварь-элит"
+  },
+  {
+   "text": "armed human form",
+   "tr": "вооружённая тварь-человек"
+  },
+  {
+   "text": "assault rifle",
+   "tr": "штурмовая винтовка"
+  },
+  {
    "text": "back",
    "tr": "заднее место"
   },
@@ -10162,12 +12162,20 @@
    "tr": "место в кузове"
   },
   {
+   "text": "carrier",
+   "tr": "носитель"
+  },
+  {
    "text": "chat wheel: %s",
    "tr": "колесо чата: %s"
   },
   {
    "text": "chat: T or ENTER",
    "tr": "чат: T или ENTER"
+  },
+  {
+   "text": "commander",
+   "tr": "командир"
   },
   {
    "text": "double speed",
@@ -10178,12 +12186,36 @@
    "tr": "место водителя"
   },
   {
+   "text": "elite commander energy sword",
+   "tr": "элит-командир с энергетическим мечом"
+  },
+  {
+   "text": "elite specops needler",
+   "tr": "элит спецназа с игольником"
+  },
+  {
+   "text": "elite specops plasma rifle",
+   "tr": "элит спецназа с плазменной винтовкой"
+  },
+  {
+   "text": "energy sword",
+   "tr": "энергетический меч"
+  },
+  {
    "text": "fewer",
    "tr": "меньше"
   },
   {
+   "text": "fuel rod",
+   "tr": "топливная пушка"
+  },
+  {
    "text": "full-spectrum vision",
    "tr": "полноспектральное зрение"
+  },
+  {
+   "text": "grunt",
+   "tr": "грант"
   },
   {
    "text": "gun turret",
@@ -10192,6 +12224,18 @@
   {
    "text": "gunner",
    "tr": "место стрелка"
+  },
+  {
+   "text": "hunter",
+   "tr": "охотник"
+  },
+  {
+   "text": "infection form",
+   "tr": "инфекционная тварь"
+  },
+  {
+   "text": "jackal",
+   "tr": "шакал"
   },
   {
    "text": "left thumbstick",
@@ -10214,12 +12258,32 @@
    "tr": "спасательная капсула"
   },
   {
+   "text": "major elite",
+   "tr": "элит-майор"
+  },
+  {
+   "text": "major grunt",
+   "tr": "грант-майор"
+  },
+  {
+   "text": "major sentinel",
+   "tr": "страж-майор"
+  },
+  {
+   "text": "minor elite",
+   "tr": "элит-рядовой"
+  },
+  {
    "text": "more",
    "tr": "больше"
   },
   {
    "text": "more time",
    "tr": "длиннее"
+  },
+  {
+   "text": "needler",
+   "tr": "игольник"
   },
   {
    "text": "none",
@@ -10246,6 +12310,18 @@
    "tr": "подобрать"
   },
   {
+   "text": "pistol",
+   "tr": "пистолет"
+  },
+  {
+   "text": "plasma pistol",
+   "tr": "плазменный пистолет"
+  },
+  {
+   "text": "plasma rifle",
+   "tr": "плазменная винтовка"
+  },
+  {
    "text": "put down",
    "tr": "положить"
   },
@@ -10266,6 +12342,22 @@
    "tr": "правый курок"
   },
   {
+   "text": "rocket launcher",
+   "tr": "ракетомёт"
+  },
+  {
+   "text": "sentinel",
+   "tr": "страж"
+  },
+  {
+   "text": "shielded sentinel",
+   "tr": "страж со щитом"
+  },
+  {
+   "text": "shotgun",
+   "tr": "дробовик"
+  },
+  {
    "text": "shut down the security system",
    "tr": "отключить систему защиты"
   },
@@ -10276,6 +12368,14 @@
   {
    "text": "start",
    "tr": "START"
+  },
+  {
+   "text": "stealth elite",
+   "tr": "элит-невидимка"
+  },
+  {
+   "text": "stealth elite plasma rifle",
+   "tr": "элит-невидимка с плазменной винтовкой"
   },
   {
    "text": "switch",
@@ -10316,6 +12416,14 @@
   {
    "text": "the stick",
    "tr": "стик"
+  },
+  {
+   "text": "unarmed",
+   "tr": "без оружия"
+  },
+  {
+   "text": "unarmed form",
+   "tr": "тварь без оружия"
   },
   {
    "text": "update less often",
