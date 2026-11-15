@@ -222,7 +222,7 @@
   "perm_name": "A50_110_Cortana",
   "seconds": 11.645,
   "speaker_pt_br": "Cortana",
-  "pt_br": "Preparem-se pra avançar e nos apoiar, sargento. O Master Chief vai eliminar discretamente o máximo de Covenant que puder. Não atirem até o inimigo revidar. Assim mantemos a surpresa."
+  "pt_br": "Preparem-se pra avançar e nos apoiar, sargento. O Master Chief vai eliminar discretamente o máximo de Covenant que puder. Não atirem até o inimigo revidar. Assim mantemos a surpresa."
  },
  {
   "folder": "a50",
@@ -321,7 +321,7 @@
   "perm_name": "A50_200_Cortana",
   "seconds": 4.888,
   "speaker_pt_br": "Cortana",
-  "pt_br": "Cortana para Equipe Charlie: avancem pela esquerda e flanqueiem o inimigo."
+  "pt_br": "Cortana para Equipe Charlie: avancem pela esquerda e flanqueiem o inimigo."
  },
  {
   "folder": "a50",
@@ -348,7 +348,7 @@
   "perm_name": "A50_210_Cortana",
   "seconds": 5.799,
   "speaker_pt_br": "Cortana",
-  "pt_br": "Cortana para Equipe Charlie. O Chief cobre o flanco esquerdo. Recomendo avançarem pelo meio."
+  "pt_br": "Cortana para Equipe Charlie. O Chief cobre o flanco esquerdo. Recomendo avançarem pelo meio."
  },
  {
   "folder": "a50",
@@ -447,7 +447,7 @@
   "perm_name": "A50_250_Mendoza",
   "seconds": 3.1,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Covenant à vista! Equipe Charlie, pra cima deles!"
+  "pt_br": "Covenant à vista! Equipe Charlie, pra cima deles!"
  },
  {
   "folder": "a50",
@@ -492,7 +492,7 @@
   "perm_name": "A50_570_Cortana",
   "seconds": 4.005,
   "speaker_pt_br": "Cortana",
-  "pt_br": "Cortana para Echo 419. Pedindo reforços na nossa posição."
+  "pt_br": "Cortana para Echo 419. Pedindo reforços na nossa posição."
  },
  {
   "folder": "a50",
@@ -501,7 +501,7 @@
   "perm_name": "A50_600_Pilot",
   "seconds": 3.93,
   "speaker_pt_br": "Piloto (Echo 419)",
-  "pt_br": "Positivo, Cortana. Echo 419 em aproximação."
+  "pt_br": "Positivo, Cortana. Echo 419 em aproximação."
  },
  {
   "folder": "a50",
@@ -546,7 +546,7 @@
   "perm_name": "A50_310_Cortana",
   "seconds": 5.288,
   "speaker_pt_br": "Cortana",
-  "pt_br": "Cortana para Echo 419. Chegamos ao elevador gravitacional. Prontos pra reforços."
+  "pt_br": "Cortana para Echo 419. Chegamos ao elevador gravitacional. Prontos pra reforços."
  },
  {
   "folder": "a50",
@@ -573,7 +573,7 @@
   "perm_name": "A50_330_Pilot",
   "seconds": 3.535,
   "speaker_pt_br": "Piloto (Echo 419)",
-  "pt_br": "Echo 419 chegando, liberem a zona de pouso."
+  "pt_br": "Echo 419 chegando, liberem a zona de pouso."
  },
  {
   "folder": "a50",
@@ -771,7 +771,7 @@
   "perm_name": "A50_621_Cortana",
   "seconds": 7.053,
   "speaker_pt_br": "Cortana",
-  "pt_br": "Cortana para Echo 419. Abortem, a porta está fechada. Mantenham posição; chamamos quando ela abrir."
+  "pt_br": "Cortana para Echo 419. Abortem, a porta está fechada. Mantenham posição; chamamos quando ela abrir."
  },
  {
   "folder": "a50",
@@ -780,7 +780,7 @@
   "perm_name": "A50_630_Pilot",
   "seconds": 3.535,
   "speaker_pt_br": "Piloto (Echo 419)",
-  "pt_br": "Entendido. Echo 419 aguardando."
+  "pt_br": "Entendido. Echo 419 aguardando."
  },
  {
   "folder": "a50",
@@ -798,7 +798,7 @@
   "perm_name": "A50_090_Cortana",
   "seconds": 3.924,
   "speaker_pt_br": "Cortana",
-  "pt_br": "Cortana para Equipe Charlie. Aqui é Cortana. Me recebem?"
+  "pt_br": "Cortana para Equipe Charlie. Aqui é Cortana. Me recebem?"
  },
  {
   "folder": "a50",
@@ -807,7 +807,7 @@
   "perm_name": "A50_100_Sarge",
   "seconds": 3.077,
   "speaker_pt_br": "Sgt. Johnson",
-  "pt_br": "Equipe Charlie, recebemos cinco por cinco. Pode falar."
+  "pt_br": "Equipe Charlie, recebemos cinco por cinco. Pode falar."
  },
  {
   "folder": "a50",
@@ -852,7 +852,7 @@
   "perm_name": "A50_670_Pilot",
   "seconds": 4.113,
   "speaker_pt_br": "Piloto (Echo 419)",
-  "pt_br": "Recebido, Cortana. Echo 419 aguardando seu sinal."
+  "pt_br": "Recebido, Cortana. Echo 419 aguardando seu sinal."
  },
  {
   "folder": "a50",
@@ -861,7 +861,7 @@
   "perm_name": "A50_680_Cortana",
   "seconds": 5.724,
   "speaker_pt_br": "Cortana",
-  "pt_br": "Cortana para Echo 419. A porta da baía está aberta. Pode iniciar a aproximação."
+  "pt_br": "Cortana para Echo 419. A porta da baía está aberta. Pode iniciar a aproximação."
  },
  {
   "folder": "a50",
@@ -870,7 +870,7 @@
   "perm_name": "A50_690_Pilot",
   "seconds": 2.926,
   "speaker_pt_br": "Piloto (Echo 419)",
-  "pt_br": "Positivo. Echo 419 chegando."
+  "pt_br": "Positivo. Echo 419 chegando."
  },
  {
   "folder": "a50",
@@ -1113,7 +1113,7 @@
   "perm_name": "A50_950_Mendoza",
   "seconds": 3.236,
   "speaker_pt_br": "Fuzileiro",
-  "pt_br": "Capitão Keyes! Não! Acho que ele morreu!"
+  "pt_br": "Capitão Keyes! Não! Acho que ele morreu!"
  },
  {
   "folder": "a50",
@@ -1140,7 +1140,7 @@
   "perm_name": "A50_971_Cortana",
   "seconds": 4.719,
   "speaker_pt_br": "Cortana",
-  "pt_br": "Cortana para Echo 419. Temos o Capitão e precisamos de extração urgente."
+  "pt_br": "Cortana para Echo 419. Temos o Capitão e precisamos de extração urgente."
  },
  {
   "folder": "a50",
@@ -1230,7 +1230,7 @@
   "perm_name": "A50_insert_010_Cortana",
   "seconds": 11.523,
   "speaker_pt_br": "Cortana",
-  "pt_br": "O inimigo capturou o Capitão Keyes e o mantém a bordo de um cruzador, a Truth and Reconciliation. A nave está parada a cerca de 300 metros acima da outra ponta deste platô."
+  "pt_br": "O inimigo capturou o Capitão Keyes e o mantém a bordo de um cruzador, a Truth and Reconciliation. A nave está parada a cerca de 300 metros acima da outra ponta deste platô."
  },
  {
   "folder": "a50",
@@ -1257,7 +1257,7 @@
   "perm_name": "A50_insert_050_Cortana",
   "seconds": 5.332,
   "speaker_pt_br": "Cortana",
-  "pt_br": "Dentro da nave, devo travar no sinal de rastreio dos implantes neurais do Capitão Keyes."
+  "pt_br": "Dentro da nave, devo travar no sinal de rastreio dos implantes neurais do Capitão Keyes."
  },
  {
   "folder": "a50",
