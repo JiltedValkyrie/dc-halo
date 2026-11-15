@@ -30,7 +30,7 @@ INCLUDES = ["-I" + str(ROOT / d) for d in ("src", "third_party/sh4zam/include", 
 # listed for Lead in the tracker row F-FINITE-F32; runtime maths or load checks with another guard): the count per file may only go down.
 SELF_COMPARE = re.compile(r"(?<![\w.>\])])([A-Za-z_]\w*(?:(?:\.|->)[A-Za-z_]\w*|\[[^\]]+\])*)\s*(?:==|!=)\s*\1(?![\w\[(.])")
 NEGATED_NON_STRICT = re.compile(r"!\s*\(\s*[^()!&|?]+?\s*(?:>=|<=)\s*[^()!&|?]+?\s*\)")
-KNOWN_UNSAFE = {"src/anim.c": 1, "src/campaign.c": 6, "src/chunkvis.c": 2, "src/cinematic.c": 3, "src/corpse.c": 1, "src/devices.c": 1, "src/impostor.c": 1, "src/level.c": 2,
+KNOWN_UNSAFE = {"src/anim.c": 1, "src/chunkvis.c": 2, "src/cinematic.c": 3, "src/corpse.c": 1, "src/devices.c": 1, "src/impostor.c": 1, "src/level.c": 2,
                 "src/matfx.c": 1, "src/mp_nav.h": 1, "src/objlight.c": 1, "src/shadow_volume.c": 2, "src/start_floor.h": 1, "src/sun_glow.c": 2, "src/vehicle.c": 1, "src/vehsound.c": 2}
 
 

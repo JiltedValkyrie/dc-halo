@@ -83,7 +83,7 @@ class Format(unittest.TestCase):
 class Wiring(unittest.TestCase):
     def test_compiler_and_runtime(self):
         cc = read("tools/assets/convert_campaign.py")
-        self.assertIn('"conv_variant", "conv_hold"))}', cc)
+        self.assertIn('"conv_variant", "conv_hold", "random_pick", "jump_table"))}', cc)   # #359 appended the begin_random predicates after conv_hold
         self.assertIn("CONVERSATION_BEGIN_TIMEOUT = 45.0", cc)
         self.assertIn('self.emit("wait",start,2+self.conv_stop_tokens(conversation_index,begun),CONVERSATION_WAIT_PERIOD,value=CONVERSATION_LINE_TIMEOUT)', cc)
         camp = read("src/campaign.c")
