@@ -1,6 +1,6 @@
 """The Flood forms' far tier (#304 / #287, Lead GO 2026-11-13; Halo: DCE DEPARTURE, performance): a sealed cut of Halo's own far geometry (the lowest authored slot, whole),
 made with tools/assets/blender_cut_character.py (the Jackal's recipe, #254) and written as import/3d/<map>/characters/<form>/<form>_far.obj on the maps that carry the form
-(carrier d20, and since #376 d40 c40 c20; combat human c10 d20, and since #376 c20 c40 d40; combat elite c10 d20). Like the Jackal they follow the grunts and elites (her ruling 2026-11-13: OBJECT DETAIL BALANCED's near set, CHARACTER_FAR_HEAD).
+(carrier d20, and since #376 d40 c40 c20; combat human c10 d20, and since #376 c20 c40 d40; combat elite c10 d20, and since #376 c20 c40 d40). Like the Jackal they follow the grunts and elites (her ruling 2026-11-13: OBJECT DETAIL BALANCED's near set, CHARACTER_FAR_HEAD).
 
 Data pins on the files, so a re-export that drops a part or grows the cut fails here before a bake: the triangle counts (every face a triangle), the copies identical, the material
 library by its own name, no drive letter or user folder. Skipped without import/3d. The converter rows and the doc row are pinned always."""
@@ -16,10 +16,9 @@ import convert_models as cm  # noqa: E402
 # tag path -> (import dir name, maps, far triangles after the cut, Halo's far geometry before it)
 FORMS = {
     "characters\\floodcombat_human\\floodcombat_human": ("floodcombat_human", ("c10", "c20", "c40", "d20", "d40"), 288, 504),   # c20 c40 d40: #376, the same file, no new cut
-    "characters\\floodcombat elite\\floodcombat elite": ("floodcombat_elite", ("c10", "d20"), 389, 509),
+    "characters\\floodcombat elite\\floodcombat elite": ("floodcombat_elite", ("c10", "c20", "c40", "d20", "d40"), 389, 509),   # c20 c40 d40: #376, the same file, no new cut (the 235 t cut was refused by Gouache: hump a tent, legs fused)
     "characters\\floodcarrier\\floodcarrier": ("floodcarrier", ("d20",), 356, 1022),
     "characters\\floodcarrier\\floodcarrier#376": ("floodcarrier", ("c20", "c40", "d40"), 212, 1022),   # #376: the redone cut (265 of the near's 590 vertices) on the maps that had none; d20 keeps its first one
-    "characters\\floodcombat elite\\floodcombat elite#376": ("floodcombat_elite", ("c20", "c40", "d40"), 235, 509),   # #376: where Halo's own far slot was the near's twin (536 t); d20 / c10 keep their 389 cut
 }
 
 

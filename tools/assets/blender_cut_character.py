@@ -48,7 +48,7 @@ CUTS = {
     "floodcarrier": {"dir": "characters/floodcarrier", "map": "d20", "passes": (), "low": dict(BASE, mirror=False), "medium": dict(BASE, mirror=False), "high": dict(BASE, mirror=False),
                      "far": {"ratio": 0.2, "maxerr": 1.0, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "passes": (), "mirror": False,
                              "holes": dict(BASE["holes"], radius=0.03, near=0.1)}},   # #376: 212 t / 265 v (45% of the near's vertices) for d40 c40 c20; d20's file is the first cut (356 / 312, ratio 0.35, maxerr 0.25, radius 0.012 / near 0.04) and is not redone
-    # #376: the d20 / c10 file is this spec's 389 triangle cut; the d40 / c40 / c20 file (250 t / 351 v in the blob) was made with OVERRIDE_CUT {ratio 0.15, maxerr 2.0, keep (), holes radius 0.06 / near 0.2}
+    # #376: the d20 / c10 file is this spec's 389 triangle cut; the elite's d40 / c40 / c20 file is the same 389 t file (a 235 t cut by OVERRIDE_CUT {ratio 0.15, maxerr 2.0, keep (), holes radius 0.06 / near 0.2} was refused by Gouache: hump a tent, legs fused)
     "floodcombat_elite": {"dir": "characters/floodcombat_elite", "map": "d20", "passes": (), "low": dict(BASE, mirror=False), "medium": dict(BASE, mirror=False), "high": dict(BASE, mirror=False),
                           "far": {"ratio": 0.35, "maxerr": 0.25, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "keep": (13,), "passes": (), "mirror": False,
                                   "holes": dict(BASE["holes"], radius=0.012, near=0.04)}},
