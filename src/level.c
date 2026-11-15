@@ -7333,7 +7333,9 @@ static void mp_female_free(void) {
     mp_female_tag = 0;
 }
 #endif
+static void mc_cache_free(void);   /* #378: below, with draw_part */
 static void unload_models(void) {
+    mc_cache_free();   /* #378 */
 #if DCE_MULTIPLAYER
     mp_female_free();
 #endif
@@ -13718,6 +13720,46 @@ static void wdiag_colour(const model_t *m, const uint8_t *part, int mode, uint32
 #define wdiag_note(m, part, shader, lod, translucent) ((void)0)
 #define wdiag_colour(m, part, mode, vertex_count) ((void)0)
 #endif
+/* #378 MATCAP CACHE (Lead GO 2026-11-15, no look change): the ridden vehicle's matcap pass (draw_matcap_part, env_mode 3) re-ran part_vertices over the hull the opaque pass had just
+ * transformed: the same node matrices, the same view, the same frame. The opaque pass now keeps each such part's view space positions, outcodes and projected x y 1/z (mc_cache_store,
+ * after part_vertices, before body_part_vertices), and the matcap pass restores them (mc_cache_restore) in place of the transform + outcode + projection; matcap_vertices (normal, chrome uv, colour)
+ * and the triangle loop run as before, so the picture is the same bytes. At most MC_CACHE_VERTS vertices in MC_CACHE_PARTS parts (the Warthog hull 489); a part that does not fit, or an
+ * opaque pass that did not draw it, takes the old path. 6 floats + 1 byte a vertex, 3.6 KB per 128 vertices, malloc'd on the first ridden matcap and freed with the models. */
+#define MC_CACHE_VERTS 512
+#define MC_CACHE_PARTS 24
+static struct { struct { const uint8_t *part; uint16_t first, n; } e[MC_CACHE_PARTS]; unsigned parts, used; float *v; uint8_t *oc; } mc_cache;
+static const uint8_t *mc_store_part, *mc_use_part;   /* set by draw_regions / draw_matcap_part around the one draw_part that stores / restores */
+static void mc_cache_reset(void) { mc_cache.parts = mc_cache.used = 0; }
+static void mc_cache_free(void) { free(mc_cache.v); free(mc_cache.oc); memset(&mc_cache, 0, sizeof(mc_cache)); }
+static void mc_cache_store(const uint8_t *part, uint32_t n) {
+    if (!n || n > 0xFFFFu || mc_cache.parts >= MC_CACHE_PARTS || mc_cache.used + n > MC_CACHE_VERTS) return;
+    if (!mc_cache.v && !(mc_cache.v = malloc(MC_CACHE_VERTS * 6u * sizeof(float)))) return;
+    if (!mc_cache.oc && !(mc_cache.oc = malloc(MC_CACHE_VERTS))) return;
+    float *d = mc_cache.v + (size_t)mc_cache.used * 6u;
+    for (uint32_t i = 0; i < n; i++, d += 6) {
+        const float *o = &xf[i * XF_STRIDE], *s = &xf_scr[i * 4];
+        d[0] = o[0]; d[1] = o[1]; d[2] = o[2]; d[3] = s[0]; d[4] = s[1]; d[5] = s[2];
+        mc_cache.oc[mc_cache.used + i] = xf_out[i];
+    }
+    mc_cache.e[mc_cache.parts].part = part;
+    mc_cache.e[mc_cache.parts].first = (uint16_t)mc_cache.used;
+    mc_cache.e[mc_cache.parts].n = (uint16_t)n;
+    mc_cache.parts++;
+    mc_cache.used += n;
+}
+static int mc_cache_restore(const uint8_t *part, uint32_t n) {
+    for (unsigned k = 0; k < mc_cache.parts; k++) {
+        if (mc_cache.e[k].part != part || mc_cache.e[k].n != n) continue;
+        const float *d = mc_cache.v + (size_t)mc_cache.e[k].first * 6u;
+        for (uint32_t i = 0; i < n; i++, d += 6) {
+            float *o = &xf[i * XF_STRIDE], *s = &xf_scr[i * 4];
+            o[0] = d[0]; o[1] = d[1]; o[2] = d[2]; s[0] = d[3]; s[1] = d[4]; s[2] = d[5];
+            xf_out[i] = mc_cache.oc[mc_cache.e[k].first + i];
+        }
+        return 1;
+    }
+    return 0;
+}
 static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull, const pvr_poly_hdr_t *receiver_header) {
     uint32_t first_vertex, vertex_count, first_index, index_count;
     uint16_t part_flags;
@@ -13762,6 +13804,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             const int flashed = flash_models && flash.power > 0.0f && draw_kind != 2 && c->flash_near;
             mode = c->lit ? (flashed ? PV_LIT_FLASH : PV_LIT) : flashed ? PV_FLASH : PV_SHADE;
         }
+        const int mc_hit = env_mode == 3 && part == mc_use_part && mc_cache_restore(part, vertex_count);   /* #378: the opaque pass's transform of this part */
         float keep_amb[3], keep_c0[3], keep_c1[3];
         if (chief_part_on) {   /* CHARM: this part's colour gain on the lit colours (the lit loop reads draw_ctx once on entry); the mono fixed sun takes the mean */
             const float *g = chief_part_gain, mean = (g[0] + g[1] + g[2]) * (1.0f / 3.0f);
@@ -13772,7 +13815,8 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             fr *= g[0]; fg *= g[1]; fb *= g[2];
             sh_base *= mean; sh_mul *= mean;
         }
-        if (c->skinned) {
+        if (mc_hit) {
+        } else if (c->skinned) {
             if (mode == PV_FLAT) {
                 if (c->jig_on) part_vertices(m, src, vertex_count, 1, PV_FLAT, fr, fg, fb, 0, 0, 1);   /* CHEST MOTION: the one variant that moves vertices */
                 else part_vertices(m, src, vertex_count, 1, PV_FLAT, fr, fg, fb, 0, 0, 0);
@@ -13793,6 +13837,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         }
         if (chief_part_on)
             for (int i = 0; i < 3; i++) { draw_ctx.amb[i] = keep_amb[i]; draw_ctx.c0[i] = keep_c0[i]; draw_ctx.c1[i] = keep_c1[i]; }
+        if (part == mc_store_part) { mc_store_part = NULL; mc_cache_store(part, vertex_count); }   /* #378: before body_part_vertices; the matcap pass applies it itself */
         body_part_vertices(m, part, src, vertex_count);
         if (dyn_obj.count && mode != PV_FLAT) dyn_part_vertices(m, src, vertex_count);   /* OBJECT LIGHTING value 2: the object's dynamic lights */
         wdiag_colour(m, part, mode, vertex_count);   /* #371 */
@@ -15507,7 +15552,9 @@ static void draw_matcap_part(const model_t *m, const uint8_t *part, unsigned sha
     uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
     pvr_prim(&matcap_hdr, sizeof(matcap_hdr));
     env_mode = 3;
+    mc_use_part = part;   /* #378 */
     draw_part(m, part, 0, m->cull[shader], NULL);
+    mc_use_part = NULL;
     env_mode = 0;
     matcap_model_left -= vertex_count;
     prof_mc_obj += vertex_count;
@@ -16076,7 +16123,9 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             part_z_scale = translucent && draw_fade <= 0.0f && !glass && !sh4 && !m->character && !m->cortana && (m->detail || m->has_env || screen) &&
                            (kind == 1 || kind == 2 || kind == KIND_MULTIPLY) ? MODEL_DECAL_Z_BIAS : 1.0f;
             chief_part_set(m, (unsigned)shader, translucent);   /* CHARM */
+            mc_store_part = !translucent && draw_veh_matcap && !lod && !detail_mode && m->env && kind == 0 && m->env[shader].tex >= 0 && !(shader < 32 && (m->matcap_skip >> shader & 1u)) ? part : NULL;   /* #378: the part the matcap pass will redraw */
             TRP_TIMED(kind == 2 ? TRP_ADD : kind == 1 ? TRP_ALPHA : TRP_OTHER, draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL));
+            mc_store_part = NULL;
             chief_part_on = 0;
             /* F127 (her a30 cave shot 2026-11-02: stripes and tiled orange over the bridge control): a holo shader's band / readout layers follow the HOLO knobs by the
              * shader, not by the device input. bridge_control (b30 holo control, ctrl inputs a / c / d = device position) is device-driven, so with no flipbook (refused
@@ -18634,6 +18683,7 @@ static void draw_models(int translucent) {
         if (placement_drew) memset(placement_drew, 0, placement_count);
         if (placement_matcap) memset(placement_matcap, 0, placement_count);
         matcap_skin_used = 0;
+        mc_cache_reset();   /* #378 */
         if (placement_kept)   /* a placement the last opaque pass skipped before its choice (frustum, cluster, reach, a fade) keeps no stale KEPT_DROPPED */
             for (uint32_t i = 0; i < static_placement_count && i < placement_count; i++)
                 placement_kept[i] = (uint8_t)(placement_kept[i] & KEPT_SEEN ? placement_kept[i] & ~KEPT_SEEN : 0);
