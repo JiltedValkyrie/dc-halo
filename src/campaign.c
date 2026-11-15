@@ -600,7 +600,8 @@ static int validate(campaign_t *c) {
                 }
             }
             if (in->op==CAMP_OP_EVENT) {
-                if (in->a>CAMP_GC) return 0;
+                if (in->a>CAMP_SOUND_AT) return 0;
+                if (in->a==CAMP_SOUND_AT && (!(in->value>=-(float)CAMPAIGN_MAX_OBJECTS && in->value<16777216.0f) || (in->c&0xffffu)>(in->c>>16))) return 0;   /* #191: a source, minimum <= maximum */
                 if (in->a==CAMP_HUD_TIMER && (in->c>CAMP_TIMER_PAUSE || ((in->c==CAMP_TIMER_SET || in->c==CAMP_TIMER_WARNING) && in->b+1u>=c->global_count) ||
                                               ((in->c==CAMP_TIMER_SHOW || in->c==CAMP_TIMER_PAUSE) && in->value!=0.0f && in->value!=1.0f))) return 0;
                 if (in->a==CAMP_ALLEGIANCE && (in->b>=CAMPAIGN_GAME_TEAMS || in->c>=CAMPAIGN_GAME_TEAMS || (in->value!=0.0f && in->value!=1.0f))) return 0;   /* two game teams, create or remove */
@@ -1025,16 +1026,17 @@ int campaign_ack(campaign_t *c, uint32_t id) {
             for (i=0;i<c->door_count;++i)
                 if (c->doors[i].position_group==event->arg) c->state.door_position[c->doors[i].object_name]=event->value;
         break;
-    case CAMP_DIALOGUE: {
+    case CAMP_DIALOGUE: case CAMP_SOUND_AT: {
+        const uint32_t tag=event->type==CAMP_SOUND_AT ? event->arg&0xffffu : event->arg;   /* #191: CAMP_SOUND_AT keeps the tag in the low 16 bits */
         float duration=0;
         unsigned slot=0,j;
         for (i=0;i<c->predicate_count;++i)
-            if (c->predicates[i].op==CAMP_P_SOUND_TIME && c->predicates[i].arg==event->arg) { duration=c->predicates[i].value; break; }
+            if (c->predicates[i].op==CAMP_P_SOUND_TIME && c->predicates[i].arg==tag) { duration=c->predicates[i].value; break; }
         for (j=0;j<32;++j) {
-            if (c->state.sound_tags[j]==event->arg) { slot=j; break; }
+            if (c->state.sound_tags[j]==tag) { slot=j; break; }
             if (c->state.sound_remaining[j]<=0) slot=j;
         }
-        c->state.sound_tags[slot]=event->arg;
+        c->state.sound_tags[slot]=tag;
         c->state.sound_remaining[slot]=duration;
         break;
     }
@@ -1252,7 +1254,7 @@ uint32_t campaign_opening_bsp(campaign_t *c, int *headless) {
 int campaign_quiet_ack(campaign_t *c, const campaign_event_t *e) {
     const int over = e->type == CAMP_MOVIE || (e->type == CAMP_CAMERA && e->aux == CAMP_CAMERA_CINEMATIC && !e->arg);
     switch (e->type) {
-    case CAMP_MOVIE: case CAMP_BSP: case CAMP_TELEPORT: case CAMP_CHECKPOINT: case CAMP_DIALOGUE: case CAMP_TUTORIAL:
+    case CAMP_MOVIE: case CAMP_BSP: case CAMP_TELEPORT: case CAMP_CHECKPOINT: case CAMP_DIALOGUE: case CAMP_SOUND_AT: case CAMP_TUTORIAL:
     case CAMP_RUMBLE_SET: case CAMP_RUMBLE_START: case CAMP_RUMBLE_STOP: case CAMP_EFFECT: case CAMP_HELP: case CAMP_CONVERSATION: case CAMP_SCREEN:
     case CAMP_SHAKE: case CAMP_PLAYER: case CAMP_CAMERA: case CAMP_CHOREO: case CAMP_ANIM: break;
     default: return 0;

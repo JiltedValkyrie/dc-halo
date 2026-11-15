@@ -41,7 +41,7 @@ PRED = {n: i for i, n in enumerate(("const", "global", "volume", "bsp", "living"
 WEAPON_KINDS = ("weapons\\pistol\\pistol", "weapons\\assault rifle\\assault rifle", "weapons\\plasma pistol\\plasma pistol", "weapons\\plasma rifle\\plasma rifle", "weapons\\sniper rifle\\sniper rifle", "weapons\\shotgun\\shotgun", "weapons\\rocket launcher\\rocket launcher", "weapons\\needler\\needler")   # WPN_* order (src/weapon.h, export_weapons.py ORDER)
 EVENT = {n: i for i, n in enumerate(("movie", "spawn", "erase", "checkpoint", "objective", "equipment",
                                    "teleport", "door", "dialogue", "win", "bsp", "tutorial", "kill", "music",
-                                   "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle", "allegiance", "hud_timer", "lost", "target", "anim", "perm", "sound_class", "gc"))}   # allegiance: CAMP_ALLEGIANCE (lane B, wave 2); hud_timer: CAMP_HUD_TIMER (d40)
+                                   "rumble_set", "rumble_start", "rumble_stop", "nav_on", "nav_off", "effect", "actor", "help", "object", "ai", "conversation", "screen", "shake", "player", "camera", "wake", "choreo", "vehicle", "allegiance", "hud_timer", "lost", "target", "anim", "perm", "sound_class", "gc", "sound_at"))}   # allegiance: CAMP_ALLEGIANCE (lane B, wave 2); hud_timer: CAMP_HUD_TIMER (d40)
 PLAYER_AUX = {"unzoom": 16, "damage_scale": 15, "grenades": 11, "input": 0, "hud_show": 1, "hud_blink": 2, "max": 3, "current": 4, "invert_pitch": 5, "rumble": 6, "damage": 7, "facing": 8, "suspended": 9, "ignored": 10, "preferred": 12, "no_damage": 13, "dialogue_triggers": 14}   # src/campaign.h CAMP_PLAYER_*
 HUD_PIECES = {"crosshair": 0, "health": 1, "shield": 2, "motion_sensor": 3}                                         # CAMP_HUD_*
 VEH_OPS = {"teleport": 2, "enter": 3, "exit": 4, "enterable": 5, "free_riders": 10,                                 # src/campaign.h CAMP_VEH_* (P-B5)
@@ -334,6 +334,20 @@ def device_fx_row(pack, node, name_index, keys, tag=NONE):
     return struct.pack(DEVFX_ROW, name_index, *sounds, tag)
 
 
+def script_sound_distances(map_name):
+    """#191: tag -> (minimum, maximum) wu of a snd! of the user's map, read on first use (tags.pak omits the snd! tags, as scripted_sound_durations notes):
+    its own distances, else its sound class's (sound_definitions.c :59-81, ambient_bank.snd_distances), as device_sound_distances."""
+    import ambient_bank
+    cache = {}
+    def distances(tag):
+        if "map" not in cache: cache["map"] = ht.load_map(map_name)
+        tags = cache["map"].tags
+        if tag >= len(tags) or tags[tag].cls != "snd!": raise ValueError(f"sound {tag} does not bind to a source snd! tag")
+        n = tags[tag].node
+        return ambient_bank.snd_distances(float(n["minimum distance"]), float(n["maximum distance"]), str(n["sound class"]))
+    return distances
+
+
 def device_sound_distances(source, rows):
     """{snd! tag: (minimum, maximum)} for every sound the DCDX rows name: the snd!'s own distances, else its sound class (OpenCE sound_definitions.c :59-81 sound_definition_get_minimum_distance
     / _maximum_distance; sound_classes.c via ambient_bank.CLASS_DISTANCES). The runtime's device sounds use them (level.c device_sound). `source` is the user's map (halotags.load_map):
@@ -488,7 +502,7 @@ class DryRunDurations(dict):
 
 class Compiler:
     def __init__(self, inventory, scripts, sound_durations=None, tag_classes=None, effect_info=None, damage_info=None, sfx_loops=(),
-                 strict=True, module=None, tag_paths=None):
+                 strict=True, module=None, tag_paths=None, sound_distances=None):
         self.inv, self.scripts = inventory, scripts
         self.map = module or A10   # campaign_maps module: threads, hand-built tracks, cutscene movies, skipped statics
         self.strict = strict       # False: skip-and-log mode (spec D1), an unsupported operation is recorded instead of failing the conversion
@@ -529,6 +543,7 @@ class Compiler:
         self.silent_durations = {}   # tag -> ticks of a conversation line the console has no clip for (the module's SILENT_CONVERSATIONS, package())
         self.silent_sounds = set()   # the tags that were timed that way: no audio exists for them, so they are not in the audit's sound_tags
         self.tag_classes = tag_classes
+        self.sound_distances = sound_distances   # #191: snd! tag -> (minimum, maximum) wu (script_sound_distances); None: a sourced impulse plays unspatialized as before
         self.tag_paths = tag_paths   # tag index -> path (the build has the tag index; the census has none, so weapon_readied stays skipped there)
         self.npc_real = 0   # depth inside `or` / `not` (F98: unit volume tests are real everywhere now; kept for the save / restore bookkeeping)
         self.dormant_names = []   # dormant scripts a `wake` starts: each becomes a dormant track (CAMP_WAKE, spec D2), in the order they were first woken
@@ -1040,6 +1055,42 @@ class Compiler:
         rows = self.inv.get("object names", [])
         if index >= len(rows) or rows[index].get("object type") != "biped": return None
         return index if rows[index]["name"] in getattr(self.map, "CAMERA_UNITS", ()) else None
+
+    def impulse_source(self, datum):
+        """#191: the source object of sound_impulse_start (hs.c:10519 sound_impulse_start_definition, game_sound.c:525 scripted_sound_new) as the CAMP_SOUND_AT value and
+        list_get n: a named biped's spawn row (CAMP_AI_NAMED), a unit of an ai reference ((unit) (list_get (ai_actors <ref>) n)), or any other scenario object name
+        (-(name + 1): a device, a vehicle). None: no source (NONE, a variable, another expression): unspatialized, as OpenCE plays NONE."""
+        node = self.nodes[datum]
+        if node["flags"] & 1:
+            if node["flags"] & 4 or node["data"] == NONE: return None
+            index = node["data"] & 0xffff
+            if index >= len(self.inv.get("object names", [])): return None
+            if self.named_biped(datum) is not None:
+                if index >= 1 << 14: raise ValueError(f"{self.owner}: named biped {index} past the CAMP_SOUND_AT source field")
+                return 3 << 22 | index, 0
+            return -(index + 1.0), 0
+        name, args, _ = self.parse(datum)
+        if name == "unit" and len(args) == 1: name, args, _ = self.parse(args[0])
+        if name != "list_get" or len(args) != 2 or self.nodes[args[0]]["flags"] & 1: return None
+        owner, owner_args, _ = self.parse(args[0])
+        if owner != "ai_actors": return None
+        n, ref = int(self.constant(args[1])), self.nodes[owner_args[0]]["data"]
+        scope, child, encounter = ref >> 30, (ref >> 16) & 255, ref & 0xffff
+        if scope > 2 or ref & 0x3f000000 or encounter >= 1 << 14 or not 0 <= n < 256:
+            raise ValueError(f"{self.owner}: ai reference 0x{ref:08x} item {n} past the CAMP_SOUND_AT source field")
+        return scope << 22 | child << 14 | encounter, n
+
+    def impulse_start(self, args):
+        """sound_impulse_start sound source scale: CAMP_DIALOGUE aux 1 without a source, CAMP_SOUND_AT (src/campaign.h) with one, at that object, heard over the snd!'s own
+        distances (its sound class's when it has none: ambient_bank.snd_distances), 1/64 wu."""
+        tag, scale = self.sound_tag(args[0]), self.scale_constant(args[2])
+        source = self.impulse_source(args[1]) if self.sound_distances is not None else None
+        if source is None:
+            return self.event("dialogue", tag, 1, scale)
+        value, n = source
+        lo, hi = (min(65535, max(0, round(float(d) * 64))) for d in self.sound_distances(tag))
+        volume = max(0, min(255, int(struct.unpack("<f", struct.pack("<f", scale))[0] * 255)))   # the runtime's (int)(value * 255) of the aux 1 event
+        return self.event("sound_at", tag | n << 16 | volume << 24, lo | max(lo, hi) << 16, float(value))
 
     def veh_unit(self, datum):
         """The unit of unit_enter_vehicle / unit_exit_vehicle as (CAMP_VEH_UNIT arg, n + 1): the player, a living unit of an ai reference, or the vehicle itself."""
@@ -1708,7 +1759,7 @@ class Compiler:
         elif name == "ai_conversation":
             conversation_index=self.nodes[args[0]]["data"] & 0xffff
             self.conversation_body(conversation_index, self.inv["ai conversations"][conversation_index], datum)
-        elif name == "sound_impulse_start": self.event("dialogue",self.sound_tag(args[0]),1,self.scale_constant(args[2]))
+        elif name == "sound_impulse_start": self.impulse_start(args)
         elif name in ("sound_looping_start", "sound_looping_stop") and self.script_sfx_loop(self.sound_tag(args[0], True)) is not None:
             # #363 (2026-11-14, the skip census): game_sound.c:758 scripted_looping_sound_start / :743 _stop of a looping sound made of sfx clips (d40 engine_critical, a10's
             # zapper: the plasma charging loop). The map module names the ones the runtime keeps resident (SCRIPT_SFX_LOOPS: play block "scrloop", a10 the "wpncharge" loop it
@@ -3322,7 +3373,8 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         else:
             durations=scripted_sound_durations(audio_manifest, directory.name)
     compiler = Compiler(inv, scripts, durations, {i:t.cls for i,t in pack.tags.items()}, lambda tag: effect_info(pack, tag), lambda tag: damage_info(pack, tag), sfx_loops(audio_manifest),
-                        strict=module.STRICT, module=module, tag_paths={i:t.path for i,t in pack.tags.items()})
+                        strict=module.STRICT, module=module, tag_paths={i:t.path for i,t in pack.tags.items()},
+                        sound_distances=None if dry_run else script_sound_distances(directory.name))
     if getattr(module, "SILENT_CONVERSATIONS", False): compiler.silent_durations = silent_conversation_durations(audio_manifest)
     scenario_tag = next(i for i,t in pack.tags.items() if t.cls == "scnr")
     scn = pack.node(scenario_tag)

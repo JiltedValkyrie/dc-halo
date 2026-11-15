@@ -583,7 +583,9 @@ static void vehicle_combat_register(void);   /* CE fidelity F: the vehicles in t
 static aivox_t aivox;   /* enemy and ally vocals of the loaded BSP (src/aivox.c); empty without sfx/aivox.bin */
 static float ai_acc;   /* display_scenario_help: the screen to open before the next frame */
 static int loading_error;
-static struct { uint32_t tag; int volume; uint16_t conversation, participant; } voice_queue[32];   /* participant 0xffff: no speaker (unspatialized) */
+static struct { uint32_t tag; int volume; uint16_t conversation, participant; uint32_t source, distance; } voice_queue[32];   /* participant 0xffff: no speaker (unspatialized) */
+/* #191: source = a script impulse's source object (CAMP_SOUND_AT): a spawn row, VOICE_OBJECT | a scenario object name, 0xffffffff none; distance = its minimum | maximum << 16 in 1/64 wu */
+#define VOICE_OBJECT 0x80000000u
 static uint32_t voice_speaker = 0xFFFFFFFFu;   /* the spawn id of the unit whose line plays: its death ends the line (ai_communication.c :5150 "unit died, aborting") */
 static unsigned voice_read,voice_write;
 static int voice_started;
@@ -40045,6 +40047,7 @@ static uint32_t conversation_speaker(unsigned conversation,unsigned participant)
 /* dialogue_spatial_update's resolver for the campaign: the head of the actor with this spawn id (unit_dialogue.c:1032 plays at the unit's head); 0 when it is not resident. */
 static int actor_voice_head(uint32_t object,float out[3],void *context) {
     (void)context;
+    if(object!=0xFFFFFFFFu && (object&VOICE_OBJECT)) return nav_object_position(object&~VOICE_OBJECT,out);   /* #191: a device or vehicle source (OpenCE: its "head" marker, else its origin) */
     for(int k=0;k<GP_MAX_ACTORS;k++) {
         const gameplay_actor_t *a=&gameplay.actors[k];
         if(!a->occupied || a->state==GP_DEAD || a->id!=object) continue;
@@ -40052,6 +40055,27 @@ static int actor_voice_head(uint32_t object,float out[3],void *context) {
         return 1;
     }
     return 0;
+}
+
+/* #191 game_sound.c:525 scripted_sound_new: the source of a script impulse is chosen when it starts (hs.c:10519 sound_impulse_start_definition); a unit of an ai
+ * reference (list_get n, the named biped's own row) or a scenario object. None living or none placed: no source, the sound plays unspatialized as OpenCE's NONE does. */
+static uint32_t script_sound_source(float value,uint32_t n) {
+    if(value<0.0f) return VOICE_OBJECT|(uint32_t)(-value-1.0f);
+    const uint32_t v=(uint32_t)value;
+    const int row=campaign_nth_living_spawn(&campaign,(v>>22)<<30|((v>>14)&255u)<<16|(v&16383u),n);
+    return row<0 ? 0xFFFFFFFFu : (uint32_t)row;
+}
+
+/* A queued impulse that is a sound effect (no dialogue line): at its source as device_sound plays a device's, nothing beyond the snd!'s maximum (source_audible). */
+static int voice_clip_play(unsigned slot) {
+    float at[3],fade;
+    int pan=128,volume=voice_queue[slot].volume;
+    if(voice_queue[slot].source!=0xFFFFFFFFu && actor_voice_head(voice_queue[slot].source,at,NULL)) {
+        const uint32_t dist=voice_queue[slot].distance;
+        if(spatial_gains(cam,aim_fwd,aim_right,at,(float)(dist&0xffffu)*(1.0f/64.0f),&fade,&pan)>(float)(dist>>16)*(1.0f/64.0f)) return -1;
+        volume=(int)((float)volume*fade);
+    }
+    return sfx_play(voice_queue[slot].tag,volume,pan);
 }
 
 static void campaign_voice_poll(void) {
@@ -40074,7 +40098,7 @@ static void campaign_voice_poll(void) {
 #if SERIAL_VERBOSE
             {   /* A10DOOR probe (#187): the a10 door bash (tag 2992) played or dropped by sfx_play; one row per play, cap 8 */
                 static uint32_t a10door_play_rows=0;
-                int pr=sfx_play(voice_queue[slot].tag,voice_queue[slot].volume,128);
+                int pr=voice_clip_play(slot);
                 if(map_current()==MAP_A10 && voice_queue[slot].tag==2992u && a10door_play_rows<8) {
                     a10door_play_rows++;
                     printf("A10DOOR play tag %lu: %s (chan %d), resident %lu KB\n",(unsigned long)voice_queue[slot].tag,pr<0?"DROPPED (not resident, class limit or no channel)":"played",pr,(unsigned long)(sfx_resident_bytes()/1024u));
@@ -40082,12 +40106,15 @@ static void campaign_voice_poll(void) {
             }
             voice_read++;
 #else
-            sfx_play(voice_queue[slot].tag,voice_queue[slot].volume,128);voice_read++;
+            voice_clip_play(slot);voice_read++;
 #endif
         } else {
             const uint32_t speaker=voice_queue[slot].participant==0xFFFFu ? 0xFFFFFFFFu : conversation_speaker(voice_queue[slot].conversation,voice_queue[slot].participant);
             /* sound_classes.c class 46 scripted_dialog_other: 3 wu to 20 wu; a line with no resident speaker plays as before */
-            const int r=speaker!=0xFFFFFFFFu ? dialogue_play_at(voice_queue[slot].tag,voice_queue[slot].volume,speaker,3.0f,20.0f) : dialogue_play(voice_queue[slot].tag,voice_queue[slot].volume);
+            const uint32_t source=voice_queue[slot].source,dist=voice_queue[slot].distance;   /* #191: a script impulse at its source, the snd!'s own distances */
+            const int r=speaker!=0xFFFFFFFFu ? dialogue_play_at(voice_queue[slot].tag,voice_queue[slot].volume,speaker,3.0f,20.0f) :
+                        source!=0xFFFFFFFFu ? dialogue_play_at(voice_queue[slot].tag,voice_queue[slot].volume,source,(float)(dist&0xffffu)*(1.0f/64.0f),(float)(dist>>16)*(1.0f/64.0f)) :
+                        dialogue_play(voice_queue[slot].tag,voice_queue[slot].volume);
             if(r<0) { printf("VOICE drop tag %lu r %d\n",(unsigned long)voice_queue[slot].tag,r);voice_read++; }   /* F-disc2 boot check: no stream free or no index row */
             else { printf("VOICE start tag %lu\n",(unsigned long)voice_queue[slot].tag);voice_started=1;voice_speaker=speaker; }
         }
@@ -40527,7 +40554,13 @@ static int campaign_events(float dt) {
         } else if(e.type==CAMP_RUMBLE_STOP) {
             if(e.arg>=campaign.global_count) return -1;
             rumble_scripted_stop(campaign.state.globals[e.arg]);
-        } else if(e.type==CAMP_DIALOGUE) {
+        } else if(e.type==CAMP_DIALOGUE || e.type==CAMP_SOUND_AT) {
+            uint32_t source=0xFFFFFFFFu,distance=0;
+            int volume=(int)(e.value*255);
+            if(e.type==CAMP_SOUND_AT) {   /* #191: the impulse with a source; from here it is the aux 1 impulse of its tag */
+                source=script_sound_source(e.value,(e.arg>>16)&255u);distance=e.aux;volume=(int)(e.arg>>24);
+                e.arg&=0xffffu;e.aux=1;
+            }
             /* OpenCE game_sound.c:scripted_sound_new stops an earlier impulse
              * of this sound definition before restarting it. Conversation
              * lines (aux 0) remain ordered; the port serializes one voice. */
@@ -40561,7 +40594,8 @@ static int campaign_events(float dt) {
 #endif
                 return 0;
             }
-            voice_queue[voice_write%32].tag=e.arg;voice_queue[voice_write%32].volume=(int)(e.value*255);
+            voice_queue[voice_write%32].tag=e.arg;voice_queue[voice_write%32].volume=volume;
+            voice_queue[voice_write%32].source=source;voice_queue[voice_write%32].distance=distance;
             voice_queue[voice_write%32].conversation=(e.aux&0x10000u) ? (uint16_t)((e.aux>>8)&255u) : 0;
             voice_queue[voice_write%32].participant=(e.aux&0x10000u) ? (uint16_t)(e.aux&255u) : 0xFFFFu;
             voice_write++;
@@ -40587,7 +40621,7 @@ static int campaign_events(float dt) {
                    (unsigned long)(e.arg&~(CAMP_NAV_OBJECT|CAMP_NAV_ACTOR)),(unsigned long)gameplay.tick);
         else if(e.type==CAMP_CONVERSATION && e.aux==0 && e.arg<CAMPAIGN_MAX_CONVERSATIONS && script_diag_ok())   /* #267: 1 plays, 5 unable (ai_conversation_begin) */
             printf("SCRIPT CONV %lu status %u tick %lu\n",(unsigned long)e.arg,(unsigned)CAMP_CONV_STATUS(campaign.state.conv_status[e.arg]),(unsigned long)gameplay.tick);
-        else if(e.type==CAMP_DIALOGUE && e.aux!=2 && e.aux!=3 && script_diag_ok())   /* #267: queued; no line = the map's dialogue index has no such sound */
+        else if((e.type==CAMP_DIALOGUE || e.type==CAMP_SOUND_AT) && e.aux!=2 && e.aux!=3 && script_diag_ok())   /* #267: queued; no line = the map's dialogue index has no such sound */
             printf("SCRIPT SOUND tag %lu %s %lu ms conv %lu tick %lu\n",(unsigned long)e.arg,dialogue_duration_ms(e.arg) ? "queued" : "no line",(unsigned long)dialogue_duration_ms(e.arg),
                    (e.aux&0x10000u) ? (unsigned long)((e.aux>>8)&255u) : 0ul,(unsigned long)gameplay.tick);
 #endif
@@ -41507,9 +41541,10 @@ resident_fallback:
         if (campaign_mode) {
             for (uint32_t i=0;i<campaign.instruction_count;i++) {
                 const campaign_instruction_t *in=&campaign.instructions[i];
-                if (in->op==CAMP_OP_EVENT && in->a==CAMP_DIALOGUE && !dialogue_duration_ms(in->b) &&
-                    (map_has_dialogue(map_current()) || sfx_duration_ms(in->b)))   /* a map without a dialogue index (an Alpha map): only the lines that are sound effects */
-                    preload_sound(in->b);
+                const uint32_t tag=in->a==CAMP_SOUND_AT ? in->b&0xffffu : in->b;   /* #191: CAMP_SOUND_AT keeps the tag in the low 16 bits */
+                if (in->op==CAMP_OP_EVENT && (in->a==CAMP_DIALOGUE || in->a==CAMP_SOUND_AT) && !dialogue_duration_ms(tag) &&
+                    (map_has_dialogue(map_current()) || sfx_duration_ms(tag)))   /* a map without a dialogue index (an Alpha map): only the lines that are sound effects */
+                    preload_sound(tag);
 #if SERIAL_VERBOSE
                     if(map_current()==MAP_A10 && in->b==2992u) {   /* A10DOOR probe (#187): the bash's preload result; once */
                         static uint8_t a10door_pre=0;
