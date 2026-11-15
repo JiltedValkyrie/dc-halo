@@ -22,7 +22,7 @@ class AddGlowTests(unittest.TestCase):
         self.assertIn("if (!strcmp(name, ADD_GLOW_SHADERS[k])) return 1;", function("shader_add_glow"))
 
     def test_set_at_load_for_additive_parts_only(self):
-        self.assertIn("m->screen_glass = m->screen_open = m->add_glow = 0;", LEVEL)
+        self.assertIn("m->screen_glass = m->screen_open = m->add_glow = m->lock_light = 0;", LEVEL)
         self.assertIn("if (m->kind[i] == 2 && shader_add_glow(m, i)) m->add_glow |= 1u << i;", LEVEL)
         self.assertEqual(LEVEL.count("m->add_glow |= "), 1)
 

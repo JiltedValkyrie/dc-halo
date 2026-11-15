@@ -23,6 +23,7 @@ PS = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass"]
 
 # Readers of a keep kind's file name that are NOT writers, reviewed by hand (Parity 316d): (kind, tool) -> why it is not in KEEP_WRITERS.
 DROPPED = {
+    ("dcc", "tools/assets/cinematic_vehicles.py"): "reads the .dcc (the vehicle ground probe, GroundProbe / PlaneProbe); writes nothing",
     ("dcb", "tools/assets/ambient_bank.py"): "reads the .dcb; its writes are ambient.bin (listed under ambient) and loops, details, report",
     ("dcb", "tools/assets/arena_bake.py"): "reads the .dcb (collision); writes its report text and <map>.bin rows, no keep name",
     ("dcb", "tools/assets/arena_census.py"): "reads the .dcb; writes census.json",

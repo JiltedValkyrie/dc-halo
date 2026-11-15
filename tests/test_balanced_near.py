@@ -72,7 +72,7 @@ class PlayerTextTests(unittest.TestCase):
         menu = "".join((ROOT / "src" / name).read_text(encoding="utf-8", errors="replace") for name in ("menu.c", "menu_draw.c"))
         for text in (guide, controls):
             self.assertIn(phrase.lower(), text.replace("\n", " ").lower())
-        self.assertIn("Two sharp at a time: aimed, then nearest.", menu)   # pass 2 short note (Gouache / Scholar 11-03); the guide keeps the long phrase
+        self.assertIn("not just the aimed and nearest ones", menu)   # pass 2 short note (Gouache / Scholar 11-03); the guide keeps the long phrase
 
 
 if __name__ == "__main__":
