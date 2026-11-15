@@ -28270,6 +28270,7 @@ static void profile_text_fit(float x, float y, const char *text, float scale, fl
 /* #261 (her b12: an achievement popped up on the loading screen): a mission's unlock is still made and written at the level end (profile_map_won), but its toasts are HELD
  * until the next level's gameplay runs: the first frame with game ticks advancing, no cutscene, no pause (profile_overlay_draw). The level end, the load, the next map's
  * intro scene never show it. Every other unlock keeps its toast at once (#134: over a cutscene too). Past d40 (no next level): the next gameplay of any kind. */
+#define PROFILE_TOAST_HOLD_TICKS 90u   /* #369: 3 s of 30 Hz game ticks since the last gameplay_init */
 static int profile_toast_hold;
 static uint32_t profile_toast_tick;   /* the game tick of the last frame drawn while held; UINT32_MAX: none drawn yet since the hold (profile_map_won) */
 static void profile_overlay_draw(void) {
@@ -28277,7 +28278,7 @@ static void profile_overlay_draw(void) {
     static int toast_code;
     const uint32_t now = (uint32_t)timer_ms_gettime64();
     if (profile_toast_hold) {   /* #261: released by gameplay that runs (a tick passed since the last frame drawn), not a load, a scene or a pause */
-        if (profile_toast_tick != UINT32_MAX && (uint32_t)gameplay.tick != profile_toast_tick && !cinema_mode && !cinematic_on && !pause_active && gameplay.tick >= 2u) profile_toast_hold = 0;   /* gameplay_init zeroes the tick: a map whose script starts its intro scene after the first drawn frame must not pop the toast under it */
+        if (profile_toast_tick != UINT32_MAX && (uint32_t)gameplay.tick != profile_toast_tick && !cinema_mode && !cinematic_on && !pause_active && gameplay.tick >= PROFILE_TOAST_HOLD_TICKS) profile_toast_hold = 0;   /* #369: gameplay_init zeroes the tick at every load and scene return, so 3 s of ticks = a stable screen: an intro scene or load that starts a moment after play begins must not get the toast just before it (only the fanfare was left) */
         profile_toast_tick = (uint32_t)gameplay.tick;
     }
     {   /* #134 (her call, b8): the toast shows over a cutscene too, with its fanfare: an unlock made as a scene starts no longer plays the fanfare under a hidden toast */
