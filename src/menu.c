@@ -851,6 +851,20 @@ void menu_sanitize(menu_t *m) {
     video_wide_fix(&m->video);
 }
 
+/* #399: the team seats still empty, and whether anyone could take one (a recruited person in no seat, a friend kept, or an unlocked one the BARRACKS cap still lets in). */
+static int menu_op_open_seats(const menu_t *m) {
+    int n = 0;
+    for (unsigned k = 0; k < OPS_SLOTS; k++) if (m->op.slot[k] == OPS_SLOT_NONE) n++;
+    return n;
+}
+static int menu_op_can_seat(const menu_t *m) {
+    for (unsigned id = 0; id < OPS_ROSTER + OPS_IMPORTS; id++) {
+        if (ops_id_recruited(&m->op, id)) { if (ops_slot_of(&m->op, id) < 0) return 1; }
+        else if (id < OPS_ROSTER && m->op.bot[id].state == OPS_BOT_UNLOCKED && obase_can_recruit(m->op.base, ops_recruited(&m->op))) return 1;
+    }
+    return 0;
+}
+
 /* STORY: open the briefing of contract n (1..27); B goes back to `from` */
 static void menu_brief_open(menu_t *m, unsigned n, menu_page_t from) {
     m->page = PAGE_OP_BRIEFING;
@@ -1727,7 +1741,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->page == PAGE_OP_CODEX) { m->page = PAGE_OUTPOST; return MENU_BACK; }
         if (m->page == PAGE_OP_BASE) { m->page = PAGE_OUTPOST; return MENU_BACK; }
         if (m->page == PAGE_OP_ARMOUR_UP) { m->page = m->au_next ? (menu_page_t)m->au_next : PAGE_FIREFIGHT; m->au_next = 0; return MENU_BACK; }   /* B or A: on to the FIREFIGHT page, as after any custom run (or back where the reading was) */
-        if (m->page == PAGE_OP_ROSTER) { m->page = PAGE_OUTPOST; return MENU_BACK; }
+        if (m->page == PAGE_OP_ROSTER) { m->page = m->rost_back ? (menu_page_t)m->rost_back : PAGE_OUTPOST; m->rost_back = 0; return MENU_BACK; }   /* #399: back to the briefing or the contracts when the prompt sent her here */
+        if (m->page == PAGE_OP_ROSTER_NOTE) { m->page = m->note_next ? (menu_page_t)m->note_next : PAGE_OP_CONTRACTS; m->note_next = 0; return MENU_BACK; }   /* B is CONTINUE */
+        if (m->page == PAGE_OP_SQUAD_ASK) { m->page = PAGE_OP_BRIEFING; return MENU_BACK; }
         if (m->page == PAGE_OP_PROFILE && !opp_callsign_ok(&m->op) && m->profile_tag_ok[0]) { memcpy(m->op.tag, m->profile_tag_ok, OPS_TAG_LEN + 1); m->op_dirty = 1; }   /* left with a callsign that is not allowed: the last one that was */
         if (m->page == PAGE_OP_PROFILE) memset(m->profile_tag_ok, 0, sizeof(m->profile_tag_ok));   /* a fresh visit seeds it again: never a stale tag for another profile */
         if (m->page == PAGE_OP_PROFILE && OUTPOST_RELEASE && !(m->op.flags & OPS_F_INTRO_SEEN)) m->launch_level = 12;   /* the first time out of PROFILE: the OUTPOST opening (main.c) */
@@ -1914,8 +1930,26 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (!opc_open(m->op.chain, (unsigned)m->brief_n)) return MENU_SILENT;
+        if (OUTPOST_RELEASE && menu_op_open_seats(m) && menu_op_can_seat(m)) { m->page = PAGE_OP_SQUAD_ASK; m->squad_open = menu_op_open_seats(m); m->squad_row = SQUAD_ROW_ADD; return MENU_ACCEPT; }   /* #399: a free seat and someone for it: ask first */
         m->launch_contract = m->brief_n;
         m->launch_level = 13;
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_OP_SQUAD_ASK) {   /* #399: ADD SQUAD opens the ROSTER (B there comes back to the briefing), CONTINUE launches the contract as the START did; B goes back */
+        m->squad_row = clamp(m->squad_row, 0, SQUAD_ROWS - 1);
+        if (movement & (INPUT_UP | INPUT_DOWN)) { m->squad_row ^= 1; return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->squad_row == SQUAD_ROW_ADD) { m->rost_back = (int)PAGE_OP_BRIEFING; m->rost_row = 0; m->page = PAGE_OP_ROSTER; return MENU_ACCEPT; }
+        m->launch_contract = m->brief_n;
+        m->launch_level = 13;
+        return MENU_ACCEPT;
+    }
+    if (m->page == PAGE_OP_ROSTER_NOTE) {   /* #399: after Contract 1's first clear: OPEN ROSTER goes to the ROSTER (B there continues to the page that was next), CONTINUE goes on */
+        m->squad_row = clamp(m->squad_row, 0, SQUAD_ROWS - 1);
+        if (movement & (INPUT_UP | INPUT_DOWN)) { m->squad_row ^= 1; return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        if (m->squad_row == SQUAD_ROW_ADD) { m->rost_back = m->note_next ? m->note_next : (int)PAGE_OP_CONTRACTS; m->rost_row = 0; m->page = PAGE_OP_ROSTER; m->note_next = 0; return MENU_ACCEPT; }
+        m->page = m->note_next ? (menu_page_t)m->note_next : PAGE_OP_CONTRACTS; m->note_next = 0;
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_OP_REWARD) {   /* the reward: A goes on (B too, above) */

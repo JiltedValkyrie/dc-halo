@@ -59,7 +59,7 @@ typedef struct {
 typedef enum { PAGE_TITLE, PAGE_MAIN, PAGE_CAMPAIGN, PAGE_CAMPAIGN_START, PAGE_SETTINGS,
                PAGE_CONTROLS, PAGE_GUIDE, PAGE_VIDEO, PAGE_PAUSE, PAGE_REMAP,
                PAGE_HELP, PAGE_VIDEO_CONFIRM, PAGE_DEFAULTS_CONFIRM, PAGE_VMU, PAGE_WIDE_TEST,
-               PAGE_THEME_ASK, PAGE_EXPERIENCE, PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_RECORDINGS, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_PROFILE, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE, PAGE_OP_CODEX, PAGE_OP_TALK, PAGE_OP_REWARD, PAGE_OP_STORY, PAGE_OP_CONTRACTS, PAGE_OP_BRIEFING, PAGE_OP_IMPORT, PAGE_OP_FIELDOPS, PAGE_AUDIO, PAGE_CONSOLE, PAGE_DEBUG } menu_page_t;   /* PAGE_OP_FIELDOPS (docs/archive/feature/VMU_MINIGAME.md): the FIELD OPS (VMU) report of the auto-check; B and A go back to the hub */   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub opened by the main OUTPOST row: STORY, ROSTER, BASE, FIREFIGHT, CODEX, PROFILE */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
+               PAGE_THEME_ASK, PAGE_EXPERIENCE, PAGE_SCHEME_ASK, PAGE_SCHEME_WARN, PAGE_FIREFIGHT, PAGE_FF_SCORES, PAGE_DISCOG, PAGE_RECORDINGS, PAGE_FF_CODEX, PAGE_OUTPOST, PAGE_OP_PROFILE, PAGE_OP_INTERESTS, PAGE_OP_ROSTER, PAGE_OP_ARMOUR_UP, PAGE_OP_BASE, PAGE_OP_CODEX, PAGE_OP_TALK, PAGE_OP_REWARD, PAGE_OP_STORY, PAGE_OP_CONTRACTS, PAGE_OP_BRIEFING, PAGE_OP_IMPORT, PAGE_OP_FIELDOPS, PAGE_OP_ROSTER_NOTE, PAGE_OP_SQUAD_ASK, PAGE_AUDIO, PAGE_CONSOLE, PAGE_DEBUG } menu_page_t;   /* PAGE_OP_FIELDOPS (docs/archive/feature/VMU_MINIGAME.md): the FIELD OPS (VMU) report of the auto-check; B and A go back to the hub */   /* PAGE_OUTPOST (OUTPOST_RELEASE): the hub opened by the main OUTPOST row: STORY, ROSTER, BASE, FIREFIGHT, CODEX, PROFILE */   /* the two last: the first start's control scheme question and the DUAL STICK adapter warning */   /* PAGE_HELP: the scripted player help screen (display_scenario_help) */
 enum { INPUT_UP=1, INPUT_DOWN=2, INPUT_LEFT=4, INPUT_RIGHT=8,
        INPUT_ACCEPT=16, INPUT_BACK=32,
        INPUT_TAB_PREV=64, INPUT_TAB_NEXT=128 };   /* the L and R triggers (PAGE_VIDEO's tabs) */
@@ -228,7 +228,8 @@ extern unsigned menu_rod_word;
 #define MENU_FF_ROW_SCORES 6
 #define MENU_FF_ROW_CODEX 7   /* the CODEX of the bots (PAGE_FF_CODEX, src/firefight_bots.h) */
 /* PAGE_OUTPOST (the hub): one row per OUTPOST screen, in this order; a piece that adds a screen adds its row here and in menu.c / menu_draw.c (op_*) */
-enum { BRIEF_ROW_DIFFICULTY, BRIEF_ROW_START, BRIEF_ROWS };   /* PAGE_OP_BRIEFING: only DIFFICULTY is the player's (her ruling 2026-10-26), then START */
+enum { BRIEF_ROW_DIFFICULTY, BRIEF_ROW_START, BRIEF_ROWS };
+enum { SQUAD_ROW_ADD, SQUAD_ROW_CONTINUE, SQUAD_ROWS };   /* #399: ADD SQUAD (OPEN ROSTER on the note) and CONTINUE */   /* PAGE_OP_BRIEFING: only DIFFICULTY is the player's (her ruling 2026-10-26), then START */
 enum { OP_ROW_STORY, OP_ROW_ROSTER, OP_ROW_BASE, OP_ROW_FIREFIGHT, OP_ROW_CODEX, OP_ROW_PROFILE, OP_ROW_FIELDOPS, OP_ROWS };   /* OP_ROW_FIELDOPS: FIELD OPS (VMU), the report of the VMU auto-check (outpost_train.h) */
 /* PAGE_OP_BASE (docs/archive/outpost/OUTPOST_BASE.md): the six facilities (outpost_base.h OBA_*, the order of HALOPOST base[]), then PRACTICE (the SHOOTING RANGE run, launch 10) */
 #define BASE_ROW_PRACTICE OPS_FACILITIES
@@ -678,6 +679,7 @@ typedef struct {
     uint8_t talk_topics[MENU_TALK_MAX], talk_choice[MENU_TALK_MAX], talk_who[MENU_TALK_LOG];   /* topic ids (outpost_chat.h OCT_T_*), the choices of a slot topic, who said each log line: 0 you, 1 the bot, 2 a note */
     char talk_log[MENU_TALK_LOG][MENU_TALK_LINE];
     int base_row, base_msg;    /* PAGE_OP_BASE: the highlighted row (a facility or BASE_ROW_PRACTICE) and the last answer (BASE_MSG_*; session only) */
+    int squad_row, squad_open, note_next, rost_back;   /* #399: the highlighted row of PAGE_OP_SQUAD_ASK / PAGE_OP_ROSTER_NOTE (SQUAD_ROW_*), the open seats the ask names, the page the note's rows go on to, the page B on the ROSTER returns to (0: the hub) */
     int rost_row;              /* PAGE_OP_ROSTER: the highlighted roster row (0..menu_op_roster_rows - 1: the 21 people, one row per imported friend, then IMPORT; session only) */
     /* PAGE_OP_IMPORT (the pad grid of a friend's FRIEND ID; session only): imp_code the symbols typed (imp_n of OPSH_SYMBOLS), imp_cell the cursor on the IMP_COLS x IMP_ROWS grid, imp_stage IMP_*, imp_err the last refusal (OPSH_E_*, 0 none),
      * imp_slot the slot named by a duplicate or a send home, imp_row the highlighted slot of the full squad, imp_pending 1 when a decoded code waits for a free slot, imp_decoded that code. */

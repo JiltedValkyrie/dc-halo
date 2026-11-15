@@ -186,7 +186,7 @@ class OutpostSharePages(unittest.TestCase):
 
     def test_roster_and_import_wiring(self):
         menu_h, menu_c, draw, main = read("src/menu.h"), read("src/menu.c"), read("src/menu_draw.c"), read("src/main.c")
-        self.assertIn("PAGE_OP_BRIEFING, PAGE_OP_IMPORT, PAGE_OP_FIELDOPS, PAGE_AUDIO, PAGE_CONSOLE, PAGE_DEBUG } menu_page_t;", menu_h)
+        self.assertIn("PAGE_OP_BRIEFING, PAGE_OP_IMPORT, PAGE_OP_FIELDOPS, PAGE_OP_ROSTER_NOTE, PAGE_OP_SQUAD_ASK, PAGE_AUDIO, PAGE_CONSOLE, PAGE_DEBUG } menu_page_t;", menu_h)
         self.assertIn("static inline unsigned menu_op_roster_rows(", menu_h)
         self.assertIn("if (m->page == PAGE_OP_IMPORT) return import_page(m, pressed, movement);", menu_c)
         self.assertLess(menu_c.index("return import_page(m, pressed, movement)"), menu_c.index("if (m->page == PAGE_TITLE) return MENU_SILENT;"))   # before the general B

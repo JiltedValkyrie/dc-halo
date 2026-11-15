@@ -760,6 +760,40 @@ int main(void) {
                 m.page = PAGE_OP_REWARD; m.reward_next = 0;
                 tap(&m, INPUT_BACK);
                 assert(m.page == PAGE_FIREFIGHT);
+                {   static menu_t q;   /* its own menu: the checks below go on with `m` as it was */
+                    /* #399 (her ask): a contract's START with an open team seat and someone for it asks ADD SQUAD / CONTINUE; the note after Contract 1's first clear */
+                    menu_init(&q);
+                    q.op.chain = 0x1u;   /* contract 1 cleared: contract 2 is open */
+                    q.page = PAGE_OP_BRIEFING; q.brief_n = 2; q.brief_row = BRIEF_ROW_START; q.brief_from = PAGE_OP_CONTRACTS;
+                    assert(tap(&q, INPUT_ACCEPT) == MENU_ACCEPT && q.launch_level == 13 && q.launch_contract == 2 && q.page == PAGE_OP_BRIEFING);   /* nobody to seat: no ask, the contract starts */
+                    q.launch_level = 0; q.launch_contract = 0;
+                    q.op.bot[2].state = OPS_BOT_UNLOCKED;   /* Contract 1 unlocked a person (BARRACKS level 0 still takes one) */
+                    int open_seats = 0; for (unsigned k = 0; k < OPS_SLOTS; k++) open_seats += q.op.slot[k] == OPS_SLOT_NONE;   /* the first recruit sits in seat 1 from the start: the ask names the rest */
+                    assert(open_seats >= 1);
+                    assert(tap(&q, INPUT_ACCEPT) == MENU_ACCEPT && q.page == PAGE_OP_SQUAD_ASK && q.squad_open == open_seats && q.launch_level == 0 && q.squad_row == SQUAD_ROW_ADD);
+                    assert(tap(&q, INPUT_DOWN) == MENU_MOVE && q.squad_row == SQUAD_ROW_CONTINUE);
+                    assert(tap(&q, INPUT_ACCEPT) == MENU_ACCEPT && q.launch_level == 13 && q.launch_contract == 2);   /* CONTINUE launches as the START did */
+                    q.launch_level = 0; q.launch_contract = 0; q.page = PAGE_OP_SQUAD_ASK; q.squad_row = SQUAD_ROW_ADD;
+                    assert(tap(&q, INPUT_ACCEPT) == MENU_ACCEPT && q.page == PAGE_OP_ROSTER && q.rost_back == (int)PAGE_OP_BRIEFING && q.launch_level == 0);   /* ADD SQUAD opens the ROSTER */
+                    tap(&q, INPUT_BACK);
+                    assert(q.page == PAGE_OP_BRIEFING && q.rost_back == 0);   /* B there is back at the briefing, not the hub */
+                    q.page = PAGE_OP_SQUAD_ASK; tap(&q, INPUT_BACK);
+                    assert(q.page == PAGE_OP_BRIEFING && q.launch_level == 0);
+                    for (unsigned k = 0; k < OPS_SLOTS; k++) q.op.slot[k] = 2;   /* every seat taken (any id: the team is full): no ask */
+                    q.page = PAGE_OP_BRIEFING; q.brief_row = BRIEF_ROW_START;
+                    assert(tap(&q, INPUT_ACCEPT) == MENU_ACCEPT && q.launch_level == 13 && q.page == PAGE_OP_BRIEFING);
+                    memset(q.op.slot, OPS_SLOT_NONE, sizeof(q.op.slot)); q.launch_level = 0;
+                    q.page = PAGE_OP_ROSTER_NOTE; q.note_next = PAGE_OP_CONTRACTS; q.squad_row = SQUAD_ROW_ADD;
+                    assert(tap(&q, INPUT_ACCEPT) == MENU_ACCEPT && q.page == PAGE_OP_ROSTER && q.rost_back == (int)PAGE_OP_CONTRACTS && q.note_next == 0);   /* the note's OPEN ROSTER */
+                    tap(&q, INPUT_BACK);
+                    assert(q.page == PAGE_OP_CONTRACTS && q.rost_back == 0);   /* B on the ROSTER continues to the page that was next */
+                    q.page = PAGE_OP_ROSTER_NOTE; q.note_next = PAGE_OP_ARMOUR_UP; q.squad_row = SQUAD_ROW_ADD;
+                    assert(tap(&q, INPUT_DOWN) == MENU_MOVE && q.squad_row == SQUAD_ROW_CONTINUE);
+                    assert(tap(&q, INPUT_ACCEPT) == MENU_ACCEPT && q.page == PAGE_OP_ARMOUR_UP && q.note_next == 0);   /* CONTINUE: on to ARMOUR UP */
+                    q.page = PAGE_OP_ROSTER_NOTE; q.note_next = 0;
+                    tap(&q, INPUT_BACK);
+                    assert(q.page == PAGE_OP_CONTRACTS);   /* B is CONTINUE; nothing queued: the contract list */
+                }
                 m.page = PAGE_OUTPOST;
             }
             tap(&m, INPUT_DOWN);

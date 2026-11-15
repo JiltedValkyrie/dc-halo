@@ -186,7 +186,7 @@ static int tw(const mw_sink_t *s, mw_font_t f, const char *t, int pct) { return 
 static const uint8_t crumb_file[PAGE_DEBUG + 1] = {   /* by page; 0: no line */
     [PAGE_CAMPAIGN] = 1, [PAGE_CAMPAIGN_START] = 1, [PAGE_PAUSE] = 1, [PAGE_HELP] = 1,
     [PAGE_OUTPOST] = 3, [PAGE_FIREFIGHT] = 3, [PAGE_FF_SCORES] = 3, [PAGE_FF_CODEX] = 3, [PAGE_OP_PROFILE] = 3, [PAGE_OP_INTERESTS] = 3, [PAGE_OP_ROSTER] = 3,
-    [PAGE_OP_ARMOUR_UP] = 3, [PAGE_OP_BASE] = 3, [PAGE_OP_CODEX] = 3, [PAGE_OP_TALK] = 3, [PAGE_OP_REWARD] = 3, [PAGE_OP_STORY] = 3, [PAGE_OP_CONTRACTS] = 3,
+    [PAGE_OP_ARMOUR_UP] = 3, [PAGE_OP_BASE] = 3, [PAGE_OP_CODEX] = 3, [PAGE_OP_TALK] = 3, [PAGE_OP_REWARD] = 3, [PAGE_OP_ROSTER_NOTE] = 3, [PAGE_OP_SQUAD_ASK] = 3, [PAGE_OP_STORY] = 3, [PAGE_OP_CONTRACTS] = 3,
     [PAGE_OP_BRIEFING] = 3, [PAGE_OP_IMPORT] = 3, [PAGE_OP_FIELDOPS] = 3,
     [PAGE_DISCOG] = 4, [PAGE_RECORDINGS] = 4,   /* EXTRAS' pages (row 4 of the main list since her 11-04 night) */
     [PAGE_SETTINGS] = 5, [PAGE_AUDIO] = 5, [PAGE_CONSOLE] = 5, [PAGE_VMU] = 5, [PAGE_CONTROLS] = 5, [PAGE_REMAP] = 5, [PAGE_GUIDE] = 5, [PAGE_VIDEO] = 5, [PAGE_DEBUG] = 5,
@@ -253,6 +253,20 @@ static void logo_words(const mw_sink_t *s, mw_font_t f, int cx, int base, int tr
     }
 }
 
+/* #400 (her boot: the BASE menu showed a price but never how much she has; the same mid-Firefight): OUTPOST's SUPPLY balance is in the title band, right, on every page where it is earned or spent.
+ * The pages are the hub, the contracts and their briefing, the roster, the base and the codex; the count is the profile's (m->op.supply), as the base buys with it. */
+static int op_supply_page(menu_page_t pg) {
+    return pg == PAGE_OUTPOST || pg == PAGE_OP_BASE || pg == PAGE_OP_CONTRACTS || pg == PAGE_OP_BRIEFING || pg == PAGE_OP_ROSTER || pg == PAGE_OP_CODEX || pg == PAGE_OP_ROSTER_NOTE || pg == PAGE_OP_SQUAD_ASK;   /* #399: both prompts carry it too (Gouache) */
+}
+static void op_supply_chip(const page_t *p, int baseline, int right) {
+    if (!p->m || !op_supply_page(p->m->page)) return;
+    if (p->m->page == PAGE_OP_CONTRACTS || p->m->page == PAGE_OP_BRIEFING) right -= 38;   /* the contract's difficulty badge sits at the band's right end: 12 px clear of it (Gouache) */
+    char number[16];
+    lang_snprintf(number, sizeof(number), "%lu", (unsigned long)p->m->op.supply);
+    const int w = tw(p->s, MW_FONT_SMALL, number, 100);
+    mw_text_right(p->s, MW_FONT_SMALL, right, baseline, number, MW_WHITE, 100);   /* the count lit, the label one step down (no accent: Gouache) */
+    mw_text_right(p->s, MW_FONT_SMALL, right - w - tw(p->s, MW_FONT_SMALL, " ", 100), baseline, "SUPPLY", MW_MUTE, 100);
+}
 static void begin_panel(page_t *p, const char *title) {
     const mw_sink_t *s = p->s;
     const int w = panel_w(), top = md_panel == PANEL_MAIN ? md_main_top : 112;
@@ -269,6 +283,7 @@ static void begin_panel(page_t *p, const char *title) {
     if (md_logo) logo_words(s, MW_FONT_SMALL, 480, 412, 5);   /* its words under it (her morning call 11-05): SMALL, tracked 5, centred under the logo (scene.c x 336..624, y 352..395) */
     if (md_panel == PANEL_MAIN) { p->list_top = top + 8 + PANEL_ROW_OFF; return; }
     p->header_w = mw_text_fit(s, MW_FONT_HEADER, PANEL_TEXT_X, top + 22, title, MW_HEAD, PANEL_VALUE_R - PANEL_TEXT_X - 70, panel_pct(MW_FONT_HEADER, 12), 60, 0);
+    op_supply_chip(p, top + 20, PANEL_VALUE_R);
     s->rect(s->user, 0, top + 30, w, 1, mw_theme->hair);
     p->list_top = PANEL_ROWS_TOP + PANEL_ROW_OFF;
 }
@@ -290,6 +305,7 @@ static void begin_tab(page_t *p, const char *title, const char *tab, int full_wi
     }
     p->header_w = mw_text_fit(s, MW_FONT_HEADER, LIST_X + (dossier ? 0 : 4), dossier ? 60 : HEADER_BASE, title, MW_HEAD, full_width ? 640 - 2 * LIST_X : LIST_W - 8,
                               mw_theme->header_pct, dossier ? 70 : 105, 0);   /* inside the panel: shrunk to fit, 70 % of 150 at the least (DOSSIER: 105 %, the v2 sheet) */
+    op_supply_chip(p, dossier ? 62 : HEADER_BASE, dossier ? CARD_R : LIST_X + LIST_W);
     p->numbered = dossier && title[0];
     p->list_top = 122;
     p->pitch = mw_theme->pitch;
@@ -314,6 +330,8 @@ typedef struct { const char *label, *value; int two_line, dim; } list_item_t;   
 #define LIST_END_FIRST 32   /* #159: with LIST_ADJUST, the value is at its first step: the "<" hidden, its space kept (menu_row_ends) */
 #define LIST_END_LAST 64    /* ... at its last step: the ">" hidden */
 #define LIST_VALUE_MUTE 128 /* the value only, one step down (the footer hints' slate, not faint): a panel row's value that is not a status (ONLINE SETUP's "...", Gouache 11-10) */
+#define LIST_VALUE_COST 256   /* #400: a price value ("LV 0   COST 100"): the words one step down, the digits lit (cost_value) */
+#define LIST_COST_LOCKED 512  /* #400: ... and she cannot pay it: the whole value in the LOCKED grey */
 
 /* DOSSIER: the rule under a row, where the slab would end; selected: a paper rule and a 2 px slate tick left of the row (v2: no amber) */
 static void row_rule(const page_t *p, int base, int selected, int two_line) {
@@ -326,6 +344,24 @@ static void row_rule(const page_t *p, int base, int selected, int two_line) {
 /* a panel row: the selected one a full-width bar (FEET FIRST: ice 22 % over the black, white text; DOSSIER: paper 80 %, dark text, a lighter 1 px top line), label at x 16, the
  * value right-aligned at x 288 in the same face */
 static int md_tick_only;   /* the two profile pages (ACHIEVEMENTS, SKULLS): panel_row draws a tick, not the bar */
+/* #400 (Gouache): a price value right-aligned at `right`: its words (LV, COST) in the muted grey, its numbers lit, so six rows do not shout COST six times; a price she cannot pay is all in the LOCKED grey. */
+#define COST_VALUE_MAX_W 140   /* the room beside the longest BASE label at the panel's row size */
+static void cost_value(const mw_sink_t *s, int right, int base, const char *value, int pct, int locked, int selected, uint32_t on) {
+    const int natural = tw(s, MW_FONT_ITEM, value, pct);
+    if (natural > COST_VALUE_MAX_W && pct > 60) pct = pct * COST_VALUE_MAX_W / natural < 60 ? 60 : pct * COST_VALUE_MAX_W / natural;   /* a longer language: smaller, never into the label (SHOOTING RANGE is the widest) */
+    int x = right - tw(s, MW_FONT_ITEM, value, pct);
+    char token[24];
+    for (const char *c = value; *c;) {
+        if (*c == ' ') { x += tw(s, MW_FONT_ITEM, " ", pct); c++; continue; }
+        int n = 0;
+        while (c[n] && c[n] != ' ' && n < 23) { token[n] = c[n]; n++; }
+        token[n] = 0;
+        const int number = token[0] >= '0' && token[0] <= '9';
+        s->text(s->user, MW_FONT_ITEM, x, base, token, locked ? MW_FAINT : number ? (selected ? on : MW_WHITE) : MW_MUTE, pct);
+        x += tw(s, MW_FONT_ITEM, token, pct);
+        c += n;
+    }
+}
 static void panel_row(const page_t *p, int base, const list_item_t *it, int selected) {
     const mw_sink_t *s = p->s;
     const int dim = it->dim & LIST_DIM, pct = panel_pct(MW_FONT_ITEM, 10), rules = mw_theme->rules;
@@ -358,6 +394,7 @@ static void panel_row(const page_t *p, int base, const list_item_t *it, int sele
     const uint32_t value_colour = selected ? colour : dim ? MW_FAINT : MW_VALUE;
 #endif
     if (two) mw_text_fit(s, MW_FONT_ITEM, PANEL_VALUE_R, base + VALUE_LINE, value, value_colour, PANEL_VALUE_R - PANEL_TEXT_X - 12, pct, 60, 1);   /* also on the selected row: the panel's card is only the note, nothing else shows the current choice (list_row_at hides it because ITS card does) */
+    else if (has_value && (it->dim & LIST_VALUE_COST)) cost_value(s, PANEL_VALUE_R, base, value, pct, (it->dim & LIST_COST_LOCKED) != 0, selected, on);
     else if (has_value) mw_text_fit(s, MW_FONT_ITEM, PANEL_VALUE_R, base, value, value_colour, PANEL_VALUE_R - PANEL_TEXT_X - 40, pct, 60, 1);
 }
 
@@ -2609,7 +2646,7 @@ static void page_outpost(page_t *p, const menu_t *m) {
     char roster_count[16], base_value[24], archive_value[16], story_value[16];
     lang_snprintf(story_value, sizeof(story_value), "%u OF %u", opc_cleared_count(m->op.chain), (unsigned)OPC_CONTRACTS);
     if (od_new(&m->op)) lang_snprintf(archive_value, sizeof(archive_value), "%u NEW", od_new(&m->op)); else archive_value[0] = 0;
-    if (ops_base_open(&m->op)) lang_snprintf(base_value, sizeof(base_value), "%lu SUPPLY", (unsigned long)m->op.supply);
+    if (ops_base_open(&m->op)) { unsigned bought = 0; for (unsigned f = 0; f < OPS_FACILITIES; f++) bought += obase_level(m->op.base, f); lang_snprintf(base_value, sizeof(base_value), "%u OF %u", bought, (unsigned)(OPS_FACILITIES * OBA_LEVELS)); }   /* #400: the SUPPLY is in the title band now: the upgrades, as the neighbours count */
     else lang_snprintf(base_value, sizeof(base_value), "CLOSED");
     lang_snprintf(roster_count, sizeof(roster_count), "%u OF %u", ops_recruited(&m->op), (unsigned)OPR_RECRUITABLE);
     begin(p, "OUTPOST", 0, 0);
@@ -3214,6 +3251,35 @@ static void page_op_reward(page_t *p, const menu_t *m) {
     footer(p, hints, 1, NULL, 0);
 }
 
+/* ROSTER OPEN (#399, her ask: after Contract 1 first ends, say the roster can add team members now; Gouache's wording): shown once, after the first clear of Contract 1, before the pages that follow it.
+ * Two rows like the seat ask: OPEN ROSTER, CONTINUE (B is CONTINUE). */
+static void page_op_roster_note(page_t *p, const menu_t *m) {
+    static const char *const labels[SQUAD_ROWS] = { "OPEN ROSTER", "CONTINUE" };
+    const int row = m->squad_row >= 0 && m->squad_row < SQUAD_ROWS ? m->squad_row : 0;
+    begin(p, "ROSTER OPEN", 0, 0);
+    for (int i = 0; i < SQUAD_ROWS; i++) list_row(p, i, labels[i], NULL, i == row);
+    card_t c = { 0 };
+    c.note = "People you have met can join your team.";
+    card_draw(p, &c);
+    static const mw_hint_t hints[1] = { { MW_BTN_A, "SELECT" } };
+    footer(p, hints, 1, NULL, 0);
+}
+
+/* TEAM SEATS OPEN (#399, her ask: a contract's start with an open seat says so and asks ADD SQUAD or CONTINUE): between the briefing's START and the run. */
+static void page_op_squad_ask(page_t *p, const menu_t *m) {
+    static const char *const labels[SQUAD_ROWS] = { "ADD SQUAD", "CONTINUE" };
+    const int row = m->squad_row >= 0 && m->squad_row < SQUAD_ROWS ? m->squad_row : 0;
+    char note[96];
+    begin(p, "TEAM SEATS OPEN", 0, 0);
+    for (int i = 0; i < SQUAD_ROWS; i++) list_row(p, i, labels[i], NULL, i == row);
+    lang_snprintf(note, sizeof(note), "Team seats open: %d of %d.", m->squad_open, OPS_SLOTS);
+    card_t c = { 0 };
+    c.note = note;
+    card_draw(p, &c);
+    static const mw_hint_t hints[2] = { { MW_BTN_A, "SELECT" }, { MW_BTN_B, "BACK" } };
+    footer(p, hints, 2, NULL, 0);
+}
+
 /* FIELD OPS (VMU, docs/archive/feature/VMU_MINIGAME.md; Halo: DCE DEPARTURE, not OpenCE): the report of the start-up check of the VMU cards (outpost_train.h ot_check): what it found, the SUPPLY it paid and the skill levels the character keeps.
  * The levels are shown; their effect on the game is not wired yet (outpost_caps.h). */
 static void page_op_fieldops(page_t *p, const menu_t *m) {
@@ -3260,10 +3326,13 @@ static void page_op_base(page_t *p, const menu_t *m) {
     list_item_t items[BASE_ROWS];
     char levels[BASE_ROWS][16];
     memset(items, 0, sizeof(items));
+    int engineer_row = 0;   /* an ENGINEER in the team's roster takes 10 % off the MOTOR POOL (the price the card shows) */
+    for (unsigned i = 0; i < OPS_ROSTER && i < OPR_COUNT; i++) if (o->bot[i].state == OPS_BOT_RECRUITED && opr_rows[i].skill == OPR_SKILL_ENGINEER) engineer_row = 1;
     for (int f = 0; f < OPS_FACILITIES; f++) {
         const unsigned l = obase_level(o->base, (unsigned)f);
-        if (l >= OBA_LEVELS) lang_snprintf(levels[f], sizeof(levels[f]), "MAX"); else lang_snprintf(levels[f], sizeof(levels[f]), "LEVEL %u", l);
-        items[f] = (list_item_t){ obase_rows[f].name, levels[f], 0, !open };
+        const uint32_t cost = l >= OBA_LEVELS ? 0u : obase_cost(o->base, (unsigned)f, engineer_row);
+        if (l >= OBA_LEVELS) lang_snprintf(levels[f], sizeof(levels[f]), "MAX"); else if (open && cost) lang_snprintf(levels[f], sizeof(levels[f]), "LV %u   COST %lu", l, (unsigned long)cost); else lang_snprintf(levels[f], sizeof(levels[f]), "LEVEL %u", l);   /* #400: the price on its row, dim when she cannot pay it */
+        items[f] = (list_item_t){ obase_rows[f].name, levels[f], 0, !open ? LIST_DIM : (open && cost ? (LIST_VALUE_COST | (cost > o->supply ? LIST_COST_LOCKED : 0)) : 0) };
     }
     lang_snprintf(levels[BASE_ROW_PRACTICE], sizeof(levels[BASE_ROW_PRACTICE]), "%s", obase_range(o->base).open ? "OPEN" : "CLOSED");
     items[BASE_ROW_PRACTICE] = (list_item_t){ "PRACTICE", levels[BASE_ROW_PRACTICE], 0, !open || !obase_range(o->base).open };
@@ -3274,7 +3343,7 @@ static void page_op_base(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     const char *pick_names[4];
     const int msg = open ? m->base_msg % 6 : 0;   /* closed: the count alone (the message would repeat the note) */
-    lang_snprintf(status, sizeof(status), "%lu SUPPLY%s%s", (unsigned long)o->supply, msg ? "   " : "", messages[msg]);
+    lang_snprintf(status, sizeof(status), "%s", messages[msg]);   /* #400: the count is in the title band now */
     c.status = status;
     if (!open) {
         c.name = "BASE CLOSED"; c.note = "The detachment holds no base yet. Clear contract 5, THE RUBBLE, and the outpost moves in.";
@@ -3286,7 +3355,8 @@ static void page_op_base(page_t *p, const menu_t *m) {
         int engineer = 0;
         for (unsigned i = 0; i < OPS_ROSTER && i < OPR_COUNT; i++) if (o->bot[i].state == OPS_BOT_RECRUITED && opr_rows[i].skill == OPR_SKILL_ENGINEER) engineer = 1;
         const uint32_t price = obase_cost(o->base, f, engineer);
-        if (price) lang_snprintf(value, sizeof(value), "LEVEL %u   NEXT %lu", l, (unsigned long)price); else lang_snprintf(value, sizeof(value), "LEVEL %u   MAX", l);
+        if (price) lang_snprintf(value, sizeof(value), "LEVEL %u   COST %lu", l, (unsigned long)price); else lang_snprintf(value, sizeof(value), "LEVEL %u   MAX", l);
+        c.value_dim = price > o->supply;   /* #400: dim when she cannot pay it */
         lang_snprintf(note, sizeof(note), "%s.%s%s", obase_rows[f].line[l], price ? " NEXT: " : "", price ? obase_rows[f].line[l + 1] : "");
         c.name = obase_rows[f].name; c.value = value; c.note = note;
         if (f == OBA_ARMOURY && l >= 2) {   /* the second weapon: LEFT / RIGHT */
@@ -3297,8 +3367,12 @@ static void page_op_base(page_t *p, const menu_t *m) {
         }
     }
     card_draw(p, &c);
-    static const mw_hint_t hints[2] = { { MW_BTN_A, "BUY / START" }, { MW_BTN_B, "BACK" } };
-    footer(p, hints, 2, NULL, 0);
+    static const mw_hint_t hints[2] = { { MW_BTN_A, "BUY" }, { MW_BTN_B, "BACK" } };   /* #400 (Gouache): short, so the footer version stays; PRACTICE starts, below */
+    static const mw_hint_t hints_start[2] = { { MW_BTN_A, "START" }, { MW_BTN_B, "BACK" } };
+    static const mw_hint_t hints_short[1] = { { MW_BTN_B, "BACK" } };
+    int cannot_pay = 0;   /* #400: the A BUY prompt is off on a row she cannot pay (Gouache) */
+    if (open && row != BASE_ROW_PRACTICE) { const unsigned f = (unsigned)row; const uint32_t cost = obase_level(o->base, f) >= OBA_LEVELS ? 0u : obase_cost(o->base, f, engineer_row); cannot_pay = cost > o->supply; }
+    if (cannot_pay) footer(p, hints_short, 1, NULL, 0); else footer(p, row == BASE_ROW_PRACTICE ? hints_start : hints, 2, NULL, 0);
 }
 
 /* ARMOUR UP (OUTPOST O12, a Halo: DCE DEPARTURE; docs/archive/outpost/OUTPOST.md 3.7): shown after the debrief when a contract clear raised the tier (C05 MARK V, C15 MARK VI). Flat quads and text: the old and the new name, the SERVICE bar, the colour chip and
@@ -4432,6 +4506,8 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
         case PAGE_OP_CODEX: page_op_codex(&p, m); return 1;
         case PAGE_OP_TALK: page_op_talk(&p, m); return 1;
         case PAGE_OP_REWARD: page_op_reward(&p, m); return 1;
+        case PAGE_OP_ROSTER_NOTE: page_op_roster_note(&p, m); return 1;
+        case PAGE_OP_SQUAD_ASK: page_op_squad_ask(&p, m); return 1;
         case PAGE_OP_FIELDOPS: page_op_fieldops(&p, m); return 1;
         case PAGE_OP_INTERESTS: page_op_interests(&p, m); return 1;
         case PAGE_FIREFIGHT: page_firefight(&p, m); return 1;
