@@ -96,6 +96,11 @@ class Wiring(unittest.TestCase):
         self.assertIn("ar->drive[i][2] < lowest", floor)   # the baked cells too
         self.assertLess(floor.index("okz_probe_circle"), floor.index("okz_lowest_circle"))   # the chunk boxes only as the fallback
         self.assertIn("if (lowest >= OKZ_NONE * 0.5f && chunks && counts[2])", floor)
+        self.assertIn("okz_floor_z = okz_floor_deep(okz_floor(lowest), okz_spot_low(ar));", floor)   # #398: never more than OKZ_DEEP_WU under the baked cells
+        spot = self.level[self.level.index("static float okz_spot_low("):]
+        spot = spot[:spot.index(NL + "}" + NL)]
+        for kind in ("starts", "spawns", "vehicles", "drive", "ring"):
+            self.assertIn("ar->" + kind + "[i][2] < low", spot)   # the five baked cell lists, the same as the probe fallback above
 
     def test_killz_is_defined_after_combat_world(self):
         """It uses combat_world (a static const defined late): a forward declaration of the function, the body after actor_fall_kills."""

@@ -35236,6 +35236,15 @@ static float okz_ground_probe(void *user, float x, float y) {   /* the first sur
 }
 /* The arena's floor, measured once per arena (the key is its centre and radius): the lowest of the BSP ground probed under the circle every 2 wu and of the arena's baked cells (starts,
  * ring, spawns, vehicles, drive positions: tools/assets/arena_bake.py, standable cells), minus the margin; the level's chunk boxes touching the circle only when neither exists. */
+static float okz_spot_low(const ff_bsp_arena_t *ar) {   /* #398: the lowest of the arena's baked cells (outpost_killz.h okz_floor_deep) */
+    float low = OKZ_NONE;
+    for (unsigned i = 0; ar && i < ar->start_count; i++) if (ar->starts[i][2] < low) low = ar->starts[i][2];
+    for (unsigned i = 0; ar && i < ar->spawn_count; i++) if (ar->spawns[i][2] < low) low = ar->spawns[i][2];
+    for (unsigned i = 0; ar && i < ar->vehicle_count; i++) if (ar->vehicles[i][2] < low) low = ar->vehicles[i][2];
+    for (unsigned i = 0; ar && i < ar->drive_count; i++) if (ar->drive[i][2] < low) low = ar->drive[i][2];
+    for (unsigned i = 0; ar && i < FF_RING_ITEMS; i++) if (ar->ring[i][2] < low) low = ar->ring[i][2];
+    return low;
+}
 static float firefight_killz_floor(void) {
     const float ox = ff_origin_x(&ff_world), oy = ff_origin_y(&ff_world), r = ff_radius(&ff_world);
     if (!okz_key_ok || okz_key[0] != ox || okz_key[1] != oy || okz_key[2] != r) {
@@ -35248,7 +35257,7 @@ static float firefight_killz_floor(void) {
         for (unsigned i = 0; ar && i < FF_RING_ITEMS; i++) if (ar->ring[i][2] < lowest) lowest = ar->ring[i][2];
         if (lowest >= OKZ_NONE * 0.5f && chunks && counts[2])
             lowest = okz_lowest_circle(chunks, sizeof(bsp_chunk), offsetof(bsp_chunk, lo), offsetof(bsp_chunk, hi), counts[2], ox, oy, r);
-        okz_floor_z = okz_floor(lowest);
+        okz_floor_z = okz_floor_deep(okz_floor(lowest), okz_spot_low(ar));   /* #398: never more than OKZ_DEEP_WU under the baked cells: a pit under the arena is out of it */
         okz_key[0] = ox; okz_key[1] = oy; okz_key[2] = r; okz_key_ok = 1;
         memset(&okz_player, 0, sizeof(okz_player)); memset(okz_bot, 0, sizeof(okz_bot));
     }

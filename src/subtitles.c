@@ -44,7 +44,7 @@ const char *subs_check(const uint8_t *blob, size_t size, int language, subs_blob
         last = key;
     }
     uint8_t high = 0;
-    for (uint32_t i = 0; i < pool_size && !high; i++) high = (uint8_t)pool[i] >= 0x80;
+    for (uint32_t i = 0; i < pool_size && !high; i++) high = (uint8_t)pool[i] >= 0x80 && (uint8_t)pool[i] != SUBS_NBSP;   /* the non-breaking space needs no glyph: it alone never asks for the font row */
     *out = (subs_blob_t){ sp, en, pool, (uint16_t)count, (uint16_t)speakers, pool_size, high };
     return NULL;
 }
@@ -254,7 +254,7 @@ static uint8_t *read_file(const char *path, size_t size) {
 }
 
 static unsigned row_advance(unsigned char c) { return row && row_has[c - ROW_FIRST] ? row[c - ROW_FIRST].advance : hud_large_advance(' '); }
-static unsigned advance(unsigned char c) { return c >= ROW_FIRST ? row_advance(c) : hud_large_advance(c); }
+static unsigned advance(unsigned char c) { return c == SUBS_NBSP ? hud_large_advance(' ') : c >= ROW_FIRST ? row_advance(c) : hud_large_advance(c); }   /* 0xA0: a space's width in every language (the Latin row's own 0xA0 is 3 px, the RU row has none) */
 
 /* The row: DCFT, one font (convert_fonts.py subtitle_row): the bytes >= 0x80 only, packed 2 (4 bit linear, low nibble first). Its atlas goes to VRAM as is
  * (pvr_txr_load_ex 4 bpp twiddles it), only the 128 glyph rows stay in RAM. */
