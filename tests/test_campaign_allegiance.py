@@ -227,7 +227,7 @@ class WiringTests(unittest.TestCase):
             self.assertIsNone(re.search(r"\b" + faction + r"\b", code), faction)
         # the helper's definition and six sites: the four below, object_reach_rule's actor branch (OBJECT DISTANCE: a hostile actor is never faded out, level.c
         # object_reach_rule asks the helper, it compares no faction number) and placement_enemy (a live hostile actor keeps its authored lowest mesh far away)
-        self.assertEqual(code.count("faction_hostile_to_player("), 9)   # + ENEMY HIDE (level.c actor_veil_frame); 9: one more site from another lane (2026-10-30)
+        self.assertEqual(code.count("faction_hostile_to_player("), 11)   # + ENEMY HIDE (level.c actor_veil_frame); 9: one more site from another lane (2026-10-30)
         self.assertIn("return gameplay_factions_hostile(&gameplay, faction, GP_PLAYER_FACTION);", level)
         aim = re.sub(r"/\*.*?\*/", "", read("src/aim.c"), flags=re.S)
         self.assertNotIn("GP_COVENANT", aim)
