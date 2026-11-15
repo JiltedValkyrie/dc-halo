@@ -61,6 +61,10 @@ CUTS = {
                  "far": {"ratio": 0.6, "maxerr": 0.25, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "keep": (), "passes": (), "mirror": False,
                          "holes": dict(BASE["holes"], radius=0.06, near=0.2)}},
     # The Hunter (#376 / F-LOD-ALL-TIERS): its far slot is the heavier one (2,011 t / 2,170 v in the blob against the near's 1,204 / 1,551); a sealed cut of the far: the tool floor is 1,184 t / 1,441 v (hole repair gives triangles back below it), so the far is no longer heavier than the near; 541 t is not reachable
+    # The Elite Special (#376 / F-LOD-ALL-TIERS): Halo's far (the low slot, 595 t / 801 v in the blob) is 72% / 78% of the Performance near (826 / 1024)
+    "elite_special": {"dir": "characters/elite_special", "map": "d40", "passes": (), "low": dict(BASE, mirror=False), "medium": dict(BASE, mirror=False), "high": dict(BASE, mirror=False),
+                      "far": {"ratio": 0.6, "maxerr": 0.25, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "keep": (), "passes": (), "mirror": False,
+                              "holes": dict(BASE["holes"], radius=0.06, near=0.2)}},
     "hunter": {"dir": "characters/hunter", "map": "d40", "passes": (), "low": dict(BASE, mirror=False), "medium": dict(BASE, mirror=False), "high": dict(BASE, mirror=False),
                "far": {"ratio": 0.27, "maxerr": 0.5, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "keep": (), "passes": (), "mirror": False,
                        "holes": dict(BASE["holes"], radius=0.03, near=0.1)}},

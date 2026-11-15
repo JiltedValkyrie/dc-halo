@@ -11,13 +11,13 @@ Cells are `triangles / vertices` of one figure (the worst permutation of the Per
 | grunt (1,173) | a10 a30 a50 b30 b40 c10 c40 d20 d40 | 734 / 839 | 344 / 469 | 205 / 347 (28% / 41%) | 90 t (Cortana) | landed, Gouache KEEP |
 | flood combat elite (654) | c10 d20 | 538 / 541 | 412 / 444 | same (real cut already) | 106 t | complete |
 | flood combat elite (654) | c20 c40 d40 | 538 / 541 | 536 / 501 | 250 / 351 | 106 t | landed (F-FLOOD-FAR-376), Gouache KEEP |
-| jackal (457) | a30 a50 b30 b40 c10 c40 d20 | 597 / 832 | 425 / 657 | same (71% / 79%) | 106 t | PARKED: her call, brief in JACKAL_HANDCUT_BRIEF_376.md (3 options) |
+| jackal (457) | a30 a50 b30 b40 c10 c40 d20 | 597 / 832 | 425 / 657 | 268 / 362 (45% / 43%), Cortana's hand cut A | 106 t | far: her yes 2026-11-15 on hand cut A (F-JACKAL-FAR-HAND); the brief's option 2 by hand |
 | elite (395) | a10 a30 a50 b30 b40 c10 d20 | 591 / 881 | 394 / 849 | same (96% of the vertices) | 106 t | PARKED: the tool floor is about 405 t, only a vertex weld pass could go lower |
 | flood combat human (391) | c10 d20 / c20 c40 d40 | 711 / 1121 | 293 / 481 / 504 / 753 | cut landed (F-FLOOD-FAR-376) | 118 t | landed, Gouache KEEP |
 | flood carrier (286) | d20 / c20 c40 d40 | 1024 / 590 | 363 / 312 / 1024 / 590 | cut landed (F-FLOOD-FAR-376) | 94 t | landed, Gouache KEEP |
 | sentinel (143) | c10 c20 c40 d40 | 923 / 1466 | 577 / 907 | 345 / 573 (37% / 39%) | 83 t (Cortana) | landed, Gouache KEEP |
 | marine_armored (122) | a10 a30 a50 b30 b40 c10 | 558 / 740 | 332 / 533 | same (her 2026-10-29 option B: Halo's own arms and faces) | 88 t NEW (box) | far kept by her ruling, SX landed, Gouache KEEP |
-| elite_special (112) | a50 b30 b40 c40 d20 d40 | 826 / 1024 | 595 / 801 | cut 361 / 580 built, NOT committed | 106 t NEW (box) | far PARKED: it departs from her 2026-10-26 "Halo's own low, whole"; she decides at the boot (fallback Halo's low); SX landed, Gouache KEEP |
+| elite_special (112) | a50 b30 b40 c40 d20 d40 | 826 / 1024 | 595 / 801 | cut 361 / 580 (44% / 57%) | 106 t NEW (box) | far: she took the cut on the Blender side-by-side 2026-11-15 (departs from her 2026-10-26 "Halo's own low, whole"); SX landed, Gouache KEEP |
 | marine (63) | a30 a50 c10 | 495 / 559 | 388 / 483 | same | 88 t (Cortana) | SKIPPED: her approved hand-cut Warthog arms and Halo's heads; only legs / torso can go (-56 t), Lead approved the skip |
 | hunter (55) | a50 b30 b40 c40 d20 d40 | 1204 / 1551 | 2011 / 2170 (inverted) | 1200 / 1440 (100% / 93%) | 108 t NEW (nine boxes) | landed, Gouache KEEP; far is lighter than the near now (model_far_lighter, 1204 vs 1200) |
 | crewman (26) | a10 a30 | 957 / 787 | 955 / 786 (one geometry) | 298 / 442 (31% / 56%) | 88 t NEW (box) | landed, Gouache KEEP; side-view head flat: boot check in cutscenes |
@@ -30,7 +30,7 @@ Cells are `triangles / vertices` of one figure (the worst permutation of the Per
 captain (Keyes), engineer, elite_corpse, flood_captain, fatigues: no SUPER XFAR body (about 8 KB a map for no use), far untouched.
 Players / heroes (cortana, cyborg, fp, halo_enhanced) keep their hero tiers, far = near by design.
 
-## Parked, her call
+## Parked, her call (both settled 2026-11-15)
 
-1. **Jackal far** (71% / 79%): option 1 keep both heads whole (55-60%), option 2 hand-cut the armored head (45%), option 3 leave it.
-2. **elite_special far** (361 / 580 cut built, uncommitted): keep Halo's own low (595 / 801, her 10-26 ruling) or take the cut (Gouache KEEP as a budget trade, the crest and boots lose detail at 2 wu).
+1. **Jackal far**: settled 2026-11-15, her yes on Cortana's hand cut A (268 / 362 armored permutation, 45% / 43%; row F-JACKAL-FAR-HAND).
+2. **elite_special far**: settled 2026-11-15, she took the cut (361 / 580) after the Blender side-by-side with Halo's low (595 / 801).
