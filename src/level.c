@@ -31689,6 +31689,28 @@ static void swarm_frame(void) {
     swarm_on = n > SWARM_CROWD;
     if (swarm_on && !swarm_logged) { swarm_logged = 1; printf("SWARM: on with %u pop forms awake (they walk with rays while more than %d are)\n", n, SWARM_CROWD); }
 }
+/* F-D40-RUN-FREEZE (her order 2026-11-15 via Lead, docs/EXECUTIVEACTIONS.md; Halo: DCE DEPARTURE for performance): the d40 Warthog escape crawls (her b12 log: 24 Flood within
+ * 5 wu, the actor collision under the run-over). While the escape timer shows on d40 (timer_begin: show_hud_timer true; endgame_cinematics hides it) and the player rides a
+ * vehicle, every live, unseated enemy of the player keeps aiming, firing, animating and taking damage but does not walk: actor_move_travel moves nothing (walk, charge, lunge,
+ * dive, knockback), settle_slot_of gives it no gravity, and ai.c (ai_set_hold_mask) plans no path, picks no firing position and dodges nothing. OpenCE walks every biped every
+ * tick (bipeds.c biped_update_physics :2371). The run-over stays: vehicle_runover_frame calls actor_move_slot itself, so a form hit by the hull still pops. The player on foot,
+ * the marines, the other maps, FIREFIGHT and MULTIPLAYER are unchanged. LEFTOVER: enemies do not chase during the run. To be lifted when #373 / #374 land. */
+static uint32_t run_freeze_mask;   /* the hostile slots that do not walk this update */
+static uint8_t run_freeze_logged;
+static uint32_t run_freeze_slot_mask(void) {
+    if (!campaign_mode || firefight_mode || mp_mode || cinematic_on || map_current() != MAP_D40 || !campaign.state.timer_enabled || player_vehicle < 0) return 0;
+    uint32_t mask = 0;
+    for (int k = 0; k < GP_MAX_ACTORS; k++) {
+        const gameplay_actor_t *a = &gameplay.actors[k];
+        if (a->occupied && a->state != GP_DEAD && !(a->ai_flags & GP_AI_SEATED) && faction_hostile_to_player(a->faction)) mask |= 1u << k;
+    }
+    return mask;
+}
+static void run_freeze_frame(void) {
+    run_freeze_mask = run_freeze_slot_mask();
+    ai_set_hold_mask(run_freeze_mask);
+    if (run_freeze_mask && !run_freeze_logged) { run_freeze_logged = 1; printf("RUN FREEZE: on (d40 escape, %d enemies hold and fire, no walking)\n", __builtin_popcount(run_freeze_mask)); }
+}
 static int swarm_ray(void *ctx, const float a[3], const float b[3], float *fraction, float normal[3]) {
     (void)ctx;
     coll_trace_t t;
@@ -31720,6 +31742,7 @@ static int swarm_walk(int slot, float pos[3], const float delta[3]) {
 }
 /* gameplay_world_t.move_actor through the LOD: a skipped tick moves nothing and reports open ground. */
 static int actor_move_travel(void *user,int slot,float pos[3],const float delta[3]) {
+    if(slot>=0 && slot<GP_MAX_ACTORS && (run_freeze_mask>>slot&1u)) return 0;   /* F-D40-RUN-FREEZE (above): holds; open ground, so nothing counts it as stuck */
     if(travel_lod_on && slot>=0 && slot<GP_MAX_ACTORS) {
         const gameplay_actor_t *a=&gameplay.actors[slot];
         const float gap=shz_sqrtf(shz_vec3_distance_sqr(shz_vec3_init(a->pos[0],a->pos[1],a->pos[2]),shz_vec3_init(travel_lod_centre[0],travel_lod_centre[1],travel_lod_centre[2])))-travel_lod_radius;
@@ -31737,6 +31760,7 @@ static int settle_slot_of(void *user,unsigned body,amove_slot_t *out) {
     if(body>=GP_MAX_ACTORS) return 0;   /* a corpse only slides with its clip (corpse_tick) */
     gameplay_actor_t *a=&gameplay.actors[body];
     if(!a->occupied || a->state==GP_DEAD || a->dormant || (a->ai_flags&GP_AI_SEATED)) return 0;
+    if(run_freeze_mask>>body&1u) return 0;   /* F-D40-RUN-FREEZE: no ground test while it holds */
     if(firefight_mode && a->kind==GP_SENTINEL_K) return 0;   /* O10: FIREFIGHT's sentinels fly (firefight_sentinels_tick: OpenCE's flying biped has no gravity) */
     out->pos=a->pos;out->who=actor_who(a);
     return 1;
@@ -40741,6 +40765,7 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
     skull_rush_end=skull_rush_last=0;   /* the skull bundle: a load ends the pickup rush (gameplay.tick may start again) */
     travel_lod_on=travel_lod_logged=0;   /* #373: the fast-travel LOD starts off each load (its row once a load) */
     swarm_on=swarm_logged=0;   /* the crowd swarm: off each load (its row once a load) */
+    run_freeze_mask=0;run_freeze_logged=0;ai_set_hold_mask(0);   /* F-D40-RUN-FREEZE: off each load (its row once a load) */
     if(!campaign_mode || (int)skull_carry_map!=(int)map_current()) skull_held=0;   /* F-SKULL-CARRY: a BSP switch, a scene or a revert inside the map keeps it in hand; another map puts it back */
     skull_offer=0;
     hud_game_saving(-1,0);
@@ -41926,6 +41951,7 @@ after_input:
             gameplay.player.god_mode=(uint8_t)god_now;
             PHYS_JOB(PS_VEHICLES, vehicles_frame(dt,feet));   /* P-B3, vehicles spec D11: after the devices, before gameplay_update */
             UPD_MARK("pre");
+            run_freeze_frame();   /* F-D40-RUN-FREEZE: who holds this update (after vehicles_frame: the player's seat) */
             PROFILE_JOB(FP_AI, ai_frame(dt));
             UPD_MARK("ai_frame");
             gameplay_set_player_aim(&gameplay,aim_fwd);   /* J2a: the player's aiming vector (the enemies' `visible facing me` threat) */

@@ -18,6 +18,8 @@
 #define STUCK_NEAR_BODY 1.0f         /* CROWD PROBES: wu from the body it follows inside which a blocked unit is at its target (melee), not stuck: no strike, no detour search */
 static int near_body_rule;           /* CROWD PROBES: on in the campaign (level.c ai_set_near_body_rule), off by default (host tests, FIREFIGHT, MULTIPLAYER) */
 void ai_set_near_body_rule(int on) { near_body_rule = on != 0; }
+static uint32_t hold_mask;           /* F-D40-RUN-FREEZE: slots that do not walk (level.c run_freeze_frame); 0 by default */
+void ai_set_hold_mask(uint32_t mask) { hold_mask = mask; }
 #define DETOUR_LENGTH 0.9f           /* wu of the first sidestep probe; each further strike probes a step further */
 #define DETOUR_MIN_REACH 0.5f        /* a detour heading must let the body walk at least this fraction of it */
 #ifndef DETOUR_PARTIAL_COST
@@ -598,6 +600,7 @@ static int detour_search(const ai_world_t *w, const gameplay_actor_t *a, nav_cac
  * and keeps the actor's thwarted state (control.movement_thwarted) across it; the port's A* over the portals is the dear call, so it runs on a cluster change only. */
 #define FOLLOW_REPLAN_DIST 1.0f      /* wu a tracked body moves before the unit looks at its route again */
 static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const float dest[3], int follow) {
+    if (slot >= 0 && slot < GP_MAX_ACTORS && (hold_mask >> slot & 1u)) { a->goal_valid = 0; return 0; }   /* F-D40-RUN-FREEZE: no plan, no strike, no detour probe (a command list's walk waits) */
     nav_cache_t *nc = &nav_cache[slot];
     uint32_t key = follow ? follow_key(a->id) : dest_key(a->id, dest);
     if (nc->key == key && dist2d(a->pos, nc->seen) > TELEPORT_DIST) nc->key = 0;   /* moved by something other than its own walking: start the plan and the strikes afresh */
@@ -2339,6 +2342,8 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
             if (!g->player.dead) { gameplay_actor_wake(a); a->target = -1; a->last_seen = 6.0f; memcpy(a->last_target, g->player_pos, sizeof(a->last_target)); }
         }
         if (u->flags & AI_U_BRAINDEAD) { a->goal_valid = 0; continue; }
+        const int listed = u->cl.list >= 0 && (uint32_t)u->cl.list < d->list_count && !(u->cl.flags & AI_CL_FINISHED);
+        if ((hold_mask >> k & 1u) && !listed) { a->goal_valid = 0; a->ai_flags |= GP_AI_HOLD; continue; }   /* F-D40-RUN-FREEZE: holds and faces its target (gameplay.c), no danger walk, no firing position */
         if (!(u->flags & AI_U_BOARD) && !a->dormant && a->kind != GP_MONITOR && danger_tick(w, g, u, a, k)) continue;   /* a moving vehicle's or a live grenade's danger zone: walk out of its way (the boarding unit walks to that vehicle); a fighting actor too (the dive path has no class test, OpenCE actions.c:4684-4764; only the walk-off fallback :4767-4783 does, the port's walk is the fallback of an actor with no dive clip) */
         if (u->flags & AI_U_BOARD) {
             /* action_vehicle (ai/action_vehicle.c action_vehicle_perform :775): the unit walks to its seat and does nothing else, a command list, a firing position and a chase

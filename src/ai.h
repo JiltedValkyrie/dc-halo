@@ -218,6 +218,9 @@ void ai_set_steer_budget(int per_tick);
 uint32_t ai_steer_deferred(void);
 /* CROWD PROBES (DEPARTURE perf, F-CROWD-PROBES): 1 = a unit that follows a body and is within 1 wu of it is not stuck (no strike, no detour search). Default 0; the campaign sets 1. */
 void ai_set_near_body_rule(int on);
+/* F-D40-RUN-FREEZE (DEPARTURE perf, her order): a bit per actor slot that does not walk this update (level.c run_freeze_frame). Such a unit plans no path, picks no
+ * firing position and dodges nothing (no probes); it holds and faces its target, a command list still runs. Default 0. */
+void ai_set_hold_mask(uint32_t mask);
 extern int ai_probe_caller;
 #define AI_PATH_LIFT 0.40f     /* the height over the feet at which ai.c hands the body walk its two points (they are at one height; the callee drops them to the feet) */
 /* FIREFIGHT / OUTPOST: the campaign chase steering for a unit the level drives (ai.c steer_follow): 1 while a->goal is a waypoint or a detour, 0 on the last leg. */
