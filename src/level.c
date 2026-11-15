@@ -215,6 +215,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "firefight_waves.h"
 #include "firefight_spawn.h"   /* SPAWN ROTATION: where a wave's unit appears (her boot 2026-10-25, item 3) */
 #include "firefight_sentinel.h"   /* OUTPOST O10: QUARANTINE's sentinels fly (FIREFIGHT only) */
+#include "sentinel_separate.h"   /* #387: the sentinels keep apart from each other (firefight_separate) */
 #include "outpost.h"              /* OUTPOST_RELEASE */
 #include "outpost_save.h"         /* HALOPOST: the contracts a mission clear marks (d2's O1) */
 #include "outpost_missions.h"     /* OUTPOST O6: the missions, the open graph, the briefings */
@@ -36844,14 +36845,23 @@ static int separate_skips(const gameplay_actor_t *a, int i) {
     return !firefight_mode && (a->kind == GP_INFECTION || a->kind == GP_MONITOR || (actor_custom[i].on && actor_custom[i].id == a->id));
 }
 static void firefight_separate(void) {
-    float push_xy[GP_MAX_ACTORS][2];   /* each body's push summed over its pairs, then ONE probe a body (a heap of 16 made two probes a pair) */
+    float push_xy[GP_MAX_ACTORS][2], push_z[GP_MAX_ACTORS];   /* each body's push summed over its pairs, then ONE probe a body (a heap of 16 made two probes a pair); push_z: a sentinel's, it is a sphere */
     memset(push_xy, 0, sizeof(push_xy));
+    memset(push_z, 0, sizeof(push_z));
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         gameplay_actor_t *a = &gameplay.actors[i];
-        if (!a->occupied || a->state == GP_DEAD || (a->ai_flags & GP_AI_SEATED) || a->kind == GP_SENTINEL_K || separate_skips(a, i)) continue;
+        if (!a->occupied || a->state == GP_DEAD || (a->ai_flags & GP_AI_SEATED) || separate_skips(a, i)) continue;
+        const int fly = a->kind == GP_SENTINEL_K;   /* #387: a sentinel keeps apart from sentinels only (OpenCE collides it with every biped; the port reports no sentinel / walker overlap) */
         for (int j = i + 1; j < GP_MAX_ACTORS; j++) {
             gameplay_actor_t *b = &gameplay.actors[j];
-            if (!b->occupied || b->state == GP_DEAD || (b->ai_flags & GP_AI_SEATED) || b->kind == GP_SENTINEL_K || separate_skips(b, j)) continue;
+            if (!b->occupied || b->state == GP_DEAD || (b->ai_flags & GP_AI_SEATED) || separate_skips(b, j) || fly != (b->kind == GP_SENTINEL_K)) continue;
+            if (fly) {   /* #387: sphere against sphere, the radius 0.38 of the sentinel bipd (sentinel_separate.h) */
+                float p3[3];
+                if (!sensep_pair(a->pos, a->radius, b->pos, b->radius, (unsigned)(i * 7 + j), p3)) continue;
+                push_xy[i][0] += p3[0]; push_xy[i][1] += p3[1]; push_z[i] += p3[2];
+                push_xy[j][0] -= p3[0]; push_xy[j][1] -= p3[1]; push_z[j] -= p3[2];
+                continue;
+            }
             const float dz = a->pos[2] - b->pos[2];
             if (dz > 1.0f || dz < -1.0f) continue;
             const shz_vec2_t d = shz_vec2_init(a->pos[0] - b->pos[0], a->pos[1] - b->pos[1]);
@@ -36866,7 +36876,21 @@ static void firefight_separate(void) {
             push_xy[j][0] -= dir.x * push; push_xy[j][1] -= dir.y * push;
         }
     }
+    unsigned sweeps = SENSEP_SWEEPS;   /* #387: at most this many sentinel sweeps a frame (32 sentinels of c40's e59_b: bounded cost, the rest follow next frame) */
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        gameplay_actor_t *fl = &gameplay.actors[i];
+        if (fl->occupied && fl->kind == GP_SENTINEL_K && (push_xy[i][0] != 0.0f || push_xy[i][1] != 0.0f || push_z[i] != 0.0f)) {   /* a sentinel: the same sweep the flyers take (coll_trace, FFS_RADIUS), no ground walk */
+            if (!sweeps) continue;
+            sweeps--;
+            float v[3] = { push_xy[i][0], push_xy[i][1], push_z[i] };
+            sensep_cap(v);
+            const float to[3] = { fl->pos[0] + v[0], fl->pos[1] + v[1], fl->pos[2] + v[2] };
+            coll_trace_t h;
+            float fr = 1.0f;
+            if (coll_trace(fl->pos, to, FFS_RADIUS, &h) && h.fraction < fr) fr = h.fraction > 0.02f ? h.fraction - 0.02f : 0.0f;
+            for (int c = 0; c < 3; c++) fl->pos[c] += v[c] * fr;
+            continue;
+        }
         float dx = push_xy[i][0], dy = push_xy[i][1];
         const float l2 = shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy));
         if (!(l2 > 1.0e-10f)) continue;
