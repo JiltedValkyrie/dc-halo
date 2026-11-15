@@ -306,9 +306,11 @@ class ConversionTests(unittest.TestCase):
 
     def test_containment_repeated_door_command_returns_false(self):
         # OpenCE device_group_change returns false when the prior command
-        # already set this group's desired value to zero.
+        # already set this group's desired value to zero; #366: containment_1_door_3
+        # changes only once (device flags 5), so no automatic open undoes it: exact, no note.
         source_node=4243986819
-        inventory={'globals':[],'trigger volumes':[]}
+        inventory={'globals':[],'trigger volumes':[],'device groups':[],
+                   'machines':[{'name':31,'position group':-1,'device flags':5}]}
         scripts={'nodes':[{'datum':source_node,'flags':0,'child':2,'index_union':0},
                           {'datum':2,'flags':1,'text':'device_set_position','next':3},
                           {'datum':3,'flags':1,'data':0xffff001f,'next':4},
@@ -321,6 +323,11 @@ class ConversionTests(unittest.TestCase):
         compiler.event('door',31,0,0.0)
         compiler.expression(source_node)
         self.assertEqual(compiler.pred,[[cc.PRED['const'],0,0.0]])
+        self.assertEqual([],[a for a in compiler.audit if a['operation']=='device_set_position'])
+        inventory['machines'][0]['device flags']=1   # a door its automatic open can reopen: the repeat's answer is not known
+        with self.assertRaisesRegex(ValueError,'unsupported REQUIRED'):
+            compiler.expression(source_node)
+        inventory['machines'][0]['device flags']=5
         compiler.nodes[source_node]['datum']=source_node+1
         compiler.nodes[source_node+1]=compiler.nodes.pop(source_node)
         with self.assertRaisesRegex(ValueError,'unsupported REQUIRED'):
