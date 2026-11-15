@@ -78,5 +78,51 @@ class Files(unittest.TestCase):
             self.assertFalse((folder(m) / "hunter.obj").exists(), m)
 
 
+class BakedBlob(unittest.TestCase):
+    """level.c model_far_lighter on the baked models.pak blob: the sum over the regions of the largest permutation's far triangles must be below the near's, or OBJECT DETAIL
+    BALANCED's near set skips the hunter (the far slot was 2,011 against 1,204). Mirrors model_geom_tris (every part, no cinematic skip). Skipped without a baked pak."""
+
+    def test_far_is_lighter_than_near(self):
+        import json
+        import struct
+        seen = 0
+        for m in MAPS:
+            pak = ROOT / "assets_build" / m / "models.pak"
+            mj = ROOT / "assets_build" / m / "models.json"
+            if not (pak.exists() and mj.exists()):
+                continue
+            tag = next((r["tag"] for r in json.loads(mj.read_text(encoding="utf-8")) if r.get("name") == "characters\hunter\hunter"), None)
+            if tag is None:
+                continue
+            data = pak.read_bytes()
+            count = struct.unpack_from("<I", data, 4)[0]
+            row = next((struct.unpack_from("<3I", data, 8 + 12 * i) for i in range(count) if struct.unpack_from("<I", data, 8 + 12 * i)[0] == tag), None)
+            blob = data[row[1]:row[1] + row[2]]
+            regions, perms, geoms, parts = struct.unpack_from("<8H", blob, 4)[2], struct.unpack_from("<8H", blob, 4)[3], struct.unpack_from("<8H", blob, 4)[5], struct.unpack_from("<8H", blob, 4)[6]
+            offs = struct.unpack_from("<9I", blob, 36)
+
+            def tris(g):
+                if g < 0 or g >= geoms:
+                    return 0
+                first, n = struct.unpack_from("<HH", blob, offs[5] + 8 * g)
+                return sum(struct.unpack_from("<I", blob, offs[6] + (first + q) * 40 + 16)[0] // 3 for q in range(n) if first + q < parts)
+
+            near = far = 0
+            for r in range(regions):
+                first, n = struct.unpack_from("<HH", blob, offs[1] + r * 40 + 32)
+                best_n = best_f = 0
+                for p in range(first, min(first + n, perms)):
+                    g0, g1 = struct.unpack_from("<hh", blob, offs[2] + p * 48 + 32)
+                    gn = tris(g0)
+                    gf = tris(g1) if g1 >= 0 else gn
+                    best_n, best_f = max(best_n, gn), max(best_f, gf)
+                near += best_n
+                far += best_f
+            self.assertLess(far, near, m)
+            seen += 1
+        if not seen:
+            self.skipTest("no baked hunter blob")
+
+
 if __name__ == "__main__":
     unittest.main()

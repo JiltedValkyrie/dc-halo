@@ -1,0 +1,15 @@
+newmtl fuel_gun
+Kd 0.8 0.8 0.8
+
+newmtl hunter_arm_and_legs
+Kd 0.8 0.8 0.8
+
+newmtl hunter_arm_huge
+Kd 0.8 0.8 0.8
+
+newmtl hunter_head
+Kd 0.8 0.8 0.8
+
+newmtl hunter_torso
+Kd 0.8 0.8 0.8
+
