@@ -774,5 +774,5 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 
 ## 2026-11-15 (Lead): #391 d40 Warthog run: checkpoint on each BSP change (her order)
 - Question: her b2 boot: the d40 Warthog run gave her no checkpoint and no health pickup; a death restarts the run. OpenCE d40 has 4 save calls (cinematic_skip_start, trench_scene_continue, save_loop that never fires, section6 volume entry = the run save); a safe save gives up after 240 ticks while enemies see the player; OpenCE never saves on a BSP change (Parity). Original game has a health pack after the first Warthog section and one at the Sentinel fight (Scholar).
-- Call: her answer: save on each BSP change in the run = DEPARTURE (her order), safe-save rules kept (no save mid-air or in danger). Missing health packs checked as a port gap, not a departure. Once-guarded serial line on a safe-save give-up.
+- Call: her answer (corrected same day to BOTH): (1) make the OpenCE saves fire in the port as in OpenCE (section6 run save, trench_scene_continue; find why none landed), AND (2) save on each BSP change in the run = DEPARTURE (her order), safe-save rules kept (no save mid-air or in danger). Missing health packs checked as a port gap, not a departure. Once-guarded serial line on a safe-save give-up.
 - Why: her ruling; cost brief from Senior before code.
