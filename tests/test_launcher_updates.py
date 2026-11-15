@@ -165,7 +165,8 @@ class ApplyTests(Remote):
         self.assertEqual(self.head(), before)
 
     def test_not_a_checkout_says_so(self):
-        with patch.object(launcher, "ROOT", Path(self.tmp.name)):
+        # git looks upward for a repo: a temp folder inside this checkout (the test runner's tmp dirs) would find it, so the search stops at the folder's parent
+        with patch.object(launcher, "ROOT", Path(self.tmp.name)), patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": str(Path(self.tmp.name).parent)}):
             ok, message = launcher.apply_update(self.url)
         self.assertFalse(ok)
         self.assertIn("not a git checkout", message)

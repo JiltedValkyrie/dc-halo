@@ -18,7 +18,7 @@ import quiet_proc as qp  # noqa: E402
 
 NO_WINDOW = 0x08000000
 SCAN_DIRS = ("launcher", "tools")
-SKIP = ("mapeditor", "net", "net_pc", "flycast-kit", "cc_shim")   # not on the launcher's build path (the map editor is its own window program: it calls install() the same way)
+SKIP = ("mapeditor", "net", "net_pc", "flycast-kit", "cc_shim", "site-packages")   # not on the launcher's build path (site-packages: the pip packages of the venvs under tools/bin, not our code) (the map editor is its own window program: it calls install() the same way)
 
 
 def sources(suffixes=(".py",)):
