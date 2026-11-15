@@ -5345,9 +5345,15 @@ static float chunk_flash_d, flash_beam_sq = 1e30f, flash_sample_sq = 1e30f;
  * XMTRX-per-chunk transform until a real-console timing pass proves the new batch loop.
  * This is deliberately the prior, direct transform: same coordinates, UVs and outcodes;
  * no gameplay or OpenCE-visible behavior changes. */
-static __attribute__((noinline)) uint32_t xform_positions(const bsp_chunk *c, const bsp_vertex *src) {
-    const float kx = frustum_x, ky = frustum_y, gkx = GUARD * frustum_x, gky = GUARD * frustum_y, nz = near_z, fz = frame_far_z;
-    shz_xmtrx_load_3x4(&view_mat);
+/* F-BSP-OUTCODE-CLASS (her standing perf order 2026-11-15): the outcode of a vertex is needed only against the planes its chunk box can cross. xf_classify (bsp_xform.h, host tested on every built BSP
+ * in tests/bsp_xform_test.c) says per chunk: 0 no plane can set a bit (the box is wholly inside with XFP_MARGIN to spare, the guard band included), 1 only the four side planes, 2 any. Class 0 stores
+ * outcode 0, class 1 computes the four sides: the SAME outcodes the full test gives (bsp_xform_test.c checks every vertex of every chunk byte for byte), so the picture is the same. MEASURED on the built
+ * BSPs (random poses, chunks not wholly outside a plane): class 0 holds 70.5 % of the vertices, class 1 18.8 %, class 2 10.7 %. The loop is the hardware-proven direct XMTRX one below (the batch
+ * xfp_loop stays off the Dreamcast, 2026-10-23: its loads and stores, not the classes, were the trouble): only the outcode line differs, one copy of the loop per class. */
+static xf_planes_t xform_planes;
+#define XFORM_CLASS_FAR 1000.0f   /* the far planes bsp_xform_test.c poses go to are 45..400 wu */
+#define XFORM_CLASS_MIN 16u   /* a chunk of fewer vertices than this costs more to classify than it saves */
+static inline __attribute__((always_inline)) uint32_t xform_positions_cls(const bsp_chunk *c, const bsp_vertex *src, const int cls, const float kx, const float ky, const float gkx, const float gky, const float nz, const float fz) {
     uint32_t any = 0;
     for (uint32_t i = 0; i < c->vertex_count; i++) {
         /* Never prefetch beyond a short chunk's source allocation. */
@@ -5355,13 +5361,25 @@ static __attribute__((noinline)) uint32_t xform_positions(const bsp_chunk *c, co
         float *o = &xf[i * XF_STRIDE];
         shz_dcache_alloc_line(o);
         shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z));
-        const uint8_t oc = outcode_k(p.x, p.y, p.z, kx, ky, gkx, gky, nz, fz);
+        const uint8_t oc = cls == 0 ? 0 : cls == 1 ? outcode_sides(p.x, p.y, p.z, kx, ky) : outcode_k(p.x, p.y, p.z, kx, ky, gkx, gky, nz, fz);
         o[0] = p.x; o[1] = p.y; o[2] = p.z;
         o[3] = src[i].u; o[4] = src[i].v;
         xf_out[i] = oc;
         any |= oc;
     }
     return any;
+}
+static __attribute__((noinline)) uint32_t xform_positions(const bsp_chunk *c, const bsp_vertex *src) {
+    const float kx = frustum_x, ky = frustum_y, gkx = GUARD * frustum_x, gky = GUARD * frustum_y, nz = near_z, fz = frame_far_z;
+    shz_xmtrx_load_3x4(&view_mat);
+    int cls = 2;
+    if (c->vertex_count >= XFORM_CLASS_MIN && fz <= XFORM_CLASS_FAR) {   /* a cinematic far plane (8192) leaves the classes off: the tested margin is for gameplay ranges */
+        xf_planes_get(&xform_planes, view_mat.elem, kx, ky, gkx, gky, nz, fz);
+        cls = xf_classify(&xform_planes, c->lo, c->hi);
+    }
+    if (cls == 0) return xform_positions_cls(c, src, 0, kx, ky, gkx, gky, nz, fz);
+    if (cls == 1) return xform_positions_cls(c, src, 1, kx, ky, gkx, gky, nz, fz);
+    return xform_positions_cls(c, src, 2, kx, ky, gkx, gky, nz, fz);
 }
 
 static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c, const bsp_vertex *src, const int mode, const int floor_on, const int sample) {
