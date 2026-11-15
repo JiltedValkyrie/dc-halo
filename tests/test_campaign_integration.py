@@ -52,6 +52,14 @@ class CampaignIntegrationTests(unittest.TestCase):
 #define map_data_load() 0   /* the a10 package needs no map.bin here: the harness passes its own paths */
 #define mp_mode 0   /* level.c: the campaign ELF's value (F15: only the MP ELF hosts a match) */
 static inline void mp_hook_attach(void) {}   /* level.c: the campaign ELF's stub */
+/* 2026-11-15: level_campaign and the event VM now reference the skull rush (58540463), the TRAVEL LOD counter (#373, da59fa87), the probe memo
+   counters (#382, 4b3f24ec), the scripted sfx loop (#363, eda91cdc) and the chair seat event (#365, 461a1658): declared here, inert. */
+static uint32_t skull_rush_end, skull_rush_last;
+static uint32_t travel_lod_skips;
+static uint32_t swarm_steps, swarm_fallbacks;
+static uint32_t probe_sync_walks,probe_sync_hits,probe_sync_us,probe_sync_worst_us,probe_async_jobs,probe_async_us;
+static void script_loop_begin(uint32_t start_clip, float gain) { (void)start_clip; (void)gain; }
+static void chair_seat_event(const void *e) { (void)e; }
 static const char *banner_text;   /* the last notice level_campaign put on the loading screen */
 static void loading_set_banner(const char *text) { if (text) banner_text = text; }
 static campaign_t campaign;

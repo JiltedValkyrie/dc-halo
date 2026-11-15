@@ -20,6 +20,9 @@ A10 = ROOT / "assets_build" / "a10"
 REF, TRIM = A10 / "anims_whole.pak", A10 / "anims.pak"   # whole = `convert_anims.py --map a10 --no-a10-trim --out-name anims_whole.pak`; the shipped (trimmed) pak
 OTHERS = ("a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
 GRAPH_KEY = 0x80000000
+# 2026-11-15: the held skull's first-person arm set (weaponsallp, 5 clips) is written by tools/assets/skull_model.py (#331b, 04cd92ea) into the
+# TRIMMED anims.pak only; anims_whole.pak (convert_anims --no-a10-trim) has no such graph. Known, not a trim loss.
+TRIM_ONLY = {0x0F000001: "first-person arm set (held skull, #331b)"}
 CINEMATIC_SEATS = ("stand", "alert", "crouch")
 CINEMATIC_ACTIONS = ("idle", "move-front", "move-back", "move-left", "move-right", "turn-left", "turn-right")
 
@@ -54,13 +57,15 @@ class A10TrimSurvival(unittest.TestCase):
         cls.ref, cls.trim = graphs(REF), graphs(TRIM)
 
     def test_the_same_graphs_and_only_known_names(self):
-        self.assertEqual(sorted(self.ref), sorted(self.trim))
+        self.assertEqual(sorted(self.ref), sorted(k for k in self.trim if k not in TRIM_ONLY))
         for at, names in self.trim.items():
+            if at in TRIM_ONLY: continue
             self.assertTrue(set(names) <= set(self.ref[at]), f"graph {at}: a name the reference does not have")
 
     def test_recorded_movement_clips_survive_in_every_trimmed_graph(self):
         checked = 0
         for at, names in self.trim.items():
+            if at in TRIM_ONLY: continue
             if len(names) == len(self.ref[at]) or len(self.ref[at]) == 195:
                 continue   # not trimmed; the Chief's body graph (195 clips) is trimmed lean on every map: his baked-scene movement plays from the scene's own copies (cinematic_anims.pak)
             want = [n for n in self.ref[at] if movement(n)]
