@@ -22,13 +22,14 @@ class HeldSkull(unittest.TestCase):
     def test_the_skull_is_bigger_and_sits_lower_in_the_hands(self):
         span = float(re.search(r"#define SKULL_HAND_SPAN ([0-9.]+)f", LEVEL).group(1))
         drop = float(re.search(r"#define SKULL_HAND_DROP ([0-9.]+)f", LEVEL).group(1))
-        self.assertGreater(span, 72.0)          # the b7 size (15 % of the screen height) was 'very tiny'
-        self.assertLessEqual(span, 150.0)       # not the 40 % of the very first cut
+        self.assertGreater(span, 140.0)         # #396: 2.3x of the 140 px of Gouache's 2026-11-14 size (her b2: 'still really small')
+        self.assertLessEqual(span, 322.0)       # Gouache KEEP 2026-11-15 at 322 px: the face seen is about 234 x 256 px, not the 40 % of the very first cut
         x = float(re.search(r"#define SKULL_HAND_X ([0-9.]+)f", LEVEL).group(1))
         y = -float(re.search(r"#define SKULL_HAND_Y \(-([0-9.]+)f\)", LEVEL).group(1))
-        self.assertLessEqual(x + span / 2, 320.0)    # the screen spot stays on a 640 x 480 screen: right edge
-        self.assertGreaterEqual(y - span / 2, -240.0)   # bottom edge
-        self.assertTrue(x - span / 2 > 32.0 or y + span / 2 < -32.0)   # at rest the box keeps clear of the crosshair (64 px reticle)
+        wide, tall = span * 0.0592 / 0.0819, span * 0.0647 / 0.0819   # the model's face seen from the player: width y, height z, of its longest extent x (the depth) the span measures
+        self.assertLessEqual(x + wide / 2, 320.0)       # the screen spot stays on a 640 x 480 screen: right edge
+        self.assertGreaterEqual(y - tall / 2, -240.0)   # bottom edge
+        self.assertTrue(x - wide / 2 > 32.0 or y + tall / 2 < -32.0)   # the face keeps clear of the screen centre (no reticle while held: seat_no_crosshair)
         self.assertTrue(0.0 < drop <= 0.3)
         at = LEVEL[LEVEL.index("static void skull_hand_at("):]
         at = at[:at.index("\n}\n")]
