@@ -4934,6 +4934,10 @@
    "tr": "Каждый пройденный курс —"
   },
   {
+   "text": "Every model uses its lightest version.",
+   "tr": "Каждая модель использует самую лёгкую версию."
+  },
+  {
    "text": "Every player for themselves. The most kills wins.",
    "tr": "Каждый сам за себя. Побеждает тот, у кого больше убийств."
   },
@@ -5812,10 +5816,6 @@
   {
    "text": "Full! I checked twice!",
    "tr": "Полный! Я дважды проверила!"
-  },
-  {
-   "text": "Full-detail models up close. Next load.",
-   "tr": "Вблизи — модели с полной детализацией. При следующей загрузке."
   },
   {
    "text": "Full. Don't worry.",
@@ -8732,14 +8732,6 @@
   {
    "text": "Medic.",
    "tr": "Медик."
-  },
-  {
-   "text": "Medium models. Far characters simplify if frames drop.",
-   "tr": "Средние модели. Дальние персонажи упрощаются при просадке кадров."
-  },
-  {
-   "text": "Medium models. Far ones simplify if frames drop; the aimed one stays sharp.",
-   "tr": "Средние модели. Дальние упрощаются при просадке кадров; тот, в кого вы целитесь, остаётся чётким."
   },
   {
    "text": "Medkit! There's one somewhere!",
@@ -11791,10 +11783,6 @@
    "tr": "Второй раунд, шеф."
   },
   {
-   "text": "Rounder models up close. Cortana glows. Next load.",
-   "tr": "Вблизи модели круглее. Кортана светится. При следующей загрузке."
-  },
-  {
    "text": "Ruben Okafor",
    "tr": "Рубен Окафор"
   },
@@ -12745,14 +12733,6 @@
   {
    "text": "Showtime.",
    "tr": "Начинаем."
-  },
-  {
-   "text": "Simpler characters. Two sharp at a time: aimed, then nearest.",
-   "tr": "Персонажи проще. Чёткие двое: сначала цель, потом ближайший."
-  },
-  {
-   "text": "Simplest models. Flat past 37 m. Next load.",
-   "tr": "Простейшие модели. Плоские дальше 37 м. При следующей загрузке."
   },
   {
    "text": "Sir! You're alive!",
@@ -14489,6 +14469,10 @@
   {
    "text": "The ending of the outpost's first chapter. A reads it.",
    "tr": "Финал первой главы аванпоста. A — читать."
+  },
+  {
+   "text": "The enemy you aim at is shown in full detail.",
+   "tr": "Враг, на которого вы целитесь, показан с полной детализацией."
   },
   {
    "text": "The engine hall is a cave of",

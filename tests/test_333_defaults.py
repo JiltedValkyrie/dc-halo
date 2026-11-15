@@ -18,9 +18,9 @@ def presets():
 
 
 class Presets(unittest.TestCase):
-    def test_performance(self):   # DRAW DISTANCE and OBJECT DETAIL DYNAMIC (STRONG), DETAIL DISTANCE 27 m
+    def test_performance(self):   # DRAW DISTANCE DYNAMIC (STRONG), OBJECT DETAIL DYNAMIC (her rule 2026-11-15: DYNAMIC (STRONG) is gone from the menu), DETAIL DISTANCE 27 m
         perf = presets()[0]
-        self.assertTrue(perf.startswith("{ VIDEO_RES_DEFAULT, VIDEO_DRAW_DYNAMIC_STRONG, VIDEO_OBJECT_DYNAMIC_STRONG, 0, 1, VIDEO_DETAIL_DISTANCE_PERFORMANCE, 0,"), perf[:120])
+        self.assertTrue(perf.startswith("{ VIDEO_RES_DEFAULT, VIDEO_DRAW_DYNAMIC_STRONG, VIDEO_OBJECT_DYNAMIC, 0, 1, VIDEO_DETAIL_DISTANCE_PERFORMANCE, 0,"), perf[:120])
         self.assertIn("PVR_FX_PRESET(0)", perf)   # BLOOM / GODRAYS OFF, VIGNETTE / GRAIN held OFF (#311)
         self.assertIn("#define VIDEO_DETAIL_DISTANCE_PERFORMANCE 3", read("src/menu.h"))
         self.assertIn("0.0f, 3.0f, 6.0f, 9.0f,", read("src/menu.c"))   # index 3 = 9 wu = 27 m (3 m a wu)

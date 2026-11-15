@@ -183,7 +183,7 @@ class RuntimeTests(unittest.TestCase):
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         self.assertIn("change **at each load**", readme)
         self.assertIn("reaches them at the next load (the next area of the map, the next map or a new game)", (ROOT / "docs" / "CONTROLS.md").read_text(encoding="utf-8"))
-        self.assertEqual((ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8").split("static const char *const level_notes[", 1)[1].split("static const char *const wall_levels[", 1)[0].count("Next load."), 3)   # level_notes is sized by VIDEO_OBJECT_DETAIL_LEVELS since the DYNAMIC slot; the DYNAMIC and MEDIUM notes carry no load wording, LOW, HIGH and SUPER HIGH say "Applies on the next load."
+        self.assertEqual((ROOT / "src" / "menu_draw.c").read_text(encoding="utf-8").split("static const char *const level_notes[", 1)[1].split("static const char *const wall_levels[", 1)[0].count("Next load."), 0)   # her rule 2026-11-15: two values (LOW, DYNAMIC), Gouache's notes carry no load wording; level_notes keeps six slots by stored value
         doc = (ROOT / "docs" / "archive" / "graphics" / "PROP_REDUCTIONS.md").read_text(encoding="utf-8")
         self.assertIn("## Character cuts", doc)
         self.assertIn("models.c` `render_model` :1046-1050", doc)

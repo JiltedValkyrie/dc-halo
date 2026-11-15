@@ -2255,6 +2255,10 @@
    "tr": "Cada curso concluído é mais um"
   },
   {
+   "text": "Every model uses its lightest version.",
+   "tr": "Cada modelo usa sua versão mais leve."
+  },
+  {
    "text": "Every player for themselves. The most kills wins.",
    "tr": "Cada um por si. Vence quem tiver mais abates."
   },
@@ -2825,10 +2829,6 @@
   {
    "text": "Full House",
    "tr": "Casa Cheia"
-  },
-  {
-   "text": "Full-detail models up close. Next load.",
-   "tr": "Modelos em detalhe total de perto. No próximo carregamento."
   },
   {
    "text": "Fully upgrade a base.",
@@ -4065,14 +4065,6 @@
   {
    "text": "May blank the screen. 2X anti-aliasing is forced off.",
    "tr": "Pode apagar a tela. O anti-aliasing 2X fica desligado."
-  },
-  {
-   "text": "Medium models. Far characters simplify if frames drop.",
-   "tr": "Modelos médios. Personagens distantes ficam mais simples se os quadros caírem."
-  },
-  {
-   "text": "Medium models. Far ones simplify if frames drop; the aimed one stays sharp.",
-   "tr": "Modelos médios. Os distantes ficam mais simples se os quadros caírem; o mirado segue nítido."
   },
   {
    "text": "Meet the Monitor.",
@@ -5492,10 +5484,6 @@
    "tr": "Continue seu jogo salvo de onde você parou."
   },
   {
-   "text": "Rounder models up close. Cortana glows. Next load.",
-   "tr": "Modelos mais arredondados de perto. Cortana brilha. No próximo carregamento."
-  },
-  {
    "text": "Ruben Okafor, demolitions. I",
    "tr": "Ruben Okafor, demolições. Fui"
   },
@@ -6078,14 +6066,6 @@
   {
    "text": "Shine on more walls, in each level's own colour.",
    "tr": "Reflexo em mais paredes, na cor de cada fase."
-  },
-  {
-   "text": "Simpler characters. Two sharp at a time: aimed, then nearest.",
-   "tr": "Personagens mais simples. Dois detalhados por vez: o mirado e o mais próximo."
-  },
-  {
-   "text": "Simplest models. Flat past 37 m. Next load.",
-   "tr": "Modelos mínimos. Planos além de 37 m. No próximo carregamento."
   },
   {
    "text": "Skulls on, achievements off.",
@@ -6982,6 +6962,10 @@
   {
    "text": "The ending of the outpost's first chapter. A reads it.",
    "tr": "O fim do primeiro capítulo do posto avançado. A lê."
+  },
+  {
+   "text": "The enemy you aim at is shown in full detail.",
+   "tr": "O inimigo para onde você mira aparece em detalhe total."
   },
   {
    "text": "The engine hall is a cave of",

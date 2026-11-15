@@ -325,9 +325,10 @@ int main(int argc, char **argv) {
                     }
                     checked++;
                 }
-        /* OBJECT DETAIL (HALOCFG v39): five values, so two chip rows may push the note down; every value's note stays whole and above the status line */
+        /* OBJECT DETAIL (HALOCFG v39; two values since her rule 2026-11-15, the menu's order): every value's note stays whole and above the status line */
         for (int wide = 0; wide < 2; wide++)
-            for (int od = 0; od < VIDEO_OBJECT_DETAIL_LEVELS; od++) {
+            for (int ok = 0; ok < VIDEO_OBJECT_MENU; ok++) {
+                const int od = video_object_order[ok];
                 int row = -1;
                 for (int r = 0; r < video_tab_row_count[VIDEO_TAB_OBJECTS]; r++) if (video_tab_rows[VIDEO_TAB_OBJECTS][r] == VROW_OBJECT_DETAIL) row = r;
                 CHECK(row >= 0);

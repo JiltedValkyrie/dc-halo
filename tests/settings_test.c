@@ -1391,14 +1391,24 @@ int main(void) {
         menu_t a, b, c, d; uint8_t blob[SETTINGS_SIZE], old[SETTINGS_SIZE];
         menu_init(&a);
         a.music_volume = 3; a.controls.invert_y = 1; a.video.crt_filter = VIDEO_CRT_GRAMPA; a.theme_asked = 1; a.experience_asked = 1; a.filter_asked = 1; a.weapon_shake = 0;
-        video_apply_preset(&a.video, VIDEO_PRESET_XTREME);
+        video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);   /* BALANCED (the old XTREME stored OBJECT DETAIL SUPER HIGH, which settings_apply_saved retires since 2026-11-15) */
         a.unlocks |= (int)(MENU_UNLOCK_H2_CHIEF | MENU_FLAG_SCHEME_ASKED | MENU_FLAG_ALT_CHIEF);
         a.played = 5; memcpy(a.mp_name, "JV", 2); a.mp_armour = 7;
         settings_pack(&a, blob);
         assert(blob[SETTINGS_GEN_BYTE] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && settings_generation(blob, sizeof(blob)) == SETTINGS_GENERATION);
         menu_init(&b); menu_init(&c);
-        assert(settings_apply_saved(&b, blob, sizeof(blob)) == 0 && settings_unpack(&c, blob, sizeof(blob)) == 0 && !memcmp(&b, &c, sizeof(b)));   /* this generation: the whole save */
-        assert(b.music_volume == 3 && b.controls.invert_y == 1 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.theme_asked && b.filter_asked);
+        assert(settings_apply_saved(&b, blob, sizeof(blob)) == 0 && settings_unpack(&c, blob, sizeof(blob)) == 0);
+        c.video.object_detail = video_object_sanitize(c.video.object_detail);   /* settings_apply_saved retires the removed OBJECT DETAIL values (her rule 2026-11-15); settings_unpack keeps them for its migrations */
+        assert(!memcmp(&b, &c, sizeof(b)));   /* this generation: the whole save */
+        assert(b.music_volume == 3 && b.controls.invert_y == 1 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.theme_asked && b.filter_asked);
+        for (int od = 0; od < VIDEO_OBJECT_DETAIL_LEVELS; od++) {   /* her rule 2026-11-15: a save of this generation holding a retired OBJECT DETAIL value reads DYNAMIC, LOW stays; settings_unpack keeps the value for its own migrations */
+            menu_t e, f; uint8_t tmp[SETTINGS_SIZE];
+            menu_init(&e); menu_init(&f); menu_init(&b);
+            e.video.object_detail = od; settings_pack(&e, tmp);
+            assert(settings_unpack(&f, tmp, sizeof(tmp)) == 0 && f.video.object_detail == od);
+            assert(settings_apply_saved(&b, tmp, sizeof(tmp)) == 0 && b.video.object_detail == (od == VIDEO_OBJECT_PERFORMANCE ? VIDEO_OBJECT_PERFORMANCE : VIDEO_OBJECT_DYNAMIC));
+        }
+        menu_init(&b); assert(settings_apply_saved(&b, blob, sizeof(blob)) == 0);   /* b is the BALANCED save again for the lines below */
         memcpy(old, blob, sizeof(old));
         for (int v = 0; v < 2; v++) {   /* the save before #283: byte 325 = 2 (the #276 builds) or a FLASHLIGHT SENSITIVITY index (4 = 150 %) */
             old[SETTINGS_GEN_BYTE] = v ? 4 : 2;
@@ -1564,7 +1574,7 @@ int main(void) {
         assert(a.video.fx_vig == 1 && a.video.fx_grain == 0 && a.video.fx_bloom_on == 0 && a.video.fx_rays_on == 0);   /* a new profile: VIGNETTE ON, GRAIN / BLOOM / GODRAYS OFF */
 #endif
         video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE);
-        assert(a.video.draw_distance == VIDEO_DRAW_DYNAMIC_STRONG && a.video.object_detail == VIDEO_OBJECT_DYNAMIC_STRONG && video_detail_distance[a.video.detail_distance] == 9.0f);
+        assert(a.video.draw_distance == VIDEO_DRAW_DYNAMIC_STRONG && a.video.object_detail == VIDEO_OBJECT_DYNAMIC && video_detail_distance[a.video.detail_distance] == 9.0f);   /* OBJECT DETAIL DYNAMIC in every preset (her rule 2026-11-15) */
         settings_pack(&a, blob); menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE && b.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP);   /* the new Performance round trips */
         assert(video_preset_rows == video_presets);   /* unpack puts today's rows back */

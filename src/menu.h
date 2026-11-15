@@ -385,8 +385,11 @@ extern int menu_dyndist_live_pct;   /* level.c: the percent DYNAMIC is at right 
 #define VIDEO_DETAIL_BALANCED 1  /* the balanced tier (its far/card rules; the gameplay models are Low, level.c play_tier, user 2026-10-28) */
 /* OBJECT DETAIL's stored values (HALOCFG v39, user 2026-10-28): 0 the first DYNAMIC, then the four tiers one slot up; v43 appends 5. Both DYNAMIC values = the balanced tier's
  * model rules plus level.c FRAME FAR (while frames run past 34 ms the furthest characters take their far geometry); DYNAMIC (5) keeps the aim target (or the last one, until
- * a new one) at MEDIUM, DYNAMIC (STRONG) (0, the v39-42 DYNAMIC) does not. With any other value FRAME FAR is off. The menu order is video_object_order. */
-#define VIDEO_OBJECT_DETAIL_LEVELS 6
+ * a new one) at MEDIUM, DYNAMIC (STRONG) (0, the v39-42 DYNAMIC) does not. With any other value FRAME FAR is off. The menu order is video_object_order.
+ * Her rule 2026-11-15 (Lead GO): the menu offers TWO values, DYNAMIC (5) and LOW (1); the stored numbers do not move (no settings version step). DYNAMIC (STRONG) (0), MEDIUM (2), HIGH (3) and
+ * SUPER HIGH (4) stay defined as the engine's own tiers (the gallery's viewer, the migrations of older saves, CUTSCENE DETAIL) and read DYNAMIC from a save or the menu (video_object_sanitize). */
+#define VIDEO_OBJECT_DETAIL_LEVELS 6   /* the stored range; the menu lists VIDEO_OBJECT_MENU of them */
+#define VIDEO_OBJECT_MENU 2
 #define VIDEO_OBJECT_DYNAMIC_STRONG 0
 #define VIDEO_OBJECT_PERFORMANCE 1
 #define VIDEO_OBJECT_BALANCED 2
@@ -394,7 +397,9 @@ extern int menu_dyndist_live_pct;   /* level.c: the percent DYNAMIC is at right 
 #define VIDEO_OBJECT_XTREME 4
 #define VIDEO_OBJECT_DYNAMIC 5   /* HALOCFG v43 (her ask 2026-11-02) */
 #define VIDEO_OBJECT_DETAIL_DEFAULT VIDEO_OBJECT_DYNAMIC   /* the Balanced preset */
-extern const int video_object_order[VIDEO_OBJECT_DETAIL_LEVELS];   /* the menu's order: DYNAMIC, DYNAMIC (STRONG), LOW, MEDIUM, HIGH, SUPER HIGH */
+extern const int video_object_order[VIDEO_OBJECT_MENU];   /* the menu's order: DYNAMIC, LOW */
+/* The value a save or the menu may hold: LOW, else DYNAMIC (a retired value, or one out of range, reads DYNAMIC). */
+static inline int video_object_sanitize(int object_detail) { return object_detail == VIDEO_OBJECT_PERFORMANCE ? VIDEO_OBJECT_PERFORMANCE : VIDEO_OBJECT_DYNAMIC; }
 static inline int video_object_dynamic(int object_detail) { return object_detail == VIDEO_OBJECT_DYNAMIC || object_detail == VIDEO_OBJECT_DYNAMIC_STRONG; }
 /* The engine tier (0..3) of an OBJECT DETAIL value: either DYNAMIC the balanced tier, 1..4 the tier one below; out of range the top tier (as level.c's fallback). */
 static inline int video_object_tier(int object_detail) {
