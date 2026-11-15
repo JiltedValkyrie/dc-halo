@@ -179,7 +179,10 @@ enum { CAMP_ACTOR_INVULNERABLE, CAMP_ACTOR_VULNERABLE, CAMP_ACTOR_NO_DROP, CAMP_
         * no death, no body, no drop, the slot is freed (value = n, campaign_nth_living_spawn). The a30 cont_*_kill scripts use n = 0. */
        CAMP_ACTOR_DESTROY,
        /* units_set_desired_flashlight_state (units.c:1564) over (ai_actors ref): value 1 on, 0 off, on the living units of the reference (CAMPAIGN_SPAWN_F_FLASHLIGHT; src/actor_flashlight.h) */
-       CAMP_ACTOR_FLASHLIGHT };
+       CAMP_ACTOR_FLASHLIGHT,
+       /* #365 vehicle_load_magic of the living units of the reference into an a10 bridge chair (units.c vehicle_scripting_load_magic): value the chair's scenario object name; level.c
+        * chair_seats_frame holds each at the chair's "seat" marker in the seat's idle */
+       CAMP_ACTOR_SEAT };
 #define CAMPAIGN_SPAWN_F_INVULNERABLE 1u
 #define CAMPAIGN_SPAWN_F_NO_DROP 2u
 #define CAMPAIGN_SPAWN_F_HEALTH 4u   /* spawn_health is waiting for an actor that has not been created yet */

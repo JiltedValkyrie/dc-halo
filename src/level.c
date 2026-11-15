@@ -23193,7 +23193,7 @@ static int sv_emit_layer(float (*tris)[3][3], unsigned n, int *list_open, uint32
 }
 
 /* #363 offset: sv_send and ws_send each kept their own static triangle buffer (2,592 B and 28,800 B). Both fill it, send it and return; neither calls the other and
- * nothing reads it after the return, so they share one, the size of the larger (2,592 B bss less). */
+ * nothing reads it after the return, so they share one, the size of the larger (2,592 B bss less). #365 offset: sky_layer's transformed vertices use it too (9,216 B less). */
 #define SV_SCRATCH_TRIS (SM_VOL_TRIS_MAX > SV_CLIP_MAX_TRIS ? SM_VOL_TRIS_MAX : SV_CLIP_MAX_TRIS)
 static float sv_scratch_tris[SV_SCRATCH_TRIS][3][3];
 
@@ -27313,7 +27313,8 @@ static void draw_space_planets(void) {
  * unit radius keeps it under 1e-9 / z, so the layers stay behind the planet cards and every object. */
 static void sky_layer(const sky_mesh_t *s, unsigned first, unsigned count, const pvr_poly_hdr_t *header,
                       float us, float vs, uint32_t argb, float depth) {
-    static float xv[SKY_MAX_VERTICES][XF_STRIDE];
+    float (*xv)[XF_STRIDE] = (float (*)[XF_STRIDE])sv_scratch_tris;   /* #365 offset: was its own 9,216 B; a layer fills, sends and leaves it, no shadow pass runs inside */
+    _Static_assert(sizeof(sv_scratch_tris) >= SKY_MAX_VERTICES * XF_STRIDE * sizeof(float), "sky_layer's transformed vertices fit the shared scratch");
     static uint8_t done[SKY_MAX_VERTICES];
     memset(done, 0, sizeof(done));
     pvr_prim(header, sizeof(*header));
@@ -31582,10 +31583,66 @@ static int actor_move_clip(const gameplay_actor_t *a, const model_t *m) {
     return stance >= 0 && m->stance_move[stance] >= 0 ? m->stance_move[stance] : m->move;
 }
 
+/* #365: vehicle_load_magic of a squad into an a10 bridge chair (bridge_flavor: the pod and pilot chairs, seat "pchair-driver", marker "seat"; OpenCE units.c
+ * vehicle_scripting_load_magic -> unit_enter_seat). a10 simulates no vehicle, so the chair is the placed object and its crewman is held at the seat marker (GP_AI_SEATED:
+ * no move, no orders, gameplay.c) in the seat's idle (units.c: the seat label's unarmed idle, "pchair-driver unarmed idle"). CAMP_ACTOR_SEAT records the living spawn rows of
+ * the reference; chair_seats_frame seats a resident one as soon as the chair exists. The rows are the map's (custom_anim_load clears them), not the snapshot's: a revert keeps them,
+ * the actors' seated flag rides in the snapshot. */
+#define CHAIR_SEATS_MAX 16
+#define CHAIR_SEAT_DROP 0.35f   /* = VEHICLE_ACTOR_SEAT_DROP (defined further down, with the vehicle seats) */
+static struct { uint16_t spawn, object; } chair_seats[CHAIR_SEATS_MAX];
+static unsigned chair_seat_count;
+static int chair_seat_index(uint32_t spawn) {
+    for (unsigned k = 0; k < chair_seat_count; k++) if (chair_seats[k].spawn == spawn) return (int)k;
+    return -1;
+}
+static int chair_seat_idle(const gameplay_actor_t *a, const model_t *m) {   /* OpenCE picks one permutation of the idle; here by the spawn row */
+    if (!m->graph) return -1;
+    const int odd = (int)(a->id & 1u);
+    int clip = anim_find(&m->graph->set, odd ? "pchair-driver unarmed idle%2" : "pchair-driver unarmed idle%0");
+    if (clip < 0) clip = anim_find(&m->graph->set, odd ? "pchair-driver unarmed idle%0" : "pchair-driver unarmed idle%2");
+    return clip;
+}
+static void chair_seats_frame(void) {
+    for (unsigned k = 0; k < chair_seat_count; k++) {
+        gameplay_actor_t *a = NULL;
+        for (int i = 0; i < GP_MAX_ACTORS && !a; i++) if (gameplay.actors[i].occupied && gameplay.actors[i].id == chair_seats[k].spawn) a = &gameplay.actors[i];
+        if (!a || (a->ai_flags & GP_AI_SEATED)) continue;   /* not resident (it is seated when it comes back), or seated */
+        if (a->state == GP_DEAD) continue;
+        const placement_t *chair = NULL;
+        for (uint32_t i = 0; i < static_placement_count && !chair; i++) if (placements[i].script_name == (int)chair_seats[k].object && !placements[i].absent) chair = &placements[i];
+        if (!chair) continue;   /* the chair is not created yet */
+        const model_t *m = &models[chair->model];
+        unsigned node;
+        anim_mat_t marker, bind, local, place, world;
+        if (!model_marker(m, "seat", chair->variant, &node, &marker)) continue;
+        model_node_bind(m, node, &bind);
+        anim_mat_mul(&bind, &marker, &local);
+        placement_matrix(chair, &place);
+        anim_mat_mul(&place, &local, &world);
+        a->pos[0] = world.elem[9]; a->pos[1] = world.elem[10]; a->pos[2] = world.elem[11] - CHAIR_SEAT_DROP;   /* as a vehicle seat (vehicle_riders_frame) */
+        a->vel[0] = a->vel[1] = a->vel[2] = 0.0f;
+        a->yaw = shz_atan2f(world.elem[1], world.elem[0]);   /* the marker's forward */
+        a->goal_valid = 0;
+        a->ai_flags |= GP_AI_SEATED;
+    }
+}
+static void chair_seat_event(const campaign_event_t *e) {   /* CAMP_ACTOR_SEAT: arg the ai reference, value the chair's scenario object name */
+    const uint32_t object = (uint32_t)e->value;
+    for (uint32_t id = 0; id < campaign.spawn_count && id < CAMPAIGN_MAX_SPAWNS; id++) {
+        if (!campaign_spawn_matches(&campaign.spawns[id], e->arg) || !campaign_spawn_alive(&campaign, id)) continue;   /* the units living now, as OpenCE's list */
+        int k = chair_seat_index(id);
+        if (k < 0 && chair_seat_count < CHAIR_SEATS_MAX) k = (int)chair_seat_count++;
+        if (k >= 0) { chair_seats[k].spawn = (uint16_t)id; chair_seats[k].object = (uint16_t)object; }
+    }
+    chair_seats_frame();
+}
+
 static void actor_locomotion(const gameplay_actor_t *a, const model_t *m, int *idle, int *move) {
     if (a->ai_flags & GP_AI_SEATED) {   /* 9c P2: a rider idles in its seat's weapon class (units.c:3130-3139), it never walks (actor_moving.c:3277) */
         const vehicle_rider_row_t *r = actor_seat_row(a, NULL, NULL);
         if (r && actor_seat_idle(a, r) >= 0) { *idle = actor_seat_idle(a, r); *move = -1; return; }
+        if (!r && chair_seat_index(a->id) >= 0 && (*idle = chair_seat_idle(a, m)) >= 0) { *move = -1; return; }   /* #365: an a10 bridge chair */
     }
     int stance = a->weapon < WPN_TYPES ? (int)a->weapon : a->weapon == GP_NO_WEAPON ? WPN_TYPES : -1;   /* the weapon class */
     *idle = stance >= 0 && m->stance_idle[stance] >= 0 ? m->stance_idle[stance] : m->idle;
@@ -31977,6 +32034,7 @@ static uint16_t custom_spawn[CAMPAIGN_MAX_SPAWNS];
 static struct { uint32_t id; uint16_t idx; uint8_t on; } actor_custom[GP_MAX_ACTORS];
 static void custom_anim_load(const char *path) {
     custom_name_count = 0;
+    chair_seat_count = 0;   /* #365: the bridge chairs' crew are this map's spawn rows */
     script_perm_count = 0;   /* the rows' keys are this map's object names and spawn ids */
     sndclass_reset();
     conv_gate_reset();
@@ -38928,6 +38986,7 @@ static void vehicle_riders_frame(void) {
         if (!(a->ai_flags & GP_AI_SEATED)) continue;
         int vi = -1, seat = -1;
         for (int i = 0; i < VEHICLE_MAX && seat < 0; i++) if ((seat = vehicle_actor_seat(&vehicles.v[i], slot)) >= 0) vi = i;
+        if (seat < 0 && a->occupied && a->state != GP_DEAD && chair_seat_index(a->id) >= 0) continue;   /* #365: an a10 bridge chair holds it (chair_seats_frame) */
         if (seat < 0 || !a->occupied || a->state == GP_DEAD) {
             if (seat >= 0) vehicle_exit_actor(&vehicles, vi, seat);
             a->ai_flags &= (uint16_t)~GP_AI_SEATED;
@@ -39714,6 +39773,7 @@ static int campaign_events(float dt) {
         }
         if(populate_waiting && (e.type==CAMP_AI || e.type==CAMP_ACTOR || e.type==CAMP_ANIM || e.type==CAMP_VEHICLE)) populate_actors();   /* SPAWN CAP: an op on a unit is never lost: what waits gets its body first */
         if(destroy_id>=0) forget_actor((uint32_t)destroy_id);
+        else if(e.type==CAMP_ACTOR && e.aux==CAMP_ACTOR_SEAT) chair_seat_event(&e);
         else if(e.type==CAMP_ACTOR && e.aux!=CAMP_ACTOR_DESTROY) apply_actor_op(&e);
         if(e.type==CAMP_AI && ai_data.storage) {
             if((int)e.value==AI_OP_LAND) ai_land(&ai_state,&campaign,&gameplay,e.arg,e.aux);   /* the dropship interim (P-A5) */

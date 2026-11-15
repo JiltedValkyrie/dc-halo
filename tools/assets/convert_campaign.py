@@ -126,6 +126,8 @@ THREADS = A10.THREADS   # the a10 tracks (campaign_maps/a10.py); every map modul
 
 
 ACTOR_DESTROY = 4   # src/campaign.h CAMP_ACTOR_DESTROY (object_destroy of a list_get of ai_actors; value = the list element)
+CHAIR_TYPES = ("chair pod", "chair pilot")                                                                       # a10's bridge chairs (#365)
+ACTOR_SEAT = 6                                                                                                    # CAMP_ACTOR_SEAT (#365)
 ACTOR_AUX = {"object_cannot_take_damage": 0, "object_can_take_damage": 1, "unit_doesnt_drop_items": 2, "units_set_current_vitality": 3, "units_set_desired_flashlight_state": 5}   # 4 ACTOR_DESTROY
 MAX_TRACKS = 192   # src/campaign.h CAMPAIGN_MAX_TRACKS (96 until CAMPAIGN_VERSION 5, 160 until 6)
 MAX_CONVERSATIONS = 64   # src/campaign.h CAMPAIGN_MAX_CONVERSATIONS (32 until CAMPAIGN_VERSION 5): the status table ai_conversation_status reads
@@ -2056,6 +2058,12 @@ class Compiler:
             # spec P-A5 default); the audit lists it. A c_dropship load of ai_actors is the only shape a30 uses besides the two player loads of the lifepod.
             found = self.vehicle_arg(args[0])
             what, what_args, _ = self.parse(args[2])
+            if found and found[1] in CHAIR_TYPES and what == "ai_actors" and getattr(self.map, "CHAIR_SEATS", False):
+                # #365 (2026-11-14, the skip census): a10 bridge_flavor seats the bridge crew in the pod / pilot chairs (units.c vehicle_scripting_load_magic -> unit_enter_seat; the
+                # chairs' one seat is "pchair-driver" at marker "seat"). It fell to the note below: the crew stood beside their chairs. a10 simulates no vehicle, so CAMP_ACTOR_SEAT
+                # names the chair object and src/level.c chair_seats_frame holds the units at its seat marker in the seat's idle.
+                self.event("actor", self.nodes[what_args[0]]["data"], ACTOR_SEAT, float(found[0]))
+                return
             vname = self.sim_vehicle(args[0])
             if vname is not None and what is None and self.named_biped(args[2]) is not None and found[1] in ("pelican", "c_dropship"):
                 # units.c vehicle_scripting_load_magic of ONE unit (a scenario biped the module turns into a squad unit): the same seating as the squad form, the reference is its spawn row

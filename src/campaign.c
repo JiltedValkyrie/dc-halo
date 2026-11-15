@@ -648,7 +648,7 @@ static int validate(campaign_t *c) {
                 if (in->a==CAMP_CHECKPOINT && in->c>3) return 0;
                 if (in->a==CAMP_EQUIPMENT && (in->c>1 || in->b>=8u)) return 0;   /* P2b: aux 1 = reset_equipment, arg a starting profile index (START_PROFILES_MAX 8 in level.c) */
                 if (in->a==CAMP_HELP && (in->c>CAMP_ACTION_RESET || (in->c==CAMP_HELP_TEXT && in->b>255))) return 0;
-                if (in->a==CAMP_ACTOR && (in->c>CAMP_ACTOR_FLASHLIGHT || in->value<0.0f || in->value>1000.0f)) return 0;
+                if (in->a==CAMP_ACTOR && (in->c>CAMP_ACTOR_SEAT || in->value<0.0f || in->value>(in->c==CAMP_ACTOR_SEAT ? (float)(CAMPAIGN_MAX_OBJECTS-1) : 1000.0f))) return 0;
                 if ((in->a==CAMP_NAV_ON || in->a==CAMP_NAV_OFF) && (in->b&CAMP_NAV_OBJECT) && (in->b&~CAMP_NAV_OBJECT)>=CAMPAIGN_MAX_OBJECTS) return 0;   /* an object nav point: a scenario object name */
                 if (((in->a==CAMP_NAV_ON || in->a==CAMP_NAV_OFF) && !(in->b&(CAMP_NAV_OBJECT|CAMP_NAV_ACTOR)) && in->b>=c->point_count) || (in->a==CAMP_EFFECT && in->b>=c->point_count)) return 0;
                 if (in->a==CAMP_TELEPORT && in->b>=c->point_count) return 0;
@@ -1069,6 +1069,7 @@ int campaign_ack(campaign_t *c, uint32_t id) {
             }
             break;
         }
+        if (event->aux==CAMP_ACTOR_SEAT) break;   /* #365: the level seats the units (no script state) */
         if (event->aux==CAMP_ACTOR_FLASHLIGHT) {   /* the object list of the units living now; a later ai_place clears it (the fresh unit's flags) */
             for (i=0;i<c->spawn_count;++i) if (campaign_spawn_matches(c->spawns+i,event->arg) && campaign_spawn_alive(c,i)) {
                 if (event->value!=0.0f) c->state.spawn_flags[i]|=CAMPAIGN_SPAWN_F_FLASHLIGHT;

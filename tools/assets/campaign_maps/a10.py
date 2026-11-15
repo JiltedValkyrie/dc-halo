@@ -8,6 +8,7 @@ PLAYABLE = True
 STRICT = True   # an unsupported REQUIRED operation fails the conversion (it must not deadlock a mission)
 INLINE_CONVERSATIONS = True   # DEPARTURE: ai_conversation blocks its thread here (her approved a10 timing, F78/F82 frozen); OpenCE does not (ai_script.c:2794)
 SCRIPT_SFX_LOOPS = (r"sound\sfx\weapons\plasma rifle\charging",)   # #363: tutorial_hud_shield's zapper hum (game_sound.c:758): the plasma pistol charge loop, already resident (play block "wpncharge")
+CHAIR_SEATS = True   # #365: bridge_flavor's vehicle_load_magic of the crew into the bridge chairs (units.c vehicle_scripting_load_magic): CAMP_ACTOR_SEAT, src/level.c chair_seats_frame
 CINEMATIC_MUSIC_CARRY = ("x10_music04", "x20_music_4")   # F-CINE-MUSIC-WAKE (Scholar 2026-11-05): the only x10 / x20 / x30 cues that outlast their scene (8.3 s / 12.3 s); OpenCE plays them on into the level (MUSIC value[0] = 1); x30 none
 FLAGS = 1       # src/campaign.h CAMPAIGN_FLAG_A10_STAGES: the cryo and bridge stages hold BSP switches
 # the three movies (build_cinematics.py): scene 0 x10 starts in a10_space (BSP 7), 1 x20 on the bridge (a10b, 1), 2 x30 in a10g (6); OpenCE wraps
