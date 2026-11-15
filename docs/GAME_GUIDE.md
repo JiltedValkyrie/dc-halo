@@ -54,6 +54,7 @@ shine. Fidelity keeps Medium's character models and spends the rest on distance:
 | Steam, fire and smoke from Halo's own emitters (burning wreckage, steam pipes, sparking panels, waterfall spray) | the 4 nearest within 46 m, at half Halo's rate | the 6 nearest within 60 m, at Halo's rate |
 | Plasma ground light | the nearest 2 bolts within 37 m light the floor | same |
 | Scorch and blood marks (count / life / fade) | 24 / 8 s / 2 s | 64 / 22 s / 5 s |
+| Painted floor markings and the level's own scorches (campaign only) | off | the nearest 48 within 60 m |
 | Flashlight on objects | on (no setting: ON everywhere, her spec 2026-11-12) | on (no setting) |
 | Detail maps | 27 m | 49 m |
 | Bridge screen bump (Pillar of Autumn nav screens, no menu row) | off | 9 m |
@@ -90,6 +91,7 @@ Flood green, marines red. Plasma and the other weapons splash their own colour (
 a splat on the floor or a wall right behind or below. A hit on a shield sprays the shield's energy sparks instead, with no blood: cyan on a Covenant shield, yellow on the
 Chief's. The Chief's armour bleeds like the others (bursts, drops, splats). A Hunter's armour throws pale sparks, no splat.
 The blood takes sprites from the same count, and the splats share the scorch marks' pool, count and lifetime: the oldest mark goes first, scorch or blood.
+The campaign's painted floor markings (the coloured arrows with CRYO, AIRLOCK, BRIDGE and the like, the hazard signs) and the scorches the level places on its own are drawn from the PARTICLES row's second step up (64 and more; off at 32, so off on Performance): the nearest 48 within 60 m, fading over the last 15 m, at most 10 different sign pictures a map. The pictures load only when the video memory after loading has room beyond what the effects keep free; when it does not (a busy area), the markings stay out and the level plays as before. Not in OUTPOST, FIREFIGHT, MULTIPLAYER or a cutscene. Blood splats and bullet holes the level places are not drawn yet.
 
 ### Not in a preset (display)
 
