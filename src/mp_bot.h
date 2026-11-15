@@ -43,6 +43,8 @@
 #define MP_BOT_TOO_CLOSE_WU 4.0f     /* FFA_TOO_CLOSE_WU */
 #define MP_BOT_STRAFE_WU 2.5f        /* FFA_STRAFE_WU */
 #define MP_BOT_NODE_WU 1.0f          /* a route node counts as reached this near (2D) */
+#define MP_BOT_DRIVE_NODE_WU 3.0f    /* #209: ... by a bot at the wheel (a Warthog at speed passes a node 1 wu off; HYPOTHESIS) */
+#define MP_BOT_RIDE_FAR_WU 30.0f     /* #209: a vehicle farther than this is no roam goal (HYPOTHESIS) */
 #define MP_BOT_CLIMB_Z 0.25f         /* #227 CLIMB: a node at the end of a ladder link is reached only this near in height too (HYPOTHESIS) */
 #define MP_BOT_CLIMB_TICKS 180       /* #227 CLIMB (b8, Lead): 6 s on one ladder link with no arrival: the route is dropped and planned again (HYPOTHESIS) */
 #define MP_BOT_ITEM_BITS 96          /* items_done covers w->item[0..95], three words: MP_ITEMS_MAX (mp_items.h, 72) must fit (level.c _Static_assert) */
@@ -61,8 +63,10 @@
 
 enum { MP_BOT_SPAWN, MP_BOT_ROAM, MP_BOT_ENGAGE, MP_BOT_RETREAT, MP_BOT_DEAD };
 enum { MP_SKILL_EASY, MP_SKILL_NORMAL, MP_SKILL_HEROIC, MP_SKILL_LEGENDARY, MP_SKILL_COUNT };
-enum { MP_ITEM_WEAPON, MP_ITEM_POWER, MP_ITEM_HEALTH, MP_ITEM_AMMO, MP_ITEM_FLIP };   /* AMMO: an ammo pack, wpn = its gun; wanted only by a bot that is low on that gun (F-MP-BOT-AMMO).
-                                                                                     * FLIP (#207, a bot feature): a vehicle on its side or back; respawn_tick = the match player + 1 that claimed it (0 none) */
+enum { MP_ITEM_WEAPON, MP_ITEM_POWER, MP_ITEM_HEALTH, MP_ITEM_AMMO, MP_ITEM_FLIP, MP_ITEM_RIDE };   /* AMMO: an ammo pack, wpn = its gun; wanted only by a bot that is low on that gun (F-MP-BOT-AMMO).
+                                                                                     * FLIP (#207, a bot feature): a vehicle on its side or back; respawn_tick = the match player + 1 that claimed it (0 none).
+                                                                                     * RIDE (#209): an upright vehicle with a free seat, the same row and claim */
+enum { MP_SEAT_FOOT, MP_SEAT_DRIVE, MP_SEAT_RIDE };   /* #209 mp_bot_self_t.seat: on foot, at the wheel, in a gun or passenger seat */
 #define MP_BOT_AMMO_VALUE 150u       /* a low bot's want of an ammo pack of one of its guns (HYPOTHESIS: above a weapon 80, under a power item 200) */
 
 typedef struct {
@@ -214,6 +218,7 @@ typedef struct {   /* the bot's own body, the level's numbers */
     uint8_t gun[2];         /* WPN_* in hand and holstered (MP_PREF_NONE a free slot): the ammo it asks for (mp_bot_inv.h) */
     uint8_t low;            /* 0 fine, 1 both guns under a magazine, 2 both dry: walks to ammo, a dry fight is broken off (mp_bot_inv.h mp_inv_low) */
     uint8_t carry;          /* holds the flag, the ball or a hill token: a teabag never starts or goes on (the level's mode state fills it) */
+    uint8_t seat;           /* #209 MP_SEAT_*: the level's seat of its body */
 } mp_bot_self_t;
 
 typedef struct {
@@ -239,6 +244,7 @@ typedef struct {
     uint32_t rng;
     uint16_t dry_ticks;             /* ticks of a dry retreat with no ammo, gun or pack to walk to (MP_BOT_DRY_GIVEUP_TICKS)  */
     uint8_t gun[2], low;            /* the level's mp_bot_self_t.gun / low of this tick (mp_bot_think): ammo asked for, how badly */
+    uint8_t seat, carry;            /* #209: mp_bot_self_t.seat / carry of this tick (the padding before avoid_tick: no byte more) */
     int32_t avoid_tick;             /* steering away from a grenade until this tick (mp_bot_avoid) */
     int32_t notice_tick;            /* a target known by radar or hearing only is not turned to before this tick */
     float avoid_from[3];            /* the nearest point of its danger line */
@@ -478,9 +484,10 @@ static inline void mp_bot_go(mp_bot_t *b, const mp_bot_world_t *w, const float g
         if (gn != b->goal_node) { b->goal_node = (int16_t)gn; b->need_route = 1; }   /* the old route is kept until the new one lands */
     }
     const float *me = w->body[b->self].pos;
+    const float reach = b->seat == MP_SEAT_DRIVE ? MP_BOT_DRIVE_NODE_WU : MP_BOT_NODE_WU;
     while (b->route_i < b->route_n) {
         const float *p = w->nav->nodes[b->route[b->route_i]].pos;
-        if (shz_vec2_distance_sqr(shz_vec2_init(p[0], p[1]), shz_vec2_init(me[0], me[1])) > MP_BOT_NODE_WU * MP_BOT_NODE_WU) break;
+        if (shz_vec2_distance_sqr(shz_vec2_init(p[0], p[1]), shz_vec2_init(me[0], me[1])) > reach * reach) break;
         if (b->route_i > 0 && shz_fabsf(p[2] - me[2]) > MP_BOT_CLIMB_Z && mp_bot_climb_link(w->nav, b->route[b->route_i - 1], b->route[b->route_i])) break;   /* #227 CLIMB: a ladder's ends lie above each other */
         b->route_i++;
     }
@@ -575,8 +582,9 @@ static inline int mp_bot_gun_ok(const mp_bot_t *b, const mp_item_t *it) {
 /* Is item i worth walking to: not done, and up, or (a power_timer persona) a power item back within MP_BOT_POWER_EARLY_TICKS. */
 static inline int mp_bot_item_wanted(const mp_bot_t *b, const mp_bot_world_t *w, int i) {
     const mp_item_t *it = &w->item[i];
-    if ((!it->value && !mp_bot_ammo_wanted(b, it)) || mp_bot_item_done(b, i) || !mp_bot_gun_ok(b, it)) return 0;
-    if (it->kind == MP_ITEM_FLIP) return it->present && (!it->respawn_tick || it->respawn_tick == b->self + 1);   /* #207: one bot a vehicle, the claimer */
+    if (b->seat || (!it->value && !mp_bot_ammo_wanted(b, it)) || mp_bot_item_done(b, i) || !mp_bot_gun_ok(b, it)) return 0;   /* #209: no pickup from a seat */
+    if (it->kind == MP_ITEM_RIDE && b->carry) return 0;   /* #209: a carrier stays on foot (HYPOTHESIS) */
+    if (it->kind == MP_ITEM_FLIP || it->kind == MP_ITEM_RIDE) return it->present && (!it->respawn_tick || it->respawn_tick == b->self + 1);   /* #207: one bot a vehicle, the claimer */
     if (it->present) return 1;
     const mp_bot_persona_t *p = mp_bot_persona(b);
     const mp_bot_style_t *st = mp_bot_style(b);
@@ -690,6 +698,7 @@ static inline void mp_bot_roam(mp_bot_t *b, const mp_bot_world_t *w, mp_bot_out_
             const float d = shz_vec3_distance(mp_bot_v(me), mp_bot_v(it->pos));
             const int gun = it->kind == MP_ITEM_WEAPON || it->kind == MP_ITEM_POWER, rush = st && st->pick == MP_PICK_RUSH;
             if (gun && st && st->pick == MP_PICK_OPPORTUNIST && d > (float)st->near_wu * (it->kind == MP_ITEM_POWER ? 2.0f : 1.0f)) continue;   /* #169 S2: only what is near */
+            if (it->kind == MP_ITEM_RIDE && d > MP_BOT_RIDE_FAR_WU) continue;
             const float value = (it->value ? (float)it->value : (float)MP_BOT_AMMO_VALUE) * (rush && it->kind == MP_ITEM_POWER ? 2.0f : 1.0f);   /* value 0 and wanted: an ammo pack; RUSH: power x2 */
             const float score = value * mp_bot_pref_mul(p, it->wpn) / (1.0f + d * (rush ? 0.04f : 0.1f));   /* RUSH crosses the map for it */
             if (score > best) { best = score; b->goal_item = (int16_t)i; }
@@ -1096,9 +1105,9 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
         b->state = MP_BOT_SPAWN; b->state_tick = w->tick; b->goal_pos[0] = 3.4e38f; mp_bot_set_anchor(b, w);
         b->stuck_ref[0] = w->body[b->self].pos[0]; b->stuck_ref[1] = w->body[b->self].pos[1]; b->stuck_tick = w->tick;   /* #40: the 2 s count from the spawn */
     }
-    b->gun[0] = s->gun[0]; b->gun[1] = s->gun[1]; b->low = s->low;
+    b->gun[0] = s->gun[0]; b->gun[1] = s->gun[1]; b->low = s->low; b->seat = s->seat; b->carry = s->carry;
     if (s->low < 2) b->dry_ticks = 0;
-    mp_bot_items_touch(b, w);
+    if (!b->seat) mp_bot_items_touch(b, w);
     if (b->target == MP_NONE && s->hurt && mp_bot_q(b, MP_Q_RECKLESS) && (!b->blind_until || w->tick >= b->blind_until + MP_BOT_BLIND_REARM_TICKS)) b->blind_until = w->tick + MP_BOT_BLIND_TICKS;   /* a clown hit from nowhere looks the other way a moment */
     if (!(b->target == MP_NONE && w->tick < b->blind_until)) mp_bot_sense(b, w, s, rays);
     const int target = b->target != MP_NONE;
@@ -1121,6 +1130,8 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     case MP_BOT_RETREAT: mp_bot_aim_fire(b, w, s, o); mp_bot_retreat(b, w, o); break;
     default: break;   /* SPAWN: stand and look */
     }
+    if (b->seat) o->grenade = 0;   /* #209: no throw from a seat (as a guest's: mp_level_remote_passenger_fire) */
+    if (b->seat == MP_SEAT_RIDE) { o->move = o->crouch = o->hop = o->climb = 0; b->stuck_ref[0] = w->body[b->self].pos[0]; b->stuck_ref[1] = w->body[b->self].pos[1]; b->stuck_tick = w->tick; return; }   /* a gun or passenger seat: it aims and fires, the driver moves it */
     mp_bot_teabag(b, w, s, o);
     mp_bot_climb(b, w, o);
     mp_bot_stuck(b, w, o);

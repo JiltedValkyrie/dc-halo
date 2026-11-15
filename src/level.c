@@ -47705,6 +47705,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
 #include "mp_bot_items.h"   /* the bots' item list and persona (F15.r wiring) */
 _Static_assert(MP_ITEMS_MAX + MP_BOT_FLIP_ROWS <= MP_BOT_ITEM_BITS, "every netgame item spot needs a bit in the bot brain's item mask (mp_bot.h MP_BOT_ITEM_BITS)");
 #include "mp_bot_inv.h"     /* what a bot carries and takes (F-MP-BOT-AMMO, F-MP-BOT-TAKE) */
+#include "mp_bot_drive.h"   /* #209: a bot at the wheel, its pad */
 #include "mp_carnage.h"   /* the CARNAGE REPORT (F15.e) */
 #include "postgame_cap.h"   /* the postgame drain's wall cap */
 #include "mp_types.h"     /* the GAME TYPE row: the retail variants and their SCORE rows (F15.mode) */
@@ -47876,7 +47877,8 @@ typedef struct {
     uint32_t item_model[MP_ITEMS_MAX];     /* each spot's model tag now (WPN_NONE: no row, its item or model is not on this map) */
     uint8_t items_bound;                   /* the spots know their placements (the match's first tick) */
     mp_item_t bot_item[MP_ITEMS_MAX + MP_BOT_FLIP_ROWS];   /* F15.r: the spots as the bots' brain reads them (mp_bot_items.h), rebuilt each game tick; then #207's flip rows */
-    int8_t flip_claim[MP_BOT_FLIP_ROWS];   /* #207: flip row k's bot (r->bot index + 1), 0 none */
+    int8_t flip_claim[MP_BOT_FLIP_ROWS];   /* #207: flip row k's bot (r->bot index + 1), 0 none (#209: a ride row's too) */
+    uint8_t ride_ticks[MP_LEVEL_BOTS];     /* #209: ticks a bot stood at the hull with no seat offered; seated, ticks with nobody at the wheel */
     float bot_camo[MP_LEVEL_BOTS];         /* F15.camo: each bot body's unit.active_camouflage (units.c:5648-5706), 0 at a spawn (unit_new) */
     uint16_t bot_camo_ticks[MP_LEVEL_BOTS];   /* ... the powerup's ticks left (players.c powerup_durations[0]: the camouflage flag is on while it runs) */
     uint8_t bot_camo_cause[MP_LEVEL_BOTS];    /* ... unit.cause_for_camo_regrowth (mp_camo.h) */
@@ -48700,27 +48702,70 @@ static int mp_level_bot_items(mp_run_t *r) {
 /* #207 (a bot feature, not a departure (her ruling 2026-11-09: bots are ours, they show up as players in matches we host); the player's own flip, OpenCE players.c :4161-4168): vehicle slot k < MP_BOT_FLIP_ROWS on its
  * side or back (vehicle_examine_player_for's flip test: up.z <= VEHICLE_FLIP_MIN_UP_Z, not upending, no driver, a simulated type) is bot item row n + k (a fixed index, so a
  * bot's goal_item stays), at its bounding centre, value MP_BOT_ITEM_FLIP_VALUE. The first bot that wants it claims it (the brain passes it over for the others, mp_bot_item_wanted)
- * until it drops it, dies or the vehicle is up. The rows' done bits clear each tick (mp_bots_item_refill), their unreach bits once the vehicle is up (mp_bots_item_forget) (flipped again: a new goal). Returns the count. */
+ * until it drops it, dies or the vehicle is up. The rows' done bits clear each tick (mp_bots_item_refill), their unreach bits once the vehicle is up (mp_bots_item_forget) (flipped again: a new goal).
+ * #209: an upright vehicle a bot may board (mp_level_bot_rideable) is the same row as MP_ITEM_RIDE, value MP_BOT_ITEM_RIDE_VALUE, the same claim; its unreach bits stay while it can be boarded
+ * (a bot that found no seat there gives it up for this life). Returns the count. */
+MP_NV_SMALL static int mp_level_bot_rideable(const vehicle_t *v) {   /* upright, alive, a ground type a player drives or guns (the Banshee flies: no), a seat free */
+    if (!v->created || v->parent || v->type >= VEHICLE_TYPES_MAX || v->type >= vehicle_defs.type_count || vehicle_model[v->type] < 0 || (v->flags & (VEH_F_DEAD | VEH_F_UPEND)) ||
+        v->up[2] <= VEHICLE_FLIP_MIN_UP_Z) return 0;
+    const dcvh_type_t *t = &vehicle_defs.types[v->type];
+    if (t->vehicle_type != DCVH_VEHICLE_HUMAN_JEEP && t->vehicle_type != DCVH_VEHICLE_ALIEN_SCOUT && t->vehicle_type != DCVH_VEHICLE_HUMAN_TANK && t->vehicle_type != DCVH_VEHICLE_TURRET) return 0;
+    for (int s = 0; s < t->seat_count && s < (int)MP_NV_SEATS; s++) if (!v->rider[s]) return 1;
+    return 0;
+}
 __attribute__((noinline)) static int mp_level_bot_flips(mp_run_t *r, int n, int base, int players) {
     for (int k = 0; k < MP_BOT_FLIP_ROWS && k < VEHICLE_MAX; k++) {
         const vehicle_t *v = &vehicles.v[k];
         mp_item_t *it = &r->bot_item[n + k];
         const int up = !v->created || v->parent || v->type >= VEHICLE_TYPES_MAX || vehicle_model[v->type] < 0 || (v->flags & (VEH_F_DEAD | VEH_F_UPEND)) || v->driver >= 0 ||
                        v->up[2] > VEHICLE_FLIP_MIN_UP_Z || !vehicle_type_simulated(&vehicle_defs.types[v->type]);
+        const int ride = up && mp_level_bot_rideable(v), none = up && !ride;
         int c = r->flip_claim[k] - 1;
-        if (c >= 0 && (up || c < base || c + 1 >= players || r->bot[c].goal_item != n + k || !r->body[c + 1].alive)) c = -1;
-        if (up) mp_bots_item_forget(r->bot, MP_LEVEL_BOTS, n + k);
-        else mp_bots_item_refill(r->bot, MP_LEVEL_BOTS, n + k);   /* reached this tick or not, still down: still a goal */
-        for (int b = base; !up && c < 0 && b + 1 < players && b < MP_LEVEL_BOTS; b++) if (r->bot[b].goal_item == n + k && r->body[b + 1].alive) c = b;
+        if (c >= 0 && (none || c < base || c + 1 >= players || r->bot[c].goal_item != n + k || !r->body[c + 1].alive)) c = -1;
+        if (none) mp_bots_item_forget(r->bot, MP_LEVEL_BOTS, n + k);
+        else mp_bots_item_refill(r->bot, MP_LEVEL_BOTS, n + k);   /* reached this tick or not, still down (or boardable): still a goal */
+        for (int b = base; !none && c < 0 && b + 1 < players && b < MP_LEVEL_BOTS; b++) if (r->bot[b].goal_item == n + k && r->body[b + 1].alive) c = b;
         r->flip_claim[k] = (int8_t)(c + 1);
         memset(it, 0, sizeof(*it));
-        it->kind = MP_ITEM_FLIP; it->wpn = MP_PREF_NONE;
-        if (up) continue;
+        it->kind = ride ? MP_ITEM_RIDE : MP_ITEM_FLIP; it->wpn = MP_PREF_NONE;
+        if (none) continue;
         vehicle_bounding_centre(&vehicle_defs, v, it->pos);
-        it->present = 1; it->value = MP_BOT_ITEM_FLIP_VALUE;
+        it->present = 1; it->value = ride ? MP_BOT_ITEM_RIDE_VALUE : MP_BOT_ITEM_FLIP_VALUE;
         it->respawn_tick = c >= 0 ? c + 2 : 0;   /* the claimer's match player + 1 (mp_bot_t.self = r->bot index + 1), 0 none */
     }
     return n + MP_BOT_FLIP_ROWS;
+}
+
+/* #209: a bot going for ride row `item` (vehicle vi) boards it by the player's own press (mp_level_remote_seat's: vehicle_examine_player_for with mp_level_seat_rule, which mirrors units.c:2993 unit_can_enter_seat;
+ * VEH_ACT_ENTER_VEHICLE -> vehicle_enter_actor, the seat the human would get from there). At the hull (its bounding sphere + MP_LEVEL_BOARD_NEAR_WU) with no seat offered for
+ * MP_LEVEL_BOARD_TICKS (an enemy aboard, its near seat taken) it gives the vehicle up for this life (the unreach bit, as a goal with no route). */
+#define MP_LEVEL_BOARD_NEAR_WU 1.5f
+#define MP_LEVEL_BOARD_TICKS 30   /* 1 s (OpenCE's fake entry waits 30 ticks, action_vehicle.c :852-858) */
+static void mp_level_seat_rule(int vi, int entrant, vehicle_entrant_t *rule);
+MP_NV_SMALL static void mp_level_bot_board(mp_run_t *r, int b, int vi, int item, const float centre[3]) {
+    const int slot = mp_level_bot_slot(b + 1);
+    if (slot < 0) return;
+    gameplay_actor_t *a = &gameplay.actors[slot];
+    const vehicle_t *v = &vehicles.v[vi];
+    vehicle_entrant_t rule;
+    mp_level_seat_rule(vi, b + 1, &rule);
+    vehicle_action_t offer;
+    vehicle_action_reset(&offer);
+    vehicle_examine_player_for(&vehicle_defs, v, vi, vehicle_seat_marker[v->type], centre, shz_mag_sqr3f(a->vel[0], a->vel[1], a->vel[2]), &rule, &offer);
+    if (offer.result == VEH_ACT_ENTER_VEHICLE && offer.object == vi && offer.seat < (int)MP_NV_SEATS && vehicle_enter_actor(&vehicles, &vehicle_defs, vi, offer.seat, slot)) {
+        a->ai_flags |= GP_AI_SEATED;
+        memset(a->vel, 0, sizeof a->vel); a->moving = 0;
+        r->ride_ticks[b] = 0; r->hop[b] = 0; r->trig[b].held = 0; r->gthrow[b].state = GTHROW_IDLE;
+        return;
+    }
+    float hull[3];
+    vehicle_bounding_centre(&vehicle_defs, v, hull);
+    const float near = vehicle_defs.types[v->type].bounding_radius + MP_LEVEL_BOARD_NEAR_WU;
+    if (shz_vec2_distance_sqr(shz_vec2_init(centre[0], centre[1]), shz_vec2_init(hull[0], hull[1])) > near * near) { r->ride_ticks[b] = 0; return; }
+    if (++r->ride_ticks[b] < MP_LEVEL_BOARD_TICKS) return;
+    r->ride_ticks[b] = 0;
+    r->bot[b].items_unreach[(unsigned)item >> 5] |= 1u << ((unsigned)item & 31u);
+    r->bot[b].goal_item = -1;
 }
 
 /* #207: a bot going for flip row n + k (or that touched it this tick) flips it once its bounding sphere touches the vehicle's: the player's own test and flip
@@ -48731,9 +48776,10 @@ __attribute__((noinline)) static void mp_level_bot_flip_act(mp_run_t *r, int n, 
         int row = k >= 0 && k < MP_BOT_FLIP_ROWS ? k : -1;
         for (int j = 0; row < 0 && j < MP_BOT_FLIP_ROWS; j++)
             if (r->bot_item[n + j].present && mp_bot_item_done(&r->bot[b], n + j)) row = j;   /* touched it this tick (the bits clear each tick): the brain dropped the goal */
-        if (row < 0 || !r->bot_item[n + row].present || !r->body[b + 1].alive) continue;
+        if (row < 0 || !r->bot_item[n + row].present || !r->body[b + 1].alive) { if (row < 0) r->ride_ticks[b] = 0; continue; }
         const float *f = r->body[b + 1].pos;
         const float centre[3] = { f[0], f[1], f[2] + COLL_RADIUS + 0.5f * COLL_HEAD };
+        if (r->bot_item[n + row].kind == MP_ITEM_RIDE) { mp_level_bot_board(r, b, row, n + row, centre); continue; }
         vehicle_action_t offer;
         vehicle_action_reset(&offer);
         vehicle_examine_player_for(&vehicle_defs, &vehicles.v[row], row, vehicle_seat_marker[vehicles.v[row].type], centre, 0.0f, NULL, &offer);
@@ -49773,7 +49819,7 @@ MP_NV_SMALL static void mp_level_vehicle_entry(const mp_run_t *r, int vi, mp_nv_
         e->rider[host] = 1u;
         if (v->seat_phase >= VEHICLE_PHASE_EXITING) e->flags |= (uint8_t)MP_NV_EXIT_SEAT(host);
     }
-    for (int p = 1; p < (int)mp_level_humans(r); p++) {
+    for (int p = 1; p < (int)r->match.game.count; p++) {   /* #209: the bots' rows too (a seated bot is a rider on the wire as a guest is: wire slot + 1) */
         const int slot = mp_level_bot_slot(p), seat = slot >= 0 ? vehicle_actor_seat(v, slot) : -1;
         if (seat < 0 || seat >= (int)MP_NV_SEATS) continue;
         e->rider[seat] = (uint8_t)(p + 1);
@@ -50185,12 +50231,38 @@ static int mp_level_hop_room(const gameplay_actor_t *a, const mp_bot_out_t *o) {
 
 /* One tick of bot p's body: turn, walk, fire (mp_bot_out_t of this tick). */
 static float mp_level_mode_speed(const mp_run_t *r, int p);   /* the game type's walking speed (below, with the type's other helpers) */
+/* #209: a seated bot. It looks where its brain aims (the gunner's aim is that, mp_level_remote_gun); the driver's pad is mp_level_vehicle_ctl's. A bot in a passenger seat that guns
+ * nothing does not fire yet (Lead 2026-11-15: MP text trim; a guest's mp_level_remote_passenger_fire is the way, a leftover). It gets out (vehicle_actor_try_exit, the player's
+ * press) at the wheel when its brain says BLOCKED (mp_bot_stuck: no progress), in a seat when nobody holds the wheel for MP_LEVEL_RIDE_ALONE_TICKS (not a turret).
+ * HYPOTHESIS (no bots in OpenCE): the leave rules. The bot's frags wait for its feet. */
+#define MP_LEVEL_RIDE_ALONE_TICKS 60   /* 2 s */
+MP_NV_SMALL static void mp_level_bot_seated(mp_run_t *r, int p, int s, gameplay_actor_t *a, const mp_bot_out_t *o) {
+    const int b = p - 1, vi = actor_vehicle[s] - 1;
+    const vehicle_t *v = &vehicles.v[vi];
+    const float eye[3] = { a->pos[0], a->pos[1], a->pos[2] + MP_BOT_EYE_WU };
+    if (o->aim) {
+        const float dx = o->aim_at[0] - eye[0], dy = o->aim_at[1] - eye[1], dz = o->aim_at[2] - eye[2];
+        a->yaw = mp_level_turn(a->yaw, shz_atan2f(dy, dx), MP_LEVEL_TURN);
+        r->pitch[b] = mp_level_turn(r->pitch[b], shz_atan2f(dz, shz_vec2_magnitude(shz_vec2_init(dx, dy))), MP_LEVEL_TURN);
+    } else r->pitch[b] = mp_level_turn(r->pitch[b], 0.0f, MP_LEVEL_TURN);
+    memset(gameplay.knock_actor[s], 0, sizeof gameplay.knock_actor[s]);
+    memset(a->vel, 0, sizeof a->vel); a->moving = 0; r->hop[b] = 0;
+    a->dcrouch &= (uint8_t)~(GP_DCROUCH_HELD | GP_DCROUCH_DOWN);
+    const int driver = vehicle_driver_actor(v) == s, turret = vehicle_defs.types[v->type].vehicle_type == DCVH_VEHICLE_TURRET;
+    if (driver) r->ride_ticks[b] = 0;
+    else if (!turret && vehicle_driver_actor(v) < 0 && v->driver != 0) { if (r->ride_ticks[b] < 255) r->ride_ticks[b]++; }
+    else r->ride_ticks[b] = 0;
+    if ((driver && r->bot[b].stuck_why == MP_STUCK_BLOCKED) || r->ride_ticks[b] >= MP_LEVEL_RIDE_ALONE_TICKS) { if (vehicle_actor_try_exit(s)) r->ride_ticks[b] = 0; }
+    r->trig[b].held = 0;
+}
+
 static void mp_level_bot_act(mp_run_t *r, int p) {
     const int s = mp_level_bot_slot(p), b = p - 1;
     if (s < 0) { r->hop[b] = 0; r->trig[b].held = 0; r->gthrow[b].state = GTHROW_IDLE; return; }   /* a death in the wind-up cancels the throw (units.c:2856-2857) */
     gameplay_actor_t *a = &gameplay.actors[s];
     const mp_bot_out_t *o = &r->out[b];
     a->target = -2; a->last_seen = 0.0f;   /* no campaign target, ever (firefight_range_spawn) */
+    if ((a->ai_flags & GP_AI_SEATED) && actor_vehicle[s]) { mp_level_bot_seated(r, p, s, a, o); return; }   /* #209 */
     const float eye[3] = { a->pos[0], a->pos[1], a->pos[2] + MP_BOT_EYE_WU };
     if (o->aim && !o->climb) {   /* #227 CLIMB: on a ladder it faces the ladder */
         const float dx = o->aim_at[0] - eye[0], dy = o->aim_at[1] - eye[1], dz = o->aim_at[2] - eye[2];
@@ -50561,11 +50633,11 @@ static void mp_level_remote_weapon(mp_run_t *r, mp_remote_t *o, int p, const net
 
 /* What vehicle_riders_tick does for a match's humans (no ai.bin: ai_frame never runs it; its 1 KB of AI decisions have no reader here):
  * bipeds.c:4252-4256 biped_update throws them out of an upside-down vehicle; a guest's exit clip ends in unit_exit_seat_end. */
-MP_NV_SMALL static void mp_level_seats_tick(mp_run_t *r) {
-    if (player_vehicle >= 0 && vehicle_ejects_riders(&vehicles.v[player_vehicle]) && vehicles.v[player_vehicle].seat_phase != VEHICLE_PHASE_EXIT_DONE) {
+MP_NV_SMALL static void mp_level_seats_tick(mp_run_t *r, int online) {   /* #209: the bots' rows too, in every match (online 0: not the host's own player, as before) */
+    if (online && player_vehicle >= 0 && vehicle_ejects_riders(&vehicles.v[player_vehicle]) && vehicles.v[player_vehicle].seat_phase != VEHICLE_PHASE_EXIT_DONE) {
         vehicles.v[player_vehicle].seat_phase = VEHICLE_PHASE_EXIT_DONE; vehicles.v[player_vehicle].seat_ticks = 0;
     }
-    for (int p = 1; p < (int)mp_level_humans(r); p++) {
+    for (int p = 1; p < (int)r->match.game.count; p++) {
         const int slot = mp_level_bot_slot(p);
         if (slot < 0 || !(gameplay.actors[slot].ai_flags & GP_AI_SEATED) || !actor_vehicle[slot]) continue;
         const int phase = rider_phase_tick(slot, &gameplay.actors[slot]);
@@ -50666,7 +50738,25 @@ MP_NV_SMALL static int mp_level_remote_seat(mp_run_t *r, mp_remote_t *o, int p, 
 /* units.c:5578-5592 for a guest at a gun: the same two triggers as the host's seat (vehicle_seated_input), its INPUT's aim. */
 MP_NV_SMALL static int mp_level_remote_gun(int ai, float aim[3], unsigned *held) {
     mp_run_t *r = mp_run;
-    if (mp_mode != 2 || !r || !(gameplay.actors[ai].ai_flags & GP_AI_REMOTE_HUMAN)) return 0;
+    if (!mp_mode || !r) return 0;
+    if (!(gameplay.actors[ai].ai_flags & GP_AI_REMOTE_HUMAN)) {   /* #209: a bot at a gun (or a Ghost's or Scorpion's wheel): its brain's aim and trigger, as a guest's INPUT */
+        for (int p = (int)mp_level_humans(r); p < (int)r->match.game.count && p - 1 < MP_LEVEL_BOTS; p++) {
+            if (mp_level_bot_slot(p) != ai) continue;
+            const mp_bot_out_t *o = &r->out[p - 1];
+            const gameplay_actor_t *a = &gameplay.actors[ai];
+            shz_vec3_t d = shz_vec3_from_sincos(shz_sincosf(a->yaw), shz_sincosf(r->pitch[p - 1]));
+            if (o->aim) {
+                const shz_vec3_t to = shz_vec3_init(o->aim_at[0] - a->pos[0], o->aim_at[1] - a->pos[1], o->aim_at[2] - a->pos[2] - MP_BOT_EYE_WU);
+                const float l2 = shz_vec3_magnitude_sqr(to);
+                if (l2 > 1.0e-6f) d = shz_vec3_scale(to, shz_inv_sqrtf(l2));
+            }
+            aim[0] = d.x; aim[1] = d.y; aim[2] = d.z;
+            *held = o->aim && o->fire ? 1u : 0u;
+            return 1;
+        }
+        return 0;
+    }
+    if (mp_mode != 2) return 0;
     for (int p = 1; p < (int)mp_level_humans(r); p++) {
         if (mp_level_bot_slot(p) != ai) continue;
         const mp_remote_t *o = mp_level_remote(r, p);
@@ -50682,7 +50772,19 @@ MP_NV_SMALL static int mp_level_remote_gun(int ai, float aim[3], unsigned *held)
 
 MP_NV_SMALL static void mp_level_vehicle_ctl(void) {
     mp_run_t *r = mp_run;
-    if (mp_mode != 2 || !r || r->online.ticket.role != NET_ROLE_HOST) return;
+    if (!mp_mode || !r) return;
+    for (int p = (int)mp_level_humans(r); p < (int)r->match.game.count && p - 1 < MP_LEVEL_BOTS; p++) {   /* #209: a bot at the wheel presses the pad as a guest (mp_bot_drive.h) */
+        const int slot = mp_level_bot_slot(p);
+        if (slot < 0 || !actor_vehicle[slot] || !(gameplay.actors[slot].ai_flags & GP_AI_SEATED)) continue;
+        const int vi = actor_vehicle[slot] - 1;
+        const vehicle_t *v = &vehicles.v[vi];
+        if (vehicle_driver_actor(v) != slot) continue;
+        const int scout = vehicle_defs.types[v->type].vehicle_type == DCVH_VEHICLE_ALIEN_SCOUT;
+        net_action_t pad;
+        mp_bot_drive(v->com, v->forward, &r->out[p - 1], scout, &pad);
+        mp_nv_control(&pad, scout, &vehicle_ctl[vi]);
+    }
+    if (mp_mode != 2 || r->online.ticket.role != NET_ROLE_HOST) return;
     if (vehicle_horn_want && player_vehicle >= 0) mp_horn_tick[player_vehicle] = (uint16_t)(gameplay.tick + 1u);   /* the host's own, for the guests */
     else for (int vi = 0; vi < VEHICLE_MAX; vi++) if (vi != player_vehicle && mp_horn_live(vi) && vehicles.v[vi].created) { mp_horn_sound(vi); break; }
     for (int p = 1; p < (int)mp_level_humans(r); p++) {
@@ -51234,11 +51336,11 @@ MP_NV_SMALL static void mp_level_vehicles_apply(mp_run_t *r) {
             else { v->turn = (float)e->turn / 127.0f; v->wheel = (float)e->wheel / 255.0f * t->wheel_circumference; }
             mp_nv_susp_take(e, v->susp, tank);
         }
-        /* Other humans first: one leaving frees the seat the local player or another may take from this entry. */
+        /* Other players first (#209: the host's bots too, wire rows past the humans): one leaving frees the seat the local player or another may take from this entry. */
         const mp_net_ticket_t *tk = &r->online.ticket;
         const unsigned seats = t->seat_count;
         for (unsigned pass = 0; pass < 2; pass++)
-            for (unsigned w = 0; w < tk->humans; w++) {
+            for (unsigned w = 0; w < (unsigned)r->match.game.count; w++) {
                 if (w == tk->me) continue;
                 const int actor = mp_level_bot_slot(mp_snapshot_slot(tk->me, w));
                 if (actor < 0) continue;
@@ -51277,7 +51379,7 @@ MP_NV_SMALL static void mp_level_guest_turrets(mp_run_t *r, unsigned ticks) {
         }
         else if (ai >= 0) {
             int found = 0;
-            for (unsigned p = 1; p < r->online.ticket.humans && !found; p++) {
+            for (unsigned p = 1; p < (unsigned)r->match.game.count && !found; p++) {   /* #209: a bot gunner's aim too */
                 if (mp_level_bot_slot((int)p) != ai) continue;
                 const net_snap_player_t *s = mp_snapshot_local(&r->online.snapshot, me, p);
                 if (!s) break;
@@ -51389,8 +51491,8 @@ static void mp_level_step(mp_run_t *r) {
     mp_playtrace_tick(r);   /* F-MP-PLAYTRACE: her play for the bots' paths; PARITYTEST / FULL images only */
 #endif
     const int first_bot = (int)mp_level_humans(r);   /* player rows from here are bots: the humans' rows run player controls */
+    if (vehicle_ready) mp_level_seats_tick(r, mp_mode == 2);
     if (mp_mode == 2) {
-        mp_level_seats_tick(r);
         for (int p = 1; p < first_bot && !mp_leave; p++) mp_level_remote_tick(r, p);
         if (mp_leave) return;
         if (first_bot >= n) { if (mp_level_mode_online(r)) mp_level_mode_tick(r, (const float (*)[3])pos, alive); mp_tick(&m->game); return; }
@@ -51419,6 +51521,7 @@ static void mp_level_step(mp_run_t *r) {
         sf->grenades = gthrow_busy(&r->gthrow[b]) ? 0 : r->gren[b];
         sf->hurt = a->current_body_damage > 0.0f;   /* actions.c:3311 try_to_throw: unit current_body_damage > 0 refuses */
         sf->carry = (uint8_t)mp_level_bot_carries(r, b + 1);
+        if ((a->ai_flags & GP_AI_SEATED) && actor_vehicle[s]) sf->seat = vehicle_driver_actor(&vehicles.v[actor_vehicle[s] - 1]) == s ? MP_SEAT_DRIVE : MP_SEAT_RIDE;   /* #209 */
     }
     mp_bot_world_t w;
     memset(&w, 0, sizeof(w));

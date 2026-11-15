@@ -345,6 +345,17 @@ class MpCamo(MpEngineHost):
         self.assertAlmostEqual(rows["weapons\\pistol\\pistol"][0], 0.65, places=5)
 
 
+class MpBotDrive(MpEngineHost):
+    """#209: src/mp_bot_drive.h (a bot's pad at the wheel) through the guest's own mapping (src/net/mp_net_vehicles.c mp_nv_control)."""
+    FLAGS = ["-Wno-unused-function", "-Wno-missing-field-initializers"]
+
+    def test_pad(self):
+        self.run_c(self.FLAGS, test="mp_bot_drive_test.c", tag="mp_bot_drive", sources=("src/net/mp_net_vehicles.c",))
+
+    def test_pad_dreamcast_math(self):
+        self.run_c(self.FLAGS + ["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"], test="mp_bot_drive_test.c", tag="mp_bot_drive", sources=("src/net/mp_net_vehicles.c",))
+
+
 class MpBotItems(MpEngineHost):
     """F15.r wiring: src/mp_bot_items.h (the bots' item rows, the persona of a name) on the host, and level.c's use of it."""
 
