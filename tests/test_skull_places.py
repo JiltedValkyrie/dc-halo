@@ -150,11 +150,11 @@ class SkullPlaces(unittest.TestCase):
         self.assertIn(".damage_min = 80.0f, .damage_lo = 80.0f, .damage_hi = 80.0f,", level)
         self.assertIn(".fp_ticks = 28, .key_frame = 6", level)
         blow = level[level.index("static void player_melee_blow(void) {"):level.index("if(r.device>=0) devices_melee_open")]
-        self.assertIn("const wpn_melee_t *m=BALL_IN_HAND() ? &ball_melee : weapon_melee(weapon.kind);", blow)
+        self.assertIn("const wpn_melee_t *m=SKULL_IN_HAND() ? &skull_melee : BALL_IN_HAND() ? &ball_melee : weapon_melee(weapon.kind);", blow)   # the campaign skull its own blow (skull bundle 2026-11-14), the Oddball ball OpenCE's
         self.assertIn("#define BALL_IN_HAND() ((skull_held && skull_world_ok()) || MP_BALL_HELD())", level)
-        self.assertIn("weapon_melee_begin_with(&weapon,zoom_level>=0,&ball_melee) : weapon_melee_begin(&weapon,zoom_level>=0)", level)
+        self.assertIn("weapon_melee_begin_with(&weapon,zoom_level>=0,SKULL_IN_HAND() ? &skull_melee : &ball_melee) : weapon_melee_begin(&weapon,zoom_level>=0)", level)
         self.assertIn("(!MP_CARRYING() || MP_BALL_HELD())", level)   # the flag refuses a melee, the ball does not (CE ball tag: prevents melee not set)
-        self.assertIn("&& !MP_CARRYING() && !SKULL_NO_FIRE() && (gameplay.player.grenades", level)   # the grenade refusal stays for the ball and the flag (CE bit 6); a held skull is the readied item too (#331)
+        self.assertIn("&& !MP_CARRYING() && (gameplay.player.grenades", level)   # the grenade refusal stays for the Oddball ball and the flag (CE bit 6); the campaign skull throws (her design 2026-11-14)
         self.assertIn("if(skull_held && gameplay.player.dead) skull_drop(feet);", level)   # death drops it
         entry = level[level.index("    if (skull_held) {   /* #33: a seat is not on foot"):]
         self.assertLess(entry.index("skull_drop(stood);"), entry.index("player_vehicle = vi; player_seat = seat;"))   # entering a vehicle puts the skull down first
@@ -179,10 +179,11 @@ class SkullPlaces(unittest.TestCase):
         # her FINAL word 2026-11-06: the held skull (right hand, it bashes) stops the gun and nothing else: no slow walk, grenades and reload stay
         self.assertIn("#define SKULL_NO_FIRE() (skull_held && skull_world_ok() && player_vehicle < 0)", level)   # a seat is exempt: a full pool keeps the skull held through a vehicle entry and a gunner seat must still fire (Parity note B)
         self.assertIn("&& !gthrow_busy(&player_throw) && !MP_CARRYING() && !SKULL_NO_FIRE();", level)   # the one fire gate (fire_held feeds weapon_update)
-        self.assertEqual(level.count("SKULL_NO_FIRE()"), 4)   # the definition, that gate, and since #331 the weapon switch and the grenade throw (the ball prevents grenades in OpenCE; test_skull_held_331.py)
+        self.assertEqual(level.count("SKULL_NO_FIRE()"), 5)   # the definition, that gate, since #331 the weapon switch, and the skull bundle's skull_held_apply and run speed (test_skull_bundle.py); the grenade throw is free again (her design 2026-11-14)
         self.assertNotIn("SKULL_CARRY_SPEED", level)   # the slow walk idea is dropped
         grenade = level[level.index("if(((co.pressed>>ACT_GRENADE)&1) &&"):]
-        self.assertIn("!SKULL_NO_FIRE()", grenade[:300])   # #331: the held skull is the ball, whose weapon flags prevent grenade throwing (OpenCE weapon_definitions), melee stays; was: grenades stay allowed (her 11-06 word, before the b7 shot)
+        self.assertNotIn("SKULL_NO_FIRE()", grenade[:300])   # her design 2026-11-14 (Lead ruling, DEPARTURE over the OpenCE ball flags): the campaign skull throws grenades, as her 11-06 word; #331 had blocked it
+        self.assertIn("!MP_CARRYING()", grenade[:300])       # the Oddball ball (and the flag) in a match keep OpenCE's block
 
     def test_held_skull_is_drawn_in_the_right_hand(self):
         level, weapon = read("src/level.c"), read("src/weapon.c")
