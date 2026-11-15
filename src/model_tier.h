@@ -169,6 +169,7 @@ typedef struct {
     unsigned tier;     /* MODEL_TIER_PAK_*: NONE = the models.pak row */
     unsigned slim;     /* MODEL_SLIM_*: a gameplay map loads the sliced blob (model_slim.h: LOW the Chief and the first person hands, TIER every other non-character at OBJECT DETAIL) */
     uint32_t tag;      /* the models.pak route: the model's tag (the MODEL SLIM serial row names it) */
+    const uint8_t *mem;   /* AIMED DETAIL: the blob already read into a memalign(32) buffer (file / offset unused); load_model adopts it */
 } model_row_t;
 
 /* OBJECT DETAIL (MODEL_TIER_*) -> the side pak its level loads. */

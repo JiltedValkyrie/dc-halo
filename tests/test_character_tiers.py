@@ -157,11 +157,13 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn('fopen(map_file("models_x.pak"), "rb")', xfar)
         sxfar = body("static void sxfar_load_meshes(void) {")   # SUPER XFAR (731de0c7, #265): the under-24 px character meshes, models_x.pak rows (model_sxfar_row), never models.pak's index
         self.assertIn("model_sxfar_row(", sxfar)
+        aimf = body("static void aimf_pump(void) {")   # AIMED DETAIL (F-AIMED-FIDELITY): the aimed enemy's Fidelity blob, models_f.pak's own rows (aimf_open), never models.pak's index
+        self.assertIn("MODEL_TIER_PAK_FIDELITY", body("static int aimf_open(void) {"))
         female = body("static void mp_female_load(void) {")   # MULTIPLAYER female Spartan (2026-11-03): its own file spartan_f.bin, never models.pak's index
         self.assertIn('fopen(map_file("spartan_f.bin"), "rb")', female)
         for c in calls:
             line = LEVEL[LEVEL.rindex("\n", 0, c) + 1:LEVEL.index("\n", c)]
-            self.assertTrue(line.startswith("static int load_model(") or line.strip() in slot or line.strip() in bodies or line.strip() in xfar or line.strip() in sxfar or line.strip() in female, line)
+            self.assertTrue(line.startswith("static int load_model(") or line.strip() in slot or line.strip() in bodies or line.strip() in xfar or line.strip() in sxfar or line.strip() in female or line.strip() in aimf, line)
         self.assertNotRegex(LEVEL, r"(?:loading_read|read_at)\(\s*(?:model_pak|pakf)\s*,\s*(?:table|model_index)")
 
     def test_latched_at_level_load(self):
