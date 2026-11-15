@@ -180,6 +180,8 @@ static inline const mp_bot_persona_t *mp_bot_persona_row(unsigned i) {
 _Static_assert(MP_STYLE_ROWS == MP_PERSONA_COUNT, "one style row a persona (mp_bot_style.h)");
 #define MP_BOT_VULTURE_NEAR_WU 4.0f    /* #169 S2: a VULTURE watches the power spot from a node 4..12 wu off it (not on it), the highest */
 #define MP_BOT_VULTURE_FAR_WU 12.0f
+#define MP_BOT_STEAL_WU 3.0f           /* #169 S6: the enemy this near the watched power spot the tick its item goes took it */
+#define MP_BOT_STEAL_TICKS 300         /* #169 S6: a VULTURE hunts the taker first this long (10 s; Scholar: she kills the holder within 10 s) */
 
 typedef struct {   /* one player of the match (the human or a bot), by player index */
     float pos[3], vel[3];   /* feet; wu a second */
@@ -272,6 +274,10 @@ typedef struct {
     int32_t local_tick, local_last, side_until;   /* side_until: a back-off into a wall sidesteps until here */
     int32_t climb_tick;             /* #227 CLIMB: the tick its current ladder link began (0: not on one) */
     uint8_t local_kind, local_flips;   /* MP_LOCAL_* being watched; windows in a row with no progress (0 after one with progress) */
+    int16_t watch_item;             /* #169 S6: the power item a VULTURE watches (mp_bot_set_anchor), -1 none */
+    uint8_t watch_present;          /* its present of the last tick */
+    int8_t steal;                   /* the enemy that took it (mp_bot_steal), MP_NONE; hunted first until steal_until */
+    int32_t steal_until;
     uint16_t route[MP_BOT_ROUTE];
 } mp_bot_t;
 
@@ -300,6 +306,8 @@ static inline void mp_bot_init(mp_bot_t *b, int self, int skill, uint32_t seed) 
     b->goal_node = MP_NAV_NONE;
     b->goal_item = -1;
     b->skip_item = -1;
+    b->watch_item = -1;
+    b->steal = MP_NONE;
     b->goal_pos[0] = 3.4e38f;
     b->state = MP_BOT_DEAD;
     b->strafe = 1.0f;
@@ -431,25 +439,48 @@ static inline int mp_bot_sees(const mp_bot_world_t *w, const mp_bot_t *b, const 
     return w->los(w->user, pa, pe) != 0;
 }
 
+/* #169 S6 (Scholar's VULTURE, her addendum: she waits near the power spot, another player takes it, she kills the holder within 10 s): the tick the watched
+ * item goes, the nearest living enemy within MP_BOT_STEAL_WU of the spot took it. It becomes the target, known there but not seen yet (the notice delay of a
+ * heard one), and mp_bot_sense keeps it over a nearer enemy until steal_until, its death or the bot's. HYPOTHESIS (no bots in OpenCE); the brain's own state. */
+static inline void mp_bot_steal(mp_bot_t *b, const mp_bot_world_t *w) {
+    if (b->steal != MP_NONE && (w->tick >= b->steal_until || !mp_bot_is_enemy(w, b, b->steal))) b->steal = MP_NONE;
+    if (b->watch_item < 0 || b->watch_item >= w->item_count) return;
+    const mp_item_t *it = &w->item[b->watch_item];
+    const int went = b->watch_present && !it->present;
+    b->watch_present = it->present;
+    if (!went) return;
+    int pick = MP_NONE;
+    float best = MP_BOT_STEAL_WU * MP_BOT_STEAL_WU;
+    for (int j = 0; j < w->count; j++)
+        if (mp_bot_is_enemy(w, b, j)) { const float d = shz_vec3_distance_sqr(mp_bot_v(w->body[j].pos), mp_bot_v(it->pos)); if (d <= best) { best = d; pick = j; } }
+    if (pick == MP_NONE) return;
+    b->steal = (int8_t)pick; b->steal_until = w->tick + MP_BOT_STEAL_TICKS;
+    if (b->target != pick) { b->target = (int8_t)pick; b->target_eyes = 0; b->react_tick = INT32_MAX; b->notice_tick = w->tick + mp_bot_react(b); b->eyes_tick = w->tick - MP_BOT_MEMORY_TICKS - 1; }
+    memcpy(b->known, w->body[pick].pos, sizeof(b->known));
+    b->known_tick = w->tick;
+}
+
 /* What the bot knows this tick: keeps or switches its target. */
 static inline void mp_bot_sense(mp_bot_t *b, const mp_bot_world_t *w, const mp_bot_self_t *s, int *rays) {
     const float *me = w->body[b->self].pos;
     int best = MP_NONE, best_eyes = 0;
     float best_d = 3.4e38f, cur_d = 3.4e38f;
-    int cur_sensed = 0, cur_eyes = 0;
-    for (int pass = 0; pass < 2; pass++)   /* the current target first: it gets the rays */
+    int cur_sensed = 0, cur_eyes = 0, steal_sensed = 0, steal_eyes = 0;
+    for (int pass = 0; pass < 2; pass++)   /* the current target (and a VULTURE's taker) first: it gets the rays */
         for (int j = 0; j < w->count; j++) {
-            if ((pass == 0) != (j == b->target) || !mp_bot_is_enemy(w, b, j)) continue;
+            if ((pass == 0) != (j == b->target || j == b->steal) || !mp_bot_is_enemy(w, b, j)) continue;
             const int eyes = mp_bot_sees(w, b, s, j, rays);
             if (!eyes && !mp_bot_on_radar(w, me, &w->body[j]) && !mp_bot_hears(w, b, s, &w->body[j])) continue;
             const float d = shz_vec3_distance(mp_bot_v(me), mp_bot_v(w->body[j].pos)) + (eyes ? 0.0f : 1.0e6f);   /* seen beats heard */
             if (j == b->target) { cur_sensed = 1; cur_eyes = eyes; cur_d = d; }
+            if (j == b->steal) { steal_sensed = 1; steal_eyes = eyes; }
             if (d < best_d) { best_d = d; best = j; best_eyes = eyes; }
         }
     const int fresh_target = b->target == MP_NONE || !mp_bot_is_enemy(w, b, b->target) || w->tick - b->known_tick > mp_bot_memory(b);
     int pick = MP_NONE, eyes = 0;
     if (cur_sensed && !(best != b->target && best_d < cur_d * MP_BOT_SWITCH)) { pick = b->target; eyes = cur_eyes; }
     else if (best != MP_NONE) { pick = best; eyes = best_eyes; }
+    if (steal_sensed) { pick = b->steal; eyes = steal_eyes; }   /* #169 S6: the taker over a nearer enemy */
     if (pick == MP_NONE) {
         if (fresh_target) b->target = MP_NONE;   /* forgotten (or dead): nothing known */
         return;
@@ -604,6 +635,7 @@ static inline int mp_bot_item_wanted(const mp_bot_t *b, const mp_bot_world_t *w,
 /* Where a bot wanders around: the spawn's node, or for a camper the highest node within roam_radius of the spawn (Scholar: the base roof, the tombstones). */
 static inline void mp_bot_set_anchor(mp_bot_t *b, const mp_bot_world_t *w) {
     b->anchor = MP_NAV_NONE;
+    b->watch_item = -1;
     if (!w->nav || !w->nav->node_count || b->self < 0 || b->self >= w->count) return;
     const float *me = w->body[b->self].pos;
     const mp_bot_persona_t *p = mp_bot_persona(b);
@@ -622,6 +654,7 @@ static inline void mp_bot_set_anchor(mp_bot_t *b, const mp_bot_world_t *w) {
         float pd = r2;
         for (int i = 0; i < w->item_count; i++)
             if (w->item[i].kind == MP_ITEM_POWER) { const float d = shz_vec3_distance_sqr(mp_bot_v(me), mp_bot_v(w->item[i].pos)); if (d <= pd) { pd = d; pw = i; } }
+        if (pw >= 0) { b->watch_item = (int16_t)pw; b->watch_present = w->item[pw].present; }   /* #169 S6: mp_bot_steal watches it go */
         float top = -3.4e38f;
         for (int i = 0; pw >= 0 && i < w->nav->node_count; i++) {
             const float *q = w->nav->nodes[i].pos, d = shz_vec3_distance_sqr(mp_bot_v(q), mp_bot_v(w->item[pw].pos));
@@ -1115,6 +1148,7 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
         memset(b->items_unreach, 0, sizeof(b->items_unreach));   /* a new spawn: another place, other routes */
         b->tb_n = 0; b->hold_until = 0; b->wall_until = 0; b->climb_tick = 0;   /* a death ends a teabag, a cover hold, a wall hold and a climb */
         b->stuck_why = MP_STUCK_NONE; b->stuck_n = 0; b->unstick_until = 0; b->dwell_until = 0;
+        b->steal = MP_NONE;   /* #169 S6: a death ends the hunt for the taker */
         return;
     }
     if (b->state == MP_BOT_DEAD) {
@@ -1124,6 +1158,7 @@ static inline void mp_bot_think(mp_bot_t *b, const mp_bot_world_t *w, const mp_b
     b->gun[0] = s->gun[0]; b->gun[1] = s->gun[1]; b->low = s->low; b->seat = s->seat; b->carry = s->carry;
     if (s->low < 2) b->dry_ticks = 0;
     if (!b->seat) mp_bot_items_touch(b, w);
+    mp_bot_steal(b, w);
     if (b->target == MP_NONE && s->hurt && mp_bot_q(b, MP_Q_RECKLESS) && (!b->blind_until || w->tick >= b->blind_until + MP_BOT_BLIND_REARM_TICKS)) b->blind_until = w->tick + MP_BOT_BLIND_TICKS;   /* a clown hit from nowhere looks the other way a moment */
     if (!(b->target == MP_NONE && w->tick < b->blind_until)) mp_bot_sense(b, w, s, rays);
     const int target = b->target != MP_NONE;
