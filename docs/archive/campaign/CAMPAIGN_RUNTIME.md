@@ -113,9 +113,10 @@ and power flags behind player.
   `device_group_change`'s boolean. That function returns false when the group's
   value already equals the requested zero. The compiler now folds this one
   source node to false after verifying the prior close event in the same track;
-  other side-effecting predicate nodes fail conversion. The port does not model
-  an automatic reopen between those two source calls, so this is a bounded
-  Dreamcast script adaptation rather than a general device-set predicate.
+  other side-effecting predicate nodes fail conversion. #366 (2026-11-14): the
+  fold is exact. The door changes only once (scenario device flags 5), so the
+  first close spends its group (`devices.c:771-779`) and no automatic open
+  (`device_machines.c:278`) can reopen it; the compiler checks that flag.
 - Single-player `volume_test_objects_all(players)` equals player volume test.
   No co-op claim.
 

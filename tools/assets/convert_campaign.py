@@ -636,6 +636,15 @@ class Compiler:
             self._set_globals = found
         return self._set_globals
 
+    def changes_only_once(self, name):   # devices.c:1028-1046 device_add_scenario_information: a runtime group takes the device's changes_only_once bit (2), a scenario group its own bit 0
+        for m in self.inv.get("machines", ()):
+            if m.get("name") == name:
+                g = m.get("position group", -1)
+                if g is None or g < 0: return bool(m.get("device flags", 0) & 4)
+                groups = self.inv.get("device groups", ())
+                return g < len(groups) and bool(groups[g].get("flags", 0) & 1)
+        return False
+
     def constant(self, datum):
         name, args, n = self.parse(datum)
         if n["flags"] & 4:
@@ -1393,9 +1402,10 @@ class Compiler:
             previous_close=any(i[0]==OPS["event"] and i[1]==EVENT["door"] and
                                i[2]==device and i[3]==0 and i[4]==desired
                                for i in self.code[self.track_start:])
-            if (self.owner,datum,device,desired)!=("mission_containment_1",4243986819,31,0.0) or not previous_close:
+            if (self.owner,datum,device,desired)!=("mission_containment_1",4243986819,31,0.0) or not previous_close or not self.changes_only_once(device):
                 raise ValueError(f"{self.owner}: unsupported REQUIRED device position predicate at {datum}")
-            self.note(datum, "Earlier explicit close makes repeated device_set_position return false; automatic reopen still approximated")
+            # #366: exact, no note. containment_1_door_3 changes only once (scenario device flags 5, bit 2 = 4: changes_only_once): the earlier close spends its group
+            # (devices.c:771-779 device_group_change sets changed_once), so OpenCE's automatic open (device_machines.c:278) and this repeat are refused: FALSE
             self.token("const", value=0)
         elif name in ("objects_can_see_object", "objects_can_see_flag"):
             # hs_library_external.c:312-365: the player's head and looking vector against the point (units.c:2936 unit_can_see_point)
