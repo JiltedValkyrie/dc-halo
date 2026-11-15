@@ -3,7 +3,8 @@
  *      plan used to be the exact float bytes of last_target, so a player in motion made a new key every few ticks and each one cleared the strikes, the stuck window and
  *      the detour in progress);
  *   2. a unit that has given up on a body tries again once the body has moved;
- *   3. the plans (ai_nav_path, the A* over the portals) are made when the body changes cluster, not whenever it moves: counted for several Flood forms.
+ *   3. the plans (ai_nav_path, the A* over the portals) are made when the body changes cluster, not whenever it moves: counted for several Flood forms;
+ *   4. CROWD PROBES (ai_set_near_body_rule, the campaign's): a crowd pressed against the player's body is not stuck, so it runs no detour search (counted body probes).
  *
  *   gcc -std=gnu17 -O2 -Wall -Wextra -Werror -Isrc -Ithird_party/sh4zam/include -Dmemalign\(a,n\)=malloc\(n\) tests/ai_steer_follow_test.c src/ai.c src/ai_nav.c
  *       src/campaign.c src/gameplay.c src/weapon.c src/collision.c -lm
@@ -24,7 +25,12 @@ extern unsigned ai_nav_path_calls;   /* src/ai_nav.c: searches made so far */
 #define BODY_R 0.2f
 /* ---- the synthetic world: one wall, x 5.0 .. 5.2, y -1.0 .. 1.0 (a body's centre keeps BODY_R off it); the floor is flat at z 0 ---- */
 static int wall_on;
-static int in_wall(float x, float y) { return wall_on && x > 5.0f - BODY_R && x < 5.2f + BODY_R && y > -1.0f - BODY_R && y < 1.0f + BODY_R; }
+static int ring_on;   /* 4: the player's body, solid within 0.6 wu of (4, 0) */
+static unsigned body_probes;
+static int in_wall(float x, float y) {
+    if (ring_on && (x - 4.0f) * (x - 4.0f) + y * y < 0.6f * 0.6f) return 1;
+    return wall_on && x > 5.0f - BODY_R && x < 5.2f + BODY_R && y > -1.0f - BODY_R && y < 1.0f + BODY_R;
+}
 static float w_trace(void *user, const float a[3], const float b[3], float radius) { (void)user; (void)a; (void)b; (void)radius; return 1.0f; }
 static int w_move(void *user, float pos[3], const float delta[3]) {
     (void)user;
@@ -43,6 +49,7 @@ static const gameplay_world_t combat = { .trace = w_trace, .move = w_move };
 static float ai_trace_cb(void *user, const float a[3], const float b[3]) { return w_trace(user, a, b, 0.0f); }
 static float ai_body_cb(void *user, const float a[3], const float b[3]) {   /* the fraction of a straight walk the body gets through (level.c's answer, here by 0.1 wu steps) */
     (void)user;
+    body_probes++;
     float dx = b[0] - a[0], dy = b[1] - a[1], length = sqrtf(dx * dx + dy * dy);
     if (length < 1.0e-4f) return 1.0f;
     int steps = (int)(length / 0.1f) + 1;
@@ -159,6 +166,38 @@ static void behind_then_away(unsigned t, float out[3]) { out[0] = 8.0f; out[1] =
 /* the player running back and forth across the x = 5 split of the two clusters and up and down: ~2.5 wu a second */
 static void running(unsigned t, float out[3]) { out[0] = 5.5f + 2.5f * sinf((float)t * 0.03f); out[1] = 3.0f * sinf((float)t * 0.021f); out[2] = 0.0f; }
 
+/* 4: `forms` units follow the player's solid body at (4, 0) with the follow steering (ai_chase_steer: steer_to, follow) and walk 0.1 wu a tick at their goal; the
+ *    body probes are counted. Returns the farthest a unit ends from the body's centre. */
+static float press_run(unsigned forms, unsigned ticks, unsigned *probes) {
+    static gameplay_actor_t u[MAX_FORMS];
+    const float dest[3] = { 4.0f, 0.0f, 0.0f };
+    ai_world_t w = { NULL, NULL, ai_trace_cb, &combat, ai_body_cb, NULL };
+    memset(u, 0, sizeof(u));
+    for (unsigned i = 0; i < forms; i++) {
+        u[i].id = (uint16_t)(i + 1); u[i].pos[0] = 2.5f - 0.3f * (float)(i % 3); u[i].pos[1] = -1.5f + 0.5f * (float)i;
+        ai_chase_forget((int)i);
+    }
+    body_probes = 0;
+    for (unsigned t = 0; t < ticks; t++)
+        for (unsigned i = 0; i < forms; i++) {
+            gameplay_actor_t *a = &u[i];
+            ai_chase_steer(&w, a, (int)i, dest);
+            const float *g = a->goal_valid ? a->goal : dest;
+            float dx = g[0] - a->pos[0], dy = g[1] - a->pos[1], l = sqrtf(dx * dx + dy * dy);
+            if (l < 1.0e-4f) continue;
+            const float step[3] = { dx / l * 0.1f, dy / l * 0.1f, 0.0f };
+            if (w_move(NULL, a->pos, step)) { if (a->blocked < 255) a->blocked++; } else a->blocked = 0;
+        }
+    *probes = body_probes;
+    float worst = 0.0f;
+    for (unsigned i = 0; i < forms; i++) {
+        float dd = sqrtf((u[i].pos[0] - 4.0f) * (u[i].pos[0] - 4.0f) + u[i].pos[1] * u[i].pos[1]);
+        if (dd > worst) worst = dd;
+    }
+    for (unsigned i = 0; i < forms; i++) ai_chase_forget((int)i);
+    return worst;
+}
+
 int main(void) {
     int verbose = getenv("AI_STEER_VERBOSE") != NULL;
     /* 1. the wall: the player directly behind it, still and moving. The form walks into the wall, is stuck, and probes round it; the detour has to survive the player's
@@ -202,6 +241,24 @@ int main(void) {
     CHECK(d_free == 0, "no budget: nothing deferred (%u)", (unsigned)d_free);
     CHECK(d_budget > 0, "the crowd went over 4 a tick: some skips deferred (%u)", (unsigned)d_budget);
     CHECK(fabsf(budget_run.worst_final - free_run.worst_final) < 0.5f, "every form ends where it ends without a budget (worst %.2f vs %.2f wu)", budget_run.worst_final, free_run.worst_final);
+
+    /* 4. CROWD PROBES: 8 forms charge a player whose body is solid (0.6 wu). Without the rule each form pressed against it is "stuck" and searches a detour (body
+     *    probes); with it (the campaign's, ai_set_near_body_rule) a form within 1 wu of the body it follows is at its target: no strike, no detour. */
+    unsigned probes_off = 0, probes_on = 0;
+    ring_on = 1;
+    ai_set_near_body_rule(0);
+    const float press_off = press_run(MAX_FORMS, 600, &probes_off);
+    ai_set_near_body_rule(1);
+    const float press_on = press_run(MAX_FORMS, 600, &probes_on);
+    ring_on = 0;
+    result_t wall_on_rule = run(1, 0, 1, behind_wall_still, 600);
+    ai_set_near_body_rule(0);
+    if (verbose) printf("crowd pressed on the player, 600 ticks: body probes %u (rule off) -> %u (rule on), worst end %.2f / %.2f wu from the body's centre; wall with the rule: detour %u ticks\n",
+                        probes_off, probes_on, press_off, press_on, wall_on_rule.longest_detour);
+    CHECK(probes_off >= 20, "rule off: the pressed crowd searches detours (%u body probes)", probes_off);
+    CHECK(probes_on * 10 < probes_off, "rule on: a tenth of the body probes or fewer (%u vs %u)", probes_on, probes_off);
+    CHECK(press_on < 1.0f, "rule on: the crowd still ends pressed on the body (worst %.2f wu from its centre)", press_on);
+    CHECK(wall_on_rule.longest_detour >= 10, "rule on: a form stuck at a wall 3 wu from the body still walks a detour (%u ticks)", wall_on_rule.longest_detour);
 
     printf("ai_steer_follow_test %s\n", failures ? "FAILED" : "ok");
     return failures != 0;
