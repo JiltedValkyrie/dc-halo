@@ -61,6 +61,7 @@ shine. Fidelity keeps Medium's character models and spends the rest on distance:
 | Object distance | 49 m | 49 m |
 | Far props | On | On |
 | Enemies past the object distance | hidden until they fight you (they fade in over half a second) | same |
+| Enemies that appear in the campaign (a script spawn, a reinforcement) | fade in over half a second instead of popping; the level's own enemies at a load are drawn at once; FIREFIGHT and OUTPOST unchanged | same |
 | Enemies farther than 152 m | idle ones (not fighting, not on the move, not in a vehicle) stop moving and thinking until hurt or until you come closer | same |
 | Wall + glass shine | Off (glass: tint only) | Low (shine on every glass, no wall shine) (locked: not a setting, her spec 2026-11-12, Balanced only) |
 | Reflection distance | 18 m | 22 m |
