@@ -6809,8 +6809,10 @@ static int sword_light_count;
 static void muzzle_lights_forget(void);   /* #154: with the muzzle lights (sword_lights_update) */
 #if SERIAL_VERBOSE && !DCE_MULTIPLAYER
 static void wdiag_reset(void);   /* #371: the weapon colour rows (before draw_part) */
+static void neglit_note(const model_t *m, const objlight_lighting_t *L);   /* #340 NEGLIT: a lit object whose lighting has a channel below 0 (before build_ctx) */
 #else
 #define wdiag_reset() ((void)0)
+#define neglit_note(m, L) ((void)0)
 #endif
 static void vtrails_forget(void);   /* #198: with the brake trails (vtail_streaks) */
 #if SERIAL_VERBOSE
@@ -12500,10 +12502,11 @@ static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t 
         lm1 = shz_vec3_init(shz_vec3_dot(shz_vec3_init(pl->r[0], pl->r[3], pl->r[6]), shz_vec3_init(tx, ty, tz)),
                             shz_vec3_dot(shz_vec3_init(pl->r[1], pl->r[4], pl->r[7]), shz_vec3_init(tx, ty, tz)),
                             shz_vec3_dot(shz_vec3_init(pl->r[2], pl->r[5], pl->r[8]), shz_vec3_init(tx, ty, tz)));
-        for (int i = 0; i < 3; i++) {
-            draw_ctx.amb[i] = L->ambient[i] * k * ax;
-            draw_ctx.c0[i] = L->light0_color[i] * k * l0x[i];
-            draw_ctx.c1[i] = L->light1_color[i] * k * l1x;
+        neglit_note(m, L);   /* #340: PARITYTEST row, nothing in a release image */
+        for (int i = 0; i < 3; i++) {   /* #340: never below 0: pack_rgb has no floor, a negative channel wraps into the bytes above it (the rainbow gun); the dots and the flashlight term only add, so every lit vertex stays >= 0. Unchanged when the lighting is >= 0 */
+            draw_ctx.amb[i] = shz_fmaxf(L->ambient[i] * k * ax, 0.0f);
+            draw_ctx.c0[i] = shz_fmaxf(L->light0_color[i] * k * l0x[i], 0.0f);
+            draw_ctx.c1[i] = shz_fmaxf(L->light1_color[i] * k * l1x, 0.0f);
         }
     }
     const float k127 = 1.0f / 127.0f;
@@ -13885,7 +13888,32 @@ static struct { const model_t *m; const uint8_t *part; } wdiag_seen[WDIAG_MAX];
 static unsigned wdiag_n;
 static const model_t *wdiag_arm_m;
 static const uint8_t *wdiag_arm_part;
-static void wdiag_reset(void) { wdiag_n = 0; wdiag_arm_m = NULL; wdiag_arm_part = NULL; }
+/* #340 NEGLIT (her rainbow gun; Lead GO 2026-11-15; PARITYTEST and SERIAL LOG FULL images only): once a model a load, at most NEGLIT_MAX rows, when a lit object's lighting comes to
+ * build_ctx with a channel below 0 (build_ctx floors it at 0 now: the row names who still makes one); and once a load the first live light whose fill the first person gun refuses
+ * (lamp_fill_object: outside the light's radius the attenuation is negative). */
+#define NEGLIT_MAX 8
+static const model_t *neglit_seen[NEGLIT_MAX];
+static uint8_t neglit_n, neglit_fill_said;
+static void neglit_note(const model_t *m, const objlight_lighting_t *L) {
+    if (!serial_verbose || neglit_n >= NEGLIT_MAX) return;
+    float lo = 0.0f;
+    for (int i = 0; i < 3; i++) lo = shz_fminf(lo, shz_fminf(L->ambient[i], shz_fminf(L->light0_color[i], L->light1_color[i])));
+    if (!(lo < 0.0f)) return;
+    for (unsigned k = 0; k < neglit_n; k++)
+        if (neglit_seen[k] == m) return;
+    neglit_seen[neglit_n++] = m;
+    const char *name = asset_tag_name(m->tag);
+    printf("NEGLIT tag %lu %s amb %.3f %.3f %.3f c0 %.3f %.3f %.3f c1 %.3f %.3f %.3f mode %d\n", (unsigned long)m->tag, name ? name : "-", (double)L->ambient[0], (double)L->ambient[1], (double)L->ambient[2],
+           (double)L->light0_color[0], (double)L->light0_color[1], (double)L->light0_color[2], (double)L->light1_color[0], (double)L->light1_color[1], (double)L->light1_color[2], object_lighting_mode);
+}
+static void neglit_fill(const dynlight_frame_light_t *fl, const float c[3], float weight, const objlight_lighting_t *L) {
+    if (!serial_verbose || neglit_fill_said) return;
+    neglit_fill_said = 1;
+    const shz_vec3_t d = shz_vec3_init(fl->pos[0] - c[0], fl->pos[1] - c[1], fl->pos[2] - c[2]);
+    printf("NEGLIT gun fill refused: light flags %lx radius %.2f distance %.2f colour %.2f %.2f %.2f weight %.3f on amb %.3f %.3f %.3f\n", (unsigned long)fl->flags, (double)fl->radius, (double)shz_sqrtf(shz_vec3_dot(d, d)),
+           (double)fl->colour[0], (double)fl->colour[1], (double)fl->colour[2], (double)weight, (double)L->ambient[0], (double)L->ambient[1], (double)L->ambient[2]);
+}
+static void wdiag_reset(void) { wdiag_n = 0; wdiag_arm_m = NULL; wdiag_arm_part = NULL; neglit_n = 0; neglit_fill_said = 0; }
 static void wdiag_note(const model_t *m, const uint8_t *part, int shader, int lod, int translucent) {
     if (!serial_verbose || wdiag_n >= WDIAG_MAX || shader < 0 || shader >= (int)m->shaders) return;
     const char *name = asset_tag_name(m->tag);
@@ -13912,6 +13940,7 @@ static void wdiag_colour(const model_t *m, const uint8_t *part, int mode, uint32
 #else
 #define wdiag_note(m, part, shader, lod, translucent) ((void)0)
 #define wdiag_colour(m, part, mode, vertex_count) ((void)0)
+#define neglit_fill(fl, c, weight, L) ((void)0)
 #endif
 /* F-PART-STRIPS-LOCALS (her standing perf order 2026-11-15): draw_part's triangle loop for the common case (no receiver state switch, no bump pass, no detail layer, no code rain, not WORLD SERIES), the
  * way the BSP's chunk_strips (PERF_NOTES 2026-10-21 "BSP emission") got its 80 -> 45 instructions per sent vertex: the strip state (the held back vertex, its open flag, the list budget, the counters)
@@ -15435,6 +15464,7 @@ static void lamp_fill_object(const float c[3], float r, objlight_lighting_t *L) 
     for (int s = 0; s < n; s++) {
         const dynlight_frame_light_t *fl = &dyn_frame.l[idx[s]];
         if (fl->brightness <= 0.0f) continue;
+        if (intensity[s] <= 0.0f) { neglit_fill(fl, c, lamp_fill_k * shz_divf(intensity[s], fl->brightness), L); continue; }   /* #340: the reach test adds the gun's radius, so just outside the light the attenuation is negative: no fill (as dyn_object_prepare's saturate), never a subtraction */
         const float w = lamp_fill_k * shz_divf(intensity[s], fl->brightness);   /* intensity = brightness x attenuation (find_point_light_for_object) */
         for (int k = 0; k < 3; k++) L->ambient[k] = shz_fmaf(fl->colour[k], w, L->ambient[k]);
     }

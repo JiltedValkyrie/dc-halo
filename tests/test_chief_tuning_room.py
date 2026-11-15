@@ -44,9 +44,9 @@ class Reads(unittest.TestCase):
         self.assertIn("const int tuned = m->chief && tuners_live();", ctx)
         for k in ("GH_CH_GAIN", "GH_CH_AMB", "GH_CH_L1", "GH_CH_L0R", "GH_CH_L0G", "GH_CH_L0B"):
             self.assertIn("chief_knob(%s)" % k, ctx)
-        self.assertIn("draw_ctx.amb[i] = L->ambient[i] * k * ax;", ctx)
-        self.assertIn("draw_ctx.c0[i] = L->light0_color[i] * k * l0x[i];", ctx)
-        self.assertIn("draw_ctx.c1[i] = L->light1_color[i] * k * l1x;", ctx)
+        self.assertIn("draw_ctx.amb[i] = shz_fmaxf(L->ambient[i] * k * ax, 0.0f);", ctx)   # 340: floored at 0, the knobs unchanged
+        self.assertIn("draw_ctx.c0[i] = shz_fmaxf(L->light0_color[i] * k * l0x[i], 0.0f);", ctx)
+        self.assertIn("draw_ctx.c1[i] = shz_fmaxf(L->light1_color[i] * k * l1x, 0.0f);", ctx)
 
     def test_the_point_lights_take_the_chiefs_gain_too(self):
         prep = body(LEVEL, "static void dyn_object_prepare(")
