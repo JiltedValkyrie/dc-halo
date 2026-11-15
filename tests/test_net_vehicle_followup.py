@@ -35,10 +35,12 @@ int main(void) { uint8_t o; float h = mp_nv_heat_unpack(mp_nv_heat_pack(0.5f, 1)
             subprocess.run(["cc", "-std=gnu11", "-I", str(Path(__file__).resolve().parents[1] / "third_party/sh4zam/include"), str(c), "-o", str(Path(t) / "t")], check=True)
             subprocess.run([str(Path(t) / "t")], check=True)
 
-    def test_bots_never_board_a_match_seat(self):
-        # An AI gunner does not exist in a match: only humans are written as riders, and nothing in the match code seats a bot.
+    def test_seated_bots_are_riders_on_the_wire(self):
+        # #209: bots board by the player's rules (test_mp_net_vehicles.Glue.test_bots_ride); a seated bot is written as a rider (wire slot + 1) as a guest is: no new field
         b = body("MP_NV_SMALL static void mp_level_vehicle_entry(")
-        self.assertIn("p < (int)mp_level_humans(r)", b)
+        self.assertIn("for (int p = 1; p < (int)r->match.game.count; p++) {", b)
+        self.assertIn("e->rider[seat] = (uint8_t)(p + 1);", b)
+        self.assertNotIn("p < (int)mp_level_humans(r)", b)
 
 
 if __name__ == "__main__":

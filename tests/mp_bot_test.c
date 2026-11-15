@@ -1204,6 +1204,55 @@ int main(void) {
         CHECK(!mp_bot_item_wanted(&f1, &fw, 0), "vehicle up: nobody");
     }
 
+    {   /* #209: a ride row (MP_ITEM_RIDE) takes the flip row's claim; a carrier wants no vehicle; nothing is a goal from a seat */
+        mp_item_t ride = { { 4.0f, 0.0f, 0.0f }, MP_ITEM_RIDE, 1, 100, MP_PREF_NONE, 0 };
+        mp_item_t gun = { { 4.0f, 0.0f, 0.0f }, MP_ITEM_WEAPON, 1, 80, WPN_PLASMA_RIFLE, 0 };
+        mp_bot_world_t fw;
+        memset(&fw, 0, sizeof(fw));
+        fw.item = &ride; fw.item_count = 1;
+        mp_bot_t f1, f2;
+        mp_bot_init(&f1, 1, MP_SKILL_NORMAL, 1); mp_bot_init(&f2, 2, MP_SKILL_NORMAL, 1);
+        CHECK(mp_bot_item_wanted(&f1, &fw, 0) && mp_bot_item_wanted(&f2, &fw, 0), "unclaimed ride row: every bot on foot");
+        ride.respawn_tick = 2;
+        CHECK(mp_bot_item_wanted(&f1, &fw, 0) && !mp_bot_item_wanted(&f2, &fw, 0), "claimed by player 1: only bot 1");
+        ride.respawn_tick = 0; f1.carry = 1;
+        CHECK(!mp_bot_item_wanted(&f1, &fw, 0) && mp_bot_item_wanted(&f2, &fw, 0), "a carrier stays on foot");
+        f1.carry = 0; f1.seat = MP_SEAT_RIDE;
+        CHECK(!mp_bot_item_wanted(&f1, &fw, 0), "seated: no vehicle goal");
+        fw.item = &gun; f1.seat = MP_SEAT_DRIVE;
+        CHECK(!mp_bot_item_wanted(&f1, &fw, 0) && mp_bot_item_wanted(&f2, &fw, 0), "at the wheel: no pickup goal either");
+    }
+
+    {   /* #209: in a gun or passenger seat the bot aims and fires, never moves or throws; on foot the same bot goes for the target */
+        int moved = 0, fired = 0, threw = 0;
+        reset(2);
+        body[1].pos[0] = 400.0f;
+        self.range = 1000.0f; self.grenades = 2; self.seat = MP_SEAT_RIDE;
+        mp_bot_init(&b, 0, MP_SKILL_LEGENDARY, 1);
+        for (world.tick = 10; world.tick < 120; world.tick++) { think(&b, 8, &o); moved |= o.move; fired |= o.fire; threw |= o.grenade; turn(&o); }
+        CHECK(!moved && fired && !threw, "a seat: aims and fires, no move, no throw");
+        reset(2);
+        body[1].pos[0] = 400.0f;
+        mp_bot_init(&b, 0, MP_SKILL_LEGENDARY, 1);
+        world.tick = 10; think(&b, 8, &o);
+        CHECK(o.move, "on foot: it goes for it");
+    }
+
+    {   /* #209: at the wheel a route node counts as reached MP_BOT_DRIVE_NODE_WU off (a Warthog at speed passes it), on foot MP_BOT_NODE_WU */
+        reset(1);
+        grid(); world.nav = &nav;
+        mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
+        const float goal[3] = { 22.0f, 0.0f, 0.0f };
+        memcpy(b.goal_pos, goal, sizeof(goal)); b.goal_node = (int16_t)mp_nav_nearest(&nav, goal);
+        b.route[0] = 1; b.route[1] = 2; b.route_n = 2; b.route_i = 0;   /* nodes at x = 2 and 4 */
+        body[0].pos[0] = 0.0f;   /* 2 wu from node 1 */
+        mp_bot_go(&b, &world, goal, &o);
+        CHECK(b.route_i == 0 && o.move_to[0] == 2.0f, "on foot: 2 wu off is not there");
+        b.seat = MP_SEAT_DRIVE;
+        mp_bot_go(&b, &world, goal, &o);
+        CHECK(b.route_i == 1 && o.move_to[0] == 4.0f, "at the wheel: 2 wu off is there, on to the next");
+    }
+
     {   /* #227 (her Boarding Action log: bots chased her across a void, route 0/0 plan_failed 1, for minutes): a hunt with no route is dropped for 5 s (it roams), then tried again */
         reset(2);
         grid(); nav.link_count = 0; for (int i = 0; i < GW * GW; i++) nodes[i].count = 0;   /* no links: no route anywhere */
