@@ -8198,9 +8198,10 @@ static int load_model(model_t *m, const model_row_t *row) {
     load_model_texanim(m, d, size, h[7]);
     m->has_env = m->has_sheen = m->has_glass = 0;
     m->screen_glass = m->screen_open = m->add_glow = m->lock_light = 0;
-    for (unsigned i = 0; i < m->shaders && i < 32; i++)
+    for (unsigned i = 0; i < m->shaders && i < 32; i++) {
         if (m->kind[i] == 2 && shader_add_glow(m, i)) m->add_glow |= 1u << i;   /* #141 */
         if (m->kind[i] == 0 && m->tex[i] < 0 && shader_lock_light_name(m, i)) m->lock_light |= 1u << i;   /* #380 */
+    }
     for (unsigned i = 0; m->env && i < m->shaders; i++)
         if (m->env[i].glass) {   /* glass: its own passes (draw_glass_part); the matcap colour reads the map's RAM copy, loaded now */
             m->has_glass = 1;
