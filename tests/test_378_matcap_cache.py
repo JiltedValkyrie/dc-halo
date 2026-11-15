@@ -36,7 +36,8 @@ class Pins(unittest.TestCase):
 
     def test_the_opaque_pass_arms_it_only_for_the_ridden_matcap_parts(self):
         reg = body(self.level, "static void draw_regions(const model_t *m, int lod, int translucent, int variant) {")
-        want = "mc_store_part = !translucent && draw_veh_matcap && !lod && !detail_mode && m->env && kind == 0 && m->env[shader].tex >= 0 && !(shader < 32 && (m->matcap_skip >> shader & 1u)) ? part : NULL;"
+        want = ("mc_store_part = !translucent && (draw_veh_matcap || draw_matcap) && !lod && !detail_mode && m->env && kind == 0 && m->env[shader].tex >= 0 && !(shader < 32 && (m->matcap_skip >> shader & 1u)) &&\n"
+                "                            (draw_veh_matcap || (draw_matcap && m->env[shader].min_level == ENV_LEVEL_SHEEN)) ? part : NULL;")
         self.assertIn(want, reg)
         self.assertLess(reg.index(want), reg.index("TRP_TIMED(kind == 2 ? TRP_ADD"))
         self.assertIn("            mc_store_part = NULL;", reg)
@@ -50,8 +51,11 @@ class Pins(unittest.TestCase):
         self.assertIn("static void unload_models(void) {\n    mc_cache_free();   /* #378 */", self.level)
 
     def test_size(self):
-        self.assertIn("#define MC_CACHE_VERTS 512", self.level)
-        self.assertIn("#define MC_CACHE_PARTS 24", self.level)
+        self.assertIn("#define MC_CACHE_VERTS 1536", self.level)
+        self.assertIn("#define MC_CACHE_RAM_MIN (1536u * 1024u)", self.level)
+        self.assertIn("static inline int mc_cache_ram_ok(size_t free_ram) { return free_ram >= MC_CACHE_RAM_MIN + MC_CACHE_BYTES; }", self.level)
+        self.assertIn("!mc_cache_ram_ok(sys_free_ram())", self.level)
+        self.assertIn("#define MC_CACHE_PARTS 64", self.level)
 
 
 class Harness(unittest.TestCase):
@@ -60,7 +64,7 @@ class Harness(unittest.TestCase):
         if not gcc:
             self.skipTest("no host gcc")
         level = read("src/level.c")
-        a = level.index("#define MC_CACHE_VERTS 512")
+        a = level.index("#define MC_CACHE_VERTS 1536")
         b = level.index("static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t *part, int use_nrm")
         helpers = level[a:b]
         src = r'''
@@ -71,6 +75,8 @@ class Harness(unittest.TestCase):
 #define XF_STRIDE 8
 static float xf[1024 * XF_STRIDE], xf_scr[1024 * 4];
 static uint8_t xf_out[1024];
+static size_t fake_free_ram = 64u * 1024u * 1024u;
+static size_t sys_free_ram(void) { return fake_free_ram; }
 ''' + helpers + r'''
 int main(void) {
     (void)mc_store_part; (void)mc_use_part;
@@ -87,16 +93,28 @@ int main(void) {
     }
     if (mc_cache_restore(partA, 299)) { puts("size mismatch accepted"); return 3; }
     if (mc_cache_restore(partB, 300)) { puts("unknown part accepted"); return 4; }
-    mc_cache_store(partB, 200);                    /* 300 + 200 = 500 fits */
+    mc_cache_store(partB, 200);                    /* 300 + 200 fits */
     if (!mc_cache_restore(partB, 200)) { puts("B miss"); return 5; }
-    mc_cache_store(partC, 20);                     /* 520 > 512: refused */
-    if (mc_cache_restore(partC, 20)) { puts("overfull accepted"); return 6; }
+    mc_cache_store(partC, 1100);                   /* 500 + 1100 > 1536: refused whole */
+    if (mc_cache_restore(partC, 1100)) { puts("overfull accepted"); return 6; }
     mc_cache_reset();
     if (mc_cache_restore(partA, 300)) { puts("stale after reset"); return 7; }
-    for (unsigned i = 0; i < 30; i++) { static uint8_t p[30][4]; mc_cache_store(p[i], 1); }   /* parts cap 24 */
-    if (mc_cache.parts != 24) { printf("parts %u\n", mc_cache.parts); return 8; }
+    for (unsigned i = 0; i < 70; i++) { static uint8_t p[70][4]; mc_cache_store(p[i], 1); }   /* parts cap 64 */
+    if (mc_cache.parts != 64) { printf("parts %u\\n", mc_cache.parts); return 8; }
     mc_cache_free();
     if (mc_cache.v || mc_cache.oc) { puts("not freed"); return 9; }
+    if (!mc_cache_ram_ok(MC_CACHE_RAM_MIN + MC_CACHE_BYTES)) { puts("guard refuses the exact fit"); return 10; }
+    if (mc_cache_ram_ok(MC_CACHE_RAM_MIN + MC_CACHE_BYTES - 1)) { puts("guard accepts one byte short"); return 11; }
+    fake_free_ram = MC_CACHE_RAM_MIN;                       /* a50_control-class map: tight */
+    static uint8_t tight[4];
+    mc_cache_reset();
+    mc_cache_store(tight, 100);
+    if (mc_cache.v || mc_cache.oc || mc_cache.parts) { puts("allocated under the guard"); return 12; }
+    if (mc_cache_restore(tight, 100)) { puts("fallback: a refused store was restored"); return 13; }   /* draw_part then takes part_vertices */
+    fake_free_ram = 64u * 1024u * 1024u;
+    mc_cache_store(tight, 100);
+    if (!mc_cache.v || !mc_cache_restore(tight, 100)) { puts("no store with RAM"); return 14; }
+    mc_cache_free();
     puts("ok");
     return 0;
 }

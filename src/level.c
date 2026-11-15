@@ -13725,15 +13725,18 @@ static void wdiag_colour(const model_t *m, const uint8_t *part, int mode, uint32
  * after part_vertices, before body_part_vertices), and the matcap pass restores them (mc_cache_restore) in place of the transform + outcode + projection; matcap_vertices (normal, chrome uv, colour)
  * and the triangle loop run as before, so the picture is the same bytes. At most MC_CACHE_VERTS vertices in MC_CACHE_PARTS parts (the Warthog hull 489); a part that does not fit, or an
  * opaque pass that did not draw it, takes the old path. 6 floats + 1 byte a vertex, 3.6 KB per 128 vertices, malloc'd on the first ridden matcap and freed with the models. */
-#define MC_CACHE_VERTS 512
-#define MC_CACHE_PARTS 24
+#define MC_CACHE_VERTS 1536   /* the ridden vehicle's hull (489) and the nearest enemies' sheen parts: 36.9 KB + 1.5 KB of outcodes, malloc'd on the first store in play */
+#define MC_CACHE_PARTS 64
+#define MC_CACHE_BYTES (MC_CACHE_VERTS * 6u * sizeof(float) + MC_CACHE_VERTS)
+#define MC_CACHE_RAM_MIN (1536u * 1024u)   /* the free RAM left AFTER the allocation (a50_control-class maps end their load tight): the cache is a transient in play, never taken from the load */
+static inline int mc_cache_ram_ok(size_t free_ram) { return free_ram >= MC_CACHE_RAM_MIN + MC_CACHE_BYTES; }
 static struct { struct { const uint8_t *part; uint16_t first, n; } e[MC_CACHE_PARTS]; unsigned parts, used; float *v; uint8_t *oc; } mc_cache;
 static const uint8_t *mc_store_part, *mc_use_part;   /* set by draw_regions / draw_matcap_part around the one draw_part that stores / restores */
 static void mc_cache_reset(void) { mc_cache.parts = mc_cache.used = 0; }
 static void mc_cache_free(void) { free(mc_cache.v); free(mc_cache.oc); memset(&mc_cache, 0, sizeof(mc_cache)); }
 static void mc_cache_store(const uint8_t *part, uint32_t n) {
     if (!n || n > 0xFFFFu || mc_cache.parts >= MC_CACHE_PARTS || mc_cache.used + n > MC_CACHE_VERTS) return;
-    if (!mc_cache.v && !(mc_cache.v = malloc(MC_CACHE_VERTS * 6u * sizeof(float)))) return;
+    if (!mc_cache.v && (!mc_cache_ram_ok(sys_free_ram()) || !(mc_cache.v = malloc(MC_CACHE_VERTS * 6u * sizeof(float))))) return;
     if (!mc_cache.oc && !(mc_cache.oc = malloc(MC_CACHE_VERTS))) return;
     float *d = mc_cache.v + (size_t)mc_cache.used * 6u;
     for (uint32_t i = 0; i < n; i++, d += 6) {
@@ -16123,7 +16126,8 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             part_z_scale = translucent && draw_fade <= 0.0f && !glass && !sh4 && !m->character && !m->cortana && (m->detail || m->has_env || screen) &&
                            (kind == 1 || kind == 2 || kind == KIND_MULTIPLY) ? MODEL_DECAL_Z_BIAS : 1.0f;
             chief_part_set(m, (unsigned)shader, translucent);   /* CHARM */
-            mc_store_part = !translucent && draw_veh_matcap && !lod && !detail_mode && m->env && kind == 0 && m->env[shader].tex >= 0 && !(shader < 32 && (m->matcap_skip >> shader & 1u)) ? part : NULL;   /* #378: the part the matcap pass will redraw */
+            mc_store_part = !translucent && (draw_veh_matcap || draw_matcap) && !lod && !detail_mode && m->env && kind == 0 && m->env[shader].tex >= 0 && !(shader < 32 && (m->matcap_skip >> shader & 1u)) &&
+                            (draw_veh_matcap || (draw_matcap && m->env[shader].min_level == ENV_LEVEL_SHEEN)) ? part : NULL;   /* #378: the part the matcap pass will redraw */
             TRP_TIMED(kind == 2 ? TRP_ADD : kind == 1 ? TRP_ALPHA : TRP_OTHER, draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL));
             mc_store_part = NULL;
             chief_part_on = 0;
