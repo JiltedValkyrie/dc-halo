@@ -21,7 +21,7 @@ A missing line (no entry for the permutation) draws nothing; an older line that 
 
 ## Look
 
-Bottom centre, the last baseline at y 450, the block grows up, at most 2 lines (greedy word wrap, LF breaks, a longer text keeps its first two), width cap 400 px (x >= 120). ASCII from the HUD large font atlas at its own size (17 px ascent), bytes >= 0x80 from the row; text 0xFFF2EFE6, a 1 px shadow quad 0xA0000000 under each glyph; speaker in caps (the language's code page) in 0xFF8FB8D8, two spaces, then the line. Line pitch: the large font's 21 px.
+Bottom centre, the last baseline at y 450, the block grows up, at most 2 lines (greedy word wrap, LF breaks, a longer text shows as timed pages of 2 lines: a page stops at a sentence end in its second line, else at one in its first line past 60 % of the width (a one-line page), else after a comma / semicolon / colon in the second half of its second line, else it fills; a last page under half a line takes the page before's second line, a second line of one word takes a word from the first, a number stays with the word after it, each page takes its share of the clip by bytes, the speaker's name on the first page only; Gouache 2026-11-15), width cap 400 px (x >= 120). ASCII from the HUD large font atlas at its own size (17 px ascent), bytes >= 0x80 from the row; text 0xFFF2EFE6, a 1 px shadow quad 0xA0000000 under each glyph; speaker in caps (the language's code page) in 0xFF8FB8D8, two spaces, then the line. Line pitch: the large font's 21 px.
 
 ## Font rows (`tools/assets/convert_fonts.py`, disc root)
 
