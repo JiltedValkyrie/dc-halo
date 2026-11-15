@@ -24,7 +24,7 @@ AIM = {
     "ambient_frame": 1, "att_part": 1, "campaign_step": 1, "control_near_rows": 6, "control_offer_update": 1, "device_sound": 1, "drop_weapon": 2, "ff_tp_aim": 2, "firefight_player_body": 1,
     "firefight_spawn_spot": 2, "flashlight_aim_update": 1, "level_view": 20, "mp_deathvox_play": 1, "mp_target_step": 1, "player_died": 1, "player_hand_muzzle": 1,
     "player_melee_blow": 1, "script_camera_set_dead": 1, "scripted_effect": 1, "skull_drop": 2, "cam_cut_since": 2, "sun_ray_clear": 1, "vehicle_seated_input": 3, "vehicle_sound_frame": 1,
-    "voice_frame": 1, "world_sound": 1,
+    "voice_clip_play": 1, "voice_frame": 1, "world_sound": 1,   # #191: the impulse's pan and fade (spatial_gains) hear the unshaken listener, as world_sound does
 }
 # statements that read a shaken axis together with cam (or a value taken from cam) and not view_eye: the ACCEPTED depth dots of tier, LOD, sort, fog and cull decisions (tracker F-VIEW-SHAKE)
 DEPTH_ON_CAM = {
