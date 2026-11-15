@@ -1,0 +1,7 @@
+newmtl sentinel_metal
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\sentinel_85.png
+
+newmtl sentinel_shield
+Kd 0.8 0.8 0.8
+
