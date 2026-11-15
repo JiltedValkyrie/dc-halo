@@ -1,0 +1,8 @@
+newmtl pilot_body
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\pilot_body_1917.png
+
+newmtl teeth_pilot
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\teeth_pilot_1915.png
+
