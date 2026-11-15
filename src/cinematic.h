@@ -201,6 +201,12 @@ int cinematic_pop_event(cinematic_event_t *event);
  * surface normal): it stops, is never drawn again, and `effect` (an effe tag, 0 none) is queued as a CINEMATIC_EFFECT facing (yaw, pitch). CREATE of the same object starts anew. */
 void cinematic_projectile_stop(uint32_t object, const float pos[3], uint32_t effect, float yaw, float pitch);
 void cinematic_stop(void); /* clear actors/events for skipped + watched paths */
+/* #364: hs cinematic_screen_effect_* of a gameplay script (CAMP_SCREEN_FX): op 0 start (aux 1 = clear), 1 stop, 2 set_filter (v[0..3] light lo hi, desaturation lo hi,
+ * v[5] seconds), 3 tint (v[0..2]); game_tick = gameplay.tick. The frame call gives the filter to draw (1) in play; a scene's end hands its state over (cinematic_stop),
+ * a new map clears it (cinematic_unload), level.c clears it on a revert (restore_checkpoint). */
+void cinematic_play_screen_fx(uint32_t op, uint32_t aux, const float v[6], uint32_t game_tick);
+int cinematic_play_screen_fx_frame(uint32_t game_tick, float *light, float *desat, float tint[3]);
+void cinematic_play_screen_fx_reset(void);
 size_t cinematic_sfx_tags(unsigned bsp, uint32_t *out, size_t capacity);
 size_t cinematic_scene_sfx_tags(unsigned scene, uint32_t *out, size_t capacity);
 size_t cinematic_scene_orphan_music(unsigned scene, uint32_t *out, size_t capacity);   /* #148: music loops the scene stops but never starts (level.c THEATRE) */

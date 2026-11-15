@@ -331,6 +331,43 @@ int main(int argc, char **argv) {
         cinematic_unload();
         return 0;
     }
+    if (argc == 3 && !strcmp(argv[2], "playfx")) {
+        /* #364: the gameplay screen filter (cinematic_play_screen_fx, CAMP_SCREEN_FX). OpenCE keeps one state (rasterizer_cinematics.c:122): the scene's end hands its control,
+         * tint and the filter it reached to play, held; play's set_filter ramps on the game tick; stop ends it; a new map clears it */
+        float light = 0, desat = 0, tint[3];
+        assert(!cinematic_play_screen_fx_frame(0, &light, &desat, tint));       /* nothing before any call */
+        assert(cinematic_start(0) == 0);
+        assert(cinematic_update(30.01f / 30.0f) == 1);                          /* tick 30: half way down */
+        cinematic_stop();                                                       /* the scene ends with control on */
+        assert(cinematic_play_screen_fx_frame(500, &light, &desat, tint));
+        assert(fabsf(light - 0.5f) < 0.01f && fabsf(desat - 0.5f) < 0.01f);    /* held where the ramp was */
+        assert(tint[0] == 0 && tint[1] == 1.0f && tint[2] == 0);                /* the black tint still reads green */
+        const float filter[6] = { 1, 0, 1, 0, 1, 1.0f }, purple[6] = { 0.8f, 0, 1, 0, 0, 0 }, none[6] = { 0 };
+        cinematic_play_screen_fx(3, 0, purple, 1000);                           /* a50 mission_gravity_room: tint, then set_filter 1 -> 0 over 1 s */
+        cinematic_play_screen_fx(2, 0, filter, 1000);
+        assert(cinematic_play_screen_fx_frame(1000, &light, &desat, tint) && light == 1.0f && desat == 1.0f && tint[0] == 0.8f && tint[2] == 1.0f);
+        assert(cinematic_play_screen_fx_frame(1015, &light, &desat, tint) && fabsf(light - 0.5f) < 1e-4f);
+        assert(!cinematic_play_screen_fx_frame(1030, &light, &desat, tint));    /* the ramp ended at 0: no filter */
+        cinematic_play_screen_fx(2, 0, filter, 1040);
+        cinematic_play_screen_fx(1, 0, none, 1041);                             /* stop: off at once, the state kept */
+        assert(!cinematic_play_screen_fx_frame(1041, &light, &desat, tint));
+        cinematic_play_screen_fx(0, 0, none, 1042);                             /* start without clear: the tint stays */
+        assert(cinematic_play_screen_fx_frame(1042, &light, &desat, tint) && tint[0] == 0.8f);
+        cinematic_play_screen_fx(0, 1, none, 1043);                             /* start with clear: the tint goes (green) */
+        assert(cinematic_play_screen_fx_frame(1043, &light, &desat, tint) && tint[0] == 0 && tint[1] == 1.0f);
+        assert(cinematic_start(0) == 0 && cinematic_frame()->screen_light == 1.0f);   /* a scene keeps its own state: play's does not leak in */
+        cinematic_update(90.01f / 30.0f);                                       /* tick 90: the scene's stop */
+        cinematic_stop();
+        assert(!cinematic_play_screen_fx_frame(2000, &light, &desat, tint));    /* its stop reached play */
+        cinematic_play_screen_fx(0, 0, none, 2001);
+        assert(cinematic_play_screen_fx_frame(2001, &light, &desat, tint));     /* the state is still there */
+        cinematic_unload();                                                     /* a new map */
+        assert(!cinematic_play_screen_fx_frame(2002, &light, &desat, tint));
+        cinematic_play_screen_fx(0, 0, none, 2003);
+        assert(!cinematic_play_screen_fx_frame(2003, &light, &desat, tint));    /* cleared: start alone draws nothing */
+        cinematic_play_screen_fx_reset();
+        return 0;
+    }
     if (argc == 3 && !strcmp(argv[2], "videofx")) {
         /* tests/test_cinematic.py video_fx_fixture: OP_SCREEN_FX arg 4 (set_video, rasterizer_cinematics.c:409-461) through validate_event; it wipes the filter, set_filter wipes it,
          * start with clear zeroes it, stop ends it; overbright 0 / 1 / 2 reads as screen_video 1 / 2 / 3 */

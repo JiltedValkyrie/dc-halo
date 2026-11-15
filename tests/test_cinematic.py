@@ -956,6 +956,7 @@ class CinematicTests(unittest.TestCase):
                 subprocess.run([str(exe), str(path), "reject"], check=True)
             path.write_bytes(screen_fx_fixture())
             subprocess.run([str(exe), str(path), "screenfx"], check=True)
+            subprocess.run([str(exe), str(path), "playfx"], check=True)   # #364: the scene hands its filter to play; play's own calls on the game tick
             # SCREEN_FX: arg 0..4 (4 = set_video, its own reject loop below), a start's aux 0..1, set_filter intensities 0..1, additive 1, seconds 0..600, tint 0..1; a stale op past it is refused
             for event, field, value in ((1, 8, 5), (1, 12, 2), (2, 16, 1.5), (2, 32, 0.0), (2, 36, 601.0), (3, 16, -0.5), (5, 20, 2.0)):
                 damaged = bytearray(screen_fx_fixture())

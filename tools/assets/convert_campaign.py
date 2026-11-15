@@ -65,6 +65,7 @@ VEH_ANY = 1023                                                                  
 VEH_UNIT_PLAYER, VEH_UNIT_SELF = NONE, NONE - 1                                                                    # CAMP_VEH_UNIT_PLAYER, CAMP_VEH_UNIT_SELF
 CAMERA_AUX = {"cinematic": 0, "control": 1, "set": 2, "skip": 3, "near_clip": 4, "dead": 5}                                                              # CAMP_CAMERA_*
 FADE_FUNCTIONS = ("linear", "early", "very early", "late", "very late", "cosine")   # FunctionType (tag enum order) = objfunc.h OBJFUNC_TRANSITION_* = OpenCE transition types
+SCREEN_FX = 6                                                                                                      # CAMP_SCREEN_FX (#364)
 SCREEN_FLASH = 5                                                                                                   # CAMP_SCREEN_FLASH
 NAV_OBJECT = 0x80000000   # src/campaign.h CAMP_NAV_OBJECT: a nav event whose reference is a scenario object name, not a cutscene flag
 NAV_ACTOR = 0x40000000    # src/campaign.h CAMP_NAV_ACTOR: ... the first living unit of an ai reference: kind in bits 24-25, the reference's low 24 bits
@@ -84,10 +85,6 @@ STAGING_NOTES = {
     "object_beautify": "The visible Chief body is rendered by the cryotube exit choreography; object_beautify itself has no separate render state",
     "player_camera_control": "Only gates the zoom rotation (player_control.c:759), which input control already disables",
     "game_skip_ticks": "main.c:1650 skips up to 15 ticks at once to hide the stutter of a cinematic start: nothing to hide here",
-    "cinematic_screen_effect_start": "The light and desaturation filter is drawn in a baked cutscene only (src/cinematic.c OP_SCREEN_FX, one additive quad; a10 keeps none); in play it is not drawn",
-    "cinematic_screen_effect_stop": "The light and desaturation filter is drawn in a baked cutscene only (src/cinematic.c OP_SCREEN_FX, one additive quad; a10 keeps none); in play it is not drawn",
-    "cinematic_screen_effect_set_filter": "The light and desaturation filter is drawn in a baked cutscene only (src/cinematic.c OP_SCREEN_FX, one additive quad; a10 keeps none); in play it is not drawn",
-    "cinematic_screen_effect_set_filter_desaturation_tint": "The light and desaturation filter is drawn in a baked cutscene only (src/cinematic.c OP_SCREEN_FX, one additive quad; a10 keeps none); in play it is not drawn",
     "cinematic_screen_effect_set_convolution": "The screen warp and blur (convolution) need a post effect pass the console cannot afford",
 }
 CONV_LINE_TEMP = 112   # F103b: four scratch globals, the ai_conversation_line of a conversation another statement polls (its lines run in their own dormant track)
@@ -788,6 +785,22 @@ class Compiler:
         for motor, (frequency, duration, _) in enumerate((info["low"], info["high"])):
             if frequency > 0 and duration > 0: self.event("player", int(round(duration * 30)) | motor << 16, PLAYER_AUX["rumble"], frequency)
         if info["sound"] != NONE: self.event("dialogue", info["sound"], 1, 1.0)
+
+    def screen_fx(self, datum, name, args):
+        """#364: hs cinematic_screen_effect_start / _stop / _set_filter / _set_filter_desaturation_tint in play (OpenCE rasterizer/rasterizer_cinematics.c :193 start, :463 stop,
+        :246 set_filter, :402 tint; drawn while the script has control, :286-385) as CAMP_SCREEN aux CAMP_SCREEN_FX | op << 8 (src/campaign.h). The four filter intensities and the
+        tint ride as bytes (/ 255): 0..1 values, as every call of the ten maps. The additive flag is not kept: the port's one quad is additive (src/level.c screen_fx_draw)."""
+        try:
+            v = [float(self.constant(a)) for a in args]
+        except ValueError:
+            return self.note(datum, "A screen filter value the script computes: not drawn")
+        byte = lambda x: int(round(x * 255))
+        if name.endswith("_start"): self.event("screen", int(v[0] != 0), SCREEN_FX)
+        elif name.endswith("_stop"): self.event("screen", 0, SCREEN_FX | 1 << 8)
+        elif any(not 0.0 <= x <= 1.0 for x in (v[:3] if name.endswith("_tint") else v[:4])):
+            self.note(datum, "A screen filter value outside 0..1: not drawn")
+        elif name.endswith("_tint"): self.event("screen", byte(v[0]) << 16 | byte(v[1]) << 8 | byte(v[2]), SCREEN_FX | 3 << 8)
+        else: self.event("screen", byte(v[0]) | byte(v[1]) << 8 | byte(v[2]) << 16 | byte(v[3]) << 24, SCREEN_FX | 2 << 8, max(0.0, v[5]))
 
     def note(self, datum, reason):
         self.audit.append({"script": self.owner, "node": datum, "operation": self.parse(datum)[0], "adaptation": reason})
@@ -2132,9 +2145,10 @@ class Compiler:
         elif name == "ai_grenades":   # ai_script.c ai_scripting_grenades -> ai.c:1905 ai_globals->grenades_enabled (CAMP_PLAYER_GRENADES)
             self.event("player", int(self.constant(args[0]) != 0), PLAYER_AUX["grenades"])
         elif name in ("unit_enter_vehicle", "object_beautify", "player_camera_control",
-                      "game_skip_ticks", "cinematic_screen_effect_start", "cinematic_screen_effect_stop", "cinematic_screen_effect_set_filter",
-                      "cinematic_screen_effect_set_filter_desaturation_tint", "cinematic_screen_effect_set_convolution"):
+                      "game_skip_ticks", "cinematic_screen_effect_set_convolution"):
             self.note(datum, STAGING_NOTES[name])
+        elif name in ("cinematic_screen_effect_start", "cinematic_screen_effect_stop", "cinematic_screen_effect_set_filter", "cinematic_screen_effect_set_filter_desaturation_tint"):
+            self.screen_fx(datum, name, args)
         elif name == "player_effect_set_max_rumble":
             self.set_expression(RUMBLE_TEMP_LOW,args[0]); self.set_expression(RUMBLE_TEMP_HIGH,args[1])
             self.event("rumble_set",RUMBLE_TEMP_LOW,RUMBLE_TEMP_HIGH)

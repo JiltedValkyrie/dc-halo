@@ -24439,10 +24439,10 @@ static void rect(float x, float y, float w, float h, uint32_t argb) { rect_hdr(&
  * and set_video are not drawn. SCREEN_FX_* are retunable at the boot; the desaturation grey waits for a shot of the original. */
 #define SCREEN_FX_LIGHT_K 0.45f
 #define SCREEN_FX_GREY    0.40f
-static void screen_fx_draw(const cinematic_frame_t *frame) {
+static void screen_fx_draw(float light, float desat, const float tint[3]) {   /* the scene's (cinematic_frame) and, #364, play's (cinematic_play_screen_fx_frame) */
     float c[3];
     for (int i = 0; i < 3; i++) {
-        c[i] = frame->screen_light * SCREEN_FX_LIGHT_K + frame->screen_desat * frame->screen_tint[i] * SCREEN_FX_GREY;
+        c[i] = light * SCREEN_FX_LIGHT_K + desat * tint[i] * SCREEN_FX_GREY;
         c[i] = c[i] > 1.0f ? 1.0f : c[i];
     }
     const uint32_t argb = 0xff000000u | (uint32_t)(c[0] * 255.0f + 0.5f) << 16 | (uint32_t)(c[1] * 255.0f + 0.5f) << 8 | (uint32_t)(c[2] * 255.0f + 0.5f);
@@ -26483,6 +26483,10 @@ static void draw_weapon_effects(void) {
     f.autoaim_level = aim_has ? aim_cur.autoaim : 0.0f;
     f.target_distance = aim_has ? aim_cur.distance * 3.048f : 0.0f;   /* world units to metres */
     f.target_height = aim_has ? (aim_cur.position[2] - cam[2]) * 3.048f : 0.0f;
+    if (campaign_mode && !cinema_mode) {   /* #364: a gameplay script's screen filter (a10 tutorial_setup's wake-up, a50 mission_gravity_room), after the view, under the HUD as OpenCE */
+        float light, desat, tint[3];
+        if (cinematic_play_screen_fx_frame(gameplay.tick, &light, &desat, tint)) screen_fx_draw(light, desat, tint);
+    }
     hud_game_frame(&f);
     {   /* MSGDIAG (hud_game_diag): the TA vertex buffer of the last frame and what the world left of the TR budget; a serial line when the buffer is nearly full */
         pvr_stats_t stat;
@@ -29694,7 +29698,7 @@ static void render_world(void) {
         const cinematic_frame_t *frame=cinematic_frame();
         /* the cutscene's fade_in / fade_out (cinematic.c update_fade): render.c:434-435 draws the screen flash after the player's view,
          * and the letterbox bars come later in the overlay window (render.c:220 interface_draw_fullscreen_overlays), so over the fade */
-        if(frame && (frame->screen_light>0 || frame->screen_desat>0)) screen_fx_draw(frame);   /* the screen filter: before the fade (player_effects flash) and the letterbox, after the view */
+        if(frame && (frame->screen_light>0 || frame->screen_desat>0)) screen_fx_draw(frame->screen_light,frame->screen_desat,frame->screen_tint);   /* the screen filter: before the fade (player_effects flash) and the letterbox, after the view */
         if(frame && frame->fade_argb>>24) rect(0,0,640,480,frame->fade_argb);
         rect(0,0,640,44,0xff000000);rect(0,436,640,44,0xff000000);
         hud_text(30,450,frame?frame->title:"",.7f,55,0xffc0d8f0);
@@ -30744,6 +30748,7 @@ static void diag_diffctl_row(const char *when);   /* F-SPAWN-DIAG */
 static int restore_checkpoint(void) {
     if(!checkpoint_valid || campaign_restore(&campaign,&checkpoint.script)<0) return -1;
     diag_diffctl_row("restore");
+    cinematic_play_screen_fx_reset();   /* #364 ADAPT: OpenCE keeps the screen effect in the game state (rasterizer_cinematics.c:122) and a revert restores it; the snapshot has no room, so a revert clears it */
     carrier_burst_reset();   /* forms queued by a burst of the lost timeline */
     dmgt_load(map_file("campaign/targets.bin"));   /* the damage targets (d40's detectors) start whole again: their state is not in the snapshot (src/dmgtarget.h) */
     shield_gens_reset();   /* #142: the shield walls too */
@@ -39564,6 +39569,13 @@ static int campaign_events(float dt) {
              * old stop cut the Chief at 170 of the 250 exit frames (Normal, fade at script tick 185) and 205 (Fast, fade at 265) as the fade began.
              * The teleport and cinematic_stop stops stay: both fall under the black screen (docs/archive/campaign/CUTSCENE_CENSUS.md "a10 cryo exit"). */
             if(e.aux==CAMP_SCREEN_HUD) { if(e.arg) hud_hide&=(uint8_t)~HUD_PIECE_ALL; else hud_hide|=HUD_PIECE_ALL; }   /* show_hud (hud.c:301) */
+            else if((e.aux&0xffu)==CAMP_SCREEN_FX) {   /* #364: aux >> 8 the op; set_filter: arg the four bytes light lo hi, desaturation lo hi (/ 255), value the seconds; tint: arg rgb */
+                float v[6]={0,0,0,0,0,e.value};
+                const uint32_t op=e.aux>>8;
+                if(op==3u) for(int i=0;i<3;i++) v[i]=(float)(e.arg>>(16-8*i)&0xffu)*(1.0f/255.0f);
+                else if(op==2u) for(int i=0;i<4;i++) v[i]=(float)(e.arg>>(8*i)&0xffu)*(1.0f/255.0f);
+                cinematic_play_screen_fx(op,e.arg&1u,v,gameplay.tick);
+            }
             else hud_game_screen((int)e.aux,(int)e.arg,(uint32_t)e.value,now);
         } else if(e.type==CAMP_CONVERSATION) {
             if(e.aux==0 && ai_data.storage && e.arg<CAMPAIGN_MAX_CONVERSATIONS) {
