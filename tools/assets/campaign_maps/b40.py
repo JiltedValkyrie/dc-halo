@@ -24,6 +24,7 @@ SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner"), "ghost": ("G-
 # cinematic_ext_a_pelican, ext_b_a_dropship_a, ext_b_b_dropship_a, ext_b_b_dropship_b)
 VEHICLE_PATH_OBJECTS = ("insertion_pelican", "pelican_a", "c_dropship_b")
 RECORDING_PLAY_ENDS_IN_HOVER = True   # insertion_pelican rec 19 and pelican_a rec 0 are plain recording_play, each followed by recording_time waits then the next play (OpenCE recorded_animations.c :361-366)
+PELICAN_SQUAD_LOADS = True   # #361 (2026-11-14, the skip census): cinematic_ext_a_pelican: vehicle_load_magic @pelican_a "rider" (ai_actors ext_a_area_a_marines) seats the ext_a marines (units.c vehicle_scripting_load_magic), vehicle_unload "rider" drops them at the LZ; before, the Pelican landed empty
 # 2026-10-30 (as c40, docs/VEHICLES.md "c40 boot fixes"): the bridge turrets, a Ghost and a Banshee stand 2-7 wu outside the small BSPs b40_a1 / a2 / a3 / b3 / c1 next to them; a vehicle exists only in the BSPs of its mask
 VEHICLE_BSP_MARGIN = 6.5
 # 2026-10-30 census (tests/test_vehicle_routes.py): `not automatic` placements no script creates (object_create / _anew / _containing, OpenCE objects.c object_new_from_scenario; a BSP switch
