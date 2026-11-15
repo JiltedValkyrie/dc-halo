@@ -118,6 +118,50 @@ class HostReader(unittest.TestCase):
         self.assertEqual(self.wrap(400, 0, ""), [])
         self.assertEqual(self.wrap(52, 0, "aaa bbb"), ["52 aaa bbb"])                   # exactly the width fits
 
+    def pages(self, width, prefix, ms, text):
+        return subprocess.run([str(self.exe), "pages", str(width), str(prefix), str(ms), text], capture_output=True, text=True, check=True).stdout.splitlines()
+
+    def test_pages(self):   # a row a page: <the hold left when it turns, 0 the last>|<line>/<line>; 8 px a byte, 4 a space
+        self.assertEqual(self.pages(400, 0, 1000, "aaa bbb"), ["0|aaa bbb"])                                  # a short text: one page, as before
+        self.assertEqual(self.pages(120, 0, 6000, "aaa bbb ccc ddd eee fff ggg hhh iii jjj kkk lll mmm"),     # no sentence end: filled pages, nothing dropped
+                         ["2236|aaa bbb ccc ddd/eee fff ggg hhh", "0|iii jjj kkk/lll mmm"])                               # (v3: a one-word second line takes a word from the first)
+        self.assertEqual(self.pages(120, 0, 6000, "aaa bbb ccc ddd. eee fff ggg hhh iii jjj kkk lll"),        # a sentence end at the first line's end: the page stops there
+                         ["3875|aaa bbb ccc ddd.", "0|eee fff ggg hhh/iii jjj kkk lll"])
+        self.assertEqual(self.pages(120, 0, 6000, 'aaa bbb ccc "ddd!" eee fff ggg hhh iii jjj kkk lll'),      # ... in the second line, a closing quote after the mark
+                         ['3720|aaa bbb/ccc "ddd!"', "0|eee fff ggg hhh/iii jjj kkk lll"])
+        self.assertEqual(self.pages(120, 0, 6000, "aaa bbb. ccc ddd eee fff ggg hhh iii jjj kkk lll"),        # under half a page: the sentence end is passed, the page fills
+                         ["1875|aaa bbb. ccc ddd/eee fff ggg hhh", "0|iii jjj kkk lll"])
+        self.assertEqual(self.pages(120, 0, 6000, "aaa bbb ccc. ddd eee fff ggg hhh iii jjj kkk lll"),        # v2: a sentence end in the first line past 60 % of the width: a one-line page
+                         ["4375|aaa bbb ccc.", "2375|ddd eee fff ggg", "0|hhh iii jjj/kkk lll"])
+        self.assertEqual(self.pages(120, 0, 6000, "aaa bbb ccc ddd eee fff, ggg hhh iii jjj kkk lll mmm"),    # v2: no sentence end: after a comma in the second half of the second line
+                         ["3116|aaa bbb ccc ddd/eee fff,", "0|ggg hhh iii jjj/kkk lll mmm"])
+        self.assertEqual(self.pages(120, 0, 6000, "aaa bbb ccc ddd eee, fff ggg hhh iii jjj kkk lll mmm"),    # ... a comma in its first half is passed: the page fills
+                         ["2193|aaa bbb ccc ddd/eee, fff ggg hhh", "0|iii jjj kkk/lll mmm"])
+        self.assertEqual(self.pages(120, 0, 6000, "aaa bbb ccc ddd eee fff ggg hhh iii jjj"),                 # v3: a last page under half a line: the page before gives up its second line to it
+                         ["3539|aaa bbb ccc ddd", "0|eee fff ggg hhh/iii jjj"])
+        self.assertEqual(self.pages(120, 0, 6000, "aaa bbb ccc ddd eee"), ["0|aaa bbb ccc/ddd eee"])          # v3: the one-word second line, on a text of one page too
+        self.assertEqual(self.pages(120, 0, 6000, "aaa bbb cccccc ddddddddddd"), ["0|aaa bbb cccccc/ddddddddddd"])   # v4: not when the two words would pass the width (48 + 4 + 88 px > 120)
+        self.assertEqual(self.pages(120, 0, 6000, "aaa bbb ccc dddddddddd"), ["0|aaa bbb/ccc dddddddddd"])           # ... exactly fitting (24 + 4 + 80 = 108 <= 120) it moves
+        self.assertEqual(self.pages(120, 0, 6000, "aaa bbb ccc ddd eee fff ggg 25 iii jjj kkk lll"),          # a number goes with the word after it
+                         ["2348|aaa bbb ccc ddd/eee fff ggg", "0|25 iii jjj/kkk lll"])
+        self.assertEqual(self.pages(120, 40, 6000, "aaa bbb ccc ddd eee fff ggg hhh iii jjj"),                # the speaker's prefix: the first page only
+                         ["1693|aaa bbb ccc/ddd eee fff ggg", "0|hhh iii jjj"])
+        self.assertEqual(self.pages(10, 0, 900, "abcdefgh ijklmnop qrstuvwx"), ["277|abcdefgh/ijklmnop", "0|qrstuvwx"])   # words wider than a line: every page still moves on
+        long = " ".join("w%02d" % i for i in range(60))
+        rows = self.pages(120, 0, 60000, long)
+        self.assertEqual(" ".join(r.split("|", 1)[1].replace("/", " ") for r in rows), long)                  # every word once, in order
+        turns = [int(r.split("|")[0]) for r in rows]
+        self.assertEqual(turns, sorted(turns, reverse=True))                                                  # the hold left only falls; the last page holds to the end
+        self.assertEqual(turns[-1], 0)
+
+    def test_pages_wiring(self):
+        text = source("src/subtitles.c")
+        draw = body(text, "void subtitles_draw(int cutscene) {")
+        for need in ("subs_page(line.page, head ? prefix : 0, SUBS_WIDTH, advance, lines, &next)", "subs_page_turn(line.left, (size_t)(next - line.page), strlen(line.page))",
+                     "const int head = line.page == line.text;", "if (!head) speaker_n = 0;"):
+            self.assertIn(need, draw)
+        self.assertIn("line.page = NULL; line.timed = 0;", body(text, "static void line_hook(uint32_t tag, unsigned perm, uint32_t ms) {"))   # a new voice line starts at its first page
+
 
 class Wiring(unittest.TestCase):
     def test_dialogue_hands_over_the_permutation_that_starts_and_ends(self):

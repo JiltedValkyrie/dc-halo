@@ -67,7 +67,8 @@ int subs_find(const subs_blob_t *b, unsigned clip, unsigned perm, const char **t
     return 1;
 }
 
-unsigned subs_wrap(const char *text, unsigned prefix_w, unsigned width, unsigned (*advance)(unsigned char), subs_line_t out[SUBS_LINES]) {
+/* The wrap itself: up to SUBS_LINES lines from text, *rest the first byte not on them (the spaces and the one LF after the last line skipped). */
+static unsigned wrap_from(const char *text, unsigned prefix_w, unsigned width, unsigned (*advance)(unsigned char), subs_line_t out[SUBS_LINES], const char **rest) {
     unsigned n = 0;
     const char *p = text;
     while (p && *p && n < SUBS_LINES) {
@@ -89,7 +90,120 @@ unsigned subs_wrap(const char *text, unsigned prefix_w, unsigned width, unsigned
         while (*p == ' ') p++;
         if (*p == '\n') p++;
     }
+    *rest = p;
     return n;
+}
+
+unsigned subs_wrap(const char *text, unsigned prefix_w, unsigned width, unsigned (*advance)(unsigned char), subs_line_t out[SUBS_LINES]) {
+    const char *rest;
+    return wrap_from(text, prefix_w, width, advance, out, &rest);
+}
+
+/* PAGES (#397 follow-up; Gouache's rules 2026-11-15). No SH4ZAM equivalent: byte scans and integer widths. */
+static int word_gap(char c) { return c == ' ' || c == '\n'; }
+/* The cut one word earlier: from `cut` (the end of a word) to the end of the word before it; `lo` when there is none. */
+static const char *word_back(const char *lo, const char *cut) {
+    while (cut > lo && !word_gap(cut[-1])) cut--;
+    while (cut > lo && word_gap(cut[-1])) cut--;
+    return cut;
+}
+/* The text from `cut` on is one short line: under half the width and no LF (it would be a last page that flashes by). */
+static int short_tail(const char *cut, unsigned width, unsigned (*advance)(unsigned char)) {
+    unsigned w = 0;
+    while (*cut == ' ') cut++;
+    if (!*cut) return 0;
+    for (; *cut; cut++) {
+        if (*cut == '\n') return 0;
+        w += advance((unsigned char)*cut);
+        if (w * 2u >= width) return 0;
+    }
+    return 1;
+}
+/* A second line of one word takes the first line's last word, when that line has three or more, the break was the wrap's (no LF) and the two words fit the width. */
+static void lone_word(subs_line_t out[SUBS_LINES], unsigned n, unsigned prefix_w, unsigned width, unsigned (*advance)(unsigned char)) {
+    if (n != SUBS_LINES) return;
+    for (unsigned i = 0; i < out[1].n; i++)
+        if (out[1].s[i] == ' ') return;
+    const char *const e0 = out[0].s + out[0].n, *ws = e0;
+    unsigned gaps = 0;
+    for (const char *q = out[0].s; q < e0; q++) gaps += *q == ' ' && q[1] != ' ';
+    for (const char *q = e0; q < out[1].s; q++)
+        if (*q == '\n') return;
+    if (gaps < 2) return;
+    while (ws > out[0].s && ws[-1] != ' ') ws--;
+    const char *e = ws;
+    while (e > out[0].s && e[-1] == ' ') e--;
+    unsigned w0 = prefix_w, w1 = 0;
+    const unsigned n1 = (unsigned)(out[1].s + out[1].n - ws);
+    for (unsigned i = 0; i < n1; i++) w1 += advance((unsigned char)ws[i]);
+    if (w1 > width) return;   /* the two words would run past the box: the line stays as the wrap made it */
+    out[1].n = (uint16_t)n1;
+    out[1].s = ws;
+    out[0].n = (uint16_t)(e - out[0].s);
+    for (unsigned i = 0; i < out[0].n; i++) w0 += advance((unsigned char)out[0].s[i]);
+    out[0].w = (uint16_t)w0;
+    out[1].w = (uint16_t)w1;
+}
+/* A sentence ends at q: . ! or ? (a closing quote or bracket may follow it) and then a gap. */
+static int sentence_end(const char *lo, const char *q) {
+    if (q <= lo || !word_gap(*q)) return 0;
+    char c = q[-1];
+    if ((c == '"' || c == '\'' || c == ')') && q - 1 > lo) c = q[-2];
+    return c == '.' || c == '!' || c == '?';
+}
+
+static unsigned page_cut(const char *text, unsigned prefix_w, unsigned width, unsigned (*advance)(unsigned char), subs_line_t out[SUBS_LINES], const char **next) {
+    const char *rest = text;
+    unsigned n = wrap_from(text, prefix_w, width, advance, out, &rest);
+    *next = rest;
+    if (!n || !rest || !*rest) return n;   /* the text ends on this page */
+    const char *const first = out[0].s, *const end = out[n - 1].s + out[n - 1].n;
+    const char *floor = first;             /* a cut never leaves the page without its first word */
+    while (*floor && !word_gap(*floor)) floor++;
+    const char *cut = end;
+    if (n == SUBS_LINES) {                 /* where the page stops, in Gouache's order (2026-11-15, v2) */
+        const char *const l0 = out[0].s + out[0].n, *found = NULL;
+        for (const char *q = end - 1; q > out[1].s && !found; q--)   /* 1: a sentence end in the second line */
+            if (sentence_end(first, q)) found = q;
+        if (!found) {                      /* 2: a sentence end in the first line past SUBS_SENTENCE_PCT of the width: a one-line page */
+            unsigned w = prefix_w;
+            for (const char *q = first; q <= l0; q++) {
+                if (w * 100u >= width * SUBS_SENTENCE_PCT && sentence_end(first, q)) found = q;
+                if (q < l0) w += advance((unsigned char)*q);
+            }
+        }
+        if (!found) {                      /* 3: a comma, semicolon or colon in the second half of the second line */
+            unsigned w = 0;
+            for (const char *q = out[1].s; q < end; q++) {
+                if (w * 2u >= width && q > out[1].s && word_gap(*q) && (q[-1] == ',' || q[-1] == ';' || q[-1] == ':')) found = q;
+                w += advance((unsigned char)*q);
+            }
+        }
+        if (found) cut = found;            /* 4: else the page fills */
+    }
+    if (n == SUBS_LINES && cut > out[0].s + out[0].n && short_tail(cut, width, advance)) cut = out[0].s + out[0].n;   /* v3: a last page under half a line: this page gives up its second line to it */
+    if (cut > floor && cut[-1] >= '0' && cut[-1] <= '9') cut = word_back(floor, cut);   /* a number stays with the word after it (its unit) */
+    if (cut == end) return n;
+    if (cut <= out[0].s + out[0].n) n = 1;
+    subs_line_t *l = &out[n - 1];
+    unsigned w = n == 1 ? prefix_w : 0;
+    l->n = (uint16_t)(cut - l->s);
+    for (unsigned i = 0; i < l->n; i++) w += advance((unsigned char)l->s[i]);
+    l->w = (uint16_t)w;
+    while (word_gap(*cut)) cut++;
+    *next = cut;
+    return n;
+}
+
+unsigned subs_page(const char *text, unsigned prefix_w, unsigned width, unsigned (*advance)(unsigned char), subs_line_t out[SUBS_LINES], const char **next) {
+    const unsigned n = page_cut(text, prefix_w, width, advance, out, next);
+    lone_word(out, n, prefix_w, width, advance);
+    return n;
+}
+
+uint32_t subs_page_turn(uint32_t left_ms, size_t page_bytes, size_t rest_bytes) {
+    if (!rest_bytes || page_bytes >= rest_bytes) return 0;   /* the last page holds to the end */
+    return left_ms - (uint32_t)((uint64_t)left_ms * page_bytes / rest_bytes);
 }
 
 #ifdef _arch_dreamcast
@@ -115,7 +229,7 @@ static pvr_ptr_t row_tex;
 static uint32_t row_vram;
 static unsigned row_tex_h;
 static pvr_poly_hdr_t row_header;
-static struct { uint32_t tag, left; const char *text, *speaker; uint8_t perm, on; } line;
+static struct { uint32_t tag, left, turn; const char *text, *speaker, *page; uint8_t perm, on, timed; } line;   /* PAGES: page the one shown (NULL: not started), turn the hold left at which it ends (timed: set) */
 
 static size_t free_ram(void) {   /* = sys_free_ram (level.c) and lang.c lang_free_ram: the LOADRAM rows' number */
     struct mallinfo mi = mallinfo();
@@ -195,6 +309,7 @@ static void line_hook(uint32_t tag, unsigned perm, uint32_t ms) {
     if (!subs_find(&subs, tag, perm, &text, &speaker, &hold)) return;   /* no line for it: nothing drawn, an older line still playing keeps its own */
     line.tag = tag; line.perm = (uint8_t)perm; line.text = text; line.speaker = speaker;
     line.left = hold ? hold : ms;
+    line.page = NULL; line.timed = 0;
     line.on = 1;
 }
 
@@ -307,7 +422,16 @@ void subtitles_draw(int cutscene) {
     for (unsigned i = 0; i < speaker_n; i++) prefix += advance(upper((unsigned char)speaker[i]));
     if (speaker_n) prefix += 2 * advance(' ');
     subs_line_t lines[SUBS_LINES];
-    const unsigned n = subs_wrap(line.text, prefix, SUBS_WIDTH, advance, lines);
+    unsigned n;
+    for (;;) {   /* PAGES: the page of this moment; a page whose time is over hands on to the next (a long frame may pass more than one) */
+        if (!line.page) line.page = line.text;
+        const int head = line.page == line.text;   /* the speaker's name: the first page only (Gouache) */
+        const char *next;
+        n = subs_page(line.page, head ? prefix : 0, SUBS_WIDTH, advance, lines, &next);
+        if (!line.timed) { line.turn = subs_page_turn(line.left, (size_t)(next - line.page), strlen(line.page)); line.timed = 1; }
+        if (!n || !*next || line.left > line.turn) { if (!head) speaker_n = 0; break; }
+        line.page = next; line.timed = 0;
+    }
     if (!n) return;
     const float height = (float)font_line_height(FONT_LARGE);
     squeeze = hud_get_aspect();

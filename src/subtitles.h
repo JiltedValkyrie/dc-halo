@@ -10,7 +10,7 @@
 
 #define SUBS_NO_SPEAKER 255u
 #define SUBS_MAX_PERMS 32u
-#define SUBS_LINES 2u          /* at most two lines on screen (Gouache); a longer text keeps its first two */
+#define SUBS_LINES 2u          /* at most two lines on screen (Gouache); a longer text shows as pages (subs_page) */
 #define SUBS_WIDTH 400u        /* the block's width cap, 640x480 px: 66 % of the safe width, so x >= 120 clears the motion tracker */
 
 typedef struct {               /* a checked blob: pointers into it */
@@ -31,6 +31,15 @@ typedef struct { const char *s; uint16_t n, w; } subs_line_t;   /* a wrapped lin
 /* Greedy word wrap of text at `width` px, LF a break, at most SUBS_LINES lines (the rest dropped); line 0 starts after `prefix_w` px (the speaker's name and
  * its two spaces). advance: a byte's pen advance in px. Returns the line count (0: empty text). */
 unsigned subs_wrap(const char *text, unsigned prefix_w, unsigned width, unsigned (*advance)(unsigned char), subs_line_t out[SUBS_LINES]);
+/* PAGES (#397 follow-up; Gouache 2026-11-15): a text longer than SUBS_LINES lines shows as pages, one after the other over the clip's length. One page from `text`: the wrap above,
+ * then (the text going on) the page stops, in this order: at a sentence end in its second line; at one in its first line past SUBS_SENTENCE_PCT of the width (a one-line page);
+ * after a comma, semicolon or colon in the second half of its second line; else it fills. A last page under half a line takes this page's second line (v3), a word ending in a digit
+ * goes with the word after it, and a second line of one word takes the first line's last word. *next: the next page's first byte (at the NUL: this was the last). The speaker's prefix_w belongs to the first page only. */
+#define SUBS_SENTENCE_PCT 60u   /* a sentence end in the first line ends the page (one line) only past this share of the width */
+unsigned subs_page(const char *text, unsigned prefix_w, unsigned width, unsigned (*advance)(unsigned char), subs_line_t out[SUBS_LINES], const char **next);
+/* The hold left (ms) at which a page of page_bytes turns, the text still to show from its start being rest_bytes and left_ms the time for it: the page takes its share
+ * of the time by bytes. 0: the last page, it holds to the end. */
+uint32_t subs_page_turn(uint32_t left_ms, size_t page_bytes, size_t rest_bytes);
 
 #ifdef _arch_dreamcast
 /* The level's blob (blob_path) and, when its text needs one, the language's font row (font_path, a DCFT pak of one row: the bytes >= 0x80) into memory,
