@@ -63,7 +63,7 @@ typedef struct {
 
 /* ---- per BSP tables ---------------------------------------------------------------------------------------------------------------- */
 
-#define BIPMOVE_SURF_SLOTS 64     /* decoded surface blocks (8 surfaces) a BSP keeps: direct mapped (index = block + the part's salt) */
+#define BIPMOVE_SURF_SLOTS 32     /* decoded surface blocks (8 surfaces) a BSP keeps: direct mapped (index = block + the part's salt). 32 since F-MOVER-SURFACE-BOX (was 64): the halving pays for the +8 B box a surface (-5.4 KB net) */
 #define BIPMOVE_LEAF_SLOTS 32     /* decoded leaf blocks (8 leaves) a BSP keeps */
 #ifndef BIPMOVE_OBJECT_SURF_SLOTS
 #define BIPMOVE_OBJECT_SURF_SLOTS 32   /* the ONE cache shared by all the parts of a map's placed objects (19 KB): a query reads a handful of blocks of 1-4 parts; 64 / 32 would save 0.97 leaf block decodes a call, 16 / 8 cost 1.7 more (docs/PERF_NOTES.md K2-C2) */
@@ -80,6 +80,8 @@ typedef struct {
     uint16_t vertex[8];     /* ring vertex ids in first_edge order (collision_surface_polygon) */
     uint8_t valid_mask;     /* bit k: ring edge k (vertex k -> k+1) is a feature edge (collision_features_from_edge makes a cylinder) */
     uint16_t owner[8];      /* owner surface of each feature edge */
+    int16_t box[4];         /* the ring's xy box in 1/16 wu, rounded out (x lo, x hi, y lo, y hi), made by the first sphere test after the block is decoded (x lo > x hi = not yet;
+                             * INT16_MIN / MAX = past +-2047 wu, never rejects): the later tests reject on it before they read a vertex */
 } bipmove_surface_t;
 typedef struct { int32_t block; const void *owner; bipmove_surface_t s[8]; } bipmove_surf_slot_t;   /* owner: the bipmove_bsp_t the block belongs to (a cache may be shared by object parts) */
 typedef struct { int32_t block; const void *owner; uint16_t start[9]; uint16_t items[BIPMOVE_LEAF_ITEMS]; } bipmove_leaf_slot_t;
