@@ -22,9 +22,9 @@ import sxfar_chars as sx  # noqa: E402
 BS = chr(92)
 RETAIL = ("grunt", "sentinel", "elite", "marine", "jackal")
 FLOOD = ("floodcombat_human", "floodcombat_elite", "flood_infection", "floodcarrier")
-NAMES = RETAIL + FLOOD + ("marine_armored", "elite_special", "hunter", "crewman", "pilot")   # the armoured marine: F-LOD-ALL-TIERS 2026-11-15
+NAMES = RETAIL + FLOOD + ("marine_armored", "elite_special", "hunter", "crewman", "pilot", "captain_ingame", "monitor")   # the armoured marine: F-LOD-ALL-TIERS 2026-11-15
 TRIS = {"grunt": 90, "sentinel": 80, "elite": 106, "marine": 88, "jackal": 106,
-        "floodcombat_human": 118, "floodcombat_elite": 106, "flood_infection": 24, "floodcarrier": 94, "marine_armored": 88, "elite_special": 106, "hunter": 108, "crewman": 88, "pilot": 88}   # faces of Cortana's OBJs (the build may add a few doubled faces: orient)
+        "floodcombat_human": 118, "floodcombat_elite": 106, "flood_infection": 24, "floodcarrier": 94, "marine_armored": 88, "elite_special": 106, "hunter": 108, "crewman": 88, "pilot": 88, "captain_ingame": 88, "monitor": 20}   # faces of Cortana's OBJs (the build may add a few doubled faces: orient)
 PATH_OF = {stem: path for path, stem in sx.SXFAR_MODELS.items()}   # the tag path of each file stem (the Flood paths have a space or an underscore of their own)
 
 
@@ -88,7 +88,7 @@ class Files(unittest.TestCase):
         self.assertEqual({n: sx.cap(n) for n in NAMES}, {**{n: 110 for n in NAMES}, "floodcombat_human": 128})
         self.assertEqual(PATH_OF["floodcombat_elite"], f"characters{BS}floodcombat elite{BS}floodcombat elite")   # the tag path has a space, the file stem an underscore
         self.assertEqual(PATH_OF["flood_infection"], f"characters{BS}flood_infection{BS}flood_infection")
-        self.assertEqual(len(sx.SXFAR_MODELS), 14)
+        self.assertEqual(len(sx.SXFAR_MODELS), 16)
 
 
 def fake_model(name, shuffle=False, drop_node=None, shader_names=None, scale=4.0):
