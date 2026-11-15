@@ -54,7 +54,7 @@ static inline int swarm_step(float pos[3], const float delta[3], float radius, s
     const float up[3] = { p[0], p[1], pos[2] + SWARM_LIFT }, down[3] = { p[0], p[1], pos[2] - SWARM_DROP };
     float f = 1.0f, fn[3] = { 0, 0, 1 };
     if (!ray(ctx, up, down, &f, fn) || fn[2] < SWARM_FLOOR_K) return -1;
-    pos[0] = p[0]; pos[1] = p[1]; pos[2] = up[2] + (down[2] - up[2]) * f;
+    pos[0] = p[0]; pos[1] = p[1]; pos[2] = shz_lerpf(up[2], down[2], f);
     return blocked;
 }
 
