@@ -37672,12 +37672,17 @@ static int vehicle_exit_fit(void *ctx, const float p[3], float feet[3]) {
     float pos[3] = { p[0], p[1], p[2] + 0.4f }, top[3];
     coll_trace_t t;
     if (!coll_ground(pos, 3.0f)) return 0;
+    const float head[3] = { pos[0], pos[1], pos[2] + COLL_HEAD };
+    /* #377 (her d40 screenshot 25: a flipped Warthog put her through the map): a trace that starts in solid misses, so a spot under the ground (a flipped vehicle's
+     * seat can sit below its chassis) passed every test here. OpenCE takes a spot only in a cluster (units/bipeds.c:1249-1253 biped_fix_position:
+     * scenario_leaf_index_from_point, NONE in solid) and only with a clear line from it to the vehicle's bounding centre and back (:1278-1291, both ways). */
+    if (cluster_at(pos) < 0 || cluster_at(head) < 0) return 0;
+    if ((coll_trace(c->centre, pos, 0.0f, &t) && t.fraction < 1.0f) || (coll_trace(pos, c->centre, 0.0f, &t) && t.fraction < 1.0f)) return 0;
     memcpy(top, pos, 12);
     top[2] += 0.05f;
     if (coll_trace_body(pos, top, &t) && t.fraction < 1.0f) return 0;
     float from[3] = { c->relaxed ? c->centre[0] : c->seat[0], c->relaxed ? c->centre[1] : c->seat[1], pos[2] };   /* biped_exit_seat_end :1361-1368: a line to the vehicle's centre */
     if (c->relaxed < 2 && coll_trace_body(from, pos, &t) && t.fraction < 1.0f) return 0;
-    const float head[3] = { pos[0], pos[1], pos[2] + COLL_HEAD };
     if (vehicle_hull_inside(c->vi, pos) || vehicle_hull_inside(c->vi, head)) return 0;
     if (vehicle_exit_sphere_touches(c, pos) || vehicle_exit_sphere_touches(c, head)) return 0;
     if (vehicle_hull_pill(c->vi, pos)) return 0;   /* #284 (her b40 boot 2026-11-13, after 5e1c104f): the radial sweep misses a fender or a wheel arch beside the spot; the mover's own feature test does not */
@@ -37700,7 +37705,8 @@ static int vehicle_exit_spot_of(int vi, int seat, const float hint[3], float fee
     ctx.relaxed = 1;   /* the same spots, the line from the bounding centre instead of the seat (a seat whose side is walled) */
     if (vehicle_exit_position(&vehicle_defs, v, seat, mk, hint, &body, feet)) return 1;
     /* Third resort, never the seat (inside the hull: the crush): a ring of 8 spots around the hull at 1x and 1.5x its reach, floor + head room + outside the hull, no line
-     * (the body would otherwise be left in the vehicle). Dreamcast adaptation of biped_fix_position's push out of the hull. Last of all the first ring spot, unchecked. */
+     * (the body would otherwise be left in the vehicle). Dreamcast adaptation of biped_fix_position's push out of the hull. #377: a vehicle on its back rings at its
+     * bounding centre's height (its seat is under the chassis, maybe in the ground), and when nothing fits the body is never put in solid (below). */
     static const float ring[8][2] = { { 0.0f, 1.0f }, { 0.0f, -1.0f }, { -1.0f, 0.0f }, { 1.0f, 0.0f },
                                       { -0.70710678f, 0.70710678f }, { -0.70710678f, -0.70710678f }, { 0.70710678f, 0.70710678f }, { 0.70710678f, -0.70710678f } };
     float reach = vehicle_defs.types[v->type].bounding_radius;
@@ -37710,11 +37716,13 @@ static int vehicle_exit_spot_of(int vi, int seat, const float hint[3], float fee
     for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < 8; i++) {
             const float d = reach * (pass ? 1.5f : 1.0f);
-            const float p[3] = { ctx.centre[0] + ring[i][0] * d, ctx.centre[1] + ring[i][1] * d, ctx.seat[2] };
+            const float p[3] = { ctx.centre[0] + ring[i][0] * d, ctx.centre[1] + ring[i][1] * d, v->up[2] < 0.0f ? ctx.centre[2] : ctx.seat[2] };
             if (vehicle_exit_fit(&ctx, p, feet)) return 1;
         }
-    feet[0] = ctx.centre[0] + ring[0][0] * reach; feet[1] = ctx.centre[1] + ring[0][1] * reach; feet[2] = ctx.seat[2] + 0.4f;
-    coll_ground(feet, 3.0f);
+    /* #377: nothing fits. OpenCE does not move the biped then (units/bipeds.c:1349-1353: "couldn't teleport the biped out"); here the first of these that is in a
+     * cluster (not in solid): over the hull's top (the body lands on it), the seat, the bounding centre. Was the first ring spot, unchecked (it could be under the ground). */
+    const float over[3] = { ctx.centre[0], ctx.centre[1], ctx.centre[2] + reach };
+    memcpy(feet, cluster_at(over) >= 0 ? over : cluster_at(ctx.seat) >= 0 ? ctx.seat : ctx.centre, 12);
     return 1;
 }
 

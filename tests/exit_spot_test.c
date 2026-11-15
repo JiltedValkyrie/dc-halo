@@ -38,16 +38,50 @@ static int gather(void *user, const float center[3], float radius, int ignore, b
     return vehcoll_gather(&vehicle_coll, &vehicles, &vehicle_defs, center, radius, ignore, out, 0, cap);
 }
 
-/* the level: a flat floor at FLOOR_Z, nothing else (as the campaign's coll_trace, it knows no vehicle) */
+/* the level: a floor plane through FLOOR_Z at x y 0, rising floor_slope wu per wu of y (0: flat), nothing else (as the campaign's coll_trace, it knows no vehicle) */
+static float floor_slope;
+static float floor_height(const float p[3]) {   /* signed distance of p over the floor plane */
+    return (p[2] - FLOOR_Z - floor_slope * p[1]) / sqrtf(1.0f + floor_slope * floor_slope);
+}
+/* #377: an optional pit around the vehicle: a solid wall ring WALL_T thick, the inside |x| < pit[0], |y| < pit[1] (0 0: none), full height; past it the floor goes on
+ * (the map's other side) */
+#define WALL_T 0.3f
+static float pit[2];
+static int in_wall(const float p[3]) {
+    if (pit[0] <= 0.0f) return 0;
+    const float x = fabsf(p[0]), y = fabsf(p[1]);
+    return x <= pit[0] + WALL_T && y <= pit[1] + WALL_T && !(x < pit[0] && y < pit[1]);
+}
+/* entering a face whose outward distance goes da -> db; the hit counts when the crossing's other horizontal coordinate (axis o) is within the face (|.| <= reach) */
+static void hit_plane(float da, float db, float radius, const float n[3], const float a[3], const float b[3], int o, float reach, float *best, float bn[3]) {
+    if (da < radius || db >= radius) return;
+    const float f = (da - radius) / (da - db);
+    if (o >= 0 && fabsf(a[o] + (b[o] - a[o]) * f) > reach + radius) return;
+    if (f < *best) { *best = f; bn[0] = n[0]; bn[1] = n[1]; bn[2] = n[2]; }
+}
 static int floor_trace(const float a[3], const float b[3], float radius, coll_trace_t *t) {
-    const float top = FLOOR_Z + radius;
-    if (a[2] < top || b[2] >= top) return 0;
-    t->fraction = (a[2] - top) / (a[2] - b[2]);
-    t->normal[0] = 0.0f; t->normal[1] = 0.0f; t->normal[2] = 1.0f;
+    if (in_wall(a)) return 0;   /* a start in solid misses, as a BSP trace */
+    const float k = 1.0f / sqrtf(1.0f + floor_slope * floor_slope);
+    float best = 2.0f, bn[3] = { 0, 0, 1 };
+    hit_plane(floor_height(a), floor_height(b), radius, (const float[3]){ 0.0f, -floor_slope * k, k }, a, b, -1, 0.0f, &best, bn);
+    if (pit[0] > 0.0f)
+        for (int ax = 0; ax < 2; ax++)
+            for (int side = -1; side <= 1; side += 2) {   /* each wall's inner face (from inside the pit) and outer face (from the map's other side) */
+                const float sg = (float)side, inner = sg * pit[ax], outer = sg * (pit[ax] + WALL_T);
+                float ni[3] = { 0, 0, 0 }, no[3] = { 0, 0, 0 };
+                ni[ax] = -sg; no[ax] = sg;
+                hit_plane((inner - a[ax]) * sg, (inner - b[ax]) * sg, radius, ni, a, b, 1 - ax, pit[1 - ax] + WALL_T, &best, bn);
+                hit_plane((a[ax] - outer) * sg, (b[ax] - outer) * sg, radius, no, a, b, 1 - ax, pit[1 - ax] + WALL_T, &best, bn);
+            }
+    if (best > 1.0f) return 0;
+    t->fraction = best;
+    t->normal[0] = bn[0]; t->normal[1] = bn[1]; t->normal[2] = bn[2];
     t->push[0] = t->push[1] = 0.0f;
     t->material = COLL_MATERIAL_NONE;
     return 1;
 }
+/* level.c's cluster of a point: none under the floor or in a wall (OpenCE scenario_leaf_index_from_point is NONE in solid) */
+static int cluster_at(const float p[3]) { return floor_height(p) >= -0.001f && !in_wall(p) ? 0 : -1; }
 
 #include "exit_spot_level.inc"   /* level.c vehicle_hull_solid, vehicle_hull_inside, vehicle_hull_pill, vehicle_exit_sphere_touches, vehicle_exit_fit, vehicle_exit_spot_of */
 
@@ -144,6 +178,92 @@ static void test_type(unsigned type) {
     CHECK(bad == 0, "type %u: vehicle_exit_fit accepts %d spots where the pill is in the hull", type, bad);
 }
 
+/* #377 (her d40 screenshot 25: the Warthog flipped and the exit put her through the map): the type on its back on a 25 deg slope, its top on the floor. Every seat's
+ * spot is over the floor, in a cluster, with a clear line to the bounding centre (OpenCE units/bipeds.c:1249-1291 biped_fix_position). */
+static void test_flipped(unsigned type) {
+    floor_slope = tanf(25.0f * 0.017453293f);
+    memset(&vehicles, 0, sizeof(vehicles));
+    vehicles_init(&vehicles);
+    const float *b = vehicle_coll.box[type];
+    float at[3] = { 0.0f, 0.0f, FLOOR_Z + 3.0f };
+    const int vi = vehicle_create(&vehicles, &vehicle_defs, &world, placement_of(type), at, (const float[3]){ 0, 0, 0 }, 0);
+    CHECK(vi >= 0, "type %u: cannot create (flipped)", type);
+    if (vi < 0) { floor_slope = 0.0f; return; }
+    vehicle_t *v = &vehicles.v[vi];
+    const float k = 1.0f / sqrtf(1.0f + floor_slope * floor_slope);
+    v->forward[0] = 1; v->forward[1] = 0; v->forward[2] = 0;
+    v->up[0] = 0; v->up[1] = floor_slope * k; v->up[2] = -k;   /* on its back: up is the floor's normal, reversed */
+    memset(v->vel, 0, 12);
+    v->at_rest = 1;
+    memcpy(v->com, at, 12);
+    float low = 1e9f;
+    for (int c = 0; c < 8; c++) {
+        float w[3];
+        vehicle_model_to_world(&vehicle_defs, v, (const float[3]){ b[(c & 1) ? 3 : 0], b[(c & 2) ? 4 : 1], b[(c & 4) ? 5 : 2] }, w);
+        if (floor_height(w) < low) low = floor_height(w);
+    }
+    v->com[2] -= low / k;   /* lowered until the hull's lowest corner touches the floor */
+    float centre[3];
+    vehicle_bounding_centre(&vehicle_defs, v, centre);
+    for (unsigned s = 0; s < vehicle_defs.types[type].seat_count && s < VEHICLE_MAX_SEATS; s++) {
+        if (!vehicle_seat_marker[type][s].ok) continue;
+        float feet[3], seat[3];
+        vehicle_model_to_world(&vehicle_defs, v, vehicle_seat_marker[type][s].pos, seat);
+        vehicle_exit_spot_of(vi, (int)s, NULL, feet);
+        const char *label = vehicle_defs.seats[vehicle_defs.types[type].first_seat + s].label;
+        printf("FLIP type %u seat %u %s seat %+.2f over the floor, spot %.3f %.3f %.3f (%+.3f over the floor)\n", type, s, label, floor_height(seat), feet[0], feet[1], feet[2] - FLOOR_Z,
+               floor_height(feet));
+        CHECK(floor_height(feet) >= COLL_RADIUS - 0.02f, "type %u seat %u (%s) flipped: the exit spot is under the floor (%+.3f)", type, s, label, floor_height(feet));
+        const float head[3] = { feet[0], feet[1], feet[2] + COLL_HEAD };
+        CHECK(cluster_at(feet) >= 0 && cluster_at(head) >= 0, "type %u seat %u (%s) flipped: the exit spot is in no cluster", type, s, label);
+        coll_trace_t t;
+        CHECK(!(coll_trace(centre, feet, 0.0f, &t) && t.fraction < 1.0f), "type %u seat %u (%s) flipped: the floor is between the spot and the vehicle", type, s, label);
+    }
+    floor_slope = 0.0f;
+}
+
+/* #377: the type on its back on a flat floor in a pit whose walls are 0.1 wu off its hull on every side (no room to stand beside it: a flipped Warthog wedged in
+ * the d40 tunnel). No exit spot fits, so the body must stay on this side of the walls (in the pit, in a cluster, over the floor). Before #377 the third resort's
+ * ring took a spot past the wall (no line test there) or its unchecked last spot: through the map. */
+static void test_pit(unsigned type) {
+    memset(&vehicles, 0, sizeof(vehicles));
+    vehicles_init(&vehicles);
+    const float *b = vehicle_coll.box[type];
+    float at[3] = { 0.0f, 0.0f, FLOOR_Z + 3.0f };
+    const int vi = vehicle_create(&vehicles, &vehicle_defs, &world, placement_of(type), at, (const float[3]){ 0, 0, 0 }, 0);
+    CHECK(vi >= 0, "type %u: cannot create (pit)", type);
+    if (vi < 0) return;
+    vehicle_t *v = &vehicles.v[vi];
+    v->forward[0] = 1; v->forward[1] = 0; v->forward[2] = 0;
+    v->up[0] = 0; v->up[1] = 0; v->up[2] = -1;
+    memset(v->vel, 0, 12);
+    v->at_rest = 1;
+    memcpy(v->com, at, 12);
+    float low = 1e9f, side[2] = { 0.0f, 0.0f };
+    for (int c = 0; c < 8; c++) {
+        float w[3];
+        vehicle_model_to_world(&vehicle_defs, v, (const float[3]){ b[(c & 1) ? 3 : 0], b[(c & 2) ? 4 : 1], b[(c & 4) ? 5 : 2] }, w);
+        if (w[2] < low) low = w[2];
+        for (int k = 0; k < 2; k++) if (fabsf(w[k]) > side[k]) side[k] = fabsf(w[k]);
+    }
+    v->com[2] -= low - FLOOR_Z;
+    pit[0] = side[0] + 0.1f; pit[1] = side[1] + 0.1f;
+    float centre[3];
+    vehicle_bounding_centre(&vehicle_defs, v, centre);
+    for (unsigned s = 0; s < vehicle_defs.types[type].seat_count && s < VEHICLE_MAX_SEATS; s++) {
+        if (!vehicle_seat_marker[type][s].ok) continue;
+        float feet[3];
+        vehicle_exit_spot_of(vi, (int)s, NULL, feet);
+        const char *label = vehicle_defs.seats[vehicle_defs.types[type].first_seat + s].label;
+        printf("PIT type %u seat %u %s walls at x +-%.2f y +-%.2f, spot %.3f %.3f %.3f\n", type, s, label, pit[0], pit[1], feet[0], feet[1], feet[2] - FLOOR_Z);
+        CHECK(fabsf(feet[0]) < pit[0] && fabsf(feet[1]) < pit[1], "type %u seat %u (%s) flipped in a pit: the exit spot is past the wall (%.2f %.2f)", type, s, label, feet[0], feet[1]);
+        const float head[3] = { feet[0], feet[1], feet[2] + COLL_HEAD };
+        CHECK(cluster_at(feet) >= 0 && cluster_at(head) >= 0, "type %u seat %u (%s) flipped in a pit: the exit spot is in no cluster", type, s, label);
+        CHECK(floor_height(feet) >= COLL_RADIUS - 0.02f, "type %u seat %u (%s) flipped in a pit: the exit spot is under the floor", type, s, label);
+    }
+    pit[0] = pit[1] = 0.0f;
+}
+
 int main(int argc, char **argv) {
     if (argc < 7) { printf("usage: exit_spot_test <vehicles.bin> <vehcoll.pak> <vehfeat.pak> <bsp.dcc> <bsp.dcm> <markers.txt>\n"); return 2; }
     size_t vsize, psize, fsize;
@@ -175,6 +295,8 @@ int main(int argc, char **argv) {
         if (placement_of(t) < 0 || !vehicle_hull_solid(t)) continue;
         solid++;
         test_type(t);
+        test_flipped(t);
+        test_pit(t);
     }
     CHECK(solid > 0, "no solid type on this map");
     printf("%d checks, %d failures\n", checks, failures);

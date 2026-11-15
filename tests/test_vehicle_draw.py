@@ -149,7 +149,8 @@ static void vehicle_movie_keep_drop(void) {}   /* the table kept across a baked 
 static void vehicle_switch_clear(void) {}      /* the kept seat of a gameplay BSP switch (level.c vehicle_switch_*): tests/test_level_regressions.py pins it */
 static uint8_t vehicle_carried[VEHICLE_MAX];   /* 1: a row the BSP switch carried into this BSP (vehicle_switch_rows); the reconcile reads it */
 static int loading_bsp;                        /* level.c: the BSP being loaded */
-static int cluster_at(const float p[3]) { return p[0] > 0.0f ? 1 : -1; }   /* level.c: the new BSP's cluster of a point; this harness has no structure: x > 0 is inside */
+static int g_cluster_split;   /* 5b only: x > 0 is inside the new BSP; else every point is in a cluster (#377: vehicle_exit_fit takes a spot only in one) */
+static int cluster_at(const float p[3]) { return !g_cluster_split || p[0] > 0.0f ? 1 : -1; }   /* level.c: the new BSP's cluster of a point; this harness has no structure */
 static void vehicle_table_put_back(const vehicles_t *table, int slot, int seat);
 typedef struct { float seat[3]; int vi; int relaxed; float centre[3]; } vehicle_exit_ctx_t;   /* level.c */
 static struct { uint32_t type_count; float *reach; } vehicle_coll;   /* level.c vehcoll_t: no hulls in this harness */
@@ -267,6 +268,7 @@ int main(int argc, char **argv) {
     assert(live_count() == 0);   /* leaving the BSP removes it */
 
     /* 5b. a BSP switch (vehicle_switch_rows, level.c): a vehicle whose placement is in the old BSP stays while its centre is inside the new one, else it goes */
+    g_cluster_split = 1;
     reset();
     create_object(12, 1);
     vehicle_bsp = 0; loading_bsp = 0;
@@ -291,6 +293,7 @@ int main(int argc, char **argv) {
     vehicles_reconcile();
     assert(live_count() == 0);   /* the jeep is not in BSP 1 */
     vehicle_bsp = 0; loading_bsp = 0;
+    g_cluster_split = 0;
 
     /* 6. a type whose model is not loaded (phase C types, or no model in this BSP) is not created, whatever the script says */
     reset();
