@@ -97,6 +97,21 @@ static inline void fwh_draw_plate(const mw_sink_t *s, const char *top, const cha
     else s->text(s->user, MW_FONT_SMALL, 320 - w2 / 2, FWH_PLATE_Y + 44, bottom, few ? FWH_MARK_ARGB : MW_BODY, 100);
 }
 
+/* #400 (her boot: no SUPPLY count in OUTPOST, in or out of a run; Gouache: no plate, no accent, the stat line's own tone): the balance the terminal spends. fwh_append_supply puts "SUPPLY n" on the
+ * plate's bottom line as one more stat when the line still fits the plate (1); else (0) fwh_draw_supply_line writes it centred under the plate, the same tone, no plate behind it. */
+static inline int fwh_append_supply(const mw_sink_t *s, char *bottom, size_t size, unsigned long supply) {
+    char grown[96];
+    snprintf(grown, sizeof(grown), LB("%s    SUPPLY %lu"), bottom, supply);
+    if (s->width(s->user, MW_FONT_SMALL, grown, 100) > FWH_PLATE_W - 16) return 0;
+    snprintf(bottom, size, "%s", grown);
+    return 1;
+}
+static inline void fwh_draw_supply_line(const mw_sink_t *s, unsigned long supply) {
+    char text[32];
+    snprintf(text, sizeof(text), LB("SUPPLY %lu"), supply);
+    s->text(s->user, MW_FONT_SMALL, 320 - s->width(s->user, MW_FONT_SMALL, text, 100) / 2, FWH_PLATE_Y + FWH_PLATE_H + 16, text, MW_BODY, 100);
+}
+
 /* The triangle of an on screen marker (points down, tip at the head): 3 layout points. */
 static inline void fwh_mark_triangle(const fwh_mark_t *m, float x[3], float y[3]) {
     x[0] = m->x;        y[0] = m->y - 2.0f;

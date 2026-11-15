@@ -82,8 +82,8 @@
    "tr": "%lu SUPRIMENTOS"
   },
   {
-   "text": "%lu SUPPLY%s%s",
-   "tr": "%lu SUPRIMENTOS%s%s"
+   "text": "%s    SUPPLY %lu",
+   "tr": "%s    SUPRIMENTOS %lu"
   },
   {
    "text": "%s   AGE %d",
@@ -746,6 +746,10 @@
    "tr": "AÇÃO"
   },
   {
+   "text": "ADD SQUAD",
+   "tr": "ADICIONAR ESQUADRÃO"
+  },
+  {
    "text": "ADDRESS",
    "tr": "ENDEREÇO"
   },
@@ -1158,8 +1162,8 @@
    "tr": "GUIA DE BOTÕES"
   },
   {
-   "text": "BUY / START",
-   "tr": "COMPRAR / INICIAR"
+   "text": "BUY",
+   "tr": "COMPRAR"
   },
   {
    "text": "BUY THE SHOOTING RANGE FIRST.",
@@ -3771,12 +3775,12 @@
    "tr": "NÍVEL %u"
   },
   {
-   "text": "LEVEL %u   MAX",
-   "tr": "NÍVEL %u   MÁX"
+   "text": "LEVEL %u   COST %lu",
+   "tr": "NÍVEL %u   CUSTO %lu"
   },
   {
-   "text": "LEVEL %u   NEXT %lu",
-   "tr": "NÍVEL %u   PRÓX. %lu"
+   "text": "LEVEL %u   MAX",
+   "tr": "NÍVEL %u   MÁX"
   },
   {
    "text": "LEVEL SELECT",
@@ -3869,6 +3873,10 @@
   {
    "text": "LT",
    "tr": "LT"
+  },
+  {
+   "text": "LV %u   COST %lu",
+   "tr": "NV %u   CUSTO %lu"
   },
   {
    "text": "Lamps and gunfire light characters and walls. Uses more CPU.",
@@ -4759,6 +4767,10 @@
    "tr": "ABRIR"
   },
   {
+   "text": "OPEN ROSTER",
+   "tr": "ABRIR ELENCO"
+  },
+  {
    "text": "ORANGE",
    "tr": "LARANJA"
   },
@@ -5033,6 +5045,10 @@
   {
    "text": "Paused",
    "tr": "Pausado"
+  },
+  {
+   "text": "People you have met can join your team.",
+   "tr": "Quem você conheceu pode entrar na sua equipe."
   },
   {
    "text": "Pick a level and difficulty.",
@@ -5366,6 +5382,10 @@
   {
    "text": "ROSTER",
    "tr": "ELENCO"
+  },
+  {
+   "text": "ROSTER OPEN",
+   "tr": "ELENCO ABERTO"
   },
   {
    "text": "ROUND ONE SHAFT. THE SURVEY",
@@ -5920,6 +5940,10 @@
    "tr": "PENA POR SUICÍDIO"
   },
   {
+   "text": "SUPPLY %lu",
+   "tr": "SUPRIMENTOS %lu"
+  },
+  {
    "text": "SURVEY SAYS A KEY TO THE RING",
    "tr": "ABERTO. O LEVANTAMENTO DIZ: UMA"
   },
@@ -6254,6 +6278,10 @@
   {
    "text": "TEAM SCORING",
    "tr": "PONTOS DA EQUIPE"
+  },
+  {
+   "text": "TEAM SEATS OPEN",
+   "tr": "VAGAS NA EQUIPE"
   },
   {
    "text": "TERMINUS",
@@ -6766,6 +6794,10 @@
   {
    "text": "Tamsin Ouko, sergeant. Today",
    "tr": "Tamsin Ouko, sargento. Hoje voltei"
+  },
+  {
+   "text": "Team seats open: %d of %d.",
+   "tr": "Vagas na equipe: %d de %d."
   },
   {
    "text": "Teleport back to the year 2001, slam sugary beverages and crunchy snacks.",

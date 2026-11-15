@@ -29276,6 +29276,7 @@ static void ffo_row_c(const mw_sink_t *s, int x, int w, int base, const char *la
     mw_text_fit(s, MW_FONT_SMALL, x + w - 14, base, value, value_argb, w - 28 - 10, 100, 70, 1);
 }
 static void ffo_row(const mw_sink_t *s, int x, int w, int base, const char *label, const char *value) { ffo_row_c(s, x, w, base, label, value, MW_WHITE); }
+static uint32_t firefight_terminal_balance(void);   /* #400: the pause overlay's SUPPLY (below, with the terminal) */
 static void firefight_overlay_draw(void) {
     if (!firefight_mode || !ff_overlay.open || !hud_text_ready()) return;
     if (ff_overlay.settings) {   /* the pause menu's pages, the world running dimmed behind them */
@@ -29290,6 +29291,15 @@ static void firefight_overlay_draw(void) {
     char line[96];
     const ff_dir_t *d = &ff.dir;
     if (ff_overlay.tab != FFO_TAB_CARNAGE) mw_card(s, 40, 90, 560, 316);
+#if OUTPOST_RELEASE
+    {   /* #400: the pause overlay's tab line, right end: the label one step down, the count lit (Gouache) */
+        char number[16];
+        snprintf(number, sizeof(number), "%lu", (unsigned long)firefight_terminal_balance());
+        const int w = s->width(s->user, MW_FONT_SMALL, number, 100);
+        mw_text_right(s, MW_FONT_SMALL, 600, 72, number, MW_WHITE, 100);
+        mw_text_right(s, MW_FONT_SMALL, 600 - w - s->width(s->user, MW_FONT_SMALL, " ", 100), 72, LB("SUPPLY"), MW_MUTE, 100);
+    }
+#endif
     if (ff_overlay.tab == FFO_TAB_ITEMS) ffp_items_tab_draw(s, 40, 90, MW_MUTE);   /* what every icon and every light shaft colour means */
     else
     if (ff_overlay.tab == FFO_TAB_CONTROLS) {   /* the live map of the scheme the player has (controls_effective_map: DUAL STICK on a one-stick pad reads as CLASSIC), as the BUTTON GUIDE lists it */
@@ -29488,6 +29498,7 @@ static void firefight_unseen_tick(float dt) {
 }
 
 /* The WAVE plate (firefight_wavehud.h): always on, whatever the director is doing; and, with 3 enemies or fewer left and none to spawn, a marker on each (through walls: that is the point). */
+static uint32_t firefight_terminal_balance(void);   /* #400: below, with the terminal */
 static void firefight_wave_plate_draw(void) {
     const ff_dir_t *d = &ff.dir;
     const unsigned left = ff.live + d->to_spawn;
@@ -29497,7 +29508,14 @@ static void firefight_wave_plate_draw(void) {
     fwh_lines(d, left, now_score, ff.kills, top, sizeof(top), bottom, sizeof(bottom));
     const mw_sink_t *s = gallery_mw();
     const int few = (d->state == FF_DIR_WAVE || d->state == FF_DIR_FINISH) && left >= 1 && left <= FWH_LAST_MAX;
+    int supply_under = 0;
+#if OUTPOST_RELEASE
+    supply_under = !fwh_append_supply(s, bottom, sizeof(bottom), (unsigned long)firefight_terminal_balance());   /* #400: the SUPPLY the terminal can spend, always on: a stat on the plate's bottom line, else centred under it */
+#endif
     fwh_draw_plate(s, top, bottom, few);
+#if OUTPOST_RELEASE
+    if (supply_under) fwh_draw_supply_line(s, (unsigned long)firefight_terminal_balance());
+#endif
     const int last = few && d->to_spawn == 0;
     if (gameplay.player.dead || (d->state != FF_DIR_WAVE && d->state != FF_DIR_FINISH)) return;
     fwh_enemy_t e[FWH_LAST_MAX + 2];

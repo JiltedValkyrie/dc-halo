@@ -473,8 +473,8 @@
    "tr": "ПРИПАСЫ: %lu"
   },
   {
-   "text": "%lu SUPPLY%s%s",
-   "tr": "ПРИПАСЫ: %lu%s%s"
+   "text": "%s    SUPPLY %lu",
+   "tr": "%s    ПРИПАСЫ %lu"
   },
   {
    "text": "%s   AGE %d",
@@ -1713,6 +1713,10 @@
    "tr": "ДЕЙСТВИЕ"
   },
   {
+   "text": "ADD SQUAD",
+   "tr": "ДОБАВИТЬ ОТРЯД"
+  },
+  {
    "text": "ADDRESS",
    "tr": "АДРЕС"
   },
@@ -2493,8 +2497,8 @@
    "tr": "ПОДСКАЗКИ КНОПОК"
   },
   {
-   "text": "BUY / START",
-   "tr": "КУПИТЬ / НАЧАТЬ"
+   "text": "BUY",
+   "tr": "КУПИТЬ"
   },
   {
    "text": "BUY THE SHOOTING RANGE FIRST.",
@@ -8038,12 +8042,12 @@
    "tr": "УРОВЕНЬ %u"
   },
   {
-   "text": "LEVEL %u   MAX",
-   "tr": "УРОВЕНЬ %u   МАКС"
+   "text": "LEVEL %u   COST %lu",
+   "tr": "УРОВЕНЬ %u   ЦЕНА %lu"
   },
   {
-   "text": "LEVEL %u   NEXT %lu",
-   "tr": "УРОВЕНЬ %u   ДАЛЕЕ %lu"
+   "text": "LEVEL %u   MAX",
+   "tr": "УРОВЕНЬ %u   МАКС"
   },
   {
    "text": "LEVEL SELECT",
@@ -8200,6 +8204,10 @@
   {
    "text": "LT / RT  TABS     UP / DOWN  CHOOSE     A  BUY     B / START  CLOSE",
    "tr": "LT / RT  ВКЛАДКИ     ВВЕРХ / ВНИЗ  ВЫБОР     A  КУПИТЬ     B / START  ЗАКРЫТЬ"
+  },
+  {
+   "text": "LV %u   COST %lu",
+   "tr": "УР %u   ЦЕНА %lu"
   },
   {
    "text": "Lamps and gunfire light characters and walls. Uses more CPU.",
@@ -9870,6 +9878,10 @@
    "tr": "ОТКРЫТО"
   },
   {
+   "text": "OPEN ROSTER",
+   "tr": "ОТКРЫТЬ СОСТАВ"
+  },
+  {
    "text": "OPENING",
    "tr": "ПРОЛОГ"
   },
@@ -10592,6 +10604,10 @@
   {
    "text": "Pelican",
    "tr": "Пеликан"
+  },
+  {
+   "text": "People you have met can join your team.",
+   "tr": "Те, кого вы встретили, могут вступить в команду."
   },
   {
    "text": "Percy Nakamura-Hale",
@@ -11401,6 +11417,10 @@
   {
    "text": "ROSTER 6, 2 WALK-INS",
    "tr": "СОСТАВ 6, 2 НОВИЧКА"
+  },
+  {
+   "text": "ROSTER OPEN",
+   "tr": "СОСТАВ ОТКРЫТ"
   },
   {
    "text": "ROUND ONE SHAFT. THE SURVEY",
@@ -12415,6 +12435,10 @@
    "tr": "ПРИПАСЫ"
   },
   {
+   "text": "SUPPLY %lu",
+   "tr": "ПРИПАСЫ %lu"
+  },
+  {
    "text": "SUPPLY +%u",
    "tr": "ПРИПАСЫ +%u"
   },
@@ -13271,6 +13295,10 @@
    "tr": "СЧЁТ КОМАНДЫ"
   },
   {
+   "text": "TEAM SEATS OPEN",
+   "tr": "СВОБОДНЫЕ МЕСТА"
+  },
+  {
    "text": "TEAMMATES?",
    "tr": "ТОВАРИЩИ?"
   },
@@ -14041,6 +14069,10 @@
   {
    "text": "Team effort, boss.",
    "tr": "Общая работа, босс."
+  },
+  {
+   "text": "Team seats open: %d of %d.",
+   "tr": "Свободно мест: %d из %d."
   },
   {
    "text": "Teleport back to the year 2001, slam sugary beverages and crunchy snacks.",

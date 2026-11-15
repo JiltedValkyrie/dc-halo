@@ -404,6 +404,8 @@ static int om_of_page(const menu_t *m) {
         case PAGE_OP_CODEX: return OM_CODEX;
         case PAGE_OP_TALK: return OM_TALK;
         case PAGE_OP_REWARD: return OM_REWARD;
+        case PAGE_OP_ROSTER_NOTE: return OM_ROSTER;   /* #399: the roster prompts keep the ROSTER's theme */
+        case PAGE_OP_SQUAD_ASK: return OM_CONTRACT;   /* the ask is read over the briefing's theme */
         case PAGE_OP_FIELDOPS: return OM_HUB;   /* the FIELD OPS report stays on the hub's theme */
         case PAGE_OP_PROFILE: case PAGE_OP_INTERESTS: return OM_PROFILE;
         case PAGE_FF_CODEX: return m->op_codex_hub ? OM_CODEX : OM_MISSIONS;
@@ -727,6 +729,10 @@ int main(int argc, char **argv) {
                 if(OUTPOST_RELEASE && !sim_before && menu.op.bot[OPS_ROSTER_REWARD].state!=OPS_BOT_LOCKED) {   /* contract 27: CHIEF (SIM) comes online */
                     menu.reward_next=menu.page==PAGE_OP_ARMOUR_UP ? (int)PAGE_OP_ARMOUR_UP : (int)PAGE_OP_CONTRACTS;
                     menu.page=PAGE_OP_REWARD;
+                }
+                if(OUTPOST_RELEASE && !cleared_before && menu.launch_contract==1 && ops_chain_done(&menu.op,1u)) {   /* #399 (her ask): Contract 1 cleared the first time: the roster can add team members now, said once before the pages that follow */
+                    menu.note_next=(int)menu.page;menu.squad_row=SQUAD_ROW_ADD;
+                    menu.page=PAGE_OP_ROSTER_NOTE;
                 }
                 {   /* the first clear's story report plays next (launch 11, once the title is back), then the pages just chosen */
                     const unsigned report=OUTPOST_RELEASE ? od_autoplay(&menu.op,(unsigned)menu.launch_contract,cleared_before) : 0u;
