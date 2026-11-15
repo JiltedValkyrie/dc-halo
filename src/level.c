@@ -48671,6 +48671,7 @@ static void mp_vehicles_filter(void) {
         if (!name) { unnamed++; continue; }   /* no tag name in tagindex.bin: not placed (closed, so a missing name never puts the whole Default set down) */
         const int type = mp_vehicle_type_of_name(name);
         if (!mp_vehicle_placement_allowed(online_set, type)) continue;
+        if (!mp_vehicle_game_type_ok(vehicle_defs.placements[pi].flags, mp_live ? mp_mode_start_type(mp_live->game.v.mode) : MP_GT_SLAYER)) continue;   /* #185 */
         mp_veh_allowed |= 1ull << pi;
         kept++;
         per[type >= 0 ? type : MP_VEH_TYPES]++;

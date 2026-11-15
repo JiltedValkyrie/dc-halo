@@ -4,7 +4,8 @@
 The host's vehicles.bin (export_vehicles.py, Blood Gulch's Warthog, Scorpion and Ghost types) is read back and its placements replaced by the Halo 2 map's own spawns,
 swapped onto the host's types (H2_VEHICLE_SWAP, Scholar 2026-11-07): the type table, physics and seats stay byte for byte, so the model, hull and sound loads are a CE map's
 (level.c load_models only loads the types a placement uses). The match places them through its variant set as every vehicle (src/mp_vehicles.h: Slayer places the Warthog
-only, game_engine.c:6226), so the Ghosts stand on sets that allow them. level.c mp_vehicles_file reads this file through map_mp_t vehicles.
+only, game_engine.c:6226), so the Ghosts stand on sets that allow them. #185: each spawn's Halo 2 game type (the netgame equipment row's game type[0], +0x04: 1 CTF only, 12 every
+game, 13 every game but CTF, the CE game_engine.h values) rides in the placement flags bits 8..11; the match keeps it by OpenCE's match_game_type (game_engine.c:3670). level.c mp_vehicles_file reads this file through map_mp_t vehicles.
 Run: python tools/assets/export_vehicles_h2.py <zanzibar> <assets_build/bloodgulch/vehicles.bin> <out vehicles_zanzibar.bin>   (the map from DCE_H2_MAPS / export/h2/maps)"""
 import struct
 import sys
@@ -16,6 +17,7 @@ import export_vehicles as ev  # noqa: E402
 
 BS = chr(92)
 EQUIP_ITMC_DATUM = en2.EQUIP_ITMC + 4
+EQUIP_GAME_TYPE = 0x04   # i16 game type[4] (export_netgame_h2.py layout)
 # Halo 2 vehicle spawn (netgame equipment row naming a vehc) -> the host's vehicle type path(s), first present wins; None = dropped (Scholar's final rows 2026-11-07).
 H2_VEHICLE_SWAP = {
     BS.join(("multiplayer", "single_vehicles", "warthog_gauss")): (BS.join(("vehicles", "rwarthog", "rwarthog")), BS.join(("vehicles", "warthog", "warthog"))),   # the rocket Warthog if the host has it, else the chain gun
@@ -47,9 +49,12 @@ def from_h2(m, host_blob):
         path = next((p for p in want if p in by_path), None)
         if path is None:
             raise ValueError(f"{name}: none of {want} is a vehicle type of the host (vehicles.bin has {sorted(by_path)})")
+        types = struct.unpack_from("<4h", mm, e + EQUIP_GAME_TYPE)
+        if types[1:] != (0, 0, 0) or not 0 < types[0] < 16:
+            raise ValueError(f"netgame equipment {k}: {name} game types {types}: only one, 1..15, fits the placement flags (bits 8..11)")
         pos = struct.unpack_from("<3f", mm, e + en2.EQUIP_POS)
         yaw, = struct.unpack_from("<f", mm, e + en2.EQUIP_POS + 12)
-        placements.append({"block_index": len(placements), "type": by_path[path], "name_index": -1, "flags": 0, "variant": 0, "team": 0, "pos": pos,
+        placements.append({"block_index": len(placements), "type": by_path[path], "name_index": -1, "flags": types[0] << 8, "variant": 0, "team": 0, "pos": pos,
                            "rot": (yaw, 0.0, 0.0), "body_vitality": 0.0, "bsp_mask": 1})   # bsp_mask 1: the hosted map is its folder's one BSP (map.c bsps[0])
         report.append((name, path, pos, yaw))
     model["placements"] = placements
