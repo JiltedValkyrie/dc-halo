@@ -27,8 +27,9 @@ NO_SPEAKER = 255
 MAX_POOL = 65535
 MAX_PERMS = 32   # OpenCE's 32 random permutations (tools/assets/build_dialogue.py build_index)
 SELECTABLE = ("tie",)   # tie rows of the tie list; anything else (ambiguous, unsure, missing) is used only when a human approved the clip
-# typographic marks the single byte pages lack, folded to their plain form before encoding (anything else that does not encode stops the bake); U+E900 is the source's speaker separator
-FOLD = {"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-", "…": "...", " ": " ", "": ""}
+# typographic marks the single byte pages lack, folded to their plain form before encoding (anything else that does not encode stops the bake); U+E900 is the source's speaker separator.
+# U+00A0 (the non-breaking space) is NOT folded: both pages have it as byte 0xA0 and the game's wrap never breaks on it (a name, a number group stay on one line: src/subtitles.c)
+FOLD = {"‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-", "…": "...", "": ""}
 FOLD_KEEP = {"cp1251": ("–", "—")}   # per code page: the marks the page has AND the subtitle font row draws stay (convert_fonts.py SUBTITLE_RU_CHARS: « » – — ° are in the RU row); the ellipsis is not in it, so it folds everywhere
 
 

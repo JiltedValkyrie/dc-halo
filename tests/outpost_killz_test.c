@@ -50,6 +50,31 @@ int main(void) {
     okz_note(&s, under, f, 1);
     CHECK(s.pos[2] == 7.0f, "a grounded point under the floor is never remembered");
 
+    /* #398: the deep floor, on the 23 contract / free-play circles measured on the real collision (spots = the lowest baked cell, probe = the lowest probed ground under the circle, area = the lowest
+     * area cell of the baker's own flood): the floor never kills walkable ground, and ends the pits */
+    {
+        static const struct { const char *name; float spots, probe, area; int pit; } arenas[] = {
+            { "BEACHHEAD", -0.4f, -0.6f, -0.5f, 0 }, { "HIGH GROUND", 21.8f, 2.6f, 21.7f, 0 }, { "ICEFALL", -0.9f, -1.0f, -1.1f, 0 }, { "WHITEOUT", -1.8f, -1.8f, -1.8f, 0 },
+            { "MESS HALL", -0.2f, 0.0f, -0.2f, 0 }, { "LIFEBOAT BAY", 1.8f, -3.4f, 1.8f, 0 }, { "CRASH SITE", 57.3f, 55.9f, 57.3f, 0 }, { "THE CLIFFSIDE", 63.7f, -78.9f, 63.7f, 1 },
+            { "THE RUBBLE", 64.6f, 64.6f, 64.5f, 0 }, { "GRAV LIFT FIELD", 101.4f, 51.6f, 101.4f, 1 }, { "SHUTTLE BAY", -27.0f, -199.2f, -27.0f, 1 }, { "SECURITY CENTRE", -13.4f, 2.1f, -13.4f, 0 },
+            { "BRIDGE CANYON", 20.0f, 16.7f, 20.0f, 0 }, { "CONTROL ROOM APPROACH", 54.7f, 51.7f, 54.6f, 0 }, { "THE SWAMP", 38.4f, 38.1f, 38.4f, 0 }, { "THE FACILITY YARD", 1.0f, 0.9f, 1.0f, 0 },
+            { "THE STACKS", 11.4f, 9.9f, 11.4f, 0 }, { "INDEX VAULT", 43.1f, -5.0f, 43.1f, 1 }, { "THE GENERATOR", 32.0f, 32.0f, 32.0f, 0 }, { "SHUTTLE BAY, FLOODED", -82.6f, -254.7f, -82.6f, 1 },
+            { "THE CONTROL DECK", -75.1f, -75.5f, -75.3f, 0 }, { "ENGINE ROOM", 1.0f, 2.0f, 1.0f, 0 }, { "THE LAST RUN", 30.5f, 30.9f, 30.5f, 0 },
+        };
+        for (unsigned i = 0; i < sizeof(arenas) / sizeof(arenas[0]); i++) {
+            const float was = okz_floor((arenas[i].probe < arenas[i].spots ? arenas[i].probe : arenas[i].spots));
+            const float now = okz_floor_deep(was, arenas[i].spots);
+            CHECK(!okz_below(arenas[i].area, now), "%s: an area cell (%g) is under the deep floor (%g)", arenas[i].name, (double)arenas[i].area, (double)now);
+            CHECK(now >= was, "%s: the deep floor never goes under the old one", arenas[i].name);
+            CHECK(now >= arenas[i].spots - OKZ_DEEP_WU, "%s: never more than %g under the baked cells (%g)", arenas[i].name, (double)OKZ_DEEP_WU, (double)now);
+            if (arenas[i].pit) CHECK(now > arenas[i].probe + 20.0f, "%s: the pit floor (%g) is under the kill floor (%g)", arenas[i].name, (double)arenas[i].probe, (double)now);
+            else if (arenas[i].spots - arenas[i].probe < 16.0f) CHECK(now == was, "%s: a floor within 16 wu of the cells stays as it was (%g -> %g)", arenas[i].name, (double)was, (double)now);
+        }
+        CHECK(okz_floor_deep(okz_floor(-82.9f + 4.0f), 63.7f) == 43.7f, "THE CLIFFSIDE: -82.9 -> 43.7");
+        CHECK(okz_floor_deep(-5.0f, OKZ_NONE) == -5.0f, "no baked cell: the floor is the old one");
+        CHECK(okz_floor_deep(-OKZ_NONE, 10.0f) == -10.0f, "no ground seen at all: the baked cells give a floor");
+    }
+
     /* the arena's lowest ground over a real chunk table layout: the biggest chunk is neither the lowest nor the last */
     bsp_chunk table[5] = {
         chunk(0, 40, 0, 0, 22, 10, 10, 30),        /* on the plateau, inside the circle */

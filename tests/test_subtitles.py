@@ -117,6 +117,8 @@ class HostReader(unittest.TestCase):
         self.assertEqual(self.wrap(10, 0, "abcdef"), ["48 abcdef"])
         self.assertEqual(self.wrap(400, 0, ""), [])
         self.assertEqual(self.wrap(52, 0, "aaa bbb"), ["52 aaa bbb"])                   # exactly the width fits
+        nb = self.wrap(60, 0, "aaa bbb\u00a0ccc ddd")   # a non-breaking space never breaks: the pair goes down together (the rest is a third line, dropped here)
+        self.assertEqual([nb[0], nb[1][:6], nb[1][-3:], len(nb)], ["24 aaa", "56 bbb", "ccc", 2])   # the byte itself prints in the console's code page: not compared
 
     def pages(self, width, prefix, ms, text):
         return subprocess.run([str(self.exe), "pages", str(width), str(prefix), str(ms), text], capture_output=True, text=True, check=True).stdout.splitlines()
@@ -153,6 +155,13 @@ class HostReader(unittest.TestCase):
         turns = [int(r.split("|")[0]) for r in rows]
         self.assertEqual(turns, sorted(turns, reverse=True))                                                  # the hold left only falls; the last page holds to the end
         self.assertEqual(turns[-1], 0)
+
+    def test_the_non_breaking_space_needs_no_font_row(self):
+        self.assertEqual(self.run_check(sb.pack([dict(clip=1, text="Guilty\u00a0Spark")]), 0, (1, 0))[0], "OK 1 0 0")          # high 0: an English blob with names marked loads no row
+        self.assertEqual(self.run_check(sb.pack([dict(clip=1, text="caf\u00e9\u00a0x")], "PT_BR"), 1, (1, 0))[0], "OK 1 0 1")   # a real letter past ASCII still asks for it
+        text = source("src/subtitles.c")
+        self.assertIn("static unsigned advance(unsigned char c) { return c == SUBS_NBSP ? hud_large_advance(' ') :", text)                # a space's width, whatever the row holds
+        self.assertIn("#define SUBS_NBSP 0xA0u", source("src/subtitles.h"))
 
     def test_pages_wiring(self):
         text = source("src/subtitles.c")

@@ -80,6 +80,13 @@ class Format(unittest.TestCase):
         for language in ("EN", "PT_BR"):
             self.assertEqual(sb.unpack(sb.pack([dict(clip=1, text="a – b — c…")], language))["lines"][0]["text"], "a - b - c...")
 
+    def test_the_non_breaking_space_is_kept(self):   # names and number groups: byte 0xA0 in both pages, the game's wrap does not break on it
+        for lang, page in (("EN", "latin-1"), ("PT_BR", "latin-1"), ("RU", "cp1251")):
+            blob = sb.pack([dict(clip=1, text="Guilty Spark 25 000")], lang)
+            self.assertIn("Guilty Spark 25 000".encode(page), blob)
+            self.assertEqual(sb.unpack(blob)["lines"][0]["text"], "Guilty Spark 25 000")
+        self.assertNotIn(" ", sb.FOLD)
+
     def test_typographic_marks_are_folded_and_other_letters_refused(self):
         d = sb.unpack(sb.pack([dict(clip=1, text="“Fake” – it’s…")]))
         self.assertEqual(d["lines"][0]["text"], '"Fake" - it\'s...')

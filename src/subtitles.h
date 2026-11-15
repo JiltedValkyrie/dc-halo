@@ -10,6 +10,7 @@
 
 #define SUBS_NO_SPEAKER 255u
 #define SUBS_MAX_PERMS 32u
+#define SUBS_NBSP 0xA0u        /* the non-breaking space of Latin-1 and CP1251: a space the wrap never breaks on (a name, a number group), drawn as a space, no glyph */
 #define SUBS_LINES 2u          /* at most two lines on screen (Gouache); a longer text shows as pages (subs_page) */
 #define SUBS_WIDTH 400u        /* the block's width cap, 640x480 px: 66 % of the safe width, so x >= 120 clears the motion tracker */
 
