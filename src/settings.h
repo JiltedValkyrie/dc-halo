@@ -41,8 +41,8 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size);
  * (achievements, skulls), the level saves, HALOPOST, the FIREFIGHT table, HALONETK / HALONETR. */
 #define SETTINGS_GEN_BYTE 325
 #define SETTINGS_GEN_MARK 0x80u
-#define SETTINGS_GENERATION 1       /* this build writes it (b6, 2026-11-11: the first) */
-#define SETTINGS_MIN_GENERATION 1   /* the oldest it applies: 1 = every save before b6 is ignored once */
+#define SETTINGS_GENERATION 2       /* this build writes it (2026-11-15: the second; b6 2026-11-11 was the first) */
+#define SETTINGS_MIN_GENERATION 2   /* the oldest it applies: 2 = every save written by b6 .. b14 (generation 1) and before is ignored once (her order 2026-11-15: odd lighting after the bytes moved across versions) */
 int settings_generation(const uint8_t *data, size_t size);   /* 0 for a save from before #283 (or no byte 325) */
 /* settings_unpack for a save of SETTINGS_MIN_GENERATION or later; an older one keeps only its non-settings (above), sets m->dirty so the new generation is written at
  * the next save, and returns 1. -1 for a blob settings_unpack refuses (m untouched). */

@@ -30,6 +30,8 @@ or anti-aliasing change applies only after exiting to the menu and loading again
 **In a running game** (SETTINGS from the pause menu) **RESOLUTION cannot be changed at all**: the row is greyed, with "Locked in a running game. Quit to the title to change it.". The four QUALITY presets and RESTORE DEFAULTS set everything else and leave the resolution as it is. The one exception is **XTREME** when the game is at 640x480: it asks first, and **SAVE, MAIN MENU** saves the game to the VMU and leaves for the main menu with XTREME on; **CONTINUE** (loading that save) then runs at 320x240. **KEEP CURRENT** applies XTREME at the current resolution and the game goes on. If the save fails (no VMU, VMU full), nothing changes: you stay in your game and the VIDEO page says why. Saved on the first VMU
 (`HALOCFG`). Menu copy and extra notes: [docs/CONTROLS.md](CONTROLS.md).
 
+**Settings from older builds.** The settings your older builds saved (video, lighting, controls, audio, the first-start answers) are not read by this build: it starts from the defaults and asks the first-start questions again; the Master Chief unlock, the recordings you have seen and your multiplayer name and armour are kept. Your achievements, skulls, level progress and the other saved files are not touched. Settings saved by this build load as usual.
+
 Keep this section in sync with `menu.c video_presets` / `video_apply_options` (see AGENTS.md).
 
 ### Presets (what QUALITY sets)
