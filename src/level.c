@@ -8923,7 +8923,7 @@ static inline int skull_hand_view(void) { return skull_held && skull_world_ok() 
 #endif
 #define SKULL_HAND_X 160.0f      /* Gouache 2026-11-06, at 640x480 from the screen centre: the skull centre 1/4 in from the right edge (x +160) ... */
 #define SKULL_HAND_Y (-80.0f)    /* ... and 1/3 up from the bottom (y 80 below the centre): right hand, low, never over the centre */
-#define SKULL_HAND_SPAN 96.0f    /* the skull spans 20 % of the screen height (96 of 480 px; Gouache: 104 crowds the reticle and reads as a HUD badge, 104 only if she still says tiny, never above 110); #331 (her b7: 'very tiny'): was 72 px, 15 % (Gouache 2026-11-06), a first cut was a fixed scale 1.2 = ~190 px, 40 %. Gouache's verdict on the test image */
+#define SKULL_HAND_SPAN 140.0f   /* the skull spans 29 % of the screen height (140 of 480 px; Gouache 2026-11-14 after her boot "a bit tiny": a trophy in hand, still clear of the crosshair and the weapon at rest, no more); was 96 px, 20 %; #331 (her b7: 'very tiny'): was 72 px, 15 % (Gouache 2026-11-06), a first cut was a fixed scale 1.2 = ~190 px, 40 %. Gouache's verdict on the test image */
 #define SKULL_HAND_DROP 0.15f    /* #331 (her b7: 'a little high in the hands'): the skull at the posed grip sits this share of its own diameter lower (skull_hand_at); the screen spot (no arms) is unchanged */
 #define SKULL_HAND_FWD 0.30f     /* wu ahead of the eye; the screen figures above are worked back to wu from the lens (focal) so they hold at any field of view */
 #define SKULL_ARC_TICKS 11.0f    /* the DRAWN arc: up and across in 6 ticks (CE's key frame), back at rest at tick 11 (367 ms); the blow and the cooldown stay on the 28 frame swing */
