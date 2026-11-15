@@ -60,6 +60,12 @@ static uint32_t swarm_steps, swarm_fallbacks;
 static uint32_t probe_sync_walks,probe_sync_hits,probe_sync_us,probe_sync_worst_us,probe_async_jobs,probe_async_us,probe_flyer_rays;
 static void script_loop_begin(uint32_t start_clip, float gain) { (void)start_clip; (void)gain; }
 static void chair_seat_event(const void *e) { (void)e; }
+/* 2026-11-15: the d40 arena shrink and its RESTART LEVEL regrow (#393, 6e07784c), the checkpoint give-up counters (#391, b5dd4457) and the d40 escape's checkpoint request: declared here, inert. */
+static size_t campaign_arena_cap;
+static void campaign_arena_shrink_d40(void) {}
+static void campaign_arena_regrow(void) {}
+static uint8_t autosave_why, autosave_giveups;
+static void d40_run_switch_save(void) {}
 static const char *banner_text;   /* the last notice level_campaign put on the loading screen */
 static void loading_set_banner(const char *text) { if (text) banner_text = text; }
 static campaign_t campaign;

@@ -41,6 +41,9 @@ static uint32_t static_placement_count;
 static int model_marker(const model_t *m, const char *name, unsigned variant, unsigned *node, anim_mat_t *out) { (void)m; (void)name; (void)variant; (void)node; (void)out; return 0; }
 static void model_node_bind(const model_t *m, unsigned node, anim_mat_t *out) { (void)m; (void)node; (void)out; }
 static void placement_matrix(const placement_t *pl, anim_mat_t *out) { (void)pl; (void)out; }
+/* 2026-11-15 F-ENEMY-FADE-IN (45005be3): the level reset clears the spawn fades (memset(sfade...); sfade_calm = 0); the per actor state is src/spawn_fade.h's, tests/test_spawn_fade.py runs the real one */
+static unsigned char sfade[64 * 16];
+static uint32_t sfade_calm;
 """
 HARNESS = r'''
 #include <assert.h>
