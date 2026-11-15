@@ -280,6 +280,15 @@
  },
  {
   "folder": "x50",
+  "clip": "men12",
+  "tag": 1648,
+  "perm_name": "men12",
+  "seconds": null,
+  "speaker": "Marine",
+  "en": "But, sir-"
+ },
+ {
+  "folder": "x50",
   "clip": "sgt15",
   "tag": 1649,
   "perm_name": "sgt15",
@@ -412,6 +421,15 @@
   "seconds": 1.901,
   "speaker": "Sgt. Johnson",
   "en": "Don't even think about it, Marine!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men17",
+  "tag": 1666,
+  "perm_name": "men17",
+  "seconds": null,
+  "speaker": "Marine",
+  "en": "Aw, this is loco!"
  },
  {
   "folder": "x50",

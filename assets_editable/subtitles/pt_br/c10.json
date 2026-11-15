@@ -280,6 +280,15 @@
  },
  {
   "folder": "x50",
+  "clip": "men12",
+  "tag": 1648,
+  "perm_name": "men12",
+  "seconds": null,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Mas, senhor-"
+ },
+ {
+  "folder": "x50",
   "clip": "sgt15",
   "tag": 1649,
   "perm_name": "sgt15",
@@ -412,6 +421,15 @@
   "seconds": 1.901,
   "speaker_pt_br": "Sgt. Johnson",
   "pt_br": "Nem pense nisso, fuzileiro!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men17",
+  "tag": 1666,
+  "perm_name": "men17",
+  "seconds": null,
+  "speaker_pt_br": "Fuzileiro",
+  "pt_br": "Ah, isso é loucura!"
  },
  {
   "folder": "x50",

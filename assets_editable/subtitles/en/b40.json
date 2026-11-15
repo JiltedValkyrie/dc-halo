@@ -37,6 +37,15 @@
  },
  {
   "folder": "b40",
+  "clip": "b40_extract_020_cortana",
+  "tag": 1008,
+  "perm_name": "B40_extract_020_CORTANA",
+  "seconds": null,
+  "speaker": "Cortana",
+  "en": "That terminal. Try there."
+ },
+ {
+  "folder": "b40",
   "clip": "b40_extract_030_chief",
   "tag": 1015,
   "perm_name": "B40_extract_030_CHIEF",
@@ -160,6 +169,15 @@
   "seconds": 1.875,
   "speaker": "Cortana",
   "en": "The captain, we've got to stop the captain!"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_160_chief",
+  "tag": 1029,
+  "perm_name": "B40_extract_160_CHIEF",
+  "seconds": null,
+  "speaker": "Master Chief",
+  "en": "Keyes? What-"
  },
  {
   "folder": "b40",

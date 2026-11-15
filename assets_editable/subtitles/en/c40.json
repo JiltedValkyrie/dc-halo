@@ -136,6 +136,15 @@
  },
  {
   "folder": "c40",
+  "clip": "c40_insert_170_monitor",
+  "tag": 539,
+  "perm_name": "C40_insert_170_MONITOR",
+  "seconds": null,
+  "speaker": "343 Guilty Spark",
+  "en": "A construct? In the Core? That is absolutely unacceptable!"
+ },
+ {
+  "folder": "c40",
   "clip": "c40_insert_180_cortana",
   "tag": 540,
   "perm_name": "C40_insert_180_CORTANA",
@@ -244,12 +253,30 @@
  },
  {
   "folder": "c40",
+  "clip": "c40_insert_300_monitor",
+  "tag": 559,
+  "perm_name": "C40_insert_300_MONITOR",
+  "seconds": null,
+  "speaker": "343 Guilty Spark",
+  "en": "More or less. Technically, this installation's pulse has a maximum effective radius of 25,000 light-years. But once the others follow suit, this galaxy will be quite devoid of life, or at least any life with sufficient bio-mass to sustain the Flood."
+ },
+ {
+  "folder": "c40",
   "clip": "c40_insert_310_monitor",
   "tag": 560,
   "perm_name": "B40_insert_310_MONITOR",
   "seconds": 1.054,
   "speaker": "343 Guilty Spark",
   "en": "But you already knew that."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_320_monitor",
+  "tag": 561,
+  "perm_name": "B40_insert_320_MONITOR",
+  "seconds": null,
+  "speaker": "343 Guilty Spark",
+  "en": "I mean, how couldn't you?"
  },
  {
   "folder": "c40",
@@ -340,6 +367,15 @@
   "seconds": 0.575,
   "speaker": "343 Guilty Spark",
   "en": "So be it."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_430_monitor",
+  "tag": 574,
+  "perm_name": "C40_insert_430_MONITOR",
+  "seconds": null,
+  "speaker": "343 Guilty Spark",
+  "en": "Save his head. Dispose of the rest."
  },
  {
   "folder": "c40",
