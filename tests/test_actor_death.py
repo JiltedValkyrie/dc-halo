@@ -33,6 +33,15 @@ static const vehicle_rider_row_t *actor_seat_row(const gameplay_actor_t *a, int 
 static int actor_seat_idle(const gameplay_actor_t *a, const vehicle_rider_row_t *r) { (void)a; (void)r; return -1; }
 '''
 
+# 2026-11-15: the M4 slice now carries level.c's a10 bridge chair block (#365, 461a1658: chair_seats_frame / chair_seat_event, placement lookups by script name);
+# the harness has no placements or chair rows, so they are declared here and answer 'no chair' (the block then does nothing).
+CHAIR_STUBS = """typedef struct { int16_t model; int16_t script_name; uint16_t variant; uint8_t absent; } placement_t;
+static placement_t placements[1];
+static uint32_t static_placement_count;
+static int model_marker(const model_t *m, const char *name, unsigned variant, unsigned *node, anim_mat_t *out) { (void)m; (void)name; (void)variant; (void)node; (void)out; return 0; }
+static void model_node_bind(const model_t *m, unsigned node, anim_mat_t *out) { (void)m; (void)node; (void)out; }
+static void placement_matrix(const placement_t *pl, anim_mat_t *out) { (void)pl; (void)out; }
+"""
 HARNESS = r'''
 #include <assert.h>
 #include <math.h>
@@ -1145,7 +1154,7 @@ class ActorDeathHarness(unittest.TestCase):
             "corpse_state": sliced(source, "static corpse_pool_t corpse_pool;", "static uint32_t corpse_frame;") + "static uint32_t corpse_frame;" + CORPSE_FADE_STUBS,
             "blend_block": sliced(source, "#define DEATH_BLEND_TICKS", "static void pose_corpse("),
             "custom_shared": sliced(source, "/* Scripted custom animations and permutations (hs custom_animation", "/* The tinted additive shaders of the actor build_ctx draws next"),
-            "m4_block": sliced(source, "#define PING_BLEND_TICKS", "/* gameplay.c voice events to src/aivox.c"),
+            "m4_block": CHAIR_STUBS + sliced(source, "#define PING_BLEND_TICKS", "/* gameplay.c voice events to src/aivox.c"),
         }
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp) / "actor_death.c"
