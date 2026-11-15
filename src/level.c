@@ -140,6 +140,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "impostor.h"
 #include "placement_lod.h"
 #include "model_tier.h"
+#include "aimed_detail.h"   /* AIMED DETAIL (F-AIMED-FIDELITY): the pure rule, tests/aimed_detail_test.c */
 #include "model_slim.h"
 #include "spawn_cap.h"
 #include "balanced_near.h"
@@ -7339,8 +7340,10 @@ static void mp_female_free(void) {
 }
 #endif
 static void mc_cache_free(void);   /* #378: below, with draw_part */
+static void aimf_free(void);   /* AIMED DETAIL: below, with sxfar_mesh */
 static void unload_models(void) {
     mc_cache_free();   /* #378 */
+    aimf_free();   /* AIMED DETAIL: the aimed enemy's Fidelity meshes go with the level's models */
 #if DCE_MULTIPLAYER
     mp_female_free();
 #endif
@@ -8126,8 +8129,11 @@ static int load_model(model_t *m, const model_row_t *row) {
     }
     m->data_bytes = size;
     if (!slimmed) {
-        m->data = memalign(32, (size + 31) & ~31u);
-        if (!m->data || !loading_read(row->file, row->offset, m->data, size)) return -1;
+        if (row->mem) m->data = (void *)row->mem;   /* AIMED DETAIL: the blob is already in RAM (aimf_pump's chunked read); the model owns it from here, a failed load too */
+        else {
+            m->data = memalign(32, (size + 31) & ~31u);
+            if (!m->data || !loading_read(row->file, row->offset, m->data, size)) return -1;
+        }
     }
     if (memcmp(m->data, "DCMD", 4)) return -1;
     m->slimmed = (uint8_t)slimmed;
@@ -8417,6 +8423,144 @@ static void sxfar_load_meshes(void) {
 static const model_t *sxfar_mesh(const model_t *m, uint32_t placement, int lod) {
     return lod && m->xfar && m->character && placement_floor_far && placement < placement_capacity && (placement_floor_far[placement] & SXFAR_STATE) ? (const model_t *)m->xfar : m;
 }
+#if !DCE_MULTIPLAYER
+/* AIMED DETAIL (her rule 2026-11-15, Lead GO; Halo: DCE DEPARTURE F-AIMED-FIDELITY, SH-4 vertex budget; the rule and its numbers: src/aimed_detail.h): at OBJECT DETAIL DYNAMIC the hostile the aim
+ * assist has draws its Fidelity near mesh (models_f.pak) instead of the Performance one. The same shape as SUPER XFAR (sxfar_mesh): a second mesh of the same nodes, load_model'd alone
+ * and drawn with the placement's own skin; the base model keeps everything else (animation, shadows, cards, the sight and hit boxes). The F blob of a kind is read the first time that
+ * kind is aimed at, AIMD_CHUNK_BYTES a frame (aimf_pump), into at most AIMD_SLOTS slots (LRU), only while free RAM stays AIMD_RAM_MIN past it; freed with the level's models. A kind with no
+ * F row (jackal, hunter, carrier, elite_special, crewman, pilot ...), a stale or different blob, a part bigger than the render buffers, no RAM: the Performance mesh, as before. */
+static struct {
+    uint8_t on;                        /* OBJECT DETAIL DYNAMIC (video_apply_options) */
+    uint8_t pak_tried;
+    FILE *pak;                         /* models_f.pak, opened at the first request */
+    uint32_t *rows;
+    uint32_t count;
+    aimd_target_t target;
+    aimd_slot_t slot[AIMD_SLOTS];
+    uint32_t offset[AIMD_SLOTS], crc[AIMD_SLOTS];
+    uint8_t *blob[AIMD_SLOTS];         /* the chunked read's buffer (memalign 32): adopted by load_model (row.mem) */
+    model_t *mesh[AIMD_SLOTS];         /* READY: the Fidelity near mesh */
+    uint32_t tick, stamp, loaded, refused;
+} aimf;
+static void aimf_set(int on) {
+    if (on && !aimf.on) aimd_target_reset(&aimf.target);   /* the zeroed state is actor 0: nobody holds the detail when it turns on */
+    aimf.on = (uint8_t)(on != 0);
+}
+static void aimf_slot_clear(int i) {
+    if (aimf.mesh[i]) { free_model(aimf.mesh[i]); free(aimf.mesh[i]); aimf.mesh[i] = NULL; }
+    free(aimf.blob[i]); aimf.blob[i] = NULL;
+    memset(&aimf.slot[i], 0, sizeof(aimf.slot[i]));
+}
+static void aimf_free(void) {
+    const uint8_t on = aimf.on;
+    for (int i = 0; i < AIMD_SLOTS; i++) aimf_slot_clear(i);
+    if (aimf.pak) fclose(aimf.pak);
+    free(aimf.rows);
+    memset(&aimf, 0, sizeof(aimf));
+    aimf.on = on;
+    aimd_target_reset(&aimf.target);
+}
+static int aimf_open(void) {
+    if (aimf.pak) return 1;
+    if (aimf.pak_tried) return 0;
+    aimf.pak_tried = 1;
+    uint32_t head[2];
+    FILE *f = fopen(map_file(model_tier_pak_name(MODEL_TIER_PAK_FIDELITY)), "rb");
+    if (!f) return 0;
+    if (!read_at(f, 0, head, sizeof(head)) || memcmp(head, "DCMT", 4) || !head[1] || head[1] > 1024) { fclose(f); return 0; }
+    uint32_t *rows = malloc((size_t)head[1] * MODEL_TIER_PAK_WORDS * 4);
+    if (!rows || !read_at(f, 8, rows, (size_t)head[1] * MODEL_TIER_PAK_WORDS * 4)) { free(rows); fclose(f); return 0; }
+    aimf.pak = f; aimf.rows = rows; aimf.count = head[1];
+    return 1;
+}
+static void aimf_refuse(int i, const char *why, uint32_t tag) {
+    free(aimf.blob[i]); aimf.blob[i] = NULL;
+    aimf.slot[i].state = AIMD_REFUSED;
+    aimf.refused++;
+    printf("AIMED DETAIL: tag %lu not shown at the Fidelity near: %s\n", (unsigned long)tag, why);
+}
+/* The first time a kind is aimed at: its row, the RAM guard, the blob's buffer; the chunks follow in aimf_pump. */
+static void aimf_request(const model_t *m) {
+    if (aimd_find(aimf.slot, m->tag) >= 0 || !aimf_open()) return;
+    const int k = model_tier_pak_find(aimf.rows, aimf.count, m->tag);
+    const int i = aimd_victim(aimf.slot);
+    if (i < 0) return;   /* one blob loads at a time */
+    if (k < 0) {   /* no Fidelity blob for this kind: remembered, so it is not looked up every frame */
+        aimf_slot_clear(i);
+        aimf.slot[i].tag = m->tag; aimf.slot[i].state = AIMD_REFUSED; aimf.slot[i].stamp = aimf.stamp++;
+        return;
+    }
+    const uint32_t *r = aimf.rows + (uint32_t)k * MODEL_TIER_PAK_WORDS;
+    aimf_slot_clear(i);
+    aimf.slot[i].tag = m->tag; aimf.slot[i].stamp = aimf.stamp++; aimf.slot[i].size = r[2]; aimf.slot[i].done = 0;
+    aimf.offset[i] = r[1]; aimf.crc[i] = r[3];
+    if (!aimd_ram_ok(sys_free_ram(), r[2])) { aimf_refuse(i, "RAM under the 2 MB guard or the blob too big", m->tag); return; }
+    aimf.blob[i] = memalign(32, (r[2] + 31u) & ~31u);
+    if (!aimf.blob[i]) { aimf_refuse(i, "no RAM for the blob", m->tag); return; }
+    aimf.slot[i].state = AIMD_LOADING;
+}
+/* One chunk of the LOADING blob a frame; the last chunk builds the mesh. */
+static void aimf_pump(void) {
+    for (int i = 0; i < AIMD_SLOTS; i++) {
+        aimd_slot_t *s = &aimf.slot[i];
+        if (s->state != AIMD_LOADING) continue;
+        const uint32_t n = aimd_chunk(s);
+        if (n && !read_at(aimf.pak, aimf.offset[i] + s->done, aimf.blob[i] + s->done, n)) { aimf_refuse(i, "disc read failed", s->tag); return; }
+        s->done += n;
+        if (s->done < s->size) return;
+        const model_t *base = NULL;
+        for (uint32_t b = 0; b < model_count && !base; b++) if (models[b].tag == s->tag && models[b].character && models[b].data && !models[b].shared_mesh) base = &models[b];
+        model_t *x = base ? calloc(1, sizeof(model_t)) : NULL;
+        const uint32_t part_before = max_part_vertices;
+        const model_row_t row = { .file = NULL, .offset = 0, .size = s->size, .crc = aimf.crc[i], .tier = MODEL_TIER_PAK_FIDELITY, .mem = aimf.blob[i] };
+        if (!x) { aimf_refuse(i, "no model or no RAM", s->tag); return; }
+        const int ok = load_model(x, &row) >= 0;
+        aimf.blob[i] = NULL;   /* load_model took it (x->data), a failed load too: free_model frees it */
+        const uint32_t part_verts = max_part_vertices;
+        max_part_vertices = part_before;   /* the render buffers were sized for the level's models: this mesh must fit them, it never grows them */
+        if (!ok || x->nodes != base->nodes || x->shaders != base->shaders || part_verts > render_buffer_verts) {
+            free_model(x); free(x);
+            aimf_refuse(i, !ok ? "the blob did not load" : "its nodes or shaders differ, or a part is bigger than the render buffers", s->tag);
+            return;
+        }
+        x->tag = base->tag; x->character = base->character; x->cine_hero = base->cine_hero;
+        x->soft_groups = base->soft_groups; x->soft_random = base->soft_random; x->soft_size = base->soft_size;
+        memcpy(x->soft_node, base->soft_node, sizeof(x->soft_node));
+        x->far_lighter = base->far_lighter; x->ff_low_far = base->ff_low_far;
+        aimf.mesh[i] = x;
+        s->state = AIMD_READY;
+        aimf.loaded++;
+        printf("AIMED DETAIL: tag %lu loaded at the Fidelity near, %lu KB (%lu free)\n", (unsigned long)s->tag, (unsigned long)(s->size / 1024u), (unsigned long)(sys_free_ram() / 1024u));
+        return;
+    }
+}
+/* Once a frame, the opaque pass: who holds the detail, and the next chunk. */
+static void aimf_frame(void) {
+    if (!aimf.on || !campaign_mode || cinema_mode || gallery_on || firefight_mode) return;
+    int aimed = -1;
+    if (aim_has && aim_cur.actor >= 0 && aim_cur.actor < GP_MAX_ACTORS) {
+        const gameplay_actor_t *a = &gameplay.actors[aim_cur.actor];
+        if (a->occupied && a->state != GP_DEAD && faction_hostile_to_player(a->faction)) aimed = aim_cur.actor;
+    }
+    aimf.tick = gameplay.tick;
+    aimd_target_update(&aimf.target, aimed, aimf.tick);
+    aimf_pump();
+}
+/* The mesh a placement draws: the Fidelity near one while it is the aimed hostile and drawn near, else m. The Performance mesh stays until the blob has loaded. */
+static const model_t *aimf_mesh(const model_t *m, const placement_t *pl, int lod, int translucent) {
+    if (!aimf.on || aimf.target.actor < 0 || pl->actor != aimf.target.actor || lod || !m->character || m->hero || m->chief) return m;
+    const int i = aimd_find(aimf.slot, m->tag);
+    if (i < 0) { if (!translucent) aimf_request(m); return m; }
+    if (aimf.slot[i].state != AIMD_READY || !aimf.mesh[i]) return m;
+    aimf.slot[i].stamp = aimf.stamp++;
+    return aimf.mesh[i];
+}
+#else
+static void aimf_set(int on) { (void)on; }
+static void aimf_free(void) {}
+static void aimf_frame(void) {}
+static const model_t *aimf_mesh(const model_t *m, const placement_t *pl, int lod, int translucent) { (void)pl; (void)lod; (void)translucent; return m; }
+#endif
 #if DCE_MULTIPLAYER
 static void mp_female_load(void) {
     mp_female_free();
@@ -18696,6 +18840,7 @@ static void draw_models(int translucent) {
         if (placement_matcap) memset(placement_matcap, 0, placement_count);
         matcap_skin_used = 0;
         mc_cache_reset();   /* #378 */
+        aimf_frame();   /* AIMED DETAIL: who holds the Fidelity near mesh, the blob's next chunk */
         matcap_sheen_n = 0;   /* settings diet: MATCAP_SHEEN_NEAREST */
         if (placement_kept)   /* a placement the last opaque pass skipped before its choice (frustum, cluster, reach, a fade) keeps no stale KEPT_DROPPED */
             for (uint32_t i = 0; i < static_placement_count && i < placement_count; i++)
@@ -19143,9 +19288,9 @@ static void draw_models(int translucent) {
 #if !DCE_MULTIPLAYER
         if (m->beam_emitter && pl->device >= 0) beam_rgb[0] = beam_rgb[1] = beam_rgb[2] = beam_fade(&devices.dev[pl->device]);   /* #171 */
 #endif
-#define sx_dm sxfar_mesh(mp_dm, placement_order[k].i, mode == IMPOSTOR_DRAW_FAR)   /* SUPER XFAR: same nodes, this skin (a macro, as mp_dm: no new declaration here) */
+#define sx_dm aimf_mesh(sxfar_mesh(mp_dm, placement_order[k].i, mode == IMPOSTOR_DRAW_FAR), pl, mode == IMPOSTOR_DRAW_FAR, translucent)   /* SUPER XFAR: same nodes, this skin; AIMED DETAIL: the aimed enemy's Fidelity near mesh (a macro, as mp_dm: no new declaration here) */
         build_ctx(sx_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);
-        if (sx_dm != mp_dm && !translucent) sxfar_meshes_drawn++;   /* VERBOSE PROPS: SXFAR */
+        if (sxfar_mesh(mp_dm, placement_order[k].i, mode == IMPOSTOR_DRAW_FAR) != mp_dm && !translucent) sxfar_meshes_drawn++;   /* VERBOSE PROPS: SXFAR */
         if (cortana_fx) cortana_shade_prepare(m, sh4der_knobs(), 0);   /* after build_ctx: it reads her node rows; zero cost beyond 1.0 wu (the distance fade turns it off) */
         dyn_object_prepare(m, pl, placement_order[k].i);   /* its dynamic lights (OBJECT LIGHTING value 2), count 0 otherwise */
         if (m->chief && show_stats > 0 && !translucent && !pl->seated) chief_light_log(m, pl, lightmap_lit ? light : NULL);   /* CHIEF LIGHT row (DEBUG INFO) */
@@ -26822,6 +26967,7 @@ static void video_apply_options(const video_t *video) {
 #if DCE_MULTIPLAYER
     if (mp_mode) frame_far_on = 0;   /* her order 11-07: no dynamic stepping in a match (S1 FRAME FAR; S2 / S3 are off with MP_DRAW_OPTION): OBJECT DETAIL DYNAMIC is the Balanced tier, fixed */
 #endif
+    aimf_set(video && video->object_detail == VIDEO_OBJECT_DYNAMIC);   /* AIMED DETAIL (F-AIMED-FIDELITY): the aimed enemy at the Fidelity near mesh */
     frame_far_hold_aim = video && video->object_detail == VIDEO_OBJECT_DYNAMIC;   /* v43 DYNAMIC: the aim target stays near; DYNAMIC (STRONG) takes it too */
     {
         const int cd = video ? video->cutscene_detail : IMPOSTOR_DETAIL_LEVELS - 1;
