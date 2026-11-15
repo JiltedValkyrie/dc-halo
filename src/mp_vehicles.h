@@ -13,6 +13,7 @@
 #define DCE_MP_VEHICLES_H
 
 #include <string.h>
+#include "mp_engine.h"   /* #185: mp_match_game_type, MP_GT_* */
 
 /* game/game_engine.h:207-215 _variant_vehicle_* */
 enum { MP_VEH_WARTHOG = 0, MP_VEH_GHOST, MP_VEH_SCORPION, MP_VEH_ROCKET_WARTHOG, MP_VEH_BANSHEE, MP_VEH_GUN_TURRET, MP_VEH_TYPES };
@@ -37,6 +38,13 @@ static inline int mp_vehicle_placement_allowed(int set, int type) {
     if (set == MP_VEH_SET_DEFAULT) return type == MP_VEH_NONE || type <= MP_VEH_SCORPION;
     if (type == MP_VEH_NONE) return set != MP_VEH_SET_NONE;
     return set != MP_VEH_SET_NONE && set - MP_VEH_SET_WARTHOG == type;
+}
+
+/* #185: a Halo 2 hosted spawn's game type (placement flags bits 8..11, export_vehicles_h2.py; 0 on every CE map: no test) against the match's, by OpenCE's
+ * match_game_type (game_engine.c:3670, mp_engine.h mp_match_game_type): Zanzibar's CTF-only Ghost stands in CTF only, its Warthog and a Ghost in every game but CTF. */
+static inline int mp_vehicle_game_type_ok(unsigned flags, int type) {
+    const int16_t gt = (int16_t)(flags >> 8 & 15u);
+    return !gt || mp_match_game_type(type, 1, &gt);
 }
 
 /* game_engine.c:6226 (Slayer), :6094 (Team Slayer): the built-in variants' set. */

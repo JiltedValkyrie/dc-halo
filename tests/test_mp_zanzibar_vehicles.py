@@ -35,6 +35,12 @@ class Wiring(unittest.TestCase):
         import verify_build_inputs as v
         self.assertEqual(v.MP_H2_VEHICLES, mp_maps.MP_H2_VEHICLES)
 
+    def test_game_type_rides_the_flags(self):
+        self.assertIn('"flags": types[0] << 8', read("tools/assets/export_vehicles_h2.py"))
+        self.assertIn("static inline int mp_vehicle_game_type_ok(unsigned flags, int type) {", read("src/mp_vehicles.h"))
+        self.assertIn("if (!mp_vehicle_game_type_ok(vehicle_defs.placements[pi].flags, mp_live ? mp_mode_start_type(mp_live->game.v.mode) : MP_GT_SLAYER)) continue;   /* #185 */",
+                      read("src/level.c"))
+
     def test_source_pins(self):
         self.assertIn("const char *vehicles;", read("src/map_mp.h"))
         self.assertIn('"mpnav_zanzibar.bin", "vehicles_zanzibar.bin" }', read("src/map.c"))
@@ -97,7 +103,9 @@ class RealData(unittest.TestCase):
         self.assertEqual({k: new[k] for k in ("types", "physics", "points", "seats")}, {k: old[k] for k in ("types", "physics", "points", "seats")})
         names = [new["types"][p["type"]]["path"].rsplit(BS, 1)[-1] for p in new["placements"]]
         self.assertEqual(sorted(names), ["ghost_mp"] * 3 + ["warthog"] * 2)   # bloodgulch has no rocket Warthog: the chain gun twice
-        self.assertTrue(all(p["bsp_mask"] == 1 and p["flags"] == 0 for p in new["placements"]))
+        self.assertTrue(all(p["bsp_mask"] == 1 for p in new["placements"]))
+        self.assertEqual([p["flags"] >> 8 for p in new["placements"]], [12, 13, 12, 1, 13])   # #185: gauss hog, hog, ghost, CTF ghost, ghost (H2 game type[0])
+        self.assertTrue(all(p["flags"] & 0xff == 0 for p in new["placements"]))
         self.assertEqual([p["block_index"] for p in new["placements"]], [0, 1, 2, 3, 4])
 
 

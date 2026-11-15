@@ -57,7 +57,8 @@ vehicles.bin (little endian, NONE = 0xFFFFFFFF, every table 4-byte aligned, offs
               (index into the camera track table of the seat's FIRST track, -1 none) + pad, weapon_tag u32 (the vehicle's first weapon on a seat with
               the gunner flag, else NONE: HYPOTHESIS, not read in OpenCE, vehicle weapons are D14), enter_offset[3] f32
   placement 44  block_index u16 (scenario vehicle block), type u16 (palette index), name_index s16 (object name, the objects.bin namespace),
-              flags u16 (the scenario `not placed` word: bit 0 not placed / script-created, bits 1..3 the difficulty bits), variant s16,
+              flags u16 (the scenario `not placed` word: bit 0 not placed / script-created, bits 1..3 the difficulty bits; MULTIPLAYER bits 8..11 a Halo 2 spawn's game type, 0 every game:
+              export_vehicles_h2.py, src/mp_vehicles.h mp_vehicle_game_type_ok), variant s16,
               team s16, pos[3], rot[3] (yaw, pitch, roll radians), body_vitality f32, bsp_mask u16 (bit i: structure BSP i holds the position;
               0xFFFF when no BSP does, e.g. a flying carrier's start, or an object the map's NEVER_CREATED_VEHICLES names: never made, no model loaded), pad
   strings     the vehi tag path of each type, NUL terminated, in type order (diagnostics; the runtime does not read it)

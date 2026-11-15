@@ -53,6 +53,16 @@ int main(void) {
     CHECK(placed(MP_VEH_SET_DEFAULT, bg, 8, per) == 8 && per[MP_VEH_GHOST] == 4 && per[MP_VEH_SCORPION] == 2);
     CHECK(placed(MP_VEH_SET_NONE, bg, 8, per) == 0);
 
+    /* #185 Zanzibar's spawns (game type in flags bits 8..11, game_engine.c:3670 match_game_type): 12 every game, 13 every game but CTF, 1 CTF only; 0 a CE placement */
+    CHECK(mp_vehicle_game_type_ok(0u, MP_GT_CTF) && mp_vehicle_game_type_ok(1u, MP_GT_SLAYER));   /* bit 0 (not placed) is no game type */
+    CHECK(mp_vehicle_game_type_ok(12u << 8, MP_GT_CTF) && mp_vehicle_game_type_ok(12u << 8, MP_GT_KING));
+    CHECK(!mp_vehicle_game_type_ok(13u << 8, MP_GT_CTF) && mp_vehicle_game_type_ok(13u << 8, MP_GT_SLAYER) && mp_vehicle_game_type_ok(13u << 8, MP_GT_ODDBALL));
+    CHECK(mp_vehicle_game_type_ok(1u << 8, MP_GT_CTF) && !mp_vehicle_game_type_ok(1u << 8, MP_GT_SLAYER) && !mp_vehicle_game_type_ok(1u << 8, MP_GT_KING));
+    { static const unsigned zz[5] = { 12u << 8, 13u << 8, 12u << 8, 1u << 8, 13u << 8 };   /* gauss hog, hog, ghost, ghost (CTF), ghost */
+      unsigned ctf = 0, slayer = 0;
+      for (unsigned i = 0; i < 5; i++) { ctf += (unsigned)mp_vehicle_game_type_ok(zz[i], MP_GT_CTF); slayer += (unsigned)mp_vehicle_game_type_ok(zz[i], MP_GT_SLAYER); }
+      CHECK(ctf == 3 && slayer == 4); }
+
     printf("mp_vehicles: %d failures\n", failures);
     return failures != 0;
 }
