@@ -31575,6 +31575,7 @@ static uint8_t swarm_on, swarm_logged;
 static uint32_t swarm_steps, swarm_fallbacks;   /* this load (the summary row) */
 static void swarm_frame(void) {
     swarm_on = 0;
+    ai_set_near_body_rule(campaign_mode && !firefight_mode && !mp_mode && !cinematic_on);   /* CROWD PROBES (ai.c steer_to): the campaign only */
     if (!campaign_mode || firefight_mode || mp_mode || cinematic_on || !amove_on()) return;
     unsigned n = 0;
     for (int k = 0; k < GP_MAX_ACTORS; k++) {

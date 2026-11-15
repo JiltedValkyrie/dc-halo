@@ -15,6 +15,9 @@
 #define STUCK_WINDOW 30              /* ticks between the progress checks of a unit that is told to go somewhere */
 #define STUCK_MIN_PROGRESS 0.12f     /* wu: a unit that covered less than this in a window is stuck (a hunter walks 0.55 wu in 30 ticks, a marine 1.0) */
 #define STUCK_BLOCKED_TICKS 8        /* gameplay.c a->blocked: this many thwarted moves in a row is stuck at once */
+#define STUCK_NEAR_BODY 1.0f         /* CROWD PROBES: wu from the body it follows inside which a blocked unit is at its target (melee), not stuck: no strike, no detour search */
+static int near_body_rule;           /* CROWD PROBES: on in the campaign (level.c ai_set_near_body_rule), off by default (host tests, FIREFIGHT, MULTIPLAYER) */
+void ai_set_near_body_rule(int on) { near_body_rule = on != 0; }
 #define DETOUR_LENGTH 0.9f           /* wu of the first sidestep probe; each further strike probes a step further */
 #define DETOUR_MIN_REACH 0.5f        /* a detour heading must let the body walk at least this fraction of it */
 #ifndef DETOUR_PARTIAL_COST
@@ -657,7 +660,12 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
     }
     /* Stuck: the body was blocked for STUCK_BLOCKED_TICKS moves in a row (movement thwarted), or covered under STUCK_MIN_PROGRESS in a
      * STUCK_WINDOW while it was told to go. The plan is made again from where it stands, and a detour is tried. */
-    if (found <= 0 && (++nc->window >= STUCK_WINDOW || a->blocked >= STUCK_BLOCKED_TICKS)) {
+    /* CROWD PROBES (her perf order 2026-11-15 via Lead; DEPARTURE perf, F-CROWD-PROBES): a unit that follows a body (chase, charge) and is within STUCK_NEAR_BODY of it is
+     * pressed against its target or the crowd round it, not stuck. Junior's crowd bench (20 Flood combat forms charging the player on d40f): 830 of 914 detour probes ran
+     * within 1 wu of the player, and the detour search is the port's own (OpenCE has none: actor_moving.c keeps control.movement_thwarted and steers with 2D math). There the
+     * unit keeps pressing in: no strike, no detour ring, its window starts again. */
+    if (near_body_rule && follow && found <= 0 && dist2d(a->pos, dest) < STUCK_NEAR_BODY) { nc->window = 0; nc->ref[0] = a->pos[0]; nc->ref[1] = a->pos[1]; }
+    else if (found <= 0 && (++nc->window >= STUCK_WINDOW || a->blocked >= STUCK_BLOCKED_TICKS)) {
         float moved = dist2d(a->pos, nc->ref);
         if (a->blocked >= STUCK_BLOCKED_TICKS || moved < STUCK_MIN_PROGRESS) {
             if (nc->strikes < 255) nc->strikes++;
