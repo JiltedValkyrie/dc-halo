@@ -23,7 +23,7 @@ class CampaignIntegrationTests(unittest.TestCase):
             self.skipTest("host gcc and converted campaign/cinematic data required")
         source = (ROOT / "src/level.c").read_text()
         functions = []
-        for name in ("faction_hostile_to_player", "script_allegiance", "map_file", "give_starting_profile", "save_checkpoint", "restore_checkpoint", "autosave_frame", "campaign_step", "scripted_actor_health", "apply_actor_op", "campaign_events", "spawn_tables_reserve",
+        for name in ("faction_hostile_to_player", "script_allegiance", "map_file", "give_starting_profile", "save_checkpoint", "restore_checkpoint", "autosave_frame", "campaign_step", "scripted_actor_health", "apply_actor_op", "script_sound_source", "campaign_events", "spawn_tables_reserve",
                      "campaign_begin_state", "campaign_bsp_placeholder_reserve", "campaign_bsp_placeholder_free", "campaign_bsp_level_end", "campaign_body_placeholder_free", "campaign_body_placeholder_reserve", "level_campaign"):
             match = re.search(r"^(?:static )?[^\n]*\b" + name + r"\([^\n]*\) \{.*?^\}", source, re.M | re.S)
             self.assertIsNotNone(match, name)
@@ -95,7 +95,8 @@ static void devfx_load(const char *path) { (void)path; }   /* level.c: campaign/
 static void placed_bodies_load(const char *path) { (void)path; }   /* level.c: campaign/bodies.bin (scenario bipeds placed dead) */
 static void hud_game_screen_reset(void) {}
 static unsigned voice_read, voice_write;
-static struct { uint32_t tag; int volume; uint16_t conversation, participant; } voice_queue[32];
+static struct { uint32_t tag; int volume; uint16_t conversation, participant; uint32_t source, distance; } voice_queue[32];
+#define VOICE_OBJECT 0x80000000u   /* level.c #191 */
 static uint32_t campaign_music;
 static int campaign_music_volume;
 static float cam[3], yaw, pitch, air_time;
@@ -477,6 +478,14 @@ int main(int argc,char **argv) {
     assert(campaign_events(0)==0 && !campaign.pending_valid);
     assert(stop_calls==prior_stops+1 && !voice_started);
     assert(voice_read==1 && voice_write==3 && voice_queue[1].tag==99 && voice_queue[2].tag==42);
+    /* #191 CAMP_SOUND_AT: the impulse of tag 77 queued with its source (an object name; an ai reference with no living unit: none), volume and distances */
+    voice_read=voice_write=0;voice_started=0;
+    campaign.pending_valid=1;campaign.pending=(campaign_event_t){906,CAMP_SOUND_AT,77u|128u<<24,192u|1280u<<16,-6.0f};
+    assert(campaign_events(0)==0 && !campaign.pending_valid && voice_write==1);
+    assert(voice_queue[0].tag==77 && voice_queue[0].volume==128 && voice_queue[0].source==(VOICE_OBJECT|5u) && voice_queue[0].distance==(192u|1280u<<16) && voice_queue[0].participant==0xFFFFu);
+    campaign.pending_valid=1;campaign.pending=(campaign_event_t){907,CAMP_SOUND_AT,78u|3u<<16|255u<<24,192u|1280u<<16,(float)(2u<<22|200u<<14|16000u)};
+    assert(campaign_events(0)==0 && voice_write==2 && voice_queue[1].tag==78 && voice_queue[1].volume==255 && voice_queue[1].source==0xFFFFFFFFu);
+    voice_read=voice_write=0;
     /* Erase discards saved combat state; a later place starts fresh. */
     assert(campaign.spawn_count);
     const campaign_spawn_t *first=&campaign.spawns[0];
