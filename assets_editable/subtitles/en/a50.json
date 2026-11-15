@@ -222,7 +222,7 @@
   "perm_name": "A50_110_Cortana",
   "seconds": 11.645,
   "speaker": "Cortana",
-  "en": "Get ready to move in to support us, Sergeant. The Master Chief is going to covertly take out as many of the Covenant as he can. Don't open fire until you hear the enemy return fire on us. That should let us keep the element of surprise."
+  "en": "Get ready to move in to support us, Sergeant. The Master Chief is going to covertly take out as many of the Covenant as he can. Don't open fire until you hear the enemy return fire on us. That should let us keep the element of surprise."
  },
  {
   "folder": "a50",
@@ -348,7 +348,7 @@
   "perm_name": "A50_210_Cortana",
   "seconds": 5.799,
   "speaker": "Cortana",
-  "en": "Cortana to Fireteam Charlie. The Chief has the left flank covered. Recommend you move up the middle."
+  "en": "Cortana to Fireteam Charlie. The Chief has the left flank covered. Recommend you move up the middle."
  },
  {
   "folder": "a50",
@@ -447,7 +447,7 @@
   "perm_name": "A50_250_Mendoza",
   "seconds": 3.1,
   "speaker": "Marine",
-  "en": "Covenant forces sighted! Let's hit em Charlie team!"
+  "en": "Covenant forces sighted! Let's hit em Charlie team!"
  },
  {
   "folder": "a50",
@@ -492,7 +492,7 @@
   "perm_name": "A50_570_Cortana",
   "seconds": 4.005,
   "speaker": "Cortana",
-  "en": "Cortana to Echo 419. Requesting reinforcements at our position."
+  "en": "Cortana to Echo 419. Requesting reinforcements at our position."
  },
  {
   "folder": "a50",
@@ -546,7 +546,7 @@
   "perm_name": "A50_310_Cortana",
   "seconds": 5.288,
   "speaker": "Cortana",
-  "en": "Cortana to Echo 419. We've reached the gravity lift and are ready for reinforcements."
+  "en": "Cortana to Echo 419. We've reached the gravity lift and are ready for reinforcements."
  },
  {
   "folder": "a50",
@@ -573,7 +573,7 @@
   "perm_name": "A50_330_Pilot",
   "seconds": 3.535,
   "speaker": "Pilot (Echo 419)",
-  "en": "Echo 419 inbound, clear the drop zone."
+  "en": "Echo 419 inbound, clear the drop zone."
  },
  {
   "folder": "a50",
@@ -771,7 +771,7 @@
   "perm_name": "A50_621_Cortana",
   "seconds": 7.053,
   "speaker": "Cortana",
-  "en": "Cortana to Echo 419 break off the door is closed stay on station and we'll call in when we get the door open"
+  "en": "Cortana to Echo 419 break off the door is closed stay on station and we'll call in when we get the door open"
  },
  {
   "folder": "a50",
@@ -780,7 +780,7 @@
   "perm_name": "A50_630_Pilot",
   "seconds": 3.535,
   "speaker": "Pilot (Echo 419)",
-  "en": "Understood. Echo 419 standing by."
+  "en": "Understood. Echo 419 standing by."
  },
  {
   "folder": "a50",
@@ -807,7 +807,7 @@
   "perm_name": "A50_100_Sarge",
   "seconds": 3.077,
   "speaker": "Sgt. Johnson",
-  "en": "Fireteam Charlie, read your five by five. Go ahead."
+  "en": "Fireteam Charlie, read your five by five. Go ahead."
  },
  {
   "folder": "a50",
@@ -852,7 +852,7 @@
   "perm_name": "A50_670_Pilot",
   "seconds": 4.113,
   "speaker": "Pilot (Echo 419)",
-  "en": "I copy, Cortana. Echo 419 standing by for your signal."
+  "en": "I copy, Cortana. Echo 419 standing by for your signal."
  },
  {
   "folder": "a50",
@@ -861,7 +861,7 @@
   "perm_name": "A50_680_Cortana",
   "seconds": 5.724,
   "speaker": "Cortana",
-  "en": "Cortana to Echo 419. The shuttle bay door is open. You can start your approach."
+  "en": "Cortana to Echo 419. The shuttle bay door is open. You can start your approach."
  },
  {
   "folder": "a50",
@@ -870,7 +870,7 @@
   "perm_name": "A50_690_Pilot",
   "seconds": 2.926,
   "speaker": "Pilot (Echo 419)",
-  "en": "Roger. Echo 419 inbound."
+  "en": "Roger. Echo 419 inbound."
  },
  {
   "folder": "a50",
@@ -1113,7 +1113,7 @@
   "perm_name": "A50_950_Mendoza",
   "seconds": 3.236,
   "speaker": "Marine",
-  "en": "Captain Keyes! No! I think he's dead!"
+  "en": "Captain Keyes! No! I think he's dead!"
  },
  {
   "folder": "a50",
@@ -1140,7 +1140,7 @@
   "perm_name": "A50_971_Cortana",
   "seconds": 4.719,
   "speaker": "Cortana",
-  "en": "Cortana to Echo 419. We have the captain and need extraction on the double."
+  "en": "Cortana to Echo 419. We have the captain and need extraction on the double."
  },
  {
   "folder": "a50",
@@ -1230,7 +1230,7 @@
   "perm_name": "A50_insert_010_Cortana",
   "seconds": 11.523,
   "speaker": "Cortana",
-  "en": "The enemy has captured Captain Keyes and are holding him aboard one of their cruisers, the Truth and Reconciliation. The ship is currently holding position approximately 300 meters above the other end of this plateau."
+  "en": "The enemy has captured Captain Keyes and are holding him aboard one of their cruisers, the Truth and Reconciliation. The ship is currently holding position approximately 300 meters above the other end of this plateau."
  },
  {
   "folder": "a50",
@@ -1257,7 +1257,7 @@
   "perm_name": "A50_insert_050_Cortana",
   "seconds": 5.332,
   "speaker": "Cortana",
-  "en": "Once we get inside the ship, I should be able to lock on to the tracking signal from Captain Keyes's neural implants."
+  "en": "Once we get inside the ship, I should be able to lock on to the tracking signal from Captain Keyes's neural implants."
  },
  {
   "folder": "a50",

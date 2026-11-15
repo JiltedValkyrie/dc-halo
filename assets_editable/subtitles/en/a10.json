@@ -366,7 +366,7 @@
   "perm_name": "chief01",
   "seconds": 1.271,
   "speaker": "Master Chief",
-  "en": "Captain Keyes."
+  "en": "Captain Keyes."
  },
  {
   "folder": "x20",
@@ -375,7 +375,7 @@
   "perm_name": "keyes01",
   "seconds": 1.637,
   "speaker": "Captain Keyes",
-  "en": "Good to see you, Master Chief."
+  "en": "Good to see you, Master Chief."
  },
  {
   "folder": "x20",
@@ -492,7 +492,7 @@
   "perm_name": "keyes04",
   "seconds": 5.343,
   "speaker": "Captain Keyes",
-  "en": "All right, then. I'm initiating Cole Protocol, Article 2. We're abandoning the Autumn."
+  "en": "All right, then. I'm initiating Cole Protocol, Article 2. We're abandoning the Autumn."
  },
  {
   "folder": "x20",
@@ -645,7 +645,7 @@
   "perm_name": "keyes14",
   "seconds": 1.956,
   "speaker": "Captain Keyes",
-  "en": "Good luck, Master Chief."
+  "en": "Good luck, Master Chief."
  },
  {
   "folder": "x20",
@@ -825,7 +825,7 @@
   "perm_name": "A10_540_crewman",
   "seconds": 4.191,
   "speaker": "Crew 1",
-  "en": "Master Chief, sir, the situation is secure here. You're probably needed somewhere else."
+  "en": "Master Chief, sir, the situation is secure here. You're probably needed somewhere else."
  },
  {
   "folder": "a10",
@@ -1032,7 +1032,7 @@
   "perm_name": "A10_flavor_020_Cortana",
   "seconds": 5.834,
   "speaker": "Cortana",
-  "en": "Alert! All hands! Boarding parties on port decks 4, 7, and 12! Baker team, move to engage!"
+  "en": "Alert! All hands! Boarding parties on port decks 4, 7, and 12! Baker team, move to engage!"
  },
  {
   "folder": "a10",
@@ -1041,7 +1041,7 @@
   "perm_name": "A10_flavor_030_Cortana",
   "seconds": 5.097,
   "speaker": "Cortana",
-  "en": "Warning, Covenant incursions on port decks 3 and 9, Alpha Team engage enemy boarders."
+  "en": "Warning, Covenant incursions on port decks 3 and 9, Alpha Team engage enemy boarders."
  },
  {
   "folder": "a10",
@@ -1050,7 +1050,7 @@
   "perm_name": "A10_flavor_040_Cortana",
   "seconds": 5.256,
   "speaker": "Cortana",
-  "en": "Enemy boarding parties on starboard decks 8 through 10. Echo Team, intercept Covenant forces."
+  "en": "Enemy boarding parties on starboard decks 8 through 10. Echo Team, intercept Covenant forces."
  },
  {
   "folder": "a10",
@@ -1068,7 +1068,7 @@
   "perm_name": "A10_flavor_060_Cortana",
   "seconds": 5.494,
   "speaker": "Cortana",
-  "en": "Baker Team reports Covenant forces engaged on port deck 7. Security teams move to assist."
+  "en": "Baker Team reports Covenant forces engaged on port deck 7. Security teams move to assist."
  },
  {
   "folder": "a10",
@@ -1077,7 +1077,7 @@
   "perm_name": "A10_flavor_070_Cortana",
   "seconds": 6.789,
   "speaker": "Cortana",
-  "en": "Warning, Covenant borders on starboard decks four and six. Sierra Team reports heavy resistance. Security teams assist."
+  "en": "Warning, Covenant borders on starboard decks four and six. Sierra Team reports heavy resistance. Security teams assist."
  },
  {
   "folder": "a10",
@@ -1086,7 +1086,7 @@
   "perm_name": "A10_flavor_080_Cortana",
   "seconds": 7.909,
   "speaker": "Cortana",
-  "en": "Alert! Alpha and Charlie teams report heavy fighting on port decks 5 through 9. Foxtrot team, move to starboard decks 8 and 10 and stand by."
+  "en": "Alert! Alpha and Charlie teams report heavy fighting on port decks 5 through 9. Foxtrot team, move to starboard decks 8 and 10 and stand by."
  },
  {
   "folder": "a10",
@@ -1212,7 +1212,7 @@
   "perm_name": "A10_010_CryoTech",
   "seconds": 3.561,
   "speaker": "Cryo Tech",
-  "en": "Sorry for the quick thaw, Master Chief. Things are a little hectic right now."
+  "en": "Sorry for the quick thaw, Master Chief. Things are a little hectic right now."
  },
  {
   "folder": "a10",
@@ -1455,7 +1455,7 @@
   "perm_name": "A10_350_CaptKeyes",
   "seconds": 4.484,
   "speaker": "Captain Keyes",
-  "en": "Bridge to Cryo 2, this is Captain Keyes. Send the Master Chief to the bridge immediately."
+  "en": "Bridge to Cryo 2, this is Captain Keyes. Send the Master Chief to the bridge immediately."
  },
  {
   "folder": "a10",
@@ -1626,7 +1626,7 @@
   "perm_name": "A10_620_Aussie",
   "seconds": 1.576,
   "speaker": "Marine",
-  "en": "Captain Keyes is waiting for us, sir."
+  "en": "Captain Keyes is waiting for us, sir."
  },
  {
   "folder": "a10",
@@ -1644,7 +1644,7 @@
   "perm_name": "A10_flavor_300_CaptKeyes",
   "seconds": 2.984,
   "speaker": "Captain Keyes",
-  "en": "Get moving, Master Chief. There's nothing you can do here."
+  "en": "Get moving, Master Chief. There's nothing you can do here."
  },
  {
   "folder": "a10",
@@ -1680,7 +1680,7 @@
   "perm_name": "A10_643_Cortana",
   "seconds": 3.939,
   "speaker": "Cortana",
-  "en": "Security to the bridge, the Master Chief has gone rampant. Take him down, boys."
+  "en": "Security to the bridge, the Master Chief has gone rampant. Take him down, boys."
  },
  {
   "folder": "a10",

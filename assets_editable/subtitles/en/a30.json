@@ -141,7 +141,7 @@
   "perm_name": "A30_150_Fitzgerald",
   "seconds": 3.971,
   "speaker": "Marine",
-  "en": "Good to see you, sir. I thought we were the only ones who made it off the Pillar of Autumn."
+  "en": "Good to see you, sir. I thought we were the only ones who made it off the Pillar of Autumn."
  },
  {
   "folder": "a30",
@@ -150,7 +150,7 @@
   "perm_name": "A30_150_Mendoza",
   "seconds": 2.415,
   "speaker": "Marine",
-  "en": "Thank God, Master Chief. I thought we were in real trouble."
+  "en": "Thank God, Master Chief. I thought we were in real trouble."
  },
  {
   "folder": "a30",
@@ -240,7 +240,7 @@
   "perm_name": "A30_250_Pilot",
   "seconds": 7.088,
   "speaker": "Pilot (Echo 419)",
-  "en": "This is Pelican Echo 419. Anybody readin' me? Repeat, any UNSC personnel, respond!"
+  "en": "This is Pelican Echo 419. Anybody readin' me? Repeat, any UNSC personnel, respond!"
  },
  {
   "folder": "a30",
@@ -249,7 +249,7 @@
   "perm_name": "A30_260_Sarge",
   "seconds": 5.654,
   "speaker": "Sgt. Johnson",
-  "en": "Roger, Echo 419. This is Fireteam Charlie. We read you five by five. That you, Foehammer?"
+  "en": "Roger, Echo 419. This is Fireteam Charlie. We read you five by five. That you, Foehammer?"
  },
  {
   "folder": "a30",
@@ -258,7 +258,7 @@
   "perm_name": "A30_260_Fitzgerald",
   "seconds": 6.072,
   "speaker": "Marine",
-  "en": "Roger, Echo 419. This is Fireteam Charlie. We read you five by five. That you, Foehammer?"
+  "en": "Roger, Echo 419. This is Fireteam Charlie. We read you five by five. That you, Foehammer?"
  },
  {
   "folder": "a30",
@@ -267,7 +267,7 @@
   "perm_name": "A30_260_Cortana",
   "seconds": 4.792,
   "speaker": "Cortana",
-  "en": "Roger, Echo 419, this is Fireteam Charlie. We read you. Is that Foehammer?"
+  "en": "Roger, Echo 419, this is Fireteam Charlie. We read you. Is that Foehammer?"
  },
  {
   "folder": "a30",
@@ -276,7 +276,7 @@
   "perm_name": "A30_261_Pilot",
   "seconds": 2.917,
   "speaker": "Pilot (Echo 419)",
-  "en": "Roger, Fireteam Charlie. Good to hear from you."
+  "en": "Roger, Fireteam Charlie. Good to hear from you."
  },
  {
   "folder": "a30",
@@ -339,7 +339,7 @@
   "perm_name": "A30_331_Cortana",
   "seconds": 6.072,
   "speaker": "Cortana",
-  "en": "Foehammer, we need you to disengage your Warthog. The Master Chief and I are going to see if we can save some soldiers."
+  "en": "Foehammer, we need you to disengage your Warthog. The Master Chief and I are going to see if we can save some soldiers."
  },
  {
   "folder": "a30",
@@ -357,7 +357,7 @@
   "perm_name": "A30_350_Pilot",
   "seconds": 4.336,
   "speaker": "Pilot (Echo 419)",
-  "en": "Okay, Charlie Team, Warthog deployed. Saddle up and give them hell!"
+  "en": "Okay, Charlie Team, Warthog deployed. Saddle up and give them hell!"
  },
  {
   "folder": "a30",
@@ -375,7 +375,7 @@
   "perm_name": "A30_370_Pilot",
   "seconds": 5.335,
   "speaker": "Pilot (Echo 419)",
-  "en": "That's affirmative. Echo 419 staying on station. Foehammer out."
+  "en": "That's affirmative. Echo 419 staying on station. Foehammer out."
  },
  {
   "folder": "a30",
@@ -384,7 +384,7 @@
   "perm_name": "A30_380_Cortana",
   "seconds": 3.071,
   "speaker": "Cortana",
-  "en": "The Master Chief and I need some backup, can you spare a few men?"
+  "en": "The Master Chief and I need some backup, can you spare a few men?"
  },
  {
   "folder": "a30",
@@ -537,7 +537,7 @@
   "perm_name": "A30_560_Cortana",
   "seconds": 7.181,
   "speaker": "Cortana",
-  "en": "Cortana to Echo 419. Foehammer, belay the evac order. We weren't able to save any Marines from that lifeboat."
+  "en": "Cortana to Echo 419. Foehammer, belay the evac order. We weren't able to save any Marines from that lifeboat."
  },
  {
   "folder": "a30",
@@ -582,7 +582,7 @@
   "perm_name": "A30_610_Cortana",
   "seconds": 5.422,
   "speaker": "Cortana",
-  "en": "Stand by, Marines. I've called Echo 419 for evac. We should dust off shortly."
+  "en": "Stand by, Marines. I've called Echo 419 for evac. We should dust off shortly."
  },
  {
   "folder": "a30",
@@ -609,7 +609,7 @@
   "perm_name": "A30_670_Cortana",
   "seconds": 7.245,
   "speaker": "Cortana",
-  "en": "Cortana to Echo 419. Foehammer, stand by. We weren't able to rescue anyone here. We'll call in when we need you."
+  "en": "Cortana to Echo 419. Foehammer, stand by. We weren't able to rescue anyone here. We'll call in when we need you."
  },
  {
   "folder": "a30",
@@ -816,7 +816,7 @@
   "perm_name": "A30_820_Cortana",
   "seconds": 6.304,
   "speaker": "Cortana",
-  "en": "Cortana to Echo 419. Stay on station, Foehammer. We have no survivors for pickup."
+  "en": "Cortana to Echo 419. Stay on station, Foehammer. We have no survivors for pickup."
  },
  {
   "folder": "a30",
@@ -834,7 +834,7 @@
   "perm_name": "A30_840_Cortana",
   "seconds": 1.344,
   "speaker": "Cortana",
-  "en": "No survivors, Master Chief."
+  "en": "No survivors, Master Chief."
  },
  {
   "folder": "a30",
@@ -852,7 +852,7 @@
   "perm_name": "A30_440_Cortana",
   "seconds": 14.031,
   "speaker": "Cortana",
-  "en": "I've hacked into the Covenant battle network. They're actually broadcasting tactical data on unencrypted channels. We should show them who they're dealing with. Master Chief, I'm going to use your suit's transcom system to monitor their chatter."
+  "en": "I've hacked into the Covenant battle network. They're actually broadcasting tactical data on unencrypted channels. We should show them who they're dealing with. Master Chief, I'm going to use your suit's transcom system to monitor their chatter."
  },
  {
   "folder": "a30",
@@ -861,7 +861,7 @@
   "perm_name": "A30_1010_Cortana",
   "seconds": 15.537,
   "speaker": "Cortana",
-  "en": "There's new traffic on the Covenant battle network. A lot more crew made it off the Autumn than I had predicted. The Captain really gave them hell. If we can find Captain Keyes and the other survivors, we have a chance to coordinate an effective resistance."
+  "en": "There's new traffic on the Covenant battle network. A lot more crew made it off the Autumn than I had predicted. The Captain really gave them hell. If we can find Captain Keyes and the other survivors, we have a chance to coordinate an effective resistance."
  },
  {
   "folder": "a30",
@@ -870,7 +870,7 @@
   "perm_name": "A30_1130_Cortana",
   "seconds": 13.41,
   "speaker": "Cortana",
-  "en": "Warning. I've picked up reports that the Covenant has located and secured the Pillar of Autumn's crash site. The good news is the Captain is still alive. The bad news is that the Covenant have captured the entire surviving command crew."
+  "en": "Warning. I've picked up reports that the Covenant has located and secured the Pillar of Autumn's crash site. The good news is the Captain is still alive. The bad news is that the Covenant have captured the entire surviving command crew."
  },
  {
   "folder": "a30",
@@ -942,7 +942,7 @@
   "perm_name": "A30_930_Pilot",
   "seconds": 3.257,
   "speaker": "Pilot (Echo 419)",
-  "en": "Echo 419 to Cortana, come in!"
+  "en": "Echo 419 to Cortana, come in!"
  },
  {
   "folder": "a30",
@@ -951,7 +951,7 @@
   "perm_name": "A30_940_Cortana",
   "seconds": 4.043,
   "speaker": "Cortana",
-  "en": "We read you Echo 419. We have survivors and need immediate dust-off."
+  "en": "We read you Echo 419. We have survivors and need immediate dust-off."
  },
  {
   "folder": "a30",
@@ -1032,7 +1032,7 @@
   "perm_name": "A30_1050_Pilot",
   "seconds": 5.462,
   "speaker": "Pilot (Echo 419)",
-  "en": "Echo 419 to Cortana, this is Foehammer. Cortana, do you read?"
+  "en": "Echo 419 to Cortana, this is Foehammer. Cortana, do you read?"
  },
  {
   "folder": "a30",
@@ -1041,7 +1041,7 @@
   "perm_name": "A30_1060_Cortana",
   "seconds": 5.584,
   "speaker": "Cortana",
-  "en": "We weren't able to save any Marines, Echo 419. Stay on station until we call in."
+  "en": "We weren't able to save any Marines, Echo 419. Stay on station until we call in."
  },
  {
   "folder": "a30",
@@ -1059,7 +1059,7 @@
   "perm_name": "A30_1080_Pilot",
   "seconds": 4.728,
   "speaker": "Pilot (Echo 419)",
-  "en": "Echo 419 to Cortana. Foehammer on station and ready for another pickup."
+  "en": "Echo 419 to Cortana. Foehammer on station and ready for another pickup."
  },
  {
   "folder": "a30",
@@ -1077,7 +1077,7 @@
   "perm_name": "A30_1100_Cortana",
   "seconds": 3.582,
   "speaker": "Cortana",
-  "en": "We're going to look for the last lifeboat, Echo 419. Good luck."
+  "en": "We're going to look for the last lifeboat, Echo 419. Good luck."
  },
  {
   "folder": "a30",
@@ -1131,7 +1131,7 @@
   "perm_name": "A30_extract_030_Cortana",
   "seconds": 10.257,
   "speaker": "Cortana",
-  "en": "New traffic on the Covenant battle-net. I found Captain Keyes. He's being held on a Covenant cruiser, the Truth and Reconciliation, a ship I disabled before we abandoned the Autumn."
+  "en": "New traffic on the Covenant battle-net. I found Captain Keyes. He's being held on a Covenant cruiser, the Truth and Reconciliation, a ship I disabled before we abandoned the Autumn."
  },
  {
   "folder": "a30",
@@ -1140,7 +1140,7 @@
   "perm_name": "A30_extract_040_Cortana",
   "seconds": 4.946,
   "speaker": "Cortana",
-  "en": "The Truth and Reconciliation touched down on a desert plateau roughly 300 km upspin."
+  "en": "The Truth and Reconciliation touched down on a desert plateau roughly 300 km upspin."
  },
  {
   "folder": "a30",
@@ -1158,7 +1158,7 @@
   "perm_name": "A30_extract_050_Pilot",
   "seconds": 3.715,
   "speaker": "Pilot (Echo 419)",
-  "en": "Welcome aboard, Master Chief. Ready for dust-off."
+  "en": "Welcome aboard, Master Chief. Ready for dust-off."
  },
  {
   "folder": "a30",
