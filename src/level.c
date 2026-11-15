@@ -35833,16 +35833,42 @@ static void hitchm_frame_end(void) { memset(&hitchm, 0, sizeof(hitchm)); hitchm_
 #else
 #define HITCHM_ADD(a, length, us, blocked) ((void)0)
 #endif
+/* F-PROBE-MEMO (DEPARTURE, performance; Lead's ruling B 2026-11-15, her standing perf order): the AI's sync body probe (the whole stateless walk, ~19 mover calls; c40 PHYSDIAG probe
+ * 5.9-8.1 ms a frame in her v0.79 b1 / b5 logs) answers again from a memo when the same actor asks for the same walk within PROBE_MEMO_TICKS ticks: from and to on a 1/4 wu grid
+ * (z 1/2 wu), the actor's id, 2 ways a slot. Leftover: an answer up to 5 ticks old (a door opened, a body moved in the way in that time is seen that much later), walked from a
+ * start up to 1/4 wu from this one. Campaign and
+ * FIREFIGHT only: the MULTIPLAYER build has no memo (shared state stays OpenCE). 32 x 2 x 20 B = 1,280 B bss, cleared at every load (aiq_reset). */
+#if !DCE_MULTIPLAYER
+#define PROBE_MEMO_TICKS 6u
+#define PROBE_MEMO_WAYS 2
+typedef struct { uint32_t id; uint16_t tick; int16_t k[5]; float reach; } probe_memo_t;   /* reach < 0: empty */
+static probe_memo_t probe_memo[GP_MAX_ACTORS][PROBE_MEMO_WAYS];
+static uint8_t probe_memo_next[GP_MAX_ACTORS];
+static void probe_memo_reset(void) { for(int s=0;s<GP_MAX_ACTORS;s++) for(int w=0;w<PROBE_MEMO_WAYS;w++) probe_memo[s][w].reach=-1.0f; }
+static void probe_memo_key(const float a[3],const float b[3],int16_t k[5]) {
+    k[0]=(int16_t)shz_floorf(a[0]*4.0f);k[1]=(int16_t)shz_floorf(a[1]*4.0f);k[2]=(int16_t)shz_floorf(a[2]*2.0f);k[3]=(int16_t)shz_floorf(b[0]*4.0f);k[4]=(int16_t)shz_floorf(b[1]*4.0f);
+}
+#endif
+static uint32_t probe_sync_walks,probe_sync_hits,probe_sync_us,probe_sync_worst_us,probe_async_jobs,probe_async_us;   /* this load's probe split (the PROBE row at LEVEL EXIT) */
 static float ai_body_trace_for(void *user,const gameplay_actor_t *actor,const float a[3],const float b[3]) {
     float pos[3]={a[0],a[1],a[2]-AI_PATH_LIFT},delta[3]={b[0]-a[0],b[1]-a[1],0.0f};
     float length=shz_vec2_magnitude(shz_vec2_init(delta[0],delta[1]));
     if(length<1.0e-4f) return 1.0f;
     if(actor && amove_on()) {   /* OpenCE mover: the stateless probe of THIS actor's biped row, nothing of its state is touched. The mover keeps its speed along a slope, so the answer is the
                                  * share of the walk it covered (amove_probe_reach), not the xy it made; a drop it would fall off counts as blocked there */
+        amove_body_t who=actor_who(actor);
+#if !DCE_MULTIPLAYER
+        const int ms=actor>=gameplay.actors && actor<gameplay.actors+GP_MAX_ACTORS ? (int)(actor-gameplay.actors) : -1;
+        int16_t mk[5];
+        probe_memo_key(a,b,mk);
+        if(ms>=0) for(int w=0;w<PROBE_MEMO_WAYS;w++) {
+            const probe_memo_t *e=&probe_memo[ms][w];
+            if(e->reach>=0.0f && e->id==who.id && (uint16_t)((uint16_t)gameplay.tick-e->tick)<PROBE_MEMO_TICKS && !memcmp(e->k,mk,sizeof mk)) { probe_sync_hits++; return e->reach; }
+        }
+#endif
         uint64_t t0=timer_us_gettime64();
         const cp_ctx_t cp_before=cp_ctx;if(actor>=gameplay.actors && actor<gameplay.actors+GP_MAX_ACTORS) CP_SET(CW_ACTOR0+actor->kind,(int)(actor-gameplay.actors));unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);PHYS_ENTER(PS_PROBE,t0);
         PERF_ADD(trace_move);
-        amove_body_t who=actor_who(actor);
         float reach=1.0f;
         bip_probe(&who,pos,delta,&reach);
         uint64_t t1=timer_us_gettime64();
@@ -35850,7 +35876,12 @@ static float ai_body_trace_for(void *user,const gameplay_actor_t *actor,const fl
         amove_add_us((uint32_t)(t1-t0));
         if(show_stats==2) probe_census_add(actor,length,(uint32_t)(t1-t0));
         HITCHM_ADD(actor,length,(uint32_t)(t1-t0),reach<0.999f);
-        return reach>=0.999f ? 1.0f : reach;
+        probe_sync_walks++;probe_sync_us+=(uint32_t)(t1-t0);if((uint32_t)(t1-t0)>probe_sync_worst_us) probe_sync_worst_us=(uint32_t)(t1-t0);
+        const float answer=reach>=0.999f ? 1.0f : reach;
+#if !DCE_MULTIPLAYER
+        if(ms>=0) { probe_memo_t *e=&probe_memo[ms][probe_memo_next[ms]++%PROBE_MEMO_WAYS];e->id=who.id;e->tick=(uint16_t)gameplay.tick;memcpy(e->k,mk,sizeof mk);e->reach=answer; }
+#endif
+        return answer;
     } else actor_move(user,pos,delta);
     float made=shz_sqrtf((pos[0]-a[0])*(pos[0]-a[0])+(pos[1]-a[1])*(pos[1]-a[1]));
     return made>=0.999f*length ? 1.0f : made/length;
@@ -35862,7 +35893,12 @@ static float ai_body_trace(void *user,const float a[3],const float b[3]) { retur
 static struct { uint8_t live,done,caller; int8_t job; int16_t ignore; uint16_t gen; uint32_t seq,done_tick,us; int slot; float origin[3],length,reach; amove_body_t who; } aiq[AMOVE_PROBE_JOBS];
 static uint16_t aiq_gen;
 static uint32_t aiq_seq;
-static void aiq_reset(void) { memset(aiq,0,sizeof(aiq)); }   /* amove_load drops every job */
+static void aiq_reset(void) {   /* amove_load drops every job; F-PROBE-MEMO: and every memo answer */
+    memset(aiq,0,sizeof(aiq));
+#if !DCE_MULTIPLAYER
+    probe_memo_reset();
+#endif
+}
 static int aiq_start(void *user,const gameplay_actor_t *actor,const float a[3],const float b[3],int caller) {
     (void)user;
     if(!actor || !amove_on() || amove_probe_mode()!=AMOVE_PROBE_OLD) return -1;
@@ -35928,6 +35964,7 @@ static void aiq_pump(void *user,int calls) {
         PHYS_LEAVE(t1);frame_profile_enter(&frame_profile,job,t1);cp_ctx=cp_before;
         amove_add_us((uint32_t)(t1-t0));
         aiq[q].us+=(uint32_t)(t1-t0);
+        probe_async_us+=(uint32_t)(t1-t0);probe_async_jobs+=(uint32_t)finished;
         if(finished && actor) {
             const int saved=ai_probe_caller;ai_probe_caller=aiq[q].caller;
             HITCHM_ADD(actor,aiq[q].length,aiq[q].us,blocked);
@@ -44233,6 +44270,11 @@ begin_map:
         status=forced_status ? forced_status : level_view(name,controls,video,1);
         printf("LEVEL EXIT: %s status %d (%s)\n",name?name:"(no load)",status,forced_status?"forced":status==2?"bsp switch":status==3?"scene":status==4?"mission won":status==5?"revert":status==6?"quit to menu":status==1?"viewer exit":status<0?"error":"other");   /* F92: why the level was left */
         if(travel_lod_skips) { printf("TRAVEL LOD: %lu mover steps skipped this load\n",(unsigned long)travel_lod_skips); travel_lod_skips=0; }   /* #373: once a load */
+        if(probe_sync_walks || probe_sync_hits || probe_async_jobs) {   /* F-PROBE-MEMO: the AI body probes of this load, once a load */
+            printf("PROBE: sync %lu walked %lu ms worst %lu us, %lu from the memo; async %lu jobs %lu ms\n",(unsigned long)probe_sync_walks,(unsigned long)(probe_sync_us/1000u),
+                   (unsigned long)probe_sync_worst_us,(unsigned long)probe_sync_hits,(unsigned long)probe_async_jobs,(unsigned long)(probe_async_us/1000u));
+            probe_sync_walks=probe_sync_hits=probe_sync_us=probe_sync_worst_us=probe_async_jobs=probe_async_us=0;
+        }
         if(swarm_steps || swarm_fallbacks) { printf("SWARM: %lu ray steps, %lu through the mover this load\n",(unsigned long)swarm_steps,(unsigned long)swarm_fallbacks); swarm_steps=swarm_fallbacks=0; }   /* once a load */
 #if SERIAL_VERBOSE
         if(vpack_frames) { printf("VPACK: %s unpack %lu us a frame on average, worst %lu us, %lu vertices a frame (%lu frames)\n",name?name:"(no load)",(unsigned long)(vpack_us/vpack_frames),(unsigned long)vpack_worst_us,(unsigned long)(vpack_verts/vpack_frames),(unsigned long)vpack_frames); vpack_us=vpack_verts=vpack_frames=vpack_worst_us=0; }   /* F-BSP-VPACK: once per exit, PARITYTEST images */
