@@ -43755,7 +43755,9 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             if(sfx_loaded) cinematic_ambience_enter(scene,frame->bsp,bsp_name);   /* every BSP the scene shows brings its own ambience */
             if(current==CAMPAIGN_NONE) diag_cut_late_total=0;
             current=frame->bsp;
+            subtitles_level_open();   /* #397: a baked scene's lines too (THEATRE's cold start, a campaign cutscene): unload_assets above closed the level's, the level load after the scene opens its own again */
         }
+        else subtitles_tick((uint32_t)(dt*1000.0f+0.5f));   /* #397: a line's hold runs in a scene too, before this frame's voice events start the next; not on a load frame (the scene clock is held) */
         if(first_frame) loading_show("Preparing scene models",bsp_name);
         cinematic_projectiles(frame);   /* a bolt that reached the hull detonates before this frame's events are drained */
         cinematic_event_t event;

@@ -47,6 +47,8 @@ Palette: hud.c bank 29 (entry n = white at alpha n * 17). After the upload RAM k
 
 ## Boot checks (needs boot)
 
+#397: a baked scene (THEATRE, a campaign cutscene) opens the map's blob after each scene BSP load and runs the hold in its own loop (`play_campaign_scene`); before, only the level load opened it. Boot: THEATRE with SUBTITLES ON, a `SUBS: N lines` row after the scene load.
+
 Lines appear with the voice; a stop (a cutscene skip, a script's sound stop) clears them; the pause freezes a hold and shows no line; cutscenes show no speaker name; a10 HEAP after load still >= 2,048 KB with SUBTITLES ON; RU: `VRAM LEDGER: subtitle font 16 KB` and no UPFAIL.
 
 Tests: `tests/test_subtitles.py` (host build of the reader on made-up blobs, every check above, the lookup against `subtitle_blob.lookup`, the wrap; the hook, level wiring and rows by source and bake).

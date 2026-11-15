@@ -145,6 +145,16 @@ class Wiring(unittest.TestCase):
         self.assertIn("if(menu_subtitles_on(pause_menu)) subtitles_level_open();", pause)
         self.assertIn("render_drain();subtitles_close();subs_state=0;", pause)
 
+    def test_a_baked_scene_opens_and_ticks_its_lines(self):   # 397: THEATRE and the campaign's baked cutscenes showed no line: only the level load opened the blob
+        scene = body(source("src/level.c"), "static int play_campaign_scene(unsigned scene,const video_t *video) {")
+        load, opened, ticked = scene.index("if(load_assets_chief2(bsp_name)<0) {"), scene.index("            subtitles_level_open();   /* #397"), scene.index("        else subtitles_tick((uint32_t)(dt*1000.0f+0.5f));   /* #397")
+        events = scene.index("while(cinematic_pop_event(&event)) {")
+        self.assertLess(scene.index("unload_assets();campaign_bsp_hold_named(bsp_name);"), load)   # the BSP change closes the old blob (unload_assets) ...
+        self.assertLess(load, opened)                                                              # ... and the new one opens after the scene's assets
+        self.assertLess(opened, ticked)
+        self.assertLess(ticked, events)                                                            # the hold runs before this frame's voice events start the next line
+        self.assertEqual(scene.count("subtitles_level_open();"), 1)
+
     def test_reader_and_look(self):
         text = source("src/subtitles.c")
         for need in ("#define SUBS_BASELINE 450.0f", "#define SUBS_TEXT 0xfff2efe6u", "#define SUBS_SPEAKER 0xff8fb8d8u", "pvr_dr_target()", "PVR_TXRLOAD_4BPP",
