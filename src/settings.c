@@ -784,10 +784,13 @@ int settings_generation(const uint8_t *data, size_t size) {
     return data && size > SETTINGS_GEN_BYTE && (data[SETTINGS_GEN_BYTE] & SETTINGS_GEN_MARK) ? data[SETTINGS_GEN_BYTE] & (SETTINGS_GEN_MARK - 1u) : 0;
 }
 
+/* her rule 2026-11-15: OBJECT DETAIL is LOW or DYNAMIC; DYNAMIC (STRONG), MEDIUM, HIGH and SUPER HIGH read DYNAMIC. Applied to a save of the current generation (settings_apply_saved), not inside
+ * settings_unpack: its migrations of older saves still read the stored value. */
+static void settings_retire_values(menu_t *m) { m->video.object_detail = video_object_sanitize(m->video.object_detail); }
 int settings_apply_saved(menu_t *m, const uint8_t *data, size_t size) {
     if (settings_generation(data, size) >= SETTINGS_MIN_GENERATION) {
         const int r = settings_unpack(m, data, size);
-        if (r == 0) m->video.object_detail = video_object_sanitize(m->video.object_detail);   /* her rule 2026-11-15: OBJECT DETAIL is LOW or DYNAMIC; DYNAMIC (STRONG), MEDIUM, HIGH and SUPER HIGH read DYNAMIC. Here, not in settings_unpack: its migrations of older saves still read the stored value */
+        if (r == 0) settings_retire_values(m);
         return r;
     }
     menu_t *old = malloc(sizeof(*old));   /* menu_t is large: on the heap for the boot only, freed here (no resident byte) */

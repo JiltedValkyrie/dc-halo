@@ -58,10 +58,11 @@ class Source(unittest.TestCase):
 
     def test_a_retired_value_is_read_as_dynamic_when_a_save_is_applied(self):
         self.assertIn("static inline int video_object_sanitize(int object_detail) { return object_detail == VIDEO_OBJECT_PERFORMANCE ? VIDEO_OBJECT_PERFORMANCE : VIDEO_OBJECT_DYNAMIC; }", self.menu_h)
-        self.assertIn("if (r == 0) m->video.object_detail = video_object_sanitize(m->video.object_detail);", self.settings)
+        self.assertIn("static void settings_retire_values(menu_t *m) { m->video.object_detail = video_object_sanitize(m->video.object_detail); }", self.settings)
+        self.assertIn("if (r == 0) settings_retire_values(m);", self.settings)
         fn = self.settings[self.settings.index("int settings_apply_saved("):]
-        self.assertLess(fn.index("video_object_sanitize"), fn.index("menu_t *old = malloc"))   # the current generation only: an older save is reset to the defaults anyway
-        unpack = self.settings[self.settings.index("int settings_unpack("):self.settings.index("int settings_apply_saved(")]
+        self.assertLess(fn.index("settings_retire_values(m)"), fn.index("menu_t *old = malloc"))   # the current generation only: an older save is reset to the defaults anyway
+        unpack = self.settings[self.settings.index("int settings_unpack("):self.settings.index("static void settings_retire_values(")]
         self.assertNotIn("video_object_sanitize", unpack)   # the migrations in settings_unpack still read the stored value
 
     def test_the_engine_tiers_stay(self):
