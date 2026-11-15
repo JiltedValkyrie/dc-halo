@@ -6488,6 +6488,7 @@ typedef struct {
     uint8_t has_opaque, has_translucent;   /* some shader of each kind: a pass without parts is skipped */
     uint32_t screen_glass;      /* bit per shader (the first 32): a glass shader over a screen (named monitor / screen / display): screen_feather */
     uint32_t matcap_skip;       /* #378: bit per shader (the first 32): a vehicle's tyre shader (named "tires"): the ridden vehicle's matcap pass leaves it out (black rubber, 136 vertices on the Warthog) */
+    uint32_t lock_light;        /* #380: bit per shader (the first 32): a door's lock light strip (`obj-light lock`, a map-less soso whose self-illumination is the door's change colour A): drawn flat, self-lit */
     uint32_t add_glow;          /* #141: bit per shader (the first 32): an OpenCE 'add' glow (ADD_GLOW_SHADERS) drawn ONE x ONE and unlit white */
     uint32_t screen_open;       /* #255: of those, the a10 bridge main screen pane (SCREEN_GLASS_OPEN_SHADER): its inside level is SCREEN_GLASS_INSIDE, not SCREEN_FEATHER_FLOOR */
     uint8_t hero;               /* one of HERO_MODELS: keeps its near version under LOD pressure */
@@ -7961,6 +7962,23 @@ static int shader_screen_open(const model_t *m, unsigned i) {
     const char *name = asset_tag_name(tag);
     return name && !strcmp(name, SCREEN_GLASS_OPEN_SHADER);
 }
+/* #380 (her Xbox reference: a bright green strip above the door keypads): the doors' `obj-light lock` soso has no base, multipurpose or detail map; its self-illumination
+ * (color source a, animation function one, white) is the door's change colour A, which the machine tag defines as lerp(GREEN (0.15, 1, 0.37), RED (1, 0.08, 0.10), A out), A out = function 0
+ * (`locked`) of `a in` = `device a in locked` (devices.c:306-332, device_function_inputs). A map-less kind 0 part not in FLAT_SOSO_SHADERS was skipped (draw_part_missing), so the strip
+ * never drew. Runtime only: by name at load, no bake, no texture. */
+#define LOCK_LIGHT_SHADER "obj-light lock"
+#define LOCK_LIGHT_UNLOCKED_R 0.15f
+#define LOCK_LIGHT_UNLOCKED_G 1.0f
+#define LOCK_LIGHT_UNLOCKED_B 0.37f
+#define LOCK_LIGHT_LOCKED_R 1.0f
+#define LOCK_LIGHT_LOCKED_G 0.08f
+#define LOCK_LIGHT_LOCKED_B 0.10f
+static int shader_lock_light_name(const model_t *m, unsigned i) {
+    uint32_t tag;
+    memcpy(&tag, m->data + m->off[4] + i * 16, 4);
+    const char *name = asset_tag_name(tag);
+    return name && strstr(name, LOCK_LIGHT_SHADER) != NULL;
+}
 /* #141 (her b12 report: the dropship's field "you can barely see anything on it"; Lead's split 2026-11-10: Senior the draw, Cortana the texture): OpenCE's transparent
  * generic 'add' is ONE x ONE (the map's alpha is no weight; rasterizer_xbox.c rasterizer_set_framebuffer_blend_function) and unlit (Parity 2026-11-10). The port drew
  * a model's additive part SRCALPHA x ONE and lit it by the object lighting: these masks carry an alpha that is not their shape (the dropship's mean 0.21, -0.04 against
@@ -8177,9 +8195,10 @@ static int load_model(model_t *m, const model_row_t *row) {
     m->tier = model_tier_table(d, size, m->perms);
     load_model_texanim(m, d, size, h[7]);
     m->has_env = m->has_sheen = m->has_glass = 0;
-    m->screen_glass = m->screen_open = m->add_glow = 0;
+    m->screen_glass = m->screen_open = m->add_glow = m->lock_light = 0;
     for (unsigned i = 0; i < m->shaders && i < 32; i++)
         if (m->kind[i] == 2 && shader_add_glow(m, i)) m->add_glow |= 1u << i;   /* #141 */
+        if (m->kind[i] == 0 && m->tex[i] < 0 && shader_lock_light_name(m, i)) m->lock_light |= 1u << i;   /* #380 */
     for (unsigned i = 0; m->env && i < m->shaders; i++)
         if (m->env[i].glass) {   /* glass: its own passes (draw_glass_part); the matcap colour reads the map's RAM copy, loaded now */
             m->has_glass = 1;
@@ -11579,6 +11598,7 @@ static draw_ctx_t draw_ctx;
  * draw_models (texanim_object); any other drawing of a model (view model, cards, detail) takes its rest values (ta_model != m). */
 static const model_t *ta_model;
 static float ta_values[4];
+static const placement_t *lock_pl;   /* #380: the placement draw_models is drawing when its model has a lock light strip, else NULL (draw_regions checks its model) */
 /* The device's incoming function values for a machine or control (devices.c:273-350 device_export_function_values): power, position and their changes, the
  * locked rule, the delay. Shared by the dynamic lights (dyn_frame_update) and the texture animation (texanim_object). */
 static void device_function_inputs(const device_t *dev, objfunc_device_t *din) {
@@ -15956,6 +15976,25 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 glass_rgb_reset();
                 continue;
             }
+            if (!t && kind == 0 && !sh4 && shader < 32 && (m->lock_light >> shader & 1u)) {   /* #380 DOOR LOCK LIGHT: flat, opaque, self-lit: unlocked green .. locked red by the door's `locked` input */
+                if (pose_part_culled(m, part)) continue;
+                float locked = 0.0f;
+                if (lock_pl && &models[lock_pl->model] == m && lock_pl->device >= 0 && lock_pl->device < DEVICE_NAMES && device_functions_live()) {
+                    objfunc_device_t din;
+                    device_function_inputs(&devices.dev[lock_pl->device], &din);
+                    locked = shz_saturatef(din.locked);
+                }
+                glass_rgb[0] = shz_lerpf(LOCK_LIGHT_UNLOCKED_R, LOCK_LIGHT_LOCKED_R, locked);
+                glass_rgb[1] = shz_lerpf(LOCK_LIGHT_UNLOCKED_G, LOCK_LIGHT_LOCKED_G, locked);
+                glass_rgb[2] = shz_lerpf(LOCK_LIGHT_UNLOCKED_B, LOCK_LIGHT_LOCKED_B, locked);
+                draw_kind = 4;
+                draw_alpha = 255;
+                prim_world(&flat_model_header);
+                draw_part(m, part, 0, m->cull[shader], NULL);
+                draw_kind = 0;
+                glass_rgb_reset();
+                continue;
+            }
             if (!t && kind != 4 && !sh4) { draw_part_missing = 1; continue; }
             if (kind == 2 && jet_plume_replaced(m, shader)) continue;   /* JET GLOW: the textured plume gives way to the procedural glow (jet_glow_draw_placement) */
             if (pose_part_culled(m, part)) continue;   /* beyond one plane with every node it moves: the triangle loop would reject all of it */
@@ -19050,6 +19089,7 @@ static void draw_models(int translucent) {
             !(pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && actor_vehicle[pl->actor]))
             fairy_capture(m, pl, placement_order[k].i, dist2);   /* FAIRY: the nearest characters' feet, the opaque pass order (nearest first) */
         if (m->ta) texanim_object(m, pl, placement_order[k].i);   /* texanim.h: this object's function values for its animated shaders */
+        lock_pl = m->lock_light ? pl : NULL;   /* #380: the door whose lock strip draw_regions colours */
         uint32_t tris_before = frame_triangles;
         mt_key = m->tag;
         const uint32_t verts_before = frame_vertices;
