@@ -68,6 +68,18 @@ CUTS = {
     "crewman": {"dir": "characters/crewman", "map": "a10", "passes": (), "low": dict(BASE, mirror=False), "medium": dict(BASE, mirror=False), "high": dict(BASE, mirror=False),
                 "far": {"ratio": 0.3, "maxerr": 0.5, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "keep": (), "passes": (), "mirror": False,
                         "holes": dict(BASE["holes"], radius=0.03, near=0.1)}},
+    # The Pilot (#376 / F-LOD-ALL-TIERS): its far slot is the heavier one (2,043 t against the near's 1,223); a sealed cut of it: 610 t by the tool, 643 t / 680 v in the blob (53% / 56% of the near's 1,223 / 1,208)
+    "pilot": {"dir": "characters/pilot", "map": "a10", "passes": (), "low": dict(BASE, mirror=False), "medium": dict(BASE, mirror=False), "high": dict(BASE, mirror=False),
+              "far": {"ratio": 0.3, "maxerr": 0.5, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "keep": (), "passes": (), "mirror": False,
+                      "holes": dict(BASE["holes"], radius=0.03, near=0.1)}},
+    # The Captain in game (#376 / F-LOD-ALL-TIERS): host export only (the SUPER XFAR box reads its far slot), no cut spec yet; its far slot is the heavier one (1,319 t against 1,205)
+    "captain_ingame": {"dir": "characters/captain_ingame", "map": "a50", "passes": (), "low": dict(BASE, mirror=False), "medium": dict(BASE, mirror=False), "high": dict(BASE, mirror=False),
+                       "far": {"ratio": 0.3, "maxerr": 0.5, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "keep": (), "passes": (), "mirror": False,
+                               "holes": dict(BASE["holes"], radius=0.03, near=0.1)}},
+    # The Monitor (#376 / F-LOD-ALL-TIERS): host export only (the SUPER XFAR body reads its far slot, one geometry in every slot: 1,126 t)
+    "monitor": {"dir": "characters/monitor", "map": "c10", "passes": (), "low": dict(BASE, mirror=False), "medium": dict(BASE, mirror=False), "high": dict(BASE, mirror=False),
+                "far": {"ratio": 0.3, "maxerr": 0.5, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "keep": (), "passes": (), "mirror": False,
+                        "holes": dict(BASE["holes"], radius=0.03, near=0.1)}},
     "marine_armored": {"dir": "characters/marine_armored", "passes": (
         {"name": "hands", "box": ((-1, 0.27, 0.3), (1, 1, 0.7)), "fuse": True, "ratio": 0.35, "maxerr": 0.02, "uv_tol": 0.1, "area_tol": 0.6},
         {"name": "boots", "box": ((-1, 0, -0.05), (1, 1, 0.07)), "ratio": 0.5, "maxerr": 0.015, "uv_tol": 0.05, "area_tol": 0.5}),

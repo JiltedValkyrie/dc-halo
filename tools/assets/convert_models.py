@@ -287,7 +287,7 @@ CHARACTER_SLOT_LODS = {"characters\\elite\\elite_special\\elite_special": ("medi
 # switch to it is the grunts' and elites' (BALANCED near set; the far head's 50 px elsewhere: CHARACTER_FAR_HEAD).
 CHARACTER_TIERS_OFF = {"characters\\flood_captain\\flood_captain"}   # #328 (her pick, the 1,294 triangle cut of G0 and G1): never the three tier blobs, which would copy the cut into every slot and drop Halo's punched head (G2, super high only, the variant 100 permutation); one blob, the cut near and far, G2 as before
 FLOOD_FAR_CUTS = {"characters\\floodcombat_human\\floodcombat_human", "characters\\floodcombat elite\\floodcombat elite", "characters\\floodcarrier\\floodcarrier"}
-CHARACTER_FAR_CUTS = {"characters\\jackal\\jackal", "characters\\grunt\\grunt", "characters\\sentinel\\sentinel", "characters\\hunter\\hunter", "characters\\crewman\\crewman"} | FLOOD_FAR_CUTS   # #376: the grunt too (import/3d/<map>/characters/grunt/grunt_far.obj, a cut of Halo's own super low)
+CHARACTER_FAR_CUTS = {"characters\\jackal\\jackal", "characters\\grunt\\grunt", "characters\\sentinel\\sentinel", "characters\\hunter\\hunter", "characters\\crewman\\crewman", "characters\\pilot\\pilot"} | FLOOD_FAR_CUTS   # #376: the grunt too (import/3d/<map>/characters/grunt/grunt_far.obj, a cut of Halo's own super low)
 CHARACTER_FAR_HEAD = {"characters\\jackal\\jackal"} | FLOOD_FAR_CUTS   # no Halo detail cutoff of their own: the far head exists at 50 px (floor_head)
 
 
