@@ -756,3 +756,8 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Question: skull_pickups_populate skips when profile.debug_cheating; the saved draw-only bits (HIDE / QUADS / ROCKS / BALANCED / SPHERE OFF) count as cheat via MENU_DBG_CHEAT (#23 rule), so one old toggle silently locks skulls on every boot (her b13 d40 log). Senior options: A only gameplay bits lock, B prompt text, C both.
 - Call: A. Only gameplay bits lock the profile (GOD, FREEZE, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF, KEEP_ON; VIS_OFF only if it changes gameplay); draw-only saved bits do not; MP masking unchanged. No new player text.
 - Why: a look toggle must not change gameplay or achievements silently; no prompt, so no new visible text.
+
+## 2026-11-15 (Lead): #382 AI body probes: memoise the sync answer (B), not async (A)
+- Question: c40 AI body probes are the largest physics bucket in her logs (PHYSDIAG probe 5.9-8.1 ms a frame, about 19 mover calls a sync probe). Senior options: A move the sync callers onto the async job pump, B memoise the answer per actor+segment for a few ticks, C wider chunks.
+- Call: B. DEPARTURE (performance, her perf order "enemies cheaper collision or changed behaviour"): campaign + Firefight only; leftover difference from OpenCE: a probe answer can be up to 6 ticks old (key 1/4 wu). A rejected: async changes when the AI gets its answer. C rejected: changes the answer itself. Saving is ESTIMATE until her c40 boot (PROBE split row once a load at LEVEL EXIT).
+- Why: smallest change, +1,336 B bss, VRAM 0, answer shape unchanged; boot measure decides if it stays.
