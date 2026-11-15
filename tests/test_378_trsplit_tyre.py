@@ -22,21 +22,33 @@ class TrSplit(unittest.TestCase):
     def setUp(self):
         self.level = read("src/level.c")
         self.regions = body(self.level, "static void draw_regions(const model_t *m, int lod, int translucent, int variant) {")
+        self.part = body(self.level, "static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull, const pvr_poly_hdr_t *receiver_header) {")
 
-    def test_counters_and_macro_only_in_verbose_images(self):
+    def test_counters_and_macros_only_in_verbose_images(self):
         at = self.level.index("#if SERIAL_VERBOSE\n/* #378 TRSPLIT")
         block = self.level[at:self.level.index("#endif\n", at) + 7]
         self.assertIn("enum { TRP_TINT, TRP_VEIL, TRP_GREFL, TRP_ENV, TRP_MATCAP, TRP_ADD, TRP_ALPHA, TRP_OTHER, TRP_N };", block)
-        self.assertIn("if (translucent && serial_verbose)", block)
-        self.assertIn("#else\n#define TRP_TIMED(slot, ...) do { __VA_ARGS__; } while (0)\n#endif", block)
+        self.assertIn("serial_verbose && (draw_kind != 0 || env_mode != 0)", block)
+        self.assertIn("#else\n#define TRP_BEGIN() (void)0\n#define TRP_END(n) (void)0\n#endif", block)
 
-    def test_every_pass_is_wrapped_in_the_translucent_walk(self):
-        for slot, call in (("TRP_TINT", "draw_part(m, part, 0, m->cull[shader], NULL)"), ("TRP_VEIL", "draw_part(m, part, 0, m->cull[shader], NULL)"),
-                           ("TRP_GREFL", "draw_glass_part(m, part, glass, m->cull[shader])"), ("TRP_ENV", "draw_env_part(m, part, (unsigned)shader, draw_env_level)"),
-                           ("TRP_MATCAP", "draw_matcap_part(m, part, (unsigned)shader)"), ("TRP_OTHER", "draw_ring_part(m, part, (unsigned)shader, 0.0f)")):
-            self.assertIn("TRP_TIMED(%s, %s)" % (slot, call), self.regions)
-        self.assertIn("TRP_TIMED(kind == 2 ? TRP_ADD : kind == 1 ? TRP_ALPHA : TRP_OTHER, draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL));", self.regions)
-        self.assertEqual(len(re.findall(r"TRP_TIMED\(", self.regions)), 8)
+    def test_the_split_is_read_inside_draw_part_from_the_pass_state(self):
+        end = self.level[self.level.index("#define TRP_END(n)"):self.level.index("#else", self.level.index("#define TRP_END(n)"))]
+        for piece in ("env_mode == 1 ? TRP_ENV", "env_mode == 3 ? TRP_MATCAP", "env_mode >= 4 && env_mode != 6 ? TRP_GREFL", "draw_alpha == VEH_GLASS_VEIL_ALPHA ? TRP_VEIL : TRP_TINT",
+                      "draw_kind == 2 ? TRP_ADD", "draw_kind == 1 ? TRP_ALPHA"):
+            self.assertIn(piece, end)
+        self.assertIn("    TRP_BEGIN();   /* #378 */\n    memcpy(&first_index, part + 12, 4);", self.part)
+        self.assertTrue(self.part.rstrip().endswith("TRP_END(vertex_count);   /* #378 */"))
+
+    def test_draw_regions_calls_are_the_plain_statements(self):
+        """no call site is wrapped: the older pins (glass_env, holo_display, depth_cues, chief_cine_tier, chief_tuning_room, env_reflect, detail_fade) read these exact lines."""
+        self.assertNotIn("TRP_TIMED", self.level)
+        for call in ("draw_ring_part(m, part, (unsigned)shader, 0.0f);", "draw_ring_part(m, part, (unsigned)shader, ARMOUR_BAKED_REFLECTION);", "draw_env_part(m, part, (unsigned)shader, draw_env_level);",
+                     "draw_matcap_part(m, part, (unsigned)shader);", "draw_glass_part(m, part, glass, m->cull[shader]);", "draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);"):
+            self.assertIn(call, self.regions)
+
+    def test_the_hot_tag_sits_on_draw_part(self):
+        """level_opt's tagged() reads LEVEL_HOT on the line before the function: no helper block between them."""
+        self.assertIn("LEVEL_HOT\nstatic __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t *part, int use_nrm", self.level)
 
     def test_the_row_is_one_a_window_and_resets(self):
         row = body(self.level, "static void ft_window_row(void) {")
@@ -62,7 +74,7 @@ class TyreMatcap(unittest.TestCase):
         mark = self.level.index("matcap_skip |= 1u << i;")
         self.assertLess(self.level.index("m->has_sheen = 1;"), mark)   # in the else branch with has_env, never the sheen branch
         self.assertGreater(mark, self.level.rindex("m->has_env = 1;", 0, mark) - 1)
-        self.assertEqual(self.level.count("m->matcap_skip >> shader & 1u"), 1)
+        self.assertEqual(self.level.count("m->matcap_skip >> shader & 1u"), 2)   # the matcap branch and the matcap cache's store condition (the same parts)
         self.assertIn("!(shader < 32 && (m->matcap_skip >> shader & 1u)) &&   /* the enemy's or the ridden vehicle's matcap (draw_models); #378: not the tyres */", self.level)
 
     def test_the_real_reflection_pass_has_no_skip(self):
