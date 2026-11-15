@@ -260,6 +260,22 @@ int main(void) {
     CHECK(press_on < 1.0f, "rule on: the crowd still ends pressed on the body (worst %.2f wu from its centre)", press_on);
     CHECK(wall_on_rule.longest_detour >= 10, "rule on: a form stuck at a wall 3 wu from the body still walks a detour (%u ticks)", wall_on_rule.longest_detour);
 
+    /* 5. F-D40-RUN-FREEZE (ai_set_hold_mask): a held slot plans no path and searches no detour (no body probe), has no goal and holds (GP_AI_HOLD, gameplay.c faces its
+     *    target); a slot outside the mask steers as before. level.c run_freeze_frame sets the mask for the d40 escape only; its mover skip is pinned in test_actor_kinds.py. */
+    unsigned probes_held = 0;
+    ring_on = 1;
+    ai_set_hold_mask((1u << MAX_FORMS) - 1u);
+    press_run(MAX_FORMS, 600, &probes_held);
+    ring_on = 0;
+    result_t held = run(1, 0, 1, behind_wall_still, 600);
+    ai_set_hold_mask(1u << 1);
+    result_t other_slot = run(1, 0, 1, behind_wall_still, 600);
+    ai_set_hold_mask(0);
+    if (verbose) printf("held: body probes %u, detour %u ticks, hold %u ticks; slot 0 outside the mask: detour %u ticks\n", probes_held, held.detour_ticks, held.hold_ticks, other_slot.longest_detour);
+    CHECK(probes_held == 0, "held: no body probe (%u)", probes_held);
+    CHECK(held.detour_ticks == 0 && held.hold_ticks == 600, "held: no goal, holds every tick (detour %u, hold %u of 600)", held.detour_ticks, held.hold_ticks);
+    CHECK(other_slot.longest_detour >= 10, "a slot outside the mask still walks its detour (%u ticks)", other_slot.longest_detour);
+
     printf("ai_steer_follow_test %s\n", failures ? "FAILED" : "ok");
     return failures != 0;
 }
