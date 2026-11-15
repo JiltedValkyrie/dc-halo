@@ -52,6 +52,10 @@ CUTS = {
     "floodcombat_elite": {"dir": "characters/floodcombat_elite", "map": "d20", "passes": (), "low": dict(BASE, mirror=False), "medium": dict(BASE, mirror=False), "high": dict(BASE, mirror=False),
                           "far": {"ratio": 0.35, "maxerr": 0.25, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "keep": (13,), "passes": (), "mirror": False,
                                   "holes": dict(BASE["holes"], radius=0.012, near=0.04)}},
+    # The Grunt (#376 / F-LOD-ALL-TIERS): Halo's own super low (344 t / 469 v) is the far on every map that carries it; a sealed cut of it
+    "grunt": {"dir": "characters/grunt", "map": "a30", "passes": (), "low": dict(BASE, mirror=False), "medium": dict(BASE, mirror=False), "high": dict(BASE, mirror=False),
+              "far": {"ratio": 0.6, "maxerr": 0.25, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "keep": (), "passes": (), "mirror": False,
+                      "holes": dict(BASE["holes"], radius=0.06, near=0.2)}},   # 344 t / 469 v (Halo's own far) -> 205 t / 347 v in the blob (28% / 41% of the near's 734 / 839); ratio 0.15 / maxerr 2.0 (141 t) lost the arms
     "marine_armored": {"dir": "characters/marine_armored", "passes": (
         {"name": "hands", "box": ((-1, 0.27, 0.3), (1, 1, 0.7)), "fuse": True, "ratio": 0.35, "maxerr": 0.02, "uv_tol": 0.1, "area_tol": 0.6},
         {"name": "boots", "box": ((-1, 0, -0.05), (1, 1, 0.07)), "ratio": 0.5, "maxerr": 0.015, "uv_tol": 0.05, "area_tol": 0.5}),
