@@ -39,7 +39,7 @@ class Pins(unittest.TestCase):
         want = ("mc_store_part = !translucent && (draw_veh_matcap || draw_matcap) && !lod && !detail_mode && m->env && kind == 0 && m->env[shader].tex >= 0 && !(shader < 32 && (m->matcap_skip >> shader & 1u)) &&\n"
                 "                            (draw_veh_matcap || (draw_matcap && m->env[shader].min_level == ENV_LEVEL_SHEEN)) ? part : NULL;")
         self.assertIn(want, reg)
-        self.assertLess(reg.index(want), reg.index("TRP_TIMED(kind == 2 ? TRP_ADD"))
+        self.assertLess(reg.index(want), reg.index("draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);"))
         self.assertIn("            mc_store_part = NULL;", reg)
 
     def test_the_matcap_pass_arms_and_clears_the_restore(self):
@@ -75,6 +75,7 @@ class Harness(unittest.TestCase):
 #define XF_STRIDE 8
 static float xf[1024 * XF_STRIDE], xf_scr[1024 * 4];
 static uint8_t xf_out[1024];
+#define LEVEL_HOT   /* level.c tags draw_part on the line after the helpers: the extracted slice ends with that tag */
 static size_t fake_free_ram = 64u * 1024u * 1024u;
 static size_t sys_free_ram(void) { return fake_free_ram; }
 ''' + helpers + r'''

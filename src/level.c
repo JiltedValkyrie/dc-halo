@@ -1834,13 +1834,16 @@ enum { PCULL_TESTED, PCULL_SKIPPED, PCULL_INSIDE, PCULL_PARTS, PCULL_VERTS, PCUL
 #define MOD_TIMED(slot, statement) do { uint64_t mod_t0 = timer_us_gettime64(); uint32_t mod_v0 = frame_transforms; statement;     prof_mod_us[slot] += (uint32_t)(timer_us_gettime64() - mod_t0); prof_mod_vtx[slot] += frame_transforms - mod_v0; } while (0)
 #define FX_TIMED(slot, statement) do { uint64_t fx_t0 = timer_us_gettime64(); statement; prof_fx_us[slot] += (uint32_t)(timer_us_gettime64() - fx_t0); } while (0)
 #if SERIAL_VERBOSE
-/* #378 TRSPLIT (Lead GO 2026-11-15; PARITYTEST / SERIAL LOG FULL images only): the translucent model pass split by what it draws, in vertices and microseconds, summed over the FRAMESUM
- * window (120 frames) and printed as one row beside it (ft_window_row). Two timer reads a pass, only while serial_verbose and only in the translucent walk of draw_regions. */
+/* #378 TRSPLIT (Lead GO 2026-11-15; PARITYTEST / SERIAL LOG FULL images only): the non-opaque model passes split by what they draw, in vertices and microseconds, summed over the FRAMESUM
+ * window (120 frames) and printed as one row beside it (ft_window_row). The split is read inside draw_part from the pass state its callers already set (env_mode, draw_kind, draw_alpha), so no
+ * call site in draw_regions changes: an opaque base pass (draw_kind 0, env_mode 0) is not counted; two timer reads a counted part, only while serial_verbose. */
 enum { TRP_TINT, TRP_VEIL, TRP_GREFL, TRP_ENV, TRP_MATCAP, TRP_ADD, TRP_ALPHA, TRP_OTHER, TRP_N };
 static uint32_t trp_us[TRP_N], trp_vtx[TRP_N];
-#define TRP_TIMED(slot, ...) do { if (translucent && serial_verbose) { const uint64_t trp_t0 = timer_us_gettime64(); const uint32_t trp_v0 = frame_transforms; __VA_ARGS__;     trp_us[slot] += (uint32_t)(timer_us_gettime64() - trp_t0); trp_vtx[slot] += frame_transforms - trp_v0; } else { __VA_ARGS__; } } while (0)
+#define TRP_BEGIN() const uint64_t trp_t0 = serial_verbose && (draw_kind != 0 || env_mode != 0) ? timer_us_gettime64() : 0
+#define TRP_END(n) do { if (trp_t0) { const unsigned trp_s = env_mode == 1 ? TRP_ENV : env_mode == 3 ? TRP_MATCAP : env_mode >= 4 && env_mode != 6 ? TRP_GREFL : env_mode ? TRP_OTHER :     draw_kind == 4 ? (draw_alpha == VEH_GLASS_VEIL_ALPHA ? TRP_VEIL : TRP_TINT) : draw_kind == 2 ? TRP_ADD : draw_kind == 1 ? TRP_ALPHA : TRP_OTHER;     trp_us[trp_s] += (uint32_t)(timer_us_gettime64() - trp_t0); trp_vtx[trp_s] += (n); } } while (0)
 #else
-#define TRP_TIMED(slot, ...) do { __VA_ARGS__; } while (0)
+#define TRP_BEGIN() (void)0
+#define TRP_END(n) (void)0
 #endif
 static coll_stats_t coll_frame;
 /* Resource high-water marks for one campaign run. AICA counts tracked SFX and
@@ -13682,7 +13685,6 @@ static __attribute__((noinline)) void body_part_vertices(const model_t *m, const
 #if LEVEL_MODELS_O3
 #include "level_pv.h"   /* part_vertices at -O2 for draw_part */
 #endif
-LEVEL_HOT
 #if SERIAL_VERBOSE && !DCE_MULTIPLAYER
 /* #371 WDIAG (her b12 / b13 a30: weapons drawn magenta; Lead GO 2026-11-15; PARITYTEST and SERIAL LOG FULL images only, nothing in a release image): once a load, for each part of each
  * `weapons\` model the first time draw_regions meets it (the held gun and arms, the pickups, the grenades), one row of what decides its colour: the pass, the shader kind, the base map
@@ -13764,6 +13766,7 @@ static int mc_cache_restore(const uint8_t *part, uint32_t n) {
     }
     return 0;
 }
+LEVEL_HOT
 static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull, const pvr_poly_hdr_t *receiver_header) {
     uint32_t first_vertex, vertex_count, first_index, index_count;
     uint16_t part_flags;
@@ -13772,6 +13775,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
     memcpy(&first_vertex, part + 4, 4);
     memcpy(&vertex_count, part + 8, 4);
     frame_transforms += vertex_count;
+    TRP_BEGIN();   /* #378 */
     memcpy(&first_index, part + 12, 4);
     memcpy(&index_count, part + 16, 4);
     const draw_ctx_t *c = &draw_ctx;
@@ -14062,6 +14066,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         prof_part_vtx_us += (uint32_t)(part_t1 - part_t0);
         prof_part_tri_us += (uint32_t)(part_t2 - part_t1);
     }
+    TRP_END(vertex_count);   /* #378 */
 }
 
 /* A region's permutation for an object of this variant, as OpenCE objects.c object_select_random_region_permutations_by_variant:
@@ -15940,12 +15945,12 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             }
             if (translucent && m->env && !detail_mode && draw_fade <= 0.0f && shader >= 0 && shader < m->shaders &&
                 m->env[shader].min_level == ENV_LEVEL_RING && m->env[shader].tex >= 0 && m->kind[shader] == 0) {
-                TRP_TIMED(TRP_OTHER, draw_ring_part(m, part, (unsigned)shader, 0.0f));
+                draw_ring_part(m, part, (unsigned)shader, 0.0f);
                 continue;
             }
             if (translucent && cine_armour_mask_on(m, shader) && !detail_mode && draw_fade <= 0.0f && !lod) {   /* CHIEF ARMOUR MASK PASS (her Option 1): every baked scene (the scene's tint, else the object's own) */
                 draw_ring_gain = chief_glint_gain(m);
-                TRP_TIMED(TRP_OTHER, draw_ring_part(m, part, (unsigned)shader, ARMOUR_BAKED_REFLECTION));
+                draw_ring_part(m, part, (unsigned)shader, ARMOUR_BAKED_REFLECTION);
                 draw_ring_gain = 1.0f;
                 continue;
             }
@@ -15953,12 +15958,12 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 if (draw_env_on &&   /* VEHICLE REFLECTIONS / CHARACTER SHINE (draw_models); the level picks visor or armour below */
                     env_texture(&m->env[shader], draw_env_level) >= 0 && m->kind[shader] == 0 &&
                     (cinema_mode || !(part_flags & PART_CINEMATIC_ONLY))) {
-                    TRP_TIMED(TRP_ENV, draw_env_part(m, part, (unsigned)shader, draw_env_level));   /* the reflection pass over the opaque pass's part (an opaque shader is not drawn in this one); the far mesh has none */
+                    draw_env_part(m, part, (unsigned)shader, draw_env_level);   /* the reflection pass over the opaque pass's part (an opaque shader is not drawn in this one); the far mesh has none */
                     continue;
                 }
                 if (draw_matcap && m->kind[shader] == 0 && m->env[shader].tex >= 0 && !(shader < 32 && (m->matcap_skip >> shader & 1u)) &&   /* the enemy's or the ridden vehicle's matcap (draw_models); #378: not the tyres */
                     (m->env[shader].min_level == ENV_LEVEL_SHEEN || draw_veh_matcap) && (cinema_mode || !(part_flags & PART_CINEMATIC_ONLY))) {
-                    TRP_TIMED(TRP_MATCAP, draw_matcap_part(m, part, (unsigned)shader));
+                    draw_matcap_part(m, part, (unsigned)shader);
                     continue;
                 }
             }
@@ -16060,7 +16065,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 draw_alpha = 255;
                 prim_world(&glass_tint_header);
                 screen_feather = screen ? 2 : 0;
-                TRP_TIMED(TRP_TINT, draw_part(m, part, 0, m->cull[shader], NULL));
+                draw_part(m, part, 0, m->cull[shader], NULL);
                 screen_feather = 0;
                 glass_rgb_reset();
             }
@@ -16070,13 +16075,13 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 draw_kind = 4;
                 draw_alpha = VEH_GLASS_VEIL_ALPHA;
                 prim_world(&glass_header);
-                TRP_TIMED(TRP_VEIL, draw_part(m, part, 0, m->cull[shader], NULL));
+                draw_part(m, part, 0, m->cull[shader], NULL);
                 draw_alpha = 255;
                 glass_rgb_reset();
             }
             if (glass && !t) {   /* no diffuse map: the tint pass was its base */
                 screen_feather = screen;
-                TRP_TIMED(TRP_GREFL, draw_glass_part(m, part, glass, m->cull[shader]));
+                draw_glass_part(m, part, glass, m->cull[shader]);
                 screen_feather = 0;
                 draw_kind = 0;
                 draw_alpha = 255;
@@ -16129,7 +16134,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             chief_part_set(m, (unsigned)shader, translucent);   /* CHARM */
             mc_store_part = !translucent && (draw_veh_matcap || draw_matcap) && !lod && !detail_mode && m->env && kind == 0 && m->env[shader].tex >= 0 && !(shader < 32 && (m->matcap_skip >> shader & 1u)) &&
                             (draw_veh_matcap || (draw_matcap && m->env[shader].min_level == ENV_LEVEL_SHEEN)) ? part : NULL;   /* #378: the part the matcap pass will redraw */
-            TRP_TIMED(kind == 2 ? TRP_ADD : kind == 1 ? TRP_ALPHA : TRP_OTHER, draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL));
+            draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);
             mc_store_part = NULL;
             chief_part_on = 0;
             /* F127 (her a30 cave shot 2026-11-02: stripes and tiled orange over the bridge control): a holo shader's band / readout layers follow the HOLO knobs by the
