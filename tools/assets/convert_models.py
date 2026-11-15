@@ -268,7 +268,7 @@ VEHICLE_FAR_CUTS = {"vehicles\\c_dropship\\c_dropship", "vehicles\\wraith\\wrait
 # the DRAW DISTANCE scenery line (level.c far_scenery), never inside PROP_FAR_MIN_WU 6 (level.c, Gouache: the fins read at 4 wu). Far geometry:
 # c_storage 12 triangles / 24 game vertices (near 112 / 222), c_storage_large 24 / 48 (near 122 / 230). docs/archive/graphics/PROP_REDUCTIONS.md
 # "Far cuts of 2026-11-08".
-PROP_FAR_CUTS = {"scenery\\c_storage\\c_storage", "scenery\\c_storage_large\\c_storage_large"}
+PROP_FAR_CUTS = {"scenery\\c_storage\\c_storage", "scenery\\c_storage_large\\c_storage_large", "powerups\\rocket launcher ammo\\rocket launcher ammo"}   # the ammo crate (#389): a plain box, the machine cut (FAR_SHARE) left holes
 
 
 # The Elite special (her ruling 2026-10-26: "Halo's own medium and low for the special elite are great. Use those for all modes for LODs near

@@ -319,6 +319,13 @@ Props between 1500 and 3000 triangles, Halo's own mesh: `c_dropship_crashed` 291
 top deck texture), `torpedo_bridge` 1566 (a30), `holo control ring` 1558 (b30). Candidate cuts, if a boot says one costs too much: pick the part
 ratios in `blender_decimate_prop.py` (`OVERRIDE_RATIOS` previews them), compare against the original in Blender, then add a row above.
 
+### Ammo crate far box and the d40 oxy tank (2026-11-15, #389 / #386)
+
+| Model | Maps | Near (t / v) | Far (t / v) | Blob | Gouache |
+|---|---|---|---|---|---|
+| `powerups\rocket launcher ammo\rocket launcher ammo` | 20 (every map with the crate) | 190 t | 12 / 24, a closed box of the body's bounds (was a machine cut of about 46 t with holes) | 7,868 -> 7,036 B per map | KEEP 2026-11-15 (sheet): SPNKr lid, straps, brown body read as the crate at 24 px and 4 wu; the ends first went black (the near's end panel is the dark inner one), now a plain brown wall slice; far slot only, never at 2 wu (flat, caps missed); the lid print a little bigger than near, not a gate |
+| `levels\a10\devices\h oxy tank\h oxy tank` | d40 | 335 / 482 | 198 / 336 (a10's hand cut, copied to `import/3d/d40/devices/h_oxy_tank`) | 14,224 -> 9,904 B | a10's cut, already approved |
+
 ## What the old machine rule did (removed)
 
 halo-64's QEM gave every prop a near version of at most 800 triangles and a far version of 25% of that. 301 of the 341 props in the ten built maps
