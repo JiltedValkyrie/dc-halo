@@ -1645,10 +1645,10 @@ int main(void) {
       video_apply_preset(&p, VIDEO_PRESET_PERFORMANCE);
       assert(p.eye_adapt == 0 && p.object_lighting == VIDEO_LIGHTING_LIGHTMAP && p.object_lighting != VIDEO_LIGHTING_LIGHTS_FULL && video_preset_of(&p) == VIDEO_PRESET_PERFORMANCE);
 #if PVR_FX_SUBSET
-      assert(p.fx_bloom_on == 0 && p.fx_rays_on == 0 && p.fx_vig == 0 && p.fx_grain == 0);
-      p.fx_vig = 1; assert(video_preset_of(&p) == VIDEO_PRESET_CUSTOM);   /* a layer switched on by hand: CUSTOM, never PERFORMANCE */
-      p.fx_vig = 0; p.fx_grain = 1; assert(video_preset_of(&p) == VIDEO_PRESET_CUSTOM);
-      p.fx_grain = 0; p.fx_bloom_on = 1; assert(video_preset_of(&p) == VIDEO_PRESET_CUSTOM);
+      assert(p.fx_bloom_on == 0 && p.fx_rays_on == 0 && p.fx_vig == 0 && p.fx_grain == 1);   /* GRAIN stays the player's on PERFORMANCE too (her order 2026-11-15) */
+      p.fx_vig = 1; assert(video_preset_of(&p) == VIDEO_PRESET_CUSTOM);   /* the vignette switched on by hand: CUSTOM, never PERFORMANCE */
+      p.fx_vig = 0; p.fx_grain = 0; assert(video_preset_of(&p) == VIDEO_PRESET_PERFORMANCE);   /* GRAIN either way: still PERFORMANCE */
+      p.fx_bloom_on = 1; assert(video_preset_of(&p) == VIDEO_PRESET_CUSTOM);
       video_apply_preset(&p, VIDEO_PRESET_DEFAULT); p.fx_vig = 1; assert(video_preset_of(&p) == VIDEO_PRESET_DEFAULT && p.fx_bloom_on == 0 && p.fx_rays_on == 0);   /* BALANCED: the lens rows stay the player's; #333 BLOOM / GODRAYS OFF */
 #endif
     }

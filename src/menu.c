@@ -437,7 +437,7 @@ static int video_preset_match_n(const video_t *v, int ignore_res, int count) {
             (v->eye_adapt == VIDEO_EYE_ANY || v->eye_adapt == p->eye_adapt)   /* #218 */
 #if PVR_FX_SUBSET
             && (v->fx_bloom_on == VIDEO_EYE_ANY || v->fx_bloom_on == p->fx_bloom_on) && (v->fx_rays_on == VIDEO_EYE_ANY || v->fx_rays_on == p->fx_rays_on)   /* BLOOM / GODRAYS: QUALITY knobs (her spec 2026-11-12) */
-            && (!p->fx_lens_off || (!v->fx_vig && !v->fx_grain))   /* #311: Performance draws no vignette or grain layer, one on reads CUSTOM */
+            && (!p->fx_lens_off || !v->fx_vig)   /* #311: Performance draws no vignette, one on reads CUSTOM; GRAIN is the player's on every preset (her order 2026-11-15) */
 #endif
             )
             return i;
@@ -479,7 +479,7 @@ void video_apply_preset(video_t *v, int preset) {
     v->eye_adapt = p->eye_adapt;   /* #218 */
 #if PVR_FX_SUBSET
     v->fx_bloom_on = (int8_t)p->fx_bloom_on; v->fx_rays_on = (int8_t)p->fx_rays_on;
-    if (p->fx_lens_off) v->fx_vig = v->fx_grain = 0;   /* #311 */
+    if (p->fx_lens_off) v->fx_vig = 0;   /* #311; GRAIN stays the player's (ON by default), Performance too (her order 2026-11-15) */
 #endif
 }
 
