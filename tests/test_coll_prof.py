@@ -54,8 +54,9 @@ class Wiring(unittest.TestCase):
             self.assertIn("CP_SET(%s);unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);PHYS_ENTER(%s,t0);" % (who, part), level)
         # #122 iter 2 (40e48a89): the async probe job pump (aiq_pump) is the fourth site
         self.assertIn("const cp_ctx_t cp_before=cp_ctx;if(actor) CP_SET(CW_ACTOR0+actor->kind,aiq[q].slot);unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);PHYS_ENTER(PS_PROBE,t0);", level)
-        self.assertEqual(level.count("const cp_ctx_t cp_before=cp_ctx;"), 4)
-        self.assertEqual(level.count("cp_ctx=cp_before;"), 4)   # one restore a site, on the single exit
+        # 2026-11-15: five sites now (the #383 flyer ray adds two: level.c path_3d answers save and restore cp_ctx too)
+        self.assertEqual(level.count("const cp_ctx_t cp_before=cp_ctx;"), 5)
+        self.assertEqual(level.count("cp_ctx=cp_before;"), 5)   # one restore a site, on the single exit
 
     def test_gameplay_only_gains_context_stores(self):
         g = self.gameplay
