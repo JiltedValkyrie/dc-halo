@@ -23,6 +23,7 @@
 typedef struct {
     float y;            /* how far the text has moved up (px): OI_READ_START the first line at the top of the band (where the reader begins), travel the last line gone off the top */
     float travel;       /* the document's whole travel */
+    float read_end;     /* the scroll at which the last line has shown (outpost_doc_read_end): the end latches finished here */
     float hold;         /* seconds left of the rest at the top (OI_READ_HOLD_S); a hand scroll ends it */
     uint8_t auto_on;    /* the auto-scroll runs (default 1) */
     uint8_t finished;   /* the end was reached: once set, stays (the reward is asked once) */
@@ -38,11 +39,12 @@ typedef struct {
 static inline void outpost_reader_init(oi_reader_t *r, const oi_doc_t *d) {
     memset(r, 0, sizeof(*r));
     r->travel = outpost_doc_travel(d);
+    r->read_end = outpost_doc_read_end(d);
     r->y = OI_READ_START;
     r->auto_on = 1;
     r->hold = OI_READ_HOLD_S;
 }
-/* One frame. Returns 1 while the page stays open. Manual scrolling pauses the auto-scroll (and never resumes it by itself: the button does); the text stops at both ends; the end latches finished. */
+/* One frame. Returns 1 while the page stays open. Manual scrolling pauses the auto-scroll (and never resumes it by itself: the button does); the text stops at both ends; the last line shown latches finished. */
 static inline int outpost_reader_update(oi_reader_t *r, float dt, const oi_reader_in_t *in) {
     if (in->close) r->closed = 1;
     if (in->toggle) r->auto_on = (uint8_t)!r->auto_on;
@@ -56,7 +58,8 @@ static inline int outpost_reader_update(oi_reader_t *r, float dt, const oi_reade
         else r->y += OI_READ_SPEED * dt;
     }
     if (r->y < OI_READ_START) r->y = OI_READ_START;
-    if (r->y >= r->travel) { r->y = r->travel; r->finished = 1; }
+    if (r->y >= r->travel) r->y = r->travel;
+    if (r->y >= r->read_end) r->finished = 1;   /* her rule: READ once the last line has shown on screen (outpost_doc_read_end), not once it left the top */
     return !r->closed;
 }
 
