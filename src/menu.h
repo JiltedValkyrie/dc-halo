@@ -176,6 +176,11 @@ enum { MENU_DBG_MEMLOG = 1u, MENU_DBG_LOGSCREEN = 2u, MENU_DBG_KEEPNAMES = 4u, M
  * level.c video_apply_options masks the CHEAT bits when mp_mode is set; menu_dbg_row_locked greys their rows in the MP ELF. */
 #define MENU_DBG_INFO (MENU_DBG_MEMLOG | MENU_DBG_LOGSCREEN | MENU_DBG_KEEPNAMES)
 #define MENU_DBG_CHEAT (MENU_DBG_ALL & ~MENU_DBG_INFO)
+/* #331 (Lead's executive call A, 2026-11-15): the bits that only change what is DRAWN (TREES = cross-quads, FAR ROCKS, BALANCED RULE, SPHERE CAP, VIS = the baked chunk culling) do not
+ * lock the profile: QUADS / ROCKS / BALANCED / SPHERE are saved in HALOCFG, so one old compare toggle hid every skull on every boot with no prompt (her b13 log: cheat 1 src 1,
+ * no pickup). LOCKS = the bits that change play (HIDE = the AI awake range, GOD, FREEZE, LIFT, PERCEPTION, BOULDER HULLS, REJECT, KEEP); the MULTIPLAYER mask is still CHEAT. */
+#define MENU_DBG_LOOK (MENU_DBG_QUADS_OFF | MENU_DBG_ROCKS_OFF | MENU_DBG_BALANCED_OFF | MENU_DBG_SPHERE_OFF | MENU_DBG_VIS_OFF)
+#define MENU_DBG_LOCKS (MENU_DBG_CHEAT & ~MENU_DBG_LOOK)
 #define MENU_DBG_LADDER_STEPS 4
 /* TOOLS > TELEPORT TO CLUSTER (dev images): level.c gives the BSP's cluster count (menu_debug_clusters, 0 outside a level); the row's LEFT / RIGHT picks
  * menu_debug_pick, A asks for it (menu_debug_teleport, level.c moves the player there on the next gameplay frame and sets it back to -1). Not saved. */
