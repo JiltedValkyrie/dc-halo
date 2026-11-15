@@ -26997,7 +26997,7 @@ static void video_apply_options(const video_t *video) {
     dbg_bits = menu_dev_image && video ? video->debug_bits : 0u;
     if (firefight_mode) dbg_bits &= ~MENU_DBG_GOD;   /* OUTPOST / FIREFIGHT: GODMODE never (the player's own TOOLS setting is kept for the campaign) */
     if (mp_mode) dbg_bits &= MENU_DBG_INFO;   /* MULTIPLAYER (her order 2026-11-05): debug information only, no cheat bit (menu.h MENU_DBG_CHEAT); mp_mode is the constant 0 in the campaign ELF */
-    if (dbg_bits & MENU_DBG_CHEAT) { SKULL_CHEAT_SRC(1); prf_cheat(&profile); }   /* #23: a DEBUG / COMPARE / TOOLS switch that changes the game (GOD, FREEZE, VIS, LIFT, ... MENU_DBG_CHEAT) locks the profile for the session: nothing is earned or found */
+    if (dbg_bits & MENU_DBG_LOCKS) { SKULL_CHEAT_SRC(1); prf_cheat(&profile); }   /* #23: a DEBUG / COMPARE / TOOLS switch that changes the game (GOD, FREEZE, LIFT, HIDE, ... MENU_DBG_LOCKS) locks the profile for the session: nothing is earned or found; #331: a draw-only one (MENU_DBG_LOOK) does not */
     dbg_ladder = menu_dev_image && video && !mp_mode ? video->debug_ladder : 0;
     serial_flood = menu_dev_image && video && video->debug_serial;   /* DEBUG SERIAL LOG: this session's flip of the image's default; on a PARITYTEST image it is the flood (the default there is the gate rows only) */
     serial_verbose = SERIAL_VERBOSE || serial_flood;

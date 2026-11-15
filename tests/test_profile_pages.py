@@ -109,7 +109,10 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(tele.count("menu_debug_teleport = -1;"), 3)   # the three branches that move the player (vehicle, cluster, control): each is followed by prf_cheat
         vehicle_branch = tele[tele.index("if (v >= 0 && vp && menu_dev_image"):tele.index("const float side")]
         self.assertIn("prf_cheat(&profile);", vehicle_branch)
-        self.assertIn("if (dbg_bits & MENU_DBG_CHEAT) { SKULL_CHEAT_SRC(1); prf_cheat(&profile); }", level)   # the skull diagnostic marks its source (93917055)
+        self.assertIn("if (dbg_bits & MENU_DBG_LOCKS) { SKULL_CHEAT_SRC(1); prf_cheat(&profile); }", level)   # the skull diagnostic marks its source (93917055); #331: gameplay bits only
+        menu_h = read("src/menu.h")
+        self.assertIn("#define MENU_DBG_LOOK (MENU_DBG_QUADS_OFF | MENU_DBG_ROCKS_OFF | MENU_DBG_BALANCED_OFF | MENU_DBG_SPHERE_OFF | MENU_DBG_VIS_OFF)", menu_h)   # draw only: no lock
+        self.assertIn("#define MENU_DBG_LOCKS (MENU_DBG_CHEAT & ~MENU_DBG_LOOK)", menu_h)   # HIDE (the AI awake range) still locks
         self.assertIn("prf_cheat(&profile);   /* #23: the title code", main)
         self.assertIn("EXTRAS_ACHIEVE, EXTRAS_SKULLS, EXTRAS_ROWS", read("src/menu.h"))
         self.assertIn("prf_select(&profile, 1, profile.p.skulls_selected ^ (1u << skull));", menu)
