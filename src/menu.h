@@ -334,8 +334,9 @@ static inline int video_preset_fov(int preset) { return preset == 3 ? 70 : 60; }
 #define VIDEO_EYE_ANY (-1)   /* #218 EYE ADAPT: settings_unpack's wildcard for a save without it (never a value the menu holds) */
 /* Balanced's own values (her word 2026-11-10, HALOCFG v44 note in menu.c video_presets). The *_DEFAULT macros above stay: they are the
  * fallback for an unset value (level.c video_option) and the v42 table. */
-#define VIDEO_PARTICLE_BALANCED 2     /* 128 */
-#define VIDEO_REFLECTION_BALANCED 1   /* 9 wu = 27 m (12 wu before) */
+#define VIDEO_PARTICLE_BALANCED 2     /* 96 (128 before the settings diet, her order 2026-11-15) */
+#define VIDEO_REFLECTION_BALANCED 1   /* 7.2 wu = 22 m (settings diet 2026-11-15; 9 wu = 27 m before, 12 wu before that) */
+#define VIDEO_VEH_BALANCED 2          /* VEHICLE PARTICLES 50 % (settings diet 2026-11-15; VIDEO_VEH_DEFAULT 70 % before, kept for the older rows) */
 #define VIDEO_LIGHTING_BALANCED VIDEO_LIGHTING_LIGHTS_FULL   /* FULL (#282, her order 2026-11-11; ROOM + LAMPS before, LIGHTMAP before that); Fidelity and Xtreme too, Performance SIMPLE */
 #define VIDEO_WATER_BALANCED 1        /* 25 % (OFF before) */
 #define VIDEO_LOOK_DIAG_PCT(step) (50 + 25 * (step))   /* #266 b3 LOOK DIAGONAL: the row's percent; aim.h AIM_LOOK_DIAG_K 0.5 + step x AIM_LOOK_DIAG_STEP 0.25 (tests/test_look_square.py pins both) */
@@ -402,14 +403,14 @@ static inline int video_object_tier(int object_detail) {
 }
 #define VIDEO_CUT_DEFAULT 1      /* CUTSCENE DETAIL of Performance and Balanced: MEDIUM */
 #define VIDEO_CUT_ANY 255
-#define VIDEO_PARTICLE_COUNT 4     /* 32 64 128 XTREME (index 3, HALOCFG v21: attachment emitters at OpenCE counts, level.c att_update) */
+#define VIDEO_PARTICLE_COUNT 4     /* 32 64 96 XTREME (index 3, HALOCFG v21: attachment emitters at OpenCE counts, level.c att_update) */
 #define VIDEO_PARTICLE_DEFAULT 1   /* 64 */
 #define VIDEO_PARTICLE_XTREME 3
-extern const int video_particle_cap[VIDEO_PARTICLE_COUNT];   /* 32 64 128 256 (fx.h FX_MAX) */
+extern const int video_particle_cap[VIDEO_PARTICLE_COUNT];   /* 32 64 96 256 (fx.h FX_MAX; index 2 was 128 before the settings diet) */
 #define VIDEO_VEHICLE_PARTICLE_COUNT 8
 #define VIDEO_VEH_ANY 255          /* settings_unpack's wildcard while an old save is migrated: video_preset_match ignores the field */
 #define VIDEO_VEH_PERFORMANCE 2    /* 50 % */
-#define VIDEO_VEH_DEFAULT 4        /* 70 % (Balanced) */
+#define VIDEO_VEH_DEFAULT 4        /* 70 %: the fallback and the older rows (v42, v43); Balanced is VIDEO_VEH_BALANCED since the settings diet */
 #define VIDEO_VEH_FIDELITY 5       /* 80 % */
 #define VIDEO_VEH_XTREME 7         /* 100 %: OpenCE's counts */
 extern const uint8_t video_vehicle_particle_pct[VIDEO_VEHICLE_PARTICLE_COUNT];   /* 25 40 50 60 70 80 90 100 */
@@ -539,7 +540,7 @@ static inline int video_aa_locked(const video_t *v) { return v->res_index == VID
 static inline int video_aa_on(const video_t *v) { return v->anti_aliasing == VIDEO_AA_2X && !video_aa_locked(v); }   /* the 2X a level starts with */
 #define VIDEO_REFLECTION_DISTANCE_COUNT 6
 #define VIDEO_REFLECTION_DISTANCE_DEFAULT 2   /* 12 wu: Balanced (v37, user 2026-10-22; 24 wu in v28-36, 9 wu in v25-27) */
-extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];   /* world units: 6 9 12 16 24 32 */
+extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];   /* world units: 6 7.2 12 16 24 32 (index 1 was 9 before the settings diet) */
 
 /* Quality presets (DISPLAY tab, first row): one choice sets the resolution, anti-aliasing and every performance option. Widescreen and
  * the HUD margin are the player's display, not a quality level, and are left alone. The label reads CUSTOM whenever the options do not

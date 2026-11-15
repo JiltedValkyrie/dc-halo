@@ -17,14 +17,15 @@ int main(void) {
             CHECK(texcap_limit(perf, scope) == (perf && scope != TEXCAP_SCOPE_NONE ? 128u : 256u), "limit %d %d", perf, scope);
 
     /* THE switch: the size rule per character, quality (the texture cap) and ladder step */
-    for (int c = HERO_CHIEF1; c <= HERO_OTHER; c++)
+    for (int c = HERO_CHIEF1; c <= HERO_LEAD; c++)
         for (int cap = 0; cap < 2; cap++)
             for (int step = 0; step < 3; step++) {
-                const unsigned want = (c == HERO_CHIEF2 || cap || step >= HERO512_LADDER_TIGHT) ? 0u : 512u;
+                const unsigned want = (c == HERO_CHIEF2 || c == HERO_OTHER || cap || step >= HERO512_LADDER_TIGHT) ? 0u : 512u;   /* settings diet: the main characters only */
                 CHECK(hero_base_tex_size(c, cap, step) == want, "hero_base_tex_size(%d, %d, %d) = %u, want %u", c, cap, step, hero_base_tex_size(c, cap, step), want);
             }
     CHECK(hero_base_tex_size(HERO_CHIEF2, 0, 0) == 0, "the Halo 2 Chief stays at his 256 map");
-    CHECK(hero_base_tex_size(HERO_OTHER, 0, 0) == 512 && hero_base_tex_size(HERO_CHIEF1, 0, 0) == 512 && hero_base_tex_size(HERO_CORTANA, 0, 0) == 512, "everyone else: 512 on Balanced and up");
+    CHECK(hero_base_tex_size(HERO_LEAD, 0, 0) == 512 && hero_base_tex_size(HERO_CHIEF1, 0, 0) == 512 && hero_base_tex_size(HERO_CORTANA, 0, 0) == 512, "the main characters: 512 on Balanced");
+    CHECK(hero_base_tex_size(HERO_OTHER, 0, 0) == 0, "settings diet (her order 2026-11-15): every other character keeps its gameplay map (256 px at most)");
 
     /* the twin's side: never more pixels than the original */
     CHECK(hero512_twin_side(512, 512) == 512 && hero512_twin_side(1024, 1024) == 512, "512 square, capped at 512");

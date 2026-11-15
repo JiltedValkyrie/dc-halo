@@ -1384,7 +1384,7 @@ int main(void) {
            m.video.flash_objects && m.video.detail_distance == VIDEO_DETAIL_DISTANCE_DEFAULT &&
            m.video.reflection_environment == VIDEO_WALL_GLASS &&
            m.video.reflection_vehicles == VIDEO_REFL_BASIC && m.video.reflection_armour == VIDEO_SHINE_LOCK_ARMOUR &&
-           m.video.reflection_distance == VIDEO_REFLECTION_BALANCED && video_reflection_distance[VIDEO_REFLECTION_BALANCED] == 9.0f &&
+           m.video.reflection_distance == VIDEO_REFLECTION_BALANCED && video_reflection_distance[VIDEO_REFLECTION_BALANCED] == 7.2f &&
            m.video.object_lighting == VIDEO_LIGHTING_BALANCED && m.video.object_shadows == VIDEO_SHADOW_DEFAULT);
     assert(video_particle_cap[VIDEO_PARTICLE_DEFAULT] == 64 && video_detail_distance[VIDEO_DETAIL_DISTANCE_DEFAULT] == 16.0f);
     assert(video_shadow_cap[0] == 0 && video_shadow_cap[VIDEO_SHADOW_DEFAULT] == 32 && video_shadow_cap[2] == 8 && video_shadow_cap[VIDEO_SHADOW_WORLD_SERIES_HIGH] == 16);
@@ -1597,11 +1597,11 @@ int main(void) {
     assert(m.video_tab == VIDEO_TAB_EFFECTS && m.video_row == 0);
     for (int i = 0; i < 5; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.particles == 0 && video_particle_cap[0] == 32);
-    tap(&m, INPUT_DOWN);   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE): 25 40 50 60 70 80 90 100 %; Balanced (this menu's preset) set 70 */
-    assert(m.video_row == 1 && video_tab_rows[VIDEO_TAB_EFFECTS][1] == VROW_VEHICLE_PARTICLES && m.video.vehicle_particles == VIDEO_VEH_DEFAULT && video_vehicle_particle_pct[m.video.vehicle_particles] == 70);
+    tap(&m, INPUT_DOWN);   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE): 25 40 50 60 70 80 90 100 %; Balanced (this menu's preset) set 50 (70 before the settings diet) */
+    assert(m.video_row == 1 && video_tab_rows[VIDEO_TAB_EFFECTS][1] == VROW_VEHICLE_PARTICLES && m.video.vehicle_particles == VIDEO_VEH_BALANCED && video_vehicle_particle_pct[m.video.vehicle_particles] == 50);
     m.dirty = 0;
     tap(&m, INPUT_LEFT);
-    assert(video_vehicle_particle_pct[m.video.vehicle_particles] == 60 && m.dirty && video_preset_of(&m.video) == VIDEO_PRESET_CUSTOM);   /* the slider overrides: QUALITY reads CUSTOM */
+    assert(video_vehicle_particle_pct[m.video.vehicle_particles] == 40 && m.dirty && video_preset_of(&m.video) == VIDEO_PRESET_CUSTOM);   /* the slider overrides: QUALITY reads CUSTOM */
     for (int i = 0; i < 6; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.vehicle_particles == 0 && video_vehicle_particle_pct[0] == 25);   /* stops at the lowest step */
     for (int i = 0; i < 9; ++i) tap(&m, INPUT_RIGHT);

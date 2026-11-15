@@ -29,14 +29,16 @@
 #define HERO512_RESERVE_LEVEL (192u * 1024u)    /* in an in-level cutscene: the slack weapons picked up later need (level.c FIT_SLACK) */
 #define HERO512_LADDER_TIGHT 1    /* hero_base_tex_size: the RAM ladder's step from which a map is tight (the ladder's "Chief / Cortana 256 on tight maps") */
 
-/* Which character a map belongs to, for hero_base_tex_size. */
-enum { HERO_CHIEF1, HERO_CHIEF2, HERO_CORTANA, HERO_OTHER };
+/* Which character a map belongs to, for hero_base_tex_size. HERO_LEAD: Keyes and Johnson (level.c shadow_hero). */
+enum { HERO_CHIEF1, HERO_CHIEF2, HERO_CORTANA, HERO_OTHER, HERO_LEAD };
 
 /* THE switch. The side (pixels) a character's cutscene base map may take: HERO512_SIDE, or 0 for "the gameplay map only".
  * character: HERO_*; texcap_on: the Performance preset (or the 768x480 pool), where the texture cap stays on; ladder_step: the RAM ladder's step for this map (0 = roomy).
- * The Halo 2 Chief is never above his 256 map; a tight map (ladder_step >= HERO512_LADDER_TIGHT) and the Performance preset keep the gameplay maps. */
+ * The Halo 2 Chief is never above his 256 map; a tight map (ladder_step >= HERO512_LADDER_TIGHT) and the Performance preset keep the gameplay maps.
+ * SETTINGS DIET (her order 2026-11-15 via Lead): only the main characters (the Chief, Cortana, Keyes, Johnson) take a 512 map; every other character keeps its
+ * gameplay map (256 px at most): no twin in VRAM, no read buffer at the scene's load. */
 static inline unsigned hero_base_tex_size(int character, int texcap_on, int ladder_step) {
-    if (character == HERO_CHIEF2) return 0;
+    if (character == HERO_CHIEF2 || character == HERO_OTHER) return 0;
     if (texcap_on || ladder_step >= HERO512_LADDER_TIGHT) return 0;
     return HERO512_SIDE;
 }

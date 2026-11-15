@@ -6848,6 +6848,8 @@ static uint8_t *placement_kept;
  * translucent pass copies it, no second pose_actor), MATCAP_POSE_AGAIN posed again, 0 no matcap pass */
 #define MATCAP_SKIN_SLOTS 8
 #define MATCAP_POSE_AGAIN 255
+#define MATCAP_SHEEN_NEAREST 8   /* SETTINGS DIET (her order 2026-11-15): the enemy sheen on the nearest 8 enemies (the draw order is nearest first), the rest stay matte */
+static unsigned matcap_sheen_n;   /* this frame's enemies marked for the sheen */
 static uint8_t *placement_matcap;
 static anim_mat_t matcap_skin[MATCAP_SKIN_SLOTS][ANIM_MAX_NODES];
 static unsigned matcap_skin_used;
@@ -15676,14 +15678,14 @@ static int hero512_planned;
 static int hero512_on;            /* draw_models: the placement being drawn is a character in a cutscene whose scene has maps in the pool */
 static int hero512_ladder_step;   /* hero512.h hero_base_tex_size: the RAM ladder's step for this map (0 roomy); the ladder sets it before the cutscene loads */
 __attribute__((unused)) static void hero512_set_ladder_step(int step) { hero512_ladder_step = step; }   /* the RAM ladder's hook: nothing calls it until the ladder does */
-static inline int hero512_cutscene(void) { return hero512_scope(hero_base_tex_size(HERO_OTHER, tex_cap_on, hero512_ladder_step) == 0, cinema_mode || cinematic_on); }
+static inline int hero512_cutscene(void) { return hero512_scope(hero_base_tex_size(HERO_CHIEF1, tex_cap_on, hero512_ladder_step) == 0, cinema_mode || cinematic_on); }   /* the Chief's map: the preset / ladder test (HERO_OTHER is 0 since the settings diet) */
 
 /* The base entry `base` of a character model joins the list when its tag has a twin entry and the character may take it (hero_base_tex_size). */
 static void hero512_add(const model_t *m, int base, unsigned tier) {
     if (base < 0) return;
     const int hi = find_entry(entries[base].tag, HERO512_DATA_INDEX);
     if (hi < 0 || hi == base) return;
-    const int kind = m->alt_campaign ? HERO_CHIEF2 : m->chief ? HERO_CHIEF1 : m->cortana ? HERO_CORTANA : HERO_OTHER;
+    const int kind = m->alt_campaign ? HERO_CHIEF2 : m->chief ? HERO_CHIEF1 : m->cortana ? HERO_CORTANA : m->shadow_hero ? HERO_LEAD : HERO_OTHER;
     if (!hero_base_tex_size(kind, tex_cap_on, hero512_ladder_step)) return;
     const uint32_t key = hero512_rank_key(tier, m->radius);
     for (unsigned i = 0; i < hero512_count; i++)
@@ -18694,6 +18696,7 @@ static void draw_models(int translucent) {
         if (placement_matcap) memset(placement_matcap, 0, placement_count);
         matcap_skin_used = 0;
         mc_cache_reset();   /* #378 */
+        matcap_sheen_n = 0;   /* settings diet: MATCAP_SHEEN_NEAREST */
         if (placement_kept)   /* a placement the last opaque pass skipped before its choice (frustum, cluster, reach, a fade) keeps no stale KEPT_DROPPED */
             for (uint32_t i = 0; i < static_placement_count && i < placement_count; i++)
                 placement_kept[i] = (uint8_t)(placement_kept[i] & KEPT_SEEN ? placement_kept[i] & ~KEPT_SEEN : 0);
@@ -19107,7 +19110,8 @@ static void draw_models(int translucent) {
             int shines = 0;
             for (unsigned i = 0; i < m->shaders && !shines; i++)
                 shines = m->env[i].tex >= 0 && m->env[i].min_level == ENV_LEVEL_SHEEN && env_reflection_fraction(along, m->env[i].falloff, m->env[i].cutoff) > 0.0f;
-            if (shines) {
+            if (shines && matcap_sheen_n < MATCAP_SHEEN_NEAREST) {
+                matcap_sheen_n++;
                 uint8_t mark = MATCAP_POSE_AGAIN;
                 if (posed && matcap_skin_used < MATCAP_SKIN_SLOTS) {
                     memcpy(matcap_skin[matcap_skin_used], skin, (m->nodes < ANIM_MAX_NODES ? m->nodes : ANIM_MAX_NODES) * sizeof(anim_mat_t));
@@ -19123,7 +19127,7 @@ static void draw_models(int translucent) {
         /* VEHICLE REFLECTIONS BASIC: the ridden vehicle gets the matcap pass (draw_matcap_part, the shared chrome); MEDIUM / FULL keep the real pass.
          * Dreamcast departure (CPU, VRAM): matcap.h. */
         draw_veh_matcap = pl->vehicle && m->has_env && vehicle_refl == VIDEO_REFL_BASIC && (int)pl->vehicle - 1 == player_vehicle;
-        draw_matcap = (m->has_sheen && armour_refl >= VIDEO_REFL_MEDIUM && (!translucent || mc_mark)) || draw_veh_matcap;   /* the enemy matcap: Balanced and up (CHARACTER SHINE FINE / FINEST), drawn only over a near mesh the opaque pass marked */
+        draw_matcap = (m->has_sheen && armour_refl >= VIDEO_REFL_MEDIUM && (translucent ? mc_mark : placement_matcap && placement_matcap[placement_order[k].i])) || draw_veh_matcap;   /* the enemy matcap: Balanced and up (CHARACTER SHINE FINE / FINEST), drawn only over a near mesh the opaque pass marked (settings diet: the opaque pass stores the #378 cache only for a marked one, the nearest MATCAP_SHEEN_NEAREST) */
         jig_prepare(m, pl, placement_order[k].i, posed ? skin : NULL, dist2);   /* CHEST MOTION: Cortana's spring, read by the build_ctx below */
         if (CORTANA2 && m->cortana) { cortana2_prepare((int)placement_order[k].i, posed ? skin : NULL, m->nodes); CHEST_CAPTURE(pl, posed ? skin : NULL, m->nodes); }   /* CORTANA2: her breath, this placement; her chest light */
         /* Her halos, inner light and SHADE in the game (her ask 2026-10-27, after the b5 a10b screenshot: "ship them to the game, only at Balanced and above"):
@@ -22242,9 +22246,9 @@ static uint32_t att_cine_obj[ATT_CINE];
 static void att_part(void *user, const fx_emitter_t *src, const fx_part_t *part, const float pos[3], const float r[9]);
 static void att_effect_start(uint32_t tag, const float pos[3], float yaw_, float pitch_);
 static int att_tier = 1;                /* PARTICLES index (video_apply_options) */
-static const uint8_t att_cap_by_tier[4] = { 4, 8, 16, 255 };          /* emitters run at once: Performance, Balanced, Fidelity, Xtreme (all visible) */
+static const uint8_t att_cap_by_tier[4] = { 4, 8, 6, 255 };           /* emitters run at once, by PARTICLES index: 32, 64, 96 (Balanced: 16 before the settings diet, her order 2026-11-15), 256 (all visible) */
 static const float att_rate_by_tier[4] = { 0.5f, 0.75f, 1.0f, 1.0f };   /* creation rate / count scale (Xtreme and Fidelity: the tag's) */
-static const float att_reach_by_tier[4] = { 15.0f, 25.0f, 40.0f, 0.0f };   /* wu; 0: the far clip */
+static const float att_reach_by_tier[4] = { 15.0f, 25.0f, 19.7f, 0.0f };   /* wu; 0: the far clip. Index 2 (Balanced): 19.7 wu = 60 m (40 wu = 122 m before the settings diet) */
 #define ATT_PICK_MAX 32
 
 static void att_free(void) {
