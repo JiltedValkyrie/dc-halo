@@ -175,6 +175,9 @@ class AiWalkOldMover(AiWalkGuards, unittest.TestCase):
     WALKS_THWARTED_MAX = 600.0
     FIGHT_THWARTED_MAX = 590.0
     FIGHTGRUNT_THWARTED_MAX = 385.0
+    # #395 (near-duplicate planes read at the crossing): 50 -> 49. One a10a leg (A -55.90 2.12 -> B -58.09 -2.13) no longer arrives: B is behind a real wall (point and sphere
+    # rays from where it stops hit the same +x face with and without the fix); before, this mover reached B lifted 0.47 off the floor. Another leg went from 16 blocked to 1. OpenCE's mover: unchanged
+    WALKS_ARRIVED_MIN = 49
 
     def test_harness_ran_the_old_mover(self):
         self.assertEqual(self.m["mover_bip"], 0)

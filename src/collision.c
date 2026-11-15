@@ -218,8 +218,16 @@ static uint8_t plane_type(uint32_t plane) {
  * near-duplicate of pl (parallel, |n . n| > FAR_PARALLEL, FAR_TIE..FAR_BAND from the crossing `on`) is read at `on` (#375). */
 #define FAR_PARALLEL 0.9999f
 #define FAR_TIE 1.0e-5f   /* closer than this the plane is pl again (float noise): mid decides */
-#define FAR_BAND 0.0005f   /* the d40f sliver is 0.0004 wu (planes 1765 / 1767); with EPS as the band a10a plane 1613 (0.0005-0.002 wu) was read at the crossing too and test_ai_walk's old mover lost a walk (49 of 50) */
+#define FAR_BAND EPS   /* #395: up to EPS (d40h 1181 / 1308 cross 0.0004-0.0017 wu apart over the trench ramp); the crossing read only clears (far_solid: air at mid stays air), so a10a plane 1613 (0.0005-0.002 wu, a mid read of air) is unchanged */
 static int far_solid(uint32_t q, const plane_t *pl, const float mid[3], const float on[3]) {
+    for (uint32_t m = q; ; ) {   /* #395: the crossing reading only clears a sliver; air at mid stays air (d40h planes 1181 / 1308 cross over the trench ramp: read at the
+                                  * crossing, 1308's solid side made a ceiling 0.4 wu over the ramp, a Warthog stuck under it) */
+        if (m == NONE) break;
+        if (m & LEAF) return 0;
+        const node_t *mn = &nodes[m];
+        COLL_VISIT();
+        m = dist(&planes[mn->plane], mid) >= 0 ? mn->front : mn->back;
+    }
     while (q != NONE && !(q & LEAF)) {
         const node_t *qn = &nodes[q];
         const plane_t *qp = &planes[qn->plane];
