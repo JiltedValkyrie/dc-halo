@@ -2089,6 +2089,11 @@ class Compiler:
                 self.note(datum, "Dreamcast adaptation (P-A5 interim, HYPOTHESIS, not OpenCE): the loaded squad is put on a ring around the dropship's landing flag at its first unload; no dropship, no seat doors")
         elif name == "unit_enter_vehicle" and self.cryo_enter(args):
             pass
+        elif name == "object_set_ranged_attack_inhibited" and self.vehicle_arg(args[0]) is not None:
+            # #360 (2026-11-14, the skip census): damage.c:796 sets the object's _object_ranged_attack_inhibited_bit; the only reader is actors.c:1023 actor_has_ranged_weapon, on the
+            # actor's OWN unit (a biped). No actor's unit is a vehicle, so on a vehicle the bit changes nothing (d40 enc6_5_dropship: false; its gun turret's gunner is
+            # enc6_5_turret's, ai_go_to_vehicle "gunner", and no c_dropship seat label holds "gunner", units.c:5288 vehicle_scripting_find_available_seats).
+            self.note(datum, "object_set_ranged_attack_inhibited of a vehicle: OpenCE reads the bit only on an actor's own unit (actors.c:1023), so it changes nothing")
         elif name == "ai_dialogue_triggers":   # ai.c:566 ai_globals_dialogue_triggers_enabled (CAMP_PLAYER_DIALOGUE_TRIGGERS): src/aivox.c's idle chatter and communication lines
             self.event("player", int(self.constant(args[0]) != 0), PLAYER_AUX["dialogue_triggers"])
         elif name == "ai_grenades":   # ai_script.c ai_scripting_grenades -> ai.c:1905 ai_globals->grenades_enabled (CAMP_PLAYER_GRENADES)
