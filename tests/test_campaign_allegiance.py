@@ -259,7 +259,7 @@ class WiringTests(unittest.TestCase):
 
     def test_the_save_word_is_the_old_header_pad(self):
         header, source = read("src/savegame.h"), read("src/savegame.c")
-        self.assertIn("#define SAVE_VERSION 9 ", header)                                  # bumped with the player team (fifteen pairs); a version 6 file is read and expanded (SAVE_MIN_VERSION)
+        self.assertIn("#define SAVE_VERSION 10 ", header)                                 # 9: the player team (fifteen pairs); 10: the script-hash trailer of #391 / #384 R2 (7447b440); a version 6 file is read and expanded (SAVE_MIN_VERSION)
         self.assertIn("#define SAVE_MIN_VERSION 6", header)
         self.assertIn("#define SAVE_ALLEGIANCE_PAIRS 15", header)
         self.assertIn("put16(&head, s->spawn_count); put16(&head, s->allegiance);", source)
