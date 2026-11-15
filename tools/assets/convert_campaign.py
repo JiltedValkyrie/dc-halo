@@ -92,6 +92,8 @@ STAGING_NOTES = {
 }
 CONV_LINE_TEMP = 112   # F103b: four scratch globals, the ai_conversation_line of a conversation another statement polls (its lines run in their own dormant track)
 SHAKE_TEMP = 116   # six scratch globals: max translation (3) then max rotation (3) of a player effect
+TOLD_TEMP = 124   # #362: one scratch global, the told-to-advance of the conversation a script advances (ai_communication.c:2711 ai_conversation_advance, conversation_datum told_to_advance)
+CONVERSATION_LINE_TOLD = 8   # ai_communication.c:604 _ai_conversation_line_wait_after_until_told_to_advance_bit (bit 3)
 TIMER_TEMP = 122   # two scratch globals: the minutes and seconds of hud_set_timer_time / hud_set_timer_warning_time (CAMP_HUD_TIMER reads them at the event)
 TIMER_OPS = {"hud_set_timer_time": 0, "hud_set_timer_warning_time": 1, "hud_set_timer_position": 2, "show_hud_timer": 3, "pause_hud_timer": 4}   # src/campaign.h CAMP_TIMER_*
 RUMBLE_TEMP_LOW, RUMBLE_TEMP_HIGH = 125, 126
@@ -529,6 +531,8 @@ class Compiler:
         self._nonblocking = None  # item 7: nonblocking_conversations
         self._stoppable = None    # item 7: conv_stoppable
         self.conv_lines = {}      # F103b: conversation index -> its line scratch global
+        self._advanced = None     # #362: conv_advanced
+        self.conv_told = {}       # #362: conversation index -> its told-to-advance scratch global
         self.wake_patches = []    # [code index, script]: the track index of a CAMP_WAKE's script is only known once every track exists
         self.volumes = {v["name"]: i for i, v in enumerate(inventory["trigger volumes"])}
         self.dropship_rows = []      # P-A5: one row per vehicle_load_magic of an ai squad into a c_dropship {script, vehicle, ref, label, flag, unloads, landed}
@@ -2094,6 +2098,13 @@ class Compiler:
             # actor's OWN unit (a biped). No actor's unit is a vehicle, so on a vehicle the bit changes nothing (d40 enc6_5_dropship: false; its gun turret's gunner is
             # enc6_5_turret's, ai_go_to_vehicle "gunner", and no c_dropship seat label holds "gunner", units.c:5288 vehicle_scripting_find_available_seats).
             self.note(datum, "object_set_ranged_attack_inhibited of a vehicle: OpenCE reads the bit only on an actor's own unit (actors.c:1023), so it changes nothing")
+        elif name == "ai_conversation_advance":
+            # #362 (2026-11-14, the skip census): ai_communication.c:2711 sets told_to_advance of the running conversation; a line flagged wait_after_until_told_to_advance (bit 3) holds
+            # after its delay until then (:5488-5505, the flag is cleared when the hold begins, so an advance before it is lost). It was an "Omitted staging" note: the next line ran at once.
+            k = self.nodes[args[0]]["data"] & 0xffff
+            slot = self.conv_told_slot(k)
+            if slot is None: self.note(datum, "ai_conversation_advance of a conversation no line of which waits to be told (or a10's inline conversations, DEPARTURE): nothing reads the flag")
+            else: self.set_constant(slot, 1.0)
         elif name == "ai_dialogue_triggers":   # ai.c:566 ai_globals_dialogue_triggers_enabled (CAMP_PLAYER_DIALOGUE_TRIGGERS): src/aivox.c's idle chatter and communication lines
             self.event("player", int(self.constant(args[0]) != 0), PLAYER_AUX["dialogue_triggers"])
         elif name == "ai_grenades":   # ai_script.c ai_scripting_grenades -> ai.c:1905 ai_globals->grenades_enabled (CAMP_PLAYER_GRENADES)
@@ -2414,7 +2425,7 @@ class Compiler:
             optional = {
                         "sound_impulse_start", "sound_looping_start", "sound_looping_stop",
                         "objects_predict",
-                        "ai_conversation_advance", "cinematic_skip_stop", "print", "vehicle_load_magic",
+                        "cinematic_skip_stop", "print", "vehicle_load_magic",
                         # J1 (a50), console and loading hints with no gameplay effect: hs.c "cls" (terminal_clear_evaluate, clears console text), "inspect" (hs_evaluate_inspect,
                         # prints a value for debugging), "object_type_predict" (object_definition_predict_evaluate, loads the textures of an object about to come on screen)
                         "cls", "inspect", "object_type_predict",
@@ -2478,6 +2489,15 @@ class Compiler:
             elif delay>0:
                 start=len(self.pred);self.token("const",value=delay*30)
                 self.emit("delay",start,1)
+            if int(line.get("flags", 0)) & CONVERSATION_LINE_TOLD and not getattr(self.map, "INLINE_CONVERSATIONS", False):
+                # #362: ai_communication.c:5488-5505, after the delay the line holds until the conversation is told to advance (no timeout: with no advance it holds for good, as OpenCE);
+                # the hold clears the flag as it begins. a10 (INLINE_CONVERSATIONS, DEPARTURE) keeps its lines running on: a hold there would stop the thread that started it.
+                slot = self.conv_told_slot(conversation_index)
+                if slot is not None: self.set_constant(slot, 0.0)
+                start=len(self.pred)
+                if slot is not None: self.token("global", slot)
+                else: self.token("const", value=0.0)
+                self.emit("wait",start,1+self.conv_stop_tokens(conversation_index,begun),value=-1)
         self.code[unable][3]=len(self.code)
         for at in stopped: self.code[at][3]=len(self.code)
         if line_slot is not None: self.set_constant(line_slot, 999.0)
@@ -2542,6 +2562,22 @@ class Compiler:
         if self._stoppable is None:
             self._stoppable = {self.nodes[node["next"]]["data"] & 0xffff for node in self.nodes.values() if node.get("text") == "ai_conversation_stop" and node.get("next") in self.nodes}
         return k in self._stoppable
+
+    def conv_advanced(self, k):
+        """#362: whether some ai_conversation_advance names conversation k."""
+        if self._advanced is None:
+            self._advanced = {self.nodes[node["next"]]["data"] & 0xffff for node in self.nodes.values() if node.get("text") == "ai_conversation_advance" and node.get("next") in self.nodes}
+        return k in self._advanced
+
+    def conv_told_slot(self, k):
+        """#362: the scratch global of conversation k's told-to-advance, None when nothing advances it or none of its lines waits (or a10's inline conversations)."""
+        conversations = self.inv.get("ai conversations", [])
+        if getattr(self.map, "INLINE_CONVERSATIONS", False) or not self.conv_advanced(k) or k >= len(conversations): return None
+        if not any(int(line.get("flags", 0)) & CONVERSATION_LINE_TOLD for line in conversations[k]["lines"]): return None
+        if k not in self.conv_told:
+            if self.conv_told or self.global_count > TOLD_TEMP: raise ValueError(f"{self.owner}: no scratch global left for the told-to-advance of conversation {k}")
+            self.conv_told[k] = TOLD_TEMP
+        return self.conv_told[k]
 
     def conv_stop_tokens(self, k, begun):
         """A non-blocking conversation's wait also ends on ai_conversation_stop (status 6): the tokens added to the wait being built."""
