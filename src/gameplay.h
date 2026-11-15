@@ -1046,6 +1046,9 @@ void gameplay_set_spartan_actors(int (*fn)(const gameplay_actor_t *a));
 int gameplay_set_player_max(gameplay_t *g, float body, float shield);
 /* FIREFIGHT (Halo: DCE DEPARTURE): the player takes this share (0.05..1) of the damage an enemy deals; 1, the default, everywhere else (level_firefight puts it back). */
 void gameplay_set_player_damage_scale(float scale);
+/* The campaign's held skull (Halo: DCE DEPARTURE, her design 2026-11-14; level.c every tick): the share (0.05..1) of every damage the player takes, his melee reach in wu (0.8 .. 1.6,
+ * OpenCE 0.8), and the shield rush (1: no stun wait, twice the recharge). (1, 0.8, 0) = OpenCE, the default. */
+void gameplay_set_player_held_item(float damage_taken, float melee_reach, int shield_rush);
 void gameplay_set_stun_limits(float minimum_seconds, float maximum_seconds);   /* matg player_information minimum / maximum stun time (the .dcm player block); 0 and 1.25 until set */
 void gameplay_set_overshield_decay(int on);   /* 1 in FIREFIGHT / OUTPOST, 0 (default) in the campaign: OpenCE decays the over shield only under a game engine (damage.c :2056) */
 /* The scaled maxima the player's damage divides by now (for the HUD, tests): friend rows applied. */

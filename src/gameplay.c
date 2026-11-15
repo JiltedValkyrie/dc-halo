@@ -639,6 +639,7 @@ unsigned gameplay_take_events(gameplay_t *g) {
 #define GP_RES_PARENT_NEVER_TAKES_BODY (1u << 4)   /* CE fidelity F: _damage_resistance_parent_never_takes_body_damage_for_us_bit (damage.c:1585) */
 #define GP_DMGF_DETONATES_EXPLOSIVES (1u << 5)     /* CE fidelity F: _damage_detonates_explosives_bit (damage.c:1842, the vehicles `only damaged by explosives`) */
 #define GP_LEGACY_STUN 4.0f                        /* seconds: the old fixed recharge delay, used only without the cyborg table */
+#define GP_PLAYER_MELEE_REACH 0.8f                 /* units.c:9081-9169: the length of the melee fan's centre ray, wu */
 #define GP_LEGACY_RECHARGE (1.0f / 120.0f)         /* per tick: the old flat 25 percent a second (= the cyborg's, 4 s) */
 #ifndef GP_HEADSHOT_EXTENT
 #define GP_HEADSHOT_EXTENT 0   /* 0: the head is where the baked height bands put it (what a ray from that side hits first); 1: anywhere in the head material's vertical extent */
@@ -979,6 +980,15 @@ void gameplay_set_stun_limits(float lo, float hi) { if (lo >= 0.0f && hi >= lo &
 static int overshield_decays;   /* damage.c :2056-2063: the extra decays only under a multiplayer game engine; FIREFIGHT / OUTPOST (a mode of the port) keep it, the campaign does not */
 void gameplay_set_overshield_decay(int on) { overshield_decays = on != 0; }
 void gameplay_set_player_damage_scale(float scale) { player_damage_scale = scale > 0.05f && scale <= 1.0f ? scale : 1.0f; }
+/* The campaign's held skull (her design 2026-11-14, Halo: DCE DEPARTURE, OpenCE has no skulls; level.c sets these every tick from skull_held): the share of every damage
+ * the player takes, the reach of the player's melee fan (units.c:9081-9169: 0.8 wu, OpenCE), and the shield rush (no stun wait, twice the recharge). Defaults are OpenCE's. */
+static float player_held_taken = 1.0f, player_melee_reach = GP_PLAYER_MELEE_REACH;
+static uint8_t player_shield_rush;
+void gameplay_set_player_held_item(float damage_taken, float melee_reach, int shield_rush) {
+    player_held_taken = damage_taken > 0.05f && damage_taken <= 1.0f ? damage_taken : 1.0f;
+    player_melee_reach = melee_reach >= GP_PLAYER_MELEE_REACH && melee_reach <= 2.0f * GP_PLAYER_MELEE_REACH ? melee_reach : GP_PLAYER_MELEE_REACH;
+    player_shield_rush = shield_rush != 0;
+}
 void gameplay_body_test_stats(unsigned *tested, unsigned *capped) { *tested = body_tests_last; *capped = body_capped_last; }
 #define GP_BODY_RAY_BACK 0.25f
 static int body_test(const gameplay_t *g, int slot, const gameplay_actor_t *a, const wpn_body_t *bt, const dmg_t *d, const gameplay_world_t *world) {
@@ -1082,6 +1092,7 @@ static void cause_damage(gameplay_t *g, int body, const dmg_t *d, const gameplay
         if (mp_match->trait_scale) total *= mp_match->trait_scale(mp_match->user, body, d->attacker);   /* :7706-7715 the traits of the two players */
     }
     if (body < 0 && enemy_attack) total *= player_damage_scale;   /* FIREFIGHT's early waves: the player takes less (Halo: DCE DEPARTURE; 1 in the campaign) */
+    if (body < 0) total *= player_held_taken;   /* the campaign's held skull: every hit on the player (gameplay_set_player_held_item; 1 otherwise) */
     if (!(total > 0.0f)) return;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     if (mp_match && mp_match->damage
@@ -2966,9 +2977,14 @@ gameplay_melee_t gameplay_melee(gameplay_t *g, const float origin[3], const floa
     shz_vec3_t cross = shz_vec3_cross(facing, perp);
     float best_t = 2.0f, best_point[3] = { 0.0f, 0.0f, 0.0f }, best_dir[3] = { 0.0f, 0.0f, 0.0f };
     int object = 0;   /* best_object_index != NONE: an actor or a door has been struck */
+#if DCE_MULTIPLAYER
+    const float reach = owner < 0 ? player_melee_reach : GP_PLAYER_MELEE_REACH;   /* the held skull's longer reach is the human's only; a bot keeps OpenCE's */
+#else
+    const float reach = player_melee_reach;
+#endif
     for (int o = -2; o <= 2; o++) {
         for (int i = -2; i <= 2; i++) {
-            shz_vec3_t ray = shz_vec3_add(shz_vec3_scale(facing, 0.8f),
+            shz_vec3_t ray = shz_vec3_add(shz_vec3_scale(facing, reach),
                                           shz_vec3_scale(shz_vec3_add(shz_vec3_scale(cross, (float)i), shz_vec3_scale(perp, (float)o)), 0.1f));
             float end[3] = { origin[0] + ray.x, origin[1] + ray.y, origin[2] + ray.z }, rl2 = shz_vec3_dot(ray, ray);
             float rinv = shz_inv_sqrtf(rl2), len = rl2 * rinv, dir[3] = { ray.x * rinv, ray.y * rinv, ray.z * rinv };
@@ -4920,10 +4936,11 @@ static void tick_player_shield(gameplay_t *g) {
         p->shield -= 100.0f * 0.00074074074f;
         p->shield = shz_fmaxf(p->shield, 100.0f);
     } else if (!p->dead && shield > 0.0f && p->shield < 100.0f) {
-        if (p->shield_stun) p->shield_stun--;
-        else {
+        if (p->shield_stun && !player_shield_rush) p->shield_stun--;
+        else {   /* the held skull's shield rush: no stun wait, twice the recharge (gameplay_set_player_held_item) */
             const wpn_body_t *c = tables_on() ? wpn_player_body() : NULL;
-            p->shield += (c ? c->shield_recharge_velocity : GP_LEGACY_RECHARGE) * team_row(g, WPN_DIFF_ENEMY_RECHARGE, 0) * 100.0f;
+            if (player_shield_rush) p->shield_stun = 0;
+            p->shield += (c ? c->shield_recharge_velocity : GP_LEGACY_RECHARGE) * team_row(g, WPN_DIFF_ENEMY_RECHARGE, 0) * 100.0f * (player_shield_rush ? 2.0f : 1.0f);
             p->shield = shz_fminf(p->shield, 100.0f);
         }
     }

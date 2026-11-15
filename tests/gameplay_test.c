@@ -71,6 +71,45 @@ static void vitals(void) {
     CHECK((events & GP_EVENT_PLAYER_DEAD) && gameplay_take_events(&game) == 0, "event latch consumed");
 }
 
+/* The campaign's held skull (her design 2026-11-14, level.c skull_held_apply): every hit on the player at the set share, the shield rush (no stun wait, twice the recharge),
+ * the melee reach; (1, 0, 0) puts OpenCE's back: the share and the reach drop the moment the skull is put down. */
+static void held_skull_item(void) {
+    gameplay_init(&game, 1, 1);
+    gameplay_set_player_held_item(0.5f, 0.0f, 0);
+    gameplay_damage_player(&game, 40, NULL);
+    CHECK(game.player.shield == 80 && game.player.health == 100, "held: half the damage (%f)", game.player.shield);
+    gameplay_set_player_held_item(1.0f, 0.0f, 0);
+    gameplay_damage_player(&game, 40, NULL);
+    CHECK(game.player.shield == 40, "put down: the full damage again (%f)", game.player.shield);
+    gameplay_set_player_held_item(0.0f, 0.0f, 0);   /* out of range: the OpenCE share */
+    gameplay_damage_player(&game, 20, NULL);
+    CHECK(game.player.shield == 20, "a bad share keeps 1 (%f)", game.player.shield);
+    gameplay_init(&game, 1, 1);
+    gameplay_damage_player(&game, 100, NULL);
+    ticks(30, NULL);
+    CHECK(game.player.shield == 0, "no rush: the stun waits");
+    gameplay_init(&game, 1, 1);
+    gameplay_set_player_held_item(1.0f, 0.0f, 1);
+    gameplay_damage_player(&game, 100, NULL);
+    ticks(30, NULL);
+    const float rushed = game.player.shield;
+    gameplay_set_player_held_item(1.0f, 0.0f, 0);
+    CHECK(rushed > 45.0f && rushed < 55.0f, "the rush: no stun wait, twice the 1/120 a tick (%f after 30 ticks)", rushed);
+    wpn_melee_t m; memset(&m, 0, sizeof(m));
+    m.damage_sound = m.anim_sound = WPN_NONE; m.damage = m.response = WPN_NO_DAMAGE;
+    m.damage_min = m.damage_lo = m.damage_hi = 100.0f; m.fp_ticks = 22; m.key_frame = 6;
+    const float out_of_reach[3] = {1.3f, 0, 0};
+    gameplay_world_t w = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+    gameplay_init(&game, 1, 31);
+    int s = gameplay_spawn(&game, 1, 1, 1, GP_ELITE, GP_COVENANT, out_of_reach, 0);
+    CHECK(gameplay_melee(&game, eye, direction, &m, 1.0f, &w).actor < 0, "OpenCE's 0.8 wu fan misses the elite at 1.3");
+    gameplay_set_player_held_item(1.0f, 1.2f, 0);
+    gameplay_melee_t r = gameplay_melee(&game, eye, direction, &m, 1.0f, &w);
+    gameplay_set_player_held_item(1.0f, 0.0f, 0);
+    CHECK(r.actor == s, "the skull's 1.2 wu fan reaches it (%d)", r.actor);
+    CHECK(gameplay_melee(&game, eye, direction, &m, 1.0f, &w).actor < 0, "put down: 0.8 again");
+}
+
 static void shooting_and_persistence(void) {
     gameplay_init(&game, 1, 2);
     int a = gameplay_spawn(&game, 71, 2, 400, GP_ELITE, GP_COVENANT, enemy, 0);
@@ -4380,7 +4419,7 @@ static void bot_grenade_loot(void) {
 int main(int argc, char **argv) {
     player_damage_scaled();
     bot_grenade_loot();
-    vitals(); shooting_and_persistence(); multiplayer_teams(); body_vitality(); ai(); danger_movement_and_fire(); ai_dive(); bounded_work_and_snapshot(); pickups_and_grenades(); powerups(); weapons_on_ground(); seat_aim_clip();
+    vitals(); held_skull_item(); shooting_and_persistence(); multiplayer_teams(); body_vitality(); ai(); danger_movement_and_fire(); ai_dive(); bounded_work_and_snapshot(); pickups_and_grenades(); powerups(); weapons_on_ground(); seat_aim_clip();
     death_and_ping_tests(); voice_events(); disregard();
 #if GP_ACTOR_CAMO
     active_camo();

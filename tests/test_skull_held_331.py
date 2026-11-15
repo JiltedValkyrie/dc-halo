@@ -14,10 +14,10 @@ class HeldSkull(unittest.TestCase):
         self.assertLess(line.index("!SKULL_NO_FIRE()"), line.index("weapon_switch(&weapon)"))   # before the switch runs, so it never cycles
         self.assertIn("#define SKULL_NO_FIRE() (skull_held && skull_world_ok() && player_vehicle < 0)", LEVEL)
 
-    def test_a_held_skull_throws_no_grenade_as_the_ball_does_in_opence(self):
+    def test_the_campaign_skull_throws_grenades_the_oddball_ball_does_not(self):
         line = next(l for l in LEVEL.splitlines() if "co.pressed>>ACT_GRENADE" in l and "player_throw_begin()" in l)
-        self.assertIn("!SKULL_NO_FIRE()", line)           # weapons\ball\ball weapon flags 216 = prevents grenade throwing (items/weapon_definitions.h:34); melee stays allowed (no prevents-melee bit)
-        self.assertLess(line.index("!SKULL_NO_FIRE()"), line.index("player_throw_begin()"))
+        self.assertNotIn("SKULL_NO_FIRE()", line)         # her design 2026-11-14 (Lead ruling): DEPARTURE over weapons\ball\ball weapon flags 216 (prevents grenade throwing, items/weapon_definitions.h:34)
+        self.assertLess(line.index("!MP_CARRYING()"), line.index("player_throw_begin()"))   # the Oddball ball in a match keeps OpenCE's block
 
     def test_the_skull_is_bigger_and_sits_lower_in_the_hands(self):
         span = float(re.search(r"#define SKULL_HAND_SPAN ([0-9.]+)f", LEVEL).group(1))

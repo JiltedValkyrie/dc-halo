@@ -7190,8 +7190,22 @@ static uint8_t skull_drop_seen;   /* PERF #9: 1 once a skull was dropped this se
  * swing is then cut by a quarter like any weapon's, weapon_melee_begin_with), no animation or damage sound. Used while a skull is held (single player) and while the Oddball ball is carried (MULTIPLAYER). */
 static const wpn_melee_t ball_melee = { .damage_sound = WPN_NONE, .anim_sound = WPN_NONE, .damage_min = 80.0f, .damage_lo = 80.0f, .damage_hi = 80.0f,
                                         .damage = WPN_NO_DAMAGE, .response = WPN_NO_DAMAGE, .fp_ticks = 28, .key_frame = 6, .sound_frame = 0 };
+/* The campaign skull's own blow and its bundle (her design 2026-11-14 via Lead; Halo: DCE DEPARTURE, OpenCE has no skulls, the numbers are hers): the held skull is the trade for no gun.
+ * The MULTIPLAYER Oddball ball keeps ball_melee (shared match state, OpenCE). damage 100 (the ball 80); the swing 22 frames, blow still at key frame 6, so the blow lands after 6 ticks as the ball's and the
+ * recovery is 11 ticks (the ball's 15, -27 %: the nearest whole tick to -30 % that keeps the blow); reach 1.2 wu (+50 %, gameplay_set_player_held_item); damage taken x0.5, run +20 %; a skull melee kill
+ * of an enemy fills the shield and gives back 15 % health; a pickup fills the shield and runs the shield rush 5 s (no stun wait, twice the recharge), at most once in 30 s (no drop-and-take refill). */
+static const wpn_melee_t skull_melee = { .damage_sound = WPN_NONE, .anim_sound = WPN_NONE, .damage_min = 100.0f, .damage_lo = 100.0f, .damage_hi = 100.0f,
+                                         .damage = WPN_NO_DAMAGE, .response = WPN_NO_DAMAGE, .fp_ticks = 22, .key_frame = 6, .sound_frame = 0 };
+#define SKULL_DAMAGE_TAKEN 0.5f     /* the share of every hit the player takes while holding it */
+#define SKULL_MELEE_REACH 1.2f      /* wu, OpenCE's fan 0.8 x 1.5 */
+#define SKULL_MOVE_SCALE 1.2f       /* the run and strafe speed */
+#define SKULL_KILL_HEALTH 15.0f     /* health percent a melee kill gives back */
+#define SKULL_RUSH_TICKS 150u       /* 5 s of shield rush after a pickup */
+#define SKULL_RUSH_GAP_TICKS 900u   /* 30 s: a pickup sooner than this after the last rush gives none */
+static uint32_t skull_rush_end, skull_rush_last;   /* gameplay.tick the rush ends at; the tick the last one started (0: none yet) */
 #define SKULL_TAKE_REACH 1.0f    /* wu from the body centre, in sight */
 #define SKULL_DROP_ID(skull, serial) (0x54000000u | ((uint32_t)(skull) << 20) | ((serial) & 0xfffffu))   /* a dropped skull: high byte 'T', the skull, a counter */
+#define SKULL_IN_HAND() (skull_held && skull_world_ok())   /* the campaign skull in hand (not the Oddball ball): its own blow, skull_melee */
 #define SKULL_NO_FIRE() (skull_held && skull_world_ok() && player_vehicle < 0)   /* her word 2026-11-06: the skull is held in the right hand and bashes; the gun does not fire (grenades, melee, reload stay) */
 static int skull_offer;          /* 1: a skull is on offer, a press of the action button takes it (reload stands down) */
 static int skull_option;   /* video_apply_options: the DEBUG SKULLS GRUNT BIRTHDAY PARTY row (dev images, not saved); read through skull_party_on() only */
@@ -7231,7 +7245,9 @@ static int skull_free(unsigned skull) {
     return 1;
 }
 /* The mask gameplay.c reads (MYTHIC, BOOM) and BANDANNA's once a frame refill: set at every option apply (before the first actor spawns) and at the top of each gameplay update. */
+static void skull_held_apply(void);   /* the held campaign skull into gameplay.c (defined after skull_taken) */
 static void skull_frame(void) {
+    skull_held_apply();
     gameplay_set_skulls((skull_on(SKULL_MYTHIC) ? GP_SKULL_MYTHIC : 0u) | (skull_on(SKULL_BOOM) ? GP_SKULL_BOOM : 0u));
     if (!skull_on(SKULL_BANDANNA) || gameplay.player.dead) return;
     weapon_bandanna_refill(&weapon);   /* weapon.c: every carried gun's reserve full, batteries fresh; the magazine and the reload are the game's own */
@@ -26396,7 +26412,7 @@ static void draw_weapon_effects(void) {
     f.grenades_total = campaign_mode ? gameplay.player.grenades + gameplay.player.plasma_grenades : 0;
     f.grenade_hidden = f.weapon_kind < 0 || (player_vehicle >= 0 && !player_seat_fire) || f.reloading ||
                        (weapon_def((unsigned)f.weapon_kind)->flags & WPN_FLAG_PREVENTS_GRENADES);   /* hud_weapon.c:584 + weapons.c:810: no weapon, the sword, a reload, a driver / gunner seat */
-    if (skull_hand_view() && player_vehicle < 0 && !f.reloading) f.grenade_hidden = 0;   /* the skull in hand: the grenade count still shows (#331: the ball blocks the throw, SKULL_NO_FIRE at ACT_GRENADE, OpenCE weapons\ball\ball flags 216) */
+    if (skull_hand_view() && player_vehicle < 0 && !f.reloading) f.grenade_hidden = 0;   /* the skull in hand: the grenade count shows, and the campaign skull throws (her design 2026-11-14 over OpenCE's ball flags 216; the Oddball ball keeps the block: MP_CARRYING) */
 #if DCE_MULTIPLAYER
     if (mp_level_ball_hand() >= 0) { f.weapon_kind = -1; f.grenade_hidden = 1; }   /* #214: the ball in hand: its hud interface is null (no ammo, no reticle) and it throws no grenade */
 #endif
@@ -30777,7 +30793,8 @@ static int restore_checkpoint(void) {
     campaign_music=checkpoint.music;campaign_music_volume=checkpoint.music_volume;campaign_music_alt=checkpoint.music_alt;
     player_head=checkpoint.head;player_fall=checkpoint.fall;player_grounded=checkpoint.grounded;
     hud_hide=checkpoint.hud_hide;hud_blink=checkpoint.hud_blink;
-    skull_held=checkpoint.skull_held;if(skull_held) skull_carry_map=(int8_t)map_current();   /* F-SKULL-CARRY: in hand at the checkpoint, in hand again */
+    skull_held=checkpoint.skull_held;if(skull_held) skull_carry_map=(int8_t)map_current();
+    skull_rush_end=gameplay.tick;skull_rush_last=0;   /* the skull bundle: a revert ends the pickup rush (the tick goes back); x0.5 and the reach follow skull_held at the next skull_frame */   /* F-SKULL-CARRY: in hand at the checkpoint, in hand again */
     player_input_off=checkpoint.player_input_off;cinematic_on=checkpoint.cinematic_on;look_invert_script=checkpoint.look_invert_script;player_suspended=checkpoint.player_suspended;
     player_max_body=checkpoint.player_max_body;player_max_shield=checkpoint.player_max_shield;scam=checkpoint.scam;sdead_active=sdead_on=0;   /* a revert ends camera_set_dead's camera with the timeline it belonged to */
     LIFTPAIR_WHY("checkpoint");   /* #86 #87 (SERIAL_VERBOSE) */
@@ -34963,6 +34980,7 @@ static void player_fall_damage(float impact) {
     if (!campaign_mode || firefight_mode || cinema_mode || cinematic_on || gameplay.player.dead || god_active() || air_time < 0.25f) return;
     const float damage = fall_damage_amount(impact);
     if (damage <= 0.0f) return;
+    skull_held_apply();   /* the skull's share for this landing */
     printf("FALL: landed at %.1f wu/s after %.1f s, damage %.0f\n", (double)impact, (double)air_time, (double)damage);
     gameplay_damage_player(&gameplay, damage, &combat_world);
 }
@@ -35265,13 +35283,19 @@ static void ff_tp_action_start(int action) {
  * sound play when a material was struck (unit_melee_sound, :8802). */
 static void player_melee_blow(void) {
     set_camera();
-    const wpn_melee_t *m=BALL_IN_HAND() ? &ball_melee : weapon_melee(weapon.kind);   /* the ball in hand (a held skull, the Oddball ball): its own blow, 80 (OpenCE weapons ball melee) */
+    skull_held_apply();   /* the skull's reach for this blow */
+    const wpn_melee_t *m=SKULL_IN_HAND() ? &skull_melee : BALL_IN_HAND() ? &ball_melee : weapon_melee(weapon.kind);   /* the campaign skull: its own blow, 100 (her design); the Oddball ball: 80 (OpenCE weapons ball melee) */
     float scale=throttle_forward*(gameplay.player.crouched ? .55f : 1.0f);
     scale=scale<0.0f ? 0.0f : scale>1.0f ? 1.0f : scale;
     if(air_time>15.0f/30.0f) scale=1.5f;
     float dir[3];
     if(!ff_tp_aim(dir,NULL)) memcpy(dir,aim_fwd,sizeof(dir));   /* FIREFIGHT third person: toward what is under the reticle */
     gameplay_melee_t r=gameplay_melee(&gameplay,cam,dir,m,scale,&combat_world);
+    if(m==&skull_melee && r.actor>=0 && gameplay.actors[r.actor].state==GP_DEAD && !gameplay.player.dead &&
+       gameplay_factions_hostile(&gameplay,GP_PLAYER_FACTION,gameplay.actors[r.actor].faction)) {   /* a skull melee kill of an enemy (gameplay_melee skips the dead: this blow killed it) */
+        gameplay.player.shield=shz_fmaxf(gameplay.player.shield,100.0f); gameplay.player.shield_stun=0;
+        gameplay.player.health=shz_fminf(gameplay.player.health+SKULL_KILL_HEALTH,100.0f);
+    }
     if(r.device>=0) devices_melee_open(&devices,(unsigned)r.device);
     if(r.device>=0 && r.material==0xFFFFu) r.material=devices_melee_material(&devices,(unsigned)r.device);   /* the door's own collision material (OpenCE unit_melee_sound takes collision.material_type of the object hit) */
 #if SERIAL_VERBOSE   /* #187 probe (PARITYTEST only): one row per player blow on a10, cap 8 per boot; reads only, no state change */
@@ -36659,7 +36683,16 @@ static void skull_taken(unsigned skull) {
     printf("SKULL %u taken: %s\n", skull, found ? "found, new" : "already found");
     skull_held = (uint8_t)(skull + 1u);
     skull_carry_map = (int8_t)map_current();
+    if (!gameplay.player.dead && (!skull_rush_last || gameplay.tick - skull_rush_last >= SKULL_RUSH_GAP_TICKS)) {   /* the pickup buff: a full shield and the 5 s rush, once in 30 s */
+        gameplay.player.shield = shz_fmaxf(gameplay.player.shield, 100.0f); gameplay.player.shield_stun = 0;
+        skull_rush_last = gameplay.tick ? gameplay.tick : 1u; skull_rush_end = gameplay.tick + SKULL_RUSH_TICKS;
+    }
     heap_new_row("skull pickup");   /* F-D40C-LOAD: the chunks the pickup (toast, profile write, held view) left */
+}
+/* The held campaign skull's numbers into gameplay.c, every tick (skull_frame) and before the same-tick blow and fall; off the skull, OpenCE's (1, 0.8 = 0 here, no rush). */
+static void skull_held_apply(void) {
+    const int held = SKULL_NO_FIRE();
+    gameplay_set_player_held_item(held ? SKULL_DAMAGE_TAKEN : 1.0f, held ? SKULL_MELEE_REACH : 0.0f, held && (int32_t)(skull_rush_end - gameplay.tick) > 0);
 }
 static void populate_pickups(void) {
     float feet[3]={cam[0],cam[1],cam[2]-coll_eye_offset(player_head)-COLL_RADIUS};
@@ -40434,6 +40467,7 @@ full_start:
     if (wide_note) { wide_note=0;loading_show_now("768x480 not used","Does not fit this map: 640x480");thd_sleep(2500); }   /* long enough to read */
 reload_scene:   /* level_resident_revert comes back here: the PVR, the video options, the HUD fonts and sprites and everything the load keeps are as they were */
     fall_speed=campaign_mode?player_fall:0;grounded=campaign_mode?player_grounded:0;
+    skull_rush_end=skull_rush_last=0;   /* the skull bundle: a load ends the pickup rush (gameplay.tick may start again) */
     if(!campaign_mode || (int)skull_carry_map!=(int)map_current()) skull_held=0;   /* F-SKULL-CARRY: a BSP switch, a scene or a revert inside the map keeps it in hand; another map puts it back */
     skull_offer=0;
     hud_game_saving(-1,0);
@@ -41067,7 +41101,7 @@ resident_fallback:
                  * with L for a grenade, and L alone for the OpenCE zoom control (_button_scope_zoom). */
                 /* bipeds.c:4348: the swing starts when none is under way, the weapon allows it and the unit is not zoomed; the first
                  * person weapon plays its melee animation and the blow lands at the animation's key frame (player_melee_blow) */
-                if(((co.pressed>>ACT_MELEE)&1) && (!MP_CARRYING() || MP_BALL_HELD()) && (BALL_IN_HAND() ? weapon_melee_begin_with(&weapon,zoom_level>=0,&ball_melee) : weapon_melee_begin(&weapon,zoom_level>=0))) {   /* the flag refuses a melee, the ball does not (its tag: prevents melee not set); the ball swings its own 28 frames */
+                if(((co.pressed>>ACT_MELEE)&1) && (!MP_CARRYING() || MP_BALL_HELD()) && (BALL_IN_HAND() ? weapon_melee_begin_with(&weapon,zoom_level>=0,SKULL_IN_HAND() ? &skull_melee : &ball_melee) : weapon_melee_begin(&weapon,zoom_level>=0))) {   /* the flag refuses a melee, the ball does not (its tag: prevents melee not set); the ball swings its own 28 frames */
 #if DCE_MULTIPLAYER
                     mp_fx_note(-1, NET_SNAP_EV_MELEE);
 #endif
@@ -41080,7 +41114,7 @@ resident_fallback:
                     if(fp_ready) fp_message(&fp,FP_MSG_MELEE);   /* the skull in hand too: the weapon's melee clip swings the arms and the skull rides the grip (F-SKULL-HELD-FIX) */
                     ff_tp_action_start(FF_TP_ACT_MELEE);   /* TP2: the third person melee clip on the same tick (cosmetic, OpenCE bipeds.c:4366) */
                 }
-                if(((co.pressed>>ACT_GRENADE)&1) && !MP_CARRYING() && !SKULL_NO_FIRE() && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && player_throw_begin()) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw; #331: the ball (weapon flags 216, bit 6) too: a held skull throws nothing, OpenCE weapon_prevents_grenade_throwing */
+                if(((co.pressed>>ACT_GRENADE)&1) && !MP_CARRYING() && (gameplay.player.grenades || gameplay.player.plasma_grenades) && !(campaign_armed && (weapon.reload_t>0 || (weapon_def((unsigned)weapon.kind)->flags & WPN_FLAG_PREVENTS_GRENADES))) && player_throw_begin()) {   /* units.c :4516 + weapons.c :803 weapon_prevents_grenade_throwing: the sword and a reload refuse the throw; #331: the ball (weapon flags 216, bit 6) too: a held skull throws nothing, OpenCE weapon_prevents_grenade_throwing */
                     /* units.c:4520-4634 unit_throw_grenade_begin: the throw starts (the first person throw animation, unzoom, the matg throwing effect at the thrower); the grenade leaves at the key frame below */
 #if DCE_MULTIPLAYER
                     mp_fx_note(-1, NET_SNAP_EV_THROW);
@@ -41292,6 +41326,7 @@ resident_fallback:
 #if DCE_MULTIPLAYER
                 if (mp_mode) { des_f *= mp_move_scale; des_s *= mp_move_scale; }   /* player_datum.speed_multiplier of the game type */
 #endif
+                if (SKULL_NO_FIRE()) { des_f *= SKULL_MOVE_SCALE; des_s *= SKULL_MOVE_SCALE; }   /* the held campaign skull: +20 % (her design; the acceleration limits stay OpenCE's) */
                 const shz_sincos_t hyc = shz_sincosf(yaw); const float hx = hyc.cos, hy = hyc.sin, rx = hyc.sin, ry = -hyc.cos;   /* the facing and its right (set_camera's axes) */
                 if (land_freeze > 0.0f) des_f = des_s = 0.0f;   /* bipeds.c :3583-3589 a hard landing */
                 const float desired[2] = { hx * des_f + rx * des_s, hy * des_f + ry * des_s };
@@ -43301,7 +43336,7 @@ static int campaign_begin_state(unsigned difficulty) {
     actor_death_reset(0);   /* M4: a new game or a map reset has no bodies; gameplay_init zeroed the tick the animators count from */
     campaign_armed=0;weapon.melee_ticks=0;air_time=0;
     player_death_reset();   /* M4: a new game or a map reset: no revert clock, no dead camera */
-    skull_held=0;skull_carry_map=-1;   /* F-SKULL-CARRY: New Game, Continue, RESTART LEVEL start with no skull in hand (only a death revert's checkpoint gives it back); BSP switches and scenes never come here */
+    skull_held=0;skull_carry_map=-1;skull_rush_end=skull_rush_last=0;   /* F-SKULL-CARRY: New Game, Continue, RESTART LEVEL start with no skull in hand (only a death revert's checkpoint gives it back); BSP switches and scenes never come here */
     hud_hide=hud_blink=0;
     player_input_off=cinematic_on=player_suspended=0;world_near_z=near_z=NEAR_Z_WORLD;look_invert_script=-1;player_max_body=player_max_shield=75.0f;gameplay_set_player_max(&gameplay,-1.0f,-1.0f);memset(&scam,0,sizeof(scam));sdead_active=sdead_on=0;
     hud_game_screen_reset();
