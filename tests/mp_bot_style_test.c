@@ -1,5 +1,5 @@
 /* Host test of #169 S2 (src/mp_bot_style.h, src/mp_bot.h): the 8 B style rows (Scholar's split and edits, her row on Kilo), the pickup styles in the roam goal pick
- * (RUSH, OPPORTUNIST, SOMETIMES), the VULTURE anchor and the dwell at a wander node. Run by tests/test_mp_engine.py. */
+ * (RUSH, OPPORTUNIST, SOMETIMES), the VULTURE anchor, the dwell at a wander node and the VULTURE's hunt for the taker (#169 S6). Run by tests/test_mp_engine.py. */
 #include <stdio.h>
 #include <string.h>
 #include "mp_bot.h"
@@ -44,6 +44,7 @@ static void item(int i, int kind, float x, float y) {
     items[i].pos[0] = x; items[i].pos[1] = y;
     if (world.item_count <= i) world.item_count = i + 1;
 }
+static int see_all(void *user, const float a[3], const float b[3]) { (void)user; (void)a; (void)b; return 1; }
 static int goal_of(int persona, uint32_t seed) {   /* the roam goal item of a fresh bot of this persona at the origin */
     mp_bot_t b; mp_bot_init(&b, 0, MP_SKILL_NORMAL, seed);
     b.persona = (uint8_t)persona;
@@ -179,6 +180,50 @@ int main(void) {
             else CHECK(held >= dwell && held <= dwell + 30, rows[r] == KILO ? "Kilo stops 3-4 s" : "Ranger sits 20-21 s");
             CHECK(rows[r] == RANGER ? crouched == held : crouched == 0, "only the nest is crouched");
             CHECK(rows[r] == BRAVO || b.dwell_until == 0, "the stop ends: the next node, dwell cleared");
+        }
+        world.tick = 0;
+    }
+
+    /* ---- #169 S6: the watched power item goes, the enemy on the spot is hunted first for 10 s ---- */
+    {
+        mp_bot_self_t self; memset(&self, 0, sizeof(self));
+        self.facing[0] = 0.7071f; self.facing[1] = 0.7071f; self.health = self.shield = 1.0f;
+        for (int k = 0; k < 7; k++) {
+            reset(); grid();
+            world.nav = &nav; world.los = see_all; world.count = 3;
+            item(0, MP_ITEM_POWER, 10.0f, 10.0f);
+            body[0].team = 0;
+            body[1].alive = 1; body[1].team = k == 2 ? 0 : 1; body[1].pos[0] = 10.5f; body[1].pos[1] = 10.0f;   /* on the spot (k 2: a mate) */
+            body[2].alive = 1; body[2].team = 2; body[2].pos[0] = 3.0f; body[2].pos[1] = 2.0f;                   /* a nearer enemy */
+            if (k == 3) body[1].pos[0] = 14.0f;   /* 4 wu off the spot: not the taker */
+            mp_bot_t b; mp_bot_init(&b, 0, MP_SKILL_NORMAL, 5);
+            b.persona = k == 1 ? BRAVO : ECHO;
+            mp_bot_set_anchor(&b, &world);
+            CHECK((k == 1) == (b.watch_item < 0) && (k == 1 || b.watch_present == 1), "a VULTURE watches the power spot, a BRAVO none");
+            world.tick = 100;
+            mp_bot_steal(&b, &world);
+            CHECK(b.steal == MP_NONE, "nothing went: no hunt");
+            items[0].present = 0; world.tick = 101;
+            mp_bot_steal(&b, &world);
+            if (k >= 1 && k <= 3) { CHECK(b.steal == MP_NONE && b.target == MP_NONE, k == 1 ? "BRAVO: no hunt" : k == 2 ? "a mate took it: no hunt" : "nobody within 3 wu: no hunt"); continue; }
+            CHECK(b.steal == 1 && b.target == 1 && b.steal_until == 101 + MP_BOT_STEAL_TICKS && b.react_tick == INT32_MAX, "the taker: target, known, not seen yet");
+            int rays = 4;
+            world.tick = 102; mp_bot_steal(&b, &world); mp_bot_sense(&b, &world, &self, &rays);
+            CHECK(b.target == 1 && b.target_eyes, "the taker over the nearer enemy");
+            if (k == 0) {
+                world.tick = 101 + MP_BOT_STEAL_TICKS; mp_bot_steal(&b, &world);
+                CHECK(b.steal == MP_NONE, "10 s: the hunt ends");
+            } else if (k == 4) {
+                body[1].alive = 0; world.tick = 103; mp_bot_steal(&b, &world);
+                CHECK(b.steal == MP_NONE, "the taker died: the hunt ends");
+            } else if (k == 5) {
+                body[0].alive = 0; mp_bot_out_t o; world.tick = 103; mp_bot_think(&b, &world, &self, &rays, &o);
+                CHECK(b.steal == MP_NONE, "the bot died: the hunt ends");
+            } else {
+                items[0].present = 1; world.tick = 103; mp_bot_steal(&b, &world);
+                items[0].present = 0; body[2].pos[0] = 10.0f; body[2].pos[1] = 11.0f; body[1].pos[0] = 13.5f; world.tick = 104; mp_bot_steal(&b, &world);
+                CHECK(b.steal == 2 && b.target == 2, "refilled and taken again: the new taker");
+            }
         }
         world.tick = 0;
     }
