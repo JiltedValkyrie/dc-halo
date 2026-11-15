@@ -44,4 +44,40 @@ static inline const mp_bot_style_t *mp_bot_style_row(unsigned i) {
     return i < MP_STYLE_ROWS ? &rows[i] : (const mp_bot_style_t *)0;
 }
 
+/* #229: each persona in a vehicle (Scholar's table 2026-11-15, Gouache KEEP; a bot feature, HYPOTHESIS: no bots in OpenCE). seat: the seat it boards for (FOOT never boards;
+ * RIDER any seat but the wheel; ANY the #209 default); wait_s: seconds at the wheel it holds for a mate walking to its vehicle; horn: a mate's horn near it calls it
+ * aboard. Kilo (row 6) and Teabagger (row 9) are ANY / 0 / no until her answer. One 3 B row a persona (rodata). */
+enum { MP_SEATPREF_ANY, MP_SEATPREF_DRIVER, MP_SEATPREF_GUNNER, MP_SEATPREF_RIDER, MP_SEATPREF_FOOT };
+enum { MP_RIDE_WHEEL = 1u, MP_RIDE_GUN = 2u, MP_RIDE_PASS = 4u };   /* the free seats of a ride row (mp_item_t.wpn) */
+typedef struct { uint8_t seat, wait_s, horn; } mp_bot_seat_t;
+static inline const mp_bot_seat_t *mp_bot_seat_row(unsigned i) {
+    static const mp_bot_seat_t rows[MP_STYLE_ROWS] = {
+        { MP_SEATPREF_DRIVER, 0, 0 },   /* 1 Zealot */
+        { MP_SEATPREF_GUNNER, 0, 0 },   /* 2 Ultra */
+        { MP_SEATPREF_FOOT,   0, 0 },   /* 3 Ranger */
+        { MP_SEATPREF_RIDER,  0, 1 },   /* 4 Bravo */
+        { MP_SEATPREF_GUNNER, 5, 1 },   /* 5 Echo */
+        { MP_SEATPREF_ANY,    0, 0 },   /* 6 Kilo: her call */
+        { MP_SEATPREF_DRIVER, 10, 1 },  /* 7 Tango */
+        { MP_SEATPREF_FOOT,   0, 0 },   /* 8 Walker */
+        { MP_SEATPREF_ANY,    0, 0 },   /* 9 Teabagger: her call */
+        { MP_SEATPREF_RIDER,  0, 1 },   /* 10 Jumper */
+        { MP_SEATPREF_FOOT,   0, 0 },   /* 11 Coward: never takes a seat */
+        { MP_SEATPREF_GUNNER, 2, 1 },   /* 12 Zerger */
+        { MP_SEATPREF_DRIVER, 0, 0 },   /* 13 Objective Hog */
+        { MP_SEATPREF_DRIVER, 3, 1 },   /* 14 Clown */
+    };
+    return i < MP_STYLE_ROWS ? &rows[i] : (const mp_bot_seat_t *)0;
+}
+/* Does a vehicle whose free seats are `free` (MP_RIDE_*) have the seat this preference boards for: a GUNNER skips a Ghost (no gun seat) */
+static inline int mp_bot_seat_fits(unsigned pref, unsigned free) {
+    switch (pref) {
+    case MP_SEATPREF_DRIVER: return (free & MP_RIDE_WHEEL) != 0;
+    case MP_SEATPREF_GUNNER: return (free & MP_RIDE_GUN) != 0;
+    case MP_SEATPREF_RIDER: return (free & (MP_RIDE_GUN | MP_RIDE_PASS)) != 0;
+    case MP_SEATPREF_FOOT: return 0;
+    default: return free != 0;
+    }
+}
+
 #endif
