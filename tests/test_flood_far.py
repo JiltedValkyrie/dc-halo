@@ -19,6 +19,7 @@ FORMS = {
     "characters\\floodcombat elite\\floodcombat elite": ("floodcombat_elite", ("c10", "d20"), 389, 509),
     "characters\\floodcarrier\\floodcarrier": ("floodcarrier", ("d20",), 356, 1022),
     "characters\\floodcarrier\\floodcarrier#376": ("floodcarrier", ("c20", "c40", "d40"), 212, 1022),   # #376: the redone cut (265 of the near's 590 vertices) on the maps that had none; d20 keeps its first one
+    "characters\\floodcombat elite\\floodcombat elite#376": ("floodcombat_elite", ("c20", "c40", "d40"), 235, 509),   # #376: where Halo's own far slot was the near's twin (536 t); d20 / c10 keep their 389 cut
 }
 
 
