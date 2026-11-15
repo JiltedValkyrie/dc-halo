@@ -6762,6 +6762,11 @@ static int player_foot_placement = -1;   /* FIREFIGHT third person: the player's
 static dynlight_frame_light_t sword_lights[SWORD_LIGHTS_MAX];   /* the held energy swords' lights this frame (sword_lights_update) */
 static int sword_light_count;
 static void muzzle_lights_forget(void);   /* #154: with the muzzle lights (sword_lights_update) */
+#if SERIAL_VERBOSE && !DCE_MULTIPLAYER
+static void wdiag_reset(void);   /* #371: the weapon colour rows (before draw_part) */
+#else
+#define wdiag_reset() ((void)0)
+#endif
 static void vtrails_forget(void);   /* #198: with the brake trails (vtail_streaks) */
 #if SERIAL_VERBOSE
 static uint32_t fbp_frame, fbp_rows;
@@ -7376,6 +7381,7 @@ static void unload_models_resident(void) {
     held_count = 0;   /* last frame's held weapons belong to the old models (sword_lights_update reads them) */
     sword_light_count = 0;
     muzzle_lights_forget();   /* #154: last level's shots */
+    wdiag_reset();   /* #371 */
     vtrails_forget();   /* #198: no trail carried into the next level */
 #if SERIAL_VERBOSE
     fbp_frame = 0; memset(fbp_acc, 0, sizeof(fbp_acc)); fbp_last_us = 0; fbp_n[0] = fbp_n[1] = 0; fbp_prev_on = 2;   /* #199 probe: once a level */
@@ -13637,6 +13643,44 @@ static __attribute__((noinline)) void body_part_vertices(const model_t *m, const
 #include "level_pv.h"   /* part_vertices at -O2 for draw_part */
 #endif
 LEVEL_HOT
+#if SERIAL_VERBOSE && !DCE_MULTIPLAYER
+/* #371 WDIAG (her b12 / b13 a30: weapons drawn magenta; Lead GO 2026-11-15; PARITYTEST and SERIAL LOG FULL images only, nothing in a release image): once a load, for each part of each
+ * `weapons\` model the first time draw_regions meets it (the held gun and arms, the pickups, the grenades), one row of what decides its colour: the pass, the shader kind, the base map
+ * (entry, resident, tried), glass and the veil, the env record, the change colour map, SH4DER; and when draw_part's lit path has filled the vertices, one row with vertex 0's colour
+ * and the lighting mode. At most WDIAG_MAX parts a load (about 175 B a part: 28 parts = 5 KB of serial, spread over the first sights). */
+#define WDIAG_MAX 28
+static struct { const model_t *m; const uint8_t *part; } wdiag_seen[WDIAG_MAX];
+static unsigned wdiag_n;
+static const model_t *wdiag_arm_m;
+static const uint8_t *wdiag_arm_part;
+static void wdiag_reset(void) { wdiag_n = 0; wdiag_arm_m = NULL; wdiag_arm_part = NULL; }
+static void wdiag_note(const model_t *m, const uint8_t *part, int shader, int lod, int translucent) {
+    if (!serial_verbose || wdiag_n >= WDIAG_MAX || shader < 0 || shader >= (int)m->shaders) return;
+    const char *name = asset_tag_name(m->tag);
+    if (!name || strncmp(name, "weapons\\", 8)) return;
+    for (unsigned k = 0; k < wdiag_n; k++)
+        if (wdiag_seen[k].m == m && wdiag_seen[k].part == part) return;
+    wdiag_seen[wdiag_n].m = m;
+    wdiag_seen[wdiag_n++].part = part;
+    const int tex = m->tex[shader];
+    const int screen = shader < 32 && (m->screen_glass >> shader & 1u);
+    const model_env_t *ev = m->env ? &m->env[shader] : NULL;
+    printf("WDIAG %s sh %d lod %d %c kind %u tex %d res %d tried %d glass %d veil %d env %d/%d cc %u/%d/%d sh4 %d\n", name + 8, shader, lod, translucent ? 'T' : 'O', (unsigned)m->kind[shader], tex,
+           tex >= 0 && textures[tex].mem != NULL, tex >= 0 && textures[tex].tried, ev ? ev->glass : 0, ev && ev->glass && !screen, ev ? (int)ev->min_level : -1, ev ? ev->tex : -1,
+           (unsigned)m->cc[shader], cc_colour.m == m, cc_copies.on, shader < 32 && (m->sh4der_mask >> shader & 1u));
+    wdiag_arm_m = m;
+    wdiag_arm_part = part;
+}
+static void wdiag_colour(const model_t *m, const uint8_t *part, int mode, uint32_t vertex_count) {
+    if (wdiag_arm_m != m || wdiag_arm_part != part || !vertex_count) return;
+    wdiag_arm_m = NULL;
+    const float *o = &xf[0];
+    printf("WDIAGC mode %d v0 rgb %.2f %.2f %.2f n %lu dyn %d\n", mode, (double)o[5], (double)o[6], (double)o[7], (unsigned long)vertex_count, (int)dyn_obj.count);
+}
+#else
+#define wdiag_note(m, part, shader, lod, translucent) ((void)0)
+#define wdiag_colour(m, part, mode, vertex_count) ((void)0)
+#endif
 static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t *part, int use_nrm, int cull, const pvr_poly_hdr_t *receiver_header) {
     uint32_t first_vertex, vertex_count, first_index, index_count;
     uint16_t part_flags;
@@ -13714,6 +13758,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
             for (int i = 0; i < 3; i++) { draw_ctx.amb[i] = keep_amb[i]; draw_ctx.c0[i] = keep_c0[i]; draw_ctx.c1[i] = keep_c1[i]; }
         body_part_vertices(m, part, src, vertex_count);
         if (dyn_obj.count && mode != PV_FLAT) dyn_part_vertices(m, src, vertex_count);   /* OBJECT LIGHTING value 2: the object's dynamic lights */
+        wdiag_colour(m, part, mode, vertex_count);   /* #371 */
 #if !DCE_MULTIPLAYER
         if (m == baton_m && (part_flags & PART_PAD_GLOW) && mode != PV_FLAT) baton_part_vertices(src, vertex_count);   /* #259 the glow stick's pulse: BEFORE the change colour (its shader's colour source is change colour A: a cc record must not take the branch) */
         else
@@ -15788,6 +15833,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             uint16_t part_flags;
             memcpy(&shader, part, 2);
             memcpy(&part_flags, part + 2, 2);
+            wdiag_note(m, part, shader, lod, translucent);   /* #371: weapons only, once a part a load, PARITYTEST / SERIAL LOG FULL images */
             if (draw_hide_mask && shader >= 0 && shader < 32 && (draw_hide_mask >> shader & 1u)) continue;   /* interior_hide_mask */
             if (ws_cur) {   /* WORLD SERIES (ws_capture): the far mesh's opaque parts into the hero's shadow mesh, nothing drawn */
                 if (shader >= 0 && shader < m->shaders && m->kind[shader] == 0 && (cinema_mode || !(part_flags & PART_CINEMATIC_ONLY))) ws_part(m, part);
