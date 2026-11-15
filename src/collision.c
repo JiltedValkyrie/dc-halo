@@ -232,7 +232,8 @@ static int hull(ctx_t *c, uint32_t n, float f1, float f2, const float p1[3], con
         return hull(c, nd->back, f1, f2, p1, p2);
 
     int side = d1 < 0;
-    float frac = (d1 + (side ? EPS : -EPS)) * shz_invf(d1 - d2);
+    float inv = shz_invf(d1 - d2), cross = d1 * inv;
+    float frac = (d1 + (side ? EPS : -EPS)) * inv;
     frac = frac < 0.0001f ? 0.0001f : frac > 0.9999f ? 0.9999f : frac;
     float mid[3], midf = shz_lerpf(f1, f2, frac);
     shz_vec3_t crossing = shz_vec3_lerp(shz_vec3_init(p1[0], p1[1], p1[2]),
@@ -241,12 +242,17 @@ static int hull(ctx_t *c, uint32_t n, float f1, float f2, const float p1[3], con
     uint32_t near_child = side ? nd->back : nd->front, far_child = side ? nd->front : nd->back;
     if (!hull(c, near_child, f1, midf, p1, mid))
         return 0;
-    /* the far side is empty at the crossing point: carry on through it */
+    /* the far side is empty at the crossing point: carry on through it. #375: test it AT the crossing, the way OpenCE starts the far
+     * child at t = -distance / dot (physics/collision_bsp.c collision_bsp_test_vector_recursive). mid sits EPS on the near side, so a
+     * near-duplicate plane in the far subtree closer than EPS (d40f planes 1765 / 1767, 0.0004 wu apart) read its sliver as solid: a
+     * phantom wall across the d40 tunnel. A real face behind the plane is still hit by the far recursion below. */
+    shz_vec3_t at = shz_vec3_lerp(shz_vec3_init(p1[0], p1[1], p1[2]), shz_vec3_init(p2[0], p2[1], p2[2]), cross);
+    float on[3] = { at.x, at.y, at.z };
     uint32_t q = far_child;
     while (q != NONE && !(q & LEAF)) {
         const node_t *qn = &nodes[q];
         COLL_VISIT();
-        q = dist(&planes[qn->plane], mid) >= 0 ? qn->front : qn->back;
+        q = dist(&planes[qn->plane], on) >= 0 ? qn->front : qn->back;
     }
     if (q != NONE)
         return hull(c, far_child, midf, f2, mid, p2);
