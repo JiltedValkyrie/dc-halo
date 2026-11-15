@@ -57,7 +57,7 @@ static inline void mp_hook_attach(void) {}   /* level.c: the campaign ELF's stub
 static uint32_t skull_rush_end, skull_rush_last;
 static uint32_t travel_lod_skips;
 static uint32_t swarm_steps, swarm_fallbacks;
-static uint32_t probe_sync_walks,probe_sync_hits,probe_sync_us,probe_sync_worst_us,probe_async_jobs,probe_async_us;
+static uint32_t probe_sync_walks,probe_sync_hits,probe_sync_us,probe_sync_worst_us,probe_async_jobs,probe_async_us,probe_flyer_rays;
 static void script_loop_begin(uint32_t start_clip, float gain) { (void)start_clip; (void)gain; }
 static void chair_seat_event(const void *e) { (void)e; }
 static const char *banner_text;   /* the last notice level_campaign put on the loading screen */
