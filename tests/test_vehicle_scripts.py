@@ -392,6 +392,7 @@ HARNESS = PREFIX.replace("static void vehicle_riders_frame(void) {}   /* P-B5: t
     + "static int vehicle_actor_exit_hint(const gameplay_actor_t *a, int vi, int seat, float hint[3]) { (void)a; (void)vi; (void)seat; (void)hint; return 0; }\n" \
     + "static void rider_enter_mark(unsigned spawn) { (void)spawn; }\n" \
     + "static void rider_enter_start(int slot, const gameplay_actor_t *a, int vi, int seat) { (void)slot; (void)a; (void)vi; (void)seat; }\n" \
+    + "static int chair_seat_index(uint32_t spawn) { (void)spawn; return -1; }   /* #365: no a10 bridge chair here (tests/test_bridge_chairs_365.py pins the rule) */\n" \
     + "#define BOARD_FLOOR_LIFT 3.0f   /* level.c: the same value */\n" \
     + "static unsigned forgotten[16]; static int forgotten_count;\n" \
     + "__attribute__((weak)) void gameplay_forget_actor(gameplay_t *g, uint32_t id) { (void)g; if (forgotten_count < 16) forgotten[forgotten_count++] = id; }   /* gameplay.c is not linked */\n" \

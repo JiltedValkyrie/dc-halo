@@ -4,6 +4,8 @@
 #ifndef TRAVEL_LOD_H
 #define TRAVEL_LOD_H
 
+#include "finite_f32.h"
+
 #define TRAVEL_LOD_SPEED 0.15f       /* wu/tick (4.5 wu/s): half a Warthog's top speed */
 #define TRAVEL_LOD_NEAR 1.0f         /* wu of gap to the vehicle's bounding sphere: every tick inside it */
 #define TRAVEL_LOD_POP_FAR 4.0f      /* infection / carrier forms: every 2nd tick from TRAVEL_LOD_NEAR, every 4th beyond this gap */
@@ -11,7 +13,7 @@
 
 /* gap: wu between the actor's feet and the vehicle's bounding sphere (negative inside it); pop_form: an infection or carrier form; seated: riding or held in a seat. 1 = every tick. */
 static inline unsigned travel_lod_every(float gap, int pop_form, int seated) {
-    if (seated || !(gap >= TRAVEL_LOD_NEAR)) return 1u;   /* NaN counts as near */
+    if (seated || !finite_f32(gap) || gap < TRAVEL_LOD_NEAR) return 1u;   /* a NaN or an infinity counts as near (bit test: -ffast-math folds a NaN compare) */
     if (pop_form) return gap < TRAVEL_LOD_POP_FAR ? 2u : 4u;
     return gap < TRAVEL_LOD_FAR ? 1u : 2u;
 }

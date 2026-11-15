@@ -20,7 +20,7 @@ HARNESS = r'''
 int main(void) {
     /* near: every tick, whoever it is (the forms that touch the hull, the pop test's region) */
     for (float g = -3.0f; g < TRAVEL_LOD_NEAR; g += 0.05f) { assert(travel_lod_every(g, 0, 0) == 1u); assert(travel_lod_every(g, 1, 0) == 1u); }
-    assert(travel_lod_every(NAN, 1, 0) == 1u);
+    assert(travel_lod_every(NAN, 1, 0) == 1u && travel_lod_every(-NAN, 0, 0) == 1u && travel_lod_every(INFINITY, 1, 0) == 1u);
     /* seated or riding: never skipped */
     assert(travel_lod_every(50.0f, 1, 1) == 1u && travel_lod_every(50.0f, 0, 1) == 1u);
     /* infection / carrier forms take the cheap path first */
