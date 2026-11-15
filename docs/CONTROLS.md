@@ -362,7 +362,8 @@ The rows below are described by what they do, not by tab.
   | Water ripples | OFF | OFF |
   | MIP BIAS (`shader_mip_bias`, row in test images only) | 0.75 | 0.75 |
   | Bloom, Godrays | OFF | OFF |
-  | Vignette, Grain | OFF (held: one ON reads CUSTOM, #311) | the player's (default VIGNETTE ON, GRAIN ON) |
+  | Vignette | OFF (held: ON reads CUSTOM, #311) | the player's (default ON) |
+  | Grain | the player's (default ON) | the player's (default ON) |
 
   #333 (her b6 orders 2026-11-13): Performance DRAW DISTANCE and OBJECT DETAIL DYNAMIC (STRONG), DETAIL DISTANCE 9 wu; Balanced BLOOM / GODRAYS OFF; VIGNETTE ON by default (`video_defaults`, `video_restore`). No version step: a save keeps what it stored (`settings_unpack` reads an older save against the rows before #333, `menu.c video_presets_v43`), so an old Performance / Balanced save reads CUSTOM until a preset is picked. The VIGNETTE draws the PVR mesh (16 spokes x 3 bands, 102 vertices; `pvr_fx.c vig_pvr_draw`); DEBUG > LENS VIGNETTE MESH (dev images, never saved) switches to CLASSIC (594).
 

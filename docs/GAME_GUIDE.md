@@ -79,7 +79,8 @@ shine. Fidelity keeps Medium's character models and spends the rest on distance:
 | Texture sharpness (mip bias) | 0.75 | 0.75 |
 | Eye adapt (campaign: a bright light dims the view around it by up to 25 %) | off | on |
 | Bloom, Godrays | off | off |
-| Vignette, Grain | off (one turned on reads Custom) | the player's (Vignette on, Grain on by default) |
+| Vignette | off (turned on reads Custom) | the player's (on by default) |
+| Grain | the player's (on by default) | the player's (on by default) |
 
 Weapon battery percentage and heat follow the held weapon. Ammo/grenade digits use Halo's own size at Halo anchors, with solid colour and a one-pixel dark shadow for TV readability; empty counts show zero. Plasma pistol hold keeps its charging hum and green glow. Overheated plasma weapons vent at up to 12 puffs/s on all presets.
 
@@ -115,7 +116,7 @@ The VIDEO card (FEET FIRST; DOSSIER at the right of its foot block) and the firs
 | Tab | Rows |
 |---|---|
 | DISPLAY | Quality, Screen shape, Resolution, Frame rate, Anti-aliasing, HUD margin, HUD size, Restore defaults |
-| CAMERA | Field of view, Brightness, Contrast, Vignette, Grain, Eye adapt (Brightness 50 and Contrast 60 by default, in no preset; Vignette on and Grain on by default, On / Off; the Performance preset keeps both off, one turned on reads Custom) |
+| CAMERA | Field of view, Brightness, Contrast, Vignette, Grain, Eye adapt (Brightness 50 and Contrast 60 by default, in no preset; Vignette on and Grain on by default, On / Off; the Performance preset keeps Vignette off, turned on reads Custom; Grain stays as you set it on every preset) |
 | DISTANCE | Draw distance, Object distance, Far props, Detail distance, Reflection distance |
 | OBJECTS | Object detail, Cutscene detail, Object shadows, Armour detail, Chest motion |
 | EFFECTS | Particles, Vehicle particles, Water ripples, Weapon shake, Bloom (On / Off, off by default), Godrays (On / Off, off by default), Filter (test images also: Grass, Snow) |
