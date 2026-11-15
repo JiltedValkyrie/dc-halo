@@ -55,7 +55,7 @@ class PlayerDeathWiring(unittest.TestCase):
         campaign = function(source, "level_campaign", static=False)
         branch = campaign[campaign.index("if(status==5)"):]
         self.assertIn("restore_checkpoint()<0", branch[:200])
-        self.assertIn("campaign_begin_state(retry_difficulty)<0", branch[:400])   # never a no-op
+        self.assertIn("campaign_begin_state(retry_difficulty)<0", branch[:600])   # never a no-op (#393 6e07784c campaign_arena_regrow() before it, 400 -> 600)
 
     def test_the_world_keeps_running_while_dead_but_autosave_does_not(self):
         source = level_source()
