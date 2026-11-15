@@ -1,0 +1,20 @@
+newmtl fuel_gun
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\fuel_gun_2400.png
+
+newmtl hunter_arm_and_legs
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\hunter_legs_and_arm_2391.png
+
+newmtl hunter_arm_huge
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\hunter_arm_huge_2397.png
+
+newmtl hunter_head
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\hunter_head_2394.png
+
+newmtl hunter_torso
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\hunter_torso_2388.png
+
