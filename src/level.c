@@ -1833,6 +1833,15 @@ static uint32_t prof_pcull[6], pcull_f[6];
 enum { PCULL_TESTED, PCULL_SKIPPED, PCULL_INSIDE, PCULL_PARTS, PCULL_VERTS, PCULL_CINEMA };
 #define MOD_TIMED(slot, statement) do { uint64_t mod_t0 = timer_us_gettime64(); uint32_t mod_v0 = frame_transforms; statement;     prof_mod_us[slot] += (uint32_t)(timer_us_gettime64() - mod_t0); prof_mod_vtx[slot] += frame_transforms - mod_v0; } while (0)
 #define FX_TIMED(slot, statement) do { uint64_t fx_t0 = timer_us_gettime64(); statement; prof_fx_us[slot] += (uint32_t)(timer_us_gettime64() - fx_t0); } while (0)
+#if SERIAL_VERBOSE
+/* #378 TRSPLIT (Lead GO 2026-11-15; PARITYTEST / SERIAL LOG FULL images only): the translucent model pass split by what it draws, in vertices and microseconds, summed over the FRAMESUM
+ * window (120 frames) and printed as one row beside it (ft_window_row). Two timer reads a pass, only while serial_verbose and only in the translucent walk of draw_regions. */
+enum { TRP_TINT, TRP_VEIL, TRP_GREFL, TRP_ENV, TRP_MATCAP, TRP_ADD, TRP_ALPHA, TRP_OTHER, TRP_N };
+static uint32_t trp_us[TRP_N], trp_vtx[TRP_N];
+#define TRP_TIMED(slot, ...) do { if (translucent && serial_verbose) { const uint64_t trp_t0 = timer_us_gettime64(); const uint32_t trp_v0 = frame_transforms; __VA_ARGS__;     trp_us[slot] += (uint32_t)(timer_us_gettime64() - trp_t0); trp_vtx[slot] += frame_transforms - trp_v0; } else { __VA_ARGS__; } } while (0)
+#else
+#define TRP_TIMED(slot, ...) do { __VA_ARGS__; } while (0)
+#endif
 static coll_stats_t coll_frame;
 /* Resource high-water marks for one campaign run. AICA counts tracked SFX and
  * stream buffers; the KOS driver and allocator overhead are outside this sum. */
@@ -6478,6 +6487,7 @@ typedef struct {
     int16_t device_position_anim, device_power_anim, mouth_anim, emotion_anim;   /* DCDV machine overlays; DCMA stand-seat mouth overlay and emotion overlay (unit_set_emotion) */
     uint8_t has_opaque, has_translucent;   /* some shader of each kind: a pass without parts is skipped */
     uint32_t screen_glass;      /* bit per shader (the first 32): a glass shader over a screen (named monitor / screen / display): screen_feather */
+    uint32_t matcap_skip;       /* #378: bit per shader (the first 32): a vehicle's tyre shader (named "tires"): the ridden vehicle's matcap pass leaves it out (black rubber, 136 vertices on the Warthog) */
     uint32_t add_glow;          /* #141: bit per shader (the first 32): an OpenCE 'add' glow (ADD_GLOW_SHADERS) drawn ONE x ONE and unlit white */
     uint32_t screen_open;       /* #255: of those, the a10 bridge main screen pane (SCREEN_GLASS_OPEN_SHADER): its inside level is SCREEN_GLASS_INSIDE, not SCREEN_FEATHER_FLOOR */
     uint8_t hero;               /* one of HERO_MODELS: keeps its near version under LOD pressure */
@@ -7930,6 +7940,12 @@ static const uint8_t *load_model_hair(const uint8_t *d, uint32_t size, uint32_t 
 
 /* 1: shader i's tag is named as a screen (the a10 command display's "monitor huge", the fighterbomber's "fb_monitor"): its glass is a screen pane
  * (screen_feather). By name: sgla carries no screen flag. */
+static int shader_tyre_name(const model_t *m, unsigned i) {   /* #378: "vehicles\warthog\shaders\warthog tires": rubber, no chrome */
+    uint32_t tag;
+    memcpy(&tag, m->data + m->off[4] + i * 16, 4);
+    const char *name = asset_tag_name(tag);
+    return name && strstr(name, "vehicles\\") == name && strstr(name, " tires");
+}
 static int shader_screen_name(const model_t *m, unsigned i) {
     uint32_t tag;
     memcpy(&tag, m->data + m->off[4] + i * 16, 4);
@@ -8178,6 +8194,7 @@ static int load_model(model_t *m, const model_row_t *row) {
                 env_probe_for(m->env[i].tex);   /* the sphere map's RAM copy now (a loading screen), not on the first sight of an enemy */
             } else {
                 m->has_env = 1;
+                if (i < 32 && shader_tyre_name(m, i)) m->matcap_skip |= 1u << i;   /* #378 */
                 env_probe_for(m->env[i].tex);   /* the matcap (a vehicle's BASIC, an enemy's) reads the map's RAM copy: load it now, not mid drive */
             }
         }
@@ -15852,12 +15869,12 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             }
             if (translucent && m->env && !detail_mode && draw_fade <= 0.0f && shader >= 0 && shader < m->shaders &&
                 m->env[shader].min_level == ENV_LEVEL_RING && m->env[shader].tex >= 0 && m->kind[shader] == 0) {
-                draw_ring_part(m, part, (unsigned)shader, 0.0f);
+                TRP_TIMED(TRP_OTHER, draw_ring_part(m, part, (unsigned)shader, 0.0f));
                 continue;
             }
             if (translucent && cine_armour_mask_on(m, shader) && !detail_mode && draw_fade <= 0.0f && !lod) {   /* CHIEF ARMOUR MASK PASS (her Option 1): every baked scene (the scene's tint, else the object's own) */
                 draw_ring_gain = chief_glint_gain(m);
-                draw_ring_part(m, part, (unsigned)shader, ARMOUR_BAKED_REFLECTION);
+                TRP_TIMED(TRP_OTHER, draw_ring_part(m, part, (unsigned)shader, ARMOUR_BAKED_REFLECTION));
                 draw_ring_gain = 1.0f;
                 continue;
             }
@@ -15865,12 +15882,12 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 if (draw_env_on &&   /* VEHICLE REFLECTIONS / CHARACTER SHINE (draw_models); the level picks visor or armour below */
                     env_texture(&m->env[shader], draw_env_level) >= 0 && m->kind[shader] == 0 &&
                     (cinema_mode || !(part_flags & PART_CINEMATIC_ONLY))) {
-                    draw_env_part(m, part, (unsigned)shader, draw_env_level);   /* the reflection pass over the opaque pass's part (an opaque shader is not drawn in this one); the far mesh has none */
+                    TRP_TIMED(TRP_ENV, draw_env_part(m, part, (unsigned)shader, draw_env_level));   /* the reflection pass over the opaque pass's part (an opaque shader is not drawn in this one); the far mesh has none */
                     continue;
                 }
-                if (draw_matcap && m->kind[shader] == 0 && m->env[shader].tex >= 0 &&   /* the enemy's or the ridden vehicle's matcap (draw_models) */
+                if (draw_matcap && m->kind[shader] == 0 && m->env[shader].tex >= 0 && !(shader < 32 && (m->matcap_skip >> shader & 1u)) &&   /* the enemy's or the ridden vehicle's matcap (draw_models); #378: not the tyres */
                     (m->env[shader].min_level == ENV_LEVEL_SHEEN || draw_veh_matcap) && (cinema_mode || !(part_flags & PART_CINEMATIC_ONLY))) {
-                    draw_matcap_part(m, part, (unsigned)shader);
+                    TRP_TIMED(TRP_MATCAP, draw_matcap_part(m, part, (unsigned)shader));
                     continue;
                 }
             }
@@ -15953,7 +15970,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 draw_alpha = 255;
                 prim_world(&glass_tint_header);
                 screen_feather = screen ? 2 : 0;
-                draw_part(m, part, 0, m->cull[shader], NULL);
+                TRP_TIMED(TRP_TINT, draw_part(m, part, 0, m->cull[shader], NULL));
                 screen_feather = 0;
                 glass_rgb_reset();
             }
@@ -15963,13 +15980,13 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 draw_kind = 4;
                 draw_alpha = VEH_GLASS_VEIL_ALPHA;
                 prim_world(&glass_header);
-                draw_part(m, part, 0, m->cull[shader], NULL);
+                TRP_TIMED(TRP_VEIL, draw_part(m, part, 0, m->cull[shader], NULL));
                 draw_alpha = 255;
                 glass_rgb_reset();
             }
             if (glass && !t) {   /* no diffuse map: the tint pass was its base */
                 screen_feather = screen;
-                draw_glass_part(m, part, glass, m->cull[shader]);
+                TRP_TIMED(TRP_GREFL, draw_glass_part(m, part, glass, m->cull[shader]));
                 screen_feather = 0;
                 draw_kind = 0;
                 draw_alpha = 255;
@@ -16020,7 +16037,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             part_z_scale = translucent && draw_fade <= 0.0f && !glass && !sh4 && !m->character && !m->cortana && (m->detail || m->has_env || screen) &&
                            (kind == 1 || kind == 2 || kind == KIND_MULTIPLY) ? MODEL_DECAL_Z_BIAS : 1.0f;
             chief_part_set(m, (unsigned)shader, translucent);   /* CHARM */
-            draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL);
+            TRP_TIMED(kind == 2 ? TRP_ADD : kind == 1 ? TRP_ALPHA : TRP_OTHER, draw_part(m, part, use_lighting, m->cull[shader], !translucent ? header : NULL));
             chief_part_on = 0;
             /* F127 (her a30 cave shot 2026-11-02: stripes and tiled orange over the bridge control): a holo shader's band / readout layers follow the HOLO knobs by the
              * shader, not by the device input. bridge_control (b30 holo control, ctrl inputs a / c / d = device position) is device-driven, so with no flipbook (refused
@@ -29303,6 +29320,16 @@ static void ft_window_row(void) {
     const unsigned long oa = (unsigned long)(w->obs / (w->frames ? w->frames : 1u)), fa = (unsigned long)(w->f_us / (w->frames ? w->frames : 1u)), la = (unsigned long)(w->log_us / (w->frames ? w->frames : 1u));   /* the serial send's own cost (level_printf): F with it, F without it */
     snprintf(b, sizeof(b), "FRAMELOG map %d frames %u | avg F %lu.%02lu ms | log %lu us %lu B a frame | net F %lu.%02lu ms | obs %lu/fr ~%lu.%02lu ms", w->worst_map, w->frames, fa / 1000u, fa % 1000u / 10u, la, (unsigned long)(w->log_bytes / (w->frames ? w->frames : 1u)), (fa > la ? fa - la : 0ul) / 1000u, (fa > la ? fa - la : 0ul) % 1000u / 10u, oa, FTL_MS(oa * ftl_obs_ns / 1000u));
     ft_push(b);
+    {   /* #378 TRSPLIT: the translucent model pass by pass (vertices / microseconds a frame, the window's mean), then the window starts again */
+        static const char *const trp_name[TRP_N] = { "tint", "veil", "grefl", "env", "matcap", "add", "alpha", "other" };
+        const unsigned nf = w->frames ? w->frames : 1u;
+        unsigned k = (unsigned)snprintf(b, sizeof(b), "TRSPLIT map %d frames %u | a frame vtx/us:", w->worst_map, w->frames);
+        for (unsigned i = 0; i < TRP_N && k < sizeof(b); i++)
+            k += (unsigned)snprintf(b + k, sizeof(b) - k, " %s %lu/%lu", trp_name[i], (unsigned long)(trp_vtx[i] / nf), (unsigned long)(trp_us[i] / nf));
+        ft_push(b);
+        memset(trp_us, 0, sizeof(trp_us));
+        memset(trp_vtx, 0, sizeof(trp_vtx));
+    }
 }
 static void ft_frame_diag(const uint32_t f_us) {   /* the histogram, the 120-frame row, the next frame's clean slate */
     if (ftl_active) ftl_fold();
