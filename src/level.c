@@ -31390,6 +31390,7 @@ static void resident_help_screen(int index) {
  * the ground and alive (game.c:538 game_safe_to_save; no vehicles in a10). "Checkpoint..." when the request is met, the state is written
  * and "Checkpoint... done" shown on the next tick (main.c:3505). */
 static void save_checkpoint(void);
+static uint8_t autosave_why, autosave_giveups;   /* #391: the unsafe rules seen during the request; give-up rows this load */
 static void autosave_frame(float dt) {
 #if DCE_MULTIPLAYER
     if (mp_level_guest()) return;
@@ -31397,7 +31398,14 @@ static void autosave_frame(float dt) {
     for(autosave_acc+=dt;autosave_acc>=GP_STEP;autosave_acc-=GP_STEP) {
         int ticks=(int)(timer_ms_gettime64()*30/1000);
         int safe=!campaign.busy && player_grounded && !gameplay.player.dead && !vehicle_moving_near_player();   /* game_safe_to_save, vehicle_moving_near_any_player included */
+        const int asked=autosave.saving;
+        if(asked && !safe) autosave_why|=(campaign.busy?1u:0u)|(!player_grounded?2u:0u)|(vehicle_moving_near_player()?4u:0u);
         int step=autosave_tick(&autosave,safe);
+        if(asked && !autosave.saving && !autosave.completed) {   /* #391: main.c:2127 "gave up trying to save" (8 s never safe): which rule held it, capped a load */
+            if(autosave_giveups<4) { autosave_giveups++;printf("CHECKPOINT GAVE UP: 8 s not safe:%s%s%s\n",autosave_why&1u?" enemies or danger near":"",autosave_why&2u?" in the air":"",autosave_why&4u?" vehicle moving near":""); }
+            autosave_why=0;
+        }
+        if(step==AUTOSAVE_BEGIN) autosave_why=0;
         if(step==AUTOSAVE_BEGIN) {
             hud_game_autosave(1,ticks);
         }
@@ -32196,6 +32204,15 @@ static uint32_t run_freeze_slot_mask(void) {
         if (a->occupied && a->state != GP_DEAD && !(a->ai_flags & GP_AI_SEATED) && faction_hostile_to_player(a->faction)) mask |= 1u << k;
     }
     return mask;
+}
+/* #391 (her order 2026-11-15 via Lead, docs/EXECUTIVEACTIONS.md; Halo: DCE DEPARTURE, her words: checkpoints should come after a BSP change): a checkpoint request at each
+ * BSP switch of the d40 Warthog escape. OpenCE's d40 asks for two in the run (section6 at its start; trench_scene_continue only while (>= (hud_get_timer_ticks)
+ * trench_safe_save_time), global 23 = 4500 ticks, a variable node, hs.c:3657-3659; that save keeps its gate, the script's own) and none on a switch_bsp (scenario.c:1056
+ * saves nothing). This request has no timer gate (her call 2026-11-15): OpenCE's game_save only (main_save_map_safe: the safe checks, the 8 s give-up, autosave.c). */
+static void d40_run_switch_save(void) {
+    if (!campaign_mode || firefight_mode || mp_mode || map_current() != MAP_D40 || !campaign.state.timer_enabled) return;
+    autosave_request(&autosave, AUTOSAVE_SAFE);
+    printf("RUN SAVE: BSP switch, %d s left: checkpoint asked\n", campaign_hud_timer_ticks(&campaign) / 30);
 }
 static void run_freeze_frame(void) {
     run_freeze_mask = run_freeze_slot_mask();
@@ -40481,6 +40498,7 @@ static int campaign_events(float dt) {
 #if SERIAL_VERBOSE
         if(e.type==CAMP_BSP) liftpair_switch_rows();   /* #86 #87 */
 #endif
+        if(e.type==CAMP_BSP) d40_run_switch_save();   /* #391: the escape's checkpoint request (it survives the switch: no load path clears autosave) */
         if(e.type==CAMP_BSP) { vehicle_switch_save(); return 2; }   /* the vehicles stay (vehicle_switch_rows); taken before the old BSP unloads */
         if(e.type==CAMP_WIN) { campaign_ack(&campaign,e.id);return 4; }
         if(e.type==CAMP_TELEPORT) {
@@ -41343,6 +41361,7 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
     travel_lod_on=travel_lod_logged=0;   /* #373: the fast-travel LOD starts off each load (its row once a load) */
     swarm_on=swarm_logged=0;   /* the crowd swarm: off each load (its row once a load) */
     run_freeze_mask=0;run_freeze_logged=0;ai_set_hold_mask(0);   /* F-D40-RUN-FREEZE: off each load (its row once a load) */
+    autosave_giveups=0;autosave_why=0;   /* #391: the give-up rows, four a load */
     if(!campaign_mode || (int)skull_carry_map!=(int)map_current()) skull_held=0;   /* F-SKULL-CARRY: a BSP switch, a scene or a revert inside the map keeps it in hand; another map puts it back */
     skull_offer=0;
     hud_game_saving(-1,0);
