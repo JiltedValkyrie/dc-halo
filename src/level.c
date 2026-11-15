@@ -12538,7 +12538,20 @@ static struct { int on; uint8_t keep, inside; uint8_t out[ANIM_MAX_NODES]; } pos
 /* 1: the whole placement is beyond one plane (every part will be culled); also arms pose_part_culled until draw_models clears pose_cull.on. */
 static int pose_cull_setup(const model_t *m, const placement_t *pl) {
     pose_cull.on = pose_cull.inside = 0;
-    if (!draw_ctx.skinned || !m->cull_nodes || detail_mode) return 0;
+    if (detail_mode) return 0;
+    if (!draw_ctx.skinned) {   /* F-FLAT-INSIDE (her perf order 2026-11-15): an unskinned model (props, devices, pickups) is node 0's matrix alone, so ONE sphere about the model origin, radius m->radius (the farthest */
+        if (!m->cull_nodes || !(m->radius > 0.0f)) return 0;   /* vertex, load_model), holds every vertex. Wholly inside the view: part_vertices skips the per vertex outcode (proven zero), as for a posed model. */
+        const mb_frustum_t f = mb_frustum(frustum_x, frustum_y, near_z, frame_far_z);
+        static const float origin[3] = { 0.0f, 0.0f, 0.0f };
+        const float radius = m->radius + (draw_ctx.jig_on || draw_ctx.body_on || draw_ctx.body_soft_on ? draw_ctx.jig_pad : 0.0f);   /* the same growth the posed sphere has */
+        uint8_t out1;
+        pose_cull.inside = (uint8_t)mb_nodes_classify(&f, origin, &radius, 1, 1, pl->scale, (const shz_vec4_t (*)[3])draw_ctx.row, &out1, 1);
+        memset(pose_cull.out, 0, sizeof(pose_cull.out));   /* no per node verdict: pose_part_culled finds no common plane, nothing is skipped (same pixels) */
+        pose_cull.keep = 0xFF;
+        pose_cull.on = 1;
+        return 0;
+    }
+    if (!m->cull_nodes) return 0;
     const mb_frustum_t f = mb_frustum(frustum_x, frustum_y, near_z, frame_far_z);
     const float *radii = m->node_r;
     float grown[ANIM_MAX_NODES];
@@ -12587,7 +12600,7 @@ static inline __attribute__((always_inline)) void part_vertices(const model_t *m
     const float cx = scr_cx, cy = scr_cy, sx = scr_sx, sy = scr_sy;
     const uint32_t alpha = (uint32_t)draw_alpha << 24;
     const uint8_t keep_mask = m->distant || draw_no_far ? (uint8_t)~(1u << 1) : 0xFF;   /* distant or a shooter: retain near/side clipping, no far plane */
-    const int all_in = skinned && pose_cull.on && pose_cull.inside;
+    const int all_in = pose_cull.on && pose_cull.inside;   /* posed: every node sphere inside; unposed: the model sphere inside (pose_cull_setup) */
     const unsigned nodes = m->nodes;
     const float ar = c->amb[0], ag = c->amb[1], ab = c->amb[2], l0r = c->c0[0], l0g = c->c0[1], l0b = c->c0[2],
                 l1r = c->c1[0], l1g = c->c1[1], l1b = c->c1[2];

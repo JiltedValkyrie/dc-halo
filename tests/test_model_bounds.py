@@ -67,6 +67,33 @@ class SphereProperty(unittest.TestCase):
         self.assertIn("violations 0 inside_fail 0 bad_data 0", run.stdout)
 
     @unittest.skipUnless(CC, "host compiler unavailable")
+    def build_flat(self, name):
+        exe = Path(self.dir.name) / name
+        subprocess.run([CC, *FLAGS, "-I" + self.dir.name, str(ROOT / "tests/flat_inside_test.c"), "-lm", "-o", str(exe)], check=True)
+        return exe
+
+    @unittest.skipUnless(CC, "host compiler unavailable")
+    def test_flat_inside_sphere_means_no_outcode(self):
+        """F-FLAT-INSIDE: an unskinned model's one sphere about its origin (radius = its farthest vertex, grown by jig_pad) wholly inside the view: no vertex has an outcode bit."""
+        run = subprocess.run([str(self.build_flat("flat.exe"))], capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("outcode_bad 0", run.stdout)
+
+    @unittest.skipUnless(CC, "host compiler unavailable")
+    def test_flat_shrunk_sphere_is_caught(self):
+        for shrink in ("0.5", "0.8"):
+            run = subprocess.run([str(self.build_flat("flat_mutant.exe")), shrink], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, "radius x " + shrink + " must find an outcode: " + run.stdout + run.stderr)
+
+    def test_unskinned_setup_wiring(self):
+        setup = function("pose_cull_setup")
+        flat = setup[setup.index("if (!draw_ctx.skinned) {"):setup.index("if (!m->cull_nodes) return 0;")]
+        self.assertIn("m->radius", flat)
+        self.assertIn("mb_nodes_classify(&f, origin, &radius, 1, 1, pl->scale", flat)
+        self.assertIn("draw_ctx.jig_on || draw_ctx.body_on || draw_ctx.body_soft_on ? draw_ctx.jig_pad : 0.0f", flat)
+        self.assertIn("memset(pose_cull.out, 0, sizeof(pose_cull.out));", flat)   # no node verdict: pose_part_culled can never skip a part of an unposed model
+        self.assertIn("return 0;", flat[flat.index("pose_cull.on = 1;"):])   # and the placement is never skipped whole by it
+
     def test_shrunk_spheres_are_caught(self):
         exe = self.build("mutant.exe", [])
         for shrink in ("0.5", "0.8"):
@@ -101,10 +128,11 @@ class LevelWiring(unittest.TestCase):
         self.assertIn("pose_cull.keep = m->distant || draw_no_far ? (uint8_t)~(1u << 1) : 0xFF;", setup)
         self.assertIn("const uint8_t keep_mask = m->distant || draw_no_far ? (uint8_t)~(1u << 1) : 0xFF;", SOURCE)
         self.assertIn("mb_frustum(frustum_x, frustum_y, near_z, frame_far_z)", setup)   # the constants part_vertices reads (kx, ky, nz, fz)
-        self.assertIn("if (!draw_ctx.skinned || !m->cull_nodes || detail_mode) return 0;", setup)
+        self.assertIn("if (detail_mode) return 0;", setup)
+        self.assertIn("if (!m->cull_nodes) return 0;", setup)
         self.assertIn("pose_cull.out, 1);", setup)   # always compute the proven-inside verdict for the vertex fast path
         part = function("part_vertices")
-        self.assertIn("const int all_in = skinned && pose_cull.on && pose_cull.inside;", part)
+        self.assertIn("const int all_in = pose_cull.on && pose_cull.inside;", part)
         self.assertIn("const uint8_t oc = all_in ? 0", part)
 
     def test_draw_models_culls_after_the_pose_before_vertex_work(self):
