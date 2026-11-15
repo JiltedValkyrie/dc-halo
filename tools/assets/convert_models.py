@@ -83,6 +83,7 @@ import ring_sheen as rs  # noqa: E402  (the Halo ring water sheen: x10 masked pa
 import decimate as decimate_mod  # noqa: E402  (quadric edge collapse, from halo-64)
 import shadow_proxy as sproxy  # noqa: E402  (the WORLD SERIES / CALIBUR shadow proxy rows, shadow_proxy.pak)
 import texanim as ta  # noqa: E402  (shader texture animation records, DCMD v3: CE fidelity Phase C)
+import model_strips as ms  # noqa: E402  (strip-friendly triangle order of an opaque part: F-MODEL-STRIP-ORDER)
 import body_weights as bw  # noqa: E402  (the Flood soft groups: sparse channel at part +36, body_weights.SOFT_MODELS)
 import lily_quads as lq  # noqa: E402  (the c10 lily pad clusters as one quad over a baked top-down bitmap)
 import sxfar_chars as sxc  # noqa: E402  (#265 SUPER XFAR: the retail characters' far-far body, models_x.pak)
@@ -205,6 +206,7 @@ DEFAULT_BUDGET = 800
 FAR_SHARE = 0.25
 FAR_MIN = 24
 BUDGETS = {}   # model tag index -> near budget, filled in by main()
+STRIP_ORDER = True   # F-MODEL-STRIP-ORDER: the triangles of an opaque / alpha-tested part in an order the runtime strip join (level.c mstrip_put) follows (model_strips.py); False: the source order
 GALLERY = False   # DREAMCAST MAGIC (build_gallery.py): Halo's own SUPER HIGH geometry whole, from the tag: no Halo LOD slots, no hand cuts (OVERRIDE), no vehicle policy, no budget, no far mesh
 # Models whose near version is their far one: too heavy close up and even decimation with its edges locked barely touches them
 # (the lifepod: 4370 triangles near, a whole list's object share for one model).
@@ -1197,6 +1199,8 @@ def convert(m, tag, only_low=False):
         if soft:
             flags |= bw.PART_BODY_MOTION | bw.PART_BODY_SOFT
         soft_channels[len(parts)] = soft
+        if STRIP_ORDER and not GALLERY and 0 <= sh < len(shaders) and cb.base_map(shaders[sh]["shader"])[1] in ms.STRIP_KINDS:
+            tris = ms.order_triangles([int(i) for i in tris])   # F-MODEL-STRIP-ORDER: the runtime join (level.c mstrip_put) finds longer strips; the z-buffered list draws the same picture
         parts.append((sh, flags, vcount, nv, icount, len(tris), p["centroid"]))
         V.append(v)
         check_part_indices(nv, f"{tag.path} part {len(parts)}")
