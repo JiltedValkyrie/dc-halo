@@ -21,7 +21,9 @@ SEAT_LABELS = {"banshee": ("B-driver",), "banshee_oldplayback": ("B-driver",), "
                "c_dropship": ("c_dropship driver", "CD-passengerL01", "CD-passengerL02", "CD-passengerL03", "CD-passengerL04", "CD-passengerR01", "CD-passengerR02", "CD-passengerR03",
                               "CD-passengerR04", "gunseat", "cargo_ghost01", "cargo_ghost02", "cargo_ghost03", "cargo_wraith")}   # the d20 tags' seats (checked against vehicles.json)
 # object_set_permutation: the skin divers (and the enc1_2 unit) show the "~damaged" permutation of their head / left arm / every region (hs_library_external.c:638, objects.c object_permute_region)
-PERMUTATIONS = (("head", "~damaged"), ("left arm", "~damaged"), ("right arm", "~damaged"), ("", "~damaged"))
+PERMUTATIONS = (("head", "~damaged"), ("left arm", "~damaged"), ("right arm", "~damaged"), ("", "~damaged"), ("head", "punched_head-100"))
+# #370: cutscene_captain punches keyes_flood's face off (object_set_permutation keyes_flood "head" "punched_head-100"); OpenCE keeps the object and its permutation after the scene
+# (the scene never destroys keyes_flood, nothing recreates it: objects.c object_permute_region), so the scene VM replays it after its object_create_anew (appended: the indices above stay)
 FLAGS = 0
 BANSHEE_LIST_PILOTS = True   # ending_banshees: enc7_4/elites1 and elites2 (one unit each) fly ending_banshee1 / 2 and leave at recording_time
 VEHICLE_PATH_OBJECTS = ("enc5_7_dropship", "outro_dropship", "ending_banshee1", "ending_banshee2")   # the two dropships of enc5_7_dropship_delivery and outro_dropship fly baked recordings (recorded_paths.py D20_PLANE_CHAINS); #353: the ending Banshees fly theirs (D20_BANSHEE_RECORDINGS)
@@ -40,7 +42,7 @@ SKIPPED_STATICS = {}
 # and the campaign VM runs, in the script's order around it, what the gameplay after the scene keeps (option vm, dc-halo-01's C3): the BSP switch, the players' teleports,
 # the woken scripts, the objects the script creates or destroys (they stay in the world after the scene), the globals it sets, the saves and the AI it places or erases.
 D20_SCENE_VM = ("switch_bsp", "object_teleport", "wake", "object_create", "object_create_anew", "object_destroy", "object_destroy_containing", "set", "game_save",
-                "game_save_no_timeout", "player_enable_input", "ai_place", "ai_erase", "ai_kill")
+                "game_save_no_timeout", "player_enable_input", "ai_place", "ai_erase", "ai_kill", "object_set_permutation")
 SKIPPABLE_BODIES = ("cinematic_intro",)
 CINEMATIC_SCENES = (("insertion", "cutscene_insertion", {"skippable": True, "vm": D20_SCENE_VM, "movie_at": "cinematic_start"}),
                     ("captain", "cutscene_captain", {"vm": D20_SCENE_VM, "movie_at": "cinematic_start"}),

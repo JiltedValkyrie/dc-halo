@@ -51,11 +51,19 @@ class Compile(unittest.TestCase):
     @unittest.skipUnless((ROOT / "assets_build/d20/campaign/inventory.json").exists(), "d20 not built")
     def test_d20_skin_divers(self):
         cc, module, comp = self.package("d20")
-        events = [i for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["perm"]]
+        perms = [i for i in comp.code if i[0] == cc.OPS["event"] and i[1] == cc.EVENT["perm"]]
+        events = [i for i in perms if i[3] == 1]
         self.assertEqual(9, len(events))
-        self.assertTrue(all(i[3] == 1 and int(i[4]) >> 8 for i in events))   # a unit of an ai reference: (list_get n) + 1 in the high bits
+        self.assertTrue(all(int(i[4]) >> 8 for i in events))   # a unit of an ai reference: (list_get n) + 1 in the high bits
         self.assertEqual({0, 1, 2, 3}, {(int(i[4]) & 255) - len(getattr(module, "CUSTOM_CLIPS", ())) for i in events})
-        self.assertEqual(4, len(module.PERMUTATIONS))
+        self.assertEqual(5, len(module.PERMUTATIONS))
+        # #370: cutscene_captain's object_set_permutation keyes_flood "head" "punched_head-100" runs in the scene VM (by object name), after its object_create_anew
+        names = {r["name"]: i for i, r in enumerate(comp.inv["object names"])}
+        captain = [i for i in perms if i[3] == 0]
+        self.assertEqual([(names["keyes_flood"], 4)], [(i[2], (int(i[4]) & 255) - len(getattr(module, "CUSTOM_CLIPS", ()))) for i in captain])
+        table = cc.build_custom_names(module)
+        at = 8 + 32 * (len(getattr(module, "CUSTOM_CLIPS", ())) + 4)
+        self.assertEqual(b"head|punched_head-100", table[at:at + 32].rstrip(b"\0"))
         self.assertEqual([], [k for k in comp.skips if k["op"] == "object_set_permutation"])
 
 
@@ -67,6 +75,10 @@ class Models(unittest.TestCase):
     @unittest.skipUnless((ROOT / "assets_build/d20/models.pak").exists(), "d20 not built")
     def test_d20_models_have_the_damaged_permutation(self):
         self.assertGreaterEqual(len(models_with("d20", "~damaged")), 1)
+
+    @unittest.skipUnless((ROOT / "assets_build/d20/models.pak").exists(), "d20 not built")
+    def test_d20_captain_has_the_punched_head(self):   # #370: the faceless head the scene sets
+        self.assertGreaterEqual(len(models_with("d20", "punched_head-100")), 1)
 
 
 class Wiring(unittest.TestCase):
