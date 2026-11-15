@@ -18,8 +18,9 @@ class CollisionSliverTests(unittest.TestCase):
     def test_source_tests_the_far_child_at_the_crossing(self):
         text = (ROOT / "src/collision.c").read_text(encoding="utf-8")
         self.assertIn("float inv = shz_invf(d1 - d2), cross = d1 * inv;", text)
-        self.assertIn("q = dist(&planes[qn->plane], on) >= 0 ? qn->front : qn->back;", text)
-        self.assertNotIn("q = dist(&planes[qn->plane], mid) >= 0", text)
+        self.assertIn("q = (dup ? d_on : dist(qp, mid)) >= 0 ? qn->front : qn->back;", text)   # only a near-duplicate plane is read at the crossing
+        self.assertIn("const int dup = (par > FAR_PARALLEL || par < -FAR_PARALLEL) && a_on < FAR_BAND && a_on > FAR_TIE;", text)
+        self.assertIn("if (!far_solid(far_child, pl, mid, on))", text)   # mid for the rest: an EPS graze goes on (the a30 bridge, tests/bridge_test.c)
 
     def test_slivers_pass_real_faces_hit(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
