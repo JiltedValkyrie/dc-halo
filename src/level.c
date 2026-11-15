@@ -13905,6 +13905,72 @@ static void wdiag_colour(const model_t *m, const uint8_t *part, int mode, uint32
 #define wdiag_note(m, part, shader, lod, translucent) ((void)0)
 #define wdiag_colour(m, part, mode, vertex_count) ((void)0)
 #endif
+/* F-PART-STRIPS-LOCALS (her standing perf order 2026-11-15): draw_part's triangle loop for the common case (no receiver state switch, no bump pass, no detail layer, no code rain, not WORLD SERIES), the
+ * way the BSP's chunk_strips (PERF_NOTES 2026-10-21 "BSP emission") got its 80 -> 45 instructions per sent vertex: the strip state (the held back vertex, its open flag, the list budget, the counters)
+ * and the loop constants are locals instead of the globals mstrip_put / mstrip_send read and write through memory on every vertex (the SQ store aliases them, so the compiler reloads the xf pointers
+ * and `ship_fog_oargb` and does load / add / store on verts_left, frame_vertices and mstrip_open each time). The tests, their order, the strip joins, the clip_emit fallback and the stream sent to the TA are
+ * the loop's own (draw_part's generic loop below, which every other case keeps): tests/part_strips_test.c runs both on random parts and compares the streams. */
+static inline __attribute__((always_inline)) void part_strip_send(const float *scr, const float *xfp, const uint32_t *xa, const uint32_t oconst, const uint32_t i, const uint32_t flags) {
+    const float *s = &scr[i * 4], *o = &xfp[i * XF_STRIDE];
+    pvr_vertex_t *out = pvr_dr_target();
+    out->flags = flags;
+    out->argb = xa[i];
+    out->oargb = oconst;
+    out->x = s[0]; out->y = s[1]; out->z = s[2];
+    out->u = o[3]; out->v = o[4];
+    pvr_dr_commit(out);
+}
+LEVEL_HOT
+static __attribute__((noinline)) void part_strips_fast(const uint16_t *idx, const uint32_t index_count, const uint32_t vertex_count, const int cull, const uint8_t reject) {
+    const float *const scr = xf_scr, *const xfp = xf;
+    const uint32_t *const xa = xf_argb;
+    const uint8_t *const xo = xf_out;
+    const uint32_t oconst = ship_fog_oargb;
+    uint32_t vl = verts_left, nverts = 0, ntris = 0, s1 = UINT32_MAX, s2 = UINT32_MAX, pend = 0;
+    int open = 0;
+    for (uint32_t i = 0; i + 2 < index_count && vl > 6; i += 3) {
+        const uint32_t a = idx[i], b = idx[i + 1], cc = idx[i + 2];
+        if (a >= vertex_count || b >= vertex_count || cc >= vertex_count)
+            continue;
+        const uint8_t oa = xo[a], ob = xo[b], oc = xo[cc];
+        if (oa & ob & oc & reject)
+            continue;
+        if (cull && back_facing(&xfp[a * XF_STRIDE], &xfp[b * XF_STRIDE], &xfp[cc * XF_STRIDE]))
+            continue;
+        if (!((oa | ob | oc) & (OUT_NEAR | OUT_GUARD))) {
+            uint32_t next = UINT32_MAX;   /* the corner not on the strip's last edge, when the triangle has that edge */
+            if (open) {
+                if ((a == s1 && b == s2) || (a == s2 && b == s1)) next = cc;
+                else if ((b == s1 && cc == s2) || (b == s2 && cc == s1)) next = a;
+                else if ((a == s1 && cc == s2) || (a == s2 && cc == s1)) next = b;
+            }
+            if (next != UINT32_MAX) {
+                if (open) part_strip_send(scr, xfp, xa, oconst, pend, PVR_CMD_VERTEX);
+                pend = next; open = 1; vl = vl > 1u ? vl - 1u : 0; nverts++;
+                s1 = s2; s2 = next;
+            } else {
+                if (open) { part_strip_send(scr, xfp, xa, oconst, pend, PVR_CMD_VERTEX_EOL); open = 0; }
+                pend = a; open = 1; vl = vl > 1u ? vl - 1u : 0; nverts++;
+                part_strip_send(scr, xfp, xa, oconst, pend, PVR_CMD_VERTEX);
+                pend = b; vl = vl > 1u ? vl - 1u : 0; nverts++;
+                part_strip_send(scr, xfp, xa, oconst, pend, PVR_CMD_VERTEX);
+                pend = cc; vl = vl > 1u ? vl - 1u : 0; nverts++;
+                s1 = b; s2 = cc;
+            }
+            ntris++;
+        } else {
+            if (open) { part_strip_send(scr, xfp, xa, oconst, pend, PVR_CMD_VERTEX_EOL); open = 0; }
+            verts_left = vl;   /* clip_emit -> emit sends through the global state */
+            clip_emit(&xfp[a * XF_STRIDE], &xfp[b * XF_STRIDE], &xfp[cc * XF_STRIDE]);
+            vl = verts_left;
+        }
+    }
+    if (open) part_strip_send(scr, xfp, xa, oconst, pend, PVR_CMD_VERTEX_EOL);
+    verts_left = vl;
+    frame_vertices += nverts;
+    frame_triangles += ntris;
+    mstrip_open = 0;
+}
 /* #378 MATCAP CACHE (Lead GO 2026-11-15, no look change): the ridden vehicle's matcap pass (draw_matcap_part, env_mode 3) re-ran part_vertices over the hull the opaque pass had just
  * transformed: the same node matrices, the same view, the same frame. The opaque pass now keeps each such part's view space positions, outcodes and projected x y 1/z (mc_cache_store,
  * after part_vertices, before body_part_vertices), and the matcap pass restores them (mc_cache_restore) in place of the transform + outcode + projection; matcap_vertices (normal, chrome uv, colour)
@@ -14170,6 +14236,9 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         screen_feather_part(src, idx, index_count, vertex_count, us, vs_, cull);
         index_count = 0;
     }
+    if (!detail_mode && !clear_head && !bump_pass_on && !rain && !ta_mod2)
+        part_strips_fast(idx, index_count, vertex_count, cull, reject);   /* F-PART-STRIPS-LOCALS: the same loop, its state in locals */
+    else
     for (uint32_t i = 0; i + 2 < index_count && verts_left > 6; i += 3) {
         const uint32_t a = idx[i], b = idx[i + 1], cc = idx[i + 2];
         if (a >= vertex_count || b >= vertex_count || cc >= vertex_count)
