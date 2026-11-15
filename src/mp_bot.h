@@ -107,13 +107,20 @@ static inline mp_bot_skill_t mp_bot_skill(int skill) {
  *   hop           %: a strafe segment or a chase leg starts with a hop (jump a lot); the strafe segments are also a third as long
  *   hold          x15 ticks a retreat stays after the shield is back (a coward holds its cover)
  *   notice_pct    %: of the skill's react / notice ticks (a byte; the skill still sets the base, so difficulty is unchanged)
- *   flags         MP_Q_RECKLESS: the teabag ignores the safety gate; MP_Q_CHARGE: closes to melee, no standoff, no strafe; MP_Q_FLANK, MP_Q_OBJECTIVE: phase 2, unread */
+ *   flags         MP_Q_RECKLESS: the teabag ignores the safety gate; MP_Q_CHARGE: closes to melee, no standoff, no strafe; MP_Q_FLANK, MP_Q_OBJECTIVE: phase 2, unread;
+ *                 MP_Q_ROCKETHOP: with the rocket in hand in a fight it hops every MP_BOT_ROCKET_HOP_MIN .. MAX ticks (#169 S5) */
 #define MP_PERSONA_NONE 0xFF        /* no persona: the skill row alone (every field neutral) */
 #define MP_PERSONA_COUNT 14
 #define MP_Q_RECKLESS 1u
 #define MP_Q_CHARGE 2u
 #define MP_Q_FLANK 4u               /* phase 2: no code reads it yet */
 #define MP_Q_OBJECTIVE 8u           /* phase 2: no code reads it yet (the bot has no objective input) */
+#define MP_Q_ROCKETHOP 16u
+/* #169 S5 (Scholar's human-bot spec item 3, her 'hopping around looking for losers to blow up with rockets'; HYPOTHESIS, no bots in OpenCE): the rocket's own splash
+ * hurts its shooter, so no rocket shot at a target under MP_BOT_ROCKET_MIN_WU (it backs off to it); a rocket hopper hops 0.7 .. 1.1 s apart in the fight. */
+#define MP_BOT_ROCKET_MIN_WU 5.0f
+#define MP_BOT_ROCKET_HOP_MIN 21
+#define MP_BOT_ROCKET_HOP_MAX 33
 #define MP_BOT_TEABAG_START_WU 8.0f  /* a kill this near the bot is worth the walk to the corpse */
 #define MP_BOT_TEABAG_NEAR_WU 1.5f   /* the toggles start this close to the corpse (2D) */
 #define MP_BOT_TEABAG_HALF_TICKS 6   /* down 6 ticks, up 6 ticks per pair */
@@ -152,19 +159,19 @@ typedef struct {
 static inline const mp_bot_persona_t *mp_bot_persona_row(unsigned i) {
     static const mp_bot_persona_t rows[MP_PERSONA_COUNT] = {
         /* aggr roam acc  ret  gren pow stick camp  pref                                                              walk tea hop hold notice flags */
-        { 90, 60,  90,  20,  30,  1, MP_STICK_NONE,   0, { WPN_ROCKET, WPN_SHOTGUN, WPN_PISTOL, WPN_PLASMA_RIFLE }, 100, 0, 0, 0, 100, 0 },          /* 1 Zealot: hunts, close range */
+        { 90, 60,  90,  20,  30,  1, MP_STICK_NONE,   0, { WPN_ROCKET, WPN_SHOTGUN, WPN_PISTOL, WPN_PLASMA_RIFLE }, 100, 0, 0, 0, 100, MP_Q_ROCKETHOP }, /* 1 Zealot: hunts, close range */
         { 60, 40,  80,  50,  40,  1, MP_STICK_LEAD,   0, { WPN_PISTOL, WPN_ROCKET, WPN_PLASMA_RIFLE, WPN_RIFLE }, 100, 0, 0, 0, 100, 0 },            /* 2 Ultra: mid range, leads */
         { 40, 20,  85,  60,  20,  1, MP_STICK_NONE,   1, { WPN_PISTOL, WPN_PLASMA_RIFLE, MP_PREF_NONE, MP_PREF_NONE }, 100, 0, 0, 0, 100, 0 },       /* 3 Ranger: high ground camper */
         { 80, 50, 120,  30,  70,  0, MP_STICK_FOLLOW, 0, { WPN_SHOTGUN, WPN_RIFLE, MP_PREF_NONE, MP_PREF_NONE }, 100, 0, 0, 0, 100, 0 },             /* 4 Bravo: charges, sprays */
         { 50, 35, 100,  50,  50,  0, MP_STICK_FOLLOW, 0, { WPN_PISTOL, WPN_NEEDLER, WPN_PLASMA_PISTOL, MP_PREF_NONE }, 100, 0, 0, 0, 100, 0 },       /* 5 Echo: kites */
         { 30, 70, 130,  70,  60,  0, MP_STICK_NONE,   0, { WPN_PLASMA_PISTOL, MP_PREF_NONE, MP_PREF_NONE, MP_PREF_NONE }, 100, 0, 0, 0, 100, 0 },    /* 6 Kilo: whatever is nearest, wanders */
-        { 70, 45, 110,  40,  80,  1, MP_STICK_NONE,   0, { WPN_ROCKET, WPN_SNIPER, MP_PREF_NONE, MP_PREF_NONE }, 100, 0, 0, 0, 100, 0 },             /* 7 Tango: splash */
+        { 70, 45, 110,  40,  80,  1, MP_STICK_NONE,   0, { WPN_ROCKET, WPN_SNIPER, MP_PREF_NONE, MP_PREF_NONE }, 100, 0, 0, 0, 100, MP_Q_ROCKETHOP },  /* 7 Tango: splash */
         /* the quirk personas (Scholar's names, docs/archive/multiplayer/MP_BOT_QUIRKS_DESIGN.md; Ranger is the one camper) */
         { 30, 60, 100,  40,  20,  0, MP_STICK_NONE,   0, { WPN_PISTOL, WPN_RIFLE, MP_PREF_NONE, MP_PREF_NONE },                 55, 0, 0, 0, 100, 0 },                /* 8 Walker: strolls the lane, calm until shot */
         { 65, 45,  95,  45,  30,  0, MP_STICK_NONE,   0, { WPN_PISTOL, WPN_PLASMA_RIFLE, MP_PREF_NONE, MP_PREF_NONE },          100, 5, 0, 0, 100, 0 },               /* 9 Teabagger: competent, taunts only when safe */
         { 60, 55, 120,  40,  30,  0, MP_STICK_NONE,   0, { WPN_SHOTGUN, WPN_PISTOL, MP_PREF_NONE, MP_PREF_NONE },               100, 0, 70, 0, 100, 0 },              /* 10 Jumper: jittery, hops, bad aim */
         { 20, 30, 100,  80,  50,  0, MP_STICK_NONE,   0, { WPN_PISTOL, WPN_NEEDLER, MP_PREF_NONE, MP_PREF_NONE },               100, 0, 0, 4, 100, 0 },               /* 11 Coward: breaks early, holds cover 2 s, back at full shield */
-        { 100, 70, 110,  0,  10,  0, MP_STICK_NONE,   0, { WPN_SHOTGUN, WPN_ROCKET, MP_PREF_NONE, MP_PREF_NONE },               100, 0, 0, 0, 100, MP_Q_CHARGE },     /* 12 Zerger: charges, never retreats */
+        { 100, 70, 110,  0,  10,  0, MP_STICK_NONE,   0, { WPN_SHOTGUN, WPN_ROCKET, MP_PREF_NONE, MP_PREF_NONE },               100, 0, 0, 0, 100, MP_Q_CHARGE | MP_Q_ROCKETHOP }, /* 12 Zerger: charges, never retreats */
         { 55, 40, 100,  35,  30,  0, MP_STICK_NONE,   0, { WPN_PISTOL, MP_PREF_NONE, MP_PREF_NONE, MP_PREF_NONE },              100, 0, 0, 0, 100, MP_Q_OBJECTIVE },  /* 13 Objective Hog: tunnel vision (phase 2: flag unread, plays a plain hunter) */
         { 25, 100, 135,  30,  40,  0, MP_STICK_NONE,   0, { MP_PREF_NONE, MP_PREF_NONE, MP_PREF_NONE, MP_PREF_NONE },            100, 5, 0, 0, 250, MP_Q_RECKLESS },   /* 14 Clown: oblivious and arrogant */
     };
@@ -784,6 +791,11 @@ static inline void mp_bot_teabag(mp_bot_t *b, const mp_bot_world_t *w, const mp_
 /* A jumper's hop: at most one roll every MP_BOT_HOP_COOL_TICKS, hop % of them ask the body for a hop (the level checks the room above and ahead). */
 static inline void mp_bot_hop_roll(mp_bot_t *b, int32_t tick, mp_bot_out_t *o) {
     const mp_bot_persona_t *p = mp_bot_persona(b);
+    if (p && (p->flags & MP_Q_ROCKETHOP) && b->gun[0] == WPN_ROCKET && tick >= b->hop_tick) {   /* #169 S5: every 0.7 .. 1.1 s */
+        b->hop_tick = tick + MP_BOT_ROCKET_HOP_MIN + (int32_t)(mp_bot_rand(b) * (float)(MP_BOT_ROCKET_HOP_MAX - MP_BOT_ROCKET_HOP_MIN));
+        o->hop = 1;
+        return;
+    }
     if (!p || !p->hop || tick < b->hop_tick) return;
     b->hop_tick = tick + MP_BOT_HOP_COOL_TICKS;
     if (mp_bot_rand(b) * 100.0f < (float)p->hop) o->hop = 1;
@@ -805,7 +817,7 @@ static inline float mp_bot_aim_fire(mp_bot_t *b, const mp_bot_world_t *w, const 
     for (int k = 0; k < 3; k++) o->aim_at[k] = b->known[k] + b->aim_err[k];
     o->aim_at[2] += MP_BOT_EYE_WU * 0.6f;   /* the chest, every skill (no head bias) */
     const int fresh = w->tick - b->eyes_tick <= MP_BOT_FIRE_FRESH_TICKS;
-    if (fresh && d <= s->range && w->tick >= b->react_tick) {
+    if (fresh && d <= s->range && w->tick >= b->react_tick && !(b->gun[0] == WPN_ROCKET && d < MP_BOT_ROCKET_MIN_WU)) {   /* #169 S5: not inside its own splash */
         const shz_vec3_t to = shz_vec3_sub(mp_bot_v(o->aim_at), mp_bot_eye(me));
         const float len = shz_vec3_magnitude(to);
         o->fire = len < 0.01f || shz_vec3_dot(to, mp_bot_v(s->facing)) >= MP_BOT_FIRE_COS * len;
@@ -873,7 +885,8 @@ static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_
     const float d = mp_bot_aim_fire(b, w, s, o);
     const int fresh = w->tick - b->eyes_tick <= MP_BOT_FIRE_FRESH_TICKS;
     mp_bot_hop_roll(b, w->tick, o);
-    if (mp_bot_q(b, MP_Q_CHARGE)) {   /* a zerger: straight at where it was sensed, to melee reach, no standoff, no back-off, no strafe */
+    if (mp_bot_q(b, MP_Q_CHARGE) && !(b->gun[0] == WPN_ROCKET && d < MP_BOT_ROCKET_MIN_WU)) {   /* a zerger: straight at where it was sensed, to melee reach, no standoff, no back-off, no strafe
+                                                                                                 * (#169 S5: inside its rocket's splash it backs off and strafes as the rest, no freeze) */
         if (d > MP_BOT_MELEE_WU && w->tick >= b->wall_until) mp_bot_go(b, w, b->known, o);
         return;
     }
@@ -896,7 +909,7 @@ static inline void mp_bot_engage(mp_bot_t *b, const mp_bot_world_t *w, const mp_
     }
     const shz_vec3_t to = shz_vec3_normalize_safe(shz_vec3_sub(mp_bot_v(b->known), mp_bot_v(me)));
     const int avoiding = w->tick < b->avoid_tick;   /* mp_bot_avoid steers this tick: its own watch */
-    if (d < MP_BOT_TOO_CLOSE_WU && w->tick >= b->side_until) {   /* back off */
+    if (d < (b->gun[0] == WPN_ROCKET ? MP_BOT_ROCKET_MIN_WU : MP_BOT_TOO_CLOSE_WU) && w->tick >= b->side_until) {   /* back off (#169 S5: out of the rocket's splash) */
         if (!avoiding && mp_bot_local_blocked(b, w, MP_LOCAL_BACK)) b->side_until = w->tick + 3 * MP_BOT_LOCAL_TICKS;   /* #40: backed into a wall: sidestep for 1 s */
         else {
             o->move = 1;

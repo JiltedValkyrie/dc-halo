@@ -571,6 +571,7 @@ class MpSeparate(MpEngineHost):
         engage = bot[bot.index("static inline void mp_bot_engage("):]
         engage = engage[:engage.index("\n}\n")]
         self.assertEqual(2, engage.count("if (d > MP_BOT_MELEE_WU && w->tick >= b->wall_until) mp_bot_go(b, w, b->known, o);"))   # the charge and the hunt
+        self.assertIn("if (mp_bot_q(b, MP_Q_CHARGE) && !(b->gun[0] == WPN_ROCKET && d < MP_BOT_ROCKET_MIN_WU)) {", engage)   # #169 S5: a charger inside its rocket's splash backs off
 
 
 class MpBody(MpEngineHost):
