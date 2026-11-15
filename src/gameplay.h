@@ -103,6 +103,8 @@ enum { GP_NEUTRAL, GP_HUMAN, GP_COVENANT, GP_FLOOD, GP_SENTINEL, GP_UNUSED6, GP_
  * monitor, which OpenCE runs with the sentinel's decision function, actor_types.c actor_type_definitions[]). */
 enum { GP_CREW, GP_MARINE, GP_GRUNT, GP_JACKAL, GP_ELITE, GP_HUNTER,
        GP_FLOODCOMBAT, GP_INFECTION, GP_CARRIER, GP_SENTINEL_K, GP_MONITOR, GP_KINDS };
+/* The kinds whose actor definition carries OpenCE's `flying` flag (the sentinel; the monitor runs as one): their path questions are 3D rays, not walks (#383, ai.c body_reach). */
+static inline int gp_kind_flies(unsigned kind) { return kind == GP_SENTINEL_K || kind == GP_MONITOR; }
 #define GP_KIND_LAST GP_MONITOR   /* the highest valid kind: src/campaign.c validates the spawn rows against it (as the literal 10) */
 enum { GP_IDLE, GP_MOVE, GP_ATTACK, GP_DEAD };
 /* gameplay_actor_t.aim_flags: biped tag unit flag bits the aim assist reads (unit_definitions.h:42,44) */

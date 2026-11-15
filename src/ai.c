@@ -522,7 +522,10 @@ void ai_set_skip_budget(int per_tick) { skip_budget_per_tick = per_tick > 0 ? pe
 uint32_t ai_skip_deferred(void) { return skip_deferred_count; }
 int ai_probe_caller;   /* AI_PROBE_*: which steering question the body probe answers (the HITCHM row) */
 static float body_reach(const ai_world_t *w, const gameplay_actor_t *a, const float from[3], const float to[3]) {   /* 0..1: how far the body gets */
-    float f[3] = { from[0], from[1], a->pos[2] + AI_PATH_LIFT }, t[3] = { to[0], to[1], a->pos[2] + AI_PATH_LIFT };
+    /* #383: a flyer's question is OpenCE's 3D one (actor_firing_position.c:597-621 post_evaluator_global -> ai/path.c:695 path_3d_available, actor_moving.c:1960-1970 the path):
+     * from its body (its pos is the body centre) to the point itself, z kept; level.c answers it with one BSP ray, never the walk */
+    const int fly = gp_kind_flies(a->kind);
+    float f[3] = { from[0], from[1], fly ? from[2] : a->pos[2] + AI_PATH_LIFT }, t[3] = { to[0], to[1], fly ? to[2] : a->pos[2] + AI_PATH_LIFT };
     PERF_ADD(trace_steer);
     if (body_trace_actor_fn) return body_trace_actor_fn(w->user, a, f, t);
     return w->body_trace(w->user, f, t);
@@ -543,7 +546,7 @@ void ai_set_body_probe_async(ai_probe_start_fn start, ai_probe_poll_fn poll, ai_
     probe_start_fn = start; probe_poll_fn = poll; probe_cancel_fn = cancel; probe_pump_fn = pump;
 }
 static int body_reach_start(const ai_world_t *w, const gameplay_actor_t *a, const float from[3], const float to[3]) {   /* a handle, -1 none (probe now), -2 busy */
-    if (!probe_start_fn || !probe_poll_fn || !body_trace_actor_fn || !w) return -1;
+    if (!probe_start_fn || !probe_poll_fn || !body_trace_actor_fn || !w || gp_kind_flies(a->kind)) return -1;   /* #383: a flyer's ray is asked now (body_reach) */
     float f[3] = { from[0], from[1], a->pos[2] + AI_PATH_LIFT }, t[3] = { to[0], to[1], a->pos[2] + AI_PATH_LIFT };
     PERF_ADD(trace_steer);
     return probe_start_fn(w->user, a, f, t, ai_probe_caller);

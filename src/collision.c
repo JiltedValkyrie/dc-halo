@@ -527,6 +527,20 @@ int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t
 
 int coll_trace_structure(const float a[3], const float b[3], float radius, coll_trace_t *t) { return trace_tree(a, b, radius, t); }
 
+/* #383: OpenCE ai/path.c:695 path_3d_available, the flying actor's path question: one collision_bsp_test_vector ray from a to b against the level BSP (no objects); the way is
+ * open when nothing is hit before b or what is left of the ray past the hit is under sqrt(0.1) wu (magnitude_squared3d(vector) * (1 - t)^2 < 0.1). 1 open, else the hit's t.
+ * Its _collision_test_front_facing_surfaces_bit (collision_bsp.c:2222-2250) is what this gives: the hull counts only a solid entered from empty space (an exit out of a
+ * solid start is no hit: all_solid), and a two-sided face is hit from both sides because the tags store every one as two surfaces of opposite designators, each
+ * referenced from its own front (all ten campaign maps, 9,409 of 9,409 faces: tests/test_flyer_ray.py), which is what the both-face sheet test answers. */
+#define PATH_3D_REST_SQR 0.1f
+float coll_path_3d(const float a[3], const float b[3]) {
+    coll_trace_t t;
+    if (!trace_tree(a, b, 0.0f, &t) || t.fraction >= 1.0f) return 1.0f;
+    const float rest = 1.0f - t.fraction;
+    const float len2 = shz_vec3_magnitude_sqr(shz_vec3_sub(shz_vec3_deref(b), shz_vec3_deref(a)));
+    return len2 * rest * rest < PATH_3D_REST_SQR ? 1.0f : t.fraction;
+}
+
 int coll_trace_vision(const float a[3], const float b[3], coll_trace_t *t) {
     t->fraction = 1.0f;
     t->normal[0] = t->normal[1] = t->normal[2] = 0;

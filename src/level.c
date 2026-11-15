@@ -36101,8 +36101,17 @@ static void probe_memo_key(const float a[3],const float b[3],int16_t k[5]) {
     k[0]=(int16_t)shz_floorf(a[0]*4.0f);k[1]=(int16_t)shz_floorf(a[1]*4.0f);k[2]=(int16_t)shz_floorf(a[2]*2.0f);k[3]=(int16_t)shz_floorf(b[0]*4.0f);k[4]=(int16_t)shz_floorf(b[1]*4.0f);
 }
 #endif
-static uint32_t probe_sync_walks,probe_sync_hits,probe_sync_us,probe_sync_worst_us,probe_async_jobs,probe_async_us;   /* this load's probe split (the PROBE row at LEVEL EXIT) */
+static uint32_t probe_sync_walks,probe_sync_hits,probe_sync_us,probe_sync_worst_us,probe_async_jobs,probe_async_us,probe_flyer_rays;   /* this load's probe split (the PROBE row at LEVEL EXIT) */
 static float ai_body_trace_for(void *user,const gameplay_actor_t *actor,const float a[3],const float b[3]) {
+    if(actor && gp_kind_flies(actor->kind)) {   /* #383: a flyer (sentinel, monitor): OpenCE ai/path.c:695 path_3d_available, one BSP ray body to point (ai.c body_reach keeps both z); it never walks */
+        uint64_t t0=timer_us_gettime64();
+        const cp_ctx_t cp_before=cp_ctx;if(actor>=gameplay.actors && actor<gameplay.actors+GP_MAX_ACTORS) CP_SET(CW_ACTOR0+actor->kind,(int)(actor-gameplay.actors));unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);PHYS_ENTER(PS_PROBE,t0);
+        const float reach=coll_path_3d(a,b);
+        uint64_t t1=timer_us_gettime64();
+        PHYS_LEAVE(t1);frame_profile_enter(&frame_profile,job,t1);cp_ctx=cp_before;
+        probe_flyer_rays++;
+        return reach;
+    }
     float pos[3]={a[0],a[1],a[2]-AI_PATH_LIFT},delta[3]={b[0]-a[0],b[1]-a[1],0.0f};
     float length=shz_vec2_magnitude(shz_vec2_init(delta[0],delta[1]));
     if(length<1.0e-4f) return 1.0f;
@@ -44522,10 +44531,10 @@ begin_map:
         status=forced_status ? forced_status : level_view(name,controls,video,1);
         printf("LEVEL EXIT: %s status %d (%s)\n",name?name:"(no load)",status,forced_status?"forced":status==2?"bsp switch":status==3?"scene":status==4?"mission won":status==5?"revert":status==6?"quit to menu":status==1?"viewer exit":status<0?"error":"other");   /* F92: why the level was left */
         if(travel_lod_skips) { printf("TRAVEL LOD: %lu mover steps skipped this load\n",(unsigned long)travel_lod_skips); travel_lod_skips=0; }   /* #373: once a load */
-        if(probe_sync_walks || probe_sync_hits || probe_async_jobs) {   /* F-PROBE-MEMO: the AI body probes of this load, once a load */
-            printf("PROBE: sync %lu walked %lu ms worst %lu us, %lu from the memo; async %lu jobs %lu ms\n",(unsigned long)probe_sync_walks,(unsigned long)(probe_sync_us/1000u),
-                   (unsigned long)probe_sync_worst_us,(unsigned long)probe_sync_hits,(unsigned long)probe_async_jobs,(unsigned long)(probe_async_us/1000u));
-            probe_sync_walks=probe_sync_hits=probe_sync_us=probe_sync_worst_us=probe_async_jobs=probe_async_us=0;
+        if(probe_sync_walks || probe_sync_hits || probe_async_jobs || probe_flyer_rays) {   /* F-PROBE-MEMO: the AI body probes of this load, once a load */
+            printf("PROBE: sync %lu walked %lu ms worst %lu us, %lu from the memo; async %lu jobs %lu ms; flyer rays %lu\n",(unsigned long)probe_sync_walks,(unsigned long)(probe_sync_us/1000u),
+                   (unsigned long)probe_sync_worst_us,(unsigned long)probe_sync_hits,(unsigned long)probe_async_jobs,(unsigned long)(probe_async_us/1000u),(unsigned long)probe_flyer_rays);
+            probe_sync_walks=probe_sync_hits=probe_sync_us=probe_sync_worst_us=probe_async_jobs=probe_async_us=probe_flyer_rays=0;
         }
         if(swarm_steps || swarm_fallbacks) { printf("SWARM: %lu ray steps, %lu through the mover this load\n",(unsigned long)swarm_steps,(unsigned long)swarm_fallbacks); swarm_steps=swarm_fallbacks=0; }   /* once a load */
 #if SERIAL_VERBOSE

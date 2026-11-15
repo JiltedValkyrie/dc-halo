@@ -28,7 +28,7 @@ class ProbeMemoTests(unittest.TestCase):
         self.assertLess(look, walk)
         self.assertLess(walk, store)
         self.assertIn("e->id==who.id && (uint16_t)((uint16_t)gameplay.tick-e->tick)<PROBE_MEMO_TICKS && !memcmp(e->k,mk,sizeof mk)", steer)   # same actor, same walk, young enough
-        self.assertLess(steer.index("{ probe_sync_hits++; return e->reach; }"), steer.index("uint64_t t0=timer_us_gettime64();"))   # a hit costs no mover call and no PS_PROBE time
+        self.assertLess(steer.index("{ probe_sync_hits++; return e->reach; }"), steer.index("uint64_t t0=timer_us_gettime64();", look))   # a hit costs no mover call and no PS_PROBE time
         self.assertEqual(steer.count("#if !DCE_MULTIPLAYER"), 2)
 
     def test_key_grid(self):
@@ -43,10 +43,10 @@ class ProbeMemoTests(unittest.TestCase):
         self.assertIn("probe_memo[s][w].reach=-1.0f;", LEVEL)
 
     def test_probe_row_once_a_load(self):
-        self.assertIn('printf("PROBE: sync %lu walked %lu ms worst %lu us, %lu from the memo; async %lu jobs %lu ms\\n"', LEVEL)
+        self.assertIn('printf("PROBE: sync %lu walked %lu ms worst %lu us, %lu from the memo; async %lu jobs %lu ms; flyer rays %lu\\n"', LEVEL)
         row = LEVEL.index('printf("PROBE: sync')
         self.assertLess(LEVEL.index('printf("LEVEL EXIT: %s status %d'), row)   # next to TRAVEL LOD / SWARM, after the LEVEL EXIT row
-        self.assertIn("probe_sync_walks=probe_sync_hits=probe_sync_us=probe_sync_worst_us=probe_async_jobs=probe_async_us=0;", LEVEL)
+        self.assertIn("probe_sync_walks=probe_sync_hits=probe_sync_us=probe_sync_worst_us=probe_async_jobs=probe_async_us=probe_flyer_rays=0;", LEVEL)
         self.assertIn("probe_async_us+=(uint32_t)(t1-t0);probe_async_jobs+=(uint32_t)finished;", body("static void aiq_pump(void *user,int calls) {", "static float ai_body_trace_actor(void *user,const gameplay_actor_t *actor,const float a[3],const float b[3]) { return"))
 
 
