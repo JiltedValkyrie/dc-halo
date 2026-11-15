@@ -11,6 +11,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 D40F = ROOT / "assets_build/d40/bsp/d40f.dcc"
+D40H = ROOT / "assets_build/d40/bsp/d40h.dcc"   # #395: the trench ramp
 D40V = ROOT / "assets_build/d40/vehicles.bin"
 
 
@@ -31,7 +32,7 @@ class CollisionSliverTests(unittest.TestCase):
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Dmemalign(a,n)=malloc(n)", "-I" + str(ROOT / "src"),
                             "-I" + str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/collision_sliver_375_test.c"),
                             str(ROOT / "src/vehicle.c"), "-lm", "-o", str(exe)], check=True)
-            args = [str(exe)] + ([str(D40F), str(D40V)] if D40F.exists() and D40V.exists() else [])
+            args = [str(exe)] + ([str(D40F), str(D40V), str(D40H) if D40H.exists() else ""] if D40F.exists() and D40V.exists() else [])
             run = subprocess.run(args, capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertIn("0 fails", run.stdout)
