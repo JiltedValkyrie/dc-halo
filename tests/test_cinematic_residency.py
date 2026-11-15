@@ -57,6 +57,7 @@ static void att_effect_prefetch(uint32_t tag) { (void)tag; }   /* level.c: sprit
 static int cine_held_card_test(uint32_t child, uint32_t parent) { (void)child; (void)parent; return 0; }   /* level.c: a weapon in a non-hero's hand is a card, no weapon here */
 static inline int env_texture(const void *ev, unsigned level) { (void)ev; (void)level; return -1; }   /* level.c env_texture / env_resident_level (src/env_levels.h): no model here has a reflection */
 static unsigned env_resident_level(void) { return 3; }
+static int chief_mask_entry(const model_t *m, unsigned shader) { (void)m; (void)shader; return -1; }   /* level.c #372: the Chief's armour mask entry (the fourth preload slot kind); no Chief here */
 typedef struct { uint16_t model; uint8_t representation, hidden, card_far; } placement_t;
 typedef struct { uint32_t tag; } pak_texture;
 typedef struct { void *mem; int tried; unsigned char shrink_ok, shrink_last; } gpu_texture;
@@ -257,6 +258,7 @@ static void texhdr_reset(void) {}
 typedef struct { unsigned shaders; int *tex; uint8_t *num_limit; uint32_t *num_base; struct { int tex; } *detail; struct { int tex; unsigned char min_level; } *env; } model_t;
 static inline int env_texture(const void *ev, unsigned level) { (void)ev; (void)level; return -1; }   /* level.c env_texture / env_resident_level (src/env_levels.h): no reflection here */
 static unsigned env_resident_level(void) { return 3; }
+static int chief_mask_entry(const model_t *m, unsigned shader) { (void)m; (void)shader; return -1; }   /* level.c #372: the Chief's armour mask entry (the fourth preload slot kind); no Chief here */
 #define MAP_A10 0
 static unsigned map_current(void) { return MAP_A10; }   /* map.h: the a10 space backdrop textures are kept */
 static unsigned sun_flare_tag(unsigned map) { (void)map; return 0; }   /* sun_glow.h: no flare bitmap in these paks */
