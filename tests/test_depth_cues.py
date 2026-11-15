@@ -180,7 +180,7 @@ class ReflectionWiringTests(unittest.TestCase):
         self.assertIn("&env_shade, pad_red(vb[15]))", verts)   # the per vertex multipurpose mask (RED; the high nibble of a PART_PAD_PACKED part)
         self.assertIn("ENV_Z_BIAS", verts)
         models = function("draw_models")
-        self.assertIn("draw_matcap = (m->has_sheen && armour_refl >= VIDEO_REFL_MEDIUM && (!translucent || mc_mark)) || draw_veh_matcap;", models)
+        self.assertIn("draw_matcap = (m->has_sheen && armour_refl >= VIDEO_REFL_MEDIUM && (translucent ? mc_mark : placement_matcap && placement_matcap[placement_order[k].i])) || draw_veh_matcap;", models)   # settings diet: only a marked enemy (the nearest MATCAP_SHEEN_NEAREST)
         self.assertIn("vehicle_refl == VIDEO_REFL_BASIC && (int)pl->vehicle - 1 == player_vehicle", models)
         self.assertIn("? !draw_veh_matcap && (", models)   # BASIC vehicle: the matcap, not the real pass
         self.assertIn("(placement_matcap && placement_matcap[k])", models)   # the translucent pass admits the enemy

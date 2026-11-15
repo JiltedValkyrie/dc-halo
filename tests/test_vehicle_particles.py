@@ -40,11 +40,11 @@ class Wiring(unittest.TestCase):
     def test_the_table_is_hers(self):
         self.assertIn("const uint8_t video_vehicle_particle_pct[VIDEO_VEHICLE_PARTICLE_COUNT] = { 25, 40, 50, 60, 70, 80, 90, 100 };", self.menu_c)
         pct = [25, 40, 50, 60, 70, 80, 90, 100]
-        for name, want in (("VIDEO_VEH_PERFORMANCE", 50), ("VIDEO_VEH_DEFAULT", 70), ("VIDEO_VEH_FIDELITY", 80), ("VIDEO_VEH_XTREME", 100)):
+        for name, want in (("VIDEO_VEH_PERFORMANCE", 50), ("VIDEO_VEH_BALANCED", 50), ("VIDEO_VEH_DEFAULT", 70), ("VIDEO_VEH_FIDELITY", 80), ("VIDEO_VEH_XTREME", 100)):
             index = int(re.search(r"#define %s (\d)" % name, self.menu_h).group(1))
             self.assertEqual(pct[index], want, name)
-        rows = re.findall(r"VIDEO_VEH_(PERFORMANCE|DEFAULT|FIDELITY|XTREME)(?=,)", self.menu_c)
-        self.assertEqual(rows, ["PERFORMANCE", "DEFAULT", "FIDELITY", "XTREME"] * 2)   # one per preset, in the presets' order; #333: then the rows before her b6 orders (video_presets_v43)
+        rows = re.findall(r"VIDEO_VEH_(PERFORMANCE|BALANCED|DEFAULT|FIDELITY|XTREME)(?=,)", self.menu_c)
+        self.assertEqual(rows, ["PERFORMANCE", "BALANCED", "FIDELITY", "XTREME", "PERFORMANCE", "DEFAULT", "FIDELITY", "XTREME"])   # one per preset, in the presets' order (the settings diet: Balanced 50 %); #333: then the rows before her b6 orders (video_presets_v43, Balanced 70 %)
 
     def test_every_emitter_reads_the_one_function(self):
         self.assertIn("vehicle_fx_set_percent(video && video->vehicle_particles >= 0 && video->vehicle_particles < VIDEO_VEHICLE_PARTICLE_COUNT ? video_vehicle_particle_pct[video->vehicle_particles] : 100);", self.level)
@@ -71,10 +71,10 @@ class Wiring(unittest.TestCase):
 
     def test_readme_and_controls_say_the_same_table(self):
         readme, controls = source("docs/GAME_GUIDE.md"), source("docs/CONTROLS.md")
-        self.assertIn("| Vehicle particles (the vehicles' own dust, spray, smoke, fire and exhaust, as a share of Halo's count) | 50% | 70% |", readme)
+        self.assertIn("| Vehicle particles (the vehicles' own dust, spray, smoke, fire and exhaust, as a share of Halo's count) | 50% | 50% |", readme)
         self.assertIn("| EFFECTS | Particles, Vehicle particles, Water ripples, Weapon shake, Bloom (On / Off, off by default), Godrays (On / Off, off by default), Filter (test images also: Grass, Snow) |", readme)   # #333
         self.assertIn("| Vehicle particles | 25, 40, 50, 60, 70, 80, 90, 100 % |", readme)
-        self.assertIn("  | Vehicle particles | 50% | 70% |", controls)
+        self.assertIn("  | Vehicle particles | 50% | 50% |", controls)
         self.assertIn("| EFFECTS | Particles, Vehicle particles, Water ripples (OFF, 25 / 50 / 75 / 100 %", controls)
         self.assertIn("**Vehicle particles** (Halo: DCE DEPARTURE", controls)
         # the in-game hint says what the row does, in the HUD's capitals

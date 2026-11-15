@@ -978,7 +978,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_PARTICLES:
             *label = "PARTICLES";
             *note = v->particles == VIDEO_PARTICLE_XTREME ? "Sparks, smoke and marks at once. Rocket trail 2.4 s."
-                  : v->particles == 2 ? "Sparks, smoke and marks at once. Rocket trail 2 s."
+                  : v->particles == 2 ? "Sparks, smoke and marks at once, with shorter rocket trails."
                   : v->particles == 1 ? "Sparks, smoke and marks at once. Rocket trail 1 s."
                   : "Sparks, smoke and marks at once. Rocket trail 0.5 s.";
             if (v->particles == VIDEO_PARTICLE_XTREME) lang_snprintf(value, cap, "< 256, ALL EMITTERS >");
@@ -3975,7 +3975,7 @@ static void chips_distance(chips_t *c, const float *values, int count, int curre
 static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int quality) {
     static const char *const off_on[2] = { "OFF", "ON" };
     static const char *const sizes[VIDEO_RES_COUNT] = { "320x240", "640x480", "768x480 EXP" };
-    static const char *const particles[VIDEO_PARTICLE_COUNT] = { "32", "64", "128", "256" };
+    static const char *const particles[VIDEO_PARTICLE_COUNT] = { "32", "64", "96", "256" };
     static const char *const aa[2] = { "OFF", "2X" };
     const char *wall[VIDEO_WALL_COUNT];
     c->count = 0; c->current = -1;

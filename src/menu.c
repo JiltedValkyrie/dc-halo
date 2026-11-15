@@ -184,7 +184,7 @@ int menu_dyndist_live_pct;
 int video_draw_percent(int index) { return index >= 0 && index < VIDEO_DRAW_COUNT ? (int)(video_draw_scale[index] * 100.0f + 0.5f) : 90; }
 const float video_draw_scale[VIDEO_DRAW_COUNT] = { 0.3f, 0.35f, 0.4f, 0.45f, 0.5f, 0.55f, 0.6f, 0.65f, 0.7f, 0.75f, 0.8f, 0.85f, 0.9f, 0.95f, 1.0f };
 const uint8_t video_vehicle_particle_pct[VIDEO_VEHICLE_PARTICLE_COUNT] = { 25, 40, 50, 60, 70, 80, 90, 100 };   /* VEHICLE PARTICLES (src/vehicle_fx_density.h); the presets pick 50 / 70 / 80 / 100 */
-const int video_particle_cap[VIDEO_PARTICLE_COUNT] = { 32, 64, 128, 256 };   /* index 3 XTREME: the whole pool (fx.h FX_MAX) */
+const int video_particle_cap[VIDEO_PARTICLE_COUNT] = { 32, 64, 96, 256 };   /* index 3 XTREME: the whole pool (fx.h FX_MAX); index 2 Balanced 96 (128 before the settings diet, her order 2026-11-15) */
 const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
 const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16, 32, 8, 16, 16, 16, 32, 32, 16, 16, 16, 16, 32 };   /* FAIRY and both FOGGY HILL: every visible character up to 32 (user 2026-10-24) */
 const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
@@ -368,7 +368,7 @@ int video_lighting_pos(const video_t *v) {
 }
 const int video_object_order[VIDEO_OBJECT_DETAIL_LEVELS] = { VIDEO_OBJECT_DYNAMIC, VIDEO_OBJECT_DYNAMIC_STRONG, VIDEO_OBJECT_PERFORMANCE, VIDEO_OBJECT_BALANCED, VIDEO_OBJECT_FIDELITY, VIDEO_OBJECT_XTREME };
 const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
-const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 9.0f, 12.0f, 16.0f, 24.0f, 32.0f };
+const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 7.2f, 12.0f, 16.0f, 24.0f, 32.0f };   /* settings diet (2026-11-15): Balanced's 9 wu (27 m) -> 7.2 wu (22 m) */
 
 /* Performance: 640x480 and the cheapest scene settings (24 scorches, fixed sun, 16 + SOFT LIMBS shadows (CPU only), no anti-aliasing). No wall or vehicle reflections (glass keeps its chrome, level.c draw_glass_chunk); the
  * Chief's base visor only. Balanced and up: 2X anti-aliasing (the PVR's horizontal supersample; the game is CPU bound, the PVR measured 6-14% busy).
@@ -391,12 +391,16 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * 2026-11-02, release 0.5.5).
  * #333 (her b6 orders 2026-11-13): Performance DRAW DISTANCE and OBJECT DETAIL DYNAMIC (STRONG), DETAIL DISTANCE 27 m (9 wu); Balanced BLOOM and GODRAYS OFF. VIGNETTE ON
  * by default (video_defaults, video_restore; Performance still holds it OFF, #311). Fidelity / Xtreme rows unchanged (old saves only). A save keeps its stored values (one with the
- * old Performance or Balanced values now reads CUSTOM). */
+ * old Performance or Balanced values now reads CUSTOM).
+ * SETTINGS DIET (her order 2026-11-15 via Lead, Parity's audit): Balanced PARTICLES 96 (the index 2 step, 128 before) with its steam / fire / smoke emitters the 6 nearest
+ * within 60 m (level.c att_cap_by_tier / att_reach_by_tier), REFLECTION DISTANCE 22 m (the index 1 step, 27 m before), VEHICLE PARTICLES 50 % (70 % before), the enemy
+ * sheen on the nearest 8 enemies (level.c MATCAP_SHEEN_NEAREST) and the cutscene 512 px maps for the main characters only (hero512.h). DETAIL DISTANCE stays 49 m and
+ * ANTI-ALIASING stays 2X (her word: she is CPU bound). Performance unchanged. A save of the old Balanced takes the new one (settings.c settings_unpack). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DYNAMIC_STRONG, VIDEO_OBJECT_DYNAMIC_STRONG, 0, 1, VIDEO_DETAIL_DISTANCE_PERFORMANCE, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_LIGHTMAP, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 0, 1, 0 PVR_FX_PRESET(0) },   /* OBJECT DISTANCE 16 wu (her decision 2026-10-27; 24 wu before): enemies past it hide (level.c ENEMY HIDE) */
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_OBJECT_DETAIL_DEFAULT, VIDEO_PARTICLE_BALANCED, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
       VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_BALANCED, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_BALANCED, VIDEO_AA_2X,
-      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT, 1, VIDEO_WATER_BALANCED, 1, 1 PVR_FX_PRESET_QUIET },   /* #333: BLOOM / GODRAYS OFF (her b6) */
+      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_BALANCED, VIDEO_CUT_DEFAULT, 1, VIDEO_WATER_BALANCED, 1, 1 PVR_FX_PRESET_QUIET },   /* #333: BLOOM / GODRAYS OFF (her b6); settings diet: VEHICLE PARTICLES 50 % */
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_BALANCED, 2, 1, 6, 3, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, VIDEO_WATER_RIPPLE_STEPS, 1, 1 PVR_FX_PRESET(1) },
     { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, VIDEO_WATER_RIPPLE_STEPS, 1, 1 PVR_FX_PRESET(1) },   /* FAR PROPS: ON in every preset (user 2026-10-29, approved ON everywhere) */
 };

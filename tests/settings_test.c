@@ -707,7 +707,7 @@ int main(void) {
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
     assert(a.video.draw_distance == VIDEO_DRAW_DYNAMIC && video_detail_distance[a.video.detail_distance] == 16.0f &&
            video_object_distance[a.video.object_distance] == 16.0f &&
-           a.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_reflection_distance[a.video.reflection_distance] == 9.0f &&   /* her values 2026-11-10: 27 m, ROOM + LAMPS (FULL since #282), 128 */
+           a.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_reflection_distance[a.video.reflection_distance] == 7.2f &&   /* her values 2026-11-10: 27 m, ROOM + LAMPS (FULL since #282), 128 */
            a.video.reflection_armour == VIDEO_SHINE_LOCK_ARMOUR && a.video.reflection_vehicles == VIDEO_REFL_BASIC &&
            a.video.reflection_environment == VIDEO_WALL_GLASS && a.video.object_lighting == VIDEO_LIGHTING_BALANCED && a.video.object_detail == VIDEO_OBJECT_DYNAMIC &&
            a.video.particles == VIDEO_PARTICLE_BALANCED && a.video.shader_water == VIDEO_WATER_BALANCED && a.video.flash_objects && a.video.anti_aliasing == VIDEO_AA_2X && a.video.armour_detail);
@@ -982,7 +982,7 @@ int main(void) {
     {
         const video_preset_t *nb = &video_preset_rows[VIDEO_PRESET_DEFAULT];
         assert(nb->object_distance == 1 && video_object_distance[1] == 16.0f && nb->object_shadows == VIDEO_SHADOW_FOGGY_HILL &&
-               nb->reflection_distance == 1 && video_reflection_distance[1] == 9.0f);
+               nb->reflection_distance == 1 && video_reflection_distance[1] == 7.2f);   /* 9 wu before the settings diet */
         assert(nb->draw_distance == VIDEO_DRAW_DYNAMIC && nb->detail_distance == 5 && nb->bump_distance == 1 && nb->particles == VIDEO_PARTICLE_BALANCED && nb->object_lighting == VIDEO_LIGHTING_BALANCED &&
                nb->reflection_environment == VIDEO_WALL_GLASS && nb->reflection_vehicles == VIDEO_REFL_BASIC && nb->reflection_armour == VIDEO_SHINE_LOCK_ARMOUR &&
                nb->anti_aliasing == VIDEO_AA_2X && nb->armour_detail == 1 && nb->object_detail == VIDEO_OBJECT_DYNAMIC && nb->flash_objects == 1);   /* every other knob as in v36 (OBJECT DETAIL MEDIUM until v39's DYNAMIC) */
@@ -1578,6 +1578,26 @@ int main(void) {
 #if PVR_FX_SUBSET
         assert(b.video.fx_bloom_on == 1 && b.video.fx_rays_on == 1 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
 #endif
+    }
+    {   /* SETTINGS DIET (her order 2026-11-15): Balanced PARTICLES 96, REFLECTION DISTANCE 22 m (7.2 wu), VEHICLE PARTICLES 50 %; a save of the Balanced before it (70 %) reads
+         * Balanced (50 %), a 70 % mix keeps 70 %; Performance unchanged */
+        video_presets_active = VIDEO_PRESETS_ACTIVE;
+        video_presets_saved(0);
+        menu_t a, b; uint8_t blob[SETTINGS_SIZE];
+        menu_init(&a);
+        assert(a.video.vehicle_particles == VIDEO_VEH_BALANCED && video_vehicle_particle_pct[VIDEO_VEH_BALANCED] == 50 && a.video.particles == VIDEO_PARTICLE_BALANCED &&
+               video_particle_cap[VIDEO_PARTICLE_BALANCED] == 96 && a.video.reflection_distance == VIDEO_REFLECTION_BALANCED && video_reflection_distance[VIDEO_REFLECTION_BALANCED] == 7.2f);
+        a.video.vehicle_particles = VIDEO_VEH_DEFAULT;
+        assert(video_preset_of(&a.video) == VIDEO_PRESET_CUSTOM && video_vehicle_particle_pct[VIDEO_VEH_DEFAULT] == 70);
+        settings_pack(&a, blob); menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.vehicle_particles == VIDEO_VEH_BALANCED && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT);
+        a.video.particles = 1;   /* a mix: 64 particles and 70 % */
+        settings_pack(&a, blob); menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.vehicle_particles == VIDEO_VEH_DEFAULT && b.video.particles == 1 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+        video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE);
+        assert(a.video.vehicle_particles == VIDEO_VEH_PERFORMANCE && a.video.particles == 0 && video_particle_cap[0] == 32 && a.video.reflection_distance == 0 && video_reflection_distance[0] == 6.0f);
+        video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
+        assert(video_detail_distance[a.video.detail_distance] == 16.0f && a.video.anti_aliasing == VIDEO_AA_2X);   /* DETAIL DISTANCE 49 m and 2X stay (her word) */
     }
     {   /* her spec 2026-11-12 (#307): two QUALITY presets, the SHINE rows locked, FLASHLIGHT ON OBJECTS always on, the SH4DER subset's On / Off byte */
         video_presets_active = VIDEO_PRESETS_ACTIVE;

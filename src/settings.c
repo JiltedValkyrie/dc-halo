@@ -770,6 +770,12 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         const int legacy = video_preset_legacy(&m->video);
         if (legacy >= video_presets_active && legacy < VIDEO_PRESETS) video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
     }
+    if (m->video.vehicle_particles == VIDEO_VEH_DEFAULT) {   /* SETTINGS DIET (her order 2026-11-15): a save that is the old Balanced (VEHICLE PARTICLES 70 %, the rest
+                                                              * as Balanced; PARTICLES and REFLECTION DISTANCE keep their index, the step's value moved) takes 50 %; any mix keeps 70 % */
+        video_t w = m->video;
+        w.vehicle_particles = VIDEO_VEH_BALANCED;
+        if (video_preset_of(&w) == VIDEO_PRESET_DEFAULT) m->video.vehicle_particles = VIDEO_VEH_BALANCED;
+    }
     return 0;
 }
 

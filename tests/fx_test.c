@@ -332,9 +332,9 @@ static void emitter_cases(int argc, char **argv) {
 
 /* ---- rocket / mortar exhaust puffs (fx_trail.h, DEPARTURE: pool-limit life per PARTICLES tier) ---- */
 static void trail_cases(void) {
-    static const unsigned tiers[4] = { 32, 64, 128, 256 };   /* the four PARTICLES pool sizes (menu.c video_particle_cap) */
-    static const float want_life[4] = { 0.5f, 1.0f, 2.0f, 2.4f };
-    for (unsigned i = 0; i < 4; i++) {
+    static const unsigned tiers[5] = { 32, 64, 96, 128, 256 };   /* the four PARTICLES pool sizes (menu.c video_particle_cap: 96 since the settings diet) and the old 128 */
+    static const float want_life[5] = { 0.5f, 1.0f, 1.5f, 2.0f, 2.4f };
+    for (unsigned i = 0; i < 5; i++) {
         const float life = fx_trail_life(tiers[i]), alpha = fx_trail_alpha(life);
         CHECK(fabsf(life - want_life[i]) < 1e-5f, "trail life %.2f at %u slots", (double)life, tiers[i]);
         CHECK(FX_TRAIL_PUFFS_PER_SECOND * life <= 0.25f * (float)tiers[i] + 1e-4f, "one rocket within a quarter of %u slots", tiers[i]);
