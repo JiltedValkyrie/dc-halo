@@ -543,7 +543,7 @@ int main(void) {
     /* ---- personas (Scholar's table, MP_BOT_PERSONALITIES.md; Senior 2026-11-03) ---- */
     CHECK(mp_bot_persona_row(0) && mp_bot_persona_row(13) && !mp_bot_persona_row(14) && !mp_bot_persona_row(MP_PERSONA_NONE), "fourteen rows (seven plus the quirk personas), NONE has none");
     CHECK(sizeof(mp_bot_persona_t) == 18, "a row is 18 B");
-    for (unsigned q = 0; q < 7; q++) { const mp_bot_persona_t *r = mp_bot_persona_row(q); CHECK(r->walk_pct == 100 && !r->teabag && !r->hop && !r->hold && r->notice_pct == 100 && !r->flags, "the first seven rows have neutral quirks"); }
+    for (unsigned q = 0; q < 7; q++) { const mp_bot_persona_t *r = mp_bot_persona_row(q); CHECK(r->walk_pct == 100 && !r->teabag && !r->hop && !r->hold && r->notice_pct == 100 && !(r->flags & ~MP_Q_ROCKETHOP), "the first seven rows have neutral quirks (#169 S5: the rocket hop aside)"); }
     mp_bot_init(&b, 0, MP_SKILL_NORMAL, 1);
     CHECK(b.persona == MP_PERSONA_NONE && b.follow == MP_NONE && b.anchor == MP_NAV_NONE && mp_bot_memory(&b) == MP_BOT_MEMORY_TICKS, "init: no persona, the skill alone");
     b.persona = 0;   /* Zealot, aggression 90 */
@@ -1257,6 +1257,58 @@ int main(void) {
         CHECK(!moved && b.stuck_why == MP_STUCK_NONE, "held: no move, no BLOCKED");
         self.hold = 0; think(&b, 8, &o);
         CHECK(o.move, "the mate is in: it drives");
+    }
+
+    {   /* #169 S5: no rocket shot inside its own splash (it backs off); the pistol fires at the same range; the rocket fires at 10 wu */
+        const struct { uint8_t gun; float x; int fire; const char *what; } cases[] = {
+            { WPN_ROCKET, 3.0f, 0, "#169 S5: the rocket at 3 wu: no shot" },
+            { WPN_PISTOL, 3.0f, 1, "#169 S5: the pistol at 3 wu: fires" },
+            { WPN_ROCKET, 10.0f, 1, "#169 S5: the rocket at 10 wu: fires" },
+        };
+        for (int k = 0; k < 3; k++) {
+            reset(2);
+            body[1].pos[0] = cases[k].x;
+            self.gun[0] = cases[k].gun;
+            mp_bot_init(&b, 0, MP_SKILL_LEGENDARY, 1);
+            int fired = 0, back = 0;
+            for (world.tick = 10; world.tick < 60; world.tick++) { think(&b, 8, &o); fired |= o.fire; back |= o.move && o.move_to[0] < body[0].pos[0]; turn(&o); }
+            CHECK(fired == cases[k].fire, cases[k].what);
+            if (k == 0) CHECK(back, "#169 S5: the rocket at 3 wu: backs off");
+        }
+        self.gun[0] = MP_PREF_NONE;
+    }
+
+    {   /* #169 S5: a rocket hopper (Zealot) with the rocket in a fight hops 21 .. 33 ticks apart; with the pistol it does not (its hop % is 0) */
+        for (int k = 0; k < 2; k++) {
+            reset(2);
+            body[1].pos[0] = 12.0f;
+            self.gun[0] = k ? WPN_PISTOL : WPN_ROCKET;
+            mp_bot_init(&b, 0, MP_SKILL_LEGENDARY, 1); b.persona = 0;
+            int hops = 0, last = -1, gap_ok = 1;
+            for (world.tick = 10; world.tick < 310; world.tick++) {
+                think(&b, 8, &o); turn(&o);
+                if (!o.hop) continue;
+                if (last >= 0 && (world.tick - last < MP_BOT_ROCKET_HOP_MIN || world.tick - last > MP_BOT_ROCKET_HOP_MAX)) gap_ok = 0;
+                last = world.tick; hops++;
+            }
+            if (!k) CHECK(hops >= 8 && gap_ok, "#169 S5: the rocket: a hop every 0.7 .. 1.1 s");
+            else CHECK(hops == 0, "#169 S5: the pistol: no rocket hop");
+        }
+        reset(2);   /* a Zerger (CHARGE) with the rocket at 3 wu: no shot, backs off (no freeze); with the shotgun it charges in */
+        body[1].pos[0] = 3.0f;
+        self.gun[0] = WPN_ROCKET;
+        mp_bot_init(&b, 0, MP_SKILL_LEGENDARY, 1); b.persona = 11;
+        { int fired = 0, back = 0; for (world.tick = 10; world.tick < 60; world.tick++) { think(&b, 8, &o); fired |= o.fire; back |= o.move && o.move_to[0] < body[0].pos[0]; turn(&o); }
+          CHECK(!fired && back, "#169 S5: a Zerger with the rocket at 3 wu: no shot, backs off"); }
+        reset(2);
+        body[1].pos[0] = 3.0f;
+        self.gun[0] = WPN_SHOTGUN;
+        mp_bot_init(&b, 0, MP_SKILL_LEGENDARY, 1); b.persona = 11;
+        { int in = 0; for (world.tick = 10; world.tick < 60; world.tick++) { think(&b, 8, &o); in |= o.move && o.move_to[0] > body[0].pos[0]; turn(&o); }
+          CHECK(in, "#169 S5: a Zerger with the shotgun at 3 wu: charges in"); }
+        CHECK(mp_bot_persona_row(6)->flags & MP_Q_ROCKETHOP && mp_bot_persona_row(11)->flags & MP_Q_ROCKETHOP && mp_bot_persona_row(11)->flags & MP_Q_CHARGE &&
+              !(mp_bot_persona_row(1)->flags & MP_Q_ROCKETHOP), "#169 S5: Tango and Zerger hop with rockets, Ultra does not");
+        self.gun[0] = MP_PREF_NONE;
     }
 
     {   /* #209: in a gun or passenger seat the bot aims and fires, never moves or throws; on foot the same bot goes for the target */
