@@ -92,6 +92,8 @@ STAGING_NOTES = {
 }
 CONV_LINE_TEMP = 112   # F103b: four scratch globals, the ai_conversation_line of a conversation another statement polls (its lines run in their own dormant track)
 SHAKE_TEMP = 116   # six scratch globals: max translation (3) then max rotation (3) of a player effect
+SFX_LOOP_TEMP = 111   # #363: one scratch global, the loop snd! tag of the scripted sfx loop that plays (0 none): src/level.c script_loop_update starts it again after a revert or a load
+SFX_LOOP_START = 3   # #363: CAMP_MUSIC aux low byte: a scripted sfx loop starts (src/level.c CAMP_MUSIC_SFX_LOOP)
 TOLD_TEMP = 124   # #362: one scratch global, the told-to-advance of the conversation a script advances (ai_communication.c:2711 ai_conversation_advance, conversation_datum told_to_advance)
 CONVERSATION_LINE_TOLD = 8   # ai_communication.c:604 _ai_conversation_line_wait_after_until_told_to_advance_bit (bit 3)
 TIMER_TEMP = 122   # two scratch globals: the minutes and seconds of hud_set_timer_time / hud_set_timer_warning_time (CAMP_HUD_TIMER reads them at the event)
@@ -399,11 +401,16 @@ def damage_info(pack, tag):
 
 
 def sfx_loops(manifest):
-    """The lsnd tags of the audio manifest whose loop track plays a sound of the sfx pak (the dialogue index streams music, dialog and cutscene only)."""
+    """The lsnd tags of the audio manifest whose loop track plays a sound of the sfx pak (the dialogue index streams music, dialog and cutscene only):
+    {lsnd tag: (lower case name, first track's start snd! tag or NONE, its loop snd! tag, its gain)}."""
     pak = {}
     for entry in manifest.get("entries", []): pak[entry["tag"]] = entry["pak"]
-    return {sound["tag"] for sound in manifest.get("loops", []) if sound["tracks"] and
-            pak.get(sound["tracks"][0].get("loop")) == "sfx"}
+    rows = {}
+    for sound in manifest.get("loops", []):
+        if sound["tracks"] and pak.get(sound["tracks"][0].get("loop")) == "sfx":
+            track = sound["tracks"][0]
+            rows[sound["tag"]] = ((sound.get("name") or "").lower(), NONE if track.get("start") is None else track["start"], track["loop"], float(track.get("gain", 1.0)))
+    return rows
 
 
 def squad_location_row(squad, k):
@@ -496,6 +503,7 @@ class Compiler:
         self.inline_stack = []       # static scripts being inlined, outermost first
         self.random_sites = 0        # begin_random sites that took a mask global
         self.track_overflow = 0      # non-strict only: tracks past MAX_TRACKS (a dry run reports it, a real write refuses)
+        self.sfx_loop_rows = dict(sfx_loops) if isinstance(sfx_loops, dict) else {}   # #363: lsnd tag -> (name, start snd!, loop snd!, gain)
         self.sfx_loops = set(sfx_loops)   # lsnd tags whose sounds are sfx clips (tools/audio/convert_audio.py pak 'sfx'): no streamed track to play
         self.damage_info = damage_info or (lambda tag: None)   # jpt! tag -> damage_info() dict
         self.effect_info = effect_info or (lambda tag: (NONE, 0.0))   # effe tag -> (first snd! tag, damage cutoff radius)
@@ -1676,6 +1684,20 @@ class Compiler:
             conversation_index=self.nodes[args[0]]["data"] & 0xffff
             self.conversation_body(conversation_index, self.inv["ai conversations"][conversation_index], datum)
         elif name == "sound_impulse_start": self.event("dialogue",self.sound_tag(args[0]),1,self.scale_constant(args[2]))
+        elif name in ("sound_looping_start", "sound_looping_stop") and self.script_sfx_loop(self.sound_tag(args[0], True)) is not None:
+            # #363 (2026-11-14, the skip census): game_sound.c:758 scripted_looping_sound_start / :743 _stop of a looping sound made of sfx clips (d40 engine_critical, a10's
+            # zapper: the plasma charging loop). The map module names the ones the runtime keeps resident (SCRIPT_SFX_LOOPS: play block "scrloop", a10 the "wpncharge" loop it
+            # already holds). Scratch global SFX_LOOP_TEMP holds the playing loop's clip (revert and load bring it back); CAMP_MUSIC aux 3 plays the start clip (aux >> 8) and the loop.
+            _, start_clip, loop_clip, gain = self.script_sfx_loop(self.sound_tag(args[0], True))
+            if self.global_count > SFX_LOOP_TEMP: raise ValueError(f"{self.owner}: {name} needs the loop scratch global {SFX_LOOP_TEMP}, which {self.global_count} scenario globals overlap")
+            if name == "sound_looping_start":
+                self.set_constant(SFX_LOOP_TEMP, float(loop_clip))
+                self.event("music", loop_clip, SFX_LOOP_START | (start_clip & 0xffff) << 8, self.constant(args[2]) * gain)
+            else:   # the stop ends this loop only (the port keeps one scripted sfx loop)
+                start=len(self.pred);self.token("global",SFX_LOOP_TEMP);self.token("const",value=float(loop_clip));self.token("=")
+                playing=self.emit("branch",start,3)
+                self.set_constant(SFX_LOOP_TEMP, 0.0)
+                self.code[playing][3]=len(self.code)
         elif name in ("sound_looping_start", "sound_looping_stop") and self.sound_tag(args[0], True) in self.sfx_loops:
             # an sfx looping sound (the shield charger's plasma charging hum): the console's looping voices belong to the ambience bank
             self.note(datum, "A looping sound made of sfx clips has no scripted loop channel; omitted")
@@ -2562,6 +2584,12 @@ class Compiler:
         if self._stoppable is None:
             self._stoppable = {self.nodes[node["next"]]["data"] & 0xffff for node in self.nodes.values() if node.get("text") == "ai_conversation_stop" and node.get("next") in self.nodes}
         return k in self._stoppable
+
+    def script_sfx_loop(self, lsnd):
+        """#363: the sfx_loops row of an lsnd the map module keeps resident for its scripts (SCRIPT_SFX_LOOPS, lower case names), else None."""
+        row = self.sfx_loop_rows.get(lsnd)
+        names = {n.lower() for n in getattr(self.map, "SCRIPT_SFX_LOOPS", ())}
+        return row if row is not None and row[0] in names else None
 
     def conv_advanced(self, k):
         """#362: whether some ai_conversation_advance names conversation k."""
@@ -3466,7 +3494,7 @@ def package(directory, profile=None, module=None, dry_run=False, report=None):
         "spawns": spawn_manifest,
         "sound_tags": sorted({i[2] for i in compiler.code if i[0]==OPS["event"] and i[1]==EVENT["dialogue"] and i[3]!=2} - compiler.silent_sounds),   # aux 2: ai_conversation_stop
         **({"silent_sound_tags": sorted(compiler.silent_sounds)} if compiler.silent_sounds else {}),   # conversation lines timed from the source duration with no clip on the console (SILENT_CONVERSATIONS): the voice is missing, the timing is not
-        "music_tags": sorted({i[2] for i in compiler.code if i[0]==OPS["event"] and i[1]==EVENT["music"]}),
+        "music_tags": sorted({i[2] for i in compiler.code if i[0]==OPS["event"] and i[1]==EVENT["music"] and (i[3] & 0xff) != SFX_LOOP_START}),   # #363: an sfx loop is no music stream
         "approximations": compiler.audit,
         "disabled_spawns": sorted(disabled),
         "swapped_spawns": {str(k): v for k, v in sorted(swapped.items())},

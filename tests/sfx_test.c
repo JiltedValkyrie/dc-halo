@@ -265,6 +265,9 @@ static void test_loops(const char *dir) {
     assert(c0 >= 50 && sfx_loop_count() == 1);
     assert(last_loopend == (int)entries[le].samples && last_freq == (int)entries[le].rate);
     assert(ev[find_ev(E_LOOPPLAY, c0)].c == 100);              /* start volume quantised to steps of 4 */
+    /* #363 (src/level.c script_loop_update): a resident loop entry is found by its clip's tag; the loop on a channel is recognised until it fades out */
+    assert(sfx_loop_entry_of(200) == le && sfx_loop_entry_of(7) == UINT32_MAX && sfx_loop_entry_of(99999) == UINT32_MAX);   /* 7: a one-shot, not in a loop block */
+    assert(sfx_loop_playing(c0, le) && !sfx_loop_playing(c0, le + 1) && !sfx_loop_playing(c0 + 99, le) && !sfx_loop_playing(-1, le));
 
     sfx_loop_set(c0, 100, 128);
     assert(sfx_loop_update() == 0);                            /* same quantised volume and pan: no packet */
@@ -297,6 +300,7 @@ static void test_loops(const char *dir) {
     nev = 0;
     sfx_loop_stop(c[0]);
     sfx_loop_set(c[0], 255, 128);                              /* a stopping loop ignores new targets */
+    assert(!sfx_loop_playing(c[0], le));                      /* #363: fading out */
     int guard = 0, last = 1000;
     while (sfx_loop_count() && guard++ < 20) {
         int before = nev;

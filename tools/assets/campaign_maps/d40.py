@@ -14,6 +14,7 @@ PARK_THREADS = True   # PARK_THREADS: (sleep -1 <script>) of another thread park
 # simulated here: their script ops are skipped and logged (as b40 / c40 / d20). Since then the Banshee and turret (2026-10-29), c_dropship and pelican_crashing (#355) are.
 VEHICLES = True
 SIMULATED_VEHICLES = ("warthog", "banshee", "c gun turret", "c_dropship", "pelican_crashing")   # 2026-10-29 (lead order: every vehicle): the trench Banshees (v_trench_banshee_1/2) and the Maw's gun turrets (enc7_7_turret_left/right, placed from the start, enc6_5_turret); #355 (2026-11-14): the c_dropship (enc6_5_dropship) and pelican_crashing (v_trench_pelican) fly their baked recordings, no hull (convert_vehicle_collision.py SOLID); banshee_cinematic stays unsimulated
+SCRIPT_SFX_LOOPS = (r"sound\sfx\ambience\d40\engine_critical",)   # #363: enc5_1_manager starts the engine alarm, section6 stops it (game_sound.c:758); baked to the resident play block "scrloop" (tools/assets/weapon_audio.py)
 SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner"), "banshee": ("B-driver",), "c gun turret": ("GT-gunner",)}   # the a30 tag's seats (tests/test_campaign_disc2.py compares them with assets_build/d40/vehicles.json)
 # 2026-10-30: the two trench Banshees fly a recording (trench_attack_banshee_1 / _2: object_teleport to a flag, recording_play, no end action, then an AI pilot takes over): the
 # recordings are baked into vehpaths.bin (recorded_paths.py D40_BANSHEE_RECORDINGS) and the plain recording_play of a ship ends in a hold at its last pose.

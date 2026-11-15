@@ -26,7 +26,7 @@
 #define SFX_PITCH_ONE_PERM 1u            /* version 4 pitch row flag: vary only while one permutation of the sound is resident (src/sfx.c entry_pitch_x1000) */
 /* flags bits 8-15: the snd! sound class (sound_classes.c index): the per-definition instance limit and preemption time of src/sfx.c class_admit (0: none) */
 
-#define SFX_MAX_LOOPS 9                  /* ambient 6, vehicles 2, held weapon charge 1 */
+#define SFX_MAX_LOOPS 10                 /* ambient 6, vehicles 2, held weapon charge 1, scripted sfx loop 1 (#363, src/level.c script_loop_update) */
 #ifndef SFX_LOOP_PACKETS_PER_TICK
 #define SFX_LOOP_PACKETS_PER_TICK 8      /* AICA update packets sfx_loop_update may send per call */
 #endif
@@ -96,6 +96,9 @@ void sfx_loop_set_pitch(int chan, int pitch256);          /* target playback rat
 void sfx_loop_stop(int chan);                              /* ramps to 0 over a few updates, then keys off and frees the channel */
 void sfx_loop_kill(int chan);                              /* immediate key off (scene change, pause teardown) */
 uint32_t sfx_loop_count(void);                             /* live loops, including ones still fading out */
+/* #363: the resident loop entry (a loop block of the play group) whose clip is snd! `tag`, UINT32_MAX none; 1 when the loop on `chan` still plays `entry` (not fading out) */
+uint32_t sfx_loop_entry_of(uint32_t tag);
+int sfx_loop_playing(int chan, uint32_t entry);
 /* One VERBOSE row (audio_diag.h): plays per second, voices at once against the channels left to KOS's round robin (a play past that cuts a sound off), loop
  * packets per second. Real hardware diagnosis. Returns the length. */
 size_t sfx_diag_line(char *out, size_t size);

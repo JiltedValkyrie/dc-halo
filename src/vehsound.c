@@ -27,7 +27,7 @@
  *  - actor types (the sentinel's biped, DCVF version 3 rows of vehicle_type VEHSND_VT_ACTOR; src/sentinel_hum.h): the same attachments_new and function chain, the incoming values from
  *    objects.c :2362 (alive), units.c :1154 (aiming change) and bipeds.c :982 (flying speed), handed over by level.c; they share the voices like the machines.
  * Departures (Dreamcast hardware, or the port having no state for it; none is a source-evidenced behaviour):
- *  - VEHSND_VOICES (2) loop voices in all: the AICA has SFX_MAX_LOOPS 9, ambient.c keeps 6 and the held weapon charge 1. The (vehicle, attachment) pairs with the highest
+ *  - VEHSND_VOICES (2) loop voices in all: the AICA has SFX_MAX_LOOPS 10, ambient.c keeps 6, the held weapon charge 1 and the scripted sfx loop 1 (#363). The (vehicle, attachment) pairs with the highest
  *    gain win; a pair that already sounds counts 30% more so two near-equal ones do not swap. OpenCE has no global cap.
  *  - one track per lsnd, one pitch range of one version per sound, mono, no start / end sound (the baker, tools/assets/vehicle_audio.py).
  *  - no cluster PAS gate, no obstruction or occlusion; the listener is the camera the level hands over.

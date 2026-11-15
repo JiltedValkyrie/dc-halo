@@ -116,6 +116,7 @@ static int vehsound_state;   /* so do the vehicle loops (src/vehsound.c), in the
 static void vehsound_set_paused(int paused) { assert(pause_active);assert(paused==!vehsound_state);vehsound_state=paused; }
 static int weapon_silences;   /* the held-weapon loops (src/weapon_audio.c) are stopped when the pause opens */
 static void weapon_audio_silence(void) { assert(pause_active);weapon_silences++; }
+static void script_loop_kill(void) { assert(pause_active); }   /* #363: the scripted sfx loop stops with the pause (its update starts it again) */
 static int aivox;   /* the enemy and ally voices (src/aivox.c) are stopped when the pause opens */
 static int aivox_silences;
 static void aivox_silence(int *a) { assert(pause_active);assert(a==&aivox);aivox_silences++; }

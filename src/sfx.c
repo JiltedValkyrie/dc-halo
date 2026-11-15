@@ -954,6 +954,21 @@ void sfx_loop_stop(int chan) {
         l->stopping = 1;
 }
 
+uint32_t sfx_loop_entry_of(uint32_t tag) {
+    if (!slots) return UINT32_MAX;
+    for (uint32_t b = 0; b < block_count; b++) {
+        if (!(blocks[b].flags & 1)) continue;
+        for (uint32_t i = blocks[b].first; i < blocks[b].first + blocks[b].count && i < entry_count; i++)
+            if (entries[i].tag == tag && (entries[i].flags & SFX_ENTRY_LOOP) && slots[i].handle) return i;
+    }
+    return UINT32_MAX;
+}
+
+int sfx_loop_playing(int chan, uint32_t entry) {
+    const loop_t *l = loop_find(chan);
+    return l && l->entry == entry && !l->stopping;
+}
+
 void sfx_loop_kill(int chan) {
     loop_t *l = loop_find(chan);
     if (l)

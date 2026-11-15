@@ -88,9 +88,9 @@ SFX_REENCODE_PASSES = 3   # F-BUILD-SFX-PASSES: the first sfx run + up to two re
 SFX_REENCODE_STEPS = ("audio", "stitch-music", "dialogue", "aivox", "footsteps", "ambient", "h2-ambience", "weapon-audio", "vehicle-audio", "outpost-voices", "sfx")     # maps that stream campaign dialogue and music (F4): all audio categories, stitched music, dialogue_index.bin, staged audio/ (src/map.c map_has_dialogue)
 
 
-# sfx/*.bin that stay on the PC (docs/plans/DISC_LOAD_PLAN.md D6): weapon_audio.py's charge loop is copied into sfx_play.bin by sfx_areas.py
+# sfx/*.bin that stay on the PC (docs/plans/DISC_LOAD_PLAN.md D6): weapon_audio.py's charge loop (and scripted loop) is copied into sfx_play.bin by sfx_areas.py
 # (play block "wpncharge"); nothing on the Dreamcast opens it.
-SFX_PC_ONLY = {"weapon_charge.bin"}
+SFX_PC_ONLY = {"weapon_charge.bin", "script_loop.bin"}   # #363: script_loop.bin, the scripted sfx loop (play block "scrloop"), the same way
 
 
 def disc_sfx_files(sfx_dir):

@@ -23192,10 +23192,15 @@ static int sv_emit_layer(float (*tris)[3][3], unsigned n, int *list_open, uint32
     return 1;
 }
 
+/* #363 offset: sv_send and ws_send each kept their own static triangle buffer (2,592 B and 28,800 B). Both fill it, send it and return; neither calls the other and
+ * nothing reads it after the return, so they share one, the size of the larger (2,592 B bss less). */
+#define SV_SCRATCH_TRIS (SM_VOL_TRIS_MAX > SV_CLIP_MAX_TRIS ? SM_VOL_TRIS_MAX : SV_CLIP_MAX_TRIS)
+static float sv_scratch_tris[SV_SCRATCH_TRIS][3][3];
+
 /* One view space volume: off-screen (every corner beyond one side plane or the far plane) is skipped; the rest is near clipped with its cover
  * (sv_clip_near), then sent (sv_emit). 1: sent. */
 static int sv_send(const sv_mesh_t *m, int *list_open, uint32_t *tris_left) {
-    static float tris[SV_CLIP_MAX_TRIS][3][3];
+    float (*tris)[3][3] = sv_scratch_tris;
     unsigned out = 63u;
     for (unsigned i = 0; i < m->nv; i++)
         out &= sv_out_bits(m->v[i][0], m->v[i][1], m->v[i][2]);
@@ -23208,7 +23213,7 @@ static int sv_send(const sv_mesh_t *m, int *list_open, uint32_t *tris_left) {
  * that close to falls back). A volume wholly off-screen is skipped. CALIBUR (flat 1): SoulCalibur's layer, one triangle per lit triangle (sm_layer, sv_emit_layer).
  * 1: at least one sent. */
 static int ws_send(const ws_hero_t *w, const float point[3], const float normal[3], int flat, int *list_open, uint32_t *tris_left) {
-    static float tris[SM_VOL_TRIS_MAX][3][3];
+    float (*tris)[3][3] = sv_scratch_tris;
     unsigned total = 0;
     for (unsigned v = 0; v < w->mesh.nvol; v++) {
         const unsigned n = flat ? sm_layer(&w->mesh, v, w->dir, point, normal, tris + total)   /* CALIBUR: flat on the floor, as SoulCalibur */
@@ -30059,7 +30064,38 @@ static void render(void) {
     set_camera();
 }
 
+/* #363: the scripted looping sound made of sfx clips (OpenCE sound/game_sound.c:758 scripted_looping_sound_start, :743 scripted_looping_sound_stop; d40 engine_critical,
+ * a10 tutorial_hud_shield's zapper hum). The compiler keeps the playing loop's clip tag in scratch global SCRIPT_LOOP_GLOBAL (0: none), so a revert or a load brings the
+ * loop back; CAMP_MUSIC aux 3 plays the track's start clip first (aux >> 8, 0xFFFF none). The clip is a resident loop block (play block "scrloop"; a10 the "wpncharge" loop).
+ * Dreamcast adaptation: one loop, mono and centred (an unattached loop in OpenCE: no source object in either script), no fade in. */
+#define SCRIPT_LOOP_GLOBAL 111u   /* tools/assets/convert_campaign.py SFX_LOOP_TEMP */
+static struct { uint32_t tag, entry; int chan, start; float start_left, gain; } script_loop = { 0u, UINT32_MAX, -1, -1, 0.0f, 1.0f };
+static int script_loop_volume(void) { return (int)shz_clampf(script_loop.gain * 255.0f, 0.0f, 255.0f); }
+static void script_loop_kill(void) {   /* pause, controller missing: the update starts the loop again (no start clip) */
+    if (script_loop.start >= 0 && script_loop.start_left > 0.0f) sfx_stop(script_loop.start);
+    if (sfx_loop_playing(script_loop.chan, script_loop.entry)) sfx_loop_kill(script_loop.chan);
+    script_loop.chan = script_loop.start = -1; script_loop.start_left = 0.0f; script_loop.tag = 0u; script_loop.entry = UINT32_MAX;
+}
+static void script_loop_begin(uint32_t start_clip, float gain) {   /* CAMP_MUSIC aux 3; the VM set the global just before */
+    script_loop_kill();   /* game_sound.c:766: a start stops the same loop first */
+    script_loop.gain = gain;
+    if (start_clip != 0xFFFFu && (script_loop.start = sfx_play(start_clip, script_loop_volume(), 128)) >= 0) script_loop.start_left = (float)sfx_duration_ms(start_clip) * 0.001f;
+}
+static void script_loop_update(float dt) {
+    if (script_loop.start_left > 0.0f && (script_loop.start_left -= dt) <= 0.0f) { script_loop.start_left = 0.0f; script_loop.start = -1; }
+    const float g = campaign_valid ? campaign.state.globals[SCRIPT_LOOP_GLOBAL] : 0.0f;
+    const uint32_t want = g >= 1.0f && g < 65536.0f ? (uint32_t)g : 0u;
+    if (want != script_loop.tag) {   /* a start, a stop (the loop fades out, SFX_LOOP_RAMP_STEP), a revert or a load */
+        if (script_loop.start >= 0 && script_loop.start_left > 0.0f && !want) { sfx_stop(script_loop.start); script_loop.start = -1; script_loop.start_left = 0.0f; }
+        if (sfx_loop_playing(script_loop.chan, script_loop.entry)) sfx_loop_stop(script_loop.chan);
+        script_loop.chan = -1; script_loop.tag = want; script_loop.entry = want ? sfx_loop_entry_of(want) : UINT32_MAX;
+    } else if (script_loop.chan >= 0 && !sfx_loop_playing(script_loop.chan, script_loop.entry)) script_loop.chan = -1;   /* sfx_silence (revert) ended it: start it again */
+    if (script_loop.entry != UINT32_MAX && script_loop.chan < 0 && script_loop.start_left <= 0.0f)
+        script_loop.chan = sfx_loop_start(script_loop.entry, script_loop_volume(), 128);
+}
+
 static void ambient_frame(float dt) {
+    script_loop_update(dt);
     ambient_view_t v;
     memcpy(v.cam, cam, sizeof(v.cam));
     memcpy(v.right, aim_right, sizeof(v.right));
@@ -30553,7 +30589,7 @@ static int resident_pause(void) {
     (void)prf_save_point(&profile,1);   /* #9 save point, pause open (a menu: the SAVING corner over the pause, the next frame writes) */
     hud_game_silence();   /* the HUD loops (low shield, heartbeat) re-trigger from the frame loop; paused, nothing re-triggers them */
     aivox_silence(&aivox);   /* a unit's line is short; paused, it does not play on over the menu */
-    weapon_audio_silence(); ambient_set_paused(1);   /* the ambient loops keep their phase, silent, and ramp back on resume */
+    weapon_audio_silence(); script_loop_kill(); ambient_set_paused(1);   /* the ambient loops keep their phase, silent, and ramp back on resume */
     vehsound_set_paused(1);  /* so do the vehicles' */
     rumble_pause(1);   /* the pack stops with the game (a kick caught mid way would buzz for the whole pause); a running scripted shake / rumble waits and carries on after the resume */
     while(!pause_menu->launch_level) {
@@ -30638,7 +30674,7 @@ static void resident_help_screen(int index) {
     pause_menu->previous=~0u;pause_menu->direction=0;
     pause_active=1;
     hud_game_silence();
-    weapon_audio_silence(); ambient_set_paused(1);
+    weapon_audio_silence(); script_loop_kill(); ambient_set_paused(1);
     vehsound_set_paused(1);
     rumble_pause(1);   /* as resident_pause: no motor output while paused */
     pause_fonts_sync(1);
@@ -39621,6 +39657,7 @@ static int campaign_events(float dt) {
             }
         } else if(e.type==CAMP_MUSIC) {
             if(e.aux==2) { campaign_music_alt=(int)e.value;dialogue_music_set_alternate(e.arg,campaign_music_alt); }
+            else if((e.aux&0xffu)==3u) script_loop_begin((e.aux>>8)&0xffffu,e.value);   /* #363: a scripted sfx loop (arg: its clip; the update plays it) */
             else if(e.aux) { dialogue_music_stop_tag(e.arg);if(e.arg==campaign_music) { campaign_music=CAMPAIGN_NONE;campaign_music_alt=0; } }
             else {
                 campaign_music=e.arg;campaign_music_volume=(int)(e.value*255);campaign_music_alt=0;
@@ -40589,6 +40626,7 @@ resident_fallback:
         /* ambient sound (docs/archive/audio/AUDIO.md, Ambient): the bank table, then the BSP's loop and detail blocks (sfx_preload_block). Last: a map that
          * overfills the sound budget loses ambience before gunfire and footsteps. No bank = silence. */
         weapon_audio_load();   /* reserve the held gun loop before ambience */
+        { sfx_block_t sl; if (campaign_mode && sfx_block_find("scrloop", &sl) >= 0 && sl.loop) sfx_preload_block(sl.first, sl.count); }   /* #363: the scripted sfx loop (d40 engine_critical), as resident as the gun loop */
         load_sound_row("tables");
         loading_show("Loading ambient sound","ambient.bin");
         sfx_set_preload_headroom(mp_mode ? 0u : AICA_LAZY_HEADROOM);   /* MULTIPLAYER (b5 sidewinder: ambl0 81 KB refused with 115 KB free, 48 KB held back): the ambience is the rule 'ambient every map' and the lazy combat clips are T1 resident there. Gameplay only: the ambience leaves room for the lazy combat feedback clips (shield hits, melee, device and HUD sounds) */
@@ -40825,9 +40863,9 @@ resident_fallback:
             shz_sincos_t sc=shz_sincosf(half);focal=320.0f*shz_sincos_cotf(sc);
         }
 #if DCE_MULTIPLAYER
-        if(campaign_mode && controller_missing && mp_mode != 2) { weapon_audio_silence(); ambient_set_paused(1);vehsound_set_paused(1);PROFILE_JOB(FP_AUDIO, dialogue_poll());render();continue; }
+        if(campaign_mode && controller_missing && mp_mode != 2) { weapon_audio_silence(); script_loop_kill(); ambient_set_paused(1);vehsound_set_paused(1);PROFILE_JOB(FP_AUDIO, dialogue_poll());render();continue; }
 #else
-        if(campaign_mode && controller_missing) { weapon_audio_silence(); ambient_set_paused(1);vehsound_set_paused(1);PROFILE_JOB(FP_AUDIO, dialogue_poll());render();continue; }
+        if(campaign_mode && controller_missing) { weapon_audio_silence(); script_loop_kill(); ambient_set_paused(1);vehsound_set_paused(1);PROFILE_JOB(FP_AUDIO, dialogue_poll());render();continue; }
 #endif
         ambient_set_paused(0);vehsound_set_paused(0);
 #if DCE_MULTIPLAYER

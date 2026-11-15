@@ -7,7 +7,7 @@
  * update_channel_for_looping_sound :2882-3080 + limit_pitch :1648; docs/archive/audio/AUDIO.md "Vehicle sound".
  *
  * Portable: no KOS, no PVR. The level samples each vehicle (vehsound_sample) and hands the poses to vehsound_update once per frame.
- * Dreamcast adaptation: the AICA has SFX_MAX_LOOPS (9) loop voices, ambient.c keeps 6 and the held weapon charge 1, so vehicles and machines share VEHSND_VOICES (2): the
+ * Dreamcast adaptation: the AICA has SFX_MAX_LOOPS (10) loop voices, ambient.c keeps 6, the held weapon charge 1 and the scripted sfx loop 1 (#363), so vehicles and machines share VEHSND_VOICES (2): the
  * higher sound class priority first (sound_manager.c sound_preempts_sound: the attachment's `tier`), then the loudest (source, attachment) pairs win. */
 #ifndef HALO_VEHSOUND_H
 #define HALO_VEHSOUND_H
@@ -16,7 +16,7 @@
 #include "ambient.h"
 #include "vehicle.h"
 
-#define VEHSND_VOICES 2          /* loop voices left by SFX_MAX_LOOPS 9 - ambient 6 - weapon charge 1 */
+#define VEHSND_VOICES 2          /* loop voices left by SFX_MAX_LOOPS 10 - ambient 6 - weapon charge 1 - scripted loop 1 */
 #define VEHSND_MAX_ATT 4         /* sound attachments simulated per vehicle (the Pelican has three) */
 #define VEHSND_MAX_FN 4          /* NUMBER_OF_OUTGOING_OBJECT_FUNCTIONS */
 #define VEHSND_MAX_TYPES 32      /* the vehicle palette rows (level.c VEHICLE_TYPES_MAX 12: d40 has 11) then the machine types of the map (at most 8 on the Alpha maps) */
