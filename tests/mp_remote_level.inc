@@ -28,6 +28,7 @@ static const gameplay_world_t combat_world={0};
 static int landing_hits, local_landing_hits, campaign_mode, firefight_mode, cinema_mode, cinematic_on;
 static float air_time, landing_amount;
 static int god_active(void) { return 0; }
+static void skull_held_apply(void) {}   /* the campaign skull bundle: no campaign skull in a match (tests/test_skull_bundle.py pins the level.c one) */
 void gameplay_damage_actor(gameplay_t *g,int slot,float damage,const gameplay_world_t *world) {
     CHECK(g==&gameplay && slot==4 && world==&combat_world && damage>0);
     landing_hits++;landing_amount=damage;

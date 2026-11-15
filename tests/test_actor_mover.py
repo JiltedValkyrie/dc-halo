@@ -288,7 +288,9 @@ class LevelGlueTests(unittest.TestCase):
         self.assertIn("return reach>=0.999f ? 1.0f : reach;", steer)    # the share of the walk along the slope, not the xy the probe made (a 3.6 degree ramp made 0.9977 of its length)
         self.assertNotIn("made>=0.999f*length", steer.split("if(actor && amove_on())")[1].split("} else")[0])
         self.assertNotIn("bip_step", steer)
-        self.assertIn("gameplay_set_move_actor(actor_move_slot);ai_set_body_trace_actor(ai_body_trace_actor);", LEVEL)
+        # #373: the hook goes through the fast-travel LOD, which steps actor_move_slot (tests/test_travel_lod_373.py pins actor_move_travel)
+        self.assertIn("gameplay_set_move_actor(actor_move_travel);ai_set_body_trace_actor(ai_body_trace_actor);", LEVEL)
+        self.assertIn("return actor_move_slot(user,slot,pos,delta);", LEVEL)
 
     def test_state_is_reset_where_the_snapshot_comes_back(self):
         restore = LEVEL[LEVEL.index("static int restore_checkpoint(void) {"):]
