@@ -156,7 +156,7 @@ typedef struct {
     int8_t fx_bloom_on, fx_rays_on;   /* (last) her spec 2026-11-12: EFFECTS BLOOM / GODRAYS On / Off, QUALITY knobs (OFF on Performance; -1 = a save without them takes the preset's, settings_unpack). The strengths below are the debug values behind them */
     uint8_t fx_eye, fx_bloom, fx_rays, fx_curve, fx_shafts;
     uint8_t fx_box, fx_edge, fx_copies, fx_halo, fx_read;   /* (last) #132 DEBUG > SH4DER BOX (0 OFF, 1..15 = size 0.30..1.00), RAY COPIES and GLOW PASSES (stored inverted: 0 = the old 6 copies / 3 passes, so a zeroed video_t keeps the old picture); this session only */
-    uint8_t fx_vig, fx_grain;   /* CAMERA VIGNETTE / GRAIN: player rows, OFF by default for every preset (her change 2026-11-12), HALOCFG byte 363 */
+    uint8_t fx_vig, fx_grain;   /* CAMERA VIGNETTE / GRAIN: player rows, both ON by default (VIGNETTE #333, GRAIN her order 2026-11-15), held OFF on Performance (#311), HALOCFG byte 363 */
 #endif
 #if PVR_FX_LIVE
     uint8_t fx_ca, fx_taa;

@@ -34,7 +34,7 @@ class Presets(unittest.TestCase):
 
     def test_vignette_on_by_default(self):
         menu = read("src/menu.c")
-        self.assertEqual(menu.count("m->video.fx_vig = 1; m->video.fx_grain = 0;"), 2)   # video_defaults and video_restore
+        self.assertEqual(menu.count("m->video.fx_vig = 1; m->video.fx_grain = 1;"), 2)   # video_defaults and video_restore; GRAIN ON too (her order 2026-11-15)
         self.assertNotIn("m->video.fx_vig = m->video.fx_grain = 0;", menu)
 
     def test_old_saves_keep_their_values(self):   # a save keeps what it stored: settings_unpack's steps read the rows before #333 (settings_test.c: an old Performance reads CUSTOM, kept)

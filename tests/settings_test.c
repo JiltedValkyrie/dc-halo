@@ -1571,7 +1571,7 @@ int main(void) {
         menu_init(&a);
         assert(video_preset_of(&a.video) == VIDEO_PRESET_DEFAULT);
 #if PVR_FX_SUBSET
-        assert(a.video.fx_vig == 1 && a.video.fx_grain == 0 && a.video.fx_bloom_on == 0 && a.video.fx_rays_on == 0);   /* a new profile: VIGNETTE ON, GRAIN / BLOOM / GODRAYS OFF */
+        assert(a.video.fx_vig == 1 && a.video.fx_grain == 1 && a.video.fx_bloom_on == 0 && a.video.fx_rays_on == 0);   /* a new profile: VIGNETTE and GRAIN ON (GRAIN: her order 2026-11-15), BLOOM / GODRAYS OFF */
 #endif
         video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE);
         assert(a.video.draw_distance == VIDEO_DRAW_DYNAMIC_STRONG && a.video.object_detail == VIDEO_OBJECT_DYNAMIC && video_detail_distance[a.video.detail_distance] == 9.0f);   /* OBJECT DETAIL DYNAMIC in every preset (her rule 2026-11-15) */

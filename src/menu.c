@@ -528,7 +528,7 @@ static void video_defaults(menu_t *m) {
     video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
 #if PVR_FX_SUBSET
     video_fx_values(&m->video);
-    m->video.fx_vig = 1; m->video.fx_grain = 0;   /* #333 (her b6): VIGNETTE ON, GRAIN OFF by default (both OFF 2026-11-12); Performance's own pick holds both OFF (#311) */
+    m->video.fx_vig = 1; m->video.fx_grain = 1;   /* VIGNETTE ON (#333, her b6), GRAIN ON (her order 2026-11-15; OFF before) by default; Performance's own pick holds both OFF (#311) */
 #endif
 }
 
@@ -1008,7 +1008,7 @@ static void video_restore(menu_t *m) {
       video_apply_preset(&pending, VIDEO_PRESET_DEFAULT); video_request(m, &pending, 0); }
     m->weapon_shake = 1;   /* #197: WEAPON SHAKE sits on EFFECTS now; no preset sets it */
 #if PVR_FX_SUBSET
-    m->video.fx_vig = 1; m->video.fx_grain = 0;   /* #333: VIGNETTE ON, GRAIN OFF (her b6); BLOOM / GODRAYS / EYE ADAPT come with the preset above */
+    m->video.fx_vig = 1; m->video.fx_grain = 1;   /* VIGNETTE ON (#333), GRAIN ON (her order 2026-11-15); BLOOM / GODRAYS / EYE ADAPT come with the preset above */
 #endif
 }
 
