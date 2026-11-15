@@ -42525,6 +42525,20 @@ static int cinematic_card_complete(const model_t *m) {
     return impostor_card_mesh_skippable(&state);
 }
 
+/* #372 (her b12 d20_hangar: "Texture upload failed: tag 125, 23 KB, 185 KB VRAM free", twice): the Chief's armour mask (the multipurpose RED, data index 0xF0, cine_armour_mask_on's has_mask_data)
+ * uploaded on first sight in play, where a fragmented pool refuses it (fit_room answers from the TOTAL free; the P0 ladder runs only while loading_textures), so the glint was gone for the level.
+ * Load it with the other actor maps instead, where a refusal shrinks the largest world map and retries. Campaign only (a match keeps its own read retry); the same 23 KB the lazy upload took. */
+static int chief_mask_entry(const model_t *m, unsigned shader) {
+#if DCE_MULTIPLAYER
+    (void)m; (void)shader;
+    return -1;
+#else
+    if (!m->chief || !m->env || shader >= m->shaders) return -1;
+    const model_env_t *ev = &m->env[shader];
+    return ev->min_level == ENV_LEVEL_FULL && ev->mask >= 0 && ev->tex >= 0 && m->kind[shader] == 0 ? ev->mask : -1;
+#endif
+}
+
 static void preload_model_textures(int heroes_only) {
     for(uint32_t i=0;i<model_count;i++) {
       if (firefight_mode && !cinema_mode && models[i].xquad) continue;   /* OUTPOST / FIREFIGHT: a tree with a cross-quad is never drawn as its mesh (xfar_near_reach 0): its textures are not loaded */
@@ -42537,11 +42551,12 @@ static void preload_model_textures(int heroes_only) {
       if (!heroes_only && cinema_mode && !models[i].hero && !models[i].movie_star_model && !models[i].card_degraded &&
           !model_mesh_requested(&models[i]) && models[i].card_only) continue;
       if (!heroes_only && cinematic_card_complete(&models[i])) continue;
-      for(unsigned slot=0;slot<3u*models[i].shaders;slot++) {   /* base textures, then the DCMD v2 detail layers, then the reflection sphere maps (the levels env_resident_level draws) */
+      for(unsigned slot=0;slot<4u*models[i].shaders;slot++) {   /* base textures, then the DCMD v2 detail layers, then the reflection sphere maps (the levels env_resident_level draws), then the Chief's armour mask (#372) */
         unsigned shader=slot%models[i].shaders;
         int entry=slot<models[i].shaders ? models[i].tex[shader] :
                   slot<2u*models[i].shaders ? (models[i].detail ? models[i].detail[shader].tex : -1) :
-                  models[i].env ? env_texture(&models[i].env[shader], env_resident_level()) : -1;
+                  slot<3u*models[i].shaders ? (models[i].env ? env_texture(&models[i].env[shader], env_resident_level()) : -1) :
+                  chief_mask_entry(&models[i], shader);
         if(entry<0 || textures[entry].tried) continue;
         char fallback[32];
         const char *name=asset_tag_name(entries[entry].tag);
