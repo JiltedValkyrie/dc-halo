@@ -382,6 +382,7 @@ static void surface_block_decode(bipmove_bsp_t *b, uint32_t blk, bipmove_surf_sl
                 }
             }
         }
+        s->box[0] = INT16_MAX; s->box[1] = INT16_MIN;   /* no box yet: q_test_surface makes it from the vertices it reads */
     }
     slot->block = (int32_t)blk;
     slot->owner = b;
@@ -618,6 +619,7 @@ typedef struct {
     int depth;
     int ids_only;             /* an object part: record the surface ids only (Q.sid) */
     float lo[3], hi[3];       /* the sphere's box (center -/+ radius): the early reject of q_test_surface */
+    int32_t qlo[2], qhi[2];   /* its xy in the surface box units (BOX_SCALE): ceil(lo), floor(hi), clamped to int16 */
 } qctx_t;
 
 static void q_add_vertex(uint16_t id, const float *p) {   /* add_feature (collision_bsp.c:1356) */
@@ -638,8 +640,23 @@ static void q_add_edge(uint16_t va, uint16_t vb, int feature, uint16_t owner, ui
     if (feature && Q.ne < MAXF) { Q.eowner[Q.ne] = owner; Q.estart[Q.ne] = start; copy3(Q.ep0[Q.ne], p0); copy3(Q.ep1[Q.ne], p1); Q.ne++; }
 }
 
-/* collision_surface_test_sphere (collision_bsp.c:1378) + the polygon of collision_features_from_surface / _from_polygon (collision_features.c:196-261) */
-static void q_test_surface(qctx_t *c, uint32_t id, const bipmove_surface_t *sf) {
+/* A surface's xy box in 1/16 wu rounded OUT (floor / ceil after a power-of-two scale: exact), kept in the decoded surface; past +-2047 wu the INT16 limits, which never reject. */
+#define BOX_SCALE 16.0f
+static int32_t box_clamp(float v) { return v < -32768.0f ? -32768 : v > 32767.0f ? 32767 : (int32_t)v; }
+static void surface_box(bipmove_surface_t *sf, float p[][3]) {
+    for (int a = 0; a < 2; a++) {
+        float lo = p[0][a], hi = p[0][a];
+        for (unsigned k = 1; k < sf->n; k++) { lo = shz_fminf(lo, p[k][a]); hi = shz_fmaxf(hi, p[k][a]); }
+        const float l = shz_floorf(lo * BOX_SCALE), h = shz_ceilf(hi * BOX_SCALE);
+        const int ok = l >= -32767.0f && h <= 32766.0f;
+        sf->box[2 * a] = ok ? (int16_t)l : INT16_MIN;
+        sf->box[2 * a + 1] = ok ? (int16_t)h : INT16_MAX;
+    }
+}
+
+/* collision_surface_test_sphere (collision_bsp.c:1378) + the polygon of collision_features_from_surface / _from_polygon (collision_features.c:196-261). sf is the decoded surface in the
+ * cache slot: the first test after a decode writes its box. */
+static void q_test_surface(qctx_t *c, uint32_t id, bipmove_surface_t *sf) {
     bipmove_bsp_t *b = c->b;
     BM_STAT(surface_tests);
     if ((sf->flags & BIPMOVE_SURFACE_BREAKABLE) && b->breakable_flags) {   /* collision_bsp.c:1404 */
@@ -647,10 +664,23 @@ static void q_test_surface(qctx_t *c, uint32_t id, const bipmove_surface_t *sf) 
         if (bi < b->breakable_flag_count && !(b->breakable_flags[bi >> 5] >> (bi & 31) & 1))
             return;
     }
+    const int16_t *bx = sf->box;
+    const int have_box = bx[0] <= bx[1];
+    if (bipmove_surface_reject && have_box) {
+        /* The reject below on the rounded-out box, before a vertex is read (each read a cache miss on the console, 365 ns: MOVERDEC). box x lo > floor(hi * 16) means every vertex
+         * x * 16 >= box x lo > hi * 16: every vertex beyond that face. The rounding only lets a few more through to the vertex test. Same result, fewer reads. */
+        if (((BM_REJECT_MASK & 1u) && bx[0] > c->qhi[0]) || ((BM_REJECT_MASK & 2u) && bx[1] < c->qlo[0]) || ((BM_REJECT_MASK & 4u) && bx[2] > c->qhi[1]) ||
+            ((BM_REJECT_MASK & 8u) && bx[3] < c->qlo[1])) {
+            BM_STAT(surface_rejects);
+            return;
+        }
+    }
     unsigned n = sf->n;
     float p[PRISM_POINTS][3];
     for (unsigned k = 0; k < n; k++)
         bipmove_vertex(b, sf->vertex[k], p[k]);
+    if (!have_box)
+        surface_box(sf, p);
     if (bipmove_surface_reject) {
         /* Exact early out (COLLISION_PLAN, junior's proof, 0 violations on a50 x4 + a30_a): when every vertex lies beyond the SAME face of the sphere's box, the polygon (their convex hull) is
          * outside the box and so outside the sphere: no vertex is inside it, no ring edge reaches it, and the centre's foot on the plane (within the radius of the centre, because the plane
@@ -741,7 +771,7 @@ static void q_leaf(qctx_t *c, uint32_t li) {
         BM_STAT(leaf_items);
         if (id >= b->surfaces)
             continue;
-        const bipmove_surface_t *sf = surface_get(b, id);
+        bipmove_surface_t *sf = (bipmove_surface_t *)surface_get(b, id);   /* the cache slot itself: q_test_surface keeps the box in it */
         int on_stack = 0;
         for (int s = 0; s < c->depth; s++)
             if (c->stack[s] == sf->plane16) { on_stack = 1; break; }
@@ -786,6 +816,7 @@ static void run_query_mode(bipmove_bsp_t *b, const float *center, float radius, 
     qctx_t c;
     c.b = b; c.center = center; c.radius = radius; c.r2 = radius * radius; c.height = height; c.width = width; c.depth = 0; c.ids_only = ids_only;
     for (int k = 0; k < 3; k++) { c.lo[k] = center[k] - radius; c.hi[k] = center[k] + radius; }
+    for (int k = 0; k < 2; k++) { c.qlo[k] = box_clamp(shz_ceilf(c.lo[k] * BOX_SCALE)); c.qhi[k] = box_clamp(shz_floorf(c.hi[k] * BOX_SCALE)); }
     Q.nv = Q.ne = Q.nsurf = Q.nleaf = Q.nseen = 0;
     q_descend(&c, 0, 0);
 }

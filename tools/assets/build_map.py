@@ -1165,16 +1165,17 @@ GRAPH_SIBLINGS = (0xA0000000, 0xC0000000, 0x20000000)   # DCDA damage, DCWC stan
 
 
 # The OpenCE biped mover (src/actor_mover.c over src/bipmove.c) holds, for the ONE BSP that is loaded: its bsp/<name>.dcm (read in place), the bipmove_bsp_t with the decode caches
-# (sizeof(bipmove_bsp_t) 288 + its decode cache 37,152 = 37,440 on x86-64, never more on the SH4: its pointers are half the size) and, shared by every loaded BSP, the feature list scratch
+# (sizeof(bipmove_bsp_t) 288 + its decode cache 28,448 = 28,736 on x86-64, never more on the SH4: its pointers are half the size; F-MOVER-SURFACE-BOX: +8 B a cached surface for its box, 32 surface slots instead of 64)
+# and, shared by every loaded BSP, the feature list scratch
 # (sizeof scratch_t = 77,332). A map with scenery collision (campaign/objfeat.pak, K2-C2) also holds the scenery's collision features: the pak + one 288 B part table per part + ONE shared decode cache
-# (18,592 B): object_mover_bytes. A BSP
+# (20,640 B): object_mover_bytes. A BSP
 # without a .dcm runs the old mover and holds none of it. tests/test_actor_mover.py compiles bipmove.c and checks both constants.
 # The player walks on this mover in EVERY BSP (src/level.c load_bsp loads the .dcm of each one; K2), so every BSP with a .dcm counts it, whether a walking unit is placed in it or not
 # (until K2 only the BSPs with a walking spawn row held it).
-MOVER_STRUCT_BYTES = 37440
+MOVER_STRUCT_BYTES = 28736
 MOVER_SCRATCH_BYTES = 77332
 MOVER_PART_BYTES = 288
-MOVER_OBJECT_CACHE_BYTES = 18592
+MOVER_OBJECT_CACHE_BYTES = 20640
 
 
 def mover_bytes(area):
