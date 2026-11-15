@@ -19,9 +19,13 @@ class SavePackageChange(unittest.TestCase):
     def test_save_apply_checks_the_package_first(self):
         source = (ROOT / "src/level.c").read_text(encoding="utf-8")
         body = re.search(r"static int save_apply\(const save_t \*s\) \{\n(.*?)\n", source).group(1)
-        self.assertIn("s->package_id!=campaign.package_id", body)   # the first statement: nothing is applied before the check
-        self.assertIn("s->spawn_count!=campaign_package_spawns(&campaign)", body)
+        self.assertIn("s->spawn_count!=campaign_package_spawns(&campaign)", body)   # the first statement: nothing is applied before the check
         self.assertIn("return -1;", body)
+        # #391 R2: another build's package resumes only through campaign_resume_remap (tables + live tracks' code), else the same clean refusal
+        apply = source[source.index("static int save_apply(const save_t *s) {"):]
+        apply = apply[:apply.index("campaign_dynamic_rebuild")]
+        self.assertIn("s->package_id!=campaign.package_id || s->script.generation!=campaign.package_id", apply)
+        self.assertIn("if(campaign_resume_remap(&campaign,&checkpoint.script,&s->resume)<0) return -1;", apply)
         start = source.index("        if(loaded && save_apply(loaded)<0) {")
         block = source[start:source.index("        if(loaded) {", start)]
         self.assertIn("free(loaded);loaded=NULL;", block)   # the level starts anew, no goto done

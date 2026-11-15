@@ -54,8 +54,8 @@ int main(int argc, char **argv) {
         if (f) fclose(f);
         fill(a, (unsigned)atoi(argv[3]));
         size_t size = save_pack(a, buffer, sizeof(buffer));
-        CHECK(n > 0 && file[4] == 6 && buffer[4] == SAVE_VERSION);                  /* the v0.3.0 file is version 6, today's is 9 (the player team's pairs, the incident counters, the begin_random masks) */
-        CHECK(size == n + 11);                                                         /* eleven bytes longer: the player's allegiance records, then the begin_random site count (#359) at the end of the body */
+        CHECK(n > 0 && file[4] == 6 && buffer[4] == SAVE_VERSION);                  /* the v0.3.0 file is version 6, today's is 10 (the player team's pairs, the incident counters, the begin_random masks, the resume rows) */
+        CHECK(size == n + 12);                                                         /* twelve bytes longer: the player's allegiance records, the begin_random site count (#359), then the resume byte (#391 R2) at the end of the body */
         CHECK(!memcmp(buffer, file, 4) && !memcmp(buffer + 5, file + 5, 15) && !memcmp(buffer + 28, file + 28, n - 28));   /* identical to the v0.3.0 file but for the version, the body size, the checksum and the tail */
         CHECK(!memcmp(buffer + size - 10, "\0\0\0\0\0\0\0\0\0\0", 10));                                     /* fill() arms no record */
         CHECK(save_unpack(b, file, n) == SAVE_OK);                                     /* and the v0.3.0 file loads (SAVE_MIN_VERSION) */

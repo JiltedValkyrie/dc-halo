@@ -28,6 +28,10 @@ static uint32_t hash_bytes(const unsigned char *data, size_t size) {
     return hash;
 }
 
+static uint32_t mix32(uint32_t h, uint32_t v) { for (int k = 0; k < 4; ++k, v >>= 8) h = (h ^ (v & 255u)) * 16777619u; return h; }   /* #391 R2: FNV-1a over a word */
+static uint32_t mixf(uint32_t h, float f) { uint32_t u; memcpy(&u, &f, 4); return mix32(h, u); }
+static uint32_t mix_bytes(uint32_t h, const void *p, size_t n) { const unsigned char *b = p; while (n--) h = (h ^ *b++) * 16777619u; return h; }
+
 static int failure(campaign_t *c, const char *message) {
     snprintf(c->error, sizeof(c->error), "%s", message);
     c->state.status = CAMP_FAILED;
@@ -724,6 +728,18 @@ int campaign_load(campaign_t *c, const char *path) {
         const campaign_instruction_t *in=c->instructions+i;
         if (in->op==CAMP_OP_EVENT && in->a==CAMP_WAKE && in->c==1 && in->b<c->track_count) bit_set(c->parkable,in->b,1);
     }
+    {   /* #391 R2: what a save indexes (spawns, doors, volumes, switches, points, groups, waypoints, globals, the tracks by name and gate), no instruction or predicate */
+        uint32_t k=2166136261u;
+        const uint32_t n[9]={c->volume_count,c->switch_count,c->point_count,c->spawn_count,c->door_count,c->group_count,c->track_count,c->global_count,c->waypoint_point_count};
+        for (i=0;i<9;++i) k=mix32(k,n[i]);
+        k=mix_bytes(k,c->volumes,c->volume_count*sizeof(*c->volumes)); k=mix_bytes(k,c->switches,c->switch_count*sizeof(*c->switches));
+        k=mix_bytes(k,c->points,c->point_count*sizeof(*c->points)); k=mix_bytes(k,c->spawns,c->spawn_count*sizeof(*c->spawns));
+        k=mix_bytes(k,c->doors,c->door_count*sizeof(*c->doors)); k=mix_bytes(k,c->groups,c->group_count*sizeof(*c->groups));
+        if (c->waypoints) k=mix_bytes(k,c->waypoints,c->waypoint_point_count*sizeof(float[3]));
+        k=mix_bytes(k,c->initial_globals,c->global_count*sizeof(float));
+        for (i=0;i<c->track_count;++i) { k=mix_bytes(k,c->tracks[i].name,32); k=mix32(k,c->tracks[i].gate); }
+        c->table_key=k?k:1u;
+    }
     campaign_start(c,1);
     return 0;
 }
@@ -1151,6 +1167,74 @@ int campaign_restore(campaign_t *c, const campaign_snapshot_t *saved) {
     if (c->state.status==CAMP_CINEMATIC) c->state.status=CAMP_PLAYING; /* Unacknowledged scene replays. */
     c->pending_valid=0;
     c->error[0]=0;
+    return 0;
+}
+
+static uint32_t mix_expr(uint32_t h, const campaign_t *c, uint32_t start, uint32_t count) {   /* an expression by content, not by where it sits */
+    for (uint32_t i=start;i<start+count && i<c->predicate_count;++i) { const campaign_predicate_t *p=c->predicates+i; h=mix32(mix32(h,p->op),p->arg); h=mixf(h,p->value); }
+    return mix32(h,count);
+}
+
+/* #391 R2: a track's code, the jumps as offsets in the track and the expressions by content (an edit in another track moves neither). */
+uint32_t campaign_track_hash(const campaign_t *c, uint32_t track) {
+    if (track>=c->track_count) return 0;
+    const campaign_track_t *t=c->tracks+track;
+    uint32_t h=mix32(2166136261u,t->count);
+    for (uint32_t j=t->start;j<t->start+t->count;++j) {
+        const campaign_instruction_t *in=c->instructions+j;
+        h=mixf(mix32(h,in->op),in->value);
+        switch (in->op) {
+        case CAMP_OP_WAIT: h=mix_expr(mix32(h,in->c),c,in->a,in->b); break;
+        case CAMP_OP_DELAY: h=mix_expr(h,c,in->a,in->b); break;
+        case CAMP_OP_SET: h=mix_expr(mix32(h,in->a),c,in->b,in->c); break;
+        case CAMP_OP_EVENT: h=mix32(mix32(mix32(h,in->a),in->b),in->c); break;
+        case CAMP_OP_BRANCH: h=mix32(mix_expr(h,c,in->a,in->b),in->c-t->start); break;
+        case CAMP_OP_JUMP: h=mix32(h,in->a-t->start); break;
+        case CAMP_OP_SWITCH: {
+            h=mix_expr(h,c,in->a,in->b);
+            const uint32_t n=(uint32_t)c->predicates[in->a].value;
+            for (uint32_t k=0;k<=n;++k) h=mix32(h,(c->predicates[in->c+k/2u].arg>>(16u*(k&1u))&0xffffu)-t->start);
+            break;
+        }
+        default: break;
+        }
+    }
+    return h;
+}
+
+void campaign_resume_prepare(const campaign_t *c, const campaign_snapshot_t *s, campaign_resume_t *r) {
+    memset(r,0,sizeof(*r));
+    r->table_key=c->table_key; r->valid=c->table_key!=0;
+    for (uint32_t t=0;t<c->track_count && r->valid;++t) {
+        const campaign_track_t *tr=c->tracks+t;
+        const uint32_t pc=s->pc[t];
+        if (pc<tr->start || pc>=tr->start+tr->count) r->valid=0;   /* campaign_restore refuses it too */
+        else if (pc+1u==tr->start+tr->count && c->instructions[pc].op==CAMP_OP_END) bit_set(r->at_end,t,1);
+        else if (pc!=tr->start || s->wait[t]!=0.0f || s->delay_target[t]!=-1.0f) { bit_set(r->live,t,1); r->rel[t]=(uint16_t)(pc-tr->start); r->hash[t]=campaign_track_hash(c,t); }   /* part way, or timing its first statement */
+    }
+}
+
+int campaign_resume_remap(const campaign_t *c, campaign_snapshot_t *s, const campaign_resume_t *r) {
+    if (!r->valid || !c->table_key || r->table_key!=c->table_key) return -1;
+    uint32_t sites[CAMPAIGN_RANDOM_SITES / 32]={0};   /* the begin_random sites of the tracks part way through: their run masks stay */
+    for (uint32_t t=0;t<c->track_count;++t) {
+        const campaign_track_t *tr=c->tracks+t;
+        if (bit_get(r->live,t)) {
+            if (r->hash[t]!=campaign_track_hash(c,t) || r->rel[t]>=tr->count) {
+                if (r->rel[t]) return -1;
+                s->pc[t]=tr->start; s->wait[t]=0; s->delay_target[t]=-1;   /* its first statement changed: it starts it again */
+                continue;
+            }
+            for (uint32_t j=tr->start;j<tr->start+tr->count;++j)
+                if (c->instructions[j].op==CAMP_OP_SWITCH && c->predicates[c->instructions[j].a].arg<CAMPAIGN_RANDOM_SITES) bit_set(sites,c->predicates[c->instructions[j].a].arg,1);
+            s->pc[t]=tr->start+r->rel[t];
+        } else if (bit_get(r->at_end,t)) {
+            if (c->instructions[tr->start+tr->count-1u].op!=CAMP_OP_END) return -1;
+            s->pc[t]=tr->start+tr->count-1u;
+        } else { s->pc[t]=tr->start; s->wait[t]=0; s->delay_target[t]=-1; }
+    }
+    for (uint32_t k=0;k<CAMPAIGN_RANDOM_SITES;++k) if (!bit_get(sites,k)) s->random_mask[k]=0;
+    s->generation=c->package_id;
     return 0;
 }
 

@@ -10,7 +10,7 @@
 #include "campaign.h"
 #include "weapon.h"
 
-#define SAVE_VERSION 9                           /* 2: dormant-track bits after the conversation statuses (CAMPAIGN_VERSION 5, 160 tracks, 64 conversations); 3: 768 spawn rows (the spawn bit arrays are 24 words); 4: the vehicle table (F11, work item H); 5 (also the player's seat and the boarding walks): the per spawn arrays packed as a bitmap and one control byte each (a50 fits); 6 (CAMPAIGN_VERSION 6): 192 tracks, ten allegiance pairs (a sixth faction, unused6) and the blind / deaf encounter bit arrays after the boarding table; 7: the player's own team (allegiance word of fifteen pairs, a version 6 file is expanded on read, SAVE_MIN_VERSION); 8: the incident counters of the player's allegiances (ten bytes at the end of the body, a version 6 or 7 file has none); 9: the begin_random run masks after them (a count byte, then site byte + 16-bit mask for each site part way through, #359) */
+#define SAVE_VERSION 10                          /* 2: dormant-track bits after the conversation statuses (CAMPAIGN_VERSION 5, 160 tracks, 64 conversations); 3: 768 spawn rows (the spawn bit arrays are 24 words); 4: the vehicle table (F11, work item H); 5 (also the player's seat and the boarding walks): the per spawn arrays packed as a bitmap and one control byte each (a50 fits); 6 (CAMPAIGN_VERSION 6): 192 tracks, ten allegiance pairs (a sixth faction, unused6) and the blind / deaf encounter bit arrays after the boarding table; 7: the player's own team (allegiance word of fifteen pairs, a version 6 file is expanded on read, SAVE_MIN_VERSION); 8: the incident counters of the player's allegiances (ten bytes at the end of the body, a version 6 or 7 file has none); 9: the begin_random run masks after them (a count byte, then site byte + 16-bit mask for each site part way through, #359); 10: the script's resume rows after them (#391 R2: a byte valid, then the table key, the live and at-END track bits, and pc offset + code hash of each live track) */
 #define SAVE_ALLEGIANCE_PAIRS 15                 /* save_t.allegiance: one bit for each unordered pair of the five fighting factions (human, covenant, flood, sentinel, unused6) then the player with each of them (SAVE_VERSION 7; a version 6 file has the first ten) */
 #define SAVE_MIN_VERSION 6                       /* the oldest file save_unpack reads: version 6 has no player team, its allegiance word is expanded on read */
 #define SAVE_BLOCK 512
@@ -65,6 +65,7 @@ typedef struct {
     int16_t allegiance_incidents[2], allegiance_decay[2];
     /* the script: the checkpoint's campaign state (sounds in flight are not kept) */
     campaign_snapshot_t script;
+    campaign_resume_t resume;                    /* SAVE_VERSION 10 (#391 R2): how another build of the map resumes the script (campaign_resume_remap); valid 0 in an older file */
     uint16_t track_count, spawn_count;
     /* the level */
     float eye[3], yaw, pitch, head;

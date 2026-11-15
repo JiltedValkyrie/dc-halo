@@ -31564,6 +31564,7 @@ static save_t *save_build(int won) {
     const campaign_snapshot_t *script=won || !checkpoint_valid ? &campaign.state : &checkpoint.script;
     s->map=(uint8_t)map_current();s->difficulty=(uint8_t)script->difficulty;s->won=(uint8_t)(won!=0);s->bsp=(uint16_t)script->bsp;
     s->package_id=campaign.package_id;s->script=*script;
+    campaign_resume_prepare(&campaign,script,&s->resume);   /* #391 R2: what another build of this map needs to resume it */
     s->track_count=(uint16_t)campaign.track_count;s->spawn_count=(uint16_t)campaign_package_spawns(&campaign);   /* the runtime rows (campaign.h) are not in the header: a save of a map with none is unchanged */
     memset(s->script.sound_remaining,0,sizeof(s->script.sound_remaining));
     for(int i=0;i<32;i++) s->script.sound_tags[i]=CAMPAIGN_NONE;
@@ -31694,8 +31695,14 @@ int level_save_peek(unsigned *map,unsigned *difficulty,int *won) {
  * saved map; -1 when the save does not belong to this package. */
 static int level_ping_clip(void *user, int actor, unsigned kind, unsigned side, unsigned part);   /* gameplay.c ping clip query, below */
 static int save_apply(const save_t *s) {
-    if(s->package_id!=campaign.package_id || s->track_count!=campaign.track_count || s->spawn_count!=campaign_package_spawns(&campaign) || s->script.generation!=campaign.package_id) return -1;
+    if(s->track_count!=campaign.track_count || s->spawn_count!=campaign_package_spawns(&campaign)) return -1;
     checkpoint.script=s->script;
+    if(s->package_id!=campaign.package_id || s->script.generation!=campaign.package_id) {   /* #391 R2: another build: resumes only when the tables and every live track's code match */
+        if(campaign_resume_remap(&campaign,&checkpoint.script,&s->resume)<0) return -1;
+        unsigned live=0;
+        for(uint32_t t=0;t<campaign.track_count;t++) live+=s->resume.live[t>>5]>>(t&31)&1u;
+        printf("SAVE RESUMED: package %08lx into this build's %08lx, tables match, %u live tracks unchanged\n",(unsigned long)s->package_id,(unsigned long)campaign.package_id,live);
+    }
     campaign_dynamic_rebuild(&campaign,&checkpoint.script);   /* the carrier's forms the save kept: their rows, before ai_reset reads them */
     gameplay_init(&checkpoint.combat,s->difficulty,7);gameplay_set_ping_clip_query(level_ping_clip,NULL);
     allegiance_apply(&checkpoint.combat,s->allegiance);
@@ -44629,7 +44636,8 @@ begin_map:
             /* written by another build of this map's package (its package_id: the header's hash of the .dccp, which every rebuild changes, e.g. the per-difficulty
              * squads of encounters.c:2205): nothing of it is applied, the level starts from its beginning at the saved difficulty, and the loading screen says so */
             static int other_build_seen;   /* #9 (Lead 11-07): the notice and its row once a boot; the rewrite at the first checkpoint stays armed every time */
-            if(!other_build_seen) printf("SAVE OTHER BUILD: package %08lx is not this build's %08lx: the level starts anew\n",(unsigned long)loaded->package_id,(unsigned long)campaign.package_id);
+            if(!other_build_seen) printf("SAVE OTHER BUILD: package %08lx is not this build's %08lx%s: the level starts anew\n",(unsigned long)loaded->package_id,(unsigned long)campaign.package_id,
+                                         loaded->resume.valid ? (loaded->resume.table_key!=campaign.table_key ? " (tables changed)" : " (a live script changed)") : " (no resume rows)");
             stale_save=!other_build_seen;other_build_seen=1;
             free(loaded);loaded=NULL;
             if(campaign_begin_state(difficulty)<0) { campaign_fail("Campaign start state failed (actor tables)");goto done; }   /* F61: the opening rule and its pump again, from a clean start (the first state had a save's flag cleared) */

@@ -331,11 +331,12 @@ static void test_senses(void) {
     memcpy(copy, buffer, size);
     copy[4] = 5;   /* the version before this one */
     CHECK(save_unpack(b, copy, size) == SAVE_BAD_FORMAT);
-    CHECK(SAVE_VERSION == 9 && SAVE_MIN_VERSION == 6 && CAMPAIGN_DISC1_ENCOUNTERS / 32 == 2 && CAMPAIGN_MAX_ENCOUNTERS / 32 == 3);   /* sample() is a disc 1 map: 64 encounters of bits (tests/test_encounter_cap.py: disc 2 has 96) */
+    CHECK(SAVE_VERSION == 10 && SAVE_MIN_VERSION == 6 && CAMPAIGN_DISC1_ENCOUNTERS / 32 == 2 && CAMPAIGN_MAX_ENCOUNTERS / 32 == 3);   /* sample() is a disc 1 map: 64 encounters of bits (tests/test_encounter_cap.py: disc 2 has 96) */
     free(a); free(b);
 }
 
-/* A file as an older version wrote it: the last `cut` bytes of the body cut (version 6 / 7: the incident counters and the begin_random count, 11; version 8: the count, 1),
+/* A file as an older version wrote it: the last `cut` bytes of the body cut (version 6 / 7: the incident counters, the begin_random count and the resume byte, 12; version 8: the
+ * count and the resume byte, 2; version 9: the resume byte, 1),
  * the header's size and checksum made again, the version set. */
 static size_t legacy(uint8_t *out, const uint8_t *in, size_t size, unsigned version, size_t cut) {
     const size_t n = size - cut, body = n - 28;
@@ -375,7 +376,7 @@ static void test_allegiance(void) {
      * Version 6 and 7 files have no incident counters (ten bytes at the end of the body, SAVE_VERSION 8). */
     a->allegiance = 0;
     size = save_pack(a, buffer, sizeof(buffer));
-    size_t old = legacy(copy, buffer, size, 6, 11);
+    size_t old = legacy(copy, buffer, size, 6, 12);
     CHECK(save_unpack(b, copy, old) == SAVE_OK && b->allegiance == (1u << 10) && b->allegiance_rec[0] == 0 && b->allegiance_rec[1] == 0);   /* the old start state: the player and the marines friends only */
     copy[18] = 0x05;                                                                          /* human+covenant, human+sentinel */
     CHECK(save_unpack(b, copy, old) == SAVE_OK && b->allegiance == (0x05u | 1u << 10 | (0x05u << 11)));
@@ -383,13 +384,16 @@ static void test_allegiance(void) {
     CHECK(save_unpack(b, copy, old) == SAVE_OK && b->allegiance == (0x3ffu | 1u << 10 | (0x0fu << 11)));
     copy[19] = 0x04;
     CHECK(save_unpack(b, copy, old) == SAVE_CORRUPT);
-    old = legacy(copy, buffer, size, 7, 11);
+    old = legacy(copy, buffer, size, 7, 12);
     CHECK(save_unpack(b, copy, old) == SAVE_OK && b->allegiance == 0 && b->allegiance_rec[0] == 0);   /* a version 7 word is the fifteen pairs as they are */
     memcpy(copy, buffer, size);
-    old = legacy(copy, buffer, size, 8, 1);
+    old = legacy(copy, buffer, size, 8, 2);
     CHECK(save_unpack(b, copy, old) == SAVE_OK && !b->script.random_mask[3]);                /* a version 8 file has no begin_random masks: every site starts clear */
     memcpy(copy, buffer, size);
-    copy[4] = 10;
+    old = legacy(copy, buffer, size, 9, 1);
+    CHECK(save_unpack(b, copy, old) == SAVE_OK && !b->resume.valid);                          /* #391 R2: a version 9 file has no resume rows: its own package only */
+    memcpy(copy, buffer, size);
+    copy[4] = 11;
     CHECK(save_unpack(b, copy, size) == SAVE_BAD_FORMAT);                                     /* a file from the future */
     /* SAVE_VERSION 8: the player's incident counters ride at the end of the body */
     a->allegiance = 0;
@@ -401,7 +405,7 @@ static void test_allegiance(void) {
     for (unsigned k = 0; k < 10; k++) {
         if (k == 4 || k == 8) continue;   /* a damaged counter byte is refused: the checksum already covers it, so patch it and fix the checksum */
         memcpy(copy, buffer, size);
-        const size_t at = size - 11 + k;
+        const size_t at = size - 12 + k;
         copy[at] = (k < 2) ? 4 : (k & 1) ? 0xff : 0x7f;   /* flags past 3; a negative or absurd count */
         const size_t body = size - 28;
         uint32_t crc = save_crc32(copy + 28, body);
@@ -414,7 +418,7 @@ static void test_allegiance(void) {
     CHECK(two == size + 6 && save_unpack(b, buffer, two) == SAVE_OK && !memcmp(b->script.random_mask, a->script.random_mask, sizeof(a->script.random_mask)));
     for (unsigned k = 0; k < 2; k++) {
         memcpy(copy, buffer, two);
-        copy[two - 7 + k] = k ? CAMPAIGN_RANDOM_SITES : CAMPAIGN_RANDOM_SITES + 1;   /* k 0: the count, k 1: the first site */
+        copy[two - 8 + k] = k ? CAMPAIGN_RANDOM_SITES : CAMPAIGN_RANDOM_SITES + 1;   /* k 0: the count, k 1: the first site */
         const uint32_t crc = save_crc32(copy + 28, two - 28);
         copy[24] = (uint8_t)crc; copy[25] = (uint8_t)(crc >> 8); copy[26] = (uint8_t)(crc >> 16); copy[27] = (uint8_t)(crc >> 24);
         CHECK(save_unpack(b, copy, two) == SAVE_CORRUPT);
@@ -422,8 +426,31 @@ static void test_allegiance(void) {
     free(a); free(b);
 }
 
+/* SAVE_VERSION 10 (#391 R2): the resume rows, a valid byte, the table key, the live and at-END track bits, then offset + code hash of each live track */
+static void test_resume_rows(void) {
+    static uint8_t buffer[SAVE_MAX_BYTES + 64], copy[SAVE_MAX_BYTES + 64];
+    save_t *a = sample(), *b = calloc(1, sizeof(*b));
+    const size_t plain = save_pack(a, buffer, sizeof(buffer));
+    CHECK(plain > 0 && buffer[plain - 1] == 0 && save_unpack(b, buffer, plain) == SAVE_OK && !b->resume.valid);   /* none: one zero byte */
+    campaign_resume_t *r = &a->resume;
+    r->valid = 1; r->table_key = 0x12345678u;
+    r->live[0] = 1u << 2 | 1u << 5; r->at_end[0] = 1u << 3; r->rel[2] = 7; r->hash[2] = 0xdeadbeefu; r->rel[5] = 300; r->hash[5] = 0x01020304u;
+    const size_t size = save_pack(a, buffer, sizeof(buffer));
+    CHECK(size == plain + 4 + 2 * CAMPAIGN_MAX_TRACKS / 8 + 2 * 6);
+    CHECK(save_unpack(b, buffer, size) == SAVE_OK && b->resume.valid && b->resume.table_key == 0x12345678u && b->resume.live[0] == r->live[0] && b->resume.at_end[0] == r->at_end[0]);
+    CHECK(b->resume.rel[2] == 7 && b->resume.hash[2] == 0xdeadbeefu && b->resume.rel[5] == 300 && b->resume.hash[5] == 0x01020304u && !b->resume.rel[3]);
+    memcpy(copy, buffer, size);
+    const size_t bits = size - 2 * 6 - 2 * CAMPAIGN_MAX_TRACKS / 8;   /* the live words */
+    copy[bits + (CAMPAIGN_MAX_TRACKS / 8) - 1] = 0x80;   /* a live bit past the file's tracks (sample has fewer than 192) */
+    const uint32_t crc = save_crc32(copy + 28, size - 28);
+    copy[24] = (uint8_t)crc; copy[25] = (uint8_t)(crc >> 8); copy[26] = (uint8_t)(crc >> 16); copy[27] = (uint8_t)(crc >> 24);
+    CHECK(a->track_count < CAMPAIGN_MAX_TRACKS && save_unpack(b, copy, size) == SAVE_CORRUPT);
+    free(a); free(b);
+}
+
 int main(void) {
     test_allegiance();
+    test_resume_rows();
     test_senses();
     test_spawn_packing();
     test_a50_worst_case();
