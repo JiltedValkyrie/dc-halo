@@ -287,7 +287,7 @@ class LevelGlueTests(unittest.TestCase):
         self.assertNotIn("amove_step", bip)
         steer = LEVEL[LEVEL.index("static float ai_body_trace_for("):LEVEL.index("static float ai_body_trace(void *user")]
         self.assertIn("bip_probe(&who,pos,delta,&reach);", steer)
-        self.assertIn("return reach>=0.999f ? 1.0f : reach;", steer)    # the share of the walk along the slope, not the xy the probe made (a 3.6 degree ramp made 0.9977 of its length)
+        self.assertIn("const float answer=reach>=0.999f ? 1.0f : reach;", steer)    # the share of the walk along the slope, not the xy the probe made (a 3.6 degree ramp made 0.9977 of its length)
         self.assertNotIn("made>=0.999f*length", steer.split("if(actor && amove_on())")[1].split("} else")[0])
         self.assertNotIn("bip_step", steer)
         # #373: the hook goes through the fast-travel LOD, which steps actor_move_slot (tests/test_travel_lod_373.py pins actor_move_travel)
