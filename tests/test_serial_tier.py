@@ -46,9 +46,9 @@ class Table(unittest.TestCase):
                 self.assertIn('"' + prefix, source)
 
 
-FLOOD = ("PMOVE vel -0.00,0.01 (0.01 wu/s)", "WINC1 x", "WINC2 x", "WINC3 x", "FRAMESUM x", "FRAMELOG x", "HEAPOWNER after load: x", "AIFIRE x", "CAMDIAG view", "DYNSTEP S1 lights", "CONTROL x",
-         "HITCHX1 x", "HITCHM x", "HEAPCLASS play 60 s", "HEAPNEW swap exit", "MSG help queued x", "LOADTIME kind models", "HEAPCENSUS after load 8c412fb8 1176 B: 2a82058c")
-KEPT = ("MSG DROPPED: HUD globals tag too small", "MSG item DROPPED x", "MSG help DROPPED x", "LOADRAM x", "HEAP after load: free 2846 KB, arena free 378 KB", "HEAPCENSUS after load: 201 chunks >= 1024 B (9216 KB, 201 not listed)", "HEAPWALK hole 0: x", "VRAM LEDGER: end of load: 463 KB",
+FLOOD = ("PMOVE vel -0.00,0.01 (0.01 wu/s)", "WINC1 x", "WINC2 x", "WINC3 x", "HEAPOWNER after load: x", "AIFIRE x", "CAMDIAG view", "DYNSTEP S1 lights", "CONTROL x",
+         "HITCHM x", "HEAPCLASS play 60 s", "HEAPNEW swap exit", "MSG help queued x", "LOADTIME kind models", "HEAPCENSUS after load 8c412fb8 1176 B: 2a82058c")
+KEPT = ("FRAMESUM map 7 frames 120 F<33 0", "FRAMELOG map 7 frames 120 | avg F 12.00 ms", "HITCHX1 #4 F 121 map 7", "TRSPLIT map 7 frames 120 | a frame vtx/us: tint 0/0", "MSG DROPPED: HUD globals tag too small", "MSG item DROPPED x", "MSG help DROPPED x", "LOADRAM x", "HEAP after load: free 2846 KB, arena free 378 KB", "HEAPCENSUS after load: 201 chunks >= 1024 B (9216 KB, 201 not listed)", "HEAPWALK hole 0: x", "VRAM LEDGER: end of load: 463 KB",
         "Texture upload failed: x", "UPFAIL 3 x", "SFX block ambd0 (3 clips) NOT loaded: no AICA room", "Hitch #37 108ms", "SKY: sky 0 6 parts", "TORCH: lum_avg x1000 240", "LOADTIME files = 1743.0 ms in 15 rows")
 
 
