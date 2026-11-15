@@ -28,6 +28,8 @@ TRI_CAPS = {"floodcombat_human": 128}   # per file stem: her ruling 2026-11-13 a
 SXFAR_ROOT = ht.ROOT / "import" / "3d" / "sxfar"
 # tag path -> the folder / file stem of its SUPER XFAR files (the retail five: characters\<n>\<n>; the Flood forms: the stem is the folder of Cortana's export, the tag path has a space or an underscore of its own)
 SXFAR_MODELS = {f"characters{BS}{n}{BS}{n}": n for n in ("grunt", "sentinel", "elite", "marine", "jackal")}
+SXFAR_MODELS[f"characters{BS}elite{BS}elite_special{BS}elite_special"] = "elite_special"   # F-LOD-ALL-TIERS: the elite box body on the elite special's bounds and texture
+SXFAR_MODELS[f"characters{BS}marine_armored{BS}marine_armored"] = "marine_armored"   # F-LOD-ALL-TIERS (her 2026-11-15 rule): the armoured marine, one body of the far slot (arms, helmet, face, legs, torso)
 SXFAR_MODELS.update({f"characters{BS}floodcombat_human{BS}floodcombat_human": "floodcombat_human", f"characters{BS}floodcombat elite{BS}floodcombat elite": "floodcombat_elite",
                      f"characters{BS}flood_infection{BS}flood_infection": "flood_infection", f"characters{BS}floodcarrier{BS}floodcarrier": "floodcarrier"})
 
