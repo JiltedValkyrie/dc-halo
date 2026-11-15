@@ -21,7 +21,7 @@ MAKEFILE = (ROOT / "Makefile").read_text(encoding="utf-8")
 MP = (ROOT / "mk/mp.mk").read_text(encoding="utf-8")
 LEVEL = (ROOT / "src/level.c").read_text(encoding="utf-8")
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
-HOT = ("portal_walk", "compute_visibility", "emit", "clip_emit", "chunk_strips_base", "chunk_strips_generic", "chunk_strips_base_m2", "chunk_strips_generic_m2",
+HOT = ("placed_decals_draw", "portal_walk", "compute_visibility", "emit", "clip_emit", "chunk_strips_base", "chunk_strips_generic", "chunk_strips_base_m2", "chunk_strips_generic_m2",
        "draw_chunk", "build_ctx", "draw_part", "draw_env_part", "draw_matcap_part", "draw_regions", "draw_models", "draw_decals", "draw_shadows", "draw_list",
        "build_chunk_order", "render_world")
 COLD = ("gallery_load_entry", "gallery_h2sky_load", "gallery_pose", "gallery_probe", "gallery_halo_draw", "gallery_model_pass",

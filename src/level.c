@@ -95,6 +95,7 @@
 #include "dcmd_fit.h"
 #include "weapon.h"
 #include "fx.h"
+#include "placed_decals.h"   /* #379 placed decals, phase 1 */
 #include "anim.h"
 #include "corpse.h"
 #include "skull_places.h"   /* #33 the found-skull pickup places */
@@ -3576,6 +3577,8 @@ static pvr_ptr_t xfar_vram_alloc(size_t bytes) {
     return p;
 }
 static void xfar_load_cross_quads(void);
+static void placed_decals_load(void);   /* #379: below, with draw_decals */
+static void placed_decals_free(void);
 static void space_glow_take(void);   /* #103 (draw_space_glow) */
 static unsigned space_glow_count;
 /* The OpenCE mover (1:1 gameplay: our additions degrade, the mover is never dropped for RAM): one attempt, and when it failed for RAM alone (AMOVE_LOAD_NO_RAM: not disabled, not a stale .dcm)
@@ -4100,6 +4103,7 @@ static int load_assets(const char *name) {
 #endif
         load_cards();
         resolve_card_requests();
+        placed_decals_load();   /* #379: after the cards, so the sign textures take only the VRAM beyond the lazy reserve */
     } else lazy_reserve = FIT_SLACK;
     load_phase("model tex/cards");
     ram_step_row(RAM_STEP_CARDS);
@@ -7347,6 +7351,7 @@ static void unload_models(void) {
 #if DCE_MULTIPLAYER
     mp_female_free();
 #endif
+    placed_decals_free();   /* #379: the table and the sign textures go with the level */
     cryo_choreo_reset();
     confetti_free();   /* GRUNT BIRTHDAY PARTY: the pool goes with the level (the corpses it follows do) */
     ram_l2_char_base = 0;   /* RAM LADDER L2 latches per load: never into the viewer or the next map */
@@ -23021,6 +23026,220 @@ static void draw_decals(void) {
     }
 }
 
+/* ---- #379 placed decals, phase 1: the scenario's floor paint / signage and scorches (src/placed_decals.h, tools/assets/decals.py, docs/plans/FEATURE_GAPS.md F-DECALS-379) ----
+ * Halo: DCE DEPARTURE (the caps, see placed_decals.h; OpenCE streams every decal of the clusters in the PVS: structure_runtime_decals.c:150-240). Campaign only, off at Performance
+ * (decal_quality 0), never in a cutscene. At load: the pak's table, each row's ray (decals.c decal_new: collision_test_vector, 1 wu along the direction) against the loaded BSP, so a
+ * decal of another BSP finds no surface and is dropped, the sign textures (VQ, at most PD_MAX_TEX) only while they leave VRAM free beyond the lazy reserve. Every frame: the nearest
+ * PD_DRAW_CAP within PD_FADE_WU, flat quads (4 vertices), a scorch with the existing scorch cell (no texture of its own), a sign with its own texture on the translucent list. */
+typedef struct { float c[3], t[3], u[3], n[3]; } pd_live_t;   /* the surface point, the quad's right and up axes, its normal */
+static struct {
+    pd_row_t *rows;           /* the resolved rows: pos = the surface point */
+    pd_live_t *live;
+    uint32_t count;
+    uint16_t ntex, ntex_up;   /* in the pak, loaded (the first ntex_up: the most used) */
+    uint8_t signs_off;        /* a reload after a PVR restart failed: signs are not drawn (scorches still are) */
+    pvr_ptr_t mem[PD_MAX_TEX];
+    pvr_poly_hdr_t hdr[PD_MAX_TEX];
+    pd_tex_t tex[PD_MAX_TEX];
+    uint32_t vram;
+} pd;
+static void placed_decals_free(void) {
+    for (unsigned i = 0; i < PD_MAX_TEX; i++) if (pd.mem[i]) pvr_mem_free(pd.mem[i]);
+    free(pd.rows); free(pd.live);
+    memset(&pd, 0, sizeof(pd));
+}
+static void placed_decals_forget(void) {   /* the PVR restarted (level_pvr_start): its texture memory went with it; the next draw uploads them again */
+    for (unsigned i = 0; i < PD_MAX_TEX; i++) pd.mem[i] = NULL;
+}
+static int placed_decal_upload(FILE *f, unsigned i) {
+    const pd_tex_t *t = &pd.tex[i];
+    const uint32_t bytes = (t->bytes + 31u) & ~31u;
+    uint8_t *blob = memalign(32, bytes);
+    pvr_ptr_t mem = blob ? pvr_mem_malloc(bytes) : NULL;
+    if (!blob || !mem || !read_at(f, t->offset, blob, t->bytes)) { if (mem) pvr_mem_free(mem); free(blob); return 0; }
+    memset(blob + t->bytes, 0, bytes - t->bytes);
+    pvr_txr_load(blob, mem, bytes);
+    free(blob);
+    pak_texture e;
+    memset(&e, 0, sizeof(e));
+    e.side = t->side; e.fmt = (uint8_t)t->fmt; e.flags = (uint8_t)t->flags; e.mips = 0;
+    texhdr_work_t w;
+    memset(&w, 0, sizeof(w));
+    w.mem = mem;
+    make_headers_work(&w, &e);
+    pd.mem[i] = mem; pd.hdr[i] = w.tr;   /* the translucent list, alpha blended: the paint's own alpha cuts the arrow, the vertex alpha is the fade */
+    return 1;
+}
+static void placed_decals_frame_of(const pd_row_t *r, const float n[3], const float dir[3], unsigned index, pd_live_t *out) {
+    memcpy(out->n, n, sizeof(out->n));
+    if ((r->flags & PD_FLAG_NO_RANDOM_ROTATION) && r->kind == PD_KIND_SIGN) {
+        /* the paint keeps the direction its placement gave: on a floor or ceiling the arrow points along the dominant horizontal axis of the direction (the a10 CRYO B arrows come in
+         * +y / -y pairs by lane: decals.c:1617 snap to axis), on a wall the sign stands upright. DEPARTURE from OpenCE's tangent rule (decals.c:1610-1670), checked against the data only. */
+        float a[3] = { 0.0f, 0.0f, 0.0f }, u[3];
+        if (shz_fabsf(n[2]) > 0.7f) { const int ax = shz_fabsf(dir[0]) >= shz_fabsf(dir[1]) ? 0 : 1; a[ax] = dir[ax] >= 0.0f ? 1.0f : -1.0f; }
+        else a[2] = 1.0f;
+        const float k = shz_vec3_dot(shz_vec3_deref(a), shz_vec3_deref(n));
+        for (int c = 0; c < 3; c++) u[c] = a[c] - n[c] * k;
+        const float l2 = shz_vec3_magnitude_sqr(shz_vec3_deref(u));
+        if (l2 > 1.0e-6f) {
+            const float inv = shz_inv_sqrtf(l2);
+            for (int c = 0; c < 3; c++) out->u[c] = u[c] * inv;
+            const shz_vec3_t right = shz_vec3_cross(shz_vec3_deref(out->u), shz_vec3_deref(n));   /* right = up x normal */
+            out->t[0] = right.x; out->t[1] = right.y; out->t[2] = right.z;
+            return;
+        }
+    }
+    scorch_decal_frame(n, 0.7f * (float)(index + 1u), out->t, out->u);   /* a scorch: a repeatable rotation of its own */
+}
+static void placed_decals_load(void) {
+    placed_decals_free();
+    if (!campaign_mode || firefight_mode || cinema_mode || gallery_on || decal_quality < 1 || !coll_loaded()) return;
+#if DCE_MULTIPLAYER
+    if (mp_mode) return;
+#endif
+    FILE *f = fopen(map_file("decals.pak"), "rb");
+    if (!f) return;
+    uint8_t head[64];
+    long fsz = 0;
+    if (!fseek(f, 0, SEEK_END)) fsz = ftell(f);
+    pd_head_t h;
+    pd_row_t *rows = NULL;
+    uint8_t *tab = NULL;
+    int ok = fsz >= 64 && read_at(f, 0, head, 64) && !pd_parse_head(head, (size_t)fsz, &h);
+    if (ok) {
+        rows = malloc((size_t)(h.count ? h.count : 1) * sizeof(pd_row_t));
+        tab = malloc(32u * (h.ntex ? h.ntex : 1u));
+        ok = rows && tab && (!h.ntex || read_at(f, 64, tab, 32u * h.ntex)) && (!h.count || read_at(f, h.rows_off, rows, (size_t)h.count * sizeof(pd_row_t))) && !pd_check_rows(rows, h.count, h.ntex);
+    }
+    if (ok) {
+        memcpy(pd.tex, tab, 32u * h.ntex);
+        for (unsigned i = 0; i < h.ntex && ok; i++) {   /* the texture rows: inside the file, a VQ twiddled ARGB4444 square of a sane size */
+            const pd_tex_t *t = &pd.tex[i];
+            ok = t->side >= 8 && t->side <= 256 && !(t->side & (t->side - 1)) && t->fmt == 2 && t->flags == 3 && t->bytes >= 2048u && t->bytes <= 70000u && (long)t->offset + (long)t->bytes <= fsz;
+        }
+    }
+    free(tab);
+    if (!ok) { printf("DECALS: %s refused (bad or stale decals.pak)\n", map_file("decals.pak")); free(rows); fclose(f); memset(&pd, 0, sizeof(pd)); return; }
+    pd.ntex = h.ntex;
+    /* the textures: the most used first, while VRAM beyond the lazy reserve and a 32 KB slack remains (the level then runs as before for the rest) */
+    unsigned up = 0, signs_wanted = 0;
+    for (uint32_t i = 0; i < h.count; i++) signs_wanted += rows[i].kind == PD_KIND_SIGN;
+    if (signs_wanted)
+        for (; up < h.ntex; up++) {
+            const uint32_t bytes = (pd.tex[up].bytes + 31u) & ~31u;
+            if (pvr_mem_available() < (size_t)bytes + lazy_reserve + 32u * 1024u || !placed_decal_upload(f, up)) break;
+            pd.vram += bytes;
+        }
+    pd.ntex_up = (uint16_t)up;
+    pd_live_t *live = malloc((size_t)(h.count ? h.count : 1) * sizeof(pd_live_t));
+    uint32_t kept = 0, no_surface = 0, no_tex = 0;
+    for (uint32_t i = 0; live && i < h.count; i++) {
+        pd_row_t r = rows[i];
+        if (r.kind == PD_KIND_SIGN && r.tex >= up) { no_tex++; continue; }
+        float dir[3];
+        pd_normal(r.yaw, r.pitch, dir);
+        const float from[3] = { r.pos[0] - dir[0] * 0.05f, r.pos[1] - dir[1] * 0.05f, r.pos[2] - dir[2] * 0.05f };
+        const float to[3] = { r.pos[0] + dir[0] * PD_RAY_WU, r.pos[1] + dir[1] * PD_RAY_WU, r.pos[2] + dir[2] * PD_RAY_WU };
+        coll_trace_t tr;
+        if (!coll_trace(from, to, 0.0f, &tr) || !(tr.fraction < 1.0f)) { no_surface++; continue; }   /* another BSP's decal, or nothing within 1 wu */
+        const float n[3] = { tr.normal[0], tr.normal[1], tr.normal[2] };
+        const float nl = shz_vec3_magnitude_sqr(shz_vec3_deref(n));
+        if (!(nl > 0.9f && nl < 1.1f) || shz_vec3_dot(shz_vec3_deref(n), shz_vec3_deref(dir)) > -0.05f) { no_surface++; continue; }   /* front facing surfaces only (decals.c: _collision_test_front_facing_surfaces_bit) */
+        { const shz_vec3_t hit = shz_vec3_lerp(shz_vec3_deref(from), shz_vec3_deref(to), tr.fraction); r.pos[0] = hit.x; r.pos[1] = hit.y; r.pos[2] = hit.z; }
+        pd_live_t *l = &live[kept];
+        for (int c = 0; c < 3; c++) l->c[c] = r.pos[c];
+        placed_decals_frame_of(&r, n, dir, i, l);
+        rows[kept++] = r;
+    }
+    fclose(f);
+    if (!live || !kept) {
+        printf("DECALS: none on this BSP (%lu in the pak, %lu without a surface here, %lu without a texture)\n", (unsigned long)h.count, (unsigned long)no_surface, (unsigned long)no_tex);
+        free(live); free(rows);
+        for (unsigned i = 0; i < PD_MAX_TEX; i++) if (pd.mem[i]) { pvr_mem_free(pd.mem[i]); pd.mem[i] = NULL; }
+        memset(&pd, 0, sizeof(pd));
+        return;
+    }
+    pd.rows = rows; pd.live = live; pd.count = kept;
+    printf("DECALS: %lu placed of %lu in the pak (%lu no surface here, %lu no texture), %u of %u sign textures %lu KB VRAM (lazy reserve %lu KB, %lu KB free), table %lu B\n", (unsigned long)kept,
+           (unsigned long)h.count, (unsigned long)no_surface, (unsigned long)no_tex, (unsigned)up, (unsigned)h.ntex, (unsigned long)(pd.vram / 1024), (unsigned long)(lazy_reserve / 1024),
+           (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(kept * (sizeof(pd_row_t) + sizeof(pd_live_t))));
+}
+LEVEL_HOT
+static void placed_decals_draw(void) {
+    if (!pd.count || !walk_mode || cinema_mode || !campaign_mode || firefight_mode || decal_quality < 1 || CPERF_OFF(CP_FX)) return;
+    uint16_t idx[PD_DRAW_CAP];
+    float d2[PD_DRAW_CAP];
+    const unsigned n = pd_pick(pd.rows, pd.count, cam, fwd_axis, PD_DRAW_CAP, idx, d2);
+    if (!n) return;
+    if (pd.ntex_up && !pd.mem[0] && !pd.signs_off) {   /* the PVR restarted since the load: the textures again (a file read once; a failure keeps the scorches only) */
+        FILE *f = fopen(map_file("decals.pak"), "rb");
+        unsigned up = 0;
+        while (f && up < pd.ntex_up && placed_decal_upload(f, up)) up++;
+        if (f) fclose(f);
+        if (up < pd.ntex_up) {
+            for (unsigned i = 0; i < PD_MAX_TEX; i++) if (pd.mem[i]) { pvr_mem_free(pd.mem[i]); pd.mem[i] = NULL; }
+            pd.signs_off = 1;
+            printf("DECALS: signs off (PVR restart, the textures did not fit)\n");
+        }
+    }
+    const int scorch_ok = fx_sheet_ready(FX_SHEET_DECAL);
+    float suv[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+    if (scorch_ok) { fx_sprite_uv(FX_SHEET_DECAL, 0, suv); scorch_uv_inset(suv, fx_sheet_wh[FX_SHEET_DECAL][0], fx_sheet_wh[FX_SHEET_DECAL][1]); }
+    static const float full_uv[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
+    int hdr_sent = -2;   /* -1 the scorch cell's header, 0.. a sign texture's */
+    for (int pass = 0; pass < 2; pass++)   /* the scorches (one header), then the signs (a header a texture) */
+    for (unsigned q = 0; q < n && verts_left > 12; q++) {
+        const pd_row_t *r = &pd.rows[idx[q]];
+        const pd_live_t *l = &pd.live[idx[q]];
+        const int sign = r->kind == PD_KIND_SIGN;
+        if (sign != pass) continue;
+        if (sign ? (pd.signs_off || !pd.mem[r->tex]) : !scorch_ok) continue;
+        const float fade = pd_fade(d2[q]);
+        if (fade <= 0.0f) continue;
+        const float s = (float)r->radius_milli * 0.001f, lift = 0.012f + 0.0004f * (float)(idx[q] & 7u);
+        float vx[4], vy[4], vz[4];
+        int visible = 0;
+        for (int k = 0; k < 4; k++) {
+            const float sx = (k & 1) ? s : -s, sy = (k & 2) ? -s : s;
+            float wp[3], camv[3];
+            for (int c = 0; c < 3; c++) wp[c] = l->c[c] + l->n[c] * lift + l->t[c] * sx + l->u[c] * sy;
+            to_camera(wp, camv);
+            vx[k] = camv[0]; vy[k] = camv[1]; vz[k] = camv[2];
+            if (vz[k] > near_z && vz[k] < FAR_Z) visible = 1;
+        }
+        if (!visible) continue;
+        const int want = sign ? (int)r->tex : -1;
+        if (hdr_sent != want) {
+            pvr_prim(sign ? (const void *)&pd.hdr[r->tex] : (const void *)&fx_hdr[FX_SHEET_DECAL][0], sizeof(fx_hdr[0][0]));
+            hdr_sent = want;
+        }
+        uint32_t argb, oargb;
+        if (sign) { const uint32_t lit = (uint32_t)(PD_SIGN_LIGHT * 255.0f + 0.5f); argb = (uint32_t)(fade * PD_SIGN_OPACITY * 255.0f + 0.5f) << 24 | lit << 16 | lit << 8 | lit; oargb = 0; }   /* the paint's colour at 78 %, about 85 % opaque, the fade on the vertex alpha */
+        else {   /* the dynamic scorch's double multiply, faded toward neutral (draw_decals) */
+            const float sf = fade * PD_SCORCH_OPACITY;   /* about 60 % strength: the lerp toward neutral is the opacity */
+            const uint32_t base = (uint32_t)(sf * DECAL_NEUTRAL * 255.0f + 0.5f), off = (uint32_t)((1.0f - sf) * 127.5f + 0.5f);
+            argb = 0xff000000u | base << 16 | base << 8 | base; oargb = off << 16 | off << 8 | off;
+        }
+        const float *uv = sign ? full_uv : suv;
+        for (int k = 0; k < 4; k++) {
+            if (vz[k] < near_z) vz[k] = near_z;
+            const float inv = shz_invf_fsrra(vz[k]);
+            pvr_vertex_t v;
+            v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+            v.oargb = oargb; v.argb = argb;
+            v.x = scr_mid + vx[k] * inv * focal * xsq * rscale_x;
+            v.y = 240.0f * rscale - vy[k] * inv * focal * rscale;
+            v.z = inv;
+            v.u = (k & 1) ? uv[2] : uv[0];
+            v.v = (k & 2) ? uv[3] : uv[1];
+            pvr_prim(&v, sizeof(v));
+        }
+        verts_left = verts_left > 4 ? verts_left - 4 : 0;
+        frame_vertices += 4;
+        frame_triangles += 2;
+    }
+}
+
 /* ---- object shadows (shadow.h: OpenCE trace and the Dreamcast quad) ----
  * One 32 x 32 RGB565 soft disc (2 KB of VRAM), made here; one header: translucent list, src ZERO / dst "inverse other colour" so the PVR
  * computes dst x (1 - texel x vertex colour), OpenCE's SRCBLEND ZERO / DESTBLEND INVSRCCOLOR (rasterizer_xbox_shadows.c). */
@@ -24706,6 +24925,7 @@ static void draw_list(int translucent) {
 #endif
         PROFILE_JOB(FP_SHADOW, FX_TIMED(1, draw_shadows()));   /* the object shadows the opaque model pass queued */
         PROFILE_JOB(FP_FX, FX_TIMED(1, draw_decals()));
+        PROFILE_JOB(FP_FX, FX_TIMED(1, placed_decals_draw()));   /* #379 phase 1: the scenario's floor paint / signs and scorches */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_projectiles()));
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_loot_beacons()));   /* FIREFIGHT: the loot's light shafts */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_vehicle_lights()));   /* the vehicles' headlights and taillights */
@@ -27178,6 +27398,7 @@ static void level_pvr_start(const video_t *video) {
         shadow_mod_kb = sv ? tw * th * 32u * (1u + (uint32_t)p.opb_overflow_count) * 2u / 1024u : 0;
         if (sv) printf("PVR: OP_MOD list on (shadow volumes), 8 word bins: %lu KB of texture RAM\n", (unsigned long)shadow_mod_kb);
     }
+    placed_decals_forget();   /* #379: the sign textures went with the PVR; the next draw uploads them again */
     shadow_tex_forget();
     sun_tex_forget();
     lh_ring_forget();   /* #217 */

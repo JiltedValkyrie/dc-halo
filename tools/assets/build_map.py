@@ -178,6 +178,7 @@ def steps(name):
         "impostors": [T + "bake_impostors.py", *m],
         "cutscene-cards": [T + "cutscene_cards.py", *m],   # cutscene_cards.pak: the atlases of the baked scenes' card rows only (her ruling 2026-10-30); after placements, campaign and impostors
         "cross-quads": [T + "xfar.py", *m],   # cross_quads.pak: the far-far cross-quads (docs/PERF_NOTES.md "Far-far props"); after models (reads models.pak / models.json); models_x.pak is written by the models step
+        "decals": [T + "decals.py", *m],   # decals.pak (#379 phase 1): the scenario's floor paint / signage and scorches, the sign textures VQ; reads the tags only; campaign maps (the MULTIPLAYER maps drop it below)
         "audio": ["tools/audio/convert_audio.py", *m, "--categories", "sfx"],
         "aivox": [T + "aivox.py", *m],   # no unit vocal audio on an Alpha map yet (no AI): removes stale outputs and does nothing else
         "footsteps": [T + "export_footsteps.py", *m],   # sfx/footsteps.bin + the "footsteps" play block; needs collision, audio; before sfx
@@ -269,6 +270,7 @@ def steps(name):
         table["dco-touch"] = [T + "dco_touch.py", *m]
         order += [k for k in mp if k not in order]   # a hosted Halo 2 map's netgame / nav steps (mp_maps.MP_H2_HOSTED): last, after the host's own
         table.update(mp)
+        order.remove("decals"); table.pop("decals")   # #379: placed decals are campaign only
         table["cross-quads"] = table["cross-quads"] + ["--no-rock-cards", "--no-cards"]   # her 2026-11-04 order: no rock cross-quads in a match; a rock's far form is its models_x.pak hand cut (import/3d/<map>/scenery/<name>/), else it fades at OBJECT DISTANCE. Trees and plants keep their cards. The campaign maps never take this branch.
         table["anims"] = [T + "mp_anims.py"] + table["anims"][1:]   # convert_anims + the match's player unit's rig map (mp_anims.py; convert_anims.py untouched)
         table["models"] = [T + "mp_models.py"] + table["models"][1:]   # convert_models + the female Spartan (mp_spartan_f.py: spartan_f.bin; convert_models.py untouched)
@@ -600,7 +602,7 @@ def stage_map(name, disc):
     if (src / "bodymesh.bin").exists() and (src / "campaign" / "runtime_audit.json").exists():
         import body_mesh   # the lead's rule: a map over the floor tripwire drops its largest non-hero body mesh, never raises the tripwire
         body_mesh.fit(name)
-    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cross_quads.pak", "cutscene_cards.pak", "anims.pak", "anims_ff.pak", *SUBTITLE_FILES, "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin", "vehcoll.pak", "vehfeat.pak", "ffbody.bin", "mpgame.bin", "mpnav.bin", "mpcamo.bin", "spartan_f.bin", *(f"mp{k}_{h2}.bin" for h2 in mp_maps.MP_H2_HOSTED for k in ("game", "nav")), *(f"vehicles_{h2}.bin" for h2 in mp_maps.MP_H2_VEHICLES)):   # ffbody.bin: FIREFIGHT's extra clips of the Chief (convert_anims.py), never read by the campaign
+    for f in ("tagindex.bin", "bitmaps.pak", "hud_sprites.pak", "models.pak", "models_b.pak", "models_f.pak", "shadow_proxy.pak", "models_a.pak", "models_x.pak", "cross_quads.pak", "decals.pak", "cutscene_cards.pak", "anims.pak", "anims_ff.pak", *SUBTITLE_FILES, "weapons.bin", "bodymesh.bin", "map.bin", "shield.bin", "vehicles.bin", "vehpaths.bin", "vehcoll.pak", "vehfeat.pak", "ffbody.bin", "mpgame.bin", "mpnav.bin", "mpcamo.bin", "spartan_f.bin", *(f"mp{k}_{h2}.bin" for h2 in mp_maps.MP_H2_HOSTED for k in ("game", "nav")), *(f"vehicles_{h2}.bin" for h2 in mp_maps.MP_H2_VEHICLES)):   # ffbody.bin: FIREFIGHT's extra clips of the Chief (convert_anims.py), never read by the campaign
         if (src / f).exists():
             copy(src / f, dst / f)
     if (src / "tags.pak").exists():
