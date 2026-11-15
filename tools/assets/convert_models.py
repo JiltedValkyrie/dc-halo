@@ -278,7 +278,7 @@ CHARACTER_SLOT_LODS = {"characters\\elite\\elite_special\\elite_special": ("medi
                        "characters\\jackal\\jackal": ("super low", "super low")}
 # The Jackal (her ruling 2026-11-10, "these guys tank the framerate everywhere"; Halo: DCE DEPARTURE, SH4 vertex cost): two tiers and the card.
 # Near is Halo's super low, whole, at every OBJECT DETAIL (CHARACTER_SLOT_LODS above: 525 triangles drawn; the Balanced near was Halo's medium,
-# 1,351); far is Cortana's sealed cut of that super low with both heads Halo's own (import/3d/<map>/characters/jackal/jackal_far.obj,
+# 1,351); far is Cortana's cut of that super low (hand cut A 2026-11-15: the body a welded decimation, the armored helmet's front Halo's own, the base head whole) (import/3d/<map>/characters/jackal/jackal_far.obj,
 # FAR_OVERRIDE: 349 drawn). Her ruling 2026-11-13 reverses the 2026-11-10 world-distance switch (MODEL_TIER_NEAR_WU, gone): the Jackal, the carrier and both combat forms follow
 # the grunts and elites, OBJECT DETAIL BALANCED's near set (level.c balanced_note: the aimed hostile and the 2 nearest, the rest far) and OpenCE's pixel switch at the other settings.
 # The Flood forms of d20 / c10 (#304 / #287, her b2 boot: the Flood tank the Keyes frame; Lead GO 2026-11-13, DEPARTURE, performance): the far geometry stays Halo's own lowest
