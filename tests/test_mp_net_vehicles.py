@@ -70,10 +70,10 @@ class Glue(unittest.TestCase):
         """#209 (a bot feature): an upright vehicle with a free seat is the flip row as MP_ITEM_RIDE; the bot boards by the player's own press (the seat rule, units.c:2993),
         drives with a guest's pad (mp_nv_control), guns with its brain's aim, and its seat clips tick in every match."""
         rows = self.body("__attribute__((noinline)) static int mp_level_bot_flips(")
-        self.assertIn("const int ride = up && mp_level_bot_rideable(v), none = up && !ride;", rows)
+        self.assertIn("const unsigned free = up ? mp_level_bot_rideable(v) : 0u;\n        const int ride = free != 0, none = up && !ride;", rows)
         self.assertIn("it->kind = ride ? MP_ITEM_RIDE : MP_ITEM_FLIP;", rows)
         self.assertIn("if (none) mp_bots_item_forget(r->bot, MP_LEVEL_BOTS, n + k);", rows)
-        ride = self.body("static int mp_level_bot_rideable(const vehicle_t *v) {")
+        ride = self.body("static unsigned mp_level_bot_rideable(const vehicle_t *v) {")
         for text in ("v->up[2] <= VEHICLE_FLIP_MIN_UP_Z", "VEH_F_DEAD | VEH_F_UPEND", "DCVH_VEHICLE_TURRET", "!v->rider[s]"):
             self.assertIn(text, ride)
         self.assertNotIn("ALIEN_FIGHTER", ride)
@@ -98,6 +98,23 @@ class Glue(unittest.TestCase):
         self.assertIn("for (unsigned w = 0; w < (unsigned)r->match.game.count; w++) {", guest)
         self.assertNotIn("w < tk->humans", guest)
         self.assertIn("for (unsigned p = 1; p < (unsigned)r->match.game.count && !found; p++) {", self.body("MP_NV_SMALL static void mp_level_guest_turrets("))
+
+    def test_bot_personas_ride(self):
+        """#229: the ride row carries its free seats; the bot boards its persona's seat, a driver waits for a mate, a mate's horn calls a bot (mp_bot_style.h mp_bot_seat_row)."""
+        rows = self.body("__attribute__((noinline)) static int mp_level_bot_flips(")
+        self.assertIn("it->wpn = ride ? (uint8_t)free : MP_PREF_NONE;", rows)
+        self.assertIn("free |= mp_level_seat_kind(v, s);", self.body("static unsigned mp_level_bot_rideable(const vehicle_t *v) {"))
+        board = self.body("static void mp_level_bot_board(")
+        self.assertIn("if (seat >= 0 && !mp_bot_seat_fits(pref, mp_level_seat_kind(v, seat))) {", board)
+        horns = self.body("MP_NV_SMALL static void mp_level_bot_horns(")
+        for text in ("mp_horn_live(k)", "!sp->horn", "mp_enemies(&r->match.game, b + 1, dp)", "r->flip_claim[k] = (int8_t)(best + 1);"):
+            self.assertIn(text, horns)
+        self.assertLess(self.level.index("w.item_count = mp_level_bot_flips(r, spots, base, n);"), self.level.index("mp_level_bot_horns(r, spots, base, n);"))
+        self.assertLess(self.level.index("mp_level_bot_horns(r, spots, base, n);"), self.level.index("mp_bots_think(r->bot + base, bots, &w, r->self + base"))
+        ctl = self.body("static void mp_level_vehicle_ctl(void) {")
+        self.assertLess(ctl.index("mp_horn_tick[player_vehicle] = (uint16_t)(gameplay.tick + 1u);"), ctl.index("if (mp_mode != 2 || r->online.ticket.role != NET_ROLE_HOST) return;"))
+        self.assertIn("sf->hold = (uint8_t)(sp && sp->wait_s && c >= 0 && c != b", self.level)
+        self.assertIn("if (driver ? r->bot[b].stuck_why == MP_STUCK_BLOCKED : r->ride_ticks[b] >= MP_LEVEL_RIDE_ALONE_TICKS) {", self.body("static void mp_level_bot_seated("))   # #229: the wait never trips the alone exit
 
     def test_splat_credit_in_local_matches_too(self):
         """Issue #100 (Flycast, offline Blood Gulch): the driver's run-over killed the bot with attacker none, so no kill was scored. The driver owns it in a local

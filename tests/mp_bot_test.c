@@ -1223,6 +1223,42 @@ int main(void) {
         CHECK(!mp_bot_item_wanted(&f1, &fw, 0) && mp_bot_item_wanted(&f2, &fw, 0), "at the wheel: no pickup goal either");
     }
 
+    {   /* #229: the persona's seat (mp_bot_style.h mp_bot_seat_row, Scholar's table): a Ghost (the wheel only) for a DRIVER, not a GUNNER or a RIDER; FOOT never */
+        mp_item_t ride = { { 4.0f, 0.0f, 0.0f }, MP_ITEM_RIDE, 1, 100, MP_RIDE_WHEEL, 0 };
+        mp_bot_world_t fw;
+        memset(&fw, 0, sizeof(fw));
+        fw.item = &ride; fw.item_count = 1;
+        mp_bot_t zealot, ultra, bravo, coward, kilo;
+        mp_bot_init(&zealot, 1, MP_SKILL_NORMAL, 1); zealot.persona = 0;
+        mp_bot_init(&ultra, 2, MP_SKILL_NORMAL, 1); ultra.persona = 1;
+        mp_bot_init(&bravo, 3, MP_SKILL_NORMAL, 1); bravo.persona = 3;
+        mp_bot_init(&coward, 4, MP_SKILL_NORMAL, 1); coward.persona = 10;
+        mp_bot_init(&kilo, 5, MP_SKILL_NORMAL, 1); kilo.persona = MP_STYLE_KILO;
+        CHECK(mp_bot_item_wanted(&zealot, &fw, 0) && !mp_bot_item_wanted(&ultra, &fw, 0) && !mp_bot_item_wanted(&bravo, &fw, 0) && !mp_bot_item_wanted(&coward, &fw, 0) &&
+              mp_bot_item_wanted(&kilo, &fw, 0), "a Ghost: the drivers and Kilo's held row (any seat), not the gunner, the rider or the coward");
+        ride.wpn = MP_RIDE_GUN | MP_RIDE_PASS;   /* a Warthog with a mate at the wheel */
+        CHECK(!mp_bot_item_wanted(&zealot, &fw, 0) && mp_bot_item_wanted(&ultra, &fw, 0) && mp_bot_item_wanted(&bravo, &fw, 0) && !mp_bot_item_wanted(&coward, &fw, 0), "the wheel taken: the gunner and the rider");
+        ride.wpn = MP_RIDE_PASS;
+        CHECK(!mp_bot_item_wanted(&ultra, &fw, 0) && mp_bot_item_wanted(&bravo, &fw, 0), "only the side seat: the rider");
+        ride.wpn = MP_RIDE_WHEEL | MP_RIDE_GUN | MP_RIDE_PASS;
+        CHECK(!mp_bot_item_wanted(&coward, &fw, 0), "Coward never takes a seat");
+        CHECK(mp_bot_seat_row(6)->seat == MP_SEATPREF_DRIVER && mp_bot_seat_row(6)->wait_s == 10 && mp_bot_seat_row(6)->horn, "Tango waits 10 s, answers the horn");
+        CHECK(mp_bot_seat_row(MP_STYLE_KILO)->seat == MP_SEATPREF_ANY && mp_bot_seat_row(8)->seat == MP_SEATPREF_ANY && !mp_bot_seat_row(8)->horn, "Kilo and Teabagger held for her");
+        CHECK(mp_bot_seat_row(MP_STYLE_ROWS) == NULL, "14 rows");
+    }
+
+    {   /* #229: at the wheel waiting for a mate (mp_bot_self_t.hold) it asks no move; free, it drives on */
+        reset(2);
+        body[1].pos[0] = 400.0f;
+        self.range = 1000.0f; self.seat = MP_SEAT_DRIVE; self.hold = 1;
+        mp_bot_init(&b, 0, MP_SKILL_LEGENDARY, 1);
+        int moved = 0;
+        for (world.tick = 10; world.tick < 60; world.tick++) { think(&b, 8, &o); moved |= o.move; turn(&o); }
+        CHECK(!moved && b.stuck_why == MP_STUCK_NONE, "held: no move, no BLOCKED");
+        self.hold = 0; think(&b, 8, &o);
+        CHECK(o.move, "the mate is in: it drives");
+    }
+
     {   /* #209: in a gun or passenger seat the bot aims and fires, never moves or throws; on foot the same bot goes for the target */
         int moved = 0, fired = 0, threw = 0;
         reset(2);
