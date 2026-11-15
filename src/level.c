@@ -31563,12 +31563,66 @@ static void travel_lod_frame(void) {
     travel_lod_on = 1;
     if (!travel_lod_logged) { travel_lod_logged = 1; printf("TRAVEL LOD: on at %.2f wu/tick (far actors walk every 2nd / 4th tick while the ride is fast)\n", (double)shz_sqrtf(shz_vec3_magnitude_sqr(shz_vec3_deref(v->vel)))); }
 }
+/* CROWD SWARM (her perf order 2026-11-15 via Lead: more than 5 enemies starts to cut, about 20 popcorn Flood is a slideshow; campaign only; Halo: DCE DEPARTURE for performance:
+ * OpenCE walks every biped through collision_move_pill, bipeds.c biped_update_physics :2371 -> :2633). While more than SWARM_CROWD infection / carrier forms are awake, such a form
+ * walks with point rays (swarm_move.h: a ray along the walk at step height, one slide, a ray down for the floor) through the level BSP with its placed scenery (coll_trace) and the
+ * vehicle hulls (vehcoll_trace), then the door panel clip, not through the mover. A step with no floor in reach (a fall, a ledge) or a steep floor goes through the mover. The run-over
+ * (vehicle_runover_frame calls actor_move_slot itself: the hull's push and the pop) and every other kind are unchanged. Host: Junior's crowd bench, 20 forms on d40f, the tick 19.0 us
+ * to 7.9 us. LEFTOVER: a form clips a corner by up to its radius and does not slide on a second face; no mover state (its speed along a slope) while the crowd lasts. */
+#include "swarm_move.h"
+#define SWARM_CROWD 8   /* awake infection / carrier forms above which they walk the swarm way */
+static uint8_t swarm_on, swarm_logged;
+static uint32_t swarm_steps, swarm_fallbacks;   /* this load (the summary row) */
+static void swarm_frame(void) {
+    swarm_on = 0;
+    if (!campaign_mode || firefight_mode || mp_mode || cinematic_on || !amove_on()) return;
+    unsigned n = 0;
+    for (int k = 0; k < GP_MAX_ACTORS; k++) {
+        const gameplay_actor_t *a = &gameplay.actors[k];
+        n += a->occupied && a->state != GP_DEAD && !a->dormant && (a->kind == GP_INFECTION || a->kind == GP_CARRIER);
+    }
+    swarm_on = n > SWARM_CROWD;
+    if (swarm_on && !swarm_logged) { swarm_logged = 1; printf("SWARM: on with %u pop forms awake (they walk with rays while more than %d are)\n", n, SWARM_CROWD); }
+}
+static int swarm_ray(void *ctx, const float a[3], const float b[3], float *fraction, float normal[3]) {
+    (void)ctx;
+    coll_trace_t t;
+    float best = 1.0f;
+    if (coll_trace(a, b, 0.0f, &t) && t.fraction < best) { best = t.fraction; memcpy(normal, t.normal, 12); }
+    if (vehicle_ready && vehcoll_trace(&vehicle_coll, &vehicles, &vehicle_defs, a, b, 0.0f, -1, 0, &t) && t.fraction < best) { best = t.fraction; memcpy(normal, t.normal, 12); }
+    *fraction = best;
+    return best < 1.0f;
+}
+/* -1: the mover takes this step */
+static int swarm_walk(int slot, float pos[3], const float delta[3]) {
+    uint64_t t0 = timer_us_gettime64();
+    const cp_ctx_t cp_before = cp_ctx; CP_SET(CW_ACTOR0 + gameplay.actors[slot].kind, slot); unsigned job = frame_profile_enter(&frame_profile, FP_PHYSICS, t0); PHYS_ENTER(PS_WALK, t0);
+    PERF_ADD(trace_move);
+    const amove_body_t who = actor_who(&gameplay.actors[slot]);
+    const float radius = amove_radius(&who);
+    float origin[3]; memcpy(origin, pos, 12);
+    int r = swarm_step(pos, delta, radius, swarm_ray, NULL);
+    if (r >= 0) {
+        float n[3];
+        const float f = bip_world_clip(origin, pos, radius, amove_origin_lift(&who), n);
+        if (f < 1.0f) { for (int k = 0; k < 3; k++) pos[k] = origin[k] + (pos[k] - origin[k]) * f; r = 1; }
+        swarm_steps++;
+    } else swarm_fallbacks++;
+    uint64_t t1 = timer_us_gettime64();
+    PHYS_LEAVE(t1); frame_profile_enter(&frame_profile, job, t1); cp_ctx = cp_before;
+    amove_add_us((uint32_t)(t1 - t0));
+    return r;
+}
 /* gameplay_world_t.move_actor through the LOD: a skipped tick moves nothing and reports open ground. */
 static int actor_move_travel(void *user,int slot,float pos[3],const float delta[3]) {
     if(travel_lod_on && slot>=0 && slot<GP_MAX_ACTORS) {
         const gameplay_actor_t *a=&gameplay.actors[slot];
         const float gap=shz_sqrtf(shz_vec3_distance_sqr(shz_vec3_init(a->pos[0],a->pos[1],a->pos[2]),shz_vec3_init(travel_lod_centre[0],travel_lod_centre[1],travel_lod_centre[2])))-travel_lod_radius;
         if(travel_lod_skip(travel_lod_every(gap,a->kind==GP_INFECTION || a->kind==GP_CARRIER,(a->ai_flags&GP_AI_SEATED)!=0),gameplay.tick,(unsigned)slot)) { travel_lod_skips++; return 0; }
+    }
+    if(swarm_on && slot>=0 && slot<GP_MAX_ACTORS) {   /* the crowd swarm (above) */
+        const gameplay_actor_t *a=&gameplay.actors[slot];
+        if((a->kind==GP_INFECTION || a->kind==GP_CARRIER) && !(a->ai_flags&GP_AI_SEATED)) { const int r=swarm_walk(slot,pos,delta); if(r>=0) return r; }
     }
     return actor_move_slot(user,slot,pos,delta);
 }
@@ -40581,6 +40635,7 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
     fall_speed=campaign_mode?player_fall:0;grounded=campaign_mode?player_grounded:0;
     skull_rush_end=skull_rush_last=0;   /* the skull bundle: a load ends the pickup rush (gameplay.tick may start again) */
     travel_lod_on=travel_lod_logged=0;   /* #373: the fast-travel LOD starts off each load (its row once a load) */
+    swarm_on=swarm_logged=0;   /* the crowd swarm: off each load (its row once a load) */
     if(!campaign_mode || (int)skull_carry_map!=(int)map_current()) skull_held=0;   /* F-SKULL-CARRY: a BSP switch, a scene or a revert inside the map keeps it in hand; another map puts it back */
     skull_offer=0;
     hud_game_saving(-1,0);
@@ -41771,6 +41826,7 @@ after_input:
             gameplay_set_player_aim(&gameplay,aim_fwd);   /* J2a: the player's aiming vector (the enemies' `visible facing me` threat) */
             skull_frame();   /* #33 BANDANNA / MYTHIC / BOOM, once a gameplay update */
             travel_lod_frame();   /* #373: the fast-travel collision LOD for this update (after vehicles_frame: this tick's speed) */
+            swarm_frame();        /* the crowd swarm: on while more than SWARM_CROWD pop forms are awake */
             ft_before_update(dt);
 #if DCE_MULTIPLAYER
             MP_CRUMB("update");
@@ -43895,6 +43951,7 @@ begin_map:
         status=forced_status ? forced_status : level_view(name,controls,video,1);
         printf("LEVEL EXIT: %s status %d (%s)\n",name?name:"(no load)",status,forced_status?"forced":status==2?"bsp switch":status==3?"scene":status==4?"mission won":status==5?"revert":status==6?"quit to menu":status==1?"viewer exit":status<0?"error":"other");   /* F92: why the level was left */
         if(travel_lod_skips) { printf("TRAVEL LOD: %lu mover steps skipped this load\n",(unsigned long)travel_lod_skips); travel_lod_skips=0; }   /* #373: once a load */
+        if(swarm_steps || swarm_fallbacks) { printf("SWARM: %lu ray steps, %lu through the mover this load\n",(unsigned long)swarm_steps,(unsigned long)swarm_fallbacks); swarm_steps=swarm_fallbacks=0; }   /* once a load */
 #if SERIAL_VERBOSE
         if(vpack_frames) { printf("VPACK: %s unpack %lu us a frame on average, worst %lu us, %lu vertices a frame (%lu frames)\n",name?name:"(no load)",(unsigned long)(vpack_us/vpack_frames),(unsigned long)vpack_worst_us,(unsigned long)(vpack_verts/vpack_frames),(unsigned long)vpack_frames); vpack_us=vpack_verts=vpack_frames=vpack_worst_us=0; }   /* F-BSP-VPACK: once per exit, PARITYTEST images */
 #endif
