@@ -37933,7 +37933,12 @@ static int vehicle_exit_fit(void *ctx, const float p[3], float feet[3]) {
      * seat can sit below its chassis) passed every test here. OpenCE takes a spot only in a cluster (units/bipeds.c:1249-1253 biped_fix_position:
      * scenario_leaf_index_from_point, NONE in solid) and only with a clear line from it to the vehicle's bounding centre and back (:1278-1291, both ways). */
     if (cluster_at(pos) < 0 || cluster_at(head) < 0) return 0;
-    if ((coll_trace(c->centre, pos, 0.0f, &t) && t.fraction < 1.0f) || (coll_trace(pos, c->centre, 0.0f, &t) && t.fraction < 1.0f)) return 0;
+    /* #377 follow-up: the line goes to the centre of mass, not to c->centre. OpenCE's bounding centre is the bounding offset through node 0 (objects.c:3085
+     * object_compute_node_matrices); the port's (vehicle_bounding_centre) is the offset from the object's origin, and the Warthog's origin rests at the ground (offset 0,
+     * centre of mass 0.32 wu over it): the line met the floor, every spot failed and the rider was put on the hood (test_vehicle_scripts). The centre of mass is inside
+     * the hull, over the ground, upright or on its back. */
+    const float *sight = vehicles.v[c->vi].com;
+    if ((coll_trace(sight, pos, 0.0f, &t) && t.fraction < 1.0f) || (coll_trace(pos, sight, 0.0f, &t) && t.fraction < 1.0f)) return 0;
     memcpy(top, pos, 12);
     top[2] += 0.05f;
     if (coll_trace_body(pos, top, &t) && t.fraction < 1.0f) return 0;
