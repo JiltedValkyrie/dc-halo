@@ -25,9 +25,13 @@ class ToastHoldTests(unittest.TestCase):
 
     def test_held_toast_waits_for_running_gameplay(self):
         draw = body("static void profile_overlay_draw(void) {")
-        self.assertIn("if (profile_toast_tick != UINT32_MAX && (uint32_t)gameplay.tick != profile_toast_tick && !cinema_mode && !cinematic_on && !pause_active && gameplay.tick >= 2u) profile_toast_hold = 0;", draw)   # Parity: tick >= 2, past gameplay_init's zero
+        self.assertIn("if (profile_toast_tick != UINT32_MAX && (uint32_t)gameplay.tick != profile_toast_tick && !cinema_mode && !cinematic_on && !pause_active && gameplay.tick >= PROFILE_TOAST_HOLD_TICKS) profile_toast_hold = 0;", draw)   # Parity: tick >= 2, past gameplay_init's zero
         self.assertIn("if (!toast_code && profile.toast_n && !profile_toast_hold) {", draw)
         self.assertLess(draw.index("profile_toast_hold = 0;"), draw.index("prf_toast_pop(&profile)"))   # released before the pop of the same frame
+
+    def test_release_needs_three_seconds_of_play_369(self):
+        self.assertIn("#define PROFILE_TOAST_HOLD_TICKS 90u", LEVEL)   # 30 Hz ticks since gameplay_init: an intro scene or load a moment after play begins gets no toast just before it
+        self.assertNotIn("gameplay.tick >= 2u", body("static void profile_overlay_draw(void) {"))
 
     def test_hold_set_only_by_the_mission_win(self):
         self.assertEqual(LEVEL.count("profile_toast_hold = 1;"), 1)
