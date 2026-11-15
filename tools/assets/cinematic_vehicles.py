@@ -256,6 +256,19 @@ class Baker:
             origin = [origin_pose(p, com) for p in poses]
             blob, stride = encode_origin_path(origin, rp.PATH_FLAG_HOLD if mode == "hover" else 0)
             return blob, origin, {"stride": stride, "kind": "plane", "pos": state.pos.copy(), "fwd": state.fwd.copy(), "up": state.up.copy()}
+        if vtype == 5 and self.model["physics"][t]["radius"] > 0.0:
+            # #367: an alien fighter whose physics radius is > 0 flies OpenCE's update_alien_fighter_physics_old (units/vehicles.c:2404-2405, :1051): the d20 outro's
+            # banshee_oldplayback (radius 1). It never reads the turn rate (180 on this tag): the _new first order turn below made it thrash in place, 125 deg off the
+            # camera. The a30 lifepod_entry's port of _old (recorded_paths.py pod_tick: thrust / lift, the 4/30 torque, seat power, the antigrav probe on the BSP).
+            m = self.plane_models.get(kind) or self.plane_models.setdefault(kind, rp.pod_model(self.model, t))
+            tt = self.model["types"][t]
+            state = rp.pose_state(tuple(pos), tuple(fwd), np.float64)
+            probe = rp.PlaneProbe(self.root / "bsp" / f"{bsp}.dcc") if bsp else None
+            poses, state = rp.simulate_pod(m, controls, state, tt["powered_seat_up"], tt["powered_seat_down"], 0, np.float64, None,
+                                           probe.ground if probe else None, probe.down if probe else None)
+            origin = [origin_pose(p, com) for p in poses]
+            blob, stride = encode_origin_path(origin, rp.PATH_FLAG_HOLD if mode == "hover" else 0)
+            return blob, origin, {"stride": stride, "kind": "fighter", "pos": state.pos.copy(), "fwd": state.fwd.copy(), "up": state.up.copy()}
         if vtype == 5:   # alien fighter: the Banshee (d20 cinematic_outro, outro_banshee1 / 2). The same first order flight as the AI-flown Banshees (recorded_paths.py fly_controls):
             # the recorded forward throttle and desired facing through the tag's speed seek and turn rate; no ground (a cutscene Banshee flies free).
             m = rp.FighterModel(self.model["types"][t])
