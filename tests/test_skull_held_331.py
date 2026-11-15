@@ -24,6 +24,11 @@ class HeldSkull(unittest.TestCase):
         drop = float(re.search(r"#define SKULL_HAND_DROP ([0-9.]+)f", LEVEL).group(1))
         self.assertGreater(span, 72.0)          # the b7 size (15 % of the screen height) was 'very tiny'
         self.assertLessEqual(span, 150.0)       # not the 40 % of the very first cut
+        x = float(re.search(r"#define SKULL_HAND_X ([0-9.]+)f", LEVEL).group(1))
+        y = -float(re.search(r"#define SKULL_HAND_Y \(-([0-9.]+)f\)", LEVEL).group(1))
+        self.assertLessEqual(x + span / 2, 320.0)    # the screen spot stays on a 640 x 480 screen: right edge
+        self.assertGreaterEqual(y - span / 2, -240.0)   # bottom edge
+        self.assertTrue(x - span / 2 > 32.0 or y + span / 2 < -32.0)   # at rest the box keeps clear of the crosshair (64 px reticle)
         self.assertTrue(0.0 < drop <= 0.3)
         at = LEVEL[LEVEL.index("static void skull_hand_at("):]
         at = at[:at.index("\n}\n")]
