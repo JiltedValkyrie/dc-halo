@@ -4413,8 +4413,10 @@ static unsigned vram_watch_n;   /* #263 VRAM CHECK (vram_check): the watched sph
 #endif
 /* F-SUBTITLES (Lead 2026-11-13): the level's lines in the language in use (the map folder's subtitles_<code>.bin, beside audio/dialogue_index.bin whose tags it keys)
  * while SUBTITLES reads ON, campaign and its cutscenes only. After the load, before the HEAP row: the heap keeps SUBS_RAM_FLOOR after the blob and the font row, the
- * VRAM the lazy reserve after the row. Refused: no subtitles this level, one log line (subs_state 2 until the next load). */
-#define SUBS_RAM_FLOOR (2048u * 1024u)
+ * VRAM the lazy reserve after the row. Refused: no subtitles this level, one log line (subs_state 2 until the next load).
+ * #392 (Lead 2026-11-15, her b2 d40 run: 24 of 27 loads refused, d40b ends its load at 1,041 KB): the floor is 512 KB, not the 2 MB gameplay rule: the lines are
+ * 3 to 12 KB a map and an accessibility option, so a map that ends its load under 2 MB still shows them. */
+#define SUBS_RAM_FLOOR (512u * 1024u)
 static uint8_t subs_state;   /* 0 closed, 1 open, 2 refused this level */
 static void subtitles_level_open(void) {
     static const char *const code[LANG_COUNT] = { "en", "pt_br", "ru" };   /* tools/assets/subtitle_blob.py file_name */
