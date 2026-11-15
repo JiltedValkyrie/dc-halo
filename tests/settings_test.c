@@ -1409,6 +1409,28 @@ int main(void) {
             b.dirty = d.dirty; b.unlocks = d.unlocks; b.played = d.played; memcpy(b.mp_name, d.mp_name, sizeof(b.mp_name)); b.mp_armour = d.mp_armour;
             assert(!memcmp(&b, &d, sizeof(b)));   /* everything else: the defaults (Balanced, music 8, no question answered) */
         }
+        memcpy(old, blob, sizeof(old));
+        {   /* 2026-11-15 (generation 2): a save of generation 1 (b6 .. b14) is ignored too: settings, lighting and controls are the defaults, the four non-settings kept, never a crash, the new generation written at the next save */
+            _Static_assert(SETTINGS_GENERATION == 2 && SETTINGS_MIN_GENERATION == 2, "the second generation: every older save is dropped");
+            menu_t g1, d1; uint8_t one[SETTINGS_SIZE];
+            memcpy(one, blob, sizeof(one)); one[SETTINGS_GEN_BYTE] = (uint8_t)(SETTINGS_GEN_MARK | 1u);
+            assert(settings_generation(one, sizeof(one)) == 1);
+            menu_init(&g1); menu_init(&d1);
+            assert(settings_apply_saved(&g1, one, sizeof(one)) == 1 && g1.dirty == 1);
+            assert(g1.played == 5 && g1.mp_armour == 7 && !memcmp(g1.mp_name, a.mp_name, sizeof(g1.mp_name)));
+            g1.dirty = d1.dirty; g1.unlocks = d1.unlocks | (g1.unlocks & (int)MENU_UNLOCK_H2_CHIEF); g1.played = d1.played; memcpy(g1.mp_name, d1.mp_name, sizeof(g1.mp_name)); g1.mp_armour = d1.mp_armour;
+            d1.unlocks |= (int)MENU_UNLOCK_H2_CHIEF * ((g1.unlocks & (int)MENU_UNLOCK_H2_CHIEF) != 0);
+            assert(!memcmp(&g1, &d1, sizeof(g1)));   /* video, lighting, controls, audio, first-start answers: menu_init */
+            for (int k = 0; k < 64; k++) {   /* garbage after a valid header: refused or defaults, never a value in the video, lighting or controls bytes */
+                memcpy(one, blob, sizeof(one)); one[SETTINGS_GEN_BYTE] = (uint8_t)(SETTINGS_GEN_MARK | 1u);
+                for (int j = 8; j < (int)sizeof(one); j++) if (j != SETTINGS_GEN_BYTE) one[j] = (uint8_t)(j * 37 + k * 11);
+                menu_init(&g1); menu_init(&d1);
+                const int r = settings_apply_saved(&g1, one, sizeof(one));
+                assert(r == 1 || r == -1);
+                g1.dirty = d1.dirty; g1.unlocks = d1.unlocks; g1.played = d1.played; memcpy(g1.mp_name, d1.mp_name, sizeof(g1.mp_name)); g1.mp_armour = d1.mp_armour;
+                assert(!memcmp(&g1.video, &d1.video, sizeof(g1.video)) && !memcmp(&g1.controls, &d1.controls, sizeof(g1.controls)));
+            }
+        }
         menu_init(&b);
         assert(settings_generation(old, SETTINGS_GEN_BYTE) == 0 && settings_apply_saved(&b, old, SETTINGS_SIZE_V39) == 1 && b.music_volume == d.music_volume);   /* a short save: generation 0 */
         menu_init(&b); b.music_volume = 9; old[0] = 'X';
