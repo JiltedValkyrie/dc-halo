@@ -137,7 +137,7 @@ class Wiring(unittest.TestCase):
         opener = body(text, "static void subtitles_level_open(void) {")
         for need in ("menu_subtitles_on(pause_menu)", "mp_mode", "firefight_mode", "SUBS_RAM_FLOOR", "lazy_reserve", 'map_file(rel)', '"/cd/subtitle_font_ru.pak"'):
             self.assertIn(need, opener)
-        self.assertIn("#define SUBS_RAM_FLOOR (2048u * 1024u)", text)
+        self.assertIn("#define SUBS_RAM_FLOOR (512u * 1024u)", text)   # 392: under the 2 MB rule on purpose, d40b ends its load at 1,041 KB
         overlay = text[text.index("cperf_draw();   /* CINEMA PERF"):text.index("upfails_draw();   /* DEBUG UPFAILS")]
         self.assertIn("subtitles_draw(cinema_mode || cinematic_on);", overlay)
         self.assertIn("subtitles_tick((uint32_t)(dt*1000.0f+0.5f));", text)
