@@ -184,6 +184,11 @@ static void put_body(writer_t *w, const save_t *s, unsigned actors) {
     for (i = 0; i < CAMPAIGN_RANDOM_SITES; ++i) sites += s->script.random_mask[i] != 0;
     put8(w, (uint8_t)sites);
     for (i = 0; i < CAMPAIGN_RANDOM_SITES; ++i) if (s->script.random_mask[i]) { put8(w, (uint8_t)i); put16(w, s->script.random_mask[i]); }
+    const campaign_resume_t *rs = &s->resume;   /* SAVE_VERSION 10 (#391 R2): the resume rows, the live tracks' offset and hash only */
+    put8(w, rs->valid ? 1u : 0u);
+    if (!rs->valid) return;
+    put32(w, rs->table_key); put_bits(w, rs->live, CAMPAIGN_MAX_TRACKS / 32); put_bits(w, rs->at_end, CAMPAIGN_MAX_TRACKS / 32);
+    for (i = 0; i < s->track_count; ++i) if (rs->live[i >> 5] >> (i & 31) & 1u) { put16(w, rs->rel[i]); put32(w, rs->hash[i]); }
 }
 
 /* Removes the last vehicle row that may go: ridden 0 = nobody rides it and nothing rides on it as cargo, 1 = any row the player does not ride. The
@@ -386,6 +391,17 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
             const unsigned site = get8(&r);
             if (site >= CAMPAIGN_RANDOM_SITES) { r.bad = 1; break; }
             s->script.random_mask[site] = (uint16_t)get16(&r);
+        }
+    }
+    if (data[4] >= 10) {   /* SAVE_VERSION 10: the resume rows (an older file has none: it loads into its own package only) */
+        campaign_resume_t *rs = &s->resume;
+        const unsigned valid = get8(&r);
+        if (valid > 1) r.bad = 1;
+        if (valid == 1 && !r.bad) {
+            rs->table_key = get32(&r); get_bits(&r, rs->live, CAMPAIGN_MAX_TRACKS / 32); get_bits(&r, rs->at_end, CAMPAIGN_MAX_TRACKS / 32);
+            for (i = tracks; i < CAMPAIGN_MAX_TRACKS; ++i) if ((rs->live[i >> 5] | rs->at_end[i >> 5]) >> (i & 31) & 1u) r.bad = 1;   /* no bit past the file's tracks */
+            for (i = 0; i < tracks && !r.bad; ++i) if (rs->live[i >> 5] >> (i & 31) & 1u) { rs->rel[i] = (uint16_t)get16(&r); rs->hash[i] = get32(&r); }
+            rs->valid = (uint8_t)!r.bad;
         }
     }
     if (r.bad || r.at != size || s->weapon_kind >= WPN_TYPES) return SAVE_CORRUPT;

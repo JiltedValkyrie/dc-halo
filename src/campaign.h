@@ -379,6 +379,7 @@ typedef struct {
     uint32_t track_count, instruction_count, predicate_count, global_count;
     uint32_t package_id;   /* the save's key: the package's layout id (the trailer, convert_campaign.py layout_trailer), else file_hash; a save never loads into another layout */
     uint32_t file_hash;    /* the .dccp body hash of the header (integrity, debug line) */
+    uint32_t table_key;    /* #391 R2 (campaign_load): the hash of what a save indexes, but no script code (campaign_resume_prepare / _remap); 0 a synthetic package */
     uint32_t flags;               /* CAMPAIGN_FLAG_*, from the package header */
     campaign_volume_t *volumes;
     campaign_switch_t *switches;
@@ -519,6 +520,19 @@ int campaign_nth_living_spawn(const campaign_t *c, uint32_t ai_datum, uint32_t n
 int campaign_spawn_placed(const campaign_t *c, uint32_t spawn_id);   /* ai_place has made it (dead or alive) */
 void campaign_save(const campaign_t *c, campaign_snapshot_t *out);
 int campaign_restore(campaign_t *c, const campaign_snapshot_t *saved);
+/* #391 R2 (her order 2026-11-15: a save from an older build resumes when the map data still matches; Halo: DCE, OpenCE refuses any other build's save). A save keeps each
+ * track's place relative to the track and the code hash of every track part way through. A load into another package resumes when campaign_t.table_key matches and
+ * every such track's code is unchanged; a track at its start or on its END starts or ends in the new code. */
+typedef struct {
+    uint32_t table_key;                               /* campaign_t.table_key of the build that wrote it */
+    uint32_t live[CAMPAIGN_MAX_TRACKS / 32], at_end[CAMPAIGN_MAX_TRACKS / 32];   /* a bit a track: part way through / on its END (neither: at its start) */
+    uint16_t rel[CAMPAIGN_MAX_TRACKS];                /* a live track's pc from its start */
+    uint32_t hash[CAMPAIGN_MAX_TRACKS];               /* a live track's code (campaign_track_hash) */
+    uint8_t valid;                                    /* 0: none (a version 9 file): the save loads into its own package only */
+} campaign_resume_t;
+uint32_t campaign_track_hash(const campaign_t *c, uint32_t track);
+void campaign_resume_prepare(const campaign_t *c, const campaign_snapshot_t *s, campaign_resume_t *r);
+int campaign_resume_remap(const campaign_t *c, campaign_snapshot_t *s, const campaign_resume_t *r);   /* 0: s now runs in c's package; -1: it cannot */
 const campaign_point_t *campaign_start_point(const campaign_t *c, unsigned bsp);
 /* The load-cost rule of an opening that is a scene (FEATURE_GAPS F61; Halo: DCE DEPARTURE, OpenCE loads the same two BSPs behind fade_out 0 with no loading screen): called right after
  * campaign_start. The VM is run on a copy of its state for CAMPAIGN_OPENING_TICKS ticks with default answers; when, before the first CAMP_MOVIE, it raises exactly one CAMP_BSP and nothing
