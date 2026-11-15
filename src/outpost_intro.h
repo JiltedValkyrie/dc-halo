@@ -116,6 +116,15 @@ static inline void outpost_intro_line(unsigned i, const char *tag, int female, c
 /* ---- the scroll: the credits' geometry. The distance a document travels from "the first line enters at the bottom of the band" to "the last line has left at the top" ---- */
 static inline float outpost_doc_travel(const oi_doc_t *d) { return (float)(d->count ? d->count - 1u : 0u) * OI_PITCH + (OI_BAND_BOTTOM - (OI_BAND_TOP - OI_PITCH)); }
 static inline float outpost_doc_line_y(unsigned i, float scroll) { return OI_BAND_BOTTOM + (float)i * OI_PITCH - scroll; }
+/* READ (her rule 2026-11-15, the CODEX archive): a document counts as read once its LAST line has shown on screen, not once it has scrolled off. The scroll at which the last text line (a trailing blank
+ * is no line) is fully drawn: its baseline (outpost_doc_draw: line_y + 16) at or above CREDITS_TEXT_BOTTOM - 24, where the bottom fade is over. A document that fits the band whole has a read_end under the reader's first scroll
+ * (OI_READ_START): it is read the moment it opens. Always under outpost_doc_travel. */
+static inline float outpost_doc_read_end(const oi_doc_t *d) {
+    unsigned last = d->count ? d->count - 1u : 0u;
+    while (last > 0u && d->lines[last].kind == OI_BLANK) last--;
+    const float e = outpost_doc_line_y(last, 0.0f) + 16.0f - ((float)CREDITS_TEXT_BOTTOM - 24.0f);
+    return e < 0.0f ? 0.0f : e;
+}
 /* the opening's own timeline: the credits' formula over this scene's window */
 static inline float outpost_intro_speed(void) { return outpost_doc_travel(&outpost_docs[0]) / (OI_TEXT_OUT - OI_TEXT_IN); }
 static inline float outpost_intro_scroll(float t) { return outpost_intro_speed() * (t - OI_TEXT_IN); }

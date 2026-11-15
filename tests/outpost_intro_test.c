@@ -164,10 +164,11 @@ int main(int argc, char **argv) {
         CHECK(!r.auto_on);   /* pause */
         in = none(); in.move = 1.0f;
         for (int i = 0; i < 4000 && !r.finished; i++) outpost_reader_update(&r, 0.05f, &in);
-        CHECK(r.finished && r.y == r.travel && !r.auto_on);   /* by hand to the end: finished, stops */
+        CHECK(r.finished && r.y >= r.read_end && r.y < r.travel && !r.auto_on);   /* by hand: finished the moment the last line has shown (her rule), before the text has left the top */
         in = none(); in.move = 1.0f;
+        for (int i = 0; i < 4000 && r.y < r.travel; i++) outpost_reader_update(&r, 0.05f, &in);
         outpost_reader_update(&r, 1.0f, &in);
-        CHECK(r.y == r.travel && r.finished);
+        CHECK(r.y == r.travel && r.finished);   /* and the end still stops the text */
         in = none(); in.move = -1.0f;
         outpost_reader_update(&r, 0.5f, &in);
         CHECK(r.finished && r.y < r.travel);   /* finished stays set when scrolling back */
@@ -178,7 +179,24 @@ int main(int argc, char **argv) {
         in = none();
         float seconds = 0.0f;
         while (!r.finished && seconds < 2000.0f) { outpost_reader_update(&r, 0.1f, &in); seconds += 0.1f; }
-        CHECK(r.finished && fabsf(seconds - OI_READ_HOLD_S - (r.travel - OI_READ_START) / OI_READ_SPEED) < 0.5f && r.auto_on);
+        CHECK(r.finished && fabsf(seconds - OI_READ_HOLD_S - (r.read_end - OI_READ_START) / OI_READ_SPEED) < 0.5f && r.auto_on);   /* the last line shown, not the last line gone */
+        for (unsigned id = 0; id < outpost_doc_count; id++) {   /* her rule 2026-11-15: READ once the LAST line has shown on screen */
+            const oi_doc_t *e = &outpost_docs[id];
+            unsigned last = e->count ? e->count - 1u : 0u;
+            while (last > 0u && e->lines[last].kind == OI_BLANK) last--;
+            const float end = outpost_doc_read_end(e);
+            CHECK(end < outpost_doc_travel(e));                                          /* before the text has left */
+            if (end > 0.0f) {
+                CHECK(outpost_doc_line_y(last, end) + 16.0f <= (float)CREDITS_TEXT_BOTTOM - 24.0f + 0.01f);          /* the last text line is fully drawn here ... */
+                CHECK(outpost_doc_line_y(last, end - 1.0f) + 16.0f > (float)CREDITS_TEXT_BOTTOM - 24.0f);           /* ... and not a pixel before */
+            }
+            oi_reader_t q;
+            outpost_reader_init(&q, e);
+            CHECK(q.read_end == end && (q.finished == 0));                               /* the first frame decides it: init alone latches nothing */
+            in = none();
+            outpost_reader_update(&q, 0.0f, &in);
+            CHECK(q.finished == (OI_READ_START >= end));                                  /* a document that fits the band is read when it opens */
+        }
         /* her boot report: the reader opened on a title and stars with an empty body. The first frame of every document must show text, and the page must not rest on text-free frames. */
         for (unsigned id = 0; id < outpost_doc_count; id++) {
             const oi_doc_t *e = &outpost_docs[id];
