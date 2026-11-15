@@ -27,6 +27,7 @@ NEVER = {
     "b30": {"temp_pelican", "ghost_cship"} | {f"falling_box_{i}" for i in range(1, 8)} | {f"beach_ghost_{i}" for i in range(1, 5)},
     "b40": {"ext_c_turret_a", "insertion_banshee_a", "c_dropship_a", "ext_b_a_ghost_e", "ext_b_a_ghost_f"},
     "d20": {"enc3_3_banshee1", "enc3_3_banshee2", "enc3_9_banshee1", "enc3_9_banshee2"},
+    "d40": {"enc6_5_dropship2"},   # simulated since #355; no d40 script names it as an object (d40.py)
 }
 
 

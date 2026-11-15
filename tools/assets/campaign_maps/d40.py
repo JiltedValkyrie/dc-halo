@@ -25,6 +25,10 @@ SEAT_LABELS = {"warthog": ("W-driver", "W-passenger", "W-gunner"), "banshee": ("
 BANSHEE_LIST_PILOTS = True
 VEHICLE_PATH_OBJECTS = ("v_trench_banshee_1", "v_trench_banshee_2", "enc6_5_dropship", "v_trench_pelican")
 RECORDING_PLAY_ENDS_IN_HOVER = True
+# enc6_5_dropship2 (c_dropship, not placed): no d40 script names the object (no object_create / _anew / _containing, nor any other object call; the scripts' index-15
+# references are a cutscene flag, a squad and a volume), so OpenCE never makes it (objects.c object_new_from_scenario: a not-automatic object exists only by object_create).
+# Simulated since #355 (c_dropship in SIMULATED_VEHICLES): listed here, no BSP mask, no model, no VRAM; tests/test_vehicle_routes.py.
+NEVER_CREATED_VEHICLES = ("enc6_5_dropship2",)
 UNIT_SEAT_NOTES = {"nipple_grunt": ("noncombat", "the grunt antr has no \"noncombat\" seat (stand, alert, crouch only): OpenCE finds no seat of that name and keeps the unit's, so the call changes nothing")}
 FLAGS = 0
 PLACED_DEAD_OBJECTS = True   # MAP_STARTS P8b: asspain_9 / asspain_10 and the nipple_flood_* are Flood bodies placed dead (scenario flags 1); mission and food_nipple_test create them (campaign/bodies.bin, as c10 / a30)
