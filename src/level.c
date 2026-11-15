@@ -31701,7 +31701,7 @@ static int swarm_walk(int slot, float pos[3], const float delta[3]) {
     if (r >= 0) {
         float n[3];
         const float f = bip_world_clip(origin, pos, radius, amove_origin_lift(&who), n);
-        if (f < 1.0f) { for (int k = 0; k < 3; k++) pos[k] = origin[k] + (pos[k] - origin[k]) * f; r = 1; }
+        if (f < 1.0f) { const shz_vec3_t clipped = shz_vec3_lerp(shz_vec3_deref(origin), shz_vec3_deref(pos), f); pos[0] = clipped.x; pos[1] = clipped.y; pos[2] = clipped.z; r = 1; }
         swarm_steps++;
     } else swarm_fallbacks++;
     uint64_t t1 = timer_us_gettime64();
