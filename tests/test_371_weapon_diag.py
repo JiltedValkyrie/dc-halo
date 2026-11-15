@@ -20,9 +20,9 @@ class WeaponDiag(unittest.TestCase):
 
     def test_only_in_verbose_campaign_images(self):
         self.assertTrue(self.block.startswith("#if SERIAL_VERBOSE && !DCE_MULTIPLAYER\n"))
-        self.assertIn("#else\n#define wdiag_note(m, part, shader, lod, translucent) ((void)0)\n#define wdiag_colour(m, part, mode, vertex_count) ((void)0)\n#endif", self.block)
+        self.assertIn("#else\n#define wdiag_note(m, part, shader, lod, translucent) ((void)0)\n#define wdiag_colour(m, part, mode, vertex_count) ((void)0)\n#define neglit_fill(fl, c, weight, L) ((void)0)\n#endif", self.block)   # #340 NEGLIT shares the block: its release macro is a no-op too
         self.assertIn("#if SERIAL_VERBOSE && !DCE_MULTIPLAYER\nstatic void wdiag_reset(void);", self.level)
-        self.assertIn("#else\n#define wdiag_reset() ((void)0)\n#endif", self.level)
+        self.assertIn("#else\n#define wdiag_reset() ((void)0)\n#define neglit_note(m, L) ((void)0)\n#endif", self.level)
 
     def test_no_printf_outside_the_block(self):
         self.assertEqual(self.level.count("WDIAG"), self.level[self.level.index("#if SERIAL_VERBOSE && !DCE_MULTIPLAYER\n/* #371 WDIAG"):].count("WDIAG") - self.level[self.level.index("#if SERIAL_VERBOSE && !DCE_MULTIPLAYER\n/* #371 WDIAG") + len(self.block):].count("WDIAG"))
@@ -37,7 +37,8 @@ class WeaponDiag(unittest.TestCase):
         for key in ("kind %u", "tex %d res %d tried %d", "glass %d veil %d", "env %d/%d", "cc %u/%d/%d", "sh4 %d", "lod %d"):
             self.assertIn(key, self.block)
         self.assertIn("WDIAGC mode %d v0 rgb %.2f %.2f %.2f", self.block)
-        self.assertEqual(len(re.findall(r"printf\(", self.block)), 2)
+        self.assertEqual(len(re.findall(r'printf\("WDIAG', self.block)), 2)
+        self.assertEqual(len(re.findall(r"printf\(", self.block)), 4)   # the other two are the #340 NEGLIT rows (tests/test_340_negative_light.py pins their once-guards)
 
     def test_hooks(self):
         reg = self.level[self.level.index("static void draw_regions(const model_t *m, int lod, int translucent, int variant) {"):]
