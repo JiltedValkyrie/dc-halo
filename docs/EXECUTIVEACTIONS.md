@@ -751,3 +751,8 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Question: the d40 final run crawls (CPU-bound: models 11 ms, BSP 9.6 ms, actor collision under run-over contact; 24 Flood within 5 wu in her b12 log). Her AI freeze option frees the frame rate.
 - Call: DEPARTURE (performance, her order): in the d40 Warthog escape stage, enemies keep aiming, firing, animating and taking damage but do not move: their locomotion and BSP / ground collision are skipped. Campaign only, that stage only. The vehicle-versus-biped test stays, so running forms over still pops them. Leftover difference from OpenCE: enemies do not chase during the run. To be lifted when cheaper collision passes land (#373 travel LOD, #374).
 - Why: the run has to be playable now; the cost is a behaviour difference on one stage that the player does not control for long.
+
+## 2026-11-15 (Lead): #331 skulls never spawn after a saved draw-only debug toggle
+- Question: skull_pickups_populate skips when profile.debug_cheating; the saved draw-only bits (HIDE / QUADS / ROCKS / BALANCED / SPHERE OFF) count as cheat via MENU_DBG_CHEAT (#23 rule), so one old toggle silently locks skulls on every boot (her b13 d40 log). Senior options: A only gameplay bits lock, B prompt text, C both.
+- Call: A. Only gameplay bits lock the profile (GOD, FREEZE, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF, KEEP_ON; VIS_OFF only if it changes gameplay); draw-only saved bits do not; MP masking unchanged. No new player text.
+- Why: a look toggle must not change gameplay or achievements silently; no prompt, so no new visible text.
