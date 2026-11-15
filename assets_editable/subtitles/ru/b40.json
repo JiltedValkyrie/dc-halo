@@ -37,6 +37,15 @@
  },
  {
   "folder": "b40",
+  "clip": "b40_extract_020_cortana",
+  "tag": 1008,
+  "perm_name": "B40_extract_020_CORTANA",
+  "seconds": null,
+  "speaker_ru": "Кортана",
+  "ru": "Тот терминал. Попробуй там."
+ },
+ {
+  "folder": "b40",
   "clip": "b40_extract_030_chief",
   "tag": 1015,
   "perm_name": "B40_extract_030_CHIEF",
@@ -160,6 +169,15 @@
   "seconds": 1.875,
   "speaker_ru": "Кортана",
   "ru": "Надо остановить капитана."
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_160_chief",
+  "tag": 1029,
+  "perm_name": "B40_extract_160_CHIEF",
+  "seconds": null,
+  "speaker_ru": "Мастер Чиф",
+  "ru": "Киз? Что…"
  },
  {
   "folder": "b40",

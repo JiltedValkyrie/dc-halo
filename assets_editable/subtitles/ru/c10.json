@@ -280,6 +280,15 @@
  },
  {
   "folder": "x50",
+  "clip": "men12",
+  "tag": 1648,
+  "perm_name": "men12",
+  "seconds": null,
+  "speaker_ru": "Морпех",
+  "ru": "Но, сэр…"
+ },
+ {
+  "folder": "x50",
   "clip": "sgt15",
   "tag": 1649,
   "perm_name": "sgt15",
@@ -412,6 +421,15 @@
   "seconds": 1.901,
   "speaker_ru": "Сержант Джонсон",
   "ru": "Даже не думай, морпех!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men17",
+  "tag": 1666,
+  "perm_name": "men17",
+  "seconds": null,
+  "speaker_ru": "Морпех",
+  "ru": "Ну это ж безумие!"
  },
  {
   "folder": "x50",

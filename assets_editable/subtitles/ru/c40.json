@@ -136,6 +136,15 @@
  },
  {
   "folder": "c40",
+  "clip": "c40_insert_170_monitor",
+  "tag": 539,
+  "perm_name": "C40_insert_170_MONITOR",
+  "seconds": null,
+  "speaker_ru": "343 Виновная Искра",
+  "ru": "Конструкт? В Ядре? Это совершенно недопустимо!"
+ },
+ {
+  "folder": "c40",
   "clip": "c40_insert_180_cortana",
   "tag": 540,
   "perm_name": "C40_insert_180_CORTANA",
@@ -244,12 +253,30 @@
  },
  {
   "folder": "c40",
+  "clip": "c40_insert_300_monitor",
+  "tag": 559,
+  "perm_name": "C40_insert_300_MONITOR",
+  "seconds": null,
+  "speaker_ru": "343 Виновная Искра",
+  "ru": "Более или менее. Технически импульс этой установки бьёт максимум на 25 000 световых лет. Но когда остальные последуют примеру, в галактике не останется жизни — во всяком случае, жизни с биомассой, достаточной, чтобы прокормить Потоп."
+ },
+ {
+  "folder": "c40",
   "clip": "c40_insert_310_monitor",
   "tag": 560,
   "perm_name": "B40_insert_310_MONITOR",
   "seconds": 1.054,
   "speaker_ru": "343 Виновная Искра",
   "ru": "Вы и так знали."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_320_monitor",
+  "tag": 561,
+  "perm_name": "B40_insert_320_MONITOR",
+  "seconds": null,
+  "speaker_ru": "343 Виновная Искра",
+  "ru": "В смысле, как вы могли не знать?"
  },
  {
   "folder": "c40",
@@ -340,6 +367,15 @@
   "seconds": 0.575,
   "speaker_ru": "343 Виновная Искра",
   "ru": "Да будет так."
+ },
+ {
+  "folder": "c40",
+  "clip": "c40_insert_430_monitor",
+  "tag": 574,
+  "perm_name": "C40_insert_430_MONITOR",
+  "seconds": null,
+  "speaker_ru": "343 Виновная Искра",
+  "ru": "Голову сохранить. Остальное утилизировать."
  },
  {
   "folder": "c40",
