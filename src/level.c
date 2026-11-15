@@ -2953,6 +2953,7 @@ static void shadow_proxy_attach_all(void);   /* below with the models: the chara
 static void shadow_proxy_sync(void);
 
 static int actor_move_slot(void *user,int slot,float pos[3],const float delta[3]);   /* below, with actor_move */
+static int actor_move_travel(void *user,int slot,float pos[3],const float delta[3]);   /* #373: actor_move_slot through the fast-travel LOD (below) */
 static float ai_body_trace_actor(void *user,const gameplay_actor_t *actor,const float a[3],const float b[3]);
 static void aiq_reset(void);static int aiq_start(void *user,const gameplay_actor_t *actor,const float a[3],const float b[3],int caller);   /* #122 ASYNC */
 static int aiq_poll(void *user,int handle,float *reach);static void aiq_cancel(void *user,int handle);static void aiq_pump(void *user,int calls);
@@ -3917,7 +3918,7 @@ static int load_assets(const char *name) {
     }
     ram_step_row_note(RAM_STEP_MOVER, !coll_loaded() ? "no collision" : cinema_mode ? "skipped: baked scene" : amove_on() ? "OpenCE mover on" : "old mover");   /* one row on every map */
     gameplay_set_body_test(body_test_slot);   /* the struck material of a hit on an actor from its posed collision mesh (J0 / J1 / H1, docs/archive/feature/ENEMY_BEHAVIOUR.md) */
-    gameplay_set_move_actor(actor_move_slot);ai_set_body_trace_actor(ai_body_trace_actor);ai_set_vehicle_danger(level_vehicle_danger);aiq_reset();ai_set_body_probe_async(aiq_start,aiq_poll,aiq_cancel,aiq_pump);   /* the walking actors on OpenCE's mover when this BSP has one (actor_move_slot falls back to actor_move) */
+    gameplay_set_move_actor(actor_move_travel);ai_set_body_trace_actor(ai_body_trace_actor);ai_set_vehicle_danger(level_vehicle_danger);aiq_reset();ai_set_body_probe_async(aiq_start,aiq_poll,aiq_cancel,aiq_pump);   /* the walking actors on OpenCE's mover when this BSP has one (actor_move_slot falls back to actor_move) */
     vehicle_combat_register();   /* CE fidelity F: hull hits, vehicle damage, the AI pilots of the fighters */
     snprintf(path, sizeof(path), "%s/bsp/%s.dcl", map_root(), name);
     if (dbg_ladder >= 3) printf("DEBUG FORCE RAM LADDER L4: no object light grid this load\n");   /* objects get default_object_lighting */
@@ -4189,7 +4190,7 @@ static int load_assets_firefight(const char *name) {
     coll_set_analytic(1);
     coll_set_extra(firefight_extra_trace);
     gameplay_set_body_test(body_test_slot);
-    gameplay_set_move_actor(actor_move_slot); ai_set_body_trace_actor(ai_body_trace_actor); aiq_reset(); ai_set_body_probe_async(aiq_start, aiq_poll, aiq_cancel, aiq_pump);   /* actor_move_slot falls back to actor_move: the analytic hook through coll_trace */
+    gameplay_set_move_actor(actor_move_travel); ai_set_body_trace_actor(ai_body_trace_actor); aiq_reset(); ai_set_body_probe_async(aiq_start, aiq_poll, aiq_cancel, aiq_pump);   /* actor_move_slot falls back to actor_move: the analytic hook through coll_trace */
     vehicle_combat_register();
     if (tag_index_needs_open()) LOAD_FILE("tagindex", asset_tagindex_open(map_file("tagindex.bin")));
     resolve_fx_sheets();
@@ -31468,6 +31469,35 @@ static int actor_move_slot(void *user,int slot,float pos[3],const float delta[3]
     amove_add_us((uint32_t)(t1-t0));
     return blocked;
 }
+/* #373 FAST-TRAVEL COLLISION LOD (her design 2026-11-14 via Lead, campaign only; Halo: DCE DEPARTURE for performance: OpenCE steps every biped's physics every tick, bipeds.c biped_update).
+ * The d40 end run: a Flood swarm at the Warthog, 9 fps on her b12 log, the cost in the mover (physics bucket). While the player rides a vehicle faster than TRAVEL_LOD_SPEED, an actor
+ * walks through the mover only every Nth tick by the gap between its feet and the vehicle's bounding sphere: infection and carrier forms every 2nd tick from a 1 wu gap, every 4th from
+ * TRAVEL_LOD_POP_FAR; every other actor every 2nd tick from TRAVEL_LOD_FAR; nearer than 1 wu, every tick. A skipped tick leaves the body where the mover put it (the mover's own state
+ * stays valid: amove_step resets a body moved behind its back), so a far actor walks at 1/N of its pace while the run lasts. The run-over (vehicle_runover_frame: the hull's push and
+ * the pop of a form) calls actor_move_slot itself and is never skipped; a near actor, a riding or seated one and every match are untouched. */
+#include "travel_lod.h"   /* the rule and its numbers, host tested */
+static uint8_t travel_lod_on, travel_lod_logged;
+static float travel_lod_centre[3], travel_lod_radius;
+static uint32_t travel_lod_skips;   /* mover calls skipped this load (the summary row) */
+static void travel_lod_frame(void) {
+    travel_lod_on = 0;
+    if (!campaign_mode || firefight_mode || mp_mode || cinematic_on || !vehicle_ready || player_vehicle < 0 || player_vehicle >= VEHICLE_MAX) return;
+    const vehicle_t *v = &vehicles.v[player_vehicle];
+    if (!v->created || v->type >= vehicle_defs.type_count || shz_vec3_magnitude_sqr(shz_vec3_deref(v->vel)) <= TRAVEL_LOD_SPEED * TRAVEL_LOD_SPEED) return;
+    vehicle_bounding_centre(&vehicle_defs, v, travel_lod_centre);
+    travel_lod_radius = vehicle_defs.types[v->type].bounding_radius;
+    travel_lod_on = 1;
+    if (!travel_lod_logged) { travel_lod_logged = 1; printf("TRAVEL LOD: on at %.2f wu/tick (far actors walk every 2nd / 4th tick while the ride is fast)\n", (double)shz_sqrtf(shz_vec3_magnitude_sqr(shz_vec3_deref(v->vel)))); }
+}
+/* gameplay_world_t.move_actor through the LOD: a skipped tick moves nothing and reports open ground. */
+static int actor_move_travel(void *user,int slot,float pos[3],const float delta[3]) {
+    if(travel_lod_on && slot>=0 && slot<GP_MAX_ACTORS) {
+        const gameplay_actor_t *a=&gameplay.actors[slot];
+        const float gap=shz_sqrtf(shz_vec3_distance_sqr(shz_vec3_init(a->pos[0],a->pos[1],a->pos[2]),shz_vec3_init(travel_lod_centre[0],travel_lod_centre[1],travel_lod_centre[2])))-travel_lod_radius;
+        if(travel_lod_skip(travel_lod_every(gap,a->kind==GP_INFECTION || a->kind==GP_CARRIER,(a->ai_flags&GP_AI_SEATED)!=0),gameplay.tick,(unsigned)slot)) { travel_lod_skips++; return 0; }
+    }
+    return actor_move_slot(user,slot,pos,delta);
+}
 /* Gravity for the actors that are in the air and did not walk (amove_settle): OpenCE runs the physics of every biped every tick. */
 static int settle_slot_of(void *user,unsigned body,amove_slot_t *out) {
     (void)user;
@@ -40468,6 +40498,7 @@ full_start:
 reload_scene:   /* level_resident_revert comes back here: the PVR, the video options, the HUD fonts and sprites and everything the load keeps are as they were */
     fall_speed=campaign_mode?player_fall:0;grounded=campaign_mode?player_grounded:0;
     skull_rush_end=skull_rush_last=0;   /* the skull bundle: a load ends the pickup rush (gameplay.tick may start again) */
+    travel_lod_on=travel_lod_logged=0;   /* #373: the fast-travel LOD starts off each load (its row once a load) */
     if(!campaign_mode || (int)skull_carry_map!=(int)map_current()) skull_held=0;   /* F-SKULL-CARRY: a BSP switch, a scene or a revert inside the map keeps it in hand; another map puts it back */
     skull_offer=0;
     hud_game_saving(-1,0);
@@ -41657,6 +41688,7 @@ after_input:
             UPD_MARK("ai_frame");
             gameplay_set_player_aim(&gameplay,aim_fwd);   /* J2a: the player's aiming vector (the enemies' `visible facing me` threat) */
             skull_frame();   /* #33 BANDANNA / MYTHIC / BOOM, once a gameplay update */
+            travel_lod_frame();   /* #373: the fast-travel collision LOD for this update (after vehicles_frame: this tick's speed) */
             ft_before_update(dt);
 #if DCE_MULTIPLAYER
             MP_CRUMB("update");
@@ -43765,6 +43797,7 @@ begin_map:
         }
         status=forced_status ? forced_status : level_view(name,controls,video,1);
         printf("LEVEL EXIT: %s status %d (%s)\n",name?name:"(no load)",status,forced_status?"forced":status==2?"bsp switch":status==3?"scene":status==4?"mission won":status==5?"revert":status==6?"quit to menu":status==1?"viewer exit":status<0?"error":"other");   /* F92: why the level was left */
+        if(travel_lod_skips) { printf("TRAVEL LOD: %lu mover steps skipped this load\n",(unsigned long)travel_lod_skips); travel_lod_skips=0; }   /* #373: once a load */
 #if SERIAL_VERBOSE
         if(vpack_frames) { printf("VPACK: %s unpack %lu us a frame on average, worst %lu us, %lu vertices a frame (%lu frames)\n",name?name:"(no load)",(unsigned long)(vpack_us/vpack_frames),(unsigned long)vpack_worst_us,(unsigned long)(vpack_verts/vpack_frames),(unsigned long)vpack_frames); vpack_us=vpack_verts=vpack_frames=vpack_worst_us=0; }   /* F-BSP-VPACK: once per exit, PARITYTEST images */
 #endif
