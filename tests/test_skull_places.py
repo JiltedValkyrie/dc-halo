@@ -211,7 +211,7 @@ class SkullPlaces(unittest.TestCase):
         self.assertIn("#define SKULL_ARC_TICKS 11.0f", level)   # the drawn arc is back at rest in 11 ticks (367 ms, Gouache: under 400); the swing and the blow stay on CE's 28 frames
         self.assertIn("#define SKULL_HAND_X 160.0f", level)     # Gouache: centre 1/4 in from the right edge, 1/3 up from the bottom (640x480), never over the centre
         self.assertIn("#define SKULL_HAND_Y (-80.0f)", level)
-        self.assertIn("#define SKULL_HAND_SPAN 140.0f", level)   # 29 % of the screen height (Gouache 2026-11-14: 96 / 20 % still 'a bit tiny' on her boot, #331)
+        self.assertIn("#define SKULL_HAND_SPAN 322.0f", level)   # 67 % of the screen height, the face about 234 x 256 px (#396, her b2: 2.3x of 140; Gouache KEEP, same spot)
         self.assertIn("pl->scale = SKULL_HAND_SPAN * k /", place)  # the scale is worked from the model's own bounds, not a fixed number
         self.assertNotIn("SKULL_HAND_SCALE", level)
         self.assertNotIn("gameplay.tick", place)               # no bob, no spin
