@@ -142,6 +142,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "placement_lod.h"
 #include "model_tier.h"
 #include "aimed_detail.h"   /* AIMED DETAIL (F-AIMED-FIDELITY): the pure rule, tests/aimed_detail_test.c */
+#include "spawn_fade.h"   /* ENEMY FADE-IN (F-ENEMY-FADE-IN): the pure rule, tests/spawn_fade_test.c */
 #include "model_slim.h"
 #include "spawn_cap.h"
 #include "balanced_near.h"
@@ -17661,8 +17662,19 @@ static void veil_step(int slot, uint32_t id, int want, float step) {
     if (!veil[slot].valid || veil[slot].id != id) { veil[slot].valid = 1; veil[slot].id = id; veil[slot].alpha = want ? 1.0f : 0.0f; return; }   /* a new one starts in its state */
     veil[slot].alpha = shz_clampf(veil[slot].alpha + (want ? step : -step), 0.0f, 1.0f);
 }
+#if !DCE_MULTIPLAYER
+/* ENEMY FADE-IN (F-ENEMY-FADE-IN, her order 2026-11-15; Halo: DCE DEPARTURE, spawn_fade.h has the OpenCE cite): a hostile actor that appears in a campaign level fades in over SFADE_S on the translucent list
+ * (placement_veil takes the lower of this and the veil). Campaign only: not FIREFIGHT / OUTPOST, a cutscene or a match. The level's own population (the first SFADE_SETTLE_TICKS updates after a load, a
+ * restored checkpoint or a new game: actor_death_reset) starts drawn. 8 B a slot, 120 B. */
+static sfade_t sfade[GP_MAX_ACTORS];
+static uint32_t sfade_calm;
+#endif
 static void actor_veil_frame(float dt) {
     const float reach = object_reach(), reach2 = reach * reach, step = dt * (1.0f / VEIL_FADE_S);
+#if !DCE_MULTIPLAYER
+    const int fade_in_on = campaign_mode && !cinema_mode && !cinematic_on && !firefight_mode;
+    if (sfade_calm < SFADE_SETTLE_TICKS) sfade_calm++;
+#endif
     const int hide_off = (dbg_bits & MENU_DBG_HIDE_OFF) != 0;   /* DEBUG COMPARE: ENEMY HIDE/SLEEP OFF */
 #if DCE_MULTIPLAYER
     veil_on = campaign_mode && !cinema_mode && !firefight_mode && !mp_mode && reach < far_gameplay && !hide_off;   /* a match: no player hidden by range (her b3 note 8, F15.d) */
@@ -17678,7 +17690,14 @@ static void actor_veil_frame(float dt) {
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         gameplay_actor_t *a = &gameplay.actors[i];
         gameplay.actor_veiled[i] = 0;
-        if (!a->occupied) { veil[i].valid = 0; continue; }
+        if (!a->occupied) { veil[i].valid = 0;
+#if !DCE_MULTIPLAYER
+            sfade[i].valid = 0;
+#endif
+            continue; }
+#if !DCE_MULTIPLAYER
+        sfade_step(&sfade[i], a->id, fade_in_on && a->state != GP_DEAD && faction_hostile_to_player(a->faction) && !actor_vehicle[i] && !(a->ai_flags & GP_AI_SEATED), sfade_calm, dt);   /* F-ENEMY-FADE-IN */
+#endif
         if (!veil_on || !faction_hostile_to_player(a->faction) || actor_vehicle[i] || (a->ai_flags & GP_AI_SEATED)) {   /* a crew follows its vehicle's reach */
             veil[i].valid = 1; veil[i].id = a->id; veil[i].alpha = 1.0f; continue;
         }
@@ -17723,6 +17742,9 @@ static float mp_body_camo(int slot);   /* a bot body's active camouflage (the MP
 static float placement_veil(const placement_t *pl) {
     const int s = pl->actor >= 0 && pl->actor < GP_MAX_ACTORS ? pl->actor : pl->corpse ? GP_MAX_ACTORS + pl->corpse - 1 : -1;
     float a = veil_on && s >= 0 && s < VEIL_SLOTS && veil[s].valid ? veil[s].alpha : 1.0f;
+#if !DCE_MULTIPLAYER
+    if (pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && sfade[pl->actor].valid && sfade[pl->actor].alpha < a) a = sfade[pl->actor].alpha;   /* F-ENEMY-FADE-IN: a new hostile actor climbs from 0 */
+#endif
     /* A dead actor that is still an actor placement is one with no death clip (a model with no DCDA row: the idle pose rolled 90 degrees, sync_actor_models).
      * OpenCE deletes a dead unit with no fade (objects.c object_delete, game_engine.c:3771); the dying-corpse fade is the user's departure (rulings
      * 2026-10-19, 2026-10-27, corpse_fade_alpha), so this body leaves the same way: it fades over its dying time instead of vanishing when the slot is released. */
@@ -33160,6 +33182,9 @@ static void actor_death_reset(int drops) {
     weapon_drop_count = 0;
     corpse_clear(&corpse_pool);
     memset(veil, 0, sizeof(veil));   /* ENEMY HIDE: every actor and body starts in its state again */
+#if !DCE_MULTIPLAYER
+    memset(sfade, 0, sizeof(sfade)); sfade_calm = 0;   /* F-ENEMY-FADE-IN: the level's own population (the next SFADE_SETTLE_TICKS updates) starts drawn */
+#endif
     memset(corpse_blend, 0, sizeof(corpse_blend));
     memset(corpse_vis, 0, sizeof(corpse_vis));
     memset(actor_ping, 0, sizeof(actor_ping));
