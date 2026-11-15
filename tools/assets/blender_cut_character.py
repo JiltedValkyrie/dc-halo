@@ -64,6 +64,10 @@ CUTS = {
     "hunter": {"dir": "characters/hunter", "map": "d40", "passes": (), "low": dict(BASE, mirror=False), "medium": dict(BASE, mirror=False), "high": dict(BASE, mirror=False),
                "far": {"ratio": 0.27, "maxerr": 0.5, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "keep": (), "passes": (), "mirror": False,
                        "holes": dict(BASE["holes"], radius=0.03, near=0.1)}},
+    # The Crewman (#376 / F-LOD-ALL-TIERS): one geometry in every slot (955 t / 786 v far = the near); a sealed cut of it for the far slot, the far is 298 t / 442 v in the blob (31% / 56%; the vertices stop there)
+    "crewman": {"dir": "characters/crewman", "map": "a10", "passes": (), "low": dict(BASE, mirror=False), "medium": dict(BASE, mirror=False), "high": dict(BASE, mirror=False),
+                "far": {"ratio": 0.3, "maxerr": 0.5, "uv_tol": 1.0, "area_tol": 1.0, "collapse_area_tol": 1.0, "piece_floor": 0.0, "blend_free": True, "keep": (), "passes": (), "mirror": False,
+                        "holes": dict(BASE["holes"], radius=0.03, near=0.1)}},
     "marine_armored": {"dir": "characters/marine_armored", "passes": (
         {"name": "hands", "box": ((-1, 0.27, 0.3), (1, 1, 0.7)), "fuse": True, "ratio": 0.35, "maxerr": 0.02, "uv_tol": 0.1, "area_tol": 0.6},
         {"name": "boots", "box": ((-1, 0, -0.05), (1, 1, 0.07)), "ratio": 0.5, "maxerr": 0.015, "uv_tol": 0.05, "area_tol": 0.5}),

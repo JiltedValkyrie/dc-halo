@@ -1,0 +1,16 @@
+newmtl crewman_body
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\crewman_body_210.png
+
+newmtl crewman_body_flesh
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\crewman_body_210.png
+
+newmtl eyes_marcus
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\face_marcus_215.png
+
+newmtl face_marcus
+Kd 0.8 0.8 0.8
+map_Kd ../../../../../export\3d\textures\face_marcus_215.png
+
