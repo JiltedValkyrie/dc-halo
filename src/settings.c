@@ -785,7 +785,11 @@ int settings_generation(const uint8_t *data, size_t size) {
 }
 
 int settings_apply_saved(menu_t *m, const uint8_t *data, size_t size) {
-    if (settings_generation(data, size) >= SETTINGS_MIN_GENERATION) return settings_unpack(m, data, size);
+    if (settings_generation(data, size) >= SETTINGS_MIN_GENERATION) {
+        const int r = settings_unpack(m, data, size);
+        if (r == 0) m->video.object_detail = video_object_sanitize(m->video.object_detail);   /* her rule 2026-11-15: OBJECT DETAIL is LOW or DYNAMIC; DYNAMIC (STRONG), MEDIUM, HIGH and SUPER HIGH read DYNAMIC. Here, not in settings_unpack: its migrations of older saves still read the stored value */
+        return r;
+    }
     menu_t *old = malloc(sizeof(*old));   /* menu_t is large: on the heap for the boot only, freed here (no resident byte) */
     if (!old) return -1;
     *old = *m;

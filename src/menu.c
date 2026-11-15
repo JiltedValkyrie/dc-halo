@@ -366,7 +366,7 @@ int video_lighting_pos(const video_t *v) {
         if (video_lighting_order[pos] == v->object_lighting) return pos;
     return 0;   /* a value the menu does not list (menu_sanitize leaves none): SIMPLE, never FULL */
 }
-const int video_object_order[VIDEO_OBJECT_DETAIL_LEVELS] = { VIDEO_OBJECT_DYNAMIC, VIDEO_OBJECT_DYNAMIC_STRONG, VIDEO_OBJECT_PERFORMANCE, VIDEO_OBJECT_BALANCED, VIDEO_OBJECT_FIDELITY, VIDEO_OBJECT_XTREME };
+const int video_object_order[VIDEO_OBJECT_MENU] = { VIDEO_OBJECT_DYNAMIC, VIDEO_OBJECT_PERFORMANCE };   /* DYNAMIC, LOW (her rule 2026-11-15: two values; the stored numbers 5 and 1 as before) */
 const float video_bump_distance[VIDEO_BUMP_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
 const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f, 7.2f, 12.0f, 16.0f, 24.0f, 32.0f };   /* settings diet (2026-11-15): Balanced's 9 wu (27 m) -> 7.2 wu (22 m) */
 
@@ -397,12 +397,12 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * sheen on the nearest 8 enemies (level.c MATCAP_SHEEN_NEAREST) and the cutscene 512 px maps for the main characters only (hero512.h). DETAIL DISTANCE stays 49 m and
  * ANTI-ALIASING stays 2X (her word: she is CPU bound). Performance unchanged. A save of the old Balanced takes the new one (settings.c settings_unpack). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_DYNAMIC_STRONG, VIDEO_OBJECT_DYNAMIC_STRONG, 0, 1, VIDEO_DETAIL_DISTANCE_PERFORMANCE, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_LIGHTMAP, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 0, 1, 0 PVR_FX_PRESET(0) },   /* OBJECT DISTANCE 16 wu (her decision 2026-10-27; 24 wu before): enemies past it hide (level.c ENEMY HIDE) */
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_DYNAMIC_STRONG, VIDEO_OBJECT_DYNAMIC, 0, 1, VIDEO_DETAIL_DISTANCE_PERFORMANCE, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_LIGHTMAP, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 0, 1, 0 PVR_FX_PRESET(0) },   /* OBJECT DISTANCE 16 wu (her decision 2026-10-27; 24 wu before): enemies past it hide (level.c ENEMY HIDE) */
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_OBJECT_DETAIL_DEFAULT, VIDEO_PARTICLE_BALANCED, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
       VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_BALANCED, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_BALANCED, VIDEO_AA_2X,
       VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_BALANCED, VIDEO_CUT_DEFAULT, 1, VIDEO_WATER_BALANCED, 1, 1 PVR_FX_PRESET_QUIET },   /* #333: BLOOM / GODRAYS OFF (her b6); settings diet: VEHICLE PARTICLES 50 % */
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_BALANCED, 2, 1, 6, 3, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, VIDEO_WATER_RIPPLE_STEPS, 1, 1 PVR_FX_PRESET(1) },
-    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, VIDEO_WATER_RIPPLE_STEPS, 1, 1 PVR_FX_PRESET(1) },   /* FAR PROPS: ON in every preset (user 2026-10-29, approved ON everywhere) */
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_DYNAMIC, 2, 1, 6, 3, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, VIDEO_WATER_RIPPLE_STEPS, 1, 1 PVR_FX_PRESET(1) },
+    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_DYNAMIC, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, VIDEO_WATER_RIPPLE_STEPS, 1, 1 PVR_FX_PRESET(1) },   /* FAR PROPS: ON in every preset (user 2026-10-29, approved ON everywhere) */
 };
 
 /* #333: the four rows as they were before her b6 orders (HALOCFG v43, 2026-11-12): settings_unpack reads an older save against them (video_presets_saved), so a save
@@ -791,7 +791,7 @@ void menu_sanitize(menu_t *m) {
     m->video.hud_size = clamp(m->video.hud_size, 0, HUD_SIZE_MAX);
     m->video.crt_filter = clamp(m->video.crt_filter, 0, VIDEO_CRT_COUNT - 1);   /* FILTER (#155): a byte past the last value reads OFF in settings_unpack */
     m->video.draw_distance = clamp(m->video.draw_distance, 0, VIDEO_DRAW_VALUES - 1);
-    m->video.object_detail = clamp(m->video.object_detail, 0, VIDEO_OBJECT_DETAIL_LEVELS - 1);
+    m->video.object_detail = clamp(m->video.object_detail, 0, VIDEO_OBJECT_DETAIL_LEVELS - 1);   /* the stored range; settings_unpack reads a retired value as DYNAMIC at its end (video_object_sanitize), after the preset migrations that still read the stored value */
     if (m->video.cutscene_detail != VIDEO_CUT_ANY) m->video.cutscene_detail = clamp(m->video.cutscene_detail, 0, VIDEO_DETAIL_LEVELS - 1);
     m->video.particles = clamp(m->video.particles, 0, VIDEO_PARTICLE_COUNT - 1);
     m->video.flash_objects = m->video.flash_objects != 0;
@@ -874,7 +874,7 @@ static int step_option(int *value, int count, unsigned movement, int accept) {
 static int video_shape_first(const video_t *v) { return v->res_index == VIDEO_RES_WIDE ? VIDEO_SHAPE_1610 : VIDEO_SHAPE_43; }
 static int video_object_pos(const video_t *v) {
     int pos = 0;
-    while (pos < VIDEO_OBJECT_DETAIL_LEVELS - 1 && video_object_order[pos] != v->object_detail) pos++;
+    while (pos < VIDEO_OBJECT_MENU - 1 && video_object_order[pos] != v->object_detail) pos++;
     return pos;
 }
 static int video_shadow_pos(const video_t *v) {
@@ -908,7 +908,7 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_DRAW_DISTANCE: return ends_at(video_draw_pos(v->draw_distance), VIDEO_DRAW_VALUES);
         case VROW_DETAIL_DISTANCE: return ends_at(v->detail_distance, VIDEO_DETAIL_DISTANCE_COUNT);
         case VROW_OBJECT_DISTANCE: return ends_at(v->object_distance, VIDEO_OBJECT_DISTANCE_COUNT);
-        case VROW_OBJECT_DETAIL: return ends_at(video_object_pos(v), VIDEO_OBJECT_DETAIL_LEVELS);
+        case VROW_OBJECT_DETAIL: return ends_at(video_object_pos(v), VIDEO_OBJECT_MENU);
         case VROW_CUTSCENE_DETAIL: return ends_at(v->cutscene_detail, VIDEO_DETAIL_LEVELS);
         case VROW_OBJECT_LIGHTING: return ends_at(video_lighting_pos(v), VIDEO_LIGHTING_MENU);
         case VROW_OBJECT_SHADOWS: return ends_at(video_shadow_pos(v), VIDEO_SHADOW_MENU);
@@ -2523,7 +2523,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 break;
             case VROW_OBJECT_DETAIL: {   /* in video_object_order: step the position, store the value */
                 int pos = video_object_pos(&m->video);
-                if (!step_option(&pos, VIDEO_OBJECT_DETAIL_LEVELS, movement, accept)) return MENU_SILENT;
+                if (!step_option(&pos, VIDEO_OBJECT_MENU, movement, accept)) return MENU_SILENT;
                 m->video.object_detail = video_object_order[pos];
                 break;
             }

@@ -1255,7 +1255,7 @@ int main(void) {
     /* QUALITY preset row: Balanced by default, LEFT/RIGHT step and stop at the ends, A wraps, any single change reads CUSTOM */
     assert(m.video_row == 0 && video_preset_of(&m.video) == 1 && m.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced and up: 2X */
     assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && video_preset_of(&m.video) == 0 && m.video.anti_aliasing == VIDEO_AA_OFF);   /* Performance: OFF (v25: cheapest first) */
-    assert(m.video.res_index == VIDEO_RES_DEFAULT && m.video.draw_distance == VIDEO_DRAW_DYNAMIC_STRONG && m.video.object_detail == VIDEO_OBJECT_DYNAMIC_STRONG && m.video.particles == 0 &&   /* #333 (her b6): DYNAMIC (STRONG) both */
+    assert(m.video.res_index == VIDEO_RES_DEFAULT && m.video.draw_distance == VIDEO_DRAW_DYNAMIC_STRONG && m.video.object_detail == VIDEO_OBJECT_DYNAMIC && m.video.particles == 0 &&   /* #333 (her b6): DYNAMIC (STRONG) draw distance; OBJECT DETAIL DYNAMIC (her rule 2026-11-15: two values) */
            m.video.flash_objects && m.video.detail_distance == 3 && video_detail_distance[3] == 9.0f && m.video.shader_water == 0 &&   /* #333: 27 m detail (3 wu since v25); LIGHT ON OBJECTS ON (v43) */
            m.video.reflection_environment == VIDEO_REFL_OFF && m.video.reflection_vehicles == VIDEO_REFL_OFF &&   /* no wall or vehicle chrome */
            m.video.reflection_armour == VIDEO_REFL_BASIC &&
@@ -1481,14 +1481,10 @@ int main(void) {
     assert(m.video_tab == VIDEO_TAB_OBJECTS && m.video_row == 0);
     assert(m.video.object_detail == VIDEO_OBJECT_DYNAMIC);   /* HALOCFG v43: DYNAMIC (stored 5) is the first value and Balanced's */
     assert(tap(&m, INPUT_LEFT) == MENU_SILENT && m.video.object_detail == VIDEO_OBJECT_DYNAMIC);
-    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.object_detail == VIDEO_OBJECT_DYNAMIC_STRONG);   /* the v39-42 DYNAMIC (stored 0) */
-    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.object_detail == VIDEO_OBJECT_PERFORMANCE);   /* LOW */
-    tap(&m, INPUT_ACCEPT);   /* A cycles and wraps: DYNAMIC, DYNAMIC (STRONG), LOW, MEDIUM, HIGH, SUPER HIGH */
-    tap(&m, INPUT_ACCEPT);
-    tap(&m, INPUT_ACCEPT);
-    assert(m.video.object_detail == VIDEO_OBJECT_XTREME && video_object_order[VIDEO_OBJECT_DETAIL_LEVELS - 1] == VIDEO_OBJECT_XTREME);
-    assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);
-    tap(&m, INPUT_ACCEPT);
+    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.object_detail == VIDEO_OBJECT_PERFORMANCE);   /* LOW (stored 1): her rule 2026-11-15, the menu offers DYNAMIC and LOW only */
+    assert(VIDEO_OBJECT_MENU == 2 && video_object_order[0] == VIDEO_OBJECT_DYNAMIC && video_object_order[VIDEO_OBJECT_MENU - 1] == VIDEO_OBJECT_PERFORMANCE);
+    assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);   /* LOW is the last value */
+    tap(&m, INPUT_ACCEPT);   /* A cycles and wraps: DYNAMIC, LOW */
     assert(m.video.object_detail == VIDEO_OBJECT_DYNAMIC);
     tap(&m, INPUT_DOWN);   /* CUTSCENE DETAIL: independent from gameplay */
     assert(m.video_row == 1 && m.video.cutscene_detail == VIDEO_CUT_DEFAULT);
@@ -1711,7 +1707,7 @@ int main(void) {
     m.video.res_index = VIDEO_RES_COUNT - 1;
     assert(m.video.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && m.video.object_shadows == 0);   /* 9 clamps to the last stored value, LAMPS, which reads FULL (#282) */
     assert(m.video.res_index == VIDEO_RES_COUNT - 1 && m.video.hud_margin == HUD_MARGIN_MAX);
-    assert(m.video.draw_distance == 0 && m.video.object_detail == VIDEO_OBJECT_DETAIL_LEVELS - 1 &&
+    assert(m.video.draw_distance == 0 && m.video.object_detail == VIDEO_OBJECT_DETAIL_LEVELS - 1 &&   /* the stored range (menu_sanitize clamps; settings_unpack retires the values, video_object_sanitize) */
            m.video.particles == VIDEO_PARTICLE_COUNT - 1 && m.video.flash_objects == 1 &&
            m.video.detail_distance == VIDEO_DETAIL_DISTANCE_COUNT - 1 && m.video.bump_distance == VIDEO_BUMP_DISTANCE_COUNT - 1 &&
            m.video.reflection_distance == VIDEO_REFLECTION_DISTANCE_COUNT - 1 &&

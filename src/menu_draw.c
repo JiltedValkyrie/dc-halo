@@ -756,13 +756,11 @@ static const char *const crt_filter_names[VIDEO_CRT_COUNT] = { "OFF", "CRT (FLAT
 /* Value names say what the value does (user 2026-10-21); the notes say what an option does (user 2026-10-24) and may name its cost in plain words, never a judgement
  * ("Uses more CPU.", "Loads take more time."; never slow / fast / best / smooth: her ruling 2026-11-10, Gouache's table, her row-by-row picks) */
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
-static const char *const object_levels[VIDEO_OBJECT_DETAIL_LEVELS] = { "< DYNAMIC (STRONG) >", "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >", "< DYNAMIC >" };   /* OBJECT DETAIL by stored value (menu.h VIDEO_OBJECT_*); the menu order is video_object_order */
-static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = { "Medium models. Far characters simplify if frames drop.",
-                                           "Simplest models. Flat past 37 m. Next load.",
-                                           "Simpler characters. Two sharp at a time: aimed, then nearest.",
-                                           "Rounder models up close. Cortana glows. Next load.",
-                                           "Full-detail models up close. Next load.",
-                                           "Medium models. Far ones simplify if frames drop; the aimed one stays sharp." };   /* six values put the chips on two rows: each note fits under them (menu_layout_test) */
+static const char *const object_levels[VIDEO_OBJECT_DETAIL_LEVELS] = { "", "< LOW >", "", "", "", "< DYNAMIC >" };   /* OBJECT DETAIL by stored value (menu.h VIDEO_OBJECT_*): only LOW (1) and DYNAMIC (5) are offered (her rule 2026-11-15); a retired value reads DYNAMIC (video_object_sanitize) and never reaches a label */
+static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = { "",
+                                           "Every model uses its lightest version.",
+                                           "", "", "",
+                                           "The enemy you aim at is shown in full detail." };   /* Gouache's notes 2026-11-15, one short sentence each */
 /* G3g (her ask 11-03, Scholar words, Parity order): one word set by cost, OFF LOW MEDIUM HIGH MAX in the menu's order (video_wall_order 0, 4, 1, 2, 3); stored values unchanged */
 static const char *const wall_levels[] = { "< OFF >", "< MEDIUM >", "< HIGH >", "< MAX >", "< LOW >" };   /* by stored value (menu.h): 1 chrome, 2 tinted chrome, 3 real map, 4 glass only */
 static const char *const wall_notes[] = { "No shine; glass only tinted.",
@@ -4004,10 +4002,10 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_FX_GRAIN: chips_from(c, off_on, 2, !!v->fx_grain); break;
 #endif
         case VROW_OBJECT_DETAIL: {   /* in video_object_order (the strings are by stored value) */
-            const char *names[VIDEO_OBJECT_DETAIL_LEVELS];
-            for (int i = 0; i < VIDEO_OBJECT_DETAIL_LEVELS; i++) names[i] = object_levels[video_object_order[i]];
-            chips_from(c, names, VIDEO_OBJECT_DETAIL_LEVELS, -1);
-            for (int i = 0; i < VIDEO_OBJECT_DETAIL_LEVELS; i++) if (video_object_order[i] == v->object_detail) c->current = i;
+            const char *names[VIDEO_OBJECT_MENU];
+            for (int i = 0; i < VIDEO_OBJECT_MENU; i++) names[i] = object_levels[video_object_order[i]];
+            chips_from(c, names, VIDEO_OBJECT_MENU, -1);
+            for (int i = 0; i < VIDEO_OBJECT_MENU; i++) if (video_object_order[i] == v->object_detail) c->current = i;
             break;
         }
         case VROW_CUTSCENE_DETAIL: chips_from(c, levels, 4, v->cutscene_detail); break;
