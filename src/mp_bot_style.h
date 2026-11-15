@@ -46,7 +46,7 @@ static inline const mp_bot_style_t *mp_bot_style_row(unsigned i) {
 
 /* #229: each persona in a vehicle (Scholar's table 2026-11-15, Gouache KEEP; a bot feature, HYPOTHESIS: no bots in OpenCE). seat: the seat it boards for (FOOT never boards;
  * RIDER any seat but the wheel; ANY the #209 default); wait_s: seconds at the wheel it holds for a mate walking to its vehicle; horn: a mate's horn near it calls it
- * aboard. Kilo (row 6) and Teabagger (row 9) are ANY / 0 / no until her answer. One 3 B row a persona (rodata). */
+ * aboard. One 3 B row a persona (rodata). */
 enum { MP_SEATPREF_ANY, MP_SEATPREF_DRIVER, MP_SEATPREF_GUNNER, MP_SEATPREF_RIDER, MP_SEATPREF_FOOT };
 enum { MP_RIDE_WHEEL = 1u, MP_RIDE_GUN = 2u, MP_RIDE_PASS = 4u };   /* the free seats of a ride row (mp_item_t.wpn) */
 typedef struct { uint8_t seat, wait_s, horn; } mp_bot_seat_t;
@@ -57,10 +57,10 @@ static inline const mp_bot_seat_t *mp_bot_seat_row(unsigned i) {
         { MP_SEATPREF_FOOT,   0, 0 },   /* 3 Ranger */
         { MP_SEATPREF_RIDER,  0, 1 },   /* 4 Bravo */
         { MP_SEATPREF_GUNNER, 5, 1 },   /* 5 Echo */
-        { MP_SEATPREF_ANY,    0, 0 },   /* 6 Kilo: her call */
+        { MP_SEATPREF_DRIVER, 10, 1 },  /* 6 Kilo (her ruling 2026-11-15: a driver; Scholar's table blank, so Tango's wait and horn) */
         { MP_SEATPREF_DRIVER, 10, 1 },  /* 7 Tango */
         { MP_SEATPREF_FOOT,   0, 0 },   /* 8 Walker */
-        { MP_SEATPREF_ANY,    0, 0 },   /* 9 Teabagger: her call */
+        { MP_SEATPREF_RIDER,  0, 1 },   /* 9 Teabagger (Lead 2026-11-15: the name question settled, Scholar's row) */
         { MP_SEATPREF_RIDER,  0, 1 },   /* 10 Jumper */
         { MP_SEATPREF_FOOT,   0, 0 },   /* 11 Coward: never takes a seat */
         { MP_SEATPREF_GUNNER, 2, 1 },   /* 12 Zerger */

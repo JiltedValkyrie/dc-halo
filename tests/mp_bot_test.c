@@ -1235,7 +1235,10 @@ int main(void) {
         mp_bot_init(&coward, 4, MP_SKILL_NORMAL, 1); coward.persona = 10;
         mp_bot_init(&kilo, 5, MP_SKILL_NORMAL, 1); kilo.persona = MP_STYLE_KILO;
         CHECK(mp_bot_item_wanted(&zealot, &fw, 0) && !mp_bot_item_wanted(&ultra, &fw, 0) && !mp_bot_item_wanted(&bravo, &fw, 0) && !mp_bot_item_wanted(&coward, &fw, 0) &&
-              mp_bot_item_wanted(&kilo, &fw, 0), "a Ghost: the drivers and Kilo's held row (any seat), not the gunner, the rider or the coward");
+              mp_bot_item_wanted(&kilo, &fw, 0), "a Ghost: the drivers (Kilo a driver), not the gunner, the rider or the coward");
+        ride.wpn = MP_RIDE_GUN | MP_RIDE_PASS;
+        CHECK(!mp_bot_item_wanted(&kilo, &fw, 0), "Kilo: the wheel taken, no other seat");
+        ride.wpn = MP_RIDE_WHEEL;
         ride.wpn = MP_RIDE_GUN | MP_RIDE_PASS;   /* a Warthog with a mate at the wheel */
         CHECK(!mp_bot_item_wanted(&zealot, &fw, 0) && mp_bot_item_wanted(&ultra, &fw, 0) && mp_bot_item_wanted(&bravo, &fw, 0) && !mp_bot_item_wanted(&coward, &fw, 0), "the wheel taken: the gunner and the rider");
         ride.wpn = MP_RIDE_PASS;
@@ -1243,7 +1246,8 @@ int main(void) {
         ride.wpn = MP_RIDE_WHEEL | MP_RIDE_GUN | MP_RIDE_PASS;
         CHECK(!mp_bot_item_wanted(&coward, &fw, 0), "Coward never takes a seat");
         CHECK(mp_bot_seat_row(6)->seat == MP_SEATPREF_DRIVER && mp_bot_seat_row(6)->wait_s == 10 && mp_bot_seat_row(6)->horn, "Tango waits 10 s, answers the horn");
-        CHECK(mp_bot_seat_row(MP_STYLE_KILO)->seat == MP_SEATPREF_ANY && mp_bot_seat_row(8)->seat == MP_SEATPREF_ANY && !mp_bot_seat_row(8)->horn, "Kilo and Teabagger held for her");
+        CHECK(mp_bot_seat_row(MP_STYLE_KILO)->seat == MP_SEATPREF_DRIVER && mp_bot_seat_row(MP_STYLE_KILO)->wait_s == 10 && mp_bot_seat_row(MP_STYLE_KILO)->horn, "Kilo drives, waits 10 s, answers the horn");
+        CHECK(mp_bot_seat_row(8)->seat == MP_SEATPREF_RIDER && !mp_bot_seat_row(8)->wait_s && mp_bot_seat_row(8)->horn, "Teabagger rides, answers the horn");
         CHECK(mp_bot_seat_row(MP_STYLE_ROWS) == NULL, "14 rows");
     }
 
