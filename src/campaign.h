@@ -94,7 +94,9 @@ enum { CAMP_CAMERA_CINEMATIC, CAMP_CAMERA_CONTROL, CAMP_CAMERA_SET,
        CAMP_CAMERA_NEAR_CLIP,
        CAMP_CAMERA_DEAD };   /* camera_set_dead (camera_scripting.c scripted_camera_set_dead :150, dead_camera.c): arg = CAMP_AI_NAMED | the named biped (a spawn row), the scripted camera becomes the dead camera of that unit */   /* cinematic_set_near_clip_distance (rasterizer_cinematics.c:474-482): value the distance, 0 the default; cinematic_stop resets it (cinematics.c:257) */
 enum { CAMP_SCREEN_LETTERBOX, CAMP_SCREEN_HUD, CAMP_SCREEN_TITLE, CAMP_SCREEN_FADE_IN, CAMP_SCREEN_FADE_OUT,
-       CAMP_SCREEN_FLASH };   /* a damage effect's screen flash (player_effects.c:1282): arg = ticks | alpha8 << 16, value the rgb */
+       CAMP_SCREEN_FLASH,     /* a damage effect's screen flash (player_effects.c:1282): arg = ticks | alpha8 << 16, value the rgb */
+       CAMP_SCREEN_FX };      /* #364 hs cinematic_screen_effect_* in play (src/cinematic.h cinematic_play_screen_fx): aux | op << 8; start arg bit 0 clear; set_filter arg = light lo | hi << 8 |
+                               * desaturation lo << 16 | hi << 24 (bytes / 255), value the seconds; tint arg = r << 16 | g << 8 | b */
 /* cinematic_show_letterbox (cinematics.c:295), show_hud (hud.c:301), cinematic_set_title (:509; arg = the help text string), fade_in / fade_out
  * (player_effects.c:432, :448; arg = ticks, value = r << 16 | g << 8 | b) */
 #define CAMPAIGN_MAX_CONVERSATIONS 64   /* a10 has 20, a30 59 (indices up to 58) */

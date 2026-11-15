@@ -90,7 +90,7 @@ class TutorialOpTests(unittest.TestCase):
         self.assertEqual(len(c.audit),2)
 
     def test_staging_ops_without_a_counterpart_are_noted(self):
-        c=self.compile(['unit_enter_vehicle',['player0'],('ref',39,1),('ref',9,1)],['cinematic_screen_effect_start',True],['game_skip_ticks',7])
+        c=self.compile(['unit_enter_vehicle',['player0'],('ref',39,1),('ref',9,1)],['cinematic_screen_effect_set_convolution',1,2,0.0,10.0,1.0],['game_skip_ticks',7])   # #364: start / stop / set_filter / tint are CAMP_SCREEN_FX now
         self.assertEqual(len(c.audit),3)
         self.assertEqual(c.code,[])
 

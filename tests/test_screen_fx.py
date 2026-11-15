@@ -24,9 +24,9 @@ class ScreenFx(unittest.TestCase):
 
     def test_engine_ramp_rules(self):
         src = (ROOT / "src" / "cinematic.c").read_text(encoding="utf-8")
-        self.assertIn("shz_lerpf(sfx.light[0], sfx.light[1], f)", src)   # rasterizer_cinematics.c lerp, game clock
+        self.assertIn("shz_lerpf(s->light[0], s->light[1], f)", src)   # rasterizer_cinematics.c lerp, game clock
         self.assertIn("black ? 1.0f", src)                                 # black tint = green (:343-350)
-        self.assertIn("sfx.control = 0", src)                              # stop keeps the state
+        self.assertIn("s->control = 0", src)                              # stop keeps the state
 
     def test_video_gate_and_first_in_list(self):
         src = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
@@ -42,8 +42,8 @@ class ScreenFx(unittest.TestCase):
 
     def test_engine_set_video_wipes_the_filter(self):
         src = (ROOT / "src" / "cinematic.c").read_text(encoding="utf-8")
-        self.assertIn("sfx.video = 1; sfx.over = (int)e->aux", src)
-        self.assertIn("sfx.video = 0;   /* set_filter forces the video off", src)
+        self.assertIn("s->video = 1; s->over = (int)aux", src)
+        self.assertIn("s->video = 0;   /* set_filter forces the video off", src)
 
 
 if __name__ == "__main__":

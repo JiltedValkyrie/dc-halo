@@ -96,7 +96,45 @@ static float focus_pending_offset[3], eye_drawn[3];
 static int playing, failed;
 /* player_effects.c:205 screen_fade_definition: colour, start (here the scene tick), ticks (-1 = NONE: no fade), fading out */
 static struct { float rgb[3], start; int ticks, out; } fade;
-static struct { float light[2], desat[2], t0, t1, tint[3], noise; int control, ever, video, over; } sfx;   /* OP_SCREEN_FX: the OpenCE cinematic parameters (rasterizer_cinematics.c:69) minus the convolution and video */
+typedef struct { float light[2], desat[2], t0, t1, tint[3], noise; int control, ever, video, over; } screen_fx_t;   /* the OpenCE cinematic parameters (rasterizer_cinematics.c:69) minus the convolution */
+static screen_fx_t sfx;   /* OP_SCREEN_FX: the scene's */
+/* #364: the same state in play (hs cinematic_screen_effect_* of a gameplay script, CAMP_SCREEN_FX), clocked by the game tick. OpenCE has one game state global
+ * (rasterizer_cinematics.c:122 game_state_malloc): a baked scene's end hands its control, tint and the filter it reached to play (cinematic_stop). */
+static screen_fx_t play_fx;
+/* rasterizer_cinematics.c: start :193-214, stop :463-472, set_filter :246-283, set_filter_desaturation_tint :402-419; op 0 start (aux 1 = clear), 1 stop, 2 set_filter
+ * (v[0..3] light lo hi, desaturation lo hi, v[5] seconds), 3 tint (v[0..2]), 4 video (aux overbright, v[0] noise). `tick`: the clock of the state (scene or game ticks). */
+static void screen_fx_apply(screen_fx_t *s, uint32_t op, uint32_t aux, const float *v, float tick) {
+    switch (op) {
+    case 0: if (aux || !s->ever) { memset(s->tint, 0, sizeof(s->tint)); s->video = 0; } s->ever = s->control = 1; break;   /* clear zeroes the parameters (the video too), not the ramp */
+    case 1: s->control = 0; break;   /* the state is kept, only no longer applied */
+    case 2:
+        s->light[0] = v[0]; s->light[1] = v[1]; s->desat[0] = v[2]; s->desat[1] = v[3];
+        s->t0 = tick; s->t1 = s->t0 + v[5] * 30.0f;
+        s->video = 0;   /* set_filter forces the video off (:259-266) */
+        break;
+    case 4:   /* set_video memsets every parameter, zeroes the convolution and the filter (:424-436), video_on, overbright, noise */
+        memset(s->tint, 0, sizeof(s->tint)); s->light[0] = s->light[1] = s->desat[0] = s->desat[1] = 0;
+        s->video = 1; s->over = (int)aux; s->noise = v[0];
+        break;
+    default: memcpy(s->tint, v, sizeof(s->tint)); break;
+    }
+}
+
+/* rasterizer_cinematics.c:286-385: while the script has control, fraction = pin((now - t0) / (t1 - t0)) with the game clock (ticks / 30), time 0 = at once; light
+ * and desaturation = (1 - f) lo + f hi, 0..1; a black tint reads as green (global_real_rgb_green); both at 0 once the ramp has ended = no filter. 1: a filter to draw. */
+static int screen_fx_eval(const screen_fx_t *s, float ticks, float *light_out, float *desat_out, float tint[3]) {
+    float f = s->t1 > s->t0 ? (ticks - s->t0) / (s->t1 - s->t0) : 1.0f;
+    f = shz_saturatef(f);
+    const float light = shz_lerpf(s->light[0], s->light[1], f), desat = shz_lerpf(s->desat[0], s->desat[1], f);
+    if (light <= 1e-6f && desat <= 1e-6f) return 0;
+    *light_out = light > 1 ? 1 : light;
+    *desat_out = desat > 1 ? 1 : desat;
+    const int black = s->tint[0] == 0 && s->tint[1] == 0 && s->tint[2] == 0;
+    tint[0] = 0; tint[1] = black ? 1.0f : s->tint[1]; tint[2] = 0;
+    if (!black) { tint[0] = s->tint[0]; tint[2] = s->tint[2]; }
+    return 1;
+}
+
 static const char *titles[] = {"THE PILLAR OF AUTUMN", "CAPTAIN KEYES", "ESCAPE FROM THE AUTUMN"};
 
 /* Bit check remains valid under -ffast-math. */
@@ -107,6 +145,13 @@ static int finite_value(float value) {
 }
 
 void cinematic_stop(void) {
+    if (sfx.ever) {   /* #364: the scene's end hands the one OpenCE state to play: control, tint, video, the filter as far as its ramp reached (held) */
+        float light = 0, desat = 0, tint[3];
+        const int lit = screen_fx_eval(&sfx, elapsed_ticks, &light, &desat, tint);
+        play_fx = sfx;
+        play_fx.light[0] = play_fx.light[1] = lit ? light : 0; play_fx.desat[0] = play_fx.desat[1] = lit ? desat : 0;
+        play_fx.t0 = play_fx.t1 = 0;
+    }
     playing = failed = 0;
     pending_read = pending_write = 0;
     memset(actors, 0, sizeof(actors));
@@ -126,6 +171,7 @@ void cinematic_stop(void) {
 
 void cinematic_unload(void) {
     cinematic_stop();
+    cinematic_play_screen_fx_reset();   /* rasterizer_screen_effects_initialize_for_new_map */
     for (uint32_t i = 0; i < path_count; ++i) free(paths[i].data);
     memset(paths, 0, sizeof(paths)); path_count = 0;
     for (uint32_t i = 0; i < ztrack_count; ++i) free(ztracks[i]);
@@ -971,22 +1017,7 @@ static int apply(const event_t *e) {
         break;
     case OP_MODEL_TINT: memcpy(frame.model_tint, e->value, sizeof(frame.model_tint)); break;   /* rasterizer_model_ambient_reflection_tint: alpha red green blue */
     case OP_NEAR: frame.near_clip = e->value[0]; break;   /* rasterizer_set_near_clip_distance; 0 restores the default */
-    case OP_SCREEN_FX:   /* rasterizer_cinematics.c: start :193-214, stop :463-472, set_filter :246-283, set_filter_desaturation_tint :402-419 */
-        switch (e->arg) {
-        case 0: if (e->aux || !sfx.ever) { memset(sfx.tint, 0, sizeof(sfx.tint)); sfx.video = 0; } sfx.ever = sfx.control = 1; break;   /* clear zeroes the parameters (the video too), not the ramp */
-        case 1: sfx.control = 0; break;   /* the state is kept, only no longer applied */
-        case 2:
-            sfx.light[0] = e->value[0]; sfx.light[1] = e->value[1]; sfx.desat[0] = e->value[2]; sfx.desat[1] = e->value[3];
-            sfx.t0 = (float)e->tick; sfx.t1 = sfx.t0 + e->value[5] * 30.0f;
-            sfx.video = 0;   /* set_filter forces the video off (:259-266) */
-            break;
-        case 4:   /* set_video memsets every parameter, zeroes the convolution and the filter (:424-436), video_on, overbright, noise */
-            memset(sfx.tint, 0, sizeof(sfx.tint)); sfx.light[0] = sfx.light[1] = sfx.desat[0] = sfx.desat[1] = 0;
-            sfx.video = 1; sfx.over = (int)e->aux; sfx.noise = e->value[0];
-            break;
-        default: memcpy(sfx.tint, e->value, sizeof(sfx.tint)); break;
-        }
-        break;
+    case OP_SCREEN_FX: screen_fx_apply(&sfx, e->arg, e->aux, e->value, (float)e->tick); break;
     case OP_FADE:   /* player_effect_screen_fade_in / _out: colour, ticks, direction, start = now */
         memcpy(fade.rgb, e->value, sizeof(fade.rgb));
         fade.ticks = (int)e->aux; fade.out = e->arg == 1; fade.start = (float)e->tick;
@@ -1142,23 +1173,22 @@ static void update_vpaths(float ticks) {
  * the elapsed fraction, 1 - that for a fade in; ticks 0: intensity 1. A finished fade in clears ticks to NONE. The lighten blend
  * (rasterizer_xbox_screen_effect.c:1361: ONE, INVSRCALPHA with the colour premultiplied by the intensity) is the plain alpha blend of
  * the colour at alpha = intensity, which is what level.c draws. */
-/* rasterizer_cinematics.c:286-385: while the script has control, fraction = pin((now - t0) / (t1 - t0)) with the game clock (ticks / 30), time 0 = at once; light
- * and desaturation = (1 - f) lo + f hi, 0..1; a black tint reads as green (global_real_rgb_green); both at 0 once the ramp has ended = no filter. */
 static void update_screen_fx(float ticks) {
     frame.screen_light = frame.screen_desat = frame.screen_noise = 0;
     frame.screen_video = 0;
     if (!sfx.control) return;
     if (sfx.video) { frame.screen_video = 1 + (uint32_t)sfx.over; frame.screen_noise = sfx.noise > 1.0f ? 1.0f : sfx.noise; frame.screen_video_tick = (uint32_t)ticks; return; }
-    float f = sfx.t1 > sfx.t0 ? (ticks - sfx.t0) / (sfx.t1 - sfx.t0) : 1.0f;
-    f = shz_saturatef(f);
-    const float light = shz_lerpf(sfx.light[0], sfx.light[1], f), desat = shz_lerpf(sfx.desat[0], sfx.desat[1], f);
-    if (light <= 1e-6f && desat <= 1e-6f) return;
-    frame.screen_light = light > 1 ? 1 : light;
-    frame.screen_desat = desat > 1 ? 1 : desat;
-    const int black = sfx.tint[0] == 0 && sfx.tint[1] == 0 && sfx.tint[2] == 0;
-    frame.screen_tint[0] = 0; frame.screen_tint[1] = black ? 1.0f : sfx.tint[1]; frame.screen_tint[2] = 0;
-    if (!black) { frame.screen_tint[0] = sfx.tint[0]; frame.screen_tint[2] = sfx.tint[2]; }
+    float light, desat, tint[3];
+    if (!screen_fx_eval(&sfx, ticks, &light, &desat, tint)) return;
+    frame.screen_light = light; frame.screen_desat = desat; memcpy(frame.screen_tint, tint, sizeof(tint));
 }
+
+/* #364 (CAMP_SCREEN_FX): a gameplay script's call, on the game tick. Play draws the filter only (no video, no convolution: the converter keeps them out). */
+void cinematic_play_screen_fx(uint32_t op, uint32_t aux, const float v[6], uint32_t game_tick) { screen_fx_apply(&play_fx, op, aux, v, (float)game_tick); }
+int cinematic_play_screen_fx_frame(uint32_t game_tick, float *light, float *desat, float tint[3]) {
+    return play_fx.control && !play_fx.video && screen_fx_eval(&play_fx, (float)game_tick, light, desat, tint);
+}
+void cinematic_play_screen_fx_reset(void) { memset(&play_fx, 0, sizeof(play_fx)); }
 
 static void update_fade(float ticks) {
     frame.fade_argb = 0;

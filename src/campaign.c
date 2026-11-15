@@ -610,7 +610,10 @@ static int validate(campaign_t *c) {
                                            in->value<0.0f || in->value>65535.0f)) return 0;
                 if (in->a==CAMP_CAMERA && (in->c>CAMP_CAMERA_DEAD || (in->c==CAMP_CAMERA_SKIP && in->b>1) || (in->c==CAMP_CAMERA_NEAR_CLIP && !(in->value>=0.0f && in->value<1.0f)))) return 0;
                 if (in->a==CAMP_SHAKE && (in->c>1 || in->b+2u>=c->global_count)) return 0;
-                if (in->a==CAMP_SCREEN && (in->c>CAMP_SCREEN_FLASH || (in->c!=CAMP_SCREEN_FLASH && in->b>65535u) || (in->c==CAMP_SCREEN_TITLE && in->value>=8192.0f) || in->value<0.0f || in->value>16777215.0f)) return 0;
+                if (in->a==CAMP_SCREEN && (in->c&0xffu)==CAMP_SCREEN_FX) {   /* #364: op 0 start (arg the clear bit), 1 stop, 2 set_filter (value 0..600 s), 3 tint (arg rgb) */
+                    const uint32_t op=in->c>>8;
+                    if (op>3u || (op==0u && in->b>1u) || (op==1u && in->b) || (op==3u && in->b>0xffffffu) || in->value<0.0f || in->value>600.0f || (op!=2u && in->value!=0.0f)) return 0;
+                } else if (in->a==CAMP_SCREEN && (in->c>CAMP_SCREEN_FLASH || (in->c!=CAMP_SCREEN_FLASH && in->b>65535u) || (in->c==CAMP_SCREEN_TITLE && in->value>=8192.0f) || in->value<0.0f || in->value>16777215.0f)) return 0;
                 if (in->a==CAMP_CONVERSATION && (in->b>=CAMPAIGN_MAX_CONVERSATIONS || in->c>CAMP_CONVERSATION_LINE_GATE)) return 0;
                 if (in->a==CAMP_AI && (in->value<0.0f || in->value>=37.0f)) return 0;
                 if (in->a==CAMP_AI && (in->value==(float)CAMP_AI_OP_LAND || in->value==(float)CAMP_AI_OP_TELEPORT) && (in->value==(float)CAMP_AI_OP_TELEPORT ? (in->c&0xffffu) : in->c)>=c->point_count) return 0;   /* the landing / teleport flag must exist (a teleport's high 16 bits are the unit index + 1, ai_teleport) */
