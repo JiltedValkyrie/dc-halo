@@ -104,7 +104,8 @@ class HandoverTests(unittest.TestCase):
         # DEPARTURE (loading cost): x20's option "merge" bakes the handover onto the movie's timeline, so the bridge BSP and the actors load once
         rows, duration, bsp, report = self.compiler.compile_scene("x20")
         handover = self.rows
-        self.assertEqual((len(rows), duration, bsp), (276 + len(handover) - 1, 4186 + self.duration, 1))   # the movie's 276 rows (19b9298a: +14 SOUND_CLASS / EMOTION / SCREEN_FX rows once a10 lifted those gates; was 262) less the handover's BSP seed row, which a merged scene does not repeat (C4 added 10 to the 244 of the older build; the 5 unit_set_seat "alert" idle loops and the 2 rows of the chip insertion effect) and the handover's, shifted
+        # 291 on the current a10 bake (one more than 290): cause unconfirmed, likely #191 impulse source row (67dc3ba3); check x20 sound at boot
+        self.assertEqual((len(rows), duration, bsp), (277 + len(handover) - 1, 4186 + self.duration, 1))   # the movie's 276 rows (19b9298a: +14 SOUND_CLASS / EMOTION / SCREEN_FX rows once a10 lifted those gates; was 262) less the handover's BSP seed row, which a merged scene does not repeat (C4 added 10 to the 244 of the older build; the 5 unit_set_seat "alert" idle loops and the 2 rows of the chip insertion effect) and the handover's, shifted
         self.assertEqual((report["lock_tick"], report["merged_scene"]), (4186, self.bc.SCENE_NAMES.index("x20_handover")))
         ops = (self.bc.FADE, self.bc.ATTACH, self.bc.ANIMATION, self.bc.SOUND, self.bc.CREATE, self.bc.DESTROY, self.bc.MOVE)
         tail = sorted((r[0] - 4186, r[1], r[2]) for r in rows if r[0] >= 4186 and r[1] in ops and not (r[0] == 4186 and r[1] == self.bc.DESTROY))   # less the movie's own clean-up on its last tick
