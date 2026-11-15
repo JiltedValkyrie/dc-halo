@@ -128,7 +128,11 @@ class StartScan(unittest.TestCase):
             if skipped:
                 continue
             ran += 1
-            self.assertGreater(n["starts"], 100, f"{case}: {n}")
+            # a50_hangar: 84 overlap starts since the 2026-11-15 01:15 a50 rebake (the same with and without the #375 collision change; 1 bad of 84, inside the 2 % below); Lead re-pin
+            if case == ("a50", "a50_hangar"):
+                self.assertGreaterEqual(n["starts"], 84, f"{case}: {n}")
+            else:
+                self.assertGreater(n["starts"], 100, f"{case}: {n}")
             bad = n["unfixable_bad"] + n["fixable_bad"]
             self.assertLessEqual(bad, 0.02 * n["starts"], f"{case}: {bad} of {n['starts']} starts shoved or buried: {n}")
             self.assertLessEqual(n["unfixable_starts"], 0.03 * n["starts"], f"{case}: {n}")
