@@ -221,10 +221,12 @@ class HardBlockPlaceTests(unittest.TestCase):
         self.assertIsNotNone(total, out.stdout)
         places_n, old_walks, new_walks, old_stuck, new_stuck = map(int, total.groups())
         self.assertGreater(places_n, 1000)
-        # measured 2026-10-21 (K2, redo deleted): 1146 places, the plain slide walks 214 / stuck 905, the OpenCE mover walks 864 / stuck 132 (stuck = under half of 3 wu)
+        # measured 2026-10-21 (K2, redo deleted): 1146 places, the plain slide walks 214 / stuck 905, the OpenCE mover walks 864 / stuck 132 (stuck = under half of 3 wu).
+        # #375 (2026-11-15): collision.c tests a split's far child at the exact crossing, so the plain slide (coll_slide_height, collision.c) no longer stops on the
+        # near-duplicate plane slivers: it walks 389 / stuck 728. The OpenCE mover (the .dcm, not collision.c) is unchanged at 864 / 132, so the ratio pin is 2x, not 3x.
         self.assertLess(new_stuck, 0.25 * old_stuck)
         self.assertGreater(new_walks, 0.65 * places_n)
-        self.assertGreater(new_walks, 3 * old_walks)
+        self.assertGreater(new_walks, 2 * old_walks)
         player = re.search(r"^player places (\d+) walks_2.5wu (\d+) stuck_under_half (\d+) legal_walks (\d+) legal_stuck (\d+) legal (\d+)", out.stdout, re.M)
         self.assertIsNotNone(player, out.stdout)
         player_n, player_walks, player_stuck, player_legal_walks, player_legal_stuck, player_legal_n = map(int, player.groups())
