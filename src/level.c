@@ -2940,6 +2940,8 @@ static int campaign_body_placeholder_held(void);
 static void campaign_bsp_hold_early(unsigned map);   /* docs/archive/bug/BSP_SWITCH_FRAGMENTATION.md: hold the BSP's hole BEFORE the package, the dialogue index, cinematics.bin and the other small loads can carve it */
 static void campaign_bsp_hold_named(const char *bsp_name);
 static void *campaign_bsp_arena_take(size_t n);   /* BSP ARENA: the held block when this BSP may live in it, else NULL (the plain hold stays for campaign_bsp_hold_take) */
+static void campaign_arena_regrow(void);   /* #393: RESTART LEVEL after the shrink: the arena goes back and the full hold is taken again, as a fresh map start */
+static void campaign_arena_shrink_d40(void);   /* #393: the d40 arena shrinks to the BSPs still ahead at the first checkpoint written on d40f / d40g / d40h */
 static void *campaign_bsp_hold_take(size_t n);    /* #125: the held block shrunk to the BSP, else NULL (a too small hold handed back) */
 static void campaign_bsp_level_end(void);          /* after a level / scene: the plain hold goes back, an arena stays */
 static void campaign_bsp_placeholder_free(void);   /* F: level_campaign's heap-fragmentation placeholder (defined with level_campaign); freed here, right before the BSP memalign */
@@ -31437,6 +31439,7 @@ static void save_checkpoint(void) {
     checkpoint.player_input_off=player_input_off;checkpoint.cinematic_on=cinematic_on;checkpoint.look_invert_script=look_invert_script;checkpoint.player_suspended=player_suspended;
     checkpoint.player_max_body=player_max_body;checkpoint.player_max_shield=player_max_shield;checkpoint.scam=scam;
     if(skip_window) skip_saved=1;   /* the save cinematic_skip_start asked for is written: accept may revert to it now */
+    campaign_arena_shrink_d40();   /* #393: a retry now loads this BSP or a later one: d40c's tail of the arena goes back to the heap */
 }
 
 static void carrier_burst_reset(void);
@@ -44365,8 +44368,10 @@ static void campaign_bsp_placeholder_reserve(unsigned map) {
     campaign_bsp_placeholder_size = campaign_bsp_placeholder ? largest : 0;
     if (!campaign_bsp_placeholder) heap_frag_row("BSP placeholder");   /* no hole that big even before the small tables: do not block, load_assets will fail honestly with the real reason */
 }
+static size_t campaign_arena_cap;   /* #393: d40 only, 0 = none. The arena (campaign_bsp_placeholder) was shrunk to the biggest BSP still ahead at the first checkpoint on d40f / g / h; hold_named leaves it alone for a BSP that fits */
 static void campaign_bsp_placeholder_free(void) {
     arena_bsp_path[0] = 0;
+    campaign_arena_cap = 0;
     free(campaign_bsp_placeholder);
     campaign_bsp_placeholder = NULL;
     campaign_bsp_placeholder_size = 0;
@@ -44423,8 +44428,40 @@ static void campaign_bsp_hold_early(unsigned map) {
 }
 static void campaign_bsp_hold_named(const char *bsp_name) {
     if (!bsp_name) return;
+    if (campaign_arena_cap && campaign_bsp_file_size(bsp_name) <= campaign_arena_cap) return;   /* #393: the shrunk arena carries the next BSP: it stands (a bigger one asks the full hold below, hold_size regrows it) */
     if (BSP_ARENA_MAP(map_current())) { campaign_bsp_hold_early(map_current()); return; }   /* an arena map holds its biggest BSP's worth every time (a no-op while the arena stands) */
     campaign_bsp_hold_size(campaign_bsp_file_size(bsp_name));
+}
+/* #393 (her b2 d40 end-load RAM gate; Parity memo_392, Junior memo_393): the d40 arena is d40c's size (3,506,320 B = 3,424 KB, the biggest BSP) for every BSP of the map, so d40f / d40g / d40h carry
+ * 724 / 2,115 / 444 KB of it unused. Nothing leads back to d40a-e from d40f on: the scenario's BSP switch trigger volumes have 4 -> 5 (d40e -> d40f) but no 5 -> 4, and only 5 <-> 6 and 6 -> 7 beyond;
+ * the scripts that switch BSP once the player is past enc6 (hack_thingie_for_jason -> d40f) go to d40f / d40h / d40_terrain / d40_space; x70_bridge (d40b / d40e) and cutscene_insertion (d40a) are the
+ * early scenes. A death retry restores the last CHECKPOINT, so the arena shrinks at the first checkpoint written while d40f / d40g / d40h is loaded (save_checkpoint): from then on a retry loads that
+ * BSP or a later one. The block shrinks in place to the biggest BSP still ahead, d40h 3,062,088 B (realloc never moves a shrink, malloc.c:4829 splits off the tail): +434 KB free on d40f / d40g / d40h.
+ * campaign_arena_cap lets campaign_bsp_hold_named leave the arena alone for a BSP that fits it; a bigger one (RESTART LEVEL, a scene) asks the full hold, hold_size frees the arena and takes the hole
+ * again (where a hole allows, else the plain memalign of the days before the arena); a fresh start (hold_early) does the same, and the cap goes with the arena (placeholder_free). */
+static void campaign_arena_shrink_d40(void) {
+    if (map_current() != MAP_D40 || campaign_arena_cap || !campaign_bsp_placeholder || !bsp_in_arena || !(strstr(arena_bsp_path, "/d40f.dcb") || strstr(arena_bsp_path, "/d40g.dcb") || strstr(arena_bsp_path, "/d40h.dcb"))) return;
+    size_t keep = 0;
+    static const char *const ahead[] = { "d40f", "d40g", "d40h", "d40_terrain" };
+    for (unsigned i = 0; i < sizeof(ahead) / sizeof(ahead[0]); i++) {
+        const size_t n = campaign_bsp_file_size(ahead[i]);
+        if (n > keep) keep = n;
+    }
+    keep = (keep + 31u) & ~(size_t)31u;
+    if (!keep || keep >= campaign_bsp_placeholder_size) return;
+    void *p = realloc(campaign_bsp_placeholder, keep);   /* in place: the loaded BSP (d40f / g / h, 3,062,088 B at most) is the block's first bytes */
+    if (p != campaign_bsp_placeholder) { if (p) { campaign_bsp_placeholder = p; bsp = p; } printf("BSP ARENA: d40 shrink did not stand in place: %s\n", p ? "adopted" : "skipped"); if (!p) return; }
+    printf("BSP ARENA: d40 arena %lu -> %lu bytes at the first checkpoint on d40f / g / h, %lu KB back to the heap\n", (unsigned long)campaign_bsp_placeholder_size, (unsigned long)keep, (unsigned long)((campaign_bsp_placeholder_size - keep) / 1024));
+    campaign_bsp_placeholder_size = keep;
+    campaign_arena_cap = keep;
+}
+/* #393 (Lead 2026-11-15: no residual risk): RESTART LEVEL (no checkpoint: restore_checkpoint fails) after the shrink restarts the map from d40a, and d40b / d40c need the full arena again. Exactly as a fresh
+ * map start (level_campaign, action 1 / 5: campaign_bsp_hold_early after the release): the arena goes back to the heap, its cap with it, and the full hold is taken now, before the restart's loads. */
+static void campaign_arena_regrow(void) {
+    if (!campaign_arena_cap) return;
+    printf("BSP ARENA: d40 restart: the shrunk arena (%lu bytes) goes back, the full hold is taken again\n", (unsigned long)campaign_bsp_placeholder_size);
+    campaign_bsp_placeholder_free();
+    campaign_bsp_hold_early(map_current());
 }
 /* BSP ARENA: load_assets asks for the block. Usable when the map has an arena, it holds the BSP, and the BSP is not so much smaller that the waste would starve a scene (BSP_ARENA_WASTE_MAX); otherwise the
  * hold is handed back (the BSP then takes the ordinary memalign, the old behaviour) and the next hold (campaign_bsp_hold_named) takes the arena again. */
@@ -44708,6 +44745,7 @@ begin_map:
             skip_window=skip_saved=0;
             if(restore_checkpoint()<0) {
                 dialogue_stop();dialogue_music_kill();
+                campaign_arena_regrow();   /* #393: RESTART LEVEL after the d40 arena shrank: the full hold first, as a fresh start */
                 if(campaign_begin_state(retry_difficulty)<0) { campaign_fail("Campaign restart state failed (actor tables)");goto done; }
             } else {
                 campaign.reverted=1;

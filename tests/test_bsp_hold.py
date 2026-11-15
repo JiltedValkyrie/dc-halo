@@ -352,7 +352,7 @@ class BspArena(unittest.TestCase):
         self.assertIn("if (!bsp) bsp = memalign(32, (size_t)n);", load)
 
     def test_the_size_is_recorded_at_every_hold(self):
-        self.assertEqual(LEVEL.count("campaign_bsp_placeholder_size = "), 4)   # the reserve, the exact hold, the page-rounded hold and the free: all keep it in step
+        self.assertEqual(LEVEL.count("campaign_bsp_placeholder_size = "), 5)   # the reserve, the exact hold, the page-rounded hold, the free and the d40 shrink (#393): all keep it in step
 
 
 D40 = {"d40a": 2132624, "d40b": 3462872, "d40c": 3506320, "d40d": 2634776, "d40e": 3281680, "d40f": 2781248, "d40g": 1391360, "d40h": 3062088, "d40_terrain": 673840, "d40_space": 160}
