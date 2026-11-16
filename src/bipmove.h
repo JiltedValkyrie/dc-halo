@@ -229,6 +229,7 @@ int bipmove_point_from_planes(const bipmove_plane_t *p0, const bipmove_plane_t *
 #define BIPMOVE_KIND_FLYING (1u << 2)
 #define BIPMOVE_KIND_PILL_CENTERED (1u << 3)
 #define BIPMOVE_KIND_SPHERICAL (1u << 4)
+#define BIPMOVE_KIND_PASSES_THROUGH_BIPEDS (1u << 5)   /* biped_definitions.h _biped_passes_through_bipeds_bit (the infection forms) */
 #define BIPMOVE_KIND_CLIMBS_ANYTHING (1u << 6)
 
 typedef struct {
