@@ -44,7 +44,7 @@ static void make_file(const char *path, const int *contracts, const buf_t *recs,
     FILE *f = fopen(path, "wb");
     CHECK(f != NULL);
     if (!f) return;
-    uint8_t head[8] = { 'D', 'F', 'A', 'R', FFAF_VERSION, 0, (uint8_t)count, 0 };
+    uint8_t head[8] = { 'D', 'F', 'A', 'R', 1, 0, (uint8_t)count, 0 };   /* version 1 (12 B entries, no walk graph): an old file still reads (#410) */
     fwrite(head, 1, 8, f);
     uint32_t off = 8 + 12 * count;
     for (unsigned i = 0; i < count; i++) {
@@ -54,6 +54,35 @@ static void make_file(const char *path, const int *contracts, const buf_t *recs,
         off += (uint32_t)recs[i].n;
     }
     for (unsigned i = 0; i < count; i++) fwrite(recs[i].b, 1, recs[i].n, f);
+    fclose(f);
+}
+
+/* #410 version 2: 20 B entries (+ nav offset, nav length); each record followed by its walk graph, 4-aligned (as arena_bake.py emit_files); nav[i] NULL: none */
+static void make_file2(const char *path, const int *contracts, const buf_t *recs, const uint8_t *const *nav, const uint32_t *nav_len, unsigned count) {
+    FILE *f = fopen(path, "wb");
+    CHECK(f != NULL);
+    if (!f) return;
+    uint8_t head[8] = { 'D', 'F', 'A', 'R', 2, 0, (uint8_t)count, 0 };
+    fwrite(head, 1, 8, f);
+    uint32_t off = 8 + 20 * count;
+    uint32_t rec_at[4], nav_at[4];
+    for (unsigned i = 0; i < count; i++) {
+        rec_at[i] = off; off += (uint32_t)recs[i].n;
+        off += (4u - off % 4u) % 4u;
+        nav_at[i] = nav[i] ? off : 0; off += nav[i] ? nav_len[i] : 0;
+    }
+    for (unsigned i = 0; i < count; i++) {
+        uint8_t e[20] = { (uint8_t)contracts[i], 0, 0, 0 };
+        const uint32_t v[4] = { rec_at[i], (uint32_t)recs[i].n, nav_at[i], nav[i] ? nav_len[i] : 0 };
+        for (unsigned w = 0; w < 4; w++) for (unsigned k = 0; k < 4; k++) e[4 + 4 * w + k] = (uint8_t)(v[w] >> (8 * k));
+        fwrite(e, 1, 20, f);
+    }
+    long at = 8 + 20 * (long)count;
+    for (unsigned i = 0; i < count; i++) {
+        fwrite(recs[i].b, 1, recs[i].n, f); at += (long)recs[i].n;
+        while (at % 4) { fputc(0, f); at++; }
+        if (nav[i]) { fwrite(nav[i], 1, nav_len[i], f); at += (long)nav_len[i]; }
+    }
     fclose(f);
 }
 
@@ -192,6 +221,46 @@ int main(void) {
             fclose(f);
             CHECK(load(5) == FFAF_E_HEADER && cleared());
         }
+    }
+    {   /* #410 version 2: a piece with a walk graph and one without */
+        static buf_t r2[2];
+        record(&r2[0], 4, 0); record(&r2[1], 5, 1);
+        static uint8_t g[44];   /* an 'MPN1' header and two nodes, no links (the bytes are mp_nav_parse's to judge) */
+        memcpy(g, "MPN1", 4); g[4] = 1; g[6] = 2;
+        const uint8_t *nav[2] = { g, NULL };
+        const uint32_t nl[2] = { sizeof(g), 0 };
+        const int cs[2] = { 4, 5 };
+        make_file2(path(), cs, r2, nav, nl, 2);
+        CHECK(load(4) == FFAF_OK && piece.nav_len == sizeof(g) && piece.nav_off % 4 == 0 && !strcmp(piece.name, "INDEX VAULT"));
+        static uint8_t back[sizeof(g)];
+        CHECK(ffaf_read_nav(path(), &piece, back) == FFAF_OK && !memcmp(back, g, sizeof(g)));
+        CHECK(load(5) == FFAF_OK && piece.nav_len == 0 && piece.nav_off == 0 && piece.arena.nogo != NULL);
+        CHECK(ffaf_read_nav(path(), &piece, back) == FFAF_E_NOT_FOUND);
+        FILE *f = fopen(path(), "rb");
+        static uint8_t file2[4 * FFAF_REC_MAX];
+        const size_t size2 = fread(file2, 1, sizeof(file2), f);
+        fclose(f);
+        const struct { unsigned at; uint32_t v; } bad[] = {
+            { 8 + 12, 3 },                    /* the graph's offset not 4-aligned */
+            { 8 + 16, 0 },                    /* an offset with no length */
+            { 8 + 16, 8 },                    /* shorter than its header */
+            { 8 + 16, (uint32_t)size2 },      /* past the end of the file */
+            { 8 + 12, 4 },                    /* inside the index */
+        };
+        for (unsigned i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+            static uint8_t m[sizeof(file2)];
+            memcpy(m, file2, size2);
+            for (unsigned k = 0; k < 4; k++) m[bad[i].at + k] = (uint8_t)(bad[i].v >> (8 * k));
+            f = fopen(path(), "wb");
+            fwrite(m, 1, size2, f);
+            fclose(f);
+            CHECK(load(4) == FFAF_E_HEADER && cleared());
+        }
+        f = fopen(path(), "wb");   /* a version 3 header: refused */
+        file2[4] = 3;
+        fwrite(file2, 1, size2, f);
+        fclose(f);
+        CHECK(load(4) == FFAF_E_HEADER && cleared());
     }
     remove(path());
     if (failures) return 1;

@@ -2,6 +2,7 @@
 that the table is current against the staged collision BSPs, and the level.c wiring behind FIREFIGHT_BSP_ARENA (off until a boot proves it)."""
 import os
 import re
+import struct
 import subprocess
 import sys
 import unittest
@@ -20,6 +21,14 @@ class ArenaHost(unittest.TestCase):
     def test_arena_file(self):
         self.assertIn("firefight_arena_file_test: ok", self.run_c(["tests/firefight_arena_file_test.c"]))
 
+    def test_walk_graph(self):
+        """#410: a contract piece's walk graph (src/firefight_nav.h): the route up the ramp, thinned to the turns; no graph = the portal route."""
+        self.assertIn("firefight_nav_test: ok", self.run_c(["tests/firefight_nav_test.c"]))
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertIn("if (ff_walk.node_count) return ffn_route(&ff_walk, ff_nav_work, from, to, out, max);", level)   # the squad (ffa_route_goal) and the waves
+        self.assertIn("ffaf_read_nav(", level)
+        self.assertIn("free(ff_nav_buf)", level)   # freed with the piece: 0 B between runs
+
     def test_table_and_world(self):
         self.assertIn("firefight_arena_test: ok", self.run_c(["tests/firefight_arena_test.c"]))
 
@@ -28,7 +37,7 @@ class ArenaHost(unittest.TestCase):
         need = [assets / "disc" / m / "bsp" / f"{b}.{e}" for m, b in (("b30", "b30a"), ("c40", "c40_a"), ("c20", "c20_4"), ("d40", "d40e")) for e in ("dcb", "dcc")]
         if not all(p.exists() for p in need):
             self.skipTest("needs the staged BSPs (b30a, c40_a and the OUTPOST M2 pieces')")
-        r = subprocess.run([sys.executable, str(ROOT / "tools/assets/arena_bake.py"), "--check", "--assets", str(assets)], capture_output=True, text=True, env=dict(os.environ, OPENBLAS_NUM_THREADS="1"))
+        r = subprocess.run([sys.executable, str(ROOT / "tools/assets/arena_bake.py"), "--check", "--keep-nav", "--assets", str(assets)], capture_output=True, text=True, env=dict(os.environ, OPENBLAS_NUM_THREADS="1"))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
@@ -206,8 +215,13 @@ class ArenaFiles(unittest.TestCase):
         for name in files:
             data = (ROOT / "tools/assets/outpost_arenas" / name).read_bytes()
             self.assertEqual(data[:4], b"DFAR")
-            self.assertLess(len(data), 4096)
-        self.assertLess(sum(len(p.read_bytes()) for p in (ROOT / "tools/assets/outpost_arenas").glob("*.bin")), 20_000)   # about 16 KB on the disc, none of it in RAM
+            self.assertEqual(struct.unpack_from("<H", data, 4)[0], 2)   # #410: version 2, each piece's walk graph after its record
+            self.assertLess(len(data), 64 * 1024)   # a30: 3 pieces, 56 KB
+            for i in range(struct.unpack_from("<H", data, 6)[0]):
+                _c, _, _, _, _, nav_off, nav_len = struct.unpack_from("<BBHIIII", data, 8 + 20 * i)
+                self.assertTrue(nav_len and nav_off % 4 == 0 and data[nav_off:nav_off + 4] == b"MPN1", f"{name} piece {i}: walk graph")
+                self.assertLessEqual(struct.unpack_from("<H", data, nav_off + 6)[0], 400)   # arena_bake.py NAV_PIECE_CAP
+        self.assertLess(sum(len(p.read_bytes()) for p in (ROOT / "tools/assets/outpost_arenas").glob("*.bin")), 400_000)   # about 377 KB on the disc (#410 graphs 368 KB); RAM holds one piece, only during its run
         self.assertIn("!tools/assets/outpost_arenas/*.bin", read(".gitignore"))   # *.bin is ignored as build output; these are repo data
         build = read("tools/assets/build_map.py")
         self.assertIn('arenas = ROOT / "tools" / "assets" / "outpost_arenas" / f"{name}.bin"', build)

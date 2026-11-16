@@ -345,10 +345,11 @@ def flood(coll, seeds, step, standable, limit, offsets=((0.0, 0.0),), ramps=Fals
     return cells, links
 
 
-def build(coll, seeds, standable, teleports=(), max_nodes=MP_NAV_MAX, steps=STEPS, offsets=((0.0, 0.0),), ramps=False, body=False, crouch=None):
-    """(nodes [(x, y, z)], links per node [[(to, kind, cost)]], step) at the finest step that fits max_nodes. teleports: [((x, y, z) from, (x, y, z) to)]."""
+def build(coll, seeds, standable, teleports=(), max_nodes=MP_NAV_MAX, steps=STEPS, offsets=((0.0, 0.0),), ramps=False, body=False, crouch=None, region=None):
+    """(nodes [(x, y, z)], links per node [[(to, kind, cost)]], step) at the finest step that fits max_nodes. teleports: [((x, y, z) from, (x, y, z) to)].
+    region (x, y, radius): the flood stays inside that circle (#410: a FIREFIGHT contract piece, arena_bake.piece_nav); None: the whole map (every MP bake)."""
     for step in steps:
-        got = flood(coll, seeds, step, standable, max_nodes, offsets, ramps, body, crouch)
+        got = flood(coll, seeds, step, standable, max_nodes, offsets, ramps, body, crouch, region)
         if got is None:
             continue
         cells, links = got

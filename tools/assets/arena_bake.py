@@ -963,7 +963,45 @@ def emit(results):
     return "\n".join(out)
 
 
-FILE_MAGIC, FILE_VERSION = b"DFAR", 1   # src/firefight_arena_file.h
+FILE_MAGIC, FILE_VERSION = b"DFAR", 2   # src/firefight_arena_file.h (#410: 2 = the index carries each piece's walk graph)
+NAV_PIECE_CAP = 400       # #410 (Lead 2026-11-15): a piece's walk graph nodes at most (about 25-30 KB, + the A*'s 17 KB work arrays: about 45 KB of heap during the run)
+FF_SCENERY_REACH = 40.0   # level.c FF_SCENERY_REACH: the placed solids a run keeps, within the radius + this of the centre
+
+
+def seal_crossed(seal, a, b):
+    """The step a -> b crosses the sealer's rectangle (firefight.h ff_seal_t: centre c, normal n, half width, z0 .. z1): the walk would go through its glow wall or door."""
+    (cx, cy), (nx, ny) = seal["c"], seal["n"]
+    da, db = (a[0] - cx) * nx + (a[1] - cy) * ny, (b[0] - cx) * nx + (b[1] - cy) * ny
+    if (da > 0.0) == (db > 0.0) or da == db:
+        return False
+    t = da / (da - db)
+    x, y, z = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t
+    return abs((x - cx) * -ny + (y - cy) * nx) <= seal["half"] + 0.25 and seal["z0"] - 0.5 <= z + 0.4 <= seal["z1"] + 0.5
+
+
+def piece_nav(a, r, coll=None):
+    """#410 (her report 2026-11-15: the squad runs at the wall under the ramps of THE CLIFFSIDE): the piece's walk graph, an 'MPN1' blob (src/mp_nav.h), built by
+    tools/assets/mp_nav_bake.py over this piece's floor: seeds = its starts, ring, spawns and drive spots; the flood inside the piece's circle; the level's placed solids within
+    FF_SCENERY_REACH (the run keeps them); no node on a no-go cell (a shaft's lip) or a keep-out; no link through a sealer; the dead-end pits pruned. Halo: DCE DEPARTURE (OpenCE
+    paths over the sbsp pathfinding surfaces, ai/path.c, which the port does not export). The finest grid step that fits NAV_PIECE_CAP. Returns (blob, nodes, step)."""
+    import mp_nav_bake as nb
+    m = a["map"]
+    path = ASSETS / "disc" / m / "bsp" / f"{a['bsp']}.dcc"
+    scenery = [q for q in nb.load_scenery(ASSETS / m) if math.hypot(q[0][0] - a["cx"], q[0][1] - a["cy"]) <= r["radius"] + FF_SCENERY_REACH]
+    coll = nb.scenery_coll(path, scenery) if scenery else (coll or Coll(path))
+    seeds = [tuple(p[:3]) for key in ("starts", "ring", "spawns", "drive") for p in r[key]]
+    nodes, out, step = nb.build(coll, seeds, nb.standable, max_nodes=NAV_PIECE_CAP, offsets=nb.NAV_OFFSETS, ramps=True, body=True, region=(a["cx"], a["cy"], r["radius"]))
+    dead = set()
+    if r["grid"]:
+        dead |= {v for v, p in enumerate(nodes) if nogo_cell(r["grid"], p[0], p[1])}
+    for (x0, y0, x1, y1), _, _ in r["keepouts"]:
+        dead |= {v for v, p in enumerate(nodes) if x0 <= p[0] <= x1 and y0 <= p[1] <= y1}
+    if dead:
+        nodes, out = nb._drop_nodes(nodes, out, dead)
+    if r["seals"]:
+        out = [[(w, k, c) for w, k, c in row if not any(seal_crossed(q, nodes[v], nodes[w]) for q in r["seals"])] for v, row in enumerate(out)]
+    nodes, out, _pruned = nb.prune_dead_ends(nodes, out, seeds)
+    return nb.pack(nodes, out), len(nodes), step
 
 
 def f32(v):
@@ -1039,18 +1077,36 @@ def emit_files(results):
     by_map = {}
     for a, r in results:
         if a["pick"] == PICK_CONTRACT:
-            by_map.setdefault(a["map"], []).append((a["contract"], piece_bytes(a, r)))
+            by_map.setdefault(a["map"], []).append((a["contract"], piece_bytes(a, r), r.get("nav", b"")))
     files = {}
     for m, pieces in by_map.items():
         pieces.sort()
-        assert len({c for c, _ in pieces}) == len(pieces) and len(pieces) <= 32, m
-        off = 8 + 12 * len(pieces)
+        assert len({c for c, _, _ in pieces}) == len(pieces) and len(pieces) <= 32, m
+        off = 8 + 20 * len(pieces)
         head, body = FILE_MAGIC + struct.pack("<HH", FILE_VERSION, len(pieces)), b""
-        for c, rec in pieces:
-            head += struct.pack("<BBHII", c, 0, 0, off + len(body), len(rec))
+        for c, rec, nav in pieces:   # version 2: the record, then its walk graph 4-aligned (firefight_arena_file.h; mp_nav_parse wants the 4-aligned rows)
+            rec_off = off + len(body)
             body += rec
+            body += b"\0" * (-(off + len(body)) % 4)
+            nav_off = off + len(body) if nav else 0
+            body += nav
+            head += struct.pack("<BBHIIII", c, 0, 0, rec_off, len(rec), nav_off, len(nav))
         files[m] = head + body
     return files
+
+
+def committed_navs(bin_dir):
+    """{(map id, contract): walk graph bytes} from the version 2 files in bin_dir (--keep-nav: a check that does not bake the graphs again)."""
+    navs = {}
+    for f in sorted(Path(bin_dir).glob("*.bin")):
+        raw = f.read_bytes()
+        if raw[:4] != FILE_MAGIC or struct.unpack_from("<H", raw, 4)[0] != FILE_VERSION:
+            continue
+        for i in range(struct.unpack_from("<H", raw, 6)[0]):
+            c, _, _, _, _, nav_off, nav_len = struct.unpack_from("<BBHIIII", raw, 8 + 20 * i)
+            if nav_len:
+                navs[(f.stem, c)] = raw[nav_off:nav_off + nav_len]
+    return navs
 
 
 def show_seals(r, b):
@@ -1073,6 +1129,7 @@ def main(argv=None):
     ap.add_argument("--out", default=str(ROOT / "src" / "firefight_arenas.h"))
     ap.add_argument("--assets", default=str(ASSETS))
     ap.add_argument("--bin-out", default=str(ROOT / "tools" / "assets" / "outpost_arenas"), help="where the contract pieces' <map>.bin files go (repo data, committed)")
+    ap.add_argument("--keep-nav", action="store_true", help="take each piece's walk graph from the files in --bin-out instead of baking it (the graphs take minutes; tests/test_firefight_arena.py)")
     ap.add_argument("--only", default="", help="labels or names (; separated) to bake and print; nothing is written")
     a = ap.parse_args(argv)
     ASSETS = Path(a.assets)
@@ -1091,6 +1148,7 @@ def main(argv=None):
         print("wrote", a.out)
         return 0
     cache, results = {}, []
+    kept = committed_navs(a.bin_out) if a.keep_nav else None
     for r in ARENAS:
         if only and r["label"] not in only and r["name"] not in only:
             continue
@@ -1098,6 +1156,11 @@ def main(argv=None):
         if (m, bsp) not in cache:
             cache[(m, bsp)] = rasterise(read_dcb(float_dcb(ASSETS / "disc" / m / "bsp" / f"{bsp}.dcb")))
         b = bake_arena(r, cache[(m, bsp)])
+        if r["pick"] == PICK_CONTRACT and kept is not None:
+            b["nav"] = kept.get((m, r["contract"]), b"")
+        elif r["pick"] == PICK_CONTRACT:   # #410: its walk graph
+            b["nav"], nav_nodes, nav_step = piece_nav(r, b)
+            print(f"    nav {nav_nodes} nodes at {nav_step} wu, {len(b['nav'])} B")
         print(f"{r['label']}: start ({b['starts'][0][0]:.2f}, {b['starts'][0][1]:.2f}, {b['z']:.2f}), {b['valid']} cells, ring {len(b['ring'])}, spawns {len(b['spawns'])} "
               f"({b['hidden']} hidden), decks {b['decks']}, vehicles {len(b['vehicles'])}, drive {len(b['drive'])}")
         if r["contract"] and r["pick"] == PICK_CONTRACT:
