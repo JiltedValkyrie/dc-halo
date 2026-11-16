@@ -17928,7 +17928,7 @@ static void actor_veil_frame(float dt) {
             if (nearer >= cap) want[i] = 0.0f;
         }
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
-        if (!(want[i] >= 0.0f)) continue;   /* not a veiled enemy this frame (set above, or dead) */
+        if (!finite_f32(want[i]) || want[i] < 0.0f) continue;   /* not a veiled enemy this frame (set above, or dead); a NaN never reaches the veil (finite_f32: -ffast-math folds !(x >= 0)) */
         veil_step(i, gameplay.actors[i].id, want[i], step);
         gameplay.actor_veiled[i] = veil[i].alpha <= 0.0f;
     }

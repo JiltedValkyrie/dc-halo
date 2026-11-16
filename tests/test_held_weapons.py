@@ -437,7 +437,8 @@ class CutsceneHeldWeaponTests(unittest.TestCase):
     # 2026-11-09 #214: capture_held holds the Oddball ball at a carrier bot's hand in place of its gun, no muzzle (DCE_MULTIPLAYER only, campaign object identical)
     # 2026-11-14 #350: capture_held hands an integrated weapon's muzzle (the Hunter: no weapon model, no hand marker) from the BODY's `primary trigger` (body_muzzle_capture,
     #   OpenCE weapons.c:1897-1908 + :2452); no card, the held weapons and the cutscene path are unchanged
-    GAMEPLAY = {"capture_held": "392e9b8de5480a05", "capture_held_card": "d541028585941c5a", "draw_held_cards": "1bbf6998c5c64ab4",
+    # 2026-11-16 #385: capture_held also records the left hand for a grenade throw (4c6998b1, its duplicate declaration fixed ce42a3b1); the held weapons unchanged
+    GAMEPLAY = {"capture_held": "872b04c5ab35ef5c", "capture_held_card": "d541028585941c5a", "draw_held_cards": "1bbf6998c5c64ab4",
                 "hold_weapon": "e9564e35d7957750", "draw_weapon_mesh": "a9dc6f442a1049bd"}   # 2026-11-07 #96: held_card_t.scale (1 for every gameplay card; a cutscene weapon's own object_set_scale) and draw_weapon_mesh's scale argument; 2026-10-28 her b7 boot: a campaign gun is its lowest geometry at every distance; draw_held_cards 2026-10-29 (185ca1b): a dead unit's grenades show their equipment model
 
     def test_the_gameplay_held_weapon_code_is_unchanged(self):
