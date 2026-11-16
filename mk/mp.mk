@@ -118,7 +118,7 @@ MP_SERIAL_VERBOSE = $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
 endif
 
 # The campaign's per-object flags, mirrored one for one onto build/mp/ (keep in step with the Makefile: the test compares each object's command line)
-# The MP ELF's own version stamp: the same build number the image name gets (one counter, tools/build_number.py next / name) and the hash. The MP version
+# The MP ELF's own version stamp: the same build number the image name gets (one counter, src/version.h HALO_BUILD: tools/build_number.py next / name) and the hash. The MP version
 # (src/version.h HALO_MP_VERSION_*) is read by src/ directly and is in the MP image name as a label (tools/build_number.py mpversion), never a counter.
 # Rewritten only when it changes, so only build/mp/version.o recompiles; the campaign stamp is untouched.
 MP_VERSION_STAMP = build/mp/version_stamp.h

@@ -19,15 +19,15 @@ User ruling 2026-10-26: version = campaign progress in percent. Build = one imag
 |---|---|---|---|
 | `v0.M.P` | the campaign is `10*M + P` percent finished: `v0.3.1` is 31 %, `v0.3.5` is 35 %, `v0.9.9` is 99 % | constants in `src/version.h` | dc-halo-lead's decision only (the user's ruling 2026-10-28), from perceived campaign progress; no other session changes it |
 | `MP 0.M P` | the MULTIPLAYER half, `10*M + P` percent, same rule, spelled `MP 0.15`; on screen only, never in the string above | `HALO_MP_VERSION_*` in `src/version.h` | dc-halo-lead only, never lowered (her 2026-11-03) |
-| `Build N` | images made at this exact version: the highest row for it in `docs/BUILDS.md` plus one | `tools/build_number.py next` (read by the Makefile); `tools/build-game.ps1` adds the row after an image was made | nobody types it |
+| `Build N` | images made at this exact version: the highest row for it in `docs/BUILDS.md` plus one | `HALO_BUILD` in `src/version.h`, committed (#411: a clone built anywhere shows the same build); the Makefile reads it with sed, `tools/build_number.py next` / `name` read it; `tools/build-game.ps1` adds the row after an image was made | dc-halo-lead only, before each numbered image |
 | `(d68b288)` | the commit | `git rev-parse --short=7 HEAD`; `-dirty` when `git diff --quiet HEAD` fails (`docs/BUILDS.md` itself is ignored by that test, since its row is added after the image) | nobody |
 
 `v0` = campaign not finished. `v1.0.0` = whole campaign playable start to end. Lead declares `v1.0.0` when campaign judged complete. Her example: 35 % is `v0.3.5 Build 1` on
 its first image; if the progress does not change and more images are made it becomes `v0.3.5 Build 12`, and so on. When the version ticks up, the build number
 starts again at 1 for the new version (no row exists for it yet).
 
-Commit, failed build, test run, build with no new image: build number never moves. Only successful image moves it, by one. If git is missing
-the hash is `nogit`; if `docs/BUILDS.md` cannot be read the build is `0`.
+Commit, failed build, test run, build with no new image, an image made from a clone anywhere else: build number never moves. Lead moves it, by one, before
+each numbered image (`HALO_BUILD`, the next number after the version's highest `docs/BUILDS.md` row; `1` after a version change). If git is missing the hash is `nogit`.
 
 ## When the version changes
 
@@ -106,9 +106,11 @@ Release player can still turn debug menu on for one session (her ask 2026-10-28,
 ## Build number rules
 
 - Plain decimal, no leading zeros, no separators: `1`, `12`, `103`.
-- Per exact version, from committed `docs/BUILDS.md`: lead commits new row after image (`Build log v0.3.8 b3`). Row carries number
-  and hash image was stamped with (`build/version_stamp.h`), so record matches title screen, `-dirty` included.
-- Two images never share a row. Tool refuses second row for same version and build.
+- Per exact version, committed in `src/version.h` `HALO_BUILD` (#411, her 2026-11-15: a clone showed `b0`). Lead sets it before the image (`tools/build_number.py check`
+  fails while that number is already recorded for other code and prints the one to set), commits it with the code, builds, then commits the new `docs/BUILDS.md`
+  row (`Build log v0.3.8 b3`). Row carries number and hash image was stamped with (`build/version_stamp.h`), so record matches title screen, `-dirty` included.
+- Two images never share a row. Tool refuses second row for the same image. PARITYTEST and TESTER images of one tree share the number (same commit); a number
+  already recorded for another commit gets no row (an image of a clone, or `HALO_BUILD` not set): a note, not an error.
 - Hash is proof. Number and hash disagree: trust hash.
 
 ## What a tester build must be
@@ -132,7 +134,7 @@ Release player can still turn debug menu on for one session (her ask 2026-10-28,
 
 1. `git status` is clean (everything committed, by owner file lists).
 2. User says which version (or "same version, new build").
-3. If the version changes: edit `src/version.h`, commit `Version X.Y.Z`.
+3. Set `HALO_BUILD` in `src/version.h` (`tools/build_number.py check` says the number; `1` when the version changes, then also the version), commit `Version X.Y.Z bN`.
 4. `python tools/assets/build_map.py --map a10 --stage-only`, then the build (`tools/build-game.ps1`, CDI to
    `out/halo-dce-v<X.Y.Z>-b<N>.cdi`, the name `tools/build_number.py name` prints; if the emulator holds the file, build to a new name).
 5. `tools/build-game.ps1` adds the row to `docs/BUILDS.md` after the image exists (only for a make that exited 0 and wrote a new image). Commit that row.

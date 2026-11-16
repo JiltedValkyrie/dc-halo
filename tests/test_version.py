@@ -74,13 +74,17 @@ class VersionTests(unittest.TestCase):
         self.assertTrue(long.endswith("+412.d68b288-dirty"))
 
     def test_no_git_fallback(self):
+        """No stamp (no Makefile, no git): the committed build number (#411), hash "nogit"."""
         short, long = run([])
-        self.assertEqual(short, "v%s Build 0 (nogit)" % core())
-        self.assertEqual(long, "Halo: DCE %s+0.nogit" % core())
+        n = int(re.search(r"^#define HALO_BUILD (\d+)", (ROOT / "src/version.h").read_text(encoding="utf-8"), re.M).group(1))
+        self.assertEqual(short, "v%s Build %d (nogit)" % (core(), n))
+        self.assertEqual(long, "Halo: DCE %s+%d.nogit" % (core(), n))
 
     def test_makefile_stamps_version_o_only(self):
         mk = (ROOT / "Makefile").read_text(encoding="utf-8")
-        self.assertIn("tools/build_number.py next", mk)
+        self.assertIn("BUILD_NUMBER := $(shell sed -n 's/^.define HALO_BUILD ", mk)   # #411: committed (src/version.h), read without Python
+        self.assertNotIn("build_number.py next", mk)
+        self.assertNotIn("echo 0", mk)   # the old silent "b0" when Python was missing
         self.assertNotIn("rev-list --count", mk)   # a commit is not a build (user 2026-10-26)
         self.assertIn("git rev-parse --short=7 HEAD", mk)
         self.assertIn("build/version.o: EXTRA_CFLAGS += -include $(VERSION_STAMP)", mk)
@@ -123,7 +127,8 @@ class VersionTests(unittest.TestCase):
         release = run(["-DHALO_BUILD_NUMBER=12", '-DHALO_BUILD_HASH="d68b288"'])[0]
         nogit = run([])[0]
         c = spelled(*ints("HALO_VERSION"))
-        self.assertEqual(self.shown("VERSION_CAMPAIGN", release, nogit), [f"v{c} b12", f"v{c} b0"])
+        n = int(re.search(r"^#define HALO_BUILD (\d+)", (ROOT / "src/version.h").read_text(encoding="utf-8"), re.M).group(1))   # no stamp: the committed number (#411)
+        self.assertEqual(self.shown("VERSION_CAMPAIGN", release, nogit), [f"v{c} b12", f"v{c} b{n}"])
         self.assertNotIn("HALO_MP", (ROOT / "src/version.c").read_text(encoding="utf-8"))   # halo_version_string / halo_version_long keep "0.5.5" (menu_net.c hash, launcher log tag)
         self.assertNotIn("HALO_VERSION_SHOWN", (ROOT / "src/version.c").read_text(encoding="utf-8"))
 
@@ -171,13 +176,24 @@ class VersionTests(unittest.TestCase):
 
 
 class BuildNumberTests(unittest.TestCase):
-    """A build is one image made: docs/BUILDS.md rows, highest for this version + 1, fresh at 1 when the version changes."""
+    """A build is one image made: docs/BUILDS.md rows, highest for this version + 1 (what Lead sets src/version.h HALO_BUILD to, #411), fresh at 1 when the version changes."""
 
     def setUp(self):
         import sys
         sys.path.insert(0, str(ROOT / "tools"))
         import build_number
         self.bn = build_number
+
+    def test_build_number_is_committed(self):
+        """#411 (her 2026-11-15: a clone built elsewhere showed "b0"): the number is src/version.h HALO_BUILD, not BUILDS.md + 1; it is never behind the record
+        and at most one ahead of it (Lead sets it before each image)."""
+        n = self.bn.committed_build()
+        self.assertEqual(self.bn.committed_build("#define HALO_BUILD 7\n"), 7)
+        last = self.bn.recorded_next() - 1
+        self.assertIn(n, (last, last + 1) if last else (1,))
+        self.assertEqual(self.bn.taken("0.55", 3, "abc", "| 0.55 | 3 | abc | x-PARITYTEST.cdi | h | d |\n"), [])   # the PARITYTEST and TESTER images of one tree share it
+        self.assertEqual(self.bn.taken("0.55", 3, "def", "| 0.55 | 3 | abc | x.cdi | h | d |\n"), [("abc", "x.cdi")])   # other code: taken
+        self.assertEqual(self.bn.taken("0.55", 4, "def", "| 0.55 | 3 | abc | x.cdi | h | d |\n"), [])
 
     def test_next_counts_images_per_version(self):
         text = """| Version | Build |
@@ -186,29 +202,33 @@ class BuildNumberTests(unittest.TestCase):
 | 0.3.5 | 2 | b | y.cdi | s | d |
 | 0.3.4 | 9 | c | z.cdi | s | d |
 """
-        self.assertEqual(self.bn.next_build("0.3.5", text), 3)
-        self.assertEqual(self.bn.next_build("0.3.6", text), 1)   # a new version starts fresh
-        self.assertEqual(self.bn.next_build("0.3.4", text), 10)
-        self.assertEqual(self.bn.next_build("0.3.5", ""), 1)
-        self.assertEqual(self.bn.next_build("0.35", text), 3)   # the percent spelling is the same key as the triple
+        self.assertEqual(self.bn.recorded_next("0.3.5", text), 3)
+        self.assertEqual(self.bn.recorded_next("0.3.6", text), 1)   # a new version starts fresh
+        self.assertEqual(self.bn.recorded_next("0.3.4", text), 10)
+        self.assertEqual(self.bn.recorded_next("0.3.5", ""), 1)
+        self.assertEqual(self.bn.recorded_next("0.35", text), 3)   # the percent spelling is the same key as the triple
 
-    def test_record_appends_one_row_and_the_next_moves(self):
+    def test_record_appends_one_row_and_never_moves_the_number(self):
         with tempfile.TemporaryDirectory() as tmp:
             builds = Path(tmp) / "BUILDS.md"
             builds.write_text(self.bn.HEADER, encoding="utf-8")
-            cdi = Path(tmp) / "img.cdi"
-            cdi.write_bytes(b"halo")
-            old, old_stamp = self.bn.BUILDS, self.bn.stamped
-            self.bn.BUILDS, self.bn.stamped = builds, lambda: (None, None)   # no real build/version_stamp.h in the test
+            cdi, tester, other = Path(tmp) / "img-PARITYTEST.cdi", Path(tmp) / "img.cdi", Path(tmp) / "elsewhere.cdi"
+            for f in (cdi, tester, other):
+                f.write_bytes(b"halo")
+            old, old_stamp, old_build = self.bn.BUILDS, self.bn.stamped, self.bn.committed_build
+            self.bn.BUILDS, self.bn.stamped, self.bn.committed_build = builds, lambda: (None, None), lambda text=None: 1   # no real stamp; HALO_BUILD 1
             try:
                 n1 = self.bn.record(cdi, "abc1234", "0.3.5", "2026-10-26")
-                n2 = self.bn.record(cdi, "abc1235", "0.3.5", "2026-10-26")
-                self.assertEqual((n1, n2, self.bn.next_build("0.3.5")), (1, 2, 3))
+                n2 = self.bn.record(tester, "abc1234", "0.3.5", "2026-10-26")   # the TESTER image of the same tree: the same number, its own row
+                n3 = self.bn.record(other, "abc1235", "0.3.5", "2026-10-26")    # other code with HALO_BUILD unchanged (a clone's own image): no row, not an error
+                self.assertEqual((n1, n2, n3, self.bn.committed_build()), (1, 1, None, 1))
+                with self.assertRaises(SystemExit):
+                    self.bn.record(cdi, "abc1234", "0.3.5", "2026-10-26")   # one image, one row
             finally:
-                self.bn.BUILDS, self.bn.stamped = old, old_stamp
+                self.bn.BUILDS, self.bn.stamped, self.bn.committed_build = old, old_stamp, old_build
             rows = [l for l in builds.read_text(encoding="utf-8").splitlines() if l.startswith("| 0.35 |")]   # a new row is the percent spelling
             self.assertEqual(len(rows), 2)
-            self.assertIn("img.cdi", rows[0])
+            self.assertIn("img-PARITYTEST.cdi", rows[0])
 
     def test_checked_in_record_has_the_header(self):
         self.assertIn("| Version | Build | Commit | Image | sha256 | Date |", (ROOT / "docs/BUILDS.md").read_text(encoding="utf-8"))
