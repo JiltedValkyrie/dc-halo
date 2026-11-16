@@ -32303,6 +32303,40 @@ static float player_clip(void *user,const float a[3],const float b[3],float heig
     }
     return f;
 }
+/* #388 (her boot v0.82 b2: "you should not be able to walk inside of an enemy like the Elite"). OpenCE moves a living biped's pill against every other living biped's pill,
+ * the player's included (physics/collisions.c:1813-1846 object_get_features_in_sphere, biped_get_physics_pill units/bipeds.c:665; a biped whose definition passes through
+ * bipeds, the infection forms, is skipped: :1820, bipeds.c:4043; a dead or seated one too: :1802, :1829). DEPARTURE (her order 2026-11-15: extremely cheap, no ms): not pill
+ * features of collision_move_pill but one 2D push after the frame's walk. The player's pill (feet sphere to head sphere) against each live actor's sphere (pill centre lift and radius
+ * of its biped row): xy distance squared against a 1 wu bound first, the row and a square root only for one that touches; the feet go out to contact along the xy normal and the walk
+ * velocity loses its part into the actor (the slide). A push that would end in the structure or a prop is not made (an Elite never shoves her into a wall). Leftover: no standing on a
+ * head (the push is sideways), the actor's own move does not see the player (gameplay.c contact_goal keeps a charging enemy at touch distance). Cost ESTIMATE about 2-3 us a frame
+ * for 32 actors, RAM 0. */
+#define PLAYER_BIPED_REACH 1.0f   /* wu: no biped row is wider (the hunter's radius is the largest); past it no row lookup */
+static void player_bipeds_push(float feet[3],float crouch,float vel[2]) {
+    const float rp=amove_player_radius(),top=feet[2]+amove_player_height(crouch)+rp,bottom=feet[2]-rp,reach=rp+PLAYER_BIPED_REACH;
+    for(int i=0;i<GP_MAX_ACTORS;i++) {
+        const gameplay_actor_t *a=&gameplay.actors[i];
+        if(!a->occupied || a->state==GP_DEAD || (a->ai_flags & GP_AI_SEATED)) continue;
+        const shz_vec2_t d=shz_vec2_init(feet[0]-a->pos[0],feet[1]-a->pos[1]);
+        const float d2=shz_vec2_magnitude_sqr(d);
+        if(d2>reach*reach) continue;
+        const amove_body_t who=actor_who(a);
+        bipmove_kind_t row;
+        const int how=amove_row(who.variant_tag,who.kind,&row);
+        if(how>=0 && how<2 && (row.biped_flags & BIPMOVE_KIND_PASSES_THROUGH_BIPEDS)) continue;
+        const float ra=amove_radius(&who),cz=a->pos[2]+amove_origin_lift(&who),touch=rp+ra;
+        if(d2>=touch*touch || cz+ra<=bottom || cz-ra>=top) continue;
+        float n[2]={1.0f,0.0f};   /* exactly on the actor's centre: out along x */
+        if(d2>1.0e-8f) { const float inv=shz_inv_sqrtf(d2);n[0]=d.x*inv;n[1]=d.y*inv; }
+        const float depth=touch-(d2>1.0e-8f ? shz_sqrtf(d2) : 0.0f);
+        const float to[3]={feet[0]+n[0]*depth,feet[1]+n[1]*depth,feet[2]};
+        const bipmove_bsp_t *bsp=amove_world_bsp();
+        if(bsp && (bipmove_point_solid(bsp,to) || bipmove_objects_point_solid(to))) continue;
+        feet[0]=to[0];feet[1]=to[1];
+        const float into=shz_vec2_dot(shz_vec2_init(vel[0],vel[1]),shz_vec2_init(n[0],n[1]));
+        if(into<0.0f) { vel[0]-=n[0]*into;vel[1]-=n[1]*into; }
+    }
+}
 /* One frame of the walking player. feet = the lower sphere's centre. move = the world xy step (the port's desired velocity times dt). Updates fall_speed (wu/s down) and grounded;
  * *impact is the landing speed (wu/s) when this frame landed, else 0. Returns the mover's "blocked by a wall". Call only while amove_on(). */
 static float player_crouch_delta;   /* the crouch blend's change this frame (+ crouching, - standing), set where the head moves, read and cleared by player_walk_bip */
@@ -32358,6 +32392,7 @@ static int player_walk_bip(float feet[3],const float move[3],const float heading
         if(*impact>worst) worst=*impact;
     }
     *impact=worst;   /* the hardest landing of the frame */
+    player_bipeds_push(feet,crouch,vel);   /* #388: not inside an Elite */
     mover_end(&mk,MK_PLAYER);
     amove_add_us((uint32_t)(timer_us_gettime64()-t0));
     return blocked;
