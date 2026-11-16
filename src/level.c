@@ -6351,6 +6351,12 @@ static float card_far = CARD_FAR_BASE;
 #define CARD_FAR card_far
 /* VIDEO MORE object detail (video_apply_options): far mesh and card thresholds for impostor_choose. High is the old fixed set. */
 static const impostor_detail_t *object_detail = &impostor_detail_levels[IMPOSTOR_DETAIL_LEVELS - 1];
+/* #404 (her order 2026-11-15: OBJECT DETAIL LOW made Cortana ugly): Cortana keeps her Balanced look at every OBJECT DETAIL, never LOW's always-far mesh or plain look. Her detail row (far /
+ * card rules) and her gameplay tier are floored at Balanced; CUTSCENE DETAIL still picks her scene tier. Her blob holds every geometry at every setting (RAM 0); her rain tile uploads once drawn. */
+static inline const impostor_detail_t *object_detail_of(int cortana) {
+    return cortana && object_detail < &impostor_detail_levels[MODEL_TIER_BALANCED] ? &impostor_detail_levels[MODEL_TIER_BALANCED] : object_detail;
+}
+static inline unsigned cortana_tier(void) { return hero_tier < MODEL_TIER_BALANCED ? MODEL_TIER_BALANCED : hero_tier; }
 #define CARD_BIAS 0.5f   /* cards are pulled this much of their half size toward the eye: objects set in walls stay whole */
 /* Objects are drawn before the world but may spend only this many of a list's vertices: a room of cryotubes (1600 triangles each
  * near) took the whole budget and the floor, sorted last, was dropped. Nearest first; once half of it is spent the rest are drawn
@@ -16389,7 +16395,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 for (int k = 0; k < 3; k++) glass_rgb[k] *= SCREEN_GLASS_GAIN;
             screen_feather = screen;
             prim_world(header);   /* the model fog (rasterizer_xbox_models.c); additive parts stay unfogged */
-            if (m->cortana && (kind == 2 || (CORTANA2 && kind == 1)) && translucent && !lod && ((cinema_mode || cinematic_on) ? cine_tier : hero_tier) >= MODEL_TIER_BALANCED && draw_fade <= 0.0f) {   /* her code rain: OBJECT DETAIL Balanced and up (CORTANA2: her alpha parts) */
+            if (m->cortana && (kind == 2 || (CORTANA2 && kind == 1)) && translucent && !lod && ((cinema_mode || cinematic_on) ? cine_tier : cortana_tier()) >= MODEL_TIER_BALANCED && draw_fade <= 0.0f) {   /* her code rain: every OBJECT DETAIL (#404), CUTSCENE DETAIL Balanced and up (CORTANA2: her alpha parts) */
                 gpu_texture *rt = texture_for(m->rain_tex);
                 if (rt) {
                     rain_hdr = GPU_TEXTURE_HDR(rt, add_full);
@@ -19240,6 +19246,7 @@ static void draw_models(int translucent) {
         const int near_guard = !char_floor && (placement_enemy(pl) || pl->bot) && !model_tier_far_allowed(dist2);
         const int floor_near = (char_floor && !lod_far) || near_guard;
         const int halo_lod_far = lod_far && !char_floor;   /* the Chief and the vehicles: the far mesh is forced (force_mesh), as before */
+        const impostor_detail_t *const od = object_detail_of(m->cortana);   /* #404 */
         impostor_choice_t choice = {
             .has_card = !translucent && (motion != NULL ||
                         (!pl->cinema_anim && m->card_mem != NULL && placement_may_card(m, pl))),
@@ -19263,14 +19270,14 @@ static void draw_models(int translucent) {
             .spent = start - verts_left,
             .budget = OBJECT_VERTEX_BUDGET,
             /* VIDEO MORE object detail is gameplay only, like draw distance: cutscenes keep the High set (0 = defaults). */
-            .lod_pixels = cinema_mode ? 0.0f : object_detail->lod_pixels,
-            .card_pixels = cinema_mode ? 0.0f : object_detail->card_pixels,
-            .card_distance = cinema_mode ? 0.0f : object_detail->card_distance,
+            .lod_pixels = cinema_mode ? 0.0f : od->lod_pixels,
+            .card_pixels = cinema_mode ? 0.0f : od->card_pixels,
+            .card_distance = cinema_mode ? 0.0f : od->card_distance,
             .actor = pl->actor >= 0,
             .shooter = placement_shooter(pl),
             .keep_far = placement_enemy(pl) || (cinema_mode && m->character && !m->hero && !translucent && verts_left > CINEMA_WORLD_RESERVE),
-            .all_cards = !cinema_mode && object_detail->all_cards,
-            .always_far = !cinema_mode && object_detail->always_far,
+            .all_cards = !cinema_mode && od->all_cards,
+            .always_far = !cinema_mode && od->always_far,
             .floor_near = floor_near,
         };
         int mode;
@@ -19440,9 +19447,9 @@ static void draw_models(int translucent) {
         jig_prepare(m, pl, placement_order[k].i, posed ? skin : NULL, dist2);   /* CHEST MOTION: Cortana's spring, read by the build_ctx below */
         if (CORTANA2 && m->cortana) { cortana2_prepare((int)placement_order[k].i, posed ? skin : NULL, m->nodes); CHEST_CAPTURE(pl, posed ? skin : NULL, m->nodes); }   /* CORTANA2: her breath, this placement; her chest light */
         /* Her halos, inner light and SHADE in the game (her ask 2026-10-27, after the b5 a10b screenshot: "ship them to the game, only at Balanced and above"):
-         * OBJECT DETAIL Balanced, Fidelity, Xtreme; Performance keeps the plain look. Her approved values (sh4der_knobs: the knob table's defaults; the ONI
+         * every OBJECT DETAIL since #404 (her order 2026-11-15: LOW too), CUTSCENE DETAIL Balanced and up. Her approved values (sh4der_knobs: the knob table's defaults; the ONI
          * DATABASE keeps its live sliders), her near mesh only, not while she fades (as her code rain), no SOLID pass (the viewer's: her tier choice). */
-        const int cortana_fx = CORTANA2 && m->cortana && translucent && ((cinema_mode || cinematic_on ? cine_tier : hero_tier) >= MODEL_TIER_BALANCED) && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;   /* Performance: cutscenes too (her decision 2026-10-27: "cutscenes run smoothly on Balanced") */
+        const int cortana_fx = CORTANA2 && m->cortana && translucent && ((cinema_mode || cinematic_on ? cine_tier : cortana_tier()) >= MODEL_TIER_BALANCED) && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;   /* Performance: cutscenes too (her decision 2026-10-27: "cutscenes run smoothly on Balanced") */
         if (cortana_fx) cortana_inner_set(m, sh4der_knobs());
 #if DCE_MULTIPLAYER
         const model_t *const mp_dm = mp_body_pick(m, pl);   /* a female match player: her mesh (same nodes: this skin; pose_cull_setup and draw_regions take it too) */

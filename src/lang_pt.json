@@ -2259,10 +2259,6 @@
    "tr": "Cada curso concluído é mais um"
   },
   {
-   "text": "Every model uses its lightest version.",
-   "tr": "Cada modelo usa sua versão mais leve."
-  },
-  {
    "text": "Every player for themselves. The most kills wins.",
    "tr": "Cada um por si. Vence quem tiver mais abates."
   },
@@ -4105,6 +4101,10 @@
   {
    "text": "Model viewer: heroes, enemies, vehicles, weapons.",
    "tr": "Visualizador de modelos: heróis, inimigos, veículos, armas."
+  },
+  {
+   "text": "Models use their lightest version.",
+   "tr": "Os modelos usam sua versão mais leve."
   },
   {
    "text": "Models, music and the cutscenes you have seen.",

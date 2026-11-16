@@ -51,7 +51,7 @@ class Source(unittest.TestCase):
     def test_notes_are_gouaches(self):
         at = self.draw.index("static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = {")
         notes = re.findall(r'"([^"]*)"', self.draw[at:self.draw.index("};", at)])
-        self.assertEqual(notes, ["", "Every model uses its lightest version.", "", "", "", "The enemy you aim at is shown in full detail."])
+        self.assertEqual(notes, ["", "Models use their lightest version.", "", "", "", "The enemy you aim at is shown in full detail."])
         self.assertTrue(all(len(n) <= 60 for n in notes))
         labels = re.findall(r'"([^"]*)"', self.draw[self.draw.index("static const char *const object_levels[VIDEO_OBJECT_DETAIL_LEVELS] = {"):self.draw.index("static const char *const level_notes")])
         self.assertEqual([x for x in labels if x], ["< LOW >", "< DYNAMIC >"])
@@ -73,8 +73,8 @@ class Source(unittest.TestCase):
 
 class Language(unittest.TestCase):
     REMOVED = ("Full-detail models up close. Next load.", "Medium models. Far characters simplify if frames drop.", "Medium models. Far ones simplify if frames drop; the aimed one stays sharp.",
-               "Rounder models up close. Cortana glows. Next load.", "Simpler characters. Two sharp at a time: aimed, then nearest.", "Simplest models. Flat past 37 m. Next load.")
-    ADDED = ("Every model uses its lightest version.", "The enemy you aim at is shown in full detail.")
+               "Rounder models up close. Cortana glows. Next load.", "Simpler characters. Two sharp at a time: aimed, then nearest.", "Simplest models. Flat past 37 m. Next load.", "Every model uses its lightest version.")   # #404: Cortana keeps her DYNAMIC look on LOW, so not every model
+    ADDED = ("Models use their lightest version.", "The enemy you aim at is shown in full detail.")
 
     def texts(self, rel):
         return {r["text"] for r in json.loads((ROOT / rel).read_text(encoding="utf-8"))["strings"]}

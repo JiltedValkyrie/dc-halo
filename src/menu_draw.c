@@ -795,7 +795,7 @@ static const char *const crt_filter_names[VIDEO_CRT_COUNT] = { "OFF", "CRT (FLAT
 static const char *const levels[] = { "< LOW >", "< MEDIUM >", "< HIGH >", "< SUPER HIGH >" };   /* Halo's own LOD names */
 static const char *const object_levels[VIDEO_OBJECT_DETAIL_LEVELS] = { "", "< LOW >", "", "", "", "< DYNAMIC >" };   /* OBJECT DETAIL by stored value (menu.h VIDEO_OBJECT_*): only LOW (1) and DYNAMIC (5) are offered (her rule 2026-11-15); a retired value reads DYNAMIC (video_object_sanitize) and never reaches a label */
 static const char *const level_notes[VIDEO_OBJECT_DETAIL_LEVELS] = { "",
-                                           "Every model uses its lightest version.",
+                                           "Models use their lightest version.",
                                            "", "", "",
                                            "The enemy you aim at is shown in full detail." };   /* Gouache's notes 2026-11-15, one short sentence each */
 /* G3g (her ask 11-03, Scholar words, Parity order): one word set by cost, OFF LOW MEDIUM HIGH MAX in the menu's order (video_wall_order 0, 4, 1, 2, 3); stored values unchanged */

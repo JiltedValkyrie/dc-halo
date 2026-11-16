@@ -4938,10 +4938,6 @@
    "tr": "Каждый пройденный курс —"
   },
   {
-   "text": "Every model uses its lightest version.",
-   "tr": "Каждая модель использует самую лёгкую версию."
-  },
-  {
    "text": "Every player for themselves. The most kills wins.",
    "tr": "Каждый сам за себя. Побеждает тот, у кого больше убийств."
   },
@@ -8784,6 +8780,10 @@
   {
    "text": "Model viewer: heroes, enemies, vehicles, weapons.",
    "tr": "Просмотр моделей: герои, враги, техника, оружие."
+  },
+  {
+   "text": "Models use their lightest version.",
+   "tr": "Модели используют свою самую лёгкую версию."
   },
   {
    "text": "Models, music and the cutscenes you have seen.",
