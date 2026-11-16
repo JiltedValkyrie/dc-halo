@@ -527,7 +527,7 @@ static int named_volume(const campaign_t *c,const char *name,float pos[3]) {
 /* Walk the authored volume itinerary, with a simulated external actor/device/
  * presentation backend. This checks source gates and phase boundaries; it does
  * not claim collision traversal, renderer performance, or human playthrough. */
-static unsigned seen_events[40],seen_player[8],seen_camera[4],seen_screen[8];
+static unsigned seen_events[CAMP_SOUND_AT+1],seen_player[8],seen_camera[4],seen_screen[8];
 static unsigned seen_vehicle_ops[16];   /* CAMP_VEHICLE events by op (src/campaign.h CAMP_VEH_*) */
 static unsigned seen_land;              /* CAMP_AI events of the dropship interim (AI order CAMP_AI_OP_LAND, vehicles spec P-A5) */
 static unsigned land_seen[128];   /* by cutscene flag */
@@ -555,7 +555,7 @@ static void simulate_frame(campaign_t *c,float position[3],float dt,unsigned mov
     campaign_update(c,dt,position);
     while(campaign_event(c) && budget--) {
         campaign_event_t e=*campaign_event(c);
-        if(e.type<40) ++seen_events[e.type];
+        if(e.type<=CAMP_SOUND_AT) ++seen_events[e.type];
         if(e.type==CAMP_PLAYER && e.aux<8) ++seen_player[e.aux];
         if(e.type==CAMP_CAMERA && e.aux<4) ++seen_camera[e.aux];
         if(e.type==CAMP_SCREEN && e.aux<8) ++seen_screen[e.aux];
@@ -648,7 +648,7 @@ static void test_real_route(campaign_t *c,unsigned difficulty) {
     if(difficulty==1) {   /* tutorial_setup: the voice lines, the HUD pieces one by one, the cryo exit, the zapper */
         /* 38 tutorial lines and the first stage-1 line (track 3); a second stage-1 line (track 56) used to land in the frame of the stage
          * switch too, before sleep_until kept OpenCE's 30 tick period (PERF_PLAN phase 6 item 6), and now follows it */
-        CHECK(seen_events[CAMP_DIALOGUE]>=39);
+        CHECK(seen_events[CAMP_DIALOGUE]+seen_events[CAMP_SOUND_AT]>=39);   /* #191 67dc3ba3: a line with a speaker is CAMP_SOUND_AT (a10: 22 of the opening) */
         CHECK(seen_player[CAMP_PLAYER_INPUT]>=4 && seen_player[CAMP_PLAYER_HUD_SHOW]>=6 && seen_player[CAMP_PLAYER_HUD_BLINK]>=4);
         CHECK(seen_player[CAMP_PLAYER_MAX]>=3 && seen_player[CAMP_PLAYER_CURRENT]>=9 && seen_player[CAMP_PLAYER_RUMBLE]>=1);
         CHECK(seen_camera[CAMP_CAMERA_CINEMATIC]==2 && seen_camera[CAMP_CAMERA_CONTROL]==2 && seen_camera[CAMP_CAMERA_SET]==2);
