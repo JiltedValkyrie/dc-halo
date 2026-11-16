@@ -334,10 +334,6 @@
    "tr": "< LONGE >"
   },
   {
-   "text": "< FIDELITY >",
-   "tr": "< QUALIDADE >"
-  },
-  {
    "text": "< FINER, FOES TOO >",
    "tr": "< FINO, COM INIMIGOS >"
   },
@@ -408,10 +404,6 @@
   {
    "text": "< SUPER HIGH >",
    "tr": "< ALTÍSSIMO >"
-  },
-  {
-   "text": "< XTREME >",
-   "tr": "< XTREME >"
   },
   {
    "text": "A BREACHER WHO HATES WAITING JOINED.",
@@ -6048,12 +6040,12 @@
    "tr": "Definido quando o perfil foi criado; agora só seu indicativo muda."
   },
   {
-   "text": "Sets all but resolution and AGE. XTREME asks first. In a match: 100% distance.",
-   "tr": "Ajusta tudo menos resolução e IDADE. XTREME pergunta antes. Em partida: 100% de distância."
+   "text": "Sets all but resolution and AGE. In a match: 100% distance.",
+   "tr": "Ajusta tudo menos resolução e IDADE. Em partida: 100% de distância."
   },
   {
-   "text": "Sets every option but resolution and AGE. XTREME asks first.",
-   "tr": "Ajusta todas as opções menos resolução e IDADE. XTREME pergunta antes."
+   "text": "Sets every option but resolution and AGE.",
+   "tr": "Ajusta todas as opções menos resolução e IDADE."
   },
   {
    "text": "Sets every tab at once, AGE aside. Change one and it reads CUSTOM.",
@@ -8008,16 +8000,16 @@
    "tr": "Mandaram escrever."
   },
   {
-   "text": "XTREME NOT APPLIED",
-   "tr": "XTREME NÃO APLICADO"
+   "text": "NOT APPLIED",
+   "tr": "NÃO APLICADO"
   },
   {
-   "text": "XTREME recommends 320x240. The resolution changes when you reload.",
-   "tr": "XTREME recomenda 320x240. A resolução muda ao recarregar."
+   "text": "320x240 is recommended. The resolution changes when you reload.",
+   "tr": "Recomenda-se 320x240. A resolução muda ao recarregar."
   },
   {
-   "text": "XTREME uses 320x240. Saves, then goes to the main menu. RESUME plays at 320x240.",
-   "tr": "XTREME usa 320x240. Salva e vai para o menu principal. CONTINUAR joga em 320x240."
+   "text": "Uses 320x240. Saves, then goes to the main menu. RESUME plays at 320x240.",
+   "tr": "Usa 320x240. Salva e vai para o menu principal. CONTINUAR joga em 320x240."
   },
   {
    "text": "YELLOW",

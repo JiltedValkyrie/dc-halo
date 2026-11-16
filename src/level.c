@@ -17844,7 +17844,7 @@ static int placement_enemy(const placement_t *pl) {
 /* ENEMY HIDE AND SLEEP (her decisions 2026-10-27; Halo: DCE DEPARTURE for the Dreamcast's CPU, docs/PERF_NOTES.md). OpenCE draws every object the player's PVS reaches
  * (render_objects.c / structure_visibility.c: no distance cut, only detail_cutoff_pixels) and keeps every actor thinking that the PVS holds (actors.c:3972-4034, gameplay.c
  * tick_dormancy). The port drew every enemy of the map at any range (a card past the mesh range), and thought for all of them. Now, in campaign gameplay:
- *  - an enemy of the player past OBJECT DISTANCE (object_reach) that is not fighting is not drawn, and the player's rays pass it (gameplay_t.actor_veiled:
+ *  - an enemy of the player past the hide reach (since #265 ENEMY_FADE_WU, below; OBJECT DISTANCE, object_reach, before) that is not fighting is not drawn, and the player's rays pass it (gameplay_t.actor_veiled:
  *    hitscan, projectiles, melee, aim assist); one that fights (any live target: the player or an ally; or attacking) fades in over VEIL_FADE_S and stays until it dies
  *    or stops fighting, then fades out. Shooters and snipers (actor_shooter, PERF_NOTES ruling) and seated crews (their vehicle's reach, enemy ships to the fog) are
  *    never hidden. Explosions still reach a hidden one (area damage is not a ray), and any damage wakes it (gameplay.c). An enemy inside the reach at a load starts drawn;
@@ -17852,7 +17852,7 @@ static int placement_enemy(const placement_t *pl) {
  *  - an idle enemy (no target, not seated, no ai.c goal: a migrating squad keeps moving) farther than AI_AWAKE_RANGE from the player sleeps (gameplay_set_awake_range:
  *    OpenCE's dormancy, with distance as a second reason; not while a cutscene runs);
  *  - hidden is not dead: script counts, encounters and kills are unchanged.
- * Not in cutscenes, FIREFIGHT (its own reach rules) or at OBJECT DISTANCE FAR. Allies, the Chief and vehicles keep their rules.
+ * Not in cutscenes or FIREFIGHT (its own reach rules). Since #265 at every OBJECT DISTANCE, FAR too (veil_on; before, not at FAR). Allies, the Chief and vehicles keep their rules.
  * #265 (her order 2026-11-15, "fade in instead of popping, based on distance, from 80 wu"; Lead: a fixed rule, not the slider): the hide reach is ENEMY_FADE_WU (never past
  * map_far), not OBJECT DISTANCE, at every setting; an idle enemy's alpha is the distance fade of the REACH_FADE band (0 at 80 wu, 1 at 68 wu), reached at no more than
  * 1 / VEIL_FADE_S a second, so a state change still fades over half a second. A fighter, a shooter, a sniper or a crew is as before. LOD tiers swap hard (no tier fade).

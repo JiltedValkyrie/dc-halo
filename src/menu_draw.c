@@ -787,7 +787,7 @@ static const mw_hint_t hints_back[1] = { { MW_BTN_B, "BACK" } };   /* UI-13: a f
 /* Distances are shown in metres: Halo's world unit (wu) is 10 feet = 3.048 m (the cyborg's 0.70 wu standing height is the Chief's 2.13 m). Only the shown number changes. */
 static int metres(float wu) { return (int)(wu * 3.048f + 0.5f); }
 
-static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< XTREME >", "< CUSTOM >" };
+static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< BALANCED >", "< BALANCED >", "< CUSTOM >" };   /* rows 2 and 3 are never shown (menu.h VIDEO_PRESETS_ACTIVE 2: a save that held one reads BALANCED); her call 2026-11-15: their old names are gone from the player's text */
 static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
 static const char *const crt_filter_names[VIDEO_CRT_COUNT] = { "OFF", "CRT (FLATSCREEN)", "AERIALS", "REC ROOM" };   /* FILTER (#155; Gouache 2026-11-09: DAD'S TV -> AERIALS, GRAMPA'S TV -> REC ROOM) */
 /* Value names say what the value does (user 2026-10-21); the notes say what an option does (user 2026-10-24) and may name its cost in plain words, never a judgement
@@ -841,10 +841,10 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_QUALITY:
             *label = "QUALITY";
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-            *note = m->campaign_active ? "Sets all but resolution and AGE. XTREME asks first. In a match: 100% distance."   /* F15.d: level.c video_apply_options; Gouache + Scholar 11-03 */
+            *note = m->campaign_active ? "Sets all but resolution and AGE. In a match: 100% distance."   /* F15.d: level.c video_apply_options; Gouache + Scholar 11-03 */
                                        : "Sets every tab, AGE aside. In a match: 100% distance.";
 #else
-            *note = m->campaign_active ? "Sets every option but resolution and AGE. XTREME asks first."
+            *note = m->campaign_active ? "Sets every option but resolution and AGE."
                                        : "Sets every tab at once, AGE aside. Change one and it reads CUSTOM.";
 #endif
             lang_snprintf(value, cap, "%s", presets[video_preset_match(v, m->campaign_active)]); break;
@@ -3818,11 +3818,11 @@ static void page_confirm(page_t *p, const menu_t *m) {
     card_t c = { 0 };
     if (m->campaign_active) {   /* a running game: the resolution only changes through a save and a load (menu.c video_request) */
         c.name = low ? "SAVE AND GO TO MAIN MENU" : "KEEP CURRENT RESOLUTION";
-        c.note = low ? "XTREME uses 320x240. Saves, then goes to the main menu. RESUME plays at 320x240."
+        c.note = low ? "Uses 320x240. Saves, then goes to the main menu. RESUME plays at 320x240."
                      : "Stays at this resolution. You stay in your game.";
     } else {
     c.name = low ? "USE 320X240" : "KEEP CURRENT RESOLUTION";
-    c.note = "XTREME recommends 320x240. The resolution changes when you reload.";
+    c.note = "320x240 is recommended. The resolution changes when you reload.";
     }
     card_draw(p, &c);
     footer(p, hints_choose, 3, NULL, 0);
@@ -4199,7 +4199,7 @@ static void page_video(page_t *p, const menu_t *m) {
     if (video_tab_rows[tab][m->video_row] == VROW_BRIGHTNESS) { c.slider_max = 2 * VIDEO_GRADE_RANGE; c.slider_value = video_grade_clamp(m->video.grade_brightness) + VIDEO_GRADE_RANGE; }   /* BRIGHTNESS / CONTRAST: a slider, 50 in the middle */
     if (video_tab_rows[tab][m->video_row] == VROW_CONTRAST) { c.slider_max = 2 * VIDEO_GRADE_RANGE; c.slider_value = video_grade_clamp(m->video.grade_contrast) + VIDEO_GRADE_RANGE; }
     if (!p->info->saved_ok) { c.status = "No VMU: settings not saved."; c.status_colour = MW_WARN; }   /* G3: a save that worked is silence */
-    if (m->video_notice[0]) { c.extra_title = "XTREME NOT APPLIED"; c.extra = m->video_notice; }
+    if (m->video_notice[0]) { c.extra_title = "NOT APPLIED"; c.extra = m->video_notice; }
     if (m->filter_pop) {   /* #199 the FILTER note card (Gouache's strings): what changes at the next load; menu.c closes it */
         const uint64_t t = p->info->now - m->filter_pop_at, left = t < MENU_FILTER_POP_MS ? MENU_FILTER_POP_MS - t : 0;
         const uint64_t f = t < left ? t : left;

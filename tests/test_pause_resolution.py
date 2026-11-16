@@ -37,7 +37,7 @@ class Wiring(unittest.TestCase):
 
     def test_docs_say_it(self):
         self.assertIn("RESOLUTION cannot be changed at all", self.text("docs/GAME_GUIDE.md"))
-        self.assertIn("launch code 8", self.text("docs/CONTROLS.md"))
+        self.assertNotIn("XTREME", self.text("docs/GAME_GUIDE.md"))   # her call 2026-11-15: no FIDELITY / XTREME in the player's text (the save-and-quit route's code stays, the menu cannot reach it)
 
 
 if __name__ == "__main__":

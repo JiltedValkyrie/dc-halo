@@ -31,7 +31,7 @@ FIXTURE = r'''
 static float model_far = 12.0f, pickup_far_static = 12.0f;   /* level.c: model_far moves with DYNAMIC, pickup_far_static is the menu's */
 #define CARD_FAR 70.0f
 #define FF_PROP_REACH 200.0f
-typedef struct { int distant; void *card_mem; int enemy_ship; int bridge_always; int xfar_self; void *xquad, *xfar; int beam_emitter; int character; } model_t;   /* xfar_self: level.c XFAR, a light prop on its own mesh; beam_emitter: #171; character: xfar_on skips a character (its m->xfar is its SUPER XFAR mesh, 731de0c7 #265) */
+typedef struct { int distant; void *card_mem; int enemy_ship; int bridge_always; int xfar_self; void *xquad, *xfar; int beam_emitter; int character; uint32_t beam_far; } model_t;   /* xfar_self: level.c XFAR, a light prop on its own mesh; beam_emitter: #171; character: xfar_on skips a character (its m->xfar is its SUPER XFAR mesh, 731de0c7 #265) */
 typedef struct { int kind, cinema_anim, cull, actor, corpse, vehicle, seated, representation, bot, portal_door, device; } placement_t;
 #define DEVICE_NAMES 4
 typedef struct { int valid, bound; float bound_radius; } device_t;   /* #105 B big_machine: the OpenCE bounding sphere devices_bind kept */
@@ -60,7 +60,7 @@ static unsigned dbg_bits;   /* level.c DEBUG COMPARE (dev images): off here */
 MAIN = r'''
 static int near(float a, float b) { return fabsf(a - b) < 1e-3f; }
 int main(void) {
-    model_t m = {0, 0, 0, 0, 0, 0, 0, 0, 0}, sky = {1, 0, 0, 0, 0, 0, 0, 0, 0}, ship = {0, 0, 1, 0, 0, 0, 0, 0, 0};
+    model_t m = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, sky = {1, 0, 0, 0, 0, 0, 0, 0, 0, 0}, ship = {0, 0, 1, 0, 0, 0, 0, 0, 0, 0};
     int fades;
     placement_t prop = {0}, seat = {0}, veh = {0}, ally = {0}, enemy = {0}, rider = {0};
     seat.seated = 1;
@@ -198,6 +198,12 @@ int main(void) {
         assert(near(placement_reach(&m, &dev, 0), want) && near(placement_reach(&m, &dev, 1), want));
         placement_t gate = dev; gate.portal_door = 1;
         assert(near(object_reach_rule(&m, &gate, &fades), kind >= 5 ? MODEL_FAR : 24.0f) && fades);   /* portal_door is a machine's (kinds 5..7) */
+        {   /* #408: a model with a light beam: its row reaches xfar_reach (never less than the rule gave), kinds 5..7 only, not a row with its own cull */
+            model_t beam = m; beam.beam_far = 1u;
+            const float far = xfar_reach() > want ? xfar_reach() : want;
+            assert(near(object_reach_rule(&beam, &dev, &fades), kind >= 5 ? far : want) && fades);
+            placement_t bcull = dev; bcull.cull = 55; assert(near(object_reach_rule(&beam, &bcull, &fades), 5.5f) && fades);
+        }
         cinema_mode = 1; assert(object_reach_rule(&m, &dev, &fades) == 0.0f && !fades); cinema_mode = 0;
         placement_t dcull = dev; dcull.cull = 55; assert(near(object_reach_rule(&m, &dcull, &fades), 5.5f) && fades);
         placement_t dfar = dev; dfar.cull = 300; assert(near(object_reach_rule(&m, &dfar, &fades), 30.0f) && near(placement_reach(&m, &dfar, 0), 30.0f) && fades);   /* 2026-10-28: Visible up to is not capped at MODEL_FAR (12 here) */
@@ -237,7 +243,8 @@ class ReachRuleTests(unittest.TestCase):
         fade = re.search(r"^#define REACH_FADE .*$", LEVEL, re.M).group()
         cull = re.search(r"^#define CULL_UNIT .*$", LEVEL, re.M).group()
         big = re.search(r"^#define BIG_MACHINE_WU .*$", LEVEL, re.M).group()
-        body = big + "\n" + "\n".join(function(n) for n in ("big_machine", "object_reach", "far_scenery", "reach_fade", "xfar_reach", "xfar_near_reach", "xfar_alpha", "xfar_on", "vehicle_player_aboard", "vehicle_reach_exempt",
+        beam = re.search(r"^static float beam_body_reach\(.*$", LEVEL, re.M).group()   # #408: a one line function (function() wants a closing brace in column 0)
+        body = big + "\n" + "\n".join(function(n) for n in ("big_machine", "object_reach", "far_scenery", "reach_fade", "xfar_reach", "xfar_near_reach", "xfar_alpha", "xfar_on", "vehicle_player_aboard", "vehicle_reach_exempt")) + "\n" + beam + "\n" + "\n".join(function(n) for n in ("beam_far_row",
                                                 "object_reach_rule", "placement_reach"))
         ffmesh = re.search(r"^#define FF_XFAR_MESH_WU .*$", LEVEL, re.M).group()
         pickup = "\n".join(re.search(rf"^#define {n} .*$", LEVEL, re.M).group() for n in ("PICKUP_REACH_SCALE", "PICKUP_REACH_CAP")) + "\n" + function("pickup_reach")

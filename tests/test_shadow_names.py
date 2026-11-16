@@ -66,7 +66,7 @@ class FairyWiringTests(unittest.TestCase):
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         self.assertIn("**Rockfort (low)** (Balanced; after Code: Veronica, Dreamcast-first, soft shadows on the characters in a foggy island): Fairy's cones under every character in view up to 61 m, extra light cones included (up to 8 cones a character within 30 m, one a foot beyond)", readme)
         self.assertIn("that is the only difference from low. The extra light cones (Fairy and both Rockfort values) need lamps", readme)
-        self.assertIn("**Rockfort (high)** (Fidelity, Xtreme)", readme)
+        self.assertIn("**Rockfort (high)**: Rockfort (low), and in gameplay too", readme)   # her call 2026-11-15: no FIDELITY / XTREME in the player's text
         self.assertIn("| Object shadows | Fairy (Rockfort (high) in cutscenes) | Rockfort (low) |", readme)   # two columns since her spec 2026-11-12 (FIDELITY and XTREME removed)
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
         self.assertIn("| Object shadows | FAIRY | ROCKFORT (LOW) |", controls)
