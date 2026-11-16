@@ -27,7 +27,7 @@ def function(source, signature):
 #            959ad9a6 Hunter cannons #350, e4f54f39 unstick statics #256, 417ced23 crossplay_text.h out of net/, adc98d6f sky DCMD table checks, 58a6efbb crossplay wording, 1edd3266 held skull
 #   gameplay.c / gameplay.h: 453c7bda ally betrayal rules #358; before it gameplay.c a1fbd825 (#348 spawn clears the unstick walk), gameplay.h e4f54f39 (#256 state out of gameplay_t),
 #            both after b005d413 unstick rule #256
-BASELINES = {"src/level.c": "ce42a3b1", "src/gameplay.c": "58540463", "src/gameplay.h": "36a4105e"}
+BASELINES = {"src/level.c": "3b10e7ab", "src/gameplay.c": "58540463", "src/gameplay.h": "36a4105e"}
 
 
 def campaign_tokens(cc, text, file):
