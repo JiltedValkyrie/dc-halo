@@ -72,6 +72,8 @@ static void *fill(snd_stream_hnd_t handle, int requested, int *received) {
     uint8_t *samples = samples_slot.p;
     /* Installed KOS snd_stream_fill passes BYTES (its header says samples). */
     if (!samples || !have_music || requested < 0 || (requested & 3) || (size_t)requested > BUFFER_BYTES) {
+        static uint8_t rejected_once;   /* the refill that stopped the music, named once (it is called every half buffer) */
+        if (!rejected_once) { rejected_once = 1; printf("AUDIO: music fill rejected (%s) requested %d bytes cap %u\n", !samples ? "no buffer" : !have_music ? "no music" : requested < 0 ? "negative size" : (requested & 3) ? "not a multiple of 4" : "over the cap", requested, (unsigned)BUFFER_BYTES); }
         failed = 1;
         *received = 0;
         return NULL;

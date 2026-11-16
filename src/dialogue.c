@@ -306,6 +306,8 @@ static void *fill(snd_stream_hnd_t handle, int bytes, int *received) {
     for (unsigned i = 1; i < STREAMS; ++i)
         if (channels[i].handle == handle) c = &channels[i];   /* any pooled stream */
     if (!c->entry || !c->file || bytes <= 0 || (bytes & 3) || (size_t)bytes > OUT_BYTES) {
+        static uint8_t rejected_once;   /* named once: KOS asks every refill */
+        if (!rejected_once) { rejected_once = 1; printf("Dialogue: stream fill rejected (%s) requested %d bytes cap %u\n", !c->entry ? "no clip" : !c->file ? "no file" : bytes <= 0 ? "empty size" : (bytes & 3) ? "not a multiple of 4" : "over the cap", bytes, (unsigned)OUT_BYTES); }
         c->failed = 1;
         *received = 0;
         return NULL;
