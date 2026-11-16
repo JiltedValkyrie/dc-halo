@@ -18473,10 +18473,39 @@ static void body_muzzle_capture(model_t *m, const placement_t *pl, const anim_ma
     gameplay_set_actor_muzzle(&gameplay, actor, world.elem + 9, weapon_kind);
 }
 
+/* #385 (Lead GO 2026-11-15; OpenCE units.c unit_throw_grenade_move_to_hand :7928 creates the grenade at the "left hand" marker when the wind-up ends, and holds it there to the release):
+ * an actor in the wind-up of a throw holds its grenade card (grenade_models, resident for the thrown grenades) at the left hand marker of this frame's pose, looked up each time (no RAM kept).
+ * No left hand marker on the model: the weapon hand's (hand_local, when resolved). DEPARTURE kept: the throw clip is not played (gameplay.c grenade_update), so the hand holds the card still.
+ * Cost: one marker lookup and one card per throwing actor per frame (ESTIMATE). */
+static void capture_held_grenade(const model_t *m, const placement_t *pl, const anim_mat_t *skin, int slot) {
+    int type = 0;
+    if (!gameplay_actor_grenade_in_hand(&gameplay, slot, &type)) return;
+    const int w = grenade_models[type];
+    if (w < 0 || held_count >= GP_MAX_ACTORS + GP_MAX_PICKUPS) return;
+    unsigned node = 0;
+    anim_mat_t bind, marker, local, skinned, place, world;
+    if (model_marker(m, "left hand", 0, &node, &marker)) { model_node_bind(m, node, &bind); anim_mat_mul(&bind, &marker, &local); }
+    else if (m->hand_ok) { node = m->hand_node; local = m->hand_local; }
+    else return;
+    if (skin) anim_mat_mul(&skin[node], &local, &skinned); else skinned = local;
+    placement_matrix(pl, &place);
+    anim_mat_mul(&place, &skinned, &world);
+    gameplay_set_actor_grenade_hand(&gameplay, slot, world.elem + 9);   /* #385 v2: the release starts at this hand point */
+    held_card_t *h = &held_cards[held_count++];
+    h->lod = PLACEMENT_LOD_AUTO; h->scale = 1.0f;
+    h->model = (uint16_t)w;
+    h->actor = pl->actor;
+    h->lod = (uint8_t)placement_lod(pl);
+    memcpy(h->pos, world.elem + 9, 12);
+    shz_mat3x3_transpose((const shz_mat3x3_t *)world.elem, (shz_mat3x3_t *)h->r);   /* column-major -> row-major */
+}
+
 /* The weapon an armed actor holds, at its hand: world = place * skin[hand] * bind[hand] * marker (bind pose when not posed).
  * The weapon origin is the grip (grip marker "" in every a10 weapon class, objects.c:4126). */
 static void capture_held(const model_t *m, const placement_t *pl, const anim_mat_t *skin) {
+    capture_held_grenade(m, pl, skin, pl->actor);   /* #385: the grenade of a throw in its left hand (before the weapon, whatever it holds) */
     const gameplay_actor_t *a = &gameplay.actors[pl->actor];
+    int w = actor_held_model(a);    const gameplay_actor_t *a = &gameplay.actors[pl->actor];
     int w = actor_held_model(a);   /* a kind's model, or the variant's held_model (a weapon that is no kind: the energy sword) */
     if (w == -2 && a->state != GP_DEAD && a->weapon == GP_WEAPON_UNKNOWN && a->vlink == GP_VLINK_LINKED && !(a->ai_flags & GP_AI_SEATED)) {   /* #350: an integrated weapon */
         const wpn_variant_t *v = wpn_variant_at(a->variant);

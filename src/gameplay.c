@@ -3531,7 +3531,7 @@ static int grenade_consider(gameplay_t *g, gameplay_actor_t *a, int slot, const 
     g->gren[slot].trying = 0;
     *last = now;
     memcpy(g->gren[slot].aim, aim, sizeof(g->gren[slot].aim));
-    g->gren[slot].wind = (uint8_t)(a->kind == GP_GRUNT ? GP_GRENADE_WIND_GRUNT : GP_GRENADE_WIND_DEFAULT);
+    g->gren[slot].wind = (uint8_t)(a->kind == GP_GRUNT ? GP_GRENADE_WIND_GRUNT : GP_GRENADE_WIND_DEFAULT); g->gren[slot].hand_set = 0;
     ai_fire_reset(&a->fire); a->vis = 0;
     return 1;
 }
@@ -3552,6 +3552,28 @@ static void actor_knock(gameplay_t *g, gameplay_actor_t *a, int slot, const game
     v[0] *= shz_divf(keep, speed); v[1] *= shz_divf(keep, speed);
 }
 
+/* #385 (Lead GO 2026-11-15; OpenCE units.c unit_throw_grenade_move_to_hand): an actor's grenade is in its hand from the start of the wind-up until the release, which makes the projectile.
+ * 1 and its type while g->gren[slot].wind runs (grenade_update counts it down and releases at 0), 0 otherwise: dead, empty slot, or a type with no equipment. */
+int gameplay_actor_grenade_in_hand(const gameplay_t *g, int slot, int *type) {
+    if (slot < 0 || slot >= GP_MAX_ACTORS) return 0;
+    const gameplay_actor_t *a = &g->actors[slot];
+    if (!g->gren[slot].wind || !a->occupied || a->state == GP_DEAD || a->grenade_type >= GP_GRENADE_TYPES) return 0;
+    if (type) *type = a->grenade_type;
+    return 1;
+}
+
+/* #385 v2: the left hand point of this frame pose (the level sets it at the draw). OpenCE units.c:11884-11900: the grenade object held at the hand is detached and its origin aims the throw. */
+void gameplay_set_actor_grenade_hand(gameplay_t *g, int slot, const float p[3]) {
+    if (slot < 0 || slot >= GP_MAX_ACTORS) return;
+    memcpy(g->gren[slot].hand, p, sizeof(g->gren[slot].hand));
+    g->gren[slot].hand_set = 1;
+}
+/* The release origin: the hand point when set this throw, else the old point at 0.75 of the height (a body that was not drawn). */
+static void grenade_origin(const gameplay_t *g, const gameplay_actor_t *a, int slot, float out[3]) {
+    if (g->gren[slot].hand_set) { memcpy(out, g->gren[slot].hand, sizeof(g->gren[slot].hand)); return; }
+    out[0] = a->pos[0]; out[1] = a->pos[1]; out[2] = a->pos[2] + actor_height_now(a) * 0.75f;
+}
+
 /* One actor's grenade state per tick. 1: the actor is throwing (wound up or releasing) and does nothing else this tick. */
 static int grenade_update(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
     const wpn_ai_fire_t *dp = a->vlink == GP_VLINK_LINKED && tables_on() ? wpn_ai_fire_at(a->variant) : NULL;
@@ -3563,7 +3585,7 @@ static int grenade_update(gameplay_t *g, gameplay_actor_t *a, int slot, const ga
         const unsigned def = a->grenade_type < GP_GRENADE_TYPES ? grenade_defs[a->grenade_type] : WPN_NO_PROJECTILE;
         const wpn_projectile_def_t *pd = def != WPN_NO_PROJECTILE ? pdef(def) : NULL;
         if (!pd) return 0;
-        float origin[3] = { a->pos[0], a->pos[1], a->pos[2] + actor_height_now(a) * 0.75f }, to[3], aim[3];
+        float origin[3], to[3], aim[3]; grenade_origin(g, a, slot, origin);   /* #385 v2: from the hand (OpenCE :11884-11900) */
         const wpn_ai_fire_t *p = fire_profile(a);
         float v[3] = { g->gren[slot].aim[0], g->gren[slot].aim[1], g->gren[slot].aim[2] };
         if (target_position(g, a, to) && grenade_arc(origin, to, p->grenade_velocity, pd->grav_per_tick2 * gravity_scale, aim)) memcpy(v, aim, sizeof(v));
@@ -3576,6 +3598,7 @@ static int grenade_update(gameplay_t *g, gameplay_actor_t *a, int slot, const ga
             if (a->grenades) a->grenades--;
         }
         g->gren[slot].check = g->tick + 1u;
+        g->gren[slot].hand_set = 0;
         return 0;
     }
     if (g->grenades_enabled_off || a->grenade_type >= GP_GRENADE_TYPES || (a->ai_flags & (GP_AI_SEATED | GP_AI_BRAINDEAD)) || a->state == GP_DEAD) { g->gren[slot].trying = 0; return 0; }
@@ -3602,6 +3625,27 @@ static int grenade_update(gameplay_t *g, gameplay_actor_t *a, int slot, const ga
         return thrown;
     }
     return grenade_consider(g, a, slot, p, world);
+}
+
+/* #385 v2 (OpenCE units.c:5992-6001 and :6835: a unit that leaves the throw state releases the grenade from its hand at once, unit_throw_grenade_release premature): a unit killed in its
+ * wind-up lets go of the grenade at its hand, along the planned aim, so no grenade hangs in a dead hand. The count goes as a throw count does. */
+static void grenade_premature(gameplay_t *g, gameplay_actor_t *a, int slot) {
+    const uint8_t wind = g->gren[slot].wind;
+    if (!wind || a->grenade_type >= GP_GRENADE_TYPES) { g->gren[slot].wind = 0; g->gren[slot].hand_set = 0; return; }
+    const unsigned def = grenade_defs[a->grenade_type];
+    const wpn_projectile_def_t *pd = def != WPN_NO_PROJECTILE ? pdef(def) : NULL;
+    const float *v = g->gren[slot].aim;
+    const float vl = shz_vec3_magnitude(shz_vec3_init(v[0], v[1], v[2]));
+    float origin[3];
+    grenade_origin(g, a, slot, origin);
+    g->gren[slot].wind = 0; g->gren[slot].hand_set = 0;
+    if (!pd || !(vl > 1e-6f)) return;
+    const float dir[3] = { shz_divf(v[0], vl), shz_divf(v[1], vl), shz_divf(v[2], vl) };
+    const int made = gameplay_fire_projectile(g, def, origin, dir, slot, GP_TARGET_NONE);
+    if (made >= 0) {
+        for (int k = 0; k < 3; k++) g->projectiles[made].vel[k] = v[k];
+        if (a->grenades) a->grenades--;
+    }
 }
 
 static void melee_update(gameplay_t *g, gameplay_actor_t *a, int slot, const gameplay_world_t *world) {
@@ -5074,6 +5118,7 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
         }
         for (int i = 0; i < GP_MAX_ACTORS; i++) {
             gameplay_actor_t *a = &g->actors[i];
+            if (a->occupied && a->state == GP_DEAD && g->gren[i].wind) grenade_premature(g, a, i);   /* #385 v2: killed mid wind-up, the grenade leaves the hand (OpenCE :5992-6001) */
             if (!a->occupied || a->state == GP_DEAD || a->dormant) continue;   /* actors.c:4217: no movement or combat while dormant */
             if (g->dive[i].kind) { dive_update(g, a, i, world); continue; }   /* the dive clip owns the body: its root motion only, no step of its own, no shot, no throw, and no melee (a charge would start under the clip: the animation is busy, actor_move_animation_busy) */
             CP_SET(CW_MELEE, i);

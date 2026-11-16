@@ -780,6 +780,62 @@ static void grenade_blast_ack(void) {
     CHECK(game.actors[hunter].target == -1 && game.actors[hunter].last_seen > 0.0f,
           "a hurt enemy acknowledges the player that threw the grenade (target %d, last_seen %f)", game.actors[hunter].target, game.actors[hunter].last_seen);
 }
+/* #385: the grenade is in the hand from the wind-up to the release (gameplay_actor_grenade_in_hand, the level holds its card at the left hand). */
+static void grenade_in_hand_query(void) {
+    gameplay_init(&game, 1, 7);
+    float feet[3] = { 5.0f, 0.0f, 0.0f };
+    int a = gameplay_spawn(&game, 41, 1, 1, GP_HUNTER, GP_COVENANT, feet, 0);
+    int type = -1;
+    CHECK(a >= 0, "spawned");
+    CHECK(!gameplay_actor_grenade_in_hand(&game, a, &type), "no wind-up, no grenade in hand");
+    game.gren[a].wind = 3; game.actors[a].grenade_type = 1;
+    CHECK(gameplay_actor_grenade_in_hand(&game, a, &type) && type == 1, "the wind-up holds a plasma grenade in the hand (type %d)", type);
+    const int st = game.actors[a].state;
+    game.actors[a].state = GP_DEAD;
+    CHECK(!gameplay_actor_grenade_in_hand(&game, a, &type), "a dead actor holds nothing");
+    game.actors[a].state = st;
+    game.gren[a].wind = 0;
+    CHECK(!gameplay_actor_grenade_in_hand(&game, a, &type), "released: the grenade is the projectile now");
+    game.gren[a].wind = 2; game.actors[a].grenade_type = GP_GRENADE_TYPES;
+    CHECK(!gameplay_actor_grenade_in_hand(&game, a, &type), "no equipment type, no card");
+    CHECK(!gameplay_actor_grenade_in_hand(&game, -1, &type) && !gameplay_actor_grenade_in_hand(&game, GP_MAX_ACTORS, &type), "a slot out of range is nothing");
+}
+
+/* #385 v2: a throw leaves the hand (the hand point, not the old 0.75 height), and a unit killed mid wind-up lets go of its grenade at once. */
+static void grenade_hand_release(void) {
+    bind_weapon_tables();
+    pfixture_t open = {0};
+    gameplay_world_t ow = pworld(&open);
+    gameplay_init(&game, 1, 8);
+    float feet[3] = { 100.0f, 0.0f, 0.0f };
+    int h = gameplay_spawn(&game, 42, 1, 1, GP_HUNTER, GP_COVENANT, feet, 0);
+    CHECK(h >= 0, "spawned");
+    game.actors[h].cooldown = 1000; game.actors[h].grenade_type = 0;
+    const float hand[3] = { 100.5f, 0.0f, 2.2f };
+    const float fallback_z = feet[2] + game.actors[h].height * 0.75f;
+    game.gren[h].wind = 1; game.gren[h].aim[0] = 0.0f; game.gren[h].aim[1] = 0.0f; game.gren[h].aim[2] = 0.0001f;
+    gameplay_set_actor_grenade_hand(&game, h, hand);
+    pticks(1, &ow);
+    int found = -1;
+    for (int i = 0; i < GP_MAX_PROJECTILES; i++) if (game.projectiles[i].active) found = i;
+    CHECK(found >= 0 && game.gren[h].wind == 0, "the release made a grenade and ended the wind-up");
+    if (found >= 0) {
+        const float *p = game.projectiles[found].pos;
+        const float dh = sqrtf((p[0]-hand[0])*(p[0]-hand[0]) + (p[1]-hand[1])*(p[1]-hand[1]) + (p[2]-hand[2])*(p[2]-hand[2]));
+        const float df = sqrtf((p[0]-feet[0])*(p[0]-feet[0]) + (p[1]-feet[1])*(p[1]-feet[1]) + (p[2]-fallback_z)*(p[2]-fallback_z));
+        CHECK(dh < 0.2f && dh < df, "the flying grenade starts at the hand, not at 0.75 height (to hand %f, to old point %f)", dh, df);
+    }
+    gameplay_init(&game, 1, 9);
+    float feet2[3] = { 100.0f, 0.0f, 0.0f };
+    int k = gameplay_spawn(&game, 43, 1, 1, GP_HUNTER, GP_COVENANT, feet2, 0);
+    game.actors[k].cooldown = 1000; game.actors[k].grenade_type = 0;
+    game.gren[k].wind = 9; game.gren[k].aim[0] = 0.0f; game.gren[k].aim[1] = 0.0f; game.gren[k].aim[2] = 0.0001f;
+    gameplay_set_actor_grenade_hand(&game, k, hand);
+    game.actors[k].state = GP_DEAD;
+    pticks(1, &ow);
+    CHECK(game.gren[k].wind == 0 && live_projectiles() == 1, "killed mid wind-up: the grenade leaves the hand at once, nothing hangs (%d live)", live_projectiles());
+}
+
 static void projectiles_bolts(void) {
     pfixture_t f = {0};
     gameplay_world_t w = pworld(&f);
@@ -4450,7 +4506,7 @@ int main(int argc, char **argv) {
 #endif
     blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
     flood_relations(); allegiance_incidents(); allegiance_categories(); script_berserk(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
-    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); backstab(); grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); grenade_blast_ack(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10();
+    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); backstab(); grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); grenade_blast_ack(); grenade_in_hand_query(); grenade_hand_release(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10();
 #if GP_ACTOR_CAMO
         active_camo_variant();
 #endif
