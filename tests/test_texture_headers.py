@@ -387,7 +387,7 @@ def build_source():
     s = next(i for i, l in enumerate(kos) if l.startswith("void pvr_poly_compile"))
     e = next(i for i, l in enumerate(kos) if l.startswith("void pvr_sprite_cxt_col"))
     defines = "\n".join(define_line(text, n) if n != "TEX_H" else re.search(r"^#define TEX_H\(e\).*$", text, re.M).group(0)
-                        for n in ("TEX_H", "TEX_FMT_BUMP", "DETAIL_BLEND_SRCCOLOR", "GALLERY_PAK_MARK", "H2_PAK_MARK", "GALLERY_SIDE_LIMIT", "FIT_MIN_SIDE", "VEHICLE_HULL_FLOOR", "UPLOAD_FAIL_LOG"))
+                        for n in ("TEX_H", "TEX_FMT_BUMP", "TEX_FMT_PAL8", "TEX_PAL8_BANK", "DETAIL_BLEND_SRCCOLOR", "GALLERY_PAK_MARK", "H2_PAK_MARK", "GALLERY_SIDE_LIMIT", "FIT_MIN_SIDE", "VEHICLE_HULL_FLOOR", "UPLOAD_FAIL_LOG"))
     end_pak = text.index("} pak_texture;") + len("} pak_texture;")
     pak = text[text.rindex("typedef struct {", 0, end_pak):end_pak]
     end_gpu = text.index("} gpu_texture;") + len("} gpu_texture;")

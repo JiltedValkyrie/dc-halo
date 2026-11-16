@@ -410,7 +410,7 @@ class ClientTests(unittest.TestCase):
         self.assertIn("v.ripple_depth = h[GH_O_DETAIL] > 0.0f ? h[GH_O_DEPTH] : 0.0f;", now)   # ripples on in the game (DETAIL 16)
         self.assertIn("if (draw_sh4der) sh4der_part_vertices(m, src, vertex_count);", self.level)
         self.assertIn("sh4der_phase = h->actor >= 0 ? 57u * (uint32_t)h->actor : 0u;", self.level)
-        self.assertEqual(self.level.count("h->actor = "), 6)   # capture_held, the seat, the bot, the cutscene hand, a drop, a dead unit's grenade (gh->actor)
+        self.assertEqual(self.level.count("h->actor = "), 7)   # capture_held, the seat, the bot, the cutscene hand, a drop, a dead unit's grenade (gh->actor), a fallen weapon's card (actor -1)
 
     def test_light(self):
         """OpenCE's ligh 'energy sword dynamic' (radius 0.875, cyan), at her spot above the grip, breathing with frame.light; a frame light at LIGHTS,

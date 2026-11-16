@@ -210,6 +210,7 @@ static gpu_texture texs[2];
 static gpu_texture *texture_for(int e) { return &texs[e]; }
 static int texanim_device_driven(const texanim_model_hdr_t *h) { return h->dev; }
 static int shader_is_holo(const model_t *m, int shader) { (void)shader; return m->holo; }
+static uint8_t draw_beam;   /* #408: level.c light-beam part flag; none in this fixture */
 static int wanted;   /* #279: holo_flip_wanted (a holo display with a flipbook, in play, default knobs) */
 static int holo_flip_wanted(const model_t *m) { (void)m; return wanted; }
 static void prim_world(const int *a) { (void)a; }

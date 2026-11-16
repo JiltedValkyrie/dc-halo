@@ -4,3 +4,4 @@ test_directory_crypto     # loads a DLL into a temp dir: alone, Windows can alwa
 test_cinematic            # test_pinned_profile_stream_differs_from_legacy: build_cinematics fails only with the shards together (F-SUITE-LOAD-ARTIFACT)
 test_cutscene_audio_audit # A10Tests setUpClass: MemoryError in zlib decompress with the shards together (F-SUITE-LOAD-ARTIFACT)
 test_mp_makefile          # make -n of the disc / mp-disc targets: TimeoutExpired 300 s under the 10-way load; passes alone in 57 s with KOS_BASE set (F-SUITE-LOAD-ARTIFACT)
+test_chupathingy_makefile # make -n of disc under 10-way load: TimeoutExpired 300 s (same as test_mp_makefile); passes alone (F-SUITE-LOAD-ARTIFACT)
