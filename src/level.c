@@ -244,6 +244,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "video_grade.h"
 #include "ram_priority.h"   /* RAM PRIORITY (F68 / F84): the load steps in order, essential or addition; ram_step_row prints the heap at each */
 #include "serial_tier.h"   /* QUIET / FULL serial rows (F-SERIAL-TIER) */
+#include "xxfar_band.h"   /* #265 diag: hostiles drawn per distance band (SERIAL_VERBOSE only) */
 #include "stack_peak.h"   /* STACK PEAK row (PARITYTEST image only) */
 #if DCE_MULTIPLAYER
 #include <kos/dbgio.h>
@@ -18559,7 +18560,14 @@ static uint8_t aifire_seen[32];   /* the spawn row's variants seen, and the rows
 static unsigned aifire_rows, doorset_rows;   /* doorset_rows: the DOORSET rows of this level (CAMP_DOOR) */
 static uint32_t camp_unhandled_seen;   /* camp_unhandled.h: the event types already named this level */
 static uint8_t camp_unhandled_rows;
-static void aifire_map_reset(void) { memset(aifire_seen, 0, sizeof(aifire_seen)); aifire_rows = 0; doorset_rows = 0; aifire_alert_tick = 0; camp_unhandled_seen = 0; camp_unhandled_rows = 0; }
+#if SERIAL_VERBOSE
+static xband_t xband;   /* #265: the per-second maxima of the hostiles drawn at 16-55 / 55-80 / 80+ wu and how many wear the xxfar body */
+#endif
+static void aifire_map_reset(void) { memset(aifire_seen, 0, sizeof(aifire_seen)); aifire_rows = 0; doorset_rows = 0; aifire_alert_tick = 0; camp_unhandled_seen = 0; camp_unhandled_rows = 0;
+#if SERIAL_VERBOSE
+    memset(&xband, 0, sizeof(xband));
+#endif
+}
 #if SERIAL_VERBOSE
 /* #267 (her c40 boot: no generator marker, no Cortana line, the marker jumps to the Banshee ledge): SCRIPT CONV / SOUND / NAV rows, one a script event, 64 a level */
 static unsigned script_diag_rows; static unsigned script_diag_map = ~0u; static uint32_t script_diag_tick;
@@ -19091,6 +19099,13 @@ static void draw_models(int translucent) {
         pfog_model_count = pfog_skin_used = 0;
         frame_card_missing = 0;
         char_near = char_far = char_card = char_kept = char_verts = 0;
+#if SERIAL_VERBOSE
+        if (xband_frame(&xband)) {   /* #265: one row a second while a hostile is in a band, 120 a level */
+            printf("XXFAR BAND map %d: hostiles drawn, max in 1 s: 16-55 wu %u (xxfar %u)  55-80 wu %u (xxfar %u)  80+ wu %u (xxfar %u)  reach %.0f clip %.0f wu\n", (int)map_current(),
+                   xband.max[0], xband.max_sx[0], xband.max[1], xband.max_sx[1], xband.max[2], xband.max_sx[2], (double)object_reach(), (double)far_gameplay);
+            xband_sent(&xband);
+        }
+#endif
         if (placement_card) memset(placement_card, 0, placement_count);
         if (placement_drew) memset(placement_drew, 0, placement_count);
         if (placement_matcap) memset(placement_matcap, 0, placement_count);
@@ -19457,6 +19472,10 @@ static void draw_models(int translucent) {
         }
         if (kept && !translucent)   /* placement_kept: what this frame did, for the next one's thresholds */
             *kept = (uint8_t)(KEPT_SEEN | (*kept & KEPT_DOOR) | (mode == IMPOSTOR_DRAW_NONE && choice.list_full ? KEPT_DROPPED : 0) | (mode == IMPOSTOR_DRAW_FAR && far_scenery(pl) ? KEPT_LOW : 0));
+#if SERIAL_VERBOSE
+        if (m->character && !pl->vehicle && (!translucent || fade < 1.0f) && mode != IMPOSTOR_DRAW_NONE && placement_enemy(pl))   /* #265: a drawn hostile (a fading one counts in the translucent pass only) */
+            xband_count(&xband, dist2, m->xfar && placement_floor_far && (placement_floor_far[placement_order[k].i] & SXFAR_STATE));
+#endif
         const int counted_char = !translucent && m->character && !m->hero && !pl->vehicle;
         if (counted_char) {
             if (mode == IMPOSTOR_DRAW_NEAR) char_near++;
