@@ -10543,6 +10543,8 @@ static void vehicle_models_load(FILE *pakf, const uint32_t *table, uint32_t mcou
             used = pl->type == t && pl->bsp_mask != 0xFFFF && loading_bsp >= 0 && loading_bsp < 16 && (pl->bsp_mask >> loading_bsp & 1) && MP_VEH_OK(p);
         }
         for (int i = 0; carry && !used && i < VEHICLE_MAX; i++) used = vehicles.v[i].created && vehicles.v[i].type == t;   /* a vehicle the switch carried needs its model here */
+        for (int i = 0; vehicle_checkpoint_pending && checkpoint.vehicles_bsp == loading_bsp && !used && i < VEHICLE_MAX; i++)   /* #406: and one the revert / Continue puts back */
+            used = checkpoint.vehicles.v[i].created && checkpoint.vehicles.v[i].type == t;
         if (!used) continue;
         uint32_t slot = 0;
         while (slot < mcount && table[slot * 3] != ty->model_tag) slot++;
@@ -38756,9 +38758,24 @@ static void vehicle_checkpoint_apply(void) {
     vehicle_table_put_back(&checkpoint.vehicles, checkpoint.vehicle_seat_slot, checkpoint.vehicle_seat);
 }
 
+/* #406 (her v0.86 b1 d40 run: the timer ran out, the revert came back with no Warthog, stuck): a row the BSP switch carried in (vehicle_carried) is not in the saved table, so
+ * vehicles_reconcile read the carried Warthog as "another BSP" and destroyed it. The flags are the switch's rule again (vehicle_switch_rows: placement in another BSP, centre of
+ * mass in a cluster of this one); a row outside every cluster is left to vehicles_reconcile as before. OpenCE: game_state_revert puts every object back (objects.c object data). */
+static void vehicle_carried_mark(void) {
+    const int coll = coll_loaded();
+    for (int i = 0; i < VEHICLE_MAX; i++) {
+        vehicle_carried[i] = 0;
+        if (!vehicles.v[i].created) continue;
+        const dcvh_placement_t *pl = vehicles.v[i].placement < vehicle_defs.placement_count ? &vehicle_defs.placements[vehicles.v[i].placement] : NULL;
+        if (pl && pl->bsp_mask != 0xFFFF && vehicle_bsp >= 0 && vehicle_bsp < 16 && (pl->bsp_mask >> vehicle_bsp & 1)) continue;   /* its own BSP */
+        vehicle_carried[i] = (uint8_t)(coll && cluster_at(vehicles.v[i].com) >= 0);
+    }
+}
+
 static void vehicle_table_put_back(const vehicles_t *table, int slot, int seat) {
     vehicles = *table;
     vehicle_accum = 0.0f;
+    vehicle_carried_mark();   /* #406 */
     if (slot >= 0 && slot < VEHICLE_MAX && seat >= 0 && seat < VEHICLE_MAX_SEATS && vehicles.v[slot].created && vehicles.v[slot].rider[seat] == 1) {
         player_vehicle = slot; player_seat = seat;
         float feet[3];
