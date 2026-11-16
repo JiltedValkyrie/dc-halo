@@ -2,7 +2,7 @@
 #include "version.h"
 
 #ifndef HALO_BUILD_NUMBER
-#define HALO_BUILD_NUMBER 0
+#define HALO_BUILD_NUMBER HALO_BUILD   /* no stamp (a build without the Makefile): the committed number (#411) */
 #endif
 #ifndef HALO_BUILD_HASH
 #define HALO_BUILD_HASH "nogit"

@@ -57,9 +57,9 @@ DISC_SORT_FILE = $(basename $(CDI_OUT)).sort.txt
 
 all: h2-map $(TARGET)
 
-# The version's build metadata (src/version.h): the build number (images made at this exact MAJOR.MINOR.PATCH, docs/BUILDS.md via tools/build_number.py; a commit does not move it) and short hash from git, into src/version.c only. The stamp is rewritten only when it
-# changes, so only version.o recompiles (a commit or a dirty tree changes it). No git: build 0, hash "nogit".
-BUILD_NUMBER := $(shell "$(if $(PYTHON),$(PYTHON),python)" tools/build_number.py next 2>/dev/null || echo 0)
+# The version's build metadata (src/version.h): the build number (HALO_BUILD, committed: #411, a clone shows the same build; read with sed, no Python; tools/build_number.py reads the same line) and short hash from git, into src/version.c only. The stamp is rewritten only when it
+# changes, so only version.o recompiles (a commit or a dirty tree changes it). No git: hash "nogit".
+BUILD_NUMBER := $(shell sed -n 's/^.define HALO_BUILD \([0-9][0-9]*\).*/\1/p' src/version.h)
 BUILD_HASH := $(shell h=$$(git rev-parse --short=7 HEAD 2>/dev/null) || h=nogit; [ "$$h" = nogit ] || git diff --quiet HEAD -- . ':(exclude)docs/BUILDS.md' 2>/dev/null || h="$$h-dirty"; echo "$$h")
 VERSION_STAMP = build/version_stamp.h
 $(VERSION_STAMP): FORCE

@@ -103,19 +103,21 @@ class LauncherProfiles(unittest.TestCase):
                 (Path(t) / n).write_bytes(b"x")
                 self.assertEqual(launcher.built_image(cfg("emulator", out=t)).name, n)
         text = "| 0.5.5 | 3 | abc | x.cdi | h | 2026-11-03 |\n"
-        self.assertEqual(build_number.image_name("0.5.5", text), "halo-dce-v0.55-b4.cdi")   # the triple still counts, the name is the percent spelling
-        self.assertEqual(build_number.image_name("0.55", text), "halo-dce-v0.55-b4.cdi")
-        self.assertEqual(build_number.image_name("0.55", text, "multiplayer", "0.15"), "halo-dce-v0.55-b4-mp0.15-PARITYTEST.cdi")   # the MP version is a label: -PARITYTEST stays last
-        self.assertEqual(build_number.image_name("0.55", text, "both", "0.1.5"), "halo-dce-v0.55-b4-full-mp0.15-PARITYTEST.cdi")
-        self.assertEqual(build_number.image_name("0.55", text, "multiplayer", "0.20"), "halo-dce-v0.55-b4-mp0.20-PARITYTEST.cdi")   # a new MP version never moves the counter
-        self.assertEqual(build_number.image_name("0.55", text, "campaign", "0.20"), "halo-dce-v0.55-b4.cdi")
+        b = build_number.recorded_next("0.5.5", text)   # #411: the number Lead sets in src/version.h HALO_BUILD; the name takes it as given
+        self.assertEqual(build_number.image_name("0.5.5", b), "halo-dce-v0.55-b4.cdi")   # the triple still counts, the name is the percent spelling
+        self.assertEqual(build_number.image_name("0.55", b), "halo-dce-v0.55-b4.cdi")
+        self.assertEqual(build_number.image_name("0.55", b, "multiplayer", "0.15"), "halo-dce-v0.55-b4-mp0.15-PARITYTEST.cdi")   # the MP version is a label: -PARITYTEST stays last
+        self.assertEqual(build_number.image_name("0.55", b, "both", "0.1.5"), "halo-dce-v0.55-b4-full-mp0.15-PARITYTEST.cdi")
+        self.assertEqual(build_number.image_name("0.55", b, "multiplayer", "0.20"), "halo-dce-v0.55-b4-mp0.20-PARITYTEST.cdi")   # a new MP version never moves the counter
+        self.assertEqual(build_number.image_name("0.55", b, "campaign", "0.20"), "halo-dce-v0.55-b4.cdi")
         self.assertEqual(build_number.rows(text), [("0.55", 3)])   # the triple row is the key 0.55
         mixed = text + "| 0.55 | 4 | def | y.cdi | h | 2026-11-04 |\n"
         self.assertEqual(build_number.rows(mixed), [("0.55", 3), ("0.55", 4)])
-        self.assertEqual(build_number.next_build("0.55", mixed), 5)   # old triple row + new percent row: ONE counter (Parity gate 2)
-        self.assertEqual(build_number.next_build("0.5.5", mixed), 5)
-        self.assertEqual(build_number.next_build("0.56", mixed), 1)
-        self.assertEqual(build_number.image_name("0.55", mixed), "halo-dce-v0.55-b5.cdi")
+        self.assertEqual(build_number.recorded_next("0.55", mixed), 5)   # old triple row + new percent row: ONE counter (Parity gate 2)
+        self.assertEqual(build_number.recorded_next("0.5.5", mixed), 5)
+        self.assertEqual(build_number.recorded_next("0.56", mixed), 1)
+        self.assertEqual(build_number.image_name("0.55", build_number.recorded_next("0.55", mixed)), "halo-dce-v0.55-b5.cdi")
+        self.assertEqual(build_number.image_name("0.55"), "halo-dce-v0.55-b%d.cdi" % build_number.committed_build())   # no number given: src/version.h HALO_BUILD, never BUILDS.md
         self.assertEqual((build_number.percent_of("0.5.5"), build_number.percent_of("0.55"), build_number.percent_of("1.0.0"), build_number.percent_of("1.00")), (55, 55, 100, 100))
         self.assertEqual((build_number.spell(55), build_number.spell(15), build_number.spell(100), build_number.spell(5)), ("0.55", "0.15", "1.00", "0.05"))
         self.assertEqual(build_number.version("#define HALO_VERSION_MAJOR 0\n#define HALO_VERSION_MINOR 5\n#define HALO_VERSION_PATCH 5\n"), "0.55")
@@ -129,11 +131,10 @@ class LauncherProfiles(unittest.TestCase):
     def test_tester_name_drops_parity_test_only_when_asked(self):
         """build_number.py name --tester (Lead, on her word): the MP-carrying image for testers has no -PARITYTEST, and with it no SERIAL_VERBOSE 1 (the Makefile / mk/mp.mk read
         PARITYTEST from the name); the default stays a Parity test image and MP_APPROVED stays False."""
-        text = "| 0.55 | 6 | abc | x.cdi | h | 2026-11-04 |\n"
-        self.assertEqual(build_number.image_name("0.55", text, "both", "0.30", tester=True), "halo-dce-v0.55-b7-full-mp0.30.cdi")
-        self.assertEqual(build_number.image_name("0.55", text, "both", "0.30"), "halo-dce-v0.55-b7-full-mp0.30-PARITYTEST.cdi")
-        self.assertEqual(build_number.image_name("0.55", text, "multiplayer", "0.30", tester=True), "halo-dce-v0.55-b7-mp0.30.cdi")
-        self.assertEqual(build_number.image_name("0.55", text, "campaign", tester=True), "halo-dce-v0.55-b7.cdi")   # the campaign name never had it
+        self.assertEqual(build_number.image_name("0.55", 7, "both", "0.30", tester=True), "halo-dce-v0.55-b7-full-mp0.30.cdi")
+        self.assertEqual(build_number.image_name("0.55", 7, "both", "0.30"), "halo-dce-v0.55-b7-full-mp0.30-PARITYTEST.cdi")
+        self.assertEqual(build_number.image_name("0.55", 7, "multiplayer", "0.30", tester=True), "halo-dce-v0.55-b7-mp0.30.cdi")
+        self.assertEqual(build_number.image_name("0.55", 7, "campaign", tester=True), "halo-dce-v0.55-b7.cdi")   # the campaign name never had it
         self.assertFalse(build_number.MP_APPROVED)
         make = (ROOT / "Makefile").read_text(encoding="utf-8")
         mp = (ROOT / "mk/mp.mk").read_text(encoding="utf-8")
