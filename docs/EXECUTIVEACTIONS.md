@@ -776,3 +776,11 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Question: her b2 boot: the d40 Warthog run gave her no checkpoint and no health pickup; a death restarts the run. OpenCE d40 has 4 save calls (cinematic_skip_start, trench_scene_continue, save_loop that never fires, section6 volume entry = the run save); a safe save gives up after 240 ticks while enemies see the player; OpenCE never saves on a BSP change (Parity). Original game has a health pack after the first Warthog section and one at the Sentinel fight (Scholar).
 - Call: her answer (corrected same day to BOTH): (1) make the OpenCE saves fire in the port as in OpenCE (section6 run save, trench_scene_continue; find why none landed), AND (2) save on each BSP change in the run = DEPARTURE (her order), safe-save rules kept (no save mid-air or in danger). Missing health packs checked as a port gap, not a departure. Once-guarded serial line on a safe-save give-up.
 - Why: her ruling; cost brief from Senior before code.
+
+## 2026-11-16 Elite grenade in the left hand (#385)
+
+- Question: her v0.86 b2 boot: Elites still hide the grenade about 1 s before the throw. Elite marker is `left hand elite`; OpenCE looks up exact `left hand`, misses, falls back to node 0 (pelvis) (units.c:7966, models.c:768, objects.c:2096), so in OpenCE the Elite grenade also sits inside the body and leaves from the pelvis.
+- Senior: try `left hand elite` second; grenade shows in the Elite left hand and is released from there. RAM 0.
+- Faithful option: pelvis fallback, grenade stays hidden.
+- Call: DEPARTURE yes. Her #385 ask is to see the throw coming; hand and release point stay one object. Leftover difference: release point moves from pelvis to left hand (offset in the patch report); aim unchanged.
+- Why: her request (readability, dodgeable throws); gameplay effect limited to the start point of the arc.
