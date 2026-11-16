@@ -176,6 +176,10 @@ SIDE_CAPS = {
 PAL8_BITMAPS = {"levels\\b40\\bitmaps\\b40_volumelight": 64}   # path -> side (b40, c40)
 PAL8_HEAD = 1024
 PAL8_KMEANS_ITERS = 12
+# #408 (her GO 2026-11-15, OpenCE's look for the b30 searchlight beams): the fixtures' sotr `light fixture vol` is ONE stage, map 1 x map 0, and both maps are this
+# bitmap (a ramp along u; the two v slides move nothing a ramp along u shows). The PVR draws one texture a pass, so the product is baked: rgb x rgb. Only on the maps
+# where that shader is the bitmap's ONLY user (b30, c10): a10, a50, c20 and d20 draw other shaders with it (three maps, other stages) and keep the plain ramp.
+RAMP_SQUARED_BITMAPS = {"levels\\b30\\devices\\light fixtures\\light fixture ceiling1\\bitmaps\\light fixture vol": ("b30", "c10")}   # path -> the maps
 SIDE_CAP_SKIP_MAPS = {"characters\\jackal\\bitmaps\\shield noise": ("a10",)}
 # Gouache's look gate (round 2): lone bright green / cyan dirt texels in the 64 px dropship mask (4 after VQ, 255 in G or B). Cause: PIL premultiplies RGBA for the
 # resize, so a near-transparent texel (alpha 0-6) gets its colour divided by a tiny alpha and lands far above the source's own range (source max RGB 30 / 163 / 187).
@@ -187,6 +191,13 @@ SIDE_CAP_SKIP_MAPS = {"characters\\jackal\\bitmaps\\shield noise": ("a10",)}
 KEY_TO_ALPHA = {"effects\\particles\\energy\\bitmaps\\smoke white c generic"}
 KEY_TO_ALPHA_MAX = 12
 KEY_TO_ALPHA_SPAN = 36   # Gouache: a hard cut at 12 leaves texels 13..40 opaque dark, a thin dirty ring on a blended draw; alpha ramps 0 -> 1 over the next 36 levels of the brightest channel
+
+
+def ramp_squared(img):
+    """RGBA picture -> its colour multiplied by itself (0..1), alpha kept: the baked map 1 x map 0 of a stage whose two maps are this one picture (#408)."""
+    a = np.asarray(img.convert("RGBA")).astype(np.float32)
+    a[..., :3] = a[..., :3] * a[..., :3] / 255.0
+    return Image.fromarray(np.clip(a + 0.5, 0, 255).astype(np.uint8), "RGBA")
 
 
 def key_black_to_alpha(img):
@@ -1939,6 +1950,8 @@ def convert_tag(m, tag, cc=None, twin=None):
         side, height = target_size(tag.path, bd["width"], bd["height"], cat, limit)
         if cat == "env":
             side = er.SPHERE_SIDE
+        if MAP_ID in RAMP_SQUARED_BITMAPS.get(tag.path.lower(), ()) and bi == 0 and not cc:   # #408
+            img = ramp_squared(img)
         if tag.path.lower() in KEY_TO_ALPHA:   # #196: the vent sheet's black key colour is alpha
             img = key_black_to_alpha(img)
         a = np.asarray(img)[..., 3]
