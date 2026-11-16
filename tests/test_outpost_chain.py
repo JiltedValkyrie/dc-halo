@@ -28,10 +28,11 @@ class Chain(test_firefight.FirefightHost):
         for path in sorted((ROOT / "tools/assets/outpost_arenas").glob("*.bin")):
             data = path.read_bytes()
             self.assertEqual(data[:4], b"DFAR")
-            count = struct.unpack_from("<H", data, 6)[0]
+            version, count = struct.unpack_from("<HH", data, 4)
+            entry = 20 if version == 2 else 12   # #410 version 2: + the walk graph's offset and length
             for i in range(count):
-                contract = data[8 + 12 * i]
-                off, length = struct.unpack_from("<II", data, 8 + 12 * i + 4)
+                contract = data[8 + entry * i]
+                off, length = struct.unpack_from("<II", data, 8 + entry * i + 4)
                 rec = data[off:off + length]
                 text = lambda b: b.split(b"\0")[0].decode()
                 found[contract] = (text(rec[0:8]), text(rec[8:32]), text(rec[32:60]))

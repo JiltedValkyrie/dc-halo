@@ -7,8 +7,9 @@
  * reads ONE piece into a heap block (ffaf_piece_t, level.c) on entry and frees it on exit. Nothing of a piece is resident between runs.
  *
  * Image (little endian), pure C, no KOS: tests/firefight_arena_file_test.c runs it on the host.
- *   header   "DFAR", u16 version (1), u16 count (<= FFAF_MAX_PIECES)
- *   index    count x 12 B: u8 contract (1..27), u8 0, u16 0, u32 record offset, u32 record length; strictly ascending contract, records after the index and inside the file
+ *   header   "DFAR", u16 version (1 or 2), u16 count (<= FFAF_MAX_PIECES)
+ *   index    count x 12 B (version 1) or 20 B (version 2): u8 contract (1..27), u8 0, u16 0, u32 record offset, u32 record length; version 2 adds u32 nav offset, u32 nav length
+ *            (#410: the piece's walk graph, an 'MPN1' blob of src/mp_nav.h, 0 / 0 none); strictly ascending contract, records and graphs after the index and inside the file
  *   record   map[8] bsp[24] name[28] (NUL padded), u8 arena barrier near_dm up_dm start_count ring_count spawn_count vehicle_count drive_count contract nogo (0/1) seals,
  *            f32 centre[3] radius, then starts (x y z yaw), ring, spawns, vehicles (x y z yaw), drive (x y z) as many as the counts say, f32 each; with nogo: u8 boxes gw gh 0,
  *            i16 box[boxes][6], i16 gx gy gz0 gz1, the bits (ceil(gw * gh / 8) B), u8 has_holes 0/1 + 3 B 0, the holes (the same size) when has_holes; then `seals` (0 .. FF_SEALS_MAX;
@@ -24,7 +25,8 @@
 #include <string.h>
 #include "firefight.h"
 
-#define FFAF_VERSION 1
+#define FFAF_VERSION 2   /* #410: 2 adds the walk graph; 1 still reads (no graph: the portal route) */
+#define FFAF_NAV_MAX (12u + 1024u * 16u + 16384u * 8u)   /* a graph is at most this long: MP_NAV_MAX nodes, 16 links a node */
 #define FFAF_MAX_PIECES 32
 #define FFAF_NOGO_BYTES 2048        /* the largest no-go grid: 16384 cells (128 x 128 wu) */
 #define FFAF_CONTRACTS 27           /* docs/archive/outpost/OUTPOST_MISSIONS.md 2.1 */
@@ -38,6 +40,7 @@ typedef struct {
     char map[8], bsp[24], name[28];
     uint8_t bits[FFAF_NOGO_BYTES], holes[FFAF_NOGO_BYTES];
     ff_seal_t seal[FF_SEALS_MAX];   /* SEALS: the doorways shut (arena.seal points here) */
+    uint32_t nav_off, nav_len;      /* #410: the walk graph in the file (ffaf_read_nav), 0 / 0 none */
 } ffaf_piece_t;
 
 /* The reader is called a few hundred times by ffaf_parse: kept out of line, so the SH-4 build does not paste it at every call (level.o was 2.7 KB larger with it inlined; a piece loads once a run). */
@@ -141,30 +144,43 @@ static inline int ffaf_load(const char *path, int contract, ffaf_piece_t *out) {
     memset(out, 0, sizeof(*out));
     FILE *f = fopen(path, "rb");
     if (!f) return FFAF_E_OPEN;
-    uint8_t head[8], index[FFAF_MAX_PIECES * 12];
+    uint8_t head[8], index[FFAF_MAX_PIECES * 20];
     int rc = FFAF_E_HEADER;
-    if (fread(head, 1, sizeof(head), f) != sizeof(head) || memcmp(head, "DFAR", 4) || (unsigned)(head[4] | head[5] << 8) != FFAF_VERSION) goto done;
-    const unsigned count = (unsigned)(head[6] | head[7] << 8);
-    if (count == 0 || count > FFAF_MAX_PIECES || fread(index, 12, count, f) != count) goto done;
+    const unsigned version = fread(head, 1, sizeof(head), f) == sizeof(head) && !memcmp(head, "DFAR", 4) ? (unsigned)(head[4] | head[5] << 8) : 0u;
+    if (version != 1u && version != FFAF_VERSION) goto done;
+    const unsigned count = (unsigned)(head[6] | head[7] << 8), entry = version == 1u ? 12u : 20u;
+    if (count == 0 || count > FFAF_MAX_PIECES || fread(index, entry, count, f) != count) goto done;
     if (fseek(f, 0, SEEK_END) != 0) goto done;
     const long size_l = ftell(f);
     if (size_l < 0) goto done;
-    const uint32_t size = (uint32_t)size_l, first = 8u + 12u * count;
-    uint32_t off = 0, len = 0;
+    const uint32_t size = (uint32_t)size_l, first = 8u + entry * count;
+    uint32_t off = 0, len = 0, nav_off = 0, nav_len = 0;
     int found = 0, last = 0;
     for (unsigned i = 0; i < count; i++) {
-        const uint8_t *e = index + 12u * i;
-        const uint32_t o = ffaf_u32(e + 4), l = ffaf_u32(e + 8);
+        const uint8_t *e = index + entry * i;
+        const uint32_t o = ffaf_u32(e + 4), l = ffaf_u32(e + 8), no = entry == 20u ? ffaf_u32(e + 12) : 0u, nl = entry == 20u ? ffaf_u32(e + 16) : 0u;
         if (e[0] < 1 || e[0] > FFAF_CONTRACTS || e[0] <= last || e[1] || e[2] || e[3] || o < first || l == 0 || l > FFAF_REC_MAX || o > size || l > size - o) goto done;
+        if ((no == 0) != (nl == 0) || (nl && (no < first || nl < 12u || nl > FFAF_NAV_MAX || no > size || nl > size - no || (no & 3u)))) goto done;   /* a graph: inside the file, 4-aligned */
         last = e[0];
-        if (e[0] == contract) { found = 1; off = o; len = l; }
+        if (e[0] == contract) { found = 1; off = o; len = l; nav_off = no; nav_len = nl; }
     }
     if (!found) { rc = FFAF_E_NOT_FOUND; goto done; }
     uint8_t *rec = (uint8_t *)malloc(len);
     if (!rec) { rc = FFAF_E_MEM; goto done; }
     rc = fseek(f, (long)off, SEEK_SET) == 0 && fread(rec, 1, len, f) == len ? ffaf_parse(rec, len, contract, out) : FFAF_E_RECORD;
     free(rec);
+    if (rc == FFAF_OK) { out->nav_off = nav_off; out->nav_len = nav_len; }
 done:
+    fclose(f);
+    return rc;
+}
+
+/* #410: the piece's walk graph (piece->nav_len bytes) into buf (the caller's block, 4-aligned, at least that long). FFAF_OK, or FFAF_E_OPEN / FFAF_E_RECORD; the bytes are parsed by mp_nav_parse. */
+static inline int ffaf_read_nav(const char *path, const ffaf_piece_t *piece, void *buf) {
+    if (!piece->nav_len) return FFAF_E_NOT_FOUND;
+    FILE *f = fopen(path, "rb");
+    if (!f) return FFAF_E_OPEN;
+    const int rc = fseek(f, (long)piece->nav_off, SEEK_SET) == 0 && fread(buf, 1, piece->nav_len, f) == piece->nav_len ? FFAF_OK : FFAF_E_RECORD;
     fclose(f);
     return rc;
 }

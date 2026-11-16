@@ -212,6 +212,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "firefight.h"
 #include "firefight_arenas.h"   /* 69 ARENA: the BSP arenas (tools/assets/arena_bake.py) */
 #include "firefight_arena_file.h"   /* OUTPOST M2: the contract pieces, read one at a time from <map>/arenas.bin */
+#include "firefight_nav.h"   /* #410: a piece's walk graph (the MULTIPLAYER bots' A*, src/mp_nav.h) */
 #include "firefight_waves.h"
 #include "firefight_spawn.h"   /* SPAWN ROTATION: where a wave's unit appears (her boot 2026-10-25, item 3) */
 #include "firefight_sentinel.h"   /* OUTPOST O10: QUARANTINE's sentinels fly (FIREFIGHT only) */
@@ -3457,9 +3458,34 @@ static int load_assets_firefight(const char *name);
  * held between runs. The free-play four are rows of firefight_arenas.h and answer from there (contracts 9, 10, 20, 21: no read). NULL when the piece is not on this disc, the file is odd or
  * the heap is short (the caller plays the plane / PURGATORY, as a missing BSP does). M3 hosts the contracts and calls this; until then nothing does. */
 static ffaf_piece_t *ff_contract_piece;
+/* #410: the piece's walk graph (arenas.bin v2) and the A*'s work arrays, both on the heap for the run (about 25-30 KB + 17 KB on an open piece), freed with the piece; node_count 0: none
+ * (a version 1 file, a piece without one, or no heap): the portal route as before (firefight_route). */
+static mp_nav_t ff_walk;
+static uint8_t *ff_nav_buf;
+static mp_nav_work_t *ff_nav_work;
+typedef struct { float repath, goal[2], path[FFA_PATH_MAX][3]; uint8_t gn, gi; } ff_walk_route_t;   /* a wave unit's route over the graph (firefight_routes_tick) */
+static ff_walk_route_t *ff_walk_route;   /* GP_MAX_ACTORS rows (about 2.8 KB), heap with the graph: 0 B resident */
 void level_firefight_contract_free(void) {
     free(ff_contract_piece);
     ff_contract_piece = NULL;
+    free(ff_nav_buf); free(ff_nav_work); free(ff_walk_route);
+    ff_nav_buf = NULL; ff_nav_work = NULL; ff_walk_route = NULL;
+    memset(&ff_walk, 0, sizeof(ff_walk));
+}
+static void ff_nav_load(void) {
+    if (!ff_contract_piece->nav_len) return;
+    ff_nav_buf = (uint8_t *)malloc(ff_contract_piece->nav_len);
+    ff_nav_work = (mp_nav_work_t *)malloc(sizeof(*ff_nav_work));
+    ff_walk_route = (ff_walk_route_t *)calloc(GP_MAX_ACTORS, sizeof(*ff_walk_route));
+    if (ff_nav_buf && ff_nav_work && ff_walk_route && ffaf_read_nav(map_file("arenas.bin"), ff_contract_piece, ff_nav_buf) == FFAF_OK && mp_nav_parse(ff_nav_buf, ff_contract_piece->nav_len, &ff_walk) == 0) {
+        printf("FIREFIGHT contract nav: %u nodes, %u links (%lu B + %lu B work + %lu B routes, freed at the run's exit)\n", (unsigned)ff_walk.node_count, (unsigned)ff_walk.link_count,
+               (unsigned long)ff_contract_piece->nav_len, (unsigned long)sizeof(*ff_nav_work), (unsigned long)(GP_MAX_ACTORS * sizeof(*ff_walk_route)));
+        return;
+    }
+    printf("FIREFIGHT contract nav: not loaded (%lu B, %s), the portal route\n", (unsigned long)ff_contract_piece->nav_len, ff_nav_buf && ff_nav_work && ff_walk_route ? "bad graph" : "no heap");
+    free(ff_nav_buf); free(ff_nav_work); free(ff_walk_route);
+    ff_nav_buf = NULL; ff_nav_work = NULL; ff_walk_route = NULL;
+    memset(&ff_walk, 0, sizeof(ff_walk));
 }
 const ff_bsp_arena_t *level_firefight_contract_arena(int contract) {
     level_firefight_contract_free();
@@ -3476,6 +3502,7 @@ const ff_bsp_arena_t *level_firefight_contract_arena(int contract) {
         return NULL;
     }
     printf("FIREFIGHT contract %d: %s, %s (%lu B, freed at the run's exit)\n", contract, ff_contract_piece->name, ff_contract_piece->bsp, (unsigned long)sizeof(ffaf_piece_t));
+    ff_nav_load();
     return &ff_contract_piece->arena;
 }
 /* 69 ARENA (Halo: DCE DEPARTURE): FIREFIGHT on a piece of a real level. The arena's row of firefight_arenas.h for the host map, when FIREFIGHT_BSP_ARENA is on and the disc has its BSP. */
@@ -36968,6 +36995,7 @@ static ff_route_t ff_route[GP_MAX_ACTORS];
 static int firefight_route(void *user, const float from[3], const float to[3], float out[][3], int max) {
     (void)user;
     if (!ff_world.bsp) return 0;
+    if (ff_walk.node_count) return ffn_route(&ff_walk, ff_nav_work, from, to, out, max);   /* #410: the piece's walk graph (ramps, ledges), not the portal centres */
     ai_nav_build();
     if (ai_navigation.portal_count <= 0) return 0;
     /* looked up AI_PATH_LIFT over the feet, as src/ai.c nav_plan: at the feet the mover leaves the body exactly on the floor plane, the cluster lookup answers -1 (solid) and the
@@ -36996,7 +37024,9 @@ static void firefight_routes_tick(float dt) {
     if (!ticks) return;
     ai_nav_build();
     const ai_world_t w = { NULL, ai_navigation.portal_count > 0 ? &ai_navigation : NULL, ai_trace, &combat_world, ai_body_trace, NULL };
+    const ai_world_t wg = { NULL, NULL, ai_trace, &combat_world, ai_body_trace, NULL };   /* #410: with a walk graph the waypoint is the graph's */
     const unsigned calls0 = ai_nav_path_calls, first = ff_route_first;
+    unsigned ff_nav_searches = 0;
     int over = -1;   /* the first unit left for the next tick once the search budget is spent */
     for (int n = 0; n < GP_MAX_ACTORS; n++) {
         const int i = (int)((first + (unsigned)n) % GP_MAX_ACTORS);
@@ -37006,6 +37036,7 @@ static void firefight_routes_tick(float dt) {
             if (r->owns && a->occupied && r->id == a->id) a->goal_valid = 0;
             if (!a->occupied || !ff_is_bot_id(a->id)) ai_chase_forget(i);   /* a bot's plan is firefight_bots_steer's */
             memset(r, 0, sizeof(*r));
+            if (ff_walk_route) memset(&ff_walk_route[i], 0, sizeof(ff_walk_route[i]));
             r->id = a->occupied ? a->id : UINT32_MAX;
             continue;
         }
@@ -37017,6 +37048,22 @@ static void firefight_routes_tick(float dt) {
         if (gameplay_actor_crouch_halts(&gameplay, a)) continue;   /* it stands and shoots this tick: no steering, so the stuck detector does not count its stand */
         if (ai_nav_path_calls - calls0 >= FF_ROUTE_SEARCHES) { if (over < 0) over = i; continue; }   /* budget spent: it keeps its goal and route, next tick first */
         int via = 0;
+        if (ff_walk.node_count) {   /* #410: the walk graph's waypoints, as the bots' (ffa_route_goal): a search every FFA_REPATH_S or when the target moved FFA_REPATH_WU, inside the budget */
+            ff_walk_route_t *g = &ff_walk_route[i];
+            g->repath -= (float)ticks * GP_STEP;
+            if (g->repath <= 0.0f || shz_vec2_distance_sqr(shz_vec2_init(g->goal[0], g->goal[1]), shz_vec2_init(a->last_target[0], a->last_target[1])) > FFA_REPATH_WU * FFA_REPATH_WU) {
+                if (ff_nav_searches >= FF_ROUTE_SEARCHES) { if (over < 0) over = i; continue; }
+                ff_nav_searches++;
+                const int n = ffn_route(&ff_walk, ff_nav_work, a->pos, a->last_target, g->path, FFA_PATH_MAX);
+                g->gn = (uint8_t)(n > 0 ? n : 0); g->gi = 0;
+                g->goal[0] = a->last_target[0]; g->goal[1] = a->last_target[1];
+                g->repath = FFA_REPATH_S;
+            }
+            while (g->gi < g->gn && shz_vec2_distance_sqr(shz_vec2_init(a->pos[0], a->pos[1]), shz_vec2_init(g->path[g->gi][0], g->path[g->gi][1])) < FFA_WAYPOINT_WU * FFA_WAYPOINT_WU) g->gi++;
+            const float *dest = g->gi < g->gn ? g->path[g->gi] : a->last_target;
+            for (unsigned k = 0; k < ticks; k++) via = ai_chase_steer(&wg, a, i, dest);   /* no portal plan: the stuck rule and the sidestep detour between the waypoints */
+            via |= g->gi < g->gn;
+        } else
         for (unsigned k = 0; k < ticks; k++) via = ai_chase_steer(&w, a, i, a->last_target);
         if (via) r->owns = 1;
         else { a->goal_valid = 0; r->owns = 0; }   /* the last leg: the chase of gameplay.c (the armed 4 wu keep, the melee contact) */
@@ -37034,7 +37081,7 @@ static void firefight_bots_steer(float dt) {
     if (ff_bots_acc > GP_STEP) ff_bots_acc = 0.0f;
     if (!ticks || !ff_world.bsp || (ff_allies.nogo && ff_allies.nogo->boxes)) return;
     ai_nav_build();
-    const ai_world_t w = { NULL, ai_navigation.portal_count > 0 ? &ai_navigation : NULL, ai_trace, &combat_world, ai_body_trace, NULL };
+    const ai_world_t w = { NULL, ai_navigation.portal_count > 0 && !ff_walk.node_count ? &ai_navigation : NULL, ai_trace, &combat_world, ai_body_trace, NULL };   /* #410: a walk graph gives the waypoints (firefight_route) */
     for (unsigned i = 0; i < FFA_BOTS; i++) {
         const ffa_bot_t *b = &ff_allies.bot[i];
         if (b->actor < 0 || b->actor >= GP_MAX_ACTORS) continue;
