@@ -18505,7 +18505,6 @@ static void capture_held_grenade(const model_t *m, const placement_t *pl, const 
 static void capture_held(const model_t *m, const placement_t *pl, const anim_mat_t *skin) {
     capture_held_grenade(m, pl, skin, pl->actor);   /* #385: the grenade of a throw in its left hand (before the weapon, whatever it holds) */
     const gameplay_actor_t *a = &gameplay.actors[pl->actor];
-    int w = actor_held_model(a);    const gameplay_actor_t *a = &gameplay.actors[pl->actor];
     int w = actor_held_model(a);   /* a kind's model, or the variant's held_model (a weapon that is no kind: the energy sword) */
     if (w == -2 && a->state != GP_DEAD && a->weapon == GP_WEAPON_UNKNOWN && a->vlink == GP_VLINK_LINKED && !(a->ai_flags & GP_AI_SEATED)) {   /* #350: an integrated weapon */
         const wpn_variant_t *v = wpn_variant_at(a->variant);
