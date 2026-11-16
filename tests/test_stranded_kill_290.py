@@ -15,7 +15,7 @@ def body():
 class Stranded(unittest.TestCase):
     def test_the_gates_are_campaign_on_foot_outside_every_cluster_in_the_air(self):
         b = body()
-        for gate in ("!campaign_mode", "firefight_mode", "mp_mode", "cinema_mode", "cinematic_on", "!walk_mode", "player_vehicle>=0", "gameplay.player.dead", "!airborne", "cluster_at(cam)>=0"):
+        for gate in ("!campaign_mode", "firefight_mode", "mp_mode", "cinema_mode", "cinematic_on", "!walk_mode", "player_vehicle>=0", "gameplay.player.dead", "!airborne", "player_suspended", "map_lost", "cluster_at(cam)>=0"):   # #407: a held player or a lost map waits for the revert (OpenCE: no kill)
             self.assertIn(gate, b)
         self.assertLess(b.index("stranded_since=UINT32_MAX; return;"), b.index("stranded_since=(uint32_t)gameplay.tick"))   # any gate failing resets the clock
 

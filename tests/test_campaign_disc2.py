@@ -499,7 +499,7 @@ class RealC20Tests(_MapCase, unittest.TestCase):
 @needs("d40")
 class RealD40Tests(_MapCase, unittest.TestCase):
     THREAD_WAKES = {'enc1_4_manager': 3, 'enc3_5_manager': 3, 'enc3_6_manager': 3, 'enc4_2_manager': 3, 'enc5_1_explosions': 2, 'enc5_1_manager': 3, 'enc5_1_spawner': 3, 'enc5_1_spawner_sents': 3, 'enc6_1_ambients': 3, 'enc6_5_ambients': 4, 'enc6_6_ambients': 3, 'enc6_8_ambients': 3, 'trench_jeep_test': 3}   # PARK_THREADS: a park (aux 1) and a wake (aux 0) each count; the scripts are parked by kill_all_continuous / dialog clears and woken by their mission (F-PARK-THREADS)
-    SUSPENDED = None   # 2026-10-30: the freezes were in cutscene_insertion, x70_bridge and cutscene_lose, baked scenes now (the movie holds the player)
+    SUSPENDED = [1]   # 2026-10-30: the freezes were in cutscene_insertion, x70_bridge and cutscene_lose, baked scenes now (the movie holds the player); #407: cutscene_lose's (player0) runs after its scene (D40_LOSE_VM), held to the revert
     TITLES = [(1, 1, 210), (2, 1, 120), (3, 1, 120), (0, 1, 120)]
     DIFFICULTY_PREDS = 14
     NAME, MAP_INDEX = "d40", 9

@@ -35900,7 +35900,7 @@ static void player_outside_map_kill(void) {
 #define STRANDED_TICKS 60u
 static uint32_t stranded_since = UINT32_MAX;   /* the game tick the player first stood outside every cluster in the air; UINT32_MAX none */
 static void player_stranded_kill(void) {
-    if(!campaign_mode || firefight_mode || mp_mode || cinema_mode || cinematic_on || !walk_mode || player_vehicle>=0 || gameplay.player.dead || !airborne || cluster_at(cam)>=0) { stranded_since=UINT32_MAX; return; }
+    if(!campaign_mode || firefight_mode || mp_mode || cinema_mode || cinematic_on || !walk_mode || player_vehicle>=0 || gameplay.player.dead || !airborne || player_suspended || map_lost || cluster_at(cam)>=0) { stranded_since=UINT32_MAX; return; }   /* #407: a held player (unit_suspended) or a lost map waits for its revert */
     if(stranded_since==UINT32_MAX) { stranded_since=(uint32_t)gameplay.tick; return; }
     if((uint32_t)gameplay.tick-stranded_since<STRANDED_TICKS) return;
     stranded_since=UINT32_MAX;

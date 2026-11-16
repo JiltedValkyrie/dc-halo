@@ -59,11 +59,15 @@ MOVIES = ()
 # -> x70_bridge (switch_bsp 1, 4, 1), endgame_cinematics' cinematic_time_up -> cutscene_lose (switch_bsp 8; no skip window: locked).
 D40_SCENE_VM = ("switch_bsp", "object_teleport", "wake", "object_create", "object_create_anew", "object_destroy", "set", "game_won", "game_lost")
 SKIPPABLE_BODIES = ("cinematic_intro", "cinematic_bridge")
+# #407 (her v0.86 b1 boot: the timer ran out, the Chief appeared under the map and died before the revert): after the lose scene the VM ran switch_bsp and game_lost only, so the
+# Chief stood free at his run spot outside every d40_terrain cluster, fell, and the #290 stranded kill came before the 92-tick revert. OpenCE cutscene_lose suspends player0 / player1
+# and ends black (its last fade_out, no fade_in, no cinematic_stop) until game_lost reverts (main.c:2213 main_lost_map_private, 92 ticks): those two run around the scene too.
+D40_LOSE_VM = D40_SCENE_VM + ("unit_suspended", "fade_out")
 # "suppress_bsp_objects": x70_finale starts with `(cinematic_suppress_bsp_object_creation true)` (OpenCE hs.c:10245): the BSPs it loads place none of their scenario objects
 CINEMATIC_SCENES = (("x70", "x70_finale", {"difficulty": (0, 1, 2), "suppress_bsp_objects": True}), ("x70_legendary", "x70_finale", {"difficulty": (3,), "suppress_bsp_objects": True}),
                     ("insertion", "cutscene_insertion", {"skippable": True, "vm": D40_SCENE_VM, "movie_at": "cinematic_start"}),
                     ("bridge", "x70_bridge", {"skippable": True, "vm": D40_SCENE_VM, "movie_at": "cinematic_start"}),
-                    ("lose", "cutscene_lose", {"vm": D40_SCENE_VM, "movie_at": "cinematic_start"}))
+                    ("lose", "cutscene_lose", {"vm": D40_LOSE_VM, "movie_at": "cinematic_start"}))
 # the threads x70's scripts wake beside the camera thread, played inline from their wake tick (build_cinematics.py WAKE_INLINE): the hangar fires and tanks, the Flood that chase
 # the Chief (flood_chase), the launch pyrotechnics, the Elite of happy_easter (x80_elite_speech) and the helmet in int_4
 CINEMATIC_WAKE_INLINE = ("sit_pyrotechnics", "flood_chase", "hangar_pyrotechnics_", "flood_army_pyros", "launch_2_pyro", "x80_elite_speech", "helmet",
