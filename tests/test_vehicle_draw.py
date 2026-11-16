@@ -198,7 +198,7 @@ static void vehicle_lost_riders(void) {}    /* work item E: the units of a delet
 static void vehicle_player_rule(int vi, vehicle_entrant_t *rule) { (void)vi; memset(rule, 0, sizeof(*rule)); }   /* 9c P1: no actors here; tests/test_vehicle_scripts.py runs the real one */
 ''' + "\n".join(function(n) for n in ("vehicle_trace", "vehicle_placement_alive", "vehicle_placement_grounded", "vehicle_preview_far_pose", "vehicle_preview_pose", "vehicles_reconcile",
           "vehicle_switch_rows", "vehicle_player_clear", "vehicle_clip_ticks", "vehicle_body_centre", "vehicle_offer_update", "vehicle_player_enter", "vehicle_player_action", "vehicle_exit_hint",
-          "vehicle_exit_sphere_touches", "vehicle_exit_fit", "vehicle_exit_spot_of", "vehicle_player_exit_point", "vehicle_player_leave", "vehicle_checkpoint_eye", "vehicle_checkpoint_save", "vehicle_checkpoint_restore", "vehicle_checkpoint_apply", "vehicle_table_put_back", "vehicle_player_frame", "vehicle_player_request_exit", "vehicle_seated_input",
+          "vehicle_exit_sphere_touches", "vehicle_exit_fit", "vehicle_exit_spot_of", "vehicle_player_exit_point", "vehicle_player_leave", "vehicle_checkpoint_eye", "vehicle_checkpoint_save", "vehicle_checkpoint_restore", "vehicle_checkpoint_apply", "vehicle_carried_mark", "vehicle_table_put_back", "vehicle_player_frame", "vehicle_player_request_exit", "vehicle_seated_input",
           "vehicle_view_position", "vehicles_frame")) + r'''
 
 static int live_count(void) { int n = 0; for (int i = 0; i < VEHICLE_MAX; i++) n += vehicles.v[i].created; return n; }
@@ -281,6 +281,18 @@ int main(int argc, char **argv) {
     assert(vehicle_carried[slot] == 1 && vehicles.v[slot].created);
     vehicles_reconcile();
     assert(vehicles.v[slot].created && vehicle_find_placement(&vehicles, jeep) == slot && vehicle_carried[slot] == 1);
+    {   /* #406 (her v0.86 b1 d40 run): a revert to a checkpoint taken after the switch keeps the carried jeep (it was destroyed as "another BSP") */
+        const int ready = vehicle_ready;
+        vehicle_ready = 1;
+        vehicle_checkpoint_save();
+        vehicle_checkpoint_restore();
+        memset(vehicle_carried, 0, sizeof(vehicle_carried));   /* vehicle_models_load clears the flags before the table comes back */
+        vehicle_checkpoint_apply();
+        assert(vehicles.v[slot].created && vehicle_carried[slot] == 1);
+        vehicles_reconcile();
+        assert(vehicles.v[slot].created && vehicle_find_placement(&vehicles, jeep) == slot && live_count() == 1);
+        vehicle_ready = ready;
+    }
     reset();
     create_object(12, 1);
     vehicle_bsp = 0; loading_bsp = 0;
