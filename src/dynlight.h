@@ -83,6 +83,8 @@ static inline int dynlight_light_affects(uint32_t flags, uint32_t cls) {
 #define DYNLIGHT_F_PORT_RIDES 0x40000u
 /* Port only, on the FRAME light: its cone is LAMP SWEEP's (level.c lamp_sweep_frame added it), not the tag's: the only cone dyn_object_prepare may take away again. */
 #define DYNLIGHT_F_PORT_SWEPT 0x80000u
+/* Port only, on the FRAME light: a vehicle's headlight spot (level.c vehicle_headlights_frame): the WEDGE dims the world round it outside its cone (#177). */
+#define DYNLIGHT_F_PORT_HEADLAMP 0x100000u
 /* incoming function sources of an object row: 0 the constant, 1..6 the device modes (objfunc.h OBJFUNC_DEVICE_*) */
 
 typedef struct {

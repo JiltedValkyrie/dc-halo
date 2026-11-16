@@ -361,6 +361,7 @@ static dynlight_frame_t dyn_frame;
 static dynlight_draw_t dyn_obj;          /* the object being drawn: its lights in view space (dyn_object_prepare); count 0 for every other draw */
 static float dyn_obj_fill[3];   /* F-LIGHT-MODES LAMP FILL: the undirected share of the object's lights this draw (0 when none, and below ROOM + LAMPS) */
 static int dyn_lights_on;                /* OBJECT LIGHTING value 2 / 3 and the BSP has lights this frame: the WORLD's chunks (dyn_chunk) and everything below take them (dyn_obj_lights is for objects only) */
+static int head_simple_on;               /* #177: OBJECT LIGHTING SIMPLE (Performance) and a Warthog's lamps are on: the WORLD's chunks take head_simple's spots (head_simple_chunk); dyn_lights_on stays 0 */
 static int dyn_obj_lights;               /* the frame list has lights for the OBJECTS only (not the world's chunks): dyn_lights_on's cases, and a baked cutscene's characters at ROOM LIGHT (cine_point_lights) */
 #ifndef MONITOR_EYE_ON
 #define MONITOR_EYE_ON (!DCE_MULTIPLAYER)   /* #102 F-MONITOR-EYE: the Spark is never in a match (monitor_eye_capture / monitor_eyes_draw); -DMONITOR_EYE_ON=0 builds the campaign without it */
@@ -5425,7 +5426,7 @@ static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c
             for (uint32_t i = 0; i < n; i++) xf_argb[i] = alpha | 0x00ffffffu;
             return;
         }
-        if (((mode == XF_LIT && !sample && !dyn_lights_on && !CHEST_NEEDED) || mode == XF_ADD) && unit) {
+        if (((mode == XF_LIT && !sample && !dyn_lights_on && !CHEST_NEEDED && !head_simple_on) || mode == XF_ADD) && unit) {
             xf_argb_exact(src, xf_argb, n, alpha, mode == XF_LIT && floor_on, bk);
             return;
         }
@@ -5706,6 +5707,75 @@ void dyn_shade_chunk(const bsp_chunk *c, const bsp_vertex *src) {
     }
 }
 
+/* #177 WEDGE (her order 2026-11-15: "add the SH4DER-PVR wedge", W1 local, default on, dark gate). The SH4DER-PVR demo dims every vertex's own light outside the car
+ * lamps' fan (demo/main.c shade(): l x (1 - level x 0.7 x (1 - inside))), so the lamps read brighter; it is client lighting, not a library call. Here: the chunks a
+ * headlight spot reaches (they take the per vertex pass anyway) have their baked colour multiplied by 1 - wedge_k x WEDGE_DIM x t BEFORE the spot is added, t the
+ * SMALLEST over the lamps in reach of (1 - inside) x (1 - cs x cs) x near x a x a: inside = the spot's own cone term, cs = the cosine off the lamp's forward, a = 1 - d2 / r2
+ * (0 at the spot's radius: no border), near = 0 within WEDGE_NEAR of the lamp rising to 1 at WEDGE_FULL. Gouache's look verdict 2026-11-15: 0.7 read as a black hole
+ * under the car, so WEDGE_LEVEL 0.5 (0.35 in all; 0.5 in all is his ceiling), no dim on the car or straight behind it (the camera's side: 1 - cs x cs is 0 there), none
+ * in the fan, widest beside the pool. wedge_k = WEDGE_LEVEL x how dark the place is (wedge_frame: the torch carve's own gate on the baked light round the player, full to 0.30, none from 0.80: no
+ * dim patch round the car in daylight). The world's chunks only: objects are not dimmed. Halo: DCE DEPARTURE, an addition (OpenCE has no wedge; tracker F-WARTHOG-WEDGE).
+ * 0 with no Warthog lamp on: nothing runs, the frame is as before. */
+#define WEDGE_LEVEL 0.5f   /* PORT (Gouache 2026-11-15): x WEDGE_DIM = 0.35 at the darkest; the demo's row runs to 1 */
+#define WEDGE_NEAR 1.5f    /* PORT (Gouache: off the car): wu from a lamp, no dim inside */
+#define WEDGE_FULL 3.5f    /* PORT: wu from a lamp, the dim's full share from here */
+#define WEDGE_DIM 0.7f     /* the demo's share */
+#define WEDGE_LAMPS 4      /* VHEAD_LIGHTS_MAX: the spots a frame */
+static float wedge_k;      /* this frame: WEDGE_LEVEL x the dark gate, 0 = no wedge (wedge_frame) */
+static struct { dynlight_frame_light_t l[WEDGE_LAMPS]; int count; } head_simple;   /* #177: the frame's headlight spots at OBJECT LIGHTING SIMPLE (dyn_frame_update) */
+static __attribute__((noinline)) void wedge_chunk(const bsp_chunk *c, const bsp_vertex *src, const dynlight_frame_light_t *fl, int count) {
+    const dynlight_frame_light_t *h[WEDGE_LAMPS];
+    int n = 0;
+    for (int k = 0; k < count && n < WEDGE_LAMPS; k++) {
+        if (!(fl[k].flags & DYNLIGHT_F_PORT_HEADLAMP)) continue;
+        float dd = 0.0f;
+        for (int a = 0; a < 3; a++) {
+            const float v = shz_fmaxf(shz_fmaxf(c->lo[a] - fl[k].pos[a], fl[k].pos[a] - c->hi[a]), 0.0f);
+            dd = shz_fmaf(v, v, dd);
+        }
+        if (dd < fl[k].radius * fl[k].radius) h[n++] = &fl[k];
+    }
+    if (!n) return;
+    const uint32_t alpha = (uint32_t)draw_alpha << 24;
+    const float k = wedge_k * WEDGE_DIM, near_k = 1.0f / (WEDGE_FULL * WEDGE_FULL - WEDGE_NEAR * WEDGE_NEAR);
+    for (uint32_t i = 0; i < c->vertex_count; i++) {
+        float t = 1.0f;
+        for (int j = 0; j < n && t > 0.0f; j++) {
+            const dynlight_frame_light_t *l = h[j];
+            const shz_vec3_t d = shz_vec3_init(src[i].x - l->pos[0], src[i].y - l->pos[1], src[i].z - l->pos[2]);
+            const float d2 = shz_vec3_dot(d, d);
+            if (d2 >= l->radius * l->radius) { t = 0.0f; break; }   /* past this lamp's reach: its share is 0 */
+            const float cs = shz_vec3_dot(d, shz_vec3_init(l->fwd[0], l->fwd[1], l->fwd[2])) * shz_inv_sqrtf(d2 + 1e-12f);   /* the cosine off the lamp's forward, as dynlight_shade's cone */
+            const float inside = shz_saturatef(cs * l->fscale + l->foffset), a = 1.0f - d2 * l->inv_r2;
+            const float away = shz_saturatef((d2 - WEDGE_NEAR * WEDGE_NEAR) * near_k);
+            t = shz_fminf(t, (1.0f - inside) * (1.0f - cs * cs) * away * a * a);
+        }
+        const float dim = 1.0f - k * t;
+        if (dim >= 1.0f) continue;
+        float *o = &xf[i * XF_STRIDE];
+        o[5] *= dim; o[6] *= dim; o[7] *= dim;
+        xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
+    }
+}
+/* #177 (her order 2026-11-15: the spots on at PERFORMANCE too): OBJECT LIGHTING SIMPLE has no live lights (the lamps are baked into the walls, dyn_lights_on 0), so with
+ * the ground pool gone the lamps lit nothing there. The world's chunks alone take the frame's headlight spots (head_simple, at most WEDGE_LAMPS): the same per vertex
+ * term as FULL's (dyn_shade_chunk), the wedge first. Objects keep SIMPLE's lighting. Halo: DCE DEPARTURE (SIMPLE itself is one: tracker F-WARTHOG-WEDGE). */
+static __attribute__((noinline)) void head_simple_chunk(const bsp_chunk *c, const bsp_vertex *src) {
+    dynlight_draw_t *const d = &dyn_draw;
+    d->count = 0;
+    for (int k = 0; k < head_simple.count; k++) {
+        const dynlight_frame_light_t *fl = &head_simple.l[k];
+        float dd = 0.0f;
+        for (int a = 0; a < 3; a++) {
+            const float v = shz_fmaxf(shz_fmaxf(c->lo[a] - fl->pos[a], fl->pos[a] - c->hi[a]), 0.0f);
+            dd = shz_fmaf(v, v, dd);
+        }
+        if (dd < fl->radius * fl->radius) dynlight_draw_world(&dyn_set, fl, OBJ_LIGHT_GAIN * brightness, &d->l[d->count++]);
+    }
+    if (!d->count) return;
+    if (wedge_k > 0.0f) wedge_chunk(c, src, head_simple.l, head_simple.count);
+    dyn_shade_chunk(c, src);
+}
 static __attribute__((noinline)) void dyn_chunk(const bsp_chunk *c, const bsp_vertex *src) {
     if (!dyn_lights_on) return;
     dynlight_draw_t *const d = &dyn_draw;
@@ -5721,6 +5791,7 @@ static __attribute__((noinline)) void dyn_chunk(const bsp_chunk *c, const bsp_ve
         if (dd < fl->radius * fl->radius) dynlight_draw_world(&dyn_set, fl, OBJ_LIGHT_GAIN * brightness, &d->l[d->count++]);
     }
     if (!d->count) return;
+    if (wedge_k > 0.0f) wedge_chunk(c, src, dyn_frame.l, dyn_frame.count);   /* #177: before the lights are added */
     dyn_shade_chunk(c, src);
 }
 
@@ -5999,6 +6070,7 @@ static void draw_chunk(const bsp_chunk *c) {
                 else xform_chunk(c, src, XF_BEAM, floor_on, 0);
             } else if (near_sample) xform_chunk(c, src, XF_LIT, floor_on, 1);
             else xform_chunk(c, src, XF_LIT, floor_on, 0);
+            if (head_simple_on) head_simple_chunk(c, src);   /* #177: SIMPLE (Performance): a Warthog's headlight spots, the world only */
             if (dyn_lights_on) dyn_chunk(c, src);   /* OBJECT LIGHTING value 2: the dynamic lights within reach */
             CHEST_CHUNK(c, src);   /* Cortana's chest light (F-CORTANA-CHEST-LIGHT) */
         }
@@ -15067,6 +15139,7 @@ static void sword_lights_update(void) {
     }
 }
 static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max);   /* below, with the vehicle lights */
+static void wedge_frame(int lamps);   /* #177: below, with the torch (its dark gate) */
 #if !DCE_MULTIPLAYER
 /* #154 (her b8; Gouache judges the look): the weapon's muzzle light. OpenCE: each weapon tag attaches a ligh "weapons\<w>\muzzle flash" (objects.c:3472 attachments_new
  * -> object_lights.c:853 light_new; flags 33 = dynamic + don't fade camo, DONT_LIGHT_OWN not set: the shooter is lit too), driven by the weapon function "primary firing"
@@ -15220,6 +15293,7 @@ static void dyn_frame_finish(void) {
         dynlight_frame_light_t vh[VHEAD_LIGHTS_MAX];
         const int nvh = vehicle_headlights_frame(vh, VHEAD_LIGHTS_MAX);
         for (int k = 0; k < nvh; k++) dynlight_frame_push(&dyn_frame, &vh[k], cam);
+        wedge_frame(nvh);   /* #177 */
         actor_flashlights_push();
         muzzle_lights_push();   /* #154 */
     }
@@ -15364,8 +15438,14 @@ static void dyn_frame_update(void) {
     dyn_obj_lights = 0;
     dyn_frame.count = 0;
     dyn_obj.count = 0;
+    head_simple.count = 0; head_simple_on = 0; wedge_k = 0.0f;   /* #177 */
     sword_lights_update();
     if (CPERF_OFF(CP_DYNLIGHT)) return;   /* CINEMA PERF */
+    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS && !cine_point_lights()) {   /* #177: SIMPLE: a Warthog's headlight spots on the world (head_simple_chunk), nothing else live */
+        head_simple.count = vehicle_headlights_frame(head_simple.l, WEDGE_LAMPS);
+        head_simple_on = head_simple.count > 0;
+        wedge_frame(head_simple.count);
+    }
     if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS && !cine_point_lights()) return;   /* SIMPLE: no point lights, but a baked cutscene's characters when CHLIT POINT LIGHTS is on */
     if (!dyn_set.light_count) { dyn_frame_finish(); return; }   /* a BSP without placed lights: the swords' alone */
     const int live = device_functions_live();   /* the same rule as the texture animation: a30 cutscene_bridge's light attachments follow the sliding deck */
@@ -21612,6 +21692,11 @@ static void video_grade_draw(void) {
     frame_triangles += 2u * (uint32_t)n;
 }
 
+/* #177 the wedge's strength this frame: lamps = the headlight spots in the frame. The gate is the torch carve's (above): the baked light round the player, low-passed
+ * (flash.lum_avg; not the frame: the wedge would feed it), the library's ends. */
+static void wedge_frame(int lamps) {
+    wedge_k = lamps > 0 ? WEDGE_LEVEL * sh4der_torch_dark_range(flash.lum_avg, SH4DER_TORCH_DARK_LO, SH4DER_TORCH_DARK_HI) : 0.0f;
+}
 /* Vehicle lights: the headlights and taillights of a vehicle tag's attachments. OpenCE (all read 2026-10-29): objects.c attachments_new makes one light per attachment at the
  * marker of that name, EVERY instance (object_lights.c :1249-1290 flares each of model_get_marker_by_name's markers, up to 8; models.c :832-905): the Warthog's
  * `headlights` (4 instances) and `taillights` (2). Each attachment is scaled by its primary scale function (a out / b out). The Warthog's functions: `headlights`
@@ -21905,67 +21990,8 @@ static void vtail_streaks(const vehicle_t *v, const vehicle_pose_t *vp, int mark
         }
     }
 }
-/* #177 (her ask 2026-11-08: the beams lie ON the ground, like CALIBUR's shadow but light; reference dca3 CShadows::StoreCarLightShadow, an additive projected shadow): ONE
- * additive quad on the floor ahead of the front lamp pair (v6, Gouache: the pair sits 0.13 wu apart, two pools read as one; one pool at the pair's middle = half the cost), laid
- * like the flashlight's spot on the hit plane (the FLASH blob, fx_hdr[FX_SHEET_FLASH][1]). PVR cheap shadow can only darken (KOS pvr_misc.h), so no light volume. Ground: ONE down
- * ray a Warthog a frame (coll_trace, src/collision.c: BSP + objects) from VPOOL_RAY_UP above the lamps' middle to VPOOL_RAY below; none, or a wall (normal z < 0.5) = no pool.
- * The quad lies in that plane: forward = the Warthog's forward on the plane, side = normal x forward, lifted VPOOL_LIFT. Near edge VPOOL_NEAR ahead, far edge VPOOL_LEN; half
- * widths VPOOL_RAD_NEAR / VPOOL_RAD. Warm near, VPOOL_FAR_RGB of it at the far edge (Gouache v6: black made a comet, not a fan); the blob's outer VPOOL_FEATHER of the width
- * feathers the sides. Gate (draw_vehicle_lights): HEADLT ON, the head power, OBJECT LIGHTING LIGHTMAP and up (Balanced and up). NO view-angle or occlusion gate: on while the
- * lights are on (her rule 2026-11-08); only the off-screen cull. Flat (no bump-following, b9). */
-#define VPOOL_NEAR 0.05f      /* PORT (#198, her b9: it started too far ahead; Gouache A): wu ahead of the floor point, the near edge: at the bumper */
-#define VPOOL_LEN 6.0f        /* PORT (#198 Gouache A: the tag's 12 wu spot, half): wu ahead of the floor point, the far edge */
-#define VPOOL_RAD_NEAR 0.12f  /* PORT (#198: the fan's apex): wu, the half width at the near edge */
-#define VPOOL_RAD 6.0f        /* PORT (#198 Gouache A: the tag's cone cuts at 90 deg, +-45): wu, the half width at the far edge */
-#define VPOOL_LIFT 0.02f      /* PORT: wu off the floor along its normal (no z-fight) */
-#define VPOOL_RAY_UP 0.3f     /* PORT: wu above the lamps where the ground ray starts */
-#define VPOOL_RAY 3.0f        /* PORT: wu down from the lamps: no floor within it = no pool */
-#define VPOOL_LEVEL 0.6f      /* PORT (Gouache 2026-11-08): the pool's level, 0.6 of the mock */
-#define VPOOL_FAR_RGB 0.0f    /* PORT (#198 Gouache A: the far end fades out by 6 wu, no cut edge; v6 was 0.25): the far edge's colour, x the near colour */
-#define VPOOL_FEATHER 0.42f   /* PORT (#198: full to +-30 deg, the tag's falloff, 1 - tan 30 / tan 45; v6 0.30): the share of the width that feathers */
-static void vpool_quad(const float w[3], const vehicle_pose_t *vp, float level, const float rgb[3]) {
-    const float a[3] = { w[0], w[1], w[2] + VPOOL_RAY_UP }, b[3] = { w[0], w[1], w[2] - VPOOL_RAY };
-    coll_trace_t t;
-    if (verts_left <= 4 || !coll_trace(a, b, 0.0f, &t) || t.fraction >= 1.0f || t.normal[2] < 0.5f) return;
-    const shz_vec3_t n = shz_vec3_normalize(shz_vec3_init(t.normal[0], t.normal[1], t.normal[2]));
-    const shz_vec3_t g = shz_vec3_add(shz_vec3_lerp(shz_vec3_init(a[0], a[1], a[2]), shz_vec3_init(b[0], b[1], b[2]), t.fraction), shz_vec3_scale(n, VPOOL_LIFT));
-    const shz_vec3_t f = shz_vec3_init(vp->r[0], vp->r[3], vp->r[6]);
-    const shz_vec3_t fp = shz_vec3_sub(f, shz_vec3_scale(n, shz_vec3_dot(f, n)));
-    if (shz_vec3_magnitude_sqr(fp) < 0.04f) return;   /* a lamp facing the floor: no direction */
-    const shz_vec3_t fw = shz_vec3_normalize(fp), s = shz_vec3_cross(n, fw);
-    static const float side[4] = { -VPOOL_RAD_NEAR, VPOOL_RAD_NEAR, -VPOOL_RAD, VPOOL_RAD }, ahead[4] = { VPOOL_NEAR, VPOOL_NEAR, VPOOL_LEN, VPOOL_LEN };
-    float c[4][3];
-    for (int q = 0; q < 4; q++) {   /* near -, near +, far -, far + (one strip) */
-        const shz_vec3_t p = shz_vec3_add(g, shz_vec3_add(shz_vec3_scale(fw, ahead[q]), shz_vec3_scale(s, side[q])));
-        c[q][0] = p.x; c[q][1] = p.y; c[q][2] = p.z;
-    }
-    screen_pt_t e[4];   /* projected as a streak's two ends: a corner behind the near plane is clipped onto it along its edge */
-    if (!streak_screen(c[0], c[1], &e[0], &e[1]) || !streak_screen(c[2], c[3], &e[2], &e[3])) return;
-    const float px[4] = { e[0].x, e[1].x, e[2].x, e[3].x }, py[4] = { e[0].y, e[1].y, e[2].y, e[3].y }, vi[4] = { e[0].inv, e[1].inv, e[2].inv, e[3].inv };
-    float uv[4];
-    fx_sprite_uv(FX_SHEET_FLASH, 0, uv);   /* the outer VPOOL_FEATHER of the width takes the blob's own falloff */
-    const float far = level * VPOOL_FAR_RGB;
-    emit_quad4(FX_SHEET_FLASH, 1, px, py, vi, pack_rgb(0xff000000u, rgb[0] * level, rgb[1] * level, rgb[2] * level),
-               pack_rgb(0xff000000u, rgb[0] * far, rgb[1] * far, rgb[2] * far), VPOOL_FEATHER * 0.5f * (uv[2] - uv[0]));
-}
-/* The one pool at the middle of the front lamp rows (vlamp_marker_rows: the pair at x 0.93). */
-static void vpool_glow(const vehicle_t *v, const vehicle_pose_t *vp, int marker, float power, float lv, const float col[3]) {
-    if (!fx_sheet_ready(FX_SHEET_FLASH)) return;
-    const uint32_t rows = vlamp_marker_rows(v, marker, 1.0f);
-    shz_vec3_t mid = shz_vec3_init(0.0f, 0.0f, 0.0f);
-    float k = 0.0f;
-    for (unsigned i = 0; i < 32u && (rows >> i); i++) {
-        float w[3];
-        if (!(rows >> i & 1u) || !vlamp_world(v, vp, (int)i, w)) continue;
-        mid = shz_vec3_add(mid, shz_vec3_init(w[0], w[1], w[2]));
-        k += 1.0f;
-    }
-    if (k <= 0.0f) return;
-    mid = shz_vec3_scale(mid, shz_invf(k));
-    const float m[3] = { mid.x, mid.y, mid.z };
-    const float level = vlamp_level(m, power, lv) * VPOOL_LEVEL;
-    if (level > 0.0f) vpool_quad(m, vp, level, col);
-}
+/* #177 (her order 2026-11-15): the ground pool is gone (one additive quad on the floor ahead of the lamps, 2026-11-08 .. b2: "the card we draw on the ground"). What
+ * lights the ground is the spots themselves (vehicle_headlights_frame, OpenCE's `headlights light`), per vertex, on every preset, with the WEDGE round them (wedge_chunk). */
 static void draw_vehicle_lights(void) {
     vtrails_sweep();   /* #198: first, so no early return keeps a dead slot */
     if (CPERF_OFF(CP_LIGHTS)) return;   /* CINEMA PERF */
@@ -21983,10 +22009,6 @@ static void draw_vehicle_lights(void) {
         vehicle_node_pose(&vehicle_defs, v, &vp);
         vlight_glow(v, &vp, t->marker_headlight, 1.0f, VLIGHT_HEAD_NEAR, VLIGHT_HEAD_FAR, head, head_rgb, 1);   /* #177: the flare only when the eye looks into the lamp */
         vlight_glow(v, &vp, t->marker_taillight, -1.0f, VLIGHT_TAIL_NEAR, VLIGHT_TAIL_FAR, tail, tail_rgb, 0);
-        if (head > 0.0f && lamp_knob(GH_VH_ON) > 0.5f) {   /* #177: the ground pools (HEADLT ON) */
-            const float col[3] = { lamp_knob(GH_VH_R), lamp_knob(GH_VH_G), lamp_knob(GH_VH_B) };
-            vpool_glow(v, &vp, t->marker_headlight, head, lamp_knob(GH_VH_LV), col);
-        }
         if (tail > 0.0f && lamp_knob(GH_VT_ON) > 0.5f) {   /* #177 option D, #198: the rear lamps' trails, braking (TAILLT ON) */
             const float col[3] = { lamp_knob(GH_VT_R), lamp_knob(GH_VT_G), lamp_knob(GH_VT_B) };
             vtail_streaks(v, &vp, t->marker_taillight, tail, lamp_knob(GH_VT_LV), col, slot);
@@ -22042,7 +22064,7 @@ static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max) {
             l->foffset = 0.0f;
             l->object = -1;
             l->gel = -1;
-            l->flags = DYNLIGHT_F_DYNAMIC | DYNLIGHT_F_NO_SPECULAR | DYNLIGHT_F_PORT_HELD;
+            l->flags = DYNLIGHT_F_DYNAMIC | DYNLIGHT_F_NO_SPECULAR | DYNLIGHT_F_PORT_HELD | DYNLIGHT_F_PORT_HEADLAMP;   /* #177: the wedge's lamps */
         }
     }
     return n;
