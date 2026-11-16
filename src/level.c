@@ -6546,6 +6546,7 @@ typedef struct {
     uint32_t screen_glass;      /* bit per shader (the first 32): a glass shader over a screen (named monitor / screen / display): screen_feather */
     uint32_t matcap_skip;       /* #378: bit per shader (the first 32): a vehicle's tyre shader (named "tires"): the ridden vehicle's matcap pass leaves it out (black rubber, 136 vertices on the Warthog) */
     uint32_t lock_light;        /* #380: bit per shader (the first 32): a door's lock light strip (`obj-light lock`, a map-less soso whose self-illumination is the door's change colour A): drawn flat, self-lit */
+    uint32_t beam_far;          /* #408: bit per shader (the first 32): a light beam (BEAM_FAR_SHADERS): the part is drawn out to xfar_reach whatever OBJECT DISTANCE says */
     uint32_t add_glow;          /* #141: bit per shader (the first 32): an OpenCE 'add' glow (ADD_GLOW_SHADERS) drawn ONE x ONE and unlit white */
     uint32_t screen_open;       /* #255: of those, the a10 bridge main screen pane (SCREEN_GLASS_OPEN_SHADER): its inside level is SCREEN_GLASS_INSIDE, not SCREEN_FEATHER_FLOOR */
     uint8_t hero;               /* one of HERO_MODELS: keeps its near version under LOD pressure */
@@ -8050,8 +8051,25 @@ static int shader_lock_light_name(const model_t *m, unsigned i) {
  * a model's additive part SRCALPHA x ONE and lit it by the object lighting: these masks carry an alpha that is not their shape (the dropship's mean 0.21, -0.04 against
  * its blue), so the glow came out about a fifth as bright and darker in shade. The shaders named here take the add_full header and a flat white tint. By name, as
  * screen_open: the rest of each model's additive parts keep their draw. */
+/* #408 (her b30 report: the searchlight beams cut out at prop distance, and each reads as a flat tan solid with a hard bright edge line; her GO 2026-11-15: all of
+ * them far, OpenCE's look). The tag (shader_transparent_generic `light fixture vol`, b30 and c10): framebuffer blend `add`, fade mode `fade when parallel`, one stage
+ * map 1 x map 0 (the same ramp twice), a second x a white constant. The port drew the map once, SRCALPHA x ONE, lit by the object lighting (the tan), and ran the
+ * facing fade only with the viewer's VOLUMES on: a solid cone to its silhouette. Now: (1) ADD_GLOW_SHADERS: ONE x ONE and unlit white (OpenCE `add`, as #141);
+ * (2) the facing fade always (facing_fade_vertices, the Pelican jets' rule, F57), at BEAM_VOL_SOFT; (3) the map squared at the bake (convert_bitmaps.py
+ * RAMP_SQUARED_BITMAPS); (4) no added map 1 layer (as #194). BEAM_VOL_GAIN is the one brightness number (1 = OpenCE's; Gouache: 0.7 if the wall behind the core
+ * cannot be seen on her boot frame, never lower).
+ * FAR: OpenCE has no object draw distance (render_objects.c). The fixtures follow OBJECT DISTANCE (her 2026-10-28 ruling, SH4 vertex cost); a beam is what one sees of
+ * them from far, so the beam PART alone goes on to xfar_reach (the light props' reach), faded over its last REACH_FADE, and the lamp body keeps the slider
+ * (beam_only_m: draw_regions skips every other part). BEAM_FAR_SHADERS also names b30's one `shaft open lens` (far only: its fade mode is none, its look is not this). */
+#define BEAM_VOL_SHADER "levels\\b30\\devices\\light fixtures\\shaders\\light fixture vol"
+#define BEAM_VOL_SOFT 1.0f   /* facing_fade_vertices' SOFT for a beam: 1 = OpenCE's |N.V| */
+#define BEAM_VOL_GAIN 1.0f
+static const char *const BEAM_FAR_SHADERS[] = { BEAM_VOL_SHADER, "cinematics\\effects\\lights\\shaft open lens\\shaders\\shaft open lens" };
+static const model_t *beam_only_m;   /* draw_models: this placement is past its body's reach, only its beam parts are drawn (draw_regions) */
+static float beam_vol_tint[3] = { BEAM_VOL_GAIN, BEAM_VOL_GAIN, BEAM_VOL_GAIN };   /* the beam's unlit colour x its far fade (draw_models, each placement) */
 static const char *const ADD_GLOW_SHADERS[] = { "vehicles\\c_dropship\\shaders\\dropshield tractor beam", "scenery\\c_field_generator\\shaders\\generator shield",
-                                                "levels\\a50\\devices\\prison door\\shaders\\prison energy door" };   /* the a50 prison cell's energy door: the same sotr 'add' (F-PRISONDOOR-LOOK) */
+                                                "levels\\a50\\devices\\prison door\\shaders\\prison energy door",
+                                                BEAM_VOL_SHADER };   /* #408: the light fixtures' beam cone */   /* the a50 prison cell's energy door: the same sotr 'add' (F-PRISONDOOR-LOOK) */
 static const float add_glow_white[3] = { 1.0f, 1.0f, 1.0f };
 /* #141 F-GENSHIELD-RED: the field generator being drawn whose shield was hit a moment ago takes gen_glow_tint in place of the white (shield_gen_glow, with the #142
  * generators below); NULL: none, every glow white. Keyed by the model, so the dropship's field never takes it. */
@@ -8063,6 +8081,14 @@ static int shader_add_glow(const model_t *m, unsigned i) {
     const char *name = asset_tag_name(tag);
     for (unsigned k = 0; name && k < sizeof(ADD_GLOW_SHADERS) / sizeof(ADD_GLOW_SHADERS[0]); k++)
         if (!strcmp(name, ADD_GLOW_SHADERS[k])) return 1;
+    return 0;
+}
+static int shader_beam_far(const model_t *m, unsigned i) {   /* #408 */
+    uint32_t tag;
+    memcpy(&tag, m->data + m->off[4] + i * 16, 4);
+    const char *name = asset_tag_name(tag);
+    for (unsigned k = 0; name && k < sizeof(BEAM_FAR_SHADERS) / sizeof(BEAM_FAR_SHADERS[0]); k++)
+        if (!strcmp(name, BEAM_FAR_SHADERS[k])) return 1;
     return 0;
 }
 static void tier_pak_close(void) {
@@ -8265,8 +8291,10 @@ static int load_model(model_t *m, const model_row_t *row) {
     load_model_texanim(m, d, size, h[7]);
     m->has_env = m->has_sheen = m->has_glass = 0;
     m->screen_glass = m->screen_open = m->add_glow = m->lock_light = 0;
+    m->beam_far = 0;
     for (unsigned i = 0; i < m->shaders && i < 32; i++) {
         if (m->kind[i] == 2 && shader_add_glow(m, i)) m->add_glow |= 1u << i;   /* #141 */
+        if (m->kind[i] == 2 && shader_beam_far(m, i)) m->beam_far |= 1u << i;   /* #408 */
         if (m->kind[i] == 0 && m->tex[i] < 0 && shader_lock_light_name(m, i)) m->lock_light |= 1u << i;   /* #380 */
     }
     for (unsigned i = 0; m->env && i < m->shaders; i++)
@@ -12249,6 +12277,7 @@ static int script_perm_region_len(const char *entry) {
  * ~shield_off); the part is drawn flat, unlit, with that colour (draw_part). JACKAL_SHIELD_VISUAL 0: the old grey. */
 static struct { const model_t *m; uint8_t count, shader[WPN_MAX_TINTS]; float rgb[WPN_MAX_TINTS][3]; } actor_tint;
 static float meter_tint[3] = { 1.0f, 1.0f, 1.0f };   /* the viewer's gauges (MODEL_SHADER_METER): grey 0.25 .. 1.0 breathing, level_gallery sets it each frame */
+static uint8_t draw_beam;   /* #408 draw_regions: the part being drawn is a light beam: 1 far only (BEAM_FAR_SHADERS), 2 the fixtures' cone (also ADD_GLOW: fade when parallel always) */
 static const float *draw_tint;   /* draw_part: the flat colour of the tinted part being drawn (draw_regions), NULL none */
 /* F122 (her order 2026-11-01: the a30 energy bridge showed no energy at all): the deck is drawn BLUE and see-through for now, no animated energy shader. Why it was invisible: the deck is a 16 vertex ARCH over
  * the span whose normals point up, and facing_fade_vertices scaled it by |N.V| (a fade the shader does not ask for: its `framebuffer fade mode` is none), about 0.1 for a player standing under it; the game's
@@ -13284,7 +13313,7 @@ static __attribute__((noinline)) void facing_fade_vertices(const model_t *m, con
         const float l2 = shz_mag_sqr3f(vx, vy, vz) * shz_mag_sqr3f(o[0], o[1], o[2]);
         if (l2 <= 1.0e-12f) continue;
         const float cosf_ = shz_fabsf(dp) * shz_invf_fsrra(l2);   /* |cos| of the angle between the surface normal and the view ray */
-        const float soft = jet_knob(GH_PJ_SOFT), f = shz_saturatef(1.0f - soft * (1.0f - cosf_)) * jet_knob(GH_PJ_ALPHA);   /* SOFT 1: the cosine itself; 0: no fade; ALPHA scales */
+        const float soft = draw_beam == 2 ? BEAM_VOL_SOFT : jet_knob(GH_PJ_SOFT), f = shz_saturatef(1.0f - soft * (1.0f - cosf_)) * (draw_beam == 2 ? 1.0f : jet_knob(GH_PJ_ALPHA));   /* SOFT 1: the cosine itself; 0: no fade; ALPHA scales */
         o[5] *= f; o[6] *= f; o[7] *= f;
         if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD)))
             xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
@@ -14172,6 +14201,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         texanim_xf_t ta_xf;
         const texanim_rec_t *ta_rec = m->ta ? texanim_part(m, part, &ta_xf) : NULL;
         if (ta_rec && (ta_rec->fade_src || ((ta_rec->flags & TEXANIM_FADE_PARALLEL) && (jet_knob(GH_PJ_VOL) > 0.5f || BEAM_SOFT(m)))) && draw_kind == 2 && !m->energy_deck) facing_fade_vertices(m, src, vertex_count, !ta_rec->fade_src);   /* FADE MODE: the data-bit volumes only with VOLUMES on */   /* FADE WHEN PARALLEL (F57): the jets' soft edge; #194 the a30 beam's at any VOLUMES */
+        else if (draw_beam == 2 && draw_kind == 2) facing_fade_vertices(m, src, vertex_count, 1);   /* #408: a light fixture's beam: its tag's fade when parallel, at any VOLUMES */
         if (holo_flip_active && holo_flip_part == part && !ta_layer_rec) {   /* HOLO FLIPBOOKS: the atlas area into the frame */
             if (!ta_rec) { const texanim_xf_t id = { { 1.0f, 0.0f, 0.0f }, { 0.0f, 1.0f, 0.0f }, 1.0f }; ta_xf = id; }
             holo_flip_uv(&ta_xf, holo_flip_active - 1u);
@@ -16241,6 +16271,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             memcpy(&shader, part, 2);
             memcpy(&part_flags, part + 2, 2);
             wdiag_note(m, part, shader, lod, translucent);   /* #371: weapons only, once a part a load, PARITYTEST / SERIAL LOG FULL images */
+            if (m == beam_only_m && !cinema_mode && !(shader >= 0 && shader < 32 && (m->beam_far >> shader & 1u))) continue;   /* #408: past the body's reach: the beam alone */
             if (draw_hide_mask && shader >= 0 && shader < 32 && (draw_hide_mask >> shader & 1u)) continue;   /* interior_hide_mask */
             if (ws_cur) {   /* WORLD SERIES (ws_capture): the far mesh's opaque parts into the hero's shadow mesh, nothing drawn */
                 if (shader >= 0 && shader < m->shaders && m->kind[shader] == 0 && (cinema_mode || !(part_flags & PART_CINEMATIC_ONLY))) ws_part(m, part);
@@ -16431,6 +16462,8 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             if (draw_holo_screen) chk_holo++;   /* gameplay only: a baked scene keeps b10's screen look (x10 unchanged) */
             draw_tint = kind == 2 ? (m->energy_deck ? bridge_blue_tint : shader < 32 && (m->add_glow >> shader & 1u) ? (m == gen_glow_m ? gen_glow_tint : add_glow_white) : shader < 32 && (m->meter_mask >> shader & 1u) ? meter_tint : actor_tint_of(m, (unsigned)shader)) : NULL;   /* P2: the actor's tinted additive shader; a viewer gauge breathes */
             if (kind == 2 && !draw_tint && translucent && m->ta_layer && TA_LAYER_MUL(&m->ta_layer[0])) draw_tint = ta_mul_gain(m, shader);   /* #108 the Library holograms' stage constant */
+            draw_beam = kind == 2 && shader < 32 && (m->beam_far >> shader & 1u) ? ((m->add_glow >> shader & 1u) ? 2 : 1) : 0;   /* #408 */
+            if (draw_beam == 2) draw_tint = beam_vol_tint;   /* white x BEAM_VOL_GAIN x the far fade (ONE x ONE: the vertex alpha fades nothing) */
 #if !DCE_MULTIPLAYER
             if (kind == 2 && m->beam_emitter) draw_tint = beam_rgb;   /* #171 the beam's soft end; its scroll layer pass below keeps it */
 #endif
@@ -16461,6 +16494,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
                 for (unsigned li = 0; li < m->ta_layer_count; li++) {
                     if (holo_flip_active || holo_flip_wanted(m)) break;   /* HOLO FLIPBOOKS: the frame is the whole display, no added layer; #279: none (refused for VRAM): the still face, never the full-surface stripes */
                     if (BEAM_SOFT(m)) break;   /* #194: OpenCE multiplies the beam's map1 into map0; added it was a white bar */
+                    if (draw_beam == 2) break;   /* #408: the same stage (map 1 x map 0): the product is in the baked map */
                     const texanim_layer_t *L = &m->ta_layer[li];
                     gpu_texture *lt = L->rec.index == (uint16_t)shader && L->pad[0] >= 0 && !TA_LAYER_MUL(L) ? texture_for(L->pad[0]) : NULL;   /* #107: a multiplied band is ta_mul_layers' */
                     if (!lt) continue;
@@ -16491,6 +16525,7 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             draw_sh4der = 0;
             draw_unlit = 0; draw_holo_screen = 0; draw_sd_screen = 0; holo_flip_active = 0;
             draw_tint = NULL;
+            draw_beam = 0;
             draw_cc = NULL;
             rain_hdr = NULL;
             if (screen) glass_rgb_reset();
@@ -17968,6 +18003,12 @@ static const device_t *big_machine(const placement_t *pl) {
     const device_t *dev = &devices.dev[pl->device];
     return dev->valid && dev->bound && dev->bound_radius >= BIG_MACHINE_WU ? dev : NULL;
 }
+/* #408: a machine / control / light fixture row that takes the OBJECT DISTANCE rule below and whose model has a beam: the body's reach (the rule as it was) and the
+ * row test, shared by the rule and draw_models. */
+static float beam_body_reach(const placement_t *pl) { return !pl->portal_door ? object_reach() : MODEL_FAR; }
+static int beam_far_row(const model_t *m, const placement_t *pl) {
+    return m->beam_far && pl->kind >= 5 && pl->kind <= 7 && !pl->cinema_anim && !pl->cull && !pl->corpse && !placement_may_card(m, pl);
+}
 static float object_reach_rule(const model_t *m, const placement_t *pl, int *fades) {
     *fades = 0;
     if (m->bridge_always && pl->kind == 5) return shz_fmaxf(far_gameplay, 50.0f);   /* her ruling 2026-10-30: the a30 bridge always draws, cinematic included, up to 50 wu at least */
@@ -18034,6 +18075,7 @@ static float object_reach_rule(const model_t *m, const placement_t *pl, int *fad
          * DISTANCE, and MODEL_FAR). A door that covers a doorway portal keeps MODEL_FAR: faded away it would open a hole and its room would draw
          * (the portal gate needs it drawn). Pickups (kinds 3 / 4): pickup_reach, twice MODEL_FAR (2026-10-29). Halo: DCE DEPARTURE (OpenCE has no object reach, render_objects.c); SH4 vertex cost. */
         if (pl->kind <= 4) return pickup_reach();
+        if (beam_far_row(m, pl)) return shz_fmaxf(beam_body_reach(pl), xfar_reach());   /* #408: the beam part's reach; draw_models holds the body to beam_body_reach */
         return !pl->portal_door ? object_reach() : MODEL_FAR;
     }
     /* A static row with its own .pl draw distance (placement_t.cull, the editor's): faded over the last REACH_FADE of it instead of cut (2026-10-27). */
@@ -19205,13 +19247,22 @@ static void draw_models(int translucent) {
         float fade = pl->corpse ? corpse_fade_alpha(&corpse_pool.c[pl->corpse - 1]) : 1.0f;
         int reach_fades;
         const float object_reach_wu = object_reach_rule(m, pl, &reach_fades);   /* 0: no OBJECT DISTANCE rule (enemies, bodies, .pl cull, cutscenes) */
+        beam_only_m = NULL;   /* #408: each placement decides again */
+        beam_vol_tint[0] = beam_vol_tint[1] = beam_vol_tint[2] = BEAM_VOL_GAIN;
         if (reach_fades) {
             if (xfar_on(m, pl) && dist2 > object_reach_wu * object_reach_wu * (1.0f - REACH_FADE) * (1.0f - REACH_FADE))
                 xfar_draw(m, pl, dist2, translucent, floor);   /* XFAR: complementary handoff, then out to XFAR_WU (far clip capped) */
             if (dist2 > object_reach_wu * object_reach_wu) continue;   /* past the reach: nothing more (trees and rocks are cards only as XFAR, her OK 2026-10-27) */
             fade = reach_fade(object_reach_wu, dist2);
+            if (beam_far_row(m, pl) && beam_body_reach(pl) < object_reach_wu) {   /* #408: fade is the beam's (over the far reach); the body keeps the slider's reach and its own fade */
+                const float body = beam_body_reach(pl);
+                beam_vol_tint[0] = beam_vol_tint[1] = beam_vol_tint[2] = BEAM_VOL_GAIN * fade;
+                if (dist2 > body * body) beam_only_m = m;   /* past the body: the beam parts alone, in the translucent pass */
+                else fade = reach_fade(body, dist2);
+            }
             if (translucent && fade >= 1.0f && !m->has_translucent && (!m->has_env || far_scenery(pl))) continue;   /* let in by the first loop only in case it fades (or draws its reflection) */
         }
+        if (beam_only_m == m && !translucent) continue;   /* #408: nothing of it in the opaque pass */
         if (pl->ff_terminal && fade > FFT_ALPHA) fade = FFT_ALPHA;   /* FIREFIGHT's buy terminal: 80 % opaque, whole in the translucent pass (her request: it shows it is no obstacle) */
         {   /* ENEMY HIDE: fading in or out with its fight (a card shows from half way: it has no alpha) */
             const float veil_a = placement_veil(pl);
