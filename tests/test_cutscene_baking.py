@@ -473,7 +473,8 @@ class ExplicitProfileBakeTests(unittest.TestCase):
                 commands.append(cmd)
 
             with mock.patch.object(self.builder.subprocess, "run", side_effect=fake_run), \
-                    contextlib.redirect_stdout(io.StringIO()):
+                    mock.patch.object(self.builder, "stamp_skips", return_value=False), \
+                    contextlib.redirect_stdout(io.StringIO()):   # stamp_skips: the real assets_build/a10 stamps are not this test's input (a current models stamp skipped the step)
                 for step in ("placements", "cinematics", "scripted-impostors", "models"):
                     self.builder.run_a10_step(step, frozen)
             carries = {Path(c[1]).stem: "--profile" in c for c in commands}

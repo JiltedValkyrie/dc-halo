@@ -168,11 +168,13 @@ class VersionTests(unittest.TestCase):
         self.assertTrue(0 <= minor <= 9 and 0 <= patch <= 9)
 
     def test_version_is_campaign_percent(self):
-        """v0.M.P = 10*M + P percent of the campaign (her ruling 2026-10-26): one digit each, v0.3.5 is 35 %."""
+        """v0.M.P = 10*M + P percent of the campaign (her ruling 2026-10-26): one digit each, v0.3.5 is 35 %; v1.0.0 (v1.00) is the whole campaign and nothing past it."""
         h = (ROOT / "src/version.h").read_text(encoding="utf-8")
         major, minor, patch = (int(re.search(r"#define HALO_VERSION_%s (\d+)" % k, h).group(1)) for k in ("MAJOR", "MINOR", "PATCH"))
-        self.assertEqual(major, 0)   # 1.0.0 is the whole campaign
+        self.assertIn(major, (0, 1))   # 1.0.0 is the whole campaign (dad0db19, v1.00 b1)
         self.assertTrue(0 <= minor <= 9 and 0 <= patch <= 9)
+        if major:
+            self.assertEqual((minor, patch), (0, 0))
 
 
 class BuildNumberTests(unittest.TestCase):
