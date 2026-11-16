@@ -979,6 +979,16 @@ def seal_crossed(seal, a, b):
     return abs((x - cx) * -ny + (y - cy) * nx) <= seal["half"] + 0.25 and seal["z0"] - 0.5 <= z + 0.4 <= seal["z1"] + 0.5
 
 
+def arena_scenery_coll(a):
+    """#414 (her v0.86 b2 boot: items inside props, trees, rocks; census: 7 FIREFIGHT ring spots inside a boulder or a pine, 35 in a surface): the arena's floor, starts, ring and
+    spawns were baked against the BSP alone, but a run keeps the level's placed solids within the radius + FF_SCENERY_REACH (level.c FF_SCENERY_REACH). The same Coll piece_nav walks:
+    the BSP plus those solids (mp_nav_bake.scenery_coll, the set and transform of level.c add_object_collision). None when the level places none there: the BSP alone, as before."""
+    import mp_nav_bake as nb
+    reach = max(a["radius"], a["reach"] or 0.0) + FF_SCENERY_REACH
+    scenery = [q for q in nb.load_scenery(ASSETS / a["map"]) if math.hypot(q[0][0] - a["cx"], q[0][1] - a["cy"]) <= reach]
+    return nb.scenery_coll(ASSETS / "disc" / a["map"] / "bsp" / f"{a['bsp']}.dcc", scenery) if scenery else None
+
+
 def piece_nav(a, r, coll=None):
     """#410 (her report 2026-11-15: the squad runs at the wall under the ramps of THE CLIFFSIDE): the piece's walk graph, an 'MPN1' blob (src/mp_nav.h), built by
     tools/assets/mp_nav_bake.py over this piece's floor: seeds = its starts, ring, spawns and drive spots; the flood inside the piece's circle; the level's placed solids within
@@ -1155,7 +1165,7 @@ def main(argv=None):
         m, bsp = r["map"], r["bsp"]
         if (m, bsp) not in cache:
             cache[(m, bsp)] = rasterise(read_dcb(float_dcb(ASSETS / "disc" / m / "bsp" / f"{bsp}.dcb")))
-        b = bake_arena(r, cache[(m, bsp)])
+        b = bake_arena(r, cache[(m, bsp)], arena_scenery_coll(r))   # #414: no floor cell, start, ring spot or spawn inside a placed tree or rock
         if r["contract"] and kept is not None:
             b["nav"] = kept.get((m, r["contract"]), b"")
         elif r["contract"]:   # #410: its walk graph; #413 (her v0.86 b2 shot: an Elite stuck on an ICEFALL ice rock): the resident ARENA rows with a contract number too
