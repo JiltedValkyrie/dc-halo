@@ -564,10 +564,13 @@ class WiringTests(unittest.TestCase):
         self.assertIn("GLOW", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
     def test_cortana_glow_in_the_game(self):
-        # her ask 2026-10-27 (b5 a10b screenshot): the halos, the inner light and SHADE in the game at OBJECT DETAIL Balanced and up, her approved values from
-        # the one table (sh4der_knobs: gallery_ui.h's defaults), no SOLID pass; Performance none of it
+        # her ask 2026-10-27 (b5 a10b screenshot): the halos, the inner light and SHADE in the game, her approved values from the one table (sh4der_knobs: gallery_ui.h's
+        # defaults), no SOLID pass; #404 (her order 2026-11-15): at every OBJECT DETAIL (cortana_tier floors LOW at Balanced), CUTSCENE DETAIL Balanced and up
         dm = function("draw_models")
-        self.assertIn("const int cortana_fx = CORTANA2 && m->cortana && translucent && ((cinema_mode || cinematic_on ? cine_tier : hero_tier) >= MODEL_TIER_BALANCED) && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;", dm)
+        self.assertIn("const int cortana_fx = CORTANA2 && m->cortana && translucent && ((cinema_mode || cinematic_on ? cine_tier : cortana_tier()) >= MODEL_TIER_BALANCED) && mode != IMPOSTOR_DRAW_FAR && fade >= 1.0f;", dm)
+        self.assertIn("static inline unsigned cortana_tier(void) { return hero_tier < MODEL_TIER_BALANCED ? MODEL_TIER_BALANCED : hero_tier; }", LEVEL)
+        self.assertIn("const impostor_detail_t *const od = object_detail_of(m->cortana);", dm)   # #404: her far / card rules are Balanced's row, never LOW's always-far
+        self.assertIn(".always_far = !cinema_mode && od->always_far,", dm)
         self.assertLess(dm.index("if (cortana_fx) cortana_inner_set(m, sh4der_knobs());"), dm.index("build_ctx(sx_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);"))
         self.assertLess(dm.index("build_ctx(sx_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);"), dm.index("if (cortana_fx) cortana_shade_prepare(m, sh4der_knobs(), 0);"))
         after = dm[dm.index("draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"):]
@@ -581,7 +584,7 @@ class WiringTests(unittest.TestCase):
         notes = notes[:notes.index("};")]
         detail_notes = re.findall(r'"([^"\n]*)"', notes)
         self.assertEqual(len(detail_notes), 6)   # six slots by stored value; her rule 2026-11-15 offers LOW (1) and DYNAMIC (5) only, the retired slots (0, 2, 3, 4) hold ""
-        self.assertEqual(detail_notes[1], "Every model uses its lightest version.")
+        self.assertEqual(detail_notes[1], "Models use their lightest version.")
         self.assertEqual(detail_notes[5], "The enemy you aim at is shown in full detail.")
         for note in detail_notes:
             self.assertNotIn("Cortana glows.", note)
