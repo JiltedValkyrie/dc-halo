@@ -18,6 +18,8 @@ static void *fill(snd_stream_hnd_t hnd, int bytes, int *received) {
     (void)hnd;
     /* Installed KOS passes bytes, despite its callback header comment. */
     if (bytes <= 0 || (bytes & 3) || (size_t)bytes > sizeof(audio_chunk)) {
+        static uint8_t rejected_once;   /* named once: KOS asks every half buffer */
+        if (!rejected_once) { rejected_once = 1; printf("VIDEO: audio fill rejected (%s) requested %d bytes cap %u\n", bytes <= 0 ? "empty size" : (bytes & 3) ? "not a multiple of 4" : "over the cap", bytes, (unsigned)sizeof(audio_chunk)); }
         audio_failed = 1;
         *received = 0;
         return NULL;
