@@ -2549,7 +2549,7 @@
     {"text": "Product Planner", "files": ["src/credits_text.c"], "blob": "H"},
     {"text": "Programmers", "files": ["src/credits_text.c"], "blob": "H"},
     {"text": "Project Lead", "files": ["src/credits_text.c"], "blob": "H"},
-    {"text": "Props, vehicles and allies fade past this. Enemies show when they fight you.", "files": ["src/menu_draw.c"]},
+    {"text": "Props, vehicles and allies fade past this.", "files": ["src/menu_draw.c"]},
     {"text": "Proud of you all.", "files": ["src/firefight_bots.h"], "blob": "F"},
     {"text": "Public games cannot be joined.", "files": ["src/menu_draw.c"]},
     {"text": "Pull back. Now.", "files": ["src/firefight_bots.h"], "blob": "F"},

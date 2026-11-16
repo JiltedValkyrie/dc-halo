@@ -6437,10 +6437,11 @@ static int is_cortana_model_name(const char *name) {
 }
 /* Enemy ships (user ruling 2026-10-21: "banshees and any enemy ship ... super unfair"; Ghost and Wraith too): as gameplay vehicles they skip OBJECT
  * DISTANCE and the shortened DRAW DISTANCE and are drawn out to map_far, OpenCE's z_far (render.c:484-498: the far clip is the sky fog's opaque
- * distance), with OpenCE's per object fog (enemy_ship_fog). */
+ * distance), with OpenCE's per object fog (enemy_ship_fog). #409 (her order 2026-11-15: Pelicans "pop in only when super close", the dropship's rules):
+ * the Pelican too, a ship of the player's side under the same rows (it had OBJECT DISTANCE, 16 wu at Performance). */
 #define ENEMY_CARD_PIXELS 32.0f   /* projected diameter under which an enemy ship is its far card (bake_impostors.py 64 px cells: never magnified) */
 static const char *const ENEMY_SHIP_MODELS[] = {
-    "vehicles\\banshee\\banshee", "vehicles\\ghost\\ghost", "vehicles\\wraith\\wraith", "vehicles\\c_dropship\\c_dropship",
+    "vehicles\\banshee\\banshee", "vehicles\\ghost\\ghost", "vehicles\\wraith\\wraith", "vehicles\\c_dropship\\c_dropship", "vehicles\\pelican\\pelican",
 };
 /* Shadow volume heroes (draw_shadow_volumes, CE fidelity plan item 7a): Keyes is characters\captain\captain; Johnson is characters\marine_armored\
  * marine_armored with placement variant 100 (tools/assets/build_cinematics.py: OpenCE objects.c variant_number, the sgt_johnson permutations). */
@@ -6554,7 +6555,7 @@ typedef struct {
     uint8_t alt_campaign;       /* the campaign's Halo 2 Chief (SETTINGS > MASTER CHIEF = HALO 2, the gallery.pak ALT row): drawn at MEDIUM at most (CHIEF2_TIER_MAX) */
     uint8_t distant;            /* Halo: space-scale geometry, no port distance cutoff */
     uint8_t euler_ce;           /* cinematics\scenery\planets\*: a cutscene actor of it is oriented by OpenCE's matrix4x3_rotation_from_angles (rotation_ce), not the port's yaw / pitch / roll */
-    uint8_t enemy_ship;         /* ENEMY_SHIP_MODELS (Banshee, Ghost, Wraith, c_dropship): as a gameplay vehicle, seen out to the map's fog distance */
+    uint8_t enemy_ship;         /* ENEMY_SHIP_MODELS (Banshee, Ghost, Wraith, c_dropship, Pelican #409): as a gameplay vehicle, seen out to the map's fog distance */
     uint8_t cortana;            /* additive hologram keeps its source colour; 2: halo_enhanced (is_cortana_model_name) */
     uint8_t soft_groups;        /* Flood soft groups (body_motion.h, lead spec F1): sac groups whose anchor node pad marks them (convert_models / body_weights), 0 none */
     uint8_t soft_node[BODY_SOFT_GROUPS];   /* each group's anchor node */
@@ -17743,20 +17744,26 @@ static int placement_enemy(const placement_t *pl) {
  *  - an idle enemy (no target, not seated, no ai.c goal: a migrating squad keeps moving) farther than AI_AWAKE_RANGE from the player sleeps (gameplay_set_awake_range:
  *    OpenCE's dormancy, with distance as a second reason; not while a cutscene runs);
  *  - hidden is not dead: script counts, encounters and kills are unchanged.
- * Not in cutscenes, FIREFIGHT (its own reach rules) or at OBJECT DISTANCE FAR. Allies, the Chief and vehicles keep their rules. */
+ * Not in cutscenes, FIREFIGHT (its own reach rules) or at OBJECT DISTANCE FAR. Allies, the Chief and vehicles keep their rules.
+ * #265 (her order 2026-11-15, "fade in instead of popping, based on distance, from 80 wu"; Lead: a fixed rule, not the slider): the hide reach is ENEMY_FADE_WU (never past
+ * map_far), not OBJECT DISTANCE, at every setting; an idle enemy's alpha is the distance fade of the REACH_FADE band (0 at 80 wu, 1 at 68 wu), reached at no more than
+ * 1 / VEIL_FADE_S a second, so a state change still fades over half a second. A fighter, a shooter, a sniper or a crew is as before. LOD tiers swap hard (no tier fade).
+ * Closer to OpenCE than the old hide (an idle enemy at 16-80 wu is seen and shot again). DEBUG > INFO FAR ENEMY CAP / ENEMY FADE START (menu.h) test the cost. */
 #define VEIL_FADE_S 0.5f
+#define ENEMY_FADE_WU 80.0f   /* #265: the release value of DEBUG ENEMY FADE START (menu.h MENU_ENEMY_FADE_DEFAULT) */
 #define AI_AWAKE_RANGE 50.0f   /* wu (about 150 m) */
 #define VEIL_SLOTS (GP_MAX_ACTORS + CORPSE_MAX)
 static struct { float alpha; uint32_t id; uint8_t valid; } veil[VEIL_SLOTS];
-static int veil_on;   /* this frame: campaign gameplay with an OBJECT DISTANCE short of the far clip */
+static int veil_on;   /* this frame: campaign gameplay (#265: at every OBJECT DISTANCE; was only one short of the far clip) */
 static float object_reach(void);
 static int actor_engaged(const gameplay_actor_t *a) {   /* fighting: any live target (the player, -1, or an ally's slot; -2 none), or attacking */
     return a->target != -2 || a->state == GP_ATTACK;
 }
-static void veil_step(int slot, uint32_t id, int want, float step) {
-    if (!veil[slot].valid || veil[slot].id != id) { veil[slot].valid = 1; veil[slot].id = id; veil[slot].alpha = want ? 1.0f : 0.0f; return; }   /* a new one starts in its state */
-    veil[slot].alpha = shz_clampf(veil[slot].alpha + (want ? step : -step), 0.0f, 1.0f);
+static void veil_step(int slot, uint32_t id, float want, float step) {   /* #265: want is the target alpha 0..1, met at no more than step a frame */
+    if (!veil[slot].valid || veil[slot].id != id) { veil[slot].valid = 1; veil[slot].id = id; veil[slot].alpha = want; return; }   /* a new one starts in its state */
+    veil[slot].alpha = shz_clampf(want, veil[slot].alpha - step, veil[slot].alpha + step);
 }
+static float reach_fade(float reach, float dist2);
 #if !DCE_MULTIPLAYER
 /* ENEMY FADE-IN (F-ENEMY-FADE-IN, her order 2026-11-15; Halo: DCE DEPARTURE, spawn_fade.h has the OpenCE cite): a hostile actor that appears in a campaign level fades in over SFADE_S on the translucent list
  * (placement_veil takes the lower of this and the veil). Campaign only: not FIREFIGHT / OUTPOST, a cutscene or a match. The level's own population (the first SFADE_SETTLE_TICKS updates after a load, a
@@ -17765,16 +17772,18 @@ static sfade_t sfade[GP_MAX_ACTORS];
 static uint32_t sfade_calm;
 #endif
 static void actor_veil_frame(float dt) {
-    const float reach = object_reach(), reach2 = reach * reach, step = dt * (1.0f / VEIL_FADE_S);
+    const float reach = shz_fminf(menu_dev_image ? menu_enemy_fade_wu() : ENEMY_FADE_WU, map_far), reach2 = reach * reach, step = dt * (1.0f / VEIL_FADE_S);   /* #265: not OBJECT DISTANCE */
+    const int cap = menu_dev_image ? menu_enemy_cap_value() : 0;   /* #265 DEBUG FAR ENEMY CAP: 0 none */
+    float want[GP_MAX_ACTORS], idle_d2[GP_MAX_ACTORS];   /* idle_d2: an idle enemy the fade draws (want > 0), else -1 */
 #if !DCE_MULTIPLAYER
     const int fade_in_on = campaign_mode && !cinema_mode && !cinematic_on && !firefight_mode;
     if (sfade_calm < SFADE_SETTLE_TICKS) sfade_calm++;
 #endif
     const int hide_off = (dbg_bits & MENU_DBG_HIDE_OFF) != 0;   /* DEBUG COMPARE: ENEMY HIDE/SLEEP OFF */
 #if DCE_MULTIPLAYER
-    veil_on = campaign_mode && !cinema_mode && !firefight_mode && !mp_mode && reach < far_gameplay && !hide_off;   /* a match: no player hidden by range (her b3 note 8, F15.d) */
+    veil_on = campaign_mode && !cinema_mode && !firefight_mode && !mp_mode && !hide_off;   /* a match: no player hidden by range (her b3 note 8, F15.d); #265: at every OBJECT DISTANCE */
 #else
-    veil_on = campaign_mode && !cinema_mode && !firefight_mode && reach < far_gameplay && !hide_off;   /* the campaign ELF as before (a folded !mp_mode moved GCC's code, SH-4 2026-11-03) */
+    veil_on = campaign_mode && !cinema_mode && !firefight_mode && !hide_off;   /* the campaign ELF as before (a folded !mp_mode moved GCC's code, SH-4 2026-11-03); #265: at every OBJECT DISTANCE */
 #endif
     gameplay_set_awake_range(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on && !hide_off ? AI_AWAKE_RANGE : 0.0f);   /* a match: no distance cap (her rule; plan section 5) */
     gameplay_set_perception(PERCEPTION_NOW());   /* DEBUG COMPARE: ENEMY EYES FROM TAGS (session only, default off) */
@@ -17785,6 +17794,7 @@ static void actor_veil_frame(float dt) {
     for (int i = 0; i < GP_MAX_ACTORS; i++) {
         gameplay_actor_t *a = &gameplay.actors[i];
         gameplay.actor_veiled[i] = 0;
+        want[i] = idle_d2[i] = -1.0f;
         if (!a->occupied) { veil[i].valid = 0;
 #if !DCE_MULTIPLAYER
             sfade[i].valid = 0;
@@ -17798,7 +17808,20 @@ static void actor_veil_frame(float dt) {
         }
         if (a->state == GP_DEAD) continue;   /* its body takes the alpha over (actor_veil_body) */
         const float d2 = shz_mag_sqr3f(a->pos[0] - cam[0], a->pos[1] - cam[1], a->pos[2] - cam[2]);
-        veil_step(i, a->id, d2 <= reach2 || actor_engaged(a) || actor_shooter(i), step);
+        if (actor_engaged(a) || actor_shooter(i)) { want[i] = 1.0f; continue; }   /* a fighter or a shooter: drawn out to the far clip as before */
+        want[i] = d2 < reach2 ? reach_fade(reach, d2) : 0.0f;
+        if (want[i] > 0.0f) idle_d2[i] = d2;
+    }
+    if (cap)   /* #265 DEBUG FAR ENEMY CAP: past the cap nearest idle enemies, the rest fade out (32 slots, only while the row is set) */
+        for (int i = 0; i < GP_MAX_ACTORS; i++) {
+            if (idle_d2[i] < 0.0f) continue;
+            int nearer = 0;
+            for (int j = 0; j < GP_MAX_ACTORS; j++) nearer += idle_d2[j] >= 0.0f && (idle_d2[j] < idle_d2[i] || (idle_d2[j] == idle_d2[i] && j < i));
+            if (nearer >= cap) want[i] = 0.0f;
+        }
+    for (int i = 0; i < GP_MAX_ACTORS; i++) {
+        if (!(want[i] >= 0.0f)) continue;   /* not a veiled enemy this frame (set above, or dead) */
+        veil_step(i, gameplay.actors[i].id, want[i], step);
         gameplay.actor_veiled[i] = veil[i].alpha <= 0.0f;
     }
     for (int c = 0; c < CORPSE_MAX; c++) {
@@ -19420,11 +19443,16 @@ static void draw_models(int translucent) {
             mode = IMPOSTOR_DRAW_FAR;
         if (mode == IMPOSTOR_DRAW_FAR && far_scenery(pl) && impostor_camera_inside(pl->r, pl->pos, pl->scale, m->lo, m->hi, cam))
             mode = IMPOSTOR_DRAW_NEAR;   /* the camera is inside the model (a30 start in pod_of_death): its low LOD has no interior, so the near one (docs/archive/feature/VEHICLES.md) */
-        if (m->xfar && m->character && placement_floor_far && !translucent) {   /* SUPER XFAR (#265): past 24 px, a far draw takes the third geometry; the translucent pass reads it */
+        /* #265 (her order 2026-11-15): a campaign enemy past MODEL_TIER_SXFAR_ENEMY_WU is its SUPER XFAR, so a near pick there (BALANCED's near set, AIMED DETAIL, a near floor)
+         * takes the far draw first; both passes ask the same (the opaque pass's SXFAR_STATE is the hold). Not FIREFIGHT / OUTPOST, a cutscene or a match. */
+        const int enemy_xxfar = m->xfar && m->character && placement_floor_far && campaign_mode && !firefight_mode && !pl->vehicle && !pl->seated && placement_enemy(pl) &&
+                                model_tier_sxfar_enemy(dist2, (placement_floor_far[placement_order[k].i] & SXFAR_STATE) != 0, CHAR_FLOOR_HOLD);
+        if (enemy_xxfar && mode == IMPOSTOR_DRAW_NEAR) mode = IMPOSTOR_DRAW_FAR;
+        if (m->xfar && m->character && placement_floor_far && !translucent) {   /* SUPER XFAR (#265): past 24 px (or a campaign enemy past 55 wu), a far draw takes the third geometry; the translucent pass reads it */
             uint8_t *const sx = &placement_floor_far[placement_order[k].i];
             const int on = mode == IMPOSTOR_DRAW_FAR && !cinema_mode && !pl->cinema_anim && !pl->movie_star && !pl->vehicle && !pl->seated &&
                            (int)placement_order[k].i != player_foot_placement &&
-                           model_tier_sxfar_hold(m->tier.radius > 0.0f ? m->tier.radius : m->radius, focal, pl->scale, lod_depth, (*sx & SXFAR_STATE) != 0, CHAR_FLOOR_HOLD);
+                           (enemy_xxfar || model_tier_sxfar_hold(m->tier.radius > 0.0f ? m->tier.radius : m->radius, focal, pl->scale, lod_depth, (*sx & SXFAR_STATE) != 0, CHAR_FLOOR_HOLD));
             *sx = (uint8_t)((*sx & ~SXFAR_STATE) | (on ? SXFAR_STATE : 0u));
         }
         if (kept && !translucent)   /* placement_kept: what this frame did, for the next one's thresholds */

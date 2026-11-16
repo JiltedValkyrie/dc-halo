@@ -397,7 +397,7 @@ class MpVideo(unittest.TestCase):
         self.assertIn("if (!frame_far_on) { if (ff_ctl.ready) frame_far_level_reset(); return; }", lv)   # off: no step, nothing far
         self.assertIn("#if DCE_MULTIPLAYER\n    if (mp_mode) bump_screen_far = 0.0f;", lv)   # F-BUMP-REMOVE: no bump on the a10 screen in a match (it is no a10 there); pinned positively
         # Parity 11-03: no player hidden by range in a match (veil: alpha 0 and no reticle / shot / melee / projectile, gameplay.c:1391, :1416, :2518, :3048)
-        self.assertIn("veil_on = campaign_mode && !cinema_mode && !firefight_mode && !mp_mode && reach < far_gameplay && !hide_off;", lv)
+        self.assertIn("veil_on = campaign_mode && !cinema_mode && !firefight_mode && !mp_mode && !hide_off;", lv)   # #265: at every OBJECT DISTANCE, still never in a match
         self.assertIn("gameplay_set_awake_range(campaign_mode && !firefight_mode && !mp_mode &&", lv)   # nor asleep
         rule = lv[lv.index("static float object_reach_rule(const model_t *m, const placement_t *pl, int *fades) {"):]
         rule = rule[:rule.index("\n}\n")]

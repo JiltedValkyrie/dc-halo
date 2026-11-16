@@ -197,6 +197,21 @@ extern int menu_vig_classic;   /* #333 DEBUG > LENS VIGNETTE MESH: 0 PVR (the re
 extern int menu_carve_lum_pct, menu_carve_share_pct;
 static inline float menu_carve_start_value(void) { return (float)menu_carve_start * 0.05f; }
 static inline float menu_carve_end_value(void) { return 0.20f + (float)menu_carve_end * 0.05f; }
+/* #265 DEBUG > INFO > FAR ENEMY CAP / ENEMY FADE START (dev images, her ask 2026-11-15: "debug test sliders instead of a fixed cap"): the most idle enemies the distance
+ * fade draws (OFF, 4 .. 32, the furthest dropped first; a fighting enemy never counts) and where it starts (55 / 68 / 80 / 100 wu). Not saved; the defaults are the release
+ * rule (OFF, ENEMY_FADE_WU 80): an untouched row changes nothing. level.c actor_veil_frame. */
+#define MENU_ENEMY_CAP_STEPS 6
+#define MENU_ENEMY_FADE_STEPS 4
+#define MENU_ENEMY_FADE_DEFAULT 2   /* 80 wu */
+extern int menu_enemy_cap, menu_enemy_fade;
+static inline int menu_enemy_cap_value(void) {   /* 0: no cap */
+    static const unsigned char n[MENU_ENEMY_CAP_STEPS] = { 0, 4, 8, 12, 16, 32 };
+    return n[menu_enemy_cap >= 0 && menu_enemy_cap < MENU_ENEMY_CAP_STEPS ? menu_enemy_cap : 0];
+}
+static inline float menu_enemy_fade_wu(void) {
+    static const float wu[MENU_ENEMY_FADE_STEPS] = { 55.0f, 68.0f, 80.0f, 100.0f };
+    return wu[menu_enemy_fade >= 0 && menu_enemy_fade < MENU_ENEMY_FADE_STEPS ? menu_enemy_fade : MENU_ENEMY_FADE_DEFAULT];
+}
 extern int menu_theatre_pick;   /* TOOLS > PLAY SCENE: theatre_scenes row (launch_level 15). Not saved. */
 /* DEBUG TOOLS > GIVE OVER SHIELD / GIVE CAMO (dev images): A sets a bit here, level.c gives the item to the player on the next gameplay frame and clears it.
  * Session only, never saved, 0 on every BSP load. */
@@ -313,6 +328,7 @@ typedef enum {
     , VROW_SKULL_GRUNT                                                                              /* SKULLS (DEBUG page): GRUNT BIRTHDAY PARTY dev override, session only; players use EXTRAS > SKULLS */
     , VROW_EYE_ADAPT                                                                                /* EFFECTS (#218, the campaign ELF's table only): last, so no other id moves */
     , VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER, VROW_LAMP_FILL, VROW_LAMP_SWEEP, VROW_TOOL_LOOK_DIAG, VROW_TOOL_DIRECT_FX, VROW_FLASH_CARVE_START, VROW_FLASH_CARVE_END
+    , VROW_DEBUG_ENEMY_CAP, VROW_DEBUG_ENEMY_FADE   /* INFO (#265, the campaign ELF's table only): after every id that existed, so none moves before them */
     , VROW_BLOOM_ON, VROW_GODRAYS_ON, VROW_FX_VIG, VROW_FX_GRAIN   /* EFFECTS BLOOM / GODRAYS and CAMERA VIGNETTE / GRAIN (her spec 2026-11-12: On / Off player rows, the SH4DER subset; ids always present, a build without the subset never lists them) */
     , VROW_BRIGHTNESS, VROW_CONTRAST   /* CAMERA (VIDEO BRIGHTNESS / CONTRAST, video_grade.h, #307): after the campaign rows; the PVR_FX_ROW_ENUM ids (dev images) come two later than before: nothing stores a row id (settings.c saves values, not rows; m->video_row is a position, the tab tables name the ids by name) */
     PVR_FX_ROW_ENUM   /* #303 SH4DER (DEBUG page, the campaign ELF acts; a match locks them). TOOLS: DIRECT RENDER (#278, the campaign ELF's table only, last); LOOK DIAGONAL (#266 b3, the campaign ELF's table only, last). RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last of the rows that existed then (BRIGHTNESS / CONTRAST were added before PVR_FX_ROW_ENUM, so its ids moved by 2; nothing stores an id) */

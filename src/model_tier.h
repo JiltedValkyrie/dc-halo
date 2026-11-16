@@ -147,6 +147,14 @@ static inline int model_tier_sxfar_hold(float radius, float focal, float scale, 
     const float edge = focal * 2.0f * radius * scale * (1.0f / MODEL_TIER_SXFAR_PIXELS);
     return z > (was_sxfar ? edge : edge + 2.0f * hold);
 }
+/* #265 (her order 2026-11-15, Lead's reading (a): "xxfar beyond 55 wu", at least there): a campaign enemy past MODEL_TIER_SXFAR_ENEMY_WU of the camera is its SUPER
+ * XFAR whatever its projected size (the 24 px switch above still takes it nearer). The same hold band past the edge (squared world distance in). Halo: DCE DEPARTURE as
+ * F-SUPER-XFAR (OpenCE models.c:1059-1063 stops at super low). */
+#define MODEL_TIER_SXFAR_ENEMY_WU 55.0f
+static inline int model_tier_sxfar_enemy(float dist2, int was_sxfar, float hold) {
+    const float edge = MODEL_TIER_SXFAR_ENEMY_WU + (was_sxfar ? 0.0f : 2.0f * hold);
+    return dist2 > edge * edge;
+}
 
 /* Character tier side paks (tools/assets/convert_models.py CHARACTER_TIERS, user rulings 2026-10-22): a non-hero character with hand cuts of
  * Halo's low, medium and high slots is three whole blobs without a tier table; models.pak holds the Performance one (the low cut), models_b.pak
