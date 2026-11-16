@@ -756,6 +756,30 @@ static void projectiles_a10(void) {
     CHECK(game.actors[c].health == 300.0f, "nothing past the cutoff");
 }
 
+/* #390 (issue, v0.82 b2): a grenade blast hurts an enemy but the enemy does not acknowledge the player (target -2): it flinches, walks back to its spot and ignores the player.
+ * OpenCE: the blast is damage from the player's unit, so actor_handle_damage -> actor_stimulus_damage (OpenCE ai/actor_stimulus.c:616) acknowledges the attacker at once.
+ * The port's bullet, projectile and melee hits set target -1 (gameplay.c, owner -1); the blast did not. The player stands at the origin (gameplay_update's player), the blast 100 wu off:
+ * out of sight reach (18 wu), so only the hit can acknowledge it. */
+static void grenade_blast_ack(void) {
+    bind_weapon_tables();
+    pfixture_t open = {0};
+    gameplay_world_t ow = pworld(&open);
+    gameplay_init(&game, 1, 6);
+    game.player.grenades = 1;
+    const float blast_at[3] = { 100.0f, 0.0f, 0.3f }, feet[3] = { 101.0f, 0.0f, 0.0f }, down[3] = { 0.0f, 0.0f, -1.0f };
+    int hunter = gameplay_spawn(&game, 30, 1, 1, GP_HUNTER, GP_COVENANT, feet, 0);
+    game.actors[hunter].cooldown = 1000;
+    game.actors[hunter].target = -2; game.actors[hunter].last_seen = 0.0f;
+    int slot = gameplay_fire_projectile(&game, grenade_def_for_test(), blast_at, down, -1, GP_TARGET_NONE);
+    CHECK(slot >= 0, "grenade spawned");
+    game.projectiles[slot].vel[0] = game.projectiles[slot].vel[1] = game.projectiles[slot].vel[2] = 0;
+    game.projectiles[slot].flags |= GP_PF_AT_REST | GP_PF_STOPPED;
+    game.projectiles[slot].arming = 1.0f; game.projectiles[slot].timer = 0.999f;
+    pticks(1, &ow);
+    CHECK(game.actors[hunter].health < 300.0f, "the blast hurt the hunter (%f)", game.actors[hunter].health);
+    CHECK(game.actors[hunter].target == -1 && game.actors[hunter].last_seen > 0.0f,
+          "a hurt enemy acknowledges the player that threw the grenade (target %d, last_seen %f)", game.actors[hunter].target, game.actors[hunter].last_seen);
+}
 static void projectiles_bolts(void) {
     pfixture_t f = {0};
     gameplay_world_t w = pworld(&f);
@@ -4426,7 +4450,7 @@ int main(int argc, char **argv) {
 #endif
     blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
     flood_relations(); allegiance_incidents(); allegiance_categories(); script_berserk(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
-    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); backstab(); grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10();
+    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); backstab(); grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); grenade_blast_ack(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10();
 #if GP_ACTOR_CAMO
         active_camo_variant();
 #endif
