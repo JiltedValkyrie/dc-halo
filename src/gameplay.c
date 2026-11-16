@@ -3495,7 +3495,7 @@ static int grenade_consider(gameplay_t *g, gameplay_actor_t *a, int slot, const 
         if (aif_unit(&g->rng) >= chance) return 0;
     }
     /* actions.c :2066 test_grenade: the encounter's own timeout */
-    uint32_t *last = &g->grenade_throw_tick[a->encounter % GP_GRENADE_ENCOUNTERS];
+    uint32_t *last = &g->grenade_throw_tick[a->encounter < GP_ENCOUNTER_SEEN ? a->encounter : GP_ENCOUNTER_SEEN];
     const float delay = wpn_difficulty_team(WPN_DIFF_GRENADE_TIMER, g->difficulty, enemy_team) * p->encounter_grenade_timeout * ((a->ai_flags & GP_AI_PLAYFIGHT) ? 2.0f : 1.0f);
     if (*last && *last + (uint32_t)(delay * 30.0f) > now) { g->gren[slot].trying = 0; return 0; }
     /* :805 find_grenade_target: a seen enemy in the throw range, aimed at its body + 0.2 */

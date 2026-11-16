@@ -47,7 +47,7 @@ class NativeHit(unittest.TestCase):
                     if keep: (Path(keep) / (name + "-run.log")).write_text(run.stdout + run.stderr)
                     self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
                     self.assertIn("PASS damage campaign", run.stdout)
-                    self.assertIn(f"gameplay state {45272 + 16 * mp} B", run.stdout)   # #256 unstick (b005d413) was +776 B in both builds; its state left gameplay_t (gameplay.c statics, runtime only): 45272 again
+                    self.assertIn(f"gameplay state {45024 + 16 * mp} B", run.stdout)   # #385 +384 B (gren hand) then its offset -632 B (grenade_throw_tick 256 -> 97): 45024; #256 unstick (b005d413) was +776 B in both builds; its state left gameplay_t (gameplay.c statics, runtime only): 45272 again
                     if bound: self.assertIn("PASS native collision seam", run.stdout)
                     lines.append(run.stdout.split(";")[0])
                     print(name, run.stdout.strip())
