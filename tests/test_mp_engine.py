@@ -733,7 +733,7 @@ class MpFemale(unittest.TestCase):
     def test_level_wiring(self):
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
         for at in (lv.index("static int mp_player_female(int p)"), lv.index("static void mp_female_load(void) {"), lv.index("static const model_t *mp_body_pick("),
-                   lv.index("    if (mp_mode) mp_female_load();"), lv.index("    mp_female_free();\n#endif\n    cryo_choreo_reset();")):
+                   lv.index("    if (mp_mode) mp_female_load();"), lv.index("    mp_female_free();\n#endif\n    placed_decals_free();")):
             self.assertIn(("if", "DCE_MULTIPLAYER"), active_cpp_guards(lv, at))   # MP ELF only
         self.assertGreater(lv.index("mp_female_players = mp_loadout_female_mask("), lv.index("static int level_multiplayer_run("))   # each match, after the bots' personas
         # F-MP-HUMAN-GENDER part A (2026-11-03): the human's bit from main.c, the OUTPOST profile's gender (set on CUSTOMISE, UI-09, 11-04)
