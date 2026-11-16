@@ -95,6 +95,7 @@ static void xform_world_matcap_chunk(const void *c, const void *src, int medium)
 static void xform_world_env_chunk(const void *c, const void *src) { (void)c; (void)src; abort(); }
 static void detail_store(const void *c) { (void)c; }                       /* material_detail_texture is NULL in the harness: draw_chunk never calls it */
 static void dyn_chunk(const void *c, const void *src) { (void)c; (void)src; }   /* dyn_lights_on is 0 */
+static void head_simple_chunk(const void *c, const void *src) { (void)c; (void)src; }   /* #177: no Warthog lamp in this harness, head_simple_on is 0 */
 /* Cortana's chest light (F-CORTANA-CHEST-LIGHT, 2d74392c): off in this harness, like the dynamic lights (she is not in the stream). The hooks draw_chunk / xform_chunk carry are no-ops here. */
 #define CHEST_PREPARE(c) ((void)0)
 #define CHEST_CHUNK(c, src) ((void)0)

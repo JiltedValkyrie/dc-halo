@@ -1,8 +1,8 @@
-"""#177 Warthog lights v5: ground pools (her ask: the beams lie ON the floor like CALIBUR's shadow, but light), tail streaks (option D), front-lamp spots
-(option A), the flare's look-into-the-lamp gate, and the R4 halo strips. Source pins in src/level.c, plus host checks of the lamp-row band rule (a copy
+"""#177 Warthog lights: tail streaks (option D), front-lamp spots (option A), the flare's look-into-the-lamp gate, the R4 halo strips; since her order 2026-11-15
+NO ground pool (the card on the floor is gone), the spots on the world at every OBJECT LIGHTING value, and the WEDGE (the world round the lamps dimmed outside their fan). Source pins in src/level.c, plus host checks of the lamp-row band rule (a copy
 of the rule, not the C file) and of the halo strip order (a copy of the index rule against sh4der_bloom_disc_feather_tris' triangles).
 
-Departure (tracker F-WARTHOG-BEAM): the pools, the streaks and two spots are not OpenCE (OpenCE has one spot and flares at the lamps). Lights only with
+Departure (tracker F-WARTHOG-BEAM, F-WARTHOG-WEDGE): the streaks, two spots, the spots at SIMPLE and the wedge are not OpenCE (OpenCE has one spot and flares at the lamps). Lights only with
 the headlights / taillights knobs ON (#174 defaults). Look numbers are PORT values; Gouache judges at the boot."""
 import unittest
 from pathlib import Path
@@ -27,17 +27,17 @@ def function(name):
     return LEVEL[start:end]
 
 
-NEW = ("vlamp_world", "vlamp_view_gain", "vlamp_rows", "vlamp_marker_rows", "vlamp_level", "vtail_streaks", "vtrail_of", "vtrails_sweep", "vtrails_forget", "vpool_quad", "vpool_glow", "emit_quad4")
+NEW = ("vlamp_world", "vlamp_view_gain", "vlamp_rows", "vlamp_marker_rows", "vlamp_level", "vtail_streaks", "vtrail_of", "vtrails_sweep", "vtrails_forget", "emit_quad4", "wedge_chunk", "head_simple_chunk", "wedge_frame")
 
 
 class Shared(unittest.TestCase):
     def test_constants_are_port_values_and_labelled(self):
-        for name in ("VTRAIL_RAD", "VTRAIL_MIN", "VBEAM_NEAR", "VBEAM_FAR", "VLAMP_BAND", "VLAMP_VIEW_LO", "VLAMP_VIEW_HI",
-                     "VPOOL_NEAR", "VPOOL_LEN", "VPOOL_RAD_NEAR", "VPOOL_RAD", "VPOOL_LIFT", "VPOOL_RAY_UP", "VPOOL_RAY", "VPOOL_LEVEL", "VPOOL_FAR_RGB", "VPOOL_FEATHER"):
+        for name in ("VTRAIL_RAD", "VTRAIL_MIN", "VBEAM_NEAR", "VBEAM_FAR", "VLAMP_BAND", "VLAMP_VIEW_LO", "VLAMP_VIEW_HI"):
             self.assertRegex(LEVEL, r"#define %s [0-9.]+f\s+/\* PORT" % name)
 
     def test_the_v4_air_beam_is_gone(self):
-        for name in ("vbeam_shaft", "vbeam_row", "vbeam_glow", "vbeam_project", "vpool_ground", "VBEAM_HEAD_LEN", "VPOOL_DIM_LIGHTS"):
+        for name in ("vbeam_shaft", "vbeam_row", "vbeam_glow", "vbeam_project", "vpool_ground", "VBEAM_HEAD_LEN", "VPOOL_DIM_LIGHTS",
+                     "vpool_quad", "vpool_glow", "VPOOL_"):   # her order 2026-11-15: the ground pool too
             self.assertNotIn(name, LEVEL)
 
     def test_no_per_frame_print_no_hand_trig(self):
@@ -54,7 +54,7 @@ class Shared(unittest.TestCase):
         self.assertIn("vlamp_world(v, &vp, (int)i, w)", spot)   # the spot shares the lamp point, no hand rotation
         self.assertNotIn("vp.r[3 * k] * p[0]", spot)
 
-    def test_one_vertex_loop_for_streak_glow_and_pool(self):
+    def test_one_vertex_loop_for_streak_and_glow(self):
         q = function("emit_quad4")
         self.assertIn("v.argb = k < 2 ? argb01 : argb23;", q)
         self.assertIn("v.u = (k & 1) ? uv[2] - uin : uv[0] + uin;", q)
@@ -67,9 +67,8 @@ class Shared(unittest.TestCase):
 class Draw(unittest.TestCase):
     def test_gates(self):
         body = function("draw_vehicle_lights")
-        self.assertIn("if (head > 0.0f && lamp_knob(GH_VH_ON) > 0.5f) {", body)   # #282: both lighting values (FIXED SUN gone)
         self.assertIn("tail > 0.0f && lamp_knob(GH_VT_ON) > 0.5f", body)
-        self.assertIn("vpool_glow(v, &vp, t->marker_headlight, head, lamp_knob(GH_VH_LV), col);", body)
+        self.assertNotIn("vpool", body)   # her order 2026-11-15: no card on the ground
         self.assertIn("vtail_streaks(v, &vp, t->marker_taillight, tail, lamp_knob(GH_VT_LV), col, slot);", body)
         self.assertIn("t->marker_headlight, 1.0f, VLIGHT_HEAD_NEAR, VLIGHT_HEAD_FAR, head, head_rgb, 1);", body)   # flare view gate on
         self.assertIn("t->marker_taillight, -1.0f, VLIGHT_TAIL_NEAR, VLIGHT_TAIL_FAR, tail, tail_rgb, 0);", body)
@@ -88,46 +87,83 @@ class Flare(unittest.TestCase):
         self.assertIn("power * gain", glow)
 
     def test_the_light_itself_never_goes_off(self):
-        # her rule 2026-11-08: turning away / blocked / from behind dims the FLARE only; the pools and the spot have no view gate
-        for name in ("vpool_glow", "vpool_quad", "vehicle_headlights_frame"):
+        # her rule 2026-11-08: turning away / blocked / from behind dims the FLARE only; the spot (and its wedge) has no view gate
+        for name in ("vehicle_headlights_frame", "wedge_chunk", "head_simple_chunk"):
             body = function(name)
             self.assertNotIn("vlamp_view_gain", body, name)
             self.assertNotIn("coll_trace_vision", body, name)
             self.assertNotIn("view_eye", body, name)
 
 
-class Pools(unittest.TestCase):
-    def test_ground_is_one_down_ray_from_the_lamp(self):
-        body = function("vpool_quad")
-        self.assertIn("w[2] + VPOOL_RAY_UP", body)
-        self.assertIn("w[2] - VPOOL_RAY", body)
-        self.assertIn("!coll_trace(a, b, 0.0f, &t) || t.fraction >= 1.0f || t.normal[2] < 0.5f", body)   # no floor / a wall = no pool
+class Wedge(unittest.TestCase):
+    """Her order 2026-11-15: the SH4DER-PVR demo's wedge, local (W1): the chunks a headlight spot reaches are dimmed outside its cone, before the spot is added."""
 
-    def test_quad_lies_on_the_plane_sh4zam(self):
-        body = function("vpool_quad")
-        self.assertIn("shz_vec3_normalize(shz_vec3_init(t.normal[0], t.normal[1], t.normal[2]))", body)
-        self.assertIn("shz_vec3_sub(f, shz_vec3_scale(n, shz_vec3_dot(f, n)))", body)   # forward on the floor
-        self.assertIn("shz_vec3_cross(n, fw)", body)
-        self.assertIn("shz_vec3_scale(n, VPOOL_LIFT)", body)
-        self.assertIn("streak_screen(c[0], c[1], &e[0], &e[1]) || !streak_screen(c[2], c[3], &e[2], &e[3])", body)   # the shared projection
+    def test_the_lamps_are_marked(self):
+        self.assertIn("l->flags = DYNLIGHT_F_DYNAMIC | DYNLIGHT_F_NO_SPECULAR | DYNLIGHT_F_PORT_HELD | DYNLIGHT_F_PORT_HEADLAMP;", function("vehicle_headlights_frame"))
+        self.assertIn("#define DYNLIGHT_F_PORT_HEADLAMP 0x100000u", (ROOT / "src" / "dynlight.h").read_text(encoding="utf-8"))
 
-    def test_gouache_v6_look(self):
-        """Gouache 2026-11-08 / v6 2026-11-09: level 0.6, 30 % feather, far edge warm at 0.25 (a fan, not a comet), near half width 0.25, length 0.8 of 6,
-        tail streak half length and narrower, starting on the body; ONE pool at the front pair's middle."""
-        for d in ("VPOOL_LEVEL 0.6f", "VPOOL_FEATHER 0.42f", "VPOOL_FAR_RGB 0.0f", "VPOOL_RAD_NEAR 0.12f", "VPOOL_LEN 6.0f", "VPOOL_NEAR 0.05f", "VPOOL_RAD 6.0f",
-                  "VTRAIL_POINTS 9", "VTRAIL_SLOTS 3", "VTRAIL_RAD 0.06f"):   # #198 Gouache A: a fan from the bumper, the far end fades; the brake trail
-            self.assertIn("#define " + d, LEVEL)
-        self.assertNotIn("VPOOL_MEET", LEVEL)
-        q = function("vpool_quad")
-        self.assertIn("VPOOL_FEATHER * 0.5f * (uv[2] - uv[0])", q)
-        self.assertIn("const float far = level * VPOOL_FAR_RGB;", q)
-        self.assertIn("pack_rgb(0xff000000u, rgb[0] * far, rgb[1] * far, rgb[2] * far)", q)
-        g = function("vpool_glow")
-        self.assertIn("fx_sheet_ready(FX_SHEET_FLASH)", g)
-        self.assertIn("vlamp_level(m, power, lv) * VPOOL_LEVEL", g)
-        self.assertIn("vlamp_marker_rows(v, marker, 1.0f)", g)
-        self.assertEqual(g.count("vpool_quad("), 1)   # one pool a Warthog, at the middle
-        self.assertIn("shz_vec3_scale(mid, shz_invf(k))", g)
+    def test_the_dim(self):
+        body = function("wedge_chunk")
+        self.assertIn("if (!(fl[k].flags & DYNLIGHT_F_PORT_HEADLAMP)) continue;", body)          # no other light makes a wedge
+        self.assertIn("const float inside = shz_saturatef(cs * l->fscale + l->foffset), a = 1.0f - d2 * l->inv_r2;", body)   # the spot's own cone; 0 at the radius
+        self.assertIn("const float away = shz_saturatef((d2 - WEDGE_NEAR * WEDGE_NEAR) * near_k);", body)                  # Gouache: off the car
+        self.assertIn("t = shz_fminf(t, (1.0f - inside) * (1.0f - cs * cs) * away * a * a);", body)                        # none in a fan, none straight behind
+        self.assertIn("if (d2 >= l->radius * l->radius) { t = 0.0f; break; }", body)
+        self.assertIn("const float dim = 1.0f - k * t;", body)
+        self.assertIn("if (dim >= 1.0f) continue;", body)
+        self.assertIn("#define WEDGE_LEVEL 0.5f", LEVEL)                                         # Gouache: 0.35 in all, never 0.7
+        self.assertIn("#define WEDGE_NEAR 1.5f", LEVEL)
+        self.assertIn("#define WEDGE_FULL 3.5f", LEVEL)
+        self.assertIn("#define WEDGE_DIM 0.7f", LEVEL)                                           # the demo's share
+
+    def test_the_copy_of_the_rule(self):
+        def share(cs, d, inside=None, r=12.0, near=1.5, full=3.5):
+            inside = min(max(cs * 2.0, 0.0), 1.0) if inside is None else inside
+            a = max(1.0 - d * d / (r * r), 0.0)
+            n = min(max((d * d - near * near) / (full * full - near * near), 0.0), 1.0)
+            return (1.0 - inside) * (1.0 - cs * cs) * n * a * a
+        dim = lambda t, gate=1.0: 1.0 - gate * 0.5 * 0.7 * t
+        self.assertEqual(share(1.0, 5.0), 0.0)                    # in the fan: untouched
+        self.assertEqual(share(-1.0, 5.0), 0.0)                   # straight behind the car (the camera's side): untouched
+        self.assertEqual(share(0.0, 1.0), 0.0)                    # on the car: untouched
+        self.assertEqual(share(0.0, 12.0), 0.0)                   # at the radius: untouched (no border)
+        self.assertGreater(share(0.0, 4.0), share(0.0, 8.0))      # beside the pool: the most, fading long
+        self.assertGreaterEqual(dim(1.0), 0.65 - 1e-6)            # never darker than 0.35 off
+        self.assertEqual(dim(share(0.0, 4.0), 0.0), 1.0)          # daylight (gate 0): nothing
+
+    def test_before_the_light_is_added(self):
+        for name, call in (("dyn_chunk", "if (wedge_k > 0.0f) wedge_chunk(c, src, dyn_frame.l, dyn_frame.count);"),
+                           ("head_simple_chunk", "if (wedge_k > 0.0f) wedge_chunk(c, src, head_simple.l, head_simple.count);")):
+            body = function(name)
+            self.assertLess(body.index(call), body.index("dyn_shade_chunk(c, src);"), name)
+            self.assertLess(body.index("if (!d->count) return;"), body.index(call), name)   # only a chunk a light reaches
+
+    def test_dark_gate_and_reset(self):
+        self.assertIn("wedge_k = lamps > 0 ? WEDGE_LEVEL * sh4der_torch_dark_range(flash.lum_avg, SH4DER_TORCH_DARK_LO, SH4DER_TORCH_DARK_HI) : 0.0f;", function("wedge_frame"))
+        update = function("dyn_frame_update")
+        self.assertIn("head_simple.count = 0; head_simple_on = 0; wedge_k = 0.0f;   /* #177 */", update)   # every frame starts with none
+        self.assertLess(update.index("wedge_k = 0.0f;"), update.index("if (CPERF_OFF(CP_DYNLIGHT)) return;"))
+        self.assertIn("        wedge_frame(nvh);   /* #177 */", function("dyn_frame_finish"))
+
+
+class SimpleSpots(unittest.TestCase):
+    """Her order 2026-11-15: the spots on at PERFORMANCE too (OBJECT LIGHTING SIMPLE): the world's chunks alone, dyn_lights_on stays 0."""
+
+    def test_the_frame(self):
+        update = function("dyn_frame_update")
+        block = ("    if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS && !cine_point_lights()) {   /* #177")
+        self.assertIn(block, update)
+        self.assertIn("        head_simple.count = vehicle_headlights_frame(head_simple.l, WEDGE_LAMPS);\n        head_simple_on = head_simple.count > 0;\n        wedge_frame(head_simple.count);", update)
+        self.assertLess(update.index(block), update.index("if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS && !cine_point_lights()) return;"))   # SIMPLE still returns: no other live light
+        self.assertIn("#define WEDGE_LAMPS 4", LEVEL)
+        self.assertIn("#define VHEAD_LIGHTS_MAX 4", LEVEL)
+
+    def test_the_world_takes_them(self):
+        self.assertIn("            if (head_simple_on) head_simple_chunk(c, src);   /* #177", LEVEL)
+        self.assertIn("mode == XF_LIT && !sample && !dyn_lights_on && !CHEST_NEEDED && !head_simple_on)", LEVEL)   # the colour floats are written for it
+        body = function("head_simple_chunk")
+        self.assertIn("dynlight_draw_world(&dyn_set, fl, OBJ_LIGHT_GAIN * brightness, &d->l[d->count++]);", body)   # FULL's own term
+        self.assertNotIn("dyn_lights_on = ", body)
 
 
 class Tail(unittest.TestCase):
