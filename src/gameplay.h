@@ -562,7 +562,7 @@ typedef struct {
     struct { uint8_t kind, age; } dive[GP_MAX_ACTORS];   /* F-PARITY-EVADE (gameplay.c "AI dive"), per actor slot (gameplay_actor_t keeps its size): kind 0 none, else 1 + GP_DIVE_* while the dive / evade clip runs; age = ticks played */
     uint32_t rng, tick, events, dropped_ticks, projectile_serial;
     uint32_t player_shot_tick;   /* F-GRUNT-GRENADE: the tick the player last fired (gameplay_fire_projectile / gameplay_hitscan_def with owner -1): a target "shooting" (prop->shooting) for the danger emotion */
-    struct { uint8_t trying, wind, danger; uint32_t check; float aim[3]; } gren[GP_MAX_ACTORS];   /* per actor slot (gameplay_actor_t keeps its size): grenade_trying_to_throw (actions.c :3302), the wind-up ticks left of a throw (0 none), the tick + 1 of the last check (:3352), the planned throw velocity in wu a tick */
+    struct { uint8_t trying, wind, danger, hand_set; uint32_t check; float aim[3], hand[3]; } gren[GP_MAX_ACTORS];   /* per actor slot (gameplay_actor_t keeps its size): grenade_trying_to_throw (actions.c :3302), the wind-up ticks left of a throw (0 none), the tick + 1 of the last check (:3352), the planned throw velocity in wu a tick */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     uint8_t over_charging[GP_MAX_ACTORS];   /* MP, a guest human: bit 0 its over shield filling (damage.c:2043-2058), as player.over_charging; bit 1 it took the camouflage, level.c mp_bots_camo_tick starts the timer */
     float actor_camo_damage[GP_MAX_ACTORS];   /* MP (F15.camo): the `active camouflage damage` the hits dealt an actor since level.c last took it (units.c :7050), level.c mp_bots_camo_tick */
@@ -1060,6 +1060,10 @@ void gameplay_player_pools(const gameplay_t *g, float *body, float *shield);
 int gameplay_throw_grenade(gameplay_t *g, const float eye[3], const float dir[3]);
 /* The same thrown early (OpenCE units.c:11950-11963): power 0..1 scales the throw speed and (1 - power) of a 0.6 to 1.4 wu/s drop along the aim is added; power >= 1 is gameplay_throw_grenade. */
 int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float dir[3], float power);
+/* #385: 1 while the wind-up of slot's throw runs (its grenade is in the hand, OpenCE unit_throw_grenade_move_to_hand); *type gets the grenade type. */
+int gameplay_actor_grenade_in_hand(const gameplay_t *g, int slot, int *type);
+/* #385 v2: the level sets the left hand point of a throwing actor each drawn frame; the release starts the flying grenade there (hand_set 0: the old 0.75 height point). */
+void gameplay_set_actor_grenade_hand(gameplay_t *g, int slot, const float p[3]);
 #if DCE_MULTIPLAYER
 /* Host-owned human grenade, using the local player's origin/velocity model.
  * Counts and selection are host inventory; only a successful spawn consumes.
