@@ -507,7 +507,7 @@ def idle_node_world(tag, nodes, anims):
 
 
 # ---------------------------------------------------------------------------------------------------- PVR textures
-_FORMATS = {0: "ARGB1555", 1: "RGB565", 2: "ARGB4444"}
+_FORMATS = {0: "ARGB1555", 1: "RGB565", 2: "ARGB4444", 4: "PAL8"}
 
 
 def _unpack_pixels(px, fmt):
@@ -544,6 +544,8 @@ def decode_pvr(data, side, fmt, flags, mips, height=0):
     height: a rectangle's rows (sky, single level, a row or column of twiddled squares); 0 = square.
     -> RGBA uint8 (height or side, side, 4)."""
     twiddled, vq, mipped = bool(flags & cbm.F_TWIDDLE), bool(flags & cbm.F_VQ), bool(flags & cbm.F_MIPS)
+    if fmt == cbm.FMT_PAL8:   # #405: its own palette, one level
+        return cbm.pal8_decode(data, side)
     if vq:
         book = np.frombuffer(data, "<u2", 1024).reshape(256, 4)
         h = height or side

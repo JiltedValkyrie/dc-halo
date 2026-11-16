@@ -50,6 +50,7 @@ USE_IMPORT = True     # --no-import clears it
 
 FMT_1555, FMT_565, FMT_4444 = 0, 1, 2
 FMT_BUMP = 3  # native PVR S/R angles; never interpret as RGB or VQ colour blocks
+FMT_PAL8 = 4  # #405: 256 ARGB8888 palette entries (1,024 B, little endian) then one index byte a texel, twiddled, one level (pal8_encode); level.c TEX_FMT_PAL8
 BUMP_SIDE = 64  # 8 KiB raw: close to old 128px VQ relief (7510 bytes), no angle mip/filter seams
 F_TWIDDLE, F_VQ, F_MIPS = 1, 2, 4
 
@@ -167,6 +168,14 @@ SIDE_CAPS = {
                                                                              # the worst case (the plasma it replaces stays resident) must fit; 128 px (7,510 B, Gouache's pick) only after the b13 a50 VRAM ledger shows the plasma gone
     "characters\\jackal\\bitmaps\\shield noise": 64,
 }
+# #405 (her b40 report: the volume light shaft draws in hard steps; her GO, Gouache's look verdict 2026-11-15: palette, 64 px). The shaft is one long soft ramp of ALPHA, and
+# ARGB4444 holds 16 alpha steps (truncated, so the faint top was cut off too). OpenCE draws the tag alpha blended (shader_transparent_generic, framebuffer blend function
+# `alpha blend`), which stays. DREAMCAST ADAPTATION (storage only): an 8 bit palette texture, 256 ARGB8888 entries, so the alpha has its full 8 bits; 64 px, one level:
+# 1,024 B palette (not VRAM: the PVR's palette RAM) + 4,096 B of texels, against 7,510 B for the 128 px ARGB4444 VQ chain. ONE such bitmap a map: the game has one free
+# 8 bit palette bank in a level (bank 3, src/sun_glow.h's bank map). An ordered alpha dither of the 4444 map was tried first (0 KB): it shows as a weave over the shaft.
+PAL8_BITMAPS = {"levels\\b40\\bitmaps\\b40_volumelight": 64}   # path -> side (b40, c40)
+PAL8_HEAD = 1024
+PAL8_KMEANS_ITERS = 12
 SIDE_CAP_SKIP_MAPS = {"characters\\jackal\\bitmaps\\shield noise": ("a10",)}
 # Gouache's look gate (round 2): lone bright green / cyan dirt texels in the 64 px dropship mask (4 after VQ, 255 in G or B). Cause: PIL premultiplies RGBA for the
 # resize, so a near-transparent texel (alpha 0-6) gets its colour divided by a tiny alpha and lands far above the source's own range (source max RGB 30 / 163 / 187).
@@ -1004,6 +1013,35 @@ def twiddle_order(w, h=None):
     return t.reshape(-1), (ys * w + xs).reshape(-1)
 
 
+def pal8_encode(rgba):
+    """RGBA uint8 (square) -> the FMT_PAL8 blob: 256 palette entries (k-means over RGBA, so the alpha ramp gets entries as the colour does; u32 ARGB, little endian),
+    then the texels' nearest entry, twiddled. No dither: the palette's steps are under one 8 bit level on a ramp."""
+    h, w = rgba.shape[:2]
+    assert h == w and rgba.shape[2] == 4, "a square RGBA picture"
+    flat = rgba.reshape(-1, 4).astype(np.float32)
+    centers, _ = kmeans(flat, k=256, iters=PAL8_KMEANS_ITERS, seed=1)
+    centers = np.clip(np.rint(np.asarray(centers, np.float32)), 0, 255)
+    index = np.asarray(nearest(flat, centers)).astype(np.uint8)
+    pal = np.zeros((256, 4), np.uint32)
+    pal[:len(centers)] = centers.astype(np.uint32)
+    argb = (pal[:, 3] << 24) | (pal[:, 0] << 16) | (pal[:, 1] << 8) | pal[:, 2]
+    t, lin = twiddle_order(w, h)
+    out = np.empty(w * h, np.uint8)
+    out[t] = index[lin]
+    return argb.astype("<u4").tobytes() + out.tobytes()
+
+
+def pal8_decode(blob, side):
+    """The FMT_PAL8 blob -> RGBA uint8 (side x side): what the PVR looks up."""
+    argb = np.frombuffer(blob, "<u4", 256)
+    index = np.frombuffer(blob, np.uint8, side * side, PAL8_HEAD)
+    t, lin = twiddle_order(side, side)
+    plain = np.empty(side * side, np.uint8)
+    plain[lin] = index[t]
+    c = argb[plain]
+    return np.stack([(c >> 16) & 255, (c >> 8) & 255, c & 255, c >> 24], -1).astype(np.uint8).reshape(side, side, 4)
+
+
 def pack_pixels(rgba, fmt):
     a = rgba[..., 3].astype(np.uint16); r = rgba[..., 0].astype(np.uint16)
     g = rgba[..., 1].astype(np.uint16); b = rgba[..., 2].astype(np.uint16)
@@ -1767,6 +1805,8 @@ def target_size(path, w, h, cat, limit):
         return min(hero512_twin_side(w, h), limit), 0   # never upscaled
     if cat == "sky" and w != h:
         return rect_for(w, h, limit)
+    if path.lower() in PAL8_BITMAPS:
+        return min(side_for(w, h, limit), PAL8_BITMAPS[path.lower()]), 0   # #405
     if path.lower() in SIDE_CAPS and MAP_ID not in SIDE_CAP_SKIP_MAPS.get(path.lower(), ()):
         return min(side_for(w, h, limit), SIDE_CAPS[path.lower()]), 0   # #141: the dropship beam's colour map, the jackal shield noise (not a10)
     return side_for(w, h, limit), 0
@@ -1922,6 +1962,9 @@ def convert_tag(m, tag, cc=None, twin=None):
         levels = mip_chain(img, side, height or None)
         if cat == "interface":
             levels = levels[:1]  # UI: no mips (the reflection sphere map keeps its chain)
+        pal8 = tag.path.lower() in PAL8_BITMAPS and bi == 0 and not cc and not height and fmt == FMT_4444   # #405
+        if pal8:
+            levels = levels[:1]   # one level: the texture cap and the fit ladder (texcap.h) halve 16 bit and VQ chains only, so this entry gives them no chain to take
         grey_px = None
         if cat == "detail":
             shift = int(round(math.log2(bd["width"] / side))) if bd["width"] > 0 else 0
@@ -1941,7 +1984,9 @@ def convert_tag(m, tag, cc=None, twin=None):
         flags = F_TWIDDLE | (F_MIPS if len(levels) > 1 else 0)
         if tag.path.lower() in HIRES512_BITMAPS and side > 256:
             flags |= F_KEEP512   # texcap.h: past TEXCAP_MAX_SIDE for this map only
-        if use_vq:
+        if pal8:
+            fmt, blob = FMT_PAL8, pal8_encode(np.asarray(levels[0]).astype(np.uint8))
+        elif use_vq:
             iters_ = VEHICLE_KMEANS_ITERS if veh else VQ_KMEANS_ITERS
             blob = None
             if DITHER_BAKE and not dither_excluded(tag.path) and cat in DITHER_CATS and fmt == FMT_565 and a.min() >= 250 and not veh and grey_px is None and (height in (0, None) or height == side) and bi == 0 and not cc and tag.index not in REFLECT and tag.index not in WEAR and tag.index not in TINT:

@@ -735,6 +735,12 @@ typedef struct {
 
 #define TEX_H(e) ((e)->height ? (e)->height : (e)->side)
 #define TEX_FMT_BUMP 3
+/* #405 (her b40 report: the volume light shaft draws in hard steps; her GO 2026-11-15): pak fmt 4, an 8 bit palette texture (convert_bitmaps.py FMT_PAL8 / PAL8_BITMAPS):
+ * TEX_PAL8_HEAD bytes of palette (256 ARGB8888 entries: the alpha's full 8 bits, where ARGB4444 has 16 steps), then one twiddled index byte a texel, one level. The draw is
+ * the entry's usual headers (the shaft: alpha blended, as OpenCE). One such texture a map: bank 3 is the one free 8 bit bank in a level (sun_glow.h's bank map). */
+#define TEX_FMT_PAL8 4
+#define TEX_PAL8_BANK 3u
+#define TEX_PAL8_HEAD 1024u
 
 /* F-BITMAP-HDR-LAZY (#35 heap): one 64 B row per bitmaps.pak entry; five of its six headers (160 B) live in a slab slot taken when it first uploads (make_headers),
  * read through GPU_TEXTURE_HDR. Was 256 B a row (all six inline, 32 B aligned), for every entry, uploaded or not. detail_mul2 stays inline: the frozen F82
@@ -2147,6 +2153,15 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
     if (e->pad[1] == H2_PAK_MARK && h2_pak_file) src = h2_pak_file;   /* a Halo 2 arena's texture: its own bsp/<name>.h2bm */
     int read_ok = loading_textures ? loading_read(src, e->offset, tmp, e->size)
                                    : read_at(src, e->offset, tmp, e->size);
+    if (read_ok && e->fmt == TEX_FMT_PAL8) {   /* #405: the palette goes to the PVR's palette RAM, the texels alone to VRAM */
+        const uint32_t texels = e->size > TEX_PAL8_HEAD ? (e->size - TEX_PAL8_HEAD + 31) & ~31u : 0u;
+        if (texels && (mem = pvr_mem_malloc(texels))) {
+            pvr_set_pal_format(PVR_PAL_ARGB8888);   /* the level's format (the sun ramp sets the same); a map with no sun has not set it yet */
+            for (unsigned i = 0; i < 256u; i++) pvr_set_pal_entry(TEX_PAL8_BANK * 256u + i, ((const uint32_t *)tmp)[i]);
+            menu_hud_dossier_palette();   /* as sun_tex_ready: 4 bit entries written as 4444 before the format changed are written again */
+            pvr_txr_load((uint8_t *)tmp + TEX_PAL8_HEAD, mem, texels);
+        }
+    } else
     if (read_ok && (mem = pvr_mem_malloc((e->size + 31) & ~31u)))
         pvr_txr_load(tmp, mem, (e->size + 31) & ~31u);
     free(tmp);
@@ -2164,6 +2179,7 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
 
 static uint32_t pvr_format(const pak_texture *e) {
     static const uint32_t colour[3] = { PVR_TXRFMT_ARGB1555, PVR_TXRFMT_RGB565, PVR_TXRFMT_ARGB4444 };
+    if (e->fmt == TEX_FMT_PAL8) return PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(TEX_PAL8_BANK) | PVR_TXRFMT_TWIDDLED;   /* #405 */
     uint32_t f = e->fmt == TEX_FMT_BUMP ? PVR_TXRFMT_BUMP : colour[e->fmt > 2 ? 2 : e->fmt];
     f |= (e->flags & 1) ? PVR_TXRFMT_TWIDDLED : PVR_TXRFMT_NONTWIDDLED;
     if (e->flags & 2)
