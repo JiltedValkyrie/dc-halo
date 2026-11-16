@@ -4092,6 +4092,11 @@ __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsi
         dmg_t dm = { .amount = damage_amount(g, lower, lo, hi, scale), .attacker = owner, .attacker_faction = faction, .slot = (uint8_t)damage_slot,
                      .proj = def, .scale = scale, .area = 1 };
         cause_damage(g, body, &dm, &ctx, owner_origin(g, owner, at), source, world);
+        if (body >= 0 && owner == -1 && faction == GP_PLAYER_FACTION && g->actors[body].state != GP_DEAD && hostile(g, GP_PLAYER_FACTION, g->actors[body].faction)) {   /* #390: a hurt enemy acknowledges the player whose blast hurt it (OpenCE actor_handle_damage -> actor_stimulus_damage, ai/actor_stimulus.c:616), as the bullet, projectile and melee hits above do */
+            gameplay_actor_t *a = &g->actors[body];
+            a->target = -1; a->last_seen = 2.0f;
+            memcpy(a->last_target, g->player_pos, sizeof(a->last_target));
+        }
     }
     /* CE fidelity F: the hittable vehicles in the sphere (objects_in_sphere finds the vehicle itself), measured to the nearest hull sphere. DIFFERENCE: no line of sight test for a
      * hull (damage.c:646 collision_blocked); the port's hulls are flying Banshees */
