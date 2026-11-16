@@ -908,8 +908,8 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             if (video_detail_distance[v->detail_distance] <= 0.0f) { lang_snprintf(value, cap, "< OFF >"); }
             else { lang_snprintf(value, cap, "< %d m >", metres(video_detail_distance[v->detail_distance])); }
             break;
-        case VROW_OBJECT_DISTANCE:   /* level.c object_reach: props, vehicles and allied / neutral bipeds fade out here; enemies keep their own rule */
-            *label = "OBJECT DISTANCE"; *note = "Props, vehicles and allies fade past this. Enemies show when they fight you.";
+        case VROW_OBJECT_DISTANCE:   /* level.c object_reach: props, vehicles and allied / neutral bipeds fade out here; enemies keep their own rule (#265: the 80 wu fade) */
+            *label = "OBJECT DISTANCE"; *note = "Props, vehicles and allies fade past this.";
             if (video_object_distance[v->object_distance] <= 0.0f) { lang_snprintf(value, cap, "< FAR >"); }
             else { lang_snprintf(value, cap, "< %d m >", metres(video_object_distance[v->object_distance])); }
             break;
@@ -1141,6 +1141,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT: case VROW_SKULL_GRUNT:
         case VROW_FLASH_BEAM: case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER: case VROW_LAMP_FILL: case VROW_LAMP_SWEEP:
         case VROW_FLASH_CARVE_START: case VROW_FLASH_CARVE_END:   /* #293 */
+        case VROW_DEBUG_ENEMY_CAP: case VROW_DEBUG_ENEMY_FADE:   /* #265 */
             debug_row_text(v, id, label, value, cap, note); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
             *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480." : video_aa_locked(v) ? "Off with AERIALS. Next load." : v->anti_aliasing == VIDEO_AA_2X ? "Smooths edges, HUD too. Next load." : "No edge smoothing.";
@@ -1194,7 +1195,7 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             lang_snprintf(value, cap, "%s", v->debug_serial ? "FULL" : SERIAL_VERBOSE ? "GATE ROWS" : "QUIET"); break;   /* a PARITYTEST image starts at GATE ROWS (the flood off), FULL sends all */
         case VROW_CMP_HIDE:
             *label = "ENEMY HIDE/SLEEP OFF";
-            *note = "Enemies past the object distance drawn and targetable again; far ones keep thinking. Applies at once.";
+            *note = "Enemies past 244 m drawn and targetable again; far ones keep thinking. Applies at once.";
             lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_HIDE_OFF ? "ON" : "OFF"); break;
         case VROW_CMP_TREES:
             *label = "CROSS-QUADS OFF";
@@ -1226,6 +1227,20 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             *note = notes[r];
             if (r == FLT_REACH) lang_snprintf(value, cap, "< %d M >", (int)((float)n * FLT_METRES_PER_WU + 0.5f));
             else lang_snprintf(value, cap, r <= FLT_EDGE ? "< %d DEG >" : "< %d%% >", n);
+            break;
+        }
+        case VROW_DEBUG_ENEMY_CAP: {   /* #265 (dev images): the most idle enemies the distance fade draws */
+            const int n = menu_enemy_cap_value();
+            *label = "FAR ENEMY CAP";
+            *note = "Most idle enemies drawn, furthest go first. Not saved.";
+            if (n) lang_snprintf(value, cap, "< %d >", n); else lang_snprintf(value, cap, "< OFF >");
+            break;
+        }
+        case VROW_DEBUG_ENEMY_FADE: {   /* #265: where an idle enemy starts to fade in (wu; metres x 3.048) */
+            const float wu = menu_enemy_fade_wu();
+            *label = "ENEMY FADE START";
+            *note = "Idle enemies fade in from this distance. Not saved.";
+            lang_snprintf(value, cap, "< %d M >", (int)(wu * 3.048f + 0.5f));
             break;
         }
         case VROW_FLASH_CARVE_START: case VROW_FLASH_CARVE_END: {   /* #293 (dev images): the note is the live read-out where the player stands */
