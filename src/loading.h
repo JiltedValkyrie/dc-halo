@@ -2,7 +2,7 @@
 #define LOADING_H
 #include <stdint.h>
 #include <stdio.h>
-/* Call between scenes, with PVR initialized, before blocking asset I/O. The screen is redrawn at most every 200 ms (the stream tick runs on every call). */
+/* Call between scenes, with PVR initialized, before blocking asset I/O. The screen is redrawn at most every 500 ms (loading.c LOADING_DRAW_MS; the stream tick runs on every call). */
 void loading_show(const char *stage, const char *asset);
 /* The same, drawn at once: a message nothing follows (a prompt waiting for the player, a note read during a sleep). */
 void loading_show_now(const char *stage, const char *asset);

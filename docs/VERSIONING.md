@@ -31,13 +31,14 @@ the hash is `nogit`; if `docs/BUILDS.md` cannot be read the build is `0`.
 
 ## When the version changes
 
-- **Every build is a version review (the user's rule, 2026-10-30):** before each numbered image dc-halo-lead re-estimates campaign percent against `docs/ROADMAP.md` and work finished since last image. Keeps version or raises it (never lowers). Decision and one-line estimate go in commit message and `docs/BUILDS.md` notes. Raised version restarts build number at 1.
+- **Every build is a version review (the user's rule, 2026-10-30):** before each numbered image dc-halo-lead re-estimates campaign percent against `docs/ROADMAP.md` and work finished since last image. The percent is asked at every IMAGE BUILD (her ruling 2026-11-15): Scholar and Parity each give one, and the version is their average ROUNDED DOWN (log: `docs/archive/campaign/CAMPAIGN_PERCENT.md`). Keeps version or raises it (never lowers). Decision and one-line estimate go in commit message and `docs/BUILDS.md` notes. Raised version restarts build number at 1.
 
 - **Who:** dc-halo-lead decides (user ruling 2026-10-28: version no longer user's call). Only progress on ported OpenCE campaign counts. Deviations from OpenCE Campaign (FIREFIGHT, OUTPOST, menus, editor, extras, tools) add nothing. Bump is own commit (`Version 0.3.8`) before image build, one-line progress estimate in message. Never goes backwards.
 - **How progress is measured:** against `docs/ROADMAP.md` and the blocks of `docs/archive/campaign/FULL_GAME_PLAN.md`, by what is finished and what is left, not by the plan's
   week estimates (far too slow: the user, 2026-10-26, project started 2026-10-14, her date for whole campaign is 2026-12-24 at latest). Work counts full
-  when coded and user booted it, half when only coded.
-- **Assessment 2026-10-26 (rough, lead):** about 30 % coded and booted, plus about 15 % coded and not yet booted at half weight, so about 38 %: `v0.3.8`.
+  when coded and user booted it. Coded and not booted counts 0 (Parity's ruling 2026-11-15, her delegation: only booted and proven work moves the percent; before that it
+  counted half).
+- **Assessment 2026-10-26 (rough, lead; HISTORY, superseded: it used the half weight rule that ended 2026-11-15):** about 30 % coded and booted, plus about 15 % coded and not yet booted at half weight, so about 38 %: `v0.3.8`.
   Done or mostly done: M0-M9, ten maps compiled as campaigns on two discs, cutscenes in engine, audio, the OpenCE biped mover, Warthog core, enemy behaviour
   (Jackal, Elite, Grunt), FIREFIGHT, the OUTPOST base. Left: Hunter / Flood / Sentinel behaviour, AI vocals on disc 2, the other vehicles, multiplayer, a measured stable
   frame rate on the big maps, the OUTPOST missions, and the booting of most of it.

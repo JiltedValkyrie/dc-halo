@@ -793,10 +793,6 @@
    "tr": "< ДАЛЕКО >"
   },
   {
-   "text": "< FIDELITY >",
-   "tr": "< КАЧЕСТВО >"
-  },
-  {
    "text": "< FINER, FOES TOO >",
    "tr": "< ТОНЬШЕ, И ВРАГИ >"
   },
@@ -867,10 +863,6 @@
   {
    "text": "< SUPER HIGH >",
    "tr": "< ОЧЕНЬ ВЫСОКИЙ >"
-  },
-  {
-   "text": "< XTREME >",
-   "tr": "< XTREME >"
   },
   {
    "text": "> Activate the map room",
@@ -12643,12 +12635,12 @@
    "tr": "Задаётся при создании профиля; теперь меняется только позывной."
   },
   {
-   "text": "Sets all but resolution and AGE. XTREME asks first. In a match: 100% distance.",
-   "tr": "Задаёт всё, кроме разрешения и ВОЗРАСТА. XTREME сначала спросит. В матче: дальность 100%."
+   "text": "Sets all but resolution and AGE. In a match: 100% distance.",
+   "tr": "Задаёт всё, кроме разрешения и ВОЗРАСТА. В матче: дальность 100%."
   },
   {
-   "text": "Sets every option but resolution and AGE. XTREME asks first.",
-   "tr": "Задаёт все настройки, кроме разрешения и ВОЗРАСТА. XTREME сначала спросит."
+   "text": "Sets every option but resolution and AGE.",
+   "tr": "Задаёт все настройки, кроме разрешения и ВОЗРАСТА."
   },
   {
    "text": "Sets every tab at once, AGE aside. Change one and it reads CUSTOM.",
@@ -16383,16 +16375,16 @@
    "tr": "Пишет в маленький блокнот между пациентами, нумерует каждую рану и поднимает отряд по порядку."
   },
   {
-   "text": "XTREME NOT APPLIED",
-   "tr": "XTREME НЕ ПРИМЕНЁН"
+   "text": "NOT APPLIED",
+   "tr": "НЕ ПРИМЕНЕНО"
   },
   {
-   "text": "XTREME recommends 320x240. The resolution changes when you reload.",
-   "tr": "Для XTREME рекомендуется 320x240. Разрешение сменится при перезагрузке."
+   "text": "320x240 is recommended. The resolution changes when you reload.",
+   "tr": "Рекомендуется 320x240. Разрешение сменится при перезагрузке."
   },
   {
-   "text": "XTREME uses 320x240. Saves, then goes to the main menu. RESUME plays at 320x240.",
-   "tr": "XTREME работает в 320x240. Игра сохранится и выйдет в главное меню. ПРОДОЛЖИТЬ — уже в 320x240."
+   "text": "Uses 320x240. Saves, then goes to the main menu. RESUME plays at 320x240.",
+   "tr": "Режим 320x240. Игра сохранится и выйдет в главное меню. ПРОДОЛЖИТЬ — уже в 320x240."
   },
   {
    "text": "YARD SECURED. ROOM FOR A REAL BASE.",
