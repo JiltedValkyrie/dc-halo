@@ -216,6 +216,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "firefight_spawn.h"   /* SPAWN ROTATION: where a wave's unit appears (her boot 2026-10-25, item 3) */
 #include "firefight_sentinel.h"   /* OUTPOST O10: QUARANTINE's sentinels fly (FIREFIGHT only) */
 #include "sentinel_separate.h"   /* #387: the sentinels keep apart from each other (firefight_separate) */
+#include "camp_unhandled.h"   /* silent-failure row of campaign_events */
 #include "outpost.h"              /* OUTPOST_RELEASE */
 #include "outpost_save.h"         /* HALOPOST: the contracts a mission clear marks (d2's O1) */
 #include "outpost_missions.h"     /* OUTPOST O6: the missions, the open graph, the briefings */
@@ -18491,7 +18492,9 @@ static void balanced_note(const model_t *m, const placement_t *pl, float dist2) 
 static uint32_t aifire_alert_tick;
 static uint8_t aifire_seen[32];   /* the spawn row's variants seen, and the rows printed: a variant index means another actor on the next map (aifire_map_reset) */
 static unsigned aifire_rows, doorset_rows;   /* doorset_rows: the DOORSET rows of this level (CAMP_DOOR) */
-static void aifire_map_reset(void) { memset(aifire_seen, 0, sizeof(aifire_seen)); aifire_rows = 0; doorset_rows = 0; aifire_alert_tick = 0; }
+static uint32_t camp_unhandled_seen;   /* camp_unhandled.h: the event types already named this level */
+static uint8_t camp_unhandled_rows;
+static void aifire_map_reset(void) { memset(aifire_seen, 0, sizeof(aifire_seen)); aifire_rows = 0; doorset_rows = 0; aifire_alert_tick = 0; camp_unhandled_seen = 0; camp_unhandled_rows = 0; }
 #if SERIAL_VERBOSE
 /* #267 (her c40 boot: no generator marker, no Cortana line, the marker jumps to the Banshee ledge): SCRIPT CONV / SOUND / NAV rows, one a script event, 64 a level */
 static unsigned script_diag_rows; static unsigned script_diag_map = ~0u; static uint32_t script_diag_tick;
@@ -40801,6 +40804,7 @@ static int campaign_events(float dt) {
             printf("SCRIPT SOUND tag %lu %s %lu ms conv %lu tick %lu\n",(unsigned long)e.arg,dialogue_duration_ms(e.arg) ? "queued" : "no line",(unsigned long)dialogue_duration_ms(e.arg),
                    (e.aux&0x10000u) ? (unsigned long)((e.aux>>8)&255u) : 0ul,(unsigned long)gameplay.tick);
 #endif
+        if(camp_unhandled_first(&camp_unhandled_seen,&camp_unhandled_rows,e.type)) printf("CAMP event %lu unhandled\n",(unsigned long)e.type);   /* no branch below or in campaign_ack takes this type: acked and dropped; once a type, 4 rows a level */
         uint8_t placed_fresh[CAMPAIGN_MAX_SPAWNS/8];
         memset(placed_fresh,0,sizeof(placed_fresh));
         /* object_destroy (list_get (ai_actors ref) n) (hs_library_external.c:479 hs_object_destroy -> object_delete; list_get :596): the unit
