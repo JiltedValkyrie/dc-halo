@@ -3472,17 +3472,17 @@ void level_firefight_contract_free(void) {
     ff_nav_buf = NULL; ff_nav_work = NULL; ff_walk_route = NULL;
     memset(&ff_walk, 0, sizeof(ff_walk));
 }
-static void ff_nav_load(void) {
-    if (!ff_contract_piece->nav_len) return;
-    ff_nav_buf = (uint8_t *)malloc(ff_contract_piece->nav_len);
+static void ff_nav_load(const ffaf_piece_t *piece) {
+    if (!piece->nav_len) return;
+    ff_nav_buf = (uint8_t *)malloc(piece->nav_len);
     ff_nav_work = (mp_nav_work_t *)malloc(sizeof(*ff_nav_work));
     ff_walk_route = (ff_walk_route_t *)calloc(GP_MAX_ACTORS, sizeof(*ff_walk_route));
-    if (ff_nav_buf && ff_nav_work && ff_walk_route && ffaf_read_nav(map_file("arenas.bin"), ff_contract_piece, ff_nav_buf) == FFAF_OK && mp_nav_parse(ff_nav_buf, ff_contract_piece->nav_len, &ff_walk) == 0) {
+    if (ff_nav_buf && ff_nav_work && ff_walk_route && ffaf_read_nav(map_file("arenas.bin"), piece, ff_nav_buf) == FFAF_OK && mp_nav_parse(ff_nav_buf, piece->nav_len, &ff_walk) == 0) {
         printf("FIREFIGHT contract nav: %u nodes, %u links (%lu B + %lu B work + %lu B routes, freed at the run's exit)\n", (unsigned)ff_walk.node_count, (unsigned)ff_walk.link_count,
-               (unsigned long)ff_contract_piece->nav_len, (unsigned long)sizeof(*ff_nav_work), (unsigned long)(GP_MAX_ACTORS * sizeof(*ff_walk_route)));
+               (unsigned long)piece->nav_len, (unsigned long)sizeof(*ff_nav_work), (unsigned long)(GP_MAX_ACTORS * sizeof(*ff_walk_route)));
         return;
     }
-    printf("FIREFIGHT contract nav: not loaded (%lu B, %s), the portal route\n", (unsigned long)ff_contract_piece->nav_len, ff_nav_buf && ff_nav_work && ff_walk_route ? "bad graph" : "no heap");
+    printf("FIREFIGHT contract nav: not loaded (%lu B, %s), the portal route\n", (unsigned long)piece->nav_len, ff_nav_buf && ff_nav_work && ff_walk_route ? "bad graph" : "no heap");
     free(ff_nav_buf); free(ff_nav_work); free(ff_walk_route);
     ff_nav_buf = NULL; ff_nav_work = NULL; ff_walk_route = NULL;
     memset(&ff_walk, 0, sizeof(ff_walk));
@@ -3502,8 +3502,18 @@ const ff_bsp_arena_t *level_firefight_contract_arena(int contract) {
         return NULL;
     }
     printf("FIREFIGHT contract %d: %s, %s (%lu B, freed at the run's exit)\n", contract, ff_contract_piece->name, ff_contract_piece->bsp, (unsigned long)sizeof(ffaf_piece_t));
-    ff_nav_load();
+    ff_nav_load(ff_contract_piece);
     return &ff_contract_piece->arena;
+}
+/* #413 (her v0.86 b2 shot: an Elite stuck against an ICEFALL ice rock, the portal route walks straight inside a cluster): a resident ARENA row (LANDFALL, HIGH GROUND, ICEFALL,
+ * WHITEOUT) walks its walk graph too. arenas.bin carries its record (unused: the resident row stays the arena) and its graph under its contract number; the record is read into
+ * a heap block only for the graph's place and freed at once (about 6.2 KB for the moment of the load). No arenas.bin or no row: the portal route, as before. */
+static void ff_nav_resident(int contract) {
+    ffaf_piece_t *p = (ffaf_piece_t *)malloc(sizeof(*p));
+    const int rc = p ? ffaf_load(map_file("arenas.bin"), contract, p) : FFAF_E_MEM;
+    if (rc == FFAF_OK) ff_nav_load(p);
+    else printf("FIREFIGHT arena nav: contract %d none (arenas.bin %d), the portal route\n", contract, rc);
+    free(p);
 }
 /* 69 ARENA (Halo: DCE DEPARTURE): FIREFIGHT on a piece of a real level. The arena's row of firefight_arenas.h for the host map, when FIREFIGHT_BSP_ARENA is on and the disc has its BSP. */
 static const ff_bsp_arena_t *firefight_bsp_arena_find(int pick) {
@@ -47974,6 +47984,7 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     level_set_map_folder((unsigned)host, host_folder);   /* disc 1's Flood: the Maw from /cd/ffmaw; leaving puts the menu's map and its folder back (level_set_map below) */
     const ff_bsp_arena_t *bsp_arena = cc && cc->pick == FF_PICK_CONTRACT ? level_firefight_contract_arena((int)contract_n) : firefight_bsp_arena_find(pick);   /* 69 ARENA: a real-level arena of this host (LANDFALL, HIGH GROUND, ICEFALL, WHITEOUT); a contract's file piece (M3) */
     if (ff_pick_flat_row(pick) < 0 && !bsp_arena && !cc) printf("FIREFIGHT arena: %s is not on this host, PURGATORY instead\n", ff_pick_names[pick]);
+    if (bsp_arena && !ff_contract_piece && bsp_arena->contract && !ff_walk.node_count) ff_nav_resident((int)bsp_arena->contract);   /* #413: a resident ARENA row's walk graph */
     if (bsp_arena) arena = bsp_arena->arena;   /* its rules: the base arena's (ring, spawn circle, MAYHEM, music) */
     const int run_pick = bsp_arena ? pick : ff_row_pick(arena);
     firefight_gravity(bsp_arena ? 1.0f : ff_arenas[arena].gravity_scale);   /* a real level keeps Halo's gravity (TERMINUS's small moon is the flat one's) */

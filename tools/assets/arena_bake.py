@@ -1076,7 +1076,7 @@ def emit_files(results):
     """{map id: the map's arenas file}: a header, an index of (contract, offset, length) in contract order, then the records."""
     by_map = {}
     for a, r in results:
-        if a["pick"] == PICK_CONTRACT:
+        if a["contract"]:   # #413: the free-play ARENA rows that carry a contract number (LANDFALL 9, HIGH GROUND 10, ICEFALL 20, WHITEOUT 21) too, for their walk graph
             by_map.setdefault(a["map"], []).append((a["contract"], piece_bytes(a, r), r.get("nav", b"")))
     files = {}
     for m, pieces in by_map.items():
@@ -1156,9 +1156,9 @@ def main(argv=None):
         if (m, bsp) not in cache:
             cache[(m, bsp)] = rasterise(read_dcb(float_dcb(ASSETS / "disc" / m / "bsp" / f"{bsp}.dcb")))
         b = bake_arena(r, cache[(m, bsp)])
-        if r["pick"] == PICK_CONTRACT and kept is not None:
+        if r["contract"] and kept is not None:
             b["nav"] = kept.get((m, r["contract"]), b"")
-        elif r["pick"] == PICK_CONTRACT:   # #410: its walk graph
+        elif r["contract"]:   # #410: its walk graph; #413 (her v0.86 b2 shot: an Elite stuck on an ICEFALL ice rock): the resident ARENA rows with a contract number too
             b["nav"], nav_nodes, nav_step = piece_nav(r, b)
             print(f"    nav {nav_nodes} nodes at {nav_step} wu, {len(b['nav'])} B")
         print(f"{r['label']}: start ({b['starts'][0][0]:.2f}, {b['starts'][0][1]:.2f}, {b['z']:.2f}), {b['valid']} cells, ring {len(b['ring'])}, spawns {len(b['spawns'])} "
