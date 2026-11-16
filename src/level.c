@@ -18476,6 +18476,9 @@ static void body_muzzle_capture(model_t *m, const placement_t *pl, const anim_ma
 /* #385 (Lead GO 2026-11-15; OpenCE units.c unit_throw_grenade_move_to_hand :7928 creates the grenade at the "left hand" marker when the wind-up ends, and holds it there to the release):
  * an actor in the wind-up of a throw holds its grenade card (grenade_models, resident for the thrown grenades) at the left hand marker of this frame's pose, looked up each time (no RAM kept).
  * No left hand marker on the model: the weapon hand's (hand_local, when resolved). DEPARTURE kept: the throw clip is not played (gameplay.c grenade_update), so the hand holds the card still.
+ * DEPARTURE (her b2 boot: an Elite hid its grenade for the whole wind-up): the elite model names its hands "left hand elite" / "right hand elite", so OpenCE's exact "left hand"
+ * (models.c:768 model_find_marker, _stricmp) misses and objects.c:2096 falls back to node 0, the pelvis, inside the body; the port fell back to the weapon hand, inside the gun.
+ * The elite's own left hand marker is taken second, so the grenade shows in its left hand as a grunt's does.
  * Cost: one marker lookup and one card per throwing actor per frame (ESTIMATE). */
 static void capture_held_grenade(const model_t *m, const placement_t *pl, const anim_mat_t *skin, int slot) {
     int type = 0;
@@ -18484,7 +18487,7 @@ static void capture_held_grenade(const model_t *m, const placement_t *pl, const 
     if (w < 0 || held_count >= GP_MAX_ACTORS + GP_MAX_PICKUPS) return;
     unsigned node = 0;
     anim_mat_t bind, marker, local, skinned, place, world;
-    if (model_marker(m, "left hand", 0, &node, &marker)) { model_node_bind(m, node, &bind); anim_mat_mul(&bind, &marker, &local); }
+    if (model_marker(m, "left hand", 0, &node, &marker) || model_marker(m, "left hand elite", 0, &node, &marker)) { model_node_bind(m, node, &bind); anim_mat_mul(&bind, &marker, &local); }
     else if (m->hand_ok) { node = m->hand_node; local = m->hand_local; }
     else return;
     if (skin) anim_mat_mul(&skin[node], &local, &skinned); else skinned = local;
