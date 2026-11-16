@@ -51,7 +51,7 @@
 #define GP_PLAYER_RADIUS 0.20f
 #define GP_INVALID_ID UINT32_MAX
 #define GP_WEAPON_KINDS 8         /* == WPN_TYPES (weapon.h), checked in level.c */
-#define GP_GRENADE_ENCOUNTERS 256
+#define GP_GRENADE_ENCOUNTERS (GP_ENCOUNTER_SEEN + 1)   /* one per scenario encounter (campaign.h CAMPAIGN_MAX_ENCOUNTERS) + one shared by the actors of none (an infection form); #385 offset: was 256 (mod) */
 #define GP_PLAYER_ACCELERATION_SCALE 0.7f   /* the cyborg biped's `acceleration scale` (damage.c :1050); a tag field the port does not export for the player yet */
 #define GP_GRENADE_TYPES 2         /* matg grenades: 0 human fragmentation, 1 covenant plasma */
 #define GP_GRENADE_MAX 4           /* matg grenades[].maximum count (a10: 4 of each) */
@@ -572,7 +572,7 @@ typedef struct {
     uint8_t actor_camo_on[GP_MAX_ACTORS];   /* GP_CAMO_ACTIVE (_unit_active_camouflaged_bit, cleared at death: units.c:2815), GP_CAMO_SUPER (_unit_super_camouflaged_bit) */
 #endif
     float knock_actor[GP_MAX_ACTORS][3];   /* damage.c :1040-1110: the velocity (wu a tick) a hit's `instantaneous acceleration` gives an actor; gameplay.c actor_knock walks it off, decaying by the run acceleration */
-    uint32_t grenade_throw_tick[GP_GRENADE_ENCOUNTERS];   /* encounter->last_grenade_throw_time + 1 (actions.c :2066 test_grenade), indexed by the actor's encounter id mod the table */
+    uint32_t grenade_throw_tick[GP_GRENADE_ENCOUNTERS];   /* encounter->last_grenade_throw_time + 1 (actions.c :2066 test_grenade), indexed by the actor's encounter id, the last entry for none */
     uint8_t grenades_enabled_off;   /* ai_grenades false (ai.c:1905: enabled by default) */
     uint8_t dialogue_triggers_off;  /* ai_dialogue_triggers false or a cinematic running (ai.c:566, cinematics.c:192 / :247; on by default): src/aivox.c makes no idle chatter or communication line (fills the pad byte before persistent_count) */
     uint16_t persistent_count, pickup_save_count, persistent_cap;
