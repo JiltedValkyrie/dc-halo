@@ -36,6 +36,7 @@ class Cap(unittest.TestCase):
 
     def test_library_pools_never_above_the_cores_number(self):
         with patch.object(launcher, "bake_limits", return_value=fake_limits(28, [])), patch.dict(launcher.os.environ, {"NUMBA_NUM_THREADS": "64", "OMP_NUM_THREADS": "8"}):
+            launcher.os.environ.pop("OPENBLAS_NUM_THREADS", None)   # unset here: a caller's own cap (the launcher's suite run sets 2) is not this test's input; patch.dict puts it back
             env = launcher.kos_env({})
         self.assertEqual(("28", "8", "28"), (env["NUMBA_NUM_THREADS"], env["OMP_NUM_THREADS"], env["OPENBLAS_NUM_THREADS"]))
 
