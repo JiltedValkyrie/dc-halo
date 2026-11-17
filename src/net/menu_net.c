@@ -569,11 +569,55 @@ static int menu_net_why(int st) {
     }
 }
 
+#if defined(DCE_XP_AUTOJOIN) && DCE_XP_AUTOJOIN
+#include <arch/timer.h>
+/* XP_AUTOJOIN (test images only, mk/mp.mk): the player's own path without the pad, as menu.c's accept on PAGE_MP_BROWSER: CROSSPLAY on, FIND MATCH's
+ * list, the official row (XPPINS.CFG line 1). Again when the list fails, the row is not joinable, or the lobby ends without a match (or after one). */
+static void xp_autojoin_tick(menu_t *m) {
+    static uint8_t stage;
+    static uint32_t at, tries;
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    if (!at) { at = now + 6000u; printf("XPQA autojoin: armed, first try in 6 s\n"); return; }
+    if (stage == 2) {
+        if (native) { at = now + 8000u; return; }
+        if ((int32_t)(now - at) < 0) return;
+        printf("XPQA autojoin: no lobby (page %d, error %u): again\n", (int)m->page, (unsigned)m->mp_net.error);
+        stage = 0; at = now + 2000u; return;
+    }
+    if ((int32_t)(now - at) < 0) return;
+    if (stage == 0) {
+        m->mp_native = 1; m->mp_kind = MP_KIND_FIND; m->mp_kind_row = MP_KIND_JOIN;
+        m->page = PAGE_MP_BROWSER; m->mp_row = 0; m->mp_start_wait = 0;
+        menu_directory_refresh(m);
+        printf("XPQA autojoin: try %lu: crossplay on, list requested\n", (unsigned long)++tries);
+        stage = 1; at = now + 45000u; return;
+    }
+    const directory_browser_view_t *v = crossplay_provider_view();
+    if (v->state == DB_READY && v->count) {
+        int row = -1;
+        for (unsigned i = 0; i < v->count && row < 0; i++) if (v->rows[i].official) row = (int)i;
+        if (row >= 0 && v->rows[row].joinable && !menu_directory_join(m, (unsigned)row)) {
+            m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_GO; m->mp_join_edit = 0; m->mp_join_listed = 1;
+            printf("XPQA autojoin: joining row %d \"%s\" %s\n", row, v->rows[row].name, v->rows[row].map);
+            stage = 2; at = now + 20000u; return;
+        }
+        printf("XPQA autojoin: official row %d not joinable (reason %u): again in 5 s\n", row, row >= 0 ? (unsigned)v->rows[row].reason : 0u);
+        stage = 0; at = now + 5000u; return;
+    }
+    if (v->state == DB_ERROR || v->state == DB_EMPTY || v->state == DB_CANCELLED || (v->state == DB_READY && !v->count) || (int32_t)(now - at) >= 0) {
+        printf("XPQA autojoin: list state %u error %u: again in 5 s\n", (unsigned)v->state, (unsigned)v->error);
+        stage = 0; at = now + 5000u;
+    }
+}
+#endif
 void menu_net_tick(menu_t *m) {
     static uint8_t last;   /* the status last frame: a new failure is one pop-up */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     xplist_menu = m;
     crossplay_provider_poll();
+#if defined(DCE_XP_AUTOJOIN) && DCE_XP_AUTOJOIN
+    xp_autojoin_tick(m);
+#endif
     if (m->page == PAGE_MP_BROWSER && menu_mp_crossplay_on(m)) m->mp_row = crossplay_provider_track(m->mp_row);
     /* The title menu redraws only when menu_t changes: a new list has to show there. */
     { static uint32_t xplist_revision; const uint32_t r = crossplay_provider_view()->revision; if (r != xplist_revision) { xplist_revision = r; m->mp_crossplay_revision = r; } }

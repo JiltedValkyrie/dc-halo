@@ -26,6 +26,11 @@ static int mp_native_move(mp_run_t *r,unsigned slot,const net_action_t *action,
     if (!(unit->valid&OPENCE_PLAYER_BOUND) || !(unit->unit.flags&OPENCE_UNIT_ALIVE)) return 1;
     gameplay_actor_t *actor=own?NULL:&gameplay.actors[unit->local_unit];
     if (own?gameplay.player.dead:!actor->occupied || actor->state==GP_DEAD) return 1;
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+    /* XP_VEHICLES: a seated unit does not walk; the seat places it (mp_native_vehicles_frame), the host drives from the same input (throttle, yaw) */
+    if (own?player_vehicle>=0:(actor->ai_flags&GP_AI_SEATED)!=0) return 1;
+    if (own && opence_vehicle_exit_hold(&r->native->veh_exit,(uint32_t)gameplay.tick)) return 1;   /* out of a seat: still until the host's position */
+#endif
     mp_motion_t *motion=&r->native->motion[slot];
     float *position=own?gameplay.player_pos:actor->pos;
     float before[3];memcpy(before,position,12);
@@ -166,6 +171,12 @@ static int mp_native_note_position(mp_run_t *r) {
     const unsigned slot=r->native->world.players.local_slot;
     const opence_player_inbox_t *inbox=&r->native->world.players.player[slot];
     const int alive=(inbox->valid&OPENCE_PLAYER_BOUND) && (inbox->unit.flags&OPENCE_UNIT_ALIVE) && !gameplay.player.dead;
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+    /* XP_VEHICLES: a rider's position is its seat's; native clients send none (network_distributed.c:2167-2172), and opence_prediction refuses a
+     * riding state. Noted as no unit, as a death is: the next on-foot state starts a fresh prediction. */
+    if (alive && (player_vehicle>=0 || (inbox->unit.parts&OPENCE_UNIT_RIDING)))
+        return opence_prediction_note(&r->native->prediction,(int32_t)gameplay.tick,-1,0,NULL,-1)==1;
+#endif
     if (opence_prediction_note(&r->native->prediction,(int32_t)gameplay.tick,alive?inbox->native_id:-1,
         alive?inbox->local_generation:0,alive?gameplay.player_pos:NULL,-1)!=1) return 0;
     if (!alive) return 1;
@@ -229,6 +240,9 @@ static int mp_native_frame(const controls_t *ctl,float dt) {
     hud_controls=map;
     controls_eval(map,ctl->scheme==SCHEME_KEY_MOUSE?controls_key_mouse_pad_map():controls_keyboard_mouse_extra_map(),
         &input,&n->controls,dt,&controls);
+#if defined(DCE_XP_QA_AUTOPILOT) && DCE_XP_QA_AUTOPILOT
+    if (!mp_pause_open) mp_native_autopilot(r,&controls);   /* test images only: the QA script plays the local player */
+#endif
     /* A dead body is the host's object until the host deletes it: never "death done", which would
      * let populate_actors or a new spawn take its slot from under the world binding. */
     for (unsigned qd=0;qd<GP_MAX_ACTORS;qd++) {
@@ -312,6 +326,13 @@ static int mp_native_frame(const controls_t *ctl,float dt) {
         if (opence_authority_tick(&n->authority,&n->world.players,(int32_t)gameplay.tick,n->prediction.round_trip)<0 ||
             !mp_native_note_position(r) || !mp_native_send(r)) goto failed;
     }
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+    {   /* the host's vehicles, eased; a seated player is placed at the seat (vehicle_player_frame writes the feet and the camera) */
+        float feet[3];memcpy(feet,gameplay.player_pos,12);
+        mp_native_vehicles_frame(dt,feet);
+        if (player_vehicle>=0) memcpy(gameplay.player_pos,feet,12);
+    }
+#endif
 #if SERIAL_VERBOSE
     mp_native_ceiling_row(n);
 #endif

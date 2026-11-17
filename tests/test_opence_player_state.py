@@ -33,6 +33,10 @@ class NativePlayerState(unittest.TestCase):
     def test_fast_math_keeps_wire_rejections(self):
         self.run_inbox(["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"])
 
+    def test_xp_vehicles_takes_the_riding_part(self):
+        # XP_VEHICLES=1: a seated unit's state is taken (vehicle and seat), the pose stays the last placed one
+        self.run_inbox(["-DDCE_XP_VEHICLES=1"])
+
 
 if __name__ == "__main__":
     unittest.main()

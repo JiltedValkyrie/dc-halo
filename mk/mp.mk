@@ -55,6 +55,17 @@ $(error MP_OPENCE_WORLD_PROBE requires MP_OPENCE=1)
 endif
 MP_FLAGS += -DDCE_OPENCE_WORLD_PROBE=1
 endif
+# Crossplay vehicles (src/net/opence_vehicles.h): native vehicle objects, seats and riders; default off until each phase passes.
+XP_VEHICLES ?= 0
+ifneq ($(filter-out 0 1,$(XP_VEHICLES)),)
+$(error XP_VEHICLES must be 0 or 1)
+endif
+ifeq ($(XP_VEHICLES),1)
+ifneq ($(MP_CHUPATHINGY),1)
+$(error XP_VEHICLES requires MP_CHUPATHINGY=1)
+endif
+MP_FLAGS += -DDCE_XP_VEHICLES=1
+endif
 # Modem crossplay profile (official server only); default off until proven on a console.
 MP_XP_MODEM_PROFILE ?= 0
 ifeq ($(MP_XP_MODEM_PROFILE),1)
@@ -80,6 +91,9 @@ MP_ONLY_OBJS += build/mp/opence_tick.o build/mp/opence_control.o build/mp/opence
 MP_ONLY_OBJS += build/mp/opence_authority.o build/mp/opence_weapons.o build/mp/opence_reports.o
 MP_ONLY_OBJS += build/mp/xp_tunnel.o build/mp/xp_route_kos.o build/mp/ikcp.o
 MP_ONLY_OBJS += build/mp/crossplay_catalog.o build/mp/crossplay_limits.o build/mp/crossplay_route.o build/mp/crossplay_http.o build/mp/crossplay_fetch.o build/mp/crossplay_official.o build/mp/crossplay_provider.o build/mp/crossplay_provider_kos.o
+ifeq ($(XP_VEHICLES),1)
+MP_ONLY_OBJS += build/mp/opence_vehicles.o
+endif
 endif
 endif
 endif
@@ -90,6 +104,29 @@ NET_MODEM_DIAG ?= 0
 ifeq ($(NET_MODEM_DIAG),1)
 MP_FLAGS += -DNET_MODEM_DIAG=1
 MP_LIBS += -Wl,--wrap=modem_write_data -Wl,--wrap=modem_read_data
+endif
+# Test images only (owner 2026-11-10, "it seems like you can automate this"): XP_AUTOJOIN=1 goes from the menu straight to the crossplay list and
+# joins the disc's official row (XPPINS.CFG line 1), again after a failure; XP_QA_AUTOPILOT drives the local player in a native match
+# (src/net/xp_autopilot.h): 1 = the script on ticket slot 0 and wander on the other, 2 = wander, 3 = the script. Never in a player disc.
+XP_AUTOJOIN ?= 0
+XP_QA_AUTOPILOT ?= 0
+ifneq ($(XP_AUTOJOIN)$(XP_QA_AUTOPILOT),00)
+ifneq ($(NET_MODEM_DIAG),1)
+$(error XP_AUTOJOIN and XP_QA_AUTOPILOT are test-image switches: they need NET_MODEM_DIAG=1)
+endif
+ifneq ($(MP_CHUPATHINGY),1)
+$(error XP_AUTOJOIN and XP_QA_AUTOPILOT need MP_CHUPATHINGY=1)
+endif
+endif
+ifeq ($(XP_AUTOJOIN),1)
+MP_FLAGS += -DDCE_XP_AUTOJOIN=1
+endif
+ifneq ($(XP_QA_AUTOPILOT),0)
+ifneq ($(XP_VEHICLES),1)
+$(error XP_QA_AUTOPILOT needs XP_VEHICLES=1)
+endif
+MP_FLAGS += -DDCE_XP_QA_AUTOPILOT=$(XP_QA_AUTOPILOT)
+MP_ONLY_OBJS += build/mp/xp_autopilot.o
 endif
 # Test images only: MP_UPLOAD_LOG=1 a row per texture upload in a match. NET_CEILING_TEST=1 the host steps SNAP to modem peers, 2 to every peer (needs NET_MODEM_DIAG=1 for the row).
 MP_UPLOAD_LOG ?= 0
@@ -209,7 +246,7 @@ endif
 MP_OPENCE_STAMP = build/mp/opence_stamp.txt
 $(MP_OPENCE_STAMP): FORCE
 	@mkdir -p build/mp
-	@echo "$(MP_OPENCE) $(MP_OPENCE_WORLD_PROBE) $(MP_CHUPATHINGY) $(DIRECTORY_CONSOLE_SETUP)" > $@.tmp
+	@echo "$(MP_OPENCE) $(MP_OPENCE_WORLD_PROBE) $(MP_CHUPATHINGY) $(DIRECTORY_CONSOLE_SETUP)$(if $(filter 1,$(XP_VEHICLES)), vehicles)$(if $(filter 1,$(XP_AUTOJOIN)), autojoin)$(if $(filter-out 0,$(XP_QA_AUTOPILOT)), autopilot$(XP_QA_AUTOPILOT))" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 $(MP_OBJS) $(MP_ONLY_OBJS): $(MP_OPENCE_STAMP)
 
@@ -238,6 +275,11 @@ build/mp/net_manifest_io.o: src/net/net_manifest_io.c $(SHADERS_STAMP)
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
 
 build/mp/opence_%.o: src/net/opence_%.c $(SHADERS_STAMP)
+	@mkdir -p build/mp
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -Os -MMD -MP -c $< -o $@
+
+# Test images only (XP_QA_AUTOPILOT): the QA script that plays the local player, built for size
+build/mp/xp_autopilot.o: src/net/xp_autopilot.c src/net/xp_autopilot.h $(SHADERS_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -Os -MMD -MP -c $< -o $@
 
