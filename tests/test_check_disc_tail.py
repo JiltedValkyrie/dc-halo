@@ -32,6 +32,23 @@ class DiscTail(unittest.TestCase):
         r = self.run_on({"ratrace/sfx/sfx_index.bin": 30716, "bloodgulch/models.pak": 2191332, "hangemhigh/bsp/lockout.dcn": 8168})
         self.assertEqual(r.returncode, 0, r.stdout)
 
+    def test_the_native_manifest_collision_and_language_readers_are_guarded(self):   # #424 follow-up: by reader, any size the stage produces
+        r = self.run_on({"damnation/pvp_manifest.bin": 2048 * 3 - 24, "bloodgulch/bsp/zanzibar.dcc": 2048 * 9 - 28, "lang_it_hud.bin": 2048 * 4 - 20,
+                         "lang_ru.bin": 2048 * 23 - 1, "hangemhigh/bsp/x.dcc": 2048 - 1})
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(self.run_on({"a/lang_it.json": 2048 - 4}).returncode, 1)   # only the guarded readers' names
+
+    def test_a_reader_that_loses_the_guard_fails_the_check(self):
+        sys.path.insert(0, str(ROOT / "tools"))
+        import check_disc_tail
+        self.assertEqual(check_disc_tail.reader_problems(), [])
+        with tempfile.TemporaryDirectory() as d:
+            for rel in check_disc_tail.READERS:
+                p = Path(d) / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("FILE *f = fopen(path, \"rb\");\n", encoding="utf-8")   # no discio_route.h, no disc_fopen
+            self.assertEqual(len(check_disc_tail.reader_problems(d)), len(check_disc_tail.READERS))
+
     def test_mp_disc_runs_it(self):
         self.assertIn("tools/check_disc_tail.py", (ROOT / "mk" / "mp.mk").read_text(encoding="utf8"))
 
