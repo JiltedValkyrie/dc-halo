@@ -1,9 +1,9 @@
 """Put the public DCE directory config on a disc with ONLINE SETUP: DIRDCE.CFG at the disc root (#339).
 
 The config holds the directory's HTTPS origin, its pinned Ed25519 master public key and the DER trust anchor
-(tools/net/configure_directory.py --family dce makes it). That is deployment identity: it never lives in the
+(tools/net/configure_directory.py --family dce makes it). These are public values: the repo's config/dirdce.cfg is the default, never a secret in the
 repository. The disc build (DIRECTORY_CONSOLE_SETUP=1) reads the file DIRECTORY_CONFIG_FILE names (make
-variable or environment, else the config/config.local key of the same name).
+variable or environment, else the config/config.local key of the same name, else config/dirdce.cfg).
 
 --disc SOURCE OUTPUT [--config PATH]: checks PATH (a DCEDIR01 / DCEDIR02 header of this source's network
 version), copies it to OUTPUT/DIRDCE.CFG and prints the mkdcdisc -f arguments. No PATH and no file in SOURCE:

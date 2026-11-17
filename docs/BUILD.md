@@ -320,7 +320,7 @@ The DCE directory (ONLINE SETUP and the server list, #339) comes from the disc t
 `mp-disc` put `DIRDCE.CFG` at the disc root from `DIRECTORY_CONFIG_FILE` (make argument or environment, else the `config/config.local`
 key of the same name), through `tools/net/stage_directory_config.py` (checks the DCEDIR header and the network version; make the file with
 `tools/net/configure_directory.py --family dce`: the directory's HTTPS origin, its Ed25519 master public key, the DER trust anchor). That is
-deployment identity, never in the repository. Unset: one warning line, no file, the build goes on; the disc's ONLINE SETUP then says
+public values, like config/xppins.cfg: config/dirdce.cfg in the repo is the default. No file at all: one warning line, no file, the build goes on; the disc's ONLINE SETUP then says
 "This disc cannot go online." (the b6 / b7 images had none). Campaign and stock MP images are unchanged.
 
 Official crossplay servers come from the disc: crossplay `disc` and `mp-disc`

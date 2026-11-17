@@ -44,9 +44,10 @@ endif
 # Make argument or environment first, else config/config.local (layout: config/xppins.example.cfg). Lazy: only mp-disc reads it.
 # Unset: the repo's own config/xppins.cfg (the official servers, her ruling 2026-11-13); no file at all = no official server (one warning line).
 XP_OFFICIAL_PINS_FILE ?= $(or $(shell sed -n 's/^XP_OFFICIAL_PINS_FILE=//p' config/config.local 2>/dev/null | tail -n 1 | tr -d '\r'),$(wildcard config/xppins.cfg))
-# The public DCE directory config (DIRDCE.CFG on a disc with ONLINE SETUP, #339): deployment identity, never in the repository.
-# Make argument or environment first, else config/config.local. Unset: one warning line, no file on the disc, the build goes on.
-DIRECTORY_CONFIG_FILE ?= $(shell sed -n 's/^DIRECTORY_CONFIG_FILE=//p' config/config.local 2>/dev/null | tail -n 1 | tr -d '\r')
+# The public DCE directory config (DIRDCE.CFG on a disc with ONLINE SETUP, #339).
+# Make argument or environment first, else config/config.local, else the repo's own config/dirdce.cfg (public values like config/xppins.cfg: a fresh clone builds a disc that can go online).
+# No file at all: one warning line, no file on the disc, the build goes on.
+DIRECTORY_CONFIG_FILE ?= $(or $(shell sed -n 's/^DIRECTORY_CONFIG_FILE=//p' config/config.local 2>/dev/null | tail -n 1 | tr -d '\r'),$(wildcard config/dirdce.cfg))
 MP_OPENCE ?= 0
 MP_OPENCE_WORLD_PROBE ?= 0
 ifeq ($(MP_OPENCE_WORLD_PROBE),1)
