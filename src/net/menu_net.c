@@ -429,6 +429,11 @@ int menu_net_crossplay(menu_t *m, int enabled) {
     return 0;
 }
 
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+static menu_xp_roster_t xp_roster;
+const menu_xp_roster_t *menu_xp_roster(void) { return &xp_roster; }
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 static void native_tick(menu_t *m) {
     menu_net_view_t *v = &m->mp_net;
     if (!native) { v->busy = 0; return; } /* keep the last refusal on screen */
@@ -464,6 +469,30 @@ static void native_tick(menu_t *m) {
                 profile == OPENCE_CONTENT_MISSING_CAPABILITY ? MENU_NATIVE_GAME_PENDING : MENU_NATIVE_UNSUPPORTED;
 #endif /* POC-ONLY END */
             v->players = s->settings.player_count > NET_MAX_HUMANS ? NET_MAX_HUMANS : s->settings.player_count;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+            /* The whole roster for the compact list past two players (menu_xp_lobby.h): names, Team Slayer teams, yours. */
+            {
+                /* opence_content_teams' rule, read here: Team Slayer (universal_variant teams, map_rules[156 + 4]) each player's team_index */
+                menu_xp_roster_t next; memset(&next, 0, sizeof next);
+                next.teams = s->settings.map_rules[156 + 4] ? 1u : 0u;
+                next.players = s->settings.player_count > 2u ? (uint8_t)(s->settings.player_count > 8u ? 8u : s->settings.player_count) : 0u;
+                next.you = 255;
+                for (unsigned i = 0; i < next.players; i++) {
+                    const uint8_t *p = s->settings.players[i];
+                    next.team[i] = (uint8_t)(p[30] & 1u); if (p[28] == s->machine) next.you = (uint8_t)i;
+                    for (unsigned c = 0; c < 12 && c < NET_NAME_LEN; c++) {
+                        const unsigned cp = p[c * 2] | (unsigned)p[c * 2 + 1] << 8;
+                        if (!cp) break;
+                        next.name[i][c] = cp >= 32 && cp < 127 ? (char)cp : '?';
+                    }
+                }
+                next.revision = xp_roster.revision;
+                if (memcmp(&next, &xp_roster, sizeof next)) { next.revision++; xp_roster = next; }
+                /* the page cache compares menu_t: a roster change past the plates bumps a plate byte nothing draws natively */
+                if (xp_roster.players > 2u) v->slots[0].quality = xp_roster.revision;   /* two players: the plates as ever */
+            }
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
             for (unsigned i = 0; i < v->players; i++) {
                 net_play_slot_t *sl = &v->slots[i];
                 const uint8_t *p = s->settings.players[i];
@@ -481,7 +510,11 @@ static void native_tick(menu_t *m) {
             if (profile == OPENCE_CONTENT_MISSING_CAPABILITY) {
 #endif /* POC-ONLY END */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-                v->match.map = native->map; v->match.gametype = 0; v->match.score = 15;
+                /* the host's game: Team Slayer or Slayer, its score to win (universal_variant +4 teams, +40 score_to_win) */
+                {   const uint8_t *u = s->settings.map_rules + 156;
+                    const uint32_t win = (uint32_t)u[40] | (uint32_t)u[41] << 8 | (uint32_t)u[42] << 16 | (uint32_t)u[43] << 24;
+                    v->match.map = native->map; v->match.gametype = u[4] ? NET_GAME_TEAM_SLAYER : NET_GAME_SLAYER;
+                    v->match.score = (uint8_t)(win > 255u ? 255u : win); }
 #else /* POC-ONLY BASELINE */
                 v->match.map = MAP_MP_DEFAULT; v->match.gametype = 0; v->match.score = 15;
 #endif /* POC-ONLY END */

@@ -48297,6 +48297,7 @@ typedef struct {
     uint8_t action_down;
     int16_t pose_actor;
     uint8_t grenades[OPENCE_XP_PLAYERS][2], grenade_type[OPENCE_XP_PLAYERS], start, ready;
+    uint8_t team[OPENCE_XP_PLAYERS], teams; /* the host's team per roster player (opence_content_teams); teams: Team Slayer */
     float bounding_offset[3];
     int8_t desired_weapon, desired_grenade, desired_zoom;
     uint8_t crouch;
@@ -52337,6 +52338,17 @@ static int mp_native_game_slot(const mp_run_t *r,unsigned slot) {
     const unsigned local=r->native->world.players.local_slot;
     return slot==local?0:slot<local?(int)slot+1:(int)slot;
 }
+/* Roster player `slot` on team `team`: Team Slayer red 0 / blue 1 (the host's), free for all its own game slot. The game
+ * player's team (colours, HUD team scores, carnage report) follows it; in Team Slayer so does its faction's team
+ * (gameplay_factions_hostile: a teammate is no enemy of the local player's reticle and aim). Free for all keeps the
+ * factions and hook it always had (the modem's match is unchanged). */
+static void mp_native_set_team(mp_run_t *r,unsigned slot,unsigned team) {
+    const int g=mp_native_game_slot(r,slot);
+    if (g<0 || g>=MP_MAX_PLAYERS) return;
+    r->match.game.p[g].in_game=1;
+    r->match.game.p[g].team=(int8_t)(r->native->teams?(int)(team&1u):g);
+    if (r->native->teams) r->match.hook.team[mp_faction_of(g)]=r->match.game.p[g].team;
+}
 static weapon_t *mp_native_weapon(mp_run_t *r,unsigned slot) {
     return slot==r->native->world.players.local_slot?&weapon:&r->native->remote_weapon[slot<OPENCE_XP_PLAYERS?slot:0];
 }
@@ -52491,7 +52503,9 @@ static int mp_native_spawn_biped(mp_run_t *r,const float position[3],float facin
         if (!mp_bot_row_linked(wpn_variant_at(0),a->vlink)) {
             a->occupied=0;campaign_set_dead(&campaign,row);return 0;
         }
-        a->faction=(unsigned)slot==r->native->world.players.local_slot?GP_PLAYER_FACTION:GP_MP_FACTION0;a->ai_flags|=GP_AI_BRAINDEAD|GP_AI_REMOTE_HUMAN;a->goal_valid=0;
+        a->faction=r->native->teams?(unsigned)mp_faction_of(mp_native_game_slot(r,(unsigned)slot)):
+            (unsigned)slot==r->native->world.players.local_slot?GP_PLAYER_FACTION:GP_MP_FACTION0;
+        a->ai_flags|=GP_AI_BRAINDEAD|GP_AI_REMOTE_HUMAN;a->goal_valid=0;
         a->weapon=GP_NO_WEAPON;a->grenades=0;a->target=GP_TARGET_NONE;
         /* gameplay_spawn gives a respawn the slot of a corpse whose death clip is done. The world still lists that corpse's
          * object with this slot: the host's later delete of it would free the new body (the unit records of the new life then
@@ -52657,6 +52671,11 @@ static int mp_native_create(void *ctx, const opence_world_definition_t *d,
             (uint32_t)player_body>=model_count || models[player_body].tag!=r->model_tag ||
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
             mp_native_slot(r,c->owner_player)<0) return 0;
+        /* Team Slayer: the host's biped carries its owner's team; a team the host changed (balance, a switch) shows from this body on. */
+        if (r->native->teams && c->owner_team>=0 && c->owner_team<=1) {
+            const unsigned s=(unsigned)mp_native_slot(r,c->owner_player);
+            r->native->team[s]=(uint8_t)c->owner_team; mp_native_set_team(r,s,(unsigned)c->owner_team);
+        }
         return mp_native_spawn_biped(r,c->position,shz_atan2f(c->forward[1],c->forward[0]),c->owner_player,local);
 #else /* POC-ONLY BASELINE */
             (c->owner_player!=r->native.world.ticket.slots[0] && c->owner_player!=r->native.world.ticket.slots[1])) return 0;
@@ -53141,9 +53160,10 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
 #endif /* POC-ONLY END */
             if (sidecar) fclose(sidecar);
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-            /* Free for all: each player's team is its own roster slot. */
+            /* The host's teams: Team Slayer red 0 / blue 1, free for all each player's own slot (opence_content_teams). */
+            r->native->teams=(uint8_t)opence_content_teams(&l->session,r->native->team);
             const int authority=begun==1?opence_authority_begin(&r->native->authority,l->probe_ticket.generation,
-                l->probe_ticket.revision,r->native->world.players.roster,l->probe_ticket.slots,r->native->world.players.count,
+                l->probe_ticket.revision,r->native->world.players.roster,r->native->team,r->native->world.players.count,
                 r->native->world.players.local_slot,&mp_native_authority_ops,r):0;
             r->native->desired_weapon=r->native->desired_zoom=-1;r->native->desired_grenade=0;
             r->native->fire_origin_tick=-8;
@@ -53166,10 +53186,11 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
         if (!map_data()->loaded && map_data_load() < 0) { snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: %s has no map.bin", mm->info.id); break; }
         if (native_probe) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-            mp_variant_slayer(&r->match.game.v,0); r->match.game.count=r->native->world.players.count;
+            mp_variant_slayer(&r->match.game.v,r->native->teams); r->match.game.count=r->native->world.players.count;
             memset(r->match.actor_of,-1,sizeof r->match.actor_of);
             memset(r->match.player_of_actor,-1,sizeof r->match.player_of_actor);
-            for (int g=0;g<r->match.game.count;g++) r->match.game.p[g].in_game=1;
+            if (r->native->teams) for (int f=0;f<GP_MP_FACTION_SLOTS;f++) r->match.hook.team[f]=-1;
+            for (unsigned s=0;s<r->native->world.players.count;s++) mp_native_set_team(r,s,r->native->team[s]);
 #else /* POC-ONLY BASELINE */
             mp_variant_slayer(&r->match.game.v,0); r->match.game.count=2;
             memset(r->match.actor_of,-1,sizeof r->match.actor_of);

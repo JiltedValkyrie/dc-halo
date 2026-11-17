@@ -99,7 +99,10 @@ static void settings(opence_lobby_t *l) {
     l->profile_result = (uint8_t)(-result); /* exact refusal; no ready call */
 #if DCE_OPENCE_WORLD_PROBE
     if (l->probe_taken) {
-        if (!opence_lobby_probe_current(l)) l->failure=OPENCE_LOBBY_DATA;
+        /* The host balanced teams while this console loads: same content, a new revision (opence_content_ticket_rebind). */
+        if (!opence_lobby_probe_current(l) &&
+            !(opence_content_ticket_rebind(&l->probe_ticket,&l->session,l->generation) && opence_lobby_probe_current(l)))
+            l->failure=OPENCE_LOBBY_DATA;
         return;
     }
     l->probe_valid=0;
@@ -227,8 +230,12 @@ int opence_lobby_probe_current(const opence_lobby_t *l) {
 int opence_lobby_probe_loaded(opence_lobby_t *l, opence_world_t *world, int32_t loaded_tick) {
     if (!opence_lobby_probe_current(l) || !l->probe_taken || !world ||
         l->world || loaded_tick<0 || loaded_tick>OPENCE_CLOCK_MAX_TIME ||
-        !world->active || world->failure ||
-        memcmp(&world->ticket,&l->probe_ticket,sizeof l->probe_ticket)) return 0;
+        !world->active || world->failure) return 0;
+    {   /* a team-only rebind after the world began: the world's ticket takes the same revision */
+        opence_load_ticket_t same=world->ticket; same.revision=l->probe_ticket.revision;
+        if (memcmp(&same,&l->probe_ticket,sizeof same)) return 0;
+        world->ticket.revision=l->probe_ticket.revision;
+    }
     if (!opence_session_load_complete(&l->session,l->probe_ticket.revision)) return 0;
     l->world=world; l->probe_tick=loaded_tick;
     memset(&l->probe_clock,0,sizeof l->probe_clock);
