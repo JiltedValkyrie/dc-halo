@@ -1107,6 +1107,10 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
         const int wait = m->mp_start_wait;
         m->mp_start_wait = 0;
         if (wait == 1 && (m->page == PAGE_MP_HOST || m->page == PAGE_MP)) { m->launch_level = 17; m->page = PAGE_MAIN; }
+        else if (wait == 3 && m->page == PAGE_MP && menu_net_host) {   /* #425: the held host START, the link is down now */
+            const int r = menu_net_host(m);
+            if (!r) m->page = PAGE_MP_HOST; else if (r < 0) (void)menu_mp_fail(m, MP_FAIL_CLOSING_HOST);
+        }
 #if DCE_OPENCE
         else if (wait == 2) m->page = PAGE_MAIN; /* icon loan restored before other pages */
 #endif
@@ -2311,7 +2315,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             return MENU_ACCEPT;
         }
         const int result = menu_net_host(m);   /* FIND MATCH: 1 while the online setup is checked (the card on this row), then menu_net_tick opens the lobby */
-        if (result < 0) return menu_mp_fail(m, MP_FAIL_CLOSING_HOST);
+        if (result < 0) {   /* #425: the last link still closes (a failed join): START waits for it (menu_update, wait 3) instead of a popup the player answers by pressing START again */
+            if (m->mp_net.busy && !m->mp_start_wait) { m->mp_start_wait = 3; return MENU_ACCEPT; }
+            return menu_mp_fail(m, MP_FAIL_CLOSING_HOST);
+        }
         if (!result) { m->page = PAGE_MP_HOST; m->mp_start_wait = 0; }   /* the lobby: a dial takes about 30 s */
         return MENU_ACCEPT;
     }

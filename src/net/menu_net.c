@@ -720,6 +720,11 @@ void menu_net_tick(menu_t *m) {
 
 int menu_net_host(menu_t *m) {
     if(!m||menu_mp_crossplay_on(m)||lobby.preparing||!directory_publish_drained()||net_link_state()==NET_L_CLOSING)return -1;
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    /* #425: a disc without DIRDCE.CFG has no DCE directory to list on, and no ONLINE SETUP to pass: FIND MATCH > HOST opens the match as HEAD-TO-HEAD (IP), its page shows the
+     * address friends join by. With a DIRDCE.CFG the listed host is exactly as before. */
+    if(m->mp_kind==MP_KIND_FIND&&!directory_console_disc_configured())m->mp_kind=MP_KIND_H2H;
+#endif
     host_listed=m->mp_kind==MP_KIND_FIND;
     if(!host_listed)return host_open(m);   /* LOCAL (LAN), HEAD-TO-HEAD (IP): no directory, no VMU step, no listing */
     const int setup=online_begin(m,2);return setup?setup:host_open(m);
