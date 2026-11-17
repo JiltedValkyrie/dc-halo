@@ -845,7 +845,8 @@ void menu_directory_refresh(menu_t *m) {
          * (flag 2) gets its signed-time sync before the list's TLS asks for the seed: without it the seed is refused (clock) and the
          * player sees ONLINE SETUP NEEDED with no way in. online_poll fetches when the card is READY. */
         (void)xv;
-        if (online_begin(m, 1)) return;
+        /* #423: a disc without DIRDCE.CFG has no DCE enrollment to run; the list takes its own seed and the RTC (crossplay_provider_kos.c), no setup gate. */
+        if (directory_console_disc_configured() && online_begin(m, 1)) return;
 #else
         if ((online_action || xv->error == DB_ERR_ENTROPY) && online_begin(m, 1)) return;
 #endif
