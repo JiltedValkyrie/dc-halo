@@ -283,13 +283,14 @@ static const char *const oct_arena_name[8] = { "Landfall", "Salt Pan", "Kestrel 
 /* A bot's name as a word in a line: "Reef", "the sim". */
 static inline void oct_bot_word(int bot, char *out, size_t cap) {
     if (!cap) return;
-    if (bot < 0 || bot >= OAF_BOTS) { snprintf(out, cap, "%s", "someone"); return; }
-    if (bot == OAF_SIM) { snprintf(out, cap, "%s", "the sim"); return; }
+    if (bot < 0 || bot >= OAF_BOTS) { snprintf(out, cap, "%s", LB("someone")); return; }
+    if (bot == OAF_SIM) { snprintf(out, cap, "%s", LB("the sim")); return; }
     size_t n = 0;
     for (const char *p = opx_people[bot].callsign; *p && n + 1 < cap; p++, n++) out[n] = (char)(n == 0 ? *p : (*p >= 'A' && *p <= 'Z' ? *p + 32 : *p));
     out[n] = 0;
 }
-/* %T the TAG (or "Spartan"), %B the other bot, %M an arena, %I an interest in lower case, %H %J %S %W %L the backstory phrases; "%%" is a percent sign. m may be NULL. */
+/* %T the TAG (or "Spartan"), %B the other bot, %M an arena, %I an interest in lower case, %H %J %S %W %L the backstory phrases; "%%" is a percent sign. m may be NULL.
+ * F-LANG-RU-OCT (#419): every filled word is the player's language (LB, the OUTPOST table), as %I was; the TAG she typed and the callsigns stay as they are. English: the same text. */
 static inline void oct_fill(const oct_mem_t *m, const char *in, int other, int interest, int arena, char *out, size_t cap) {
     size_t n = 0;
     if (!cap) return;
@@ -299,18 +300,18 @@ static inline void oct_fill(const oct_mem_t *m, const char *in, int other, int i
         const char *w = word;
         const char c = in[++i];
         word[0] = 0;
-        if (c == 'T') w = m && m->tag[0] ? m->tag : "Spartan";
+        if (c == 'T') w = m && m->tag[0] ? m->tag : LB("Spartan");
         else if (c == 'B') oct_bot_word(other, word, sizeof(word));
-        else if (c == 'M') w = arena >= 0 && arena < 8 ? oct_arena_name[arena] : "the site";
+        else if (c == 'M') w = LB(arena >= 0 && arena < 8 ? oct_arena_name[arena] : "the site");
         else if (c == 'I') {
             if (interest >= 0 && interest < OPX_INTERESTS) {
                 size_t k = 0;
                 for (const char *p = LB(opx_interest_name[interest]); *p && k + 1 < sizeof(word); p++, k++) word[k] = oct_lower(*p);   /* O2: the player's language */
                 word[k] = 0;
-            } else w = "that";
+            } else w = LB("that");
         } else if (c == 'H' || c == 'J' || c == 'S' || c == 'W' || c == 'L') {
             const int b = c == 'H' ? OPX_B_HOME : c == 'J' ? OPX_B_JOB : c == 'S' ? OPX_B_SERVICE : c == 'W' ? OPX_B_WHY : OPX_B_LOSS;
-            w = m && m->backstory[b] < OPX_B_OPTIONS ? oct_phrase[b][m->backstory[b]] : "somewhere";
+            w = LB(m && m->backstory[b] < OPX_B_OPTIONS ? oct_phrase[b][m->backstory[b]] : "somewhere");
         } else if (c == '%') w = "%";
         else { out[n++] = '%'; if (n + 1 < cap) out[n++] = c; continue; }
         for (size_t k = 0; w[k] && n + 1 < cap; k++) out[n++] = w[k];
