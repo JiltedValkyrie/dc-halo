@@ -112,7 +112,7 @@ static int retryable_biped(const opence_world_t *w, const opence_world_definitio
     /* Legacy object flag 4 means dead (OpenCE network_objects.c). A failed
      * corpse or an unsupported object is never a deferred player spawn. */
     if (d->kind!=OPENCE_WORLD_BIPED || (c->flags&4)) return 0;
-    for (unsigned i=0;i<w->ticket.count && i<OPENCE_XP_PLAYERS;i++) if (c->owner_player==w->ticket.slots[i]) return 1;
+    for (unsigned i=0;i<w->players.count && i<OPENCE_XP_PLAYERS;i++) if (c->owner_player==w->players.roster[i]) return 1;
     return 0;
 }
 static int change(opence_world_t *w, const opence_object_change_t *c, uint32_t tick) {

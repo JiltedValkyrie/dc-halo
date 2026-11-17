@@ -361,6 +361,17 @@ int opence_content_ticket_rebind(opence_load_ticket_t *t, const opence_session_t
     t->revision = s->revision;
     return 1;
 }
+void opence_content_name(const uint8_t wide[24], char out[OPENCE_CONTENT_NAME + 1u]) {
+    unsigned n = 0;
+    if (!out) return;
+    if (wide) for (; n < OPENCE_CONTENT_NAME; ++n) {
+        const unsigned cp = wide[n * 2u] | (unsigned)wide[n * 2u + 1u] << 8;
+        if (!cp) break;
+        out[n] = cp >= 32u && cp < 127u ? (char)cp : '?';
+    }
+    out[n] = 0;
+    if (!n) memcpy(out, "Player", 7);
+}
 int opence_content_teams(const opence_session_t *s, uint8_t team[OPENCE_XP_PLAYERS]) {
     if (!s || !team) return 0;
     const unsigned teams = s->settings.map_rules[156 + 4] ? 1u : 0u;

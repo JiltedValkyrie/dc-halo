@@ -155,6 +155,21 @@ static void test_pose_vitality_and_atomicity(void)
       /* a truncated outsider entry still refuses the whole view */
       saved=joiner;
       CHECK(take(&joiner,&objects,103,b,n+k-1,2)==OPENCE_PLAYER_INVALID && memcmp(&joiner,&saved,sizeof saved)==0); }
+    /* The host adds that player to the match (ADD_PLAYER_INGAME): appended to the roster with an empty inbox; added once; a full
+     * roster or a bad slot refuses. Its unit entry then is no longer an outsider's. */
+    { opence_player_state_t joined=s;
+      CHECK(opence_player_state_add(&joined,77)==2 && joined.count==3 && joined.roster[2]==77 && joined.player[2].unit.player==77);
+      CHECK(joined.player[2].native_id==-1 && !(joined.player[2].valid&OPENCE_PLAYER_BOUND));
+      CHECK(opence_player_state_add(&joined,77)==2 && joined.count==3);
+      CHECK(opence_player_state_add(&joined,17)==0 && opence_player_state_add(&joined,128)==OPENCE_PLAYER_INVALID);
+      for (unsigned q=0;joined.count<OPENCE_PLAYER_SLOTS;q++) CHECK(opence_player_state_add(&joined,40+q)>=3);
+      CHECK(opence_player_state_add(&joined,120)==OPENCE_PLAYER_INVALID && joined.count==OPENCE_PLAYER_SLOTS);
+      opence_player_state_t closed=s; opence_player_state_close(&closed);
+      CHECK(opence_player_state_add(&closed,77)==OPENCE_PLAYER_INVALID);
+      /* the view that skipped player 77 now reaches it: the entry is read for roster index 2 (its unit is not bound here, so
+       * the whole view is refused as an unknown object instead of the entry being skipped) */
+      joined=s; CHECK(opence_player_state_add(&joined,77)==2);
+      CHECK(take(&joined,&objects,102,b,n+k,2)!=1 || joined.player[2].native_id!=-1); }
     saved=s;
     CHECK(memcmp(&s,&saved,sizeof(s))==0);
     k=alive(b+n,99,R_ID,OPENCE_UNIT_PLACED,10,12000,0);

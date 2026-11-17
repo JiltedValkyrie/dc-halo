@@ -211,6 +211,7 @@ static void mp_native_ceiling_row(const mp_native_t *n) {
 static int mp_native_frame(const controls_t *ctl,float dt) {
     mp_run_t *r=mp_run;mp_native_t *n=r->native;
     if (r->match.game.over || r->last_tick) return mp_native_postgame_frame(r,dt);
+    mp_native_take_joined(r);   /* players the host added since the last frame (packet 21) */
     if (n->tick.reset_pending) {
         if (!opence_tick_ack_reset(&n->tick,n->tick.epoch)) goto failed;
         gameplay.tick=n->tick.tick;

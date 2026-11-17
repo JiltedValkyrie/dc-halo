@@ -121,6 +121,11 @@ int opence_content_world_ticket(opence_load_ticket_t *, const opence_session_t *
  * host team, 0 red / 1 blue (players[i][30]); free for all (returns 0) each player's own slot, as OpenCE's free for all
  * gives every player a team of their own. The authority reads team scores with these; the level draws them. */
 int opence_content_teams(const opence_session_t *s, uint8_t team[OPENCE_XP_PLAYERS]);
+/* A host roster name (network_player.name: 12 UTF-16LE units, players[i][0..23]) as the HUD's text: printable ASCII kept,
+ * anything else '?', stopped at the first 0; at most OPENCE_CONTENT_NAME characters, always terminated. An empty name
+ * reads "Player". */
+#define OPENCE_CONTENT_NAME 12u
+void opence_content_name(const uint8_t wide[24], char out[OPENCE_CONTENT_NAME + 1u]);
 /* A settings update that changed only teams (the host's lobby balance) while this console loads: the ticket takes the new
  * revision (returns 1). Anything else that changed (rules, map, roster, a player's machine) returns 0 and changes nothing. */
 int opence_content_ticket_rebind(opence_load_ticket_t *t, const opence_session_t *s, uint32_t generation);

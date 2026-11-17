@@ -48298,6 +48298,7 @@ typedef struct {
     int16_t pose_actor;
     uint8_t grenades[OPENCE_XP_PLAYERS][2], grenade_type[OPENCE_XP_PLAYERS], start, ready;
     uint8_t team[OPENCE_XP_PLAYERS], teams; /* the host's team per roster player (opence_content_teams); teams: Team Slayer */
+    char name[OPENCE_XP_PLAYERS][OPENCE_CONTENT_NAME + 1u]; /* the host's roster names (opence_content_name), the HUD's game.name[] */
     float bounding_offset[3];
     int8_t desired_weapon, desired_grenade, desired_zoom;
     uint8_t crouch;
@@ -48752,6 +48753,9 @@ static void mp_level_poll(void) {
         if (postgame && !l->failure && !mp_run->native->world.failure) return;
         if (postgame || !opence_lobby_probe_current(l) || mp_run->native->world.failure) {
             snprintf(campaign_error,sizeof campaign_error,XPLAY_TITLE_JOIN "\n" XPLAY_LINE_JOIN); printf("CROSSPLAY: world or connection failed (%d)\n",mp_run->native->world.failure);   /* once, at the end: the code is for the serial log, not the player (Gouache) */
+            printf("XPFAIL world=%d lobby=%u phase=%u transport=%u session=%u/%u probe=%u/%u\n",mp_run->native->world.failure,
+                (unsigned)l->failure,(unsigned)l->phase,(unsigned)l->transport_error,(unsigned)l->session.phase,(unsigned)l->session.error,
+                (unsigned)l->probe_valid,(unsigned)l->probe_taken);
 #else /* POC-ONLY BASELINE */
         if (!opence_lobby_probe_current(l) || mp_run->native.world.failure) {
             snprintf(campaign_error,sizeof campaign_error,XPLAY_TITLE_JOIN "\n" XPLAY_LINE_JOIN); printf("CROSSPLAY: world or connection failed (%d)\n",mp_run->native.world.failure);   /* once, at the end: the code is for the serial log, not the player (Gouache) */
@@ -52349,6 +52353,34 @@ static void mp_native_set_team(mp_run_t *r,unsigned slot,unsigned team) {
     r->match.game.p[g].team=(int8_t)(r->native->teams?(int)(team&1u):g);
     if (r->native->teams) r->match.hook.team[mp_faction_of(g)]=r->match.game.p[g].team;
 }
+/* Roster player `slot`'s name from the host (network_player.name): the HUD, kill feed, carnage report and VMU leaderboard read
+ * game.name[] (mp_hud_name), which offline is NULL for the bot names (Zealot, Ultra, ...). */
+static void mp_native_name(mp_run_t *r,unsigned slot,const uint8_t wide[24]) {
+    const int g=mp_native_game_slot(r,slot);
+    if (slot>=OPENCE_XP_PLAYERS || g<0 || g>=MP_MAX_PLAYERS) return;
+    opence_content_name(wide,r->native->name[slot]);
+    r->match.game.name[g]=r->native->name[slot];
+}
+/* A player the host added to the running match (opence_lobby_queue_joined): the unit inbox, the authority, the game slot,
+ * the team and the name take them, so their body is created, drawn and shot like any other (before: their units were
+ * outsiders, skipped, and their body never came). */
+static void mp_native_take_joined(mp_run_t *r) {
+    opence_lobby_t *l=r->native->lobby;
+    if (!l || !l->joined_count) return;
+    for (unsigned k=0;k<l->joined_count;k++) {
+        const unsigned native=l->joined[k].slot;
+        const int s=opence_player_state_add(&r->native->world.players,native);
+        if (s<0 || (unsigned)s>=OPENCE_XP_PLAYERS) { printf("XPJOIN player %u not added (roster full)\n",native); continue; }
+        const unsigned team=r->native->teams?(l->joined[k].team&1u):native;
+        if (!opence_authority_add(&r->native->authority,native,team)) { printf("XPJOIN player %u: authority refused\n",native); continue; }
+        r->native->team[s]=(uint8_t)team;
+        mp_native_name(r,(unsigned)s,l->joined[k].name);
+        if ((int)r->match.game.count<=s) r->match.game.count=s+1;
+        mp_native_set_team(r,(unsigned)s,team);
+        printf("XPJOIN player %u (%s) added as roster %d, game slot %d, team %u\n",native,r->native->name[s],s,mp_native_game_slot(r,(unsigned)s),team);
+    }
+    l->joined_count=0;
+}
 static weapon_t *mp_native_weapon(mp_run_t *r,unsigned slot) {
     return slot==r->native->world.players.local_slot?&weapon:&r->native->remote_weapon[slot<OPENCE_XP_PLAYERS?slot:0];
 }
@@ -52670,7 +52702,7 @@ static int mp_native_create(void *ctx, const opence_world_definition_t *d,
 #endif /* POC-ONLY END */
             (uint32_t)player_body>=model_count || models[player_body].tag!=r->model_tag ||
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-            mp_native_slot(r,c->owner_player)<0) return 0;
+            (mp_native_slot(r,c->owner_player)<0 && (mp_native_take_joined(r),mp_native_slot(r,c->owner_player)<0))) return 0;   /* a joiner's body may come in the poll that added them */
         /* Team Slayer: the host's biped carries its owner's team; a team the host changed (balance, a switch) shows from this body on. */
         if (r->native->teams && c->owner_team>=0 && c->owner_team<=1) {
             const unsigned s=(unsigned)mp_native_slot(r,c->owner_player);
@@ -53190,7 +53222,10 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
             memset(r->match.actor_of,-1,sizeof r->match.actor_of);
             memset(r->match.player_of_actor,-1,sizeof r->match.player_of_actor);
             if (r->native->teams) for (int f=0;f<GP_MP_FACTION_SLOTS;f++) r->match.hook.team[f]=-1;
-            for (unsigned s=0;s<r->native->world.players.count;s++) mp_native_set_team(r,s,r->native->team[s]);
+            for (unsigned s=0;s<r->native->world.players.count;s++) {
+                mp_native_set_team(r,s,r->native->team[s]);
+                mp_native_name(r,s,r->native->lobby->session.settings.players[s]);   /* settings order is the roster's (the ticket's) */
+            }
 #else /* POC-ONLY BASELINE */
             mp_variant_slayer(&r->match.game.v,0); r->match.game.count=2;
             memset(r->match.actor_of,-1,sizeof r->match.actor_of);

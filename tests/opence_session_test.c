@@ -182,6 +182,31 @@ static void compact_settings(void) {
     CHECK(opence_session_feed(&s, wire, n, &used, &e) == 1 && !s.content_revision);
     CHECK(settings(&s, 3584) == 1 && s.revision == 1);
 }
+/* A game in progress: BEGIN comes in the lobby before this console precached; the load runs (late begin), the settings that
+ * add its player still apply, the content check completes in LOADING and the load completes. Before: STATE, the session failed
+ * (Flycast 11-10, "SPC joined / SPC left" in one second). */
+static void late_begin(void) {
+    opence_session_t s; lobby(&s, 1);
+    const uint8_t begin[] = {0x01,0x02};
+    CHECK(!s.precached && feed(&s, 8, begin, 2, OPENCE_EVENT_BEGIN) == 1);
+    CHECK(s.phase == OPENCE_LOADING && s.late_begin && s.late_join_tick == 0x0102);
+    uint32_t before = s.revision; record(2); raw[PLAYER_AT + 64 + 29] = 1; raw[0x10e] = 3;
+    CHECK(settings(&s, 3584) == 1 && s.phase == OPENCE_LOADING && s.revision != before);   /* applies: the load is not done */
+    CHECK(opence_session_precache_complete(&s, s.revision, OPENCE_CONTENT_ALL) && s.precached);
+    CHECK(opence_session_load_complete(&s, s.revision));
+    uint8_t out[16];
+    CHECK(opence_session_prepare(&s, OPENCE_REQUEST_LOADED, out, sizeof out) == 8 && opence_session_sent(&s) && s.phase == OPENCE_LOADED);
+    /* once loaded, settings are the running match's again: read and left */
+    uint32_t loaded = s.revision; record(1);
+    for (unsigned at = 0; at < sizeof raw; at += 3584) {
+        const unsigned n = sizeof raw - at > 3584 ? 3584 : (unsigned)(sizeof raw - at);
+        size_t len = fragment(at, n), consumed; opence_session_event_t e;
+        CHECK(opence_session_feed(&s, wire, len, &consumed, &e) == 1 && e.kind != OPENCE_EVENT_SETTINGS);
+    }
+    CHECK(s.phase == OPENCE_LOADED && s.revision == loaded);
+    /* a BEGIN outside the lobby still fails */
+    opence_session_t t; lobby(&t, 1); t.phase = OPENCE_ADMITTED; CHECK(feed(&t, 8, begin, 2, OPENCE_EVENT_BEGIN) == -1);
+}
 /* Broadband (no cap set: OPENCE_SESSION_PLAYERS): the same three-player record is taken. */
 static void broadband_roster(void) {
     opence_session_t s; lobby(&s, 1);
@@ -250,6 +275,16 @@ static void real_loader_barrier(void) {
     CHECK(opence_session_prepare(&s, OPENCE_REQUEST_LOADED, out, sizeof out) == 8);
     CHECK(!memcmp(out, (uint8_t[]){0,0x8c,1,0,0,0,0,24}, 8));
     CHECK(s.phase == OPENCE_LOADING && opence_session_sent(&s) && s.phase == OPENCE_LOADED);
+    /* A player joins or leaves the running match: the host sends the whole roster again. Read and checked, left (the match keeps
+     * the settings it loaded with, the in-game messages carry the change); the session stays LOADED (was: failed, STATE). */
+    {   opence_session_t during = s; opence_settings_t kept = s.settings; record(2); raw[PLAYER_AT + 64 + 29] = 1; raw[0x10e] = 3;
+        for (unsigned at = 0; at < sizeof raw; at += 3584) {
+            const unsigned n = sizeof raw - at > 3584 ? 3584 : (unsigned)(sizeof raw - at);
+            size_t len = fragment(at, n), consumed; opence_session_event_t e;
+            CHECK(opence_session_feed(&during, wire, len, &consumed, &e) == 1 && consumed == len && e.kind != OPENCE_EVENT_SETTINGS);
+        }
+        CHECK(during.phase == OPENCE_LOADED && during.error == OPENCE_ERROR_NONE);
+        CHECK(during.late_settings == 1 && !memcmp(&during.settings, &kept, sizeof kept) && during.revision == s.revision); record(1); }
     /* F-XP-POSTGAME-EXIT (hardware 11-09): the host's next game while the console shows the report. GAME_OVER (23) and SWITCH_TO_PREGAME (30)
      * pass as opaque packets; the next game's settings are refused (STATE): this client does not take the next round, so the transport ends
      * SESSION. opence_lobby.c treats that end as orderly once the match is decided. */
@@ -261,7 +296,8 @@ static void real_loader_barrier(void) {
     }
     /* No first snapshot, movement, combat or playable flag is fabricated. */
     opence_session_close(&s);
-    lobby(&s, 1); CHECK(feed(&s, 8, begin, 2, 0) == -1);
+    /* nothing precached: a host whose game runs (a late begin, late_begin() below), not a failure; nothing is marked loaded */
+    lobby(&s, 1); CHECK(feed(&s, 8, begin, 2, OPENCE_EVENT_BEGIN) == 1 && s.late_begin && s.phase == OPENCE_LOADING && !s.loaded_revision);
     lobby(&s, 1); CHECK(opence_session_precache_complete(&s, 1, OPENCE_CONTENT_ALL));
     CHECK(opence_session_prepare(&s, OPENCE_REQUEST_PRECACHE, out, sizeof out) == 260);
     record(1); raw[0xa4] = 'X'; CHECK(settings(&s, 3584) == 1);
@@ -304,7 +340,7 @@ static void vectors(void) {
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--vectors")) vectors();
     else {
-        names_and_requests(); stream_boundaries(); invalid_frames(); compact_settings(); invalid_settings(); broadband_roster(); real_loader_barrier();
+        names_and_requests(); stream_boundaries(); invalid_frames(); compact_settings(); invalid_settings(); broadband_roster(); late_begin(); real_loader_barrier();
         printf("opence_session: %u failures; %u assertions; session %zu B, settings %zu B\n",
                failures, checks, sizeof(opence_session_t), sizeof(opence_settings_t));
     }

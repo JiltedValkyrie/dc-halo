@@ -67,6 +67,9 @@ int opence_player_state_init(opence_player_state_t *state, uint32_t revision,
                               const uint8_t *roster, unsigned count,
                               unsigned local_slot);
 void opence_player_state_close(opence_player_state_t *state);
+/* A player the host added to the running match (ADD_PLAYER_INGAME): appended to the roster, its inbox empty until its unit
+ * arrives. Returns its roster index, or the index it already has, or OPENCE_PLAYER_INVALID (inactive, full, bad slot). */
+int opence_player_state_add(opence_player_state_t *state, unsigned native);
 
 /* Consume one host kind2 view AFTER transport peer and sender tick-window
  * checks. One kind2 stream clock rejects older chunks across all players,

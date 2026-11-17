@@ -242,6 +242,17 @@ static void broadband_checks(const uint8_t *stock_native) {
             CHECK(rules(&d, OPENCE_PROFILE_SLAYER) == 0);                           /* any machine numbers */
         }
     }
+    /* host roster names: UTF-16LE, printable ASCII kept, others '?', 12 at most, empty reads "Player" */
+    {   char n[OPENCE_CONTENT_NAME + 1u]; uint8_t w[24] = {0};
+        const char *src = "Masterchief12"; for (unsigned k = 0; k < 12; ++k) w[k * 2] = (uint8_t)src[k];
+        opence_content_name(w, n); CHECK(!strcmp(n, "Masterchief1"));
+        memset(w, 0, sizeof w); w[0] = 'A'; w[2] = 0xe9; w[4] = 'b'; w[6] = 0x3a; w[7] = 0x26; w[8] = 'c';
+        opence_content_name(w, n); CHECK(!strcmp(n, "A?b?c"));
+        memset(w, 0, sizeof w); opence_content_name(w, n); CHECK(!strcmp(n, "Player"));
+        opence_content_name(NULL, n); CHECK(!strcmp(n, "Player"));
+        /* the session's own names: settings players[i][0..23] */
+        opence_session_t t = s; memset(t.settings.players[1], 0, 24); t.settings.players[1][0] = 'J'; t.settings.players[1][2] = 'O';
+        opence_content_name(t.settings.players[1], n); CHECK(!strcmp(n, "JO")); }
     printf("opence_content broadband: %u failures\n", failures);
 }
 int main(int argc, char **argv) {

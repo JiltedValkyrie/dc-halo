@@ -109,6 +109,9 @@ int opence_authority_begin(opence_authority_t *, uint32_t connection,
     uint32_t revision, const uint8_t *roster, const uint8_t *team, unsigned count,
     unsigned local_slot, const opence_authority_ops_t *, void *);
 void opence_authority_close(opence_authority_t *);
+/* The player the unit inbox just appended (opence_player_state_add): same roster index, its host team. 1 added or already
+ * there at that index, 0 refused. */
+int opence_authority_add(opence_authority_t *, unsigned native, unsigned team);
 /* Complete peer/sender-window/codec-validated view. local_tick is actual game
  * clock, round_trip is measured native own-prediction RTT (<=0 -> native6).
  * Inventory receipt applies available slots immediately and retains a copy

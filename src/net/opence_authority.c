@@ -204,6 +204,16 @@ static int inventory_apply(opence_authority_t *s, const opence_inventory_t *v,
 }
 
 void opence_authority_close(opence_authority_t *s) { if (s) memset(s,0,sizeof *s); }
+int opence_authority_add(opence_authority_t *s, unsigned native, unsigned team) {
+    if (!s || !s->active || native>=128 || team>=128) return 0;
+    for (unsigned i=0;i<s->count;i++) if (s->roster[i]==native) return 1;
+    if (s->count>=OPENCE_AUTH_PLAYERS) return 0;
+    const unsigned i=s->count;
+    memset(&s->player[i],0,sizeof s->player[i]);
+    s->player[i].unit=-1; s->player[i].dead_since=-1;
+    s->roster[i]=(uint8_t)native; s->team[i]=(uint8_t)team; s->count=(uint8_t)(i+1u);
+    return 1;
+}
 int opence_authority_begin(opence_authority_t *s, uint32_t connection,
     uint32_t revision, const uint8_t *roster, const uint8_t *team, unsigned count,
     unsigned local, const opence_authority_ops_t *ops, void *user) {
