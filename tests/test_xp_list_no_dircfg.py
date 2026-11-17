@@ -42,6 +42,16 @@ class ListWithoutDirectoryConfig(unittest.TestCase):
         runtime = read("src/net/directory_runtime.c")
         self.assertRegex(runtime, r"if\(!device\)return DB_ERR_ENTROPY;")
 
+    def test_hosting_without_a_directory_config_and_the_closing_wait(self):   # #425
+        menu = read("src/net/menu_net.c")
+        self.assertIn("if(m->mp_kind==MP_KIND_FIND&&!directory_console_disc_configured())m->mp_kind=MP_KIND_H2H;", menu)
+        host = menu[menu.index("int menu_net_host("):menu.index("/* This match places vehicles")]
+        self.assertLess(host.index("directory_console_disc_configured"), host.index("host_listed=m->mp_kind==MP_KIND_FIND;"))   # decided before the setup gate
+        self.assertIn("const int setup=online_begin(m,2);", host)   # a disc with a DIRDCE.CFG keeps the listed host and its setup
+        ui = read("src/menu.c")
+        self.assertIn("if (m->mp_net.busy && !m->mp_start_wait) { m->mp_start_wait = 3; return MENU_ACCEPT; }", ui)
+        self.assertIn("else if (wait == 3 && m->page == PAGE_MP && menu_net_host) {", ui)
+
 
 if __name__ == "__main__":
     unittest.main()
