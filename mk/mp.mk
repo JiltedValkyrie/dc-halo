@@ -362,6 +362,7 @@ mp-disc: $(MP_TARGET)
 	"$(PYTHON)" tools/devmode.py "$(MP_DISC_ASSETS)"
 	"$(PYTHON)" tools/verify_build_inputs.py "$(MP_DISC_ASSETS)" --cdi "$(MP_CDI_OUT)"
 	"$(PYTHON)" tools/scrub_build_identity.py "$(MP_TARGET)"
+	$(if $(filter 1,$(MP_CHUPATHINGY)),"$(PYTHON)" tools/net/stage_native_content.py --check "$(MP_DISC_ASSETS)")   # #424: a join needs each map's native content on the disc: the stage writes it, this refuses a disc without it
 	"$(PYTHON)" tools/net/net_version.py "$(MP_TARGET)" "$(MP_DISC_ASSETS)"   # the connect check is the version only: the staged bytes are checked here, once
 	@mkdir -p build/mp
 	"$(PYTHON)" tools/mp_exec_image.py --disc "$(MP_DISC_ASSETS)" build/mp/exec --mp-elf "$(MP_TARGET)" > build/mp/exec_files.txt   # F15.exec: MP.BIN on release disc 3 (the hop from disc 1); none on the MULTIPLAYER-only single image

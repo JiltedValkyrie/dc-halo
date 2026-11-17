@@ -299,6 +299,22 @@ def add_mp(folder, build=None):
     return {"maps": list(mp_maps.MP_MAPS), "bytes": total}
 
 
+def native_content(folder):
+    """#424: a console joins a PC host only when each stock MP map carries opence_content.bin, opence_source.bin and pvp_manifest.bin (src/net/opence_content_kos.c);
+    they derive from the user's own retail map (HALO_XISO), never on the disc itself. The build writes them here, once, right after the MP maps are staged (--add-mp
+    and --mp-stage, so the full and the MP-only image both get them) and refuses, ValueError, a stage in which one is still missing."""
+    sys.path.insert(0, str(ROOT))
+    from tools.net import stage_native_content
+    try:
+        done = stage_native_content.stage_all(Path(folder))
+    except OSError as e:
+        raise ValueError(f"native content: {e}") from e
+    staged = sorted(n for n in done if n != "_skipped")
+    grown = sum((Path(folder) / n / f).stat().st_size for n in staged for f in stage_native_content.REQUIRED)
+    print(f"stage_discs: native content: {len(staged)} maps, +{grown / 1024:.1f} KiB" + (f"; skipped {'; '.join(done['_skipped'])}" if done["_skipped"] else ""))
+    return done
+
+
 def stage(src, dest):
     src, dest = Path(src), Path(dest)
     if not (src / "a10" / "map.bin").exists():
@@ -360,6 +376,7 @@ def main(argv):
             sys.exit("usage: stage_discs.py --add-mp FOLDER")
         try:
             got = add_mp(argv[1])
+            native_content(argv[1])
         except ValueError as e:
             sys.exit(f"stage_discs: {e}")
         print(f"stage_discs: {argv[1]}: + MULTIPLAYER maps {', '.join(got['maps'])}, {got['bytes'] / 1048576:.1f} MiB")
@@ -370,6 +387,7 @@ def main(argv):
         dest = Path(rest[0]) if rest else (ROOT / "assets_build" / "discs" / "disc3" if release else MP_SINGLE)
         try:
             got = stage_mp(dest, single=not release)
+            native_content(dest)
         except ValueError as e:
             sys.exit(f"stage_discs: {e}")
         files = {"/" + p.relative_to(dest).as_posix(): p.stat().st_size for p in dest.rglob("*") if p.is_file()}
