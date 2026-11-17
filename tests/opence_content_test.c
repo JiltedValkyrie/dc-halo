@@ -146,6 +146,14 @@ static int short_slayer_checks(const uint8_t *stock_native, const uint8_t *quick
         set3(&s, 90, 15, 5); CHECK(!opence_content_ticket_current(&quick_ticket, &s, 91));
         set3(&s, 91, 10, 5); CHECK(!opence_content_ticket_current(&quick_ticket, &s, 91));
         set3(&s, 90, 10, 5); CHECK(opence_content_ticket_current(&quick_ticket, &s, 91));
+        /* A team-only settings update (the host's lobby balance) while loading: the ticket takes the new revision; anything else does not. */
+        opence_session_t u = s; u.revision++; u.settings.players[0][30] = 1;
+        CHECK(!opence_content_ticket_current(&quick_ticket, &u, 91));
+        opence_load_ticket_t r = quick_ticket; CHECK(!opence_content_ticket_rebind(&r, &u, 92));
+        CHECK(opence_content_ticket_rebind(&r, &u, 91) && r.revision == u.revision && opence_content_ticket_current(&r, &u, 91));
+        CHECK(!opence_content_ticket_rebind(&r, &u, 91));                     /* same revision: nothing to rebind */
+        u.revision++; set3(&u, 90, 15, 5); r = quick_ticket; CHECK(!opence_content_ticket_rebind(&r, &u, 91) && r.revision == quick_ticket.revision);
+        u = s; u.revision++; u.settings.players[1][28] = 5; r = quick_ticket; CHECK(!opence_content_ticket_rebind(&r, &u, 91));
     }
     printf("opence_content short slayer: %u failures; cases=%zu\n", failures, sizeof(cases) / sizeof(cases[0]));
     return failures ? 1 : 0;
@@ -177,7 +185,19 @@ static void broadband_checks(const uint8_t *stock_native) {
     t = s; put16le(t.settings.ending + 8 + 4, 30); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);       /* team-kill respawn */
     t = s; put16le(t.settings.ending + 8 + 6, 120); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);      /* vehicle respawn */
     /* still refused: what the client cannot play or does not know */
-    t = s; t.settings.map_rules[156 + 4] = 1; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);   /* teams */
+    /* Team Slayer (OpenCE build_game_variant_team_slayer: teams, respawn 300, score 50), players on red 0 / blue 1 */
+    t = s; t.settings.map_rules[156 + 4] = 1; set3(&t, 300, 50, 0); t.settings.players[0][30] = 0; t.settings.players[1][30] = 1;
+    CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);
+    { uint8_t team[OPENCE_XP_PLAYERS]; CHECK(opence_content_teams(&t, team) == 1 && team[0] == 0 && team[1] == 1); }
+    { opence_session_t m = t; m.player_cap = OPENCE_XP_MODEM_PLAYERS; CHECK(rules(&m, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES); }
+    { opence_session_t u = t; u.settings.players[1][30] = 2; CHECK(rules(&u, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_ROSTER); }
+    { opence_session_t u = t; put16le(u.settings.ending + 8 + 2, 1); u.settings.ending[8 + 8] = 1; u.settings.ending[8 + 38] = 1;
+      CHECK(rules(&u, OPENCE_PROFILE_SLAYER) == 0);                                                         /* friendly fire, balance, team spawns */
+      put16le(u.settings.ending + 8 + 2, 4); CHECK(rules(&u, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES); }
+    { opence_session_t u = t; u.settings.map_rules[156 + 4] = 2; CHECK(rules(&u, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES); }
+    /* free for all: every player its own slot as its team, whatever byte 30 says */
+    { uint8_t team[OPENCE_XP_PLAYERS]; t = s; t.settings.players[1][30] = 9;
+      CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0 && opence_content_teams(&t, team) == 0 && team[0] == 3 && team[1] == 7); }
     t = s; put32(t.settings.map_rules + 156 + 32, 3); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES); /* lives */
     t = s; t.settings.map_rules[156 + 39] = 0x40; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES); /* health */
     t = s; put32(t.settings.map_rules + 156 + 44, 2); CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES); /* weapon set */
@@ -187,8 +207,8 @@ static void broadband_checks(const uint8_t *stock_native) {
     t = s; t.settings.ending[8 + 24] = 3; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);        /* loadout */
     t = s; t.settings.ending[8 + 28] = 1; CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);        /* mode */
     /* every byte that is not host-owned still matters on broadband */
-    static const uint8_t free_variant[] = {20,21,22,23, 24,25,26,27, 28,29,30,31, 40,41,42,43, 52,53};
-    static const uint8_t free_option[] = {0,1, 4,5, 6,7};
+    static const uint8_t free_variant[] = {4, 20,21,22,23, 24,25,26,27, 28,29,30,31, 40,41,42,43, 52,53};
+    static const uint8_t free_option[] = {0,1, 2,3, 4,5, 6,7, 8, 38};
     for (unsigned i = 0; i < 80; ++i) {
         if (memchr(free_variant, (int)i, sizeof free_variant)) continue;
         t = s; t.settings.map_rules[156 + i] ^= 1;
@@ -208,6 +228,9 @@ static void broadband_checks(const uint8_t *stock_native) {
             t.settings.players[k][28] = (uint8_t)k;
         }
         CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);
+        { opence_session_t ts = t; ts.settings.map_rules[156 + 4] = 1; uint8_t team[OPENCE_XP_PLAYERS];
+          for (unsigned k = 0; k < n; ++k) ts.settings.players[k][30] = (uint8_t)(k & 1);
+          CHECK(rules(&ts, OPENCE_PROFILE_SLAYER) == 0 && opence_content_teams(&ts, team) == 1 && team[n - 1] == ((n - 1) & 1)); }
         opence_session_t m = t; m.player_cap = OPENCE_XP_MODEM_PLAYERS;
         CHECK(rules(&m, OPENCE_PROFILE_SLAYER) == (n == 2 ? 0 : OPENCE_CONTENT_BAD_ROSTER));
         if (n > 2) {

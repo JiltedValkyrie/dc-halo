@@ -53,6 +53,7 @@ typedef struct {
     int16_t pose_actor;
     unsigned placement_first, placement_end;
     struct { int32_t id; uint32_t generation; } item[OPENCE_WORLD_OBJECTS];
+    uint8_t teams; /* free for all: the factions as ever (level.c mp_native_spawn_biped) */
 } native_fixture_t;
 typedef struct {
     native_fixture_t *native;
@@ -60,6 +61,8 @@ typedef struct {
     struct { int player_of_actor[GP_MAX_ACTORS], actor_of[2]; } match;
 } mp_run_t;
 
+static int mp_native_game_slot(const mp_run_t *r, unsigned slot) { (void)r; return (int)slot; }
+static int mp_faction_of(int player) { return player == 0 ? GP_PLAYER : GP_MP_FACTION0 + player - 1; }
 static int corpse_find_player(const void *p) { (void)p; return -1; }
 static int corpse_find_by_actor(const void *p, unsigned id) { (void)p; (void)id; return -1; }
 static void corpse_remove(void *p, int i) { (void)p; (void)i; }

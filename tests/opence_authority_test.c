@@ -214,6 +214,22 @@ static void actions_and_metadata(void) {
     CHECK(auth.player[0].rules.individual_score==7 && f.rules==2);
     uint8_t nb[2]={'A',0};v=(opence_dist_view_t){nb,2,6,OPENCE_DIST_NOTICE,0};CHECK(opence_authority_take(&auth,&v,5,6,0)==1 && f.notices==1);
 }
+/* Team Slayer: four players on red 0 / blue 1; each player's team score is its team's (game_engine.c team scores by team index). */
+static void team_scores(void) {
+    reset();
+    static const uint8_t roster[4]={17,99,23,41}, team[4]={0,1,1,0};
+    CHECK(opence_authority_begin(&auth,1,7,roster,team,4,0,&ops,&f));
+    CHECK(auth.count==4 && auth.team[1]==1 && auth.team[3]==0);
+    uint8_t rb[1412]={0};memset(rb+1028,255,128);
+    p32(rb+4+0*4,30);p32(rb+4+1*4,12);p32(rb+516+23*4,5);
+    opence_dist_view_t v=(opence_dist_view_t){rb,1412,5,OPENCE_DIST_RULES,0};
+    CHECK(opence_authority_take(&auth,&v,4,6,0)==1 && f.rules==4);
+    CHECK(auth.player[0].rules.team_score==30 && auth.player[1].rules.team_score==12);
+    CHECK(auth.player[2].rules.team_score==12 && auth.player[2].rules.individual_score==5 && auth.player[3].rules.team_score==30);
+    /* a team past 127 is no team */
+    static const uint8_t bad[4]={0,1,128,0};
+    CHECK(!opence_authority_begin(&auth,1,7,roster,bad,4,0,&ops,&f));
+}
 static void failures_and_bounds(void) {
     uint8_t b[128];reset();opence_dist_view_t v=inventory(b,1,-1);
     memcpy(b+64,b,64);b[64+6]=4;v.count=2;v.size=128;
@@ -236,7 +252,7 @@ static void failures_and_bounds(void) {
     CHECK(!opence_authority_rebase(&auth,-1));
 }
 int main(void) {
-    inventory_history();inventory_selection_after_drop();deferred_and_pickup();death_and_replay();actions_and_metadata();failures_and_bounds();
+    inventory_history();inventory_selection_after_drop();deferred_and_pickup();death_and_replay();actions_and_metadata();team_scores();failures_and_bounds();
     printf("opence_authority: %u failures / %u checks; state=%zu own=%zu retry=%zu\n",failures,checks,sizeof auth,sizeof auth.own,sizeof auth.retry[0]);
     return failures?1:0;
 }

@@ -117,6 +117,13 @@ int opence_content_ticket(opence_load_ticket_t *out, const opence_session_t *s,
 int opence_content_world_ticket(opence_load_ticket_t *, const opence_session_t *,
                                  uint32_t, const opence_profile_t *,
                                  const opence_content_t *, opence_content_read_fn, void *);
+/* The teams of an admitted roster, in settings order (the ticket's slots order): Team Slayer (returns 1) each player's
+ * host team, 0 red / 1 blue (players[i][30]); free for all (returns 0) each player's own slot, as OpenCE's free for all
+ * gives every player a team of their own. The authority reads team scores with these; the level draws them. */
+int opence_content_teams(const opence_session_t *s, uint8_t team[OPENCE_XP_PLAYERS]);
+/* A settings update that changed only teams (the host's lobby balance) while this console loads: the ticket takes the new
+ * revision (returns 1). Anything else that changed (rules, map, roster, a player's machine) returns 0 and changes nothing. */
+int opence_content_ticket_rebind(opence_load_ticket_t *t, const opence_session_t *s, uint32_t generation);
 int opence_content_ticket_current(const opence_load_ticket_t *ticket,
                                   const opence_session_t *s, uint32_t generation);
 

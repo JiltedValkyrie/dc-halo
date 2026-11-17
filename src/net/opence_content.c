@@ -19,6 +19,8 @@ static uint32_t crc_more(uint32_t crc, const uint8_t *p, size_t n) {
  * hashed, not by the revision alone: a 64-bit FNV-1a over the same bytes (about 562 steps, a few us) picks the last CRC back up. Parity: a 32-bit key would return a stale CRC on a
  * collision (about 2^-32 a change); 64 bits make that 2^-64, and the CRC is a consistency check between two consoles, not authentication. One entry, 13 B of BSS, game thread only (the
  * transport worker never asks); a different settings block recomputes and replaces it. */
+/* Every settings byte but the players' team_index (players[i][30]): the host assigns and balances teams in the lobby,
+ * after this console may already be loading the map (opence_content_ticket_rebind), and teams change no content. */
 static uint32_t settings_crc(const opence_settings_t *s) {
     static uint64_t cached_key;
     static uint32_t cached_crc;
@@ -29,7 +31,10 @@ static uint32_t settings_crc(const opence_settings_t *s) {
     if (cached && key == cached_key) return cached_crc;
     uint32_t c = crc_more(UINT32_MAX, s->map_rules, sizeof(s->map_rules));
     c = crc_more(c, s->ending, sizeof(s->ending));
-    c = crc_more(c, &s->players[0][0], sizeof(s->players));
+    for (unsigned i = 0; i < OPENCE_SESSION_PLAYERS; ++i) {   /* every byte but team_index (players[i][30]) */
+        c = crc_more(c, s->players[i], 30);
+        c = crc_more(c, s->players[i] + 31, 1);
+    }
     c = ~crc_more(c, s->player_slots, sizeof(s->player_slots));
     cached_key = key; cached_crc = c; cached = 1;
     return c;
@@ -87,9 +92,15 @@ const opence_stock_map_t *opence_content_session_map(const opence_session_t *s) 
  *   options +0  time_limit           short minutes, 0..120: the host's clock (Quick Slay: 5)
  *   options +4  friendly_fire_penalty short seconds 0..60: the host's respawn timer (free for all: never applied)
  *   options +6  vehicle_respawn_time short seconds 0..600: no vehicle in an on-foot profile, the host's when there are
- * Still refused: teams, lives, health, weapon/vehicle sets, the loadout and map weapons (starting equipment the
+ * Team Slayer (broadband, 2026-11-10): the host owns the teams, their scores and friendly fire; the client draws the
+ * teams the host's settings give (each player's team_index, players[i][30], 0 red / 1 blue: opence_content_teams).
+ *   variant +4  teams                0/1: Team Slayer (OpenCE build_game_variant_team_slayer: teams, respawn 300, score 50)
+ *   options +2  friendly_fire        short 0..3: the host's damage rule
+ *   options +8  auto_team_balance    0/1: the host's lobby
+ *   options +38 force_team_spawns    0/1: the host picks spawns
+ * Still refused: lives, health, weapon/vehicle sets, the loadout and map weapons (starting equipment the
  * client cannot honour), radar and other presentation flags, kill_in_order, every mode/Infection/Gun Game byte and
- * any unknown byte. The modem keeps the exact stock or Quick Slay bytes. */
+ * any unknown byte. The modem keeps the exact stock or Quick Slay bytes (free for all). */
 enum { HOST_OWNED_VARIANT_LONGS = 4, HOST_OWNED_OPTION_SHORTS = 3 };
 static const struct { uint8_t at; uint32_t most; } host_owned_variant[HOST_OWNED_VARIANT_LONGS] = {
     { 20, 900u }, { 24, 1800u }, { 28, 1800u }, { 40, 999u } };
@@ -98,18 +109,19 @@ static const struct { uint8_t at; uint16_t most; } host_owned_option[HOST_OWNED_
 static int host_owned_variant_byte(unsigned i) {
     for (unsigned k = 0; k < HOST_OWNED_VARIANT_LONGS; ++k)
         if (i >= host_owned_variant[k].at && i < host_owned_variant[k].at + 4u) return 1;
-    return i == 52 || i == 53;
+    return i == 4 || i == 52 || i == 53;
 }
 static int host_owned_option_byte(unsigned i) {
     for (unsigned k = 0; k < HOST_OWNED_OPTION_SHORTS; ++k)
         if (i >= host_owned_option[k].at && i < host_owned_option[k].at + 2u) return 1;
-    return 0;
+    return i == 2 || i == 3 || i == 8 || i == 38;
 }
 static int host_owned_values_fit(const opence_settings_t *s) {
     for (unsigned k = 0; k < HOST_OWNED_VARIANT_LONGS; ++k)
         if (le32(s->map_rules + 156 + host_owned_variant[k].at) > host_owned_variant[k].most) return 0;
     if (!le32(s->map_rules + 156 + 40)) return 0; /* a score to win of 0 is not a Slayer the host can end */
-    if (s->map_rules[156 + 52] > 1 || s->map_rules[156 + 53] > 1) return 0;
+    if (s->map_rules[156 + 52] > 1 || s->map_rules[156 + 53] > 1 || s->map_rules[156 + 4] > 1) return 0;
+    if (le16(s->ending + 8 + 2) > 3 || s->ending[8 + 8] > 1 || s->ending[8 + 38] > 1) return 0;
     for (unsigned k = 0; k < HOST_OWNED_OPTION_SHORTS; ++k)
         if (le16(s->ending + 8 + host_owned_option[k].at) > host_owned_option[k].most) return 0;
     return 1;
@@ -199,6 +211,9 @@ int opence_content_profile(const opence_session_t *s, unsigned profile,
                 return OPENCE_CONTENT_BAD_ROSTER;
     }
     if (local != 1) return OPENCE_CONTENT_BAD_ROSTER;
+    /* Team Slayer: every player on red (0) or blue (1); the host's two teams within maximum_teams ([239] <= 2, rules_match). */
+    if (v->map_rules[156 + 4])
+        for (unsigned i = 0; i < count; ++i) if (v->players[i][30] > 1) return OPENCE_CONTENT_BAD_ROSTER;
     out->profile = profile; out->revision = s->revision;
     out->required = OPENCE_CAP_ALL;
     if (profile == OPENCE_PROFILE_ON_FOOT)
@@ -333,6 +348,25 @@ int opence_content_ticket(opence_load_ticket_t *out, const opence_session_t *s,
     out->legacy = opence_session_network(s) == OPENCE_SESSION_NETWORK_LEGACY;
     ticket_roster(out, s);
     return 1;
+}
+int opence_content_ticket_rebind(opence_load_ticket_t *t, const opence_session_t *s, uint32_t generation) {
+    if (!t || !generation || !session_valid(s) || t->generation != generation || t->revision == s->revision ||
+        t->admission_seed != s->admission_seed || t->machine != s->machine || t->settings_crc != settings_crc(&s->settings) ||
+        t->count != s->settings.player_count || t->legacy != (opence_session_network(s) == OPENCE_SESSION_NETWORK_LEGACY)) return 0;
+    for (unsigned i = 0; i < t->count; ++i)
+        if (t->slots[i] != s->settings.player_slots[i] || t->machines[i] != s->settings.players[i][28] ||
+            t->controllers[i] != s->settings.players[i][29]) return 0;
+    if (s->settings.map_rules[156 + 4])   /* Team Slayer: the new teams are red or blue */
+        for (unsigned i = 0; i < t->count; ++i) if (s->settings.players[i][30] > 1) return 0;
+    t->revision = s->revision;
+    return 1;
+}
+int opence_content_teams(const opence_session_t *s, uint8_t team[OPENCE_XP_PLAYERS]) {
+    if (!s || !team) return 0;
+    const unsigned teams = s->settings.map_rules[156 + 4] ? 1u : 0u;
+    for (unsigned i = 0; i < OPENCE_XP_PLAYERS; ++i)
+        team[i] = i < s->settings.player_count ? (uint8_t)(teams ? s->settings.players[i][30] & 1u : s->settings.player_slots[i]) : 0u;
+    return (int)teams;
 }
 int opence_content_ticket_current(const opence_load_ticket_t *t, const opence_session_t *s, uint32_t generation) {
     opence_profile_t p;

@@ -52,6 +52,13 @@ typedef struct {
     uint8_t capacity, vehicles;       /* humans this lobby takes (net_limits.h); this match has vehicles */
     uint8_t round_room;               /* host: this room came back from a match with its guests (CHANGE GAME row) */
 } menu_net_view_t;
+/* A PC host's roster past two players (crossplay broadband, up to 8): names, Team Slayer teams (0 red / 1 blue), yours. Kept by
+ * menu_net.c beside the view (whose size is fixed); src/menu_xp_lobby.h places it. players 0: the two plates as ever. */
+typedef struct menu_xp_roster {
+    uint8_t players, teams, you, revision;
+    uint8_t team[8];
+    char name[8][NET_NAME_LEN + 1];
+} menu_xp_roster_t;
 #define MENU_MP_JOIN_ADDR 12     /* JOIN: 4 octets x 3 digits ("192.168.001.020") */
 #define MENU_MP_JOIN_PORT 5      /* the port: 5 fixed digits ("05150") */
 #define MENU_MP_JOIN_DIGITS (MENU_MP_JOIN_ADDR + MENU_MP_JOIN_PORT)
@@ -999,6 +1006,7 @@ struct directory_browser_view;
 void menu_directory_refresh(menu_t *m) MENU_NET_OPTIONAL;
 void menu_directory_cancel(void) MENU_NET_OPTIONAL;
 const struct directory_browser_view *menu_directory_view(void) MENU_NET_OPTIONAL;
+const menu_xp_roster_t *menu_xp_roster(void) MENU_NET_OPTIONAL;
 int menu_directory_join(menu_t *m, unsigned row) MENU_NET_OPTIONAL;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 int menu_directory_page(menu_t *m, int delta) MENU_NET_OPTIONAL;
