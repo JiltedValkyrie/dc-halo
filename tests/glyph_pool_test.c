@@ -31,6 +31,24 @@ int main(void) {
     CHECK(glyph_pool_get(&p, 7100, &fresh) == -1);
     glyph_pool_reset(&p);
     CHECK(p.dropped == 0 && glyph_pool_get(&p, 1, &fresh) == 0 && fresh);
+    /* F-LANG-JA: the line is one frame (ja_glyphs_frame advances it once; no timer bucket). Two draws of one frame that straddle a former 16 ms bucket edge keep
+     * their slots: the second draw is the same line, so its glyph is reused and nothing of this frame is taken; the 65th distinct glyph is dropped, not evicting */
+    {
+        glyph_pool_t q;
+        int a, b, f_a = -1, f_b = -1, f_c = -1;
+        glyph_pool_reset(&q);
+        glyph_pool_line(&q);                                    /* the frame's one advance */
+        a = glyph_pool_get(&q, 3000, &f_a);                     /* draw 1 of the frame, bucket N */
+        CHECK(a >= 0 && f_a == 1);
+        for (i = 0; i < 40; i++) CHECK(glyph_pool_get(&q, 3100 + i, &f_c) >= 0 && f_c == 1);
+        b = glyph_pool_get(&q, 3000, &f_b);                     /* draw 2 of the frame, bucket N + 1: no advance, the same slot, no upload */
+        CHECK(b == a && f_b == 0);
+        for (i = 40; i < 63; i++) CHECK(glyph_pool_get(&q, 3100 + i, &f_c) >= 0);
+        CHECK(glyph_pool_get(&q, 3200, &f_c) == -1 && q.dropped == 1u);   /* 64 in this frame: the 65th is dropped */
+        CHECK(glyph_pool_get(&q, 3000, &f_b) == a && f_b == 0);           /* draw 1's slot still holds it */
+        glyph_pool_line(&q);                                    /* the next frame: the slots are free again */
+        CHECK(glyph_pool_get(&q, 3200, &f_c) >= 0 && f_c == 1);
+    }
     printf("ok\n");
     return 0;
 }

@@ -12,6 +12,7 @@
 #include "credits_draw.h"
 #include "frame_pace.h"
 #include "hud.h"
+#include "ja_glyphs.h"   /* F-LANG-JA: the pool's line per frame (ja_glyphs_frame) */
 #include "menu_sink_hud.h"
 #include "musicstream.h"
 #include "menu_buffers.h"
@@ -240,7 +241,7 @@ void credits_roll(const char *audio_path, int volume) {
         if (skip) break;
         credits_frame(t, &f);
         if (stream != SND_STREAM_INVALID) snd_stream_poll(stream);
-        pvr_wait_ready(); pvr_scene_begin(); pvr_list_begin(PVR_LIST_TR_POLY);
+        pvr_wait_ready(); pvr_scene_begin(); ja_glyphs_frame(); pvr_list_begin(PVR_LIST_TR_POLY);   /* F-LANG-JA: the pool's line per frame */
         if (pictures && f.background > 0.0f) {   /* the carousel and the menu style column */
             credits_view_t views[2];
             const unsigned shown = credits_art_views(motion, pictures, t, views);

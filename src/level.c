@@ -30599,6 +30599,7 @@ static void render_world(void) {
 #else
     PROFILE_JOB(FP_PRESENT, pvr_scene_begin());
 #endif
+    ja_glyphs_frame();   /* F-LANG-JA: the glyph pool's line is this frame (HUD text, subtitles, pause) */
     scene_first_list(PVR_LIST_OP_POLY);   /* waits for last frame's render, which ran during update() */
     stats_present_ns=last_render_ns();
     draw_space_backdrop();

@@ -1396,7 +1396,7 @@ def stage_lang_tables(disc, ships):
         story = outpost_story.story_bytes_lang(tr, lang_strings.CODEPAGES[lang], problems)
         if story:
             (disc / f"lang_{code}_story.bin").write_bytes(story)
-            print(f"LANG: {src.name} -> lang_{code}_story.bin ({len(story)} B)" + (f", {len(problems)} rows kept English (first: {problems[0]})" if problems else ""))
+            print(f"LANG: {src.name} -> lang_{code}_story.bin ({len(story)} B)" + (f", {len(problems)} rows kept English (first: {ascii(problems[0])})" if problems else ""))
     built = B / "lang_pt.bin"   # the PT-BR menu table a localisation step bakes (assets_build only); absent without it, and a committed src/lang_pt.json (a human translation, baked above) wins
     if ships and built.is_file() and not (ROOT / "src" / "lang_pt.json").is_file():
         disc.mkdir(parents=True, exist_ok=True)

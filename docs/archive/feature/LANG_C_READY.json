@@ -1,0 +1,23 @@
+{
+ "note": "READY, not in src/lang_*.json until Senior lands crossplay tranche C (menu_draw.c lobby roster column headers, MW_FONT_ITEM, each about half the card). English keys RED TEAM / BLUE TEAM go to lang_en.json with that landing (tools/lang_strings.py extract). Consistent with the table's RED / BLUE / TEAM rows; colour agrees with the noun (PT vermelha, RU красная / синяя, FR bleue, IT rossa). Widths unmeasured until the keys exist (menu_overlap with each language pak). Gouache tone via Lead. Drafts: translator; fr / it / de / ja / el sessions confirm. Gouache look 2026-11-16: RU / EL / PT colour word alone (width), IT ROSSI / BLU only if Senior's render shows SQUADRA ROSSA touching.",
+ "rows": {
+  "RED TEAM": {
+   "pt": "VERMELHO",
+   "ru": "КРАСНЫЕ",
+   "fr": "ÉQUIPE ROUGE",
+   "it": "SQUADRA ROSSA",
+   "de": "TEAM ROT",
+   "ja": "赤チーム",
+   "el": "ΚΟΚΚΙΝΟΙ"
+  },
+  "BLUE TEAM": {
+   "pt": "AZUL",
+   "ru": "СИНИЕ",
+   "fr": "ÉQUIPE BLEUE",
+   "it": "SQUADRA BLU",
+   "de": "TEAM BLAU",
+   "ja": "青チーム",
+   "el": "ΜΠΛΕ"
+  }
+ }
+}

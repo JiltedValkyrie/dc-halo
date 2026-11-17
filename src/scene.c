@@ -16,6 +16,7 @@
 #include "menu_banner.h"   /* F-MENU-BANNERS: the level banners of LEVEL SELECT, over the frame */
 #include "menu_sink_frame.h"
 #include "crt_filter.h"   /* #155 VIDEO FILTER: over the menus too */
+#include "ja_glyphs.h"   /* F-LANG-JA: the pool's line per frame (ja_glyphs_frame) */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 typedef struct { float x,y,z,u,v; } vertex_t;
@@ -586,6 +587,7 @@ void scene_render(const uint16_t *ui,int compact_logo,uint64_t now,float xsq) {
     pvr_set_zclip(SKY_ZCLIP_SAFE);   /* the background plane under the sky band; pvr_init resets it to 0.0001 */
     MTP_SCENE_END(MTP_PREPARE);
     pvr_scene_begin();
+    ja_glyphs_frame();   /* F-LANG-JA: the glyph pool's line is this frame (the menu text after it) */
     pvr_list_begin(PVR_LIST_OP_POLY);
     if (loaded) for (unsigned i=0;i<part_count;++i) if (!parts[i].blend) draw_part(&parts[i]);
     pvr_list_finish();

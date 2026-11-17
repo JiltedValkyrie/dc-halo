@@ -69,7 +69,8 @@ def main():
         t, s = r["tr"], e["text"]
         where = f"[{blobs}] {s[:50]!r}"
         try:
-            t.encode(page)
+            if page != "ja2":   # ja2 = the ja two-byte code (tools/lang_strings.py), the bake checks it
+                t.encode(page)
         except UnicodeEncodeError as x:
             print(f"ERROR {where}: letter not in {page}: {t[x.start]!r}"); err += 1
         for ch in (UNSAFE["ru"] if code == "ru" else UNSAFE["all"]) + UNSAFE.get(code, "") * (code != "ru"):
