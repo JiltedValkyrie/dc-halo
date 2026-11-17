@@ -19,7 +19,10 @@ static void ffas_init(void) {
     if (!dir) dir = "tools/assets/outpost_arenas";
     ffas_n = ffas_loaded = 0;
     for (unsigned i = 0; i < FF_BSP_ARENA_COUNT; i++) ffas_list[ffas_n++] = &ff_bsp_arenas[i];
-    for (int contract = 1; contract <= FFAF_CONTRACTS; contract++)
+    for (int contract = 1; contract <= FFAF_CONTRACTS; contract++) {
+        int resident = 0;   /* #413: a resident ARENA row with a contract number (LANDFALL 9, HIGH GROUND 10, ICEFALL 20, WHITEOUT 21) has a record in the file only for its walk graph (ff_nav_resident): not a piece */
+        for (unsigned i = 0; i < FF_BSP_ARENA_COUNT; i++) if (ff_bsp_arenas[i].contract == (unsigned)contract) resident = 1;
+        if (resident) continue;
         for (unsigned m = 0; m < sizeof(maps) / sizeof(maps[0]); m++) {
             char path[256];
             snprintf(path, sizeof(path), "%s/%s.bin", dir, maps[m]);
@@ -27,6 +30,7 @@ static void ffas_init(void) {
             ffas_list[ffas_n++] = &ffas_piece[ffas_loaded++].arena;
             break;
         }
+    }
 }
 
 #endif

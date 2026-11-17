@@ -36,7 +36,7 @@ class Chain(test_firefight.FirefightHost):
                 rec = data[off:off + length]
                 text = lambda b: b.split(b"\0")[0].decode()
                 found[contract] = (text(rec[0:8]), text(rec[8:32]), text(rec[32:60]))
-        self.assertEqual(len(found), 19)
+        self.assertEqual(len(found), 19 + 4)   # #413: + the resident ARENA rows 9, 10, 20, 21, whose records carry only their walk graph (ff_nav_resident)
         for n, (m, b, p) in table.items():
             if b is None or n in (9, 10, 20, 21):   # the SIM contracts have no bsp; the free-play four are resident rows
                 continue

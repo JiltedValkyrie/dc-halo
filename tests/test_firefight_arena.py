@@ -216,12 +216,12 @@ class ArenaFiles(unittest.TestCase):
             data = (ROOT / "tools/assets/outpost_arenas" / name).read_bytes()
             self.assertEqual(data[:4], b"DFAR")
             self.assertEqual(struct.unpack_from("<H", data, 4)[0], 2)   # #410: version 2, each piece's walk graph after its record
-            self.assertLess(len(data), 64 * 1024)   # a30: 3 pieces, 56 KB
+            self.assertLess(len(data), 128 * 1024)   # the file is read one record + one piece's graph at a time, never whole (so only the disc holds it); a30 65 KB, c40 80 KB after the #413 graphs
             for i in range(struct.unpack_from("<H", data, 6)[0]):
                 _c, _, _, _, _, nav_off, nav_len = struct.unpack_from("<BBHIIII", data, 8 + 20 * i)
                 self.assertTrue(nav_len and nav_off % 4 == 0 and data[nav_off:nav_off + 4] == b"MPN1", f"{name} piece {i}: walk graph")
                 self.assertLessEqual(struct.unpack_from("<H", data, nav_off + 6)[0], 400)   # arena_bake.py NAV_PIECE_CAP
-        self.assertLess(sum(len(p.read_bytes()) for p in (ROOT / "tools/assets/outpost_arenas").glob("*.bin")), 400_000)   # about 377 KB on the disc (#410 graphs 368 KB); RAM holds one piece, only during its run
+        self.assertLess(sum(len(p.read_bytes()) for p in (ROOT / "tools/assets/outpost_arenas").glob("*.bin")), 520_000)   # about 377 KB on the disc (#410 graphs 368 KB); RAM holds one piece, only during its run
         self.assertIn("!tools/assets/outpost_arenas/*.bin", read(".gitignore"))   # *.bin is ignored as build output; these are repo data
         build = read("tools/assets/build_map.py")
         self.assertIn('arenas = ROOT / "tools" / "assets" / "outpost_arenas" / f"{name}.bin"', build)
