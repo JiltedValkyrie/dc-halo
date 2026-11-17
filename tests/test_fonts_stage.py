@@ -22,6 +22,7 @@ class FontStamp(unittest.TestCase):
         out = t / "fonts.pak"
         self.patch = mock.patch.multiple(cf, OUT=out, SUBTITLE_LATIN_OUT=t / "sl.pak", SUBTITLE_RU_OUT=t / "sr.pak", DOSSIER_OUT=t / "d.pak",
                                          DOSSIER_RU_OUT=t / "dr.pak", HUD_RU_OUT=t / "hr.pak", STAMP=t / "fonts_stamp.json",
+                                         DOSSIER_JA_OUT=t / "dj.pak", DOSSIER_EL_OUT=t / "de.pak", HUD_EL_OUT=t / "he.pak", SUBTITLE_EL_OUT=t / "se.pak",   # every output of outputs() lives here: a test must never write the real assets_build paks
                                          LANG_RU_JSON=self.ru)
         self.patch.start()
         for p in cf.outputs():

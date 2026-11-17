@@ -44,7 +44,7 @@ class PopupLayer(unittest.TestCase):
 
     def test_depths(self):
         hud = text("src/hud.c")
-        self.assertEqual(hud.count("d->z=2000.0f+hud_lift;"), 4)
+        self.assertEqual(hud.count("d->z=2000.0f+hud_lift;"), 8)   # two quad paths (Halo glyphs 4, the ja pool glyphs 4: src/hud.c F-LANG-JA), every vertex lifted with the pop-up layer
         self.assertNotIn("d->z=2000;", hud)
         self.assertIn("v.z = 1000.0f + hud_lift;", text("src/level.c"))
         lift = float(re.search(r"#define HUD_POP_LIFT ([0-9.]+)f", text("src/hud.h")).group(1))

@@ -41,7 +41,7 @@ class Wording(unittest.TestCase):
         for old in ("PC map test", "Gameplay is incomplete", "Gameplay: not in this build", "PC gameplay: not in this build", "Security certificate", "UNSUPPORTED MATCH", "This match is not supported"):
             self.assertNotIn(old, draw)
         self.assertEqual(draw.count('"Connects to a PC host. Matches come in a later build."'), 2)   # the kind page's note (two build branches)
-        self.assertEqual(draw.count('"Connected to a PC host. Matches come in a later build."'), 2)   # the join page, where the player IS connected (Gouache)
+        self.assertEqual(draw.count('"Connected to a PC host. Matches come in a later build."'), 3)   # the join page, where the player IS connected (Gouache)
         self.assertIn('st = "CONNECTED, NO MATCHES YET"', draw)
         self.assertNotIn("GAMEPLAY PENDING", draw)
         self.assertIn("c->note = v->error == DB_ERR_CA ? DCON_TEXT_NO_CONFIG :", draw)   # one string for both disc notes (Gouache v2)
