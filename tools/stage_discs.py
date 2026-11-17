@@ -279,6 +279,8 @@ def stage_mp(dest, single, build=None):
         files += 1
     for m in maps:
         build_map.stage_map(m, dest)
+    import convert_fonts   # the LANGUAGE row is on the MP menu too: each translation's menu + HUD table beside the font paks mp_root_files took (verify_build_inputs pairs them)
+    build_map.stage_lang_tables(dest, convert_fonts.dossier_ships(), blobs=("M", "H"), with_story=False)
     files += sum(1 for p in dest.rglob("*") if p.is_file()) - files
     write_marker(dest, single, CONTENTS["multiplayer"] if single else CONTENTS["both"])
     return {"files": files + 1, "maps": maps}

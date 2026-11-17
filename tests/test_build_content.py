@@ -297,6 +297,11 @@ class Staging(unittest.TestCase):
                 stage_discs.stage_mp(t / "disc3", single=False)
                 self.assertEqual((t / "disc3" / "image.bin").read_bytes(), stage_discs.image_marker(False, 3))
                 self.assertTrue((t / "disc3" / "story_art.pak").exists())
+                for stage in ("disc_mp", "disc3"):   # #424 follow-up: the LANGUAGE row is on the MP menu, so each committed translation's menu + HUD table is staged (verify_build_inputs pairs them with the font paks), no OUTPOST story
+                    for code in ("ru", "el"):
+                        self.assertTrue((t / stage / f"lang_{code}.bin").is_file(), f"{stage}/lang_{code}.bin")
+                        self.assertTrue((t / stage / f"lang_{code}_hud.bin").is_file(), f"{stage}/lang_{code}_hud.bin")
+                        self.assertFalse((t / stage / f"lang_{code}_story.bin").exists())
             with patch.object(build_map, "built", return_value=False):
                 with self.assertRaisesRegex(ValueError, "--mp-all"):
                     stage_discs.stage_mp(t / "none", single=True)
