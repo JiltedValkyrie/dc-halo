@@ -120,8 +120,8 @@ def export(source, tagindex, weapons, info, definitions=None):
     expected = [(t.cls, t.path) for t in m.tags]
     if tagindex_rows(tagindex) != expected:
         raise ValueError("complete source/DCTI class/path mapping differs")
-    if len(weapons) < 164 or weapons[:4] != b"DCWP" or struct.unpack_from("<H", weapons, 4)[0] != 14:
-        raise ValueError("requires verified weapons.bin v14")
+    if len(weapons) < 164 or weapons[:4] != b"DCWP" or not 14 <= struct.unpack_from("<H", weapons, 4)[0] <= 17:   # v15..v17 (#424) change the percep record, a response record's pad bytes and a trigger byte; the blocks read below (header offsets 36..68, projectile 200 B, damage 164 B, link 4 B) are as in v14
+        raise ValueError("requires verified weapons.bin v14..v17")
     count, = struct.unpack_from("<H", weapons, 36)
     projoff, = struct.unpack_from("<I", weapons, 40)
     dmgoff, linkoff = struct.unpack_from("<II", weapons, 56)
