@@ -114,8 +114,9 @@ static int host_owned_values_fit(const opence_settings_t *s) {
         if (le16(s->ending + 8 + host_owned_option[k].at) > host_owned_option[k].most) return 0;
     return 1;
 }
-static int rules_match_loose(const opence_settings_t *s, unsigned profile);
-static int rules_match(const opence_settings_t *s, unsigned profile) {
+/* loose: the host-owned bytes (host_owned_variant_byte / host_owned_option_byte) are not compared; their ranges are checked
+ * by host_owned_values_fit first. Every other byte must be the stock (or Quick Slay) one. */
+static int rules_check(const opence_settings_t *s, unsigned profile, int loose) {
     static const uint8_t variant[80] = {
         [0] = 2, [8] = 3, [28] = 0x2c, [29] = 1,
         [38] = 0x80, [39] = 0x3f, [40] = 15, [48] = 2, [76] = 1
@@ -135,6 +136,7 @@ static int rules_match(const opence_settings_t *s, unsigned profile) {
     const unsigned short_slayer = le32(s->map_rules + 156 + 24) == 90u &&
         le32(s->map_rules + 156 + 40) == 10u && le16(s->ending + 8) == 5u;
     for (unsigned i = 0; i < sizeof(variant); ++i) {
+        if (loose && host_owned_variant_byte(i)) continue;
         uint8_t wanted = variant[i];
         if (profile != OPENCE_PROFILE_SLAYER && i == 48) wanted = 1;
         if (short_slayer && i == 24) wanted = 90;
@@ -142,6 +144,7 @@ static int rules_match(const opence_settings_t *s, unsigned profile) {
         if (s->map_rules[156 + i] != wanted) return 0;
     }
     for (unsigned i = 0; i < sizeof(options); ++i) {
+        if (loose && host_owned_option_byte(i)) continue;
         uint8_t wanted = options[i];
         if (short_slayer && i == 0) wanted = 5;
         if (profile == OPENCE_PROFILE_ON_FOOT &&
@@ -163,16 +166,11 @@ static int rules_match(const opence_settings_t *s, unsigned profile) {
         le16(s->map_rules + 240) <= 3 &&
         le16(s->map_rules + 242) >= 1 && le16(s->map_rules + 242) <= OPENCE_SESSION_PLAYERS + dedicated;
 }
-/* rules_match with the host-owned values free (within their ranges): a copy of the settings with those bytes put back
- * to the stock ones must match exactly. */
+static int rules_match(const opence_settings_t *s, unsigned profile) { return rules_check(s, profile, 0); }
+/* rules_match with the host-owned values free (within their ranges), compared in place: no copy of the settings (a copy
+ * was 562 B of game-thread stack plus a 562 B memcpy per admission check; the lobby re-checks its ticket every frame). */
 static int rules_match_loose(const opence_settings_t *s, unsigned profile) {
-    if (!host_owned_values_fit(s)) return 0;
-    opence_settings_t stock = *s; /* a stack copy (562 B during admission): no resident cost */
-    for (unsigned i = 0; i < 80; ++i) if (host_owned_variant_byte(i)) stock.map_rules[156 + i] = 0;
-    for (unsigned i = 0; i < 44; ++i) if (host_owned_option_byte(i)) stock.ending[8 + i] = 0;
-    stock.map_rules[156 + 28] = 0x2c; stock.map_rules[156 + 29] = 1; /* stock suicide_penalty 300 */
-    stock.map_rules[156 + 40] = 15;                                     /* stock score_to_win 15 */
-    return rules_match(&stock, profile);
+    return host_owned_values_fit(s) && rules_check(s, profile, 1);
 }
 int opence_content_profile(const opence_session_t *s, unsigned profile,
                            uint32_t implemented, opence_profile_t *out) {

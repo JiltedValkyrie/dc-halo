@@ -75,6 +75,8 @@ int __wrap_snprintf(char *out,size_t n,const char *format,...) {
 int __wrap_getaddrinfo(const char *host,const char *port,const struct addrinfo *hint,struct addrinfo **out){
     assert(!strcmp(host,"fixture.invalid")&&!strcmp(port,"443")&&hint->ai_family==AF_INET);
     now_ms+=5;if(fail_at==9)return EAI_FAIL;
+    /* 42: a link that just came up (ONLINE SETUP on a modem, 2026-11-10: DIR stage=dns ms_dns=0): two lookups fail, the third resolves */
+    static unsigned fresh_fails;if(fail_at==42&&fresh_fails<2){fresh_fails++;return EAI_AGAIN;}
     memset(&address,0,sizeof address);address.ai_family=AF_INET;address.ai_socktype=SOCK_STREAM;address.ai_addr=&sockaddr_value;address.ai_addrlen=sizeof sockaddr_value;*out=&address;return 0;
 }
 void __wrap_freeaddrinfo(struct addrinfo *p){assert(p==&address);}
@@ -103,7 +105,7 @@ int main(int argc,char **argv){
         if(fail_at==1)request.generation=UINT32_MAX;
         read_bytes=0;read_once=writes=closed=freed=0;wire_hash=2166136261u;
         int error=directory_https(&request,&endpoint,&ops,&http,&reply);
-        assert(freed==5);assert(closed==((fail_at>=11&&fail_at<=22)||(fail_at>=32&&fail_at<=36)||!fail_at||fail_at==40||fail_at==41));
+        assert(freed==5);assert(closed==((fail_at>=11&&fail_at<=22)||(fail_at>=32&&fail_at<=36)||!fail_at||fail_at==40||fail_at==41||fail_at==42));
         assert(error?request.status==DIRECTORY_CANCELLED:request.status==DIRECTORY_PENDING);
         printf("RESULT error=%d status=%u closed=%d freed=%d wire=%u\n",error,(unsigned)request.status,closed,freed,wire_hash);
     }

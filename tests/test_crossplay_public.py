@@ -205,6 +205,21 @@ ROW = b"a" * 64 + b"\tHost\tbloodgulch\t2\t1\t2\t1\t42\n"
 OK = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(ROW) + ROW
 
 
+class DnsRetry(unittest.TestCase):
+    """src/net/net_dns_retry.h with a mocked getaddrinfo (tests/net_dns_retry_test.c): fails N times then resolves, bounded, cancel stops the wait."""
+    def test_lookup_retries_then_resolves(self):
+        if not CC:
+            self.skipTest("requires host C compiler")
+        with tempfile.TemporaryDirectory(prefix="net-dns-retry-") as tmp:
+            for flags in (["-O2"], ["-O1", "-g", "-fsanitize=address,undefined"]):
+                exe = Path(tmp) / "dns.exe"
+                subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", *flags, "-I", str(ROOT / "src"),
+                                str(ROOT / "tests/net_dns_retry_test.c"), "-o", str(exe)], check=True, timeout=120)
+                run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
+                self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+                self.assertIn("net_dns_retry: 0 failures", run.stdout)
+
+
 @unittest.skipUnless(CC and OPENSSL and (TLS / "library/ssl_tls.c").exists(), "requires host compiler, openssl and prepared mbedtls")
 class RealTls(unittest.TestCase):
     @classmethod
@@ -222,6 +237,7 @@ class RealTls(unittest.TestCase):
             subprocess.run([host_cc.cc_for(flags, CC, posix=True), *flags, "-c", str(TLS / "library" / (n + ".c")), "-o", str(lib / (n + ".o"))], check=True, timeout=240)
         with ThreadPoolExecutor(4) as pool:
             list(pool.map(one, names))
+        cls.flags, cls.lib, cls.names = flags, lib, names
         cls.exe = cls.dir / "fetch.exe"
         subprocess.run([host_cc.cc_for(flags, CC, posix=True), "-std=gnu11", *flags, str(ROOT / "tests/crossplay_fetch_host.c"),
                         *[str(ROOT / "src/net" / c) for c in ("crossplay_fetch.c", "crossplay_http.c", "crossplay_catalog.c", "crossplay_limits.c")],
@@ -264,6 +280,21 @@ class RealTls(unittest.TestCase):
     def test_chunked(self):
         body = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n%x\r\n" % len(ROW) + ROW + b"\r\n0\r\n\r\n"
         self.assertIn(self.err("NONE"), self.fetch(reply=body))
+
+    def test_dns_retry_on_fresh_link(self):
+        """DNS timing (hardware 2026-11-10): right after a link reopen the list's lookup failed once and the list was lost
+        (XPLIST error=1 http=0 tls=9 ms_dns=0). Here the lookup fails twice, then resolves: the list still loads."""
+        exe = self.dir / "fetch-dns.exe"
+        subprocess.run([CC, "-std=gnu11", *self.flags, "-DDNS_FLAKY=2", "-Dgetaddrinfo=flaky_getaddrinfo", str(ROOT / "tests/crossplay_fetch_host.c"),
+                        *[str(ROOT / "src/net" / c) for c in ("crossplay_fetch.c", "crossplay_http.c", "crossplay_catalog.c", "crossplay_limits.c")],
+                        *[str(self.lib / (n + ".o")) for n in self.names], "-o", str(exe)], check=True, timeout=240)
+        srv = Server(self.dir / "good.pem", self.dir / "srv.key", OK, 0)
+        out = subprocess.run([str(exe), "localhost", str(srv.port), "/v1/games.txt?fields=24&coop=1", str(self.dir / "ca.der")],
+                             capture_output=True, text=True, timeout=90)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn(self.err("NONE"), out.stdout)
+        self.assertIn("kept=1", out.stdout)
+        self.assertIn("dns_calls=3 ", out.stdout)
 
     def test_wrong_anchor(self):
         self.assertIn(self.err("VERIFY"), self.fetch(ca="other.der"))

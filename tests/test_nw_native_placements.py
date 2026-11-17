@@ -30,9 +30,16 @@ class NativePlacements(unittest.TestCase):
     def test_world_object_count_is_the_one_the_list_follows(self):
         self.assertRegex(WORLD, r"#define OPENCE_WORLD_OBJECTS 128u")
 
-    def test_the_native_item_range_still_reserves_its_eight_spare_slots(self):
-        self.assertIn("placement_capacity-8", LEVEL)
-        self.assertRegex(LEVEL, r"placement_capacity<=static_placement_count\+8")
+    def test_the_native_item_range_leaves_room_for_every_body_and_corpse(self):
+        """The per-frame bodies and corpses go after the host-object range (sync_actor_models appends from placement_end): with 8
+        players eight slots overflowed at the first dying body, whatever the host range's size. The native match keeps room for
+        every actor body, every corpse and eight shadows; the baseline keeps its eight."""
+        wait = LEVEL[LEVEL.index("static int mp_native_wait_loaded(void) {"):]
+        wait = wait[:wait.index("\n}\n")]
+        self.assertRegex(wait, r"POC-ONLY BEGIN \*/\n    enum \{ NATIVE_FRAME_ROOM = GP_MAX_ACTORS \+ CORPSE_MAX \+ 8 \};\n"
+                               r"#else /\* POC-ONLY BASELINE \*/\n    enum \{ NATIVE_FRAME_ROOM = 8 \};")
+        self.assertIn("placement_capacity<=static_placement_count+NATIVE_FRAME_ROOM", wait)
+        self.assertEqual(wait.count("placement_end=(uint16_t)(placement_capacity-NATIVE_FRAME_ROOM);"), 2)
 
 
 if __name__ == "__main__":

@@ -226,6 +226,10 @@ static void provider_stop(int close_link) {
 }
 void crossplay_provider_cancel(void) { provider_stop(1); }
 void crossplay_provider_release(void) { provider_stop(0); }
+void crossplay_provider_fail(int error) {
+    provider_stop(0);   /* a fetch still draining is cancelled: it never publishes over this */
+    view.state = DB_ERROR; view.error = (uint8_t)error; view.feed_down = 0;
+}
 void crossplay_provider_poll(void) {
     if (!wanted && !job && !list) return;
     const uint32_t t0 = crossplay_platform_us();
@@ -266,7 +270,9 @@ void crossplay_provider_poll(void) {
             }
         }
     }
-    if (view.state == DB_READY && (uint32_t)(crossplay_platform_ms() - published_ms) >= CROSSPLAY_FRESH_MS) {
+    /* A list that failed (feed_down) shows only the disc's pins: nothing there ages, so it never goes stale. Stale, the pin kept
+     * reading "OFFICIAL. Game list offline" while A on it did nothing (Flycast BBA 2026-11-10: taken for a dead pad). */
+    if (view.state == DB_READY && !view.feed_down && (uint32_t)(crossplay_platform_ms() - published_ms) >= CROSSPLAY_FRESH_MS) {
         view.state = DB_STALE;
         fill_page();
         view.revision++;

@@ -174,7 +174,7 @@ class ContentFormat(unittest.TestCase):
     def test_short_slayer_is_exact_and_narrow(self):
         """F-XP-SHORT-SLAYER: the only widening is three whole values, together; no rules bypass."""
         c = (ROOT / "src/net/opence_content.c").read_text()
-        rules = c[c.index("static int rules_match"):c.index("int opence_content_profile")]
+        rules = c[c.index("static int rules_check"):c.index("int opence_content_profile")]   # rules_check holds rules_match's bytes
         self.assertIn("le32(s->map_rules + 156 + 24) == 90u", rules)
         self.assertIn("le32(s->map_rules + 156 + 40) == 10u", rules)
         self.assertIn("le16(s->ending + 8) == 5u", rules)
@@ -268,6 +268,39 @@ class ContentFormat(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             print(result.stdout.strip())
         print(f"private source verified: tags={len(v['tags'])} damage={len(v['damage'])} projectiles={len(v['projectiles'])} bytes={len(data)} sha256={hashlib.sha256(data).hexdigest()}")
+
+
+class ContentStorage(unittest.TestCase):
+    def test_admission_keeps_no_static_storage(self):
+        """Review (performance, RAM): the broadband rule check compares in place; opence_content.o holds no zero-initialised
+        static (a static settings copy was 562 B of BSS on SH-4). The object's symbol table, built as the game builds it (-Os)."""
+        nm = shutil.which("nm")
+        if not CC or not nm:
+            self.skipTest("needs a host compiler and nm")
+        with tempfile.TemporaryDirectory() as tmp:
+            obj = Path(tmp) / "opence_content.o"
+            subprocess.run([CC, "-std=gnu11", "-Os", "-ffast-math", "-c", "-DDCE_CHUPATHINGY_POC=1", "-DDCE_OPENCE_WORLD_PROBE=1",
+                            "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"),
+                            str(ROOT / "src/net/opence_content.c"), "-o", str(obj)], check=True, timeout=120)
+            symbols = subprocess.run([nm, "-S", str(obj)], capture_output=True, text=True, check=True).stdout.splitlines()
+        writable = [s for s in symbols if len(s.split()) >= 4 and s.split()[2] in "bBcC"]   # zero-initialised statics (.bss / common)
+        writable = [s for s in writable if s.split()[3].split(".")[0] not in ("cached", "cached_crc", "cached_key")]   # the pin check's one-entry CRC cache (cac6fa91, 13 B): not the settings copy
+        self.assertEqual(writable, [], "\n".join(writable))
+
+    def test_admission_copies_no_settings_onto_the_stack(self):
+        """Review (performance, game-thread stack): the loose check reads the settings in place; no function of opence_content.o
+        holds an opence_settings_t (562 B) in its frame (a stack copy cost 562 B and a memcpy per admission check, and the
+        lobby re-checks its ticket every frame). -fstack-usage of the object built as the game builds it (-Os)."""
+        if not CC:
+            self.skipTest("needs a host compiler")
+        with tempfile.TemporaryDirectory() as tmp:
+            obj = Path(tmp) / "opence_content.o"
+            subprocess.run([CC, "-std=gnu11", "-Os", "-ffast-math", "-fstack-usage", "-c", "-DDCE_CHUPATHINGY_POC=1",
+                            "-DDCE_OPENCE_WORLD_PROBE=1", "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"),
+                            str(ROOT / "src/net/opence_content.c"), "-o", str(obj)], check=True, timeout=120)
+            frames = [line.split("\t") for line in (Path(tmp) / "opence_content.su").read_text().splitlines() if line]
+        big = [f for f in frames if len(f) >= 2 and f[1].strip().isdigit() and int(f[1]) >= 512]
+        self.assertEqual(big, [], big)
 
 
 if __name__ == "__main__":

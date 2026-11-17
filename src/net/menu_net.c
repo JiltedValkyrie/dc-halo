@@ -796,8 +796,10 @@ int menu_directory_join(menu_t *m,unsigned row) {
         if (!crossplay_provider_select(row,&picked)) return -1;
         /* The join takes over the list's link: a route on a link closed and reopened here found no brokers (Flycast, 2026-11-07). */
         crossplay_provider_release();crossplay_provider_poll();
-        if (!crossplay_provider_drained()) return -1;
-        return crossplay_route_join(m,&picked);
+        /* The list is gone from here on: a join that cannot start says so on the page (Flycast BBA 2026-11-10, a silent A read as a dead pad). */
+        const int error = crossplay_provider_drained() ? crossplay_route_join(m,&picked) : -1;
+        if (error) crossplay_provider_fail(DB_ERR_JOIN);
+        return error;
     }
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */

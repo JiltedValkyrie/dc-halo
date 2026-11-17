@@ -3,6 +3,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "crossplay_fetch.h"
 #include "directory_browser.h"
+#include "net_dns_retry.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <malloc.h>
@@ -12,7 +13,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
+#if defined(_arch_dreamcast)
+#include <kos/thread.h>
+#endif
 #include "mbedtls/ctr_drbg.h"
 #include "mbedtls/entropy.h"
 #include "mbedtls/platform.h"
@@ -70,6 +75,17 @@ static int recv_bytes(void *context, unsigned char *p, size_t n) {
 static int active(const crossplay_fetch_t *f, uint32_t started) {
     return !f->cancelled(f->context) && (uint32_t)(f->milliseconds(f->context) - started) < CROSSPLAY_FETCH_TIMEOUT_MS;
 }
+/* The DNS retry's wait (net_dns_retry.h): this worker sleeps, the game thread never runs a fetch. */
+typedef struct { const crossplay_fetch_t *f; uint32_t started; } dns_wait_t;
+static int dns_go(void *context) { const dns_wait_t *d = context; return active(d->f, d->started); }
+static void dns_nap(unsigned ms) {
+#if defined(_arch_dreamcast)
+    thd_sleep((int)ms);
+#else
+    const struct timespec t = { (time_t)(ms / 1000u), (long)(ms % 1000u) * 1000000L };
+    nanosleep(&t, NULL);
+#endif
+}
 static int wait_io(int fd, int code, const crossplay_fetch_t *f, uint32_t started) {
     if (code != MBEDTLS_ERR_SSL_WANT_READ && code != MBEDTLS_ERR_SSL_WANT_WRITE) return 0;
     struct pollfd p = { fd, code == MBEDTLS_ERR_SSL_WANT_READ ? POLLIN : POLLOUT, 0 };
@@ -122,8 +138,8 @@ int crossplay_https_get(const crossplay_fetch_t *f, crossplay_fetch_stats_t *sta
         snprintf(port, sizeof port, "%u", f->port ? f->port : 443u);
         hints.ai_socktype = SOCK_STREAM; hints.ai_family = AF_INET;
         t = f->milliseconds(f->context);
-        r = getaddrinfo(f->host, port, &hints, &addresses);   /* #338: blocking, it cannot be cut off at the budget (the stack's resolver keeps its own retries); this is the
-                                                                 * worker thread, the budget is checked again right after, stats->ms_dns says what it took */
+        dns_wait_t wait = { f, started };   /* a link that just came up may not resolve yet: tried again, bounded (#338: worker thread, the budget is checked again right after, stats->ms_dns says what it took) */
+        r = net_dns_lookup(getaddrinfo, f->host, port, &hints, &addresses, dns_go, &wait, dns_nap, NULL);
         stats->ms_dns = f->milliseconds(f->context) - t;
         if (r || !active(f, started)) goto done;
     }

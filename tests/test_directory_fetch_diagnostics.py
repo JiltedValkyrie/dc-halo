@@ -66,7 +66,7 @@ class FetchDiagnostics(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out=Path(tmp)
             sources=[fixture]+[ROOT/"src/net"/("directory_"+s+".c") for s in ("fetch","http","request")]
-            cases=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,30,31,32,33,34,35,36,40,41]
+            cases=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,30,31,32,33,34,35,36,40,41,42]
             reference={}
             for mode in (0,1,2):
                 exe=out/("fixture"+str(mode))
@@ -80,6 +80,7 @@ class FetchDiagnostics(unittest.TestCase):
                     stable=[line for line in ran.stdout.splitlines() if line.startswith("RESULT ")]
                     if mode==0:reference[case]=stable
                     else:self.assertEqual(stable,reference[case],str((mode,case)))
+                    if case==42:self.assertEqual(stable,reference[0],"a fresh link resolves on retry and the fetch completes as case 0")
                     diag=[line for line in ran.stdout.splitlines() if line.startswith("DIR stage=")]
                     self.assertEqual(len(diag),0 if not mode else 8 if case==40 else 1)
                     for line in diag:
@@ -89,18 +90,19 @@ class FetchDiagnostics(unittest.TestCase):
                         http,dns_ms,hs_ms,elapsed,is_active,heap,phase,error,system_error=map(int,m.groups()[3:])
                         self.assertEqual(heap,123456)
                         self.assertEqual(is_active,0 if case in (30,31,32,33,34,35) else 1)
-                        self.assertEqual(dns_ms,5 if phase>=9 else 0)
+                        # one lookup is 5 fixture ms: a failed name is tried NET_DNS_TRIES (4) times, the fresh link (42) resolves on the third
+                        self.assertEqual(dns_ms,(20 if case==9 else 15 if case==42 else 5) if phase>=9 else 0)
                         if case!=41:self.assertEqual(hs_ms,29996 if case==33 else 7 if phase>=15 else 0)
-                        if case==41:self.assertEqual(error,0)
+                        if case in (41,42):self.assertEqual(error,0)
                         if case in (32,33):self.assertEqual(error,1) # DB_ERR_NETWORK
                         if case in (15,16):self.assertEqual(error,2) # DB_ERR_VERIFY
                         self.assertEqual(stage,"cfg" if phase<=8 else "dns" if phase==9 else "connect" if phase<=14 else "hs" if phase==15 else "verify" if phase==16 else "http" if phase<=21 else "auth")
                         if case==12:self.assertGreater(system_error,0)
-                        expected=22 if case in (0,36,40,41) else 8 if case in (30,31) else 15 if case in (32,33) else 20 if case==34 else 18 if case==35 else case
+                        expected=22 if case in (0,36,40,41,42) else 8 if case in (30,31) else 15 if case in (32,33) else 20 if case==34 else 18 if case==35 else case
                         self.assertEqual(phase,expected,str((mode,case,ran.stdout)))
                         if case in (3,4,5,6,7,8,15,18,19,20):self.assertEqual(rc,-7000-case)
                         if case==16:self.assertEqual(verify,0x1234)
                         if case==21:self.assertEqual(http,403)
-                        if case in (0,22,36,40,41):self.assertEqual(http,200)
+                        if case in (0,22,36,40,41,42):self.assertEqual(http,200)
 
 if __name__=="__main__":unittest.main()

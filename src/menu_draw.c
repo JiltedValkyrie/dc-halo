@@ -2229,8 +2229,9 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
     }
     if (selected >= 2 && selected - 2 < (int)v->count && v->state != DB_LOADING) {
         const directory_browser_row_t *r = &v->rows[selected - 2];
+        /* The feed-down wording only on a row A can join: a refused one says why (it hid a dead A before, Flycast BBA 2026-11-10). */
         const char *why = r->reason == CP_REASON_MODEM ? (no_official ? "No official servers on this disc." : reasons[r->reason]) :
-                          r->official && v->feed_down ? "OFFICIAL. Game list offline, so not confirmed online." :
+                          r->official && v->feed_down && r->joinable ? "OFFICIAL. Game list offline, so not confirmed online." :
                           r->official && r->joinable ? "OFFICIAL SERVER" : v->state == DB_STALE ? "This list is out of date. Try REFRESH." :
                           r->reason < sizeof reasons / sizeof reasons[0] ? reasons[r->reason] : NULL;
         lang_snprintf(note, size, "%s  %s  v%u%s%s", r->map, r->mode, r->version, why ? "  " : "", why ? why : "");

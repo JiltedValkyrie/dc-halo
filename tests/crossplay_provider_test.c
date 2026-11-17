@@ -394,6 +394,30 @@ static void official_tests(void) {
     now_ms += CROSSPLAY_REFRESH_MS * 2; mock_error = DB_ERR_PROTOCOL;
     crossplay_provider_refresh(); drain();
     CHECK(v->count == 2 && !strcmp(v->rows[0].map, "hangemhigh") && !strcmp(v->rows[1].map, "hangemhigh"));
+    /* The disc's pins do not age (Flycast BBA 2026-11-10): past the list's 90 s they are still READY and joinable, not a dead A. */
+    now_ms += CROSSPLAY_FRESH_MS + 1000u; crossplay_provider_poll();
+    CHECK(v->state == DB_READY && v->feed_down && v->rows[0].joinable && v->rows[1].joinable);
+    { crossplay_row_t picked; CHECK(crossplay_provider_select(0, &picked) && !strcmp(picked.invite, OFFICIAL_INV)); }
+    /* A join that cannot start after release: the page says so, and REFRESH brings the pins back. */
+    { const uint32_t rev = v->revision;
+      crossplay_provider_release(); crossplay_provider_fail(DB_ERR_JOIN);
+      CHECK(v->state == DB_ERROR && v->error == DB_ERR_JOIN && v->count == 0 && !v->feed_down && v->revision != rev); }
+    now_ms += CROSSPLAY_REFRESH_MS * 2; crossplay_provider_refresh(); drain();
+    CHECK(v->state == DB_READY && v->feed_down && v->count == 2 && v->rows[0].joinable);
+    /* A failure while a fetch is still draining: that fetch never publishes over it. */
+    now_ms += CROSSPLAY_REFRESH_MS * 2; blocking = 1; crossplay_provider_refresh(); crossplay_provider_poll();
+    for (int i = 0; i < 20000 && !in_fetch; i++) usleep(50);
+    crossplay_provider_fail(DB_ERR_JOIN);
+    blocking = 0;
+    for (int i = 0; i < 20000 && !crossplay_provider_drained(); i++) { crossplay_provider_poll(); usleep(50); }
+    CHECK(crossplay_provider_drained() && v->state == DB_ERROR && v->error == DB_ERR_JOIN && v->count == 0);
+    /* A listed list still goes stale as before: only the pin-only list is exempt. */
+    mock_error = 0;
+    { static char listed[400]; snprintf(listed, sizeof listed, "%s\tHalo Dreamcast\thangemhigh\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n", OFFICIAL_INV);
+      now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(listed);
+      CHECK(v->state == DB_READY && !v->feed_down && v->rows[0].joinable);
+      now_ms += CROSSPLAY_FRESH_MS; crossplay_provider_poll();
+      CHECK(v->state == DB_STALE && !v->rows[0].joinable); }
     mock_error = 0;
     /* A modem sees the row and cannot join it, with the feed down or up. */
     now_ms += CROSSPLAY_REFRESH_MS * 2; mock_error = DB_ERR_PROTOCOL; modem_on = 1;

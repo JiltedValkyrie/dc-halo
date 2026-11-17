@@ -2,7 +2,9 @@
 #include "directory_fetch.h"
 #include "directory_http.h"
 #include "directory_crypto.h"
+#include "net_dns_retry.h"
 #include <stdio.h>
+#include <time.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
@@ -17,6 +19,7 @@
 #include "mbedtls/x509_crt.h"
 #include "mbedtls/platform_util.h"
 #ifdef __DREAMCAST__
+#include <kos/thread.h>
 #include <kos/timer.h>
 mbedtls_ms_time_t mbedtls_ms_time(void) { return (mbedtls_ms_time_t)timer_ms_gettime64(); }
 #endif
@@ -144,6 +147,16 @@ static int ignore_certificate_time(void *context,mbedtls_x509_crt *crt,int depth
 static int active(const directory_fetch_ops_t *o,uint32_t started) {
     return !o->cancelled(o->context)&&(uint32_t)(o->milliseconds(o->context)-started)<DIRECTORY_TLS_TIMEOUT_MS;
 }
+/* The DNS retry's wait (net_dns_retry.h): a worker thread sleeps between lookups; a cancel or the fetch's own limit ends it. */
+typedef struct {const directory_fetch_ops_t *o;uint32_t started;} dns_wait_t;
+static int dns_go(void *context) {const dns_wait_t *d=context;return active(d->o,d->started);}
+static void dns_nap(unsigned ms) {
+#ifdef __DREAMCAST__
+    thd_sleep((int)ms);
+#else
+    const struct timespec t={(time_t)(ms/1000u),(long)(ms%1000u)*1000000L};nanosleep(&t,NULL);
+#endif
+}
 static int wait_io(int fd,int code,const directory_fetch_ops_t *o,uint32_t started) {
     if(code!=MBEDTLS_ERR_SSL_WANT_READ&&code!=MBEDTLS_ERR_SSL_WANT_WRITE)return 0;
     struct pollfd p={fd,code==MBEDTLS_ERR_SSL_WANT_READ?POLLIN:POLLOUT,0};
@@ -207,7 +220,8 @@ int directory_https(directory_request_t *request,const directory_endpoint_t *end
     error=DB_ERR_NETWORK;
     if(!active(ops,started))goto done;
     struct addrinfo hints={0};hints.ai_socktype=SOCK_STREAM;hints.ai_family=AF_INET;
-    if(FETCH_DNS(getaddrinfo(endpoint->hostname,"443",&hints,&addresses))||!active(ops,started))goto done;
+    dns_wait_t dns_wait={ops,started};   /* a link that just came up may not resolve yet (ONLINE SETUP, modem 2026-11-10): tried again, bounded */
+    if(FETCH_DNS(net_dns_lookup(getaddrinfo,endpoint->hostname,"443",&hints,&addresses,dns_go,&dns_wait,dns_nap,NULL))||!active(ops,started))goto done;
     fd=FETCH_CALL(DF_SOCKET,socket(addresses->ai_family,addresses->ai_socktype,addresses->ai_protocol));if(fd<0)goto done;
     int flags=FETCH_CALL(DF_FLAGS,fcntl(fd,F_GETFL,0));if(flags<0||FETCH_CALL(DF_FLAGS,fcntl(fd,F_SETFL,flags|O_NONBLOCK))<0)goto done;
     FETCH_PHASE(DF_CONNECT);
