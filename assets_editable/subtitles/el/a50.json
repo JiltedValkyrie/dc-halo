@@ -1,0 +1,1271 @@
+[
+ {
+  "folder": "a50",
+  "clip": "a50_prison_020_captkeyes",
+  "tag": 2590,
+  "perm_name": "A50_prison_020_CaptKeyes",
+  "seconds": 6.197,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Η άφιξή σας εδώ ήταν απερίσκεπτη. Ξέρετε καλύτερα, εσείς οι δύο."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_030_captkeyes",
+  "tag": 2591,
+  "perm_name": "A50_prison_030_CaptKeyes",
+  "seconds": 3.814,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Πεζοναύτες, οπλίστε. Να είμαστε έτοιμοι για κίνηση."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_040_marines",
+  "tag": 2592,
+  "perm_name": "a50_prison_040_marines",
+  "seconds": 0.679,
+  "speaker_el": "Πεζοναύτες",
+  "el": "Μάλιστα!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_060_captkeyes",
+  "tag": 2593,
+  "perm_name": "A50_prison_060_CaptKeyes",
+  "seconds": 7.758,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Όσο μας κρατούσε φυλακισμένους η Covenant, άκουσα τους φρουρούς να μιλούν για αυτόν τον δακτύλιο. Τον λένε... Halo."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_070_cortana",
+  "tag": 2596,
+  "perm_name": "A50_prison_070_Cortana",
+  "seconds": 19.772,
+  "speaker_el": "Cortana",
+  "el": "Μια στιγμή, κύριε. Μπαίνω στο δίκτυο μάχης της Covenant. Από τα δεδομένα τους, ο δακτύλιος έχει βαθιά θρησκευτική σημασία. Αν αναλύω σωστά, πιστεύουν ότι το Halo είναι όπλο με τεράστια, ασύλληπτη ισχύ."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_080_captkeyes",
+  "tag": 2597,
+  "perm_name": "A50_prison_080_CaptKeyes",
+  "seconds": 6.307,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Άρα αληθεύει. Η Covenant έλεγε ότι όποιος ελέγχει το Halo ελέγχει τη μοίρα του σύμπαντος."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_090_cortana",
+  "tag": 2598,
+  "perm_name": "A50_prison_090_Cortana",
+  "seconds": 15.897,
+  "speaker_el": "Cortana",
+  "el": "Τώρα καταλαβαίνω. Υποκλέπτω μηνύματα για ομάδα της Covenant που ψάχνει αίθουσα ελέγχου. Νόμιζα ότι ψάχνουν τη γέφυρα ενός καταδρομικού που χτύπησα πάνω από τον δακτύλιο. Ψάχνουν την αίθουσα ελέγχου του Halo."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_100_captkeyes",
+  "tag": 2599,
+  "perm_name": "A50_prison_100_CaptKeyes",
+  "seconds": 7.869,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Κακά νέα. Αν η Covenant πάρει το Halo, θα το στρέψει εναντίον μας και θα εξαφανίσει την ανθρωπότητα."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_110_captkeyes",
+  "tag": 2600,
+  "perm_name": "A50_prison_110_CaptKeyes",
+  "seconds": 6.179,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Chief, Cortana, νέα αποστολή. Πρέπει να φτάσουμε πρώτοι στην αίθουσα ελέγχου του Halo."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_120_captkeyes",
+  "tag": 2601,
+  "perm_name": "A50_prison_120_CaptKeyes",
+  "seconds": 1.916,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Πεζοναύτες, κινηθείτε!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_130_marine1",
+  "tag": 2602,
+  "perm_name": "A50_prison_130_marine1",
+  "seconds": 0.673,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Μάλιστα!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_130_marine2",
+  "tag": 2603,
+  "perm_name": "A50_prison_130_marine2",
+  "seconds": 0.389,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Κύριε!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_130_marine3",
+  "tag": 2604,
+  "perm_name": "A50_prison_130_marine3",
+  "seconds": 0.668,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Εντάξει!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_140_captkeyes",
+  "tag": 2607,
+  "perm_name": "A50_prison_140_CaptKeyes",
+  "seconds": 1.712,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Chief, εσύ μπροστά."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_extract_010_cortana",
+  "tag": 2614,
+  "perm_name": "A50_extract_010_Cortana",
+  "seconds": 2.281,
+  "speaker_el": "Cortana",
+  "el": "Το σκάφος είναι ελεύθερο."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_extract_020_captkeyes",
+  "tag": 2615,
+  "perm_name": "A50_extract_020_CaptKeyes",
+  "seconds": 2.534,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Όλοι επάνω. Επιβιβαζόμαστε."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_extract_030_cortana",
+  "tag": 2616,
+  "perm_name": "A50_extract_030_Cortana",
+  "seconds": 2.975,
+  "speaker_el": "Cortana",
+  "el": "Ένα λεπτό να συνδεθώ στα χειριστήρια."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_extract_040_captkeyes",
+  "tag": 2617,
+  "perm_name": "A50_extract_040_CaptKeyes",
+  "seconds": 3.024,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Δεν χρειάζεται. Θα το πετάξω εγώ."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_extract_050_cortana",
+  "tag": 2618,
+  "perm_name": "A50_extract_050_Cortana",
+  "seconds": 1.727,
+  "speaker_el": "Cortana",
+  "el": "Λοχαγέ! Hunters!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_extract_060_captkeyes",
+  "tag": 2619,
+  "perm_name": "A50_extract_060_CaptKeyes",
+  "seconds": 0.848,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Κρατηθείτε!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_extract_070_aussie",
+  "tag": 2622,
+  "perm_name": "A50_extract_070_Aussie",
+  "seconds": 0.836,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Ωραία, κύριε!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_extract_080_captkeyes",
+  "tag": 2623,
+  "perm_name": "A50_extract_080_CaptKeyes",
+  "seconds": 1.8,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Ώρα για ανταπόδοση."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_070_cortana",
+  "tag": 2803,
+  "perm_name": "A50_070_Cortana",
+  "seconds": 4.792,
+  "speaker_el": "Cortana",
+  "el": "Μείνε στο ψηλό δεξιά. Θα δούμε τη Covenant αθέατοι."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_080_cortana",
+  "tag": 2804,
+  "perm_name": "A50_080_Cortana",
+  "seconds": 7.448,
+  "speaker_el": "Cortana",
+  "el": "Σταθερά όπλα της Covenant στο επόμενο πέρασμα. Χρησιμοποίησε το τουφέκι ακριβείας όσο καλώ πεζοναύτες."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_110_cortana",
+  "tag": 2805,
+  "perm_name": "A50_110_Cortana",
+  "seconds": 11.645,
+  "speaker_el": "Cortana",
+  "el": "Λοχία, ετοιμαστείτε. Ο Master Chief θα καθαρίσει αθόρυβα όσους μπορεί. Πυρ μόνο όταν ακούσετε εχθρικά πυρά εναντίον μας. Κρατάμε τον αιφνιδιασμό."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_130_sarge",
+  "tag": 2806,
+  "perm_name": "A50_130_Sarge",
+  "seconds": 1.608,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Πυρ! Πυρ!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_130_bisenti",
+  "tag": 2807,
+  "perm_name": "A50_130_Bisenti",
+  "seconds": 0.958,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Δώστε του!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_140_cortana",
+  "tag": 2808,
+  "perm_name": "A50_140_Cortana",
+  "seconds": 3.651,
+  "speaker_el": "Cortana",
+  "el": "Προσοχή! Ένας τρέχει στο σταθερό όπλο! Σκότωσέ τον!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_141_sarge",
+  "tag": 2809,
+  "perm_name": "A50_141_Sarge",
+  "seconds": 5.46,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Μπράβο, πεζοναύτες! Πάρε εσύ την πρωτοπορία. Θα προχωρήσουμε πίσω σου, κύριε."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_141_bisenti",
+  "tag": 2810,
+  "perm_name": "A50_141_Bisenti",
+  "seconds": 2.278,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Τα καταφέραμε! Πίσω σου, Chief!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_160_cortana",
+  "tag": 2811,
+  "perm_name": "A50_160_Cortana",
+  "seconds": 4.069,
+  "speaker_el": "Cortana",
+  "el": "Στάσου! Ο ανιχνευτής δείχνει κίνηση στην επόμενη στροφή."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_161_mendoza",
+  "tag": 2812,
+  "perm_name": "A50_161_Mendoza",
+  "seconds": 2.508,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Θα προχωρήσουμε όταν πεις, Cortana."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_190_cortana",
+  "tag": 2813,
+  "perm_name": "A50_190_Cortana",
+  "seconds": 4.656,
+  "speaker_el": "Cortana",
+  "el": "Covenant μπροστά. Το αριστερό μονοπάτι μάς φέρνει πίσω τους."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_191_sarge",
+  "tag": 2814,
+  "perm_name": "A50_191_Sarge",
+  "seconds": 2.342,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Μένουμε πίσω όσο παίρνεις θέση."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_191_fitzgerald",
+  "tag": 2815,
+  "perm_name": "A50_191_Fitzgerald",
+  "seconds": 2.653,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Μένουμε πίσω όσο παίρνεις θέση, Chief."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_200_cortana",
+  "tag": 2816,
+  "perm_name": "A50_200_Cortana",
+  "seconds": 4.888,
+  "speaker_el": "Cortana",
+  "el": "Cortana προς Charlie: προχωρήστε αριστερά, πλευροκοπήστε τον εχθρό."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_201_sarge",
+  "tag": 2817,
+  "perm_name": "A50_201_Sarge",
+  "seconds": 0.94,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Εντάξει."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_201_fitzgerald",
+  "tag": 2818,
+  "perm_name": "A50_201_Fitzgerald",
+  "seconds": 0.908,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Εντάξει!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_210_cortana",
+  "tag": 2819,
+  "perm_name": "A50_210_Cortana",
+  "seconds": 5.799,
+  "speaker_el": "Cortana",
+  "el": "Cortana προς Charlie. Ο Chief καλύπτει αριστερά. Προχωρήστε στη μέση."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_211_sarge",
+  "tag": 2820,
+  "perm_name": "A50_211_Sarge",
+  "seconds": 1.776,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Επιβεβαιώνω. Προχωράμε."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_211_bisenti",
+  "tag": 2821,
+  "perm_name": "A50_211_Bisenti",
+  "seconds": 2.171,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Επιβεβαιώνω! Προχωράμε!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_220_cortana",
+  "tag": 2822,
+  "perm_name": "A50_220_Cortana",
+  "seconds": 2.31,
+  "speaker_el": "Cortana",
+  "el": "Είμαστε ακριβώς κάτω από το πλοίο."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_221_sarge",
+  "tag": 2823,
+  "perm_name": "A50_221_Sarge",
+  "seconds": 1.28,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Μπράβο, πεζοναύτες!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_221_bisenti",
+  "tag": 2824,
+  "perm_name": "A50_221_Bisenti",
+  "seconds": 2.424,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Είμαστε οι καλύτεροι ή όχι;"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_230_mendoza",
+  "tag": 2825,
+  "perm_name": "A50_230_Mendoza",
+  "seconds": 6.838,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Θεέ μου, δεν περίμενα να πλησιάσω τέτοιο πράγμα. Πώς στο διάολο θα μπούμε;"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_230_fitzgerald",
+  "tag": 2826,
+  "perm_name": "A50_230_Fitzgerald",
+  "seconds": 2.641,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Χρειαζόμαστε σχέδιο για να μπούμε."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_240_cortana",
+  "tag": 2827,
+  "perm_name": "A50_240_Cortana",
+  "seconds": 9.863,
+  "speaker_el": "Cortana",
+  "el": "Η Covenant μεταφέρει στρατό και εφόδια με βαρυτικό ανελκυστήρα. Ενέδρα στη ζώνη φόρτωσης και τον παίρνουμε μέσα."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_241_bisenti",
+  "tag": 2828,
+  "perm_name": "A50_241_Bisenti",
+  "seconds": 5.027,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Α, μόνο αυτό; Εμείς είμαστε. Οι λίγοι, οι περήφανοι, οι αναλώσιμοι."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_250_bisenti",
+  "tag": 2829,
+  "perm_name": "A50_250_Bisenti",
+  "seconds": 2.128,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Επαφή! Εχθρός σε οπτική!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_250_mendoza",
+  "tag": 2830,
+  "perm_name": "A50_250_Mendoza",
+  "seconds": 3.1,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Εντοπίστηκε η Covenant! Πάμε, ομάδα Charlie!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_260_bisenti",
+  "tag": 2831,
+  "perm_name": "A50_260_Bisenti",
+  "seconds": 3.318,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Να πάρει! Αυτά τα όπλα θα μας κομματιάσουν!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_260_fitzgerald",
+  "tag": 2832,
+  "perm_name": "A50_260_Fitzgerald",
+  "seconds": 3.3,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Κύριε! Αυτά τα όπλα μας καθηλώνουν!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_280_fitzgerald",
+  "tag": 2833,
+  "perm_name": "A50_280_Fitzgerald",
+  "seconds": 2.261,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Ωραίο σουτ, κύριε! Προχωράμε!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_280_mendoza",
+  "tag": 2834,
+  "perm_name": "A50_280_Mendoza",
+  "seconds": 2.038,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Ευχαριστούμε, κύριε. Προχωράμε!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_570_cortana",
+  "tag": 2835,
+  "perm_name": "A50_570_Cortana",
+  "seconds": 4.005,
+  "speaker_el": "Cortana",
+  "el": "Cortana προς Echo 419. Ζητώ ενισχύσεις στη θέση μας."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_600_pilot",
+  "tag": 2836,
+  "perm_name": "A50_600_Pilot",
+  "seconds": 3.93,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Εντάξει, Cortana. Echo 419 σε προσέγγιση."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_300_cortana",
+  "tag": 2837,
+  "perm_name": "A50_300_Cortana",
+  "seconds": 2.67,
+  "speaker_el": "Cortana",
+  "el": "Προσοχή! Σκάφη της Covenant πλησιάζουν!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_301_bisenti",
+  "tag": 2838,
+  "perm_name": "A50_301_Bisenti",
+  "seconds": 1.521,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Πάντα κάτι τρέχει!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_340_bisenti",
+  "tag": 2840,
+  "perm_name": "A50_340_Bisenti",
+  "seconds": 4.58,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Περιοχή ασφαλής. Ετοιμάστε τον ανελκυστήρα. Πεζοναύτες, επιβίβαση."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_350_fitzgerald",
+  "tag": 2841,
+  "perm_name": "A50_350_Fitzgerald",
+  "seconds": 1.025,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Μάλιστα, κύριε!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_310_cortana",
+  "tag": 2842,
+  "perm_name": "A50_310_Cortana",
+  "seconds": 5.288,
+  "speaker_el": "Cortana",
+  "el": "Cortana προς Echo 419. Φτάσαμε στον ανελκυστήρα και περιμένουμε ενισχύσεις."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_320_pilot",
+  "tag": 2843,
+  "perm_name": "A50_320_Pilot",
+  "seconds": 4.699,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Ελήφθη, Cortana. Κρατηθείτε, κύριοι. Foehammer, τέλος."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_360_cortana",
+  "tag": 2844,
+  "perm_name": "A50_360_Cortana",
+  "seconds": 8.014,
+  "speaker_el": "Cortana",
+  "el": "Μέσα στο πλοίο θα εντοπίσω τη διεπαφή του Λοχαγού. Θα είναι κοντά στο κρατητήριο."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_330_pilot",
+  "tag": 2845,
+  "perm_name": "A50_330_Pilot",
+  "seconds": 3.535,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Echo 419 σε προσέγγιση, εκκενώστε τη ζώνη."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_380_cortana",
+  "tag": 2846,
+  "perm_name": "A50_380_Cortana",
+  "seconds": 7.964,
+  "speaker_el": "Cortana",
+  "el": "Μπήκαμε. Έχω καλό σήμα από τον πομπό του Λοχαγού. Δεν βλέπω άμυνες της Covenant."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_390_bisenti",
+  "tag": 2847,
+  "perm_name": "A50_390_Bisenti",
+  "seconds": 3.579,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Τι; Καμία Covenant εδώ. Λες και δεν είναι κανείς."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_400_mendoza",
+  "tag": 2848,
+  "perm_name": "A50_400_Mendoza",
+  "seconds": 2.334,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Επαφή, πολλές επαφές!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_410_fitzgerald",
+  "tag": 2849,
+  "perm_name": "A50_410_Fitzgerald",
+  "seconds": 2.638,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Καμία Covenant, ε; Μίλησες νωρίς!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_420_mendoza",
+  "tag": 2850,
+  "perm_name": "A50_420_Mendoza",
+  "seconds": 1.013,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Ασφαλές, κύριε."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_430_mendoza",
+  "tag": 2851,
+  "perm_name": "A50_430_Mendoza",
+  "seconds": 2.366,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Πάμε. Τι λες γι' αυτή την πόρτα;"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_440_mendoza",
+  "tag": 2852,
+  "perm_name": "A50_440_Mendoza",
+  "seconds": 3.326,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Η πόρτα είναι κλειστή. Δεν την παρακάμπτω."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_440_fitzgerald",
+  "tag": 2853,
+  "perm_name": "A50_440_Fitzgerald",
+  "seconds": 2.255,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Κλειστή, κύριε! Δεν περνάμε!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_450_cortana",
+  "tag": 2854,
+  "perm_name": "A50_450_Cortana",
+  "seconds": 2.902,
+  "speaker_el": "Cortana",
+  "el": "Δοκιμάστε τα πλαϊνά περάσματα."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_451_bisenti",
+  "tag": 2855,
+  "perm_name": "A50_451_Bisenti",
+  "seconds": 6.589,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Στο στενό είμαστε εύκολος στόχος. Κρατάμε εδώ, εσύ άνοιξε από την άλλη πλευρά, Chief."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_470_cortana",
+  "tag": 2856,
+  "perm_name": "A50_470_Cortana",
+  "seconds": 2.331,
+  "speaker_el": "Cortana",
+  "el": "Chief, να ανοίξουμε την πόρτα."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_480_cortana",
+  "tag": 2857,
+  "perm_name": "A50_480_Cortana",
+  "seconds": 7.639,
+  "speaker_el": "Cortana",
+  "el": "Περίμενε. Αυτή είναι η κλειστή πόρτα. Οι πεζοναύτες είναι απέναντι. Τα χειριστήρια είναι σε αυτή την αίθουσα."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_500_bisenti",
+  "tag": 2858,
+  "perm_name": "A50_500_Bisenti",
+  "seconds": 0.911,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Καθαρά!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_520_cortana",
+  "tag": 2859,
+  "perm_name": "A50_520_Cortana",
+  "seconds": 1.254,
+  "speaker_el": "Cortana",
+  "el": "Να κινηθούμε."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_530_fitzgerald",
+  "tag": 2860,
+  "perm_name": "A50_530_Fitzgerald",
+  "seconds": 2.914,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Ψυχραιμία όλοι, φωνάξτε αν δείτε κάτι."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_580_pilot",
+  "tag": 2861,
+  "perm_name": "A50_580_Pilot",
+  "seconds": 6.653,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Foehammer εδώ, Cortana. Σε ακούω, αλλά είσαι μέσα στο πλοίο της Covenant. Δεν ξέρω αν μπορώ..."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_590_cortana",
+  "tag": 2862,
+  "perm_name": "A50_590_Cortana",
+  "seconds": 5.457,
+  "speaker_el": "Cortana",
+  "el": "Κλείδωσε στο σήμα μου, χαμηλά και γρήγορα. Υποδοχή στη δεξιά πλευρά του πλοίου."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_610_bisenti",
+  "tag": 2863,
+  "perm_name": "A50_610_Bisenti",
+  "seconds": 3.706,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Ένας τρέχει στον διακόπτη! Σκότωσέ τον!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_612_bisenti",
+  "tag": 2864,
+  "perm_name": "A50_612_Bisenti",
+  "seconds": 3.706,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Προσοχή! Τρέχουν προς τον διακόπτη! Καλύψτε τον!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_611_mendoza",
+  "tag": 2865,
+  "perm_name": "A50_611_Mendoza",
+  "seconds": 2.818,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Επαφή! Στρατιώτης στον διακόπτη!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_620_cortana",
+  "tag": 2867,
+  "perm_name": "A50_620_Cortana",
+  "seconds": 1.834,
+  "speaker_el": "Cortana",
+  "el": "Η πόρτα υποδοχής κλειστή."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_621_cortana",
+  "tag": 2868,
+  "perm_name": "A50_621_Cortana",
+  "seconds": 7.053,
+  "speaker_el": "Cortana",
+  "el": "Cortana προς Echo 419, ακύρωση. Η πόρτα είναι κλειστή. Μείνε σε θέση, θα σε καλέσουμε όταν ανοίξει."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_630_pilot",
+  "tag": 2869,
+  "perm_name": "A50_630_Pilot",
+  "seconds": 3.535,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Κατανοητό. Echo 419 σε αναμονή."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_640_cortana",
+  "tag": 2870,
+  "perm_name": "A50_640_Cortana",
+  "seconds": 4.148,
+  "speaker_el": "Cortana",
+  "el": "Ανεβαίνουμε στο δεύτερο επίπεδο να ανοίξουμε την υποδοχή."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_090_cortana",
+  "tag": 2871,
+  "perm_name": "A50_090_Cortana",
+  "seconds": 3.924,
+  "speaker_el": "Cortana",
+  "el": "Cortana προς ομάδα Charlie. Με ακούτε;"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_100_sarge",
+  "tag": 2872,
+  "perm_name": "A50_100_Sarge",
+  "seconds": 3.077,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Ομάδα Charlie, σας ακούμε καθαρά. Προχωρήστε."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_100_fitzgerald",
+  "tag": 2873,
+  "perm_name": "A50_100_Fitzgerald",
+  "seconds": 2.519,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Σας ακούω καθαρά. Προχωρήστε."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_prison_050_cortana",
+  "tag": 2874,
+  "perm_name": "A50_prison_050_Cortana",
+  "seconds": 2.932,
+  "speaker_el": "Cortana",
+  "el": "Λοχαγέ, δεν έχουμε πολύ χρόνο. Πρέπει να..."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_660_cortana",
+  "tag": 2876,
+  "perm_name": "A50_660_Cortana",
+  "seconds": 4.621,
+  "speaker_el": "Cortana",
+  "el": "Θα καλέσω ενισχύσεις. Δεν μπαίνουμε χωρίς πλήρη δύναμη."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_661_cortana",
+  "tag": 2877,
+  "perm_name": "A50_661_Cortana",
+  "seconds": 9.149,
+  "speaker_el": "Cortana",
+  "el": "Cortana προς Foehammer. Χρειαζόμαστε εφεδρείες. Ανοίγουμε ξανά την πόρτα υποδοχής. Πλησίασε και άφησέ τες με το σήμα μου."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_670_pilot",
+  "tag": 2878,
+  "perm_name": "A50_670_Pilot",
+  "seconds": 4.113,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Ελήφθη, Cortana. Echo 419 περιμένει το σήμα σου."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_680_cortana",
+  "tag": 2879,
+  "perm_name": "A50_680_Cortana",
+  "seconds": 5.724,
+  "speaker_el": "Cortana",
+  "el": "Cortana προς Echo 419. Η πόρτα της υποδοχής άνοιξε. Ξεκίνα την προσέγγιση."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_690_pilot",
+  "tag": 2880,
+  "perm_name": "A50_690_Pilot",
+  "seconds": 2.926,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Εντάξει. Echo 419 σε προσέγγιση."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_710_bisenti",
+  "tag": 2881,
+  "perm_name": "A50_710_Bisenti",
+  "seconds": 3.617,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Από πού τώρα; Όλες οι πόρτες εδώ είναι κλειστές."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_720_cortana",
+  "tag": 2882,
+  "perm_name": "A50_720_Cortana",
+  "seconds": 5.712,
+  "speaker_el": "Cortana",
+  "el": "Μια στιγμή. Θα βρω στο δίκτυο της Covenant κωδικό παράκαμψης για μια πόρτα."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_730_mendoza",
+  "tag": 2883,
+  "perm_name": "A50_730_Mendoza",
+  "seconds": 3.019,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Βιάσου, Cortana! Δεν αντέχουμε όλη μέρα!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_740_cortana",
+  "tag": 2884,
+  "perm_name": "A50_740_Cortana",
+  "seconds": 5.785,
+  "speaker_el": "Cortana",
+  "el": "Δουλεύω. Θα ήθελα να δω εσένα να σπας κλειδί κρυπτογράφησης 128.000 bit."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_750_cortana",
+  "tag": 2885,
+  "perm_name": "A50_750_Cortana",
+  "seconds": 6.838,
+  "speaker_el": "Cortana",
+  "el": "Τα κατάφερα. Η πόρτα άνοιξε. Περάστε όλοι. Δεν εγγυώμαι ότι δεν θα κλειδώσει ξανά."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_760_cortana",
+  "tag": 2886,
+  "perm_name": "A50_760_Cortana",
+  "seconds": 4.705,
+  "speaker_el": "Cortana",
+  "el": "Κέντρο διοίκησης. Το σήμα του Λοχαγού είναι ισχυρό. Είμαστε κοντά."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_770_sarge",
+  "tag": 2887,
+  "perm_name": "A50_770_Sarge",
+  "seconds": 4.952,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Καλό σημείο, Chief. Θα φυλάμε εδώ, εσύ πήγαινε στον Λοχαγό. Καλή τύχη."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_770_fitzgerald",
+  "tag": 2888,
+  "perm_name": "A50_770_Fitzgerald",
+  "seconds": 5.007,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Καλό σημείο, Chief. Φυλάμε εδώ, εσύ πήγαινε στον Λοχαγό. Καλή τύχη."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_780_cortana",
+  "tag": 2889,
+  "perm_name": "A50_780_Cortana",
+  "seconds": 2.868,
+  "speaker_el": "Cortana",
+  "el": "Κρατητήριο. Μοιάζουν με κελιά."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_790_cortana",
+  "tag": 2890,
+  "perm_name": "A50_790_Cortana",
+  "seconds": 5.233,
+  "speaker_el": "Cortana",
+  "el": "Πολλά κελιά κράτησης. Ο Λοχαγός θα είναι σε ένα. Ψάχνουμε."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_800_fitzgerald",
+  "tag": 2891,
+  "perm_name": "A50_800_Fitzgerald",
+  "seconds": 0.908,
+  "speaker_el": "Πεζοναύτης",
+  "el": "ΕΙΝΑΙ Ο CHIEF!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_800_bisenti",
+  "tag": 2892,
+  "perm_name": "A50_800_Bisenti",
+  "seconds": 2.093,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Chief! Chief! Βγάλε με από δω!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_810_captkeyes",
+  "tag": 2893,
+  "perm_name": "A50_810_CaptKeyes",
+  "seconds": 3.695,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Πρόσεχε, Chief. Οι φρουροί έχουν αορατότητα."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_820_bisenti",
+  "tag": 2894,
+  "perm_name": "A50_820_Bisenti",
+  "seconds": 4.153,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Ναι, καλό σουτ! Σου αρέσει, φίλε; Θέλεις κι άλλο;"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_830_captkeyes",
+  "tag": 2895,
+  "perm_name": "A50_830_CaptKeyes",
+  "seconds": 0.964,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Μπράβο, Chief."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_840_bisenti",
+  "tag": 2896,
+  "perm_name": "A50_840_Bisenti",
+  "seconds": 2.734,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Φοβερό, κύριε! Τους έσπασες στο..."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_850_captkeyes",
+  "tag": 2897,
+  "perm_name": "A50_850_CaptKeyes",
+  "seconds": 6.348,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Σιωπή, δεκανέα. Chief, άνοιξε τα κελιά να φύγουμε. Ο έλεγχος ρεύματος είναι στον πίσω τοίχο."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_880_cortana",
+  "tag": 2898,
+  "perm_name": "A50_880_Cortana",
+  "seconds": 2.212,
+  "speaker_el": "Cortana",
+  "el": "Πίσω στην υποδοχή για εκκένωση."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_890_bisenti",
+  "tag": 2899,
+  "perm_name": "A50_890_Bisenti",
+  "seconds": 0.717,
+  "speaker_el": "Πεζοναύτης",
+  "el": "ΤΙ ΔΙΑΟΛΟ-"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_890_fitzgerald",
+  "tag": 2900,
+  "perm_name": "A50_890_Fitzgerald",
+  "seconds": 0.929,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Τι διάολο;"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_900_cortana",
+  "tag": 2901,
+  "perm_name": "A50_900_Cortana",
+  "seconds": 1.335,
+  "speaker_el": "Cortana",
+  "el": "Αόρατοι Elite!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_910_captkeyes",
+  "tag": 2902,
+  "perm_name": "A50_910_CaptKeyes",
+  "seconds": 2.232,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Προσέχω τον εαυτό μου, Cortana."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_920_cortana",
+  "tag": 2903,
+  "perm_name": "A50_920_Cortana",
+  "seconds": 7.593,
+  "speaker_el": "Cortana",
+  "el": "Κύριε, μην διαφωνείτε. Επιπλήξτε με ή απενεργοποιήστε με μετά, τώρα πρέπει να σας βγάλουμε ζωντανό."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_930_cortana",
+  "tag": 2904,
+  "perm_name": "A50_930_Cortana",
+  "seconds": 10.269,
+  "speaker_el": "Cortana",
+  "el": "Παρά τρίχα. Πεζοναύτες, μείνετε με τον Λοχαγό. Ο Chief κι εγώ καθαρίζουμε την περιοχή. Ακολουθήστε, αλλά κρατήστε τον Λοχαγό ασφαλή."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_940_captkeyes",
+  "tag": 2905,
+  "perm_name": "A50_940_CaptKeyes",
+  "seconds": 2.612,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Αααχ!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_950_bisenti",
+  "tag": 2906,
+  "perm_name": "A50_950_Bisenti",
+  "seconds": 2.853,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Θεέ μου, όχι! Νομίζω ότι πέθανε!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_950_mendoza",
+  "tag": 2907,
+  "perm_name": "A50_950_Mendoza",
+  "seconds": 3.236,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Λοχαγέ Keyes! Όχι! Νομίζω ότι πέθανε!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_960_cortana",
+  "tag": 2908,
+  "perm_name": "A50_960_Cortana",
+  "seconds": 5.013,
+  "speaker_el": "Cortana",
+  "el": "Όχι! Χωρίς τον Λοχαγό, η Covenant έχει ήδη κερδίσει."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_970_cortana",
+  "tag": 2909,
+  "perm_name": "A50_970_Cortana",
+  "seconds": 0.67,
+  "speaker_el": "Cortana",
+  "el": "Βγήκαμε!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_971_cortana",
+  "tag": 2910,
+  "perm_name": "A50_971_Cortana",
+  "seconds": 4.719,
+  "speaker_el": "Cortana",
+  "el": "Cortana προς Echo 419. Έχουμε τον Λοχαγό. Ζητάμε άμεση εκκένωση."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_980_pilot",
+  "tag": 2911,
+  "perm_name": "A50_980_Pilot",
+  "seconds": 9.63,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Αρνητικό, Cortana! Με έχουν εμπλέξει αεροπορικές περιπολίες της Covenant και δεν τις ξεφορτώνομαι. Βρείτε άλλο όχημα. Συγγνώμη!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_990_cortana",
+  "tag": 2912,
+  "perm_name": "A50_990_Cortana",
+  "seconds": 2.862,
+  "speaker_el": "Cortana",
+  "el": "Ελήφθη, Foehammer. Cortana, τέλος."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_991_cortana",
+  "tag": 2913,
+  "perm_name": "A50_991_Cortana",
+  "seconds": 3.695,
+  "speaker_el": "Cortana",
+  "el": "Δεν έχουμε αεροπορική υποστήριξη, Λοχαγέ. Μένουμε εδώ."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_1000_bisenti",
+  "tag": 2914,
+  "perm_name": "A50_1000_Bisenti",
+  "seconds": 4.255,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Α ρε, είμαστε παγιδευμένοι! Την πατήσαμε! Την πατήσαμε, φίλε!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_1000_fitzgerald",
+  "tag": 2915,
+  "perm_name": "A50_1000_Fitzgerald",
+  "seconds": 3.776,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Ωραία! Τώρα είμαστε εγκλωβισμένοι! Την πατήσαμε!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_1010_captkeyes",
+  "tag": 2916,
+  "perm_name": "A50_1010_CaptKeyes",
+  "seconds": 8.58,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Σταμάτα το κλάμα, στρατιώτη. Είσαι πεζοναύτης. Cortana, βάλτε μας σε σκάφος της Covenant και θα μας πετάξω εγώ."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_1020_cortana",
+  "tag": 2917,
+  "perm_name": "A50_1020_Cortana",
+  "seconds": 3.802,
+  "speaker_el": "Cortana",
+  "el": "Μάλιστα. Ένα σκάφος της Covenant είναι ακόμα εδώ."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_120_sarge",
+  "tag": 2918,
+  "perm_name": "A50_120_Sarge",
+  "seconds": 2.113,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Πες στον Chief: ερχόμαστε."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_120_mendoza",
+  "tag": 2919,
+  "perm_name": "A50_120_Mendoza",
+  "seconds": 2.844,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Επιβεβαιώνω. Πες στον Chief ότι ερχόμαστε."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_insert_010_cortana",
+  "tag": 2967,
+  "perm_name": "A50_insert_010_Cortana",
+  "seconds": 11.523,
+  "speaker_el": "Cortana",
+  "el": "Ο εχθρός κρατά τον Λοχαγό Keyes στο καταδρομικό Truth and Reconciliation, περίπου 300 μέτρα πάνω από το άλλο άκρο του οροπεδίου."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_insert_020_bisenti",
+  "tag": 2968,
+  "perm_name": "A50_insert_020_Bisenti",
+  "seconds": 5.158,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Και πώς μπαίνουμε σε πλοίο στον αέρα; Το Σώμα μού έδωσε τουφέκι, όχι φτερά."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_insert_030_sarge",
+  "tag": 2969,
+  "perm_name": "A50_insert_030_Sarge",
+  "seconds": 5.37,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Βαρυτικός ανελκυστήρας για στρατό και εφόδια. Αυτό είναι το εισιτήριό μας!"
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_insert_050_cortana",
+  "tag": 2970,
+  "perm_name": "A50_insert_050_Cortana",
+  "seconds": 5.332,
+  "speaker_el": "Cortana",
+  "el": "Μέσα στο πλοίο θα κλειδώσω στο σήμα από τα εμφυτεύματα του Λοχαγού Keyes."
+ },
+ {
+  "folder": "a50",
+  "clip": "a50_insert_080_sarge",
+  "tag": 2975,
+  "perm_name": "A50_insert_080_Sarge",
+  "seconds": 2.958,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Πάμε, πάμε! Δεν πληρωνόμαστε με την ώρα!"
+ }
+]

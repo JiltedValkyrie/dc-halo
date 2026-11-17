@@ -15,8 +15,8 @@ MSYS_GCC = Path("C:/msys64/mingw64/bin/gcc.exe")
 MAIN = (SRC / "main.c").read_text(encoding="utf-8", errors="replace")
 SINK = (SRC / "menu_sink_frame.c").read_text(encoding="utf-8", errors="replace")
 HUD = (SRC / "menu_sink_hud.c").read_text(encoding="utf-8", errors="replace")
-DOSSIER_PAK_BYTES = 42452   # H2 Latin-1 (was 23,482 with ASCII + two accents) + H3 the Russian name's six letters: RAM only while a pause page is open
-DOSSIER_RU_PAK_BYTES = 39120   # H3: ASCII + the Cyrillic and marks src/lang_ru.json uses + the Ê of PORTUGUÊS (D2: 39,150 before the dev rows left the table)
+DOSSIER_PAK_BYTES = 42542   # H2 Latin-1 (was 23,482 with ASCII + two accents) + H3 the Russian name's six letters + F-LANG-JA the Japanese name's three (Plex JP, +1,754 B): RAM only while a pause page is open
+DOSSIER_RU_PAK_BYTES = 41386   # F-LANG-JA +2,394 B for 日本語 in Plex JP (39,120 before) H3: ASCII + the Cyrillic and marks src/lang_ru.json uses + the Ê of PORTUGUÊS (D2: 39,150 before the dev rows left the table)
 LEVEL = (SRC / "level.c").read_text(encoding="utf-8", errors="replace")
 WIDGETS = (SRC / "menu_widgets.c").read_text(encoding="utf-8", errors="replace")
 
@@ -52,14 +52,14 @@ class Pak(unittest.TestCase):
                     th *= 2
                 self.assertGreaterEqual(w, th)
                 vram += w * th // 2
-            self.assertEqual(sizes, [(256, 119, 17720), (256, 94, 14520), (256, 60, 10168)])
+            self.assertEqual(sizes, [(256, 119, 17760), (256, 94, 14560), (256, 60, 10178)])
             self.assertEqual(vram, 40 * 1024)   # 256 x 128 + 256 x 128 + 256 x 64 at 4 bits: exactly menu_sink_hud.c DOSSIER_VRAM_MAX
             self.assertLessEqual(vram, 40 * 1024)   # menu_sink_hud.c DOSSIER_VRAM_MAX
             for size_row in range(3):   # every Latin-1 code from 0xA1 has a glyph row (H2); 0xA0 (no-break space) and the C1 codes none but the name's 0x80..0x85 (H3)
                 off = struct.unpack_from("<I", data, 8 + size_row * 12 + 4)[0]
                 mapping = struct.unpack_from("<256H", data, off + 16)
                 self.assertTrue(all(mapping[c] != 0xFFFF for c in range(0xA1, 0x100)))
-                self.assertTrue(all(mapping[c] == 0xFFFF for c in (0x7F, *range(0x86, 0xA1))))
+                self.assertTrue(all(mapping[c] == 0xFFFF for c in (0x7F, *range(0x8A, 0xA1))))   # 0x86..0x88 日本語 (F-LANG-JA, rows 17 and 14 px) and 0x89 the Greek name's lambda are the other spare codes
                 self.assertTrue(all(mapping[c] != 0xFFFF for c in range(0x80, 0x86)))
             exe = Path(directory) / "t.exe"
             subprocess.run([cc, "-std=c11", "-w", "-I", str(SRC), str(ROOT / "tests/font_dossier_test.c"), str(SRC / "font.c"), "-o", str(exe), "-lm"], check=True, env=env)
@@ -143,7 +143,7 @@ class Lifetime(unittest.TestCase):
                 cf.SAIRA_LATIN1 = old_set
                 new_head, new = glyphs(cf.build_saira(cf.SAIRA / (name + ".ttf"), size, track))
                 self.assertEqual(old_head, new_head, size)
-                self.assertEqual(len(old), 97 + 6)   # + the Russian name's letters (H3), appended
+                self.assertEqual(len(old), 97 + 6 + (0 if size == 11 else 3) + 1)   # + the Russian name's letters (H3), 日本語 in the 17 and 14 px rows (F-LANG-JA; not the 11 px row: its atlas stays 64 rows) and the Greek name's lambda
                 for code, g in old.items():
                     self.assertEqual(new[code], g, f"{size} px code {code:#x}")
         finally:
@@ -191,7 +191,7 @@ class Lifetime(unittest.TestCase):
 
     def test_palette_bank_is_free(self):
         for name in SRC.iterdir():
-            if name.suffix in (".c", ".h") and name.name not in ("scene.c", "menu_sink_hud.c", "level.c", "hud.c", "subtitles.c"):   # hud.c: H1 HUD text atlases, 4 bit bank 29 (tests/test_hud_pal4.py); subtitles.c: its font row on the same bank 29
+            if name.suffix in (".c", ".h") and name.name not in ("scene.c", "menu_sink_hud.c", "level.c", "hud.c", "subtitles.c", "ja_glyphs.c"):   # ja_glyphs.c: F-LANG-JA the glyph pool on bank 29; hud.c: H1 HUD text atlases, 4 bit bank 29 (tests/test_hud_pal4.py); subtitles.c: its font row on the same bank 29
                 self.assertNotIn("PVR_TXRFMT_PAL", name.read_text(encoding="utf-8", errors="replace"), name.name)
 
     def test_dossier_keeps_the_global_palette_format(self):
@@ -247,7 +247,7 @@ class Lifetime(unittest.TestCase):
         self.assertIn("    if dossier_ships():\n        print(f\"DOSSIER fonts: {DOSSIER_OUT} ({write_pak(DOSSIER_OUT,", conv)
         stage = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
         stage = stage[stage.index("def stage_a10_disc("):stage.index("def main(")]
-        self.assertIn("skip = RETIRED_MENU_FILES + (() if convert_fonts.dossier_ships() else (DOSSIER_FONTS_PAK, convert_fonts.DOSSIER_RU_OUT.name))", stage)   # H3: the Russian pak goes with it
+        self.assertIn("skip = RETIRED_MENU_FILES + (() if convert_fonts.dossier_ships() else (DOSSIER_FONTS_PAK, convert_fonts.DOSSIER_RU_OUT.name, convert_fonts.DOSSIER_EL_OUT.name, convert_fonts.DOSSIER_JA_OUT.name))", stage)   # H3: the Russian pak goes with it
         self.assertIn("f.name not in skip:", stage)
         credits = (SRC / "credits_text.c").read_text(encoding="utf-8")
         self.assertLess(credits.index("#if MW_DOSSIER_SAIRA"), credits.index('H("Typeface"), N("Saira Semi Condensed")'))

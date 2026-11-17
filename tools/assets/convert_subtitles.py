@@ -23,9 +23,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "assets_editable" / "subtitles"
 BUILT = ROOT / "assets_build"
 BS = chr(92)
-CODES = {"EN": "en", "PT_BR": "pt_br", "RU": "ru"}                        # subtitle_blob language -> the folder under assets_editable/subtitles
-TEXT_KEYS = {"EN": ("text", "en"), "PT_BR": ("text", "pt_br", "pt-br", "pt"), "RU": ("text", "ru")}
-SPEAKER_KEYS = {"EN": ("speaker",), "PT_BR": ("speaker_pt_br", "speaker_pt-br", "speaker_pt", "speaker"), "RU": ("speaker_ru", "speaker")}
+CODES = {"EN": "en", "PT_BR": "pt_br", "RU": "ru", "FR": "fr", "IT": "it", "DE": "de", "JA": "ja", "EL": "el"}                        # subtitle_blob language -> the folder under assets_editable/subtitles
+TEXT_KEYS = {"EN": ("text", "en"), "PT_BR": ("text", "pt_br", "pt-br", "pt"), "RU": ("text", "ru"), "FR": ("text", "fr"), "IT": ("text", "it"), "DE": ("text", "de"), "JA": ("text", "ja"), "EL": ("text", "el")}
+SPEAKER_KEYS = {"EN": ("speaker",), "PT_BR": ("speaker_pt_br", "speaker_pt-br", "speaker_pt", "speaker"), "RU": ("speaker_ru", "speaker"), "FR": ("speaker_fr", "speaker"), "IT": ("speaker_it", "speaker"), "DE": ("speaker_de", "speaker"), "JA": ("speaker_ja", "speaker"), "EL": ("speaker_el", "speaker")}
 INDEX_HEAD = struct.Struct("<4s5I")                                       # tools/assets/build_dialogue.py build_index: 'DCDL', 4, entries, loops, entry size, loop size
 INDEX_ENTRY_BYTES = struct.calcsize("<IIIIHBBHHII")   # build_dialogue.ENTRY
 
@@ -102,6 +102,19 @@ def clip_permutation(row, manifest, offsets):
     return row["tag"], held.index(offset)
 
 
+JA_FONT_FILE = "subtitles_ja_font.bin"   # the staged 'subtitles_*.bin' glob carries it to the disc beside the blob
+
+
+def ja_glyph_file(rows, map_name=None):
+    """The DCJG of one map's ja rows: every non-ASCII character of the texts and speaker names (and the map's H / T text), by its id in the shared glyph list (subtitle_blob._ja_charset)."""
+    import convert_fonts
+    charset = sb._ja_charset()
+    index = {ch: i for i, ch in enumerate(charset)}
+    level = sb._lang_strings().ja_level_text(map_name) if map_name else []   # the HUD (H) and the map's tag text (T): drawn with the same pool
+    ids = {index[ch] for r in rows for ch in (r["text"] + (r["speaker"] or "")) if ord(ch) > 126} | {index[ch] for t in level for ch in t if ord(ch) > 126}
+    return convert_fonts.ja_glyph_pak(charset, ids)
+
+
 def remove_own(map_name, languages=tuple(CODES), root=None):
     """The older subtitles_<code>.bin of this step for a map (only those names), so a run that bakes nothing leaves nothing for the stage to copy. -> the names removed."""
     root = BUILT if root is None else Path(root)
@@ -111,6 +124,9 @@ def remove_own(map_name, languages=tuple(CODES), root=None):
         if path.is_file():
             path.unlink()
             gone.append(path.name)
+        if language == "JA" and (root / map_name / JA_FONT_FILE).is_file():
+            (root / map_name / JA_FONT_FILE).unlink()
+            gone.append(JA_FONT_FILE)
     return gone
 
 
@@ -164,6 +180,11 @@ def main(argv=None):
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(blob)
         print(f"subtitles {a.map} {language}: {report['lines']} lines, {report['bytes']} B")
+        if language == "JA":   # F-LANG-JA (#418): the map's glyph file (src/subtitles.c jg_open): the characters of this map's lines, 136 B each, kept in RAM while the level is open
+            font = Path(a.out) / a.map / JA_FONT_FILE
+            glyphs = ja_glyph_file(read_rows(path, language), a.map)
+            font.write_bytes(glyphs)
+            print(f"subtitles {a.map} JA: glyph file {len(glyphs)} B")
     return 0
 
 

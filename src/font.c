@@ -14,8 +14,9 @@
 typedef struct {
     uint16_t ascent, descent, line, count, atlas_w, atlas_h, space;
     const uint8_t *map, *glyphs, *atlas;   /* little-endian blob data (SH4 is little-endian too) */
-    uint16_t packed;   /* the atlas is 4 bits a pixel (tools/assets/convert_fonts.py): 1 font_levels, 2 linear coverage (Saira: its soft edges have no place in Halo's levels) */
+    uint16_t packed;   /* bit FONT_WIDE (0x100): ja (F-LANG-JA, #418), a text byte >= 0x80 and the next one are one glyph index (see code_at); the low byte as below. The atlas is 4 bits a pixel (tools/assets/convert_fonts.py): 1 font_levels, 2 linear coverage (Saira: its soft edges have no place in Halo's levels) */
 } font_t;
+#define FONT_WIDE 0x100u
 
 static font_t fonts[FONT_ALL];
 static uint8_t *owned;
@@ -26,10 +27,11 @@ static uint32_t rd32(const uint8_t *p) { return p[0] | (p[1] << 8) | (p[2] << 16
 
 static const uint8_t font_levels[16] = { 0, 104, 124, 140, 154, 167, 178, 189, 199, 208, 217, 225, 233, 240, 248, 255 };   /* convert_fonts.py ATLAS_LEVELS */
 static unsigned atlas_read(const font_t *f, unsigned x, unsigned y) {
-    if (!f->packed) return f->atlas[y * f->atlas_w + x];
+    const unsigned pk = f->packed & 0xFFu;
+    if (!pk) return f->atlas[y * f->atlas_w + x];
     const uint8_t b = f->atlas[y * ((f->atlas_w + 1u) / 2u) + x / 2u];
     const unsigned n = x & 1u ? b >> 4 : b & 15u;
-    return f->packed == 2 ? n * 17u : font_levels[n];
+    return pk == 2 ? n * 17u : font_levels[n];
 }
 
 static int parse_font(font_t *f, const uint8_t *b, size_t size) {
@@ -37,7 +39,7 @@ static int parse_font(font_t *f, const uint8_t *b, size_t size) {
     font_t t = {rd16(b), rd16(b + 2), rd16(b + 4), rd16(b + 6), rd16(b + 8), rd16(b + 10), rd16(b + 12), 0, 0, 0, 0};
     size_t glyph_end = HEAD + MAP_BYTES + (size_t)t.count * GLYPH_BYTES;
     t.packed = rd16(b + 14);
-    size_t atlas_bytes = (size_t)(t.packed ? (t.atlas_w + 1) / 2 : t.atlas_w) * t.atlas_h;
+    size_t atlas_bytes = (size_t)(t.packed & 0xFFu ? (t.atlas_w + 1) / 2 : t.atlas_w) * t.atlas_h;
     if (glyph_end > size || atlas_bytes > size - glyph_end || !t.atlas_w) return -1;
     t.map = b + HEAD;
     t.glyphs = b + HEAD + MAP_BYTES;
@@ -49,6 +51,11 @@ static int parse_font(font_t *f, const uint8_t *b, size_t size) {
         const uint8_t *p = t.glyphs + g * GLYPH_BYTES;
         if ((unsigned)rd16(p) + p[4] > t.atlas_w || (unsigned)rd16(p + 2) + p[5] > t.atlas_h) return -1;
     }
+    if (t.packed & FONT_WIDE)
+        for (unsigned g = 0; g < t.count; g++) {
+            const uint8_t *p = t.glyphs + g * GLYPH_BYTES;
+            if ((unsigned)rd16(p) + p[4] > t.atlas_w || (unsigned)rd16(p + 2) + p[5] > t.atlas_h) return -1;
+        }
     *f = t;
     return 0;
 }
@@ -172,13 +179,23 @@ static unsigned digit_advance(const font_t *f) {   /* the widest figure's advanc
     return best;
 }
 
-const font_glyph_t *font_glyph(font_id_t id, unsigned char c, const uint8_t **atlas, int *atlas_w) {
+/* ja: a byte >= 0x80 with a trail byte >= 0x80 is glyph 256 + ((lead & 0x7F) << 7 | (trail & 0x7F)); tools/lang_strings.py encode_ja. Other fonts: the byte. */
+static unsigned code_at(const font_t *f, const char **t) {
+    unsigned c = (unsigned char)**t;
+    if ((f->packed & FONT_WIDE) && c >= 0x80 && ((unsigned char)(*t)[1] & 0x80u)) {
+        c = 256u + (((c & 0x7Fu) << 7) | ((unsigned char)(*t)[1] & 0x7Fu));
+        (*t)++;
+    }
+    return c;
+}
+
+const font_glyph_t *font_glyph(font_id_t id, unsigned c, const uint8_t **atlas, int *atlas_w) {
     static font_glyph_t g;
     if (!usable(id)) return NULL;
     const font_t *f = &fonts[id];
-    const int ghost = c == (unsigned char)FONT_GHOST_LT || c == (unsigned char)FONT_GHOST_GT;
+    const int ghost = c < 256 && (c == (unsigned char)FONT_GHOST_LT || c == (unsigned char)FONT_GHOST_GT);
     if (ghost) c = c == (unsigned char)FONT_GHOST_LT ? '<' : '>';
-    unsigned i = rd16(f->map + c * 2);
+    unsigned i = c >= 256 ? (c - 256 < f->count ? c - 256 : NONE) : rd16(f->map + c * 2);
     if (i == NONE) i = rd16(f->map + '?' * 2);
     if (i == NONE) return NULL;
     const uint8_t *p = f->glyphs + i * GLYPH_BYTES;
@@ -196,10 +213,11 @@ const font_glyph_t *font_glyph(font_id_t id, unsigned char c, const uint8_t **at
 }
 
 int font_width(font_id_t id, const char *text) {
+    const font_t *f = &fonts[id];
     int best = 0, run = 0;
     for (; text && *text; text++) {
         if (*text == '\n') { run = 0; continue; }
-        const font_glyph_t *g = font_glyph(id, (unsigned char)*text, NULL, NULL);
+        const font_glyph_t *g = font_glyph(id, code_at(f, &text), NULL, NULL);
         run += g ? g->advance : 0;
         if (run > best) best = run;
     }
@@ -234,7 +252,7 @@ int font_draw(font_id_t id, font_fmt_t fmt, uint16_t *dst, int stride, int clip_
         if (*text == '\n') { pen = x; baseline += f->line; continue; }
         const uint8_t *atlas;
         int atlas_w;
-        const font_glyph_t *g = font_glyph(id, (unsigned char)*text, &atlas, &atlas_w);
+        const font_glyph_t *g = font_glyph(id, code_at(f, &text), &atlas, &atlas_w);
         if (!g) continue;
         int gx = pen - g->origin_x, gy = baseline - g->origin_y;
         for (int row = 0; row < g->h; row++) {
@@ -256,10 +274,11 @@ int font_draw(font_id_t id, font_fmt_t fmt, uint16_t *dst, int stride, int clip_
 /* Scaled text (menu headers). Coverage resampling has no SH4ZAM equivalent (it is not vector or matrix math): 16.16 fixed point, bilinear, the
  * glyph's outside counts as empty so its edge fades the way a PVR bilinear quad does. */
 int font_width_scaled(font_id_t id, const char *text, int scale_pct) {
+    const font_t *f = &fonts[id];
     int best = 0, run = 0;
     for (; text && *text; text++) {
         if (*text == '\n') { run = 0; continue; }
-        const font_glyph_t *g = font_glyph(id, (unsigned char)*text, NULL, NULL);
+        const font_glyph_t *g = font_glyph(id, code_at(f, &text), NULL, NULL);
         run += g ? g->advance * scale_pct : 0;
         if (run > best) best = run;
     }
@@ -281,7 +300,7 @@ int font_draw_scaled(font_id_t id, font_fmt_t fmt, uint16_t *dst, int stride, in
         if (*text == '\n') { pen = x * 100; baseline += f->line * scale_pct / 100; continue; }
         const uint8_t *atlas;
         int atlas_w;
-        const font_glyph_t *g = font_glyph(id, (unsigned char)*text, &atlas, &atlas_w);
+        const font_glyph_t *g = font_glyph(id, code_at(f, &text), &atlas, &atlas_w);
         if (!g) continue;
         const int left = (pen - g->origin_x * scale_pct) / 100, top = baseline - g->origin_y * scale_pct / 100;
         const int dw = (g->w * scale_pct + 99) / 100 + 1, dh = (g->h * scale_pct + 99) / 100 + 1;

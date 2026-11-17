@@ -1,0 +1,1190 @@
+[
+ {
+  "folder": "a30",
+  "clip": "a30_010_cortana",
+  "tag": 2649,
+  "perm_name": "A30_010_Cortana",
+  "seconds": 1.977,
+  "speaker_ja": "コルタナ",
+  "ja": "チーフ？ 聞こえますか？"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_020_cortana",
+  "tag": 2650,
+  "perm_name": "A30_020_Cortana",
+  "seconds": 2.879,
+  "speaker_ja": "コルタナ",
+  "ja": "よかった！ 大丈夫？ 動けますか？"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_030_cortana",
+  "tag": 2651,
+  "perm_name": "A30_030_Cortana",
+  "seconds": 4.145,
+  "speaker_ja": "コルタナ",
+  "ja": "ほかの連中は。衝撃が。どうにもできない。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_040_cortana",
+  "tag": 2652,
+  "perm_name": "A30_040_Cortana",
+  "seconds": 7.236,
+  "speaker_ja": "コルタナ",
+  "ja": "発信機は切りました。コヴナントをかわすためです。他の艇も降りたはず。生存者を捜しましょう。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_050_cortana",
+  "tag": 2653,
+  "perm_name": "A30_050_Cortana",
+  "seconds": 3.326,
+  "speaker_ja": "コルタナ",
+  "ja": "警告。複数のコヴナントの降下艇が接近中です。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_060_cortana",
+  "tag": 2654,
+  "perm_name": "A30_060_Cortana",
+  "seconds": 6.22,
+  "speaker_ja": "コルタナ",
+  "ja": "あの丘へ移動を推奨します。運が良ければ、コヴナントはこの艇の全員が墜落死したと思うでしょう。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_070_cortana",
+  "tag": 2655,
+  "perm_name": "A30_070_Cortana",
+  "seconds": 4.435,
+  "speaker_ja": "コルタナ",
+  "ja": "この地域から退避し、コヴナントの捜索隊が来る前に生存者を探すべきです。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_080_cortana",
+  "tag": 2656,
+  "perm_name": "A30_080_Cortana",
+  "seconds": 3.349,
+  "speaker_ja": "コルタナ",
+  "ja": "警告。コヴナントの部隊が来る前に退避すべきです。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_090_cortana",
+  "tag": 2657,
+  "perm_name": "A30_090_Cortana",
+  "seconds": 5.88,
+  "speaker_ja": "コルタナ",
+  "ja": "警報！ コヴナントの降下艇接近！ 生存者を捜しているようです。直ちに回避を推奨します。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_100_cortana",
+  "tag": 2658,
+  "perm_name": "A30_100_Cortana",
+  "seconds": 2.873,
+  "speaker_ja": "コルタナ",
+  "ja": "発見されてはいないようですが、見つかる前に離れるべきです。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_110_cortana",
+  "tag": 2659,
+  "perm_name": "A30_110_Cortana",
+  "seconds": 3.309,
+  "speaker_ja": "コルタナ",
+  "ja": "警報！ コヴナントの降下艇に発見されました。来ます！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_120_cortana",
+  "tag": 2660,
+  "perm_name": "A30_120_Cortana",
+  "seconds": 8.02,
+  "speaker_ja": "コルタナ",
+  "ja": "興味深い。このリングは生物を養っている。建造者は途方もない地形改造技術を持っていたに違いありません。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_130_cortana",
+  "tag": 2661,
+  "perm_name": "A30_130_Cortana",
+  "seconds": 5.39,
+  "speaker_ja": "コルタナ",
+  "ja": "何千種類もの植物を検出しました。リングの生態系は極めて高度です。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_140_cortana",
+  "tag": 2662,
+  "perm_name": "A30_140_Cortana",
+  "seconds": 4.049,
+  "speaker_ja": "コルタナ",
+  "ja": "丘の向こうに救命艇の発信機があります。生存者がいないか確認すべきです。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_150_bisenti",
+  "tag": 2663,
+  "perm_name": "A30_150_Bisenti",
+  "seconds": 2.174,
+  "speaker_ja": "海兵隊員",
+  "ja": "会えて嬉しいです！ ようこそ、パーティーへ！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_150_fitzgerald",
+  "tag": 2664,
+  "perm_name": "A30_150_Fitzgerald",
+  "seconds": 3.971,
+  "speaker_ja": "海兵隊員",
+  "ja": "会えて光栄です。ピラー・オブ・オータムから脱出したのは、俺たちだけかと思っていました。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_150_mendoza",
+  "tag": 2665,
+  "perm_name": "A30_150_Mendoza",
+  "seconds": 2.415,
+  "speaker_ja": "海兵隊員",
+  "ja": "助かった、マスターチーフ。かなりまずい状況かと思いました。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_160_sarge",
+  "tag": 2666,
+  "perm_name": "A30_160_Sarge",
+  "seconds": 6.957,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "ひどい有様だ。隊は谷じゅうに散らばってる。救援は呼んだが、あなたが来るまでは終わりだと思っていた。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_180_cortana",
+  "tag": 2667,
+  "perm_name": "A30_180_Cortana",
+  "seconds": 3.355,
+  "speaker_ja": "コルタナ",
+  "ja": "心配しないで、軍曹。救援が来るまでここにいましょう。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_190_cortana",
+  "tag": 2668,
+  "perm_name": "A30_190_Cortana",
+  "seconds": 5.904,
+  "speaker_ja": "コルタナ",
+  "ja": "どこへ行くのですか？ この発信機が乗組員と合流する唯一の手掛かりです。離れてはいけません。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_200_cortana",
+  "tag": 2669,
+  "perm_name": "A30_200_Cortana",
+  "seconds": 5.329,
+  "speaker_ja": "コルタナ",
+  "ja": "救えませんでした。発信機の近くに留まり、救助を待つことを勧めます。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_210_bisenti",
+  "tag": 2670,
+  "perm_name": "A30_210_Bisenti",
+  "seconds": 3.109,
+  "speaker_ja": "海兵隊員",
+  "ja": "注意！ コヴナントの降下艇がこちらへ来る！ こっちだ！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_210_fitzgerald",
+  "tag": 2671,
+  "perm_name": "A30_210_Fitzgerald",
+  "seconds": 4.676,
+  "speaker_ja": "海兵隊員",
+  "ja": "気を引き締めろ！ コヴナントの降下艇が接近中！ 援護が必要だ、こっちに来てくれ！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_220_bisenti",
+  "tag": 2672,
+  "perm_name": "A30_220_Bisenti",
+  "seconds": 4.365,
+  "speaker_ja": "海兵隊員",
+  "ja": "うわ！ 別の降下艇が後ろに降りてくる！ 挟み撃ちにされる！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_220_fitzgerald",
+  "tag": 2673,
+  "perm_name": "A30_220_Fitzgerald",
+  "seconds": 2.978,
+  "speaker_ja": "海兵隊員",
+  "ja": "くそっ！ 後方にもう一機、コヴナントの着陸艇だ！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_240_sarge",
+  "tag": 2674,
+  "perm_name": "A30_240_Sarge",
+  "seconds": 3.831,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "海兵隊員、後退！ 中央の構造物まで戻れ！ 動け！ 動け！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_250_pilot",
+  "tag": 2675,
+  "perm_name": "A30_250_Pilot",
+  "seconds": 7.088,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "こちらペリカン、Echo 419。誰か聞こえるか？ 繰り返す、UNSC要員は応答せよ！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_260_sarge",
+  "tag": 2676,
+  "perm_name": "A30_260_Sarge",
+  "seconds": 5.654,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "了解、Echo 419。こちらはチャーリー分隊。感度良好だ。フォーハンマーか？"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_260_fitzgerald",
+  "tag": 2677,
+  "perm_name": "A30_260_Fitzgerald",
+  "seconds": 6.072,
+  "speaker_ja": "海兵隊員",
+  "ja": "了解、Echo 419。こちらはチャーリー分隊。感度良好です。フォーハンマーですか？"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_260_cortana",
+  "tag": 2678,
+  "perm_name": "A30_260_Cortana",
+  "seconds": 4.792,
+  "speaker_ja": "コルタナ",
+  "ja": "了解、Echo 419、こちらチャーリー分隊です。受信しています。フォーハンマーですか？"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_261_pilot",
+  "tag": 2679,
+  "perm_name": "A30_261_Pilot",
+  "seconds": 2.917,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "了解、チャーリー分隊。声が聞けてよかった。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_262_sarge",
+  "tag": 2680,
+  "perm_name": "A30_262_Sarge",
+  "seconds": 4.946,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "フォーハンマー、手が空いていれば輸送を頼みたい。生存者を指揮官用シャトルまで運ぶ必要がある。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_262_fitzgerald",
+  "tag": 2681,
+  "perm_name": "A30_262_Fitzgerald",
+  "seconds": 6.316,
+  "speaker_ja": "海兵隊員",
+  "ja": "フォーハンマー、手が空いてるなら乗せてくれ！ 生存者を指揮官用シャトルまで運ぶんだ！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_262_cortana",
+  "tag": 2682,
+  "perm_name": "A30_262_Cortana",
+  "seconds": 2.885,
+  "speaker_ja": "コルタナ",
+  "ja": "フォーハンマー、指揮官用シャトルまでの輸送が必要です。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_300_pilot",
+  "tag": 2683,
+  "perm_name": "A30_300_Pilot",
+  "seconds": 1.678,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "向かっている。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_310_cortana",
+  "tag": 2684,
+  "perm_name": "A30_310_Cortana",
+  "seconds": 2.418,
+  "speaker_ja": "コルタナ",
+  "ja": "見てください！ 他の救命艇です！ 速い速度で接近しています！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_330_cortana",
+  "tag": 2685,
+  "perm_name": "A30_330_Cortana",
+  "seconds": 3.254,
+  "speaker_ja": "コルタナ",
+  "ja": "あの救命艇が着陸すれば、コヴナントがすぐ上に来ます。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_331_cortana",
+  "tag": 2686,
+  "perm_name": "A30_331_Cortana",
+  "seconds": 6.072,
+  "speaker_ja": "コルタナ",
+  "ja": "フォーハンマー、ワートホッグを切り離して。マスターチーフと私は兵を救いに行きます。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_340_pilot",
+  "tag": 2687,
+  "perm_name": "A30_340_Pilot",
+  "seconds": 1.451,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "了解、コルタナ。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_350_pilot",
+  "tag": 2688,
+  "perm_name": "A30_350_Pilot",
+  "seconds": 4.336,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "了解。チャーリー分隊、ワートホッグを展開。乗り込んで奴らに地獄を見せてやれ！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_360_cortana",
+  "tag": 2689,
+  "perm_name": "A30_360_Cortana",
+  "seconds": 4.226,
+  "speaker_ja": "コルタナ",
+  "ja": "了解、フォーハンマー。生存者の回収と安全な場所への輸送に備えてください。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_370_pilot",
+  "tag": 2690,
+  "perm_name": "A30_370_Pilot",
+  "seconds": 5.335,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "了解。Echo 419は待機位置を維持。フォーハンマー、通信終了。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_380_cortana",
+  "tag": 2691,
+  "perm_name": "A30_380_Cortana",
+  "seconds": 3.071,
+  "speaker_ja": "コルタナ",
+  "ja": "マスターチーフと私には援護が必要です。兵を何人か回せますか？"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_390_sarge",
+  "tag": 2692,
+  "perm_name": "A30_390_Sarge",
+  "seconds": 6.081,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "わかった、コルタナ。志願者は前へ、全速で！ 残りは降下艇へ！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_390_fitzgerald",
+  "tag": 2693,
+  "perm_name": "A30_390_Fitzgerald",
+  "seconds": 6.356,
+  "speaker_ja": "海兵隊員",
+  "ja": "了解、コルタナ。誰が行く？ 志願者は前へ！ 全速で！ 残りは降下艇へ！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_400_bisenti",
+  "tag": 2694,
+  "perm_name": "A30_400_Bisenti",
+  "seconds": 0.679,
+  "speaker_ja": "海兵隊員",
+  "ja": "了解！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_410_mendoza",
+  "tag": 2695,
+  "perm_name": "A30_410_Mendoza",
+  "seconds": 1.283,
+  "speaker_ja": "海兵隊員",
+  "ja": "出られます！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_420_cortana",
+  "tag": 2696,
+  "perm_name": "A30_420_Cortana",
+  "seconds": 4.728,
+  "speaker_ja": "コルタナ",
+  "ja": "生存者は緊急ビーコンの近くにいるはず。救命艇の着陸地点を見つける必要があります。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_430_cortana",
+  "tag": 2697,
+  "perm_name": "A30_430_Cortana",
+  "seconds": 2.873,
+  "speaker_ja": "コルタナ",
+  "ja": "間に合わせるには、他の救命艇へ行くためにワートホッグが必要です。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_460_cortana",
+  "tag": 2698,
+  "perm_name": "A30_460_Cortana",
+  "seconds": 5.764,
+  "speaker_ja": "コルタナ",
+  "ja": "この洞窟は自然の地形ではありません。誰かが造ったものなら、どこかに通じているはずです。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_470_cortana",
+  "tag": 2699,
+  "perm_name": "A30_470_Cortana",
+  "seconds": 4.56,
+  "speaker_ja": "コルタナ",
+  "ja": "この裂け目を渡る仕組みがあるはずです。制御パネルかスイッチを探してください。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_480_cortana",
+  "tag": 2700,
+  "perm_name": "A30_480_Cortana",
+  "seconds": 3.425,
+  "speaker_ja": "コルタナ",
+  "ja": "救命艇を検出。生存者の兆候はありません。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_490_bisenti",
+  "tag": 2701,
+  "perm_name": "A30_490_Bisenti",
+  "seconds": 7.61,
+  "speaker_ja": "海兵隊員",
+  "ja": "なんてことだ。武器庫が開いたに違いない。武器も物資も散乱している。だが、遺体はどこだ？"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_490_fitzgerald",
+  "tag": 2702,
+  "perm_name": "A30_490_Fitzgerald",
+  "seconds": 7.474,
+  "speaker_ja": "海兵隊員",
+  "ja": "救命艇は大破。物資と武器は散らばっているが、遺体がない。誰か生き延びたかもしれない。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_490_mendoza",
+  "tag": 2703,
+  "perm_name": "A30_490_Mendoza",
+  "seconds": 4.31,
+  "speaker_ja": "海兵隊員",
+  "ja": "この救命艇はもう駄目だ、チーフ。武器と物資はあるが、遺体はない。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_520_cortana",
+  "tag": 2704,
+  "perm_name": "A30_520_Cortana",
+  "seconds": 1.544,
+  "speaker_ja": "コルタナ",
+  "ja": "回収を要請しました。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_521_fitzgerald",
+  "tag": 2705,
+  "perm_name": "A30_521_Fitzgerald",
+  "seconds": 3.968,
+  "speaker_ja": "海兵隊員",
+  "ja": "了解。海兵隊員、回収に集合！ 急げ！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_540_cortana",
+  "tag": 2706,
+  "perm_name": "A30_540_Cortana",
+  "seconds": 2.612,
+  "speaker_ja": "コルタナ",
+  "ja": "退去する前に、これらの構造物の内部を捜索すべきです。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_550_cortana",
+  "tag": 2707,
+  "perm_name": "A30_550_Cortana",
+  "seconds": 2.441,
+  "speaker_ja": "コルタナ",
+  "ja": "まだ離れられません。降下艇を待つ必要があります。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_560_cortana",
+  "tag": 2708,
+  "perm_name": "A30_560_Cortana",
+  "seconds": 7.181,
+  "speaker_ja": "コルタナ",
+  "ja": "こちらコルタナ、Echo 419。回収命令は取り消して。あの艇の海兵隊員は一人も救えなかった。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_570_cortana",
+  "tag": 2709,
+  "perm_name": "A30_570_Cortana",
+  "seconds": 2.342,
+  "speaker_ja": "コルタナ",
+  "ja": "降下艇が来る前に、この地域を確保すべきです。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_580_cortana",
+  "tag": 2710,
+  "perm_name": "A30_580_Cortana",
+  "seconds": 5.822,
+  "speaker_ja": "コルタナ",
+  "ja": "どこへ行くのですか？ 海兵隊員は見捨てられません。フォーハンマーが来るまで、集合地点に留まります。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_590_cortana",
+  "tag": 2711,
+  "perm_name": "A30_590_Cortana",
+  "seconds": 5.097,
+  "speaker_ja": "コルタナ",
+  "ja": "私たちは...一人も救えませんでした。全滅です。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_600_cortana",
+  "tag": 2712,
+  "perm_name": "A30_600_Cortana",
+  "seconds": 3.23,
+  "speaker_ja": "コルタナ",
+  "ja": "生存者を検出。海兵隊員があの岩陰に隠れています。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_610_cortana",
+  "tag": 2713,
+  "perm_name": "A30_610_Cortana",
+  "seconds": 5.422,
+  "speaker_ja": "コルタナ",
+  "ja": "待機してください、海兵隊員。Echo 419に回収を要請しました。まもなく離陸できます。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_650_cortana",
+  "tag": 2714,
+  "perm_name": "A30_650_Cortana",
+  "seconds": 1.361,
+  "speaker_ja": "コルタナ",
+  "ja": "彼らをあそこに置いていくわけにはいきません。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_660_cortana",
+  "tag": 2715,
+  "perm_name": "A30_660_Cortana",
+  "seconds": 2.705,
+  "speaker_ja": "コルタナ",
+  "ja": "どこへ行くのですか？ 降下艇はここへ迎えに来ます。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_670_cortana",
+  "tag": 2716,
+  "perm_name": "A30_670_Cortana",
+  "seconds": 7.245,
+  "speaker_ja": "コルタナ",
+  "ja": "こちらコルタナ、Echo 419。Foehammer、待機を。ここでは誰も救えなかった。必要なら呼ぶ。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_680_cortana",
+  "tag": 2717,
+  "perm_name": "A30_680_Cortana",
+  "seconds": 2.139,
+  "speaker_ja": "コルタナ",
+  "ja": "何をしているのですか？ 海兵隊員と一緒にいなければ！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_690_cortana",
+  "tag": 2718,
+  "perm_name": "A30_690_Cortana",
+  "seconds": 3.12,
+  "speaker_ja": "コルタナ",
+  "ja": "全員死んでいます。救えませんでした。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_720_bisenti",
+  "tag": 2719,
+  "perm_name": "A30_720_Bisenti",
+  "seconds": 2.453,
+  "speaker_ja": "海兵隊員",
+  "ja": "注意！ 下にコヴナントの降下艇がいる！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_720_fitzgerald",
+  "tag": 2720,
+  "perm_name": "A30_720_Fitzgerald",
+  "seconds": 2.368,
+  "speaker_ja": "海兵隊員",
+  "ja": "報告します！ 下にコヴナントの降下艇がいます！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_720_mendoza",
+  "tag": 2721,
+  "perm_name": "A30_720_Mendoza",
+  "seconds": 2.702,
+  "speaker_ja": "海兵隊員",
+  "ja": "接触！ 降下艇に向かってくる、下だ！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_730_bisenti",
+  "tag": 2722,
+  "perm_name": "A30_730_Bisenti",
+  "seconds": 1.724,
+  "speaker_ja": "海兵隊員",
+  "ja": "もう一機の降下艇だ！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_730_fitzgerald",
+  "tag": 2723,
+  "perm_name": "A30_730_Fitzgerald",
+  "seconds": 2.653,
+  "speaker_ja": "海兵隊員",
+  "ja": "気をつけろ！ 下にコヴナントの降下艇がいる！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_730_mendoza",
+  "tag": 2724,
+  "perm_name": "A30_730_Mendoza",
+  "seconds": 1.207,
+  "speaker_ja": "海兵隊員",
+  "ja": "また降下艇！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_740_bisenti",
+  "tag": 2725,
+  "perm_name": "A30_740_Bisenti",
+  "seconds": 2.247,
+  "speaker_ja": "海兵隊員",
+  "ja": "うわ！ さらにコヴナントが接近！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_740_fitzgerald",
+  "tag": 2726,
+  "perm_name": "A30_740_Fitzgerald",
+  "seconds": 2.653,
+  "speaker_ja": "海兵隊員",
+  "ja": "気をつけろ！ 敵の増援を検知！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_740_mendoza",
+  "tag": 2727,
+  "perm_name": "A30_740_Mendoza",
+  "seconds": 2.203,
+  "speaker_ja": "海兵隊員",
+  "ja": "注意！ こっちも進んでいるし、敵も来てる！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_750_cortana",
+  "tag": 2728,
+  "perm_name": "A30_750_Cortana",
+  "seconds": 2.641,
+  "speaker_ja": "コルタナ",
+  "ja": "コヴナントの残党がいないか、この地域を確認すべきです。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_700_bisenti",
+  "tag": 2729,
+  "perm_name": "A30_700_Bisenti",
+  "seconds": 1.939,
+  "speaker_ja": "海兵隊員",
+  "ja": "行くぞ、ここから離れよう！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_700_fitzgerald",
+  "tag": 2730,
+  "perm_name": "A30_700_Fitzgerald",
+  "seconds": 2.157,
+  "speaker_ja": "海兵隊員",
+  "ja": "よし、海兵隊員、退却！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_700_mendoza",
+  "tag": 2731,
+  "perm_name": "A30_700_Mendoza",
+  "seconds": 2.586,
+  "speaker_ja": "海兵隊員",
+  "ja": "後退！ 全員、下がれ！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_760_cortana",
+  "tag": 2732,
+  "perm_name": "A30_760_Cortana",
+  "seconds": 2.804,
+  "speaker_ja": "コルタナ",
+  "ja": "構造物の上の丘に海兵隊員が隠れています。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_770_mendoza",
+  "tag": 2733,
+  "perm_name": "A30_770_Mendoza",
+  "seconds": 4.38,
+  "speaker_ja": "海兵隊員",
+  "ja": "会えてうれしいですよ、チーフ。かなり厳しい状況です。ここに負傷者がいます。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_780_cortana",
+  "tag": 2734,
+  "perm_name": "A30_780_Cortana",
+  "seconds": 1.759,
+  "speaker_ja": "コルタナ",
+  "ja": "回収のために降下艇を呼びます。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_790_fitzgerald",
+  "tag": 2735,
+  "perm_name": "A30_790_Fitzgerald",
+  "seconds": 4.667,
+  "speaker_ja": "海兵隊員",
+  "ja": "コヴナントの連中を何人か仕留めたが、被弾した！ 俺の狙撃銃を持っていけ！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_790_mendoza",
+  "tag": 2736,
+  "perm_name": "A30_790_Mendoza",
+  "seconds": 3.988,
+  "speaker_ja": "海兵隊員",
+  "ja": "何人か仕留めたと思うが、被弾した。狙撃銃を持っていってくれ。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_800_cortana",
+  "tag": 2737,
+  "perm_name": "A30_800_Cortana",
+  "seconds": 1.367,
+  "speaker_ja": "コルタナ",
+  "ja": "海兵隊員と一緒にいなければ。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_810_cortana",
+  "tag": 2738,
+  "perm_name": "A30_810_Cortana",
+  "seconds": 1.46,
+  "speaker_ja": "コルタナ",
+  "ja": "降下艇はここで待つべきです。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_820_cortana",
+  "tag": 2739,
+  "perm_name": "A30_820_Cortana",
+  "seconds": 6.304,
+  "speaker_ja": "コルタナ",
+  "ja": "こちらコルタナ、Echo 419へ。Foehammer、位置を維持。回収できる生存者はいません。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_830_cortana",
+  "tag": 2740,
+  "perm_name": "A30_830_Cortana",
+  "seconds": 3.558,
+  "speaker_ja": "コルタナ",
+  "ja": "待って！ 回収が来るまで、海兵隊員とここにいなければ。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_840_cortana",
+  "tag": 2741,
+  "perm_name": "A30_840_Cortana",
+  "seconds": 1.344,
+  "speaker_ja": "コルタナ",
+  "ja": "生存者はいません、マスターチーフ。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_850_cortana",
+  "tag": 2742,
+  "perm_name": "A30_850_Cortana",
+  "seconds": 2.537,
+  "speaker_ja": "コルタナ",
+  "ja": "周辺にコヴナントが隠れていないか確認しましょう。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_440_cortana",
+  "tag": 2743,
+  "perm_name": "A30_440_Cortana",
+  "seconds": 14.031,
+  "speaker_ja": "コルタナ",
+  "ja": "コヴナントの戦闘網に侵入。戦術データは暗号化されていません。スーツのトランスコムで監視します。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1010_cortana",
+  "tag": 2744,
+  "perm_name": "A30_1010_Cortana",
+  "seconds": 15.537,
+  "speaker_ja": "コルタナ",
+  "ja": "新たな交信。脱出者は多い。艦長は敵に大打撃を与えた。キーズ艦長たちと合流すれば抵抗を組織できます。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1130_cortana",
+  "tag": 2745,
+  "perm_name": "A30_1130_Cortana",
+  "seconds": 13.41,
+  "speaker_ja": "コルタナ",
+  "ja": "警告。コヴナントが墜落地点を確保。艦長は生きているが、指揮官クルーは全員捕らえられた。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1140_cortana",
+  "tag": 2746,
+  "perm_name": "A30_1140_Cortana",
+  "seconds": 3.828,
+  "speaker_ja": "コルタナ",
+  "ja": "急いで最後の救命艇を見つけ、残りの生存者と合流しましょう。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_500_cortana",
+  "tag": 2747,
+  "perm_name": "A30_500_Cortana",
+  "seconds": 2.348,
+  "speaker_ja": "コルタナ",
+  "ja": "あの構造物に隠れたのかもしれません。確認しましょう。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_860_cortana",
+  "tag": 2775,
+  "perm_name": "A30_860_Cortana",
+  "seconds": 1.904,
+  "speaker_ja": "コルタナ",
+  "ja": "残りの救命艇は二つです。見つけなければ。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_870_cortana",
+  "tag": 2776,
+  "perm_name": "A30_870_Cortana",
+  "seconds": 2.191,
+  "speaker_ja": "コルタナ",
+  "ja": "最後の救命艇は崖の縁の近くです。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_880_cortana",
+  "tag": 2777,
+  "perm_name": "A30_880_Cortana",
+  "seconds": 1.927,
+  "speaker_ja": "コルタナ",
+  "ja": "最後の救命艇は川の源流近くです。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_890_cortana",
+  "tag": 2778,
+  "perm_name": "A30_890_Cortana",
+  "seconds": 2.618,
+  "speaker_ja": "コルタナ",
+  "ja": "最後の救命艇は山中の、落石の近くです。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_900_cortana",
+  "tag": 2779,
+  "perm_name": "A30_900_Cortana",
+  "seconds": 3.326,
+  "speaker_ja": "コルタナ",
+  "ja": "最後の救命艇を発見しました。発信機へのナビポイントを送ります。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_930_pilot",
+  "tag": 2780,
+  "perm_name": "A30_930_Pilot",
+  "seconds": 3.257,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "こちらEcho 419、コルタナ、応答を！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_940_cortana",
+  "tag": 2781,
+  "perm_name": "A30_940_Cortana",
+  "seconds": 4.043,
+  "speaker_ja": "コルタナ",
+  "ja": "Echo 419、受信しています。生存者がいます。直ちに回収を。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_950_pilot",
+  "tag": 2782,
+  "perm_name": "A30_950_Pilot",
+  "seconds": 2.624,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "了解、コルタナ。向かっています。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_960_pilot",
+  "tag": 2783,
+  "perm_name": "A30_960_Pilot",
+  "seconds": 3.286,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "あなたのエリアにさらに救命艇を発見しました。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_970_pilot",
+  "tag": 2784,
+  "perm_name": "A30_970_Pilot",
+  "seconds": 1.974,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "一機は落石の近くです！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_980_pilot",
+  "tag": 2785,
+  "perm_name": "A30_980_Pilot",
+  "seconds": 2.606,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "もう一機は川の源流近くです！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_990_pilot",
+  "tag": 2786,
+  "perm_name": "A30_990_Pilot",
+  "seconds": 4.545,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "高度からは見えにくいですが、まだ生存者がいるようです。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1000_cortana",
+  "tag": 2787,
+  "perm_name": "A30_1000_Cortana",
+  "seconds": 2.577,
+  "speaker_ja": "コルタナ",
+  "ja": "了解。今向かっています。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1030_pilot",
+  "tag": 2788,
+  "perm_name": "A30_1030_Pilot",
+  "seconds": 2.241,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "崖の縁へ向かえ！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1040_pilot",
+  "tag": 2789,
+  "perm_name": "A30_1040_Pilot",
+  "seconds": 2.322,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "さらに一機、崖の縁の近くです！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1050_pilot",
+  "tag": 2790,
+  "perm_name": "A30_1050_Pilot",
+  "seconds": 5.462,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "こちらEcho 419、コルタナへ。こちらFoehammer。コルタナ、聞こえますか？"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1060_cortana",
+  "tag": 2791,
+  "perm_name": "A30_1060_Cortana",
+  "seconds": 5.584,
+  "speaker_ja": "コルタナ",
+  "ja": "Echo 419、海兵隊員は一人も救えませんでした。こちらから呼ぶまで位置を維持してください。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1070_pilot",
+  "tag": 2792,
+  "perm_name": "A30_1070_Pilot",
+  "seconds": 4.423,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "くそ。了解、コルタナ。Foehammer、通信終了。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1080_pilot",
+  "tag": 2793,
+  "perm_name": "A30_1080_Pilot",
+  "seconds": 4.728,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "こちらEcho 419、コルタナへ。Foehammer、位置につき、次の回収の準備ができています。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1090_cortana",
+  "tag": 2794,
+  "perm_name": "A30_1090_Cortana",
+  "seconds": 3.46,
+  "speaker_ja": "コルタナ",
+  "ja": "了解、Foehammer。回収の準備はできています。準備ができ次第、接近してください。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1100_cortana",
+  "tag": 2795,
+  "perm_name": "A30_1100_Cortana",
+  "seconds": 3.582,
+  "speaker_ja": "コルタナ",
+  "ja": "最後の救命艇を探しに行きます、Echo 419。幸運を。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1110_pilot",
+  "tag": 2796,
+  "perm_name": "A30_1110_Pilot",
+  "seconds": 4.865,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "こちらFoehammer。コルタナ、聞こえますか？ 応答を！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1120_cortana",
+  "tag": 2797,
+  "perm_name": "A30_1120_Cortana",
+  "seconds": 6.867,
+  "speaker_ja": "コルタナ",
+  "ja": "了解、Foehammer。ですが、海兵隊員は救えませんでした。今から最後の救命艇を探します。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_060_cortana",
+  "tag": 2802,
+  "perm_name": "A30_extract_060_Cortana",
+  "seconds": 3.823,
+  "speaker_ja": "コルタナ",
+  "ja": "ここを離れましょう、中尉。その後、救出任務で力を貸してもらう必要があります。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_010_cortana",
+  "tag": 2803,
+  "perm_name": "A30_extract_010_Cortana",
+  "seconds": 1.3,
+  "speaker_ja": "コルタナ",
+  "ja": "これで最後です。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_020_pilot",
+  "tag": 2804,
+  "perm_name": "A30_extract_020_Pilot",
+  "seconds": 2.328,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "了解、向かっています。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_030_cortana",
+  "tag": 2805,
+  "perm_name": "A30_extract_030_Cortana",
+  "seconds": 10.257,
+  "speaker_ja": "コルタナ",
+  "ja": "キーズ艦長を発見。巡洋艦トゥルース・アンド・リコンシリエーションに拘束中。私が無力化した艦です。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_040_cortana",
+  "tag": 2806,
+  "perm_name": "A30_extract_040_Cortana",
+  "seconds": 4.946,
+  "speaker_ja": "コルタナ",
+  "ja": "トゥルース・アンド・リコンシリエーションは砂漠の台地に着陸。アップスピン方向、約300キロ先。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1141_cortana",
+  "tag": 2807,
+  "perm_name": "A30_1141_Cortana",
+  "seconds": 2.374,
+  "speaker_ja": "コルタナ",
+  "ja": "あれが私たちの足です。乗り込んで、ここを離れましょう。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_050_pilot",
+  "tag": 2808,
+  "perm_name": "A30_extract_050_Pilot",
+  "seconds": 3.715,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "ようこそ、マスターチーフ。回収準備完了。"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_insert_010_cortana",
+  "tag": 2824,
+  "perm_name": "A30_insert_010_Cortana",
+  "seconds": 1.982,
+  "speaker_ja": "コルタナ",
+  "ja": "速度が出すぎています！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_insert_020_lifeboatpilot",
+  "tag": 2825,
+  "perm_name": "A30_insert_020_LifeboatPil",
+  "seconds": 3.178,
+  "speaker_ja": "",
+  "ja": "くそ！ エアブレーキ故障！ 早く作動しすぎた！"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_insert_030_lifeboatpilot",
+  "tag": 2826,
+  "perm_name": "A30_insert_030_LifeboatPil",
+  "seconds": 3.413,
+  "speaker_ja": "",
+  "ja": "操縦不能！ 衝撃に備えろ！"
+ }
+]

@@ -57,6 +57,17 @@ int main(int argc, char **argv) {
     lang_snprintf(buf, sizeof buf, "%u KILLS", 12u);
     CHECK(!strcmp(buf, "12 ABATES"));
     CHECK(lang_snprintf(buf, 6, "< %s >", "30 CAP") == 15 && !strcmp(buf, "<< LI"));   /* cut like snprintf, the full length back */
+    {   /* user order 2026-11-16: a mission refuses every language change, then lets it again */
+        lang_offered |= 1u << LANG_PT_BR;
+        lang_set(LANG_PT_BR);
+        CHECK(lang_get() == LANG_PT_BR && !lang_locked());
+        lang_mission(1);
+        CHECK(lang_locked());
+        lang_set(LANG_EN); lang_set(LANG_RU); lang_set(LANG_COUNT + 3);
+        CHECK(lang_get() == LANG_PT_BR);   /* unchanged by every call */
+        lang_mission(0);
+        CHECK(!lang_locked());
+    }
     lang_set(LANG_COUNT + 3);                               /* a code this image has no table for: English */
     CHECK(lang_get() == LANG_EN && lang_hook == NULL);
     CHECK(!strcmp(lang_name(LANG_RU), "\x80\x81\x82\x82\x83\x84\x85") && !strcmp(lang_name(LANG_PT_BR), "PORTUGU\xCAS"));   /* H3: names in the Latin pak's codes */

@@ -28,6 +28,7 @@ const char *subs_check(const uint8_t *blob, size_t size, int language, subs_blob
 /* The line of (clip, perm): 1 with its text, its speaker's name (NULL none) and its hold (ms, 0 = the clip's length); 0 when the blob has none. */
 int subs_find(const subs_blob_t *b, unsigned clip, unsigned perm, const char **text, const char **speaker, unsigned *hold_ms);
 
+void subs_set_pair_advance(unsigned (*f)(unsigned char lead, unsigned char trail));   /* F-LANG-JA: NULL (default) = one byte a character; set = ja 2-byte characters, a break between any two */
 typedef struct { const char *s; uint16_t n, w; } subs_line_t;   /* a wrapped line: n bytes of s, w px wide (the speaker's prefix included on line 0) */
 /* Greedy word wrap of text at `width` px, LF a break, at most SUBS_LINES lines (the rest dropped); line 0 starts after `prefix_w` px (the speaker's name and
  * its two spaces). advance: a byte's pen advance in px. Returns the line count (0: empty text). */

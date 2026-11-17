@@ -80,7 +80,7 @@ typedef struct { uint32_t w[8]; } pvr_poly_hdr_t;
 typedef struct { struct { int culling; } gen; struct { int comparison, write; } depth; uint32_t fmt; } pvr_poly_cxt_t;
 typedef struct { pvr_ptr_t atlas; pvr_poly_hdr_t header; uint8_t advance[192]; uint16_t atlas_h; uint8_t cell_h, base; } text_atlas_t;
 static uint8_t cell_of[256], wide_of[32], hud_lang;
-enum { LANG_EN, LANG_PT_BR, LANG_RU };
+enum { LANG_EN, LANG_PT_BR, LANG_RU, LANG_FR, LANG_IT, LANG_DE, LANG_JA, LANG_EL };   // lang.h lang_t (hud.c glyph_font names LANG_EL)
 static uint32_t reg_cfg, pal[1024], pal_writes, load_flags, load_w, load_h, txr_fmt;
 #define PVR_GET(r) (reg_cfg)
 static void pvr_set_pal_format(uint32_t f) { reg_cfg = f; }

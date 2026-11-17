@@ -1,0 +1,1271 @@
+[
+  {
+    "folder": "a50",
+    "clip": "a50_prison_020_captkeyes",
+    "tag": 2590,
+    "perm_name": "A50_prison_020_CaptKeyes",
+    "seconds": 6.197,
+    "speaker_ja": "キーズ艦長",
+    "ja": "ここへ来たのは無謀だぞ。二人ともわかっているはずだ。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_prison_030_captkeyes",
+    "tag": 2591,
+    "perm_name": "A50_prison_030_CaptKeyes",
+    "seconds": 3.814,
+    "speaker_ja": "キーズ艦長",
+    "ja": "海兵隊員、武器を構えろ。すぐ動けるように準備だ。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_prison_040_marines",
+    "tag": 2592,
+    "perm_name": "a50_prison_040_marines",
+    "seconds": 0.679,
+    "speaker_ja": "海兵隊員たち",
+    "ja": "了解！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_prison_060_captkeyes",
+    "tag": 2593,
+    "perm_name": "A50_prison_060_CaptKeyes",
+    "seconds": 7.758,
+    "speaker_ja": "キーズ艦長",
+    "ja": "コヴナントに捕まっている間、看守の話を聞いた。このリング世界を...ヘイローと呼んでいるそうだ。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_prison_070_cortana",
+    "tag": 2596,
+    "perm_name": "A50_prison_070_Cortana",
+    "seconds": 19.772,
+    "speaker_ja": "コルタナ",
+    "ja": "少しお待ちを。戦闘ネットによると、ヘイローは宗教的な意味を持つ途方もない兵器です。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_prison_080_captkeyes",
+    "tag": 2597,
+    "perm_name": "A50_prison_080_CaptKeyes",
+    "seconds": 6.307,
+    "speaker_ja": "キーズ艦長",
+    "ja": "ああ、やはり本当か。コヴナントは、ヘイローを支配する者が宇宙の運命を握ると繰り返していた。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_prison_090_cortana",
+    "tag": 2598,
+    "perm_name": "A50_prison_090_Cortana",
+    "seconds": 15.897,
+    "speaker_ja": "コルタナ",
+    "ja": "なるほど。捜索隊はヘイローの制御室を探しています。私が損傷させた巡洋艦の艦橋ではありません。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_prison_100_captkeyes",
+    "tag": 2599,
+    "perm_name": "A50_prison_100_CaptKeyes",
+    "seconds": 7.869,
+    "speaker_ja": "キーズ艦長",
+    "ja": "まずいな。ヘイローが兵器で、コヴナントに握られたら、人類は全滅する。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_prison_110_captkeyes",
+    "tag": 2600,
+    "perm_name": "A50_prison_110_CaptKeyes",
+    "seconds": 6.179,
+    "speaker_ja": "キーズ艦長",
+    "ja": "チーフ、コルタナ、新たな任務だ。コヴナントより先にヘイローの制御室へたどりつけ。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_prison_120_captkeyes",
+    "tag": 2601,
+    "perm_name": "A50_prison_120_CaptKeyes",
+    "seconds": 1.916,
+    "speaker_ja": "キーズ艦長",
+    "ja": "海兵隊員、前進だ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_prison_130_marine1",
+    "tag": 2602,
+    "perm_name": "A50_prison_130_marine1",
+    "seconds": 0.673,
+    "speaker_ja": "海兵隊員",
+    "ja": "了解！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_prison_130_marine2",
+    "tag": 2603,
+    "perm_name": "A50_prison_130_marine2",
+    "seconds": 0.389,
+    "speaker_ja": "海兵隊員",
+    "ja": "はっ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_prison_130_marine3",
+    "tag": 2604,
+    "perm_name": "A50_prison_130_marine3",
+    "seconds": 0.668,
+    "speaker_ja": "海兵隊員",
+    "ja": "了解、艦長！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_prison_140_captkeyes",
+    "tag": 2607,
+    "perm_name": "A50_prison_140_CaptKeyes",
+    "seconds": 1.712,
+    "speaker_ja": "キーズ艦長",
+    "ja": "チーフ、先頭を頼む。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_extract_010_cortana",
+    "tag": 2614,
+    "perm_name": "A50_extract_010_Cortana",
+    "seconds": 2.281,
+    "speaker_ja": "コルタナ",
+    "ja": "よし、ドロップシップの固定を解除しました。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_extract_020_captkeyes",
+    "tag": 2615,
+    "perm_name": "A50_extract_020_CaptKeyes",
+    "seconds": 2.534,
+    "speaker_ja": "キーズ艦長",
+    "ja": "全員乗れ。搭乗するぞ。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_extract_030_cortana",
+    "tag": 2616,
+    "perm_name": "A50_extract_030_Cortana",
+    "seconds": 2.975,
+    "speaker_ja": "コルタナ",
+    "ja": "操縦系統に接続するので、少し待ってください。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_extract_040_captkeyes",
+    "tag": 2617,
+    "perm_name": "A50_extract_040_CaptKeyes",
+    "seconds": 3.024,
+    "speaker_ja": "キーズ艦長",
+    "ja": "いや、その必要はない。この機は私が操縦する。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_extract_050_cortana",
+    "tag": 2618,
+    "perm_name": "A50_extract_050_Cortana",
+    "seconds": 1.727,
+    "speaker_ja": "コルタナ",
+    "ja": "艦長！ハンターです！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_extract_060_captkeyes",
+    "tag": 2619,
+    "perm_name": "A50_extract_060_CaptKeyes",
+    "seconds": 0.848,
+    "speaker_ja": "キーズ艦長",
+    "ja": "掴まれ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_extract_070_aussie",
+    "tag": 2622,
+    "perm_name": "A50_extract_070_Aussie",
+    "seconds": 0.836,
+    "speaker_ja": "海兵隊員",
+    "ja": "いい腕です、艦長！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_extract_080_captkeyes",
+    "tag": 2623,
+    "perm_name": "A50_extract_080_CaptKeyes",
+    "seconds": 1.8,
+    "speaker_ja": "キーズ艦長",
+    "ja": "そろそろ借りを返す時間だ。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_070_cortana",
+    "tag": 2803,
+    "perm_name": "A50_070_Cortana",
+    "seconds": 4.792,
+    "speaker_ja": "コルタナ",
+    "ja": "右の高台に沿って進んでください。見つからずにコヴナントの位置を偵察できるはずです。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_080_cortana",
+    "tag": 2804,
+    "perm_name": "A50_080_Cortana",
+    "seconds": 7.448,
+    "speaker_ja": "コルタナ",
+    "ja": "次の峠付近に固定砲を検知。狙撃銃で砲手を排除してください。その間に支援を要請します。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_110_cortana",
+    "tag": 2805,
+    "perm_name": "A50_110_Cortana",
+    "seconds": 11.645,
+    "speaker_ja": "コルタナ",
+    "ja": "軍曹、支援に入れ。マスターチーフが密かに敵を減らす。撃ち返されるまで撃つな。奇襲を保つ。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_130_sarge",
+    "tag": 2806,
+    "perm_name": "A50_130_Sarge",
+    "seconds": 1.608,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "撃て！撃て！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_130_bisenti",
+    "tag": 2807,
+    "perm_name": "A50_130_Bisenti",
+    "seconds": 0.958,
+    "speaker_ja": "海兵隊員",
+    "ja": "くらえ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_140_cortana",
+    "tag": 2808,
+    "perm_name": "A50_140_Cortana",
+    "seconds": 3.651,
+    "speaker_ja": "コルタナ",
+    "ja": "警告！コヴナントが固定砲へ向かっています！排除してください！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_141_sarge",
+    "tag": 2809,
+    "perm_name": "A50_141_Sarge",
+    "seconds": 5.46,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "よくやった、海兵隊員！先頭を頼む。われわれはすぐ後ろに続きます、艦長。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_141_bisenti",
+    "tag": 2810,
+    "perm_name": "A50_141_Bisenti",
+    "seconds": 2.278,
+    "speaker_ja": "海兵隊員",
+    "ja": "やった！すぐ後ろにいます、チーフ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_160_cortana",
+    "tag": 2811,
+    "perm_name": "A50_160_Cortana",
+    "seconds": 4.069,
+    "speaker_ja": "コルタナ",
+    "ja": "止まって！モーショントラッカーが次の曲がり角付近の動きを検知しています。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_161_mendoza",
+    "tag": 2812,
+    "perm_name": "A50_161_Mendoza",
+    "seconds": 2.508,
+    "speaker_ja": "海兵隊員",
+    "ja": "コルタナ、呼んでくれればすぐ前進できます。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_190_cortana",
+    "tag": 2813,
+    "perm_name": "A50_190_Cortana",
+    "seconds": 4.656,
+    "speaker_ja": "コルタナ",
+    "ja": "前方にコヴナント部隊を検知。左の道から回り込めるはずです。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_191_sarge",
+    "tag": 2814,
+    "perm_name": "A50_191_Sarge",
+    "seconds": 2.342,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "チーフが配置につく間、われわれは後方で待機する。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_191_fitzgerald",
+    "tag": 2815,
+    "perm_name": "A50_191_Fitzgerald",
+    "seconds": 2.653,
+    "speaker_ja": "海兵隊員",
+    "ja": "チーフが配置につく間、われわれは後方で待機します。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_200_cortana",
+    "tag": 2816,
+    "perm_name": "A50_200_Cortana",
+    "seconds": 4.888,
+    "speaker_ja": "コルタナ",
+    "ja": "コルタナより分隊チャーリー。左から前進し、敵の側面を取ってください。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_201_sarge",
+    "tag": 2817,
+    "perm_name": "A50_201_Sarge",
+    "seconds": 0.94,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "了解。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_201_fitzgerald",
+    "tag": 2818,
+    "perm_name": "A50_201_Fitzgerald",
+    "seconds": 0.908,
+    "speaker_ja": "海兵隊員",
+    "ja": "了解！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_210_cortana",
+    "tag": 2819,
+    "perm_name": "A50_210_Cortana",
+    "seconds": 5.799,
+    "speaker_ja": "コルタナ",
+    "ja": "コルタナより分隊チャーリー。左翼はチーフが押さえています。中央から前進してください。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_211_sarge",
+    "tag": 2820,
+    "perm_name": "A50_211_Sarge",
+    "seconds": 1.776,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "了解。前進する。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_211_bisenti",
+    "tag": 2821,
+    "perm_name": "A50_211_Bisenti",
+    "seconds": 2.171,
+    "speaker_ja": "海兵隊員",
+    "ja": "了解！前進します！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_220_cortana",
+    "tag": 2822,
+    "perm_name": "A50_220_Cortana",
+    "seconds": 2.31,
+    "speaker_ja": "コルタナ",
+    "ja": "今、船の真下です。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_221_sarge",
+    "tag": 2823,
+    "perm_name": "A50_221_Sarge",
+    "seconds": 1.28,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "よくやった、海兵隊員！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_221_bisenti",
+    "tag": 2824,
+    "perm_name": "A50_221_Bisenti",
+    "seconds": 2.424,
+    "speaker_ja": "海兵隊員",
+    "ja": "どうだ、おれたち最強だろ？"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_230_mendoza",
+    "tag": 2825,
+    "perm_name": "A50_230_Mendoza",
+    "seconds": 6.838,
+    "speaker_ja": "海兵隊員",
+    "ja": "なんてこった、こんなものに間近まで来るとは思わなかった。どうやってあの化け物の中に入るんだ？"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_230_fitzgerald",
+    "tag": 2826,
+    "perm_name": "A50_230_Fitzgerald",
+    "seconds": 2.641,
+    "speaker_ja": "海兵隊員",
+    "ja": "あれに乗り込むなら、作戦が要る。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_240_cortana",
+    "tag": 2827,
+    "perm_name": "A50_240_Cortana",
+    "seconds": 9.863,
+    "speaker_ja": "コルタナ",
+    "ja": "コヴナントは重力リフトで兵員を運ぶ。積み込み地点で待ち伏せして、リフトで船内に入る。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_241_bisenti",
+    "tag": 2828,
+    "perm_name": "A50_241_Bisenti",
+    "seconds": 5.027,
+    "speaker_ja": "海兵隊員",
+    "ja": "それだけか？おれたちの出番だな。選ばれた少数の、誇り高い使い捨てさ。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_250_bisenti",
+    "tag": 2829,
+    "perm_name": "A50_250_Bisenti",
+    "seconds": 2.128,
+    "speaker_ja": "海兵隊員",
+    "ja": "接触！敵確認！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_250_mendoza",
+    "tag": 2830,
+    "perm_name": "A50_250_Mendoza",
+    "seconds": 3.1,
+    "speaker_ja": "海兵隊員",
+    "ja": "コヴナント部隊を確認！チャーリー、叩くぞ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_260_bisenti",
+    "tag": 2831,
+    "perm_name": "A50_260_Bisenti",
+    "seconds": 3.318,
+    "speaker_ja": "海兵隊員",
+    "ja": "くそ！あの固定砲に引き裂かれる！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_260_fitzgerald",
+    "tag": 2832,
+    "perm_name": "A50_260_Fitzgerald",
+    "seconds": 3.3,
+    "speaker_ja": "海兵隊員",
+    "ja": "艦長！あの砲台に釘付けだ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_280_fitzgerald",
+    "tag": 2833,
+    "perm_name": "A50_280_Fitzgerald",
+    "seconds": 2.261,
+    "speaker_ja": "海兵隊員",
+    "ja": "いい狙撃です、艦長！前進！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_280_mendoza",
+    "tag": 2834,
+    "perm_name": "A50_280_Mendoza",
+    "seconds": 2.038,
+    "speaker_ja": "海兵隊員",
+    "ja": "ありがとう、艦長！前進！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_570_cortana",
+    "tag": 2835,
+    "perm_name": "A50_570_Cortana",
+    "seconds": 4.005,
+    "speaker_ja": "コルタナ",
+    "ja": "コルタナよりエコー419。現在地へ増援を要請します。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_600_pilot",
+    "tag": 2836,
+    "perm_name": "A50_600_Pilot",
+    "seconds": 3.93,
+    "speaker_ja": "パイロット(エコー419)",
+    "ja": "了解、コルタナ。エコー419、接近中。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_300_cortana",
+    "tag": 2837,
+    "perm_name": "A50_300_Cortana",
+    "seconds": 2.67,
+    "speaker_ja": "コルタナ",
+    "ja": "警告！コヴナントのドロップシップが接近中！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_301_bisenti",
+    "tag": 2838,
+    "perm_name": "A50_301_Bisenti",
+    "seconds": 1.521,
+    "speaker_ja": "海兵隊員",
+    "ja": "まったく、いつもこれだ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_340_bisenti",
+    "tag": 2840,
+    "perm_name": "A50_340_Bisenti",
+    "seconds": 4.58,
+    "speaker_ja": "海兵隊員",
+    "ja": "周辺は確保した。リフトを整えろ。海兵隊員、突入の準備だ。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_350_fitzgerald",
+    "tag": 2841,
+    "perm_name": "A50_350_Fitzgerald",
+    "seconds": 1.025,
+    "speaker_ja": "海兵隊員",
+    "ja": "了解！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_310_cortana",
+    "tag": 2842,
+    "perm_name": "A50_310_Cortana",
+    "seconds": 5.288,
+    "speaker_ja": "コルタナ",
+    "ja": "コルタナよりエコー419。重力リフトに到着、増援の準備完了。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_320_pilot",
+    "tag": 2843,
+    "perm_name": "A50_320_Pilot",
+    "seconds": 4.699,
+    "speaker_ja": "パイロット(エコー419)",
+    "ja": "了解、コルタナ。しっかり持ちこたえてください。Foehammer、通信終わり。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_360_cortana",
+    "tag": 2844,
+    "perm_name": "A50_360_Cortana",
+    "seconds": 8.014,
+    "speaker_ja": "コルタナ",
+    "ja": "船内で艦長の指揮用CNIに照準を合わせます。おそらく営倉付近です。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_330_pilot",
+    "tag": 2845,
+    "perm_name": "A50_330_Pilot",
+    "seconds": 3.535,
+    "speaker_ja": "パイロット(エコー419)",
+    "ja": "エコー419、接近中。降下地点を空けてください。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_380_cortana",
+    "tag": 2846,
+    "perm_name": "A50_380_Cortana",
+    "seconds": 7.964,
+    "speaker_ja": "コルタナ",
+    "ja": "突入しました。艦長のCNI信号を捕捉。コヴナントの防衛は確認されていません。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_390_bisenti",
+    "tag": 2847,
+    "perm_name": "A50_390_Bisenti",
+    "seconds": 3.579,
+    "speaker_ja": "海兵隊員",
+    "ja": "なんだ？コヴナントがいない。誰もいないみたいだな。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_400_mendoza",
+    "tag": 2848,
+    "perm_name": "A50_400_Mendoza",
+    "seconds": 2.334,
+    "speaker_ja": "海兵隊員",
+    "ja": "接触！大量だ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_410_fitzgerald",
+    "tag": 2849,
+    "perm_name": "A50_410_Fitzgerald",
+    "seconds": 2.638,
+    "speaker_ja": "海兵隊員",
+    "ja": "コヴナントはいないって！お前が口を滑らすから！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_420_mendoza",
+    "tag": 2850,
+    "perm_name": "A50_420_Mendoza",
+    "seconds": 1.013,
+    "speaker_ja": "海兵隊員",
+    "ja": "周辺クリア、艦長。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_430_mendoza",
+    "tag": 2851,
+    "perm_name": "A50_430_Mendoza",
+    "seconds": 2.366,
+    "speaker_ja": "海兵隊員",
+    "ja": "進み続けた方がいい。あのドアはどうだ？"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_440_mendoza",
+    "tag": 2852,
+    "perm_name": "A50_440_Mendoza",
+    "seconds": 3.326,
+    "speaker_ja": "海兵隊員",
+    "ja": "艦長、ドアがロックされています。回避できません。ここからは抜けられません。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_440_fitzgerald",
+    "tag": 2853,
+    "perm_name": "A50_440_Fitzgerald",
+    "seconds": 2.255,
+    "speaker_ja": "海兵隊員",
+    "ja": "艦長、ドアがロック中！通れない！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_450_cortana",
+    "tag": 2854,
+    "perm_name": "A50_450_Cortana",
+    "seconds": 2.902,
+    "speaker_ja": "コルタナ",
+    "ja": "側面の通路を使えば回り道できるかもしれません。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_451_bisenti",
+    "tag": 2855,
+    "perm_name": "A50_451_Bisenti",
+    "seconds": 6.589,
+    "speaker_ja": "海兵隊員",
+    "ja": "この狭い場所では的になる。迂回して反対側からドアを開けられれば、ここを守れます、チーフ。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_470_cortana",
+    "tag": 2856,
+    "perm_name": "A50_470_Cortana",
+    "seconds": 2.331,
+    "speaker_ja": "コルタナ",
+    "ja": "チーフ、このドアを開ける方法を探しましょう。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_480_cortana",
+    "tag": 2857,
+    "perm_name": "A50_480_Cortana",
+    "seconds": 7.639,
+    "speaker_ja": "コルタナ",
+    "ja": "待って。下の施錠されたドアの向こうで海兵隊員が待っている。操作盤はこの部屋のどこかです。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_500_bisenti",
+    "tag": 2858,
+    "perm_name": "A50_500_Bisenti",
+    "seconds": 0.911,
+    "speaker_ja": "海兵隊員",
+    "ja": "異常なし、艦長！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_520_cortana",
+    "tag": 2859,
+    "perm_name": "A50_520_Cortana",
+    "seconds": 1.254,
+    "speaker_ja": "コルタナ",
+    "ja": "移動しましょう。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_530_fitzgerald",
+    "tag": 2860,
+    "perm_name": "A50_530_Fitzgerald",
+    "seconds": 2.914,
+    "speaker_ja": "海兵隊員",
+    "ja": "いいか、落ち着け。何か見えたら大声で知らせろ。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_580_pilot",
+    "tag": 2861,
+    "perm_name": "A50_580_Pilot",
+    "seconds": 6.653,
+    "speaker_ja": "パイロット(エコー419)",
+    "ja": "こちらFoehammer。聞こえるが、そちらはコヴナントの船内だ。やれるか..."
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_590_cortana",
+    "tag": 2862,
+    "perm_name": "A50_590_Cortana",
+    "seconds": 5.457,
+    "speaker_ja": "コルタナ",
+    "ja": "私の信号に合わせて低く速く接近してください。船の右舷にシャトルベイがあります。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_610_bisenti",
+    "tag": 2863,
+    "perm_name": "A50_610_Bisenti",
+    "seconds": 3.706,
+    "speaker_ja": "海兵隊員",
+    "ja": "気をつけろ！コヴナントがドアの操作盤へ向かってる！撃て！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_612_bisenti",
+    "tag": 2864,
+    "perm_name": "A50_612_Bisenti",
+    "seconds": 3.706,
+    "speaker_ja": "海兵隊員",
+    "ja": "油断するな！スイッチに向かってるぞ！誰か操作盤を守れ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_611_mendoza",
+    "tag": 2865,
+    "perm_name": "A50_611_Mendoza",
+    "seconds": 2.818,
+    "speaker_ja": "海兵隊員",
+    "ja": "接触！コヴナント兵がドアの操作盤へ向かう！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_620_cortana",
+    "tag": 2867,
+    "perm_name": "A50_620_Cortana",
+    "seconds": 1.834,
+    "speaker_ja": "コルタナ",
+    "ja": "警告！シャトルベイのドアが閉じています。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_621_cortana",
+    "tag": 2868,
+    "perm_name": "A50_621_Cortana",
+    "seconds": 7.053,
+    "speaker_ja": "コルタナ",
+    "ja": "コルタナよりエコー419。離脱してください、ドアは閉まっています。待機して、開いたら呼びます。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_630_pilot",
+    "tag": 2869,
+    "perm_name": "A50_630_Pilot",
+    "seconds": 3.535,
+    "speaker_ja": "パイロット(エコー419)",
+    "ja": "了解。エコー419、待機します。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_640_cortana",
+    "tag": 2870,
+    "perm_name": "A50_640_Cortana",
+    "seconds": 4.148,
+    "speaker_ja": "コルタナ",
+    "ja": "二階へ上がり、その操作盤でシャトルベイのドアを開けます。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_090_cortana",
+    "tag": 2871,
+    "perm_name": "A50_090_Cortana",
+    "seconds": 3.924,
+    "speaker_ja": "コルタナ",
+    "ja": "コルタナより分隊チャーリー。コルタナです。聞こえますか？"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_100_sarge",
+    "tag": 2872,
+    "perm_name": "A50_100_Sarge",
+    "seconds": 3.077,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "分隊チャーリー、感度良好だ。どうぞ。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_100_fitzgerald",
+    "tag": 2873,
+    "perm_name": "A50_100_Fitzgerald",
+    "seconds": 2.519,
+    "speaker_ja": "海兵隊員",
+    "ja": "感度良好。どうぞ。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_prison_050_cortana",
+    "tag": 2874,
+    "perm_name": "A50_prison_050_Cortana",
+    "seconds": 2.932,
+    "speaker_ja": "コルタナ",
+    "ja": "艦長、時間がありません。われわれは..."
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_660_cortana",
+    "tag": 2876,
+    "perm_name": "A50_660_Cortana",
+    "seconds": 4.621,
+    "speaker_ja": "コルタナ",
+    "ja": "増援を呼びます。万全の戦力なしで突入しても意味がありません。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_661_cortana",
+    "tag": 2877,
+    "perm_name": "A50_661_Cortana",
+    "seconds": 9.149,
+    "speaker_ja": "コルタナ",
+    "ja": "Foehammer、支援部隊が必要です。ドアを開けます。合図で予備部隊を降ろして。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_670_pilot",
+    "tag": 2878,
+    "perm_name": "A50_670_Pilot",
+    "seconds": 4.113,
+    "speaker_ja": "パイロット(エコー419)",
+    "ja": "了解、コルタナ。エコー419、合図を待機します。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_680_cortana",
+    "tag": 2879,
+    "perm_name": "A50_680_Cortana",
+    "seconds": 5.724,
+    "speaker_ja": "コルタナ",
+    "ja": "コルタナよりエコー419。シャトルベイのドアが開きました。接近を開始してください。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_690_pilot",
+    "tag": 2880,
+    "perm_name": "A50_690_Pilot",
+    "seconds": 2.926,
+    "speaker_ja": "パイロット(エコー419)",
+    "ja": "了解。エコー419、接近中。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_710_bisenti",
+    "tag": 2881,
+    "perm_name": "A50_710_Bisenti",
+    "seconds": 3.617,
+    "speaker_ja": "海兵隊員",
+    "ja": "おい、どっちへ行く？このフロアのドアは全部ロックされてる。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_720_cortana",
+    "tag": 2882,
+    "perm_name": "A50_720_Cortana",
+    "seconds": 5.712,
+    "speaker_ja": "コルタナ",
+    "ja": "少し待って。コヴナントの戦闘ネットにアクセスして、ドアを開ける解除コードを探します。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_730_mendoza",
+    "tag": 2883,
+    "perm_name": "A50_730_Mendoza",
+    "seconds": 3.019,
+    "speaker_ja": "海兵隊員",
+    "ja": "急いでくれ、コルタナ！一日中は持ちこたえられない！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_740_cortana",
+    "tag": 2884,
+    "perm_name": "A50_740_Cortana",
+    "seconds": 5.785,
+    "speaker_ja": "コルタナ",
+    "ja": "作業中です。128000ビットの変調暗号鍵を解読してみせてほしいものです。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_750_cortana",
+    "tag": 2885,
+    "perm_name": "A50_750_Cortana",
+    "seconds": 6.838,
+    "speaker_ja": "コルタナ",
+    "ja": "開きました。全員今のうちに通って。閉まった後にまたロックしないとは保証できません。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_760_cortana",
+    "tag": 2886,
+    "perm_name": "A50_760_Cortana",
+    "seconds": 4.705,
+    "speaker_ja": "コルタナ",
+    "ja": "ここは船の指令センターのようです。艦長のトランスポンダ信号が強い。近いはずです。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_770_sarge",
+    "tag": 2887,
+    "perm_name": "A50_770_Sarge",
+    "seconds": 4.952,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "いい場所だ、チーフ。チーフが艦長を追う間、われわれはここを守る。幸運を。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_770_fitzgerald",
+    "tag": 2888,
+    "perm_name": "A50_770_Fitzgerald",
+    "seconds": 5.007,
+    "speaker_ja": "海兵隊員",
+    "ja": "いい場所です、チーフ。チーフが艦長を追う間、ここはわれわれが守ります。ご武運を、チーフ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_780_cortana",
+    "tag": 2889,
+    "perm_name": "A50_780_Cortana",
+    "seconds": 2.868,
+    "speaker_ja": "コルタナ",
+    "ja": "営倉にいるはずです。ここは監房のようです。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_790_cortana",
+    "tag": 2890,
+    "perm_name": "A50_790_Cortana",
+    "seconds": 5.233,
+    "speaker_ja": "コルタナ",
+    "ja": "拘留室は複数あるはずです。艦長はそのどこかにいる。捜索を続けましょう。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_800_fitzgerald",
+    "tag": 2891,
+    "perm_name": "A50_800_Fitzgerald",
+    "seconds": 0.908,
+    "speaker_ja": "海兵隊員",
+    "ja": "チーフだ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_800_bisenti",
+    "tag": 2892,
+    "perm_name": "A50_800_Bisenti",
+    "seconds": 2.093,
+    "speaker_ja": "海兵隊員",
+    "ja": "チーフ！チーフ！ここから出してくれ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_810_captkeyes",
+    "tag": 2893,
+    "perm_name": "A50_810_CaptKeyes",
+    "seconds": 3.695,
+    "speaker_ja": "キーズ艦長",
+    "ja": "気をつけろ、チーフ。コヴナントの看守はステルスアーマーを使っている。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_820_bisenti",
+    "tag": 2894,
+    "perm_name": "A50_820_Bisenti",
+    "seconds": 4.153,
+    "speaker_ja": "海兵隊員",
+    "ja": "いいぞ、いい射撃だ！どうだ、相棒？ん？まだ欲しいか？"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_830_captkeyes",
+    "tag": 2895,
+    "perm_name": "A50_830_CaptKeyes",
+    "seconds": 0.964,
+    "speaker_ja": "キーズ艦長",
+    "ja": "よくやった、チーフ。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_840_bisenti",
+    "tag": 2896,
+    "perm_name": "A50_840_Bisenti",
+    "seconds": 2.734,
+    "speaker_ja": "海兵隊員",
+    "ja": "すごかったです、艦長！本当に蹴っ飛ばして..."
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_850_captkeyes",
+    "tag": 2897,
+    "perm_name": "A50_850_CaptKeyes",
+    "seconds": 6.348,
+    "speaker_ja": "キーズ艦長",
+    "ja": "黙れ、伍長。チーフ、この監房を開けろ。さっさとここから出るぞ。電源制御は奥の壁沿いだ。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_880_cortana",
+    "tag": 2898,
+    "perm_name": "A50_880_Cortana",
+    "seconds": 2.212,
+    "speaker_ja": "コルタナ",
+    "ja": "シャトルベイへ戻って、撤収を要請しましょう。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_890_bisenti",
+    "tag": 2899,
+    "perm_name": "A50_890_Bisenti",
+    "seconds": 0.717,
+    "speaker_ja": "海兵隊員",
+    "ja": "何なんだ、今の！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_890_fitzgerald",
+    "tag": 2900,
+    "perm_name": "A50_890_Fitzgerald",
+    "seconds": 0.929,
+    "speaker_ja": "海兵隊員",
+    "ja": "おい、何なんだよ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_900_cortana",
+    "tag": 2901,
+    "perm_name": "A50_900_Cortana",
+    "seconds": 1.335,
+    "speaker_ja": "コルタナ",
+    "ja": "ステルスのエリートがぞくぞくと姿を現しています！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_910_captkeyes",
+    "tag": 2902,
+    "perm_name": "A50_910_CaptKeyes",
+    "seconds": 2.232,
+    "speaker_ja": "キーズ艦長",
+    "ja": "自分の身は自分で守れる、コルタナ。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_920_cortana",
+    "tag": 2903,
+    "perm_name": "A50_920_Cortana",
+    "seconds": 7.593,
+    "speaker_ja": "コルタナ",
+    "ja": "艦長、反論しないで。後で叱るなり停止させるなりどうぞ。今は無事に出さないと。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_930_cortana",
+    "tag": 2904,
+    "perm_name": "A50_930_Cortana",
+    "seconds": 10.269,
+    "speaker_ja": "コルタナ",
+    "ja": "危なかった。海兵隊員、艦長を守って。チーフと私で敵を掃討します。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_940_captkeyes",
+    "tag": 2905,
+    "perm_name": "A50_940_CaptKeyes",
+    "seconds": 2.612,
+    "speaker_ja": "キーズ艦長",
+    "ja": "ぐああっ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_950_bisenti",
+    "tag": 2906,
+    "perm_name": "A50_950_Bisenti",
+    "seconds": 2.853,
+    "speaker_ja": "海兵隊員",
+    "ja": "ああ神様、嘘だ！死んだみたいだ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_950_mendoza",
+    "tag": 2907,
+    "perm_name": "A50_950_Mendoza",
+    "seconds": 3.236,
+    "speaker_ja": "海兵隊員",
+    "ja": "キーズ艦長！嘘だろ！死んだみたいだ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_960_cortana",
+    "tag": 2908,
+    "perm_name": "A50_960_Cortana",
+    "seconds": 5.013,
+    "speaker_ja": "コルタナ",
+    "ja": "そんな！艦長がいなければ、コヴナントはもう勝ったも同然です。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_970_cortana",
+    "tag": 2909,
+    "perm_name": "A50_970_Cortana",
+    "seconds": 0.67,
+    "speaker_ja": "コルタナ",
+    "ja": "やった！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_971_cortana",
+    "tag": 2910,
+    "perm_name": "A50_971_Cortana",
+    "seconds": 4.719,
+    "speaker_ja": "コルタナ",
+    "ja": "コルタナよりエコー419。艦長を確保。今すぐ回収を要請します。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_980_pilot",
+    "tag": 2911,
+    "perm_name": "A50_980_Pilot",
+    "seconds": 9.63,
+    "speaker_ja": "パイロット(エコー419)",
+    "ja": "無理だ、コルタナ！上空のコヴナントに交戦されて振り切れない。別の足を探してくれ。すまない！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_990_cortana",
+    "tag": 2912,
+    "perm_name": "A50_990_Cortana",
+    "seconds": 2.862,
+    "speaker_ja": "コルタナ",
+    "ja": "了解、Foehammer。コルタナ、通信終了。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_991_cortana",
+    "tag": 2913,
+    "perm_name": "A50_991_Cortana",
+    "seconds": 3.695,
+    "speaker_ja": "コルタナ",
+    "ja": "艦長、航空支援は途絶えました。彼女が到着するまで、ここで持ちこたえないと。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_1000_bisenti",
+    "tag": 2914,
+    "perm_name": "A50_1000_Bisenti",
+    "seconds": 4.255,
+    "speaker_ja": "海兵隊員",
+    "ja": "ああ、閉じ込められた！おれたち終わりだ！終わりだって！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_1000_fitzgerald",
+    "tag": 2915,
+    "perm_name": "A50_1000_Fitzgerald",
+    "seconds": 3.776,
+    "speaker_ja": "海兵隊員",
+    "ja": "最高だ！今度は閉じ込められた！終わりだ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_1010_captkeyes",
+    "tag": 2916,
+    "perm_name": "A50_1010_CaptKeyes",
+    "seconds": 8.58,
+    "speaker_ja": "キーズ艦長",
+    "ja": "泣き言はやめろ、兵士。コルタナ、チーフとドロップシップを押さえれば、私が飛ばして脱出できる。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_1020_cortana",
+    "tag": 2917,
+    "perm_name": "A50_1020_Cortana",
+    "seconds": 3.802,
+    "speaker_ja": "コルタナ",
+    "ja": "はい、艦長。コヴナントのドロップシップがまだ係留されています。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_120_sarge",
+    "tag": 2918,
+    "perm_name": "A50_120_Sarge",
+    "seconds": 2.113,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "了解。チーフに伝えろ、向かってると。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_120_mendoza",
+    "tag": 2919,
+    "perm_name": "A50_120_Mendoza",
+    "seconds": 2.844,
+    "speaker_ja": "海兵隊員",
+    "ja": "了解。チーフに、今向かってると伝えます。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_insert_010_cortana",
+    "tag": 2967,
+    "perm_name": "A50_insert_010_Cortana",
+    "seconds": 11.523,
+    "speaker_ja": "コルタナ",
+    "ja": "艦長は「Truth and Reconciliation」に拘束。台地の反対側、約300メートル上空です。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_insert_020_bisenti",
+    "tag": 2968,
+    "perm_name": "A50_insert_020_Bisenti",
+    "seconds": 5.158,
+    "speaker_ja": "海兵隊員",
+    "ja": "じゃあ、空にいる船にどうやって入るんだ？海兵隊はおれに翼じゃなく、ライフルをくれた。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_insert_030_sarge",
+    "tag": 2969,
+    "perm_name": "A50_insert_030_Sarge",
+    "seconds": 5.37,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "船と地表の間で兵員と物資を運ぶ重力リフトがある。それがわれわれの入場券だ！"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_insert_050_cortana",
+    "tag": 2970,
+    "perm_name": "A50_insert_050_Cortana",
+    "seconds": 5.332,
+    "speaker_ja": "コルタナ",
+    "ja": "船内に入れば、キーズ艦長の神経インプラントからの追跡信号に照準を合わせられるはずです。"
+  },
+  {
+    "folder": "a50",
+    "clip": "a50_insert_080_sarge",
+    "tag": 2975,
+    "perm_name": "A50_insert_080_Sarge",
+    "seconds": 2.958,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "撃ちまくれ、海兵隊員たち！行け、行け、行け！海兵隊は時給で払っちゃくれないぞ！"
+  }
+]

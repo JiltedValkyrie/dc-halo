@@ -35,7 +35,7 @@ int font_line_height(font_id_t id);
 int font_width(font_id_t id, const char *text);    /* widest line of a '\n' separated string */
 extern int font_tabular_digits;   /* 1: every figure takes the widest figure's advance (DOSSIER v2 menu pages, menu_draw.c sets and clears it) */
 /* Glyph for a character (unknown -> '?', then NULL). atlas gets the coverage bitmap (a packed font's is 4-bit: coverage_at in font.c). */
-const font_glyph_t *font_glyph(font_id_t id, unsigned char c, const uint8_t **atlas, int *atlas_w);
+const font_glyph_t *font_glyph(font_id_t id, unsigned c, const uint8_t **atlas, int *atlas_w);
 
 typedef enum { FONT_RGB565, FONT_ARGB4444 } font_fmt_t;
 

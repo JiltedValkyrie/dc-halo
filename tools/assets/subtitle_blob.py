@@ -22,7 +22,7 @@ MAGIC = b"DCSB"
 VERSION = 1
 HEADER = struct.Struct("<4sBBHHHI")      # 16 B
 ENTRY = struct.Struct("<HBBHH")          # 8 B
-LANGUAGES = {"EN": (0, "latin-1"), "PT_BR": (1, "latin-1"), "RU": (2, "cp1251")}   # src/lang.h lang_t, the font's code page
+LANGUAGES = {"EN": (0, "latin-1"), "PT_BR": (1, "latin-1"), "RU": (2, "cp1251"), "FR": (3, "latin-1"), "IT": (4, "latin-1"), "DE": (5, "latin-1"), "JA": (6, "ja2"), "EL": (7, "cp1253")}   # src/lang.h lang_t, the font's code page
 NO_SPEAKER = 255
 MAX_POOL = 65535
 MAX_PERMS = 32   # OpenCE's 32 random permutations (tools/assets/build_dialogue.py build_index)
@@ -44,10 +44,50 @@ def file_name(language):
     return f"subtitles_{language.lower()}.bin"
 
 
+def _lang_strings():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    import lang_strings
+    return lang_strings
+
+
+_JA = []
+
+
+def _ja_charset():
+    """src/lang_ja.json + the ja subtitle files: the glyph list every ja table, blob and pak shares."""
+    if not _JA:
+        import json
+        from pathlib import Path
+        ls = _lang_strings()
+        tr = json.loads((Path(__file__).resolve().parent.parent.parent / "src" / "lang_ja.json").read_text(encoding="utf-8"))
+        _JA.append(ls.ja_charset(tr, ls.ja_subtitle_text()))
+    return _JA[0]
+
+
+def _decode_ja(data):
+    cs, out, i = _ja_charset(), "", 0
+    while i < len(data):
+        if data[i] >= 0x80:
+            out += cs[((data[i] & 0x7F) << 7) | (data[i + 1] & 0x7F)]
+            i += 2
+        else:
+            out += chr(data[i])
+            i += 1
+    return out
+
+
 def encode(text, language, what="text"):
     """text in the language's single byte code page (after FOLD; a character the page lacks that Unicode compatibility folds to one it has, a full width letter, is folded too).
     SubtitleError names the first character that still does not fit."""
     page = LANGUAGES[language][1]
+    if page == "ja2":   # 2-byte glyph codes, ASCII one byte (tools/lang_strings.py encode_ja); no fold
+        ls = _lang_strings()
+        try:
+            return ls.encode_ja(text, _ja_charset())
+        except KeyError as e:
+            raise SubtitleError(f"{what}: {e.args[0]!r} is not in the ja glyph list") from None
     out = bytearray()
     fold = {k: v for k, v in FOLD.items() if k not in FOLD_KEEP.get(page, ())}
     for c in "".join(fold.get(c, c) for c in text):
@@ -165,7 +205,7 @@ def unpack(blob):
         if end < 0:
             raise SubtitleError("an unterminated string")
         try:
-            return pool[off:end].decode(page)
+            return _decode_ja(pool[off:end]) if page == "ja2" else pool[off:end].decode(page)
         except UnicodeDecodeError as e:   # CP1251 has one undefined byte (0x98): a damaged pool is an error of ours, not a leak of codec's
             raise SubtitleError(f"a string is not valid {page} (byte {pool[off + e.start]:#04x})") from None
 
@@ -198,7 +238,8 @@ def lookup(blob, clip, perm=0):
         c, p, sp, off, hold = ENTRY.unpack_from(blob, base + ENTRY.size * mid)
         if (c, p) == key:
             def cstr(o):
-                return blob[pool + o:blob.index(b"\0", pool + o)].decode(page)
+                raw = blob[pool + o:blob.index(b"\0", pool + o)]
+                return _decode_ja(raw) if page == "ja2" else raw.decode(page)
             return (None if sp == NO_SPEAKER else cstr(struct.unpack_from("<H", blob, HEADER.size + 2 * sp)[0])), cstr(off), hold * 10
         lo, hi = (mid + 1, hi) if (c, p) < key else (lo, mid - 1)
     return None

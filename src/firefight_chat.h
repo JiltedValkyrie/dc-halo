@@ -154,7 +154,7 @@ static inline void ffc_subst_tr(const ffc_t *c, const char *en, const char *in, 
     if ((!c->tag[0] && !c->spartan) || !strcmp(en, "Quill! Chief's biggest fan.")) { snprintf(out, cap, "%s", in); return; }
     /* "sir" in each language and its word for a woman (the first letter's case kept); a language with no row swaps nothing (RU: Gouache's word) */
     /* LANG DEV BEGIN: words matched in a line, not drawn: no table rows */
-    static const struct { uint8_t lang; char sir[7], maam[8]; } ffc_sir_words[] = { { LANG_EN, "sir", "ma'am" }, { LANG_PT_BR, "senhor", "senhora" } };
+    static const struct { uint8_t lang; char sir[10], maam[10]; } ffc_sir_words[] = { { LANG_EN, "sir", "ma'am" }, { LANG_PT_BR, "senhor", "senhora" }, { LANG_FR, "monsieur", "madame" }, { LANG_IT, "signore", "signora" }, { LANG_DE, "herr", "frau" } };
     /* LANG DEV END */
     const int tr = in != en, legend = tr && ffc_legend(en), lang = lang_get();
     const char *sir = NULL, *maam = NULL;
@@ -164,11 +164,11 @@ static inline void ffc_subst_tr(const ffc_t *c, const char *en, const char *in, 
         if (!ffc_letter(in[i])) { out[n++] = in[i++]; continue; }
         size_t j = i;
         while (ffc_letter(in[j])) j++;
-        char word[8] = { 0 };
+        char word[12] = { 0 };
         const size_t wl = j - i;
         if (wl < sizeof(word)) for (size_t k = 0; k < wl; k++) word[k] = (char)(in[i + k] >= 'A' && in[i + k] <= 'Z' ? in[i + k] + 32 : in[i + k]);
         const char *swap = NULL;
-        char buf[8];
+        char buf[12];
         if (!strcmp(word, "chief") && (tr ? !legend : strcmp(prev, "the") && strcmp(prev, "master"))) swap = c->tag[0] ? c->tag : "Spartan";
         else if (c->female && sir && !strcmp(word, sir)) { snprintf(buf, sizeof(buf), "%s", maam); if (in[i] >= 'A' && in[i] <= 'Z') buf[0] = (char)(buf[0] - 32); swap = buf; }
         if (swap) { for (size_t k = 0; swap[k] && n + 1 < cap; k++) out[n++] = swap[k]; }

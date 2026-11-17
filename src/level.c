@@ -131,6 +131,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "lang.h"
 #include "crossplay_text.h"   /* the crossplay failure pop-ups: title + newline + line (Gouache), pieces apart for the language tables; outside net/: the campaign build includes no net/ header */
 #include "subtitles.h"   /* F-SUBTITLES: the voice lines at the bottom of the screen */
+#include "ja_glyphs.h"   /* F-LANG-JA: the level's ja glyph file and pool (subtitles, HUD text) */
 #include "menu_buffers.h"
 #include "alloc_guard.h"
 #include "settings.h"
@@ -4477,18 +4478,32 @@ static unsigned vram_watch_n;   /* #263 VRAM CHECK (vram_check): the watched sph
  * 3 to 12 KB a map and an accessibility option, so a map that ends its load under 2 MB still shows them. */
 #define SUBS_RAM_FLOOR (512u * 1024u)
 static uint8_t subs_state;   /* 0 closed, 1 open, 2 refused this level */
+/* F-LANG-JA (#418): the level's ja glyph file (tools/assets/convert_subtitles.py ja_glyph_file: the glyphs of the map's subtitles, HUD table and tag text) and its 8 KB pool,
+ * opened once for the HUD text and the subtitles (campaign only; FIREFIGHT / OUTPOST text stays English for ja). 2,048 KB of heap stay free after the file (the gameplay
+ * rule), the VRAM keeps the lazy reserve after the pool; refused: English HUD text, one log line. Success lets lang_level_open read H and T (lang_hud_glyphs). */
+static void ja_level_glyphs_open(void) {
+    if (lang_get() != LANG_JA || mp_mode || firefight_mode || !(campaign_mode || cinema_mode) || ja_glyphs_ready()) return;
+    const char *why = ja_glyphs_open(map_file("subtitles_ja_font.bin"), 2048u * 1024u, lazy_reserve);
+    printf("VRAM LEDGER: ja glyph pool 8 KB%s, %lu KB free (reserve %lu KB), glyph file %lu KB RAM%s%s\n", why ? " NOT loaded" : "", (unsigned long)(pvr_mem_available() / 1024),
+           (unsigned long)(lazy_reserve / 1024), (unsigned long)(ja_glyphs_ram() / 1024), why ? ": " : "", why ? why : "");
+    if (!why) lang_hud_glyphs(1);
+}
 static void subtitles_level_open(void) {
-    static const char *const code[LANG_COUNT] = { "en", "pt_br", "ru" };   /* tools/assets/subtitle_blob.py file_name */
+    static const char *const code[LANG_COUNT] = { "en", "pt_br", "ru", "fr", "it", "de", "ja", "el" };   /* tools/assets/subtitle_blob.py file_name */
     const int lang = lang_get();
     if (subs_state || !pause_menu || !menu_subtitles_on(pause_menu) || mp_mode || firefight_mode || !(campaign_mode || cinema_mode) || !lang_included(lang)) return;
     char rel[24];
     snprintf(rel, sizeof(rel), "subtitles_%s.bin", code[lang]);
-    subs_state = subtitles_open(map_file(rel), lang == LANG_RU ? "/cd/subtitle_font_ru.pak" : "/cd/subtitle_font_latin.pak", lang, SUBS_RAM_FLOOR, lazy_reserve) ? 2 : 1;
+    char ja_font[64];   /* F-LANG-JA: the map's own glyph file (tools/assets/convert_subtitles.py ja_glyph_file) */
+    snprintf(ja_font, sizeof(ja_font), "%s", map_file("subtitles_ja_font.bin"));
+    subs_state = subtitles_open(map_file(rel), lang == LANG_RU ? "/cd/subtitle_font_ru.pak" : lang == LANG_JA ? ja_font : lang == LANG_EL ? "/cd/subtitle_font_el.pak" : "/cd/subtitle_font_latin.pak", lang, SUBS_RAM_FLOOR, lazy_reserve) ? 2 : 1;
 }
 
 static void unload_assets(void) {
     subtitles_close();   /* the callers drained the PVR: the font row's VRAM goes with the textures */
+    ja_glyphs_close();   /* F-LANG-JA: the pool's VRAM and the glyph file */
     subs_state = 0;
+    lang_mission(0);   /* the mission is over: LANGUAGE may change again (title / menus) */
     lang_level_close();   /* D2: the level's H, T, F tables */
     vram_check_forget();   /* #263: the watched addresses go with the pool's textures */
     unload_bsp();
@@ -42111,7 +42126,9 @@ resident_fallback:
         const size_t freed = asset_tag_names_drop(tag_name_runtime);
         printf("TAGNAMES: %lu KB of tag names freed after load\n", (unsigned long)(freed / 1024));
     }
+    ja_level_glyphs_open();   /* F-LANG-JA: the glyph file and pool first: the HUD text and the subtitles share them */
     subtitles_level_open();   /* F-SUBTITLES: before the HEAP row, which then counts them */
+    lang_mission(1);   /* user order 2026-11-16: no language change from here to unload_assets, every mode (lang.c lang_set refuses) */
     if (!mp_mode) lang_level_open(map_root(), firefight_mode ? LANG_MODE_FIREFIGHT : LANG_MODE_CAMPAIGN);   /* D2: H, T, F; each keeps 2,048 KB free or is not read */
     {   /* HEAP row: what the heap has left now the level is loaded (the RAM ladder's number; LOADRAM rows are the stages before it) */
         struct mallinfo mi=mallinfo();

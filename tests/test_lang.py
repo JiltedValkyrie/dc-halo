@@ -215,7 +215,7 @@ class TableTests(unittest.TestCase):
 
     def test_level_tables_off_until_the_hud_draws_the_letters(self):   # O3: PT-BR and RU read in a level only when hud_init made their atlas (tests/test_hud_lang_atlas.py)
         lang = (ROOT / "src/lang.c").read_text(encoding="utf-8")
-        self.assertIn("#define LANG_LEVEL_GLYPHS { 0, 1, 1 }", lang)
+        self.assertIn("#define LANG_LEVEL_GLYPHS { 0, 1, 1, 1, 1, 1, 1, 1 }", lang)
         self.assertIn("if (lang_now == LANG_EN || !lang_level_glyphs[lang_now] || !lang_hud_ok) return 0;", lang)
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         a, b = level.index("    subtitles_level_open();   /* F-SUBTITLES: before the HEAP row"), level.index("struct mallinfo mi=mallinfo();", level.index("    subtitles_level_open();   /* F-SUBTITLES: before the HEAP row"))
@@ -247,7 +247,19 @@ class TableTests(unittest.TestCase):
         self.assertIn("else if (mw_dossier_loaded) lang_table_open();", sync)
         self.assertIn("if (mp_mode) { pause_lang_sync(open); return; }", sync)
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
-        self.assertIn("if (id == SROW_LANGUAGE) return !m->campaign_active && (lang_offered & ~(1u << LANG_EN)) != 0;", menu)
+        self.assertIn("if (id == SROW_LANGUAGE) return !m->campaign_active && !lang_locked() && (lang_offered & ~(1u << LANG_EN)) != 0;", menu)
+        self.assertIn("if (m->campaign_active || lang_locked()) return MENU_SILENT;", menu)   # the row's action refuses too (user order 2026-11-16: no change in a mission)
+        self.assertIn("lang_mission(1);", lv)   # after every load (any mode), cleared by unload_assets
+        self.assertIn("lang_mission(0);", lv)
+
+    def test_version_footer_mode_word_is_an_argument(self):   # Gouache 2026-11-16: the footer's mode word is a table row ("MP " -> the full mode word); a whole format with the version number is no key
+        draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
+        self.assertIn('lang_snprintf(out, size, "%s" VERSION_MP_C " b%s", "MP ", b)', draw)
+        self.assertIn('lang_snprintf(out, size, "v" VERSION_C " b%s  %s" VERSION_MP_C, b, "MP ")', draw)
+        self.assertEqual(sum(1 for r in ls.load() if r["text"] == "MP "), 1)
+        for code, word in (("pt", "MULTIPLAYER "), ("it", "MULTIPLAYER "), ("ru", "MULTIPLAYER "), ("fr", "MULTIJOUEUR "), ("de", "MEHRSPIELER ")):
+            rows = json.loads((ROOT / "src" / f"lang_{code}.json").read_text(encoding="utf-8"))["strings"]
+            self.assertEqual([r["tr"] for r in rows if r["text"] == "MP "], [word], code)
 
     def test_two_letter_words(self):   # a value alone (ON, OK, LT) is a text; a format of two letters is not
         rows = {r["text"] for r in ls.load()}

@@ -1,0 +1,1190 @@
+[
+ {
+  "folder": "a30",
+  "clip": "a30_010_cortana",
+  "tag": 2649,
+  "perm_name": "A30_010_Cortana",
+  "seconds": 1.977,
+  "speaker_el": "Cortana",
+  "el": "Chief, Chief, με ακούς;"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_020_cortana",
+  "tag": 2650,
+  "perm_name": "A30_020_Cortana",
+  "seconds": 2.879,
+  "speaker_el": "Cortana",
+  "el": "Επιτέλους! Είσαι καλά; Μπορείς να κινηθείς;"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_030_cortana",
+  "tag": 2651,
+  "perm_name": "A30_030_Cortana",
+  "seconds": 4.145,
+  "speaker_el": "Cortana",
+  "el": "Οι άλλοι. Η πρόσκρουση. Δεν μπορούμε να κάνουμε τίποτα."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_040_cortana",
+  "tag": 2652,
+  "perm_name": "A30_040_Cortana",
+  "seconds": 7.236,
+  "speaker_el": "Cortana",
+  "el": "Απενεργοποίησα τον πομπό του σωστικού για να μπερδέψω τους Covenant. Μάλλον κατέβηκαν κι άλλα σωστικά. Να ψάξουμε για επιζώντες."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_050_cortana",
+  "tag": 2653,
+  "perm_name": "A30_050_Cortana",
+  "seconds": 3.326,
+  "speaker_el": "Cortana",
+  "el": "Προσοχή. Πολλά μεταγωγικά Covenant πλησιάζουν."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_060_cortana",
+  "tag": 2654,
+  "perm_name": "A30_060_Cortana",
+  "seconds": 6.22,
+  "speaker_el": "Cortana",
+  "el": "Προτείνω τους λόφους. Με τύχη, οι Covenant θα νομίσουν ότι όλοι σκοτώθηκαν στην πτώση."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_070_cortana",
+  "tag": 2655,
+  "perm_name": "A30_070_Cortana",
+  "seconds": 4.435,
+  "speaker_el": "Cortana",
+  "el": "Να φύγουμε και να βρούμε επιζώντες πριν φτάσουν οι Covenant."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_080_cortana",
+  "tag": 2656,
+  "perm_name": "A30_080_Cortana",
+  "seconds": 3.349,
+  "speaker_el": "Cortana",
+  "el": "Προσοχή, να φύγουμε πριν φτάσουν οι Covenant."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_090_cortana",
+  "tag": 2657,
+  "perm_name": "A30_090_Cortana",
+  "seconds": 5.88,
+  "speaker_el": "Cortana",
+  "el": "Συναγερμός! Μεταγωγικό Covenant πλησιάζει! Θα ψάχνουν επιζώντες. Προτείνω άμεση αποφυγή."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_100_cortana",
+  "tag": 2658,
+  "perm_name": "A30_100_Cortana",
+  "seconds": 2.873,
+  "speaker_el": "Cortana",
+  "el": "Δεν μας είδαν, αλλά να φύγουμε πριν μας δουν."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_110_cortana",
+  "tag": 2659,
+  "perm_name": "A30_110_Cortana",
+  "seconds": 3.309,
+  "speaker_el": "Cortana",
+  "el": "Συναγερμός! Μας εντόπισαν, έρχονται!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_120_cortana",
+  "tag": 2660,
+  "perm_name": "A30_120_Cortana",
+  "seconds": 8.02,
+  "speaker_el": "Cortana",
+  "el": "Ενδιαφέρον. Ο δακτύλιος συντηρεί άγρια ζωή. Οι κατασκευαστές διαθέτουν απίστευτη τεχνολογία διαμόρφωσης περιβάλλοντος."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_130_cortana",
+  "tag": 2661,
+  "perm_name": "A30_130_Cortana",
+  "seconds": 5.39,
+  "speaker_el": "Cortana",
+  "el": "Διαβάζω χιλιάδες είδη χλωρίδας. Εξαιρετικά εξελιγμένο οικοσύστημα."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_140_cortana",
+  "tag": 2662,
+  "perm_name": "A30_140_Cortana",
+  "seconds": 4.049,
+  "speaker_el": "Cortana",
+  "el": "Πομπός σωστικού πίσω από τον επόμενο λόφο. Να δούμε για επιζώντες."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_150_bisenti",
+  "tag": 2663,
+  "perm_name": "A30_150_Bisenti",
+  "seconds": 2.174,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Χαίρομαι, κύριε! Καλώς ήρθατε στο πάρτι!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_150_fitzgerald",
+  "tag": 2664,
+  "perm_name": "A30_150_Fitzgerald",
+  "seconds": 3.971,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Χαίρομαι, κύριε. Νόμιζα ότι μόνο εμείς φύγαμε από το Pillar of Autumn."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_150_mendoza",
+  "tag": 2665,
+  "perm_name": "A30_150_Mendoza",
+  "seconds": 2.415,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Δόξα τω Θεώ, Master Chief. Ήμασταν σε μεγάλο μπελά."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_160_sarge",
+  "tag": 2666,
+  "perm_name": "A30_160_Sarge",
+  "seconds": 6.957,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Χάλια, κύριε. Σκορπισμένοι στην κοιλάδα. Ζητήσαμε εκκένωση, αλλά πριν έρθετε νόμιζα ότι χαθήκαμε."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_180_cortana",
+  "tag": 2667,
+  "perm_name": "A30_180_Cortana",
+  "seconds": 3.355,
+  "speaker_el": "Cortana",
+  "el": "Μην ανησυχείτε, Λοχία. Μένουμε μέχρι την εκκένωση."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_190_cortana",
+  "tag": 2668,
+  "perm_name": "A30_190_Cortana",
+  "seconds": 5.904,
+  "speaker_el": "Cortana",
+  "el": "Πού πηγαίνεις; Ο πομπός του σωστικού είναι η μόνη ελπίδα να βρούμε το πλήρωμα. Μένουμε."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_200_cortana",
+  "tag": 2669,
+  "perm_name": "A30_200_Cortana",
+  "seconds": 5.329,
+  "speaker_el": "Cortana",
+  "el": "Δεν τους σώσαμε. Προτείνω να μείνουμε στον πομπό και να περιμένουμε παραλαβή."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_210_bisenti",
+  "tag": 2670,
+  "perm_name": "A30_210_Bisenti",
+  "seconds": 3.109,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Προσοχή! Έρχεται μεταγωγικό Covenant! Εδώ!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_210_fitzgerald",
+  "tag": 2671,
+  "perm_name": "A30_210_Fitzgerald",
+  "seconds": 4.676,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Προσοχή! Μεταγωγικό Covenant πλησιάζει! Χρειάζομαι βοήθεια εδώ!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_220_bisenti",
+  "tag": 2672,
+  "perm_name": "A30_220_Bisenti",
+  "seconds": 4.365,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Ω όχι! Άλλο ένα πίσω μας! Θέλουν να μας περικυκλώσουν!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_220_fitzgerald",
+  "tag": 2673,
+  "perm_name": "A30_220_Fitzgerald",
+  "seconds": 2.978,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Να πάρει! Άλλο ένα σκάφος Covenant πίσω μας!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_240_sarge",
+  "tag": 2674,
+  "perm_name": "A30_240_Sarge",
+  "seconds": 3.831,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Υποχωρήστε, Marines! Στο κεντρικό κτίριο! Γρήγορα!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_250_pilot",
+  "tag": 2675,
+  "perm_name": "A30_250_Pilot",
+  "seconds": 7.088,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Εδώ Pelican Echo 419. Με ακούει κανείς; Επαναλαμβάνω, κάθε προσωπικό UNSC, απαντήστε!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_260_sarge",
+  "tag": 2676,
+  "perm_name": "A30_260_Sarge",
+  "seconds": 5.654,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Λήψη, Echo 419. Εδώ η ομάδα Charlie. Σας ακούμε πεντάρι. Εσύ είσαι, Foehammer;"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_260_fitzgerald",
+  "tag": 2677,
+  "perm_name": "A30_260_Fitzgerald",
+  "seconds": 6.072,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Λήψη, Echo 419. Εδώ η ομάδα Charlie. Σας ακούμε πεντάρι. Εσύ είσαι, Foehammer;"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_260_cortana",
+  "tag": 2678,
+  "perm_name": "A30_260_Cortana",
+  "seconds": 4.792,
+  "speaker_el": "Cortana",
+  "el": "Λήψη, Echo 419, εδώ η ομάδα Charlie. Σας ακούμε. Είσαι ο Foehammer;"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_261_pilot",
+  "tag": 2679,
+  "perm_name": "A30_261_Pilot",
+  "seconds": 2.917,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Λήψη, ομάδα Charlie. Χαίρομαι που σας ακούω."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_262_sarge",
+  "tag": 2680,
+  "perm_name": "A30_262_Sarge",
+  "seconds": 4.946,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Αν μπορείς, Foehammer, χρειαζόμαστε μεταφορά για επιζώντες προς το διοικητικό σκάφος."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_262_fitzgerald",
+  "tag": 2681,
+  "perm_name": "A30_262_Fitzgerald",
+  "seconds": 6.316,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Αν μπορείς, Foehammer, χρειαζόμαστε μεταφορά! Επιζώντες για το διοικητικό σκάφος!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_262_cortana",
+  "tag": 2682,
+  "perm_name": "A30_262_Cortana",
+  "seconds": 2.885,
+  "speaker_el": "Cortana",
+  "el": "Foehammer, μεταφορά προς το διοικητικό σκάφος."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_300_pilot",
+  "tag": 2683,
+  "perm_name": "A30_300_Pilot",
+  "seconds": 1.678,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Έρχομαι."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_310_cortana",
+  "tag": 2684,
+  "perm_name": "A30_310_Cortana",
+  "seconds": 2.418,
+  "speaker_el": "Cortana",
+  "el": "Κι άλλα σωστικά! Πέφτουν γρήγορα!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_330_cortana",
+  "tag": 2685,
+  "perm_name": "A30_330_Cortana",
+  "seconds": 3.254,
+  "speaker_el": "Cortana",
+  "el": "Αν προσγειωθούν, οι Covenant θα είναι πάνω τους."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_331_cortana",
+  "tag": 2686,
+  "perm_name": "A30_331_Cortana",
+  "seconds": 6.072,
+  "speaker_el": "Cortana",
+  "el": "Foehammer, άφησε το Warthog. Ο Master Chief κι εγώ θα σώσουμε στρατιώτες."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_340_pilot",
+  "tag": 2687,
+  "perm_name": "A30_340_Pilot",
+  "seconds": 1.451,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Λήψη, Cortana."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_350_pilot",
+  "tag": 2688,
+  "perm_name": "A30_350_Pilot",
+  "seconds": 4.336,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Ομάδα Charlie, το Warthog έπεσε. Καβαλήστε και δώστε τους κόλαση!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_360_cortana",
+  "tag": 2689,
+  "perm_name": "A30_360_Cortana",
+  "seconds": 4.226,
+  "speaker_el": "Cortana",
+  "el": "Λήψη, Foehammer. Ετοιμαστείτε να παραλάβετε επιζώντες."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_370_pilot",
+  "tag": 2690,
+  "perm_name": "A30_370_Pilot",
+  "seconds": 5.335,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Επιβεβαιωμένο. Το Echo 419 μένει στη θέση του. Foehammer, τέλος."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_380_cortana",
+  "tag": 2691,
+  "perm_name": "A30_380_Cortana",
+  "seconds": 3.071,
+  "speaker_el": "Cortana",
+  "el": "Ο Master Chief κι εγώ θέλουμε υποστήριξη. Μερικούς άντρες;"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_390_sarge",
+  "tag": 2692,
+  "perm_name": "A30_390_Sarge",
+  "seconds": 6.081,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Βεβαίως, Cortana. Εντάξει κυρίες μου, εθελοντές μπροστά, τρέχοντας, οι υπόλοιποι στο μεταγωγικό."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_390_fitzgerald",
+  "tag": 2693,
+  "perm_name": "A30_390_Fitzgerald",
+  "seconds": 6.356,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Βεβαίως, Cortana. Εντάξει, ποιος μπαίνει; Εθελοντές μπροστά! Τρέχοντας! Οι υπόλοιποι στο μεταγωγικό!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_400_bisenti",
+  "tag": 2694,
+  "perm_name": "A30_400_Bisenti",
+  "seconds": 0.679,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Αμέσως!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_410_mendoza",
+  "tag": 2695,
+  "perm_name": "A30_410_Mendoza",
+  "seconds": 1.283,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Έτοιμοι!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_420_cortana",
+  "tag": 2696,
+  "perm_name": "A30_420_Cortana",
+  "seconds": 4.728,
+  "speaker_el": "Cortana",
+  "el": "Οι επιζώντες θα μείνουν κοντά στους πομπούς τους. Να βρούμε πού έπεσαν τα σωστικά."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_430_cortana",
+  "tag": 2697,
+  "perm_name": "A30_430_Cortana",
+  "seconds": 2.873,
+  "speaker_el": "Cortana",
+  "el": "Χρειαζόμαστε το Warthog για να φτάσουμε έγκαιρα."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_460_cortana",
+  "tag": 2698,
+  "perm_name": "A30_460_Cortana",
+  "seconds": 5.764,
+  "speaker_el": "Cortana",
+  "el": "Αυτή η σπηλιά δεν είναι φυσικός σχηματισμός. Κάποιος την έφτιαξε, άρα οδηγεί κάπου."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_470_cortana",
+  "tag": 2699,
+  "perm_name": "A30_470_Cortana",
+  "seconds": 4.56,
+  "speaker_el": "Cortana",
+  "el": "Πρέπει να υπάρχει μηχανισμός για το χάσμα. Ψάξε για πάνελ ή διακόπτη."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_480_cortana",
+  "tag": 2700,
+  "perm_name": "A30_480_Cortana",
+  "seconds": 3.425,
+  "speaker_el": "Cortana",
+  "el": "Εντοπίστηκε σωστικό. Κανένα σημάδι επιζώντων."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_490_bisenti",
+  "tag": 2701,
+  "perm_name": "A30_490_Bisenti",
+  "seconds": 7.61,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Τι χάλια. Τα ντουλάπια όπλων έσπασαν. Όπλα και προμήθειες παντού. Πού είναι όμως τα πτώματα;"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_490_fitzgerald",
+  "tag": 2702,
+  "perm_name": "A30_490_Fitzgerald",
+  "seconds": 7.474,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Το σωστικό διαλύθηκε, κύριε. Προμήθειες και όπλα παντού, αλλά πτώματα δεν βρίσκω. Ίσως κάποιος βγήκε ζωντανός."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_490_mendoza",
+  "tag": 2703,
+  "perm_name": "A30_490_Mendoza",
+  "seconds": 4.31,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Αυτό το σωστικό είναι χάλια, Chief. Όπλα και προμήθειες, καθόλου πτώματα."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_520_cortana",
+  "tag": 2704,
+  "perm_name": "A30_520_Cortana",
+  "seconds": 1.544,
+  "speaker_el": "Cortana",
+  "el": "Ζήτησα εκκένωση."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_521_fitzgerald",
+  "tag": 2705,
+  "perm_name": "A30_521_Fitzgerald",
+  "seconds": 3.968,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Λήψη. Marines! Συγκεντρωθείτε για εκκένωση! Γρήγορα!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_540_cortana",
+  "tag": 2706,
+  "perm_name": "A30_540_Cortana",
+  "seconds": 2.612,
+  "speaker_el": "Cortana",
+  "el": "Να ψάξουμε τα κτίρια πριν φύγουμε."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_550_cortana",
+  "tag": 2707,
+  "perm_name": "A30_550_Cortana",
+  "seconds": 2.441,
+  "speaker_el": "Cortana",
+  "el": "Δεν φεύγουμε, περιμένουμε το μεταγωγικό."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_560_cortana",
+  "tag": 2708,
+  "perm_name": "A30_560_Cortana",
+  "seconds": 7.181,
+  "speaker_el": "Cortana",
+  "el": "Cortana προς Echo 419. Foehammer, ακύρωσε την εκκένωση. Δεν σώσαμε κανέναν Marine από αυτό το σωστικό."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_570_cortana",
+  "tag": 2709,
+  "perm_name": "A30_570_Cortana",
+  "seconds": 2.342,
+  "speaker_el": "Cortana",
+  "el": "Να ασφαλίσουμε την περιοχή πριν το μεταγωγικό."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_580_cortana",
+  "tag": 2710,
+  "perm_name": "A30_580_Cortana",
+  "seconds": 5.822,
+  "speaker_el": "Cortana",
+  "el": "Πού πηγαίνεις; Δεν εγκαταλείπουμε τους Marines. Μένουμε στο σημείο συνάντησης μέχρι τον Foehammer."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_590_cortana",
+  "tag": 2711,
+  "perm_name": "A30_590_Cortana",
+  "seconds": 5.097,
+  "speaker_el": "Cortana",
+  "el": "Δεν... σώσαμε κανέναν Marine. Εκατό τοις εκατό απώλειες."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_600_cortana",
+  "tag": 2712,
+  "perm_name": "A30_600_Cortana",
+  "seconds": 3.23,
+  "speaker_el": "Cortana",
+  "el": "Επιζώντες. Οι Marines κρύβονται στους βράχους."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_610_cortana",
+  "tag": 2713,
+  "perm_name": "A30_610_Cortana",
+  "seconds": 5.422,
+  "speaker_el": "Cortana",
+  "el": "Κρατηθείτε, Marines. Κάλεσα το Echo 419 για εκκένωση. Σύντομα φεύγουμε."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_650_cortana",
+  "tag": 2714,
+  "perm_name": "A30_650_Cortana",
+  "seconds": 1.361,
+  "speaker_el": "Cortana",
+  "el": "Δεν τους αφήνουμε εκεί."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_660_cortana",
+  "tag": 2715,
+  "perm_name": "A30_660_Cortana",
+  "seconds": 2.705,
+  "speaker_el": "Cortana",
+  "el": "Πού πηγαίνεις; Το μεταγωγικό έρχεται."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_670_cortana",
+  "tag": 2716,
+  "perm_name": "A30_670_Cortana",
+  "seconds": 7.245,
+  "speaker_el": "Cortana",
+  "el": "Cortana προς Echo 419. Foehammer, ετοιμότητα. Δεν σώσαμε κανέναν εδώ. Θα σε καλέσουμε όταν χρειαστεί."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_680_cortana",
+  "tag": 2717,
+  "perm_name": "A30_680_Cortana",
+  "seconds": 2.139,
+  "speaker_el": "Cortana",
+  "el": "Τι κάνεις; Μένουμε με τους Marines!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_690_cortana",
+  "tag": 2718,
+  "perm_name": "A30_690_Cortana",
+  "seconds": 3.12,
+  "speaker_el": "Cortana",
+  "el": "Είναι όλοι νεκροί. Δεν τους σώσαμε."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_720_bisenti",
+  "tag": 2719,
+  "perm_name": "A30_720_Bisenti",
+  "seconds": 2.453,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Προσοχή! Μεταγωγικό Covenant εκεί κάτω!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_720_fitzgerald",
+  "tag": 2720,
+  "perm_name": "A30_720_Fitzgerald",
+  "seconds": 2.368,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Κύριε, μεταγωγικό Covenant εκεί κάτω!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_720_mendoza",
+  "tag": 2721,
+  "perm_name": "A30_720_Mendoza",
+  "seconds": 2.702,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Επαφή! Μεταγωγικό εκεί κάτω!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_730_bisenti",
+  "tag": 2722,
+  "perm_name": "A30_730_Bisenti",
+  "seconds": 1.724,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Έχω κι άλλο μεταγωγικό!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_730_fitzgerald",
+  "tag": 2723,
+  "perm_name": "A30_730_Fitzgerald",
+  "seconds": 2.653,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Πρόσεξε! Μεταγωγικό Covenant κάτω!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_730_mendoza",
+  "tag": 2724,
+  "perm_name": "A30_730_Mendoza",
+  "seconds": 1.207,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Άλλο μεταγωγικό!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_740_bisenti",
+  "tag": 2725,
+  "perm_name": "A30_740_Bisenti",
+  "seconds": 2.247,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Ω όχι! Έρχονται κι άλλοι Covenant!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_740_fitzgerald",
+  "tag": 2726,
+  "perm_name": "A30_740_Fitzgerald",
+  "seconds": 2.653,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Πρόσεξε! Εχθρικές ενισχύσεις!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_740_mendoza",
+  "tag": 2727,
+  "perm_name": "A30_740_Mendoza",
+  "seconds": 2.203,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Προσοχή! Έρχονται κι άλλοι!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_750_cortana",
+  "tag": 2728,
+  "perm_name": "A30_750_Cortana",
+  "seconds": 2.641,
+  "speaker_el": "Cortana",
+  "el": "Να καθαρίσουμε την περιοχή από Covenant που έμειναν."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_700_bisenti",
+  "tag": 2729,
+  "perm_name": "A30_700_Bisenti",
+  "seconds": 1.939,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Έλα, να φύγουμε από εδώ!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_700_fitzgerald",
+  "tag": 2730,
+  "perm_name": "A30_700_Fitzgerald",
+  "seconds": 2.157,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Εντάξει, Marines, υποχωρούμε!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_700_mendoza",
+  "tag": 2731,
+  "perm_name": "A30_700_Mendoza",
+  "seconds": 2.586,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Πίσω! Όλοι πίσω!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_760_cortana",
+  "tag": 2732,
+  "perm_name": "A30_760_Cortana",
+  "seconds": 2.804,
+  "speaker_el": "Cortana",
+  "el": "Marines κρύβονται στους λόφους πάνω από το κτίριο."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_770_mendoza",
+  "tag": 2733,
+  "perm_name": "A30_770_Mendoza",
+  "seconds": 4.38,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Χαρά στο μάτι, Chief. Είμαστε χάλια. Έχουμε τραυματίες εδώ."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_780_cortana",
+  "tag": 2734,
+  "perm_name": "A30_780_Cortana",
+  "seconds": 1.759,
+  "speaker_el": "Cortana",
+  "el": "Θα καλέσω μεταγωγικό για παραλαβή."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_790_fitzgerald",
+  "tag": 2735,
+  "perm_name": "A30_790_Fitzgerald",
+  "seconds": 4.667,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Νομίζω χτύπησα μερικούς, αλλά με πέτυχαν! Πάρτε το τουφέκι μου, κύριε!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_790_mendoza",
+  "tag": 2736,
+  "perm_name": "A30_790_Mendoza",
+  "seconds": 3.988,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Χτύπησα μερικούς, αλλά με πέτυχαν. Πάρτε το τουφέκι μου, κύριε."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_800_cortana",
+  "tag": 2737,
+  "perm_name": "A30_800_Cortana",
+  "seconds": 1.367,
+  "speaker_el": "Cortana",
+  "el": "Μένουμε με τους Marines."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_810_cortana",
+  "tag": 2738,
+  "perm_name": "A30_810_Cortana",
+  "seconds": 1.46,
+  "speaker_el": "Cortana",
+  "el": "Περιμένουμε εδώ το μεταγωγικό."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_820_cortana",
+  "tag": 2739,
+  "perm_name": "A30_820_Cortana",
+  "seconds": 6.304,
+  "speaker_el": "Cortana",
+  "el": "Cortana προς Echo 419. Μείνε στη θέση σου, Foehammer. Δεν έχουμε επιζώντες για παραλαβή."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_830_cortana",
+  "tag": 2740,
+  "perm_name": "A30_830_Cortana",
+  "seconds": 3.558,
+  "speaker_el": "Cortana",
+  "el": "Στάσου! Μένουμε με τους Marines μέχρι την εκκένωση."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_840_cortana",
+  "tag": 2741,
+  "perm_name": "A30_840_Cortana",
+  "seconds": 1.344,
+  "speaker_el": "Cortana",
+  "el": "Επιζώντες: κανείς, Master Chief."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_850_cortana",
+  "tag": 2742,
+  "perm_name": "A30_850_Cortana",
+  "seconds": 2.537,
+  "speaker_el": "Cortana",
+  "el": "Να ελέγξουμε για Covenant στην περιοχή."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_440_cortana",
+  "tag": 2743,
+  "perm_name": "A30_440_Cortana",
+  "seconds": 14.031,
+  "speaker_el": "Cortana",
+  "el": "Μπήκα στο δίκτυο μάχης των Covenant. Εκπέμπουν τακτικά δεδομένα χωρίς κρυπτογράφηση. Ας δείξουμε ποιον έχουν απέναντι. Master Chief, θα παρακολουθώ τη φλυαρία τους μέσω της στολής σου."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1010_cortana",
+  "tag": 2744,
+  "perm_name": "A30_1010_Cortana",
+  "seconds": 15.537,
+  "speaker_el": "Cortana",
+  "el": "Νέα κίνηση στο δίκτυο των Covenant. Βγήκαν από το Autumn πολύ περισσότεροι από όσους υπολόγιζα. Ο Captain τους έδωσε κόλαση. Αν βρούμε τον Captain Keyes και τους άλλους, μπορούμε να οργανώσουμε αποτελεσματική αντίσταση."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1130_cortana",
+  "tag": 2745,
+  "perm_name": "A30_1130_Cortana",
+  "seconds": 13.41,
+  "speaker_el": "Cortana",
+  "el": "Προσοχή. Έπιασα αναφορές ότι οι Covenant βρήκαν και ασφάλισαν το σημείο πτώσης του Pillar of Autumn. Τα καλά νέα, ο Captain ζει. Τα κακά, οι Covenant αιχμαλώτισαν όλο το επιζών πλήρωμα διοίκησης."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1140_cortana",
+  "tag": 2746,
+  "perm_name": "A30_1140_Cortana",
+  "seconds": 3.828,
+  "speaker_el": "Cortana",
+  "el": "Να βρούμε το τελευταίο σωστικό και να ενωθούμε με τους επιζώντες."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_500_cortana",
+  "tag": 2747,
+  "perm_name": "A30_500_Cortana",
+  "seconds": 2.348,
+  "speaker_el": "Cortana",
+  "el": "Ίσως κρύφτηκαν στο κτίριο. Να το δούμε."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_860_cortana",
+  "tag": 2775,
+  "perm_name": "A30_860_Cortana",
+  "seconds": 1.904,
+  "speaker_el": "Cortana",
+  "el": "Να βρούμε τα άλλα δύο σωστικά."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_870_cortana",
+  "tag": 2776,
+  "perm_name": "A30_870_Cortana",
+  "seconds": 2.191,
+  "speaker_el": "Cortana",
+  "el": "Το τελευταίο σωστικό είναι στην άκρη του γκρεμού."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_880_cortana",
+  "tag": 2777,
+  "perm_name": "A30_880_Cortana",
+  "seconds": 1.927,
+  "speaker_el": "Cortana",
+  "el": "Το τελευταίο σωστικό είναι στην πηγή του ποταμού."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_890_cortana",
+  "tag": 2778,
+  "perm_name": "A30_890_Cortana",
+  "seconds": 2.618,
+  "speaker_el": "Cortana",
+  "el": "Το τελευταίο σωστικό είναι στα βουνά, σε κατολίσθηση."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_900_cortana",
+  "tag": 2779,
+  "perm_name": "A30_900_Cortana",
+  "seconds": 3.326,
+  "speaker_el": "Cortana",
+  "el": "Βρήκα το τελευταίο σωστικό. Σημείο πλοήγησης προς τον πομπό."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_930_pilot",
+  "tag": 2780,
+  "perm_name": "A30_930_Pilot",
+  "seconds": 3.257,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Echo 419 προς Cortana, απαντήστε!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_940_cortana",
+  "tag": 2781,
+  "perm_name": "A30_940_Cortana",
+  "seconds": 4.043,
+  "speaker_el": "Cortana",
+  "el": "Σας ακούμε, Echo 419. Επιζώντες, χρειαζόμαστε άμεση παραλαβή."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_950_pilot",
+  "tag": 2782,
+  "perm_name": "A30_950_Pilot",
+  "seconds": 2.624,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Λήψη, Cortana. Έρχομαι."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_960_pilot",
+  "tag": 2783,
+  "perm_name": "A30_960_Pilot",
+  "seconds": 3.286,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Εντόπισα και άλλα σωστικά στην περιοχή σας."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_970_pilot",
+  "tag": 2784,
+  "perm_name": "A30_970_Pilot",
+  "seconds": 1.974,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Ένα κοντά σε κατολίσθηση!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_980_pilot",
+  "tag": 2785,
+  "perm_name": "A30_980_Pilot",
+  "seconds": 2.606,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Και άλλο κοντά στην πηγή του ποταμού!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_990_pilot",
+  "tag": 2786,
+  "perm_name": "A30_990_Pilot",
+  "seconds": 4.545,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Δύσκολο από αυτό το ύψος, αλλά μάλλον υπάρχουν κι άλλοι επιζώντες."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1000_cortana",
+  "tag": 2787,
+  "perm_name": "A30_1000_Cortana",
+  "seconds": 2.577,
+  "speaker_el": "Cortana",
+  "el": "Ελήφθη. Έρχομαι."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1030_pilot",
+  "tag": 2788,
+  "perm_name": "A30_1030_Pilot",
+  "seconds": 2.241,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Τρέξε κοντά στην άκρη του γκρεμού!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1040_pilot",
+  "tag": 2789,
+  "perm_name": "A30_1040_Pilot",
+  "seconds": 2.322,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Και άλλο στην άκρη του γκρεμού!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1050_pilot",
+  "tag": 2790,
+  "perm_name": "A30_1050_Pilot",
+  "seconds": 5.462,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Echo 419 προς Cortana, εδώ Foehammer. Cortana, με ακούς;"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1060_cortana",
+  "tag": 2791,
+  "perm_name": "A30_1060_Cortana",
+  "seconds": 5.584,
+  "speaker_el": "Cortana",
+  "el": "Δεν σώσαμε κανέναν Marine, Echo 419. Μείνε στη θέση σου μέχρι να σε καλέσουμε."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1070_pilot",
+  "tag": 2792,
+  "perm_name": "A30_1070_Pilot",
+  "seconds": 4.423,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Να πάρει. Ελήφθη, Cortana. Foehammer, τέλος."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1080_pilot",
+  "tag": 2793,
+  "perm_name": "A30_1080_Pilot",
+  "seconds": 4.728,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Echo 419 προς Cortana. Foehammer στη θέση του, έτοιμος για παραλαβή."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1090_cortana",
+  "tag": 2794,
+  "perm_name": "A30_1090_Cortana",
+  "seconds": 3.46,
+  "speaker_el": "Cortana",
+  "el": "Επιβεβαιωμένο, Foehammer. Έτοιμοι. Προσέγγιση όποτε θες."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1100_cortana",
+  "tag": 2795,
+  "perm_name": "A30_1100_Cortana",
+  "seconds": 3.582,
+  "speaker_el": "Cortana",
+  "el": "Θα ψάξουμε για το τελευταίο σωστικό, Echo 419. Καλή τύχη."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1110_pilot",
+  "tag": 2796,
+  "perm_name": "A30_1110_Pilot",
+  "seconds": 4.865,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Εδώ Foehammer. Cortana, με ακούς; Απαντήστε!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1120_cortana",
+  "tag": 2797,
+  "perm_name": "A30_1120_Cortana",
+  "seconds": 6.867,
+  "speaker_el": "Cortana",
+  "el": "Σε ακούμε, Foehammer. Δεν σώσαμε τους Marines. Τώρα ψάχνουμε το τελευταίο σωστικό."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_060_cortana",
+  "tag": 2802,
+  "perm_name": "A30_extract_060_Cortana",
+  "seconds": 3.823,
+  "speaker_el": "Cortana",
+  "el": "Να κινηθούμε, Υπολοχαγέ, και μετά θα χρειαστούμε βοήθεια σε διάσωση."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_010_cortana",
+  "tag": 2803,
+  "perm_name": "A30_extract_010_Cortana",
+  "seconds": 1.3,
+  "speaker_el": "Cortana",
+  "el": "Οι τελευταίοι."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_020_pilot",
+  "tag": 2804,
+  "perm_name": "A30_extract_020_Pilot",
+  "seconds": 2.328,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Λήψη, έρχομαι."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_030_cortana",
+  "tag": 2805,
+  "perm_name": "A30_extract_030_Cortana",
+  "seconds": 10.257,
+  "speaker_el": "Cortana",
+  "el": "Νέα κίνηση στο δίκτυο των Covenant. Βρήκα τον Captain Keyes. Κρατείται στο Truth and Reconciliation, καταδρομικό που είχα απενεργοποιήσει πριν εγκαταλείψουμε το Autumn."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_040_cortana",
+  "tag": 2806,
+  "perm_name": "A30_extract_040_Cortana",
+  "seconds": 4.946,
+  "speaker_el": "Cortana",
+  "el": "Το Truth and Reconciliation προσγειώθηκε σε ερημικό οροπέδιο περίπου 300 χλμ. ανάντη."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_1141_cortana",
+  "tag": 2807,
+  "perm_name": "A30_1141_Cortana",
+  "seconds": 2.374,
+  "speaker_el": "Cortana",
+  "el": "Να το μεταφορικό μας. Μπες και φεύγουμε."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_extract_050_pilot",
+  "tag": 2808,
+  "perm_name": "A30_extract_050_Pilot",
+  "seconds": 3.715,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Καλώς όρισες, Master Chief. Έτοιμος για απογείωση."
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_insert_010_cortana",
+  "tag": 2824,
+  "perm_name": "A30_insert_010_Cortana",
+  "seconds": 1.982,
+  "speaker_el": "Cortana",
+  "el": "Πλησιάζουμε πολύ γρήγορα!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_insert_020_lifeboatpilot",
+  "tag": 2825,
+  "perm_name": "A30_insert_020_LifeboatPil",
+  "seconds": 3.178,
+  "speaker_el": "",
+  "el": "Να πάρει! Βλάβη στα φρένα αέρα! Έσκασαν νωρίς!"
+ },
+ {
+  "folder": "a30",
+  "clip": "a30_insert_030_lifeboatpilot",
+  "tag": 2826,
+  "perm_name": "A30_insert_030_LifeboatPil",
+  "seconds": 3.413,
+  "speaker_el": "",
+  "el": "Την χάνω! Κρατηθείτε για πρόσκρουση!"
+ }
+]

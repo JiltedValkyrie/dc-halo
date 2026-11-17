@@ -114,7 +114,7 @@
   },
   {
    "text": " AND ",
-   "tr": " И"
+   "tr": " И "
   },
   {
    "text": " ENDLESS",
@@ -2530,7 +2530,7 @@
   },
   {
    "text": "Back to MULTIPLAYER. B does the same.",
-   "tr": "Назад в МУЛЬТИПЛЕЕР. B — то же самое."
+   "tr": "Назад в MULTIPLAYER. B — то же самое."
   },
   {
    "text": "Back to back. Good.",
@@ -3211,7 +3211,7 @@
   },
   {
    "text": "CROSSPLAY",
-   "tr": "КРОССПЛЕЙ"
+   "tr": "КРОСС-ПЛЕЙ"
   },
   {
    "text": "CROUCH",
@@ -5087,7 +5087,7 @@
   },
   {
    "text": "FEET FIRST",
-   "tr": "НОГАМИ ВПЕРЁД"
+   "tr": "FEET FIRST"
   },
   {
    "text": "FEMALE",
@@ -5127,7 +5127,7 @@
   },
   {
    "text": "FILE 02 / MULTIPLAYER / %s",
-   "tr": "ФАЙЛ 02 / МУЛЬТИПЛЕЕР / %s"
+   "tr": "ФАЙЛ 02 / MULTIPLAYER / %s"
   },
   {
    "text": "FILE 04 / EXTRAS",
@@ -5155,7 +5155,7 @@
   },
   {
    "text": "FIREFIGHT",
-   "tr": "ПЕРЕСТРЕЛКА"
+   "tr": "FIREFIGHT"
   },
   {
    "text": "FIRST LANDING ON THE RING ITSELF.",
@@ -7991,7 +7991,7 @@
   },
   {
    "text": "LEFT / RIGHT  CHOOSE     A  SELECT     B  OUTPOST MENU",
-   "tr": "ВЛЕВО / ВПРАВО  ВЫБОР     A  ПРИНЯТЬ     B  МЕНЮ АВАНПОСТА"
+   "tr": "ВЛЕВО / ВПРАВО  ВЫБОР     A  ПРИНЯТЬ     B  МЕНЮ OUTPOST"
   },
   {
    "text": "LEFT / RIGHT: slot 1 or 2. A: change it, then press the new button.",
@@ -8079,7 +8079,7 @@
   },
   {
    "text": "LIKES ",
-   "tr": "ЛЮБИТ"
+   "tr": "ЛЮБИТ "
   },
   {
    "text": "LIMIT",
@@ -8627,7 +8627,7 @@
   },
   {
    "text": "MP ",
-   "tr": "MP "
+   "tr": "MULTIPLAYER "
   },
   {
    "text": "MULTIKILL +%u",
@@ -8639,7 +8639,7 @@
   },
   {
    "text": "MULTIPLAYER",
-   "tr": "МУЛЬТИПЛЕЕР"
+   "tr": "MULTIPLAYER"
   },
   {
    "text": "MUSIC",
@@ -8975,7 +8975,7 @@
   },
   {
    "text": "NEW HIGH SCORE  #%d",
-   "tr": "НОВЫЙ РЕКОРД  #%d"
+   "tr": "НОВЫЙ РЕКОРД  %d"
   },
   {
    "text": "NEW MOMBASA, EARTH, FROM WAR",
@@ -9415,7 +9415,7 @@
   },
   {
    "text": "No bots during crossplay.",
-   "tr": "В кроссплее без ботов."
+   "tr": "В кросс-платформенной игре без ботов."
   },
   {
    "text": "No bots. Only maps PC players have.",
@@ -9607,7 +9607,7 @@
   },
   {
    "text": "Not available during crossplay.",
-   "tr": "Недоступно в кроссплее."
+   "tr": "Недоступно в кросс-платформенной игре."
   },
   {
    "text": "Not bad at all.",
@@ -9699,7 +9699,7 @@
   },
   {
    "text": "Not used in MULTIPLAYER and FIREFIGHT.",
-   "tr": "Не используется в МУЛЬТИПЛЕЕРЕ и ПЕРЕСТРЕЛКЕ."
+   "tr": "Не используется в MULTIPLAYER и FIREFIGHT."
   },
   {
    "text": "Noted. Moving on.",
@@ -9891,7 +9891,7 @@
   },
   {
    "text": "OUTPOST",
-   "tr": "АВАНПОСТ"
+   "tr": "OUTPOST"
   },
   {
    "text": "OUTPOST CALLING. DROP ZONE IS HOT.",
@@ -9899,11 +9899,11 @@
   },
   {
    "text": "OUTPOST FIREFIGHT",
-   "tr": "АВАНПОСТ: ПЕРЕСТРЕЛКА"
+   "tr": "OUTPOST FIREFIGHT"
   },
   {
    "text": "OUTPOST MENU",
-   "tr": "МЕНЮ АВАНПОСТА"
+   "tr": "МЕНЮ OUTPOST"
   },
   {
    "text": "OVERSHIELD",
@@ -10380,10 +10380,6 @@
   {
    "text": "PC",
    "tr": "ПК"
-  },
-  {
-   "text": "PC CROSSPLAY",
-   "tr": "КРОССПЛЕЙ С ПК"
   },
   {
    "text": "PC MATCHES",
@@ -11364,7 +11360,7 @@
   },
   {
    "text": "ROLE: ",
-   "tr": "РОЛЬ:"
+   "tr": "РОЛЬ: "
   },
   {
    "text": "ROMANCE FLAVOUR",
@@ -12664,7 +12660,7 @@
   },
   {
    "text": "Shafted",
-   "tr": "Шахта"
+   "tr": "Кинули"
   },
   {
    "text": "She did not chalk it. She",
@@ -13220,7 +13216,7 @@
   },
   {
    "text": "Survive at least one wave in OUTPOST FIREFIGHT and your run is kept here.",
-   "tr": "Переживите хотя бы одну волну в АВАНПОСТ: ПЕРЕСТРЕЛКА, и забег останется здесь."
+   "tr": "Переживите хотя бы одну волну в OUTPOST FIREFIGHT, и забег останется здесь."
   },
   {
    "text": "Switch. Now.",
@@ -13472,7 +13468,7 @@
   },
   {
    "text": "THE GENERATOR / QUARANTINE",
-   "tr": "THE GENERATOR / КАРАНТИН"
+   "tr": "ГЕНЕРАТОР / КАРАНТИН"
   },
   {
    "text": "THE GENERATOR IS DARK AND WHOLE.",
@@ -16300,7 +16296,7 @@
   },
   {
    "text": "Win a firefight on Legendary.",
-   "tr": "Выиграть перестрелку на легендарной сложности."
+   "tr": "Выиграть матч FIREFIGHT на легендарной сложности."
   },
   {
    "text": "Win a match of every game type.",
@@ -16320,7 +16316,7 @@
   },
   {
    "text": "Win every firefight on Legendary.",
-   "tr": "Выиграть все перестрелки на легендарной сложности."
+   "tr": "Выиграть все матчи FIREFIGHT на легендарной сложности."
   },
   {
    "text": "Wood paneling, a haze of smoke, a tube older than the couch.",
@@ -20169,6 +20165,474 @@
   {
    "text": "| | | on you... LOSR.\"",
    "tr": "| | | присматривать... LOSR»."
+  },
+  {
+   "text": "0123456789ABCDEF",
+   "tr": "0123456789ABCDEF"
+  },
+  {
+   "text": "<globals>",
+   "tr": "<globals>"
+  },
+  {
+   "text": "BATTLE CREEK",
+   "tr": "BATTLE CREEK"
+  },
+  {
+   "text": "BISCUIT",
+   "tr": "BISCUIT"
+  },
+  {
+   "text": "BLOOD GULCH",
+   "tr": "BLOOD GULCH"
+  },
+  {
+   "text": "BOARDING ACTION",
+   "tr": "BOARDING ACTION"
+  },
+  {
+   "text": "BRIGAND",
+   "tr": "BRIGAND"
+  },
+  {
+   "text": "BUNGIE",
+   "tr": "BUNGIE"
+  },
+  {
+   "text": "CHILL OUT",
+   "tr": "CHILL OUT"
+  },
+  {
+   "text": "CHIRON TL34",
+   "tr": "CHIRON TL34"
+  },
+  {
+   "text": "CINDER",
+   "tr": "CINDER"
+  },
+  {
+   "text": "DAMNATION",
+   "tr": "DAMNATION"
+  },
+  {
+   "text": "DERELICT",
+   "tr": "DERELICT"
+  },
+  {
+   "text": "Dead Light",
+   "tr": "Dead Light"
+  },
+  {
+   "text": "Draft Dodgers",
+   "tr": "Draft Dodgers"
+  },
+  {
+   "text": "Dreamcast SDK",
+   "tr": "Dreamcast SDK"
+  },
+  {
+   "text": "FFR2",
+   "tr": "FFR2"
+  },
+  {
+   "text": "FLINT",
+   "tr": "FLINT"
+  },
+  {
+   "text": "GANTRY",
+   "tr": "GANTRY"
+  },
+  {
+   "text": "HALOFIRE",
+   "tr": "HALOFIRE"
+  },
+  {
+   "text": "HALOPOST",
+   "tr": "HALOPOST"
+  },
+  {
+   "text": "HANG 'EM HIGH",
+   "tr": "HANG 'EM HIGH"
+  },
+  {
+   "text": "HASP",
+   "tr": "HASP"
+  },
+  {
+   "text": "HOLLER",
+   "tr": "HOLLER"
+  },
+  {
+   "text": "HPST",
+   "tr": "HPST"
+  },
+  {
+   "text": "Halo: Combat Evolved",
+   "tr": "Halo: Combat Evolved"
+  },
+  {
+   "text": "Halo: Dreamcast Evolved",
+   "tr": "Halo: Dreamcast Evolved"
+  },
+  {
+   "text": "JUNEBUG",
+   "tr": "JUNEBUG"
+  },
+  {
+   "text": "KILN",
+   "tr": "KILN"
+  },
+  {
+   "text": "Kestrel Yard",
+   "tr": "Kestrel Yard"
+  },
+  {
+   "text": "LANTERN",
+   "tr": "LANTERN"
+  },
+  {
+   "text": "LONGEST",
+   "tr": "LONGEST"
+  },
+  {
+   "text": "Landfall",
+   "tr": "Landfall"
+  },
+  {
+   "text": "Low Cairn",
+   "tr": "Low Cairn"
+  },
+  {
+   "text": "MAR",
+   "tr": "MAR"
+  },
+  {
+   "text": "MARK V",
+   "tr": "MARK V"
+  },
+  {
+   "text": "MARK VI",
+   "tr": "MARK VI"
+  },
+  {
+   "text": "MOTHBALL",
+   "tr": "MOTHBALL"
+  },
+  {
+   "text": "NAILS",
+   "tr": "NAILS"
+  },
+  {
+   "text": "OST2",
+   "tr": "OST2"
+  },
+  {
+   "text": "PAPER",
+   "tr": "PAPER"
+  },
+  {
+   "text": "PRISONER",
+   "tr": "PRISONER"
+  },
+  {
+   "text": "Purgatory",
+   "tr": "Purgatory"
+  },
+  {
+   "text": "QUILL",
+   "tr": "QUILL"
+  },
+  {
+   "text": "RAT RACE",
+   "tr": "RAT RACE"
+  },
+  {
+   "text": "REEF",
+   "tr": "REEF"
+  },
+  {
+   "text": "Reach",
+   "tr": "Reach"
+  },
+  {
+   "text": "SALVE",
+   "tr": "SALVE"
+  },
+  {
+   "text": "SIDEWINDER",
+   "tr": "SIDEWINDER"
+  },
+  {
+   "text": "SLOE",
+   "tr": "SLOE"
+  },
+  {
+   "text": "SP",
+   "tr": "SP"
+  },
+  {
+   "text": "SPC",
+   "tr": "SPC"
+  },
+  {
+   "text": "SPUD",
+   "tr": "SPUD"
+  },
+  {
+   "text": "Salt Pan",
+   "tr": "Salt Pan"
+  },
+  {
+   "text": "TALLOW",
+   "tr": "TALLOW"
+  },
+  {
+   "text": "TORQUE",
+   "tr": "TORQUE"
+  },
+  {
+   "text": "Terminus",
+   "tr": "Terminus"
+  },
+  {
+   "text": "Varga Ring",
+   "tr": "Varga Ring"
+  },
+  {
+   "text": "WIZARD",
+   "tr": "WIZARD"
+  },
+  {
+   "text": "X %d  Y %d  Z %d  REEL %d  %08X",
+   "tr": "X %d  Y %d  Z %d  REEL %d  %08X"
+  },
+  {
+   "text": "[START]",
+   "tr": "[START]"
+  },
+  {
+   "text": "a Mars dome city",
+   "tr": "купольный город на Марсе"
+  },
+  {
+   "text": "a debt",
+   "tr": "долг чести"
+  },
+  {
+   "text": "a family ship",
+   "tr": "семейный корабль"
+  },
+  {
+   "text": "a home",
+   "tr": "дом"
+  },
+  {
+   "text": "a medic's aide",
+   "tr": "помощник медика"
+  },
+  {
+   "text": "a mentor",
+   "tr": "наставник"
+  },
+  {
+   "text": "a ship",
+   "tr": "корабль"
+  },
+  {
+   "text": "a sibling",
+   "tr": "брат или сестра"
+  },
+  {
+   "text": "a squad",
+   "tr": "отделение"
+  },
+  {
+   "text": "an inland town",
+   "tr": "город в глубинке"
+  },
+  {
+   "text": "an outer farm",
+   "tr": "дальняя ферма"
+  },
+  {
+   "text": "beavercreek",
+   "tr": "beavercreek"
+  },
+  {
+   "text": "bloodgulch",
+   "tr": "bloodgulch"
+  },
+  {
+   "text": "boardingaction",
+   "tr": "boardingaction"
+  },
+  {
+   "text": "carousel",
+   "tr": "carousel"
+  },
+  {
+   "text": "chillout",
+   "tr": "chillout"
+  },
+  {
+   "text": "cyclotron",
+   "tr": "cyclotron"
+  },
+  {
+   "text": "damnation",
+   "tr": "damnation"
+  },
+  {
+   "text": "dock work",
+   "tr": "портовая работа"
+  },
+  {
+   "text": "duty",
+   "tr": "долг"
+  },
+  {
+   "text": "farming",
+   "tr": "фермерство"
+  },
+  {
+   "text": "flight school",
+   "tr": "лётная школа"
+  },
+  {
+   "text": "hangemhigh",
+   "tr": "hangemhigh"
+  },
+  {
+   "text": "hauling",
+   "tr": "перевозки"
+  },
+  {
+   "text": "landfall",
+   "tr": "landfall"
+  },
+  {
+   "text": "lockout",
+   "tr": "lockout"
+  },
+  {
+   "text": "logistics",
+   "tr": "снабжение"
+  },
+  {
+   "text": "longest",
+   "tr": "longest"
+  },
+  {
+   "text": "midship",
+   "tr": "midship"
+  },
+  {
+   "text": "nobody",
+   "tr": "никто"
+  },
+  {
+   "text": "prisoner",
+   "tr": "prisoner"
+  },
+  {
+   "text": "purgatory",
+   "tr": "purgatory"
+  },
+  {
+   "text": "putput",
+   "tr": "putput"
+  },
+  {
+   "text": "ratrace",
+   "tr": "ratrace"
+  },
+  {
+   "text": "revenge",
+   "tr": "месть"
+  },
+  {
+   "text": "sidewinder",
+   "tr": "sidewinder"
+  },
+  {
+   "text": "someone",
+   "tr": "кто-то"
+  },
+  {
+   "text": "someone's safety",
+   "tr": "чья-то безопасность"
+  },
+  {
+   "text": "somewhere",
+   "tr": "где-то"
+  },
+  {
+   "text": "teaching",
+   "tr": "преподавание"
+  },
+  {
+   "text": "terminus",
+   "tr": "terminus"
+  },
+  {
+   "text": "that",
+   "tr": "это"
+  },
+  {
+   "text": "the Chief",
+   "tr": "Мастер Чиф"
+  },
+  {
+   "text": "the Earth coast",
+   "tr": "земное побережье"
+  },
+  {
+   "text": "the cockpit",
+   "tr": "кабина пилота"
+  },
+  {
+   "text": "the corps",
+   "tr": "корпус"
+  },
+  {
+   "text": "the hull crews",
+   "tr": "экипажи корпусов"
+  },
+  {
+   "text": "the rifle line",
+   "tr": "стрелковая линия"
+  },
+  {
+   "text": "the ring",
+   "tr": "кольцо"
+  },
+  {
+   "text": "the sim",
+   "tr": "симулятор"
+  },
+  {
+   "text": "the site",
+   "tr": "участок"
+  },
+  {
+   "text": "the story",
+   "tr": "история"
+  },
+  {
+   "text": "unit hud tag not found",
+   "tr": "unit hud tag not found"
+  },
+  {
+   "text": "wizard",
+   "tr": "wizard"
+  },
+  {
+   "text": "x10hangar",
+   "tr": "x10hangar"
+  },
+  {
+   "text": "zanzibar",
+   "tr": "zanzibar"
   }
  ]
 }

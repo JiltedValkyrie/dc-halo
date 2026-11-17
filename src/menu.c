@@ -45,7 +45,7 @@ int menu_rumble_percent(int index) {
 
 static int main_mode(const menu_t *m);
 static int settings_shown(const menu_t *m, int id) {
-    if (id == SROW_LANGUAGE) return !m->campaign_active && (lang_offered & ~(1u << LANG_EN)) != 0;   /* F-LANG-TABLE: only past English (Lead 11-13: a row that does nothing does not ship);
+    if (id == SROW_LANGUAGE) return !m->campaign_active && !lang_locked() && (lang_offered & ~(1u << LANG_EN)) != 0;   /* F-LANG-TABLE: only past English (Lead 11-13: a row that does nothing does not ship);
                                                        only off a level (her order 11-13: no switching in game; every in-level menu sets campaign_active) */
     if (id == SROW_SUBTITLES) return (lang_offered & ~(1u << LANG_EN)) != 0 || lang_subtitle_data;
     if (id == SROW_CHIEF) return (m->unlocks & (int)MENU_UNLOCK_H2_CHIEF) != 0;
@@ -2909,6 +2909,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             if (m->video_tab < VIDEO_TABS) { m->video_tab = VIDEO_TABS; m->video_row = 0; }
             break;
         case SROW_LANGUAGE:   /* the offered languages, LEFT / RIGHT / A step and wrap; at once */
+            if (m->campaign_active || lang_locked()) return MENU_SILENT;   /* no change in a mission (the row is hidden there too: settings_shown) */
             m->language = (uint8_t)lang_step(m->language, (movement & INPUT_LEFT) ? -1 : 1);
             lang_set(m->language);
             m->dirty = 1;

@@ -1429,7 +1429,7 @@ def stage_a10_disc():
             raise ValueError("disc staging path escapes workspace")
         shutil.rmtree(DISC)
     import convert_fonts
-    skip = RETIRED_MENU_FILES + (() if convert_fonts.dossier_ships() else (DOSSIER_FONTS_PAK, convert_fonts.DOSSIER_RU_OUT.name))
+    skip = RETIRED_MENU_FILES + (() if convert_fonts.dossier_ships() else (DOSSIER_FONTS_PAK, convert_fonts.DOSSIER_RU_OUT.name, convert_fonts.DOSSIER_EL_OUT.name, convert_fonts.DOSSIER_JA_OUT.name))
     for f in (B / "menu").glob("*"):
         if f.is_file() and disc_file(f) and f.name not in skip:
             copy(f, DISC / f.name)

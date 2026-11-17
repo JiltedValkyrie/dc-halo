@@ -1,0 +1,677 @@
+[
+ {
+  "folder": "b30",
+  "clip": "b30_020_cortana",
+  "tag": 2851,
+  "perm_name": "B30_020_Cortana",
+  "seconds": 0.839,
+  "speaker_el": "Cortana",
+  "el": "Ασφαλές."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_030_pilot",
+  "tag": 2852,
+  "perm_name": "B30_030_Pilot",
+  "seconds": 5.224,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Επιβεβαιώνω, Echo 419 καθ' οδόν. Παραγγείλατε Warthog;"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_031_sarge2",
+  "tag": 2853,
+  "perm_name": "B30_031_Sarge2",
+  "seconds": 2.328,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Κατ' οίκον επισκέψεις, Foehammer;"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_031_fitzgerald",
+  "tag": 2854,
+  "perm_name": "B30_031_Fitzgerald",
+  "seconds": 1.988,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Μουσική στα αυτιά μου."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_032_pilot",
+  "tag": 2855,
+  "perm_name": "B30_032_Pilot",
+  "seconds": 2.595,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Το σύνθημά μας: παραδίδουμε!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_060_cortana",
+  "tag": 2856,
+  "perm_name": "B30_060_Cortana",
+  "seconds": 2.101,
+  "speaker_el": "Cortana",
+  "el": "Εσείς, θα θέλαμε βοήθεια."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_070_bisenti",
+  "tag": 2857,
+  "perm_name": "B30_070_Bisenti",
+  "seconds": 1.033,
+  "speaker_el": "Πεζοναύτης",
+  "el": "ΜΠΡΟΣΤΑ ΕΓΩ!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_070_fitzgerald",
+  "tag": 2858,
+  "perm_name": "B30_070_Fitzgerald",
+  "seconds": 0.705,
+  "speaker_el": "Πεζοναύτης",
+  "el": "σότγκαν"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_070_mendoza",
+  "tag": 2859,
+  "perm_name": "B30_070_Mendoza",
+  "seconds": 1.088,
+  "speaker_el": "Πεζοναύτης",
+  "el": "ΜΠΡΟΣΤΑ Ο VIMS!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_080_cortana",
+  "tag": 2860,
+  "perm_name": "B30_080_Cortana",
+  "seconds": 1.292,
+  "speaker_el": "Cortana",
+  "el": "Εντάξει, φύγαμε."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_040_cortana",
+  "tag": 2861,
+  "perm_name": "B30_040_Cortana",
+  "seconds": 3.431,
+  "speaker_el": "Cortana",
+  "el": "Ας βρούμε τον χάρτη του κέντρου ελέγχου."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_090_cortana",
+  "tag": 2862,
+  "perm_name": "B30_090_Cortana",
+  "seconds": 5.103,
+  "speaker_el": "Cortana",
+  "el": "Εκεί, στον βράχο. Βάζω στοίχημα ότι ο Σιωπηλός Χαρτογράφος είναι μέσα."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_100_bisenti",
+  "tag": 2863,
+  "perm_name": "B30_100_Bisenti",
+  "seconds": 4.246,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Το βλέπει κανείς αυτό; Πρέπει να το παρακάμψουμε;"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_100_fitzgerald",
+  "tag": 2864,
+  "perm_name": "B30_100_Fitzgerald",
+  "seconds": 3.016,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Covenant μπροστά, καλά οχυρωμένοι, κύριε."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_100_mendoza",
+  "tag": 2865,
+  "perm_name": "B30_100_Mendoza",
+  "seconds": 3.77,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Έχουν επιτροπή υποδοχής, κύριε. Και είναι σφιχτοί."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_110_cortana",
+  "tag": 2866,
+  "perm_name": "B30_110_Cortana",
+  "seconds": 5.535,
+  "speaker_el": "Cortana",
+  "el": "Είναι ήδη μέσα. Να τους σταματήσουμε πριν βρουν το κέντρο ελέγχου."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_120_cortana",
+  "tag": 2867,
+  "perm_name": "B30_120_Cortana",
+  "seconds": 3.709,
+  "speaker_el": "Cortana",
+  "el": "Σκληρή αντίσταση της Covenant. Ο Χαρτογράφος είναι εδώ."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_130_cortana",
+  "tag": 2868,
+  "perm_name": "B30_130_Cortana",
+  "seconds": 3.869,
+  "speaker_el": "Cortana",
+  "el": "Η ανάλυσή μου: η αίθουσα χαρτών είναι στον κάτω όροφο."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_140_cortana",
+  "tag": 2869,
+  "perm_name": "B30_140_Cortana",
+  "seconds": 1.367,
+  "speaker_el": "Cortana",
+  "el": "Συνεχίζουμε μέσα."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_150_cortana",
+  "tag": 2870,
+  "perm_name": "B30_150_Cortana",
+  "seconds": 1.382,
+  "speaker_el": "Cortana",
+  "el": "Μην κλειδώσουν!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_160_cortana",
+  "tag": 2871,
+  "perm_name": "B30_160_Cortana",
+  "seconds": 5.076,
+  "speaker_el": "Cortana",
+  "el": "Ενδιαφέρον. Υποτίμησα τι ξέρει η Covenant για τα υποσυστήματα του Halo."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_170_cortana",
+  "tag": 2872,
+  "perm_name": "B30_170_Cortana",
+  "seconds": 3.709,
+  "speaker_el": "Cortana",
+  "el": "Τις κλείδωσαν. Δεν έχουμε αρκετή ισχύ πυρός."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_180_cortana",
+  "tag": 2873,
+  "perm_name": "B30_180_Cortana",
+  "seconds": 1.585,
+  "speaker_el": "Cortana",
+  "el": "Cortana προς Keyes"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_190_captkeyes",
+  "tag": 2874,
+  "perm_name": "B30_190_CaptKeyes",
+  "seconds": 3.971,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Ακούω, Cortana. Βρήκατε το κέντρο ελέγχου;"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_200_cortana",
+  "tag": 2875,
+  "perm_name": "B30_200_Cortana",
+  "seconds": 7.877,
+  "speaker_el": "Cortana",
+  "el": "Αρνητικό, Λοχαγέ. Η Covenant μάς καθυστερεί. Δεν προχωράμε αν δεν απενεργοποιήσουμε την ασφάλεια της εγκατάστασης."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_210_captkeyes",
+  "tag": 2876,
+  "perm_name": "B30_210_CaptKeyes",
+  "seconds": 4.905,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Ελήφθη. Είμαστε καθ' οδόν. Ίσως χάσω την επαφή όταν φτάσουμε."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_220_captkeyes",
+  "tag": 2877,
+  "perm_name": "B30_220_CaptKeyes",
+  "seconds": 7.599,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Οι διαταγές: με κάθε μέσο μπείτε στην εγκατάσταση και βρείτε το κέντρο ελέγχου του Halo."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_230_captkeyes",
+  "tag": 2878,
+  "perm_name": "B30_230_CaptKeyes",
+  "seconds": 5.822,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Πρέπει να φτάσουμε στο κέντρο πρώτοι από την Covenant. Η αποτυχία δεν είναι επιλογή."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_240_pilot",
+  "tag": 2879,
+  "perm_name": "B30_240_Pilot",
+  "seconds": 5.477,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Echo 419 προς ομάδες εδάφους: μένω σε θέση και προσέχω για εχθρικά της Covenant."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_250_sarge2",
+  "tag": 2880,
+  "perm_name": "B30_250_Sarge2",
+  "seconds": 3.57,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Δεύτερη ομάδα έτοιμη, μόλις βγουν όλοι!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_250_fitzgerald",
+  "tag": 2881,
+  "perm_name": "B30_250_Fitzgerald",
+  "seconds": 3.855,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Η δεύτερη ομάδα είναι έτοιμη μόλις βγουν όλοι, κύριε."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_260_bisenti",
+  "tag": 2882,
+  "perm_name": "B30_260_Bisenti",
+  "seconds": 2.728,
+  "speaker_el": "Πεζοναύτης",
+  "el": "LZ ασφαλές, κύριε. Τίποτα δεν κινείται."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_260_mendoza",
+  "tag": 2884,
+  "perm_name": "B30_260_Mendoza",
+  "seconds": 2.879,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Ασφαλές εδώ, κύριε. Η LZ είναι καθαρή."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_270_captkeyes",
+  "tag": 2885,
+  "perm_name": "B30_270_CaptKeyes",
+  "seconds": 2.728,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Καλή τύχη, παιδιά. Keyes, τέλος."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_290_cortana",
+  "tag": 2886,
+  "perm_name": "B30_290_Cortana",
+  "seconds": 2.813,
+  "speaker_el": "Cortana",
+  "el": "Βρες την παράκαμψη ασφαλείας της πόρτας."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_320_cortana",
+  "tag": 2887,
+  "perm_name": "B30_320_Cortana",
+  "seconds": 10.182,
+  "speaker_el": "Cortana",
+  "el": "Δεν είναι η αίθουσα χαρτών. Ανάλυση. Σταθμός παράκαμψης ασφαλείας της κύριας εγκατάστασης, κάπου αλλού στο νησί."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_330_cortana",
+  "tag": 2888,
+  "perm_name": "B30_330_Cortana",
+  "seconds": 3.355,
+  "speaker_el": "Cortana",
+  "el": "Κλείσε το σύστημα, να μη μας κλειδώσουν έξω."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_340_cortana",
+  "tag": 2889,
+  "perm_name": "B30_340_Cortana",
+  "seconds": 2.653,
+  "speaker_el": "Cortana",
+  "el": "Κλείσε την ασφάλεια από το holo panel."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_310_cortana",
+  "tag": 2890,
+  "perm_name": "B30_310_Cortana",
+  "seconds": 3.64,
+  "speaker_el": "Cortana",
+  "el": "Έχουμε πρόσβαση. Ας βρούμε την αίθουσα χαρτών."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_300_cortana",
+  "tag": 2891,
+  "perm_name": "B30_300_Cortana",
+  "seconds": 3.257,
+  "speaker_el": "Cortana",
+  "el": "Καλά. Ανοίγει η πόρτα προς τον κύριο άξονα."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_450_pilot",
+  "tag": 2892,
+  "perm_name": "B30_450_Pilot",
+  "seconds": 4.18,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Foehammer: δύο εχθρικά πλοία πλησιάζουν γρήγορα!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_500_sarge2",
+  "tag": 2893,
+  "perm_name": "B30_500_Sarge2",
+  "seconds": 5.689,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Να πάρει! Παιδιά, έρχεται παρέα. Στρώστε τραπέζι! Πυρ με το που τους δείτε!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_500_fitzgerald",
+  "tag": 2894,
+  "perm_name": "B30_500_Fitzgerald",
+  "seconds": 2.09,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Όλοι έτοιμοι για παρέα!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_510_cortana",
+  "tag": 2895,
+  "perm_name": "B30_510_Cortana",
+  "seconds": 3.773,
+  "speaker_el": "Cortana",
+  "el": "Πιο εύκολα τους κρατάμε από μέσα. Μπορείτε να μπείτε;"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_520_sarge2",
+  "tag": 2896,
+  "perm_name": "B30_520_Sarge2",
+  "seconds": 2.984,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Όχι! Πλησιάζουν πολύ γρήγορα! Όχι!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_520_fitzgerald",
+  "tag": 2897,
+  "perm_name": "B30_520_Bisenti",
+  "seconds": 3.448,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Όχι! Έρχονται πολύ γρήγορα! Είναι πάνω μας!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_530_sarge2",
+  "tag": 2898,
+  "perm_name": "B30_530_Sarge2",
+  "seconds": 4.638,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Αρχηγέ, βρες τον χαρτογράφο! Θα τους απασχολούμε όσο αντέξουμε!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_530_fitzgerald",
+  "tag": 2899,
+  "perm_name": "B30_530_Fitzgerald",
+  "seconds": 5.909,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Πήγαινε για τον χαρτογράφο, αρχηγέ. Θα τον κρατάμε όσο μπορούμε. Καλή τύχη."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_540_cortana",
+  "tag": 2900,
+  "perm_name": "B30_540_Cortana",
+  "seconds": 2.113,
+  "speaker_el": "Cortana",
+  "el": "Δώσ' του κόλαση, πεζοναύτη."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_550_cortana",
+  "tag": 2901,
+  "perm_name": "B30_550_Cortana",
+  "seconds": 5.004,
+  "speaker_el": "Cortana",
+  "el": "Θα βρεθούμε σε δύσκολη θέση αν έρθουν ενισχύσεις. Ας βρούμε τον χάρτη."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_560_cortana",
+  "tag": 2902,
+  "perm_name": "B30_560_Cortana",
+  "seconds": 2.775,
+  "speaker_el": "Cortana",
+  "el": "Εκεί. Το holo panel ανοίγει τον χάρτη."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_590_cortana",
+  "tag": 2903,
+  "perm_name": "B30_590_Cortana",
+  "seconds": 4.754,
+  "speaker_el": "Cortana",
+  "el": "Ενδιαφέρον. Ιερό για τόσο σημαντική εγκατάσταση;"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_600_cortana",
+  "tag": 2904,
+  "perm_name": "B30_600_Cortana",
+  "seconds": 1.933,
+  "speaker_el": "Cortana",
+  "el": "Cortana προς Λοχαγό Keyes"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_610_pilot",
+  "tag": 2905,
+  "perm_name": "B30_610_Pilot",
+  "seconds": 5.727,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Ο λοχαγός δεν απαντά, Cortana. Ίσως εκτός εμβέλειας ή με βλάβη στον εξοπλισμό."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_620_cortana",
+  "tag": 2906,
+  "perm_name": "B30_620_Cortana",
+  "seconds": 9.985,
+  "speaker_el": "Cortana",
+  "el": "Συνέχισε να προσπαθείς. Όταν έχεις επαφή, πες τους ότι ο Master Chief κι εγώ βρήκαμε το Κέντρο Ελέγχου. Πάμε μόλις βγούμε στην επιφάνεια."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_630_pilot",
+  "tag": 2907,
+  "perm_name": "B30_630_Pilot",
+  "seconds": 2.601,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Επιβεβαιώνω, Foehammer τέλος."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_350_pilot 2",
+  "tag": 2908,
+  "perm_name": "B30_350_Pilot 2",
+  "seconds": 6.522,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Μεϊντέι! Μεϊντέι! Το Bravo 22 δέχεται εχθρικά πυρά! Επαναλαμβάνω! Χάνουμε ύψος!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_390_cortana",
+  "tag": 2909,
+  "perm_name": "B30_390_Cortana",
+  "seconds": 2.276,
+  "speaker_el": "Cortana",
+  "el": "Ελήφθη. Ερχόμαστε."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_400_cortana",
+  "tag": 2910,
+  "perm_name": "B30_400_Cortana",
+  "seconds": 6.049,
+  "speaker_el": "Cortana",
+  "el": "Chief, το Bravo 22 έφερνε βαριά όπλα. Με τους Hunter, θα τα χρειαστείς."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_410_cortana",
+  "tag": 2911,
+  "perm_name": "B30_410_Cortana",
+  "seconds": 3.323,
+  "speaker_el": "Cortana",
+  "el": "Κατά μήκος της παραλίας. Ψάξε για φορτίο."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_690_cortana",
+  "tag": 2912,
+  "perm_name": "B30_690_Cortana",
+  "seconds": 4.598,
+  "speaker_el": "Cortana",
+  "el": "Cortana προς Echo 419. Chief κι εγώ έξω, ζητάμε παραλαβή."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_700_pilot",
+  "tag": 2913,
+  "perm_name": "B30_700_Pilot",
+  "seconds": 2.13,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Εντάξει, έρχομαι."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_681_cortana",
+  "tag": 2914,
+  "perm_name": "B30_681_Cortana",
+  "seconds": 3.106,
+  "speaker_el": "Cortana",
+  "el": "Υπάρχει δρόμος προς το εσωτερικό του νησιού."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_682_cortana",
+  "tag": 2915,
+  "perm_name": "B30_682_Cortana",
+  "seconds": 4.76,
+  "speaker_el": "Cortana",
+  "el": "Η είσοδος του υποσταθμού ασφαλείας. Ψάξε άλλη διαδρομή προς τα πάνω."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_580_cortana",
+  "tag": 2956,
+  "perm_name": "B30_580_Cortana",
+  "seconds": 8.513,
+  "speaker_el": "Cortana",
+  "el": "Ανάλυση. Εκεί βρίσκεται το κέντρο ελέγχου του Halo. Η κατασκευή μοιάζει με ναό ή ιερό, αν το ερμηνεύω σωστά."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_extract_010_cortana",
+  "tag": 2961,
+  "perm_name": "B30_extract_010_Cortana",
+  "seconds": 5.132,
+  "speaker_el": "Cortana",
+  "el": "Φύγαμε. Foehammer, εδώ οι συντεταγμένες από ένα σχέδιο πτήσης που έφτιαξα."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_extract_020_pilot",
+  "tag": 2962,
+  "perm_name": "B30_extract_020_Pilot",
+  "seconds": 2.917,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Cortana, οι συντεταγμένες είναι υπόγειες!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_extract_050_cortana",
+  "tag": 2963,
+  "perm_name": "B30_extract_050_Cortana",
+  "seconds": 7.517,
+  "speaker_el": "Cortana",
+  "el": "Η Covenant έκανε σεισμική σάρωση. Ο Halo έχει βαθιές σήραγγες που περιβάλλουν ολόκληρο τον δακτύλιο."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_extract_060_pilot",
+  "tag": 2964,
+  "perm_name": "B30_extract_060_Pilot",
+  "seconds": 5.399,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Ελπίζω να έχεις δίκιο, Cortana. Αυτό το Pelican δεν στρίβει εύκολα."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_extract_070_cortana",
+  "tag": 2965,
+  "perm_name": "B30_extract_070_Cortana",
+  "seconds": 7.285,
+  "speaker_el": "Cortana",
+  "el": "Δες το θετικά, Foehammer. Το τελευταίο που περιμένει η Covenant είναι αεροπορική εισβολή από υπόγεια."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_insert_010_cortana",
+  "tag": 2969,
+  "perm_name": "B30_insert_010_Cortana",
+  "seconds": 9.358,
+  "speaker_el": "Cortana",
+  "el": "Η Covenant πιστεύει ότι ο Σιωπηλός Χαρτογράφος είναι κάτω από το νησί. Μια αίθουσα χαρτών που οδηγεί στο κέντρο ελέγχου."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_insert_020_cortana",
+  "tag": 2970,
+  "perm_name": "B30_insert_020_Cortana",
+  "seconds": 4.545,
+  "speaker_el": "Cortana",
+  "el": "Το νησί έχει πολλές κατασκευές. Μία κρύβει την αίθουσα χαρτών."
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_insert_030_pilot",
+  "tag": 2971,
+  "perm_name": "B30_insert_030_Pilot",
+  "seconds": 4.38,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Πλησιάζουμε! Θα είναι ζεστά! Βγείτε με τα όπλα έτοιμα!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_insert_040_pilot",
+  "tag": 2972,
+  "perm_name": "B30_insert_040_Pilot",
+  "seconds": 2.255,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Προσγείωση! Κάτω, πεζοναύτες!"
+ },
+ {
+  "folder": "b30",
+  "clip": "b30_insert_050_sarge2",
+  "tag": 2973,
+  "perm_name": "B30_insert_050_Sarge2",
+  "seconds": 1.309,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Πάμε, πάμε, πάμε!"
+ }
+]

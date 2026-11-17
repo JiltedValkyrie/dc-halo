@@ -1,0 +1,911 @@
+[
+ {
+  "folder": "b40",
+  "clip": "b40_insert_010_pilot",
+  "tag": 996,
+  "perm_name": "B40_insert_010_Pilot",
+  "seconds": 2.116,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "ここまでしか行けない！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_insert_020_cortana",
+  "tag": 997,
+  "perm_name": "B40_insert_020_Cortana",
+  "seconds": 3.857,
+  "speaker_ja": "コルタナ",
+  "ja": "了解。ここからなら管制センターへ行ける。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_insert_020_pilot",
+  "tag": 998,
+  "perm_name": "B40_insert_020_Pilot",
+  "seconds": 2.545,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "幸運を祈る。フォーハンマー、通信終了。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_010_cortana",
+  "tag": 1004,
+  "perm_name": "B40_extract_010_CORTANA",
+  "seconds": 1.704,
+  "speaker_ja": "コルタナ",
+  "ja": "ここがヘイローの管制センターよ。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_020_cortana",
+  "tag": 1008,
+  "perm_name": "B40_extract_020_CORTANA",
+  "seconds": null,
+  "speaker_ja": "コルタナ",
+  "ja": "あの端末よ。あそこを試して。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_030_chief",
+  "tag": 1015,
+  "perm_name": "B40_extract_030_CHIEF",
+  "seconds": 0.833,
+  "speaker_ja": "マスターチーフ",
+  "ja": "大丈夫か？"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_040_cortana",
+  "tag": 1016,
+  "perm_name": "B40_extract_040_CORTANA",
+  "seconds": 1.559,
+  "speaker_ja": "コルタナ",
+  "ja": "絶好調よ。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_050_cortana",
+  "tag": 1017,
+  "perm_name": "B40_extract_050_CORTANA",
+  "seconds": 5.396,
+  "speaker_ja": "コルタナ",
+  "ja": "想像もつかないほどの情報量よ。知識が次から次へと流れ込んでくる。最高よ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_060_chief",
+  "tag": 1018,
+  "perm_name": "B40_extract_060_CHIEF",
+  "seconds": 2.522,
+  "speaker_ja": "マスターチーフ",
+  "ja": "で、どんな兵器なんだ？"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_070_cortana",
+  "tag": 1019,
+  "perm_name": "B40_extract_070_CORTANA",
+  "seconds": 1.1,
+  "speaker_ja": "コルタナ",
+  "ja": "何のこと？"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_080_chief",
+  "tag": 1020,
+  "perm_name": "B40_extract_080_CHIEF",
+  "seconds": 4.342,
+  "speaker_ja": "マスターチーフ",
+  "ja": "集中しろ。ヘイローはどうやってコヴナントに対して使うんだ？"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_090_cortana",
+  "tag": 1021,
+  "perm_name": "B40_extract_090_CORTANA",
+  "seconds": 5.695,
+  "speaker_ja": "コルタナ",
+  "ja": "このリングは鈍器じゃないのよ、この野蛮人。もっと重要なものなの。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_100_cortana",
+  "tag": 1022,
+  "perm_name": "B40_extract_100_CORTANA",
+  "seconds": 15.511,
+  "speaker_ja": "コルタナ",
+  "ja": "コヴナントは正しかった。このリングはフォアランナーのもの。アクセスさせて。そう、フォアランナーはここを「要塞世界」として造った... 待って... いえ、そんなはずない。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_101_cortana",
+  "tag": 1023,
+  "perm_name": "B40_extract_101_CORTANA",
+  "seconds": 0.444,
+  "speaker_ja": "コルタナ",
+  "ja": "おお。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_110_cortana",
+  "tag": 1024,
+  "perm_name": "B40_extract_110_CORTANA",
+  "seconds": 2.891,
+  "speaker_ja": "コルタナ",
+  "ja": "あのコヴナントの間抜けども！ 知っていたはず！ 兆候があったはずよ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_120_chief",
+  "tag": 1025,
+  "perm_name": "B40_extract_120_CHIEF",
+  "seconds": 2.104,
+  "speaker_ja": "マスターチーフ",
+  "ja": "落ち着け。話についていけない。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_130_cortana",
+  "tag": 1026,
+  "perm_name": "B40_extract_130_CORTANA",
+  "seconds": 5.68,
+  "speaker_ja": "コルタナ",
+  "ja": "コヴナントはこのリングに埋まっていた何かを見つけた。恐ろしい何かよ。だから怯えているの。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_140_chief",
+  "tag": 1027,
+  "perm_name": "B40_extract_140_CHIEF",
+  "seconds": 1.797,
+  "speaker_ja": "マスターチーフ",
+  "ja": "埋まっていた？ どこに？"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_150_cortana",
+  "tag": 1028,
+  "perm_name": "B40_extract_150_CORTANA",
+  "seconds": 1.875,
+  "speaker_ja": "コルタナ",
+  "ja": "艦長よ、艦長を止めないと！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_160_chief",
+  "tag": 1029,
+  "perm_name": "B40_extract_160_CHIEF",
+  "seconds": null,
+  "speaker_ja": "マスターチーフ",
+  "ja": "キーズ？ 何を-"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_170_cortana",
+  "tag": 1030,
+  "perm_name": "B40_extract_170_CORTANA",
+  "seconds": 3.913,
+  "speaker_ja": "コルタナ",
+  "ja": "彼が探してる武器庫は、実は- 中に入れちゃダメ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_180_chief",
+  "tag": 1031,
+  "perm_name": "B40_extract_180_CHIEF",
+  "seconds": 1.771,
+  "speaker_ja": "マスターチーフ",
+  "ja": "わからない。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_190_cortana",
+  "tag": 1032,
+  "perm_name": "B40_extract_190_CORTANA",
+  "seconds": 3.654,
+  "speaker_ja": "コルタナ",
+  "ja": "時間がない！ ここから出て！ キーズを見つけて！ 止めて！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_extract_200_cortana",
+  "tag": 1033,
+  "perm_name": "B40_extract_200_CORTANA",
+  "seconds": 1.355,
+  "speaker_ja": "コルタナ",
+  "ja": "手遅れになる前に！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_020_cortana",
+  "tag": 3107,
+  "perm_name": "B40_020_Cortana",
+  "seconds": 4.603,
+  "speaker_ja": "コルタナ",
+  "ja": "ここのコヴナントの戦力は予想より強いわね。この地域一帯を押さえているみたい。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_030_cortana",
+  "tag": 3108,
+  "perm_name": "B40_030_Cortana",
+  "seconds": 10.298,
+  "speaker_ja": "コルタナ",
+  "ja": "興味深いわ。ここの気象パターンは人工的ではなく自然に見える。リングの環境システムの故障かしら。それとも設計者がわざと荒れた天候にしたのかしら。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_040_sarge",
+  "tag": 3109,
+  "perm_name": "B40_040_Sarge",
+  "seconds": 5.396,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "こちらズールー分隊。全UNSC部隊へ、至急支援を要請する。応答願う。どうぞ。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_040_bisenti",
+  "tag": 3110,
+  "perm_name": "B40_040_Bisenti",
+  "seconds": 5.442,
+  "speaker_ja": "海兵隊員",
+  "ja": "こちらズールー分隊！ 誰か聞こえるか！ コヴナントに囲まれてる！ 誰か聞こえるか！ どうぞ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_050_cortana",
+  "tag": 3111,
+  "perm_name": "B40_050_Cortana",
+  "seconds": 2.667,
+  "speaker_ja": "コルタナ",
+  "ja": "このリングのこの区画に人類の部隊が残っているとは思わなかった。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_060_cortana",
+  "tag": 3112,
+  "perm_name": "B40_060_Cortana",
+  "seconds": 2.519,
+  "speaker_ja": "コルタナ",
+  "ja": "コルタナよりズールー分隊。受信した。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_100_cortana",
+  "tag": 3113,
+  "perm_name": "B40_100_Cortana",
+  "seconds": 3.738,
+  "speaker_ja": "コルタナ",
+  "ja": "ズールー分隊、こちらコルタナ。そこで待機して、すぐ向かう。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_101_sarge",
+  "tag": 3114,
+  "perm_name": "B40_101_Sarge",
+  "seconds": 1.797,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "了解！ 急いでくれ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_101_bisenti",
+  "tag": 3115,
+  "perm_name": "B40_101_Bisenti",
+  "seconds": 4.249,
+  "speaker_ja": "海兵隊員",
+  "ja": "了解！ 悪いが急いでくれ、頼むぜ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_110_cortana",
+  "tag": 3116,
+  "perm_name": "B40_110_Cortana",
+  "seconds": 6.975,
+  "speaker_ja": "コルタナ",
+  "ja": "分析中。ヘイローが兵器なら、この谷全体が発射機構のはず。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_120_sarge",
+  "tag": 3117,
+  "perm_name": "B40_120_Sarge",
+  "seconds": 3.956,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "コルタナ、こちらズールー分隊。状況が悪い。到着予定時刻は？"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_120_bisenti",
+  "tag": 3118,
+  "perm_name": "B40_120_Bisenti",
+  "seconds": 6.124,
+  "speaker_ja": "海兵隊員",
+  "ja": "コルタナ、文句を言うつもりはないんだが、ここはかなり助けが要る。増援はどこだ？"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_130_cortana",
+  "tag": 3119,
+  "perm_name": "B40_130_Cortana",
+  "seconds": 2.728,
+  "speaker_ja": "コルタナ",
+  "ja": "受信した、ズールー分隊。向かっている。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_140_cortana",
+  "tag": 3120,
+  "perm_name": "B40_140_Cortana",
+  "seconds": 1.982,
+  "speaker_ja": "コルタナ",
+  "ja": "急ぎましょう、彼らはもう長くは持たない。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_150_bisenti",
+  "tag": 3121,
+  "perm_name": "B40_150_Bisenti",
+  "seconds": 2.038,
+  "speaker_ja": "海兵隊員",
+  "ja": "マスターチーフ、会えて嬉しいです！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_150_fitzgerald",
+  "tag": 3122,
+  "perm_name": "B40_150_Fitzgerald",
+  "seconds": 1.811,
+  "speaker_ja": "海兵隊員",
+  "ja": "パーティーに間に合ってくれて嬉しいですよ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_160_sarge",
+  "tag": 3123,
+  "perm_name": "B40_160_Sarge",
+  "seconds": 3.425,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "これで最後だ。区域確保。解散！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_160_mendoza",
+  "tag": 3124,
+  "perm_name": "B40_160_Mendoza",
+  "seconds": 2.65,
+  "speaker_ja": "海兵隊員",
+  "ja": "よし、全部片付いた。区域は確保した。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_180_sarge",
+  "tag": 3125,
+  "perm_name": "B40_180_Sarge",
+  "seconds": 11.601,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "連中は全力を尽くした、それは確かだ。俺の小隊に残ったのはこれだけだ。コヴナントはここに大兵力を送り込み、玩具もたっぷり持ち込んだ。チーフ、あんたが来るまでは勝ち目なんてゼロだった。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_180_bisenti",
+  "tag": 3126,
+  "perm_name": "B40_180_Bisenti",
+  "seconds": 6.142,
+  "speaker_ja": "海兵隊員",
+  "ja": "まあ、連中も精一杯やったさ。だが海兵隊で一番ヤバい分隊にぶつかるとは思わなかっただろうな。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_210_bisenti",
+  "tag": 3127,
+  "perm_name": "B40_210_Bisenti",
+  "seconds": 3.524,
+  "speaker_ja": "海兵隊員",
+  "ja": "パーティー乱入者、総員！ コヴナントの降下艇がこっちに向かってる！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_210_fitzgerald",
+  "tag": 3129,
+  "perm_name": "B40_210_Fitzgerald",
+  "seconds": 4.513,
+  "speaker_ja": "海兵隊員",
+  "ja": "接敵！ 接敵！ コヴナントの降下艇がこっちに向かって移動中！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_220_fitzgerald",
+  "tag": 3130,
+  "perm_name": "B40_220_Fitzgerald",
+  "seconds": 2.667,
+  "speaker_ja": "海兵隊員",
+  "ja": "敵勢力排除。区域確保。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_230_bisenti",
+  "tag": 3131,
+  "perm_name": "B40_230_Bisenti",
+  "seconds": 3.451,
+  "speaker_ja": "海兵隊員",
+  "ja": "くそ、やってられない。さっさとずらかろうぜ！ 誰か降下艇を呼べ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_240_sarge",
+  "tag": 3132,
+  "perm_name": "B40_240_Sarge",
+  "seconds": 5.82,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "そのくだらないことは今すぐやめろ、貴様！ 海兵隊員なら海兵隊員らしくしろ、やることがあるんだ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_240_mendoza",
+  "tag": 3133,
+  "perm_name": "B40_240_Mendoza",
+  "seconds": 3.794,
+  "speaker_ja": "海兵隊員",
+  "ja": "黙れ！ 根性見せろよ、アミーゴ！ 全員一蓮托生だ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_250_cortana",
+  "tag": 3134,
+  "perm_name": "B40_250_Cortana",
+  "seconds": 5.538,
+  "speaker_ja": "コルタナ",
+  "ja": "否定よ、分隊。今は回収できない。でも私とチーフも支援が欲しいところ。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_260_sarge",
+  "tag": 3135,
+  "perm_name": "B40_260_Sarge",
+  "seconds": 5.985,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "よし、海兵隊員たち！ 情けないお前らを助けてくれたチーフに恩を返す時だ！ 出発準備！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_260_mendoza",
+  "tag": 3136,
+  "perm_name": "B40_260_Mendoza",
+  "seconds": 5.361,
+  "speaker_ja": "海兵隊員",
+  "ja": "聞いたか、分隊！ 海兵隊は死んだエイリアンを何匹か探すぞ！ 出発だ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_310_bisenti",
+  "tag": 3137,
+  "perm_name": "B40_310_Bisenti",
+  "seconds": 3.434,
+  "speaker_ja": "海兵隊員",
+  "ja": "くそ！ 装甲支援があるぞ！ 戦車に気をつけろ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_310_mendoza",
+  "tag": 3138,
+  "perm_name": "B40_310_Mendoza",
+  "seconds": 3.483,
+  "speaker_ja": "海兵隊員",
+  "ja": "接敵！ 接敵！ コヴナントの迫撃砲戦車が接近中！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_310_fitzgerald",
+  "tag": 3139,
+  "perm_name": "B40_310_Fitzgerald",
+  "seconds": 3.881,
+  "speaker_ja": "海兵隊員",
+  "ja": "敵迫撃砲戦車、自分の位置で確認！ 忙しい一日になりそうだ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_310_aussie",
+  "tag": 3140,
+  "perm_name": "B40_310_Aussie",
+  "seconds": 4.783,
+  "speaker_ja": "海兵隊員",
+  "ja": "なんてこった！ 敵に装甲支援がついてる！ 給料分は働くぞ、野郎ども！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_320_cortana",
+  "tag": 3141,
+  "perm_name": "B40_320_Cortana",
+  "seconds": 2.781,
+  "speaker_ja": "コルタナ",
+  "ja": "コヴナントは戦車をトンネルの入口の守りに配置している。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_330_cortana",
+  "tag": 3142,
+  "perm_name": "B40_330_Cortana",
+  "seconds": 2.74,
+  "speaker_ja": "コルタナ",
+  "ja": "あのトンネルに行く必要がある、海兵隊員。突入しましょう！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_340_bisenti",
+  "tag": 3143,
+  "perm_name": "B40_340_Bisenti",
+  "seconds": 3.474,
+  "speaker_ja": "海兵隊員",
+  "ja": "来るぞ！ 物陰に入れ、でないと迫撃砲戦車にバラバラにされる！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_340_fitzgerald",
+  "tag": 3145,
+  "perm_name": "B40_340_Fitzgerald",
+  "seconds": 4.647,
+  "speaker_ja": "海兵隊員",
+  "ja": "よし、海兵隊員たち！ あの缶詰をこじ開けてやろう！ 突入！ 今すぐ交戦開始！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_350_bisenti",
+  "tag": 3147,
+  "perm_name": "B40_350_Bisenti",
+  "seconds": 4.331,
+  "speaker_ja": "海兵隊員",
+  "ja": "あの装甲、思ったほど硬くなかったな！ 残りも片付けるぞ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_360_cortana",
+  "tag": 3148,
+  "perm_name": "B40_360_Cortana",
+  "seconds": 3.918,
+  "speaker_ja": "コルタナ",
+  "ja": "トンネルの扉はロックされている。扉の制御装置を見つけて開けないと。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_380_bisenti",
+  "tag": 3149,
+  "perm_name": "B40_380_Bisenti",
+  "seconds": 4.586,
+  "speaker_ja": "海兵隊員",
+  "ja": "くそ！ スコーピオンがやられた！ ああ、もうおしまいだ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_380_mendoza",
+  "tag": 3150,
+  "perm_name": "B40_380_Mendoza",
+  "seconds": 2.801,
+  "speaker_ja": "海兵隊員",
+  "ja": "くそ！ スコーピオンがやられた！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_380_fitzgerald",
+  "tag": 3151,
+  "perm_name": "B40_380_Fitzgerald",
+  "seconds": 4.728,
+  "speaker_ja": "海兵隊員",
+  "ja": "こちらのスコーピオンが破壊された！ 繰り返す、スコーピオンが破壊された！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_380_aussie",
+  "tag": 3152,
+  "perm_name": "B40_380_Aussie",
+  "seconds": 2.197,
+  "speaker_ja": "海兵隊員",
+  "ja": "ああ、コヴナントにうちの戦車をスクラップにされた！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_420_cortana",
+  "tag": 3153,
+  "perm_name": "B40_420_Cortana",
+  "seconds": 4.191,
+  "speaker_ja": "コルタナ",
+  "ja": "コルタナよりズールー分隊。トンネルが開いた、突入準備！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_430_bisenti",
+  "tag": 3154,
+  "perm_name": "B40_430_Bisenti",
+  "seconds": 1.065,
+  "speaker_ja": "海兵隊員",
+  "ja": "今行くぞ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_430_mendoza",
+  "tag": 3155,
+  "perm_name": "B40_430_Mendoza",
+  "seconds": 2.136,
+  "speaker_ja": "海兵隊員",
+  "ja": "ああ、またコヴナントかよ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_430_fitzgerald",
+  "tag": 3156,
+  "perm_name": "B40_430_Fitzgerald",
+  "seconds": 3.93,
+  "speaker_ja": "海兵隊員",
+  "ja": "コヴナント追加を確認！ こいつら、ゴキブリみたいにわいてくる！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_430_aussie",
+  "tag": 3157,
+  "perm_name": "B40_430_Aussie",
+  "seconds": 2.046,
+  "speaker_ja": "海兵隊員",
+  "ja": "接敵！ コヴナントの部隊を追加で確認！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_450_bisenti",
+  "tag": 3158,
+  "perm_name": "B40_450_Bisenti",
+  "seconds": 4.42,
+  "speaker_ja": "海兵隊員",
+  "ja": "うわっ、チーフ！ コヴナントがあの岩場に陣取ってる！ こっちは釘付けだ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_450_mendoza",
+  "tag": 3159,
+  "perm_name": "B40_450_Mendoza",
+  "seconds": 3.117,
+  "speaker_ja": "海兵隊員",
+  "ja": "コヴナント部隊があの岩場に穴を掘ってます、チーフ！ 動けません！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_450_fitzgerald",
+  "tag": 3160,
+  "perm_name": "B40_450_Fitzgerald",
+  "seconds": 5.309,
+  "speaker_ja": "海兵隊員",
+  "ja": "マスターチーフ、コヴナントが頭上の岩場に陣取った。完全に釘付けだ。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_450_aussie",
+  "tag": 3161,
+  "perm_name": "B40_450_Aussie",
+  "seconds": 3.669,
+  "speaker_ja": "海兵隊員",
+  "ja": "コヴナントがあの岩場で掘ってるみたいだ、チーフ。完全に囲まれてる。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_460_cortana",
+  "tag": 3162,
+  "perm_name": "B40_460_Cortana",
+  "seconds": 1.219,
+  "speaker_ja": "コルタナ",
+  "ja": "この尾根を登らないと。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_470_cortana",
+  "tag": 3163,
+  "perm_name": "B40_470_Cortana",
+  "seconds": 7.901,
+  "speaker_ja": "コルタナ",
+  "ja": "海兵隊員、位置を維持して。あの砲台は私たちが処理する。マスターチーフ、尾根を登って固定砲台の下に回り込みましょう。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_480_bisenti",
+  "tag": 3164,
+  "perm_name": "B40_480_Bisenti",
+  "seconds": 4.577,
+  "speaker_ja": "海兵隊員",
+  "ja": "あの砲に英雄的な突撃をかける気はないぞ、コルタナ。位置を維持する。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_480_mendoza",
+  "tag": 3165,
+  "perm_name": "B40_480_Mendoza",
+  "seconds": 4.447,
+  "speaker_ja": "海兵隊員",
+  "ja": "位置維持！ 全員、目を離すな、マスターチーフを援護しろ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_480_fitzgerald",
+  "tag": 3166,
+  "perm_name": "B40_480_Fitzgerald",
+  "seconds": 2.47,
+  "speaker_ja": "海兵隊員",
+  "ja": "了解！ ここで持ちこたえてマスターチーフを援護する！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_480_aussie",
+  "tag": 3167,
+  "perm_name": "B40_480_Aussie",
+  "seconds": 1.678,
+  "speaker_ja": "海兵隊員",
+  "ja": "了解！ 位置を維持する。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_410_bisenti",
+  "tag": 3168,
+  "perm_name": "B40_410_Bisenti",
+  "seconds": 5.924,
+  "speaker_ja": "海兵隊員",
+  "ja": "しっ！ 今の聞こえたか？ ああ、コヴナントの降下艇が接近中！ 物陰に入れ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_410_mendoza",
+  "tag": 3169,
+  "perm_name": "B40_410_Mendoza",
+  "seconds": 7.187,
+  "speaker_ja": "海兵隊員",
+  "ja": "静かに！ 何か聞こえないか？ 降下艇だ！ コヴナントの降下艇が接近中！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_410_fitzgerald",
+  "tag": 3170,
+  "perm_name": "B40_410_Fitzgerald",
+  "seconds": 6.272,
+  "speaker_ja": "海兵隊員",
+  "ja": "静かに！ 誰か聞こえるか？ 降下艇！ コヴナントの降下艇が接近中！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_410_aussie",
+  "tag": 3171,
+  "perm_name": "B40_410_Aussie",
+  "seconds": 4.029,
+  "speaker_ja": "海兵隊員",
+  "ja": "うわっ！ 気を引き締めろ、野郎ども！ 敵の降下艇が接近中だ！ 動くぞ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_500_aussie",
+  "tag": 3172,
+  "perm_name": "B40_500_Aussie",
+  "seconds": 2.456,
+  "speaker_ja": "海兵隊員",
+  "ja": "コヴナントが後ろに降下してくる！ 挟まれた！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_510_cortana",
+  "tag": 3173,
+  "perm_name": "B40_510_Cortana",
+  "seconds": 10.104,
+  "speaker_ja": "コルタナ",
+  "ja": "コルタナよりズールー分隊。現在位置を付けた救難信号を送信した。その場で待機して回収を待って。マスターチーフと私は先に進む。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_520_bisenti",
+  "tag": 3174,
+  "perm_name": "B40_520_Bisenti",
+  "seconds": 3.3,
+  "speaker_ja": "海兵隊員",
+  "ja": "了解！ よし、回収ヘリが向かってるぞ！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_520_mendoza",
+  "tag": 3175,
+  "perm_name": "B40_520_Mendoza",
+  "seconds": 1.942,
+  "speaker_ja": "海兵隊員",
+  "ja": "了解！ 幸運を！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_520_fitzgerald",
+  "tag": 3176,
+  "perm_name": "B40_520_Fitzgerald",
+  "seconds": 3.271,
+  "speaker_ja": "海兵隊員",
+  "ja": "連中に地獄を見せてやってください。ズールー分隊、通信終了。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_520_aussie",
+  "tag": 3177,
+  "perm_name": "B40_520_Aussie",
+  "seconds": 2.383,
+  "speaker_ja": "海兵隊員",
+  "ja": "了解！ ズールー分隊、通信終了！"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_530_cortana",
+  "tag": 3178,
+  "perm_name": "B40_530_Cortana",
+  "seconds": 3.564,
+  "speaker_ja": "コルタナ",
+  "ja": "抵抗が強まっている、管制センターが近いはずよ。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_540_cortana",
+  "tag": 3179,
+  "perm_name": "B40_540_Cortana",
+  "seconds": 5.892,
+  "speaker_ja": "コルタナ",
+  "ja": "分析中。ここが管制室ね。控えめな造りだこと。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_570_cortana",
+  "tag": 3180,
+  "perm_name": "B40_570_Cortana",
+  "seconds": 5.82,
+  "speaker_ja": "コルタナ",
+  "ja": "管制センターの入口は、あのピラミッド構造の頂上にある。そこまで連れていって。中に入れるはずよ。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_550_cortana",
+  "tag": 3181,
+  "perm_name": "B40_550_Cortana",
+  "seconds": 5.66,
+  "speaker_ja": "コルタナ",
+  "ja": "見て、コヴナントのバンシーよ。管制構造物まで直接飛べるわ。他の誰にも触らせないで。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_560_cortana",
+  "tag": 3182,
+  "perm_name": "B40_560_Cortana",
+  "seconds": 4.142,
+  "speaker_ja": "コルタナ",
+  "ja": "警告！ コヴナントがバンシーを確保した。別のルートで降りないと。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_590_cortana",
+  "tag": 3183,
+  "perm_name": "B40_590_Cortana",
+  "seconds": 7.056,
+  "speaker_ja": "コルタナ",
+  "ja": "スキャン中。付近のコヴナント部隊は排除された。ヘイローの管制センターへ向かいましょう。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_600_cortana",
+  "tag": 3184,
+  "perm_name": "B40_600_Cortana",
+  "seconds": 4.203,
+  "speaker_ja": "コルタナ",
+  "ja": "管制センターの入口はピラミッドの頂上にある。そこへ行きましょう。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_580_cortana",
+  "tag": 3185,
+  "perm_name": "B40_580_Cortana",
+  "seconds": 3.448,
+  "speaker_ja": "コルタナ",
+  "ja": "あのゴーストを一機奪うべきね。火力が必要になる。"
+ },
+ {
+  "folder": "b40",
+  "clip": "b40_170_cortana",
+  "tag": 3186,
+  "perm_name": "B40_170_Cortana",
+  "seconds": 3.094,
+  "speaker_ja": "コルタナ",
+  "ja": "コヴナントがこの区域の海兵隊を全滅させたと思っていたわ。"
+ }
+]

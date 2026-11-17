@@ -1,0 +1,1703 @@
+[
+ {
+  "folder": "x10",
+  "clip": "keyes01",
+  "tag": 1747,
+  "perm_name": "keyes01",
+  "seconds": 3.14,
+  "speaker_ja": "キーズ艦長",
+  "ja": "コルタナ、知りたいのは奴らを振り切れたかだ。"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor01",
+  "tag": 1748,
+  "perm_name": "cor01",
+  "seconds": 1.866,
+  "speaker_ja": "コルタナ",
+  "ja": "答えは二人とも分かってるでしょ。"
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes02",
+  "tag": 1751,
+  "perm_name": "keyes02",
+  "seconds": 3.312,
+  "speaker_ja": "キーズ艦長",
+  "ja": "ブラインドジャンプで跳んだ。奴らはどうやって追えた？"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor02",
+  "tag": 1752,
+  "perm_name": "cor02",
+  "seconds": 2.981,
+  "speaker_ja": "コルタナ",
+  "ja": "先に着くのよ。コヴナントの艦は昔から速いもの。"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor03",
+  "tag": 1753,
+  "perm_name": "cor03",
+  "seconds": 4.473,
+  "speaker_ja": "コルタナ",
+  "ja": "リーチから光速で追われたのでは、回避の余地はほとんどなかった。"
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes03",
+  "tag": 1754,
+  "perm_name": "keyes03",
+  "seconds": 1.968,
+  "speaker_ja": "キーズ艦長",
+  "ja": "そうだ、通信も信号も切って航行していた。"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor04",
+  "tag": 1755,
+  "perm_name": "cor04",
+  "seconds": 3.669,
+  "speaker_ja": "コルタナ",
+  "ja": "減速するまで、亜空間に開けた穴は誰でも見つけられた。"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor04b",
+  "tag": 1758,
+  "perm_name": "cor04b",
+  "seconds": 2.186,
+  "speaker_ja": "コルタナ",
+  "ja": "奴らは惑星の反対側で待ち構えていた。"
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes04",
+  "tag": 1759,
+  "perm_name": "keyes04",
+  "seconds": 1.486,
+  "speaker_ja": "キーズ艦長",
+  "ja": "で、状況は？"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor05",
+  "tag": 1760,
+  "perm_name": "cor05",
+  "seconds": 3.323,
+  "speaker_ja": "コルタナ",
+  "ja": "戦闘機が偵察哨戒の残りを掃討中よ。大したことはない。"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor05b",
+  "tag": 1761,
+  "perm_name": "cor05b",
+  "seconds": 9.761,
+  "speaker_ja": "コルタナ",
+  "ja": "でも、CCS級艦隊の接近信号を複数特定したわ。一群あたり主力艦三隻。約90秒で、我らに群がってくる。"
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes05",
+  "tag": 1762,
+  "perm_name": "keyes05",
+  "seconds": 3.799,
+  "speaker_ja": "キーズ艦長",
+  "ja": "では決まりだ。艦を戦闘警戒アルファに戻せ。"
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes06",
+  "tag": 1763,
+  "perm_name": "keyes06",
+  "seconds": 1.495,
+  "speaker_ja": "キーズ艦長",
+  "ja": "全員、持ち場につけ。"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor06",
+  "tag": 1764,
+  "perm_name": "cor06",
+  "seconds": 0.749,
+  "speaker_ja": "コルタナ",
+  "ja": "全員ですか？"
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes07",
+  "tag": 1765,
+  "perm_name": "keyes07",
+  "seconds": 0.996,
+  "speaker_ja": "キーズ艦長",
+  "ja": "全員だ。"
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes08",
+  "tag": 1766,
+  "perm_name": "keyes08",
+  "seconds": 0.891,
+  "speaker_ja": "キーズ艦長",
+  "ja": "コルタナもだ。"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor07",
+  "tag": 1771,
+  "perm_name": "cor07",
+  "seconds": 0.369,
+  "speaker_ja": "コルタナ",
+  "ja": "ふうん。"
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes09",
+  "tag": 1782,
+  "perm_name": "keyes09",
+  "seconds": 2.412,
+  "speaker_ja": "キーズ艦長",
+  "ja": "旧友たちに熱烈な歓迎をしてやろう。"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor08",
+  "tag": 1783,
+  "perm_name": "cor08",
+  "seconds": 1.068,
+  "speaker_ja": "コルタナ",
+  "ja": "もう始めてるわ。"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor09",
+  "tag": 1790,
+  "perm_name": "cor01",
+  "seconds": 4.11,
+  "speaker_ja": "コルタナ",
+  "ja": "全戦闘要員へ。直ちに戦闘配置につけ。"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor10",
+  "tag": 1791,
+  "perm_name": "cor02",
+  "seconds": 7.671,
+  "speaker_ja": "コルタナ",
+  "ja": "第5小隊は11デッキの気密扉を確保。第14小隊は隔壁チャーリー14で第22戦術部隊と合流。"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor11",
+  "tag": 1792,
+  "perm_name": "cor03",
+  "seconds": 4.278,
+  "speaker_ja": "コルタナ",
+  "ja": "訓練ではない。繰り返す、訓練ではない。"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt01",
+  "tag": 1793,
+  "perm_name": "sgt01",
+  "seconds": 2.209,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "聞いたな！コルタナの言う通りに動け！"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05g",
+  "tag": 1794,
+  "perm_name": "1",
+  "seconds": 5.692,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "野郎ども、前方から目を離すな、指は引き金に。全員五体満足で家に帰るぞ。"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05h",
+  "tag": 1795,
+  "perm_name": "1",
+  "seconds": 1.054,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "そうだろ、海兵隊員ども？"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05",
+  "tag": 1796,
+  "perm_name": "sgt05a",
+  "seconds": 13.569,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "またしても、パイロット連中の尻拭いは我らの仕事だ。艦を降りて地上でコヴナントとやり合う。敵に会ったら頭蓋を背骨から引きちぎって、笑いながら投げ捨ててやれ！"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05b",
+  "tag": 1797,
+  "perm_name": "sgt05b",
+  "seconds": 1.411,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "そうだろ、海兵隊員ども？"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05c",
+  "tag": 1798,
+  "perm_name": "sgt05c",
+  "seconds": 15.006,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "連中に見せてやる、人類を敵にしたのは最悪の選択だったとな！弾が尽きるまで、あの間抜けな虫けらどもを吹き飛ばす。最後は奴らの生きた内臓で絞め殺す！"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05d",
+  "tag": 1799,
+  "perm_name": "sgt05d",
+  "seconds": 1.721,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "そうだろ、海兵隊員ども？"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05e",
+  "tag": 1800,
+  "perm_name": "sgt05e",
+  "seconds": 21.743,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "間抜けな虫どもを辺境まで誘い出したが、奴らが血眼になってる何かを見つけた。何だろうと渡すものか！くれてやるのは腹一杯の鉛と、溺れるほどの自分の血だ！"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05f",
+  "tag": 1801,
+  "perm_name": "sgt05f",
+  "seconds": 1.89,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "そうだろ、海兵隊員ども？"
+ },
+ {
+  "folder": "x10",
+  "clip": "mar01",
+  "tag": 1802,
+  "perm_name": "mar01",
+  "seconds": 1.443,
+  "speaker_ja": "海兵隊員",
+  "ja": "イエッサー！"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt06",
+  "tag": 1803,
+  "perm_name": "sgt06",
+  "seconds": 3.785,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "ああ、その通りだ！さっさと動け！駆け足！"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor12",
+  "tag": 1806,
+  "perm_name": "cor04",
+  "seconds": 6.087,
+  "speaker_ja": "コルタナ",
+  "ja": "全員へ。敵との交戦を再開する。艦外と艦内の接触が迫っている。"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt07",
+  "tag": 1807,
+  "perm_name": "sgt07",
+  "seconds": 3.294,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "コヴナントを間近で見たかった新兵どもめ！"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt08",
+  "tag": 1808,
+  "perm_name": "sgt08",
+  "seconds": 2.075,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "今日はお前らの運が向いてるぞ！"
+ },
+ {
+  "folder": "x10",
+  "clip": "tec01",
+  "tag": 1814,
+  "perm_name": "tec01",
+  "seconds": 2.229,
+  "speaker_ja": "冷凍技師",
+  "ja": "よし、解凍しよう。"
+ },
+ {
+  "folder": "x10",
+  "clip": "ass02",
+  "tag": 1815,
+  "perm_name": "ass02",
+  "seconds": 4.319,
+  "speaker_ja": "技術助手",
+  "ja": "了解、低レベルシステムを起動中。バイタルは良好です。"
+ },
+ {
+  "folder": "x10",
+  "clip": "ass03",
+  "tag": 1816,
+  "perm_name": "ass03",
+  "seconds": 2.043,
+  "speaker_ja": "技術助手",
+  "ja": "30秒で開封します。"
+ },
+ {
+  "folder": "x10",
+  "clip": "ass04",
+  "tag": 1817,
+  "perm_name": "ass04",
+  "seconds": 2.415,
+  "speaker_ja": "技術助手",
+  "ja": "熱反応あり！5秒でピン解除！"
+ },
+ {
+  "folder": "x20",
+  "clip": "chief01",
+  "tag": 1824,
+  "perm_name": "chief01",
+  "seconds": 1.271,
+  "speaker_ja": "マスターチーフ",
+  "ja": "キーズ艦長。"
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes01",
+  "tag": 1827,
+  "perm_name": "keyes01",
+  "seconds": 1.637,
+  "speaker_ja": "キーズ艦長",
+  "ja": "会えて嬉しいぞ、マスターチーフ。"
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes02",
+  "tag": 1828,
+  "perm_name": "keyes02",
+  "seconds": 1.419,
+  "speaker_ja": "キーズ艦長",
+  "ja": "状況は芳しくない。"
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes02b",
+  "tag": 1829,
+  "perm_name": "keyes02b",
+  "seconds": 2.824,
+  "speaker_ja": "キーズ艦長",
+  "ja": "コルタナは最善を尽くしたが、勝ち目はほとんどなかった。"
+ },
+ {
+  "folder": "x20",
+  "clip": "cor01",
+  "tag": 1830,
+  "perm_name": "cor01",
+  "seconds": 3.921,
+  "speaker_ja": "コルタナ",
+  "ja": "コヴナントの上位戦艦12隻に対し、ハルシオン級巡洋艦1隻。"
+ },
+ {
+  "folder": "x20",
+  "clip": "cor01b",
+  "tag": 1832,
+  "perm_name": "cor01b",
+  "seconds": 1.596,
+  "speaker_ja": "コルタナ",
+  "ja": "その比率なら、三隻で満足よ。"
+ },
+ {
+  "folder": "x20",
+  "clip": "cor01c",
+  "tag": 1833,
+  "perm_name": "cor01c",
+  "seconds": 1.051,
+  "speaker_ja": "コルタナ",
+  "ja": "いえ、四隻ね。"
+ },
+ {
+  "folder": "x20",
+  "clip": "cor02",
+  "tag": 1834,
+  "perm_name": "cor02",
+  "seconds": 0.766,
+  "speaker_ja": "コルタナ",
+  "ja": "おやすみ。"
+ },
+ {
+  "folder": "x20",
+  "clip": "chief02",
+  "tag": 1835,
+  "perm_name": "chief02",
+  "seconds": 2.366,
+  "speaker_ja": "マスターチーフ",
+  "ja": "お前の運転のおかげじゃないな。"
+ },
+ {
+  "folder": "x20",
+  "clip": "cor03",
+  "tag": 1836,
+  "perm_name": "cor03",
+  "seconds": 1.126,
+  "speaker_ja": "コルタナ",
+  "ja": "やっぱり寂しかったのね。"
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes03",
+  "tag": 1841,
+  "perm_name": "keyes03",
+  "seconds": 1.03,
+  "speaker_ja": "キーズ艦長",
+  "ja": "報告しろ。"
+ },
+ {
+  "folder": "x20",
+  "clip": "cor04",
+  "tag": 1842,
+  "perm_name": "cor04",
+  "seconds": 3.486,
+  "speaker_ja": "コルタナ",
+  "ja": "乗り込み部隊の一隊だったはず。反物質爆薬でしょうね。"
+ },
+ {
+  "folder": "x20",
+  "clip": "flightofficer01",
+  "tag": 1843,
+  "perm_name": "davididunn",
+  "seconds": 2.862,
+  "speaker_ja": "飛行士官",
+  "ja": "主砲の射撃管制がダウンしています！"
+ },
+ {
+  "folder": "x20",
+  "clip": "cor05",
+  "tag": 1844,
+  "perm_name": "cor05",
+  "seconds": 2.226,
+  "speaker_ja": "コルタナ",
+  "ja": "キーズ艦長、主砲は最後の攻撃手段だったのに。"
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes04",
+  "tag": 1845,
+  "perm_name": "keyes04",
+  "seconds": 5.343,
+  "speaker_ja": "キーズ艦長",
+  "ja": "よし。コール・プロトコル第2条を発動する。オータムを放棄する。"
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes05",
+  "tag": 1846,
+  "perm_name": "keyes05",
+  "seconds": 1.486,
+  "speaker_ja": "キーズ艦長",
+  "ja": "つまりお前もだ、コルタナ。"
+ },
+ {
+  "folder": "x20",
+  "clip": "cor06",
+  "tag": 1847,
+  "perm_name": "cor06",
+  "seconds": 2.064,
+  "speaker_ja": "コルタナ",
+  "ja": "え、何ですって？ 艦と運命を共にする気？"
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes06",
+  "tag": 1850,
+  "perm_name": "keyes06",
+  "seconds": 1.567,
+  "speaker_ja": "キーズ艦長",
+  "ja": "まあ、そんなところだ。"
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes07",
+  "tag": 1851,
+  "perm_name": "keyes07",
+  "seconds": 2.769,
+  "speaker_ja": "キーズ艦長",
+  "ja": "我らが見つけた物体に、オータムを着陸させてみる。"
+ },
+ {
+  "folder": "x20",
+  "clip": "cor07",
+  "tag": 1852,
+  "perm_name": "cor07",
+  "seconds": 4.008,
+  "speaker_ja": "コルタナ",
+  "ja": "失礼ながら艦長、この戦争には死んだ英雄で十分です。"
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes08",
+  "tag": 1853,
+  "perm_name": "keyes08",
+  "seconds": 10.159,
+  "speaker_ja": "キーズ艦長",
+  "ja": "気遣いは有り難いが、決めるのは私ではない。規則は明白だ。艦載AIの破壊も捕獲も絶対に容認できない。つまり、お前は艦を降りるのだ。"
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes09",
+  "tag": 1854,
+  "perm_name": "keyes09",
+  "seconds": 6.275,
+  "speaker_ja": "キーズ艦長",
+  "ja": "緊急着陸地点をいくつか選び、私のニューラルレースに送れ。それから中枢の転送準備をしろ。"
+ },
+ {
+  "folder": "x20",
+  "clip": "cor08",
+  "tag": 1855,
+  "perm_name": "cor08",
+  "seconds": 0.737,
+  "speaker_ja": "コルタナ",
+  "ja": "了解、艦長。"
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes10",
+  "tag": 1858,
+  "perm_name": "keyes10",
+  "seconds": 10.255,
+  "speaker_ja": "キーズ艦長",
+  "ja": "そこでお前の出番だ、チーフ。コルタナをこの艦から連れ出し、敵から守れ。奴らに捕まれば全てを知られる。戦力展開、兵器研究もだ。"
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes10b",
+  "tag": 1859,
+  "perm_name": "keyes10b",
+  "seconds": 0.958,
+  "speaker_ja": "キーズ艦長",
+  "ja": "地球へ。"
+ },
+ {
+  "folder": "x20",
+  "clip": "chief03",
+  "tag": 1860,
+  "perm_name": "chief03",
+  "seconds": 0.848,
+  "speaker_ja": "マスターチーフ",
+  "ja": "了解した。"
+ },
+ {
+  "folder": "x20",
+  "clip": "cor09",
+  "tag": 1861,
+  "perm_name": "cor09",
+  "seconds": 4.368,
+  "speaker_ja": "コルタナ",
+  "ja": "着陸シーケンスを開始するまで、オータムは回避運動を続けます。"
+ },
+ {
+  "folder": "x20",
+  "clip": "cor09b",
+  "tag": 1862,
+  "perm_name": "cor09b",
+  "seconds": 4.42,
+  "speaker_ja": "コルタナ",
+  "ja": "どうせ聞かないでしょうけど、最終進入は私のサブルーチンに任せた方がいいわ。"
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes12",
+  "tag": 1863,
+  "perm_name": "keyes12",
+  "seconds": 2.818,
+  "speaker_ja": "キーズ艦長",
+  "ja": "見事だ、コルタナ。感謝する。"
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes12b",
+  "tag": 1864,
+  "perm_name": "keyes12b",
+  "seconds": 0.938,
+  "speaker_ja": "キーズ艦長",
+  "ja": "準備はいいか？"
+ },
+ {
+  "folder": "x20",
+  "clip": "cor10",
+  "tag": 1865,
+  "perm_name": "cor10",
+  "seconds": 0.821,
+  "speaker_ja": "コルタナ",
+  "ja": "引き抜いて。"
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes14",
+  "tag": 1868,
+  "perm_name": "keyes14",
+  "seconds": 1.956,
+  "speaker_ja": "キーズ艦長",
+  "ja": "幸運を祈る、マスターチーフ。"
+ },
+ {
+  "folder": "x20",
+  "clip": "x20_unique3",
+  "tag": 1869,
+  "perm_name": "foley3",
+  "seconds": 7.84,
+  "speaker_ja": "",
+  "ja": "止めるつもりはない。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_340_cortana",
+  "tag": 1875,
+  "perm_name": "A10_flavor_340_Cortana",
+  "seconds": 4.058,
+  "speaker_ja": "コルタナ",
+  "ja": "ふうん。あなたのアーキテクチャ、オータムのとあまり変わらないわね。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_350_chief",
+  "tag": 1876,
+  "perm_name": "A10_flavor_350_Chief",
+  "seconds": 1.55,
+  "speaker_ja": "マスターチーフ",
+  "ja": "変な気は起こすな。"
+ },
+ {
+  "folder": "x30",
+  "clip": "mar1_01",
+  "tag": 1955,
+  "perm_name": "mar1_01",
+  "seconds": 1.567,
+  "speaker_ja": "海兵隊員",
+  "ja": "うわ、やばい、やばい。"
+ },
+ {
+  "folder": "x30",
+  "clip": "mar1_02",
+  "tag": 1956,
+  "perm_name": "mar1_02",
+  "seconds": 0.688,
+  "speaker_ja": "海兵隊員",
+  "ja": "ヒィッ！"
+ },
+ {
+  "folder": "x30",
+  "clip": "cor_01",
+  "tag": 1957,
+  "perm_name": "cor_01",
+  "seconds": 2.296,
+  "speaker_ja": "コルタナ",
+  "ja": "今すぐ離れるのが得策よ。"
+ },
+ {
+  "folder": "x30",
+  "clip": "che_01",
+  "tag": 1961,
+  "perm_name": "che_01",
+  "seconds": 0.758,
+  "speaker_ja": "マスターチーフ",
+  "ja": "全速だ！"
+ },
+ {
+  "folder": "x30",
+  "clip": "lif_01",
+  "tag": 1962,
+  "perm_name": "lif_01",
+  "seconds": 1.402,
+  "speaker_ja": "",
+  "ja": "あ、艦長！"
+ },
+ {
+  "folder": "x30",
+  "clip": "lif_02",
+  "tag": 1977,
+  "perm_name": "lif_02",
+  "seconds": 3.039,
+  "speaker_ja": "",
+  "ja": "切り離し完了、最低安全距離へ向かいます。"
+ },
+ {
+  "folder": "x30",
+  "clip": "mar1_03",
+  "tag": 1980,
+  "perm_name": "mar1_03",
+  "seconds": 2.696,
+  "speaker_ja": "海兵隊員",
+  "ja": "助かりますよね、隊長？こんなとこで死にたくないです。"
+ },
+ {
+  "folder": "x30",
+  "clip": "cor_02",
+  "tag": 1981,
+  "perm_name": "cor_02",
+  "seconds": 0.482,
+  "speaker_ja": "コルタナ",
+  "ja": "見て！"
+ },
+ {
+  "folder": "x30",
+  "clip": "mar2_01",
+  "tag": 1984,
+  "perm_name": "mar2_01",
+  "seconds": 1.506,
+  "speaker_ja": "海兵隊員",
+  "ja": "あれは何です、少尉？"
+ },
+ {
+  "folder": "x30",
+  "clip": "lif_04",
+  "tag": 1985,
+  "perm_name": "lif_04",
+  "seconds": 2.424,
+  "speaker_ja": "",
+  "ja": "知るかよ、でも着陸するしかねえ。"
+ },
+ {
+  "folder": "x30",
+  "clip": "mar1_04",
+  "tag": 1986,
+  "perm_name": "mar1_04_brian",
+  "seconds": 1.765,
+  "speaker_ja": "海兵隊員",
+  "ja": "奴らを撃つか？艦がやられてる！"
+ },
+ {
+  "folder": "x30",
+  "clip": "cor_03",
+  "tag": 1987,
+  "perm_name": "cor_03",
+  "seconds": 3.544,
+  "speaker_ja": "コルタナ",
+  "ja": "やはり。オータムが加速している。キーズが手動で突っ込んでいるわ。"
+ },
+ {
+  "folder": "x30",
+  "clip": "lif_05",
+  "tag": 2013,
+  "perm_name": "lif_05",
+  "seconds": 4.49,
+  "speaker_ja": "",
+  "ja": "全員注意、いよいよだ。5秒でリングの大気圏に突入する。"
+ },
+ {
+  "folder": "x30",
+  "clip": "cor_04",
+  "tag": 2014,
+  "perm_name": "cor_04",
+  "seconds": 1.675,
+  "speaker_ja": "コルタナ",
+  "ja": "座っていた方がいいんじゃない？"
+ },
+ {
+  "folder": "x30",
+  "clip": "che_02",
+  "tag": 2015,
+  "perm_name": "che_02",
+  "seconds": 0.763,
+  "speaker_ja": "マスターチーフ",
+  "ja": "大丈夫だ。"
+ },
+ {
+  "folder": "x30",
+  "clip": "cor_05",
+  "tag": 2016,
+  "perm_name": "cor_05",
+  "seconds": 2.157,
+  "speaker_ja": "コルタナ",
+  "ja": "まだ指があったら、交差させてるとこよ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_540_crewman",
+  "tag": 2878,
+  "perm_name": "A10_540_crewman",
+  "seconds": 4.191,
+  "speaker_ja": "クルー1",
+  "ja": "マスターチーフ、こちらは確保済みです。他で必要でしょう。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_570_bisenti",
+  "tag": 2879,
+  "perm_name": "A10_570_Bisenti",
+  "seconds": 2.624,
+  "speaker_ja": "海兵隊員",
+  "ja": "チーフ、コルタナが急いで艦橋へ来いと。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_650_fitzgerald",
+  "tag": 2880,
+  "perm_name": "A10_650_Fitzgerald",
+  "seconds": 2.232,
+  "speaker_ja": "海兵隊員",
+  "ja": "何だ今の？ 何かにぶつかったのか？"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_660_mendoza",
+  "tag": 2881,
+  "perm_name": "A10_660_Mendoza",
+  "seconds": 1.62,
+  "speaker_ja": "海兵隊員",
+  "ja": "動け！エアロックまで戻れ！"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_670_bisenti",
+  "tag": 2882,
+  "perm_name": "A10_670_Bisenti",
+  "seconds": 2.064,
+  "speaker_ja": "海兵隊員",
+  "ja": "先に行ってくれ、チーフ。ここは我らが押さえる。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_680_mendoza",
+  "tag": 2883,
+  "perm_name": "A10_680_Mendoza",
+  "seconds": 2.148,
+  "speaker_ja": "海兵隊員",
+  "ja": "撃たれてる！手を貸してくれ！"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_580_aussie",
+  "tag": 2884,
+  "perm_name": "A10_580_Aussie",
+  "seconds": 3.895,
+  "speaker_ja": "海兵隊員",
+  "ja": "チーフ、艦長が至急艦橋に来いと。ついてきてください。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_230_cortana",
+  "tag": 2885,
+  "perm_name": "A10_flavor_230_Cortana",
+  "seconds": 6.011,
+  "speaker_ja": "コルタナ",
+  "ja": "奴らは救命艇のエアロックを使って強襲艇を繋いでる。こちらが出れば、奴らが入ってくる。抜け目ないクソ野郎どもね。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_250_cortana",
+  "tag": 2886,
+  "perm_name": "A10_flavor_250_Cortana",
+  "seconds": 2.252,
+  "speaker_ja": "コルタナ",
+  "ja": "頭を下げて。今は二人でここにいるのよ、忘れた？"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_260_cortana",
+  "tag": 2887,
+  "perm_name": "A10_flavor_260_Cortana",
+  "seconds": 2.694,
+  "speaker_ja": "コルタナ",
+  "ja": "海兵隊員たちに助けが要るわ、チーフ。得意なことをして。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_240_cortana",
+  "tag": 2888,
+  "perm_name": "A10_flavor_240_Cortana",
+  "seconds": 1.675,
+  "speaker_ja": "コルタナ",
+  "ja": "コヴナントが上の踊り場にいるわ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_710_cortana",
+  "tag": 2889,
+  "perm_name": "A10_710_Cortana",
+  "seconds": 1.727,
+  "speaker_ja": "コルタナ",
+  "ja": "救命ポッドが射出中、急ぎましょう！"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_730_cortana",
+  "tag": 2890,
+  "perm_name": "A10_730_Cortana",
+  "seconds": 4.003,
+  "speaker_ja": "コルタナ",
+  "ja": "コヴナントが救命ポッドを破壊している。あのリングに我らを行かせたくないのね。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_740_cortana",
+  "tag": 2891,
+  "perm_name": "A10_740_Cortana",
+  "seconds": 1.567,
+  "speaker_ja": "コルタナ",
+  "ja": "警告、隔壁扉が閉鎖中。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_750_cortana",
+  "tag": 2892,
+  "perm_name": "A10_750_Cortana",
+  "seconds": 4.51,
+  "speaker_ja": "コルタナ",
+  "ja": "艦の整備用通路を使うしかないわ。ナビポイントに従って、開口部まで進んで。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_810_cortana",
+  "tag": 2893,
+  "perm_name": "A10_810_Cortana",
+  "seconds": 2.11,
+  "speaker_ja": "コルタナ",
+  "ja": "コヴナントは、あなたの寝込みを襲いたかったみたいね。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_270_cortana",
+  "tag": 2894,
+  "perm_name": "A10_flavor_270_Cortana",
+  "seconds": 4.804,
+  "speaker_ja": "コルタナ",
+  "ja": "上部構造の損傷は大きい。オータムがこれ以上どれだけ耐えられるか分からない。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_820_cortana",
+  "tag": 2895,
+  "perm_name": "A10_820_Cortana",
+  "seconds": 2.754,
+  "speaker_ja": "コルタナ",
+  "ja": "最後の救命艇が一つ！射出前に乗り込んで！"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_770_cortana",
+  "tag": 2897,
+  "perm_name": "A10_770_Cortana",
+  "seconds": 2.667,
+  "speaker_ja": "コルタナ",
+  "ja": "動体センサーを起動、安全な出口を探しましょう。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_780_cortana",
+  "tag": 2898,
+  "perm_name": "A10_780_Cortana",
+  "seconds": 2.139,
+  "speaker_ja": "コルタナ",
+  "ja": "もうすぐそこよ！別の道を探して！"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_790_cortana",
+  "tag": 2899,
+  "perm_name": "A10_790_Cortana",
+  "seconds": 2.093,
+  "speaker_ja": "コルタナ",
+  "ja": "近すぎるわ、別のルートを探さないと。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_800_cortana",
+  "tag": 2900,
+  "perm_name": "A10_800_Cortana",
+  "seconds": 1.474,
+  "speaker_ja": "コルタナ",
+  "ja": "動体センサー、異常なし。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_010_cortana",
+  "tag": 2927,
+  "perm_name": "A10_flavor_010_Cortana",
+  "seconds": 7.332,
+  "speaker_ja": "コルタナ",
+  "ja": "火力班はアルファからシエラの防御位置へ報告せよ。センサーがコヴナントの強襲艇の接近を示している。乗り込み阻止の準備を。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_020_cortana",
+  "tag": 2928,
+  "perm_name": "A10_flavor_020_Cortana",
+  "seconds": 5.834,
+  "speaker_ja": "コルタナ",
+  "ja": "警報！全員へ！左舷4、7、12デッキに乗り込み部隊！ベーカー班、交戦せよ！"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_030_cortana",
+  "tag": 2929,
+  "perm_name": "A10_flavor_030_Cortana",
+  "seconds": 5.097,
+  "speaker_ja": "コルタナ",
+  "ja": "警告、左舷3と9デッキにコヴナントの侵入。アルファ班、乗り込んだ敵と交戦せよ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_040_cortana",
+  "tag": 2930,
+  "perm_name": "A10_flavor_040_Cortana",
+  "seconds": 5.256,
+  "speaker_ja": "コルタナ",
+  "ja": "右舷8から10デッキに敵の乗り込み部隊。エコー班、コヴナント部隊を迎撃せよ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_050_cortana",
+  "tag": 2931,
+  "perm_name": "A10_flavor_050_Cortana",
+  "seconds": 7.213,
+  "speaker_ja": "コルタナ",
+  "ja": "左舷4、5、7、8、11デッキにコヴナントの強襲艇を探知。全戦闘班は応戦せよ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_060_cortana",
+  "tag": 2932,
+  "perm_name": "A10_flavor_060_Cortana",
+  "seconds": 5.494,
+  "speaker_ja": "コルタナ",
+  "ja": "ベーカー班より報告、左舷7デッキでコヴナント部隊と交戦中。警備班は支援に向かえ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_070_cortana",
+  "tag": 2933,
+  "perm_name": "A10_flavor_070_Cortana",
+  "seconds": 6.789,
+  "speaker_ja": "コルタナ",
+  "ja": "警告、右舷4と6デッキにコヴナントの侵入。シエラ班、激しい抵抗中。警備班は支援せよ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_080_cortana",
+  "tag": 2934,
+  "perm_name": "A10_flavor_080_Cortana",
+  "seconds": 7.909,
+  "speaker_ja": "コルタナ",
+  "ja": "警報！アルファとチャーリー班が左舷5から9デッキで激戦を報告。フォックストロット班は右舷8と10デッキへ移動し待機せよ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_090_cortana",
+  "tag": 2935,
+  "perm_name": "A10_flavor_090_Cortana",
+  "seconds": 4.6,
+  "speaker_ja": "コルタナ",
+  "ja": "予備戦闘班タンゴからエックスレイ、左舷5と6デッキへ速やかに。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_100_cortana",
+  "tag": 2936,
+  "perm_name": "A10_flavor_100_Cortana",
+  "seconds": 3.657,
+  "speaker_ja": "コルタナ",
+  "ja": "予備戦闘班オスカーとロメオ、左舷9から11デッキへ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_110_captkeyes",
+  "tag": 2937,
+  "perm_name": "A10_flavor_110_CaptKeyes",
+  "seconds": 4.226,
+  "speaker_ja": "キーズ艦長",
+  "ja": "7と8デッキの戦闘班、第二防御位置まで後退せよ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_120_captkeyes",
+  "tag": 2938,
+  "perm_name": "A10_flavor_120_CaptKeyes",
+  "seconds": 5.567,
+  "speaker_ja": "キーズ艦長",
+  "ja": "5から9デッキの予備戦闘班、第二防御位置まで後退せよ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_130_captkeyes",
+  "tag": 2939,
+  "perm_name": "A10_flavor_130_CaptKeyes",
+  "seconds": 5.097,
+  "speaker_ja": "キーズ艦長",
+  "ja": "1から4デッキの乗組員と作戦要員、直ちに避難ポイントへ報告せよ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_140_captkeyes",
+  "tag": 2940,
+  "perm_name": "A10_flavor_140_CaptKeyes",
+  "seconds": 5.105,
+  "speaker_ja": "キーズ艦長",
+  "ja": "9から12デッキの乗組員と作戦要員、今すぐ避難ポイントへ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_150_captkeyes",
+  "tag": 2941,
+  "perm_name": "A10_flavor_150_CaptKeyes",
+  "seconds": 4.717,
+  "speaker_ja": "キーズ艦長",
+  "ja": "残りの乗組員と作戦要員、救命艇へ向かい、避難ポイントまで下がれ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_160_captkeyes",
+  "tag": 2942,
+  "perm_name": "A10_flavor_160_CaptKeyes",
+  "seconds": 4.185,
+  "speaker_ja": "キーズ艦長",
+  "ja": "アルファからノヴェンバーの戦闘班、最寄りの避難ポイントへ撤収。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_170_captkeyes",
+  "tag": 2943,
+  "perm_name": "A10_flavor_170_CaptKeyes",
+  "seconds": 3.585,
+  "speaker_ja": "キーズ艦長",
+  "ja": "シエラからヴィクターの戦闘班、退避準備。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_210_captkeyes",
+  "tag": 2944,
+  "perm_name": "A10_flavor_210_CaptKeyes",
+  "seconds": 4.336,
+  "speaker_ja": "キーズ艦長",
+  "ja": "全戦闘要員、第三防御位置まで後退。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_101_cryotech",
+  "tag": 2945,
+  "perm_name": "A10_101_CryoTech",
+  "seconds": 2.043,
+  "speaker_ja": "冷凍技師",
+  "ja": "いいですよ、こちらを見てください。始めます。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_261_cryotech",
+  "tag": 2946,
+  "perm_name": "A10_261_CryoTech",
+  "seconds": 2.395,
+  "speaker_ja": "冷凍技師",
+  "ja": "こちらを見てください、始めますので。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_011_cryoassist",
+  "tag": 2947,
+  "perm_name": "A10_011_CryoAssist",
+  "seconds": 2.325,
+  "speaker_ja": "技術助手",
+  "ja": "カプセルは正常、サイクル完了。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_010_cryotech",
+  "tag": 2948,
+  "perm_name": "A10_010_CryoTech",
+  "seconds": 3.561,
+  "speaker_ja": "冷凍技師",
+  "ja": "急な解凍で申し訳ありません、マスターチーフ。今は少し慌ただしくて。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_020_cryotech",
+  "tag": 2949,
+  "perm_name": "A10_020_CryoTech",
+  "seconds": 2.017,
+  "speaker_ja": "冷凍技師",
+  "ja": "見当識の混乱は、すぐに収まるはずです。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_030_cryoassist",
+  "tag": 2950,
+  "perm_name": "A10_030_CryoAssist",
+  "seconds": 2.72,
+  "speaker_ja": "技術助手",
+  "ja": "お帰りなさい、チーフ。すぐに戦闘可能にします。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_040_cryotech",
+  "tag": 2951,
+  "perm_name": "A10_040_CryoTech",
+  "seconds": 4.856,
+  "speaker_ja": "冷凍技師",
+  "ja": "チーフ、部屋を見回してください。戦闘スーツの診断用に校正値を取る必要があります。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_050_cryotech",
+  "tag": 2952,
+  "perm_name": "A10_050_CryoTech",
+  "seconds": 1.176,
+  "speaker_ja": "冷凍技師",
+  "ja": "結構です。ありがとう。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_051_cryoassist",
+  "tag": 2953,
+  "perm_name": "A10_051_CryoAssist",
+  "seconds": 2.223,
+  "speaker_ja": "技術助手",
+  "ja": "健康モニターを起動します。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_052_cryotech",
+  "tag": 2954,
+  "perm_name": "A10_052_CryoTech",
+  "seconds": 2.159,
+  "speaker_ja": "冷凍技師",
+  "ja": "バイタルは正常、凍傷もありません。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_070_cryotech",
+  "tag": 2955,
+  "perm_name": "A10_070_CryoTech",
+  "seconds": 2.334,
+  "speaker_ja": "冷凍技師",
+  "ja": "はい、冷凍カプセルから出てください。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_080_cryotech",
+  "tag": 2958,
+  "perm_name": "A10_080_CryoTech",
+  "seconds": 6.615,
+  "speaker_ja": "冷凍技師",
+  "ja": "覚醒促進剤を二倍投与しました。冷凍室を少し歩いて、準備ができたら光学診断ステーションへ来てください。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_090_cryotech",
+  "tag": 2959,
+  "perm_name": "A10_090_CryoTech",
+  "seconds": 1.393,
+  "speaker_ja": "冷凍技師",
+  "ja": "赤い四角の上に立ってください。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_130_cryotech",
+  "tag": 2960,
+  "perm_name": "A10_130_CryoTech",
+  "seconds": 4.615,
+  "speaker_ja": "冷凍技師",
+  "ja": "通常は兵器技術員が照準センサーを整備しますが、時間がないのです、チーフ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_140_cryotech",
+  "tag": 2961,
+  "perm_name": "A10_140_CryoTech",
+  "seconds": 4.569,
+  "speaker_ja": "冷凍技師",
+  "ja": "点滅するパネルを順に見て照準してください。ロックオンすると色が変わります。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_150_cryotech",
+  "tag": 2962,
+  "perm_name": "A10_150_CryoTech",
+  "seconds": 1.617,
+  "speaker_ja": "冷凍技師",
+  "ja": "よし、良さそうです。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_160_cryoassist",
+  "tag": 2963,
+  "perm_name": "A10_160_CryoAssist",
+  "seconds": 5.947,
+  "speaker_ja": "技術助手",
+  "ja": "チーフ、校正エラーが出ています。視点の上下を反転させるので、そちらの方が良いか確認してください。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_170_cryoassist",
+  "tag": 2964,
+  "perm_name": "A10_170_CryoAssist",
+  "seconds": 2.148,
+  "speaker_ja": "技術助手",
+  "ja": "もう一度、点滅するライトを狙ってください。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_210_cryoassist",
+  "tag": 2965,
+  "perm_name": "A10_210_CryoAssist",
+  "seconds": 4.168,
+  "speaker_ja": "技術助手",
+  "ja": "了解、視点の反転はそのままにします。後で変えたければご自身で変更できます。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_220_cryoassist",
+  "tag": 2966,
+  "perm_name": "A10_220_CryoAssist",
+  "seconds": 4.104,
+  "speaker_ja": "技術助手",
+  "ja": "了解、視点は通常のままにします。後で変えたければご自身で変更できます。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_180_cryoassist",
+  "tag": 2967,
+  "perm_name": "A10_180_CryoAssist",
+  "seconds": 1.962,
+  "speaker_ja": "技術助手",
+  "ja": "そちらの方が良いですか、それとも戻しますか？"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_190_cryoassist",
+  "tag": 2968,
+  "perm_name": "A10_190_CryoAssist",
+  "seconds": 2.531,
+  "speaker_ja": "技術助手",
+  "ja": "では、もう一度上下を見てください。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_200_cryoassist",
+  "tag": 2969,
+  "perm_name": "A10_200_CryoAssist",
+  "seconds": 2.22,
+  "speaker_ja": "技術助手",
+  "ja": "そのままにしますか、それとももう一度切り替えますか？"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_230_cryoassist",
+  "tag": 2970,
+  "perm_name": "A10_230_CryoAssist",
+  "seconds": 2.096,
+  "speaker_ja": "技術助手",
+  "ja": "エネルギーシールドの試験を始められます。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_240_cryotech",
+  "tag": 2971,
+  "perm_name": "A10_240_CryoTech",
+  "seconds": 2.203,
+  "speaker_ja": "冷凍技師",
+  "ja": "エネルギーシールド試験ステーションまでついてきてください。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_260_cryotech",
+  "tag": 2972,
+  "perm_name": "A10_260_CryoTech",
+  "seconds": 2.453,
+  "speaker_ja": "冷凍技師",
+  "ja": "黄色い四角の上に立ってください。すぐ済みます。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_310_cryotech",
+  "tag": 2973,
+  "perm_name": "A10_310_CryoTech",
+  "seconds": 2.267,
+  "speaker_ja": "冷凍技師",
+  "ja": "了解、チーフのエネルギーシールドを起動してください。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_320_cryoassist",
+  "tag": 2974,
+  "perm_name": "A10_320_CryoAssist",
+  "seconds": 2.65,
+  "speaker_ja": "技術助手",
+  "ja": "了解。シールド値、満充電です。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_330_cryotech",
+  "tag": 2975,
+  "perm_name": "A10_330_CryoTech",
+  "seconds": 2.842,
+  "speaker_ja": "冷凍技師",
+  "ja": "はい、シールドを落として自動充電を試験してください。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_340_cryoassist",
+  "tag": 2977,
+  "perm_name": "A10_340_CryoAssist",
+  "seconds": 2.981,
+  "speaker_ja": "技術助手",
+  "ja": "通常充電中、全項目正常です。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_350_captkeyes",
+  "tag": 2978,
+  "perm_name": "A10_350_CaptKeyes",
+  "seconds": 4.484,
+  "speaker_ja": "キーズ艦長",
+  "ja": "艦橋から冷凍室2へ。こちらはキーズ艦長。マスターチーフを直ちに艦橋へ寄越せ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_360_cryotech",
+  "tag": 2979,
+  "perm_name": "A10_360_CryoTech",
+  "seconds": 2.667,
+  "speaker_ja": "冷凍技師",
+  "ja": "艦長、今夜は兵器診断を省略せざるを得ません。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_370_captkeyes",
+  "tag": 2980,
+  "perm_name": "A10_370_CaptKeyes",
+  "seconds": 1.173,
+  "speaker_ja": "キーズ艦長",
+  "ja": "急げ、乗員。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_380_cryotech",
+  "tag": 2981,
+  "perm_name": "A10_380_CryoTech",
+  "seconds": 0.682,
+  "speaker_ja": "冷凍技師",
+  "ja": "了解。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_390_cryotech",
+  "tag": 2982,
+  "perm_name": "A10_390_CryoTech",
+  "seconds": 3.233,
+  "speaker_ja": "冷凍技師",
+  "ja": "艦長がいらついてる、急ごう。武器はあとで探しますよ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_400_cryoassist",
+  "tag": 2983,
+  "perm_name": "A10_400_CryoAssist",
+  "seconds": 2.548,
+  "speaker_ja": "技術助手",
+  "ja": "了解、せめて自己診断は回しっぱなしにしておきます。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_410_cryotech",
+  "tag": 2984,
+  "perm_name": "A10_410_CryoTech",
+  "seconds": 2.56,
+  "speaker_ja": "冷凍技師",
+  "ja": "いい考えだ。サム、避難班と合流しろ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_420_cryoassist",
+  "tag": 2985,
+  "perm_name": "A10_420_CryoAssist",
+  "seconds": 3.384,
+  "speaker_ja": "技術助手",
+  "ja": "了解。コンピューターを初期化したら、すぐ出ます。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_430_cryoassist",
+  "tag": 2987,
+  "perm_name": "A10_430_CryoAssist",
+  "seconds": 5.529,
+  "speaker_ja": "技術助手",
+  "ja": "なんてこと、扉を破ろうとしてる！警備！冷凍室2に侵入者！"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_440_cryoassist",
+  "tag": 2988,
+  "perm_name": "A10_440_CryoAssist",
+  "seconds": 5.23,
+  "speaker_ja": "技術助手",
+  "ja": "やめて！頼むから！ノーッ！"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_449_cryotech",
+  "tag": 2989,
+  "perm_name": "A10_449_CryoTech",
+  "seconds": 1.3,
+  "speaker_ja": "冷凍技師",
+  "ja": "サム！サム！"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_681_cortana",
+  "tag": 2990,
+  "perm_name": "A10_681_Cortana",
+  "seconds": 3.706,
+  "speaker_ja": "コルタナ",
+  "ja": "待って。あの扉を抜ける必要があるけど、爆発で損傷している。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_682_cortana",
+  "tag": 2991,
+  "perm_name": "A10_682_Cortana",
+  "seconds": 8.71,
+  "speaker_ja": "コルタナ",
+  "ja": "解析中。扉の制御機構はオフラインだけど、損傷が大きい。銃床で叩き割れるはずよ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_450_cryotech",
+  "tag": 2993,
+  "perm_name": "A10_450_CryoTech",
+  "seconds": 1.611,
+  "speaker_ja": "冷凍技師",
+  "ja": "急ぐぞ、ここから出るんだ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_460_cryotech",
+  "tag": 2994,
+  "perm_name": "A10_460_CryoTech",
+  "seconds": 0.557,
+  "speaker_ja": "冷凍技師",
+  "ja": "こっちだ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_480_crewman",
+  "tag": 3000,
+  "perm_name": "A10_480_crewman",
+  "seconds": 2.604,
+  "speaker_ja": "クルー1",
+  "ja": "後ろだ！すぐ後ろに来てる！"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_490_crewman2",
+  "tag": 3001,
+  "perm_name": "A10_490_crewman2",
+  "seconds": 2.818,
+  "speaker_ja": "クルー1",
+  "ja": "隔壁扉を閉めろ！急げ！急げ！"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_500_crewman3",
+  "tag": 3002,
+  "perm_name": "A10_500_crewman3",
+  "seconds": 1.225,
+  "speaker_ja": "クルー1",
+  "ja": "待ってくれ！"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_610_aussie",
+  "tag": 3003,
+  "perm_name": "A10_610_Aussie",
+  "seconds": 0.83,
+  "speaker_ja": "海兵隊員",
+  "ja": "離れろ、チーフ！"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_620_aussie",
+  "tag": 3004,
+  "perm_name": "A10_620_Aussie",
+  "seconds": 1.576,
+  "speaker_ja": "海兵隊員",
+  "ja": "キーズ艦長が待っています。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_290_captkeyes",
+  "tag": 3005,
+  "perm_name": "A10_flavor_290_CaptKeyes",
+  "seconds": 3.593,
+  "speaker_ja": "キーズ艦長",
+  "ja": "弾は込めてないんだ、若いの。進みながら弾を探すしかない。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_300_captkeyes",
+  "tag": 3006,
+  "perm_name": "A10_flavor_300_CaptKeyes",
+  "seconds": 2.984,
+  "speaker_ja": "キーズ艦長",
+  "ja": "動け、マスターチーフ。ここでお前にできることはない。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_310_captkeyes",
+  "tag": 3007,
+  "perm_name": "A10_flavor_310_CaptKeyes",
+  "seconds": 3.164,
+  "speaker_ja": "キーズ艦長",
+  "ja": "命令だ、兵士。この艦から降りろ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_641_cortana",
+  "tag": 3008,
+  "perm_name": "A10_641_Cortana",
+  "seconds": 4.67,
+  "speaker_ja": "コルタナ",
+  "ja": "行かないと、チーフ。コヴナントに完全に占拠される前に、この艦を降りないと。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_642_cortana",
+  "tag": 3009,
+  "perm_name": "A10_642_Cortana",
+  "seconds": 1.515,
+  "speaker_ja": "コルタナ",
+  "ja": "何してるのよ？"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_643_cortana",
+  "tag": 3010,
+  "perm_name": "A10_643_Cortana",
+  "seconds": 3.939,
+  "speaker_ja": "コルタナ",
+  "ja": "警備班、艦橋へ。マスターチーフが暴走した。取り押さえて、みんな。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_690_captkeyes",
+  "tag": 3016,
+  "perm_name": "A10_690_CaptKeyes",
+  "seconds": 7.056,
+  "speaker_ja": "キーズ艦長",
+  "ja": "全員へ、艦長だ。退艦準備。戦闘班は作戦要員が脱出するまで侵入者を防げ。"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_700_captkeyes",
+  "tag": 3017,
+  "perm_name": "A10_700_CaptKeyes",
+  "seconds": 1.152,
+  "speaker_ja": "キーズ艦長",
+  "ja": "幸運を祈る。キーズ、通信終わり。"
+ }
+]
