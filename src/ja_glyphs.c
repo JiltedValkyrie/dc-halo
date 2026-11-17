@@ -21,7 +21,6 @@ static size_t file_bytes;
 static glyph_pool_t pool;
 static pvr_ptr_t tex;
 static pvr_poly_hdr_t hdr[GLYPH_POOL_SLOTS];
-static uint32_t bucket;
 static int waited;
 
 static unsigned rd32(const uint8_t *p) { return p[0] | (unsigned)p[1] << 8 | (unsigned)p[2] << 16 | (unsigned)p[3] << 24; }
@@ -86,21 +85,26 @@ const char *ja_glyphs_open(const char *path, size_t ram_floor, uint32_t vram_res
     }
     file = data; count = n; file_bytes = (size_t)size;
     glyph_pool_reset(&pool);
-    bucket = 0; waited = 0;
+    waited = 0;
     return NULL;
+}
+
+/* F-LANG-JA: the pool's line is one frame, not a timer bucket: the frame-begin hooks (after pvr_scene_begin) call this once, and every draw of the frame shares the line */
+void ja_glyphs_frame(void) {
+    if (!file) return;
+    glyph_pool_line(&pool);
+    waited = 0;
 }
 
 const jg_entry_t *ja_glyph_use(unsigned id, const void **header) {
     if (!file) return NULL;
     const jg_entry_t *e = find(id);
     if (!e) return NULL;
-    const uint32_t now = (uint32_t)(timer_ms_gettime64() >> 4);   /* a 16 ms bucket is one frame's worth: its slots are not taken again within it */
-    if (now != bucket) { bucket = now; waited = 0; glyph_pool_line(&pool); }
     int fresh;
     const int slot = glyph_pool_get(&pool, e->id, &fresh);
     if (slot < 0) return NULL;
     if (fresh) {
-        if (!waited) { pvr_wait_render_done(); waited = 1; }   /* the render of the last frame may still read a slot of an earlier bucket: once a bucket */
+        if (!waited) { pvr_wait_render_done(); waited = 1; }   /* the render of the last frame may still read a slot of an earlier line: once a frame */
         const uint8_t *bits = file + 16u + (size_t)count * sizeof(jg_entry_t) + (size_t)(e - (const jg_entry_t *)(file + 16)) * JG_BYTES;
         pvr_txr_load_ex((void *)bits, (pvr_ptr_t)((uintptr_t)tex + (unsigned)slot * JG_BYTES), JG_CELL, JG_CELL, PVR_TXRLOAD_4BPP);
     }

@@ -20644,6 +20644,14 @@
   {
    "text": "QUIET",
    "tr": "MINIMO"
+  },
+  {
+   "text": "RED TEAM",
+   "tr": "SQUADRA ROSSA"
+  },
+  {
+   "text": "BLUE TEAM",
+   "tr": "SQUADRA BLU"
   }
- ]
+]
 }

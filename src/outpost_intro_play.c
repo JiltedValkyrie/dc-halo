@@ -11,6 +11,7 @@
 #include "credits_clock.h"
 #include "frame_pace.h"
 #include "hud.h"
+#include "ja_glyphs.h"   /* F-LANG-JA: the pool's line per frame (ja_glyphs_frame) */
 #include "menu_sink_hud.h"
 #include "outpost_intro.h"
 #include "outpost_reader.h"
@@ -94,7 +95,7 @@ int outpost_intro_play(const char tag[5], int female, int music_volume) {
         if (in.close) skipped = 1;   /* START, B or Esc */
         if (skipped) break;
         oi_music_frame(audio_music_ready(), music, outpost_intro_volume(t, music_volume), audio_poll, audio_music_set_volume);
-        pvr_wait_ready(); pvr_scene_begin(); pvr_list_begin(PVR_LIST_TR_POLY);
+        pvr_wait_ready(); pvr_scene_begin(); ja_glyphs_frame(); pvr_list_begin(PVR_LIST_TR_POLY);   /* F-LANG-JA: the pool's line per frame */
         outpost_intro_draw(&sink, t, tag, female);
         pvr_list_finish();
         frame_pace_wait(1);
@@ -161,7 +162,7 @@ int outpost_reader_play_doc(const oi_doc_t *d, const char tag[5], int female, in
         oi_music_frame(audio_music_ready(), music, music_volume, audio_poll, audio_music_set_volume);   /* the one pump of the stream per frame, as the opening's loop does */
         fade = fade + dt * 2.0f > 1.0f ? 1.0f : fade + dt * 2.0f;
         mw_hint_t hints[3] = { { MW_BTN_UPDOWN, "SCROLL" }, { MW_BTN_A, r.auto_on ? "PAUSE" : "PLAY" }, { MW_BTN_B, "BACK" } };
-        pvr_wait_ready(); pvr_scene_begin(); pvr_list_begin(PVR_LIST_TR_POLY);
+        pvr_wait_ready(); pvr_scene_begin(); ja_glyphs_frame(); pvr_list_begin(PVR_LIST_TR_POLY);   /* F-LANG-JA: the pool's line per frame */
         outpost_doc_draw(&sink, d, r.y, fade, (float)(now - start) * 0.001f, tag, female, hints, 3);
         pvr_list_finish();
         frame_pace_wait(1);
