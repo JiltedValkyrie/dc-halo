@@ -243,6 +243,7 @@ static int disc_configured(void) {
     if(!f)return 0;
     fclose(f);return 1;
 }
+int directory_console_disc_configured(void){return disc_configured();}
 int directory_console_begin(int gather,int hosting) {
     if(c)return 1;
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE

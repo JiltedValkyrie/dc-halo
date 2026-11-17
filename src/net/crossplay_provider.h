@@ -41,6 +41,7 @@ int crossplay_platform_start(void *(*fn)(void *), void *arg, void **thread);
 void crossplay_platform_join(void *thread);
 size_t crossplay_platform_ca(uint8_t *out, size_t cap); /* 0 = missing */
 int crossplay_platform_seed(void *context, uint8_t out[64], uint32_t *utc);
+void crossplay_platform_entropy_note(void);   /* #423: a point in time the player chose (the JOIN press): timer_ns and the pad edges go into the local seed's mix (crossplay_provider_kos.c) */
 int crossplay_platform_get(const crossplay_fetch_t *, crossplay_fetch_stats_t *);
 void crossplay_platform_report(const crossplay_fetch_stats_t *, const crossplay_catalog_t *, int error,
                                uint32_t poll_max_us, uint32_t frame_max_us, uint32_t frames);

@@ -63,6 +63,8 @@ int directory_console_begin(int gather,int hosting) {
 int directory_console_poll(void) {if(!console_live)return 0;console_live=0;return 1;}
 void directory_console_cancel(void) {console_live=0;}
 int directory_console_active(void) {return console_live;}
+int directory_mock_disc_configured=1;   /* #423: 0 = a disc without DIRDCE.CFG */
+int directory_console_disc_configured(void) {return directory_mock_disc_configured;}
 void directory_platform_disarm(void) {directory_mock_disarmed++;}
 void directory_setup_present(uint8_t state,uint8_t needed) {setup.state=state;setup.needed=needed;setup.revision++;}
 #endif

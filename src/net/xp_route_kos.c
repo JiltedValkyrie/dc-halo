@@ -5,6 +5,7 @@
 #include "xp_route.h"
 #include "../net.h"
 #include "directory_platform.h"
+#include "crossplay_provider.h"
 #include "monocypher.h"
 #include <kos.h>
 #include <arch/timer.h>
@@ -140,7 +141,15 @@ static void *worker(void *arg) {
 #endif
     unsigned i;
     memset(&s, 0, sizeof s);
-    if (directory_platform_seed(r->seed, &utc)) { r->failure = XP_FAIL_ENTROPY; r->state = XP_FAILED; report(r, "seed"); goto wait; }
+    /* #423: the VMU seed when there is one, else the list's local HKDF seed (a console with no DCE enrollment can join too): the session's ephemeral key and nonces come from it. */
+    if (crossplay_platform_seed(NULL, r->seed, &utc)) { r->failure = XP_FAIL_ENTROPY; r->state = XP_FAILED; report(r, "seed"); goto wait; }
+    {   /* #423 (Parity): key the stretch with the invite (it carries the host's key hash), so two sessions never share a stream and a table made ahead does not fit */
+        uint8_t msg[XP_INVITE_TEXT + 1], fresh[64];
+        memcpy(msg, r->invite, XP_INVITE_TEXT);
+        for (i = 0; i < 2; i++) { msg[XP_INVITE_TEXT] = (uint8_t)i; xp_hmac(r->seed, sizeof r->seed, msg, sizeof msg, fresh + 32 * i); }
+        memcpy(r->seed, fresh, sizeof r->seed);
+        crypto_wipe(fresh, sizeof fresh);
+    }
     for (i = 0; i < sizeof brokers / sizeof *brokers && i < XP_MAX_ENDPOINTS; i++) if (lookup(r, brokers[i], 1883, &s.brokers[s.broker_count])) s.broker_count++;
     if (lookup(r, "stun.cloudflare.com", 3478, &s.stun[s.stun_count])) s.stun_count++;
     if (lookup(r, "stun.l.google.com", 19302, &s.stun[s.stun_count])) s.stun_count++;
@@ -176,6 +185,7 @@ int xp_route_start(const char *invite) {
     if (!(r = calloc(1, sizeof *r))) return -1;
     mutex_init(&r->lock, MUTEX_TYPE_NORMAL);
     memcpy(r->invite, invite, XP_INVITE_TEXT);
+    crossplay_platform_entropy_note();   /* #423: the player's JOIN press is a point in time the local seed folds in */
     r->state = XP_REACHING;
     r->tunnel.udp_fd = -1;
     r->thread = thd_create_ex(&attr, worker, r);

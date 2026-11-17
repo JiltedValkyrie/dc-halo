@@ -3,6 +3,13 @@
 #include "crossplay_provider.h"
 #include "crossplay_official.h"
 #include "directory_platform.h"
+#include "directory_browser.h"
+#include <mbedtls/hkdf.h>
+#include <mbedtls/md.h>
+#include <mbedtls/platform_util.h>
+#include <malloc.h>
+#include <string.h>
+#include <time.h>
 #include "../net.h"
 #include <kos.h>
 #include <arch/timer.h>
@@ -12,7 +19,9 @@
 #endif
 
 int crossplay_platform_modem(void) { return net_link_type() == NET_LINK_MODEM; }
+static void entropy_edges(void);
 int crossplay_platform_link(void) {
+    entropy_edges();
     switch (net_link_state()) {
     case NET_L_UP: return CROSSPLAY_LINK_UP;
     case NET_L_FAILED: return CROSSPLAY_LINK_FAILED;
@@ -60,13 +69,52 @@ size_t crossplay_platform_pins(char *out, size_t cap) {
     fclose(f);
     return n;
 }
+/* #423 (her order: FIND MATCH without DIRDCE.CFG): a console with no VMU seed (no DCE enrollment) still loads the public list. The list is public data and its integrity is
+ * the CA chain + hostname + the pins, not this randomness: a weak client random lets a passive observer read the list, nothing more. So the list ONLY (never a stored, signed or
+ * sent-as-identity key; directory_platform_seed stays strict for the publish, relay, console setup and the join route) mixes the clocks and the RAM state through HKDF-SHA256.
+ * The time is the RTC (mbedtls checks the certificate dates against it); below the floor (a dead battery reads 1950 / 1998) it is refused as the clock page: no verify-none and
+ * no time from the server. */
+#define CROSSPLAY_CLOCK_FLOOR 1767225600u   /* 2026-01-01 00:00 UTC: this image is newer than this */
+/* Jitter the local seed folds in (Parity ruling 2026-11-17: tens of bits of boot timing alone can be searched): the timer_ns of the last 16 controller button edges seen while the
+ * list is polled (the player's own presses, microsecond-scale unpredictable) and the low bits of the last fetch's name lookup / handshake times. ESTIMATE: unmeasured on hardware. */
+#define EDGE_RING 16u
+static uint64_t edge_ns[EDGE_RING];
+static uint32_t edge_n, last_buttons, last_dns_ms, last_hs_ms;
+static void edge_add(void) { edge_ns[edge_n++ % EDGE_RING] = timer_ns_gettime64(); }
+static void entropy_edges(void) {
+    maple_device_t *pad = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
+    cont_state_t *st = pad ? (cont_state_t *)maple_dev_status(pad) : NULL;
+    if (!st) return;
+    if (st->buttons != last_buttons) { last_buttons = st->buttons; edge_add(); }
+}
+void crossplay_platform_entropy_note(void) { entropy_edges(); edge_add(); }
+static int local_list_seed(uint8_t out[64], uint32_t *utc) {
+    static uint32_t counter;
+    const time_t now = time(NULL);
+    if (now < (time_t)CROSSPLAY_CLOCK_FLOOR || (uint64_t)now > UINT32_MAX) return DB_ERR_CLOCK;
+    struct mallinfo mi = mallinfo();
+    uint8_t ikm[36 + EDGE_RING * 8 + 8];
+    const uint64_t ns = timer_ns_gettime64();
+    const uint32_t us = (uint32_t)timer_us_gettime64(), rt = (uint32_t)now, fr = (uint32_t)mi.fordblks, ar = (uint32_t)mi.arena, n = ++counter;
+    memcpy(ikm, &ns, 8); memcpy(ikm + 8, &us, 4); memcpy(ikm + 12, &rt, 4); memcpy(ikm + 16, &fr, 4); memcpy(ikm + 20, &ar, 4); memcpy(ikm + 24, &n, 4);
+    const uint32_t sp = (uint32_t)(uintptr_t)&mi, used = (uint32_t)mi.uordblks;
+    memcpy(ikm + 28, &sp, 4); memcpy(ikm + 32, &used, 4);   /* the caller's stack address and the used heap */
+    memcpy(ikm + 36, edge_ns, sizeof edge_ns); memcpy(ikm + 36 + sizeof edge_ns, &last_dns_ms, 4); memcpy(ikm + 40 + sizeof edge_ns, &last_hs_ms, 4);
+    const int r = mbedtls_hkdf(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), NULL, 0, ikm, sizeof ikm, (const unsigned char *)"HaloDCE list seed", 17, out, 64);
+    mbedtls_platform_zeroize(ikm, sizeof ikm);
+    if (r) return DB_ERR_ENTROPY;
+    *utc = (uint32_t)now;
+    return DB_ERR_NONE;
+}
 int crossplay_platform_seed(void *context, uint8_t out[64], uint32_t *utc) {
     (void)context;
-    return directory_platform_seed(out, utc);
+    const int error = directory_platform_seed(out, utc);   /* the VMU ratchet when there is one: unchanged */
+    return error == DB_ERR_ENTROPY ? local_list_seed(out, utc) : error;
 }
 int crossplay_platform_get(const crossplay_fetch_t *f, crossplay_fetch_stats_t *stats) { return crossplay_https_get(f, stats); }
 void crossplay_platform_report(const crossplay_fetch_stats_t *s, const crossplay_catalog_t *c, int error,
                                uint32_t poll_max_us, uint32_t frame_max_us, uint32_t frames) {
+    last_dns_ms = (uint32_t)s->ms_dns; last_hs_ms = (uint32_t)s->ms_handshake;   /* #423: seed jitter */
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
     /* Once per fetch; numbers only. */
     printf("XPLIST error=%d http=%u tls=%d bytes=%u ms_dns=%u ms_hs=%u ms_total=%u tls_peak=%u lines=%u kept=%u bad=%u dup=%u long=%u poll_max_us=%u frame_max_us=%u frames=%u heap=%u\n",
