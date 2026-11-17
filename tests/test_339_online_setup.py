@@ -48,7 +48,8 @@ class Source(unittest.TestCase):
         for rel, disc in (("Makefile", "$(DISC_ASSETS)"), ("mk/mp.mk", "$(MP_DISC_ASSETS)")):
             self.assertIn('$(if $(filter 1,$(DIRECTORY_CONSOLE_SETUP)),"$(PYTHON)" tools/net/stage_directory_config.py --disc "%s"' % disc, read(rel))
         self.assertIn("\nDIRECTORY_CONFIG_FILE=\n", read("config/paths.example.cfg"))
-        self.assertIn("DIRECTORY_CONFIG_FILE ?= $(shell sed -n 's/^DIRECTORY_CONFIG_FILE=//p' config/config.local", read("mk/mp.mk"))
+        self.assertIn("DIRECTORY_CONFIG_FILE ?= $(or $(shell sed -n 's/^DIRECTORY_CONFIG_FILE=//p' config/config.local", read("mk/mp.mk"))
+        self.assertIn("$(wildcard config/dirdce.cfg))", read("mk/mp.mk"))
 
 
 class Stage(unittest.TestCase):
