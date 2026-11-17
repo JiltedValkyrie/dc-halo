@@ -2040,18 +2040,22 @@ static void page_mp_join(page_t *p, const menu_t *m) {
          * blue under their headings (src/menu_xp_lobby.h). Two plates no longer fit the panel past four. */
         const int top = md_panel ? md_rows_end + 32 : NET_PLATE_TOP;
         xp_lobby_cell_t cell[XP_LOBBY_MAX];
-        const int bottom = xp_lobby_layout(xr->players, xr->teams, xr->team, CARD_X, CARD_W, top, cell);
+        /* Gouache 2026-11-16: one left edge, the ADDRESS row's; white names, only the two headings carry a muted team tint; one heading size
+         * (Saira at its nominal 84 %, never fitted: a long translation takes the colour word alone); YOU dim grey. */
+        const int x0 = md_panel ? PANEL_TEXT_X : CARD_X, w0 = md_panel ? PANEL_VALUE_R - PANEL_TEXT_X : CARD_W;
+        const int bottom = xp_lobby_layout(xr->players, xr->teams, xr->team, x0, w0, top, cell);
         if (xr->teams) {
-            p->s->text(p->s->user, MW_FONT_ITEM, CARD_X, top + 12, "RED TEAM", 0xffd98c8cu, 100);
-            p->s->text(p->s->user, MW_FONT_ITEM, CARD_X + (CARD_W - XP_LOBBY_GAP) / 2 + XP_LOBBY_GAP, top + 12, "BLUE TEAM", 0xff8c8cd9u, 100);
+            int hp; const mw_font_t hf = mw_saira14_or_small(&hp);
+            p->s->text(p->s->user, hf, x0, top + 12, "RED TEAM", 0xffd98c8cu, hp);
+            p->s->text(p->s->user, hf, x0 + (w0 - XP_LOBBY_GAP) / 2 + XP_LOBBY_GAP, top + 12, "BLUE TEAM", 0xff84a4d2u, hp);
         }
         for (unsigned i = 0; i < xr->players; i++) {
-            char line[NET_NAME_LEN + 8];
-            lang_snprintf(line, sizeof line, "%s%s%s", xr->name[i], i == xr->you ? "  " : "", i == xr->you ? "YOU" : "");
-            const uint32_t ink = !xr->teams ? MW_ITEM : (xr->team[i] & 1u) ? 0xffb8b8f0u : 0xfff0b8b8u;
-            mw_text_fit(p->s, MW_FONT_SMALL, cell[i].x, cell[i].y + 14, line, ink, cell[i].w, 100, 80, 0);
+            const char *you = i == xr->you ? lang_tr("YOU") : NULL;
+            const int youw = you ? tw(p->s, MW_FONT_SMALL, you, 100) + 8 : 0;
+            mw_text_fit(p->s, MW_FONT_SMALL, cell[i].x, cell[i].y + 14, xr->name[i], MW_ITEM, cell[i].w - youw, 100, 80, 0);
+            if (you) { const int nw = tw(p->s, MW_FONT_SMALL, xr->name[i], 100), room = cell[i].w - youw; p->s->text(p->s->user, MW_FONT_SMALL, cell[i].x + (nw < room ? nw : room) + 8, cell[i].y + 14, you, 0xff808080u, 100); }
         }
-        mw_text_fit(p->s, MW_FONT_SMALL, CARD_X, bottom + 18, c.note, MW_MUTE, CARD_W, 100, 80, 0);
+        mw_text_fit(p->s, MW_FONT_SMALL, x0, bottom + 18, !strcmp(c.note, "Connected to a PC host. Matches come in a later build.") ? "Waiting for the host to start the match." : c.note, MW_MUTE, w0, 100, 80, 0);
     } else if (m->mp_native && row == MP_JOIN_GO && v->players) {
         const int top = md_panel ? md_rows_end + 32 : NET_PLATE_TOP;   /* UI-11: under the rows, inside the panel, as the lobby */
         for (unsigned i = 0; i < v->players && i < 2u; i++)   /* a PC host's native match: two plates */
