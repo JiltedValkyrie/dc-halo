@@ -89,7 +89,8 @@ class MpMakefile(unittest.TestCase):
 
     def test_console_setup_in_the_stamp(self):   # it changes menu.h's MP_HUB_* enum and campaign.c: a flip must rebuild every MP object
         mp = (ROOT / "mk" / "mp.mk").read_text(encoding="utf-8")
-        self.assertIn('@echo "$(MP_OPENCE) $(MP_OPENCE_WORLD_PROBE) $(MP_CHUPATHINGY) $(DIRECTORY_CONSOLE_SETUP)" > $@.tmp', mp)
+        self.assertIn('@echo "$(MP_OPENCE) $(MP_OPENCE_WORLD_PROBE) $(MP_CHUPATHINGY) $(DIRECTORY_CONSOLE_SETUP)$(if $(filter 1,$(XP_VEHICLES)), vehicles)'
+                      '$(if $(filter 1,$(XP_AUTOJOIN)), autojoin)$(if $(filter-out 0,$(XP_QA_AUTOPILOT)), autopilot$(XP_QA_AUTOPILOT))" > $@.tmp', mp)   # crossplay F: the XP switches rebuild too
         self.assertIn("$(MP_OBJS) $(MP_ONLY_OBJS): $(MP_OPENCE_STAMP)", mp)
 
     def test_every_verbose_object_on_the_serial_stamp(self):   # an object compiled with -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) must rebuild when the tier flips
