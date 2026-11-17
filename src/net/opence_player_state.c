@@ -129,9 +129,16 @@ static int take_one(opence_player_state_t *s, unsigned slot, uint32_t tick,
         p->host_tick = tick;
         return 1;
     }
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+    /* XP_VEHICLES: a seated unit's state (RIDING: the vehicle and the seat, no PLACED pose: network_distributed.c:1875-1879) is taken;
+     * the seat it names is the level's to apply (opence_vehicles.h opence_vehicle_riding). */
+    if ((u->flags & OPENCE_UNIT_PREDICTED) && slot != s->local_slot)
+        return OPENCE_PLAYER_UNSUPPORTED;
+#else
     if ((u->parts & OPENCE_UNIT_RIDING) ||
         ((u->flags & OPENCE_UNIT_PREDICTED) && slot != s->local_slot))
         return OPENCE_PLAYER_UNSUPPORTED;
+#endif
     if (!resolve) return OPENCE_PLAYER_OBJECT;
     memset(&object, 0, sizeof(object));
     if (resolve(user, u->unit_id, &object) != 1 ||

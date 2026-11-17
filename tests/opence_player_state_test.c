@@ -296,8 +296,24 @@ static void test_wire_rejection_and_reset(void)
     n=alive(b,17,A_ID,OPENCE_UNIT_PLACED,1,16384,0);
     memmove(b+13,b+7,n-7); n+=6; b[2]|=OPENCE_UNIT_RIDING;
     w32(b+7,(uint32_t)R_ID); w16(b+11,0);
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+    /* XP_VEHICLES: the riding part is taken with the vehicle and seat it names (the level applies the seat) */
+    CHECK(take(&s,&objects,100,b,n,1)==1);
+    CHECK(s.player[0].unit.vehicle_id==R_ID && s.player[0].unit.seat==0 && (s.player[0].unit.parts&OPENCE_UNIT_RIDING));
+    s=saved;
+    /* a native rider has no PLACED pose: the last pose stays, the vehicle and seat change */
+    n=alive(b,17,A_ID,OPENCE_UNIT_PLACED,5,16384,0);
+    CHECK(take(&s,&objects,100,b,n,1)==1);
+    n=alive(b,17,A_ID,0,0,12000,0);
+    memmove(b+13,b+7,n-7); n+=6; b[2]|=OPENCE_UNIT_RIDING;
+    w32(b+7,(uint32_t)R_ID); w16(b+11,2);
+    CHECK(take(&s,&objects,101,b,n,1)==1);
+    CHECK(s.player[0].unit.position[0]==5 && s.player[0].unit.vehicle_id==R_ID && s.player[0].unit.seat==2 && s.player[0].unit.body==12000);
+    s=saved;
+#else
     CHECK(take(&s,&objects,100,b,n,1)==OPENCE_PLAYER_UNSUPPORTED);
     CHECK(memcmp(&s,&saved,sizeof(s))==0);
+#endif
     n=alive(b,17,A_ID,OPENCE_UNIT_PLACED,1,16384,0);
     w32(b+7,UINT32_C(0x7fc00000));
     CHECK(take(&s,&objects,100,b,n,1)==OPENCE_PLAYER_INVALID);

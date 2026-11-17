@@ -41,7 +41,12 @@ enum opence_capability {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
 /* The POC links actual movement, inventory, weapons and report owners.
  * This is implementation selection, NOT a claim of hardware/live acceptance. */
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+/* XP_VEHICLES (default off): native vehicles are bound (src/net/opence_vehicles.h), so a map with placed vehicles is admitted. */
+#define OPENCE_CONTENT_GAME_CAPABILITIES OPENCE_CAP_ALL
+#else
 #define OPENCE_CONTENT_GAME_CAPABILITIES (OPENCE_CAP_ALL & ~OPENCE_CAP_VEHICLES)
+#endif
 #else
 #define OPENCE_CONTENT_GAME_CAPABILITIES 0u
 #endif

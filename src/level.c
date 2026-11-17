@@ -1278,6 +1278,9 @@ static int firefight_mode;
 #include "net/opence_authority.h"
 #include "net/opence_weapons.h"
 #include "net/opence_reports.h"
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+#include "net/opence_vehicles.h"   /* XP_VEHICLES: native vehicle objects and seats (default off) */
+#endif
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
 opence_lobby_t *mp_net_native_probe_take(void);
@@ -1391,6 +1394,9 @@ static void mp_level_vehicles_guest(float dt, float focus[3]);   /* a guest's ve
 static void mp_vehicles_filter(void);   /* vehicle_models_load, before its models: the variant set's placements (below level_multiplayer) */
 static const char *mp_vehicles_file(void);   /* the match's vehicles table: the folder's vehicles.bin, or a hosted Halo 2 map's own (map_mp_t vehicles; Zanzibar in bloodgulch, #52) */
 #define VEHICLES_FILE() (mp_mode ? mp_vehicles_file() : map_file("vehicles.bin"))
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+static void mp_native_vehicles_frame(float dt, float focus[3]);   /* XP_VEHICLES: a native crossplay match's vehicles, the host's, eased (below mp_native_change) */
+#endif
 #define MP_VEH_OK(pi) (!mp_mode || (pi) >= 64u || (mp_veh_allowed >> (pi) & 1u))
 #include "mp_colours.h"   /* F15.c: each match player's change colour (team red / blue, else the profile row) */
 static uint8_t mp_colour_row[MP_MAX_PLAYERS];   /* the profile row of player p this match (mp_level_colours) */
@@ -10970,6 +10976,9 @@ static uint32_t vehicle_armed_types(void) {
 static void vehicles_frame(float dt, float focus[3]) {
 #if DCE_MULTIPLAYER
     if (mp_level_guest()) { mp_level_vehicles_guest(dt, focus); return; }
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+    if (mp_mode == 3) { mp_native_vehicles_frame(dt, focus); return; }   /* never vehicles_reconcile: the host's creates make them (mp_native_create) */
+#endif
 #endif
     vehicle_traces_frame = 0;
     if (!vehicle_ready || !coll_loaded()) { memset(actor_vehicle, 0, sizeof(actor_vehicle)); return; }
@@ -38814,6 +38823,9 @@ static void vehicle_player_enter(int vi, int seat) {
 static void vehicle_player_action(void) {
 #if DCE_MULTIPLAYER
     if (mp_level_guest()) return;   /* the press travels in INPUT; the host answers in the next SNAP (mp_level_remote_seat) */
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+    if (mp_mode == 3) return;   /* XP_VEHICLES: a native host answers in a unit state (network_distributed.c:2670-2690) */
+#endif
 #endif
     const int vi = vehicle_offer.object, seat = vehicle_offer.seat;
     if (vi < 0 || vi >= VEHICLE_MAX || !vehicles.v[vi].created) return;
@@ -40295,6 +40307,9 @@ static void vehicle_player_request_exit(void) {
     if (player_vehicle < 0) return;
 #if DCE_MULTIPLAYER
     if (mp_level_guest() && !mp_nv_wire_exit) return;   /* the press travels in INPUT; the host answers (F-NET-VEH-SEATS) */
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+    if (mp_mode == 3) return;   /* XP_VEHICLES: the native host's unit state ends the seat (mp_native_vehicle_seat) */
+#endif
 #endif
     const vehicle_t *v = &vehicles.v[player_vehicle];
     int clip = player_seat < VEHICLE_SEATS_DRAWN && vehicle_seat_draw[v->type][player_seat].ok ? vehicle_seat_draw[v->type][player_seat].exit : -1;
@@ -48303,6 +48318,11 @@ typedef struct {
     float bounding_offset[3];
     int8_t desired_weapon, desired_grenade, desired_zoom;
     uint8_t crouch;
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+    mp_nv_track_t veh_track[VEHICLE_MAX];   /* XP_VEHICLES: the host's newest pose of each vehicle slot (36 x 56 B) */
+    opence_vehicle_exit_t veh_exit;         /* XP_VEHICLES: out of a seat, waiting for the host's placed position (opence_vehicles.h) */
+    opence_vehicle_log_t veh_log;           /* XP_VEHICLES: XPVEH serial rows this match (opence_vehicle_log) */
+#endif
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
     uint32_t biped_tag;
@@ -49150,7 +49170,13 @@ static void mp_vehicles_filter(void) {
     const int set = MP_LEVEL_VEHICLE_SET >= 0 ? MP_LEVEL_VEHICLE_SET : mp_live ? (int)mp_live->game.v.vehicle_set : mp_vehicle_set_slayer(0);   /* the GAME OPTIONS' choice on the type's own set */
     /* online: the ticket's set (ROSTER flags), so both ends load and place the same; the dial-up limits depend on it (net_limits.h) */
     const unsigned tf = mp_mode == 2 && mp_run ? mp_run->online.ticket.flags : 0u;
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+    /* XP_VEHICLES: in a native match the host's variant decides which exist (its creates); every type up to the scorpion is loaded */
+    const int online_set = mp_mode == 3 ? MP_VEH_SET_DEFAULT :
+        mp_mode != 2 || !mp_run ? set : !(tf & NET_LIMIT_VEHICLES) ? MP_VEH_SET_NONE : MP_LEVEL_VEHICLE_SET >= 0 ? set : (int)net_limit_vehicle_set(tf);
+#else
     const int online_set = mp_mode != 2 || !mp_run ? set : !(tf & NET_LIMIT_VEHICLES) ? MP_VEH_SET_NONE : MP_LEVEL_VEHICLE_SET >= 0 ? set : (int)net_limit_vehicle_set(tf);
+#endif
     unsigned kept = 0, unnamed = 0, per[MP_VEH_TYPES + 1] = { 0 };
     mp_veh_allowed = 0;
     for (unsigned pi = 0; pi < vehicle_defs.placement_count && pi < 64u; pi++) {
@@ -52618,10 +52644,171 @@ static int mp_native_promote(mp_run_t *r,opence_player_inbox_t *p) {
 }
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+/* XP_VEHICLES (plan: docs/archive/multiplayer/XP_VEHICLES_20261110.md; phases P1 see, P2 ride, P3a host-driven). The host's vehicles are the host's
+ * (network_objects.c:6-21): built at the free vehicles.bin placement of their tag nearest the host's position (opence_vehicle_pick), posed from
+ * the host's object states and eased as the DC-to-DC guest's (mp_nv_smooth), never simulated here; seats only on the host's word (unit states). */
+/* a host-driven serial row, held to OPENCE_VEHICLE_LOG_ROWS a match (opence_vehicle_log) */
+#define XPVEH_ROW(r,...) do { const int xpveh_k=opence_vehicle_log(&(r)->native->veh_log); \
+    if (xpveh_k==1) printf(__VA_ARGS__); else if (xpveh_k==2) printf("XPVEH further vehicle rows this match not shown\n"); } while (0)
+static void mp_native_vehicle_track(mp_run_t *r, int vi, const opence_vehicle_pose_t *p) {
+    mp_nv_track_t *t=&r->native->veh_track[vi];
+    memcpy(t->com,p->com,12);memcpy(t->forward,p->forward,12);memcpy(t->up,p->up,12);memcpy(t->vel,p->vel,12);
+    t->age=0;t->have=1;
+    vehicle_t *v=&vehicles.v[vi];
+    v->at_rest=p->at_rest;
+    if (p->dead) v->flags|=VEH_F_DEAD; else v->flags&=~VEH_F_DEAD;
+}
+/* opence_vehicle_pick's reader: vehicles.bin placement i, when its type is loaded, the variant allows it and no vehicle stands on it */
+static int mp_native_vehicle_place(void *context, unsigned i, opence_vehicle_place_t *out) {
+    (void)context;
+    const dcvh_placement_t *pl=&vehicle_defs.placements[i];
+    if (pl->type>=vehicle_defs.type_count || pl->type>=VEHICLE_TYPES_MAX || vehicle_model[pl->type]<0 || !MP_VEH_OK(i) ||
+        vehicle_find_placement(&vehicles,(int)i)>=0) return 0;
+    out->vehi_tag=vehicle_defs.types[pl->type].vehi_tag; memcpy(out->pos,pl->pos,12);
+    return 1;
+}
+static int mp_native_vehicle_create(mp_run_t *r, const opence_world_definition_t *d, const opence_object_change_t *c, uint16_t *local) {
+    opence_vehicle_pose_t pose;
+    if (!vehicle_ready || !opence_vehicle_pose_of_change(c,&pose)) return 0;
+    const int pi=d->dce_tag==UINT32_MAX?-1:opence_vehicle_pick(vehicle_defs.placement_count,d->dce_tag,pose.com,mp_native_vehicle_place,NULL);
+    if (pi<0) { XPVEH_ROW(r,"XPVEH no placement for tag %lu id %08lx\n",(unsigned long)d->dce_tag,(unsigned long)c->object_id); return 0; }
+    const int vi=vehicle_create(&vehicles,&vehicle_defs,&(vehicle_world_t){ vehicle_trace, NULL },pi,NULL,NULL,0);
+    if (vi<0||vi>=VEHICLE_MAX) return 0;
+    vehicle_t *v=&vehicles.v[vi];
+    memcpy(v->com,pose.com,12);memcpy(v->forward,pose.forward,12);memcpy(v->up,pose.up,12);memcpy(v->vel,pose.vel,12);
+    mp_native_vehicle_track(r,vi,&pose);
+    XPVEH_ROW(r,"XPVEH new id %08lx tag %lu placement %d slot %d\n",(unsigned long)c->object_id,(unsigned long)d->dce_tag,pi,vi);
+    *local=(uint16_t)vi; return 1;
+}
+static int mp_native_vehicle_destroy(mp_run_t *r, const opence_world_object_t *b) {
+    const int vi=b->local_unit;
+    if (vi>=VEHICLE_MAX || !vehicles.v[vi].created) return 0;
+    for (int s=0;s<GP_MAX_ACTORS;s++) if (gameplay.actors[s].occupied && vehicle_actor_seat(&vehicles.v[vi],s)>=0) vehicle_actor_leave(s);
+    vehicle_destroy(&vehicles,vi);   /* a seated player leaves in vehicle_player_frame (not created) */
+    r->native->veh_track[vi].have=0;
+    XPVEH_ROW(r,"XPVEH gone id %08lx slot %d\n",(unsigned long)b->native_id,vi);
+    return 1;
+}
+/* A unit state's seat (network_distributed.c:2670-2690 -> network_objects.c:3273 network_objects_set_seat): leave first, then enter; a vehicle this
+ * client did not build keeps what it has. Own: this client never seats itself (vehicle_player_action and _request_exit wait in a native match). */
+static void mp_native_vehicle_seat(mp_run_t *r, const opence_player_inbox_t *p, int own) {
+    const opence_world_object_t *b=NULL;
+    int want=-1,vi=-1;
+    const int riding=opence_vehicle_riding(&r->native->world,&p->unit,&b,&want);
+    if (riding<0) return;
+    if (riding>0) {
+        vi=b->local_unit;
+        if (vi>=VEHICLE_MAX || !vehicles.v[vi].created || (unsigned)want>=vehicle_defs.types[vehicles.v[vi].type].seat_count) return;
+    }
+    if (own) {
+        const int pv=player_vehicle;
+        if (pv>=0 && (riding==0 || pv!=vi || player_seat!=want)) { vehicles.v[pv].seat_phase=VEHICLE_PHASE_EXIT_DONE; vehicles.v[pv].seat_ticks=0; return; }
+        if (riding>0 && opence_vehicle_seat_step(pv==vi?player_seat:-1,want,0,gameplay.player.dead)==OPENCE_VEHICLE_ENTER) vehicle_player_enter(vi,want);
+        return;
+    }
+    const int actor=p->local_unit;
+    if (actor>=GP_MAX_ACTORS || !gameplay.actors[actor].occupied) return;
+    int cur=-1,cur_seat=-1;
+    for (int k=0;k<VEHICLE_MAX && cur<0;k++) if (vehicles.v[k].created && (cur_seat=vehicle_actor_seat(&vehicles.v[k],actor))>=0) cur=k;
+    if (cur>=0 && (riding==0 || cur!=vi || cur_seat!=want)) { vehicle_actor_leave(actor); cur=-1; }
+    if (riding>0 && cur<0 && vehicle_enter_actor(&vehicles,&vehicle_defs,vi,want,actor)) gameplay.actors[actor].ai_flags|=GP_AI_SEATED;
+}
+#if defined(DCE_XP_QA_AUTOPILOT) && DCE_XP_QA_AUTOPILOT
+/* XP_QA_AUTOPILOT (test images only, mk/mp.mk; src/net/xp_autopilot.h): the local player's sticks, facing and action button come from the QA
+ * script instead of the pad, in the native frame before the input sample, so they travel to the host as a player's would. Seats stay the host's. */
+#include "net/xp_autopilot.h"
+static xpa_t mp_qa;
+static uint8_t mp_qa_on, mp_qa_action;
+static int8_t mp_qa_vehicle=-1, mp_qa_seat=-1;
+static void mp_native_autopilot(mp_run_t *r, controls_out_t *co) {
+    const unsigned slot=r->native->world.players.local_slot;
+    static uint32_t last;
+    if (mp_qa_on && (uint32_t)gameplay.tick<last) { mp_qa_on=0; mp_qa_vehicle=mp_qa_seat=-1; mp_qa_action=0; }   /* a new match: the script starts over */
+    last=(uint32_t)gameplay.tick;
+    if (!mp_qa_on) {
+        const int mode=DCE_XP_QA_AUTOPILOT==2?XPA_WANDER:DCE_XP_QA_AUTOPILOT==3?XPA_SCRIPT:slot==0?XPA_SCRIPT:XPA_WANDER;
+        xpa_init(&mp_qa,mode,0x5eed0000u^(slot<<8)^(uint32_t)gameplay.tick,8,12);
+        mp_qa_on=1;
+        printf("XPQA autopilot: %s (local slot %u, switch %d)\n",mode==XPA_SCRIPT?"script":"wander",slot,(int)DCE_XP_QA_AUTOPILOT);
+    }
+    if (player_vehicle!=mp_qa_vehicle || player_seat!=mp_qa_seat) {   /* every seat change this client applied (the host's word) */
+        printf("XPQA seat %d/%d -> %d/%d tick %lu\n",(int)mp_qa_vehicle,(int)mp_qa_seat,player_vehicle,player_seat,(unsigned long)gameplay.tick);
+        mp_qa_vehicle=(int8_t)player_vehicle; mp_qa_seat=(int8_t)player_seat;
+    }
+    xpa_seat_t seats[XPA_MAX_SEATS];
+    unsigned n=0;
+    for (int vi=0;vi<VEHICLE_MAX && n<XPA_MAX_SEATS;vi++) {
+        const vehicle_t *v=&vehicles.v[vi];
+        if (!v->created || v->type>=vehicle_defs.type_count || vehicle_model[v->type]<0) continue;
+        const dcvh_type_t *t=&vehicle_defs.types[v->type];
+        for (unsigned s=0;s<t->seat_count && s<VEHICLE_MAX_SEATS && n<XPA_MAX_SEATS;s++) {
+            const uint32_t flags=vehicle_defs.seats[t->first_seat+s].flags;
+            xpa_seat_t *q=&seats[n++];
+            const vehicle_marker_t *mk=&vehicle_seat_marker[v->type][s];
+            float seat_pos[3];
+            /* the seat's entrance point (units.c unit_get_seat_entrance_point): the host's unit_find_nearby_seat measures from it, so the driver door, not the seat */
+            if (!vehicle_seat_points(&vehicle_defs,v,(int)s,mk,q->pos,seat_pos)) { if (mk->ok) vehicle_model_to_world(&vehicle_defs,v,mk->pos,q->pos); else memcpy(q->pos,v->com,12); }
+            if ((flags&DCVH_SEAT_DRIVER) && mk->ok) {   /* the driver: outside its door (seen: the entrance point and the seat both got the gunner's seat; the owner's door walk got the driver's) */
+                vehicle_model_to_world(&vehicle_defs,v,mk->pos,seat_pos);
+                const shz_vec2_t out=shz_vec2_init(seat_pos[0]-v->com[0],seat_pos[1]-v->com[1]);
+                const float len=shz_vec2_magnitude(out);
+                if (len>0.05f) { const shz_vec2_t step=shz_vec2_scale(out,0.8f/len); q->pos[0]=seat_pos[0]+step.x; q->pos[1]=seat_pos[1]+step.y; q->pos[2]=seat_pos[2]; }
+            }
+            q->vehicle=(int8_t)vi; q->seat=(int8_t)s; q->driver=(flags&DCVH_SEAT_DRIVER)!=0;
+            q->free=!(flags&DCVH_SEAT_NOT_ENTERABLE) && !v->rider[s] && !(player_vehicle==vi && player_seat==(int)s);
+        }
+    }
+    xpa_self_t self;
+    memset(&self,0,sizeof self);
+    memcpy(self.pos,gameplay.player_pos,12); self.yaw=yaw; self.alive=!gameplay.player.dead;
+    self.vehicle=(int8_t)player_vehicle; self.seat=(int8_t)player_seat; self.tick=(uint32_t)gameplay.tick;
+    if (player_vehicle>=0) self.driver=(vehicle_defs.seats[vehicle_defs.types[vehicles.v[player_vehicle].type].first_seat+player_seat].flags&DCVH_SEAT_DRIVER)!=0;
+    xpa_cmd_t c;
+    char log[200];
+    xpa_tick(&mp_qa,&self,seats,n,&c,log,sizeof log);
+    if (log[0]) printf("%s\n",log);
+    co->value[ACT_FORWARD]=c.forward>0?c.forward:0.0f; co->value[ACT_BACK]=c.forward<0?-c.forward:0.0f;
+    co->value[ACT_STRAFE_LEFT]=c.strafe>0?c.strafe:0.0f; co->value[ACT_STRAFE_RIGHT]=c.strafe<0?-c.strafe:0.0f;
+    yaw=c.yaw; pitch=0.0f;
+    if (c.action) { co->held|=1u<<ACT_RELOAD; if (!mp_qa_action) co->pressed|=1u<<ACT_RELOAD; }
+    else co->held&=~(1u<<ACT_RELOAD);
+    mp_qa_action=c.action;
+}
+#endif
+/* vehicles_frame in a native match: no solver and no reconcile; each vehicle eases toward the host's newest pose (P3a: the own one too, host-driven) */
+static void mp_native_vehicles_frame(float dt, float focus[3]) {
+    mp_run_t *r=mp_run;
+    vehicle_traces_frame=0;
+    if (!r || !r->native || !vehicle_ready || !coll_loaded()) return;
+    vehicle_defs.armed_mask=vehicle_armed_types();
+    unsigned ticks=0;
+    for (vehicle_accum+=dt;vehicle_accum>=VEHICLE_STEP && ticks<VEHICLE_MAX_STEPS;ticks++) vehicle_accum-=VEHICLE_STEP;
+    if (vehicle_accum>VEHICLE_STEP) vehicle_accum=0.0f;
+    memset(vehicle_ctl,0,sizeof(vehicle_ctl));
+    for (int vi=0;vi<VEHICLE_MAX;vi++) {
+        vehicle_t *v=&vehicles.v[vi];
+        if (v->created && r->native->veh_track[vi].have) (void)mp_nv_smooth(&r->native->veh_track[vi],v->com,v->forward,v->up,v->vel,ticks);
+    }
+    if (player_vehicle>=0) { vehicle_t *v=&vehicles.v[player_vehicle]; mp_nv_seat_tick(&v->seat_phase,&v->seat_ticks,ticks); }
+    for (unsigned g=1;g<MP_MAX_PLAYERS;g++) {   /* every remote player's rider clip (one with the two-player roster; up to seven with N players) */
+        const int other=r->match.actor_of[g];
+        if (other>=0 && other<GP_MAX_ACTORS) for (unsigned k=0;k<ticks;k++) (void)rider_phase_tick(other,&gameplay.actors[other]);
+    }
+    vehicle_offer_update(dt,focus);   /* on foot: the seat's "press action to enter" prompt (the host decides the seat; this client never enters itself) */
+    const int seated=player_vehicle>=0;
+    vehicle_player_frame(focus);
+    if (seated && player_vehicle<0) opence_vehicle_exit_begin(&r->native->veh_exit,(uint32_t)gameplay.tick);   /* out: stand where the host says, not at the seat */
+    vehicle_riders_frame();
+}
+#endif
 /* Actual world-probe constructors. Read-only presentation uses existing actor
  * and placement pools; no allocation, disc read or gameplay authority here. */
 static int mp_native_destroy(void *ctx, const opence_world_object_t *b) {
     mp_run_t *r=ctx;
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+    if (b->kind==OPENCE_WORLD_VEHICLE) return mp_native_vehicle_destroy(r,b);
+#endif
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
     /* capped (review #240): one row per host delete of a body, at most 32 a boot, so a long match cannot flood the serial line */
     static unsigned qa_destroy_rows;
@@ -52678,6 +52865,13 @@ static int mp_native_destroy(void *ctx, const opence_world_object_t *b) {
 static int mp_native_change(void *ctx, const opence_world_object_t *b, const opence_object_change_t *c) {
     (void)ctx;
     if (b->kind==OPENCE_WORLD_BIPED) return 1; /* kind2 owns unit pose/vitality */
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+    if (b->kind==OPENCE_WORLD_VEHICLE) {
+        opence_vehicle_pose_t pose;
+        if (b->local_unit>=VEHICLE_MAX || !vehicles.v[b->local_unit].created || !opence_vehicle_pose_of_change(c,&pose)) return 0;
+        mp_native_vehicle_track(ctx,b->local_unit,&pose); return 1;
+    }
+#endif
     if (b->local_unit>=static_placement_count) return 0;
     placement_t *p=&placements[b->local_unit];
     memcpy(p->pos,c->position,12);
@@ -52694,6 +52888,9 @@ static int mp_native_change(void *ctx, const opence_world_object_t *b, const ope
 static int mp_native_create(void *ctx, const opence_world_definition_t *d,
         const opence_object_change_t *c, uint16_t *local) {
     mp_run_t *r=ctx;
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+    if (d->kind==OPENCE_WORLD_VEHICLE) return mp_native_vehicle_create(r,d,c,local);
+#endif
     if (d->kind==OPENCE_WORLD_VEHICLE) return 0; /* exact on-foot profile only */
     if (d->kind==OPENCE_WORLD_BIPED) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -52785,6 +52982,13 @@ static int mp_native_create(void *ctx, const opence_world_definition_t *d,
 static int mp_native_state(void *ctx, const opence_world_object_t *b, const opence_object_state_t *s) {
     (void)ctx;
     if (b->kind==OPENCE_WORLD_BIPED) return 1; /* player-unit stream owns these */
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+    if (b->kind==OPENCE_WORLD_VEHICLE) {
+        opence_vehicle_pose_t pose;
+        if (b->local_unit>=VEHICLE_MAX || !vehicles.v[b->local_unit].created || !opence_vehicle_pose_of_state(s,&pose)) return 0;
+        mp_native_vehicle_track(ctx,b->local_unit,&pose); return 1;
+    }
+#endif
     if (b->local_unit>=static_placement_count) return 0;
     placement_t *p=&placements[b->local_unit]; memcpy(p->pos,s->position,12);
     const shz_vec3_t forward=shz_vec3_init(s->forward[0]/32767.0f,s->forward[1]/32767.0f,s->forward[2]/32767.0f);
@@ -52821,6 +53025,9 @@ static int mp_native_unit_impl(void *ctx, unsigned slot, const opence_player_inb
     if (!(p->valid&OPENCE_PLAYER_BOUND))
         { const int au=opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick); mp_native_unit_why=au>=0?0:100+(-au); return au>=0; }
     const int own=slot==r->native->world.players.local_slot;
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+    if (!(p->unit.flags&OPENCE_UNIT_ALIVE)) mp_native_vehicle_seat(r,p,own);   /* a dead rider leaves its seat */
+#endif
     if (!(p->unit.flags&OPENCE_UNIT_ALIVE))
         { const int au=opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick); mp_native_unit_why=au>=0?0:100+(-au); return au>=0; }
     if (own && !mp_native_promote(r,p)) { mp_native_unit_why=3; return 0; }
@@ -52860,7 +53067,14 @@ static int mp_native_unit_impl(void *ctx, unsigned slot, const opence_player_inb
         gameplay.player.dead=0;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         if ((p->valid&OPENCE_PLAYER_POSE) && (fresh || (p->unit.flags&OPENCE_UNIT_PLACED))) {
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+            const int exit_snap=opence_vehicle_exit_take(&r->native->veh_exit,(p->unit.flags&OPENCE_UNIT_PLACED)!=0);
+            if (exit_snap) { mp_motion_reset(&r->native->motion[slot]); amove_reset(AMOVE_PLAYER_BODY); memset(gameplay.player_vel,0,12);
+                XPVEH_ROW(r,"XPVEH out of the seat: the host's position %.1f %.1f %.1f\n",(double)p->unit.position[0],(double)p->unit.position[1],(double)p->unit.position[2]); }
+            if (fresh || exit_snap) {
+#else
             if (fresh) {
+#endif
                 memcpy(gameplay.player_pos,p->unit.position,12);
                 yaw=shz_atan2f((float)p->unit.forward[1],(float)p->unit.forward[0]);
                 pitch=shz_atan2f((float)p->unit.forward[2],shz_sqrtf((float)p->unit.forward[0]*p->unit.forward[0]+(float)p->unit.forward[1]*p->unit.forward[1]));
@@ -52908,6 +53122,9 @@ static int mp_native_unit_impl(void *ctx, unsigned slot, const opence_player_inb
 #endif /* POC-ONLY END */
     }
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+    mp_native_vehicle_seat(r,p,own);   /* XP_VEHICLES: the seat the host names (no pose while seated: the seat places the unit) */
+#endif
     { const int au=opence_authority_units(&r->native->authority,&r->native->world.players,slot,(int32_t)gameplay.tick); mp_native_unit_why=au>=0?0:100+(-au); return au>=0; }
 }
 
@@ -53300,6 +53517,11 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
             bipmove_set_objects(objcoll_features_loaded() ? level_objects_gather : NULL, NULL);   /* #204: after objcoll_load_features (it registers objcoll_gather alone) */
             vehicle_defs_load(mp_vehicles_file(), NULL, NULL);   /* #170: the match's own table: a hosted Halo 2 map (Zanzibar in bloodgulch) has its own placements, not the folder's */
             vehicle_coll_load(map_file("vehcoll.pak"), map_file("vehfeat.pak"));   /* the folder's hulls are right for a hosted map: rows by vehicle type, and its table keeps the host's types byte for byte (export_vehicles_h2.py; OpenCE: a vehicle's collision is its own definition's, object_definitions.h:146, objects.c:3299-3305) */
+#if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
+        } else {   /* XP_VEHICLES: a native match loads the vehicle table and hulls too; only the host's creates place them */
+            vehicle_defs_load(mp_vehicles_file(), NULL, NULL);
+            vehicle_coll_load(map_file("vehcoll.pak"), map_file("vehfeat.pak"));
+#endif
         }
         mp_live = &r->match;
         if (campaign_begin_state(1) < 0) { campaign_fail("MULTIPLAYER start state failed (actor tables)"); break; }   /* normal: the bots' 75 / 75 */
