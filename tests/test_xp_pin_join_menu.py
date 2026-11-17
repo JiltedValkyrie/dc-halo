@@ -8,6 +8,8 @@ import subprocess
 import tempfile
 import unittest
 
+from tests import host_cc
+
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
 SOURCES = ["tests/xp_pin_join_menu_test.c", "src/menu.c", "src/lang.c", "src/controls.c", "src/map.c", "src/net/menu_net.c", "src/net/pubaddr.c",
@@ -24,16 +26,17 @@ def sh4zam_include():
 
 class PinJoinMenu(unittest.TestCase):
     def run_flags(self, extra):
+        host_cc.skip_unless_sanitizer(self, extra)   # MinGW has no sanitizer runtime
         inc = sh4zam_include()
         if not CC or not inc:
             self.skipTest("needs a host compiler and SH4ZAM (third_party/sh4zam or SH4ZAM)")
         with tempfile.TemporaryDirectory(prefix="xp-pin-join-") as tmp:
             exe = Path(tmp) / "t.exe"
-            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wundef", *extra,
+            subprocess.run([host_cc.cc_for(extra, CC, posix=any("-fsanitize" in f for f in extra)), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-Wundef", *extra,
                             "-DDCE_MULTIPLAYER=1", "-DDCE_OPENCE=1", "-DDCE_OPENCE_WORLD_PROBE=1", "-DDCE_CHUPATHINGY_POC=1",
                             "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"), "-I", str(inc),
                             *(str(ROOT / s) for s in SOURCES), "-lm", "-o", str(exe)], check=True, timeout=180)
-            run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
+            run = host_cc.run([str(exe)], capture_output=True, text=True, timeout=60)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn("xp_pin_join_menu:", run.stdout)
         self.assertIn(" 0 failures", run.stdout)

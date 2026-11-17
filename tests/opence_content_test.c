@@ -428,12 +428,17 @@ int main(int argc, char **argv) {
         a_s.settings.players[1][0]--;
         CHECK(opence_content_ticket_current(&ta, &a_s, 91));
         CHECK(opence_content_ticket(&ta2, &a_s, 91, &p, &v, read_at, &source) && ta2.settings_crc == ta.settings_crc);
-        /* the value itself is the plain CRC-32 of the four spans (the cache changes when it is computed, not what it is) */
+        /* the value itself is the plain CRC-32 of the settings spans but each player's team_index (players[i][30], tranche C: the host balances teams after the ticket) */
         uint32_t c = UINT32_MAX;
-        const uint8_t *spans[4] = { a_s.settings.map_rules, a_s.settings.ending, &a_s.settings.players[0][0], a_s.settings.player_slots };
-        const size_t sizes[4] = { sizeof(a_s.settings.map_rules), sizeof(a_s.settings.ending), sizeof(a_s.settings.players), sizeof(a_s.settings.player_slots) };
-        for (unsigned k = 0; k < 4; ++k)
-            for (size_t i = 0; i < sizes[k]; ++i) { c ^= spans[k][i]; for (unsigned bit = 0; bit < 8; ++bit) c = (c >> 1) ^ (0xedb88320u & (0u - (c & 1u))); }
+        const size_t prow = sizeof(a_s.settings.players[0]);
+        const uint8_t *spans[2] = { a_s.settings.map_rules, a_s.settings.ending };
+        const size_t sizes[2] = { sizeof(a_s.settings.map_rules), sizeof(a_s.settings.ending) };
+#define CRC_BYTE(b) do { c ^= (b); for (unsigned bit = 0; bit < 8; ++bit) c = (c >> 1) ^ (0xedb88320u & (0u - (c & 1u))); } while (0)
+        for (unsigned k = 0; k < 2; ++k) for (size_t i = 0; i < sizes[k]; ++i) CRC_BYTE(spans[k][i]);
+        for (size_t row = 0; row < sizeof(a_s.settings.players) / prow; ++row)
+            for (size_t i = 0; i < prow; ++i) if (i != 30) CRC_BYTE(a_s.settings.players[row][i]);
+        for (size_t i = 0; i < sizeof(a_s.settings.player_slots); ++i) CRC_BYTE(a_s.settings.player_slots[i]);
+#undef CRC_BYTE
         CHECK(~c == ta.settings_crc);
     }
     CHECK(!opence_content_ticket_current(&t, &s, 92));

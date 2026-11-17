@@ -138,7 +138,7 @@ int crossplay_https_get(const crossplay_fetch_t *f, crossplay_fetch_stats_t *sta
         snprintf(port, sizeof port, "%u", f->port ? f->port : 443u);
         hints.ai_socktype = SOCK_STREAM; hints.ai_family = AF_INET;
         t = f->milliseconds(f->context);
-        dns_wait_t wait = { f, started };   /* a link that just came up may not resolve yet: tried again, bounded (#338: worker thread, the budget is checked again right after, stats->ms_dns says what it took) */
+        dns_wait_t wait = { f, started };   /* a link that just came up may not resolve yet: tried again, bounded; #338: blocking, it cannot be cut off at the budget (each try is the stack's own resolver); this is the worker thread, the budget is checked again right after, stats->ms_dns says what it took */
         r = net_dns_lookup(getaddrinfo, f->host, port, &hints, &addresses, dns_go, &wait, dns_nap, NULL);
         stats->ms_dns = f->milliseconds(f->context) - t;
         if (r || !active(f, started)) goto done;
