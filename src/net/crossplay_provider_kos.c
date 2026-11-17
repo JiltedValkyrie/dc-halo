@@ -4,9 +4,7 @@
 #include "crossplay_official.h"
 #include "directory_platform.h"
 #include "directory_browser.h"
-#include <mbedtls/hkdf.h>
-#include <mbedtls/md.h>
-#include <mbedtls/platform_util.h>
+#include "xp_tunnel.h"   /* xp_hmac: HMAC-SHA256, self-contained (the generic crossplay_%.o rule has no mbedtls include path) */
 #include <malloc.h>
 #include <string.h>
 #include <time.h>
@@ -100,9 +98,14 @@ static int local_list_seed(uint8_t out[64], uint32_t *utc) {
     const uint32_t sp = (uint32_t)(uintptr_t)&mi, used = (uint32_t)mi.uordblks;
     memcpy(ikm + 28, &sp, 4); memcpy(ikm + 32, &used, 4);   /* the caller's stack address and the used heap */
     memcpy(ikm + 36, edge_ns, sizeof edge_ns); memcpy(ikm + 36 + sizeof edge_ns, &last_dns_ms, 4); memcpy(ikm + 40 + sizeof edge_ns, &last_hs_ms, 4);
-    const int r = mbedtls_hkdf(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), NULL, 0, ikm, sizeof ikm, (const unsigned char *)"HaloDCE list seed", 17, out, 64);
-    mbedtls_platform_zeroize(ikm, sizeof ikm);
-    if (r) return DB_ERR_ENTROPY;
+    /* HKDF-SHA256 by hand from xp_hmac (extract with the label as salt, expand two blocks, empty info) */
+    uint8_t prk[32], blk[33];
+    xp_hmac((const uint8_t *)"HaloDCE list seed", 17, ikm, sizeof ikm, prk);
+    blk[0] = 1; xp_hmac(prk, sizeof prk, blk, 1, out);
+    memcpy(blk, out, 32); blk[32] = 2; xp_hmac(prk, sizeof prk, blk, 33, out + 32);
+    for (volatile uint8_t *w = ikm; w < ikm + sizeof ikm; w++) *w = 0;
+    for (volatile uint8_t *w = prk; w < prk + sizeof prk; w++) *w = 0;
+    for (volatile uint8_t *w = blk; w < blk + sizeof blk; w++) *w = 0;
     *utc = (uint32_t)now;
     return DB_ERR_NONE;
 }
