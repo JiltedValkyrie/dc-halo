@@ -144,10 +144,18 @@ static void test_pose_vitality_and_atomicity(void)
     saved=s;
     CHECK(take(&s,&objects,101,b,n,1)==0 && memcmp(&s,&saved,sizeof(s))==0);
     CHECK(take(&s,&objects,99,b,n,1)==0 && memcmp(&s,&saved,sizeof(s))==0);
-    /* Good first entry, bad roster second: neither is published. */
+    /* Good first entry, a player outside the roster second (joined after the load): the roster's entry applies, the other is
+     * read past and changes nothing of player 1. */
     n=alive(b,17,A_ID,OPENCE_UNIT_PLACED,2,10000,0);
     k=alive(b+n,77,R_ID,OPENCE_UNIT_PLACED,10,12000,0);
-    CHECK(take(&s,&objects,102,b,n+k,2)==OPENCE_PLAYER_INVALID);
+    { opence_player_state_t joiner=s;
+      CHECK(take(&joiner,&objects,102,b,n+k,2)==1);
+      CHECK(joiner.player[0].unit.position[0]==2 && joiner.player[0].unit.body==10000);
+      CHECK(memcmp(&joiner.player[1],&saved.player[1],sizeof saved.player[1])==0);
+      /* a truncated outsider entry still refuses the whole view */
+      saved=joiner;
+      CHECK(take(&joiner,&objects,103,b,n+k-1,2)==OPENCE_PLAYER_INVALID && memcmp(&joiner,&saved,sizeof saved)==0); }
+    saved=s;
     CHECK(memcmp(&s,&saved,sizeof(s))==0);
     k=alive(b+n,99,R_ID,OPENCE_UNIT_PLACED,10,12000,0);
     objects.present &= ~8u;

@@ -8,6 +8,19 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#ifdef DNS_FLAKY
+/* Built with -Dgetaddrinfo=flaky_getaddrinfo: the fetch's lookup fails DNS_FLAKY times (as on a link that just came up, hardware
+ * 2026-11-10), then the real resolver answers. */
+#include <netdb.h>
+#undef getaddrinfo
+extern int getaddrinfo(const char *, const char *, const struct addrinfo *, struct addrinfo **);
+static unsigned dns_calls, dns_fail_left = DNS_FLAKY;
+int flaky_getaddrinfo(const char *host, const char *port, const struct addrinfo *hints, struct addrinfo **out) {
+    dns_calls++;
+    if (dns_fail_left) { dns_fail_left--; return EAI_AGAIN; }
+    return getaddrinfo(host, port, hints, out);
+}
+#endif
 
 static const char *mode = "";
 static int never(void *c) { (void)c; return 0; }
@@ -43,5 +56,8 @@ int main(int argc, char **argv) {
     const int error = crossplay_https_get(&fetch, &s);
     printf("error=%d http=%u tls=%d bytes=%u ms_hs=%u ms_total=%u tls_peak=%u lines=%u kept=%u\n",
            error, s.status, s.tls, s.bytes, s.ms_handshake, s.ms_total, s.tls_peak, catalog.lines, catalog.count);
+#ifdef DNS_FLAKY
+    printf("dns_calls=%u ms_dns=%u\n", dns_calls, s.ms_dns);
+#endif
     return 0;
 }

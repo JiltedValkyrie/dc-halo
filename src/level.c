@@ -52916,15 +52916,22 @@ static const opence_world_ops_t mp_native_ops={mp_native_create,mp_native_change
 #endif /* POC-ONLY END */
 static int mp_native_wait_loaded(void) {
     mp_run_t *r=mp_run; if (!r || loading_error || !models || !placements || !counts[0] || !weapon_defs_loaded()) return -1;
-    /* Existing unused cinematic/vehicle placement reserve, offset exactly:
-     * no capacity/heap increase. Eight slots remain for human/actor shadows. */
-    if (placement_capacity<=static_placement_count+8 || placement_capacity>UINT16_MAX) return -1;
+    /* Existing unused cinematic/vehicle placement reserve, offset exactly. The host's objects take it up to the room each frame
+     * needs after them (sync_actor_models appends from placement_end): every actor body (GP_MAX_ACTORS), every corpse
+     * (CORPSE_MAX) and eight shadows. With eight slots only, an 8-player match's bodies and corpses filled it ("Actor placements
+     * full"): the 128 host-object placements of load_models widen the host range, not this per-frame room. */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    enum { NATIVE_FRAME_ROOM = GP_MAX_ACTORS + CORPSE_MAX + 8 };
+#else /* POC-ONLY BASELINE */
+    enum { NATIVE_FRAME_ROOM = 8 };
+#endif /* POC-ONLY END */
+    if (placement_capacity<=static_placement_count+NATIVE_FRAME_ROOM || placement_capacity>UINT16_MAX) return -1;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     r->native->placement_first=(uint16_t)static_placement_count;
-    r->native->placement_end=(uint16_t)(placement_capacity-8);
+    r->native->placement_end=(uint16_t)(placement_capacity-NATIVE_FRAME_ROOM);
 #else /* POC-ONLY BASELINE */
     r->native.placement_first=(uint16_t)static_placement_count;
-    r->native.placement_end=(uint16_t)(placement_capacity-8);
+    r->native.placement_end=(uint16_t)(placement_capacity-NATIVE_FRAME_ROOM);
 #endif /* POC-ONLY END */
     for (unsigned i=0;i<static_placement_count;i++) if (placements[i].kind==3 || placements[i].kind==4) placements[i].hidden=1;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */

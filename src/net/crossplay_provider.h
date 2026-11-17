@@ -26,6 +26,9 @@ int crossplay_provider_track(int menu_row);
 /* Copy of a joinable row; list row index on the current page. */
 int crossplay_provider_select(unsigned row, crossplay_row_t *out);
 void crossplay_provider_release(void); /* as cancel, but the link stays up for a join to take over */
+/* A join that could not start after release: the screen says so (DB_ERROR, error) instead of an empty list with no
+ * word, and REFRESH or B work as on any failed list. The link stays as release left it; B (cancel) closes it. */
+void crossplay_provider_fail(int error);
 uint32_t crossplay_provider_requests(void); /* fetches started since boot */
 
 /* Platform seam: KOS in crossplay_provider_kos.c, a mock in the host test. */

@@ -190,7 +190,7 @@ int opence_player_state_take(opence_player_state_t *s, uint32_t revision,
     unsigned i, seen = 0;
     int changed = 0;
     if (!s || !s->active || !revision || revision != s->content_revision || !view ||
-        view->kind != OPENCE_DIST_UNITS || view->count > OPENCE_PLAYER_SLOTS ||
+        view->kind != OPENCE_DIST_UNITS || view->count > OPENCE_PLAYER_VIEW_MAX ||
         (!view->entries && view->size)) return OPENCE_PLAYER_INVALID;
     if (s->unit_clock) {
         int rel = order((uint32_t)view->tick, s->unit_tick);
@@ -203,7 +203,11 @@ int opence_player_state_take(opence_player_state_t *s, uint32_t revision,
         if (opence_dist_unit(view, &offset, &unit) != OPENCE_DIST_OK)
             return OPENCE_PLAYER_INVALID;
         slot = slot_of(s, unit.player);
-        if (slot < 0 || (seen & (1u << slot))) return OPENCE_PLAYER_INVALID;
+        /* A player outside this match's roster (one who joined after the load: ADD_PLAYER_INGAME, opence_lobby.c) is not drawn
+         * here; its entry is read past (the parse above bounds it) so the roster's own players in the same view still apply.
+         * Refusing the view froze every player and ran the world's soft-drop count to OPENCE_SOFT_RUN_MAX. */
+        if (slot < 0) continue;
+        if (seen & (1u << slot)) return OPENCE_PLAYER_INVALID;
         seen |= 1u << slot;
         result = take_one(&next, (unsigned)slot, (uint32_t)view->tick, &unit, resolve, user);
         if (result < 0) return result;
