@@ -65,6 +65,16 @@ PRELUDE = r'''
 #define CELL_BASE 14
 #define HUD_NO_CELL 0xffu
 #define LANG_RU 2
+#define LANG_EL 7
+#define LANG_JA 6
+typedef struct { int ox; } jg_entry_t;   /* F-LANG-JA stubs: no ja glyphs in this harness (text_draw's pair branch never runs) */
+static int ja_glyphs_ready(void) { return 0; }
+static int ja_is_pair(const char *p) { (void)p; return 0; }
+static unsigned ja_glyph_id(unsigned char a, unsigned char b) { (void)a; (void)b; return 0; }
+static unsigned ja_pair_advance(unsigned char a, unsigned char b) { (void)a; (void)b; return 16; }
+static const jg_entry_t *ja_glyph_use(unsigned id, const void **h) { (void)id; (void)h; return 0; }
+static float ja_unit(int s, float k) { (void)s; return k; }
+static void ja_quad(float x, float y, float u, const jg_entry_t *e, const void *h, uint32_t c, float k) { (void)x; (void)y; (void)u; (void)e; (void)h; (void)c; (void)k; }
 #define CELL_PAD 1
 #define ATLAS_W 256
 #define ATLAS_H 128

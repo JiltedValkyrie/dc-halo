@@ -54,8 +54,8 @@ class Hooks(unittest.TestCase):
     def test_the_committed_tables_reach_the_disc(self):   # PT-BR and RU from src: the stage bakes each in its code page; with the font paks lang_probe offers three languages
         import lang_strings as ls
         text = (ROOT / "src" / "lang.c").read_text(encoding="utf-8")
-        self.assertIn('{ NULL, "/cd/lang_pt.bin", "/cd/lang_ru.bin" }', text)
-        self.assertIn('return lang_now == LANG_RU ? "/cd/dossier_fonts_ru.pak" : "/cd/dossier_fonts.pak";', text)   # PT-BR draws with the Latin pak (0xA1..0xFF)
+        self.assertIn('{ NULL, "/cd/lang_pt.bin", "/cd/lang_ru.bin", "/cd/lang_fr.bin", "/cd/lang_it.bin", "/cd/lang_de.bin", "/cd/lang_ja.bin", "/cd/lang_el.bin" }', text)
+        self.assertIn('return lang_now == LANG_RU ? "/cd/dossier_fonts_ru.pak" : lang_now == LANG_JA ? "/cd/dossier_fonts_ja.pak" : lang_now == LANG_EL ? "/cd/dossier_fonts_el.pak" : "/cd/dossier_fonts.pak";', text)   # PT-BR draws with the Latin pak (0xA1..0xFF)
         with tempfile.TemporaryDirectory() as tmp:
             disc = Path(tmp) / "disc"
             build_map.stage_lang_tables(disc, True)

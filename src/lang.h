@@ -11,7 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef enum { LANG_EN, LANG_PT_BR, LANG_RU, LANG_COUNT } lang_t;   /* HALOCFG byte 364 (SETTINGS_SIZE_LANG) holds this code: stable across builds, a new language takes the next one */
+typedef enum { LANG_EN, LANG_PT_BR, LANG_RU, LANG_FR, LANG_IT, LANG_DE, LANG_JA, LANG_EL, LANG_COUNT } lang_t;   /* HALOCFG byte 364 (SETTINGS_SIZE_LANG) holds this code: stable across builds, a new language takes the next one */
 static inline int lang_included(int lang) { return lang >= 0 && lang < LANG_COUNT; }   /* a code this image has a table for; any other saved code reads English */
 
 extern const char *(*lang_hook)(const char *ctx, const char *en);   /* NULL while English */
@@ -53,6 +53,8 @@ uint32_t lang_hash(const char *ctx, const char *en);   /* FNV-1a 32 of ctx, 0x1F
 enum { LANG_BLOB_M, LANG_BLOB_H, LANG_BLOB_T, LANG_BLOB_B, LANG_BLOBS };
 int lang_use(const void *table, size_t size);   /* a baked table in memory: 0 and the hook on, -1 (and English) when it is not one */
 int lang_use_blob(int blob, const void *table, size_t size);   /* the same for one of the four (lang_use: LANG_BLOB_M); NULL: that one off */
+void lang_mission(int on);               /* user order 2026-11-16: no language change in a mission (VRAM / RAM: a language's HUD atlas and tables are sized at load; ja glyph pool): level.c sets it after a load (every mode), unload_assets clears it */
+int lang_locked(void);                   /* 1 in a mission: lang_set refuses, the SETTINGS LANGUAGE row is hidden and ignored */
 void lang_set(int lang);   /* LANG_EN, or an offered language (its table read now, lang_table_open); anything else: English */
 int lang_get(void);
 extern unsigned lang_offered;            /* a bit per lang_t this disc has a table for; English (bit 0) always. The SETTINGS LANGUAGE row shows past English only */

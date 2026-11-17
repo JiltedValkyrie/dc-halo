@@ -1,0 +1,1703 @@
+[
+ {
+  "folder": "x10",
+  "clip": "keyes01",
+  "tag": 1747,
+  "perm_name": "keyes01",
+  "seconds": 3.14,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Cortana, μόνο πες μου, τους χάσαμε;"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor01",
+  "tag": 1748,
+  "perm_name": "cor01",
+  "seconds": 1.866,
+  "speaker_el": "Cortana",
+  "el": "Νομίζω ξέρουμε και οι δύο την απάντηση."
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes02",
+  "tag": 1751,
+  "perm_name": "keyes02",
+  "seconds": 3.312,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Κάναμε τυφλό άλμα. Πώς μας βρήκαν;"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor02",
+  "tag": 1752,
+  "perm_name": "cor02",
+  "seconds": 2.981,
+  "speaker_el": "Cortana",
+  "el": "Έφτασαν πρώτοι. Τα πλοία των Covenant ήταν πάντα ταχύτερα."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor03",
+  "tag": 1753,
+  "perm_name": "cor03",
+  "seconds": 4.473,
+  "speaker_el": "Cortana",
+  "el": "Και να μας παρακολουθούν από το Reach με ταχύτητα φωτός, οι επιλογές μου ήταν περιορισμένες."
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes03",
+  "tag": 1754,
+  "perm_name": "keyes03",
+  "seconds": 1.968,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Πετούσαμε χωρίς φώτα, ναι."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor04",
+  "tag": 1755,
+  "perm_name": "cor04",
+  "seconds": 3.669,
+  "speaker_el": "Cortana",
+  "el": "Μέχρι να επιβραδύνουμε, η τρύπα μας στον υποχώρο φαινόταν από παντού."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor04b",
+  "tag": 1758,
+  "perm_name": "cor04b",
+  "seconds": 2.186,
+  "speaker_el": "Cortana",
+  "el": "Μας περίμεναν στην άλλη πλευρά του πλανήτη."
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes04",
+  "tag": 1759,
+  "perm_name": "keyes04",
+  "seconds": 1.486,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Πού βρισκόμαστε;"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor05",
+  "tag": 1760,
+  "perm_name": "cor05",
+  "seconds": 3.323,
+  "speaker_el": "Cortana",
+  "el": "Τα μαχητικά μας καθαρίζουν τους τελευταίους ανιχνευτές τους. Τίποτα σοβαρό."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor05b",
+  "tag": 1761,
+  "perm_name": "cor05b",
+  "seconds": 9.761,
+  "speaker_el": "Cortana",
+  "el": "Έχω όμως εντοπίσει σήματα προσέγγισης από πολλές ομάδες μάχης κλάσης CCS, τρία μεγάλα πλοία η καθεμία. Σε 90 δευτερόλεπτα θα είναι πάνω μας."
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes05",
+  "tag": 1762,
+  "perm_name": "keyes05",
+  "seconds": 3.799,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Λοιπόν, τελείωσε. Φέρτε το πλοίο σε συναγερμό μάχης άλφα."
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes06",
+  "tag": 1763,
+  "perm_name": "keyes06",
+  "seconds": 1.495,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Θέλω όλους στις θέσεις τους."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor06",
+  "tag": 1764,
+  "perm_name": "cor06",
+  "seconds": 0.749,
+  "speaker_el": "Cortana",
+  "el": "Όλους, κύριε;"
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes07",
+  "tag": 1765,
+  "perm_name": "keyes07",
+  "seconds": 0.996,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Όλους."
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes08",
+  "tag": 1766,
+  "perm_name": "keyes08",
+  "seconds": 0.891,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Και η Cortana."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor07",
+  "tag": 1771,
+  "perm_name": "cor07",
+  "seconds": 0.369,
+  "speaker_el": "Cortana",
+  "el": "Χμ."
+ },
+ {
+  "folder": "x10",
+  "clip": "keyes09",
+  "tag": 1782,
+  "perm_name": "keyes09",
+  "seconds": 2.412,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Ας υποδεχτούμε τους παλιούς φίλους μας."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor08",
+  "tag": 1783,
+  "perm_name": "cor08",
+  "seconds": 1.068,
+  "speaker_el": "Cortana",
+  "el": "Έχω ήδη αρχίσει."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor09",
+  "tag": 1790,
+  "perm_name": "cor01",
+  "seconds": 4.11,
+  "speaker_el": "Cortana",
+  "el": "Προσοχή σε όλο το προσωπικό μάχης, παρουσιαστείτε στις θέσεις δράσης."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor10",
+  "tag": 1791,
+  "perm_name": "cor02",
+  "seconds": 7.671,
+  "speaker_el": "Cortana",
+  "el": "Πέμπτη διμοιρία, αεροφράκτες στο κατάστρωμα 11. Δέκατη τέταρτη, με την 22η Τακτική στο φράγμα Charlie 14."
+ },
+ {
+  "folder": "x10",
+  "clip": "cor11",
+  "tag": 1792,
+  "perm_name": "cor03",
+  "seconds": 4.278,
+  "speaker_el": "Cortana",
+  "el": "Δεν είναι άσκηση, επαναλαμβάνω, δεν είναι άσκηση."
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt01",
+  "tag": 1793,
+  "perm_name": "sgt01",
+  "seconds": 2.209,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Την ακούσατε! Κινηθείτε με σκοπό!"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05g",
+  "tag": 1794,
+  "perm_name": "1",
+  "seconds": 5.692,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Παιδιά, μάτια μπροστά, δάχτυλο στη σκανδάλη, και γυρνάμε όλοι σπίτι ζωντανοί."
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05h",
+  "tag": 1795,
+  "perm_name": "1",
+  "seconds": 1.054,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Σωστά, Marines;"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05",
+  "tag": 1796,
+  "perm_name": "sgt05a",
+  "seconds": 13.569,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Πάλι δική μας δουλειά να τελειώσουμε ό,τι άρχισαν οι πιλότοι. Αφήνουμε το πλοίο και χτυπάμε τους Covenant στο έδαφος. Θα τους βγάλουμε τα κρανία και θα τα πετάξουμε γελώντας!"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05b",
+  "tag": 1797,
+  "perm_name": "sgt05b",
+  "seconds": 1.411,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Σωστά, Marines;"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05c",
+  "tag": 1798,
+  "perm_name": "sgt05c",
+  "seconds": 15.006,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Εδώ δείχνουμε σε αυτά τα καθάρματα ότι δεν μπορούσαν να διαλέξουν χειρότερο εχθρό από την ανθρωπότητα! Θα τους γεμίσουμε μολύβι ώσπου να μην έχουμε τι να ρίξουμε, και μετά θα τους πνίξουμε με τα σωθικά τους!"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05d",
+  "tag": 1799,
+  "perm_name": "sgt05d",
+  "seconds": 1.721,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Σωστά, Marines;"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05e",
+  "tag": 1800,
+  "perm_name": "sgt05e",
+  "seconds": 21.743,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Τους οδηγήσαμε στη μέση του πουθενά για να μην φτάσουν στη Γη. Βρήκαμε όμως κάτι που το θέλουν τόσο, που σκοτώνονται μεταξύ τους. Θεϊκό όπλο ή γιγάντιο στεφάνι, δεν με νοιάζει. Δεν τους το δίνουμε! Θα πάρουν μολύβι και μια λίμνη από το αίμα τους!"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt05f",
+  "tag": 1801,
+  "perm_name": "sgt05f",
+  "seconds": 1.89,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Σωστά, Marines;"
+ },
+ {
+  "folder": "x10",
+  "clip": "mar01",
+  "tag": 1802,
+  "perm_name": "mar01",
+  "seconds": 1.443,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Μάλιστα, κύριε!"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt06",
+  "tag": 1803,
+  "perm_name": "sgt06",
+  "seconds": 3.785,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Μμμ, έτσι μπράβο! Τώρα κουνηθείτε! Τρέχοντας!"
+ },
+ {
+  "folder": "x10",
+  "clip": "cor12",
+  "tag": 1806,
+  "perm_name": "cor04",
+  "seconds": 6.087,
+  "speaker_el": "Cortana",
+  "el": "Προσοχή σε όλο το προσωπικό, ξαναμπαίνουμε στη μάχη. Επαφή εξωτερική και εσωτερική σε λίγο."
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt07",
+  "tag": 1807,
+  "perm_name": "sgt07",
+  "seconds": 3.294,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Όσοι πρωτάρηδες θέλατε να δείτε Covenant από κοντά!"
+ },
+ {
+  "folder": "x10",
+  "clip": "sgt08",
+  "tag": 1808,
+  "perm_name": "sgt08",
+  "seconds": 2.075,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "ΑΥΤΗ ΕΙΝΑΙ Η ΜΕΡΑ ΣΑΣ!"
+ },
+ {
+  "folder": "x10",
+  "clip": "tec01",
+  "tag": 1814,
+  "perm_name": "tec01",
+  "seconds": 2.229,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Εντάξει, ας τον ξεπαγώσουμε."
+ },
+ {
+  "folder": "x10",
+  "clip": "ass02",
+  "tag": 1815,
+  "perm_name": "ass02",
+  "seconds": 4.319,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Εντάξει, ανεβάζω τα βασικά συστήματα, τα ζωτικά του είναι καλά."
+ },
+ {
+  "folder": "x10",
+  "clip": "ass03",
+  "tag": 1816,
+  "perm_name": "ass03",
+  "seconds": 2.043,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Άνοιγμα θαλάμου σε 30 δευτερόλεπτα."
+ },
+ {
+  "folder": "x10",
+  "clip": "ass04",
+  "tag": 1817,
+  "perm_name": "ass04",
+  "seconds": 2.415,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Είναι ζεστός! Πείροι σε πέντε!"
+ },
+ {
+  "folder": "x20",
+  "clip": "chief01",
+  "tag": 1824,
+  "perm_name": "chief01",
+  "seconds": 1.271,
+  "speaker_el": "Master Chief",
+  "el": "Captain Keyes."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes01",
+  "tag": 1827,
+  "perm_name": "keyes01",
+  "seconds": 1.637,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Χαίρομαι, Master Chief."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes02",
+  "tag": 1828,
+  "perm_name": "keyes02",
+  "seconds": 1.419,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Τα πράγματα δεν πάνε καλά."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes02b",
+  "tag": 1829,
+  "perm_name": "keyes02b",
+  "seconds": 2.824,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Η Cortana έκανε ό,τι μπορούσε, αλλά δεν είχαμε ευκαιρία."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor01",
+  "tag": 1830,
+  "perm_name": "cor01",
+  "seconds": 3.921,
+  "speaker_el": "Cortana",
+  "el": "Δώδεκα ανώτερα πολεμικά των Covenant εναντίον ενός πλοίου κλάσης Halcyon."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor01b",
+  "tag": 1832,
+  "perm_name": "cor01b",
+  "seconds": 1.596,
+  "speaker_el": "Cortana",
+  "el": "Με τέτοιες πιθανότητες, αρκούμαι σε τρία."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor01c",
+  "tag": 1833,
+  "perm_name": "cor01c",
+  "seconds": 1.051,
+  "speaker_el": "Cortana",
+  "el": "Κάν' το τέσσερα."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor02",
+  "tag": 1834,
+  "perm_name": "cor02",
+  "seconds": 0.766,
+  "speaker_el": "Cortana",
+  "el": "Καλό ύπνο."
+ },
+ {
+  "folder": "x20",
+  "clip": "chief02",
+  "tag": 1835,
+  "perm_name": "chief02",
+  "seconds": 2.366,
+  "speaker_el": "Master Chief",
+  "el": "Όχι χάρη στην οδήγησή σου, ναι."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor03",
+  "tag": 1836,
+  "perm_name": "cor03",
+  "seconds": 1.126,
+  "speaker_el": "Cortana",
+  "el": "Άρα σου έλειψα."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes03",
+  "tag": 1841,
+  "perm_name": "keyes03",
+  "seconds": 1.03,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Αναφορά."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor04",
+  "tag": 1842,
+  "perm_name": "cor04",
+  "seconds": 3.486,
+  "speaker_el": "Cortana",
+  "el": "Θα ήταν μία από τις ομάδες εισβολής τους. Υποθέτω φορτίο αντιύλης."
+ },
+ {
+  "folder": "x20",
+  "clip": "flightofficer01",
+  "tag": 1843,
+  "perm_name": "davididunn",
+  "seconds": 2.862,
+  "speaker_el": "Αξιωματικός πτήσης",
+  "el": "Κυρία! Ο έλεγχος πυρός του κανονιού είναι εκτός!"
+ },
+ {
+  "folder": "x20",
+  "clip": "cor05",
+  "tag": 1844,
+  "perm_name": "cor05",
+  "seconds": 2.226,
+  "speaker_el": "Cortana",
+  "el": "Captain, το κανόνι ήταν η τελευταία μου επιλογή."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes04",
+  "tag": 1845,
+  "perm_name": "keyes04",
+  "seconds": 5.343,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Εντάξει τότε. Ενεργοποιώ το Πρωτόκολλο Cole, Άρθρο 2. Εγκαταλείπουμε το Autumn."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes05",
+  "tag": 1846,
+  "perm_name": "keyes05",
+  "seconds": 1.486,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Και για σένα, Cortana."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor06",
+  "tag": 1847,
+  "perm_name": "cor06",
+  "seconds": 2.064,
+  "speaker_el": "Cortana",
+  "el": "Εσείς; Θα βουλιάξετε με το πλοίο;"
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes06",
+  "tag": 1850,
+  "perm_name": "keyes06",
+  "seconds": 1.567,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Κατά κάποιον τρόπο."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes07",
+  "tag": 1851,
+  "perm_name": "keyes07",
+  "seconds": 2.769,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Στο αντικείμενο που βρήκαμε, θα προσγειώσω το Autumn."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor07",
+  "tag": 1852,
+  "perm_name": "cor07",
+  "seconds": 4.008,
+  "speaker_el": "Cortana",
+  "el": "Με σεβασμό, κύριε, ο πόλεμος έχει αρκετούς νεκρούς ήρωες."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes08",
+  "tag": 1853,
+  "perm_name": "keyes08",
+  "seconds": 10.159,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Εκτιμώ την ανησυχία σου, Cortana, αλλά δεν εξαρτάται από εμένα. Το πρωτόκολλο είναι σαφές. Η καταστροφή ή η αιχμαλωσία μιας ΤΝ πλοίου είναι απαράδεκτη, άρα φεύγεις από το πλοίο."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes09",
+  "tag": 1854,
+  "perm_name": "keyes09",
+  "seconds": 6.275,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Κλείδωσε μερικές ζώνες αναγκαστικής προσγείωσης, ανέβασέ τες στον νευρικό μου ιστό και ετοιμάσου για μεταφορά."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor08",
+  "tag": 1855,
+  "perm_name": "cor08",
+  "seconds": 0.737,
+  "speaker_el": "Cortana",
+  "el": "Μάλιστα."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes10",
+  "tag": 1858,
+  "perm_name": "keyes10",
+  "seconds": 10.255,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Εδώ μπαίνεις εσύ, Chief. Βγάλε την Cortana από το πλοίο και κράτα την μακριά από τον εχθρό. Αν την πιάσουν, θα μάθουν τα πάντα. Αναπτύξεις δυνάμεων, έρευνα όπλων."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes10b",
+  "tag": 1859,
+  "perm_name": "keyes10b",
+  "seconds": 0.958,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Τη Γη."
+ },
+ {
+  "folder": "x20",
+  "clip": "chief03",
+  "tag": 1860,
+  "perm_name": "chief03",
+  "seconds": 0.848,
+  "speaker_el": "Master Chief",
+  "el": "Κατάλαβα."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor09",
+  "tag": 1861,
+  "perm_name": "cor09",
+  "seconds": 4.368,
+  "speaker_el": "Cortana",
+  "el": "Το Autumn θα συνεχίσει ελιγμούς αποφυγής μέχρι να ξεκινήσεις προσγείωση."
+ },
+ {
+  "folder": "x20",
+  "clip": "cor09b",
+  "tag": 1862,
+  "perm_name": "cor09b",
+  "seconds": 4.42,
+  "speaker_el": "Cortana",
+  "el": "Αν και δεν θα ακούσεις, προτείνω να αφήσεις τις ρουτίνες μου να κάνουν την τελική προσέγγιση."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes12",
+  "tag": 1863,
+  "perm_name": "keyes12",
+  "seconds": 2.818,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Εξαιρετική δουλειά, Cortana. Ευχαριστώ."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes12b",
+  "tag": 1864,
+  "perm_name": "keyes12b",
+  "seconds": 0.938,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Είσαι έτοιμος;"
+ },
+ {
+  "folder": "x20",
+  "clip": "cor10",
+  "tag": 1865,
+  "perm_name": "cor10",
+  "seconds": 0.821,
+  "speaker_el": "Cortana",
+  "el": "Τράβα με."
+ },
+ {
+  "folder": "x20",
+  "clip": "keyes14",
+  "tag": 1868,
+  "perm_name": "keyes14",
+  "seconds": 1.956,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Καλή τύχη, Master Chief."
+ },
+ {
+  "folder": "x20",
+  "clip": "x20_unique3",
+  "tag": 1869,
+  "perm_name": "foley3",
+  "seconds": 7.84,
+  "speaker_el": "",
+  "el": "Δεν θα σε εμποδίσω."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_340_cortana",
+  "tag": 1875,
+  "perm_name": "A10_flavor_340_Cortana",
+  "seconds": 4.058,
+  "speaker_el": "Cortana",
+  "el": "Χμ. Η αρχιτεκτονική σου δεν διαφέρει πολύ από του Autumn."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_350_chief",
+  "tag": 1876,
+  "perm_name": "A10_flavor_350_Chief",
+  "seconds": 1.55,
+  "speaker_el": "Master Chief",
+  "el": "Μην πάρεις ιδέες."
+ },
+ {
+  "folder": "x30",
+  "clip": "mar1_01",
+  "tag": 1955,
+  "perm_name": "mar1_01",
+  "seconds": 1.567,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Ω, όχι. Ω, όχι."
+ },
+ {
+  "folder": "x30",
+  "clip": "mar1_02",
+  "tag": 1956,
+  "perm_name": "mar1_02",
+  "seconds": 0.688,
+  "speaker_el": "Πεζοναύτης",
+  "el": "ΑΑΑΧ!"
+ },
+ {
+  "folder": "x30",
+  "clip": "cor_01",
+  "tag": 1957,
+  "perm_name": "cor_01",
+  "seconds": 2.296,
+  "speaker_el": "Cortana",
+  "el": "Τώρα θα ήταν πολύ καλή ώρα να φύγουμε."
+ },
+ {
+  "folder": "x30",
+  "clip": "che_01",
+  "tag": 1961,
+  "perm_name": "che_01",
+  "seconds": 0.758,
+  "speaker_el": "Master Chief",
+  "el": "Πάμε."
+ },
+ {
+  "folder": "x30",
+  "clip": "lif_01",
+  "tag": 1962,
+  "perm_name": "lif_01",
+  "seconds": 1.402,
+  "speaker_el": "",
+  "el": "Α, κύριε!"
+ },
+ {
+  "folder": "x30",
+  "clip": "lif_02",
+  "tag": 1977,
+  "perm_name": "lif_02",
+  "seconds": 3.039,
+  "speaker_el": "",
+  "el": "Αποσυνδεθήκαμε, πάμε για ελάχιστη ασφαλή απόσταση."
+ },
+ {
+  "folder": "x30",
+  "clip": "mar1_03",
+  "tag": 1980,
+  "perm_name": "mar1_03",
+  "seconds": 2.696,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Θα τα καταφέρουμε, έτσι δεν είναι, κύριε; Δεν θέλω να πεθάνω εδώ."
+ },
+ {
+  "folder": "x30",
+  "clip": "cor_02",
+  "tag": 1981,
+  "perm_name": "cor_02",
+  "seconds": 0.482,
+  "speaker_el": "Cortana",
+  "el": "Κοίτα!"
+ },
+ {
+  "folder": "x30",
+  "clip": "mar2_01",
+  "tag": 1984,
+  "perm_name": "mar2_01",
+  "seconds": 1.506,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Τι είναι αυτό, Υπολοχαγέ;"
+ },
+ {
+  "folder": "x30",
+  "clip": "lif_04",
+  "tag": 1985,
+  "perm_name": "lif_04",
+  "seconds": 2.424,
+  "speaker_el": "",
+  "el": "Άγνωστο, αλλά θα προσγειωθούμε πάνω του."
+ },
+ {
+  "folder": "x30",
+  "clip": "mar1_04",
+  "tag": 1986,
+  "perm_name": "mar1_04_brian",
+  "seconds": 1.765,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Τα θέλεις; Την χτύπησαν!"
+ },
+ {
+  "folder": "x30",
+  "clip": "cor_03",
+  "tag": 1987,
+  "perm_name": "cor_03",
+  "seconds": 3.544,
+  "speaker_el": "Cortana",
+  "el": "Το ήξερα. Το Autumn επιταχύνει. Ο Keyes πήρε χειροκίνητο."
+ },
+ {
+  "folder": "x30",
+  "clip": "lif_05",
+  "tag": 2013,
+  "perm_name": "lif_05",
+  "seconds": 4.49,
+  "speaker_el": "",
+  "el": "Προσοχή όλοι, ήρθε η ώρα. Μπαίνουμε στην ατμόσφαιρα του δακτυλίου σε πέντε."
+ },
+ {
+  "folder": "x30",
+  "clip": "cor_04",
+  "tag": 2014,
+  "perm_name": "cor_04",
+  "seconds": 1.675,
+  "speaker_el": "Cortana",
+  "el": "Σίγουρα δεν προτιμάς να καθίσεις;"
+ },
+ {
+  "folder": "x30",
+  "clip": "che_02",
+  "tag": 2015,
+  "perm_name": "che_02",
+  "seconds": 0.763,
+  "speaker_el": "Master Chief",
+  "el": "Θα τα καταφέρουμε."
+ },
+ {
+  "folder": "x30",
+  "clip": "cor_05",
+  "tag": 2016,
+  "perm_name": "cor_05",
+  "seconds": 2.157,
+  "speaker_el": "Cortana",
+  "el": "Αν είχα ακόμα δάχτυλα, θα τα είχα σταυρώσει."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_540_crewman",
+  "tag": 2878,
+  "perm_name": "A10_540_crewman",
+  "seconds": 4.191,
+  "speaker_el": "Πλήρωμα 1",
+  "el": "Master Chief, κύριε, εδώ είναι υπό έλεγχο. Μάλλον σας χρειάζονται αλλού."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_570_bisenti",
+  "tag": 2879,
+  "perm_name": "A10_570_Bisenti",
+  "seconds": 2.624,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Chief, η Cortana λέει να πας στη γέφυρα, γρήγορα."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_650_fitzgerald",
+  "tag": 2880,
+  "perm_name": "A10_650_Fitzgerald",
+  "seconds": 2.232,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Τι στο διάολο; Κάτι μας χτύπησε;"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_660_mendoza",
+  "tag": 2881,
+  "perm_name": "A10_660_Mendoza",
+  "seconds": 1.62,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Γρήγορα! Πίσω στον αεροφράκτη!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_670_bisenti",
+  "tag": 2882,
+  "perm_name": "A10_670_Bisenti",
+  "seconds": 2.064,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Προχώρα, Chief. Ασφαλίζουμε τον αεροφράκτη."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_680_mendoza",
+  "tag": 2883,
+  "perm_name": "A10_680_Mendoza",
+  "seconds": 2.148,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Δεχόμαστε πυρά! Θέλουμε βοήθεια!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_580_aussie",
+  "tag": 2884,
+  "perm_name": "A10_580_Aussie",
+  "seconds": 3.895,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Κύριε, ο λοχαγός σας θέλει στη γέφυρα αμέσως. Ακολουθήστε με."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_230_cortana",
+  "tag": 2885,
+  "perm_name": "A10_flavor_230_Cortana",
+  "seconds": 6.011,
+  "speaker_el": "Cortana",
+  "el": "Δένουν τα σκάφη τους στους αεροφράκτες των σωστικών. Βγαίνουμε εμείς, μπαίνουν αυτοί. Πονηροί."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_250_cortana",
+  "tag": 2886,
+  "perm_name": "A10_flavor_250_Cortana",
+  "seconds": 2.252,
+  "speaker_el": "Cortana",
+  "el": "Κράτα το κεφάλι σου κάτω, είμαστε δύο εδώ μέσα τώρα, θυμάσαι;"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_260_cortana",
+  "tag": 2887,
+  "perm_name": "A10_flavor_260_Cortana",
+  "seconds": 2.694,
+  "speaker_el": "Cortana",
+  "el": "Αυτοί οι Marines θέλουν βοήθεια, Chief. Κάνε αυτό που ξέρεις."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_240_cortana",
+  "tag": 2888,
+  "perm_name": "A10_flavor_240_Cortana",
+  "seconds": 1.675,
+  "speaker_el": "Cortana",
+  "el": "Covenant στην πλατφόρμα από πάνω."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_710_cortana",
+  "tag": 2889,
+  "perm_name": "A10_710_Cortana",
+  "seconds": 1.727,
+  "speaker_el": "Cortana",
+  "el": "Οι σωσίβιες κάψουλες εκτοξεύονται, βιαστείτε!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_730_cortana",
+  "tag": 2890,
+  "perm_name": "A10_730_Cortana",
+  "seconds": 4.003,
+  "speaker_el": "Cortana",
+  "el": "Οι Covenant καταστρέφουν τις κάψουλες. Δεν μας θέλουν στον δακτύλιο."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_740_cortana",
+  "tag": 2891,
+  "perm_name": "A10_740_Cortana",
+  "seconds": 1.567,
+  "speaker_el": "Cortana",
+  "el": "Κλείνουν οι θωρακισμένες πόρτες."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_750_cortana",
+  "tag": 2892,
+  "perm_name": "A10_750_Cortana",
+  "seconds": 4.51,
+  "speaker_el": "Cortana",
+  "el": "Πρέπει να περάσουμε από τα περάσματα συντήρησης. Ακολούθησε το σημείο πλοήγησης."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_810_cortana",
+  "tag": 2893,
+  "perm_name": "A10_810_Cortana",
+  "seconds": 2.11,
+  "speaker_el": "Cortana",
+  "el": "Φαίνεται ότι οι Covenant ήθελαν να σε πιάσουν στον ύπνο."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_270_cortana",
+  "tag": 2894,
+  "perm_name": "A10_flavor_270_Cortana",
+  "seconds": 4.804,
+  "speaker_el": "Cortana",
+  "el": "Η ζημιά στην ανωδομή είναι εκτεταμένη. Δεν ξέρω πόσο ακόμα αντέχει το Autumn."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_820_cortana",
+  "tag": 2895,
+  "perm_name": "A10_820_Cortana",
+  "seconds": 2.754,
+  "speaker_el": "Cortana",
+  "el": "Υπάρχει ένα τελευταίο σωστικό. Γρήγορα, μπες πριν φύγει!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_770_cortana",
+  "tag": 2897,
+  "perm_name": "A10_770_Cortana",
+  "seconds": 2.667,
+  "speaker_el": "Cortana",
+  "el": "Ανιχνευτής κίνησης ενεργός, να βρούμε ασφαλή έξοδο."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_780_cortana",
+  "tag": 2898,
+  "perm_name": "A10_780_Cortana",
+  "seconds": 2.139,
+  "speaker_el": "Cortana",
+  "el": "Είναι από πάνω μας! Ας βρούμε άλλη διαδρομή!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_790_cortana",
+  "tag": 2899,
+  "perm_name": "A10_790_Cortana",
+  "seconds": 2.093,
+  "speaker_el": "Cortana",
+  "el": "Είμαστε πολύ κοντά, χρειαζόμαστε άλλη διαδρομή."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_800_cortana",
+  "tag": 2900,
+  "perm_name": "A10_800_Cortana",
+  "seconds": 1.474,
+  "speaker_el": "Cortana",
+  "el": "Ανιχνευτής κίνησης: καθαρό."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_010_cortana",
+  "tag": 2927,
+  "perm_name": "A10_flavor_010_Cortana",
+  "seconds": 7.332,
+  "speaker_el": "Cortana",
+  "el": "Ομάδες πυρός στις θέσεις Alpha έως Sierra. Εισερχόμενα σκάφη εισβολής Covenant. Ετοιμαστείτε να τα αποκρούσετε."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_020_cortana",
+  "tag": 2928,
+  "perm_name": "A10_flavor_020_Cortana",
+  "seconds": 5.834,
+  "speaker_el": "Cortana",
+  "el": "Συναγερμός! Εισβολείς στα αριστερά καταστρώματα 4, 7 και 12! Ομάδα Baker, εμπλοκή!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_030_cortana",
+  "tag": 2929,
+  "perm_name": "A10_flavor_030_Cortana",
+  "seconds": 5.097,
+  "speaker_el": "Cortana",
+  "el": "Προσοχή, εισβολές Covenant στα αριστερά καταστρώματα 3 και 9. Ομάδα Alpha, εμπλοκή."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_040_cortana",
+  "tag": 2930,
+  "perm_name": "A10_flavor_040_Cortana",
+  "seconds": 5.256,
+  "speaker_el": "Cortana",
+  "el": "Εχθρικές ομάδες στα δεξιά καταστρώματα 8 έως 10. Ομάδα Echo, αναχαιτίστε τους Covenant."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_050_cortana",
+  "tag": 2931,
+  "perm_name": "A10_flavor_050_Cortana",
+  "seconds": 7.213,
+  "speaker_el": "Cortana",
+  "el": "Σκάφη Covenant στα αριστερά καταστρώματα 4, 5, 7, 8 και 11. Όλες οι ομάδες μάχης, ανταπόκριση."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_060_cortana",
+  "tag": 2932,
+  "perm_name": "A10_flavor_060_Cortana",
+  "seconds": 5.494,
+  "speaker_el": "Cortana",
+  "el": "Η ομάδα Baker αναφέρει εμπλοκή στο αριστερό κατάστρωμα 7. Ομάδες ασφαλείας, βοηθήστε."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_070_cortana",
+  "tag": 2933,
+  "perm_name": "A10_flavor_070_Cortana",
+  "seconds": 6.789,
+  "speaker_el": "Cortana",
+  "el": "Προσοχή, εισβολείς στα δεξιά καταστρώματα 4 και 6. Η Sierra αναφέρει σφοδρή αντίσταση. Ασφάλεια, βοηθήστε."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_080_cortana",
+  "tag": 2934,
+  "perm_name": "A10_flavor_080_Cortana",
+  "seconds": 7.909,
+  "speaker_el": "Cortana",
+  "el": "Συναγερμός! Alpha και Charlie σε σκληρές μάχες στα αριστερά καταστρώματα 5 έως 9. Foxtrot, δεξιά 8 και 10, ετοιμότητα."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_090_cortana",
+  "tag": 2935,
+  "perm_name": "A10_flavor_090_Cortana",
+  "seconds": 4.6,
+  "speaker_el": "Cortana",
+  "el": "Εφεδρικές ομάδες Tango έως X-ray στα αριστερά καταστρώματα 5 και 6, τρέχοντας."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_100_cortana",
+  "tag": 2936,
+  "perm_name": "A10_flavor_100_Cortana",
+  "seconds": 3.657,
+  "speaker_el": "Cortana",
+  "el": "Εφεδρικές Oscar και Romeo στα αριστερά καταστρώματα 9 έως 11."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_110_captkeyes",
+  "tag": 2937,
+  "perm_name": "A10_flavor_110_CaptKeyes",
+  "seconds": 4.226,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Ομάδες μάχης στα καταστρώματα επτά και οκτώ, υποχωρήστε στη δευτερεύουσα θέση."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_120_captkeyes",
+  "tag": 2938,
+  "perm_name": "A10_flavor_120_CaptKeyes",
+  "seconds": 5.567,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Εφεδρικές ομάδες στα καταστρώματα 5 έως 9, υποχωρήστε στη δευτερεύουσα αμυντική θέση."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_130_captkeyes",
+  "tag": 2939,
+  "perm_name": "A10_flavor_130_CaptKeyes",
+  "seconds": 5.097,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Πλήρωμα και επιχειρήσεις, καταστρώματα 1 έως 4, αμέσως στους σταθμούς εκκένωσης."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_140_captkeyes",
+  "tag": 2940,
+  "perm_name": "A10_flavor_140_CaptKeyes",
+  "seconds": 5.105,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Πλήρωμα και επιχειρήσεις, καταστρώματα 9 έως 12, τώρα στους σταθμούς εκκένωσης."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_150_captkeyes",
+  "tag": 2941,
+  "perm_name": "A10_flavor_150_CaptKeyes",
+  "seconds": 4.717,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Όλο το υπόλοιπο προσωπικό, στα σωστικά, υποχωρήστε στους σταθμούς εκκένωσης."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_160_captkeyes",
+  "tag": 2942,
+  "perm_name": "A10_flavor_160_CaptKeyes",
+  "seconds": 4.185,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Ομάδες μάχης Alpha έως November, στους πλησιέστερους σταθμούς εκκένωσης."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_170_captkeyes",
+  "tag": 2943,
+  "perm_name": "A10_flavor_170_CaptKeyes",
+  "seconds": 3.585,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Ομάδες Sierra έως Victor, ετοιμαστείτε για εκκένωση."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_210_captkeyes",
+  "tag": 2944,
+  "perm_name": "A10_flavor_210_CaptKeyes",
+  "seconds": 4.336,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Όλο το προσωπικό μάχης, στις τριτεύουσες αμυντικές θέσεις."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_101_cryotech",
+  "tag": 2945,
+  "perm_name": "A10_101_CryoTech",
+  "seconds": 2.043,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Κύριε, κοιτάξτε με για να ξεκινήσουμε."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_261_cryotech",
+  "tag": 2946,
+  "perm_name": "A10_261_CryoTech",
+  "seconds": 2.395,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Κύριε, κοιτάξτε με για να ξεκινήσουμε."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_011_cryoassist",
+  "tag": 2947,
+  "perm_name": "A10_011_CryoAssist",
+  "seconds": 2.325,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Ο σωλήνας δείχνει πράσινο, ο κύκλος τελείωσε."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_010_cryotech",
+  "tag": 2948,
+  "perm_name": "A10_010_CryoTech",
+  "seconds": 3.561,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Συγγνώμη για το γρήγορο ξεπάγωμα, Master Chief. Έχουμε αναστάτωση."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_020_cryotech",
+  "tag": 2949,
+  "perm_name": "A10_020_CryoTech",
+  "seconds": 2.017,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Ο αποπροσανατολισμός θα περάσει γρήγορα."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_030_cryoassist",
+  "tag": 2950,
+  "perm_name": "A10_030_CryoAssist",
+  "seconds": 2.72,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Καλώς γυρίσατε, κύριε. Σας ετοιμάζουμε για μάχη."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_040_cryotech",
+  "tag": 2951,
+  "perm_name": "A10_040_CryoTech",
+  "seconds": 4.856,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Chief, κοίταξε γύρω στο δωμάτιο. Χρειάζομαι μέτρηση βαθμονόμησης για τα διαγνωστικά της στολής."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_050_cryotech",
+  "tag": 2952,
+  "perm_name": "A10_050_CryoTech",
+  "seconds": 1.176,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Ευχαριστώ, κύριε."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_051_cryoassist",
+  "tag": 2953,
+  "perm_name": "A10_051_CryoAssist",
+  "seconds": 2.223,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Ενεργοποιώ τους μόνιτορ υγείας σας, κύριε."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_052_cryotech",
+  "tag": 2954,
+  "perm_name": "A10_052_CryoTech",
+  "seconds": 2.159,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Ζωτικά φυσιολογικά, χωρίς εγκαύματα ψύξης."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_070_cryotech",
+  "tag": 2955,
+  "perm_name": "A10_070_CryoTech",
+  "seconds": 2.334,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Εντάξει, κύριε, βγείτε από τον κρυοσωλήνα."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_080_cryotech",
+  "tag": 2958,
+  "perm_name": "A10_080_CryoTech",
+  "seconds": 6.615,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Σας έδωσα διπλή δόση διεγερτικού. Κάντε μια βόλτα στον κρυοχώρο και ελάτε στον σταθμό οπτικών διαγνωστικών όταν είστε έτοιμος."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_090_cryotech",
+  "tag": 2959,
+  "perm_name": "A10_090_CryoTech",
+  "seconds": 1.393,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Στο κόκκινο τετράγωνο, παρακαλώ."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_130_cryotech",
+  "tag": 2960,
+  "perm_name": "A10_130_CryoTech",
+  "seconds": 4.615,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Συνήθως οι τεχνικοί πυρομαχικών βαθμονομούν τους αισθητήρες στόχευσης, αλλά πιέζει ο χρόνος, Chief."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_140_cryotech",
+  "tag": 2961,
+  "perm_name": "A10_140_CryoTech",
+  "seconds": 4.569,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Κοίτα κάθε φωτιζόμενο πάνελ για να το στοχεύσεις. Όταν κλειδώσεις, αλλάζει χρώμα."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_150_cryotech",
+  "tag": 2962,
+  "perm_name": "A10_150_CryoTech",
+  "seconds": 1.617,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Εντάξει, φαίνεται καλό."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_160_cryoassist",
+  "tag": 2963,
+  "perm_name": "A10_160_CryoAssist",
+  "seconds": 5.947,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Κύριε, έχω σφάλματα βαθμονόμησης. Θα αντιστρέψω την κάθετη κίνηση του βλέμματος, να δείτε αν σας βολεύει καλύτερα."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_170_cryoassist",
+  "tag": 2964,
+  "perm_name": "A10_170_CryoAssist",
+  "seconds": 2.148,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Δοκιμάστε ξανά να στοχεύσετε τα φώτα."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_210_cryoassist",
+  "tag": 2965,
+  "perm_name": "A10_210_CryoAssist",
+  "seconds": 4.168,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Εντάξει, αφήνω την κάθετη κίνηση αντεστραμμένη, αλλά μπορείτε να την αλλάξετε αργότερα."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_220_cryoassist",
+  "tag": 2966,
+  "perm_name": "A10_220_CryoAssist",
+  "seconds": 4.104,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Εντάξει, αφήνω την κάθετη κίνηση κανονική, αλλά μπορείτε να την αλλάξετε αργότερα."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_180_cryoassist",
+  "tag": 2967,
+  "perm_name": "A10_180_CryoAssist",
+  "seconds": 1.962,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Έτσι είναι καλύτερα ή να την αλλάξω πάλι;"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_190_cryoassist",
+  "tag": 2968,
+  "perm_name": "A10_190_CryoAssist",
+  "seconds": 2.531,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Κοιτάξτε ξανά πάνω και κάτω, παρακαλώ."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_200_cryoassist",
+  "tag": 2969,
+  "perm_name": "A10_200_CryoAssist",
+  "seconds": 2.22,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Να την αφήσω έτσι ή να την αλλάξω πάλι;"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_230_cryoassist",
+  "tag": 2970,
+  "perm_name": "A10_230_CryoAssist",
+  "seconds": 2.096,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Έτοιμος για τη δοκιμή ασπίδας ενέργειας."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_240_cryotech",
+  "tag": 2971,
+  "perm_name": "A10_240_CryoTech",
+  "seconds": 2.203,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Ακολουθήστε με στη δοκιμή ασπίδας ενέργειας."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_260_cryotech",
+  "tag": 2972,
+  "perm_name": "A10_260_CryoTech",
+  "seconds": 2.453,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Στο κίτρινο τετράγωνο. Ένα δευτερόλεπτο μόνο."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_310_cryotech",
+  "tag": 2973,
+  "perm_name": "A10_310_CryoTech",
+  "seconds": 2.267,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Εντάξει, ενεργοποιήστε τις ασπίδες του."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_320_cryoassist",
+  "tag": 2974,
+  "perm_name": "A10_320_CryoAssist",
+  "seconds": 2.65,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Η ασπίδα είναι πλήρως φορτισμένη."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_330_cryotech",
+  "tag": 2975,
+  "perm_name": "A10_330_CryoTech",
+  "seconds": 2.842,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Κύριε, ρίξτε την για δοκιμή αυτόματης επαναφόρτισης."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_340_cryoassist",
+  "tag": 2977,
+  "perm_name": "A10_340_CryoAssist",
+  "seconds": 2.981,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Επαναφορτίζεται κανονικά, όλα πράσινα."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_350_captkeyes",
+  "tag": 2978,
+  "perm_name": "A10_350_CaptKeyes",
+  "seconds": 4.484,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Γέφυρα προς Cryo 2, εδώ ο Captain Keyes. Στείλτε τον Master Chief στη γέφυρα αμέσως."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_360_cryotech",
+  "tag": 2979,
+  "perm_name": "A10_360_CryoTech",
+  "seconds": 2.667,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Captain, απόψε θα παραλείψουμε τα διαγνωστικά όπλων."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_370_captkeyes",
+  "tag": 2980,
+  "perm_name": "A10_370_CaptKeyes",
+  "seconds": 1.173,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Τρέχοντας, ναύτη."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_380_cryotech",
+  "tag": 2981,
+  "perm_name": "A10_380_CryoTech",
+  "seconds": 0.682,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Μάλιστα."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_390_cryotech",
+  "tag": 2982,
+  "perm_name": "A10_390_CryoTech",
+  "seconds": 3.233,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Ο καπετάνιος φαίνεται νευρικός, καλύτερα να κινηθούμε. Όπλα θα βρούμε αργότερα."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_400_cryoassist",
+  "tag": 2983,
+  "perm_name": "A10_400_CryoAssist",
+  "seconds": 2.548,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Θα αφήσω τουλάχιστον τα αυτοδιαγνωστικά να τρέχουν."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_410_cryotech",
+  "tag": 2984,
+  "perm_name": "A10_410_CryoTech",
+  "seconds": 2.56,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Καλή ιδέα. Πήγαινε στην εκκένωση, Sam."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_420_cryoassist",
+  "tag": 2985,
+  "perm_name": "A10_420_CryoAssist",
+  "seconds": 3.384,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Μάλιστα. Να επαναφέρω τον υπολογιστή και φεύγω."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_430_cryoassist",
+  "tag": 2987,
+  "perm_name": "A10_430_CryoAssist",
+  "seconds": 5.529,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Ω Θεέ μου, προσπαθούν να περάσουν την πόρτα! Ασφάλεια! Εισβολείς στο Cryo 2!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_440_cryoassist",
+  "tag": 2988,
+  "perm_name": "A10_440_CryoAssist",
+  "seconds": 5.23,
+  "speaker_el": "Βοηθός τεχνικού",
+  "el": "Όχι! Σας παρακαλώ! ΟΟΟΧΙ!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_449_cryotech",
+  "tag": 2989,
+  "perm_name": "A10_449_CryoTech",
+  "seconds": 1.3,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Sam! Sam!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_681_cortana",
+  "tag": 2990,
+  "perm_name": "A10_681_Cortana",
+  "seconds": 3.706,
+  "speaker_el": "Cortana",
+  "el": "Περίμενε. Πρέπει να περάσουμε την πόρτα, αλλά την χτύπησε έκρηξη."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_682_cortana",
+  "tag": 2991,
+  "perm_name": "A10_682_Cortana",
+  "seconds": 8.71,
+  "speaker_el": "Cortana",
+  "el": "Ανάλυση. Ο έλεγχος της πόρτας είναι εκτός, αλλά έχει μεγάλη ζημιά. Άνοιξέ την με το κοντάκι του όπλου."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_450_cryotech",
+  "tag": 2993,
+  "perm_name": "A10_450_CryoTech",
+  "seconds": 1.611,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Ελάτε, φεύγουμε από εδώ."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_460_cryotech",
+  "tag": 2994,
+  "perm_name": "A10_460_CryoTech",
+  "seconds": 0.557,
+  "speaker_el": "Τεχνικός κρυοθαλάμου",
+  "el": "Από εδώ."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_480_crewman",
+  "tag": 3000,
+  "perm_name": "A10_480_crewman",
+  "seconds": 2.604,
+  "speaker_el": "Πλήρωμα 1",
+  "el": "Πίσω μας! Είναι ακριβώς πίσω μας!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_490_crewman2",
+  "tag": 3001,
+  "perm_name": "A10_490_crewman2",
+  "seconds": 2.818,
+  "speaker_el": "Πλήρωμα 1",
+  "el": "Κλείστε τις πόρτες! Γρήγορα!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_500_crewman3",
+  "tag": 3002,
+  "perm_name": "A10_500_crewman3",
+  "seconds": 1.225,
+  "speaker_el": "Πλήρωμα 1",
+  "el": "ΠΕΡΙΜΕΝΕΤΕ ΕΜΕΝΑ!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_610_aussie",
+  "tag": 3003,
+  "perm_name": "A10_610_Aussie",
+  "seconds": 0.83,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Φύγε, Chief!"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_620_aussie",
+  "tag": 3004,
+  "perm_name": "A10_620_Aussie",
+  "seconds": 1.576,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Ο Keyes μας περιμένει, κύριε."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_290_captkeyes",
+  "tag": 3005,
+  "perm_name": "A10_flavor_290_CaptKeyes",
+  "seconds": 3.593,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Δεν το κρατώ γεμάτο, γιε μου. Βρες πυρομαχικά στον δρόμο."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_300_captkeyes",
+  "tag": 3006,
+  "perm_name": "A10_flavor_300_CaptKeyes",
+  "seconds": 2.984,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Προχώρα, Master Chief. Δεν μπορείς να κάνεις τίποτα εδώ."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_flavor_310_captkeyes",
+  "tag": 3007,
+  "perm_name": "A10_flavor_310_CaptKeyes",
+  "seconds": 3.164,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Σου έδωσα διαταγή, στρατιώτη. Φύγε από το πλοίο."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_641_cortana",
+  "tag": 3008,
+  "perm_name": "A10_641_Cortana",
+  "seconds": 4.67,
+  "speaker_el": "Cortana",
+  "el": "Πρέπει να φύγουμε, Chief, πριν το πλοίο καταληφθεί από τους Covenant."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_642_cortana",
+  "tag": 3009,
+  "perm_name": "A10_642_Cortana",
+  "seconds": 1.515,
+  "speaker_el": "Cortana",
+  "el": "Τι στο διάολο κάνεις;"
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_643_cortana",
+  "tag": 3010,
+  "perm_name": "A10_643_Cortana",
+  "seconds": 3.939,
+  "speaker_el": "Cortana",
+  "el": "Ασφάλεια στη γέφυρα, ο Master Chief τρελάθηκε. Βάλτε τον κάτω."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_690_captkeyes",
+  "tag": 3016,
+  "perm_name": "A10_690_CaptKeyes",
+  "seconds": 7.056,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Προσοχή όλοι, ο λοχαγός. Ετοιμαστείτε να εγκαταλείψετε το πλοίο. Ομάδες μάχης, αποκρούστε τους εισβολείς μέχρι να φύγει το προσωπικό."
+ },
+ {
+  "folder": "a10",
+  "clip": "a10_700_captkeyes",
+  "tag": 3017,
+  "perm_name": "A10_700_CaptKeyes",
+  "seconds": 1.152,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Καλή τύχη. Τέλος."
+ }
+]

@@ -1,0 +1,623 @@
+[
+  {
+    "folder": "x50",
+    "clip": "men01",
+    "tag": 1612,
+    "perm_name": "men01",
+    "seconds": 3.161,
+    "speaker_ja": "海兵隊員",
+    "ja": "軍曹、なんでいつもこんな古い話を聞かされるんです？"
+  },
+  {
+    "folder": "x50",
+    "clip": "sgt01",
+    "tag": 1613,
+    "perm_name": "sgt01",
+    "seconds": 5.999,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "口を慎め、若造！これはお前たちの歴史だ。何のために戦うか思い出せ！"
+  },
+  {
+    "folder": "x50",
+    "clip": "men02",
+    "tag": 1614,
+    "perm_name": "men02",
+    "seconds": 6.258,
+    "speaker_ja": "海兵隊員",
+    "ja": "コヴナントがこの歴史を消したいなら、おれは別にかまいませんよ。"
+  },
+  {
+    "folder": "x50",
+    "clip": "bis01",
+    "tag": 1615,
+    "perm_name": "bis01",
+    "seconds": 2.255,
+    "speaker_ja": "海兵隊員",
+    "ja": "ああ、おれらよりはマシだ。"
+  },
+  {
+    "folder": "x50",
+    "clip": "sgt02",
+    "tag": 1616,
+    "perm_name": "sgt02",
+    "seconds": 5.817,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "次に会ったら、ビセンティ、丁寧に頼んでみろ。喜んで応じてくれるだろうさ。"
+  },
+  {
+    "folder": "x50",
+    "clip": "pilot01",
+    "tag": 1617,
+    "perm_name": "x50_pilot_01",
+    "seconds": 3.187,
+    "speaker_ja": "パイロット(エコー419)",
+    "ja": "降下地点は安全！降下します！"
+  },
+  {
+    "folder": "x50",
+    "clip": "sgt03",
+    "tag": 1618,
+    "perm_name": "sgt03",
+    "seconds": 1.178,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "行け！行け！行け！"
+  },
+  {
+    "folder": "x50",
+    "clip": "sgt04",
+    "tag": 1621,
+    "perm_name": "sgt04",
+    "seconds": 1.222,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "ジェンキンス、離れるな！"
+  },
+  {
+    "folder": "x50",
+    "clip": "sgt04b",
+    "tag": 1622,
+    "perm_name": "sgt04b",
+    "seconds": 1.495,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "メンドーサ、前へ出ろ！"
+  },
+  {
+    "folder": "x50",
+    "clip": "sgt06",
+    "tag": 1623,
+    "perm_name": "sgt06",
+    "seconds": 3.41,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "艦長とその分隊を待て、そのあとさっさと中へ入れ。"
+  },
+  {
+    "folder": "x50",
+    "clip": "bis02",
+    "tag": 1624,
+    "perm_name": "bis02",
+    "seconds": 0.56,
+    "speaker_ja": "海兵隊員",
+    "ja": "はっ！"
+  },
+  {
+    "folder": "x50",
+    "clip": "sgt05",
+    "tag": 1625,
+    "perm_name": "sgt05",
+    "seconds": 1.62,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "よし、動くぞ！"
+  },
+  {
+    "folder": "x50",
+    "clip": "men05",
+    "tag": 1626,
+    "perm_name": "men05",
+    "seconds": 3.364,
+    "speaker_ja": "海兵隊員",
+    "ja": "おかしいですよね？いや、見てくださいよ！"
+  },
+  {
+    "folder": "x50",
+    "clip": "men06",
+    "tag": 1627,
+    "perm_name": "men06",
+    "seconds": 3.66,
+    "speaker_ja": "海兵隊員",
+    "ja": "中がぐちゃぐちゃだ。"
+  },
+  {
+    "folder": "x50",
+    "clip": "sgt09",
+    "tag": 1628,
+    "perm_name": "sgt09",
+    "seconds": 1.895,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "何だ？プラズマの焦げ跡か？"
+  },
+  {
+    "folder": "x50",
+    "clip": "men07",
+    "tag": 1629,
+    "perm_name": "men07",
+    "seconds": 4.525,
+    "speaker_ja": "海兵隊員",
+    "ja": "さあ、わからないです。事故かも、味方撃ちとか？"
+  },
+  {
+    "folder": "x50",
+    "clip": "key01",
+    "tag": 1630,
+    "perm_name": "key01",
+    "seconds": 1.666,
+    "speaker_ja": "キーズ艦長",
+    "ja": "何がある、軍曹？"
+  },
+  {
+    "folder": "x50",
+    "clip": "sgt10",
+    "tag": 1631,
+    "perm_name": "sgt10",
+    "seconds": 4.516,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "コヴナントの警戒部隊だ、手練れのエリートどもだ。全員戦死だ。"
+  },
+  {
+    "folder": "x50",
+    "clip": "key02",
+    "tag": 1632,
+    "perm_name": "key02",
+    "seconds": 3.065,
+    "speaker_ja": "キーズ艦長",
+    "ja": "見事なもんだ。知り合いか？"
+  },
+  {
+    "folder": "x50",
+    "clip": "men08",
+    "tag": 1633,
+    "perm_name": "men08",
+    "seconds": 1.326,
+    "speaker_ja": "海兵隊員",
+    "ja": "今会ったばかりの仲ですよ。"
+  },
+  {
+    "folder": "x50",
+    "clip": "key03",
+    "tag": 1634,
+    "perm_name": "key03",
+    "seconds": 2.467,
+    "speaker_ja": "キーズ艦長",
+    "ja": "よし、このドアを開けよう。"
+  },
+  {
+    "folder": "x50",
+    "clip": "men09",
+    "tag": 1635,
+    "perm_name": "men09",
+    "seconds": 3.483,
+    "speaker_ja": "海兵隊員",
+    "ja": "やってみます、艦長。ですが、コヴナントが念入りにロックしたようです。"
+  },
+  {
+    "folder": "x50",
+    "clip": "key04",
+    "tag": 1636,
+    "perm_name": "key04",
+    "seconds": 1.956,
+    "speaker_ja": "キーズ艦長",
+    "ja": "いいからやれ、若造。"
+  },
+  {
+    "folder": "x50",
+    "clip": "men10",
+    "tag": 1638,
+    "perm_name": "men10",
+    "seconds": 0.766,
+    "speaker_ja": "海兵隊員",
+    "ja": "はい、艦長。"
+  },
+  {
+    "folder": "x50",
+    "clip": "men11",
+    "tag": 1639,
+    "perm_name": "men11",
+    "seconds": 4.026,
+    "speaker_ja": "海兵隊員",
+    "ja": "嫌な予感がします。"
+  },
+  {
+    "folder": "x50",
+    "clip": "sgt11",
+    "tag": 1640,
+    "perm_name": "sgt11",
+    "seconds": 2.676,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "お前はいつも何かしら嫌な予感がしてるな。"
+  },
+  {
+    "folder": "x50",
+    "clip": "mar101",
+    "tag": 1641,
+    "perm_name": "x50_mar1_01",
+    "seconds": 2.545,
+    "speaker_ja": "海兵隊員",
+    "ja": "艦長、軍曹、聞こえますか？"
+  },
+  {
+    "folder": "x50",
+    "clip": "key05",
+    "tag": 1642,
+    "perm_name": "key05",
+    "seconds": 2.247,
+    "speaker_ja": "キーズ艦長",
+    "ja": "何が起きている、兵士？"
+  },
+  {
+    "folder": "x50",
+    "clip": "mar102",
+    "tag": 1643,
+    "perm_name": "x50_mar1_02",
+    "seconds": 8.934,
+    "speaker_ja": "海兵隊員",
+    "ja": "接触！大量だ！でも突っ込んでこない！おれたちを素通りして見てる！何だ？ああ、まずい！"
+  },
+  {
+    "folder": "x50",
+    "clip": "sgt13",
+    "tag": 1644,
+    "perm_name": "sgt13",
+    "seconds": 2.307,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "伍長！聞こえるか？どうぞ！"
+  },
+  {
+    "folder": "x50",
+    "clip": "sgt14",
+    "tag": 1647,
+    "perm_name": "sgt14",
+    "seconds": 5.338,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "メンドーサ、第二分隊の位置へ戻って何が起きてるか確かめろ！"
+  },
+  {
+    "folder": "x50",
+    "clip": "men12",
+    "tag": 1648,
+    "perm_name": "men12",
+    "seconds": null,
+    "speaker_ja": "海兵隊員",
+    "ja": "ですが、軍曹-"
+  },
+  {
+    "folder": "x50",
+    "clip": "sgt15",
+    "tag": 1649,
+    "perm_name": "sgt15",
+    "seconds": 2.705,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "口答えしてる暇はないぞ、兵士！命令したはずだ！"
+  },
+  {
+    "folder": "x50",
+    "clip": "men13",
+    "tag": 1650,
+    "perm_name": "men13",
+    "seconds": 2.734,
+    "speaker_ja": "海兵隊員",
+    "ja": "でも軍曹、聞いてください！"
+  },
+  {
+    "folder": "x50",
+    "clip": "key06",
+    "tag": 1651,
+    "perm_name": "key06",
+    "seconds": 1.808,
+    "speaker_ja": "キーズ艦長",
+    "ja": "あれは何だ？"
+  },
+  {
+    "folder": "x50",
+    "clip": "sgt16",
+    "tag": 1652,
+    "perm_name": "sgt16",
+    "seconds": 1.646,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "どこから来てる、メンドーサ？"
+  },
+  {
+    "folder": "x50",
+    "clip": "men14",
+    "tag": 1653,
+    "perm_name": "men14",
+    "seconds": 1.747,
+    "speaker_ja": "海兵隊員",
+    "ja": "おれが見てない所全部からです。"
+  },
+  {
+    "folder": "x50",
+    "clip": "men15",
+    "tag": 1654,
+    "perm_name": "men15",
+    "seconds": 1.884,
+    "speaker_ja": "海兵隊員",
+    "ja": "そこだ！ミラ！"
+  },
+  {
+    "folder": "x50",
+    "clip": "mar201",
+    "tag": 1657,
+    "perm_name": "x50_mar2_01",
+    "seconds": 2.601,
+    "speaker_ja": "海兵隊員",
+    "ja": "ああ！ああ！"
+  },
+  {
+    "folder": "x50",
+    "clip": "mar202",
+    "tag": 1658,
+    "perm_name": "x50_mar2_02",
+    "seconds": 2.043,
+    "speaker_ja": "海兵隊員",
+    "ja": "取ってくれ！取ってくれ！"
+  },
+  {
+    "folder": "x50",
+    "clip": "bis04",
+    "tag": 1659,
+    "perm_name": "bis04",
+    "seconds": 1.892,
+    "speaker_ja": "海兵隊員",
+    "ja": "動くな！動くな！"
+  },
+  {
+    "folder": "x50",
+    "clip": "sgt17",
+    "tag": 1660,
+    "perm_name": "sgt17",
+    "seconds": 0.787,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "撃ちまくれ！"
+  },
+  {
+    "folder": "x50",
+    "clip": "bis06",
+    "tag": 1661,
+    "perm_name": "bis06",
+    "seconds": 1.353,
+    "speaker_ja": "海兵隊員",
+    "ja": "ああああ！"
+  },
+  {
+    "folder": "x50",
+    "clip": "key07",
+    "tag": 1662,
+    "perm_name": "key07",
+    "seconds": 2.218,
+    "speaker_ja": "キーズ艦長",
+    "ja": "軍曹、囲まれたぞ！"
+  },
+  {
+    "folder": "x50",
+    "clip": "sgt18",
+    "tag": 1663,
+    "perm_name": "sgt18",
+    "seconds": 2.267,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "くそっ、ジェンキンス！武器を撃て！"
+  },
+  {
+    "folder": "x50",
+    "clip": "men16",
+    "tag": 1664,
+    "perm_name": "men16",
+    "seconds": 1.776,
+    "speaker_ja": "海兵隊員",
+    "ja": "数が多すぎます、軍曹！"
+  },
+  {
+    "folder": "x50",
+    "clip": "sgt19",
+    "tag": 1665,
+    "perm_name": "sgt19",
+    "seconds": 1.901,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "考えるな、海兵隊員！"
+  },
+  {
+    "folder": "x50",
+    "clip": "men17",
+    "tag": 1666,
+    "perm_name": "men17",
+    "seconds": null,
+    "speaker_ja": "海兵隊員",
+    "ja": "ああ、いかれてる！"
+  },
+  {
+    "folder": "x50",
+    "clip": "key08",
+    "tag": 1667,
+    "perm_name": "key08",
+    "seconds": 3.68,
+    "speaker_ja": "キーズ艦長",
+    "ja": "戻れ、海兵隊員！命令だ！"
+  },
+  {
+    "folder": "x50",
+    "clip": "sgt20",
+    "tag": 1668,
+    "perm_name": "sgt20",
+    "seconds": 0.604,
+    "speaker_ja": "ジョンソン軍曹",
+    "ja": "ジェンキンス！"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_extract_010_monitor",
+    "tag": 1682,
+    "perm_name": "C10_extract_010_Monitor",
+    "seconds": 5.802,
+    "speaker_ja": "343ギルティスパーク",
+    "ja": "挨拶を。私は施設04の監視者。343ギルティスパークです。"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_extract_020_monitor",
+    "tag": 1683,
+    "perm_name": "C10_extract_020_Monitor",
+    "seconds": 1.445,
+    "speaker_ja": "343ギルティスパーク",
+    "ja": "何者かがフラッドを解放した！"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_extract_030_monitor",
+    "tag": 1684,
+    "perm_name": "C10_extract_030_Monitor",
+    "seconds": 5.256,
+    "speaker_ja": "343ギルティスパーク",
+    "ja": "私の機能は、それをこの施設から出さないことです。しかし、あなた方の協力が必要です。"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_extract_040_monitor",
+    "tag": 1685,
+    "perm_name": "C10_extract_040_Monitor",
+    "seconds": 1.263,
+    "speaker_ja": "343ギルティスパーク",
+    "ja": "こちらへ！"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_extract_050_pilot",
+    "tag": 1686,
+    "perm_name": "C10_extract_050_Pilot",
+    "seconds": 4.13,
+    "speaker_ja": "パイロット(エコー419)",
+    "ja": "チーフ、信号が途切れました！どこへ行ったんです？チーフ！チーフ！"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_insert_030_pilot",
+    "tag": 2922,
+    "perm_name": "C10_insert_030_Pilot",
+    "seconds": 8.986,
+    "speaker_ja": "パイロット(エコー419)",
+    "ja": "艦長のドロップシップからの最後の交信は、この一帯からでした。12時間以上前です。"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_insert_040_pilot",
+    "tag": 2923,
+    "perm_name": "C10_insert_040_Pilot",
+    "seconds": 6.954,
+    "speaker_ja": "パイロット",
+    "ja": "キーズ艦長を見つけたら連絡を。迎えに行きます。"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_050_crazymarine",
+    "tag": 2925,
+    "perm_name": "C10_050_CrazyMarine",
+    "seconds": 3.779,
+    "speaker_ja": "海兵隊員",
+    "ja": "近づくな！近づくな！おれをあの化け物にはさせないぞ！"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_060_crazymarine",
+    "tag": 2926,
+    "perm_name": "C10_060_CrazyMarine",
+    "seconds": 2.606,
+    "speaker_ja": "海兵隊員",
+    "ja": "脳みそを吹っ飛ばすぞ！離れろ！"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_070_crazymarine",
+    "tag": 2927,
+    "perm_name": "C10_070_CrazyMarine",
+    "seconds": 2.575,
+    "speaker_ja": "海兵隊員",
+    "ja": "ガアッ！アアアアッ！"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_080_crazymarine",
+    "tag": 2928,
+    "perm_name": "C10_080_CrazyMarine",
+    "seconds": 2.905,
+    "speaker_ja": "海兵隊員",
+    "ja": "触るな、化け物ども！お前らみたいになるくらいなら、死んでやる！"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_090_crazymarine",
+    "tag": 2929,
+    "perm_name": "C10_090_CrazyMarine",
+    "seconds": 2.801,
+    "speaker_ja": "海兵隊員",
+    "ja": "自分で隠れ場所を探せ！化け物がそこら中にいる！"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_100_crazymarine",
+    "tag": 2930,
+    "perm_name": "C10_100_CrazyMarine",
+    "seconds": 6.893,
+    "speaker_ja": "海兵隊員",
+    "ja": "死んだふりをしろ！生きてる奴は連れて行かれた！まだ声が聞こえる、化け物だ！"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_110_crazymarine",
+    "tag": 2931,
+    "perm_name": "C10_110_CrazyMarine",
+    "seconds": 4.133,
+    "speaker_ja": "海兵隊員",
+    "ja": "アアッ！アアッ！アアッ！アアッ！"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_120_crazymarine",
+    "tag": 2932,
+    "perm_name": "C10_120_CrazyMarine",
+    "seconds": 2.354,
+    "speaker_ja": "海兵隊員",
+    "ja": "もうほっといてくれ！"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_140_crazymarine",
+    "tag": 2934,
+    "perm_name": "C10_140_CrazyMarine",
+    "seconds": 1.004,
+    "speaker_ja": "海兵隊員",
+    "ja": "やつらには捕まらない！"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_200_pilot",
+    "tag": 2936,
+    "perm_name": "C10_200_Pilot",
+    "seconds": 10.095,
+    "speaker_ja": "パイロット(エコー419)",
+    "ja": "こちらエコー419！チーフ、そちらですか？下で何が起きてるんです？動きが多数あります！"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_191_aussie",
+    "tag": 2937,
+    "perm_name": "C10_191_Aussie",
+    "seconds": 10.051,
+    "speaker_ja": "海兵隊員",
+    "ja": "チーフ、無事で何よりです。何時間も迷ってました。待ち伏せされて、ここから出ないと！"
+  },
+  {
+    "folder": "c10",
+    "clip": "c10_230_pilot",
+    "tag": 2938,
+    "perm_name": "C10_230_Pilot",
+    "seconds": 7.744,
+    "speaker_ja": "パイロット(エコー419)",
+    "ja": "数百メートル先に大きな塔があります。霧と樹冠の上へ出てください。回収に向かいます。"
+  }
+]

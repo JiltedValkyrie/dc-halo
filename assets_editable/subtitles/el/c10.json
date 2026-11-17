@@ -1,0 +1,623 @@
+[
+ {
+  "folder": "x50",
+  "clip": "men01",
+  "tag": 1612,
+  "perm_name": "men01",
+  "seconds": 3.161,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Γιατί ακούμε πάντα αυτά τα παλιά, Λοχία;"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt01",
+  "tag": 1613,
+  "perm_name": "sgt01",
+  "seconds": 5.999,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Πρόσεχε το στόμα σου! Είναι η ιστορία σου! Θυμίζει στους φαντάρους τι υπερασπιζόμαστε!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men02",
+  "tag": 1614,
+  "perm_name": "men02",
+  "seconds": 6.258,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Αν η Covenant θέλει να σβήσει αυτό το κομμάτι της ιστορίας μου, μια χαρά."
+ },
+ {
+  "folder": "x50",
+  "clip": "bis01",
+  "tag": 1615,
+  "perm_name": "bis01",
+  "seconds": 2.255,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Ναι, καλύτερα αυτό παρά εμάς"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt02",
+  "tag": 1616,
+  "perm_name": "sgt02",
+  "seconds": 5.817,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Ζήτα το ευγενικά την επόμενη φορά, Bisenti. Σίγουρα θα υποχρεώσουν."
+ },
+ {
+  "folder": "x50",
+  "clip": "pilot01",
+  "tag": 1617,
+  "perm_name": "x50_pilot_01",
+  "seconds": 3.187,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Η LZ είναι καθαρή! Προσγειώνομαι!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt03",
+  "tag": 1618,
+  "perm_name": "sgt03",
+  "seconds": 1.178,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "ΠΑΜΕ ΠΑΜΕ ΠΑΜΕ!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt04",
+  "tag": 1621,
+  "perm_name": "sgt04",
+  "seconds": 1.222,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Κοντά, Jenkins!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt04b",
+  "tag": 1622,
+  "perm_name": "sgt04b",
+  "seconds": 1.495,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Mendoza, προχώρα!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt06",
+  "tag": 1623,
+  "perm_name": "sgt06",
+  "seconds": 3.41,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Περίμενε τον λοχαγό και την ομάδα, μετά μέσα."
+ },
+ {
+  "folder": "x50",
+  "clip": "bis02",
+  "tag": 1624,
+  "perm_name": "bis02",
+  "seconds": 0.56,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Κύριε!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt05",
+  "tag": 1625,
+  "perm_name": "sgt05",
+  "seconds": 1.62,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Εντάξει, πάμε!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men05",
+  "tag": 1626,
+  "perm_name": "men05",
+  "seconds": 3.364,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Περίεργο, ε; Κοίτα το!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men06",
+  "tag": 1627,
+  "perm_name": "men06",
+  "seconds": 3.66,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Κάτι τα έκανε σαλάτα εκεί μέσα"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt09",
+  "tag": 1628,
+  "perm_name": "sgt09",
+  "seconds": 1.895,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Εγκαύματα πλάσματος;"
+ },
+ {
+  "folder": "x50",
+  "clip": "men07",
+  "tag": 1629,
+  "perm_name": "men07",
+  "seconds": 4.525,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Ναι, δεν ξέρω. Ίσως κάποιο ατύχημα, φίλια πυρά ή κάτι;"
+ },
+ {
+  "folder": "x50",
+  "clip": "key01",
+  "tag": 1630,
+  "perm_name": "key01",
+  "seconds": 1.666,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Τι έχουμε, Λοχία;"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt10",
+  "tag": 1631,
+  "perm_name": "sgt10",
+  "seconds": 4.516,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Περίπολος της Covenant. Elite, σκληρό υλικό. Όλοι νεκροί."
+ },
+ {
+  "folder": "x50",
+  "clip": "key02",
+  "tag": 1632,
+  "perm_name": "key02",
+  "seconds": 3.065,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Πολύ όμορφα. Φίλος σου;"
+ },
+ {
+  "folder": "x50",
+  "clip": "men08",
+  "tag": 1633,
+  "perm_name": "men08",
+  "seconds": 1.326,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Μόλις γνωριστήκαμε."
+ },
+ {
+  "folder": "x50",
+  "clip": "key03",
+  "tag": 1634,
+  "perm_name": "key03",
+  "seconds": 2.467,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Καλά, ας ανοίξουμε την πόρτα."
+ },
+ {
+  "folder": "x50",
+  "clip": "men09",
+  "tag": 1635,
+  "perm_name": "men09",
+  "seconds": 3.483,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Θα προσπαθήσω, κύριε, αλλά την κλείδωσαν πολύ καλά."
+ },
+ {
+  "folder": "x50",
+  "clip": "key04",
+  "tag": 1636,
+  "perm_name": "key04",
+  "seconds": 1.956,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Κάν' το, γιε μου."
+ },
+ {
+  "folder": "x50",
+  "clip": "men10",
+  "tag": 1638,
+  "perm_name": "men10",
+  "seconds": 0.766,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Μάλιστα."
+ },
+ {
+  "folder": "x50",
+  "clip": "men11",
+  "tag": 1639,
+  "perm_name": "men11",
+  "seconds": 4.026,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Έχω κακό προαίσθημα γι' αυτό."
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt11",
+  "tag": 1640,
+  "perm_name": "sgt11",
+  "seconds": 2.676,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Πάντα κάτι σε φοβίζει, αγόρι μου."
+ },
+ {
+  "folder": "x50",
+  "clip": "mar101",
+  "tag": 1641,
+  "perm_name": "x50_mar1_01",
+  "seconds": 2.545,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Λοχαγέ, Λοχία, με ακούτε;"
+ },
+ {
+  "folder": "x50",
+  "clip": "key05",
+  "tag": 1642,
+  "perm_name": "key05",
+  "seconds": 2.247,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Τι συμβαίνει, φαντάρε;"
+ },
+ {
+  "folder": "x50",
+  "clip": "mar102",
+  "tag": 1643,
+  "perm_name": "x50_mar1_02",
+  "seconds": 8.934,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Έχουμε επαφές! Πολλές! Δεν μπαίνουν! Απλώς μας κοιτούν! Τι... Ω όχι!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt13",
+  "tag": 1644,
+  "perm_name": "sgt13",
+  "seconds": 2.307,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Δεκανέα! Με λαμβάνεις; Λήψη!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt14",
+  "tag": 1647,
+  "perm_name": "sgt14",
+  "seconds": 5.338,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Mendoza, γύρνα στη δεύτερη ομάδα και μάθε τι διάολο γίνεται!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men12",
+  "tag": 1648,
+  "perm_name": "men12",
+  "seconds": null,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Μα, κύριε-"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt15",
+  "tag": 1649,
+  "perm_name": "sgt15",
+  "seconds": 2.705,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Όχι αντιλογίες! Έδωσα διαταγή!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men13",
+  "tag": 1650,
+  "perm_name": "men13",
+  "seconds": 2.734,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Μα Λοχία, ακούστε!"
+ },
+ {
+  "folder": "x50",
+  "clip": "key06",
+  "tag": 1651,
+  "perm_name": "key06",
+  "seconds": 1.808,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Τι είναι αυτό;"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt16",
+  "tag": 1652,
+  "perm_name": "sgt16",
+  "seconds": 1.646,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Από πού, Mendoza;"
+ },
+ {
+  "folder": "x50",
+  "clip": "men14",
+  "tag": 1653,
+  "perm_name": "men14",
+  "seconds": 1.747,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Παντού, δεν..."
+ },
+ {
+  "folder": "x50",
+  "clip": "men15",
+  "tag": 1654,
+  "perm_name": "men15",
+  "seconds": 1.884,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Εκεί! Κοίτα!"
+ },
+ {
+  "folder": "x50",
+  "clip": "mar201",
+  "tag": 1657,
+  "perm_name": "x50_mar2_01",
+  "seconds": 2.601,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Ααα! Ααα!"
+ },
+ {
+  "folder": "x50",
+  "clip": "mar202",
+  "tag": 1658,
+  "perm_name": "x50_mar2_02",
+  "seconds": 2.043,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Βγάλτε το! Βγάλτε το!"
+ },
+ {
+  "folder": "x50",
+  "clip": "bis04",
+  "tag": 1659,
+  "perm_name": "bis04",
+  "seconds": 1.892,
+  "speaker_el": "Πεζοναύτης",
+  "el": "ΜΗΝ ΚΙΝΕΙΣΤΕ! ΜΗΝ ΚΙΝΕΙΣΤΕ!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt17",
+  "tag": 1660,
+  "perm_name": "sgt17",
+  "seconds": 0.787,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "ΦΩΤΙΑ ΤΟΥΣ!"
+ },
+ {
+  "folder": "x50",
+  "clip": "bis06",
+  "tag": 1661,
+  "perm_name": "bis06",
+  "seconds": 1.353,
+  "speaker_el": "Πεζοναύτης",
+  "el": "ΑΑΑΑΑΑΑΑ!"
+ },
+ {
+  "folder": "x50",
+  "clip": "key07",
+  "tag": 1662,
+  "perm_name": "key07",
+  "seconds": 2.218,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Λοχία, μας περικύκλωσαν!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt18",
+  "tag": 1663,
+  "perm_name": "sgt18",
+  "seconds": 2.267,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Να πάρει, Jenkins! Πυροβόλησε!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men16",
+  "tag": 1664,
+  "perm_name": "men16",
+  "seconds": 1.776,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Είναι πάρα πολλοί, Λοχία!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt19",
+  "tag": 1665,
+  "perm_name": "sgt19",
+  "seconds": 1.901,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Ούτε να το σκεφτείς!"
+ },
+ {
+  "folder": "x50",
+  "clip": "men17",
+  "tag": 1666,
+  "perm_name": "men17",
+  "seconds": null,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Αχ, αυτό είναι τρέλα!"
+ },
+ {
+  "folder": "x50",
+  "clip": "key08",
+  "tag": 1667,
+  "perm_name": "key08",
+  "seconds": 3.68,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Γύρνα πίσω, φαντάρε! Είναι διαταγή!"
+ },
+ {
+  "folder": "x50",
+  "clip": "sgt20",
+  "tag": 1668,
+  "perm_name": "sgt20",
+  "seconds": 0.604,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "JENKINS!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_010_monitor",
+  "tag": 1682,
+  "perm_name": "C10_extract_010_Monitor",
+  "seconds": 5.802,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Χαιρετώ. Είμαι ο Επόπτης της Εγκατάστασης 04. Είμαι ο 343 Guilty Spark."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_020_monitor",
+  "tag": 1683,
+  "perm_name": "C10_extract_020_Monitor",
+  "seconds": 1.445,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Ελεύθερο το Flood!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_030_monitor",
+  "tag": 1684,
+  "perm_name": "C10_extract_030_Monitor",
+  "seconds": 5.256,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Πρέπει να το κρατήσω εδώ, αλλά χρειάζομαι τη βοήθειά σας."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_040_monitor",
+  "tag": 1685,
+  "perm_name": "C10_extract_040_Monitor",
+  "seconds": 1.263,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Ελάτε, από εδώ!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_extract_050_pilot",
+  "tag": 1686,
+  "perm_name": "C10_extract_050_Pilot",
+  "seconds": 4.13,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Chief, έχασα το σήμα σου! Πού πήγες; Chief! Chief!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_insert_030_pilot",
+  "tag": 2922,
+  "perm_name": "C10_insert_030_Pilot",
+  "seconds": 8.986,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Η τελευταία μετάδοση από το σκάφος του λοχαγού ήρθε από αυτή την περιοχή. Πριν από 12 ώρες."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_insert_040_pilot",
+  "tag": 2923,
+  "perm_name": "C10_insert_040_Pilot",
+  "seconds": 6.954,
+  "speaker_el": "Πιλότος",
+  "el": "Όταν βρεις τον λοχαγό Keyes, πάρε με στο ραδιόφωνο και θα σε μαζέψω."
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_050_crazymarine",
+  "tag": 2925,
+  "perm_name": "C10_050_CrazyMarine",
+  "seconds": 3.779,
+  "speaker_el": "Πεζοναύτης",
+  "el": "ΠΙΣΩ! ΠΙΣΩ! ΔΕΝ ΜΕ ΚΑΝΕΤΕ ΕΝΑ ΑΠΟ ΑΥΤΑ!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_060_crazymarine",
+  "tag": 2926,
+  "perm_name": "C10_060_CrazyMarine",
+  "seconds": 2.606,
+  "speaker_el": "Πεζοναύτης",
+  "el": "ΘΑ ΣΑΣ ΣΠΑΣΩ ΤΟ ΚΕΦΑΛΙ! ΦΥΓΕΤΕ!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_070_crazymarine",
+  "tag": 2927,
+  "perm_name": "C10_070_CrazyMarine",
+  "seconds": 2.575,
+  "speaker_el": "Πεζοναύτης",
+  "el": "ΓΚΑΑΑΧ! ΑΑΑΑΑΑΑΑΑΑΑΧ!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_080_crazymarine",
+  "tag": 2928,
+  "perm_name": "C10_080_CrazyMarine",
+  "seconds": 2.905,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Μη με αγγίζετε, τέρατα! Θα πεθάνω πρώτα!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_090_crazymarine",
+  "tag": 2929,
+  "perm_name": "C10_090_CrazyMarine",
+  "seconds": 2.801,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Βρείτε άλλη κρυψώνα! Τέρατα παντού!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_100_crazymarine",
+  "tag": 2930,
+  "perm_name": "C10_100_CrazyMarine",
+  "seconds": 6.893,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Κάντε το πεθαμένο! Αυτό έκανα! Τους ζωντανούς τους πήραν! Τους ακούω ακόμα! Τέρατα!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_110_crazymarine",
+  "tag": 2931,
+  "perm_name": "C10_110_CrazyMarine",
+  "seconds": 4.133,
+  "speaker_el": "Πεζοναύτης",
+  "el": "ΑΑΑΧ! ΑΑΑΧ! ΑΑΑΧ! ΑΑΑΧ!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_120_crazymarine",
+  "tag": 2932,
+  "perm_name": "C10_120_CrazyMarine",
+  "seconds": 2.354,
+  "speaker_el": "Πεζοναύτης",
+  "el": "ΑΦΗΣΤΕ ΜΕ ΜΟΝΟ!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_140_crazymarine",
+  "tag": 2934,
+  "perm_name": "C10_140_CrazyMarine",
+  "seconds": 1.004,
+  "speaker_el": "Πεζοναύτης",
+  "el": "ΔΕΝ ΜΕ ΠΙΑΝΟΥΝ!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_200_pilot",
+  "tag": 2936,
+  "perm_name": "C10_200_Pilot",
+  "seconds": 10.095,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Εδώ Echo 419! Chief, εσύ είσαι; Έχασα το σήμα σου μέσα στην κατασκευή! Τι γίνεται εκεί κάτω; Παντού κίνηση!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_191_aussie",
+  "tag": 2937,
+  "perm_name": "C10_191_Aussie",
+  "seconds": 10.051,
+  "speaker_el": "Πεζοναύτης",
+  "el": "Κύριε, δόξα τω Θεώ. Είμαστε χαμένοι ώρες. Μετά την απώλεια επαφής πήγαμε στο σημείο συνάντησης και τότε αυτά μας έστησαν ενέδρα! Να φύγουμε!"
+ },
+ {
+  "folder": "c10",
+  "clip": "c10_230_pilot",
+  "tag": 2938,
+  "perm_name": "C10_230_Pilot",
+  "seconds": 7.744,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Υπάρχει ένας ψηλός πύργος λίγα εκατό μέτρα από εσένα. Βρες δρόμο πάνω από την ομίχλη και θα σε μαζέψω."
+ }
+]

@@ -63,7 +63,58 @@ WHOLE_SITE = re.compile(r"(snprintf\(\s*" + _ARG + r"\s*,\s*sizeof\s*\(?" + _ARG
 CTX_SITE = re.compile(r'\blang_trc\(\s*("(?:[^"\\\n]|\\.)*")\s*,\s*("(?:[^"\\\n]|\\.)*")\s*\)')   # lang_trc("ctx", "text"): one English text, two meanings
 # The single-byte code page of each language's texts (the font's glyph row per byte; H3 maps the Cyrillic of CP1251). Not UTF-8: a Russian table is
 # 68,930 B in UTF-8, past the 65,536 B blob, and 39,023 B in CP1251. English keys stay Latin-1 (the C literals' bytes).
-CODEPAGES = {"en": "latin-1", "pt-br": "latin-1", "ru": "cp1251"}
+CODEPAGES = {"en": "latin-1", "pt-br": "latin-1", "ru": "cp1251", "fr": "latin-1", "it": "latin-1", "de": "latin-1", "ja": "ja2", "el": "cp1253"}
+# ja2 (F-LANG-JA, #418): ASCII stays one byte; every other character is two bytes 0x80|(g >> 7), 0x80|(g & 0x7F), g = its index in the language's glyph list
+# (ja_charset: every non-ASCII character of the whole file, sorted by code point; the font pak holds the glyphs in the same order). Both bytes are >= 0x80: no NUL,
+# no ASCII, a lead byte is told from a trail byte only by position. 14 bits = 16,384 glyphs. 2 B a character: the table is about the English size, UTF-8 would be 1.4x.
+JA_NAME_CHARS = "日本語ÊÇРУСКИЙΛ、。！？」ー・「"   # glyph ids 0..11 of every ja charset, so src/lang.c lang_name names the languages in the ja pak with fixed pairs (convert_fonts.py JA_NAME_CHARS: same string)
+
+
+def ja_subtitle_text():
+    """Every ja subtitle text and speaker of assets_editable/subtitles/ja/*.json (the characters the subtitle blobs and the per-map glyph files use: one charset for the table,
+    the pak and the blobs)."""
+    import json
+    out = []
+    for f in sorted((Path(__file__).resolve().parent.parent / "assets_editable" / "subtitles" / "ja").glob("*.json")):
+        for r in json.loads(f.read_text(encoding="utf-8")):
+            out += [r.get("ja") or "", r.get("speaker_ja") or ""]
+    return out
+
+
+def ja_level_text(map_name):
+    """The ja texts a gameplay level draws with the pool besides its subtitles: the H table (HUD, prompts, map names) and the T table of `map_name` (tag text). The map's
+    glyph file (tools/assets/convert_subtitles.py ja_glyph_file) holds their characters too."""
+    import json
+    root = Path(__file__).resolve().parent.parent
+    en = {(r["text"], r.get("ctx")): r for r in json.loads((root / "src" / "lang_en.json").read_text(encoding="utf-8"))["strings"]}
+    for r in json.loads((root / "src" / "tag_text_en.json").read_text(encoding="utf-8"))["strings"]:
+        en.setdefault((r["text"], r.get("ctx")), r)
+    out = []
+    for r in json.loads((root / "src" / "lang_ja.json").read_text(encoding="utf-8"))["strings"]:
+        e = en.get((r["text"], r.get("ctx")))
+        if e and ("H" in blob_of(e) or ("T" in blob_of(e) and map_name in e.get("maps", ()))):
+            out.append(r["tr"])
+    return out
+
+
+def ja_charset(translation, extra=()):
+    """The ja glyph list: JA_NAME_CHARS first (ids 0..10), then every other non-ASCII character of the translation rows and `extra` texts, sorted by code point."""
+    rest = {ch for r in translation["strings"] for ch in r["tr"] if ord(ch) > 126} | {ch for t in extra for ch in t if ord(ch) > 126}
+    return list(JA_NAME_CHARS) + sorted(rest - set(JA_NAME_CHARS))
+
+
+def encode_ja(text, charset):
+    index = {ch: i for i, ch in enumerate(charset)}
+    out = bytearray()
+    for ch in text:
+        if ord(ch) <= 126:
+            out.append(ord(ch))
+        else:
+            g = index[ch]
+            out += bytes((0x80 | (g >> 7), 0x80 | (g & 0x7F)))
+    return bytes(out)
+
+
 FORMAT_CALLS = {"snprintf", "sprintf", "vsnprintf", "lang_snprintf"}
 CONV = re.compile(r"%[-+ #0]*(?:\*|\d+)?(?:\.(?:\*|\d+))?(?:hh|h|ll|l|z|j|t|L)?[diouxXeEfgGcspn%]")
 MAGIC = 0x544C4344
@@ -468,6 +519,7 @@ def bake(english, translation, lang=None, blob="M", map_name=None):
     if lang not in CODEPAGES:
         raise ValueError(f"no code page for language {lang!r} (CODEPAGES: {', '.join(CODEPAGES)})")
     page = CODEPAGES[lang]
+    charset = ja_charset(translation, ja_subtitle_text()) if page == "ja2" else None
     en = {(r["text"], r.get("ctx")): r for r in english}
     seen = {}
     for (t, ctx) in en:
@@ -495,7 +547,7 @@ def bake(english, translation, lang=None, blob="M", map_name=None):
             raise ValueError(f"{r['text']!r}: the translation's % conversions differ")
         off = len(texts)
         try:
-            texts += r["tr"].encode(page) + b"\0"
+            texts += (encode_ja(r["tr"], charset) if charset is not None else r["tr"].encode(page)) + b"\0"
         except UnicodeEncodeError as e:
             raise ValueError(f"{r['text']!r}: {r['tr'][e.start:e.end]!r} is not in {page} ({lang})") from None
         keys.append((fnv1a(k[1], k[0]), off, KEY_LEVEL if en[k].get("level") else 0))

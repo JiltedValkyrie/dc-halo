@@ -1,0 +1,514 @@
+# Japanese (ja) open terms and checks (jpn, 2026-11-16; Refs #418)
+
+The ja table (src/lang_ja.json, 5,157 rows) and the ja subtitles (assets_editable/subtitles/ja, 948 lines) are machine drafts. Per the ship ruling (user via Lead, 2026-11-16) a native read is NOT a gate: these terms are collected for post-release feedback and block nothing. Gates that stay: RAM / VRAM numbers (glyph pool), tests, boot proof, Gouache tone, Scholar lore.
+
+## Known gaps (ja)
+
+- OUTPOST story stays English in ja: the story image has fixed byte-width lines (34 / 38 / 24) and ja uses 2-byte glyph codes; tools/assets/outpost_story.py story_bytes_lang skips ja2 with a stage warning. Needs a width model for pairs, a later pass.
+- Level-name and Spartan-profile texts follow the Gouache rulings (native in prose, English caps in titles); official ja Halo CE strings not checked.
+- Rank / name choices below are UNSURE: Captain Keyes = キーズ艦長 (UI said 大尉 once, fixed), Navy Captain = 海軍大佐.
+
+## Terms (term | choice, helper notes)
+
+- ! and ? | fullwidth ！ ？ (brief char list)
+- "Anytime, sir!" (row has literal sir, no {SIR} token) | address omitted: いつでもどうぞ! (no ffc_sir_words JA row, so no swap; Lead / Senior)
+- "black" / "white" (H, team or colour names) | 黒 / 白
+- "Click " + mouse slot | クリック  で ... (same slot rule)
+- "Press " + button (H and T) | 押して  (M draft uses same 押して prefix)
+- "start" (H, lower case, one row) | 開始 (Lead check: verb or label; START the button stays English)
+- "Use " + button slot (double space inside text) | 使用  で ... (slot = two spaces kept at the same place; 使用 in front because a ja row cannot start with a space, validator rule). Check in game that the button name lands in the gap; if not, reword the button rows
+- # unsure_a50 - term | choice (for Scholar / Gouache review). Draft only.
+- # unsure_c10 - term | choice (for Scholar / Gouache review). Draft only.
+- # unsure_c40 - term | choice (for Scholar / Gouache review). Draft only.
+- 'dumb bugs' / 'split-chin' etc. long rant rows 1796, 1798, 1800 | condensed to fit; over 48 chars, see report
+- (empty speaker) | stays empty
+- 343 Guilty Spark | 343ギルティスパーク
+- 343 Guilty Spark (text) | 343ギルティスパーク
+- a debt, a home, a squad, a ship, a sibling, a mentor, a family ship, an inland town, an outer farm, a medic's aide, a Mars dome city, nobody | 借金 / 家 / 分隊 / 船 / きょうだい / 恩師 / 家族の船 / 内陸の町 / 郊外の農場 / 衛生兵助手 / 火星のドーム都市 / 誰も (O fill-in fragments: no particle, check the OUTPOST slot they fill)
+- A Room with a Door (level title) | 扉のある部屋
+- Aaargh (Keyes, row 121, sound only) | ぐああっ！
+- Achievement / title rows: Breaking Stuff to Look Tough, Flawless Cowboy, Total Carnage (皆殺し), Shafted (はめられた), Reveille (起床ラッパ), Reunion Tour (再会ツアー), Rolling Thunder (ローリングサンダー), Final Run (最後の突撃), I Would Have Been Your Daddy..., If I Had a Super Weapon..., It's Quiet..., The Gun Pointed at the Head of the Universe (宇宙の頭に突きつけた銃), The Tunnels Below (下層のトンネル), AI Constructs and Cyborgs First! | JA titles / jokes; Gouache tone check, Scholar: official JP titles
+- ACTION / ASK / ASSETS / ARCHIVE / AERIALS / AUDIO (short labels) | 操作 / 頼む / 資産 / アーカイブ / アンテナ / 音声
+- activate (HUD) | 起動 (short HUD word; confirm with H table)
+- Addtional Voices: (source typo) | 追加ボイス: (typo not copied into JA)
+- AFFINITY / TOPICS (O story rows) | 親密度 / 話題 (Gouache tone check)
+- AGE | kept English (tab / setting label; PT wrote IDADE, meaning not confirmed)
+- AGE (bot/friend age label) | 年齢
+- AI construct (construct) | コンストラクト (Scholar)
+- AIRBORNE +%u (FO) | 空挺 +%u (term check)
+- armed elite form | 武装エリート形態 (F form label; Scholar check)
+- armed human form | 武装人間形態 (F form label; Scholar check)
+- ARMOURY, ARENA, CHILL OUT, CARRIED, CHARGED | 武器庫, アリーナ, 落ち着け, 運搬中, 充電済み (CARRIED meaning unsure: carrying a flag or ball? check FIREFIGHT)
+- ASSAULT (game type) | 突撃
+- Assault on the Control Room (level title) | コントロールルームへの突撃
+- assault rifle, energy sword, fuel rod, needler, elite specops needler / plasma rifle, elite commander energy sword | kept English (weapon names, glossary rule)
+- ASSAULT RIFLE, NEEDLER, PISTOL, PLASMA PISTOL, PLASMA RIFLE, ROCKET LAUNCHER, SHOTGUN, SNIPER RIFLE (weapon names) | katakana: アサルトライフル, ニードラー, ピストル, プラズマピストル, プラズマライフル, ロケットランチャー, ショットガン, スナイパーライフル (PT translates these, so not kept English; NEEDLER unconfirmed)
+- Bad-ass elite units (slang) | 手練れのエリート
+- Balanced (video preset) | バランス (preset name)
+- BALANCED / PERFORMANCE / SIMPLE / DYNAMIC (video preset values) | バランス / 性能優先 / シンプル / ダイナミック (must match menu.c preset labels in other tables)
+- Banshee | バンシー (vehicle name, katakana)
+- Banshee (vehicle) | バンシー
+- BANSHEE OUT | BANSHEE 不可
+- battle-ready / energy shield | 戦闘可能 / エネルギーシールド
+- Believe in a Hero (achievement) | 英雄を信じて
+- BEST EASY / HEROIC / LEGENDARY / NORMAL (difficulty names) | kept English per glossary (Scholar: official JP names?)
+- BIOFOAM | バイオフォーム (katakana, Halo item name; Scholar)
+- Birth of a Spartan (achievement) | スパルタンの誕生
+- Bisenti (Marine, row 4) | ビセンティ
+- BLUE / BLACK (team and colour names) | 青 / 黒 (MF, MH; COBALT / CYAN rows in other table used コバルト / シアン)
+- Boom (achievement or label) | ブーム
+- boss (bot address) | ボス (Gouache tone check)
+- boss / sir (address words) | dropped, no gendered or rank address; sir kept only as neutral phrase
+- boss / skipper (informal address, F rows) | address dropped. 隊長 NOT used (not a rank). Gouache tone check
+- boss, sir (address words) | dropped; no {SIR} placeholder in en_R_5 rows; boss is not a rank so no 隊長; ffc_sir_words has no JA row (Lead / Senior gap)
+- boulder / bush / barricade / computer / generator / gun rack | 大岩 / 茂み / バリケード / コンピューター / 発電機 / 銃架 (O nouns, no context in key; Scholar check)
+- Bravo 22 (dropship callsign) | Bravo 22 (kept Latin)
+- brig | 営倉
+- Button and direction rows (2ND STICK UP/DOWN/LEFT/RIGHT) | 2ND STICK 上 / 下 / 左 / 右 (direction words translated, STICK kept)
+- Button and stick names: D-pad, left thumbstick, right thumbstick, left trigger, right trigger, %left-stick, %right-stick, %action, %rotate-weapons, %crouch, %primary-trigger, %throw-grenade, %use-equipment, %move, %look | D-pad kept, direction and stick words in JA (D-pad下 / 左スティック etc.); %tokens untouched
+- Callsign words kept English: BISCUIT, BRIGAND, CINDER, GANTRY, HASP, JUNEBUG, LANTERN, MOTHBALL, REEF, SLOE, SPUD, LIBRARY, MAYHEM, CHIRON TL34, CHIEF (SIM) | kept English (only the "A X is ..." definition rows are translated; Gouache: definitions read as narration)
+- CAMPAIGN | キャンペーン (katakana)
+- canisters for flamethrower | 火炎放射器用燃料 %d本
+- Captain (Keyes, addressed) | 艦長
+- Captain (rank, row "A NAVY CAPTAIN DIED HERE") | 海軍大尉 (大尉 = rank; Scholar to confirm)
+- Captain (row 132) | キャプテン (katakana, rank; Scholar to confirm)
+- Captain / CAMO ELITES | CAMO ELITES kept English (species Elite); "Captain" not in this slice (CAPTAIN KEYES uses キーズ大尉 in M draft)
+- Captain Keyes | キーズ大尉 (rank name, Scholar check)
+- Captain Keyes (T rows, rank + name) | キーズ大尉 (Scholar: rank form OK? M draft keeps Keyes Latin in some rows, pick one form; this file uses キーズ大尉 for Captain Keyes, キーズ elsewhere)
+- Capture the Flag (game type) | フラッグ争奪
+- CARNAGE / CARNAGE REPORT (F, MF) | 殺戮 / 殺戮レポート (Gouache tone check)
+- CARRIER (Flood form, Ew ew ew carrier.) | Carrier kept English, as glossary Flood forms
+- carrier, commander, grunt, hunter, jackal, major elite, minor elite, major grunt, major sentinel | kept English (species and rank-tier labels, glossary rule; Scholar check official JP tier words)
+- CCS-class battle group | CCS級艦隊 (ASCII CCS kept)
+- Character and faction names CORTANA, CAPTAIN KEYES, REEF, KILN, QUILL, 343 Guilty Spark, COVENANT | kept English per glossary (Scholar: JP release names?)
+- Charlie / Fireteam Charlie | チャーリー分隊
+- Chief | kept English (as PT, title name)
+- Chief (address and name, e.g. "Move, Chief!") | チーフ (PT keeps Chief; Scholar to confirm JP release form, maybe マスターチーフ in full)
+- Chief (address to Master Chief) | チーフ (Scholar check; sir/ma'am dropped where English uses the address, no FIREFIGHT sir row for JA)
+- Chief (address) | チーフ (Scholar: JP release form)
+- Chief (address, F and FO bot lines and story) | チーフ (Master Chief stays マスターチーフ, M draft; Scholar to confirm)
+- Chief (address, Master Chief nickname) | kept English as a name, no 隊長 (not a rank); Scholar to confirm
+- Chief (addressed) | チーフ
+- Chief (all address forms) | kept Latin as nickname (Scholar to check JP release usage)
+- Chief (Master Chief, addressed) | チーフ
+- Chief (nickname for Master Chief) | kept English, as PT
+- CHROME, YOURS (armour option) | クローム、自分
+- class 12 / class 2 | クラス12 / クラス2 (ASCII digits)
+- Class 7 service corridor | 第7種整備通路 (Scholar)
+- CNI (command neural interface) | CNI (kept Latin)
+- CNI (transponder, implant) | CNI (kept Latin, Scholar check)
+- COBALT / CYAN / BROWN colour names | コバルト / シアン / 茶色
+- Cole Protocol | コール・プロトコル
+- combat skin (armour suit) | 戦闘スキン
+- combat suits | 戦闘スーツ
+- construct (AI construct, used for Cortana) | コンストラクト
+- CONTRACT / CONTRACTS | 契約 (menu name)
+- Control Center | 制御センター
+- CONTROLS (menu screen name, in note) | 操作設定
+- Core (in the Core) | コア
+- Corporal (addressed to Marine) | 伍長
+- Corporal (text) | 伍長
+- Corporal grade (rank, O rows) | 伍長階級
+- Corps (US Marine Corps) | 海兵隊
+- Cortana | コルタナ
+- Covenant | kept English (faction; katakana option コヴナント if Scholar confirms official)
+- Covenant 'dumb bugs' (Johnson slur) | 虫けら ; 'squid-head' and 'split-chin' not kept, Gouache to judge tone
+- Covenant battle net (battle-net) | 戦闘網
+- Covenant boarding craft | 強襲艇
+- Covenant, Flood, Elite, Sentinel, Brute, Prophet, Forerunner, Grunt, Maw | kept English (species / faction, glossary rule)
+- Covenant, Flood, Forerunner, Sentinel, ODST, REACH, BUNGIE | kept English (species, faction, company; glossary rule)
+- Covenant, Sentinel, Flood, Halo, Cortana, Pillar of Autumn, Index, Silent Cartographer, Canyon A / B, Cyborgs, Pelican, Scorpion, Warthog, Banshee, Ghost, Wraith, Kestrel | kept English (glossary proper names, vehicles, map names); Index and Silent Cartographer kept as-is in all rows
+- cradle (Flood cradle, story) | ゆりかご
+- CRADLES (story term, GONE. THE CRADLES ARE NOT.) | 揺りかご (Scholar check)
+- Crew 1 | クルー1
+- crossplay | none in this file (count 0)
+- CROSSPLAY (MH) | クロスプレイ (ruling 2026-11-16 modern term; JA term not confirmed, Lead / Scholar)
+- Crumb (dog name), Harrow Fen, Ilse Marchetti, Anja, Paper, Sorrel Aldana | kept English (names)
+- Crush Crush | Crush Crush (kept English, track or skull title)
+- Cryo Tech | 冷凍技師
+- cryotube (cryo pod) | 冷凍カプセル
+- Cut-off line ending '-' and '...' | ASCII kept as English
+- D20 / D40 cue names (rows 16-24) | kept English (code IDs, track or mission cues)
+- Damage and Spin / Draft Dodgers (H credit rows) | kept English (names or team names; Gouache check)
+- DEFINING LOSS / DUTY / FEARS / FAMILY / GENTLE (O labels) | 決定的な喪失 / 任務 / 恐れ / 家族 / 穏やか
+- demo (in "Marisol Tanaka-Wren, demo,", credit role) | デモ担当 (demolitions; Scholar to confirm meaning)
+- Difficulty EASY / NORMAL / HEROIC / LEGENDARY | イージー / ノーマル / ヒロイック / レジェンダリー (Scholar to confirm official names)
+- dock work | 港湾作業 (O; PT: trabalho no porto)
+- DOGS (O label) | 犬 (meaning unclear, Scholar / Gouache check)
+- DOSSIER | ドシエ (theme name; Gouache call, katakana)
+- Dreamcast Maths Library (H credit) | 数学ライブラリ (Maths: British spelling, kept as 数学)
+- drone control subsystem | ドローン制御系
+- Drop trooper (role) | 降下兵
+- dropship | ドロップシップ
+- dropship (Covenant transport) | 降下艇 (not ドロップシップ, Scholar)
+- dropship (story, vehicle) | ドロップシップ (kept katakana; Scholar: vehicle name English?)
+- Dry Throat | Dry Throat (kept English, skull or track title)
+- DUAL STICK / D-pad / ONLINE in notes | kept English (control scheme and button names)
+- dust-off / evac / pickup | 回収 / 救命艇 (lifeboat) / 降下艇 (dropship) / 着陸艇 (landing craft)
+- duty | 任務 (O; Scholar check, OUTPOST theme word)
+- EASY / HEROIC (difficulty, F and M rows) | イージー / ヒロイック (katakana, per draft; Scholar to confirm)
+- EASY / NORMAL / HEROIC / LEGENDARY | kept English (no confirmed JP release names; katakana option イージー / ノーマル / ヒロイック / レジェンダリー)
+- Echo 419 | エコー419
+- Echo 419 (callsign) | Echo 419 (kept Latin in dialogue; speaker label is katakana per fixed list, mismatch is by design)
+- Elite | エリート
+- Ellipsis in English | ASCII ... kept only where English has ...
+- ellipsis in long line (Cortana, Forerunner) | ASCII '...' used, English has it
+- EMP (burst) | EMP (kept Latin)
+- ENDLESS (mode) | エンドレス (matches M draft)
+- energy barrier | エネルギーバリア
+- Energy Shields / shields | エネルギーシールド (M draft uses シールド; Lead check consistent)
+- engineer (credit role, "Nessa Ferreira-Boyd, engineer,") | 技師
+- environment suit | 環境服
+- evac / EVAC / extraction | 回収 (noun), 回収ヘリ (evac bird)
+- evac stations / evac group | 避難ポイント / 避難班
+- FAIRY | FAIRY (kept English, option value, meaning unknown)
+- FARMHAND (O label) | 農場の働き手
+- farming | 農作業 (O)
+- FEET FIRST | 足先から (theme name; Gouache call)
+- FFR2 (dev code row) | kept English
+- FIELD OPS | FIELD OPS (kept English, save file name)
+- FIELD OPS / FIELDCHR / AERIALS | keep English (names and codes)
+- FIGHT | 戦闘 (menu name)
+- Finish the Fight | kept English (achievement title)
+- Fireteam Charlie | 分隊チャーリー
+- Fireteam Zulu | ズールー分隊
+- Flight Officer | 飛行士官
+- flight school | 飛行学校 (O)
+- FLIRT (O trait label) | フラート (katakana, Gouache check)
+- Floating label THE LAST RUN HELD, THE RING IS OURS (rows 374, 406) | Kiln kept Latin, rest translated (Scholar check)
+- Flood | kept English (species; katakana option フラッド if Scholar confirms official)
+- Flyboys (air force pilots) | パイロット連中
+- Foehammer (callsign) | Foehammer (kept Latin, callsign rule)
+- fog and foliage canopy | 霧と樹冠
+- FOGGY | FOGGY (kept English, look or preset name; Gouache)
+- Forerunner | keep English (species / faction, glossary rule)
+- Forerunner / Covenant / Flood / Jackal / Elite / ODST / SPARTAN | kept Latin (glossary rule; katakana options コヴナント / フラッド if Scholar confirms)
+- Forerunner, Covenant, Flood, Sentinel, Grunt, Jackal, Elite, Hunter | kept English (species, glossary rule; Scholar check on JA release names)
+- Forerunners | フォアランナー
+- Fortress World | 要塞世界
+- Forward Outpost | kept English (map name)
+- Fragmentation grenade / plasma grenade | 破片グレネード / プラズマグレネード (grenade kept as グレネード, matches M draft)
+- FRAME RATE (MFO) | フレームレート (matches FPS COUNTER in draft)
+- Fresh Out of Cryo | kept English (achievement title)
+- Full House | kept English (achievement title)
+- Generator #1 / #2 / #3 (tag rows, 4-space indent) | 発電機 #1 / #2 / #3
+- GENERIC (body option, CUSTOM|GENERIC) | 標準
+- genetic restructuring | 遺伝子再編成
+- GET READY (FO) | 準備; FRAG GRENADES (F) | フラググレネード; GRENADE KILLS (F) | グレネードキル
+- Ghost | ゴースト
+- GODRAYS | ゴッドレイ (katakana, look term)
+- Got to Know You | kept English (achievement title)
+- Grand Tour | kept English (achievement title)
+- grav lift / gravity lift | 重力リフト
+- Grunt | keep English (species, glossary rule)
+- grunts (slang for infantry) | 兵隊
+- Guilty Spark pronouns / politeness | 私 + plain/formal mix, Gouache to judge
+- GUNNER / DRIVER / RUNNER / ENGINEER (vehicle roles) | ガンナー / ドライバー / ランナー / エンジニア (katakana role names)
+- Gunnery / Marksman / Medic role (rows 276-277) | マークスマン / 衛生兵 (Gouache tone check)
+- Gunnery Sergeant (rank, O / F rows) | 砲術軍曹 (Scholar check official JP rank)
+- H pick prompt pieces: " to enter ", " to exit ", " to pick up ", " to flip ", " to swap ", " to swap for ", " to switch to ", " to touch device " | で乗る: / で降りる: / で拾う: / で裏返す: / で交換: / で切り替え: / でデバイスに触れる: (ja reads "押して A で拾う: ヘルスパック"; colon before item; Lead check the join on HUD)
+- Halcyon-class cruiser | ハルシオン級巡洋艦
+- Halo | ヘイロー (glossary rule)
+- Halo (ring) | ヘイロー (text uses リング for 'the ring')
+- Halo control center / control room | 制御中枢 (Halo ring centre) / 制御室 (ship room)
+- Halo Subsystems | ヘイロー・サブシステム
+- Halo: Combat Evolved, Halo: Dreamcast Evolved | kept English (game titles)
+- HANG 'EM HIGH, DERELICT, DAMNATION, DEAD LIGHT, DUAL STICK, GHOST (skull, vehicle, control names) | kept English
+- hauling | 運搬 (O; PT: transporte de carga)
+- Headhunter | kept English (achievement title)
+- Health pack | ヘルスパック (katakana; Scholar: official term?)
+- Hell. Rock. | くそっ。ロックだ。 (meaning of "Rock" unclear, check with Scholar)
+- HELP (MO menu label) | ヘルプ; END (MH) | 終了; ENTER (MH) | 入る; ESCAPE (MH) | 脱出; FIRE (MH) | 射撃
+- HOLD (bot order word, rows 2 and 74) | 保持; "Hold " / "HOLD " button prefix | 長押し
+- Hold the Door | kept English (achievement title)
+- holding cells | 監房
+- HOMETOWN (Spartan background label) | 出身地
+- How Did We Get Here? | kept English (title)
+- Hunter | ハンター (species, glossary rule)
+- Index | インデックス
+- Index (the Index artifact, Halo term) | インデックス
+- infection form | 感染形態 (Flood form label; Scholar check)
+- installation (Forerunner facility) | 施設
+- INTERESTS (Spartan trait label) | 興味
+- INTO THE LIBRARY | kept English (level or mission title)
+- It / Juggernaut (game roles) | kept English (mode roles, same as mode names)
+- IT COULD NOT BE TAKEN (outpost status) | 奪取不可
+- It's Thinking | kept English (title)
+- Jenkins (Marine) | ジェンキンス
+- John Brooks (credit name) | kept English, after \u001f separator kept as-is
+- kanji load (not a term): 430 distinct kanji, some outside joyo grade 8 (窪, 葦, 埠頭, 縦坑) | Senior / Scholar: kana where grade 8 cut is required
+- KESTREL. "I name them after ... (story line, quote continues) | 「名前は、にちなんで (fragment; check the closing row)
+- Keyes (in text) | キーズ
+- keys (MH, pickup row " keys") | キー
+- KIA (killed in action) | 戦死
+- Killtacular | kept English (achievement title)
+- KILN and other character names (QUILL, REEF, KEYES, KIN, NAILS, HOLLER, MAR, LANTERN, JUNEBUG) | kept English
+- Kilns are where clay ... (long character bio, 2-step fragment-free) | translated in full; Scholar to check myth names (ヘファイストス, ウルカヌス)
+- KOS | kept English (code, as PT)
+- landfall, midship, lockout, cyclotron, ZANZIBAR, ZOOM, beavercreek, bloodgulch, boardingaction, carousel, chillout, damnation, hangemhigh, longest | kept English (map, mode and skull names)
+- leatherneck (slang for Marine, row 132) | 海兵隊員 (word folded into the line)
+- LEGENDARY (difficulty) | レジェンダリー (matches Easy/Heroic rows already in M draft: check Scholar)
+- Lieutenant (a30 extract 060) | 中尉 (who is addressed? Scholar check)
+- lifepods | 救命ポッド
+- LIGHT (option value) | 軽め (preset value, meaning unsure)
+- LIGHT BRIDGE | ライトブリッジ (in-game object term, katakana)
+- LIMIT (FIREFIGHT label) | 上限
+- Living Legend | keep English (title / skull name)
+- Load Bearing | keep English (title / skull name)
+- Lock and Load | keep English (title / skull name)
+- logistics | 兵站 (O; military logistics word, Scholar check)
+- LOGISTICS (outpost role) | 兵站 (Gouache check)
+- Longsword (fighter) | ロングソード
+- LOOTED +%u / MELEE +%u | 戦利品 +%u / 近接 +%u
+- LZ | LZ (kept Latin, landing zone)
+- LZ (landing zone) | 降下地点
+- ma'am (O address word, literal, no {SIR} token in source, not a rank) | 殿 (neutral, no gendered address; Gouache / Scholar check; Lead / Senior: ffc_sir_words has no JA row)
+- Madrigal Debut | keep English (name, check Scholar for accent)
+- Map and mode names kept English (BATTLE CREEK, BLOOD GULCH, BOARDING ACTION, BRIDGE CANYON, BEACHHEAD, Black Quarry in story) | kept English
+- Map room (lore place name) | 地図室
+- Marine | 海兵隊員
+- Marine (in text) | 海兵隊員
+- Marine / Marines (rank text in O / F rows) | 海兵隊 (Scholar check)
+- Marines | 海兵隊員たち (fixed speaker name; used in dialogue address and plural)
+- Marines (faction word, OS row) | 海兵隊
+- Marines (faction, Warthog / Scorpion boarding rows) | 海兵隊員 (Scholar: Marine or マリーン?)
+- Marines (in bios) | 海兵隊
+- MARKSMAN, MEDIC (outpost roles) | マークスマン, メディック (katakana)
+- Master Chief | kept English (katakana option マスターチーフ if official)
+- Master Chief (in text) | マスターチーフ (address form チーフ used in lines)
+- Master Chief (named in text, row 24) | マスターチーフ
+- Master Chief (text, short) | チーフ
+- Master Sergeant (rank, "Master Sergeant grade") | 曹長
+- Mayday | メーデー
+- MECHANICS (outpost role) | 整備兵
+- Medic (role, "Medic's coming!") | 衛生兵
+- Megg | keep English (name)
+- MELEE (HUD label) | 近接
+- Mendoza (Marine) | メンドーサ
+- MENTOR (outpost role) | メンター (katakana)
+- Menu names in T help rows: SETTINGS > CONTROLS > INVERT LOOK Y, SAVE AND QUIT, MAIN MENU | 設定 > 操作設定 > 視点のY軸を反転 / セーブして終了 / メインメニュー (follow M draft words; check the final JA menu labels match)
+- MESS HALL, MED BAY, MOTOR POOL, LIFEBOAT BAY (room / area names, with / COVENANT headers) | kept English (map and area names rule); Gouache may want 食堂 / 医務室 / 車両プール
+- Millionaire | keep English (title / skull name)
+- Mira (Marine, row 37, possibly a name or callsign) | ミラ
+- Monitor | モニター (character, Scholar check)
+- Monitor (character name) | モニター (Scholar)
+- Monitor (character) | モニター (M draft uses モニター in its own rows; Scholar check)
+- Monitor (Guilty Spark role title) | 監視者
+- Monitor (role title, Guilty Spark) | 監視者
+- Monitor of Installation 04 | 施設04の監視者
+- mortar tank | 迫撃砲戦車
+- motion tracker | 動体センサー
+- MOUSE SIDE / MOUSE UP / MOUSE DOWN (MH) | マウス 側面 / 上 / 下 (direction; PT used MOUSE CIMA / BAIXO)
+- MOVING HILL | keep English (map name)
+- Mum (story, family address) | 母さん (Gouache tone check)
+- Mythic | keep English (title / skull name)
+- Names kept English (Anja, Bram, Reef, Kiln, Pilar, Paper, Tug, Ouko, Mads, Karin, Teo, Oda, Pavel, Emeka, Maribel, Pia, Hester, Ko, Anselm, Ansel Brandt, Calder Voss, Cass Alderidge, Bethan Achterberg, Aldous Fennimore) | kept English (Scholar to check cast romanisation)
+- NAMESAKE | 同名 (Scholar check)
+- NATO letters (Alpha, Charlie, Foxtrot, Oscar, Romeo, X-ray, November, Victor) | katakana, as-is
+- nav point (navigation marker) | ナビポイント
+- NAVY HULL TECH (job title, O roster) | 海軍船体技師
+- NEEDLES (F ammo label) | kept English (weapon name plural, glossary)
+- Negative | だめだ / だめです (not ネガティブ)
+- net (story, radio net) | 無線
+- neural implants | 神経インプラント
+- neural lace | ニューラルレース
+- NICE (F callout) | ナイス
+- No bots during crossplay. / Not available during crossplay. | MULTIPLAYER中 (no crossplay word; Lead check)
+- NO MORE THIS RUN (FO) | このランではもう不可
+- NO ROOM FOR IT NOW (FO) | 今は持ちきれない (inventory full)
+- NOBODY (O) | 誰もいない
+- Objective accomplished (row 69) | 目標達成
+- ODD MAN OUT | keep English (skull / mode name)
+- Oddball / Race / REVERSE TAG / JUGGERNAUT | keep English (mode and variant names)
+- ODST type (rows 198-199) | ODSTタイプ kept Latin ODST (Scholar)
+- okay (bot acknowledgement, many F rows) | 了解 (Gouache tone check; bots stay short and dry)
+- ONI | keep English in ONI DATABASE (name)
+- OUT (FO, ammo run out) | 切れ (Gouache: is it HUD toast or label?)
+- Outpost (OUTPOST) | kept English (mode name)
+- override | オーバーライド
+- PAD %u / PAD . / PAD 0 (numpad keys, MH) | テンキー%u / テンキー. / テンキー0 (numpad label; PT wrote NUM)
+- PAPER (O name / role, kept English) | PAPER (callsign-like, Scholar check)
+- PARTNER (O role) | パートナー
+- PARTY (S unit name, kept English) | PARTY (unit name, Scholar check)
+- Party Crashers (squad nickname) | パーティー乱入者
+- PAUSE (O) | 一時停止
+- PC CROSSPLAY | PC MULTIPLAYER (no crossplay word; key stays English; Lead check)
+- Pelican | ペリカン (UNSC dropship name)
+- PEOPLE | 人物 (Scholar check)
+- PICK (O, verb in "PICK ADDS ...", "PICK: ...") | 選ぶ / 選択 (OUTPOST pick word)
+- pick up, put down (H) | 拾う / 置く
+- Pick-field rows (" | " splits) | pieces kept, count checked per row by the builder
+- Pillar of Autumn | kept English (ship name)
+- Pillar of Autumn (ship) | ピラー・オブ・オータム
+- Pillar of Autumn / Autumn (ship) | ピラー・オブ・オータム / オータム (short name)
+- PILLAR OF AUTUMN, AUTUMN (ship) | kept English (ship name)
+- Pilot | パイロット
+- Pilot (Echo 419) | パイロット(エコー419)
+- PILOT / PILOT'S APPRENTICE (O roster) | パイロット / パイロット見習い
+- Pinata | keep English (name)
+- pipe (row 142) | パイプ (could be a smoking pipe; Scholar to confirm)
+- PISTOL AMMO (F) | PISTOL 弾薬
+- PISTOLS / RIFLES / PLASMA / SNIPER / ROCKETS / SHOTGUNS (weapon classes) | katakana (glossary keeps weapon names English; Lead check)
+- Place names: Mattock Quay, Orrin Ford, Ostra Bluff, Quillon Park, NEW MOMBASA, ZANZIBAR | kept English (proper names, glossary)
+- PLASMA CELL (F ammo item) | PLASMA セル (CELL translated; PT kept word)
+- PLAY (O) | 再生
+- Play dead (Marine survivor, row 62) | 死んだふり
+- port / starboard (ship side) | 左舷 / 右舷
+- portal | ポータル
+- Press (H prefix, "Press " with trailing space) | 押して (prefix; joins a button name as "押して A". Check the join in the game, else reword the button row)
+- PRISONER (MH) | 捕虜
+- prisoner, putput, ratrace, wizard, x10hangar, zanzibar (MH / MHF dev or unknown rows) | kept English (dev / code-like; confirm)
+- Private grade / Private first class grade (rank) | 二等兵 / 一等兵 (Scholar check)
+- Profanity lines (sgt_easter_01, b40 pilot/marine curses) | mild Japanese swear, Gouache check
+- pulse generator | パルス発生器
+- Pulse Generator (T objectives, "Destroy Pulse Generator #1") | パルス発電機 (Scholar: official Halo term; Generator = 発電機)
+- purgatory (OUTPOST row, one word) | 煉獄 (if it is a map or place name, keep English)
+- PURGATORY, QUARANTINE, ROCKET LAUNCHER (MFO / S) | kept English (map / weapon names)
+- Quotes: source has unmatched quote marks in fragments | JA 「」 kept unmatched where the source is (rows 41, 102, 231, 294, 373, 380)
+- RAT RACE (MH, mode or track name) | kept English (glossary: mode / map names stay)
+- Reach (planet) | リーチ
+- REC ROOM | 娯楽室
+- Reclaimer (Guilty Spark address) | リクレイマー
+- Reclaimer (Guilty Spark's name for Chief) | リクレイマー (Scholar)
+- RECRUIT / SEAT | 採用 / 配置 (Gouache tone check)
+- Reef, Kiln, Quill, Sorrel, Ruben Okafor, Roland Teague-Ng, Ouko, Sorrel Aldana, Rue Terrace, Ravenscar Dock | callsigns and names kept Latin (glossary rule)
+- Reef, Kiln, Tallow, Bram, Pelican (character and vehicle names) | kept English (Scholar: names stay)
+- REFRESH (menu action) | 更新 (verb in notes)
+- remnant (enemy faction, story) | 残党
+- remnant (Flood / Covenant remnant, story) | 残党 (Scholar: official JP term?)
+- Remnant (FOE: REMNANT, faction) | 残党 (plain word; Scholar to confirm faction name)
+- remnant (story faction word, "The remnant came") | 残党 (Scholar: lore term, Flood or Covenant remnant?)
+- Remnant / Flood / COVENANT (faction, species) | 残党 for Remnant; Flood, COVENANT kept English (Scholar confirm)
+- research facilities | 研究施設
+- REVIVE / REVIVES / REVIVING (O, FO) | 蘇生 (Gouache tone; 40% FASTER (THE CAP) = 上限)
+- RIFLEMAN (role, FO) | ライフルマン (katakana, role word)
+- RIGHT ALT / RIGHT CTRL / RIGHT SHIFT / RIGHT (MH key names) | 右Alt / 右Ctrl / 右Shift / 右 (key labels; PAGE UP and PAGE DOWN kept English)
+- ring (Halo ring, story) | リング (katakana; Scholar check)
+- ring (story word for the Halo ring) | リング (katakana); Scholar confirm
+- ROCKFORT (HIGH) / ROCKFORT (LOW) | keep English (map names)
+- Role names Anchor, Breacher, Combat medic, Demolitions, Engineer, ODST type, Marksman, Medic | translated in note text: アンカー / ブリーチャー / 戦闘医 / 爆破 / 技術兵 / ODSTタイプ / マークスマン (Gouache tone check)
+- ROMANCE FLAVOUR | ロマンス要素 (Gouache tone check)
+- ROSTER / WALK-INS / SKILLS (O) | ROSTER kept English (glossary, from earlier table); 飛び入り for WALK-INS; スキル for SKILLS
+- rounds for X (ammo) | X用 %d発 (ammo count, "rounds" = 発; source row "%d rounds for flag" and "Picked up %d rounds for flag" kept as 旗用 %d発 - source looks odd, Lead check if the key is a bug)
+- RUNNER (role, FO and O) | ランナー
+- Running Riot | keep English (title / skull name)
+- SALVE (O text, name or ointment word) | kept Latin as name; 軟膏 used for the ointment sentence (Scholar check)
+- Sam (tech assistant, first name) | サム
+- Sangheili | kept Latin (species name, Scholar to confirm JP release form; katakana option サンヘイリ)
+- Sarge (Sergeant, slang) | 軍曹
+- SAYING | 決め台詞 (Scholar check)
+- Scorpion (tank) | スコーピオン
+- Seat / vehicle words (driver, gunner, gun turret, cargo, back, side, " seat of ") | 運転 / 砲手 / 砲塔 / 貨物 / 後部 / 側面 / " の座席 " (Gouache tone, Scholar seat terms)
+- Second Skin / Suit Up / Time Paradox / Truth and Reconciliation / Two Betrayals / The Weld Holds / The Silent Cartographer | kept English (achievement and story titles; Scholar)
+- security override | オーバーライド (katakana)
+- Sentinel | Sentinel (kept English, species name; Scholar to confirm)
+- Sentinel (species, S rows) | kept English (glossary species rule, Scholar confirm)
+- SENTINEL / SENTINELS | kept Latin (species or unit name; Scholar)
+- Sentinel(s) | センチネル
+- Sentinel, Flood, Elite, Covenant (species) | kept English (glossary rule; Scholar: katakana option?)
+- Sentinels | センチネル
+- Sergeant (rank, "Nails. Sergeant.") | 軍曹 (Scholar check)
+- sergeant (rank, story) | 軍曹
+- Sergeant (text) | 軍曹
+- Sergeant / Corporal (ranks in story) | 軍曹 / 伍長
+- Sergeant grade (rank tiers, rows 193-199) | 軍曹級 (Scholar to confirm official ranks)
+- Sgt. Johnson | ジョンソン軍曹
+- Sgt. Johnson / Sarge (in text) | ジョンソン (Scholar)
+- She volunteered (row 209, long O bio) | compressed to about 40 percent of English length (Scholar: name of instructor kept unnamed on purpose)
+- SHELLS (row 90, shotgun ammo) | 散弾 (Lead check, HUD cell)
+- SHIELDS | シールド (katakana, Halo shield)
+- SHIP / SHIP FAMILY / ANCHOR / CORE / TERMINAL / WAVE / RING | 艦 / 艦の家族 / アンカー / コア / 端末 / ウェーブ / リング (Scholar: "ring" as Halo Ring term)
+- SHIP ESCAPE | シップ脱出 (mode or option name; confirm)
+- Shoots calmly / Stays behind the line / Streaks across / Shouts every (O bios) | written as neutral one-line bios, no judgement words (Gouache tone check)
+- Shotgun (seat call-out) | ショットガン
+- Shouted all-caps lines (d40) | normal case, Gouache tone check
+- shrine / temple | 聖域 / 神殿
+- shuttle bay | シャトルベイ
+- SHUTTLE BAY, SECURITY CENTRE, SITE labels | translated or katakana as place labels (Scholar, map text check)
+- sidewinder, stealth elite plasma rifle, weapon names (F / O) | kept English (weapon names stay)
+- Silent Cartographer / Cartographer | サイレント・カートグラファー / カートグラファー (Halo term, katakana; Scholar check)
+- SIM / SIMULATOR / SIMULATION (in-world sim AI) | SIM kept Latin, simulation word as シミュレーター (Scholar check)
+- SIMULATOR ONLINE | シミュレーター動作中 (ONLINE dropped as status word; confirm)
+- sir (literal word in 5 F rows: "Nice shot, sir!", "Parked, sir!", "Position held, sir!", "Oh! Thank you, sir!", "Nice! Uh, sir.") | address dropped, not swapped. No ffc_sir_words row for JP (glossary gap, Lead / Senior)
+- sir (OUTPOST row, bare word, no {SIR} token in source) | kept English: Lead / Senior add a {SIR} token or ffc_sir_words row, then translate
+- sir / boss / ma'am address (rows 44, 50, 55, 185, 214, 220, 221, 295) | address word dropped, no ffc_sir_words JP row (Lead / Senior gap)
+- sir / ma'am | dropped (no JA honorific row; Scholar: 大尉 or nothing?)
+- Sister Ines (row 222) | Sister kept Latin (title; シスター if Scholar prefers)
+- SKULLS | スカル (setting label; skull names stay English)
+- Slayer / Team Slayer / CTF / Oddball / King / Crazy King / Race / King of the Hill / Capture the Flag | kept English (mode names)
+- SNIPER, SNIPER RIFLE, SHOTGUN, SHOTGUNS, SIDEWINDER | kept Latin (weapon names, glossary rule); SNIPER AMMO kept as SNIPER 弾薬
+- SNOWFIELD DROP / SINGLE FLAG / WORLD SERIES | kept English (mode or map names)
+- Sod off (Cortana, row 16) | 失せろ！
+- Sound-only lines (Marine screams, rows 38, 42, 59, 63) | ああ / ガアッ / アアッ (interjections, check tone)
+- Spartan | kept English per glossary (draft titles use スパルタン; pick one for prose)
+- Spartan (noun in story) | スパルタン (katakana, matches M draft "Birth of a Spartan")
+- Speaker names (fixed by brief) | Cortana=コルタナ, Marine=海兵隊員, Marines=海兵隊員たち, 343 Guilty Spark=343ギルティスパーク, Captain Keyes=キーズ艦長, Sgt. Johnson=ジョンソン軍曹, Pilot (Echo 419)=パイロット(エコー419), Master Chief=マスターチーフ (Scholar to confirm all)
+- spores | 胞子
+- Staff Sergeant grade (rows 276-277) | 一等軍曹級 (Scholar to confirm)
+- starboard side | 右舷 (舷 may be outside jouyou; check)
+- Starship (fusion reactor) | 宇宙船
+- stealth armor | ステルスアーマー
+- sterilization protocols | 滅菌プロトコル
+- Story fragments (rows ending without a full stop) | translated as fragments; continuation rows must join with no added space
+- Story S / OS fragments (rows end mid-sentence in source) | kept mid-sentence cut in JA (、 or no stop); Scholar / Gouache to check reading order and that the fragments join in the game
+- SUPPLY (currency) | 補給
+- SUPPLY (reward currency) | 補給 (Scholar / Gouache check)
+- TAN / TEAL | タン / ティール (colour names; COBALT, CYAN not in this table)
+- TAP (AI tap program term) | TAP kept Latin (Scholar)
+- Tech Assistant | 技術助手
+- teleportation grid | 転送グリッド
+- Test Leads, Test Manager, Testers, User Interface Lead/Designer/Programmer, User Testing Lead, Voice Talent, Tools, Typeface (credits roles) | katakana or 声優 / 書体 / ツール ; Gouache tone check
+- the (MH row, bare article) | の (context unknown; Lead check where this row is shown)
+- the Chief | kept English (Scholar: JP release form, katakana option チーフ)
+- THE CONTRACTS (row 337) | 契約 (same word as menu CONTRACT)
+- the corps (OUTPOST) | 海兵隊 (UNSC Marine Corps; Scholar check)
+- the Earth coast (OUTPOST) | 地球の海岸
+- the hull crews (OUTPOST) | 船体班
+- THE INDEX | kept English (item name)
+- THE LEGEND, THE LONG WATCH, THE LIBRARY, THE LAST RUN, THE MAW, THE PILLAR OF AUTUMN, THE SILENT CARTOGRAPHER, THE TRUTH AND RECONCILIATION, THE WALK IN, Shadow Technique | level / chapter / achievement titles kept English (Scholar to check JP release titles)
+- THE LONG WALK HOME / THE LIBRARY CALLS / THE MAW / THE LIFT / THE LEDGE / THE FALL / THE PLAN / The Long Watch / The Library | kept English (level and chapter titles; Scholar to check JP release titles)
+- THE NEW RECRUIT (row 388) | 新兵 (mission title, Scholar to confirm)
+- the rifle line (OUTPOST) | ライフル列 (meaning unclear; Scholar)
+- the ring / the Halo ring (OUTPOST / story) | リング (matches M draft)
+- the sim / simulation (OUTPOST / story) | シミュレーター / シミュレーション
+- the stick / left stick / right stick / D-pad / mouse / face buttons (MH) | スティック / 左スティック / 右スティック / D-pad (kept English, per glossary button rule) / マウス / フェイスボタン
+- THEATRE | 劇場 (place or menu name; confirm against OUTPOST map text)
+- Thoth, Seshat (Egyptian gods in QUILL bio) | kept English
+- three phase pulse generators | 三相パルス発生器
+- Threshold, Basis, Paper, Reef, Kiln, Quill, Tallow, Lantern | kept English (character and place names; Scholar check)
+- TO | まで (bare label, meaning unclear without context; confirm)
+- Torque, TALLOW, QUILL, HOLLER (callsign / trait names) | kept English, same as CALIBUR / CHAO / CODEX; Gouache / Scholar confirm
+- track / tracks (count noun, Press A list) | 件
+- TRACKER | トラッカー (HUD term, katakana)
+- trailing '//' in row tag 1861 (cor09) | dropped, not in allowed charset; Scholar/Parity say if it is a cue marker to keep
+- Trailing dash in English (cut-off line) | ASCII - kept only where English has it
+- TRAINING MERGED | トレーニング統合済み (VMU merge wording; confirm)
+- trouble (enemy as address, Ha! Take that, trouble!) | 厄介者
+- TRUSTED (trait) | 信頼
+- Truth and Reconciliation (ship name) | 「Truth and Reconciliation」 (kept Latin)
+- Truth and Reconciliation (ship) | トゥルース・アンド・リコンシリエーション (katakana; Latin option)
+- TRUTH AND RECONCILIATION HUNG (story) | TRUTH AND RECONCILIATIONは掛けられ ; Scholar confirm sense
+- tug pilot / tug (story, vehicle) | タグ船 (Scholar: vehicle name?)
+- unarmed, unarmed form (F label) | 非武装 / 非武装の姿
+- UNCAPPED | 上限なし (frame cap off)
+- unit hud tag not found (H) | ユニットのHUDタグが見つからない
+- UNSC | kept Latin
+- uplink (OUTPOST) | アップリンク
+- upspin (direction) | アップスピン方向 (Halo term, katakana; Scholar check)
+- VEHICLE SET / WEAPON SET | 乗り物セット / 武器セット (set = preset choice)
+- VERBOSE | 詳細 (debug-style setting; confirm wording with Gouache)
+- VIGNETTE | ビネット (screen effect name)
+- VIMS (name in seat call) | VIMS (kept Latin, Scholar check if name or seat)
+- VMU 1 LOADOUT | 装備 (loadout as plain word)
+- wake-up stim | 覚醒促進剤
+- Warthog | ワートホッグ (vehicle name, katakana)
+- wave (firefight / story wave) | ウェーブ (katakana; match menu term)
+- WAVE 1 IN %d (PT: ONDA 1 EM %d) | ウェーブ 1 / %d ; meaning of IN unclear, confirm
+- Weapon names (flamethrower, fuel rod gun, needler, pistol, plasma pistol / rifle, rocket launcher, shotgun, sniper rifle, assault rifle, energy sword, gravity rifle, plasma grenade, fragmentation grenade) | katakana / 火炎放射器 for flamethrower (glossary keeps weapon names English for FR/IT/DE; JA uses katakana, same as unsure_R3 proposal; Lead / Gouache)
+- WHITE / YELLOW (colour labels) | 白 / 黄色
+- wildcat (wildcat explosion / destabilization) | ワイルドキャット (katakana, Scholar: term?)
+- WIRED, WIZARD (trait / tag names) | kept English; meaning unclear without the menu context
+- YOKOSUKA | kept English (place name)
+- You're dry! (bot line, out of ammo) | えっと、弾切れだ! (PT: sem munição)
+- YOU, YOU CARRY IT (menu / label) | あなた / 持つのはあなた ; Gouache check
+- YOUR PLATE | ネームプレート (player nameplate)

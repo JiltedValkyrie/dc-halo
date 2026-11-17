@@ -230,6 +230,10 @@ def check_tr(en, tr, width, page):
 def story_bytes_lang(translation, page, problems=None):
     """#344: the story image with a translation's rows ({"strings": [{"text", "tr", "ctx"?}]}, src/lang_<code>.json) in code page `page`; b"" when no story text has a row.
     A row check_tr refuses raises; with a `problems` list it is kept English there and its reason appended (the stage's warning, never a failed disc)."""
+    if page == "ja2":   # F-LANG-JA: 2-byte glyph codes against the fixed byte widths of the story lines (34 / 38 / 24): the reader stays English until a ja story pass (#418)
+        if problems is not None:
+            problems.append("ja: the OUTPOST story is not translated (2-byte code, byte-width lines): English")
+        return b""
     entries = load(DEFAULT_DIR)
     check_complete(entries)
     texts = set(story_texts())

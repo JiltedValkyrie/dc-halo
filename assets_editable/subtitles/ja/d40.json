@@ -1,0 +1,911 @@
+[
+ {
+  "folder": "x70",
+  "clip": "cor_01",
+  "tag": 1440,
+  "perm_name": "cor_01",
+  "seconds": 3.706,
+  "speaker_ja": "コルタナ",
+  "ja": "ちょっと家を空けたら、このざまよ。すぐ終わらせるわ。"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_02",
+  "tag": 1441,
+  "perm_name": "cor_02",
+  "seconds": 6.33,
+  "speaker_ja": "コルタナ",
+  "ja": "よし。これで救命艇まで行って、爆発前にヘイローから十分離れられるはず。"
+ },
+ {
+  "folder": "x70",
+  "clip": "mon_01",
+  "tag": 1442,
+  "perm_name": "mon_01",
+  "seconds": 1.887,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "残念ですが、それは問題外です。"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_03",
+  "tag": 1443,
+  "perm_name": "cor_03",
+  "seconds": 1.428,
+  "speaker_ja": "コルタナ",
+  "ja": "うわ、最悪。"
+ },
+ {
+  "folder": "x70",
+  "clip": "mon_02",
+  "tag": 1444,
+  "perm_name": "mon_02",
+  "seconds": 8.345,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "ばかげている！ 軍艦のAIにそこまでの知識を詰め込むとは？ 奪われるかもとは心配しなかったのですか？ それとも破壊されるかも？"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_04",
+  "tag": 1445,
+  "perm_name": "cor_04",
+  "seconds": 2.241,
+  "speaker_ja": "コルタナ",
+  "ja": "彼は私のデータ配列の中にいるの、ローカルTAPよ。"
+ },
+ {
+  "folder": "x70",
+  "clip": "mon_03",
+  "tag": 1448,
+  "perm_name": "mon_03",
+  "seconds": 9.125,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "想像もつかないほど素晴らしいことです、私たちの失われた時間の記録がここにあるなど！ 人類の歴史ですか？ 実に興味深い。"
+ },
+ {
+  "folder": "x70",
+  "clip": "mon_04",
+  "tag": 1450,
+  "perm_name": "mon_04",
+  "seconds": 13.128,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "ああ、その分類作業の一瞬ごとを楽しませていただきますよ！ この施設だけでなく、この記録まで破壊するつもりとは。驚きです。言葉にできないほどに。"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_05",
+  "tag": 1451,
+  "perm_name": "cor_05",
+  "seconds": 1.916,
+  "speaker_ja": "コルタナ",
+  "ja": "彼は自爆シーケンスを止めたのよ。"
+ },
+ {
+  "folder": "x70",
+  "clip": "mon_05",
+  "tag": 1452,
+  "perm_name": "mon_05",
+  "seconds": 8.745,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "なぜ抗うのです、リクレイマー？ 勝ち目はない！ コンストラクトを渡せば、死をなるべく苦しまないものにしてあげましょう。そして-"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_06",
+  "tag": 1453,
+  "perm_name": "cor_06",
+  "seconds": 2.4,
+  "speaker_ja": "コルタナ",
+  "ja": "少なくとも通信チャンネルはまだ私が握っているわ。"
+ },
+ {
+  "folder": "x70",
+  "clip": "che_01",
+  "tag": 1454,
+  "perm_name": "che_01",
+  "seconds": 0.787,
+  "speaker_ja": "マスターチーフ",
+  "ja": "やつはどこだ？"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_07",
+  "tag": 1455,
+  "perm_name": "cor_07",
+  "seconds": 3.651,
+  "speaker_ja": "コルタナ",
+  "ja": "艦内の至る所にTAP反応があるわ。おそらくセンチネルね。モニターはというと。"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_08",
+  "tag": 1456,
+  "perm_name": "cor_08",
+  "seconds": 0.972,
+  "speaker_ja": "コルタナ",
+  "ja": "彼は機関室にいるわ。"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_09",
+  "tag": 1457,
+  "perm_name": "cor_09",
+  "seconds": 5.64,
+  "speaker_ja": "コルタナ",
+  "ja": "彼はコアをオフラインにしようとしているはず。カウントダウンを再開できたとしても、どうすればいいか分からない。"
+ },
+ {
+  "folder": "x70",
+  "clip": "che_02",
+  "tag": 1458,
+  "perm_name": "che_02",
+  "seconds": 3.782,
+  "speaker_ja": "マスターチーフ",
+  "ja": "エンジンのシールドを一枚割るには、どれだけの火力が要る？"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_10",
+  "tag": 1459,
+  "perm_name": "cor_10",
+  "seconds": 2.339,
+  "speaker_ja": "コルタナ",
+  "ja": "そんなに要らないわ。うまく置いたグレネードで十分かも。でもなぜ-"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_11",
+  "tag": 1465,
+  "perm_name": "cor_11",
+  "seconds": 1.051,
+  "speaker_ja": "コルタナ",
+  "ja": "分かった、一緒に行くわ。"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_12",
+  "tag": 1466,
+  "perm_name": "cor_12",
+  "seconds": 1.199,
+  "speaker_ja": "コルタナ",
+  "ja": "チーフ、センチネルよ！"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_13",
+  "tag": 1486,
+  "perm_name": "cor_13",
+  "seconds": 1.332,
+  "speaker_ja": "コルタナ",
+  "ja": "ギリギリね！"
+ },
+ {
+  "folder": "x70",
+  "clip": "che_03",
+  "tag": 1508,
+  "perm_name": "che_03",
+  "seconds": 1.344,
+  "speaker_ja": "マスターチーフ",
+  "ja": "行くぞ。"
+ },
+ {
+  "folder": "x70",
+  "clip": "sgt_easter_01",
+  "tag": 1513,
+  "perm_name": "sgt_easter_01",
+  "seconds": 7.709,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "こっちへ来やがれ、このクソ野郎！ ううぉおお！"
+ },
+ {
+  "folder": "x70",
+  "clip": "sgt_easter_02",
+  "tag": 1514,
+  "perm_name": "sgt_easter_02",
+  "seconds": 2.763,
+  "speaker_ja": "ジョンソン軍曹",
+  "ja": "いよいよだ、ベイビー。抱きしめてくれ。"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_18",
+  "tag": 1519,
+  "perm_name": "cor_18",
+  "seconds": 1.486,
+  "speaker_ja": "コルタナ",
+  "ja": "止めておいて、後で必要になるから。"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_19",
+  "tag": 1520,
+  "perm_name": "cor_19",
+  "seconds": 0.795,
+  "speaker_ja": "コルタナ",
+  "ja": "見てみる？"
+ },
+ {
+  "folder": "x70",
+  "clip": "che_03b",
+  "tag": 1521,
+  "perm_name": "che03b",
+  "seconds": 1.338,
+  "speaker_ja": "マスターチーフ",
+  "ja": "他に生き残ったやつは？"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_21",
+  "tag": 1522,
+  "perm_name": "cor_21",
+  "seconds": 7.697,
+  "speaker_ja": "コルタナ",
+  "ja": "スキャン中。あるのは塵とこだまだけ。残ったのは私たちだけ。"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_23",
+  "tag": 1523,
+  "perm_name": "cor_23",
+  "seconds": 7.921,
+  "speaker_ja": "コルタナ",
+  "ja": "やるべきことをやったのよ。地球のために。コヴナントの艦隊をまるごと、そしてフラッドを消し去った。選択の余地はなかった。"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_24",
+  "tag": 1524,
+  "perm_name": "cor_24",
+  "seconds": 2.093,
+  "speaker_ja": "コルタナ",
+  "ja": "聞こえる？ 終わったわ。"
+ },
+ {
+  "folder": "x70",
+  "clip": "che_05",
+  "tag": 1525,
+  "perm_name": "che05",
+  "seconds": 3.085,
+  "speaker_ja": "マスターチーフ",
+  "ja": "いや。まだ始まったばかりだと思う。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_insert_020_cortana",
+  "tag": 1538,
+  "perm_name": "D40_insert_020_Cortana",
+  "seconds": 2.235,
+  "speaker_ja": "コルタナ",
+  "ja": "この船、もう崩れてる！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_insert_030_chief",
+  "tag": 1539,
+  "perm_name": "D40_insert_030_Chief",
+  "seconds": 0.676,
+  "speaker_ja": "マスターチーフ",
+  "ja": "持つさ。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_insert_040_cortana",
+  "tag": 1540,
+  "perm_name": "D40_insert_040_Cortana",
+  "seconds": 1.486,
+  "speaker_ja": "コルタナ",
+  "ja": "もう間に合わない！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_insert_050_chief",
+  "tag": 1541,
+  "perm_name": "D40_insert_050_Chief",
+  "seconds": 0.769,
+  "speaker_ja": "マスターチーフ",
+  "ja": "間に合う。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_insert_060_cortana",
+  "tag": 1542,
+  "perm_name": "D40_insert_060_Cortana",
+  "seconds": 1.646,
+  "speaker_ja": "コルタナ",
+  "ja": "引き起こせ！ 引き起こせ！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_insert_070_cortana",
+  "tag": 1546,
+  "perm_name": "D40_insert_070_Cortana",
+  "seconds": 2.191,
+  "speaker_ja": "コルタナ",
+  "ja": "わざとやったでしょ？"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_400_cortana",
+  "tag": 1884,
+  "perm_name": "D40_400_Cortana",
+  "seconds": 6.949,
+  "speaker_ja": "コルタナ",
+  "ja": "コルタナよりエコー419。コヴナントのバンシー二機が後方から接近中。回避！ 繰り返す、回避！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_420_pilot",
+  "tag": 1885,
+  "perm_name": "D40_420_Pilot",
+  "seconds": 2.514,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "あああっ！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_010_cortana",
+  "tag": 2494,
+  "perm_name": "D40_010_Cortana",
+  "seconds": 11.375,
+  "speaker_ja": "コルタナ",
+  "ja": "ブリッジへ行く必要がある。そこから艦長の神経インプラントを使えば、艦の核融合エンジンを過負荷にできる。爆発で下層のシステムを十分に破壊して、リングを壊せるはず。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_020_cortana",
+  "tag": 2495,
+  "perm_name": "D40_020_Cortana",
+  "seconds": 2.473,
+  "speaker_ja": "コルタナ",
+  "ja": "ブリッジだ。着いた。作業開始よ。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_030_cortana",
+  "tag": 2496,
+  "perm_name": "D40_030_Cortana",
+  "seconds": 5.335,
+  "speaker_ja": "コルタナ",
+  "ja": "私を制御システムにアップロードしてほしい。端末はメインビュースクリーンの横にある。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_050_cortana",
+  "tag": 2497,
+  "perm_name": "D40_050_Cortana",
+  "seconds": 1.924,
+  "speaker_ja": "コルタナ",
+  "ja": "警告！ センチネルが攻撃中！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_060_cortana",
+  "tag": 2498,
+  "perm_name": "D40_060_Cortana",
+  "seconds": 5.831,
+  "speaker_ja": "コルタナ",
+  "ja": "チーフ、機関室へ行かないと。自爆シーケンスをモニターが上書きできる場所は、あとそこだけなの。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_070_cortana",
+  "tag": 2499,
+  "perm_name": "D40_070_Cortana",
+  "seconds": 2.421,
+  "speaker_ja": "コルタナ",
+  "ja": "私をスーツに戻して！ 行かないと！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_080_cortana",
+  "tag": 2500,
+  "perm_name": "D40_080_Cortana",
+  "seconds": 2.038,
+  "speaker_ja": "コルタナ",
+  "ja": "チーフ、この端末から私を出して！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_100_cortana",
+  "tag": 2501,
+  "perm_name": "D40_100_Cortana",
+  "seconds": 6.319,
+  "speaker_ja": "コルタナ",
+  "ja": "墜落時に艦は大きく損傷している。冷凍室へ向かって。そこから機関室に行けるはず。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_110_cortana",
+  "tag": 2502,
+  "perm_name": "D40_110_Cortana",
+  "seconds": 1.747,
+  "speaker_ja": "コルタナ",
+  "ja": "機関室を特定。着いたわ。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_120_cortana",
+  "tag": 2503,
+  "perm_name": "D40_120_Cortana",
+  "seconds": 12.388,
+  "speaker_ja": "コルタナ",
+  "ja": "警告！ モニターが全指令アクセスを無効化した。カウントダウンは再開できない。残る手段は艦の核融合炉を起爆すること。それでヘイローを破壊するのに十分なはず。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_130_cortana",
+  "tag": 2504,
+  "perm_name": "D40_130_Cortana",
+  "seconds": 5.227,
+  "speaker_ja": "コルタナ",
+  "ja": "心配しないで、炉の設計図と手順には全部アクセスできる。案内するわ。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_140_cortana",
+  "tag": 2505,
+  "perm_name": "D40_140_Cortana",
+  "seconds": 6.473,
+  "speaker_ja": "コルタナ",
+  "ja": "まず排気カップリングを引き抜く必要がある。そうすると主核融合ドライブコアに通じる縦穴が露出するわ。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_150_cortana",
+  "tag": 2506,
+  "perm_name": "D40_150_Cortana",
+  "seconds": 4.003,
+  "speaker_ja": "コルタナ",
+  "ja": "いいわ！ ステップ1完了！ 核融合炉まで一直線よ！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_160_cortana",
+  "tag": 2507,
+  "perm_name": "D40_160_Cortana",
+  "seconds": 5.831,
+  "speaker_ja": "コルタナ",
+  "ja": "核融合セルを囲む磁気封じ込め場を不安定にするには、触媒爆発が必要よ。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_170_cortana",
+  "tag": 2508,
+  "perm_name": "D40_170_Cortana",
+  "seconds": 7.953,
+  "speaker_ja": "コルタナ",
+  "ja": "爆発物を使って。グレネードかロケットを勧めるわ。爆発物が尽きたら、機関室の入口近くに武器補給ステーションがあるわ。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_180_cortana",
+  "tag": 2509,
+  "perm_name": "D40_180_Cortana",
+  "seconds": 10.504,
+  "speaker_ja": "コルタナ",
+  "ja": "分析中。核融合炉一号が不安定化中。残り三基に爆発物を使って。それでエンジンのワイルドキャット爆発を起こせるはず。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_200_cortana",
+  "tag": 2510,
+  "perm_name": "D40_200_Cortana",
+  "seconds": 2.74,
+  "speaker_ja": "コルタナ",
+  "ja": "その調子！ 核融合炉はあと一基よ！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_210_cortana",
+  "tag": 2511,
+  "perm_name": "D40_210_Cortana",
+  "seconds": 5.968,
+  "speaker_ja": "コルタナ",
+  "ja": "やったわ！ エンジンが臨界に達した！ 現在の減衰速度から見て、艦を離れるまで15分あるはず。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_220_cortana",
+  "tag": 2512,
+  "perm_name": "D40_220_Cortana",
+  "seconds": 13.9,
+  "speaker_ja": "コルタナ",
+  "ja": "あまり時間がない。外に出て回収を要請しましょう。設計図にアクセス中。機関室の最上部に整備用リフトがある。艦の背部構造に沿う第7種整備通路に通じている。急いで！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_230_cortana",
+  "tag": 2513,
+  "perm_name": "D40_230_Cortana",
+  "seconds": 4.365,
+  "speaker_ja": "コルタナ",
+  "ja": "コルタナよりエコー419。応答せよ、エコー419。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_240_pilot",
+  "tag": 2514,
+  "perm_name": "D40_240_Pilot",
+  "seconds": 3.085,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "了解、コルタナ。良好に受信している。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_250_cortana",
+  "tag": 2515,
+  "perm_name": "D40_250_Cortana",
+  "seconds": 11.247,
+  "speaker_ja": "コルタナ",
+  "ja": "ピラー・オブ・オータムのエンジンが臨界に向かっている、フォーハンマー。至急回収を要請する。墜落現場に接近し、信号を受けたらすぐ外部アクセス接合部4Cで拾えるよう準備して。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_260_pilot",
+  "tag": 2516,
+  "perm_name": "D40_260_Pilot",
+  "seconds": 3.265,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "了解。エコー419、配置につく。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_270_pilot",
+  "tag": 2517,
+  "perm_name": "D40_270_Pilot",
+  "seconds": 5.129,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "エコー419からコルタナへ。そっちがずいぶん騒がしいな。大丈夫か？"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_280_cortana",
+  "tag": 2518,
+  "perm_name": "D40_280_Cortana",
+  "seconds": 8.565,
+  "speaker_ja": "コルタナ",
+  "ja": "違う、違う！ 艦の核融合コアがワイルドキャット状態で不安定化しているの。エンジンは思った以上に損傷を受けたに違いない。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_300_cortana",
+  "tag": 2519,
+  "perm_name": "D40_300_Cortana",
+  "seconds": 6.423,
+  "speaker_ja": "コルタナ",
+  "ja": "分析中。核融合ドライブが起爆するまで残り七分。今すぐ回収が必要！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_310_cortana",
+  "tag": 2520,
+  "perm_name": "D40_310_Cortana",
+  "seconds": 6.116,
+  "speaker_ja": "コルタナ",
+  "ja": "分析中。残り六分。今すぐ回収が必要！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_320_cortana",
+  "tag": 2521,
+  "perm_name": "D40_320_Cortana",
+  "seconds": 6.748,
+  "speaker_ja": "コルタナ",
+  "ja": "分析中。残り五分。今すぐ回収が必要！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_330_cortana",
+  "tag": 2522,
+  "perm_name": "D40_330_Cortana",
+  "seconds": 11.436,
+  "speaker_ja": "コルタナ",
+  "ja": "最終カウントダウンを起動。ゼロになるとエンジンが起爆する。爆発は約1億度の温度を生む。爆発する時にはここにいないで。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_340_cortana",
+  "tag": 2523,
+  "perm_name": "D40_340_Cortana",
+  "seconds": 8.385,
+  "speaker_ja": "コルタナ",
+  "ja": "警告！ フォーハンマーとの合流地点は、現在地より艦の艦首寄りにある。回収地点へはウォートホッグを使って。さもないと間に合わない！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_350_cortana",
+  "tag": 2524,
+  "perm_name": "D40_350_Cortana",
+  "seconds": 2.078,
+  "speaker_ja": "コルタナ",
+  "ja": "徒歩では間に合わない、車両が要る！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_360_cortana",
+  "tag": 2525,
+  "perm_name": "D40_360_Cortana",
+  "seconds": 3.216,
+  "speaker_ja": "コルタナ",
+  "ja": "警告！ 動き続けないと！ ウォートホッグに戻って！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_362_cortana",
+  "tag": 2526,
+  "perm_name": "D40_362_Cortana",
+  "seconds": 2.302,
+  "speaker_ja": "コルタナ",
+  "ja": "反転して、逆方向に走ってるわ。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_363_cortana",
+  "tag": 2527,
+  "perm_name": "D40_363_Cortana",
+  "seconds": 2.667,
+  "speaker_ja": "コルタナ",
+  "ja": "止まって！ チーフ、逆方向に行かないと！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_370_cortana",
+  "tag": 2528,
+  "perm_name": "D40_370_Cortana",
+  "seconds": 4.534,
+  "speaker_ja": "コルタナ",
+  "ja": "待って、止まって！ ここがフォーハンマーの迎えが来る場所よ。ここで待機して。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_380_cortana",
+  "tag": 2529,
+  "perm_name": "D40_380_Cortana",
+  "seconds": 5.271,
+  "speaker_ja": "コルタナ",
+  "ja": "コルタナよりエコー419、今すぐ回収を要請、急いで！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_390_pilot",
+  "tag": 2530,
+  "perm_name": "D40_390_Pilot",
+  "seconds": 3.1,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "了解、コルタナ。フォーハンマー接近中。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_410_pilot",
+  "tag": 2531,
+  "perm_name": "D40_410_Pilot",
+  "seconds": 9.54,
+  "speaker_ja": "パイロット(エコー419)",
+  "ja": "了解！ 了解！ 見えた！ 待って！ 来い、来い！ 右に旋回！ くそ！ 遅かった！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_440_cortana",
+  "tag": 2532,
+  "perm_name": "D40_440_Cortana",
+  "seconds": 13.195,
+  "speaker_ja": "コルタナ",
+  "ja": "エコー419！ 彼女はやられた。代替脱出ルートを計算中。艦の在庫では、発進ベイ7にロングソード戦闘機が一機まだ係留されている。今動けば間に合う。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_441_cortana",
+  "tag": 2533,
+  "perm_name": "D40_441_Cortana",
+  "seconds": 4.911,
+  "speaker_ja": "コルタナ",
+  "ja": "チーフ、前方に溝の切れ目がある。最高速なら飛び越えられるはず！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_450_cortana",
+  "tag": 2534,
+  "perm_name": "D40_450_Cortana",
+  "seconds": 3.625,
+  "speaker_ja": "コルタナ",
+  "ja": "あれが艦よ！ 急いで！ 今すぐ乗り込まないと！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player01",
+  "seconds": 3.585,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "容認できません、リクレイマー。コンストラクトを引き渡しなさい。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player02",
+  "seconds": 4.287,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "割り当てられた任務に戻れるよう、コンストラクトを引き渡しなさい。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player03",
+  "seconds": 2.781,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "このAIコンストラクトは、データを持ちすぎている！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player04",
+  "seconds": 2.128,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "侵害されるかもしれないとは心配しなかったのですか？"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player05",
+  "seconds": 1.347,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "もしかして、どこか具合でも悪いのですか？"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player06",
+  "seconds": 2.873,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "あなたの振る舞いは定められたプロトコルに沿っていません。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player07",
+  "seconds": 3.701,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "この施設と、この魅力的な記録まで破壊するつもりですか。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player08",
+  "seconds": 1.829,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "医療措置が必要ですか？"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player09",
+  "seconds": 2.247,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "フラッドは増殖を続けている、リクレイマー。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player10",
+  "seconds": 2.133,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "なぜ任務を無視し続けるのです？"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player11",
+  "seconds": 4.235,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "コンストラクトを私に渡しなさい。さもなければ、あなたを永久にオフラインにせざるを得ない。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player12",
+  "seconds": 2.183,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "なぜこちらに抵抗し続けるのです、リクレイマー？"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player13",
+  "seconds": 2.853,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "あなたの振る舞いは修復と修正を必要とする。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player14",
+  "seconds": 5.248,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "どうか、コンストラクトを渡してください。必要な修復を可能な限り速やかに行いましょう。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self01",
+  "seconds": 3.602,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "修正・修復プロトコルを続行中、更新までお待ちください"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self02",
+  "seconds": 1.927,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "処理マトリクスを再配列中。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self03",
+  "seconds": 3.1,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "システム封鎖は16サイクル後に解除されます。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self04",
+  "seconds": 1.739,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "修復シーケンスを実行中。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self05",
+  "seconds": 1.025,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "不整合"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self06",
+  "seconds": 1.445,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "安全装置が不十分！"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self07",
+  "seconds": 3.82,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "ハードウェアとソフトウェアの構成が必要仕様を下回っています。"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self08",
+  "seconds": 2.856,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "処理と保存のためデータを再分類中。"
+ }
+]

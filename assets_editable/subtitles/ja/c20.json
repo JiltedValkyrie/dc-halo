@@ -1,0 +1,281 @@
+[
+ {
+  "folder": "c20",
+  "clip": "c20_insert_020_monitor",
+  "tag": 1324,
+  "perm_name": "C20_insert_020_Monitor",
+  "seconds": 3.457,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "インデックスを回収せねば、施設は起動できん。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_310_monitor",
+  "tag": 1330,
+  "perm_name": "C20_310_Monitor",
+  "seconds": 4.557,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "インデックスを囲むエネルギーバリアは、地上階に着くと解除される。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_320_monitor",
+  "tag": 1331,
+  "perm_name": "C20_320_Monitor",
+  "seconds": 2.235,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "インデックスを回収してよろしい。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_extract_020_monitor",
+  "tag": 1338,
+  "perm_name": "C20_extract_020_Monitor",
+  "seconds": 12.283,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "規則によりインデックスは私が輸送する。有機体の君は感染しやすい。制御室で施設を起動するまで、フラッドに渡すな。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_extract_030_monitor",
+  "tag": 1339,
+  "perm_name": "C20_extract_030_Monitor",
+  "seconds": 2.078,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "フラッドが広がっている！急ぐのだ！"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_010_monitor",
+  "tag": 1457,
+  "perm_name": "C20_010_Monitor",
+  "seconds": 2.389,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "インデックス室の近くだ。ついてきたまえ。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_020_monitor",
+  "tag": 1458,
+  "perm_name": "C20_020_Monitor",
+  "seconds": 3.962,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "インデックスは上のエネルギー場の中にある。そこへ上らねばならん。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_040_monitor",
+  "tag": 1459,
+  "perm_name": "C20_040_Monitor",
+  "seconds": 4.493,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "保安扉は自動で封鎖された。解除のためオーバーライドへ向かう。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_050_monitor",
+  "tag": 1460,
+  "perm_name": "C20_050_Monitor",
+  "seconds": 3.367,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "よく付いてきたまえ。このポータルは十のうち最初の一つだ。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_010_monitor",
+  "tag": 1462,
+  "perm_name": "c20_flavor_010_Monitor",
+  "seconds": 5.28,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "フラッドがこのヘイローから逃げれば、銀河中の宿主を喰らい尽くすだろう。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_020_monitor",
+  "tag": 1463,
+  "perm_name": "c20_flavor_020_Monitor",
+  "seconds": 3.82,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "フラッドを施設から出すな。奴らは全てを喰らう！"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_040_monitor",
+  "tag": 1464,
+  "perm_name": "c20_flavor_040_Monitor",
+  "seconds": 4.731,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "見よ、フラッド感染の遺伝子再編成で体がどう変質したかを。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_050_monitor",
+  "tag": 1465,
+  "perm_name": "c20_flavor_050_Monitor",
+  "seconds": 14.756,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "小さな生物は胞子で宿主を変異させる。変異した宿主は、さらに胞子を散らす。宿主が残る限り、フラッドは猛威を振るう。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_130_monitor",
+  "tag": 1466,
+  "perm_name": "C20_130_Monitor",
+  "seconds": 2.537,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "先へ進まねばならん。こちらへ。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_110_monitor",
+  "tag": 1467,
+  "perm_name": "c20_flavor_110_Monitor",
+  "seconds": 5.898,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "この施設の研究施設は見事だ。いずれ見る時間もあるかもしれん。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_070_monitor",
+  "tag": 1468,
+  "perm_name": "C20_070_Monitor",
+  "seconds": 11.491,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "センチネルは戦闘を補うが、戦闘スキンはせめてクラス12にせよ。今の型はクラス2としか判定されず、この任務には不向きだ。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_180_monitor",
+  "tag": 1470,
+  "perm_name": "C20_180_Monitor",
+  "seconds": 4.217,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "そちらは正しい方向ではない。私に付いてこねば迷うぞ。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_120_monitor",
+  "tag": 1471,
+  "perm_name": "C20_120_Monitor",
+  "seconds": 2.537,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "離れずに。時間がないのだ。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_140_monitor",
+  "tag": 1472,
+  "perm_name": "C20_140_Monitor",
+  "seconds": 9.021,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "フラッドの活動でドローン制御系が故障した。予備ユニットを再起動する。先に進め、用が済んだら合流する。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_030_monitor",
+  "tag": 1473,
+  "perm_name": "c20_flavor_030_Monitor",
+  "seconds": 6.095,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "センチネルがフラッドを抑えられるのは短時間だけだ。一刻を争う。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_200_monitor",
+  "tag": 1474,
+  "perm_name": "C20_200_Monitor",
+  "seconds": 0.926,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "ここで待っていてくれ。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_190_monitor",
+  "tag": 1475,
+  "perm_name": "C20_190_Monitor",
+  "seconds": 3.587,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "会えて嬉しいぞ！私と共に残るべきだ！"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_070_monitor",
+  "tag": 1476,
+  "perm_name": "c20_flavor_070_Monitor",
+  "seconds": 5.811,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "フラッドが大気を変え始めても、環境服が役立つだろう。君は実に良く計画を立てている。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_060_monitor",
+  "tag": 1477,
+  "perm_name": "c20_flavor_060_Monitor",
+  "seconds": 3.944,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "フラッドは星から星へ広がり、行く手の全てを喰らう。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_080_monitor",
+  "tag": 1478,
+  "perm_name": "c20_flavor_080_Monitor",
+  "seconds": 5.085,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "この施設はよく設計されている。フラッドの脅威を終わらせる唯一の手段だ。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_090_monitor",
+  "tag": 1479,
+  "perm_name": "c20_flavor_090_Monitor",
+  "seconds": 7.221,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "インデックスは当然最優先だ。インデックス無しでは施設の安全装置を起動できん。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_150_monitor",
+  "tag": 1480,
+  "perm_name": "c20_flavor_150_Monitor",
+  "seconds": 9.906,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "別の種族が施設にいる。彼らがフラッドを解き放ったと私は推測する。立入禁止区域へ執拗に入ろうとしている。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_130_monitor",
+  "tag": 1481,
+  "perm_name": "c20_flavor_130_Monitor",
+  "seconds": 15.662,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "フラッドは危険すぎて解き放てず、滅菌プロトコルの再発動も必要だろう。前回の大惨事の後、研究用の検体をここに保管した。その判断は誤りだったらしい。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_140_monitor",
+  "tag": 1482,
+  "perm_name": "c20_flavor_140_Monitor",
+  "seconds": 10.995,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "この施設はフラッドを研究し封じ込めるために造られた。種の存続がそれにかかっていた。生き残りが子孫を残したとは喜ばしい。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_210_monitor",
+  "tag": 1483,
+  "perm_name": "C20_210_Monitor",
+  "seconds": 2.856,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "安全ロックを解除する。ここで待て。"
+ },
+ {
+  "folder": "c20",
+  "clip": "c20_flavor_100_monitor",
+  "tag": 1484,
+  "perm_name": "c20_flavor_100_Monitor",
+  "seconds": 6.606,
+  "speaker_ja": "343ギルティスパーク",
+  "ja": "フラッドは既に君の艦を修理している。その寄生的な本性が、フラッドの知性を覆い隠す。"
+ }
+]

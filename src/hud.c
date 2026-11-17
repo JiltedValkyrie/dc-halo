@@ -6,6 +6,7 @@
 #include "lang.h"   /* D2: LH, the level tables (H, T, B) */
 #include "hud_game.h"
 #include "font.h"
+#include "ja_glyphs.h"   /* F-LANG-JA: the level's ja glyph pool */
 /* Glyph atlases rendered from Halo's own large and small UI fonts: 16x20 cells, 16 per row, ASCII 32..126. */
 #define CELL_W 16
 #define CELL_H 20
@@ -53,7 +54,7 @@ static void pal_sync(void) {
 }
 /* O3: the cells of hud_lang's atlas. ASCII 32..126 in cells 0..94 always; English then the n tilde (HUD_CELL_NTILDE, #49: the Pinata achievement's toast);
  * PT-BR Halo's Latin-1 0xA0-0xFF (its fonts hold all of it); RU the bytes hud_fonts_ru.pak holds (Cyrillic, IO io, the angle quotes, the em dash). */
-static font_id_t glyph_font(int small,unsigned c) { return hud_lang==LANG_RU && c>=0x80 ? (small?FONT_HUD_RU_SMALL:FONT_HUD_RU_LARGE) : small?FONT_SMALL:FONT_LARGE; }
+static font_id_t glyph_font(int small,unsigned c) { return (hud_lang==LANG_RU || hud_lang==LANG_EL) && c>=0x80 ? (small?FONT_HUD_RU_SMALL:FONT_HUD_RU_LARGE) : small?FONT_SMALL:FONT_LARGE; }
 static unsigned cell_span(unsigned c) { return 1u+(wide_of[c>>3]>>(c&7)&1u); }
 static void hud_layout(void) {
     unsigned n=0;
@@ -61,9 +62,9 @@ static void hud_layout(void) {
     memset(wide_of,0,sizeof(wide_of));
     for(unsigned c=32;c<127;c++) cell_of[c]=(uint8_t)n++;
     if(hud_lang==LANG_EN) { cell_of[0xF1]=HUD_CELL_NTILDE;return; }
-    for(unsigned c=hud_lang==LANG_RU?0x80:0xA0;c<256;c++) {
-        const font_glyph_t *g=hud_lang==LANG_RU ? font_glyph(FONT_HUD_RU_LARGE,(unsigned char)c,NULL,NULL) : NULL;
-        if(hud_lang==LANG_RU && !g) continue;
+    for(unsigned c=(hud_lang==LANG_RU || hud_lang==LANG_EL)?0x80:0xA0;c<256;c++) {
+        const font_glyph_t *g=(hud_lang==LANG_RU || hud_lang==LANG_EL) ? font_glyph(FONT_HUD_RU_LARGE,(unsigned char)c,NULL,NULL) : NULL;
+        if((hud_lang==LANG_RU || hud_lang==LANG_EL) && !g) continue;
         const unsigned span=g && CELL_PAD-g->origin_x+g->w>CELL_W ? 2u : 1u;   /* the LARGE ink from the cell's pen: past the cell, two cells */
         if(span==2 && n%16==15) n++;   /* both in one row */
         if(n+span>CELLS) break;
@@ -111,11 +112,12 @@ static int make_atlas(text_atlas_t *out,int small) {
 /* O3: the language atlas pair; 1 made, 0 refused (one line; the caller makes the English pair: never half a font). Lead's conditions: the VRAM check before,
  * the 2,048 KB heap floor for the build buffer, the VRAM LEDGER row. */
 static int hud_lang_atlases(int lang) {
-    const char *why=NULL,*name=lang==LANG_RU?"RU":"PT-BR";
+    const char *why=NULL,*name=lang==LANG_RU?"RU":lang==LANG_EL?"EL":lang==LANG_FR?"FR":lang==LANG_IT?"IT":lang==LANG_DE?"DE":"PT-BR";
     const size_t bytes=ATLAS_W*LANG_ATLAS_H/2;
     if(pvr_mem_available()<2*bytes+HUD_LANG_VRAM_RESERVE) why="VRAM short";
     else if(lang_free_ram()<HUD_LANG_RAM+LANG_RAM_FLOOR) why="RAM short";
     else if(lang==LANG_RU && font_hud_ru_load("/cd/hud_fonts_ru.pak")) why="no hud_fonts_ru.pak";
+    else if(lang==LANG_EL && font_hud_ru_load("/cd/hud_fonts_el.pak")) why="no hud_fonts_el.pak";
     if(!why) {
         hud_lang=(uint8_t)lang;
         hud_layout();
@@ -132,7 +134,7 @@ static int hud_lang_atlases(int lang) {
     return 1;
 }
 int hud_init(void) {
-    const int lang=lang_get(),on=lang!=LANG_EN && lang_included(lang) && hud_lang_atlases(lang);
+    const int lang=lang_get(),on=lang!=LANG_EN && lang!=LANG_JA && lang_included(lang) && hud_lang_atlases(lang);   /* F-LANG-JA: the English atlases (ASCII) and the ja pool: no extra atlas */
     if(!on) {
         hud_lang=LANG_EN;
         hud_layout();
@@ -161,6 +163,27 @@ static int ru_gap(unsigned prev,unsigned c) { return hud_lang==LANG_RU && (prev>
 static unsigned cell_at(unsigned c) { return cell_of[c]!=HUD_NO_CELL ? cell_of[c] : cell_of['?']; }
 /* #159: a hidden menu chevron (font.h FONT_GHOST_*) measures as '<' / '>' and draws nothing */
 static unsigned ghost_char(unsigned c) { return c==(unsigned char)FONT_GHOST_LT?'<':c==(unsigned char)FONT_GHOST_GT?'>':c; }
+/* F-LANG-JA (#418): a ja character is a 16 x 16 cell of the level's glyph pool (ja_glyphs.c), drawn at 1.0 k (the large font, k = scale * SIZE_BOOST) or 0.75 k (the small
+ * font: 12 px at scale 1, the smallest a kanji reads); the same store-queue quad as an atlas cell, one pvr_prim of the slot's header before it. */
+static float ja_unit(int small,float k) { return (small?0.75f:1.0f)*k; }
+static void ja_quad(float x,float y,float unit,const jg_entry_t *e,const void *header,uint32_t color,float k) {
+    pvr_prim(header,sizeof(pvr_poly_hdr_t));
+    const float gx=x+e->ox*unit,gy=y+CELL_BASE*k-JG_BASE_ROW*unit;   /* the cell's baseline row on the English baseline */
+    const float draw_x=320+(gx-320)*aspect,w=JG_CELL*unit*aspect*hud_scale_x,h=JG_CELL*unit*hud_scale;
+    const float sx=draw_x*hud_scale_x+hud_off,sy=gy*hud_scale,sx2=sx+w,sy2=sy+h;
+    pvr_vertex_t *d=pvr_dr_target();
+    d->flags=PVR_CMD_VERTEX;d->x=sx;d->y=sy;d->z=2000.0f+hud_lift;d->u=0.0f;d->v=0.0f;d->argb=color;d->oargb=0;
+    pvr_dr_commit(d);
+    d=pvr_dr_target();
+    d->flags=PVR_CMD_VERTEX;d->x=sx2;d->y=sy;d->z=2000.0f+hud_lift;d->u=1.0f;d->v=0.0f;d->argb=color;d->oargb=0;
+    pvr_dr_commit(d);
+    d=pvr_dr_target();
+    d->flags=PVR_CMD_VERTEX;d->x=sx;d->y=sy2;d->z=2000.0f+hud_lift;d->u=0.0f;d->v=1.0f;d->argb=color;d->oargb=0;
+    pvr_dr_commit(d);
+    d=pvr_dr_target();
+    d->flags=PVR_CMD_VERTEX_EOL;d->x=sx2;d->y=sy2;d->z=2000.0f+hud_lift;d->u=1.0f;d->v=1.0f;d->argb=color;d->oargb=0;
+    pvr_dr_commit(d);
+}
 static void text_draw(int small,float x,float y,const char *text,float scale,unsigned max_columns,uint32_t color) {
     const text_atlas_t *font=&fonts[small];
     if(!font->atlas || !text || !max_columns) return;
@@ -169,9 +192,19 @@ static void text_draw(int small,float x,float y,const char *text,float scale,uns
     pal_sync();   /* one register read; the 16 entries only after a format change */
     pvr_prim(&font->header,sizeof(font->header));
     text_calls++;
+    int ja_header=0;   /* a ja glyph's slot header is the current one: the atlas header is sent again before the next ASCII letter */
     for(;*text && y<480;text++) {
         unsigned c=(unsigned char)*text;
         if(c=='\n' || column==max_columns) { x=left;y+=font_line_height(small?FONT_SMALL:FONT_LARGE)*k;column=0;if(c=='\n') continue; }
+        if(ja_glyphs_ready() && ja_is_pair(text)) {   /* F-LANG-JA: one two byte character */
+            const float unit=ja_unit(small,k);
+            const void *header;
+            const jg_entry_t *e=ja_glyph_use(ja_glyph_id((unsigned char)text[0],(unsigned char)text[1]),&header);
+            if(e) { ja_quad(x,y,unit,e,header,color,k);ja_header=1; }
+            x+=ja_pair_advance((unsigned char)text[0],(unsigned char)text[1])*unit;column++;text_chars++;text++;prev=0;
+            continue;
+        }
+        if(ja_header) { pvr_prim(&font->header,sizeof(font->header));ja_header=0; }
         if(ghost_char(c)!=c) { x+=font->advance[ghost_char(c)-32]*k;column++;continue; }
         const unsigned cell=cell_at(c),cw=CELL_W*cell_span(c);   /* O3: the atlas's cell (English: ASCII c - 32, the n tilde 95, any other byte '?'), one cell wide but a wide RU letter */
         if(ru_gap(prev,c)) x+=k;
@@ -236,6 +269,7 @@ float hud_text_width(const char *text,float scale) {
     if(!text || !font->atlas) return 0;
     text=LH(text);   /* the width of what text_draw draws */
     for(unsigned prev=0;*text;text++) {
+        if(ja_glyphs_ready() && ja_is_pair(text)) { w+=ja_pair_advance((unsigned char)text[0],(unsigned char)text[1])*ja_unit(0,k);text++;prev=0;continue; }   /* F-LANG-JA */
         const unsigned c=ghost_char((unsigned char)*text);
         w+=(font->advance[cell_at(c)]+ru_gap(prev,c))*k;   /* O3: the language's cells; English as before (ASCII, any other byte '?') */
         prev=c;
@@ -249,6 +283,7 @@ float hud_small_text_width(const char *text) {
     if(!text || !font->atlas) return 0;
     text=LH(text);
     for(unsigned prev=0;*text;text++) {
+        if(ja_glyphs_ready() && ja_is_pair(text)) { w+=ja_pair_advance((unsigned char)text[0],(unsigned char)text[1])*ja_unit(1,1.0f);text++;prev=0;continue; }   /* F-LANG-JA */
         const unsigned c=ghost_char((unsigned char)*text);
         w+=font->advance[cell_at(c)]+ru_gap(prev,c);
         prev=c;

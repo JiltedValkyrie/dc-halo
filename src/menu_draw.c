@@ -216,10 +216,12 @@ enum { VERSION_CAMPAIGN, VERSION_MP, VERSION_BOTH };
 static int version_text(const menu_draw_info_t *info, int which, char *out, size_t size) {
 #define VERSION_C HALO_VERSION_SHOWN(HALO_VERSION_MAJOR, HALO_VERSION_MINOR, HALO_VERSION_PATCH)
 #define VERSION_MP_C HALO_VERSION_SHOWN(HALO_MP_VERSION_MAJOR, HALO_MP_VERSION_MINOR, HALO_MP_VERSION_PATCH)
-    static const char *const forms[3] = { "v" VERSION_C " b%s", "MP " VERSION_MP_C " b%s", "v" VERSION_C " b%s  MP " VERSION_MP_C };
+    /* the mode word is an argument so lang_snprintf looks the language's word up ("MP " row: the full mode word, never abbreviated; Gouache 2026-11-16): a whole format with the version number is no table key */
     char b[8];   /* the build number */
     if (!info->version || sscanf(info->version, "v%*[0-9.] Build %7s", b) != 1) return 0;
-    lang_snprintf(out, size, forms[which], b);
+    if (which == VERSION_CAMPAIGN) lang_snprintf(out, size, "v" VERSION_C " b%s", b);
+    else if (which == VERSION_MP) lang_snprintf(out, size, "%s" VERSION_MP_C " b%s", "MP ", b);
+    else lang_snprintf(out, size, "v" VERSION_C " b%s  %s" VERSION_MP_C, b, "MP ");
     return 1;
 }
 
@@ -2489,7 +2491,7 @@ static void page_mp_kind(page_t *p, const menu_t *m) {
     const int first = menu_mp_kind_first(m);   /* FIND MATCH without MP_OPENCE: no PC CROSSPLAY row, JOIN and HOST move up */
     const int find = m->mp_kind == MP_KIND_FIND, row = m->mp_kind_row >= first && m->mp_kind_row < MP_KIND_ROWS ? m->mp_kind_row : first;
     const int crossplay = menu_mp_crossplay_on(m), lx = find ? MENU_LAN_NONE : menu_mp_lan_xplay(m), on = find ? crossplay : lx != MENU_LAN_NONE;
-    const char *const xname = find ? "PC CROSSPLAY" : "CROSSPLAY", *const xvalue = find ? on_off[on] : lan_xplay_names[lx];
+    const char *const xname = "CROSSPLAY", *const xvalue = find ? on_off[on] : lan_xplay_names[lx];
     mp_title(p, "MULTIPLAYER", find ? "FIND MATCH" : "LOCAL (LAN)", "CONNECTION LOST");
 #if DCE_OPENCE
     const int xdim = find && m->mp_net.busy;

@@ -234,6 +234,22 @@ void mw_help_strip(const mw_sink_t *s, const mw_hint_t *hints, int count, int x0
 
 /* ---- text */
 static void hard_spaces(char *p, size_t n) { for (size_t i = 0; i < n; i++) if (p[i] == MW_HARD_SPACE) p[i] = ' '; }   /* a word's MW_HARD_SPACE is measured and drawn as ' ' */
+/* F-LANG-JA (#418): a Japanese character is two bytes, both >= 0x80 (tools/lang_strings.py encode_ja); a cut at byte k must not land between them. The largest
+ * pair boundary at or below k; Latin-1 and Cyrillic text (one byte a character) keep k. */
+size_t mw_cut_floor(const char *s, size_t k) {
+    if (lang_get() != LANG_JA) return k;
+    size_t i = 0, last = 0;
+    while (i < k && s[i]) {
+        last = i;
+        i += ((unsigned char)s[i] >= 0x80 && (unsigned char)s[i + 1] >= 0x80) ? 2 : 1;
+    }
+    return i == k ? k : last;
+}
+/* the byte length of the character at s (2 for a ja pair, else 1) */
+size_t mw_char_len(const char *s) {
+    return lang_get() == LANG_JA && (unsigned char)s[0] >= 0x80 && (unsigned char)s[1] >= 0x80 ? 2 : 1;
+}
+
 static int wrap_lines(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int max_lines, int scale_pct, int draw);
 static int wrap(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int max_lines, int scale_pct, int draw) {
     text = lang_tr(text);   /* the whole text in the language first; its lines are pieces of it (lang_raw: no lookup of a piece) */
@@ -266,12 +282,13 @@ static int wrap_lines(const mw_sink_t *s, mw_font_t font, int x, int baseline, c
                 lines++; n = 0; line[0] = 0;
                 continue;
             }
-            size_t k = len;
+            size_t k = mw_cut_floor(trial, len);
             while (k > 1) {
                 trial[k] = 0;
                 if (text_w(s, font, trial, scale_pct) <= max_w) break;
-                k--;
+                k = mw_cut_floor(trial, k - 1);
             }
+            if (k < mw_char_len(trial)) k = mw_char_len(trial);   /* one character at least: the loop always ends */
             trial[k] = 0;
             if (draw && lines < max_lines) s->text(s->user, font, x, baseline + lines * lead, trial, argb, scale_pct);
             lines++;
@@ -358,14 +375,14 @@ static int text_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, con
     int w = text_w(s, font, text, p);
     if (w > max_width) {   /* below the floor: the text loses its end, "..." takes its place */
         size_t n = strlen(text);
-        if (n > sizeof(buffer) - 4) n = sizeof(buffer) - 4;
+        if (n > sizeof(buffer) - 4) n = mw_cut_floor(text, sizeof(buffer) - 4);
         while (n > 1) {
             memcpy(buffer, text, n);
             memcpy(buffer + n, "...", 4);
             if (text_w(s, font, buffer, p) <= max_width) break;
-            n--;
+            n = mw_cut_floor(text, n - 1);
         }
-        if (n <= 1) { buffer[0] = text[0]; memcpy(buffer + 1, "...", 4); }
+        if (n <= 1) { const size_t c = mw_char_len(text); memcpy(buffer, text, c); memcpy(buffer + c, "...", 4); }
         text = buffer;
         w = text_w(s, font, buffer, p);
     }

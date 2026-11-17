@@ -53,7 +53,7 @@ PRELUDE = r'''
 typedef void *pvr_ptr_t;
 typedef struct { uint32_t w[8]; } pvr_poly_hdr_t;
 typedef struct { struct { int culling; } gen; struct { int comparison, write; } depth; } pvr_poly_cxt_t;
-enum { LANG_EN, LANG_PT_BR, LANG_RU };
+enum { LANG_EN, LANG_PT_BR, LANG_RU, LANG_FR, LANG_IT, LANG_DE, LANG_JA, LANG_EL };
 static pvr_ptr_t pvr_mem_malloc(size_t n) { return calloc(1, n); }
 static void pvr_txr_load_ex(const void *src, pvr_ptr_t dst, uint32_t w, uint32_t h, uint32_t flags) { (void)flags; memcpy(dst, src, w * h / 2); }
 static void pvr_poly_cxt_txr(pvr_poly_cxt_t *c, int list, uint32_t fmt, int w, int h, pvr_ptr_t t, int filter) { (void)c; (void)list; (void)fmt; (void)w; (void)h; (void)t; (void)filter; }
@@ -195,7 +195,7 @@ class RuntimePins(unittest.TestCase):
             self.assertIn(want, lang_atl)
         self.assertIn("lang_hud_glyphs(0);", piece("void hud_shutdown(void)"))
         lang = (ROOT / "src/lang.c").read_text(encoding="utf-8")
-        self.assertIn("#define LANG_LEVEL_GLYPHS { 0, 1, 1 }", lang)
+        self.assertIn("#define LANG_LEVEL_GLYPHS { 0, 1, 1, 1, 1, 1, 1, 1 }", lang)
         self.assertIn("|| !lang_hud_ok) return 0;", lang)
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertLess(level.index("    hud_init();", level.index("int level_outpost_intro(")), level.index("lang_level_open(NULL", level.index("int level_outpost_intro(")))

@@ -2434,7 +2434,6 @@
     {"text": "PAUSE", "files": ["src/outpost_intro_play.c"], "blob": "O"},
     {"text": "PAUSED", "files": ["src/menu_draw.c"]},
     {"text": "PC", "files": ["src/menu_draw.c"]},
-    {"text": "PC CROSSPLAY", "files": ["src/menu_draw.c"]},
     {"text": "PC MATCHES", "files": ["src/menu_draw.c"]},
     {"text": "PC hosting: not in this build.", "files": ["src/menu_draw.c"]},
     {"text": "PEOPLE", "files": ["src/menu_draw.c"]},

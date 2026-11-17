@@ -611,6 +611,12 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
         bad.append(f"menu: src/menu_widgets.h MW_DOSSIER_SAIRA is 1 but dossier_fonts.pak is not in {disc} (DOSSIER would fall back to the Halo fonts). "
                    f"Fix: python tools/assets/convert_fonts.py, then {stage_cmd()}")
     # H3 (F-LANG-TABLE): Russian ships as a pair: /cd/lang_ru.bin (the stage bakes src/lang_ru.json) and dossier_fonts_ru.pak (its letters); one alone is not offered
+    # F-LANG-EL (#420): Greek ships as a pair too: lang_el.bin and dossier_fonts_el.pak (menu) and hud_fonts_el.pak (HUD atlas)
+    if known and ships and (root / "src" / "lang_el.json").is_file():
+        for name, fix in (("lang_el.bin", stage_cmd()), ("dossier_fonts_el.pak", f"python tools/assets/convert_fonts.py, then {stage_cmd()}"), ("subtitle_font_el.pak", f"python tools/assets/convert_fonts.py, then {stage_cmd()}"), ("hud_fonts_el.pak", f"python tools/assets/convert_fonts.py, then {stage_cmd()}")):
+            if not (disc / name).is_file():
+                bad.append(f"menu: src/lang_el.json is committed but {name} is not in {disc} (LANGUAGE would not offer Greek). Fix: {fix}")
+
     if known and ships and (root / "src" / "lang_ru.json").is_file():
         for name, fix in (("lang_ru.bin", stage_cmd()), ("dossier_fonts_ru.pak", f"python tools/assets/convert_fonts.py, then {stage_cmd()}")):
             if not (disc / name).is_file():

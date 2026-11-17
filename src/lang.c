@@ -67,9 +67,12 @@ unsigned lang_offered = 1u << LANG_EN;
 uint8_t lang_subtitle_data;
 
 const char *lang_name(int lang) {   /* each in itself, in the codes of the pak in use (tools/assets/convert_fonts.py LATIN_NAME_GLYPHS, RU_NAME_GLYPHS) */
-    static const char *const latin[LANG_COUNT] = { "ENGLISH", "PORTUGU\xCA" "S", "\x80\x81\x82\x82\x83\x84\x85" };   /* Latin-1; РУССКИЙ in 0x80..0x85 */
-    static const char *const cyrillic[LANG_COUNT] = { "ENGLISH", "PORTUGU\x80" "S", "\xD0\xD3\xD1\xD1\xCA\xC8\xC9" };   /* CP1251; the Ê in 0x80 */
-    return (lang_now == LANG_RU ? cyrillic : latin)[lang_included(lang) ? lang : LANG_EN];
+    static const char *const latin[LANG_COUNT] = { "ENGLISH", "PORTUGU\xCA" "S", "\x80\x81\x82\x82\x83\x84\x85", "FRAN\xC7" "AIS", "ITALIANO", "DEUTSCH", "\x86\x87\x88", "E\x89\x89HNIKA" };   /* Latin-1; РУССКИЙ in 0x80..0x85, 日本語 in 0x86..0x88 */
+    static const char *const cyrillic[LANG_COUNT] = { "ENGLISH", "PORTUGU\x80" "S", "\xD0\xD3\xD1\xD1\xCA\xC8\xC9", "FRANCAIS", "ITALIANO", "DEUTSCH", "\x81\x82\x83", "E\x84\x84HNIKA" };   /* CP1251; the Ê in 0x80, 日本語 in 0x81..0x83 */
+    /* the ja pak (2-byte glyph codes, tools/lang_strings.py JA_NAME_CHARS: id 0..11 = 日 本 語 Ê Ç Р У С К И Й Λ; a pair is 0x80 | id >> 7, 0x80 | id & 0x7F) */
+    static const char *const wide[LANG_COUNT] = { "ENGLISH", "PORTUGU" "\x80\x83" "S", "\x80\x85" "\x80\x86" "\x80\x87" "\x80\x87" "\x80\x88" "\x80\x89" "\x80\x8A", "FRAN" "\x80\x84" "AIS",
+                                                  "ITALIANO", "DEUTSCH", "\x80\x80" "\x80\x81" "\x80\x82", "E" "\x80\x8B" "\x80\x8B" "HNIKA" };   /* 日本語 and the Greek name by pair ids */
+    return (lang_now == LANG_RU ? cyrillic : lang_now == LANG_JA ? wide : latin)[lang_included(lang) ? lang : LANG_EN];
 }
 
 int lang_step(int lang, int dir) {
@@ -160,11 +163,11 @@ int lang_use_blob(int blob, const void *table, size_t size) {
 int lang_use(const void *table, size_t size) { return lang_use_blob(LANG_BLOB_M, table, size); }
 
 /* The disc side (H3). Codes in lang_t order; English has no file. */
-static const char *const lang_files[LANG_COUNT] = { NULL, "/cd/lang_pt.bin", "/cd/lang_ru.bin" };
-static const char *const lang_codes[LANG_COUNT] = { "en", "pt", "ru" };   /* the file names' code: lang_<code>_hud.bin, <map>/lang_<code>.bin, lang_<code>_ff.bin / _op.bin */
+static const char *const lang_files[LANG_COUNT] = { NULL, "/cd/lang_pt.bin", "/cd/lang_ru.bin", "/cd/lang_fr.bin", "/cd/lang_it.bin", "/cd/lang_de.bin", "/cd/lang_ja.bin", "/cd/lang_el.bin" };
+static const char *const lang_codes[LANG_COUNT] = { "en", "pt", "ru", "fr", "it", "de", "ja", "el" };   /* the file names' code: lang_<code>_hud.bin, <map>/lang_<code>.bin, lang_<code>_ff.bin / _op.bin */
 /* D2: a language whose letters the HUD font draws: only then the level reads H, T, B. O3: PT-BR and RU, when hud_init made their atlas (lang_hud_glyphs). */
 #ifndef LANG_LEVEL_GLYPHS
-#define LANG_LEVEL_GLYPHS { 0, 1, 1 }
+#define LANG_LEVEL_GLYPHS { 0, 1, 1, 1, 1, 1, 1, 1 }   /* ja (6): the pool draws it once ja_level_glyphs_open made the file (lang_hud_glyphs); campaign only */
 #endif
 static const uint8_t lang_level_glyphs[LANG_COUNT] = LANG_LEVEL_GLYPHS;
 static uint8_t lang_refused;   /* lang_table_open failed: not asked again until a close or a lang_set (one serial line per open) */
@@ -197,7 +200,7 @@ void lang_probe(void) {
         lang_now = now;
     }
     /* F-SUBTITLES: the disc has baked lines when the first map has a blob in any language (src/level.c subtitles_level_open reads each map's own) */
-    lang_subtitle_data = (uint8_t)(lang_on_disc("/cd/a10/subtitles_en.bin") || lang_on_disc("/cd/a10/subtitles_pt_br.bin") || lang_on_disc("/cd/a10/subtitles_ru.bin"));
+    lang_subtitle_data = (uint8_t)(lang_on_disc("/cd/a10/subtitles_en.bin") || lang_on_disc("/cd/a10/subtitles_pt_br.bin") || lang_on_disc("/cd/a10/subtitles_ru.bin") || lang_on_disc("/cd/a10/subtitles_fr.bin") || lang_on_disc("/cd/a10/subtitles_it.bin") || lang_on_disc("/cd/a10/subtitles_de.bin") || lang_on_disc("/cd/a10/subtitles_ja.bin") || lang_on_disc("/cd/a10/subtitles_el.bin"));
 }
 
 static void slot_close(int blob) {
@@ -323,9 +326,14 @@ void lang_level_close(void) {
     lang_menu_mode = lang_menu_refused = 0;   /* a menu OUTPOST table in B went with them */
 }
 
-const char *lang_dossier_pak(void) { return lang_now == LANG_RU ? "/cd/dossier_fonts_ru.pak" : "/cd/dossier_fonts.pak"; }
+const char *lang_dossier_pak(void) { return lang_now == LANG_RU ? "/cd/dossier_fonts_ru.pak" : lang_now == LANG_JA ? "/cd/dossier_fonts_ja.pak" : lang_now == LANG_EL ? "/cd/dossier_fonts_el.pak" : "/cd/dossier_fonts.pak"; }
+
+static uint8_t lang_mission_on;
+void lang_mission(int on) { lang_mission_on = on != 0; }
+int lang_locked(void) { return lang_mission_on; }
 
 void lang_set(int lang) {
+    if (lang_mission_on) return;   /* a mission keeps the language it loaded with: every path (menu, debug, a saved byte) ends here */
     const int was = lang_now;
     lang_now = lang_included(lang) && lang != LANG_EN && (lang_offered >> lang & 1u) ? lang : LANG_EN;   /* a code with no table on the disc reads English */
     if (lang_now != was || lang_now == LANG_EN) { lang_table_close(); lang_level_close(); }

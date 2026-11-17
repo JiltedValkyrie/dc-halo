@@ -1,0 +1,308 @@
+[
+ {
+  "folder": "d20",
+  "clip": "d20_insert_052_cortana",
+  "tag": 1935,
+  "perm_name": "D20_insert_052_Cortana",
+  "seconds": 2.647,
+  "speaker_el": "Cortana",
+  "el": "Α, ναι. Οι συντεταγμένες πρέπει να-"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_053_cortana",
+  "tag": 1936,
+  "perm_name": "D20_insert_053_Cortana",
+  "seconds": 1.091,
+  "speaker_el": "Cortana",
+  "el": "Σωστά. Συγγνώμη."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_010_cortana",
+  "tag": 1941,
+  "perm_name": "D20_insert_010_Cortana",
+  "seconds": 9.587,
+  "speaker_el": "Cortana",
+  "el": "Το δίκτυο της Covenant είναι χάος. Η ηγεσία τους διέταξε όλα τα πλοία να φύγουν από τον Halo μόλις βρήκαν το Flood, αλλά αργά."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_020_cortana",
+  "tag": 1942,
+  "perm_name": "D20_insert_020_Cortana",
+  "seconds": 11.291,
+  "speaker_el": "Cortana",
+  "el": "Το Flood κατέλαβε αυτό το καταδρομικό. Η Covenant φοβάται ότι θα το επισκευάσει και θα δραπετεύσει. Έστειλαν ομάδα να εξουδετερώσει το Flood και να το επισκευάσει."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_030_cortana",
+  "tag": 1943,
+  "perm_name": "D20_insert_030_Cortana",
+  "seconds": 10.347,
+  "speaker_el": "Cortana",
+  "el": "Έχω σήμα από το CNI του Λοχαγού Keyes. Ζει και τα εμφυτεύματα είναι άθικτα. Παρεμβολές από τον κατεστραμμένο αντιδραστήρα. Θα πλησιάσω όσο γίνεται."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_030_cortana",
+  "tag": 1951,
+  "perm_name": "D20_CaptFlood_030_Cortana",
+  "seconds": 4.258,
+  "speaker_el": "Cortana",
+  "el": "Δεν βλέπω ανθρώπινη ζωή. Ο Λοχαγός... είναι ένας από αυτούς!"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_050_cortana",
+  "tag": 1952,
+  "perm_name": "D20_CaptFlood_050_Cortana",
+  "seconds": 2.682,
+  "speaker_el": "Cortana",
+  "el": "Δεν φεύγει το Flood! Ξέρεις τι θα ήθελε!"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_060_cortana",
+  "tag": 1955,
+  "perm_name": "D20_CaptFlood_060_Cortana",
+  "seconds": 1.724,
+  "speaker_el": "Cortana",
+  "el": "Τι θα ήθελε να κάνουμε."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_061_cortana",
+  "tag": 1959,
+  "perm_name": "D20_CaptFlood_061_Cortana",
+  "seconds": 2.682,
+  "speaker_el": "Cortana",
+  "el": "Έγινε. Έχω τον κωδικό. Πάμε."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_010_cortana",
+  "tag": 2318,
+  "perm_name": "D20_010_Cortana",
+  "seconds": 7.189,
+  "speaker_el": "Cortana",
+  "el": "Διαβάζω το CNI του Λοχαγού. Είναι στο δωμάτιο ελέγχου. Αλλά δεν ανιχνεύω ανθρώπινη ζωή."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_020_cortana",
+  "tag": 2319,
+  "perm_name": "D20_020_Cortana",
+  "seconds": 6.798,
+  "speaker_el": "Cortana",
+  "el": "Η συντριβή και το Flood έκλεισαν όλες τις διόδους προς το δωμάτιο ελέγχου. Ψάξε άλλη είσοδο."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_030_cortana",
+  "tag": 2320,
+  "perm_name": "D20_030_Cortana",
+  "seconds": 13.415,
+  "speaker_el": "Cortana",
+  "el": "Ανάλυση ζημιάς. Την τρύπα την έκανε κάποια έκρηξη. Πολύ ισχυρή, αφού διαπέρασε το κύτος. Κάτω ανιχνεύω μόνο λίμνες ψυκτικού. Ας συνεχίσουμε αλλού."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_050_cortana",
+  "tag": 2321,
+  "perm_name": "D20_050_Cortana",
+  "seconds": 1.829,
+  "speaker_el": "Cortana",
+  "el": "Πάρα πολλοί για εντοπισμό."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_070_cortana",
+  "tag": 2322,
+  "perm_name": "D20_070_Cortana",
+  "seconds": 9.616,
+  "speaker_el": "Cortana",
+  "el": "Προσοχή! Η απειλή αυξάνεται! Το άλμα στο ψυκτικό είναι όλο και καλύτερη ιδέα, Chief. Εμπιστεύσου με, είναι αρκετά βαθιά."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_071_cortana",
+  "tag": 2323,
+  "perm_name": "D20_071_Cortana",
+  "seconds": 1.591,
+  "speaker_el": "Cortana",
+  "el": "Η απειλή αυξάνεται."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_072_cortana",
+  "tag": 2324,
+  "perm_name": "D20_072_Cortana",
+  "seconds": 2.783,
+  "speaker_el": "Cortana",
+  "el": "Το άλμα στο ψυκτικό κερδίζει, Chief."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_073_cortana",
+  "tag": 2325,
+  "perm_name": "D20_073_Cortana",
+  "seconds": 2.232,
+  "speaker_el": "Cortana",
+  "el": "Εμπιστέψου με, αρκετά βαθιά."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_090_cortana",
+  "tag": 2326,
+  "perm_name": "D20_090_Cortana",
+  "seconds": 2.397,
+  "speaker_el": "Cortana",
+  "el": "Chief, πρέπει να πηδήξουμε τώρα!"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_120_cortana",
+  "tag": 2327,
+  "perm_name": "D20_120_Cortana",
+  "seconds": 2.664,
+  "speaker_el": "Cortana",
+  "el": "Φύγαμε. Άλλο δρόμο πίσω στο πλοίο."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_130_cortana",
+  "tag": 2328,
+  "perm_name": "D20_130_Cortana",
+  "seconds": 8.983,
+  "speaker_el": "Cortana",
+  "el": "Η συντριβή έκανε μεγαλύτερη ζημιά απ' ό,τι νόμιζα. Ανάλυση. Μεγάλη διαρροή ψυκτικού. Ο αντιδραστήρας θα έπρεπε να είναι ήδη κρίσιμος."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_140_cortana",
+  "tag": 2329,
+  "perm_name": "D20_140_Cortana",
+  "seconds": 2.409,
+  "speaker_el": "Cortana",
+  "el": "Προς τα εδώ, στο βαρυτικό ασανσέρ."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_150_cortana",
+  "tag": 2330,
+  "perm_name": "D20_150_Cortana",
+  "seconds": 9.015,
+  "speaker_el": "Cortana",
+  "el": "Στάσου. Η Covenant και το Flood πολεμούν μεταξύ τους. Προτείνω να περιμένουμε να εξαντληθούν και να αντιμετωπίσουμε τους υπόλοιπους."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_160_cortana",
+  "tag": 2331,
+  "perm_name": "D20_160_Cortana",
+  "seconds": 7.285,
+  "speaker_el": "Cortana",
+  "el": "Ανιχνεύω πηγή ισχύος. Εκεί είναι το βαρυτικό ασανσέρ. Λειτουργεί ακόμα. Από εκεί γυρνάμε μέσα."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_180_cortana",
+  "tag": 2332,
+  "perm_name": "D20_180_Cortana",
+  "seconds": 2.545,
+  "speaker_el": "Cortana",
+  "el": "Από εδώ φτάνουμε στο δωμάτιο ελέγχου."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_190_cortana",
+  "tag": 2333,
+  "perm_name": "D20_190_Cortana",
+  "seconds": 6.745,
+  "speaker_el": "Cortana",
+  "el": "Το δίκτυο της Covenant είναι χάος! Δεν έχω σχέδια. Τα αρχεία δείχνουν αποβάθρα σκαφών εδώ."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_200_cortana",
+  "tag": 2334,
+  "perm_name": "D20_200_Cortana",
+  "seconds": 3.855,
+  "speaker_el": "Cortana",
+  "el": "Κοίτα στις γωνίες. Το Flood μαζεύει πτώματα εδώ."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_210_cortana",
+  "tag": 2335,
+  "perm_name": "D20_210_Cortana",
+  "seconds": 4.319,
+  "speaker_el": "Cortana",
+  "el": "Άλλη αποβάθρα. Δωμάτιο ελέγχου από τον τρίτο όροφο."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_220_cortana",
+  "tag": 2336,
+  "perm_name": "D20_220_Cortana",
+  "seconds": 1.881,
+  "speaker_el": "Cortana",
+  "el": "Το δωμάτιο ελέγχου από εδώ."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_240_cortana",
+  "tag": 2337,
+  "perm_name": "D20_240_Cortana",
+  "seconds": 4.119,
+  "speaker_el": "Cortana",
+  "el": "Πίσω στο Pillar of Autumn. Στην αποβάθρα να βρούμε όχημα."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_250_cortana",
+  "tag": 2338,
+  "perm_name": "D20_250_Cortana",
+  "seconds": 4.391,
+  "speaker_el": "Cortana",
+  "el": "Τέλεια. Πάρε ένα Banshee συνοδείας για το Pillar of Autumn."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_020_cortana",
+  "tag": 2340,
+  "perm_name": "D20_flavor_020_Cortana",
+  "seconds": 2.929,
+  "speaker_el": "Cortana",
+  "el": "Λοχαγέ; Λοχαγέ;! Τον έχασα."
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_030_captkeyes",
+  "tag": 2341,
+  "perm_name": "D20_flavor_030_CaptKeyes",
+  "seconds": 3.486,
+  "speaker_el": "Πλοίαρχος Keyes",
+  "el": "Σου έδωσα διαταγή, φαντάρε. Τώρα αποχώρησε!"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_040_cortana",
+  "tag": 2342,
+  "perm_name": "D20_flavor_040_Cortana",
+  "seconds": 2.548,
+  "speaker_el": "Cortana",
+  "el": "Παραληρεί, πονάει! Να τον βρούμε!"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_060_cortana",
+  "tag": 2344,
+  "perm_name": "D20_flavor_060_Cortana",
+  "seconds": 3.361,
+  "speaker_el": "Cortana",
+  "el": "Ο λοχαγός! Πέφτουν οι ζωτικές του! Chief, γρήγορα!"
+ }
+]

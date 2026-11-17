@@ -1,0 +1,308 @@
+[
+ {
+  "folder": "d20",
+  "clip": "d20_insert_052_cortana",
+  "tag": 1935,
+  "perm_name": "D20_insert_052_Cortana",
+  "seconds": 2.647,
+  "speaker_ja": "コルタナ",
+  "ja": "ああ、分かりました。座標データは-"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_053_cortana",
+  "tag": 1936,
+  "perm_name": "D20_insert_053_Cortana",
+  "seconds": 1.091,
+  "speaker_ja": "コルタナ",
+  "ja": "了解。失礼しました。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_010_cortana",
+  "tag": 1941,
+  "perm_name": "D20_insert_010_Cortana",
+  "seconds": 9.587,
+  "speaker_ja": "コルタナ",
+  "ja": "コヴナントの網は大混乱です。フラッド発見後に指導部が撤退を命じましたが、遅すぎました。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_020_cortana",
+  "tag": 1942,
+  "perm_name": "D20_insert_020_Cortana",
+  "seconds": 11.291,
+  "speaker_ja": "コルタナ",
+  "ja": "フラッドに圧倒され、巡洋艦は機能停止。コヴナントは、フラッドに艦を直されて脱出されることを恐れている。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_insert_030_cortana",
+  "tag": 1943,
+  "perm_name": "D20_insert_030_Cortana",
+  "seconds": 10.347,
+  "speaker_ja": "コルタナ",
+  "ja": "キーズ艦長のCNI発信機を捕捉。生存、インプラントも無事。反応炉の干渉あり、できるだけ近づきます。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_030_cortana",
+  "tag": 1951,
+  "perm_name": "D20_CaptFlood_030_Cortana",
+  "seconds": 4.258,
+  "speaker_ja": "コルタナ",
+  "ja": "人間の生命反応はありません。艦長は...あいつらの一人です！"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_050_cortana",
+  "tag": 1952,
+  "perm_name": "D20_CaptFlood_050_Cortana",
+  "seconds": 2.682,
+  "speaker_ja": "コルタナ",
+  "ja": "フラッドをこのリングから逃がすわけにはいきません！ 艦長が望むことは分かるでしょう！"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_060_cortana",
+  "tag": 1955,
+  "perm_name": "D20_CaptFlood_060_Cortana",
+  "seconds": 1.724,
+  "speaker_ja": "コルタナ",
+  "ja": "彼が望んだことを、私たちがやるべきです。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_captflood_061_cortana",
+  "tag": 1959,
+  "perm_name": "D20_CaptFlood_061_Cortana",
+  "seconds": 2.682,
+  "speaker_ja": "コルタナ",
+  "ja": "完了しました。コードを取得しました。出発しましょう。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_010_cortana",
+  "tag": 2318,
+  "perm_name": "D20_010_Cortana",
+  "seconds": 7.189,
+  "speaker_ja": "コルタナ",
+  "ja": "キーズ艦長のCNI発信機を読み取れます。制御室にいます。ただし、人間の生命反応は検出されません。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_020_cortana",
+  "tag": 2319,
+  "perm_name": "D20_020_Cortana",
+  "seconds": 6.798,
+  "speaker_ja": "コルタナ",
+  "ja": "墜落とフラッドの損傷で、制御室に通じる近くの通路はすべて塞がれています。別の入口を探すべきです。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_030_cortana",
+  "tag": 2320,
+  "perm_name": "D20_030_Cortana",
+  "seconds": 13.415,
+  "speaker_ja": "コルタナ",
+  "ja": "損傷分析中。爆薬の穴で、下は冷却剤の溜まりだけ。別の場所を探しましょう。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_050_cortana",
+  "tag": 2321,
+  "perm_name": "D20_050_Cortana",
+  "seconds": 1.829,
+  "speaker_ja": "コルタナ",
+  "ja": "数が多すぎて、全部は追えません。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_070_cortana",
+  "tag": 2322,
+  "perm_name": "D20_070_Cortana",
+  "seconds": 9.616,
+  "speaker_ja": "コルタナ",
+  "ja": "警告！ 脅威レベル上昇！ 冷却剤へ飛び込むのが最善です、チーフ。信じて、衝撃を和らげる深さです。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_071_cortana",
+  "tag": 2323,
+  "perm_name": "D20_071_Cortana",
+  "seconds": 1.591,
+  "speaker_ja": "コルタナ",
+  "ja": "警告。脅威レベル上昇。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_072_cortana",
+  "tag": 2324,
+  "perm_name": "D20_072_Cortana",
+  "seconds": 2.783,
+  "speaker_ja": "コルタナ",
+  "ja": "冷却剤へ飛び込むのが、どんどん良い案に見えてきます、チーフ。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_073_cortana",
+  "tag": 2325,
+  "perm_name": "D20_073_Cortana",
+  "seconds": 2.232,
+  "speaker_ja": "コルタナ",
+  "ja": "信じてください。落下の衝撃を和らげる深さがあります。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_090_cortana",
+  "tag": 2326,
+  "perm_name": "D20_090_Cortana",
+  "seconds": 2.397,
+  "speaker_ja": "コルタナ",
+  "ja": "チーフ、今すぐ飛びましょう！"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_120_cortana",
+  "tag": 2327,
+  "perm_name": "D20_120_Cortana",
+  "seconds": 2.664,
+  "speaker_ja": "コルタナ",
+  "ja": "ここを出て、艦に戻る別の道を探しましょう。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_130_cortana",
+  "tag": 2328,
+  "perm_name": "D20_130_Cortana",
+  "seconds": 8.983,
+  "speaker_ja": "コルタナ",
+  "ja": "墜落の被害は想定以上。冷却剤の漏出が深刻です。艦の反応炉は既に臨界のはずです。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_140_cortana",
+  "tag": 2329,
+  "perm_name": "D20_140_Cortana",
+  "seconds": 2.409,
+  "speaker_ja": "コルタナ",
+  "ja": "重力リフトに向かって、こちらの方向へ進みましょう。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_150_cortana",
+  "tag": 2330,
+  "perm_name": "D20_150_Cortana",
+  "seconds": 9.015,
+  "speaker_ja": "コルタナ",
+  "ja": "待って。コヴナントとフラッドが互いに攻撃しています。消耗を待ちましょう。残るのは残党だけです。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_160_cortana",
+  "tag": 2331,
+  "perm_name": "D20_160_Cortana",
+  "seconds": 7.285,
+  "speaker_ja": "コルタナ",
+  "ja": "動力源を検出。重力リフトがあります。まだ稼働しています。これが艦内への道です。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_180_cortana",
+  "tag": 2332,
+  "perm_name": "D20_180_Cortana",
+  "seconds": 2.545,
+  "speaker_ja": "コルタナ",
+  "ja": "ここから制御室に入れるはずです。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_190_cortana",
+  "tag": 2333,
+  "perm_name": "D20_190_Cortana",
+  "seconds": 6.745,
+  "speaker_ja": "コルタナ",
+  "ja": "コヴナントの戦闘網は混乱！ 艦の見取り図にアクセスできません。記録ではここにシャトルベイがあるはず。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_200_cortana",
+  "tag": 2334,
+  "perm_name": "D20_200_Cortana",
+  "seconds": 3.855,
+  "speaker_ja": "コルタナ",
+  "ja": "隅を見てください。フラッドがここに死体を集めています。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_210_cortana",
+  "tag": 2335,
+  "perm_name": "D20_210_Cortana",
+  "seconds": 4.319,
+  "speaker_ja": "コルタナ",
+  "ja": "別のシャトルベイのようです。第三層から制御室に行けるはずです。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_220_cortana",
+  "tag": 2336,
+  "perm_name": "D20_220_Cortana",
+  "seconds": 1.881,
+  "speaker_ja": "コルタナ",
+  "ja": "制御室はこちらのはずです。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_240_cortana",
+  "tag": 2337,
+  "perm_name": "D20_240_Cortana",
+  "seconds": 4.119,
+  "speaker_ja": "コルタナ",
+  "ja": "ピラー・オブ・オータムに戻る必要があります。シャトルベイに戻って、足を探しましょう。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_250_cortana",
+  "tag": 2338,
+  "perm_name": "D20_250_Cortana",
+  "seconds": 4.391,
+  "speaker_ja": "コルタナ",
+  "ja": "完璧です。護衛用のバンシーを一機取ってください。それでピラー・オブ・オータムに戻ります。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_020_cortana",
+  "tag": 2340,
+  "perm_name": "D20_flavor_020_Cortana",
+  "seconds": 2.929,
+  "speaker_ja": "コルタナ",
+  "ja": "艦長？ 艦長？！ 見失いました。"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_030_captkeyes",
+  "tag": 2341,
+  "perm_name": "D20_flavor_030_CaptKeyes",
+  "seconds": 3.486,
+  "speaker_ja": "キーズ艦長",
+  "ja": "命令したはずだ、兵士。今すぐ撤退しろ！"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_040_cortana",
+  "tag": 2342,
+  "perm_name": "D20_flavor_040_Cortana",
+  "seconds": 2.548,
+  "speaker_ja": "コルタナ",
+  "ja": "錯乱しています！ 苦しんでいる。見つけなければ！"
+ },
+ {
+  "folder": "d20",
+  "clip": "d20_flavor_060_cortana",
+  "tag": 2344,
+  "perm_name": "D20_flavor_060_Cortana",
+  "seconds": 3.361,
+  "speaker_ja": "コルタナ",
+  "ja": "艦長！ バイタルが落ちています！ 急いで、チーフ！"
+ }
+]

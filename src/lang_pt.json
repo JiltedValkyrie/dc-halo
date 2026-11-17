@@ -871,7 +871,7 @@
   },
   {
    "text": "ASSETS",
-   "tr": "ASSETS"
+   "tr": "RECURSOS"
   },
   {
    "text": "AT ITS HEAD.",
@@ -2336,7 +2336,7 @@
   },
   {
    "text": "FEET FIRST",
-   "tr": "PÉS PRIMEIRO"
+   "tr": "FEET FIRST"
   },
   {
    "text": "FEMALE",
@@ -4024,7 +4024,7 @@
   },
   {
    "text": "MP ",
-   "tr": "MP "
+   "tr": "MULTIPLAYER "
   },
   {
    "text": "MULTIPLAYER",
@@ -4488,7 +4488,7 @@
   },
   {
    "text": "No bots during crossplay.",
-   "tr": "Sem bots no crossplay."
+   "tr": "Sem bots em jogos entre plataformas."
   },
   {
    "text": "No bots. Only maps PC players have.",
@@ -4600,7 +4600,7 @@
   },
   {
    "text": "Not available during crossplay.",
-   "tr": "Indisponível durante o crossplay."
+   "tr": "Indisponível em jogos entre plataformas."
   },
   {
    "text": "Not enough memory for the network.",
@@ -4921,10 +4921,6 @@
   {
    "text": "PC",
    "tr": "PC"
-  },
-  {
-   "text": "PC CROSSPLAY",
-   "tr": "CROSSPLAY PC"
   },
   {
    "text": "PC MATCHES",
@@ -5701,7 +5697,7 @@
   },
   {
    "text": "SIMPLE",
-   "tr": "SIMPLE"
+   "tr": "SIMPLES"
   },
   {
    "text": "SIMULATED FLOOD. REAL BRUISES.",
@@ -7621,7 +7617,7 @@
   },
   {
    "text": "VERBOSE",
-   "tr": "VERBOSE"
+   "tr": "DETALHADO"
   },
   {
    "text": "VIDEO",
@@ -7969,7 +7965,7 @@
   },
   {
    "text": "Win a firefight on Legendary.",
-   "tr": "Vencer um firefight no Lendário."
+   "tr": "Vencer uma partida de FIREFIGHT no Lendário."
   },
   {
    "text": "Win a match of every game type.",
@@ -7989,7 +7985,7 @@
   },
   {
    "text": "Win every firefight on Legendary.",
-   "tr": "Vencer todos os firefights no Lendário."
+   "tr": "Vencer todas as partidas de FIREFIGHT no Lendário."
   },
   {
    "text": "Wood paneling, a haze of smoke, a tube older than the couch.",
@@ -12569,7 +12565,7 @@
   },
   {
    "text": "Shafted",
-   "tr": "Ferrado"
+   "tr": "Pelo cano"
   },
   {
    "text": "activate Silent Cartographer",
@@ -20104,6 +20100,550 @@
   {
    "text": "Not used in MULTIPLAYER and FIREFIGHT.",
    "tr": "Não usado em MULTIPLAYER e FIREFIGHT."
+  },
+  {
+   "text": " assault rifle",
+   "tr": " assault rifle"
+  },
+  {
+   "text": " needler",
+   "tr": " needler"
+  },
+  {
+   "text": " pistol",
+   "tr": " pistol"
+  },
+  {
+   "text": " plasma pistol",
+   "tr": " plasma pistol"
+  },
+  {
+   "text": " plasma rifle",
+   "tr": " plasma rifle"
+  },
+  {
+   "text": " rocket launcher",
+   "tr": " rocket launcher"
+  },
+  {
+   "text": " shotgun",
+   "tr": " shotgun"
+  },
+  {
+   "text": " sniper rifle",
+   "tr": " sniper rifle"
+  },
+  {
+   "text": "0123456789ABCDEF",
+   "tr": "0123456789ABCDEF"
+  },
+  {
+   "text": "Aldous Fennimore",
+   "tr": "Aldous Fennimore"
+  },
+  {
+   "text": "Ansel Brandt",
+   "tr": "Ansel Brandt"
+  },
+  {
+   "text": "BASIS, 2554",
+   "tr": "BASIS, 2554"
+  },
+  {
+   "text": "BIOFOAM",
+   "tr": "BIOFOAM"
+  },
+  {
+   "text": "BISCUIT",
+   "tr": "BISCUIT"
+  },
+  {
+   "text": "BRIGAND",
+   "tr": "BRIGAND"
+  },
+  {
+   "text": "Bethan Achterberg",
+   "tr": "Bethan Achterberg"
+  },
+  {
+   "text": "CHIEF",
+   "tr": "CHIEF"
+  },
+  {
+   "text": "CHIEF (SIM)",
+   "tr": "CHIEF (SIM)"
+  },
+  {
+   "text": "CHIEF (SIM).",
+   "tr": "CHIEF (SIM)."
+  },
+  {
+   "text": "CINDER",
+   "tr": "CINDER"
+  },
+  {
+   "text": "Calder Voss",
+   "tr": "Calder Voss"
+  },
+  {
+   "text": "Cass Alderidge",
+   "tr": "Cass Alderidge"
+  },
+  {
+   "text": "Chief!",
+   "tr": "Chief!"
+  },
+  {
+   "text": "Chief.",
+   "tr": "Chief."
+  },
+  {
+   "text": "Chief?! CHIEF?!",
+   "tr": "Chief?! CHIEF?!"
+  },
+  {
+   "text": "Dario Lindqvist",
+   "tr": "Dario Lindqvist"
+  },
+  {
+   "text": "Dead Light",
+   "tr": "Dead Light"
+  },
+  {
+   "text": "Dov Reznik",
+   "tr": "Dov Reznik"
+  },
+  {
+   "text": "FFR2",
+   "tr": "FFR2"
+  },
+  {
+   "text": "FLINT",
+   "tr": "FLINT"
+  },
+  {
+   "text": "FORERUNNER",
+   "tr": "FORERUNNER"
+  },
+  {
+   "text": "GANTRY",
+   "tr": "GANTRY"
+  },
+  {
+   "text": "GHOST",
+   "tr": "GHOST"
+  },
+  {
+   "text": "GRUNT",
+   "tr": "GRUNT"
+  },
+  {
+   "text": "HALOFIRE",
+   "tr": "HALOFIRE"
+  },
+  {
+   "text": "HALOPOST",
+   "tr": "HALOPOST"
+  },
+  {
+   "text": "HASP",
+   "tr": "HASP"
+  },
+  {
+   "text": "HOLLER",
+   "tr": "HOLLER"
+  },
+  {
+   "text": "HPST",
+   "tr": "HPST"
+  },
+  {
+   "text": "Heh.",
+   "tr": "Heh."
+  },
+  {
+   "text": "Ilse Marchetti",
+   "tr": "Ilse Marchetti"
+  },
+  {
+   "text": "JUNEBUG",
+   "tr": "JUNEBUG"
+  },
+  {
+   "text": "KILN",
+   "tr": "KILN"
+  },
+  {
+   "text": "Kestrel Yard",
+   "tr": "Kestrel Yard"
+  },
+  {
+   "text": "LANTERN",
+   "tr": "LANTERN"
+  },
+  {
+   "text": "Landfall",
+   "tr": "Landfall"
+  },
+  {
+   "text": "Low Cairn",
+   "tr": "Low Cairn"
+  },
+  {
+   "text": "MARINE F LAURA",
+   "tr": "MARINE F LAURA"
+  },
+  {
+   "text": "MARINE F LORRAINE",
+   "tr": "MARINE F LORRAINE"
+  },
+  {
+   "text": "MARINE F MICHELLE",
+   "tr": "MARINE F MICHELLE"
+  },
+  {
+   "text": "MARINE M CAP",
+   "tr": "MARINE M CAP"
+  },
+  {
+   "text": "MARINE M CHARLES",
+   "tr": "MARINE M CHARLES"
+  },
+  {
+   "text": "MARINE M MARCUS",
+   "tr": "MARINE M MARCUS"
+  },
+  {
+   "text": "MARK V",
+   "tr": "MARK V"
+  },
+  {
+   "text": "MARK VI",
+   "tr": "MARK VI"
+  },
+  {
+   "text": "MENTOR",
+   "tr": "MENTOR"
+  },
+  {
+   "text": "MOTHBALL",
+   "tr": "MOTHBALL"
+  },
+  {
+   "text": "Marisol Tanaka-Wren",
+   "tr": "Marisol Tanaka-Wren"
+  },
+  {
+   "text": "Marit Okonkwo",
+   "tr": "Marit Okonkwo"
+  },
+  {
+   "text": "NAILS",
+   "tr": "NAILS"
+  },
+  {
+   "text": "NEEDLER",
+   "tr": "NEEDLER"
+  },
+  {
+   "text": "Nessa Ferreira-Boyd",
+   "tr": "Nessa Ferreira-Boyd"
+  },
+  {
+   "text": "OST2",
+   "tr": "OST2"
+  },
+  {
+   "text": "Odalys Quintero-Reid",
+   "tr": "Odalys Quintero-Reid"
+  },
+  {
+   "text": "PAPER",
+   "tr": "PAPER"
+  },
+  {
+   "text": "Percy Nakamura-Hale",
+   "tr": "Percy Nakamura-Hale"
+  },
+  {
+   "text": "Purgatory",
+   "tr": "Purgatory"
+  },
+  {
+   "text": "QUILL",
+   "tr": "QUILL"
+  },
+  {
+   "text": "REEF",
+   "tr": "REEF"
+  },
+  {
+   "text": "RIVAL",
+   "tr": "RIVAL"
+  },
+  {
+   "text": "Reach",
+   "tr": "Reach"
+  },
+  {
+   "text": "Roland Teague-Ng",
+   "tr": "Roland Teague-Ng"
+  },
+  {
+   "text": "Ruben Okafor",
+   "tr": "Ruben Okafor"
+  },
+  {
+   "text": "SALVE",
+   "tr": "SALVE"
+  },
+  {
+   "text": "SENTINEL",
+   "tr": "SENTINEL"
+  },
+  {
+   "text": "SLOE",
+   "tr": "SLOE"
+  },
+  {
+   "text": "SP",
+   "tr": "SP"
+  },
+  {
+   "text": "SPARTAN F",
+   "tr": "SPARTAN F"
+  },
+  {
+   "text": "SPARTAN F MARK VI",
+   "tr": "SPARTAN F MARK VI"
+  },
+  {
+   "text": "SPARTAN M",
+   "tr": "SPARTAN M"
+  },
+  {
+   "text": "SPC",
+   "tr": "SPC"
+  },
+  {
+   "text": "SPUD",
+   "tr": "SPUD"
+  },
+  {
+   "text": "Salt Pan",
+   "tr": "Salt Pan"
+  },
+  {
+   "text": "Sorrel Aldana",
+   "tr": "Sorrel Aldana"
+  },
+  {
+   "text": "Spartan",
+   "tr": "Spartan"
+  },
+  {
+   "text": "TALLOW",
+   "tr": "TALLOW"
+  },
+  {
+   "text": "TORQUE",
+   "tr": "TORQUE"
+  },
+  {
+   "text": "Tamsin Ouko",
+   "tr": "Tamsin Ouko"
+  },
+  {
+   "text": "Terminus",
+   "tr": "Terminus"
+  },
+  {
+   "text": "Tomasz Idowu",
+   "tr": "Tomasz Idowu"
+  },
+  {
+   "text": "Torben Aiello",
+   "tr": "Torben Aiello"
+  },
+  {
+   "text": "Varga Ring",
+   "tr": "Varga Ring"
+  },
+  {
+   "text": "WARTHOG",
+   "tr": "WARTHOG"
+  },
+  {
+   "text": "Wendell Pruitt",
+   "tr": "Wendell Pruitt"
+  },
+  {
+   "text": "X %d  Y %d  Z %d  REEL %d  %08X",
+   "tr": "X %d  Y %d  Z %d  CARRETEL %d  %08X"
+  },
+  {
+   "text": "armed elite form",
+   "tr": "armed elite form"
+  },
+  {
+   "text": "armed human form",
+   "tr": "armed human form"
+  },
+  {
+   "text": "assault rifle",
+   "tr": "assault rifle"
+  },
+  {
+   "text": "barricade",
+   "tr": "barricade"
+  },
+  {
+   "text": "boulder",
+   "tr": "boulder"
+  },
+  {
+   "text": "bush",
+   "tr": "bush"
+  },
+  {
+   "text": "carrier",
+   "tr": "carrier"
+  },
+  {
+   "text": "commander",
+   "tr": "commander"
+  },
+  {
+   "text": "computer",
+   "tr": "computer"
+  },
+  {
+   "text": "energy sword",
+   "tr": "energy sword"
+  },
+  {
+   "text": "fuel rod",
+   "tr": "fuel rod"
+  },
+  {
+   "text": "generator",
+   "tr": "generator"
+  },
+  {
+   "text": "grunt",
+   "tr": "grunt"
+  },
+  {
+   "text": "gun rack",
+   "tr": "gun rack"
+  },
+  {
+   "text": "hunter",
+   "tr": "hunter"
+  },
+  {
+   "text": "infection form",
+   "tr": "infection form"
+  },
+  {
+   "text": "jackal",
+   "tr": "jackal"
+  },
+  {
+   "text": "landfall",
+   "tr": "landfall"
+  },
+  {
+   "text": "major elite",
+   "tr": "major elite"
+  },
+  {
+   "text": "major grunt",
+   "tr": "major grunt"
+  },
+  {
+   "text": "major sentinel",
+   "tr": "major sentinel"
+  },
+  {
+   "text": "minor elite",
+   "tr": "minor elite"
+  },
+  {
+   "text": "needler",
+   "tr": "needler"
+  },
+  {
+   "text": "oxy tank",
+   "tr": "oxy tank"
+  },
+  {
+   "text": "pistol",
+   "tr": "pistol"
+  },
+  {
+   "text": "plasma pistol",
+   "tr": "plasma pistol"
+  },
+  {
+   "text": "plasma rifle",
+   "tr": "plasma rifle"
+  },
+  {
+   "text": "purgatory",
+   "tr": "purgatory"
+  },
+  {
+   "text": "rock",
+   "tr": "rock"
+  },
+  {
+   "text": "rocket launcher",
+   "tr": "rocket launcher"
+  },
+  {
+   "text": "sentinel",
+   "tr": "sentinel"
+  },
+  {
+   "text": "shielded sentinel",
+   "tr": "shielded sentinel"
+  },
+  {
+   "text": "shotgun",
+   "tr": "shotgun"
+  },
+  {
+   "text": "stealth elite",
+   "tr": "stealth elite"
+  },
+  {
+   "text": "stump",
+   "tr": "stump"
+  },
+  {
+   "text": "terminus",
+   "tr": "terminus"
+  },
+  {
+   "text": "tree",
+   "tr": "tree"
+  },
+  {
+   "text": "trunk",
+   "tr": "trunk"
+  },
+  {
+   "text": "unarmed",
+   "tr": "unarmed"
+  },
+  {
+   "text": "unarmed form",
+   "tr": "unarmed form"
+  },
+  {
+   "text": "uplink",
+   "tr": "uplink"
   }
  ]
 }

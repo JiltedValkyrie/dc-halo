@@ -1,0 +1,911 @@
+[
+ {
+  "folder": "x70",
+  "clip": "cor_01",
+  "tag": 1440,
+  "perm_name": "cor_01",
+  "seconds": 3.706,
+  "speaker_el": "Cortana",
+  "el": "Λείπω λίγο και δες τι γίνεται. Δεν θα αργήσω."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_02",
+  "tag": 1441,
+  "perm_name": "cor_02",
+  "seconds": 6.33,
+  "speaker_el": "Cortana",
+  "el": "Έτσι. Θα προλάβουμε σωσίβιο και απόσταση από τον Halo πριν την έκρηξη."
+ },
+ {
+  "folder": "x70",
+  "clip": "mon_01",
+  "tag": 1442,
+  "perm_name": "mon_01",
+  "seconds": 1.887,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Φοβάμαι ότι αποκλείεται."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_03",
+  "tag": 1443,
+  "perm_name": "cor_03",
+  "seconds": 1.428,
+  "speaker_el": "Cortana",
+  "el": "Ω, διάολε."
+ },
+ {
+  "folder": "x70",
+  "clip": "mon_02",
+  "tag": 1444,
+  "perm_name": "mon_02",
+  "seconds": 8.345,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Γελοίο! Να δώσετε σε AI πολεμικού πλοίου τόση γνώση; Δεν φοβηθήκατε ότι θα την αιχμαλωτίσουν ή θα την καταστρέψουν;"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_04",
+  "tag": 1445,
+  "perm_name": "cor_04",
+  "seconds": 2.241,
+  "speaker_el": "Cortana",
+  "el": "Στα δεδομένα μου, τοπικό TAP."
+ },
+ {
+  "folder": "x70",
+  "clip": "mon_03",
+  "tag": 1448,
+  "perm_name": "mon_03",
+  "seconds": 9.125,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Δεν φαντάζεσαι πόσο συναρπαστικό είναι να έχω αρχείο όλου του χαμένου χρόνου μας! Ανθρώπινη ιστορία, ε; Γοητευτικό."
+ },
+ {
+  "folder": "x70",
+  "clip": "mon_04",
+  "tag": 1450,
+  "perm_name": "mon_04",
+  "seconds": 13.128,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Ω, πόσο θα απολαύσω κάθε στιγμή της κατηγοριοποίησής του! Και να σκεφτεί κανείς ότι θα καταστρέψεις αυτή την εγκατάσταση και το αρχείο. Είμαι σοκαρισμένος. Σχεδόν άφωνος."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_05",
+  "tag": 1451,
+  "perm_name": "cor_05",
+  "seconds": 1.916,
+  "speaker_el": "Cortana",
+  "el": "Έκοψε την αυτοκαταστροφή."
+ },
+ {
+  "folder": "x70",
+  "clip": "mon_05",
+  "tag": 1452,
+  "perm_name": "mon_05",
+  "seconds": 8.745,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Γιατί μας πολεμάς, Reclaimer; Δεν θα νικήσεις! Δώσε μας την κατασκευή και θα σου χαρίσω θάνατο σχετικά ανώδυνο και-"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_06",
+  "tag": 1453,
+  "perm_name": "cor_06",
+  "seconds": 2.4,
+  "speaker_el": "Cortana",
+  "el": "Τουλάχιστον ελέγχω τα κανάλια."
+ },
+ {
+  "folder": "x70",
+  "clip": "che_01",
+  "tag": 1454,
+  "perm_name": "che_01",
+  "seconds": 0.787,
+  "speaker_el": "Master Chief",
+  "el": "Πού είναι;"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_07",
+  "tag": 1455,
+  "perm_name": "cor_07",
+  "seconds": 3.651,
+  "speaker_el": "Cortana",
+  "el": "Επαφές παντού, μάλλον Sentinel. Ο Επόπτης;"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_08",
+  "tag": 1456,
+  "perm_name": "cor_08",
+  "seconds": 0.972,
+  "speaker_el": "Cortana",
+  "el": "Μηχανοστάσιο."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_09",
+  "tag": 1457,
+  "perm_name": "cor_09",
+  "seconds": 5.64,
+  "speaker_el": "Cortana",
+  "el": "Θέλει να κλείσει τον πυρήνα. Ακόμα κι αν ξαναρχίσει η μέτρηση, τι κάνω;"
+ },
+ {
+  "folder": "x70",
+  "clip": "che_02",
+  "tag": 1458,
+  "perm_name": "che_02",
+  "seconds": 3.782,
+  "speaker_el": "Master Chief",
+  "el": "Πόση ισχύ χρειάζεται για να σπάσει ασπίδα κινητήρα;"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_10",
+  "tag": 1459,
+  "perm_name": "cor_10",
+  "seconds": 2.339,
+  "speaker_el": "Cortana",
+  "el": "Λίγη. Μια χειροβομβίδα, αλλά γιατί-"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_11",
+  "tag": 1465,
+  "perm_name": "cor_11",
+  "seconds": 1.051,
+  "speaker_el": "Cortana",
+  "el": "Έρχομαι κι εγώ."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_12",
+  "tag": 1466,
+  "perm_name": "cor_12",
+  "seconds": 1.199,
+  "speaker_el": "Cortana",
+  "el": "Chief, Sentinel!"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_13",
+  "tag": 1486,
+  "perm_name": "cor_13",
+  "seconds": 1.332,
+  "speaker_el": "Cortana",
+  "el": "Στο παρά πέντε!"
+ },
+ {
+  "folder": "x70",
+  "clip": "che_03",
+  "tag": 1508,
+  "perm_name": "che_03",
+  "seconds": 1.344,
+  "speaker_el": "Master Chief",
+  "el": "Πάμε."
+ },
+ {
+  "folder": "x70",
+  "clip": "sgt_easter_01",
+  "tag": 1513,
+  "perm_name": "sgt_easter_01",
+  "seconds": 7.709,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Έλα εδώ, καριόλη! Ωωωχ!"
+ },
+ {
+  "folder": "x70",
+  "clip": "sgt_easter_02",
+  "tag": 1514,
+  "perm_name": "sgt_easter_02",
+  "seconds": 2.763,
+  "speaker_el": "Λοχίας Johnson",
+  "el": "Αυτό είναι, μωρό μου. Κράτα με."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_18",
+  "tag": 1519,
+  "perm_name": "cor_18",
+  "seconds": 1.486,
+  "speaker_el": "Cortana",
+  "el": "Κλείσ' τα, για μετά."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_19",
+  "tag": 1520,
+  "perm_name": "cor_19",
+  "seconds": 0.795,
+  "speaker_el": "Cortana",
+  "el": "Μια ματιά;"
+ },
+ {
+  "folder": "x70",
+  "clip": "che_03b",
+  "tag": 1521,
+  "perm_name": "che03b",
+  "seconds": 1.338,
+  "speaker_el": "Master Chief",
+  "el": "Σώθηκε κανείς άλλος;"
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_21",
+  "tag": 1522,
+  "perm_name": "cor_21",
+  "seconds": 7.697,
+  "speaker_el": "Cortana",
+  "el": "Σάρωση. Μόνο σκόνη και ηχώ. Είμαστε οι μόνοι που έμειναν."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_23",
+  "tag": 1523,
+  "perm_name": "cor_23",
+  "seconds": 7.921,
+  "speaker_el": "Cortana",
+  "el": "Κάναμε ό,τι έπρεπε. Για τη Γη. Ένας ολόκληρος στόλος της Covenant εξαφανίστηκε, και το Flood. Δεν είχαμε επιλογή."
+ },
+ {
+  "folder": "x70",
+  "clip": "cor_24",
+  "tag": 1524,
+  "perm_name": "cor_24",
+  "seconds": 2.093,
+  "speaker_el": "Cortana",
+  "el": "Γεια. Τελείωσε."
+ },
+ {
+  "folder": "x70",
+  "clip": "che_05",
+  "tag": 1525,
+  "perm_name": "che05",
+  "seconds": 3.085,
+  "speaker_el": "Master Chief",
+  "el": "Όχι. Νομίζω ότι μόλις ξεκινάμε."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_insert_020_cortana",
+  "tag": 1538,
+  "perm_name": "D40_insert_020_Cortana",
+  "seconds": 2.235,
+  "speaker_el": "Cortana",
+  "el": "Αυτό το πράγμα διαλύεται!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_insert_030_chief",
+  "tag": 1539,
+  "perm_name": "D40_insert_030_Chief",
+  "seconds": 0.676,
+  "speaker_el": "Master Chief",
+  "el": "Αντέχει."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_insert_040_cortana",
+  "tag": 1540,
+  "perm_name": "D40_insert_040_Cortana",
+  "seconds": 1.486,
+  "speaker_el": "Cortana",
+  "el": "ΔΕΝ ΘΑ ΠΡΟΛΑΒΟΥΜΕ!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_insert_050_chief",
+  "tag": 1541,
+  "perm_name": "D40_insert_050_Chief",
+  "seconds": 0.769,
+  "speaker_el": "Master Chief",
+  "el": "Θα φτάσουμε"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_insert_060_cortana",
+  "tag": 1542,
+  "perm_name": "D40_insert_060_Cortana",
+  "seconds": 1.646,
+  "speaker_el": "Cortana",
+  "el": "ΑΝΕΒΑ! ΑΝΕΒΑ!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_insert_070_cortana",
+  "tag": 1546,
+  "perm_name": "D40_insert_070_Cortana",
+  "seconds": 2.191,
+  "speaker_el": "Cortana",
+  "el": "Το έκανες επίτηδες, ε;"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_400_cortana",
+  "tag": 1884,
+  "perm_name": "D40_400_Cortana",
+  "seconds": 6.949,
+  "speaker_el": "Cortana",
+  "el": "Cortana προς Echo 419. Δύο Banshee της Covenant πίσω σου. Απόφυγε! Ξανά! Απόφυγε!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_420_pilot",
+  "tag": 1885,
+  "perm_name": "D40_420_Pilot",
+  "seconds": 2.514,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "ΑΑΑΑΧ!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_010_cortana",
+  "tag": 2494,
+  "perm_name": "D40_010_Cortana",
+  "seconds": 11.375,
+  "speaker_el": "Cortana",
+  "el": "Στη γέφυρα. Με τα εμφυτεύματα του Λοχαγού θα υπερφορτώσουμε τους κινητήρες σύντηξης. Η έκρηξη θα καταστρέψει αρκετά συστήματα για να διαλυθεί ο δακτύλιος."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_020_cortana",
+  "tag": 2495,
+  "perm_name": "D40_020_Cortana",
+  "seconds": 2.473,
+  "speaker_el": "Cortana",
+  "el": "Η γέφυρα. Φτάσαμε. Στη δουλειά."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_030_cortana",
+  "tag": 2496,
+  "perm_name": "D40_030_Cortana",
+  "seconds": 5.335,
+  "speaker_el": "Cortana",
+  "el": "Ανέβασέ με στα συστήματα ελέγχου. Το τερματικό είναι δίπλα στην οθόνη."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_050_cortana",
+  "tag": 2497,
+  "perm_name": "D40_050_Cortana",
+  "seconds": 1.924,
+  "speaker_el": "Cortana",
+  "el": "Προσοχή! Επίθεση Sentinel!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_060_cortana",
+  "tag": 2498,
+  "perm_name": "D40_060_Cortana",
+  "seconds": 5.831,
+  "speaker_el": "Cortana",
+  "el": "Chief, στο μηχανοστάσιο. Μόνο εκεί μπορεί ο Επόπτης να παρακάμψει την αυτοκαταστροφή."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_070_cortana",
+  "tag": 2499,
+  "perm_name": "D40_070_Cortana",
+  "seconds": 2.421,
+  "speaker_el": "Cortana",
+  "el": "Πίσω στη στολή σου! Πάμε!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_080_cortana",
+  "tag": 2500,
+  "perm_name": "D40_080_Cortana",
+  "seconds": 2.038,
+  "speaker_el": "Cortana",
+  "el": "Chief, βγάλε με από εδώ!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_100_cortana",
+  "tag": 2501,
+  "perm_name": "D40_100_Cortana",
+  "seconds": 6.319,
+  "speaker_el": "Cortana",
+  "el": "Μεγάλη ζημιά από τη συντριβή. Στον κρυοθάλαμο, από εκεί στο μηχανοστάσιο."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_110_cortana",
+  "tag": 2502,
+  "perm_name": "D40_110_Cortana",
+  "seconds": 1.747,
+  "speaker_el": "Cortana",
+  "el": "Μηχανοστάσιο. Φτάσαμε."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_120_cortana",
+  "tag": 2503,
+  "perm_name": "D40_120_Cortana",
+  "seconds": 12.388,
+  "speaker_el": "Cortana",
+  "el": "Συναγερμός! Ο Επόπτης απενεργοποίησε κάθε πρόσβαση εντολών. Δεν ξαναρχίζει η αντίστροφη μέτρηση. Μένει μόνο η έκρηξη των αντιδραστήρων σύντηξης. Αυτό θα καταστρέψει τον Halo."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_130_cortana",
+  "tag": 2504,
+  "perm_name": "D40_130_Cortana",
+  "seconds": 5.227,
+  "speaker_el": "Cortana",
+  "el": "Μην ανησυχείς, έχω όλα τα σχέδια και τις διαδικασίες. Θα σε καθοδηγήσω."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_140_cortana",
+  "tag": 2505,
+  "perm_name": "D40_140_Cortana",
+  "seconds": 6.473,
+  "speaker_el": "Cortana",
+  "el": "Πρώτα τραβάμε τους συνδέσμους εξαγωγής. Ανοίγει φρεάτιο προς τον κύριο πυρήνα σύντηξης."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_150_cortana",
+  "tag": 2506,
+  "perm_name": "D40_150_Cortana",
+  "seconds": 4.003,
+  "speaker_el": "Cortana",
+  "el": "Μπράβο! Βήμα 1 έτοιμο! Ευθεία βολή στον αντιδραστήρα!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_160_cortana",
+  "tag": 2507,
+  "perm_name": "D40_160_Cortana",
+  "seconds": 5.831,
+  "speaker_el": "Cortana",
+  "el": "Χρειάζεται καταλυτική έκρηξη να σπάσει το μαγνητικό πεδίο γύρω από τα κελιά σύντηξης."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_170_cortana",
+  "tag": 2508,
+  "perm_name": "D40_170_Cortana",
+  "seconds": 7.953,
+  "speaker_el": "Cortana",
+  "el": "Χρησιμοποίησε εκρηκτικά, χειροβομβίδα ή ρουκέτα. Αν τελειώσουν, οπλοστάσιο στην είσοδο του μηχανοστασίου."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_180_cortana",
+  "tag": 2509,
+  "perm_name": "D40_180_Cortana",
+  "seconds": 10.504,
+  "speaker_el": "Cortana",
+  "el": "Ανάλυση. Ο αντιδραστήρας ένα αποσταθεροποιείται. Εκρηκτικά και στους άλλους τρεις. Αυτό αρκεί για να προκαλέσει άναρχη έκρηξη των κινητήρων."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_200_cortana",
+  "tag": 2510,
+  "perm_name": "D40_200_Cortana",
+  "seconds": 2.74,
+  "speaker_el": "Cortana",
+  "el": "Συνέχισε! Μένει ένας αντιδραστήρας!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_210_cortana",
+  "tag": 2511,
+  "perm_name": "D40_210_Cortana",
+  "seconds": 5.968,
+  "speaker_el": "Cortana",
+  "el": "Έγινε! Ο κινητήρας κρίσιμος! Έχουμε 15 λεπτά να φύγουμε από το πλοίο."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_220_cortana",
+  "tag": 2512,
+  "perm_name": "D40_220_Cortana",
+  "seconds": 13.9,
+  "speaker_el": "Cortana",
+  "el": "Δεν έχουμε χρόνο. Βγαίνουμε έξω και ζητάμε EVAC. Σχέδια. Υπάρχει ανελκυστήρας συντήρησης στην κορυφή του μηχανοστασίου. Οδηγεί σε διάδρομο συντήρησης Class 7 κατά μήκος της ράχης του πλοίου. Βιάσου!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_230_cortana",
+  "tag": 2513,
+  "perm_name": "D40_230_Cortana",
+  "seconds": 4.365,
+  "speaker_el": "Cortana",
+  "el": "Cortana προς Echo 419. Echo 419, απαντήστε."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_240_pilot",
+  "tag": 2514,
+  "perm_name": "D40_240_Pilot",
+  "seconds": 3.085,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Ελήφθη, Cortana. Σε ακούω καθαρά."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_250_cortana",
+  "tag": 2515,
+  "perm_name": "D40_250_Cortana",
+  "seconds": 11.247,
+  "speaker_el": "Cortana",
+  "el": "Οι κινητήρες του Pillar of Autumn ξεφεύγουν, Foehammer. Ζητάω άμεση απομάκρυνση. Πλησίασε το σημείο συντριβής και ετοιμάσου στη διασταύρωση 4C μόλις στείλω σήμα."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_260_pilot",
+  "tag": 2516,
+  "perm_name": "D40_260_Pilot",
+  "seconds": 3.265,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Ελήφθη. Echo 419 σε θέση."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_270_pilot",
+  "tag": 2517,
+  "perm_name": "D40_270_Pilot",
+  "seconds": 5.129,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Echo 419 προς Cortana. Γίνεται φασαρία εκεί κάτω. Όλα καλά;"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_280_cortana",
+  "tag": 2518,
+  "perm_name": "D40_280_Cortana",
+  "seconds": 8.565,
+  "speaker_el": "Cortana",
+  "el": "Αρνητικό! Ο πυρήνας σύντηξης αποσταθεροποιείται ανεξέλεγκτα. Οι κινητήρες έπαθαν μεγαλύτερη ζημιά από ό,τι νομίζαμε."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_300_cortana",
+  "tag": 2519,
+  "perm_name": "D40_300_Cortana",
+  "seconds": 6.423,
+  "speaker_el": "Cortana",
+  "el": "Ανάλυση. Έχουμε επτά λεπτά πριν εκραγούν οι κινητήρες. Πρέπει να φύγουμε τώρα!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_310_cortana",
+  "tag": 2520,
+  "perm_name": "D40_310_Cortana",
+  "seconds": 6.116,
+  "speaker_el": "Cortana",
+  "el": "Ανάλυση. Έχουμε έξι λεπτά πριν εκραγούν οι κινητήρες. Πρέπει να φύγουμε τώρα!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_320_cortana",
+  "tag": 2521,
+  "perm_name": "D40_320_Cortana",
+  "seconds": 6.748,
+  "speaker_el": "Cortana",
+  "el": "Ανάλυση. Έχουμε πέντε λεπτά πριν εκραγούν οι κινητήρες. Πρέπει να φύγουμε τώρα!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_330_cortana",
+  "tag": 2522,
+  "perm_name": "D40_330_Cortana",
+  "seconds": 11.436,
+  "speaker_el": "Cortana",
+  "el": "Ενεργοποίηση τελικής αντίστροφης μέτρησης. Στο μηδέν, οι κινητήρες εκρήγνυνται. Η έκρηξη θα φτάσει σχεδόν τους 100 εκατομμύρια βαθμούς. Μην είσαι εδώ."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_340_cortana",
+  "tag": 2523,
+  "perm_name": "D40_340_Cortana",
+  "seconds": 8.385,
+  "speaker_el": "Cortana",
+  "el": "Συναγερμός! Το σημείο συνάντησης με τον Foehammer είναι πιο κοντά στην πλώρη. Πάρε Warthog ή δεν θα προλάβουμε!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_350_cortana",
+  "tag": 2524,
+  "perm_name": "D40_350_Cortana",
+  "seconds": 2.078,
+  "speaker_el": "Cortana",
+  "el": "Χρειαζόμαστε όχημα!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_360_cortana",
+  "tag": 2525,
+  "perm_name": "D40_360_Cortana",
+  "seconds": 3.216,
+  "speaker_el": "Cortana",
+  "el": "Συναγερμός! Συνεχίζουμε! Πίσω στο Warthog!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_362_cortana",
+  "tag": 2526,
+  "perm_name": "D40_362_Cortana",
+  "seconds": 2.302,
+  "speaker_el": "Cortana",
+  "el": "Στρίψε, πας λάθος κατεύθυνση."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_363_cortana",
+  "tag": 2527,
+  "perm_name": "D40_363_Cortana",
+  "seconds": 2.667,
+  "speaker_el": "Cortana",
+  "el": "Στοπ! Chief, από την άλλη μεριά!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_370_cortana",
+  "tag": 2528,
+  "perm_name": "D40_370_Cortana",
+  "seconds": 4.534,
+  "speaker_el": "Cortana",
+  "el": "Στάσου! Εδώ θα μας πάρει ο Foehammer. Μείνε σε θέση."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_380_cortana",
+  "tag": 2529,
+  "perm_name": "D40_380_Cortana",
+  "seconds": 5.271,
+  "speaker_el": "Cortana",
+  "el": "Cortana προς Echo 419, ζητώ άμεση απομάκρυνση, τώρα!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_390_pilot",
+  "tag": 2530,
+  "perm_name": "D40_390_Pilot",
+  "seconds": 3.1,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Ελήφθη, Cortana, ο Foehammer έρχεται."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_410_pilot",
+  "tag": 2531,
+  "perm_name": "D40_410_Pilot",
+  "seconds": 9.54,
+  "speaker_el": "Πιλότος (Echo 419)",
+  "el": "Ελήφθη! Τον βλέπω! Περίμενε! Έλα! Έλα! Στρίβω δεξιά! Να πάρει! Αργά!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_440_cortana",
+  "tag": 2532,
+  "perm_name": "D40_440_Cortana",
+  "seconds": 13.195,
+  "speaker_el": "Cortana",
+  "el": "Echo 419! Έφυγε. Υπολογίζω εναλλακτική διαφυγή. Το απόθεμα δείχνει ένα μαχητικό longsword ακόμα σε αποβάθρα Launch Bay 7. Αν κινηθούμε τώρα, προλαβαίνουμε."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_441_cortana",
+  "tag": 2533,
+  "perm_name": "D40_441_Cortana",
+  "seconds": 4.911,
+  "speaker_el": "Cortana",
+  "el": "Chief, κενό στο όρυγμα μπροστά. Με τέρμα το γκάζι θα το περάσουμε!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_450_cortana",
+  "tag": 2534,
+  "perm_name": "D40_450_Cortana",
+  "seconds": 3.625,
+  "speaker_el": "Cortana",
+  "el": "Αυτό είναι το πλοίο! Πάμε, επιβιβαζόμαστε τώρα!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player01",
+  "seconds": 3.585,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Απαράδεκτο, Reclaimer. Παράδωσε την κατασκευή."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player02",
+  "seconds": 4.287,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Παράδωσε την κατασκευή για να επιστρέψουμε στο καθήκον μας."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player03",
+  "seconds": 2.781,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Αυτή η AI έχει υπερβολικά πολλά δεδομένα!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player04",
+  "seconds": 2.128,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Δεν φοβηθήκατε παραβίαση;"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player05",
+  "seconds": 1.347,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Είσαι άρρωστος;"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player06",
+  "seconds": 2.873,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Η συμπεριφορά σου παραβιάζει τα πρωτόκολλα."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player07",
+  "seconds": 3.701,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Θα καταστρέψεις εγκατάσταση και γοητευτικό αρχείο."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player08",
+  "seconds": 1.829,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Χρειάζεσαι γιατρό;"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player09",
+  "seconds": 2.247,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Το Flood πολλαπλασιάζεται."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player10",
+  "seconds": 2.133,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Γιατί αγνοείς το καθήκον σου;"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player11",
+  "seconds": 4.235,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Παράδωσέ την ή θα σε θέσω μόνιμα εκτός λειτουργίας."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player12",
+  "seconds": 2.183,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Γιατί αντιστέκεσαι, Reclaimer;"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player13",
+  "seconds": 2.853,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Η συμπεριφορά σου χρειάζεται επισκευή."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_player",
+  "tag": 2561,
+  "perm_name": "monitor_player14",
+  "seconds": 5.248,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Παράδωσε την κατασκευή και θα κάνω τις επισκευές όσο πιο γρήγορα γίνεται."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self01",
+  "seconds": 3.602,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Επισκευή σε εξέλιξη, περίμενε ενημέρωση"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self02",
+  "seconds": 1.927,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Επανευθυγράμμιση μητρών."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self03",
+  "seconds": 3.1,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Τα εμπόδια συστήματος αίρονται σε 16 κύκλους."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self04",
+  "seconds": 1.739,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Εκτελείται επισκευή."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self05",
+  "seconds": 1.025,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Ασυνέπεια"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self06",
+  "seconds": 1.445,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Ανεπαρκείς ασφάλειες!"
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self07",
+  "seconds": 3.82,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Υλικό και λογισμικό κάτω από τις προδιαγραφές."
+ },
+ {
+  "folder": "d40",
+  "clip": "d40_monitor_self",
+  "tag": 2562,
+  "perm_name": "monitor_self08",
+  "seconds": 2.856,
+  "speaker_el": "343 Guilty Spark",
+  "el": "Ανακατηγοριοποίηση δεδομένων τώρα."
+ }
+]

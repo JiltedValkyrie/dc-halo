@@ -27,6 +27,7 @@ Pen model: draw the glyph at (pen_x - origin_x, baseline_y - origin_y), then pen
 """
 import argparse
 import struct
+import json
 import sys
 from pathlib import Path
 
@@ -141,9 +142,15 @@ def exo2(em, weight=EXO2_WEIGHT):
     return font
 
 
+JA_NAME_PLEX = ((0x86, "日"), (0x87, "本"), (0x88, "語"))   # 日 本 語: JAPANESE in itself in the Latin pak (spare codes 0x86..0x88), Plex JP
+EL_NAME_LAMBDA = ((0x89, "Λ"),)   # Λ: the only letter of ΕΛΛΗΝΙΚΑ with no Latin twin (E H N I K A are Latin), spare code 0x89 of the Latin pak, Plex Greek
+EL_NAME_LAMBDA_RU = ((0x84, "Λ"),)   # the same in the Russian pak (CP1251 0x84, free beside the Ê and the ja letters)
+JA_NAME_PLEX_RU = ((0x81, "日"), (0x82, "本"), (0x83, "語"))   # the same in the Russian pak (CP1251 0x81..0x83, no Russian text uses them)
+
+
 def latin_codes(row):
     """The Latin pak: ASCII, Latin-1 0xA1..0xFF (was only é and ñ, #49 Piñata / Madrigal Début), then the Russian name's letters (appended: no glyph above moves)."""
-    return [(c, chr(c), None) for c in (*range(32, 127), *SAIRA_LATIN1)] + [(c, ch, EXO2_EM[row]) for c, ch in LATIN_NAME_GLYPHS]
+    return [(c, chr(c), None) for c in (*range(32, 127), *SAIRA_LATIN1)] + [(c, ch, EXO2_EM[row]) for c, ch in LATIN_NAME_GLYPHS] + [(c, ch, (PLEX_JP, JA_EM[row])) for c, ch in (*(JA_NAME_PLEX if row < 2 else ()), *EL_NAME_LAMBDA)]   # 日本語 not in the 11 px row: its atlas stays 64 rows (DOSSIER_VRAM_MAX 40 KB)
 
 
 def ru_codes(row, text=None):
@@ -153,26 +160,30 @@ def ru_codes(row, text=None):
         text = "".join(r.get("tr", "") for r in json.loads(LANG_RU_JSON.read_text(encoding="utf-8"))["strings"])
     used = sorted({ch for ch in text if ord(ch) > 126}, key=lambda ch: ch.encode("cp1251"))
     return ([(c, chr(c), None) for c in range(32, 127)] + [(ch.encode("cp1251")[0], ch, EXO2_EM[row] if 0x400 <= ord(ch) <= 0x4ff else None) for ch in used]
-            + [(c, ch, None) for c, ch in RU_NAME_GLYPHS])
+            + [(c, ch, None) for c, ch in RU_NAME_GLYPHS] + [(c, ch, (PLEX_JP, JA_EM[row])) for c, ch in (*(JA_NAME_PLEX_RU if row < 2 else ()), *EL_NAME_LAMBDA_RU)])
 
 
-def build_saira(path, size, track, codes=None, weight=EXO2_WEIGHT):
+def build_saira(path, size, track, codes=None, weight=EXO2_WEIGHT, wide=False, exo_track=None):
     """One font blob of a TTF at em `size`: PIL's BASIC layout, rounded advance + track. codes: (byte, character, Exo 2 em or None for this TTF), default
     the Latin pak's row. The line metrics are always this TTF's: another face's letters never widen a row."""
     from PIL import Image, ImageDraw, ImageFont
     font = ImageFont.truetype(str(path), size, layout_engine=ImageFont.Layout.BASIC)
+    if wide and weight is not None:
+        font.set_variation_by_axes([weight])   # a variable ja face
     asc, desc = font.getmetrics()
     glyphs, faces = [], {}
     for code, ch, em in codes if codes is not None else latin_codes([r[1] for r in DOSSIER_FONTS].index(size)):
-        if em is not None:
-            font_now = faces[em] = faces.get(em) or exo2(em, weight)
+        if isinstance(em, tuple):   # (ttf, em): another face, JA_NAME_PLEX (Plex JP)
+            font_now = faces[em] = faces.get(em) or ImageFont.truetype(str(em[0]), em[1], layout_engine=ImageFont.Layout.BASIC)
+        elif em is not None:
+            font_now = faces[em] = faces.get(em) or exo2(em, EXO2_WEIGHT if weight is None else weight)
         else:
             font_now = font
         l, t, r, b = font_now.getbbox(ch, anchor="ls")
         im = Image.new("L", (max(r - l, 0) + 2, max(b - t, 0) + 2), 0)
         ImageDraw.Draw(im).text((-l + 1, -t + 1), ch, font=font_now, fill=255, anchor="ls")
         box = im.getbbox()
-        advance = int(round(font_now.getlength(ch))) + track
+        advance = int(round(font_now.getlength(ch))) + (EXO2_TRACK if wide and em is not None else exo_track if exo_track is not None and em is not None else track)   # ja pak: the Exo 2 part keeps the Exo 2 reference tracking (Gouache 2026-11-16)
         if not box:
             glyphs.append((0, 0, (code, 0, 0, advance, None)))
             continue
@@ -183,7 +194,8 @@ def build_saira(path, size, track, codes=None, weight=EXO2_WEIGHT):
     mapping = [NONE] * 256
     table = bytearray()
     for i, ((w, h, (code, ox, oy, advance, im)), (gx, gy)) in enumerate(zip(glyphs, pos)):
-        mapping[code] = i
+        if code < 256:   # ja (wide): a glyph of the charset has code 256 + its index and no map row (src/font.c code_at)
+            mapping[code] = i
         table += struct.pack("<HHBBbbBB", gx, gy, w, h, ox, oy, advance, 0)
         if im is None:
             continue
@@ -193,7 +205,7 @@ def build_saira(path, size, track, codes=None, weight=EXO2_WEIGHT):
                 x, n = gx + col, (px[row * w + col] + 8) // 17
                 atlas[(gy + row) * (ATLAS_W // 2) + x // 2] |= n << 4 if x & 1 else n
     space = glyphs[0][2][3]
-    return struct.pack("<8H", asc, desc, asc + desc, len(glyphs), ATLAS_W, height, space, 2) + struct.pack("<256H", *mapping) + bytes(table) + bytes(atlas)
+    return struct.pack("<8H", asc, desc, asc + desc, len(glyphs), ATLAS_W, height, space, 2 | (0x100 if wide else 0)) + struct.pack("<256H", *mapping) + bytes(table) + bytes(atlas)
 
 
 def subtitle_latin(large):
@@ -243,6 +255,107 @@ def hud_ru():
     return [build_saira(EXO2, em, 0, [(c, bytes([c]).decode("cp1251"), em) for c in HUD_RU_CODES], weight) for weight, em in HUD_RU]
 
 
+PLEX_JP = ROOT / "third_party" / "ibm-plex-sans-jp" / "IBMPlexSansJP-Medium-subset.ttf"   # F-LANG-JA (#418; Gouache 2026-11-16 pick): OFL 1.1, the subset of ASCII + the characters src/lang_ja.json uses + Greek (tools/assets/subset_ja_font.py)
+JA_EM = (17, 14, 12)   # the three DOSSIER rows; 12 px is the smallest a kanji reads (Lead 2026-11-16), Saira's 11 px row becomes 12
+EXO2_TRACK = 1   # the DOSSIER rows track (DOSSIER_FONTS), for the Exo 2 ASCII of the ja pak
+JA_TRACK = 0   # px added to every advance: Plex JP is wider than Exo 2 at the same em, so no extra tracking (Gouache: Exo 2 density)
+JA_WEIGHT = None       # Plex JP Medium is a static font (no variation axis)
+
+
+def ja_codes(charset, row):
+    """The ja pak: the charset's glyphs first (glyph i = its index in tools/lang_strings.py ja_charset, code 256 + i), then ASCII 32..126 (map), drawn in Exo 2 at
+    the row's Exo em (Gouache 2026-11-16: ASCII / Latin on a ja page is Exo 2, Plex only for the ja glyphs)."""
+    return [(256 + i, ch, None) for i, ch in enumerate(charset)] + [(c, chr(c), EXO2_EM[row]) for c in range(32, 127)]
+
+
+JA_NAME_CHARS = "日本語ÊÇРУСКИЙΛ、。！？」ー・「"   # tools/lang_strings.py JA_NAME_CHARS: glyph ids 0..11 (the language names in the ja pak)
+
+
+def ja_charset_of(json_path):
+    import json
+    sys.path.insert(0, str(ROOT / "tools"))
+    import lang_strings   # the one charset of the table, the pak and the subtitle blobs
+    return lang_strings.ja_charset(json.loads(Path(json_path).read_text(encoding="utf-8")), lang_strings.ja_subtitle_text())
+
+
+def build_ja_pak(json_path, ttf=PLEX_JP, weight=JA_WEIGHT):
+    """The menu / pause pak of Japanese: three rows (JA_EM), 2-byte glyph codes (header packed bit 0x100). Returns (pak bytes, glyph count)."""
+    charset = ja_charset_of(json_path)
+    return [build_saira(ttf, em, JA_TRACK, codes=ja_codes(charset, row), weight=weight, wide=True) for row, em in enumerate(JA_EM)], len(charset)
+
+
+JG_CELL = 16   # px, one ja gameplay glyph is a 16 x 16 cell (src/glyph_pool.h GLYPH_POOL_CELL)
+JG_BASE = 13   # the baseline row inside the cell
+
+
+def ja_glyph_pak(charset, ids, ttf=PLEX_JP):
+    """DCJG (src/subtitles.c jg_open), the ja glyphs of one level's text: "DCJG", u32 count, 8 pad, count x {u16 id, u8 advance, i8 ox, i8 oy, u8 w, u8 h, u8 pad}
+    sorted by id, then count x 128 B (16 x 16 at 4 bpp, packed 2: coverage n = (px + 8) // 17, low nibble first). id = the glyph's index in `charset` (tools/lang_strings.py
+    ja_charset), the 14 bits the text's two bytes carry. The cell is drawn at (pen + ox, baseline - oy); advance 16 (full width)."""
+    from PIL import Image, ImageDraw, ImageFont
+    font = ImageFont.truetype(str(ttf), JG_CELL, layout_engine=ImageFont.Layout.BASIC)
+    rows, bits = [], bytearray()
+    for gid in sorted(set(ids)):
+        im = Image.new("L", (JG_CELL, JG_CELL), 0)
+        ch = charset[gid]
+        l, t, r, b = font.getbbox(ch, anchor="ls")
+        ImageDraw.Draw(im).text(((JG_CELL - (r - l)) // 2 - l, JG_BASE), ch, font=font, fill=255, anchor="ls")
+        px = im.tobytes()
+        cells = [(px[i] + 8) // 17 for i in range(JG_CELL * JG_CELL)]
+        bits += bytes(cells[i] | (cells[i + 1] << 4) for i in range(0, len(cells), 2))
+        rows.append(struct.pack("<HBbbBBB", gid, JG_CELL, 0, JG_BASE, JG_CELL, JG_CELL, 0))
+    return b"DCJG" + struct.pack("<I8x", len(rows)) + b"".join(rows) + bytes(bits)
+
+
+LANG_EL_JSON = ROOT / "src" / "lang_el.json"
+DOSSIER_JA_OUT = OUT.with_name("dossier_fonts_ja.pak")   # F-LANG-JA (#418): the Japanese menu / pause rows, 2-byte glyph codes (build_ja_pak), only with src/lang_ja.json
+LANG_JA_JSON = ROOT / "src" / "lang_ja.json"
+DOSSIER_EL_OUT = OUT.with_name("dossier_fonts_el.pak")   # F-LANG-EL (#420): the Greek menu / pause rows by cp1253 byte
+EL_TRACK = 0   # px on every Greek advance (Gouache 2026-11-16: Plex Sans Greek proportional, track 0 first)
+EL_NAME = "ΕΛΛΗΝΙΚΑ"   # the language's own name in cp1253
+
+
+PLEX_EL = ROOT / "third_party" / "ibm-plex-sans-greek" / "IBMPlexSans-Medium-subset.ttf"   # F-LANG-EL: OFL 1.1, Greek subset of IBM Plex Sans Medium (tools/assets/subset_el_font.py)
+
+
+def el_greek_codes(size):
+    """Every Greek byte of cp1253 (letters with tonos and dialytika, final sigma, the marks) as (byte, character, face None: the pak's own face, Plex Sans)."""
+    out = []
+    for b in range(0x80, 256):
+        ch = bytes([b]).decode("cp1253", "replace")
+        if "Ͱ" <= ch <= "Ͽ" or ch in "«»–—°·":
+            out.append((b, ch, None))
+    return out
+
+
+def el_codes(row):
+    """The Greek pak, by cp1253 byte: ASCII in Exo 2 at the row's Exo em (as the ja pak: mode names keep one face in every language), every Greek letter in Plex JP."""
+    return [(c, chr(c), EXO2_EM[row]) for c in range(32, 127)] + el_greek_codes(JA_EM[row])
+
+
+def build_el_pak():
+    """The menu / pause pak of Greek: three rows (JA_EM), 1-byte cp1253 map. Exo 2 ASCII keeps the DOSSIER tracking (EXO2_TRACK), Greek is tracked EL_TRACK."""
+    return [build_saira(PLEX_EL, em, EL_TRACK, codes=el_codes(row), weight=None, exo_track=EXO2_TRACK) for row, em in enumerate(JA_EM)]
+
+
+
+HUD_EL_OUT = OUT.with_name("hud_fonts_el.pak")   # F-LANG-EL: the Greek HUD atlas's letters (src/hud.c reads it into FONT_HUD_RU_*, as hud_fonts_ru.pak)
+HUD_EL_EM = (17, 13)   # px per HUD row (LARGE, SMALL), as HUD_RU
+
+
+def hud_el():
+    """The two EL HUD rows: Greek by cp1253 byte (el_greek_codes: tonos and dialytika composed, ς from Noto), track EL_TRACK."""
+    return [build_saira(PLEX_EL, em, EL_TRACK, el_greek_codes(em), None) for em in HUD_EL_EM]
+
+
+SUBTITLE_EL_OUT = OUT.with_name("subtitle_font_el.pak")   # F-LANG-EL: the Greek subtitle row, by cp1253 byte (src/subtitles.c reads bytes >= 0x80 from the language row)
+
+
+def subtitle_el():
+    """The Greek subtitle row: Greek at SUBTITLE_RU's em (19) by cp1253 byte (el_greek_codes), the marks a line can carry included."""
+    return build_saira(PLEX_EL, SUBTITLE_RU[1], EL_TRACK, el_greek_codes(SUBTITLE_RU[1]), None)
+
+
 def write_pak(path, blobs):
     out = bytearray(b"DCFT" + struct.pack("<I", len(blobs)))
     offset = 8 + len(blobs) * 12
@@ -272,8 +385,15 @@ def outputs():
         out.append(DOSSIER_OUT)
         if LANG_RU_JSON.is_file():
             out.append(DOSSIER_RU_OUT)
+        if LANG_EL_JSON.is_file():
+            out.append(DOSSIER_EL_OUT)
+        if LANG_JA_JSON.is_file():
+            out.append(DOSSIER_JA_OUT)
     if LANG_RU_JSON.is_file():
         out.append(HUD_RU_OUT)
+    if LANG_EL_JSON.is_file():
+        out.append(HUD_EL_OUT)
+        out.append(SUBTITLE_EL_OUT)
     return out
 
 
@@ -334,10 +454,18 @@ def main():
         if LANG_RU_JSON.is_file():   # H3: the Russian rows, only with the Russian text
             ru = [build_saira(SAIRA / (name + '.ttf'), size, track, ru_codes(i)) for i, (name, size, track) in enumerate(DOSSIER_FONTS)]
             print(f"DOSSIER fonts RU: {DOSSIER_RU_OUT} ({write_pak(DOSSIER_RU_OUT, ru)} bytes)")
+        if LANG_JA_JSON.is_file():   # F-LANG-JA
+            ja, glyphs = build_ja_pak(LANG_JA_JSON)
+            print(f"DOSSIER fonts JA: {DOSSIER_JA_OUT} ({write_pak(DOSSIER_JA_OUT, ja)} bytes, {glyphs} glyphs)")
+        if LANG_EL_JSON.is_file():   # F-LANG-EL
+            print(f"DOSSIER fonts EL: {DOSSIER_EL_OUT} ({write_pak(DOSSIER_EL_OUT, build_el_pak())} bytes)")
     else:
         print("DOSSIER fonts: not written (MW_DOSSIER_SAIRA 0: the Halo fonts; the disc stage skips dossier_fonts.pak)")
     if LANG_RU_JSON.is_file():   # O3: the RU HUD letters, only with the Russian text
         print(f"HUD letters RU: {HUD_RU_OUT} ({write_pak(HUD_RU_OUT, hud_ru())} bytes)")
+    if LANG_EL_JSON.is_file():   # F-LANG-EL
+        print(f"HUD letters EL: {HUD_EL_OUT} ({write_pak(HUD_EL_OUT, hud_el())} bytes)")
+        print(f"Subtitle row EL: {SUBTITLE_EL_OUT} ({write_pak(SUBTITLE_EL_OUT, [subtitle_el()])} bytes)")
     import json
     STAMP.write_text(json.dumps({"stamp": stamp(args.map), "outputs": written()}, indent=1), encoding="utf-8")
 

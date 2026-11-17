@@ -1,4 +1,5 @@
 #include "subtitles.h"
+#include "ja_glyphs.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +19,29 @@
 
 static unsigned rd16(const uint8_t *p) { return p[0] | (unsigned)p[1] << 8; }
 static uint32_t rd32(const uint8_t *p) { return p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+
+/* F-LANG-JA (#418): Japanese text is 2-byte characters (both bytes >= 0x80, tools/lang_strings.py encode_ja). While a pair width is set (subs_set_pair_advance, ja
+ * only) a character is one pair, the wrap may break between any two characters, and a pair is never split; otherwise every byte is a character, the old code. */
+static unsigned (*pair_advance)(unsigned char lead, unsigned char trail);
+void subs_set_pair_advance(unsigned (*f)(unsigned char, unsigned char)) { pair_advance = f; }
+static int is_pair(const char *p) { return pair_advance && (unsigned char)p[0] >= 0x80 && (unsigned char)p[1] >= 0x80; }
+/* The fixed ja glyph ids (tools/lang_strings.py JA_NAME_CHARS): 12 、 13 。 14 ！ 15 ？ 16 」 17 ー 18 ・ 19 「. Kinsoku: no line starts with 12..18 and none ends with 19; a sentence ends at 13..15. */
+static unsigned pair_id(const char *p) { return ((unsigned)((unsigned char)p[0] & 0x7Fu) << 7) | ((unsigned char)p[1] & 0x7Fu); }
+static int ja_no_start(const char *p) { const unsigned id = pair_id(p); return id >= 12 && id <= 18; }
+static int ja_no_end(const char *p) { return pair_id(p) == 19; }
+static int ja_sentence_end(const char *p) { const unsigned id = pair_id(p); return id >= 13 && id <= 15; }
+/* The advance of the character at p and its byte length (2 for a ja pair). */
+static unsigned char_adv(const char *p, unsigned (*advance)(unsigned char), unsigned *len) {
+    if (is_pair(p)) { *len = 2; return pair_advance((unsigned char)p[0], (unsigned char)p[1]); }
+    *len = 1;
+    return advance((unsigned char)*p);
+}
+/* The width of n bytes from p (n ends on a character boundary). */
+static unsigned span_w(const char *p, unsigned n, unsigned (*advance)(unsigned char)) {
+    unsigned w = 0, len;
+    for (unsigned i = 0; i < n; i += len) w += char_adv(p + i, advance, &len);
+    return w;
+}
 
 const char *subs_check(const uint8_t *blob, size_t size, int language, subs_blob_t *out) {
     if (!blob || size < HEAD || memcmp(blob, "DCSB", 4)) return "not a DCSB blob";
@@ -77,13 +101,15 @@ static unsigned wrap_from(const char *text, unsigned prefix_w, unsigned width, u
         unsigned w = start_w, fit_w = start_w;
         for (;;) {
             const char *word = end;
-            unsigned ww = w;
-            while (*end && *end != ' ' && *end != '\n') ww += advance((unsigned char)*end++);
+            unsigned ww = w, len;
+            if (is_pair(end)) {   /* ja: one character is a word: a line may break after it, but never before 、。！？」ー・ nor after 「 (they stay with their neighbour) */
+                do { ww += char_adv(end, advance, &len); end += len; } while (is_pair(end) && (ja_no_start(end) || ja_no_end(end - 2)));
+            }
+            else while (*end && *end != ' ' && *end != '\n' && !is_pair(end)) ww += advance((unsigned char)*end++);
             if (fit && ww > width) { end = word; break; }   /* the word goes to the next line; a first word too long for a line stays (overflows) */
             fit = end; fit_w = w = ww;
-            if (*end != ' ') break;
-            w += advance(' ');
-            end++;
+            if (*end == ' ') { w += advance(' '); end++; }
+            else if (!*end || *end == '\n' || !pair_advance) break;   /* a ja character or a run of letters follows with no space: the next token */
         }
         out[n++] = (subs_line_t){ p, (uint16_t)(fit - p), (uint16_t)fit_w };
         p = fit;
@@ -112,9 +138,9 @@ static int short_tail(const char *cut, unsigned width, unsigned (*advance)(unsig
     unsigned w = 0;
     while (*cut == ' ') cut++;
     if (!*cut) return 0;
-    for (; *cut; cut++) {
+    for (unsigned len; *cut; cut += len) {
         if (*cut == '\n') return 0;
-        w += advance((unsigned char)*cut);
+        w += char_adv(cut, advance, &len);
         if (w * 2u >= width) return 0;
     }
     return 1;
@@ -135,12 +161,12 @@ static void lone_word(subs_line_t out[SUBS_LINES], unsigned n, unsigned prefix_w
     while (e > out[0].s && e[-1] == ' ') e--;
     unsigned w0 = prefix_w, w1 = 0;
     const unsigned n1 = (unsigned)(out[1].s + out[1].n - ws);
-    for (unsigned i = 0; i < n1; i++) w1 += advance((unsigned char)ws[i]);
+    w1 = span_w(ws, n1, advance);
     if (w1 > width) return;   /* the two words would run past the box: the line stays as the wrap made it */
     out[1].n = (uint16_t)n1;
     out[1].s = ws;
     out[0].n = (uint16_t)(e - out[0].s);
-    for (unsigned i = 0; i < out[0].n; i++) w0 += advance((unsigned char)out[0].s[i]);
+    w0 += span_w(out[0].s, out[0].n, advance);
     out[0].w = (uint16_t)w0;
     out[1].w = (uint16_t)w1;
 }
@@ -163,20 +189,26 @@ static unsigned page_cut(const char *text, unsigned prefix_w, unsigned width, un
     const char *cut = end;
     if (n == SUBS_LINES) {                 /* where the page stops, in Gouache's order (2026-11-15, v2) */
         const char *const l0 = out[0].s + out[0].n, *found = NULL;
+        if (pair_advance)   /* ja: the last 。！？ of the second line (not at its very end): the page stops after it */
+            for (const char *q = out[1].s; q < end;) {
+                if (is_pair(q)) { if (ja_sentence_end(q) && q + 2 < end) found = q + 2; q += 2; } else q++;
+            }
         for (const char *q = end - 1; q > out[1].s && !found; q--)   /* 1: a sentence end in the second line */
             if (sentence_end(first, q)) found = q;
         if (!found) {                      /* 2: a sentence end in the first line past SUBS_SENTENCE_PCT of the width: a one-line page */
             unsigned w = prefix_w;
+            const char *prev = NULL;   /* ja: the character before q */
             for (const char *q = first; q <= l0; q++) {
-                if (w * 100u >= width * SUBS_SENTENCE_PCT && sentence_end(first, q)) found = q;
-                if (q < l0) w += advance((unsigned char)*q);
+                if (w * 100u >= width * SUBS_SENTENCE_PCT && (sentence_end(first, q) || (prev && ja_sentence_end(prev) && q < l0))) found = q;
+                prev = is_pair(q) ? q : NULL;
+                if (q < l0) { unsigned len; w += char_adv(q, advance, &len); q += len - 1; }
             }
         }
         if (!found) {                      /* 3: a comma, semicolon or colon in the second half of the second line */
             unsigned w = 0;
             for (const char *q = out[1].s; q < end; q++) {
                 if (w * 2u >= width && q > out[1].s && word_gap(*q) && (q[-1] == ',' || q[-1] == ';' || q[-1] == ':')) found = q;
-                w += advance((unsigned char)*q);
+                { unsigned len; w += char_adv(q, advance, &len); q += len - 1; }
             }
         }
         if (found) cut = found;            /* 4: else the page fills */
@@ -188,7 +220,7 @@ static unsigned page_cut(const char *text, unsigned prefix_w, unsigned width, un
     subs_line_t *l = &out[n - 1];
     unsigned w = n == 1 ? prefix_w : 0;
     l->n = (uint16_t)(cut - l->s);
-    for (unsigned i = 0; i < l->n; i++) w += advance((unsigned char)l->s[i]);
+    w += span_w(l->s, l->n, advance);
     l->w = (uint16_t)w;
     while (word_gap(*cut)) cut++;
     *next = cut;
@@ -229,6 +261,7 @@ static pvr_ptr_t row_tex;
 static uint32_t row_vram;
 static unsigned row_tex_h;
 static pvr_poly_hdr_t row_header;
+static int own_ja;                  /* subtitles.c opened the ja glyph file (ja_glyphs.c: the pool and the file are shared with the HUD text): it closes it */
 static struct { uint32_t tag, left, turn; const char *text, *speaker, *page; uint8_t perm, on, timed; } line;   /* PAGES: page the one shown (NULL: not started), turn the hold left at which it ends (timed: set) */
 
 static size_t free_ram(void) {   /* = sys_free_ram (level.c) and lang.c lang_free_ram: the LOADRAM rows' number */
@@ -319,13 +352,15 @@ void subtitles_close(void) {
     if (row_tex) pvr_mem_free(row_tex);
     row_tex = NULL; row_vram = 0;
     free(row); row = NULL;
+    subs_set_pair_advance(NULL);
+    if (own_ja) { ja_glyphs_close(); own_ja = 0; }
     memset(row_has, 0, sizeof(row_has));
     free(blob); blob = NULL; blob_bytes = 0;
     memset(&subs, 0, sizeof(subs));
 }
 
 int subtitles_ready(void) { return blob != NULL; }
-size_t subtitles_ram(void) { return blob ? blob_bytes + (row ? 128 * sizeof(row_glyph_t) : 0) : 0; }
+size_t subtitles_ram(void) { return blob ? blob_bytes + (row ? 128 * sizeof(row_glyph_t) : 0) + (own_ja ? ja_glyphs_ram() : 0) : 0; }
 
 int subtitles_open(const char *blob_path, const char *font_path, int lang, size_t ram_floor, uint32_t vram_reserve) {
     subtitles_close();
@@ -336,7 +371,11 @@ int subtitles_open(const char *blob_path, const char *font_path, int lang, size_
     else if (free_ram() < (size_t)size + ram_floor) why = "RAM: the heap would go under its floor";
     else if (!(blob = read_file(blob_path, (size_t)size))) why = "read failed";
     else why = subs_check(blob, (size_t)size, lang, &subs);
-    if (!why && subs.high) {   /* letters past ASCII: the language's row, or no subtitles at all (never '?' in their place) */
+    if (!why && subs.high && lang == LANG_JA) {   /* ja: the level's glyph file and the pool (ja_glyphs.c, shared with the HUD text; the level opens it first when ja HUD text is on) */
+        if (!ja_glyphs_ready()) { why = ja_glyphs_open(font_path, ram_floor, vram_reserve); own_ja = why == NULL; }
+        if (!why) subs_set_pair_advance(ja_pair_advance);
+        printf("VRAM LEDGER: subtitle glyph pool 8 KB%s, %lu KB free (reserve %lu KB)\n", why ? " NOT loaded" : "", (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(vram_reserve / 1024));
+    } else if (!why && subs.high) {   /* letters past ASCII: the language's row, or no subtitles at all (never '?' in their place) */
         const long fsize = file_size(font_path);
         uint8_t *pak = NULL;
         if (fsize <= 0 || fsize > 0x10000) why = "font row not on the disc";
@@ -355,7 +394,7 @@ int subtitles_open(const char *blob_path, const char *font_path, int lang, size_
     language = lang;
     blob_bytes = (size_t)size;
     dialogue_line_hook = line_hook;
-    printf("SUBS: %u lines, %lu B RAM, font row %lu KB VRAM\n", (unsigned)subs.count, (unsigned long)subtitles_ram(), (unsigned long)(row_vram / 1024));
+    printf("SUBS: %u lines, %lu B RAM, font row %lu KB VRAM%s\n", (unsigned)subs.count, (unsigned long)subtitles_ram(), (unsigned long)((ja_glyphs_ready() ? 8u * 1024u : row_vram) / 1024), ja_glyphs_ready() ? " (ja pool)" : "");
     return 0;
 }
 
@@ -394,6 +433,20 @@ static void quad(float x, float y, float w, float h, float u0, float v0, float u
 static float run(int pass, const char *s, unsigned n, float x, float base, uint32_t argb, int caps) {
     const float z = 2000.0f + hud_lift;
     for (unsigned i = 0; i < n; i++) {
+        if (ja_glyphs_ready() && i + 1 < n && ja_is_pair(s + i)) {   /* a ja character: a pool slot, pass 1 */
+            const unsigned id = ja_glyph_id((unsigned char)s[i], (unsigned char)s[i + 1]);
+            const void *header;
+            const jg_entry_t *e = pass == 1 ? ja_glyph_use(id, &header) : NULL;
+            if (e) {
+                pvr_prim(header, sizeof(pvr_poly_hdr_t));
+                const float gx = x + e->ox, gy = base - e->oy;
+                quad(gx + 1.0f, gy + 1.0f, JG_CELL, JG_CELL, 0.0f, 0.0f, 1.0f, 1.0f, SUBS_SHADOW, z - 1.0f);
+                quad(gx, gy, JG_CELL, JG_CELL, 0.0f, 0.0f, 1.0f, 1.0f, argb, z);
+            }
+            x += ja_pair_advance((unsigned char)s[i], (unsigned char)s[i + 1]);
+            i++;
+            continue;
+        }
         const unsigned char c = caps ? upper((unsigned char)s[i]) : (unsigned char)s[i];
         if (pass == 0 && c > ' ' && c < ROW_FIRST) {
             hud_glyph_t g;
@@ -419,7 +472,10 @@ void subtitles_draw(int cutscene) {
     if (!hud_header) return;
     const char *speaker = cutscene ? NULL : line.speaker;
     unsigned prefix = 0, speaker_n = speaker ? (unsigned)strlen(speaker) : 0;
-    for (unsigned i = 0; i < speaker_n; i++) prefix += advance(upper((unsigned char)speaker[i]));
+    for (unsigned i = 0; i < speaker_n; i++) {
+        if (ja_glyphs_ready() && i + 1 < speaker_n && ja_is_pair(speaker + i)) { prefix += ja_pair_advance((unsigned char)speaker[i], (unsigned char)speaker[i + 1]); i++; }   /* a ja pair */
+        else prefix += advance(upper((unsigned char)speaker[i]));
+    }
     if (speaker_n) prefix += 2 * advance(' ');
     subs_line_t lines[SUBS_LINES];
     unsigned n;
@@ -435,8 +491,8 @@ void subtitles_draw(int cutscene) {
     if (!n) return;
     const float height = (float)font_line_height(FONT_LARGE);
     squeeze = hud_get_aspect();
-    for (int pass = 0; pass < (row_tex ? 2 : 1); pass++) {
-        pvr_prim(pass ? (const void *)&row_header : hud_header, sizeof(pvr_poly_hdr_t));
+    for (int pass = 0; pass < (row_tex || ja_glyphs_ready() ? 2 : 1); pass++) {
+        if (!pass || !ja_glyphs_ready()) pvr_prim(pass ? (const void *)&row_header : hud_header, sizeof(pvr_poly_hdr_t));   /* ja: each glyph brings its slot's header */
         for (unsigned i = 0; i < n; i++) {
             const float base = SUBS_BASELINE - height * (float)(n - 1 - i);
             float x = 320.0f - lines[i].w * 0.5f;
