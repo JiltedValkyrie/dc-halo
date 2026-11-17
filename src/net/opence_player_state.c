@@ -48,6 +48,19 @@ int opence_player_state_init(opence_player_state_t *s, uint32_t revision,
     return 0;
 }
 
+int opence_player_state_add(opence_player_state_t *s, unsigned native)
+{
+    unsigned i;
+    if (!s || !s->active || native >= 128) return OPENCE_PLAYER_INVALID;
+    for (i = 0; i < s->count; ++i) if (s->roster[i] == native) return (int)i;
+    if (s->count >= OPENCE_PLAYER_SLOTS) return OPENCE_PLAYER_INVALID;
+    i = s->count;
+    empty_player(&s->player[i]);
+    s->roster[i] = (uint8_t)native; s->player[i].unit.player = (uint8_t)native;
+    s->count = (uint8_t)(i + 1u);
+    return (int)i;
+}
+
 void opence_player_state_close(opence_player_state_t *s)
 {
     if (s) memset(s, 0, sizeof(*s));

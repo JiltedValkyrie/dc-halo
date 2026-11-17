@@ -71,6 +71,9 @@ typedef struct {
     uint8_t probe_valid, probe_taken, probe_ready, finished; /* 0 active, 1 final scores drain, 2 report sealed */
     OPENCE_XP_MODEM_LOBBY_FIELDS
     int8_t map; /* stock map row verified for this session, -1 none yet */
+    /* Players the host added to the running match (packet 21), oldest first, for the level to add (opence_lobby_joined). */
+    struct { uint8_t slot, team, machine, reserved; uint8_t name[24]; } joined[4];
+    uint8_t joined_count, joined_dropped;
 #else /* POC-ONLY BASELINE */
     uint8_t probe_valid, probe_taken, probe_ready, probe_reserved;
     OPENCE_XP_MODEM_LOBBY_FIELDS
@@ -91,6 +94,12 @@ int opence_lobby_poll(opence_lobby_t *l);
 void opence_lobby_end(opence_lobby_t *l);
 #if DCE_OPENCE_WORLD_PROBE
 int opence_lobby_probe_current(const opence_lobby_t *);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+/* Decode a host ADD_PLAYER_INGAME frame (packet 21: 3-byte header, the 32-byte network_player, kind) into the lobby's queue.
+ * 1 queued, 0 not a well formed one (counted, the match goes on). */
+int opence_lobby_queue_joined(opence_lobby_t *l, const uint8_t *frame, size_t size);
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 int opence_lobby_probe_loaded(opence_lobby_t *, opence_world_t *, int32_t loaded_tick);
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 int opence_lobby_bind_tick(opence_lobby_t *, opence_tick_t *);

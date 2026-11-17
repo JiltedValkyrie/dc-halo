@@ -107,6 +107,7 @@ int amove_player_tags(bipmove_player_info_t *p,bipmove_kind_t *k){
 }
 void gameplay_set_stun_limits(float minimum,float maximum){}
 static weapon_t *mp_native_weapon(mp_run_t *r,unsigned slot){return slot==r->native->world.players.local_slot?&weapon:&r->native->remote_weapon[slot];}
+static void mp_native_take_joined(mp_run_t *r){(void)r;}
 static int mp_native_game_slot(const mp_run_t *r,unsigned slot){const unsigned local=r->native->world.players.local_slot;return slot==local?0:slot<local?(int)slot+1:(int)slot;}
 int opence_weapons_request(opence_weapons_t *w,int slot){return fail_arms?0:1;}
 int opence_weapons_ready(opence_weapons_t *i,weapon_t *w,int busy,int32_t tick){return 0;}

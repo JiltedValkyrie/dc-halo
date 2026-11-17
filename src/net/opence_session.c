@@ -105,7 +105,12 @@ static int settings_byte(opence_session_t *s, unsigned at, uint8_t value) {
     return 1;
 }
 static int settings_fragment(opence_session_t *s, const uint8_t *payload, size_t size) {
-    if (s->phase != OPENCE_ADMITTED && s->phase != OPENCE_LOBBY) return fail(s, OPENCE_ERROR_STATE);
+    /* After the load began the host still sends its roster changes as whole settings (a player joining or leaving the running
+     * game): read and checked, then left for the match's own messages (ADD/REMOVE_PLAYER_INGAME) instead of failing the session.
+     * The loaded match keeps the settings it loaded with. */
+    if (s->phase != OPENCE_ADMITTED && s->phase != OPENCE_LOBBY &&
+        ((s->phase != OPENCE_LOADING && s->phase != OPENCE_LOADED) || s->match_over))   /* the next game's settings still end it */
+        return fail(s, OPENCE_ERROR_STATE);
     if (size != 6u + OPENCE_SESSION_FRAGMENT_BYTES) return fail(s, OPENCE_ERROR_SETTINGS);
     unsigned total = be16(payload), offset = be16(payload + 2), length = be16(payload + 4);
     if (total != opence_session_settings_size(s) || !length || length > OPENCE_SESSION_FRAGMENT_BYTES ||
@@ -138,11 +143,13 @@ static int settings_fragment(opence_session_t *s, const uint8_t *payload, size_t
             local_players++;
         }
     if (local_players > 1) return fail(s, OPENCE_ERROR_CAPACITY);
+    const int late_load = s->phase == OPENCE_LOADING && s->late_begin && !s->loaded_revision;
+    if ((s->phase == OPENCE_LOADING || s->phase == OPENCE_LOADED) && !late_load) { s->late_settings++; return 0; }
     if (!s->settings_valid || memcmp(&s->settings, p, sizeof *p)) {
         s->content_revision = s->loaded_revision = 0; s->precached = s->start_requested = 0;
         s->revision++; if (!s->revision) s->revision = 1;
     }
-    s->settings = *p; s->settings_valid = 1; s->phase = OPENCE_LOBBY;
+    s->settings = *p; s->settings_valid = 1; if (!late_load) s->phase = OPENCE_LOBBY;
     return 1;
 }
 static int process(opence_session_t *s, opence_session_event_t *e) {
@@ -154,6 +161,7 @@ static int process(opence_session_t *s, opence_session_event_t *e) {
     const uint8_t *p = s->frame + 3;
     size_t n = s->frame_size - 4;
     e->packet_kind = kind; e->kind = OPENCE_EVENT_PACKET;
+    s->last_kind = (uint8_t)kind; /* diagnostics: the packet a failure came on */
     switch (kind) {
     case 4:
         if (s->phase != OPENCE_JOINING || n != 6 || be16(p + 4) >= 128) return fail(s, OPENCE_ERROR_STATE);
@@ -173,10 +181,12 @@ static int process(opence_session_t *s, opence_session_event_t *e) {
         if ((s->phase != OPENCE_LOBBY && s->phase != OPENCE_ADMITTED) || n != 2) return fail(s, OPENCE_ERROR_STATE);
         s->countdown = (int16_t)be16(p); e->kind = OPENCE_EVENT_COUNTDOWN; break;
     case 8:
-        if (s->phase != OPENCE_LOBBY || n != 2 || !s->precached ||
-            s->settings_bytes != opence_session_settings_size(s) ||
-            s->content_revision != s->revision || opence_session_local_player(s) < 0)
+        if (s->phase != OPENCE_LOBBY || n != 2 || s->settings_bytes != opence_session_settings_size(s))
             return fail(s, OPENCE_ERROR_STATE);
+        /* The host's game is already running (network_client_message_handler.c begin_game: a client in pregame loads at once): it
+         * begins before this console precached, or before the settings show its player. A late begin: the load runs, the
+         * settings that add its player still apply, the content check completes in LOADING (opence_session_precache_complete). */
+        if (!s->precached || s->content_revision != s->revision || opence_session_local_player(s) < 0) s->late_begin = 1;
         s->late_join_tick = be16(p); s->phase = OPENCE_LOADING;
         e->kind = OPENCE_EVENT_BEGIN; break;
     case 9:
@@ -185,7 +195,8 @@ static int process(opence_session_t *s, opence_session_event_t *e) {
     case 10:
         if (n != 4) return fail(s, OPENCE_ERROR_FRAME);
         break;
-    case 11: case 20: case 21: case 22: case 23: case 30: case 31:
+    case 23: case 30: case 31: s->match_over = 1; break;   /* game over, pregame, postgame exit: no more in-game settings */
+    case 11: case 20: case 21: case 22:
         /* Explicit opaque event: integration must implement these before it
          * can claim gameplay/rematch. Do not treat them as DCE snapshots. */
         break;
@@ -193,6 +204,7 @@ static int process(opence_session_t *s, opence_session_event_t *e) {
     }
     return 1;
 }
+uint16_t opence_session_failed_kind; /* diagnostics: kind | phase << 8 | error << 12 of the last failed packet (the session is cleared after) */
 int opence_session_feed(opence_session_t *s, const void *bytes, size_t size,
                         size_t *consumed, opence_session_event_t *e) {
     if (consumed) *consumed = 0;
@@ -215,6 +227,7 @@ int opence_session_feed(opence_session_t *s, const void *bytes, size_t size,
         if (s->frame_size && s->used == s->frame_size) {
             e->frame = s->frame; e->size = s->frame_size;
             int result = process(s, e);
+            if (result < 0) opence_session_failed_kind = (uint16_t)(s->last_kind | (unsigned)s->phase << 8 | (unsigned)s->error << 12);
             s->used = s->frame_size = 0;
             return result;
         }
@@ -222,11 +235,14 @@ int opence_session_feed(opence_session_t *s, const void *bytes, size_t size,
     return 0;
 }
 int opence_session_precache_complete(opence_session_t *s, uint32_t revision, unsigned checks) {
-    if (!s || s->phase != OPENCE_LOBBY || !s->settings_valid || !revision || revision != s->revision ||
+    const int late = s && s->phase == OPENCE_LOADING && s->late_begin;
+    if (!s || (s->phase != OPENCE_LOBBY && !late) || !s->settings_valid || !revision || revision != s->revision ||
         s->settings_bytes != opence_session_settings_size(s) || checks != OPENCE_CONTENT_ALL ||
         opence_settings_engine(&s->settings) != 2 || !opence_settings_map(&s->settings)[0] ||
         opence_session_local_player(s) < 0) return 0;
-    s->content_revision = revision; return 1;
+    s->content_revision = revision;
+    if (late) s->precached = 1;   /* a late begin sends no PRECACHE: the host's game is past it */
+    return 1;
 }
 int opence_session_load_complete(opence_session_t *s, uint32_t revision) {
     if (!s || s->phase != OPENCE_LOADING || revision != s->revision || !revision ||

@@ -431,6 +431,8 @@ int menu_net_crossplay(menu_t *m, int enabled) {
 
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 static menu_xp_roster_t xp_roster;
+/* opence_session.c's diagnostic; this weak copy lets harnesses that leave the session module out link (the real one wins). */
+__attribute__((weak)) uint16_t opence_session_failed_kind;
 const menu_xp_roster_t *menu_xp_roster(void) { return &xp_roster; }
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
@@ -488,7 +490,7 @@ static void native_tick(menu_t *m) {
                 }
                 next.revision = xp_roster.revision;
                 if (memcmp(&next, &xp_roster, sizeof next)) { next.revision++; xp_roster = next; }
-                /* the page cache compares menu_t: a roster change past the plates bumps a plate byte nothing draws natively */
+                /* the page cache compares menu_t: a roster change past the plates bumps a plate byte nothing draws natively: v->slots[0].quality is the roster's revision byte for the page cache here, not a link quality */
                 if (xp_roster.players > 2u) v->slots[0].quality = xp_roster.revision;   /* two players: the plates as ever */
             }
 #else /* POC-ONLY BASELINE */
@@ -526,6 +528,10 @@ static void native_tick(menu_t *m) {
         if (native->probe_taken) return; /* loader/world borrower still owns this loan */
 #endif
         if (native->failure) {
+            {   static uint8_t told; if (told!=native->failure) { told=native->failure;
+                printf("XPFAIL lobby=%u phase=%u transport=%u session=%u/%u rejection=%d profile=%u failed=%04x late=%u\n",(unsigned)native->failure,
+                    (unsigned)native->phase,(unsigned)native->transport_error,(unsigned)native->session.phase,(unsigned)native->session.error,
+                    (int)native->rejection,(unsigned)native->profile_result,(unsigned)opence_session_failed_kind,(unsigned)native->session.late_join_tick); } }
             /* (rejection codes 0 and 1 of network_game_protocol.h: the host says our version is too old or too new) */
             v->reason = native->failure == OPENCE_LOBBY_REFUSED ? (native->rejection <= 1 ? MENU_NATIVE_VERSION : MENU_NATIVE_REJECTED) :
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC

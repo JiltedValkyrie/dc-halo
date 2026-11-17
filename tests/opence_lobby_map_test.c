@@ -78,7 +78,20 @@ static void run(const char *map){
     CHECK(opence_lobby_begin(&l,"DCE",0x0a000001u,5150,7)==0);
     CHECK(l.phase==OPENCE_LOBBY_LINK && l.map==-1 && !l.data_pending && job<0);
 }
+/* Host packet 21 (ADD_PLAYER_INGAME): the 32-byte network_player is queued for the level (slot, machine, team, name). */
+static void joined_queue(void){
+    static opence_lobby_t q; memset(&q,0,sizeof q);
+    uint8_t f[36]={0}; f[0]=0x02;f[1]=0x4c;f[2]=1;f[35]=21;
+    f[3+1]='B';f[3+3]='O';f[3+5]='T';f[3+7]='9';f[3+28]=3;f[3+30]=1;f[3+31]=5;   /* the name big-endian, as the host sends it (Flycast 11-10) */
+    CHECK(opence_lobby_queue_joined(&q,f,sizeof f)==1 && q.joined_count==1);
+    CHECK(q.joined[0].slot==5 && q.joined[0].machine==3 && q.joined[0].team==1 && q.joined[0].name[0]=='B' && q.joined[0].name[1]==0 && q.joined[0].name[6]=='9');
+    CHECK(opence_lobby_queue_joined(&q,f,35)==0 && q.joined_count==1 && q.joined_dropped==1);   /* not a network_player */
+    f[3+31]=200; CHECK(opence_lobby_queue_joined(&q,f,sizeof f)==0 && q.joined_count==1);        /* no such slot */
+    f[3+31]=6; for(int k=0;k<3;k++) CHECK(opence_lobby_queue_joined(&q,f,sizeof f)==1);
+    CHECK(opence_lobby_queue_joined(&q,f,sizeof f)==0 && q.joined_count==4);                       /* queue full until the level drains it */
+}
 int main(void){
+    joined_queue();
     run("levels\\test\\hangemhigh\\hangemhigh");
     CHECK(opens==1); /* link first: no map is known before the host's settings */
     for(int i=0;i<3 && !l.data_pending;i++)opence_lobby_poll(&l);
@@ -119,8 +132,15 @@ int main(void){
     l.session.player_count=1;++l.session.revision;CHECK(opence_lobby_probe_current(&l));
     l.transport.connection_generation++;CHECK(!opence_lobby_probe_current(&l));l.transport.connection_generation--;
     l.failure=OPENCE_LOBBY_DATA;CHECK(!opence_lobby_probe_current(&l));l.failure=0;
-    /* Late scores after GAME_OVER drain, but no next-round scores leak in. */
     world.ticket=l.probe_ticket;l.session.phase=OPENCE_LOADED;
+    /* In-game roster packets leave the match running (v42 server 11-09: the DC's DISCONNECT made this client leave in the same second):
+     * REMOVE_PLAYER_INGAME (22) and ADD_PLAYER_INGAME (21), as a stock client keeps its game. */
+    for(unsigned k=22;k>=21;k--){
+        opence_session_event_t roster={.kind=OPENCE_EVENT_PACKET,.packet_kind=k};
+        event_callback(event_context,OPENCE_TRANSPORT_TCP,&roster);
+        CHECK(!l.failure && !l.finished && opence_lobby_probe_current(&l) && l.phase==OPENCE_LOBBY_SESSION);
+    }
+    /* Late scores after GAME_OVER drain, but no next-round scores leak in. */
     opence_session_event_t ev={.kind=OPENCE_EVENT_PACKET,.packet_kind=23};
     event_callback(event_context,OPENCE_TRANSPORT_TCP,&ev);CHECK(l.finished==1);
     ev.kind=OPENCE_EVENT_DISTRIBUTED;

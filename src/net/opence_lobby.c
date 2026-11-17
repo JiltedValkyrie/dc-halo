@@ -182,12 +182,19 @@ static void event(void *context, unsigned medium, const opence_session_event_t *
         /* Frozen presentation owns no simulation/history. Retain correction as
          * a prerequisite; do NOT assign gameplay.tick or notify completion. */
     }
-    /* Native network_messages.h: in-game roster changes, game over and
-     * postgame/pregame transitions require a new load/session contract. The
-     * read-only probe returns through ordinary teardown instead of retaining
-     * stale actors or pretending to implement rematch or migration. */
+    /* Native network_messages.h: game over and postgame/pregame transitions end the match through ordinary teardown (no rematch or
+     * migration). In-game roster changes do NOT: ADD_PLAYER_INGAME (21) and REMOVE_PLAYER_INGAME (22) leave the match running, as the
+     * stock client does (OpenCE network_client_message_handler.c: "a player this machine cannot add does not end its game", "nor one it
+     * cannot remove"). The departed player's objects go through the world's ordinary deletes; a joiner outside the 2-player ticket stays a
+     * soft row. v42 server 11-09: the DC's DISCONNECT made the other client leave in the same second. */
     if (l->probe_taken && e->kind==OPENCE_EVENT_PACKET) {
-        if (e->packet_kind==21 || e->packet_kind==22) l->failure=OPENCE_LOBBY_DATA;
+        if (e->packet_kind==21 || e->packet_kind==22) {
+            /* A joiner is added to the match (the level draws them); a leaver's objects go through the world's deletes. */
+            const int queued=e->packet_kind==21 && opence_lobby_queue_joined(l,e->frame,e->size);
+            printf("XPROSTER in-game player %s (packet %u, %u B%s): the match goes on\n",e->packet_kind==21?"added":"removed",
+                (unsigned)e->packet_kind,(unsigned)e->size,e->packet_kind==21?(queued?", queued":", not queued"):"");
+            return;
+        }
         /* network_messages.h: GAME_OVER, SWITCH_TO_PREGAME, EXIT_POSTGAME.
          * A new roster/map requires a new session; do not keep stale objects. */
         if (e->packet_kind==23 || e->packet_kind==30 || e->packet_kind==31) {
@@ -217,6 +224,18 @@ static int source_read(void *context, uint32_t offset, void *out, size_t bytes) 
     opence_lobby_t *l=context;
     if (offset!=32 || bytes!=32) return 0;
     memcpy(out,l->content.source_sha256,32); return 1;
+}
+int opence_lobby_queue_joined(opence_lobby_t *l, const uint8_t *frame, size_t size) {
+    if (!l || !frame || size!=3u+32u+1u) { if (l) l->joined_dropped++; return 0; }
+    const uint8_t *p=frame+3;
+    if (p[31]>=128 || p[28]>=128) { l->joined_dropped++; return 0; }
+    if (l->joined_count>=sizeof l->joined/sizeof l->joined[0]) { l->joined_dropped++; return 0; }
+    l->joined[l->joined_count].slot=p[31]; l->joined[l->joined_count].machine=p[28];
+    l->joined[l->joined_count].team=p[30];
+    /* The packet's wchar name is big-endian (the message encoder's), the settings rows little-endian: stored little-endian. */
+    for (unsigned c=0;c<12;c++) { l->joined[l->joined_count].name[c*2]=p[c*2+1]; l->joined[l->joined_count].name[c*2+1]=p[c*2]; }
+    l->joined_count++;
+    return 1;
 }
 int opence_lobby_probe_current(const opence_lobby_t *l) {
     if (!(l && l->phase==OPENCE_LOBBY_SESSION && l->verified && l->probe_valid &&
@@ -276,6 +295,9 @@ static void probe_poll(opence_lobby_t *l) {
 #endif
                 &l->profile,&l->content.view,source_read,l)) return;
     }
+    /* a late begin (a game in progress): the content check completes in LOADING, no PRECACHE or START is sent */
+    if (l->session.phase==OPENCE_LOADING && l->session.late_begin && !l->session.precached)
+        (void)opence_session_precache_complete(&l->session,l->probe_ticket.revision,OPENCE_CONTENT_ALL);
     if (l->session.phase==OPENCE_LOBBY && !l->session.precached) {
         if (opence_session_precache_complete(&l->session,l->probe_ticket.revision,OPENCE_CONTENT_ALL))
             opence_transport_request(&l->transport,OPENCE_REQUEST_PRECACHE);

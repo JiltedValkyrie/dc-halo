@@ -226,6 +226,12 @@ static void team_scores(void) {
     CHECK(opence_authority_take(&auth,&v,4,6,0)==1 && f.rules==4);
     CHECK(auth.player[0].rules.team_score==30 && auth.player[1].rules.team_score==12);
     CHECK(auth.player[2].rules.team_score==12 && auth.player[2].rules.individual_score==5 && auth.player[3].rules.team_score==30);
+    /* a mid-match joiner: appended with its team, once; full refuses */
+    CHECK(opence_authority_add(&auth,77,1) && auth.count==5 && auth.roster[4]==77 && auth.team[4]==1 && auth.player[4].unit==-1);
+    CHECK(opence_authority_add(&auth,77,0) && auth.count==5 && auth.team[4]==1);
+    CHECK(!opence_authority_add(&auth,200,0) && !opence_authority_add(&auth,78,128));
+    while (auth.count<OPENCE_AUTH_PLAYERS) CHECK(opence_authority_add(&auth,80u+auth.count,0));
+    CHECK(!opence_authority_add(&auth,99u+60u,0));
     /* a team past 127 is no team */
     static const uint8_t bad[4]={0,1,128,0};
     CHECK(!opence_authority_begin(&auth,1,7,roster,bad,4,0,&ops,&f));

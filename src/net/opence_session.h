@@ -76,6 +76,10 @@ typedef struct {
     uint8_t phase, error, machine, settings_valid, prepared;
     uint8_t settings_requested, player_requested, precached, start_requested;
     uint8_t legacy; /* the host answered at OPENCE_SESSION_NETWORK_LEGACY (set by the transport from its advertisement) */
+    uint8_t late_settings; /* settings the host sent after the load began (its in-game roster changes), read and left */
+    uint8_t last_kind;     /* the last session packet's kind (a failure's, for the XPFAIL row) */
+    uint8_t match_over;    /* the host's game over / pregame / postgame exit came: later settings are the next game's */
+    uint8_t late_begin;    /* the host began (a game in progress) before this console precached or had its player */
     uint8_t player_cap; /* players this console takes a roster of: OPENCE_XP_MODEM_PLAYERS on a slow line (set by the transport),
                          * 0 = OPENCE_SESSION_PLAYERS */
 #if defined(DCE_CHUPATHINGY) && DCE_CHUPATHINGY
@@ -91,6 +95,7 @@ static inline unsigned opence_session_network(const opence_session_t *s) {
 #endif
     return s && s->legacy ? OPENCE_SESSION_NETWORK_LEGACY : OPENCE_SESSION_NETWORK_VERSION;
 }
+extern uint16_t opence_session_failed_kind; /* the last failed packet: kind | phase << 8 | error << 12 (diagnostics) */
 static inline unsigned opence_session_player_cap(const opence_session_t *s) {
     return s && s->player_cap && s->player_cap < OPENCE_SESSION_PLAYERS ? s->player_cap : OPENCE_SESSION_PLAYERS;
 }
