@@ -10,5 +10,6 @@ Checks, all hidden and one at a time (host tests, SH-4 compile checks, the SH-4 
 |---|---|---|---|
 | `shz_dce_planes.h` | `shz_dce_planes4_dist`, `shz_dce_planes4_outcode`, `shz_dce_planes4_outcode_batch` (four planes against points, one FTRV) | NO: FTRV rounds once; error <= (P + abs R) x 2^-21 | 57 -> 18 a point |
 | `shz_dce_planes.h` | `shz_dce_planes6_sphere`, `shz_dce_planes6_cull_batch` (a sphere against six planes, FTRV + 2 FIPR) | NO: the same bound | 89 -> 28 a sphere |
+| `shz_dce_xform.h` | `shz_dce_xform_vertex32` (a stream of 32-byte vertices through XMTRX with their view-space clip codes, two vertices in flight) | YES: the same FTRV, compares against one product each | a vertex: positions 19 -> 14, + side bits 36 -> 22, + all seven bits 58 -> 33 |
 
 Cycles E are estimates from a model of the SH7750 pipeline on the compiled code, every memory access a cache hit: for comparing two routines, not a console measurement. Code that must reproduce a result bit for bit takes only the routines that say YES.
