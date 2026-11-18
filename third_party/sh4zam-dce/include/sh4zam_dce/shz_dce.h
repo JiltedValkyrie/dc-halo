@@ -19,6 +19,7 @@
 #include "shz_dce_planes.h"
 #include "shz_dce_xform.h"
 #include "shz_dce_vertex.h"
+#include "shz_dce_project.h"
 #include "shz_dce_gather.h"
 #include "shz_dce_quat.h"
 #include "shz_dce_vector.h"

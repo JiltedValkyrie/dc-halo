@@ -3,8 +3,9 @@
 Based on SH4ZAM by Falco Girgis (https://github.com/gyrovorbis/sh4zam). MIT, copyright line SH4ZAM's own ("Copyright (c) 2025, 2026 Falco Girgis and SH4ZAM Contributors"). SH4ZAM is used as its own library, version 0.10.0, unmodified; none of its code is copied.
 
 Revision 2 (2026-11-18): adds the aliasing note of 1.4 (the output record type is may_alias), finding 4.11 with suggestion 8, and the run-time-width figures of 1.5.
+Revision 3 (2026-11-18): adds `shz_dce_project_vertices` (the table's row, bound (B5), section 1.8, its test counts and the note on the host's `fmaf` in section 3).
 
-What this is: a header-only include (`include/sh4zam_dce/shz_dce_*.h`, prefix `shz_dce_`) holding (a) batch routines SH4ZAM does not have and (b) reworks of some SH4ZAM routines under the same signature. It was written for a Dreamcast port of a 3D game and is game-agnostic; the three places it serves are a world (BSP) vertex transform, a character mover that reads a compressed collision mesh, and a skeleton blend. Everything below was produced without a console: the SH-4 code is compiled by sh-elf-gcc 15.2.0 (`-ml -m4-single`, `-O2` and `-O3`, with and without `-ffast-math -ffp-contract=fast -mfsrra -mfsca`) and executed instruction by instruction in an interpreter written for the purpose (section 3). Every cycle figure is therefore an ESTIMATE, written "E", from a pipeline model, cache hits assumed. Section 6 lists what only you or a console can confirm.
+What this is: a header-only include (`include/sh4zam_dce/shz_dce_*.h`, prefix `shz_dce_`) holding (a) batch routines SH4ZAM does not have and (b) reworks of some SH4ZAM routines under the same signature. It was written for a Dreamcast port of a 3D game and is game-agnostic; the places it serves are a world (BSP) vertex transform, a character mover that reads a compressed collision mesh, a skeleton blend, and, in a second project, the fused transform / clip / project pass of world and model vertices. Everything below was produced without a console: the SH-4 code is compiled by sh-elf-gcc 15.2.0 (`-ml -m4-single`, `-O2` and `-O3`, with and without `-ffast-math -ffp-contract=fast -mfsrra -mfsca`) and executed instruction by instruction in an interpreter written for the purpose (section 3). Every cycle figure is therefore an ESTIMATE, written "E", from a pipeline model, cache hits assumed. Section 6 lists what only you or a console can confirm.
 
 ## 0. Notation and the machine model
 
@@ -24,13 +25,15 @@ with p_i = 1 when i can share the cycle of i-1 (second slot, groups compatible),
         FIPR 4 | FTRV 5, 5, 6, 7 for its four lanes | FSRRA 5* | FSCA 6, 7* | fdiv 12 | fsqrt 11 | sts fpul 3 | lds fpul 1
     h:  1, except FTRV 4, FSRRA 3*, FSCA 4*
 
-The cost of a loop is C = (t(n2) - t(n1)) / (n2 - n1) cycles an element, n1 = 64, n2 = 192. Three bounds decide every design here, for a body of N instructions with n_LS, n_FE, n_EX of each scarce group:
+The cost of a loop is C = (t(n2) - t(n1)) / (n2 - n1) cycles an element, n1 = 64, n2 = 192. These bounds decide every design here, for a body of N instructions with n_LS, n_FE, n_EX of each scarce group:
 
     (B1) slots:   C >= max( n_LS , n_EX , n_FE + sum (h - 1) , ceil(N / 2) )
     (B2) serial:  written "load, compute, store" per element, C ~ sum of L along the element's longest path, because the
                   consumer of a late value stalls itself AND everything issued after it (in order)
     (B3) k elements in flight (their paths interleaved in program order): C >= max( (B1) , path / k )
     (B4) one T bit: n compares whose results are collected cost >= 2 n cycles of chain (fcmp -> T is 2)
+    (B5) a cycle whose two slots go to an EX and an FE instruction (a T reader beside the next compare, typically) has none
+                  for a load or store: with m such cycles, C >= n_LS + m
 
 SH4ZAM's routines sit at (B2) whenever they are called in a loop; the batch routines here are written to (B1).
 
@@ -43,6 +46,7 @@ Cycles E: SH4ZAM or plain scalar loop -> this library, `-O3 -ffast-math` unless 
 | `shz_dce_planes4_outcode_batch` (+ `_planes4_dist`, `_planes4_outcode`, `_planes4_set / _load`) | no plane or outcode API; XMTRX used as four plane equations | NO | beta per distance | 57 -> 18 a point (25 for the plain C form on `shz_xmtrx_transform_vec4`; 50 with `shz_vec4_dot` per plane) | planes block on 8 (it is loaded as XMTRX); points on 4, any stride that is a multiple of 4 |
 | `shz_dce_planes6_cull_batch` (+ `_planes6_sphere`, `_planes6_dist`) | sphere against a convex volume of six planes | NO | beta | 89 -> 28 a sphere (plain C form: 50 at -O3, 100 at -O2) | as above; spheres x y z r on 4 |
 | `shz_dce_xform_vertex32` (modes NONE / SIDES / FULL) | a vertex stream through XMTRX with clip codes, software-pipelined | YES against the plain FTRV loop | FTRV's own, nothing added | a vertex: 19 -> 13.9; with 4 side bits 36 -> 21.5; with all 7 bits 58 -> 32.5 | in on 4; out on 32 (one cache line a record, MOVCA); otherwise the plain form runs |
+| `shz_dce_project_vertices` (1.8) | the whole per-vertex front end of a software renderer in one pass: FTRV, a near-first clip code against four independent slopes, the screen point by FSRRA and fused sums, vertices marked "not needed" left alone | YES against the plain loop as the compiler contracts it | FTRV's and FSRRA's own, nothing added | a vertex, -O2 / -O3: with the clip tests 80 / 86 -> 33; without 45 / 46 -> 26; behind the near plane 38 -> 24; a marked vertex 11 / 12 -> 7 | in on 4, any stride >= 24 that is a multiple of 4; view and word array on 4; out on 32 (MOVCA); otherwise the plain form runs |
 | `shz_dce_vertex20_unpack` | dequantising packed vertices (16-bit grid to float) | YES for position and normal; u, v are one fused rounding | none (exact conversions, one rounding each) | 67 -> 29 a vertex (27 with out on 8, not 32) | in on 4, grid on 4, out on 32 / 8 / 4 (three paths) |
 | `shz_dce_unpack3_gather` | scattered reads from a bit-packed table of index triples | YES (integer work, 32-bit copies) | none | 44 -> 24 a vertex (34 with its prefetch passes) | everything on 4; the stream is read by aligned 32-bit words only |
 | `shz_dce_copy3_gather`, `shz_dce_prefetch_gather`, `_prefetch_copy3_gather` | the same for a float table; prefetch one batch ahead | YES / not a computation | none | copy 16 -> 12.6; prefetch 12 an index (a cost when every access hits) | 4 |
@@ -133,6 +137,34 @@ Dot products with pair loads. With FPSCR.SZ = 1 an `fmov` moves two floats in on
 
 Normalise: m^ = FIPR(v, v) with a zero lane, f^ = FSRRA(m^), three fmul. With the errors of 1.6 (here the components are exact inputs): |out_i - v_i / |v|| <= (|v_i| / |v|) (2^-23 + 2^-22.37 + 2^-24) = 3.6e-7 |v_i| / |v|; measured 1.4e-7 to 1.9e-7. Four elements an iteration, 12.75 E; the slot floor is 7, so a deeper pipeline would gain more (not built). The cross product does not gain (20 -> 20): `fmac` takes one factor from fr0 and the FPU's operations are destructive, so the loop spends 16 LS slots an element whatever is done.
 
+### 1.8 Transform, clip code and screen point in one pass: `shz_dce_project.h`
+
+Record in: `stride` bytes (>= 24, a multiple of 4) on a multiple of 4: floats x y z, then words w_3 w_4 w_5. Record out, 32 bytes on a cache line: (x', y', z') = first three lanes of XMTRX (x, y, z, 1)^T, then w_3, w_4, then the screen point (s_x, s_y, s_z); w_5 goes to a word array, the code to a byte array. The view is ten floats: four slopes a_x-, a_x+, a_y-, a_y+ (independent: the window need not be centred), a near depth z_n, focal length f, centre (c_x, c_y), depth map (z_b, z_s).
+
+    code = 1                                                                                   if z' < z_n   (near first, and alone)
+         = 2 [x' < fl(a_x- z')] + 4 [x' > fl(a_x+ z')] + 8 [y' < fl(a_y- z')] + 16 [y' > fl(a_y+ z')]   otherwise
+    i   = FSRRA( fl(z' z') )                                    = (1 / |z'|) (1 + e) ,  |e| <= eps_f + u / 2      (SH4ZAM's shz_invf_fsrra)
+    s_x = fl( c_x + fl(f x') i ) ,   s_y = fl( c_y - fl(f y') i ) ,   s_z = fl( z_b + z_s i )            each sum ONE rounding (FMAC)
+
+The screen point is written only when the near bit is clear; with it set those 12 bytes stay as MOVCA left them (undefined). A vertex whose code byte is 0x80 on entry is not touched when the caller asks for that (a lazy transform: a pass over the faces marked the vertices no visible face uses), and the routine returns how many it processed. Without the clip tests (a batch known to be inside) every code is 0 and every vertex gets its screen point. Against the exact quotient: |s_x - (c_x + f x' / |z'|)| <= |f x' / z'| (eps_f + 1.5 u) + u |s_x|: FSRRA's error and three roundings, the plain loop's own.
+
+Bit identity is against a compiler here, not against an expression. As written, `c + f * x * i` is ((f x) i) + c with three roundings; `-ffp-contract=fast` (the GNU C default) fuses the last product with the sum, which leaves fl(f x) and one FMAC. With `-ffast-math` the compiler may regroup first; sh-elf-gcc 15.2 does not, at -O2 or -O3. For s_y it negates either the product or i, and fl(-p) = -fl(p). The header's plain C form says exactly that (an explicit fused step; the product hidden from the optimiser by an empty asm statement, since it may regroup: 4.5), the SH-4 loop is compared with it byte for byte in four flag sets, and in the two that contract also with a loop written the plain way: 263 runs, 10,235 vertices each, no difference. The compiled loops of the project it was built for were read as well (three instances, their own flags): the same rounded products and fused sums. A build without contraction rounds twice and differs in the last bit of about a quarter of the screen coordinates (23% of 10^6 random operand triples of that size).
+
+Slots a vertex, with the clip tests: n_LS = 27 (14 loads: the code byte, x y z, three words, seven view constants that the destructive fmul and fmac consume; 10 stores, MOVCA among them; fldi1, one register move, one prefetch), n_FE = 17 instructions and 22 cycles with FTRV's and FSRRA's holds, N = 63, so (B1) gives 31.5. (B5) decides: the four side compares are collected two cycles apart; three T readers share their cycle with the next compare, the fourth and the final shift with a fused sum, five cycles without a load or store:
+
+    C >= n_LS + 5 + 1 (the taken loop branch) = 33 ,   reached: 33.0
+
+one vertex at a time. Every LS slot of the vertex is in use, so a second vertex in flight would have nothing to overlap with (unlike 1.3, where the next vertex's loads fill the stores' gaps). The compiled plain loop is (B2) all the way, 80 E at -O2 and 86 at -O3: the transform's 6, then 3 + 2 in series for each side compare (the product, then T, then the branch), then 3 + 5 + 3 for z'^2, the reciprocal root and a fused sum. What the order of the kernel does against that:
+
+- the position is loaded before the code byte has said whether the vertex is marked: its three loads fill the cycles in which the pipeline waits for that byte and its branch (a marked vertex costs 7 E, its position loaded and dropped), and FTRV issues in cycle 5;
+- the carried words, the line allocation and the first slopes fill FTRV's latency. MOVCA is aimed at the address of the first carried word, so the allocation and that word's store are one instruction;
+- z'^2 and FSRRA go first; FSRRA's three busy cycles are spent on the near branch and on slope loads. The side compares follow with the slope products and f y' in the gaps; x' and y' are multiplied by f in place once their own compares are behind them, which costs no register move;
+- the three fused sums end the vertex, their stores beside the code's.
+
+Without the clip tests the same loop is a serial chain, (B2): 5 (the code byte, the position, fldi1) + 6 (z') + 3 (z'^2) + 5 (FSRRA) + 2 (the third FMAC issues two cycles after the first) + 3 (its result, stored beside the loop branch) + 2 (the taken branch) = 26, against n_LS = 25; reached: 26.0 (the plain loop: 45). Two vertices in flight would reach about 24 there; not built. Behind the near plane: 24 (38).
+
+One difference from the plain loop is visible in FPSCR only: FSRRA is issued before the near branch, so it also runs for a vertex behind the near plane, and a depth of exactly 0 sets the Z flag there (no trap: the enables are off).
+
 ## 2. Reworks of existing SH4ZAM routines, and how to switch
 
 ### 2.1 Guarded roots and lengths: `shz_dce_sqrt.h` (same bits)
@@ -177,14 +209,16 @@ The interpreter (`tests/sh4run`, about 1,000 lines of C, 1,600 with its tools an
 - FIPR, FTRV, FSRRA and FSCA give the console's bits through a third party's bit-exact model: `sh4_fpu_approx.h`, MIT, (c) 2026 Stefanos Kornilios Mitsis Poiitidis (skmp), each instruction verified by its author against a Dreamcast with 0 mismatches (FSRRA on every positive normal input, 2,130,706,432 of them, and on the special operands with their FPSCR effects). It is used in the host-side tests only, kept with its own notice. Without it the interpreter falls back to exact sums rounded once. FMAC is modelled as one fused operation (Q2).
 - timing: the model of section 0. It knows no cache miss, interrupt, TLB or store queue, and has not been compared with a console.
 
-What supports the interpreter itself: (1) its decoder against GNU objdump on every 16-bit word of the code of every test executable: 110,820 words in 33 ELFs, 0 differences; (2) a self-test that compiles the same C functions natively and for the SH-4 and compares results (integer arithmetic including division steps and shifts, single and double arithmetic, fmac, conversions, argument passing), plus planted faults that must each stop a run: unaligned 16-, 32- and 64-bit accesses, an access outside RAM, r8, fr12, FPSCR.SZ and the stack pointer not restored; and a line allocated by `movca.l` and half written must show the poison in the other half.
+What supports the interpreter itself: (1) its decoder against GNU objdump on every 16-bit word of the code of every test executable: 122,174 words in 37 ELFs, 0 differences; (2) a self-test that compiles the same C functions natively and for the SH-4 and compares results (integer arithmetic including division steps and shifts, single and double arithmetic, fmac, conversions, argument passing), plus planted faults that must each stop a run: unaligned 16-, 32- and 64-bit accesses, an access outside RAM, r8, fr12, FPSCR.SZ and the stack pointer not restored; and a line allocated by `movca.l` and half written must show the poison in the other half.
 
-Per routine there are four checks, run by one driver (`python tests/run_checks.py [--only topic] [selftest host compile sh4 cycles]`): a host test on SH4ZAM's software back end against an exact reference in double or integers, built with strict flags and with `-ffast-math`; an SH-4 compile of every header alone and of the kernels with `-Wall -Wextra -Werror` (112 compiles); the SH-4 kernels executed in the interpreter in four flag sets (-O2 / -O3, strict / fast-math), comparing the asm form with the plain C form bit for bit where both use the same FTRV / FIPR, both with the exact value inside the stated bound, guard bytes, XMTRX unchanged; and the cycle table. Counts in the last full run, all passing:
+Per routine there are four checks, run by one driver (`python tests/run_checks.py [--only topic] [selftest host compile sh4 cycles]`): a host test on SH4ZAM's software back end against an exact reference in double or integers, built with strict flags and with `-ffast-math`; an SH-4 compile of every header alone and of the kernels with `-Wall -Wextra -Werror` (124 compiles); the SH-4 kernels executed in the interpreter in four flag sets (-O2 / -O3, strict / fast-math), comparing the asm form with the plain C form bit for bit where both use the same FTRV / FIPR, both with the exact value inside the stated bound, guard bytes, XMTRX unchanged; and the cycle table. Counts in the last full run, all passing:
 
     host tests (each flag set):  planes 596,358   xform 279,971   vertex 4,110,880   gather 1,006,541   quat 263,638   vector 43,081
-                                 sqrt 7,159,352   trig 12,800,006   override 140,022
+                                 sqrt 7,159,352   trig 12,800,006   override 140,022   project 164,602
     SH-4 runs (each of 4 sets):  planes 23,938   xform 38,256   vertex 440,822   gather 16,352   quat 76,125   vector 94,236
-                                 sqrt 71,001   trig 458,952
+                                 sqrt 71,001   trig 458,952   project 316,091 (441,893 in the two sets that contract)
+
+A fused multiply-add in a reference is never the host C library's `fmaf`. The one of the host compiler used here (x86_64-w64-mingw32, GCC 16.2) returns a neighbour of the correctly rounded a b + c in 241,553 of 10^6 random cases, on either side (50,954 of them the twice-rounded value); its `fma` in double, rounded to float, agrees in all 10^6. The interpreter and the SH-4 checks are built with the FMA instruction (`-mfma`), and the library's software form (1.4) is tested against integers.
 
 Four of the topics (vertex, gather, quaternion, vector) also went through a second, adversarial pass whose brief was to break the header's claims; it found, among smaller things, the NaN leak of 1.7 and a loop that ran away on a count of zero, both fixed before the numbers above.
 
