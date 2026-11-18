@@ -1,0 +1,204 @@
+/* Crash and hang screen (crash_screen.h, #439). The state half (crumb, scene, console rows) is plain C and is the same on the host; the page and the handlers are the SH-4's. */
+#include <stddef.h>
+#include <stdint.h>
+#include "crash_screen.h"
+
+#define CS_ROWS 8u                 /* console rows kept: a power of 2 */
+#define CS_COLS 46u                /* characters of a row the page shows (the overscan-safe width at x 3) */
+
+static char cs_rows[CS_ROWS][CS_COLS + 1u];
+static volatile uint32_t cs_row_next;
+static char cs_crumb[CS_COLS + 1u];
+static volatile uint32_t cs_crumb_ram, cs_crumb_vram;
+static volatile uint32_t cs_scene_at[4];   /* scene, ms, event, tag */
+
+void crash_crumb(const char *what, uint32_t ram_kb, uint32_t vram_kb) {
+    size_t i = 0;
+    if (what) for (; i < sizeof(cs_crumb) - 1u && what[i]; i++) cs_crumb[i] = what[i];
+    cs_crumb[i] = 0;
+    cs_crumb_ram = ram_kb;
+    cs_crumb_vram = vram_kb;
+}
+
+void crash_scene_tick(unsigned scene, uint32_t ms) {
+    cs_scene_at[0] = scene;
+    cs_scene_at[1] = ms;
+}
+
+void crash_scene_event(unsigned event, uint32_t tag) {
+    cs_scene_at[2] = event;
+    cs_scene_at[3] = tag;
+}
+
+void crash_log_row(const char *row) {
+    if (!row) return;
+    while (*row == '\n' || *row == '\r' || *row == ' ') row++;
+    if (!*row) return;
+    char *dst = cs_rows[cs_row_next++ & (CS_ROWS - 1u)];
+    size_t i = 0;
+    for (; i < CS_COLS && row[i] && row[i] != '\n' && row[i] != '\r'; i++) dst[i] = row[i];
+    dst[i] = 0;
+}
+
+#ifdef _arch_dreamcast
+#include <kos.h>
+#include <dc/vblank.h>
+#include <dc/pvr.h>
+#include "loading.h"   /* loading_last_stage / loading_last_asset: the load step a hang during a load stopped in */
+
+#define CS_W      640
+#define CS_SCALE  3
+#define CS_ADV    (4 * CS_SCALE)    /* 3 px glyph + 1 px gap */
+#define CS_X0     36                /* the TV's overscan eats the outer 5 %: text stays inside */
+#define CS_Y0     24
+#define CS_LINE   20
+#define CS_BG     0x3000u           /* RGB565 dark red */
+#define CS_FG     0xffffu
+
+/* 3 x 5 glyphs, one octal digit a row (bit 2 = the left column), top row first. Same order as cs_chars. */
+static const char cs_chars[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ:.,-_/=()%+?";
+static const uint16_t cs_glyph[] = {
+    075557, 026227, 071747, 071717, 055711, 074717, 074757, 071111, 075757, 075717,                  /* 0-9 */
+    025755, 065656, 074447, 065556, 074747, 074644, 074557, 055755, 072227, 011157,                  /* A-J */
+    055655, 044447, 057755, 065555, 075557, 075744, 075571, 065655, 074717, 072222,                  /* K-T */
+    055557, 055552, 055775, 055255, 055222, 071247,                                                  /* U-Z */
+    002020, 000002, 000024, 000700, 000007, 011244, 007070, 012221, 042224, 051245, 002720, 071202,  /* : . , - _ / = ( ) % + ? */
+};
+_Static_assert(sizeof(cs_glyph) / sizeof(cs_glyph[0]) == sizeof(cs_chars) - 1u, "one glyph a character");
+
+static volatile int cs_once;
+
+static void cs_char(int x, int y, char ch) {
+    if (ch >= 'a' && ch <= 'z') ch = (char)(ch - 'a' + 'A');
+    unsigned g = 0;
+    if (ch != ' ') {
+        g = cs_glyph[sizeof(cs_glyph) / sizeof(cs_glyph[0]) - 1u];   /* '?' for a character the font has not */
+        for (unsigned i = 0; cs_chars[i]; i++)
+            if (cs_chars[i] == ch) { g = cs_glyph[i]; break; }
+    }
+    for (int row = 0; row < 5; row++)
+        for (int col = 0; col < 3; col++)
+            if ((g >> ((4 - row) * 3 + (2 - col))) & 1u)
+                for (int dy = 0; dy < CS_SCALE; dy++)
+                    for (int dx = 0; dx < CS_SCALE; dx++)
+                        vram_s[(y + row * CS_SCALE + dy) * CS_W + x + col * CS_SCALE + dx] = CS_FG;
+}
+
+static int cs_text(int x, int y, const char *s, unsigned max) {
+    for (; *s && max; s++, max--, x += CS_ADV) cs_char(x, y, *s);
+    return x;
+}
+
+static int cs_hex(int x, int y, uint32_t v) {
+    for (int k = 7; k >= 0; k--, x += CS_ADV) cs_char(x, y, cs_chars[(v >> (k * 4)) & 15u]);
+    return x;
+}
+
+static int cs_dec(int x, int y, uint32_t v) {
+    char t[10];
+    int n = 0;
+    do { t[n++] = (char)('0' + v % 10u); v /= 10u; } while (v && n < 10);
+    while (n) { cs_char(x, y, t[--n]); x += CS_ADV; }
+    return x;
+}
+
+static int cs_y(int line) { return CS_Y0 + line * CS_LINE; }
+
+/* label, a gap, 8 hex digits; returns the next column after a gap */
+static int cs_pair(int x, int line, const char *label, uint32_t v) {
+    return cs_hex(cs_text(x, cs_y(line), label, 8u) + CS_ADV, cs_y(line), v) + CS_ADV;
+}
+
+/* One page: hang 0 = exception (evt = the EXPEVT KOS dispatched), 1 = hang (evt = the vertical blanks with no page flip). ctx is the stopped thread's registers. Interrupts are off
+ * from here on and it never returns. */
+static void cs_page(int hang, uint32_t evt, const irq_context_t *ctx, uint32_t tea) {
+    uint32_t st[8];
+    int n = 0;
+    const uint32_t sp = ctx->r[15], pr = ctx->pr;
+    /* stack words inside .text = return-address candidates. sp is read only when 4-aligned and in main RAM (arch_valid_address): a bad r15 must not fault again in here
+     * (a fault inside the handler resets the console) */
+    if ((sp & 3u) == 0 && arch_valid_address(sp) && arch_valid_address(sp + 511u))
+        for (const uint32_t *w = (const uint32_t *)sp; w < (const uint32_t *)(sp + 512u) && n < 8; w++)
+            if (arch_valid_text_address(*w) && *w != pr) st[n++] = *w;
+    dbglog_set_level(DBG_DEAD);            /* vid_set_mode logs through printf (the stdout lock): silenced */
+    vid_set_mode(DM_640x480, PM_RGB565);   /* then registers only; the PVR is not fed again */
+    const char *stage = loading_last_stage(), *asset = loading_last_asset();
+    for (;;) {                              /* redrawn each vblank: a render still in flight may land on the same VRAM */
+        uint32_t *fill = (uint32_t *)(void *)vram_s;
+        for (uint32_t i = 0; i < CS_W * 480u / 2u; i++) fill[i] = (uint32_t)CS_BG << 16 | CS_BG;
+        int x;
+        if (hang) {
+            x = cs_text(CS_X0, cs_y(0), "HANG  NO PAGE FLIP FOR", 40u) + CS_ADV;
+            x = cs_dec(x, cs_y(0), evt);
+            cs_text(x + CS_ADV, cs_y(0), "VBL", 3u);
+        } else {
+            x = cs_text(CS_X0, cs_y(0), "CRASH  EXPEVT", 40u) + CS_ADV;
+            cs_hex(x, cs_y(0), evt);
+        }
+        x = cs_pair(CS_X0, 1, "PC", ctx->pc);
+        cs_pair(x, 1, "PR", pr);
+        x = cs_pair(CS_X0, 2, "TEA", tea);
+        x = cs_pair(x, 2, "SP", sp);
+        cs_pair(x, 2, "SR", ctx->sr);
+        for (int k = 0; k < 16; k++) {      /* R0..RF, four a line */
+            const char lab[3] = { 'R', cs_chars[k], 0 };
+            cs_hex(cs_text(CS_X0 + (k & 3) * 12 * CS_ADV, cs_y(3 + k / 4), lab, 2u) + CS_ADV, cs_y(3 + k / 4), ctx->r[k]);
+        }
+        for (int k = 0; k < n; k++) cs_hex(CS_X0 + (k & 3) * 9 * CS_ADV, cs_y(7 + k / 4), st[k]);
+        x = cs_text(CS_X0, cs_y(9), "SCENE", 5u) + CS_ADV;
+        x = cs_dec(x, cs_y(9), cs_scene_at[0]);
+        x = cs_text(x + CS_ADV, cs_y(9), "MS", 2u) + CS_ADV;
+        x = cs_dec(x, cs_y(9), cs_scene_at[1]);
+        x = cs_text(x + CS_ADV, cs_y(9), "EV", 2u) + CS_ADV;
+        x = cs_dec(x, cs_y(9), cs_scene_at[2]);
+        x = cs_text(x + CS_ADV, cs_y(9), "TAG", 3u) + CS_ADV;
+        cs_hex(x, cs_y(9), cs_scene_at[3]);
+        x = cs_text(CS_X0, cs_y(10), "CRUMB", 5u) + CS_ADV;
+        cs_text(x, cs_y(10), cs_crumb, CS_COLS - 6u);
+        x = cs_text(CS_X0, cs_y(11), "RAM", 3u) + CS_ADV;
+        x = cs_dec(x, cs_y(11), cs_crumb_ram);
+        x = cs_text(x + CS_ADV, cs_y(11), "KB  VRAM", 8u) + CS_ADV;
+        x = cs_dec(x, cs_y(11), cs_crumb_vram);
+        cs_text(x + CS_ADV, cs_y(11), "KB  AT THE CRUMB", 16u);
+        x = cs_text(CS_X0, cs_y(12), "LOAD", 4u) + CS_ADV;
+        cs_text(x, cs_y(12), stage, CS_COLS - 5u);
+        x = cs_text(CS_X0, cs_y(13), "ASSET", 5u) + CS_ADV;
+        cs_text(x, cs_y(13), asset, CS_COLS - 6u);
+        for (uint32_t k = 0; k < CS_ROWS; k++)   /* the console rows, oldest first */
+            cs_text(CS_X0, cs_y(14 + (int)k), cs_rows[(cs_row_next + k) & (CS_ROWS - 1u)], CS_COLS);
+        vid_waitvbl();
+    }
+}
+
+static void cs_exc(irq_t code, irq_context_t *ctx, void *data) {
+    (void)data;
+    if (cs_once) for (;;) {}               /* a fault inside the page (EXC_DOUBLE_FAULT): stop, keep what is on screen */
+    cs_once = 1;
+    cs_page(0, (uint32_t)code, ctx, *(volatile uint32_t *)0xff00000cu);   /* TEA: the faulting address */
+}
+
+/* The watchdog: runs in the vblank interrupt, so a main thread stuck waiting (the TA never finishing, a spin) cannot stop it. Armed by the first page flip: the boot before the
+ * first frame (menu, VMU, language reads) draws nothing and is not watched. pvr_get_stats gives -1 while the PVR is shut down (a video change): the count restarts. */
+static void cs_vbl(uint32_t code, void *data) {
+    static uint32_t last_flips, quiet;
+    static int armed;
+    (void)code; (void)data;
+    pvr_stats_t s;
+    if (pvr_get_stats(&s) < 0) { quiet = 0; return; }
+    if (s.frame_count != last_flips) { last_flips = s.frame_count; quiet = 0; armed = 1; return; }
+    if (!armed || ++quiet < CRASH_HANG_VBLS || cs_once) return;
+    cs_once = 1;
+    cs_page(1, quiet, irq_get_context(), 0);
+}
+
+void crash_screen_init(void) {
+    static int done;
+    if (done) return;
+    done = 1;
+    irq_set_handler(EXC_UNHANDLED_EXC, cs_exc, NULL);
+    irq_set_handler(EXC_DOUBLE_FAULT, cs_exc, NULL);    /* a fault while inside an interrupt (KOS irq.c): holds the page */
+    vblank_handler_add(cs_vbl, NULL);
+}
+#else
+void crash_screen_init(void) {}
+#endif

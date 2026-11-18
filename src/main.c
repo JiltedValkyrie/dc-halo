@@ -1,5 +1,6 @@
 /* Dreamcast menu frontend; local-disc music is streamed by audio.c. */
 #include <kos.h>
+#include "crash_screen.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
@@ -528,6 +529,7 @@ static __attribute__((noinline)) void stack_peak_start(void) {
 #endif
 int main(int argc, char **argv) {
     (void)argc; (void)argv;
+    crash_screen_init();   /* #439: a CPU exception or an 8 s hang (no page flip) draws its registers and the last crumb on screen (crash_screen.h) */
 #if STACK_PEAK_ROW
     stack_peak_start();   /* PARITYTEST image only; the row is printed with HEAP after load (level.c) */
 #endif
