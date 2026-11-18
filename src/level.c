@@ -182,6 +182,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "lmlayer.h"
 #include "texanim.h"
 #include <sh4zam/shz_sh4zam.h>
+#include <sh4zam_dce/shz_dce_xform.h>   /* shz_dce_xform_vertex32: the BSP position transform with two vertices in flight (xform_positions) */
 #include "vmu.h"
 #include "rumble.h"
 #include "weapon_shake.h"   /* #173 F-WEAPON-SHAKE: the view kick of each shot (OpenCE player_effects.c camera shake) */
@@ -5470,6 +5471,9 @@ static xf_planes_t xform_planes;
 #define XF_LINE_PARTIAL(p) SHZ_PREFETCH(p)
 #endif
 #define XFORM_CLASS_FAR 1000.0f   /* the far planes bsp_xform_test.c poses go to are 45..400 wu */
+#ifndef XFORM_DCE
+#define XFORM_DCE 1   /* 1: xform_positions runs SH4ZAM-DCE's shz_dce_xform_vertex32 (needs XF_MOVCA_PARTIAL 1); 0: the plain loop below (the host byte compare and the rollback) */
+#endif
 #define XFORM_CLASS_MIN 16u   /* a chunk of fewer vertices than this costs more to classify than it saves */
 static inline __attribute__((always_inline)) uint32_t xform_positions_cls(const bsp_chunk *c, const bsp_vertex *src, const int cls, const float kx, const float ky, const float gkx, const float gky, const float nz, const float fz) {
     uint32_t any = 0;
@@ -5495,9 +5499,19 @@ static __attribute__((noinline)) uint32_t xform_positions(const bsp_chunk *c, co
         xf_planes_get(&xform_planes, view_mat.elem, kx, ky, gkx, gky, nz, fz);
         cls = xf_classify(&xform_planes, c->lo, c->hi);
     }
+#if XF_MOVCA_PARTIAL && XFORM_DCE
+    /* SH4ZAM-DCE shz_dce_xform_vertex32 (lord-sh4zam, bit-identical to xform_positions_cls below: the same FTRV on the same operands, each compare against one product rounded once, the same codes, the same
+     * OR; tests/sh4/xform_check.c boundary + tests/bsp_xform_test.c): two vertices in flight, so no store waits out FTRV's seven cycles. E cycles a vertex 24 / 45 / 59 -> 14 / 22 / 33 (class 0 / 1 / 2, cache
+     * hits, ESTIMATE: 31.7 -> 17.3 weighted by the measured class shares = about 0.9 ms a frame at 13,000 vertices). Needs: bsp_vertex and the xf record 32 B each (XF_STRIDE 8), xf on a multiple of 32 (memalign), the
+     * input on a multiple of 4; movca on the xf record's line as XF_MOVCA_PARTIAL 1 does (a partly written line, its last 12 bytes the colour pass's). */
+    _Static_assert(sizeof(bsp_vertex) == 32 && XF_STRIDE == 8, "shz_dce_xform_vertex32 walks 32 byte records on both sides");
+    const shz_dce_clip_t clip = { kx, ky, gkx, gky, nz, fz };
+    return shz_dce_xform_vertex32(xf, xf_out, &src->x, c->vertex_count, cls, &clip);
+#else
     if (cls == 0) return xform_positions_cls(c, src, 0, kx, ky, gkx, gky, nz, fz);
     if (cls == 1) return xform_positions_cls(c, src, 1, kx, ky, gkx, gky, nz, fz);
     return xform_positions_cls(c, src, 2, kx, ky, gkx, gky, nz, fz);
+#endif
 }
 
 static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c, const bsp_vertex *src, const int mode, const int floor_on, const int sample) {

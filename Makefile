@@ -16,9 +16,11 @@ DC_OUT ?= out
 # SH4ZAM (third_party/sh4zam, built with the KOS toolchain): XMTRX / FIPR math, fast sqrt, sincos, 1/x
 SH4ZAM ?= third_party/sh4zam
 SH4ZAM_LIB = $(SH4ZAM)/build/libsh4zam.a
+# SH4ZAM-DCE (third_party/sh4zam-dce): the sister include of SH4ZAM, header only (shz_dce_ routines; docs/plans/FEATURE_GAPS.md F-SH4ZAM-DCE)
+SH4ZAM_DCE ?= third_party/sh4zam-dce
 # OPTFLAGS: the game's own optimisation flags (KOS adds -O2 -fomit-frame-pointer etc. itself).
 OPTFLAGS ?= -O2
-MATHFLAGS = -I$(SH4ZAM)/include -ffast-math -ffp-contract=fast -mfsrra -mfsca -fno-math-errno
+MATHFLAGS = -I$(SH4ZAM)/include -I$(SH4ZAM_DCE)/include -ffast-math -ffp-contract=fast -mfsrra -mfsca -fno-math-errno
 # GALLERY_ONLY=1 (set by `make gallery`): the DREAMCAST MAGIC test image (docs/BUILD.md "Gallery-only test image"), its own ELF name, main.c boots into the viewer
 GALLERY_ONLY ?= 0
 NAME    = $(if $(filter 1,$(GALLERY_ONLY)),halo-dce-gallery,halo-dce)
