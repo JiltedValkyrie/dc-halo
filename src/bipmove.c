@@ -29,6 +29,10 @@
 #endif
 #include <sh4zam/shz_sh4zam.h>
 #include "bipmove.h"
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-variable"   /* shz_dce_prefetch_gather: its index product is unused where SHZ_PREFETCH is empty (the host; lord-sh4zam is told) */
+#include "../third_party/sh4zam-dce/include/sh4zam_dce/shz_dce_gather.h"   /* shz_dce_unpack3_gather / shz_dce_copy3_gather: q_test_surface's vertex reads. By path from src/, not -I: about 35 host harnesses build this file with their own flags */
+#pragma GCC diagnostic pop
 
 static float gravity_scale = 1.0f;   /* see bipmove.h */
 void bipmove_set_gravity_scale(float scale) { gravity_scale = scale > 0.0f && scale < 16.0f ? scale : 1.0f; }
@@ -45,6 +49,7 @@ float bipmove_gravity_scale(void) { return gravity_scale; }
 
 bipmove_stats_t bipmove_stats;
 int bipmove_surface_reject = 1;
+int bipmove_gather = 1;
 void bipmove_set_surface_reject(int on) { bipmove_surface_reject = on != 0; }
 #ifndef BM_REJECT_MASK
 #define BM_REJECT_MASK 0xFu   /* the box faces tested: 0xF = xy only (the default: the same rejects as all six on the a50 / a30_a replays, 4 compares a vertex instead of 6), 0x3F adds z */
@@ -54,8 +59,13 @@ bipmove_type_stat_t bipmove_type_stats[BIPMOVE_TYPE_ROWS];
 unsigned bipmove_type_stats_n;
 #ifndef BIPMOVE_NO_STATS
 #define BM_STAT(x) (bipmove_stats.x++)
+#define BM_ADD(x, n) (bipmove_stats.x += (n))
 #else
 #define BM_STAT(x) ((void)0)
+#define BM_ADD(x, n) ((void)(n))
+#endif
+#ifndef BIPMOVE_GATHER
+#define BIPMOVE_GATHER 1   /* 1: q_test_surface gathers a surface's vertices with SH4ZAM-DCE (src/bipmove.c, bipmove_gather); 0: the byte reader only, no gather code (the rollback) */
 #endif
 /* Phase timing for the Mover page (level.c), off unless bipmove_clock is set. */
 #define BM_T0() (bipmove_clock ? (bipmove_stats.clock_reads++, bipmove_clock()) : (uint64_t)0)
@@ -211,6 +221,14 @@ static int init_tables(bipmove_bsp_t *b, const uint32_t *nodes, uint32_t node_co
         return -1;
     }
     b->vert_bits = f + h[H_OFF_VERT];
+    /* SH4ZAM-DCE gather (q_test_surface): reads the stream by 32-bit words, a WIDER access than the byte reader's, so only where proven: the stream starts on a multiple of 4 (the offset and the file are,
+     * checked above), the three widths are 1..16 each and 3 to 31 bits in all (the routine's generic block; the 32-bit width has its own block, one BSP, not taken: its text is not worth it), and the stream
+     * is readable up to the next multiple of 4 after its last bit (a final word read whole). vmode 1 (a plain float table) and any wider set keep the byte reader. */
+    b->vgather = 0;
+    if (b->vmode == 0) {
+        const uint32_t w = b->bx + b->by + b->bz;
+        b->vgather = (uint8_t)(!((uintptr_t)b->vert_bits & 3) && b->bx >= 1 && b->by >= 1 && b->bz >= 1 && w >= 3 && w <= 31 && range_ok(b, h[H_OFF_VERT], 4u * (((size_t)nv * w + 31) / 32)));
+    }
     if (!range_ok(b, h[H_OFF_VSURF], 2u * nv) || (h[H_OFF_VSURF] & 3))
         return -1;
     b->vsurf = (const uint16_t *)(f + h[H_OFF_VSURF]);
@@ -677,6 +695,14 @@ static void q_test_surface(qctx_t *c, uint32_t id, bipmove_surface_t *sf) {
     }
     unsigned n = sf->n;
     float p[PRISM_POINTS][3];
+#if BIPMOVE_GATHER
+    if (bipmove_gather && b->vgather) {   /* SH4ZAM-DCE: the polygon's vertices in one gather (bit-identical to bipmove_vertex: integer extraction and 32-bit copies; lord-sh4zam, 315,357 vertices checked; tests/bipmove_gather_test.c: 81 BSPs) */
+        uint32_t idx[PRISM_POINTS];
+        for (unsigned k = 0; k < n; k++) idx[k] = sf->vertex[k];
+        shz_dce_gather_block_(p, (const uint32_t *)b->vert_bits, b->bx + b->by + b->bz, b->bx, b->by, b->bz, b->axis_x, b->axis_y, b->axis_z, idx, n, 1);   /* one block (n <= 8), prefetch passes on */
+        BM_ADD(vertex_decodes, n);
+    } else
+#endif
     for (unsigned k = 0; k < n; k++)
         bipmove_vertex(b, sf->vertex[k], p[k]);
     if (!have_box)

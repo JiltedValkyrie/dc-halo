@@ -21,11 +21,10 @@ int __wrap_pvr_prim(const void *data, size_t size) {
         }
         return -1;
     }
-    if (((uintptr_t)data & 7u) && size <= 128u) {   /* sq_fast_cpy reads 8 byte units: from an aligned copy */
-        uint8_t tmp[128] __attribute__((aligned(32)));
-        memcpy(tmp, data, size);
+    if ((uintptr_t)data & 7u) {   /* sq_fast_cpy reads 8 byte units: from an aligned copy, a size over 128 B in pieces (ta_guard_send_copy: 4 mod 8 and 160 B was an address error, #439) */
+        uint8_t tmp[TA_GUARD_PIECE] __attribute__((aligned(32)));
         if (ta_guard_logged < 4u) { ta_guard_logged++; printf("TA GUARD: a prim source at %08lx is not 8 byte aligned (%lu B): sent from a copy\n", (unsigned long)(uintptr_t)data, (unsigned long)size); }
-        return __real_pvr_prim(tmp, size);
+        return ta_guard_send_copy(data, size, __real_pvr_prim, tmp);
     }
     return __real_pvr_prim(data, size);
 }
