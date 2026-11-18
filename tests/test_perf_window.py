@@ -113,7 +113,7 @@ class Wiring(unittest.TestCase):
         self.assertRegex(cleanup, r"^\ncleanup:\n(?:#if DCE_OPENCE_WORLD_PROBE\n    if \(mp_mode==3\) mp_native_unload\(\);[^\n]*\n#endif\n)?    perf_close\(\);")   # level_view: every way out of a level comes through cleanup
         scene = level[level.index("static int play_campaign_scene("):]
         scene = scene[:scene.index("\n}\n")]
-        self.assertTrue(scene.endswith("perf_close();   /* the VERBOSE KOS counters stop with the scene */\n    return result;"))
+        self.assertTrue(scene.endswith("perf_close();   /* the VERBOSE KOS counters stop with the scene */\n    x10_swap=0;   /* #436: the gameplay loads after the scene use the arena as before */\n    return result;"))
         self.assertEqual(scene.count("return "), 2)   # the start failure (nothing drawn yet) and the end
         self.assertIn("menu_pvr_start();\n        perf_close();\n        return -1;", level)   # level_view's load failure
         callers = [line for line in level.splitlines() if "render_world();" in line and "static void" not in line]
