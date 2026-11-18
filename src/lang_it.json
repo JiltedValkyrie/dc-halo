@@ -9144,6 +9144,18 @@
    "tr": "ON"
   },
   {
+   "text": "AUTO",
+   "tr": "AUTO"
+  },
+  {
+   "text": "SECOND STICK",
+   "tr": "SECONDA LEVETTA"
+  },
+  {
+   "text": "AUTO checks the pad; ON or OFF is your choice.",
+   "tr": "AUTO controlla il pad; ON o OFF decidi tu."
+  },
+  {
    "text": "ON DISC %u: START ASKS FOR IT",
    "tr": "SUL DISCO %u: START LO RICHIEDE"
   },

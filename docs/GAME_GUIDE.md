@@ -6,6 +6,8 @@ What the menus and extras do, in the order a player meets them. The in-game menu
 sticks, so a PantherDC or a USB4Maple adapter, and lets you keep it or choose another. With a second stick, the right stick scrolls the menus up and down like the D-pad (a one-stick pad is unchanged). The answer is saved with the settings (CONTROLS changes it later). With KEYBOARD + MOUSE the menus show
 the keys (ENTER, ESC, Q, E) instead of the pad's buttons and the title says PRESS ENTER. BUTTON GUIDE lists the bindings of the scheme you picked, remaps included.
 
+**Second stick (SETTINGS > CONTROLS > SECOND STICK).** DUAL STICK looks with the right stick. AUTO (the default) checks your pad: a pad that reports a second stick, or one whose right stick has moved, has one. Some adapters (a PantherDC on a USB4Maple) send the right stick as the D-pad: then AUTO plays DUAL STICK as CLASSIC, where the D-pad looks, until the right stick is seen as a stick. ON plays the second stick whatever the pad says; OFF never does. It is saved with the settings (see [CONTROLS](CONTROLS.md)).
+
 **Fishing rod (EXP).** A Dreamcast fishing rod plays with its thumb stick and buttons. SETTINGS > CONTROLS > FISHING ROD (EXP) (OFF by default) adds tilt to look and turn, a swing for melee and the reel for fire; the row shows with or without a rod, and A on it sets the rod's level while one is plugged in (see [CONTROLS](CONTROLS.md)).
 
 ## Video settings

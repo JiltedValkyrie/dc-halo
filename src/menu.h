@@ -82,12 +82,13 @@ typedef struct {
     int scheme;       /* SCHEME_* (controls.h): classic (stick moves), southpaw (stick looks), dual stick, keyboard + mouse */
     int invert_y;     /* push up to look down */
     int look_sens;    /* 1..10, 5 = default turn rates */
+    int second_stick; /* #442 STICK2_AUTO / ON / OFF (controls.h): whether the pad has a second stick; saved in byte 366 bits 2-3 (settings.h) */
     controls_map_t maps[CONTROLS_SCHEMES];   /* the bindings of every scheme, remapped on the REMAP page */
     int rod_on;           /* FISHING ROD (EXP): 0 OFF (default: #351, the rod plays its thumb stick and buttons), 1 ON (controls_rod_apply) */
     int rod_level;        /* LEVEL ROD was pressed: rod_rest holds the level, else the automatic one (controls_rod_step) */
     int8_t rod_rest[3];   /* the rod's low-passed vector held level, counts (X, Y, Z) */
 } controls_t;
-enum { CROW_SCHEME, CROW_LOOK_SPEED, CROW_INVERT, CROW_RUMBLE, CROW_REMAP, CROW_GUIDE, CROW_DEFAULTS, CROW_ROD, CONTROLS_ROWS };   /* SETTINGS > CONTROLS; WEAPON SHAKE (#173) moved to VIDEO > EFFECTS (#197) */
+enum { CROW_SCHEME, CROW_SECOND_STICK, CROW_LOOK_SPEED, CROW_INVERT, CROW_RUMBLE, CROW_REMAP, CROW_GUIDE, CROW_DEFAULTS, CROW_ROD, CONTROLS_ROWS };   /* SETTINGS > CONTROLS; WEAPON SHAKE (#173) moved to VIDEO > EFFECTS (#197) */
 #define REMAP_ROWS (ACT_COUNT + 1)   /* every action, then "restore this scheme" */
 
 /* Video options (VIDEO page), read by the menu scene, intro and level viewer. */

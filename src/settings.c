@@ -294,7 +294,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[SETTINGS_SIZE_GRADE + 1] = (uint8_t)(video_grade_clamp(m->video.grade_contrast) + VIDEO_GRADE_RANGE);
     out[SETTINGS_SIZE_LANG] = lang_included(m->language) ? m->language : LANG_EN;   /* every ELF writes both (the MP ELF saves too) */
     out[SETTINGS_SIZE_SUBS] = m->subtitles <= MENU_SUBS_ON ? m->subtitles : MENU_SUBS_FOLLOW;
-    out[SETTINGS_SIZE_ROD] = (uint8_t)((m->controls.rod_on != 0) | (m->controls.rod_level != 0) << 1);   /* FISHING ROD (EXP) */
+    out[SETTINGS_SIZE_ROD] = (uint8_t)((m->controls.rod_on != 0) | (m->controls.rod_level != 0) << 1 | (m->controls.second_stick > 0 && m->controls.second_stick < STICK2_MODES ? m->controls.second_stick : 0) << 2);   /* FISHING ROD (EXP); #442 SECOND STICK */
     for (int i = 0; i < 3; i++) out[SETTINGS_SIZE_ROD + 1 + i] = (uint8_t)m->controls.rod_rest[i];
 #if PVR_FX_SUBSET
     out[SETTINGS_SIZE_FX] = (uint8_t)(128 | (m->video.fx_bloom_on == 1) | (m->video.fx_rays_on == 1) << 1 | (m->video.fx_vig != 0) << 2 | (m->video.fx_grain != 0) << 3);   /* BLOOM / GODRAYS / VIGNETTE / GRAIN: bit 7 = written */
@@ -419,6 +419,8 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         const int rod = size >= SETTINGS_SIZE_ROD + 4;
         m->controls.rod_on = rod ? data[SETTINGS_SIZE_ROD] & 1 : 0;
         m->controls.rod_level = rod ? data[SETTINGS_SIZE_ROD] >> 1 & 1 : 0;
+        m->controls.second_stick = rod && (data[SETTINGS_SIZE_ROD] >> 2 & 3) < STICK2_MODES ? data[SETTINGS_SIZE_ROD] >> 2 & 3 : STICK2_AUTO;   /* #442: a shorter save, or the unused 3: AUTO */
+        controls_second_stick_mode = m->controls.second_stick;
         for (int i = 0; i < 3; i++) m->controls.rod_rest[i] = rod ? (int8_t)data[SETTINGS_SIZE_ROD + 1 + i] : 0;
     }
     m->language = size > SETTINGS_SIZE_LANG && lang_included(data[SETTINGS_SIZE_LANG]) ? data[SETTINGS_SIZE_LANG] : LANG_EN;   /* F-LANG-TABLE: a shorter save, or a language this image does not carry: English */

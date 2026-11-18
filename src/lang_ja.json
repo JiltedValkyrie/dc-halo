@@ -3026,6 +3026,18 @@
    "tr": "ON"
   },
   {
+   "text": "AUTO",
+   "tr": "自動"
+  },
+  {
+   "text": "SECOND STICK",
+   "tr": "2本目のスティック"
+  },
+  {
+   "text": "AUTO checks the pad; ON or OFF is your choice.",
+   "tr": "自動はコントローラーを調べる。ON / OFFは手動。"
+  },
+  {
    "text": "ON DISC %u: START ASKS FOR IT",
    "tr": "ディスク %u: STARTで要求"
   },

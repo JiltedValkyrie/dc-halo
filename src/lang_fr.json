@@ -9958,6 +9958,18 @@
    "tr": "ON"
   },
   {
+   "text": "AUTO",
+   "tr": "AUTO"
+  },
+  {
+   "text": "SECOND STICK",
+   "tr": "SECOND STICK"
+  },
+  {
+   "text": "AUTO checks the pad; ON or OFF is your choice.",
+   "tr": "AUTO vérifie la manette ; ON ou OFF, à vous de choisir."
+  },
+  {
    "text": "ON DISC %u: START ASKS FOR IT",
    "tr": "SUR LE DISQUE %u : START LE DEMANDE"
   },

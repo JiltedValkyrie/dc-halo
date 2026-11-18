@@ -533,6 +533,13 @@ int controls_input_icon(unsigned input) {
     return -1;
 }
 
+int controls_second_stick_mode;
+int controls_second_stick_decide(int mode, unsigned caps, int seen) {
+    if (mode == STICK2_ON) return 1;
+    if (mode == STICK2_OFF) return 0;
+    return seen || ((caps & CONTROLS_CAPS_ANALOG2) == CONTROLS_CAPS_ANALOG2 && controls_caps_trusted(caps));
+}
+
 int controls_dual_fallback(int scheme, const controls_input_t *in) { return scheme == SCHEME_DUAL_STICK && in->have_pad && !in->second_stick; }
 
 int controls_scheme_effective(int scheme, const controls_input_t *in) {

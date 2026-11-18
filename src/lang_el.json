@@ -9146,6 +9146,18 @@
    "tr": "ON"
   },
   {
+   "text": "AUTO",
+   "tr": "AUTO"
+  },
+  {
+   "text": "SECOND STICK",
+   "tr": "ΔΕΥΤΕΡΟΣ ΜΟΧΛΟΣ"
+  },
+  {
+   "text": "AUTO checks the pad; ON or OFF is your choice.",
+   "tr": "Το AUTO ελέγχει το χειριστήριο· το ON ή OFF το ορίζεις εσύ."
+  },
+  {
    "text": "ON DISC %u: START ASKS FOR IT",
    "tr": "ΣΤΟΝ ΔΙΣΚΟ %u: ΤΟ START ΤΟ ΖΗΤΑ"
   },

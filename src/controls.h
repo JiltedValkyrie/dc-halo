@@ -116,6 +116,15 @@ unsigned controls_look_latch(const controls_out_t *out, float threshold);
  * D-pad looks): the DUAL STICK map's own D-pad is the grenade / grenade type / crouch, so the D-pad cannot simply be added to it. The player's maps, REMAP and BUTTON GUIDE are unchanged;
  * this is the map the frame evaluates (and the HUD prompts name). */
 int controls_dual_fallback(int scheme, const controls_input_t *in);
+/* #442 SECOND STICK (SETTINGS > CONTROLS): AUTO decides from the pad, ON plays the second stick, OFF never. Her PantherDC on a USB4Maple answers the capability word 0xFFFF3F00: EVERY bit set,
+ * the second D-pad, Z and D too (a standard Dreamcast pad is 0xFE060F00, a dual analog pad or the fishing rod 0xFE063F00; none sets Z, D or the second D-pad), with the right stick coming in as
+ * the D-pad. Such a word claims everything and is not believed: the ANALOG2 bits only count with none of those, else the stick must have been SEEN to move (controls_stick2_poll). */
+enum { STICK2_AUTO, STICK2_ON, STICK2_OFF, STICK2_MODES };
+#define CONTROLS_CAPS_NOT_SEGA 0x00F90000u   /* Z (16), D (19), the second D-pad (20-23): bits no Sega pad sets */
+#define CONTROLS_CAPS_ANALOG2 0x00003000u    /* KOS CONT_CAPABILITY_ANALOG2_X | _Y */
+static inline int controls_caps_trusted(unsigned caps) { return (caps & CONTROLS_CAPS_NOT_SEGA) == 0; }
+int controls_second_stick_decide(int mode, unsigned caps, int seen);   /* 1: the pad has a second stick */
+extern int controls_second_stick_mode;   /* STICK2_*: menu.c keeps it equal to the saved setting; controls_dc.c reads it at every poll */
 /* The scheme the frame plays: DUAL STICK on a pad with one stick, and CLASSIC + MOUSE with no mouse plugged in, play as CLASSIC (a saved choice is never changed). */
 int controls_scheme_effective(int scheme, const controls_input_t *in);
 const controls_map_t *controls_effective_map(const controls_map_t *maps, int scheme, const controls_input_t *in);

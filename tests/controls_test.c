@@ -735,7 +735,28 @@ static void test_rod_layer(void) {
     assert(controls_rod_name(" Dreamcast Fishing Controller ", 30) && !controls_rod_name("Dreamcast Twin Stick          ", 30));
 }
 
+static void test_second_stick_442(void) {
+    /* her PantherDC on a USB4Maple (b5 log): the word 0xFFFF3F00 sets every capability bit, the second D-pad, Z and D too, and sends the right stick as the D-pad */
+    const unsigned panther = 0xFFFF3F00u, standard = 0xFE060F00u, dual = 0xFE063F00u, rod = 0xFE063F00u;
+    assert(!controls_caps_trusted(panther) && controls_caps_trusted(standard) && controls_caps_trusted(dual) && controls_caps_trusted(rod));
+    assert(controls_second_stick_decide(STICK2_AUTO, dual, 0) == 1);        /* a dual analog pad: its capability bits are believed */
+    assert(controls_second_stick_decide(STICK2_AUTO, standard, 0) == 0);    /* a standard pad has none */
+    assert(controls_second_stick_decide(STICK2_AUTO, panther, 0) == 0);     /* claims everything: not believed until the stick is seen to move */
+    assert(controls_second_stick_decide(STICK2_AUTO, panther, 1) == 1);     /* seen: it is one (the old rule, kept) */
+    assert(controls_second_stick_decide(STICK2_AUTO, standard, 1) == 1);
+    assert(controls_second_stick_decide(STICK2_ON, standard, 0) == 1 && controls_second_stick_decide(STICK2_ON, panther, 0) == 1);   /* ON: forced */
+    assert(controls_second_stick_decide(STICK2_OFF, dual, 1) == 0 && controls_second_stick_decide(STICK2_OFF, panther, 1) == 0);      /* OFF: never */
+    assert(controls_second_stick_decide(99, dual, 0) == 1 && controls_second_stick_decide(-1, standard, 0) == 0);                     /* an unknown mode is AUTO */
+    /* what the frame plays: DUAL STICK on the PantherDC word falls back to CLASSIC (the right stick, a D-pad, looks), on a real dual analog pad it stays */
+    controls_input_t in; memset(&in, 0, sizeof in); in.have_pad = 1;
+    in.second_stick = controls_second_stick_decide(STICK2_AUTO, panther, 0);
+    assert(controls_scheme_effective(SCHEME_DUAL_STICK, &in) == SCHEME_CLASSIC);
+    in.second_stick = controls_second_stick_decide(STICK2_AUTO, dual, 0);
+    assert(controls_scheme_effective(SCHEME_DUAL_STICK, &in) == SCHEME_DUAL_STICK);
+}
+
 int main(void) {
+    test_second_stick_442();
     test_rod_layer();
     test_classic_mouse();
     test_wheel_step();

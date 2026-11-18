@@ -156,6 +156,7 @@ static void controls_defaults(menu_t *m) {
     m->controls.scheme = SCHEME_FACE_MOVE;   /* user 2026-10-23: SOUTHPAW (STICK LOOKS) is the default; a saved scheme byte is kept */
     m->controls.invert_y = 0;
     m->controls.look_sens = 5;
+    m->controls.second_stick = STICK2_AUTO; controls_second_stick_mode = STICK2_AUTO;   /* #442 */
     for (int s = 0; s < CONTROLS_SCHEMES; s++) controls_scheme_defaults(&m->controls.maps[s], s);
     m->controls.rod_on = 0;   /* FISHING ROD (EXP): OFF, the automatic level */
     m->controls.rod_level = 0;
@@ -2841,6 +2842,12 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case CROW_SCHEME: {   /* scheme: LEFT/RIGHT step, A cycles */
                 int step = (movement & INPUT_LEFT) ? CONTROLS_SCHEMES - 1 : 1;
                 m->controls.scheme = (m->controls.scheme + step) % CONTROLS_SCHEMES;
+                break;
+            }
+            case CROW_SECOND_STICK: {   /* #442: LEFT / RIGHT / A step AUTO, ON, OFF (wraps); applies at once */
+                int step = (movement & INPUT_LEFT) ? STICK2_MODES - 1 : 1;
+                m->controls.second_stick = (m->controls.second_stick + step) % STICK2_MODES;
+                controls_second_stick_mode = m->controls.second_stick;
                 break;
             }
             case CROW_LOOK_SPEED: {

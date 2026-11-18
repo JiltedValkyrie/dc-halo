@@ -4719,6 +4719,18 @@
    "tr": "LIGADO"
   },
   {
+   "text": "AUTO",
+   "tr": "AUTO"
+  },
+  {
+   "text": "SECOND STICK",
+   "tr": "2º ANALÓGICO"
+  },
+  {
+   "text": "AUTO checks the pad; ON or OFF is your choice.",
+   "tr": "AUTO verifica o controle; LIGADO ou DESLIGADO é escolha sua."
+  },
+  {
    "text": "ON DISC %u: START ASKS FOR IT",
    "tr": "NO DISCO %u: START PEDE O DISCO"
   },

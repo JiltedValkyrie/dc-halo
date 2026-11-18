@@ -1716,6 +1716,17 @@ int main(void) {
         assert(settings_unpack(&b, blob, SETTINGS_SIZE_ROD) == 0 && !b.controls.rod_on && !b.controls.rod_level && !b.controls.rod_rest[1]);   /* a 366 B save */
         a.controls.rod_on = 0; settings_pack(&a, blob);
         assert(blob[SETTINGS_SIZE_ROD] == 2);
+        /* #442 SECOND STICK: bits 2-3 of the same byte (0 AUTO, 1 ON, 2 OFF); a shorter save, and the unused 3, read AUTO; the rod's bits are untouched */
+        menu_init(&a); assert(a.controls.second_stick == STICK2_AUTO);
+        a.controls.rod_on = 1; a.controls.second_stick = STICK2_OFF; settings_pack(&a, blob);
+        assert(blob[SETTINGS_SIZE_ROD] == (1 | STICK2_OFF << 2));
+        menu_init(&b); assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.controls.second_stick == STICK2_OFF && b.controls.rod_on == 1 && controls_second_stick_mode == STICK2_OFF);
+        a.controls.second_stick = STICK2_ON; settings_pack(&a, blob); assert(blob[SETTINGS_SIZE_ROD] == (1 | STICK2_ON << 2));
+        blob[SETTINGS_SIZE_ROD] = (uint8_t)(3 << 2);
+        menu_init(&b); b.controls.second_stick = STICK2_ON; assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.controls.second_stick == STICK2_AUTO);   /* 3 is no mode */
+        blob[SETTINGS_SIZE_ROD] = (uint8_t)(STICK2_ON << 2);
+        menu_init(&b); b.controls.second_stick = STICK2_ON; assert(settings_unpack(&b, blob, SETTINGS_SIZE_ROD) == 0 && b.controls.second_stick == STICK2_AUTO && controls_second_stick_mode == STICK2_AUTO);   /* a 366 B save */
+        a.controls.second_stick = 9; settings_pack(&a, blob); assert(blob[SETTINGS_SIZE_ROD] >> 2 == 0);   /* a wild value is not stored */
     }
     {   /* F-LANG-TABLE SUBTITLES: byte 365, 0 follows the language (ON past English), 1 OFF, 2 ON; a shorter save follows; RESTORE ALL DEFAULTS: follow */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
