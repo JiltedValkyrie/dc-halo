@@ -757,6 +757,7 @@ int main(int argc, char **argv) {
         if (budget) ai_set_skip_budget(atoi(budget));
         if (getenv("AI_MOVE_GROUPS")) gameplay_set_move_groups((unsigned)atoi(getenv("AI_MOVE_GROUPS")));   /* #441 DEBUG AI MOVE HZ: n = round(30 / Hz); unset = every tick */
         if (getenv("AI_DETOUR_MEMO")) ai_set_detour_memo(1);
+        if (getenv("AI_DETOUR_BUDGET")) ai_set_detour_budget(1);   /* #441 DEBUG AI DETOUR BUDGET */
         if (getenv("AI_UNREACHABLE")) ai_set_unreachable(1);   /* #441 DEBUG AI UNREACHABLE */   /* #441 DEBUG AI DETOUR MEMO */
         if (want && !strcmp(want, "bip")) CHECK(rc == 0);
     }
@@ -829,6 +830,7 @@ int main(int argc, char **argv) {
     printf("step_calls %lu\nstep_us_mean %.2f\nprobe_calls %lu\nprobe_us_mean %.2f\nmover_resets %lu\n", step_timed, step_timed ? step_us_total / (double)step_timed : 0.0,
            probe_timed, probe_timed ? probe_us_total / (double)probe_timed : 0.0, (unsigned long)amove_total_resets);
     printf("async_answers %lu\nasync_slice_us_max %.1f\n", async_answers, async_us_max);   /* #122: the jobs' answers and the costliest tick slice */
+    printf("detour_deferred %lu\n", (unsigned long)ai_detour_deferred());   /* #441 AI DETOUR BUDGET: detour rings put off a tick */
     printf("skip_deferred %lu\n", (unsigned long)ai_skip_deferred());   /* F-HITCH-PROBES: corner skips the budget put off a tick */
     printf(failed ? "FAILED\n" : "ok\n");
     return failed != 0;

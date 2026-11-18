@@ -62,8 +62,8 @@ class Pins(unittest.TestCase):
         self.assertIn("#define MENU_AI_HZ_DEFAULT_IDX 29", mh)   # the Hz minus one: the default 30 is the last step
         self.assertNotIn("DETOUR_MEMO", read("src/settings.c"))
         self.assertNotIn("ai_move_hz", read("src/settings.c"))
-        self.assertIn("{ VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE },", menu)
-        self.assertEqual(len(re.findall(r"VROW_DEBUG_AI_MOVE_HZ: case VROW_DEBUG_DETOUR_MEMO: case VROW_DEBUG_AI_UNREACHABLE:", menu)), 1)   # the MP ELF greys all three (menu_dbg_row_locked)   # the MP ELF greys both (menu_dbg_row_locked)
+        self.assertIn("{ VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE, VROW_DEBUG_AI_SWARM, VROW_DEBUG_AI_DETOUR_BUDGET },", menu)
+        self.assertEqual(len(re.findall(r"VROW_DEBUG_AI_MOVE_HZ: case VROW_DEBUG_DETOUR_MEMO: case VROW_DEBUG_AI_UNREACHABLE: case VROW_DEBUG_AI_SWARM: case VROW_DEBUG_AI_DETOUR_BUDGET:", menu)), 1)   # the MP ELF greys all three (menu_dbg_row_locked)   # the MP ELF greys both (menu_dbg_row_locked)
         self.assertIn('*label = "AI MOVE HZ";', draw)
         self.assertIn('*label = "AI DETOUR MEMO";', draw)
         self.assertIn('"TOOLS", "AI", /* LANG DEV END */', draw)
@@ -80,9 +80,89 @@ class Pins(unittest.TestCase):
 
     def test_notes_are_short_and_neutral(self):
         draw = read("src/menu_draw.c")
-        for note in ("Steps a second enemies walk. Not saved.", "Stuck enemies reuse a way round found nearby. Not saved.", "Enemies drop firing spots they cannot reach. Not saved."):
+        for note in ("Steps a second enemies walk. Not saved.", "Stuck enemies reuse a way round found nearby. Not saved.", "Enemies drop firing spots they cannot reach. Not saved.", "Infection forms run straight at you. Not saved.", "Stuck enemies look for a way round one at a time. Not saved."):
             self.assertIn('*note = "%s";' % note, draw)
             self.assertLessEqual(len(note), 100)
+
+
+class DetourBudget(unittest.TestCase):
+    """#441 AI DETOUR BUDGET (a DEBUG row, default off = today): one detour ring (two body probes) a tick over all stuck units; the rest hold and ask again next tick, none waits more than 30 ticks.
+    Host harness over a10a (tests/ai_walk_test.c, AI_DETOUR_BUDGET=1): the units still arrive as often; the real c40 / a50 / b40 measurements are in docs/plans/FEATURE_GAPS.md F-AI-DETOUR-BUDGET-441."""
+
+    def test_pins(self):
+        ai, level, draw = read("src/ai.c"), read("src/level.c"), read("src/menu_draw.c")
+        self.assertIn("#define DETOUR_BUDGET 1", ai)
+        self.assertIn("#define DETOUR_MAX_WAIT 30", ai)
+        self.assertIn("if (nc->detour_ring && !detour_budget_take(nc)) {", ai)
+        self.assertIn("if (detour_budget_take(nc)) found = detour_search(w, a, nc, target, dest);", ai)
+        self.assertIn("detour_budget_left = DETOUR_BUDGET;", ai)
+        self.assertIn("ai_set_detour_budget(menu_dev_image && (dbg_bits & MENU_DBG_AI_DETOUR_BUDGET) != 0);", level)
+        self.assertIn('*label = "AI DETOUR BUDGET";', draw)
+        self.assertNotIn("DETOUR_BUDGET", read("src/settings.c"))   # session only
+
+    def test_default_off_is_today_and_on_arrives_as_often(self):
+        base = stable(run_harness(env_extra={"AI_ASYNC": "0"}))
+        on = stable(run_harness(env_extra={"AI_ASYNC": "0", "AI_DETOUR_BUDGET": "1"}))
+        self.assertEqual(base["detour_deferred"], 0)
+        arrived = lambda v: v["walk_arrived"] + v["fight_arrived"] + v["fightgrunt_arrived"]
+        self.assertGreaterEqual(arrived(on), arrived(base) * 0.95)
+
+
+class InfectionSwarm(unittest.TestCase):
+    """#441 AI INFECTION SWARM (a DEBUG row, default off): the infection form walks at its target in a direct vector, no path and no probe (OpenCE actor_type_infection.c:643-657), over the real c20 map with the
+    flood harness (tests/ai_flood_walk_test.c): the same strikes and the same closest approach as the steered walk, and the form asks no body probe."""
+
+    def test_pins(self):
+        ai, level, draw, menu = read("src/ai.c"), read("src/level.c"), read("src/menu_draw.c"), read("src/menu.c")
+        self.assertIn("static int infection_swarm_on;", ai)
+        self.assertIn("if (infection_swarm_on && a->kind == GP_INFECTION) {", ai)
+        self.assertIn("ai_set_infection_swarm(menu_dev_image && (dbg_bits & MENU_DBG_AI_SWARM) != 0);", level)
+        self.assertIn('*label = "AI INFECTION SWARM";', draw)
+        self.assertIn("case VROW_DEBUG_AI_SWARM:", menu)
+        self.assertNotIn("SWARM", read("src/settings.c"))   # session only
+
+    def run_flood(self, swarm):
+        import os
+        import shutil
+        import subprocess
+        import tempfile
+        cc = shutil.which(os.environ.get("CC", "gcc"))
+        bsp = ROOT / "assets_build/c20/bsp"
+        need = [bsp / "c20_1.dcc", bsp / "c20_1.dcb", bsp / "c20_1.dcv", ROOT / "assets_build/c20/campaign/ai.bin", ROOT / "assets_build/c40/weapons.bin", bsp / "c20_1.dcm"]
+        if not cc or not all(n.exists() for n in need):
+            self.skipTest("host gcc or the built c20 / c40 assets missing")
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "ai_flood_walk.exe"
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Dmemalign(a,n)=malloc(n)", "-I", str(ROOT / "src"),
+                            "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/ai_flood_walk_test.c"),
+                            *[str(ROOT / "src" / f) for f in ("ai.c", "ai_nav.c", "campaign.c", "gameplay.c", "weapon.c", "collision.c", "actor_mover.c", "bipmove.c")],
+                            "-lm", "-o", str(exe)], check=True)
+            env = dict(os.environ)
+            env.pop("AI_SWARM", None)
+            if swarm:
+                env["AI_SWARM"] = "1"
+            out = subprocess.run([str(exe), *map(str, need)], capture_output=True, text=True, cwd=ROOT, env=env)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("ai_flood_walk_test ok", out.stdout)
+        values = {}
+        for line in out.stdout.splitlines():
+            m = re.match(r"infection_probes (\d+)", line)
+            if m:
+                values["probes"] = int(m.group(1))
+            m = re.search(r"infection form struck (\d+)", line)
+            if m:
+                values["struck"] = int(m.group(1))
+            m = re.match(r"closest approach: .* infection form ([0-9.]+)", line)
+            if m:
+                values["closest"] = float(m.group(1))
+        return values
+
+    def test_same_strikes_and_no_probes(self):
+        steered, swarm = self.run_flood(False), self.run_flood(True)
+        self.assertGreater(steered["probes"], 0)   # c20_1: 18 probes of the steered infection forms
+        self.assertEqual(swarm["probes"], 0)
+        self.assertEqual(steered["struck"], swarm["struck"])
+        self.assertAlmostEqual(steered["closest"], swarm["closest"], places=2)
 
 
 if __name__ == "__main__":

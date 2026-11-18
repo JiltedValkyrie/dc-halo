@@ -243,6 +243,17 @@ static struct { uint32_t position, until; uint8_t kind, live; } unr[UNR_N];
 static unsigned unr_next;
 static uint32_t unr_stat[3];   /* positions marked, candidates skipped, picks that found every position marked (the unit holds) */
 static uint8_t unr_all_marked;   /* the last pick_position: every candidate it had was marked */
+/* #441 AI DETOUR BUDGET (a DEBUG row, default off = today; DEPARTURE perf, the port's own detour search): her Library with about 20 enemies runs 12 fps, and one stuck unit's detour ring is two
+ * body probes of up to 24 mover calls (up to 40-120 ms on the console, x300 ESTIMATE), asked at once by every stuck unit. The ring is budgeted like the corner skip (F-HITCH-PROBES): DETOUR_BUDGET rings a tick
+ * over all units, the rest hold where they are (as a search between two rings does) and ask again next tick; after DETOUR_MAX_WAIT ticks a unit rings whatever the budget, so none starves. */
+#define DETOUR_BUDGET 1
+#define DETOUR_MAX_WAIT 30
+static int detour_budget_on, detour_budget_left = DETOUR_BUDGET;
+static uint32_t detour_deferred_count;
+void ai_set_detour_budget(int on) { detour_budget_on = on != 0; }
+uint32_t ai_detour_deferred(void) { return detour_deferred_count; }
+static int infection_swarm_on;   /* #441 AI INFECTION SWARM, see charge() */
+void ai_set_infection_swarm(int on) { infection_swarm_on = on != 0; }
 void ai_set_unreachable(int on) { on = on != 0; if (on != unreach_on) { memset(unr, 0, sizeof unr); unr_next = 0; } unreach_on = on; }
 void ai_unreachable_stats(uint32_t out[3]) { memcpy(out, unr_stat, sizeof unr_stat); }
 static int unreach_marked(uint32_t position, unsigned kind) {
@@ -495,6 +506,7 @@ typedef struct {
     uint8_t window;         /* ticks since the progress reference was taken */
     uint8_t detour_ticks;   /* > 0: the unit heads for `detour` first */
     uint8_t skip_wait;      /* F-HITCH-PROBES: ticks its corner skip waited for the tick's probe budget */
+    uint8_t detour_wait;    /* #441 AI DETOUR BUDGET: ticks its detour ring waited for the tick's budget */
     float ref[3];           /* where the unit stood when the window began */
     float seen[3];          /* where it stood at the previous call: a jump of TELEPORT_DIST is a teleport, a checkpoint or a landing, not walking */
     float detour[3];
@@ -509,6 +521,14 @@ typedef struct {
     float pts[MAX_PATH][3];
 } nav_cache_t;
 static nav_cache_t nav_cache[GP_MAX_ACTORS];
+static int detour_budget_take(nav_cache_t *nc) {   /* #441 AI DETOUR BUDGET, 1: this unit may probe a ring now */
+    if (!detour_budget_on) return 1;
+    if (detour_budget_left > 0) { detour_budget_left--; nc->detour_wait = 0; return 1; }
+    if (nc->detour_wait >= DETOUR_MAX_WAIT) { nc->detour_wait = 0; return 1; }
+    nc->detour_wait++;
+    detour_deferred_count++;
+    return 0;
+}
 
 static uint32_t dest_key(uint32_t id, const float dest[3]) {
     uint32_t h = 2166136261u ^ id;
@@ -724,7 +744,9 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
     int found = 0;
     if (nc->detour_ring && ((uint8_t)((uint8_t)steer_tick - nc->detour_tick) != 1u || dist2d(a->pos, nc->detour_from) > DETOUR_MEMO_DIST))
         nc->detour_ring = 0;   /* #122 (Parity): a search the unit walked away from, or one a tick went by without, is dropped (its rings were probed from elsewhere) */
-    if (nc->detour_ring) {   /* #122 DETOUR RINGS: the next ring of the search a strike began */
+    if (nc->detour_ring && !detour_budget_take(nc)) {   /* #441 AI DETOUR BUDGET: the tick's rings are spent: the search waits (it is kept: the tick stamp is renewed), the unit holds below */
+        nc->detour_tick = (uint8_t)steer_tick;
+    } else if (nc->detour_ring) {   /* #122 DETOUR RINGS: the next ring of the search a strike began */
         ai_probe_caller = AI_PROBE_DETOUR;
         found = w && w->body_trace ? detour_search(w, a, nc, target, dest) : -1;
         ai_probe_caller = AI_PROBE_OTHER;
@@ -755,7 +777,8 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
                     nc->detour_ring = 1; nc->detour_found = 0; nc->detour_len = DETOUR_LENGTH * (float)nc->strikes; nc->detour_best = 1.0e30f;
                     nc->detour_none = 0; nc->detour_from[0] = a->pos[0]; nc->detour_from[1] = a->pos[1];   /* where it began (the memo of an earlier spot is not this one: known_none) */
                     ai_probe_caller = AI_PROBE_DETOUR;
-                    found = detour_search(w, a, nc, target, dest);
+                    if (detour_budget_take(nc)) found = detour_search(w, a, nc, target, dest);
+                    else nc->detour_tick = (uint8_t)steer_tick;   /* #441 AI DETOUR BUDGET: the first ring next tick (the search is set up, the unit holds below) */
                     ai_probe_caller = AI_PROBE_OTHER;
                     if (found < 0) { nc->detour_none = nc->strikes; nc->detour_from[0] = a->pos[0]; nc->detour_from[1] = a->pos[1]; nc->detour_base = base; }
                     if (detour_memo_on && found != 0) dmemo_put(a, a->pos, target, found > 0, nc->detour);
@@ -1307,6 +1330,12 @@ static void chase(const ai_world_t *w, gameplay_actor_t *a, int slot, int engage
  *     radius even without a line of sight, so a form that is within its weapon range behind a wall might stand there; the port keeps walking until it sees the target. */
 static void charge(const ai_world_t *w, ai_unit_t *u, gameplay_actor_t *a, int slot) {
     u->position = -1; u->reselect = 0; u->stall = 0; u->last_distance = 1.0e9f;
+    if (infection_swarm_on && a->kind == GP_INFECTION) {   /* #441 AI INFECTION SWARM (a DEBUG row, default off): OpenCE moves the infection form with infection_swarm_control (actor_type_infection.c:466-472 towards_prop while its attack delay is 0), a direct vector from the swarm component to the prop's body position (:643-657): no path, no probe; the walls are the mover's. DIFFERENCE kept: no leap (the form bites from the pill's edge, gameplay.c) and no move away while its delay runs. */
+        if (dist2d(a->pos, a->last_target) <= CHARGE_ACCEPT_RADIUS) { a->goal_valid = 0; return; }
+        memcpy(a->goal, a->last_target, sizeof(a->goal));
+        a->goal_valid = 1;
+        return;
+    }
     if (gameplay_actor_melee_only(a)) {
         if (dist2d(a->pos, a->last_target) <= CHARGE_ACCEPT_RADIUS) { a->goal_valid = 0; return; }
         if (steer_follow(w, a, slot, a->last_target)) { a->goal_valid = 0; a->ai_flags |= GP_AI_HOLD; }
@@ -2349,6 +2378,7 @@ static void platoon_tick(ai_state_t *s, const ai_data_t *d, const campaign_t *c,
 void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_t *g, const ai_world_t *w) {
     s->tick++;
     skip_budget_left = skip_budget_per_tick;   /* F-HITCH-PROBES: the tick's corner-skip probes */
+    detour_budget_left = DETOUR_BUDGET;        /* #441 AI DETOUR BUDGET: the tick's detour rings */
     steer_budget_left = steer_budget_per_tick; steer_tick = s->tick;   /* #122: the tick's danger / pick probes */
     if (probe_pump_fn && w) {   /* #122 ASYNC PICK: the jobs' mover calls of this tick, then the answers that came in */
         probe_pump_fn(w->user, AI_PROBE_TICK_CALLS);

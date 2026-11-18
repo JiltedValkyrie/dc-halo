@@ -129,6 +129,7 @@ static float ai_body_cb(void *user, const float a[3], const float b[3]) {
     float made = sqrtf((pos[0] - a[0]) * (pos[0] - a[0]) + (pos[1] - a[1]) * (pos[1] - a[1]));
     return made >= 0.999f * length ? 1.0f : made / length;
 }
+static unsigned infection_probes;
 static float ai_body_actor_cb(void *user, const gameplay_actor_t *actor, const float a[3], const float b[3]) {
     if (!amove_on()) return ai_body_cb(user, a, b);
     float pos[3] = { a[0], a[1], a[2] - AI_PATH_LIFT }, delta[3] = { b[0] - a[0], b[1] - a[1], 0.0f };
@@ -136,6 +137,7 @@ static float ai_body_actor_cb(void *user, const gameplay_actor_t *actor, const f
     if (length < 1.0e-4f) return 1.0f;
     amove_body_t who = { actor->id, actor->variant_tag, actor->kind, 0, actor->yaw };
     float reach = 1.0f;
+    if (actor->kind == GP_INFECTION) infection_probes++;   /* #441 AI INFECTION SWARM: the swarm walk asks no probe */
     amove_probe_reach(&who, pos, delta, &reach);   /* level.c ai_body_trace_for: the share of the walk along the slope */
     return reach >= 0.999f ? 1.0f : reach;
 }
@@ -264,6 +266,7 @@ int main(int argc, char **argv) {
         if (argc > 6 && amove_load(argv[6]) != 0) { fprintf(stderr, "mover load failed\n"); return 2; }
         gameplay_set_move_actor(w_move_slot);
         ai_set_body_trace_actor(ai_body_actor_cb);
+        ai_set_infection_swarm(getenv("AI_SWARM") != NULL);   /* #441 DEBUG AI INFECTION SWARM: the infection form walks at its target in a direct vector */
         printf("mover_bip %d\n", amove_on());
     }
     ai_data_t real;
@@ -309,6 +312,7 @@ int main(int argc, char **argv) {
     CHECK(form_pos == 0 && inf_pos == 0 && armed_pos == 0, "and none of them holds a firing position while it sees the player");
     /* the Flood body stops at the touch of the pills (gameplay.c contact_goal: OpenCE bipeds.c:2578-2611 collides a living biped with the player's pill): human form 0.18 + 0.2,
      * infection form 0.12 + 0.2. Before it walked onto the player's xy: closest 0.02 .. 0.05 wu, inside the first person camera. */
+    printf("infection_probes %u\n", infection_probes);
     printf("closest approach: weaponless form %.2f, infection form %.2f, defending weaponless form %.2f\n", form_closest, inf_closest, defending_closest);
     CHECK(form_closest >= 0.25f && inf_closest >= 0.25f && defending_closest >= 0.25f, "no Flood body walks onto the player: closest %.2f / %.2f / %.2f wu", form_closest, inf_closest, defending_closest);
     CHECK(form_closest <= 0.6f && inf_closest <= 0.6f, "and it does close to the pills' touch (%.2f / %.2f)", form_closest, inf_closest);

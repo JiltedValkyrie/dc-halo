@@ -415,7 +415,7 @@ int main(void) {
                     CHECK(tap(&d, INPUT_RIGHT) == MENU_SILENT && memcmp(&before, &d.video, sizeof before) == 0 && menu_debug_pick == 2);
                 }
             }
-        CHECK(info_rows == 6 && locked_rows == 23);   /* INFO tab 6 (FORCE RAM LADDER locked), RENDER 2, COMPARE 8, TOOLS 8, AI 3 (#441), SKULLS 1 (the Grunt party is campaign only: greyed in a match) */
+        CHECK(info_rows == 6 && locked_rows == 25);   /* INFO tab 6 (FORCE RAM LADDER locked), RENDER 2, COMPARE 8, TOOLS 8, AI 5 (#441: MOVE HZ, DETOUR MEMO, UNREACHABLE, INFECTION SWARM, DETOUR BUDGET), SKULLS 1 (the Grunt party is campaign only: greyed in a match) */
         CHECK(menu_dbg_row_locked(VROW_QUALITY) == 0 && menu_dbg_row_locked(VROW_FLASHLIGHT) == 0 && menu_dbg_row_locked(VROW_SHADER_WATER) == 0);
         menu_dev_image = 0; menu_debug_clusters = 0; menu_debug_pick = 0;
     }
