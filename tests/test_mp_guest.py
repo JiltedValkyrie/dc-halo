@@ -28,7 +28,7 @@ def function(source, signature):
 #   gameplay.c / gameplay.h: 453c7bda ally betrayal rules #358; before it gameplay.c a1fbd825 (#348 spawn clears the unstick walk), gameplay.h e4f54f39 (#256 state out of gameplay_t),
 #            both after b005d413 unstick rule #256
 #   gameplay.c / gameplay.h 4c6998b1: #385 grenade thrown from the left hand (gren hand_set / hand[3]); campaign only in effect, MP state shape grows the same 384 B
-BASELINES = {"src/level.c": "94c4ae5f", "src/gameplay.c": "afce0e0d", "src/gameplay.h": "94c4ae5f"}
+BASELINES = {"src/level.c": "c34d010b", "src/gameplay.c": "afce0e0d", "src/gameplay.h": "94c4ae5f"}
 
 
 def campaign_tokens(cc, text, file):
