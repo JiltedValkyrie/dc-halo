@@ -2,14 +2,21 @@
 
 Based on SH4ZAM by Falco Girgis (https://github.com/gyrovorbis/sh4zam). Copyright (c) 2025, 2026 Falco Girgis and SH4ZAM Contributors, MIT License (`LICENSE`).
 
-A header-only sister include of SH4ZAM for the Dreamcast's SH-4: batch routines SH4ZAM does not have, and reworked versions of some of its routines under a `shz_dce_` name with the same signature. On the SH-4 they use FTRV, FIPR and FSRRA; anywhere else they are plain C on SH4ZAM's software back end. SH4ZAM is used as its own library: put its `include` on the path next to `include/` here, then `#include <sh4zam_dce/shz_dce.h>`. `KERNEL_GUIDE.md` says how a routine is written, tested and costed.
+A header-only sister include of SH4ZAM for the Dreamcast's SH-4: batch routines SH4ZAM does not have, and reworked versions of some of its routines under a `shz_dce_` name with the same signature. On the SH-4 they use FTRV, FIPR and FSRRA; anywhere else they are plain C on SH4ZAM's software back end. SH4ZAM is used as its own library: put its `include` on the path next to `include/` here, then `#include <sh4zam_dce/shz_dce.h>`. `shz_dce_override.h` (not part of that include) puts SH4ZAM's own names on the reworks. `KERNEL_GUIDE.md` says how a routine is written, tested and costed.
 
 Checks, all hidden and one at a time (host tests, SH-4 compile checks, the SH-4 code run instruction by instruction in `tests/sh4run`, a cycle ESTIMATE table): `python tests/run_checks.py` with the repository's Python; `--only <topic>` for one header, `--hw-model off` to run without the third party's bit-exact FIPR / FTRV / FSRRA models (`tests/third_party/sh4_fpu_approx`, its own MIT notice, tests only). `tests/sh4run` stops a run on an unaligned load or store, a register a call must keep, a cache line allocated and not filled: a pass is the "alignment: checked" of every instruction a routine executed.
 
-| Header | Routine | Bit-identical to the scalar form | Cycles E (before -> after) |
+| Header | Routine | Bit-identical to the scalar form / to SH4ZAM's routine | Cycles E (before -> after) |
 |---|---|---|---|
-| `shz_dce_planes.h` | `shz_dce_planes4_dist`, `shz_dce_planes4_outcode`, `shz_dce_planes4_outcode_batch` (four planes against points, one FTRV) | NO: FTRV rounds once; error <= (P + abs R) x 2^-21 | 57 -> 18 a point |
-| `shz_dce_planes.h` | `shz_dce_planes6_sphere`, `shz_dce_planes6_cull_batch` (a sphere against six planes, FTRV + 2 FIPR) | NO: the same bound | 89 -> 28 a sphere |
-| `shz_dce_xform.h` | `shz_dce_xform_vertex32` (a stream of 32-byte vertices through XMTRX with their view-space clip codes, two vertices in flight) | YES: the same FTRV, compares against one product each | a vertex: positions 19 -> 14, + side bits 36 -> 22, + all seven bits 58 -> 33 |
+| `shz_dce_planes.h` | `shz_dce_planes4_outcode_batch`, `_planes4_dist`, `_planes4_outcode` (four planes against points, one FTRV) | NO: FTRV rounds once; error <= (P + abs R) x 2^-21 | 57 -> 18 a point |
+| `shz_dce_planes.h` | `shz_dce_planes6_cull_batch`, `_planes6_sphere` (a sphere against six planes, FTRV + 2 FIPR) | NO: the same bound | 89 -> 28 a sphere |
+| `shz_dce_xform.h` | `shz_dce_xform_vertex32` (32-byte vertices through XMTRX with their view-space clip codes, two in flight) | YES: the same FTRV, compares against one product each | a vertex: 19 -> 14, + side bits 36 -> 22, + all seven bits 58 -> 33 |
+| `shz_dce_vertex.h` | `shz_dce_vertex20_unpack` (20-byte quantised vertices to 32-byte float records) | YES for position and normal; u, v one fused rounding | 67 -> 29 a vertex |
+| `shz_dce_gather.h` | `shz_dce_unpack3_gather`, `_copy3_gather`, `_prefetch_gather` (scattered entries of a bit-packed or float table) | YES: integer work and 32-bit copies | 44 -> 24 a vertex (36.5 with its prefetch passes); copy 16 -> 12.6 |
+| `shz_dce_quat.h` | `shz_dce_quat_nlerp_batch`, `_quat_mult_batch`, `_quat_normalize_batch` | NO: FIPR and FSRRA; 2^-19 a component, (P + abs R) x 2^-20 for the product | 71 -> 28, 55 -> 27, 31 -> 11 a quaternion |
+| `shz_dce_vector.h` | `shz_dce_vec3_dot_batch`, `_vec3_normalize_batch` (FIPR, pair loads) | NO: (P + abs R) x 2^-21; about 2e-7 relative | 14 -> 7, 24 -> 12.75 a vector |
+| `shz_dce_vector.h` | `shz_dce_vec3_magnitude_fipr`, `_vec4_normalize` (reworks by FIPR), `_vec3_dot4`, `_vec3_cross_batch` | NO, within 2 and 3 ulp; dot4 and cross YES (dot4: but the sign of an exact zero) | 25 -> 18, 31 -> 24; 61 -> 50 a quad; cross 20 -> 20 (no gain) |
+| `shz_dce_sqrt.h` | `shz_dce_sqrtf`, `_inv_sqrtf`, `_hypotf`, `_vec2/3/4_magnitude`, `_magnitude_inv`, `_distance`, `_normalize_safe` (reworks: the zero test in FSRRA's shadow) | YES; on the zero path +0 where a -ffast-math build of SH4ZAM's routine hands back its operand | -O2 / -O3: 16 -> 14 / 12, 12 -> 11 / 9, vec3 length 25 -> 23 / 21, distance 31 -> 29 / 28 |
+| `shz_dce_trig.h` | `shz_dce_asinf`, `shz_dce_acosf` (reworks: one root, one quartic) | NO: within 8e-6 rad of the true angle (SH4ZAM's: 4.95e-3), no NaN past +-1 | 32 -> 28.5 |
 
 Cycles E are estimates from a model of the SH7750 pipeline on the compiled code, every memory access a cache hit: for comparing two routines, not a console measurement. Code that must reproduce a result bit for bit takes only the routines that say YES.

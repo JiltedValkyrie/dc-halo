@@ -8,7 +8,8 @@
 
 /** \file    shz_dce.h
     \brief   One include for all of SH4ZAM-DCE. shz_dce_cdefs.h says what the library is and what
-             every routine's comment promises.
+             every routine's comment promises. Every routine has a shz_dce_ name of its own;
+             shz_dce_override.h, which is not included here, puts SH4ZAM's names on the reworks.
 */
 
 #ifndef SHZ_DCE_H
@@ -17,5 +18,11 @@
 #include "shz_dce_cdefs.h"
 #include "shz_dce_planes.h"
 #include "shz_dce_xform.h"
+#include "shz_dce_vertex.h"
+#include "shz_dce_gather.h"
+#include "shz_dce_quat.h"
+#include "shz_dce_vector.h"
+#include "shz_dce_sqrt.h"
+#include "shz_dce_trig.h"
 
 #endif /* SHZ_DCE_H */

@@ -292,7 +292,8 @@ def step_cycles(env):
     lib = env.sh4zam_lib()
     for topic in env.topics("sh4/{}_bench.c"):
         src = HERE / "sh4" / f"{topic}_bench.c"
-        names = ["_" + n for n in re.findall(r"^void (bench_\w+)\(", src.read_text(encoding="utf-8"), re.M)]
+        # `void bench_x(` at the start of a line, or a one-line loop macro `F1(bench_x, ...)`
+        names = ["_" + n for n in re.findall(r"^(?:void |[A-Z][A-Z0-9]*\()(bench_\w+)[(,]", src.read_text(encoding="utf-8"), re.M)]
         report = [f"SH4ZAM-DCE cycle ESTIMATES, {topic}: the interpreter's SH7750 pipeline model on the compiled SH-4 code, cache hits assumed.",
                   "Not a console measurement. An element is one item of the batch (a point, a sphere, a vertex, a quaternion).", ""]
         for opt in ("-O2", "-O3"):
