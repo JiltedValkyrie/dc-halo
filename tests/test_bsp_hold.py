@@ -309,6 +309,21 @@ class BspArena(unittest.TestCase):
         self.assertLess(waste["a10d"], ARENA_WASTE_MAX)                   # a10d: 1.42 MB reserved beyond its own BSP
         self.assertLess(sum(1 for w in waste.values() if w > 1024 * KB), 4)
 
+    def test_x10_swap_switch_keeps_both_paths(self):
+        """#436: X10_SWAP_SEPARATE picks the old per-swap loading screen and arena rule for the a10 x10 movie (0 = the F-X10-OPENING-HOLDS chain); both paths stay compiled."""
+        self.assertIn("#define X10_SWAP_SEPARATE 1", LEVEL)   # the loading screen only; bit 2 (the arena give-back) stays compiled and off
+        self.assertIn("#define BSP_ARENA_WASTE_OLD (1536u * 1024u)", LEVEL)
+        self.assertIn("x10_swap=(uint8_t)(map_current()==MAP_A10 && scene==0 ? X10_SWAP_SEPARATE & 3 : 0);", LEVEL)   # x10 only: scene 0 of a10
+        self.assertIn("if(!(x10_swap&1u)) loading_set_hold_fill(1,frame->fade_argb);", LEVEL)   # the chain keeps its held colour when the bit is 0
+        take = LEVEL[LEVEL.index("static void *campaign_bsp_arena_take(size_t n) {"):]
+        take = take[:take.index("\n}\n")]
+        self.assertIn("(x10_swap & 2u) && campaign_bsp_placeholder_size >= n && campaign_bsp_placeholder_size - n > BSP_ARENA_WASTE_OLD", take)
+        self.assertIn("campaign_bsp_placeholder_free();", take[take.index("BSP_ARENA_WASTE_OLD"):])   # old rule: the arena goes back
+        self.assertIn("BSP_ARENA_MAP(map_current()) && campaign_bsp_placeholder_size >= n && campaign_bsp_placeholder_size - n <= BSP_ARENA_WASTE(map_current())", take)   # the chain's rule is still there
+        scene = LEVEL[LEVEL.index("static int play_campaign_scene(unsigned scene,const video_t *video) {"):]
+        scene = scene[:scene.index("\n}\n")]
+        self.assertIn("x10_swap=0;   /* #436", scene)   # gameplay loads after the scene use the arena as before
+
     def test_wiring(self):
         self.assertIn("#define BSP_ARENA 1", LEVEL)
         self.assertIn("#define BSP_ARENA_MAPS ((1u << MAP_A10) | (1u << MAP_C20) | (1u << MAP_D40))", LEVEL)   # a10, c20 (F-C20-LOAD) and d40 (F-D40C-LOAD): a50's RAM (F68, the arms) is not touched
@@ -316,7 +331,7 @@ class BspArena(unittest.TestCase):
         load = LEVEL[LEVEL.index("    void *arena = campaign_bsp_arena_take((size_t)n);"):]
         load = load[:load.index("if (!bsp && campaign_body_placeholder_held())")]
         self.assertIn("bsp = arena; bsp_in_arena = 1;", load)
-        self.assertIn("same_path = !strcmp(arena_bsp_path, path), same_sum = same_path && arena_sum(bsp, (size_t)n) == arena_bsp_sum", load)   # same BSP, block unchanged: not read again
+        self.assertIn("same_path = !strcmp(arena_bsp_path, path), same_sum = same_path && !(x10_swap & 2u) && arena_sum(bsp, (size_t)n) == arena_bsp_sum", load)   # same BSP, block unchanged: not read again (the x10 old path reads again, #436)
         self.assertLess(load.index("campaign_bsp_arena_take"), load.index("bsp = campaign_bsp_hold_take((size_t)n);"))   # the plain hold only when no arena
         unload = LEVEL[LEVEL.index("static void unload_bsp(void) {"):]
         unload = unload[:unload.index("\n}\n")]

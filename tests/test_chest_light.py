@@ -163,7 +163,7 @@ class ChestLightCarrier(unittest.TestCase):
         draw = function("draw_chunk")
         # prepare first (before any xform_chunk of the lit branch), the pass right after dyn_chunk
         self.assertRegex(draw, r"else \{\n\s*CHEST_PREPARE\(c\);[^\n]*\n\s*const int near_sample")
-        self.assertRegex(draw, r"if \(dyn_lights_on\) dyn_chunk\(c, src\);[^\n]*\n\s*CHEST_CHUNK\(c, src\);")
+        self.assertRegex(draw, r"if \(dyn_lights_on \|\| weapon_world_on\) dyn_chunk\(c, src\);[^\n]*\n\s*CHEST_CHUNK\(c, src\);")
         self.assertLess(draw.index("CHEST_PREPARE(c);"), draw.index("xform_chunk(c, src, XF_LIT, floor_on, 1)"))
         self.assertIn("CHEST_CAPTURE(pl, posed ? skin : NULL, m->nodes);", LEVEL)
         self.assertRegex(function("dyn_frame_update"), r"\{\n\s*CHEST_UPDATE\(\);")
@@ -171,7 +171,7 @@ class ChestLightCarrier(unittest.TestCase):
     def test_lazy_exact_colour_path_writes_the_floats(self):
         # xform_chunk's lazy exact path writes no float r g b; chest_chunk adds to them (dyn_shade_chunk), so a chunk the light takes must not go lazy
         body = function("xform_chunk")
-        self.assertIn("mode == XF_LIT && !sample && !dyn_lights_on && !CHEST_NEEDED", body)
+        self.assertIn("mode == XF_LIT && !sample && !dyn_lights_on && !weapon_world_on && !CHEST_NEEDED", body)
         self.assertIn("#define CHEST_NEEDED (chest_light.need)", LEVEL)
         self.assertIn("#define CHEST_NEEDED 0", LEVEL)
         self.assertIn("chest_light.need = chest_light.on && chest_wants(c);", LEVEL)

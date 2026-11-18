@@ -1228,7 +1228,7 @@ int main(void) {
     assert(m.video.far_props == 1 && video_preset_of(&m.video) != VIDEO_PRESET_CUSTOM);
     { video_t t = m.video; t.far_props = 0; assert(video_preset_of(&t) == VIDEO_PRESET_CUSTOM); video_apply_preset(&t, VIDEO_PRESET_DEFAULT); assert(t.far_props == 1); }
     /* her spec 2026-11-12: OBJECTS = OBJECT DETAIL, CUTSCENE DETAIL, OBJECT SHADOWS, ARMOUR DETAIL, CHEST MOTION; OBJECT LIGHTING sits on LIGHTING (was SHINE), FLASHLIGHT ON OBJECTS has no row (ON everywhere), the three SHINE rows are gone */
-    assert(video_tab_row_count[VIDEO_TAB_OBJECTS] == 5 && video_tab_rows[VIDEO_TAB_OBJECTS][4] == VROW_AGE);   /* OBJECT LIGHTING: no row since her decision 2026-11-12 (the LIGHTING tab is gone) */
+    assert(video_tab_row_count[VIDEO_TAB_OBJECTS] == 6 && video_tab_rows[VIDEO_TAB_OBJECTS][5] == VROW_AGE && video_tab_rows[VIDEO_TAB_OBJECTS][2] == VROW_OBJECT_LIGHTING);   /* OBJECT LIGHTING: a row again (her order 2026-11-18, #437; no row 2026-11-12 (the LIGHTING tab is gone) */
     assert(video_tab_row_count[VIDEO_TAB_RENDER] == 11 && video_tab_rows[VIDEO_TAB_RENDER][2] == VROW_DEBUG_GRENADE_FLEE);   /* #122 GRENADE FLEE, the RENDER tab's third row; then the six flashlight rows and the two lamp rows (F-LIGHT-MODES) */
     {   /* F-FLASH-TUNE: DEBUG > RENDER rows 4..9 (BEAM, then the five values), a dev image only, LEFT / RIGHT step, A does nothing, never saved, never CUSTOM, a release image keeps the release look */
         menu_t t; menu_init(&t);
@@ -1271,7 +1271,7 @@ int main(void) {
     }
     assert(seen[VROW_QUALITY] == 1);
     for (int id = VROW_QUALITY + 1; id <= VROW_SHADER_LAST; ++id)   /* every option on exactly one tab, but the three SHINE rows (locked) and FLASHLIGHT ON OBJECTS (always on) are on none (her spec 2026-11-12) */
-        assert(seen[id] == (id == VROW_WALL_REFLECTIONS || id == VROW_VEHICLE_REFLECTIONS || id == VROW_ARMOUR_REFLECTIONS || id == VROW_FLASHLIGHT || id == VROW_OBJECT_LIGHTING ? 0 : 1));   /* OBJECT LIGHTING: no row since her decision 2026-11-12 */
+        assert(seen[id] == (id == VROW_WALL_REFLECTIONS || id == VROW_VEHICLE_REFLECTIONS || id == VROW_ARMOUR_REFLECTIONS || id == VROW_FLASHLIGHT ? 0 : 1));   /* OBJECT LIGHTING: a row again (#437) */
     assert(tap(&m, INPUT_TAB_PREV) == MENU_MOVE && m.video_tab == VIDEO_TABS - 1 && m.video_row == 0);   /* L wraps to the last tab */
     assert(tap(&m, INPUT_TAB_NEXT) == MENU_MOVE && m.video_tab == VIDEO_TAB_DISPLAY);                    /* R wraps back */
     tap(&m, INPUT_UP);
@@ -1526,13 +1526,28 @@ int main(void) {
     assert(m.video.cutscene_detail == 0 && m.video.object_detail == VIDEO_OBJECT_DYNAMIC);
     tap(&m, INPUT_ACCEPT);
     assert(m.video.cutscene_detail == 1);
-    {   /* the retired values read their nearest: FIXED SUN -> SIMPLE; ROOM + LAMPS, LAMPS -> FULL */
+    {   /* the retired values read their nearest: FIXED SUN -> ROOM LIGHTS; LAMPS -> FULL; 2 is ROOM + WEAPONS (#437) */
         static const int stored[5] = { VIDEO_LIGHTING_SIMPLE, VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTS, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_LIGHTING_LAMPS };
-        static const int held[5] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_LIGHTING_LIGHTS_FULL };
+        static const int held[5] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_WEAPONS, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_LIGHTING_LIGHTS_FULL };   /* #437: 2 is ROOM + WEAPONS again */
         for (int i = 0; i < 5; i++) { menu_t s = m; s.video.object_lighting = stored[i]; menu_sanitize(&s); assert(s.video.object_lighting == held[i]); }
     }
+    {   /* #437 OBJECT LIGHTING, the OBJECTS tab's third row: ROOM LIGHTS, ROOM + WEAPONS, FULL LIGHTING in that order, steps stop at the ends; Performance sets 1, Balanced 2, no preset sets 3 */
+        menu_t t = m; video_apply_preset(&t.video, VIDEO_PRESET_PERFORMANCE);
+        assert(t.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP && video_preset_rows[VIDEO_PRESET_DEFAULT].object_lighting == VIDEO_LIGHTING_WEAPONS);
+        for (int p = 0; p < VIDEO_PRESETS; p++) assert(video_preset_rows[p].object_lighting != VIDEO_LIGHTING_LIGHTS_FULL);
+        assert(VIDEO_LIGHTING_MENU == 3 && video_lighting_order[0] == VIDEO_LIGHTING_LIGHTMAP && video_lighting_order[1] == VIDEO_LIGHTING_WEAPONS && video_lighting_order[2] == VIDEO_LIGHTING_LIGHTS_FULL);
+        vgo(&t, VROW_OBJECT_LIGHTING);
+        assert(t.video_tab == VIDEO_TAB_OBJECTS && t.video_row == 2 && t.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP);
+        assert(tap(&t, INPUT_RIGHT) == MENU_ACCEPT && t.video.object_lighting == VIDEO_LIGHTING_WEAPONS);
+        assert(tap(&t, INPUT_RIGHT) == MENU_ACCEPT && t.video.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL);
+        assert(tap(&t, INPUT_RIGHT) == MENU_SILENT && t.video.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL);   /* FULL LIGHTING is the last value */
+        assert(video_preset_of(&t.video) == VIDEO_PRESET_CUSTOM);   /* no preset holds it */
+        assert(tap(&t, INPUT_LEFT) == MENU_ACCEPT && t.video.object_lighting == VIDEO_LIGHTING_WEAPONS);
+        assert(tap(&t, INPUT_ACCEPT) == MENU_ACCEPT && t.video.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL);   /* A cycles and wraps */
+        assert(tap(&t, INPUT_ACCEPT) == MENU_ACCEPT && t.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP);
+    }
     vgo(&m, VROW_OBJECT_SHADOWS);   /* OBJECT SHADOWS */
-    assert(m.video_tab == VIDEO_TAB_OBJECTS && m.video_row == 2);
+    assert(m.video_tab == VIDEO_TAB_OBJECTS && m.video_row == 3);
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.object_shadows == 0 && video_shadow_cap[m.video.object_shadows] == 0);   /* off */
     {   /* user 2026-10-25: the menu offers OFF, ITALIAN, FAIRY, FOGGY HILL (LOW) / (HIGH), CALIBUR, WORLD SERIES in that order and stops at the ends;
@@ -1565,12 +1580,12 @@ int main(void) {
         assert(m.video.object_shadows == VIDEO_SHADOW_ITALIAN);
     }
     tap(&m, INPUT_DOWN);   /* ARMOUR DETAIL: the Chief's detail map, on / off; Balanced on */
-    assert(m.video_row == 3 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 5 && m.video.armour_detail);
+    assert(m.video_row == 4 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 6 && m.video.armour_detail);
     assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && !m.video.armour_detail);
     tap(&m, INPUT_RIGHT);
     assert(m.video.armour_detail);
     vgo(&m, VROW_AGE);   /* CHEST MOTION: the AGE slider (v38), 0 = OFF .. 99, default 35 (her word 2026-11-10), no QUALITY preset sets it, the last row */
-    assert(m.video_row == 4 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 5 && video_tab_rows[VIDEO_TAB_OBJECTS][4] == VROW_AGE &&
+    assert(m.video_row == 5 && video_tab_row_count[VIDEO_TAB_OBJECTS] == 6 && video_tab_rows[VIDEO_TAB_OBJECTS][5] == VROW_AGE &&
            m.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && VIDEO_AGE_MAX == 99 && VIDEO_AGE_OFF == 0);
     {
         const int before = video_preset_of(&m.video);

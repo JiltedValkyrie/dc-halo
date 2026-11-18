@@ -89,7 +89,7 @@ class Pak(unittest.TestCase):
             while th < h:
                 th *= 2
             vram += w * th // 2
-            for b in set(text.replace("\x1f", " ").replace("\n", " ").encode("cp1251")) | set(range(32, 127)) | {0x80}:   # MW_HARD_SPACE draws as a space
+            for b in set(text.replace("\x1f", " ").replace("\n", " ").replace("\t", " ").encode("cp1251")) | set(range(32, 127)) | {0x80}:   # MW_HARD_SPACE draws as a space; a HUD row's tab (the match HUD blob, #433) is no dossier glyph
                 self.assertNotEqual(mapping[b], 0xFFFF, f"{size} px byte {b:#x}")
 
             def height(code):
@@ -247,7 +247,7 @@ class Lifetime(unittest.TestCase):
         self.assertIn("    if dossier_ships():\n        print(f\"DOSSIER fonts: {DOSSIER_OUT} ({write_pak(DOSSIER_OUT,", conv)
         stage = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
         stage = stage[stage.index("def stage_a10_disc("):stage.index("def main(")]
-        self.assertIn("skip = RETIRED_MENU_FILES + (() if convert_fonts.dossier_ships() else (DOSSIER_FONTS_PAK, convert_fonts.DOSSIER_RU_OUT.name, convert_fonts.DOSSIER_EL_OUT.name, convert_fonts.DOSSIER_JA_OUT.name))", stage)   # H3: the Russian pak goes with it
+        self.assertIn("skip = RETIRED_MENU_FILES + switched_off + (() if convert_fonts.dossier_ships() else (DOSSIER_FONTS_PAK, convert_fonts.DOSSIER_RU_OUT.name, convert_fonts.DOSSIER_EL_OUT.name, convert_fonts.DOSSIER_JA_OUT.name))", stage)   # H3: the Russian pak goes with it
         self.assertIn("f.name not in skip:", stage)
         credits = (SRC / "credits_text.c").read_text(encoding="utf-8")
         self.assertLess(credits.index("#if MW_DOSSIER_SAIRA"), credits.index('H("Typeface"), N("Saira Semi Condensed")'))

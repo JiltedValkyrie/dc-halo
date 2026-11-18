@@ -27,6 +27,7 @@ HARNESS = r'''
 #include <stddef.h>
 #include "loading_service.h"
 #define LOADING_DRAW_MS 200
+#define CRUMB_ON 0   /* loading.c's #436 step markers: off in a release image */
 static uint64_t clock_us;
 static unsigned ticks, draws, fractions;
 static void tick(void) { ticks++; }

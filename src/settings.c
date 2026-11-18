@@ -88,6 +88,8 @@ static const video_preset_t v42_presets[VIDEO_PRESETS] = {
 };
 static inline int v42_preset_fov(int preset) { return preset < 2 ? 60 : 70; }
 static int migrate_v42;   /* settings_unpack: the save is older than v43 */
+#define SETTINGS_LIGHTING_CHOSEN 0x80u   /* bit 7 of the lighting byte (VIDEO_MORE_AT + 11): written by this build, the value is the player's */
+static int lighting_marked;   /* #437 (her order 2026-11-18: OBJECT LIGHTING is a row again): the saved lighting byte carries bit 7 when it was written by this build; a save without it holds the preset's value, as the saves of the no row days did (video_lighting_from_preset) */
 
 /* Preset p's v42 values read as its v43 ones (the fields v43 moved); WATER RIPPLES becomes the wildcard (no preset held it before v43) */
 static void v43_values(video_t *w, int p) {
@@ -340,7 +342,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[VIDEO_MORE_AT + 8] = (uint8_t)m->video.reflection_armour;
     out[VIDEO_MORE_AT + 9] = (uint8_t)(m->vmu_screen[0] | m->vmu_screen[1] << 4);    /* v18: the VMU screens, a nibble each */
     out[VIDEO_MORE_AT + 10] = m->vmu_spare;   /* the old VMU 3 / 4 nibbles (two VMUs since F-VMU-LOADOUT, her 11-03): written back as read, or VMU_SPARE_CHOSEN */
-    out[VIDEO_MORE_AT + 11] = (uint8_t)m->video.object_lighting;
+    out[VIDEO_MORE_AT + 11] = (uint8_t)(m->video.object_lighting | SETTINGS_LIGHTING_CHOSEN);   /* bit 7: the value is the player's (no version step; an older save has it clear) */
     out[VIDEO_MORE_AT + 12] = (uint8_t)m->video.object_shadows;
     out[VIDEO_MORE_AT + 13] = (uint8_t)m->video.reflection_distance;
     out[VIDEO_MORE_AT + 14] = (uint8_t)m->video.object_distance;
@@ -359,8 +361,9 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
 }
 
 
-/* OBJECT LIGHTING (her decision 2026-11-12): no row, always the preset's value (SIMPLE on Performance, FULL on Balanced). A saved byte is written and ignored: the value is the
- * preset's whichever preset the rest of the save matches; a save matching none takes Balanced's (FULL). */
+/* OBJECT LIGHTING: her decision 2026-11-12 had no row and always the preset's value (the saved byte written and ignored); her order 2026-11-18 (#437) brings the row back with three values, so a save
+ * written by this build (byte bit 7, SETTINGS_LIGHTING_CHOSEN) keeps its value. A save without the bit is from the no row days: the value is the preset's whichever preset the rest of
+ * the save matches (ROOM LIGHTS on Performance, ROOM + WEAPONS on Balanced); a save matching none takes Balanced's. */
 static void video_lighting_from_preset(video_t *v) {
     const video_preset_t *const keep = video_preset_rows;
     for (int old = 0; old < 2; old++) {   /* #333: today's presets, then the rows before #333 (a stored old Performance keeps SIMPLE) */
@@ -380,6 +383,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         return -1;
     int version = data[4];
     migrate_v42 = version < 43;
+    lighting_marked = 0;
     if (version >= 2 && size < (version >= 38 ? (size_t)SETTINGS_SIZE_V38 : (size_t)SETTINGS_SIZE_V35)) return -1;   /* versions 2 to 4 share the 320 byte blob */
     const video_preset_t *const rows_in_force = video_preset_rows;
     video_presets_saved(1);   /* #333: the steps below see the presets the save was made with (the rows before #333); put back before OBJECT LIGHTING and the FIDELITY / XTREME step */
@@ -475,7 +479,8 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             m->video.reflection_armour = q == 0 ? VIDEO_REFL_OFF : detail <= 0 ? VIDEO_REFL_BASIC : detail == 1 || !arm ? VIDEO_REFL_MEDIUM : VIDEO_REFL_FULL;
         }
         if (version >= 7) {
-            m->video.object_lighting = data[VIDEO_MORE_AT + 11];
+            m->video.object_lighting = data[VIDEO_MORE_AT + 11] & ~SETTINGS_LIGHTING_CHOSEN;
+            lighting_marked = (data[VIDEO_MORE_AT + 11] & SETTINGS_LIGHTING_CHOSEN) != 0;
             m->video.object_shadows = data[VIDEO_MORE_AT + 12];
             if (version == 23 && m->video.object_shadows == 5) m->video.object_shadows = VIDEO_SHADOW_VOLUME;   /* v23's 16 VOLUME was index 5 (5 first existed in v23) */
         }
@@ -764,7 +769,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     }
 #endif
     video_preset_rows = rows_in_force;
-    video_lighting_from_preset(&m->video);
+    if (!lighting_marked) video_lighting_from_preset(&m->video);   /* #437: a save of this build keeps the player's value; an older one takes the preset's */
     video_shine_lock(&m->video);   /* her spec 2026-11-12: the three SHINE rows are gone, an old save's values read as the locked ones (so the preset below can match) */
     {   /* FIDELITY and XTREME were removed (her spec 2026-11-12): a save that holds one reads as BALANCED, the highest remaining preset; no version step */
         const int legacy = video_preset_legacy(&m->video);

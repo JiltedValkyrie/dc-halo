@@ -53,7 +53,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("cls = xf_classify(&xform_planes, c->lo, c->hi);", s)
         self.assertIn("if (c->vertex_count >= XFORM_CLASS_MIN && fz <= XFORM_CLASS_FAR) {", s)
         self.assertIn("const uint8_t oc = cls == 0 ? 0 : cls == 1 ? outcode_sides(p.x, p.y, p.z, kx, ky) : outcode_k(p.x, p.y, p.z, kx, ky, gkx, gky, nz, fz);", s)
-        for piece in ("shz_xmtrx_load_3x4(&view_mat);", "if (i + 2 < c->vertex_count) SHZ_PREFETCH(&src[i + 2]);", "shz_dcache_alloc_line(o);", "shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z))"):
+        for piece in ("shz_xmtrx_load_3x4(&view_mat);", "if (i + 2 < c->vertex_count) SHZ_PREFETCH(&src[i + 2]);", "XF_LINE_PARTIAL(o);", "shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z))"):
             self.assertIn(piece, s)   # the hardware-proven direct transform (2026-10-23 containment) is the loop that stays
         self.assertNotIn("xfp_loop(", SOURCE)   # the batch loop that cost 286 ms on the console stays out of level.c
 
