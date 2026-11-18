@@ -62,8 +62,8 @@ class Pins(unittest.TestCase):
         self.assertIn("#define MENU_AI_HZ_DEFAULT_IDX 29", mh)   # the Hz minus one: the default 30 is the last step
         self.assertNotIn("DETOUR_MEMO", read("src/settings.c"))
         self.assertNotIn("ai_move_hz", read("src/settings.c"))
-        self.assertIn("{ VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE, VROW_DEBUG_AI_SWARM, VROW_DEBUG_AI_DETOUR_BUDGET },", menu)
-        self.assertEqual(len(re.findall(r"VROW_DEBUG_AI_MOVE_HZ: case VROW_DEBUG_DETOUR_MEMO: case VROW_DEBUG_AI_UNREACHABLE: case VROW_DEBUG_AI_SWARM: case VROW_DEBUG_AI_DETOUR_BUDGET:", menu)), 1)   # the MP ELF greys all three (menu_dbg_row_locked)   # the MP ELF greys both (menu_dbg_row_locked)
+        self.assertIn("{ VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE, VROW_DEBUG_AI_SWARM, VROW_DEBUG_AI_DETOUR_BUDGET, VROW_DEBUG_AI_SKIP_ASYNC },", menu)
+        self.assertEqual(len(re.findall(r"VROW_DEBUG_AI_MOVE_HZ: case VROW_DEBUG_DETOUR_MEMO: case VROW_DEBUG_AI_UNREACHABLE: case VROW_DEBUG_AI_SWARM: case VROW_DEBUG_AI_DETOUR_BUDGET: case VROW_DEBUG_AI_SKIP_ASYNC:", menu)), 1)   # the MP ELF greys all three (menu_dbg_row_locked)   # the MP ELF greys both (menu_dbg_row_locked)
         self.assertIn('*label = "AI MOVE HZ";', draw)
         self.assertIn('*label = "AI DETOUR MEMO";', draw)
         self.assertIn('"TOOLS", "AI", /* LANG DEV END */', draw)
@@ -80,7 +80,7 @@ class Pins(unittest.TestCase):
 
     def test_notes_are_short_and_neutral(self):
         draw = read("src/menu_draw.c")
-        for note in ("Steps a second enemies walk. Not saved.", "Stuck enemies reuse a way round found nearby. Not saved.", "Enemies drop firing spots they cannot reach. Not saved.", "Infection forms run straight at you. Not saved.", "Stuck enemies look for a way round one at a time. Not saved."):
+        for note in ("Steps a second enemies walk. Not saved.", "Stuck enemies reuse a way round found nearby. Not saved.", "Enemies drop firing spots they cannot reach. Not saved.", "Infection forms run straight at you. Not saved.", "Stuck enemies look for a way round one at a time. Not saved.", "Enemies check a shortcut over several ticks. Not saved."):
             self.assertIn('*note = "%s";' % note, draw)
             self.assertLessEqual(len(note), 100)
 
@@ -104,6 +104,34 @@ class DetourBudget(unittest.TestCase):
         base = stable(run_harness(env_extra={"AI_ASYNC": "0"}))
         on = stable(run_harness(env_extra={"AI_ASYNC": "0", "AI_DETOUR_BUDGET": "1"}))
         self.assertEqual(base["detour_deferred"], 0)
+        arrived = lambda v: v["walk_arrived"] + v["fight_arrived"] + v["fightgrunt_arrived"]
+        self.assertGreaterEqual(arrived(on), arrived(base) * 0.95)
+
+
+class SkipAsync(unittest.TestCase):
+    """#441 AI SKIP ASYNC (a DEBUG row, default off = today; timing only): the corner skip's body probe is a job the level runs 3 mover calls a tick (the pick's jobs first), the unit walks the
+    waypoint it has until the answer comes, and a clear answer skips it only while the unit is still within 3 wu of where it asked. The job's answer is the immediate probe's, bit for bit:
+    the host harness (tests/ai_walk_test.c over a10a) walks every job's question again as the immediate probe and compares the reach's bits."""
+
+    def test_pins(self):
+        ai, level, draw = read("src/ai.c"), read("src/level.c"), read("src/menu_draw.c")
+        self.assertIn("#define AI_SKIP_WAITS 2", ai)
+        self.assertIn("#define SKIP_ASYNC_DIST 3.0f", ai)
+        self.assertIn("#define AI_SKIP_PUMP_EXTRA 2", ai)
+        self.assertIn("if (skip_async_on && probe_start_fn && w && w->body_trace && nc->index < nc->count && nc->phase == 0 && !gp_kind_flies(a->kind)) {", ai)
+        self.assertIn("nc->plan_gen != skip_wait[q].plan_gen", ai)   # an answer of an older plan is dropped
+        self.assertIn("(aiq[k].caller==AI_PROBE_SKIP)==(pass==1)", level)   # the pick's jobs run before the skip's
+        self.assertIn("ai_set_skip_async(menu_dev_image && (dbg_bits & MENU_DBG_AI_SKIP_ASYNC) != 0);", level)
+        self.assertIn('*label = "AI SKIP ASYNC";', draw)
+        self.assertNotIn("SKIP_ASYNC", read("src/settings.c"))   # session only
+
+    def test_off_is_today_on_is_the_same_answers_and_arrives(self):
+        base = stable(run_harness())
+        on = stable(run_harness(env_extra={"AI_SKIP_ASYNC": "1"}))
+        self.assertEqual(base["skip_async_started"], 0)
+        self.assertGreater(on["skip_async_started"], 0)
+        self.assertEqual(on["async_mismatch"], 0)   # every job answered what the immediate probe answers
+        self.assertGreater(on["async_checked"], base["async_checked"])
         arrived = lambda v: v["walk_arrived"] + v["fight_arrived"] + v["fightgrunt_arrived"]
         self.assertGreaterEqual(arrived(on), arrived(base) * 0.95)
 

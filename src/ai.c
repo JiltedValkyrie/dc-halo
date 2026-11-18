@@ -252,6 +252,18 @@ static int detour_budget_on, detour_budget_left = DETOUR_BUDGET;
 static uint32_t detour_deferred_count;
 void ai_set_detour_budget(int on) { detour_budget_on = on != 0; }
 uint32_t ai_detour_deferred(void) { return detour_deferred_count; }
+/* #441 AI SKIP ASYNC (a DEBUG row, default off = today; DEPARTURE perf, timing only): the corner skip (F-HITCH-PROBES) asks a body probe of up to 24-32 mover calls at once (110-150 ms on the
+ * console, x300 ESTIMATE). With the row on it is a job the level runs AI_PROBE_TICK_CALLS mover calls a tick, oldest first, like the pick's (the same answer to the bit: actor_mover.c probe_run); the unit
+ * walks the waypoint it has until the answer comes. A clear answer skips the waypoint when the unit is still within SKIP_ASYNC_DIST of where it asked (and is on the same plan and waypoint), else it is
+ * dropped and asked again; a blocked answer keeps the waypoint (the sync path's phase 1). AI_SKIP_WAITS of the level's AMOVE_PROBE_JOBS jobs at most, the rest are the pick's. */
+#define AI_SKIP_WAITS 2
+#define SKIP_ASYNC_DIST 3.0f
+#define AI_SKIP_PUMP_EXTRA 2
+static int skip_async_on;
+static struct { int16_t h; int8_t slot; uint8_t index, plan_gen; uint32_t key; float from[3]; } skip_wait[AI_SKIP_WAITS];
+static uint32_t skip_async_stat[4];
+void ai_set_skip_async(int on) { skip_async_on = on != 0; }   /* answers of jobs already out are still taken when it is switched off */
+void ai_skip_async_stats(uint32_t out[4]) { for (int i = 0; i < 4; i++) out[i] = skip_async_stat[i]; }
 static int infection_swarm_on;   /* #441 AI INFECTION SWARM, see charge() */
 void ai_set_infection_swarm(int on) { infection_swarm_on = on != 0; }
 void ai_set_unreachable(int on) { on = on != 0; if (on != unreach_on) { memset(unr, 0, sizeof unr); unr_next = 0; } unreach_on = on; }
@@ -507,6 +519,7 @@ typedef struct {
     uint8_t detour_ticks;   /* > 0: the unit heads for `detour` first */
     uint8_t skip_wait;      /* F-HITCH-PROBES: ticks its corner skip waited for the tick's probe budget */
     uint8_t detour_wait;    /* #441 AI DETOUR BUDGET: ticks its detour ring waited for the tick's budget */
+    uint8_t plan_gen;       /* #441 AI SKIP ASYNC: counts its plans, so an answer of an older plan is dropped */
     float ref[3];           /* where the unit stood when the window began */
     float seen[3];          /* where it stood at the previous call: a jump of TELEPORT_DIST is a teleport, a checkpoint or a landing, not walking */
     float detour[3];
@@ -581,7 +594,7 @@ static void dmemo_put(const gameplay_actor_t *a, const float from[3], const floa
     dmemo_stat[2]++;
 }
 static void nav_plan(const ai_world_t *w, nav_cache_t *nc, const gameplay_actor_t *a, const float dest[3]) {
-    nc->index = 0; nc->count = 0; nc->phase = 0; nc->retry = 0;
+    nc->index = 0; nc->count = 0; nc->phase = 0; nc->retry = 0; nc->plan_gen++;
     memcpy(nc->dest, dest, sizeof(nc->dest));
     nc->dest_cluster = (int16_t)cluster_of(w, dest);
     if (w && w->nav) {
@@ -724,7 +737,21 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
      * pathfinding surface, no ray), and its per-tick steering is 2D math only (actor_moving.c:2104-2164 actor_destination_update: a step is
      * reached within 0.15 wu, or 0.25 wu across the next step while movement is thwarted). So the body sweep runs once per waypoint (a new plan
      * or a reached waypoint), never again while the unit walks the same leg; the 8 tick re-test is gone. */
-    if (w && w->body_trace && nc->index < nc->count && nc->phase == 0) {
+    if (skip_async_on && probe_start_fn && w && w->body_trace && nc->index < nc->count && nc->phase == 0 && !gp_kind_flies(a->kind)) {   /* #441 AI SKIP ASYNC: one job a unit, the leg it has meanwhile */
+        int q = -1, mine = 0;
+        for (int k = 0; k < AI_SKIP_WAITS; k++) { if (skip_wait[k].h && skip_wait[k].slot == slot) mine = 1; else if (!skip_wait[k].h && q < 0) q = k; }
+        if (!mine && q >= 0) {
+            const float *next = (unsigned)nc->index + 1u < nc->count ? nc->pts[nc->index + 1] : dest;
+            ai_probe_caller = AI_PROBE_SKIP;
+            const int h = body_reach_start(w, a, a->pos, next);
+            ai_probe_caller = AI_PROBE_OTHER;
+            if (h >= 0) {   /* -1: it cannot, -2: every job is busy: the unit asks again next tick */
+                skip_wait[q].h = (int16_t)(h + 1); skip_wait[q].slot = (int8_t)slot; skip_wait[q].index = nc->index; skip_wait[q].plan_gen = nc->plan_gen; skip_wait[q].key = nc->key;
+                memcpy(skip_wait[q].from, a->pos, sizeof(skip_wait[q].from));
+                nc->phase = 2; skip_async_stat[0]++;
+            }
+        }
+    } else if (w && w->body_trace && nc->index < nc->count && nc->phase == 0) {
         if (!skip_budget_per_tick || skip_budget_left > 0 || nc->skip_wait >= SKIP_MAX_WAIT) {
             nc->phase = 1; nc->skip_wait = 0;
             ai_probe_caller = AI_PROBE_SKIP;
@@ -2381,7 +2408,9 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
     detour_budget_left = DETOUR_BUDGET;        /* #441 AI DETOUR BUDGET: the tick's detour rings */
     steer_budget_left = steer_budget_per_tick; steer_tick = s->tick;   /* #122: the tick's danger / pick probes */
     if (probe_pump_fn && w) {   /* #122 ASYNC PICK: the jobs' mover calls of this tick, then the answers that came in */
-        probe_pump_fn(w->user, AI_PROBE_TICK_CALLS);
+        int pump_calls = AI_PROBE_TICK_CALLS;
+        for (int q = 0; q < AI_SKIP_WAITS; q++) if (skip_wait[q].h) { pump_calls += AI_SKIP_PUMP_EXTRA; break; }   /* #441 AI SKIP ASYNC: a skip job in flight gets AI_SKIP_PUMP_EXTRA more mover calls a tick (3 in all, about 4.5 ms on the console): the answer comes before the unit has walked its next leg */
+        probe_pump_fn(w->user, pump_calls);
         for (int q = 0; q < AI_PROBE_WAITS; q++) {
             if (!pick_wait[q].h) continue;
             float reach = 1.0f;
@@ -2397,6 +2426,23 @@ void ai_update(ai_state_t *s, const ai_data_t *d, const campaign_t *c, gameplay_
                 ai_unit_t *ou = &s->unit[o->id];
                 if (ou->position >= 0 && ou->encounter < d->encounter_count && d->encounters[ou->encounter].first_position + (uint32_t)ou->position == pick_wait[q].position) ou->reselect = 0;
             }
+        }
+    }
+    if (probe_pump_fn && w) {   /* #441 AI SKIP ASYNC: the corner skip answers that came in */
+        for (int q = 0; q < AI_SKIP_WAITS; q++) {
+            if (!skip_wait[q].h) continue;
+            float reach = 1.0f;
+            const int r = probe_poll_fn(w->user, skip_wait[q].h - 1, &reach);
+            if (r == 0) continue;
+            const int slot = skip_wait[q].slot;
+            skip_wait[q].h = 0;
+            if (r < 0 || slot < 0 || slot >= GP_MAX_ACTORS) continue;
+            nav_cache_t *nc = &nav_cache[slot];
+            const gameplay_actor_t *o = &g->actors[slot];
+            if (nc->key != skip_wait[q].key || nc->plan_gen != skip_wait[q].plan_gen || nc->index != skip_wait[q].index || nc->phase != 2 || !o->occupied) continue;   /* the plan or the waypoint moved on */
+            if (dist2d(o->pos, skip_wait[q].from) > SKIP_ASYNC_DIST) { nc->phase = 0; skip_async_stat[3]++; continue; }   /* it walked on: ask again from here */
+            if (reach >= 0.999f) { nc->index++; nc->phase = 0; skip_async_stat[1]++; }   /* the sync skip's index++; its next waypoint is asked next tick */
+            else { nc->phase = 1; skip_async_stat[2]++; }                                    /* blocked: the waypoint stays (the sync break, phase 1) */
         }
     }
     if (!d->storage) return;

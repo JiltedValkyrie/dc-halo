@@ -17980,6 +17980,7 @@ static void actor_veil_frame(float dt) {
     gameplay_set_perception(PERCEPTION_NOW());   /* DEBUG COMPARE: ENEMY EYES FROM TAGS (session only, default off) */
     ai_set_grenade_flee((dbg_bits & MENU_DBG_GRENADE_FLEE) != 0);   /* #122 DEBUG RENDER: GRENADE FLEE (session only, default off: units ignore grenades) */
     ai_set_unreachable(menu_dev_image && (dbg_bits & MENU_DBG_AI_UNREACHABLE) != 0);   /* #441 DEBUG AI > AI UNREACHABLE (session only, default off = today): OpenCE actor_perception_unreachable's 150 tick rule for the firing positions a unit could not walk to */
+    ai_set_skip_async(menu_dev_image && (dbg_bits & MENU_DBG_AI_SKIP_ASYNC) != 0);   /* #441 DEBUG AI > AI SKIP ASYNC (session only, default off = today): the corner skip's probe is a job the pump runs 3 mover calls a tick, the unit walks its leg until the answer */
     ai_set_detour_budget(menu_dev_image && (dbg_bits & MENU_DBG_AI_DETOUR_BUDGET) != 0);   /* #441 DEBUG AI > AI DETOUR BUDGET (session only, default off = today): one detour ring a tick over all stuck units, the rest hold and ask again next tick */
     ai_set_infection_swarm(menu_dev_image && (dbg_bits & MENU_DBG_AI_SWARM) != 0);   /* #441 DEBUG AI > AI INFECTION SWARM (session only, default off = today): the infection form walks at its target in a direct vector, OpenCE actor_type_infection.c:643-657 */
     ai_set_detour_memo(menu_dev_image && (dbg_bits & MENU_DBG_DETOUR_MEMO) != 0);   /* #441 DEBUG AI > AI DETOUR MEMO (session only, default off = the detour rings, byte for byte) */
@@ -36741,7 +36742,8 @@ static void aiq_pump(void *user,int calls) {
     for(int q=0;q<AMOVE_PROBE_JOBS;q++) if(aiq[q].live && aiq[q].done && gameplay.tick-aiq[q].done_tick>AIQ_TTL) aiq[q].live=0;   /* never taken */
     while(calls>0) {
         int q=-1;
-        for(int k=0;k<AMOVE_PROBE_JOBS;k++) if(aiq[k].live && !aiq[k].done && (q<0 || aiq[k].seq-aiq[q].seq>0x80000000u)) q=k;   /* the oldest */
+        for(int pass=0;pass<2 && q<0;pass++)   /* the oldest job; #441 AI SKIP ASYNC: the pick's and the others' first, the corner skip's (caller AI_PROBE_SKIP) after them */
+            for(int k=0;k<AMOVE_PROBE_JOBS;k++) if(aiq[k].live && !aiq[k].done && (aiq[k].caller==AI_PROBE_SKIP)==(pass==1) && (q<0 || aiq[k].seq-aiq[q].seq>0x80000000u)) q=k;
         if(q<0) break;
         const gameplay_actor_t *actor=aiq[q].slot>=0 ? &gameplay.actors[aiq[q].slot] : NULL;
         uint64_t t0=timer_us_gettime64();
