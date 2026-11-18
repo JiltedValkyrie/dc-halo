@@ -90,12 +90,12 @@ class RenumberTests(unittest.TestCase):
 
     def test_catalog_is_the_viewer_table(self):
         cat = bg.catalog()
-        self.assertEqual(len(cat), 70)   # the 58 + the Halo 2 Chief egg (a blank last row of HEROES, 66's entry) + the three OUTPOST female marines and the two female Spartans (HUMANS, her asks 2026-10-25) + the four b30 holo displays (PROPS, 2026-10-30)
+        self.assertEqual(len(cat), 69)   # (the flamethrower row left 2026-11-18, her call) the 58 + the Halo 2 Chief egg (a blank last row of HEROES, 66's entry) + the three OUTPOST female marines and the two female Spartans (HUMANS, her asks 2026-10-25) + the four b30 holo displays (PROPS, 2026-10-30)
         ready = [e["label"] for e in cat if (e["label"] in bg.READY or e["tab"] in bg.READY_TABS) and e["label"] not in bg.DEFERRED]
-        self.assertEqual(len(ready), 70)   # 23 characters + the ring (G1b), 10 vehicles (G1c), 13 weapons and 15 props (G1d, + the holo displays): the whole catalog
+        self.assertEqual(len(ready), 69)   # 23 characters + the ring (G1b), 10 vehicles (G1c), 12 weapons and 15 props (G1d, + the holo displays): the whole catalog
         self.assertEqual(sum(1 for e in cat if e["tab"] == "VEHICLES" and e["label"] in ready), 10)
-        self.assertEqual([e["index"] for e in cat], list(range(70)))
-        self.assertEqual([e["index"] for e in cat if e["tag"] in bg.BODY_VIEWS], [65, 66, 67, 68, 69])   # last: no index before them moves
+        self.assertEqual([e["index"] for e in cat], list(range(69)))
+        self.assertEqual([e["index"] for e in cat if e["tag"] in bg.BODY_VIEWS], [64, 65, 66, 67, 68])   # last: no index before them moves
         self.assertIn("CORTANA", [e["label"] for e in cat])
         self.assertIn("CORTANA", bg.PACKAGES)
 
@@ -266,7 +266,7 @@ class RealBuildTests(unittest.TestCase):
         """A shader_transparent_meter is a gauge OpenCE draws empty at rest; the viewer pak carries it as an additive map flagged SHADER_METER (convert_models.py,
         level.c gallery_meter_tint breathes it)."""
         d = self.disc1
-        rifle = next(r for r in self.rows() if r["catalog"] == 42)
+        rifle = next(r for r in self.rows() if r["catalog"] == 41)
         blob = d[rifle["model_off"]:rifle["model_off"] + rifle["model_size"]]
         sh_off, sh_n = bg.sections(blob)[:2]
         meters = [struct.unpack_from("<IHHII", blob, sh_off + k * 16) for k in range(sh_n)]

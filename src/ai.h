@@ -193,6 +193,14 @@ void ai_set_vehicle_danger(ai_vehicle_danger_fn fn);
 /* #122 Halo: DCE DEPARTURE (her order 2026-11-08, F-GRENADE-FLEE-OFF): 1 = units notice a live grenade and dive or walk out of its zone (F-AI-GRENADE-DANGER, OpenCE
  * actions.c:4432); 0 (the default, every image) = they ignore grenades: no zone, no notice, no flee probes. DEBUG > RENDER GRENADE FLEE sets it, this session only. */
 void ai_set_grenade_flee(int on);
+/* #441 DEBUG > AI > AI DETOUR MEMO (dev images, session only): a stuck unit takes the detour another unit found at the same spot (0.25 wu cell, same waypoint, same kind) for 30 s instead of probing the six
+ * headings again; off = the rings, byte for byte. Stats: answers with a detour, answers 'none', stores. A Dreamcast departure (docs/plans/FEATURE_GAPS.md F-AI-PERF-441). */
+void ai_set_detour_memo(int on);
+void ai_detour_memo_stats(uint32_t out[3]);
+/* #441 DEBUG > AI > AI UNREACHABLE (dev images, session only): a firing position a unit gave up on counts as unreachable for its kind for 150 ticks (OpenCE actor_perception_unreachable, actor_perception.c:3691-3710,
+ * :4351-4355); pick_position skips it, and a unit whose every position is marked holds instead of walking at the target. Off = today, byte for byte. Stats: marked, skipped, holds. */
+void ai_set_unreachable(int on);
+void ai_unreachable_stats(uint32_t out[3]);
 void ai_set_grenade_stagger(int on);   /* #122 F-GRENADE-STAGGER: 1 (default) the staggered heading-first grenade walk, 0 the OpenCE timing (host tests) */
 /* OpenCE biped mover (src/actor_mover.c): the same walk question as ai_world_t.body_trace asked for ONE actor, so level.c can answer it with a stateless probe of that actor's own
  * biped row (pill radius, slope limit: biped_get_physics_pill, bipeds.c:665). Registered here and not as a member (every positional ai_world_t initialiser would break); used

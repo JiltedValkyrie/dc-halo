@@ -219,6 +219,7 @@ int menu_debug_clusters, menu_debug_pick, menu_debug_teleport = -1;
 int menu_theatre_pick = THEATRE_FIRST_PICK;
 int menu_carve_start = MENU_CARVE_START_DEFAULT, menu_carve_end = MENU_CARVE_END_DEFAULT, menu_carve_lum_pct, menu_carve_share_pct;   /* #293 */
 int menu_enemy_cap, menu_enemy_fade = MENU_ENEMY_FADE_DEFAULT;   /* #265 */
+int menu_ai_move_hz = MENU_AI_HZ_DEFAULT_IDX;   /* #441 */
 int menu_vig_classic;   /* #333 */
 const theatre_scene_t theatre_scenes[THEATRE_SCENES] = {
     { 0, 0, "A10 X10" }, { 0, 1, "A10 X20" }, { 0, 3, "A10 X20 HANDOVER" }, { 0, 2, "A10 X30" },
@@ -279,6 +280,7 @@ int menu_dbg_row_locked(int row) {   /* her order 2026-11-05: a match shows debu
         case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_DEBUG_GRENADE_FLEE:
         case VROW_FLASH_BEAM: case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER:   /* F-FLASH-TUNE: never in a match */
         case VROW_LAMP_FILL: case VROW_LAMP_SWEEP: case VROW_FLASH_CARVE_START: case VROW_FLASH_CARVE_END: case VROW_DEBUG_ENEMY_CAP: case VROW_DEBUG_ENEMY_FADE:
+        case VROW_DEBUG_AI_MOVE_HZ: case VROW_DEBUG_DETOUR_MEMO: case VROW_DEBUG_AI_UNREACHABLE:   /* #441 */
         case VROW_TOOL_TELEPORT: case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT:
         case VROW_TOOL_GIVE_SHIELD: case VROW_TOOL_GIVE_CAMO: case VROW_TOOL_THEATRE: case VROW_SKULL_GRUNT: return 1;
         default: return 0;
@@ -319,12 +321,13 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS },   /* RENDER */
     { VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON },   /* COMPARE */
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO },   /* TOOLS */
+    { VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE },   /* AI (#441; off in a match, greyed) */
     { VROW_SKULL_GRUNT },   /* SKULLS (off in a match, greyed) */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 3, 4, 4, 9, 7, 2, 8, 8, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 3, 4, 4, 9, 7, 2, 8, 8, 3, 1 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 3, 4, 4, 5, 7, 2, 8, 8, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 3, 4, 4, 5, 7, 2, 8, 8, 3, 1 };
 #endif
 #else
 #if PVR_FX_LIVE
@@ -351,13 +354,14 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_CMP_HIDE, VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON,
       VROW_FLASH_CARVE_START, VROW_FLASH_CARVE_END },   /* COMPARE + the flashlight's CARVE rows (#293: RENDER is full at 11) */
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE, VROW_TOOL_LOOK_DIAG, VROW_TOOL_DIRECT_FX },   /* TOOLS (LOOK DIAGONAL #266 b3, DIRECT RENDER #278) */
+    { VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE },   /* AI (#441): MOVE HZ, DETOUR MEMO, UNREACHABLE, session only */
     PVR_FX_TAB_ROWS
     { VROW_SKULL_GRUNT },   /* SKULLS */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 4 + PVR_FX_CAMERA_N, 5, 6, 11, 9, 11, 11, 10, PVR_FX_TAB_COUNTS 1 };   /* the test image's EFFECTS has no BLOOM / GODRAYS rows (11 + 2 would pass VIDEO_TAB_MAX_ROWS) */
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 4 + PVR_FX_CAMERA_N, 5, 6, 11, 9, 11, 11, 10, 3, PVR_FX_TAB_COUNTS 1 };   /* the test image's EFFECTS has no BLOOM / GODRAYS rows (11 + 2 would pass VIDEO_TAB_MAX_ROWS) */
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 4 + PVR_FX_CAMERA_N, 5, 6, 5 + PVR_FX_EFFECTS_N, 9, 11, 11, 11, PVR_FX_TAB_COUNTS 1 };   /* FILTER: DISPLAY 9 -> 8, EFFECTS +1 (her order 2026-11-13) */
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 4 + PVR_FX_CAMERA_N, 5, 6, 5 + PVR_FX_EFFECTS_N, 9, 11, 11, 11, 3, PVR_FX_TAB_COUNTS 1 };   /* FILTER: DISPLAY 9 -> 8, EFFECTS +1 (her order 2026-11-13) */
 #endif
 #endif
 const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_WEAPONS, VIDEO_LIGHTING_LIGHTS_FULL };   /* ROOM LIGHTS, ROOM + WEAPONS, FULL LIGHTING (#437) */
@@ -825,7 +829,7 @@ void menu_sanitize(menu_t *m) {
     m->video.debug_ship_cards = menu_dev_image && m->video.debug_ship_cards != 0;   /* DEBUG rows: OFF in a release image, whatever the save holds */
     if (!menu_dev_image) memset(m->video.flash_tune, 0, sizeof(m->video.flash_tune));   /* F-FLASH-TUNE: a release image draws the release beam */
     if (!menu_dev_image) { menu_carve_start = MENU_CARVE_START_DEFAULT; menu_carve_end = MENU_CARVE_END_DEFAULT; menu_vig_classic = 0; }   /* #293, #333: likewise */
-    if (!menu_dev_image) { menu_enemy_cap = 0; menu_enemy_fade = MENU_ENEMY_FADE_DEFAULT; }   /* #265: a release image keeps the release rule */
+    if (!menu_dev_image) { menu_enemy_cap = 0; menu_enemy_fade = MENU_ENEMY_FADE_DEFAULT; menu_ai_move_hz = MENU_AI_HZ_DEFAULT_IDX; }   /* #265, #441: a release image keeps the release rule */
     m->video.look_diag = menu_dev_image && m->video.look_diag >= -2 && m->video.look_diag <= 2 ? m->video.look_diag : 0;   /* #266 b3: a release image looks at AIM_LOOK_DIAG_K */
     m->video.direct_fx = menu_dev_image && m->video.direct_fx != 0;   /* #278: a release image draws the particles with pvr_prim */
 #if PVR_FX_SUBSET
@@ -975,6 +979,7 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_FLASH_CARVE_START: return ends_at(menu_carve_start, MENU_CARVE_START_STEPS);   /* #293 */
         case VROW_DEBUG_ENEMY_CAP: return ends_at(menu_enemy_cap, MENU_ENEMY_CAP_STEPS);   /* #265 */
         case VROW_DEBUG_ENEMY_FADE: return ends_at(menu_enemy_fade, MENU_ENEMY_FADE_STEPS);
+        case VROW_DEBUG_AI_MOVE_HZ: return ends_at(menu_ai_move_hz, MENU_AI_HZ_STEPS);   /* #441 */
         case VROW_FLASH_CARVE_END: return ends_at(menu_carve_end, MENU_CARVE_END_STEPS);
         case VROW_TOOL_TELEPORT: return ends_at(menu_debug_pick, menu_debug_clusters);
         case VROW_ANTI_ALIASING: return ends_at(v->anti_aliasing, VIDEO_AA_COUNT);
@@ -2658,6 +2663,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case VROW_DEBUG_ENEMY_FADE:
                 if (!menu_dev_image || accept || !step_option(&menu_enemy_fade, MENU_ENEMY_FADE_STEPS, movement, 0)) return MENU_SILENT;
                 break;
+            case VROW_DEBUG_AI_MOVE_HZ:   /* #441: LEFT / RIGHT step 1 Hz, A does nothing; applies at once (level.c actor_veil_frame), never saved */
+                if (!menu_dev_image || accept || !step_option(&menu_ai_move_hz, MENU_AI_HZ_STEPS, movement, 0)) return MENU_SILENT;
+                break;
             case VROW_FLASH_CARVE_START:   /* #293: LEFT / RIGHT step, A does nothing; applies at once (level.c video_apply_options), never saved */
                 if (!menu_dev_image || accept || !step_option(&menu_carve_start, MENU_CARVE_START_STEPS, movement, 0)) return MENU_SILENT;
                 break;
@@ -2778,12 +2786,12 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case VROW_DEBUG_SERIAL: if (!menu_dev_image) return MENU_SILENT; m->video.debug_serial ^= 1; break;
             case VROW_SKULL_GRUNT: m->video.skull_party ^= 1; break;   /* LEFT / RIGHT / A all flip it; the campaign reads it at once (level.c video_apply_options) */
             case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_KEEPNAMES: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS:
-            case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT: case VROW_CMP_PERCEPTION: case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_DEBUG_GRENADE_FLEE: {
+            case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT: case VROW_CMP_PERCEPTION: case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_DEBUG_GRENADE_FLEE: case VROW_DEBUG_DETOUR_MEMO: case VROW_DEBUG_AI_UNREACHABLE: {
                 static const struct { video_row_id_t row; unsigned bit; } bits[] = {
                     { VROW_DEBUG_MEMLOG, MENU_DBG_MEMLOG }, { VROW_DEBUG_LOGSCREEN, MENU_DBG_LOGSCREEN }, { VROW_DEBUG_KEEPNAMES, MENU_DBG_KEEPNAMES },
                     { VROW_CMP_HIDE, MENU_DBG_HIDE_OFF }, { VROW_CMP_TREES, MENU_DBG_QUADS_OFF }, { VROW_CMP_ROCKS, MENU_DBG_ROCKS_OFF },
                     { VROW_CMP_BALANCED, MENU_DBG_BALANCED_OFF }, { VROW_CMP_SPHERE, MENU_DBG_SPHERE_OFF }, { VROW_TOOL_GOD, MENU_DBG_GOD }, { VROW_TOOL_FREEZE, MENU_DBG_FREEZE },
-                    { VROW_TOOL_VIS, MENU_DBG_VIS_OFF }, { VROW_TOOL_LIFT, MENU_DBG_LIFT_OFF }, { VROW_CMP_PERCEPTION, MENU_DBG_PERCEPTION }, { VROW_CMP_BOULDER_HULLS, MENU_DBG_BOULDER_HULLS }, { VROW_CMP_REJECT_OFF, MENU_DBG_REJECT_OFF }, { VROW_CMP_KEEP_ON, MENU_DBG_KEEP_ON }, { VROW_DEBUG_GRENADE_FLEE, MENU_DBG_GRENADE_FLEE } };
+                    { VROW_TOOL_VIS, MENU_DBG_VIS_OFF }, { VROW_TOOL_LIFT, MENU_DBG_LIFT_OFF }, { VROW_CMP_PERCEPTION, MENU_DBG_PERCEPTION }, { VROW_CMP_BOULDER_HULLS, MENU_DBG_BOULDER_HULLS }, { VROW_CMP_REJECT_OFF, MENU_DBG_REJECT_OFF }, { VROW_CMP_KEEP_ON, MENU_DBG_KEEP_ON }, { VROW_DEBUG_GRENADE_FLEE, MENU_DBG_GRENADE_FLEE }, { VROW_DEBUG_DETOUR_MEMO, MENU_DBG_DETOUR_MEMO }, { VROW_DEBUG_AI_UNREACHABLE, MENU_DBG_AI_UNREACHABLE } };
                 if (!menu_dev_image) return MENU_SILENT;
                 for (size_t i = 0; i < sizeof(bits) / sizeof(bits[0]); i++) {
                     if (bits[i].row != (video_row_id_t)video_tab_rows[m->video_tab][*row]) continue;

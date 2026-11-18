@@ -260,6 +260,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #endif
 #include "atan2_refined.h"
 #include "finite_f32.h"
+#include "sh4der_guard.h"   /* SH4DER-PVR (public repo, vendored): sh4der_tri_area_ok, the zero-area triangle test of clip_emit's fan (the RT audit, 2026-11-18) */
 #include "crash_screen.h"   /* #439: the crash / hang page's crumb, scene position and console rows */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
@@ -4996,8 +4997,12 @@ static void clip_emit(const float *p0, const float *p1, const float *p2) {
         if (count < 3)
             return;
     }
-    for (int i = 1; i + 1 < count; i++)
+    for (int i = 1; i + 1 < count; i++) {
+        /* a vertex exactly on a clip plane makes its lerp (t = 1) a copy of itself: the fan then holds a repeated point and a triangle with no area, which a real PVR draws as a line (the black slash
+         * class; an emulator draws nothing). Every vertex here is at or in front of near_z, so the test is the guard's own (sh4der_guard.h: twice the area in x / z, y / z under 1e-7, or a non finite point). */
+        if (!sh4der_tri_area_ok(poly[0], poly[i], poly[i + 1], near_z, SH4DER_GUARD_MIN_AREA2)) continue;
         emit(poly[0], poly[i], poly[i + 1]);
+    }
 }
 
 /* F-WATER-ALPHA-POP: water's Fresnel and surf's mask alpha live per vertex in xf_argb; a clipped triangle packed draw_alpha (255) and turned solid whenever it crossed the
@@ -17974,6 +17979,9 @@ static void actor_veil_frame(float dt) {
     gameplay_set_awake_range(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on && !hide_off ? AI_AWAKE_RANGE : 0.0f);   /* a match: no distance cap (her rule; plan section 5) */
     gameplay_set_perception(PERCEPTION_NOW());   /* DEBUG COMPARE: ENEMY EYES FROM TAGS (session only, default off) */
     ai_set_grenade_flee((dbg_bits & MENU_DBG_GRENADE_FLEE) != 0);   /* #122 DEBUG RENDER: GRENADE FLEE (session only, default off: units ignore grenades) */
+    ai_set_unreachable(menu_dev_image && (dbg_bits & MENU_DBG_AI_UNREACHABLE) != 0);   /* #441 DEBUG AI > AI UNREACHABLE (session only, default off = today): OpenCE actor_perception_unreachable's 150 tick rule for the firing positions a unit could not walk to */
+    ai_set_detour_memo(menu_dev_image && (dbg_bits & MENU_DBG_DETOUR_MEMO) != 0);   /* #441 DEBUG AI > AI DETOUR MEMO (session only, default off = the detour rings, byte for byte) */
+    gameplay_set_move_groups(menu_dev_image && campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on ? (unsigned)((30 + menu_ai_move_hz_value() / 2) / menu_ai_move_hz_value()) : 1u);   /* #441 DEBUG AI > AI MOVE HZ: n = round(30 / Hz) (session only; 30 Hz = 1 = every tick, OpenCE: gameplay.c gp_move_groups) */
     bipmove_set_surface_reject(!(dbg_bits & MENU_DBG_REJECT_OFF));   /* DEBUG COMPARE: SURFACE REJECT OFF (session only, default off = the reject is ON): the exact early out of q_test_surface */
     objcoll_set_mover_hulls((dbg_bits & MENU_DBG_BOULDER_HULLS) != 0);   /* DEBUG COMPARE: BOULDER HULLS (session only, default off): the movers read the baked convex hulls of the four a50 boulder types, shots keep the real rock */
     gameplay_set_freeze_ai((dbg_bits & MENU_DBG_FREEZE) && !cinematic_on && !cinema_mode);   /* DEBUG TOOLS: FREEZE AI (never in a scripted scene: its actors run the script) */

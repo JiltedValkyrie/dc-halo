@@ -176,7 +176,7 @@ typedef struct {
 } video_t;
 enum { MENU_DBG_MEMLOG = 1u, MENU_DBG_LOGSCREEN = 2u, MENU_DBG_KEEPNAMES = 4u, MENU_DBG_HIDE_OFF = 8u, MENU_DBG_QUADS_OFF = 16u, MENU_DBG_ROCKS_OFF = 32u,
        MENU_DBG_BALANCED_OFF = 64u, MENU_DBG_SPHERE_OFF = 128u, MENU_DBG_GOD = 256u, MENU_DBG_FREEZE = 512u, MENU_DBG_VIS_OFF = 1024u, MENU_DBG_LIFT_OFF = 2048u, MENU_DBG_PERCEPTION = 4096u, MENU_DBG_BOULDER_HULLS = 8192u, MENU_DBG_REJECT_OFF = 16384u, MENU_DBG_KEEP_ON = 32768u, MENU_DBG_ALL = 65535u,
-       MENU_DBG_GRENADE_FLEE = 65536u };   /* #122: above MENU_DBG_ALL, so settings.c never saves or loads it: every boot starts OFF */   /* GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF and KEEP_ON are this session only (settings.c) */
+       MENU_DBG_GRENADE_FLEE = 65536u, MENU_DBG_DETOUR_MEMO = 131072u, MENU_DBG_AI_UNREACHABLE = 262144u };   /* #122: above MENU_DBG_ALL, so settings.c never saves or loads it: every boot starts OFF */   /* GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF and KEEP_ON are this session only (settings.c) */
 /* MULTIPLAYER (her order 2026-11-05: every debug enhancement and cheat is OFF in a match, a match shows debug INFORMATION only). INFO = the bits that only show or log:
  * MEMLOG, LOGSCREEN, KEEPNAMES (with DEBUG INFO, SERIAL LOG and UPFAILS, which are not bits). CHEAT = every other bit: they change what is drawn, simulated or given (HIDE_OFF, QUADS_OFF,
  * ROCKS_OFF, BALANCED_OFF, SPHERE_OFF, GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF, KEEP_ON), and with them the cards, FORCE RAM LADDER, TELEPORT and GIVE.
@@ -211,6 +211,12 @@ static inline float menu_carve_end_value(void) { return 0.20f + (float)menu_carv
 #define MENU_ENEMY_FADE_STEPS 4
 #define MENU_ENEMY_FADE_DEFAULT 2   /* 80 wu */
 extern int menu_enemy_cap, menu_enemy_fade;
+/* #441 DEBUG > AI > AI MOVE HZ (dev images, her order 2026-11-18): the steps a second the campaign AI walks, 1 .. 30, 30 = every tick (OpenCE, the default and the release value). Stored as the Hz minus one so the
+ * default is the last step; not saved; level.c actor_veil_frame turns it into gameplay_set_move_groups (round(30 / Hz)) each frame, so a change acts at once. */
+#define MENU_AI_HZ_STEPS 30
+#define MENU_AI_HZ_DEFAULT_IDX 29
+extern int menu_ai_move_hz;
+static inline int menu_ai_move_hz_value(void) { return menu_ai_move_hz >= 0 && menu_ai_move_hz < MENU_AI_HZ_STEPS ? menu_ai_move_hz + 1 : MENU_AI_HZ_STEPS; }
 static inline int menu_enemy_cap_value(void) {   /* 0: no cap */
     static const unsigned char n[MENU_ENEMY_CAP_STEPS] = { 0, 4, 8, 12, 16, 32 };
     return n[menu_enemy_cap >= 0 && menu_enemy_cap < MENU_ENEMY_CAP_STEPS ? menu_enemy_cap : 0];
@@ -315,7 +321,7 @@ void vmu_screens_migrate(int screens[VMU_SLOTS], uint8_t *spare);   /* a save st
 /* The VIDEO page is tabs (L / R switch, wrapping), at most VIDEO_TAB_MAX_ROWS rows each, so a tab never scrolls. QUALITY is only DISPLAY's first
  * row; any change below reads CUSTOM. video_tab_rows names each tab's rows (menu.c handles a row by its id,
  * main.c draws it by the same table). */
-enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_CAMERA, VIDEO_TAB_DISTANCE, VIDEO_TAB_OBJECTS, VIDEO_TAB_EFFECTS, VIDEO_TABS, VIDEO_TAB_INFO = VIDEO_TABS, VIDEO_TAB_RENDER, VIDEO_TAB_COMPARE, VIDEO_TAB_TOOLS, PVR_FX_TAB_ENUM VIDEO_TAB_SKULLS,
+enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_CAMERA, VIDEO_TAB_DISTANCE, VIDEO_TAB_OBJECTS, VIDEO_TAB_EFFECTS, VIDEO_TABS, VIDEO_TAB_INFO = VIDEO_TABS, VIDEO_TAB_RENDER, VIDEO_TAB_COMPARE, VIDEO_TAB_TOOLS, VIDEO_TAB_AI, PVR_FX_TAB_ENUM VIDEO_TAB_SKULLS,
        VIDEO_TABS_ALL };   /* INFO .. SKULLS (SH4DER before it: #303): PAGE_DEBUG's tabs (SETTINGS > DEBUG, dev images only), the same row table and input as PAGE_VIDEO */
 typedef enum {
     VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_FILTER, VROW_DEFAULTS,    /* DISPLAY (FIELD OF VIEW sits on CAMERA since #307; the id kept) */
@@ -338,6 +344,7 @@ typedef enum {
     , VROW_DEBUG_ENEMY_CAP, VROW_DEBUG_ENEMY_FADE   /* INFO (#265, the campaign ELF's table only): after every id that existed, so none moves before them */
     , VROW_BLOOM_ON, VROW_GODRAYS_ON, VROW_FX_VIG, VROW_FX_GRAIN   /* EFFECTS BLOOM / GODRAYS and CAMERA VIGNETTE / GRAIN (her spec 2026-11-12: On / Off player rows, the SH4DER subset; ids always present, a build without the subset never lists them) */
     , VROW_BRIGHTNESS, VROW_CONTRAST   /* CAMERA (VIDEO BRIGHTNESS / CONTRAST, video_grade.h, #307): after the campaign rows; the PVR_FX_ROW_ENUM ids (dev images) come two later than before: nothing stores a row id (settings.c saves values, not rows; m->video_row is a position, the tab tables name the ids by name) */
+    , VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE   /* AI (#441, the campaign ELF's table only): after every id that existed */
     PVR_FX_ROW_ENUM   /* #303 SH4DER (DEBUG page, the campaign ELF acts; a match locks them). TOOLS: DIRECT RENDER (#278, the campaign ELF's table only, last); LOOK DIAGONAL (#266 b3, the campaign ELF's table only, last). RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last of the rows that existed then (BRIGHTNESS / CONTRAST were added before PVR_FX_ROW_ENUM, so its ids moved by 2; nothing stores an id) */
 } video_row_id_t;
 #if SHADERS_TEST

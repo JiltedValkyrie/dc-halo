@@ -144,10 +144,10 @@ class ConfettiHook(unittest.TestCase):
 
 class ConfettiOption(unittest.TestCase):
     def test_skulls_tab_and_row(self):
-        self.assertRegex(MENU_H, r"VIDEO_TAB_TOOLS,\s*(?:PVR_FX_TAB_ENUM\s*)?VIDEO_TAB_SKULLS")
+        self.assertRegex(MENU_H, r"VIDEO_TAB_AI,\s*(?:PVR_FX_TAB_ENUM\s*)?VIDEO_TAB_SKULLS")
         self.assertIn("VROW_SKULL_GRUNT", MENU_H)
         self.assertIn("int skull_party;", MENU_H)
-        self.assertIn('"TOOLS", /* LANG DEV END */ PVR_FX_TAB_NAMES "SKULLS"', DRAW)
+        self.assertIn('"TOOLS", "AI", /* LANG DEV END */ PVR_FX_TAB_NAMES "SKULLS"', DRAW)
         self.assertIn('"GRUNT BIRTHDAY PARTY"', DRAW)
         self.assertIn("Grunt headshots burst into confetti and cheers.", DRAW)
         self.assertIn("case VROW_SKULL_GRUNT: m->video.skull_party ^= 1; break;", MENU)

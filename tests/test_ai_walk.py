@@ -16,7 +16,7 @@ BSP = ROOT / "assets_build/a10/bsp"
 AIBIN = ROOT / "assets_build/a10/campaign/ai.bin"
 
 
-def run_harness(extra=(), mover="bip", props=None):
+def run_harness(extra=(), mover="bip", props=None, env_extra=None):
     """Compile and run the harness; returns {key: float}. Raises SkipTest without a compiler or the built a10 assets.
     mover: "bip" = the actors on OpenCE's biped mover (src/actor_mover.c, the game's default when the BSP has a .dcm), "old" = coll_slide_height + coll_ground (the fallback).
     props: the AI_PROPS spec "objcoll.pak|objfeat.pak|scenery.txt" (tests/ai_walk_test.c): the BSP's placed scenery is in the world (K2-C3)."""
@@ -33,6 +33,8 @@ def run_harness(extra=(), mover="bip", props=None):
     env = os.environ.copy()
     env["PATH"] = str(Path(compiler).parent) + os.pathsep + env.get("PATH", "")
     env["AI_MOVER"] = mover
+    if env_extra:
+        env.update(env_extra)
     if props:
         env["AI_PROPS"] = props
     with tempfile.TemporaryDirectory() as temp:
