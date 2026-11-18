@@ -17,8 +17,21 @@ def read(name):
 
 C_TEST = r'''
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "ta_guard.h"
 static int fail;
+/* #439: an unaligned source is sent from an aligned copy in pieces of at most 128 B (sh4run: 4 mod 8 and 160 / 256 B reached KOS sq_fast_cpy's fmov.d unaligned = address error) */
+static unsigned char seen[4096];
+static size_t seen_n, max_piece;
+static int bad_alignment, calls, fail_after;
+static int fake_send(const void *data, size_t size) {
+    if (((size_t)(uintptr_t)data & 31u) || size > TA_GUARD_PIECE) bad_alignment++;
+    if (size > max_piece) max_piece = size;
+    memcpy(seen + seen_n, data, size);
+    seen_n += size;
+    return ++calls == fail_after ? -1 : 0;
+}
 #define CHECK(c) do { if (!(c)) { printf("FAIL %s\n", #c); fail = 1; } } while (0)
 int main(void) {
     CHECK(!ta_cmd_ok(0x00000000u));   /* end of list: a header nobody compiled */
@@ -32,6 +45,23 @@ int main(void) {
     CHECK(!ta_cmd_ok(0xc0000000u));   /* reserved */
     CHECK(ta_cmd_ok(0xe0000000u));    /* vertex */
     CHECK(ta_cmd_ok(0xf0000000u));    /* vertex, end of strip */
+    {   /* every alignment 0..7, every size 0..512: the pieces are the source, each from the aligned buffer, none over 128 B */
+        static unsigned char backing[4096 + 64];
+        static unsigned char tmp[TA_GUARD_PIECE + 32];
+        unsigned char *aligned_tmp = (unsigned char *)(((uintptr_t)tmp + 31u) & ~(uintptr_t)31u);
+        for (size_t i = 0; i < sizeof(backing); i++) backing[i] = (unsigned char)(i * 131u + 7u);
+        for (unsigned off = 0; off < 8; off++)
+            for (size_t size = 0; size <= 512; size++) {   /* the TA takes multiples of 32; the odd sizes must not break the loop either */
+                seen_n = 0; max_piece = 0; bad_alignment = 0; calls = 0; fail_after = 0;
+                const int rc = ta_guard_send_copy(backing + 32 + off, size, fake_send, aligned_tmp);
+                CHECK(rc == 0);
+                CHECK(seen_n == size && !memcmp(seen, backing + 32 + off, size));
+                CHECK(!bad_alignment && max_piece <= TA_GUARD_PIECE);
+                CHECK(calls == (int)((size + 127u) / 128u));
+            }
+        seen_n = 0; calls = 0; fail_after = 2;   /* a refusal of the TA stops the rest: the first nonzero return comes back */
+        CHECK(ta_guard_send_copy(backing + 33, 512, fake_send, aligned_tmp) == -1 && calls == 2);
+    }
     if (!fail) printf("ta_guard_test: ok\n");
     return fail;
 }
@@ -63,7 +93,10 @@ class TaGuard(unittest.TestCase):
         self.assertIn("int __real_pvr_prim(const void *data, size_t size);", c)
         self.assertIn("int __wrap_pvr_prim(const void *data, size_t size) {", c)
         self.assertIn("if (!ta_cmd_ok(word)) {", c)
-        self.assertIn("if (((uintptr_t)data & 7u) && size <= 128u) {", c)   # alignment: KOS sq_fast_cpy wants 8 bytes
+        self.assertIn("if ((uintptr_t)data & 7u) {", c)   # alignment: KOS sq_fast_cpy wants 8 bytes
+        self.assertIn("return ta_guard_send_copy(data, size, __real_pvr_prim, tmp);", c)   # #439: a size over 128 B goes in pieces, not straight to sq_fast_cpy
+        self.assertNotIn("size <= 128u", c)
+        self.assertIn("#define TA_GUARD_PIECE 128u", read("src/ta_guard.h"))
         self.assertIn("memcpy(&word, data, sizeof(word));", c)   # alignment: the command word is read without a cast
 
     def test_clip_emit_fan_has_the_area_guard(self):
