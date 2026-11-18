@@ -127,8 +127,8 @@ class HandsCut(unittest.TestCase):
         self.assertLess(d.mean(), 0.0005)  # the old cut: 0.00118 wu
 
     def test_tiers_and_armour_part_untouched(self):
-        self.assertEqual(self.parts[1][1], 368)   # the armour part keeps the 0.5 cut
-        self.assertEqual([(x["tier"], x["triangles"]) for x in self.stats["tiers"]], [("balanced", 1300), ("fidelity", 1618)])
+        self.assertEqual(self.parts[1][1], 367)   # the armour part keeps the 0.5 cut (368 before the RT audit dropped its one no-area sliver: Junior fp part 1, cm.drop_no_area)
+        self.assertEqual([(x["tier"], x["triangles"]) for x in self.stats["tiers"]], [("balanced", 1299), ("fidelity", 1618)])
 
     def test_same_bytes_every_bake(self):
         with mock.patch.object(cm, "DECIMATE", cm.MODEL_DECIMATE[HANDS]):

@@ -453,6 +453,7 @@ static void draw_part(part_t *p) {
 }
 
 static void quad(pvr_poly_hdr_t *header,float x,float y,float w,float h,float u,float v,float z,uint32_t argb) {
+    if(w==0.0f || h==0.0f) return;   /* the RT audit: a quad with no width or height (a glint scaled or faded to 0) has no area, and a real PVR draws it as a line */
     pvr_vertex_t p={0};
     p.argb=argb;p.z=z;
     pvr_prim(header,sizeof(*header));

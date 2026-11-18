@@ -26,7 +26,6 @@ SUPER_LOW = {
     "weapons\\shotgun\\shotgun": 64,
     "weapons\\sniper rifle\\sniper rifle": 182,
     "weapons\\fuel rod gun\\fuel rod gun": 443,
-    "weapons\\flamethrower\\flamethrower": 486,
 }
 
 
@@ -48,6 +47,8 @@ class WeaponFarTests(unittest.TestCase):
                 name = r.get("name", "")
                 if r.get("skull"):
                     continue   # the found-skull pickup's ball (skull_model.py): one 123-triangle shape, not the match ball's hand cuts
+                if name in cm.DROPPED_MODELS:
+                    continue   # the flamethrower is not baked any more (her call 2026-11-18); a pak built before it still holds it until the rebake
                 if name in SUPER_LOW:
                     seen += 1
                     self.assertEqual(r.get("weapon_lod"), {"far_tris": SUPER_LOW[name]}, f"{models.parent.name} {name}")

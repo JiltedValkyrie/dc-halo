@@ -75,7 +75,6 @@ static const gallery_entry_t gallery_catalog[] = {
     { GALLERY_TAB_WEAPONS, 0, "SNIPER RIFLE", "weapons\\sniper rifle\\sniper rifle", NULL, 0x196u, 0x000u },
     { GALLERY_TAB_WEAPONS, 0, "ROCKET LAUNCHER", "weapons\\rocket launcher\\rocket launcher", NULL, 0x3f8u, 0x000u },
     { GALLERY_TAB_WEAPONS, 0, "SHOTGUN", "weapons\\shotgun\\shotgun", NULL, 0x3e0u, 0x000u },
-    { GALLERY_TAB_WEAPONS, 0, "FLAMETHROWER", "weapons\\flamethrower\\flamethrower", NULL, 0x140u, 0x000u },
     { GALLERY_TAB_WEAPONS, 0, "NEEDLER", "weapons\\needler\\needler", NULL, 0x3feu, 0x000u },
     { GALLERY_TAB_WEAPONS, 0, "PLASMA PISTOL", "weapons\\plasma pistol\\plasma pistol", NULL, 0x3ffu, 0x000u },
     { GALLERY_TAB_WEAPONS, 0, "PLASMA RIFLE", "weapons\\plasma rifle\\plasma rifle", NULL, 0x3ffu, 0x000u },

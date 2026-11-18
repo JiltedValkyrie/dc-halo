@@ -1593,11 +1593,16 @@ class Tints:
         return (model_tag, shader, source, inp, mp, bounds, *lower, *upper, *color1, lo, hi, scale), rec, info
 
 
+DROPPED_HELD_WEAPONS = {"weapons\\flamethrower\\flamethrower"}
+
+
 def held_model_of(weap, hand):
     """The third person model tag of the weapon a variant holds in its hand marker (u16, 0xFFFF none): the model the runtime draws at the
     hand for a weapon that is no weapons.bin kind (the energy sword, the flamethrower, a grunt's fuel rod gun; a kind's model is its
     weapon record's model_tag). An integrated weapon (hand "": hunter, sentinel) holds nothing."""
     if not weap or not hand or not weap.tag.node["model"]:
+        return 0xFFFF
+    if weap.tag.path in DROPPED_HELD_WEAPONS:   # the flamethrower is not baked (convert_models.DROPPED_MODELS, her call 2026-11-18): its carriers hold nothing
         return 0xFFFF
     model = weap.tag.node["model"].tag.index
     if not 0 < model < 0xFFFF:

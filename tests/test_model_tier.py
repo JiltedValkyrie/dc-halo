@@ -182,7 +182,7 @@ class ConvertTests(unittest.TestCase):
 
     def test_hands_tiers(self):
         blob, stats, _ = self.convert(HANDS, None)
-        self.assertEqual(stats["triangles"], 1067)  # Performance: HAND_PART_CUTS rubber part, MODEL_DECIMATE 0.5 armour part (tests/test_fp_hands_cut.py)
+        self.assertEqual(stats["triangles"], 1066)  # Performance (1067 before the RT audit dropped one no-area sliver, cm.drop_no_area): HAND_PART_CUTS rubber part, MODEL_DECIMATE 0.5 armour part (tests/test_fp_hands_cut.py)
         balanced, fidelity = (geom_tris(blob, g) for g in tier_rows(blob)[0])
         self.assertTrue(stats["triangles"] < balanced < fidelity)
         self.assertEqual(fidelity, 1618)            # the whole Xbox hands

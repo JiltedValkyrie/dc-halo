@@ -230,12 +230,43 @@ static int steer_take(int slot, int n) {
     steer_deferred_count++;
     return 0;
 }
+/* #441 AI UNREACHABLE (DEBUG > AI, dev images, session only, default OFF = today): OpenCE marks a target it cannot advance to UNREACHABLE for 150 ticks (action_charge.c:793-819, action_fight.c:262-303 ->
+ * actor_perception_unreachable, actor_perception.c:3691-3710; cleared after 150 ticks :4351-4355) and the action fails, so the actor chooses again; its firing positions are chosen on path distance
+ * (actor_firing_position.c), so a position it cannot walk to is not chosen at all. The port has no pathfinding failure (the cluster A* always finds a route), so the stand-in is the unit's own failed advance:
+ * a firing position a unit gave up on (3 strikes, or no progress for STALL_TICKS) is marked unreachable FOR ITS KIND for UNR_TICKS, for every unit of the encounter (not only the one that struck: the
+ * wall does not move), and pick_position skips marked positions in both passes; when every position is marked the unit HOLDS (shoots from where it stands) instead of walking at the target through the
+ * wall. Host harness (b40 + b30 + a50 + a10 + a30): see docs/plans/FEATURE_GAPS.md F-AI-UNREACH-441. A restoration of OpenCE's rule, not a departure (the trigger is the port's). RAM: UNR_N x 12 B = 384 B bss. */
+#define UNR_N 32
+#define UNR_TICKS 150u
+static int unreach_on;
+static struct { uint32_t position, until; uint8_t kind, live; } unr[UNR_N];
+static unsigned unr_next;
+static uint32_t unr_stat[3];   /* positions marked, candidates skipped, picks that found every position marked (the unit holds) */
+static uint8_t unr_all_marked;   /* the last pick_position: every candidate it had was marked */
+void ai_set_unreachable(int on) { on = on != 0; if (on != unreach_on) { memset(unr, 0, sizeof unr); unr_next = 0; } unreach_on = on; }
+void ai_unreachable_stats(uint32_t out[3]) { memcpy(out, unr_stat, sizeof unr_stat); }
+static int unreach_marked(uint32_t position, unsigned kind) {
+    for (int i = 0; i < UNR_N; i++)
+        if (unr[i].live && unr[i].position == position && unr[i].kind == (uint8_t)kind) {
+            if ((int32_t)(steer_tick - unr[i].until) >= 0) { unr[i].live = 0; continue; }   /* expired */
+            return 1;
+        }
+    return 0;
+}
+static void unreach_mark(uint32_t position, unsigned kind) {
+    for (int i = 0; i < UNR_N; i++)
+        if (unr[i].live && unr[i].position == position && unr[i].kind == (uint8_t)kind) { unr[i].until = steer_tick + UNR_TICKS; return; }
+    const unsigned i = unr_next++ % UNR_N;
+    unr[i].position = position; unr[i].kind = (uint8_t)kind; unr[i].until = steer_tick + UNR_TICKS; unr[i].live = 1;
+    unr_stat[0]++;
+}
 static uint32_t gren_ran_mask;   /* the slots whose danger_tick ran this ai_update: the others lose their notice state at the next one (ai_update) */   /* F-AI-GRENADE-DANGER: per actor slot, the notice state of the grenade zone holding it (grenade_zone); ai_reset clears it */
 static uint32_t danger_logged;   /* the slots that already printed their AIDANGER row (danger_tick); ai_reset clears both: once per actor per level, 24 rows at most */
 int ai_reset(ai_state_t *s, const campaign_t *c, const ai_data_t *d) {
     danger_log_count = 0; danger_logged = 0; memset(grenade_ack, 0, sizeof(grenade_ack)); gren_ran_mask = 0;
     memset(flee_cache, 0, sizeof(flee_cache)); memset(pick_memo, 0, sizeof(pick_memo));   /* #122 */
     memset(pick_wait, 0, sizeof(pick_wait));   /* #122 ASYNC PICK (the level drops its jobs at a load) */
+    memset(unr, 0, sizeof unr); unr_next = 0; unr_all_marked = 0;   /* #441 AI UNREACHABLE: a new level knows nothing */
     const uint32_t rows = (c->spawn_count + 31u) & ~31u;   /* the campaign's rows, the runtime rows included (campaign_dynamic_enable runs first) */
     ai_unit_t *unit = s->unit;
     if (!unit || s->rows != rows) {
@@ -494,6 +525,41 @@ static uint32_t follow_key(uint32_t id) {
 
 static int cluster_of(const ai_world_t *w, const float p[3]);
 
+/* #441 DETOUR MEMO (DEBUG > AI, dev images, session only, default OFF = today's code path, byte for byte): the detour a stuck unit found, or 'none', kept for every unit by (the unit's 0.25 wu cell, the
+ * waypoint's 1 wu cell, the kind) for DMEMO_TICKS (30 s). The ring search costs about 4.4 body probes a strike (host harness, 36 BSPs: 54.8k of 70.1k probes); a unit that strikes where another struck
+ * takes the answer. Host harness (b40 + b30 + a50): probes -34 %, arrivals 3,381 -> 3,379, encounter stuck ticks -2.7 %. NOT byte identical to the rings (the stored point is another search's): a
+ * Dreamcast departure (timing / reuse; OpenCE has no detour search at all: actor_moving.c steers on the pathfinding surface, path.c path_state_build_path :837). RAM: DMEMO_N x 24 B = 2.3 KB bss. */
+#define DMEMO_N 96
+#define DMEMO_TICKS 900u
+#define DMEMO_CELLS_PER_WU 4.0f
+static int detour_memo_on;
+static struct { int16_t cx, cy, cz, tx, ty; uint8_t kind, state; uint32_t tick; float pt[2]; } dmemo[DMEMO_N];   /* state 0 free, 1 a detour (pt), 2 none */
+static unsigned dmemo_next;
+static uint32_t dmemo_stat[3];   /* answers with a detour, answers 'none', stores */
+void ai_set_detour_memo(int on) { on = on != 0; if (on != detour_memo_on) { memset(dmemo, 0, sizeof dmemo); dmemo_next = 0; } detour_memo_on = on; }
+void ai_detour_memo_stats(uint32_t out[3]) { memcpy(out, dmemo_stat, sizeof dmemo_stat); }
+static void dmemo_key(const gameplay_actor_t *a, const float from[3], const float target[3], int16_t k[5]) {
+    k[0] = (int16_t)floorf(from[0] * DMEMO_CELLS_PER_WU); k[1] = (int16_t)floorf(from[1] * DMEMO_CELLS_PER_WU); k[2] = (int16_t)floorf(a->pos[2]);   /* the height of the unit (a ring search's `from` is xy only) */
+    k[3] = (int16_t)floorf(target[0] + 0.5f); k[4] = (int16_t)floorf(target[1] + 0.5f);
+}
+static int dmemo_get(const gameplay_actor_t *a, const float target[3], float pt[2]) {   /* 1 a detour (pt), 2 none, 0 not known */
+    int16_t k[5];
+    dmemo_key(a, a->pos, target, k);
+    for (int i = 0; i < DMEMO_N; i++)
+        if (dmemo[i].state && dmemo[i].cx == k[0] && dmemo[i].cy == k[1] && dmemo[i].cz == k[2] && dmemo[i].tx == k[3] && dmemo[i].ty == k[4] && dmemo[i].kind == a->kind && steer_tick - dmemo[i].tick <= DMEMO_TICKS) {
+            if (dmemo[i].state == 1) { pt[0] = dmemo[i].pt[0]; pt[1] = dmemo[i].pt[1]; dmemo_stat[0]++; } else dmemo_stat[1]++;
+            return dmemo[i].state;
+        }
+    return 0;
+}
+static void dmemo_put(const gameplay_actor_t *a, const float from[3], const float target[3], int found, const float pt[3]) {
+    int16_t k[5];
+    dmemo_key(a, from, target, k);
+    const unsigned i = dmemo_next++ % DMEMO_N;
+    dmemo[i].cx = k[0]; dmemo[i].cy = k[1]; dmemo[i].cz = k[2]; dmemo[i].tx = k[3]; dmemo[i].ty = k[4]; dmemo[i].kind = (uint8_t)a->kind; dmemo[i].state = found ? 1 : 2; dmemo[i].tick = steer_tick;
+    if (found) { dmemo[i].pt[0] = pt[0]; dmemo[i].pt[1] = pt[1]; }
+    dmemo_stat[2]++;
+}
 static void nav_plan(const ai_world_t *w, nav_cache_t *nc, const gameplay_actor_t *a, const float dest[3]) {
     nc->index = 0; nc->count = 0; nc->phase = 0; nc->retry = 0;
     memcpy(nc->dest, dest, sizeof(nc->dest));
@@ -662,6 +728,7 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
         ai_probe_caller = AI_PROBE_DETOUR;
         found = w && w->body_trace ? detour_search(w, a, nc, target, dest) : -1;
         ai_probe_caller = AI_PROBE_OTHER;
+        if (detour_memo_on && found != 0) dmemo_put(a, nc->detour_from, target, found > 0, nc->detour);
         if (found < 0) { nc->detour_none = nc->strikes; nc->detour_from[0] = a->pos[0]; nc->detour_from[1] = a->pos[1]; nc->detour_base = shz_atan2f(target[1] - a->pos[1], target[0] - a->pos[0]); }
     }
     /* Stuck: the body was blocked for STUCK_BLOCKED_TICKS moves in a row (movement thwarted), or covered under STUCK_MIN_PROGRESS in a
@@ -681,13 +748,17 @@ static int steer_to(const ai_world_t *w, gameplay_actor_t *a, int slot, const fl
                  * length or a longer one, finds none again (the world has not moved: the six probes would give the same six answers); it goes on to its next strike. */
                 const float base = shz_atan2f(target[1] - a->pos[1], target[0] - a->pos[0]);
                 const int known_none = nc->detour_none >= nc->strikes && dist2d(a->pos, nc->detour_from) < DETOUR_MEMO_DIST && shz_fabsf(base - nc->detour_base) < DETOUR_MEMO_TURN;
-                if (!known_none && !nc->detour_ring && w && w->body_trace) {   /* #122 DETOUR RINGS: a new search, its first ring now */
+                float memo_pt[2];
+                const int memo_r = detour_memo_on ? dmemo_get(a, target, memo_pt) : 0;   /* #441 DETOUR MEMO */
+                if (memo_r == 1) { nc->detour[0] = memo_pt[0]; nc->detour[1] = memo_pt[1]; nc->detour[2] = a->pos[2]; found = 1; }
+                if (!known_none && memo_r == 0 && !nc->detour_ring && w && w->body_trace) {   /* #122 DETOUR RINGS: a new search, its first ring now */
                     nc->detour_ring = 1; nc->detour_found = 0; nc->detour_len = DETOUR_LENGTH * (float)nc->strikes; nc->detour_best = 1.0e30f;
                     nc->detour_none = 0; nc->detour_from[0] = a->pos[0]; nc->detour_from[1] = a->pos[1];   /* where it began (the memo of an earlier spot is not this one: known_none) */
                     ai_probe_caller = AI_PROBE_DETOUR;
                     found = detour_search(w, a, nc, target, dest);
                     ai_probe_caller = AI_PROBE_OTHER;
                     if (found < 0) { nc->detour_none = nc->strikes; nc->detour_from[0] = a->pos[0]; nc->detour_from[1] = a->pos[1]; nc->detour_base = base; }
+                    if (detour_memo_on && found != 0) dmemo_put(a, a->pos, target, found > 0, nc->detour);
                 }
                 if (found > 0) nc->detour_none = 0;
                 if (found > 0) {
@@ -1135,6 +1206,7 @@ static int pick_position(const ai_state_t *s, const ai_data_t *d, const gameplay
     const ai_unit_t *u = &s->unit[a->id];
     const ai_encounter_t *e = &d->encounters[u->encounter];
     int best = -1, home = w && w->body_trace ? cluster_of(w, a->pos) : -1;
+    unsigned marked_skipped = 0;   /* #441 */
     int sight = engaged && w && w->trace && a->target != -2;
     float to[3] = { 0.0f, 0.0f, 0.0f };
     if (sight) {
@@ -1146,6 +1218,7 @@ static int pick_position(const ai_state_t *s, const ai_data_t *d, const gameplay
         for (uint32_t i = 0; i < e->position_count && n < PICK_MAX_CANDIDATES; i++) {   /* firing_position_pre_evaluate: no rays */
             const ai_position_t *p = &d->positions[e->first_position + i];
             if (p->group >= 32 || !((mask >> p->group) & 1u) || (!pass && position_discarded(u, (int)i)) || position_claimed(s, g, a, (int)i)) continue;
+            if (unreach_on && unreach_marked(e->first_position + i, a->kind)) { unr_stat[1]++; marked_skipped++; continue; }   /* #441 AI UNREACHABLE: OpenCE never picks a position it has no path to */
             base[n] = dist2d(a->pos, p->pos) - ((int)i == u->position ? POSITION_HYSTERESIS : 0.0f);   /* the position it holds: no flip-flop */
             index[n++] = (uint16_t)i;
         }
@@ -1197,6 +1270,7 @@ static int pick_position(const ai_state_t *s, const ai_data_t *d, const gameplay
             if (cost < best_cost || (cost == best_cost && (int)i < best)) { best_cost = cost; best = (int)i; }
         }
     }
+    unr_all_marked = (uint8_t)(unreach_on && best < 0 && marked_skipped > 0);   /* #441 every candidate was marked: the caller holds */
     return best;
 }
 
@@ -1662,6 +1736,7 @@ static void squad_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const a
         /* Waiting for its timeslice to choose a position: it stands (and shoots) instead of walking at the target and turning round again when the
          * choice comes (the straight chase gameplay.c does when goal_valid is 0). No position free at all: it goes for the target it knows. */
         if (!slice && engaged) { a->goal_valid = 0; a->ai_flags |= GP_AI_HOLD; }
+        else if (unreach_on && unr_all_marked) { unr_stat[2]++; a->goal_valid = 0; if (engaged) a->ai_flags |= GP_AI_HOLD; }   /* #441: OpenCE's action fails and the actor chooses again: nothing reachable, it fights from where it stands */
         else chase(w, a, slot, engaged);
         return;
     }
@@ -1674,11 +1749,13 @@ static void squad_tick(ai_state_t *s, const ai_data_t *d, gameplay_t *g, const a
     float distance = dist2d(a->pos, pos);
     if (distance < u->last_distance - 0.02f) { u->last_distance = distance; u->stall = 0; }
     else if (++u->stall > STALL_TICKS) {   /* the world blocks the way (a closed door, a drop): try another position, not this one */
+        if (unreach_on) unreach_mark(e->first_position + (uint32_t)u->position, a->kind);   /* #441 */
         discard_position(u, u->position); u->position = -1; u->reselect = 30; u->stall = 0; u->last_distance = 1.0e9f;
         a->goal_valid = 0;
         return;
     }
     if (steer(w, a, slot, pos)) {   /* stuck three times in a row on the way: out of reach, take another position now, not after STALL_TICKS */
+        if (unreach_on) unreach_mark(e->first_position + (uint32_t)u->position, a->kind);   /* #441 */
         discard_position(u, u->position); u->position = -1; u->reselect = 5; u->stall = 0; u->last_distance = 1.0e9f;
         a->goal_valid = 0;
     }

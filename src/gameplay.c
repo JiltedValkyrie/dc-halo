@@ -33,8 +33,15 @@ _Static_assert(GP_MAX_ACTORS % GP_SENSE_BUDGET == 0, "a sense() visit period is 
  * actor_unit_control, for every actor each tick; only path replanning is timesliced, :1381-1419). The old setting 4 moved a quarter of the
  * actors per tick (7.5 Hz hops of a 4-tick step: the jerk the user saw at 14 fps). Dreamcast departure available as a fallback only: set it back
  * to 4 and the actors hop again (then interpolate the render position). Measured cost of 1 vs 4: docs/PERF_NOTES.md "AI movement (WP7)". */
-#define GP_MOVE_GROUPS 1
-#define GP_MOVING_TICKS (GP_MOVE_GROUPS > 1 ? 2 * GP_MOVE_GROUPS : 1)   /* control.moving (a bool in OpenCE, set the tick the throttle is non zero): ticks the flag stays up */
+/* #441 DEBUG > AI > AI MOVE HZ (dev images, session only): the AI walks in GP_MOVE_GROUPS: an actor steps once every `gp_move_groups` ticks, by that many ticks' walk, the actors of a tick being 1 / n of them
+ * (slot % n == tick % n). 1 = OpenCE's biped_update_moving every tick (bipeds.c:3536-3541, actors.c:4200-4243): the default and the only value a release image has; the float maths at 1 is the old constant's bit
+ * for bit (x 1.0f, % 1). Above 1 it is a Dreamcast departure meant as a PROBE of what the mover costs: decisions, shots, melee and damage stay on the normal tick (attack() below), but a body is up to n - 1
+ * ticks of walking behind or ahead of where a shot sees it, and the walk clip runs while it slides. gp_move_groups = round(30 / Hz). */
+static unsigned gp_move_groups = 1;
+void gameplay_set_move_groups(unsigned n) { gp_move_groups = n < 1u ? 1u : n > 30u ? 30u : n; }
+unsigned gameplay_move_groups(void) { return gp_move_groups; }
+#define GP_MOVE_GROUPS gp_move_groups
+#define GP_MOVING_TICKS (gp_move_groups > 1u ? 2u * gp_move_groups : 1u)   /* control.moving (a bool in OpenCE, set the tick the throttle is non zero): ticks the flag stays up */
 /* GP_MAX_STEPS (the catch-up cap) is in gameplay.h: level.c's AI tick loop shares it (PERF_PLAN phase 6 item 7). */
 
 /* Damage parts: OpenCE takes the part from the struck collision node (damage.c:1728 collision_node->runtime_damage_part; the node ->
@@ -2356,7 +2363,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
     const int own_slot = (int)(a - g->actors);
     if (own_slot >= 0 && own_slot < GP_MAX_ACTORS && actor_speed_scale[own_slot] > 0.0f) speed *= actor_speed_scale[own_slot];
     else if (own_slot >= 0 && own_slot < GP_MAX_ACTORS && actor_clip_speed[own_slot] > 0.0f) speed = actor_clip_speed[own_slot];   /* F-AI-SPEED step 2: the clip it plays (a scale, FIREFIGHT's bots and giants, wins) */
-    float step = speed * (GP_STEP * GP_MOVE_GROUPS);
+    float step = speed * (GP_STEP * (float)GP_MOVE_GROUPS);
     float inv = shz_inv_sqrtf(d2);
     if (step * step > d2) step = d2 * inv;
     float delta[3] = { dx * inv * step, dy * inv * step, 0.0f };
@@ -2383,7 +2390,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
     a->move_dir = (uint8_t)dir;   /* bipeds.c:3597-3625 reads the throttle: level.c picks move-front / back / left / right from it */
     a->state = GP_MOVE;
     a->moving = GP_MOVING_TICKS;   /* control.moving: the burst pattern (ai_fire) and the walk clip (level.c) read it */
-    for (int k = 0; k < 3; k++) a->vel[k] = delta[k] * (1.0f / GP_MOVE_GROUPS);
+    for (int k = 0; k < 3; k++) a->vel[k] = delta[k] * (1.0f / (float)GP_MOVE_GROUPS);
     if (world && world->move) {
         /* WP7: no sidestep shove. It fired on every wall touch (coll_slide_height reports a blocked move even when it slid along the wall) and pushed
          * the body 90 degrees off its heading; the slide already carries it along the wall, as the biped's own collision does in OpenCE. A move that

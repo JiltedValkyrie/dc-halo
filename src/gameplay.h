@@ -755,6 +755,9 @@ static inline void gameplay_actor_wake(gameplay_actor_t *a) { if (a->dormant) { 
 /* ENEMY SLEEP (her decision 2026-10-27; Halo: DCE DEPARTURE): an enemy of the player farther than `wu` from the player also wants to be dormant (tick_dormancy: the
  * same timer, the same exceptions: fighting the player, force active, damage wakes it). 0: off (OpenCE's PVS rule alone; FIREFIGHT, cutscenes). */
 void gameplay_set_awake_range(float wu);
+/* #441 AI MOVE HZ (dev images): steps a second = 30 / n; 1 = every tick (OpenCE, the default). Realtime; level.c actor_veil_frame sets it each frame. */
+void gameplay_set_move_groups(unsigned n);
+unsigned gameplay_move_groups(void);
 void gameplay_set_freeze_ai(int on);   /* DEBUG (dev images): every actor dormant while on */
 extern int gameplay_pickup_trace;   /* DEBUG INFO >= 2: pickup contact / refusal lines (gameplay_collect_inventory) */
 float gameplay_camo_view_alpha(unsigned camo_ticks, float minimum);   /* the first person gun's alpha under active camo: 1 with no camo, minimum right after the pickup */

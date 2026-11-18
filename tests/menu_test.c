@@ -2166,10 +2166,10 @@ int main(void) {
                     int stuck = 0;
                     for (int k = 0; k < 120 && !stuck; k++) {   /* walk to that end (a wrapping row never gets stuck) */
                         menu_t before = e;
-                        const int pick = menu_debug_pick, scene = menu_theatre_pick, cs = menu_carve_start, ce = menu_carve_end, ec = menu_enemy_cap, ef = menu_enemy_fade;   /* #293: the CARVE rows keep theirs outside menu_t too; #265 the two enemy rows */
+                        const int pick = menu_debug_pick, scene = menu_theatre_pick, cs = menu_carve_start, ce = menu_carve_end, ec = menu_enemy_cap, ef = menu_enemy_fade, ah = menu_ai_move_hz;   /* #293: the CARVE rows keep theirs outside menu_t too; #265 the two enemy rows */
                         const unsigned was = menu_video_row_ends(&e, id);   /* before the press (TELEPORT and THEATRE keep their pick outside menu_t) */
                         tap(&e, key);
-                        stuck = !memcmp(&before.video, &e.video, sizeof(e.video)) && before.debug_info == e.debug_info && before.weapon_shake == e.weapon_shake && pick == menu_debug_pick && scene == menu_theatre_pick && cs == menu_carve_start && ce == menu_carve_end && ec == menu_enemy_cap && ef == menu_enemy_fade;
+                        stuck = !memcmp(&before.video, &e.video, sizeof(e.video)) && before.debug_info == e.debug_info && before.weapon_shake == e.weapon_shake && pick == menu_debug_pick && scene == menu_theatre_pick && cs == menu_carve_start && ce == menu_carve_end && ec == menu_enemy_cap && ef == menu_enemy_fade && ah == menu_ai_move_hz;
                         if (!stuck) assert(!(was & end));   /* it moved: it was not at that end */
                     }
                     assert(!stuck || (menu_video_row_ends(&e, id) & end));   /* stuck: the end is shown */

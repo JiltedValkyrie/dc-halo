@@ -40,6 +40,10 @@ enum { PLANARFOG_OFF, PLANARFOG_PLANE, PLANARFOG_FULL };
 
 typedef struct { float n[3], d; uint32_t region; } planarfog_plane_t;
 typedef struct { float colour[3], max_density, opaque_distance, opaque_depth; uint32_t flags, pad; } planarfog_fog_t;
+/* ALIGNMENT (the hard rule, SH-4 address error on an unaligned 4 byte access; the RT audit 2026-11-18): planarfog_parse hands out typed pointers into the file's buffer. They are 4 byte aligned because the
+ * buffer is (checked at run time: data & 3) and every offset into it is a multiple of 4 (the header, the plane and fog rows and the 4 byte region words: pinned here); the structs have 4 byte members only. */
+_Static_assert(PLANARFOG_HEADER_BYTES % 4 == 0 && PLANARFOG_PLANE_BYTES % 4 == 0 && PLANARFOG_FOG_BYTES % 4 == 0, "every DCPF offset is a multiple of 4");
+_Static_assert(sizeof(planarfog_plane_t) == PLANARFOG_PLANE_BYTES && sizeof(planarfog_fog_t) == PLANARFOG_FOG_BYTES && _Alignof(planarfog_plane_t) == 4 && _Alignof(planarfog_fog_t) == 4, "the rows are 4 byte aligned structs");
 typedef struct {
     const planarfog_plane_t *planes;
     const uint32_t *region_fog;   /* per region: the fog index, PLANARFOG_NONE none */

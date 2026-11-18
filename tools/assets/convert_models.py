@@ -739,6 +739,35 @@ def orient(v, tris, double_weak=True):
     return idx.reshape(-1).tolist(), weak
 
 
+# RT audit (2026-11-18, Junior's census of 23 maps' models*.pak): a triangle with no area draws as a LINE on a real PVR (an emulator draws nothing), and the first person parts are the ones on screen every
+# frame (cyborg fp parts 1 and 3, the pistol, the sniper, the assault rifle part 1: 74-94 px long at 0.3 wu). A triangle covers no pixel when 2 x its area is under NO_AREA_RATIO x its longest edge squared
+# (that ratio is the sine of its smallest angle, h / L of the sliver): 5e-5 is 0.003 degrees, an aspect of 1 : 20,000, which no modelled surface has; with an exact-zero test (cross <= 1e-12) it also
+# covers the repeated-vertex triangles. A zero-width triangle can not be the only cover of a crack (no pixel), so dropping it opens none; the neighbours keep their vertices. 12 B off the index list per
+# triangle, 0 runtime.
+# DEPARTURE (her call 2026-11-18: "she has never seen an enemy hold one", the model has an exact-zero triangle that a real PVR draws as a line): the flamethrower, its first person model and its ammo
+# powerup are not baked. 1,173 + 1,069 + 162 triangles, 46,648 + 39,640 + 4,596 B in each of 15 models.pak (the 12 multiplayer maps list every weapon tag, c20 and d20 the flood "flame thrower"
+# variants no squad uses). export_weapons.held_model_of gives the variants no held model; the runtime asks a model by tag and draws nothing for one that is absent.
+DROPPED_MODELS = {"weapons\\flamethrower\\flamethrower", "weapons\\flamethrower\\fp\\fp", "powerups\\flamethrower ammo\\flamethrower ammo"}
+NO_AREA_RATIO = 5e-5
+NO_AREA_DROPPED = [0]   # triangles dropped by this run (printed by main)
+NO_AREA_CROSS = 1e-12
+
+
+def drop_no_area(v, tris):
+    """(tris without the triangles that have no area, how many were dropped); the part is left whole when every triangle would go (it is not an empty part)."""
+    if not len(tris):
+        return tris, 0
+    p = v["p"].astype(np.float64)
+    t = np.array(tris, np.int64).reshape(-1, 3)
+    a, b, c = p[t[:, 0]], p[t[:, 1]], p[t[:, 2]]
+    cn = np.linalg.norm(np.cross(b - a, c - a), axis=1)
+    longest2 = np.maximum.reduce([((b - a) ** 2).sum(axis=1), ((c - a) ** 2).sum(axis=1), ((c - b) ** 2).sum(axis=1)])
+    drop = (cn <= NO_AREA_CROSS) | (cn <= NO_AREA_RATIO * longest2)
+    if not drop.any() or drop.all():
+        return tris, 0
+    return t[~drop].reshape(-1).tolist(), int(drop.sum())
+
+
 def name32(s):
     return s.encode("latin-1")[:31].ljust(32, b"\0")
 
@@ -1165,6 +1194,8 @@ def convert(m, tag, only_low=False):
         sh = p["shader index"]
         v_in, tris_in = v, tris
         tris, weak = orient(v, tris, not (0 <= sh < len(shaders) and (shader_two_sided(shaders[sh]["shader"]) or sh in cut_two_sided)))
+        tris, no_area = drop_no_area(v, tris)   # the RT audit: no triangle with no area reaches the PVR (the first person parts above all)
+        NO_AREA_DROPPED[0] += no_area
         if 0 <= sh < len(shaders) and not tier:   # a hero tier leaves the two sided vote to the base geometries (Performance stays byte-identical)
             w = wind.setdefault(sh, [0, 0])
             w[0] += weak
@@ -1718,7 +1749,7 @@ def main(argv):
     out.mkdir(parents=True, exist_ok=True)
     m = ht.load_map(name)
     cb.cbm.enable_edits(m, name, "--no-import" not in argv)   # soft / SH4DER colours, reflection masks: the edited textures
-    tags = m.find("mode")
+    tags = [t for t in m.find("mode") if t.path not in DROPPED_MODELS]   # the flamethrower never comes up in play (her call 2026-11-18)
     names = i3.model_names(tags)
     only = {int(x) for x in argv[argv.index("--only-model") + 1].split(",")} if "--only-model" in argv else None   # one tag or a comma list
     if only is not None:
@@ -1916,6 +1947,7 @@ def main(argv):
     ok = [i for i in infos if "error" not in i]
     label = f"{len(ok)} packed models (rebuilt {len(tags)})" if only is not None else f"{len(ok)}/{len(tags)} models"
     print(f"{label}, {sum(i['vertices'] for i in ok)} verts, {sum(i['triangles'] for i in ok)} tris, pak {len(pak) / 1048576:.2f} MB")
+    print(f"no-area triangles dropped (RT audit): {NO_AREA_DROPPED[0]}")
     for i in sorted(ok, key=lambda i: -i["triangles"])[:8]:
         print(f"  {i['name']:50} tris {i['triangles']:6} nodes {i['nodes']}")
     detail_census(ok)

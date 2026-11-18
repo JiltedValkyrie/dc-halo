@@ -755,6 +755,9 @@ int main(int argc, char **argv) {
         printf("mover_bip %d\n", amove_on());
         const char *budget = getenv("AI_SKIP_BUDGET");   /* F-HITCH-PROBES: the corner skip's probes a tick; 0 = no budget (unset: the game's default) */
         if (budget) ai_set_skip_budget(atoi(budget));
+        if (getenv("AI_MOVE_GROUPS")) gameplay_set_move_groups((unsigned)atoi(getenv("AI_MOVE_GROUPS")));   /* #441 DEBUG AI MOVE HZ: n = round(30 / Hz); unset = every tick */
+        if (getenv("AI_DETOUR_MEMO")) ai_set_detour_memo(1);
+        if (getenv("AI_UNREACHABLE")) ai_set_unreachable(1);   /* #441 DEBUG AI UNREACHABLE */   /* #441 DEBUG AI DETOUR MEMO */
         if (want && !strcmp(want, "bip")) CHECK(rc == 0);
     }
     shot_game = &game;
@@ -822,6 +825,7 @@ int main(int argc, char **argv) {
     mv_print("probe", &mv_probe);
 #endif
     printf("probe_steps_max %lu\nprobe_over_100_steps %lu\nprobe_us_max %.1f\n", probe_steps_max, probe_over_100, probe_us_max);
+    { uint32_t um[3], dm[3]; ai_unreachable_stats(um); ai_detour_memo_stats(dm); printf("unreach_marked %u\nunreach_skipped %u\nunreach_holds %u\nmemo_found %u\nmemo_none %u\nmemo_stores %u\n", um[0], um[1], um[2], dm[0], dm[1], dm[2]); }
     printf("step_calls %lu\nstep_us_mean %.2f\nprobe_calls %lu\nprobe_us_mean %.2f\nmover_resets %lu\n", step_timed, step_timed ? step_us_total / (double)step_timed : 0.0,
            probe_timed, probe_timed ? probe_us_total / (double)probe_timed : 0.0, (unsigned long)amove_total_resets);
     printf("async_answers %lu\nasync_slice_us_max %.1f\n", async_answers, async_us_max);   /* #122: the jobs' answers and the costliest tick slice */
