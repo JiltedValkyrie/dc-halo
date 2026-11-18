@@ -1155,6 +1155,14 @@ int main(void) {
     tap(&m, INPUT_RIGHT);
     assert(m.controls.scheme == SCHEME_DUAL_STICK);
     tap(&m, INPUT_DOWN);
+    assert(m.controls_row == CROW_SECOND_STICK && m.controls.second_stick == STICK2_AUTO && controls_second_stick_mode == STICK2_AUTO);   /* #442: AUTO, ON, OFF, wrapping both ways; the mode applies at once */
+    tap(&m, INPUT_RIGHT); assert(m.controls.second_stick == STICK2_ON && controls_second_stick_mode == STICK2_ON);
+    tap(&m, INPUT_RIGHT); assert(m.controls.second_stick == STICK2_OFF && controls_second_stick_mode == STICK2_OFF);
+    tap(&m, INPUT_RIGHT); assert(m.controls.second_stick == STICK2_AUTO && controls_second_stick_mode == STICK2_AUTO);
+    tap(&m, INPUT_LEFT); assert(m.controls.second_stick == STICK2_OFF);
+    tap(&m, INPUT_ACCEPT); assert(m.controls.second_stick == STICK2_AUTO);   /* A steps like the scheme row */
+    tap(&m, INPUT_DOWN);
+    assert(m.controls_row == CROW_LOOK_SPEED);
     for (int i = 0; i < 20; ++i) tap(&m, INPUT_RIGHT);
     assert(m.controls_row == CROW_LOOK_SPEED && m.controls.look_sens == 10);
     for (int i = 0; i < 20; ++i) tap(&m, INPUT_LEFT);

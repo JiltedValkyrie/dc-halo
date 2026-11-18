@@ -3681,9 +3681,9 @@ static void page_vmu(page_t *p, const menu_t *m) {
 }
 
 static void page_controls(page_t *p, const menu_t *m) {
-    static const char *const labels[CONTROLS_ROWS] = { "CONTROL SCHEME", "LOOK SPEED", "INVERT LOOK Y", "RUMBLE STRENGTH", "REMAP CONTROLS", "BUTTON GUIDE", "RESTORE DEFAULTS", "FISHING ROD (EXP)" };
+    static const char *const labels[CONTROLS_ROWS] = { "CONTROL SCHEME", "SECOND STICK", "LOOK SPEED", "INVERT LOOK Y", "RUMBLE STRENGTH", "REMAP CONTROLS", "BUTTON GUIDE", "RESTORE DEFAULTS", "FISHING ROD (EXP)" };
     static const char *const notes[CONTROLS_ROWS] = {
-        "Stick + D-pad, or face buttons, dual stick, mouse.", "Turn speed and mouse speed.", "Push up to look down.",
+        "Stick + D-pad, or face buttons, dual stick, mouse.", "AUTO checks the pad; ON or OFF is your choice.", "Turn speed and mouse speed.", "Push up to look down.",
         "How hard the pad shakes.",
         "Change what each button does.", "What each button does now.", "All schemes, bindings and rumble.",
         "Experimental: tilt, swing and reel the rod to play."   /* Gouache 2026-11-14 (rod_wording.md); which move does what: docs/CONTROLS.md */
@@ -3693,7 +3693,8 @@ static void page_controls(page_t *p, const menu_t *m) {
     char rumble[16];
     if (menu_rumble_percent(m->rumble_strength)) lang_snprintf(rumble, sizeof(rumble), "%d%%", menu_rumble_percent(m->rumble_strength));
     else lang_snprintf(rumble, sizeof(rumble), "OFF");
-    const char *values[CONTROLS_ROWS] = { controls_scheme_name(m->controls.scheme), speed, on_off[!!m->controls.invert_y], rumble, NULL, NULL, NULL, on_off[!!m->controls.rod_on] };
+    static const char *const stick2_values[STICK2_MODES] = { "AUTO", "ON", "OFF" };   /* #442 */
+    const char *values[CONTROLS_ROWS] = { controls_scheme_name(m->controls.scheme), stick2_values[(unsigned)m->controls.second_stick < STICK2_MODES ? m->controls.second_stick : 0], speed, on_off[!!m->controls.invert_y], rumble, NULL, NULL, NULL, on_off[!!m->controls.rod_on] };
     begin(p, "CONTROLS", 0, 0);
     list_item_t items[CONTROLS_ROWS];
     for (int i = 0; i < CONTROLS_ROWS; i++) items[i] = (list_item_t){ labels[i], values[i], 0, 0 };
@@ -3711,6 +3712,7 @@ static void page_controls(page_t *p, const menu_t *m) {
     c.ends = menu_row_ends(m, PAGE_CONTROLS, m->controls_row);
     c.note = m->controls_row == 0 && m->controls.scheme == SCHEME_DUAL_STICK ? "Needs a second stick; without one the D-pad looks." :
              m->controls_row == CROW_REMAP && m->controls.scheme == SCHEME_CLASSIC_MOUSE ? "This scheme cannot be remapped." : notes[m->controls_row];   /* real-hardware report 2026-10-23: the look was dead on a one-stick pad */
+    if (m->controls_row == CROW_SECOND_STICK) { c.options = stick2_values; c.option_count = STICK2_MODES; c.option_current = (unsigned)m->controls.second_stick < STICK2_MODES ? m->controls.second_stick : 0; }
     if (m->controls_row == CROW_INVERT) { c.options = on_off; c.option_count = 2; c.option_current = !!m->controls.invert_y; }
     char rod_raw[64];   /* FISHING ROD (EXP): X held on the row, the rod's raw axes and capability word live (her rod calibrates the numbers; no serial needed) */
     if (m->controls_row == CROW_ROD) {

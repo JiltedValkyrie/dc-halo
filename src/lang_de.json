@@ -3426,6 +3426,18 @@
 "tr": "AN"
 },
 {
+"text": "AUTO",
+"tr": "AUTO"
+},
+{
+"text": "SECOND STICK",
+"tr": "ZWEITER STICK"
+},
+{
+"text": "AUTO checks the pad; ON or OFF is your choice.",
+"tr": "AUTO prüft das Pad; AN oder AUS legst du selbst fest."
+},
+{
 "text": "ON DISC %u: START ASKS FOR IT",
 "tr": "AUF DISC %u: START FRAGT DANACH"
 },

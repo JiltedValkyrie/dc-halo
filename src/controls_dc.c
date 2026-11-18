@@ -92,7 +92,7 @@ void controls_dc_poll(controls_input_t *in, float dt) {
              * (an emulator may report an unused axis at a fixed raw 0, which KOS turns into -128: that is not a stick). Once seen, it stays. */
             const unsigned caps = (unsigned)pad->info.function_data[0];   /* the capability bits (KOS controller.c CONT_FUNCTION_DATA_INDEX 0) */
             const int seen = controls_stick2_poll(&st2, pad, caps, in->rx, in->ry, &in->rx_rest, &in->ry_rest);
-            in->second_stick = seen || cont_has_capabilities(pad, CONT_CAPABILITY_ANALOG2_X | CONT_CAPABILITY_ANALOG2_Y) > 0;
+            in->second_stick = controls_second_stick_decide(controls_second_stick_mode, caps, seen);   /* #442: a word that claims every bit is not believed */
         }
         {   /* the capability word and the maple name, once per device: a rod that reports another word is added from this line */
             static controls_padlog_t plog;

@@ -9798,6 +9798,18 @@
    "tr": "ВКЛ"
   },
   {
+   "text": "AUTO",
+   "tr": "АВТО"
+  },
+  {
+   "text": "SECOND STICK",
+   "tr": "ВТОРОЙ СТИК"
+  },
+  {
+   "text": "AUTO checks the pad; ON or OFF is your choice.",
+   "tr": "АВТО проверяет геймпад; ВКЛ или ВЫКЛ — ваш выбор."
+  },
+  {
    "text": "ON DISC %u: START ASKS FOR IT",
    "tr": "НА ДИСКЕ %u: START ЗАПРОСИТ ЕГО"
   },
