@@ -12,6 +12,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
+#include <sh4zam_dce/shz_dce_xform.h>   /* level.c xform_positions runs shz_dce_xform_vertex32 (its software form on the host: the plain loop) */
+#include "sh4der_guard.h"   /* level.c clip_emit: the zero-area guard of the fan (#439, SH4DER-PVR) */
 #include "flashlight.h"
 #include "detail_fade.h"
 #include "texanim.h"

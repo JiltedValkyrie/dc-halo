@@ -151,7 +151,7 @@ def build(level_text, workdir, tag, extra=(), skip=(), markers=DEFAULT_MARKERS, 
     exe = Path(workdir) / ("bsp_stream_%s.exe" % tag)
     flags = ["-std=gnu17", "-O2", "-w"]
     flags += ["-ffast-math"] if fast_math else ["-ffp-contract=off"]
-    cmd = [cc, *flags, *cflags, "-I" + str(ROOT / "src"), "-I" + str(ROOT / "tests"), "-I" + str(ROOT / "third_party/sh4zam/include"),
+    cmd = [cc, *flags, *cflags, "-I" + str(ROOT / "src"), "-I" + str(ROOT / "tests"), "-I" + str(ROOT / "third_party/sh4zam/include"), "-I" + str(ROOT / "third_party/sh4zam-dce/include"),
            "-I" + str(ROOT / "third_party/sh4der-core/include"), "-I" + str(ROOT / "third_party/sh4dow-dc/include"),   # flashlight.h: sh4der_torch.h (#275 TORCH; sh4der_core.h takes sh4dow_dc.h)
            '-DLEVEL_PART="%s"' % part_path.as_posix()]
     if hook:
