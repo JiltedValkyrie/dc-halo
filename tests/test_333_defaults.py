@@ -49,7 +49,7 @@ class Presets(unittest.TestCase):
         s = read("src/settings.c")
         self.assertIn("#define video_presets video_preset_rows", s)
         self.assertIn("    video_presets_saved(1);   /* #333", s)
-        self.assertIn("    video_preset_rows = rows_in_force;\n    video_lighting_from_preset(&m->video);", s)
+        self.assertIn("    video_preset_rows = rows_in_force;\n    if (!lighting_marked) video_lighting_from_preset(&m->video);", s)
         self.assertIn("const int on = video_preset_of(&m->video) != VIDEO_PRESET_PERFORMANCE;", s)   # a save without the FX byte: as before
         self.assertIn("m->video.fx_vig = data[SETTINGS_SIZE_FX] >> 2 & 1;", s)   # a stored value is read as stored
 

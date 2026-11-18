@@ -539,8 +539,8 @@ static uint32_t dmemo_stat[3];   /* answers with a detour, answers 'none', store
 void ai_set_detour_memo(int on) { on = on != 0; if (on != detour_memo_on) { memset(dmemo, 0, sizeof dmemo); dmemo_next = 0; } detour_memo_on = on; }
 void ai_detour_memo_stats(uint32_t out[3]) { memcpy(out, dmemo_stat, sizeof dmemo_stat); }
 static void dmemo_key(const gameplay_actor_t *a, const float from[3], const float target[3], int16_t k[5]) {
-    k[0] = (int16_t)floorf(from[0] * DMEMO_CELLS_PER_WU); k[1] = (int16_t)floorf(from[1] * DMEMO_CELLS_PER_WU); k[2] = (int16_t)floorf(a->pos[2]);   /* the height of the unit (a ring search's `from` is xy only) */
-    k[3] = (int16_t)floorf(target[0] + 0.5f); k[4] = (int16_t)floorf(target[1] + 0.5f);
+    k[0] = (int16_t)shz_floorf(from[0] * DMEMO_CELLS_PER_WU); k[1] = (int16_t)shz_floorf(from[1] * DMEMO_CELLS_PER_WU); k[2] = (int16_t)shz_floorf(a->pos[2]);   /* the height of the unit (a ring search's `from` is xy only) */
+    k[3] = (int16_t)shz_floorf(target[0] + 0.5f); k[4] = (int16_t)shz_floorf(target[1] + 0.5f);
 }
 static int dmemo_get(const gameplay_actor_t *a, const float target[3], float pt[2]) {   /* 1 a detour (pt), 2 none, 0 not known */
     int16_t k[5];

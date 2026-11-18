@@ -38,7 +38,11 @@ _Static_assert(GP_MAX_ACTORS % GP_SENSE_BUDGET == 0, "a sense() visit period is 
  * for bit (x 1.0f, % 1). Above 1 it is a Dreamcast departure meant as a PROBE of what the mover costs: decisions, shots, melee and damage stay on the normal tick (attack() below), but a body is up to n - 1
  * ticks of walking behind or ahead of where a shot sees it, and the walk clip runs while it slides. gp_move_groups = round(30 / Hz). */
 static unsigned gp_move_groups = 1;
-void gameplay_set_move_groups(unsigned n) { gp_move_groups = n < 1u ? 1u : n > 30u ? 30u : n; }
+void gameplay_set_move_groups(unsigned n) {   /* integers: no SH4ZAM clamp for them */
+    if (n < 1u) n = 1u;
+    if (n > 30u) n = 30u;
+    gp_move_groups = n;
+}
 unsigned gameplay_move_groups(void) { return gp_move_groups; }
 #define GP_MOVE_GROUPS gp_move_groups
 #define GP_MOVING_TICKS (gp_move_groups > 1u ? 2u * gp_move_groups : 1u)   /* control.moving (a bool in OpenCE, set the tick the throttle is non zero): ticks the flag stays up */

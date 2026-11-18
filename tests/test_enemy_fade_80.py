@@ -43,7 +43,7 @@ class EnemyFadeTests(unittest.TestCase):
         self.assertIn("const int cap = menu_dev_image ? menu_enemy_cap_value() : 0;", self.veil)
         self.assertIn("if (nearer >= cap) want[i] = 0.0f;", self.veil)
         menu_c = read("src/menu.c")
-        self.assertIn("if (!menu_dev_image) { menu_enemy_cap = 0; menu_enemy_fade = MENU_ENEMY_FADE_DEFAULT; }", menu_c)
+        self.assertIn("if (!menu_dev_image) { menu_enemy_cap = 0; menu_enemy_fade = MENU_ENEMY_FADE_DEFAULT; menu_ai_move_hz = MENU_AI_HZ_DEFAULT_IDX; }", menu_c)
         self.assertIn("VROW_DEBUG_LADDER, VROW_DEBUG_ENEMY_CAP, VROW_DEBUG_ENEMY_FADE },", menu_c)
         self.assertNotIn("menu_enemy", read("src/settings.c"))   # never saved
 
