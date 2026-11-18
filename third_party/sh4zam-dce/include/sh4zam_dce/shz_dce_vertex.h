@@ -107,13 +107,17 @@ typedef union shz_dce_vertex20 {
     } f;
 } shz_dce_vertex20_t;
 
-/** \brief A float vertex: 32 bytes, on a multiple of 4 (a multiple of 32 for the cache-line path). */
+/** \brief A float vertex: 32 bytes, on a multiple of 4 (a multiple of 32 for the cache-line path).
+    The type is marked as aliasing: a caller may pass a buffer of its own vertex type with this
+    layout (a cast of the pointer) and read the result back through that type; the compiler then
+    treats the routines' stores as stores to any type (without the mark, strict aliasing would
+    let it reorder a read of the caller's type across them). */
 typedef struct shz_dce_vertex32 {
     float x, y, z;             /**< \brief Position. */
     float u, v;                /**< \brief Texture coordinates. */
     float nu, nv;              /**< \brief Normal components. */
     uint32_t argb;             /**< \brief Colour. */
-} shz_dce_vertex32_t;
+} SHZ_ALIASING shz_dce_vertex32_t;
 
 /** \brief The grid of one batch: 40 bytes, on a multiple of 4. */
 typedef struct shz_dce_vertex20_grid {
