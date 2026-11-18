@@ -69,6 +69,17 @@
 #define SHZ_DCE_SH4 0
 #endif
 
+/** \brief A value made opaque to the optimiser on the SH-4 (an empty asm statement: no
+    instruction of its own). With -ffast-math the compiler regroups products and sums by its own
+    rules and may replace a constant by an operand that compared equal to it; neither crosses
+    this. On the software back end it is the value itself. */
+SHZ_FORCE_INLINE float shz_dce_opaquef_(float value) SHZ_NOEXCEPT {
+#if SHZ_DCE_SH4
+    __asm__("" : "+f" (value));
+#endif
+    return value;
+}
+
 /** \brief True when a pointer is on a multiple of n bytes (n a power of two). */
 #define SHZ_DCE_IS_ALIGNED(ptr, n) ((((uintptr_t)(ptr)) & ((uintptr_t)(n) - 1u)) == 0u)
 
