@@ -23,12 +23,12 @@ def function(source, signature):
 
 # The campaign files whose preprocessed tokens (DCE_MULTIPLAYER=0) must equal the commit named here: multiplayer work must leave the campaign build as it was.
 # Each hash is the newest commit that changed that file's campaign tokens (python tests/test_mp_guest.py baseline). Newest first:
-#   level.c: f6ae92cc b6 (#426-#438: ally LOD, scene title, lighting, crumbs), 8ea31d3e ja_glyphs_frame() (#418), 7c3eea78 languages + lang_mission / ja_level_glyphs_open (language lock), 6197dc20 #413 ff_nav_resident / ff_nav_load(piece) (Firefight arena walk graph); crossplay E, D, A, C, B, F change no campaign token (0 hunks each, checked 2026-11-17), before them 99e36b62 TRSPLIT + tyre matcap #378, 3de40603 weapon diag #371, c46c64e7 exit spot #377, edb279fa chief mask preload #372, f048412c toast stable #369, da59fa87 travel LOD #373, 58540463 skull bundle, 461a1658 bridge chairs #365, 0c876bcb scripted screen tint #364, eda91cdc scripted sound loops #363b, 8f4914d0 FISHING ROD (EXP) #351, c6404c0f Classic + Mouse #347, 437a6f48 Effects floor #354, 5032fa31 loader hardening, 219ded28 GODRAYS sun share #352,
+#   level.c: 8c787ce6 b7 (screen filter header, lighting sync, crash screen), f6ae92cc b6 (#426-#438: ally LOD, scene title, lighting, crumbs), 8ea31d3e ja_glyphs_frame() (#418), 7c3eea78 languages + lang_mission / ja_level_glyphs_open (language lock), 6197dc20 #413 ff_nav_resident / ff_nav_load(piece) (Firefight arena walk graph); crossplay E, D, A, C, B, F change no campaign token (0 hunks each, checked 2026-11-17), before them 99e36b62 TRSPLIT + tyre matcap #378, 3de40603 weapon diag #371, c46c64e7 exit spot #377, edb279fa chief mask preload #372, f048412c toast stable #369, da59fa87 travel LOD #373, 58540463 skull bundle, 461a1658 bridge chairs #365, 0c876bcb scripted screen tint #364, eda91cdc scripted sound loops #363b, 8f4914d0 FISHING ROD (EXP) #351, c6404c0f Classic + Mouse #347, 437a6f48 Effects floor #354, 5032fa31 loader hardening, 219ded28 GODRAYS sun share #352,
 #            959ad9a6 Hunter cannons #350, e4f54f39 unstick statics #256, 417ced23 crossplay_text.h out of net/, adc98d6f sky DCMD table checks, 58a6efbb crossplay wording, 1edd3266 held skull
 #   gameplay.c / gameplay.h: 453c7bda ally betrayal rules #358; before it gameplay.c a1fbd825 (#348 spawn clears the unstick walk), gameplay.h e4f54f39 (#256 state out of gameplay_t),
 #            both after b005d413 unstick rule #256
 #   gameplay.c / gameplay.h 4c6998b1: #385 grenade thrown from the left hand (gren hand_set / hand[3]); campaign only in effect, MP state shape grows the same 384 B
-BASELINES = {"src/level.c": "f6ae92cc", "src/gameplay.c": "85e1e6d9", "src/gameplay.h": "85e1e6d9"}
+BASELINES = {"src/level.c": "8c787ce6", "src/gameplay.c": "85e1e6d9", "src/gameplay.h": "85e1e6d9"}
 
 
 def campaign_tokens(cc, text, file):
