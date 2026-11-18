@@ -48,7 +48,7 @@ class WiringTests(unittest.TestCase):
         # 2026-10-26 (abdcc61, 3123c81): OUTPOST / FIREFIGHT lowest tier (props, pickups, vehicles, lowest-model enemies) is exempt too, so an editor HIGH cannot undo it
         self.assertRegex(body, r"\.exempt = m->hero \|\| \(firefight_mode && m->ff_low_far && !cinema_mode\) \|\| \(cinema_mode && pl->movie_star\) \|\| ff_lowest_tier\(pl\),")
         self.assertRegex(body, r"\.character = m->character")
-        self.assertRegex(body, r"\.auto_low = actor_tris_low \|\| dist2 > actor_low_d2")   # #321: her one distance, squared once per map load (default 12 wu)
+        self.assertRegex(body, r"\.auto_low = \(\(actor_tris_low && \(int\)placement_order\[k\]\.i != near_ally\) \|\| dist2 > actor_low_d2\)")   # #429: the nearest ally inside the line ignores the 5000 triangle line   # #321: her one distance, squared once per map load (default 12 wu)
         self.assertRegex(body, r"\.list_full = choice\.list_full")          # 'high' still yields when the object share is spent
 
     def test_rule_runs_after_every_lowering_rule_and_before_the_camera_inside_fix(self):

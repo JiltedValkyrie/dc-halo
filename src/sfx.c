@@ -858,10 +858,22 @@ int sfx_play(uint32_t tag_index, int volume, int pan) {
 }
 
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* #427 (her b5 play: the announcer cut by another sound): the channel was taken at the FIRST line, which can come after the vehicle loops and the one-shots have used every
+ * AICA channel (a full map such as Sidewinder), so the line fell back to the round robin and any sound cut it. The match takes it before them (level.c, once the MP sounds are
+ * resident); a line that still finds none is logged once. OpenCE rule: the higher class keeps its channel (sound_manager.c:2153-2177 sound_preempts_sound). */
+void sfx_voice_reserve(void) {
+    if (!slots || voice_chan >= 0) return;
+    voice_chan = hw_chn_alloc();
+    SFX_LOG("SFX #427: announcer channel %d reserved at match start\n", voice_chan);
+}
 int sfx_play_voice(uint32_t tag_index, int volume, int pan) {
     if (!slots) return -1;
     if (voice_chan < 0) voice_chan = hw_chn_alloc();
-    if (voice_chan < 0) return sfx_play(tag_index, volume, pan);   /* no channel left to own: the round robin, as before */
+    if (voice_chan < 0) {   /* no channel left to own: the round robin, as before (a serial row once: the line can be cut) */
+        static int said;
+        if (!said) { said = 1; SFX_LOG("SFX #427: no channel for the announcer: the line is on the round robin and can be cut\n"); }
+        return sfx_play(tag_index, volume, pan);
+    }
     play_on = voice_chan;
     const int chan = sfx_play(tag_index, volume, pan);
     play_on = -1;

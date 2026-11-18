@@ -68,6 +68,12 @@ int main(int argc, char **argv) {
         lang_mission(0);
         CHECK(!lang_locked());
     }
+    {   /* her order 2026-11-17: Greek and Japanese are switched off (LANG_DISABLED_MASK): offered or saved, they read English, no table is read */
+        lang_offered |= (1u << LANG_JA) | (1u << LANG_EL);
+        lang_set(LANG_JA); CHECK(lang_get() == LANG_EN);
+        lang_set(LANG_EL); CHECK(lang_get() == LANG_EN);
+        CHECK(!lang_included(LANG_JA) && !lang_included(LANG_EL) && lang_included(LANG_FR) && lang_included(LANG_PT_BR));
+    }
     lang_set(LANG_COUNT + 3);                               /* a code this image has no table for: English */
     CHECK(lang_get() == LANG_EN && lang_hook == NULL);
     CHECK(!strcmp(lang_name(LANG_RU), "\x80\x81\x82\x82\x83\x84\x85") && !strcmp(lang_name(LANG_PT_BR), "PORTUGU\xCAS"));   /* H3: names in the Latin pak's codes */

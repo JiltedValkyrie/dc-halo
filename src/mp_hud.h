@@ -30,13 +30,16 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "lang.h"   /* LH: the table's words (H, read with the match: level.c lang_level_open) */
 #include "mp_engine.h"
 
 /* ---- the words (text/text_group.c fallback_multiplayer_game_text_strings, indices 36..101) ---- */
 
 #define MP_HUD_TEXT_FIRST 36
 #define MP_HUD_TEXT_LAST 178
+/* LANG DEV BEGIN: a name, never a table row */
 #define MP_HUD_HUMAN_NAME "Spartan"   /* Scholar's pick (MP_BOT_NAMES.md; OpenCE: the profile name) while the player has set no name */
+/* LANG DEV END */
 /* #41 (her b1 report: VALKYRIE showed as SPARTAN): the human is the CUSTOMISE NAME (menu_t mp_name, as OpenCE prints the profile name), kept in the game (g->human);
  * the level sets it after each match start, NULL or empty = MP_HUD_HUMAN_NAME. */
 static inline void mp_hud_set_human_name(mp_game_t *g, const char *name) {
@@ -203,8 +206,8 @@ static const char *const mp_hud_strings[MP_HUD_TEXT_LAST - MP_HUD_TEXT_FIRST + 1
 };
 
 /* unicode_string_list_get_string over the fallback table: NULL past it (OpenCE: "<missing string>"). */
-static inline const char *mp_hud_text(int index) {
-    return index >= MP_HUD_TEXT_FIRST && index <= MP_HUD_TEXT_LAST ? mp_hud_strings[index - MP_HUD_TEXT_FIRST] : NULL;
+static inline const char *mp_hud_text(int index) {   /* LH: the word in the language in use, a template too (mp_hud_format keeps its conversions) and an argument (place, team) */
+    return index >= MP_HUD_TEXT_FIRST && index <= MP_HUD_TEXT_LAST ? LH(mp_hud_strings[index - MP_HUD_TEXT_FIRST]) : NULL;
 }
 
 /* usnprintf(ustring_format_checked(format, types), ...): each %s / %d takes the next argument (s: text, d: number); a missing argument prints nothing.
@@ -245,10 +248,12 @@ static inline int mp_hud_format(char *out, int cap, const char *format, const mp
  * mp_hud_bot_names: free for all, bot p row p; Team Slayer, the bots on red the odd rows (1, 3, 5, 7) and those on blue the even ones (2, 4, 6), in slot order,
  * so each side mixes Covenant and UNSC names. A side with more bots than its rows (7 bots, the human on red: 4 blue bots) takes the first row nobody has. */
 #define MP_BOT_NAME_ROWS 14   /* = MP_PERSONA_COUNT (mp_bot.h): name row = persona row */
+/* LANG DEV BEGIN: the bot names, never translated (no table rows) */
 static const char *const mp_hud_bot_names[MP_BOT_NAME_ROWS] = { "Gad8008", "AceReddick", "Baronmind", "Knuckles", "Amy", "Belladonna", "Valkyrie",
                                                                 "Hazuki", "Sandbagger", "Tails", "Kitten", "Razorwind", "Sonic", "Asmonbald" };   /* her names (2026-11-09, handles and characters), by persona row:
     * Zealot, Ultra, Ranger, Bravo, Echo, Kilo, Tango, Foxtrot, Major, Yankee, Delta, Razorwind, Hog, Grunt. 10 characters at most (the human callsign takes 12, NET_NAME_LEN):
     * the scoreboard name column is 108 px, Belladonna 74 px in the SMALL font, 73 in Saira 14 */
+/* LANG DEV END */
 /* #169 S0 (Lead option B 2026-11-09): the match's seven name rows, drawn without repeat from the 14 by the match seed (online: WELCOME's seed, so every console
  * draws the same; no wire field). DEPARTURE (OpenCE has no bots). */
 static inline void mp_hud_bot_draw(mp_game_t *g, uint32_t seed) {

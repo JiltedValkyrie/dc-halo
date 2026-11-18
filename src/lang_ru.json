@@ -801,8 +801,8 @@
    "tr": "< ТОНЧАЙШИЙ, И ВРАГИ >"
   },
   {
-   "text": "< FULL >",
-   "tr": "< ПОЛНЫЙ >"
+   "text": "< FULL LIGHTING >",
+   "tr": "< ПОЛНЫЙ СВЕТ >"
   },
   {
    "text": "< HIGH >",
@@ -853,8 +853,16 @@
    "tr": "< ТОЧНЫЕ, РЯДОМ >"
   },
   {
-   "text": "< SIMPLE >",
-   "tr": "< ПРОСТОЙ >"
+   "text": "< ROOM LIGHTS >",
+   "tr": "< СВЕТ ПОМЕЩЕНИЯ >"
+  },
+  {
+   "text": "< ROOM + WEAPONS >",
+   "tr": "< ПОМЕЩЕНИЕ + ОРУЖИЕ >"
+  },
+  {
+   "text": "Gunfire and swords also light the walls.",
+   "tr": "Выстрелы и мечи освещают и стены."
   },
   {
    "text": "< SMALL >",
@@ -3074,10 +3082,6 @@
    "tr": "ПОДКЛЮЧИТЕ КОНТРОЛЛЕР DREAMCAST"
   },
   {
-   "text": "CONNECTED, NO MATCHES YET",
-   "tr": "ПОДКЛЮЧЕНО, ИГРЫ ПОКА НЕТ"
-  },
-  {
    "text": "CONNECTING",
    "tr": "ПОДКЛЮЧЕНИЕ"
   },
@@ -3682,20 +3686,12 @@
    "tr": "Подключиться к совместимому хосту на ПК."
   },
   {
-   "text": "Connected to a PC host. Matches come in a later build.",
-   "tr": "Подключено к хосту на ПК. Матчи — в будущих сборках."
-  },
-  {
    "text": "Connecting...",
    "tr": "Подключение..."
   },
   {
    "text": "Connection lost. JOIN to try again.",
    "tr": "Связь потеряна. ВОЙТИ — попробовать снова."
-  },
-  {
-   "text": "Connects to a PC host. Matches come in a later build.",
-   "tr": "Подключение к хосту на ПК. Матчи — в будущих сборках."
   },
   {
    "text": "Consoles on the same network.",
@@ -15627,10 +15623,6 @@
    "tr": "ЖДЁМ ИГРОКА"
   },
   {
-   "text": "WAITING FOR A SECOND PLAYER",
-   "tr": "ЖДЁМ ВТОРОГО ИГРОКА"
-  },
-  {
    "text": "WAITING FOR AN INPUT",
    "tr": "ЖДЁМ НАЖАТИЯ"
   },
@@ -20641,6 +20633,606 @@
   {
    "text": "BLUE TEAM",
    "tr": "СИНИЕ"
+  },
+  {
+   "text": "\t%b-button =quit",
+   "tr": "\t%b-button =выйти"
+  },
+  {
+   "text": "\t%b-button =quit    %a-button =pick game",
+   "tr": "\t%b-button =выйти    %a-button =выбрать игру"
+  },
+  {
+   "text": "\tBlue Team\t%s",
+   "tr": "\tСиние\t%s"
+  },
+  {
+   "text": "\tRed Team\t%s",
+   "tr": "\tКрасные\t%s"
+  },
+  {
+   "text": "%s %d flags",
+   "tr": "%s: флаги %d"
+  },
+  {
+   "text": "%s (%d seconds)",
+   "tr": "%s (%d сек)"
+  },
+  {
+   "text": "%s 1 flag",
+   "tr": "%s: 1 флаг"
+  },
+  {
+   "text": "%s all laps complete",
+   "tr": "%s: все круги пройдены"
+  },
+  {
+   "text": "%s committed suicide",
+   "tr": "%s: самоубийство"
+  },
+  {
+   "text": "%s died",
+   "tr": "%s: гибель"
+  },
+  {
+   "text": "%s has the ball.",
+   "tr": "%s держит мяч."
+  },
+  {
+   "text": "%s is it.",
+   "tr": "%s — водящий."
+  },
+  {
+   "text": "%s lap %d of %d",
+   "tr": "%s: круг %d из %d"
+  },
+  {
+   "text": "%s quit",
+   "tr": "%s: выход"
+  },
+  {
+   "text": "%s was betrayed by %s",
+   "tr": "%s: предательство от %s"
+  },
+  {
+   "text": "%s was killed by %s",
+   "tr": "%s: смерть от %s"
+  },
+  {
+   "text": "%s was killed by a vehicle",
+   "tr": "%s: смерть от машины"
+  },
+  {
+   "text": "%s was killed by the guardians",
+   "tr": "%s: смерть от Хранителей"
+  },
+  {
+   "text": "(%d lives)",
+   "tr": "(жизни: %d)"
+  },
+  {
+   "text": "(1 life)",
+   "tr": "(1 жизнь)"
+  },
+  {
+   "text": "(no lives)",
+   "tr": "(без жизней)"
+  },
+  {
+   "text": "10th",
+   "tr": "10-е"
+  },
+  {
+   "text": "10th place",
+   "tr": "10-е место"
+  },
+  {
+   "text": "11th",
+   "tr": "11-е"
+  },
+  {
+   "text": "11th place",
+   "tr": "11-е место"
+  },
+  {
+   "text": "12th",
+   "tr": "12-е"
+  },
+  {
+   "text": "12th place",
+   "tr": "12-е место"
+  },
+  {
+   "text": "13th",
+   "tr": "13-е"
+  },
+  {
+   "text": "13th place",
+   "tr": "13-е место"
+  },
+  {
+   "text": "14th",
+   "tr": "14-е"
+  },
+  {
+   "text": "14th place",
+   "tr": "14-е место"
+  },
+  {
+   "text": "15th",
+   "tr": "15-е"
+  },
+  {
+   "text": "15th place",
+   "tr": "15-е место"
+  },
+  {
+   "text": "16th",
+   "tr": "16-е"
+  },
+  {
+   "text": "16th place",
+   "tr": "16-е место"
+  },
+  {
+   "text": "1st",
+   "tr": "1-е"
+  },
+  {
+   "text": "2nd",
+   "tr": "2-е"
+  },
+  {
+   "text": "3rd",
+   "tr": "3-е"
+  },
+  {
+   "text": "4th",
+   "tr": "4-е"
+  },
+  {
+   "text": "5th",
+   "tr": "5-е"
+  },
+  {
+   "text": "6th",
+   "tr": "6-е"
+  },
+  {
+   "text": "7th",
+   "tr": "7-е"
+  },
+  {
+   "text": "8th",
+   "tr": "8-е"
+  },
+  {
+   "text": "9th",
+   "tr": "9-е"
+  },
+  {
+   "text": "9th place",
+   "tr": "9-е место"
+  },
+  {
+   "text": "Ally %s completed a lap %d.",
+   "tr": "Союзник %s: круг %d пройден."
+  },
+  {
+   "text": "Ally %s has the ball (%d seconds)",
+   "tr": "Союзник %s держит мяч (%d сек)"
+  },
+  {
+   "text": "Ally %s in on the hill (%d seconds)",
+   "tr": "Союзник %s на холме (%d сек)"
+  },
+  {
+   "text": "Ally %s scored a flag!",
+   "tr": "Союзник %s принёс флаг!"
+  },
+  {
+   "text": "Ally is it!",
+   "tr": "Союзник — водящий!"
+  },
+  {
+   "text": "An ally has the ball.",
+   "tr": "Союзник держит мяч."
+  },
+  {
+   "text": "Assists",
+   "tr": "Помощь"
+  },
+  {
+   "text": "BACK TO ROOM",
+   "tr": "НАЗАД В КОМНАТУ"
+  },
+  {
+   "text": "Blue Team",
+   "tr": "Синие"
+  },
+  {
+   "text": "Blue leads Red %s to %s %s",
+   "tr": "Синие ведут: %s к %s %s"
+  },
+  {
+   "text": "Dead",
+   "tr": "Мёртв"
+  },
+  {
+   "text": "Deaths",
+   "tr": "Смерти"
+  },
+  {
+   "text": "Double Kill!",
+   "tr": "Двойное убийство!"
+  },
+  {
+   "text": "Double Kill! (%d)",
+   "tr": "Двойное убийство! (%d)"
+  },
+  {
+   "text": "Enemy %s completed a lap.",
+   "tr": "Враг %s: круг пройден."
+  },
+  {
+   "text": "Enemy %s has the ball (%d seconds)",
+   "tr": "Враг %s держит мяч (%d сек)"
+  },
+  {
+   "text": "Enemy %s in on the hill (%d seconds)",
+   "tr": "Враг %s на холме (%d сек)"
+  },
+  {
+   "text": "Enemy %s scored a flag!",
+   "tr": "Враг %s принёс флаг!"
+  },
+  {
+   "text": "Enemy scored %d to %d.",
+   "tr": "Враг забил: %d к %d."
+  },
+  {
+   "text": "Flags",
+   "tr": "Флаги"
+  },
+  {
+   "text": "Game ends in a draw",
+   "tr": "Игра закончилась вничью."
+  },
+  {
+   "text": "Hold BACK for score",
+   "tr": "Держите НАЗАД для счёта."
+  },
+  {
+   "text": "IN PROGRESS",
+   "tr": "ИДЁТ"
+  },
+  {
+   "text": "In %s place with %s %s",
+   "tr": "%s место, счёт: %s %s"
+  },
+  {
+   "text": "Kills",
+   "tr": "Убийства"
+  },
+  {
+   "text": "Killtacular!",
+   "tr": "Убойный квартет!"
+  },
+  {
+   "text": "Killtacular! (%d)",
+   "tr": "Убойный квартет! (%d)"
+  },
+  {
+   "text": "Name",
+   "tr": "Имя"
+  },
+  {
+   "text": "No save in a match. The new resolution applies from the main menu.",
+   "tr": "В матче не сохраняется. Новое разрешение применится из главного меню."
+  },
+  {
+   "text": "PICK GAME",
+   "tr": "ВЫБРАТЬ ИГРУ"
+  },
+  {
+   "text": "Place",
+   "tr": "Место"
+  },
+  {
+   "text": "QUIT",
+   "tr": "ВЫЙТИ"
+  },
+  {
+   "text": "Quit",
+   "tr": "Выход"
+  },
+  {
+   "text": "Red Team",
+   "tr": "Красные"
+  },
+  {
+   "text": "Red Team %d Blue Team %d",
+   "tr": "Красные %d Синие %d"
+  },
+  {
+   "text": "Red leads Blue %s to %s %s",
+   "tr": "Красные ведут: %s к %s %s"
+  },
+  {
+   "text": "Rejoin in %d",
+   "tr": "Возрождение через %d"
+  },
+  {
+   "text": "Running Riot!",
+   "tr": "Буйство!"
+  },
+  {
+   "text": "Running Riot! (%d)",
+   "tr": "Буйство! (%d)"
+  },
+  {
+   "text": "Score",
+   "tr": "Счёт"
+  },
+  {
+   "text": "Teams tied at %s %s",
+   "tr": "Ничья при счёте %s %s"
+  },
+  {
+   "text": "Teleporter is blocked",
+   "tr": "Телепорт заблокирован."
+  },
+  {
+   "text": "The enemy has your flag.",
+   "tr": "Враг несёт ваш флаг."
+  },
+  {
+   "text": "The enemy returned the flag.",
+   "tr": "Враг вернул флаг."
+  },
+  {
+   "text": "The enemy's flag was returned.",
+   "tr": "Флаг врага вернулся."
+  },
+  {
+   "text": "Tied for %s place with %s %s",
+   "tr": "Делит %s место, счёт: %s %s"
+  },
+  {
+   "text": "Time",
+   "tr": "Время"
+  },
+  {
+   "text": "Time expired.",
+   "tr": "Время вышло."
+  },
+  {
+   "text": "Triple Kill!",
+   "tr": "Тройное убийство!"
+  },
+  {
+   "text": "Triple Kill! (%d)",
+   "tr": "Тройное убийство! (%d)"
+  },
+  {
+   "text": "Waiting for space to clear",
+   "tr": "Ждём, пока освободится место."
+  },
+  {
+   "text": "Welcome %s",
+   "tr": "Добро пожаловать, %s"
+  },
+  {
+   "text": "You are it!",
+   "tr": "Вы водящий!"
+  },
+  {
+   "text": "You are on a killing spree!",
+   "tr": "Вы в серии убийств!"
+  },
+  {
+   "text": "You are on a killing spree! (%d)",
+   "tr": "Вы в серии убийств! (%d)"
+  },
+  {
+   "text": "You are on defense.",
+   "tr": "Вы в обороне."
+  },
+  {
+   "text": "You are on offense.",
+   "tr": "Вы в атаке."
+  },
+  {
+   "text": "You are out of lives",
+   "tr": "Жизней не осталось."
+  },
+  {
+   "text": "You are the odd man out",
+   "tr": "Вы — одиночка."
+  },
+  {
+   "text": "You betrayed %s",
+   "tr": "Вы предали %s"
+  },
+  {
+   "text": "You completed lap %d in %.2f seconds.",
+   "tr": "Вы прошли круг %d за %.2f с."
+  },
+  {
+   "text": "You have the ball.",
+   "tr": "У вас мяч."
+  },
+  {
+   "text": "You killed %s",
+   "tr": "Вы убили %s"
+  },
+  {
+   "text": "You killed %s (%d)",
+   "tr": "Вы убили %s (%d)"
+  },
+  {
+   "text": "You lost",
+   "tr": "Вы проиграли."
+  },
+  {
+   "text": "You quit out of the game",
+   "tr": "Вы вышли из игры."
+  },
+  {
+   "text": "You returned the flag.",
+   "tr": "Вы вернули флаг."
+  },
+  {
+   "text": "You scored %d to %d.",
+   "tr": "Вы забили: %d к %d."
+  },
+  {
+   "text": "You scored a flag!",
+   "tr": "Вы принесли флаг!"
+  },
+  {
+   "text": "You won",
+   "tr": "Вы выиграли."
+  },
+  {
+   "text": "Your ally has the flag.",
+   "tr": "Союзник несёт флаг."
+  },
+  {
+   "text": "Your ally returned the flag.",
+   "tr": "Союзник вернул флаг."
+  },
+  {
+   "text": "Your ally scored %d to %d.",
+   "tr": "Союзник забил: %d к %d."
+  },
+  {
+   "text": "Your flag was returned.",
+   "tr": "Ваш флаг вернулся."
+  },
+  {
+   "text": "Your team lost",
+   "tr": "Ваша команда проиграла."
+  },
+  {
+   "text": "Your team won",
+   "tr": "Ваша команда выиграла."
+  },
+  {
+   "text": "eighth place",
+   "tr": "восьмое место"
+  },
+  {
+   "text": "even",
+   "tr": "поровну"
+  },
+  {
+   "text": "fifth place",
+   "tr": "пятое место"
+  },
+  {
+   "text": "first place",
+   "tr": "первое место"
+  },
+  {
+   "text": "fourth place",
+   "tr": "четвёртое место"
+  },
+  {
+   "text": "losing",
+   "tr": "позади"
+  },
+  {
+   "text": "new best lap time %.2f.",
+   "tr": "лучшее время круга: %.2f с."
+  },
+  {
+   "text": "second place",
+   "tr": "второе место"
+  },
+  {
+   "text": "seventh place",
+   "tr": "седьмое место"
+  },
+  {
+   "text": "sixth place",
+   "tr": "шестое место"
+  },
+  {
+   "text": "third place",
+   "tr": "третье место"
+  },
+  {
+   "text": "tied",
+   "tr": "ничья"
+  },
+  {
+   "text": "tied for 10th place",
+   "tr": "делит 10-е место"
+  },
+  {
+   "text": "tied for 11th place",
+   "tr": "делит 11-е место"
+  },
+  {
+   "text": "tied for 12th place",
+   "tr": "делит 12-е место"
+  },
+  {
+   "text": "tied for 13th place",
+   "tr": "делит 13-е место"
+  },
+  {
+   "text": "tied for 14th place",
+   "tr": "делит 14-е место"
+  },
+  {
+   "text": "tied for 15th place",
+   "tr": "делит 15-е место"
+  },
+  {
+   "text": "tied for 16th place",
+   "tr": "делит 16-е место"
+  },
+  {
+   "text": "tied for 9th place",
+   "tr": "делит 9-е место"
+  },
+  {
+   "text": "tied for eighth place",
+   "tr": "делит восьмое место"
+  },
+  {
+   "text": "tied for fifth place",
+   "tr": "делит пятое место"
+  },
+  {
+   "text": "tied for first place",
+   "tr": "делит первое место"
+  },
+  {
+   "text": "tied for fourth place",
+   "tr": "делит четвёртое место"
+  },
+  {
+   "text": "tied for second place",
+   "tr": "делит второе место"
+  },
+  {
+   "text": "tied for seventh place",
+   "tr": "делит седьмое место"
+  },
+  {
+   "text": "tied for sixth place",
+   "tr": "делит шестое место"
+  },
+  {
+   "text": "tied for third place",
+   "tr": "делит третье место"
+  },
+  {
+   "text": "winning",
+   "tr": "впереди"
   }
  ]
 }

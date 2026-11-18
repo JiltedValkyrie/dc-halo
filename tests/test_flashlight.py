@@ -72,28 +72,29 @@ class FlashlightTests(unittest.TestCase):
         LAMPS read FULL; Performance SIMPLE, the rest FULL. LAMPS' flat ambient and the wall cap are gone; the lamp fill and the alert sweep run at FULL, their rows session only."""
         head = (ROOT / "src/menu.h").read_text(encoding="utf8")
         for line in ("#define VIDEO_LIGHTING_LIGHTMAP 1", "#define VIDEO_LIGHTING_LIGHTS 2", "#define VIDEO_LIGHTING_LAMPS 4", "#define VIDEO_LIGHTING_LIGHTS_FULL 3", "#define VIDEO_LIGHTING_COUNT 5",
-                     "#define VIDEO_LIGHTING_MENU 2", "#define VIDEO_LIGHTING_BALANCED VIDEO_LIGHTING_LIGHTS_FULL"):
+                     "#define VIDEO_LIGHTING_MENU 3", "#define VIDEO_LIGHTING_BALANCED VIDEO_LIGHTING_WEAPONS"):
             self.assertIn(line, head)
         menu = (ROOT / "src/menu.c").read_text(encoding="utf8")
-        self.assertIn("const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTS_FULL };", menu)
-        self.assertIn("{ VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_LIGHTING_LIGHTS_FULL };", menu)
+        self.assertIn("const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_WEAPONS, VIDEO_LIGHTING_LIGHTS_FULL };", menu)
+        self.assertIn("{ VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_WEAPONS, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_LIGHTING_LIGHTS_FULL };", menu)
         presets = menu.split("const video_preset_t video_presets[VIDEO_PRESETS] = {")[1].split("};")[0]
-        self.assertEqual(presets.count("VIDEO_LIGHTING_LIGHTS_FULL"), 2)   # Fidelity, Xtreme (Balanced through VIDEO_LIGHTING_BALANCED)
+        self.assertEqual(presets.count("VIDEO_LIGHTING_WEAPONS"), 2)   # Fidelity, Xtreme (Balanced through VIDEO_LIGHTING_BALANCED); #437: no preset is FULL
+        self.assertEqual(presets.count("VIDEO_LIGHTING_LIGHTS_FULL"), 0)
         self.assertEqual(presets.count("VIDEO_LIGHTING_LIGHTMAP"), 1)   # Performance
         for gone in ("VIDEO_LIGHTING_SIMPLE", "VIDEO_LIGHTING_LIGHTS,", "VIDEO_LIGHTING_LAMPS"):
             self.assertNotIn(gone, presets)
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf8")
-        self.assertIn('static const char *const lighting[VIDEO_LIGHTING_MENU] = { "< SIMPLE >", "< FULL >" };', draw)
-        for note in ("Characters take the light of the place they stand in.", "Lamps and gunfire light characters and walls. Uses more CPU."):
+        self.assertIn('static const char *const lighting[VIDEO_LIGHTING_MENU] = { "< ROOM LIGHTS >", "< ROOM + WEAPONS >", "< FULL LIGHTING >" };', draw)
+        for note in ("Characters take the light of the place they stand in.", "Gunfire and swords also light the walls.", "Lamps and gunfire light characters and walls. Uses more CPU."):
             self.assertIn('"' + note + '"', draw)
             self.assertLessEqual(len(note), 60)   # the menu note rule
         for gone in ("FIXED SUN", "ROOM + ALL LAMPS", "ROOM LIGHT >", "< ROOM >", "< LAMPS >", "< ROOM + LAMPS >"):
             self.assertNotIn(gone, draw)
         text = (ROOT / "src/level.c").read_text(encoding="utf8")
-        self.assertIn("object_lighting_mode = cinema_mode ? VIDEO_LIGHTING_LIGHTMAP : video_lighting_kept[video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, VIDEO_LIGHTING_DEFAULT)];", text)   # only 1 or 3 reach the draw
+        self.assertIn("object_lighting_mode = cinema_mode || lighting_held == VIDEO_LIGHTING_WEAPONS ? VIDEO_LIGHTING_LIGHTMAP : lighting_held;", text)   # only 1 or 3 reach the draw
         for gone in ("lamps_only_base", "obj_lamps_only", "LAMPS_ONLY_AMBIENT", "dyn_world_left", "#define DYN_WORLD_BUDGET", "VIDEO_LIGHTING_LAMPS"):   # #260's fade stays (on FULL)
             self.assertNotIn(gone, text)
-        self.assertIn("    if (!dyn_lights_on) return;\n    dynlight_draw_t *const d = &dyn_draw;", text)   # FULL: every wall in a lamp's radius, as OpenCE
+        self.assertIn("    if (!dyn_lights_on && !weapon_world_on) return;\n    dynlight_draw_t *const d = &dyn_draw;", text)   # FULL: every wall in a lamp's radius, as OpenCE
         self.assertIn("if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) return;   /* FULL:", text)   # no fill cached in the placement's lighting (it froze at the query frame)
         self.assertIn("float rgb[3] = { dyn_obj_fill[0], dyn_obj_fill[1], dyn_obj_fill[2] };", text)   # per draw: the fill follows the lamp
         self.assertIn("dyn_obj_fill[0] = dyn_obj_fill[1] = dyn_obj_fill[2] = 0.0f;", text)

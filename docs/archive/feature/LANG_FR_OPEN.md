@@ -26,3 +26,17 @@ Table: src/lang_fr.json, 4,819 rows, Latin-1, no oe ligature (oe / OE). Review o
 - One punctuation rule: French space before ! ? : ; in the table and the subtitles. Dropship -> vaisseau de transport in subtitles.
 - Kept for Scholar: "Sir!" = "Oui !" (c10 1624, loses rank). FINE per Gouache: TIREUR, CARTOUCHES, STAND DE TIR, surbouclier, PARAMÈTRES, vous.
 - Later rulings applied: Shafted = "Entubé" (Gouache final); footer key "MP " = "MULTIJOUEUR " (never abbreviate; overlap 0 problems, real footer width needs boot); "poste avancé" -> "avant-poste" (place, lowercase prose); level prose = "le cartographe silencieux" (one form), La Gueule, La Bibliothèque.
+
+## Update 2026-11-17 (HUD help, a10 tag text)
+- STICK (HUD word for the analogue stick: H "STICK" = "STICK", "2ND STICK" = "STICK 2"): kept English as the gaming loanword. UNSURE: Gouache may prefer MANETTE.
+- Table coverage unchanged: H 336 keys, T per map (a10 now staged: a10/lang_fr.bin, 3,528 B).
+
+## Update 2026-11-17 (MULTIPLAYER HUD and match pause, H table: 150 keys, Refs: MP text report b5)
+- Ordinals "1er" .. "16e" (place lines, "In %s place"): "first place" = "première place"; "tied for ..." = "À égalité en ... place". UNSURE: the place word form when the number is in the template.
+- "is it" (tag / King, Oddball holder): "est le roi", "Vous êtes le roi!" (UNSURE: Scholar may prefer a game term).
+- "was killed by the guardians" = "a été tué par les gardiens" (UNSURE: Scholar, lore term for the Forerunner guardians).
+- "BACK TO ROOM" = "RETOUR À LA SALLE"; "PICK GAME" = "CHOISIR JEU" (button; the existing row, reused).
+- "Blue leads Red %s to %s %s" = "Bleu mène sur rouge %s à %s %s" (UNSURE: argument order, team words in prose).
+- "even" = "égal", "winning" = "en tête", "losing" = "en retard", "You are the odd man out" = "Vous êtes de trop" (UNSURE: Gouache tone).
+- "Assists" = "Assistances"; Killtacular, Double Kill, Triple Kill, Running Riot kept English (badge names, like the existing rows).
+- Not translated (UNSURE): mode names in the CARNAGE REPORT header ("TEAM SLAYER", "CTF", "KING", "ODDBALL", "RACE") come from mp_types.h and stay English.

@@ -512,3 +512,7 @@ The ja table (src/lang_ja.json, 5,157 rows) and the ja subtitles (assets_editabl
 - You're dry! (bot line, out of ammo) | えっと、弾切れだ! (PT: sem munição)
 - YOU, YOU CARRY IT (menu / label) | あなた / 持つのはあなた ; Gouache check
 - YOUR PLATE | ネームプレート (player nameplate)
+
+## OFF in b6 (her order 2026-11-17)
+
+Japanese is switched off: her boot showed it garbled on hardware (cause not known; host tests, the glyph pool test and the pak bake pass). Hidden from LANGUAGE, a saved JA reads English, nothing staged on the disc. Everything stays in the tree. Switch: src/lang.h LANG_DISABLED_MASK (clear the LANG_JA bit, rebake, restage). First look when it comes back: the ja glyph pool (src/ja_glyphs.c: the pool file read from the disc and the 2-byte text decode) and the menu pak /cd/dossier_fonts_ja.pak (617 KB) reaching the disc root.

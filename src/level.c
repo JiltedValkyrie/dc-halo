@@ -363,6 +363,8 @@ static dynlight_frame_t dyn_frame;
 static dynlight_draw_t dyn_obj;          /* the object being drawn: its lights in view space (dyn_object_prepare); count 0 for every other draw */
 static float dyn_obj_fill[3];   /* F-LIGHT-MODES LAMP FILL: the undirected share of the object's lights this draw (0 when none, and below ROOM + LAMPS) */
 static int dyn_lights_on;                /* OBJECT LIGHTING value 2 / 3 and the BSP has lights this frame: the WORLD's chunks (dyn_chunk) and everything below take them (dyn_obj_lights is for objects only) */
+static int weapon_world_on;              /* #437 OBJECT LIGHTING ROOM + WEAPONS: the frame list holds the muzzle and sword lights only, for the WORLD's chunks (dyn_chunk); objects keep SIMPLE's folds, dyn_lights_on and dyn_obj_lights stay 0 */
+static int weapon_lights_mode;           /* #437: the setting is ROOM + WEAPONS (object_lighting_mode holds LIGHTMAP); 0 in a baked cutscene */
 static int head_simple_on;               /* #177: OBJECT LIGHTING SIMPLE (Performance) and a Warthog's lamps are on: the WORLD's chunks take head_simple's spots (head_simple_chunk); dyn_lights_on stays 0 */
 static int dyn_obj_lights;               /* the frame list has lights for the OBJECTS only (not the world's chunks): dyn_lights_on's cases, and a baked cutscene's characters at ROOM LIGHT (cine_point_lights) */
 #ifndef MONITOR_EYE_ON
@@ -5484,7 +5486,7 @@ static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c
             for (uint32_t i = 0; i < n; i++) xf_argb[i] = alpha | 0x00ffffffu;
             return;
         }
-        if (((mode == XF_LIT && !sample && !dyn_lights_on && !CHEST_NEEDED && !head_simple_on) || mode == XF_ADD) && unit) {
+        if (((mode == XF_LIT && !sample && !dyn_lights_on && !weapon_world_on && !CHEST_NEEDED && !head_simple_on) || mode == XF_ADD) && unit) {
             xf_argb_exact(src, xf_argb, n, alpha, mode == XF_LIT && floor_on, bk);
             return;
         }
@@ -5835,7 +5837,7 @@ static __attribute__((noinline)) void head_simple_chunk(const bsp_chunk *c, cons
     dyn_shade_chunk(c, src);
 }
 static __attribute__((noinline)) void dyn_chunk(const bsp_chunk *c, const bsp_vertex *src) {
-    if (!dyn_lights_on) return;
+    if (!dyn_lights_on && !weapon_world_on) return;
     dynlight_draw_t *const d = &dyn_draw;
     d->count = 0;
     for (int k = 0; k < dyn_frame.count; k++) {
@@ -5849,7 +5851,7 @@ static __attribute__((noinline)) void dyn_chunk(const bsp_chunk *c, const bsp_ve
         if (dd < fl->radius * fl->radius) dynlight_draw_world(&dyn_set, fl, OBJ_LIGHT_GAIN * brightness, &d->l[d->count++]);
     }
     if (!d->count) return;
-    if (wedge_k > 0.0f) wedge_chunk(c, src, dyn_frame.l, dyn_frame.count);   /* #177: before the lights are added */
+    if (dyn_lights_on && wedge_k > 0.0f) wedge_chunk(c, src, dyn_frame.l, dyn_frame.count);   /* #177: before the lights are added (ROOM + WEAPONS, #437: head_simple_chunk has done the Warthog's) */
     dyn_shade_chunk(c, src);
 }
 
@@ -6129,7 +6131,7 @@ static void draw_chunk(const bsp_chunk *c) {
             } else if (near_sample) xform_chunk(c, src, XF_LIT, floor_on, 1);
             else xform_chunk(c, src, XF_LIT, floor_on, 0);
             if (head_simple_on) head_simple_chunk(c, src);   /* #177: SIMPLE (Performance): a Warthog's headlight spots, the world only */
-            if (dyn_lights_on) dyn_chunk(c, src);   /* OBJECT LIGHTING value 2: the dynamic lights within reach */
+            if (dyn_lights_on || weapon_world_on) dyn_chunk(c, src);   /* OBJECT LIGHTING FULL: the dynamic lights within reach; ROOM + WEAPONS: the weapons' (#437) */
             CHEST_CHUNK(c, src);   /* Cortana's chest light (F-CORTANA-CHEST-LIGHT) */
         }
         if (kind == 0 && material_detail_texture && chunk_flash_d <= detail_pool_sq()) {
@@ -6540,6 +6542,8 @@ static void actor_low_distance_set(void) {
 #define ACTOR_TRIS_ON 5000u
 #define ACTOR_TRIS_OFF 4000u
 #define ACTOR_LOW_HOLD 30
+#define CINE_TITLE_HOLD_MS 3000u   /* #430: the cutscene's scene title (the bottom left) shows 3 s from its first frame ... */
+#define CINE_TITLE_FADE_MS 325u    /* ... then fades out over 0.325 s (gone at 3.325 s) */
 static int actor_tris_low, actor_tris_calm;
 static uint32_t last_frame_tris;
 /* Hero assets keep their near version under pressure (the first-person gun and hands are drawn apart and never switch). */
@@ -15496,6 +15500,7 @@ static void dyn_frame_update(void) {
     CHEST_UPDATE();
     cine_lv = 0;   /* #318: the cutscene budget, a frame */
     dyn_lights_on = 0;
+    weapon_world_on = 0;
     dyn_obj_lights = 0;
     dyn_frame.count = 0;
     dyn_obj.count = 0;
@@ -15506,6 +15511,11 @@ static void dyn_frame_update(void) {
         head_simple.count = vehicle_headlights_frame(head_simple.l, WEDGE_LAMPS);
         head_simple_on = head_simple.count > 0;
         wedge_frame(head_simple.count);
+        if (weapon_lights_mode && !cinematic_on) {   /* #437 ROOM + WEAPONS: the frame lights FULL pushes for the weapons (dyn_frame_finish), on the walls only */
+            for (int k = 0; k < sword_light_count; k++) dynlight_frame_push(&dyn_frame, &sword_lights[k], cam);
+            muzzle_lights_push();
+            weapon_world_on = dyn_frame.count > 0;   /* both PORT_HELD: dyn_fade_apply exempts them, so it is not run */
+        }
     }
     if (object_lighting_mode < VIDEO_LIGHTING_LIGHTS && !cine_point_lights()) return;   /* SIMPLE: no point lights, but a baked cutscene's characters when CHLIT POINT LIGHTS is on */
     if (!dyn_set.light_count) { dyn_frame_finish(); return; }   /* a BSP without placed lights: the swords' alone */
@@ -17875,6 +17885,14 @@ static int placement_enemy(const placement_t *pl) {
     return a->occupied && a->state != GP_DEAD && faction_hostile_to_player(a->faction);
 }
 
+/* #429 (her order 2026-11-17: allies, the Crewmen above all, drew their far mesh next to her right after a load): a living friend of the player, an actor that is neither the
+ * player nor a bot nor a corpse. */
+static int placement_ally(const placement_t *pl) {
+    if (cinema_mode || pl->actor < 0 || pl->actor >= GP_MAX_ACTORS || pl->corpse || pl->bot || pl->vehicle) return 0;
+    const gameplay_actor_t *a = &gameplay.actors[pl->actor];
+    return a->occupied && a->state != GP_DEAD && !faction_hostile_to_player(a->faction);
+}
+
 /* ENEMY HIDE AND SLEEP (her decisions 2026-10-27; Halo: DCE DEPARTURE for the Dreamcast's CPU, docs/PERF_NOTES.md). OpenCE draws every object the player's PVS reaches
  * (render_objects.c / structure_visibility.c: no distance cut, only detail_cutoff_pixels) and keeps every actor thinking that the PVS holds (actors.c:3972-4034, gameplay.c
  * tick_dormancy). The port drew every enemy of the map at any range (a card past the mesh range), and thought for all of them. Now, in campaign gameplay:
@@ -19393,6 +19411,13 @@ static void draw_models(int translucent) {
     }
     if (!translucent) balanced_near_frame();
     qsort(placement_order, n, sizeof(chunk_key_t), chunk_key_cmp);
+    /* #429: the nearest ally inside the character LOD distance keeps its NEAR mesh against every budget rule below (the 5000 triangle line, LOD pressure, FRAME FAR): those hold
+     * state across a load and run on the first, heaviest frames, so an ally next to her drew far there. The distance rule itself still decides for every other ally, and nothing
+     * changes for enemies. placement_order is nearest first. */
+    int near_ally = -1;
+    if (campaign_mode && !firefight_mode)
+        for (uint32_t j = 0; j < n && placement_order[j].d <= actor_low_d2; j++)
+            if (placement_ally(&placements[placement_order[j].i])) { near_ally = (int)placement_order[j].i; break; }
     /* The four shared motion slots (body_motion.h), nearest first: H2 Cortana within BODY_RANGE is additive (this list in the translucent pass), the
      * Flood soft groups within BODY_SOFT_RANGE are opaque (the opaque pass keeps its nearest four in soft_cand); the translucent pass schedules once a
      * frame from both. A soft placement admitted this frame starts moving next frame (the slot fades in over 0.3 s anyway). */
@@ -19545,7 +19570,7 @@ static void draw_models(int translucent) {
              * truly full, not for the object share (her report 2026-10-27: the props had spent the share, so the ring popped in as the player came near and it sorted before them);
              * elsewhere a placement dropped last frame needs BUDGET_ADMIT more (placement_kept) */
             .list_full = ff_lowest_tier(pl) ? verts_left <= 60 : verts_left <= floor + 60 + admit,
-            .pressure = lod_pressure,
+            .pressure = (int)placement_order[k].i == near_ally ? 0 : lod_pressure,   /* #429 */
             .hero = m->hero,
             .radius_px = dist2 > 1e-6f ? size * shz_inv_sqrtf(dist2) : 1e9f,
             .distance_sq = dist2,
@@ -19619,12 +19644,12 @@ static void draw_models(int translucent) {
             placement_lod_in_t lod_in = {
                 .mode = mode, .lod = placement_lod(pl), .exempt = m->hero || (firefight_mode && m->ff_low_far && !cinema_mode) || (cinema_mode && pl->movie_star) || ff_lowest_tier(pl),   /* OUTPOST / FIREFIGHT: the lowest tier wins over an editor HIGH */
                 .character = m->character && !char_floor,   /* a character with a floor: OpenCE's switch above decides, never the 12 wu / 5000 triangle rule */
-                .auto_low = actor_tris_low || dist2 > actor_low_d2,
+                .auto_low = ((actor_tris_low && (int)placement_order[k].i != near_ally) || dist2 > actor_low_d2),   /* #429: the nearest ally inside the line ignores the triangle line */
                 .list_full = choice.list_full,
             };
             mode = placement_lod_mode(&lod_in);
         }
-        if (mode == IMPOSTOR_DRAW_NEAR && frame_far(m, pl, dist2, !translucent && !balanced_far(m, pl)))   /* noted only when it would draw near: BALANCED's far ones save nothing */
+        if (mode == IMPOSTOR_DRAW_NEAR && (int)placement_order[k].i != near_ally && frame_far(m, pl, dist2, !translucent && !balanced_far(m, pl)))   /* noted only when it would draw near: BALANCED's far ones save nothing */
             mode = IMPOSTOR_DRAW_FAR;   /* FRAME FAR: work over the 30 fps budget, one character at a time, the furthest first, takes its far geometry */
         if (mode == IMPOSTOR_DRAW_NEAR && balanced_far(m, pl))   /* OBJECT DETAIL BALANCED: a hostile character outside the near set (balanced_near.h) takes its far geometry, over the near floor and an editor HIGH */
             mode = IMPOSTOR_DRAW_FAR;
@@ -27686,8 +27711,10 @@ static void video_apply_options(const video_t *video) {
         if (object_far > 0.0f && object_far < FF_OBJECT_REACH) object_far = FF_OBJECT_REACH;
         if (far_gameplay < FF_OBJECT_REACH * (1.0f + REACH_FADE)) far_gameplay = FF_OBJECT_REACH * (1.0f + REACH_FADE);   /* object_reach never passes the far clip: keep the fade's share beyond 24 */
     }
-    object_lighting_mode = cinema_mode ? VIDEO_LIGHTING_LIGHTMAP : video_lighting_kept[video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, VIDEO_LIGHTING_DEFAULT)];   /* #282: SIMPLE or FULL only. #294 (her ask, for now: the moving lights are stressful in a cutscene): a baked cutscene is always SIMPLE; play_campaign_scene sets cinema_mode before video_setup and clears it before the next video_setup, which gives her setting back (lamp_bake follows the mode just below) */
-    player_lighting_full = video_lighting_kept[video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, VIDEO_LIGHTING_DEFAULT)] >= VIDEO_LIGHTING_LIGHTS;   /* #311: SIMPLE (Performance) = no cutscene point lights either */
+    const int lighting_held = video_lighting_kept[video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, VIDEO_LIGHTING_DEFAULT)];
+    weapon_lights_mode = !cinema_mode && lighting_held == VIDEO_LIGHTING_WEAPONS;   /* #437: ROOM + WEAPONS runs as LIGHTMAP (every object and bake rule SIMPLE's) with the weapons' lights on the walls (weapon_world_on) */
+    object_lighting_mode = cinema_mode || lighting_held == VIDEO_LIGHTING_WEAPONS ? VIDEO_LIGHTING_LIGHTMAP : lighting_held;   /* #282: LIGHTMAP or FULL only reach the draw (#437: ROOM + WEAPONS held as LIGHTMAP). #294 (her ask, for now: the moving lights are stressful in a cutscene): a baked cutscene is always SIMPLE; play_campaign_scene sets cinema_mode before video_setup and clears it before the next video_setup, which gives her setting back (lamp_bake follows the mode just below) */
+    player_lighting_full = lighting_held >= VIDEO_LIGHTING_LIGHTS;   /* #437: ROOM + WEAPONS and FULL (Balanced keeps its cutscene point lights). #311: SIMPLE (Performance) = no cutscene point lights either */
     if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) {   /* the lamp glow bake follows OBJECT LIGHTING: out at FULL, in at SIMPLE */
         if (lamp_bake.on) lamp_bake_revert();
     } else if (!lamp_bake.on)
@@ -29408,11 +29435,13 @@ static int firefight_overlay_frame(void) {
  * (game/player_control.c:611-626 player_control_port_menu_has_controller, :655-659 csmemset). The pause menu's own pages (PAGE_PAUSE with the MP_PAUSE_* rows, SETTINGS and its pages)
  * run over the running game as FIREFIGHT's SETTINGS do (firefight_overlay_frame): the world, the bots, the match clock, the sound go on; none of resident_pause (no pause_active, no
  * silence, no render_drain, no settings_save: HALOCFG's dirty flag waits for the main menu, as FIREFIGHT's). START or B closes it. */
+static void pause_lang_sync(int open);   /* the menu table over the pause (below, with the campaign's pause) */
 static void mp_pause_close(void) {
     mp_pause_open = 0;
     mp_carnage_open = 0;
     pause_menu->mp_pause = 0;
     pause_menu->launch_level = 0;
+    pause_lang_sync(0);   /* the M table (menu words of the pause) goes with the pause; H stays with the match */
     video_apply_options(&pause_menu->video);   /* as the pause menu's resume: a detail map switched off stops drawing, its textures stay until the match ends */
     shadow_proxy_sync();
     dialogue_set_volumes(255, pause_menu->music_enabled ? pause_menu->music_volume * 255 / 10 : 0);
@@ -29438,6 +29467,7 @@ static void mp_pause_toggle(void) {
     pause_menu->campaign_active = 1; pause_menu->launch_level = 0; pause_menu->objective[0] = 0;
     pause_menu->debug_info = show_stats; pause_menu->previous = ~0u; pause_menu->direction = 0;
     mp_pause_open = 1;
+    pause_lang_sync(1);   /* the M table at the pause's first frame (mp_pause_frame draws no pause_fonts_sync: the match's pause never read it) */
 }
 /* Once a frame while open: 1 QUIT MATCH (level_view leaves, status 6, as the match's end does), 2 closed (level_view re-reads the look speed), 0 open. */
 static int mp_pause_frame(void) {
@@ -29454,7 +29484,7 @@ static int mp_pause_frame(void) {
     controls_dc_service_capture(pause_menu, &input);
     controller_missing = !have_input;
     menu_update(pause_menu, input, timer_ms_gettime64());
-    if (pause_menu->launch_level == 8) { menu_save_failed(pause_menu, "No save in a match. The new resolution applies from the main menu."); pause_menu->previous = ~0u; }
+    if (pause_menu->launch_level == 8) { menu_save_failed(pause_menu, "No save in a match. The new resolution applies from the main menu."); pause_menu->previous = ~0u; }   /* LANG H */
     if (pause_menu->page == PAGE_CAMPAIGN || pause_menu->page == PAGE_MAIN) pause_menu->page = PAGE_PAUSE;   /* no main menu in a match */
     show_stats = pause_menu->debug_info;
     const int action = pause_menu->launch_level;
@@ -30675,6 +30705,9 @@ static void render_world(void) {
         if(gameplay.player.damage_flash>0 && !gameplay.player.dead) rect(0,0,640,480,0x30ff1000);
         if(controller_missing) hud_text(140,180,"CONNECT CONTROLLER",1,32,0xffffffff);   /* LANG H */
     }
+    static const char *cine_title_for;   /* #430: the scene title shown for its first CINE_TITLE_HOLD_MS, then faded out */
+    static uint32_t cine_title_ms;
+    if(!cinema_mode) cine_title_for=NULL;   /* a skipped or ended scene clears it at once; the next scene times from its own first frame */
     if(cinema_mode) {
         const cinematic_frame_t *frame=cinematic_frame();
         /* the cutscene's fade_in / fade_out (cinematic.c update_fade): render.c:434-435 draws the screen flash after the player's view,
@@ -30682,7 +30715,18 @@ static void render_world(void) {
         if(frame && (frame->screen_light>0 || frame->screen_desat>0)) screen_fx_draw(frame->screen_light,frame->screen_desat,frame->screen_tint);   /* the screen filter: before the fade (player_effects flash) and the letterbox, after the view */
         if(frame && frame->fade_argb>>24) rect(0,0,640,480,frame->fade_argb);
         rect(0,0,640,44,0xff000000);rect(0,436,640,44,0xff000000);
-        hud_text(30,450,frame?frame->title:"",.7f,55,0xffc0d8f0);
+        {   /* #430 (her order 2026-11-17: the title overlapped the subtitles): 3 s, then out over 0.325 s, gone at 3.325 s; the subtitles are untouched */
+            const char *const tt=frame?frame->title:NULL;
+            if(tt && tt[0]) {
+                const uint32_t ms=(uint32_t)timer_ms_gettime64();
+                if(tt!=cine_title_for || ms<cine_title_ms) { cine_title_for=tt; cine_title_ms=ms; }
+                const uint32_t age=ms-cine_title_ms;
+                if(age<CINE_TITLE_HOLD_MS+CINE_TITLE_FADE_MS) {
+                    const uint32_t a=age<CINE_TITLE_HOLD_MS ? 255u : (uint32_t)(255.0f*(1.0f-(float)(age-CINE_TITLE_HOLD_MS)/(float)CINE_TITLE_FADE_MS));
+                    hud_text(30,450,tt,.7f,55,(a<<24)|0x00c0d8f0u);
+                }
+            } else cine_title_for=NULL;
+        }
         {   /* the scene's chapter titles (OP_TITLE, hs cinematic_set_title): the campaign's HUD title (cinematics.c:395-499), started when the scene sets one */
             static uint32_t scene_title_serial;
             const int now=(int)(timer_ms_gettime64()*30/1000);
@@ -42145,7 +42189,7 @@ resident_fallback:
     ja_level_glyphs_open();   /* F-LANG-JA: the glyph file and pool first: the HUD text and the subtitles share them */
     subtitles_level_open();   /* F-SUBTITLES: before the HEAP row, which then counts them */
     lang_mission(1);   /* user order 2026-11-16: no language change from here to unload_assets, every mode (lang.c lang_set refuses) */
-    if (!mp_mode) lang_level_open(map_root(), firefight_mode ? LANG_MODE_FIREFIGHT : LANG_MODE_CAMPAIGN);   /* D2: H, T, F; each keeps 2,048 KB free or is not read */
+    lang_level_open(mp_mode ? NULL : map_root(), firefight_mode ? LANG_MODE_FIREFIGHT : LANG_MODE_CAMPAIGN);   /* D2: H, T, F; each keeps 2,048 KB free or is not read. MP: H only (map_dir NULL: no T; the match's HUD and pause words, mp_hud.h) */
     {   /* HEAP row: what the heap has left now the level is loaded (the RAM ladder's number; LOADRAM rows are the stages before it) */
         struct mallinfo mi=mallinfo();
         char frag[112];
@@ -44061,6 +44105,15 @@ static void cine_vram_row(unsigned scene) {
     cine_vram_min_kb = 0xffffffffu;
 }
 #endif
+#if SERIAL_VERBOSE
+/* #436 (x10 bridge -> hangar hard lock, no log: she has no BBA): a step marker of a cutscene's BSP swap, on the screen (loading_show_now through loading_set_crumb) and one serial row with the VRAM LEDGER
+ * numbers. PARITYTEST / dev images only. Cost: about 0.3 KB code, 0 bss, a forced loading screen a step (one frame, about 30 ms) and about 75 B of serial a step, 7 steps a swap. */
+#define SWAP_CRUMB(step,name) do { char crumb_[48]; const unsigned long vk_=(unsigned long)(pvr_mem_available()/1024), rk_=(unsigned long)(sys_free_ram()/1024); \
+    snprintf(crumb_,sizeof(crumb_),"%.12s  VRAM %lu KB  RAM %lu KB",(name)?(name):"?",vk_,rk_); loading_show_now("SWAP " step,crumb_); \
+    printf("VRAM LEDGER: scene swap %s %s, %lu KB free, RAM %lu KB\n",step,(name)?(name):"?",vk_,rk_); } while(0)
+#else
+#define SWAP_CRUMB(step,name) ((void)0)
+#endif
 static int play_campaign_scene(unsigned scene,const video_t *video) {
     if(cinematic_start(scene)<0) { char text[96];snprintf(text,sizeof(text),"Cutscene %u start failed",scene);campaign_fail(text);return -1; }
     cine_suppress_bsp_objects=cinematic_scene_suppresses_bsp_objects(scene);   /* OpenCE cinematic_suppress_bsp_object_creation (hs.c:10245): set again by every scene; read only while cinema_mode */
@@ -44108,7 +44161,12 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
 #if SERIAL_VERBOSE
             cine_vram_row(scene);   /* #151 */
 #endif
-            if(loaded) { loading_set_hold_fill(1,frame->fade_argb);render_drain();unload_assets();campaign_bsp_hold_named(bsp_name); }   /* the old BSP's block is free: keep it for the next one before the scene's other loads */
+#if SERIAL_VERBOSE
+            if(loaded) loading_set_crumb(1);   /* #436: the swap's last step stays on the screen (photograph a freeze): each step below names itself, with VRAM and RAM free */
+            SWAP_CRUMB("1 unload old set",bsp_name);
+#endif
+            if(loaded) { loading_set_hold_fill(1,frame->fade_argb);render_drain();unload_assets();SWAP_CRUMB("2 hold next BSP",bsp_name);campaign_bsp_hold_named(bsp_name); }   /* the old BSP's block is free: keep it for the next one before the scene's other loads */
+            SWAP_CRUMB("3 load set",bsp_name);
             else { level_pvr_start(video);video_setup(video);hud_init(); }
             stats_previous_end=0;stats_valid=0;
             pvr_poly_cxt_t ctx;pvr_poly_cxt_col(&ctx,PVR_LIST_TR_POLY);ctx.gen.culling=PVR_CULLING_NONE;
@@ -44130,6 +44188,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                      * skipped them all and never set the flag: a cold-start scene (devices.count 0) ran no machine. A bound machine runs, whoever bound it (the 11-07 rule). */
                     cinema_devices=1;   /* the machines run in this scene too: the gears turn, device_set_position moves the core (cortana powerup fx) */
                 }
+            SWAP_CRUMB("4 scene actors",bsp_name);
             loading_show("Preparing cutscene actors", bsp_name);
             memset(cine_watch_seen, 0, sizeof(cine_watch_seen));   /* CINE WATCH: once a BSP load of the scene; cinematic_models runs every frame, and serial blocks */
 #if SERIAL_VERBOSE && CINE_SHAKE_OFF
@@ -44141,6 +44200,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 result=-1;break;
             }
             cine_preload_ran=1;
+            SWAP_CRUMB("5 scripted objects",bsp_name);
             apply_scripted_objects();   /* OpenCE objects.c object_new_from_scenario: a not automatic placement does not exist until a script creates it (the scene's own events do, or x10_post later) */
             if(!sfx_checked) {
                 uint32_t tags[32];
@@ -44163,7 +44223,9 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
                 }
                 sfx_checked=1;
             }
+            SWAP_CRUMB("6 scene sound",bsp_name);
             if(sfx_loaded) cinematic_ambience_enter(scene,frame->bsp,bsp_name);   /* every BSP the scene shows brings its own ambience */
+            SWAP_CRUMB("7 swap done, models next",bsp_name);
             if(current==CAMPAIGN_NONE) diag_cut_late_total=0;
             current=frame->bsp;
             subtitles_level_open();   /* #397: a baked scene's lines too (THEATRE's cold start, a campaign cutscene): unload_assets above closed the level's, the level load after the scene opens its own again */
@@ -46440,6 +46502,7 @@ static void cortana_shade_prepare(const model_t *m, const float *h, int solid) {
         cortana_shade.eye[n][2] = -shz_dot6f(row[0].z, row[1].z, row[2].z, row[0].w, row[1].w, row[2].w) * inv_s2;
     }
 }
+#define HALO_MIN_AREA 1.0e-7f   /* #434: twice the screen area (x / z, y / z) below which a halo triangle is dropped (about 0.01 px at 640 x 480: only a triangle with no area at all) */
 LEVEL_COLD
 static void gallery_halo_draw(const model_t *m, const float *h, int node, const float at[3], float y_sign) {
     if (!(h[GH_BRIGHT] > 0.0f) || verts_left <= 9 * GALLERY_HALO_RIM) return;
@@ -46470,8 +46533,15 @@ static void gallery_halo_draw(const model_t *m, const float *h, int node, const 
     draw_alpha = 255;
     prim_world(top ? &sh4der_header_top : &sh4der_header);
     if (top) emit_z_scale = 8.0f;   /* nearest of all in the list's sort: drawn after her parts (its own depth test is off) */
-    for (unsigned t = 0; t < nt; t++)
-        clip_emit(vx[tris[t][0]], vx[tris[t][1]], vx[tris[t][2]]);
+    for (unsigned t = 0; t < nt; t++) {
+        const float *a = vx[tris[t][0]], *b = vx[tris[t][1]], *c = vx[tris[t][2]];
+        if (a[2] >= near_z && b[2] >= near_z && c[2] >= near_z) {   /* #434: a triangle with no screen area is not sent (real DC drew the degenerate ones as white lines; no look change otherwise) */
+            const float ia = shz_invf(a[2]), ib = shz_invf(b[2]), ic = shz_invf(c[2]);
+            const float ex = b[0] * ib - a[0] * ia, ey = b[1] * ib - a[1] * ia, fx = c[0] * ic - a[0] * ia, fy = c[1] * ic - a[1] * ia;
+            if (shz_fabsf(ex * fy - ey * fx) < HALO_MIN_AREA) continue;
+        }
+        clip_emit(a, b, c);
+    }
     emit_z_scale = 1.0f;
 }
 /* #108 (her CE side-by-side 2026-11-07, c40 x10; Gouache: MID; Lead GO): the Library holo planet's rim glow. CE's planet reads as a soft cyan ghost with a bright
@@ -49625,6 +49695,7 @@ static void mp_level_sounds_load(void) {
         free(b);
         asset_pak_close(&pak);
     }
+    sfx_voice_reserve();   /* #427: the announcer's channel first (before the vehicle loops / one-shots can use every channel) */
     static const int resident[] = { MP_SOUND_COUNTDOWN_FOR_RESPAWN, MP_SOUND_PLAYER_RESPAWN, MP_SOUND_TELEPORTER_ACTIVATE };
     unsigned bad = 0;
     for (unsigned k = 0; k < (r->tele_n ? 3u : 2u); k++) {   /* F15.tele: teleporter_activate only on a map with teleporters */

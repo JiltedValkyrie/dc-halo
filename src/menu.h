@@ -366,7 +366,7 @@ static inline int video_preset_fov(int preset) { return preset == 3 ? 70 : 60; }
 #define VIDEO_PARTICLE_BALANCED 2     /* 96 (128 before the settings diet, her order 2026-11-15) */
 #define VIDEO_REFLECTION_BALANCED 1   /* 7.2 wu = 22 m (settings diet 2026-11-15; 9 wu = 27 m before, 12 wu before that) */
 #define VIDEO_VEH_BALANCED 2          /* VEHICLE PARTICLES 50 % (settings diet 2026-11-15; VIDEO_VEH_DEFAULT 70 % before, kept for the older rows) */
-#define VIDEO_LIGHTING_BALANCED VIDEO_LIGHTING_LIGHTS_FULL   /* FULL (#282, her order 2026-11-11; ROOM + LAMPS before, LIGHTMAP before that); Fidelity and Xtreme too, Performance SIMPLE */
+#define VIDEO_LIGHTING_BALANCED VIDEO_LIGHTING_WEAPONS   /* ROOM + WEAPONS (#437, her b6 real-hardware ask; FULL before, #282); Fidelity and Xtreme too, Performance ROOM LIGHTS; no preset is FULL */
 #define VIDEO_WATER_BALANCED 1        /* 25 % (OFF before) */
 #define VIDEO_LOOK_DIAG_PCT(step) (50 + 25 * (step))   /* #266 b3 LOOK DIAGONAL: the row's percent; aim.h AIM_LOOK_DIAG_K 0.5 + step x AIM_LOOK_DIAG_STEP 0.25 (tests/test_look_square.py pins both) */
 #define VIDEO_FPS_CAP30 0
@@ -479,12 +479,13 @@ extern const uint8_t video_wall_shine[VIDEO_WALL_COUNT];   /* the walls' own lev
  * ordered tests read: >= LIGHTMAP always true, >= LIGHTS = FULL. (F-LIGHT-MODES 2026-11-10 had four: ROOM, LAMPS, ROOM + LAMPS, MAX.) */
 #define VIDEO_LIGHTING_SIMPLE 0     /* RETIRED (FIXED SUN): stored by old saves only, read as SIMPLE. level.c still falls back to the fixed sun where a BSP has no light grid; the old preset tables of settings.c name it */
 #define VIDEO_LIGHTING_LIGHTMAP 1   /* SIMPLE (ROOM before). OpenCE: ambient + two coloured lights from the lightmap under the object (objlight.h) */
-#define VIDEO_LIGHTING_LIGHTS 2     /* RETIRED (ROOM + LAMPS, the live lamps with a 1500 vertex wall cap; HALOCFG v22): read as FULL */
+#define VIDEO_LIGHTING_LIGHTS 2     /* the ordered tests' FULL threshold (ROOM + LAMPS until #282). Held only as VIDEO_LIGHTING_WEAPONS, which level.c runs as LIGHTMAP + weapon_world_on */
+#define VIDEO_LIGHTING_WEAPONS 2    /* ROOM + WEAPONS (#437): SIMPLE's objects and baked lamps, plus the muzzle and sword lights live on the walls */
 #define VIDEO_LIGHTING_LIGHTS_FULL 3   /* FULL (MAX, ROOM + ALL LAMPS before): LIGHTMAP + the placed objects' dynamic lights on models and on every wall in their radius, as OpenCE (dynlight.h; user ruling 2026-10-21; HALOCFG v26) */
 #define VIDEO_LIGHTING_LAMPS 4      /* RETIRED (LAMPS, 2026-11-10 .. #282: the live lights over a flat ambient): read as FULL */
 #define VIDEO_LIGHTING_COUNT 5
-#define VIDEO_LIGHTING_MENU 2       /* the choices the menu shows */
-extern const int video_lighting_order[VIDEO_LIGHTING_MENU];   /* the menu's order: SIMPLE, FULL */
+#define VIDEO_LIGHTING_MENU 3       /* the choices the menu shows */
+extern const int video_lighting_order[VIDEO_LIGHTING_MENU];   /* the menu's order: ROOM LIGHTS, ROOM + WEAPONS, FULL LIGHTING */
 extern const uint8_t video_lighting_kept[VIDEO_LIGHTING_COUNT];   /* a stored value -> the value held (a retired one: its replacement) */
 int video_lighting_pos(const video_t *v);   /* the menu position of the held value */
 #define VIDEO_LIGHTING_DEFAULT VIDEO_LIGHTING_LIGHTMAP

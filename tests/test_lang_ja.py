@@ -86,7 +86,7 @@ class Code(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             exe = Path(d) / "cut.exe"
             env = dict(os.environ, PATH=str(MSYS_GCC.parent) + os.pathsep + os.environ.get("PATH", ""))
-            cp = subprocess.run([str(MSYS_GCC), "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
+            cp = subprocess.run([str(MSYS_GCC), "-std=c11", "-Wall", "-Wextra", "-Werror", "-DLANG_DISABLED_MASK=0u", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),   # ja is switched off in src/lang.h (2026-11-17): this test builds with it on
                                  str(ROOT / "tests/lang_ja_cut_test.c"), str(ROOT / "src/menu_widgets.c"), str(ROOT / "src/lang.c"), "-o", str(exe)],
                                 capture_output=True, text=True, env=env)
             self.assertEqual(cp.returncode, 0, cp.stdout + cp.stderr)

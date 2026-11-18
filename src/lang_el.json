@@ -530,8 +530,8 @@
    "tr": "< ΛΕΠΤΟΤΑΤΟ, ΚΑΙ ΕΧΘΡΟΙ >"
   },
   {
-   "text": "< FULL >",
-   "tr": "< ΠΛΗΡΕΣ >"
+   "text": "< FULL LIGHTING >",
+   "tr": "< ΠΛΗΡΗΣ ΦΩΤΙΣΜΟΣ >"
   },
   {
    "text": "< HIGH >",
@@ -582,8 +582,16 @@
    "tr": "< ΠΡΑΓΜΑΤΙΚΑ, ΚΟΝΤΑ >"
   },
   {
-   "text": "< SIMPLE >",
-   "tr": "< ΑΠΛΟ >"
+   "text": "< ROOM LIGHTS >",
+   "tr": "< ΦΩΤΑ ΧΩΡΟΥ >"
+  },
+  {
+   "text": "< ROOM + WEAPONS >",
+   "tr": "< ΧΩΡΟΣ + ΟΠΛΑ >"
+  },
+  {
+   "text": "Gunfire and swords also light the walls.",
+   "tr": "Τα πυρά και τα σπαθιά φωτίζουν και τους τοίχους."
   },
   {
    "text": "< SMALL >",
@@ -2558,10 +2566,6 @@
    "tr": "ΣΥΝΔΕΣΕ ΧΕΙΡΙΣΤΗΡΙΟ DREAMCAST"
   },
   {
-   "text": "CONNECTED, NO MATCHES YET",
-   "tr": "ΣΥΝΔΕΘΗΚΕ, ΑΚΟΜΑ ΧΩΡΙΣ ΑΓΩΝΕΣ"
-  },
-  {
    "text": "CONNECTING",
    "tr": "ΣΥΝΔΕΣΗ"
   },
@@ -3130,20 +3134,12 @@
    "tr": "Σύνδεση σε συμβατό PC host."
   },
   {
-   "text": "Connected to a PC host. Matches come in a later build.",
-   "tr": "Συνδέθηκε σε PC host. Οι αγώνες έρχονται σε επόμενη έκδοση."
-  },
-  {
    "text": "Connecting...",
    "tr": "Σύνδεση..."
   },
   {
    "text": "Connection lost. JOIN to try again.",
    "tr": "Η σύνδεση χάθηκε. Πάτα JOIN για νέα προσπάθεια."
-  },
-  {
-   "text": "Connects to a PC host. Matches come in a later build.",
-   "tr": "Συνδέεται σε PC host. Οι αγώνες έρχονται σε επόμενη έκδοση."
   },
   {
    "text": "Consoles on the same network.",
@@ -14725,10 +14721,6 @@
   {
    "text": "WAITING FOR A PLAYER",
    "tr": "ΑΝΑΜΟΝΗ ΓΙΑ ΠΑΙΚΤΗ"
-  },
-  {
-   "text": "WAITING FOR A SECOND PLAYER",
-   "tr": "ΑΝΑΜΟΝΗ ΓΙΑ ΔΕΥΤΕΡΟ ΠΑΙΚΤΗ"
   },
   {
    "text": "WAITING FOR AN INPUT",

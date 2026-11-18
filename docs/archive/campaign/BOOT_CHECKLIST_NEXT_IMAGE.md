@@ -4,6 +4,14 @@ Source: docs/plans/FEATURE_GAPS.md at HEAD 931484c9, every row CODED / need boot
 
 Bake before boot (else the check is void): anims a50 / b30 / b40 / c10 / d20 (F-CHIEF-WALK), b40 anims + sharing (F-HEAP-GATE), d40 models (F-X5-SKY), d20 + c20 (F-D20-BOOT, F-D20-END-ELITES), c10 cinematics (F-C10-X50), b40 (F-BOMBARD), c40 (F-PARITY-C40-SPAWN), 9-map opaque / RGB565 bitmaps (F-OPAQUE-RGB, F-RGB565-STRAGGLERS: NOT BAKED yet), MP bake of bloodgulch / sidewinder / beavercreek / hangemhigh (MP rows). Serial rows need a PARITYTEST image or SERIAL LOG = FULL (LOADRAM, HEAP after load, SPAWNACT, HEAPLEAK).
 
+## Real-hardware finds 2026-11-18 (b6)
+
+| Check | What you do | If right | Row |
+|---|---|---|---|
+| Halo lines | x10 bridge, Cortana's hologram | No white horizontal bars. Probe if they stay: dev / PARITYTEST image, DEBUG > SHADERS HALO BRIGHT 0 in the cutscene: bars gone = they were the halos, bars stay = another pass | F-HALO-LINES-434 |
+| c20 load | Start The Library | Loads (guard now in the campaign ELF) | F-DISC-TAIL-CAMPAIGN-435 |
+| Lighting | Video tab, OBJECT LIGHTING | Three values; Balanced ROOM + WEAPONS, Performance ROOM LIGHTS | F-LIGHT-3-437 |
+
 ## All maps (do once, any gameplay map)
 
 | Check | What you do | If right | Row |

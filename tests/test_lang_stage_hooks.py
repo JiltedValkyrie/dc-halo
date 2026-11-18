@@ -46,6 +46,11 @@ class Hooks(unittest.TestCase):
             disc = self.stage(tmp)
             self.assertFalse((disc / "lang_pt.bin").exists())
 
+    def test_a10_stages_its_tag_text_table(self):   # stage_a10_disc does not go through stage_map: its T table (a10's hud messages, help, objective) is its own call
+        text = (ROOT / "tools" / "assets" / "build_map.py").read_text(encoding="utf-8")
+        body = text.split("def stage_a10_disc():", 1)[1].split("\ndef ", 1)[0]
+        self.assertIn('stage_lang_map("a10", A10)', body)
+
     def test_not_without_the_menu_fonts(self):
         with tempfile.TemporaryDirectory() as tmp:
             disc = self.stage(tmp, built=b"x", ships=False)
