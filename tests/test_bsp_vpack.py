@@ -146,5 +146,20 @@ class Wiring(unittest.TestCase):
         self.assertEqual(vp.count("shz_dcache_alloc_line("), 1)
 
 
+class DceUnpack(unittest.TestCase):
+    """bsp_unpack runs SH4ZAM-DCE's shz_dce_vertex20_unpack (lord-sh4zam; bit-identical to the plain loop; MOVCA on a 32 aligned output): the host test above runs the routine's software form against the Python
+    reference over both packed a50 interiors; these pins keep the wiring and the alignment proof (the input is read by 32 bit words: level.c refuses a packed file whose vertex section is not on a multiple of 4)."""
+
+    def test_wiring_and_the_loader_alignment_proof(self):
+        vp = (ROOT / "src" / "bsp_vpack.h").read_text(encoding="utf-8")
+        self.assertIn("#define BSP_UNPACK_DCE 1", vp)   # BSP_UNPACK_DCE 0 = the plain loop (rollback)
+        self.assertIn("shz_dce_vertex20_unpack((shz_dce_vertex32_t *)o, (const shz_dce_vertex20_t *)s, n, &grid);", vp)
+        self.assertIn("_Static_assert(sizeof(bsp_vpack_t) == sizeof(shz_dce_vertex20_t) && sizeof(bsp_vertex) == sizeof(shz_dce_vertex32_t)", vp)
+        self.assertIn("(uint32_t)sx, 1.0f / 1024.0f, bsp_vpack_pow2(-(int)r->eu), r->u0, bsp_vpack_pow2(-(int)r->ev), r->v0, 1.0f / 32767.0f", vp)   # the grid in the routine's field order
+        level = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+        self.assertIn("((uintptr_t)(bsp + offsets[3]) & 3) ||", level)   # alignment: the packed vertex section is on a multiple of 4, else LOAD FAILED
+        self.assertIn("} SHZ_ALIASING shz_dce_vertex32_t;", (ROOT / "third_party/sh4zam-dce/include/sh4zam_dce/shz_dce_vertex.h").read_text(encoding="utf-8"))   # the output may be read back through bsp_vertex at -O2 strict aliasing
+
+
 if __name__ == "__main__":
     unittest.main()

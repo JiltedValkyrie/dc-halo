@@ -3773,7 +3773,7 @@ static int load_assets(const char *name) {
     if (*(uint32_t *)(bsp + 4) == BSP_VPACK_VERSION) {   /* F-BSP-VPACK: @136 the chunk rows, @140 their count, @144 the vertex size (pack_bsp.py) */
         uint32_t row_off, row_n, vbytes;
         memcpy(&row_off, bsp + 136, 4); memcpy(&row_n, bsp + 140, 4); memcpy(&vbytes, bsp + 144, 4);
-        if (vbytes != BSP_VPACK_BYTES || row_n != counts[2] || (row_off & 3) || row_off > (uint32_t)n || ((uint32_t)n - row_off) / sizeof(bsp_cpack_t) < row_n) {
+        if (vbytes != BSP_VPACK_BYTES || row_n != counts[2] || (row_off & 3) || ((uintptr_t)(bsp + offsets[3]) & 3) || row_off > (uint32_t)n || ((uint32_t)n - row_off) / sizeof(bsp_cpack_t) < row_n) {
             printf("LOAD FAILED: %s: packed vertex header\n", path);
             return -1;
         }
