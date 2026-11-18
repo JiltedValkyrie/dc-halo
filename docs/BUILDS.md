@@ -159,3 +159,4 @@ MP images carry `-PARITYTEST` (always last) until she approves MULTIPLAYER.
 | 1.00 | 3 | b920193 | halo-dce-v1.00-b3-full-mp0.33-PARITYTEST.cdi | 571b79cde4e5b131683ec8878dc9d6635bbd6bad3205f7e5077e785277ce4a86 | 2026-11-17 |
 | 1.00 | 4 | d016642 | halo-dce-v1.00-b4-mp0.33-PARITYTEST.cdi | 79681d27f25bdde295890122cc2a8fa81315b7cb29704a34968ad105a8598188 | 2026-11-17 |
 | 1.00 | 5 | 3f1c25a | halo-dce-v1.00-b5-mp0.33-PARITYTEST.cdi | c94ecf8aedd1cbaec3c204c2f7c34496681d356f8fcf46ea8461addff3437609 | 2026-11-17 |
+| 1.00 | 6 | ca63a60 | halo-dce-v1.00-b6-full-mp0.76-PARITYTEST.cdi | 7608b52a43bf99028c63b75eb820c8b7ddca76ab75edc171af9f0746aa2299d2 | 2026-11-18 |
