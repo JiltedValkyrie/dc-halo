@@ -25,11 +25,11 @@ class GrenadeFleeToggle(unittest.TestCase):
 
     def test_menu_bit_is_session_only(self):
         menu_h = read("src/menu.h")
-        self.assertIn("MENU_DBG_KEEP_ON = 32768u, MENU_DBG_ALL = 65535u,\n       MENU_DBG_GRENADE_FLEE = 65536u, MENU_DBG_DETOUR_MEMO = 131072u, MENU_DBG_AI_UNREACHABLE = 262144u, MENU_DBG_AI_SWARM = 524288u, MENU_DBG_AI_DETOUR_BUDGET = 1048576u };", menu_h)   # #441: the next bit above it   # above MENU_DBG_ALL: never saved
+        self.assertIn("MENU_DBG_KEEP_ON = 32768u, MENU_DBG_ALL = 65535u,\n       MENU_DBG_GRENADE_FLEE = 65536u, MENU_DBG_DETOUR_MEMO = 131072u, MENU_DBG_AI_UNREACHABLE = 262144u, MENU_DBG_AI_SWARM = 524288u, MENU_DBG_AI_DETOUR_BUDGET = 1048576u, MENU_DBG_AI_SKIP_ASYNC = 2097152u };", menu_h)   # #441: the next bit above it   # above MENU_DBG_ALL: never saved
         self.assertNotIn("GRENADE_FLEE", read("src/settings.c"))
         self.assertIn("ai_set_grenade_flee((dbg_bits & MENU_DBG_GRENADE_FLEE) != 0);", read("src/level.c"))
         menu_c = read("src/menu.c")
-        self.assertIn("{ VROW_DEBUG_GRENADE_FLEE, MENU_DBG_GRENADE_FLEE }, { VROW_DEBUG_DETOUR_MEMO, MENU_DBG_DETOUR_MEMO }, { VROW_DEBUG_AI_UNREACHABLE, MENU_DBG_AI_UNREACHABLE }, { VROW_DEBUG_AI_SWARM, MENU_DBG_AI_SWARM }, { VROW_DEBUG_AI_DETOUR_BUDGET, MENU_DBG_AI_DETOUR_BUDGET } };", menu_c)
+        self.assertIn("{ VROW_DEBUG_GRENADE_FLEE, MENU_DBG_GRENADE_FLEE }, { VROW_DEBUG_DETOUR_MEMO, MENU_DBG_DETOUR_MEMO }, { VROW_DEBUG_AI_UNREACHABLE, MENU_DBG_AI_UNREACHABLE }, { VROW_DEBUG_AI_SWARM, MENU_DBG_AI_SWARM }, { VROW_DEBUG_AI_DETOUR_BUDGET, MENU_DBG_AI_DETOUR_BUDGET }, { VROW_DEBUG_AI_SKIP_ASYNC, MENU_DBG_AI_SKIP_ASYNC } };", menu_c)
         self.assertIn("{ VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_GRENADE_FLEE,", menu_c)   # the flashlight rows follow it (F-FLASH-TUNE)
         self.assertIn("case VROW_CMP_KEEP_ON: case VROW_DEBUG_GRENADE_FLEE:", menu_c)   # the MP ELF greys it
         draw = read("src/menu_draw.c")

@@ -200,9 +200,11 @@ void ai_detour_memo_stats(uint32_t out[3]);
 /* #441 DEBUG > AI > AI UNREACHABLE (dev images, session only): a firing position a unit gave up on counts as unreachable for its kind for 150 ticks (OpenCE actor_perception_unreachable, actor_perception.c:3691-3710,
  * :4351-4355); pick_position skips it, and a unit whose every position is marked holds instead of walking at the target. Off = today, byte for byte. Stats: marked, skipped, holds. */
 void ai_set_unreachable(int on);
-void ai_set_infection_swarm(int on);
+void ai_set_infection_swarm(int on);   /* #441 DEBUG AI INFECTION SWARM (default off = today): the infection form walks at its target in a direct vector, no path, no probe (OpenCE actor_type_infection.c:643-657) */
 void ai_set_detour_budget(int on);   /* #441 DEBUG AI DETOUR BUDGET (default off = today): at most DETOUR_BUDGET detour rings (two body probes each) a tick over all units; a unit over it holds and its search goes on next tick */
-uint32_t ai_detour_deferred(void);   /* detour rings put off a tick by the budget */   /* #441 DEBUG AI INFECTION SWARM (default off = today): the infection form walks at its target in a direct vector, no path, no probe (OpenCE actor_type_infection.c:643-657) */
+uint32_t ai_detour_deferred(void);   /* detour rings put off a tick by the budget */
+void ai_set_skip_async(int on);   /* #441 DEBUG AI SKIP ASYNC (default off = today): the corner skip's body probe is a job the level runs a few mover calls a tick (as the pick's); the unit walks its leg until the answer comes */
+void ai_skip_async_stats(uint32_t out[4]);   /* started, applied (the waypoint was skipped), blocked (kept), stale (the unit had moved on: asked again) */
 void ai_unreachable_stats(uint32_t out[3]);
 void ai_set_grenade_stagger(int on);   /* #122 F-GRENADE-STAGGER: 1 (default) the staggered heading-first grenade walk, 0 the OpenCE timing (host tests) */
 /* OpenCE biped mover (src/actor_mover.c): the same walk question as ai_world_t.body_trace asked for ONE actor, so level.c can answer it with a stateless probe of that actor's own

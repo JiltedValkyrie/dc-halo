@@ -303,12 +303,13 @@ static float ai_body_actor_cb(void *user, const gameplay_actor_t *actor, const f
     return reach >= 0.999f ? 1.0f : reach;
 }
 /* #122 ASYNC: level.c's job queue (aiq_*) without the door clip: AMOVE_PROBE_JOBS jobs, oldest first. AI_ASYNC=0: the immediate probes. */
-static struct { int live, done, job; unsigned gen, seq; float reach; double us; } tq[AMOVE_PROBE_JOBS];
+static struct { int live, done, job, caller; unsigned gen, seq; float reach; double us; float pos0[3], delta0[3]; amove_body_t who0; } tq[AMOVE_PROBE_JOBS];
+static unsigned long async_checked, async_mismatch;   /* #441: the jobs' answers walked again as the immediate probe: the same bits */
 static unsigned tq_gen, tq_seq;
 static unsigned long async_answers;
 static double async_us_max;
 static int t_start(void *user, const gameplay_actor_t *actor, const float a[3], const float b[3], int caller) {
-    (void)user; (void)caller;
+    (void)user;
     if (!actor || !amove_on()) return -1;
     float pos[3] = { a[0], a[1], a[2] - AI_PATH_LIFT }, delta[3] = { b[0] - a[0], b[1] - a[1], 0.0f };
     if (sqrtf(delta[0] * delta[0] + delta[1] * delta[1]) < 1.0e-4f) return -1;
@@ -320,6 +321,7 @@ static int t_start(void *user, const gameplay_actor_t *actor, const float a[3], 
     if (job < 0) return -2;
     tq_gen = (tq_gen + 1u) & 0xfffu;
     tq[q].live = 1; tq[q].done = 0; tq[q].job = job; tq[q].gen = tq_gen; tq[q].seq = tq_seq++; tq[q].us = 0.0;
+    tq[q].caller = caller; memcpy(tq[q].pos0, pos, sizeof pos); memcpy(tq[q].delta0, delta, sizeof delta); tq[q].who0 = who;
     return q | (int)tq_gen << 2;
 }
 static int t_entry(int h) { const int q = h & 3; return h >= 0 && tq[q].live && tq[q].gen == (unsigned)(h >> 2) ? q : -1; }
@@ -336,12 +338,22 @@ static void t_pump(void *user, int calls) {
     (void)user;
     while (calls > 0) {
         int q = -1;
-        for (int k = 0; k < AMOVE_PROBE_JOBS; k++) if (tq[k].live && !tq[k].done && (q < 0 || tq[k].seq - tq[q].seq > 0x80000000u)) q = k;
+        for (int pass = 0; pass < 2 && q < 0; pass++)   /* level.c aiq_pump: the pick's jobs first, the corner skip's (AI_PROBE_SKIP) after them, each oldest first */
+            for (int k = 0; k < AMOVE_PROBE_JOBS; k++) if (tq[k].live && !tq[k].done && (tq[k].caller == AI_PROBE_SKIP) == (pass == 1) && (q < 0 || tq[k].seq - tq[q].seq > 0x80000000u)) q = k;
         if (q < 0) break;
         double t0 = now_us();
         const int used = amove_probe_job_run(tq[q].job, calls);
         float pos[3], r = 1.0f;
-        if (amove_probe_job_done(tq[q].job)) { amove_probe_job_take(tq[q].job, pos, &r); tq[q].reach = r >= 0.999f ? 1.0f : r; tq[q].done = 1; async_answers++; }
+        if (amove_probe_job_done(tq[q].job)) {
+            amove_probe_job_take(tq[q].job, pos, &r); tq[q].reach = r >= 0.999f ? 1.0f : r; tq[q].done = 1; async_answers++;
+            {   /* untimed: the answer against the immediate probe of the same question, bit for bit */
+                float sp[3] = { tq[q].pos0[0], tq[q].pos0[1], tq[q].pos0[2] }, sr = 1.0f;
+                amove_probe_reach(&tq[q].who0, sp, tq[q].delta0, &sr);
+                const float sync_reach = sr >= 0.999f ? 1.0f : sr;
+                async_checked++;
+                if (memcmp(&sync_reach, &tq[q].reach, sizeof sync_reach)) async_mismatch++;
+            }
+        }
         const double us = now_us() - t0;
         tq[q].us += us; probe_us_total += us;
         if (us > async_us_max) async_us_max = us;
@@ -757,7 +769,8 @@ int main(int argc, char **argv) {
         if (budget) ai_set_skip_budget(atoi(budget));
         if (getenv("AI_MOVE_GROUPS")) gameplay_set_move_groups((unsigned)atoi(getenv("AI_MOVE_GROUPS")));   /* #441 DEBUG AI MOVE HZ: n = round(30 / Hz); unset = every tick */
         if (getenv("AI_DETOUR_MEMO")) ai_set_detour_memo(1);
-        if (getenv("AI_DETOUR_BUDGET")) ai_set_detour_budget(1);   /* #441 DEBUG AI DETOUR BUDGET */
+        if (getenv("AI_DETOUR_BUDGET")) ai_set_detour_budget(1);
+        if (getenv("AI_SKIP_ASYNC")) ai_set_skip_async(1);   /* #441 DEBUG AI SKIP ASYNC (the corner skip as a job) */   /* #441 DEBUG AI DETOUR BUDGET */
         if (getenv("AI_UNREACHABLE")) ai_set_unreachable(1);   /* #441 DEBUG AI UNREACHABLE */   /* #441 DEBUG AI DETOUR MEMO */
         if (want && !strcmp(want, "bip")) CHECK(rc == 0);
     }
@@ -830,6 +843,7 @@ int main(int argc, char **argv) {
     printf("step_calls %lu\nstep_us_mean %.2f\nprobe_calls %lu\nprobe_us_mean %.2f\nmover_resets %lu\n", step_timed, step_timed ? step_us_total / (double)step_timed : 0.0,
            probe_timed, probe_timed ? probe_us_total / (double)probe_timed : 0.0, (unsigned long)amove_total_resets);
     printf("async_answers %lu\nasync_slice_us_max %.1f\n", async_answers, async_us_max);   /* #122: the jobs' answers and the costliest tick slice */
+    { uint32_t sa[4]; ai_skip_async_stats(sa); printf("skip_async_started %u\nskip_async_applied %u\nskip_async_blocked %u\nskip_async_stale %u\nasync_checked %lu\nasync_mismatch %lu\n", sa[0], sa[1], sa[2], sa[3], async_checked, async_mismatch); }
     printf("detour_deferred %lu\n", (unsigned long)ai_detour_deferred());   /* #441 AI DETOUR BUDGET: detour rings put off a tick */
     printf("skip_deferred %lu\n", (unsigned long)ai_skip_deferred());   /* F-HITCH-PROBES: corner skips the budget put off a tick */
     printf(failed ? "FAILED\n" : "ok\n");
