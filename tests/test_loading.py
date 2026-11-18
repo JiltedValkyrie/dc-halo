@@ -95,7 +95,7 @@ int main(void) {
         # no early return that drops the whole screen: the text sheet steps down (128 -> 64 -> 32 -> none rows, 0020fcb), only ever down in a session
         # the one return is the F-X10-OPENING-HOLDS hold fill (7b796dc): during a cinematic BSP swap hold the whole screen is a solid quad pair, so the sheet logic is skipped on purpose
         self.assertEqual(draw.count("return;"), 1)
-        self.assertLess(draw.index("if(hold_fill_on) {"), draw.index("return;"))
+        self.assertLess(draw.index("if(hold_fill_on && !CRUMB_ON) {"), draw.index("return;"))
         self.assertLess(draw.index("return;"), draw.index("text_rows=text_rows>64?64:text_rows>32?32:0"))
         self.assertIn("text_rows=text_rows>64?64:text_rows>32?32:0", draw)
         self.assertIn("text_rows=128", source)   # only a new session (calls 3 s apart) resets the choice

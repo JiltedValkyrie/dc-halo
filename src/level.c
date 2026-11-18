@@ -905,6 +905,13 @@ static uint8_t *bsp;
 #define BSP_ARENA_WASTE_MAX_D40 (2900u * 1024u)
 #define BSP_ARENA_WASTE(m) ((m) == MAP_D40 ? BSP_ARENA_WASTE_MAX_D40 : BSP_ARENA_WASTE_MAX)
 #define BSP_ARENA_MAP(m) (BSP_ARENA && (((BSP_ARENA_MAPS) >> (m)) & 1u))
+/* #436 (real-DC hard lock at the x10 bridge -> hangar cut; the chain below booted well on the emulator, never on hardware: her idea, Lead's GO 2026-11-18): the a10 movie x10 (scene 0) can swap its BSPs
+ * the way it did before F-X10-OPENING-HOLDS (7b796dca): X10_SWAP_SEPARATE bit 1 = an ordinary loading screen for each swap instead of the held fade colour, bit 2 = the arena rule of those days
+ * (a BSP more than BSP_ARENA_WASTE_OLD under the arena takes the ordinary memalign and hands the arena back, the next swap's hold takes it again) and no re-use of the BSP the arena still holds.
+ * 0 = the chain, 1 = the loading screen only (the default), 3 = the whole old path. Both paths stay compiled; a BBA log later decides. x20 / x30 and the a30 scenes are not touched. */
+#define X10_SWAP_SEPARATE 1   /* Lead 2026-11-18: the loading screen only; bit 2 stays compiled and OFF (F79 risk, +2.5 MB not worth it before a boot) */
+#define BSP_ARENA_WASTE_OLD (1536u * 1024u)
+static uint8_t x10_swap;   /* this scene is a10 scene 0 and X10_SWAP_SEPARATE says so: bit 1 the loading screen, bit 2 the arena rule (play_campaign_scene sets it, clears it at the end) */
 static int bsp_in_arena;   /* bsp points into the campaign's arena (campaign_bsp_placeholder): unload_bsp leaves it */
 /* What the arena still holds, so the same BSP is not read again (x10's last shot -> a10a gameplay; OpenCE scenario.c:1056, same index, no load). The sum catches anything that wrote the block: mismatch = read. Hand loop: no SH4ZAM word sum. */
 static char arena_bsp_path[96];
@@ -1817,6 +1824,8 @@ static uint32_t frame_chunks, prof_uploads, prof_upload_fails, prof_budget_hits,
 static uint32_t frame_upload_us, prof_submit_us, prof_wait_us, prof_worst_ms;
 #define XF_MOVCA 1   /* A/B: first-writer cache allocation for the padded screen and colour buffers. */
 #define XF_PAD32(n) (((size_t)(n) + 31u) & ~(size_t)31u)
+static int matcap_tex_ready(void);   /* #438: the enemy chrome picture, made at a10's load (below, with draw_matcap_part) */
+static int shield_ready(void);       /* #438: the plasma shield tile and its shield.bin, likewise */
 /* The per-chunk transform buffers load_assets allocates last (xf, xf_out, xf_argb, xf_scr, chunk_order), sized as it sizes them. The body leaves this much heap
  * free: a30_a ended its load at "cyborg" with these allocations refused, and that failure takes the whole level with it. */
 static size_t render_buffer_bytes_for(size_t v) {
@@ -3706,7 +3715,7 @@ static int load_assets(const char *name) {
     int bsp_kept = 0;
     if (arena) {
         bsp = arena; bsp_in_arena = 1;
-        const int same_path = !strcmp(arena_bsp_path, path), same_sum = same_path && arena_sum(bsp, (size_t)n) == arena_bsp_sum;
+        const int same_path = !strcmp(arena_bsp_path, path), same_sum = same_path && !(x10_swap & 2u) && arena_sum(bsp, (size_t)n) == arena_bsp_sum;   /* x10_swap bit 2: the old path reads again */
         bsp_kept = same_sum;
         printf("BSP ARENA: kept check path=%d sum=%d\n", same_path, same_sum);
     }
@@ -4195,6 +4204,12 @@ static int load_assets(const char *name) {
     if (!cinema_mode) keep512_row();
     if (!cinema_mode) printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB\n", (unsigned long)(pvr_mem_available() / 1024),
                              (unsigned long)(lazy_reserve / 1024), (unsigned long)(card_vram / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
+    if (map_current() == MAP_A10 && !firefight_mode) {   /* #438 / #436 (Lead 2026-11-18): a10's first enemy (the x10 grunts, the first Elite) no longer makes its VRAM pictures and reads shield.bin in the middle of a frame: both at the load, before the first draw. They took the lazy reserve before too */
+        const unsigned long v0 = (unsigned long)(pvr_mem_available() / 1024);
+        const int mc = matcap_tex_ready(), sh = shield_ready();
+        printf("VRAM LEDGER: a10 first-use pictures at the load: chrome %s, shield %s, %lu -> %lu KB free (reserve %lu KB)\n", mc ? "ready" : "NO VRAM", sh ? "ready" : "none", v0,
+               (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(lazy_reserve / 1024));
+    }
     loading_textures = 0;
     if (!cinema_mode) holo_flip_preload();   /* #279: before any lazy upload; play (loading_textures 0), so it shrinks nothing */
     cc_copies_decide();
@@ -5438,6 +5453,15 @@ static float chunk_flash_d, flash_beam_sq = 1e30f, flash_sample_sq = 1e30f;
  * BSPs (random poses, chunks not wholly outside a plane): class 0 holds 70.5 % of the vertices, class 1 18.8 %, class 2 10.7 %. The loop is the hardware-proven direct XMTRX one below (the batch
  * xfp_loop stays off the Dreamcast, 2026-10-23: its loads and stores, not the classes, were the trouble): only the outcode line differs, one copy of the loop per class. */
 static xf_planes_t xform_planes;
+/* #438 / #436 (real-DC-only hard locks, Lead 2026-11-18: movca on a line that is not written whole is the best static suspect): shz_dcache_alloc_line (movca.l, no fetch) stays only where every one of the line's 32 B is
+ * written before anything reads it (bsp_vpack.h bsp_unpack, part_vertices' xf record). A site that writes part of its line (the xf record's x y z u v before the colour pass; the screen and colour scratch of a clipped vertex)
+ * takes XF_LINE_PARTIAL: movca (XF_MOVCA_PARTIAL 1, the default) or a prefetch that brings the line in whole (XF_MOVCA_PARTIAL 0: the line's fetch, ESTIMATE up to 1 ms a frame on a full BSP view, 0 RAM). */
+#define XF_MOVCA_PARTIAL 1   /* Lead 2026-11-18: movca stays (audit: every buffer memalign(32) + XF_PAD32, every alloc at a line start: a partly written line leaves unread scratch only; the prefetch costs up to 1 ms a frame). 0 = prefetch */
+#if XF_MOVCA_PARTIAL
+#define XF_LINE_PARTIAL(p) shz_dcache_alloc_line(p)
+#else
+#define XF_LINE_PARTIAL(p) SHZ_PREFETCH(p)
+#endif
 #define XFORM_CLASS_FAR 1000.0f   /* the far planes bsp_xform_test.c poses go to are 45..400 wu */
 #define XFORM_CLASS_MIN 16u   /* a chunk of fewer vertices than this costs more to classify than it saves */
 static inline __attribute__((always_inline)) uint32_t xform_positions_cls(const bsp_chunk *c, const bsp_vertex *src, const int cls, const float kx, const float ky, const float gkx, const float gky, const float nz, const float fz) {
@@ -5446,7 +5470,7 @@ static inline __attribute__((always_inline)) uint32_t xform_positions_cls(const 
         /* Never prefetch beyond a short chunk's source allocation. */
         if (i + 2 < c->vertex_count) SHZ_PREFETCH(&src[i + 2]);
         float *o = &xf[i * XF_STRIDE];
-        shz_dcache_alloc_line(o);
+        XF_LINE_PARTIAL(o);   /* x y z u v only: the colour floats are the colour pass's (or never read) */
         shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z));
         const uint8_t oc = cls == 0 ? 0 : cls == 1 ? outcode_sides(p.x, p.y, p.z, kx, ky) : outcode_k(p.x, p.y, p.z, kx, ky, gkx, gky, nz, fz);
         o[0] = p.x; o[1] = p.y; o[2] = p.z;
@@ -12836,8 +12860,8 @@ static inline __attribute__((always_inline)) void part_vertices(const model_t *m
     const shz_vec3_t jigr = shz_vec3_init(c->jig[1][0] * (1.0f / 255.0f), c->jig[1][1] * (1.0f / 255.0f), c->jig[1][2] * (1.0f / 255.0f));   /* left and right breast */
     for (uint32_t i = 0; i < vertex_count; i++) {
 #if XF_MOVCA
-        if (!(i & 1)) shz_dcache_alloc_line(&xsp[i * 4]);
-        if (!(i & 7)) shz_dcache_alloc_line(&xap[i]);
+        if (!(i & 1)) XF_LINE_PARTIAL(&xsp[i * 4]);   /* written only for a vertex that needs no clipping, 3 of 4 floats */
+        if (!(i & 7)) XF_LINE_PARTIAL(&xap[i]);
 #endif
         const uint8_t *vb = src + i * 24;
         SHZ_PREFETCH(vb + 48);
@@ -14359,8 +14383,8 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
     } else
     for (uint32_t i = 0; i < vertex_count; i++) {
 #if XF_MOVCA
-        if (!detail_mode && !(i & 1)) shz_dcache_alloc_line(&xf_scr[i * 4]);
-        if (!detail_mode && !(i & 7)) shz_dcache_alloc_line(&xf_argb[i]);
+        if (!detail_mode && !(i & 1)) XF_LINE_PARTIAL(&xf_scr[i * 4]);
+        if (!detail_mode && !(i & 7)) XF_LINE_PARTIAL(&xf_argb[i]);
 #endif
         const uint8_t *vb = src + i * 24;
         SHZ_PREFETCH(vb + 48);
@@ -41130,6 +41154,9 @@ static int campaign_events(float dt) {
          * cannot see so it stops holding one of the GP_MAX_ACTORS slots. No death, no body and no weapon drop (OpenCE deletes the unit and
          * its weapon with it). */
         int destroy_id=(e.type==CAMP_ACTOR && e.aux==CAMP_ACTOR_DESTROY) ? campaign_nth_living_spawn(&campaign,e.arg,(uint32_t)e.value) : -1;
+#if SERIAL_VERBOSE
+        if(e.type==CAMP_SPAWN) printf("SPAWN CRUMB 1: ai_place %lu, RAM %lu KB, VRAM %lu KB, AICA %lu KB free, tick %lu\n",(unsigned long)e.arg,(unsigned long)(sys_free_ram()/1024),(unsigned long)(pvr_mem_available()/1024),(unsigned long)((sfx_budget_bytes()-sfx_resident_bytes())/1024),(unsigned long)gameplay.tick);   /* #438: on the LOG ON SCREEN page and the serial line: the last row before a lock names the step (1 before the rows are made, 2 after the AI placed them) */
+#endif
         if(e.type==CAMP_SPAWN) {
             /* ai_place creates a fresh actor after erase/death. A live actor
              * in a repeated place keeps its current combat state. The dead unit's body (corpse_pool, M4) is its own object and stays:
@@ -41145,6 +41172,9 @@ static int campaign_events(float dt) {
         if(e.type==CAMP_SPAWN && ai_data.storage)
             for(uint32_t id=0;id<campaign.spawn_count && id<CAMPAIGN_MAX_SPAWNS;id++)
                 if((placed_fresh[id>>3]>>(id&7))&1u && campaign_spawn_alive(&campaign,id)) ai_place_unit(&ai_state,&ai_data,&campaign,id);
+#if SERIAL_VERBOSE
+        if(e.type==CAMP_SPAWN) printf("SPAWN CRUMB 2: ai_place %lu placed, RAM %lu KB, VRAM %lu KB free\n",(unsigned long)e.arg,(unsigned long)(sys_free_ram()/1024),(unsigned long)(pvr_mem_available()/1024));
+#endif
         if(e.type==CAMP_OBJECTIVE) {
             objective_banner_index=(int)e.arg;
             objective_banner_until=(int)(timer_ms_gettime64()*30/1000)+OBJECTIVE_BANNER_TICKS;
@@ -44115,7 +44145,8 @@ static void cine_vram_row(unsigned scene) {
 #define SWAP_CRUMB(step,name) ((void)0)
 #endif
 static int play_campaign_scene(unsigned scene,const video_t *video) {
-    if(cinematic_start(scene)<0) { char text[96];snprintf(text,sizeof(text),"Cutscene %u start failed",scene);campaign_fail(text);return -1; }
+    x10_swap=(uint8_t)(map_current()==MAP_A10 && scene==0 ? X10_SWAP_SEPARATE & 3 : 0);   /* #436: only the x10 movie; cleared with the scene (below) */
+    if(cinematic_start(scene)<0) { char text[96];snprintf(text,sizeof(text),"Cutscene %u start failed",scene);campaign_fail(text);x10_swap=0;return -1; }
     cine_suppress_bsp_objects=cinematic_scene_suppresses_bsp_objects(scene);   /* OpenCE cinematic_suppress_bsp_object_creation (hs.c:10245): set again by every scene; read only while cinema_mode */
     const int skippable=cinematic_scene_skippable(scene);   /* a scene without cinematic_skip_start in OpenCE (d40's x70) plays to its end */
     scene_skip_prompt=(uint8_t)skippable;
@@ -44165,7 +44196,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             if(loaded) loading_set_crumb(1);   /* #436: the swap's last step stays on the screen (photograph a freeze): each step below names itself, with VRAM and RAM free */
             SWAP_CRUMB("1 unload old set",bsp_name);
 #endif
-            if(loaded) { loading_set_hold_fill(1,frame->fade_argb);render_drain();unload_assets();SWAP_CRUMB("2 hold next BSP",bsp_name);campaign_bsp_hold_named(bsp_name); }   /* the old BSP's block is free: keep it for the next one before the scene's other loads */
+            if(loaded) { if(!(x10_swap&1u)) loading_set_hold_fill(1,frame->fade_argb);render_drain();unload_assets();SWAP_CRUMB("2 hold next BSP",bsp_name);campaign_bsp_hold_named(bsp_name); }   /* the old BSP's block is free: keep it for the next one before the scene's other loads */
             SWAP_CRUMB("3 load set",bsp_name);
             else { level_pvr_start(video);video_setup(video);hud_init(); }
             stats_previous_end=0;stats_valid=0;
@@ -44424,6 +44455,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     cinema_mode=0;camera_roll=0;focal=320.0f/.70020753821f;
     memcpy(cam,saved,12);yaw=saved_yaw;pitch=saved_pitch;
     perf_close();   /* the VERBOSE KOS counters stop with the scene */
+    x10_swap=0;   /* #436: the gameplay loads after the scene use the arena as before */
     return result;
 }
 
@@ -44937,6 +44969,11 @@ static void campaign_arena_regrow(void) {
  * hold is handed back (the BSP then takes the ordinary memalign, the old behaviour) and the next hold (campaign_bsp_hold_named) takes the arena again. */
 static void *campaign_bsp_arena_take(size_t n) {
     if (!campaign_bsp_placeholder) return NULL;
+    if ((x10_swap & 2u) && campaign_bsp_placeholder_size >= n && campaign_bsp_placeholder_size - n > BSP_ARENA_WASTE_OLD) {   /* #436 old path: a space / hangar BSP is no arena tenant: the arena goes back, the BSP takes the ordinary memalign */
+        printf("BSP ARENA: x10 old path: %lu KB beyond this BSP, the arena goes back (the next swap's hold takes it again)\n", (unsigned long)((campaign_bsp_placeholder_size - n) / 1024));
+        campaign_bsp_placeholder_free();
+        return NULL;
+    }
     if (BSP_ARENA_MAP(map_current()) && campaign_bsp_placeholder_size >= n && campaign_bsp_placeholder_size - n <= BSP_ARENA_WASTE(map_current())) {
         printf("BSP ARENA: %lu of %lu bytes used, %lu KB reserved beyond this BSP\n", (unsigned long)n, (unsigned long)campaign_bsp_placeholder_size, (unsigned long)((campaign_bsp_placeholder_size - n) / 1024));
         return campaign_bsp_placeholder;

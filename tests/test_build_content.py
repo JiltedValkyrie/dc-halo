@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "launcher"))
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import build_map  # noqa: E402
+import lang_strings  # noqa: E402
 import build_number  # noqa: E402
 import launcher  # noqa: E402
 import mp_maps  # noqa: E402
@@ -299,6 +300,9 @@ class Staging(unittest.TestCase):
                 self.assertTrue((t / "disc3" / "story_art.pak").exists())
                 for stage in ("disc_mp", "disc3"):   # #424 follow-up: the LANGUAGE row is on the MP menu, so each committed translation's menu + HUD table is staged (verify_build_inputs pairs them with the font paks), no OUTPOST story
                     for code in ("ru", "el"):
+                        if code in lang_strings.disabled_codes():   # #431: Greek and Japanese are switched off for b6 (LANG_DISABLED_MASK): their tables stay off the disc
+                            self.assertFalse((t / stage / f"lang_{code}.bin").exists(), f"{stage}/lang_{code}.bin")
+                            continue
                         self.assertTrue((t / stage / f"lang_{code}.bin").is_file(), f"{stage}/lang_{code}.bin")
                         self.assertTrue((t / stage / f"lang_{code}_hud.bin").is_file(), f"{stage}/lang_{code}_hud.bin")
                         self.assertFalse((t / stage / f"lang_{code}_story.bin").exists())

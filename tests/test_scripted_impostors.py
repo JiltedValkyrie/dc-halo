@@ -93,6 +93,7 @@ static int select_card(int cinema_mode, int loading_bsp, int vehicle, int script
     void *motion=animated_atlas&&placement_may_card(m,pl)?(void*)1:0;   /* level.c placement_motion: a Card placement's clip */
     int translucent=0,posed=scripted,lod_pressure=0,posed_device=0;   /* posed_device: level.c draw_models, a machine off its bind pose */
     int halo_lod_far=0;   /* level.c draw_models: a Halo LOD model (the Chief) below its OpenCE far cutoff; this fixture has no Chief (the copied initializer reads it) */
+    struct { unsigned i; } placement_order[1]={{0}}; const int k=0, near_ally=-1;   /* level.c draw_models: #429, the nearest ally keeps its near mesh; none in this fixture */
     int floor_near=0;   /* level.c draw_models: a character inside its near floor (character_floor); this fixture's models have no far head */
     const impostor_detail_t *const od = object_detail;   /* level.c draw_models: object_detail_of(m->cortana), #404; this fixture has no Cortana */
     (void)loading_bsp;

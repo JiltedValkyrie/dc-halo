@@ -202,7 +202,7 @@ class Wiring(unittest.TestCase):
         scene = body(source("src/level.c"), "static int play_campaign_scene(unsigned scene,const video_t *video) {")
         load, opened, ticked = scene.index("if(load_assets_chief2(bsp_name)<0) {"), scene.index("            subtitles_level_open();   /* #397"), scene.index("        else subtitles_tick((uint32_t)(dt*1000.0f+0.5f));   /* #397")
         events = scene.index("while(cinematic_pop_event(&event)) {")
-        self.assertLess(scene.index("unload_assets();campaign_bsp_hold_named(bsp_name);"), load)   # the BSP change closes the old blob (unload_assets) ...
+        self.assertLess(scene.index("unload_assets();SWAP_CRUMB(\"2 hold next BSP\",bsp_name);campaign_bsp_hold_named(bsp_name);"), load)   # the BSP change closes the old blob (unload_assets) ...
         self.assertLess(load, opened)                                                              # ... and the new one opens after the scene's assets
         self.assertLess(opened, ticked)
         self.assertLess(ticked, events)                                                            # the hold runs before this frame's voice events start the next line

@@ -26,7 +26,7 @@ int main(void) {
             video_cost_t c;
             CHECK(!video_cost_value(row, n, &c) && !video_cost_value(row, -1, &c));
         }
-    CHECK(listed == 12 + (PVR_FX_SUBSET ? 5 : 0));   /* the rows with a figure (#307: the SHINE rows and OBJECT LIGHTING left the menu; BLOOM, GODRAYS, EYE ADAPT, VIGNETTE, GRAIN are On / Off rows of the SH4DER subset); QUALITY, SCREEN SHAPE, HUD MARGIN, RESTORE DEFAULTS, CHEST MOTION, FLASHLIGHT, FLASHLIGHT SENSITIVITY, ARMOUR DETAIL, BRIGHTNESS, CONTRAST, FOV have none */
+    CHECK(listed == 13 + (PVR_FX_SUBSET ? 5 : 0));   /* the rows with a figure (#307: the SHINE rows left the menu; OBJECT LIGHTING is back, #437; BLOOM, GODRAYS, EYE ADAPT, VIGNETTE, GRAIN are On / Off rows of the SH4DER subset); QUALITY, SCREEN SHAPE, HUD MARGIN, RESTORE DEFAULTS, CHEST MOTION, FLASHLIGHT, FLASHLIGHT SENSITIVITY, ARMOUR DETAIL, BRIGHTNESS, CONTRAST, FOV have none */
     { video_cost_t c; CHECK(!video_cost_value(VROW_AGE, 0, &c) && !video_cost_value(VROW_QUALITY, 0, &c) && !video_cost_value(VROW_FLASHLIGHT, 0, &c)); }
 
 #if PVR_FX_SUBSET

@@ -246,13 +246,13 @@ int main(void) {
     a.video.draw_distance = 0; a.video.object_detail = 1; a.video.particles = 0; a.video.flash_objects = 0;
     a.video.detail_distance = 6; a.video.bump_distance = 6;
     a.video.reflection_environment = VIDEO_REFL_BASIC; a.video.reflection_vehicles = VIDEO_REFL_OFF; a.video.reflection_armour = VIDEO_REFL_FULL;
-    a.video.object_lighting = VIDEO_LIGHTING_LIGHTS_FULL; a.video.object_shadows = 3; a.video.reflection_distance = 5; a.video.object_distance = 4;   /* FULL (stored 3) round trips; the retired 0, 2, 4 read their nearest (below, #282) */
+    a.video.object_lighting = VIDEO_LIGHTING_LIGHTS_FULL; a.video.object_shadows = 3; a.video.reflection_distance = 5; a.video.object_distance = 4;   /* FULL LIGHTING (stored 3) round trips: the row is back (#437) and the byte carries bit 7 (SETTINGS_LIGHTING_CHOSEN) */
     a.video.armour_detail = 0;
     settings_pack(&a, blob);
     assert(blob[4] == 43 && blob[318] == 4 && blob[319] == (2 | (VIDEO_VEH_DEFAULT + 1) << 3) && blob[320] == VIDEO_AGE_DEFAULT &&   /* AGE has its own byte (v38), byte 319 holds armour detail 0, VEHICLE PARTICLES + 1 in bits 3-6 (Balanced's 70 %) and frame rate 0 */
            blob[304] == 30 && blob[305] == 1 && blob[306] == 0 && blob[307] == 0 && blob[308] == 6 && blob[309] == 6 &&
            blob[310] == VIDEO_REFL_BASIC && blob[311] == VIDEO_REFL_OFF && blob[312] == VIDEO_REFL_FULL && blob[313] == (VMU_SCREEN_LEADERBOARD | VMU_SCREEN_CORTANA << 4) && blob[314] == VMU_SPARE_DEFAULT &&   /* the default VMU screens, a nibble each; byte 314 the old VMU 3 / 4 defaults for an older build */
-           blob[315] == VIDEO_LIGHTING_LIGHTS_FULL && blob[316] == 3 && blob[317] == 5);
+           blob[315] == (VIDEO_LIGHTING_LIGHTS_FULL | 0x80) && blob[316] == 3 && blob[317] == 5);
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
     assert(!memcmp(&a.video, &b.video, sizeof(a.video)));
@@ -381,7 +381,7 @@ int main(void) {
            b.video.detail_distance == VIDEO_DETAIL_DISTANCE_COUNT - 1 && b.video.bump_distance == VIDEO_BUMP_DISTANCE_COUNT - 1 &&
            b.video.reflection_environment == VIDEO_WALL_COUNT - 1 && b.video.reflection_vehicles == VIDEO_REFL_LEVELS - 1 &&
            b.video.reflection_armour == VIDEO_REFL_LEVELS - 1 && b.video.reflection_distance == VIDEO_REFLECTION_DISTANCE_COUNT - 1 &&
-           b.video.object_lighting == video_lighting_kept[VIDEO_LIGHTING_COUNT - 1] && b.video.object_shadows == video_shadow_kept[VIDEO_SHADOW_COUNT - 1]);
+           b.video.object_lighting == video_preset_rows[VIDEO_PRESET_DEFAULT].object_lighting && b.video.object_shadows == video_shadow_kept[VIDEO_SHADOW_COUNT - 1]);   /* #437: a save matching no preset takes Balanced's lighting (ROOM + WEAPONS), whatever its byte says */
     /* versions 6 to 8 (reflection quality OFF / BASIC / FULL, a selected target, three toggles at 310-314): a save that was a preset stays that
      * preset (its new reflection levels, lighting, shadows, distance); the old presets stored BASIC / FULL / FULL with every toggle on */
     static const unsigned char old_quality[3] = { 1, 2, 2 };
@@ -609,24 +609,24 @@ int main(void) {
     settings_pack(&a, blob);
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.reflection_environment == VIDEO_WALL_GLASS);
-    /* Version 26 stored OBJECT LIGHTING value 3 = ROOM + ALL LAMPS for Xtreme (the user's ruling 2026-10-21). #282 (her order 2026-11-11): the menu is SIMPLE (1) and FULL (3, that value);
-     * Balanced, Fidelity and Xtreme FULL, Performance SIMPLE. Every stored value loads: 0 -> SIMPLE, 2 and 4 -> FULL, so an old preset save is still its preset. */
+    /* Version 26 stored OBJECT LIGHTING value 3 = ROOM + ALL LAMPS for Xtreme (the user's ruling 2026-10-21). #282 (her order 2026-11-11): the menu was SIMPLE (1) and FULL (3, that value); #437: ROOM LIGHTS (1), ROOM + WEAPONS (2), FULL LIGHTING (3);
+     * Balanced, Fidelity and Xtreme ROOM + WEAPONS, Performance ROOM LIGHTS: the load takes the preset's value (video_lighting_from_preset). Every stored value loads: 0 -> SIMPLE, 2 and 4 -> FULL, so an old preset save is still its preset. */
     menu_init(&a);
     video_apply_preset(&a.video, VIDEO_PRESET_XTREME);
-    assert(a.video.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && video_preset_rows[VIDEO_PRESET_FIDELITY].object_lighting == VIDEO_LIGHTING_LIGHTS_FULL);
+    assert(a.video.object_lighting == VIDEO_LIGHTING_WEAPONS && video_preset_rows[VIDEO_PRESET_FIDELITY].object_lighting == VIDEO_LIGHTING_WEAPONS);
     settings_pack(&a, blob); blob[4] = 25;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_XTREME && b.video.object_lighting == VIDEO_LIGHTING_WEAPONS);
     {   /* this version's saves, each stored value under the preset that held it: the old Performance (FIXED SUN, ROOM), the 2026-11-10 Balanced / Fidelity / Xtreme (ROOM + LAMPS),
          * a hand-picked LAMPS or MAX on Balanced: each loads as its preset */
         static const struct { int preset, stored, held, reads; } rows[] = {
             { VIDEO_PRESET_PERFORMANCE, VIDEO_LIGHTING_SIMPLE, VIDEO_LIGHTING_LIGHTMAP, VIDEO_PRESET_PERFORMANCE },      /* FIXED SUN -> SIMPLE */
             { VIDEO_PRESET_PERFORMANCE, VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_LIGHTMAP, VIDEO_PRESET_PERFORMANCE },    /* ROOM = SIMPLE */
-            { VIDEO_PRESET_DEFAULT, VIDEO_LIGHTING_LIGHTS, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_PRESET_DEFAULT },            /* ROOM + LAMPS -> FULL */
-            { VIDEO_PRESET_FIDELITY, VIDEO_LIGHTING_LIGHTS, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_PRESET_FIDELITY },
-            { VIDEO_PRESET_XTREME, VIDEO_LIGHTING_LIGHTS, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_PRESET_XTREME },
-            { VIDEO_PRESET_DEFAULT, VIDEO_LIGHTING_LAMPS, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_PRESET_DEFAULT },             /* LAMPS -> FULL */
-            { VIDEO_PRESET_DEFAULT, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_PRESET_DEFAULT } };     /* MAX = FULL */
+            { VIDEO_PRESET_DEFAULT, VIDEO_LIGHTING_LIGHTS, VIDEO_LIGHTING_WEAPONS, VIDEO_PRESET_DEFAULT },            /* ROOM + LAMPS -> FULL */
+            { VIDEO_PRESET_FIDELITY, VIDEO_LIGHTING_LIGHTS, VIDEO_LIGHTING_WEAPONS, VIDEO_PRESET_FIDELITY },
+            { VIDEO_PRESET_XTREME, VIDEO_LIGHTING_LIGHTS, VIDEO_LIGHTING_WEAPONS, VIDEO_PRESET_XTREME },
+            { VIDEO_PRESET_DEFAULT, VIDEO_LIGHTING_LAMPS, VIDEO_LIGHTING_WEAPONS, VIDEO_PRESET_DEFAULT },             /* LAMPS -> FULL */
+            { VIDEO_PRESET_DEFAULT, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_LIGHTING_WEAPONS, VIDEO_PRESET_DEFAULT } };     /* MAX = FULL */
         for (unsigned i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
             menu_init(&a);
             video_apply_preset(&a.video, rows[i].preset);
@@ -635,19 +635,36 @@ int main(void) {
             menu_init(&b);
             assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_lighting == rows[i].held && video_preset_of(&b.video) == rows[i].reads);
         }
-        assert(video_preset_rows[VIDEO_PRESET_PERFORMANCE].object_lighting == VIDEO_LIGHTING_LIGHTMAP && video_preset_rows[VIDEO_PRESET_DEFAULT].object_lighting == VIDEO_LIGHTING_LIGHTS_FULL &&
-               video_preset_rows[VIDEO_PRESET_FIDELITY].object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && video_preset_rows[VIDEO_PRESET_XTREME].object_lighting == VIDEO_LIGHTING_LIGHTS_FULL);   /* her order: Performance SIMPLE, the rest FULL */
+        assert(video_preset_rows[VIDEO_PRESET_PERFORMANCE].object_lighting == VIDEO_LIGHTING_LIGHTMAP && video_preset_rows[VIDEO_PRESET_DEFAULT].object_lighting == VIDEO_LIGHTING_WEAPONS &&
+               video_preset_rows[VIDEO_PRESET_FIDELITY].object_lighting == VIDEO_LIGHTING_WEAPONS && video_preset_rows[VIDEO_PRESET_XTREME].object_lighting == VIDEO_LIGHTING_WEAPONS);   /* her order: Performance SIMPLE, the rest FULL */
+        {   /* #437: a save of this build keeps the player's value (bit 7): FULL LIGHTING on a Balanced save stays 3 and reads CUSTOM (no preset holds it); a save without the bit (the no row days) takes the preset's */
+            menu_init(&a);
+            video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
+            a.video.object_lighting = VIDEO_LIGHTING_LIGHTS_FULL;
+            settings_pack(&a, blob);
+            assert(blob[315] == (VIDEO_LIGHTING_LIGHTS_FULL | 0x80));
+            menu_init(&b);
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+            blob[315] = VIDEO_LIGHTING_LIGHTS_FULL;   /* the same save without bit 7: an old save, the preset's value */
+            menu_init(&b);
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_lighting == VIDEO_LIGHTING_BALANCED);
+            video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE);
+            a.video.object_lighting = VIDEO_LIGHTING_WEAPONS;   /* a chosen ROOM + WEAPONS on Performance */
+            settings_pack(&a, blob);
+            menu_init(&b);
+            assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_lighting == VIDEO_LIGHTING_WEAPONS && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+        }
         menu_init(&a);
         video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
         settings_pack(&a, blob);
         menu_init(&b);
-        assert(blob[315] == VIDEO_LIGHTING_LIGHTS_FULL && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT);
+        assert(blob[315] == (VIDEO_LIGHTING_WEAPONS | 0x80) && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_lighting == VIDEO_LIGHTING_WEAPONS && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT);
     }
     menu_init(&a);
     video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
     settings_pack(&a, blob); blob[4] = 25;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_lighting == VIDEO_LIGHTING_LIGHTS_FULL);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_FIDELITY && b.video.object_lighting == VIDEO_LIGHTING_WEAPONS);
     /* Version 27 (user 2026-10-21): DRAW DISTANCE presets 50 / 60 / 75 / 90% (were 60 / 80 / 100 / 100%), 30% the lowest. A v26 preset save takes its
      * preset's new percent; a hand-picked percent stays. */
     static const int v26_pct[VIDEO_PRESETS] = { 60, 80, 100, 100 }, v27_pct[VIDEO_PRESETS] = { 30, 90, 90, 90 }; (void)v27_pct;   /* Balanced 40% since v28, Performance 30% since 2026-10-25 (was 50%) */
@@ -1014,6 +1031,7 @@ int main(void) {
         video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
         a.video.particles = 1; a.video.reflection_distance = 2; a.video.object_lighting = VIDEO_LIGHTING_LIGHTMAP; a.video.shader_water = 0;
         settings_pack(&a, blob);
+        blob[315] &= 0x7f;   /* a save of the no row days: no bit 7 (#437), so the value is the preset's */
         assert(blob[4] == 43);
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM &&
