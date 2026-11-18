@@ -794,3 +794,10 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - #436 / #438: both locks are real-DC only (x10 chain booted on emulator). Audited, ruled out: disc tail, audio chip, SFX spin, unaligned access. Open: movca lines (audited, safe; kept movca), store queue / TA, lazy first-use Elite resources (chrome 8 KB, shield 2 KB: made eager at a10 load). Her call: x10 back to separate load screens, chain code kept (X10_SWAP_SEPARATE=1, arena give-back bit 2 off: F79 risk, +2.5 MB); flip back when BBA logs exist. On-screen step crumbs on PARITYTEST only.
 - Rule added (hard, her order): SH4 reads/writes aligned; review line "alignment: checked" (AGENTS.md).
 - Lead: v1.00 b6, MP 0.76 (Parity 76, Scholar not up). Reviews open: Parity #427/#429, Gouache #428. All b6 items stay CODED until her boot.
+
+## 2026-11-18 Flamethrower dropped (DEPARTURE)
+
+- Question: Junior's census found an exact-zero triangle in weapons\flamethrower part 6 in 15 paks (draws as a line on real PVR). Docs disagree if any placed actor carries it (IMPOSTORS.md: flood variants on c20 / d20; WEAPONS_tag_survey.md: unplaced variants only); MP carousel row already cut.
+- Her call: she has never seen it in play. Drop the model (and assets only it uses) as a DEPARTURE.
+- Constraint: a missing model must fall back to nothing visible, never a load fail or NULL deref. Senior checks every reference; KB saved per map goes in the tracker row.
+- Why: never seen in play; the degenerate triangles are a real-DC visual bug; RAM / disc saved.
