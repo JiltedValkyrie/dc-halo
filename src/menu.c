@@ -214,6 +214,8 @@ const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0
 const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT] = { 12.0f, 16.0f, 24.0f, 36.0f, 55.0f, 0.0f };
 int menu_dev_image;
 int menu_rod_seen, menu_rod_readout, menu_rod_raw[4];
+menu_ctl_port_t menu_ctl_port[4];   /* #442 CONTROLLERS */
+int menu_ctl_trusted, menu_ctl_seen, menu_ctl_second;
 float menu_rod_g[3];
 unsigned menu_rod_word;
 int menu_debug_clusters, menu_debug_pick, menu_debug_teleport = -1;
@@ -282,6 +284,7 @@ int menu_dbg_row_locked(int row) {   /* her order 2026-11-05: a match shows debu
         case VROW_FLASH_BEAM: case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER:   /* F-FLASH-TUNE: never in a match */
         case VROW_LAMP_FILL: case VROW_LAMP_SWEEP: case VROW_FLASH_CARVE_START: case VROW_FLASH_CARVE_END: case VROW_DEBUG_ENEMY_CAP: case VROW_DEBUG_ENEMY_FADE:
         case VROW_DEBUG_AI_MOVE_HZ: case VROW_DEBUG_DETOUR_MEMO: case VROW_DEBUG_AI_UNREACHABLE: case VROW_DEBUG_AI_SWARM: case VROW_DEBUG_AI_DETOUR_BUDGET: case VROW_DEBUG_AI_SKIP_ASYNC:   /* #441 */
+        case VROW_DEBUG_CTL_A: case VROW_DEBUG_CTL_B: case VROW_DEBUG_CTL_C: case VROW_DEBUG_CTL_D: case VROW_DEBUG_CTL_SECOND: case VROW_DEBUG_CTL_SUBS:   /* #442: read only, greyed in a match like every row that is not DEBUG INFORMATION */
         case VROW_TOOL_TELEPORT: case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT:
         case VROW_TOOL_GIVE_SHIELD: case VROW_TOOL_GIVE_CAMO: case VROW_TOOL_THEATRE: case VROW_SKULL_GRUNT: return 1;
         default: return 0;
@@ -323,12 +326,13 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON },   /* COMPARE */
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO },   /* TOOLS */
     { VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE, VROW_DEBUG_AI_SWARM, VROW_DEBUG_AI_DETOUR_BUDGET, VROW_DEBUG_AI_SKIP_ASYNC },   /* AI (#441; off in a match, greyed) */
+    { VROW_DEBUG_CTL_A, VROW_DEBUG_CTL_B, VROW_DEBUG_CTL_C, VROW_DEBUG_CTL_D, VROW_DEBUG_CTL_SECOND, VROW_DEBUG_CTL_SUBS },   /* CONTROLLERS (#442; information only, read in a match too) */
     { VROW_SKULL_GRUNT },   /* SKULLS (off in a match, greyed) */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 3, 4, 4, 9, 7, 2, 8, 8, 6, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 3, 4, 4, 9, 7, 2, 8, 8, 6, 6, 1 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 3, 4, 4, 5, 7, 2, 8, 8, 6, 1 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 3, 4, 4, 5, 7, 2, 8, 8, 6, 6, 1 };
 #endif
 #else
 #if PVR_FX_LIVE
@@ -356,13 +360,14 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
       VROW_FLASH_CARVE_START, VROW_FLASH_CARVE_END },   /* COMPARE + the flashlight's CARVE rows (#293: RENDER is full at 11) */
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE, VROW_TOOL_LOOK_DIAG, VROW_TOOL_DIRECT_FX },   /* TOOLS (LOOK DIAGONAL #266 b3, DIRECT RENDER #278) */
     { VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE, VROW_DEBUG_AI_SWARM, VROW_DEBUG_AI_DETOUR_BUDGET, VROW_DEBUG_AI_SKIP_ASYNC },   /* AI (#441): MOVE HZ, DETOUR MEMO, UNREACHABLE, INFECTION SWARM, DETOUR BUDGET, SKIP ASYNC, session only */
+    { VROW_DEBUG_CTL_A, VROW_DEBUG_CTL_B, VROW_DEBUG_CTL_C, VROW_DEBUG_CTL_D, VROW_DEBUG_CTL_SECOND, VROW_DEBUG_CTL_SUBS },   /* CONTROLLERS (#442): what Maple answers, live, read only */
     PVR_FX_TAB_ROWS
     { VROW_SKULL_GRUNT },   /* SKULLS */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 4 + PVR_FX_CAMERA_N, 5, 6, 11, 9, 11, 11, 10, 6, PVR_FX_TAB_COUNTS 1 };   /* the test image's EFFECTS has no BLOOM / GODRAYS rows (11 + 2 would pass VIDEO_TAB_MAX_ROWS) */
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 4 + PVR_FX_CAMERA_N, 5, 6, 11, 9, 11, 11, 10, 6, 6, PVR_FX_TAB_COUNTS 1 };   /* the test image's EFFECTS has no BLOOM / GODRAYS rows (11 + 2 would pass VIDEO_TAB_MAX_ROWS) */
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 4 + PVR_FX_CAMERA_N, 5, 6, 5 + PVR_FX_EFFECTS_N, 9, 11, 11, 11, 6, PVR_FX_TAB_COUNTS 1 };   /* FILTER: DISPLAY 9 -> 8, EFFECTS +1 (her order 2026-11-13) */
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 4 + PVR_FX_CAMERA_N, 5, 6, 5 + PVR_FX_EFFECTS_N, 9, 11, 11, 11, 6, 6, PVR_FX_TAB_COUNTS 1 };   /* FILTER: DISPLAY 9 -> 8, EFFECTS +1 (her order 2026-11-13) */
 #endif
 #endif
 const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_WEAPONS, VIDEO_LIGHTING_LIGHTS_FULL };   /* ROOM LIGHTS, ROOM + WEAPONS, FULL LIGHTING (#437) */
@@ -923,6 +928,7 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_BRIGHTNESS: return ends_at(video_grade_clamp(v->grade_brightness) + VIDEO_GRADE_RANGE, 2 * VIDEO_GRADE_RANGE + 1);
         case VROW_CONTRAST: return ends_at(video_grade_clamp(v->grade_contrast) + VIDEO_GRADE_RANGE, 2 * VIDEO_GRADE_RANGE + 1);
         case VROW_FRAME_RATE: return ends_at(v->frame_rate, VIDEO_FPS_COUNT);
+        case VROW_DEBUG_CTL_A: case VROW_DEBUG_CTL_B: case VROW_DEBUG_CTL_C: case VROW_DEBUG_CTL_D: case VROW_DEBUG_CTL_SECOND: case VROW_DEBUG_CTL_SUBS: return MENU_END_FIRST | MENU_END_LAST;   /* #442: read only, LEFT and RIGHT change nothing */
         case VROW_HUD_MARGIN: return ends_at(v->hud_margin, HUD_MARGIN_MAX + 1);   /* A wraps it; LEFT / RIGHT stop */
         case VROW_HUD_SIZE: return ends_at(v->hud_size, HUD_SIZE_MAX + 1);
         case VROW_FILTER: return ends_at(v->crt_filter, VIDEO_CRT_COUNT);   /* #155: as HUD MARGIN, A wraps it; LEFT / RIGHT stop */
@@ -2809,6 +2815,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!menu_dev_image || !accept) return MENU_SILENT;
                 menu_debug_give |= MENU_GIVE_CAMO;
                 break;
+            case VROW_DEBUG_CTL_A: case VROW_DEBUG_CTL_B: case VROW_DEBUG_CTL_C: case VROW_DEBUG_CTL_D: case VROW_DEBUG_CTL_SECOND: case VROW_DEBUG_CTL_SUBS:   /* #442: read only */
+                return MENU_SILENT;
             case VROW_DEBUG_LADDER:
                 if (!menu_dev_image || !step_option(&m->video.debug_ladder, MENU_DBG_LADDER_STEPS, movement, accept)) return MENU_SILENT;
                 break;
