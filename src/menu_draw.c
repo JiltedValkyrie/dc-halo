@@ -1147,6 +1147,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_FLASH_CARVE_START: case VROW_FLASH_CARVE_END:   /* #293 */
         case VROW_DEBUG_ENEMY_CAP: case VROW_DEBUG_ENEMY_FADE:   /* #265 */
         case VROW_DEBUG_AI_MOVE_HZ: case VROW_DEBUG_DETOUR_MEMO: case VROW_DEBUG_AI_UNREACHABLE: case VROW_DEBUG_AI_SWARM: case VROW_DEBUG_AI_DETOUR_BUDGET: case VROW_DEBUG_AI_SKIP_ASYNC:   /* #441 */
+        case VROW_DEBUG_CTL_A: case VROW_DEBUG_CTL_B: case VROW_DEBUG_CTL_C: case VROW_DEBUG_CTL_D: case VROW_DEBUG_CTL_SECOND: case VROW_DEBUG_CTL_SUBS:   /* #442 */
             debug_row_text(v, id, label, value, cap, note); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
             *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480." : video_aa_locked(v) ? "Off with AERIALS. Next load." : v->anti_aliasing == VIDEO_AA_2X ? "Smooths edges, HUD too. Next load." : "No edge smoothing.";
@@ -1286,6 +1287,42 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             *label = "AI DETOUR BUDGET";
             *note = "Stuck enemies look for a way round one at a time. Not saved.";
             lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_AI_DETOUR_BUDGET ? "ON" : "OFF"); break;
+        case VROW_DEBUG_CTL_A: case VROW_DEBUG_CTL_B: case VROW_DEBUG_CTL_C: case VROW_DEBUG_CTL_D: {   /* #442 (dev images): a port's main device, live; the note is the whole answer, for a photo */
+            static const char *const names[4] = { "CONTROLLER PORT A", "CONTROLLER PORT B", "CONTROLLER PORT C", "CONTROLLER PORT D" };
+            static char text[4][96];
+            const int p = (int)(id - VROW_DEBUG_CTL_A);
+            const menu_ctl_port_t *c = &menu_ctl_port[p];
+            *label = names[p];
+            if (!c->present) { lang_snprintf(value, cap, "NONE"); *note = "No device on this port."; break; }
+            lang_snprintf(value, cap, "%08X", (unsigned)c->caps);
+            if (c->controller) lang_snprintf(text[p], sizeof text[p], "%s, B %04X, L %d %d, R %d %d, T %d %d", c->name, (unsigned)(c->buttons & 0xffffu), c->jx, c->jy, c->j2x, c->j2y, c->lt, c->rt);
+            else lang_snprintf(text[p], sizeof text[p], "%s, functions %08X", c->name, (unsigned)c->functions);
+            *note = text[p];
+            break;
+        }
+        case VROW_DEBUG_CTL_SECOND: {   /* the first controller's verdict: the word, the stick seen to move, the mode, what the game plays */
+            static char text[96];
+            *label = "SECOND STICK";
+            lang_snprintf(value, cap, "%s", menu_ctl_second ? "YES" : "NO");
+            lang_snprintf(text, sizeof text, "word %s, seen %d, mode %s", menu_ctl_trusted ? "ok" : "claims all", menu_ctl_seen, controls_second_stick_mode == STICK2_ON ? "ON" : controls_second_stick_mode == STICK2_OFF ? "OFF" : "AUTO");
+            *note = text;
+            break;
+        }
+        case VROW_DEBUG_CTL_SUBS: {   /* the function words of the units 1..5 behind each port (a VMU, a rumble pack, a microphone) */
+            static char text[96];
+            int n = 0, at = 0;
+            text[0] = 0;
+            for (int p = 0; p < 4; p++)
+                for (int k = 0; k < 5; k++) {
+                    if (!menu_ctl_port[p].subf[k]) continue;
+                    n++;
+                    if (at < (int)sizeof(text) - 16) at += lang_snprintf(text + at, sizeof(text) - (size_t)at, "%s%c%d %08X", at ? ", " : "", 'A' + p, k + 1, (unsigned)menu_ctl_port[p].subf[k]);
+                }
+            *label = "SUB-DEVICES";
+            lang_snprintf(value, cap, "%d", n);
+            *note = n ? text : "No VMU, rumble pack or microphone answered.";
+            break;
+        }
         case VROW_DEBUG_AI_SKIP_ASYNC:   /* #441 */
             *label = "AI SKIP ASYNC";
             *note = "Enemies check a shortcut over several ticks. Not saved.";
@@ -4193,7 +4230,7 @@ const char *menu_draw_video_note(const menu_t *m, int tab, int row) {
 static const mw_hint_t hints_video[4] = { { MW_BTN_L, "TAB" }, { MW_BTN_R, "TAB" }, { MW_BTN_LEFTRIGHT, "ADJUST" }, { MW_BTN_B, "BACK" } };
 
 static void page_video(page_t *p, const menu_t *m) {
-    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "CAMERA", "DISTANCE", "OBJECTS", "EFFECTS", /* LANG DEV BEGIN */ "INFO", "RENDER", "COMPARE", "TOOLS", "AI", /* LANG DEV END */ PVR_FX_TAB_NAMES "SKULLS" };
+    static const char *const tab_names[VIDEO_TABS_ALL] = { "DISPLAY", "CAMERA", "DISTANCE", "OBJECTS", "EFFECTS", /* LANG DEV BEGIN */ "INFO", "RENDER", "COMPARE", "TOOLS", "AI", "CONTROLLERS", /* LANG DEV END */ PVR_FX_TAB_NAMES "SKULLS" };
     const int tab = m->video_tab, rows = video_tab_row_count[tab];
     const int first = tab >= VIDEO_TABS ? VIDEO_TABS : 0;   /* PAGE_DEBUG: the same page over its own tabs */
     begin_tab(p, first ? /* LANG DEV BEGIN */ "DEBUG" /* LANG DEV END */ : "VIDEO", tab_names[tab], 0);

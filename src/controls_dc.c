@@ -70,8 +70,41 @@ static void rod_readout(const controls_input_t *in, const maple_device_t *pad, f
            now[2], now[0], now[1], now[3], now[4], now[5]);
 }
 
+/* #442 CONTROLLERS (SETTINGS > DEBUG > CONTROLLERS, dev images): what Maple answered on the four ports, live. KOS: maple_enum_dev (port, unit 0 = the main device, 1..5 the sub-devices) and
+ * maple_dev_status, both plain reads of what the Maple DMA already brought (no bus traffic, no allocation); polled once a frame, only on a dev image. The product name is 30 bytes, not NUL terminated. */
+static void ctl_probe_fill(void) {
+    for (int p = 0; p < 4; p++) {
+        menu_ctl_port_t *c = &menu_ctl_port[p];
+        memset(c, 0, sizeof(*c));
+        maple_device_t *d = maple_enum_dev(p, 0);
+        if (!d) continue;
+        c->present = 1;
+        c->functions = (uint32_t)d->info.functions;
+        c->caps = (uint32_t)d->info.function_data[0];
+        for (int i = 0; i < 30; i++) {
+            const char ch = d->info.product_name[i];
+            c->name[i] = ch >= 32 && ch < 127 ? ch : ' ';
+        }
+        for (int i = 29; i >= 0 && c->name[i] == ' '; i--) c->name[i] = 0;
+        if (d->info.functions & MAPLE_FUNC_CONTROLLER) {
+            const cont_state_t *s = (const cont_state_t *)maple_dev_status(d);
+            if (s) {
+                c->controller = 1;
+                c->buttons = (uint32_t)s->buttons;
+                c->jx = (int8_t)s->joyx; c->jy = (int8_t)s->joyy; c->j2x = (int8_t)s->joy2x; c->j2y = (int8_t)s->joy2y;
+                c->lt = (uint8_t)s->ltrig; c->rt = (uint8_t)s->rtrig;
+            }
+        }
+        for (int u = 1; u <= 5; u++) {
+            maple_device_t *sub = maple_enum_dev(p, u);
+            c->subf[u - 1] = sub ? (uint32_t)sub->info.functions : 0u;
+        }
+    }
+}
+
 void controls_dc_poll(controls_input_t *in, float dt) {
     memset(in, 0, sizeof(*in));
+    if (menu_dev_image) ctl_probe_fill();   /* #442 */
     maple_device_t *pad = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
     cont_state_t *s = pad ? maple_dev_status(pad) : NULL;
     static controls_stick2_t st2;   /* another pad, other capability bits or a poll with no pad in between: its own rest (controls_stick2_poll) */
@@ -93,6 +126,7 @@ void controls_dc_poll(controls_input_t *in, float dt) {
             const unsigned caps = (unsigned)pad->info.function_data[0];   /* the capability bits (KOS controller.c CONT_FUNCTION_DATA_INDEX 0) */
             const int seen = controls_stick2_poll(&st2, pad, caps, in->rx, in->ry, &in->rx_rest, &in->ry_rest);
             in->second_stick = controls_second_stick_decide(controls_second_stick_mode, caps, seen);   /* #442: a word that claims every bit is not believed */
+            menu_ctl_trusted = controls_caps_trusted(caps); menu_ctl_seen = seen != 0; menu_ctl_second = in->second_stick;   /* the CONTROLLERS tab's verdict */
         }
         {   /* the capability word and the maple name, once per device: a rod that reports another word is added from this line */
             static controls_padlog_t plog;

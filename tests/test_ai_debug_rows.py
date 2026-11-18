@@ -66,7 +66,7 @@ class Pins(unittest.TestCase):
         self.assertEqual(len(re.findall(r"VROW_DEBUG_AI_MOVE_HZ: case VROW_DEBUG_DETOUR_MEMO: case VROW_DEBUG_AI_UNREACHABLE: case VROW_DEBUG_AI_SWARM: case VROW_DEBUG_AI_DETOUR_BUDGET: case VROW_DEBUG_AI_SKIP_ASYNC:", menu)), 1)   # the MP ELF greys all three (menu_dbg_row_locked)   # the MP ELF greys both (menu_dbg_row_locked)
         self.assertIn('*label = "AI MOVE HZ";', draw)
         self.assertIn('*label = "AI DETOUR MEMO";', draw)
-        self.assertIn('"TOOLS", "AI", /* LANG DEV END */', draw)
+        self.assertIn('"TOOLS", "AI", "CONTROLLERS", /* LANG DEV END */', draw)
 
     def test_unreachable_pins(self):
         ai, level, draw = read("src/ai.c"), read("src/level.c"), read("src/menu_draw.c")

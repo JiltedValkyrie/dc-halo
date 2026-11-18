@@ -319,10 +319,17 @@ int vmu_screen_offered(int screen);                    /* the picker lists it: L
 int vmu_screen_effective(const int *screens, int slot);   /* what VMU `slot` shows: the saved screen when offered, else the slot's default (screens NULL: the defaults) */
 void vmu_screen_step(int screens[VMU_SLOTS], int slot, int back);   /* the next offered screen (back: the one before), wrapping */
 void vmu_screens_migrate(int screens[VMU_SLOTS], uint8_t *spare);   /* a save still holding the old four defaults (CORTANA, FPS, LOGO, TRIS / VERTS) takes the new ones, once (spare -> VMU_SPARE_CHOSEN) */
+/* #442 CONTROLLERS (SETTINGS > DEBUG > CONTROLLERS, dev images): what Maple answered, live, so one photo with the right stick moved says what a pad sends. controls_dc.c fills it at every poll
+ * (a host test: zeros). Port p (0 = A): the main device's maple product name, the capability word (function_data[0]) and, for a controller, its raw buttons and axes (KOS cont_state_t: joyx joyy
+ * joy2x joy2y ltrig rtrig); subf: the function words of the sub-devices (units 1..5, 0 = none). The verdict is the first controller's, the one the game plays (controls_second_stick_decide). */
+typedef struct { uint8_t present, controller; uint32_t functions, caps, buttons, subf[5]; char name[31]; int8_t jx, jy, j2x, j2y; uint8_t lt, rt; } menu_ctl_port_t;
+extern menu_ctl_port_t menu_ctl_port[4];
+extern int menu_ctl_trusted, menu_ctl_seen, menu_ctl_second;   /* the first controller: its word has no bit a Sega pad never sets; the second stick was seen to move; the game plays a second stick */
+
 /* The VIDEO page is tabs (L / R switch, wrapping), at most VIDEO_TAB_MAX_ROWS rows each, so a tab never scrolls. QUALITY is only DISPLAY's first
  * row; any change below reads CUSTOM. video_tab_rows names each tab's rows (menu.c handles a row by its id,
  * main.c draws it by the same table). */
-enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_CAMERA, VIDEO_TAB_DISTANCE, VIDEO_TAB_OBJECTS, VIDEO_TAB_EFFECTS, VIDEO_TABS, VIDEO_TAB_INFO = VIDEO_TABS, VIDEO_TAB_RENDER, VIDEO_TAB_COMPARE, VIDEO_TAB_TOOLS, VIDEO_TAB_AI, PVR_FX_TAB_ENUM VIDEO_TAB_SKULLS,
+enum { VIDEO_TAB_DISPLAY, VIDEO_TAB_CAMERA, VIDEO_TAB_DISTANCE, VIDEO_TAB_OBJECTS, VIDEO_TAB_EFFECTS, VIDEO_TABS, VIDEO_TAB_INFO = VIDEO_TABS, VIDEO_TAB_RENDER, VIDEO_TAB_COMPARE, VIDEO_TAB_TOOLS, VIDEO_TAB_AI, VIDEO_TAB_CONTROLLERS, PVR_FX_TAB_ENUM VIDEO_TAB_SKULLS,
        VIDEO_TABS_ALL };   /* INFO .. SKULLS (SH4DER before it: #303): PAGE_DEBUG's tabs (SETTINGS > DEBUG, dev images only), the same row table and input as PAGE_VIDEO */
 typedef enum {
     VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_FILTER, VROW_DEFAULTS,    /* DISPLAY (FIELD OF VIEW sits on CAMERA since #307; the id kept) */
@@ -346,6 +353,7 @@ typedef enum {
     , VROW_BLOOM_ON, VROW_GODRAYS_ON, VROW_FX_VIG, VROW_FX_GRAIN   /* EFFECTS BLOOM / GODRAYS and CAMERA VIGNETTE / GRAIN (her spec 2026-11-12: On / Off player rows, the SH4DER subset; ids always present, a build without the subset never lists them) */
     , VROW_BRIGHTNESS, VROW_CONTRAST   /* CAMERA (VIDEO BRIGHTNESS / CONTRAST, video_grade.h, #307): after the campaign rows; the PVR_FX_ROW_ENUM ids (dev images) come two later than before: nothing stores a row id (settings.c saves values, not rows; m->video_row is a position, the tab tables name the ids by name) */
     , VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE, VROW_DEBUG_AI_SWARM, VROW_DEBUG_AI_DETOUR_BUDGET, VROW_DEBUG_AI_SKIP_ASYNC   /* AI (#441, the campaign ELF's table only): after every id that existed */
+    , VROW_DEBUG_CTL_A, VROW_DEBUG_CTL_B, VROW_DEBUG_CTL_C, VROW_DEBUG_CTL_D, VROW_DEBUG_CTL_SECOND, VROW_DEBUG_CTL_SUBS   /* CONTROLLERS (#442, read only, both ELFs' tables): after every id that existed */
     PVR_FX_ROW_ENUM   /* #303 SH4DER (DEBUG page, the campaign ELF acts; a match locks them). TOOLS: DIRECT RENDER (#278, the campaign ELF's table only, last); LOOK DIAGONAL (#266 b3, the campaign ELF's table only, last). RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last of the rows that existed then (BRIGHTNESS / CONTRAST were added before PVR_FX_ROW_ENUM, so its ids moved by 2; nothing stores an id) */
 } video_row_id_t;
 #if SHADERS_TEST

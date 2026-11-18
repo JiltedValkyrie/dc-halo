@@ -402,7 +402,7 @@ int main(void) {
                 const video_t before = d.video;
                 const int info_before = d.debug_info;
                 d.page = PAGE_DEBUG; d.video_tab = tab; d.video_row = r;
-                CHECK(menu_dbg_row_locked(id) == !info);
+                CHECK(menu_dbg_row_locked(id) == !info);   /* the CONTROLLERS rows (#442) are read only and greyed like the other non information rows */
                 const menu_sound_t s = tap(&d, INPUT_ACCEPT);
                 if (info) {
                     info_rows++;
@@ -415,7 +415,7 @@ int main(void) {
                     CHECK(tap(&d, INPUT_RIGHT) == MENU_SILENT && memcmp(&before, &d.video, sizeof before) == 0 && menu_debug_pick == 2);
                 }
             }
-        CHECK(info_rows == 6 && locked_rows == 26);   /* INFO tab 6 (FORCE RAM LADDER locked), RENDER 2, COMPARE 8, TOOLS 8, AI 6 (#441: MOVE HZ, DETOUR MEMO, UNREACHABLE, INFECTION SWARM, DETOUR BUDGET, SKIP ASYNC), SKULLS 1 (the Grunt party is campaign only: greyed in a match) */
+        CHECK(info_rows == 6 && locked_rows == 32);   /* INFO tab 6 (FORCE RAM LADDER locked), RENDER 2, COMPARE 8, TOOLS 8, AI 6 (#441: MOVE HZ, DETOUR MEMO, UNREACHABLE, INFECTION SWARM, DETOUR BUDGET, SKIP ASYNC; CONTROLLERS 6 read only, #442), SKULLS 1 (the Grunt party is campaign only: greyed in a match) */
         CHECK(menu_dbg_row_locked(VROW_QUALITY) == 0 && menu_dbg_row_locked(VROW_FLASHLIGHT) == 0 && menu_dbg_row_locked(VROW_SHADER_WATER) == 0);
         menu_dev_image = 0; menu_debug_clusters = 0; menu_debug_pick = 0;
     }
