@@ -81,7 +81,7 @@ static size_t disc_fread_impl(void *dst, size_t size, size_t count, FILE *f) {
         head = n;
     if (head && (done = fread(p, 1, head, f)) != head)
         goto out;
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && defined(_arch_dreamcast)
+#if defined(_arch_dreamcast)   /* #435: the campaign ELF too (c20_3.dcm ends 4 B short of a sector, c20 ambient.bin 24 B); it was MP only */
     /* F-MP-DISC-TAIL: a read ending in the last 31 B of a sector can end a KOS stream on its own under-32 B tail request (fs_iso9660.c iso_read), which never came back
      * (Lockout's .dcn, 8,168 B, Flycast, every load). A misaligned destination goes sector by sector through KOS's cache, no stream. */
     /* The read really ends at end of file when it asks past it: judge that end. models.pak's last 8 KiB request stopped 28 B short of a sector and hung the native data check. */

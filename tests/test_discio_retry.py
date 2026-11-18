@@ -78,10 +78,10 @@ class StreamRequestRefused(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stdout)
 
     def test_stream_tail_guard(self):
-        """F-MP-DISC-TAIL: source pin only; a read ending in the last 31 B of a sector stays off the stream, MP ELF only."""
+        """F-MP-DISC-TAIL: source pin only; a read ending in the last 31 B of a sector stays off the stream, both ELFs since #435 (the retry layers stay MP only)."""
         body = (SRC / "discio.c").read_text(encoding="utf-8")
-        at = body.index("F-MP-DISC-TAIL")
-        self.assertLess(body.rindex("defined(DCE_MULTIPLAYER)", 0, at), at)
+        at = body.index("F-MP-DISC-TAIL: a read ending")
+        self.assertIn("#if defined(_arch_dreamcast)   /* #435", body[at - 200:at])
         self.assertIn("% DISC_SECTOR > DISC_SECTOR - 32u", body)
         self.assertIn("fread(bounce + 1, 1, want, f)", body)
 
