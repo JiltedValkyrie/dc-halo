@@ -44197,8 +44197,8 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             SWAP_CRUMB("1 unload old set",bsp_name);
 #endif
             if(loaded) { if(!(x10_swap&1u)) loading_set_hold_fill(1,frame->fade_argb);render_drain();unload_assets();SWAP_CRUMB("2 hold next BSP",bsp_name);campaign_bsp_hold_named(bsp_name); }   /* the old BSP's block is free: keep it for the next one before the scene's other loads */
-            SWAP_CRUMB("3 load set",bsp_name);
             else { level_pvr_start(video);video_setup(video);hud_init(); }
+            SWAP_CRUMB("3 load set",bsp_name);
             stats_previous_end=0;stats_valid=0;
             pvr_poly_cxt_t ctx;pvr_poly_cxt_col(&ctx,PVR_LIST_TR_POLY);ctx.gen.culling=PVR_CULLING_NONE;
             ctx.depth.write=PVR_DEPTHWRITE_DISABLE;pvr_poly_compile(&flat_header,&ctx);
