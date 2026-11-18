@@ -10,9 +10,14 @@ def read(path):
 
 
 class CutsceneSimpleLight(unittest.TestCase):
-    def test_mode_is_simple_in_a_scene(self):
+    def test_mode_follows_the_setting_in_a_scene(self):
+        """#440 (her 2026-11-18: gameplay and cutscenes in sync for every lighting value) ends #294's always-SIMPLE baked cutscene: no cinema_mode in the mode rule, weapon lights in scenes too."""
         level = read("src/level.c")
-        self.assertIn("object_lighting_mode = cinema_mode || lighting_held == VIDEO_LIGHTING_WEAPONS ? VIDEO_LIGHTING_LIGHTMAP : lighting_held;", level)
+        self.assertIn("object_lighting_mode = lighting_held == VIDEO_LIGHTING_WEAPONS ? VIDEO_LIGHTING_LIGHTMAP : lighting_held;", level)
+        self.assertIn("weapon_lights_mode = lighting_held == VIDEO_LIGHTING_WEAPONS;", level)
+        self.assertIn("player_lighting_full = lighting_held >= VIDEO_LIGHTING_LIGHTS_FULL;", level)
+        self.assertIn("        if (weapon_lights_mode) {   /* #437 ROOM + WEAPONS", level)
+        self.assertNotIn("weapon_lights_mode && !cinematic_on", level)
 
     def test_scene_brackets_video_setup(self):
         level = read("src/level.c")

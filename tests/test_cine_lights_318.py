@@ -33,9 +33,9 @@ class CineLights(unittest.TestCase):
         line = LEVEL[LEVEL.index("static int cine_point_lights(void) {"):]
         self.assertTrue(line[:line.index("\n")].startswith("static int cine_point_lights(void) { return player_lighting_full && "))
         self.assertIn("static int player_lighting_full = 1;", LEVEL)
-        setup = LEVEL[LEVEL.index("    object_lighting_mode = cinema_mode || lighting_held == VIDEO_LIGHTING_WEAPONS ? VIDEO_LIGHTING_LIGHTMAP : lighting_held;"):]
+        setup = LEVEL[LEVEL.index("    object_lighting_mode = lighting_held == VIDEO_LIGHTING_WEAPONS ? VIDEO_LIGHTING_LIGHTMAP : lighting_held;"):]
         nxt = setup[setup.index("\n") + 1:]
-        self.assertTrue(nxt.startswith("    player_lighting_full = lighting_held >= VIDEO_LIGHTING_LIGHTS;"))   # the player's value, read even while cinema_mode forces SIMPLE
+        self.assertTrue(nxt.startswith("    player_lighting_full = lighting_held >= VIDEO_LIGHTING_LIGHTS_FULL;"))   # #440: FULL only (ROOM + WEAPONS and ROOM LIGHTS take the baked lightmap lights in a cutscene)
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         perf = menu[menu.index("const video_preset_t video_presets[VIDEO_PRESETS] = {"):]
         self.assertIn("VIDEO_LIGHTING_LIGHTMAP", perf[:perf.index("},")])   # Performance's OBJECT LIGHTING: SIMPLE

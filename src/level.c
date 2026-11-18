@@ -260,6 +260,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #endif
 #include "atan2_refined.h"
 #include "finite_f32.h"
+#include "crash_screen.h"   /* #439: the crash / hang page's crumb, scene position and console rows */
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
 /* DEBUG MEMORY LOG / LOG ON SCREEN (dev images): this file's printf lines go to the serial log as before and, while one of the rows is on, into a ring the
@@ -311,6 +312,7 @@ static int level_printf(const char *fmt, ...) {
     va_end(full);
     if (n >= (int)sizeof(buf) && strchr(fmt, '\n')) buf[sizeof(buf) - 2] = '\n';   /* the copy cut, its line end kept */
     if (n > 0) serial_row_open = n >= (int)sizeof(buf) ? !strchr(fmt, '\n') : buf[n - 1] != '\n';
+    crash_log_row(buf);   /* #439: the last 8 rows go on the crash / hang page (46 B copied a row, every tier) */
     if (dbg_capture_on) dbg_capture(buf);
     return n;
 }
@@ -364,7 +366,7 @@ static dynlight_draw_t dyn_obj;          /* the object being drawn: its lights i
 static float dyn_obj_fill[3];   /* F-LIGHT-MODES LAMP FILL: the undirected share of the object's lights this draw (0 when none, and below ROOM + LAMPS) */
 static int dyn_lights_on;                /* OBJECT LIGHTING value 2 / 3 and the BSP has lights this frame: the WORLD's chunks (dyn_chunk) and everything below take them (dyn_obj_lights is for objects only) */
 static int weapon_world_on;              /* #437 OBJECT LIGHTING ROOM + WEAPONS: the frame list holds the muzzle and sword lights only, for the WORLD's chunks (dyn_chunk); objects keep SIMPLE's folds, dyn_lights_on and dyn_obj_lights stay 0 */
-static int weapon_lights_mode;           /* #437: the setting is ROOM + WEAPONS (object_lighting_mode holds LIGHTMAP); 0 in a baked cutscene */
+static int weapon_lights_mode;           /* #437: the setting is ROOM + WEAPONS (object_lighting_mode holds LIGHTMAP); gameplay and cutscenes alike (#440: a cutscene follows the same rule) */
 static int head_simple_on;               /* #177: OBJECT LIGHTING SIMPLE (Performance) and a Warthog's lamps are on: the WORLD's chunks take head_simple's spots (head_simple_chunk); dyn_lights_on stays 0 */
 static int dyn_obj_lights;               /* the frame list has lights for the OBJECTS only (not the world's chunks): dyn_lights_on's cases, and a baked cutscene's characters at ROOM LIGHT (cine_point_lights) */
 #ifndef MONITOR_EYE_ON
@@ -909,7 +911,7 @@ static uint8_t *bsp;
  * the way it did before F-X10-OPENING-HOLDS (7b796dca): X10_SWAP_SEPARATE bit 1 = an ordinary loading screen for each swap instead of the held fade colour, bit 2 = the arena rule of those days
  * (a BSP more than BSP_ARENA_WASTE_OLD under the arena takes the ordinary memalign and hands the arena back, the next swap's hold takes it again) and no re-use of the BSP the arena still holds.
  * 0 = the chain, 1 = the loading screen only (the default), 3 = the whole old path. Both paths stay compiled; a BBA log later decides. x20 / x30 and the a30 scenes are not touched. */
-#define X10_SWAP_SEPARATE 1   /* Lead 2026-11-18: the loading screen only; bit 2 stays compiled and OFF (F79 risk, +2.5 MB not worth it before a boot) */
+#define X10_SWAP_SEPARATE 0   /* Lead 2026-11-18, her order after the b6 real-DC test ("that was not the issue"): the F-X10-OPENING-HOLDS chain again; 1 = the loading screen only, 3 = also the old arena rule (F79 risk, +2.5 MB); both paths stay compiled */
 #define BSP_ARENA_WASTE_OLD (1536u * 1024u)
 static uint8_t x10_swap;   /* this scene is a10 scene 0 and X10_SWAP_SEPARATE says so: bit 1 the loading screen, bit 2 the arena rule (play_campaign_scene sets it, clears it at the end) */
 static int bsp_in_arena;   /* bsp points into the campaign's arena (campaign_bsp_placeholder): unload_bsp leaves it */
@@ -1166,7 +1168,7 @@ static float brightness = 1.0f;   /* multiplies baked vertex colours */
  * by the same raw lightmap, so the objects take the same gain to keep OpenCE's object-to-world brightness ratio (Dreamcast adaptation). */
 #define OBJ_LIGHT_GAIN 1.6f
 static int object_lighting_mode = VIDEO_LIGHTING_DEFAULT;
-static int player_lighting_full = 1;   /* #311 (her order 2026-11-12: Performance has no dynamic lights): the player's own OBJECT LIGHTING is FULL. A baked cutscene runs at SIMPLE (#294), so the #318 cutscene lights read this, not object_lighting_mode */
+static int player_lighting_full = 1;   /* #311 (her order 2026-11-12: Performance has no dynamic lights): the player's own OBJECT LIGHTING is FULL. Since #440 (her 2026-11-18: gameplay and cutscenes in sync for every value) a cutscene runs at the held value, so the #318 cutscene point lights (cine_point_lights: LIGHTMAP + this) can no longer start; the knob stays for a dev row */
 /* Atmospheric fog (atmofog.h): this frame's fog is on the PVR fog table; fog_on marks the headers that take it (prim_fogged). */
 static atmofog_state_t fog_state;
 static int fog_on;
@@ -15535,7 +15537,7 @@ static void dyn_frame_update(void) {
         head_simple.count = vehicle_headlights_frame(head_simple.l, WEDGE_LAMPS);
         head_simple_on = head_simple.count > 0;
         wedge_frame(head_simple.count);
-        if (weapon_lights_mode && !cinematic_on) {   /* #437 ROOM + WEAPONS: the frame lights FULL pushes for the weapons (dyn_frame_finish), on the walls only */
+        if (weapon_lights_mode) {   /* #437 ROOM + WEAPONS (#440: in a cutscene too, no gameplay-only guard): the frame lights FULL pushes for the weapons (dyn_frame_finish), on the walls only */
             for (int k = 0; k < sword_light_count; k++) dynlight_frame_push(&dyn_frame, &sword_lights[k], cam);
             muzzle_lights_push();
             weapon_world_on = dyn_frame.count > 0;   /* both PORT_HELD: dyn_fade_apply exempts them, so it is not run */
@@ -27736,9 +27738,9 @@ static void video_apply_options(const video_t *video) {
         if (far_gameplay < FF_OBJECT_REACH * (1.0f + REACH_FADE)) far_gameplay = FF_OBJECT_REACH * (1.0f + REACH_FADE);   /* object_reach never passes the far clip: keep the fade's share beyond 24 */
     }
     const int lighting_held = video_lighting_kept[video_option(video ? video->object_lighting : -1, VIDEO_LIGHTING_COUNT, VIDEO_LIGHTING_DEFAULT)];
-    weapon_lights_mode = !cinema_mode && lighting_held == VIDEO_LIGHTING_WEAPONS;   /* #437: ROOM + WEAPONS runs as LIGHTMAP (every object and bake rule SIMPLE's) with the weapons' lights on the walls (weapon_world_on) */
-    object_lighting_mode = cinema_mode || lighting_held == VIDEO_LIGHTING_WEAPONS ? VIDEO_LIGHTING_LIGHTMAP : lighting_held;   /* #282: LIGHTMAP or FULL only reach the draw (#437: ROOM + WEAPONS held as LIGHTMAP). #294 (her ask, for now: the moving lights are stressful in a cutscene): a baked cutscene is always SIMPLE; play_campaign_scene sets cinema_mode before video_setup and clears it before the next video_setup, which gives her setting back (lamp_bake follows the mode just below) */
-    player_lighting_full = lighting_held >= VIDEO_LIGHTING_LIGHTS;   /* #437: ROOM + WEAPONS and FULL (Balanced keeps its cutscene point lights). #311: SIMPLE (Performance) = no cutscene point lights either */
+    weapon_lights_mode = lighting_held == VIDEO_LIGHTING_WEAPONS;   /* #437: ROOM + WEAPONS runs as LIGHTMAP (every object and bake rule SIMPLE's) with the weapons' lights on the walls (weapon_world_on) */
+    object_lighting_mode = lighting_held == VIDEO_LIGHTING_WEAPONS ? VIDEO_LIGHTING_LIGHTMAP : lighting_held;   /* #282: LIGHTMAP or FULL only reach the draw (#437: ROOM + WEAPONS held as LIGHTMAP). #440 (her 2026-11-18: gameplay and cutscenes in sync for every value; this ends #294's 'a baked cutscene is always SIMPLE'): a cutscene runs at the held value, ROOM LIGHTS and ROOM + WEAPONS on the baked lightmap and lamp folds, FULL on the live lights. cinema_mode no longer picks the mode (lamp_bake follows the mode just below) */
+    player_lighting_full = lighting_held >= VIDEO_LIGHTING_LIGHTS_FULL;   /* #440: FULL only (it was ROOM + WEAPONS and FULL, #437: ROOM + WEAPONS then gave a cutscene's characters point lights instead of the baked lightmap lights). #311: no cutscene point lights below FULL */
     if (object_lighting_mode >= VIDEO_LIGHTING_LIGHTS) {   /* the lamp glow bake follows OBJECT LIGHTING: out at FULL, in at SIMPLE */
         if (lamp_bake.on) lamp_bake_revert();
     } else if (!lamp_bake.on)
@@ -41157,6 +41159,7 @@ static int campaign_events(float dt) {
 #if SERIAL_VERBOSE
         if(e.type==CAMP_SPAWN) printf("SPAWN CRUMB 1: ai_place %lu, RAM %lu KB, VRAM %lu KB, AICA %lu KB free, tick %lu\n",(unsigned long)e.arg,(unsigned long)(sys_free_ram()/1024),(unsigned long)(pvr_mem_available()/1024),(unsigned long)((sfx_budget_bytes()-sfx_resident_bytes())/1024),(unsigned long)gameplay.tick);   /* #438: on the LOG ON SCREEN page and the serial line: the last row before a lock names the step (1 before the rows are made, 2 after the AI placed them) */
 #endif
+        if(e.type==CAMP_SPAWN) { char note[32]; snprintf(note,sizeof(note),"SPAWN AI_PLACE %lu",(unsigned long)e.arg); crash_crumb(note,0,0); }   /* #439: every image: the crash / hang page names the placement (no RAM / VRAM walk here: a spawn is frequent) */
         if(e.type==CAMP_SPAWN) {
             /* ai_place creates a fresh actor after erase/death. A live actor
              * in a repeated place keeps its current combat state. The dead unit's body (corpse_pool, M4) is its own object and stays:
@@ -44135,14 +44138,22 @@ static void cine_vram_row(unsigned scene) {
     cine_vram_min_kb = 0xffffffffu;
 }
 #endif
+/* #436 (x10 bridge -> hangar hard lock, no log: she has no BBA): a step marker of a cutscene's BSP swap. EVERY image keeps it for the crash / hang page (#439 crash_crumb: the step, the BSP and the
+ * RAM / VRAM KB free: about 0.3 KB code, a pvr_mem_available walk and a heap count a step, 7 steps a swap, 0 bss). PARITYTEST / dev images (SERIAL_VERBOSE) also put it on the loading screen
+ * (loading_show_now through loading_set_crumb: a forced frame, about 30 ms a step) and one serial row with the VRAM LEDGER numbers (about 75 B a step). */
+static void swap_crumb_note(const char *step, const char *name, unsigned long *vk, unsigned long *rk) {
+    *vk = (unsigned long)(pvr_mem_available() / 1024);
+    *rk = (unsigned long)(sys_free_ram() / 1024);
+    char note[48];
+    snprintf(note, sizeof(note), "SWAP %s %.20s", step, name ? name : "?");
+    crash_crumb(note, (uint32_t)*rk, (uint32_t)*vk);
+}
 #if SERIAL_VERBOSE
-/* #436 (x10 bridge -> hangar hard lock, no log: she has no BBA): a step marker of a cutscene's BSP swap, on the screen (loading_show_now through loading_set_crumb) and one serial row with the VRAM LEDGER
- * numbers. PARITYTEST / dev images only. Cost: about 0.3 KB code, 0 bss, a forced loading screen a step (one frame, about 30 ms) and about 75 B of serial a step, 7 steps a swap. */
-#define SWAP_CRUMB(step,name) do { char crumb_[48]; const unsigned long vk_=(unsigned long)(pvr_mem_available()/1024), rk_=(unsigned long)(sys_free_ram()/1024); \
+#define SWAP_CRUMB(step,name) do { char crumb_[48]; unsigned long vk_, rk_; swap_crumb_note(step,name,&vk_,&rk_); \
     snprintf(crumb_,sizeof(crumb_),"%.12s  VRAM %lu KB  RAM %lu KB",(name)?(name):"?",vk_,rk_); loading_show_now("SWAP " step,crumb_); \
     printf("VRAM LEDGER: scene swap %s %s, %lu KB free, RAM %lu KB\n",step,(name)?(name):"?",vk_,rk_); } while(0)
 #else
-#define SWAP_CRUMB(step,name) ((void)0)
+#define SWAP_CRUMB(step,name) do { unsigned long vk_, rk_; swap_crumb_note(step,name,&vk_,&rk_); } while(0)
 #endif
 static int play_campaign_scene(unsigned scene,const video_t *video) {
     x10_swap=(uint8_t)(map_current()==MAP_A10 && scene==0 ? X10_SWAP_SEPARATE & 3 : 0);   /* #436: only the x10 movie; cleared with the scene (below) */
@@ -44202,6 +44213,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
             stats_previous_end=0;stats_valid=0;
             pvr_poly_cxt_t ctx;pvr_poly_cxt_col(&ctx,PVR_LIST_TR_POLY);ctx.gen.culling=PVR_CULLING_NONE;
             ctx.depth.write=PVR_DEPTHWRITE_DISABLE;pvr_poly_compile(&flat_header,&ctx);
+            ctx.blend.src=PVR_BLEND_ONE;ctx.blend.dst=PVR_BLEND_ONE;pvr_poly_compile(&screen_fx_header,&ctx);   /* #439: the scene's screen filter (x10 bridge 1:51.1, cinematic_screen_effect_*) draws with this header; only full_start compiled it, so a baked scene sent a zeroed one = TA parameter type 0 (end of list) mid frame: real DC hard lock, Flycast forgave it */
             loading_bsp=(int)frame->bsp;loaded=1;
             if(load_assets_chief2(bsp_name)<0) {
                 char text[96];
@@ -44263,9 +44275,11 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         }
         else subtitles_tick((uint32_t)(dt*1000.0f+0.5f));   /* #397: a line's hold runs in a scene too, before this frame's voice events start the next; not on a load frame (the scene clock is held) */
         if(first_frame) loading_show("Preparing scene models",bsp_name);
+        crash_scene_tick(scene,(uint32_t)(frame->elapsed*1000.0f));   /* #439: the scene clock, every frame */
         cinematic_projectiles(frame);   /* a bolt that reached the hull detonates before this frame's events are drained */
         cinematic_event_t event;
         while(cinematic_pop_event(&event)) {
+            crash_scene_event((unsigned)event.type,event.tag);   /* #439: the crash / hang page names the last event */
             if(event.type==CINEMATIC_SOUND) {
                 /* Halo uses zero-volume impulses for timing. Starting each
                  * one was cutting off real audio and sounding like a loop. */

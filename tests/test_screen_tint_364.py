@@ -80,5 +80,15 @@ class RealMaps(unittest.TestCase):
         self.assertEqual(self.fx(comp), [(1, FX, 0.0), (0xffffff, FX | 3 << 8, 0.0), (255 | 255 << 16, FX | 2 << 8, 5.0), (0, FX | 1 << 8, 0.0)])
 
 
+class HeaderCompiled(unittest.TestCase):
+    LEVEL = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+
+    def test_baked_scene_compiles_screen_fx_header(self):
+        """#439: the x10 bridge filter (1:51.1) drew with a zeroed screen_fx_header on the real DC (TA parameter type 0 = end of list: hard lock); every path that draws a scene frame compiles it."""
+        scene = self.LEVEL[self.LEVEL.index("static int play_campaign_scene("):]
+        self.assertIn("pvr_poly_compile(&screen_fx_header,&ctx)", scene)
+        self.assertIn("ctx.blend.src=PVR_BLEND_ONE;ctx.blend.dst=PVR_BLEND_ONE;pvr_poly_compile(&screen_fx_header,&ctx)", scene)
+
+
 if __name__ == "__main__":
     unittest.main()

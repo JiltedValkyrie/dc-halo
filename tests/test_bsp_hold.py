@@ -311,7 +311,7 @@ class BspArena(unittest.TestCase):
 
     def test_x10_swap_switch_keeps_both_paths(self):
         """#436: X10_SWAP_SEPARATE picks the old per-swap loading screen and arena rule for the a10 x10 movie (0 = the F-X10-OPENING-HOLDS chain); both paths stay compiled."""
-        self.assertIn("#define X10_SWAP_SEPARATE 1", LEVEL)   # the loading screen only; bit 2 (the arena give-back) stays compiled and off
+        self.assertIn("#define X10_SWAP_SEPARATE 0", LEVEL)   # the chain again (her 2026-11-18 order); 1 = loading screen only, 3 = also the arena give-back; both stay compiled
         self.assertIn("#define BSP_ARENA_WASTE_OLD (1536u * 1024u)", LEVEL)
         self.assertIn("x10_swap=(uint8_t)(map_current()==MAP_A10 && scene==0 ? X10_SWAP_SEPARATE & 3 : 0);", LEVEL)   # x10 only: scene 0 of a10
         self.assertIn("if(!(x10_swap&1u)) loading_set_hold_fill(1,frame->fade_argb);", LEVEL)   # the chain keeps its held colour when the bit is 0
