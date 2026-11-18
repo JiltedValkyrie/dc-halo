@@ -784,3 +784,13 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Faithful option: pelvis fallback, grenade stays hidden.
 - Call: DEPARTURE yes. Her #385 ask is to see the throw coming; hand and release point stay one object. Leftover difference: release point moves from pelvis to left hand (offset in the patch report); aim unchanged.
 - Why: her request (readability, dodgeable throws); gameplay effect limited to the start point of the arc.
+
+## 2026-11-18 Real-DC b5 boot: b6 rulings (#434-#438)
+
+- Question: her real-hardware boot: halo glow lines (#434), c20_3.dcb load error (#435), x10 bridge-to-hangar hard lock (#436), a10 tutorial first-Elite hard lock (#438), dynamic lighting too heavy (#437). No BBA, no log.
+- #437 lighting: her order, 3 values ROOM LIGHTS / ROOM + WEAPONS / FULL LIGHTING (CPU-heavy warning). Performance 1, Balanced 2, no preset sets 3, eye adapt off. DEPARTURE (weapons-only wall lights, OpenCE lights walls with every class; reason: CPU on real DC). Selectable row added on her order (overrides her 2026-11-12 no-row call). Parity not up: OpenCE trace by Senior, logged by Lead.
+- #435: tail guard on in the campaign ELF (0 KB). MP cdrom retry layer for campaign NOT enabled (up to 1 s stall per refused request, needs boot of every map); next step if c20 still fails.
+- #434: zero-area halo triangle reject (~0.1 ms est). Cause unproven; her probe HALO BRIGHT 0.
+- #436 / #438: both locks are real-DC only (x10 chain booted on emulator). Audited, ruled out: disc tail, audio chip, SFX spin, unaligned access. Open: movca lines (audited, safe; kept movca), store queue / TA, lazy first-use Elite resources (chrome 8 KB, shield 2 KB: made eager at a10 load). Her call: x10 back to separate load screens, chain code kept (X10_SWAP_SEPARATE=1, arena give-back bit 2 off: F79 risk, +2.5 MB); flip back when BBA logs exist. On-screen step crumbs on PARITYTEST only.
+- Rule added (hard, her order): SH4 reads/writes aligned; review line "alignment: checked" (AGENTS.md).
+- Lead: v1.00 b6, MP 0.76 (Parity 76, Scholar not up). Reviews open: Parity #427/#429, Gouache #428. All b6 items stay CODED until her boot.
