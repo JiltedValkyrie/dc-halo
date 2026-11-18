@@ -29,6 +29,7 @@ void loading_hold_text_sheet(void);
 void loading_release_text_sheet(void);
 void loading_forget_text_sheet(void);
 #if SERIAL_VERBOSE
+void loading_set_crumb(int on);   /* #436: PARITYTEST / dev images: a BSP swap's hold screen shows every stage and asset line (loading_show_now) instead of the plain fade colour; loading_set_hold_fill(0, 0) ends it */
 uintptr_t loading_held_sheet(uint32_t *bytes);   /* #263 VRAM CHECK: the held text sheet's VRAM, 0 none */
 #endif
 /* Microseconds spent drawing loading screens since boot (LOADTIME rows separate it from disc time). */

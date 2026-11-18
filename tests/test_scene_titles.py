@@ -52,6 +52,15 @@ class NonStandardTitles(unittest.TestCase):
     def test_the_runtime_range_checks_the_layout(self):
         self.assertIn("e->value[6] != 1.0f", SRC["cinematic.c"])
 
+    def test_scene_name_shows_three_seconds_then_fades_430(self):   # her order 2026-11-17: the bottom-left scene name overlapped the subtitles
+        level = SRC["level.c"]
+        self.assertIn("#define CINE_TITLE_HOLD_MS 3000u", level)
+        self.assertIn("#define CINE_TITLE_FADE_MS 325u", level)   # gone at 3.325 s
+        self.assertIn("if(!cinema_mode) cine_title_for=NULL;", level)   # skipped or ended: cleared at once
+        self.assertIn("if(age<CINE_TITLE_HOLD_MS+CINE_TITLE_FADE_MS) {", level)
+        self.assertIn("hud_text(30,450,tt,.7f,55,(a<<24)|0x00c0d8f0u);", level)
+        self.assertNotIn('hud_text(30,450,frame?frame->title:"",.7f,55,0xffc0d8f0);', level)
+
 
 if __name__ == "__main__":
     unittest.main()

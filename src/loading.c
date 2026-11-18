@@ -123,6 +123,13 @@ void loading_screen_split(loading_split_t *s) {
  * a message nothing follows (the INSERT DISC prompt, a note read during a sleep). */
 static uint64_t last_draw_ms;
 static int force_draw, message;   /* message: this screen is loading_show_now's (its stage and asset lines show, G7) */
+#if SERIAL_VERBOSE
+static int crumb_on;   /* #436: the swap's step markers (level.c SWAP_CRUMB) are drawn on the hold screen; never in a release image */
+void loading_set_crumb(int on) { crumb_on=on; }
+#define CRUMB_ON crumb_on
+#else
+#define CRUMB_ON 0
+#endif
 static uint64_t wait_us_since(uint64_t t0) { const uint64_t us=timer_us_gettime64()-t0;split_wait_us+=us;return us; }
 
 static void progress_draw(size_t done,size_t total,int known);
@@ -153,7 +160,7 @@ static void progress(size_t done,size_t total,int known) {
     split_tick_us+=t1-t0;
     const uint64_t now_ms=t1/1000;
     if(force_draw || now_ms-last_draw_ms>=LOADING_DRAW_MS) {
-        message=force_draw;
+        message=force_draw || CRUMB_ON;   /* #436: a crumb screen shows its stage and asset lines */
         force_draw=0;
         const uint64_t wait0=split_wait_us;
         progress_draw(done,total,known);
@@ -169,14 +176,19 @@ static void progress(size_t done,size_t total,int known) {
 
 static int hold_fill_on;
 static uint32_t hold_fill;
-void loading_set_hold_fill(int on,uint32_t argb) { hold_fill_on=on;hold_fill=0xff000000u|((argb>>24) ? argb : 0u); }
+void loading_set_hold_fill(int on,uint32_t argb) {
+    hold_fill_on=on;hold_fill=0xff000000u|((argb>>24) ? argb : 0u);
+#if SERIAL_VERBOSE
+    if(!on) crumb_on=0;
+#endif
+}
 
 static void progress_draw(size_t done,size_t total,int known) {
     /* No persistent texture: level transitions destroy and recreate PVR. */
     uint64_t w0=timer_us_gettime64();
     pvr_wait_ready();
     wait_us_since(w0);
-    if(hold_fill_on) {
+    if(hold_fill_on && !CRUMB_ON) {
         pvr_poly_cxt_t fill_ctx;
         pvr_poly_hdr_t fill_header;
         pvr_poly_cxt_col(&fill_ctx,PVR_LIST_OP_POLY);

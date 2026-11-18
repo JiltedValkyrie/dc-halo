@@ -318,8 +318,8 @@
    "tr": "< 最も細かく、敵も >"
   },
   {
-   "text": "< FULL >",
-   "tr": "< フル >"
+   "text": "< FULL LIGHTING >",
+   "tr": "< 全照明 >"
   },
   {
    "text": "< HIGH >",
@@ -370,8 +370,16 @@
    "tr": "< 実物、近く >"
   },
   {
-   "text": "< SIMPLE >",
-   "tr": "< シンプル >"
+   "text": "< ROOM LIGHTS >",
+   "tr": "< 部屋の光 >"
+  },
+  {
+   "text": "< ROOM + WEAPONS >",
+   "tr": "< 部屋 + 武器 >"
+  },
+  {
+   "text": "Gunfire and swords also light the walls.",
+   "tr": "銃火とソードが壁も照らします。"
   },
   {
    "text": "< SMALL >",
@@ -1042,10 +1050,6 @@
    "tr": "DREAMCAST コントローラを接続"
   },
   {
-   "text": "CONNECTED, NO MATCHES YET",
-   "tr": "接続済み、まだ対戦なし"
-  },
-  {
    "text": "CONNECTING",
    "tr": "接続中"
   },
@@ -1214,20 +1218,12 @@
    "tr": "対応する PC ホストに接続。"
   },
   {
-   "text": "Connected to a PC host. Matches come in a later build.",
-   "tr": "PC ホストに接続済み。対戦は後のバージョンで。"
-  },
-  {
    "text": "Connecting...",
    "tr": "接続中..."
   },
   {
    "text": "Connection lost. JOIN to try again.",
    "tr": "接続が切れた。JOINで再試行。"
-  },
-  {
-   "text": "Connects to a PC host. Matches come in a later build.",
-   "tr": "PCホストに接続します。対戦は後のバージョンで対応。"
   },
   {
    "text": "Consoles on the same network.",
@@ -4565,10 +4561,6 @@
   {
    "text": "WAITING FOR A PLAYER",
    "tr": "プレイヤーを待機中"
-  },
-  {
-   "text": "WAITING FOR A SECOND PLAYER",
-   "tr": "2人目のプレイヤーを待機中"
   },
   {
    "text": "WAITING FOR AN INPUT",

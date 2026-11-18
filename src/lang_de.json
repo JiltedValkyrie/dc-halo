@@ -346,8 +346,8 @@
 "tr": "< AM FEINSTEN, FEINDE AUCH >"
 },
 {
-"text": "< FULL >",
-"tr": "< VOLL >"
+"text": "< FULL LIGHTING >",
+"tr": "< VOLLES LICHT >"
 },
 {
 "text": "< HIGH >",
@@ -398,8 +398,16 @@
 "tr": "< ECHT, NAH >"
 },
 {
-"text": "< SIMPLE >",
-"tr": "< EINFACH >"
+"text": "< ROOM LIGHTS >",
+"tr": "< RAUMLICHT >"
+},
+{
+"text": "< ROOM + WEAPONS >",
+"tr": "< RAUM + WAFFEN >"
+},
+{
+"text": "Gunfire and swords also light the walls.",
+"tr": "Schüsse und Schwerter beleuchten auch die Wände."
 },
 {
 "text": "< SMALL >",
@@ -1146,10 +1154,6 @@
 "tr": "DREAMCAST-CONTROLLER ANSCHLIESSEN"
 },
 {
-"text": "CONNECTED, NO MATCHES YET",
-"tr": "VERBUNDEN, NOCH KEINE MATCHES"
-},
-{
 "text": "CONNECTING",
 "tr": "VERBINDE"
 },
@@ -1342,20 +1346,12 @@
 "tr": "Mit einem kompatiblen PC-Host verbinden."
 },
 {
-"text": "Connected to a PC host. Matches come in a later build.",
-"tr": "Mit einem PC-Host verbunden. Matches kommen in einem späteren Build."
-},
-{
 "text": "Connecting...",
 "tr": "Verbinde..."
 },
 {
 "text": "Connection lost. JOIN to try again.",
 "tr": "Verbindung verloren. BEITRETEN für einen neuen Versuch."
-},
-{
-"text": "Connects to a PC host. Matches come in a later build.",
-"tr": "Verbindet mit einem PC-Host. Matches kommen in einem späteren Build."
 },
 {
 "text": "Consoles on the same network.",
@@ -5165,10 +5161,6 @@
 {
 "text": "WAITING FOR A PLAYER",
 "tr": "WARTE AUF EINEN SPIELER"
-},
-{
-"text": "WAITING FOR A SECOND PLAYER",
-"tr": "WARTE AUF EINEN ZWEITEN SPIELER"
 },
 {
 "text": "WAITING FOR AN INPUT",
@@ -20637,6 +20629,606 @@
 {
 "text": "BLUE TEAM",
 "tr": "TEAM BLAU"
-}
+},
+  {
+   "text": "\t%b-button =quit",
+   "tr": "\t%b-button =verlassen"
+  },
+  {
+   "text": "\t%b-button =quit    %a-button =pick game",
+   "tr": "\t%b-button =verlassen    %a-button =Spiel wählen"
+  },
+  {
+   "text": "\tBlue Team\t%s",
+   "tr": "\tTeam Blau\t%s"
+  },
+  {
+   "text": "\tRed Team\t%s",
+   "tr": "\tTeam Rot\t%s"
+  },
+  {
+   "text": "%s %d flags",
+   "tr": "%s %d Flaggen"
+  },
+  {
+   "text": "%s (%d seconds)",
+   "tr": "%s (%d Sekunden)"
+  },
+  {
+   "text": "%s 1 flag",
+   "tr": "%s 1 Flagge"
+  },
+  {
+   "text": "%s all laps complete",
+   "tr": "%s hat alle Runden beendet"
+  },
+  {
+   "text": "%s committed suicide",
+   "tr": "%s hat Selbstmord begangen"
+  },
+  {
+   "text": "%s died",
+   "tr": "%s ist gestorben"
+  },
+  {
+   "text": "%s has the ball.",
+   "tr": "%s hat den Ball."
+  },
+  {
+   "text": "%s is it.",
+   "tr": "%s ist dran."
+  },
+  {
+   "text": "%s lap %d of %d",
+   "tr": "%s Runde %d von %d"
+  },
+  {
+   "text": "%s quit",
+   "tr": "%s ist ausgestiegen"
+  },
+  {
+   "text": "%s was betrayed by %s",
+   "tr": "%s wurde von %s verraten"
+  },
+  {
+   "text": "%s was killed by %s",
+   "tr": "%s wurde von %s getötet"
+  },
+  {
+   "text": "%s was killed by a vehicle",
+   "tr": "%s wurde von einem Fahrzeug getötet"
+  },
+  {
+   "text": "%s was killed by the guardians",
+   "tr": "%s wurde von den Wächtern getötet"
+  },
+  {
+   "text": "(%d lives)",
+   "tr": "(%d Leben)"
+  },
+  {
+   "text": "(1 life)",
+   "tr": "(1 Leben)"
+  },
+  {
+   "text": "(no lives)",
+   "tr": "(keine Leben)"
+  },
+  {
+   "text": "10th",
+   "tr": "10."
+  },
+  {
+   "text": "10th place",
+   "tr": "10. Platz"
+  },
+  {
+   "text": "11th",
+   "tr": "11."
+  },
+  {
+   "text": "11th place",
+   "tr": "11. Platz"
+  },
+  {
+   "text": "12th",
+   "tr": "12."
+  },
+  {
+   "text": "12th place",
+   "tr": "12. Platz"
+  },
+  {
+   "text": "13th",
+   "tr": "13."
+  },
+  {
+   "text": "13th place",
+   "tr": "13. Platz"
+  },
+  {
+   "text": "14th",
+   "tr": "14."
+  },
+  {
+   "text": "14th place",
+   "tr": "14. Platz"
+  },
+  {
+   "text": "15th",
+   "tr": "15."
+  },
+  {
+   "text": "15th place",
+   "tr": "15. Platz"
+  },
+  {
+   "text": "16th",
+   "tr": "16."
+  },
+  {
+   "text": "16th place",
+   "tr": "16. Platz"
+  },
+  {
+   "text": "1st",
+   "tr": "1."
+  },
+  {
+   "text": "2nd",
+   "tr": "2."
+  },
+  {
+   "text": "3rd",
+   "tr": "3."
+  },
+  {
+   "text": "4th",
+   "tr": "4."
+  },
+  {
+   "text": "5th",
+   "tr": "5."
+  },
+  {
+   "text": "6th",
+   "tr": "6."
+  },
+  {
+   "text": "7th",
+   "tr": "7."
+  },
+  {
+   "text": "8th",
+   "tr": "8."
+  },
+  {
+   "text": "9th",
+   "tr": "9."
+  },
+  {
+   "text": "9th place",
+   "tr": "9. Platz"
+  },
+  {
+   "text": "Ally %s completed a lap %d.",
+   "tr": "Verbündeter %s hat Runde %d geschafft."
+  },
+  {
+   "text": "Ally %s has the ball (%d seconds)",
+   "tr": "Verbündeter %s hat den Ball (%d Sekunden)"
+  },
+  {
+   "text": "Ally %s in on the hill (%d seconds)",
+   "tr": "Verbündeter %s auf dem Hügel (%d Sekunden)"
+  },
+  {
+   "text": "Ally %s scored a flag!",
+   "tr": "Verbündeter %s hat eine Flagge erobert!"
+  },
+  {
+   "text": "Ally is it!",
+   "tr": "Verbündeter ist dran!"
+  },
+  {
+   "text": "An ally has the ball.",
+   "tr": "Ein Verbündeter hat den Ball."
+  },
+  {
+   "text": "Assists",
+   "tr": "VORLAGEN"
+  },
+  {
+   "text": "BACK TO ROOM",
+   "tr": "ZURÜCK ZUM RAUM"
+  },
+  {
+   "text": "Blue Team",
+   "tr": "Team Blau"
+  },
+  {
+   "text": "Blue leads Red %s to %s %s",
+   "tr": "Blau führt vor Rot: %s zu %s %s"
+  },
+  {
+   "text": "Dead",
+   "tr": "TOT"
+  },
+  {
+   "text": "Deaths",
+   "tr": "TODE"
+  },
+  {
+   "text": "Double Kill!",
+   "tr": "Double Kill!"
+  },
+  {
+   "text": "Double Kill! (%d)",
+   "tr": "Double Kill! (%d)"
+  },
+  {
+   "text": "Enemy %s completed a lap.",
+   "tr": "Feind %s hat eine Runde geschafft."
+  },
+  {
+   "text": "Enemy %s has the ball (%d seconds)",
+   "tr": "Feind %s hat den Ball (%d Sekunden)"
+  },
+  {
+   "text": "Enemy %s in on the hill (%d seconds)",
+   "tr": "Feind %s auf dem Hügel (%d Sekunden)"
+  },
+  {
+   "text": "Enemy %s scored a flag!",
+   "tr": "Feind %s hat eine Flagge erobert!"
+  },
+  {
+   "text": "Enemy scored %d to %d.",
+   "tr": "Feind hat %d zu %d gepunktet."
+  },
+  {
+   "text": "Flags",
+   "tr": "FLAGGEN"
+  },
+  {
+   "text": "Game ends in a draw",
+   "tr": "Spiel endet unentschieden"
+  },
+  {
+   "text": "Hold BACK for score",
+   "tr": "Halte ZURÜCK für Punkte"
+  },
+  {
+   "text": "IN PROGRESS",
+   "tr": "LÄUFT"
+  },
+  {
+   "text": "In %s place with %s %s",
+   "tr": "Auf Platz %s mit %s %s"
+  },
+  {
+   "text": "Kills",
+   "tr": "KILLS"
+  },
+  {
+   "text": "Killtacular!",
+   "tr": "Killtacular!"
+  },
+  {
+   "text": "Killtacular! (%d)",
+   "tr": "Killtacular! (%d)"
+  },
+  {
+   "text": "Name",
+   "tr": "NAME"
+  },
+  {
+   "text": "No save in a match. The new resolution applies from the main menu.",
+   "tr": "Kein Speichern im Match. Neue Auflösung gilt ab dem Hauptmenü."
+  },
+  {
+   "text": "PICK GAME",
+   "tr": "SPIEL WÄHLEN"
+  },
+  {
+   "text": "Place",
+   "tr": "PLATZ"
+  },
+  {
+   "text": "QUIT",
+   "tr": "VERLASSEN"
+  },
+  {
+   "text": "Quit",
+   "tr": "Verlassen"
+  },
+  {
+   "text": "Red Team",
+   "tr": "Team Rot"
+  },
+  {
+   "text": "Red Team %d Blue Team %d",
+   "tr": "Team Rot %d Team Blau %d"
+  },
+  {
+   "text": "Red leads Blue %s to %s %s",
+   "tr": "Rot führt vor Blau: %s zu %s %s"
+  },
+  {
+   "text": "Rejoin in %d",
+   "tr": "Wiedereinstieg in %d"
+  },
+  {
+   "text": "Running Riot!",
+   "tr": "Running Riot!"
+  },
+  {
+   "text": "Running Riot! (%d)",
+   "tr": "Running Riot! (%d)"
+  },
+  {
+   "text": "Score",
+   "tr": "PUNKTE"
+  },
+  {
+   "text": "Teams tied at %s %s",
+   "tr": "Teams gleichauf bei %s %s"
+  },
+  {
+   "text": "Teleporter is blocked",
+   "tr": "Teleporter ist blockiert"
+  },
+  {
+   "text": "The enemy has your flag.",
+   "tr": "Der Feind hat deine Flagge."
+  },
+  {
+   "text": "The enemy returned the flag.",
+   "tr": "Der Feind hat die Flagge zurückgebracht."
+  },
+  {
+   "text": "The enemy's flag was returned.",
+   "tr": "Die Flagge des Feindes wurde zurückgebracht."
+  },
+  {
+   "text": "Tied for %s place with %s %s",
+   "tr": "Gleichstand auf Platz %s mit %s %s"
+  },
+  {
+   "text": "Time",
+   "tr": "ZEIT"
+  },
+  {
+   "text": "Time expired.",
+   "tr": "Zeit abgelaufen."
+  },
+  {
+   "text": "Triple Kill!",
+   "tr": "Triple Kill!"
+  },
+  {
+   "text": "Triple Kill! (%d)",
+   "tr": "Triple Kill! (%d)"
+  },
+  {
+   "text": "Waiting for space to clear",
+   "tr": "Warte auf freien Platz"
+  },
+  {
+   "text": "Welcome %s",
+   "tr": "Willkommen, %s"
+  },
+  {
+   "text": "You are it!",
+   "tr": "Du bist dran!"
+  },
+  {
+   "text": "You are on a killing spree!",
+   "tr": "Du bist im Abschussrausch!"
+  },
+  {
+   "text": "You are on a killing spree! (%d)",
+   "tr": "Du bist im Abschussrausch! (%d)"
+  },
+  {
+   "text": "You are on defense.",
+   "tr": "Du verteidigst."
+  },
+  {
+   "text": "You are on offense.",
+   "tr": "Du greifst an."
+  },
+  {
+   "text": "You are out of lives",
+   "tr": "Du hast keine Leben mehr"
+  },
+  {
+   "text": "You are the odd man out",
+   "tr": "Du bist der Außenseiter"
+  },
+  {
+   "text": "You betrayed %s",
+   "tr": "Du hast %s verraten."
+  },
+  {
+   "text": "You completed lap %d in %.2f seconds.",
+   "tr": "Du hast Runde %d in %.2f Sekunden beendet."
+  },
+  {
+   "text": "You have the ball.",
+   "tr": "Du hast den Ball."
+  },
+  {
+   "text": "You killed %s",
+   "tr": "Du hast %s getötet."
+  },
+  {
+   "text": "You killed %s (%d)",
+   "tr": "Du hast %s getötet (%d)"
+  },
+  {
+   "text": "You lost",
+   "tr": "Du hast verloren"
+  },
+  {
+   "text": "You quit out of the game",
+   "tr": "Du hast das Spiel verlassen"
+  },
+  {
+   "text": "You returned the flag.",
+   "tr": "Du hast die Flagge zurückgebracht."
+  },
+  {
+   "text": "You scored %d to %d.",
+   "tr": "Du hast %d zu %d gepunktet."
+  },
+  {
+   "text": "You scored a flag!",
+   "tr": "Du hast eine Flagge erobert!"
+  },
+  {
+   "text": "You won",
+   "tr": "Du hast gewonnen"
+  },
+  {
+   "text": "Your ally has the flag.",
+   "tr": "Dein Verbündeter hat die Flagge."
+  },
+  {
+   "text": "Your ally returned the flag.",
+   "tr": "Dein Verbündeter hat die Flagge zurückgebracht."
+  },
+  {
+   "text": "Your ally scored %d to %d.",
+   "tr": "Dein Verbündeter hat %d zu %d gepunktet."
+  },
+  {
+   "text": "Your flag was returned.",
+   "tr": "Deine Flagge wurde zurückgebracht."
+  },
+  {
+   "text": "Your team lost",
+   "tr": "Dein Team hat verloren"
+  },
+  {
+   "text": "Your team won",
+   "tr": "Dein Team hat gewonnen"
+  },
+  {
+   "text": "eighth place",
+   "tr": "achter Platz"
+  },
+  {
+   "text": "even",
+   "tr": "gleichauf"
+  },
+  {
+   "text": "fifth place",
+   "tr": "fünfter Platz"
+  },
+  {
+   "text": "first place",
+   "tr": "erster Platz"
+  },
+  {
+   "text": "fourth place",
+   "tr": "vierter Platz"
+  },
+  {
+   "text": "losing",
+   "tr": "im Rückstand"
+  },
+  {
+   "text": "new best lap time %.2f.",
+   "tr": "neue Bestzeit pro Runde: %.2f."
+  },
+  {
+   "text": "second place",
+   "tr": "zweiter Platz"
+  },
+  {
+   "text": "seventh place",
+   "tr": "siebter Platz"
+  },
+  {
+   "text": "sixth place",
+   "tr": "sechster Platz"
+  },
+  {
+   "text": "third place",
+   "tr": "dritter Platz"
+  },
+  {
+   "text": "tied",
+   "tr": "gleichauf"
+  },
+  {
+   "text": "tied for 10th place",
+   "tr": "gleichauf auf 10. Platz"
+  },
+  {
+   "text": "tied for 11th place",
+   "tr": "gleichauf auf 11. Platz"
+  },
+  {
+   "text": "tied for 12th place",
+   "tr": "gleichauf auf 12. Platz"
+  },
+  {
+   "text": "tied for 13th place",
+   "tr": "gleichauf auf 13. Platz"
+  },
+  {
+   "text": "tied for 14th place",
+   "tr": "gleichauf auf 14. Platz"
+  },
+  {
+   "text": "tied for 15th place",
+   "tr": "gleichauf auf 15. Platz"
+  },
+  {
+   "text": "tied for 16th place",
+   "tr": "gleichauf auf 16. Platz"
+  },
+  {
+   "text": "tied for 9th place",
+   "tr": "gleichauf auf 9. Platz"
+  },
+  {
+   "text": "tied for eighth place",
+   "tr": "gleichauf auf Platz acht"
+  },
+  {
+   "text": "tied for fifth place",
+   "tr": "gleichauf auf Platz fünf"
+  },
+  {
+   "text": "tied for first place",
+   "tr": "gleichauf auf Platz eins"
+  },
+  {
+   "text": "tied for fourth place",
+   "tr": "gleichauf auf Platz vier"
+  },
+  {
+   "text": "tied for second place",
+   "tr": "gleichauf auf Platz zwei"
+  },
+  {
+   "text": "tied for seventh place",
+   "tr": "gleichauf auf Platz sieben"
+  },
+  {
+   "text": "tied for sixth place",
+   "tr": "gleichauf auf Platz sechs"
+  },
+  {
+   "text": "tied for third place",
+   "tr": "gleichauf auf Platz drei"
+  },
+  {
+   "text": "winning",
+   "tr": "in Führung"
+  }
 ]
 }

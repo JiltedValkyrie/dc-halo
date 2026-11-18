@@ -823,8 +823,9 @@ static const char *const shine_notes[] = { "No shine.",
                                            "Finer shine (4x), foes too.",
                                            "Finest shine (16x), foes too." };
 /* OBJECT LIGHTING in the menu's order (video_lighting_order; #282, her words SIMPLE and FULL 2026-11-11; the notes are Gouache's 2026-11-10 ROOM and MAX lines) */
-static const char *const lighting[VIDEO_LIGHTING_MENU] = { "< SIMPLE >", "< FULL >" };
+static const char *const lighting[VIDEO_LIGHTING_MENU] = { "< ROOM LIGHTS >", "< ROOM + WEAPONS >", "< FULL LIGHTING >" };   /* #437 */
 static const char *const lighting_notes[VIDEO_LIGHTING_MENU] = { "Characters take the light of the place they stand in.",
+                                                                 "Gunfire and swords also light the walls.",
                                                                  "Lamps and gunfire light characters and walls. Uses more CPU." };
 
 static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10", "16:9" };
@@ -1955,9 +1956,9 @@ static void page_mp_join(page_t *p, const menu_t *m) {
 #if DCE_OPENCE
     if (m->mp_native && !v->checking && !v->data_error && !v->error && v->ind.state != NET_IND_LEAVING) {
         switch (v->reason) {
-        case MENU_NATIVE_WAIT_PLAYER: st = "WAITING FOR A SECOND PLAYER"; break;
+        case MENU_NATIVE_WAIT_PLAYER: st = "WAITING FOR THE HOST"; break;   /* #428: the roster does not count this console yet; was "A SECOND PLAYER" (the POC's two-player wording) */
         case MENU_NATIVE_UNSUPPORTED: st = "MATCH NOT AVAILABLE"; break;
-        case MENU_NATIVE_GAME_PENDING: st = "CONNECTED, NO MATCHES YET"; break;
+        case MENU_NATIVE_GAME_PENDING: st = "WAITING FOR THE HOST"; break;   /* #428: matches work; was "NO MATCHES YET" */
         case MENU_NATIVE_REJECTED: st = "HOST REFUSED THE CONNECTION"; break;
         case MENU_NATIVE_CONNECTION: st = "CONNECTION ENDED"; break;
         case MENU_NATIVE_GAME_RUNNING: st = "GAME ALREADY RUNNING"; break;
@@ -2028,9 +2029,9 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     if (m->mp_native && row == MP_JOIN_GO) {
         if (net_joined(v)) c.note = v->reason == MENU_NATIVE_UNSUPPORTED ? "Choose another game type." :
 #if DCE_OPENCE_WORLD_PROBE
-            "Connected to a PC host. Matches come in a later build.";
+            "Waiting for the host to start the match.";
 #else
-            "Connected to a PC host. Matches come in a later build.";
+            "Waiting for the host to start the match.";
 #endif
         else if (!v->busy && !v->lost && !v->error && !v->data_error) c.note = "Connect to a compatible PC host.";
     }
@@ -2055,7 +2056,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
             mw_text_fit(p->s, MW_FONT_SMALL, cell[i].x, cell[i].y + 14, xr->name[i], MW_ITEM, cell[i].w - youw, 100, 80, 0);
             if (you) { const int nw = tw(p->s, MW_FONT_SMALL, xr->name[i], 100), room = cell[i].w - youw; p->s->text(p->s->user, MW_FONT_SMALL, cell[i].x + (nw < room ? nw : room) + 8, cell[i].y + 14, you, 0xff808080u, 100); }
         }
-        mw_text_fit(p->s, MW_FONT_SMALL, x0, bottom + 18, !strcmp(c.note, "Connected to a PC host. Matches come in a later build.") ? "Waiting for the host to start the match." : c.note, MW_MUTE, w0, 100, 80, 0);
+        mw_text_fit(p->s, MW_FONT_SMALL, x0, bottom + 18, c.note, MW_MUTE, w0, 100, 80, 0);
     } else if (m->mp_native && row == MP_JOIN_GO && v->players) {
         const int top = md_panel ? md_rows_end + 32 : NET_PLATE_TOP;   /* UI-11: under the rows, inside the panel, as the lobby */
         for (unsigned i = 0; i < v->players && i < 2u; i++)   /* a PC host's native match: two plates */
@@ -2532,9 +2533,9 @@ static void page_mp_kind(page_t *p, const menu_t *m) {
 #if DCE_OPENCE
         c.note = !find ? lan_xplay_notes[lx] : m->mp_net.busy ? "Disconnect before changing this setting." :
 #if DCE_OPENCE_WORLD_PROBE
-            "Connects to a PC host. Matches come in a later build.";
+            "Connect to a compatible PC host.";   /* #428: the stale placeholder note is gone */
 #else
-            "Connects to a PC host. Matches come in a later build.";
+            "Connect to a compatible PC host.";   /* #428: the stale placeholder note is gone */
 #endif
 #else
         c.note = lan_xplay_notes[lx];

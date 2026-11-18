@@ -219,7 +219,7 @@ class TableTests(unittest.TestCase):
         self.assertIn("if (lang_now == LANG_EN || !lang_level_glyphs[lang_now] || !lang_hud_ok) return 0;", lang)
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         a, b = level.index("    subtitles_level_open();   /* F-SUBTITLES: before the HEAP row"), level.index("struct mallinfo mi=mallinfo();", level.index("    subtitles_level_open();   /* F-SUBTITLES: before the HEAP row"))
-        self.assertIn("lang_level_open(map_root(), firefight_mode ? LANG_MODE_FIREFIGHT : LANG_MODE_CAMPAIGN)", level[a:b])
+        self.assertIn("lang_level_open(mp_mode ? NULL : map_root(), firefight_mode ? LANG_MODE_FIREFIGHT : LANG_MODE_CAMPAIGN)", level[a:b])   # MP: H only (no map, no T)
         u = level.index("static void unload_assets(void) {")
         self.assertIn("lang_level_close();", level[u:level.index("\n}\n", u)])
 

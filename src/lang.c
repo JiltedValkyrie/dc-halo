@@ -194,13 +194,14 @@ static int lang_on_disc(const char *path) {
 void lang_probe(void) {
     lang_offered = 1u << LANG_EN;
     for (int l = LANG_EN + 1; l < LANG_COUNT; l++) {
+        if (!lang_included(l)) continue;   /* switched off (LANG_DISABLED_MASK): never offered, whatever is on the disc */
         const int now = lang_now;
         lang_now = l;   /* lang_dossier_pak of that language */
         if (lang_on_disc(lang_files[l]) && lang_on_disc(lang_dossier_pak())) lang_offered |= 1u << l;
         lang_now = now;
     }
     /* F-SUBTITLES: the disc has baked lines when the first map has a blob in any language (src/level.c subtitles_level_open reads each map's own) */
-    lang_subtitle_data = (uint8_t)(lang_on_disc("/cd/a10/subtitles_en.bin") || lang_on_disc("/cd/a10/subtitles_pt_br.bin") || lang_on_disc("/cd/a10/subtitles_ru.bin") || lang_on_disc("/cd/a10/subtitles_fr.bin") || lang_on_disc("/cd/a10/subtitles_it.bin") || lang_on_disc("/cd/a10/subtitles_de.bin") || lang_on_disc("/cd/a10/subtitles_ja.bin") || lang_on_disc("/cd/a10/subtitles_el.bin"));
+    lang_subtitle_data = (uint8_t)(lang_on_disc("/cd/a10/subtitles_en.bin") || lang_on_disc("/cd/a10/subtitles_pt_br.bin") || lang_on_disc("/cd/a10/subtitles_ru.bin") || lang_on_disc("/cd/a10/subtitles_fr.bin") || lang_on_disc("/cd/a10/subtitles_it.bin") || lang_on_disc("/cd/a10/subtitles_de.bin") || (lang_included(LANG_JA) && lang_on_disc("/cd/a10/subtitles_ja.bin")) || (lang_included(LANG_EL) && lang_on_disc("/cd/a10/subtitles_el.bin")));
 }
 
 static void slot_close(int blob) {

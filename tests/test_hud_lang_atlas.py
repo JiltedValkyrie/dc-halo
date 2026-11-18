@@ -199,7 +199,7 @@ class RuntimePins(unittest.TestCase):
         self.assertIn("|| !lang_hud_ok) return 0;", lang)
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertLess(level.index("    hud_init();", level.index("int level_outpost_intro(")), level.index("lang_level_open(NULL", level.index("int level_outpost_intro(")))
-        self.assertLess(level.index("    hud_init();\n    if (resident_fallback_note)"), level.index("if (!mp_mode) lang_level_open(map_root()"))
+        self.assertLess(level.index("    hud_init();\n    if (resident_fallback_note)"), level.index("lang_level_open(mp_mode ? NULL : map_root()"))
 
 
 if __name__ == "__main__":

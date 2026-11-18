@@ -75,7 +75,7 @@ static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const
     const int pct = rec_room ? MP_CARNAGE_REC_PCT : 100;
     s->rect(s->user, 0, 0, 640, 480, MW_SCRIM);
     const int title_w = mw_text_fit(s, MW_FONT_HEADER, col[0], 48, "CARNAGE REPORT", MW_HEAD, RIGHT - col[0], MW_HEADER_SCALE, 70, 0);   /* y 48: inside the action-safe edge */
-    snprintf(line, sizeof(line), "%s    %s    %s", mp_carnage_type_name(g), map_title ? map_title : "", g->over ? "GAME OVER" : "IN PROGRESS");
+    snprintf(line, sizeof(line), "%s    %s    %s", mp_carnage_type_name(g), map_title ? map_title : "", g->over ? LH("GAME OVER") : LH("IN PROGRESS"));
     mw_text_fit(s, MW_FONT_SMALL, RIGHT, 48, line, MW_MUTE, RIGHT - col[0] - title_w - 16, 100, 70, 1);   /* the quiet line on the title's baseline, right-aligned */
     if (g->v.teams) {   /* rows 4 and 5: "\tRed Team\t%s" on the stops 50 / 200, the winner first */
         const int first = mp_carnage_first_team(g);

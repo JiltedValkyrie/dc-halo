@@ -2,6 +2,8 @@
 
 What the host cannot measure and the user's boot must look at. Written for the user booting the next image (any PLAY_MODE: GDemu / emulator = full quality). Pass = every line below true; a miss: note the screen and the serial line, tell Lead (nothing is shortened on a guess: the width numbers go to Gouache).
 
+Greek and Japanese are OFF in b6 (garbled on hardware, her order 2026-11-17: src/lang.h LANG_DISABLED_MASK; hidden from LANGUAGE, a saved EL / JA reads English, not staged on the disc; the EL / JA lines below apply only when they are switched back on). Check on the b6 boot: LANGUAGE offers ENGLISH, PORTUGUÊS, РУССКИЙ, FRANÇAIS, ITALIANO, DEUTSCH only.
+
 Setup once: SETTINGS > LANGUAGE (title only; no row in a mission, in the pause or in a match) offers ENGLISH + the languages on the disc. Serial log: release images log QUIET; for the LANG / HEAP / VRAM LEDGER rows below use a PARITYTEST image or SERIAL LOG = FULL.
 
 ## Every language (PT, RU, FR, IT, DE, JA, EL), one pass each

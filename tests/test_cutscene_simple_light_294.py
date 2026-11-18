@@ -12,7 +12,7 @@ def read(path):
 class CutsceneSimpleLight(unittest.TestCase):
     def test_mode_is_simple_in_a_scene(self):
         level = read("src/level.c")
-        self.assertIn("object_lighting_mode = cinema_mode ? VIDEO_LIGHTING_LIGHTMAP : video_lighting_kept[", level)
+        self.assertIn("object_lighting_mode = cinema_mode || lighting_held == VIDEO_LIGHTING_WEAPONS ? VIDEO_LIGHTING_LIGHTMAP : lighting_held;", level)
 
     def test_scene_brackets_video_setup(self):
         level = read("src/level.c")

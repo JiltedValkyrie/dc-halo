@@ -1362,7 +1362,7 @@ def stage_lang_map(name, dst):
     english, n = None, 0
     for src in sorted((ROOT / "src").glob("lang_*.json")):
         code = src.stem[len("lang_"):]
-        if code == "en":
+        if code == "en" or code in lang_strings.disabled_codes():   # switched off in src/lang.h LANG_DISABLED_MASK: not staged
             continue
         english = english or lang_strings.load_all()
         data = lang_strings.bake(english, json.loads(src.read_text(encoding="utf-8")), {"pt": "pt-br"}.get(code, code), "T", name)
@@ -1383,7 +1383,7 @@ def stage_lang_tables(disc, ships, blobs=("M", "H", "F", "O"), with_story=True):
     import lang_strings
     for src in sorted((ROOT / "src").glob("lang_*.json")) if ships else ():
         code = src.stem[len("lang_"):]
-        if code == "en":
+        if code == "en" or code in lang_strings.disabled_codes():   # switched off in src/lang.h LANG_DISABLED_MASK (her order 2026-11-17): table and fonts stay in the tree, not on the disc
             continue
         english, tr, lang = lang_strings.load_all(), json.loads(src.read_text(encoding="utf-8")), {"pt": "pt-br"}.get(code, code)
         disc.mkdir(parents=True, exist_ok=True)
@@ -1431,7 +1431,11 @@ def stage_a10_disc():
             raise ValueError("disc staging path escapes workspace")
         shutil.rmtree(DISC)
     import convert_fonts
-    skip = RETIRED_MENU_FILES + (() if convert_fonts.dossier_ships() else (DOSSIER_FONTS_PAK, convert_fonts.DOSSIER_RU_OUT.name, convert_fonts.DOSSIER_EL_OUT.name, convert_fonts.DOSSIER_JA_OUT.name))
+    sys.path.insert(0, str(ROOT / "tools"))
+    import lang_strings
+    off = {"ja": (convert_fonts.DOSSIER_JA_OUT.name,), "el": (convert_fonts.DOSSIER_EL_OUT.name, convert_fonts.HUD_EL_OUT.name, convert_fonts.SUBTITLE_EL_OUT.name)}
+    switched_off = tuple(n for c in lang_strings.disabled_codes() for n in off.get(c, ()))   # LANG_DISABLED_MASK: those fonts stay in assets_build, off the disc
+    skip = RETIRED_MENU_FILES + switched_off + (() if convert_fonts.dossier_ships() else (DOSSIER_FONTS_PAK, convert_fonts.DOSSIER_RU_OUT.name, convert_fonts.DOSSIER_EL_OUT.name, convert_fonts.DOSSIER_JA_OUT.name))
     for f in (B / "menu").glob("*"):
         if f.is_file() and disc_file(f) and f.name not in skip:
             copy(f, DISC / f.name)
@@ -1483,6 +1487,8 @@ def stage_a10_disc():
     if have_sfx:
         for f in disc_sfx_files(a / "sfx"):
             copy(f, A10 / "sfx" / f.name)
+    A10.mkdir(parents=True, exist_ok=True)
+    stage_lang_map("a10", A10)   # D2 T: a10's tag text per language (stage_map does it for every other map; without it a10's own hud messages, help and objective stayed English)
 
     dependency_report = campaign_dependencies(a, A10)
     body = dependency_report.get("player_body")

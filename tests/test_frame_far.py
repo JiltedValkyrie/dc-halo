@@ -96,7 +96,7 @@ class FrameFarTests(unittest.TestCase):
     def test_wired_into_draw_models(self):
         draw = body("static void draw_models(int translucent) {")
         self.assertNotIn("frame_far_frame()", draw)
-        self.assertIn("if (mode == IMPOSTOR_DRAW_NEAR && frame_far(m, pl, dist2, !translucent && !balanced_far(m, pl)))", draw)   # only OpenCE's near ones, bias only to far
+        self.assertIn("if (mode == IMPOSTOR_DRAW_NEAR && (int)placement_order[k].i != near_ally && frame_far(m, pl, dist2, !translucent && !balanced_far(m, pl)))", draw)   # #429: not the nearest ally inside the character LOD line;   # only OpenCE's near ones, bias only to far
         self.assertLess(draw.index("mode = placement_lod_mode(&lod_in);"), draw.index("frame_far(m, pl, dist2,"))
         world = body("static void render_world(void) {")
         self.assertLess(world.index("frame_far_frame();"), world.index("dd_frame();"))   # once a frame, S1 before dd_frame reads frame_far_sat

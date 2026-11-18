@@ -132,7 +132,7 @@ class Wedge(unittest.TestCase):
         self.assertEqual(dim(share(0.0, 4.0), 0.0), 1.0)          # daylight (gate 0): nothing
 
     def test_before_the_light_is_added(self):
-        for name, call in (("dyn_chunk", "if (wedge_k > 0.0f) wedge_chunk(c, src, dyn_frame.l, dyn_frame.count);"),
+        for name, call in (("dyn_chunk", "if (dyn_lights_on && wedge_k > 0.0f) wedge_chunk(c, src, dyn_frame.l, dyn_frame.count);"),
                            ("head_simple_chunk", "if (wedge_k > 0.0f) wedge_chunk(c, src, head_simple.l, head_simple.count);")):
             body = function(name)
             self.assertLess(body.index(call), body.index("dyn_shade_chunk(c, src);"), name)
@@ -160,7 +160,7 @@ class SimpleSpots(unittest.TestCase):
 
     def test_the_world_takes_them(self):
         self.assertIn("            if (head_simple_on) head_simple_chunk(c, src);   /* #177", LEVEL)
-        self.assertIn("mode == XF_LIT && !sample && !dyn_lights_on && !CHEST_NEEDED && !head_simple_on)", LEVEL)   # the colour floats are written for it
+        self.assertIn("mode == XF_LIT && !sample && !dyn_lights_on && !weapon_world_on && !CHEST_NEEDED && !head_simple_on)", LEVEL)   # the colour floats are written for it
         body = function("head_simple_chunk")
         self.assertIn("dynlight_draw_world(&dyn_set, fl, OBJ_LIGHT_GAIN * brightness, &d->l[d->count++]);", body)   # FULL's own term
         self.assertNotIn("dyn_lights_on = ", body)

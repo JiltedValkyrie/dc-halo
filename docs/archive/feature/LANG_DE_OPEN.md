@@ -16,3 +16,13 @@ Blocks nothing (user ruling via Lead 2026-11-16: no native read before release).
 | QUEREINSTEIGER | "walk-in" | Free choice |
 | Gefreiter / Gemeiner / Scharfschütze | ranks in O | Official German Halo ranks unverified |
 | THE LAST RUN, THE STACKS | OUTPOST map names | Kept English in prose |
+
+## Update 2026-11-17 (MULTIPLAYER HUD and match pause, H table: 150 keys)
+- Ordinals "1." .. "16." (place lines); "first place" = "erster Platz".
+- "was killed by the guardians" = "wurde von den Wächtern getötet" (lore term, Scholar).
+- "You are on a killing spree" = "Du bist im Abschussrausch!" (UNSURE: Gouache register; this line uses du).
+- "You are the odd man out" = "Außenseiter" (UNSURE).
+- "Assists" = "VORLAGEN", "Deaths" = "TODE", "Kills" = "KILLS" (matches the existing caps row), "Quit" / "QUIT" = "Verlassen" / "VERLASSEN" (matches "MATCH VERLASSEN"), "Rejoin" = "Wiedereinstieg".
+- "new best lap time %.2f." = "neue Bestzeit pro Runde" (UNSURE).
+- Team rows "Team Blau" / "Team Rot" in Title case, reordered from the existing TEAM BLAU / TEAM ROT (HUD line).
+- Double Kill!, Triple Kill! kept English (badge names, like Killtacular / Running Riot).

@@ -27,7 +27,7 @@ int main(void) {
     CHECK(mp_profile_colours[0] == 0x00FFFFFFu && mp_profile_colours[17] == 0x00F5999Eu && mp_profile_colours[13] == 0x00006401u);
 
     /* the bots: Scholar's list by persona (Zealot Maroon, Ultra White, Ranger Sage, Bravo Orange, Echo Pink, Kilo Yellow, Tango Purple) */
-    static const unsigned want[14] = { 16, 0, 13, 11, 7, 5, 8, 3, 6, 12, 4, 1, 15, 2 };   /* #169 S0: Gouache's blue, green, teal, grey, black, tan, red */
+    static const unsigned want[14] = { 16, 0, 13, 2, 7, 12, 8, 15, 6, 5, 4, 1, 3, 11 };   /* #169 S0 rows, then #426 (her 11-17): Knuckles red, Tails yellow, Sonic blue, Amy pink; the displaced Asmonbald orange, Belladonna teal, Hazuki tan */
     unsigned seen = 0;
     for (unsigned k = 0; k < 14; k++) { CHECK(mp_bot_colour_row(k) == want[k]); CHECK(!(seen >> want[k] & 1u)); seen |= 1u << want[k]; }
     CHECK(mp_bot_colour_row(14) == MP_COLOUR_WHITE);

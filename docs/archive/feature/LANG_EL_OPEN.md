@@ -26,3 +26,7 @@ Post-release feedback only: none of these blocks a build (ship rule via Lead: tr
 - Subtitle reading speed: the English breaks 15 chars/s in about half the rows, so each Greek line is held to max(15 x seconds, English length). Rows more than 5 characters over the English: a10 #134 cryoassist_011 (45 vs 37), a10 #188 a10_690_captkeyes (133 vs 114, 7.1 s), a30 #101 a30_870_cortana (49 vs 41), a30 #113 a30_1030_pilot (34 vs 24), a30 #93 a30_840_cortana (32 vs 27). Shorten if the boot shows a line cut off.
 - Speakers: Πλοίαρχος Keyes (Navy captain), Λοχίας Johnson, Πεζοναύτης / Πεζοναύτες, Πιλότος (Echo 419); Cortana, Master Chief, 343 Guilty Spark stay English.
 - Weight check (Gouache, later): when a title page with FIREFIGHT / OUTPOST beside ΕΚΣΤΡΑΤΕΙΑ exists, one shot; if the Greek rows look darker, capital labels go Plex Sans Regular.
+
+## OFF in b6 (her order 2026-11-17)
+
+Greek is switched off: her boot showed it garbled on hardware (cause not known; not reproducible on the host: tables, paks and the atlas bake clean). Hidden from LANGUAGE, a saved EL reads English, nothing staged on the disc. Everything stays in the tree. Switch: src/lang.h LANG_DISABLED_MASK (clear the LANG_EL bit, rebake, restage). First look when it comes back: the HUD atlas (hud.c loads the HUD pak into the RU slots, cp1253 bytes) and the menu pak on the image's disc root (serial `DOSSIER:` rows).

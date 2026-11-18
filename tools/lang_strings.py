@@ -37,7 +37,9 @@ BLOB_FILES = {
     "src/hud_game.c": "H", "src/controls.c": "MH", "src/controls_ui.h": "H", "src/map.c": "MH", "src/musicstream.c": "H", "src/credits_play.c": "H",
     "src/credits_text.c": "H",
     "src/outpost_intro_play.c": "O", "src/outpost_intro_text.c": "O", "src/outpost_talk.c": "O",
+    "src/mp_hud.h": "H", "src/mp_carnage.h": "H",   # MULTIPLAYER: the kill feed, state and score lines (mp_hud_text / mp_hud_format) and the CARNAGE REPORT's words (H: the match keeps H)
 }
+FORMAT_FILES = ("src/mp_hud.h",)   # the table's own templates: each is a format (mp_hud_format walks its %s / %d / %.2f), a translation keeps the conversions
 BLOB_GLOBS = (("src/firefight*.h", "F"), ("src/ff_*.h", "F"), ("src/outpost_*.h", "O"))
 BLOB_SKIP = ("src/outpost_names.h", "src/outpost_callsigns.h")
 SITE_FILES = ("src/level.c",)   # mixed files (debug rows next to prompts): only LH("...") (H), LB("...") (F and O) and the literals of a line marked /* LANG H */ or /* LANG B */
@@ -63,6 +65,14 @@ WHOLE_SITE = re.compile(r"(snprintf\(\s*" + _ARG + r"\s*,\s*sizeof\s*\(?" + _ARG
 CTX_SITE = re.compile(r'\blang_trc\(\s*("(?:[^"\\\n]|\\.)*")\s*,\s*("(?:[^"\\\n]|\\.)*")\s*\)')   # lang_trc("ctx", "text"): one English text, two meanings
 # The single-byte code page of each language's texts (the font's glyph row per byte; H3 maps the Cyrillic of CP1251). Not UTF-8: a Russian table is
 # 68,930 B in UTF-8, past the 65,536 B blob, and 39,023 B in CP1251. English keys stay Latin-1 (the C literals' bytes).
+def disabled_codes():
+    """The language codes switched off by src/lang.h LANG_DISABLED_MASK (her order 2026-11-17: Greek and Japanese garbled on hardware): no stage, no disc check for them."""
+    text = (ROOT / "src" / "lang.h").read_text(encoding="utf-8")
+    m = re.search(r"#define LANG_DISABLED_MASK \((.*)\)", text)
+    names = {"LANG_PT_BR": "pt", "LANG_RU": "ru", "LANG_FR": "fr", "LANG_IT": "it", "LANG_DE": "de", "LANG_JA": "ja", "LANG_EL": "el"}
+    return {names[n] for n in re.findall(r"LANG_[A-Z_]+", m.group(1)) if n in names} if m else set()
+
+
 CODEPAGES = {"en": "latin-1", "pt-br": "latin-1", "ru": "cp1251", "fr": "latin-1", "it": "latin-1", "de": "latin-1", "ja": "ja2", "el": "cp1253"}
 # ja2 (F-LANG-JA, #418): ASCII stays one byte; every other character is two bytes 0x80|(g >> 7), 0x80|(g & 0x7F), g = its index in the language's glyph list
 # (ja_charset: every non-ASCII character of the whole file, sorted by code point; the font pak holds the glyphs in the same order). Both bytes are >= 0x80: no NUL,
@@ -210,7 +220,9 @@ def mask(text):
 
 def is_text(t):
     """A literal a player reads: three letters in a row, or a two-letter word alone (ON, OK, NO, LT; "< ON >" a value): Gouache 2026-11-13, ON was missing."""
-    return bool(re.search(r"[A-Za-z]{3}|[A-Za-z]{2}'[A-Za-z]{2}", t) or re.fullmatch(r"[<\s]*[A-Za-z]{2}[>\s]*", t))   # O2: ma'am
+    return bool(re.search(r"[A-Za-z]{3}|[A-Za-z]{2}'[A-Za-z]{2}", t) or re.fullmatch(r"[<\s]*[A-Za-z]{2}[>\s]*", t)   # O2: ma'am
+                or re.fullmatch(r"\d+(?:st|nd|rd|th)", t)   # MP place ordinal "1st" .. "16th" (mp_hud.h: an argument of the place lines)
+                or re.fullmatch(r"%s is it\.", t))   # MP: the tag line "%s is it." (mp_hud.h: the king / oddball holder)
 
 
 def enclosing_call(code, pos):
@@ -383,7 +395,7 @@ def extract(files=None, old=None):
             if f not in r["files"]:
                 r["files"].append(f)
             r["blob"] = blob_join(r.get("blob", ""), site_blob)
-            if (call in ("LT", "LH", "LB", "LA") or call in FORMAT_CALLS) and CONV.search(t.replace("%%", "")):   # a format: its translation keeps the conversions
+            if (call in ("LT", "LH", "LB", "LA") or call in FORMAT_CALLS or f in FORMAT_FILES) and CONV.search(t.replace("%%", "")):   # a format: its translation keeps the conversions
                 r["fmt"] = True
         mk = mask(text)
         for site in CTX_SITE.finditer(text):   # lang_trc("ctx", "text"): a row per context, whatever the text's length (a plural "s")
