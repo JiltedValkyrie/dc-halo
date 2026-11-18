@@ -11,12 +11,12 @@
 /* #411 (her 2026-11-15: a clone built elsewhere showed "b0"): the build number the next numbered image of this code carries, committed. dc-halo-lead sets it before
  * each image (the next number after docs/BUILDS.md's highest row for this version; 1 after a version change) and commits it with the code; a local image never moves it
  * (tools/build_number.py next / name read it, record only adds the row). The Makefile reads it with sed, no Python. */
-#define HALO_BUILD 5
+#define HALO_BUILD 6
 /* F-MP-VERSION (her 2026-11-03): the MULTIPLAYER half's own version, the same rule, set by hand by dc-halo-lead like the campaign's (never lowered). A label only: one
  * build counter for every image (docs/BUILDS.md). halo_version_string / halo_version_long do not carry it. */
 #define HALO_MP_VERSION_MAJOR 0
-#define HALO_MP_VERSION_MINOR 3
-#define HALO_MP_VERSION_PATCH 3
+#define HALO_MP_VERSION_MINOR 7
+#define HALO_MP_VERSION_PATCH 6
 /* The screens' and image names' spelling (her 2026-11-03): the percent is the number, two digits: 0,5,5 -> "0.55" (10*5+5), MP 0,1,5 -> "0.15", 1,0,0 -> "1.00". MINOR
  * and PATCH are one digit each, so the two digits are MINOR then PATCH: a literal, built at compile time (menu_draw.c version_text; image names spell it the same way, tools/build_number.py).
  * The two strings below keep "0.5.5" (menu_net.c hash, launcher log tag). */
