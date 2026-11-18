@@ -16,5 +16,6 @@
 
 #include "shz_dce_cdefs.h"
 #include "shz_dce_planes.h"
+#include "shz_dce_xform.h"
 
 #endif /* SHZ_DCE_H */
