@@ -107,12 +107,16 @@ void ocean_grid_size(unsigned tris, unsigned *cols, unsigned *rows);
  * light block is read from the tag with Invader's sky.json: sun yaw 10 deg, elevation 40 deg, color 0.906 0.894 0.796, power 1.8; outdoor fog color 1.000 0.902 0.769), the zenith
  * and mid bands from the sky dome's own texture rows (sky\planets\threshold clear afternoon, row means), sea level z = -3.0 wu (the bake's water plane). */
 void ocean_sky_zanzibar(ocean_sky_t *sky);
+/* a30_a's dusk sea (the campaign OCEAN image): skydusk0's sun and fog colour, sea level 57.81 wu (tunable in the panel). */
+void ocean_sky_a30(ocean_sky_t *sky);
 
 /* The sky colour in one direction (Halo axes, unit): what the env texture holds and the host preview draws behind the water. */
 void ocean_sky_sample(const ocean_sky_t *sky, const float dir[3], float rgb[3]);
 
 /* The sky reflection texture: a 128 x 128 RGB565 upper-hemisphere paraboloid of sky + sun halo, ordered dither. out: OCEAN_ENV * OCEAN_ENV texels. */
 void ocean_env_bake(uint16_t *out, const ocean_sky_t *sky);
+/* The same at any side (a power of two up to OCEAN_ENV): side * side texels into out. a30 uses 128 (32 KB). */
+void ocean_env_bake_side(uint16_t *out, const ocean_sky_t *sky, unsigned side);
 
 /* The grid for this frame: OCEAN_VERTS vertices into out (row-major, OCEAN_COLS + 1 a row, row 0 nearest). Returns the count, 0 when the camera is not over the water. The eye height
  * is read from view->eye[2] against sky->sea_z. The rows follow the demo's law scaled with the eye height (the nearest row at half the eye height out, the far row 1,120 eye heights). */
