@@ -172,6 +172,20 @@ $(PERCEPTION_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o build/gameplay.o: $(PERCEPTION_STAMP)
 build/level.o build/gameplay.o: EXTRA_CFLAGS += -DPERCEPTION_ON=$(PERCEPTION_ON_NOW)
+# F-OCEAN-GALLERY, campaign side (#444, a30): a campaign image named ...-OCEAN-PARITYTEST.cdi (CDI_OUT) links src/ocean_water.c and compiles level.c's ocean hooks; every other name builds
+# neither (the release and ordinary PARITYTEST campaign level.o unchanged). Own name (CAMPAIGN_OCEAN), so the MP ELF keeps mk/mp.mk's OCEAN_GALLERY. Its own stamp.
+CAMPAIGN_OCEAN ?= $(if $(findstring -OCEAN-,$(CDI_OUT)),1,0)
+CAMPAIGN_OCEAN_NOW = $(if $(filter 1,$(CAMPAIGN_OCEAN)),1,0)
+CAMPAIGN_OCEAN_STAMP = build/ocean_gallery_stamp.txt
+$(CAMPAIGN_OCEAN_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(CAMPAIGN_OCEAN_NOW)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/level.o: $(CAMPAIGN_OCEAN_STAMP)
+ifeq ($(CAMPAIGN_OCEAN_NOW),1)
+OBJS    += build/ocean_water.o
+build/level.o build/ocean_water.o: EXTRA_CFLAGS += -DOCEAN_GALLERY=1
+endif
 # GREN_STAGGER (src/ai.c, tracker F-GRENADE-STAGGER, #122): 1 compiles in the staggered, heading-first grenade walk (used only with DEBUG > RENDER GRENADE FLEE on; ai.o text +961 B, data +4 B).
 # Default = SERIAL_VERBOSE: a PARITYTEST image has it, a release image does not (its ai.o the OpenCE timing, no growth) until her boot. Her A / B: `make disc GREN_STAGGER=0` with a PARITYTEST name. Own stamp.
 GREN_STAGGER ?= $(SERIAL_VERBOSE)
