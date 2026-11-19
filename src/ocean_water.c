@@ -19,6 +19,12 @@ static const sh4der_water_wave_t ocean_waves[] = {
     {0.80f, 0.60f, 0.0017f, 0.25f, 0.62f, 5.3f, 1}
 };
 static float ocean_eye_m;
+/* SH4 (her b9 / b10 open-sea gap, #443): an unsigned <-> float conversion makes GCC switch the FPU to double precision (FPSCR.PR) for a few instructions, and it does not know SH4ZAM's
+ * inline FSRRA needs single precision: in ocean_row's far segments the reciprocal of the row count ran inside that window (sts fpscr / fsrra / lds fpscr in the object), where FSRRA is
+ * undefined on the console, so every row past the first segment was misplaced. Every count in this file goes through a SIGNED int (FLOAT / FTRC, no mode switch); the object has no
+ * FPSCR access left (checked with objdump). */
+static inline float ocean_uf(unsigned u) { return (float)(int)u; }
+static inline unsigned ocean_fu(float f) { return (unsigned)(int)f; }
 static inline float ocean_inv_sqrt(float x) { return shz_inv_sqrtf(x); }   /* x > 0; SH4ZAM's scalar inline on the host test too */
 
 void ocean_sky_zanzibar(ocean_sky_t *sky) {
@@ -64,19 +70,19 @@ void ocean_env_bake(uint16_t *out, const ocean_sky_t *sky) {
     const float sd[3] = {sky->sun[0], sky->sun[2], sky->sun[1]};   /* Halo (x, y, z up) to the demo's frame (x, up, z) */
     unsigned x, y;
     for (y = 0; y < OCEAN_ENV; ++y) for (x = 0; x < OCEAN_ENV; ++x) {
-        const float px = sh4der_fma_((float)x, 2.0f / OCEAN_ENV, 1.0f / OCEAN_ENV - 1.0f), pz = sh4der_fma_((float)y, 2.0f / OCEAN_ENV, 1.0f / OCEAN_ENV - 1.0f);
+        const float px = sh4der_fma_(ocean_uf(x), 2.0f / OCEAN_ENV, 1.0f / OCEAN_ENV - 1.0f), pz = sh4der_fma_(ocean_uf(y), 2.0f / OCEAN_ENV, 1.0f / OCEAN_ENV - 1.0f);
         const float t = ((float)bayer[(y & 3u) * 4u + (x & 3u)] + 0.5f) * (1.0f / 16.0f);
         const float r2 = sh4der_len2_(px, pz), inv = sh4der_recip_pos_(1.0f + r2);
         const float d[3] = {2.0f * px * inv, (1.0f - r2) * inv, 2.0f * pz * inv};   /* hand: scalar products of the paraboloid map */
         float rgb[3];
         ocean_sky_rgb(sky, d, sd, rgb);
-        out[y * OCEAN_ENV + x] = (uint16_t)(((unsigned)sh4der_fma_(sh4der_sat_(rgb[0]), 31.0f, t) << 11) | ((unsigned)sh4der_fma_(sh4der_sat_(rgb[1]), 63.0f, t) << 5) |
-                                            (unsigned)sh4der_fma_(sh4der_sat_(rgb[2]), 31.0f, t));
+        out[y * OCEAN_ENV + x] = (uint16_t)((ocean_fu(sh4der_fma_(sh4der_sat_(rgb[0]), 31.0f, t)) << 11) | (ocean_fu(sh4der_fma_(sh4der_sat_(rgb[1]), 63.0f, t)) << 5) |
+                                            ocean_fu(sh4der_fma_(sh4der_sat_(rgb[2]), 31.0f, t)));
     }
 }
 
 static uint32_t ocean_rgb(float r, float g, float b) {
-    return 0xff000000u | ((uint32_t)sh4der_fma_(sh4der_sat_(r), 255.0f, 0.5f) << 16) | ((uint32_t)sh4der_fma_(sh4der_sat_(g), 255.0f, 0.5f) << 8) | (uint32_t)sh4der_fma_(sh4der_sat_(b), 255.0f, 0.5f);
+    return 0xff000000u | (ocean_fu(sh4der_fma_(sh4der_sat_(r), 255.0f, 0.5f)) << 16) | (ocean_fu(sh4der_fma_(sh4der_sat_(g), 255.0f, 0.5f)) << 8) | ocean_fu(sh4der_fma_(sh4der_sat_(b), 255.0f, 0.5f));
 }
 
 float ocean_water_eye_m(void) { return ocean_eye_m; }
@@ -110,10 +116,10 @@ int ocean_shore_begin(ocean_shore_t *s, uint8_t *buf, const float lo[2], const f
     float w, h;
     if (!(hi[0] >= lo[0] && hi[1] >= lo[1])) return 0;
     w = (hi[0] - lo[0] + 2.0f * OCEAN_SHORE_MARGIN) * inv; h = (hi[1] - lo[1] + 2.0f * OCEAN_SHORE_MARGIN) * inv;
-    s->w = w >= (float)OCEAN_SHORE_MAX_SIDE ? OCEAN_SHORE_MAX_SIDE : (unsigned)w + 1u;
-    s->h = h >= (float)OCEAN_SHORE_MAX_SIDE ? OCEAN_SHORE_MAX_SIDE : (unsigned)h + 1u;
-    s->x0 = sh4der_fma_((float)s->w, -0.5f * OCEAN_SHORE_CELL, 0.5f * (lo[0] + hi[0]));   /* centred on the box: a box wider than the cap loses its two ends alike */
-    s->y0 = sh4der_fma_((float)s->h, -0.5f * OCEAN_SHORE_CELL, 0.5f * (lo[1] + hi[1]));
+    s->w = w >= ocean_uf(OCEAN_SHORE_MAX_SIDE) ? OCEAN_SHORE_MAX_SIDE : ocean_fu(w) + 1u;
+    s->h = h >= ocean_uf(OCEAN_SHORE_MAX_SIDE) ? OCEAN_SHORE_MAX_SIDE : ocean_fu(h) + 1u;
+    s->x0 = sh4der_fma_(ocean_uf(s->w), -0.5f * OCEAN_SHORE_CELL, 0.5f * (lo[0] + hi[0]));   /* centred on the box: a box wider than the cap loses its two ends alike */
+    s->y0 = sh4der_fma_(ocean_uf(s->h), -0.5f * OCEAN_SHORE_CELL, 0.5f * (lo[1] + hi[1]));
     s->m = buf;
     s->offshore_deg = 90.0f;
     memset(buf, 255, s->w * s->h);
@@ -194,7 +200,7 @@ float ocean_shore_m(const ocean_shore_t *s, float x, float y) {
     unsigned x0, x1, y0, y1;
     if (!s || !s->m) return 255.0f;
     fx = sh4der_fma_(x - s->x0, inv, -0.5f); fy = sh4der_fma_(y - s->y0, inv, -0.5f);
-    if (!(fx > -1.0f && fy > -1.0f && fx < (float)s->w && fy < (float)s->h)) return 255.0f;
+    if (!(fx > -1.0f && fy > -1.0f && fx < ocean_uf(s->w) && fy < ocean_uf(s->h))) return 255.0f;
     ax = sh4der_frac_(fx); ay = sh4der_frac_(fy);
     ix = (int)(fx - ax); iy = (int)(fy - ay);
     x0 = ix < 0 ? 0u : (unsigned)ix; y0 = iy < 0 ? 0u : (unsigned)iy;
@@ -230,7 +236,7 @@ static void ocean_turn(sh4der_water_wave_t *w, unsigned n, int ripple, float deg
 
 void ocean_grid_size(unsigned tris, unsigned *cols, unsigned *rows) {
     const unsigned t = tris < OCEAN_TRIS_MIN ? OCEAN_TRIS_MIN : tris > OCEAN_TRIS_MAX ? OCEAN_TRIS_MAX : tris;
-    unsigned r = (unsigned)sh4der_fma_(shz_sqrtf((float)t * (1.0f / 2.5f)), 1.0f, 0.5f), c;   /* t = 2 c r with c = 1.25 r */
+    unsigned r = ocean_fu(sh4der_fma_(shz_sqrtf(ocean_uf(t) * (1.0f / 2.5f)), 1.0f, 0.5f)), c;   /* t = 2 c r with c = 1.25 r */
     r = r < 2u ? 2u : r > OCEAN_MAX_ROWS ? OCEAN_MAX_ROWS : r;
     c = (t + r) / (2u * r);   /* round(t / 2r) */
     *rows = r;
@@ -243,9 +249,9 @@ void ocean_grid_size(unsigned tris, unsigned *cols, unsigned *rows) {
 static float ocean_row(float e, unsigned z, unsigned rows) {
     const unsigned n1 = (3u * rows + 2u) / 5u, n2 = rows / 4u, n3 = rows - n1 - n2;
     const float n0 = 0.25f * e, b = 4.8f * e;
-    if (z <= n1) return sh4der_div_(n0, sh4der_fma_((float)z, -(1.0f - n0 / b) / (float)n1, 1.0f));
-    if (z <= n1 + n2) return b * sh4der_water_exp(sh4der_div_((float)(z - n1) * 2.302585093f, (float)n2));
-    return 10.0f * b * sh4der_water_exp(sh4der_div_((float)(z - n1 - n2) * 3.14988295f, (float)(n3 ? n3 : 1u)));
+    if (z <= n1) return sh4der_div_(n0, sh4der_fma_(ocean_uf(z), -(1.0f - n0 / b) / ocean_uf(n1), 1.0f));
+    if (z <= n1 + n2) return b * sh4der_water_exp(sh4der_div_(ocean_uf(z - n1) * 2.302585093f, ocean_uf(n2)));
+    return 10.0f * b * sh4der_water_exp(sh4der_div_(ocean_uf(z - n1 - n2) * 3.14988295f, ocean_uf(n3 ? n3 : 1u)));
 }
 
 unsigned ocean_water_build(const ocean_sky_t *sky, const ocean_view_t *view, ocean_vertex_t *out) {
@@ -298,9 +304,9 @@ unsigned ocean_water_build_p(const ocean_sky_t *sky, const ocean_view_t *view, c
         float col_step;
         if (depth < 0.25f * f) depth = 0.25f * f;
         half = view->tan_half_fov_x * 1.12f * depth;   /* the frame's width there, 12 % over */
-        col_step = 2.0f * half * shz_invf((float)cols);
+        col_step = 2.0f * half * shz_invf(ocean_uf(cols));
         for (x = 0; x <= cols; ++x) {
-            const float side = sh4der_fma_((float)x * 2.0f * shz_invf((float)cols), half, -half);
+            const float side = sh4der_fma_(ocean_uf(x) * 2.0f * shz_invf(ocean_uf(cols)), half, -half);
             const float px = sh4der_fma_(side, rx, sh4der_fma_(f, fx, ex)), py = sh4der_fma_(side, ry, sh4der_fma_(f, fy, ey));   /* metres, world */
             const float step = row_step > col_step ? row_step : col_step;
             const float gain = ocean_shore_gain(p, ocean_shore_m(p->shore, px * (1.0f / OCEAN_WU_M), py * (1.0f / OCEAN_WU_M)));   /* the field takes wu, gives metres; no field: 255 m, the open sea */
