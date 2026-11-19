@@ -25273,13 +25273,21 @@ static void draw_world_pt(void) {
  * after the world (depth tested against the beach). The reflection texture is the map's OWN sky dome (gsky: its parts and their textures, the clouds and the gradient as the sky draws them)
  * rendered once into a 256 x 256 upper-hemisphere paraboloid by the PVR (pvr_scene_begin_rtt, og_env_render, before the frame after the first water frame); until then, and when the map
  * has no dome, the bake from the sky tag's colours (ocean_env_bake). The DEBUG panel (the demo's controls: both triggers + D-pad down shows / hides it; while shown the D-pad is the
- * panel's: up / down a row, left / right the value, held repeats) tunes the look live, session only (ocean_params_t). */
+ * panel's: up / down a row, left / right the value, held repeats) tunes the look live, session only (ocean_params_t). Her b9 spec (2026-11-19): the shore foam layer (the textured flat
+ * translucent chunks at the sea level, Zanzibar's material 26) draws again over the water, only the untextured plane is skipped; the waves calm toward that layer (a distance field built
+ * from its triangles at load, ocean_shore_*), the swells come in toward it and the ripples go out, every wave a field of the world point and the time (WAVE SCALE fixed). */
 static int og_state;                 /* 0 not tried, 1 on, 2 off (not Zanzibar, or no VRAM) */
 static ocean_sky_t og_sky;
 static pvr_ptr_t og_tex;
 static pvr_poly_hdr_t og_hdr;
 static uint8_t og_env_dome;          /* 1: the dome is to be rendered into og_tex before the next frame, 2 rendered, 3 none (the tag colours' bake stays) */
 static ocean_params_t og_p;
+static uint8_t og_p_set;             /* the panel's values live across a PVR reset (og_state 0 again) */
+static ocean_shore_t og_shore;
+static uint8_t *og_shore_buf;        /* OCEAN_SHORE_MAX_SIDE^2 B, gallery image only, kept for the session */
+static unsigned og_rows_sent;        /* the readout: strips drawn of og_rows (a far edge short of the horizon shows here) */
+static uint8_t og_env_mode = 1;      /* ENV RENDER (her b9 gap bisect): 1 the dome by render to texture, 0 the tag colours' bake only (no RTT scene at all); read at the next match start */
+static int og_lift_cm;               /* WATER LIFT (her b9 gap bisect): the water this many cm over the sea level (a coplanar depth fight with the map's own sea-level surfaces) */
 static unsigned og_cols = OCEAN_COLS, og_rows = OCEAN_ROWS;
 static int og_fog = 1, og_sun_az = 10, og_sun_el = 40;   /* FOG: the frame's fog on the water; the sun, degrees (the sky tag's light: yaw 10, pitch 40) */
 static int og_panel = 1, og_row;
@@ -25296,12 +25304,66 @@ static void og_sun_set(void) {   /* SUN rows: (cos el cos az, cos el sin az, sin
     const shz_sincos_t a = shz_sincosf(SHZ_DEG_TO_RAD((float)og_sun_az)), e = shz_sincosf(SHZ_DEG_TO_RAD((float)og_sun_el));
     og_sky.sun[0] = e.cos * a.cos; og_sky.sun[1] = e.cos * a.sin; og_sky.sun[2] = e.sin;
 }
+/* A translucent chunk whose box is flat at the sea level (Zanzibar: the untextured sea plane, material 0, and the shore foam layer, material 26). */
+static inline int og_sea_chunk(const bsp_chunk *c) {
+    return materials[c->material].kind != 0 && c->hi[2] - c->lo[2] < 0.02f && shz_fabsf(c->lo[2] - og_sky.sea_z) < 0.05f;
+}
+/* The shore field: every flat sea-level chunk WITH a texture is the foam layer; its triangles (strips, convert_bsp.py strip_indices) are marked, then the distance transform. */
+static void og_shore_build(void) {
+    float lo[2] = { 1e9f, 1e9f }, hi[2] = { -1e9f, -1e9f };
+    unsigned n = 0, tris = 0;
+    og_p.shore = NULL;
+    for (uint32_t k = 0; k < counts[2]; k++) {
+        const bsp_chunk *c = &chunks[k];
+        if (!og_sea_chunk(c) || materials[c->material].base == WPN_NONE) continue;
+        lo[0] = c->lo[0] < lo[0] ? c->lo[0] : lo[0]; lo[1] = c->lo[1] < lo[1] ? c->lo[1] : lo[1];
+        hi[0] = c->hi[0] > hi[0] ? c->hi[0] : hi[0]; hi[1] = c->hi[1] > hi[1] ? c->hi[1] : hi[1];
+        n++;
+    }
+    if (!n) { printf("OCEAN GALLERY: no shore layer: the waves are the open sea's everywhere\n"); return; }
+    if (!og_shore_buf) og_shore_buf = malloc(OCEAN_SHORE_MAX_SIDE * OCEAN_SHORE_MAX_SIDE);
+    if (!og_shore_buf || !ocean_shore_begin(&og_shore, og_shore_buf, lo, hi)) { printf("OCEAN GALLERY: no RAM for the %u B shore field\n", OCEAN_SHORE_MAX_SIDE * OCEAN_SHORE_MAX_SIDE); return; }
+    for (uint32_t k = 0; k < counts[2]; k++) {
+        const bsp_chunk *c = &chunks[k];
+        if (!og_sea_chunk(c) || materials[c->material].base == WPN_NONE) continue;
+        const uint16_t *idx = indices + c->first_index, *end = idx + c->index_count;
+        while (idx < end) {
+            const unsigned len = bsp_strips ? *idx++ : (unsigned)(end - idx);
+            for (unsigned i = 0; i + 2 < len && idx + i + 2 < end; i += bsp_strips ? 1u : 3u) {
+                bsp_vertex t0, t1, t2;
+                const bsp_vertex *a = bsp_vertex_get(c->first_vertex + idx[i], &t0), *b = bsp_vertex_get(c->first_vertex + idx[i + 1], &t1), *d = bsp_vertex_get(c->first_vertex + idx[i + 2], &t2);
+                const float pa[2] = { a->x, a->y }, pb[2] = { b->x, b->y }, pd[2] = { d->x, d->y };
+                ocean_shore_mark(&og_shore, pa, pb, pd);
+                tris++;
+            }
+            idx += len;
+        }
+    }
+    ocean_shore_finish(&og_shore);
+    {   /* offshore: from the layer's middle toward the sea floor's (the opaque chunks wholly under the sea level, by box area); the field's own slope when there is none */
+        float sx = 0.0f, sy = 0.0f, sw = 0.0f;
+        for (uint32_t k = 0; k < counts[2]; k++) {
+            const bsp_chunk *c = &chunks[k];
+            if (materials[c->material].kind != 0 || c->hi[2] >= og_sky.sea_z) continue;
+            const float w = (c->hi[0] - c->lo[0]) * (c->hi[1] - c->lo[1]);
+            sx = shz_fmaf(w, 0.5f * (c->lo[0] + c->hi[0]), sx); sy = shz_fmaf(w, 0.5f * (c->lo[1] + c->hi[1]), sy); sw += w;
+        }
+        if (sw > 0.0f) {
+            const float dx = sx / sw - 0.5f * (lo[0] + hi[0]), dy = sy / sw - 0.5f * (lo[1] + hi[1]);
+            if (dx != 0.0f || dy != 0.0f) { const float deg = shz_atan2f(dy, dx) * (180.0f / SHZ_F_PI); og_shore.offshore_deg = deg < 0.0f ? deg + 360.0f : deg; }
+        }
+    }
+    og_p.shore = &og_shore;
+    og_p.ripple_dir = og_shore.offshore_deg;   /* her default: the ripples go out to the horizon, the swells come in */
+    og_p.wave_dir = og_shore.offshore_deg >= 180.0f ? og_shore.offshore_deg - 180.0f : og_shore.offshore_deg + 180.0f;
+    printf("OCEAN GALLERY: shore layer %u chunks %u tris, field %ux%u (%u B), offshore %d deg\n", n, tris, og_shore.w, og_shore.h, og_shore.w * og_shore.h, (int)og_shore.offshore_deg);
+}
 static int og_prepare(void) {
     if (og_state) return og_state == 1;
     og_state = 2;
     if (!og_scene_on()) return 0;
     ocean_sky_zanzibar(&og_sky);
-    ocean_params_default(&og_p);
+    if (!og_p_set) { ocean_params_default(&og_p); og_p_set = 1; og_shore_build(); }
     og_tex = pvr_mem_malloc(OCEAN_ENV * OCEAN_ENV * 2);
     if (!og_tex) { printf("OCEAN GALLERY: env texture %u KB refused, VRAM free %lu KB\n", (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024), (unsigned long)pvr_mem_available() / 1024); return 0; }
     uint16_t *texels = aligned_alloc(32, OCEAN_ENV * OCEAN_ENV * 2);   /* temporary: freed after the upload */
@@ -25312,7 +25374,7 @@ static int og_prepare(void) {
     } else {
         printf("OCEAN GALLERY: no heap for the %u KB tag-colour bake: the dome render alone\n", (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024));
     }
-    og_env_dome = 1;
+    og_env_dome = og_env_mode ? 1 : 3;   /* ENV RENDER TAG COLOURS: the bake stays, og_env_render never runs */
     pvr_poly_cxt_t c;
     pvr_poly_cxt_txr(&c, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, OCEAN_ENV, OCEAN_ENV, og_tex, PVR_FILTER_BILINEAR);
     c.gen.culling = PVR_CULLING_NONE;
@@ -25327,9 +25389,12 @@ static int og_prepare(void) {
     return 1;
 }
 /* The DEBUG panel's rows. */
-enum { OGR_TRIS, OGR_SOURCE, OGR_REFLECT, OGR_FRESNEL, OGR_ENV, OGR_BODY, OGR_GLINT_W, OGR_GLINT_S, OGR_SWELL, OGR_RIPPLE, OGR_TRANS, OGR_FOG, OGR_SUN_AZ, OGR_SUN_EL, OGR_COUNT };
-static const char *const og_row_name[OGR_COUNT] = { "WATER TRIANGLES", "REFLECT SOURCE", "REFLECTION STRENGTH", "FRESNEL POWER", "SKY ENV", "BODY", "GLINT WIDTH", "GLINT STRENGTH",
-    "SWELL", "RIPPLE", "TRANSMISSION", "FOG", "SUN AZIMUTH", "SUN ELEVATION" };
+enum { OGR_TRIS, OGR_SOURCE, OGR_REFLECT, OGR_FRESNEL, OGR_ENV, OGR_LIFT, OGR_BODY, OGR_GLINT_W, OGR_GLINT_S, OGR_TRANS, OGR_FOG, OGR_SUN_AZ, OGR_SUN_EL, OGR_SCALE, OGR_SWELL,
+    OGR_RIPPLE, OGR_RIPPLE_SPEED, OGR_WAVE_DIR, OGR_RIPPLE_DIR, OGR_CALM_W, OGR_CALM_S, OGR_NEAR, OGR_OFFSHORE, OGR_ENV_RENDER, OGR_LIFT_CM, OGR_COUNT };
+static const char *const og_row_name[OGR_COUNT] = { "WATER TRIANGLES", "REFLECT SOURCE", "REFLECTION STRENGTH", "FRESNEL POWER", "SKY ENV", "HORIZON LIFT", "BODY", "GLINT WIDTH",
+    "GLINT STRENGTH", "TRANSMISSION", "FOG", "SUN AZIMUTH", "SUN ELEVATION", "WAVE SCALE", "SWELL", "RIPPLE", "RIPPLE SPEED", "WAVE DIRECTION", "RIPPLE DIRECTION", "SHORE CALM WIDTH",
+    "SHORE CALM STRENGTH", "NEAR-WATER WAVES", "OFFSHORE WAVES", "ENV RENDER", "WATER LIFT" };
+#define OG_PANEL_ROWS 9   /* rows a column: three columns (25 rows) */
 static const char *const og_source_name[OCEAN_SRC_COUNT] = { "SKY", "HORIZON COLOUR", "SUN ONLY", "OFF" };
 static float og_step(float v, int dir, float step, float lo, float hi) { return shz_clampf(shz_fmaf((float)dir, step, v), lo, hi); }
 static void og_change(int dir) {
@@ -25347,6 +25412,17 @@ static void og_change(int dir) {
     case OGR_TRANS: og_p.transmission = og_step(og_p.transmission, dir, 0.1f, 0.0f, 3.0f); break;
     case OGR_FOG: og_fog ^= 1; break;
     case OGR_SUN_AZ: og_sun_az = (og_sun_az + 360 + 10 * dir) % 360; og_sun_set(); break;
+    case OGR_LIFT: og_p.horizon_lift = og_step(og_p.horizon_lift, dir, 1.0f, 0.0f, 20.0f); break;
+    case OGR_SCALE: og_p.wave_scale = og_step(og_p.wave_scale, dir, 0.25f, 0.25f, 8.0f); break;
+    case OGR_RIPPLE_SPEED: og_p.ripple_speed = og_step(og_p.ripple_speed, dir, 0.1f, 0.0f, 4.0f); break;
+    case OGR_WAVE_DIR: og_p.wave_dir = shz_fmodf(og_p.wave_dir + 360.0f + 10.0f * (float)dir, 360.0f); break;
+    case OGR_RIPPLE_DIR: og_p.ripple_dir = shz_fmodf(og_p.ripple_dir + 360.0f + 10.0f * (float)dir, 360.0f); break;
+    case OGR_CALM_W: og_p.calm_width = og_step(og_p.calm_width, dir, 2.0f, 0.0f, 120.0f); break;
+    case OGR_CALM_S: og_p.calm_strength = og_step(og_p.calm_strength, dir, 0.05f, 0.0f, 1.0f); break;
+    case OGR_NEAR: og_p.near_wave = og_step(og_p.near_wave, dir, 0.1f, 0.0f, 4.0f); break;
+    case OGR_OFFSHORE: og_p.offshore_wave = og_step(og_p.offshore_wave, dir, 0.1f, 0.0f, 4.0f); break;
+    case OGR_ENV_RENDER: og_env_mode ^= 1; break;
+    case OGR_LIFT_CM: og_lift_cm = og_lift_cm + 2 * dir < 0 ? 0 : og_lift_cm + 2 * dir > 60 ? 60 : og_lift_cm + 2 * dir; break;
     default: og_sun_el = og_sun_el + 5 * dir < 5 ? 5 : og_sun_el + 5 * dir > 90 ? 90 : og_sun_el + 5 * dir; og_sun_set(); break;
     }
 }
@@ -25385,6 +25461,17 @@ static void og_value(int row, char *buf, size_t cap) {
     case OGR_TRANS: snprintf(buf, cap, "%d %%", (int)(og_p.transmission * 100.0f + 0.5f)); break;
     case OGR_FOG: snprintf(buf, cap, "%s", og_fog ? "WORLD" : "OFF"); break;
     case OGR_SUN_AZ: snprintf(buf, cap, "%d deg", og_sun_az); break;
+    case OGR_LIFT: snprintf(buf, cap, "%d deg", (int)(og_p.horizon_lift + 0.5f)); break;
+    case OGR_SCALE: snprintf(buf, cap, "x %d.%02d", (int)og_p.wave_scale, (int)(og_p.wave_scale * 100.0f + 0.5f) % 100); break;
+    case OGR_RIPPLE_SPEED: snprintf(buf, cap, "%d %%", (int)(og_p.ripple_speed * 100.0f + 0.5f)); break;
+    case OGR_WAVE_DIR: snprintf(buf, cap, "%d deg", (int)(og_p.wave_dir + 0.5f) % 360); break;
+    case OGR_RIPPLE_DIR: snprintf(buf, cap, "%d deg", (int)(og_p.ripple_dir + 0.5f) % 360); break;
+    case OGR_CALM_W: snprintf(buf, cap, og_p.shore ? "%d m" : "%d m (no layer)", (int)(og_p.calm_width + 0.5f)); break;
+    case OGR_CALM_S: snprintf(buf, cap, "%d %%", (int)(og_p.calm_strength * 100.0f + 0.5f)); break;
+    case OGR_NEAR: snprintf(buf, cap, "%d %%", (int)(og_p.near_wave * 100.0f + 0.5f)); break;
+    case OGR_OFFSHORE: snprintf(buf, cap, "%d %%", (int)(og_p.offshore_wave * 100.0f + 0.5f)); break;
+    case OGR_ENV_RENDER: snprintf(buf, cap, "%s%s", og_env_mode ? "DOME" : "TAG COLOURS", (og_env_mode ? og_env_dome == 3 : og_env_dome == 2) ? " (next match)" : ""); break;
+    case OGR_LIFT_CM: snprintf(buf, cap, "%d cm", og_lift_cm); break;
     default: snprintf(buf, cap, "%d deg", og_sun_el); break;
     }
 }
@@ -25394,19 +25481,19 @@ static void og_panel_draw(void) {
     char line[112], v[40];
     og_value(og_row, v, sizeof(v));
     snprintf(line, sizeof(line), "%s: %s", og_row_name[og_row], v);
-    hud_text(30, 330, line, .7f, 60, 0xfff0f0f0u);
+    hud_text(30, 314, line, .7f, 60, 0xfff0f0f0u);
     for (int r = 0; r < OGR_COUNT; r++) {
         og_value(r, v, sizeof(v));
         snprintf(line, sizeof(line), "%c %s %s", r == og_row ? '>' : ' ', og_row_name[r], v);
-        hud_text(r < 7 ? 30 : 330, 352 + (float)(r % 7) * 12, line, .45f, 48, r == og_row ? 0xffffffffu : 0xb0c0c8d0u);
+        hud_text(20 + (float)(r / OG_PANEL_ROWS) * 205, 336 + (float)(r % OG_PANEL_ROWS) * 11, line, .4f, 34, r == og_row ? 0xffffffffu : 0xb0c0c8d0u);
     }
-    snprintf(line, sizeof(line), "water %d.%02d ms  env %u KB %s  VRAM free %lu KB  (L+R+down hides)", (int)og_ms, (int)(og_ms * 100.0f) % 100, (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024),
-             og_env_dome == 2 ? "sky dome" : "tag colours", (unsigned long)(pvr_mem_available() / 1024));
+    snprintf(line, sizeof(line), "water %d.%02d ms  rows %u/%u  env %u KB %s  VRAM free %lu KB  (L+R+down hides)", (int)og_ms, (int)(og_ms * 100.0f) % 100, og_rows_sent, og_rows,
+             (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024), og_env_dome == 2 ? "sky dome" : "tag colours", (unsigned long)(pvr_mem_available() / 1024));
     hud_text(30, 440, line, .45f, 100, 0xb0c0c8d0u);
 }
-/* A translucent chunk whose box is flat at the sea level: Zanzibar's flat water plane and its shore waves layer. */
+/* The chunks the water replaces: the flat sea-level plane WITHOUT a texture (Zanzibar's material 0). The shore foam layer (textured) draws over the water, her b9 spec. */
 static inline int og_skip_chunk(const bsp_chunk *c) {
-    return og_state == 1 && materials[c->material].kind != 0 && c->hi[2] - c->lo[2] < 0.02f && shz_fabsf(c->lo[2] - og_sky.sea_z) < 0.05f;
+    return og_state == 1 && og_sea_chunk(c) && materials[c->material].base == WPN_NONE;
 }
 static void draw_ocean_water(void) {
     if (!og_prepare()) return;
@@ -25419,7 +25506,9 @@ static void draw_ocean_water(void) {
     v.pitch_down = shz_asinf(shz_clampf(-fwd_axis[2], -1.0f, 1.0f));
     v.tan_half_fov_x = frustum_x;
     v.time = (float)(timer_ms_gettime64() % 3600000ull) * 0.001f;   /* one hour of waves; the wrap is the only jump */
-    const unsigned nv = ocean_water_build_p(&og_sky, &v, &og_p, og_grid, &og_cols, &og_rows);
+    ocean_sky_t sky = og_sky;
+    sky.sea_z = shz_fmaf((float)og_lift_cm, 0.01f / OCEAN_WU_M, og_sky.sea_z);   /* WATER LIFT */
+    const unsigned nv = ocean_water_build_p(&sky, &v, &og_p, og_grid, &og_cols, &og_rows);
     if (!nv) return;
     const unsigned stride = og_cols + 1, strip_verts = 2u * stride * og_rows;
     if (verts_left < strip_verts + 6) return;
@@ -25437,10 +25526,12 @@ static void draw_ocean_water(void) {
     if (og_fog) prim_world(&og_hdr);   /* the frame's atmospheric fog; the OP list is open */
     else pvr_prim(&og_hdr, sizeof(og_hdr));   /* FOG OFF: the water unfogged to the horizon */
     unsigned sent = 0;
+    og_rows_sent = 0;
     for (unsigned z = 0; z < og_rows; z++) {
         int whole = 1;
         for (unsigned x = 0; x <= og_cols && whole; x++) whole = og_screen[z * stride + x].ok && og_screen[(z + 1) * stride + x].ok;
         if (!whole) continue;   /* a row pair with a corner behind the eye or off the page: one strip skipped */
+        og_rows_sent++;
         for (unsigned x = 0; x <= og_cols; x++) for (unsigned k = 0; k < 2; k++) {
             const unsigned i = (z + k) * stride + x;
             pvr_vertex_t pv;

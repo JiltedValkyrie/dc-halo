@@ -93,6 +93,139 @@ void ocean_params_default(ocean_params_t *p) {
     p->swell = 1.0f;
     p->ripple = 1.0f;
     p->transmission = 1.0f;
+    p->wave_scale = 2.0f;         /* the demo's scene at a 5 m eye: what b9 drew on the beach, now the same at every height */
+    p->horizon_lift = 3.0f;
+    p->calm_width = 18.0f;
+    p->calm_strength = 0.1f;
+    p->near_wave = 1.0f;
+    p->offshore_wave = 1.5f;
+    p->ripple_speed = 1.0f;
+    p->wave_dir = 270.0f;         /* the map sets both from its shore field (level.c og_prepare): swells in toward the layer, ripples out */
+    p->ripple_dir = 90.0f;
+    p->shore = NULL;
+}
+
+int ocean_shore_begin(ocean_shore_t *s, uint8_t *buf, const float lo[2], const float hi[2]) {
+    const float inv = 1.0f / OCEAN_SHORE_CELL;
+    float w, h;
+    if (!(hi[0] >= lo[0] && hi[1] >= lo[1])) return 0;
+    w = (hi[0] - lo[0] + 2.0f * OCEAN_SHORE_MARGIN) * inv; h = (hi[1] - lo[1] + 2.0f * OCEAN_SHORE_MARGIN) * inv;
+    s->w = w >= (float)OCEAN_SHORE_MAX_SIDE ? OCEAN_SHORE_MAX_SIDE : (unsigned)w + 1u;
+    s->h = h >= (float)OCEAN_SHORE_MAX_SIDE ? OCEAN_SHORE_MAX_SIDE : (unsigned)h + 1u;
+    s->x0 = sh4der_fma_((float)s->w, -0.5f * OCEAN_SHORE_CELL, 0.5f * (lo[0] + hi[0]));   /* centred on the box: a box wider than the cap loses its two ends alike */
+    s->y0 = sh4der_fma_((float)s->h, -0.5f * OCEAN_SHORE_CELL, 0.5f * (lo[1] + hi[1]));
+    s->m = buf;
+    s->offshore_deg = 90.0f;
+    memset(buf, 255, s->w * s->h);
+    return 1;
+}
+
+static float ocean_edge(const float a[2], const float b[2], float x, float y) { return sh4der_fma_(b[0] - a[0], y - a[1], -(b[1] - a[1]) * (x - a[0])); }   /* hand: 2D cross, no SH4ZAM op */
+
+void ocean_shore_mark(ocean_shore_t *s, const float a[2], const float b[2], const float c[2]) {
+    const float inv = 1.0f / OCEAN_SHORE_CELL;
+    const float area = ocean_edge(a, b, c[0], c[1]);
+    float lx = a[0], hx = a[0], ly = a[1], hy = a[1];
+    int x0, x1, y0, y1, x, y;
+    if (area == 0.0f) return;
+    lx = b[0] < lx ? b[0] : lx; lx = c[0] < lx ? c[0] : lx; hx = b[0] > hx ? b[0] : hx; hx = c[0] > hx ? c[0] : hx;
+    ly = b[1] < ly ? b[1] : ly; ly = c[1] < ly ? c[1] : ly; hy = b[1] > hy ? b[1] : hy; hy = c[1] > hy ? c[1] : hy;
+    x0 = (int)shz_floorf((lx - s->x0) * inv); x1 = (int)shz_floorf((hx - s->x0) * inv);
+    y0 = (int)shz_floorf((ly - s->y0) * inv); y1 = (int)shz_floorf((hy - s->y0) * inv);
+    x0 = x0 < 0 ? 0 : x0; y0 = y0 < 0 ? 0 : y0; x1 = x1 >= (int)s->w ? (int)s->w - 1 : x1; y1 = y1 >= (int)s->h ? (int)s->h - 1 : y1;
+    for (y = y0; y <= y1; ++y) for (x = x0; x <= x1; ++x) {
+        const float px = sh4der_fma_((float)x + 0.5f, OCEAN_SHORE_CELL, s->x0), py = sh4der_fma_((float)y + 0.5f, OCEAN_SHORE_CELL, s->y0);
+        const float e0 = ocean_edge(a, b, px, py) * area, e1 = ocean_edge(b, c, px, py) * area, e2 = ocean_edge(c, a, px, py) * area;   /* the sign of the winding folded in */
+        if (e0 >= 0.0f && e1 >= 0.0f && e2 >= 0.0f) s->m[(unsigned)y * s->w + (unsigned)x] = 0;
+    }
+    {   /* a thin triangle no cell centre falls in: its corners' cells */
+        const float *v[3] = {a, b, c};
+        for (x = 0; x < 3; ++x) {
+            const int cx = (int)shz_floorf((v[x][0] - s->x0) * inv), cy = (int)shz_floorf((v[x][1] - s->y0) * inv);
+            if (cx >= 0 && cy >= 0 && cx < (int)s->w && cy < (int)s->h) s->m[(unsigned)cy * s->w + (unsigned)cx] = 0;
+        }
+    }
+}
+
+static void ocean_chamfer(uint8_t *m, unsigned i, unsigned j, unsigned step) {   /* m[i] = min(m[i], m[j] + step), saturating at 255 */
+    const unsigned d = (unsigned)m[j] + step;
+    if (d < m[i]) m[i] = (uint8_t)d;
+}
+
+void ocean_shore_finish(ocean_shore_t *s) {
+    const unsigned w = s->w, h = s->h;
+    const unsigned straight = (unsigned)(OCEAN_SHORE_CELL * OCEAN_WU_M + 0.5f), diagonal = (unsigned)(OCEAN_SHORE_CELL * OCEAN_WU_M * 1.41421356f + 0.5f);
+    float gx = 0.0f, gy = 0.0f;
+    unsigned x, y;
+    for (y = 0; y < h; ++y) for (x = 0; x < w; ++x) {   /* forward: left, up-left, up, up-right */
+        const unsigned i = y * w + x;
+        if (x) ocean_chamfer(s->m, i, i - 1u, straight);
+        if (y) {
+            ocean_chamfer(s->m, i, i - w, straight);
+            if (x) ocean_chamfer(s->m, i, i - w - 1u, diagonal);
+            if (x + 1u < w) ocean_chamfer(s->m, i, i - w + 1u, diagonal);
+        }
+    }
+    for (y = h; y-- > 0;) for (x = w; x-- > 0;) {   /* backward: right, down-right, down, down-left */
+        const unsigned i = y * w + x;
+        if (x + 1u < w) ocean_chamfer(s->m, i, i + 1u, straight);
+        if (y + 1u < h) {
+            ocean_chamfer(s->m, i, i + w, straight);
+            if (x + 1u < w) ocean_chamfer(s->m, i, i + w + 1u, diagonal);
+            if (x) ocean_chamfer(s->m, i, i + w - 1u, diagonal);
+        }
+    }
+    for (y = 1; y + 1u < h; ++y) for (x = 1; x + 1u < w; ++x) {   /* the offshore direction: the field's mean slope over the cells off the layer and inside 255 m */
+        const unsigned i = y * w + x;
+        if (!s->m[i] || s->m[i] == 255u) continue;
+        gx += (float)((int)s->m[i + 1u] - (int)s->m[i - 1u]);
+        gy += (float)((int)s->m[i + w] - (int)s->m[i - w]);
+    }
+    if (gx != 0.0f || gy != 0.0f) {
+        float deg = shz_atan2f(gy, gx) * (180.0f / SHZ_F_PI);
+        s->offshore_deg = deg < 0.0f ? deg + 360.0f : deg;
+    }
+}
+
+float ocean_shore_m(const ocean_shore_t *s, float x, float y) {
+    const float inv = 1.0f / OCEAN_SHORE_CELL;
+    float fx, fy, ax, ay;
+    int ix, iy;
+    unsigned x0, x1, y0, y1;
+    if (!s || !s->m) return 255.0f;
+    fx = sh4der_fma_(x - s->x0, inv, -0.5f); fy = sh4der_fma_(y - s->y0, inv, -0.5f);
+    if (!(fx > -1.0f && fy > -1.0f && fx < (float)s->w && fy < (float)s->h)) return 255.0f;
+    ax = sh4der_frac_(fx); ay = sh4der_frac_(fy);
+    ix = (int)(fx - ax); iy = (int)(fy - ay);
+    x0 = ix < 0 ? 0u : (unsigned)ix; y0 = iy < 0 ? 0u : (unsigned)iy;
+    x1 = ix + 1 >= (int)s->w ? s->w - 1u : (unsigned)(ix + 1); y1 = iy + 1 >= (int)s->h ? s->h - 1u : (unsigned)(iy + 1);
+    return sh4der_lerp_(sh4der_lerp_((float)s->m[y0 * s->w + x0], (float)s->m[y0 * s->w + x1], ax), sh4der_lerp_((float)s->m[y1 * s->w + x0], (float)s->m[y1 * s->w + x1], ax), ay);
+}
+
+static float ocean_smooth(float a, float b, float x) {   /* 0 at a, 1 at b, smooth */
+    const float t = sh4der_sat_(sh4der_div_(x - a, b - a > 1e-3f ? b - a : 1e-3f));
+    return t * t * sh4der_fma_(-2.0f, t, 3.0f);   /* hand: smoothstep's cubic, no SH4ZAM op on a free interval */
+}
+
+float ocean_shore_gain(const ocean_params_t *p, float m) {
+    const float w = p->calm_width > 0.5f ? p->calm_width : 0.5f;
+    const float calm = sh4der_lerp_(p->calm_strength, 1.0f, ocean_smooth(0.0f, w, m));
+    return calm * sh4der_lerp_(p->near_wave, p->offshore_wave, ocean_smooth(w, 4.0f * w, m));
+}
+
+/* Turn the swells (ripple 0) or the ripples (1) of `w` so their mean direction is `deg` (Halo axes); each keeps its angle to the mean. */
+static void ocean_turn(sh4der_water_wave_t *w, unsigned n, int ripple, float deg) {
+    float mx = 0.0f, mz = 0.0f, s, c, ms, mc, rs, rc;
+    unsigned i;
+    for (i = 0; i < n; ++i) if (w[i].ripple == ripple) { mx += w[i].dx; mz += w[i].dz; }
+    if (mx == 0.0f && mz == 0.0f) return;
+    sh4der_sincos_(deg * (3.14159265f / 180.0f), &s, &c);
+    {   const float inv = ocean_inv_sqrt(sh4der_len2_(mx, mz)); ms = mz * inv; mc = mx * inv; }
+    rs = s * mc - c * ms; rc = sh4der_fma_(c, mc, s * ms);   /* hand: the angle difference (deg - mean) by its sine / cosine */
+    for (i = 0; i < n; ++i) if (w[i].ripple == ripple) {
+        const float dx = w[i].dx, dz = w[i].dz;
+        w[i].dx = dx * rc - dz * rs; w[i].dz = sh4der_fma_(dx, rs, dz * rc);
+    }
 }
 
 void ocean_grid_size(unsigned tris, unsigned *cols, unsigned *rows) {
@@ -131,7 +264,9 @@ unsigned ocean_water_build_p(const ocean_sky_t *sky, const ocean_view_t *view, c
     static sh4der_sss_t sss;
     static int sss_ready;
     sh4der_water_wave_t waves[7];
-    const float scale = e * (1.0f / 2.5f), slow = ocean_inv_sqrt(scale);   /* the demo's scene at eye height e: lengths and heights x scale, the deep-water speed / sqrt(scale) */
+    const float scale = p->wave_scale > 0.05f ? p->wave_scale : 0.05f, slow = ocean_inv_sqrt(scale);   /* the demo's scene x WAVE SCALE: lengths and heights x scale, the deep-water speed / sqrt(scale);
+                                                                                                     the waves are a field of the world point and the time only (the eye moves the grid, not the waves) */
+    float lift_s, lift_c;
     const int src = p->source;
     const float mirror = src == OCEAN_SRC_SKY || src == OCEAN_SRC_HORIZON ? 1.0f : 0.0f;   /* the sun and off sources mirror nothing */
     const float sky_share = src == OCEAN_SRC_SKY ? sh4der_sat_(p->env_mix) : 0.0f;
@@ -148,8 +283,11 @@ unsigned ocean_water_build_p(const ocean_sky_t *sky, const ocean_view_t *view, c
     }
     for (x = 0; x < 7; ++x) {
         waves[x] = ocean_waves[x];
-        waves[x].amplitude *= scale * (waves[x].ripple ? p->ripple : p->swell); waves[x].wavelength *= scale; waves[x].speed *= slow;
+        waves[x].amplitude *= scale; waves[x].wavelength *= scale; waves[x].speed *= slow * (waves[x].ripple ? p->ripple_speed : 1.0f);
     }
+    ocean_turn(waves, 7, 0, p->wave_dir);
+    ocean_turn(waves, 7, 1, p->ripple_dir);
+    sh4der_sincos_(p->horizon_lift * (3.14159265f / 180.0f), &lift_s, &lift_c);
     sh4der_sincos_(view->pitch_down, &sp, &cp);
     for (z = 0; z <= rows; ++z) rows_m[z] = ocean_row(e, z, rows);
     for (z = 0; z <= rows; ++z) {
@@ -165,7 +303,8 @@ unsigned ocean_water_build_p(const ocean_sky_t *sky, const ocean_view_t *view, c
             const float side = sh4der_fma_((float)x * 2.0f * shz_invf((float)cols), half, -half);
             const float px = sh4der_fma_(side, rx, sh4der_fma_(f, fx, ex)), py = sh4der_fma_(side, ry, sh4der_fma_(f, fy, ey));   /* metres, world */
             const float step = row_step > col_step ? row_step : col_step;
-            const sh4der_water_surface_t surf = sh4der_water_sample(waves, 7, px, py, view->time, step, 1.0f, 1.0f);
+            const float gain = ocean_shore_gain(p, ocean_shore_m(p->shore, px * (1.0f / OCEAN_WU_M), py * (1.0f / OCEAN_WU_M)));   /* the field takes wu, gives metres; no field: 255 m, the open sea */
+            const sh4der_water_surface_t surf = sh4der_water_sample(waves, 7, px, py, view->time, step, p->swell * gain, p->ripple * gain);
             float n[3], vw[3], r[3], trans[3], rgb[3];
             float ndv, fresnel, weight, crest, light, base, flat, lobe;
             ocean_vertex_t *o = &out[z * (cols + 1) + x];
@@ -174,7 +313,12 @@ unsigned ocean_water_build_p(const ocean_sky_t *sky, const ocean_view_t *view, c
             ndv = sh4der_sat_(sh4der_dot3_(n, vw));
             fresnel = sh4der_fma_(0.9796f, shz_powf(1.0f - ndv, p->fresnel_power), 0.0204f);   /* Schlick's form with the exponent free (5 = sh4der_water_fresnel) */
             weight = sh4der_sat_(fresnel * p->reflect) * mirror;   /* the reflection's share, a full mirror at most */
-            sh4der_water_reflect(n, vw, r); ocean_env_uv(r, &o->u, &o->v);
+            sh4der_water_reflect(n, vw, r);
+            if (r[1] < lift_s) {   /* HORIZON LIFT: the look-up direction no lower than the lift (the dome's band under the horizon is land, not sky) */
+                const float k = lift_c * ocean_inv_sqrt(sh4der_fma_(r[0], r[0], r[2] * r[2]) + 1e-12f);
+                const float rl[3] = {r[0] * k, lift_s, r[2] * k};
+                ocean_env_uv(rl, &o->u, &o->v);
+            } else ocean_env_uv(r, &o->u, &o->v);
             crest = sh4der_sat_(sh4der_fma_(surf.height * (1.0f / scale), 3.4f, 0.34f));
             sh4der_water_crest_sss(&sss, vw, sd, n, crest, 0.4f, 4.4f, 1.0f - fresnel, 1.0f, trans);   /* no shadow: visibility 1 (SH4DOW is off) */
             light = sh4der_sat_(sh4der_dot3_(n, sd));

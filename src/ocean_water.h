@@ -51,6 +51,25 @@ typedef struct ocean_view {
     float time;              /* seconds, drives the waves */
 } ocean_view_t;
 
+/* The distance to the map's shore layer (the textured foam layer at the sea level, Zanzibar's material 26): a field of metres (0..255, 255 = that far or more) over the
+ * layer's box plus a margin, OCEAN_SHORE_CELL wu cells, built at load (ocean_shore_begin / ocean_shore_mark / ocean_shore_finish); the waves calm toward it. */
+#define OCEAN_SHORE_CELL 2.0f                  /* wu a cell (6.1 m) */
+#define OCEAN_SHORE_MARGIN 80.0f               /* wu round the layer's box (244 m: past 255 m every cell is 255) */
+#define OCEAN_SHORE_MAX_SIDE 160u              /* cells a side at most: 25,600 B */
+typedef struct ocean_shore {
+    float x0, y0;            /* the field's corner, wu */
+    unsigned w, h;           /* cells */
+    uint8_t *m;              /* metres to the layer, row-major (w x h B, byte access) */
+    float offshore_deg;      /* the mean direction away from the layer over the water cells, degrees (Halo axes: 0 = +x, 90 = +y) */
+} ocean_shore_t;
+/* Size the field for the layer's box (wu) into buf (OCEAN_SHORE_MAX_SIDE^2 B), every cell far. Returns 0 if the box is empty. */
+int ocean_shore_begin(ocean_shore_t *s, uint8_t *buf, const float lo[2], const float hi[2]);
+/* One triangle of the layer (wu, x y): the cells whose centre it covers are distance 0. */
+void ocean_shore_mark(ocean_shore_t *s, const float a[2], const float b[2], const float c[2]);
+/* The distance transform (two chamfer passes, 6 / 9 m a cell straight / diagonal) and the offshore direction. */
+void ocean_shore_finish(ocean_shore_t *s);
+/* Metres to the layer at a world point (wu), bilinear; 255 off the field or with no field. */
+float ocean_shore_m(const ocean_shore_t *s, float x, float y);
 /* What the water mirrors (REFLECT SOURCE): the sky picture (the env texture, mixed with the flat horizon colour by env_mix), the flat horizon colour alone, the sun's glint alone, nothing. */
 enum { OCEAN_SRC_SKY, OCEAN_SRC_HORIZON, OCEAN_SRC_SUN, OCEAN_SRC_OFF, OCEAN_SRC_COUNT };
 
@@ -67,6 +86,16 @@ typedef struct ocean_params {
     float swell;             /* SWELL: the four swells' height x this (on top of the eye height / 2.5 m scaling) */
     float ripple;            /* RIPPLE: the three ripples' height x this */
     float transmission;      /* TRANSMISSION: the crest's light through the water x this */
+    float wave_scale;        /* WAVE SCALE: the demo's waves x this in length and height (its speed / sqrt): fixed, not the eye height (b9 scaled with it: walking rescaled every wave) */
+    float horizon_lift;      /* HORIZON LIFT, degrees: the reflection never looks lower than this over the horizon (the dome's band under the horizon is land) */
+    float calm_width;        /* SHORE CALM WIDTH, metres from the shore layer the waves take to come back */
+    float calm_strength;     /* SHORE CALM STRENGTH: the waves at the layer, x (0 = flat) */
+    float near_wave;         /* NEAR-WATER WAVES: the waves just past the calm band, x */
+    float offshore_wave;     /* OFFSHORE WAVES: the waves far from the layer (4 calm widths on), x */
+    float ripple_speed;      /* RIPPLE SPEED: the ripples' speed x this */
+    float wave_dir;          /* WAVE DIRECTION, degrees (Halo axes): where the swells travel to */
+    float ripple_dir;        /* RIPPLE DIRECTION, degrees: where the ripples travel to */
+    const ocean_shore_t *shore;   /* the shore field, NULL: open sea everywhere */
 } ocean_params_t;
 
 void ocean_params_default(ocean_params_t *p);
@@ -92,6 +121,8 @@ unsigned ocean_water_build(const ocean_sky_t *sky, const ocean_view_t *view, oce
 /* The same with the look `p`: (cols + 1) x (rows + 1) vertices into out (room for OCEAN_MAX_VERTS), the grid's size in *cols, *rows. Returns the count, 0 as above. */
 unsigned ocean_water_build_p(const ocean_sky_t *sky, const ocean_view_t *view, const ocean_params_t *p, ocean_vertex_t *out, unsigned *cols, unsigned *rows);
 
+/* The waves' strength at `m` metres from the shore layer: SHORE CALM to NEAR-WATER over the calm width, then to OFFSHORE by 4 calm widths. */
+float ocean_shore_gain(const ocean_params_t *p, float m);
 /* The eye height over the sea in metres of the last build (the serial / DEBUG line). */
 float ocean_water_eye_m(void);
 
