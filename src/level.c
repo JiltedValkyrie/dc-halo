@@ -25269,43 +25269,140 @@ static void draw_world_pt(void) {
 
 #if OCEAN_GALLERY
 /* F-OCEAN-GALLERY (a gallery-only MP image, mk/mp.mk OCEAN_GALLERY; src/ocean_water.h): on Zanzibar the demo's water replaces the map's own sea. The sea is the baked flat plane at z = -3.0 wu
- * (the two translucent chunk groups, 21 + 340 triangles, whose boxes are flat at the sea level: og_skip_chunk), and the water is a 25 x 20 grid that follows the camera, drawn in the OP list
- * after the world (depth tested against the beach), under the frame's fog. The sky stays the map's own; the reflection texture is baked once at the first frame from its tag's colours. */
+ * (the two translucent chunk groups, 21 + 340 triangles, whose boxes are flat at the sea level: og_skip_chunk), and the water is a grid that follows the camera, drawn in the OP list
+ * after the world (depth tested against the beach). The reflection texture is the map's OWN sky dome (gsky: its parts and their textures, the clouds and the gradient as the sky draws them)
+ * rendered once into a 256 x 256 upper-hemisphere paraboloid by the PVR (pvr_scene_begin_rtt, og_env_render, before the frame after the first water frame); until then, and when the map
+ * has no dome, the bake from the sky tag's colours (ocean_env_bake). The DEBUG panel (the demo's controls: both triggers + D-pad down shows / hides it; while shown the D-pad is the
+ * panel's: up / down a row, left / right the value, held repeats) tunes the look live, session only (ocean_params_t). */
 static int og_state;                 /* 0 not tried, 1 on, 2 off (not Zanzibar, or no VRAM) */
 static ocean_sky_t og_sky;
 static pvr_ptr_t og_tex;
 static pvr_poly_hdr_t og_hdr;
-static ocean_vertex_t og_grid[OCEAN_VERTS] __attribute__((aligned(32)));
-static struct { float x, y, z; uint8_t ok; } og_screen[OCEAN_VERTS];
+static uint8_t og_env_dome;          /* 1: the dome is to be rendered into og_tex before the next frame, 2 rendered, 3 none (the tag colours' bake stays) */
+static ocean_params_t og_p;
+static unsigned og_cols = OCEAN_COLS, og_rows = OCEAN_ROWS;
+static int og_fog = 1, og_sun_az = 10, og_sun_el = 40;   /* FOG: the frame's fog on the water; the sun, degrees (the sky tag's light: yaw 10, pitch 40) */
+static int og_panel = 1, og_row;
+static uint32_t og_us_acc, og_frames;
+static float og_ms;
+static ocean_vertex_t og_grid[OCEAN_MAX_VERTS] __attribute__((aligned(32)));
+static struct { float x, y, z; uint8_t ok; } og_screen[OCEAN_MAX_VERTS];
 /* The gallery scene: an offline match on Zanzibar of this image. No bots, no pickups, no vehicles (the rows below), the assault rifle in the human's hands is the variant's own start (mp_level_human_loadout). */
 static inline int og_scene_on(void) {
     const map_info_t *mi = mp_mode == 1 ? map_info(map_current()) : NULL;
     return mi && mi->id && !strcmp(mi->id, "zanzibar");
+}
+static void og_sun_set(void) {   /* SUN rows: (cos el cos az, cos el sin az, sin el), Halo axes */
+    const shz_sincos_t a = shz_sincosf(SHZ_DEG_TO_RAD((float)og_sun_az)), e = shz_sincosf(SHZ_DEG_TO_RAD((float)og_sun_el));
+    og_sky.sun[0] = e.cos * a.cos; og_sky.sun[1] = e.cos * a.sin; og_sky.sun[2] = e.sin;
 }
 static int og_prepare(void) {
     if (og_state) return og_state == 1;
     og_state = 2;
     if (!og_scene_on()) return 0;
     ocean_sky_zanzibar(&og_sky);
-    uint16_t *texels = aligned_alloc(32, OCEAN_ENV * OCEAN_ENV * 2);   /* temporary: freed after the upload */
-    if (!texels) { printf("OCEAN GALLERY: no heap for the %u KB env bake\n", (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024)); return 0; }
+    ocean_params_default(&og_p);
     og_tex = pvr_mem_malloc(OCEAN_ENV * OCEAN_ENV * 2);
-    if (!og_tex) { printf("OCEAN GALLERY: env texture %u KB refused, VRAM free %lu KB\n", (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024), (unsigned long)pvr_mem_available() / 1024); free(texels); return 0; }
-    ocean_env_bake(texels, &og_sky);
-    pvr_txr_load(texels, og_tex, OCEAN_ENV * OCEAN_ENV * 2);
-    free(texels);
+    if (!og_tex) { printf("OCEAN GALLERY: env texture %u KB refused, VRAM free %lu KB\n", (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024), (unsigned long)pvr_mem_available() / 1024); return 0; }
+    uint16_t *texels = aligned_alloc(32, OCEAN_ENV * OCEAN_ENV * 2);   /* temporary: freed after the upload */
+    if (texels) {
+        ocean_env_bake(texels, &og_sky);
+        pvr_txr_load(texels, og_tex, OCEAN_ENV * OCEAN_ENV * 2);
+        free(texels);
+    } else {
+        printf("OCEAN GALLERY: no heap for the %u KB tag-colour bake: the dome render alone\n", (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024));
+    }
+    og_env_dome = 1;
     pvr_poly_cxt_t c;
     pvr_poly_cxt_txr(&c, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, OCEAN_ENV, OCEAN_ENV, og_tex, PVR_FILTER_BILINEAR);
     c.gen.culling = PVR_CULLING_NONE;
-    c.gen.specular = 1;   /* the offset colour: the water's body, the transmission and the sun's glitter are added after the texture */
+    c.gen.specular = 1;   /* the offset colour: the water's body, the flat reflection, the transmission and the sun's glitter are added after the texture */
     c.txr.env = PVR_TXRENV_MODULATE;
     c.txr.uv_clamp = PVR_UVCLAMP_UV;
     pvr_poly_compile(&og_hdr, &c);
-    printf("OCEAN GALLERY: water %u x %u = %u triangles, %u vertices, env %ux%u RGB565 %u KB\n", (unsigned)OCEAN_COLS, (unsigned)OCEAN_ROWS, (unsigned)OCEAN_TRIS, (unsigned)OCEAN_VERTS,
-           (unsigned)OCEAN_ENV, (unsigned)OCEAN_ENV, (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024));
+    printf("OCEAN GALLERY: water %u triangles (DEBUG panel 200..%u), env %ux%u RGB565 %u KB\n", (unsigned)OCEAN_TRIS, (unsigned)OCEAN_TRIS_MAX, (unsigned)OCEAN_ENV, (unsigned)OCEAN_ENV,
+           (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024));
     printf("VRAM LEDGER: ocean env %u KB, %lu KB free\n", (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024), (unsigned long)pvr_mem_available() / 1024);
     og_state = 1;
     return 1;
+}
+/* The DEBUG panel's rows. */
+enum { OGR_TRIS, OGR_SOURCE, OGR_REFLECT, OGR_FRESNEL, OGR_ENV, OGR_BODY, OGR_GLINT_W, OGR_GLINT_S, OGR_SWELL, OGR_RIPPLE, OGR_TRANS, OGR_FOG, OGR_SUN_AZ, OGR_SUN_EL, OGR_COUNT };
+static const char *const og_row_name[OGR_COUNT] = { "WATER TRIANGLES", "REFLECT SOURCE", "REFLECTION STRENGTH", "FRESNEL POWER", "SKY ENV", "BODY", "GLINT WIDTH", "GLINT STRENGTH",
+    "SWELL", "RIPPLE", "TRANSMISSION", "FOG", "SUN AZIMUTH", "SUN ELEVATION" };
+static const char *const og_source_name[OCEAN_SRC_COUNT] = { "SKY", "HORIZON COLOUR", "SUN ONLY", "OFF" };
+static float og_step(float v, int dir, float step, float lo, float hi) { return shz_clampf(shz_fmaf((float)dir, step, v), lo, hi); }
+static void og_change(int dir) {
+    switch (og_row) {
+    case OGR_TRIS: og_p.tris = (unsigned)og_step((float)og_p.tris, dir, OCEAN_TRIS_STEP, OCEAN_TRIS_MIN, OCEAN_TRIS_MAX); break;
+    case OGR_SOURCE: og_p.source = (og_p.source + OCEAN_SRC_COUNT + dir) % OCEAN_SRC_COUNT; break;
+    case OGR_REFLECT: og_p.reflect = og_step(og_p.reflect, dir, 0.1f, 0.0f, 3.0f); break;
+    case OGR_FRESNEL: og_p.fresnel_power = og_step(og_p.fresnel_power, dir, 0.5f, 1.0f, 8.0f); break;
+    case OGR_ENV: og_p.env_mix = og_step(og_p.env_mix, dir, 0.1f, 0.0f, 1.0f); break;
+    case OGR_BODY: og_p.body_gain = og_step(og_p.body_gain, dir, 0.5f, 0.0f, 12.0f); break;
+    case OGR_GLINT_W: og_p.glint_width = og_step(og_p.glint_width, dir, 10.0f, 10.0f, 320.0f); break;
+    case OGR_GLINT_S: og_p.glint_strength = og_step(og_p.glint_strength, dir, 0.1f, 0.0f, 3.0f); break;
+    case OGR_SWELL: og_p.swell = og_step(og_p.swell, dir, 0.1f, 0.0f, 3.0f); break;
+    case OGR_RIPPLE: og_p.ripple = og_step(og_p.ripple, dir, 0.1f, 0.0f, 3.0f); break;
+    case OGR_TRANS: og_p.transmission = og_step(og_p.transmission, dir, 0.1f, 0.0f, 3.0f); break;
+    case OGR_FOG: og_fog ^= 1; break;
+    case OGR_SUN_AZ: og_sun_az = (og_sun_az + 360 + 10 * dir) % 360; og_sun_set(); break;
+    default: og_sun_el = og_sun_el + 5 * dir < 5 ? 5 : og_sun_el + 5 * dir > 90 ? 90 : og_sun_el + 5 * dir; og_sun_set(); break;
+    }
+}
+/* The pad (the gameplay loop, after controls_dc_poll): both triggers + D-pad down shows / hides the panel; while shown the D-pad bits are the panel's and are taken out of the
+ * player's input (some schemes jump or light the flashlight on the D-pad), the sticks, triggers and buttons stay the player's. Left / right repeat after 0.4 s, every 0.08 s. */
+static void og_pad(controls_input_t *in, float dt) {
+    static uint32_t prev;
+    static float held;
+    const uint32_t dpad = (1u << PAD_DUP) | (1u << PAD_DDOWN) | (1u << PAD_DLEFT) | (1u << PAD_DRIGHT);
+    if (og_state != 1) return;
+    const uint32_t now = in->pad & dpad, pressed = now & ~prev;
+    prev = now;
+    if ((pressed & (1u << PAD_DDOWN)) && in->ltrig > 64 && in->rtrig > 64) { og_panel ^= 1; in->pad &= ~dpad; return; }
+    if (!og_panel) return;
+    in->pad &= ~dpad;
+    if (pressed & (1u << PAD_DUP)) og_row = (og_row + OGR_COUNT - 1) % OGR_COUNT;
+    if (pressed & (1u << PAD_DDOWN)) og_row = (og_row + 1) % OGR_COUNT;
+    const int dir = (now & (1u << PAD_DRIGHT)) ? 1 : (now & (1u << PAD_DLEFT)) ? -1 : 0;
+    if (!dir) { held = 0.0f; return; }
+    if (pressed & ((1u << PAD_DLEFT) | (1u << PAD_DRIGHT))) { og_change(dir); held = 0.0f; return; }
+    held += dt;
+    if (held >= 0.4f) { og_change(dir); held -= 0.08f; }
+}
+static void og_value(int row, char *buf, size_t cap) {
+    switch (row) {
+    case OGR_TRIS: snprintf(buf, cap, "%u (%u x %u)", 2u * og_cols * og_rows, og_cols, og_rows); break;
+    case OGR_SOURCE: snprintf(buf, cap, "%s", og_source_name[og_p.source]); break;
+    case OGR_REFLECT: snprintf(buf, cap, "%d %%", (int)(og_p.reflect * 100.0f + 0.5f)); break;
+    case OGR_FRESNEL: snprintf(buf, cap, "%d.%d", (int)og_p.fresnel_power, (int)(og_p.fresnel_power * 10.0f + 0.5f) % 10); break;
+    case OGR_ENV: snprintf(buf, cap, "%d %% sky", (int)(og_p.env_mix * 100.0f + 0.5f)); break;
+    case OGR_BODY: snprintf(buf, cap, "x %d.%d", (int)og_p.body_gain, (int)(og_p.body_gain * 10.0f + 0.5f) % 10); break;
+    case OGR_GLINT_W: snprintf(buf, cap, "%d", (int)og_p.glint_width); break;
+    case OGR_GLINT_S: snprintf(buf, cap, "%d %%", (int)(og_p.glint_strength * 100.0f + 0.5f)); break;
+    case OGR_SWELL: snprintf(buf, cap, "%d %%", (int)(og_p.swell * 100.0f + 0.5f)); break;
+    case OGR_RIPPLE: snprintf(buf, cap, "%d %%", (int)(og_p.ripple * 100.0f + 0.5f)); break;
+    case OGR_TRANS: snprintf(buf, cap, "%d %%", (int)(og_p.transmission * 100.0f + 0.5f)); break;
+    case OGR_FOG: snprintf(buf, cap, "%s", og_fog ? "WORLD" : "OFF"); break;
+    case OGR_SUN_AZ: snprintf(buf, cap, "%d deg", og_sun_az); break;
+    default: snprintf(buf, cap, "%d deg", og_sun_el); break;
+    }
+}
+/* The panel (render_world, with the 2D overlays): the picked row large, every value small, the water's ms and its VRAM. */
+static void og_panel_draw(void) {
+    if (og_state != 1 || !og_panel) return;
+    char line[112], v[40];
+    og_value(og_row, v, sizeof(v));
+    snprintf(line, sizeof(line), "%s: %s", og_row_name[og_row], v);
+    hud_text(30, 330, line, .7f, 60, 0xfff0f0f0u);
+    for (int r = 0; r < OGR_COUNT; r++) {
+        og_value(r, v, sizeof(v));
+        snprintf(line, sizeof(line), "%c %s %s", r == og_row ? '>' : ' ', og_row_name[r], v);
+        hud_text(r < 7 ? 30 : 330, 352 + (float)(r % 7) * 12, line, .45f, 48, r == og_row ? 0xffffffffu : 0xb0c0c8d0u);
+    }
+    snprintf(line, sizeof(line), "water %d.%02d ms  env %u KB %s  VRAM free %lu KB  (L+R+down hides)", (int)og_ms, (int)(og_ms * 100.0f) % 100, (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024),
+             og_env_dome == 2 ? "sky dome" : "tag colours", (unsigned long)(pvr_mem_available() / 1024));
+    hud_text(30, 440, line, .45f, 100, 0xb0c0c8d0u);
 }
 /* A translucent chunk whose box is flat at the sea level: Zanzibar's flat water plane and its shore waves layer. */
 static inline int og_skip_chunk(const bsp_chunk *c) {
@@ -25313,6 +25410,7 @@ static inline int og_skip_chunk(const bsp_chunk *c) {
 }
 static void draw_ocean_water(void) {
     if (!og_prepare()) return;
+    const uint64_t t0 = timer_us_gettime64();
     ocean_view_t v;
     float rl = shz_vec2_magnitude(shz_vec2_init(right_axis[0], right_axis[1]));
     if (rl < 1e-4f) return;
@@ -25321,9 +25419,11 @@ static void draw_ocean_water(void) {
     v.pitch_down = shz_asinf(shz_clampf(-fwd_axis[2], -1.0f, 1.0f));
     v.tan_half_fov_x = frustum_x;
     v.time = (float)(timer_ms_gettime64() % 3600000ull) * 0.001f;   /* one hour of waves; the wrap is the only jump */
-    if (ocean_water_build(&og_sky, &v, og_grid) != OCEAN_VERTS) return;
-    if (verts_left < OCEAN_STRIP_VERTS + 6) return;
-    for (unsigned i = 0; i < OCEAN_VERTS; i++) {
+    const unsigned nv = ocean_water_build_p(&og_sky, &v, &og_p, og_grid, &og_cols, &og_rows);
+    if (!nv) return;
+    const unsigned stride = og_cols + 1, strip_verts = 2u * stride * og_rows;
+    if (verts_left < strip_verts + 6) return;
+    for (unsigned i = 0; i < nv; i++) {
         float p[3] = { og_grid[i].x, og_grid[i].y, og_grid[i].z }, q[3];
         to_camera(p, q);
         og_screen[i].ok = q[2] > near_z && q[2] < 10000.0f;
@@ -25334,16 +25434,17 @@ static void draw_ocean_water(void) {
         og_screen[i].z = inv;
         if (shz_fabsf(og_screen[i].x) > 8000.0f || shz_fabsf(og_screen[i].y) > 8000.0f) og_screen[i].ok = 0;   /* a near row's far-off-screen corner: never sent */
     }
-    prim_world(&og_hdr);   /* the frame's atmospheric fog; the OP list is open */
+    if (og_fog) prim_world(&og_hdr);   /* the frame's atmospheric fog; the OP list is open */
+    else pvr_prim(&og_hdr, sizeof(og_hdr));   /* FOG OFF: the water unfogged to the horizon */
     unsigned sent = 0;
-    for (unsigned z = 0; z < OCEAN_ROWS; z++) {
+    for (unsigned z = 0; z < og_rows; z++) {
         int whole = 1;
-        for (unsigned x = 0; x <= OCEAN_COLS && whole; x++) whole = og_screen[z * (OCEAN_COLS + 1) + x].ok && og_screen[(z + 1) * (OCEAN_COLS + 1) + x].ok;
+        for (unsigned x = 0; x <= og_cols && whole; x++) whole = og_screen[z * stride + x].ok && og_screen[(z + 1) * stride + x].ok;
         if (!whole) continue;   /* a row pair with a corner behind the eye or off the page: one strip skipped */
-        for (unsigned x = 0; x <= OCEAN_COLS; x++) for (unsigned k = 0; k < 2; k++) {
-            const unsigned i = (z + k) * (OCEAN_COLS + 1) + x;
+        for (unsigned x = 0; x <= og_cols; x++) for (unsigned k = 0; k < 2; k++) {
+            const unsigned i = (z + k) * stride + x;
             pvr_vertex_t pv;
-            pv.flags = (x == OCEAN_COLS && k) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+            pv.flags = (x == og_cols && k) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
             pv.x = og_screen[i].x; pv.y = og_screen[i].y; pv.z = og_screen[i].z;
             pv.u = og_grid[i].u; pv.v = og_grid[i].v; pv.argb = og_grid[i].argb; pv.oargb = og_grid[i].oargb;
             ta_vertex(&pv);
@@ -25352,7 +25453,9 @@ static void draw_ocean_water(void) {
     }
     verts_left = verts_left > sent ? verts_left - sent : 0;
     frame_vertices += sent;
-    frame_triangles += sent > 2 ? sent - 2 * (sent / (2 * (OCEAN_COLS + 1))) : 0;
+    frame_triangles += sent > 2 ? sent - 2 * (sent / (2 * stride)) : 0;
+    og_us_acc += (uint32_t)(timer_us_gettime64() - t0);
+    if (++og_frames >= 30u) { og_ms = (float)og_us_acc * (1.0e-3f / 30.0f); og_us_acc = 0; og_frames = 0; }   /* the panel's ms: the mean of 30 frames (build + transform + submit) */
 }
 #endif
 
@@ -28697,6 +28800,72 @@ static void gsky_load(int sky) {
     }
 }
 
+#if OCEAN_GALLERY
+/* The map's sky dome into the reflection texture (render_world, before the frame's scene): each dome vertex's direction to the paraboloid point the water's lookup reads
+ * (src/ocean_water.c ocean_env_uv: u from x, v from y over 1 + z, Halo axes), the parts under their own headers as the sky draws them, the flat horizon colour behind. A vertex below the
+ * horizon goes to the horizon ring (the lookup reads the horizon there too). Once: the match sky does not drift (MP_SKY_CLOUD_DRIFT). */
+static void og_env_vertex(const float *sv, uint32_t flags, float z) {
+    float d[3] = { sv[0], sv[1], sv[2] };
+    shz_vec3_t n = shz_vec3_normalize_safe(shz_vec3_init(d[0], d[1], d[2]));
+    if (n.z < 0.0f) { const shz_vec2_t h = shz_vec2_normalize_safe(shz_vec2_init(n.x, n.y)); n = shz_vec3_init(h.x, h.y, 0.0f); }
+    const float inv = shz_invf(1.0f + n.z);
+    pvr_vertex_t v;
+    v.flags = flags;
+    v.x = shz_fmaf(0.499f * n.x, inv, 0.5f) * (float)OCEAN_ENV;
+    v.y = shz_fmaf(0.499f * n.y, inv, 0.5f) * (float)OCEAN_ENV;
+    v.z = z;
+    v.u = sv[3]; v.v = sv[4];
+    v.argb = 0xffffffffu; v.oargb = 0;
+    pvr_prim(&v, sizeof(v));
+}
+static void og_env_parts(int blended) {
+    for (unsigned p = 0; p < gsky.np; p++) {
+        const gsky_part_t *gp = &gsky.part[p];
+        if (gp->blended != blended || gp->sheen || !gp->count) continue;
+        const float z = 1.0f + (float)p;   /* later regions in front, as the sky draws them */
+        pvr_prim((void *)&gp->hdr, sizeof(gp->hdr));
+        for (unsigned t = gp->first; t + 2 < (unsigned)gp->first + gp->count; t += 3) {
+            og_env_vertex(gsky.v[gsky.idx[t]], PVR_CMD_VERTEX, z);
+            og_env_vertex(gsky.v[gsky.idx[t + 1]], PVR_CMD_VERTEX, z);
+            og_env_vertex(gsky.v[gsky.idx[t + 2]], PVR_CMD_VERTEX_EOL, z);
+        }
+    }
+}
+static void og_env_render(void) {
+    if (og_state != 1 || og_env_dome != 1) return;
+    og_env_dome = 3;
+    if (!gsky.nv || sky_index != gsky.sky) { printf("OCEAN GALLERY: no sky dome in this cluster: the reflection keeps the sky tag's colours\n"); return; }
+    pvr_wait_ready();
+    if (pvr_scene_begin_rtt(og_tex, OCEAN_ENV, OCEAN_ENV, OCEAN_ENV) < 0) { printf("OCEAN GALLERY: render to texture refused: the sky tag's colours stay\n"); return; }
+    pvr_list_begin(PVR_LIST_OP_POLY);
+    {   /* the horizon colour behind the dome (where it has no part) */
+        pvr_poly_cxt_t c;
+        pvr_poly_hdr_t h;
+        pvr_poly_cxt_col(&c, PVR_LIST_OP_POLY);
+        c.gen.culling = PVR_CULLING_NONE;
+        pvr_poly_compile(&h, &c);
+        pvr_prim(&h, sizeof(h));
+        const uint32_t col = 0xff000000u | ((uint32_t)(og_sky.horizon[0] * 255.0f) << 16) | ((uint32_t)(og_sky.horizon[1] * 255.0f) << 8) | (uint32_t)(og_sky.horizon[2] * 255.0f);
+        for (unsigned i = 0; i < 4; i++) {
+            pvr_vertex_t v = { 0 };
+            v.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+            v.x = (i & 1u) ? (float)OCEAN_ENV : 0.0f; v.y = (i & 2u) ? (float)OCEAN_ENV : 0.0f; v.z = 0.5f;
+            v.argb = col;
+            pvr_prim(&v, sizeof(v));
+        }
+    }
+    og_env_parts(0);
+    pvr_list_finish();
+    pvr_list_begin(PVR_LIST_TR_POLY);
+    og_env_parts(1);
+    pvr_list_finish();
+    pvr_scene_finish();
+    pvr_wait_ready();
+    og_env_dome = 2;
+    printf("OCEAN GALLERY: the sky dome (%u parts, %u tris) rendered into the %ux%u reflection\n", (unsigned)gsky.np, (unsigned)gsky.ni / 3u, (unsigned)OCEAN_ENV, (unsigned)OCEAN_ENV);
+}
+#endif
+
 static int gsky_xf_frame;   /* gsky.xv holds this frame's view-space vertices (render_world clears it): the opaque and the translucent pass share one transform */
 static void gsky_draw(int blended) {
     if (!gsky.nv || sky_index != gsky.sky) return;
@@ -30786,6 +30955,9 @@ static void render_world(void) {
     int gpu_valid=pvr_get_stats(&gpu_stats)==0 && gpu_stats.rnd_last_time<1000000000ULL;
     if(gpu_valid) gpu_ns+=gpu_stats.rnd_last_time;
     motion_cards_prepare();
+#if OCEAN_GALLERY
+    og_env_render();   /* F-OCEAN-GALLERY: the sky dome into the water's reflection, once, before this frame's scene */
+#endif
 #if PVR_FX_LIVE
     PROFILE_JOB(FP_PRESENT, sh4der_fx_scene_begin());   /* #303: the frame texture when CA / TAA divert the frame, else pvr_scene_begin */
 #else
@@ -30894,6 +31066,9 @@ static void render_world(void) {
         cperf_draw();   /* CINEMA PERF (X10PERF images only) */
     }
     subtitles_draw(cinema_mode || cinematic_on);   /* F-SUBTITLES: over the letterbox and the HUD, under the pause; no speaker name in a cutscene */
+#if OCEAN_GALLERY
+    og_panel_draw();   /* F-OCEAN-GALLERY: the water's DEBUG panel */
+#endif
     upfails_draw();   /* DEBUG UPFAILS: nothing unless the row is on and something failed */
     dbg_log_draw();   /* DEBUG MEMORY LOG / LOG ON SCREEN */
     if (show_stats)
@@ -42443,6 +42618,9 @@ resident_fallback:
         if (fps_acc >= 0.5f) { fps_acc = 0; fps_frames = 0; }
         controls_input_t cin;
         PROFILE_JOB(FP_INPUT, controls_dc_poll(&cin, dt));
+#if OCEAN_GALLERY
+        og_pad(&cin, dt);   /* F-OCEAN-GALLERY: the water's DEBUG panel takes the D-pad while shown */
+#endif
         controller_missing=!(cin.have_pad || cin.have_keyboard);   /* the keyboard plays too: it is a pause and move device */
         ff_keyboard_seen=cin.have_keyboard;
         {   maple_device_t *kbd_dev=cin.have_keyboard ? maple_enum_type(0,MAPLE_FUNC_KEYBOARD) : NULL; ff_keyboard_port=kbd_dev ? kbd_dev->port : -1; }
