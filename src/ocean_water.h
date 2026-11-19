@@ -95,6 +95,7 @@ typedef struct ocean_params {
     float ripple_speed;      /* RIPPLE SPEED: the ripples' speed x this */
     float wave_dir;          /* WAVE DIRECTION, degrees (Halo axes): where the swells travel to */
     float ripple_dir;        /* RIPPLE DIRECTION, degrees: where the ripples travel to */
+    float mesh_width;        /* MESH WIDTH: the grid's width over the frame's at each row (1.12 = 12 % over; a30 starts wider, 1.6) */
     const ocean_shore_t *shore;   /* the shore field, NULL: open sea everywhere */
 } ocean_params_t;
 

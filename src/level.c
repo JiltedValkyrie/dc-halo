@@ -25311,6 +25311,7 @@ static float og_sea_off;             /* SEA LEVEL row: wu over the map's own sea
 static float og_band_k;              /* a30: the water in the SKY depth band (> 0: the sky part order it sits at, between the sky's water and its ground part; 0: real depths, Zanzibar) */
 static ocean_shore_t og_shore;
 static uint8_t *og_shore_buf;        /* OCEAN_SHORE_MAX_SIDE^2 B, gallery image only, kept for the session */
+static float og_mult = 1.0f;         /* the panel's step multiplier: 1 a tap, 4 after a 1.2 s hold, 20 after 2.5 s (the SEA LEVEL row's range is wide) */
 static unsigned og_rows_sent;        /* the readout: strips drawn of og_rows (a far edge short of the horizon shows here) */
 static uint8_t og_env_mode = 1;      /* ENV RENDER (her b9 gap bisect): 1 the dome by render to texture, 0 the tag colours' bake only (no RTT scene at all); read at the next match start */
 static int og_lift_cm;               /* WATER LIFT (her b9 gap bisect): the water this many cm over the sea level (a coplanar depth fight with the map's own sea-level surfaces) */
@@ -25444,9 +25445,16 @@ static int og_prepare(void) {
     og_env = kind == 2 ? 128u : OCEAN_ENV;
     if (!og_p_set || og_map != kind) {   /* the map's own start: the defaults, the shore field, the sun rows from its sky */
         ocean_params_default(&og_p); og_p_set = 1; og_map = (uint8_t)kind; og_sea_off = 0.0f;
+        if (kind == 2) og_p.mesh_width = 1.6f;   /* a30: wider, the mesh edge showed at the right (her b11) */
         og_sun_az = (int)(shz_atan2f(og_sky.sun[1], og_sky.sun[0]) * (180.0f / SHZ_F_PI) + 360.5f) % 360;
         og_sun_el = (int)(shz_asinf(og_sky.sun[2]) * (180.0f / SHZ_F_PI) + 0.5f);
         og_shore_build();
+        if (kind == 1) {   /* Zanzibar: her tuned values (b11 photo, 2026-11-19), the start of every match of this image */
+            og_p.tris = 792; og_p.source = OCEAN_SRC_SKY; og_p.reflect = 1.3f; og_p.fresnel_power = 6.0f; og_p.env_mix = 0.8f; og_p.horizon_lift = 4.0f; og_p.body_gain = 4.0f;
+            og_p.glint_width = 140.0f; og_p.glint_strength = 0.8f; og_p.transmission = 1.0f; og_p.wave_scale = 2.5f; og_p.swell = 1.0f; og_p.ripple = 0.6f; og_p.ripple_speed = 0.7f;
+            og_p.wave_dir = 278.0f; og_p.ripple_dir = 98.0f; og_p.calm_width = 16.0f; og_p.calm_strength = 1.0f; og_p.near_wave = 1.0f; og_p.offshore_wave = 4.0f;
+            og_sun_az = 9; og_sun_el = 40; og_sun_set(); og_sea_off = -0.25f; og_lift_cm = 60; og_fog = 1; og_env_mode = 1;
+        }
     } else og_sun_set();
     og_band_k = 0.0f;
     if (kind == 2) {   /* a30: the sea is the sky model's water (a sky part at infinity): the water takes its place in the sky's depth order, over the sky's water part and under its ground part */
@@ -25458,11 +25466,11 @@ static int og_prepare(void) {
 }
 /* The DEBUG panel's rows. */
 enum { OGR_TRIS, OGR_SOURCE, OGR_REFLECT, OGR_FRESNEL, OGR_ENV, OGR_LIFT, OGR_BODY, OGR_GLINT_W, OGR_GLINT_S, OGR_TRANS, OGR_FOG, OGR_SUN_AZ, OGR_SUN_EL, OGR_SCALE, OGR_SWELL,
-    OGR_RIPPLE, OGR_RIPPLE_SPEED, OGR_WAVE_DIR, OGR_RIPPLE_DIR, OGR_CALM_W, OGR_CALM_S, OGR_NEAR, OGR_OFFSHORE, OGR_ENV_RENDER, OGR_LIFT_CM, OGR_SEA, OGR_COUNT };
+    OGR_RIPPLE, OGR_RIPPLE_SPEED, OGR_WAVE_DIR, OGR_RIPPLE_DIR, OGR_CALM_W, OGR_CALM_S, OGR_NEAR, OGR_OFFSHORE, OGR_ENV_RENDER, OGR_LIFT_CM, OGR_SEA, OGR_WIDTH, OGR_COUNT };
 static const char *const og_row_name[OGR_COUNT] = { "WATER TRIANGLES", "REFLECT SOURCE", "REFLECTION STRENGTH", "FRESNEL POWER", "SKY ENV", "HORIZON LIFT", "BODY", "GLINT WIDTH",
     "GLINT STRENGTH", "TRANSMISSION", "FOG", "SUN AZIMUTH", "SUN ELEVATION", "WAVE SCALE", "SWELL", "RIPPLE", "RIPPLE SPEED", "WAVE DIRECTION", "RIPPLE DIRECTION", "SHORE CALM WIDTH",
-    "SHORE CALM STRENGTH", "NEAR-WATER WAVES", "OFFSHORE WAVES", "ENV RENDER", "WATER LIFT", "SEA LEVEL" };
-#define OG_PANEL_ROWS 9   /* rows a column: three columns (25 rows) */
+    "SHORE CALM STRENGTH", "NEAR-WATER WAVES", "OFFSHORE WAVES", "ENV RENDER", "WATER LIFT", "SEA LEVEL", "MESH WIDTH" };
+#define OG_PANEL_ROWS 9   /* rows a column: three columns (27 rows) */
 static const char *const og_source_name[OCEAN_SRC_COUNT] = { "SKY", "HORIZON COLOUR", "SUN ONLY", "OFF" };
 static float og_step(float v, int dir, float step, float lo, float hi) { return shz_clampf(shz_fmaf((float)dir, step, v), lo, hi); }
 static void og_change(int dir) {
@@ -25490,7 +25498,8 @@ static void og_change(int dir) {
     case OGR_NEAR: og_p.near_wave = og_step(og_p.near_wave, dir, 0.1f, 0.0f, 4.0f); break;
     case OGR_OFFSHORE: og_p.offshore_wave = og_step(og_p.offshore_wave, dir, 0.1f, 0.0f, 4.0f); break;
     case OGR_ENV_RENDER: og_env_mode ^= 1; break;
-    case OGR_SEA: og_sea_off = og_step(og_sea_off, dir, 0.25f, -40.0f, 40.0f); break;
+    case OGR_SEA: og_sea_off = og_step(og_sea_off, dir, 0.25f * og_mult, -150.0f, 150.0f); break;   /* 0.25 wu a tap, 1 wu after 1.2 s held, 5 wu after 2.5 s: the map's own start level +/- 150 wu */
+    case OGR_WIDTH: og_p.mesh_width = og_step(og_p.mesh_width, dir, 0.1f, 1.0f, 2.5f); break;
     case OGR_LIFT_CM: og_lift_cm = og_lift_cm + 2 * dir < 0 ? 0 : og_lift_cm + 2 * dir > 60 ? 60 : og_lift_cm + 2 * dir; break;
     default: og_sun_el = og_sun_el + 5 * dir < 5 ? 5 : og_sun_el + 5 * dir > 90 ? 90 : og_sun_el + 5 * dir; og_sun_set(); break;
     }
@@ -25499,7 +25508,7 @@ static void og_change(int dir) {
  * player's input (some schemes jump or light the flashlight on the D-pad), the sticks, triggers and buttons stay the player's. Left / right repeat after 0.4 s, every 0.08 s. */
 static void og_pad(controls_input_t *in, float dt) {
     static uint32_t prev;
-    static float held;
+    static float held, total;   /* held: the repeat clock; total: how long the direction has been down (the step multiplier) */
     const uint32_t dpad = (1u << PAD_DUP) | (1u << PAD_DDOWN) | (1u << PAD_DLEFT) | (1u << PAD_DRIGHT);
     if (og_state != 1) return;
     const uint32_t now = in->pad & dpad, pressed = now & ~prev;
@@ -25510,10 +25519,12 @@ static void og_pad(controls_input_t *in, float dt) {
     if (pressed & (1u << PAD_DUP)) og_row = (og_row + OGR_COUNT - 1) % OGR_COUNT;
     if (pressed & (1u << PAD_DDOWN)) og_row = (og_row + 1) % OGR_COUNT;
     const int dir = (now & (1u << PAD_DRIGHT)) ? 1 : (now & (1u << PAD_DLEFT)) ? -1 : 0;
-    if (!dir) { held = 0.0f; return; }
-    if (pressed & ((1u << PAD_DLEFT) | (1u << PAD_DRIGHT))) { og_change(dir); held = 0.0f; return; }
-    held += dt;
+    if (!dir) { held = total = 0.0f; return; }
+    if (pressed & ((1u << PAD_DLEFT) | (1u << PAD_DRIGHT))) { og_mult = 1.0f; og_change(dir); held = total = 0.0f; return; }
+    held += dt; total += dt;
+    og_mult = total >= 2.5f ? 20.0f : total >= 1.2f ? 4.0f : 1.0f;
     if (held >= 0.4f) { og_change(dir); held -= 0.08f; }
+    og_mult = 1.0f;
 }
 static void og_value(int row, char *buf, size_t cap) {
     switch (row) {
@@ -25541,6 +25552,7 @@ static void og_value(int row, char *buf, size_t cap) {
     case OGR_OFFSHORE: snprintf(buf, cap, "%d %%", (int)(og_p.offshore_wave * 100.0f + 0.5f)); break;
     case OGR_ENV_RENDER: snprintf(buf, cap, "%s%s", og_env_mode ? "DOME" : "TAG COLOURS", (og_env_mode ? og_env_dome == 3 : og_env_dome == 2) ? " (next match)" : ""); break;
     case OGR_LIFT_CM: snprintf(buf, cap, "%d cm", og_lift_cm); break;
+    case OGR_WIDTH: snprintf(buf, cap, "%d %%", (int)(og_p.mesh_width * 100.0f + 0.5f)); break;
     case OGR_SEA: { const float z = og_sky.sea_z + og_sea_off; snprintf(buf, cap, "%s%d.%02d wu", z < 0.0f ? "-" : "", (int)shz_fabsf(z), (int)(shz_fabsf(z) * 100.0f) % 100); } break;
     default: snprintf(buf, cap, "%d deg", og_sun_el); break;
     }

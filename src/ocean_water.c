@@ -124,6 +124,7 @@ void ocean_params_default(ocean_params_t *p) {
     p->ripple_speed = 1.0f;
     p->wave_dir = 270.0f;         /* the map sets both from its shore field (level.c og_prepare): swells in toward the layer, ripples out */
     p->ripple_dir = 90.0f;
+    p->mesh_width = 1.12f;
     p->shore = NULL;
 }
 
@@ -262,7 +263,13 @@ void ocean_grid_size(unsigned tris, unsigned *cols, unsigned *rows) {
 /* The row distance (metres from the eye, along the horizontal) of row z of `rows`: the demo's three segment law, scaled with the eye height e and given the rows a 1,000 triangle mesh
  * needs near: at 20 rows, 12 rows depth uniform from n0 = 0.25 e (the screen's bottom edge still meets water looking 76 degrees down) to b = 4.8 e, 5 rows log spaced to 10 b, 3 rows to
  * 233 b (the horizon: 16.8 km at e = 15 m, fogged out long before); another row count keeps the shares (3 / 5, 1 / 4, the rest). The demo's 96-row law is the same shape at e = 2.5 m. */
+#define OCEAN_FAR_M 25000.0f   /* the farthest row, metres (8,200 wu): the level's camera depth cut is 10,000 wu, and the demo's far row at a 126 m eye (233 x 4.8 x e = 141 km) was past it: strips skipped, a cut-off sea (her a30 b11 'rows 18/20') */
+static float ocean_row_raw(float e, unsigned z, unsigned rows);
 static float ocean_row(float e, unsigned z, unsigned rows) {
+    const float f = ocean_row_raw(e, z, rows);
+    return f < OCEAN_FAR_M ? f : OCEAN_FAR_M;
+}
+static float ocean_row_raw(float e, unsigned z, unsigned rows) {
     const unsigned n1 = (3u * rows + 2u) / 5u, n2 = rows / 4u, n3 = rows - n1 - n2;
     const float n0 = 0.25f * e, b = 4.8f * e;
     if (z <= n1) return sh4der_div_(n0, sh4der_fma_(ocean_uf(z), -(1.0f - n0 / b) / ocean_uf(n1), 1.0f));
@@ -319,7 +326,7 @@ unsigned ocean_water_build_p(const ocean_sky_t *sky, const ocean_view_t *view, c
         float half;
         float col_step;
         if (depth < 0.25f * f) depth = 0.25f * f;
-        half = view->tan_half_fov_x * 1.12f * depth;   /* the frame's width there, 12 % over */
+        half = view->tan_half_fov_x * p->mesh_width * depth;   /* the frame's width there, mesh_width x (1.12: 12 % over) */
         col_step = 2.0f * half * shz_invf(ocean_uf(cols));
         for (x = 0; x <= cols; ++x) {
             const float side = sh4der_fma_(ocean_uf(x) * 2.0f * shz_invf(ocean_uf(cols)), half, -half);
