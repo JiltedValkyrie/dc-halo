@@ -21,6 +21,7 @@ HARNESS = r"""
 #include <string.h>
 #include <math.h>
 #include <stddef.h>
+#include "sh4der_guard.h"   /* the real SH4ZAM and the zero-area test of clip_emit's fan (the RT audit, 2026-11-18); the stubs of shz_* this harness had are the library now */
 #define XF_STRIDE 8
 #define XF_CLIP_STRIDE 9
 #define GUARD 2.0f
@@ -28,10 +29,6 @@ static float near_z = 0.0625f, frustum_x = 1.0f, frustum_y = 0.75f;
 static unsigned prof_clip_emit;
 static uint32_t xf_argb[3];
 static int clip_floats = XF_STRIDE;
-static inline float shz_invf(float x) { return 1.0f / x; }
-static inline float shz_fmaf(float a, float b, float c) { return a * b + c; }
-static inline float shz_lerpf(float a, float b, float t) { return t * (b - a) + a; }   /* SH4ZAM's order */
-static inline float shz_fabsf(float x) { return fabsf(x); }
 static float seen[64][XF_CLIP_STRIDE]; static int seen_n; static int seen_floats;
 static void emit(const float *a, const float *b, const float *c) {
     const float *v[3] = { a, b, c };
@@ -42,8 +39,8 @@ CLIP_SIDE
 CLIP_EMIT
 CLIP_ALPHA
 int main(void) {
-    /* behind the near plane: a at z -1 alpha 100, b and c at z 3 alpha 200: every new corner is on a..b or a..c */
-    float a[8] = { 0, 0, -1, 0, 0, 1, 1, 1 }, b[8] = { -0.1f, 0, 3, 0, 0, 1, 1, 1 }, c[8] = { 0.1f, 0, 3, 0, 0, 1, 1, 1 };
+    /* behind the near plane: a at z -1 alpha 100, b and c at z 3 alpha 200: every new corner is on a..b or a..c; b and c off the x axis: three points on a line are a zero-area fan the guard (clip_emit) drops */
+    float a[8] = { 0, 0, -1, 0, 0, 1, 1, 1 }, b[8] = { -0.1f, 0.3f, 3, 0, 0, 1, 1, 1 }, c[8] = { 0.1f, 0.3f, 3, 0, 0, 1, 1, 1 };
     xf_argb[0] = 100u << 24; xf_argb[1] = 200u << 24; xf_argb[2] = 200u << 24;
     clip_emit_alpha(a, b, c, 0, 1, 2);
     if (!seen_n || seen_floats != XF_CLIP_STRIDE || clip_floats != XF_STRIDE) return 1;
@@ -77,7 +74,7 @@ class WaterClipAlpha(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             c, exe = Path(d) / "t.c", Path(d) / "t.exe"
             c.write_text(source, encoding="utf-8")
-            subprocess.run([cc, "-std=c11", "-w", str(c), "-o", str(exe), "-lm"], check=True, env=env)
+            subprocess.run([cc, "-std=c11", "-w", "-I", str(ROOT / "third_party/sh4der-core/include"), "-I", str(ROOT / "third_party/sh4dow-dc/include"), "-I", str(ROOT / "third_party/sh4zam/include"), str(c), "-o", str(exe), "-lm"], check=True, env=env)
             result = subprocess.run([str(exe)], capture_output=True, text=True, env=env)
             self.assertEqual(result.returncode, 0, result.stdout)
 

@@ -30,7 +30,7 @@ WANT = {
     "levels\\c10\\scenery\\c10_lilypadcluster\\c10_lilypadcluster": (2, 4),
     "levels\\c10\\scenery\\c10_lilypadclusterb\\c10_lilypadclusterb": (2, 4),
     "scenery\\c_storage_large\\c_storage_large": (146, 278),   # her primitive box (approved 2026-10-30, re-exported with fixed UVs), flat shaded: 122 / 230 near + the far cut 24 / 48 (2026-11-08)
-    "levels\\b30\\devices\\doors\\door small\\door small": (248, 392),   # door small v2 (approved 2026-10-30), six rigid pieces on nodes 1..6, 392 after the value weld
+    "levels\\b30\\devices\\doors\\door small\\door small": (244, 392),   # door small v2 (approved 2026-10-30), six rigid pieces on nodes 1..6, 392 after the value weld; the OBJ has 248, the converter drops its 4 no-area triangles (#439 RT audit, 2026-11-18)
 }
 PLANTS = ("c10_smallplant", "c10_bigplant", "c10_plantclump")
 

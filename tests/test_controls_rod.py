@@ -29,7 +29,7 @@ class RodFilter(unittest.TestCase):
     def test_controls_dc_calls_it_after_the_pad_is_read(self):
         text = (ROOT / "src" / "controls_dc.c").read_text(encoding="utf-8").replace("\r\n", "\n")
         call = text.index("if (controls_rod_name(pad->info.product_name, (unsigned)sizeof(pad->info.product_name))) {")
-        self.assertGreater(call, text.index("in->second_stick = seen ||"))   # after the second stick was worked out
+        self.assertGreater(call, text.index("in->second_stick = controls_second_stick_decide("))   # after the second stick was worked out (#442: the decision, not the raw bits)
         self.assertLess(call, text.index("if (s->buttons & CONT_START) in->start = 1;"))
         body = text[call:call + 900]
         self.assertIn("controls_rod_filter(in);", body)
