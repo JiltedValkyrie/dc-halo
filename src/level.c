@@ -25294,7 +25294,8 @@ static int og_panel = 1, og_row;
 static uint32_t og_us_acc, og_frames;
 static float og_ms;
 static ocean_vertex_t og_grid[OCEAN_MAX_VERTS] __attribute__((aligned(32)));
-static struct { float x, y, z; uint8_t ok; } og_screen[OCEAN_MAX_VERTS];
+static struct { float x, y, z; uint8_t ok; } og_screen[OCEAN_MAX_VERTS];   /* ok: 1 drawn, 0 behind the near plane / past 10,000, 2 off the page (8,000 px) */
+static uint32_t og_skip_lo, og_skip_why;   /* the readout: the first skipped strip and the reason bits of every skipped strip (1 near / far, 2 off the page) */
 /* The gallery scene: an offline match on Zanzibar of this image. No bots, no pickups, no vehicles (the rows below), the assault rifle in the human's hands is the variant's own start (mp_level_human_loadout). */
 static inline int og_scene_on(void) {
     const map_info_t *mi = mp_mode == 1 ? map_info(map_current()) : NULL;
@@ -25399,7 +25400,7 @@ static const char *const og_source_name[OCEAN_SRC_COUNT] = { "SKY", "HORIZON COL
 static float og_step(float v, int dir, float step, float lo, float hi) { return shz_clampf(shz_fmaf((float)dir, step, v), lo, hi); }
 static void og_change(int dir) {
     switch (og_row) {
-    case OGR_TRIS: og_p.tris = (unsigned)og_step((float)og_p.tris, dir, OCEAN_TRIS_STEP, OCEAN_TRIS_MIN, OCEAN_TRIS_MAX); break;
+    case OGR_TRIS: og_p.tris = (unsigned)(int)og_step((float)(int)og_p.tris, dir, OCEAN_TRIS_STEP, OCEAN_TRIS_MIN, OCEAN_TRIS_MAX);   /* through a signed int: an unsigned <-> float conversion switches the FPU mode (src/ocean_water.c ocean_uf, #443) */ break;
     case OGR_SOURCE: og_p.source = (og_p.source + OCEAN_SRC_COUNT + dir) % OCEAN_SRC_COUNT; break;
     case OGR_REFLECT: og_p.reflect = og_step(og_p.reflect, dir, 0.1f, 0.0f, 3.0f); break;
     case OGR_FRESNEL: og_p.fresnel_power = og_step(og_p.fresnel_power, dir, 0.5f, 1.0f, 8.0f); break;
@@ -25487,8 +25488,9 @@ static void og_panel_draw(void) {
         snprintf(line, sizeof(line), "%c %s %s", r == og_row ? '>' : ' ', og_row_name[r], v);
         hud_text(20 + (float)(r / OG_PANEL_ROWS) * 205, 336 + (float)(r % OG_PANEL_ROWS) * 11, line, .4f, 34, r == og_row ? 0xffffffffu : 0xb0c0c8d0u);
     }
-    snprintf(line, sizeof(line), "water %d.%02d ms  rows %u/%u  env %u KB %s  VRAM free %lu KB  (L+R+down hides)", (int)og_ms, (int)(og_ms * 100.0f) % 100, og_rows_sent, og_rows,
-             (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024), og_env_dome == 2 ? "sky dome" : "tag colours", (unsigned long)(pvr_mem_available() / 1024));
+    snprintf(line, sizeof(line), "water %d.%02d ms  rows %u/%u%s%.0u  env %u KB %s  VRAM free %lu KB  (L+R+down hides)", (int)og_ms, (int)(og_ms * 100.0f) % 100, og_rows_sent, og_rows,
+             og_rows_sent < og_rows ? " skip from " : "", og_rows_sent < og_rows ? og_skip_lo : 0u, (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024), og_env_dome == 2 ? "sky dome" : "tag colours", (unsigned long)(pvr_mem_available() / 1024));
+    if (og_rows_sent < og_rows) { char w[24]; snprintf(w, sizeof(w), " why %u", og_skip_why); strncat(line, w, sizeof(line) - strlen(line) - 1); }
     hud_text(30, 440, line, .45f, 100, 0xb0c0c8d0u);
 }
 /* The chunks the water replaces: the flat sea-level plane WITHOUT a texture (Zanzibar's material 0). The shore foam layer (textured) draws over the water, her b9 spec. */
@@ -25505,7 +25507,7 @@ static void draw_ocean_water(void) {
     v.right[0] = right_axis[0] / rl; v.right[1] = right_axis[1] / rl;
     v.pitch_down = shz_asinf(shz_clampf(-fwd_axis[2], -1.0f, 1.0f));
     v.tan_half_fov_x = frustum_x;
-    v.time = (float)(timer_ms_gettime64() % 3600000ull) * 0.001f;   /* one hour of waves; the wrap is the only jump */
+    v.time = (float)(int)(timer_ms_gettime64() % 3600000ull) * 0.001f;   /* one hour of waves; the wrap is the only jump */
     ocean_sky_t sky = og_sky;
     sky.sea_z = shz_fmaf((float)og_lift_cm, 0.01f / OCEAN_WU_M, og_sky.sea_z);   /* WATER LIFT */
     const unsigned nv = ocean_water_build_p(&sky, &v, &og_p, og_grid, &og_cols, &og_rows);
@@ -25516,21 +25518,27 @@ static void draw_ocean_water(void) {
         float p[3] = { og_grid[i].x, og_grid[i].y, og_grid[i].z }, q[3];
         to_camera(p, q);
         og_screen[i].ok = q[2] > near_z && q[2] < 10000.0f;
-        if (!og_screen[i].ok) continue;
+        if (!og_screen[i].ok) continue;   /* 0: behind the near plane */
         const float inv = shz_invf_fsrra(q[2]);
         og_screen[i].x = scr_cx + q[0] * inv * scr_sx;
         og_screen[i].y = scr_cy - q[1] * inv * scr_sy;
         og_screen[i].z = inv;
-        if (shz_fabsf(og_screen[i].x) > 8000.0f || shz_fabsf(og_screen[i].y) > 8000.0f) og_screen[i].ok = 0;   /* a near row's far-off-screen corner: never sent */
+        if (shz_fabsf(og_screen[i].x) > 8000.0f || shz_fabsf(og_screen[i].y) > 8000.0f) og_screen[i].ok = 2;   /* a near row's far-off-screen corner: never sent */
     }
     if (og_fog) prim_world(&og_hdr);   /* the frame's atmospheric fog; the OP list is open */
     else pvr_prim(&og_hdr, sizeof(og_hdr));   /* FOG OFF: the water unfogged to the horizon */
     unsigned sent = 0;
-    og_rows_sent = 0;
+    og_rows_sent = 0; og_skip_lo = 99; og_skip_why = 0;
     for (unsigned z = 0; z < og_rows; z++) {
         int whole = 1;
-        for (unsigned x = 0; x <= og_cols && whole; x++) whole = og_screen[z * stride + x].ok && og_screen[(z + 1) * stride + x].ok;
-        if (!whole) continue;   /* a row pair with a corner behind the eye or off the page: one strip skipped */
+        unsigned why = 0;
+        for (unsigned x = 0; x <= og_cols; x++) {
+            const uint8_t a = og_screen[z * stride + x].ok, b = og_screen[(z + 1) * stride + x].ok;
+            if (a != 1) why |= a ? 2u : 1u;
+            if (b != 1) why |= b ? 2u : 1u;
+        }
+        whole = !why;
+        if (!whole) { if (og_skip_lo == 99) og_skip_lo = z; og_skip_why |= why; continue; }   /* a row pair with a corner behind the eye or off the page: one strip skipped */
         og_rows_sent++;
         for (unsigned x = 0; x <= og_cols; x++) for (unsigned k = 0; k < 2; k++) {
             const unsigned i = (z + k) * stride + x;
@@ -25546,7 +25554,7 @@ static void draw_ocean_water(void) {
     frame_vertices += sent;
     frame_triangles += sent > 2 ? sent - 2 * (sent / (2 * stride)) : 0;
     og_us_acc += (uint32_t)(timer_us_gettime64() - t0);
-    if (++og_frames >= 30u) { og_ms = (float)og_us_acc * (1.0e-3f / 30.0f); og_us_acc = 0; og_frames = 0; }   /* the panel's ms: the mean of 30 frames (build + transform + submit) */
+    if (++og_frames >= 30u) { og_ms = (float)(int)og_us_acc * (1.0e-3f / 30.0f); og_us_acc = 0; og_frames = 0; }   /* the panel's ms: the mean of 30 frames (build + transform + submit) */
 }
 #endif
 
@@ -28936,7 +28944,7 @@ static void og_env_render(void) {
         c.gen.culling = PVR_CULLING_NONE;
         pvr_poly_compile(&h, &c);
         pvr_prim(&h, sizeof(h));
-        const uint32_t col = 0xff000000u | ((uint32_t)(og_sky.horizon[0] * 255.0f) << 16) | ((uint32_t)(og_sky.horizon[1] * 255.0f) << 8) | (uint32_t)(og_sky.horizon[2] * 255.0f);
+        const uint32_t col = 0xff000000u | ((uint32_t)(int)(og_sky.horizon[0] * 255.0f) << 16) | ((uint32_t)(int)(og_sky.horizon[1] * 255.0f) << 8) | (uint32_t)(int)(og_sky.horizon[2] * 255.0f);
         for (unsigned i = 0; i < 4; i++) {
             pvr_vertex_t v = { 0 };
             v.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
