@@ -284,6 +284,21 @@ unsigned ocean_water_build(const ocean_sky_t *sky, const ocean_view_t *view, oce
     return ocean_water_build_p(sky, view, &p, out, &cols, &rows);
 }
 
+float ocean_water_height(const ocean_sky_t *sky, const ocean_params_t *p, float x_wu, float y_wu, float time) {
+    sh4der_water_wave_t waves[7];
+    const float scale = p->wave_scale > 0.05f ? p->wave_scale : 0.05f, slow = ocean_inv_sqrt(scale);
+    const float xm = x_wu * OCEAN_WU_M, ym = y_wu * OCEAN_WU_M;
+    const float gain = ocean_shore_gain(p, ocean_shore_m(p->shore, x_wu, y_wu));
+    unsigned i;
+    for (i = 0; i < 7; ++i) {   /* the same wave setup as ocean_water_build_p: the splash lands on the surface the mesh draws */
+        waves[i] = ocean_waves[i];
+        waves[i].amplitude *= scale; waves[i].wavelength *= scale; waves[i].speed *= slow * (waves[i].ripple ? p->ripple_speed : 1.0f);
+    }
+    ocean_turn(waves, 7, 0, p->wave_dir);
+    ocean_turn(waves, 7, 1, p->ripple_dir);
+    return sh4der_fma_(sh4der_water_sample(waves, 7, xm, ym, time, 0.0f, p->swell * gain, p->ripple * gain).height, 1.0f / OCEAN_WU_M, sky->sea_z);
+}
+
 unsigned ocean_water_build_p(const ocean_sky_t *sky, const ocean_view_t *view, const ocean_params_t *p, ocean_vertex_t *out, unsigned *cols_out, unsigned *rows_out) {
     const float e = (view->eye[2] - sky->sea_z) * OCEAN_WU_M;
     float rows_m[OCEAN_MAX_ROWS + 1], sp, cp;
