@@ -161,3 +161,4 @@ MP images carry `-PARITYTEST` (always last) until she approves MULTIPLAYER.
 | 1.00 | 5 | 3f1c25a | halo-dce-v1.00-b5-mp0.33-PARITYTEST.cdi | c94ecf8aedd1cbaec3c204c2f7c34496681d356f8fcf46ea8461addff3437609 | 2026-11-17 |
 | 1.00 | 6 | ca63a60 | halo-dce-v1.00-b6-full-mp0.76-PARITYTEST.cdi | 7608b52a43bf99028c63b75eb820c8b7ddca76ab75edc171af9f0746aa2299d2 | 2026-11-18 |
 | 1.00 | 7 | 45b7373 | halo-dce-v1.00-b7-full-mp0.76-PARITYTEST.cdi | 8b71882c74c665d5e35e26b62369f09e697a89cf1d237cb4a5ec3db848c5752f | 2026-11-18 |
+| 1.00 | 8 | 25d99ca | halo-dce-v1.00-b8-mp0.76-OCEAN-PARITYTEST.cdi | 6208feb8b10c2e435bfead1670fb62fbbe288c5f9e6ac722c80ab7ed637360cc | 2026-11-18 | staging 25d99ca (clean tree, local only; gallery MP-only image with the ocean water on Zanzibar, never sent to testers; row set to the MP ELF stamp 8 / 25d99ca) |
