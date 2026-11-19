@@ -157,7 +157,7 @@ SHZ_INLINE size_t shz_dce_project_vertices_c(float *SHZ_RESTRICT out, uint8_t *S
         }
         if (!(code & SHZ_DCE_PROJECT_NEAR)) {
             const float inv = shz_invf_fsrra(p.z);
-            const float fx = shz_dce_opaquef_(v.focal * p.x), fy = shz_dce_opaquef_(v.focal * p.y);
+            const float fx = shz_dce_opaquef(v.focal * p.x), fy = shz_dce_opaquef(v.focal * p.y);
             o[5] = shz_dce_vertex_fmaf(fx, inv, v.centre_x);
             o[6] = shz_dce_vertex_fmaf(-fy, inv, v.centre_y);
             o[7] = shz_dce_vertex_fmaf(v.depth_scale, inv, v.depth_base);

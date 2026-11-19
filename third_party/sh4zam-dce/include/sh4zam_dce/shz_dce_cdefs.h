@@ -69,16 +69,79 @@
 #define SHZ_DCE_SH4 0
 #endif
 
-/** \brief A value made opaque to the optimiser on the SH-4 (an empty asm statement: no
-    instruction of its own). With -ffast-math the compiler regroups products and sums by its own
-    rules and may replace a constant by an operand that compared equal to it; neither crosses
-    this. On the software back end it is the value itself. */
-SHZ_FORCE_INLINE float shz_dce_opaquef_(float value) SHZ_NOEXCEPT {
+/** \brief A value barrier: on the SH-4 the value passes through an asm statement with an empty
+    template (no instruction is emitted), on any other target it is the value itself.
+
+    The compiler does not look inside asm, so what comes out is a value it knows nothing about:
+    not a constant, not equal to any other variable, not the result of a multiply. Three of its
+    passes stop there (GCC 15.2, seen in its dumps; doc/THESIS.md, appendix B):
+    - the swap of a constant for an operand that compared equal to it (uncprop, allowed by
+      -fno-signed-zeros): `x == 0.0f ? 0.0f : r` returns x on the zero path in a -ffast-math
+      build; `x == 0.0f ? shz_dce_opaquef(0.0f) : r` returns a real +0 in every build;
+    - the regrouping of a product or sum across it (reassoc, -fassociative-math), and the
+      contraction of a product with a following sum;
+    - sinking: an asm statement is not moved below a later branch, so whatever feeds the barrier
+      is computed BEFORE that branch, also on the side that does not need it.
+    Cost: no instruction of its own, but a constant passed through it is really loaded, the path
+    that returns it becomes a block of its own, and it can take an instruction out of a delay
+    slot. It is not volatile (unused, it is removed with what feeds it), it protects nothing
+    inside its parentheses and it does not order instructions. */
+SHZ_FORCE_INLINE float shz_dce_opaquef(float value) SHZ_NOEXCEPT {
 #if SHZ_DCE_SH4
     __asm__("" : "+f" (value));
 #endif
     return value;
 }
+
+/** \brief The name shz_dce_opaquef() had before it was public. */
+#define shz_dce_opaquef_ shz_dce_opaquef
+
+/** \name Where the reworks use the barrier
+    One switch a group of routines, 1 or 0, set before the first SH4ZAM-DCE include. Defining
+    SHZ_DCE_OPAQUE (1 or 0) sets every group that is not set by name. The defaults follow a
+    console measurement of single calls (reported by Falco Girgis; doc/THESIS.md, section 7): the
+    barrier is on where it won there (shz_dce_inv_sqrtf, shz_dce_vec2_normalize_safe) and off
+    everywhere else.
+    With the switch on, a guarded routine returns +0 on its zero path in every build. With it
+    off, the zero is the plain constant: +0 in a strict build; in a -ffast-math build what the
+    compiler makes of it, in practice the operand that compared equal to zero (-0 stays -0, and
+    on the SH-4 a denormal comes back as that denormal), which is what SH4ZAM's own routines
+    return there.
+    @{ */
+#ifdef SHZ_DCE_OPAQUE
+#define SHZ_DCE_OPAQUE_DEFAULT_(group_default) (SHZ_DCE_OPAQUE)
+#else
+#define SHZ_DCE_OPAQUE_DEFAULT_(group_default) (group_default)
+#endif
+#ifndef SHZ_DCE_OPAQUE_SQRT
+#define SHZ_DCE_OPAQUE_SQRT SHZ_DCE_OPAQUE_DEFAULT_(0)         /**< \brief shz_dce_sqrtf, shz_dce_hypotf. */
+#endif
+#ifndef SHZ_DCE_OPAQUE_INV_SQRT
+#define SHZ_DCE_OPAQUE_INV_SQRT SHZ_DCE_OPAQUE_DEFAULT_(1)     /**< \brief shz_dce_inv_sqrtf. */
+#endif
+#ifndef SHZ_DCE_OPAQUE_MAGNITUDE
+#define SHZ_DCE_OPAQUE_MAGNITUDE SHZ_DCE_OPAQUE_DEFAULT_(0)    /**< \brief shz_dce_vecN_magnitude, _magnitude_inv, shz_dce_vec3_magnitude_fipr. */
+#endif
+#ifndef SHZ_DCE_OPAQUE_DISTANCE
+#define SHZ_DCE_OPAQUE_DISTANCE SHZ_DCE_OPAQUE_DEFAULT_(0)     /**< \brief shz_dce_vecN_distance. */
+#endif
+#ifndef SHZ_DCE_OPAQUE_NORMALIZE2
+#define SHZ_DCE_OPAQUE_NORMALIZE2 SHZ_DCE_OPAQUE_DEFAULT_(1)   /**< \brief shz_dce_vec2_normalize_safe. */
+#endif
+#ifndef SHZ_DCE_OPAQUE_NORMALIZE3
+#define SHZ_DCE_OPAQUE_NORMALIZE3 SHZ_DCE_OPAQUE_DEFAULT_(0)   /**< \brief shz_dce_vec3_normalize_safe. */
+#endif
+#ifndef SHZ_DCE_OPAQUE_NORMALIZE4
+#define SHZ_DCE_OPAQUE_NORMALIZE4 SHZ_DCE_OPAQUE_DEFAULT_(0)   /**< \brief shz_dce_vec4_normalize_safe. */
+#endif
+#ifndef SHZ_DCE_OPAQUE_ASIN_ACOS
+#define SHZ_DCE_OPAQUE_ASIN_ACOS SHZ_DCE_OPAQUE_DEFAULT_(0)    /**< \brief shz_dce_asinf, shz_dce_acosf (around the polynomial's product). */
+#endif
+/** @} */
+
+/** \brief The zero a guarded routine returns on its zero path: behind the barrier when `opaque`
+    (a constant) is not 0, the plain constant otherwise. Evaluated on that path only. */
+#define SHZ_DCE_ZERO_(opaque) ((opaque) ? shz_dce_opaquef(0.0f) : 0.0f)
 
 /** \brief True when a pointer is on a multiple of n bytes (n a power of two). */
 #define SHZ_DCE_IS_ALIGNED(ptr, n) ((((uintptr_t)(ptr)) & ((uintptr_t)(n) - 1u)) == 0u)

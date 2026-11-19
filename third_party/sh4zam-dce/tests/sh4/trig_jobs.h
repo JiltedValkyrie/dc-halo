@@ -13,7 +13,14 @@
 
 #include <stdint.h>
 
-/* in: count floats; the four outputs: count floats each */
-typedef struct { uint32_t in, count, asin_dce, acos_dce, asin_shz, acos_shz; } job_trig_t;
+#define TRIG_BUILT_FAST   0x01u   /* the kernels were built with -ffast-math */
+#define TRIG_BUILT_OPAQUE 0x02u   /* SHZ_DCE_OPAQUE_ASIN_ACOS */
+
+/* in: count floats; the outputs: count floats each. dce: the public routines (their barrier as the switch says); plain, opaque:
+   the reworks with the barrier off and on; shz: SH4ZAM's routines. built: set by the job, how the kernels were built */
+typedef struct {
+    uint32_t in, count, asin_dce, acos_dce, asin_shz, acos_shz;
+    uint32_t asin_plain, acos_plain, asin_opaque, acos_opaque, built;
+} job_trig_t;
 
 #endif /* TRIG_JOBS_H */
