@@ -2703,6 +2703,22 @@ static unsigned mp_vehicle_soft_map(uint32_t tag) {
 #define TEX_READ_TRIES 8u
 #define TEX_READ_RETRY_MS 500u
 #endif
+#if OCEAN_GALLERY
+static uint32_t og_paid_water, og_paid_tier, og_paid_fit;   /* a30: bytes the ocean's env is paid with: the sky model's water part's texture not uploaded, the upload tier drops below (F-OCEAN-A30, her 'make it fit') */
+static uint8_t og_sky_water_skipped;  /* a30: the sky model's 02.water part was left out (gsky_load): the ocean replaces it */
+/* a30's OCEAN image pays its 32 KB env with its own picture (her order 2026-11-19: 'take the VRAM from something else to fit the reflection'): at the first upload of these a30 SKY maps the top mip is not
+ * sent (texcap_drop, the same reversible drop the Performance cap uses): bitmap tag 20 'sky dusk' (a 128 px colour gradient: 4,096 B), 6 'basis dusk' (the small planet, 4,096 B), 19 'stars' (not in
+ * the sky model's shaders: 16,384 B if it is ever asked for) and 8 'ring dusk' down to 128 px (the Halo ring, 256 px -> 128: 16,384 B, the one visible cost: a softer ring). Returns the side to drop to, 0 = leave. */
+static unsigned og_fit_side(uint32_t tag, unsigned side) {
+    switch (tag) {
+    case 20u: case 6u: return side / 4u;   /* two mips: 'sky dusk' 128 -> 32 px (a gradient), 'basis dusk' 128 -> 32 px (the small planet) */
+    case 19u: case 11u: case 17u: case 18u: return side / 2u;   /* 'stars', 'cubemap sky_dusk', 'star mask', 'star twinkle': not in the sky model's shaders, one mip if one is ever uploaded */
+    case 8u: return 128u;
+    default: return 0u;
+    }
+}
+static int og_map_kind(void);
+#endif
 static gpu_texture *texture_for_scope(int entry, int scope) {
     if (entry < 0)
         return NULL;
@@ -2734,6 +2750,12 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
 #if DCE_MULTIPLAYER
         if (scope == TEXCAP_SCOPE_MATCH_SKY) texcap_drop(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, (unsigned)e->side / 2u);   /* half of what it would draw */
         else texcap_drop(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, (unsigned)e->side >> mp_vehicle_soft_map(e->tag));
+#endif
+#if OCEAN_GALLERY
+        if (og_map_kind() == 2) {   /* the campaign OCEAN image on a30_a: the ledger counts what the drop saves */
+            const unsigned want = og_fit_side(e->tag, e->side);
+            if (want && e->side > want) { const uint32_t before = e->size; texcap_drop(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, want); og_paid_tier += before - e->size; }
+        }
 #endif
         if (e->size != baked)
             tex_cap_stats.capped++;
@@ -25283,6 +25305,10 @@ static pvr_poly_hdr_t og_hdr;
 static uint8_t og_env_dome;          /* 1: the dome is to be rendered into og_tex before the next frame, 2 rendered, 3 none (the tag colours' bake stays) */
 static ocean_params_t og_p;
 static uint8_t og_p_set;             /* the panel's values live across a PVR reset (og_state 0 again) */
+static uint8_t og_map;               /* 1 Zanzibar (the MP OCEAN image), 2 a30_a (the campaign OCEAN image, #444): og_map_kind of the map the values belong to */
+static unsigned og_env = OCEAN_ENV;  /* the reflection texture's side: 256 on Zanzibar, 128 on a30 (32 KB: the a30 end of load is 542 KB free of a 541 KB reserve, Lead's ruling B, a departure row F-OCEAN-A30) */
+static float og_sea_off;             /* SEA LEVEL row: wu over the map's own sea level (a30's is not in the data: she sets it at the waterline) */
+static float og_band_k;              /* a30: the water in the SKY depth band (> 0: the sky part order it sits at, between the sky's water and its ground part; 0: real depths, Zanzibar) */
 static ocean_shore_t og_shore;
 static uint8_t *og_shore_buf;        /* OCEAN_SHORE_MAX_SIDE^2 B, gallery image only, kept for the session */
 static unsigned og_rows_sent;        /* the readout: strips drawn of og_rows (a far edge short of the horizon shows here) */
@@ -25300,6 +25326,14 @@ static uint32_t og_skip_lo, og_skip_why;   /* the readout: the first skipped str
 static inline int og_scene_on(void) {
     const map_info_t *mi = mp_mode == 1 ? map_info(map_current()) : NULL;
     return mi && mi->id && !strcmp(mi->id, "zanzibar");
+}
+/* Which map the water is for: 1 Zanzibar (an offline match of the MP OCEAN image), 2 a30_a (the campaign OCEAN image: the map is a30 and the loaded BSP starts where a30_a does), 0 none. */
+static float og_band_order(void);   /* defined with the sky dome code below (gsky) */
+static int og_map_kind(void) {
+    const map_info_t *mi = map_info(map_current());
+    if (og_scene_on()) return 1;
+    if (mp_mode == 0 && mi && mi->id && !strcmp(mi->id, "a30") && shz_fabsf(start_pos[0] - 31.6467f) < 1.0f && shz_fabsf(start_pos[1] + 103.456f) < 1.0f) return 2;
+    return 0;
 }
 static void og_sun_set(void) {   /* SUN rows: (cos el cos az, cos el sin az, sin el), Halo axes */
     const shz_sincos_t a = shz_sincosf(SHZ_DEG_TO_RAD((float)og_sun_az)), e = shz_sincosf(SHZ_DEG_TO_RAD((float)og_sun_el));
@@ -25359,42 +25393,75 @@ static void og_shore_build(void) {
     og_p.wave_dir = og_shore.offshore_deg >= 180.0f ? og_shore.offshore_deg - 180.0f : og_shore.offshore_deg + 180.0f;
     printf("OCEAN GALLERY: shore layer %u chunks %u tris, field %ux%u (%u B), offshore %d deg\n", n, tris, og_shore.w, og_shore.h, og_shore.w * og_shore.h, (int)og_shore.offshore_deg);
 }
-static int og_prepare(void) {
-    if (og_state) return og_state == 1;
-    og_state = 2;
-    if (!og_scene_on()) return 0;
-    ocean_sky_zanzibar(&og_sky);
-    if (!og_p_set) { ocean_params_default(&og_p); og_p_set = 1; og_shore_build(); }
-    og_tex = pvr_mem_malloc(OCEAN_ENV * OCEAN_ENV * 2);
-    if (!og_tex) { printf("OCEAN GALLERY: env texture %u KB refused, VRAM free %lu KB\n", (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024), (unsigned long)pvr_mem_available() / 1024); return 0; }
-    uint16_t *texels = aligned_alloc(32, OCEAN_ENV * OCEAN_ENV * 2);   /* temporary: freed after the upload */
+/* The env's VRAM (the first water frame on Zanzibar; a30: before the next scene, og_env_render: a fit-ladder re-upload must not run while this frame's list points at the maps). */
+static int og_vram(int kind) {
+    const uint32_t env_b = og_env * og_env * 2u;
+    if (kind == 2) {   /* a30: what the sky upload tier and the sky water part did not pay is taken from the engine's own fit ladder (fit_shrink_one: the biggest world map one mip down, as under any VRAM pressure), plus 2 KB of margin */
+        const uint32_t paid = og_paid_water + og_paid_tier, fit0 = fit_saved;
+        for (int guard = 0; guard < 16 && paid + (fit_saved - fit0) < env_b + 2048u && fit_shrink_one(); guard++) {}
+        og_paid_fit = fit_saved - fit0;
+    }
+    og_tex = pvr_mem_malloc(env_b);
+    if (!og_tex && kind == 2) {   /* the freed bytes may be scattered: shrink one more map and ask again (the load's own P0 rule) */
+        const uint32_t fit0 = fit_saved - og_paid_fit;
+        for (int guard = 0; !og_tex && guard < 16 && fit_shrink_one(); guard++) og_tex = pvr_mem_malloc(env_b);
+        og_paid_fit = fit_saved - fit0;
+    }
+    if (!og_tex) { printf("OCEAN GALLERY: env texture %u KB refused, VRAM free %lu KB\n", (unsigned)(og_env * og_env * 2 / 1024), (unsigned long)pvr_mem_available() / 1024); return 0; }
+    uint16_t *texels = aligned_alloc(32, og_env * og_env * 2);   /* temporary: freed after the upload */
     if (texels) {
-        ocean_env_bake(texels, &og_sky);
-        pvr_txr_load(texels, og_tex, OCEAN_ENV * OCEAN_ENV * 2);
+        ocean_env_bake_side(texels, &og_sky, og_env);
+        pvr_txr_load(texels, og_tex, og_env * og_env * 2);
         free(texels);
     } else {
-        printf("OCEAN GALLERY: no heap for the %u KB tag-colour bake: the dome render alone\n", (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024));
+        printf("OCEAN GALLERY: no heap for the %u KB tag-colour bake: the dome render alone\n", (unsigned)(og_env * og_env * 2 / 1024));
     }
     og_env_dome = og_env_mode ? 1 : 3;   /* ENV RENDER TAG COLOURS: the bake stays, og_env_render never runs */
     pvr_poly_cxt_t c;
-    pvr_poly_cxt_txr(&c, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, OCEAN_ENV, OCEAN_ENV, og_tex, PVR_FILTER_BILINEAR);
+    pvr_poly_cxt_txr(&c, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, og_env, og_env, og_tex, PVR_FILTER_BILINEAR);
     c.gen.culling = PVR_CULLING_NONE;
     c.gen.specular = 1;   /* the offset colour: the water's body, the flat reflection, the transmission and the sun's glitter are added after the texture */
     c.txr.env = PVR_TXRENV_MODULATE;
     c.txr.uv_clamp = PVR_UVCLAMP_UV;
     pvr_poly_compile(&og_hdr, &c);
-    printf("OCEAN GALLERY: water %u triangles (DEBUG panel 200..%u), env %ux%u RGB565 %u KB\n", (unsigned)OCEAN_TRIS, (unsigned)OCEAN_TRIS_MAX, (unsigned)OCEAN_ENV, (unsigned)OCEAN_ENV,
-           (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024));
-    printf("VRAM LEDGER: ocean env %u KB, %lu KB free\n", (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024), (unsigned long)pvr_mem_available() / 1024);
+    printf("OCEAN GALLERY: %s, water %u triangles (DEBUG panel 200..%u), env %ux%u RGB565 %u KB, sea level %d.%02d wu%s\n", kind == 2 ? "a30_a" : "Zanzibar", (unsigned)OCEAN_TRIS, (unsigned)OCEAN_TRIS_MAX, og_env, og_env,
+           (unsigned)(og_env * og_env * 2 / 1024), (int)og_sky.sea_z, (int)(shz_fabsf(og_sky.sea_z) * 100.0f) % 100, og_band_k > 0.0f ? ", in the sky depth band" : "");
+    printf("VRAM LEDGER: ocean env %u KB, %lu KB free\n", (unsigned)(og_env * og_env * 2 / 1024), (unsigned long)pvr_mem_available() / 1024);
+    if (kind == 2) {   /* a30: the env is paid with the sky water part's texture and the sky upload tier (no departure row if the sum covers it) */
+        const uint32_t paid = og_paid_water + og_paid_tier + og_paid_fit;
+        printf("VRAM LEDGER: ocean a30: env %lu B = paid %lu B (sky water not uploaded %lu B + sky upload tier %lu B + fit ladder %lu B), %s %lu B, free %lu KB, reserve %lu KB\n", (unsigned long)env_b, (unsigned long)paid,
+               (unsigned long)og_paid_water, (unsigned long)og_paid_tier, (unsigned long)og_paid_fit, paid >= env_b ? "covered with" : "SHORT", (unsigned long)(paid >= env_b ? paid - env_b : env_b - paid), (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(lazy_reserve / 1024));
+    }
     og_state = 1;
     return 1;
 }
+static int og_prepare(void) {
+    if (og_state) return og_state == 1;
+    og_state = 2;
+    const int kind = og_map_kind();
+    if (!kind) return 0;
+    if (kind == 2) ocean_sky_a30(&og_sky); else ocean_sky_zanzibar(&og_sky);
+    og_env = kind == 2 ? 128u : OCEAN_ENV;
+    if (!og_p_set || og_map != kind) {   /* the map's own start: the defaults, the shore field, the sun rows from its sky */
+        ocean_params_default(&og_p); og_p_set = 1; og_map = (uint8_t)kind; og_sea_off = 0.0f;
+        og_sun_az = (int)(shz_atan2f(og_sky.sun[1], og_sky.sun[0]) * (180.0f / SHZ_F_PI) + 360.5f) % 360;
+        og_sun_el = (int)(shz_asinf(og_sky.sun[2]) * (180.0f / SHZ_F_PI) + 0.5f);
+        og_shore_build();
+    } else og_sun_set();
+    og_band_k = 0.0f;
+    if (kind == 2) {   /* a30: the sea is the sky model's water (a sky part at infinity): the water takes its place in the sky's depth order, over the sky's water part and under its ground part */
+        og_band_k = og_band_order();
+        if (og_band_k == 0.0f) printf("OCEAN GALLERY: a30: no opaque sky part (no sky water): the water keeps real depths\n");
+    }
+    if (kind == 2) { og_state = 3; return 0; }   /* a30: the VRAM is taken before the next scene (og_env_render) */
+    return og_vram(kind);
+}
 /* The DEBUG panel's rows. */
 enum { OGR_TRIS, OGR_SOURCE, OGR_REFLECT, OGR_FRESNEL, OGR_ENV, OGR_LIFT, OGR_BODY, OGR_GLINT_W, OGR_GLINT_S, OGR_TRANS, OGR_FOG, OGR_SUN_AZ, OGR_SUN_EL, OGR_SCALE, OGR_SWELL,
-    OGR_RIPPLE, OGR_RIPPLE_SPEED, OGR_WAVE_DIR, OGR_RIPPLE_DIR, OGR_CALM_W, OGR_CALM_S, OGR_NEAR, OGR_OFFSHORE, OGR_ENV_RENDER, OGR_LIFT_CM, OGR_COUNT };
+    OGR_RIPPLE, OGR_RIPPLE_SPEED, OGR_WAVE_DIR, OGR_RIPPLE_DIR, OGR_CALM_W, OGR_CALM_S, OGR_NEAR, OGR_OFFSHORE, OGR_ENV_RENDER, OGR_LIFT_CM, OGR_SEA, OGR_COUNT };
 static const char *const og_row_name[OGR_COUNT] = { "WATER TRIANGLES", "REFLECT SOURCE", "REFLECTION STRENGTH", "FRESNEL POWER", "SKY ENV", "HORIZON LIFT", "BODY", "GLINT WIDTH",
     "GLINT STRENGTH", "TRANSMISSION", "FOG", "SUN AZIMUTH", "SUN ELEVATION", "WAVE SCALE", "SWELL", "RIPPLE", "RIPPLE SPEED", "WAVE DIRECTION", "RIPPLE DIRECTION", "SHORE CALM WIDTH",
-    "SHORE CALM STRENGTH", "NEAR-WATER WAVES", "OFFSHORE WAVES", "ENV RENDER", "WATER LIFT" };
+    "SHORE CALM STRENGTH", "NEAR-WATER WAVES", "OFFSHORE WAVES", "ENV RENDER", "WATER LIFT", "SEA LEVEL" };
 #define OG_PANEL_ROWS 9   /* rows a column: three columns (25 rows) */
 static const char *const og_source_name[OCEAN_SRC_COUNT] = { "SKY", "HORIZON COLOUR", "SUN ONLY", "OFF" };
 static float og_step(float v, int dir, float step, float lo, float hi) { return shz_clampf(shz_fmaf((float)dir, step, v), lo, hi); }
@@ -25423,6 +25490,7 @@ static void og_change(int dir) {
     case OGR_NEAR: og_p.near_wave = og_step(og_p.near_wave, dir, 0.1f, 0.0f, 4.0f); break;
     case OGR_OFFSHORE: og_p.offshore_wave = og_step(og_p.offshore_wave, dir, 0.1f, 0.0f, 4.0f); break;
     case OGR_ENV_RENDER: og_env_mode ^= 1; break;
+    case OGR_SEA: og_sea_off = og_step(og_sea_off, dir, 0.25f, -40.0f, 40.0f); break;
     case OGR_LIFT_CM: og_lift_cm = og_lift_cm + 2 * dir < 0 ? 0 : og_lift_cm + 2 * dir > 60 ? 60 : og_lift_cm + 2 * dir; break;
     default: og_sun_el = og_sun_el + 5 * dir < 5 ? 5 : og_sun_el + 5 * dir > 90 ? 90 : og_sun_el + 5 * dir; og_sun_set(); break;
     }
@@ -25460,7 +25528,7 @@ static void og_value(int row, char *buf, size_t cap) {
     case OGR_SWELL: snprintf(buf, cap, "%d %%", (int)(og_p.swell * 100.0f + 0.5f)); break;
     case OGR_RIPPLE: snprintf(buf, cap, "%d %%", (int)(og_p.ripple * 100.0f + 0.5f)); break;
     case OGR_TRANS: snprintf(buf, cap, "%d %%", (int)(og_p.transmission * 100.0f + 0.5f)); break;
-    case OGR_FOG: snprintf(buf, cap, "%s", og_fog ? "WORLD" : "OFF"); break;
+    case OGR_FOG: snprintf(buf, cap, "%s", og_band_k > 0.0f ? "NONE (SKY BAND)" : og_fog ? "WORLD" : "OFF"); break;
     case OGR_SUN_AZ: snprintf(buf, cap, "%d deg", og_sun_az); break;
     case OGR_LIFT: snprintf(buf, cap, "%d deg", (int)(og_p.horizon_lift + 0.5f)); break;
     case OGR_SCALE: snprintf(buf, cap, "x %d.%02d", (int)og_p.wave_scale, (int)(og_p.wave_scale * 100.0f + 0.5f) % 100); break;
@@ -25473,6 +25541,7 @@ static void og_value(int row, char *buf, size_t cap) {
     case OGR_OFFSHORE: snprintf(buf, cap, "%d %%", (int)(og_p.offshore_wave * 100.0f + 0.5f)); break;
     case OGR_ENV_RENDER: snprintf(buf, cap, "%s%s", og_env_mode ? "DOME" : "TAG COLOURS", (og_env_mode ? og_env_dome == 3 : og_env_dome == 2) ? " (next match)" : ""); break;
     case OGR_LIFT_CM: snprintf(buf, cap, "%d cm", og_lift_cm); break;
+    case OGR_SEA: { const float z = og_sky.sea_z + og_sea_off; snprintf(buf, cap, "%s%d.%02d wu", z < 0.0f ? "-" : "", (int)shz_fabsf(z), (int)(shz_fabsf(z) * 100.0f) % 100); } break;
     default: snprintf(buf, cap, "%d deg", og_sun_el); break;
     }
 }
@@ -25489,9 +25558,12 @@ static void og_panel_draw(void) {
         hud_text(20 + (float)(r / OG_PANEL_ROWS) * 205, 336 + (float)(r % OG_PANEL_ROWS) * 11, line, .4f, 34, r == og_row ? 0xffffffffu : 0xb0c0c8d0u);
     }
     snprintf(line, sizeof(line), "water %d.%02d ms  rows %u/%u%s%.0u  env %u KB %s  VRAM free %lu KB  (L+R+down hides)", (int)og_ms, (int)(og_ms * 100.0f) % 100, og_rows_sent, og_rows,
-             og_rows_sent < og_rows ? " skip from " : "", og_rows_sent < og_rows ? og_skip_lo : 0u, (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024), og_env_dome == 2 ? "sky dome" : "tag colours", (unsigned long)(pvr_mem_available() / 1024));
+             og_rows_sent < og_rows ? " skip from " : "", og_rows_sent < og_rows ? og_skip_lo : 0u, (unsigned)(og_env * og_env * 2 / 1024), og_env_dome == 2 ? "sky dome" : "tag colours", (unsigned long)(pvr_mem_available() / 1024));
     if (og_rows_sent < og_rows) { char w[24]; snprintf(w, sizeof(w), " why %u", og_skip_why); strncat(line, w, sizeof(line) - strlen(line) - 1); }
     hud_text(30, 440, line, .45f, 100, 0xb0c0c8d0u);
+    {   const float e = view_eye[2], sea = og_sky.sea_z + og_sea_off;
+        snprintf(line, sizeof(line), "eye z %d.%02d wu, %d.%d m over the sea level %d.%02d wu", (int)e, (int)(shz_fabsf(e) * 100.0f) % 100, (int)((e - sea) * OCEAN_WU_M), (int)(shz_fabsf((e - sea) * OCEAN_WU_M) * 10.0f) % 10, (int)sea, (int)(shz_fabsf(sea) * 100.0f) % 100);
+        hud_text(30, 452, line, .4f, 100, 0xb0c0c8d0u); }
 }
 /* The chunks the water replaces: the flat sea-level plane WITHOUT a texture (Zanzibar's material 0). The shore foam layer (textured) draws over the water, her b9 spec. */
 static inline int og_skip_chunk(const bsp_chunk *c) {
@@ -25509,7 +25581,7 @@ static void draw_ocean_water(void) {
     v.tan_half_fov_x = frustum_x;
     v.time = (float)(int)(timer_ms_gettime64() % 3600000ull) * 0.001f;   /* one hour of waves; the wrap is the only jump */
     ocean_sky_t sky = og_sky;
-    sky.sea_z = shz_fmaf((float)og_lift_cm, 0.01f / OCEAN_WU_M, og_sky.sea_z);   /* WATER LIFT */
+    sky.sea_z = shz_fmaf((float)og_lift_cm, 0.01f / OCEAN_WU_M, og_sky.sea_z + og_sea_off);   /* SEA LEVEL, WATER LIFT */
     const unsigned nv = ocean_water_build_p(&sky, &v, &og_p, og_grid, &og_cols, &og_rows);
     if (!nv) return;
     const unsigned stride = og_cols + 1, strip_verts = 2u * stride * og_rows;
@@ -25523,9 +25595,13 @@ static void draw_ocean_water(void) {
         og_screen[i].x = scr_cx + q[0] * inv * scr_sx;
         og_screen[i].y = scr_cy - q[1] * inv * scr_sy;
         og_screen[i].z = inv;
+        if (og_band_k > 0.0f) {   /* a30: what the sky part's own vertex in this direction would take (its unit sphere: 1 / view z = distance / z), at the order between the sky's water and its ground */
+            const float zk = sky_depth(og_band_k * 1e-12f, sky_depth_legacy) * shz_vec3_magnitude(shz_vec3_init(q[0], q[1], q[2])) * inv;
+            og_screen[i].z = zk < 0.9f * SKY_WORLD_MIN_INV ? zk : 0.9f * SKY_WORLD_MIN_INV;
+        }
         if (shz_fabsf(og_screen[i].x) > 8000.0f || shz_fabsf(og_screen[i].y) > 8000.0f) og_screen[i].ok = 2;   /* a near row's far-off-screen corner: never sent */
     }
-    if (og_fog) prim_world(&og_hdr);   /* the frame's atmospheric fog; the OP list is open */
+    if (og_fog && og_band_k == 0.0f) prim_world(&og_hdr);   /* the frame's atmospheric fog; the OP list is open (the sky band is too far for the fog table: the sky parts are unfogged too) */
     else pvr_prim(&og_hdr, sizeof(og_hdr));   /* FOG OFF: the water unfogged to the horizon */
     unsigned sent = 0;
     og_rows_sent = 0; og_skip_lo = 99; og_skip_why = 0;
@@ -28822,6 +28898,12 @@ static void gsky_load(int sky) {
             uint16_t kind;
             uint32_t base;
             memcpy(&kind, sh + 6, 2); memcpy(&base, sh + 8, 4);
+#if OCEAN_GALLERY
+            {   uint32_t sf = 0;   /* a30's OCEAN image: the water part is the sea the ocean module draws instead: no part, no texture upload (4,096 B for 'water dusk') */
+                memcpy(&sf, sh + 12, 4);
+                if ((sf & MODEL_SHADER_SKY_WATER) && og_map_kind() == 2) { og_sky_water_skipped = 1; og_paid_water += 4096u; continue; }
+            }
+#endif
             /* bits 16..23 of a sky shader's base tag: the bitmaps.pak data index of its cloud composite (convert_bsp.py sky_composite,
              * tools/assets/sky_clouds.py: the cover mask times the tiled picture, baked); 0 is the tag's own map */
             int entry = base == WPN_NONE ? -1 : find_entry(base & 0xFFFFu, (int)((base >> 16) & 255u));
@@ -28903,6 +28985,12 @@ static void gsky_load(int sky) {
 /* The map's sky dome into the reflection texture (render_world, before the frame's scene): each dome vertex's direction to the paraboloid point the water's lookup reads
  * (src/ocean_water.c ocean_env_uv: u from x, v from y over 1 + z, Halo axes), the parts under their own headers as the sky draws them, the flat horizon colour behind. A vertex below the
  * horizon goes to the horizon ring (the lookup reads the horizon there too). Once: the match sky does not drift (MP_SKY_CLOUD_DRIFT). */
+/* a30: the sky depth order of the water: just over the first opaque sky part (the sky model's water, region 02.water), under the next (its ground, 05.ground); 0 when the sky has none. */
+static float og_band_order(void) {
+    if (!gsky.nv || sky_index != gsky.sky) return 0.0f;
+    for (unsigned p = 0; p < gsky.np; p++) if (!gsky.part[p].blended && !gsky.part[p].sheen && gsky.part[p].count) return og_sky_water_skipped ? (float)p + 0.5f : (float)(p + 1u) + 0.5f;   /* the water part skipped: the first opaque part is the ground, the water sits just under it */
+    return 0.0f;
+}
 static void og_env_vertex(const float *sv, uint32_t flags, float z) {
     float d[3] = { sv[0], sv[1], sv[2] };
     shz_vec3_t n = shz_vec3_normalize_safe(shz_vec3_init(d[0], d[1], d[2]));
@@ -28910,8 +28998,8 @@ static void og_env_vertex(const float *sv, uint32_t flags, float z) {
     const float inv = shz_invf(1.0f + n.z);
     pvr_vertex_t v;
     v.flags = flags;
-    v.x = shz_fmaf(0.499f * n.x, inv, 0.5f) * (float)OCEAN_ENV;
-    v.y = shz_fmaf(0.499f * n.y, inv, 0.5f) * (float)OCEAN_ENV;
+    v.x = shz_fmaf(0.499f * n.x, inv, 0.5f) * (float)og_env;
+    v.y = shz_fmaf(0.499f * n.y, inv, 0.5f) * (float)og_env;
     v.z = z;
     v.u = sv[3]; v.v = sv[4];
     v.argb = 0xffffffffu; v.oargb = 0;
@@ -28931,11 +29019,12 @@ static void og_env_parts(int blended) {
     }
 }
 static void og_env_render(void) {
+    if (og_state == 3) { og_state = 2; og_vram(2); }   /* a30: the env's VRAM, between frames (og_state 1 on success, 2 on a refusal) */
     if (og_state != 1 || og_env_dome != 1) return;
     og_env_dome = 3;
     if (!gsky.nv || sky_index != gsky.sky) { printf("OCEAN GALLERY: no sky dome in this cluster: the reflection keeps the sky tag's colours\n"); return; }
     pvr_wait_ready();
-    if (pvr_scene_begin_rtt(og_tex, OCEAN_ENV, OCEAN_ENV, OCEAN_ENV) < 0) { printf("OCEAN GALLERY: render to texture refused: the sky tag's colours stay\n"); return; }
+    if (pvr_scene_begin_rtt(og_tex, og_env, og_env, og_env) < 0) { printf("OCEAN GALLERY: render to texture refused: the sky tag's colours stay\n"); return; }
     pvr_list_begin(PVR_LIST_OP_POLY);
     {   /* the horizon colour behind the dome (where it has no part) */
         pvr_poly_cxt_t c;
@@ -28948,7 +29037,7 @@ static void og_env_render(void) {
         for (unsigned i = 0; i < 4; i++) {
             pvr_vertex_t v = { 0 };
             v.flags = i == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-            v.x = (i & 1u) ? (float)OCEAN_ENV : 0.0f; v.y = (i & 2u) ? (float)OCEAN_ENV : 0.0f; v.z = 0.5f;
+            v.x = (i & 1u) ? (float)og_env : 0.0f; v.y = (i & 2u) ? (float)og_env : 0.0f; v.z = 0.5f;
             v.argb = col;
             pvr_prim(&v, sizeof(v));
         }
@@ -28961,7 +29050,7 @@ static void og_env_render(void) {
     pvr_scene_finish();
     pvr_wait_ready();
     og_env_dome = 2;
-    printf("OCEAN GALLERY: the sky dome (%u parts, %u tris) rendered into the %ux%u reflection\n", (unsigned)gsky.np, (unsigned)gsky.ni / 3u, (unsigned)OCEAN_ENV, (unsigned)OCEAN_ENV);
+    printf("OCEAN GALLERY: the sky dome (%u parts, %u tris) rendered into the %ux%u reflection\n", (unsigned)gsky.np, (unsigned)gsky.ni / 3u, og_env, og_env);
 }
 #endif
 
