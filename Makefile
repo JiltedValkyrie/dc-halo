@@ -31,6 +31,8 @@ CDI_TMP = $(basename $(CDI_OUT)).tmp.cdi
 SRCS    = $(wildcard src/*.c)
 # pass 2 (Lead 11-03): no cost pips, no VIDEO time key on the menu: video_costs.c is not linked; its source stays for the host tests (video_costs_test.c, menu_layout_test.c)
 SRCS   := $(filter-out src/video_costs.c,$(SRCS))
+# F-OCEAN-GALLERY: src/ocean_water.c is built only into the MP ELF of an image named ...-OCEAN-PARITYTEST.cdi (mk/mp.mk OCEAN_GALLERY); no other ELF links it
+SRCS   := $(filter-out src/ocean_water.c,$(SRCS))
 OBJS    = $(patsubst src/%.c,build/%.o,$(SRCS))
 # SH4DOW-DC (third_party/sh4dow-dc/, the standalone soft limb self-shadow library): the game is a client, its header on the include path, its one .c built with the game's flags
 SH4DOW_DC = third_party/sh4dow-dc
