@@ -42,13 +42,13 @@ int main(void) {
     IS(shz_asinf, "shz_dce_asinf");
     IS(shz_acosf, "shz_dce_acosf");
     IS(shz_vec4_normalize, "shz_dce_vec4_normalize");
+    IS(shz_atan2f, "shz_dce_atan2f");
     /* taken back by name */
     IS(shz_vec2_distance, "shz_vec2_distance");
     IS(shz_vec3_distance, "shz_vec3_distance");
     IS(shz_vec4_distance, "shz_vec4_distance");
     /* routines with no rework keep their names */
     IS(shz_vec3_normalize, "shz_vec3_normalize");
-    IS(shz_atan2f, "shz_atan2f");
 
     T_CHECK(SHZ_DCE_OPAQUE_SQRT == 1 && SHZ_DCE_OPAQUE_INV_SQRT == 1 && SHZ_DCE_OPAQUE_MAGNITUDE == 1 && SHZ_DCE_OPAQUE_DISTANCE == 1 && SHZ_DCE_OPAQUE_NORMALIZE2 == 1 &&
             SHZ_DCE_OPAQUE_NORMALIZE3 == 1 && SHZ_DCE_OPAQUE_NORMALIZE4 == 1 && SHZ_DCE_OPAQUE_ASIN_ACOS == 1, "SHZ_DCE_OPAQUE 1 sets every barrier switch");
@@ -72,6 +72,7 @@ int main(void) {
                     fabs((double)n4.x * n4.x + (double)n4.y * n4.y + (double)n4.z * n4.z + (double)n4.w * n4.w - 1.0) < 1e-5, "safe normalisations");
             T_CHECK(fabs((double)m4.x * m4.x + (double)m4.y * m4.y + (double)m4.z * m4.z + (double)m4.w * m4.w - 1.0) < 1e-5, "vec4 normalize");
             T_CHECK(fabs(shz_asinf(c) - asin((double)c)) <= 8e-6 && fabs(shz_acosf(c) - acos((double)c)) <= 8e-6, "asinf / acosf are the reworks (their bound holds)");
+            T_CHECK(fabs(shz_atan2f(vf[2], vf[3]) - atan2((double)vf[2], (double)vf[3])) <= 2.5e-6, "atan2f is the rework (its bound holds)");
         }
     }
     return t_done("overrideall_test");

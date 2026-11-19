@@ -25,5 +25,6 @@
 #include "shz_dce_vector.h"
 #include "shz_dce_sqrt.h"
 #include "shz_dce_trig.h"
+#include "shz_dce_atan2.h"
 
 #endif /* SHZ_DCE_H */

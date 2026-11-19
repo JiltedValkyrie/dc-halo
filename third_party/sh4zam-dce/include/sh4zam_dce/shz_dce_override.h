@@ -24,6 +24,10 @@
         SHZ_DCE_USE_ASIN_ACOS   default 1   shz_asinf, shz_acosf (shz_dce_trig.h). Results DIFFER from
                                             SH4ZAM's: within 8e-6 rad of the true angle instead of
                                             4.95e-3, and +-pi/2, 0 or pi past +-1 instead of NaN.
+        SHZ_DCE_USE_ATAN2       default 0   shz_atan2f (shz_dce_atan2.h). Results DIFFER from
+                                            SH4ZAM's: within 2.5e-6 rad of the true angle instead
+                                            of 1.02e-2, for about 9 cycles more in the model (the
+                                            trade is SHZ_DCE_ATAN2_TERMS). Not on a console yet.
         SHZ_DCE_USE_SQRT        default 0   shz_sqrtf, shz_hypotf (shz_dce_sqrt.h; SH4ZAM's bits)
         SHZ_DCE_USE_INV_SQRT    default 0   shz_inv_sqrtf
         SHZ_DCE_USE_MAGNITUDE   default 0   shz_vec2/3/4_magnitude, shz_vec2/3/4_magnitude_inv
@@ -59,6 +63,7 @@
 
 #include "shz_dce_sqrt.h"
 #include "shz_dce_trig.h"
+#include "shz_dce_atan2.h"
 #include "shz_dce_vector.h"
 
 #ifndef SHZ_DCE_OVERRIDE_ALL
@@ -71,6 +76,9 @@
 #else
 #define SHZ_DCE_USE_ASIN_ACOS 1
 #endif
+#endif
+#ifndef SHZ_DCE_USE_ATAN2
+#define SHZ_DCE_USE_ATAN2 (SHZ_DCE_OVERRIDE_ALL)
 #endif
 #ifndef SHZ_DCE_USE_SQRT
 #define SHZ_DCE_USE_SQRT (SHZ_DCE_OVERRIDE_ALL)
@@ -98,6 +106,10 @@
 #if SHZ_DCE_USE_ASIN_ACOS
 #define shz_asinf                shz_dce_asinf
 #define shz_acosf                shz_dce_acosf
+#endif
+
+#if SHZ_DCE_USE_ATAN2
+#define shz_atan2f               shz_dce_atan2f
 #endif
 
 #if SHZ_DCE_USE_SQRT

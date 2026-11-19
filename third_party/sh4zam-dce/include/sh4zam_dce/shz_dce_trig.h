@@ -61,10 +61,11 @@
     - shz_tanf (28 E): FSCA, then sin x FSRRA(cos^2) with the sign put back; the sign-free form
       sin cos FSRRA(cos^2)^2 is one multiply longer (32 E).
     - shz_atanf (17 E on [-1, 1]): three operations; another grouping has the same depth.
-    - shz_atan2f (37.4 E): 14 of its cycles are the quotient (add, square, FSRRA, multiply) and
-      stay; the same operations with one quotient and no reflection subtract measure 36.5 E in
-      C, because the compiler orders them as before. Evaluating the polynomial's terms while
-      FSRRA runs would save about 8 cycles and needs an assembly block: not done.
+    - shz_atan2f (37.4 E): not reworked for speed. 14 of its cycles are the quotient (add,
+      square, FSRRA, multiply) and stay; the same operations with one quotient and no reflection
+      subtract measure 36.5 E in C, because the compiler orders them as before. Evaluating the
+      polynomial's terms while FSRRA runs would save about 8 cycles and needs an assembly block:
+      not done. Reworked for accuracy in shz_dce_atan2.h (1.02e-2 rad to 2.5e-6, 9 cycles more).
 
     Use it for: angles from dot products and unit-vector components. shz_dce_override.h maps
     shz_asinf / shz_acosf onto these when the approximate overrides are asked for.
