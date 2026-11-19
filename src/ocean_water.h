@@ -128,6 +128,8 @@ unsigned ocean_water_build_p(const ocean_sky_t *sky, const ocean_view_t *view, c
 
 /* The waves' strength at `m` metres from the shore layer: SHORE CALM to NEAR-WATER over the calm width, then to OFFSHORE by 4 calm widths. */
 float ocean_shore_gain(const ocean_params_t *p, float m);
+/* The surface's world z (wu) at a world point (wu) and time: the sea level plus the swells there, the mesh's own waves (no filtering: a footprint of 0). */
+float ocean_water_height(const ocean_sky_t *sky, const ocean_params_t *p, float x_wu, float y_wu, float time);
 /* The eye height over the sea in metres of the last build (the serial / DEBUG line). */
 float ocean_water_eye_m(void);
 

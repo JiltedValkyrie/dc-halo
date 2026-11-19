@@ -25619,12 +25619,12 @@ static void og_panel_draw(void) {
 static inline int og_skip_chunk(const bsp_chunk *c) {
     return og_state == 1 && og_sea_chunk(c) && materials[c->material].base == WPN_NONE;
 }
-/* The ocean bed's loudness at the camera (ambient_view_t sea_gain): x 8 at the shore layer, down to x 2 by 8 calm widths out (the Halo 2 bed is recorded 24 dB down); 0 = unset (not this map / no layer). Zanzibar's own bed (the Halo 2 zanzibar lsnd, 27 KB, resident) is the sea. */
+/* The ocean bed's loudness at the camera (ambient_view_t sea_gain): x 1.6 at the shore layer, down to x 0.5 by 8 calm widths out (the bed is the Halo CE medium surf loop, track gain 0.5); 0 = unset (not this map / no layer). Zanzibar's own bed (the Halo 2 zanzibar lsnd, 27 KB, resident) is the sea. */
 static float og_sea_gain(void) {
     if (og_state != 1 || og_map != 1 || !og_p.shore) return 0.0f;
     const float m = ocean_shore_m(og_p.shore, cam[0], cam[1]), w = og_p.calm_width > 1.0f ? og_p.calm_width : 1.0f;
     const float t = shz_clampf(m / (8.0f * w), 0.0f, 1.0f);
-    return shz_fmaf(t * t * shz_fmaf(-2.0f, t, 3.0f), -6.0f, 8.0f);   /* x 8 at the shore (the bed's own track gain is 0.0631, -24 dB: 0.5), down to x 2 (0.13) 8 calm widths out */
+    return shz_fmaf(t * t * shz_fmaf(-2.0f, t, 3.0f), -1.1f, 1.6f);   /* x 1.6 at the shore (the CE surf loop's track gain is 0.5: 0.8), down to x 0.5 (0.25) 8 calm widths out */
 }
 static void draw_ocean_water(void) {
     if (!og_prepare()) return;
@@ -31933,7 +31933,31 @@ static void vehsound_probe_row(void) {
 
 /* scenario_location_underwater (water.h) for a world point: its cluster's fog designator against this BSP's water planes. One cluster lookup and at
  * most one plane test; asked once per foot event and once per effect started (matfx.h matfx_set_water_fn). */
+#if OCEAN_GALLERY
+/* The ocean's surface at a world point (wu): sea level + SEA LEVEL row + WATER LIFT + the swells there (ocean_water_height), the mesh's own. 1 and *z when the ocean is on. */
+static int og_surface(float x, float y, float *z) {
+    if (og_state != 1 || !og_map) return 0;
+    ocean_sky_t sky = og_sky;
+    sky.sea_z = shz_fmaf((float)og_lift_cm, 0.01f / OCEAN_WU_M, og_sky.sea_z + og_sea_off);
+    *z = ocean_water_height(&sky, &og_p, x, y, (float)(int)(timer_ms_gettime64() % 3600000ull) * 0.001f);
+    return 1;
+}
+/* A segment from above the surface to below it (gameplay_set_media): the splash goes UP at the surface, not on the floor under it (her 2026-11-19 ask). Flat plane for the crossing, the
+ * swell's height at the crossing point for where on the plane; normal up. */
+static int og_ocean_media(const float from[3], const float to[3], float *fraction, float normal[3]) {
+    float zf, zt;
+    if (!og_surface(from[0], from[1], &zf) || !og_surface(to[0], to[1], &zt)) return 0;
+    const float df = from[2] - zf, dt = to[2] - zt;
+    if (!(df > 0.0f && dt <= 0.0f)) return 0;
+    *fraction = df / (df - dt);
+    normal[0] = 0.0f; normal[1] = 0.0f; normal[2] = 1.0f;
+    return 1;
+}
+#endif
 static int water_at(const float p[3]) {
+#if OCEAN_GALLERY
+    { float z; if (og_surface(p[0], p[1], &z) && p[2] < z - 0.02f) return 1; }   /* under the ocean: the wade / splash material (28) for the feet */
+#endif
     if (!water_set.region_count) return 0;
     int c = cluster_at(p);
     return c >= 0 && (uint32_t)c < counts[1] && water_underwater(&water_set, clusters[c].fog, p);
@@ -31943,6 +31967,9 @@ static int water_at(const float p[3]) {
  * fog plane of the cluster the segment ENDS in (collision->location, :573-576); the port asks that cluster, and the start's when the end is in none. */
 static int world_media(void *user,const float from[3],const float to[3],float *fraction,float normal[3]) {
     (void)user;
+#if OCEAN_GALLERY
+    if(og_ocean_media(from,to,fraction,normal)) return 1;   /* the OCEAN image's sea: not in the BSP */
+#endif
     if(!water_set.plane_count || !water_segment_may_cross(&water_set,from,to)) return 0;
     int c=cluster_at(to);
     if(c<0) c=cluster_at(from);
@@ -42702,7 +42729,15 @@ resident_fallback:
         sfx_set_preload_headroom(mp_mode ? 0u : AICA_LAZY_HEADROOM);   /* MULTIPLAYER (b5 sidewinder: ambl0 81 KB refused with 115 KB free, 48 KB held back): the ambience is the rule 'ambient every map' and the lazy combat clips are T1 resident there. Gameplay only: the ambience leaves room for the lazy combat feedback clips (shield hits, melee, device and HUD sounds) */
         const uint32_t aica_t2 = sfx_resident_bytes();
         ambient_defer_details(1);   /* AICA tiers (docs/archive/audio/AUDIO_TIERS.md): beds, then variety, then the details, then chatter */
+#if OCEAN_GALLERY
+        {   /* once per load (her b11: no ambient on Zanzibar): did the bank take, and how many bytes did the beds add */
+            const uint32_t before = sfx_resident_bytes();
+            const int rc = ambient_init(name, map_file("sfx/ambient.bin"), cluster_at);
+            printf("AMBIENT: init '%s' rc %d, beds +%lu B resident (AICA %lu B)\n", name, rc, (unsigned long)(sfx_resident_bytes() - before), (unsigned long)sfx_resident_bytes());
+        }
+#else
         ambient_init(name, map_file("sfx/ambient.bin"), cluster_at);
+#endif
         ambient_defer_details(0);
         load_sound_row("ambient beds");
         const uint32_t aica_t3 = sfx_resident_bytes();

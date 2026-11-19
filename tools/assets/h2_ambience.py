@@ -61,6 +61,12 @@ BEDS = {
     "cyclotron": BS.join(("sound", "ambience", "cyclotron", "cyclotron", "cyclotron")),
     "zanzibar": BS.join(("sound", "ambience", "zanzibar", "zanzibar")),   # #52, host bloodgulch (h2a3 / h2d3); the ocean loop and shaft are sound scenery: not baked
 }
+# arena -> a Halo CE loop imported INSTEAD of the arena's own bed (Zanzibar, her 2026-11-19 ask: real wave sound, no H2 bake): the b30 map's `sound\sfxmbience\exteriors\loopsƇ0medsurf`
+# (the medium surf, 7.67 s, 8,547 Hz mono, 32,336 B) taken as it is baked in assets_build/<map>/ambient/loops.bin at <offset> (ambient_bank.py, the same pipeline). The Halo 2 bed
+# `soundmbience\zanzibar\zanzibar` (a 27 KB wind and room loop at gain 0.0631, -24 dB) is not baked then: AICA has 44 KB to spare, not 59. gain: the track gain, 0..1.
+CE_LOOPS = {
+    "zanzibar": dict(map="b30", file="ambient/loops.bin", offset=0, size=32336, rate=8547, samples=64672, name="6070medsurf", gain=0.5, fade_ms=1000),
+}
 TRACK_BYTES, DETAIL_BYTES = 0x58, 0x34
 ENC_CHANNELS = {0: 1, 1: 2}     # snd! encoding byte: mono, stereo
 DCBS_CLUSTERS_COUNT, DCBS_CLUSTERS_OFFSET = 12, 68   # DCBS header: counts[1] and the cluster section offset (convert_bsp.pack_dcbs)
@@ -182,6 +188,17 @@ def plan_arena(arena: str, tmp: Path, plan_only: bool = False):
         bed = read_bed(mp, BEDS[arena])
         # tracks: the loops the port plays (a track without a loop snd has nothing to play)
         loops = []
+        ce = CE_LOOPS.get(arena)
+        src = B / ce["map"] / ce["file"] if ce else None
+        if ce and src.is_file():   # the imported CE loop is the whole bed
+            data = src.read_bytes()[ce["offset"]:ce["offset"] + ce["size"]]
+            if len(data) == ce["size"]:
+                t = dict(name=ce["name"], flags=0, gain_db=20.0 * math.log10(ce["gain"]), fade_in=ce["fade_ms"] / 1000.0, fade_out=ce["fade_ms"] / 1000.0, loop="CE " + ce["name"])
+                baked = dict(data=data, rate=ce["rate"], samples=ce["samples"], seconds=ce["samples"] / ce["rate"], version="ce_" + ce["name"], source=hashlib.sha1(data).hexdigest())
+                return dict(arena=arena, lsnd="Halo CE " + ce["name"], max_dist=bed["max_dist"], loops=[(t, baked)], details=[], dropped=[])
+            print(f"h2_ambience: {arena}: {src} is shorter than the CE loop's bytes: the Halo 2 bed stays")
+        elif ce:
+            print(f"h2_ambience: {arena}: no {src} (bake {ce['map']} first): the Halo 2 bed stays")
         for t in bed["tracks"]:
             if not t["loop"]:
                 continue
