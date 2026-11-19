@@ -49,14 +49,14 @@ int main(void) {
     IS(shz_vec3_normalize_safe, "shz_vec3_normalize_safe");
     IS(shz_vec4_normalize_safe, "shz_vec4_normalize_safe");
     IS(shz_vec4_normalize, "shz_vec4_normalize");
+    IS(shz_atan2f, "shz_atan2f");
     /* routines with no rework keep their names */
     IS(shz_vec3_normalize, "shz_vec3_normalize");
-    IS(shz_atan2f, "shz_atan2f");
     IS(shz_invf, "shz_invf");
     IS(shz_inv_sqrtf_fsrra, "shz_inv_sqrtf_fsrra");
 
     T_CHECK(SHZ_DCE_USE_ASIN_ACOS == 1 && SHZ_DCE_USE_INV_SQRT == 1 && SHZ_DCE_USE_SQRT == 0 && SHZ_DCE_USE_MAGNITUDE == 0 && SHZ_DCE_USE_DISTANCE == 0 &&
-            SHZ_DCE_USE_NORMALIZE == 0 && SHZ_DCE_USE_FIPR == 0 && SHZ_DCE_OVERRIDE_ALL == 0, "the override switches' defaults");
+            SHZ_DCE_USE_NORMALIZE == 0 && SHZ_DCE_USE_FIPR == 0 && SHZ_DCE_USE_ATAN2 == 0 && SHZ_DCE_OVERRIDE_ALL == 0, "the override switches' defaults");
     T_CHECK(SHZ_DCE_OPAQUE_SQRT == 0 && SHZ_DCE_OPAQUE_INV_SQRT == 1 && SHZ_DCE_OPAQUE_MAGNITUDE == 0 && SHZ_DCE_OPAQUE_DISTANCE == 0 && SHZ_DCE_OPAQUE_NORMALIZE2 == 1 &&
             SHZ_DCE_OPAQUE_NORMALIZE3 == 0 && SHZ_DCE_OPAQUE_NORMALIZE4 == 0 && SHZ_DCE_OPAQUE_ASIN_ACOS == 0, "the barrier switches' defaults");
 
