@@ -400,7 +400,11 @@ class BspStreamTests(unittest.TestCase):
         try:
             # the beam look changed by intent after the pin (F-FLASH-LOOK fffec036, F-FLASH-TUNE 2cc81ecf: DEPARTURE rows): both sides build with the
             # pre-look values (flashlight.h #ifndef), so everything else in the vertex words stays proven identical
-            ok, lines = run_maps(old, read_level("src/level.c"), DEFAULT_MAPS, 100, 5, vertex_only=True, cflags=PRE_LOOK_FLASHLIGHT)
+            # the clip fan's zero-area guard came after the pin on purpose (#439 RT audit, 2026-11-18: a triangle with no area is a LINE on a real PVR): NEW is read without that one
+            # line, so the merge stays proven word identical; the guard has its own tests (test_water_clip_alpha, test_model_no_area)
+            new, dropped = re.subn(r"^[ \t]*if \(!sh4der_tri_area_ok\([^\n]*\) continue;[ \t]*\r?\n", "", read_level("src/level.c"), flags=re.M)
+            self.assertEqual(dropped, 1, "clip_emit's zero-area guard line moved: update this pin")
+            ok, lines = run_maps(old, new, DEFAULT_MAPS, 100, 5, vertex_only=True, cflags=PRE_LOOK_FLASHLIGHT)
         finally:
             del os.environ["BSP_STREAM_NO_WATER"]
         self.assertTrue(ok, "\n".join(lines))

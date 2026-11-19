@@ -68,6 +68,7 @@ static uint8_t autosave_why, autosave_giveups;
 static void d40_run_switch_save(void) {}
 #include "camp_unhandled.h"   /* campaign_events names an unhandled event type once (36cb4591): the header and its two counters */
 static uint32_t camp_unhandled_seen;
+static void crash_crumb(const char *what, uint32_t ram_kb, uint32_t vram_kb) { (void)what; (void)ram_kb; (void)vram_kb; }   /* #439: campaign_events leaves a crumb at each spawn (crash_screen.h; not linked here) */
 static uint8_t camp_unhandled_rows;
 static const char *banner_text;   /* the last notice level_campaign put on the loading screen */
 static void loading_set_banner(const char *text) { if (text) banner_text = text; }
