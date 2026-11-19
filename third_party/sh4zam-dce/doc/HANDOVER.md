@@ -13,9 +13,12 @@ Based on SH4ZAM by Falco Girgis (https://github.com/gyrovorbis/sh4zam). One page
 | `shz_dce_gather.h` | scattered reads of a bit-packed table (widths 1..16 each, 32 bits in all at most), float-table copy, prefetch helpers | YES |
 | `shz_dce_quat.h` | nlerp, product, normalise over arrays | NO |
 | `shz_dce_vector.h` | vec3 dot and normalise over arrays, dot4, cross (reference), FIPR length, FIPR vec4 normalise | NO but dot4, cross |
-| `shz_dce_sqrt.h` | reworks of the guarded roots and lengths (zero test in FSRRA's shadow) | YES off the zero path (+0 on it) |
+| `shz_dce_sqrt.h` | reworks of SH4ZAM 0.10's guarded roots and lengths (zero test in FSRRA's shadow); a barrier switch a group | YES (zero path of a fast-math build: the operand, or +0 behind the barrier) |
 | `shz_dce_trig.h` | reworks of asinf, acosf (8e-6 rad) | NO |
-| `shz_dce_override.h` | macros: SH4ZAM's names on the reworks; the approximate ones only with `SHZ_DCE_OVERRIDE_APPROX 1` | |
+| `shz_dce_override.h` | macros: SH4ZAM's names on the reworks, one switch a group (`SHZ_DCE_USE_...`); a plain include renames asinf and acosf only | |
+| `doc/upstream/shz_asin_acos.h` | the arcsine and arccosine as one file on SH4ZAM alone, for upstream; tested as it is | NO |
+
+A console (single calls, reported by Falco Girgis; THESIS.md, section 7): asinf / acosf win; the reordered roots, lengths and normalisations lose a cycle or two, so they are off by default. The batch routines have not been on a console.
 
 Tests: `tests/host` (exact references), `tests/sh4` (kernels run in the interpreter, four flag sets), `tests/sh4run` (the interpreter, its self-test, `sh4bench`, `sh4run_cli`), `tests/third_party/sh4_fpu_approx` (bit-exact FIPR / FTRV / FSRRA / FSCA models, MIT, its own notice, tests only).
 
@@ -28,7 +31,7 @@ Tests: `tests/host` (exact references), `tests/sh4` (kernels run in the interpre
 
 ## Left
 
-- Console checks nobody here could make (THESIS.md, section 6): FMAC as one fused operation, the order of an 8-byte pair move, FSRRA / FSCA latency and busy time. Every cycle figure is a model ESTIMATE until a console confirms the model.
+- Console checks nobody here could make (THESIS.md, section 6): FMAC as one fused operation, the order of an 8-byte pair move, FSRRA / FSCA latency and busy time. Every cycle figure is a model ESTIMATE until a console confirms the model; for single calls of the root family it has already said no (section 7), and why the model was wrong there is not known.
 - Speed that is known and not built: the four-plane compare chain interleaved across points (18 -> about 12 E); a deeper pipeline for the vec3 normalise batch (12.75 -> about 7); asin / acos and atan2 with their polynomial in FSRRA's shadow, which needs asm (28.5 -> about 22, 37 -> about 28); the gather's general path in asm and for more than 32 bits a vertex (real tables run from 23 to 39 bits; today a wider table keeps the caller's reader); the seven-bit clip code by rotate instead of shifts (32.5 -> about 26).
 - A character (skinned) vertex batch in the manner of `shz_dce_xform.h` was offered and not started.
 - `shz_dce_project_vertices`, known and not built: texture coordinates from 16-bit integers (scale and offset an axis) inside the pass; loops of their own for a batch without marks (about 1.5 E a vertex); the plain C form is as slow as the plain loop (78 E), so an output off a multiple of 32 gains nothing.

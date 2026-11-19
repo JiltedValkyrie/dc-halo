@@ -331,7 +331,9 @@ static uint32_t dn_in(sh4_t *S, uint32_t b) {
     if (DN(S) && (b & 0x7f800000u) == 0u && (b & 0x007fffffu) != 0u) { S->st.denorm++; return b & 0x80000000u; }
     return b;
 }
-static uint32_t dn_out(sh4_t *S, float f) { return dn_in(S, b_of(f)); }
+/* a NaN result of single-precision arithmetic is the SH-4's one quiet NaN (the manual's qnan(): H'7FBFFFFF), whatever the operands
+   were: the host would hand on one operand's bits, and which one depends on the operand order the compiler chose */
+static uint32_t dn_out(sh4_t *S, float f) { return f != f ? 0x7fbfffffu : dn_in(S, b_of(f)); }
 
 static double d_of(uint32_t hi, uint32_t lo) { const uint64_t u = ((uint64_t)hi << 32) | lo; double d; memcpy(&d, &u, 8); return d; }
 static void d_to(double d, uint32_t *hi, uint32_t *lo) { uint64_t u; memcpy(&u, &d, 8); *hi = (uint32_t)(u >> 32); *lo = (uint32_t)u; }

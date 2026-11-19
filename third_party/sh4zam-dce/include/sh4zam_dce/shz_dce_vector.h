@@ -419,7 +419,7 @@ SHZ_FORCE_INLINE float shz_dce_vec3_magnitude_fipr(shz_vec3_t vec) SHZ_NOEXCEPT 
 
     const float root = s * shz_inv_sqrtf_fsrra(s);
 
-    return SHZ_UNLIKELY(s == 0.0f) ? shz_dce_opaquef_(0.0f) : root;   /* the zero test in FSRRA's shadow (shz_dce_sqrt.h) */
+    return SHZ_UNLIKELY(s == 0.0f) ? SHZ_DCE_ZERO_(SHZ_DCE_OPAQUE_MAGNITUDE) : root;   /* the zero test in FSRRA's shadow (shz_dce_sqrt.h) */
 #else
     const float sqr = vec.x * vec.x + vec.y * vec.y + vec.z * vec.z;
 

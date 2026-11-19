@@ -4,6 +4,7 @@ Based on SH4ZAM by Falco Girgis (https://github.com/gyrovorbis/sh4zam). MIT, cop
 
 Revision 2 (2026-11-18): adds the aliasing note of 1.4 (the output record type is may_alias), finding 4.11 with suggestion 8, and the run-time-width figures of 1.5.
 Revision 3 (2026-11-18): adds `shz_dce_project_vertices` (the table's row, bound (B5), section 1.8, its test counts and the note on the host's `fmaf` in section 3).
+Revision 4 (2026-11-18): a console's results (section 7, reported by Falco Girgis) and what they change: the reordered roots lose there, so 2.1, 2.4, 4.3, 4.5 and suggestion 1 are rewritten and the override header has a switch a group; the arcsine and arccosine stand, without the value barrier (2.2), and as one file for upstream (`doc/upstream/shz_asin_acos.h`). Appendix B says exactly what the value barrier does. The interpreter now gives the SH-4's one quiet NaN (section 3).
 
 What this is: a header-only include (`include/sh4zam_dce/shz_dce_*.h`, prefix `shz_dce_`) holding (a) batch routines SH4ZAM does not have and (b) reworks of some SH4ZAM routines under the same signature. It was written for a Dreamcast port of a 3D game and is game-agnostic; the places it serves are a world (BSP) vertex transform, a character mover that reads a compressed collision mesh, a skeleton blend, and, in a second project, the fused transform / clip / project pass of world and model vertices. Everything below was produced without a console: the SH-4 code is compiled by sh-elf-gcc 15.2.0 (`-ml -m4-single`, `-O2` and `-O3`, with and without `-ffast-math -ffp-contract=fast -mfsrra -mfsca`) and executed instruction by instruction in an interpreter written for the purpose (section 3). Every cycle figure is therefore an ESTIMATE, written "E", from a pipeline model, cache hits assumed. Section 6 lists what only you or a console can confirm.
 
@@ -57,8 +58,8 @@ Cycles E: SH4ZAM or plain scalar loop -> this library, `-O3 -ffast-math` unless 
 | `shz_dce_vec3_normalize_batch` | `shz_vec3_normalize` over arrays | NO | 2e-7 relative (measured) | 24 -> 12.75 | 4 |
 | `shz_dce_vec3_dot4`, `shz_dce_vec3_cross_batch` | four dots / array cross product, plain C through pointers | YES (dot4 on the SH-4: but the sign of an exactly zero result) | as the scalar form | 61 -> 50 a quad; cross 20 -> 20 (no gain, kept as the reference) | 4 |
 | `shz_dce_vec3_magnitude_fipr`, `shz_dce_vec4_normalize` (reworks) | FIPR forms of two single routines | NO: within 2 and 3 ulp of SH4ZAM's | FIPR + FSRRA | 25 -> 20 / 18 (-O2 / -O3); 31 -> 24 | registers |
-| `shz_dce_sqrtf`, `_inv_sqrtf`, `_hypotf`, `_vec2/3/4_magnitude`, `_magnitude_inv`, `_distance`, `_normalize_safe` (reworks) | the zero test moved into FSRRA's shadow | YES off the zero path; on it see 2.1 | SH4ZAM's own | -O2 / -O3: sqrtf 16 -> 14 / 12, inv_sqrtf 12 -> 11 / 9, vec3 magnitude 25 -> 23 / 21, distance 31 -> 29 / 28, normalize_safe 28 -> 25 | registers |
-| `shz_dce_asinf`, `shz_dce_acosf` (reworks) | accuracy; no NaN past +-1 | NO | 8e-6 rad absolute (SH4ZAM: 4.95e-3 measured) | 31.7 -> 28.5 | registers |
+| `shz_dce_sqrtf`, `_inv_sqrtf`, `_hypotf`, `_vec2/3/4_magnitude`, `_magnitude_inv`, `_distance`, `_normalize_safe` (reworks of SH4ZAM 0.10) | the zero test moved into FSRRA's shadow | YES off the zero path; on it see 2.1 | SH4ZAM's own | model: sqrtf 16 -> 14, inv_sqrtf 12 -> 11 / 9, vec3 magnitude 25 -> 23, distance 31 -> 29, normalize_safe 28 -> 25. A console: no gain, a cycle or two lost on single calls (section 7) | registers |
+| `shz_dce_asinf`, `shz_dce_acosf` (reworks) | accuracy; no NaN past +-1 | NO | 8e-6 rad absolute (SH4ZAM: 4.95e-3 measured) | a console: equal in range, 57 -> 46 and 65 -> 54 over [-pi, pi] (section 7). Model: 31.7 -> 34.5 and 31.8 -> 31.5 | registers |
 | `shz_dce_override.h` | macros that put SH4ZAM's names on the reworks (2.4) | | | | |
 
 ### 1.1 The error of a four-term inner product, and the bound beta
@@ -173,7 +174,7 @@ Original: `shz_sqrtf(x) = (x == 0) ? 0 : FSRRA(x) * x`, and likewise `shz_inv_sq
 
     r = FSRRA(x) * x ;   return (x == 0) ? Z : r           Z: a zero the optimiser cannot see through
 
-The compare and the branch are issued while FSRRA runs. Saves 1 to 3 cycles a call at -O2 and 2 to 4 at -O3 (table in section 1). Same signature. Results: the same operations on the same operands, so the same bits for every input off the zero path (tested by memcmp on the SH-4 in four flag sets, with zeros of both signs, denormals, squares that underflow, negatives, infinities). On the zero path there is a difference that is a finding about the original (4.4): built with `-ffast-math`, SH4ZAM's routines return their OPERAND there, not the constant 0; the reworks return +0 in every build (Z is a zero passed through an empty asm statement). Two side conditions: FSRRA is executed on the zero (FSRRA(+-0) = +-infinity, flag Z; then 0 x infinity sets flag V), so the divide-by-zero and invalid enables must be off, as KallistiOS has them; and where the compiler can prove x != 0 both forms compile to the same code.
+The compare and the branch are issued while FSRRA runs. In the model that saves 1 to 3 cycles a call in a loop. On a console it does not (section 7): single calls are a cycle or two slower, and current SH4ZAM's `shz_sqrtf` is FSQRT, with no test to move; the baseline of this section is SH4ZAM 0.10. The reworks stay, off by default, one switch a group (2.4), with Z either a zero behind the value barrier (+0 in every build) or the plain constant (appendix B). Same signature. Results: the same operations on the same operands, so the same bits for every input off the zero path (tested by memcmp on the SH-4 in four flag sets, with zeros of both signs, denormals, squares that underflow, negatives, infinities). On the zero path there is a difference that is a finding about the original (4.4): built with `-ffast-math`, SH4ZAM's routines return their OPERAND there, not the constant 0; the reworks return +0 in every build when Z is behind the barrier, and the operand, bit for bit as SH4ZAM's routine, when it is not (both states are tested). Two side conditions: FSRRA is executed on the zero (FSRRA(+-0) = +-infinity, flag Z; then 0 x infinity sets flag V), so the divide-by-zero and invalid enables must be off, as KallistiOS has them; and where the compiler can prove x != 0 both forms compile to the same code.
 
 ### 2.2 Arcsine and arccosine: `shz_dce_trig.h` (different results: more accurate)
 
@@ -185,7 +186,7 @@ Rework. acos(1 - e) = sqrt(2 e) (1 + e/12 + 3 e^2/160 + 5 e^3/896 + ...), so g(t
     b = ( -0.214366547 , 0.0860212715 , -0.0382241586 , 0.0100441489 )         fitted by a Remez exchange with weight sqrt(1 - t)
     acosf(x) = x >= 0 ? acos(|x|) : pi - acos(|x|) ;   asinf(x) = sign(x) | pi/2 - acos(|x|) | ;   |x| >= 1 gives the end values
 
-(Abramowitz and Stegun 4.4.45 is the cubic of this form with a free constant: 6.75e-5, and a jump of 1.35e-4 in asin at 0.) Evaluated as FSRRA(1 - t) x ((1 - t) x polynomial): one FSRRA, multiplied in last. Measured against the true angle over 2 x 10^6 arguments: 5.8e-6 on the SH-4 model, 5.9e-6 in plain C; the header promises 8e-6. Near zero the error is absolute, not relative (the original is 0.972 x there). Same signature; 31.7 -> 28.5 E. The operations alone allow about 22: the compiler starts FSRRA after the polynomial, and C cannot say otherwise (4.5). A consequence inside SH4ZAM: `shz_quat_slerp` takes its angle from `shz_acosf`; with the original's error the result's length is off by up to 1.9e-3 and its angle along the arc by 3.4e-4 rad (computed from the formula); with this arccosine, by about 2e-6 and 4e-7.
+(Abramowitz and Stegun 4.4.45 is the cubic of this form with a free constant: 6.75e-5, and a jump of 1.35e-4 in asin at 0.) Written as FSRRA(1 - t) x ((1 - t) x polynomial): one FSRRA, multiplied in last. Measured against the true angle over 2 x 10^6 arguments: 5.8e-6 on the SH-4 model, 5.9e-6 in plain C; the header promises 8e-6, for every grouping of the three factors (with `-ffast-math` the compiler regroups them by call site: appendix B). Near zero the error is absolute, not relative (the original is 0.972 x there). Same signature. Cost: a console says equal in range and faster over [-pi, pi], where the range test now comes first (section 7); the model says 31.7 -> 34.5 (asin) and 31.8 -> 31.5 (acos) in range and 21 past +-1. The earlier revisions kept the product behind the value barrier, for which the model gives 28.5; the console showed no gain from it in range and a loss past +-1 (46 -> 65 cycles), so it is now a switch, off (`SHZ_DCE_OPAQUE_ASIN_ACOS`). The same two routines on SH4ZAM alone, for upstream: `doc/upstream/shz_asin_acos.h`. A consequence inside SH4ZAM: `shz_quat_slerp` takes its angle from `shz_acosf`; with the original's error the result's length is off by up to 1.9e-3 and its angle along the arc by 3.4e-4 rad (computed from the formula); with this arccosine, by about 2e-6 and 4e-7.
 
 ### 2.3 FIPR forms of two single routines: `shz_dce_vector.h` (within 2 and 3 ulp)
 
@@ -195,7 +196,7 @@ Rework. acos(1 - e) = sqrt(2 e) (1 + e/12 + 3 e^2/160 + 5 e^3/896 + ...), so g(t
 
     #include <sh4zam_dce/shz_dce_override.h>      /* includes SH4ZAM first */
 
-defines `shz_sqrtf`, `shz_inv_sqrtf`, `shz_hypotf`, `shz_vec2/3/4_magnitude`, `_magnitude_inv`, `_distance`, `_normalize_safe` as macros for the reworks of 2.1. With `#define SHZ_DCE_OVERRIDE_APPROX 1` before the include, also `shz_asinf`, `shz_acosf`, `shz_vec4_normalize`, and `shz_vec3_magnitude` becomes the FIPR form. `#undef` a name to take one routine back. The macros act on code that follows them: SH4ZAM's own inline routines were compiled before and keep calling the originals, which is why the dependants (lengths, distances, safe normalisations) have reworks of their own. A project-level convenience; upstream the change belongs in the routines themselves (section 5).
+defines SH4ZAM's names as macros for the reworks, one compile-time switch a group, each 1 or 0, set before the include: `SHZ_DCE_USE_ASIN_ACOS` (default 1: `shz_asinf`, `shz_acosf`), and, default 0, `SHZ_DCE_USE_SQRT` (`shz_sqrtf`, `shz_hypotf`), `_INV_SQRT`, `_MAGNITUDE` (lengths and their reciprocals), `_DISTANCE`, `_NORMALIZE` (the safe normalisations), `_FIPR` (`shz_vec4_normalize`, and `shz_vec3_magnitude` becomes the FIPR form); `SHZ_DCE_OVERRIDE_ALL 1` turns on every one not set by name. The defaults are the console's verdict (section 7): the two that won are on, the rest wait for measurements in a real program. A second set, `SHZ_DCE_OPAQUE_<group>`, says where a rework puts the value barrier (appendix B); its defaults are the console's too. `#undef` a name to take one routine back. The macros act on code that follows them: SH4ZAM's own inline routines were compiled before and keep calling the originals, which is why the dependants (lengths, distances, safe normalisations) have reworks of their own. A project-level convenience; upstream the change belongs in the routines themselves (section 5).
 
 ## 3. Method
 
@@ -206,17 +207,17 @@ The interpreter (`tests/sh4run`, about 1,000 lines of C, 1,600 with its tools an
 - `movca.l` fills the other 28 bytes of its line with a poison pattern: a kernel that allocates a line it does not completely write, or that a neighbour lives in, fails its compare.
 - scratch registers start as garbage, NaNs on alternate calls; every job is run twice and must give the same bytes.
 - an instruction that is not modelled stops the run and names itself (no silent no-ops).
-- FIPR, FTRV, FSRRA and FSCA give the console's bits through a third party's bit-exact model: `sh4_fpu_approx.h`, MIT, (c) 2026 Stefanos Kornilios Mitsis Poiitidis (skmp), each instruction verified by its author against a Dreamcast with 0 mismatches (FSRRA on every positive normal input, 2,130,706,432 of them, and on the special operands with their FPSCR effects). It is used in the host-side tests only, kept with its own notice. Without it the interpreter falls back to exact sums rounded once. FMAC is modelled as one fused operation (Q2).
+- FIPR, FTRV, FSRRA and FSCA give the console's bits through a third party's bit-exact model: `sh4_fpu_approx.h`, MIT, (c) 2026 Stefanos Kornilios Mitsis Poiitidis (skmp), each instruction verified by its author against a Dreamcast with 0 mismatches (FSRRA on every positive normal input, 2,130,706,432 of them, and on the special operands with their FPSCR effects). It is used in the host-side tests only, kept with its own notice. Without it the interpreter falls back to exact sums rounded once. FMAC is modelled as one fused operation (Q2). A NaN result of FADD, FSUB, FMUL, FDIV, FMAC or FSQRT is the SH-4's one quiet NaN, H'7FBFFFFF (the manual's qnan()): the host would hand on an operand's bits, which one depending on the operand order the compiler chose, and two correct builds of one routine then differed in NaN bits only.
 - timing: the model of section 0. It knows no cache miss, interrupt, TLB or store queue, and has not been compared with a console.
 
-What supports the interpreter itself: (1) its decoder against GNU objdump on every 16-bit word of the code of every test executable: 122,174 words in 37 ELFs, 0 differences; (2) a self-test that compiles the same C functions natively and for the SH-4 and compares results (integer arithmetic including division steps and shifts, single and double arithmetic, fmac, conversions, argument passing), plus planted faults that must each stop a run: unaligned 16-, 32- and 64-bit accesses, an access outside RAM, r8, fr12, FPSCR.SZ and the stack pointer not restored; and a line allocated by `movca.l` and half written must show the poison in the other half.
+What supports the interpreter itself: (1) its decoder against GNU objdump on every 16-bit word of the code of every test executable: 135,527 words in 41 ELFs, 0 differences; (2) a self-test that compiles the same C functions natively and for the SH-4 and compares results (integer arithmetic including division steps and shifts, single and double arithmetic, fmac, conversions, argument passing), plus planted faults that must each stop a run: unaligned 16-, 32- and 64-bit accesses, an access outside RAM, r8, fr12, FPSCR.SZ and the stack pointer not restored; and a line allocated by `movca.l` and half written must show the poison in the other half.
 
-Per routine there are four checks, run by one driver (`python tests/run_checks.py [--only topic] [selftest host compile sh4 cycles]`): a host test on SH4ZAM's software back end against an exact reference in double or integers, built with strict flags and with `-ffast-math`; an SH-4 compile of every header alone and of the kernels with `-Wall -Wextra -Werror` (124 compiles); the SH-4 kernels executed in the interpreter in four flag sets (-O2 / -O3, strict / fast-math), comparing the asm form with the plain C form bit for bit where both use the same FTRV / FIPR, both with the exact value inside the stated bound, guard bytes, XMTRX unchanged; and the cycle table. Counts in the last full run, all passing:
+Per routine there are four checks, run by one driver (`python tests/run_checks.py [--only topic] [selftest host compile sh4 cycles]`): a host test on SH4ZAM's software back end against an exact reference in double or integers, built with strict flags and with `-ffast-math`; an SH-4 compile of every header alone and of the kernels with `-Wall -Wextra -Werror` (136 compiles); the SH-4 kernels executed in the interpreter in four flag sets (-O2 / -O3, strict / fast-math), comparing the asm form with the plain C form bit for bit where both use the same FTRV / FIPR, both with the exact value inside the stated bound, guard bytes, XMTRX unchanged; and the cycle table. Counts in the last full run, all passing:
 
     host tests (each flag set):  planes 596,358   xform 279,971   vertex 4,110,880   gather 1,006,541   quat 263,638   vector 43,081
-                                 sqrt 7,159,352   trig 12,800,006   override 140,022   project 164,602
+                                 sqrt 7,159,352   trig 12,800,006   override 60,024 + 140,021   project 164,602   upstream 12,800,009
     SH-4 runs (each of 4 sets):  planes 23,938   xform 38,256   vertex 440,822   gather 16,352   quat 76,125   vector 94,236
-                                 sqrt 71,001   trig 458,952   project 316,091 (441,893 in the two sets that contract)
+                                 sqrt 86,400   trig 1,479,157   project 316,091 (441,893 in the two sets that contract)   upstream 458,941
 
 A fused multiply-add in a reference is never the host C library's `fmaf`. The one of the host compiler used here (x86_64-w64-mingw32, GCC 16.2) returns a neighbour of the correctly rounded a b + c in 241,553 of 10^6 random cases, on either side (50,954 of them the twice-rounded value); its `fma` in double, rounded to float, agrees in all 10^6. The interpreter and the SH-4 checks are built with the FMA instruction (`-mfma`), and the library's software form (1.4) is tested against integers.
 
@@ -230,11 +231,11 @@ Loop costs are E for `out[i] = f(a[i], ...)` over arrays, -O3 with the fast-math
 
 4.2 By-value unions go through the stack. GCC does not scalarise `shz_vec3_t` / `shz_vec4_t` / `shz_quat_t` (unions inside): a loop over them copies each operand to the stack with integer moves and reloads it. Copying a vec3 array through a by-value local: 10 E, 3 loads and 6 stores an element. `shz_quat_nlerp` in a loop: 71 to 88 E (20 loads, 12 to 20 stores) for arithmetic that needs 18 FE slots; `shz_quat_mult`: 55 to 65 E for four FIPRs. Batch routines that take pointers and read floats where they sit: 28 and 27 E.
 
-4.3 A zero test in front of FSRRA costs 1 to 4 cycles a call (2.1): `shz_sqrtf` 16 E against 12 to 13 for `shz_sqrtf_fsrra`; the same in `shz_inv_sqrtf`, the magnitudes, distances, `_normalize_safe`, `shz_hypotf`. The reorder keeps every bit.
+4.3 (Withdrawn as a finding; kept as a record.) In the model a zero test in front of FSRRA costs 1 to 4 cycles a call (2.1): `shz_sqrtf` of SH4ZAM 0.10 16 E against 12 to 13 for `shz_sqrtf_fsrra`; the same in `shz_inv_sqrtf`, the magnitudes, distances, `_normalize_safe`, `shz_hypotf`. The reorder keeps every bit. A console does not show the gain on single calls (section 7), so this is a statement about the model, not about the SH-4.
 
 4.4 Under `-ffast-math` the zero path returns the operand. `(x == 0.0f) ? 0.0f : ...` lets the compiler substitute x for the constant (no signed zeros), and it does (-O2 and -O3): `shz_sqrtf(-0.0f)` is -0.0f, and a denormal, which compares equal to zero with FPSCR.DN = 1, comes back as that denormal (1,500 such results counted in one test run). Equal as numbers on the SH-4; different as bits, and different from the documented 0.
 
-4.5 The compiler's order, and what fast-math does to a formula. Three observations that limit what a C-level routine can do on this machine. (a) GCC emits the multiply that consumes FSRRA's result directly behind it and queues independent work (a polynomial, the other operand's arithmetic) after that multiply, which then waits out FSRRA's latency with everything behind it: (B2) instead of (B3). (b) With `-ffast-math` it regroups: an Estrin or "reciprocal last" grouping written in C comes back as Horner or as `(inv * a) * p`. (c) An empty asm statement on a value (`asm("" : "+f"(v))`, no instruction) makes it opaque and stops (b) and 4.4's substitution at that value; only an asm block fixes an order. Example: `shz_atan2f` (37.4 E). Its dependence chain is fadd, fmul, FSRRA, fmul (14 cycles to the quotient q), then q^2, fmac, fmul, fadd (12 more). Evaluating c_1 d^2 and c_0 d (d the numerator) while FSRRA runs would shorten the tail to about 9; rewritten in C with one quotient and no reflection subtract it measures 36.5 E, because the emitted order is the same. Not reworked.
+4.5 The compiler's order, and what fast-math does to a formula. Three observations that limit what a C-level routine can do on this machine. (a) GCC emits the multiply that consumes FSRRA's result directly behind it and queues independent work (a polynomial, the other operand's arithmetic) after that multiply, which then waits out FSRRA's latency with everything behind it: (B2) instead of (B3). (b) With `-ffast-math` it regroups (pass reassoc, by its own rank of each value): inside a loop over an array `inv * (a * p)` comes back as `(inv * a) * p`, in a standalone function the reciprocal root is moved last instead. (c) An empty asm statement on a value (`asm("" : "+f"(v))`, no instruction) makes it opaque and stops (b) and 4.4's substitution at that value; it also keeps what feeds it in front of a following branch, which costs the side that did not need it (appendix B has all three, from the compiler's dumps). Only an asm block fixes an order. Example: `shz_atan2f` (37.4 E). Its dependence chain is fadd, fmul, FSRRA, fmul (14 cycles to the quotient q), then q^2, fmac, fmul, fadd (12 more). Evaluating c_1 d^2 and c_0 d (d the numerator) while FSRRA runs would shorten the tail to about 9; rewritten in C with one quotient and no reflection subtract it measures 36.5 E, because the emitted order is the same. Not reworked.
 
 4.6 Accuracy of the inverse trigonometric routines, measured against libm in double: `shz_atanf` on [-1, 1]: 4.95e-3 rad (0.28 degrees); `shz_asinf`, `shz_acosf`: 4.95e-3 rad, NaN for |x| > 1; `shz_atan2f`: 1.015e-2 rad (0.58 degrees), and atan2(0, x > 0) = 1.84e-6 instead of 0 (pi/4 - (0.9817 - 0.1963) is not zero). Documentation: `shz_atanf_q1` is described as valid "within the first quadrant (>= 0.0f)", but it computes pi/2 - atan_unit(1 / x), which is only right for x >= 1: `shz_atanf_q1(0.5f)` = 1.1616 against atan(0.5) = 0.4636. `shz_atanf` only calls it beyond 1, so nothing breaks inside the library. `shz_sincosu16`'s comment says the 16-bit angle is "in radians"; it is 1/65536 of a turn.
 
@@ -257,8 +258,8 @@ Both are wrong when p == m, which is the case the macro exists for. The same two
 
 Worth taking, in the order I would take them:
 
-1. The guarded-root reorder (2.1), in SH4ZAM's own routines: one line each, same bits, 2 to 4 cycles a call in the most called scalar routines of a typical game. Decide at the same time what the zero path should return under fast-math (4.4); an opaque zero costs nothing.
-2. The arccosine of 2.2 (and asin on it): 850 times closer to the true angle for 10% fewer cycles, no NaN at 1 + ulp, and `shz_quat_slerp` improves with it.
+1. (Withdrawn after section 7.) The guarded-root reorder (2.1) does not pay on a console, and current SH4ZAM's `shz_sqrtf` no longer has the test. What remains of it is a question, not a suggestion: what the zero path should return under fast-math (4.4). A zero behind the value barrier gives +0 in every build; on the console it helped `inv_sqrtf` and hurt four roots in a row.
+2. The arccosine of 2.2 (and asin on it): 850 times closer to the true angle for the same cycles or fewer on a console, no NaN at 1 + ulp, and `shz_quat_slerp` improves with it. Ready to copy: `doc/upstream/shz_asin_acos.h`, on SH4ZAM alone, without the barrier.
 3. A statement per routine in the documentation: exact chain, or FIPR / FTRV / FSRRA with its bound. The measured constants of section 0 (FSRRA 2^-22.37 relative, FSCA 2^-23.09 absolute, FIPR 0.42 of the manual's bound) could stand next to `SHZ_FSCA_ERROR_MAX`.
 4. Batch API where the pipeline pays by a factor of two or more. From this library: the vertex stream through XMTRX with optional clip codes (1.3; a version with strides instead of fixed 32-byte records is a small change), plane sets (1.2), quaternion nlerp / normalise / product over arrays (1.6), vec3 dot and normalise over arrays (1.7), the dequantising unpack (1.4, with the grid struct as the only format assumption). All of it is in the sister include with its tests; take the idea or the code.
 5. The interpreter as a check for SH4ZAM itself: alignment and ABI by execution, the movca poison, and a cycle estimate for every routine on every change. It needs only a host compiler and sh-elf-gcc.
@@ -280,6 +281,37 @@ Q4. Policy. `SHZ_SH4_DOT_FIPR` is off by default while other routines use FIPR u
 
 Q5. Schedules. Would you accept kernels whose instruction order comes from a search over a pipeline model, with the model's parameters stated, or only orders measured on a console? And two hardware details the model guesses: is `movca.l` on a line that is already in the cache a plain store, and does a taken `bf/s` cost what a taken `bf` costs (the model charges 2 cycles to both and counts the slot as free work)?
 
+Q6. Where the model is wrong (after section 7). For `r = FSRRA(x) * x; if (x == 0) r = 0` against `x == 0 ? 0 : FSRRA(x) * x` the model predicts 2 cycles less a call, a loop or a single call; your console shows 1 to 2 more on single calls. Candidates I cannot tell apart from here: FSRRA holds more than the FE stage (a conditional branch behind it waits for it); fcmp to T to branch costs less than 2 + 1 when nothing else is in flight; or your harness's call and return dominate. A loop over an array on the console (64 and 192 elements, the difference divided by 128, as `sh4bench` does) would say whether the batch figures of section 1 share the error.
+
+## 7. A console's results (reported by Falco Girgis, 2026-11-18)
+
+Single calls on a Dreamcast, cycles cached / uncached. "SH4ZAM": the library as it is today (its `shz_sqrtf` is FSQRT, where 0.10 had the zero test and FSRRA). "Rework": the routine of 2.1 / 2.2 without the value barrier. "+ barrier": the same with the barrier back (appendix B). The build flags were not reported. Bold is the best of a row.
+
+| Routine | SH4ZAM | Rework | Rework + barrier |
+|---|---|---|---|
+| inv_sqrtf | 25 / 100 | 26 / 88 | **24 / 84** |
+| sqrtf | **28 / 74** | 29 / 102 | 29 / 98 |
+| sqrtf, four in a row | 65 / **126** | **59** / 138 | 66 / 156 |
+| asinf, abs x < 1 | 63 / 228 | 64 / **208** | 65 / 210 |
+| acosf, abs x < 1 | 65 / 288 | 64 / **252** | 65 / 260 |
+| asinf, x over [-pi, pi] | 57 / 254 | **46 / 202** | 65 / 210 |
+| acosf, x over [-pi, pi] | 65 / 288 | **54 / 256** | 68 / 270 |
+| vec3 normalize_safe | **52 / 134** | 60 / 212 | 63 / 220 |
+| vec4 normalize_safe | **50 / 188** | 65 / 250 | 66 / 260 |
+| vec2 normalize_safe | 44 / 136 | **40** / 138 | **40 / 133** |
+| csqrtf | **65 / 121** | 81 / 178 | 75 / 166 |
+
+Also reported, without rows: single calls of the reordered roots, lengths and distances are 1 to 2 cycles slower cached, the vec3 / vec4 distances 2 to 4; `casinf` + 19 and `cacosf` + 21 with the reworks inside SH4ZAM. Four builds were run: baseline, all the C-level reworks, the root rework alone, and SH4ZAM's own FIPR path (`SHZ_SH4_DOT_FIPR`) standing in for the FIPR length and normalise of 2.3.
+
+What it says, and what this library did with it:
+
+1. The arcsine and arccosine win: 850 times closer to the true angle, the same cycles in range, fewer over [-pi, pi]. They are on by default in the override header and offered upstream as one file.
+2. The zero-test reorder loses on single calls. The model had it winning by 2 cycles; it was measured against SH4ZAM 0.10, in loops, and by a model whose FSRRA timing is an assumption (Q1, Q6). Every figure of 2.1 is therefore the model's alone, the reworks are off by default, and suggestion 1 is withdrawn. One row agrees with the model in direction: four independent roots in a row, 65 -> 59 cached (model: 43 -> 35 an element).
+3. The barrier is not free and not always wrong: it wins on `inv_sqrtf` and the vec2 normalisation, loses on four roots in a row and on vec3 / vec4, and in the arcsine and arccosine it moves the polynomial in front of the range test, which costs 19 and 14 cycles for arguments past +-1 (the model: 9 and 8) and gains nothing in range (the model had promised 3 to 6). Its switches default to this table.
+4. What the table does not cover: the batch routines of section 1 (their gain is overlap between elements, which a single call does not have) and anything in a loop. Their E stay estimates.
+
+
+
 ## Appendix A. SH4ZAM routines in a loop (cycles E, instructions, loads + stores an element; -O3, fast-math flags)
 
     sqrtf 16 (10; 1+1)            sqrtf_fsrra 13 (8)          inv_sqrtf 12 (8)            inv_sqrtf_fsrra 10 (6)      invf 14.5 (10.5)
@@ -298,3 +330,140 @@ Q5. Schedules. Would you accept kernels whose instruction order comes from a sea
     xmtrx_transform_vec4 15 (12; 4+4)                         xmtrx_transform_point3 13   xmtrx_transform_vec3 13     copy of a vec3 by value 10 (16; 3+6)
 
 Ranges are two ways of writing the same loop (operands copied to locals, or passed straight from the arrays). A figure is the slope between 64 and 192 elements; inputs are uniform in [-1, 1), so data-dependent branches (clamp, round, atan2) are averages over that distribution.
+
+## Appendix B. The value barrier `shz_dce_opaquef()`
+
+Asked for by Falco Girgis after section 7's measurements ("explain exactly what it does"). "Your table" below is section 7's.
+
+SH4ZAM-DCE, 2026-11-18. Everything quoted below is the compiler's own output: sh-elf-gcc 15.2.0, `-ml -m4-single -O2 -ffast-math -ffp-contract=fast -fno-math-errno -mfsrra -mfsca` ("fast"). `-O3` gives the same in every case shown. "Strict" is `-fno-fast-math -ffp-contract=off`. Cycle figures marked E are estimates from my pipeline model, not a console; where your table has the row, your table is the truth.
+
+### B.0 Short version
+
+It is one extended asm statement with an empty template: no instruction is emitted. What it does is make GCC forget what a value is. After it, the value is "whatever that statement left in an FP register": not a constant, not equal to any other variable, not the result of a multiply. Three optimisations stop there, and each one moves rows of your table:
+
+1. The swap of a constant for an operand that compared equal to it (pass `uncprop1`, allowed by `-fno-signed-zeros`). Without the barrier a zero path returns its ARGUMENT; with it, a real +0.
+2. The regrouping of a product (pass `reassoc1`, `-fassociative-math`).
+3. Sinking (pass `sink1`). GCC 15.2 does not move an asm statement below a later branch, so everything it consumes is computed before that branch. That is why asinf / acosf "x in +-pi" went from 46 / 54 to 65 / 68 cycles when the barrier went back in: the polynomial is then computed for arguments past 1 too.
+
+It is not a memory barrier, it is not `volatile`, and it does not fix the order of instructions.
+
+### B.1 The statement
+
+    SHZ_FORCE_INLINE float shz_dce_opaquef(float value) {
+    #if SHZ_DCE_SH4
+        __asm__("" : "+f" (value));
+    #endif
+        return value;
+    }
+
+`f` is the SH constraint letter for "any FP register", `+` says the operand is read and written, the template is empty, so the assembler receives nothing. Inside GCC (GIMPLE) the statement is
+
+    __asm__("" : "=f" value_96 : "0" _95);
+
+an output `value_96` in an FP register and an input `_95` that must sit in the same register. The manual (Extended Asm): "GCC does not parse the assembler instructions themselves and does not know what they mean". All any pass knows about an asm output is that this statement defines it, so `value_96` is a new value with no visible relation to `_95`. (The manual says nothing about an empty template; the dumps show it is treated like any other.) Your `shz_opaquef` is the same statement. Everything below follows from that, plus one more fact: it is a statement, not an expression (B.2.3).
+
+### B.2 What stops at it
+
+#### B.2.1 What the compiler knows about the value: the zero path
+
+    float plain  (float x) { const float r = shz_inv_sqrtf_fsrra(x) * x; return x == 0.0f ? 0.0f : r; }
+    float barrier(float x) { const float r = shz_inv_sqrtf_fsrra(x) * x; return x == 0.0f ? shz_dce_opaquef(0.0f) : r; }
+    float shz    (float x) { return shz_sqrtf(x); }      /* SH4ZAM 0.10.0: (x == 0) ? 0 : FSRRA(x) * x */
+
+    plain:                      barrier:                    shz (0.10.0):
+        fldi0   fr2                 fldi0   fr0                 fldi0   fr1
+        fcmp/eq fr2,fr5             fcmp/eq fr0,fr5             fcmp/eq fr1,fr5
+        fmov    fr5,fr1             fmov    fr5,fr1             bt/s    .L17
+        fmov    fr5,fr0   <- x      fsrra   fr1                 fmov    fr5,fr0   <- x
+        fsrra   fr1                 bt      .L7                 fmov    fr5,fr1
+        bt      .L4                 fmov    fr5,fr0             fsrra   fr1
+        fmul    fr1,fr0             rts                         fmul    fr1,fr0
+    .L4: rts                        fmul    fr1,fr0         .L17: rts
+         nop                    .L7: rts                         nop
+                                     nop
+
+The test is there in all three; nothing is folded away. What differs is what the zero path returns. In `plain` and in SH4ZAM's own routine, fr0 already holds x when the branch is taken: the routine returns its argument. In `barrier` fr0 holds a +0 that was really loaded. The pass that does it, from the dumps (the PHI that selects the returned value, before and after `uncprop1`):
+
+    plain:    # _1 = PHI <0.0(5), r_5(3)>      ->   # _1 = PHI <x_3(D)(5), r_5(3)>
+    barrier:  # _1 = PHI <r_5(3), value_12(4)>  ->   unchanged: value_12 is an asm output, there is no constant to replace
+
+`uncprop` ("un-constant-propagation") replaces a constant by a variable known to equal it on that edge, to save the constant's load. For floats it may do so only when the sign of a zero does not matter: `-fno-signed-zeros` alone is enough to trigger it, and adding `-fsigned-zeros` to the fast flags gives the constant back. The bits, run in the interpreter (callee in its own object file):
+
+    argument            +0          -0          denormal 0x00000001   4.0
+    plain, fast         00000000    80000000    00000001              40000000
+    shz_sqrtf, fast     00000000    80000000    00000001              40000000
+    barrier, fast       00000000    00000000    00000000              40000000
+    all three, strict   00000000    00000000    00000000              40000000
+
+Two notes. With FPSCR.DN = 1 the SH-4 compares a denormal as equal to zero, so the zero path is taken for a denormal and "return x" hands that denormal back. And the swap depends on the caller: inlined into a function that wants the result's bits in an integer register, the same source gave `mov #0,r0` on the zero path without any barrier. So without the barrier the zero path is +0 or the argument, depending on where the routine is inlined; with it, always +0.
+
+I think this is what reached you as "the compiler folds the zero check unless there is an opaque barrier". The check stays. The constant behind it becomes the argument.
+
+#### B.2.2 Regrouping a product (reassoc1)
+
+The arccosine is `r = FSRRA(1 - t) * ((1 - t) * P(t))`, P a quartic, then `if (t >= 1) r = 0`. In a loop over an array, GIMPLE before `reassoc1` and after it:
+
+    before, no barrier:              _95 = one_minus_79 * _94;   r_97 = x_85 * _95;        x_85: FSRRA's result, _94: P(t)
+    after,  no barrier:              _7  = one_minus_79 * x_85;  r_97 = _7 * _94;          regrouped: (1 - t) * FSRRA first
+    after,  shz_dce_opaquef:        _95 = _94 * one_minus_79;   __asm__("" : "=f" value_96 : "0" _95);   r_98 = value_96 * x_85;
+    after,  __builtin_assoc_barrier: _95 = _94 * one_minus_79;   _96 = ((_95));            r_98 = _96 * x_85;
+
+Without a barrier the multiply by FSRRA's result is issued first and waits for FSRRA with the polynomial queued behind it. `reassoc` orders the factors by its own rank of each value, so the result depends on the surroundings: inside this loop it moved FSRRA's result FIRST; in a standalone function with x in a register it leaves `inv * (a * p)` alone and turns `(inv * a) * p` into `(a * p) * inv`, FSRRA's result LAST. `-fno-associative-math` stops it in both. One consequence: without a barrier the last bit of asinf / acosf can differ from one call site to another. The 5.8e-6 bound does not care.
+
+#### B.2.3 Sinking below a branch (sink1)
+
+After the product comes the range test, and r is only needed when t < 1. `sink1` therefore moves the work to the side of the branch that uses it. Its own log for the three variants:
+
+    no barrier:                 11 statements sunk   (both multiplies and the whole polynomial)
+    __builtin_assoc_barrier:    12 statements sunk   (the same, and the barrier expression itself)
+    shz_dce_opaquef:            1 statement sunk    (the last multiply only)
+
+An asm statement is not an assignment and `sink1` does not move it, so the barrier, and with it the product and the polynomial that feed it, stay in front of the test. This is what 15.2 does, not a promise: the manual says "the compiler can move even volatile asm instructions relative to other code, including across jump instructions". Two results, by the model (cycles E an element, loop over an array):
+
+                                  acosf in range   acosf past 1   asinf in range   asinf past 1
+    shz_dce_opaquef                  28.45           29.00          28.52           30.00
+    no barrier                        31.45           21.00          34.52           21.00
+    __builtin_assoc_barrier           32.45           21.00          33.52           21.00
+
+Past 1 the barrier makes the clamp path pay for the polynomial: your "x in +-pi" rows, 46 / 202 -> 65 / 210 and 54 / 256 -> 68 / 270. In range the model promised 3 to 6 cycles for the barrier in a loop; your console says 64 against 65 on single calls, a tie. So the model is wrong there, or the gain is under your harness's resolution; either way the barrier buys nothing you can measure in asinf / acosf and costs the out-of-range path. Take them WITHOUT it: that is your "theirs" column.
+
+#### B.2.4 Smaller things that also stop at it
+
+    return shz_dce_opaquef(2.0f) * 3.0f;       both constants loaded, fmul at run time (not folded to 6.0f)
+    return c + a * b;                           fmov fr5,fr0 / fmac fr0,fr4,fr7
+    return c + shz_dce_opaquef(a * b);         fmov fr5,fr0 / fmul fr4,fr0 / fadd fr7,fr0      (no contraction through it)
+
+### B.3 What it costs
+
+No instruction of its own. But:
+
+- a constant passed through it has to exist: `fldi0`, and the zero path becomes a block of its own (`shz_dce_sqrtf` ends in `.L19: fmov fr2,fr0 / rts / nop` where the plain form shares one `rts`). Four roots in a row carry four such blocks, which is at least consistent with your "sqrtf x4" row: 59 / 138 without the barrier, 66 / 156 with it.
+- it can take an instruction out of a delay slot:
+
+      return a * b;                       fmov fr5,fr0 / rts / fmul fr4,fr0          3 instructions
+      return shz_dce_opaquef(a * b);     fmov fr5,fr0 / fmul fr4,fr0 / rts / nop    4
+
+- B.2.3: whatever feeds it is computed before a following branch, wanted or not.
+
+### B.4 What it does not do
+
+- It is not `volatile`. The manual: "GCC's optimizers sometimes discard asm statements if they determine there is no need for the output variables." If its result is unused it disappears together with the computation of its operand (`(void)shz_dce_opaquef(a * a);` compiles to `rts / nop`), and an operand that does not change in a loop is still computed once, before the loop. Two barriers on the same value were not merged, which costs nothing either way.
+- It protects nothing inside its parentheses: `shz_dce_opaquef(a * b * c)` may still be regrouped inside.
+- It does not order instructions inside a block: the scheduler still places FSRRA where it likes. Only a real asm block fixes an order.
+- It exists on the SH-4 only (`f` is SH's letter); on any other target the function returns its argument and nothing is hidden.
+
+### B.5 `__builtin_assoc_barrier(x)` and the other candidates
+
+The builtin does B.2.2 (its documentation adds: it also prevents contraction across it) and neither B.2.1 nor B.2.3. Around a constant the front end drops it, so `x == 0.0f ? __builtin_assoc_barrier(0.0f) : r` compiles to the same instructions as the plain form and returns the argument. In the arccosine it keeps the grouping, and `sink1` moves it below the test with everything else.
+
+For the zero path the others, same test (instruction lines of the small function above, fast flags; the plain form has 9 and returns the argument): a `volatile float` temporary 14 (a store, a reload, two stack adjusts), +0 kept; `always_inline` with `__attribute__((optimize("no-fast-math")))` 9, the attribute is lost on inlining and the argument comes back; `#pragma GCC optimize("no-fast-math")` in front of a function that is not inlined 9, +0 kept, at the price of that function being built strict and called; `#pragma STDC FP_CONTRACT` is ignored with a warning.
+
+### B.6 On +-0 and denormals
+
+The barrier tells the compiler nothing about zeros; it only withholds something. The flag is what speaks: `-fno-signed-zeros` (part of `-ffast-math`) says the sign of a zero does not matter, and that is what makes x an acceptable stand-in for the constant 0.0 on the path where x == 0. On the SH-4 a zero is a zero, not a denormal. What is special is FPSCR.DN = 1, as KallistiOS runs: every FPU instruction, compares included, reads a denormal operand as zero (in the SH-4 manual's own pseudo-code, `data_type_of()` returns a zero for a denormal when DN = 1, and FCMP compares on that). Hence `x == 0.0f` is true for a denormal x, and a routine that then returns x returns bits that are not zero but that the FPU reads as zero. Harmless in arithmetic. Visible if the result is stored and compared as bytes, hashed, or sent to something that runs with DN = 0.
+
+### B.7 Where SH4ZAM-DCE uses it now
+
+- `shz_dce_sqrt.h`, the zero constants of the guarded roots and lengths, a switch a group (`SHZ_DCE_OPAQUE_SQRT`, `_INV_SQRT`, `_MAGNITUDE`, `_DISTANCE`, `_NORMALIZE2 / 3 / 4`): on for `inv_sqrtf` and the vec2 normalisation, where the console preferred it, off elsewhere. Both states are tested against SH4ZAM 0.10's routines bit for bit.
+- `shz_dce_trig.h`, around `(1 - t) * P(t)`: `SHZ_DCE_OPAQUE_ASIN_ACOS`, off. The file for upstream has none.
+- `shz_dce_project.h`, plain C form: not load-bearing. The fused step next to it is itself an asm statement; with and without the barrier the compiler emits the same arithmetic (176 instructions either way).
