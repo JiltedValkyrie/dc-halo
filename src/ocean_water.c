@@ -37,6 +37,19 @@ void ocean_sky_zanzibar(ocean_sky_t *sky) {
     sky->sea_z = -3.0f;
 }
 
+void ocean_sky_a30(ocean_sky_t *sky) {
+    /* a30_a's sea (the Silent Cartographer's beach): sky light 0 of skydusk0 (src/sun_glow.c suns[]: yaw -2.4086 rad = -138 deg, pitch 0.4538 rad = 26 deg, colour 0.87 0.86 0.82, power 1.1):
+     * (cos p cos y, cos p sin y, sin p); the horizon is the cluster's outdoor fog colour (docs/archive/campaign/CAMPAIGN_PRESENTATION.md: a30 skydusk (0.37, 0.40, 0.55)); the zenith and mid bands
+     * are STATED APPROXIMATIONS of the dusk dome (the dome is rendered into the reflection by the PVR; these colours only seed the fallback bake). Sea level 57.81 wu = the flat shore layer's
+     * z (material 120, tag 3151, the bake's two flat translucent chunks near the start); the SEA LEVEL row tunes it. */
+    sky->sun[0] = -0.66792f; sky->sun[1] = -0.60135f; sky->sun[2] = 0.43837f;
+    sky->sun_rgb[0] = 0.957f; sky->sun_rgb[1] = 0.946f; sky->sun_rgb[2] = 0.902f;
+    sky->zenith[0] = 0.10f; sky->zenith[1] = 0.13f; sky->zenith[2] = 0.33f;
+    sky->mid[0] = 0.24f; sky->mid[1] = 0.27f; sky->mid[2] = 0.46f;
+    sky->horizon[0] = 0.37f; sky->horizon[1] = 0.40f; sky->horizon[2] = 0.55f;
+    sky->sea_z = 57.81f;
+}
+
 /* Sky colour for a direction in the demo's frame (x, up, z): the horizon colour to the mid band to the zenith by altitude, then the sun's halo and disc (chord distance, as the demo). */
 static void ocean_sky_rgb(const ocean_sky_t *sky, const float d[3], const float sd[3], float col[3]) {
     const float altitude = sh4der_sat_(d[1]);
@@ -65,21 +78,24 @@ static void ocean_env_uv(const float r[3], float *u, float *v) {
     *v = sh4der_sat_(sh4der_fma_(0.499f * r[2], inv, 0.5f));
 }
 
-void ocean_env_bake(uint16_t *out, const ocean_sky_t *sky) {
+void ocean_env_bake_side(uint16_t *out, const ocean_sky_t *sky, unsigned side) {
     static const uint8_t bayer[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};   /* 4 x 4 ordered dither */
     const float sd[3] = {sky->sun[0], sky->sun[2], sky->sun[1]};   /* Halo (x, y, z up) to the demo's frame (x, up, z) */
     unsigned x, y;
-    for (y = 0; y < OCEAN_ENV; ++y) for (x = 0; x < OCEAN_ENV; ++x) {
-        const float px = sh4der_fma_(ocean_uf(x), 2.0f / OCEAN_ENV, 1.0f / OCEAN_ENV - 1.0f), pz = sh4der_fma_(ocean_uf(y), 2.0f / OCEAN_ENV, 1.0f / OCEAN_ENV - 1.0f);
+    const float step = 2.0f * shz_invf(ocean_uf(side)), half = 1.0f * shz_invf(ocean_uf(side)) - 1.0f;
+    for (y = 0; y < side; ++y) for (x = 0; x < side; ++x) {
+        const float px = sh4der_fma_(ocean_uf(x), step, half), pz = sh4der_fma_(ocean_uf(y), step, half);
         const float t = ((float)bayer[(y & 3u) * 4u + (x & 3u)] + 0.5f) * (1.0f / 16.0f);
         const float r2 = sh4der_len2_(px, pz), inv = sh4der_recip_pos_(1.0f + r2);
         const float d[3] = {2.0f * px * inv, (1.0f - r2) * inv, 2.0f * pz * inv};   /* hand: scalar products of the paraboloid map */
         float rgb[3];
         ocean_sky_rgb(sky, d, sd, rgb);
-        out[y * OCEAN_ENV + x] = (uint16_t)((ocean_fu(sh4der_fma_(sh4der_sat_(rgb[0]), 31.0f, t)) << 11) | (ocean_fu(sh4der_fma_(sh4der_sat_(rgb[1]), 63.0f, t)) << 5) |
+        out[y * side + x] = (uint16_t)((ocean_fu(sh4der_fma_(sh4der_sat_(rgb[0]), 31.0f, t)) << 11) | (ocean_fu(sh4der_fma_(sh4der_sat_(rgb[1]), 63.0f, t)) << 5) |
                                             ocean_fu(sh4der_fma_(sh4der_sat_(rgb[2]), 31.0f, t)));
     }
 }
+
+void ocean_env_bake(uint16_t *out, const ocean_sky_t *sky) { ocean_env_bake_side(out, sky, OCEAN_ENV); }
 
 static uint32_t ocean_rgb(float r, float g, float b) {
     return 0xff000000u | (ocean_fu(sh4der_fma_(sh4der_sat_(r), 255.0f, 0.5f)) << 16) | (ocean_fu(sh4der_fma_(sh4der_sat_(g), 255.0f, 0.5f)) << 8) | ocean_fu(sh4der_fma_(sh4der_sat_(b), 255.0f, 0.5f));
