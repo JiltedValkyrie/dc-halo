@@ -181,8 +181,9 @@ $(MP_OCEAN_STAMP): FORCE
 build/mp/level.o: $(MP_OCEAN_STAMP)
 ifeq ($(OCEAN_GALLERY),1)
 MP_ONLY_OBJS += build/mp/ocean_water.o
-build/mp/level.o build/mp/ocean_water.o: EXTRA_CFLAGS += -DOCEAN_GALLERY=1
+build/mp/level.o build/mp/ocean_water.o build/mp/ambient.o: EXTRA_CFLAGS += -DOCEAN_GALLERY=1
 endif
+build/mp/ambient.o: $(MP_OCEAN_STAMP)
 # SERIAL_VERBOSE from the MP image's name, its own stamp (the campaign stamp keeps the campaign value)
 MP_SERIAL_STAMP = build/mp/serial_verbose_stamp.txt
 $(MP_SERIAL_STAMP): FORCE

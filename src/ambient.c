@@ -581,6 +581,9 @@ void ambient_update(float dt, const ambient_view_t *view) {
     amb_now_ms += (float)steps * TICK_MS;
     /* sound_manager.c :3429-3445 */
     float duck_goal = view->dialogue ? DUCK_GAIN : 1.0f;
+#if OCEAN_GALLERY
+    if (view->sea_gain > 0.0f) duck_goal *= view->sea_gain;   /* the sea's bed: louder at the shore */
+#endif
     amb_duck = approach(amb_duck, duck_goal, (duck_goal < amb_duck ? DUCK_DOWN : DUCK_UP) * (float)steps);
     amb_mute = approach(amb_mute, amb_mute_goal, MUTE_STEP * (float)steps);
     if (view->cluster != amb_cam_cluster) pas_refresh(view->cluster);

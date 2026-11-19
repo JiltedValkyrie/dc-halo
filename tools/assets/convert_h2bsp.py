@@ -497,13 +497,39 @@ def object_collision(mp, kinds=("scenery", "crate")):
     return out
 
 
-def collision_files(b, instances=True, phys=b"", extra=()):
+# Footstep / impact material of a Halo 2 collision shader, by its name (Halo: DCE DEPARTURE, no OpenCE counterpart: the cache drops the shader's material name, so this is a keyword read of the SHADER NAME;
+# the result is a CE material type (globals material list: 0 dirt, 1 sand, 2 stone, 4 wood, 5 metal hollow, 6 metal thin, 7 metal thick, 9 glass, 28 water). First match wins; no match = NONE (silent, as before).
+# CONFIRMED from the 36 collision shader names of zanzibar.map (2026-11-19): the names say what the floor is; UNVERIFIED against Halo 2's own material tags (not in the cache).
+H2_FOOT_RULES = (
+    ("invisible", None), ("campfromansign", None),
+    ("puddle", 28), ("shallow", 28),
+    ("glass", 9), ("grat", 5), ("roof", 6),
+    ("treebark", 4), ("palmtree", 4), ("pier", 4),
+    ("beach", 1), ("sand", 1), ("dirt", 0),
+    ("steel", 7), ("metal", 7), ("matte", 7), ("rebar", 7), ("pipe", 7), ("nosecone", 7), ("hazard", 7), ("panel", 7), ("crane", 7), ("spindle", 7),
+    ("concrete", 2), ("cliff", 2), ("seawall", 2), ("massive", 2), ("floor", 2), ("block", 2), ("chunks", 2),
+)
+
+
+def h2_foot_material(shader):
+    """CE material type of a Halo 2 collision shader name (H2_FOOT_RULES), cc.MATERIAL_NONE when no rule matches."""
+    leaf = (shader or "").split(chr(92))[-1].lower()
+    for key, mat in H2_FOOT_RULES:
+        if key in leaf:
+            return cc.MATERIAL_NONE if mat is None else mat
+    return cc.MATERIAL_NONE
+
+
+H2_FOOT_MAPS = ("zanzibar",)   # the maps whose collision carries the name-mapped footstep material (her 2026-11-19 ask, Zanzibar only); every other Halo 2 arena keeps NONE, byte for byte
+
+
+def collision_files(b, instances=True, phys=b"", extra=(), foot_map=None):
     """(.dcc bytes, .dcm bytes, report): the level collision with the placed instances merged in (h2_collision.py), through convert_collision.py's DCCB v4
-    writer (two-sided sheets, plane materials all NONE) and collision_features.py's DCMF writer. Footstep material types are NONE (the H2 collision
-    materials are shader references; a name map is later work)."""
+    writer (two-sided sheets) and collision_features.py's DCMF writer. Footstep / impact material types come from the shader NAME for the maps in H2_FOOT_MAPS (Zanzibar; h2_foot_material, 2026-11-19:
+    the Halo 2 collision materials are shader references and the cache keeps no material name), NONE where no rule matches."""
     t, stats = h2c.merged_tables(b, instances, extra)
     blob = h2c.pack(t)
-    dcc, nodes, planes = cc.convert_bsp(blob, 0, [cc.MATERIAL_NONE] * max(1, len(b.coll_shaders)), {})
+    dcc, nodes, planes = cc.convert_bsp(blob, 0, ([h2_foot_material(n) for n in b.coll_shaders] if foot_map in H2_FOOT_MAPS else [cc.MATERIAL_NONE] * len(b.coll_shaders)) or [cc.MATERIAL_NONE], {})
     bsp = cf.Bsp(blob, 0)
     dcm, info = cf.encode(cf.build_model(bsp), len(bsp.n3), len(bsp.pl), phys)
     return dcc, dcm, dict(merge=stats, nodes=nodes, planes=planes, surfaces=len(t["surf"]), leaves=len(t["leaf"]), dcc_bytes=len(dcc), dcm_bytes=len(dcm),
@@ -548,14 +574,14 @@ def main(argv=None):
         meta["with_objects"] = dict(triangles=meta2["triangles"], vertices=meta2["vertices"], chunks=meta2["chunks"], bytes=len(blob2), textures=meta2["textures"],
                                     texture_bytes=meta2["texture_bytes"], objects=meta2["objects"])
         if not a.no_collision:   # the variant's collision: the same level plus the solids of its scenery and crates
-            dcc2, dcm2, rep2 = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"", object_collision(mp))
+            dcc2, dcm2, rep2 = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"", object_collision(mp), foot_map=short)
             (out / f"{short}.objects.dcc").write_bytes(dcc2)
             (out / f"{short}.objects.dcm").write_bytes(dcm2)
             meta["with_objects"]["collision"] = rep2
             print(f"  objects collision: .dcc {len(dcc2) / 1024:.0f} KB, .dcm {len(dcm2) / 1024:.0f} KB, {rep2['objects_merged']} object solids merged")
         print(f"  objects variant: {meta2['triangles']} tris, {len(blob2) / 1048576:.2f} MB dcb, {meta2['textures']} textures {meta2['texture_bytes'] / 1048576:.2f} MB, placed {meta2['objects']['placed']}")
     if not a.no_collision:
-        dcc, dcm, rep_ = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"")
+        dcc, dcm, rep_ = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"", foot_map=short)
         (out / f"{short}.dcc").write_bytes(dcc)
         (out / f"{short}.dcm").write_bytes(dcm)
         meta["collision"] = rep_

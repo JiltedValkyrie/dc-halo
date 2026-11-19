@@ -184,8 +184,9 @@ $(CAMPAIGN_OCEAN_STAMP): FORCE
 build/level.o: $(CAMPAIGN_OCEAN_STAMP)
 ifeq ($(CAMPAIGN_OCEAN_NOW),1)
 OBJS    += build/ocean_water.o
-build/level.o build/ocean_water.o: EXTRA_CFLAGS += -DOCEAN_GALLERY=1
+build/level.o build/ocean_water.o build/ambient.o: EXTRA_CFLAGS += -DOCEAN_GALLERY=1
 endif
+build/ambient.o: $(CAMPAIGN_OCEAN_STAMP)
 # GREN_STAGGER (src/ai.c, tracker F-GRENADE-STAGGER, #122): 1 compiles in the staggered, heading-first grenade walk (used only with DEBUG > RENDER GRENADE FLEE on; ai.o text +961 B, data +4 B).
 # Default = SERIAL_VERBOSE: a PARITYTEST image has it, a release image does not (its ai.o the OpenCE timing, no growth) until her boot. Her A / B: `make disc GREN_STAGGER=0` with a PARITYTEST name. Own stamp.
 GREN_STAGGER ?= $(SERIAL_VERBOSE)
