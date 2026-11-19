@@ -725,6 +725,9 @@ def stage_mp_hosted(host, dst):
         pl = Path(dst) / "bsp" / f"{name}.pl"
         pl.write_bytes(b"DCPL" + struct.pack("<I", 0))
         done.append(name)
+    zsky = B / host / "sky_zanzibar.bin"   # F-ZANZIBAR-SKY: tools/assets/zanzibar_sky.py's 512 px cloud composite, read only by the OCEAN image's Zanzibar (src/level.c og_sky_patch); staged when the tool has run
+    if "zanzibar" in done and zsky.exists():
+        copy(zsky, Path(dst) / "sky_zanzibar.bin")
     return done
 
 

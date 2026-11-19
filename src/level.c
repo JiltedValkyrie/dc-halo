@@ -1703,6 +1703,10 @@ static uint8_t ff_player_cc_row = OB_NO_CC_ROW;   /* O12 (03): the OUTPOST playe
 #define GALLERY_PAK_MARK 0x47
 #define H2_PAK_MARK 0x48   /* a Halo 2 arena's own texture entry: read from h2_pak_file (h2_arena_textures_prepare) */
 static FILE *h2_pak_file;   /* bsp/<name>.h2bm of the FIREFIGHT run's Halo 2 arena, open while its level is loaded; never in the campaign */
+#if OCEAN_GALLERY
+#define OG_SKY_MARK 0x5A   /* the OCEAN image's Zanzibar sky: a texture entry whose texels are read from sky_zanzibar.bin (tools/assets/zanzibar_sky.py, og_sky_patch) */
+static FILE *og_sky_file;
+#endif
 static const char *gallery_name_override;   /* load_slot: the tag path of a gallery pak model, whose local tag id has no name in any index */
 static uint32_t gallery_proxy_catalog = UINT32_MAX;   /* gallery proxy rows use catalog ids; local model ids repeat between entries */
 /* ... and gallery_ss: the PVR's super-sample texture bit (TSP bit 12, between the D-adjust and the filter field: the PVR samples each texel 2x2 and
@@ -2178,6 +2182,9 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
     pvr_ptr_t mem = NULL;
     FILE *src = e->pad[1] == GALLERY_PAK_MARK && gallery_pak_file ? gallery_pak_file : pak;   /* a gallery.pak entry (pad[1] is 0 in every bitmaps.pak) */
     if (e->pad[1] == H2_PAK_MARK && h2_pak_file) src = h2_pak_file;   /* a Halo 2 arena's texture: its own bsp/<name>.h2bm */
+#if OCEAN_GALLERY
+    if (e->pad[1] == OG_SKY_MARK && og_sky_file) src = og_sky_file;
+#endif
     int read_ok = loading_textures ? loading_read(src, e->offset, tmp, e->size)
                                    : read_at(src, e->offset, tmp, e->size);
     if (read_ok && e->fmt == TEX_FMT_PAL8) {   /* #405: the palette goes to the PVR's palette RAM, the texels alone to VRAM */
@@ -4564,6 +4571,9 @@ static void unload_assets(void) {
             if (textures[i].mem) pvr_mem_free(textures[i].mem);
     if (pak) fclose(pak);
     if (h2_pak_file) { fclose(h2_pak_file); h2_pak_file = NULL; }   /* H2b: the arena's own textures go with the entries */
+#if OCEAN_GALLERY
+    if (og_sky_file) { fclose(og_sky_file); og_sky_file = NULL; }
+#endif
     free(entries); free(textures); free(hud_keep);
     texhdr_reset();   /* F-BITMAP-HDR-LAZY: the header slots go with the rows (pvr_prim copies a header at the submit: none is read later) */
     hud_keep = NULL; entries = NULL; textures = NULL; pak = NULL; entry_count = 0; entry_epoch++;
@@ -25336,6 +25346,34 @@ static int og_map_kind(void) {
     if (mp_mode == 0 && mi && mi->id && !strcmp(mi->id, "a30") && shz_fabsf(start_pos[0] - 31.6467f) < 1.0f && shz_fabsf(start_pos[1] + 103.456f) < 1.0f) return 2;
     return 0;
 }
+/* Zanzibar's sky, the OCEAN image only (her 2026-11-19 ask: ONLY Zanzibar): the sky's cloud composite is replaced by the 512 px ARGB4444 copy in sky_zanzibar.bin (the pak's own is 256 px VQ, drawn at 128 in a
+ * match: the 'blocks' of her photos); gsky_load patches the entry before its upload and draws every sky map of this map at its baked size, not half. 512 KB of VRAM for the clouds, +16 KB each for
+ * the ring and the threshold (256 VQ instead of 128). Every other map, and an image without the flag, never reaches this. */
+static void og_sky_patch(int entry) {
+    if (entry < 0 || !og_scene_on()) return;
+    if (!og_sky_file) {
+        og_sky_file = fopen(map_file("sky_zanzibar.bin"), "rb");
+        if (!og_sky_file) { printf("OCEAN GALLERY: no sky_zanzibar.bin: the sky keeps the pak's textures\n"); return; }
+    }
+    uint8_t head[16];
+    uint32_t count = 0;
+    if (fseek(og_sky_file, 0, SEEK_SET) || fread(head, 1, 16, og_sky_file) != 16 || memcmp(head, "ZSKY", 4)) return;
+    memcpy(&count, head + 8, 4);
+    for (uint32_t i = 0; i < count && i < 8u; i++) {
+        uint8_t row[16];
+        uint32_t tag, off, size;
+        uint16_t di;
+        if (fread(row, 1, 16, og_sky_file) != 16) return;
+        memcpy(&tag, row, 4); memcpy(&di, row + 4, 2); memcpy(&off, row + 8, 4); memcpy(&size, row + 12, 4);
+        pak_texture *e = &entries[entry];
+        if (e->tag != tag || e->data_index != (uint8_t)di) continue;
+        e->fmt = row[6]; e->flags = 1; e->mips = 1; e->height = 0; e->pad[0] = 0; e->pad[1] = OG_SKY_MARK;   /* twiddled, no VQ, no mips */
+        e->side = e->w = e->h = (uint16_t)(1u << row[7]);
+        e->offset = off; e->size = size;
+        printf("OCEAN GALLERY: Zanzibar sky: tag %lu data %u at %ux%u (%lu B)\n", (unsigned long)tag, (unsigned)di, (unsigned)e->side, (unsigned)e->side, (unsigned long)size);
+        return;
+    }
+}
 static void og_sun_set(void) {   /* SUN rows: (cos el cos az, cos el sin az, sin el), Halo axes */
     const shz_sincos_t a = shz_sincosf(SHZ_DEG_TO_RAD((float)og_sun_az)), e = shz_sincosf(SHZ_DEG_TO_RAD((float)og_sun_el));
     og_sky.sun[0] = e.cos * a.cos; og_sky.sun[1] = e.cos * a.sin; og_sky.sun[2] = e.sin;
@@ -25580,6 +25618,13 @@ static void og_panel_draw(void) {
 /* The chunks the water replaces: the flat sea-level plane WITHOUT a texture (Zanzibar's material 0). The shore foam layer (textured) draws over the water, her b9 spec. */
 static inline int og_skip_chunk(const bsp_chunk *c) {
     return og_state == 1 && og_sea_chunk(c) && materials[c->material].base == WPN_NONE;
+}
+/* The ocean bed's loudness at the camera (ambient_view_t sea_gain): x 8 at the shore layer, down to x 2 by 8 calm widths out (the Halo 2 bed is recorded 24 dB down); 0 = unset (not this map / no layer). Zanzibar's own bed (the Halo 2 zanzibar lsnd, 27 KB, resident) is the sea. */
+static float og_sea_gain(void) {
+    if (og_state != 1 || og_map != 1 || !og_p.shore) return 0.0f;
+    const float m = ocean_shore_m(og_p.shore, cam[0], cam[1]), w = og_p.calm_width > 1.0f ? og_p.calm_width : 1.0f;
+    const float t = shz_clampf(m / (8.0f * w), 0.0f, 1.0f);
+    return shz_fmaf(t * t * shz_fmaf(-2.0f, t, 3.0f), -6.0f, 8.0f);   /* x 8 at the shore (the bed's own track gain is 0.0631, -24 dB: 0.5), down to x 2 (0.13) 8 calm widths out */
 }
 static void draw_ocean_water(void) {
     if (!og_prepare()) return;
@@ -28919,8 +28964,16 @@ static void gsky_load(int sky) {
             /* bits 16..23 of a sky shader's base tag: the bitmaps.pak data index of its cloud composite (convert_bsp.py sky_composite,
              * tools/assets/sky_clouds.py: the cover mask times the tiled picture, baked); 0 is the tag's own map */
             int entry = base == WPN_NONE ? -1 : find_entry(base & 0xFFFFu, (int)((base >> 16) & 255u));
+#if OCEAN_GALLERY
+            const int og_zanzibar = og_scene_on();
+            if (og_zanzibar) og_sky_patch(entry);
+#endif
 #if DCE_MULTIPLAYER
+#if OCEAN_GALLERY
+            gpu_texture *t = og_zanzibar ? texture_for(entry) : mp_mode ? texture_for_scope(entry, TEXCAP_SCOPE_MATCH_SKY) : texture_for(entry);   /* Zanzibar: the sky maps at their baked size, not half */
+#else
             gpu_texture *t = mp_mode ? texture_for_scope(entry, TEXCAP_SCOPE_MATCH_SKY) : texture_for(entry);
+#endif
 #if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
             if (mp_mode && entry >= 0) printf("MATCH SKY tag=%lu size=%lu side=%u mips=%u dropped=%u height=%u flags=%u %s\n", (unsigned long)entries[entry].tag, (unsigned long)entries[entry].size, (unsigned)entries[entry].side, (unsigned)entries[entry].mips, (unsigned)entries[entry].pad[0], (unsigned)entries[entry].height, (unsigned)entries[entry].flags, t ? "ok" : "FAILED");
 #endif
@@ -29478,8 +29531,30 @@ static int cine_sun_blocked(const float d[3]) {
     }
     return 0;
 }
+#if OCEAN_GALLERY
+/* Zanzibar's sun (the OCEAN image, her ask: its sky has no sun disc): the a30 / b30 corona card (sun_tex, the 32 px PAL8 alpha ramp already in this ELF: 1 KB of VRAM, a palette bank, 0 else), placed at the
+ * water panel's SUN AZIMUTH / ELEVATION (og_sky.sun, the direction the glint and the transmission use, so they line up), the 20 degree facing fade of sun_glow_strength and the light's own
+ * colour. The lens flare chain stays a campaign gameplay effect (it needs the sun occlusion rays); this is the plain corona. The world, the planets and the ships cover it (SUN_GLOW_DEPTH). */
+static void og_sun_draw(void) {
+    float vx = og_sky.sun[0] * right_axis[0] + og_sky.sun[1] * right_axis[1] + og_sky.sun[2] * right_axis[2];
+    float vy = og_sky.sun[0] * up_axis[0] + og_sky.sun[1] * up_axis[1] + og_sky.sun[2] * up_axis[2];
+    const float vz = og_sky.sun[0] * fwd_axis[0] + og_sky.sun[1] * fwd_axis[1] + og_sky.sun[2] * fwd_axis[2];
+    const float a = sun_glow_strength(vz, 1.0f);
+    if (!(a > 0.0f) || !(vz > 0.001f) || !sun_tex_ready()) return;
+    static const float sc[4][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
+    float v[4][XF_STRIDE] = { 0 };
+    for (int i = 0; i < 4; i++) {
+        v[i][0] = vx + sc[i][0] * SUN_GLOW_HALF; v[i][1] = vy + sc[i][1] * SUN_GLOW_HALF; v[i][2] = vz;
+        v[i][3] = (float)(i & 1); v[i][4] = (float)(i >> 1);
+    }
+    sun_quad(v, pack_rgb((uint32_t)(a * 255.0f + 0.5f) << 24, og_sky.sun_rgb[0], og_sky.sun_rgb[1], og_sky.sun_rgb[2]));
+}
+#endif
 static void draw_sun(void) {
     float corner[4][5], rgb[3], alpha;
+#if OCEAN_GALLERY
+    if (og_state == 1 && og_map == 1) { og_sun_draw(); return; }   /* Zanzibar of the OCEAN image: the panel's sun */
+#endif
     const int occl = sun_occl_here();
     if (sun_in_cine != (uint8_t)(cinema_mode || cinematic_on)) {   /* a cutscene starts or ends: the other state comes back */
         const sun_occl_t o = sun_occ; sun_occ = sun_occ_away; sun_occ_away = o;
@@ -31657,6 +31732,9 @@ static void ambient_frame(float dt) {
     memcpy(v.cam, cam, sizeof(v.cam));
     memcpy(v.right, aim_right, sizeof(v.right));
     v.cluster = cluster_at(cam);
+#if OCEAN_GALLERY
+    v.sea_gain = og_sea_gain();
+#endif
     if (v.cluster < 0 || (uint32_t)v.cluster >= counts[1]) v.cluster = -1;
     v.bg_palette = v.cluster >= 0 ? clusters[v.cluster].bg_sound : -1;
     v.sound_env = v.cluster >= 0 ? clusters[v.cluster].sound_env : -1;

@@ -9,6 +9,10 @@
 #define AMBIENT_BED_VOICES 4     /* background sound tracks sounding at once (a cross fade of two palettes shares loops) */
 #define AMBIENT_SSCE_VOICES 2    /* sound scenery loops sounding at once: the nearest by gain */
 
+#ifndef OCEAN_GALLERY
+#define OCEAN_GALLERY 0   /* mk: 1 only for an image named ...-OCEAN-... (src/ocean_water.h); ambient.o and level.o see the same value */
+#endif
+
 typedef struct {
     float cam[3];       /* listener position, Halo world units */
     float right[3];     /* listener right vector */
@@ -16,6 +20,9 @@ typedef struct {
     int bg_palette;     /* that cluster's background sound palette index (DCBS cluster bg_sound), -1 none */
     int sound_env;      /* that cluster's sound environment index (DCBS cluster sound_env), -1 none */
     int dialogue;       /* a dialogue line is playing: the other sounds duck */
+#if OCEAN_GALLERY
+    float sea_gain;     /* F-OCEAN-GALLERY: the beds' loudness by the distance to the shore (level.c og_sea_gain), 0 = unset (full) */
+#endif
 } ambient_view_t;
 
 typedef int (*ambient_cluster_fn)(const float p[3]);   /* cluster of a world position, -1 outside every cluster */

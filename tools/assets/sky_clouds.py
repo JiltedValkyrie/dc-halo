@@ -34,7 +34,7 @@ def scan(m):
     return out
 
 
-def make(m, picture, mask, scale):
+def make(m, picture, mask, scale, side=SIDE):
     """The composite as an RGBA PIL image, or None when a map cannot be decoded."""
     import convert_bitmaps as cbm
     p = cbm.decode(m, picture.node["bitmap data"][0])
@@ -47,7 +47,7 @@ def make(m, picture, mask, scale):
     for y in range(scale):
         for x in range(scale):
             tiled.paste(p, (x * w, y * h))
-    tiled = np.asarray(tiled.resize((SIDE, SIDE), Image.BOX))
-    cover = np.asarray(k.convert("RGBA").split()[3].resize((SIDE, SIDE), Image.BILINEAR), np.float32)
+    tiled = np.asarray(tiled.resize((side, side), Image.BOX))
+    cover = np.asarray(k.convert("RGBA").split()[3].resize((side, side), Image.BILINEAR), np.float32)
     alpha = cover * tiled[..., 3].astype(np.float32) / 255.0
     return Image.fromarray(np.dstack([tiled[..., :3], np.rint(alpha).astype(np.uint8)]), "RGBA")
