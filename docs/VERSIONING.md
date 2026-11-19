@@ -78,6 +78,8 @@ Example: `halo-dce-v0.55-b4-mp0.15-PARITYTEST.cdi`. An image with the MULTIPLAYE
 MULTIPLAYER (`tools/build_number.py MP_APPROVED`, launcher `MP_APPROVED`): mp-disc refuse any other name and any existing file. Parity test only, never to testers, until
 then (F15). GD-ROM disc images keep `halo-dce-disc1/2/3.cdi` (disc 3 `-PARITYTEST` until then). Each image is one BUILDS row.
 
+Gallery side images (her order 2026-11-18, F-OCEAN-GALLERY): an MP-only image that carries a gallery-only effect names it before `-PARITYTEST`: `halo-dce-v<NN>-b<N>-mp<0.NN>-OCEAN-PARITYTEST.cdi` (`-OCEAN-` switches OCEAN_GALLERY on, mk/mp.mk; Zanzibar with the SH4DER-PVR ocean demo's water). Still last part `-PARITYTEST`, same build counter. Its BUILDS row says "gallery, never sent"; it is never sent to testers. A release or an ordinary PARITYTEST image has no such object and no hook (byte compare).
+
 ## MULTIPLAYER version (a label, not a counter)
 
 Same idea as the campaign version, for the MULTIPLAYER half only (Lead 2026-11-03): the number is the MP percent, `0.15` = 15 % of a finished MULTIPLAYER (spelled like the campaign: two digits). It is set by hand

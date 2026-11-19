@@ -169,6 +169,20 @@ build/mp/version.o: EXTRA_CFLAGS += -include $(MP_VERSION_STAMP)
 build/mp/level.o: $(BENCH_STAMP) $(X10PERF_STAMP) $(ARENA_STAMP)
 build/mp/level.o: EXTRA_CFLAGS += -DSHADOW_BENCH=$(SHADOW_BENCH)
 build/mp/level.o: EXTRA_CFLAGS += -DX10PERF=$(X10PERF)
+# F-OCEAN-GALLERY (her order 2026-11-18): a gallery-only side image, halo-dce-v<NN>-b<N>-mp<P>-OCEAN-PARITYTEST.cdi (docs/VERSIONING.md): Zanzibar draws the SH4DER-PVR ocean demo's water (src/ocean_water.c,
+# the level.c hooks: the water, the Zanzibar scene of no bots / pickups / vehicles). OCEAN_GALLERY is 1 only for such a name (or OCEAN_GALLERY=1 on the command line); 0 builds no ocean object and compiles no hook: the release and the
+# ordinary PARITYTEST MP ELF are byte for byte what they were (tests/test_ocean_gallery.py pins the flag, the filter and the guards). The stamp rebuilds the objects that read it when the value changes.
+OCEAN_GALLERY ?= $(if $(findstring -OCEAN-,$(MP_CDI_OUT)),1,0)
+MP_OCEAN_STAMP = build/mp/ocean_gallery_stamp.txt
+$(MP_OCEAN_STAMP): FORCE
+	@mkdir -p build/mp
+	@echo "$(OCEAN_GALLERY)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/mp/level.o: $(MP_OCEAN_STAMP)
+ifeq ($(OCEAN_GALLERY),1)
+MP_ONLY_OBJS += build/mp/ocean_water.o
+build/mp/level.o build/mp/ocean_water.o: EXTRA_CFLAGS += -DOCEAN_GALLERY=1
+endif
 # SERIAL_VERBOSE from the MP image's name, its own stamp (the campaign stamp keeps the campaign value)
 MP_SERIAL_STAMP = build/mp/serial_verbose_stamp.txt
 $(MP_SERIAL_STAMP): FORCE

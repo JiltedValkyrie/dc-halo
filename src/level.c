@@ -92,6 +92,7 @@
 #include "theatre.h"
 #include "sun_glow.h"
 #include "sky_depth.h"
+#include "ocean_water.h"   /* F-OCEAN-GALLERY: declarations only; the code is compiled into the OCEAN_GALLERY MP image alone */
 #include "dcmd_fit.h"
 #include "weapon.h"
 #include "fx.h"
@@ -25266,6 +25267,95 @@ static void draw_world_pt(void) {
 }
 #endif
 
+#if OCEAN_GALLERY
+/* F-OCEAN-GALLERY (a gallery-only MP image, mk/mp.mk OCEAN_GALLERY; src/ocean_water.h): on Zanzibar the demo's water replaces the map's own sea. The sea is the baked flat plane at z = -3.0 wu
+ * (the two translucent chunk groups, 21 + 340 triangles, whose boxes are flat at the sea level: og_skip_chunk), and the water is a 25 x 20 grid that follows the camera, drawn in the OP list
+ * after the world (depth tested against the beach), under the frame's fog. The sky stays the map's own; the reflection texture is baked once at the first frame from its tag's colours. */
+static int og_state;                 /* 0 not tried, 1 on, 2 off (not Zanzibar, or no VRAM) */
+static ocean_sky_t og_sky;
+static pvr_ptr_t og_tex;
+static pvr_poly_hdr_t og_hdr;
+static ocean_vertex_t og_grid[OCEAN_VERTS] __attribute__((aligned(32)));
+static struct { float x, y, z; uint8_t ok; } og_screen[OCEAN_VERTS];
+/* The gallery scene: an offline match on Zanzibar of this image. No bots, no pickups, no vehicles (the rows below), the assault rifle in the human's hands is the variant's own start (mp_level_human_loadout). */
+static inline int og_scene_on(void) {
+    const map_info_t *mi = mp_mode == 1 ? map_info(map_current()) : NULL;
+    return mi && mi->id && !strcmp(mi->id, "zanzibar");
+}
+static int og_prepare(void) {
+    if (og_state) return og_state == 1;
+    og_state = 2;
+    if (!og_scene_on()) return 0;
+    ocean_sky_zanzibar(&og_sky);
+    uint16_t *texels = aligned_alloc(32, OCEAN_ENV * OCEAN_ENV * 2);   /* temporary: freed after the upload */
+    if (!texels) { printf("OCEAN GALLERY: no heap for the %u KB env bake\n", (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024)); return 0; }
+    og_tex = pvr_mem_malloc(OCEAN_ENV * OCEAN_ENV * 2);
+    if (!og_tex) { printf("OCEAN GALLERY: env texture %u KB refused, VRAM free %lu KB\n", (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024), (unsigned long)pvr_mem_available() / 1024); free(texels); return 0; }
+    ocean_env_bake(texels, &og_sky);
+    pvr_txr_load(texels, og_tex, OCEAN_ENV * OCEAN_ENV * 2);
+    free(texels);
+    pvr_poly_cxt_t c;
+    pvr_poly_cxt_txr(&c, PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, OCEAN_ENV, OCEAN_ENV, og_tex, PVR_FILTER_BILINEAR);
+    c.gen.culling = PVR_CULLING_NONE;
+    c.gen.specular = 1;   /* the offset colour: the water's body, the transmission and the sun's glitter are added after the texture */
+    c.txr.env = PVR_TXRENV_MODULATE;
+    c.txr.uv_clamp = PVR_UVCLAMP_UV;
+    pvr_poly_compile(&og_hdr, &c);
+    printf("OCEAN GALLERY: water %u x %u = %u triangles, %u vertices, env %ux%u RGB565 %u KB\n", (unsigned)OCEAN_COLS, (unsigned)OCEAN_ROWS, (unsigned)OCEAN_TRIS, (unsigned)OCEAN_VERTS,
+           (unsigned)OCEAN_ENV, (unsigned)OCEAN_ENV, (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024));
+    printf("VRAM LEDGER: ocean env %u KB, %lu KB free\n", (unsigned)(OCEAN_ENV * OCEAN_ENV * 2 / 1024), (unsigned long)pvr_mem_available() / 1024);
+    og_state = 1;
+    return 1;
+}
+/* A translucent chunk whose box is flat at the sea level: Zanzibar's flat water plane and its shore waves layer. */
+static inline int og_skip_chunk(const bsp_chunk *c) {
+    return og_state == 1 && materials[c->material].kind != 0 && c->hi[2] - c->lo[2] < 0.02f && shz_fabsf(c->lo[2] - og_sky.sea_z) < 0.05f;
+}
+static void draw_ocean_water(void) {
+    if (!og_prepare()) return;
+    ocean_view_t v;
+    float rl = shz_vec2_magnitude(shz_vec2_init(right_axis[0], right_axis[1]));
+    if (rl < 1e-4f) return;
+    v.eye[0] = view_eye[0]; v.eye[1] = view_eye[1]; v.eye[2] = view_eye[2];
+    v.right[0] = right_axis[0] / rl; v.right[1] = right_axis[1] / rl;
+    v.pitch_down = shz_asinf(shz_clampf(-fwd_axis[2], -1.0f, 1.0f));
+    v.tan_half_fov_x = frustum_x;
+    v.time = (float)(timer_ms_gettime64() % 3600000ull) * 0.001f;   /* one hour of waves; the wrap is the only jump */
+    if (ocean_water_build(&og_sky, &v, og_grid) != OCEAN_VERTS) return;
+    if (verts_left < OCEAN_STRIP_VERTS + 6) return;
+    for (unsigned i = 0; i < OCEAN_VERTS; i++) {
+        float p[3] = { og_grid[i].x, og_grid[i].y, og_grid[i].z }, q[3];
+        to_camera(p, q);
+        og_screen[i].ok = q[2] > near_z && q[2] < 10000.0f;
+        if (!og_screen[i].ok) continue;
+        const float inv = shz_invf_fsrra(q[2]);
+        og_screen[i].x = scr_cx + q[0] * inv * scr_sx;
+        og_screen[i].y = scr_cy - q[1] * inv * scr_sy;
+        og_screen[i].z = inv;
+        if (shz_fabsf(og_screen[i].x) > 8000.0f || shz_fabsf(og_screen[i].y) > 8000.0f) og_screen[i].ok = 0;   /* a near row's far-off-screen corner: never sent */
+    }
+    prim_world(&og_hdr);   /* the frame's atmospheric fog; the OP list is open */
+    unsigned sent = 0;
+    for (unsigned z = 0; z < OCEAN_ROWS; z++) {
+        int whole = 1;
+        for (unsigned x = 0; x <= OCEAN_COLS && whole; x++) whole = og_screen[z * (OCEAN_COLS + 1) + x].ok && og_screen[(z + 1) * (OCEAN_COLS + 1) + x].ok;
+        if (!whole) continue;   /* a row pair with a corner behind the eye or off the page: one strip skipped */
+        for (unsigned x = 0; x <= OCEAN_COLS; x++) for (unsigned k = 0; k < 2; k++) {
+            const unsigned i = (z + k) * (OCEAN_COLS + 1) + x;
+            pvr_vertex_t pv;
+            pv.flags = (x == OCEAN_COLS && k) ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+            pv.x = og_screen[i].x; pv.y = og_screen[i].y; pv.z = og_screen[i].z;
+            pv.u = og_grid[i].u; pv.v = og_grid[i].v; pv.argb = og_grid[i].argb; pv.oargb = og_grid[i].oargb;
+            ta_vertex(&pv);
+            sent++;
+        }
+    }
+    verts_left = verts_left > sent ? verts_left - sent : 0;
+    frame_vertices += sent;
+    frame_triangles += sent > 2 ? sent - 2 * (sent / (2 * (OCEAN_COLS + 1))) : 0;
+}
+#endif
+
 /* list 0: opaque, 1: alpha (kind 1, and kind 3 alpha-tested drawn blended: no punch-through list in this PVR setup; #92 an IVORY TOWER match draws kind 3 in draw_world_pt) */
 LEVEL_HOT
 static void draw_list(int translucent) {
@@ -25310,6 +25400,9 @@ static void draw_list(int translucent) {
         const bsp_chunk *c = &chunks[chunk_order[k].i];
         if ((materials[c->material].kind != 0) != translucent)
             continue;
+#if OCEAN_GALLERY
+        if (og_skip_chunk(c)) continue;   /* F-OCEAN-GALLERY: the demo's water replaces Zanzibar's sea plane */
+#endif
 #if DCE_MULTIPLAYER
         if (translucent && world_pt_bin && world_pt_takes(c)) continue;   /* #92: drawn in the PT list */
 #endif
@@ -25370,6 +25463,9 @@ static void draw_list(int translucent) {
     }
     prim_mod_cmd = 0;
     bsd_list = 0;
+#if OCEAN_GALLERY
+    if (!translucent) draw_ocean_water();   /* F-OCEAN-GALLERY: after the opaque world, depth tested against it */
+#endif
     frame_profile_enter(&frame_profile, bsp_job, timer_us_gettime64());
     cperf_vmark(translucent ? CV_BSP_TR : CV_BSP_OP);
     if (translucent) {
@@ -27864,6 +27960,9 @@ static void level_pvr_start(const video_t *video) {
     }
     placed_decals_forget();   /* #379: the sign textures went with the PVR; the next draw uploads them again */
     shadow_tex_forget();
+#if OCEAN_GALLERY
+    og_state = 0; og_tex = NULL;   /* F-OCEAN-GALLERY: the env texture went with the PVR; the next draw bakes and uploads it again */
+#endif
     sun_tex_forget();
     lh_ring_forget();   /* #217 */
     matcap_tex_forget();
@@ -27900,6 +27999,9 @@ static void menu_pvr_start(void) {
     shadow_mod_on = 0;   /* KOS defaults: no modifier list */
     shadow_mod_cmd = prim_mod_cmd = mod_vertex_charge = 0;
     shadow_tex_forget();
+#if OCEAN_GALLERY
+    og_state = 0; og_tex = NULL;
+#endif
     sun_tex_forget();
     lh_ring_forget();   /* #217 */
     matcap_tex_forget();
@@ -49314,7 +49416,11 @@ static const char *mp_vehicles_file(void) {
     return map_file(mm && mm->vehicles ? mm->vehicles : "vehicles.bin");   /* NULL: every CE map as before */
 }
 static void mp_vehicles_filter(void) {
+#if OCEAN_GALLERY
+    const int set = og_scene_on() ? MP_VEH_SET_NONE : MP_LEVEL_VEHICLE_SET >= 0 ? MP_LEVEL_VEHICLE_SET : mp_live ? (int)mp_live->game.v.vehicle_set : mp_vehicle_set_slayer(0);   /* F-OCEAN-GALLERY: the scene has none */
+#else
     const int set = MP_LEVEL_VEHICLE_SET >= 0 ? MP_LEVEL_VEHICLE_SET : mp_live ? (int)mp_live->game.v.vehicle_set : mp_vehicle_set_slayer(0);   /* the GAME OPTIONS' choice on the type's own set */
+#endif
     /* online: the ticket's set (ROSTER flags), so both ends load and place the same; the dial-up limits depend on it (net_limits.h) */
     const unsigned tf = mp_mode == 2 && mp_run ? mp_run->online.ticket.flags : 0u;
 #if defined(DCE_XP_VEHICLES) && DCE_XP_VEHICLES
@@ -53500,6 +53606,9 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
     campaign_mode = 1;
     mp_mode = native_probe ? 3 : online ? 2 : 1; mp_leave = 0; mp_pause_open = 0; mp_score_held = 0; mp_quit = 0; mpm_target_reset(&mp_target); mp_sight_reset(); mp_human_fired = INT32_MIN / 2;
     mp_run = r;
+#if OCEAN_GALLERY
+    if (og_scene_on()) { bots = 0; printf("OCEAN GALLERY: Zanzibar scene: 0 bots, no pickups, no vehicles, assault rifle and pistol (the variant's start)\n"); }
+#endif
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 #else /* POC-ONLY BASELINE */
 #if DCE_OPENCE_WORLD_PROBE
@@ -53540,6 +53649,9 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
             if (!r->nav.node_count) printf("MULTIPLAYER: no %s, the bots steer straight\n", mm->nav);
         }
         mp_items_resolve(r);
+#if OCEAN_GALLERY
+        if (og_scene_on()) r->items.count = 0;   /* no map weapons, powerups or grenades: nothing spawns, nothing is bound */
+#endif
         if (!native_probe) mp_level_tele_build(r);
 #if DCE_OPENCE_WORLD_PROBE
         if (native_probe) {
