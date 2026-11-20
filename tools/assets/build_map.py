@@ -717,6 +717,9 @@ def stage_mp_hosted(host, dst):
             stage_h2_arena.stage(B / "h2" / name, Path(dst), name, force=True)
         except (ValueError, FileNotFoundError) as exc:
             raise SystemExit(f"MULTIPLAYER: {name} did not stage into {dst}: {exc}") from None
+        ocean_dcc = B / "h2" / name / f"{name}.ocean.dcc"   # F-ZANZIBAR-EXTRAS: the OCEAN image's collision with the footstep material map (convert_h2bsp.py); only with OCEAN_GALLERY=1 in the environment, every other stage keeps the plain .dcc
+        if os.environ.get("OCEAN_GALLERY") == "1" and ocean_dcc.is_file():
+            copy(ocean_dcc, Path(dst) / "bsp" / f"{name}.dcc")
         import h2_ambience
         h2_ambience.mark_staged(B / host, Path(dst), name)   # F15.n: the staged clusters name background sound palette 0 (the arena's bed in sfx/ambient.bin); a map with no bed stays as converted
         # bsp/<name>.pl: level.c load_models opens it outside FIREFIGHT and fails the load without it (her b3 boot 2026-11-03: "Opening object placements

@@ -520,14 +520,18 @@ def h2_foot_material(shader):
     return cc.MATERIAL_NONE
 
 
-H2_FOOT_MAPS = ("zanzibar",)   # the maps whose collision carries the name-mapped footstep material (her 2026-11-19 ask, Zanzibar only); every other Halo 2 arena keeps NONE, byte for byte
+H2_FOOT_MAPS = ("zanzibar",)   # the maps that get an extra <name>.ocean.dcc with the name-mapped footstep material (OCEAN image only); the .dcc itself keeps NONE, byte for byte, for every map
 
 
 def collision_files(b, instances=True, phys=b"", extra=(), foot_map=None):
     """(.dcc bytes, .dcm bytes, report): the level collision with the placed instances merged in (h2_collision.py), through convert_collision.py's DCCB v4
     writer (two-sided sheets) and collision_features.py's DCMF writer. Footstep / impact material types come from the shader NAME for the maps in H2_FOOT_MAPS (Zanzibar; h2_foot_material, 2026-11-19:
     the Halo 2 collision materials are shader references and the cache keeps no material name), NONE where no rule matches."""
-    t, stats = h2c.merged_tables(b, instances, extra)
+    h2c.SURFACE_MATERIALS = foot_map in H2_FOOT_MAPS   # the level's surface material indices, for the name map below; the default (and the .dcm of every call) sees -1
+    try:
+        t, stats = h2c.merged_tables(b, instances, extra)
+    finally:
+        h2c.SURFACE_MATERIALS = False
     blob = h2c.pack(t)
     dcc, nodes, planes = cc.convert_bsp(blob, 0, ([h2_foot_material(n) for n in b.coll_shaders] if foot_map in H2_FOOT_MAPS else [cc.MATERIAL_NONE] * len(b.coll_shaders)) or [cc.MATERIAL_NONE], {})
     bsp = cf.Bsp(blob, 0)
@@ -581,8 +585,11 @@ def main(argv=None):
             print(f"  objects collision: .dcc {len(dcc2) / 1024:.0f} KB, .dcm {len(dcm2) / 1024:.0f} KB, {rep2['objects_merged']} object solids merged")
         print(f"  objects variant: {meta2['triangles']} tris, {len(blob2) / 1048576:.2f} MB dcb, {meta2['textures']} textures {meta2['texture_bytes'] / 1048576:.2f} MB, placed {meta2['objects']['placed']}")
     if not a.no_collision:
-        dcc, dcm, rep_ = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"", foot_map=short)
+        dcc, dcm, rep_ = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"")
         (out / f"{short}.dcc").write_bytes(dcc)
+        if short in H2_FOOT_MAPS:   # the OCEAN image's variant (stage_mp_hosted copies it over the staged .dcc only when OCEAN_GALLERY=1): the footstep material map is a Halo: DCE departure and not in any other image
+            dcc_ocean, _dcm_o, _rep_o = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"", foot_map=short)
+            (out / f"{short}.ocean.dcc").write_bytes(dcc_ocean)
         (out / f"{short}.dcm").write_bytes(dcm)
         meta["collision"] = rep_
         print(f"  collision: .dcc {len(dcc) / 1024:.0f} KB, .dcm {len(dcm) / 1024:.0f} KB, {rep_['nodes']} nodes, {rep_['surfaces']} surfaces, instances merged {rep_['merge']['instances']}")
