@@ -62,10 +62,12 @@ BEDS = {
     "zanzibar": BS.join(("sound", "ambience", "zanzibar", "zanzibar")),   # #52, host bloodgulch (h2a3 / h2d3); the ocean loop and shaft are sound scenery: not baked
 }
 # arena -> a Halo CE loop imported INSTEAD of the arena's own bed (Zanzibar, her 2026-11-19 ask: real wave sound, no H2 bake): the b30 map's `sound\sfxmbience\exteriors\loopsƇ0medsurf`
-# (the medium surf, 7.67 s, 8,547 Hz mono, 32,336 B) taken as it is baked in assets_build/<map>/ambient/loops.bin at <offset> (ambient_bank.py, the same pipeline). The Halo 2 bed
+# (the medium surf, 7.67 s, 8,547 Hz mono, 32,336 B) read from assets_build/<map>/ambient/loops.bin at <offset>, then (keys keep_rate / keep_seconds) decoded, resampled to keep_rate and cut to keep_seconds
+# with the port's seam cross fade (ambient_bank.make_loop): 6,000 Hz x 5.6 s = 16.8 KB instead of 31.6 KB (her #450 order: the fanfare and the bed both fit the tight Zanzibar load, Senior 2026-11-19; the surf has 4 % of its
+# energy above 3 kHz, the AICA plays the 6 kHz loop as it is). The Halo 2 bed
 # `soundmbience\zanzibar\zanzibar` (a 27 KB wind and room loop at gain 0.0631, -24 dB) is not baked then: AICA has 44 KB to spare, not 59. gain: the track gain, 0..1.
 CE_LOOPS = {
-    "zanzibar": dict(map="b30", file="ambient/loops.bin", offset=0, size=32336, rate=8547, samples=64672, name="6070medsurf", gain=0.5, fade_ms=1000),
+    "zanzibar": dict(map="b30", file="ambient/loops.bin", offset=0, size=32336, rate=8547, samples=64672, name="6070medsurf", gain=0.5, fade_ms=1000, keep_rate=6000, keep_seconds=5.6),
 }
 TRACK_BYTES, DETAIL_BYTES = 0x58, 0x34
 ENC_CHANNELS = {0: 1, 1: 2}     # snd! encoding byte: mono, stereo
@@ -195,6 +197,16 @@ def plan_arena(arena: str, tmp: Path, plan_only: bool = False):
             if len(data) == ce["size"]:
                 t = dict(name=ce["name"], flags=0, gain_db=20.0 * math.log10(ce["gain"]), fade_in=ce["fade_ms"] / 1000.0, fade_out=ce["fade_ms"] / 1000.0, loop="CE " + ce["name"])
                 baked = dict(data=data, rate=ce["rate"], samples=ce["samples"], seconds=ce["samples"] / ce["rate"], version="ce_" + ce["name"], source=hashlib.sha1(data).hexdigest())
+                if ce.get("keep_rate"):   # trimmed: decode the AICA ADPCM, resample, loop at keep_seconds (the seam blends the head with the samples that follow the cut: the source continues), encode again
+                    import numpy as np
+                    import preview
+                    pcm = np.asarray(preview.decode_aica(data, 1), "<i2").tobytes()
+                    x = ab.decode_chain([pcm], 0, ce["rate"], 1, ffmpeg, ce["keep_rate"], tmp, "ce_" + ce["name"])
+                    want = int(ce["keep_seconds"] * ce["keep_rate"])
+                    xf = int(ab.XFADE_SECONDS * ce["keep_rate"])
+                    loop, length = ab.make_loop(x[:want + xf], ce["keep_rate"])
+                    keep = ab.adpcm(loop, ce["keep_rate"], wav2adpcm, tmp, "ce_" + ce["name"])
+                    baked = dict(data=keep, rate=ce["keep_rate"], samples=length, seconds=length / ce["keep_rate"], version="ce_" + ce["name"] + "_trim", source=hashlib.sha1(data).hexdigest())
                 return dict(arena=arena, lsnd="Halo CE " + ce["name"], max_dist=bed["max_dist"], loops=[(t, baked)], details=[], dropped=[])
             print(f"h2_ambience: {arena}: {src} is shorter than the CE loop's bytes: the Halo 2 bed stays")
         elif ce:
