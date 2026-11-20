@@ -5,9 +5,11 @@
 #include "crossplay_warthog.h"
 #include "directory_browser.h"
 #include "net_dns_retry.h"
+#include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <netdb.h>
+#include <netinet/in.h>
 #include <poll.h>
 #include <stdio.h>
 #include <string.h>
@@ -22,6 +24,13 @@ typedef struct {
     const crossplay_fetch_t *f;
     uint32_t started, bytes;
 } plain_t;
+
+/* Halo: DCE DEPARTURE (her setup, b11 serial 2026-11-19: the list's refetches died in getaddrinfo, four tries, ms_dns about 1,790, after the first one had resolved): the
+ * IPv4 address the host's NAME last resolved to in this session. Never a built-in address, never stored on a card or the disc: it exists only after a lookup by name has
+ * worked, and every fetch still asks the name first (one try once an address is known, so a dead resolver costs no retry wait). The Host header stays the name. A fetch
+ * that reaches no server at the kept address fails as before; the next lookup that works replaces it. One list worker at a time (crossplay_provider.c): no lock. */
+static struct in_addr last_good;
+static uint8_t have_last_good;
 
 static int active(const plain_t *s) {
     return !s->f->cancelled(s->f->context) && (uint32_t)(s->f->milliseconds(s->f->context) - s->started) < WARTHOG_FETCH_TIMEOUT_MS;
@@ -58,6 +67,7 @@ int crossplay_http_get(const crossplay_fetch_t *f, crossplay_fetch_stats_t *stat
     crossplay_http_t http;
     uint8_t input[1024];
     struct addrinfo *addresses = NULL;
+    struct sockaddr_in to;
     int error = DB_ERR_NETWORK, fd = -1, r = 0;
     crossplay_http_init(&http, counted_sink, &s);
     if (!active(&s)) goto done;
@@ -67,17 +77,28 @@ int crossplay_http_get(const crossplay_fetch_t *f, crossplay_fetch_stats_t *stat
         snprintf(port, sizeof port, "%u", f->port ? f->port : WARTHOG_LIST_PORT);
         hints.ai_socktype = SOCK_STREAM; hints.ai_family = AF_INET;
         const uint32_t t = f->milliseconds(f->context);
-        r = net_dns_lookup(getaddrinfo, f->host, port, &hints, &addresses, dns_go, &s, dns_nap, NULL);   /* by name, every fetch: never a stored address */
+        /* by name, every fetch; the retry wait of a fresh link (net_dns_retry.h) only while no address is known yet */
+        r = have_last_good ? getaddrinfo(f->host, port, &hints, &addresses) : net_dns_lookup(getaddrinfo, f->host, port, &hints, &addresses, dns_go, &s, dns_nap, NULL);
         stats->ms_dns = f->milliseconds(f->context) - t;
-        if (r || !addresses || !active(&s)) goto done;
+        if (!active(&s)) goto done;
+        memset(&to, 0, sizeof to);
+        to.sin_family = AF_INET;
+        to.sin_port = htons((uint16_t)(f->port ? f->port : WARTHOG_LIST_PORT));
+        if (!r && addresses && addresses->ai_family == AF_INET && addresses->ai_addrlen >= sizeof to) {
+            struct sockaddr_in found;
+            memcpy(&found, addresses->ai_addr, sizeof found);   /* the resolver's buffer: copied, not cast (alignment) */
+            last_good = found.sin_addr; have_last_good = 1;
+        } else if (have_last_good) stats->dns_fallback = 1;
+        else { error = DB_ERR_DNS; goto done; }   /* the name never resolved in this session: its own error number for the serial row */
+        to.sin_addr = last_good;
     }
-    fd = socket(addresses->ai_family, addresses->ai_socktype, addresses->ai_protocol);
+    fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) goto done;
     {
         const int flags = fcntl(fd, F_GETFL, 0);
         if (flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) goto done;
     }
-    r = connect(fd, addresses->ai_addr, addresses->ai_addrlen);
+    r = connect(fd, (const struct sockaddr *)&to, sizeof to);
     if (r && errno != EINPROGRESS) goto done;
     if (r) {
         int socket_error = 0;

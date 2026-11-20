@@ -9,7 +9,14 @@
 #include "directory_browser.h"
 #define CROSSPLAY_PAGE_ROWS 8u
 #define CROSSPLAY_REFRESH_MS 5000u /* REFRESH hammering does not reach the service: the list is fetched no faster than every 5 s (its own cache is 5 s) */
-#define CROSSPLAY_FRESH_MS 90000u  /* older than this, rows stop reading joinable */
+/* The list page fetches again by itself while it is shown (crossplay_provider_track), and the rows stay as they are until that fetch replaces them: a list that loaded
+ * never greys out by age. The numbers are Chupathingy's own browser's (port/linux/src/browser.c at a693af69: LIST_INTERVAL 5 s, RETRY_INTERVAL 15 s after a failure,
+ * LIST_STALE: the last good list is kept 90 s through failures, then dropped). A modem asks every 30 s (ours: the spec has no modem; a fetch is up to WARTHOG_BODY_MAX
+ * 16,640 B plus about 300 B of headers, about 110 B a game). */
+#define CROSSPLAY_AUTO_MS CROSSPLAY_REFRESH_MS
+#define CROSSPLAY_AUTO_MODEM_MS 30000u
+#define CROSSPLAY_RETRY_MS 15000u
+#define CROSSPLAY_KEEP_MS 90000u
 #if CROSSPLAY_PAGE_ROWS > DIRECTORY_BROWSER_ROWS
 #error page must fit the browser view
 #endif

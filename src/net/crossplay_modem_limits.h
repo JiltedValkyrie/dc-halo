@@ -25,13 +25,6 @@ static inline unsigned crossplay_modem_judge(unsigned capacity, unsigned engine,
     if (!vehicles_off && crossplay_modem_map_has_vehicles(map)) return CROSSPLAY_MODEM_VEHICLES;
     return CROSSPLAY_MODEM_OK;
 }
-static inline const char *crossplay_modem_reason(unsigned verdict) {
-    switch (verdict) {
-    case CROSSPLAY_MODEM_PLAYERS: return "Too many players for a modem";
-    case CROSSPLAY_MODEM_MODE: return "This mode needs a broadband adapter";
-    case CROSSPLAY_MODEM_VEHICLES: return "Vehicles need a broadband adapter";
-    case CROSSPLAY_MODEM_HOST: return "Needs a broadband adapter. Not on a modem.";
-    default: return "";
-    }
-}
+/* The player's words for a verdict are the list page's (src/menu_draw.c public_browser_card: "Modem: up to %u players.", "Modem: Slayer only.", "Modem: no vehicles.",
+ * "Needs broadband."); no copy of them lives here. */
 #endif

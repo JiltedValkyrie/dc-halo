@@ -18,6 +18,7 @@ typedef struct {
     volatile int cancel, done;
     int modem;
     int error;
+    int background;   /* started by the page's own refetch: the rows on screen stay while it runs */
 } job_t;
 
 static job_t *job;
@@ -25,7 +26,7 @@ static crossplay_row_t *list;      /* sorted, joinable first; menu thread */
 static unsigned list_count;
 static directory_browser_view_t view;
 static int wanted;
-static uint8_t have_started, partial;
+static uint8_t have_started, partial, wanted_background;
 static uint32_t started_ms, published_ms, requests, generation, tracked_generation;
 static uint32_t poll_max_us, frame_max_us, frames, last_frame_us;
 static char tracked[CROSSPLAY_INVITE_LEN + 1];
@@ -101,25 +102,18 @@ static void fill_page(void) {
 static int pin_rank(const crossplay_row_t *r, const char *pin_invite) {
     return !memcmp(r->invite, pin_invite, CROSSPLAY_OFFICIAL_INVITE_HEX) ? 2 : 0;
 }
-/* The row a pin shows when the list has none: the hangemhigh Slayer profile, route or candidate by reach. */
-static void official_fallback(crossplay_row_t *first) {
-    memset(first, 0, sizeof *first);
-    snprintf(first->map, sizeof first->map, "hangemhigh");
-    snprintf(first->gametype, sizeof first->gametype, "Slayer");
-    first->version = 42; first->engine = 2; first->capacity = 2;
-    first->reason = crossplay_route_available() ? CP_REASON_CANDIDATE : CP_REASON_ROUTE;
-}
 /* Every pinned server (every line of XPPINS.CFG, broadband and modem alike; owner 2026-11-10, networking review D-2) goes
- * first, in pin order, from the list when it is there and from the pin when not. A listed row with ANY pin's key hash
+ * first, in pin order, when the list has it. A pin the list does not have makes NO row (2026-11-19: a row made from the disc alone showed a server as 0 of 2 players that
+ * nobody had confirmed was there; the list is the state). A listed row with ANY pin's key hash
  * is never an ordinary row (pin_rank decides which one may speak for the pin). On a modem only a pinned row may stay
  * joinable, and only when its rules are on foot and small (pinned servers slow their stream for a modem; the broadband
  * build refuses every row on a modem). No pins on the disc: no official row, a modem profile joins nothing.
- * Takes rows, may be NULL. No row copies on the stack or in BSS: the row that speaks for a pin is found by index. */
+ * Takes rows. No row copies on the stack or in BSS: the row that speaks for a pin is found by index. */
 static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count) {
     const int modem = crossplay_platform_modem();
     const unsigned pins = crossplay_official_count();
     int best[CROSSPLAY_OFFICIAL_PIN_MAX];   /* the index in rows of the best ranked row of each pin (pin_rank), -1 = none */
-    unsigned kept = 0;
+    unsigned kept = 0, n = 0;
     for (unsigned p = 0; p < CROSSPLAY_OFFICIAL_PIN_MAX; p++) best[p] = -1;
     for (unsigned i = 0; i < *count; i++) {
         const int p = crossplay_official_pin(rows[i].invite);
@@ -137,13 +131,12 @@ static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count)
     if (!out) { free(rows); *count = 0; return NULL; }
     for (unsigned p = 0; p < pins; p++) {
         const crossplay_official_pin_t *pin = crossplay_official_get(p);
-        crossplay_row_t *first = &out[p];
-        if (best[p] >= 0) {
+        if (best[p] < 0) continue;   /* not listed: no row */
+        crossplay_row_t *first = &out[n++];
+        {
             *first = rows[best[p]];
             /* The public-list profile refuses a dedicated host; the pin knows this one. Every other refusal stands. */
             if (first->reason == CP_REASON_DEDICATED) first->reason = CP_REASON_CANDIDATE;
-        } else {
-            official_fallback(first);
         }
         snprintf(first->name, sizeof first->name, "%s", pin->name);
         /* The pinned invite always; a listed copy of the hash has no say in the token. */
@@ -156,7 +149,6 @@ static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count)
         if (modem && first->reason == CP_REASON_CANDIDATE) first->reason = CP_REASON_MODEM;
 #endif
     }
-    unsigned n = pins;
     for (unsigned i = 0; i < *count; i++) {
         if (crossplay_official_pin(rows[i].invite) >= 0) continue;
         rows[i].official = 0;
@@ -168,25 +160,21 @@ static crossplay_row_t *official_arrange(crossplay_row_t *rows, unsigned *count)
     return out;
 }
 static void publish(void) {
+    /* A background fetch that failed: the last list that loaded stays on screen for CROSSPLAY_KEEP_MS from when it loaded, then the error takes its place. */
+    if (job->error && job->background && list && (uint32_t)(crossplay_platform_ms() - published_ms) < CROSSPLAY_KEEP_MS) {
+        if (!view.update_failed) { view.update_failed = 1; view.revision++; }   /* the page says so (REFRESH's note) */
+        return;
+    }
+    view.update_failed = 0;
     view.error = (uint8_t)job->error;
-    view.feed_down = job->error && crossplay_official_exists();
+    view.feed_down = 0;   /* no row is made from the disc's pins alone any more: a failed list is an error, nothing else */
     view.pins = (uint8_t)crossplay_official_count();
-    if (view.feed_down) {
-        /* The list failed; the official row still shows and says so. */
-        unsigned count = 0;
-        list_free();
-        list = official_arrange(NULL, &count);
-        list_count = count;
-        published_ms = crossplay_platform_ms();
-        generation++;
-        view.state = count ? DB_READY : DB_ERROR;
-        view.page = 0;
-        fill_page();
-    } else if (job->error) {
+    if (job->error) {
         view.state = DB_ERROR; list_free();
         fill_page();
     } else {
         unsigned count = job->catalog.c.count;
+        for (unsigned i = 0; i < count; i++) job->catalog.c.pinned += crossplay_official_pin(job->rows[i].invite) >= 0;   /* for the report */
         crossplay_row_t *fresh = official_arrange(job->rows, &count);
         job->rows = NULL;
         list_free();
@@ -212,17 +200,17 @@ void crossplay_provider_refresh(void) {
     /* A list on screen waits for the next press; back out and in waits for the throttle in poll. */
     if (have_started && (uint32_t)(now - started_ms) < CROSSPLAY_REFRESH_MS && view.state != DB_CANCELLED && view.state != DB_IDLE &&
         view.error != DB_ERR_ENTROPY) return;
-    wanted = 1;
+    wanted = 1; wanted_background = 0;
     view.state = DB_LOADING; view.error = 0; view.revision++;
     for (unsigned i = 0; i < view.count; i++) view.rows[i].joinable = 0;
 }
 static void provider_stop(int close_link) {
-    wanted = 0;
+    wanted = 0; wanted_background = 0;
     if (job) job->cancel = 1;
     else if (close_link) crossplay_platform_link_close();
     list_free();
     partial = 0; tracked_any = 0;
-    view.state = DB_CANCELLED; view.count = 0; view.page = 0; view.pages = 1; view.total = 0; view.partial = 0; view.revision++;
+    view.state = DB_CANCELLED; view.count = 0; view.page = 0; view.pages = 1; view.total = 0; view.partial = 0; view.update_failed = 0; view.revision++;
 }
 void crossplay_provider_cancel(void) { provider_stop(1); }
 void crossplay_provider_release(void) { provider_stop(0); }
@@ -242,6 +230,7 @@ void crossplay_provider_poll(void) {
         const int closed = job->cancel || !wanted;
         const crossplay_fetch_stats_t stats = job->stats;
         const int error = job->error;
+        job->catalog.c.background = (uint8_t)job->background;   /* for the report */
         if (!closed) { crossplay_platform_join(job->thread); job->thread = NULL; publish(); wanted = 0; }
         crossplay_platform_report(&stats, &job->catalog.c, error, poll_max_us, frame_max_us, frames);
         job_free();
@@ -261,6 +250,7 @@ void crossplay_provider_poll(void) {
                 view.state = DB_ERROR; view.error = DB_ERR_MEMORY; view.revision++; wanted = 0;
             } else {
                 job->modem = crossplay_platform_modem();
+                job->background = wanted_background;
                 have_started = 1; started_ms = crossplay_platform_ms(); requests++;
                 poll_max_us = frame_max_us = frames = 0;
                 if (crossplay_platform_start(worker, job, &job->thread)) {
@@ -270,13 +260,6 @@ void crossplay_provider_poll(void) {
             }
         }
     }
-    /* A list that failed (feed_down) shows only the disc's pins: nothing there ages, so it never goes stale. Stale, the pin kept
-     * reading "OFFICIAL. Game list offline" while A on it did nothing (Flycast BBA 2026-11-10: taken for a dead pad). */
-    if (view.state == DB_READY && !view.feed_down && (uint32_t)(crossplay_platform_ms() - published_ms) >= CROSSPLAY_FRESH_MS) {
-        view.state = DB_STALE;
-        fill_page();
-        view.revision++;
-    }
     const uint32_t d = crossplay_platform_us() - t0;
     if (d > poll_max_us) poll_max_us = d;
 }
@@ -284,7 +267,7 @@ int crossplay_provider_drained(void) { return !job; }
 const directory_browser_view_t *crossplay_provider_view(void) { return &view; }
 int crossplay_provider_page(int delta) {
     const unsigned pages = page_count();
-    if (pages < 2 || (view.state != DB_READY && view.state != DB_STALE && view.state != DB_LOADING)) return 0;
+    if (pages < 2 || (view.state != DB_READY && view.state != DB_LOADING)) return 0;
     view.page = (uint8_t)(((unsigned)view.page + (delta < 0 ? pages - 1u : 1u)) % pages);
     fill_page();
     view.revision++;
@@ -292,6 +275,11 @@ int crossplay_provider_page(int delta) {
     return 1;
 }
 int crossplay_provider_track(int menu_row) {
+    /* The page is on screen (this is called each frame there): fetch again by itself, the rows staying as they are until the new list replaces them. */
+    if (!wanted && !job && have_started && (view.state == DB_READY || view.state == DB_EMPTY) &&
+        (uint32_t)(crossplay_platform_ms() - started_ms) >= (crossplay_platform_modem() ? CROSSPLAY_AUTO_MODEM_MS : view.update_failed ? CROSSPLAY_RETRY_MS : CROSSPLAY_AUTO_MS)) {
+        wanted = 1; wanted_background = 1;
+    }
     if (generation != tracked_generation) {
         tracked_generation = generation;
         if (tracked_any) {

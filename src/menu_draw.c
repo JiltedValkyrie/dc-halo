@@ -2288,21 +2288,21 @@ static void page_mp_setup(page_t *p, const menu_t *m) {
 #endif
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
 #include "net/crossplay_catalog.h"
+#include "net/crossplay_modem_limits.h"
 /* Public list wording. 0: the shared DCE wording fits this state. modem: the link up is a modem. */
 static int public_browser_card(card_t *c, const directory_browser_view_t *v, int selected, int modem, char *note, size_t size) {
-    static const char *const reasons[] = {   /* enum crossplay_reason */
-        "This game is closed.", "This game has stopped reporting.", "Runs a network version we cannot join.",
-        "Dedicated servers cannot be joined.", "Allows more players than we can join.", "Mode not supported.",
-        "Map not on this disc.", "Vehicles need a broadband adapter.", "This mode needs a broadband adapter.", "Too many players for a modem.", "This game is full.", "Needs a broadband adapter. Not on a modem.", "Public games cannot be joined.", NULL };
+    /* enum crossplay_reason. Gouache's words (2026-11-19; sentence case, a period, under 40 characters) where Chupathingy has no string of its own, Chupathingy's
+     * (halo_join_reasons.h) where it has. NULL: composed below (capacity, map, modem players), or never shown with this list (stale: the list carries no age;
+     * dedicated: this build refuses no dedicated server). */
+    static const char *const reasons[] = {
+        "Not taking players right now.", NULL, "The host is on another version.", NULL, NULL, "Slayer only.",
+        NULL, "Modem: no vehicles.", "Modem: Slayer only.", NULL, "Game is full.", "Needs broadband.", "Public games: not joinable here.", NULL };
     if (v->error == DB_ERR_ENTROPY) { c->note = "Needs VMU online setup. Press A on REFRESH."; return 1; }
-#if defined(DCE_XP_MODEM_PROFILE) && DCE_XP_MODEM_PROFILE
-    /* A modem joins official servers only; a disc without XPPINS.CFG names none. */
-    const int no_official = modem && !v->pins && (v->state == DB_READY || v->state == DB_EMPTY || v->state == DB_STALE);
-    if (no_official && selected != 1 && (selected == 0 || v->state == DB_EMPTY)) { c->note = "No official servers on this disc. Modem cannot join."; return 1; }
-#else
-    const int no_official = 0;
     (void)modem;
-#endif
+    /* The page's own refetch failed and the last list is still shown (crossplay_provider.c): REFRESH's note says so (Gouache's words: no counter). */
+    if (v->update_failed && selected == 0 && (v->state == DB_READY || v->state == DB_EMPTY)) { c->note = "List did not update. Showing the last one."; return 1; }
+    /* A disc without XPPINS.CFG names no official server: the list's head row says so, on a modem and on broadband alike (Gouache: one line, in the header). */
+    if (!v->pins && selected == 0 && (v->state == DB_READY || v->state == DB_EMPTY)) { c->note = "No official servers on this disc."; return 1; }
     if (v->state == DB_EMPTY) { c->note = "No games are listed right now."; return 1; }
     if (v->state == DB_ERROR) {
         c->note = v->error == DB_ERR_CA ? DCON_TEXT_NO_CONFIG :
@@ -2311,16 +2311,25 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
                   v->error == DB_ERR_VERIFY ? "Could not verify the game list's certificate." :
                   v->error == DB_ERR_PROTOCOL ? "The game list could not be read. Try REFRESH." :
                   v->error == DB_ERR_MEMORY ? "Not enough memory to load games." :
-                  v->error == DB_ERR_JOIN ? "Could not join this game. Try REFRESH." :
-                  "Could not reach the game list. Try REFRESH.";
+                  v->error == DB_ERR_JOIN ? "Couldn't connect to the host." :   /* Chupathingy's own words */
+                  "Could not reach the game list. Try REFRESH.";   /* one line for the player whatever the cause (a name that did not resolve too): the cause is the serial XPLIST row's error= */
         return 1;
     }
     if (selected >= 2 && selected - 2 < (int)v->count && v->state != DB_LOADING) {
         const directory_browser_row_t *r = &v->rows[selected - 2];
-        /* The feed-down wording only on a row A can join: a refused one says why (it hid a dead A before, Flycast BBA 2026-11-10). */
-        const char *why = r->reason == CP_REASON_MODEM ? (no_official ? "No official servers on this disc." : reasons[r->reason]) :
-                          r->official && v->feed_down && r->joinable ? "OFFICIAL. Game list offline, so not confirmed online." :
-                          r->official && r->joinable ? "OFFICIAL SERVER" : v->state == DB_STALE ? "This list is out of date. Try REFRESH." :
+        /* Chupathingy's own words for a refusal (halo_join_reasons.h): the map by its name; a host past the newest version this console joins needs an update here
+         * (JOIN_REASON_NEEDS_UPDATE), one below the lowest is "older" (HOST_OLDER), any other "another" (OTHER_VERSION: the reasons[] entry). */
+        const crossplay_limits_t *lim = crossplay_limits();
+        const unsigned lowest = lim->broadband_version && lim->broadband_version < lim->network_version ? lim->broadband_version : lim->network_version;
+        char made[56];   /* the refusals that carry a name or a number */
+        made[0] = 0;
+        if (r->reason == CP_REASON_MAP) lang_snprintf(made, sizeof made, "Map not installed: %s.", r->map);
+        else if (r->reason == CP_REASON_CAPACITY) lang_snprintf(made, sizeof made, "Holds %u. You can join %u.", (unsigned)r->capacity, (unsigned)lim->max_capacity);
+        else if (r->reason == CP_REASON_MODEM_PLAYERS) lang_snprintf(made, sizeof made, "Modem: up to %u players.", (unsigned)CROSSPLAY_MODEM_MAX_PLAYERS);
+        const char *why = made[0] ? made :
+                          r->reason == CP_REASON_VERSION && r->version > lim->network_version ? "Needs a newer Chupathingy." :
+                          r->reason == CP_REASON_VERSION && r->version < lowest ? "The host is on an older version." :
+                          r->official && r->joinable ? "OFFICIAL SERVER" :
                           r->reason < sizeof reasons / sizeof reasons[0] ? reasons[r->reason] : NULL;
         lang_snprintf(note, size, "%s  %s  v%u%s%s", r->map, r->mode, r->version, why ? "  " : "", why ? why : "");
         c->note = note;

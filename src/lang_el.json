@@ -2,6 +2,66 @@
  "lang": "el",
  "strings": [
   {
+   "text": "The host is on another version.",
+   "tr": "Ο οικοδεσπότης έχει άλλη έκδοση."
+  },
+  {
+   "text": "The host is on an older version.",
+   "tr": "Ο οικοδεσπότης έχει παλαιότερη έκδοση."
+  },
+  {
+   "text": "Slayer only.",
+   "tr": "Μόνο Slayer."
+  },
+  {
+   "text": "Public games: not joinable here.",
+   "tr": "Δημόσια παιχνίδια: όχι εδώ."
+  },
+  {
+   "text": "Not taking players right now.",
+   "tr": "Δεν δέχεται παίκτες τώρα."
+  },
+  {
+   "text": "Needs broadband.",
+   "tr": "Χρειάζεται ευρυζωνική."
+  },
+  {
+   "text": "Needs a newer Chupathingy.",
+   "tr": "Χρειάζεται νεότερο Chupathingy."
+  },
+  {
+   "text": "Modem: up to %u players.",
+   "tr": "Μόντεμ: έως %u παίκτες."
+  },
+  {
+   "text": "Modem: no vehicles.",
+   "tr": "Μόντεμ: χωρίς οχήματα."
+  },
+  {
+   "text": "Modem: Slayer only.",
+   "tr": "Μόντεμ: μόνο Slayer."
+  },
+  {
+   "text": "Map not installed: %s.",
+   "tr": "Ο χάρτης δεν υπάρχει: %s."
+  },
+  {
+   "text": "List did not update. Showing the last one.",
+   "tr": "Η λίστα δεν ενημερώθηκε. Εμφανίζεται η τελευταία."
+  },
+  {
+   "text": "Holds %u. You can join %u.",
+   "tr": "Χωρά %u. Μπαίνεις σε %u."
+  },
+  {
+   "text": "Game is full.",
+   "tr": "Το παιχνίδι είναι γεμάτο."
+  },
+  {
+   "text": "Couldn't connect to the host.",
+   "tr": "Αδύνατη η σύνδεση με τον οικοδεσπότη."
+  },
+  {
    "text": "  MAYHEM",
    "tr": "  ΜΑΝΙΑ"
   },
@@ -1552,10 +1612,6 @@
   {
    "text": "All you, Chief.",
    "tr": "Όλα δικά σου, Chief."
-  },
-  {
-   "text": "Allows more players than we can join.",
-   "tr": "Επιτρέπει περισσότερους παίκτες από όσους χωράμε."
   },
   {
    "text": "Almost there, Chief.",
@@ -3214,10 +3270,6 @@
    "tr": "Αδυναμία ολοκλήρωσης. %s"
   },
   {
-   "text": "Could not join this game. Try REFRESH.",
-   "tr": "Αδυναμία σύνδεσης σε αυτό το παιχνίδι. Δοκιμάστε ΑΝΑΝΕΩΣΗ."
-  },
-  {
    "text": "Could not join this match. Try REFRESH.",
    "tr": "Αδυναμία σύνδεσης σε αυτόν τον αγώνα. Δοκιμάστε ΑΝΑΝΕΩΣΗ."
   },
@@ -3712,10 +3764,6 @@
   {
    "text": "Deal with it.",
    "tr": "Συνήθισέ το."
-  },
-  {
-   "text": "Dedicated servers cannot be joined.",
-   "tr": "Δεν γίνεται σύνδεση σε αποκλειστικούς διακομιστές."
   },
   {
    "text": "Designers",
@@ -8018,10 +8066,6 @@
    "tr": "Πεσμένος... εγώ είμαι!"
   },
   {
-   "text": "Map not on this disc.",
-   "tr": "Ο χάρτης δεν είναι σε αυτόν τον δίσκο."
-  },
-  {
    "text": "Marines bring hands, wheels",
    "tr": "Οι Marines φέρνουν χέρια, ρόδες"
   },
@@ -8108,10 +8152,6 @@
   {
    "text": "Mm. Thanks.",
    "tr": "Μμ. Ευχαριστώ."
-  },
-  {
-   "text": "Mode not supported.",
-   "tr": "Μη υποστηριζόμενη λειτουργία."
   },
   {
    "text": "Model viewer: heroes, enemies, vehicles, weapons.",
@@ -8646,10 +8686,6 @@
    "tr": "Χρειάζεται ρύθμιση online στο VMU. Πάτα A στο ΑΝΑΝΕΩΣΗ."
   },
   {
-   "text": "Needs a broadband adapter. Not on a modem.",
-   "tr": "Χρειάζεται προσαρμογέα broadband. Όχι με modem."
-  },
-  {
    "text": "Needs a second stick; without one the D-pad looks.",
    "tr": "Χρειάζεται δεύτερο stick, χωρίς αυτό το D-pad κοιτάζει."
   },
@@ -8844,10 +8880,6 @@
   {
    "text": "No official servers on this disc.",
    "tr": "Δεν υπάρχουν επίσημοι διακομιστές σε αυτόν τον δίσκο."
-  },
-  {
-   "text": "No official servers on this disc. Modem cannot join.",
-   "tr": "Δεν υπάρχουν επίσημοι διακομιστές σε αυτόν τον δίσκο. Το modem δεν συνδέεται."
   },
   {
    "text": "No one is handed a suit.",
@@ -9108,10 +9140,6 @@
   {
    "text": "OFFICIAL SERVER",
    "tr": "ΕΠΙΣΗΜΟΣ SERVER"
-  },
-  {
-   "text": "OFFICIAL. Game list offline, so not confirmed online.",
-   "tr": "ΕΠΙΣΗΜΟΣ. Η λίστα παιχνιδιών είναι εκτός σύνδεσης, χωρίς επιβεβαίωση online."
   },
   {
    "text": "OFFLINE",
@@ -10210,10 +10238,6 @@
    "tr": "Περήφανος για όλους σας."
   },
   {
-   "text": "Public games cannot be joined.",
-   "tr": "Δεν γίνεται είσοδος σε δημόσια παιχνίδια."
-  },
-  {
    "text": "Pull back. Now.",
    "tr": "Πίσω. Τώρα."
   },
@@ -11033,10 +11057,6 @@
   {
    "text": "Running Riot",
    "tr": "Running Riot"
-  },
-  {
-   "text": "Runs a network version we cannot join.",
-   "tr": "Τρέχει έκδοση δικτύου στην οποία δεν μπορούμε να μπούμε."
   },
   {
    "text": "SAGE",
@@ -14239,18 +14259,6 @@
    "tr": "Τα δεδομένα του δίσκου δεν ταιριάζουν με τον οικοδεσπότη."
   },
   {
-   "text": "This game has stopped reporting.",
-   "tr": "Αυτό το παιχνίδι σταμάτησε να αναφέρεται."
-  },
-  {
-   "text": "This game is closed.",
-   "tr": "Αυτό το παιχνίδι είναι κλειστό."
-  },
-  {
-   "text": "This game is full.",
-   "tr": "Αυτό το παιχνίδι είναι γεμάτο."
-  },
-  {
    "text": "This is it. Stay alive.",
    "tr": "Αυτό είναι. Μείνε ζωντανός."
   },
@@ -14281,10 +14289,6 @@
   {
    "text": "This match is not available to join.",
    "tr": "Σε αυτόν τον αγώνα δεν μπορείς να συμμετάσχεις."
-  },
-  {
-   "text": "This mode needs a broadband adapter.",
-   "tr": "Αυτή η λειτουργία θέλει broadband adapter."
   },
   {
    "text": "This scheme cannot be remapped.",
@@ -14357,10 +14361,6 @@
   {
    "text": "Tomorrow the hull is real.",
    "tr": "Αύριο το σκάφος είναι αληθινό."
-  },
-  {
-   "text": "Too many players for a modem.",
-   "tr": "Πολλοί παίκτες για modem."
   },
   {
    "text": "Tools",
@@ -14697,10 +14697,6 @@
   {
    "text": "Varga Station, a refinery ring.",
    "tr": "Varga Station, δαχτυλίδι διυλιστηρίου."
-  },
-  {
-   "text": "Vehicles need a broadband adapter.",
-   "tr": "Τα οχήματα θέλουν broadband adapter."
   },
   {
    "text": "Victory, boss!",

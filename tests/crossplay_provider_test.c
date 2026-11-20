@@ -217,13 +217,56 @@ static void provider_tests(void) {
     CHECK(v->total == 5 && v->page == 0 && row <= (int)v->count + 1);
     free(fewer); free(moved);
 
-    /* Freshness: after 90 s rows stop reading joinable and the state says so. */
+    /* Nothing greys out by age: ten minutes after the fetch the rows still join. */
     route_on = 1; fetch(text);
     CHECK(v->state == DB_READY && v->rows[0].joinable && crossplay_provider_select(0, &picked));
     CHECK(strlen(picked.invite) == 64);
-    now_ms += CROSSPLAY_FRESH_MS;
+    now_ms += 600000u;
     crossplay_provider_poll();
-    CHECK(v->state == DB_STALE && !v->rows[0].joinable && !crossplay_provider_select(0, &picked));
+    CHECK(v->state == DB_READY && v->rows[0].joinable && crossplay_provider_select(0, &picked));
+    {   /* The page fetches again by itself (crossplay_provider_track is its per-frame call): the rows stay, joinable, while that fetch runs; then the new list replaces them. */
+        const uint32_t r1 = crossplay_provider_requests();
+        char *nine = rows_text(9, 0);
+        set_reply(nine); blocking = 1;
+        (void)crossplay_provider_track(2); crossplay_provider_poll();
+        for (int i = 0; i < 20000 && !in_fetch; i++) usleep(50);
+        CHECK(in_fetch && crossplay_provider_requests() == r1 + 1 && v->state == DB_READY && v->total == 61 && v->rows[0].joinable);
+        blocking = 0; drain();
+        CHECK(v->state == DB_READY && v->total == 9 && !v->update_failed);   /* (the page follows the cursor's game, so no row index is assumed here) */
+        /* Inside the interval: no fetch. Broadband every 5 s, a modem every 30 s. */
+        now_ms += 100; (void)crossplay_provider_track(2); crossplay_provider_poll();
+        CHECK(crossplay_provider_requests() == r1 + 1);
+        modem_on = 1; now_ms += CROSSPLAY_AUTO_MS; (void)crossplay_provider_track(2); crossplay_provider_poll();
+        CHECK(crossplay_provider_requests() == r1 + 1);
+        now_ms += CROSSPLAY_AUTO_MODEM_MS; (void)crossplay_provider_track(2); drain();
+        CHECK(crossplay_provider_requests() == r1 + 2 && v->total == 9);
+        modem_on = 0;
+        /* A background fetch that fails leaves the last list on screen, says so with its age, and tries again 15 s later; 90 s after that list loaded the error takes its
+         * place (Chupathingy's browser: RETRY_INTERVAL 15 s, LIST_STALE 90 s). */
+        mock_error = DB_ERR_NETWORK;
+        now_ms += CROSSPLAY_AUTO_MS; (void)crossplay_provider_track(2); drain();
+        CHECK(crossplay_provider_requests() == r1 + 3 && v->state == DB_READY && v->total == 9);
+        CHECK(v->update_failed);   /* the page says the list did not update */
+        { const uint32_t rev = v->revision; now_ms += 2000; crossplay_provider_poll(); CHECK(v->revision == rev); now_ms -= 2000; }   /* no counter: nothing redraws while it waits */
+        now_ms += CROSSPLAY_AUTO_MS; (void)crossplay_provider_track(2); crossplay_provider_poll();   /* 5 s after a failure: not yet */
+        CHECK(crossplay_provider_requests() == r1 + 3);
+        now_ms += CROSSPLAY_RETRY_MS - CROSSPLAY_AUTO_MS; (void)crossplay_provider_track(2); drain();   /* 15 s after it: again, and again no answer */
+        CHECK(crossplay_provider_requests() == r1 + 4 && v->state == DB_READY && v->total == 9 && v->update_failed);
+        now_ms += CROSSPLAY_KEEP_MS; (void)crossplay_provider_track(2); drain();   /* the list is older than 90 s now: the error */
+        CHECK(crossplay_provider_requests() == r1 + 5 && v->state == DB_ERROR && v->error == DB_ERR_NETWORK && v->count == 0 && !v->update_failed);
+        /* An error does not fetch by itself: REFRESH does. */
+        now_ms += CROSSPLAY_KEEP_MS; (void)crossplay_provider_track(2); crossplay_provider_poll();
+        CHECK(crossplay_provider_requests() == r1 + 5 && v->state == DB_ERROR);
+        /* A fetch that works again clears the line. */
+        mock_error = 0; set_reply(nine); crossplay_provider_refresh(); drain();
+        CHECK(v->state == DB_READY && v->total == 9 && !v->update_failed);
+        mock_error = DB_ERR_NETWORK; now_ms += CROSSPLAY_AUTO_MS; (void)crossplay_provider_track(2); drain();
+        CHECK(v->update_failed && v->state == DB_READY);
+        mock_error = 0; now_ms += CROSSPLAY_RETRY_MS; (void)crossplay_provider_track(2); drain();
+        CHECK(!v->update_failed && v->state == DB_READY && v->total == 9);
+        mock_error = 0;
+        free(nine);
+    }
     route_on = 0;
 
     /* Cancel while fetching: list memory goes now, job when drained, no publish. */
@@ -339,108 +382,98 @@ static void provider_tests(void) {
 
 #ifdef OFFICIAL_TEST
 /* Broadband profile, a disc whose XPPINS.CFG names two servers (fake invites). Every line is an official
- * server on broadband too (owner 2026-11-10, networking review D-2: the code now says what the docs said). */
+ * server on broadband too (owner 2026-11-10, networking review D-2). A pin only MARKS a listed row (2026-11-19):
+ * a pin the list does not have makes no row, and a failed list shows no row at all. */
 #define OFFICIAL_INV "abababababababababababababababababababababababababababababababab"
 #define OFFICIAL_NAME "Official Test"
+#define OFFICIAL_TAIL "\t2\tSlayer\t0\t2\t42\tNA\topen\n"
 static void official_tests(void) {
     pins_file = OFFICIAL_INV "\t" OFFICIAL_NAME "\n" INV4 "\tSecond Server\n";
     const directory_browser_view_t *v = crossplay_provider_view();
     route_on = 1;
-    /* The feed fails: the row stays, joinable, and says the feed is down. */
+    /* The feed fails: an error and no row. The disc's pins make none by themselves. */
     mock_error = DB_ERR_PROTOCOL;
     crossplay_provider_refresh(); drain();
-    CHECK(v->state == DB_READY); CHECK(v->count == 2); CHECK(v->feed_down);
-    CHECK(v->rows[0].official); CHECK(v->rows[0].joinable); CHECK(v->rows[1].official); CHECK(v->rows[1].joinable);
-    CHECK(!strcmp(v->rows[0].name, OFFICIAL_NAME) && !strcmp(v->rows[1].name, "Second Server") && v->pins == 2);
-    crossplay_row_t picked;
-    CHECK(crossplay_provider_select(0, &picked) && !strcmp(picked.invite, OFFICIAL_INV));
-    CHECK(crossplay_provider_select(1, &picked) && !strcmp(picked.invite, INV4));   /* line 2 is joinable too */
+    CHECK(v->state == DB_ERROR && v->error == DB_ERR_PROTOCOL && v->count == 0 && !v->feed_down && v->pins == 2);
+    { crossplay_row_t none; CHECK(!crossplay_provider_select(0, &none)); }
     crossplay_provider_cancel();
     while (!crossplay_provider_drained()) crossplay_provider_poll();
     mock_error = 0;
-    /* The same list fields: only the key hash in the invite earns the official row.
-     * The copy that takes the official name stays an ordinary listed server: joinable (a v42 server), never official. */
-    { static char two[800]; const char *tail = "\t2\tSlayer\t0\t2\t42\tNA\topen\n";
+    /* The same list fields: only the key hash in the invite earns the official row. The copy that takes the official name stays an
+     * ordinary listed server: joinable (a v42 server), never official. The second pin is not listed: it has no row. */
+    { static char two[800];
       snprintf(two, sizeof two, "%s\tHalo Dreamcast\thangemhigh%s%s\t" OFFICIAL_NAME "\thangemhigh%s",
-               OFFICIAL_INV, tail, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", tail);
-      fetch(wrap(two));
-      CHECK(v->count == 3 && !v->feed_down);   /* two pins, then the ordinary row */
-      CHECK(v->rows[0].official && v->rows[0].joinable && !strcmp(v->rows[0].map, "hangemhigh"));
-      CHECK(v->rows[1].official && !strcmp(v->rows[1].name, "Second Server"));
-      CHECK(!v->rows[2].official && v->rows[2].joinable && v->rows[2].reason == CP_REASON_CANDIDATE);
+               OFFICIAL_INV, OFFICIAL_TAIL, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", OFFICIAL_TAIL);
+      now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(two));
+      CHECK(v->count == 2 && !v->feed_down && v->pins == 2);   /* the listed pin, then the ordinary row */
+      CHECK(v->rows[0].official && v->rows[0].joinable && !strcmp(v->rows[0].map, "hangemhigh") && !strcmp(v->rows[0].name, OFFICIAL_NAME));
+      CHECK(!v->rows[1].official && v->rows[1].joinable && v->rows[1].reason == CP_REASON_CANDIDATE);
+      for (unsigned i = 0; i < v->count; i++) CHECK(strcmp(v->rows[i].name, "Second Server"));
       /* Line 2 of the file is official on broadband too (owner 2026-11-10). */
       CHECK(crossplay_official_count() == 2 && crossplay_official_is(INV4) && pins_reads == 1); }
+    /* Both pins listed: both official rows, in pin order, under the pins' names and invites. */
+    { static char both[800];
+      snprintf(both, sizeof both, "%s\tListed Second\thangemhigh%s%s\tListed First\thangemhigh%s", INV4, OFFICIAL_TAIL, OFFICIAL_INV, OFFICIAL_TAIL);
+      now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(both));
+      CHECK(v->count == 2 && v->rows[0].official && v->rows[1].official && !strcmp(v->rows[0].name, OFFICIAL_NAME) && !strcmp(v->rows[1].name, "Second Server"));
+      { crossplay_row_t picked; CHECK(crossplay_provider_select(1, &picked) && !strcmp(picked.invite, INV4)); } }
     /* Security review S3-5: a row carrying the official key hash under another token, listed first and refused (its map), neither greys out
-     * nor hides the real server listed after it; it is not shown at all. Alone, it has no say: the pin's own row, joinable. */
-    { static char fake[1200]; const char *real = "\t2\tSlayer\t0\t2\t42\tNA\topen\n";
+     * nor hides the real server listed after it; it is not shown at all. Alone, it has no say and makes no row. */
+    { static char fake[1200];
       const char *old = "\t2\tSlayer\t0\t2\t41\tNA\topen\n";
       snprintf(fake, sizeof fake, "%s\tHalo Dreamcast\twizard%s%s\tHalo Dreamcast\thangemhigh%s" INV6 "\tOther\tbloodgulch%s",
-               "abababababababababababababababab00000000000000000000000000000000", old, OFFICIAL_INV, real, real);
+               "abababababababababababababababab00000000000000000000000000000000", old, OFFICIAL_INV, OFFICIAL_TAIL, OFFICIAL_TAIL);
       now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(fake));
-      CHECK(v->count == 3 && v->rows[0].official && v->rows[0].joinable && !strcmp(v->rows[0].map, "hangemhigh"));
-      CHECK(v->rows[1].official && !v->rows[2].official && !strcmp(v->rows[2].name, "Other"));
+      CHECK(v->count == 2 && v->rows[0].official && v->rows[0].joinable && !strcmp(v->rows[0].map, "hangemhigh"));
+      CHECK(!v->rows[1].official && !strcmp(v->rows[1].name, "Other"));
       for (unsigned i = 0; i < v->count; i++) CHECK(strcmp(v->rows[i].map, "wizard"));   /* the fake's map shows nowhere */
+      { crossplay_row_t picked; CHECK(crossplay_provider_select(0, &picked) && !strcmp(picked.invite, OFFICIAL_INV)); }
       snprintf(fake, sizeof fake, "%s\tHalo Dreamcast\twizard%s", "abababababababababababababababab00000000000000000000000000000000", old);
       now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(fake));
-      CHECK(v->count == 2 && v->rows[0].official && v->rows[0].joinable && !strcmp(v->rows[0].map, "hangemhigh") && v->rows[0].version == 42);
-      { crossplay_row_t picked; CHECK(crossplay_provider_select(0, &picked) && !strcmp(picked.invite, OFFICIAL_INV)); } }
-    /* Networking C1 (2026-11-09): a CANDIDATE row carrying only line 1's key hash, alone, has no say: the official row is the pin's own profile. */
-    { static char fake[300]; const char *player = "\t2\tSlayer\t0\t2\t42\tNA\topen\n";
-      snprintf(fake, sizeof fake, "%s\tFake Host\tbloodgulch%s", "abababababababababababababababab" "11111111111111111111111111111111", player);
+      CHECK(v->state == DB_EMPTY && v->count == 0); }
+    /* Networking C1 (2026-11-09): a CANDIDATE row carrying only line 1's key hash, alone, has no say: it is not shown, and the pin makes no row from it. */
+    { static char fake[300];
+      snprintf(fake, sizeof fake, "%s\tFake Host\tbloodgulch%s", "abababababababababababababababab" "11111111111111111111111111111111", OFFICIAL_TAIL);
       now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(fake));
-      CHECK(v->count == 2 && v->rows[0].official && v->rows[0].joinable && !strcmp(v->rows[0].map, "hangemhigh") && v->rows[0].reason == CP_REASON_CANDIDATE);
-      { crossplay_row_t picked; CHECK(crossplay_provider_select(0, &picked) && !strcmp(picked.invite, OFFICIAL_INV) && !strcmp(picked.map, "hangemhigh")); } }
+      CHECK(v->state == DB_EMPTY && v->count == 0);
+      { crossplay_row_t none; CHECK(!crossplay_provider_select(0, &none)); } }
     /* Networking D-2, owner's answer 2026-11-10: a listed row carrying line 2's key hash (INV4's, a different token) is never an ordinary row on
-     * broadband either: line 2's own official row shows (the pin's invite, not the listed token) and the listed "Stranger" is not shown. */
-    { static char other[300]; const char *player = "\t2\tSlayer\t0\t2\t42\tNA\topen\n";
-      snprintf(other, sizeof other, "%s\tStranger\thangemhigh%s", "44444444444444444444444444444444" "99999999999999999999999999999999", player);
+     * broadband either: the listed "Stranger" is not shown. */
+    { static char other[300];
+      snprintf(other, sizeof other, "%s\tStranger\thangemhigh%s", "44444444444444444444444444444444" "99999999999999999999999999999999", OFFICIAL_TAIL);
       now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(other));
-      CHECK(v->count == 2 && v->rows[0].official && !strcmp(v->rows[0].name, OFFICIAL_NAME));
-      CHECK(v->rows[1].official && v->rows[1].joinable && !strcmp(v->rows[1].name, "Second Server"));
-      for (unsigned i = 0; i < v->count; i++) CHECK(strcmp(v->rows[i].name, "Stranger"));
-      { crossplay_row_t picked; CHECK(crossplay_provider_select(1, &picked) && !strcmp(picked.invite, INV4)); } }
-    /* No list: the pin itself names what the server plays. */
-    now_ms += CROSSPLAY_REFRESH_MS * 2; mock_error = DB_ERR_PROTOCOL;
-    crossplay_provider_refresh(); drain();
-    CHECK(v->count == 2 && !strcmp(v->rows[0].map, "hangemhigh") && !strcmp(v->rows[1].map, "hangemhigh"));
-    /* The disc's pins do not age (Flycast BBA 2026-11-10): past the list's 90 s they are still READY and joinable, not a dead A. */
-    now_ms += CROSSPLAY_FRESH_MS + 1000u; crossplay_provider_poll();
-    CHECK(v->state == DB_READY && v->feed_down && v->rows[0].joinable && v->rows[1].joinable);
-    { crossplay_row_t picked; CHECK(crossplay_provider_select(0, &picked) && !strcmp(picked.invite, OFFICIAL_INV)); }
-    /* A join that cannot start after release: the page says so, and REFRESH brings the pins back. */
-    { const uint32_t rev = v->revision;
-      crossplay_provider_release(); crossplay_provider_fail(DB_ERR_JOIN);
-      CHECK(v->state == DB_ERROR && v->error == DB_ERR_JOIN && v->count == 0 && !v->feed_down && v->revision != rev); }
-    now_ms += CROSSPLAY_REFRESH_MS * 2; crossplay_provider_refresh(); drain();
-    CHECK(v->state == DB_READY && v->feed_down && v->count == 2 && v->rows[0].joinable);
-    /* A failure while a fetch is still draining: that fetch never publishes over it. */
-    now_ms += CROSSPLAY_REFRESH_MS * 2; blocking = 1; crossplay_provider_refresh(); crossplay_provider_poll();
-    for (int i = 0; i < 20000 && !in_fetch; i++) usleep(50);
-    crossplay_provider_fail(DB_ERR_JOIN);
-    blocking = 0;
-    for (int i = 0; i < 20000 && !crossplay_provider_drained(); i++) { crossplay_provider_poll(); usleep(50); }
-    CHECK(crossplay_provider_drained() && v->state == DB_ERROR && v->error == DB_ERR_JOIN && v->count == 0);
-    /* A listed list still goes stale as before: only the pin-only list is exempt. */
-    mock_error = 0;
-    { static char listed[400]; snprintf(listed, sizeof listed, "%s\tHalo Dreamcast\thangemhigh\t2\tSlayer\t0\t2\t42\tNA\topen\n", OFFICIAL_INV);
+      CHECK(v->count == 0);
+      for (unsigned i = 0; i < v->count; i++) CHECK(strcmp(v->rows[i].name, "Stranger")); }
+    { static char listed[400];
+      snprintf(listed, sizeof listed, "%s\tHalo Dreamcast\thangemhigh%s", OFFICIAL_INV, OFFICIAL_TAIL);
       now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(listed));
-      CHECK(v->state == DB_READY && !v->feed_down && v->rows[0].joinable);
-      now_ms += CROSSPLAY_FRESH_MS; crossplay_provider_poll();
-      CHECK(v->state == DB_STALE && !v->rows[0].joinable); }
-    mock_error = 0;
-    /* A modem sees the row and cannot join it, with the feed down or up. */
-    now_ms += CROSSPLAY_REFRESH_MS * 2; mock_error = DB_ERR_PROTOCOL; modem_on = 1;
-    crossplay_provider_refresh(); drain();
-    CHECK(v->count == 2 && v->rows[0].official && !v->rows[0].joinable && v->rows[0].reason == CP_REASON_MODEM && v->rows[1].official && !v->rows[1].joinable && v->rows[1].reason == CP_REASON_MODEM);
-    { crossplay_row_t none; CHECK(!crossplay_provider_select(0, &none)); }
-    modem_on = 0; mock_error = 0;
-    crossplay_provider_cancel();
-    while (!crossplay_provider_drained()) crossplay_provider_poll();
-    /* No route: the pin does not make the row joinable. */
-    now_ms += CROSSPLAY_REFRESH_MS * 2; mock_error = DB_ERR_PROTOCOL; route_on = 0;
-    crossplay_provider_refresh(); drain();
-    CHECK(v->count == 2 && v->rows[0].official && !v->rows[0].joinable && v->rows[0].reason == CP_REASON_ROUTE && v->rows[1].official && !v->rows[1].joinable && v->rows[1].reason == CP_REASON_ROUTE);
-    route_on = 1; mock_error = 0;
+      CHECK(v->state == DB_READY && v->count == 1 && v->rows[0].official && v->rows[0].joinable);
+      /* Nothing greys out by age (Flycast BBA 2026-11-10: a row that still read OFFICIAL did nothing on A): ten minutes on it still joins. */
+      now_ms += 600000u; crossplay_provider_poll();
+      CHECK(v->state == DB_READY && v->rows[0].joinable);
+      { crossplay_row_t picked; CHECK(crossplay_provider_select(0, &picked) && !strcmp(picked.invite, OFFICIAL_INV)); }
+      /* A join that cannot start after release: the page says so, and REFRESH brings the list back. */
+      { const uint32_t rev = v->revision;
+        crossplay_provider_release(); crossplay_provider_fail(DB_ERR_JOIN);
+        CHECK(v->state == DB_ERROR && v->error == DB_ERR_JOIN && v->count == 0 && !v->feed_down && v->revision != rev); }
+      now_ms += CROSSPLAY_REFRESH_MS * 2; set_reply(wrap(listed)); crossplay_provider_refresh(); drain();
+      CHECK(v->state == DB_READY && v->count == 1 && v->rows[0].joinable);
+      /* A failure while a fetch is still draining: that fetch never publishes over it. */
+      now_ms += CROSSPLAY_REFRESH_MS * 2; blocking = 1; crossplay_provider_refresh(); crossplay_provider_poll();
+      for (int i = 0; i < 20000 && !in_fetch; i++) usleep(50);
+      crossplay_provider_fail(DB_ERR_JOIN);
+      blocking = 0;
+      for (int i = 0; i < 20000 && !crossplay_provider_drained(); i++) { crossplay_provider_poll(); usleep(50); }
+      CHECK(crossplay_provider_drained() && v->state == DB_ERROR && v->error == DB_ERR_JOIN && v->count == 0);
+      /* A modem sees the listed pin and cannot join it (the broadband profile build). */
+      now_ms += CROSSPLAY_REFRESH_MS * 2; modem_on = 1; fetch(wrap(listed));
+      CHECK(v->count == 1 && v->rows[0].official && !v->rows[0].joinable && v->rows[0].reason == CP_REASON_MODEM);
+      { crossplay_row_t none; CHECK(!crossplay_provider_select(0, &none)); }
+      modem_on = 0;
+      /* No route: the pin does not make the row joinable. */
+      now_ms += CROSSPLAY_REFRESH_MS * 2; route_on = 0; fetch(wrap(listed));
+      CHECK(v->count == 1 && v->rows[0].official && !v->rows[0].joinable && v->rows[0].reason == CP_REASON_ROUTE);
+      route_on = 1; }
     crossplay_provider_cancel();
     while (!crossplay_provider_drained()) crossplay_provider_poll();
     CHECK(pins_reads == 1); /* read once, however many fetches */
@@ -466,11 +499,9 @@ static void modem_pin_tests(void) {
         for (unsigned q = 0; q < p; q++) CHECK(memcmp(invites[p], invites[q], CROSSPLAY_OFFICIAL_HASH_HEX));
     }
     route_on = 1; modem_on = 1;
-    /* Feed down: the pins alone, each joinable on a modem (on foot, 2 players, Hang Em High). */
+    /* Feed down: an error and no row; the disc's pins make none by themselves (2026-11-19). */
     mock_error = DB_ERR_PROTOCOL; crossplay_provider_refresh(); drain();
-    CHECK(v->count == 3 && v->feed_down);
-    for (unsigned p = 0; p < 3 && p < v->count; p++)
-        CHECK(v->rows[p].official && v->rows[p].joinable && !strcmp(v->rows[p].name, names[p]));
+    CHECK(v->state == DB_ERROR && v->count == 0 && !v->feed_down && v->pins == 3);
     crossplay_provider_cancel(); while (!crossplay_provider_drained()) crossplay_provider_poll();
     /* Feed up, listed in another order with the servers' own names, plus a stranger dedicated server and a
      * player host: the pins first in pin order, joinable; the others listed, refused with the modem reason. */
@@ -493,26 +524,23 @@ static void modem_pin_tests(void) {
       for (unsigned i = 0; i < v->count; i++) CHECK(v->rows[i].joinable && v->rows[i].official == (i < 3));
       CHECK(v->pins == 3 && pins_reads == 1); }
     /* Security review S3-5 on a modem: a refused row with PIN1's key hash under another token, listed before the real TEST 1, does not take
-     * its place, and the real row is not demoted to an ordinary refused row: three official rows, joinable, and nothing else. */
+     * its place, and the real row is not demoted to an ordinary refused row: the two listed pins as official rows, joinable, and nothing else (the third pin is not listed: no row). */
     { static char list[1200]; const char *ded = "\t2\tSlayer\t0\t2\t42\tNA\topen\n";
       const char *old = "\t2\tSlayer\t0\t2\t41\tNA\topen\n";
       snprintf(list, sizeof list, "%s\tHalo DCE TEST 1\twizard%s%s\tHalo DCE TEST 1\thangemhigh%s%s\tHalo DCE TEST 2\thangemhigh%s",
                "0123456789abcdef0123456789abcdef99999999999999999999999999999999", old, PIN1, ded, PIN2, ded);
       modem_on = 1; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(list));
-      CHECK(v->count == 3);
+      CHECK(v->count == 2);
       for (unsigned p = 0; p < 3 && p < v->count; p++)
           CHECK(v->rows[p].official && v->rows[p].joinable && !strcmp(v->rows[p].name, names[p]) && !strcmp(v->rows[p].map, "hangemhigh")); }
-    /* Networking C1 (2026-11-09): a row carrying only PIN2's key hash, CANDIDATE, with a bloodgulch map the modem judge refuses, alone in the list, has no
-     * say: PIN2 shows its own profile (Hang Em High, 2 players), joinable on a modem, and the fake is not listed. Broadband: the same profile, joinable. */
-    { static char list[300]; const char *player = "\t2\tSlayer\t0\t2\t42\tNA\topen\n";
-      snprintf(list, sizeof list, "%s\tFake Host\tbloodgulch%s", "fedcba9876543210fedcba9876543210" "99999999999999999999999999999999", player);
+    /* Networking C1 (2026-11-09): a row carrying only PIN2's key hash, CANDIDATE, alone in the list, has no say: it is not shown, and no pin makes a row from it,
+     * on a modem or on broadband. */
+    { static char list[300];
+      snprintf(list, sizeof list, "%s\tFake Host\tbloodgulch\t2\tSlayer\t0\t2\t42\tNA\topen\n", "fedcba9876543210fedcba9876543210" "99999999999999999999999999999999");
       modem_on = 1; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(list));
-      CHECK(v->count == 3 && v->pins == 3);
-      for (unsigned p = 0; p < 3 && p < v->count; p++)
-          CHECK(v->rows[p].official && v->rows[p].joinable && !strcmp(v->rows[p].name, names[p]) && !strcmp(v->rows[p].map, "hangemhigh") &&
-                v->rows[p].reason == CP_REASON_CANDIDATE);
+      CHECK(v->state == DB_EMPTY && v->count == 0 && v->pins == 3);
       modem_on = 0; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(list));
-      CHECK(v->count == 3 && !strcmp(v->rows[1].map, "hangemhigh") && v->rows[1].joinable && v->rows[1].official); }
+      CHECK(v->state == DB_EMPTY && v->count == 0); }
     mock_error = 0; modem_on = 0; crossplay_provider_cancel(); while (!crossplay_provider_drained()) crossplay_provider_poll();
 }
 #endif

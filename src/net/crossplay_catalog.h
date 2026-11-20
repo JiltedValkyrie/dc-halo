@@ -49,6 +49,8 @@ typedef struct {
     uint16_t lines, malformed, duplicates, oversized, unscanned;
     uint16_t reasons[CP_REASON_COUNT]; /* every valid row, not only the kept ones */
     uint16_t count;
+    uint16_t pinned;         /* set by the provider for the report: kept rows that carry a disc pin's key hash */
+    uint8_t background;      /* set by the provider for the report: the page's own refetch, not a REFRESH press */
     uint8_t route_available, overflow, unterminated, modem;
     /* Parser state. */
     crossplay_row_t work;
