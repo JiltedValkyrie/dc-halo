@@ -26,6 +26,7 @@ Why this one: it is one square texture (the bitmap pipeline already handles thos
 split (dual paraboloid / octahedral do), and costs one inverse square root per vertex. |R| = |E| for a unit normal, so L is the eye distance
 that the fresnel term needs anyway."""
 import math
+import os
 import struct
 import sys
 from collections import namedtuple
@@ -835,8 +836,17 @@ def error_summary(pairs, min_pixels=40):
 
 # ---- table of what the converters need ----
 
-def reflection_cube_source(shader, cls=None):
-    """A shader's readable reflection cube. `shader` may be a tag dependency or a tag itself."""
+# Wall reflection on the r5g6b5 cube of the Forerunner interiors (#454: c20 copper walls, a30 / b30 / b40 / c10 / c40 metal): the sphere baker reads r5g6b5 already (glass,
+# read_cube) and the same cube ships as a sphere map in those maps for their glass, so the rows cost no new asset. DCE_SENV_R565=1 turns it on; unset = the bake as before.
+SENV_R565_CUBES = ("cube map forerunner interiors",)
+
+
+def senv_r565_on():
+    return os.environ.get("DCE_SENV_R565") == "1"
+
+
+def reflection_cube_source(shader, cls=None, r565=False):
+    """A shader's readable reflection cube. `shader` may be a tag dependency or a tag itself. r565: the Forerunner interiors cube (SENV_R565_CUBES) is readable too."""
     if not shader or (cls is not None and getattr(shader, "cls", None) != cls):
         return None
     tag = getattr(shader, "tag", None) or shader
@@ -852,7 +862,8 @@ def reflection_cube_source(shader, cls=None):
     node = getattr(cube.tag, "node", None)   # a cube the baker can read: square DXT1 or Xbox x8r8g8b8
     if node is not None:
         bds = node["bitmap data"]
-        if not bds or bds[0]["type"] != "cube map" or bds[0]["format"] not in ("dxt1", "x8r8g8b8", "a8r8g8b8") or bds[0]["width"] != bds[0]["height"]:
+        formats = ("dxt1", "x8r8g8b8", "a8r8g8b8") + (("r5g6b5",) if r565 and cube.tag.path.split("\\")[-1] in SENV_R565_CUBES else ())
+        if not bds or bds[0]["type"] != "cube map" or bds[0]["format"] not in formats or bds[0]["width"] != bds[0]["height"]:
             return None
     return n, cube.tag
 
@@ -871,7 +882,7 @@ def vehicle_env_source(shader):
 
 def world_env_source(shader):
     """An senv bumped-cube shader source. OpenCE environment reflection is only this shader family."""
-    src = reflection_cube_source(shader, "senv")
+    src = reflection_cube_source(shader, "senv", senv_r565_on())
     if not src:
         return None
     n, cube = src
