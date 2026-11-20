@@ -25530,9 +25530,9 @@ static int og_prepare(void) {
         og_sun_el = (int)(shz_asinf(og_sky.sun[2]) * (180.0f / SHZ_F_PI) + 0.5f);
         og_shore_build();
         if (kind == 2 || kind == 3) {   /* Damnation starts from the a30_a look (the same dusk sky), she tunes it with the panel */
-            /* F-SKY-PARALLAX (Lead's call 2026-11-20): the sky parts near its origin now move with the camera as OpenCE draws them, so the sky's REAL planes are in world units: water z -65 (a30_a) / -87.4 (a30_b),
-             * ground -81 .. +3.5. The default SEA LEVEL is that plane; her tuned looks below keep every other value, her own sea levels (-124 for shot 46, 26 for shot 49) are the SEA LEVEL row's explicit
-             * offsets (-59 and +113.4 from the plane). Her b13 water shots 2026-11-20: shot 46 (eye z 59.20 = the a30_a start) -> a30_a, shot 49 -> a30_b (PROVISIONAL until she confirms which is which). */
+            /* F-SKY-PARALLAX (Lead's call 2026-11-20): the sky parts near its origin now move with the camera as OpenCE draws them, so the sky's REAL planes are in world units: water z -64.95 (a30_a) / -87.36 (a30_b),
+             * ground -81 .. +3.5 (the models' own values, read from the baked blobs). The default SEA LEVEL is that plane and the SEA LEVEL row's offset starts at 0 (og_sea_off = 0 above): her tuned looks
+             * below keep every other value; her own sea levels of the two shots (-124 for shot 46, 26 for shot 49) are NOT applied, she can reach them with the row (offsets -59 and +113.4 from the plane). Her b13 water shots 2026-11-20: shot 46 (eye z 59.20 = the a30_a start) -> a30_a, shot 49 -> a30_b (PROVISIONAL until she confirms which is which). */
             if (!a30_b) {   /* shot 46 */
                 og_p.tris = 600; og_p.source = OCEAN_SRC_SKY; og_p.reflect = 2.0f; og_p.fresnel_power = 3.0f; og_p.env_mix = 0.9f; og_p.horizon_lift = 3.0f; og_p.body_gain = 3.5f;
                 og_p.glint_width = 150.0f; og_p.glint_strength = 0.9f; og_p.transmission = 0.6f; og_p.wave_scale = 6.25f; og_p.swell = 3.0f; og_p.ripple = 3.0f; og_p.ripple_speed = 4.0f;
@@ -25553,9 +25553,9 @@ static int og_prepare(void) {
             if (kind == 4) { og_sun_az = 50; og_sun_el = 69; og_sun_set(); }   /* b30's sky light: yaw 0.8727 rad, pitch 1.2043 rad (sun_glow.c) */
         }
     } else og_sun_set();
-    /* The sky model's own water plane (tag units = wu) is the default SEA LEVEL, every prepare (the seeds set their own each time): a30_a -65, a30_b -87.4, Damnation -54, b30 0 (a sheet round the origin). */
-    if (kind == 2) og_sky.sea_z = a30_b ? -87.4f : -65.0f;
-    else if (kind == 3) og_sky.sea_z = -54.0f;
+    /* The sky model's own water plane (tag units = wu) is the default SEA LEVEL, every prepare (the seeds set their own each time): a30_a -64.95, a30_b -87.36, Damnation -53.70, b30 0 (a sheet round the origin). */
+    if (kind == 2) og_sky.sea_z = a30_b ? -87.36f : -64.95f;   /* the models' own water planes: a30_a -64.955, a30_b -87.364, Damnation -53.695 (the baked sky blobs, mean z of the water part) */
+    else if (kind == 3) og_sky.sea_z = -53.70f;
     else if (kind == 4) { og_sky.sea_z = 0.0f; og_sky.horizon[0] = 158.0f / 255.0f; og_sky.horizon[1] = 162.0f / 255.0f; og_sky.horizon[2] = 205.0f / 255.0f; }   /* b30's outdoor fog colour */
     og_band_k = 0.0f;
     if (kind == 2 || kind == 3) {   /* a30: the sea is the sky model's water (a sky part at infinity): the water takes its place in the sky's depth order, over the sky's water part and under its ground part */
