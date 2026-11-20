@@ -59,6 +59,7 @@ typedef struct {
 typedef struct menu_xp_roster {
     uint8_t players, teams, you, revision;
     uint8_t capacity;
+    uint16_t dreamcast;   /* bit i: roster player i is a Dreamcast console (src/xp_name.h): "DC" after the name */
     uint8_t team[MENU_XP_ROSTER_MAX];
     char name[MENU_XP_ROSTER_MAX][NET_NAME_LEN + 1];
 } menu_xp_roster_t;

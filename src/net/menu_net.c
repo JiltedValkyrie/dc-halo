@@ -35,6 +35,7 @@ _Static_assert(MENU_MP_NET_MAPS == MP_DATA_NET_MAPS, "the setup page's network m
 #include <string.h>
 #if DCE_OPENCE
 #include "opence_lobby.h"
+#include "../xp_name.h"
 #include "../map_mp.h"
 static opence_lobby_t *native; /* 4 B, paid by discarded 12 B icon header */
 #endif
@@ -483,6 +484,16 @@ static void native_tick(menu_t *m) {
                 next.teams = s->settings.map_rules[156 + 4] ? 1u : 0u;
                 next.players = s->settings.player_count > 2u ? (uint8_t)(s->settings.player_count > MENU_XP_ROSTER_MAX ? MENU_XP_ROSTER_MAX : s->settings.player_count) : 0u;
                 next.capacity = xp_join_capacity;
+                /* which roster players are Dreamcast consoles (their name's ending, src/xp_name.h): every row, the two plates' too */
+                for (unsigned i = 0; i < s->settings.player_count && i < MENU_XP_ROSTER_MAX; i++) {
+                    char whole[13] = { 0 };   /* the host's 12 wide characters, as the plates read them below */
+                    for (unsigned c = 0; c < 12; c++) {
+                        const unsigned cp = s->settings.players[i][c * 2] | (unsigned)s->settings.players[i][c * 2 + 1] << 8;
+                        if (!cp) break;
+                        whole[c] = cp >= 32 && cp < 127 ? (char)cp : '?';
+                    }
+                    if (xp_name_tag(whole) != XP_NAME_NONE) next.dreamcast |= (uint16_t)(1u << i);
+                }
                 next.you = 255;
                 for (unsigned i = 0; i < next.players; i++) {
                     const uint8_t *p = s->settings.players[i];
@@ -492,6 +503,7 @@ static void native_tick(menu_t *m) {
                         if (!cp) break;
                         next.name[i][c] = cp >= 32 && cp < 127 ? (char)cp : '?';
                     }
+                    (void)xp_name_strip(next.name[i]);   /* the ending is not shown on a Dreamcast */
                 }
                 next.revision = xp_roster.revision;
                 if (memcmp(&next, &xp_roster, sizeof next)) { next.revision++; xp_roster = next; }
@@ -509,6 +521,10 @@ static void native_tick(menu_t *m) {
                     if (!cp) break;
                     sl->name[c] = cp >= 32 && cp < 127 ? (char)cp : '?';
                 }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+                (void)xp_name_strip(sl->name);   /* as the roster list */
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
             }
             /* Show setup only after the exact native profile was recognized. */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -781,7 +797,8 @@ int menu_net_join(menu_t *m) {
         native = menu_native_arena_acquire(sizeof *native, &generation);
         if (!native) { m->mp_net.error = NET_E_NOMEM; return -1; }
         memset(&m->mp_net, 0, sizeof m->mp_net);
-        if (opence_lobby_begin(native, me.name, ip, port, generation) < 0) {
+        char xp_me[XP_NAME_MAX + 1u]; xp_name_make(xp_me, me.name, menu_mp_female(m));   /* a PC host's game: the Dreamcast ending says the console and the SEX (src/xp_name.h) */
+        if (opence_lobby_begin(native, xp_me, ip, port, generation) < 0) {
             menu_native_arena_release(native); native = NULL;
             m->mp_net.data_error = NET_R_MAP; return -1;
         }
@@ -809,7 +826,8 @@ int menu_net_join_invite(void *menu, const char *invite) {
     if (!native) { m->mp_net.error = NET_E_NOMEM; return -1; }
     memset(&m->mp_net, 0, sizeof m->mp_net);
     memcpy(route_invite, invite, sizeof route_invite);
-    if (opence_lobby_begin_invite(native, me.name, route_invite, generation) < 0) {
+    char xp_me[XP_NAME_MAX + 1u]; xp_name_make(xp_me, me.name, menu_mp_female(m));   /* as the direct join above */
+    if (opence_lobby_begin_invite(native, xp_me, route_invite, generation) < 0) {
         menu_native_arena_release(native); native = NULL;
         m->mp_net.data_error = NET_R_MAP; return -1;
     }

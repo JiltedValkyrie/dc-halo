@@ -2120,13 +2120,22 @@ static void page_mp_join(page_t *p, const menu_t *m) {
             const int youw = you ? tw(p->s, MW_FONT_SMALL, you, 100) + 8 : 0;
             mw_text_fit(p->s, MW_FONT_SMALL, cell[i].x, cell[i].y + 14, xr->name[i], MW_ITEM, cell[i].w - youw, 100, 80, 0);
             if (you) { const int nw = tw(p->s, MW_FONT_SMALL, xr->name[i], 100), room = cell[i].w - youw; p->s->text(p->s->user, MW_FONT_SMALL, cell[i].x + (nw < room ? nw : room) + 8, cell[i].y + 14, you, 0xff808080u, 100); }
+            if (xr->dreamcast >> i & 1u) {   /* a Dreamcast console: "DC" a space after the name (and after YOU), 70 % size, 70 % light grey, no box (Gouache 2026-11-19) */
+                const int nw = tw(p->s, MW_FONT_SMALL, xr->name[i], 100), room = cell[i].w - youw;
+                p->s->text(p->s->user, MW_FONT_SMALL, cell[i].x + (nw < room ? nw : room) + youw + tw(p->s, MW_FONT_SMALL, " ", 100), cell[i].y + 14, MP_DC_MARK, MP_DC_MARK_ARGB, MP_DC_MARK_PCT);
+            }
         }
         mw_text_fit(p->s, MW_FONT_SMALL, x0, bottom + 18, c.note, MW_MUTE, w0, 100, 80, 0);
         if (xr->capacity > OPENCE_XP_TESTED_PLAYERS) mw_text_fit(p->s, MW_FONT_SMALL, x0, bottom + 36, "16 players is experimental. It may have technical issues.", MW_MUTE, w0, 100, 80, 0);
     } else if (m->mp_native && row == MP_JOIN_GO && v->players) {
         const int top = md_panel ? md_rows_end + 32 : NET_PLATE_TOP;   /* UI-11: under the rows, inside the panel, as the lobby */
         for (unsigned i = 0; i < v->players && i < 2u; i++)   /* a PC host's native match: two plates */
+        {
             net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], net_plate_argb(v->slots[i].colour));
+            if (xr && (xr->dreamcast >> i & 1u) && v->slots[i].present)   /* the plate's name is at x + 16, YOU 8 px after it (net_plate) */
+                p->s->text(p->s->user, MW_FONT_SMALL, CARD_X + 16 + tw(p->s, MW_FONT_ITEM, v->slots[i].name, 90) + (v->slots[i].is_you ? 8 + tw(p->s, MW_FONT_SMALL, "YOU", 100) : 0) + tw(p->s, MW_FONT_SMALL, " ", 100),
+                           top + (int)i * NET_PLATE_PITCH + 19, MP_DC_MARK, MP_DC_MARK_ARGB, MP_DC_MARK_PCT);
+        }
         mw_text_fit(p->s, MW_FONT_SMALL, CARD_X, top + 2 * NET_PLATE_PITCH + 18,
                     c.note, MW_MUTE, CARD_W, 100, 80, 0);
         if (xr && xr->capacity > OPENCE_XP_TESTED_PLAYERS) mw_text_fit(p->s, MW_FONT_SMALL, CARD_X, top + 2 * NET_PLATE_PITCH + 36, "16 players is experimental. It may have technical issues.", MW_MUTE, CARD_W, 100, 80, 0);

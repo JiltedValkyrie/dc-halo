@@ -17,6 +17,7 @@
 
 #include <stdio.h>
 #include "mp_hud.h"
+#include "xp_name.h"   /* MP_DC_MARK (a crossplay image) */
 #include "mp_types.h"   /* mp_type_names */
 #include "menu_widgets.h"
 
@@ -104,7 +105,15 @@ static inline void mp_carnage_draw(const mw_sink_t *s, const mp_game_t *g, const
         const mp_player_t *p = &g->p[who];
         if (who == 0) s->rect(s->user, col[0] - 8, y - LINE + 4, RIGHT - col[0] + 16, LINE, MP_CARNAGE_YOU);
         mw_text_fit(s, MW_FONT_ITEM, col[0], y, mp_carnage_place(rows[i].place), paper, col[1] - col[0] - 6, pct, 70, 0);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+        {   /* a Dreamcast console: "DC" a space after the name, 70 % size, 70 % light grey (menu_xp_lobby.h MP_DC_MARK) */
+            const int dc = g->dreamcast >> who & 1u, gap = s->width(s->user, MW_FONT_ITEM, " ", pct), mark = dc ? gap + s->width(s->user, MW_FONT_ITEM, MP_DC_MARK, MP_DC_MARK_PCT * pct / 100) : 0;
+            const int nw = mw_text_fit(s, MW_FONT_ITEM, col[1], y, mp_hud_name(g, who), g->v.teams ? ((p->team & 1) ? MP_CARNAGE_BLUE : MP_CARNAGE_RED) : paper, col[2] - col[1] - 6 - mark, pct, 70, 0);
+            if (dc) s->text(s->user, MW_FONT_ITEM, col[1] + nw + gap, y, MP_DC_MARK, MP_DC_MARK_ARGB, MP_DC_MARK_PCT * pct / 100);
+        }
+#else
         mw_text_fit(s, MW_FONT_ITEM, col[1], y, mp_hud_name(g, who), g->v.teams ? ((p->team & 1) ? MP_CARNAGE_BLUE : MP_CARNAGE_RED) : paper, col[2] - col[1] - 6, pct, 70, 0);
+#endif
         mp_hud_score_text(g, p->score, 0, value);
         mw_text_fit(s, MW_FONT_ITEM, col[2], y, value, p->score == best_score ? MW_WHITE : paper, col[3] - col[2] - 6, pct, 70, 0);
         const unsigned stat[3] = { p->kills, p->assists, p->deaths };
@@ -163,7 +172,15 @@ static inline void mp_scoreboard_draw(const mw_sink_t *s, const mp_game_t *g, in
             colour = o;
         }
         mw_text_fit(s, f, x, y, mp_carnage_place(rows[i].place), colour, W_PLACE - 4, pct, 70, 0);
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+        {   /* as the report */
+            const int dc = g->dreamcast >> who & 1u, gap = s->width(s->user, f, " ", pct), mark = dc ? gap + s->width(s->user, f, MP_DC_MARK, MP_DC_MARK_PCT * pct / 100) : 0;
+            const int nw = mw_text_fit(s, f, x + W_PLACE, y, mp_hud_name(g, who), colour, W_NAME - 4 - mark, pct, 70, 0);
+            if (dc) s->text(s->user, f, x + W_PLACE + nw + gap, y, MP_DC_MARK, MP_DC_MARK_ARGB, MP_DC_MARK_PCT * pct / 100);
+        }
+#else
         mw_text_fit(s, f, x + W_PLACE, y, mp_hud_name(g, who), colour, W_NAME - 4, pct, 70, 0);
+#endif
         if (mp_player_out_of_lives(g, who)) snprintf(value, sizeof(value), "%s", mp_hud_text(138));   /* "Dead" in place of the score (:2325-2328) */
         else mp_hud_score_text(g, g->p[who].score, 0, value);
         mw_text_fit(s, f, x + W_PLACE + W_NAME, y, value, colour, W_SCORE - 4, pct, 70, 0);
