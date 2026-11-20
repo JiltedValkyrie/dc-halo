@@ -801,3 +801,10 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Her call: she has never seen it in play. Drop the model (and assets only it uses) as a DEPARTURE.
 - Constraint: a missing model must fall back to nothing visible, never a load fail or NULL deref. Senior checks every reference; KB saved per map goes in the tracker row.
 - Why: never seen in play; the degenerate triangles are a real-DC visual bug; RAM / disc saved.
+
+## 2026-11-19 Ocean in the game: a30 VRAM reserve gate (Lead call)
+
+- Question (Parity): a30 shows 180 KB VRAM free after the first water frame, under the 541 KB reserve; rule "VRAM free under reserve = send back" fails, also with the ocean off (b7: 350 of the 362 KB drop is the lazy weapon / effect reserve).
+- Parity: gate reads end-of-load free >= reserve, or the reserve is wrong for a30. Senior: the lazy loads are by design, same in b7 and b12; ocean net 13-15 KB, now about -6 KB with the env at 64 px.
+- Call: the gate for gameplay maps is END-OF-LOAD free >= reserve (a30 542 vs 541 KB, plus 24 KB from the 64 px env) AND no lazy load refused: no "not uploaded", "refused", "Texture upload failed" on a30 in the PARITYTEST boot log (Parity greps it). The lazy reserve is spent by design; it is not a send-back by itself.
+- RAM offset (Parity (a)): Senior logs the exact ocean allocation sum in one serial row and names the cut that pays it (grid cap bss -24 KB). The ocean-off Zanzibar image (b) comes before the RELEASE image, not before the b13 PARITYTEST test image.
