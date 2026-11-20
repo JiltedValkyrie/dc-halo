@@ -118,6 +118,7 @@ enum { PANEL_OFF, PANEL_PAGE, PANEL_MAIN };
 #define LIST_ADJUST 16   /* the value is a choice LEFT / RIGHT steps: drawn "< VALUE >" (a panel row; the other pages carry their own brackets) */
 #define PANEL_BG 0xb2000000u  /* 70 % (Gouache 2026-11-04: 55 % let the ring bleed under the rows) */
 static int md_main_top = 300, md_logo;   /* md_main_top: MAIN's panel top for its rows (page_main); md_logo: this page has the logo bottom right (menu_draw_logo_shown) */
+static int md_xp_roster;   /* the crossplay roster's cards are on the right of this page (xp_lobby_draw): no logo, the room is theirs (SPEC 2026-11-20) */
 static int md_panel, md_rows_end, md_net_shown;   /* md_net_shown: the link indicator took the header's right end this page, the version yields */
    /* md_rows_end: the bottom of the last row drawn, where the hairline and the note start */
 static int panel_w(void) { return md_panel == PANEL_MAIN ? PANEL_MAIN_W : PANEL_PAGE_W; }
@@ -283,7 +284,7 @@ static void begin_panel(page_t *p, const char *title) {
     p->numbered = 0;
     p->pitch = PANEL_PITCH;
     p->list_bottom = PANEL_NOTE_RULE - 14;   /* the warning (a VMU that did not save) sits on the line above the rule */
-    md_logo = md_panel == PANEL_MAIN || (!p->info->resident && !p->m->campaign_active);   /* the logo bottom right: MAIN, and a page outside a running game (scene.c) */
+    md_logo = (md_panel == PANEL_MAIN || (!p->info->resident && !p->m->campaign_active)) && !md_xp_roster;   /* the logo bottom right: MAIN, and a page outside a running game (scene.c); not under the roster */
     if (md_logo) logo_words(s, MW_FONT_SMALL, 480, 412, 5);   /* its words under it (her morning call 11-05): SMALL, tracked 5, centred under the logo (scene.c x 336..624, y 352..395) */
     if (md_panel == PANEL_MAIN) { p->list_top = top + 8 + PANEL_ROW_OFF; return; }
     p->header_w = mw_text_fit(s, MW_FONT_HEADER, PANEL_TEXT_X, top + 22, title, MW_HEAD, PANEL_VALUE_R - PANEL_TEXT_X - 70, panel_pct(MW_FONT_HEADER, 12), 60, 0);
@@ -1933,8 +1934,58 @@ static const char *net_diag_st(const char *st) {
 #else
 #define net_diag_st(st) (st)
 #endif   /* LANG DEV END */
+#if DCE_OPENCE
+/* The crossplay roster past two players (menu_xp_lobby.h; SPEC 2026-11-20 sec. 1, lobby16 boards): PLAYERS n / cap and, past the tested count, the experimental line,
+ * then one card a player on the right-hand column (x 334, w 270, 22 px pitch from y 74): MW_CARD, the team wash (a gradient, none without one) and its 2 px edge in
+ * a Team Slayer game, the armour colour's 3 px edge in a free for all; the name (ITEM, white), DC after it, YOU, and HOST on roster player 0. Open slots below
+ * the players are quiet cards with no word. No READY words and no signal bars: the wire has neither (Lead 2026-11-03, the ready plan). */
+static void xp_lobby_draw(const page_t *p, const menu_xp_roster_t *xr) {
+    const mw_sink_t *s = p->s;
+    const unsigned cap = xr->capacity > xr->players ? xr->capacity : xr->players;   /* the room's slots; 0 (not joined from the list): the players */
+    xp_lobby_cell_t cell[XP_LOBBY_MAX];
+    xp_lobby_layout(xr->players, cap, xr->teams, xr->team, XP_LOBBY_X, XP_LOBBY_W, XP_LOBBY_TOP, cell);
+    char head[32];
+    lang_snprintf(head, sizeof(head), "PLAYERS  %u / %u", (unsigned)xr->players, cap);
+    s->text(s->user, MW_FONT_SMALL, XP_LOBBY_X, XP_LOBBY_HEADER_Y, head, MW_WHITE, 100);
+    if (xr->capacity == XP_LOBBY_EXPERIMENTAL_CAP) s->text(s->user, MW_FONT_SMALL, XP_LOBBY_X, XP_LOBBY_NOTE_Y, "Experimental: 16 players.", 0xffb29669u, 100);   /* amber at 70 %, no box */
+    for (unsigned i = 0; i < cap; i++) {
+        const xp_lobby_cell_t *c = &cell[i];
+        if (c->open) { s->rect(s->user, c->x, c->y, c->w, c->h, XP_LOBBY_OPEN_ARGB); continue; }
+        s->rect(s->user, c->x, c->y, c->w, c->h, MW_CARD);
+        const int team = xr->teams ? (xr->team[i] & 1) : -1;
+        if (team >= 0) {
+            const uint32_t hue = team ? MP_TEAM_BLUE : MP_TEAM_RED;
+            mw_grad(s, c->x, c->y, c->w * XP_LOBBY_WASH_PCT / 100, c->h, (MP_TEAM_WASH_ALPHA << 24) | (hue & 0x00ffffffu), hue & 0x00ffffffu);
+            s->rect(s->user, c->x, c->y, XP_LOBBY_EDGE_TEAM, c->h, team ? MP_TEAM_HEAD_BLUE : MP_TEAM_HEAD_RED);
+        } else {
+            const unsigned armour = xr->colour[i];
+            s->rect(s->user, c->x, c->y, XP_LOBBY_EDGE_FFA, c->h, armour < MP_PROFILE_COLOURS ? 0xff000000u | mp_profile_colours[armour] : MP_TEAM_FFA_EDGE);
+        }
+        const int base = c->y + c->h - (c->h - 10) / 2 - 1;   /* the cap line's baseline: top + 14 on a 20 px card */
+        const int host = i == 0, you = i == xr->you, dc = xr->dreamcast >> i & 1u;
+        const int dcw = dc ? tw(s, MW_FONT_SMALL, MP_DC_MARK, 100) : 0, youw = you ? tw(s, MW_FONT_SMALL, "YOU", 100) : 0, hostw = host ? tw(s, MW_FONT_SMALL, "HOST", 100) : 0;
+        const int room = c->w - 10 - 6 - (host ? hostw + 8 : 0) - (dc ? 5 + dcw + 6 : 0) - (you ? 6 + youw : 0);   /* the name shrinks, never the words */
+        const int nw = mw_text_fit(s, MW_FONT_ITEM, c->x + 10, base, xr->name[i], MW_WHITE, room, 100, 80, 0);
+        const int right = c->x + 10 + nw;
+        if (dc) s->text(s->user, MW_FONT_SMALL, right + 5, base, MP_DC_MARK, MW_MUTE, 100);
+        if (you) s->text(s->user, MW_FONT_SMALL, right + (dc ? dcw + 6 : 0) + 6, base, "YOU", MW_MUTE, 100);
+        if (host) mw_text_right(s, MW_FONT_SMALL, c->x + c->w - 6, base, "HOST", MW_WHITE, 100);
+    }
+}
+#endif
+/* a PC host's roster past two players is on this page (the HOST and JOIN pages draw it, xp_lobby_draw): true when the list is up */
+static int xp_roster_on(const menu_t *m) {
+#if DCE_OPENCE
+    const menu_xp_roster_t *xr = menu_xp_roster ? menu_xp_roster() : NULL;
+    return m->mp_native && m->mp_net.players && xr && xr->players > 2u;
+#else
+    (void)m;
+    return 0;
+#endif
+}
 static void page_mp_host(page_t *p, const menu_t *m) {
     const menu_net_view_t *v = &m->mp_net;
+    md_xp_roster = xp_roster_on(m);
     const char *st = net_link_status(v);
     if (!st) st = net_joined(v) ? (v->status == NET_PLAY_PEER_QUIET ? "WAITING FOR THE OTHER PLAYER" : "PLAYER JOINED") : "WAITING FOR A PLAYER";
     char addr[16];   /* F-MP-PUBADDR: HEAD-TO-HEAD (IP) shows the PUBLIC address only (pub_ip is 0 for every private / shared range); LOCAL (LAN) its own, below; a listed host none */
@@ -1962,10 +2013,18 @@ static void page_mp_host(page_t *p, const menu_t *m) {
         char head[24];
         lang_snprintf(head, sizeof(head), "PLAYERS  %u / %u", (unsigned)v->players, (unsigned)(v->capacity ? v->capacity : NET_MAX_HUMANS));
         const int hy = md_panel ? md_rows_end + 18 : 104, top = md_panel ? hy + 14 : NET_PLATE_TOP;   /* UI-11: the plates under the rows, inside the panel */
-        s->text(s->user, MW_FONT_ITEM, CARD_X, hy, head, MW_HEAD, md_panel ? panel_pct(MW_FONT_ITEM, 10) : 100);
-        s->rect(s->user, CARD_X, hy + 8, CARD_W, 1, md_panel ? mw_theme->hair : MW_RULE);
-        const unsigned plates = v->players > 2u ? v->players : 2u;   /* two plates as ever; a third and fourth under them (look decision, F-NET-PLAYERS) */
-        for (unsigned i = 0; i < plates; i++) net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], net_plate_argb(v->slots[i].colour));
+        int roster = 0;   /* a PC host's roster past two players (SPEC 2026-11-20): the cards on the right, and no header or plates here */
+#if DCE_OPENCE
+        const menu_xp_roster_t *xr = m->mp_native && menu_xp_roster ? menu_xp_roster() : NULL;
+        roster = xr && xr->players > 2u;
+        if (roster) xp_lobby_draw(p, xr);
+#endif
+        if (!roster) {
+            s->text(s->user, MW_FONT_ITEM, CARD_X, hy, head, MW_HEAD, md_panel ? panel_pct(MW_FONT_ITEM, 10) : 100);
+            s->rect(s->user, CARD_X, hy + 8, CARD_W, 1, md_panel ? mw_theme->hair : MW_RULE);
+        }
+        const unsigned plates = roster ? 2u : v->players > 2u ? v->players : 2u;   /* two plates as ever; a third and fourth under them (look decision, F-NET-PLAYERS) */
+        if (!roster) for (unsigned i = 0; i < plates; i++) net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], net_plate_argb(v->slots[i].colour));
         s->text(s->user, MW_FONT_SMALL, CARD_X, top + (int)plates * NET_PLATE_PITCH + 18, v->can_start ? (v->players > 2u ? "All players are ready. Select START." : "Both players are ready. Select START.") : net_joined(v) ? (v->players > 2u ? "Waiting for all players to be ready." : "Waiting for both players to be ready.") : m->mp_kind == MP_KIND_FIND ? "Waiting for another console to join." : MP_ALONE(m), MW_MUTE, 100);
 #if DCE_MULTIPLAYER
         if (v->link == NET_LINK_MODEM && v->vehicles) {   /* two lines, as JOIN's note wraps it: one would leave the panel */
@@ -2001,6 +2060,7 @@ static void net_digits_text(const menu_t *m, int at, int n, int dots, int edit_p
 /* JOIN: the host's ADDRESS and PORT (typed digit by digit), JOIN, and STATUS (with the host's setup once joined) */
 static void page_mp_join(page_t *p, const menu_t *m) {
     const menu_net_view_t *v = &m->mp_net;
+    md_xp_roster = xp_roster_on(m) && m->mp_join_row == MP_JOIN_GO;   /* the JOIN row's roster (the draw below) */
     const int edit = m->mp_join_edit ? m->mp_join_pos : -1, row = m->mp_join_row;
     char addr[24], port[12], setup[48] = "";
     net_digits_text(m, 0, MENU_MP_JOIN_ADDR, 1, edit, addr, sizeof(addr));
@@ -2102,31 +2162,10 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     }
     const menu_xp_roster_t *xr = menu_xp_roster ? menu_xp_roster() : NULL;
     if (m->mp_native && row == MP_JOIN_GO && v->players && xr && xr->players > 2u) {
-        /* A PC host's roster past two players (broadband crossplay, up to 16): a compact list in two columns, Team Slayer red /
-         * blue under their headings (src/menu_xp_lobby.h). Two plates no longer fit the panel past four. */
-        const int top = md_panel ? md_rows_end + 32 : NET_PLATE_TOP;
-        xp_lobby_cell_t cell[XP_LOBBY_MAX];
-        /* Gouache 2026-11-16: one left edge, the ADDRESS row's; white names, only the two headings carry a muted team tint; one heading size
-         * (Saira at its nominal 84 %, never fitted: a long translation takes the colour word alone); YOU dim grey. */
-        const int x0 = md_panel ? PANEL_TEXT_X : CARD_X, w0 = md_panel ? PANEL_VALUE_R - PANEL_TEXT_X : CARD_W;
-        const int bottom = xp_lobby_layout(xr->players, xr->teams, xr->team, x0, w0, top, cell);
-        if (xr->teams) {
-            int hp; const mw_font_t hf = mw_saira14_or_small(&hp);
-            p->s->text(p->s->user, hf, x0, top + 12, "RED TEAM", 0xffd98c8cu, hp);
-            p->s->text(p->s->user, hf, x0 + (w0 - XP_LOBBY_GAP) / 2 + XP_LOBBY_GAP, top + 12, "BLUE TEAM", 0xff84a4d2u, hp);
-        }
-        for (unsigned i = 0; i < xr->players; i++) {
-            const char *you = i == xr->you ? lang_tr("YOU") : NULL;
-            const int youw = you ? tw(p->s, MW_FONT_SMALL, you, 100) + 8 : 0;
-            mw_text_fit(p->s, MW_FONT_SMALL, cell[i].x, cell[i].y + 14, xr->name[i], MW_ITEM, cell[i].w - youw, 100, 80, 0);
-            if (you) { const int nw = tw(p->s, MW_FONT_SMALL, xr->name[i], 100), room = cell[i].w - youw; p->s->text(p->s->user, MW_FONT_SMALL, cell[i].x + (nw < room ? nw : room) + 8, cell[i].y + 14, you, 0xff808080u, 100); }
-            if (xr->dreamcast >> i & 1u) {   /* a Dreamcast console: "DC" a space after the name (and after YOU), 70 % size, 70 % light grey, no box (Gouache 2026-11-19) */
-                const int nw = tw(p->s, MW_FONT_SMALL, xr->name[i], 100), room = cell[i].w - youw;
-                p->s->text(p->s->user, MW_FONT_SMALL, cell[i].x + (nw < room ? nw : room) + youw + tw(p->s, MW_FONT_SMALL, " ", 100), cell[i].y + 14, MP_DC_MARK, MP_DC_MARK_ARGB, MP_DC_MARK_PCT);
-            }
-        }
-        mw_text_fit(p->s, MW_FONT_SMALL, x0, bottom + 18, c.note, MW_MUTE, w0, 100, 80, 0);
-        if (xr->capacity > OPENCE_XP_TESTED_PLAYERS) mw_text_fit(p->s, MW_FONT_SMALL, x0, bottom + 36, "16 players is experimental. It may have technical issues.", MW_MUTE, w0, 100, 80, 0);
+        /* A PC host's roster past two players (broadband crossplay, up to 16): one column of cards on the right of the page (menu_xp_lobby.h,
+         * SPEC 2026-11-20). The note stays in the panel, where the plates' note is. */
+        xp_lobby_draw(p, xr);
+        card_draw(p, &c);
     } else if (m->mp_native && row == MP_JOIN_GO && v->players) {
         const int top = md_panel ? md_rows_end + 32 : NET_PLATE_TOP;   /* UI-11: under the rows, inside the panel, as the lobby */
         for (unsigned i = 0; i < v->players && i < 2u; i++)   /* a PC host's native match: two plates */
@@ -2138,7 +2177,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         }
         mw_text_fit(p->s, MW_FONT_SMALL, CARD_X, top + 2 * NET_PLATE_PITCH + 18,
                     c.note, MW_MUTE, CARD_W, 100, 80, 0);
-        if (xr && xr->capacity > OPENCE_XP_TESTED_PLAYERS) mw_text_fit(p->s, MW_FONT_SMALL, CARD_X, top + 2 * NET_PLATE_PITCH + 36, "16 players is experimental. It may have technical issues.", MW_MUTE, CARD_W, 100, 80, 0);
+        if (xr && xr->capacity == XP_LOBBY_EXPERIMENTAL_CAP) mw_text_fit(p->s, MW_FONT_SMALL, CARD_X, top + 2 * NET_PLATE_PITCH + 36, "Experimental: 16 players.", MW_MUTE, CARD_W, 100, 80, 0);
     } else
 #endif
     card_draw(p, &c);
@@ -4672,6 +4711,7 @@ int menu_draw_page(const mw_sink_t *s, const menu_t *m, const menu_draw_info_t *
     s = &lang_sink;
     if (s->image) s->image(s->user, MW_IMAGE_BEGIN, 0, 0, 0, 0, 0);   /* the page's pictures start over (menu_sink_frame.c) */
     md_logo = 0;
+    md_xp_roster = 0;
     const int drawn = draw_page_body(s, m, info);
     if (drawn && m->load_error[0]) menu_draw_load_error(s, m->load_error, m->load_error_back);   /* the pop-up over the page */
     if (drawn) { const page_t sp = { s, info, 0, ROW_PITCH, 0, 0, 0, m, 0, 0, 0 }; profile_saving_draw(&sp); }   /* #23 / #33: the SAVING corner over any page while a profile write is armed */

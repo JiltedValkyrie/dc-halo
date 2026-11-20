@@ -20634,15 +20634,7 @@
    "text": "zanzibar",
    "tr": "zanzibar"
   },
-  {
-   "text": "RED TEAM",
-   "tr": "КРАСНЫЕ"
-  },
-  {
-   "text": "BLUE TEAM",
-   "tr": "СИНИЕ"
-  },
-  {
+      {
    "text": "\t%b-button =quit",
    "tr": "\t%b-button =выйти"
   },

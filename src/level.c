@@ -47837,7 +47837,7 @@ static const mw_sink_t *gallery_mw(void) {
     static mw_sink_t sink;
     static menu_hud_t hud_state;
     static int ready;
-    if (!ready) { menu_hud_sink(&sink, &hud_state, rect); ready = 1; }
+    if (!ready) { menu_hud_sink_grad(&sink, &hud_state, rect, level_menu_grad); ready = 1; }   /* the team wash of the report, the scoreboard and the lobby (mw_grad); no other page draws one */
     return &sink;
 }
 

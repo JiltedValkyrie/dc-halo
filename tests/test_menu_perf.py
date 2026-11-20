@@ -74,7 +74,7 @@ class MenuSpeedTests(unittest.TestCase):
         self.assertIn("scene_set_glow(glow_state.glow_on", main)                 # the glow is the scene's quad
         self.assertNotIn("memset(frame,0,W * H * sizeof(*frame));\n    mw_sink_t", main)   # the clear is behind the cache check
         # the resident (pause) menu has no frame and no cache: HUD quads every frame
-        self.assertIn("menu_hud_sink(&sink, &hud, level_menu_rect);", main)
+        self.assertIn("menu_hud_sink_grad(&sink, &hud, level_menu_rect, level_menu_grad);", main)
 
     def test_native_arena_release_refreshes_the_title_cache(self):
         main = (ROOT / "src/main.c").read_text(encoding="utf-8")

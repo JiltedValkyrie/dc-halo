@@ -20645,15 +20645,7 @@
    "text": "QUIET",
    "tr": "MINIMO"
   },
-  {
-   "text": "RED TEAM",
-   "tr": "SQUADRA ROSSA"
-  },
-  {
-   "text": "BLUE TEAM",
-   "tr": "SQUADRA BLU"
-  },
-  {
+      {
    "text": "\t%b-button =quit",
    "tr": "\t%b-button =esci"
   },

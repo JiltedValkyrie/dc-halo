@@ -50,8 +50,9 @@ class XpName(unittest.TestCase):
 
     def test_the_mark_is_on_the_list_and_the_report_only(self):
         self.assertIn('#define MP_DC_MARK "DC"', read("src/xp_name.h"))
-        self.assertEqual(read("src/mp_carnage.h").count("MP_DC_MARK, MP_DC_MARK_ARGB, MP_DC_MARK_PCT * pct / 100);"), 2)   # the report and the scoreboard
-        self.assertEqual(read("src/menu_draw.c").count("MP_DC_MARK, MP_DC_MARK_ARGB, MP_DC_MARK_PCT);"), 2)                # the roster list and the two plates
+        self.assertEqual(read("src/mp_carnage.h").count("MP_DC_MARK, MW_MUTE, 100);"), 2)   # the report and the scoreboard (SPEC 2026-11-20: SMALL, MW_MUTE)
+        self.assertEqual(read("src/menu_draw.c").count("MP_DC_MARK, MW_MUTE, 100);"), 1)   # the roster list (SPEC 2026-11-20: SMALL, MW_MUTE)
+        self.assertEqual(read("src/menu_draw.c").count("MP_DC_MARK, MP_DC_MARK_ARGB, MP_DC_MARK_PCT);"), 1)   # the two plates (the HOST page, the JOIN page's two-player plates)
         for name in ("src/mp_hud.h", "src/level.c"):   # never in the kill feed or over a head
             self.assertNotIn("MP_DC_MARK", read(name), name)
         self.assertNotIn('"text": "DC"', read("src/lang_en.json"))   # letters, not a text to translate
