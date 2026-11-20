@@ -2721,6 +2721,8 @@ static unsigned mp_vehicle_soft_map(uint32_t tag) {
 #if OCEAN_GALLERY
 static uint32_t og_paid_water, og_paid_tier, og_paid_fit;   /* a30: bytes the ocean's env is paid with: the sky model's water part's texture not uploaded, the upload tier drops below (F-OCEAN-A30, her 'make it fit') */
 static uint8_t og_sky_water_skipped;  /* a30: the sky model's 02.water part was left out (gsky_load): the ocean replaces it */
+static uint8_t og_keep_sky_water;     /* F-OCEAN-SKYWATER: the ocean's env was REFUSED (VRAM): this load keeps the sky's own water part (release too), og_sky_reload loads the sky again with it */
+static uint8_t og_sky_reload;
 /* a30's OCEAN image pays its 32 KB env with its own picture (her order 2026-11-19: 'take the VRAM from something else to fit the reflection'): at the first upload of these a30 SKY maps the top mip is not
  * sent (texcap_drop, the same reversible drop the Performance cap uses): bitmap tag 20 'sky dusk' (a 128 px colour gradient: 4,096 B), 6 'basis dusk' (the small planet, 4,096 B), 19 'stars' (not in
  * the sky model's shaders: 16,384 B if it is ever asked for) and 8 'ring dusk' down to 128 px (the Halo ring, 256 px -> 128: 16,384 B, the one visible cost: a softer ring). Returns the side to drop to, 0 = leave. */
@@ -25475,7 +25477,10 @@ static int og_vram(int kind) {
     }
     if (!og_tex) {
         printf("OCEAN GALLERY: env texture %u KB refused, VRAM free %lu KB\n", (unsigned)(og_env * og_env * 2 / 1024), (unsigned long)pvr_mem_available() / 1024);
-        if (kind >= 2) printf("OCEAN GALLERY: SEA MISSING (map kind %d): the sky's water part is dropped for the ocean and the ocean has no VRAM: the clear colour shows where the sea should be\n", kind);   /* F-OCEAN-SKYWATER: visible in a PARITYTEST log */
+        if (kind >= 2) {   /* F-OCEAN-SKYWATER: no ocean, so the sky keeps its own water part: this load asks gsky_load again with it (release too; the row is PARITYTEST only) */
+            og_keep_sky_water = 1; og_sky_reload = 1;
+            printf("OCEAN GALLERY: ocean REFUSED on map kind %d: the sky's own water part is kept (reload)\n", kind);
+        }
         return 0;
     }
     uint16_t *texels = aligned_alloc(32, og_env * og_env * 2);   /* temporary: freed after the upload */
@@ -28381,7 +28386,7 @@ static void level_pvr_start(const video_t *video) {
     placed_decals_forget();   /* #379: the sign textures went with the PVR; the next draw uploads them again */
     shadow_tex_forget();
 #if OCEAN_GALLERY
-    og_state = 0; og_tex = NULL;   /* F-OCEAN-GALLERY: the env texture went with the PVR; the next draw bakes and uploads it again */
+    og_state = 0; og_tex = NULL; og_keep_sky_water = 0;   /* F-OCEAN-GALLERY: the env texture went with the PVR; the next draw bakes and uploads it again (and asks for the sea anew) */
 #endif
     sun_tex_forget();
     lh_ring_forget();   /* #217 */
@@ -28420,7 +28425,7 @@ static void menu_pvr_start(void) {
     shadow_mod_cmd = prim_mod_cmd = mod_vertex_charge = 0;
     shadow_tex_forget();
 #if OCEAN_GALLERY
-    og_state = 0; og_tex = NULL;
+    og_state = 0; og_tex = NULL; og_keep_sky_water = 0;
 #endif
     sun_tex_forget();
     lh_ring_forget();   /* #217 */
@@ -29001,6 +29006,9 @@ LEVEL_COLD
 static void gsky_load(int sky) {
     gsky_free();
     sky_skipped = 0;
+#if OCEAN_GALLERY
+    og_sky_water_skipped = 0;   /* set again below when this load drops the water part for the ocean */
+#endif
     memset(gsky_ta_on, 0, sizeof(gsky_ta_on));
     gsky.sky = sky;   /* tried: a sky that cannot load is not retried every frame */
     gsky.edge_el = 10.0f;
@@ -29057,7 +29065,7 @@ static void gsky_load(int sky) {
 #if OCEAN_GALLERY
             {   uint32_t sf = 0;   /* a30's OCEAN image: the water part is the sea the ocean module draws instead: no part, no texture upload (4,096 B for 'water dusk') */
                 memcpy(&sf, sh + 12, 4);
-                if ((sf & MODEL_SHADER_SKY_WATER) && og_map_kind() >= 2) {   /* a30, Damnation, b30: the ocean is the sea (F-OCEAN-SKYWATER, her 2026-11-20): the sky's water plane is not drawn and its texture not uploaded */
+                if ((sf & MODEL_SHADER_SKY_WATER) && og_map_kind() >= 2 && !og_keep_sky_water) {   /* a30, Damnation, b30: the ocean is the sea (F-OCEAN-SKYWATER, her 2026-11-20): the sky's water plane is not drawn and its texture not uploaded */
                     const int we = base == WPN_NONE ? -1 : find_entry(base & 0xFFFFu, (int)((base >> 16) & 255u));
                     og_sky_water_skipped = 1; og_paid_water += we >= 0 ? (entries[we].size + 31u) & ~31u : 4096u; continue;
                 }
@@ -31430,6 +31438,9 @@ static void render_world(void) {
     if (map_current() != MAP_A10) {   /* behind the sky model: its outdoor fog colour (the sky tag), black indoors */
 #if DCE_MULTIPLAYER
         MP_CRUMB("draw");
+#endif
+#if OCEAN_GALLERY
+        if (og_sky_reload) { og_sky_reload = 0; gsky.sky = -2; }   /* the ocean was refused: the sky again, with its own water part */
 #endif
         if (sky_index != gsky.sky) gsky_load(sky_index);   /* before the scene: it uploads textures */
         const map_data_t *md = map_data();
