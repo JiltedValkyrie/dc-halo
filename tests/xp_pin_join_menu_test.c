@@ -82,7 +82,6 @@ uint32_t crossplay_platform_us(void) { return now * 1000u; }
 static int thread_token;
 int crossplay_platform_start(void *(*fn)(void *), void *arg, void **thread) { fn(arg); *thread = &thread_token; return 0; }
 void crossplay_platform_join(void *thread) { CHECK(thread == &thread_token); }
-size_t crossplay_platform_ca(uint8_t *out, size_t cap) { (void)cap; out[0] = 0x30; return 1; }
 size_t crossplay_platform_pins(char *out, size_t cap) {
     static const char pins[] = PIN_INV "\tHalo Dreamcast\n";
     const size_t n = sizeof pins - 1u < cap ? sizeof pins - 1u : cap;
