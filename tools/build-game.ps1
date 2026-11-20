@@ -23,6 +23,9 @@ if ($Content -eq "multiplayer" -and $MakeArgs.Count -eq 1 -and $MakeArgs[0] -eq 
 # A caller's own value wins (a =0 stays 0). The campaign-only image is unchanged. XP_OFFICIAL_PINS_FILE stays optional: unset = no official server, one warning.
 if ($Content -ne "campaign") { foreach ($f in "MP_CHUPATHINGY", "DIRECTORY_CONSOLE_SETUP") { if (-not ($MakeArgs -match "^$f=")) { $MakeArgs += "$f=1" } } }
 $root = Split-Path -Parent $PSScriptRoot
+# F-OCEAN-GALLERY / F-ZANZIBAR-EXTRAS: an OCEAN image (OCEAN_GALLERY=1 or CDI_OUT / MP_CDI_OUT with -OCEAN- in its name, as a make argument or in the environment) stages Zanzibar's footstep collision
+# variant (tools/assets/build_map.py stage_mp_hosted reads OCEAN_GALLERY from the environment); every other build leaves it unset, so the plain Zanzibar collision stays.
+if (@($MakeArgs | Where-Object { $_ -match '^OCEAN_GALLERY=1$' -or $_ -match '^(MP_)?CDI_OUT=.*-OCEAN-' }).Count -gt 0 -or $env:CDI_OUT -match '-OCEAN-' -or $env:MP_CDI_OUT -match '-OCEAN-') { $env:OCEAN_GALLERY = "1" }
 # Her rule (2026-11-03, supersedes 2026-11-02): a build leaves 2 logical threads free, full speed. Her order 2026-11-04: HIGH priority (bake tools set it in bake_limits.apply; Windows does not pass High to children). Never a low priority, never 8 threads.
 # The thread budget (tools/assets/bake_limits.py: logical - BAKE_RESERVE_THREADS, default 2) caps the bake workers and make -j below.
 $cfg = Join-Path $root "config\config.local"

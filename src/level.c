@@ -29571,8 +29571,12 @@ static void og_sun_draw(void) {
     if (!(vz > 0.001f)) return;
     float vis = 1.0f;
     if (coll_loaded() && !pause_active) {   /* occlusion: two rays a frame of the 12 (SUN_OCC_POINTS), the BSP, scenery and doors, smoothed as the campaign's sun (about 0.1 ms) */
+        const uint64_t t0 = timer_us_gettime64();
         sun_occl_update(2);
         vis = (float)sun_occ.visibility * (1.0f / 255.0f);
+        static uint32_t us_acc, frames, rows;   /* a serial row every 600 sun frames, six at most: the occlusion rays' mean time (her #447 cost) */
+        us_acc += (uint32_t)(timer_us_gettime64() - t0);
+        if (++frames >= 600u && rows < 6u) { rows++; printf("SUN OCCL (OCEAN Zanzibar): 2 rays a frame, mean %lu us, visibility %u / 255, flare %s\n", (unsigned long)(us_acc / frames), (unsigned)sun_occ.visibility, sun_flare_state == 1 ? "on" : "off"); us_acc = 0; frames = 0; }
     }
     if (vis <= 0.0f) return;
     const float inv = shz_invf(vz);

@@ -52,7 +52,7 @@ def _child16(v):
     return LEAF | (v & 0x7FFF) if v < 0 else v
 
 
-def read_tables(b: "h2bsp.Bsp", element: int) -> dict:
+def read_tables(b: "h2bsp.Bsp", element: int, level: bool = False) -> dict:
     """The collision bsp element at file offset `element` as CE layout python lists: n3 [(plane, back, front)], pl [(a, b, c, d)], leaf [(flags, count, first)],
     ref [(designator, root)], n2 [(n0, n1, d, c0, c1)], surf [(designator, first, flags, brk, mat)], edge [6 x int], vert [(x, y, z, first_edge)]."""
     rg, m = b.rg, b.mp.m
@@ -84,7 +84,11 @@ def read_tables(b: "h2bsp.Bsp", element: int) -> dict:
     t["n2"] = [(float(a), float(b_), float(d), _child16(l), _child16(r)) for (a, b_, d), (l, r) in zip(f3, ch)]
     n, o = blk(0x28)
     sf = np.frombuffer(m, np.uint8, n * 8, o).reshape(-1, 8) if n else np.zeros((0, 8), np.uint8)
-    t["surf"] = [(_plane(int(r[0:2].view("<i2")[0])), int(r[2:4].view("<i2")[0]), int(r[4]) & 0x7, 0, int(r[6:8].view("<i2")[0]) if SURFACE_MATERIALS else -1) for r in sf]   # the surface's collision material index (an sbsp coll shader) only while SURFACE_MATERIALS is set (convert_h2bsp.collision_files(foot_map=): the OCEAN variant's .dcc); the .dcm and every other file see -1
+    t["surf"] = [(_plane(int(r[0:2].view("<i2")[0])), int(r[2:4].view("<i2")[0]), int(r[4]) & 0x7, 0, int(r[6:8].view("<i2")[0]) if SURFACE_MATERIALS and level else -1) for r in sf]   # the surface's collision material index (an sbsp coll shader) only while SURFACE_MATERIALS is set (convert_h2bsp.collision_files(foot_map=): the OCEAN variant's .dcc); the .dcm and every other file see -1
+    if SURFACE_MATERIALS and level:   # the OCEAN variant reads the indices: each must name one of the sbsp's collision materials (or -1); the count of any that does not is printed and stops the bake
+        bad = sum(1 for x in t["surf"] if not (x[4] == -1 or 0 <= x[4] < len(b.coll_shaders)))
+        print(f"h2_collision: {len(t['surf'])} level surfaces, {len(b.coll_shaders)} collision materials, {bad} surface material indices out of range")
+        assert bad == 0, f"{bad} surface material indices out of range"
     n, o = blk(0x30)
     t["edge"] = [tuple(int(x) & 0xFFFFFFFF for x in r) for r in np.frombuffer(m, "<i2", n * 6, o).reshape(-1, 6)] if n else []
     n, o = blk(0x38)
@@ -432,7 +436,7 @@ def definition_info(d: dict) -> dict:
 
 def level_tables(b):
     n, o = b.rg.block(b.rg.sbsp, h2bsp.SB_COLLISION[0])
-    return read_tables(b, o)
+    return read_tables(b, o, True)
 
 
 def definition_tables(b, k):
