@@ -26,6 +26,9 @@ NONE = 0xffffffff
 MAX_TAGS, MAX_DAMAGES, MAX_PROJECTILES = 65535, 48, 32
 
 
+PORT_APPENDED_TAGS = frozenset({("snd!", "sound\\sfx\\ui\\grunt_birthday_party")})   # tools/assets/fanfare_audio.py NAME
+
+
 def tagindex_rows(data):
     if len(data) < 8 or data[:4] != b"DCTI":
         raise ValueError("bad DCTI header")
@@ -118,7 +121,10 @@ def export(source, tagindex, weapons, info, definitions=None):
         ht.SCHEMA = None
     m = ht.HaloMap(source)
     expected = [(t.cls, t.path) for t in m.tags]
-    if tagindex_rows(tagindex) != expected:
+    rows = tagindex_rows(tagindex)
+    # Rows the port appends past the retail count (the skull fanfare sound, tools/assets/fanfare_audio.py) have no source tag; the retail prefix must still match
+    # row for row, so every native id / index in the sidecar keeps its DCTI position. The runtime checks the DCTI bytes by hash, not by count.
+    if rows[:len(expected)] != expected or any(r not in PORT_APPENDED_TAGS for r in rows[len(expected):]):
         raise ValueError("complete source/DCTI class/path mapping differs")
     if len(weapons) < 164 or weapons[:4] != b"DCWP" or not 14 <= struct.unpack_from("<H", weapons, 4)[0] <= 17:   # v15..v17 (#424) change the percep record, a response record's pad bytes and a trigger byte; the blocks read below (header offsets 36..68, projectile 200 B, damage 164 B, link 4 B) are as in v14
         raise ValueError("requires verified weapons.bin v14..v17")
