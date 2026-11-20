@@ -10,7 +10,7 @@ Widening (every row confirmed against the data of 10 BSPs: all surface loops clo
   node child: signed 24 bit, bit 23 = leaf, -1 (0xFFFFFF) = NONE (solid)  ->  u32 node | 0x80000000 | leaf | 0xFFFFFFFF
   plane designator / bsp2d child: s16 with bit 15 (flip / surface)       ->  u32 with bit 31
   surface flags: bits 1 two sided, 2 invisible, 4 climbable kept; 8 breakable and 16 / 32 dropped (a glass pane is plain solid: departure)
-  surface material: -1 for every surface (the H2 collision materials are shader references; a footstep type needs a name map: later)
+  surface material: the surface's own index into the sbsp's collision materials (shader references; the footstep type is a name map, convert_h2bsp.h2_foot_material, applied for Zanzibar's OCEAN variant only); instance surfaces -1
 Instances: an instance placed at position P, rotation rows (forward, left, up), scale s is merged into the level tree by sinking its own tree into the
 level's empty leaves it touches: at a level node the instance goes whole to the side its surface vertices lie on (within EPS) or, when they straddle
 the plane, into both sides (correct, only redundant). In every level leaf the instance's tree reaches, a new leaf lists the level leaf's surfaces and the
@@ -29,6 +29,7 @@ import h2bsp  # noqa: E402
 NONE32, LEAF = 0xFFFFFFFF, 0x80000000
 EPS = 1e-3
 TOUCH = 1e-4   # a region this close to a plane counts as touching it
+SURFACE_MATERIALS = False   # see level_tables: set around the OCEAN variant's collision_files call only
 CE_SIZES = (12, 16, 8, 8, 20, 12, 24, 16)   # nodes, planes, leaves, refs, bsp2d nodes, surfaces, edges, vertices (collision_features.Bsp.SIZES)
 
 
@@ -83,7 +84,7 @@ def read_tables(b: "h2bsp.Bsp", element: int) -> dict:
     t["n2"] = [(float(a), float(b_), float(d), _child16(l), _child16(r)) for (a, b_, d), (l, r) in zip(f3, ch)]
     n, o = blk(0x28)
     sf = np.frombuffer(m, np.uint8, n * 8, o).reshape(-1, 8) if n else np.zeros((0, 8), np.uint8)
-    t["surf"] = [(_plane(int(r[0:2].view("<i2")[0])), int(r[2:4].view("<i2")[0]), int(r[4]) & 0x7, 0, -1) for r in sf]
+    t["surf"] = [(_plane(int(r[0:2].view("<i2")[0])), int(r[2:4].view("<i2")[0]), int(r[4]) & 0x7, 0, int(r[6:8].view("<i2")[0]) if SURFACE_MATERIALS else -1) for r in sf]   # the surface's collision material index (an sbsp coll shader) only while SURFACE_MATERIALS is set (convert_h2bsp.collision_files(foot_map=): the OCEAN variant's .dcc); the .dcm and every other file see -1
     n, o = blk(0x30)
     t["edge"] = [tuple(int(x) & 0xFFFFFFFF for x in r) for r in np.frombuffer(m, "<i2", n * 6, o).reshape(-1, 6)] if n else []
     n, o = blk(0x38)
