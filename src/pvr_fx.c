@@ -40,6 +40,7 @@ void sh4der_lens_grain(uint32_t frame, float w, float h);
 #define FX_FOCUS_Z 436.0f   /* the blurred copy over the sharp frame */
 #define FX_THERMAL_Z 437.0f
 #define FX_WARM_FRAMES 3     /* #451: frames after a load / PVR reset in which the effects neither read nor draw (see sh4der_fx_forget) */
+#define FX_FADE_S 0.5f       /* #451 (Gouache): the eye layers, the glow, the rays and the shade map ease in over this long after the plain frames, no hard step */
 #define FX_BLACK_FRAMES 60   /* reads this dark in a row: the emulator hands the CPU a black frame (#277): the effects idle */
 
 
@@ -59,6 +60,8 @@ typedef struct {
 } fx_t;
 
 static fx_t *fx;
+static float fade_f;      /* #451: 0..1, the fade-in's progress (smoothstep of it scales the passes); reset by sh4der_fx_forget */
+static uint64_t fade_us;   /* the last draw's timer_us (the frame read's own t0): the fade's time base */
 static uint8_t warm_left;   /* #451: FX_WARM_FRAMES after every sh4der_fx_forget */
 static int row_eye, row_bloom, row_rays, row_curve, row_shafts, row_ca, row_taa;
 static int row_box, row_edge, row_copies, row_halo, row_read;   /* #132: the box step, the stored-inverted ray copies and glow passes (pvr_fx.h) */
@@ -540,6 +543,7 @@ void sh4der_fx_forget(void) {
         fx->black_run = 0; fx->dead = 0; fx->layer_n = 0;
     }
     warm_left = FX_WARM_FRAMES;
+    fade_f = 0.0f; fade_us = 0;
     shafts_ok = shafts_tried = 0;
     bloom_at = shafts_at = grain_at = 0;   /* #336: a new load asks at once */   /* the texture went with the PVR's; the RAM map stays and is cleared again */
 #if PVR_FX_LIVE
@@ -660,6 +664,13 @@ static void want_lens(int vig, int grain, int focus, int ao, int visor) {
 #endif
 }
 
+static void fade_layer(sh4der_look_layer_t *l, float k) {   /* a layer is blended by its COLOUR (alpha stays 255): the fade moves the colour to the layer's neutral */
+    for (int c = 0; c < 3; c++) {
+        if (l->kind == SH4DER_LOOK_MULTIPLY) l->rgb[c] = 1.0f + (l->rgb[c] - 1.0f) * k;   /* neutral 1 */
+        else if (l->kind != SH4DER_LOOK_INVERT) l->rgb[c] *= k;                           /* BOOST / ADD: neutral 0; INVERT is the white pair around an ADD, left as it is */
+    }
+}
+
 void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_lit, int paused) {
     if (!sh4der_fx_active()) {
         if (fx) release();
@@ -677,6 +688,12 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
     want_lens(row_vig, row_grain, row_focus && full_mode, row_ao, row_visor && full_mode);
     fx_t *s = fx;
     const uint64_t t0 = timer_us_gettime64();
+    if (fade_f < 1.0f) {   /* #451: dt from the read's own timer, the eye's 0.1 s clamp (a long first frame counts 0.1 s, never the whole fade) */
+        const float dt = fade_us && t0 > fade_us ? shz_fminf((float)(t0 - fade_us) * 1e-6f, 0.1f) : 1.0f / 30.0f;
+        fade_f = shz_fminf(fade_f + dt * (1.0f / FX_FADE_S), 1.0f);
+    }
+    fade_us = t0;
+    const float fade = fade_f * fade_f * (3.0f - 2.0f * fade_f);   /* smoothstep: no step at either end */
     const int glow_read = (row_bloom || row_rays) && s->bloom_ok;   /* the second sample a cell is the glow's source only: the eye, SH4FTS and the LENS page read raw (half the reads, Senior #303) */
     const unsigned id = glow_read && row_read ? frame_read_pairs(s->raw, s->dark, fb_w, fb_h) : sh4der_frame_read(s->raw, glow_read ? s->dark : NULL, fb_w, fb_h);
     read_us = (uint32_t)(timer_us_gettime64() - t0);
@@ -741,8 +758,8 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
     }
     if (row_shafts && shafts_ok && shade_buf) {   /* the read's dark cells cast away from the light (the demo's order: under the eye's layers and the glow) */
         const float toward = sun_share > 0.0f && !s->dead ? sh4der_shafts_toward(sun_facing) : 0.0f;
-        if (toward > 0.01f) {
-            sh4der_shafts_map(shade_buf, SH4DER_GLOW_TEX_W, s->raw, sun_u, sun_v, sh4der_shafts_depth(sh4der_fx_shafts_value(row_shafts), toward));
+        if (toward * fade > 0.01f) {
+            sh4der_shafts_map(shade_buf, SH4DER_GLOW_TEX_W, s->raw, sun_u, sun_v, sh4der_shafts_depth(sh4der_fx_shafts_value(row_shafts), toward * fade));
             sh4der_shafts_upload(&shafts_gpu, shade_buf);
             shade_dirty = 1;
             pvr_poly_hdr_t *const sh[1] = { &shafts_gpu.hdr };
@@ -753,18 +770,21 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
             shade_dirty = 0;
         }
     }
-    for (int i = 0; i < s->layer_n; i++) quad(&look_hdr[s->layers[i].kind], 0.0f, 0.0f, w, h, FX_LOOK_Z + 0.25f * (float)i, sh4der_look_argb(&s->layers[i]));
+    for (int i = 0; i < s->layer_n; i++) {
+        if (fade < 1.0f) fade_layer(&s->layers[i], fade);   /* #451 */
+        quad(&look_hdr[s->layers[i].kind], 0.0f, 0.0f, w, h, FX_LOOK_Z + 0.25f * (float)i, sh4der_look_argb(&s->layers[i]));
+    }
     float drawn = 0.0f;
     if (map_on && s->bloom_have) {
         /* A draw adds at most the map x 1: a strength past that is more passes. */
         s->bloom_now = SH4DER_GLOW_STRENGTH * sh4der_fx_bloom_value(row_bloom) * (s->layer_n && s->eye.gain < 1.0f ? shz_invf(s->eye.gain) : 1.0f);   /* the eye closed down: the glare grows */
-        float left = row_bloom ? s->bloom_now : 0.0f;
+        float left = row_bloom ? s->bloom_now * fade : 0.0f;
         drawn = shz_fminf(left, (float)sh4der_fx_halo_passes(row_halo));   /* #132: what the passes below can draw (a pass adds at most 1.0), the strength the next read unfeeds; outside the box nothing is drawn and the cells are never seen */
         const int feathered = row_box && row_edge;   /* #132 BOX EDGE: the grid covers only the box, no tile clip */
         pvr_poly_hdr_t *const bh[3] = { &s->bloom.hdr_big, &s->bloom.hdr_small, &s->bloom.hdr_darken };
         box_clip(bh, 3, w, h, !feathered);   /* #132 the box (HARD edge: the PVR tile clip) */
         if (drawn > 0.001f) halo_packed(&s->bloom, w, h, drawn, feathered);
-        left = row_rays && sun_share > 0.0f ? sun_share * sh4der_fx_rays_value(row_rays) : 0.0f;
+        left = row_rays && sun_share > 0.0f ? sun_share * sh4der_fx_rays_value(row_rays) * fade : 0.0f;
         rays_merged(&s->bloom, w, h, sun_u, sun_v, shz_fminf(left, 4.0f), sh4der_fx_copies(row_copies), feathered);   /* the old four passes' cap; 6 copies (RAY COPIES, #132): a longer, smoother streak than the default 4 */
     }
 #if PVR_FX_LIVE
@@ -801,7 +821,7 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
     if (row_vig && vig_classic) { if (!vig_set) vig_set = (uint8_t)sh4der_lens_vignette_setup(w, h); if (vig_set) sh4der_lens_vignette_draw(); }   /* #333 CLASSIC: DEBUG > LENS */
     else if (row_vig) { if (!vig_pvr_set) vig_pvr_set = (uint8_t)vig_pvr_setup(w, h); if (vig_pvr_set) vig_pvr_draw(); }   /* #333 PVR: the release vignette */
     if (row_grain && lens_ok) sh4der_lens_grain(lens_frame++, w, h);
-    sh4der_frame_next(&s->hist, s->layer_n ? s->eye.gain : 1.0f, s->layer_n ? s->eye.gain_ln : 0.0f, drawn);   /* this frame's stamp, and what it is drawn with */
+    sh4der_frame_next(&s->hist, s->layer_n ? 1.0f + fade * (s->eye.gain - 1.0f) : 1.0f, s->layer_n ? s->eye.gain_ln * fade : 0.0f, drawn);   /* #451: the gain this frame was drawn with while the layers fade in (the next read divides it out; gain_ln x fade is exact at 0 and 1) */   /* this frame's stamp, and what it is drawn with */
 }
 
 void sh4der_fx_stamp(void) {
