@@ -25500,12 +25500,30 @@ static int og_prepare(void) {
     if (!kind) return 0;
     if (kind == 2) ocean_sky_a30(&og_sky); else ocean_sky_zanzibar(&og_sky);
     og_env = kind == 2 ? 64u : OCEAN_ENV;   /* a30: 64 x 64 = 8 KB (the Parity gate: the water paid 15 KB net of the lazy reserve at 128); a reflection of a dusk sea is soft anyway */
-    if (!og_p_set || og_map != kind) {   /* the map's own start: the defaults, the shore field, the sun rows from its sky */
-        ocean_params_default(&og_p); og_p_set = 1; og_map = (uint8_t)kind; og_sea_off = 0.0f;
+    static uint8_t og_def_bsp = 255;
+    const unsigned a30_b = kind == 2 && campaign.state.bsp == 1;   /* a30_a (0) and a30_b (1) each start with their own tuned values */
+    if (!og_p_set || og_map != kind || (kind == 2 && og_def_bsp != (uint8_t)a30_b)) {   /* the map's own start: the defaults, the shore field, the sun rows from its sky */
+        ocean_params_default(&og_p); og_p_set = 1; og_map = (uint8_t)kind; og_sea_off = 0.0f; og_def_bsp = (uint8_t)a30_b;
         if (kind == 2) { og_p.mesh_width = 1.6f; og_band_on = 1; }   /* a30: wider, the mesh edge showed at the right (her b11) */
         og_sun_az = (int)(shz_atan2f(og_sky.sun[1], og_sky.sun[0]) * (180.0f / SHZ_F_PI) + 360.5f) % 360;
         og_sun_el = (int)(shz_asinf(og_sky.sun[2]) * (180.0f / SHZ_F_PI) + 0.5f);
         og_shore_build();
+        if (kind == 2) {
+            /* F-SKY-PARALLAX (Lead's call 2026-11-20): the sky parts near its origin now move with the camera as OpenCE draws them, so the sky's REAL planes are in world units: water z -65 (a30_a) / -87.4 (a30_b),
+             * ground -81 .. +3.5. The default SEA LEVEL is that plane; her tuned looks below keep every other value, her own sea levels (-124 for shot 46, 26 for shot 49) are the SEA LEVEL row's explicit
+             * offsets (-59 and +113.4 from the plane). Her b13 water shots 2026-11-20: shot 46 (eye z 59.20 = the a30_a start) -> a30_a, shot 49 -> a30_b (PROVISIONAL until she confirms which is which). */
+            if (!a30_b) {   /* shot 46 */
+                og_p.tris = 600; og_p.source = OCEAN_SRC_SKY; og_p.reflect = 2.0f; og_p.fresnel_power = 3.0f; og_p.env_mix = 0.9f; og_p.horizon_lift = 3.0f; og_p.body_gain = 3.5f;
+                og_p.glint_width = 150.0f; og_p.glint_strength = 0.9f; og_p.transmission = 0.6f; og_p.wave_scale = 6.25f; og_p.swell = 3.0f; og_p.ripple = 3.0f; og_p.ripple_speed = 4.0f;
+                og_p.wave_dir = 270.0f; og_p.ripple_dir = 90.0f; og_p.calm_width = 18.0f; og_p.calm_strength = 0.25f; og_p.near_wave = 4.0f; og_p.offshore_wave = 1.5f;
+                og_sun_az = 222; og_sun_el = 5; og_sun_set(); og_lift_cm = 0; og_fog = 1; og_env_mode = 1; og_flare_str = 0.25f; og_flare_wash = 0.35f;
+            } else {        /* shot 49 */
+                og_p.tris = 198; og_p.source = OCEAN_SRC_SKY; og_p.reflect = 2.3f; og_p.fresnel_power = 4.0f; og_p.env_mix = 1.0f; og_p.horizon_lift = 17.0f; og_p.body_gain = 0.5f;
+                og_p.glint_width = 120.0f; og_p.glint_strength = 0.5f; og_p.transmission = 3.0f; og_p.wave_scale = 8.0f; og_p.swell = 2.1f; og_p.ripple = 3.0f; og_p.ripple_speed = 4.0f;
+                og_p.wave_dir = 280.0f; og_p.ripple_dir = 90.0f; og_p.calm_width = 18.0f; og_p.calm_strength = 0.1f; og_p.near_wave = 1.0f; og_p.offshore_wave = 1.5f;
+                og_sun_az = 222; og_sun_el = 5; og_sun_set(); og_lift_cm = 0; og_fog = 1; og_env_mode = 1; og_flare_str = 1.0f; og_flare_wash = 0.4f;
+            }
+        }
         if (kind == 1) {   /* Zanzibar: her tuned values (b11 photo, 2026-11-19), the start of every match of this image */
             og_p.tris = 792; og_p.source = OCEAN_SRC_SKY; og_p.reflect = 1.3f; og_p.fresnel_power = 6.0f; og_p.env_mix = 0.8f; og_p.horizon_lift = 4.0f; og_p.body_gain = 4.0f;
             og_p.glint_width = 140.0f; og_p.glint_strength = 0.8f; og_p.transmission = 1.0f; og_p.wave_scale = 2.5f; og_p.swell = 1.0f; og_p.ripple = 0.6f; og_p.ripple_speed = 0.7f;
@@ -25513,6 +25531,7 @@ static int og_prepare(void) {
             og_sun_az = 9; og_sun_el = 40; og_sun_set(); og_sea_off = -0.25f; og_lift_cm = 60; og_fog = 1; og_env_mode = 1;
         }
     } else og_sun_set();
+    if (kind == 2) og_sky.sea_z = a30_b ? -87.4f : -65.0f;   /* the sky model's own water plane (tag units = wu), every prepare: ocean_sky_a30 gives 26 each time */
     og_band_k = 0.0f;
     if (kind == 2) {   /* a30: the sea is the sky model's water (a sky part at infinity): the water takes its place in the sky's depth order, over the sky's water part and under its ground part */
         og_band_k = og_band_on ? og_band_order() : 0.0f;   /* default WORLD depths: the SEA LEVEL row then shows */
@@ -28696,7 +28715,11 @@ static void load_sky_mesh(int sky, const char *name) {
             for (unsigned q = 0; q < part_count && first_part + q < h[6]; q++) {
                 uint32_t p[4];
                 memcpy(p, d + off[6] + (first_part + q) * 40 + 4, 16);   /* first vertex, count, first index, count */
-                if (!dcmd_part_fits(p, vcount, icount) || nv + p[1] > SKY_MAX_VERTICES || ni + p[3] > SKY_MAX_INDICES) continue;
+                if (!dcmd_part_fits(p, vcount, icount)) continue;
+                if (nv + p[1] > SKY_MAX_VERTICES || ni + p[3] > SKY_MAX_INDICES) {   /* Parity (2026-11-20): never a silent drop; a10's sky is 199 vertices / 1,008 indices today, the caps 288 / 1,536 */
+                    printf("SKY: sky mesh %d part %u not loaded: %lu vertices / %lu indices would pass the caps %d / %d (loaded %u / %u)\n", sky, (unsigned)(first_part + q), (unsigned long)p[1], (unsigned long)p[3], SKY_MAX_VERTICES, SKY_MAX_INDICES, nv, ni);
+                    continue;
+                }
                 for (uint32_t i = 0; i < p[1]; i++) {
                     const uint8_t *src = d + off[7] + (p[0] + i) * 24;
                     int16_t uv[2];
@@ -28870,7 +28893,7 @@ static int sky_mesh_backdrop(void) {
  * clouds, rings...). One sky resident; it reloads when the cluster's sky changes. */
 #define GSKY_MAX_PARTS 48
 #define SKY_COMPOSITE_BASE 0x80   /* convert_bsp.py: the bitmaps.pak data index of a sky cloud composite is this + the picture's map scale */
-typedef struct { pvr_poly_hdr_t hdr; int entry; uint16_t first, count, v0, vn; uint8_t blended, sheen, cloud; float slide; } gsky_part_t;   /* cloud (#453): the plain picture tile x the vertex alpha (the cover mask), only the uv slides */   /* slide: u repeats of the part's map per second (cloud drift), 0 none; v0 / vn its vertices in gsky.v */
+typedef struct { pvr_poly_hdr_t hdr; int entry; uint16_t first, count, v0, vn; uint8_t blended, sheen, cloud, near; float slide, k; } gsky_part_t;   /* near (F-SKY-PARALLAX): the part moves with the camera, k its unit-radius scale */   /* cloud (#453): the plain picture tile x the vertex alpha (the cover mask), only the uv slides */   /* slide: u repeats of the part's map per second (cloud drift), 0 none; v0 / vn its vertices in gsky.v */
 static struct {
     int sky;
     uint16_t nv, ni, np;
@@ -29097,14 +29120,17 @@ static void gsky_load(int sky) {
                     for (int c = 0; c < 3; c++) gsky.idx[ni++] = (uint16_t)(nv + src[i + c]);
             gp->count = (uint16_t)(ni - gp->first);
             {   /* #452: the model's lowest elevation, and the picture's edge: a part whose v stays inside the map clamps in v (the PVR wraps by default: bilinear at the last row blends in the FIRST row, a thin line of the opposite edge's colour) */
-                float vlo = 1e9f, vhi = -1e9f;
+                float vlo = 1e9f, vhi = -1e9f, minl = 1e30f, mel = 10.0f;
                 for (uint32_t i = 0; i < p[1]; i++) {
                     const float *q = gsky.v[nv + i];
                     const float len = shz_sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
-                    if (len > 1e-6f && !(shader_flags & MODEL_SHADER_SKY_WATER)) { const float el = shz_atan2f(q[2], shz_sqrtf(q[0] * q[0] + q[1] * q[1])); if (el < gsky.edge_el) gsky.edge_el = el; }
+                    if (len < minl) minl = len;
+                    if (len > 1e-6f && !(shader_flags & MODEL_SHADER_SKY_WATER)) { const float el = shz_atan2f(q[2], shz_sqrtf(q[0] * q[0] + q[1] * q[1])); if (el < mel) mel = el; }
                     if (q[4] < vlo) vlo = q[4];
                     if (q[4] > vhi) vhi = q[4];
                 }
+                gp->near = (uint8_t)(gsky.np > 0 && p[1] && sky_part_is_near(minl));   /* F-SKY-PARALLAX: the nearest vertex under 5,000 tag units: the part moves with the camera */
+                if (!gp->near && mel < gsky.edge_el) gsky.edge_el = mel;   /* the fade closes the lowest edge of the parts that stay put */
                 if (!gp->cloud && gp->slide == 0.0f && vlo >= -0.001f && vhi <= 1.001f && p[1])
                     gp->hdr.mode2 = (gp->hdr.mode2 & ~PVR_TA_PM2_UVCLAMP_MASK) | ((uint32_t)PVR_UVCLAMP_V << PVR_TA_PM2_UVCLAMP_SHIFT);
             }
@@ -29126,6 +29152,7 @@ static void gsky_load(int sky) {
             float r2 = 0.0f;
             for (unsigned i = gp->v0; i < (unsigned)gp->v0 + gp->vn; i++) { shz_vec3_t q = shz_vec3_init(gsky.v[i][0], gsky.v[i][1], gsky.v[i][2]); const float d = shz_vec3_dot(q, q); if (d > r2) r2 = d; }
             const float part_inv = r2 > 0.0f ? shz_invf(shz_sqrtf(r2)) : 0.0f;
+            gsky.part[p].k = part_inv;   /* F-SKY-PARALLAX: a near part's (P - C) is scaled by this too */
             for (unsigned i = gp->v0; i < (unsigned)gp->v0 + gp->vn; i++) for (int c = 0; c < 3; c++) gsky.v[i][c] *= part_inv;
         }
     }
@@ -29301,9 +29328,11 @@ static void gsky_draw(int blended) {
         if (!xv) {   /* the part's own vertices, camera rotation only (the sky never moves), the cloud drift and the stage's texture animation: made here, once, in the shared scratch */
             if (gp->vn > SKY_MAX_VERTICES) continue;   /* never true: gsky_load refuses such a part with a SKY row (nothing in the real skies is over 222) */
             const unsigned sp = gp->sheen && p ? p - 1u : p;   /* a sheen shares its ring's vertices and moves with the ring's texture animation (it did when the ring's range was moved) */
+            const int moves = gp->near && gp->k > 0.0f;   /* F-SKY-PARALLAX: view = (P - C) x k, CE render_sky.c:250-264; the parts that stay put are rotation only */
+            const shz_vec3_t eye_k = shz_vec3_init(cam[0] * gp->k, cam[1] * gp->k, cam[2] * gp->k);
             for (unsigned i = 0; i < gp->vn; i++) {
                 const float *src = gsky.v[gp->v0 + i];
-                const shz_vec3_t pv = shz_vec3_init(src[0], src[1], src[2]);
+                const shz_vec3_t pv = moves ? shz_vec3_sub(shz_vec3_init(src[0], src[1], src[2]), eye_k) : shz_vec3_init(src[0], src[1], src[2]);
                 for (int k = 0; k < 3; k++) scratch[i][k] = shz_vec3_dot(pv, view_axis[k]);   /* SH4ZAM: camera rotation only (the sky never moves) */
                 for (int k = 3; k < 8; k++) scratch[i][k] = src[k];
             }
