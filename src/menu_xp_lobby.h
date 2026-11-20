@@ -1,41 +1,54 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* The crossplay lobby's roster when more than two players fit a PC host's game (broadband: up to OPENCE_XP_PLAYERS, 16).
- * Two plates no longer fit the JOIN page's panel past four players, so a larger roster is a compact list in two columns:
- * Team Slayer red on the left and blue on the right under their team headings, each in roster order; free for all the
- * first half on the left and the rest on the right. Two players or fewer keep the two plates (the modem's page is unchanged).
+ * One column of cards on the right of the JOIN / HOST page (Cortana's SPEC 2026-11-20, sec. 1, the lobby16 boards): a card of 20 px on a 22 px pitch from y 74,
+ * x 334, 270 wide. Team Slayer: the red players first (their block), then the blue block 8 px lower; free for all in roster order with no gap. The open slots
+ * (capacity past the players) are quiet cards after them. Two players or fewer keep the two plates (the modem's page is unchanged).
  * Pure geometry, no drawing: menu_draw.c draws it and tests/xp_lobby_layout_test.c checks it. */
 #ifndef DCE_MENU_XP_LOBBY_H
 #define DCE_MENU_XP_LOBBY_H
 #include <stdint.h>
 #include "xp_name.h"   /* MP_DC_MARK: the lobby list draws it */
 
-#define XP_LOBBY_MAX 16u   /* OPENCE_XP_PLAYERS (menu_net.c asserts it); the 16-line layout is the 8-line one grown, until Cortana's spec for it lands */
-#define XP_LOBBY_ROW 18   /* one name line (MW_FONT_SMALL is 14 px tall on the 640 x 480 page) */
-#define XP_LOBBY_TALL 12u       /* a column longer than this (a one-sided Team Slayer game of 13..16) ... */
-#define XP_LOBBY_ROW_TIGHT 15   /* ... takes this pitch, so 16 names, the note and the experimental line still end above the footer. INTERIM: Cortana's 16-player spec replaces it */
-#define XP_LOBBY_HEAD 18  /* a team heading over its column */
-#define XP_LOBBY_GAP 16   /* between the two columns */
+#define XP_LOBBY_MAX 16u          /* OPENCE_XP_PLAYERS (menu_net.c asserts it): the cards and the open slots of one room */
+#define XP_LOBBY_CARD_H 20        /* a card: one ITEM line (cap height 10) with air above and below */
+#define XP_LOBBY_PITCH 22         /* card + 2 px */
+#define XP_LOBBY_TOP 74           /* the first card: the header line at baseline 52, the experimental line at 66 */
+#define XP_LOBBY_HEADER_Y 52      /* PLAYERS  n / cap, SMALL, white */
+#define XP_LOBBY_NOTE_Y 66        /* Experimental: 16 players., SMALL, amber at 70 % (only past the tested count) */
+#define XP_LOBBY_X 334            /* MD_CARD_X .. MD_CARD_R: the right-hand panel */
+#define XP_LOBBY_W 270
+#define XP_LOBBY_TEAM_GAP 8       /* between the red block and the blue one, and before the open slots of a team game */
+#define XP_LOBBY_WASH_PCT 62      /* a team card's wash: 62 % of its width (167 px of 270), a gradient from alpha 150 to 0 */
+#define XP_LOBBY_EDGE_TEAM 2      /* a team card's edge: the heading hue, full card height, at its left */
+#define XP_LOBBY_EDGE_FFA 3       /* a free for all card's edge: the player's armour colour (the CUSTOMISE row) */
+#define XP_LOBBY_EXPERIMENTAL_CAP 16u   /* the experimental line shows for a room of this size only (Gouache 2026-11-20: 9..15 are not experimental) */
+#define XP_LOBBY_OPEN_ARGB 0x2e060a10u   /* an open slot: MW_CARD at alpha 46 (half the mock's 92): no outline, no word, no edge (Gouache 2026-11-20) */
 
-typedef struct { int16_t x, y, w; uint8_t column; } xp_lobby_cell_t;
+/* x, y: the card's top-left; h: XP_LOBBY_CARD_H; column: 0 red / 1 blue in a team game (0 otherwise); open: 1 for an open slot (no player) */
+typedef struct { int16_t x, y, w, h; uint8_t column, open; } xp_lobby_cell_t;
 
-/* n players (1..XP_LOBBY_MAX); teams: Team Slayer, team[i] 0 red / 1 blue; the roster's box from x, w wide, from top.
- * Fills out[0..n) with each player's line and returns the y under the last line (the note goes there). */
-static inline int xp_lobby_layout(unsigned n, int teams, const uint8_t *team, int x, int w, int top, xp_lobby_cell_t *out) {
+/* n players (0..XP_LOBBY_MAX) in roster order, cap slots of the room (n..cap are open; cap < n is raised to n); teams: Team Slayer, team[i] 0 red / 1 blue.
+ * Fills out[i] for player i and out[n..cap) for the open slots, and returns the y under the last card (top when there is none). */
+static inline int xp_lobby_layout(unsigned n, unsigned cap, int teams, const uint8_t *team, int x, int w, int top, xp_lobby_cell_t *out) {
     if (n > XP_LOBBY_MAX) n = XP_LOBBY_MAX;
-    const int col_w = (w - XP_LOBBY_GAP) / 2, first = top + (teams ? XP_LOBBY_HEAD : 0);
-    unsigned rows[2] = { 0, 0 }, count[2] = { 0, 0 };
-    const unsigned half = (n + 1u) / 2u;
-    for (unsigned i = 0; i < n; ++i) count[teams ? (team[i] & 1u) : (i < half ? 0u : 1u)]++;
-    const int pitch = (count[0] > count[1] ? count[0] : count[1]) > XP_LOBBY_TALL ? XP_LOBBY_ROW_TIGHT : XP_LOBBY_ROW;
-    for (unsigned i = 0; i < n; ++i) {
-        const unsigned c = teams ? (team[i] & 1u) : (i < half ? 0u : 1u);
-        out[i].column = (uint8_t)c;
-        out[i].x = (int16_t)(x + (int)c * (col_w + XP_LOBBY_GAP));
-        out[i].w = (int16_t)col_w;
-        out[i].y = (int16_t)(first + (int)rows[c] * pitch);
-        rows[c]++;
+    if (cap > XP_LOBBY_MAX) cap = XP_LOBBY_MAX;
+    if (cap < n) cap = n;
+    int y = top, end = top, placed = 0;
+    for (unsigned g = 0; g < 3u; ++g) {   /* group 0: red players (all of them free for all), 1: blue players, 2: open slots */
+        unsigned members = 0;
+        for (unsigned i = 0; i < cap; ++i) {
+            const int open = i >= n;
+            const unsigned c = open ? 2u : (teams ? (team[i] & 1u) : 0u);
+            if (c != g) continue;
+            if (!members && placed && teams) y += XP_LOBBY_TEAM_GAP;
+            members++;
+            out[i].x = (int16_t)x; out[i].y = (int16_t)y; out[i].w = (int16_t)w; out[i].h = XP_LOBBY_CARD_H;
+            out[i].column = (uint8_t)(g < 2u ? g : 0u); out[i].open = (uint8_t)open;
+            end = y + XP_LOBBY_CARD_H;
+            y += XP_LOBBY_PITCH;
+            placed++;
+        }
     }
-    const unsigned most = rows[0] > rows[1] ? rows[0] : rows[1];
-    return first + (int)most * pitch;
+    return placed ? end : top;
 }
 #endif

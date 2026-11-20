@@ -20630,14 +20630,6 @@
 "text": "{TAG} wiped the dust off it",
 "tr": "{TAG} wischte den Staub davon ab"
 },
-{
-"text": "RED TEAM",
-"tr": "TEAM ROT"
-},
-{
-"text": "BLUE TEAM",
-"tr": "TEAM BLAU"
-},
   {
    "text": "\t%b-button =quit",
    "tr": "\t%b-button =verlassen"

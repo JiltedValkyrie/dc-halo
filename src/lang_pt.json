@@ -20645,15 +20645,7 @@
    "text": "uplink",
    "tr": "uplink"
   },
-  {
-   "text": "RED TEAM",
-   "tr": "VERMELHO"
-  },
-  {
-   "text": "BLUE TEAM",
-   "tr": "AZUL"
-  },
-  {
+      {
    "text": "\t%b-button =quit",
    "tr": "\t%b-button =sair"
   },

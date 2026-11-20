@@ -20630,15 +20630,7 @@
    "text": "| | | on you... LOSR.\"",
    "tr": "| | | sur vous... LOSR.\""
   },
-  {
-   "text": "RED TEAM",
-   "tr": "ÉQUIPE ROUGE"
-  },
-  {
-   "text": "BLUE TEAM",
-   "tr": "ÉQUIPE BLEUE"
-  },
-  {
+      {
    "text": "\t%b-button =quit",
    "tr": "\t%b-button =quitter"
   },

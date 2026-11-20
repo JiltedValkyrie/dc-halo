@@ -59,4 +59,14 @@ static inline void mp_change_colour(int teams, int team, unsigned row, float rgb
     rgb[2] = (float)(c & 0xFFu) / 255.0f;
 }
 
+/* The team hues of a team game's cards (the lobby's roster, the CARNAGE REPORT's and the scoreboard's rows; SPEC 2026-11-20): OpenCE game_engine.c:2267-2276
+ * team_colors, red (0.6, 0.3, 0.3) and blue (0.3, 0.3, 0.6); the heading and the edge a quarter lighter (+0.25 a channel). The wash is the team hue at alpha
+ * MP_TEAM_WASH_ALPHA at its left end and 0 at its right (one gradient quad). */
+#define MP_TEAM_RED 0xff994d4du
+#define MP_TEAM_BLUE 0xff4d4d99u
+#define MP_TEAM_HEAD_RED 0xffd98c8cu
+#define MP_TEAM_HEAD_BLUE 0xff8c8cd9u
+#define MP_TEAM_WASH_ALPHA 150u
+#define MP_TEAM_FFA_EDGE 0xff5e6a74u   /* a free for all card's edge: MW_FAINT (94, 106, 116) */
+
 #endif
