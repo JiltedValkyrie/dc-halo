@@ -49057,6 +49057,7 @@ _Static_assert(MP_ITEMS_MAX + MP_BOT_FLIP_ROWS <= MP_BOT_ITEM_BITS, "every netga
 #include "mp_bot_inv.h"     /* what a bot carries and takes (F-MP-BOT-AMMO, F-MP-BOT-TAKE) */
 #include "mp_bot_drive.h"   /* #209: a bot at the wheel, its pad */
 #include "mp_carnage.h"   /* the CARNAGE REPORT (F15.e) */
+#include "xp_name.h"      /* a Dreamcast console's name ending on the crossplay path (mp_native_name) */
 #include "postgame_cap.h"   /* the postgame drain's wall cap */
 #include "mp_types.h"     /* the GAME TYPE row: the retail variants and their SCORE rows (F15.mode) */
 #include "mp_modes.h"     /* the game types' rules: King, CTF, Oddball, Race (one state in the match) */
@@ -49168,7 +49169,8 @@ typedef struct {
     int16_t pose_actor;
     uint8_t grenades[OPENCE_XP_PLAYERS][2], grenade_type[OPENCE_XP_PLAYERS], start, ready;
     uint8_t team[OPENCE_XP_PLAYERS], teams; /* the host's team per roster player (opence_content_teams); teams: Team Slayer */
-    char name[OPENCE_XP_PLAYERS][OPENCE_CONTENT_NAME + 1u]; /* the host's roster names (opence_content_name), the HUD's game.name[] */
+    char name[OPENCE_XP_PLAYERS][OPENCE_CONTENT_NAME + 1u]; /* the host's roster names (opence_content_name), the HUD's game.name[]; a Dreamcast's "(F)" / "(M)" ending cut off (mp_native_name) */
+    mp_player_mask_t female;   /* by game slot: the roster's Dreamcast players whose name ended "(F)" (src/xp_name.h); joined into mp_female_players at the match's start */
     float bounding_offset[3];
     int8_t desired_weapon, desired_grenade, desired_zoom;
     uint8_t crouch;
@@ -53278,6 +53280,17 @@ static void mp_native_name(mp_run_t *r,unsigned slot,const uint8_t wide[24]) {
     const int g=mp_native_game_slot(r,slot);
     if (slot>=OPENCE_XP_PLAYERS || g<0 || g>=MP_MAX_PLAYERS) return;
     opence_content_name(wide,r->native->name[slot]);
+    {   /* src/xp_name.h: an exact trailing "(F)" / "(M)" is a Dreamcast console and its player's SEX; cut off here, once, so the HUD, the kill feed, the report and the VMU
+         * leaderboard all show the clean name. Any other name: not a Dreamcast, the male body (a PC host carries no sex). This console's own slot: the menu's sex, always a Dreamcast. */
+        const int tag=xp_name_strip(r->native->name[slot]);
+        const mp_player_mask_t bit=(mp_player_mask_t)(1u<<g);
+        if (g==0 || tag!=XP_NAME_NONE) r->match.game.dreamcast|=bit; else r->match.game.dreamcast&=(mp_player_mask_t)~bit;
+        if (g!=0) {
+            if (tag==XP_NAME_FEMALE) r->native->female|=bit; else r->native->female&=(mp_player_mask_t)~bit;
+            /* a player who joins the running match: the female body only when its mesh is resident (it loads at the match's start when the roster has one; never mid-match) */
+            if (tag==XP_NAME_FEMALE && mp_female_mesh) mp_female_players|=bit; else mp_female_players&=(mp_player_mask_t)~bit;
+        }
+    }
     r->match.game.name[g]=r->native->name[slot];
 }
 /* A player the host added to the running match (opence_lobby_queue_joined): the unit inbox, the authority, the game slot,
@@ -54389,6 +54402,10 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
                 mp_female_players = (mp_player_mask_t)net_roster_female_mask(mp_female_players, wf, mp_level_me(r), r->online.ticket.humans, r->match.game.count);
             }
         }
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        if (r->native) mp_female_players |= r->native->female;   /* the roster's Dreamcast women (mp_native_name read their names above): after the mask was made, before the level loads the female mesh */
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
         memset(r->trig, 0, sizeof(r->trig)); memset(r->pitch, 0, sizeof(r->pitch));
         r->ready = 0; r->end_ticks = 0; r->row_checked = 0; mp_leave = 0;
         mp_sound_queue_init(&r->sq); r->sound_said = 0;   /* game_engine_intialize_queued_sounds: each match */

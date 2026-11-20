@@ -121,6 +121,9 @@ typedef struct {
     int32_t team_score[MP_MAX_PLAYERS];       /* slayer_globals.team_score: team index (free for all: the slot) */
     int32_t betrayal[MP_MAX_PLAYERS];         /* game_engine_betrayal_penalty (game_engine.c:5087): ticks added to the player's next respawn timer */
     const char *name[MP_MAX_PLAYERS];         /* a network match: each player's name, this console's in row 0; NULL offline (mp_hud_name) */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    mp_player_mask_t dreamcast;               /* a native crossplay match: bit p = player p is a Dreamcast console (src/xp_name.h: its name ended "(F)" / "(M)"; this console's own bit too). The carnage report and the scoreboard draw "DC" after the name */
+#endif
     uint8_t count;                            /* players in the game, slots 0..count-1 */
     uint8_t over;                             /* game_engine_end_game called */
     uint8_t bot_row[MP_LOCAL_PLAYERS - 1];    /* #169 S0: name row k draws mp_hud_bot_names[bot_row[k] - 1] (mp_hud_bot_draw); 0 = row k itself */

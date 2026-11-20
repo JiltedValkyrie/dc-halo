@@ -7,6 +7,7 @@
 #ifndef DCE_MENU_XP_LOBBY_H
 #define DCE_MENU_XP_LOBBY_H
 #include <stdint.h>
+#include "xp_name.h"   /* MP_DC_MARK: the lobby list draws it */
 
 #define XP_LOBBY_MAX 16u   /* OPENCE_XP_PLAYERS (menu_net.c asserts it); the 16-line layout is the 8-line one grown, until Cortana's spec for it lands */
 #define XP_LOBBY_ROW 18   /* one name line (MW_FONT_SMALL is 14 px tall on the 640 x 480 page) */
