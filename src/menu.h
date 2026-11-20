@@ -61,8 +61,10 @@ typedef struct menu_xp_roster {
     uint8_t capacity;
     uint16_t dreamcast;   /* bit i: roster player i is a Dreamcast console (src/xp_name.h): "DC" after the name */
     uint8_t team[MENU_XP_ROSTER_MAX];
+    uint8_t colour[MENU_XP_ROSTER_MAX];   /* each player's armour colour as the host's record says it (network_player primary_color_index, record byte 24): 0..17 a CUSTOMISE row, XP_COLOUR_NONE past it; the lobby draws the FFA card's 3 px edge in it (F-LOBBY16) */
     char name[MENU_XP_ROSTER_MAX][NET_NAME_LEN + 1];
 } menu_xp_roster_t;
+#define XP_COLOUR_NONE 255u
 #define MENU_MP_JOIN_ADDR 12     /* JOIN: 4 octets x 3 digits ("192.168.001.020") */
 #define MENU_MP_JOIN_PORT 5      /* the port: 5 fixed digits ("05150") */
 #define MENU_MP_JOIN_DIGITS (MENU_MP_JOIN_ADDR + MENU_MP_JOIN_PORT)
