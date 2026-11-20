@@ -19,7 +19,7 @@ int main(int argc, char **argv) {
     FILE *f = fopen(argv[2], "rb"); if (!f) return 2;
     static uint8_t buf[1 << 18]; const size_t n = fread(buf, 1, sizeof(buf), f); fclose(f);
     ost_img_t im; if (!ost_open(&im, buf, n)) { fprintf(stderr, "bad story bin\n"); return 2; }
-    mw_sink_t sink = { NULL, s_rect, s_text, s_width, NULL, NULL, NULL };
+    mw_sink_t sink = { NULL, s_rect, s_text, s_width, NULL, NULL, NULL, NULL };
     const int base = 100, bottom = base + 4 * 14, w = 288 - 16;   /* menu_draw.c PANEL_TEXT_X 16, PANEL_VALUE_R 288, PANEL_NOTE_LINES 3 + PANEL_DIM_LINES 2 */
     int worst_y = 0, worst_n = 0, worst_pct = 100, worst_c = 0, c1_pct = 0, c1_n = 0, c1_y = 0, fail = 0;
     for (unsigned k = 1; k <= OPC_CONTRACTS; k++) {

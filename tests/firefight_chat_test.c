@@ -22,7 +22,7 @@ static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t
     (void)u;
     if (text_count < 128) { text_t *t = &texts[text_count++]; t->font = f; t->x = x; t->base = b; t->pct = pct; t->argb = argb; t->width = rec_width(NULL, f, s, pct); snprintf(t->text, sizeof(t->text), "%s", s); }
 }
-static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL, NULL, NULL };
+static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL, NULL, NULL, NULL };
 
 static int rule_of(const char *text) { ffc_parse_t p; ffc_parse(text, &p); return p.rule; }
 static int intent_of(const char *text) { ffc_parse_t p; ffc_parse(text, &p); return p.intent; }

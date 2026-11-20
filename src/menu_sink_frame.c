@@ -61,6 +61,44 @@ static void frame_rect(void *user, int x, int y, int w, int h, uint32_t argb) {
     }
 }
 
+/* A horizontal ramp, each column its own colour and alpha (fixed point: one division a rect, none a column). The frame's pixel holds 4 bits of alpha and 4 of each colour: a ramp
+ * of alpha 150 -> 0 has 10 levels, so the result is DITHERED by a 4 x 4 ordered pattern on the frame's own coordinates (nib: v / 17, the expected value is the exact 8 bit
+ * value), the bands never show. Over a pixel the frame already holds it blends as frame_rect does (the card under the wash), over an empty pixel the colour and the dithered
+ * alpha stay (the 3D scene shows through the rest). */
+static const uint8_t bayer4[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
+static inline unsigned nib(unsigned v) { return (v * 241u) >> 12; }   /* v / 17, exact for v <= 270 */
+static void frame_grad(void *user, int x, int y, int w, int h, uint32_t argb_left, uint32_t argb_right) {
+    menu_frame_t *f = user;
+    const int x0 = x, w0 = w;
+    if (w0 <= 0 || h <= 0) return;
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x + w > f->w) w = f->w - x;
+    if (y + h > f->h) h = f->h - y;
+    if (w <= 0 || h <= 0) return;
+    const unsigned step = 65536u / (unsigned)w0;
+    const int la = (int)(argb_left >> 24), lr = (int)((argb_left >> 16) & 255), lg = (int)((argb_left >> 8) & 255), lb = (int)(argb_left & 255);
+    const int da = (int)(argb_right >> 24) - la, dr = (int)((argb_right >> 16) & 255) - lr, dg = (int)((argb_right >> 8) & 255) - lg, db = (int)(argb_right & 255) - lb;
+    for (int col = 0; col < w; col++) {
+        const int pos = (int)(step * (unsigned)(x + col - x0) + step / 2u);   /* the column's centre, 0..65535 */
+        const unsigned a = (unsigned)(la + (da * pos >> 16)), sr = (unsigned)(lr + (dr * pos >> 16)), sg = (unsigned)(lg + (dg * pos >> 16)), sb = (unsigned)(lb + (db * pos >> 16));
+        if (!a) continue;
+        for (int row = y; row < y + h; row++) {
+            const unsigned t = bayer4[(row & 3) * 4 + ((x + col) & 3)];
+            uint16_t *d = f->pixels + row * f->w + x + col;
+            const unsigned p = *d;
+            if (p >> 12) {
+                const unsigned r8 = (p >> 8 & 15) * 17, g8 = (p >> 4 & 15) * 17, b8 = (p & 15) * 17;
+                const unsigned r = nib(div255_round(r8 * (255 - a) + sr * a) + t), g = nib(div255_round(g8 * (255 - a) + sg * a) + t), b = nib(div255_round(b8 * (255 - a) + sb * a) + t);
+                *d = (uint16_t)(0xf000 | (r > 15 ? 15 : r) << 8 | (g > 15 ? 15 : g) << 4 | (b > 15 ? 15 : b));
+            } else {
+                const unsigned n = nib(a + t);
+                if (n) *d = (uint16_t)((n > 15 ? 15 : n) << 12 | nib(sr + t) << 8 | nib(sg + t) << 4 | nib(sb + t));
+            }
+        }
+    }
+}
+
 static void frame_text(void *user, mw_font_t font, int x, int baseline, const char *s, uint32_t argb, int scale_pct) {
     menu_frame_t *f = user;
     font_id_t id = menu_page_font(font, &scale_pct);
@@ -149,4 +187,5 @@ void menu_frame_sink(mw_sink_t *sink, menu_frame_t *frame) {
     sink->glow = frame_glow;
     sink->image = frame_image;
     sink->layer = NULL;   /* the frame is drawn in order: a pop-up drawn last is on top */
+    sink->grad = frame_grad;
 }

@@ -27,7 +27,16 @@ typedef struct {
      * sorts by depth, not by order: every page rect at one depth and every letter nearer (hud.c), so a page's rows read through a later card (#264, her b13 shot 2026-11-10). Between up 1 and
      * up 0 everything sits in front of the page (menu_sink_hud.c hud_layer). Every pop-up (pop_card, confirm_card, the load error, the MULTIPLAYER failure) opens and closes it. */
     void (*layer)(void *user, int up);
+    /* A rect that fades from argb_left to argb_right across its width (the lobby's and the carnage's team wash, alpha 150 -> 0). OPTIONAL and LAST (the positional sinks of the tests
+     * stay in order): NULL = no gradient, mw_grad returns 0 and the page draws NO wash (Gouache 2026-11-20: a gradient or none, never steps). The title menu's CPU frame dithers the
+     * 4 bit alpha, the HUD quads are one Gouraud quad. */
+    void (*grad)(void *user, int x, int y, int w, int h, uint32_t argb_left, uint32_t argb_right);
 } mw_sink_t;
+static inline int mw_grad(const mw_sink_t *s, int x, int y, int w, int h, uint32_t argb_left, uint32_t argb_right) {
+    if (!s->grad || w <= 0 || h <= 0) return 0;
+    s->grad(s->user, x, y, w, h, argb_left, argb_right);
+    return 1;
+}
 mw_sink_t mw_lang_sink(const mw_sink_t *s);   /* lang.h: the sink with lang_tr in front of its text and width; English, the sink itself */
 static inline void mw_layer(const mw_sink_t *s, int up) { if (s->layer) s->layer(s->user, up); }
 #define MW_IMAGE_BEGIN (-1)

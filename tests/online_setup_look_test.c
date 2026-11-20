@@ -41,7 +41,7 @@ static int count(const char *s) { int n = 0; for (const char *p = drawn; (p = st
 static menu_t m;
 static uint8_t why_next;   /* #339: the held reason the next draw's view carries */
 static void draw(const char *name, int page, int state, int ind, int trying, int lost) {
-    const mw_sink_t sink = { NULL, rect, text, width, NULL, NULL, NULL };
+    const mw_sink_t sink = { NULL, rect, text, width, NULL, NULL, NULL, NULL };
     const menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 0, "v0.5.5 Build 8 (host)", "", NULL, 1 };
     menu_init(&m);
     m.page = (menu_page_t)page; m.mp_hub_row = MP_HUB_SETUP; m.mp_leave_row = MP_LEAVE_STAY;

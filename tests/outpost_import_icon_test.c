@@ -15,7 +15,7 @@ static int failures;
 #define CHECK(c) do { if (!(c)) { fprintf(stderr, "outpost_import_icon_test: line %d: %s\n", __LINE__, #c); failures++; } } while (0)
 
 int main(void) {
-    const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL, NULL, NULL };
+    const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL, NULL, NULL, NULL };
     CHECK(OPI_QUADS == 2 + OPI_SHAPE_N && OPI_SHAPE_N == 9);
     CHECK(opi_size(1) == 16 && opi_size(2) == 26 && opi_size(0) == 16);
     for (int scale = 1; scale <= 3; scale++) {

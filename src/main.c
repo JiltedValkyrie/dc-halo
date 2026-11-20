@@ -275,7 +275,7 @@ static void draw_menu(const menu_t *m, int controller, uint64_t now) {
     mw_sink_t sink;
     menu_hud_t hud;
     if (resident_menu) {
-        menu_hud_sink(&sink, &hud, level_menu_rect);   /* World remains behind the resident menu. */
+        menu_hud_sink_grad(&sink, &hud, level_menu_rect, level_menu_grad);   /* World remains behind the resident menu. */
         menu_draw_page(&sink, m, &info);
         return;
     }

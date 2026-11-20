@@ -53,7 +53,7 @@ static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t
     }
 }
 static void rec_glow(void *u, int x, int y, int w, int h) { (void)u; if (dump) printf("G %d %d %d %d\n", x, y, w, h); }
-static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, rec_glow, NULL, NULL };
+static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, rec_glow, NULL, NULL, NULL };
 static const char *section_name(unsigned s) { return s == 0 ? "BEGINNING" : "FINAL"; }
 
 static void cap_of(mw_font_t f, int pct, int *top, int *bottom) {
