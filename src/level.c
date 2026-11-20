@@ -29006,6 +29006,7 @@ static void gsky_load(int sky) {
             memcpy(&shader, part, 2);
             memcpy(p, part + 4, 16);   /* first vertex, count, first index, count */
             if (shader < 0 || shader >= h[4] || !dcmd_part_fits(p, vcount, icount) || nv + p[1] > vcount || ni + p[3] > icount) continue;
+            if (p[1] > SKY_MAX_VERTICES) { printf("SKY: sky %d part %u has %lu vertices, over the %d the per-part transform holds: not drawn\n", sky, (unsigned)(first_part + q), (unsigned long)p[1], SKY_MAX_VERTICES); sky_skipped++; continue; }   /* none in the real skies (largest 222): a row, not a silent drop */
             const uint8_t *sh = d + off[4] + shader * 16;
             uint16_t kind;
             uint32_t base;
@@ -29287,21 +29288,23 @@ static void gsky_draw(int blended) {
         }
         gsky_xf_frame = 1;
     }
+    /* The scratch is a float array reinterpreted as vertex rows: SKY_MAX_VERTICES x XF_STRIDE floats must fit SV_SCRATCH_TRIS x 9 floats (asserted here; sky_layer's own assert is the same number), written with
+     * plain float stores (4 byte aligned is all a float store needs; no SIMD load or store queue touches it). */
+    _Static_assert(sizeof(sv_scratch_tris) >= SKY_MAX_VERTICES * XF_STRIDE * sizeof(float), "gsky_draw's per-part view-space vertices fit the shared scratch");
     float (*scratch)[XF_STRIDE] = (float (*)[XF_STRIDE])sv_scratch_tris;
+    const shz_vec3_t view_axis[3] = { shz_vec3_init(right_axis[0], right_axis[1], right_axis[2]), shz_vec3_init(up_axis[0], up_axis[1], up_axis[2]), shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]) };
     for (unsigned p = 0; p < gsky.np; p++) {
         const gsky_part_t *gp = &gsky.part[p];
         if (gp->blended != blended || !gp->count) continue;
         float (*xv)[XF_STRIDE] = gsky.xv;
         unsigned vbase = 0;
         if (!xv) {   /* the part's own vertices, camera rotation only (the sky never moves), the cloud drift and the stage's texture animation: made here, once, in the shared scratch */
-            if (gp->vn > SKY_MAX_VERTICES) continue;
+            if (gp->vn > SKY_MAX_VERTICES) continue;   /* never true: gsky_load refuses such a part with a SKY row (nothing in the real skies is over 222) */
             const unsigned sp = gp->sheen && p ? p - 1u : p;   /* a sheen shares its ring's vertices and moves with the ring's texture animation (it did when the ring's range was moved) */
             for (unsigned i = 0; i < gp->vn; i++) {
                 const float *src = gsky.v[gp->v0 + i];
-                for (int k = 0; k < 3; k++) {
-                    const float *axis = k == 0 ? right_axis : k == 1 ? up_axis : fwd_axis;
-                    scratch[i][k] = src[0] * axis[0] + src[1] * axis[1] + src[2] * axis[2];
-                }
+                const shz_vec3_t pv = shz_vec3_init(src[0], src[1], src[2]);
+                for (int k = 0; k < 3; k++) scratch[i][k] = shz_vec3_dot(pv, view_axis[k]);   /* SH4ZAM: camera rotation only (the sky never moves) */
                 for (int k = 3; k < 8; k++) scratch[i][k] = src[k];
             }
             if (gp->slide != 0.0f && !gp->sheen) {
