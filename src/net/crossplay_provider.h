@@ -8,7 +8,7 @@
 #include "crossplay_fetch.h"
 #include "directory_browser.h"
 #define CROSSPLAY_PAGE_ROWS 8u
-#define CROSSPLAY_REFRESH_MS 5000u /* REFRESH hammering does not reach the service */
+#define CROSSPLAY_REFRESH_MS 5000u /* REFRESH hammering does not reach the service: the list is fetched no faster than every 5 s (its own cache is 5 s) */
 #define CROSSPLAY_FRESH_MS 90000u  /* older than this, rows stop reading joinable */
 #if CROSSPLAY_PAGE_ROWS > DIRECTORY_BROWSER_ROWS
 #error page must fit the browser view

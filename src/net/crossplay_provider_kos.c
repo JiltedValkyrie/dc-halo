@@ -1,6 +1,7 @@
 /* KOS side of crossplay_provider.c: worker thread, link, disc trust anchor and official pins, VMU seed.
  * The seed is only local entropy and clock; no account, key or token leaves it. */
 #include "crossplay_provider.h"
+#include "crossplay_warthog.h"
 #include "crossplay_official.h"
 #include "directory_platform.h"
 #include "directory_browser.h"
@@ -114,7 +115,7 @@ int crossplay_platform_seed(void *context, uint8_t out[64], uint32_t *utc) {
     const int error = directory_platform_seed(out, utc);   /* the VMU ratchet when there is one: unchanged */
     return error == DB_ERR_ENTROPY ? local_list_seed(out, utc) : error;
 }
-int crossplay_platform_get(const crossplay_fetch_t *f, crossplay_fetch_stats_t *stats) { return crossplay_https_get(f, stats); }
+int crossplay_platform_get(const crossplay_fetch_t *f, crossplay_fetch_stats_t *stats) { return crossplay_http_get(f, stats); }   /* plain HTTP (crossplay_plain.c): the list needs no TLS */
 void crossplay_platform_report(const crossplay_fetch_stats_t *s, const crossplay_catalog_t *c, int error,
                                uint32_t poll_max_us, uint32_t frame_max_us, uint32_t frames) {
     last_dns_ms = (uint32_t)s->ms_dns; last_hs_ms = (uint32_t)s->ms_handshake;   /* #423: seed jitter */

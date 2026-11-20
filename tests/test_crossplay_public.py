@@ -1,6 +1,6 @@
-"""Public game list: provider, HTTP framing, real TLS path against local servers, and
-the source rules that keep CROSSPLAY OFF and the signed DCE path as they were. No
-public host is contacted."""
+"""The console game list (plain HTTP, the format of src/net/crossplay_warthog.h): provider, reader, HTTP framing, the real plain fetch against local servers,
+and the source rules that keep CROSSPLAY OFF and the signed DCE path as they were. The older TLS fetch (src/net/crossplay_fetch.c, in no image since the list went
+to plain HTTP) keeps its own checks against local servers. No public host is contacted."""
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
@@ -19,8 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
 OPENSSL = shutil.which("openssl")
 TLS = ROOT / "build/directory-deps/mbedtls"
-FIXTURE = ROOT / "tests/fixtures/crossplay_games_f24.txt"
-CORE = ["crossplay_catalog.c", "crossplay_limits.c", "crossplay_http.c", "crossplay_official.c", "crossplay_provider.c"]
+FIXTURE = ROOT / "tests/fixtures/warthog_games.txt"          # 40 synthetic games in the console list's format
+OLD_FIXTURE = ROOT / "tests/fixtures/crossplay_games_f24.txt"   # the older 24-field list, read only by the TLS fetch's own check
+CORE = ["crossplay_catalog.c", "crossplay_warthog.c", "crossplay_limits.c", "crossplay_http.c", "crossplay_official.c", "crossplay_provider.c"]
 DB = dict(NONE=0, NETWORK=1, VERIFY=2, CLOCK=5, PROTOCOL=7, CA=12, ENTROPY=4)
 
 
@@ -94,9 +95,9 @@ class Provider(unittest.TestCase):
             for path in lists:
                 out = host_cc.run([str(exe), str(path)], capture_output=True, text=True, timeout=60)
                 self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
-                self.assertIn("state=2 error=0 total=73 pages=10 partial=0", out.stdout)
+                self.assertIn("state=2 error=0 total=40 pages=5 partial=0", out.stdout)
                 counts = [int(n) for n in re.findall(r"reason\[\d+\]=(\d+)", out.stdout)]
-                self.assertEqual(sum(counts), 73)
+                self.assertEqual(sum(counts), 40)
 
 
 class Rules(unittest.TestCase):
@@ -119,8 +120,32 @@ class Rules(unittest.TestCase):
         for bad in ("VERIFY_NONE", "VERIFY_OPTIONAL", "mbedtls_ssl_conf_verify", "Authorization", "clock_unknown"):
             self.assertNotIn(bad, text)
 
+    def test_list_is_plain_http_by_name(self):
+        """The list in the image: one host name in one place, no TLS, no seed, no certificate, no clock; fetched no faster than every 5 s."""
+        head = src("src/net/crossplay_warthog.h")
+        self.assertEqual(len(re.findall(r"#define WARTHOG_LIST_HOST ", head)), 1)
+        host = re.search(r'#define WARTHOG_LIST_HOST "([^"]+)"', head).group(1)
+        self.assertRegex(host, r"^[a-z0-9.-]*[a-z][a-z0-9.-]*$")   # a name, never an address
+        self.assertIn('#define WARTHOG_LIST_PATH "/v1/console/games"', head)
+        for name in ("src/net/crossplay_plain.c", "src/net/crossplay_warthog.c", "src/net/crossplay_provider.c", "src/net/crossplay_provider_kos.c", "src/net/menu_net.c"):
+            self.assertNotIn(host, src(name), name)
+        plain = src("src/net/crossplay_plain.c").split("*/", 1)[1]   # the code, past the header comment
+        for bad in ("mbedtls", "Authorization", "Cookie", "f->seed", "f->ca_size", "f->ca,", "time(NULL)", "inet_addr", "inet_aton"):
+            self.assertNotIn(bad, plain)
+        self.assertIn("net_dns_lookup(getaddrinfo, f->host", plain)
+        provider = src("src/net/crossplay_provider.c")
+        self.assertIn("j, job_cancelled, job_ms, NULL,\n        WARTHOG_LIST_HOST, WARTHOG_LIST_PATH, WARTHOG_LIST_PORT,\n        NULL, 0, job_sink, j", provider)
+        for bad in ("crossplay_platform_seed", "crossplay_platform_ca", "CROSSPLAY_LIST_HOST", "crossplay_catalog_feed"):
+            self.assertNotIn(bad, provider)
+        self.assertIn("malloc(WARTHOG_GAMES_MAX * sizeof *job->rows)", provider)
+        self.assertIn("#define CROSSPLAY_REFRESH_MS 5000u", src("src/net/crossplay_provider.h"))
+        self.assertIn("{ return crossplay_http_get(f, stats); }", src("src/net/crossplay_provider_kos.c"))
+        make = src("mk/mp.mk")
+        self.assertIn("build/mp/crossplay_warthog.o build/mp/crossplay_plain.o", make)
+        self.assertNotIn("crossplay_fetch", make)   # the TLS fetch is in no image
+
     def test_no_private_identity(self):
-        for name in ("src/net/crossplay_fetch.c", "src/net/crossplay_provider.c", "src/net/crossplay_provider_kos.c"):
+        for name in ("src/net/crossplay_fetch.c", "src/net/crossplay_plain.c", "src/net/crossplay_warthog.c", "src/net/crossplay_provider.c", "src/net/crossplay_provider_kos.c"):
             text = src(name)
             for bad in ("directory_platform_identity", "HALONETK", "enroll", "directory_console"):
                 self.assertNotIn(bad, text, name)
@@ -138,8 +163,8 @@ class Rules(unittest.TestCase):
     def test_route_is_only_door(self):
         text = src("src/net/menu_net.c")
         self.assertIn("crossplay_route_join(m,&picked)", text)
-        catalog = src("src/net/crossplay_catalog.c")
-        self.assertNotIn("bloodgulch", catalog, "limits live in the table")
+        for name in ("src/net/crossplay_catalog.c", "src/net/crossplay_warthog.c"):
+            self.assertNotIn("bloodgulch", src(name), "limits live in the table")
 
 
 def make_certs(tmp):
@@ -203,6 +228,102 @@ class Server:
 
 ROW = b"a" * 64 + b"\tHost\tbloodgulch\t2\t1\t2\t1\t42\n"
 OK = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(ROW) + ROW
+GAME = b"a" * 64 + b"\tHost\tbloodgulch\t2\tSlayer\t1\t2\t42\teu\topen\n"
+LIST = b"warthog-list 1 1\n" + GAME + b"end\n"
+
+
+def framed(body):
+    return b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(body) + body
+
+
+class PlainServer:
+    """One plain HTTP reply on 127.0.0.1 (the console game list's transport)."""
+    def __init__(self, reply, drip=0):
+        self.reply, self.drip = reply, drip
+        self.sock = socket.create_server(("127.0.0.1", 0))
+        self.port = self.sock.getsockname()[1]
+        self.request = b""
+        self.thread = threading.Thread(target=self.serve, daemon=True)
+        self.thread.start()
+
+    def serve(self):
+        try:
+            conn, _ = self.sock.accept()
+            with conn:
+                while b"\r\n\r\n" not in self.request:
+                    chunk = conn.recv(1024)
+                    if not chunk:
+                        return
+                    self.request += chunk
+                if self.drip:
+                    for i in range(0, len(self.reply), 256):
+                        conn.sendall(self.reply[i:i + 256])
+                        time.sleep(256 / self.drip)
+                else:
+                    conn.sendall(self.reply)
+        except OSError:
+            pass
+        finally:
+            self.sock.close()
+
+
+class PlainHttp(unittest.TestCase):
+    """src/net/crossplay_plain.c + crossplay_warthog.c through real sockets (tests/crossplay_plain_host.c) against a local plain server. finish: 0 the list stands,
+    3 cut short (no "end" / a line count that is not the header's), 4 not this format."""
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix="crossplay-plain-")
+        cls.exe = None
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def fetch(self, reply, drip=0, flags=("-O1", "-g", "-fsanitize=address,undefined")):
+        if not CC:
+            self.skipTest("requires host C compiler")
+        host_cc.skip_unless_posix(self, CC)
+        cls = type(self)
+        if cls.exe is None:
+            exe = Path(cls.tmp.name) / "plain.exe"
+            subprocess.run([host_cc.cc_for(flags, CC, posix=True), "-std=gnu11", "-Wall", "-Wextra", "-Werror", *flags, "-DDCE_CHUPATHINGY_POC=1",
+                            "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"), str(ROOT / "tests/crossplay_plain_host.c"),
+                            *[str(ROOT / "src/net" / c) for c in ("crossplay_plain.c", "crossplay_warthog.c", "crossplay_http.c", "crossplay_catalog.c", "crossplay_limits.c")],
+                            "-o", str(exe)], capture_output=True, text=True, check=True, timeout=240)
+            cls.exe = exe
+        self.srv = PlainServer(reply, drip)
+        out = host_cc.run([str(cls.exe), "localhost", str(self.srv.port), "/v1/console/games"], capture_output=True, text=True, timeout=90)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        return out.stdout
+
+    def test_good(self):
+        out = self.fetch(framed(LIST))
+        self.assertIn("error=0 http=200 bytes=%d finish=0 lines=1 kept=1" % len(LIST), out)
+        req = self.srv.request.decode()
+        self.assertTrue(req.startswith("GET /v1/console/games HTTP/1.1\r\nHost: localhost\r\n"), req)
+        self.assertEqual(sorted(l.split(":")[0] for l in req.split("\r\n")[1:] if l), ["Accept-Encoding", "Host", "User-Agent"])
+
+    def test_chunked_and_slow(self):
+        body = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n%x\r\n" % len(LIST) + LIST + b"\r\n0\r\n\r\n"
+        self.assertIn("error=0 http=200 bytes=%d finish=0 lines=1 kept=1" % len(LIST), self.fetch(body))
+        whole = FIXTURE.read_bytes()
+        out = self.fetch(framed(whole), drip=6000)   # MODELLED slow line, not a phone line
+        self.assertIn("error=0 ", out)
+        self.assertIn("finish=0 lines=40 ", out)
+
+    def test_a_list_without_its_end_is_refused(self):
+        self.assertIn("error=0 http=200 bytes=%d finish=3 " % (len(LIST) - 4), self.fetch(framed(LIST[:-4])))
+        self.assertIn("finish=3 ", self.fetch(framed(b"warthog-list 1 2\n" + GAME + b"end\n")))   # a line short
+        self.assertIn("finish=4 ", self.fetch(framed(b"<html>not the list</html>\n")))
+        self.assertIn("finish=4 ", self.fetch(framed(b"warthog-list 2 0\nend\n")))
+        self.assertIn("finish=0 lines=0 kept=0", self.fetch(framed(b"warthog-list 1 0\nend\n")))   # no games is an answer
+
+    def test_http_failures(self):
+        self.assertIn("error=%d " % DB["NETWORK"], self.fetch(b"HTTP/1.1 503 No\r\nContent-Length: 0\r\n\r\n"))
+        self.assertIn("error=%d " % DB["NETWORK"], self.fetch(b"HTTP/1.1 302 Found\r\nLocation: http://elsewhere.invalid/\r\nContent-Length: 0\r\n\r\n"))   # no redirects
+        self.assertIn("error=%d " % DB["PROTOCOL"], self.fetch(b"HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 1\r\n\r\nx"))
+        self.assertIn("error=%d " % DB["NETWORK"], self.fetch(b"HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\ncut"))   # closed before the framed end
+        self.assertIn("error=%d " % DB["PROTOCOL"], self.fetch(framed(b"\n" * 17000)))   # over the body limit
 
 
 class DnsRetry(unittest.TestCase):
@@ -270,7 +391,7 @@ class RealTls(unittest.TestCase):
 
     def test_modelled_modem_read(self):
         """MODELLED, not a phone line: the 73 row list at 3000 bytes a second."""
-        body = FIXTURE.read_bytes()
+        body = OLD_FIXTURE.read_bytes()
         reply = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % len(body) + body
         out = self.fetch(reply=reply, drip=3000)
         print("MODELLED 3000 B/s:", out.strip())

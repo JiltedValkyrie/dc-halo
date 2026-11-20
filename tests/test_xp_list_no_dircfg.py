@@ -1,4 +1,5 @@
-"""#423: the crossplay list loads on a disc without DIRDCE.CFG (its own seed + the RTC), and that weaker seed stays the list's alone. Source pins: the host cannot link KOS.
+"""#423: the crossplay list loads on a disc without DIRDCE.CFG. Since the list went to plain HTTP (2026-11-19) it takes no seed and no clock at all; the local seed + the RTC
+are the join route's fallback alone (never the directory's). Source pins: the host cannot link KOS.
 Run: python3 -m unittest tests.test_xp_list_no_dircfg"""
 from pathlib import Path
 import re
@@ -18,7 +19,16 @@ class ListWithoutDirectoryConfig(unittest.TestCase):
         self.assertNotIn("        if (online_begin(m, 1)) return;\n", menu)
         self.assertIn("int directory_console_disc_configured(void){return disc_configured();}", read("src/net/directory_console_kos.c"))
 
-    def test_the_weak_seed_is_the_lists_alone(self):
+    def test_the_list_takes_no_seed_and_no_clock(self):
+        provider = read("src/net/crossplay_provider.c")
+        self.assertNotIn("crossplay_platform_seed", provider)
+        self.assertNotIn("crossplay_platform_ca", provider)
+        self.assertIn("j, job_cancelled, job_ms, NULL,", provider)   # the fetch's seed callback: none
+        plain = read("src/net/crossplay_plain.c")
+        for word in ("seed", "utc", "time(NULL)", "mbedtls_"):
+            self.assertNotIn(word, plain.split("*/", 1)[1], word)   # past the header comment
+
+    def test_the_weak_seed_is_the_join_routes_alone(self):
         kos = read("src/net/crossplay_provider_kos.c")
         self.assertIn("return error == DB_ERR_ENTROPY ? local_list_seed(out, utc) : error;", kos)
         self.assertIn("#define CROSSPLAY_CLOCK_FLOOR 1767225600u", kos)

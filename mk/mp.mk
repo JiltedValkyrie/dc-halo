@@ -91,7 +91,7 @@ ifeq ($(MP_CHUPATHINGY),1)
 MP_ONLY_OBJS += build/mp/opence_tick.o build/mp/opence_control.o build/mp/opence_prediction.o
 MP_ONLY_OBJS += build/mp/opence_authority.o build/mp/opence_weapons.o build/mp/opence_reports.o
 MP_ONLY_OBJS += build/mp/xp_tunnel.o build/mp/xp_route_kos.o build/mp/ikcp.o
-MP_ONLY_OBJS += build/mp/crossplay_catalog.o build/mp/crossplay_limits.o build/mp/crossplay_route.o build/mp/crossplay_http.o build/mp/crossplay_fetch.o build/mp/crossplay_official.o build/mp/crossplay_provider.o build/mp/crossplay_provider_kos.o
+MP_ONLY_OBJS += build/mp/crossplay_catalog.o build/mp/crossplay_limits.o build/mp/crossplay_route.o build/mp/crossplay_http.o build/mp/crossplay_warthog.o build/mp/crossplay_plain.o build/mp/crossplay_official.o build/mp/crossplay_provider.o build/mp/crossplay_provider_kos.o
 ifeq ($(XP_VEHICLES),1)
 MP_ONLY_OBJS += build/mp/opence_vehicles.o
 endif
@@ -319,9 +319,6 @@ build/mp/xp_route_kos.o: src/net/xp_route_kos.c src/net/xp_route.h src/net/xp_tu
 build/mp/crossplay_%.o: src/net/crossplay_%.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -Isrc/net -Os -MMD -MP -c $< -o $@
-build/mp/crossplay_fetch.o: src/net/crossplay_fetch.c $(DIRECTORY_TLS)/provenance.json
-	@mkdir -p build/mp
-	kos-cc $(DIRECTORY_CFLAGS) $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -MMD -MP -c $< -o $@
 
 # F-MP-PUBADDR: the typed-direct HOST page's public address (src/net/pubaddr.c): as net_kos.o
 build/mp/pubaddr.o: src/net/pubaddr.c $(SHADERS_STAMP)

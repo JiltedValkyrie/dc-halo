@@ -1,7 +1,8 @@
-/* Host checks of the public list provider and its HTTP framing. Real threads, mocked
+/* Host checks of the console game list's provider (the format of crossplay_warthog.h) and its HTTP framing. Real threads, mocked
  * link, clock and fetch. Built under the address sanitizer too, so leaks fail. With
  * a file argument it replays a captured list through the whole provider. */
 #include "net/crossplay_provider.h"
+#include "net/crossplay_warthog.h"
 #include "net/crossplay_route.h"
 #include "net/crossplay_official.h"
 #include <pthread.h>
@@ -58,7 +59,8 @@ size_t crossplay_platform_pins(char *out, size_t cap) {
 int crossplay_platform_seed(void *c, uint8_t out[64], uint32_t *utc) { (void)c; (void)out; *utc = 1; return 0; }
 int crossplay_platform_get(const crossplay_fetch_t *f, crossplay_fetch_stats_t *s) {
     (void)s;
-    if (!f->ca_size) return DB_ERR_CA;
+    /* plain HTTP to the list's host by name: no seed, no certificate */
+    if (f->seed || f->ca || f->ca_size || f->port != WARTHOG_LIST_PORT || strcmp(f->host, WARTHOG_LIST_HOST) || strcmp(f->path, WARTHOG_LIST_PATH)) return DB_ERR_CONFIG;
     in_fetch = 1;
     while (blocking && !f->cancelled(f->context)) usleep(200);
     in_fetch = 0;
@@ -94,16 +96,26 @@ static void reset(void) {
 static void set_reply(const char *s) { reply = s; reply_size = strlen(s); }
 static void fetch(const char *s) { set_reply(s); now_ms += CROSSPLAY_REFRESH_MS; crossplay_provider_refresh(); drain(); }
 
-/* n rows; each i-th invite repeats a hex digit pair; every third fits the profile. */
+/* Game lines given bare: the list's header (their count) in front, "end" behind. One buffer: a fetch drains before the next one is built. */
+static const char *wrap(const char *lines) {
+    static char body[WARTHOG_BODY_MAX + 64];
+    unsigned n = 0;
+    for (const char *c = lines; *c; c++) n += *c == '\n';
+    snprintf(body, sizeof body, "warthog-list 1 %u\n%send\n", n, lines);
+    return body;
+}
+
+/* A whole list of n games; each i-th invite repeats a hex digit pair; every third fits the profile. */
 static char *rows_text(unsigned n, unsigned rotate) {
-    char *t = malloc((size_t)n * 128u + 1u), *p = t;
-    *p = 0;
+    char *t = malloc((size_t)n * 128u + 64u), *p = t;
+    p += sprintf(p, "warthog-list 1 %u\n", n);
     for (unsigned k = 0; k < n; k++) {
         const unsigned i = (k + rotate) % n;
         char inv[65];
         for (int j = 0; j < 64; j += 4) snprintf(inv + j, 5, "%04hx", (unsigned short)i);
-        p += sprintf(p, "%s\tGame %u\t%s\t2\t1\t2\t1\t42\n", inv, i, i % 3 == 0 ? "bloodgulch" : "wizard");
+        p += sprintf(p, "%s\tGame %u\t%s\t2\tSlayer\t1\t2\t42\teu\topen\n", inv, i, i % 3 == 0 ? "bloodgulch" : "wizard");
     }
+    strcpy(p, "end\n");
     return t;
 }
 
@@ -160,29 +172,29 @@ static void provider_tests(void) {
     CHECK(crossplay_provider_requests() == 0 && link_opens == 0 && threads_live == 0);
     CHECK(crossplay_provider_drained() && v->count == 0);
 
-    char *text = rows_text(73, 0);
+    char *text = rows_text(61, 0);   /* the list holds 64 games at most */
     fetch(text);
     CHECK(crossplay_provider_requests() == 1);
-    CHECK(v->state == DB_READY && v->total == 73 && v->pages == 10 && v->count == CROSSPLAY_PAGE_ROWS && v->page == 0);
-    /* Joinable first: 25 fit, all sorted ahead of the rest, list order kept. */
+    CHECK(v->state == DB_READY && v->total == 61 && v->pages == 8 && v->count == CROSSPLAY_PAGE_ROWS && v->page == 0);
+    /* Joinable first: 21 fit, all sorted ahead of the rest, list order kept. */
     CHECK(v->rows[0].reason == CP_REASON_ROUTE && !strcmp(v->rows[0].name, "Game 0") && !strcmp(v->rows[1].name, "Game 3"));
     /* No route: a fitting row says so and cannot be chosen. */
     CHECK(!v->rows[0].joinable);
     crossplay_row_t picked;
     CHECK(!crossplay_provider_select(0, &picked));
-    CHECK(v->rows[0].version == 42 && !strcmp(v->rows[0].mode, "SLAYER"));
+    CHECK(v->rows[0].version == 42 && !strcmp(v->rows[0].mode, "Slayer"));   /* the list's own gametype word */
     /* Every row on some page, once. Paging makes no request. */
     unsigned seen = 0;
     for (unsigned p = 0; p < v->pages; p++) {
         seen += v->count;
         CHECK(crossplay_provider_page(1));
     }
-    CHECK(seen == 73 && v->page == 0 && crossplay_provider_requests() == 1);
-    CHECK(crossplay_provider_page(-1) && v->page == 9 && v->count == 1);
+    CHECK(seen == 61 && v->page == 0 && crossplay_provider_requests() == 1);
+    CHECK(crossplay_provider_page(-1) && v->page == 7 && v->count == 5);
     CHECK(crossplay_provider_page(1) && v->page == 0);
     /* The refused rows come after the fits. */
-    while (v->page < 3) crossplay_provider_page(1);
-    CHECK(v->rows[0].reason == CP_REASON_ROUTE && v->rows[1].reason == CP_REASON_MAP);
+    while (v->page < 2) crossplay_provider_page(1);
+    CHECK(v->rows[4].reason == CP_REASON_ROUTE && v->rows[5].reason == CP_REASON_MAP);
 
     /* Throttle: REFRESH inside 5 s does nothing. */
     now_ms += 100;
@@ -191,11 +203,11 @@ static void provider_tests(void) {
     crossplay_provider_poll();
     CHECK(crossplay_provider_requests() == before && v->state == DB_READY);
 
-    /* Stable selection: same invite on page 3 row 0, rows rotate so it moves. */
+    /* Stable selection: same invite on page 2 row 0, rows rotate so it moves. */
     int row = crossplay_provider_track(2);
     CHECK(row == 2);
     char want[33]; strcpy(want, v->rows[0].name);
-    char *moved = rows_text(73, 40);
+    char *moved = rows_text(61, 40);
     fetch(moved);
     row = crossplay_provider_track(row);
     CHECK(row >= 2 && !strcmp(v->rows[row - 2].name, want));
@@ -261,9 +273,7 @@ static void provider_tests(void) {
     CHECK(crossplay_provider_requests() == r0 + 1 && v->state == DB_READY);
 
     /* Failures stay distinct and leave no rows. */
-    reset(); ca_present = 0; set_reply(text); crossplay_provider_refresh(); drain();
-    CHECK(v->state == DB_ERROR && v->error == DB_ERR_CA && v->count == 0);
-    reset(); mock_error = DB_ERR_ENTROPY; crossplay_provider_refresh(); drain();
+    reset(); set_reply(text); mock_error = DB_ERR_ENTROPY; crossplay_provider_refresh(); drain();
     CHECK(v->state == DB_ERROR && v->error == DB_ERR_ENTROPY);
     reset(); mock_error = DB_ERR_CLOCK; crossplay_provider_refresh(); drain();
     CHECK(v->state == DB_ERROR && v->error == DB_ERR_CLOCK);
@@ -271,28 +281,34 @@ static void provider_tests(void) {
     CHECK(v->state == DB_ERROR && v->error == DB_ERR_VERIFY);
     reset(); link_state = CROSSPLAY_LINK_FAILED; crossplay_provider_refresh(); crossplay_provider_poll();
     CHECK(v->state == DB_ERROR && v->error == DB_ERR_NETWORK);
-    /* An empty list, a broken list and a cut list are three different answers. */
-    reset(); set_reply(""); crossplay_provider_refresh(); drain();
+    /* A list of no games is an answer; no body, a body that is not the list, a list without its "end" and a list a line short are not: nothing of them is shown. */
+    reset(); set_reply("warthog-list 1 0\nend\n"); crossplay_provider_refresh(); drain();
     CHECK(v->state == DB_EMPTY);
+    reset(); set_reply(""); crossplay_provider_refresh(); drain();
+    CHECK(v->state == DB_ERROR && v->error == DB_ERR_PROTOCOL && v->count == 0);
+    reset(); set_reply("warthog-list 2 0\nend\n"); crossplay_provider_refresh(); drain();   /* another version of the format */
+    CHECK(v->state == DB_ERROR && v->error == DB_ERR_PROTOCOL);
     reset(); set_reply("garbage\tline\n"); crossplay_provider_refresh(); drain();
     CHECK(v->state == DB_ERROR && v->error == DB_ERR_PROTOCOL);
-    reset(); set_reply("aaaa\tcut row without newline"); crossplay_provider_refresh(); drain();
-    CHECK(v->state == DB_ERROR && v->error == DB_ERR_PROTOCOL);
+    reset(); set_reply("warthog-list 1 1\n" INV4 "\tCut\thangemhigh\t2\tSlayer\t1\t2\t42\teu\topen\n"); crossplay_provider_refresh(); drain();   /* no "end" */
+    CHECK(v->state == DB_ERROR && v->error == DB_ERR_PROTOCOL && v->count == 0);
+    reset(); set_reply("warthog-list 1 2\n" INV4 "\tShort\thangemhigh\t2\tSlayer\t1\t2\t42\teu\topen\n" "end\n"); crossplay_provider_refresh(); drain();   /* a line short of the header's count */
+    CHECK(v->state == DB_ERROR && v->error == DB_ERR_PROTOCOL && v->count == 0);
     {   /* Over the body budget: refused, not a clipped list. */
-        char *big = malloc(CROSSPLAY_BODY_MAX + 2u);
-        memset(big, '\n', CROSSPLAY_BODY_MAX + 1u); big[CROSSPLAY_BODY_MAX + 1u] = 0;
+        char *big = malloc(WARTHOG_BODY_MAX + 2u);
+        memset(big, '\n', WARTHOG_BODY_MAX + 1u); big[WARTHOG_BODY_MAX + 1u] = 0;
         reset(); set_reply(big); crossplay_provider_refresh(); drain();
         CHECK(v->state == DB_ERROR && v->error == DB_ERR_PROTOCOL);
         free(big);
     }
-    {   /* More rows than scanned: all kept to the limit, marked partial. */
-        char *many = rows_text(300, 0);
+    {   /* More games than the list may hold: kept to the limit, marked partial. */
+        char *many = rows_text(70, 0);
         reset(); set_reply(many); crossplay_provider_refresh(); drain();
-        CHECK(v->state == DB_READY && v->total == CROSSPLAY_SCAN_MAX && v->partial);
+        CHECK(v->state == DB_READY && v->total == WARTHOG_GAMES_MAX && v->partial);
         free(many);
     }
     {   /* Modem: rows over the shared table stay listed, not joinable, each with its reason. Broadband ignores it. */
-        static const char *const list = INV4 "\tVeh\tbloodgulch\t2\t1\t2\t1\t42\n" INV5 "\tBig\tbloodgulch\t2\t1\t16\t1\t42\n" INV6 "\tCtf\twizard\t1\t1\t2\t1\t42\n";
+        static const char *const list = "warthog-list 1 3\n" INV4 "\tVeh\tbloodgulch\t2\tSlayer\t1\t2\t42\teu\topen\n" INV5 "\tBig\tbloodgulch\t2\tSlayer\t1\t16\t42\teu\topen\n" INV6 "\tCtf\twizard\t1\tCTF\t1\t2\t42\teu\topen\n" "end\n";
         reset(); route_on = 1; modem_on = 1; set_reply(list); crossplay_provider_refresh(); drain();
         CHECK(v->total == 3 && v->rows[0].reason == CP_REASON_MODEM_PLAYERS && !strcmp(v->rows[0].name, "Big"));
         CHECK(v->rows[1].reason == CP_REASON_MODEM_MODE && v->rows[2].reason == CP_REASON_MODEM_VEHICLES);
@@ -301,14 +317,14 @@ static void provider_tests(void) {
         CHECK(v->rows[0].joinable && !strcmp(v->rows[0].name, "Veh"));
         route_on = 0;
     }
-    {   /* An unpinned dedicated v42 server: joinable on broadband (allow_dedicated), never on a modem (pins only). */
-        static const char *const ded = INV4 "\tDed\thangemhigh\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
-        reset(); route_on = 1; modem_on = 0; set_reply(ded); crossplay_provider_refresh(); drain();
+    {   /* An unpinned v42 server (the list does not say dedicated or not): joinable on broadband, never on a modem (pins only). */
+        static const char *const ded = INV4 "\tDed\thangemhigh\t2\tSlayer\t0\t2\t42\tNA\topen\n";
+        reset(); route_on = 1; modem_on = 0; set_reply(wrap(ded)); crossplay_provider_refresh(); drain();
         int seen = 0;
         for (unsigned i = 0; i < v->count; i++)
             if (!strcmp(v->rows[i].name, "Ded")) { seen = 1; CHECK(!v->rows[i].official && v->rows[i].joinable && v->rows[i].reason == CP_REASON_CANDIDATE); }
         CHECK(seen);
-        reset(); route_on = 1; modem_on = 1; set_reply(ded); crossplay_provider_refresh(); drain();
+        reset(); route_on = 1; modem_on = 1; set_reply(wrap(ded)); crossplay_provider_refresh(); drain();
         seen = 0;
         for (unsigned i = 0; i < v->count; i++)
             if (!strcmp(v->rows[i].name, "Ded")) { seen = 1; CHECK(!v->rows[i].official && !v->rows[i].joinable && v->rows[i].reason == CP_REASON_MODEM); }
@@ -342,50 +358,44 @@ static void official_tests(void) {
     CHECK(crossplay_provider_select(1, &picked) && !strcmp(picked.invite, INV4));   /* line 2 is joinable too */
     crossplay_provider_cancel();
     while (!crossplay_provider_drained()) crossplay_provider_poll();
-    /* No trust anchor on the disc is the same. */
-    now_ms += CROSSPLAY_REFRESH_MS * 2; mock_error = 0; ca_present = 0;
-    crossplay_provider_refresh(); drain();
-    CHECK(v->count == 2 && v->rows[0].official && v->rows[1].official && v->feed_down);
-    ca_present = 1;
-    crossplay_provider_cancel();
-    while (!crossplay_provider_drained()) crossplay_provider_poll();
-    /* Both dedicated, same list fields: only the key hash in the invite earns the official row.
-     * The copy that takes the official name stays an ordinary listed server: joinable (a dedicated v42 server), never official. */
-    { static char two[800]; const char *tail = "\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
+    mock_error = 0;   /* (the list needs no trust anchor any more: a disc without XPLISTCA.DER is every disc) */
+    /* The same list fields: only the key hash in the invite earns the official row.
+     * The copy that takes the official name stays an ordinary listed server: joinable (a v42 server), never official. */
+    { static char two[800]; const char *tail = "\t2\tSlayer\t0\t2\t42\tNA\topen\n";
       snprintf(two, sizeof two, "%s\tHalo Dreamcast\thangemhigh%s%s\t" OFFICIAL_NAME "\thangemhigh%s",
                OFFICIAL_INV, tail, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", tail);
-      fetch(two);
+      fetch(wrap(two));
       CHECK(v->count == 3 && !v->feed_down);   /* two pins, then the ordinary row */
       CHECK(v->rows[0].official && v->rows[0].joinable && !strcmp(v->rows[0].map, "hangemhigh"));
       CHECK(v->rows[1].official && !strcmp(v->rows[1].name, "Second Server"));
       CHECK(!v->rows[2].official && v->rows[2].joinable && v->rows[2].reason == CP_REASON_CANDIDATE);
       /* Line 2 of the file is official on broadband too (owner 2026-11-10). */
       CHECK(crossplay_official_count() == 2 && crossplay_official_is(INV4) && pins_reads == 1); }
-    /* Security review S3-5: a row carrying the official key hash under another token, listed first and refused (version 41), neither greys out
+    /* Security review S3-5: a row carrying the official key hash under another token, listed first and refused (its map), neither greys out
      * nor hides the real server listed after it; it is not shown at all. Alone, it has no say: the pin's own row, joinable. */
-    { static char fake[1200]; const char *real = "\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
-      const char *old = "\t2\t0\t2\t1\t41\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
+    { static char fake[1200]; const char *real = "\t2\tSlayer\t0\t2\t42\tNA\topen\n";
+      const char *old = "\t2\tSlayer\t0\t2\t41\tNA\topen\n";
       snprintf(fake, sizeof fake, "%s\tHalo Dreamcast\twizard%s%s\tHalo Dreamcast\thangemhigh%s" INV6 "\tOther\tbloodgulch%s",
                "abababababababababababababababab00000000000000000000000000000000", old, OFFICIAL_INV, real, real);
-      now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(fake);
+      now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(fake));
       CHECK(v->count == 3 && v->rows[0].official && v->rows[0].joinable && !strcmp(v->rows[0].map, "hangemhigh"));
       CHECK(v->rows[1].official && !v->rows[2].official && !strcmp(v->rows[2].name, "Other"));
       for (unsigned i = 0; i < v->count; i++) CHECK(strcmp(v->rows[i].map, "wizard"));   /* the fake's map shows nowhere */
       snprintf(fake, sizeof fake, "%s\tHalo Dreamcast\twizard%s", "abababababababababababababababab00000000000000000000000000000000", old);
-      now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(fake);
+      now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(fake));
       CHECK(v->count == 2 && v->rows[0].official && v->rows[0].joinable && !strcmp(v->rows[0].map, "hangemhigh") && v->rows[0].version == 42);
       { crossplay_row_t picked; CHECK(crossplay_provider_select(0, &picked) && !strcmp(picked.invite, OFFICIAL_INV)); } }
     /* Networking C1 (2026-11-09): a CANDIDATE row carrying only line 1's key hash, alone, has no say: the official row is the pin's own profile. */
-    { static char fake[300]; const char *player = "\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tplayer\tdelta\tx\n";
+    { static char fake[300]; const char *player = "\t2\tSlayer\t0\t2\t42\tNA\topen\n";
       snprintf(fake, sizeof fake, "%s\tFake Host\tbloodgulch%s", "abababababababababababababababab" "11111111111111111111111111111111", player);
-      now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(fake);
+      now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(fake));
       CHECK(v->count == 2 && v->rows[0].official && v->rows[0].joinable && !strcmp(v->rows[0].map, "hangemhigh") && v->rows[0].reason == CP_REASON_CANDIDATE);
       { crossplay_row_t picked; CHECK(crossplay_provider_select(0, &picked) && !strcmp(picked.invite, OFFICIAL_INV) && !strcmp(picked.map, "hangemhigh")); } }
     /* Networking D-2, owner's answer 2026-11-10: a listed row carrying line 2's key hash (INV4's, a different token) is never an ordinary row on
      * broadband either: line 2's own official row shows (the pin's invite, not the listed token) and the listed "Stranger" is not shown. */
-    { static char other[300]; const char *player = "\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tplayer\tdelta\tx\n";
+    { static char other[300]; const char *player = "\t2\tSlayer\t0\t2\t42\tNA\topen\n";
       snprintf(other, sizeof other, "%s\tStranger\thangemhigh%s", "44444444444444444444444444444444" "99999999999999999999999999999999", player);
-      now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(other);
+      now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(other));
       CHECK(v->count == 2 && v->rows[0].official && !strcmp(v->rows[0].name, OFFICIAL_NAME));
       CHECK(v->rows[1].official && v->rows[1].joinable && !strcmp(v->rows[1].name, "Second Server"));
       for (unsigned i = 0; i < v->count; i++) CHECK(strcmp(v->rows[i].name, "Stranger"));
@@ -413,8 +423,8 @@ static void official_tests(void) {
     CHECK(crossplay_provider_drained() && v->state == DB_ERROR && v->error == DB_ERR_JOIN && v->count == 0);
     /* A listed list still goes stale as before: only the pin-only list is exempt. */
     mock_error = 0;
-    { static char listed[400]; snprintf(listed, sizeof listed, "%s\tHalo Dreamcast\thangemhigh\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n", OFFICIAL_INV);
-      now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(listed);
+    { static char listed[400]; snprintf(listed, sizeof listed, "%s\tHalo Dreamcast\thangemhigh\t2\tSlayer\t0\t2\t42\tNA\topen\n", OFFICIAL_INV);
+      now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(listed));
       CHECK(v->state == DB_READY && !v->feed_down && v->rows[0].joinable);
       now_ms += CROSSPLAY_FRESH_MS; crossplay_provider_poll();
       CHECK(v->state == DB_STALE && !v->rows[0].joinable); }
@@ -465,44 +475,44 @@ static void modem_pin_tests(void) {
     crossplay_provider_cancel(); while (!crossplay_provider_drained()) crossplay_provider_poll();
     /* Feed up, listed in another order with the servers' own names, plus a stranger dedicated server and a
      * player host: the pins first in pin order, joinable; the others listed, refused with the modem reason. */
-    { static char list[2000]; const char *ded = "\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
-      const char *player = "\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tplayer\tdelta\tx\n";
+    { static char list[2000]; const char *ded = "\t2\tSlayer\t0\t2\t42\tNA\topen\n";
+      const char *player = "\t2\tSlayer\t0\t2\t42\tNA\topen\n";
       snprintf(list, sizeof list, "%s\tHalo DCE TEST 3\thangemhigh%s%s\tStranger\thangemhigh%s%s\tHalo DCE TEST 1\thangemhigh%s"
                "%s\tPlayer host\tbloodgulch%s%s\tHalo DCE TEST 2\thangemhigh%s",
                PIN3, ded, "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", ded,
                PIN1, ded, "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", player,
                PIN2, ded);
-      mock_error = 0; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(list);
+      mock_error = 0; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(list));
       CHECK(v->count == 5 && !v->feed_down);
       for (unsigned p = 0; p < 3 && p < v->count; p++)
           CHECK(v->rows[p].official && v->rows[p].joinable && !strcmp(v->rows[p].name, names[p]));
       for (unsigned i = 3; i < v->count; i++)
           CHECK(!v->rows[i].official && !v->rows[i].joinable && v->rows[i].reason != CP_REASON_CANDIDATE);
-      /* The same disc on broadband: pins first, the others joinable too (dedicated v42 allowed). */
-      modem_on = 0; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(list);
+      /* The same disc on broadband: pins first, the others joinable too. */
+      modem_on = 0; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(list));
       CHECK(v->count == 5);
       for (unsigned i = 0; i < v->count; i++) CHECK(v->rows[i].joinable && v->rows[i].official == (i < 3));
       CHECK(v->pins == 3 && pins_reads == 1); }
     /* Security review S3-5 on a modem: a refused row with PIN1's key hash under another token, listed before the real TEST 1, does not take
      * its place, and the real row is not demoted to an ordinary refused row: three official rows, joinable, and nothing else. */
-    { static char list[1200]; const char *ded = "\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
-      const char *old = "\t2\t0\t2\t1\t41\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n";
+    { static char list[1200]; const char *ded = "\t2\tSlayer\t0\t2\t42\tNA\topen\n";
+      const char *old = "\t2\tSlayer\t0\t2\t41\tNA\topen\n";
       snprintf(list, sizeof list, "%s\tHalo DCE TEST 1\twizard%s%s\tHalo DCE TEST 1\thangemhigh%s%s\tHalo DCE TEST 2\thangemhigh%s",
                "0123456789abcdef0123456789abcdef99999999999999999999999999999999", old, PIN1, ded, PIN2, ded);
-      modem_on = 1; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(list);
+      modem_on = 1; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(list));
       CHECK(v->count == 3);
       for (unsigned p = 0; p < 3 && p < v->count; p++)
           CHECK(v->rows[p].official && v->rows[p].joinable && !strcmp(v->rows[p].name, names[p]) && !strcmp(v->rows[p].map, "hangemhigh")); }
     /* Networking C1 (2026-11-09): a row carrying only PIN2's key hash, CANDIDATE, with a bloodgulch map the modem judge refuses, alone in the list, has no
      * say: PIN2 shows its own profile (Hang Em High, 2 players), joinable on a modem, and the fake is not listed. Broadband: the same profile, joinable. */
-    { static char list[300]; const char *player = "\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tplayer\tdelta\tx\n";
+    { static char list[300]; const char *player = "\t2\tSlayer\t0\t2\t42\tNA\topen\n";
       snprintf(list, sizeof list, "%s\tFake Host\tbloodgulch%s", "fedcba9876543210fedcba9876543210" "99999999999999999999999999999999", player);
-      modem_on = 1; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(list);
+      modem_on = 1; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(list));
       CHECK(v->count == 3 && v->pins == 3);
       for (unsigned p = 0; p < 3 && p < v->count; p++)
           CHECK(v->rows[p].official && v->rows[p].joinable && !strcmp(v->rows[p].name, names[p]) && !strcmp(v->rows[p].map, "hangemhigh") &&
                 v->rows[p].reason == CP_REASON_CANDIDATE);
-      modem_on = 0; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(list);
+      modem_on = 0; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(list));
       CHECK(v->count == 3 && !strcmp(v->rows[1].map, "hangemhigh") && v->rows[1].joinable && v->rows[1].official); }
     mock_error = 0; modem_on = 0; crossplay_provider_cancel(); while (!crossplay_provider_drained()) crossplay_provider_poll();
 }
@@ -512,10 +522,10 @@ static void modem_pin_tests(void) {
  * (every row refused; the page says no official servers); broadband still lists and joins every v42 server. */
 static void modem_nopin_tests(void) {
     const directory_browser_view_t *v = crossplay_provider_view();
-    static const char *const list = INV4 "\tDed\thangemhigh\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tdedicated\tdelta\tx\n"
-                                    INV5 "\tHost\thangemhigh\t2\t0\t2\t1\t42\t3\t0\t0\t\tNA\tpc_linux\tplayer\tdelta\tx\n";
+    static const char *const list = INV4 "\tDed\thangemhigh\t2\tSlayer\t0\t2\t42\tNA\topen\n"
+                                    INV5 "\tHost\thangemhigh\t2\tSlayer\t0\t2\t42\tNA\topen\n";
     route_on = 1; modem_on = 1;
-    fetch(list);
+    fetch(wrap(list));
     CHECK(v->state == DB_READY && v->count == 2 && v->pins == 0 && !v->feed_down);
     for (unsigned i = 0; i < v->count; i++)
         CHECK(!v->rows[i].official && !v->rows[i].joinable && v->rows[i].reason == CP_REASON_MODEM);
@@ -525,7 +535,7 @@ static void modem_nopin_tests(void) {
     CHECK(v->state == DB_ERROR && v->count == 0 && !v->feed_down);
     mock_error = 0;
     crossplay_provider_cancel(); while (!crossplay_provider_drained()) crossplay_provider_poll();
-    modem_on = 0; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(list);
+    modem_on = 0; now_ms += CROSSPLAY_REFRESH_MS * 2; fetch(wrap(list));
     CHECK(v->count == 2);
     for (unsigned i = 0; i < v->count; i++) CHECK(v->rows[i].joinable && !v->rows[i].official);
     CHECK(pins_reads == 1 && !crossplay_official_exists());
@@ -554,8 +564,8 @@ int main(int argc, char **argv) {
     if (argc > 1) { /* replay */
         FILE *f = fopen(argv[1], "rb");
         if (!f) return 2;
-        static char buf[CROSSPLAY_BODY_MAX + 1];
-        size_t n = fread(buf, 1, CROSSPLAY_BODY_MAX, f);
+        static char buf[WARTHOG_BODY_MAX + 1];
+        size_t n = fread(buf, 1, WARTHOG_BODY_MAX, f);
         fclose(f);
         buf[n] = 0;
         reply = buf; reply_size = n;

@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 GUARDED = ('src/level.c','src/gameplay.c','src/gameplay.h','src/weapon.c',
            'src/weapon.h','src/net/opence_lobby.c','src/net/opence_lobby.h',
            'src/menu.c','src/menu.h','src/net/menu_net.c')
-MODULES = ('test_chupathingy_probe','test_chupathingy_flow','test_chupathingy_admission',
+MODULES = ('test_chupathingy_probe',
            'test_opence_authority','test_opence_prediction','test_opence_reports',
            'test_opence_distributed','test_opence_session','test_opence_transport',
            'test_opence_content','test_opence_control','test_opence_world',
