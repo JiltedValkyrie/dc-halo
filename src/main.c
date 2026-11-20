@@ -52,7 +52,7 @@
 #include "level_mp.h"
 #include "mp_bot.h"
 #include "mp_colours.h"
-_Static_assert(MENU_MP_BOTS_MAX == MP_MAX_PLAYERS - 1 && MENU_MP_SKILLS == MP_SKILL_COUNT && MENU_MP_ARMOURS == MP_PROFILE_COLOURS, "the MULTIPLAYER page's BOTS, BOT SKILL and ARMOUR rows (menu.h)");
+_Static_assert(MENU_MP_BOTS_MAX == MP_LOCAL_PLAYERS - 1 && MENU_MP_SKILLS == MP_SKILL_COUNT && MENU_MP_ARMOURS == MP_PROFILE_COLOURS, "the MULTIPLAYER page's BOTS, BOT SKILL and ARMOUR rows (menu.h)");
 #endif
 #include "menu_icons.h"   /* the difficulty badge's icons, /cd/difficulty.argb */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER && DCE_OPENCE

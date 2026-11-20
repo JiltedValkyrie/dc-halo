@@ -52,12 +52,15 @@ typedef struct {
     uint8_t capacity, vehicles;       /* humans this lobby takes (net_limits.h); this match has vehicles */
     uint8_t round_room;               /* host: this room came back from a match with its guests (CHANGE GAME row) */
 } menu_net_view_t;
-/* A PC host's roster past two players (crossplay broadband, up to 8): names, Team Slayer teams (0 red / 1 blue), yours. Kept by
- * menu_net.c beside the view (whose size is fixed); src/menu_xp_lobby.h places it. players 0: the two plates as ever. */
+/* A PC host's roster past two players (crossplay broadband, up to MENU_XP_ROSTER_MAX = OPENCE_XP_PLAYERS, 16): names, Team Slayer teams (0 red / 1 blue), yours. Kept by
+ * menu_net.c beside the view (whose size is fixed); src/menu_xp_lobby.h places it. players 0: the two plates as ever. capacity: the slots of the game being joined as the
+ * list gave them (0: not joined from the list): past the tested 8 the JOIN page says the match is experimental. */
+#define MENU_XP_ROSTER_MAX 16
 typedef struct menu_xp_roster {
     uint8_t players, teams, you, revision;
-    uint8_t team[8];
-    char name[8][NET_NAME_LEN + 1];
+    uint8_t capacity;
+    uint8_t team[MENU_XP_ROSTER_MAX];
+    char name[MENU_XP_ROSTER_MAX][NET_NAME_LEN + 1];
 } menu_xp_roster_t;
 #define MENU_MP_JOIN_ADDR 12     /* JOIN: 4 octets x 3 digits ("192.168.001.020") */
 #define MENU_MP_JOIN_PORT 5      /* the port: 5 fixed digits ("05150") */
@@ -1059,7 +1062,7 @@ enum { MP_FAIL_ADDRESS, MP_FAIL_PORT, MP_FAIL_CLOSING_JOIN, MP_FAIL_CLOSING_HOST
        MP_FAIL_PORT_BUSY_HOST, MP_FAIL_PORT_BUSY_JOIN, MP_FAIL_NOMEM, MP_FAIL_NET_START, MP_FAIL_LINK_LOST, MP_FAIL_NO_ANSWER, MP_FAIL_REFUSED, MP_FAIL_VERSION,
        MP_FAIL_HOST_LOST, MP_FAIL_DATA, MP_FAIL_PLAYER_DATA, MP_FAIL_ROOM_VEHICLES, MP_FAIL_COUNT };
 menu_sound_t menu_mp_fail(menu_t *m, int why);
-#define MENU_MP_BOTS_MAX 7     /* MP_MAX_PLAYERS - 1 (mp_engine.h; main.c asserts it) */
+#define MENU_MP_BOTS_MAX 7     /* MP_LOCAL_PLAYERS - 1 (mp_engine.h; main.c asserts it) */
 #define MENU_MP_SKILLS 4       /* EASY, NORMAL, HEROIC, LEGENDARY: MP_SKILL_* (mp_bot.h; main.c asserts it) */
 #include "mp_types.h"   /* the GAME TYPE row and each type's SCORE row (F15.mode) */
 #define MENU_MP_TYPES MP_TYPE_COUNT   /* SLAYER, TEAM SLAYER, CTF, KING, CRAZY KING, ODDBALL, RACE */

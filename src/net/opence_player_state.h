@@ -10,7 +10,7 @@
 #include "opence_players.h"
 
 #define OPENCE_PLAYER_SLOTS OPENCE_XP_PLAYERS
-#define OPENCE_PLAYER_STATE_MAX 1024u /* 8 inboxes (OPENCE_XP_PLAYERS): 916 B on a 64-bit host, was 2 in 512 */
+#define OPENCE_PLAYER_STATE_MAX 2048u /* 16 inboxes (OPENCE_XP_PLAYERS): 1,820 B on a 64-bit host and on the SH-4 (8 were 916 B, 2 fitted 512) */
 /* Unit entries one view may carry: the host's whole game (a Halo CE game holds 16 players), the roster's and any player who joined after the
  * load (skipped, opence_player_state_take). The entries are parsed against the view's size either way. */
 #define OPENCE_PLAYER_VIEW_MAX 16u

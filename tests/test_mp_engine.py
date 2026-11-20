@@ -706,7 +706,7 @@ class MpTeleporters(unittest.TestCase):
         self.assertIn("mp_level_sound(r, MP_SOUND_TELEPORTER_ACTIVATE);", tp)
         self.assertIn("const float turn = dst->facing - src->facing;", tp)
         self.assertIn("<= 1.0f) land = r->tele_from[j];", tp)   # :4585 find_netgame_flag(position, 1.0, source)
-        self.assertIn("r->tele_blocking |= (uint8_t)(1u << blocked);", tp)   # :4508-4509 is_blocking_teleporter, telefrag_timeout++
+        self.assertIn("r->tele_blocking |= (mp_player_mask_t)(1u << blocked);", tp)   # a bit per game slot (16 in a crossplay image)   # :4508-4509 is_blocking_teleporter, telefrag_timeout++
         self.assertIn("if (r->tele_frag[p] < 90 || !r->body[p].alive) continue;", tp)   # players.c:5169 telefrag_ticks >= 90: unit_kill
         self.assertIn("if (r->tele_frag[p]) r->tele_frag[p]--;", tp)   # :5033-5034 not blocking: one down
         self.assertEqual(re.sub(r"#if SERIAL_VERBOSE.*?#endif", "", tp, flags=re.S).count("printf("), 1)   # no per-tick row: the one failure row, once a match (the #227 BOT teleport row is PARITYTEST only)
@@ -745,7 +745,7 @@ class MpFemale(unittest.TestCase):
         load = lv[lv.index("static void mp_female_load(void) {"):]
         load = load[:load.index("\n}\n")]
         self.assertIn('map_file("spartan_f.bin")', load)
-        self.assertIn("if (!(mp_female_players & 0xFEu)) return;", load)   # a match with no female BOT keeps the 36 KB (the human's bit is the death voice only)
+        self.assertIn("if (!(mp_female_players & (mp_player_mask_t)~1u)) return;", load)   # a match with no female BOT keeps the 36 KB (the human's bit is the death voice only)
         self.assertIn("x->nodes != body->nodes", load)   # posed with the body's own skin: the same node count or no mesh
         self.assertIn("XFAR_RAM_MARGIN", load)
         self.assertIn(".tier = MODEL_TIER_PAK_ARENA", load)   # never the F85 slice: the blob is already lod0 + lod1

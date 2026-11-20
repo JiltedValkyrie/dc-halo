@@ -1,4 +1,4 @@
-"""The crossplay lobby's compact roster past two players (src/menu_xp_lobby.h): geometry for 3..8 players, free for all and
+﻿"""The crossplay lobby's compact roster past two players (src/menu_xp_lobby.h): geometry for 3..16 players, free for all and
 Team Slayer. Run: python3 -m unittest tests.test_xp_lobby_layout"""
 import os
 from pathlib import Path

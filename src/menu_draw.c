@@ -37,6 +37,7 @@ unsigned profile_ach_points(unsigned bit) { return bit < PRF_ACH_COUNT ? prf_tex
 const char *profile_skull_name(unsigned skull) { return skull < PRF_SKULLS ? prf_text[PRF_A_SKULL0 + skull].name : ""; }
 
 #include "menu_xp_lobby.h"
+#include "net/opence_players.h"   /* OPENCE_XP_TESTED_PLAYERS: past it a crossplay game is EXPERIMENTAL (the list row, the JOIN page) */
 #include "theatre.h"
 #include "serial_tier.h"   /* SERIAL LOG: the image's default */
 #include "pvr_fx.h"   /* #303: the SH4DER rows' level names, PVR_FX_LIVE (plain header) */
@@ -2101,7 +2102,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     }
     const menu_xp_roster_t *xr = menu_xp_roster ? menu_xp_roster() : NULL;
     if (m->mp_native && row == MP_JOIN_GO && v->players && xr && xr->players > 2u) {
-        /* A PC host's roster past two players (broadband crossplay, up to 8): a compact list in two columns, Team Slayer red /
+        /* A PC host's roster past two players (broadband crossplay, up to 16): a compact list in two columns, Team Slayer red /
          * blue under their headings (src/menu_xp_lobby.h). Two plates no longer fit the panel past four. */
         const int top = md_panel ? md_rows_end + 32 : NET_PLATE_TOP;
         xp_lobby_cell_t cell[XP_LOBBY_MAX];
@@ -2121,12 +2122,14 @@ static void page_mp_join(page_t *p, const menu_t *m) {
             if (you) { const int nw = tw(p->s, MW_FONT_SMALL, xr->name[i], 100), room = cell[i].w - youw; p->s->text(p->s->user, MW_FONT_SMALL, cell[i].x + (nw < room ? nw : room) + 8, cell[i].y + 14, you, 0xff808080u, 100); }
         }
         mw_text_fit(p->s, MW_FONT_SMALL, x0, bottom + 18, c.note, MW_MUTE, w0, 100, 80, 0);
+        if (xr->capacity > OPENCE_XP_TESTED_PLAYERS) mw_text_fit(p->s, MW_FONT_SMALL, x0, bottom + 36, "16 players is experimental. It may have technical issues.", MW_MUTE, w0, 100, 80, 0);
     } else if (m->mp_native && row == MP_JOIN_GO && v->players) {
         const int top = md_panel ? md_rows_end + 32 : NET_PLATE_TOP;   /* UI-11: under the rows, inside the panel, as the lobby */
         for (unsigned i = 0; i < v->players && i < 2u; i++)   /* a PC host's native match: two plates */
             net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], net_plate_argb(v->slots[i].colour));
         mw_text_fit(p->s, MW_FONT_SMALL, CARD_X, top + 2 * NET_PLATE_PITCH + 18,
                     c.note, MW_MUTE, CARD_W, 100, 80, 0);
+        if (xr && xr->capacity > OPENCE_XP_TESTED_PLAYERS) mw_text_fit(p->s, MW_FONT_SMALL, CARD_X, top + 2 * NET_PLATE_PITCH + 36, "16 players is experimental. It may have technical issues.", MW_MUTE, CARD_W, 100, 80, 0);
     } else
 #endif
     card_draw(p, &c);
@@ -2330,6 +2333,7 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
                           r->reason == CP_REASON_VERSION && r->version > lim->network_version ? "Needs a newer Chupathingy." :
                           r->reason == CP_REASON_VERSION && r->version < lowest ? "The host is on an older version." :
                           r->official && r->joinable ? "OFFICIAL SERVER" :
+                          r->joinable && r->capacity > OPENCE_XP_TESTED_PLAYERS ? "EXPERIMENTAL 16" :   /* her order 2026-11-19: more slots than a console has proven */
                           r->reason < sizeof reasons / sizeof reasons[0] ? reasons[r->reason] : NULL;
         lang_snprintf(note, size, "%s  %s  v%u%s%s", r->map, r->mode, r->version, why ? "  " : "", why ? why : "");
         c->note = note;

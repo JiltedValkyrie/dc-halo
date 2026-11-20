@@ -1376,8 +1376,8 @@ static void mp_deathvox_actor(const gameplay_actor_t *a);   /* F15.y: a bot's de
 #include "mp_items.h"
 #include "mp_item_rest.h" /* F15.itemrest: the pose a netgame item rests in (pickups_settle_placed, mp_item_refill) */
 #include "mp_loadout.h"   /* the human's spawn loadout (mp_level_human_loadout) */
-static uint8_t mp_female_players;   /* bit p: match player p wears the female Spartan (mp_loadout_female_mask, each match) */
-static int mp_player_female(int p) { return mp_mode && p >= 0 && p < MP_MAX_PLAYERS && ((mp_female_players >> p) & 1u); }   /* p 0 the human, 1..7 the bots */
+static mp_player_mask_t mp_female_players;   /* bit p: match player p wears the female Spartan (mp_loadout_female_mask, each match) */
+static int mp_player_female(int p) { return mp_mode && p >= 0 && p < MP_MAX_PLAYERS && ((mp_female_players >> p) & 1u); }   /* p 0 the human, 1.. the bots or the roster's other players (a bit per game slot: mp_player_mask_t) */
 #include "mp_body.h"      /* a bot's weapon in hand and its move clip (F15.h) */
 #include "mp_separate.h" /* match bots keep apart from each other and from the human (issue #18) */
 #include "mp_camo.h"      /* a shot's camo ding and the regrowth after it (F15.k) */
@@ -8865,7 +8865,7 @@ static const model_t *aimf_mesh(const model_t *m, const placement_t *pl, int lod
 #if DCE_MULTIPLAYER
 static void mp_female_load(void) {
     mp_female_free();
-    if (!(mp_female_players & 0xFEu)) return;   /* no female body another player draws this match (a bot or a remote human): no RAM (bit 0, the human, only picks the death voice: the local body is never drawn, mp_body_pick takes actors) */
+    if (!(mp_female_players & (mp_player_mask_t)~1u)) return;   /* no female body another player draws this match (a bot or a remote human): no RAM (bit 0, the human, only picks the death voice: the local body is never drawn, mp_body_pick takes actors) */
     const model_t *body = NULL;
     for (uint32_t i = 0; i < model_count && !body; i++) if (models[i].chief && models[i].data) body = &models[i];
     FILE *f = body ? fopen(map_file("spartan_f.bin"), "rb") : NULL;
@@ -49186,6 +49186,7 @@ typedef struct {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 _Static_assert(sizeof(mp_native_t)<=96u*1024u,"native POC match-state ceiling");
 _Static_assert(OPENCE_XP_PLAYERS<=MP_MAX_PLAYERS,"a native player is a game slot");
+_Static_assert(GP_MP_FACTION0+MP_MAX_PLAYERS-1<=GP_MP_FACTION_SLOTS,"every game slot's faction has a team row (gameplay.h)");
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
 #endif
@@ -49245,7 +49246,7 @@ typedef struct {
     uint16_t tele_node_from[MP_TELE_MAX], tele_node_to[MP_TELE_MAX];
     int16_t tele_idx[MP_MAX_PLAYERS];
     uint8_t tele_frag[MP_MAX_PLAYERS];     /* players.c:5161-5195 telefrag_timeout: ticks a player has blocked a target (one down a tick it does not), 90: killed */
-    uint8_t tele_blocking;                 /* bit p: is_blocking_teleporter this tick (cleared after players_update's pass) */
+    mp_player_mask_t tele_blocking;        /* bit p: is_blocking_teleporter this tick (cleared after players_update's pass) */
     uint32_t tele_flash_tick;              /* gameplay.tick of the human's last jump (0: none) */
     uint8_t tele_n, tele_blocked_delay, tele_failed_said;
     mp_mode_state_t mode_st;               /* F15.mode: the state of the match's game type (v.mode), mp_modes.h */
@@ -51006,7 +51007,7 @@ static void mp_level_roster_looks(mp_run_t *r) {
     }
     unsigned wf = 0;
     for (unsigned w = 0; w < t->humans; w++) if (t->player[w].colour & NET_COLOUR_FEMALE) wf |= 1u << w;
-    mp_female_players = net_roster_female_mask(mp_female_players, wf, me, t->humans, r->match.game.count);
+    mp_female_players = (mp_player_mask_t)net_roster_female_mask(mp_female_players, wf, me, t->humans, r->match.game.count);
     for (int p = 0; p < r->match.game.count; p++) {
         const int w = mp_snapshot_slot(me, (unsigned)p);
         if (w >= 0 && (unsigned)w < t->humans) mp_colour_row[p] = (uint8_t)net_colour_row(t->player[w].colour);
@@ -51175,8 +51176,8 @@ static void mp_level_guest_apply(float *fall_speed, int *grounded) {
     if (!(local->flags & NET_SNAP_ALIVE) && r->online.prediction.life)
         mp_prediction_reset(&r->online.prediction, 0);
     {   /* a guest runs no kills, so no death cries: each player's and bot's, by their body, when SNAP takes them down (unit_dialogue.c:1032, local on every machine). The host's pick rides in the dead entry's flags (F-MP-GUEST-VOICES). */
-        uint8_t was = 0;
-        for (int p = 0; p < r->match.game.count; p++) if (r->match.game.p[p].alive) was |= (uint8_t)(1u << p);
+        mp_player_mask_t was = 0;
+        for (int p = 0; p < r->match.game.count; p++) if (r->match.game.p[p].alive) was |= (mp_player_mask_t)(1u << p);
         mp_guest_rules(&r->match, &r->online.authority, snap, me);
         if (mp_level_mode_online(r)) mp_level_guest_mode(r, snap, me);
         for (int p = 0; p < r->match.game.count; p++) {
@@ -51458,7 +51459,7 @@ static void mp_level_teleport(mp_run_t *r) {
             if (q != p && r->body[q].alive && shz_vec2_distance_sqr(shz_vec2_init(dst->pos[0], dst->pos[1]), shz_vec2_init(r->body[q].pos[0], r->body[q].pos[1])) <
                 4.0f * COLL_RADIUS * COLL_RADIUS && shz_fabsf(dst->pos[2] - r->body[q].pos[2]) < COLL_RADIUS * 2.0f + COLL_HEAD) blocked = q;
         if (blocked >= 0) {   /* :4508-4509 the blocker: is_blocking_teleporter, telefrag_timeout++; then blocked_message_delay: one message every 120 ticks, any player's block counts down (OpenCE's static) */
-            r->tele_blocking |= (uint8_t)(1u << blocked);
+            r->tele_blocking |= (mp_player_mask_t)(1u << blocked);
             if (r->tele_frag[blocked] < 255) r->tele_frag[blocked]++;
             if (r->tele_blocked_delay) r->tele_blocked_delay--;
             else { r->tele_blocked_delay = 120; if (p == 0) hud_game_print(mp_hud_text(MP_STR_TELEPORTER_BLOCKED)); }
@@ -54385,7 +54386,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
             if (online) {   /* every human by the roster, on every console (F-NET-SEX) */
                 unsigned wf = 0;
                 for (unsigned w = 0; w < r->online.ticket.humans; w++) if (r->online.ticket.player[w].colour & NET_COLOUR_FEMALE) wf |= 1u << w;
-                mp_female_players = net_roster_female_mask(mp_female_players, wf, mp_level_me(r), r->online.ticket.humans, r->match.game.count);
+                mp_female_players = (mp_player_mask_t)net_roster_female_mask(mp_female_players, wf, mp_level_me(r), r->online.ticket.humans, r->match.game.count);
             }
         }
         memset(r->trig, 0, sizeof(r->trig)); memset(r->pitch, 0, sizeof(r->pitch));
@@ -54497,7 +54498,9 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
     opence_lobby_t *native=mp_net_native_probe_take();
     if (native) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-        const int result=level_multiplayer_run(controls,video,(unsigned)native->map,0,0,1,MP_SKILL_NORMAL,15,0,0,NULL,native);
+        /* the local human's own SEX (the menu's, as every other match): the death voice, and the body another view draws. No wire change: a PC host carries no sex field, so the
+         * roster's other players stay male here and this console's player stays male on every other machine (Parity's ruling 2026-11-19; DEPARTURE row is Parity's). */
+        const int result=level_multiplayer_run(controls,video,(unsigned)native->map,0,0,1,MP_SKILL_NORMAL,15,human_female,0,NULL,native);
 #else /* POC-ONLY BASELINE */
         const int result=level_multiplayer_run(controls,video,MAP_MP_DEFAULT,0,0,1,MP_SKILL_NORMAL,15,0,0,NULL,native);
 #endif /* POC-ONLY END */

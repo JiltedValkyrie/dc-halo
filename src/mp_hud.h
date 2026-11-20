@@ -260,7 +260,7 @@ static inline void mp_hud_bot_draw(mp_game_t *g, uint32_t seed) {
     uint8_t all[MP_BOT_NAME_ROWS];
     for (unsigned i = 0; i < MP_BOT_NAME_ROWS; i++) all[i] = (uint8_t)i;
     uint32_t x = seed ? seed : 0x9e3779b9u;
-    for (unsigned k = 0; k < MP_MAX_PLAYERS - 1; k++) {   /* Fisher-Yates over the first seven */
+    for (unsigned k = 0; k < MP_LOCAL_PLAYERS - 1; k++) {   /* Fisher-Yates over the first seven (the bots a console seats: MP_LOCAL_PLAYERS, not the slot table) */
         x ^= x << 13; x ^= x >> 17; x ^= x << 5;
         const unsigned j = k + x % (MP_BOT_NAME_ROWS - k);
         const uint8_t t = all[k]; all[k] = all[j]; all[j] = t;
@@ -268,7 +268,7 @@ static inline void mp_hud_bot_draw(mp_game_t *g, uint32_t seed) {
     }
 }
 static inline unsigned mp_hud_bot_row(const mp_game_t *g, unsigned row) {   /* the drawn row of name row `row` (0..6) */
-    row = row < MP_MAX_PLAYERS - 1u ? row : 0u;
+    row = row < MP_LOCAL_PLAYERS - 1u ? row : 0u;
     return g->bot_row[row] ? g->bot_row[row] - 1u : row;
 }
 static __attribute__((noinline, unused)) const char *mp_hud_name(const mp_game_t *g, int player) {   /* one copy: ten callers inlined it, +1.2 KB with the #169 draw */
@@ -280,8 +280,8 @@ static __attribute__((noinline, unused)) const char *mp_hud_name(const mp_game_t
     int row = 0;
     for (int p = 1; p <= player; p++) {
         int r = (g->p[p].team & 1) ? 1 : 0;   /* 0-based row: red 0, 2, 4, 6 (rows 1, 3, 5, 7), blue 1, 3, 5 */
-        while (r < MP_MAX_PLAYERS - 1 && (used >> r & 1u)) r += 2;
-        if (r >= MP_MAX_PLAYERS - 1) { r = 0; while (used >> r & 1u) r++; }
+        while (r < MP_LOCAL_PLAYERS - 1 && (used >> r & 1u)) r += 2;
+        if (r >= MP_LOCAL_PLAYERS - 1) { r = 0; while (used >> r & 1u) r++; }
         used |= 1u << r;
         row = r;
     }

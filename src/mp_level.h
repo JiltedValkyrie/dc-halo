@@ -94,7 +94,7 @@ static inline void mp_match_begin_variant(mp_match_t *m, const mp_variant_t *var
     m->starts = starts; m->dropped_starts = dropped;
     mp_variant_t v = *variant;
     if (score_to_win > 0) v.score_to_win = score_to_win;
-    if (bots > MP_MAX_PLAYERS - 1) bots = MP_MAX_PLAYERS - 1;
+    if (bots > MP_LOCAL_PLAYERS - 1) bots = MP_LOCAL_PLAYERS - 1;
     int8_t team[MP_MAX_PLAYERS];
     mp_teams_fill(team, bots + 1, own & 1);
     mp_game_init(&m->game, &v, bots + 1, team);
