@@ -27,7 +27,22 @@
 #include <string.h>
 #include "sh4zam/shz_sh4zam.h"
 
-#define MP_MAX_PLAYERS 8             /* her cap: the player and 7 bots */
+#define MP_LOCAL_PLAYERS 8           /* her cap for a match this console runs itself (offline, LAN, head to head): the player and 7 bots */
+/* The slot tables. A crossplay image also seats a PC host's native roster in them (level.c: a native player is a game slot; src/net/opence_players.h OPENCE_XP_PLAYERS, 16,
+ * EXPERIMENTAL): its tables are 16 long, its own matches still seat MP_LOCAL_PLAYERS. Every other build is as it was, byte for byte. */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+#define MP_MAX_PLAYERS 16
+#else
+#define MP_MAX_PLAYERS MP_LOCAL_PLAYERS
+#endif
+/* A bit per game slot (bit p = player p): 8 bits where the tables hold 8, 16 where they hold 16. Every per-player mask the match keeps is this type, so a slot past 8 is never
+ * dropped by a narrower one (Parity's send-back 2026-11-19: the guest's death-cry mask, the female-body mask, the teleporter mask). Wire masks keep their own width (NET_MAX_PLAYERS). */
+#if MP_MAX_PLAYERS > 8
+typedef uint16_t mp_player_mask_t;
+#else
+typedef uint8_t mp_player_mask_t;
+#endif
+_Static_assert(MP_MAX_PLAYERS <= 8 * (int)sizeof(mp_player_mask_t), "a bit per game slot");
 #define MP_HUMAN_NAME_CHARS 8        /* menu.h MENU_MP_NAME_LEN */
 #define MP_TICKS_PER_SECOND 30       /* OpenCE TICKS_PER_SECOND */
 #define MP_RESPAWN_MIN_TICKS 90      /* game_engine.c game_engine_player_killed: MAX(respawn_timer, 90) */
@@ -108,7 +123,7 @@ typedef struct {
     const char *name[MP_MAX_PLAYERS];         /* a network match: each player's name, this console's in row 0; NULL offline (mp_hud_name) */
     uint8_t count;                            /* players in the game, slots 0..count-1 */
     uint8_t over;                             /* game_engine_end_game called */
-    uint8_t bot_row[MP_MAX_PLAYERS - 1];      /* #169 S0: name row k draws mp_hud_bot_names[bot_row[k] - 1] (mp_hud_bot_draw); 0 = row k itself */
+    uint8_t bot_row[MP_LOCAL_PLAYERS - 1];    /* #169 S0: name row k draws mp_hud_bot_names[bot_row[k] - 1] (mp_hud_bot_draw); 0 = row k itself */
     int32_t tick;                             /* game_time */
     char human[MP_HUMAN_NAME_CHARS + 1];      /* player 0's name (the CUSTOMISE NAME; OpenCE: the profile name); empty: mp_hud.h MP_HUD_HUMAN_NAME */
 } mp_game_t;

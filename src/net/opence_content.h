@@ -137,7 +137,7 @@ int opence_content_ticket_rebind(opence_load_ticket_t *t, const opence_session_t
 int opence_content_ticket_current(const opence_load_ticket_t *ticket,
                                   const opence_session_t *s, uint32_t generation);
 
-_Static_assert(sizeof(opence_load_ticket_t) == 84, "native load ticket budget");
+_Static_assert(sizeof(opence_load_ticket_t) == 108, "native load ticket budget (16 roster rows; 8 were 84 B)");
 _Static_assert(sizeof(opence_profile_t) == 16, "native profile budget");
 _Static_assert(sizeof(opence_content_t) == 20, "native content view budget");
 #endif

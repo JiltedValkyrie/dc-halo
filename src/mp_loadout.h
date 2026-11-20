@@ -10,6 +10,7 @@
 #define DCE_MP_LOADOUT_H
 
 #include "weapon.h"
+#include "mp_engine.h"   /* mp_player_mask_t, MP_MAX_PLAYERS */
 
 /* weapons.c:870-871: a new weapon's loaded and reserve rounds */
 static inline void mp_loadout_rounds(unsigned kind, unsigned *loaded, unsigned *reserve) {
@@ -52,11 +53,11 @@ static inline unsigned mp_loadout_give(weapon_t *w, unsigned primary, unsigned s
                                                                                           * Sangheili ranks, Bravo male); #169 S0: Yankee, Delta (Scholar 2026-11-09) */
 
 /* The match's female mask, bit p for player p (0 the human, bot b is player b + 1), from each bot's persona row (MP_PERSONA_NONE or past the table: male). */
-static inline uint8_t mp_loadout_female_mask(int human_female, const uint8_t *persona, int bots) {
+static inline mp_player_mask_t mp_loadout_female_mask(int human_female, const uint8_t *persona, int bots) {
     unsigned mask = human_female ? 1u : 0u;
-    for (int b = 0; b < bots && b < 7; b++)
+    for (int b = 0; b < bots && b < MP_MAX_PLAYERS - 1; b++)
         if (persona[b] < 16u && ((MP_FEMALE_PERSONAS >> persona[b]) & 1u)) mask |= 1u << (b + 1);
-    return (uint8_t)mask;
+    return (mp_player_mask_t)mask;
 }
 
 #endif

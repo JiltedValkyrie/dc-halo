@@ -431,9 +431,13 @@ int menu_net_crossplay(menu_t *m, int enabled) {
 
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 static menu_xp_roster_t xp_roster;
+/* The slots of the game being joined, as the list gave them: picked on the list (menu_directory_join), taken by the join that follows (menu_net_join_invite); a join that
+ * did not come from the list (a game link) leaves 0. Past OPENCE_XP_TESTED_PLAYERS the JOIN page says the match is experimental. */
+static uint8_t xp_pick_capacity, xp_join_capacity;
 /* opence_session.c's diagnostic; this weak copy lets harnesses that leave the session module out link (the real one wins). */
 __attribute__((weak)) uint16_t opence_session_failed_kind;
 const menu_xp_roster_t *menu_xp_roster(void) { return &xp_roster; }
+_Static_assert(MENU_XP_ROSTER_MAX == OPENCE_XP_PLAYERS, "the lobby lists the whole native roster");
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
 static void native_tick(menu_t *m) {
@@ -477,7 +481,8 @@ static void native_tick(menu_t *m) {
                 /* opence_content_teams' rule, read here: Team Slayer (universal_variant teams, map_rules[156 + 4]) each player's team_index */
                 menu_xp_roster_t next; memset(&next, 0, sizeof next);
                 next.teams = s->settings.map_rules[156 + 4] ? 1u : 0u;
-                next.players = s->settings.player_count > 2u ? (uint8_t)(s->settings.player_count > 8u ? 8u : s->settings.player_count) : 0u;
+                next.players = s->settings.player_count > 2u ? (uint8_t)(s->settings.player_count > MENU_XP_ROSTER_MAX ? MENU_XP_ROSTER_MAX : s->settings.player_count) : 0u;
+                next.capacity = xp_join_capacity;
                 next.you = 255;
                 for (unsigned i = 0; i < next.players; i++) {
                     const uint8_t *p = s->settings.players[i];
@@ -491,7 +496,7 @@ static void native_tick(menu_t *m) {
                 next.revision = xp_roster.revision;
                 if (memcmp(&next, &xp_roster, sizeof next)) { next.revision++; xp_roster = next; }
                 /* the page cache compares menu_t: a roster change past the plates bumps a plate byte nothing draws natively: v->slots[0].quality is the roster's revision byte for the page cache here, not a link quality */
-                if (xp_roster.players > 2u) v->slots[0].quality = xp_roster.revision;   /* two players: the plates as ever */
+                if (xp_roster.players > 2u || xp_roster.capacity > OPENCE_XP_TESTED_PLAYERS) v->slots[0].quality = xp_roster.revision;   /* two players: the plates as ever (a redraw for the experimental line) */
             }
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
@@ -791,6 +796,10 @@ int menu_net_join(menu_t *m) {
 static char route_invite[CROSSPLAY_INVITE_LEN + 1]; /* whole row identity for the route's life */
 int menu_net_join_invite(void *menu, const char *invite) {
     menu_t *m = menu;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    xp_join_capacity = xp_pick_capacity; xp_pick_capacity = 0;
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     if (!m || !invite || native || lobby.preparing || np.opened || (net_link_state() != NET_L_DOWN && net_link_state() != NET_L_UP)) return -1;
     directory_runtime_cancel(); relay_guest_stop();
     if (!directory_runtime_drained() || !directory_publish_drained() || !directory_relay_drained()) return -1;
@@ -883,6 +892,7 @@ int menu_directory_join(menu_t *m,unsigned row) {
     if (m && menu_mp_crossplay_on(m)) {
         crossplay_row_t picked;
         if (!crossplay_provider_select(row,&picked)) return -1;
+        xp_pick_capacity = picked.capacity;   /* the JOIN page's experimental line (past the tested 8 slots) */
         /* The join takes over the list's link: a route on a link closed and reopened here found no brokers (Flycast, 2026-11-07). */
         crossplay_provider_release();crossplay_provider_poll();
         /* The list is gone from here on: a join that cannot start says so on the page (Flycast BBA 2026-11-10, a silent A read as a dead pad). */
