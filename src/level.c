@@ -34530,7 +34530,7 @@ static uint32_t pickup_snd[4] = { WPN_NONE, WPN_NONE, WPN_NONE, WPN_NONE };   /*
 static uint32_t flood_snd[2] = { WPN_NONE, WPN_NONE };               /* #111: infection die, carrier_boom (pickup_sounds_find; flood_sounds_preload) */
 static uint32_t water_snd[2] = { WPN_NONE, WPN_NONE };               /* matg sounds[0] enter_water, sounds[1] exit_water */
 static int listener_wet = -1;                                        /* the camera was under water last frame (-1: not yet known) */
-static void pickup_sounds_find(void) {
+static void pickup_sounds_find(int fanfare_now) {   /* fanfare_now 0: a match (native metadata): the fanfare is found but NOT made resident here, mp_level_sounds_end loads it last, after the announcer lines and the vehicles' one-shots (#450, Parity) */
     static const char *const names[4] = { "sound\\sfx\\ui\\pickup_health", "sound\\sfx\\ui\\pickup_dbl_shield", "sound\\sfx\\ui\\pickup_invis", "sound\\sfx\\ui\\grunt_birthday_party" };
     for (int k = 0; k < 4; k++) pickup_snd[k] = WPN_NONE;
     for (uint32_t t = 0, n = asset_tag_count(); t < n; t++) {
@@ -34538,7 +34538,7 @@ static void pickup_sounds_find(void) {
         if (!name) continue;
         for (int k = 0; k < 4; k++) if (pickup_snd[k] == WPN_NONE && !strcmp(name, names[k])) pickup_snd[k] = t;
     }
-    for (int k = 0; k < 4; k++) if (pickup_snd[k] != WPN_NONE) preload_sound(pickup_snd[k]);
+    for (int k = 0; k < (fanfare_now ? 4 : 3); k++) if (pickup_snd[k] != WPN_NONE) preload_sound(pickup_snd[k]);
     for (int k = 0; k < 2; k++) water_snd[k] = WPN_NONE;   /* the matg sounds: the plunge and the surface one-shots (sound_manager.c :3840-3905) */
     for (uint32_t t = 0, n = asset_tag_count(); t < n; t++) {
         const char *name = asset_tag_name(t);
@@ -42802,7 +42802,7 @@ resident_fallback:
 #endif
             }
         }
-        if (campaign_mode) pickup_sounds_find();
+        if (campaign_mode) pickup_sounds_find(1);
         if (campaign_mode) {   /* the machines' and controls' effect sounds (devices.h): sfx_play plays resident clips only */
             uint32_t device_tags[48];
             unsigned device_tag_count = device_fx_tags_in(device_tags, 48, campaign.state.bsp);   /* only the machines placed in this BSP (devfx.bin 'DBSP'; sfx_areas.py plans the same set per BSP) */
@@ -54049,7 +54049,7 @@ static int mp_native_load_metadata(mp_run_t *r) {
         r->native->minimum_swap_ticks>0 && r->native->minimum_swap_ticks<=255;
     asset_pak_close(&pak);
     if (!ok || aim_tags_load()<0) return 0;
-    pickup_sounds_find();
+    pickup_sounds_find(0);
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
     return 1;
