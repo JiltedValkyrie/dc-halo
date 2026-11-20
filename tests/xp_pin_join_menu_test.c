@@ -18,7 +18,7 @@ static int failures, checks;
 #define PIN_INV "abababababababababababababababababababababababababababababababab"
 
 static uint32_t now = 1000;
-static int link_state = NET_L_DOWN, link_closes, fetch_error = DB_ERR_NETWORK, invite_fail, route_fail, begins, ends, loans;
+static int link_state = NET_L_DOWN, link_closes, fetch_error, invite_fail, route_fail, begins, ends, loans;
 static union { opence_lobby_t native; uint32_t align; uint8_t bytes[MENU_NATIVE_ARENA_BYTES]; } arena;
 static uint32_t generation;
 
@@ -89,7 +89,13 @@ size_t crossplay_platform_pins(char *out, size_t cap) {
     return n;
 }
 int crossplay_platform_seed(void *c, uint8_t out[64], uint32_t *utc) { (void)c; memset(out, 1, 64); *utc = 1; return 0; }
-int crossplay_platform_get(const crossplay_fetch_t *f, crossplay_fetch_stats_t *s) { (void)f; (void)s; return fetch_error; }
+/* The list: the pinned server, listed (a pin only marks a listed row since 2026-11-19; the list down is an error page, tested by the provider's own test). */
+int crossplay_platform_get(const crossplay_fetch_t *f, crossplay_fetch_stats_t *s) {
+    static const char list[] = "warthog-list 1 1\n" PIN_INV "\tHalo Dreamcast\thangemhigh\t2\tSlayer\t0\t2\t42\tNA\topen\n" "end\n";
+    (void)s;
+    if (fetch_error) return fetch_error;
+    return f->sink(f->sink_user, list, sizeof list - 1u) ? DB_ERR_PROTOCOL : DB_ERR_NONE;
+}
 void crossplay_platform_report(const crossplay_fetch_stats_t *s, const crossplay_catalog_t *c, int e, uint32_t a, uint32_t b, uint32_t d) {
     (void)s; (void)c; (void)e; (void)a; (void)b; (void)d;
 }
@@ -106,8 +112,8 @@ static void open_list(menu_t *m) {
     m->mp_kind_row = MP_KIND_JOIN; now += CROSSPLAY_REFRESH_MS; tap(m, INPUT_ACCEPT);
     CHECK(m->page == PAGE_MP_BROWSER);
     for (int i = 0; i < 8 && xv()->state == DB_LOADING; i++) tick(m);
-    CHECK(xv()->state == DB_READY && xv()->feed_down && xv()->count == 1);
-    CHECK(xv()->rows[0].official && xv()->rows[0].joinable);   /* the pin's own profile (official_fallback) */
+    CHECK(xv()->state == DB_READY && !xv()->feed_down && xv()->count == 1);
+    CHECK(xv()->rows[0].official && xv()->rows[0].joinable);   /* the listed server, marked by the pin */
     m->mp_row = 2;   /* the cursor on the pinned row, as the player had it */
 }
 static void back_out(menu_t *m) {
@@ -123,7 +129,7 @@ int main(void) {
     /* 1. The console's case: A on the pin some time after the failed fetch. The pin is the disc's, not a listing: it does not
      * go stale, and A starts its join (it used to go silently unjoinable after 90 s while the card still said OFFICIAL). */
     open_list(&m);
-    now += CROSSPLAY_FRESH_MS + 1000u; tick(&m);
+    now += 91000u; tick(&m);   /* past the old 90 s grey-out: the page has fetched again by itself, the row still joins */
     CHECK(xv()->state == DB_READY && xv()->rows[0].joinable);
     tap(&m, INPUT_ACCEPT);
     CHECK(begins == 1 && m.page == PAGE_MP_JOIN && m.mp_join_listed && loans);
@@ -145,7 +151,7 @@ int main(void) {
     invite_fail = 0;
     now += CROSSPLAY_REFRESH_MS; tap(&m, INPUT_ACCEPT);   /* REFRESH */
     for (int i = 0; i < 8 && xv()->state == DB_LOADING; i++) tick(&m);
-    CHECK(xv()->state == DB_READY && xv()->feed_down && xv()->count == 1 && xv()->rows[0].joinable);
+    CHECK(xv()->state == DB_READY && !xv()->feed_down && xv()->count == 1 && xv()->rows[0].joinable);
     back_out(&m);
 
     /* 3. The failed-fetch list itself stays navigable: UP / DOWN wrap over REFRESH, DIRECT CONNECT and the pin; B leaves. */

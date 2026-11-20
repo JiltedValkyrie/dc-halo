@@ -2,6 +2,66 @@
 "lang": "de",
 "strings": [
 {
+"text": "The host is on another version.",
+"tr": "Der Host nutzt eine andere Version."
+},
+{
+"text": "The host is on an older version.",
+"tr": "Der Host nutzt eine ältere Version."
+},
+{
+"text": "Slayer only.",
+"tr": "Nur Slayer."
+},
+{
+"text": "Public games: not joinable here.",
+"tr": "Öffentliche Spiele: hier nicht beitretbar."
+},
+{
+"text": "Not taking players right now.",
+"tr": "Nimmt gerade keine Spieler an."
+},
+{
+"text": "Needs broadband.",
+"tr": "Benötigt Breitband."
+},
+{
+"text": "Needs a newer Chupathingy.",
+"tr": "Benötigt ein neueres Chupathingy."
+},
+{
+"text": "Modem: up to %u players.",
+"tr": "Modem: bis zu %u Spieler."
+},
+{
+"text": "Modem: no vehicles.",
+"tr": "Modem: keine Fahrzeuge."
+},
+{
+"text": "Modem: Slayer only.",
+"tr": "Modem: nur Slayer."
+},
+{
+"text": "Map not installed: %s.",
+"tr": "Karte nicht installiert: %s."
+},
+{
+"text": "List did not update. Showing the last one.",
+"tr": "Liste nicht aktualisiert. Letzte wird gezeigt."
+},
+{
+"text": "Holds %u. You can join %u.",
+"tr": "Fasst %u. Du kannst %u beitreten."
+},
+{
+"text": "Game is full.",
+"tr": "Spiel ist voll."
+},
+{
+"text": "Couldn't connect to the host.",
+"tr": "Verbindung zum Host fehlgeschlagen."
+},
+{
 "text": " (HOLD)",
 "tr": " (HALTEN)"
 },
@@ -718,10 +778,6 @@
 "tr": "Alle Schemata, Belegungen und Vibration."
 },
 {
-"text": "Allows more players than we can join.",
-"tr": "Erlaubt mehr Spieler, als wir aufnehmen können."
-},
-{
 "text": "Alone, it is you and the bots.",
 "tr": "Allein: du und die Bots."
 },
@@ -1374,10 +1430,6 @@
 "tr": "Konnte nicht abgeschlossen werden. %s"
 },
 {
-"text": "Could not join this game. Try REFRESH.",
-"tr": "Beitritt zu diesem Spiel fehlgeschlagen. Versuche AKTUALISIEREN."
-},
-{
 "text": "Could not join this match. Try REFRESH.",
 "tr": "Beitritt zu diesem Match fehlgeschlagen. Versuche AKTUALISIEREN."
 },
@@ -1596,10 +1648,6 @@
 {
 "text": "Darker corners of the picture.",
 "tr": "Dunklere Ecken im Bild."
-},
-{
-"text": "Dedicated servers cannot be joined.",
-"tr": "Dedizierten Servern kann nicht beigetreten werden."
 },
 {
 "text": "Destroy the Pillar of Autumn.",
@@ -2958,10 +3006,6 @@
 "tr": "Macht Schildleiste, Munition und Meldungen größer."
 },
 {
-"text": "Map not on this disc.",
-"tr": "Karte nicht auf dieser Disc."
-},
-{
 "text": "Match kills, deaths and ratios, one player at a time.",
 "tr": "Abschüsse, Tode und Verhältnisse im Match, ein Spieler nach dem anderen."
 },
@@ -2996,10 +3040,6 @@
 {
 "text": "Millionaire",
 "tr": "Millionaire"
-},
-{
-"text": "Mode not supported.",
-"tr": "Modus nicht unterstützt."
 },
 {
 "text": "Model viewer: heroes, enemies, vehicles, weapons.",
@@ -3190,10 +3230,6 @@
 "tr": "Benötigt die VMU-Online-Einrichtung. Drücke A auf AKTUALISIEREN."
 },
 {
-"text": "Needs a broadband adapter. Not on a modem.",
-"tr": "Benötigt einen Breitbandadapter. Nicht am Modem."
-},
-{
 "text": "Needs a second stick; without one the D-pad looks.",
 "tr": "Benötigt einen zweiten Stick; ohne ihn schaut das Steuerkreuz."
 },
@@ -3280,10 +3316,6 @@
 {
 "text": "No official servers on this disc.",
 "tr": "Keine offiziellen Server auf dieser Disc."
-},
-{
-"text": "No official servers on this disc. Modem cannot join.",
-"tr": "Keine offiziellen Server auf dieser Disc. Das Modem kann nicht beitreten."
 },
 {
 "text": "No runs yet. Survive a wave to be on the list.",
@@ -3396,10 +3428,6 @@
 {
 "text": "OFFICIAL SERVER",
 "tr": "OFFIZIELLER SERVER"
-},
-{
-"text": "OFFICIAL. Game list offline, so not confirmed online.",
-"tr": "OFFIZIELL. Spieleliste offline, daher nicht online bestätigt."
 },
 {
 "text": "OFFLINE",
@@ -3774,10 +3802,6 @@
 "tr": "Objekte, Fahrzeuge und Verbündete blenden ab dieser Distanz aus."
 },
 {
-"text": "Public games cannot be joined.",
-"tr": "Öffentlichen Spielen kann nicht beigetreten werden."
-},
-{
 "text": "Push up to look down.",
 "tr": "Nach oben drücken, um nach unten zu schauen."
 },
@@ -4057,10 +4081,6 @@
 {
 "text": "Running Riot",
 "tr": "Running Riot"
-},
-{
-"text": "Runs a network version we cannot join.",
-"tr": "Nutzt eine Netzwerkversion, der wir nicht beitreten können."
 },
 {
 "text": "SAGE",
@@ -4975,18 +4995,6 @@
 "tr": "Die Spieldaten dieser Disc passen nicht zum Host."
 },
 {
-"text": "This game has stopped reporting.",
-"tr": "Dieses Spiel meldet sich nicht mehr."
-},
-{
-"text": "This game is closed.",
-"tr": "Dieses Spiel ist geschlossen."
-},
-{
-"text": "This game is full.",
-"tr": "Dieses Spiel ist voll."
-},
-{
 "text": "This list is out of date. Try REFRESH.",
 "tr": "Diese Liste ist veraltet. Versuche AKTUALISIEREN."
 },
@@ -5003,10 +5011,6 @@
 "tr": "Diesem Match kann nicht beigetreten werden."
 },
 {
-"text": "This mode needs a broadband adapter.",
-"tr": "Dieser Modus braucht einen Breitbandadapter."
-},
-{
 "text": "This scheme cannot be remapped.",
 "tr": "Dieses Schema kann nicht neu belegt werden."
 },
@@ -5017,10 +5021,6 @@
 {
 "text": "Time Paradox",
 "tr": "Time Paradox"
-},
-{
-"text": "Too many players for a modem.",
-"tr": "Zu viele Spieler für ein Modem."
 },
 {
 "text": "Touch every flag in order. The most laps wins.",
@@ -5157,10 +5157,6 @@
 {
 "text": "VMU SCREENS",
 "tr": "VMU-ANZEIGEN"
-},
-{
-"text": "Vehicles need a broadband adapter.",
-"tr": "Fahrzeuge brauchen einen Breitbandadapter."
 },
 {
 "text": "View width, 40 to 90 degrees. Cutscenes unchanged.",

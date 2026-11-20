@@ -23,8 +23,10 @@ int main(void) {
     /* Official: within limits, on foot on a vehicle map. */
     assert(crossplay_modem_judge(2, 2, "bloodgulch", 0) == CROSSPLAY_MODEM_VEHICLES);
     assert(crossplay_modem_judge(2, 2, "hangemhigh", 0) == CROSSPLAY_MODEM_OK);
-    for (unsigned v = CROSSPLAY_MODEM_PLAYERS; v <= CROSSPLAY_MODEM_HOST; v++) assert(crossplay_modem_reason(v)[0]);
-    assert(!crossplay_modem_reason(CROSSPLAY_MODEM_OK)[0]);
+    /* The verdicts the list page words (src/menu_draw.c): too many slots, another mode than Slayer. */
+    assert(crossplay_modem_judge(CROSSPLAY_MODEM_MAX_PLAYERS + 1u, 2, "hangemhigh", 0) == CROSSPLAY_MODEM_PLAYERS);
+    assert(crossplay_modem_judge(2, 1, "hangemhigh", 0) == CROSSPLAY_MODEM_MODE);
+    assert(crossplay_modem_judge(2, 2, "bloodgulch", 1) == CROSSPLAY_MODEM_OK);   /* vehicles known off: after admission */
     puts("PASS");
     return 0;
 }

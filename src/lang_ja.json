@@ -2,6 +2,66 @@
  "lang": "ja",
  "strings": [
   {
+   "text": "The host is on another version.",
+   "tr": "ホストのバージョンが異なります。"
+  },
+  {
+   "text": "The host is on an older version.",
+   "tr": "ホストのバージョンが古いです。"
+  },
+  {
+   "text": "Slayer only.",
+   "tr": "Slayer のみ。"
+  },
+  {
+   "text": "Public games: not joinable here.",
+   "tr": "公開ゲーム: ここでは参加できません。"
+  },
+  {
+   "text": "Not taking players right now.",
+   "tr": "現在プレイヤーを受け付けていません。"
+  },
+  {
+   "text": "Needs broadband.",
+   "tr": "ブロードバンドが必要です。"
+  },
+  {
+   "text": "Needs a newer Chupathingy.",
+   "tr": "新しい Chupathingy が必要です。"
+  },
+  {
+   "text": "Modem: up to %u players.",
+   "tr": "モデム: %u 人まで。"
+  },
+  {
+   "text": "Modem: no vehicles.",
+   "tr": "モデム: 乗り物なし。"
+  },
+  {
+   "text": "Modem: Slayer only.",
+   "tr": "モデム: Slayer のみ。"
+  },
+  {
+   "text": "Map not installed: %s.",
+   "tr": "マップがありません: %s。"
+  },
+  {
+   "text": "List did not update. Showing the last one.",
+   "tr": "一覧を更新できません。前回の一覧を表示中。"
+  },
+  {
+   "text": "Holds %u. You can join %u.",
+   "tr": "定員 %u。参加できるのは %u まで。"
+  },
+  {
+   "text": "Game is full.",
+   "tr": "ゲームは満員です。"
+  },
+  {
+   "text": "Couldn't connect to the host.",
+   "tr": "ホストに接続できません。"
+  },
+  {
    "text": " (HOLD)",
    "tr": " (ホールド)"
   },
@@ -682,10 +742,6 @@
    "tr": "全操作方式、ボタン割当、振動。"
   },
   {
-   "text": "Allows more players than we can join.",
-   "tr": "参加できる人数より多く受け付ける。"
-  },
-  {
    "text": "Alone, it is you and the bots.",
    "tr": "単独なら、あなたとボットだけ。"
   },
@@ -1246,10 +1302,6 @@
    "tr": "完了できませんでした。 %s"
   },
   {
-   "text": "Could not join this game. Try REFRESH.",
-   "tr": "このゲームに参加できません。更新を試してください。"
-  },
-  {
    "text": "Could not join this match. Try REFRESH.",
    "tr": "この対戦に参加できません。更新を試してください。"
   },
@@ -1424,10 +1476,6 @@
   {
    "text": "Darker corners of the picture.",
    "tr": "画面の隅を暗く。"
-  },
-  {
-   "text": "Dedicated servers cannot be joined.",
-   "tr": "専用サーバーには参加できません。"
   },
   {
    "text": "Destroy the Pillar of Autumn.",
@@ -2570,10 +2618,6 @@
    "tr": "シールドバー、弾薬、メッセージを大きく表示。"
   },
   {
-   "text": "Map not on this disc.",
-   "tr": "このディスクにマップはありません。"
-  },
-  {
    "text": "Match kills, deaths and ratios, one player at a time.",
    "tr": "対戦の撃破数、死亡数、比率。1人ずつ表示。"
   },
@@ -2608,10 +2652,6 @@
   {
    "text": "Millionaire",
    "tr": "Millionaire"
-  },
-  {
-   "text": "Mode not supported.",
-   "tr": "このモードは未対応です。"
   },
   {
    "text": "Model viewer: heroes, enemies, vehicles, weapons.",
@@ -2790,10 +2830,6 @@
    "tr": "VMUのオンライン設定が必要。Aで更新。"
   },
   {
-   "text": "Needs a broadband adapter. Not on a modem.",
-   "tr": "ブロードバンドアダプタが必要。モデムでは不可。"
-  },
-  {
    "text": "Needs a second stick; without one the D-pad looks.",
    "tr": "2本目のスティックが必要。なければ十字キーで視点。"
   },
@@ -2880,10 +2916,6 @@
   {
    "text": "No official servers on this disc.",
    "tr": "このディスクに公式サーバーはありません。"
-  },
-  {
-   "text": "No official servers on this disc. Modem cannot join.",
-   "tr": "このディスクに公式サーバーなし。モデムでは参加不可。"
   },
   {
    "text": "No runs yet. Survive a wave to be on the list.",
@@ -2996,10 +3028,6 @@
   {
    "text": "OFFICIAL SERVER",
    "tr": "公式サーバー"
-  },
-  {
-   "text": "OFFICIAL. Game list offline, so not confirmed online.",
-   "tr": "公式。一覧がオフラインのため、オンラインは未確認。"
   },
   {
    "text": "OFFLINE",
@@ -3338,10 +3366,6 @@
    "tr": "小道具、乗り物、味方は、この距離を超えると消える。"
   },
   {
-   "text": "Public games cannot be joined.",
-   "tr": "公開ゲームには参加できません。"
-  },
-  {
    "text": "Push up to look down.",
    "tr": "上に押すと下を見る。"
   },
@@ -3581,10 +3605,6 @@
   {
    "text": "Running Riot",
    "tr": "Running Riot"
-  },
-  {
-   "text": "Runs a network version we cannot join.",
-   "tr": "参加できないネットワーク版で動いている。"
   },
   {
    "text": "SAGE",
@@ -4387,18 +4407,6 @@
    "tr": "このディスクのゲームデータがホストと一致しない。"
   },
   {
-   "text": "This game has stopped reporting.",
-   "tr": "このゲームは応答しなくなった。"
-  },
-  {
-   "text": "This game is closed.",
-   "tr": "このゲームは締め切られた。"
-  },
-  {
-   "text": "This game is full.",
-   "tr": "このゲームは満員。"
-  },
-  {
    "text": "This list is out of date. Try REFRESH.",
    "tr": "この一覧は古い。REFRESHを試す。"
   },
@@ -4415,10 +4423,6 @@
    "tr": "この対戦には参加できない。"
   },
   {
-   "text": "This mode needs a broadband adapter.",
-   "tr": "このモードはブロードバンドアダプターが必要。"
-  },
-  {
    "text": "This scheme cannot be remapped.",
    "tr": "この配置は変更できない。"
   },
@@ -4429,10 +4433,6 @@
   {
    "text": "Time Paradox",
    "tr": "Time Paradox"
-  },
-  {
-   "text": "Too many players for a modem.",
-   "tr": "モデムにはプレイヤーが多すぎる。"
   },
   {
    "text": "Touch every flag in order. The most laps wins.",
@@ -4557,10 +4557,6 @@
   {
    "text": "VMU SCREENS",
    "tr": "VMU画面"
-  },
-  {
-   "text": "Vehicles need a broadband adapter.",
-   "tr": "乗り物にはブロードバンドアダプターが必要。"
   },
   {
    "text": "View width, 40 to 90 degrees. Cutscenes unchanged.",

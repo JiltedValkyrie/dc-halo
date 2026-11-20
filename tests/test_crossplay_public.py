@@ -22,7 +22,7 @@ TLS = ROOT / "build/directory-deps/mbedtls"
 FIXTURE = ROOT / "tests/fixtures/warthog_games.txt"          # 40 synthetic games in the console list's format
 OLD_FIXTURE = ROOT / "tests/fixtures/crossplay_games_f24.txt"   # the older 24-field list, read only by the TLS fetch's own check
 CORE = ["crossplay_catalog.c", "crossplay_warthog.c", "crossplay_limits.c", "crossplay_http.c", "crossplay_official.c", "crossplay_provider.c"]
-DB = dict(NONE=0, NETWORK=1, VERIFY=2, CLOCK=5, PROTOCOL=7, CA=12, ENTROPY=4)
+DB = dict(NONE=0, NETWORK=1, VERIFY=2, CLOCK=5, PROTOCOL=7, CA=12, ENTROPY=4, DNS=13)
 
 
 def src(name):
@@ -133,15 +133,33 @@ class Rules(unittest.TestCase):
         for name in ("src/net/crossplay_plain.c", "src/net/crossplay_warthog.c", "src/net/crossplay_provider.c", "src/net/crossplay_provider_kos.c", "src/net/menu_net.c"):
             self.assertNotIn(host, src(name), name)
         plain = src("src/net/crossplay_plain.c").split("*/", 1)[1]   # the code, past the header comment
+        # the session's last good address: only ever what the NAME resolved to, kept in RAM, tried after the name
+        self.assertIn("last_good = found.sin_addr; have_last_good = 1;", plain)
+        self.assertEqual(len(re.findall(r"(?<![a-z_])last_good = ", plain)), 1)
+        self.assertRegex(plain, r"r = have_last_good \? getaddrinfo\(f->host, port, &hints, &addresses\) : net_dns_lookup\(getaddrinfo, f->host")
+        for bad in ("fopen", "vmu", "inet_pton"):
+            self.assertNotIn(bad, plain)
         for bad in ("mbedtls", "Authorization", "Cookie", "f->seed", "f->ca_size", "f->ca,", "time(NULL)", "inet_addr", "inet_aton"):
             self.assertNotIn(bad, plain)
-        self.assertIn("net_dns_lookup(getaddrinfo, f->host", plain)
         provider = src("src/net/crossplay_provider.c")
         self.assertIn("j, job_cancelled, job_ms, NULL,\n        WARTHOG_LIST_HOST, WARTHOG_LIST_PATH, WARTHOG_LIST_PORT,\n        NULL, 0, job_sink, j", provider)
         for bad in ("crossplay_platform_seed", "crossplay_platform_ca", "CROSSPLAY_LIST_HOST", "crossplay_catalog_feed"):
             self.assertNotIn(bad, provider)
         self.assertIn("malloc(WARTHOG_GAMES_MAX * sizeof *job->rows)", provider)
-        self.assertIn("#define CROSSPLAY_REFRESH_MS 5000u", src("src/net/crossplay_provider.h"))
+        head = src("src/net/crossplay_provider.h")
+        self.assertIn("#define CROSSPLAY_REFRESH_MS 5000u", head)
+        # the page fetches by itself (5 s, a modem 30 s); nothing greys out by age; a pin makes no row by itself
+        self.assertIn("#define CROSSPLAY_AUTO_MS CROSSPLAY_REFRESH_MS", head)
+        self.assertIn("#define CROSSPLAY_AUTO_MODEM_MS 30000u", head)
+        self.assertIn("#define CROSSPLAY_RETRY_MS 15000u", head)   # Chupathingy's browser: RETRY_INTERVAL
+        self.assertIn("#define CROSSPLAY_KEEP_MS 90000u", head)    # and LIST_STALE: the last good list through failures
+        self.assertNotIn("CROSSPLAY_FRESH_MS", head)
+        for word in ("CROSSPLAY_FRESH_MS", "DB_STALE", "official_fallback", "first->capacity = 2"):
+            self.assertNotIn(word, provider)
+        kos = src("src/net/crossplay_provider_kos.c")
+        self.assertEqual(kos.count('printf("XPREASON '), 1)
+        self.assertLess(kos.index("#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE"), kos.index('printf("XPREASON '))   # PARITYTEST images only
+        self.assertIn("if (sig == last_sig && ++quiet < 24u) return;", kos)   # not a row every fetch
         self.assertIn("{ return crossplay_http_get(f, stats); }", src("src/net/crossplay_provider_kos.c"))
         make = src("mk/mp.mk")
         self.assertIn("build/mp/crossplay_warthog.o build/mp/crossplay_plain.o", make)
@@ -240,9 +258,9 @@ def framed(body):
 
 
 class PlainServer:
-    """One plain HTTP reply on 127.0.0.1 (the console game list's transport)."""
-    def __init__(self, reply, drip=0):
-        self.reply, self.drip = reply, drip
+    """The same plain HTTP reply to `count` connections on 127.0.0.1, one after the other (the console game list's transport)."""
+    def __init__(self, reply, drip=0, count=1):
+        self.reply, self.drip, self.count = reply, drip, count
         self.sock = socket.create_server(("127.0.0.1", 0))
         self.port = self.sock.getsockname()[1]
         self.request = b""
@@ -251,23 +269,29 @@ class PlainServer:
 
     def serve(self):
         try:
-            conn, _ = self.sock.accept()
-            with conn:
-                while b"\r\n\r\n" not in self.request:
-                    chunk = conn.recv(1024)
-                    if not chunk:
-                        return
-                    self.request += chunk
-                if self.drip:
-                    for i in range(0, len(self.reply), 256):
-                        conn.sendall(self.reply[i:i + 256])
-                        time.sleep(256 / self.drip)
-                else:
-                    conn.sendall(self.reply)
+            for _ in range(self.count):
+                self.one()
         except OSError:
             pass
         finally:
             self.sock.close()
+
+    def one(self):
+        conn, _ = self.sock.accept()
+        with conn:
+            request = b""
+            while b"\r\n\r\n" not in request:
+                chunk = conn.recv(1024)
+                if not chunk:
+                    return
+                request += chunk
+            self.request = request
+            if self.drip:
+                for i in range(0, len(self.reply), 256):
+                    conn.sendall(self.reply[i:i + 256])
+                    time.sleep(256 / self.drip)
+            else:
+                conn.sendall(self.reply)
 
 
 class PlainHttp(unittest.TestCase):
@@ -298,6 +322,38 @@ class PlainHttp(unittest.TestCase):
         out = host_cc.run([str(cls.exe), "localhost", str(self.srv.port), "/v1/console/games"], capture_output=True, text=True, timeout=90)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         return out.stdout
+
+    def test_dns_failing_after_the_first_success_uses_the_last_good_address(self):
+        """Her setup (b11 serial 2026-11-19): the refetches died in getaddrinfo after the first one had resolved. The name resolves once, then never: the
+        second and third fetch still reach the server at the address the NAME gave, with the Host header still the name, and ask the resolver once each (no retry wait)."""
+        if not CC:
+            self.skipTest("requires host C compiler")
+        host_cc.skip_unless_posix(self, CC)
+        flags = ["-O1", "-g", "-fsanitize=address,undefined", "-DDNS_GOOD=1", "-Dgetaddrinfo=flaky_getaddrinfo"]
+        exe = Path(self.tmp.name) / "plain-dns.exe"
+        subprocess.run([host_cc.cc_for(flags, CC, posix=True), "-std=gnu11", "-Wall", "-Wextra", "-Werror", *flags, "-DDCE_CHUPATHINGY_POC=1",
+                        "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"), str(ROOT / "tests/crossplay_plain_host.c"),
+                        *[str(ROOT / "src/net" / c) for c in ("crossplay_plain.c", "crossplay_warthog.c", "crossplay_http.c", "crossplay_catalog.c", "crossplay_limits.c")],
+                        "-o", str(exe)], capture_output=True, text=True, check=True, timeout=240)
+        srv = PlainServer(framed(LIST), count=3)
+        out = host_cc.run([str(exe), "localhost", str(srv.port), "/v1/console/games", "3"], capture_output=True, text=True, timeout=90)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        lines = out.stdout.splitlines()
+        self.assertIn("error=0 http=200 bytes=%d finish=0 lines=1 kept=1 dns_fallback=0" % len(LIST), lines[0])
+        for line in lines[1:3]:
+            self.assertIn("error=0 http=200 bytes=%d finish=0 lines=1 kept=1 dns_fallback=1" % len(LIST), line)
+        self.assertEqual(lines[3], "dns_calls=3")   # one lookup a fetch once an address is known: no retry wait
+        self.assertTrue(srv.request.decode().startswith("GET /v1/console/games HTTP/1.1\r\nHost: localhost\r\n"))
+        # never an address without a lookup by name that worked: a resolver that never answers fails the fetch
+        flags[3] = "-DDNS_GOOD=0"
+        none = Path(self.tmp.name) / "plain-nodns.exe"
+        subprocess.run([host_cc.cc_for(flags, CC, posix=True), "-std=gnu11", "-Wall", "-Wextra", "-Werror", *flags, "-DDCE_CHUPATHINGY_POC=1",
+                        "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"), str(ROOT / "tests/crossplay_plain_host.c"),
+                        *[str(ROOT / "src/net" / c) for c in ("crossplay_plain.c", "crossplay_warthog.c", "crossplay_http.c", "crossplay_catalog.c", "crossplay_limits.c")],
+                        "-o", str(none)], capture_output=True, text=True, check=True, timeout=240)
+        out = host_cc.run([str(none), "localhost", "9", "/v1/console/games"], capture_output=True, text=True, timeout=90)
+        self.assertIn("error=%d http=0 bytes=0" % DB["DNS"], out.stdout)   # its own error number, for the serial row
+        self.assertIn("dns_fallback=0", out.stdout)
 
     def test_good(self):
         out = self.fetch(framed(LIST))

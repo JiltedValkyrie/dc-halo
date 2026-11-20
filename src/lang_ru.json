@@ -1,6 +1,66 @@
 {
  "strings": [
   {
+   "text": "The host is on another version.",
+   "tr": "У хоста другая версия."
+  },
+  {
+   "text": "The host is on an older version.",
+   "tr": "У хоста более старая версия."
+  },
+  {
+   "text": "Slayer only.",
+   "tr": "Только Slayer."
+  },
+  {
+   "text": "Public games: not joinable here.",
+   "tr": "Публичные игры: здесь недоступны."
+  },
+  {
+   "text": "Not taking players right now.",
+   "tr": "Сейчас не принимает игроков."
+  },
+  {
+   "text": "Needs broadband.",
+   "tr": "Нужен широкополосный доступ."
+  },
+  {
+   "text": "Needs a newer Chupathingy.",
+   "tr": "Нужен более новый Chupathingy."
+  },
+  {
+   "text": "Modem: up to %u players.",
+   "tr": "Модем: до %u игроков."
+  },
+  {
+   "text": "Modem: no vehicles.",
+   "tr": "Модем: без техники."
+  },
+  {
+   "text": "Modem: Slayer only.",
+   "tr": "Модем: только Slayer."
+  },
+  {
+   "text": "Map not installed: %s.",
+   "tr": "Карта не установлена: %s."
+  },
+  {
+   "text": "List did not update. Showing the last one.",
+   "tr": "Список не обновлён. Показан последний."
+  },
+  {
+   "text": "Holds %u. You can join %u.",
+   "tr": "Вмещает %u. Вам доступно %u."
+  },
+  {
+   "text": "Game is full.",
+   "tr": "Игра заполнена."
+  },
+  {
+   "text": "Couldn't connect to the host.",
+   "tr": "Не удалось подключиться к хосту."
+  },
+  {
    "text": "    Canyon A",
    "tr": "    ущелье A"
   },
@@ -2089,10 +2149,6 @@
    "tr": "Всё ваше, шеф."
   },
   {
-   "text": "Allows more players than we can join.",
-   "tr": "Мест больше, чем мы можем принять."
-  },
-  {
    "text": "Almost there, Chief.",
    "tr": "Почти на месте, шеф."
   },
@@ -3766,10 +3822,6 @@
    "tr": "Не удалось завершить. %s"
   },
   {
-   "text": "Could not join this game. Try REFRESH.",
-   "tr": "Не удалось войти в игру. Попробуйте ОБНОВИТЬ."
-  },
-  {
    "text": "Could not join this match. Try REFRESH.",
    "tr": "Не удалось войти в матч. Попробуйте ОБНОВИТЬ."
   },
@@ -4268,10 +4320,6 @@
   {
    "text": "Deal with it.",
    "tr": "Смиритесь."
-  },
-  {
-   "text": "Dedicated servers cannot be joined.",
-   "tr": "К выделенным серверам не подключиться."
   },
   {
    "text": "Designers",
@@ -8670,10 +8718,6 @@
    "tr": "Человек упал... это я!"
   },
   {
-   "text": "Map not on this disc.",
-   "tr": "Карты нет на этом диске."
-  },
-  {
    "text": "Marines bring hands, wheels",
    "tr": "Морпехи приносят руки, колёса"
   },
@@ -8760,10 +8804,6 @@
   {
    "text": "Mm. Thanks.",
    "tr": "Мм. Спасибо."
-  },
-  {
-   "text": "Mode not supported.",
-   "tr": "Режим не поддерживается."
   },
   {
    "text": "Model viewer: heroes, enemies, vehicles, weapons.",
@@ -9298,10 +9338,6 @@
    "tr": "Нужна онлайн-настройка на VMU. Нажмите A на ОБНОВИТЬ."
   },
   {
-   "text": "Needs a broadband adapter. Not on a modem.",
-   "tr": "Нужен широкополосный адаптер. Не через модем."
-  },
-  {
    "text": "Needs a second stick; without one the D-pad looks.",
    "tr": "Нужен второй стик; без него обзор — на D-pad."
   },
@@ -9496,10 +9532,6 @@
   {
    "text": "No official servers on this disc.",
    "tr": "На этом диске нет официальных серверов."
-  },
-  {
-   "text": "No official servers on this disc. Modem cannot join.",
-   "tr": "На этом диске нет официальных серверов. Через модем не войти."
   },
   {
    "text": "No one is handed a suit.",
@@ -9760,10 +9792,6 @@
   {
    "text": "OFFICIAL SERVER",
    "tr": "ОФИЦИАЛЬНЫЙ СЕРВЕР"
-  },
-  {
-   "text": "OFFICIAL. Game list offline, so not confirmed online.",
-   "tr": "ОФИЦИАЛЬНЫЙ. Список игр недоступен, онлайн не подтверждён."
   },
   {
    "text": "OFFLINE",
@@ -11002,10 +11030,6 @@
    "tr": "Горжусь вами всеми."
   },
   {
-   "text": "Public games cannot be joined.",
-   "tr": "В публичные игры не войти."
-  },
-  {
    "text": "Pull back. Now.",
    "tr": "Назад. Сейчас же."
   },
@@ -11841,10 +11865,6 @@
   {
    "text": "Running Riot",
    "tr": "Буйство"
-  },
-  {
-   "text": "Runs a network version we cannot join.",
-   "tr": "Работает на версии сети, к которой нам не подключиться."
   },
   {
    "text": "SAGE",
@@ -15059,18 +15079,6 @@
    "tr": "Данные игры на этом диске не совпадают с хостом."
   },
   {
-   "text": "This game has stopped reporting.",
-   "tr": "Эта игра перестала отвечать."
-  },
-  {
-   "text": "This game is closed.",
-   "tr": "Эта игра закрыта."
-  },
-  {
-   "text": "This game is full.",
-   "tr": "В этой игре нет мест."
-  },
-  {
    "text": "This is it. Stay alive.",
    "tr": "Вот и всё. Выживите."
   },
@@ -15101,10 +15109,6 @@
   {
    "text": "This match is not available to join.",
    "tr": "В этот матч войти нельзя."
-  },
-  {
-   "text": "This mode needs a broadband adapter.",
-   "tr": "Этому режиму нужен широкополосный адаптер."
   },
   {
    "text": "This scheme cannot be remapped.",
@@ -15177,10 +15181,6 @@
   {
    "text": "Tomorrow the hull is real.",
    "tr": "станет настоящим."
-  },
-  {
-   "text": "Too many players for a modem.",
-   "tr": "Слишком много игроков для модема."
   },
   {
    "text": "Tools",
@@ -15569,10 +15569,6 @@
   {
    "text": "Varga Station, a refinery ring.",
    "tr": "Варга-Стейшн, кольцо переработки."
-  },
-  {
-   "text": "Vehicles need a broadband adapter.",
-   "tr": "Технике нужен широкополосный адаптер."
   },
   {
    "text": "Vertical looking is now inverted",

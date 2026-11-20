@@ -2,6 +2,66 @@
  "lang": "it",
  "strings": [
   {
+   "text": "The host is on another version.",
+   "tr": "L'host usa un'altra versione."
+  },
+  {
+   "text": "The host is on an older version.",
+   "tr": "L'host usa una versione più vecchia."
+  },
+  {
+   "text": "Slayer only.",
+   "tr": "Solo Slayer."
+  },
+  {
+   "text": "Public games: not joinable here.",
+   "tr": "Partite pubbliche: non accessibili qui."
+  },
+  {
+   "text": "Not taking players right now.",
+   "tr": "Non accetta giocatori al momento."
+  },
+  {
+   "text": "Needs broadband.",
+   "tr": "Serve la banda larga."
+  },
+  {
+   "text": "Needs a newer Chupathingy.",
+   "tr": "Serve un Chupathingy più recente."
+  },
+  {
+   "text": "Modem: up to %u players.",
+   "tr": "Modem: fino a %u giocatori."
+  },
+  {
+   "text": "Modem: no vehicles.",
+   "tr": "Modem: niente veicoli."
+  },
+  {
+   "text": "Modem: Slayer only.",
+   "tr": "Modem: solo Slayer."
+  },
+  {
+   "text": "Map not installed: %s.",
+   "tr": "Mappa non installata: %s."
+  },
+  {
+   "text": "List did not update. Showing the last one.",
+   "tr": "Lista non aggiornata. Mostrata l'ultima."
+  },
+  {
+   "text": "Holds %u. You can join %u.",
+   "tr": "Contiene %u. Puoi entrare in %u."
+  },
+  {
+   "text": "Game is full.",
+   "tr": "Partita piena."
+  },
+  {
+   "text": "Couldn't connect to the host.",
+   "tr": "Impossibile connettersi all'host."
+  },
+  {
    "text": "  MAYHEM",
    "tr": "  CAOS"
   },
@@ -1552,10 +1612,6 @@
   {
    "text": "All you, Chief.",
    "tr": "Tutto tuo, Chief."
-  },
-  {
-   "text": "Allows more players than we can join.",
-   "tr": "Consente più giocatori di quanti ne possiamo unire."
   },
   {
    "text": "Almost there, Chief.",
@@ -3216,10 +3272,6 @@
    "tr": "Impossibile finire. %s"
   },
   {
-   "text": "Could not join this game. Try REFRESH.",
-   "tr": "Impossibile unirsi a questa partita. Prova AGGIORNA."
-  },
-  {
    "text": "Could not join this match. Try REFRESH.",
    "tr": "Impossibile unirsi a questa partita. Prova AGGIORNA."
   },
@@ -3714,10 +3766,6 @@
   {
    "text": "Deal with it.",
    "tr": "Fattene una ragione."
-  },
-  {
-   "text": "Dedicated servers cannot be joined.",
-   "tr": "Impossibile unirsi ai server dedicati."
   },
   {
    "text": "Designers",
@@ -8016,10 +8064,6 @@
    "tr": "Uomo a terra... sono io!"
   },
   {
-   "text": "Map not on this disc.",
-   "tr": "Mappa assente dal disco."
-  },
-  {
    "text": "Marines bring hands, wheels",
    "tr": "I marine portano mani, ruote"
   },
@@ -8106,10 +8150,6 @@
   {
    "text": "Mm. Thanks.",
    "tr": "Mm. Grazie."
-  },
-  {
-   "text": "Mode not supported.",
-   "tr": "Modalità non supportata."
   },
   {
    "text": "Model viewer: heroes, enemies, vehicles, weapons.",
@@ -8644,10 +8684,6 @@
    "tr": "Serve la configurazione online del VMU. Premi A su AGGIORNA."
   },
   {
-   "text": "Needs a broadband adapter. Not on a modem.",
-   "tr": "Serve un adattatore a banda larga. Non con modem."
-  },
-  {
    "text": "Needs a second stick; without one the D-pad looks.",
    "tr": "Serve un secondo stick; senza, guarda la croce direzionale."
   },
@@ -8842,10 +8878,6 @@
   {
    "text": "No official servers on this disc.",
    "tr": "Nessun server ufficiale su questo disco."
-  },
-  {
-   "text": "No official servers on this disc. Modem cannot join.",
-   "tr": "Nessun server ufficiale su questo disco. Il modem non può unirsi."
   },
   {
    "text": "No one is handed a suit.",
@@ -9106,10 +9138,6 @@
   {
    "text": "OFFICIAL SERVER",
    "tr": "SERVER UFFICIALE"
-  },
-  {
-   "text": "OFFICIAL. Game list offline, so not confirmed online.",
-   "tr": "UFFICIALE. Elenco partite offline, non confermato online."
   },
   {
    "text": "OFFLINE",
@@ -10208,10 +10236,6 @@
    "tr": "Orgoglioso di voi tutti."
   },
   {
-   "text": "Public games cannot be joined.",
-   "tr": "Impossibile unirsi alle partite pubbliche."
-  },
-  {
    "text": "Pull back. Now.",
    "tr": "Ritirata. Subito."
   },
@@ -11032,10 +11056,6 @@
   {
    "text": "Running Riot",
    "tr": "Running Riot"
-  },
-  {
-   "text": "Runs a network version we cannot join.",
-   "tr": "Usa una versione di rete a cui non possiamo unirci."
   },
   {
    "text": "SAGE",
@@ -14230,18 +14250,6 @@
    "tr": "I dati di gioco di questo disco non corrispondono all'host."
   },
   {
-   "text": "This game has stopped reporting.",
-   "tr": "Questa partita non dà più segnali."
-  },
-  {
-   "text": "This game is closed.",
-   "tr": "Questa partita è chiusa."
-  },
-  {
-   "text": "This game is full.",
-   "tr": "Questa partita è piena."
-  },
-  {
    "text": "This is it. Stay alive.",
    "tr": "Ci siamo. Resta vivo."
   },
@@ -14272,10 +14280,6 @@
   {
    "text": "This match is not available to join.",
    "tr": "Non puoi unirti a questa partita."
-  },
-  {
-   "text": "This mode needs a broadband adapter.",
-   "tr": "Questa modalità richiede un adattatore broadband."
   },
   {
    "text": "This scheme cannot be remapped.",
@@ -14348,10 +14352,6 @@
   {
    "text": "Tomorrow the hull is real.",
    "tr": "Domani lo scafo è vero."
-  },
-  {
-   "text": "Too many players for a modem.",
-   "tr": "Troppi giocatori per un modem."
   },
   {
    "text": "Tools",
@@ -14688,10 +14688,6 @@
   {
    "text": "Varga Station, a refinery ring.",
    "tr": "Stazione Varga, un anello di raffinerie."
-  },
-  {
-   "text": "Vehicles need a broadband adapter.",
-   "tr": "I veicoli richiedono un adattatore broadband."
   },
   {
    "text": "Victory, boss!",

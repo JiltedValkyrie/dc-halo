@@ -111,11 +111,34 @@ void crossplay_platform_report(const crossplay_fetch_stats_t *s, const crossplay
                                uint32_t poll_max_us, uint32_t frame_max_us, uint32_t frames) {
     last_dns_ms = (uint32_t)s->ms_dns; last_hs_ms = (uint32_t)s->ms_handshake;   /* #423: seed jitter */
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
-    /* Once per fetch; numbers only. */
-    printf("XPLIST error=%d http=%u tls=%d bytes=%u ms_dns=%u ms_hs=%u ms_total=%u tls_peak=%u lines=%u kept=%u bad=%u dup=%u long=%u poll_max_us=%u frame_max_us=%u frames=%u heap=%u\n",
-           error, s->status, s->tls, (unsigned)s->bytes, (unsigned)s->ms_dns, (unsigned)s->ms_handshake, (unsigned)s->ms_total,
-           (unsigned)s->tls_peak, c->lines, c->count, c->malformed, c->duplicates, c->oversized,
+    {   /* XPHEAP: the free heap at this same point (the job still held) after the page's 1st own refetch and after every 20th, five rows at most: a fetch that leaks shows as a falling number */
+        static uint32_t background_jobs, free_first, rows_out;
+        if (c->background) {
+            const uint32_t free_now = (uint32_t)directory_platform_heap_free();
+            if (++background_jobs == 1u) free_first = free_now;
+            else if (background_jobs % 20u == 0u && rows_out < 5u) {
+                rows_out++;
+                printf("XPHEAP background_fetches=%u free_first=%u free_now=%u change=%d\n", (unsigned)background_jobs, (unsigned)free_first, (unsigned)free_now, (int)(free_now - free_first));
+            }
+        }
+    }
+    /* Numbers only. The page fetches by itself every few seconds, so the two rows are printed when the answer CHANGED (error, status, lines, kept, any count) and else
+     * every 24th fetch: at 115,200 baud two rows are about 40 ms of serial time. XPREASON: how many listed games fell under each crossplay_reason (crossplay_catalog.h),
+     * so a grey list names its cause: candidate may join; route = no invite route; the rest are refusals. pinned = kept rows carrying a disc pin's key hash. */
+    static uint32_t last_sig, quiet;
+    uint32_t sig = (uint32_t)error * 31u + s->status + (uint32_t)c->lines * 131u + (uint32_t)c->count * 137u + (uint32_t)c->malformed * 139u + (uint32_t)c->pinned * 149u + s->dns_fallback * 151u;
+    for (unsigned i = 0; i < CP_REASON_COUNT; i++) sig = sig * 33u + c->reasons[i];
+    if (sig == last_sig && ++quiet < 24u) return;
+    last_sig = sig; quiet = 0;
+    printf("XPLIST error=%d http=%u sock=%d bytes=%u ms_dns=%u dns_fallback=%u ms_total=%u lines=%u kept=%u bad=%u dup=%u long=%u poll_max_us=%u frame_max_us=%u frames=%u heap=%u\n",
+           error, s->status, s->tls, (unsigned)s->bytes, (unsigned)s->ms_dns, (unsigned)s->dns_fallback, (unsigned)s->ms_total,
+           c->lines, c->count, c->malformed, c->duplicates, c->oversized,
            (unsigned)poll_max_us, (unsigned)frame_max_us, (unsigned)frames, (unsigned)directory_platform_heap_free());
+    printf("XPREASON candidate=%u route=%u modem=%u full=%u modem_players=%u modem_mode=%u modem_vehicles=%u map=%u mode=%u capacity=%u dedicated=%u version=%u stale=%u closed=%u pinned=%u pins=%u over64=%u\n",
+           c->reasons[CP_REASON_CANDIDATE], c->reasons[CP_REASON_ROUTE], c->reasons[CP_REASON_MODEM], c->reasons[CP_REASON_FULL], c->reasons[CP_REASON_MODEM_PLAYERS],
+           c->reasons[CP_REASON_MODEM_MODE], c->reasons[CP_REASON_MODEM_VEHICLES], c->reasons[CP_REASON_MAP], c->reasons[CP_REASON_MODE], c->reasons[CP_REASON_CAPACITY],
+           c->reasons[CP_REASON_DEDICATED], c->reasons[CP_REASON_VERSION], c->reasons[CP_REASON_STALE], c->reasons[CP_REASON_CLOSED], c->pinned,
+           crossplay_official_count(), c->unscanned);
 #else
     (void)s; (void)c; (void)error; (void)poll_max_us; (void)frame_max_us; (void)frames;
 #endif

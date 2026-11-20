@@ -14,6 +14,7 @@ enum directory_browser_error {
     DB_ERR_IDENTITY, DB_ERR_APPROVAL, DB_ERR_JOIN, DB_ERR_NOT_FOUND
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
     ,DB_ERR_CA /* public list: no trust anchor on the disc */
+    ,DB_ERR_DNS /* public list: the list host's name did not resolve and the session has no address for it (the page reads as any unreachable list; the serial row names it) */
 #endif
 };
 enum directory_browser_protocol { DB_PROTOCOL_DCE=1, DB_PROTOCOL_NATIVE=2 };
@@ -31,6 +32,7 @@ typedef struct directory_browser_view {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
     uint16_t total; uint8_t page, pages, partial, feed_down; /* public list; pages 0 on a DCE list */
     uint8_t pins; /* public list: official servers this disc names (XPPINS.CFG), set at publish */
+    uint8_t update_failed; /* public list: the page's own refetch failed, the rows shown are the last list that loaded */
 #endif
 } directory_browser_view_t;
 #endif
