@@ -718,7 +718,7 @@ def flat_colour(sh):
 
 
 def sky_water(tag, sh):
-    """#296: a swat (water) shader on a sky model (tag path under sky\): the sky's ocean."""
+    """#296: a swat (water) shader on a sky model (tag path under sky\\): the sky's ocean."""
     return bool(sh and getattr(sh, "tag", None) and getattr(sh, "cls", None) == "swat" and (tag.path or "").startswith("sky\\"))
 
 
