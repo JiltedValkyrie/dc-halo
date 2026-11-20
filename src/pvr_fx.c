@@ -39,6 +39,7 @@ void sh4der_lens_grain(uint32_t frame, float w, float h);
 #define FX_AO_Z 428.0f      /* the cavity multiply, under the grade and the glow */
 #define FX_FOCUS_Z 436.0f   /* the blurred copy over the sharp frame */
 #define FX_THERMAL_Z 437.0f
+#define FX_WARM_FRAMES 3     /* #451: frames after a load / PVR reset in which the effects neither read nor draw (see sh4der_fx_forget) */
 #define FX_BLACK_FRAMES 60   /* reads this dark in a row: the emulator hands the CPU a black frame (#277): the effects idle */
 
 
@@ -58,6 +59,7 @@ typedef struct {
 } fx_t;
 
 static fx_t *fx;
+static uint8_t warm_left;   /* #451: FX_WARM_FRAMES after every sh4der_fx_forget */
 static int row_eye, row_bloom, row_rays, row_curve, row_shafts, row_ca, row_taa;
 static int row_box, row_edge, row_copies, row_halo, row_read;   /* #132: the box step, the stored-inverted ray copies and glow passes (pvr_fx.h) */
 /* LENS page (step 5): the library's overlays with its own strengths; each part is allocated when its row is on and freed when it is off */
@@ -527,7 +529,17 @@ void sh4der_fx_forget(void) {
     ca_half = -1; ca_n = 0; ca_bad_half = -1; ca_bad_n = 0;
     taa_have = taa_cur = diverted_now = 0;   /* the PVR's textures went: the map is gone, nothing to free; the state is rebuilt when a row is on */
 #endif
-    if (fx) { fx->bloom_ok = fx->bloom_tried = fx->bloom_have = 0; }
+    if (fx) {
+        fx->bloom_ok = fx->bloom_tried = fx->bloom_have = 0;
+        /* #451 (her b13, real hardware: a dark tint with the HUD in it at the start of every load, the game laggy meanwhile): the state of the scene before the load stayed: the stamp history
+         * (gain, glow strength per frame id), the eye, the dark-run count. The first frame read after a load sees the loading screen, not a game frame (its stamp id belongs to the old scene), so
+         * the eye / glow-unfeed / SH4FTS shade map were built from a stale gain and a dark picture and drawn UNDER the HUD for as long as the first (long) frames stayed on the screen. Now the
+         * history and the eye start new, and the first FX_WARM_FRAMES frames draw the plain game (no read, no pass). */
+        sh4der_frame_hist_reset(&fx->hist);
+        sh4der_look_eye_reset(&fx->eye);
+        fx->black_run = 0; fx->dead = 0; fx->layer_n = 0;
+    }
+    warm_left = FX_WARM_FRAMES;
     shafts_ok = shafts_tried = 0;
     bloom_at = shafts_at = grain_at = 0;   /* #336: a new load asks at once */   /* the texture went with the PVR's; the RAM map stays and is cleared again */
 #if PVR_FX_LIVE
@@ -654,6 +666,10 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_li
         return;
     }
     if (paused || !ensure()) return;
+    if (warm_left) {   /* #451: the first frames of a load are the plain game; the next real frame reads a game frame carrying the new stamp */
+        if (--warm_left == 0) printf("SH4DER FX: warm-up over (%d frames without a read or a pass after the load)\n", FX_WARM_FRAMES);
+        return;
+    }
     if (!hdr_ready) make_headers();
     want_bloom(row_bloom || row_rays);
     want_shafts(row_shafts);
