@@ -310,11 +310,8 @@ Every image that leaves the machine, tester or dev, obeys all of these. They exi
 
 ## Build self-checks (the user's ruling 2026-10-27: every numbered image verifies itself)
 
-Crossplay `disc` and `mp-disc` still include the pinned root `XPLISTCA.DER`, but since 2026-11-19 nothing reads it: the game list is fetched over plain HTTP
-(`src/net/crossplay_warthog.h`: host, format and limits; no certificate, no clock). The packaging step stays until it is removed in its own change. `tools/build-game.ps1 -Content both|multiplayer` (the launcher's Build) adds `MP_CHUPATHINGY=1` and `DIRECTORY_CONSOLE_SETUP=1` itself unless you pass your own value (her rule 2026-11-10, #249); the campaign-only image has neither. If the asset stage lacks it, the packager supplies a build-owned
-copy through `mkdcdisc -f`; the asset stage stays unchanged. An existing staged
-certificate must match the pin. The certificate adds 543 bytes (one data sector),
-with no executable or RAM/VRAM/AICA change. Non-crossplay packaging is unchanged.
+Crossplay `disc` and `mp-disc` carry no certificate: the game list is fetched over plain HTTP (`src/net/crossplay_warthog.h`: host, format and limits; no certificate, no clock),
+and the old `XPLISTCA.DER` packaging step is gone (2026-11-19; one data sector, 543 bytes, less on the disc). `tools/build-game.ps1 -Content both|multiplayer` (the launcher's Build) adds `MP_CHUPATHINGY=1` and `DIRECTORY_CONSOLE_SETUP=1` itself unless you pass your own value (her rule 2026-11-10, #249); the campaign-only image has neither. Non-crossplay packaging is unchanged.
 
 The DCE directory (ONLINE SETUP and the server list, #339) comes from the disc too: with `DIRECTORY_CONSOLE_SETUP=1`, `disc` and
 `mp-disc` put `DIRDCE.CFG` at the disc root from `DIRECTORY_CONFIG_FILE` (make argument or environment, else the `config/config.local`

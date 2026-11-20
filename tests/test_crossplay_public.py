@@ -101,11 +101,14 @@ class Provider(unittest.TestCase):
 
 
 class Rules(unittest.TestCase):
-    def test_anchor_pinned_and_fits(self):
-        import sys
-        sys.path.insert(0, str(ROOT / "tools/net"))
-        import prepare_crossplay_ca
-        self.assertLessEqual(len(prepare_crossplay_ca.anchor()), 2048)
+    def test_no_certificate_goes_on_the_disc(self):
+        """The list is plain HTTP: nothing packages or reads XPLISTCA.DER (the packaging tool and its seam are gone)."""
+        self.assertFalse((ROOT / "tools/net/prepare_crossplay_ca.py").exists())
+        for name in ("Makefile", "mk/mp.mk", "src/net/crossplay_provider.h", "src/net/crossplay_provider_kos.c", "src/net/crossplay_provider.c"):
+            text = src(name)
+            self.assertNotIn("XPLISTCA", text, name)
+            self.assertNotIn("prepare_crossplay_ca", text, name)
+            self.assertNotIn("crossplay_platform_ca", text, name)
 
     def test_signed_path_has_no_public_policy(self):
         fetch = src("src/net/directory_fetch.c")

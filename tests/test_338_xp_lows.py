@@ -8,7 +8,6 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tools" / "net"))
 import mp_exec_image   # noqa: E402
-import prepare_crossplay_ca   # noqa: E402
 import prepare_crossplay_pins   # noqa: E402
 import stage_directory_config   # noqa: E402
 
@@ -30,7 +29,7 @@ class Lows(unittest.TestCase):
         self.assertTrue((ROOT / "config" / "xppins.cfg").is_file())
 
     def test_a_disc_path_with_a_space_is_refused(self):
-        for tool in (mp_exec_image, prepare_crossplay_ca, prepare_crossplay_pins, stage_directory_config):
+        for tool in (mp_exec_image, prepare_crossplay_pins, stage_directory_config):
             self.assertEqual(tool.disc_words(["-f", "crossplay/XPPINS.CFG"]), "-f crossplay/XPPINS.CFG")
             for bad in (["-f", "my folder/X.BIN"], ["-f", ""], ["-f", "a\tb"]):
                 with self.assertRaises(ValueError):

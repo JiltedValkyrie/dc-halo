@@ -19,7 +19,7 @@ static int failures;
 
 /* Mock platform. */
 static uint32_t now_ms = 1000;
-static int link_state = CROSSPLAY_LINK_UP, link_opens, link_closes, mock_error, ca_present = 1, route_on;
+static int link_state = CROSSPLAY_LINK_UP, link_opens, link_closes, mock_error, route_on;
 static volatile int blocking, in_fetch;
 static const char *reply;
 static size_t reply_size;
@@ -44,7 +44,6 @@ void crossplay_platform_join(void *thread) {
     free(thread);
     threads_live--;
 }
-size_t crossplay_platform_ca(uint8_t *out, size_t cap) { (void)cap; if (!ca_present) return 0; out[0] = 0x30; return 1; }
 /* The disc's XPPINS.CFG: none unless a section sets it before its first fetch (read once). Fake invites only. */
 static const char *pins_file;
 static unsigned pins_reads;
@@ -91,7 +90,7 @@ static void reset(void) {
     crossplay_provider_cancel();
     for (int i = 0; i < 20000 && !crossplay_provider_drained(); i++) { crossplay_provider_poll(); usleep(100); }
     now_ms += CROSSPLAY_REFRESH_MS;
-    mock_error = 0; ca_present = 1; blocking = 0; link_state = CROSSPLAY_LINK_UP; route_on = 0;
+    mock_error = 0; blocking = 0; link_state = CROSSPLAY_LINK_UP; route_on = 0;
 }
 static void set_reply(const char *s) { reply = s; reply_size = strlen(s); }
 static void fetch(const char *s) { set_reply(s); now_ms += CROSSPLAY_REFRESH_MS; crossplay_provider_refresh(); drain(); }
@@ -358,7 +357,7 @@ static void official_tests(void) {
     CHECK(crossplay_provider_select(1, &picked) && !strcmp(picked.invite, INV4));   /* line 2 is joinable too */
     crossplay_provider_cancel();
     while (!crossplay_provider_drained()) crossplay_provider_poll();
-    mock_error = 0;   /* (the list needs no trust anchor any more: a disc without XPLISTCA.DER is every disc) */
+    mock_error = 0;
     /* The same list fields: only the key hash in the invite earns the official row.
      * The copy that takes the official name stays an ordinary listed server: joinable (a v42 server), never official. */
     { static char two[800]; const char *tail = "\t2\tSlayer\t0\t2\t42\tNA\topen\n";

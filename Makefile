@@ -316,8 +316,7 @@ disc: h2-map $(TARGET) cutscene-profile-bake
 	# F15.exec: the plain exec images this image carries (tools/mp_exec_image.py --disc: MP.BIN + HALO.BIN on the single image of both halves, HALO.BIN on release disc 1; none otherwise)
 	"$(PYTHON)" tools/mp_exec_image.py --disc "$(DISC_ASSETS)" build/exec --campaign-elf "$(TARGET)" --mp-elf "$(DC_OUT)/halo-dce-mp.elf" > build/exec_files.txt
 ifeq ($(MP_CHUPATHINGY),1)
-	# Crossplay on the single image (#249): the public list's root XPLISTCA.DER and the pins file XPPINS.CFG, as mk/mp.mk mp-disc does; a stage with neither shows "Security certificate is missing"
-	"$(PYTHON)" tools/net/prepare_crossplay_ca.py --disc "$(DISC_ASSETS)" build/crossplay >> build/exec_files.txt
+	# Crossplay on the single image (#249): the pins file XPPINS.CFG, as mk/mp.mk mp-disc does (the game list is plain HTTP since 2026-11-19: no certificate goes on the disc)
 	"$(PYTHON)" tools/net/prepare_crossplay_pins.py --disc "$(DISC_ASSETS)" build/crossplay --pins "$(XP_OFFICIAL_PINS_FILE)" >> build/exec_files.txt
 endif
 	$(if $(filter 1,$(DIRECTORY_CONSOLE_SETUP)),"$(PYTHON)" tools/net/stage_directory_config.py --disc "$(DISC_ASSETS)" build/directory --config "$(DIRECTORY_CONFIG_FILE)" >> build/exec_files.txt)   # #339: the public DCE directory config (DIRDCE.CFG) for ONLINE SETUP and the server list; warns when unset, never fails
