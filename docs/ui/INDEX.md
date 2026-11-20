@@ -23,3 +23,4 @@ Menus, pause, button labels, pregame theme, player guide and controls. One row p
 | UI-17 | Language table (F-LANG-TABLE) | English stays literal, the menu asks lang_tr; tables per use (menu, HUD, FIREFIGHT, OUTPOST); PT-BR + RU menu | PARTLY | 2026-11-13 | [LANG_TABLE.md](../archive/ui/LANG_TABLE.md) |
 | UI-18 | HUD text in 4 bit (F-HUD-PAL4) | HUD font atlases as palette texels, same look, 96 KB VRAM freed for other fonts | CODED | 2026-11-13 | [FEATURE_GAPS.md](../plans/FEATURE_GAPS.md) |
 | UI-19 | Pause font Latin-1 (F-PAUSE-LATIN1) | The pause's Saira rows carry accented letters for Portuguese and the other Latin languages | CODED | 2026-11-13 | [FEATURE_GAPS.md](../plans/FEATURE_GAPS.md) |
+| UI-20 | HUD efficiency note (for dc-mass) | How the HUD stays cheap on the DC: store-queue quads, 4-bit font atlases, TR list z order, ta_guard, measured HUD ms and KB, pitfalls | LIVING | 2026-11-19 | [HUD_EFFICIENCY.md](../archive/ui/HUD_EFFICIENCY.md) |
