@@ -1430,9 +1430,9 @@ static void mp_hook_attach(void) {   /* campaign_begin_state, right after gamepl
 #define MP_HUMAN_FIRED() ((void)0)
 static inline void mp_level_tick(void) {}
 #define mp_level_vehicles_present() 0
+#define mp_level_sounds_load() ((void)0)   /* a macro, not an inline stub: a new declaration moved GCC's choices in an unrelated function (lamp_bake_apply, 14 B, SH-4 2026-11-03) */
 #define mp_level_fanfare() ((void)0)
 #define mp_level_sounds_end() ((void)0)
-#define mp_level_sounds_load() ((void)0)   /* a macro, not an inline stub: a new declaration moved GCC's choices in an unrelated function (lamp_bake_apply, 14 B, SH-4 2026-11-03) */
 static inline void mp_hook_attach(void) {}
 #define MP_VEH_OK(pi) 1
 #endif
