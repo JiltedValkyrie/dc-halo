@@ -20,7 +20,7 @@ static void rec_text(void *u, mw_font_t f, int x, int baseline, const char *s, u
     (void)u; (void)f; (void)x; (void)baseline; (void)argb; (void)pct;
     if (strlen(page_text) + strlen(s) + 2 < sizeof(page_text)) { strcat(page_text, s); strcat(page_text, " "); }
 }
-static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL, NULL, NULL };
+static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL, NULL, NULL, NULL };
 static uint64_t now;
 static menu_sound_t tap(menu_t *m, unsigned key) { menu_update(m, 0, now += 20); return menu_update(m, key, now += 20); }
 

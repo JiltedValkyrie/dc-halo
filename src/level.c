@@ -25957,7 +25957,7 @@ static pvr_poly_hdr_t flat_header;
 
 static pvr_poly_hdr_t screen_fx_header;   /* flat, translucent additive (src ONE, dst ONE), no depth write: the cutscene screen filter */
 
-static void rect_hdr(const pvr_poly_hdr_t *hdr, float x, float y, float w, float h, uint32_t argb) {
+static void rect_hdr_grad(const pvr_poly_hdr_t *hdr, float x, float y, float w, float h, uint32_t argb, uint32_t argb_right) {   /* a ramp from argb (left) to argb_right: the team wash (menu_widgets.h grad) */
     const int full = x<=0 && w>=640;   /* the whole screen: the bars, the fades, the flashes */
     if(!full) {
         x = 320.0f + (x - 320.0f) * xsq;
@@ -25971,10 +25971,12 @@ static void rect_hdr(const pvr_poly_hdr_t *hdr, float x, float y, float w, float
     v.z = 1000.0f + hud_lift;   /* a menu pop-up's card over the page's letters (hud.h HUD_POP_LIFT) */
     pvr_prim((void *)hdr, sizeof(*hdr));
     v.flags = PVR_CMD_VERTEX; v.x = x; v.y = y; pvr_prim(&v, sizeof(v));
-    v.x = x + w; pvr_prim(&v, sizeof(v));
-    v.x = x; v.y = y + h; pvr_prim(&v, sizeof(v));
-    v.flags = PVR_CMD_VERTEX_EOL; v.x = x + w; pvr_prim(&v, sizeof(v));
+    v.argb = argb_right; v.x = x + w; pvr_prim(&v, sizeof(v));
+    v.argb = argb; v.x = x; v.y = y + h; pvr_prim(&v, sizeof(v));
+    v.argb = argb_right; v.flags = PVR_CMD_VERTEX_EOL; v.x = x + w; pvr_prim(&v, sizeof(v));
 }
+static inline void rect_hdr(const pvr_poly_hdr_t *hdr, float x, float y, float w, float h, uint32_t argb) { rect_hdr_grad(hdr, x, y, w, h, argb, argb); }
+
 
 static void rect(float x, float y, float w, float h, uint32_t argb) { rect_hdr(&flat_header, x, y, w, h, argb); }
 
@@ -26233,6 +26235,9 @@ static void screen_fx_video_draw(const cinematic_frame_t *frame) {
 
 void level_menu_rect(float x,float y,float w,float h,uint32_t color) {
     rect(x,y,w,h,color);
+}
+void level_menu_grad(float x,float y,float w,float h,uint32_t left,uint32_t right) {   /* the pause and the carnage's wash: one Gouraud quad, same place and depth as level_menu_rect */
+    rect_hdr_grad(&flat_header,x,y,w,h,left,right);
 }
 
 static void digit(float x, float y, int d, uint32_t argb) {

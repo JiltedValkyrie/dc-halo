@@ -34,7 +34,7 @@ static void s_layer(void *u, int up) { (void)u; in_popup = up; lift_now = up && 
 
 static const char *section_name(unsigned s) { return s ? "FINAL" : "BEGINNING"; }
 static void draw(const menu_t *m, uint64_t now) {
-    mw_sink_t sink = { NULL, s_rect, s_text, s_width, NULL, NULL, s_layer };
+    mw_sink_t sink = { NULL, s_rect, s_text, s_width, NULL, NULL, s_layer, NULL };
     menu_draw_info_t info = { 1, 1, 0, 1, 1, 0, now, "v0.55 b1", "", section_name, 0 };
     item_n = 0; lift_now = 0.0f; in_popup = 0;
     menu_draw_page(&sink, m, &info);

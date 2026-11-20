@@ -55,6 +55,7 @@ void level_set_map(unsigned map);
 /* Shared menu state and resident overlay renderer; callback runs in translucent list. */
 void level_set_pause_menu(menu_t *menu, void (*draw)(const menu_t *, int, uint64_t));
 void level_menu_rect(float x, float y, float w, float h, uint32_t color);
+void level_menu_grad(float x, float y, float w, float h, uint32_t left, uint32_t right);   /* menu_widgets.h grad: a ramp left to right */
 int level_campaign_active(void);
 /* bitmaps.pak texture for the HUD (uploaded on first use), NULL when the bitmap is not resident. Original pixel size out. */
 int level_dev_image_probe(void);   /* 1: /cd/devmode.bin starts with 'DEVM' (a dev image; main.c at boot) */

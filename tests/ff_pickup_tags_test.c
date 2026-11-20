@@ -18,7 +18,7 @@ static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t
     (void)u; (void)f; (void)pct;
     if (text_count < 64) { text_t *t = &texts[text_count++]; t->x = x; t->base = b; t->argb = argb; snprintf(t->text, sizeof(t->text), "%s", s); }
 }
-static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL, NULL, NULL };
+static const mw_sink_t sink = { NULL, rec_rect, rec_text, rec_width, NULL, NULL, NULL, NULL };
 static void clear(void) { rect_count = 0; text_count = 0; }
 
 static fft_view_t view(void) {   /* the origin looking along +x, y left, z up, 4:3 */
