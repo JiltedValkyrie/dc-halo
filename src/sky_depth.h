@@ -44,4 +44,22 @@ static inline float sky_depth(float depth, int legacy) {
 
 static inline float sky_zclip(int legacy) { return legacy ? SKY_ZCLIP_LEGACY : SKY_ZCLIP_SAFE; }
 
+/* F-SKY-PARALLAX (Lead's call 2026-11-20, her a30 shot 40): OpenCE draws every sky part at view = (P - C) / 1024 (render_sky.c:250-264, camera x 1023/1024, scale 1/1024: P in the sky tag's units,
+ * C the camera in wu), so a part near the sky origin (the a30 land, water and clouds, |P| 113 .. 4,500) parallaxes with the camera by about dC / |P| radians; the dome, the rings and the clear
+ * afternoon clouds (|P| 6,400 and up: under a degree per 100 wu) do not. A part whose NEAREST vertex is under SKY_NEAR_MIN_LEN tag units is `near`: its vertices are (P - C) x k, k its own
+ * unit-radius scale (#296); every other part stays rotation only. A uniform scale about the eye changes no x / w, y / w and no perspective-correct uv (sky_near_uv_invariant, host test), so k keeps
+ * the depth band: z = (1 / w) x rank x SKY_Z_UNIT as before, w the view depth of (P - C) x k. */
+#define SKY_NEAR_MIN_LEN 5000.0f   /* tag units: a30 clouds (3,207) move, the rings (7,666 and up) and the clear afternoon clouds (6,417) do not */
+static inline int sky_part_is_near(float min_len) { return min_len < SKY_NEAR_MIN_LEN; }
+/* The smallest 1 / w a vertex of a near part can have: its farthest point is |P| = 1 (a unit part) seen from an eye |C| x k from the origin, so w <= 1 + |C| x k. */
+static inline float sky_near_inv_floor(float eye_len_unit) { return 1.0f / (1.0f + eye_len_unit); }
+/* z of a vertex of part `rank` (1 based) at 1 / w = inv: the band of space_emit. */
+static inline float sky_rank_z(unsigned rank, float inv) { return inv * ((float)rank * SKY_Z_UNIT); }
+/* The PVR's perspective-correct uv at barycentric (l0, l1, l2) with every w x scale: returns |u'(scale) - u'(1)|. */
+static inline float sky_near_uv_invariant(const float w[3], const float u[3], float l0, float l1, float l2, float scale) {
+    const float a = (l0 * u[0] / w[0] + l1 * u[1] / w[1] + l2 * u[2] / w[2]) / (l0 / w[0] + l1 / w[1] + l2 / w[2]);
+    const float b = (l0 * u[0] / (w[0] * scale) + l1 * u[1] / (w[1] * scale) + l2 * u[2] / (w[2] * scale)) / (l0 / (w[0] * scale) + l1 / (w[1] * scale) + l2 / (w[2] * scale));
+    return a > b ? a - b : b - a;
+}
+
 #endif

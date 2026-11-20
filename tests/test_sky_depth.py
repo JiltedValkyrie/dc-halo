@@ -20,6 +20,20 @@ class SkyDepthPins(unittest.TestCase):
         self.assertIn("hero_tier >= MODEL_TIER_FIDELITY", LEVEL[i:i + 300])
         self.assertIn("#define PLANAR_FOG_ENABLED 0", LEVEL)
 
+    def test_host_depth_rules(self):   # F-SKY-PARALLAX: the near part band, the uv invariance and the order, sky_depth_test.c
+        import shutil
+        import subprocess
+        import tempfile
+        cc = shutil.which("gcc") or shutil.which("cc")
+        if not cc:
+            self.skipTest("no host C compiler")
+        with tempfile.TemporaryDirectory() as t:
+            exe = Path(t) / "sky_depth_test.exe"
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests" / "sky_depth_test.c"), "-lm", "-o", str(exe)], check=True)
+            out = subprocess.run([str(exe)], capture_output=True, text=True)
+            self.assertEqual(out.returncode, 0, out.stdout)
+            self.assertIn("sky_depth_test: ok", out.stdout)
+
     def test_docs_say_it(self):
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         controls = (ROOT / "docs" / "CONTROLS.md").read_text(encoding="utf-8")
