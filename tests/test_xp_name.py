@@ -37,7 +37,11 @@ class XpName(unittest.TestCase):
         name = lv[lv.index("static void mp_native_name("):lv.index("static void mp_native_take_joined(")]
         self.assertIn("const int tag=xp_name_strip(r->native->name[slot]);", name)
         self.assertIn("if (g==0 || tag!=XP_NAME_NONE) r->match.game.dreamcast|=bit;", name)
-        self.assertIn("if (tag==XP_NAME_FEMALE && mp_female_mesh) mp_female_players|=bit;", name)   # a late join never loads the mesh
+        self.assertIn("if (tag==XP_NAME_FEMALE && mp_female_mesh) mp_female_players|=bit;", name)   # the male body only if the mesh did not load
+        self.assertIn("mp_female_always = r->native != NULL;", lv)   # every crossplay match loads the mesh (her order 2026-11-20), so a late join draws female
+        load = lv[lv.index("static void mp_female_load(void) {"):lv.index("static const model_t *mp_body_pick(")]
+        self.assertIn("if (!mp_female_always)\n", load)
+        self.assertIn("sys_free_ram() >= (size_t)size + XFAR_RAM_MARGIN", load)   # still refused when RAM is short
         self.assertIn("if (r->native) mp_female_players |= r->native->female;", lv)
         self.assertLess(lv.index("mp_female_players = mp_loadout_female_mask("), lv.index("if (r->native) mp_female_players |= r->native->female;"))
         net = read("src/net/menu_net.c")

@@ -1377,6 +1377,10 @@ static void mp_deathvox_actor(const gameplay_actor_t *a);   /* F15.y: a bot's de
 #include "mp_item_rest.h" /* F15.itemrest: the pose a netgame item rests in (pickups_settle_placed, mp_item_refill) */
 #include "mp_loadout.h"   /* the human's spawn loadout (mp_level_human_loadout) */
 static mp_player_mask_t mp_female_players;   /* bit p: match player p wears the female Spartan (mp_loadout_female_mask, each match) */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+static uint8_t mp_female_always;   /* a crossplay match: the female mesh loads with no woman on the roster too, so one who joins the running match draws female (her order 2026-11-20) */
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
 static int mp_player_female(int p) { return mp_mode && p >= 0 && p < MP_MAX_PLAYERS && ((mp_female_players >> p) & 1u); }   /* p 0 the human, 1.. the bots or the roster's other players (a bit per game slot: mp_player_mask_t) */
 #include "mp_body.h"      /* a bot's weapon in hand and its move clip (F15.h) */
 #include "mp_separate.h" /* match bots keep apart from each other and from the human (issue #18) */
@@ -8865,6 +8869,10 @@ static const model_t *aimf_mesh(const model_t *m, const placement_t *pl, int lod
 #if DCE_MULTIPLAYER
 static void mp_female_load(void) {
     mp_female_free();
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    if (!mp_female_always)
+#else /* POC-ONLY BASELINE */
+#endif /* POC-ONLY END */
     if (!(mp_female_players & (mp_player_mask_t)~1u)) return;   /* no female body another player draws this match (a bot or a remote human): no RAM (bit 0, the human, only picks the death voice: the local body is never drawn, mp_body_pick takes actors) */
     const model_t *body = NULL;
     for (uint32_t i = 0; i < model_count && !body; i++) if (models[i].chief && models[i].data) body = &models[i];
@@ -53437,7 +53445,7 @@ static void mp_native_name(mp_run_t *r,unsigned slot,const uint8_t wide[24]) {
         if (g==0 || tag!=XP_NAME_NONE) r->match.game.dreamcast|=bit; else r->match.game.dreamcast&=(mp_player_mask_t)~bit;
         if (g!=0) {
             if (tag==XP_NAME_FEMALE) r->native->female|=bit; else r->native->female&=(mp_player_mask_t)~bit;
-            /* a player who joins the running match: the female body only when its mesh is resident (it loads at the match's start when the roster has one; never mid-match) */
+            /* a player who joins the running match: the mesh is resident in every crossplay match (mp_female_always); the male body only if it did not load */
             if (tag==XP_NAME_FEMALE && mp_female_mesh) mp_female_players|=bit; else mp_female_players&=(mp_player_mask_t)~bit;
         }
     }
@@ -54553,6 +54561,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
             }
         }
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+        mp_female_always = r->native != NULL;
         if (r->native) mp_female_players |= r->native->female;   /* the roster's Dreamcast women (mp_native_name read their names above): after the mask was made, before the level loads the female mesh */
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
