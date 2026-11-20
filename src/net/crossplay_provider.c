@@ -1,6 +1,7 @@
 /* See crossplay_provider.h. Follows directory_runtime's owner/worker rules: the worker
  * owns the job until done is set; only the menu thread reads the published list. */
 #include "crossplay_provider.h"
+#include "crossplay_warthog.h"
 #include "crossplay_limits.h"
 #include "crossplay_route.h"
 #include "crossplay_official.h"
@@ -10,9 +11,8 @@
 #include <string.h>
 
 typedef struct {
-    crossplay_catalog_t catalog;
+    crossplay_warthog_t catalog;   /* the console game list's reader (crossplay_warthog.h); .c is what the report and publish read */
     crossplay_fetch_stats_t stats;
-    uint8_t ca[2048];
     void *thread;
     crossplay_row_t *rows;
     volatile int cancel, done;
@@ -35,25 +35,25 @@ static int job_cancelled(void *context) { return ((job_t *)context)->cancel; }
 static uint32_t job_ms(void *context) { (void)context; return crossplay_platform_ms(); }
 static int job_sink(void *user, const void *data, size_t size) {
     job_t *j = user;
-    return crossplay_catalog_feed(&j->catalog, data, size) != CP_OK;
+    return crossplay_warthog_feed(&j->catalog, data, size) != CP_OK;
 }
 static void *worker(void *context) {
     job_t *j = context;
+    /* Plain HTTP to the list's host by name (crossplay_warthog.h): no seed, no certificate, no clock. */
     const crossplay_fetch_t fetch = {
-        j, job_cancelled, job_ms, crossplay_platform_seed,
-        CROSSPLAY_LIST_HOST, CROSSPLAY_LIST_PATH, 0,
-        j->ca, crossplay_platform_ca(j->ca, sizeof j->ca), job_sink, j
+        j, job_cancelled, job_ms, NULL,
+        WARTHOG_LIST_HOST, WARTHOG_LIST_PATH, WARTHOG_LIST_PORT,
+        NULL, 0, job_sink, j
     };
     crossplay_official_load(); /* once: the disc's pins, read here, off the menu thread */
-    crossplay_catalog_init(&j->catalog, j->rows, CROSSPLAY_SCAN_MAX, crossplay_route_available(), crossplay_limits());
-    crossplay_catalog_set_modem(&j->catalog, j->modem);
+    crossplay_warthog_init(&j->catalog, j->rows, WARTHOG_GAMES_MAX, crossplay_route_available(), crossplay_limits());
+    crossplay_catalog_set_modem(&j->catalog.c, j->modem);
     j->error = crossplay_platform_get(&fetch, &j->stats);
     if (!j->error) {
-        const int finish = crossplay_catalog_finish(&j->catalog);
-        /* An empty list is an answer. A cut or unreadable one is not. */
-        j->error = finish == CP_OK || finish == CP_ERR_EMPTY_BODY ? DB_ERR_NONE : DB_ERR_PROTOCOL;
-    } else if (j->catalog.body_bytes > CROSSPLAY_BODY_MAX) j->error = DB_ERR_PROTOCOL;
-    if (!j->error) crossplay_catalog_sort(&j->catalog);
+        /* A list of no games ("warthog-list 1 0", "end") is an answer. One without its "end", cut or unreadable, is not: nothing of it is shown. */
+        j->error = crossplay_warthog_finish(&j->catalog) == CP_OK ? DB_ERR_NONE : DB_ERR_PROTOCOL;
+    } else if (j->catalog.c.body_bytes > WARTHOG_BODY_MAX) j->error = DB_ERR_PROTOCOL;
+    if (!j->error) crossplay_catalog_sort(&j->catalog.c);
     __sync_synchronize();
     j->done = 1;
     return NULL;
@@ -186,11 +186,11 @@ static void publish(void) {
         view.state = DB_ERROR; list_free();
         fill_page();
     } else {
-        unsigned count = job->catalog.count;
+        unsigned count = job->catalog.c.count;
         crossplay_row_t *fresh = official_arrange(job->rows, &count);
         job->rows = NULL;
         list_free();
-        partial = job->catalog.overflow || job->catalog.unscanned;
+        partial = job->catalog.c.overflow || job->catalog.c.unscanned;
         /* Hand back the unused tail before anything else allocates. */
         if (count) {
             crossplay_row_t *small = realloc(fresh, count * sizeof *fresh);
@@ -243,7 +243,7 @@ void crossplay_provider_poll(void) {
         const crossplay_fetch_stats_t stats = job->stats;
         const int error = job->error;
         if (!closed) { crossplay_platform_join(job->thread); job->thread = NULL; publish(); wanted = 0; }
-        crossplay_platform_report(&stats, &job->catalog, error, poll_max_us, frame_max_us, frames);
+        crossplay_platform_report(&stats, &job->catalog.c, error, poll_max_us, frame_max_us, frames);
         job_free();
         if (closed && !wanted) crossplay_platform_link_close();
         last_frame_us = 0;
@@ -255,7 +255,7 @@ void crossplay_provider_poll(void) {
             crossplay_platform_link_close();
         } else if (link == CROSSPLAY_LINK_UP) {
             job = calloc(1, sizeof *job);
-            if (job) job->rows = malloc(CROSSPLAY_SCAN_MAX * sizeof *job->rows);
+            if (job) job->rows = malloc(WARTHOG_GAMES_MAX * sizeof *job->rows);   /* 64 rows: all the list may hold */
             if (!job || !job->rows) {
                 free(job); job = NULL;
                 view.state = DB_ERROR; view.error = DB_ERR_MEMORY; view.revision++; wanted = 0;

@@ -1,4 +1,4 @@
-# Optional lifecycle library, NOT a claim that the game bridge is complete.
+# The DCE_CHUPATHINGY flag of the native session (opence_session.[ch]). The lifecycle library chupathingy_flow.[ch] is gone (2026-11-19, her go: no game code ever called it).
 # Include after MP_ONLY_OBJS is populated. No DCE v7 protocol change.
 MP_CHUPATHINGY ?= 0
 ifneq ($(words $(MP_CHUPATHINGY)),1)
@@ -12,11 +12,6 @@ ifneq ($(MP_OPENCE),1)
 $(error MP_CHUPATHINGY=1 requires MP_OPENCE=1)
 endif
 MP_FLAGS += -DDCE_CHUPATHINGY=1
-MP_ONLY_OBJS += build/mp/chupathingy_flow.o
-
-build/mp/chupathingy_flow.o: src/net/chupathingy_flow.c src/net/chupathingy_flow.h src/net/opence_session.h
-	@mkdir -p build/mp
-	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -Os -MMD -MP -c $< -o $@
 endif
 
 # Switching OFF must also rebuild any previously ON multiplayer units.

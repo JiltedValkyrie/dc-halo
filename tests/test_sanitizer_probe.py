@@ -13,7 +13,6 @@ EXEMPT = {
     "test_directory_fetch_diagnostics.py": "posix=True",        # same
     "test_opence_transport.py": "posix=True",                   # same
     "test_hud_flash.py": '@unittest.skipIf(os.name == "nt"',    # the sanitized variant is skipped on Windows
-    "test_chupathingy_flow.py": "shutil.which(cc)",             # builds the sanitized variant with clang only when clang exists
     "test_controls_fuzz.py": "a host gcc without the UBSan trap",   # -fsanitize=undefined -fsanitize-trap=all needs no runtime library (MinGW links it), and a compiler that cannot build it falls back to the same checks without it
 }
 SELF = Path(__file__).name

@@ -1,4 +1,5 @@
-"""Crossplay image trust anchor: missing, already staged, and corrupt inputs."""
+"""Crossplay image trust anchor: missing, already staged, and corrupt inputs. Since 2026-11-19 the game list is plain HTTP and no game code reads XPLISTCA.DER;
+the packaging step (tools/net/prepare_crossplay_ca.py) is unchanged and still tested here until it is removed."""
 import hashlib
 import os
 from pathlib import Path
@@ -16,6 +17,10 @@ MKDCDISC = os.environ.get("MKDCDISC")
 
 
 class DiscAnchor(unittest.TestCase):
+    def test_the_list_no_longer_reads_the_anchor(self):
+        for name in ("crossplay_provider.c", "crossplay_plain.c", "crossplay_warthog.c"):
+            self.assertNotIn("XPLISTCA", (ROOT / "src/net" / name).read_text(encoding="utf8"), name)
+
     def test_missing_anchor_adds_pinned_file_without_editing_assets(self):
         with tempfile.TemporaryDirectory() as tmp:
             source, output = Path(tmp) / "assets", Path(tmp) / "build"
