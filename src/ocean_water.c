@@ -47,7 +47,7 @@ void ocean_sky_a30(ocean_sky_t *sky) {
     sky->zenith[0] = 0.10f; sky->zenith[1] = 0.13f; sky->zenith[2] = 0.33f;
     sky->mid[0] = 0.24f; sky->mid[1] = 0.27f; sky->mid[2] = 0.46f;
     sky->horizon[0] = 0.37f; sky->horizon[1] = 0.40f; sky->horizon[2] = 0.55f;
-    sky->sea_z = 57.81f;
+    sky->sea_z = 26.0f;   /* Cortana's pick (her 2026-11-19 measure of the .dcb: the lowest dry floor is 28.3 wu in a30_a, 35 in a30_b; 26.0 floods 3.3 % of a30_a's floor, none of a30_b's; 57.81 flooded 26 %); the SEA LEVEL row still tunes it */
 }
 
 /* Sky colour for a direction in the demo's frame (x, up, z): the horizon colour to the mid band to the zenith by altitude, then the sun's halo and disc (chord distance, as the demo). */

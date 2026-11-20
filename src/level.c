@@ -25329,22 +25329,31 @@ static uint8_t og_env_mode = 1;      /* ENV RENDER (her b9 gap bisect): 1 the do
 static int og_lift_cm;               /* WATER LIFT (her b9 gap bisect): the water this many cm over the sea level (a coplanar depth fight with the map's own sea-level surfaces) */
 static unsigned og_cols = OCEAN_COLS, og_rows = OCEAN_ROWS;
 static int og_fog = 1, og_sun_az = 10, og_sun_el = 40;   /* FOG: the frame's fog on the water; the sun, degrees (the sky tag's light: yaw 10, pitch 40) */
-static int og_panel = 1, og_row;
+static int og_panel, og_row;   /* the panel: hidden, and only with DEBUG SERIAL LOG FULL (serial_verbose: a PARITYTEST image or the menu's row), L + R + D-pad down shows it */
 static uint32_t og_us_acc, og_frames;
 static float og_ms;
 static ocean_vertex_t og_grid[OCEAN_MAX_VERTS] __attribute__((aligned(32)));
 static struct { float x, y, z; uint8_t ok; } og_screen[OCEAN_MAX_VERTS];   /* ok: 1 drawn, 0 behind the near plane / past 10,000, 2 off the page (8,000 px) */
 static uint32_t og_skip_lo, og_skip_why;   /* the readout: the first skipped strip and the reason bits of every skipped strip (1 near / far, 2 off the page) */
 /* The gallery scene: an offline match on Zanzibar of this image. No bots, no pickups, no vehicles (the rows below), the assault rifle in the human's hands is the variant's own start (mp_level_human_loadout). */
-static inline int og_scene_on(void) {
-    const map_info_t *mi = mp_mode == 1 ? map_info(map_current()) : NULL;
+/* Zanzibar of any match (offline, host, guest): the water, sky, sun, sea loop and splash are the game's own now (her 2026-11-19: "just put it in the game"). */
+static inline int og_zanzibar_map(void) {
+    const map_info_t *mi = mp_mode != 0 ? map_info(map_current()) : NULL;
     return mi && mi->id && !strcmp(mi->id, "zanzibar");
+}
+/* The gallery SCENE (no bots, no pickups, no vehicles, the rifle and pistol) is NOT a game rule: only an image built with OCEAN_SCENE=1 (mk: the -OCEAN- name) and only an offline match. */
+static inline int og_scene_on(void) {
+#if OCEAN_SCENE
+    return mp_mode == 1 && og_zanzibar_map();
+#else
+    return 0;
+#endif
 }
 /* Which map the water is for: 1 Zanzibar (an offline match of the MP OCEAN image), 2 a30_a (the campaign OCEAN image: the map is a30 and the loaded BSP starts where a30_a does), 0 none. */
 static float og_band_order(void);   /* defined with the sky dome code below (gsky) */
 static int og_map_kind(void) {
     const map_info_t *mi = map_info(map_current());
-    if (og_scene_on()) return 1;
+    if (og_zanzibar_map()) return 1;
     if (mp_mode == 0 && mi && mi->id && !strcmp(mi->id, "a30")) return 2;   /* a30_a AND a30_b (her b12: b had no ocean) */
     return 0;
 }
@@ -25352,7 +25361,7 @@ static int og_map_kind(void) {
  * match: the 'blocks' of her photos); gsky_load patches the entry before its upload and draws every sky map of this map at its baked size, not half. 512 KB of VRAM for the clouds, +16 KB each for
  * the ring and the threshold (256 VQ instead of 128). Every other map, and an image without the flag, never reaches this. */
 static void og_sky_patch(int entry) {
-    if (entry < 0 || !og_scene_on()) return;
+    if (entry < 0 || !og_zanzibar_map()) return;
     if (!og_sky_file) {
         og_sky_file = fopen(map_file("sky_zanzibar.bin"), "rb");
         if (!og_sky_file) { printf("OCEAN GALLERY: no sky_zanzibar.bin: the sky keeps the pak's textures\n"); return; }
@@ -25549,6 +25558,7 @@ static void og_change(int dir) {
 }
 /* The pad (the gameplay loop, after controls_dc_poll): both triggers + D-pad down shows / hides the panel; while shown the D-pad bits are the panel's and are taken out of the
  * player's input (some schemes jump or light the flashlight on the D-pad), the sticks, triggers and buttons stay the player's. Left / right repeat after 0.4 s, every 0.08 s. */
+static void og_values_print(void);
 static void og_pad(controls_input_t *in, float dt) {
     static uint32_t prev;
     static float held, total;   /* held: the repeat clock; total: how long the direction has been down (the step multiplier) */
@@ -25556,7 +25566,8 @@ static void og_pad(controls_input_t *in, float dt) {
     if (og_state != 1) return;
     const uint32_t now = in->pad & dpad, pressed = now & ~prev;
     prev = now;
-    if ((pressed & (1u << PAD_DDOWN)) && in->ltrig > 64 && in->rtrig > 64) { og_panel ^= 1; in->pad &= ~dpad; return; }
+    if (!serial_verbose && !og_panel) return;
+    if ((pressed & (1u << PAD_DDOWN)) && in->ltrig > 64 && in->rtrig > 64) { og_panel ^= 1; in->pad &= ~dpad; if (!og_panel) og_values_print(); return; }
     if (!og_panel) return;
     in->pad &= ~dpad;
     if (pressed & (1u << PAD_DUP)) og_row = (og_row + OGR_COUNT - 1) % OGR_COUNT;
@@ -25604,9 +25615,26 @@ static void og_value(int row, char *buf, size_t cap) {
     }
 }
 /* The panel (render_world, with the 2D overlays): the picked row large, every value small, the water's ms and its VRAM. */
+/* Every row's value in two short lines (the panel's bottom) and one serial row when the panel is hidden: she photos or pastes it and the defaults become those values. */
+static void og_values_lines(char out[2][128]) {
+    snprintf(out[0], 128, "T%u S%d R%d F%.1f E%d HL%.0f B%.1f GW%.0f GS%d TR%d FOG%d SAZ%d SEL%d WS%.2f SW%d RP%d RS%d",
+             (unsigned)og_p.tris, og_p.source, (int)(og_p.reflect * 100.0f + 0.5f), (double)og_p.fresnel_power, (int)(og_p.env_mix * 100.0f + 0.5f), (double)og_p.horizon_lift, (double)og_p.body_gain,
+             (double)og_p.glint_width, (int)(og_p.glint_strength * 100.0f + 0.5f), (int)(og_p.transmission * 100.0f + 0.5f), og_fog, og_sun_az, og_sun_el, (double)og_p.wave_scale,
+             (int)(og_p.swell * 100.0f + 0.5f), (int)(og_p.ripple * 100.0f + 0.5f), (int)(og_p.ripple_speed * 100.0f + 0.5f));
+    snprintf(out[1], 128, "WD%d RD%d CW%.0f CS%d NW%d OW%d ENV%d LIFT%d SEA%.2f MW%d DEP%d FL%d WA%d",
+             (int)(og_p.wave_dir + 0.5f), (int)(og_p.ripple_dir + 0.5f), (double)og_p.calm_width, (int)(og_p.calm_strength * 100.0f + 0.5f), (int)(og_p.near_wave * 100.0f + 0.5f),
+             (int)(og_p.offshore_wave * 100.0f + 0.5f), (int)og_env_mode, og_lift_cm, (double)(og_sky.sea_z + og_sea_off), (int)(og_p.mesh_width * 100.0f + 0.5f), (int)og_band_on,
+             (int)(og_flare_str * 100.0f + 0.5f), (int)(og_flare_wash * 100.0f + 0.5f));
+}
+static void og_values_print(void) {
+    char v[2][128];
+    og_values_lines(v);
+    printf("OCEAN VALUES (%s): %s %s\n", og_map == 2 ? "a30" : "zanzibar", v[0], v[1]);
+}
 static void og_panel_draw(void) {
     if (og_state != 1 || !og_panel) return;
-    char line[112], v[40];
+    char line[112], v[40], vals[2][128];
+    og_values_lines(vals);
     og_value(og_row, v, sizeof(v));
     snprintf(line, sizeof(line), "%s: %s", og_row_name[og_row], v);
     hud_text(30, 314, line, .7f, 60, 0xfff0f0f0u);
@@ -25619,13 +25647,14 @@ static void og_panel_draw(void) {
              og_rows_sent < og_rows ? " skip from " : "", og_rows_sent < og_rows ? og_skip_lo : 0u, (unsigned)(og_env * og_env * 2 / 1024), og_env_dome == 2 ? "sky dome" : "tag colours", (unsigned long)(pvr_mem_available() / 1024));
     if (og_rows_sent < og_rows) { char w[24]; snprintf(w, sizeof(w), " why %u", og_skip_why); strncat(line, w, sizeof(line) - strlen(line) - 1); }
     hud_text(30, 440, line, .45f, 100, 0xb0c0c8d0u);
+    hud_text(30, 464, vals[0], .36f, 120, 0xb0c0c8d0u); hud_text(30, 473, vals[1], .36f, 120, 0xb0c0c8d0u);   /* every value in two lines: one photo gives the defaults */
     {   const float e = view_eye[2], sea = og_sky.sea_z + og_sea_off;
         snprintf(line, sizeof(line), "eye z %d.%02d wu, %d.%d m over the sea level %d.%02d wu", (int)e, (int)(shz_fabsf(e) * 100.0f) % 100, (int)((e - sea) * OCEAN_WU_M), (int)(shz_fabsf((e - sea) * OCEAN_WU_M) * 10.0f) % 10, (int)sea, (int)(shz_fabsf(sea) * 100.0f) % 100);
         hud_text(30, 452, line, .4f, 100, 0xb0c0c8d0u); }
 }
 /* The chunks the water replaces: the flat sea-level plane WITHOUT a texture (Zanzibar's material 0). The shore foam layer (textured) draws over the water, her b9 spec. */
 static inline int og_skip_chunk(const bsp_chunk *c) {
-    return og_state == 1 && og_sea_chunk(c) && materials[c->material].base == WPN_NONE;
+    return og_state == 1 && og_map == 1 && og_sea_chunk(c) && materials[c->material].base == WPN_NONE;   /* Zanzibar's untextured sea plane only: a30's river sheets (tag 3151, textured) and every other chunk always draw, whatever the sea level */
 }
 /* The ocean bed's loudness at the camera (ambient_view_t sea_gain): x 1.6 at the shore layer, down to x 0.5 by 8 calm widths out (the bed is the Halo CE medium surf loop, track gain 0.5); 0 = unset (not this map / no layer). Zanzibar's own bed (the Halo 2 zanzibar lsnd, 27 KB, resident) is the sea. */
 static float og_sea_gain(void) {
@@ -28907,7 +28936,7 @@ static void gsky_sheen(const uint8_t *d, uint32_t rec, const uint8_t *src, unsig
 
 /* 0: a match's clouds stay still. The composite's cover mask slides with the picture (convert_bsp.sky_composite_period), so past about 5 s of drift it crosses the cloud mesh's open edges and shows a hard line (F-MP-SKY-DOME). 1 keeps the drift. User's pick. */
 #ifndef MP_SKY_CLOUD_DRIFT
-#define MP_SKY_CLOUD_DRIFT 0
+#define MP_SKY_CLOUD_DRIFT 1   /* her ruling 2026-11-19: the match's clouds drift again (the held-still band-aid is off); the sliding cover mask now WRAPS in U and V on the cloud mesh (gsky_load) */
 #endif
 LEVEL_COLD
 static void gsky_load(int sky) {
@@ -28973,7 +29002,7 @@ static void gsky_load(int sky) {
              * tools/assets/sky_clouds.py: the cover mask times the tiled picture, baked); 0 is the tag's own map */
             int entry = base == WPN_NONE ? -1 : find_entry(base & 0xFFFFu, (int)((base >> 16) & 255u));
 #if OCEAN_GALLERY
-            const int og_zanzibar = og_scene_on();
+            const int og_zanzibar = og_zanzibar_map();
             if (og_zanzibar) og_sky_patch(entry);
 #endif
 #if DCE_MULTIPLAYER
@@ -29005,6 +29034,9 @@ static void gsky_load(int sky) {
             memcpy(&shader_flags, sh + 12, 4);
             gp->blended = kind != 0 && kind != 3 && !(shader_flags & MODEL_SHADER_SKY_WATER);   /* opaque and alpha tested on the opaque list; #296: a sky's ocean (swat) is opaque too: its dark translucent blend over the empty fog colour read as no ocean */
             gp->hdr = kind == 2 ? *GPU_TEXTURE_HDR(t, add) : kind == KIND_MULTIPLY ? multiply_header(GPU_TEXTURE_HDR(t, tr)) : gp->blended ? *GPU_TEXTURE_HDR(t, tr) : *GPU_TEXTURE_HDR(t, op);
+#if DCE_MULTIPLAYER
+            if (mp_mode && gp->slide != 0.0f) gp->hdr.mode2 &= ~PVR_TA_PM2_UVCLAMP_MASK;   /* a match's drifting cloud composite wraps (the sky textures upload clamped): the slid mask no longer crosses the cloud mesh's open edge as a smear after about 5 s */
+#endif
             gp->first = (uint16_t)ni;
             for (uint32_t i = 0; i < p[1]; i++) {
                 const uint8_t *src = d + off[7] + (p[0] + i) * 24;

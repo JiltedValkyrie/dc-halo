@@ -10,7 +10,7 @@
 #define AMBIENT_SSCE_VOICES 2    /* sound scenery loops sounding at once: the nearest by gain */
 
 #ifndef OCEAN_GALLERY
-#define OCEAN_GALLERY 0   /* mk: 1 only for an image named ...-OCEAN-... (src/ocean_water.h); ambient.o and level.o see the same value */
+#define OCEAN_GALLERY 1   /* mk passes it (default 1, src/ocean_water.h); ambient.o and level.o see the same value */
 #endif
 
 typedef struct {
