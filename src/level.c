@@ -2766,7 +2766,7 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
         else texcap_drop(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, (unsigned)e->side >> mp_vehicle_soft_map(e->tag));
 #endif
 #if OCEAN_GALLERY
-        if (og_map_kind() == 2) {   /* the campaign OCEAN image on a30_a: the ledger counts what the drop saves */
+        if (og_map_kind() >= 2) {   /* a30, Damnation, b30: the ledger counts what the drop saves */
             const unsigned want = og_fit_side(e->tag, e->side);
             if (want && e->side > want) { const uint32_t before = e->size; texcap_drop(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, want); og_paid_tier += before - e->size; }
         }
@@ -25361,12 +25361,16 @@ static inline int og_scene_on(void) {
     return 0;
 #endif
 }
-/* Which map the water is for: 1 Zanzibar (an offline match of the MP OCEAN image), 2 a30_a (the campaign OCEAN image: the map is a30 and the loaded BSP starts where a30_a does), 0 none. */
+/* Which map the water is for: 1 Zanzibar, 2 a30 (a and b), 3 Damnation (MP), 4 b30 (campaign), 0 none. */
 static float og_band_order(void);   /* defined with the sky dome code below (gsky) */
 static int og_map_kind(void) {
     const map_info_t *mi = map_info(map_current());
     if (og_zanzibar_map()) return 1;
     if (mp_mode == 0 && mi && mi->id && !strcmp(mi->id, "a30")) return 2;   /* a30_a AND a30_b (her b12: b had no ocean) */
+    /* F-OCEAN-SKYWATER (her 2026-11-20: the original game's sky water plane goes, our ocean replaces it on every sky that has a water part): 3 Damnation (MP), 4 b30 (campaign, Two Betrayals). The skies with a
+     * water part (census of every sky): a30 skydusk0 z -65, skydusk1 z -87, Damnation mp_dusk z -54, b30 clear afternoon z 0; none anywhere else. */
+    if (mp_mode != 0 && mi && mi->id && !strcmp(mi->id, "damnation")) return 3;
+    if (mp_mode == 0 && mi && mi->id && !strcmp(mi->id, "b30")) return 4;
     return 0;
 }
 /* Zanzibar's sky, the OCEAN image only (her 2026-11-19 ask: ONLY Zanzibar): the sky's cloud composite is replaced by the 512 px ARGB4444 copy in sky_zanzibar.bin (the pak's own is 256 px VQ, drawn at 128 in a
@@ -25458,18 +25462,22 @@ static void og_shore_build(void) {
 /* The env's VRAM (the first water frame on Zanzibar; a30: before the next scene, og_env_render: a fit-ladder re-upload must not run while this frame's list points at the maps). */
 static int og_vram(int kind) {
     const uint32_t env_b = og_env * og_env * 2u;
-    if (kind == 2) {   /* a30: what the sky upload tier and the sky water part did not pay is taken from the engine's own fit ladder (fit_shrink_one: the biggest world map one mip down, as under any VRAM pressure), plus 2 KB of margin */
+    if (kind >= 2) {   /* a30, Damnation, b30: what the sky upload tier and the sky water part did not pay is taken from the engine's own fit ladder (fit_shrink_one: the biggest world map one mip down, as under any VRAM pressure), plus 2 KB of margin */
         const uint32_t paid = og_paid_water + og_paid_tier, fit0 = fit_saved;
         for (int guard = 0; guard < 16 && paid + (fit_saved - fit0) < env_b + 2048u && fit_shrink_one(); guard++) {}
         og_paid_fit = fit_saved - fit0;
     }
     og_tex = pvr_mem_malloc(env_b);
-    if (!og_tex && kind == 2) {   /* the freed bytes may be scattered: shrink one more map and ask again (the load's own P0 rule) */
+    if (!og_tex && kind >= 2) {   /* the freed bytes may be scattered: shrink one more map and ask again (the load's own P0 rule) */
         const uint32_t fit0 = fit_saved - og_paid_fit;
         for (int guard = 0; !og_tex && guard < 16 && fit_shrink_one(); guard++) og_tex = pvr_mem_malloc(env_b);
         og_paid_fit = fit_saved - fit0;
     }
-    if (!og_tex) { printf("OCEAN GALLERY: env texture %u KB refused, VRAM free %lu KB\n", (unsigned)(og_env * og_env * 2 / 1024), (unsigned long)pvr_mem_available() / 1024); return 0; }
+    if (!og_tex) {
+        printf("OCEAN GALLERY: env texture %u KB refused, VRAM free %lu KB\n", (unsigned)(og_env * og_env * 2 / 1024), (unsigned long)pvr_mem_available() / 1024);
+        if (kind >= 2) printf("OCEAN GALLERY: SEA MISSING (map kind %d): the sky's water part is dropped for the ocean and the ocean has no VRAM: the clear colour shows where the sea should be\n", kind);   /* F-OCEAN-SKYWATER: visible in a PARITYTEST log */
+        return 0;
+    }
     uint16_t *texels = aligned_alloc(32, og_env * og_env * 2);   /* temporary: freed after the upload */
     if (texels) {
         ocean_env_bake_side(texels, &og_sky, og_env);
@@ -25486,16 +25494,16 @@ static int og_vram(int kind) {
     c.txr.env = PVR_TXRENV_MODULATE;
     c.txr.uv_clamp = PVR_UVCLAMP_UV;
     pvr_poly_compile(&og_hdr, &c);
-    printf("OCEAN GALLERY: %s, water %u triangles (DEBUG panel 200..%u), env %ux%u RGB565 %u KB, sea level %d.%02d wu%s\n", kind == 2 ? "a30_a" : "Zanzibar", (unsigned)OCEAN_TRIS, (unsigned)OCEAN_TRIS_MAX, og_env, og_env,
+    printf("OCEAN GALLERY: %s, water %u triangles (DEBUG panel 200..%u), env %ux%u RGB565 %u KB, sea level %d.%02d wu%s\n", kind == 2 ? (campaign.state.bsp == 1 ? "a30_b" : "a30_a") : kind == 3 ? "Damnation" : kind == 4 ? "b30" : "Zanzibar", (unsigned)OCEAN_TRIS, (unsigned)OCEAN_TRIS_MAX, og_env, og_env,
            (unsigned)(og_env * og_env * 2 / 1024), (int)og_sky.sea_z, (int)(shz_fabsf(og_sky.sea_z) * 100.0f) % 100, og_band_k > 0.0f ? ", in the sky depth band" : "");
     printf("VRAM LEDGER: ocean env %u KB, %lu KB free\n", (unsigned)(og_env * og_env * 2 / 1024), (unsigned long)pvr_mem_available() / 1024);
     printf("OCEAN GALLERY: allocations (the RAM / VRAM the ocean takes): RAM bss grid %lu B + screen cache %lu B (max grid %ux%u, %u triangles) + shore field %lu B (heap) = %lu B; temporary %lu B (the env bake, freed after the upload); VRAM env %lu B%s\n",
            (unsigned long)sizeof(og_grid), (unsigned long)sizeof(og_screen), (unsigned)OCEAN_MAX_COLS, (unsigned)OCEAN_MAX_ROWS, (unsigned)OCEAN_TRIS_MAX, (unsigned long)(og_shore_buf ? OCEAN_SHORE_MAX_SIDE * OCEAN_SHORE_MAX_SIDE : 0u),
            (unsigned long)(sizeof(og_grid) + sizeof(og_screen) + (og_shore_buf ? OCEAN_SHORE_MAX_SIDE * OCEAN_SHORE_MAX_SIDE : 0u)), (unsigned long)(og_env * og_env * 2u), (unsigned long)(og_env * og_env * 2u),
            kind == 1 ? " + the 512 px sky clouds 524,288 B (+16 KB each for the ring and the threshold at 256 VQ)" : "");
-    if (kind == 2) {   /* a30: the env is paid with the sky water part's texture and the sky upload tier (no departure row if the sum covers it) */
+    if (kind >= 2) {   /* a30, Damnation, b30: the env is paid with the sky water part's texture and the sky upload tier (no departure row if the sum covers it) */
         const uint32_t paid = og_paid_water + og_paid_tier + og_paid_fit;
-        printf("VRAM LEDGER: ocean a30: env %lu B = paid %lu B (sky water not uploaded %lu B + sky upload tier %lu B + fit ladder %lu B), %s %lu B, free %lu KB, reserve %lu KB\n", (unsigned long)env_b, (unsigned long)paid,
+        printf("VRAM LEDGER: ocean sky-water map kind %d: env %lu B = paid %lu B (sky water not uploaded %lu B + sky upload tier %lu B + fit ladder %lu B), %s %lu B, free %lu KB, reserve %lu KB\n", kind, (unsigned long)env_b, (unsigned long)paid,
                (unsigned long)og_paid_water, (unsigned long)og_paid_tier, (unsigned long)og_paid_fit, paid >= env_b ? "covered with" : "SHORT", (unsigned long)(paid >= env_b ? paid - env_b : env_b - paid), (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(lazy_reserve / 1024));
     }
     og_state = 1;
@@ -25506,17 +25514,17 @@ static int og_prepare(void) {
     og_state = 2;
     const int kind = og_map_kind();
     if (!kind) return 0;
-    if (kind == 2) ocean_sky_a30(&og_sky); else ocean_sky_zanzibar(&og_sky);
-    og_env = kind == 2 ? 64u : OCEAN_ENV;   /* a30: 64 x 64 = 8 KB (the Parity gate: the water paid 15 KB net of the lazy reserve at 128); a reflection of a dusk sea is soft anyway */
+    if (kind == 2 || kind == 3) ocean_sky_a30(&og_sky); else ocean_sky_zanzibar(&og_sky);   /* the dusk seeds for a30 and Damnation (the same dusk fog), the clear afternoon's for Zanzibar and b30 */
+    og_env = kind >= 2 ? 64u : OCEAN_ENV;   /* a30: 64 x 64 = 8 KB (the Parity gate: the water paid 15 KB net of the lazy reserve at 128); a reflection of a dusk sea is soft anyway */
     static uint8_t og_def_bsp = 255;
     const unsigned a30_b = kind == 2 && campaign.state.bsp == 1;   /* a30_a (0) and a30_b (1) each start with their own tuned values */
     if (!og_p_set || og_map != kind || (kind == 2 && og_def_bsp != (uint8_t)a30_b)) {   /* the map's own start: the defaults, the shore field, the sun rows from its sky */
         ocean_params_default(&og_p); og_p_set = 1; og_map = (uint8_t)kind; og_sea_off = 0.0f; og_def_bsp = (uint8_t)a30_b;
-        if (kind == 2) { og_p.mesh_width = 1.6f; og_band_on = 1; }   /* a30: wider, the mesh edge showed at the right (her b11) */
+        if (kind == 2 || kind == 3) { og_p.mesh_width = 1.6f; og_band_on = 1; }   /* a30 and Damnation: wider, the mesh edge showed at the right (her b11) */
         og_sun_az = (int)(shz_atan2f(og_sky.sun[1], og_sky.sun[0]) * (180.0f / SHZ_F_PI) + 360.5f) % 360;
         og_sun_el = (int)(shz_asinf(og_sky.sun[2]) * (180.0f / SHZ_F_PI) + 0.5f);
         og_shore_build();
-        if (kind == 2) {
+        if (kind == 2 || kind == 3) {   /* Damnation starts from the a30_a look (the same dusk sky), she tunes it with the panel */
             /* F-SKY-PARALLAX (Lead's call 2026-11-20): the sky parts near its origin now move with the camera as OpenCE draws them, so the sky's REAL planes are in world units: water z -65 (a30_a) / -87.4 (a30_b),
              * ground -81 .. +3.5. The default SEA LEVEL is that plane; her tuned looks below keep every other value, her own sea levels (-124 for shot 46, 26 for shot 49) are the SEA LEVEL row's explicit
              * offsets (-59 and +113.4 from the plane). Her b13 water shots 2026-11-20: shot 46 (eye z 59.20 = the a30_a start) -> a30_a, shot 49 -> a30_b (PROVISIONAL until she confirms which is which). */
@@ -25532,20 +25540,24 @@ static int og_prepare(void) {
                 og_sun_az = 222; og_sun_el = 5; og_sun_set(); og_lift_cm = 0; og_fog = 1; og_env_mode = 1; og_flare_str = 1.0f; og_flare_wash = 0.4f;
             }
         }
-        if (kind == 1) {   /* Zanzibar: her tuned values (b11 photo, 2026-11-19), the start of every match of this image */
+        if (kind == 1 || kind == 4) {   /* Zanzibar: her tuned values (b11 photo, 2026-11-19), the start of every match of this image; b30 (the same clear afternoon family) starts from them too */
             og_p.tris = 792; og_p.source = OCEAN_SRC_SKY; og_p.reflect = 1.3f; og_p.fresnel_power = 6.0f; og_p.env_mix = 0.8f; og_p.horizon_lift = 4.0f; og_p.body_gain = 4.0f;
             og_p.glint_width = 140.0f; og_p.glint_strength = 0.8f; og_p.transmission = 1.0f; og_p.wave_scale = 2.5f; og_p.swell = 1.0f; og_p.ripple = 0.6f; og_p.ripple_speed = 0.7f;
             og_p.wave_dir = 278.0f; og_p.ripple_dir = 98.0f; og_p.calm_width = 16.0f; og_p.calm_strength = 1.0f; og_p.near_wave = 1.0f; og_p.offshore_wave = 4.0f;
-            og_sun_az = 9; og_sun_el = 40; og_sun_set(); og_sea_off = -0.25f; og_lift_cm = 60; og_fog = 1; og_env_mode = 1;
+            og_sun_az = 9; og_sun_el = 40; og_sun_set(); og_sea_off = kind == 4 ? 0.0f : -0.25f; og_lift_cm = 60; og_fog = 1; og_env_mode = 1;
+            if (kind == 4) { og_sun_az = 50; og_sun_el = 69; og_sun_set(); }   /* b30's sky light: yaw 0.8727 rad, pitch 1.2043 rad (sun_glow.c) */
         }
     } else og_sun_set();
-    if (kind == 2) og_sky.sea_z = a30_b ? -87.4f : -65.0f;   /* the sky model's own water plane (tag units = wu), every prepare: ocean_sky_a30 gives 26 each time */
+    /* The sky model's own water plane (tag units = wu) is the default SEA LEVEL, every prepare (the seeds set their own each time): a30_a -65, a30_b -87.4, Damnation -54, b30 0 (a sheet round the origin). */
+    if (kind == 2) og_sky.sea_z = a30_b ? -87.4f : -65.0f;
+    else if (kind == 3) og_sky.sea_z = -54.0f;
+    else if (kind == 4) { og_sky.sea_z = 0.0f; og_sky.horizon[0] = 158.0f / 255.0f; og_sky.horizon[1] = 162.0f / 255.0f; og_sky.horizon[2] = 205.0f / 255.0f; }   /* b30's outdoor fog colour */
     og_band_k = 0.0f;
-    if (kind == 2) {   /* a30: the sea is the sky model's water (a sky part at infinity): the water takes its place in the sky's depth order, over the sky's water part and under its ground part */
+    if (kind == 2 || kind == 3) {   /* a30: the sea is the sky model's water (a sky part at infinity): the water takes its place in the sky's depth order, over the sky's water part and under its ground part */
         og_band_k = og_band_on ? og_band_order() : 0.0f;   /* default WORLD depths: the SEA LEVEL row then shows */
-        if (og_band_k == 0.0f) printf("OCEAN GALLERY: a30: no opaque sky part (no sky water): the water keeps real depths\n");
+        if (og_band_k == 0.0f) printf("OCEAN GALLERY: a30 / Damnation: no opaque sky part (no sky water): the water keeps real depths\n");
     }
-    if (kind == 2) { og_state = 3; return 0; }   /* a30: the VRAM is taken before the next scene (og_env_render) */
+    if (kind >= 2) { og_state = 3; return 0; }   /* a30, Damnation, b30: the VRAM is taken before the next scene (og_env_render) */
     return og_vram(kind);
 }
 /* The DEBUG panel's rows. */
@@ -25643,7 +25655,7 @@ static void og_value(int row, char *buf, size_t cap) {
     case OGR_LIFT_CM: snprintf(buf, cap, "%d cm", og_lift_cm); break;
     case OGR_FLARE: snprintf(buf, cap, "%d %%", (int)(og_flare_str * 100.0f + 0.5f)); break;
     case OGR_WASH: snprintf(buf, cap, "%d %%", (int)(og_flare_wash * 100.0f + 0.5f)); break;
-    case OGR_DEPTH: snprintf(buf, cap, "%s", og_map == 2 ? (og_band_on ? "SKY BAND" : "WORLD") : "WORLD"); break;
+    case OGR_DEPTH: snprintf(buf, cap, "%s", og_map == 2 || og_map == 3 ? (og_band_on ? "SKY BAND" : "WORLD") : "WORLD"); break;
     case OGR_WIDTH: snprintf(buf, cap, "%d %%", (int)(og_p.mesh_width * 100.0f + 0.5f)); break;
     case OGR_SEA: { const float z = og_sky.sea_z + og_sea_off; snprintf(buf, cap, "%s%d.%02d wu", z < 0.0f ? "-" : "", (int)shz_fabsf(z), (int)(shz_fabsf(z) * 100.0f) % 100); } break;
     default: snprintf(buf, cap, "%d deg", og_sun_el); break;
@@ -25664,7 +25676,7 @@ static void og_values_lines(char out[2][128]) {
 static void og_values_print(void) {
     char v[2][128];
     og_values_lines(v);
-    printf("OCEAN VALUES (%s): %s %s\n", og_map == 2 ? "a30" : "zanzibar", v[0], v[1]);
+    printf("OCEAN VALUES (%s): %s %s\n", og_map == 2 ? "a30" : og_map == 3 ? "damnation" : og_map == 4 ? "b30" : "zanzibar", v[0], v[1]);
 }
 static void og_panel_draw(void) {
     if (og_state != 1 || !og_panel) return;
@@ -29045,7 +29057,10 @@ static void gsky_load(int sky) {
 #if OCEAN_GALLERY
             {   uint32_t sf = 0;   /* a30's OCEAN image: the water part is the sea the ocean module draws instead: no part, no texture upload (4,096 B for 'water dusk') */
                 memcpy(&sf, sh + 12, 4);
-                if ((sf & MODEL_SHADER_SKY_WATER) && og_map_kind() == 2) { og_sky_water_skipped = 1; og_paid_water += 4096u; continue; }
+                if ((sf & MODEL_SHADER_SKY_WATER) && og_map_kind() >= 2) {   /* a30, Damnation, b30: the ocean is the sea (F-OCEAN-SKYWATER, her 2026-11-20): the sky's water plane is not drawn and its texture not uploaded */
+                    const int we = base == WPN_NONE ? -1 : find_entry(base & 0xFFFFu, (int)((base >> 16) & 255u));
+                    og_sky_water_skipped = 1; og_paid_water += we >= 0 ? (entries[we].size + 31u) & ~31u : 4096u; continue;
+                }
             }
 #endif
             /* bits 16..23 of a sky shader's base tag: the bitmaps.pak data index of its cloud composite (convert_bsp.py sky_composite,
@@ -29098,7 +29113,7 @@ static void gsky_load(int sky) {
             memcpy(&shader_flags, sh + 12, 4);
             gp->blended = kind != 0 && kind != 3 && !(shader_flags & MODEL_SHADER_SKY_WATER);
 #if OCEAN_GALLERY
-            if (kind == 3 && og_map_kind() == 2) { gp->blended = 1; og_ground_part = (int)gsky.np; }   /* a30's sky GROUND ('horizon land', a 1 bit cut-out): OpenCE draws the sky model IMMEDIATE (render_sky.c:267-283 rasterizer_models_begin(TRUE) + render_model(..., TRUE) = _render_model_immediate_bit, models.c:1258-1264: no z buffer, no sort, no queue; xbox/rasterizer_xbox_models.c:1116-1135 keeps the z test only when that flag is clear), so the model's region order decides: the water region, then the ground, whose cut-out channels show the water. Here the ground goes to the translucent list over the ocean (opaque list, in the sky band): the same result. */
+            if (kind == 3 && (og_map_kind() == 2 || og_map_kind() == 3)) { gp->blended = 1; og_ground_part = (int)gsky.np; }   /* a30's sky GROUND ('horizon land', a 1 bit cut-out): OpenCE draws the sky model IMMEDIATE (render_sky.c:267-283 rasterizer_models_begin(TRUE) + render_model(..., TRUE) = _render_model_immediate_bit, models.c:1258-1264: no z buffer, no sort, no queue; xbox/rasterizer_xbox_models.c:1116-1135 keeps the z test only when that flag is clear), so the model's region order decides: the water region, then the ground, whose cut-out channels show the water. Here the ground goes to the translucent list over the ocean (opaque list, in the sky band): the same result. */
 #endif   /* opaque and alpha tested on the opaque list; #296: a sky's ocean (swat) is opaque too: its dark translucent blend over the empty fog colour read as no ocean */
             gp->hdr = kind == 2 ? *GPU_TEXTURE_HDR(t, add) : kind == KIND_MULTIPLY ? multiply_header(GPU_TEXTURE_HDR(t, tr)) : gp->blended ? *GPU_TEXTURE_HDR(t, tr) : *GPU_TEXTURE_HDR(t, op);
 #if DCE_MULTIPLAYER
@@ -29215,7 +29230,7 @@ static void og_env_parts(int blended) {
     }
 }
 static void og_env_render(void) {
-    if (og_state == 3) { og_state = 2; og_vram(2); }   /* a30: the env's VRAM, between frames (og_state 1 on success, 2 on a refusal) */
+    if (og_state == 3) { og_state = 2; og_vram(og_map); }   /* a30 / Damnation / b30: the env's VRAM, between frames (og_state 1 on success, 2 on a refusal) */
     if (og_state != 1 || og_env_dome != 1) return;
     og_env_dome = 3;
     if (!gsky.nv || sky_index != gsky.sky) { printf("OCEAN GALLERY: no sky dome in this cluster: the reflection keeps the sky tag's colours\n"); return; }
@@ -29366,7 +29381,7 @@ static void gsky_draw(int blended) {
         }
     }
 #if OCEAN_GALLERY
-    if (blended && gsky.fade && !(og_state == 1 && og_map == 2)) gsky_fade_draw((float)(gsky.np + 1u) * 1e-12f);   /* a30 with its ocean ON: the sea is the horizon (sky band water); the ocean off (a build with CAMPAIGN_OCEAN 0, or no env) gets the fade */
+    if (blended && gsky.fade && !(og_state == 1 && og_map >= 2)) gsky_fade_draw((float)(gsky.np + 1u) * 1e-12f);   /* a30 with its ocean ON: the sea is the horizon (sky band water); the ocean off (a build with CAMPAIGN_OCEAN 0, or no env) gets the fade */
 #else
     if (blended && gsky.fade) gsky_fade_draw((float)(gsky.np + 1u) * 1e-12f);
 #endif
