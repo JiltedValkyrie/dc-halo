@@ -28726,6 +28726,8 @@ static void load_sky_mesh(int sky, const char *name) {
 static float space_znear = .001f;   /* #296: the near plane of space_planet_triangle (gsky_draw: 1 / sky_inv_cap); the planets and the sun glow keep .001 */
 static float space_inv_cap = SKY_INV_MAX * 1.6f;   /* #296: space_emit's clamp of the 1/w (gsky_draw: the cap itself, so it never bites) */
 /* One already clipped sky triangle to the TA. */
+#define SKY_ARGB_FADE 2u     /* #452: the horizon fade: alpha from v[3] (the uv slot, unused), colour v[5..7] */
+#define SKY_ARGB_VALPHA 1u   /* #453: space_emit takes the vertex's alpha from v[5] (a cloud part: the cover mask), white colour */
 static void space_emit(const float *a, const float *b, const float *c, uint32_t argb, float depth) {
     const float *corners[3] = { a, b, c };
     const float zd = sky_depth(depth, sky_depth_legacy);   /* sky_depth.h: the 1/w band the PVR keeps (legacy: the old values) */
@@ -28736,7 +28738,7 @@ static void space_emit(const float *a, const float *b, const float *c, uint32_t 
         float inv = shz_invf_fsrra(v[2]);
         pvr_vertex_t *out = pvr_dr_target();
         out->flags = k == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-        out->argb = argb ? argb : pack_rgb(0xff000000u, v[5], v[6], v[7]);   /* 0: the vertex's own colour (a sky ring sheen, gsky) */
+        out->argb = argb == SKY_ARGB_FADE ? pack_rgb((uint32_t)(shz_clampf(v[3], 0.0f, 1.0f) * 255.0f + 0.5f) << 24, v[5], v[6], v[7]) : argb == SKY_ARGB_VALPHA ? ((uint32_t)(shz_clampf(v[5], 0.0f, 1.0f) * 255.0f + 0.5f) << 24) | 0x00ffffffu : argb ? argb : pack_rgb(0xff000000u, v[5], v[6], v[7]);   /* 0: the vertex's own colour (a sky ring sheen, gsky); 1: white, the vertex's alpha (a cloud) */
         out->oargb = 0;
         out->x = scr_mid + v[0] * inv * focal * xsq * rscale_x;
         out->y = (240.0f - v[1] * inv * focal) * rscale;
@@ -28868,10 +28870,12 @@ static int sky_mesh_backdrop(void) {
  * clouds, rings...). One sky resident; it reloads when the cluster's sky changes. */
 #define GSKY_MAX_PARTS 48
 #define SKY_COMPOSITE_BASE 0x80   /* convert_bsp.py: the bitmaps.pak data index of a sky cloud composite is this + the picture's map scale */
-typedef struct { pvr_poly_hdr_t hdr; int entry; uint16_t first, count, v0, vn; uint8_t blended, sheen; float slide; } gsky_part_t;   /* slide: u repeats of the part's map per second (cloud drift), 0 none; v0 / vn its vertices in gsky.v */
+typedef struct { pvr_poly_hdr_t hdr; int entry; uint16_t first, count, v0, vn; uint8_t blended, sheen, cloud; float slide; } gsky_part_t;   /* cloud (#453): the plain picture tile x the vertex alpha (the cover mask), only the uv slides */   /* slide: u repeats of the part's map per second (cloud drift), 0 none; v0 / vn its vertices in gsky.v */
 static struct {
     int sky;
     uint16_t nv, ni, np;
+    uint8_t fade;      /* #452: 1 = the horizon fade below is drawn (the model stops just under the horizon) */
+    float edge_el;     /* #452: the model's lowest elevation, radians */
     float (*v)[8];   /* unit position, uv, the sheen colour (a sky ring's vertices) */
     float (*xv)[XF_STRIDE];
     uint16_t *idx;
@@ -28898,6 +28902,9 @@ static int gsky_texanim_for(const uint8_t *d, uint32_t size, uint16_t version, i
     }
     return 0;
 }
+
+static float sky_bg[3];   /* #452: the colour behind the world this frame (render_world sets it with pvr_set_bg_color): the horizon fade ends in it */
+static void sky_bg_set(float r, float g, float b) { sky_bg[0] = r; sky_bg[1] = g; sky_bg[2] = b; pvr_set_bg_color(r, g, b); }
 
 static void gsky_free(void) {
     free(gsky.v); free(gsky.xv); free(gsky.idx);
@@ -28953,6 +28960,7 @@ static void gsky_load(int sky) {
     sky_skipped = 0;
     memset(gsky_ta_on, 0, sizeof(gsky_ta_on));
     gsky.sky = sky;   /* tried: a sky that cannot load is not retried every frame */
+    gsky.edge_el = 10.0f;
     const map_data_t *md = map_data();
     if (sky < 0 || (unsigned)sky >= md->sky_count || md->skies[sky].model == WPN_NONE || !model_pak || !model_index) return;
     uint32_t k = 0;
@@ -29010,9 +29018,21 @@ static void gsky_load(int sky) {
             /* bits 16..23 of a sky shader's base tag: the bitmaps.pak data index of its cloud composite (convert_bsp.py sky_composite,
              * tools/assets/sky_clouds.py: the cover mask times the tiled picture, baked); 0 is the tag's own map */
             int entry = base == WPN_NONE ? -1 : find_entry(base & 0xFFFFu, (int)((base >> 16) & 255u));
+            /* #453 (her b13 shots 47 / 48: sharp triangular cut-offs and holes in the drifting clouds): a part the bake cut on the cover mask's grid (convert_models.py PART_SKY_CLOUD 0x0800, sky_cloud_mesh.py)
+             * carries the mask's alpha in the vertex pad byte. OpenCE keeps map 0, the mask, FIXED on the mesh and slides only map 1, the picture (shader_transparent_chicago_preprocessor.c :162-198,
+             * shader_texture_animation_evaluate): here the picture is the tile's own entry (data index 0), uv x its scale, wrapped, sliding 1 / period tiles a second, and the mask is the vertex alpha. */
+            uint16_t part_flags;
+            memcpy(&part_flags, part + 2, 2);
+            int cloud = (part_flags & 0x0800u) && base != WPN_NONE && (base >> 24) && ((base >> 16) & 255u) > SKY_COMPOSITE_BASE;
+            const float cloud_scale = cloud ? (float)(((base >> 16) & 255u) - SKY_COMPOSITE_BASE) : 1.0f;
+            if (cloud) {
+                const int plain = find_entry(base & 0xFFFFu, 0);
+                if (plain < 0) cloud = 0;   /* an old bake: the composite stays (the mask slides with it, as before) */
+                else entry = plain;
+            }
 #if OCEAN_GALLERY
             const int og_zanzibar = og_zanzibar_map();
-            if (og_zanzibar) og_sky_patch(entry);
+            if (og_zanzibar && !cloud) og_sky_patch(entry);
 #endif
 #if DCE_MULTIPLAYER
 #if OCEAN_GALLERY
@@ -29037,6 +29057,8 @@ static void gsky_load(int sky) {
 #endif
             if (base != WPN_NONE && (base >> 24) && ((base >> 16) & 255u) > SKY_COMPOSITE_BASE)
                 gp->slide = 1.0f / ((float)(base >> 24) * (float)(((base >> 16) & 255u) - SKY_COMPOSITE_BASE));
+            gp->cloud = (uint8_t)cloud;
+            if (cloud) gp->slide = 1.0f / (float)(base >> 24);   /* #453 a cloud: tiles of the picture a second (its uv is x the scale) */
             gp->v0 = (uint16_t)nv;
             gp->vn = (uint16_t)p[1];
             uint32_t shader_flags = 0;
@@ -29049,15 +29071,20 @@ static void gsky_load(int sky) {
 #if DCE_MULTIPLAYER
             if (mp_mode && gp->slide != 0.0f) gp->hdr.mode2 &= ~PVR_TA_PM2_UVCLAMP_MASK;   /* a match's drifting cloud composite wraps (the sky textures upload clamped): the slid mask no longer crosses the cloud mesh's open edge as a smear after about 5 s */
 #endif
+            if (gp->cloud) {   /* wrapped picture tile, alpha = texture x the vertex's (MODULATEALPHA), in a match and the campaign alike */
+                gp->hdr.mode2 &= ~(PVR_TA_PM2_UVCLAMP_MASK | PVR_TA_PM2_TXRENV_MASK);
+                gp->hdr.mode2 |= (uint32_t)PVR_TXRENV_MODULATEALPHA << PVR_TA_PM2_TXRENV_SHIFT;
+            }
             gp->first = (uint16_t)ni;
             for (uint32_t i = 0; i < p[1]; i++) {
                 const uint8_t *src = d + off[7] + (p[0] + i) * 24;
                 int16_t uv[2];
                 memcpy(gsky.v[nv + i], src, 12);
                 memcpy(uv, src + 16, 4);
-                gsky.v[nv + i][3] = uv[0] * (us / 32767.0f);
-                gsky.v[nv + i][4] = uv[1] * (vs / 32767.0f);
+                gsky.v[nv + i][3] = uv[0] * (us / 32767.0f) * cloud_scale;
+                gsky.v[nv + i][4] = uv[1] * (vs / 32767.0f) * cloud_scale;
                 gsky.v[nv + i][5] = gsky.v[nv + i][6] = gsky.v[nv + i][7] = 1.0f;
+                if (gp->cloud) gsky.v[nv + i][5] = (float)src[15] * (1.0f / 255.0f);   /* the cover mask's alpha (the vertex pad byte) */
                 shz_vec3_t pos = shz_vec3_init(gsky.v[nv + i][0], gsky.v[nv + i][1], gsky.v[nv + i][2]);
                 float l = shz_sqrtf(shz_vec3_dot(pos, pos));
                 if (l > radius) radius = l;
@@ -29067,6 +29094,18 @@ static void gsky_load(int sky) {
                 if (src[i] < p[1] && src[i + 1] < p[1] && src[i + 2] < p[1])
                     for (int c = 0; c < 3; c++) gsky.idx[ni++] = (uint16_t)(nv + src[i + c]);
             gp->count = (uint16_t)(ni - gp->first);
+            {   /* #452: the model's lowest elevation, and the picture's edge: a part whose v stays inside the map clamps in v (the PVR wraps by default: bilinear at the last row blends in the FIRST row, a thin line of the opposite edge's colour) */
+                float vlo = 1e9f, vhi = -1e9f;
+                for (uint32_t i = 0; i < p[1]; i++) {
+                    const float *q = gsky.v[nv + i];
+                    const float len = shz_sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+                    if (len > 1e-6f && !(shader_flags & MODEL_SHADER_SKY_WATER)) { const float el = shz_atan2f(q[2], shz_sqrtf(q[0] * q[0] + q[1] * q[1])); if (el < gsky.edge_el) gsky.edge_el = el; }
+                    if (q[4] < vlo) vlo = q[4];
+                    if (q[4] > vhi) vhi = q[4];
+                }
+                if (!gp->cloud && gp->slide == 0.0f && vlo >= -0.001f && vhi <= 1.001f && p[1])
+                    gp->hdr.mode2 = (gp->hdr.mode2 & ~PVR_TA_PM2_UVCLAMP_MASK) | ((uint32_t)PVR_UVCLAMP_V << PVR_TA_PM2_UVCLAMP_SHIFT);
+            }
             gp->sheen = 0;
             gsky_ta_on[gsky.np] = (uint8_t)gsky_texanim_for(d, size, h[7], shader, &gsky_ta[gsky.np]);   /* texanim.h */
             gsky.np++;
@@ -29090,6 +29129,7 @@ static void gsky_load(int sky) {
     }
     gsky.nv = (uint16_t)nv;
     gsky.ni = (uint16_t)ni;
+    gsky.fade = gsky.edge_el < 0.06f && gsky.edge_el > -0.27f;   /* #452: a dome that stops between 3.4 degrees over and 15 degrees under the horizon (b30 / the MP maps -2.6, a30 -1); a full sphere (d40, a10 space) has no cut to hide */
     {   /* the console log of the sky that will draw (the SKY row in VERBOSE has the per frame numbers) */
         unsigned tr = 0;
         for (unsigned i = 0; i < gsky.np; i++) tr += gsky.part[i].blended;
@@ -29109,7 +29149,7 @@ static float og_band_order(void) {
     for (unsigned p = 0; p < gsky.np; p++) if (!gsky.part[p].blended && !gsky.part[p].sheen && gsky.part[p].count) return og_sky_water_skipped ? (float)p + 0.5f : (float)(p + 1u) + 0.5f;   /* the water part skipped: the first opaque part is the ground, the water sits just under it */
     return 0.0f;
 }
-static void og_env_vertex(const float *sv, uint32_t flags, float z) {
+static void og_env_vertex(const float *sv, uint32_t flags, float z, uint32_t argb) {
     float d[3] = { sv[0], sv[1], sv[2] };
     shz_vec3_t n = shz_vec3_normalize_safe(shz_vec3_init(d[0], d[1], d[2]));
     if (n.z < 0.0f) { const shz_vec2_t h = shz_vec2_normalize_safe(shz_vec2_init(n.x, n.y)); n = shz_vec3_init(h.x, h.y, 0.0f); }
@@ -29120,7 +29160,7 @@ static void og_env_vertex(const float *sv, uint32_t flags, float z) {
     v.y = shz_fmaf(0.499f * n.y, inv, 0.5f) * (float)og_env;
     v.z = z;
     v.u = sv[3]; v.v = sv[4];
-    v.argb = 0xffffffffu; v.oargb = 0;
+    v.argb = argb; v.oargb = 0;
     pvr_prim(&v, sizeof(v));
 }
 static void og_env_parts(int blended) {
@@ -29130,9 +29170,10 @@ static void og_env_parts(int blended) {
         const float z = 1.0f + (float)p;   /* later regions in front, as the sky draws them */
         pvr_prim((void *)&gp->hdr, sizeof(gp->hdr));
         for (unsigned t = gp->first; t + 2 < (unsigned)gp->first + gp->count; t += 3) {
-            og_env_vertex(gsky.v[gsky.idx[t]], PVR_CMD_VERTEX, z);
-            og_env_vertex(gsky.v[gsky.idx[t + 1]], PVR_CMD_VERTEX, z);
-            og_env_vertex(gsky.v[gsky.idx[t + 2]], PVR_CMD_VERTEX_EOL, z);
+            for (int k = 0; k < 3; k++) {
+                const float *sv = gsky.v[gsky.idx[t + k]];
+                og_env_vertex(sv, k == 2 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX, z, gp->cloud ? ((uint32_t)(shz_clampf(sv[5], 0.0f, 1.0f) * 255.0f + 0.5f) << 24) | 0x00ffffffu : 0xffffffffu);
+            }
         }
     }
 }
@@ -29173,6 +29214,51 @@ static void og_env_render(void) {
 #endif
 
 static int gsky_xf_frame;   /* gsky.xv holds this frame's view-space vertices (render_world clears it): the opaque and the translucent pass share one transform */
+#define SKY_FADE_SEGS 32
+#define SKY_FADE_RAD 0.0873f   /* 5 degrees */
+/* #452 (her b13 shot 47: the sky stops with a hard edge just under the horizon; probably every skybox; Gouache to judge; Halo: DCE DEPARTURE, OpenCE has no fade): every CE sky model stops just under the horizon and the frame
+ * clear colour, the sky's fog colour, shows below it (render_sky.c draws the model first with no z test, rasterizer clears to the fog colour: the same here, pvr_set_bg_color). The step between the model's last
+ * row and that colour is the line. The model is NOT cut by a far plane here (it is drawn at the camera inside its own depth band: sky_depth.h, near plane only), so this is the colour step, not a clip. A ring of
+ * 32 quads over the model's lowest 5 degrees fades from clear to the background colour at the edge (untextured, translucent, over the sky parts, under the world): 0 KB of VRAM, 128 B of RAM on the stack. */
+static void gsky_fade_draw(float depth) {
+    static pvr_poly_hdr_t hdr;
+    static int ready;
+    if (!ready) {
+        pvr_poly_cxt_t c;
+        pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
+        c.gen.culling = PVR_CULLING_NONE;
+        c.gen.fog_type = PVR_FOG_DISABLE;
+        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        pvr_poly_compile(&hdr, &c);
+        ready = 1;
+    }
+    pvr_prim(&hdr, sizeof(hdr));
+    float ring[SKY_FADE_SEGS + 1][2][XF_STRIDE];   /* [segment][0 the edge (alpha 1), 1 the top (alpha 0)] */
+    for (int i = 0; i <= SKY_FADE_SEGS; i++) {
+        const float az = (float)(i % SKY_FADE_SEGS) * (6.2831853f / (float)SKY_FADE_SEGS);
+        const shz_sincos_t azs = shz_sincosf(az);
+        const float sa = azs.sin, ca = azs.cos;
+        for (int k = 0; k < 2; k++) {
+            const shz_sincos_t els = shz_sincosf(gsky.edge_el + (k ? SKY_FADE_RAD : 0.0f));
+            const float se = els.sin, ce = els.cos;
+            const float d[3] = { ce * ca, ce * sa, se };
+            float *o = ring[i][k];
+            for (int a = 0; a < 3; a++) {
+                const float *axis = a == 0 ? right_axis : a == 1 ? up_axis : fwd_axis;
+                o[a] = d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2];
+            }
+            o[3] = k ? 0.0f : 1.0f; o[4] = 0.0f;
+            o[5] = sky_bg[0]; o[6] = sky_bg[1]; o[7] = sky_bg[2];
+        }
+    }
+    for (int i = 0; i < SKY_FADE_SEGS; i++) {
+        const float *a = ring[i][0], *b = ring[i][1], *c = ring[i + 1][0], *d = ring[i + 1][1];
+        if (a[2] < space_znear && b[2] < space_znear && c[2] < space_znear && d[2] < space_znear) continue;
+        space_planet_triangle(a, b, c, SKY_ARGB_FADE, depth);
+        space_planet_triangle(c, b, d, SKY_ARGB_FADE, depth);
+    }
+}
+
 static void gsky_draw(int blended) {
     if (!gsky.nv || sky_index != gsky.sky) return;
     const float cap = sky_inv_cap(gsky.np);   /* #296 */
@@ -29209,9 +29295,14 @@ static void gsky_draw(int blended) {
         for (unsigned t = gp->first; t + 2 < (unsigned)gp->first + gp->count; t += 3) {
             const float *a = gsky.xv[gsky.idx[t]], *b = gsky.xv[gsky.idx[t + 1]], *c = gsky.xv[gsky.idx[t + 2]];
             if (a[2] < space_znear && b[2] < space_znear && c[2] < space_znear) continue;   /* behind the eye */
-            space_planet_triangle(a, b, c, gp->sheen ? 0 : 0xffffffff, depth);
+            space_planet_triangle(a, b, c, gp->cloud ? SKY_ARGB_VALPHA : gp->sheen ? 0 : 0xffffffff, depth);
         }
     }
+#if OCEAN_GALLERY
+    if (blended && gsky.fade && og_map_kind() != 2) gsky_fade_draw((float)(gsky.np + 1u) * 1e-12f);   /* a30's own horizon is the sea (the sky band water) */
+#else
+    if (blended && gsky.fade) gsky_fade_draw((float)(gsky.np + 1u) * 1e-12f);
+#endif
     space_znear = .001f; space_inv_cap = SKY_INV_MAX * 1.6f;   /* the planets and the sun glow: as before */
 }
 
@@ -31261,13 +31352,13 @@ static void render_world(void) {
         if (sky_index != gsky.sky) gsky_load(sky_index);   /* before the scene: it uploads textures */
         const map_data_t *md = map_data();
         if (sky_index >= 0 && (unsigned)sky_index < md->sky_count)
-            pvr_set_bg_color(md->skies[sky_index].fog[0], md->skies[sky_index].fog[1], md->skies[sky_index].fog[2]);
+            sky_bg_set(md->skies[sky_index].fog[0], md->skies[sky_index].fog[1], md->skies[sky_index].fog[2]);
         else
-            pvr_set_bg_color(0.0f, 0.0f, 0.0f);
+            sky_bg_set(0.0f, 0.0f, 0.0f);
     }
     update_fog();
     if (fog_void_bg && fog_on && map_current() != MAP_A10)   /* #312: a roofed cluster: the fog colour sent (near black, update_fog) behind the world, so the far cut does not show */
-        pvr_set_bg_color(fog_sent.color[0], fog_sent.color[1], fog_sent.color[2]);
+        sky_bg_set(fog_sent.color[0], fog_sent.color[1], fog_sent.color[2]);
     {   /* planar fog (planarfog.h): the camera cluster's (render.c:468-475); indoors its opaque distance stays within the atmospheric one (:466-471) */
         /* OBJECT DETAIL Fidelity and Xtreme only (user 2026-10-23, after the Covenant decks of a10a looked bad and cost frame time on Performance and
          * Balanced; the same gate as the lightmap layer, lm_layer_on). */

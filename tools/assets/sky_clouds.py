@@ -34,6 +34,15 @@ def scan(m):
     return out
 
 
+def mask_rows(m, mask):
+    """The cover mask's alpha as rows of 0..1 floats (sky_cloud_mesh: sampled per vertex), None when the map cannot be decoded."""
+    import convert_bitmaps as cbm
+    k = cbm.decode(m, mask.node["bitmap data"][0])
+    if k is None:
+        return None
+    return (np.asarray(k.convert("RGBA").split()[3], np.float32) / 255.0).tolist()
+
+
 def make(m, picture, mask, scale, side=SIDE):
     """The composite as an RGBA PIL image, or None when a map cannot be decoded."""
     import convert_bitmaps as cbm
