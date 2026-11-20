@@ -318,6 +318,11 @@ def surf_vertices(m, V, chunks, mats):
 CHICAGO_MAP_ALPHA_REPLICATE = 2   # shader transparent chicago map flags: 1 unfiltered, 2 alpha replicate (a30 waterfalla_mask / waterfallc_mask), ...
 FLOW_MAX_EDGE = 8.0   # wu: longest edge of a flowing triangle after subdivide_long_edges (0 = Halo's own triangles). The shape's alpha is sampled per vertex: 8 wu adds ~2% tris on a30 (4 wu: ~9%, a finer silhouette)
 COINCIDENT_NUDGE = 0.05   # wu: how far a coincident water / flow sheet is lifted along its normal (nudge_coincident_sheets)
+# #449 (her ruling 2026-11-19, all images; DEPARTURE: OpenCE draws the shape's alpha as it is, its own tint, and both sheets). Maps not listed keep their bytes.
+FLOW_ALPHA_SCALE = {"a30": 0.5}        # x the shape's alpha of a flowing sheet (flow_vertices): the rivers and waterfalls read "practically opaque"
+FLOW_TINT_LIFT = {"a30": 0.5}          # the shape's tint toward white (0 = the shape's own, 1 = the picture's texel colour alone): a30_b's river tint is mean 29, 54, 76
+FLOW_DROP_WATER_UNDER = frozenset({"a30"})   # the swat water sheet coincident with a flowing sheet is not drawn ("pick one": a30_a's start river, 0.019 wu under its flow sheet)
+FLOW_MAP = ""   # the map being converted (main sets it; BUILD_MAP is convert_models' and stays unset here, so d40's sky split does not move)
 
 
 def flow_base(shader):
@@ -372,8 +377,11 @@ def flow_vertices(m, V, chunks, mats, alpha):
         x0, y0, x1, y1 = x0 % w, y0 % h, (x0 + 1) % w, (y0 + 1) % h
         fx, fy = fx[:, None], fy[:, None]
         t = img[y0, x0] * (1 - fx) * (1 - fy) + img[y0, x1] * fx * (1 - fy) + img[y1, x0] * (1 - fx) * fy + img[y1, x1] * fx * fy
-        alpha[s] = np.clip(np.rint(t[:, 3] * 255.0), 0, 255).astype(np.uint8)
+        alpha[s] = np.clip(np.rint(t[:, 3] * 255.0 * FLOW_ALPHA_SCALE.get(FLOW_MAP, 1.0)), 0, 255).astype(np.uint8)
         V[s, 7:10] = np.clip(2.0 * (t[:, 3:4] if replicate else t[:, :3]), 0.0, 1.0)
+        lift = FLOW_TINT_LIFT.get(FLOW_MAP, 0.0)
+        if lift:
+            V[s, 7:10] += (1.0 - V[s, 7:10]) * lift
         V[s, 3] *= su
         V[s, 4] *= sv
     return alpha
@@ -411,6 +419,42 @@ def sheet_normal(V, first_vertex, tris):
         acc += -n if flip else n
     length = np.linalg.norm(acc)
     return acc / length if length > 1e-12 else None
+
+
+def drop_water_under_flow(V, idx, chunks, mats):
+    """#449: on the maps of FLOW_DROP_WATER_UNDER, a swat water chunk coincident with a flowing chunk (nudge_coincident_sheets' own test) keeps its
+    vertices and loses its indices (index_count 0: nothing is drawn; the chunk row, its bounds and the cluster's chunk range stay). Before the chunk
+    rows are packed. -> the number of chunks emptied."""
+    if FLOW_MAP not in FLOW_DROP_WATER_UNDER:
+        return 0
+    by_cluster = {}
+    for ci, c in enumerate(chunks):
+        mat = mats[c["material"]]
+        if is_flow(mat) or is_water(mat):
+            by_cluster.setdefault(c["cluster"], []).append(ci)
+    emptied = set()
+    for members in by_cluster.values():
+        pts = {ci: V[chunks[ci]["first_vertex"]:chunks[ci]["first_vertex"] + chunks[ci]["vertex_count"], :3].astype(np.float64) for ci in members}
+        nrm = {ci: sheet_normal(V, chunks[ci]["first_vertex"], chunk_strip_triangles(idx, chunks[ci]["first_index"], chunks[ci]["index_count"])) for ci in members}
+        for i, ai in enumerate(members):
+            for bi in members[i + 1:]:
+                ma, mb = mats[chunks[ai]["material"]], mats[chunks[bi]["material"]]
+                if is_flow(ma) == is_flow(mb):
+                    continue
+                small, big = (ai, bi) if len(pts[ai]) <= len(pts[bi]) else (bi, ai)
+                on = {}
+                for p in pts[big]:
+                    on.setdefault(tuple(np.round(p[:2], 1)), []).append(p[2])
+                corners = {tuple(np.round(p[:2], 1)): p[2] for p in pts[small]}
+                hits = sum(1 for k, z in corners.items() if k in on and min(abs(z - zb) for zb in on[k]) <= 0.5)
+                if hits < 3 or hits < 0.9 * len(corners):
+                    continue
+                if nrm[ai] is None or nrm[bi] is None or abs(float(nrm[ai] @ nrm[bi])) < 0.98:
+                    continue
+                emptied.add(bi if is_flow(ma) else ai)
+    for ci in emptied:
+        chunks[ci]["index_count"] = 0
+    return len(emptied)
 
 
 def nudge_coincident_sheets(V, idx, chunks, mats):
@@ -2096,6 +2140,7 @@ def convert(m, entry, tag_by_id, with_obj=False):
         b += struct.pack("<IIIIhhhh8x", cluster_first[ci], nxt - cluster_first[ci], 0, len(ps), cl["sky"], cl["fog"], cl["sound environment"], cl["background sound"])
     blobs["clusters"] = bytes(b)
     b = bytearray()
+    drop_water_under_flow(V, I, chunks, mats)   # #449: a30 only (FLOW_DROP_WATER_UNDER), before the chunk rows are packed
     for c in chunks:
         b += struct.pack("<HHIIII6f", c["cluster"], c["material"], c["first_index"], c["index_count"], c["first_vertex"], c["vertex_count"], *c["lo"], *c["hi"])
         b += b"\0" * 4
@@ -2173,8 +2218,9 @@ def pack_owners(owners):
 
 
 def main(argv):
-    global RATIO, LM_GAIN, PRESERVE_BOUNDARY, SPLIT_DEPTH, USE_HALO64, LOCK_OPEN, REFLECT, REFLECT_SHORT, LM_LAYER, LM_FIT, LM_FIT_FIXED_DEPTH
+    global RATIO, LM_GAIN, PRESERVE_BOUNDARY, SPLIT_DEPTH, USE_HALO64, LOCK_OPEN, REFLECT, REFLECT_SHORT, LM_LAYER, LM_FIT, LM_FIT_FIXED_DEPTH, FLOW_MAP
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
+    FLOW_MAP = name
     RATIO = float(argv[argv.index("--ratio") + 1]) if "--ratio" in argv else RATIO
     LM_GAIN = float(argv[argv.index("--lm-gain") + 1]) if "--lm-gain" in argv else LM_GAIN
     cli_depth = int(argv[argv.index("--split-depth") + 1]) if "--split-depth" in argv else None
