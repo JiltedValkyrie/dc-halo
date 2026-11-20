@@ -25477,6 +25477,10 @@ static int og_vram(int kind) {
     printf("OCEAN GALLERY: %s, water %u triangles (DEBUG panel 200..%u), env %ux%u RGB565 %u KB, sea level %d.%02d wu%s\n", kind == 2 ? "a30_a" : "Zanzibar", (unsigned)OCEAN_TRIS, (unsigned)OCEAN_TRIS_MAX, og_env, og_env,
            (unsigned)(og_env * og_env * 2 / 1024), (int)og_sky.sea_z, (int)(shz_fabsf(og_sky.sea_z) * 100.0f) % 100, og_band_k > 0.0f ? ", in the sky depth band" : "");
     printf("VRAM LEDGER: ocean env %u KB, %lu KB free\n", (unsigned)(og_env * og_env * 2 / 1024), (unsigned long)pvr_mem_available() / 1024);
+    printf("OCEAN GALLERY: allocations (the RAM / VRAM the ocean takes): RAM bss grid %lu B + screen cache %lu B (max grid %ux%u, %u triangles) + shore field %lu B (heap) = %lu B; temporary %lu B (the env bake, freed after the upload); VRAM env %lu B%s\n",
+           (unsigned long)sizeof(og_grid), (unsigned long)sizeof(og_screen), (unsigned)OCEAN_MAX_COLS, (unsigned)OCEAN_MAX_ROWS, (unsigned)OCEAN_TRIS_MAX, (unsigned long)(og_shore_buf ? OCEAN_SHORE_MAX_SIDE * OCEAN_SHORE_MAX_SIDE : 0u),
+           (unsigned long)(sizeof(og_grid) + sizeof(og_screen) + (og_shore_buf ? OCEAN_SHORE_MAX_SIDE * OCEAN_SHORE_MAX_SIDE : 0u)), (unsigned long)(og_env * og_env * 2u), (unsigned long)(og_env * og_env * 2u),
+           kind == 1 ? " + the 512 px sky clouds 524,288 B (+16 KB each for the ring and the threshold at 256 VQ)" : "");
     if (kind == 2) {   /* a30: the env is paid with the sky water part's texture and the sky upload tier (no departure row if the sum covers it) */
         const uint32_t paid = og_paid_water + og_paid_tier + og_paid_fit;
         printf("VRAM LEDGER: ocean a30: env %lu B = paid %lu B (sky water not uploaded %lu B + sky upload tier %lu B + fit ladder %lu B), %s %lu B, free %lu KB, reserve %lu KB\n", (unsigned long)env_b, (unsigned long)paid,
@@ -25772,6 +25776,7 @@ static void draw_list(int translucent) {
         const bsp_chunk *c = &chunks[chunk_order[k].i];
         if ((materials[c->material].kind != 0) != translucent)
             continue;
+        if (!c->index_count) continue;   /* a chunk with no indices (the a30 river layer the bake emptied, #449) draws nothing and uploads nothing: its material's texture (tag 3146) is not pulled into VRAM for it */
 #if OCEAN_GALLERY
         if (og_skip_chunk(c)) continue;   /* F-OCEAN-GALLERY: the demo's water replaces Zanzibar's sea plane */
 #endif
