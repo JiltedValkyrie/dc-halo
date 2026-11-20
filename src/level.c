@@ -28983,8 +28983,9 @@ static void gsky_load(int sky) {
     if (env_count != h[4] || env_off < 96 || (env_off & 3) || env_off > size || (size - env_off) / ENV_ENTRY_BYTES < env_count) env_count = 0;
     gsky.v = malloc(vcount * sizeof(*gsky.v));
     gsky.idx = malloc((icount ? icount : 1) * sizeof(*gsky.idx));
-    gsky.xv = malloc(vcount * sizeof(*gsky.xv));
-    if (!gsky.v || !gsky.idx || !gsky.xv || vcount > 65535) { free(d); gsky_free(); gsky.sky = sky; return; }
+    /* #453 / #452 RAM offset (Lead's GO 2026-11-20): no gsky.xv here. The view-space vertices (32 B each: b30 15.7 KB, the MP clear afternoon 13.7 KB, d40 23.1 KB) are made per part, right
+     * before it draws, in the shared sv_scratch_tris (gsky_draw); only the gallery's Halo 2 sky loader still keeps the frame-wide array. */
+    if (!gsky.v || !gsky.idx || vcount > 65535) { free(d); gsky_free(); gsky.sky = sky; return; }
     float radius = 0.0f;
     unsigned nv = 0, ni = 0;
     for (unsigned r = 0; r < h[2] && gsky.np < GSKY_MAX_PARTS; r++) {
@@ -29129,7 +29130,7 @@ static void gsky_load(int sky) {
     }
     gsky.nv = (uint16_t)nv;
     gsky.ni = (uint16_t)ni;
-    gsky.fade = gsky.edge_el < 0.06f && gsky.edge_el > -0.27f;   /* #452: a dome that stops between 3.4 degrees over and 15 degrees under the horizon (b30 / the MP maps -2.6, a30 -1); a full sphere (d40, a10 space) has no cut to hide */
+    gsky.fade = gsky.edge_el < 0.06f && gsky.edge_el > -1.50f;   /* #452: every dome with an edge: from 3.4 degrees over to 86 degrees under the horizon (b30 / the MP maps -2.6, a30 -1, a50 -16.7, d20 -1, d40 -84.5 a nadir ring); a full sphere (the space domes, -90) has no cut to hide */
     {   /* the console log of the sky that will draw (the SKY row in VERBOSE has the per frame numbers) */
         unsigned tr = 0;
         for (unsigned i = 0; i < gsky.np; i++) tr += gsky.part[i].blended;
@@ -29263,7 +29264,7 @@ static void gsky_draw(int blended) {
     if (!gsky.nv || sky_index != gsky.sky) return;
     const float cap = sky_inv_cap(gsky.np);   /* #296 */
     space_znear = 1.0f / cap; space_inv_cap = cap;
-    if (!gsky_xf_frame) {
+    if (gsky.xv && !gsky_xf_frame) {   /* the gallery's Halo 2 sky: one transform a frame */
         for (unsigned i = 0; i < gsky.nv; i++) {   /* camera rotation only: the sky never moves */
             for (int k = 0; k < 3; k++) {
                 const float *axis = k == 0 ? right_axis : k == 1 ? up_axis : fwd_axis;
@@ -29286,20 +29287,46 @@ static void gsky_draw(int blended) {
         }
         gsky_xf_frame = 1;
     }
+    float (*scratch)[XF_STRIDE] = (float (*)[XF_STRIDE])sv_scratch_tris;
     for (unsigned p = 0; p < gsky.np; p++) {
         const gsky_part_t *gp = &gsky.part[p];
         if (gp->blended != blended || !gp->count) continue;
+        float (*xv)[XF_STRIDE] = gsky.xv;
+        unsigned vbase = 0;
+        if (!xv) {   /* the part's own vertices, camera rotation only (the sky never moves), the cloud drift and the stage's texture animation: made here, once, in the shared scratch */
+            if (gp->vn > SKY_MAX_VERTICES) continue;
+            const unsigned sp = gp->sheen && p ? p - 1u : p;   /* a sheen shares its ring's vertices and moves with the ring's texture animation (it did when the ring's range was moved) */
+            for (unsigned i = 0; i < gp->vn; i++) {
+                const float *src = gsky.v[gp->v0 + i];
+                for (int k = 0; k < 3; k++) {
+                    const float *axis = k == 0 ? right_axis : k == 1 ? up_axis : fwd_axis;
+                    scratch[i][k] = src[0] * axis[0] + src[1] * axis[1] + src[2] * axis[2];
+                }
+                for (int k = 3; k < 8; k++) scratch[i][k] = src[k];
+            }
+            if (gp->slide != 0.0f && !gp->sheen) {
+                const float du = shz_fmodf(fx_time * gp->slide, 1.0f);
+                for (unsigned i = 0; i < gp->vn; i++) scratch[i][3] += du;
+            }
+            if (gsky_ta_on[sp]) {
+                texanim_xf_t t;
+                texanim_eval(&gsky_ta[sp], NULL, texanim_t, &t);
+                for (unsigned i = 0; i < gp->vn; i++) texanim_apply(&t, &scratch[i][3], &scratch[i][4]);
+            }
+            xv = scratch;
+            vbase = gp->v0;
+        }
         float depth = (gp->sheen ? (float)p + 0.5f : (float)(p + 1)) * 1e-12f;   /* later regions in front, all behind the world; a sheen just over its ring */
         pvr_prim((void *)&gp->hdr, sizeof(gp->hdr));
         sky_stat.parts++;
         for (unsigned t = gp->first; t + 2 < (unsigned)gp->first + gp->count; t += 3) {
-            const float *a = gsky.xv[gsky.idx[t]], *b = gsky.xv[gsky.idx[t + 1]], *c = gsky.xv[gsky.idx[t + 2]];
+            const float *a = xv[gsky.idx[t] - vbase], *b = xv[gsky.idx[t + 1] - vbase], *c = xv[gsky.idx[t + 2] - vbase];
             if (a[2] < space_znear && b[2] < space_znear && c[2] < space_znear) continue;   /* behind the eye */
             space_planet_triangle(a, b, c, gp->cloud ? SKY_ARGB_VALPHA : gp->sheen ? 0 : 0xffffffff, depth);
         }
     }
 #if OCEAN_GALLERY
-    if (blended && gsky.fade && og_map_kind() != 2) gsky_fade_draw((float)(gsky.np + 1u) * 1e-12f);   /* a30's own horizon is the sea (the sky band water) */
+    if (blended && gsky.fade && !(og_state == 1 && og_map == 2)) gsky_fade_draw((float)(gsky.np + 1u) * 1e-12f);   /* a30 with its ocean ON: the sea is the horizon (sky band water); the ocean off (a build with CAMPAIGN_OCEAN 0, or no env) gets the fade */
 #else
     if (blended && gsky.fade) gsky_fade_draw((float)(gsky.np + 1u) * 1e-12f);
 #endif

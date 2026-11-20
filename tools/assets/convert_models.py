@@ -467,6 +467,7 @@ PART_CINEMATIC_ONLY = 0x8000   # Halo's part flags use the low bits
 PART_PAD_GLOW = 0x2000         # #102: the pad's low nibble is the self-illumination mask (convert_bitmaps.glow_mask), not the change colour (level.c glow_part_vertices)
 GLOW_VERTEX_MODELS = ("characters\\monitor\\monitor", "scenery\\baton\\baton")   # #259: the glow stick too (level.c baton_part_vertices; its mask plain, GLOW_VERTEX_PLAIN)
 GLOW_VERTEX_PLAIN = ("scenery\\baton\\baton",)   # #259: the multipurpose GREEN as it is (convert_bitmaps.GLOW_PLAIN), not the Spark's shaped mask
+CLOUD_GRID = {"d40": 12}   # #453: d40's two cloud layers at 1 / 12 of the mask (194 -> about 110 vertices each: the heap offset, RAM table in F-SKY-CLOUD-453); every other map 1 / 16 (sky_cloud_mesh.GRID)
 PART_SKY_CLOUD = 0x0800        # #453: a sky cloud part whose pad byte is the cover mask's alpha (sky_cloud_mesh.py); level.c gsky_load draws the plain picture tile x vertex alpha, only its uv slides
 PART_PAD_PACKED = 0x4000       # change colours, step 1: the pad byte holds RED in its high nibble and the change colour mask in its low one
 SHADER_CC = 8                  # shader flags bit 3 (src/level.c MODEL_SHADER_CC): the vertex pad carries the change colour mask; source in bits 16..17
@@ -1082,7 +1083,9 @@ def convert(m, tag, only_low=False):
     prop = tag.index in PROP_MODELS and not vehicle and not only_low
     hand_cut = bool(OVERRIDE) and (tag.path in FAR_ONLY or tag.path in CHARACTER_TIERS_OFF)   # the lifepod's hand cut (import/3d, blender_decimate_prop.py) is the model: no second machine pass over it; the d20 Flood captain's too (#328)
     plant_cut = PLANT_CUT_ON and prop and not OVERRIDE and next((n for k, n in PLANT_CUT_TRIS.items() if tag.path.startswith(k)), 0)   # near triangles, 0: none
-    budget = None if (halo_lods or DECIMATE or only_low or (prop and not plant_cut) or hand_cut or ("\\fp\\") in tag.path or not BUDGETS) else BUDGETS.get(tag.index, DEFAULT_BUDGET)
+    # A sky model (path under sky\\) is never cut: level.c gsky_load draws its lod0 only (a10's sky_mesh too); the machine far copy of every sky (dome 60 -> 14 triangles, ring 86 -> 20, clouds
+    # 288 -> 45, d40 land 36 -> 9) was 3.3 KB (bloodgulch) to 6.1 KB (d40) of dead weight on the disc and in the load malloc (Cortana's find, #452): lod1 = lod0, stored once.
+    budget = None if (halo_lods or DECIMATE or only_low or (prop and not plant_cut) or hand_cut or ("\\fp\\") in tag.path or tag.path.startswith("sky\\") or not BUDGETS) else BUDGETS.get(tag.index, DEFAULT_BUDGET)
     if plant_cut and budget is not None:
         budget = plant_cut
     if biped and tag.path in CHARACTER_SLOT_LODS:
@@ -1205,7 +1208,7 @@ def convert(m, tag, only_low=False):
                    float(v["uv"][i][0]) / 32767.0 * us, float(v["uv"][i][1]) / 32767.0 * vs,
                    float(v["n"][i][0]), float(v["n"][i][1]), float(v["n"][i][2]), float(v["n0"][i]), float(v["n1"][i]), float(v["w"][i])) for i in range(len(v))]
         tri_list = [(int(tris[k]), int(tris[k + 1]), int(tris[k + 2])) for k in range(0, len(tris) - 2, 3)]
-        f2, t2 = scm.tessellate(fields, tri_list)
+        f2, t2 = scm.tessellate(fields, tri_list, CLOUD_GRID.get(cb.BUILD_MAP, scm.GRID))
         out = np.zeros(len(f2), v.dtype)
         for i, f in enumerate(f2):
             out["p"][i] = f[:3]
