@@ -498,6 +498,7 @@ static void native_tick(menu_t *m) {
                 for (unsigned i = 0; i < next.players; i++) {
                     const uint8_t *p = s->settings.players[i];
                     next.team[i] = (uint8_t)(p[30] & 1u); if (p[28] == s->machine) next.you = (uint8_t)i;
+                    next.colour[i] = p[25] == 0 && p[24] < 18u ? p[24] : (uint8_t)XP_COLOUR_NONE;   /* primary_color_index, a little endian int16 at record byte 24 (players.h:71-80); -1 (no colour) or past the 18 rows: the card edge stays neutral */
                     for (unsigned c = 0; c < 12 && c < NET_NAME_LEN; c++) {
                         const unsigned cp = p[c * 2] | (unsigned)p[c * 2 + 1] << 8;
                         if (!cp) break;
