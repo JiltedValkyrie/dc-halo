@@ -58,6 +58,7 @@ F78 (a10 command display layers) and F82 (a10 nav wall screens) DONE. Never touc
 - Departure only for Dreamcast correctness, hardware limit, performance. Say constraint, smallest adaptation, leftover difference. Convenience no reason. Push back on out-of-scope ask, offer OpenCE-compatible way first.
 - Evidence missing? Say so, investigate. Keep confirmed, hypothesis, adaptation separate.
 - Halo-64 can inform optimisation, never beat OpenCE. Debug tool must not silently change gameplay.
+- **Multiplayer network (user, 2026-11-19):** Chupathingy has its own license. For MULTIPLAYER networking (server list, join, protocol, lobby) Chupathingy (its Delta spec, license, list format) wins over OpenCE when the two conflict. Say the conflict in the tracker row; OpenCE stays truth for gameplay rules, not for the network path.
 - **Parity** (dc-halo-parity) guard this section. Review every gameplay, AI, weapon, script, trigger change against OpenCE. Depart ONLY for RAM/VRAM limit, or Lead / Jilted Valkyrie ask. Departure get tracker row (DEPARTURE + reason). Lore and cinematic fact (voice, camera, sfx, fx, actor, animation) come from Scholar research, check against OpenCE data before wire.
 - Disagree and no consensus (Parity, Senior, Scholar, Junior)? Lead call meeting, make final call, write it in docs/EXECUTIVEACTIONS.md (date, question, each side, call, why).
 
