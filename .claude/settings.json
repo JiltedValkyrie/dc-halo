@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(rm:*)",
+      "Bash(rmdir:*)",
+      "Bash(unlink:*)",
+      "Bash(shred:*)",
+      "Bash(del:*)",
+      "Bash(find * -delete*)",
+      "Bash(git clean:*)",
+      "Bash(git branch -D*)",
+      "Bash(git worktree remove*)",
+      "PowerShell(Remove-Item:*)",
+      "PowerShell(rm:*)",
+      "PowerShell(del:*)",
+      "PowerShell(rd:*)",
+      "PowerShell(rmdir:*)",
+      "PowerShell(ri:*)",
+      "PowerShell(erase:*)"
+    ]
+  }
+}
