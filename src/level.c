@@ -1370,6 +1370,7 @@ static void mp_level_snapshot_send(const controls_out_t *co);   /* one latest st
 static int mp_level_vehicles_present(void);   /* the match map has a vehicles.bin: its engine loops load before the ambience (below mp_level_sounds_load) */
 static void mp_level_sounds_load(void);   /* the level's sound preload: the matg multiplayer sounds the HUD plays (S6) */
 static void mp_level_sounds_late(void);   /* #206: the announcer lines that may give, after every other sound */
+static void mp_level_sounds_end(void);    /* #450: the achievement fanfare, last of all, and the AICA end-of-load row (PARITYTEST) */
 static void mp_deathvox_actor(const gameplay_actor_t *a);   /* F15.y: a bot's death sound (voice_event; below mp_level_step) */
 #include "mp_items.h"
 #include "mp_item_rest.h" /* F15.itemrest: the pose a netgame item rests in (pickups_settle_placed, mp_item_refill) */
@@ -1428,6 +1429,7 @@ static void mp_hook_attach(void) {   /* campaign_begin_state, right after gamepl
 #define MP_HUMAN_FIRED() ((void)0)
 static inline void mp_level_tick(void) {}
 #define mp_level_vehicles_present() 0
+#define mp_level_sounds_end() ((void)0)
 #define mp_level_sounds_load() ((void)0)   /* a macro, not an inline stub: a new declaration moved GCC's choices in an unrelated function (lamp_bake_apply, 14 B, SH-4 2026-11-03) */
 static inline void mp_hook_attach(void) {}
 #define MP_VEH_OK(pi) 1
@@ -42884,7 +42886,7 @@ resident_fallback:
             printf("MULTIPLAYER vehicle one-shots: %lu B resident last (AICA %lu of %lu B)\n", (unsigned long)shot_bytes, (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());
         }
 #if DCE_MULTIPLAYER
-        if (mp_mode) mp_level_sounds_late();   /* #206: last of all */
+        if (mp_mode) { mp_level_sounds_late(); mp_level_sounds_end(); }   /* #206: last of all; #450: the fanfare after them (it yields) */
 #endif
         if (campaign_mode)
             printf("AICA TIERS: T1 %lu KB, T2 voices %lu KB, T3 beds %lu KB, variety %lu KB, details %lu KB, T4a allies %lu KB, T4 chatter %lu KB = %lu of %lu KB\n", (unsigned long)(aica_t1 / 1024),
@@ -50533,6 +50535,27 @@ static void mp_level_sounds_late(void) {
         in += sfx_preload(t) >= 0;
     }
     printf("MULTIPLAYER sounds late: %u of %u lines resident (AICA %lu of %lu B)\n", in, n, (unsigned long)sfx_resident_bytes(), (unsigned long)sfx_budget_bytes());
+}
+
+/* #450 (bug: no achievement fanfare in a match; Lead's ruling 2026-11-19): the profile toast's fanfare (pickup_snd[3], the Grunt Birthday Party clip, 14,553 B, the sfx pak of every MP map: mp_audio.py +
+ * fanfare_audio.py; tools/assets/sfx_areas.py MP_PICKUP_SOUNDS) is found by name here and made resident LAST, after the announcer lines and the vehicles' one-shots: with no AICA room it is silent and the
+ * toast shows without it (DEPARTURE from OpenCE only in that the clip is the port's own: the Xbox plays its profile sound, not a tag). The health / shield pickups are not in a match (never were). The row
+ * is the AICA end of load of every MP map (PARITYTEST; serial_tier.h QUIET leaves it out of a release): the next boot gives the per-map numbers. */
+static void mp_level_sounds_end(void) {
+    mp_run_t *r = mp_run;
+    if (!r) return;
+    pickup_snd[3] = WPN_NONE;
+    for (uint32_t t = 0, n = asset_tag_count(); t < n && pickup_snd[3] == WPN_NONE; t++) {
+        const char *name = asset_tag_name(t);
+        if (name && !strcmp(name, "sound\\sfx\\ui\\grunt_birthday_party")) pickup_snd[3] = t;
+    }
+    const uint32_t before = sfx_resident_bytes();
+    int fanfare = -1;   /* -1: no clip in this map's pak (an old bake), 0: no AICA room, 1: resident */
+    if (pickup_snd[3] != WPN_NONE) { preload_sound(pickup_snd[3]); fanfare = sfx_preload(pickup_snd[3]) >= 0; }
+    const uint32_t used = sfx_resident_bytes(), pool = sfx_budget_bytes();
+    const map_mp_t *mm = map_mp(map_current());
+    printf("MULTIPLAYER AICA end of load: %s, %s, fanfare %s (+%lu B), %lu of %lu B resident, %ld B free\n", mm ? mm->info.id : "?", mp_type_names[r->type],
+           fanfare > 0 ? "resident" : fanfare == 0 ? "NOT resident (no AICA room)" : "not in the pak", (unsigned long)(used - before), (unsigned long)used, (unsigned long)pool, (long)pool - (long)used);
 }
 
 /* #206: the announcer's spoken lines; the teleporter, the respawn countdown, the respawn and the ting stay on the round robin (they would cut a line). */

@@ -62,12 +62,23 @@ def patch_audio(mod):
 
 
 def main():
+    """convert_audio + the announcer patch, then the skull fanfare (#450: the achievement toast plays in a match too; fanfare_audio.apply, 14,553 B in the sfx pak + a tagindex row by name)."""
+    import argparse
+    import fanfare_audio
+    from halotags import audio_dir
+    peek = argparse.ArgumentParser(add_help=False)
+    peek.add_argument("--map", default="a10")
+    peek.add_argument("--out")
+    p, _ = peek.parse_known_args()
     undo = patch_audio(ca)
     try:
         ca.bake_limits.apply()
         ca.main()
     finally:
         undo()
+    out = Path(p.out) if p.out else audio_dir(p.map)
+    entry = fanfare_audio.apply(out, ROOT / "assets_build" / p.map / "tagindex.bin")
+    print(f"fanfare: tag {entry['tag']} {entry['size']} B at sfx.bin +{entry['offset']} ({fanfare_audio.NAME})")
 
 
 if __name__ == "__main__":

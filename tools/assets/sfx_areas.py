@@ -83,6 +83,7 @@ UNSEEN_PINS_OLD_PLAN = {"a10"}
 PICKUP_SOUNDS = ("sound\\sfx\\ui\\pickup_health", "sound\\sfx\\ui\\pickup_dbl_shield", "sound\\sfx\\ui\\pickup_invis",
                  "sound\\sfx\\impulse\\coolant\\enter_water", "sound\\sfx\\impulse\\coolant\\exit_water",
                  "sound\\sfx\\ui\\grunt_birthday_party")   # F-GRUNT-BIRTHDAY: the skull fanfare (fanfare_audio.py adds the tag)
+MP_PICKUP_SOUNDS = PICKUP_SOUNDS[-1:]   # #450 (Lead's ruling 2026-11-19): a match pins only the fanfare (14.2 KB: the achievement toast); the health / shield pickups were never in a non-native match and wait for room
 
 
 def runtime_budget_bytes(campaign):
@@ -813,8 +814,8 @@ def main(argv):
     # plays every weapon, projectile and impact sound it reaches (weapons.c weapon_trigger_fire, projectiles.c
     # projectile_effect_new); residency stays the runtime's explicit preload list, so this costs disc, not sound RAM.
     glob = reach.sounds(m.find("matg") + m.find("weap"))
-    if name in CAMPAIGN_MAPS:   # F-GRUNT-BIRTHDAY: a pinned sound no retail tag reaches (the skull fanfare) is stored in common, or no group holds it and the load pin finds no index row
-        glob = set(glob) | {t for t, es in by_tag.items() if any(e["sound"] in PICKUP_SOUNDS for e in es)}
+    if name in CAMPAIGN_MAPS or name in MP_MAP_NAMES:   # F-GRUNT-BIRTHDAY: a pinned sound no retail tag reaches (the skull fanfare) is stored in common, or no group holds it and the load pin finds no index row
+        glob = set(glob) | {t for t, es in by_tag.items() if any(e["sound"] in (PICKUP_SOUNDS if name in CAMPAIGN_MAPS else MP_PICKUP_SOUNDS) for e in es)}
 
     # scenario outside the object palettes
     rest = []
@@ -948,7 +949,7 @@ def main(argv):
     # hit sounds, the scripts' sound effects and the pickup / water one-shots; the footsteps keep 1 permutation in the floor
     response_tags, melee_tags = response_melee_tags(name, root) if name in CAMPAIGN_MAPS else (set(), set())
     script_sfx = script_sound_tags(root / name / "campaign" / "events.json") & set(by_tag) if name in CAMPAIGN_MAPS else set()
-    pickups = {e["tag"] for e in manifest["entries"] if e["pak"] == "sfx" and e["sound"] in PICKUP_SOUNDS} if name in CAMPAIGN_MAPS else set()
+    pickups = {e["tag"] for e in manifest["entries"] if e["pak"] == "sfx" and e["sound"] in (PICKUP_SOUNDS if name in CAMPAIGN_MAPS else MP_PICKUP_SOUNDS)} if name in CAMPAIGN_MAPS or name in MP_MAP_NAMES else set()
     full_perms = set()
     mp_caps, mp_shots = {}, set()
     if name in MP_MAP_NAMES and (root / name / "weapons.bin").exists():   # F15.aica: what a match pins (src/level.c) and the plan did not count: the projectile / grenade sounds, at MP_WEAPON_PERMS permutations; the vehicles' one-shots come last (yield)
@@ -962,7 +963,7 @@ def main(argv):
         full_perms, grenade_tags = sfx_use.pinned_sounds(root / name / "weapons.bin", sfx_use.kind_skip_mask(name, root.parent)[0])
         resident_tags |= full_perms | grenade_tags | vehicle_shot_tags(sfx_dir / "vehsfx.bin")
         full_perms |= weapon_sound_tags(root / name / "weapons.json") | melee_tags | script_sfx | pickups   # src/level.c preloads these whole; a response tag among them has no variety to yield
-    resident_tags |= response_tags | melee_tags | script_sfx | pickups
+    resident_tags |= response_tags | melee_tags | script_sfx | pickups   # an MP map: pickups is the fanfare alone
     mp_pins = mp_hud_sound_tags(m)   # MULTIPLAYER: the match's countdown + respawn sounds (src/level.c mp_level_sounds_load); a solo map: none
     if mp_missing_pins(mp_pins):
         sys.exit(f"MP announcer rows with no matg sound reference: {mp_missing_pins(mp_pins)} (the match would play them silent)")
