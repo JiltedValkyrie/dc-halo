@@ -78,7 +78,7 @@ H2_SCENE_MAPS = ("05b_deltatowers.map", "07b_forerunnership.map", "08b_deltacont
 RELEASE_NAME = re.compile(r"^halo-dce-v\d+\.\d+(?:\.\d+)?-b\d+([-.][^\\/]*)?\.cdi$", re.I)   # docs/VERSIONING.md: a numbered image
 # build step -> the generator files whose bytes its output depends on (bake_record.json keeps their hashes; point 5 of the hardening)
 STEP_SOURCES = {
-    "models": ("tools/assets/convert_models.py", "tools/assets/texanim.py", "tools/assets/custom_models.py", "tools/assets/convert_bsp.py", "tools/assets/lily_quads.py",
+    "models": ("tools/assets/convert_models.py", "tools/assets/sky_cloud_mesh.py", "tools/assets/sky_clouds.py", "tools/assets/texanim.py", "tools/assets/custom_models.py", "tools/assets/convert_bsp.py", "tools/assets/lily_quads.py",
                "tools/assets/shadow_proxy.py", *(f"tools/assets/shadow_proxy/{n}.json" for n in ("crewman_shadow_proxy", "crewman_reference_boxes"))),   # shadow_proxy: convert_models writes shadow_proxy.pak in this step (F-SHADOW-PROXY-GUARD)
     "bitmaps": ("tools/assets/convert_bitmaps.py", "tools/assets/convert_bsp.py", "tools/assets/holo_merge.py", "tools/assets/lily_quads.py", "tools/assets/opaque_runtime.py", "tools/assets/metal_relief.py", "tools/assets/metal_relief.json", "tools/assets/pvr_bump.py",
                 *(f"tools/assets/opaque_runtime/{m}.json" for m in ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40", "bloodgulch", "hangemhigh"))),   # opaque_runtime: the RGB565 stragglers table (F-RGB565-STRAGGLERS); convert_bsp.base_map: both steps read the map through it; holo_merge: the holo flipbook entries; lily_quads: the lily quads' quad (models) and baked bitmap (bitmaps)

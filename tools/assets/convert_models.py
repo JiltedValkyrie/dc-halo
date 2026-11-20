@@ -86,6 +86,8 @@ import texanim as ta  # noqa: E402  (shader texture animation records, DCMD v3: 
 import model_strips as ms  # noqa: E402  (strip-friendly triangle order of an opaque part: F-MODEL-STRIP-ORDER)
 import body_weights as bw  # noqa: E402  (the Flood soft groups: sparse channel at part +36, body_weights.SOFT_MODELS)
 import lily_quads as lq  # noqa: E402  (the c10 lily pad clusters as one quad over a baked top-down bitmap)
+import sky_clouds as sc  # noqa: E402  (#453: the sky cloud cover mask)
+import sky_cloud_mesh as scm  # noqa: E402  (#453: the cloud meshes with the mask in the vertex alpha)
 import sxfar_chars as sxc  # noqa: E402  (#265 SUPER XFAR: the retail characters' far-far body, models_x.pak)
 
 VDT = np.dtype([("p", "<f4", 3), ("n", "<u4"), ("b", "<u4"), ("t", "<u4"), ("u", "<i2"), ("v", "<i2"),
@@ -465,6 +467,7 @@ PART_CINEMATIC_ONLY = 0x8000   # Halo's part flags use the low bits
 PART_PAD_GLOW = 0x2000         # #102: the pad's low nibble is the self-illumination mask (convert_bitmaps.glow_mask), not the change colour (level.c glow_part_vertices)
 GLOW_VERTEX_MODELS = ("characters\\monitor\\monitor", "scenery\\baton\\baton")   # #259: the glow stick too (level.c baton_part_vertices; its mask plain, GLOW_VERTEX_PLAIN)
 GLOW_VERTEX_PLAIN = ("scenery\\baton\\baton",)   # #259: the multipurpose GREEN as it is (convert_bitmaps.GLOW_PLAIN), not the Spark's shaped mask
+PART_SKY_CLOUD = 0x0800        # #453: a sky cloud part whose pad byte is the cover mask's alpha (sky_cloud_mesh.py); level.c gsky_load draws the plain picture tile x vertex alpha, only its uv slides
 PART_PAD_PACKED = 0x4000       # change colours, step 1: the pad byte holds RED in its high nibble and the change colour mask in its low one
 SHADER_CC = 8                  # shader flags bit 3 (src/level.c MODEL_SHADER_CC): the vertex pad carries the change colour mask; source in bits 16..17
 # Change colours, step 1 (docs/ENEMY_BEHAVIOUR.md "Change colours, step 1"): the character models whose soso change colour (OpenCE
@@ -973,6 +976,15 @@ def convert(m, tag, only_low=False):
     # A multi-map sky shader draws its last stage (convert_bsp.sky_stage), at that map's own scale: folded into the stored uv, the header scales
     # carry the largest so a part with a smaller scale stores uv / (largest / its own). 1 everywhere for every other model.
     sky_scale = {i: st for i, s in enumerate(shaders) for st in [cb.sky_uv_scale(s["shader"])] if st}
+    # #453: a SLIDING cloud shader (convert_bsp.sky_composite_period) keeps its cover mask FIXED as OpenCE does: the mask goes to the vertex alpha of a mesh cut on the mask's grid
+    # (sky_cloud_mesh.py), the picture slides alone (level.c gsky_load). A cloud shader that does not slide keeps the baked composite.
+    cloud_mask = {}
+    for i, s in enumerate(shaders):
+        comp = None if only_low else cb.sky_composite(s["shader"]) if s["shader"] is not None else None
+        if comp and cb.sky_composite_period(s["shader"]):
+            rows = sc.mask_rows(m, comp[1])
+            if rows:
+                cloud_mask[i] = rows
     sky_u = max([su for su, _ in sky_scale.values()] + [1.0])
     sky_v = max([sv for _, sv in sky_scale.values()] + [1.0])
 
@@ -1187,6 +1199,22 @@ def convert(m, tag, only_low=False):
                 soft_textures[sh] = np.asarray(img.convert("RGB")) if img is not None else None
         return soft_textures[sh]
 
+    def cloud_vertex_alpha(v, tris, rows, us, vs):
+        """v, tris of a sliding cloud part -> the same cut along the mask grid, pad = the mask alpha 0..255 at each vertex (sky_cloud_mesh.tessellate)."""
+        fields = [(float(v["p"][i][0]), float(v["p"][i][1]), float(v["p"][i][2]),
+                   float(v["uv"][i][0]) / 32767.0 * us, float(v["uv"][i][1]) / 32767.0 * vs,
+                   float(v["n"][i][0]), float(v["n"][i][1]), float(v["n"][i][2]), float(v["n0"][i]), float(v["n1"][i]), float(v["w"][i])) for i in range(len(v))]
+        tri_list = [(int(tris[k]), int(tris[k + 1]), int(tris[k + 2])) for k in range(0, len(tris) - 2, 3)]
+        f2, t2 = scm.tessellate(fields, tri_list)
+        out = np.zeros(len(f2), v.dtype)
+        for i, f in enumerate(f2):
+            out["p"][i] = f[:3]
+            out["uv"][i] = (int(np.clip(round(f[3] / us * 32767.0), -32768, 32767)), int(np.clip(round(f[4] / vs * 32767.0), -32768, 32767)))
+            out["n"][i] = [int(np.clip(round(c), -128, 127)) for c in f[5:8]]
+            out["n0"][i], out["n1"][i], out["w"][i] = int(round(f[8])), int(round(f[9])), int(round(f[10]))
+            out["pad"][i] = int(round(255.0 * scm.mask_alpha(rows, f[3], f[4])))
+        return out, np.array([c for t in t2 for c in t], np.uint16)
+
     def emit_part(p, v, tris, role, tier=False):
         """One stored part: winding, bone order, reflection mask, cinematic flag; appended to parts / V / I. tier: a hero tier (HERO_TIERS),
         no two sided vote and no tessellated alternatives."""
@@ -1202,6 +1230,9 @@ def convert(m, tag, only_low=False):
             w[1] += len(tris) // 3
         # Vertices by bone (PERF_NOTES 2026-10-19): level.c draw_part reloads XMTRX whenever a vertex's first node differs from the last
         # one's, so a part stored in source order reloaded it on most vertices. Stable sort by (node 0, node 1), indices remapped.
+        cloud_part = sh in cloud_mask and len(v) and len(tris)
+        if cloud_part:   # #453: cut on the mask grid, the mask alpha in the pad byte (uv floats are the shader's own: raw / 32767 x the model scale)
+            v, tris = cloud_vertex_alpha(v, tris, cloud_mask[sh], uscale, vscale)
         v, tris = bone_sorted(v, tris)
         nv = len(v)
         if sh in env_src and role == "near":   # the reflection mask at each vertex (PVR: no second texture; the runtime interpolates it), in the pad byte; the far mesh draws no reflection
@@ -1211,6 +1242,8 @@ def convert(m, tag, only_low=False):
             v = v.copy()
             v["pad"] = er.part_vertex_mask(m, shaders[sh]["shader"].tag.node, v, tris, uscale, vscale)
         flags = p["flags"] if isinstance(p["flags"], int) else 0
+        if cloud_part:
+            flags |= PART_SKY_CLOUD
         if sh in cc_src:
             v, packed = cc_pad(v, tris, sh, (sh in env_src and role == "near") or sh in mask_src)
             flags |= packed
