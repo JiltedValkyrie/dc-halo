@@ -172,8 +172,12 @@ build/mp/level.o: EXTRA_CFLAGS += -DX10PERF=$(X10PERF)
 # F-OCEAN-GALLERY (her order 2026-11-18): a gallery-only side image, halo-dce-v<NN>-b<N>-mp<P>-OCEAN-PARITYTEST.cdi (docs/VERSIONING.md): Zanzibar draws the SH4DER-PVR ocean demo's water (src/ocean_water.c,
 # the level.c hooks: the water, the Zanzibar scene of no bots / pickups / vehicles). OCEAN_GALLERY is 1 only for such a name (or OCEAN_GALLERY=1 on the command line); 0 builds no ocean object and compiles no hook: the release and the
 # ordinary PARITYTEST MP ELF are byte for byte what they were (tests/test_ocean_gallery.py pins the flag, the filter and the guards). The stamp rebuilds the objects that read it when the value changes.
-OCEAN_GALLERY ?= 1   # on in every image (her 2026-11-19); OCEAN_GALLERY=0 builds without it
-OCEAN_SCENE ?= $(if $(findstring -OCEAN-,$(MP_CDI_OUT)),1,0)   # the gallery SCENE (no bots / pickups / vehicles) only for a -OCEAN- image
+# on in every image (her 2026-11-19); OCEAN_GALLERY=0 builds without it. NO comment after the value: make keeps the spaces before a trailing # in the variable, and ifeq ($(OCEAN_GALLERY),1) then fails (b13 link).
+OCEAN_GALLERY ?= 1
+# the gallery SCENE (no bots / pickups / vehicles) only for a -OCEAN- image
+OCEAN_SCENE ?= $(if $(findstring -OCEAN-,$(MP_CDI_OUT)),1,0)
+# normalised: an empty or spaced value from the environment is 1, only a 0 switches it off
+OCEAN_GALLERY := $(if $(filter 0,$(strip $(OCEAN_GALLERY))),0,1)
 MP_OCEAN_STAMP = build/mp/ocean_gallery_stamp.txt
 $(MP_OCEAN_STAMP): FORCE
 	@mkdir -p build/mp
