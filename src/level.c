@@ -2720,7 +2720,6 @@ static unsigned og_fit_side(uint32_t tag, unsigned side) {
     switch (tag) {
     case 20u: case 6u: return side / 4u;   /* two mips: 'sky dusk' 128 -> 32 px (a gradient), 'basis dusk' 128 -> 32 px (the small planet) */
     case 19u: case 11u: case 17u: case 18u: return side / 2u;   /* 'stars', 'cubemap sky_dusk', 'star mask', 'star twinkle': not in the sky model's shaders, one mip if one is ever uploaded */
-    case 8u: return 128u;
     default: return 0u;
     }
 }
@@ -25319,6 +25318,7 @@ static uint8_t og_map;               /* 1 Zanzibar (the MP OCEAN image), 2 a30_a
 static unsigned og_env = OCEAN_ENV;  /* the reflection texture's side: 256 on Zanzibar, 128 on a30 (32 KB: the a30 end of load is 542 KB free of a 541 KB reserve, Lead's ruling B, a departure row F-OCEAN-A30) */
 static float og_sea_off;             /* SEA LEVEL row: wu over the map's own sea level (a30's is not in the data: she sets it at the waterline) */
 static float og_flare_str = 1.0f, og_flare_wash = 0.4f;   /* FLARE STRENGTH / WASH rows (Cortana's #447 review): the chain's ghosts x this; the whole-screen row 13 x this */
+static int og_ground_part = -1;       /* a30: the index of the sky's ground part (gsky_load), -1 none */
 static uint8_t og_band_on;           /* a30 SEA DEPTH row: 1 the water in the sky's depth band (behind everything: the sea level then moves only the horizon), 0 real depths (the land above the level hides the water: the level matters) */
 static float og_band_k;              /* a30: the water in the SKY depth band (> 0: the sky part order it sits at, between the sky's water and its ground part; 0: real depths, Zanzibar) */
 static ocean_shore_t og_shore;
@@ -25491,10 +25491,10 @@ static int og_prepare(void) {
     const int kind = og_map_kind();
     if (!kind) return 0;
     if (kind == 2) ocean_sky_a30(&og_sky); else ocean_sky_zanzibar(&og_sky);
-    og_env = kind == 2 ? 128u : OCEAN_ENV;
+    og_env = kind == 2 ? 64u : OCEAN_ENV;   /* a30: 64 x 64 = 8 KB (the Parity gate: the water paid 15 KB net of the lazy reserve at 128); a reflection of a dusk sea is soft anyway */
     if (!og_p_set || og_map != kind) {   /* the map's own start: the defaults, the shore field, the sun rows from its sky */
         ocean_params_default(&og_p); og_p_set = 1; og_map = (uint8_t)kind; og_sea_off = 0.0f;
-        if (kind == 2) og_p.mesh_width = 1.6f;   /* a30: wider, the mesh edge showed at the right (her b11) */
+        if (kind == 2) { og_p.mesh_width = 1.6f; og_band_on = 1; }   /* a30: wider, the mesh edge showed at the right (her b11) */
         og_sun_az = (int)(shz_atan2f(og_sky.sun[1], og_sky.sun[0]) * (180.0f / SHZ_F_PI) + 360.5f) % 360;
         og_sun_el = (int)(shz_asinf(og_sky.sun[2]) * (180.0f / SHZ_F_PI) + 0.5f);
         og_shore_build();
@@ -29032,7 +29032,10 @@ static void gsky_load(int sky) {
             gp->vn = (uint16_t)p[1];
             uint32_t shader_flags = 0;
             memcpy(&shader_flags, sh + 12, 4);
-            gp->blended = kind != 0 && kind != 3 && !(shader_flags & MODEL_SHADER_SKY_WATER);   /* opaque and alpha tested on the opaque list; #296: a sky's ocean (swat) is opaque too: its dark translucent blend over the empty fog colour read as no ocean */
+            gp->blended = kind != 0 && kind != 3 && !(shader_flags & MODEL_SHADER_SKY_WATER);
+#if OCEAN_GALLERY
+            if (kind == 3 && og_map_kind() == 2) { gp->blended = 1; og_ground_part = (int)gsky.np; }   /* a30's sky GROUND ('horizon land', a 1 bit cut-out): OpenCE draws the sky model IMMEDIATE (render_sky.c:267-283 rasterizer_models_begin(TRUE) + render_model(..., TRUE) = _render_model_immediate_bit, models.c:1258-1264: no z buffer, no sort, no queue; xbox/rasterizer_xbox_models.c:1116-1135 keeps the z test only when that flag is clear), so the model's region order decides: the water region, then the ground, whose cut-out channels show the water. Here the ground goes to the translucent list over the ocean (opaque list, in the sky band): the same result. */
+#endif   /* opaque and alpha tested on the opaque list; #296: a sky's ocean (swat) is opaque too: its dark translucent blend over the empty fog colour read as no ocean */
             gp->hdr = kind == 2 ? *GPU_TEXTURE_HDR(t, add) : kind == KIND_MULTIPLY ? multiply_header(GPU_TEXTURE_HDR(t, tr)) : gp->blended ? *GPU_TEXTURE_HDR(t, tr) : *GPU_TEXTURE_HDR(t, op);
 #if DCE_MULTIPLAYER
             if (mp_mode && gp->slide != 0.0f) gp->hdr.mode2 &= ~PVR_TA_PM2_UVCLAMP_MASK;   /* a match's drifting cloud composite wraps (the sky textures upload clamped): the slid mask no longer crosses the cloud mesh's open edge as a smear after about 5 s */
@@ -29093,6 +29096,7 @@ static void gsky_load(int sky) {
 /* a30: the sky depth order of the water: just over the first opaque sky part (the sky model's water, region 02.water), under the next (its ground, 05.ground); 0 when the sky has none. */
 static float og_band_order(void) {
     if (!gsky.nv || sky_index != gsky.sky) return 0.0f;
+    if (og_ground_part >= 0) return (float)og_ground_part + 0.5f;   /* just under the sky ground part: the order the Xbox draws its water region in */
     for (unsigned p = 0; p < gsky.np; p++) if (!gsky.part[p].blended && !gsky.part[p].sheen && gsky.part[p].count) return og_sky_water_skipped ? (float)p + 0.5f : (float)(p + 1u) + 0.5f;   /* the water part skipped: the first opaque part is the ground, the water sits just under it */
     return 0.0f;
 }
@@ -32018,21 +32022,43 @@ static int og_surface(float x, float y, float *z) {
     *z = ocean_water_height(&sky, &og_p, x, y, (float)(int)(timer_ms_gettime64() % 3600000ull) * 0.001f);
     return 1;
 }
-/* A segment from above the surface to below it (gameplay_set_media): the splash goes UP at the surface, not on the floor under it (her 2026-11-19 ask). Flat plane for the crossing, the
- * swell's height at the crossing point for where on the plane; normal up. */
+/* The ocean's splash (her 2026-11-19; DEPARTURE, the sea is not in the BSP so OpenCE's media test has nothing to hit): a projectile segment crossing the surface starts the resident bullet water effect there (matfx_vehicle on material 28, the recipe of OpenCE items/projectiles.c:1759
+ * and :1775 / effects/particles.c:682-708) and NOTHING ELSE: the hook still answers 0 to gameplay, so the projectile's underwater flag (projectiles.c:598-602), the water gravity (:876) and the
+ * water damage range (:1181-1202) are untouched (her Lead / Parity ruling). The effect is one bullet's (the first projectile with a water recipe), for every projectile: the hook does not know which. */
 static int og_ocean_media(const float from[3], const float to[3], float *fraction, float normal[3]) {
+    (void)fraction; (void)normal;
+    static int foot = -2;
+    static uint32_t frame_seen, frame_n;
     float zf, zt;
     if (!og_surface(from[0], from[1], &zf) || !og_surface(to[0], to[1], &zt)) return 0;
     const float df = from[2] - zf, dt = to[2] - zt;
     if (!(df > 0.0f && dt <= 0.0f)) return 0;
-    *fraction = df / (df - dt);
-    normal[0] = 0.0f; normal[1] = 0.0f; normal[2] = 1.0f;
-    return 1;
+    if (foot == -2) {   /* the first projectile definition whose tag has a water recipe in matfx.bin */
+        foot = -1;
+        for (unsigned i = 0; i < 8192u && foot < 0; i++) { const wpn_projectile_def_t *d = weapon_projectile(i); if (!d) break; if (d->render_class == WPN_RENDER_BULLET) foot = matfx_vehicle_foot(d->tag); }
+    }
+    if (foot < 0) return 0;
+    if (frame_seen != gameplay.tick) { frame_seen = gameplay.tick; frame_n = 0; }
+    if (frame_n++ >= 4u) return 0;   /* at most 4 splashes a tick, as projectile_impact_fx's gate */
+    const float t = df / (df - dt), at[3] = { from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, zf + (zt - zf) * t }, up[3] = { 0.0f, 0.0f, 1.0f };
+    matfx_vehicle(foot, 0, WATER_MATERIAL, at, up, 1.0f, 0);
+    return 0;
 }
+#endif
+static int water_at(const float p[3]);
+#if OCEAN_GALLERY
+/* Feet and effects only (matfx_set_water_fn): a point within 1.5 wu (4.6 m) under the ocean surface counts as water, the wade / splash material 28 for the footsteps (DEPARTURE with a cite:
+ * OpenCE effects/material_effects.c:160-190 reads the water material from scenario_location_underwater, src/water.h; here the plane is the ocean's). Not the camera (water_at stays the BSP's). */
+static int matfx_water_at(const float p[3]) {
+    float z;
+    if (og_surface(p[0], p[1], &z) && p[2] < z - 0.02f && p[2] > z - 1.5f) return 1;
+    return water_at(p);
+}
+#else
+#define matfx_water_at water_at
 #endif
 static int water_at(const float p[3]) {
 #if OCEAN_GALLERY
-    { float z; if (og_surface(p[0], p[1], &z) && p[2] < z - 0.02f && p[2] > z - 1.5f) return 1; }   /* wading: within 1.5 wu (4.6 m) under the ocean surface, the wade / splash material (28) for the feet; deeper points (a walkway or room that merely lies below a high SEA LEVEL, her #445) are not water */
 #endif
     if (!water_set.region_count) return 0;
     int c = cluster_at(p);
@@ -32044,7 +32070,7 @@ static int water_at(const float p[3]) {
 static int world_media(void *user,const float from[3],const float to[3],float *fraction,float normal[3]) {
     (void)user;
 #if OCEAN_GALLERY
-    if(og_ocean_media(from,to,fraction,normal)) return 1;   /* the OCEAN image's sea: not in the BSP */
+    og_ocean_media(from,to,fraction,normal);   /* the sea's splash effect only: gameplay never sees the ocean as media */
 #endif
     if(!water_set.plane_count || !water_segment_may_cross(&water_set,from,to)) return 0;
     int c=cluster_at(to);
@@ -42793,7 +42819,7 @@ resident_fallback:
         matfx_reset();
         if (matfx_load(map_file("sfx/matfx.bin")) != 0) printf("matfx: no sfx/matfx.bin, no material effects\n");
         matfx_set_visible_fn(matfx_pvs);
-        matfx_set_water_fn(water_at);   /* feet and effects under a water fog (docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Material effects": water) */
+        matfx_set_water_fn(matfx_water_at);   /* feet and effects under a water fog (docs/archive/campaign/CAMPAIGN_PRESENTATION.md "Material effects": water) */
         vehfx_free();   /* the vehicles' death blast and sound (docs/archive/feature/VEHICLES.md "Vehicle death effects"); no file = no death effects */
         if (vehfx_load(map_file("sfx/vehfx.bin")) != 0) printf("vehfx: no sfx/vehfx.bin, no vehicle death effects\n");
         /* ambient sound (docs/archive/audio/AUDIO.md, Ambient): the bank table, then the BSP's loop and detail blocks (sfx_preload_block). Last: a map that

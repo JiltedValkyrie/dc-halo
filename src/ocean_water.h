@@ -23,10 +23,10 @@
 #define OCEAN_ENV 256                          /* the sky reflection texture: 256 x 256 RGB565 = 128 KB of VRAM (the demo's 512 x 512 is 512 KB); level.c renders the map's sky dome into it */
 /* WATER TRIANGLES (the DEBUG panel of the OCEAN image): 200 to 3,000 in steps of 200, the grid cols x rows nearest 5 : 4 (ocean_grid_size); 1,000 = OCEAN_COLS x OCEAN_ROWS */
 #define OCEAN_TRIS_MIN 200
-#define OCEAN_TRIS_MAX 3000
+#define OCEAN_TRIS_MAX 2000
 #define OCEAN_TRIS_STEP 200
-#define OCEAN_MAX_COLS 44
-#define OCEAN_MAX_ROWS 36
+#define OCEAN_MAX_COLS 36
+#define OCEAN_MAX_ROWS 29
 #define OCEAN_MAX_VERTS ((OCEAN_MAX_COLS + 1) * (OCEAN_MAX_ROWS + 1))
 #define OCEAN_WU_M 3.048f                      /* metres in a world unit (10 ft) */
 
