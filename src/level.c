@@ -25318,6 +25318,7 @@ static uint8_t og_p_set;             /* the panel's values live across a PVR res
 static uint8_t og_map;               /* 1 Zanzibar (the MP OCEAN image), 2 a30_a (the campaign OCEAN image, #444): og_map_kind of the map the values belong to */
 static unsigned og_env = OCEAN_ENV;  /* the reflection texture's side: 256 on Zanzibar, 128 on a30 (32 KB: the a30 end of load is 542 KB free of a 541 KB reserve, Lead's ruling B, a departure row F-OCEAN-A30) */
 static float og_sea_off;             /* SEA LEVEL row: wu over the map's own sea level (a30's is not in the data: she sets it at the waterline) */
+static uint8_t og_band_on;           /* a30 SEA DEPTH row: 1 the water in the sky's depth band (behind everything: the sea level then moves only the horizon), 0 real depths (the land above the level hides the water: the level matters) */
 static float og_band_k;              /* a30: the water in the SKY depth band (> 0: the sky part order it sits at, between the sky's water and its ground part; 0: real depths, Zanzibar) */
 static ocean_shore_t og_shore;
 static uint8_t *og_shore_buf;        /* OCEAN_SHORE_MAX_SIDE^2 B, gallery image only, kept for the session */
@@ -25343,7 +25344,7 @@ static float og_band_order(void);   /* defined with the sky dome code below (gsk
 static int og_map_kind(void) {
     const map_info_t *mi = map_info(map_current());
     if (og_scene_on()) return 1;
-    if (mp_mode == 0 && mi && mi->id && !strcmp(mi->id, "a30") && shz_fabsf(start_pos[0] - 31.6467f) < 1.0f && shz_fabsf(start_pos[1] + 103.456f) < 1.0f) return 2;
+    if (mp_mode == 0 && mi && mi->id && !strcmp(mi->id, "a30")) return 2;   /* a30_a AND a30_b (her b12: b had no ocean) */
     return 0;
 }
 /* Zanzibar's sky, the OCEAN image only (her 2026-11-19 ask: ONLY Zanzibar): the sky's cloud composite is replaced by the 512 px ARGB4444 copy in sky_zanzibar.bin (the pak's own is 256 px VQ, drawn at 128 in a
@@ -25496,7 +25497,7 @@ static int og_prepare(void) {
     } else og_sun_set();
     og_band_k = 0.0f;
     if (kind == 2) {   /* a30: the sea is the sky model's water (a sky part at infinity): the water takes its place in the sky's depth order, over the sky's water part and under its ground part */
-        og_band_k = og_band_order();
+        og_band_k = og_band_on ? og_band_order() : 0.0f;   /* default WORLD depths: the SEA LEVEL row then shows */
         if (og_band_k == 0.0f) printf("OCEAN GALLERY: a30: no opaque sky part (no sky water): the water keeps real depths\n");
     }
     if (kind == 2) { og_state = 3; return 0; }   /* a30: the VRAM is taken before the next scene (og_env_render) */
@@ -25504,11 +25505,11 @@ static int og_prepare(void) {
 }
 /* The DEBUG panel's rows. */
 enum { OGR_TRIS, OGR_SOURCE, OGR_REFLECT, OGR_FRESNEL, OGR_ENV, OGR_LIFT, OGR_BODY, OGR_GLINT_W, OGR_GLINT_S, OGR_TRANS, OGR_FOG, OGR_SUN_AZ, OGR_SUN_EL, OGR_SCALE, OGR_SWELL,
-    OGR_RIPPLE, OGR_RIPPLE_SPEED, OGR_WAVE_DIR, OGR_RIPPLE_DIR, OGR_CALM_W, OGR_CALM_S, OGR_NEAR, OGR_OFFSHORE, OGR_ENV_RENDER, OGR_LIFT_CM, OGR_SEA, OGR_WIDTH, OGR_COUNT };
+    OGR_RIPPLE, OGR_RIPPLE_SPEED, OGR_WAVE_DIR, OGR_RIPPLE_DIR, OGR_CALM_W, OGR_CALM_S, OGR_NEAR, OGR_OFFSHORE, OGR_ENV_RENDER, OGR_LIFT_CM, OGR_SEA, OGR_WIDTH, OGR_DEPTH, OGR_COUNT };
 static const char *const og_row_name[OGR_COUNT] = { "WATER TRIANGLES", "REFLECT SOURCE", "REFLECTION STRENGTH", "FRESNEL POWER", "SKY ENV", "HORIZON LIFT", "BODY", "GLINT WIDTH",
     "GLINT STRENGTH", "TRANSMISSION", "FOG", "SUN AZIMUTH", "SUN ELEVATION", "WAVE SCALE", "SWELL", "RIPPLE", "RIPPLE SPEED", "WAVE DIRECTION", "RIPPLE DIRECTION", "SHORE CALM WIDTH",
-    "SHORE CALM STRENGTH", "NEAR-WATER WAVES", "OFFSHORE WAVES", "ENV RENDER", "WATER LIFT", "SEA LEVEL", "MESH WIDTH" };
-#define OG_PANEL_ROWS 9   /* rows a column: three columns (27 rows) */
+    "SHORE CALM STRENGTH", "NEAR-WATER WAVES", "OFFSHORE WAVES", "ENV RENDER", "WATER LIFT", "SEA LEVEL", "MESH WIDTH", "SEA DEPTH" };
+#define OG_PANEL_ROWS 10   /* rows a column: three columns (28 rows) */
 static const char *const og_source_name[OCEAN_SRC_COUNT] = { "SKY", "HORIZON COLOUR", "SUN ONLY", "OFF" };
 static float og_step(float v, int dir, float step, float lo, float hi) { return shz_clampf(shz_fmaf((float)dir, step, v), lo, hi); }
 static void og_change(int dir) {
@@ -25537,6 +25538,7 @@ static void og_change(int dir) {
     case OGR_OFFSHORE: og_p.offshore_wave = og_step(og_p.offshore_wave, dir, 0.1f, 0.0f, 4.0f); break;
     case OGR_ENV_RENDER: og_env_mode ^= 1; break;
     case OGR_SEA: og_sea_off = og_step(og_sea_off, dir, 0.25f * og_mult, -150.0f, 150.0f); break;   /* 0.25 wu a tap, 1 wu after 1.2 s held, 5 wu after 2.5 s: the map's own start level +/- 150 wu */
+    case OGR_DEPTH: og_band_on ^= 1; og_band_k = og_band_on ? og_band_order() : 0.0f; break;
     case OGR_WIDTH: og_p.mesh_width = og_step(og_p.mesh_width, dir, 0.1f, 1.0f, 2.5f); break;
     case OGR_LIFT_CM: og_lift_cm = og_lift_cm + 2 * dir < 0 ? 0 : og_lift_cm + 2 * dir > 60 ? 60 : og_lift_cm + 2 * dir; break;
     default: og_sun_el = og_sun_el + 5 * dir < 5 ? 5 : og_sun_el + 5 * dir > 90 ? 90 : og_sun_el + 5 * dir; og_sun_set(); break;
@@ -25590,6 +25592,7 @@ static void og_value(int row, char *buf, size_t cap) {
     case OGR_OFFSHORE: snprintf(buf, cap, "%d %%", (int)(og_p.offshore_wave * 100.0f + 0.5f)); break;
     case OGR_ENV_RENDER: snprintf(buf, cap, "%s%s", og_env_mode ? "DOME" : "TAG COLOURS", (og_env_mode ? og_env_dome == 3 : og_env_dome == 2) ? " (next match)" : ""); break;
     case OGR_LIFT_CM: snprintf(buf, cap, "%d cm", og_lift_cm); break;
+    case OGR_DEPTH: snprintf(buf, cap, "%s", og_map == 2 ? (og_band_on ? "SKY BAND" : "WORLD") : "WORLD"); break;
     case OGR_WIDTH: snprintf(buf, cap, "%d %%", (int)(og_p.mesh_width * 100.0f + 0.5f)); break;
     case OGR_SEA: { const float z = og_sky.sea_z + og_sea_off; snprintf(buf, cap, "%s%d.%02d wu", z < 0.0f ? "-" : "", (int)shz_fabsf(z), (int)(shz_fabsf(z) * 100.0f) % 100); } break;
     default: snprintf(buf, cap, "%d deg", og_sun_el); break;
@@ -29334,6 +29337,16 @@ static uint32_t sun_flare_epoch;                   /* entry_epoch the headers we
 static int sun_flare_entry[SUN_FLARE_BITMAPS];     /* the entries behind them, their VRAM address and side then */
 static pvr_ptr_t sun_flare_mem[SUN_FLARE_BITMAPS];
 static uint32_t sun_flare_side[SUN_FLARE_BITMAPS];
+#if OCEAN_GALLERY
+/* Zanzibar's flare chain (OCEAN image, her #447): the a30 lens rows (map 1, sky 0: sun_glow.c) on this map's own flares_generic (bloodgulch bitmaps tag 17). */
+#define SUN_FLARE_TAG_NOW() (og_state == 1 && og_map == 1 ? 17u : sun_flare_tag(map_current()))
+#define SUN_LENS_MAP() (og_state == 1 && og_map == 1 ? 1u : map_current())
+#define SUN_LENS_SKY() (og_state == 1 && og_map == 1 ? 0 : sky_index)
+#else
+#define SUN_FLARE_TAG_NOW() sun_flare_tag(map_current())
+#define SUN_LENS_MAP() map_current()
+#define SUN_LENS_SKY() sky_index
+#endif
 static int sun_flare_ready(void) {
     /* A header holds its texture's VRAM address and format. A texture the load freed or shrank since (trim, fit_shrink_one, texcap_drop, the next level) leaves the header on
      * another texture's memory: seven translucent cards of garbage (d40 x70, her b2 boot, "the sun looks like the inside of a microprocessor"). Rebuild when any of it moved. */
@@ -29346,7 +29359,7 @@ static int sun_flare_ready(void) {
     sun_flare_state = 2;
     sun_flare_epoch = entry_epoch;
     for (int i = 0; i < SUN_FLARE_BITMAPS; i++) {
-        const int entry = find_entry(sun_flare_tag(map_current()), i);
+        const int entry = find_entry(SUN_FLARE_TAG_NOW(), i);
         gpu_texture *t = entry >= 0 ? texture_for(entry) : NULL;
         if (!t) { printf("SUN FLARE off: bitmap %d not uploaded, plain corona\n", i); return 0; }
         const pak_texture *e = &entries[entry];
@@ -29375,7 +29388,7 @@ static void draw_sun_flare(float x, float y, float facing, float fraction) {
     const float kx = focal * xsq * rscale_x, ky = focal * rscale;
     for (int i = 0; i <= SUN_FLARE_ROWS; i++) {
         sun_flare_row_t f;
-        if (i < SUN_FLARE_ROWS ? !sun_flare_row(map_current(), sky_index, i, x, y, facing, fraction, &f) : !sun_flare_hot(map_current(), sky_index, x, y, fraction, &f)) continue;
+        if (i < SUN_FLARE_ROWS ? !sun_flare_row(SUN_LENS_MAP(), SUN_LENS_SKY(), i, x, y, facing, fraction, &f) : !sun_flare_hot(SUN_LENS_MAP(), SUN_LENS_SKY(), x, y, fraction, &f)) continue;
         const float sx = scr_mid + f.x * kx, sy = (240.0f - f.y * focal) * rscale, hx = f.half * kx, hy = f.half * ky;
         const uint32_t argb = pack_rgb((uint32_t)(f.alpha * 255.0f + 0.5f) << 24, f.r, f.g, f.b);
         pvr_prim(&sun_flare_hdr[f.bitmap], sizeof(sun_flare_hdr[0]));
@@ -29541,6 +29554,7 @@ static void og_sun_draw(void) {
     const float vz = og_sky.sun[0] * fwd_axis[0] + og_sky.sun[1] * fwd_axis[1] + og_sky.sun[2] * fwd_axis[2];
     const float a = sun_glow_strength(vz, 1.0f);
     if (!(a > 0.0f) || !(vz > 0.001f) || !sun_tex_ready()) return;
+    if (sun_flare_ready()) draw_sun_flare(vx * shz_invf(vz), vy * shz_invf(vz), vz, 1.0f);   /* the chain: 14 additive cards, no occlusion rays (the sun shows through a wall: the limit) */
     static const float sc[4][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
     float v[4][XF_STRIDE] = { 0 };
     for (int i = 0; i < 4; i++) {
@@ -31956,7 +31970,7 @@ static int og_ocean_media(const float from[3], const float to[3], float *fractio
 #endif
 static int water_at(const float p[3]) {
 #if OCEAN_GALLERY
-    { float z; if (og_surface(p[0], p[1], &z) && p[2] < z - 0.02f) return 1; }   /* under the ocean: the wade / splash material (28) for the feet */
+    { float z; if (og_surface(p[0], p[1], &z) && p[2] < z - 0.02f && p[2] > z - 1.5f) return 1; }   /* wading: within 1.5 wu (4.6 m) under the ocean surface, the wade / splash material (28) for the feet; deeper points (a walkway or room that merely lies below a high SEA LEVEL, her #445) are not water */
 #endif
     if (!water_set.region_count) return 0;
     int c = cluster_at(p);
