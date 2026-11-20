@@ -9,7 +9,10 @@
 #include <stdint.h>
 
 #ifndef OCEAN_GALLERY
-#define OCEAN_GALLERY 0   /* set by mk/mp.mk for an image named ...-OCEAN-PARITYTEST.cdi, never otherwise */
+#define OCEAN_GALLERY 1   /* the ocean is the game's own now (her 2026-11-19): on in every build; make OCEAN_GALLERY=0 builds without it (the byte compare) */
+#endif
+#ifndef OCEAN_SCENE
+#define OCEAN_SCENE 0     /* the gallery SCENE of Zanzibar (no bots / pickups / vehicles): only an image built with OCEAN_SCENE=1 (mk: a -OCEAN- name) */
 #endif
 
 #define OCEAN_COLS 25                          /* 25 x 20 quads = 1,000 triangles, 546 vertices (her answer 2026-11-18: about 1,000 triangles) */

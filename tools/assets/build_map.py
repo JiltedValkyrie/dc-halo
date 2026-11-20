@@ -717,9 +717,6 @@ def stage_mp_hosted(host, dst):
             stage_h2_arena.stage(B / "h2" / name, Path(dst), name, force=True)
         except (ValueError, FileNotFoundError) as exc:
             raise SystemExit(f"MULTIPLAYER: {name} did not stage into {dst}: {exc}") from None
-        ocean_dcc = B / "h2" / name / f"{name}.ocean.dcc"   # F-ZANZIBAR-EXTRAS: the OCEAN image's collision with the footstep material map (convert_h2bsp.py); only with OCEAN_GALLERY=1 in the environment, every other stage keeps the plain .dcc
-        if os.environ.get("OCEAN_GALLERY") == "1" and ocean_dcc.is_file():
-            copy(ocean_dcc, Path(dst) / "bsp" / f"{name}.dcc")
         import h2_ambience
         h2_ambience.mark_staged(B / host, Path(dst), name)   # F15.n: the staged clusters name background sound palette 0 (the arena's bed in sfx/ambient.bin); a map with no bed stays as converted
         # bsp/<name>.pl: level.c load_models opens it outside FIREFIGHT and fails the load without it (her b3 boot 2026-11-03: "Opening object placements
@@ -728,9 +725,13 @@ def stage_mp_hosted(host, dst):
         pl = Path(dst) / "bsp" / f"{name}.pl"
         pl.write_bytes(b"DCPL" + struct.pack("<I", 0))
         done.append(name)
-    zsky = B / host / "sky_zanzibar.bin"   # F-ZANZIBAR-SKY: tools/assets/zanzibar_sky.py's 512 px cloud composite, read only by the OCEAN image's Zanzibar (src/level.c og_sky_patch); staged when the tool has run
-    if "zanzibar" in done and zsky.exists():
-        copy(zsky, Path(dst) / "sky_zanzibar.bin")
+    zsky = B / host / "sky_zanzibar.bin"   # F-ZANZIBAR-SKY: tools/assets/zanzibar_sky.py's 512 px cloud composite (made from the retail map when missing), read by Zanzibar's match (src/level.c og_sky_patch)
+    if "zanzibar" in done:
+        if not zsky.exists():
+            import zanzibar_sky
+            zanzibar_sky.main(["--map", host])
+        if zsky.exists():
+            copy(zsky, Path(dst) / "sky_zanzibar.bin")
     return done
 
 

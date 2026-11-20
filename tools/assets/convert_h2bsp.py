@@ -520,7 +520,7 @@ def h2_foot_material(shader):
     return cc.MATERIAL_NONE
 
 
-H2_FOOT_MAPS = ("zanzibar",)   # the maps that get an extra <name>.ocean.dcc with the name-mapped footstep material (OCEAN image only); the .dcc itself keeps NONE, byte for byte, for every map
+H2_FOOT_MAPS = ("zanzibar",)   # the maps whose .dcc carries the name-mapped footstep material (her 2026-11-19: Zanzibar's footsteps are the game's own now); every other Halo 2 arena keeps NONE, byte for byte
 
 
 def collision_files(b, instances=True, phys=b"", extra=(), foot_map=None):
@@ -585,11 +585,8 @@ def main(argv=None):
             print(f"  objects collision: .dcc {len(dcc2) / 1024:.0f} KB, .dcm {len(dcm2) / 1024:.0f} KB, {rep2['objects_merged']} object solids merged")
         print(f"  objects variant: {meta2['triangles']} tris, {len(blob2) / 1048576:.2f} MB dcb, {meta2['textures']} textures {meta2['texture_bytes'] / 1048576:.2f} MB, placed {meta2['objects']['placed']}")
     if not a.no_collision:
-        dcc, dcm, rep_ = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"")
+        dcc, dcm, rep_ = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"", foot_map=short)
         (out / f"{short}.dcc").write_bytes(dcc)
-        if short in H2_FOOT_MAPS:   # the OCEAN image's variant (stage_mp_hosted copies it over the staged .dcc only when OCEAN_GALLERY=1): the footstep material map is a Halo: DCE departure and not in any other image
-            dcc_ocean, _dcm_o, _rep_o = collision_files(b, not a.no_instances, host_phys(a.phys_from) if a.phys_from else b"", foot_map=short)
-            (out / f"{short}.ocean.dcc").write_bytes(dcc_ocean)
         (out / f"{short}.dcm").write_bytes(dcm)
         meta["collision"] = rep_
         print(f"  collision: .dcc {len(dcc) / 1024:.0f} KB, .dcm {len(dcm) / 1024:.0f} KB, {rep_['nodes']} nodes, {rep_['surfaces']} surfaces, instances merged {rep_['merge']['instances']}")

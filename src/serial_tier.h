@@ -9,7 +9,7 @@
 #define SERIAL_VERBOSE 0
 #endif
 
-static const char *const SERIAL_VERBOSE_PREFIX[] = { "DYNSTEP ",
+static const char *const SERIAL_VERBOSE_PREFIX[] = { "DYNSTEP ", "OCEAN GALLERY", "OCEAN VALUES", "AMBIENT: init", "SUN OCCL", "VRAM LEDGER: ocean", "SUN FLARE",
     "LOADRAM", "HEAPCENSUS", "HEAPWALK", "HEAPFRAG", "HEAP menu buffers", "LOADTIME", "AUDIO: sfx clip", "SFX block", "CAMDIAG", "VEH EVT", "VEH DEL", "SCRIPT WAKE", "AIFIRE", "BOTTAKE", "BOT stuck", "AIGREN", "DOORSET", "ACTORSVOL", "DEVFX",
     "TEXANIM DEV", "VOICE start", "MUSIC start", "MSG item", "ANIM damage", "LOADING", "Dynamic lights", "HUD: message tags", "Change colour maps", "CINE WATCH", "DECALDIST", "UPDSPLIT", "SPAWNACT", "DIFFCTL", "ROD: " };
 

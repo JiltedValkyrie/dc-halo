@@ -172,9 +172,9 @@ $(PERCEPTION_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o build/gameplay.o: $(PERCEPTION_STAMP)
 build/level.o build/gameplay.o: EXTRA_CFLAGS += -DPERCEPTION_ON=$(PERCEPTION_ON_NOW)
-# F-OCEAN-GALLERY, campaign side (#444, a30): a campaign image named ...-OCEAN-PARITYTEST.cdi (CDI_OUT) links src/ocean_water.c and compiles level.c's ocean hooks; every other name builds
-# neither (the release and ordinary PARITYTEST campaign level.o unchanged). Own name (CAMPAIGN_OCEAN), so the MP ELF keeps mk/mp.mk's OCEAN_GALLERY. Its own stamp.
-CAMPAIGN_OCEAN ?= $(if $(findstring -OCEAN-,$(CDI_OUT)),1,0)
+# F-OCEAN-GALLERY, campaign side (#444, a30): the ocean (a30's sea) is the game's own now (her 2026-11-19): links src/ocean_water.c and compiles level.c's ocean hooks in every image; `make CAMPAIGN_OCEAN=0`
+# builds without (the byte compare). Own name (CAMPAIGN_OCEAN), so the MP ELF keeps mk/mp.mk's OCEAN_GALLERY. Its own stamp.
+CAMPAIGN_OCEAN ?= 1
 CAMPAIGN_OCEAN_NOW = $(if $(filter 1,$(CAMPAIGN_OCEAN)),1,0)
 CAMPAIGN_OCEAN_STAMP = build/ocean_gallery_stamp.txt
 $(CAMPAIGN_OCEAN_STAMP): FORCE
