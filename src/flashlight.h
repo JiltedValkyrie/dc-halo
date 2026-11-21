@@ -23,15 +23,15 @@
  * light ends at 30, reach 7 wu (#275; 5 before). The tag's cone is the XBOX step of the DEBUG > RENDER FLASHLIGHT BEAM row (flashlight_tune.h, dev images). */
 /* The six look values are #ifndef only so tests/test_bsp_stream.py's pre-merge pin can build with the pre-look ones (-D); the game never sets them. */
 #ifndef FLASHLIGHT_RADIUS
-#define FLASHLIGHT_RADIUS 6.0f           /* world units (~18 m), the near add's reach; the tag: 6.0. SPOT C, her pick 2026-11-11 on b6 ("Default C"); 7.0 (SPOT A) before */
+#define FLASHLIGHT_RADIUS 5.0f           /* world units (~15 m), the near add's reach; the tag: 6.0. Her pick 2026-11-20 (the torch walk demo on real hardware, #455); 6.0 (SPOT C of 2026-11-11) before */
 #endif
 /* #275: the aim-spot blob's ray (level.c aim_fwd) keeps the old 5 wu: the blob is unchanged by the torch. */
 #define FLASHLIGHT_SPOT_REACH 5.0f
 #ifndef FLASHLIGHT_COS2_OUTER
-#define FLASHLIGHT_COS2_OUTER 0.859670f  /* cos^2 22 degrees (SPOT C; 30 degrees, 0.75, before); the tag: 45 degrees (0.50) */
+#define FLASHLIGHT_COS2_OUTER 0.734736f  /* cos^2 31 degrees (her pick 2026-11-20, #455; 22 degrees, 0.859670, before); the tag: 45 degrees (0.50) */
 #endif
 #ifndef FLASHLIGHT_COS2_INNER
-#define FLASHLIGHT_COS2_INNER 0.941474f  /* cos^2 14 degrees; the tag: 20 degrees (0.883) */
+#define FLASHLIGHT_COS2_INNER 0.883022f  /* cos^2 20 degrees: 64 % of the edge, the demo's share (19.8, the row's 20), and the tag's own 20; 14 degrees (0.941474) before */
 #endif
 /* Dreamcast choices (no OpenCE source): */
 #ifndef FLASHLIGHT_STRENGTH

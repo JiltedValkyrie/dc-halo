@@ -161,6 +161,18 @@ $(CINE_SHAKE_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o: $(CINE_SHAKE_STAMP)
 build/level.o: EXTRA_CFLAGS += -DCINE_SHAKE_OFF=$(CINE_SHAKE_OFF_NOW)
+# TORCH_BUMP (src/level.c, tracker F-TORCH-BUMP-B40, #455): 1 compiles in b40's PVR bump pass lit by the flashlight (a test, her order 2026-11-20). It needs b40 baked with DCE_TORCH_BUMP=1 in the environment
+# (tools/assets/torch_bump.py: the bump maps at 128 x 128, the base pictures without the baked relief); without that bake the pass finds no layer and b40 draws as before. 0 (the default) passes no flag: level.o is the one of before.
+# `make disc TORCH_BUMP=1`. Its own stamp rebuilds level.o when the value changes. The switch is in b40's bake record (assets_build/b40/bake_record.json "torch_bump"): `make disc` refuses an image
+# whose TORCH_BUMP is not what b40's bitmaps and bsp were baked with (either way round: a switched bake under a default image loses the baked relief, the reverse draws no bump).
+TORCH_BUMP ?= 0
+TORCH_BUMP_STAMP = build/torch_bump_stamp.txt
+$(TORCH_BUMP_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(TORCH_BUMP)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/level.o: $(TORCH_BUMP_STAMP)
+build/level.o: EXTRA_CFLAGS += $(if $(filter 1,$(TORCH_BUMP)),-DTORCH_BUMP=1,)
 # PERCEPTION_ON (src/level.c, tracker F21): 1 (the default, her order 2026-11-05) starts every campaign level with the ENEMY EYES FROM TAGS flag on (stage 1 vision, stage 2 awareness, stage 3 hearing of shots) and compiles the stage 3 hearing in.
 # The MP ELF never has it (mk/mp.mk passes 0). `make disc PERCEPTION_ON=0` builds the campaign without any of it (the bytes of the image before this switch). Its own stamp rebuilds level.o and gameplay.o when the value changes.
 PERCEPTION_ON ?= 1
@@ -308,6 +320,7 @@ $(TARGET): $(OBJS) $(SH4ZAM_LIB)
 disc: h2-map $(TARGET) cutscene-profile-bake
 	@test ! -e "$(CDI_OUT)" || { echo "disc: $(CDI_OUT) exists; give another CDI_OUT (an image is never overwritten)"; exit 1; }
 	"$(PYTHON)" tools/devmode.py "$(DISC_ASSETS)"   # /devmode.bin = 'RELS' at the disc root of every image: no dev builds (docs/VERSIONING.md "The flag file")
+	"$(PYTHON)" tools/assets/torch_bump.py --check "$(TORCH_BUMP)" assets_build   # F-TORCH-BUMP-B40: the image's switch is the one b40 was baked with
 	"$(PYTHON)" tools/verify_build_inputs.py "$(DISC_ASSETS)" --cdi "$(CDI_OUT)"   # forbidden / stale inputs (the Halo CE Cortana, a stale stage or bake, the gallery; a numbered CDI_OUT = release rules): docs/BUILD.md "Strict build requirements", "Build self-checks"
 	@test -f "$(MENU_ASSETS)/music.dat" || (echo "Run python tools/extract-menu-audio.py first"; exit 1)
 	"$(PYTHON)" tools/scrub_build_identity.py "$(TARGET)"   # the KOS banner carries user@host:/path; same-length scrub, fails on any identity string left in the ELF

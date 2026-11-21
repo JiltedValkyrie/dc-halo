@@ -881,6 +881,23 @@ static uint32_t detail_spent_row, detail_avail_row, detail_left_row;   /* DYNPOS
  * else 0. The bump layers of every other material resolve to no texture at the load (load_assets), so nothing downstream draws, uploads or keeps them. */
 #define BUMP_SCREEN_SHADER 3274u             /* a10 `monitors` senv (tests/test_a10_displays_locked.py MONITORS_SHADER) */
 static float bump_far;
+/* F-TORCH-BUMP-B40 (#455, her order 2026-11-20 after the torch walk demo on real hardware; DEPARTURE, reopens F-BUMP-REMOVE for one map; OFF = this file compiles
+ * as before): on b40 the BSP floors and walls whose bump map the bake listed (tools/assets/torch_bump.py, DCE_TORCH_BUMP=1) take the native PVR bump layer again,
+ * lit by the flashlight only: no pass while it is off. The pass is draw_detail's (bump_setup: one light direction a chunk, toward the eye, where the torch is);
+ * the strength is per vertex: the flashlight's power x a cone about the view axis (150 % of the torch's 31 degree edge, full strength to 80 % of that) x the
+ * range (5 m, fading from 75 % of it). The bump texture is 128 x 128 and bilinear (her hardware test). OpenCE has no torch-lit bump: the bump map feeds its
+ * bumped-cube reflection (rasterizer_xbox_environment.c); the flashlight there is a per-pixel projected light (object_lights.c). */
+#ifndef TORCH_BUMP
+#define TORCH_BUMP 0
+#endif
+#if TORCH_BUMP
+#define TORCH_BUMP_RANGE_WU (5.0f / 3.0f)      /* 5 m at the demo's 3 m a world unit */
+#define TORCH_BUMP_RANGE_FADE 0.75f            /* the fade starts at this share of the range */
+#define TORCH_BUMP_COS2_OUTER 0.473832f        /* cos^2 46.5 degrees: 150 % of the torch's edge */
+#define TORCH_BUMP_COS2_INNER 0.634460f        /* cos^2 37.2 degrees: 80 % of that */
+static int torch_bump_map;                     /* this level takes the pass */
+static int torch_bump_vertex;                  /* the detail transform writes the torch's strength (set round a bump layer's draw only) */
+#endif
 static float bump_screen_far = 3.0f;         /* video_bump_distance of the video options (video_apply_options); Balanced until they are read */
 static int bump_screens;
 #define FX_VERTEX_RESERVE 1800       /* TR list vertices the translucent world never takes: cards, projectiles, tracers, particles */
@@ -2251,7 +2268,11 @@ static void make_headers_work(texhdr_work_t *t, const pak_texture *e) {
         /* Native bump returns white RGB + computed brightness alpha. DECAL against
          * the vertex fade colour yields brightness near, white at the far limit.
          * Multiply the existing lit base; K1/K2/K3/Q live in vertex oargb. */
+#if TORCH_BUMP
+        pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, fmt, e->side, TEX_H(e), t->mem, torch_bump_map ? PVR_FILTER_BILINEAR : PVR_FILTER_NEAREST);   /* bilinear: her hardware test (#455) */
+#else
         pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, fmt, e->side, TEX_H(e), t->mem, PVR_FILTER_NEAREST);
+#endif
         c.gen.culling = PVR_CULLING_NONE;
         c.gen.fog_type = PVR_FOG_DISABLE;
         c.gen.specular = PVR_SPECULAR_ENABLE;
@@ -3896,6 +3917,9 @@ static int load_assets(const char *name) {
     for (uint32_t i = 0; i < counts[0]; i++) {
         material_texture[i] = materials[i].base == 0xFFFFFFFFu ? -1 : find_entry(materials[i].base, 0);
     }
+#if TORCH_BUMP
+    torch_bump_map = map_current() == MAP_B40;
+#endif
     if (detail_layers && counts[0]) {
         material_detail_texture = malloc(counts[0] * sizeof(*material_detail_texture));
         if (!material_detail_texture) return -1;
@@ -3904,12 +3928,20 @@ static int load_assets(const char *name) {
             for (int l = 0; l < 2; l++) {
                 const bsp_detail_layer *d = &detail_layers[i * 2 + l];
                 const int bump_layer = (d->func & DETAIL_LAYER_BUMP) != 0;
+#if TORCH_BUMP
+                const int screen = bump_layer && ((map_current() == MAP_A10 && materials[i].shader == BUMP_SCREEN_SHADER) || torch_bump_map);   /* F-TORCH-BUMP-B40: b40's listed bump layers too */
+                bump_screens |= screen && !torch_bump_map;
+#else
                 const int screen = bump_layer && map_current() == MAP_A10 && materials[i].shader == BUMP_SCREEN_SHADER;   /* F-BUMP-REMOVE: the only bump layer left */
                 bump_screens |= screen;
+#endif
                 material_detail_texture[i][l] = d->tag == DETAIL_NONE || (bump_layer && !screen) || (d->func & DETAIL_LAYER_FUNC_MASK) > DETAIL_FUNC_MUL ? -1 :
                                                 find_entry(d->tag & 0xFFFFu, (int)(d->tag >> 16));   /* bits 16..23: a derived entry of the tag (a water ripple, convert_bsp.py RIPPLE_DATA_INDEX) */
             }
         bump_far = bump_screens ? bump_screen_far : 0.0f;   /* bump_screen_far is the last video_apply_options' (video_setup runs before the load) */
+#if TORCH_BUMP
+        if (torch_bump_map) bump_far = TORCH_BUMP_RANGE_WU;
+#endif
     }
     if (world_env && counts[0]) {
         material_env_texture = malloc(counts[0] * sizeof(*material_env_texture));
@@ -4858,6 +4890,17 @@ static detail_fade_t detail_fade_test(float far) {
 #endif
 
 static uint32_t bump_parameters;   /* zero outside native bump draws; constant even across near-plane clipping */
+#if TORCH_BUMP
+/* F-TORCH-BUMP-B40: the bump layer's strength at a view-space point (z = depth), 0..1: the flashlight's power x the cone about the view axis x the range.
+ * pack_color turns it into the overlay's grey (1 - strength: white leaves the frame as it is), Gouraud between the vertices: the pool's edge is soft. */
+static inline float torch_bump_strength(shz_vec3_t p) {
+    if (p.z <= 0.0f) return 0.0f;
+    const float r2 = shz_vec3_magnitude_sqr(p);
+    const float c2 = p.z * p.z * shz_invf(r2 + 1.0e-12f);
+    return flash.power * shz_smoothstepf(c2, TORCH_BUMP_COS2_OUTER, TORCH_BUMP_COS2_INNER) *
+           (1.0f - shz_smoothstepf(shz_sqrtf(r2), TORCH_BUMP_RANGE_WU * TORCH_BUMP_RANGE_FADE, TORCH_BUMP_RANGE_WU));
+}
+#endif
 
 /* pack_rgb (alpha is draw_alpha << 24, hoisted by the caller) is in bsp_xform.h. */
 
@@ -6163,6 +6206,9 @@ static void draw_chunk(const bsp_chunk *c) {
                 o[0] = p.x; o[1] = p.y; o[2] = p.z;
                 o[3] = src[i].u * detail_su - fu + detail_scroll_u;
                 o[4] = src[i].v * detail_sv - fv + detail_scroll_v;
+#if TORCH_BUMP
+                if (torch_bump_vertex) o[5] = o[6] = o[7] = torch_bump_strength(p); else
+#endif
                 o[5] = o[6] = o[7] = detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p))); /* zero-safe: shz_sqrtf inside (tests/test_zero_vector.py) */
             }
             detail_xf_chunk = c;
@@ -24934,7 +24980,13 @@ static void draw_detail(void) {
             detail_fade_p = detail_fade_for(layer_far);
             const pvr_poly_hdr_t *header = is_bump || func == DETAIL_FUNC_MUL ? GPU_TEXTURE_HDR(t, detail_mul) : &t->detail_mul2;
             detail_offset_n = is_bump ? 0.0f : func == DETAIL_FUNC_MUL ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;
+#if TORCH_BUMP
+            if (is_bump && torch_bump_map && flash.power <= 0.0f) continue;   /* the torch is the light: off, no pass */
+#endif
             if (is_bump && !bump_setup(c)) continue;
+#if TORCH_BUMP
+            if (is_bump && torch_bump_map) { torch_bump_vertex = 1; detail_xf_chunk = NULL; }   /* this layer's vertex colours are its own */
+#endif
             water_rows_t rows;
             if (l == 0 && !is_bump && water_ripple_step && wrow && !(wrow->flags & FLOW_ROW) && water_rows_read(&detail_layers[c->material * 2 + 1], &rows)) {
                 /* WATER RIPPLES (F-WATER-RIPPLES, DEPARTURE: OpenCE rasterizer_xbox_water.c blends 4 rows into the bump map; here 2 rows, one per OpenCE pair, shade the frame, PVR fill): the two rows in the tag's weights */
@@ -24961,6 +25013,9 @@ static void draw_detail(void) {
             pvr_prim(header, sizeof(*header));
             draw_chunk_ranked(c);
             bump_parameters = 0;
+#if TORCH_BUMP
+            if (torch_bump_vertex) { torch_bump_vertex = 0; detail_xf_chunk = NULL; }
+#endif
         }
     }
     detail_scroll_u = detail_scroll_v = 0.0f;
@@ -28281,6 +28336,9 @@ static void video_apply_options(const video_t *video) {
     if (mp_mode) bump_screen_far = 0.0f;   /* F15.d: no bump in a match (no a10 there) */
 #endif
     bump_far = bump_screens ? bump_screen_far : 0.0f;
+#if TORCH_BUMP
+    if (torch_bump_map && material_detail_texture) bump_far = TORCH_BUMP_RANGE_WU;
+#endif
     object_far = video_object_distance[video_option(video ? video->object_distance : -1, VIDEO_OBJECT_DISTANCE_COUNT,
                                                     VIDEO_OBJECT_DISTANCE_DEFAULT)];   /* 0 = the far clip (object_reach) */
     if (firefight_mode) {   /* FIREFIGHT: nothing in the arena is hidden by distance (FF_OBJECT_REACH): enemies and bots (MODEL_FAR), props and allies (the slider), the far clip under them */
