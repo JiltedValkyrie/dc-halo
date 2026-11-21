@@ -26,7 +26,7 @@ class CineSunOcclusion(unittest.TestCase):
         self.assertLess(cockpit, fade)
         self.assertIn("const int cine_cut = sun_cam_cut();", self.level)   # called every cine frame, a10 too
         self.assertIn("cine_sun_vis = cine_cut ? want : want > cine_sun_vis ? shz_fminf(want, cine_sun_vis + 0.25f) : shz_fmaxf(want, cine_sun_vis - 0.25f);", self.level)   # a10: 1 at once, no stale fade
-        self.assertIn("(cine ? cine_sun_vis : (float)sun_occ.visibility * (1.0f / 255.0f)) * share", self.level)
+        self.assertIn("(cine ? cine_sun_vis : (float)sun_occ.lens * (1.0f / 255.0f)) * share", self.level)
 
 
 if __name__ == "__main__":

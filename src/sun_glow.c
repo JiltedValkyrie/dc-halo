@@ -203,6 +203,7 @@ void sun_occl_reset(sun_occl_t *s) {
     s->next = 0;
     s->visibility = 0;
     s->dark = s->still = 0;
+    s->lens = s->centre = 0;   /* #457: off screen the chain is out at once, as the corona */
 }
 
 float sun_box_share(float x, float y, float frustum_x, float frustum_y) {
@@ -280,6 +281,27 @@ unsigned char sun_occl_smooth(unsigned char previous, int latest, float frame_ti
         int d = previous - latest;
         int step = (int)((float)d * (frame_ticks * shz_invf(frame_ticks + 1.0f)) + 0.5f);
         return (unsigned char)(previous - (step < 1 ? 1 : step > d ? d : step));
+    }
+    return previous;
+}
+
+int sun_lens_latest(const sun_occl_t *s) {
+    if (!s->centre)
+        return 0;   /* the pin point is covered: the chain goes out whatever the ring says */
+    int n = 0;
+    for (int i = 1; i < SUN_OCC_POINTS; i++)
+        n += (s->clear >> i) & 1;
+    return (255 * n + (SUN_OCC_POINTS - 1) / 2) / (SUN_OCC_POINTS - 1);
+}
+
+unsigned char sun_lens_smooth(unsigned char previous, int latest, float frame_ticks) {
+    if (latest > previous)
+        return sun_occl_smooth(previous, latest, frame_ticks);
+    if (latest < previous) {
+        const int d = previous - latest;
+        int step = (int)(frame_ticks * SUN_LENS_FALL + 0.5f);
+        step = step < 1 ? 1 : step > d ? d : step;
+        return (unsigned char)(previous - step);
     }
     return previous;
 }

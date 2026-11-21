@@ -29606,11 +29606,15 @@ static int sun_probe_read(int *samples) {
 static void sun_occl_update(int rays) {
     uint64_t t0 = timer_us_gettime64();
     unsigned job = frame_profile_enter(&frame_profile, FP_PHYSICS, t0);   /* the rays count as physics */
+    int centre_read = 0;
     for (int r = 0; r < rays; r++) {
         const int i = sun_occ.next;
-        sun_occl_ray(&sun_occ, i, sun_ray_clear(i));
+        const int clear = sun_ray_clear(i);
+        sun_occl_ray(&sun_occ, i, clear);
+        if (i == 0) { sun_occ.centre = (uint8_t)clear; centre_read = 1; }
         sun_occ.next = (uint8_t)((i + 1) % SUN_OCC_POINTS);
     }
+    if (!centre_read) sun_occ.centre = (uint8_t)sun_ray_clear(0);   /* #457: the lens chain reads the pin point EVERY frame (one more ray, none when the round robin just read it); the corona's rays above are as before */
     frame_profile_enter(&frame_profile, job, timer_us_gettime64());
     int samples = 0, lit = 0;
     if (SUN_PROBE_CORE && sun_core_full && sun_core_still(&sun_occ, sun_core_x, sun_core_y)) lit = sun_probe_read(&samples);
@@ -29626,6 +29630,7 @@ static void sun_occl_update(int rays) {
     const float ticks = sun_occ_last_ms ? (float)(now - sun_occ_last_ms) * 0.03f : 1.0f;
     sun_occ_last_ms = now;
     sun_occ.visibility = sun_occl_smooth(sun_occ.visibility, latest, ticks);
+    sun_occ.lens = sun_lens_smooth(sun_occ.lens, sun_lens_latest(&sun_occ), ticks);   /* #457: the lens chain's own fraction */
 }
 
 /* The chain's headers, one lazy upload, once a level. No depth test: OpenCE draws the reflections over the world, only the occlusion fraction gates them (rasterizer_lights.c:928-1197). */
@@ -29858,22 +29863,23 @@ static void og_sun_draw(void) {
     const float vx = shz_vec3_dot(sd, shz_vec3_init(right_axis[0], right_axis[1], right_axis[2])), vy = shz_vec3_dot(sd, shz_vec3_init(up_axis[0], up_axis[1], up_axis[2])),
                 vz = shz_vec3_dot(sd, shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
     if (!(vz > 0.001f)) return;
-    float vis = 1.0f;
+    float vis = 1.0f, lens = 1.0f;
     if (coll_loaded() && !pause_active) {   /* occlusion: two rays a frame of the 12 (SUN_OCC_POINTS), the BSP, scenery and doors, smoothed as the campaign's sun (about 0.1 ms) */
         const uint64_t t0 = timer_us_gettime64();
         sun_occl_update(2);
         vis = (float)sun_occ.visibility * (1.0f / 255.0f);
+        lens = (float)sun_occ.lens * (1.0f / 255.0f);   /* #457 */
         static uint32_t us_acc, frames, rows;   /* a serial row every 600 sun frames, six at most: the occlusion rays' mean time (her #447 cost) */
         us_acc += (uint32_t)(timer_us_gettime64() - t0);
         if (++frames >= 600u && rows < 6u) { rows++; printf("SUN OCCL (OCEAN Zanzibar): 2 rays a frame, mean %lu us, visibility %u / 255, flare %s\n", (unsigned long)(us_acc / frames), (unsigned)sun_occ.visibility, sun_flare_state == 1 ? "on" : "off"); us_acc = 0; frames = 0; }
     }
-    if (vis <= 0.0f) return;
+    if (vis <= 0.0f && lens <= 0.0f) return;
     const float inv = shz_invf(vz);
     const float share = sun_box_share(vx * inv, vy * inv, frustum_x, frustum_y);   /* the chain fades over the screen edge as the campaign's (no pop at the corona's 20 degree cutoff) */
     const int chain = sun_flare_ready();
-    if (chain && share > 0.0f) draw_sun_flare(vx * inv, vy * inv, vz, vis * share);
+    if (chain && share > 0.0f) draw_sun_flare(vx * inv, vy * inv, vz, lens * share);   /* #457: the lens chain's own fraction */
     const float a = sun_glow_strength(vz, 1.0f);
-    if (!(a > 0.0f) || !sun_tex_ready()) return;
+    if (!(a > 0.0f) || vis <= 0.0f || !sun_tex_ready()) return;
     static const float sc[4][2] = { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } };
     float v[4][XF_STRIDE] = { 0 };
     for (int i = 0; i < 4; i++) {
@@ -29924,7 +29930,7 @@ static void draw_sun(void) {
     const int chain = (occl || cine) && sun_flare_ready();   /* no VRAM: the plain corona */
     if (chain) {
         const float inv = shz_invf(sv[2]);
-        draw_sun_flare(sv[0] * inv, sv[1] * inv, sv[2], (cine ? cine_sun_vis : (float)sun_occ.visibility * (1.0f / 255.0f)) * share);
+        draw_sun_flare(sv[0] * inv, sv[1] * inv, sv[2], (cine ? cine_sun_vis : (float)sun_occ.lens * (1.0f / 255.0f)) * share);   /* #457: the lens chain's own fraction; the corona below and the exposure keep `visibility` */
 #if !DCE_MULTIPLAYER
         if (!cine) expo_add(EXPO_CORE_SUN * (float)sun_occ.visibility * (1.0f / 255.0f) * share * shz_clampf(sv[2], 0.0f, 1.0f));   /* #218: the probe's visibility; its flare (z 900) is over the dark already */
 #endif
