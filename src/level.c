@@ -581,6 +581,8 @@ static void player_death_reset(void);
 static void conv_gate_reset(void);   /* F26 conversation gates (below, with level_board_dest) */
 static void conv_gate_frame(void);
 static float player_head=COLL_HEAD,player_fall;
+static uint8_t pausefall_rows, pausefall_probe;   /* #459 diagnostic: PAUSEFALL rows so far this boot (cap PAUSEFALL_ROWS), frames of 'step' rows still owed after a resume */
+#define PAUSEFALL_ROWS 24
 static int player_grounded;
 /* mission_a10 shows each objective as a help banner: show_hud_help_text true, hud_set_help_text N, sleep 120, show_hud_help_text false.
  * hud_set_objective_text itself draws nothing in a10 (its hudg objective colour has no up time, hud_messaging.c:1423). */
@@ -25635,11 +25637,12 @@ static int og_prepare(void) {
                 og_p.glint_width = 150.0f; og_p.glint_strength = 0.9f; og_p.transmission = 0.6f; og_p.wave_scale = 6.25f; og_p.swell = 3.0f; og_p.ripple = 3.0f; og_p.ripple_speed = 4.0f;
                 og_p.wave_dir = 270.0f; og_p.ripple_dir = 90.0f; og_p.calm_width = 18.0f; og_p.calm_strength = 0.25f; og_p.near_wave = 4.0f; og_p.offshore_wave = 1.5f;
                 og_sun_az = 222; og_sun_el = 5; og_sun_set(); og_lift_cm = 0; og_fog = 1; og_env_mode = 1; og_flare_str = 0.25f; og_flare_wash = 0.35f;
-            } else {        /* shot 49 */
-                og_p.tris = 198; og_p.source = OCEAN_SRC_SKY; og_p.reflect = 2.3f; og_p.fresnel_power = 4.0f; og_p.env_mix = 1.0f; og_p.horizon_lift = 17.0f; og_p.body_gain = 0.5f;
+            } else {        /* a30_b: her real-hardware tuning line of 2026-11-20 (panel readout T400 S0 R190 F3.5 E100 HL7 B4.0 GW120 GS50 TR300 FOG1 SAZ222 SEL5 WS8.00 SW210 RP300 RS400 WD280 RD90 CW18 CS10 NW100 OW150 ENV1 LIFT0 SEA-77.90 MW250 DEP1 FL100 WA40), but WATER TRIANGLES at the panel's lowest step (her call): 200 asked = a 11 x 9 grid = 198 triangles (the panel read 390 = 15 x 13) */
+                og_p.tris = OCEAN_TRIS_MIN; og_p.source = OCEAN_SRC_SKY; og_p.reflect = 1.9f; og_p.fresnel_power = 3.5f; og_p.env_mix = 1.0f; og_p.horizon_lift = 7.0f; og_p.body_gain = 4.0f;
                 og_p.glint_width = 120.0f; og_p.glint_strength = 0.5f; og_p.transmission = 3.0f; og_p.wave_scale = 8.0f; og_p.swell = 2.1f; og_p.ripple = 3.0f; og_p.ripple_speed = 4.0f;
-                og_p.wave_dir = 280.0f; og_p.ripple_dir = 90.0f; og_p.calm_width = 18.0f; og_p.calm_strength = 0.1f; og_p.near_wave = 1.0f; og_p.offshore_wave = 1.5f;
+                og_p.wave_dir = 280.0f; og_p.ripple_dir = 90.0f; og_p.calm_width = 18.0f; og_p.calm_strength = 0.1f; og_p.near_wave = 1.0f; og_p.offshore_wave = 1.5f; og_p.mesh_width = 2.5f;
                 og_sun_az = 222; og_sun_el = 5; og_sun_set(); og_lift_cm = 0; og_fog = 1; og_env_mode = 1; og_flare_str = 1.0f; og_flare_wash = 0.4f;
+                og_sea_off = 9.46f;   /* SEA LEVEL -77.90 wu = the sky model's own water plane -87.36 + 9.46: the plane stays the model's, the row's offset starts at +9.46 (what she set on the panel) */
             }
         }
         if (kind == 1 || kind == 4) {   /* Zanzibar: her tuned values (b11 photo, 2026-11-19), the start of every match of this image; b30 (the same clear afternoon family) starts from them too */
@@ -43441,7 +43444,10 @@ resident_fallback:
                 if (ff_start_tap && walk_mode && code_progress != 10) { if (ff_term_menu.open) fft_close(&ff_term_menu); else firefight_overlay_start(); }   /* START closes the terminal's menu first */
             } else if (start_edge && walk_mode && code_progress != 10 && timer_ms_gettime64() >= pause_lock_until_ms) {
                 if(pause_menu && pause_draw) {
+                    const int pf_air = campaign_mode && !grounded && pausefall_rows < PAUSEFALL_ROWS;   /* #459: START while he is in the air */
+                    if (pf_air) { pausefall_rows++; printf("PAUSEFALL open: tick %lu fall %.3f player_fall %.3f grounded %d eye z %.3f vel %.2f,%.2f land freeze %.2f\n", (unsigned long)gameplay.tick, (double)fall_speed, (double)player_fall, grounded, (double)cam[2], (double)walk_vel[0], (double)walk_vel[1], (double)land_freeze); }
                     int action=resident_pause();
+                    if (pf_air && pausefall_rows < PAUSEFALL_ROWS) { pausefall_rows++; pausefall_probe = 2; printf("PAUSEFALL resume: action %d tick %lu fall %.3f player_fall %.3f grounded %d eye z %.3f\n", action, (unsigned long)gameplay.tick, (double)fall_speed, (double)player_fall, grounded, (double)cam[2]); }
                     if(action==3) { if(level_resident_ok(video)) goto resident_revert;paused=5;break; }
                     if(action==4) { paused=6;break; }
                     if(action==14) { checkpoint_valid=0;start_section=0;paused=5;break; }   /* RESTART LEVEL (main.c main_reset_map): no checkpoint to return to, the full status 5 reset of the map */
@@ -43800,6 +43806,7 @@ resident_fallback:
                     }
                     int pm_blocked = 0;
                     PERF_ADD(trace_player);PHYS_JOB(PS_PLAYER, pm_blocked = player_walk_bip(feet, move, heading, aim_fwd, dt, head, &fall_speed, &grounded, &impact, pm_tags ? pm_limits : NULL, walk_vel));
+                    if (pausefall_probe && pausefall_rows < PAUSEFALL_ROWS) { pausefall_probe--; pausefall_rows++; printf("PAUSEFALL step: dt %.4f fall %.3f grounded %d impact %.3f feet z %.3f blocked %d\n", (double)dt, (double)fall_speed, grounded, (double)impact, (double)feet[2], pm_blocked); }   /* #459: two rows after a resume from the air */
 #if SERIAL_VERBOSE
                     {   /* #50 PMOVE (PARITYTEST, SERIAL LOG FULL): the Chief's movement state once a second while the stick moves him (bipeds.c :3033 velocity, :3840 / :3848 limits, :2234 timer) */
                         static uint32_t pmove_ms;
