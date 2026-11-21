@@ -13,7 +13,7 @@ import build_map as bm   # noqa: E402
 
 # step -> the steps (of the same map) that must have run before it
 DEPS = {
-    "object-lights": ["bsp", "bitmaps"], "dynamic-lights": ["placements"], "planar-fog": ["bsp"], "chunk-vis": ["bsp"],
+    "object-lights": ["bsp", "bitmaps"], "dynamic-lights": ["placements"], "planar-fog": ["bsp"], "chunk-vis": ["bsp"], "bsp-chunks": ["bsp"],
     "footsteps": ["collision", "audio"], "matfx": ["bitmaps", "footsteps"], "vehfx": ["matfx"],
     "dialogue": ["audio"], "stitch-music": ["audio"], "discography-arena": ["dialogue"], "weapon-audio": ["weapons", "audio"], "ambient": ["audio"],
     "vehicle-audio": ["audio", "ambient", "vehicles", "attachments"],
