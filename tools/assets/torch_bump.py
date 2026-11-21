@@ -13,7 +13,12 @@ The game image must be built with TORCH_BUMP=1 for the same maps, or (mode 1) th
 record: each converter writes what it baked a listed map with into assets_build/<map>/bake_record.json ("torch_bump": {"bitmaps": "1", "bsp": "1"}; note()),
 and `make disc` refuses an image whose TORCH_BUMP is not what every listed map was baked with (check(); `python tools/assets/torch_bump.py --check 0|1`).
 A record without the key (a bake from before this switch) reads as "0".
-The lean set (240 KB of VRAM at most, 98 % of b40's bumped triangles): seven metal maps at 128, the two cliff maps at 64 (they repeat 3 to 12 times)."""
+The lean set (240 KB of VRAM at most, 98 % of b40's bumped triangles): seven metal maps at 128, the two cliff maps at 64 (they repeat 3 to 12 times).
+F-TORCH-BUMP-ROLLOUT (her GO 2026-11-21): a10 and d40 join. Their senv materials already carry the bump layer in the baked BSP (the Pillar of Autumn rule of convert_bsp.py detail_layers), so
+only the bump bitmaps change side and the list below decides which layers are drawn. MODES gives a map its own mode when DCE_TORCH_BUMP=1: a10 and d40 are "layers" (the base pictures keep
+the baked metal relief: NORMAL MAPS off is byte for byte what the map draws today, the a10 command display and nav wall screens included); b40 stays "1" (clean base). DCE_TORCH_BUMP=layers
+still forces layers on every listed map. FROZEN: bump maps a listed map must keep drawing exactly as before (a10's monitors screen, F78 / F82): never listed, never dropped by the "only the
+listed bump maps" rule of convert_bsp.py. The step stamps do not key on DCE_TORCH_BUMP: switch the mode with DCE_STEP_STAMPS=off for the bitmaps and bsp steps."""
 import json
 import os
 import sys
@@ -31,22 +36,49 @@ MAPS = {
         r"levels\b40\bitmaps\b40_cliff_wall_bump": 64,
         r"levels\b40\bitmaps\b40_cliff_snow_bump": 64,
     },
+    # census of the baked BSPs (index count under each bump layer, a10a-g): steel 35.5 %, tech rack plate 29.4, panel strip 24.2, panel generic 7.0 = 96.2 %; 4 x 128 = 128 KB VRAM
+    "a10": {
+        r"levels\a10\bitmaps\steel bump": 128,
+        r"levels\a10\bitmaps\tech rack plate bump": 128,
+        r"levels\a10\bitmaps\panel strip bump": 128,
+        r"levels\a10\bitmaps\panel generic bump": 128,
+    },
+    # census (d40 terrain + a-h): tech rack plate 26.5 %, steel 25.5, panel strip 19.3, large lt steel 7.5, panel generic 5.8, burn panel scuff 3.8, poa-tile 2.9 = 91.3 %;
+    # 2 x 128 + 5 x 64 = 104 KB (the end-of-load headroom of d40 was 121 KB over the reserve, b13: the budget)
+    "d40": {
+        r"levels\a10\bitmaps\tech rack plate bump": 128,
+        r"levels\a10\bitmaps\steel bump": 128,
+        r"levels\a10\bitmaps\panel strip bump": 64,
+        r"levels\d40\bitmaps\large lt steel_bump": 64,
+        r"levels\a10\bitmaps\panel generic bump": 64,
+        r"levels\a10\bitmaps\burn panel scuff bump": 64,
+        r"scenery\vehicles\poa\bitmaps\poa-tile bump": 64,
+    },
 }
+MODES = {"a10": "layers", "d40": "layers"}   # DCE_TORCH_BUMP=1: a map not here takes "1" (b40: clean base); these keep their baked relief
+FROZEN = {"a10": (r"levels\a10\bitmaps\monitors bump",)}   # F78 / F82: the monitors screen's bump, drawn by level.c BUMP_SCREEN_SHADER exactly as before
 
 
-def mode():
-    """"0" (off), "1" (clean base pictures, the live bump is the relief) or "layers" (baked relief kept, the live bump on top)."""
+def mode(map_id=None):
+    """"0" (off), "1" (clean base pictures, the live bump is the relief) or "layers" (baked relief kept, the live bump on top). With DCE_TORCH_BUMP=1 a map in MODES takes its own."""
     v = os.environ.get("DCE_TORCH_BUMP")
-    return v if v in ("1", "layers") else "0"
+    if v not in ("1", "layers"):
+        return "0"
+    return MODES.get(map_id, v) if v == "1" else v
 
 
 def enabled():
-    return mode() != "0"
+    return os.environ.get("DCE_TORCH_BUMP") in ("1", "layers")
 
 
-def keeps_relief():
+def keeps_relief(map_id=None):
     """True in "layers" mode: the base pictures keep the relief baked from their bump map."""
-    return mode() == "layers"
+    return mode(map_id) == "layers"
+
+
+def frozen(map_id, bump_path):
+    """True for a bump map the map must keep drawing as before (F78 / F82): the listed-maps-only rule never drops it."""
+    return bool(bump_path) and bump_path.lower() in FROZEN.get(map_id, ())
 
 
 def listed(map_id):
@@ -72,7 +104,7 @@ def note(map_id, map_dir, part):
     if map_id not in MAPS:
         return
     rec = _read(map_dir)
-    rec.setdefault(KEY, {})[part] = mode()
+    rec.setdefault(KEY, {})[part] = mode(map_id)
     tmp = Path(map_dir) / (RECORD + ".tmp")
     tmp.write_text(json.dumps(rec, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     tmp.replace(Path(map_dir) / RECORD)

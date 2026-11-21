@@ -919,6 +919,14 @@ static float bump_far;
 static int torch_normal;   /* her spec 2026-11-20: the NORMAL MAPS row (video_apply_options, from the video_t at the level's start or a pause resume): 0 = no listed bump layer loads at the next load (VRAM 0) and the pass does not run */
 static int torch_bump_map;                     /* this level takes the pass */
 static int torch_bump_vertex;                  /* the detail transform writes the torch's strength (set round a bump layer's draw only) */
+/* F-TORCH-BUMP-ROLLOUT (her GO 2026-11-21): the maps of tools/assets/torch_bump.py MAPS. a10's monitors screen (BUMP_SCREEN_SHADER, F78 / F82) is NOT a torch layer: it keeps its own distance and its
+ * own pass whatever the torch does (bump_screen_material). GUNFIRE (her 2026-11-21 addition, the player's weapon only): the muzzle light of level.c muzzle_lights lights the relief the way the torch does
+ * (torch_muzzle_frame, once a frame: its view space position and weight; OpenCE weapons.c:1044-1060, objects.c:3472, object_lights.c:853), strength = saturate(torch + muzzle). */
+#define TORCH_BUMP_MUZZLE_MAX 3.5f             /* the largest muzzle light radius (sniper 3) + the pad: the keep-pool's reach on a torch map */
+#define TORCH_BUMP_MUZZLE_PAD 0.5f             /* wu past the muzzle light's radius the pass still draws */
+static float torch_mz[3], torch_mz_w, torch_mz_inv_r2;   /* the player's muzzle light in view space, its weight (0 none), 1 / radius^2 */
+static float torch_bump_reach = TORCH_BUMP_RANGE_WU;     /* the torch layers' draw range this frame: the range, or past the muzzle light's while it is lit */
+static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP_B40 || map == MAP_D40; }
 #endif
 static float bump_screen_far = 3.0f;         /* video_bump_distance of the video options (video_apply_options); Balanced until they are read */
 static int bump_screens;
@@ -3940,7 +3948,7 @@ static int load_assets(const char *name) {
         material_texture[i] = materials[i].base == 0xFFFFFFFFu ? -1 : find_entry(materials[i].base, 0);
     }
 #if TORCH_BUMP
-    torch_bump_map = map_current() == MAP_B40 && torch_normal;   /* NORMAL MAPS off: no listed bump layer gets a texture (material_detail_texture -1), so nothing uploads */
+    torch_bump_map = torch_bump_listed(map_current()) && torch_normal;   /* NORMAL MAPS off: no listed bump layer gets a texture (material_detail_texture -1), so nothing uploads */
 #endif
     if (detail_layers && counts[0]) {
         material_detail_texture = malloc(counts[0] * sizeof(*material_detail_texture));
@@ -3951,8 +3959,9 @@ static int load_assets(const char *name) {
                 const bsp_detail_layer *d = &detail_layers[i * 2 + l];
                 const int bump_layer = (d->func & DETAIL_LAYER_BUMP) != 0;
 #if TORCH_BUMP
-                const int screen = bump_layer && ((map_current() == MAP_A10 && materials[i].shader == BUMP_SCREEN_SHADER) || torch_bump_map);   /* F-TORCH-BUMP-B40: b40's listed bump layers too */
-                bump_screens |= screen && !torch_bump_map;
+                const int a10_screen = bump_layer && map_current() == MAP_A10 && materials[i].shader == BUMP_SCREEN_SHADER;
+                const int screen = a10_screen || (bump_layer && torch_bump_map);   /* F-TORCH-BUMP-B40: the listed maps' bump layers too (the rollout: a10 and d40 as well) */
+                bump_screens |= a10_screen;
 #else
                 const int screen = bump_layer && map_current() == MAP_A10 && materials[i].shader == BUMP_SCREEN_SHADER;   /* F-BUMP-REMOVE: the only bump layer left */
                 bump_screens |= screen;
@@ -3962,7 +3971,7 @@ static int load_assets(const char *name) {
             }
         bump_far = bump_screens ? bump_screen_far : 0.0f;   /* bump_screen_far is the last video_apply_options' (video_setup runs before the load) */
 #if TORCH_BUMP
-        if (torch_bump_map) bump_far = TORCH_BUMP_RANGE_WU;
+        if (torch_bump_map) bump_far = shz_fmaxf(bump_far, TORCH_BUMP_RANGE_WU + TORCH_BUMP_MUZZLE_PAD);   /* a10: the monitors screen's distance stays when it is the larger */
 #endif
     }
     if (world_env && counts[0]) {
@@ -4948,14 +4957,23 @@ static detail_fade_t detail_fade_test(float far) {
 
 static uint32_t bump_parameters;   /* zero outside native bump draws; constant even across near-plane clipping */
 #if TORCH_BUMP
-/* F-TORCH-BUMP-B40: the bump layer's strength at a view-space point (z = depth), 0..1: the flashlight's power x the cone about the view axis x the range.
+static inline int torch_bump_lit(void) { return flash.power > 0.0f || torch_mz_w > 0.0f; }   /* the torch or the player's muzzle light is the light */
+/* F-TORCH-BUMP-B40: the bump layer's strength at a view-space point (z = depth), 0..1: the flashlight's power x the cone about the view axis x the range (+ the player's muzzle light, the rollout).
  * pack_color turns it into the overlay's grey (1 - strength: white leaves the frame as it is), Gouraud between the vertices: the pool's edge is soft. */
 static inline float torch_bump_strength(shz_vec3_t p) {
     if (p.z <= 0.0f) return 0.0f;
-    const float r2 = shz_vec3_magnitude_sqr(p);
-    const float c2 = p.z * p.z * shz_invf(r2 + 1.0e-12f);
-    return flash.power * shz_smoothstepf(c2, TORCH_BUMP_COS2_OUTER, TORCH_BUMP_COS2_INNER) *
-           (1.0f - shz_smoothstepf(shz_sqrtf(r2), TORCH_BUMP_RANGE_WU * TORCH_BUMP_RANGE_FADE, TORCH_BUMP_RANGE_WU));
+    float s = 0.0f;
+    if (flash.power > 0.0f) {
+        const float r2 = shz_vec3_magnitude_sqr(p);
+        const float c2 = p.z * p.z * shz_invf(r2 + 1.0e-12f);
+        s = flash.power * shz_smoothstepf(c2, TORCH_BUMP_COS2_OUTER, TORCH_BUMP_COS2_INNER) *
+            (1.0f - shz_smoothstepf(shz_sqrtf(r2), TORCH_BUMP_RANGE_WU * TORCH_BUMP_RANGE_FADE, TORCH_BUMP_RANGE_WU));
+    }
+    if (torch_mz_w > 0.0f) {   /* the player's muzzle light: omni, 1 - d^2 / r^2 as muzzle_glow_object; the two lights share the camera's light direction, so they add and cap at 1 */
+        const float dd = shz_mag_sqr3f(p.x - torch_mz[0], p.y - torch_mz[1], p.z - torch_mz[2]);
+        s += torch_mz_w * shz_saturatef(1.0f - dd * torch_mz_inv_r2);
+    }
+    return shz_saturatef(s);
 }
 #endif
 
@@ -5745,6 +5763,9 @@ static inline __attribute__((always_inline)) void xform_chunk(const bsp_chunk *c
 /* Squared reach of the detail pass (draw_detail's far_sq): a chunk beyond it is never detail-drawn, so it is not kept. */
 static inline float detail_pool_sq(void) {
     float f = shz_fmaxf(detail_far, bump_far);
+#if TORCH_BUMP
+    if (torch_bump_map) f = shz_fmaxf(f, TORCH_BUMP_MUZZLE_MAX);   /* the largest muzzle pool (sniper radius 3 + pad), not this frame's reach: the pool is read before the frame's muzzle note */
+#endif
     return f * f;
 }
 
@@ -15470,6 +15491,27 @@ static void muzzle_light_note(int owner, const float pos[3], unsigned kind) {
     m->live = 1;
 }
 static void muzzle_lights_forget(void) { memset(muzzle_lights, 0, sizeof(muzzle_lights)); }
+#if TORCH_BUMP
+/* F-TORCH-BUMP-ROLLOUT: once a frame before the bump pass: the PLAYER'S muzzle light (owner -1, lit on this tick or the last as muzzle_glow_object reads it) in view space, with its weight and reach.
+ * No enemy flash (her call: the effect is not visible far away), none in a cutscene (muzzle_light_note makes none there) or on a map that does not take the pass. */
+static void torch_muzzle_frame(void) {
+    torch_mz_w = 0.0f;
+    torch_bump_reach = TORCH_BUMP_RANGE_WU;
+    if (!torch_bump_map || cinema_mode) return;
+    for (int k = 0; k < MUZZLE_LIGHTS_MAX; k++) {
+        const muzzle_light_t *m = &muzzle_lights[k];
+        if (!m->live || m->owner != -1 || gameplay.tick - m->tick > 1u) continue;
+        const float rad = muzzle_light_def[m->kind].radius;
+        shz_xmtrx_load_3x4(&view_mat);
+        const shz_vec3_t v = shz_xmtrx_transform_point3(shz_vec3_init(m->pos[0], m->pos[1], m->pos[2]));
+        torch_mz[0] = v.x; torch_mz[1] = v.y; torch_mz[2] = v.z;
+        torch_mz_inv_r2 = shz_invf(rad * rad);
+        torch_mz_w = 1.0f;
+        torch_bump_reach = shz_fmaxf(TORCH_BUMP_RANGE_WU, rad + TORCH_BUMP_MUZZLE_PAD);
+        return;
+    }
+}
+#endif
 /* #182: a muzzle light lit on this tick or the last (weapons.c:1054), into the ambient of a sphere it reaches: gain x colour x (1 - d^2 / r^2); gain MUZZLE_GLOW_K
  * for an object and for the first person gun and arms alike. */
 static void muzzle_glow_object(const float c[3], float r, objlight_lighting_t *L, float gain) {
@@ -25037,7 +25079,15 @@ static void draw_detail(void) {
         draw_model_detail(0);   /* objects first: they are the nearer, smaller set (rocks, trunks) */
     detail_xf_chunk = NULL;   /* draw_part reused xf */
     const float detail_far_sq = detail_far * detail_far;
-    const float bump_far_sq = bump_far * bump_far;
+#if TORCH_BUMP
+    torch_muzzle_frame();   /* F-TORCH-BUMP-ROLLOUT: the player's muzzle light, once a frame */
+#endif
+#if TORCH_BUMP
+    const float bump_far_eff = torch_bump_map && torch_normal ? shz_fmaxf(bump_far, torch_bump_reach) : bump_far;   /* the muzzle light's reach can pass the load's cut (a sniper shot on b40) */
+#else
+    const float bump_far_eff = bump_far;
+#endif
+    const float bump_far_sq = bump_far_eff * bump_far_eff;
     const float flow_far = far_gameplay < FLOW_REACH ? far_gameplay : FLOW_REACH, flow_far_sq = flow_far * flow_far;
     const float far_sq = detail_far_sq > bump_far_sq ? detail_far_sq : bump_far_sq;
     const float loop_far_sq = flow_materials && flow_far_sq > far_sq ? flow_far_sq : far_sq;
@@ -25065,6 +25115,13 @@ static void draw_detail(void) {
             const bsp_detail_layer *layer = &detail_layers[c->material * 2 + l];
             int is_bump = (layer->func & DETAIL_LAYER_BUMP) != 0;
             float layer_far = is_bump ? bump_far : wrow && l == 0 ? flow_far : detail_far;
+#if TORCH_BUMP
+            int torch_layer = 0;
+            if (is_bump && torch_bump_map) {   /* F-TORCH-BUMP-ROLLOUT: bump_far (the loop's cut) is the larger of the torch's and a10's monitors screen's: each layer keeps its OWN distance and fade */
+                torch_layer = !(map_current() == MAP_A10 && materials[c->material].shader == BUMP_SCREEN_SHADER);
+                layer_far = torch_layer ? torch_bump_reach : bump_screen_far;   /* the torch layer: the range, or past the muzzle light's while it is lit; the screen: its video option, as before */
+            }
+#endif
             if (material_detail_texture[c->material][l] < 0 || layer_far <= 0.0f || d > layer->far_sq || d > layer_far * layer_far)
                 continue;
             if (is_bump && entries[material_detail_texture[c->material][l]].fmt != TEX_FMT_BUMP)
@@ -25079,11 +25136,11 @@ static void draw_detail(void) {
             const pvr_poly_hdr_t *header = is_bump || func == DETAIL_FUNC_MUL ? GPU_TEXTURE_HDR(t, detail_mul) : &t->detail_mul2;
             detail_offset_n = is_bump ? 0.0f : func == DETAIL_FUNC_MUL ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;
 #if TORCH_BUMP
-            if (is_bump && torch_bump_map && (!torch_normal || flash.power <= 0.0f)) continue;   /* the torch is the light: off, no pass; NORMAL MAPS switched off in a level stops it at once (its textures stay until the level ends) */
+            if (torch_layer && (!torch_normal || !torch_bump_lit())) continue;   /* the torch (or the player's muzzle light) is the light: off, no pass; NORMAL MAPS switched off in a level stops it at once (its textures stay until the level ends) */
 #endif
             if (is_bump && !bump_setup(c)) continue;
 #if TORCH_BUMP
-            if (is_bump && torch_bump_map) { torch_bump_vertex = 1; detail_xf_chunk = NULL; }   /* this layer's vertex colours are its own */
+            if (torch_layer) { torch_bump_vertex = 1; detail_xf_chunk = NULL; }   /* this layer's vertex colours are its own */
 #endif
             water_rows_t rows;
             if (l == 0 && !is_bump && water_ripple_step && wrow && !(wrow->flags & FLOW_ROW) && water_rows_read(&detail_layers[c->material * 2 + 1], &rows)) {
@@ -28449,7 +28506,7 @@ static void video_apply_options(const video_t *video) {
 #endif
     bump_far = bump_screens ? bump_screen_far : 0.0f;
 #if TORCH_BUMP
-    if (torch_bump_map && torch_normal && material_detail_texture) bump_far = TORCH_BUMP_RANGE_WU;
+    if (torch_bump_map && torch_normal && material_detail_texture) bump_far = shz_fmaxf(bump_far, TORCH_BUMP_RANGE_WU + TORCH_BUMP_MUZZLE_PAD);
 #endif
     object_far = video_object_distance[video_option(video ? video->object_distance : -1, VIDEO_OBJECT_DISTANCE_COUNT,
                                                     VIDEO_OBJECT_DISTANCE_DEFAULT)];   /* 0 = the far clip (object_reach) */
