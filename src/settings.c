@@ -5,7 +5,8 @@
 #include "theatre.h"
 #include "video_grade.h"   /* VIDEO BRIGHTNESS / CONTRAST: the step range (plain header) */
 
-#define VERSION 43   /* v43 (her picks 2026-11-02, F-PRESETS-V43): new presets (menu.c video_presets; the v42 rows are v42_presets), DRAW DISTANCE value DYNAMIC (byte 304 = 102; 101 is now
+#define VERSION 44   /* v44 (her spec 2026-11-20): FIDELITY is a preset again (active: Performance, Balanced, Fidelity); EFFECTS NORMAL MAPS and DIFFRACTION in byte 363 bits 4-5; SH4DER EYE, SH4FTS and BOX at OFF (hidden defaults). Every save before it is dropped: SETTINGS_GENERATION 3 (settings.h), so the defaults load and only the unlocks, RECORDINGS and the MULTIPLAYER name carry over. An older build refuses a v44 save.
+                      * v43 (her picks 2026-11-02, F-PRESETS-V43): new presets (menu.c video_presets; the v42 rows are v42_presets), DRAW DISTANCE value DYNAMIC (byte 304 = 102; 101 is now
                       * DYNAMIC (STRONG), the v39-42 DYNAMIC), OBJECT DETAIL value 5 = DYNAMIC (0 is now DYNAMIC (STRONG)), WATER RIPPLES a QUALITY knob, byte 327 bit 2 the
                       * EXPERIENCE question. A v42 (or older) save that is exactly a v42 preset (WATER RIPPLES not compared) takes the v43 preset, its WATER RIPPLES and, when the lens was
                       * the preset's, its FOV; any other mix keeps every value (old DYNAMIC values read STRONG, what they did). AGE is the default 30 again (2026-11-04): a saved AGE is read as saved, none is changed on load. Older saves count the
@@ -282,7 +283,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[327] = (uint8_t)((m->theme != 0) | (m->theme_asked ? 2 : 0) | (m->experience_asked ? 4 : 0) | (m->video.shader_mip_bias ? 0 : 8) | (m->mp_crossplay & MENU_XPLAY_SAVED));   /* bit 3: MIP BIAS 1.00 (inverted: 0.75 when clear); bits 4, 5: UI-13 PC CROSSPLAY, bit 6 LAN XBOX (both ELFs keep them); bit 7: RETIRED (was SKULLS > GRUNT BIRTHDAY PARTY, #33; the skull is a profile skull now: written 0, ignored on read, no version step) */
     for (int i = 0; i < 4; i++) out[330 + i] = (uint8_t)(m->played >> (8 * i));
     memcpy(out + 335, m->mp_name, MENU_MP_NAME_LEN);   /* UI-09 NAME, 8 B, 0 ends it; the campaign ELF writes it too */
-    out[SETTINGS_SIZE_OPTIONAL_SHAKE] = (uint8_t)((m->weapon_shake ? 0 : 1) | (m->filter_asked ? 2 : 0) | (m->video.eye_adapt != VIDEO_EYE_ANY ? 4 | (m->video.eye_adapt ? 8 : 0) : 0) | (m->video.hud_size & 3) << 4);   /* bit 6: RETIRED (#276 AUTO FLASHLIGHT, removed 2026-11-11: written 0, ignored on read) */   /* HUD SIZE: bits 4-5 (an older save: 0 = 100 %; an older build reads bits 0-3 only) */   /* #218 EYE ADAPT: bit 2 stored, bit 3 ON */   /* #173 WEAPON SHAKE, byte 344 bit 0 = OFF (inverted: a save without the byte reads ON); #212 bit 1 the TV FILTER question answered (a save without it asks once); no version step */
+    out[SETTINGS_SIZE_OPTIONAL_SHAKE] = (uint8_t)((m->weapon_shake ? 0 : 1) | (m->filter_asked ? 2 : 0) | (m->video.hud_size & 3) << 4);   /* bit 6: RETIRED (#276 AUTO FLASHLIGHT, removed 2026-11-11: written 0, ignored on read) */   /* HUD SIZE: bits 4-5 (an older save: 0 = 100 %; an older build reads bits 0-3 only) */   /* #218 EYE ADAPT: bits 2-3 not written since her order 2026-11-20 (an old save's bits are ignored) */   /* #173 WEAPON SHAKE, byte 344 bit 0 = OFF (inverted: a save without the byte reads ON); #212 bit 1 the TV FILTER question answered (a save without it asks once); no version step */
     out[334] = m->mp_armour;   /* UI-09: written by the campaign ELF too, so a campaign save keeps the MULTIPLAYER armour */
     out[326] = (uint8_t)(m->video.shader_water < 0 ? 0 : m->video.shader_water > VIDEO_WATER_RIPPLE_STEPS ? VIDEO_WATER_RIPPLE_STEPS : m->video.shader_water);
 #if SHADERS_TEST
@@ -297,7 +298,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[SETTINGS_SIZE_ROD] = (uint8_t)((m->controls.rod_on != 0) | (m->controls.rod_level != 0) << 1 | (m->controls.second_stick > 0 && m->controls.second_stick < STICK2_MODES ? m->controls.second_stick : 0) << 2);   /* FISHING ROD (EXP); #442 SECOND STICK */
     for (int i = 0; i < 3; i++) out[SETTINGS_SIZE_ROD + 1 + i] = (uint8_t)m->controls.rod_rest[i];
 #if PVR_FX_SUBSET
-    out[SETTINGS_SIZE_FX] = (uint8_t)(128 | (m->video.fx_bloom_on == 1) | (m->video.fx_rays_on == 1) << 1 | (m->video.fx_vig != 0) << 2 | (m->video.fx_grain != 0) << 3);   /* BLOOM / GODRAYS / VIGNETTE / GRAIN: bit 7 = written */
+    out[SETTINGS_SIZE_FX] = (uint8_t)(128 | (m->video.fx_bloom_on == 1) | (m->video.fx_rays_on == 1) << 1 | (m->video.fx_vig != 0) << 2 | (m->video.fx_grain != 0) << 3 | (m->video.fx_normal == 1) << 4 | (m->video.fx_diffraction == 1) << 5);   /* BLOOM / GODRAYS / VIGNETTE / GRAIN: bit 7 = written; v44: bit 4 NORMAL MAPS, bit 5 DIFFRACTION */
 #endif
     out[343] = (uint8_t)(m->video.crt_filter >= 0 && m->video.crt_filter < VIDEO_CRT_COUNT ? m->video.crt_filter : VIDEO_CRT_OFF);   /* FILTER (#155): byte 343, optional, no version step */
     memcpy(out, "HALO", 4);
@@ -399,7 +400,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->video.shader_mip_bias = !(version >= 43 && size >= SETTINGS_SIZE_V42 && (data[327] >> 3 & 1));   /* MIP BIAS (release 0.5.5, no version step): bit 3 set = 1.00; an older save: 0.75, every preset's */
     m->video.campaign_fov = VIDEO_FOV_ANY;
     m->video.shader_water = size >= SETTINGS_SIZE_V40 + 1 && data[326] <= VIDEO_WATER_RIPPLE_STEPS ? data[326] : 0;
-    m->video.eye_adapt = size > SETTINGS_SIZE_OPTIONAL_SHAKE && (data[SETTINGS_SIZE_OPTIONAL_SHAKE] & 4) ? (data[SETTINGS_SIZE_OPTIONAL_SHAKE] >> 3 & 1) : VIDEO_EYE_ANY;   /* #218: not stored = the wildcard, resolved at the end */
+    m->video.eye_adapt = 0;   /* #218 EYE ADAPT: the row is gone (her order 2026-11-20); an old save's bits 2-3 are ignored */
 #if SHADERS_TEST
     m->video.shader_grass = version >= 42 && size >= SETTINGS_SIZE_TEST && data[328] < VIDEO_GRASS_VALUES ? data[328] : 0;
     m->video.shader_snow = version >= 42 && size >= SETTINGS_SIZE_TEST && data[329] < VIDEO_SNOW_VALUES ? data[329] : 0;
@@ -410,8 +411,10 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     if (size > SETTINGS_SIZE_FX && (data[SETTINGS_SIZE_FX] & 128)) {   /* her spec 2026-11-12: the player's On / Off rows */
         m->video.fx_bloom_on = data[SETTINGS_SIZE_FX] & 1; m->video.fx_rays_on = data[SETTINGS_SIZE_FX] >> 1 & 1;
         m->video.fx_vig = data[SETTINGS_SIZE_FX] >> 2 & 1; m->video.fx_grain = data[SETTINGS_SIZE_FX] >> 3 & 1;
+        m->video.fx_normal = data[SETTINGS_SIZE_FX] >> 4 & 1; m->video.fx_diffraction = data[SETTINGS_SIZE_FX] >> 5 & 1;   /* v44 */
     } else {   /* a save without them: BLOOM / GODRAYS take the QUALITY preset's (below), VIGNETTE and GRAIN OFF (her change 2026-11-12) */
         m->video.fx_bloom_on = m->video.fx_rays_on = VIDEO_EYE_ANY; m->video.fx_vig = m->video.fx_grain = 0;
+        m->video.fx_normal = m->video.fx_diffraction = VIDEO_EYE_ANY;   /* v44: the preset's column (below) */
     }
 #endif
     m->subtitles = size > SETTINGS_SIZE_SUBS && data[SETTINGS_SIZE_SUBS] <= MENU_SUBS_ON ? data[SETTINGS_SIZE_SUBS] : MENU_SUBS_FOLLOW;   /* a shorter save: follow the language */
@@ -763,11 +766,16 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         const int preset = video_preset_of(&m->video);
         m->video.campaign_fov = preset == VIDEO_PRESET_CUSTOM ? 70 : video_preset_fov(preset);
     }
-    if (m->video.eye_adapt == VIDEO_EYE_ANY) m->video.eye_adapt = video_preset_of(&m->video) != VIDEO_PRESET_PERFORMANCE;   /* #218: a save from before it takes its preset's (Performance OFF), any mix ON */
+    /* #218 EYE ADAPT: no row, always OFF (her order 2026-11-20): nothing to resolve */
 #if PVR_FX_SUBSET
     if (m->video.fx_bloom_on == VIDEO_EYE_ANY || m->video.fx_rays_on == VIDEO_EYE_ANY) {   /* a save without them: the preset's (Performance OFF, the rest ON), any mix ON */
         const int on = video_preset_of(&m->video) != VIDEO_PRESET_PERFORMANCE;
         m->video.fx_bloom_on = m->video.fx_rays_on = (int8_t)on;
+    }
+    if (m->video.fx_normal == VIDEO_EYE_ANY || m->video.fx_diffraction == VIDEO_EYE_ANY) {   /* v44 NORMAL MAPS, DIFFRACTION: a save without the bits takes its preset's column (CUSTOM reads as Balanced's) */
+        const int pr = video_preset_of(&m->video), p = pr == VIDEO_PRESET_CUSTOM ? VIDEO_PRESET_DEFAULT : pr;
+        if (m->video.fx_normal == VIDEO_EYE_ANY) m->video.fx_normal = (int8_t)video_preset_rows[p].fx_normal;
+        if (m->video.fx_diffraction == VIDEO_EYE_ANY) m->video.fx_diffraction = (int8_t)video_preset_rows[p].fx_diffraction;
     }
 #endif
     video_preset_rows = rows_in_force;

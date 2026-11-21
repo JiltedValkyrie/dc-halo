@@ -70,13 +70,18 @@ static const row_cost_t table[] = {
     { VROW_PARTICLES, 4, "README presets table: sprite counts", { { 1, 1, 0 }, { 1, 1, 0 }, { 2, 2, 0 }, { 4, 4, 0 } } },
 #if PVR_FX_SUBSET
     /* The On / Off effect rows (her spec 2026-11-12; #311: all five are OFF on Performance, so the preset draws no full-screen layer). Off = nothing; On by the VRAM and passes of docs/plans/FEATURE_GAPS.md
-     * F-EFFECTS-CAMERA-LIGHTING (Cortana's estimates, none measured on hardware): BLOOM the 17 KB glow map and its box passes, GODRAYS the 16 KB SH4FTS map and the ray copies (both read the frame back: CPU 1),
+     * F-EFFECTS-CAMERA-LIGHTING (Cortana's estimates, none measured on hardware): BLOOM the 17 KB glow map and its box passes, GODRAYS the ray copies (they read the frame back: CPU 1; the 16 KB SH4FTS map is DIFFRACTION's row),
      * EYE ADAPT the frame read and one full-screen quad, VIGNETTE one mesh of quads, GRAIN the 8 KB tile and one full-screen quad. VRAM 1 = under 20 KB (the 8 KB matcap is 1 too); AICA 0. */
     { VROW_BLOOM_ON, 2, "F-EFFECTS-CAMERA-LIGHTING: 17 KB glow map, box passes; an estimate", { { 0, 0, 0 }, { 1, 2, 1 } } },
-    { VROW_GODRAYS_ON, 2, "F-EFFECTS-CAMERA-LIGHTING: 16 KB SH4FTS map, ray copies; an estimate", { { 0, 0, 0 }, { 1, 2, 1 } } },
+    { VROW_GODRAYS_ON, 2, "F-EFFECTS-CAMERA-LIGHTING: ray copies and the frame read; an estimate", { { 0, 0, 0 }, { 1, 2, 0 } } },
     { VROW_EYE_ADAPT, 2, "F-EFFECTS-CAMERA-LIGHTING: frame read, one full-screen quad; an estimate", { { 0, 0, 0 }, { 1, 1, 0 } } },
     { VROW_FX_VIG, 2, "F-EFFECTS-CAMERA-LIGHTING: one mesh of quads; an estimate", { { 0, 0, 0 }, { 0, 1, 0 } } },
     { VROW_FX_GRAIN, 2, "F-EFFECTS-CAMERA-LIGHTING: 8 KB tile, one full-screen quad; an estimate", { { 0, 0, 0 }, { 0, 1, 1 } } },
+    /* DIFFRACTION (her spec 2026-11-20): the SH4FTS pass at 0.65 with GODRAYS on: its 16 KB shade map and one more pass over the frame. An estimate, none measured.
+     * (her spec 2026-11-20: the SH4FTS map is counted here only, not in the GODRAYS row). */
+    { VROW_DIFFRACTION, 2, "F-EFFECTS-CAMERA-LIGHTING: SH4FTS 16 KB shade map, one pass; an estimate", { { 0, 0, 0 }, { 0, 1, 1 } } },
+    /* NORMAL MAPS (her spec 2026-11-20, F-TORCH-BUMP-B40): b40 only, at most 240 KB of VRAM there (NOT measured, the fit ladder pays it); 0 on every other map. Scale 3 is the Lead's call. */
+    { VROW_NORMAL_MAPS, 2, "F-TORCH-BUMP-B40: at most 240 KB on b40 only; not measured", { { 0, 0, 0 }, { 0, 0, 3 } } },
 #endif
 };
 
@@ -137,6 +142,8 @@ int video_cost_of(const video_t *v, video_row_id_t row, video_cost_t *cost) {
         case VROW_EYE_ADAPT: value = v->eye_adapt == 1; break;
         case VROW_FX_VIG: value = v->fx_vig != 0; break;
         case VROW_FX_GRAIN: value = v->fx_grain != 0; break;
+        case VROW_DIFFRACTION: value = v->fx_rays_on == 1 && v->fx_diffraction == 1; break;   /* her spec 2026-11-20: only with GODRAYS */
+        case VROW_NORMAL_MAPS: value = v->fx_normal == 1; break;
 #endif
         default: return 0;
     }

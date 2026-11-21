@@ -792,7 +792,7 @@ static const mw_hint_t hints_back[1] = { { MW_BTN_B, "BACK" } };   /* UI-13: a f
 /* Distances are shown in metres: Halo's world unit (wu) is 10 feet = 3.048 m (the cyborg's 0.70 wu standing height is the Chief's 2.13 m). Only the shown number changes. */
 static int metres(float wu) { return (int)(wu * 3.048f + 0.5f); }
 
-static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< BALANCED >", "< BALANCED >", "< CUSTOM >" };   /* rows 2 and 3 are never shown (menu.h VIDEO_PRESETS_ACTIVE 2: a save that held one reads BALANCED); her call 2026-11-15: their old names are gone from the player's text */
+static const char *const presets[] = { "< PERFORMANCE >", "< BALANCED >", "< FIDELITY >", "< BALANCED >", "< CUSTOM >" };   /* row 3 (the XTREME row) is never shown (menu.h VIDEO_PRESETS_ACTIVE 3: an old XTREME save reads BALANCED); her spec 2026-11-20: FIDELITY is a preset again */
 static const char *const margins[] = { "< NONE >", "< SMALL >", "< MEDIUM >", "< LARGE >" };
 static const char *const crt_filter_names[VIDEO_CRT_COUNT] = { "OFF", "CRT (FLATSCREEN)", "AERIALS", "REC ROOM" };   /* FILTER (#155; Gouache 2026-11-09: DAD'S TV -> AERIALS, GRAMPA'S TV -> REC ROOM) */
 /* Value names say what the value does (user 2026-10-21); the notes say what an option does (user 2026-10-24) and may name its cost in plain words, never a judgement
@@ -923,13 +923,6 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "WEAPON SHAKE"; *note = m->weapon_shake ? "Your view kicks with each shot." : "A steady view when you fire.";
             lang_snprintf(value, cap, "%s", m->weapon_shake ? "ON" : "OFF"); break;
 #if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
-        case VROW_EYE_ADAPT:   /* #218 (Gouache's note rules: what, not how); the campaign ELF's row only */
-#if PVR_FX_SUBSET
-            *label = "EYE ADAPT"; *note = v->eye_adapt ? "The view adapts to bright and dark." : "The view does not adapt to bright and dark.";   /* her spec 2026-11-12: the SH4DER EYE (0.40) replaces the old darkening */
-#else
-            *label = "EYE ADAPT"; *note = v->eye_adapt ? "A bright light dims what is around it a little." : "Bright lights leave the rest of the view as it is.";
-#endif
-            lang_snprintf(value, cap, "%s", v->eye_adapt ? "ON" : "OFF"); break;
 #endif
         case VROW_FAR_PROPS:   /* level.c xfar_on: the XFAR far-far trees (cross-quads) and rocks; campaign only, OUTPOST / FIREFIGHT always show them */
             *label = "FAR PROPS"; *note = "Trees and rocks stay to 152 m. OFF: they fade with objects. Next load.";
@@ -1042,6 +1035,8 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_GODRAYS_ON: *label = "GODRAYS"; *note = "Streaks of light from the sun."; lang_snprintf(value, cap, "%s", v->fx_rays_on == 1 ? "ON" : "OFF"); break;
         case VROW_FX_VIG: *label = "VIGNETTE"; *note = "Darker corners of the picture."; lang_snprintf(value, cap, "%s", v->fx_vig ? "ON" : "OFF"); break;
         case VROW_FX_GRAIN: *label = "GRAIN"; *note = "Fine film grain over the picture."; lang_snprintf(value, cap, "%s", v->fx_grain ? "ON" : "OFF"); break;
+        case VROW_DIFFRACTION: *label = "DIFFRACTION"; *note = "Colour fringes on the light streaks. Needs GODRAYS."; lang_snprintf(value, cap, "%s", v->fx_diffraction == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-20: SH4FTS 0.65 with GODRAYS on; the strength is fixed */
+        case VROW_NORMAL_MAPS: *label = "NORMAL MAPS"; *note = "Fine surface relief in torch light. Applies on next load."; lang_snprintf(value, cap, "%s", v->fx_normal == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-20: the torch bump pass (F-TORCH-BUMP-B40); its textures load with the level */
 #endif
 #if PVR_FX_LIVE   /* LANG DEV BEGIN: the SH4DER / LENS rows (dev images only) */
         case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_SHAFTS: case VROW_FX_CA: case VROW_FX_TAA: {   /* #303 (dev images only): the library's frame effects */
@@ -4055,11 +4050,12 @@ static void page_theme_ask(page_t *p, const menu_t *m) {
 
 /* The first start's third question (menu.c PAGE_EXPERIENCE; Cortana's layout, her texts 2026-11-02): rows = VIDEO_PRESET_*, drawn in the chosen theme. Platform UI, not OpenCE. */
 static void page_experience(page_t *p, const menu_t *m) {
-    static const char *const names[VIDEO_PRESETS_ACTIVE] = { "PERFORMANCE", "BALANCED" };
+    static const char *const names[VIDEO_PRESETS_ACTIVE] = { "PERFORMANCE", "BALANCED", "FIDELITY" };
     static const char *const notes[VIDEO_PRESETS_ACTIVE] = {
         "Fewer effects, shorter view. Uses the least CPU.",
-        "The middle road. Detail steps down if frames drop, so the frame rate holds." };   /* MENU_WORDING.md G1; FIDELITY and XTREME removed, her spec 2026-11-12 */
-    const int row = m->experience_row < 0 ? 0 : m->experience_row >= VIDEO_PRESETS_ACTIVE ? VIDEO_PRESETS_ACTIVE - 1 : m->experience_row;   /* (menu.c video_presets_active is 2 here; the arrays are 2) */
+        "The middle road. Detail steps down if frames drop, so the frame rate holds.",
+        "Every light effect on. Frame rate can drop." };   /* MENU_WORDING.md G1; her spec 2026-11-20: FIDELITY back (the note is new, neutral: no ranking word) */
+    const int row = m->experience_row < 0 ? 0 : m->experience_row >= VIDEO_PRESETS_ACTIVE ? VIDEO_PRESETS_ACTIVE - 1 : m->experience_row;   /* (menu.c video_presets_active is 3 here; the arrays are 3) */
     begin(p, "EXPERIENCE", 0, 0);
     for (int i = 0; i < VIDEO_PRESETS_ACTIVE; i++) list_row(p, i, names[i], NULL, i == row);
     card_t c = { 0 };
@@ -4222,7 +4218,7 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
     const char *wall[VIDEO_WALL_COUNT];
     c->count = 0; c->current = -1;
     switch (id) {
-        case VROW_QUALITY: chips_from(c, presets, 4, quality < 4 ? quality : -1); break;
+        case VROW_QUALITY: chips_from(c, presets, VIDEO_PRESETS_ACTIVE, quality < VIDEO_PRESETS_ACTIVE ? quality : -1); break;
         case VROW_WIDESCREEN: {   /* 768x480 has no 4:3 chip */
             const int first = v->res_index == VIDEO_RES_WIDE ? VIDEO_SHAPE_1610 : VIDEO_SHAPE_43;
             chips_from(c, video_shape_names + first, VIDEO_SHAPE_COUNT - first, (v->widescreen < first ? first : v->widescreen) - first);
@@ -4237,13 +4233,15 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_OBJECT_DISTANCE: chips_distance(c, video_object_distance, VIDEO_OBJECT_DISTANCE_COUNT, v->object_distance, "FAR"); break;
         case VROW_FAR_PROPS: chips_from(c, off_on, 2, !!v->far_props); break;
 #if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
-        case VROW_EYE_ADAPT: chips_from(c, off_on, 2, v->eye_adapt == 1); break;   /* #218 */
+
 #endif
 #if PVR_FX_SUBSET
         case VROW_BLOOM_ON: chips_from(c, off_on, 2, v->fx_bloom_on == 1); break;
         case VROW_GODRAYS_ON: chips_from(c, off_on, 2, v->fx_rays_on == 1); break;
         case VROW_FX_VIG: chips_from(c, off_on, 2, !!v->fx_vig); break;
         case VROW_FX_GRAIN: chips_from(c, off_on, 2, !!v->fx_grain); break;
+        case VROW_DIFFRACTION: chips_from(c, off_on, 2, v->fx_diffraction == 1); break;
+        case VROW_NORMAL_MAPS: chips_from(c, off_on, 2, v->fx_normal == 1); break;
 #endif
         case VROW_OBJECT_DETAIL: {   /* in video_object_order (the strings are by stored value) */
             const char *names[VIDEO_OBJECT_MENU];
@@ -4325,7 +4323,13 @@ static void page_video(page_t *p, const menu_t *m) {
         if (dbg_off) { lang_snprintf(shown[r], sizeof(shown[r]), "OFF"); note = "Off in a match."; }
         const int fx_off = menu_fx_row_forced(row_id);   /* #354: dim, the saved value stays shown, one note */
         if (fx_off) note = MENU_FX_OFF_NOTE;
-        const int locked = dbg_off || fx_off || (m->campaign_active && row_id == VROW_RESOLUTION) ||   /* greyed: nothing changes it in a running game */
+#if PVR_FX_SUBSET
+        const int fx_nogodrays = row_id == VROW_DIFFRACTION && m->video.fx_rays_on != 1;   /* her spec 2026-11-20: DIFFRACTION greyed with GODRAYS off */
+#else
+        const int fx_nogodrays = 0;
+#endif
+
+        const int locked = dbg_off || fx_off || fx_nogodrays || (m->campaign_active && row_id == VROW_RESOLUTION) ||   /* greyed: nothing changes it in a running game */
                            (video_aa_locked(&m->video) && row_id == VROW_ANTI_ALIASING) ||   /* ... or 2X anti-aliasing at 768x480 and with AERIALS (#199) */
                            (video_res_locked(&m->video) && row_id == VROW_RESOLUTION);   /* ... or the resolution with REC ROOM (#199) */
         video_chips(&m->video, row_id, &row_chips, quality);

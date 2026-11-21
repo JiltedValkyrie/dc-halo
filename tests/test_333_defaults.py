@@ -29,8 +29,8 @@ class Presets(unittest.TestCase):
         rows = presets()
         self.assertIn("PVR_FX_PRESET_QUIET", rows[1])
         self.assertIn("#define PVR_FX_PRESET_QUIET , 0, 0, 0", read("src/menu.h"))
-        self.assertIn("PVR_FX_PRESET(1)", rows[2])   # the old FIDELITY / XTREME rows (old saves only) keep theirs
-        self.assertIn("PVR_FX_PRESET(1)", rows[3])
+        self.assertIn("PVR_FX_PRESET_FIDELITY", rows[2])   # her spec 2026-11-20: FIDELITY is a preset again (GODRAYS, NORMAL MAPS, DIFFRACTION ON; BLOOM ON as before)
+        self.assertIn("PVR_FX_PRESET_FIDELITY", rows[3])   # the XTREME row (old saves only) keeps the same columns
 
     def test_vignette_on_by_default(self):
         menu = read("src/menu.c")

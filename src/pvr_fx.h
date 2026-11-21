@@ -67,7 +67,7 @@ static inline float sh4der_fx_rays_value(int s) { return sh4der_fx_ladder(s, SH4
 #define SH4DER_FX_BOX_DEFAULT_ON 8
 #define SH4DER_FX_EDGE_STEPS 7        /* BOX EDGE: 0 HARD (the 32 px tile edge), then 0.05 .. 0.30 of the box, the glow and rays fade to 0 over that width inside the box edge */
 #define SH4DER_FX_EDGE_DEFAULT_ON 2   /* 0.10 */
-#define SH4DER_FX_BOX_DEFAULT 15      /* her defaults 2026-11-12 (#308): the BOX the player never touches, ONE constant (15 = size 1.00; 0 = OFF), the debug row starts here; EDGE 0 = HARD (the feather shows a dotted texture, #308) */
+#define SH4DER_FX_BOX_DEFAULT 0       /* BOX OFF (her spec 2026-11-20, hidden; 15 = size 1.00 before, her defaults 2026-11-12 #308): ONE constant, the debug row starts here; EDGE 0 = HARD (the feather shows a dotted texture, #308) */
 #define SH4DER_FX_COPIES_STEPS 6
 #define SH4DER_FX_HALO_STEPS 3
 static inline float sh4der_fx_box_size(int s) { return s > 0 && s < SH4DER_FX_BOX_STEPS ? 0.25f + 0.05f * (float)s : 0.0f; }
@@ -78,7 +78,7 @@ void sh4der_fx_set_box(int box, int edge, int copies, int halo);
 
 /* The player's EFFECTS / CAMERA rows and the debug values behind them (her spec 2026-11-12: "values hidden from Settings, only On/Off; adjustable in debug only"). PVR_FX_SUBSET = the effects a release image may carry
  * (DCE_PVR_FX >= 1, campaign ELF only; Cortana's tier block in this header defines it, this copy keeps the meaning if that block is not merged first); PVR_FX_LIVE (above) is the dev set on top.
- * BLOOM and GODRAYS (On / Off) follow the QUALITY preset (OFF on Performance), VIGNETTE and GRAIN are ON, EYE ADAPT On runs the EYE value, SH4FTS runs with GODRAYS; every strength is a fixed value the DEBUG rows can change. */
+ * BLOOM and GODRAYS (On / Off) follow the QUALITY preset (OFF on Performance), VIGNETTE and GRAIN are ON, the DEBUG EYE row is the EYE strength (players: OFF), SH4FTS runs with GODRAYS and DIFFRACTION (her spec 2026-11-20: 0.65, else OFF); every strength is a fixed value the DEBUG rows can change. */
 #ifndef PVR_FX_SUBSET
 #if DCE_PVR_FX >= 1 && !DCE_MULTIPLAYER
 #define PVR_FX_SUBSET 1
@@ -86,10 +86,11 @@ void sh4der_fx_set_box(int box, int edge, int copies, int halo);
 #define PVR_FX_SUBSET 0
 #endif
 #endif
-#define SH4DER_FX_EYE_DEFAULT 8       /* EYE 0.40 (step x 0.05), driven by EYE ADAPT */
+#define SH4DER_FX_EYE_DEFAULT 0       /* EYE OFF (her order 2026-11-20: the EYE ADAPT row left the menu; the strength is a DEBUG > SH4DER row only) */
 #define SH4DER_FX_BLOOM_DEFAULT 10    /* BLOOM 0.50 */
 #define SH4DER_FX_RAYS_DEFAULT 10     /* GODRAYS 0.50 */
-#define SH4DER_FX_SHAFTS_DEFAULT 8    /* SH4FTS 0.40 */
+#define SH4DER_FX_SHAFTS_DEFAULT 0    /* SH4FTS OFF (her spec 2026-11-20, hidden; 0.40 before): a release image runs it through DIFFRACTION only */
+#define SH4DER_FX_SHAFTS_DIFFRACTION 13   /* DIFFRACTION on (her spec 2026-11-20): the SH4FTS pass at step 13 = 0.65, with GODRAYS on; level.c video_apply_options */
 #define SH4DER_FX_COPIES_DEFAULT 5    /* RAY COPIES 1: stored inverted (sh4der_fx_copies) */
 #define SH4DER_FX_HALO_DEFAULT 2      /* GLOW PASSES 1: stored inverted (sh4der_fx_halo_passes) */
 #define SH4DER_FX_READ_DEFAULT 1      /* FRAME READ 1 READ */

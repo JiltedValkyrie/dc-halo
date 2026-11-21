@@ -38,7 +38,7 @@ class PvrFx(unittest.TestCase):
         self.assertIn("video_fx_values(v);   /* a release image, or a value past its row: her defaults */", menu)
         self.assertIn("m->video.fx_taa = menu_dev_image && m->video.fx_taa < SH4DER_FX_TAA_STEPS ? m->video.fx_taa : 0;", menu)
         level = read("src/level.c")
-        self.assertIn("sh4der_fx_set(eye_on ? video->fx_eye : 0, bloom_on ? video->fx_bloom : 0, rays_on ? video->fx_rays : 0,", level)   # EYE ADAPT, BLOOM, GODRAYS On run the value, else nothing
+        self.assertIn("sh4der_fx_set(video ? video->fx_eye : 0, bloom_on ? video->fx_bloom : 0, rays_on ? video->fx_rays : 0,", level)   # EYE ADAPT, BLOOM, GODRAYS On run the value, else nothing
         self.assertIn("if (video && menu_dev_image) { ca = video->fx_ca;", level)   # CA / TAA / FOCUS / CAVITY / THERMAL: dev images only
         self.assertNotIn("fx_eye", read("src/settings.c"))   # never saved
 

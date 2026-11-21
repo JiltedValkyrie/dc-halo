@@ -20,7 +20,7 @@ class FirstStart(unittest.TestCase):
         self.assertIn("mw_set_keyboard_keys(m->controls.scheme == SCHEME_KEY_MOUSE);", draw)
         self.assertIn("#define MENU_FLAG_SCHEME_ASKED 2u", menu_h)
         self.assertIn("m->unlocks", settings)   # the scheme answer rides the unlocks byte; the theme answer is byte 327 (v42)
-        self.assertIn("#define VERSION 43", settings)
+        self.assertIn("#define VERSION 44", settings)
 
     def test_guide_shows_only_the_selected_scheme_from_the_live_map(self):
         draw = text("src/menu_draw.c")

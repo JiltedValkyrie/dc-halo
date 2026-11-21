@@ -64,7 +64,7 @@ class CampaignOnly(unittest.TestCase):
         mp_block = menu[menu.index("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n/* The MULTIPLAYER ELF"):]
         mp_block = mp_block[:mp_block.index("#else")]
         self.assertNotIn("VROW_EYE_ADAPT", mp_block)
-        self.assertIn("VROW_CONTRAST PVR_FX_CAMERA_ROWS, VROW_EYE_ADAPT },", menu)   # CAMERA since her spec 2026-11-12 (was EFFECTS' last row)
+        self.assertIn("VROW_CONTRAST PVR_FX_CAMERA_ROWS },", menu)   # CAMERA since her spec 2026-11-12 (was EFFECTS' last row)
 
 
 class Halos217(unittest.TestCase):
@@ -114,19 +114,18 @@ class EyeAdapt218(unittest.TestCase):
         menu = text("menu.c")
         rows = menu[menu.index("const video_preset_t video_presets[VIDEO_PRESETS] = {"):]
         rows = rows[:rows.index("};")]
-        ends = re.findall(r", (\d)(?: PVR_FX_PRESET(?:\(\d\)|_QUIET))? \},", rows)   # #333: Balanced's BLOOM / GODRAYS OFF (PVR_FX_PRESET_QUIET)
-        self.assertEqual(ends, ["0", "1", "1", "1"])   # Performance OFF, the rest ON
+        ends = re.findall(r", (\d)(?: PVR_FX_PRESET(?:\(\d\)|_QUIET|_FIDELITY))? \},", rows)   # #333: Balanced's BLOOM / GODRAYS OFF (PVR_FX_PRESET_QUIET); her spec 2026-11-20: Fidelity (PVR_FX_PRESET_FIDELITY)
+        self.assertEqual(ends, ["0", "0", "0", "0"])   # her order 2026-11-20: EYE ADAPT left the menu, every preset's eye_adapt is OFF
 
     def test_save_bits(self):
         s = text("settings.c")
-        self.assertIn("4 | (m->video.eye_adapt ? 8 : 0)", s)
+        self.assertNotIn("(m->video.eye_adapt ? 8 : 0)", s)   # her order 2026-11-20: EYE ADAPT left the menu, its bits are not written
         self.assertIn("video_preset_of(&m->video) != VIDEO_PRESET_PERFORMANCE", s)
 
     def test_note(self):
         d = text("menu_draw.c")
         for note in ("A bright light dims what is around it a little.", "Bright lights leave the rest of the view as it is."):
-            self.assertIn(note, d)
-            self.assertLessEqual(len(note), 60)
+            self.assertNotIn(note, d)   # her order 2026-11-20: the EYE ADAPT row and its notes left the menu
 
 
 if __name__ == "__main__":

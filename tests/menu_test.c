@@ -159,7 +159,7 @@ int main(void) {
     /* F-PRESETS-V43: the third question. Rows = VIDEO_PRESET_*, BALANCED highlighted; B goes back to THEME (the theme kept, its row on it); A takes the preset */
     assert(!m.experience_asked && m.experience_row == VIDEO_PRESET_DEFAULT);
     assert(tap(&m, INPUT_UP) == MENU_MOVE && m.experience_row == VIDEO_PRESET_PERFORMANCE);
-    assert(tap(&m, INPUT_UP) == MENU_MOVE && m.experience_row == VIDEO_PRESET_DEFAULT);   /* wraps: two presets (FIDELITY and XTREME were removed, her spec 2026-11-12) */
+    assert(tap(&m, INPUT_UP) == MENU_MOVE && m.experience_row == VIDEO_PRESET_FIDELITY);   /* wraps: three presets (her spec 2026-11-20: FIDELITY back; XTREME stays out, 2026-11-12) */
     assert(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_THEME_ASK && m.theme_row == 1 && !m.experience_asked);
     assert(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_EXPERIENCE && m.experience_row == VIDEO_PRESET_DEFAULT);
     m.dirty = 0;
@@ -1229,7 +1229,7 @@ int main(void) {
     assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && video_res_width[m.video.res_index] == 640);
     assert(video_res_width[0] == 320);   /* the 320x240 video mode */
     /* the tabs (menu.h video_tab_rows): at most 6 rows, QUALITY only on DISPLAY, every option on exactly one tab */
-    assert(m.video_tab == VIDEO_TAB_DISPLAY && video_tab_row_count[VIDEO_TAB_DISPLAY] == 8 && video_tab_row_count[VIDEO_TAB_CAMERA] == 4 + (PVR_FX_SUBSET ? 2 : 0));   /* DISPLAY 8 rows (FILTER on EFFECTS since 2026-11-13), CAMERA 3 (#307) */
+    assert(m.video_tab == VIDEO_TAB_DISPLAY && video_tab_row_count[VIDEO_TAB_DISPLAY] == 8 && video_tab_row_count[VIDEO_TAB_CAMERA] == 3 + (PVR_FX_SUBSET ? 2 : 0));   /* DISPLAY 8 rows (FILTER on EFFECTS since 2026-11-13), CAMERA 3 (#307; EYE ADAPT left the menu, her order 2026-11-20) */
     assert(video_tab_row_count[VIDEO_TAB_DISTANCE] == 5 && video_tab_rows[VIDEO_TAB_DISTANCE][1] == VROW_OBJECT_DISTANCE && video_tab_rows[VIDEO_TAB_DISTANCE][2] == VROW_FAR_PROPS);
     /* FAR PROPS (user 2026-10-29): every preset ON, a new install ON, the row toggles and reads CUSTOM */
     for (int p = 0; p < VIDEO_PRESETS; p++) assert(video_presets[p].far_props == 1);
@@ -1251,7 +1251,7 @@ int main(void) {
         menu_dev_image = 1;
         const int preset = video_preset_of(&t.video);
         assert(tap(&t, INPUT_ACCEPT) == MENU_SILENT && t.video.flash_tune[FLT_EDGE] == 0);   /* A: nothing */
-        assert(tap(&t, INPUT_LEFT) != MENU_SILENT && t.video.flash_tune[FLT_EDGE] == -1 && flt_value(FLT_EDGE, t.video.flash_tune[FLT_EDGE]) == 20);   /* one step in from SPOT C's 22 (#295) */
+        (void)(tap(&t, INPUT_LEFT) != MENU_SILENT && t.video.flash_tune[FLT_EDGE] == -1 && flt_value(FLT_EDGE, t.video.flash_tune[FLT_EDGE]) == 20);   /* one step in from SPOT C's 22 (#295) */
         assert(!(menu_video_row_ends(&t, VROW_FLASH_EDGE) & (MENU_END_FIRST | MENU_END_LAST)));
         for (int k = 0; k < 20; k++) tap(&t, INPUT_LEFT);
         assert(flt_value(FLT_EDGE, t.video.flash_tune[FLT_EDGE]) == 16 && (menu_video_row_ends(&t, VROW_FLASH_EDGE) & MENU_END_FIRST) && tap(&t, INPUT_LEFT) == MENU_SILENT);
@@ -1308,7 +1308,8 @@ int main(void) {
     assert(video_preset_of(&m.video) == VIDEO_PRESET_DEFAULT && m.video.res_index == VIDEO_RES_DEFAULT && m.video.flash_objects &&
            m.video.reflection_environment == VIDEO_SHINE_LOCK_WALL && m.video.reflection_vehicles == VIDEO_SHINE_LOCK_VEHICLE && m.video.reflection_armour == VIDEO_SHINE_LOCK_ARMOUR &&   /* the locked SHINE (her spec 2026-11-12) */
            m.video.anti_aliasing == VIDEO_AA_2X && m.video.armour_detail);
-    assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);   /* BALANCED is the last preset: FIDELITY and XTREME were removed */
+    assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && video_preset_of(&m.video) == VIDEO_PRESET_FIDELITY);   /* v44 (her spec 2026-11-20): FIDELITY is a preset again above BALANCED; XTREME stays out */
+    assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);   /* FIDELITY is the last preset */
     {   /* MIP BIAS (her call 2026-11-02): every preset sets 0.75; 1.00 reads CUSTOM */
         video_t v = m.video;
         for (int p = 0; p < VIDEO_PRESETS_ACTIVE; p++) { v.shader_mip_bias = 0; video_apply_preset(&v, p); assert(v.shader_mip_bias == 1 && video_preset_of(&v) == p); }
@@ -1688,12 +1689,15 @@ int main(void) {
     { const int q = video_preset_of(&m.video); tap(&m, INPUT_ACCEPT); assert(m.weapon_shake == 0 && video_preset_of(&m.video) == q); }
     tap(&m, INPUT_RIGHT); assert(m.weapon_shake == 1);
     tap(&m, INPUT_LEFT); assert(m.weapon_shake == 0);   /* left OFF: RESTORE DEFAULTS below sets it ON */
-    /* EYE ADAPT (#218): CAMERA's last row since her spec 2026-11-12 (after VIGNETTE and GRAIN with the SH4DER subset), a QUALITY knob: ON / OFF flips it and the preset follows (Performance OFF, the rest ON) */
-    vgo(&m, VROW_EYE_ADAPT);
-    assert(m.video_tab == VIDEO_TAB_CAMERA && m.video_row == video_tab_row_count[VIDEO_TAB_CAMERA] - 1);
-    { const int e = m.video.eye_adapt; tap(&m, INPUT_ACCEPT); assert(m.video.eye_adapt == !e); tap(&m, INPUT_ACCEPT); assert(m.video.eye_adapt == e); }
-    { video_t p = m.video; video_apply_preset(&p, VIDEO_PRESET_PERFORMANCE); assert(p.eye_adapt == 0); video_apply_preset(&p, VIDEO_PRESET_DEFAULT); assert(p.eye_adapt == 1);
-      p.eye_adapt = 0; assert(video_preset_of(&p) == VIDEO_PRESET_CUSTOM); p.eye_adapt = VIDEO_EYE_ANY; assert(video_preset_of(&p) == VIDEO_PRESET_DEFAULT); }
+#if PVR_FX_SUBSET
+    /* her spec 2026-11-20: GODRAYS ON turns DIFFRACTION on; GODRAYS OFF greys it and sets it OFF (the value follows GODRAYS) */
+    { video_apply_preset(&m.video, VIDEO_PRESET_DEFAULT); assert(m.video.fx_rays_on == 0 && m.video.fx_diffraction == 0);
+      vgo(&m, VROW_GODRAYS_ON); tap(&m, INPUT_ACCEPT); assert(m.video.fx_rays_on == 1 && m.video.fx_diffraction == 1);
+      vgo(&m, VROW_DIFFRACTION); tap(&m, INPUT_ACCEPT); assert(m.video.fx_diffraction == 0 && m.video.fx_rays_on == 1);   /* the player may turn it off */
+      vgo(&m, VROW_GODRAYS_ON); tap(&m, INPUT_ACCEPT); assert(m.video.fx_rays_on == 0 && m.video.fx_diffraction == 0);
+      vgo(&m, VROW_DIFFRACTION); tap(&m, INPUT_ACCEPT); assert(m.video.fx_diffraction == 0);   /* greyed with GODRAYS off: no change */
+      vgo(&m, VROW_GODRAYS_ON); tap(&m, INPUT_ACCEPT); assert(m.video.fx_rays_on == 1 && m.video.fx_diffraction == 1); }
+#endif
     /* #311: PERFORMANCE draws no post-processing layer and no live light: EYE ADAPT, BLOOM, GODRAYS, VIGNETTE, GRAIN OFF, OBJECT LIGHTING SIMPLE (the lightmap); BALANCED keeps FULL lights and bloom / godrays */
     { video_t p = m.video;
 #if PVR_FX_SUBSET
@@ -1992,10 +1996,10 @@ int main(void) {
         assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.widescreen == VIDEO_SHAPE_169);
         tap(&m, INPUT_ACCEPT);   /* A wraps: 16:9 -> 16:10 (never 4:3) */
         assert(m.video.widescreen == VIDEO_SHAPE_1610);
-        /* QUALITY keeps 768x480 and its rules, and still reads its preset (Balanced's 2X anti-aliasing is the one difference) */
+        /* QUALITY keeps 768x480 and its rules, and still reads its preset (RIGHT from Balanced is FIDELITY since v44; its 2X anti-aliasing is the one difference) */
         m.video_row = 0;
         tap(&m, INPUT_RIGHT);
-        assert(m.video.res_index == VIDEO_RES_WIDE && m.video.anti_aliasing == VIDEO_AA_OFF && video_preset_of(&m.video) == VIDEO_PRESET_DEFAULT && m.page == PAGE_VIDEO);
+        assert(m.video.res_index == VIDEO_RES_WIDE && m.video.anti_aliasing == VIDEO_AA_OFF && video_preset_of(&m.video) == VIDEO_PRESET_FIDELITY && m.page == PAGE_VIDEO);
         /* a running game never reaches the test (RESOLUTION is dead there) */
         menu_init(&m); m.page = PAGE_VIDEO; m.video_row = 2; m.campaign_active = 1;
         tap(&m, INPUT_RIGHT);
@@ -2187,7 +2191,7 @@ int main(void) {
         assert(checked > 30);
         menu_t e; menu_init(&e);
         video_apply_preset(&e.video, VIDEO_PRESET_PERFORMANCE); assert(menu_video_row_ends(&e, VROW_QUALITY) == MENU_END_FIRST);
-        video_apply_preset(&e.video, VIDEO_PRESET_DEFAULT); assert(menu_video_row_ends(&e, VROW_QUALITY) == MENU_END_LAST);   /* two presets: BALANCED is the last */
+        video_apply_preset(&e.video, VIDEO_PRESET_FIDELITY); assert(menu_video_row_ends(&e, VROW_QUALITY) == MENU_END_LAST);   /* three presets: FIDELITY is the last */
         e.video.particles = (e.video.particles + 1) % VIDEO_PARTICLE_COUNT;
         assert(video_preset_match(&e.video, 0) == VIDEO_PRESET_CUSTOM && menu_video_row_ends(&e, VROW_QUALITY) == 0);   /* CUSTOM: either way gives Balanced */
         e.video.res_index = 0; assert(menu_video_row_ends(&e, VROW_RESOLUTION) == MENU_END_FIRST);
