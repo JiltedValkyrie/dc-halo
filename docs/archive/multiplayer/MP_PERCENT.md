@@ -19,3 +19,4 @@ label in the image names and the title text, never a build counter.
 | 2026-11-20 | staging 56168918 (b15 image: no MP row booted since b14; ff9ab7e7 16-row lobby, 607476bf / d69c6b34 carnage + scoreboard colours, #460 in the shared detail pass: coded, not booted = 0) | 76 (Scholar: hold, no MP row gained a booted point; her 11-17 boots stay the basis) | 76 (Parity: hold, booted proof only, never lower; ratetier is MP-exact, does not count) | Lead: HOLD MP 0.76 (average 76, never lower) |
 | 2026-11-21 | staging ebe8a5dd (b16 image: b15 tree, b40 bake mode only; no MP change) | 76 (Scholar's 11-21 answer stands) | 76 (Parity's 11-21 answer stands) | Lead: HOLD MP 0.76 |
 | 2026-11-21 | staging (b17 image: no MP change) | 76 (stands) | 76 (stands) | Lead: HOLD MP 0.76 |
+| 2026-11-21 | staging e4a7d796 (b18 image: #462 list connect retry is online code, coded not booted = 0) | 76 (stands) | 76 (stands) | Lead: HOLD MP 0.76 |
