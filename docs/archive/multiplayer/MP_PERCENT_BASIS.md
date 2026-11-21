@@ -1,21 +1,36 @@
-# MP build percent basis (Scholar draft, 2026-11-03; read-only research, no code)
+# MP build percent basis (Scholar, rewritten 2026-11-20; scratch copy, Lead commits after b14)
 
-Separate from campaign % (v0.5.5 = 55 stays campaign only). Rule: average of the two with Parity (her order 2026-11-05; was the lower). Count ONLY booted and proven; CODED-not-booted = 0. Only MP boot so far: her b3 PARITYTEST play 2026-11-03 (docs/archive/multiplayer/MP_USER_NOTES_1.md). Tracker: FEATURE_GAPS F15 + sub-rows (feature/multiplayer).
+Rule (her order 2026-11-05): MP % = average of Scholar and Parity, rounded down, never lower. Count ONLY booted and proven. CODED-not-booted = 0.
+Last Scholar figure before this rewrite: 30 (2026-11-10). Parity 2026-11-17: 76. This rewrite: 76. Lead call 2026-11-20: MP stays 76, no step until she boots b14.
+Basis for the 11-17 boots: her boot words as logged in docs/archive/multiplayer/MP_PERCENT.md (row 2026-11-17), plus Parity's row counts. Her boot notes themselves are not in the repo.
 
-| # | Milestone (= 100 % of a finished MP) | Weight | State today | Proven pts | Source |
-|---|---|---|---|---|---|
-| 1 | Maps on disc: Disc 3 picks BLOOD GULCH, HANG 'EM HIGH, MIDSHIP (3) + 10 more CE match maps + LOCKOUT, IVORY TOWER (16 rows) | 15 | BG + HEH booted b3 (lightmap blotches, F15 item 3); MIDSHIP failed to load (F15.m CODED); 13 others CODED list, no bake | 2 | MP_DISC3_MAP_PICKS.md, MP_MAP_INVENTORY.md, F15.n, F15.m |
-| 2 | Game types + rules: Slayer core loop 6, Team Slayer 2, universal options 3, other 24 built-ins 7, variant editor 2 | 20 | Slayer FFA played b3 (kills counted, match ran) with bugs (pause stopped match, no rifle switch back: F15.p, F15.w CODED); Team Slayer ran but no teams seen; rest OPEN | 4 | MP_XBOX_VARIANTS.md, MP_MODES_PARITY.md, F15.mode2-14 |
-| 3 | Bots: spawn + fight 4, nav graph (ramps, floors) 3, personalities 3, chat lines 2, grenades / avoid / hearing / aim 3 | 15 | bots spawned and shot in b3 but held no weapon, stuck below floors; all fixes CODED 11-03, nav rebake owed | 2 | MP_BOT_PERSONALITIES.md, MP_BOT_CHAT.md, MP_BOT_NAMES.md, F15.r/.i/.nav/.gren/.avoid/.hear/.aim/.h |
-| 4 | Spartan colours, Red / Blue teams, name, Male / Female body + female voice | 6 | b3: nobody red or blue; colours, female body CODED (bake owed) | 0 | MP_SPARTAN_COLOURS.md, F15.c, F-MP-SPARTAN-FEMALE, F-MP-HUMAN-GENDER |
-| 5 | Pickups + vehicles per map (weapon spots, powerups, respawn; BG 2 hog Slayer set) | 8 | HEH rockets found b3, weapon spots present; vehicles never spawned (F15.v CODED, bake owed); drops OPEN (F15.b) | 2 | MP_PICKUPS_CE.md, F15.v, F15.mode13, F15.b |
-| 6 | Announcer + MP sounds + death voices (male full, female) | 5 | nothing heard b3; F15.y CODED, F15.mode10 OPEN, AICA owed | 0 | MP_ANNOUNCER.md, F15.y, F15.aica |
-| 7 | Scoring, HUD, carnage report, postgame screen | 7 | score on HUD worked b3; carnage report CODED (F15.e), not booted | 2 | F15.e, MP_PORT_PLAN.md |
-| 8 | MP menus: MAP, GAME TYPE, SCORE, PLAYERS, customise, MP video profile, hidden no-effect rows | 8 | b3 menu set map, type, bots and started a match; SCORE lacks 5 (mode4); video profile + hide rows CODED (F15.d) | 3 | F15.d, F15.mode4, F15.mode12, MENU_WORDING.md |
-| 9 | Split-screen (2-4 pads) | 4 | not planned yet (her 11-02 "no split-screen yet"); OpenCE MAXIMUM_LOCAL_PLAYERS 4 | 0 | F15 census sec, MP_PORT_PLAN.md |
-| 10 | MULTIPLAYER live on main image (arch_exec hop) + build profiles campaign / mp / both | 4 | F15.exec PLAN only; F15.content CODED, no image | 0 | F15.exec, F15.content, BUILDS.md |
-| 11 | Network play (LAN / Direct Link; OWNER = the human network dev, not us; we stop at codecs + NET_START_HERE + PC demo) | 8 | codecs CODED, localhost PC demo; nothing on hardware | 0 | NET_START_HERE.md, NET_PROTOCOL.md, NETPLAY.md, MP-06/07 |
-| | TOTAL | 100 | | 15 | |
+| # | Milestone (= 100 % of a finished MP) | Weight | State after the 11-17 boots | Scholar pts | Parity pts (11-17) | Open / unproven |
+|---|---|---|---|---|---|---|
+| 1 | Maps on disc: 13 Xbox CE maps + MIDSHIP, LOCKOUT, IVORY TOWER, ZANZIBAR (17 rows, map.c:35-53) | 15 | every map played (her words); Zanzibar row in the list | 14 | 14 | one map or row unproven; Zanzibar counted as a row (Lead call 11-20: keep) |
+| 2 | Game types + rules: Slayer core 6, Team Slayer 2, universal options 3, other built-ins 7, variant editor 2 | 20 | 7 types offered and played (mp_types.h, ART_READY 0x7F); universal options and variant editor not built | 17 | 17 | universal options (lives, OMO, no shields, ...), variant editor, score 5 (F15.mode4) |
+| 3 | Bots: spawn + fight 4, nav graph 3, personalities 3, chat lines 2, grenades / avoid / hearing / aim 3 | 15 | bots play in every mode she ran | 11 | 11 | personalities and chat only partly proven |
+| 4 | Spartan colours, Red / Blue teams, name, Male / Female body + female voice | 6 | teams seen; colours, female body + voice, name ending not proven | 3 | 3 | colours, female body + voice, (F)/(M) name ending, DC mark (F-XP-NAME-ENDING) |
+| 5 | Pickups + vehicles per map (weapon spots, powerups, respawn, BG 2-hog Slayer set) | 8 | pickups played; vehicles OFF proven; vehicles ON (crossplay) unproven | 7 | 7 | vehicles ON in crossplay |
+| 6 | Announcer + MP sounds + death voices | 5 | some announcer lines heard | 3 | 3 | full announcer set, death voices, female voice |
+| 7 | Scoring, HUD, carnage report, postgame screen | 7 | all played | 7 | 7 | none |
+| 8 | MP menus: MAP, GAME TYPE, SCORE, PLAYERS, customise, video profile, hidden rows | 8 | menus played; SCORE lacks 5; variant editor not built | 7 | 7 | variant editor; SCORE 5 (F15.mode4) |
+| 9 | Split-screen (2-4 pads) | 4 | not built | 0 | 0 | all |
+| 10 | MULTIPLAYER on the main image (arch_exec hop) + build profiles | 4 | shipped image partly proven | 2 | 2 | full shipped-image proof |
+| 11 | Network play: LAN / Direct Link / Chupathingy list, join, crossplay | 8 | host + join online proven (11-17); live list and 16 players CODED in b14 | 5 | 5 | modem, crossplay-ON host, 8-player, drop-in / XPFAIL, live list on b14 |
+| | TOTAL | 100 | | 76 | 76 | |
 
-Scholar MP % today: 15. Reason: one PARITYTEST boot (b3) proves only BG + HEH load, a Slayer FFA match runs to a score with bots that spawn and shoot, and the menu starts it; every 11-03 fix is CODED not booted, so 0.
-Not weighted: typed chat (F15.t DEPARTURE proposal), Midship netgame flags (F15.mode11 DEPARTURE), both inside rows 2 / 1 if ever landed.
+Scholar MP % = 76 (rows sum 14+17+11+3+7+3+7+7+0+2+5 = 76). Parity 76. Average 76, rounded down, never lower: MP 0.76.
+
+## What can move at the next step (not counted yet)
+Nothing moves until she boots b14. Pieces in b14 that are CODED only, counted 0:
+- Row 4: (F)/(M) name ending + DC mark (up to +1).
+- Row 11: live Chupathingy list on her boot (up to +1).
+- Row 11 or 3: 16-player game, experimental note shown (up to +1).
+- Not weighted: MP fanfare (achievement toast), MP ocean on Damnation and Zanzibar (visual), CHIRON TL-34 spelling (menu fix after b14, Senior).
+Expected next step if all three pass: about 79. Only Lead sets the number.
+
+## Notes
+- Row 1 counts 17 map rows. Basis before 11-20 said 16 (no Zanzibar). Lead 11-20: Zanzibar stays a row.
+- Row 2 names: GAME TYPE shows SLAYER, TEAM SLAYER, CTF, KING, CRAZY KING, ODDBALL, RACE. CTF short form stays (Lead 11-20).
+- Replaces the 11-03 table (sum 15). Written to scratch; Lead commits after b14.
+- Sources: docs/archive/multiplayer/MP_PERCENT.md (log), src/map.c:35-53 (maps), src/mp_types.h:12-22 (types), src/menu_draw.c:1413 (main note) (Scholar's 11-20 check and play-test notes stay in her scratch folder).

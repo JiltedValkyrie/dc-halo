@@ -5,8 +5,9 @@ Tags: C = read in source now. H = hypothesis / not read. Gap list already in MP_
 Costs: RAM only from struct sizes read; object / VRAM / AICA = owed (tag data, not in source).
 
 ## 0. Headline
-- Port = Slayer + Team Slayer only (mp_engine.h:1, `mp_variant_slayer` mp_engine.h:88-98, called by mp_match_begin mp_level.h:77-86; menu GAME TYPE toggles 2 types, menu.c:1407). C.
-- Xbox retail ships 26 built-in variants over 5 engines (sec 1). Port has 2 of 26. C.
+- 11-03 (as first written): port = Slayer + Team Slayer only (mp_engine.h:1, `mp_variant_slayer` mp_engine.h:88-98, called by mp_match_begin mp_level.h:77-86; menu GAME TYPE toggled 2 types, menu.c:1407). C.
+- 11-20 UPDATE: port offers 7 game types on the GAME TYPE row: SLAYER, TEAM SLAYER, CTF, KING, CRAZY KING, ODDBALL, RACE (src/mp_types.h:12-22, MP_TYPE_ART_READY 0x7F, since 11-04). Her 11-17 boots: each offered type started and played (docs/archive/multiplayer/MP_PERCENT.md). Modes proven vs coded: sec 5.
+- Xbox retail ships 26 built-in variants over 5 engines (sec 1). Port offers 7 types (the preset of each), 2 of 26 at 11-03. C; 11-20 from mp_types.h.
 - mpgame.bin already carries ALL netgame flag rows (hill, ball, race, ctf) for BG + HEH; Midship has 0 flags (sec 3.0). C (bake read 11-03).
 - New corrections for MP_PARITY_GAPS: (a) vehicle respawn is a PC option, Xbox default = never (sec 2.3); (b) King contested hill still scores (sec 3.2); (c) `ball_spawn_delay` never read (sec 3.3); (d) port SCORE menu lacks 5 (sec 4.2).
 
@@ -197,7 +198,7 @@ BG hill ids 0 (34 rows), 1 (21), 7 (15), 9 (19), 12 (29) exceed MAXIMUM_HILL_POI
 | oddball rules :5151 | trait with ball 0x54 (none/invis/extra dmg/resist); trait without 0x58; speed with ball 0x50 (normal/slow/faster order :5200-5204); ball type 0x5C (normal/reverse tag/juggernaut); random start 0x4C; ball count 0x60 (1-16 :5241-5244); score to win 1/2/5/10/15; teams |
 | racing rules :4833 | team scoring 0x50 (min/max/sum); race type 0x4C (normal/any order/rally); laps 1/3/5/10/15/25 (:4880-4887); teams |
 Change handlers mirror: playlist_profile_change_* :3599 item, :3696 indicator, :3767 ctf, :3858 racing, :3931 koth, :3989 slayer, :5413 oddball, :5545 player. C.
-Port menu (menu.h:619-627): GAME TYPE (2), MAP, BOTS, TEAM, SCORE 10/15/25/50, BOT SKILL, START. Missing vs Xbox: every screen above but kills to win; SCORE lacks 5 (DEPARTURE or fix). Rows are DC pad list, not Xbox widget tags (ADAPT, as menu.h:617-619 says).
+Port menu (menu.h:619-627, 11-03): GAME TYPE (2). 11-20: GAME TYPE offers 7 (mp_types.h). Rest of the row list: MAP, BOTS, TEAM, SCORE 10/15/25/50, BOT SKILL, START. Missing vs Xbox: every screen above but kills to win; SCORE lacks 5 (DEPARTURE or fix). Rows are DC pad list, not Xbox widget tags (ADAPT, as menu.h:617-619 says).
 `networking/network_game_preferences.c`: 5 lines, empty. C.
 
 ## 5. Mode x port status x cost
@@ -208,10 +209,10 @@ RAM = engine state only, from structs read, 8 players. Objects / VRAM / AICA = o
 | Slayer (1) | PORTED | - | in mp_game_t | 0 | 0 |
 | Team Slayer (26) | PORTED | - | in mp_game_t | 0 | 0 |
 | Slayer variants (2-7) | NOT | lives, OMO, no shields, invisible, weapon set, generic eq, goal radar, kill in order + nav | +~0.1 KB (H) | 0 (nav icons: hud globals, owed) | 0 |
-| King / Team King (13-15, 25) | NOT | hill hull + test, quads with hill_shader, crown nav, state message | king_globals ~0.5 KB (H: 12 pts x 12 B + hull 12 x 8 B + 8 x score / tick / on-hill) + hills[64] 128 B (king.c:112) | hill_shader bitmap owed | 12 ids (0x2-0x7, 0x1E, 0x20, 0x24, 0x27, 0x28, 0x2A), size owed |
-| Oddball family (8-12, 24) | NOT | ball weapon object (globals), pickup, reset, traits, carrier speed, nav | oddball_globals ~0.2 KB (oddball.c:217-226: 4 + 2 x 8 x 4 + 16 x 8 B) | ball model + bitmap owed | +3 ids (0x0, 0x13, 0x21; rest shared with King) |
-| Race family (16, 17, 22, 23) | NOT | track bits, touch test, catch-up speed, race vehicles | race_globals ~0.12 KB (race.c:209-219, 8 players) | vehicle models = F15.v | 7 ids (0x14, 0x17-0x1A, 0x22, 0x2A) |
-| CTF (18-21) | NOT | flag weapon object, team starts, carrier rules, return timers, nav | ctf_globals < 0.1 KB (ctf.c:216-222, 2 teams) | flag model + bitmap owed | 10 ids (0x8-0xD, 0x16, 0x1C, 0x25, 0x26) |
+| King / Team King (13-15, 25) | NOT at 11-03; 11-20 KING and CRAZY KING offered, played 11-17; King Pro and Team King not offered | hill hull + test, quads with hill_shader, crown nav, state message | king_globals ~0.5 KB (H: 12 pts x 12 B + hull 12 x 8 B + 8 x score / tick / on-hill) + hills[64] 128 B (king.c:112) | hill_shader bitmap owed | 12 ids (0x2-0x7, 0x1E, 0x20, 0x24, 0x27, 0x28, 0x2A), size owed |
+| Oddball family (8-12, 24) | NOT at 11-03; 11-20 ODDBALL offered, played 11-17; other variants not offered | ball weapon object (globals), pickup, reset, traits, carrier speed, nav | oddball_globals ~0.2 KB (oddball.c:217-226: 4 + 2 x 8 x 4 + 16 x 8 B) | ball model + bitmap owed | +3 ids (0x0, 0x13, 0x21; rest shared with King) |
+| Race family (16, 17, 22, 23) | NOT at 11-03; 11-20 RACE offered (normal race only) | track bits, touch test, catch-up speed, race vehicles | race_globals ~0.12 KB (race.c:209-219, 8 players) | vehicle models = F15.v | 7 ids (0x14, 0x17-0x1A, 0x22, 0x2A) |
+| CTF (18-21) | NOT at 11-03; 11-20 CTF offered, played 11-17; Invasion, Iron CTF, CTF Pro not offered | flag weapon object, team starts, carrier rules, return timers, nav | ctf_globals < 0.1 KB (ctf.c:216-222, 2 teams) | flag model + bitmap owed | 10 ids (0x8-0xD, 0x16, 0x1C, 0x25, 0x26) |
 | Terminator / stub / bomb / defend | n/a | unused retail (sec 1.1) | 0 | 0 | 0 |
 
 Gate per mode (unchanged): no resident growth without offset, end-load heap >= 2 MB BG / HEH / Midship, UPFAIL 0, VRAM free >= reserve, MP ELF only (campaign ELF byte-identical).
@@ -222,10 +223,10 @@ Bots: every new mode needs bot goals (hill, ball, flags, track) = DEPARTURE work
 - F15.mode2 | MP universal options missing: lives, odd man out, no shields, infinite grenades, always invisible, weapon set, goal radar, generic starting eq | OPEN | game_engine.h:22-31, :66-86; game_engine.c:5912-5926, :5711-5742, :5278-5287, :3609, :4057, :7785, :5768, :9126
 - F15.mode3 | MP Slayer built-in variants 2-7 (Slayer Pro, Elimination, Phantoms, Endurance, Rockets, Snipers) | OPEN, needs F15.mode2 (+ F15.mode9 for Phantoms) | game_engine.c:6280-6443, :6559; playlist_profile.c:206-233
 - F15.mode4 | MP SCORE menu 10/15/25/50 vs Xbox kills to win 5/10/15/25/50 | OPEN (add 5) or DEPARTURE (reason) | ui_widget_event_handler_functions.c:4967-4973; menu.h:627
-- F15.mode5 | MP King of the Hill + Team King (King, King Pro, Crazy King, Team King) | OPEN | game_engine_king.c:454-1335; game_engine.c:6152-6212, :6497-6557
-- F15.mode6 | MP Oddball family (Oddball, Reverse Tag, Accumulation, Juggernaut, Stalker, Team Oddball) | OPEN | game_engine_oddball.c:337-1166; game_engine.c:6445-6665
-- F15.mode7 | MP Race family (Race, Rally, Team Race, Team Rally) | OPEN, needs F15.v (BG vehicles) | game_engine_race.c:364-1541; game_engine.c:6902-7028
-- F15.mode8 | MP Capture the Flag (CTF, Invasion, Iron CTF, CTF Pro) | OPEN | game_engine_ctf.c:441-1287; game_engine.c:6762-6900
+- F15.mode5 | MP King of the Hill + Team King (King, King Pro, Crazy King, Team King) | PARTLY 11-20: King and Crazy King offered; King Pro and Team King OPEN | game_engine_king.c:454-1335; game_engine.c:6152-6212, :6497-6557
+- F15.mode6 | MP Oddball family (Oddball, Reverse Tag, Accumulation, Juggernaut, Stalker, Team Oddball) | PARTLY 11-20: Oddball offered; the other variants OPEN | game_engine_oddball.c:337-1166; game_engine.c:6445-6665
+- F15.mode7 | MP Race family (Race, Rally, Team Race, Team Rally) | PARTLY 11-20: Race offered; Rally, Team Race, Team Rally OPEN; needs F15.v (BG vehicles) | game_engine_race.c:364-1541; game_engine.c:6902-7028
+- F15.mode8 | MP Capture the Flag (CTF, Invasion, Iron CTF, CTF Pro) | PARTLY 11-20: CTF offered; Invasion, Iron CTF, CTF Pro OPEN | game_engine_ctf.c:441-1287; game_engine.c:6762-6900
 - F15.mode9 | MP goal nav points + objective tracker (crown, ball, flag, target) + King hill boundary quads | OPEN | game_engine.c:5928-6001; king.c:238-321
 - F15.mode10 | MP per-mode announcer samples (King 12, Oddball +3, Race 7, CTF 10 ids) | OPEN, AICA KB owed from bake | game_engine_multiplayer_sounds.c:35-82
 - F15.mode11 | Midship has 0 netgame flags: Slayer / Team Slayer only | DEPARTURE (data: H2 map, no CE flags) unless Cortana authors flags | mpgame_midship.bin read 11-03; game_engine.c:8405-8504
