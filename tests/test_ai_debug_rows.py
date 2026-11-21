@@ -41,9 +41,10 @@ class Pins(unittest.TestCase):
         gp = read("src/gameplay.c")
         self.assertIn("static unsigned gp_move_groups = 1;", gp)
         self.assertIn("#define GP_MOVE_GROUPS gp_move_groups", gp)
-        self.assertIn("speed * (GP_STEP * (float)GP_MOVE_GROUPS)", gp)
-        self.assertIn("(1.0f / (float)GP_MOVE_GROUPS)", gp)
-        self.assertIn("if ((unsigned)i % GP_MOVE_GROUPS == g->tick % GP_MOVE_GROUPS) move_actor(g, a, world);", gp)   # attack() stays on every tick, after it
+        self.assertIn("speed * (GP_STEP * (float)gp_cur_n)", gp)   # F-AI-RATE-TIER: gp_cur_n = gp_move_groups outside the tiers
+        self.assertIn("(1.0f / (float)gp_cur_n)", gp)
+        self.assertIn("int due = (unsigned)i % GP_MOVE_GROUPS == g->tick % GP_MOVE_GROUPS;", gp)
+        self.assertIn("if (due) move_actor(g, a, world);", gp)   # attack() stays on every tick, after it
 
     def test_ai_memo_is_off_by_default_and_keyed_to_a_quarter_wu(self):
         ai = read("src/ai.c")
@@ -58,8 +59,8 @@ class Pins(unittest.TestCase):
         self.assertIn("gameplay_set_move_groups(menu_dev_image && campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on ? (unsigned)((30 + menu_ai_move_hz_value() / 2) / menu_ai_move_hz_value()) : 1u);", level)
         self.assertIn("menu_ai_move_hz = MENU_AI_HZ_DEFAULT_IDX;", menu)   # a release image keeps 30
         self.assertIn("int menu_ai_move_hz = MENU_AI_HZ_DEFAULT_IDX;", menu)
-        self.assertIn("#define MENU_AI_HZ_STEPS 30", mh)
-        self.assertIn("#define MENU_AI_HZ_DEFAULT_IDX 29", mh)   # the Hz minus one: the default 30 is the last step
+        self.assertIn("#define MENU_AI_HZ_STEPS 31", mh)   # F-AI-RATE-TIER: 1 .. 30 Hz, then TIERS
+        self.assertIn("#define MENU_AI_HZ_DEFAULT_IDX 30", mh)   # the default is the last step, TIERS
         self.assertNotIn("DETOUR_MEMO", read("src/settings.c"))
         self.assertNotIn("ai_move_hz", read("src/settings.c"))
         self.assertIn("{ VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE, VROW_DEBUG_AI_SWARM, VROW_DEBUG_AI_DETOUR_BUDGET, VROW_DEBUG_AI_SKIP_ASYNC },", menu)

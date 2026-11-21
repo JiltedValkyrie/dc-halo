@@ -5503,6 +5503,7 @@ static inline const bsp_world_env *water_row(uint32_t material) {
  * OpenCE detail map (18 x, 4 s slide) is not drawn, and two blended layers stand for OpenCE's sum of both. */
 #define SURF_ROW 4u
 static int surf_layers = 2;
+static int rate_video_ok = 1;   /* F-AI-RATE-TIER: 0 at the Fidelity and Xtreme presets (set with surf_layers, the saved video_t) */
 static pvr_poly_hdr_t flow_hdr;   /* draw_list: a flowing sheet's header (the material's alpha header with the texture alpha ignored) */
 static float surf_u, surf_v;                  /* the slide added to the uv of the layer being drawn */
 static const bsp_chunk *surf_xf_chunk;        /* layer B draws from the xf layer A left for this chunk */
@@ -8889,7 +8890,7 @@ static void aimf_pump(void) {
 }
 /* Once a frame, the opaque pass: who holds the detail, and the next chunk. */
 static void aimf_frame(void) {
-    if (!aimf.on || !campaign_mode || cinema_mode || gallery_on || firefight_mode) return;
+    if (!aimf.on || !campaign_mode || cinema_mode || gallery_on || firefight_mode) { gameplay_set_rate_pin(-1); return; }
     int aimed = -1;
     if (aim_has && aim_cur.actor >= 0 && aim_cur.actor < GP_MAX_ACTORS) {
         const gameplay_actor_t *a = &gameplay.actors[aim_cur.actor];
@@ -8897,6 +8898,7 @@ static void aimf_frame(void) {
     }
     aimf.tick = gameplay.tick;
     aimd_target_update(&aimf.target, aimed, aimf.tick);
+    gameplay_set_rate_pin(aimf.target.actor);   /* F-AI-RATE-TIER: the aimed enemy (#458) walks every tick */
     aimf_pump();
 }
 /* The mesh a placement draws: the Fidelity near one while it is the aimed hostile and drawn near, else m. The Performance mesh stays until the blob has loaded. */
@@ -18099,6 +18101,7 @@ static void actor_veil_frame(float dt) {
     ai_set_infection_swarm(menu_dev_image && (dbg_bits & MENU_DBG_AI_SWARM) != 0);   /* #441 DEBUG AI > AI INFECTION SWARM (session only, default off = today): the infection form walks at its target in a direct vector, OpenCE actor_type_infection.c:643-657 */
     ai_set_detour_memo(menu_dev_image && (dbg_bits & MENU_DBG_DETOUR_MEMO) != 0);   /* #441 DEBUG AI > AI DETOUR MEMO (session only, default off = the detour rings, byte for byte) */
     gameplay_set_move_groups(menu_dev_image && campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on ? (unsigned)((30 + menu_ai_move_hz_value() / 2) / menu_ai_move_hz_value()) : 1u);   /* #441 DEBUG AI > AI MOVE HZ: n = round(30 / Hz) (session only; 30 Hz = 1 = every tick, OpenCE: gameplay.c gp_move_groups) */
+    gameplay_set_rate_tiers(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on && rate_video_ok && menu_ai_move_hz_tiers());   /* F-AI-RATE-TIER (her order 2026-11-20): the enemy walk NEAR 30 / FAR 20 / SUPER FAR 10 Hz by range, drawn interpolated; on at Performance, Balanced and a hand mix, off at Fidelity and Xtreme; DEBUG AI MOVE HZ other than TIERS = off (a release image always TIERS) */
     bipmove_set_surface_reject(!(dbg_bits & MENU_DBG_REJECT_OFF));   /* DEBUG COMPARE: SURFACE REJECT OFF (session only, default off = the reject is ON): the exact early out of q_test_surface */
     objcoll_set_mover_hulls((dbg_bits & MENU_DBG_BOULDER_HULLS) != 0);   /* DEBUG COMPARE: BOULDER HULLS (session only, default off): the movers read the baked convex hulls of the four a50 boulder types, shots keep the real rock */
     gameplay_set_freeze_ai((dbg_bits & MENU_DBG_FREEZE) && !cinematic_on && !cinema_mode);   /* DEBUG TOOLS: FREEZE AI (never in a scripted scene: its actors run the script) */
@@ -28334,6 +28337,7 @@ static void video_apply_options(const video_t *video) {
     vehicle_fx_set_percent(video && video->vehicle_particles >= 0 && video->vehicle_particles < VIDEO_VEHICLE_PARTICLE_COUNT ? video_vehicle_particle_pct[video->vehicle_particles] : 100);   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE, src/vehicle_fx_density.h) */
     jig_set_age(video ? video->age : JIG_AGE_DEFAULT);
     surf_layers = video && video_preset_of(saved) == VIDEO_PRESET_PERFORMANCE ? 1 : 2;   /* beach surf: one layer on Performance */
+    rate_video_ok = !video || (video_preset_of(saved) != VIDEO_PRESET_FIDELITY && video_preset_of(saved) != VIDEO_PRESET_XTREME);   /* F-AI-RATE-TIER: Fidelity and Xtreme keep the walk at 30 Hz */
     tex_cap_on = video && (video_preset_of(saved) == VIDEO_PRESET_PERFORMANCE || (WIDE_TEXCAP && screen_wide));   /* 128 px actors + landscape: Performance, and 768x480 (its pool is 453 KB smaller) (texcap.h) */
     detail_far = video_detail_distance[video_option(video ? video->detail_distance : -1, VIDEO_DETAIL_DISTANCE_COUNT,
                                                     VIDEO_DETAIL_DISTANCE_DEFAULT)];
@@ -38839,7 +38843,10 @@ static void sync_actor_models(void) {
             p->variant=(int16_t)campaign_spawn_leader_variant(campaign.spawns[a->id].flags,a->id);
         }
         /* a dead actor with no death clip (a model with no DCDA row) keeps the old death: the idle pose rolled 90 degrees */
-        memcpy(p->pos,a->pos,12);rotation(a->yaw,0,a->state==GP_DEAD?1.5707963f:0,p->r);
+        float rate_pos[3],rate_yaw=a->yaw;   /* F-AI-RATE-TIER: a far enemy walks in steps, drawn between them (gameplay_actor_draw_pose: 0 = the simulation pose, as before) */
+        const float rate_frac=gameplay.accumulator*30.0f;
+        if(gameplay_actor_draw_pose(&gameplay,i,rate_frac>1.0f?1.0f:rate_frac,rate_pos,&rate_yaw)) memcpy(p->pos,rate_pos,12); else memcpy(p->pos,a->pos,12);
+        rotation(rate_yaw,0,a->state==GP_DEAD?1.5707963f:0,p->r);
         if(a->ai_flags&GP_AI_SEATED) {   /* 9c P2: a rider with seat clips is drawn in the seat marker frame (object_attach_to_marker; the clip root is the seat), as the Chief is */
             int svi=-1,sseat=-1;
             anim_mat_t sw;

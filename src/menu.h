@@ -220,10 +220,11 @@ static inline float menu_carve_end_value(void) { return 0.20f + (float)menu_carv
 extern int menu_enemy_cap, menu_enemy_fade;
 /* #441 DEBUG > AI > AI MOVE HZ (dev images, her order 2026-11-18): the steps a second the campaign AI walks, 1 .. 30, 30 = every tick (OpenCE, the default and the release value). Stored as the Hz minus one so the
  * default is the last step; not saved; level.c actor_veil_frame turns it into gameplay_set_move_groups (round(30 / Hz)) each frame, so a change acts at once. */
-#define MENU_AI_HZ_STEPS 30
-#define MENU_AI_HZ_DEFAULT_IDX 29
+#define MENU_AI_HZ_STEPS 31   /* 1 to 30 Hz (the #441 probe), then TIERS (F-AI-RATE-TIER): the enemy walk by range, NEAR 30 / FAR 20 / SUPER FAR 10 Hz */
+#define MENU_AI_HZ_DEFAULT_IDX 30   /* TIERS: the release rule; 30 Hz = every enemy every tick, OpenCE */
 extern int menu_ai_move_hz;
-static inline int menu_ai_move_hz_value(void) { return menu_ai_move_hz >= 0 && menu_ai_move_hz < MENU_AI_HZ_STEPS ? menu_ai_move_hz + 1 : MENU_AI_HZ_STEPS; }
+static inline int menu_ai_move_hz_tiers(void) { return menu_ai_move_hz < 0 || menu_ai_move_hz >= MENU_AI_HZ_STEPS - 1; }
+static inline int menu_ai_move_hz_value(void) { return menu_ai_move_hz >= 0 && menu_ai_move_hz < MENU_AI_HZ_STEPS - 1 ? menu_ai_move_hz + 1 : MENU_AI_HZ_STEPS - 1; }   /* the probe's Hz; 30 under TIERS */
 static inline int menu_enemy_cap_value(void) {   /* 0: no cap */
     static const unsigned char n[MENU_ENEMY_CAP_STEPS] = { 0, 4, 8, 12, 16, 32 };
     return n[menu_enemy_cap >= 0 && menu_enemy_cap < MENU_ENEMY_CAP_STEPS ? menu_enemy_cap : 0];

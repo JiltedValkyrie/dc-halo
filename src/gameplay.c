@@ -45,7 +45,20 @@ void gameplay_set_move_groups(unsigned n) {   /* integers: no SH4ZAM clamp for t
 }
 unsigned gameplay_move_groups(void) { return gp_move_groups; }
 #define GP_MOVE_GROUPS gp_move_groups
-#define GP_MOVING_TICKS (gp_move_groups > 1u ? 2u * gp_move_groups : 1u)   /* control.moving (a bool in OpenCE, set the tick the throttle is non zero): ticks the flag stays up */
+/* The ticks the step of this move_actor call covers: 1 (OpenCE's every tick), gp_move_groups (the debug probe) or, with the enemy walk tiers (F-AI-RATE-TIER, actor_rate.h), the ticks since that
+ * enemy's last step (1 to 3). move_actor scales its step, the velocity, the turn and the stuck counters with it; set around the call, 1 everywhere else. */
+static unsigned gp_cur_n = 1;
+#define GP_MOVING_TICKS (gp_cur_n > 1u ? 2u * gp_cur_n : 1u)   /* control.moving (a bool in OpenCE, set the tick the throttle is non zero): ticks the flag stays up */
+#if !DCE_MULTIPLAYER
+#include "actor_rate.h"   /* F-AI-RATE-TIER: the enemy walk rate by distance band, the drawn pose between steps (pure rule, tests/actor_rate_test.c) */
+static int gp_rate_on, gp_rate_pin = -1;   /* F-AI-RATE-TIER: level.c's switch and the aimed enemy's slot */
+static ar_actor_t gp_rate[GP_MAX_ACTORS];   /* runtime state, 92 B a slot, 2.9 KB bss once (not in gameplay_t: the checkpoint copy would hold a second one); gameplay_unstick_reset clears it */
+void gameplay_set_rate_tiers(int on) { gp_rate_on = on != 0; }
+void gameplay_set_rate_pin(int slot) { gp_rate_pin = slot; }
+#else
+void gameplay_set_rate_tiers(int on) { (void)on; }
+void gameplay_set_rate_pin(int slot) { (void)slot; }
+#endif
 /* GP_MAX_STEPS (the catch-up cap) is in gameplay.h: level.c's AI tick loop shares it (PERF_PLAN phase 6 item 7). */
 
 /* Damage parts: OpenCE takes the part from the struck collision node (damage.c:1728 collision_node->runtime_damage_part; the node ->
@@ -487,6 +500,9 @@ int gameplay_spawn(gameplay_t *g, uint32_t id, uint16_t encounter,
     gameplay_actor_t *a = &g->actors[slot];
     bombard_miss[slot] = 0;   /* a reused slot: no stale 0x80 */
     memset(a, 0, sizeof(*a));
+#if !DCE_MULTIPLAYER
+    memset(&gp_rate[slot], 0, sizeof(gp_rate[slot]));   /* F-AI-RATE-TIER: a reused slot starts NEAR with no keys */
+#endif
     perception_forget(slot);
     unstick_forget(slot);   /* #348 */
     actor_speed_scale[slot] = actor_clip_speed[slot] = 0.0f;   /* a fresh unit walks at its kind's speed */
@@ -1887,7 +1903,7 @@ static void face_target(gameplay_actor_t *a) {
     if (a->last_seen <= 0.0f || a->target == -2) return;
     float want = shz_atan2f(a->last_target[1] - a->pos[1], a->last_target[0] - a->pos[0]);
     if (a->dcrouch & GP_DCROUCH_FIXED) want = (float)a->dcrouch_yaw * (6.2831853f / 256.0f) - 3.14159265f;   /* actor_moving.c:3402-3408: the fixed stationary facing */
-    turn_toward(&a->yaw, want, turn_step_of(a->kind));
+    turn_toward(&a->yaw, want, turn_step_of(a->kind) * (float)gp_cur_n);   /* gp_cur_n: the ticks a tiered step covers (1 outside move_actor) */
 }
 
 /* ---- J2a: the defensive crouch (docs/archive/feature/ENEMY_BEHAVIOUR.md "J2a"), OpenCE's for the actr kinds weapons.bin v7 carries a defense row for (the Jackal's
@@ -2246,7 +2262,12 @@ static struct { float ref[2], goal[2]; uint16_t push, seen, last; uint8_t until,
 static uint16_t unstick_count, unstick_budget;
 static void unstick_clear(void) { memset(unstick, 0, sizeof unstick); unstick_count = unstick_budget = 0; }
 static void unstick_forget(int slot) { memset(&unstick[slot], 0, sizeof unstick[slot]); }   /* #348: a reused slot walks no escape of the unit before it */
-void gameplay_unstick_reset(void) { unstick_clear(); }
+void gameplay_unstick_reset(void) {
+    unstick_clear();
+#if !DCE_MULTIPLAYER
+    memset(gp_rate, 0, sizeof(gp_rate));   /* F-AI-RATE-TIER: a restored timeline starts every enemy NEAR with no keys */
+#endif
+}
 unsigned gameplay_unstick_count(void) { return unstick_count; }
 static int unstick_open(const gameplay_world_t *w, const float me[3], float dx, float dy, float length) {
     if (!w || !w->trace) return 1;
@@ -2275,7 +2296,7 @@ static void unstick_watch(gameplay_t *g, gameplay_actor_t *a, const gameplay_wor
     const shz_vec2_t here = shz_vec2_init(a->pos[0], a->pos[1]);
     if ((uint16_t)(now - u->seen) > 3u || !blocked || shz_vec2_distance_sqr(here, shz_vec2_init(u->ref[0], u->ref[1])) > 0.25f) { u->ref[0] = a->pos[0]; u->ref[1] = a->pos[1]; u->push = 0; }
     u->seen = now;
-    if (!blocked || u->until || ++u->push < GP_UNSTICK_TICKS) return;
+    if (!blocked || u->until || (u->push = (uint16_t)(u->push + gp_cur_n)) < GP_UNSTICK_TICKS) return;   /* a tiered step counts its ticks */
     if (unstick_budget >= GP_UNSTICK_PER_TICK) { u->push = GP_UNSTICK_TICKS - 1u; return; }   /* asked again next tick */
     if ((uint16_t)(now - u->last) > GP_UNSTICK_CALM) u->tries = 0;
     u->push = 0;
@@ -2367,7 +2388,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
     const int own_slot = (int)(a - g->actors);
     if (own_slot >= 0 && own_slot < GP_MAX_ACTORS && actor_speed_scale[own_slot] > 0.0f) speed *= actor_speed_scale[own_slot];
     else if (own_slot >= 0 && own_slot < GP_MAX_ACTORS && actor_clip_speed[own_slot] > 0.0f) speed = actor_clip_speed[own_slot];   /* F-AI-SPEED step 2: the clip it plays (a scale, FIREFIGHT's bots and giants, wins) */
-    float step = speed * (GP_STEP * (float)GP_MOVE_GROUPS);
+    float step = speed * (GP_STEP * (float)gp_cur_n);
     float inv = shz_inv_sqrtf(d2);
     if (step * step > d2) step = d2 * inv;
     float delta[3] = { dx * inv * step, dy * inv * step, 0.0f };
@@ -2386,7 +2407,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
             desired = shz_atan2f(want.y, want.x);
         } else desired = shz_atan2f(dy, dx);
     } else desired = shz_atan2f(dy, dx);
-    float left = turn_toward(&a->yaw, desired, turn_step_of(a->kind));   /* bipeds.c:3417-3450: the body turns toward the desired facing at the turning rate */
+    float left = turn_toward(&a->yaw, desired, turn_step_of(a->kind) * (float)gp_cur_n);   /* bipeds.c:3417-3450: the body turns toward the desired facing at the turning rate (per tick: x the ticks a tiered step covers) */
     if (shz_fabsf(left) > (a->blocked ? GP_BEGIN_MOVE_ANGLE_WALL : GP_BEGIN_MOVE_ANGLE)) {   /* actor_moving.c:2670 facing_allows_movement: no throttle yet (measured against the desired facing) */
         if (a->state != GP_ATTACK) a->state = GP_IDLE;
         return;
@@ -2394,7 +2415,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
     a->move_dir = (uint8_t)dir;   /* bipeds.c:3597-3625 reads the throttle: level.c picks move-front / back / left / right from it */
     a->state = GP_MOVE;
     a->moving = GP_MOVING_TICKS;   /* control.moving: the burst pattern (ai_fire) and the walk clip (level.c) read it */
-    for (int k = 0; k < 3; k++) a->vel[k] = delta[k] * (1.0f / (float)GP_MOVE_GROUPS);
+    for (int k = 0; k < 3; k++) a->vel[k] = delta[k] * (1.0f / (float)gp_cur_n);
     if (world && world->move) {
         /* WP7: no sidestep shove. It fired on every wall touch (coll_slide_height reports a blocked move even when it slid along the wall) and pushed
          * the body 90 degrees off its heading; the slide already carries it along the wall, as the biped's own collision does in OpenCE. A move that
@@ -2404,7 +2425,7 @@ static void move_actor(gameplay_t *g, gameplay_actor_t *a, const gameplay_world_
         world_move(g, a, world, delta);
         float made = shz_sqrtf((a->pos[0] - before[0]) * (a->pos[0] - before[0]) + (a->pos[1] - before[1]) * (a->pos[1] - before[1]));
         /* by the progress alone: coll_slide_height answers "not blocked" when it hit a slope (normal.z > 0.7) it could not climb, and the body then crawls */
-        if (made < 0.5f * step) { if (a->blocked < 255) a->blocked++; } else a->blocked = 0;
+        if (made < 0.5f * step) { a->blocked = (uint8_t)(a->blocked + gp_cur_n < 255u ? a->blocked + gp_cur_n : 255u); } else a->blocked = 0;   /* blocked counts ticks */
         unstick_watch(g, a, world, goal, made < 0.5f * step);   /* #256 */
     } else for (int k = 0; k < 3; k++) a->pos[k] += delta[k];
     remember(g, a);
@@ -5082,6 +5103,23 @@ static void native_tick_boundary(const gameplay_t *g, unsigned phase, unsigned k
 }
 #endif
 
+#if !DCE_MULTIPLAYER
+/* F-AI-RATE-TIER: who may walk at a lower rate: a living enemy of the player that walks freely. Not the aimed one (level.c's pin, #458), a rider, a command list unit, a braindead one, a flyer, one
+ * in a melee, one that pushed against something (blocked), one asleep. Everything else, and everything inside actor_rate.h AR_NEAR_WU, walks every tick. */
+static int rate_eligible(const gameplay_t *g, const gameplay_actor_t *a, int slot) {
+    return slot != gp_rate_pin && hostile(g, a->faction, GP_PLAYER_FACTION) && !hovers(a->kind) && !(a->ai_flags & (GP_AI_SEATED | GP_AI_OBEY | GP_AI_BRAINDEAD)) &&
+           a->melee_state == GP_MELEE_NONE && a->blocked < 2u && !a->dormant;
+}
+int gameplay_actor_draw_pose(const gameplay_t *g, int slot, float frac, float pos[3], float *yaw) {
+    if (!gp_rate_on || slot < 0 || slot >= GP_MAX_ACTORS) return 0;
+    const gameplay_actor_t *a = &g->actors[slot];
+    if (!a->occupied || a->state == GP_DEAD) return 0;
+    return ar_draw_pose(&gp_rate[slot], a->pos, g->tick, frac, pos, yaw);
+}
+#else
+int gameplay_actor_draw_pose(const gameplay_t *g, int slot, float frac, float pos[3], float *yaw) { (void)g; (void)slot; (void)frac; (void)pos; (void)yaw; return 0; }
+#endif
+
 void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gameplay_world_t *world) {
     unstick_budget = 0;   /* #256: the escapes decided this tick */
     if (!valid_pos(feet) || !finite_float(dt) || dt <= 0.0f) return;
@@ -5141,8 +5179,18 @@ void gameplay_update(gameplay_t *g, float dt, const float feet[3], const gamepla
             CP_SET(CW_GRENADE, i);
             if (grenade_update(g, a, i, world)) continue;     /* a throw in its wind-up: no step, no shot (units.c unit_throw_grenade_begin stops the weapon) */
             CP_SET(CW_ACTOR0 + a->kind, i);
-            if ((unsigned)i % GP_MOVE_GROUPS == g->tick % GP_MOVE_GROUPS) move_actor(g, a, world);
+            int due = (unsigned)i % GP_MOVE_GROUPS == g->tick % GP_MOVE_GROUPS;
+            gp_cur_n = gp_move_groups;
+#if !DCE_MULTIPLAYER
+            const int rate = gp_rate_on && gp_move_groups == 1u;   /* F-AI-RATE-TIER: this enemy's band decides whether it steps now and how many ticks the step covers */
+            if (rate) due = ar_tick(&gp_rate[i], rate_eligible(g, a, i), distance2(a->pos, g->player_pos), g->tick, (unsigned)i, &gp_cur_n);
+#endif
+            if (due) move_actor(g, a, world);
+            gp_cur_n = 1u;
             attack(g, a, i, world);
+#if !DCE_MULTIPLAYER
+            if (rate && due) ar_key(&gp_rate[i], a->pos, a->yaw, g->tick);   /* the step's state after the whole tick of this actor */
+#endif
         }
         CP_SET(CW_OTHER, CP_ENT_NONE);
         update_projectiles(g, world);

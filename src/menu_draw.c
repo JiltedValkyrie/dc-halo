@@ -1270,7 +1270,8 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
         case VROW_DEBUG_AI_MOVE_HZ: {   /* #441 (dev images): the steps a second the enemies walk */
             *label = "AI MOVE HZ";
             *note = "Steps a second enemies walk. Not saved.";
-            lang_snprintf(value, cap, "< %d >", menu_ai_move_hz_value());
+            if (menu_ai_move_hz_tiers()) lang_snprintf(value, cap, "%s", "TIERS");   /* F-AI-RATE-TIER: the last step */
+            else lang_snprintf(value, cap, "< %d >", menu_ai_move_hz_value());
             break;
         }
         case VROW_DEBUG_DETOUR_MEMO:   /* #441 */
