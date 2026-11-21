@@ -8908,11 +8908,19 @@ static const model_t *aimf_mesh(const model_t *m, const placement_t *pl, int lod
     aimf.slot[i].stamp = aimf.stamp++;
     return aimf.mesh[i];
 }
+/* #458 (her real-hardware report, Lead GO v1 2026-11-20; DEPARTURE with AIMED DETAIL): the aimed hostile (aimf.target, the aim assist's reticle target, held 1 s after the aim leaves) is
+ * drawn NEAR whatever the character LOD rules picked (OpenCE's 30 px cutoff, Performance cards / always-far, BALANCED's near set, FRAME FAR): draw_models asks this after placement_lod_mode.
+ * The NEAR draw reads geometry 0 of the resident model (one blob per tag holds near and far; Performance at DYNAMIC, play_tier) or the Fidelity blob once aimf_mesh has it READY: nothing new loads.
+ * Campaign and OBJECT DETAIL DYNAMIC only (aimf.on); the caller keeps the full list, the mesh range and the xxfar past 55 wu (#265) in charge. */
+static int aimf_pinned(const placement_t *pl) {
+    return aimf.on && campaign_mode && !cinema_mode && !gallery_on && !firefight_mode && aimf.target.actor >= 0 && pl->actor == aimf.target.actor;
+}
 #else
 static void aimf_set(int on) { (void)on; }
 static void aimf_free(void) {}
 static void aimf_frame(void) {}
 static const model_t *aimf_mesh(const model_t *m, const placement_t *pl, int lod, int translucent) { (void)pl; (void)lod; (void)translucent; return m; }
+static int aimf_pinned(const placement_t *pl) { (void)pl; return 0; }
 #endif
 #if DCE_MULTIPLAYER
 static void mp_female_load(void) {
@@ -18896,7 +18904,9 @@ static uint8_t camp_unhandled_rows;
 #if SERIAL_VERBOSE
 static xband_t xband;   /* #265: the per-second maxima of the hostiles drawn at 16-55 / 55-80 / 80+ wu and how many wear the xxfar body */
 #endif
-static void aifire_map_reset(void) { memset(aifire_seen, 0, sizeof(aifire_seen)); aifire_rows = 0; doorset_rows = 0; aifire_alert_tick = 0; camp_unhandled_seen = 0; camp_unhandled_rows = 0;
+static int aim_pin_last = -1; static unsigned aim_pin_rows;   /* #458: the last aimed actor a row named, and the rows of this level (cap AIM_PIN_ROWS) */
+#define AIM_PIN_ROWS 40u
+static void aifire_map_reset(void) { aim_pin_last = -1; aim_pin_rows = 0; memset(aifire_seen, 0, sizeof(aifire_seen)); aifire_rows = 0; doorset_rows = 0; aifire_alert_tick = 0; camp_unhandled_seen = 0; camp_unhandled_rows = 0;
 #if SERIAL_VERBOSE
     memset(&xband, 0, sizeof(xband));
 #endif
@@ -19792,9 +19802,17 @@ static void draw_models(int translucent) {
             };
             mode = placement_lod_mode(&lod_in);
         }
-        if (mode == IMPOSTOR_DRAW_NEAR && (int)placement_order[k].i != near_ally && frame_far(m, pl, dist2, !translucent && !balanced_far(m, pl)))   /* noted only when it would draw near: BALANCED's far ones save nothing */
+        const int aim_pin = placement_enemy(pl) && !m->hero && !m->chief && !pl->vehicle && !pl->bot && aimf_pinned(pl) && !choice.list_full && !choice.beyond_mesh;
+        if (aim_pin && (mode == IMPOSTOR_DRAW_FAR || mode == IMPOSTOR_DRAW_CARD)) {   /* #458: the aimed enemy always draws NEAR (both passes ask the same); a full list or the mesh range still decide */
+            if (!translucent && show_stats >= 2 && pl->actor != aim_pin_last && aim_pin_rows < AIM_PIN_ROWS) {   /* VERBOSE: once per newly aimed actor, capped a level */
+                aim_pin_last = pl->actor; aim_pin_rows++;
+                printf("AIMED NEAR actor %d tag %lu was %s at %.0f wu\n", pl->actor, (unsigned long)m->tag, mode == IMPOSTOR_DRAW_CARD ? "card" : "far", (double)shz_sqrtf(dist2));
+            }
+            mode = IMPOSTOR_DRAW_NEAR;
+        }
+        if (mode == IMPOSTOR_DRAW_NEAR && !aim_pin && (int)placement_order[k].i != near_ally && frame_far(m, pl, dist2, !translucent && !balanced_far(m, pl)))   /* noted only when it would draw near: BALANCED's far ones save nothing */
             mode = IMPOSTOR_DRAW_FAR;   /* FRAME FAR: work over the 30 fps budget, one character at a time, the furthest first, takes its far geometry */
-        if (mode == IMPOSTOR_DRAW_NEAR && balanced_far(m, pl))   /* OBJECT DETAIL BALANCED: a hostile character outside the near set (balanced_near.h) takes its far geometry, over the near floor and an editor HIGH */
+        if (mode == IMPOSTOR_DRAW_NEAR && !aim_pin && balanced_far(m, pl))   /* OBJECT DETAIL BALANCED: a hostile character outside the near set (balanced_near.h) takes its far geometry, over the near floor and an editor HIGH */
             mode = IMPOSTOR_DRAW_FAR;
         if (mode == IMPOSTOR_DRAW_FAR && far_scenery(pl) && impostor_camera_inside(pl->r, pl->pos, pl->scale, m->lo, m->hi, cam))
             mode = IMPOSTOR_DRAW_NEAR;   /* the camera is inside the model (a30 start in pod_of_death): its low LOD has no interior, so the near one (docs/archive/feature/VEHICLES.md) */
