@@ -814,3 +814,10 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Question: is OpenCE's sky eye-centred (rotation only) or does it move with the camera (render_sky.c: view = (P - C) / 1024, sky origin placed at camera x 1023/1024)? Parity: effectively eye-centred (far sky, shift negligible). Cortana: near parts move with the camera.
 - Data (Senior's units table, tag units == blob units, convert_models copies float32 untouched): camera move dC shifts a part by about dC / |P| rad. a30 skydusk0: land / water at |P| 100..4,200 (about 0.9 rad for dC = 100 wu), clouds 3.2k..4.5k (1-2 deg), ring 8.2k+, dome 31k..56k (0.1-0.2 deg). Blood Gulch (clear afternoon): nothing nearer than the clouds' 6.4k (under 1 deg per 100 wu).
 - Call: both are right per part. OpenCE behaviour is implemented for the NEAR parts (min |P| under about 10,000; a30 land, water, clouds; threshold to be fixed by Senior's plan); dome, far rings and the clear-afternoon MP sky stay rotation-only. Moves toward OpenCE (no new departure); the #296 per-part unit radius stays. Why: a30's land seen from above (the 'knife cut' at the bottom) needs the camera to move through the near parts.
+
+## 2026-11-20: a30 lifepod and the three dead marines hidden (her call)
+
+- Question: a30 start inside the crashed lifepod 'pod_of_death' with three dead marines in it tanks the framerate; keep OpenCE's pod or hide it?
+- Sides: OpenCE / Parity: the start lies inside the pod hull, hiding it departs from the scenario (VEHICLES.md 2026-10-19: moving the start, the pod or the hull collision is an invention beyond OpenCE); her: Chief waking on the ground works without the pod, frame rate matters more, she hid the pod and the three marines in the map editor.
+- Call: hers (Jilted Valkyrie), hidden; DEPARTURE row F-A30A-POD-HIDE.
+- Why: performance on real hardware (her tests); the pod is scenery only, no script, trigger or objective needs it; pod textures stay, gameplay of the level is unchanged.
