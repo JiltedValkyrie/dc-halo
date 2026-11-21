@@ -358,6 +358,24 @@ static dynlight_set_t dyn_set;
 static chunkvis_t chunk_vis;
 static const uint32_t *chunk_vis_cell;
 /* Only a BSP whose table passed tools vis_validate (independent eyes, every vertex of every culled chunk) on REAL baked data is used; the lead flips this list after each rebake wave (a50_exterior first). The others draw everything. */
+/* F-BSP-CHUNKS (DEPARTURE, DEBUG AI > BSP CHUNKS, session only, default OFF = today's whole a30_a): the BSP stays ONE BSP (campaign.state.bsp 0: scripts, spawn rows, switch rows, the sea / sky
+ * tests keep their meaning), only WHICH PART is resident changes: a30_a_out (the outside) or a30_a_cave (the cave and what lies past it), cut from the baked a30_a at portal 47 (tools/assets/cut_bsp_chunks.py;
+ * clusters 14 | 15, a bridge of the portal graph). Each half keeps one SKIRT cluster of the other side so the mouth is solid and drawn from both. Only .dcb / .dco / .dcn are per chunk; .dcv .dcc .dcm .dcl
+ * .dyl .att .pl .dcf .dcw are the whole BSP's (level_view's name stays the BSP's; only .dcb .dco .dcn take the half's, bsp_half), the .pl rows / spawns / bodies of the other half are left out at load (bsp_chunk_has_point). OpenCE keeps the whole structure bsp
+ * resident (scenario/scenario.c:1056-1152 scenario_switch_structure_bsp, one structure bsp at a time); the half is a Dreamcast RAM adaptation and the switch below is NOT a structure bsp switch.
+ * The switch: the player's eye crosses 4 wu past the portal plane (bsp_chunk_want) or stands in a cluster only the other half owns -> level_view returns 2 and level_campaign loads the other half
+ * (a full load, no campaign event). The two trigger planes are 8 wu apart. plane = n . p + w (n points from cluster 14 to 15), measured from the baked portal (tests/test_bsp_chunks.py). */
+typedef struct { const char *base, *name[2]; int16_t skirt[2]; uint64_t own[2]; float plane[4]; } bsp_chunk_def_t;
+static const bsp_chunk_def_t bsp_chunk_a30 = { "a30_a", { "a30_a_out", "a30_a_cave" }, { 15, 14 }, { 0x3fc0014182ULL, 0x3ffebe7dULL }, { 0.698968667f, -0.715152293f, 0.0f, 33.77105735f } };
+static int bsp_chunk_cur;     /* the half being loaded or played: 0 the whole BSP, 1 a30_a_out, 2 a30_a_cave */
+static int bsp_chunk_next;    /* the half the next load takes (0: the outside), set by the switch, a checkpoint, a save; kept across scenes */
+static uint32_t bsp_chunk_entry_ms;   /* the first frame of the half's load (0 until it runs): the loop breaker's clock */
+static int bsp_chunk_flip_run;
+static const bsp_chunk_def_t *bsp_chunk_def(const char *name) {
+    return name && (!strcmp(name, bsp_chunk_a30.base) || !strcmp(name, bsp_chunk_a30.name[0]) || !strcmp(name, bsp_chunk_a30.name[1])) ? &bsp_chunk_a30 : NULL;
+}
+static const char *bsp_half(const char *name) { return bsp_chunk_cur ? bsp_chunk_a30.name[bsp_chunk_cur - 1] : name; }   /* the stem of the three cut files (.dcb .dco .dcn): the loaded half while one is armed, else the BSP's own name */
+
 static int chunk_vis_validated(const char *name) {
     static const char *const ok[] = { "a50_exterior", "d20_exterior", "d40g", "a30_b", "b40_b" };   /* c40_c fails: a culled chunk with up to 19 % of its points visible */
     for (unsigned i = 0; i < sizeof(ok) / sizeof(ok[0]); i++) if (!strcmp(name, ok[i])) return 1;
@@ -700,6 +718,7 @@ static struct {
     script_camera_t scam;
     vehicles_t vehicles;                /* P-B6 (vehicles spec D11): the vehicle table, bit for bit (poses, seats, riders), valid only when vehicles_valid */
     int vehicles_valid, vehicles_bsp;   /* the table was saved by a living campaign in this BSP; 0 = a saved game (Continue): the vehicles come from the object bits */
+    int chunk;                          /* F-BSP-CHUNKS: bsp_chunk_cur when saved (0 whole BSP) */
     int vehicle_seat, vehicle_seat_slot;   /* the player's seat when saved: the vehicles.v[] slot and the seat index, -1 on foot */
 #if DCE_MULTIPLAYER
 } checkpoint_t;
@@ -3430,7 +3449,7 @@ static void campaign_fail(const char *text) {
 #define LEVEL_RESIDENT_RETRY 0   /* OFF since the 2026-10-21 boot (build 82: a death ended on the title, "Campaign assets unavailable"); -DLEVEL_RESIDENT_RETRY=1 builds the quick retry, docs/PERF_NOTES.md "Resident retry" */
 #endif
 static int resident_reload;   /* 1 from the start of an in-place revert's reload to its first frame: load_models keeps the first person models, level_view keeps sfx_init and the area */
-/* KEEP ACROSS BSP (F142, DEBUG COMPARE 'KEEP ACROSS BSP', session only, default OFF: her release ruling 2026-11-01): 1 from a gameplay BSP switch that stayed inside level_view (level_bsp_switch) to the new BSP's first
+/* KEEP ACROSS BSP (F142K, DEBUG COMPARE 'KEEP ACROSS BSP', session only, default OFF: her release ruling 2026-11-01): 1 from a gameplay BSP switch that stayed inside level_view (level_bsp_switch) to the new BSP's first
  * frame. The PVR, the bitmaps and models paks and every model and texture the next BSP needs stay; the rest is freed before the load (OpenCE scenario.c:1056
  * scenario_switch_structure_bsp swaps only the structure BSP). A freed models[] or graphs[] slot is a hole: tag KEEP_HOLE_TAG, no tag lookup matches it, the next load fills it. */
 static int bsp_switch_keep;
@@ -3765,7 +3784,7 @@ static int load_assets(const char *name) {
                (unsigned long)(ram32_motion_card_ram_max((uint32_t)HW_MEMSIZE) / 1024), (unsigned long)(ram32_sfx_block_read_max((uint32_t)HW_MEMSIZE) / 1024));
     if (firefight_mode && !ff_world.bsp) return load_assets_firefight(name);   /* FIREFIGHT: no BSP files, see below (a BSP arena loads its level here, as a campaign BSP) */
     loading_set_stage_hook(load_ram_row);
-    snprintf(path, sizeof(path), "%s/bsp/%s.dcb", map_root(), name);
+    snprintf(path, sizeof(path), "%s/bsp/%s.dcb", map_root(), bsp_half(name));   /* F-BSP-CHUNKS: the loaded half's file */
     heap_walk_row();   /* G1: the live blocks around the biggest holes before every BSP block, so a failed load can be diffed against the load before it */
     loading_show("Loading level geometry",path);
     const uint64_t t_dcb = timer_us_gettime64();
@@ -4010,7 +4029,7 @@ static int load_assets(const char *name) {
         if (pf) fclose(pf);
     }
     load_file_row("pvs dcv", t_dcv);
-    snprintf(path, sizeof(path), "%s/bsp/%s.dco", map_root(), name);
+    snprintf(path, sizeof(path), "%s/bsp/%s.dco", map_root(), bsp_half(name));   /* F-BSP-CHUNKS: the loaded half's file */
     const uint64_t t_dco = timer_us_gettime64();
     {
         FILE *of = fopen(path, "rb");
@@ -4032,7 +4051,7 @@ static int load_assets(const char *name) {
         if (of) fclose(of);
     }
     load_file_row("owners dco", t_dco);
-    snprintf(path, sizeof(path), "%s/bsp/%s.dcn", map_root(), name);
+    snprintf(path, sizeof(path), "%s/bsp/%s.dcn", map_root(), bsp_half(name));   /* F-BSP-CHUNKS: the loaded half's file */
     const uint64_t t_dcn = timer_us_gettime64();
     {
         FILE *cf = fopen(path, "rb");
@@ -4645,6 +4664,41 @@ static int cluster_at(const float p[3]) {
         if (inside && vol < best) { best = vol; home = (int)c; }
     }
     return home;
+}
+
+/* F-BSP-CHUNKS: is this point inside the resident half (its own clusters and the skirt)? A point in no cluster stays (nothing is filtered when the chunks are off). */
+static int bsp_chunk_has_point(const float p[3]) {
+    if (!bsp_chunk_cur) return 1;
+    const int c = cluster_at(p);
+    if (c < 0 || c > 63) return 1;
+    return (int)(bsp_chunk_a30.own[bsp_chunk_cur - 1] >> c & 1u) || c == bsp_chunk_a30.skirt[bsp_chunk_cur - 1];
+}
+static int bsp_chunk_spawn_ok(const campaign_spawn_t *s) {   /* the spawn row's start inside the resident half */
+    if (!bsp_chunk_cur) return 1;
+    float at[3];
+    campaign_spawn_start_pos(&campaign, s->id, at);
+    return bsp_chunk_has_point(at);
+}
+/* The half the player's eye (or his vehicle) wants, 0 = stay. Cluster rule: a cluster only the OTHER half owns (the skirt belongs to both). Plane rule: past the portal by 4 wu inside the skirt
+ * (outside -> cave) or 4 wu before it (cave -> outside). */
+static int bsp_chunk_want(const float p[3]) {
+    if (!bsp_chunk_cur) return 0;
+    const int me = bsp_chunk_cur - 1, other = 1 - me;
+    const int c = cluster_at(p);
+    if (c < 0 || c > 63) return 0;
+    if ((bsp_chunk_a30.own[other] >> c & 1u) && c != bsp_chunk_a30.skirt[me]) return other + 1;
+    const float d = bsp_chunk_a30.plane[0] * p[0] + bsp_chunk_a30.plane[1] * p[1] + bsp_chunk_a30.plane[2] * p[2] + bsp_chunk_a30.plane[3];
+    if (me == 0 && c == bsp_chunk_a30.skirt[0] && d > 4.0f) return 2;
+    if (me == 1 && c == bsp_chunk_a30.skirt[1] && d < -4.0f) return 1;
+    return 0;
+}
+/* level_campaign: arms the half level_view loads for BSP `bsp` (bsp_chunk_cur). level_view's name stays the BSP's; only .dcb .dco .dcn take the half's (bsp_half). */
+static void bsp_chunk_select(const char *name, int bsp) {
+    const bsp_chunk_def_t *d = bsp == 0 && menu_dev_image && (dbg_bits & MENU_DBG_BSP_CHUNKS) && campaign_mode && !firefight_mode && !cinema_mode ? bsp_chunk_def(name) : NULL;
+    if (!d) { bsp_chunk_cur = 0; return; }
+    bsp_chunk_cur = bsp_chunk_next == 2 ? 2 : 1;
+    bsp_chunk_next = bsp_chunk_cur;
+    printf("BSP CHUNKS: %s loads %s\n", name, d->name[bsp_chunk_cur - 1]);
 }
 
 /* Screen rectangle (view units) of view-space points; 0 when one is in front of the near plane (the eye is at or in the opening:
@@ -7598,7 +7652,7 @@ static inline int skull_party_on(void) { return skull_on(SKULL_GRUNT) || (skull_
 static const skull_place_t *skull_place_next(const skull_place_t *after) {
     const char *id = map_info(map_current())->id;
     for (const skull_place_t *p = after ? after + 1 : skull_places; p < skull_places + SKULL_PLACE_COUNT; p++) {
-        if (strcmp(p->map, id) || (int)p->bsp != loading_bsp) continue;
+        if (strcmp(p->map, id) || (int)p->bsp != loading_bsp || !bsp_chunk_has_point(p->pos)) continue;   /* F-BSP-CHUNKS: a place in the other half waits for it */
         if (!(PRF_SKULL_SHIPPED >> p->skull & 1u)) continue;   /* a found skull stays lying at its place until it is held or dropped (skull_free) */
         return p;
     }
@@ -11843,6 +11897,7 @@ static int load_models(const char *name) {
         float f[6];
         memcpy(&tag, r, 4);
         memcpy(f, r + 4, sizeof(f));
+        if (bsp_chunk_cur && !firefight_mode && !bsp_chunk_has_point(f)) continue;   /* F-BSP-CHUNKS: a row of the half that is not resident (no model, no placement) */
         int cryo_unit=campaign_mode && r[28]==2 && campaign_cryo_model(tag);
         if(campaign_mode && (r[28]==1 || (r[28]==2 && !cryo_unit))) continue;
         uint32_t slot = mcount;
@@ -11997,7 +12052,7 @@ static int load_models(const char *name) {
         pickups_settle_placed();   /* F124: the scenario's pickups drop onto their floors, crates and tables (item_update of a placed item) */
         for(uint32_t i=0;i<campaign.spawn_count;i++) {
             const campaign_spawn_t *s=&campaign.spawns[i];
-            if(s->bsp!=(unsigned)loading_bsp) continue;
+            if(s->bsp!=(unsigned)loading_bsp || !bsp_chunk_spawn_ok(s)) continue;
             /* a carrier of this BSP bursts into infection forms (carrier_burst): their model is resident before the first one is made (campaign.h runtime rows) */
             const campaign_spawn_t *born=s->kind==CAMPAIGN_KIND_CARRIER && campaign.dynamic_count ? campaign_dynamic_template(&campaign,s) : NULL;
             for(int pass=0;pass<2;pass++) {
@@ -12015,7 +12070,7 @@ static int load_models(const char *name) {
         }
         for(uint32_t row=0;row<placed_body_count && row<0xffffu;row++) {   /* the placed-dead bodies of this BSP: their models, then placed_bodies_sync makes the bodies */
             const placed_body_row_t *b=&placed_body_rows[row];
-            if(b->bsp!=(unsigned)loading_bsp || placed_resident_count>=PLACED_BODY_RESIDENT) continue;
+            if(b->bsp!=(unsigned)loading_bsp || placed_resident_count>=PLACED_BODY_RESIDENT || !bsp_chunk_has_point(b->pos)) continue;
             for(uint32_t slot=0;slot<mcount;slot++) if(table[slot*3]==b->model_tag) {
                 if(loaded_as[slot]<0) {
                     model_t *m=load_slot(pakf,table,slot,b->model_tag);
@@ -32819,7 +32874,7 @@ static void save_checkpoint(void) {
     checkpoint.doors=devices;checkpoint.weapon=weapon;
     vehicle_checkpoint_eye(checkpoint.eye);   /* seated: the spot outside the seat (vehicles spec D11) */
     vehicle_checkpoint_save();
-    checkpoint.yaw=yaw;checkpoint.pitch=pitch;checkpoint.armed=campaign_armed;
+    checkpoint.yaw=yaw;checkpoint.pitch=pitch;checkpoint.armed=campaign_armed;checkpoint.chunk=bsp_chunk_cur;
     checkpoint_valid=1;
     checkpoint.music=campaign_music;checkpoint.music_volume=campaign_music_volume;checkpoint.music_alt=campaign_music_alt;
     checkpoint.head=player_head;checkpoint.fall=player_fall;checkpoint.grounded=player_grounded;
@@ -32835,6 +32890,7 @@ static void custom_anim_reset(void);
 static void diag_diffctl_row(const char *when);   /* F-SPAWN-DIAG */
 static int restore_checkpoint(void) {
     if(!checkpoint_valid || campaign_restore(&campaign,&checkpoint.script)<0) return -1;
+    if(checkpoint.chunk) bsp_chunk_next=checkpoint.chunk;   /* F-BSP-CHUNKS: the half the checkpoint was saved in loads first (a wrong half is put right by the first frame, bsp_chunk_want) */
     diag_diffctl_row("restore");
     cinematic_play_screen_fx_reset();   /* #364 ADAPT: OpenCE keeps the screen effect in the game state (rasterizer_cinematics.c:122) and a revert restores it; the snapshot has no room, so a revert clears it */
     carrier_burst_reset();   /* forms queued by a burst of the lost timeline */
@@ -32949,7 +33005,7 @@ static save_t *save_build(int won) {
     save_t *s=calloc(1,sizeof(*s));
     if(!s) return NULL;
     const campaign_snapshot_t *script=won || !checkpoint_valid ? &campaign.state : &checkpoint.script;
-    s->map=(uint8_t)map_current();s->difficulty=(uint8_t)script->difficulty;s->won=(uint8_t)(won!=0);s->bsp=(uint16_t)script->bsp;
+    s->map=(uint8_t)map_current();s->difficulty=(uint8_t)script->difficulty;s->won=(uint8_t)(won!=0);s->bsp=(uint16_t)script->bsp;s->chunk=(uint8_t)(checkpoint.chunk==2);
     s->package_id=campaign.package_id;s->script=*script;
     campaign_resume_prepare(&campaign,script,&s->resume);   /* #391 R2: what another build of this map needs to resume it */
     s->track_count=(uint16_t)campaign.track_count;s->spawn_count=(uint16_t)campaign_package_spawns(&campaign);   /* the runtime rows (campaign.h) are not in the header: a save of a map with none is unchanged */
@@ -33134,6 +33190,7 @@ static int save_apply(const save_t *s) {
     /* F11 (work item H): the saved game keeps the vehicle table of the checkpoint (poses, ships mid path, riders, cargo, marines walking to a seat; a driven truck restarts at rest) and the
      * player's seat, as game_state_revert puts every vehicle and the seated player back bit for bit. checkpoint.eye is the spot outside the seat: vehicle_checkpoint_apply snaps the Chief into
      * the seat after the BSP load, and if the table does not come back (no rows, no vehicles.bin, a placement that changed) he stands there on foot and the vehicles start from the object bits. */
+    checkpoint.chunk=s->chunk ? 2 : 0;   /* F-BSP-CHUNKS: the save header's flag bit 1 (a whole-BSP or outside save reads 0: the outside) */
     checkpoint.vehicles_valid=0;checkpoint.vehicle_seat=checkpoint.vehicle_seat_slot=-1;
     if(vehicle_ready && s->vehicle_count && save_world_apply_vehicles(&checkpoint.vehicles,s,&vehicle_defs)>0) {
         int seat_slot=-1,seat_index=-1;
@@ -38488,6 +38545,7 @@ static void populate_actors(void) {
         const float *pos=start;
         for(unsigned k=0;k<gameplay.persistent_count;k++) if(gameplay.persistent[k].id==s->id) { pos=gameplay.persistent[k].pos;break; }
         for(int k=0;k<GP_MAX_ACTORS;k++) if(gameplay.actors[k].occupied && gameplay.actors[k].id==s->id) { pos=gameplay.actors[k].pos;break; }
+        if(!bsp_chunk_has_point(pos)) continue;   /* F-BSP-CHUNKS: a unit of the half that is not resident waits for its half (a unit that walks into the missing half is suspended like one past the cap) */
         float dx=pos[0]-cam[0],dy=pos[1]-cam[1],dz=pos[2]-cam[2];
         candidates[count++]=(chunk_key_t){s->id<populate_rows && riding[s->id] ? -1.0f : shz_mag_sqr3f(dx,dy,dz),(uint16_t)i};
     }
@@ -42325,7 +42383,7 @@ static int pvr_mode_matches(const video_t *saved) {
     return video_low(v) == (screen_low != 0) && video_wide(v) == (screen_wide != 0) && video_aa_on(v) == (screen_fsaa != 0) && sv == (shadow_mod_on != 0);
 }
 
-/* ---- KEEP ACROSS BSP (F142, docs/PERF_NOTES.md "Keep across BSP") ----
+/* ---- KEEP ACROSS BSP (F142K, docs/PERF_NOTES.md "Keep across BSP") ----
  * A gameplay BSP switch (campaign_events status 2) used to leave level_view: the cleanup freed every model, graph and texture and restarted the PVR, and the next level_view read them
  * all again (b15 a30_a -> a30_b: 5 MB of models, most of them the same). OpenCE scenario.c:1056 scenario_switch_structure_bsp (caller main.c:2178 main_switch_structure_bsp) unloads and
  * loads the structure BSP only; the object tags stay. Here the switch stays inside level_view (as the resident revert): the BSP side is freed and read as on any load, the models the
@@ -42404,6 +42462,7 @@ static int keep_build_set(const char *next_name, int next_bsp) {
 
 /* The gate (the driver loop, transition 2): the toggle, a finished gameplay load and the event's BSP; K is built here, before anything is freed. */
 static int level_switch_keep_ok(const video_t *video) {
+    if (bsp_chunk_cur) return 0;   /* F-BSP-CHUNKS: a half is never kept across a switch (the half switch has no campaign event, a BSP switch out of a half is a full load) */
     if (!(dbg_bits & MENU_DBG_KEEP_ON) || !campaign_mode || cinema_mode || firefight_mode || loading_error) return 0;
     if (!models || !textures || !pak || !model_pak || !model_index || !bsp || !coll_loaded()) return 0;
     if (!pvr_mode_matches(pause_menu ? &pause_menu->video : video)) return 0;   /* a video change applies at a full load (level_pvr_start) */
@@ -42577,6 +42636,7 @@ static int level_resident_revert(void) {
     if (event && event->type == CAMP_BSP) next = (int)event->arg;
     if (event && event->type == CAMP_TELEPORT && event->arg < campaign.point_count && campaign.points[event->arg].bsp != CAMPAIGN_NONE) next = (int)campaign.points[event->arg].bsp;
     if ((event && event->type == CAMP_MOVIE) || next != loading_bsp) return -1;
+    if (bsp_chunk_cur && checkpoint.chunk && checkpoint.chunk != bsp_chunk_cur) return -1;   /* F-BSP-CHUNKS: the checkpoint belongs to the other half: the full load brings it */
     campaign.reverted = 1;
     if (campaign_music != CAMPAIGN_NONE) {
         dialogue_music_start(campaign_music, campaign_music_volume);
@@ -44227,6 +44287,15 @@ after_input:
             subtitles_tick((uint32_t)(dt*1000.0f+0.5f));   /* F-SUBTITLES: a line's hold runs on game time; the pause freezes it */
             UPD_MARK("autosave");
             fall_speed=player_fall;grounded=player_grounded;
+            if(!transition && bsp_chunk_cur && campaign_mode && !cinema_mode && !gameplay.player.dead && !map_lost) {   /* F-BSP-CHUNKS: the player crossed into the other half */
+                const int want=bsp_chunk_want(player_vehicle>=0 ? vehicles.v[player_vehicle].com : cam);
+                const uint32_t now_ms=(uint32_t)timer_ms_gettime64();
+                if(!bsp_chunk_entry_ms) bsp_chunk_entry_ms=now_ms;   /* the first frame of this load */
+                if(want) {
+                    if(bsp_chunk_flip_run>=3) { if(bsp_chunk_flip_run==3) { bsp_chunk_flip_run++;printf("BSP CHUNKS: three switches without 3 s of play between, held in %s\n",bsp_chunk_a30.name[bsp_chunk_cur-1]); } }   /* the loop breaker: a wrong cut never reloads for ever, the player stays */
+                    else { bsp_chunk_flip_run++;printf("BSP CHUNKS: %s -> %s at %.1f %.1f %.1f\n",bsp_chunk_a30.name[bsp_chunk_cur-1],bsp_chunk_a30.name[want-1],(double)cam[0],(double)cam[1],(double)cam[2]);bsp_chunk_next=want;vehicle_switch_save();transition=2; }
+                } else if(now_ms-bsp_chunk_entry_ms>=3000u) bsp_chunk_flip_run=0;   /* 3 s of play in a half: the next crossing is a new one */
+            }
             if(transition==2 && level_switch_keep_ok(video)) goto bsp_switch;   /* KEEP ACROSS BSP: the switch stays inside level_view */
             if(transition) { paused=transition;break; }
             if(campaign.state.status==CAMP_FAILED) { if(!campaign.error[0]) campaign_fail("Campaign script failed");paused=-1;break; }
@@ -44278,7 +44347,7 @@ cleanup:
     if (mp_mode==3) mp_native_unload(); /* objects before assets/pools disappear */
 #endif
     perf_close();   /* the VERBOSE KOS counters stop with the level (every way out comes through here) */
-    resident_reload=0;bsp_switch_keep=0;
+    resident_reload=0;bsp_switch_keep=0;bsp_chunk_cur=0;bsp_chunk_entry_ms=0;   /* F-BSP-CHUNKS: the half is armed per load by level_campaign; a scene or the viewer after this loads the whole BSP */
     load_phase(NULL);
     player_death_reset();   /* M4: the level is left (a revert, a BSP change, the menu): no dead camera or revert clock carries over */
     rumble_clear();
@@ -46111,6 +46180,7 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
         } else level_set_map(loaded->map);
     }
 begin_map:
+    bsp_chunk_cur=bsp_chunk_next=0;bsp_chunk_flip_run=0;   /* F-BSP-CHUNKS: a new map or a new game starts in the outside; a checkpoint or a save names its half below */
     if((action==1 || action==5 || !campaign_valid) && !disc_prompt_ensure(map_current())) {   /* the map is on the other disc: INSERT DISC N (src/disc_prompt.c); B: nothing loaded, back to the menu. Every start passes here: CONTINUE, the win chain (b40 -> c10 saved first), a level select (main.c asks before it drops a running game) */
         free(loaded);loaded=NULL;
         loading_set_tick(NULL);loading_set_banner(NULL);
@@ -46280,6 +46350,7 @@ begin_map:
             loading_bsp=(int)campaign.points[event->arg].bsp;
         name=map_bsp_name((unsigned)loading_bsp);
         if(!name) { char text[96];snprintf(text,sizeof(text),"Level BSP %d unknown",loading_bsp);campaign_fail(text);goto done; }
+        bsp_chunk_select(name,loading_bsp);   /* F-BSP-CHUNKS: a30_a loads its outside or its cave when DEBUG AI > BSP CHUNKS is on */
         int status;
         revert:
         if(!forced_status) {
@@ -46287,7 +46358,7 @@ begin_map:
              * through every swap; the next BSP's hold (c40_b: 2,308,192 B in one piece) then starts under it. Given back here, before the hold; load_assets reopens it (tag_index_needs_open) only
              * after the BSP block, and nothing between reads a name (level_view's own loads read files; the HUD, aim and rumble tags open it themselves after the load). */
             if(asset_tag_names_dropped()) asset_tagindex_close();
-            campaign_bsp_hold_named(name);   /* this BSP's hole, held before level_view's own small loads (dialogue index, tuners, ...) */
+            campaign_bsp_hold_named(bsp_half(name));   /* this BSP's hole (F-BSP-CHUNKS: the loaded half's file), held before level_view's own small loads (dialogue index, tuners, ...) */
         }
         status=forced_status ? forced_status : level_view(name,controls,video,1);
         printf("LEVEL EXIT: %s status %d (%s)\n",name?name:"(no load)",status,forced_status?"forced":status==2?"bsp switch":status==3?"scene":status==4?"mission won":status==5?"revert":status==6?"quit to menu":status==1?"viewer exit":status<0?"error":"other");   /* F92: why the level was left */

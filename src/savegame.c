@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* File layout (little endian). Header, 28 bytes: "HSAV", u8 version, u8 map, u8 difficulty, u8 flags (bit 0 won), u16 bsp, u16 track_count,
+/* File layout (little endian). Header, 28 bytes: "HSAV", u8 version, u8 map, u8 difficulty, u8 flags (bit 0 won, bit 1 the cave half of a30_a, F-BSP-CHUNKS), u16 bsp, u16 track_count,
  * u32 package_id, u16 spawn_count, u16 allegiance (the pairs of factions a script allied, SAVE_ALLEGIANCE_PAIRS bits), u32 body size, u32 crc32 of the body. Then the body, in the order of save_pack. Arrays of
  * floats, shorts and bytes are sparse: a u16 count, then (u16 index, value) pairs for every entry that is not the array's default. */
 #define HEADER_BYTES 28
@@ -223,7 +223,7 @@ size_t save_pack(save_t *s, uint8_t *out, size_t capacity) {
         if (!body.overflow && HEADER_BYTES + body.size <= SAVE_MAX_BYTES) {
             writer_t head = { out, 0, HEADER_BYTES, 0 };
             memcpy(out, "HSAV", 4); head.size = 4;
-            put8(&head, SAVE_VERSION); put8(&head, s->map); put8(&head, s->difficulty); put8(&head, s->won ? 1u : 0u);
+            put8(&head, SAVE_VERSION); put8(&head, s->map); put8(&head, s->difficulty); put8(&head, (s->won ? 1u : 0u) | (s->chunk ? 2u : 0u));
             put16(&head, s->bsp); put16(&head, s->track_count); put32(&head, s->package_id); put16(&head, s->spawn_count); put16(&head, s->allegiance);
             put32(&head, (uint32_t)body.size); put32(&head, save_crc32(out + HEADER_BYTES, body.size));
             return HEADER_BYTES + body.size;
@@ -252,7 +252,7 @@ static int check_header(const uint8_t *data, size_t size, save_info_t *info, uin
         pairs |= 1u << 10 | (pairs & 15u) << 11;
     }
     if (difficulty > 3 || bsp >= CAMPAIGN_MAX_BSPS || track_count > CAMPAIGN_MAX_TRACKS || spawn_count > save_spawn_rows(map) || pairs >> SAVE_ALLEGIANCE_PAIRS) return SAVE_CORRUPT;
-    if (info) { info->map = (uint8_t)map; info->difficulty = (uint8_t)difficulty; info->won = flags & 1u; info->bsp = (uint16_t)bsp; info->package_id = package; }
+    if (info) { info->map = (uint8_t)map; info->difficulty = (uint8_t)difficulty; info->won = flags & 1u; info->chunk = (uint8_t)(flags >> 1 & 1u); info->bsp = (uint16_t)bsp; info->package_id = package; }
     if (tracks) *tracks = (uint16_t)track_count;
     if (spawns) *spawns = (uint16_t)spawn_count;
     if (allegiance) *allegiance = (uint16_t)pairs;
@@ -267,7 +267,7 @@ int save_unpack(save_t *s, const uint8_t *data, size_t size) {
     int result = check_header(data, size, &info, &tracks, &spawns, &allegiance);
     if (result != SAVE_OK) return result;
     memset(s, 0, sizeof(*s));
-    s->map = info.map; s->difficulty = info.difficulty; s->won = info.won; s->bsp = info.bsp; s->package_id = info.package_id;
+    s->map = info.map; s->difficulty = info.difficulty; s->won = info.won; s->chunk = info.chunk; s->bsp = info.bsp; s->package_id = info.package_id;
     s->track_count = tracks; s->spawn_count = spawns; s->allegiance = allegiance;
     reader_t r = { data, size, HEADER_BYTES, 0 };
     campaign_snapshot_t *c = &s->script;

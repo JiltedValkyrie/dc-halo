@@ -1143,7 +1143,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_FLASH_BEAM: case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER: case VROW_LAMP_FILL: case VROW_LAMP_SWEEP:
         case VROW_FLASH_CARVE_START: case VROW_FLASH_CARVE_END:   /* #293 */
         case VROW_DEBUG_ENEMY_CAP: case VROW_DEBUG_ENEMY_FADE:   /* #265 */
-        case VROW_DEBUG_AI_MOVE_HZ: case VROW_DEBUG_DETOUR_MEMO: case VROW_DEBUG_AI_UNREACHABLE: case VROW_DEBUG_AI_SWARM: case VROW_DEBUG_AI_DETOUR_BUDGET: case VROW_DEBUG_AI_SKIP_ASYNC:   /* #441 */
+        case VROW_DEBUG_AI_MOVE_HZ: case VROW_DEBUG_DETOUR_MEMO: case VROW_DEBUG_AI_UNREACHABLE: case VROW_DEBUG_AI_SWARM: case VROW_DEBUG_AI_DETOUR_BUDGET: case VROW_DEBUG_AI_SKIP_ASYNC: case VROW_DEBUG_BSP_CHUNKS:   /* #441 */
         case VROW_DEBUG_CTL_A: case VROW_DEBUG_CTL_B: case VROW_DEBUG_CTL_C: case VROW_DEBUG_CTL_D: case VROW_DEBUG_CTL_SECOND: case VROW_DEBUG_CTL_SUBS:   /* #442 */
             debug_row_text(v, id, label, value, cap, note); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
@@ -1325,6 +1325,10 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             *label = "AI SKIP ASYNC";
             *note = "Enemies check a shortcut over several ticks. Not saved.";
             lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_AI_SKIP_ASYNC ? "ON" : "OFF"); break;
+        case VROW_DEBUG_BSP_CHUNKS:   /* F-BSP-CHUNKS */
+            *label = "BSP CHUNKS";
+            *note = "Loads one half of the first level at a time. Not saved.";
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_BSP_CHUNKS ? "ON" : "OFF"); break;
         case VROW_DEBUG_GRENADE_FLEE:
             *label = "GRENADE FLEE";
             *note = "Enemies dive or run from a live grenade. Uses more CPU. At once.";

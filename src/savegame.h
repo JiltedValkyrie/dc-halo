@@ -53,6 +53,7 @@ typedef struct {
 typedef struct {
     /* the header */
     uint8_t map, difficulty, won;                /* map.h index; won: the map was won (Continue then has no checkpoint to resume) */
+    uint8_t chunk;                               /* F-BSP-CHUNKS: header flags bit 1, the player was in a30_a's cave half (0 the outside or a whole BSP) */
     uint16_t bsp;
     uint32_t package_id;                         /* campaign_t.package_id of the build that wrote it: a save never loads into another package */
     uint16_t allegiance;                         /* the pairs a mission script allied (ai_allegiance, level.c allegiance_pack): bit n set = pair n is not at war (the pair order is
@@ -90,7 +91,7 @@ typedef struct {
     uint32_t blind[CAMPAIGN_MAX_ENCOUNTERS / 32], deaf[CAMPAIGN_MAX_ENCOUNTERS / 32];   /* ai_set_blind / ai_set_deaf: encounter n = bit n (ai.h ai_senses_get); the last 16 bytes of the body */
 } save_t;
 
-typedef struct { uint8_t map, difficulty, won; uint16_t bsp; uint32_t package_id; } save_info_t;
+typedef struct { uint8_t map, difficulty, won, chunk; uint16_t bsp; uint32_t package_id; } save_info_t;
 
 enum { SAVE_OK = 0, SAVE_BAD_FORMAT = -1, SAVE_BAD_CRC = -2, SAVE_CORRUPT = -3, SAVE_TOO_BIG = -4 };
 

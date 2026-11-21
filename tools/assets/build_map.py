@@ -260,6 +260,12 @@ def steps(name):
     if name == CREDITS_MAP:   # the credits roll's music (src/credits.h): the last campaign map ends on it
         table["credits-audio"] = [T + "export_credits_audio.py", *m, "--rate", str(disc_profile.song_rate(CREDITS_RATE))]   # 44100; the gdrom profile's music_rates cut: 22050
         table["credits-art"] = [T + "build_credits_art.py", *m]   # the picture carousel behind the roll (src/credits_art.h): <map>/credits_art.pak, staged to the ROOT of every disc
+    import cut_bsp_chunks
+    if name in cut_bsp_chunks.SPLITS:   # F-BSP-CHUNKS: <base>_out / <base>_cave .dcb .dco .dcn cut from the baked BSP (only DEBUG AI > BSP CHUNKS loads them); right after bsp, it reads only its three files
+        order = list(table)
+        order.insert(order.index("bsp") + 1, "bsp-chunks")
+        table["bsp-chunks"] = [T + "cut_bsp_chunks.py", *m]
+        table = {k: table[k] for k in order}
     table["cutscene-cards"] = table.pop("cutscene-cards")   # last: it reads the placements' .pl rows and the campaign's cinematics.bin card rows
     if name in mp_maps.MP_MAPS:   # MULTIPLAYER: mpgame.bin after map-info (it reads only the map), mpnav.bin after collision (the .dcc) and netgame (the starts)
         order = list(table)
@@ -857,6 +863,7 @@ A10_STEPS = {
     "bitmaps": ["tools/assets/convert_bitmaps.py"],
     "hud-sprites": ["tools/assets/export_hud_sprites.py"],   # needs bitmaps.json
     "bsp": ["tools/assets/convert_bsp.py"],
+    "bsp-chunks": ["tools/assets/cut_bsp_chunks.py"],   # F-BSP-CHUNKS: bsp/<base>_out|_cave .dcb .dco .dcn (a30 only); needs bsp
     "object-lights": ["tools/assets/export_object_lights.py"],   # bsp/<name>.dcl: the OpenCE object lightmap sample as a grid (reflection tint of the Chief visor); optional, needs only the map
     "models": ["tools/assets/convert_models.py"],
     "placements": ["tools/assets/convert_placements.py"],
