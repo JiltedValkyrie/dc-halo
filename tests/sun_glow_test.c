@@ -90,6 +90,28 @@ int main(void) {
         return 37;
     if (sun_occl_smooth(0, 200, 0.01f) != 1 || sun_occl_smooth(200, 100, 0.01f) != 199 || sun_occl_smooth(100, 103, 1.0f) != 100 || sun_occl_smooth(100, 100, 1.0f) != 100)
         return 38;
+    /* #457 the lens chain: the pin point (centre) covered = 0 whatever the ring; else the share of the other 11 points; down in 3 ticks to 0, up as the corona */
+    sun_occl_reset(&oc);
+    if (oc.lens != 0 || oc.centre != 0)
+        return 62;
+    for (int i = 0; i < SUN_OCC_POINTS; i++)
+        sun_occl_ray(&oc, i, 1);
+    if (sun_lens_latest(&oc) != 0)   /* 12 of 12 clear, the pin point's own read says covered */
+        return 63;
+    oc.centre = 1;
+    sun_occl_ray(&oc, 0, 0);   /* bit 0 is the corona's stale read: the lens ignores it */
+    if (sun_lens_latest(&oc) != 255)
+        return 64;
+    for (int i = 1; i <= 5; i++)
+        sun_occl_ray(&oc, i, 0);
+    if (sun_lens_latest(&oc) != 139)   /* 6 of 11 */
+        return 65;
+    if (sun_lens_smooth(255, 0, 1.0f) != 170 || sun_lens_smooth(170, 0, 1.0f) != 85 || sun_lens_smooth(85, 0, 1.0f) != 0)   /* no cut: three ticks, about 100 ms */
+        return 66;
+    if (sun_lens_smooth(255, 0, 1.5f) != 127 || sun_lens_smooth(200, 0, 0.01f) != 199 || sun_lens_smooth(30, 0, 5.0f) != 0)   /* 20 fps tick of 1.5; the minimum step; never below the target */
+        return 67;
+    if (sun_lens_smooth(0, 200, 1.0f) != 50 || sun_lens_smooth(100, 103, 1.0f) != 100 || sun_lens_smooth(100, 100, 1.0f) != 100 || sun_lens_smooth(200, 100, 1.0f) != 115)   /* up as the corona; down to a part: the line */
+        return 68;
     /* The chain: the sun itself in place at half brightness; a ghost mirrored through the centre, x (1 - 2 x position); later rows times reflection 0's 0.5; the fraction scales all;
      * only the last row fades by facing; the tint is real_argb_color, alpha first. */
     sun_flare_row_t fr;

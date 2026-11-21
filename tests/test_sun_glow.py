@@ -67,6 +67,20 @@ class SunGlowTests(unittest.TestCase):
         self.assertIn("sun_occ = sun_occ_away; sun_occ_away = o;", draw)
         self.assertEqual(level.count("SUN FLARE on:"), 1)
 
+    def test_lens_chain_alone_has_its_own_fraction(self):
+        # #457 (her 2026-11-20): the corona and the god rays keep `visibility` as before; only the lens chain reads the lens fraction, the pin point read every frame
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        draw = level[level.index("static void draw_sun(void) {"):]
+        draw = draw[:draw.index("/* CALIBUR")]
+        self.assertIn("const float shown = occl ? alpha * (float)sun_occ.visibility * (1.0f / 255.0f) : alpha;", draw)
+        self.assertIn("expo_add(EXPO_CORE_SUN * (float)sun_occ.visibility", draw)
+        self.assertEqual(draw.count("sun_occ.lens"), 1)
+        update = level[level.index("static void sun_occl_update(int rays) {"):]
+        update = update[:update.index("\n}\n")]
+        self.assertIn("if (!centre_read) sun_occ.centre = (uint8_t)sun_ray_clear(0);", update)
+        self.assertIn("sun_occ.lens = sun_lens_smooth(sun_occ.lens, sun_lens_latest(&sun_occ), ticks);", update)
+        self.assertIn("sun_occ.visibility = sun_occl_smooth(sun_occ.visibility, latest, ticks);", update)   # the corona's smoothing is untouched
+
     def test_draw_sits_on_the_translucent_list(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         detail = level.index("draw_space_detail();")

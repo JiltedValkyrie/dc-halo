@@ -77,6 +77,7 @@ typedef struct {
     unsigned char next, visibility;   /* the next ray; OpenCE's occlusion byte, 0-255 */
     unsigned char proven;   /* a sample has shown the core: this frame buffer can be read */
     unsigned char dark, still;   /* reads in a row with no lit sample; frames the core stayed near (anchor_x, anchor_y) */
+    unsigned char lens, centre;   /* #457, the lens chain's own fraction 0-255 and the pin point (ray 0) as read THIS frame: the corona and the rays never read them */
     float anchor_x, anchor_y;
 } sun_occl_t;
 
@@ -96,6 +97,13 @@ int sun_probe_lit(unsigned short rgb565);
 int sun_occl_latest(sun_occl_t *s, int lit, int samples);
 /* rasterizer_lights.c:673-705: 0 at once; up a quarter, down a half per 30 Hz tick, at least a step a frame. t / (t + 3) and t / (t + 1) stand in for pow: exact at one tick. */
 unsigned char sun_occl_smooth(unsigned char previous, int latest, float frame_ticks);
+/* #457 the lens chain (her 2026-11-20: the corona and the god rays are right as they are). Target: the pin point (ray 0, read every frame: `centre`) covered = 0, else the share of the
+ * other 11 points clear (their bits of `clear`, two a frame as before). DEPARTURE from OpenCE's pixel count (rasterizer_xbox_widgets.c:944), which keeps about half the chain with the
+ * centre just behind a straight edge. */
+int sun_lens_latest(const sun_occl_t *s);
+#define SUN_LENS_FALL 85.0f   /* a 30 Hz tick of fall, 255 / 3 ticks: the lens chain is out in about 100 ms, no cut */
+/* Up as sun_occl_smooth (a quarter a tick); down in a line over about 100 ms, also to 0 (no cut), at least a step a frame. */
+unsigned char sun_lens_smooth(unsigned char previous, int latest, float frame_ticks);
 /* Core alpha 0-1 from sun_glow_strength: full except the last quarter of the fade, so it does not pop at the cutoff. */
 float sun_core_alpha(float strength);
 /* Frame buffer pixel of a view direction (x / z, y / z). fsaa_x: the tile space over the buffer, which stays the mode's width. */
