@@ -821,3 +821,10 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: OpenCE / Parity: the start lies inside the pod hull, hiding it departs from the scenario (VEHICLES.md 2026-10-19: moving the start, the pod or the hull collision is an invention beyond OpenCE); her: Chief waking on the ground works without the pod, frame rate matters more, she hid the pod and the three marines in the map editor.
 - Call: hers (Jilted Valkyrie), hidden; DEPARTURE row F-A30A-POD-HIDE.
 - Why: performance on real hardware (her tests); the pod is scenery only, no script, trigger or objective needs it; pod textures stay, gameplay of the level is unchanged.
+
+## 2026-11-20 Enemy update rate by distance band (her order)
+
+- Question: OpenCE updates every live actor every tick (actors.c:4243-4268, 4200-4236). With about 8 enemies the campaign runs 12-14 fps on the real DC (F-AI-PERF-441, the per-actor tick is the lever). Cut the enemy walk rate for far enemies?
+- Sides: Parity (OpenCE): every actor, every tick; a skipped tick slows timers and fire rate (dormancy counts updates, timeslice), reaction delay 33-100 ms is the OpenCE margin; PERF_PLAN rejected 7.5 Hz hops (jerky running). Senior: only the mover steps slower, interpolated; decisions, fire, melee, damage, dormancy stay 30 Hz; the aimed and near (< 12.2 wu) enemies stay 30 Hz; saves ~2-5 ms of ~75 ms (estimate, not measured). Scholar: (none, no lore).
+- Call: hers (perf over OpenCE fidelity): NEAR 30, FAR 20, SUPER FAR 10 Hz, campaign Performance / Balanced only; MP, FIREFIGHT, Fidelity and Xtreme stay exact (her 11-18 mover rule).
+- Why: frame rate on real hardware; leftover difference = far enemies hop 50-100 ms in the simulation, drawn smoothly 67-100 ms behind it, beyond 12 wu.

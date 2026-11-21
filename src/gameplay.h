@@ -765,6 +765,12 @@ void gameplay_set_awake_range(float wu);
 /* #441 AI MOVE HZ (dev images): steps a second = 30 / n; 1 = every tick (OpenCE, the default). Realtime; level.c actor_veil_frame sets it each frame. */
 void gameplay_set_move_groups(unsigned n);
 unsigned gameplay_move_groups(void);
+/* F-AI-RATE-TIER (gameplay.c; a stub in a match): the enemy walk by distance band (NEAR 30 Hz, FAR 20 Hz, SUPER FAR 10 Hz, interpolated drawing), campaign only. level.c sets it each
+ * time the options apply: on for the campaign Performance and Balanced (DEBUG AI MOVE HZ = TIERS, the default), off in a match, FIREFIGHT, a cutscene or with another AI MOVE HZ.
+ * The pin is the aimed enemy's slot (#458), -1 none: it walks every tick. gameplay_actor_draw_pose: 1 and the blended position / yaw in pos / *yaw (frac: the accumulator in ticks). */
+void gameplay_set_rate_tiers(int on);
+void gameplay_set_rate_pin(int slot);
+int gameplay_actor_draw_pose(const gameplay_t *g, int slot, float frac, float pos[3], float *yaw);
 void gameplay_set_freeze_ai(int on);   /* DEBUG (dev images): every actor dormant while on */
 extern int gameplay_pickup_trace;   /* DEBUG INFO >= 2: pickup contact / refusal lines (gameplay_collect_inventory) */
 float gameplay_camo_view_alpha(unsigned camo_ticks, float minimum);   /* the first person gun's alpha under active camo: 1 with no camo, minimum right after the pickup */
