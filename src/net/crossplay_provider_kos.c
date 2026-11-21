@@ -130,8 +130,8 @@ void crossplay_platform_report(const crossplay_fetch_stats_t *s, const crossplay
     for (unsigned i = 0; i < CP_REASON_COUNT; i++) sig = sig * 33u + c->reasons[i];
     if (sig == last_sig && ++quiet < 24u) return;
     last_sig = sig; quiet = 0;
-    printf("XPLIST error=%d http=%u sock=%d bytes=%u ms_dns=%u dns_fallback=%u ms_total=%u lines=%u kept=%u bad=%u dup=%u long=%u poll_max_us=%u frame_max_us=%u frames=%u heap=%u\n",
-           error, s->status, s->tls, (unsigned)s->bytes, (unsigned)s->ms_dns, (unsigned)s->dns_fallback, (unsigned)s->ms_total,
+    printf("XPLIST error=%d http=%u sock=%d bytes=%u ms_dns=%u dns_fallback=%u errno=%u ms_total=%u lines=%u kept=%u bad=%u dup=%u long=%u poll_max_us=%u frame_max_us=%u frames=%u heap=%u\n",
+           error, s->status, s->tls, (unsigned)s->bytes, (unsigned)s->ms_dns, (unsigned)s->dns_fallback, (unsigned)s->err_no, (unsigned)s->ms_total,
            c->lines, c->count, c->malformed, c->duplicates, c->oversized,
            (unsigned)poll_max_us, (unsigned)frame_max_us, (unsigned)frames, (unsigned)directory_platform_heap_free());
     printf("XPREASON candidate=%u route=%u modem=%u full=%u modem_players=%u modem_mode=%u modem_vehicles=%u map=%u mode=%u capacity=%u dedicated=%u version=%u stale=%u closed=%u pinned=%u pins=%u over64=%u\n",

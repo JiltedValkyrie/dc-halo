@@ -259,9 +259,9 @@ def framed(body):
 
 class PlainServer:
     """The same plain HTTP reply to `count` connections on 127.0.0.1, one after the other (the console game list's transport)."""
-    def __init__(self, reply, drip=0, count=1):
+    def __init__(self, reply, drip=0, count=1, port=0):
         self.reply, self.drip, self.count = reply, drip, count
-        self.sock = socket.create_server(("127.0.0.1", 0))
+        self.sock = socket.create_server(("127.0.0.1", port))
         self.port = self.sock.getsockname()[1]
         self.request = b""
         self.thread = threading.Thread(target=self.serve, daemon=True)
@@ -361,6 +361,22 @@ class PlainHttp(unittest.TestCase):
         req = self.srv.request.decode()
         self.assertTrue(req.startswith("GET /v1/console/games HTTP/1.1\r\nHost: localhost\r\n"), req)
         self.assertEqual(sorted(l.split(":")[0] for l in req.split("\r\n")[1:] if l), ["Accept-Encoding", "Host", "User-Agent"])
+
+    def test_connect_retries_while_the_link_comes_up(self):
+        """#462 (her b17, Flycast BBA: the re-opened link's first connect failed at once, XPLIST error=1 ms_dns=0 ms_total=0): nothing listens at first (an immediate connect
+        failure), the server comes up about 0.6 s later: the fetch tries again on the lookup's schedule (250 / 500 / 1000 ms) and the list loads."""
+        self.fetch(framed(LIST))   # builds the host driver
+        probe = socket.create_server(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+        probe.close()
+        done = []
+        worker = threading.Thread(target=lambda: done.append(host_cc.run([str(type(self).exe), "localhost", str(port), "/v1/console/games"], capture_output=True, text=True, timeout=60)))
+        worker.start()
+        time.sleep(0.6)
+        self.srv = PlainServer(framed(LIST), port=port)
+        worker.join(60)
+        self.assertEqual(len(done), 1)
+        self.assertIn("error=0 http=200 bytes=%d finish=0 lines=1 kept=1" % len(LIST), done[0].stdout)
 
     def test_chunked_and_slow(self):
         body = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n%x\r\n" % len(LIST) + LIST + b"\r\n0\r\n\r\n"
