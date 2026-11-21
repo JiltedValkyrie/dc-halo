@@ -21942,7 +21942,7 @@ static void torch_draw(void) {
      * boost with the near add. AMBER: the tint. REACH: the near add's reach (flashlight.h). */
     const float c2o = flashlight_look.cos2_outer, c2i = c2o + shz_invf(flashlight_look.inv_cos2);
     const float hot_u = SH4DER_TORCH_HOT_U * sh4der_torch_tan_of_cos2(c2i) * shz_invf(sh4der_torch_tan_of_cos2(c2o)) * (1.0f / 0.43185f);   /* 0.43185: tan 14 / tan 30 degrees, the release rows */
-    const float kb = shz_clampf(k * flashlight_look.strength * (1.0f / SH4DER_TORCH_NEAR_K), 0.0f, 1.5f);   /* against the library's strength, not the release one: SPOT C (0.85) keeps the x1.5 core she saw on b6 */
+    const float kb = shz_clampf(k * flashlight_look.strength * (1.0f / FLASHLIGHT_STRENGTH), 0.0f, 1.5f);   /* her order 2026-11-21 ("my torch is too bright, centre back down to 100 %"): the hot centre at the release strength is the library's 100 % (x1.0); it was x1.5 (strength 0.85 over the library's 0.425, clamped) from SPOT C. The POWER row moves it 25 to 150 %. The near add keeps flashlight_look.strength */
     const unsigned nb = sh4der_torch_boost_mesh_core(torch_v, scr_cx, scr_cy, rx, ry, kb, flashlight_look.tint_g, flashlight_look.tint_b, hot_u);
     sh4der_torch_draw(&torch_hdr[1], torch_v, nb, TORCH_Z + 0.25f);
     verts_left -= n + nb;
