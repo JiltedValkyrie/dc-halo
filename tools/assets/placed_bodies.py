@@ -76,11 +76,12 @@ def marker_world(markers, scn, inv, parent_name, marker_name):
     return tuple(float(v) for v in pos), math.atan2(forward[1], forward[0])
 
 
-def body_table(inv, biped_models, attachments, customs, bsp_of, world_of):
+def body_table(inv, biped_models, attachments, customs, bsp_of, world_of, hidden=()):
     """-> (rows, notes). rows: packed BODY_ROW per placed-dead biped placement that a BSP holds; notes: one line per body (audit).
 
     biped_models: biped palette index -> model tag (or NONE); attachments: {child name: (parent name, parent marker)}; customs: {unit name:
-    (antr tag index, clip name)}; bsp_of(pos) -> BSP index or None; world_of(parent name, marker) -> (pos, yaw)."""
+    (antr tag index, clip name)}; bsp_of(pos) -> BSP index or None; world_of(parent name, marker) -> (pos, yaw); hidden: biped placement indexes the editor pin
+    hides (cutscene_profiles.hidden_bodies; her pod hide 2026-11-20): no row, so the runtime makes no body and loads no model for it."""
     rows, notes = [], []
     names = inv.get("object names", [])
     for index, p in enumerate(inv.get("bipeds") or []):
@@ -89,6 +90,9 @@ def body_table(inv, biped_models, attachments, customs, bsp_of, world_of):
         palette = p["type"]
         model = biped_models[palette] if 0 <= palette < len(biped_models) else NONE
         label = names[p["name"]]["name"] if 0 <= p["name"] < len(names) else f"biped:{index}"
+        if index in hidden:
+            notes.append(f"{label}: hidden by the editor pin, no body")
+            continue
         if model == NONE:
             notes.append(f"{label}: palette entry {palette} has no model, no body")
             continue

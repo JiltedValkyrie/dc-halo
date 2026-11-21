@@ -46,7 +46,7 @@ class ActorsStayEnabled(unittest.TestCase):
         if pin is None:
             self.skipTest("no a30 map pin or build")
         self.assertFalse(any(r.get("disabled") for r in pin["spawns"]))
-        self.assertFalse(any(r.get("disabled") for r in pin["placements"] if r["kind"] in cp.ACTOR_PLACEMENT_KINDS))
+        self.assertFalse(any(r.get("disabled") for r in pin["placements"] if r["kind"] in cp.ACTOR_PLACEMENT_KINDS and r.get("name") not in cp.HIDDEN_BODY_NAMES["a30"]))
         self.assertGreater(sum(1 for r in pin["placements"] if r.get("disabled")), 0, "a30's scenery disables still apply")
 
 
