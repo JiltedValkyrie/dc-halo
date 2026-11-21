@@ -2535,7 +2535,7 @@ def main(argv):
     RELIEF_FROM_BUMP.update(mrel.relief_table(m))
     RELIEF_SCALE.clear()
     RELIEF_SCALE.update(mrel.relief_scales(m))
-    for base_index in [b for b, bump in RELIEF_FROM_BUMP.items() if torch_bump.side(MAP_ID, bump.path)]:   # F-TORCH-BUMP-B40: the live bump is the relief, the picture stays clean
+    for base_index in [b for b, bump in RELIEF_FROM_BUMP.items() if torch_bump.side(MAP_ID, bump.path) and not torch_bump.keeps_relief()]:   # F-TORCH-BUMP-B40: the live bump is the relief, the picture stays clean ('layers': relief stays, the bump adds on top)
         del RELIEF_FROM_BUMP[base_index]
         RELIEF_SCALE.pop(base_index, None)
     print(f"  {len(RELIEF_FROM_BUMP)} metal bitmaps take the baked bump relief (F-BUMP-BAKE-METAL)")
