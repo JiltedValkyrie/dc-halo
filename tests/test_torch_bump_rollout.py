@@ -45,10 +45,11 @@ class Bake(unittest.TestCase):
     def test_modes_per_map(self):
         os.environ["DCE_TORCH_BUMP"] = "1"
         self.assertEqual("1", torch_bump.mode("b40"))   # b40: clean base, as b17
-        self.assertEqual("layers", torch_bump.mode("a10"))   # a10 / d40 keep the baked metal relief: NORMAL MAPS off is today's picture
-        self.assertEqual("layers", torch_bump.mode("d40"))
-        self.assertFalse(torch_bump.keeps_relief("b40"))
-        self.assertTrue(torch_bump.keeps_relief("a10"))
+        self.assertEqual("1", torch_bump.mode("a10"))   # her order 2026-11-21: a normal map REPLACES the baked relief on every listed map
+        self.assertEqual("1", torch_bump.mode("d40"))
+        self.assertEqual({}, torch_bump.MODES)
+        for m in torch_bump.MAPS:
+            self.assertFalse(torch_bump.keeps_relief(m), m)
         os.environ["DCE_TORCH_BUMP"] = "layers"
         self.assertEqual("layers", torch_bump.mode("b40"))   # the old forcing switch still wins everywhere
         os.environ.pop("DCE_TORCH_BUMP")

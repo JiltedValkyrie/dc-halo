@@ -14,10 +14,10 @@ record: each converter writes what it baked a listed map with into assets_build/
 and `make disc` refuses an image whose TORCH_BUMP is not what every listed map was baked with (check(); `python tools/assets/torch_bump.py --check 0|1`).
 A record without the key (a bake from before this switch) reads as "0".
 The lean set (240 KB of VRAM at most, 98 % of b40's bumped triangles): seven metal maps at 128, the two cliff maps at 64 (they repeat 3 to 12 times).
-F-TORCH-BUMP-ROLLOUT (her GO 2026-11-21): a10 and d40 join. Their senv materials already carry the bump layer in the baked BSP (the Pillar of Autumn rule of convert_bsp.py detail_layers), so
-only the bump bitmaps change side and the list below decides which layers are drawn. MODES gives a map its own mode when DCE_TORCH_BUMP=1: a10 and d40 are "layers" (the base pictures keep
-the baked metal relief: NORMAL MAPS off is byte for byte what the map draws today, the a10 command display and nav wall screens included); b40 stays "1" (clean base). DCE_TORCH_BUMP=layers
-still forces layers on every listed map. FROZEN: bump maps a listed map must keep drawing exactly as before (a10's monitors screen, F78 / F82): never listed, never dropped by the "only the
+F-TORCH-BUMP-ROLLOUT (her GO 2026-11-21): a10 and d40 join. Their senv materials already carry the normal map layer in the baked BSP (the Pillar of Autumn rule of convert_bsp.py detail_layers), so
+only the normal map bitmaps change side and the list below decides which layers are drawn. Her order 2026-11-21: wherever a normal map is used, the baked relief is REPLACED by the clean picture:
+every listed map (b40, a10, d40) bakes mode "1" (clean base; the live normal map is the relief). MODES stays as the hook for a map that must keep its baked relief (empty today).
+DCE_TORCH_BUMP=layers still forces layers on every listed map. FROZEN: bump maps a listed map must keep drawing exactly as before (a10's monitors screen, F78 / F82): never listed, never dropped by the "only the
 listed bump maps" rule of convert_bsp.py. The step stamps do not key on DCE_TORCH_BUMP: switch the mode with DCE_STEP_STAMPS=off for the bitmaps and bsp steps."""
 import json
 import os
@@ -55,7 +55,7 @@ MAPS = {
         r"scenery\vehicles\poa\bitmaps\poa-tile bump": 64,
     },
 }
-MODES = {"a10": "layers", "d40": "layers"}   # DCE_TORCH_BUMP=1: a map not here takes "1" (b40: clean base); these keep their baked relief
+MODES = {}   # DCE_TORCH_BUMP=1: a map not here takes "1" (clean base: the live normal map replaces the baked relief; her order 2026-11-21); a map listed here would take its own mode
 FROZEN = {"a10": (r"levels\a10\bitmaps\monitors bump",)}   # F78 / F82: the monitors screen's bump, drawn by level.c BUMP_SCREEN_SHADER exactly as before
 
 
