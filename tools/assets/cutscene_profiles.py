@@ -2154,12 +2154,15 @@ def load_selected_build_profile(assets: Path | None = None, project_dir: Path | 
 # ACTORS ARE NEVER REMOVED BY A PIN (her ruling 2026-11-04 "keep the spawns", 1:1 gameplay): in a non-a10 map's pin every spawn row and every biped / vehicle placement row loses its
 # `disabled` flag before the bake. Scenery, light fixtures, LOD, cutscene-hidden, offsets, cull, halo and Card rows apply as saved. (a10 has its own pin and path.)
 ACTOR_PLACEMENT_KINDS = ("biped", "vehicle")
+# The one exception (her ruling 2026-11-20, F-A30A-POD-HIDE: the crashed pod and the three dead marines in it cost frame rate at the a30 start): a30's `dead_marine_1..3` rows keep
+# their `disabled` flag, and convert_campaign.build_bodies leaves those three out of campaign/bodies.bin. Named rows of one map only: every other map and every other row is as before.
+HIDDEN_BODY_NAMES = {"a30": ("dead_marine_1", "dead_marine_2", "dead_marine_3")}
 
 
 def map_pin(map_name: str, assets: Path | None = None) -> dict | None:
     """The build pin of a non-a10 map's own editor folder (assets_editable/dce-map-editor/maps/<map>, else its shipped Recommended Settings), read-only, as a profile whose
     `placements` and `spawns` rows the bake applies (convert_placements, convert_campaign). a10 and a map with no pin: None (a10 has its own pin, load_selected_build_profile).
-    Disabled actor rows stay enabled (ACTOR_PLACEMENT_KINDS, every spawn row)."""
+    Disabled actor rows stay enabled (ACTOR_PLACEMENT_KINDS, every spawn row), except the named bodies of HIDDEN_BODY_NAMES."""
     pdir = PROJECT / "maps" / map_name
     if map_name == "a10" or not ((pdir / "project.json").is_file() or recommended_map_of(pdir)):
         return None
@@ -2167,6 +2170,13 @@ def map_pin(map_name: str, assets: Path | None = None) -> dict | None:
     if not pin:
         return None
     out = dict(pin)
-    out["placements"] = [dict(r, disabled=False) if r.get("disabled") and r.get("kind") in ACTOR_PLACEMENT_KINDS else r for r in pin.get("placements", [])]
+    keep = HIDDEN_BODY_NAMES.get(map_name, ())
+    out["placements"] = [dict(r, disabled=False) if r.get("disabled") and r.get("kind") in ACTOR_PLACEMENT_KINDS and r.get("name") not in keep else r
+                         for r in pin.get("placements", [])]
     out["spawns"] = [dict(r, disabled=False) if r.get("disabled") else r for r in pin.get("spawns", [])]
     return out
+
+
+def hidden_bodies(pin: dict | None) -> set:
+    """The scenario biped block indexes whose body a map_pin hides (the disabled rows map_pin kept: HIDDEN_BODY_NAMES); empty without a pin."""
+    return {r["block_index"] for r in (pin or {}).get("placements", []) if r.get("kind") == "biped" and r.get("disabled") and isinstance(r.get("block_index"), int)}
