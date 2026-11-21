@@ -23,6 +23,13 @@ class TorchPins(unittest.TestCase):
         self.assertIn("rscale_x = rscale * fsaa_x;", level)   # the premise: the scale already holds fsaa_x
         self.assertIn("scr_mid = 320.0f * rscale_x + scr_off;", level)
 
+    def test_torch_centre_is_100_percent_at_the_release_strength(self):   # her order 2026-11-21: the hot centre was x1.5 (strength 0.85 over the library's 0.425, clamped), now x1.0
+        level = read("src/level.c")
+        i = level.index("static void torch_draw(void) {")
+        body = level[i:level.index("\n}\n", i)]
+        self.assertIn("const float kb = shz_clampf(k * flashlight_look.strength * (1.0f / FLASHLIGHT_STRENGTH), 0.0f, 1.5f);", body)
+        self.assertNotIn("SH4DER_TORCH_NEAR_K", body)
+
     def test_flashlight_term_is_the_near_add(self):
         head = read("src/flashlight.h")
         self.assertIn('#include "sh4der_torch.h"', head)
