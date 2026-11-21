@@ -462,10 +462,6 @@
    "tr": "Forerunner の塔、階段、甲板のある浜辺。"
   },
   {
-   "text": "A bright light dims what is around it a little.",
-   "tr": "強い光は周りを少し暗くする。"
-  },
-  {
    "text": "A busier moving surface.",
    "tr": "動きの多い床。"
   },
@@ -960,10 +956,6 @@
   {
    "text": "Bots react in 0.8 s and miss often.",
    "tr": "ボットは 0.8 秒で反応し、よく外す。"
-  },
-  {
-   "text": "Bright lights leave the rest of the view as it is.",
-   "tr": "強い光は、それ以外の視界をそのまま残す。"
   },
   {
    "text": "C10 EXTRACTION",
@@ -1568,10 +1560,6 @@
   {
    "text": "EXTRAS",
    "tr": "おまけ"
-  },
-  {
-   "text": "EYE ADAPT",
-   "tr": "明暗順応"
   },
   {
    "text": "Each death adds this to the wait. A kill takes it off.",
@@ -4377,14 +4365,6 @@
   {
    "text": "The story, contract by contract.",
    "tr": "ストーリーを契約ごとに。"
-  },
-  {
-   "text": "The view adapts to bright and dark.",
-   "tr": "明暗に応じて見え方が変わる。"
-  },
-  {
-   "text": "The view does not adapt to bright and dark.",
-   "tr": "明暗に応じた見え方にはならない。"
   },
   {
    "text": "The wait after you die.",

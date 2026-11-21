@@ -490,10 +490,6 @@
 "tr": "Ein Strand unter Forerunner-Pylonen, Treppen und Decks."
 },
 {
-"text": "A bright light dims what is around it a little.",
-"tr": "Ein helles Licht dämpft die Umgebung ein wenig."
-},
-{
 "text": "A busier moving surface.",
 "tr": "Eine unruhigere bewegte Oberfläche."
 },
@@ -1032,10 +1028,6 @@
 {
 "text": "Bots react in 0.8 s and miss often.",
 "tr": "Bots reagieren in 0,8 s und verfehlen oft."
-},
-{
-"text": "Bright lights leave the rest of the view as it is.",
-"tr": "Helle Lichter lassen den Rest des Bildes unverändert."
 },
 {
 "text": "C10 EXTRACTION",
@@ -1756,10 +1748,6 @@
 {
 "text": "EXTRAS",
 "tr": "EXTRAS"
-},
-{
-"text": "EYE ADAPT",
-"tr": "AUGENANPASSUNG"
 },
 {
 "text": "Each death adds this to the wait. A kill takes it off.",
@@ -4965,14 +4953,6 @@
 {
 "text": "The story, contract by contract.",
 "tr": "Die Geschichte, Auftrag für Auftrag."
-},
-{
-"text": "The view adapts to bright and dark.",
-"tr": "Die Sicht passt sich an Hell und Dunkel an."
-},
-{
-"text": "The view does not adapt to bright and dark.",
-"tr": "Die Sicht passt sich nicht an Hell und Dunkel an."
 },
 {
 "text": "The wait after you die.",

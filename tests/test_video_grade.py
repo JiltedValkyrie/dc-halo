@@ -118,7 +118,7 @@ class Wiring(unittest.TestCase):
     def test_menu_and_save(self):
         menu, draw, st, sh, mh = read("src/menu.c"), read("src/menu_draw.c"), read("src/settings.c"), read("src/settings.h"), read("src/menu.h")
         self.assertIn("{ VROW_CAMPAIGN_FOV, VROW_BRIGHTNESS, VROW_CONTRAST },", menu)                  # CAMERA, the tab after DISPLAY: the match ELF's table (#307)
-        self.assertIn("{ VROW_CAMPAIGN_FOV, VROW_BRIGHTNESS, VROW_CONTRAST PVR_FX_CAMERA_ROWS, VROW_EYE_ADAPT },", menu)   # the campaign ELF's (her spec 2026-11-12: + VIGNETTE, GRAIN, EYE ADAPT)
+        self.assertIn("{ VROW_CAMPAIGN_FOV, VROW_BRIGHTNESS, VROW_CONTRAST PVR_FX_CAMERA_ROWS },", menu)   # the campaign ELF's (her spec 2026-11-12: + VIGNETTE, GRAIN, EYE ADAPT)
         self.assertNotIn("VROW_CAMPAIGN_FOV, VROW_HUD_MARGIN", menu)                                   # FIELD OF VIEW left DISPLAY
         self.assertNotIn("VROW_WEAPON_SHAKE, VROW_BRIGHTNESS", menu)                                   # and EFFECTS has no grade rows
         self.assertNotIn("VROW_EYE_ADAPT, VROW_BRIGHTNESS", menu)

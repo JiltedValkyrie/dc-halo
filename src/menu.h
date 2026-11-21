@@ -158,8 +158,8 @@ typedef struct {
      * 1 L1, 2 L1+L2, 3 L1+L2+L4 (byte 322 bits 3-4) */
     unsigned debug_bits;
     int debug_ladder;
-    int eye_adapt;        /* (last: the fields before it keep their offsets) EYE ADAPT (#218, her idea 2026-11-09; Halo: DCE DEPARTURE, campaign play only, level.c expo_draw / src/eye_light.h): 1 ON, 0 OFF. A QUALITY knob (Gouache: Performance OFF,
-                           * Balanced and up ON). HALOCFG byte 344 bit 2 = stored, bit 3 = ON (no version step; a save without bit 2 takes its preset's: VIDEO_EYE_ANY while settings_unpack migrates) */
+    int eye_adapt;        /* (last: the fields before it keep their offsets) EYE ADAPT (#218, her idea 2026-11-09; REMOVED from the menu, her order 2026-11-20: always 0, an old save's bits are not read; Halo: DCE DEPARTURE, campaign play only, level.c expo_draw / src/eye_light.h): 1 ON, 0 OFF. A player row, OFF in every preset (her spec 2026-11-20; was Gouache's Performance OFF, Balanced and up ON).
+                           * HALOCFG byte 344 bit 2 = stored, bit 3 = ON (no version step; a save without bit 2 takes its preset's: VIDEO_EYE_ANY while settings_unpack migrates) */
     int8_t flash_tune[FLT_ROWS];   /* (last) F-FLASH-TUNE: the DEBUG > RENDER flashlight rows (dev images only), a step from each row's default (flashlight_tune.h; 0 = the release look). This session only: settings.c neither saves
                                     * nor loads it, no preset sets it, a release image keeps it 0 (menu_sanitize) */
     int8_t look_diag;     /* (last) #266 b3 DEBUG > TOOLS LOOK DIAGONAL (dev images only): a step from AIM_LOOK_DIAG_K, -2 .. 2 = 0 / 25 / 50 / 75 / 100 %. This session only:
@@ -170,6 +170,7 @@ typedef struct {
     int8_t fx_bloom_on, fx_rays_on;   /* (last) her spec 2026-11-12: EFFECTS BLOOM / GODRAYS On / Off, QUALITY knobs (OFF on Performance; -1 = a save without them takes the preset's, settings_unpack). The strengths below are the debug values behind them */
     uint8_t fx_eye, fx_bloom, fx_rays, fx_curve, fx_shafts;
     uint8_t fx_box, fx_edge, fx_copies, fx_halo, fx_read;   /* (last) #132 DEBUG > SH4DER BOX (0 OFF, 1..15 = size 0.30..1.00), RAY COPIES and GLOW PASSES (stored inverted: 0 = the old 6 copies / 3 passes, so a zeroed video_t keeps the old picture); this session only */
+    int8_t fx_normal, fx_diffraction;   /* (last, her spec 2026-11-20) EFFECTS NORMAL MAPS (the torch bump pass, F-TORCH-BUMP-B40: b40 only) and DIFFRACTION (the SH4FTS pass 0.65, only with GODRAYS): 1 ON, 0 OFF, VIDEO_EYE_ANY = a save without the bits takes the preset's. HALOCFG byte 363 bits 4-5 */
     uint8_t fx_vig, fx_grain;   /* CAMERA VIGNETTE / GRAIN: player rows, both ON by default (VIGNETTE #333, GRAIN her order 2026-11-15), held OFF on Performance (#311), HALOCFG byte 363 */
 #endif
 #if PVR_FX_LIVE
@@ -240,7 +241,7 @@ extern int menu_theatre_pick;   /* TOOLS > PLAY SCENE: theatre_scenes row (launc
 #define MENU_GIVE_CAMO 2u
 extern unsigned menu_debug_give;
 extern int menu_match_fx_off;   /* level.c: 1 while a FIREFIGHT run is loaded (always true in the MP ELF, menu_fx_row_forced); campaign 0 */
-int menu_fx_row_forced(int row);   /* #354: 1 for a VIDEO row a match / FIREFIGHT ignores (PARTICLES, VEHICLE PARTICLES, WATER RIPPLES, FILTER, EYE ADAPT, BLOOM, GODRAYS, BRIGHTNESS, CONTRAST, VIGNETTE, GRAIN): dim, inert, the saved value shown. FIELD OF VIEW and the light rows stay live (level.c video_live) */
+int menu_fx_row_forced(int row);   /* #354: 1 for a VIDEO row a match / FIREFIGHT ignores (PARTICLES, VEHICLE PARTICLES, WATER RIPPLES, FILTER, EYE ADAPT, BLOOM, GODRAYS, DIFFRACTION, NORMAL MAPS, BRIGHTNESS, CONTRAST, VIGNETTE, GRAIN): dim, inert, the saved value shown. FIELD OF VIEW and the light rows stay live (level.c video_live) */
 int menu_dbg_row_locked(int row);   /* the MP ELF: 1 for a DEBUG / COMPARE / TOOLS row that is not information (menu.h MENU_DBG_CHEAT, the cards, FORCE RAM LADDER, TELEPORT, GIVE): greyed, inert, reads OFF. The campaign ELF: 0 */
 extern int (*menu_debug_cluster_valid)(int cluster);   /* level.c: 0 for a cluster with no chunk or the world-spanning one (shown EMPTY, NEXT CLUSTER skips it); NULL: every one */
 /* 1 on a dev image (main.c reads /cd/devmode.bin at boot: 'DEVM' = dev; 6f's build writes it, promote_image.py patches it to 'RELS'): the VIDEO menu's DEBUG tab and
@@ -354,13 +355,14 @@ typedef enum {
     VROW_DEBUG_GRENADE_FLEE,   /* RENDER (#122) */
     VROW_DEBUG_INFO, VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO, VROW_TOOL_THEATRE                                                       /* TOOLS (then UPFAILS) */
     , VROW_SKULL_GRUNT                                                                              /* SKULLS (DEBUG page): GRUNT BIRTHDAY PARTY dev override, session only; players use EXTRAS > SKULLS */
-    , VROW_EYE_ADAPT                                                                                /* EFFECTS (#218, the campaign ELF's table only): last, so no other id moves */
+    , VROW_EYE_ADAPT                                                                                /* EYE ADAPT (#218): left the menu (her order 2026-11-20); the id stays so no other id moves, no table lists it */
     , VROW_FLASH_BEAM, VROW_FLASH_CORE, VROW_FLASH_EDGE, VROW_FLASH_REACH, VROW_FLASH_AMBER, VROW_FLASH_POWER, VROW_LAMP_FILL, VROW_LAMP_SWEEP, VROW_TOOL_LOOK_DIAG, VROW_TOOL_DIRECT_FX, VROW_FLASH_CARVE_START, VROW_FLASH_CARVE_END
     , VROW_DEBUG_ENEMY_CAP, VROW_DEBUG_ENEMY_FADE   /* INFO (#265, the campaign ELF's table only): after every id that existed, so none moves before them */
     , VROW_BLOOM_ON, VROW_GODRAYS_ON, VROW_FX_VIG, VROW_FX_GRAIN   /* EFFECTS BLOOM / GODRAYS and CAMERA VIGNETTE / GRAIN (her spec 2026-11-12: On / Off player rows, the SH4DER subset; ids always present, a build without the subset never lists them) */
     , VROW_BRIGHTNESS, VROW_CONTRAST   /* CAMERA (VIDEO BRIGHTNESS / CONTRAST, video_grade.h, #307): after the campaign rows; the PVR_FX_ROW_ENUM ids (dev images) come two later than before: nothing stores a row id (settings.c saves values, not rows; m->video_row is a position, the tab tables name the ids by name) */
     , VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE, VROW_DEBUG_AI_SWARM, VROW_DEBUG_AI_DETOUR_BUDGET, VROW_DEBUG_AI_SKIP_ASYNC   /* AI (#441, the campaign ELF's table only): after every id that existed */
     , VROW_DEBUG_CTL_A, VROW_DEBUG_CTL_B, VROW_DEBUG_CTL_C, VROW_DEBUG_CTL_D, VROW_DEBUG_CTL_SECOND, VROW_DEBUG_CTL_SUBS   /* CONTROLLERS (#442, read only, both ELFs' tables): after every id that existed */
+    , VROW_DIFFRACTION, VROW_NORMAL_MAPS   /* EFFECTS (her spec 2026-11-20, the SH4DER subset only): DIFFRACTION (child of GODRAYS) and NORMAL MAPS; after every id that existed */
     PVR_FX_ROW_ENUM   /* #303 SH4DER (DEBUG page, the campaign ELF acts; a match locks them). TOOLS: DIRECT RENDER (#278, the campaign ELF's table only, last); LOOK DIAGONAL (#266 b3, the campaign ELF's table only, last). RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last of the rows that existed then (BRIGHTNESS / CONTRAST were added before PVR_FX_ROW_ENUM, so its ids moved by 2; nothing stores an id) */
 } video_row_id_t;
 #if SHADERS_TEST
@@ -604,7 +606,7 @@ extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];  
  * the HUD margin are the player's display, not a quality level, and are left alone. The label reads CUSTOM whenever the options do not
  * match a preset exactly (changing one, or loading such a save); picking a preset, or RESTORE DEFAULTS (Balanced), sets them all. */
 #define VIDEO_PRESETS 4   /* the table's rows (settings.c migrates old saves through all four) */
-#define VIDEO_PRESETS_ACTIVE 2   /* PERFORMANCE and BALANCED are the presets (her spec 2026-11-12: FIDELITY and XTREME removed); the two rows stay in the table for settings_unpack's migration of an old save, which then reads as BALANCED */
+#define VIDEO_PRESETS_ACTIVE 3   /* PERFORMANCE, BALANCED and FIDELITY are the presets (her spec 2026-11-20: FIDELITY back above BALANCED; XTREME stays out, her 2026-11-12); the XTREME row stays in the table for settings_unpack's migration, which reads an old XTREME save as BALANCED */
 #define VIDEO_PRESET_CUSTOM VIDEO_PRESETS
 #define VIDEO_PRESET_PERFORMANCE 0
 #define VIDEO_PRESET_DEFAULT 1   /* Balanced */
@@ -614,15 +616,17 @@ typedef struct { int res_index, draw_distance, object_detail, particles, flash_o
                  reflection_environment, reflection_vehicles, reflection_armour, object_lighting, object_shadows,
                  reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles, cutscene_detail, far_props, shader_water, shader_mip_bias, eye_adapt;
 #if PVR_FX_SUBSET
-                 int fx_bloom_on, fx_rays_on, fx_lens_off;   /* BLOOM / GODRAYS: QUALITY knobs since her spec 2026-11-12 (OFF on Performance and, #333, Balanced; ON on the old Fidelity / Xtreme rows); fx_lens_off: VIGNETTE and GRAIN must be OFF too (Performance, #311: no full-screen layer at all) */
+                 int fx_bloom_on, fx_rays_on, fx_lens_off, fx_normal, fx_diffraction;   /* BLOOM / GODRAYS: QUALITY knobs since her spec 2026-11-12 (OFF on Performance and, #333, Balanced; ON on the old Fidelity / Xtreme rows); fx_lens_off: VIGNETTE and GRAIN must be OFF too (Performance, #311: no full-screen layer at all) */
 #endif
                } video_preset_t;
 #if PVR_FX_SUBSET
-#define PVR_FX_PRESET(on) , on, on, !(on)   /* a preset row's BLOOM / GODRAYS columns, and VIGNETTE / GRAIN held OFF where those are */
-#define PVR_FX_PRESET_QUIET , 0, 0, 0     /* #333 (her b6): BLOOM and GODRAYS OFF, VIGNETTE / GRAIN free (Balanced) */
+#define PVR_FX_PRESET(on) , on, on, !(on), 0, 0   /* a preset row's BLOOM / GODRAYS columns, and VIGNETTE / GRAIN held OFF where those are; NORMAL MAPS and DIFFRACTION OFF */
+#define PVR_FX_PRESET_QUIET , 0, 0, 0, 0, 0     /* #333 (her b6): BLOOM and GODRAYS OFF, VIGNETTE / GRAIN free (Balanced); NORMAL MAPS and DIFFRACTION OFF */
+#define PVR_FX_PRESET_FIDELITY , 1, 1, 0, 1, 1   /* Fidelity (her spec 2026-11-20): BLOOM ON as before, GODRAYS, NORMAL MAPS and DIFFRACTION ON */
 #else
 #define PVR_FX_PRESET(on)
 #define PVR_FX_PRESET_QUIET
+#define PVR_FX_PRESET_FIDELITY
 #endif
 /* The SHINE rows are gone (her spec 2026-11-12): WALL + GLASS SHINE LOW, VEHICLE SHINE CHROME YOURS, CHARACTER SHINE FINER at every preset but Performance, which keeps its own (OFF / OFF / the base visor). video_shine_lock (menu.c)
  * puts a loaded or changed video_t on the rule, menu_sanitize and settings_unpack call it: an old save with Xtreme's MAX reads the locked values, no version step, the saved bytes (VIDEO_MORE_AT + 6..8) keep being written. */
@@ -630,7 +634,7 @@ typedef struct { int res_index, draw_distance, object_detail, particles, flash_o
 #define VIDEO_SHINE_LOCK_VEHICLE VIDEO_REFL_BASIC   /* CHROME, YOURS */
 #define VIDEO_SHINE_LOCK_ARMOUR VIDEO_REFL_MEDIUM   /* FINER */
 void video_shine_lock(video_t *v);
-extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity, xtreme */
+extern const video_preset_t video_presets[VIDEO_PRESETS];   /* performance, balanced, fidelity, xtreme (XTREME: out of the menu since 2026-11-12, migration only) */
 extern int video_presets_active;   /* the presets the menu offers: VIDEO_PRESETS_ACTIVE (2); tests/settings_test.c sets VIDEO_PRESETS to run the migrations of old four-preset saves (4 B) */
 /* #333: the rows video_preset_match / video_apply_preset read: video_presets, or (settings_unpack only, an older save) the rows before #333 */
 extern const video_preset_t *video_preset_rows;

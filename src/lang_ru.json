@@ -1377,10 +1377,6 @@
    "tr": "Бриганд — разбойник горной дороги и фигура легенд: изгой, что грабит богатых и хвастается этим. Истории всегда дают ему смех и веский повод. Поэтому BRIGAND крадёт у врага весь день и получает от этого удовольствие."
   },
   {
-   "text": "A bright light dims what is around it a little.",
-   "tr": "Яркий свет слегка приглушает всё вокруг."
-  },
-  {
    "text": "A brother, Mads, lost in the war; a sister, Karin, who writes monthly.",
    "tr": "Брат Мадс погиб на войне; сестра Карин пишет каждый месяц."
   },
@@ -2827,10 +2823,6 @@
   {
    "text": "Brigand got to use his charges",
    "tr": "Brigand наконец-то пустил в ход"
-  },
-  {
-   "text": "Bright lights leave the rest of the view as it is.",
-   "tr": "Яркий свет не меняет остальную картинку."
   },
   {
    "text": "Bring that to the party.",
@@ -4804,10 +4796,6 @@
   {
    "text": "EXTRAS",
    "tr": "БОНУСЫ"
-  },
-  {
-   "text": "EYE ADAPT",
-   "tr": "АДАПТАЦИЯ ГЛАЗА"
   },
   {
    "text": "Each death adds this to the wait. A kill takes it off.",
@@ -14917,14 +14905,6 @@
   {
    "text": "The usual. Rifle.",
    "tr": "Как обычно. Винтовка."
-  },
-  {
-   "text": "The view adapts to bright and dark.",
-   "tr": "Обзор подстраивается под свет и тьму."
-  },
-  {
-   "text": "The view does not adapt to bright and dark.",
-   "tr": "Обзор не подстраивается под свет и тьму."
   },
   {
    "text": "The wait after you die.",

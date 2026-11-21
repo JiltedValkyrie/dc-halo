@@ -897,6 +897,7 @@ static float bump_far;
 #define TORCH_BUMP_RANGE_FADE 0.75f            /* the fade starts at this share of the range */
 #define TORCH_BUMP_COS2_OUTER 0.473832f        /* cos^2 46.5 degrees: 150 % of the torch's edge */
 #define TORCH_BUMP_COS2_INNER 0.634460f        /* cos^2 37.2 degrees: 80 % of that */
+static int torch_normal;   /* her spec 2026-11-20: the NORMAL MAPS row (video_apply_options, from the video_t at the level's start or a pause resume): 0 = no listed bump layer loads at the next load (VRAM 0) and the pass does not run */
 static int torch_bump_map;                     /* this level takes the pass */
 static int torch_bump_vertex;                  /* the detail transform writes the torch's strength (set round a bump layer's draw only) */
 #endif
@@ -3920,7 +3921,7 @@ static int load_assets(const char *name) {
         material_texture[i] = materials[i].base == 0xFFFFFFFFu ? -1 : find_entry(materials[i].base, 0);
     }
 #if TORCH_BUMP
-    torch_bump_map = map_current() == MAP_B40;
+    torch_bump_map = map_current() == MAP_B40 && torch_normal;   /* NORMAL MAPS off: no listed bump layer gets a texture (material_detail_texture -1), so nothing uploads */
 #endif
     if (detail_layers && counts[0]) {
         material_detail_texture = malloc(counts[0] * sizeof(*material_detail_texture));
@@ -25023,7 +25024,7 @@ static void draw_detail(void) {
             const pvr_poly_hdr_t *header = is_bump || func == DETAIL_FUNC_MUL ? GPU_TEXTURE_HDR(t, detail_mul) : &t->detail_mul2;
             detail_offset_n = is_bump ? 0.0f : func == DETAIL_FUNC_MUL ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;
 #if TORCH_BUMP
-            if (is_bump && torch_bump_map && flash.power <= 0.0f) continue;   /* the torch is the light: off, no pass */
+            if (is_bump && torch_bump_map && (!torch_normal || flash.power <= 0.0f)) continue;   /* the torch is the light: off, no pass; NORMAL MAPS switched off in a level stops it at once (its textures stay until the level ends) */
 #endif
             if (is_bump && !bump_setup(c)) continue;
 #if TORCH_BUMP
@@ -28214,6 +28215,7 @@ static const video_t *video_live(video_t *dst, const video_t *src) {
     dst->grade_brightness = dst->grade_contrast = 0;   /* CAMERA: BRIGHTNESS / CONTRAST neutral; FIELD OF VIEW stays */
 #if PVR_FX_SUBSET
     dst->fx_bloom_on = dst->fx_rays_on = 0; dst->fx_vig = dst->fx_grain = 0;
+    dst->fx_normal = dst->fx_diffraction = 0;   /* her spec 2026-11-20: the match and FIREFIGHT run the Performance column (no torch bump pass, no SH4FTS) */
 #endif
     return dst;
 }
@@ -28221,16 +28223,25 @@ static void video_apply_options(const video_t *video) {
     const video_t *const saved = video;
     video_t live;
     video = video_live(&live, video);
+#if TORCH_BUMP
+#if PVR_FX_SUBSET
+    torch_normal = video && video->fx_normal == 1;   /* her spec 2026-11-20: the NORMAL MAPS row (F-TORCH-BUMP-B40); video_live gives a match or FIREFIGHT 0 */
+#else
+    torch_normal = 1;   /* no row in this build: the compile switch alone decides, as before */
+#endif
+#endif
     crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
 #if PVR_FX_SUBSET
-    {   /* #303 / #132, her spec 2026-11-12: the player's On / Off rows run the fixed strengths (the DEBUG rows can move them): EYE ADAPT = the EYE value (the SH4DER EYE replaces expo_draw), BLOOM and GODRAYS their value,
+    {   /* #303 / #132, her spec 2026-11-12: the player's On / Off rows run the fixed strengths (the DEBUG rows can move them): the DEBUG > SH4DER EYE row is the EYE strength (players: 0, the row is gone, her order 2026-11-20), BLOOM and GODRAYS their value,
          * SH4FTS follows GODRAYS, VIGNETTE and GRAIN their rows; the dev-only effects (CA, TAA, FOCUS, CAVITY, THERMAL) are 0 outside a dev image */
-        const int eye_on = video && video->eye_adapt == 1, bloom_on = video && video->fx_bloom_on == 1, rays_on = video && video->fx_rays_on == 1;
+        const int bloom_on = video && video->fx_bloom_on == 1, rays_on = video && video->fx_rays_on == 1;
         int ca = 0, taa = 0, focus = 0, ao = 0, visor = 0;
 #if PVR_FX_LIVE
         if (video && menu_dev_image) { ca = video->fx_ca; taa = video->fx_taa; focus = video->fx_focus; ao = video->fx_ao; visor = video->fx_visor; }
 #endif
-        sh4der_fx_set(eye_on ? video->fx_eye : 0, bloom_on ? video->fx_bloom : 0, rays_on ? video->fx_rays : 0, video ? video->fx_curve : 0, rays_on ? video->fx_shafts : 0, ca, taa);
+        const int diff_on = video && video->fx_diffraction == 1;   /* DIFFRACTION (her spec 2026-11-20): the SH4FTS pass at step 13 (0.65) with GODRAYS on, OFF otherwise */
+        const int shafts = rays_on && diff_on ? (menu_dev_image && video->fx_shafts ? video->fx_shafts : SH4DER_FX_SHAFTS_DIFFRACTION) : 0;   /* a dev image's DEBUG SH4FTS row, when set, replaces the 0.65 */
+        sh4der_fx_set(video ? video->fx_eye : 0, bloom_on ? video->fx_bloom : 0, rays_on ? video->fx_rays : 0, video ? video->fx_curve : 0, shafts, ca, taa);
         sh4der_fx_set_box(video ? video->fx_box : 0, video ? video->fx_edge : 0, video ? video->fx_copies : 0, video ? video->fx_halo : 0);   /* #132 */
         sh4der_fx_set_read(video ? video->fx_read : 0);   /* #303 FRAME READ */
         sh4der_fx_set_lens(video ? video->fx_vig : 0, video ? video->fx_grain : 0, focus, ao, visor);
@@ -28383,7 +28394,7 @@ static void video_apply_options(const video_t *video) {
 #endif
     bump_far = bump_screens ? bump_screen_far : 0.0f;
 #if TORCH_BUMP
-    if (torch_bump_map && material_detail_texture) bump_far = TORCH_BUMP_RANGE_WU;
+    if (torch_bump_map && torch_normal && material_detail_texture) bump_far = TORCH_BUMP_RANGE_WU;
 #endif
     object_far = video_object_distance[video_option(video ? video->object_distance : -1, VIDEO_OBJECT_DISTANCE_COUNT,
                                                     VIDEO_OBJECT_DISTANCE_DEFAULT)];   /* 0 = the far clip (object_reach) */

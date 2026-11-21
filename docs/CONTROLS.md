@@ -26,8 +26,8 @@ The ordinary DC mode remains available in the same image.
 - DEBUG INFO VERBOSE (the perf overlay, [docs/archive/build/PROFILING.md](archive/build/PROFILING.md) "VERBOSE perf overlay"): in a level or a cutscene, HOLD LT + RT (both triggers past 25 %), then press X for the next view (Frame, BSP, Pie, Memory, Report) or Y to freeze / resume the numbers. BSP shows what the slowest and the last slow frame spent ([docs/archive/build/PROFILING.md](archive/build/PROFILING.md) "VERBOSE: the BSP view"). While LT + RT are held the game gets no input (fire and zoom included), so the chord changes nothing in play; let go and the game is yours again. Nothing is bound to it, it only reads the pad while DEBUG INFO is VERBOSE or KOS.
 - DEBUG INFO KOS (the KOS panel, [docs/archive/build/PROFILING.md](archive/build/PROFILING.md) "DEBUG INFO KOS"): the same chord, views Pie, Memory and KOS (the SH-4 CPU counters, on only while the KOS view shows; Y freezes the numbers and stops the counters).
 - Controls RUMBLE STRENGTH: how hard the controller rumble kicks (Jump Pack): OFF, 25%, 50%, 75%, 100%, 125%, 150%; left/right step it, default 75%, 100% is the full tuned strength. One multiplier on everything the pack plays: gunfire, vehicle guns, melee, damage taken, explosions, cutscene shakes. RESTORE DEFAULTS sets 75%.
-- Video in Multiplayer and Firefight (#354): EFFECTS Particles, Vehicle particles, Water ripples, Bloom, Godrays, Filter and CAMERA Brightness, Contrast, Vignette, Grain, Eye adapt show dim ("Not used in MULTIPLAYER and FIREFIGHT."), keep your saved value and do nothing; Field of view and the lights stay live; the campaign is unchanged.
-- Video > EFFECTS EYE ADAPT (#218, the last EFFECTS row, campaign only, not on the Pillar of Autumn): ON or OFF. ON dims the view around a bright light (the sun, the a30 beam, a headlight looked straight into) by up to 25 % over about 2 seconds, back over about 4 seconds; the light stays bright and the HUD is never dimmed. A QUALITY setting: OFF on Performance, ON on Balanced (a change reads CUSTOM). Not in multiplayer.
+- Video in Multiplayer and Firefight (#354): EFFECTS Particles, Vehicle particles, Water ripples, Bloom, Godrays, Filter and CAMERA Brightness, Contrast, Vignette and Grain show dim ("Not used in MULTIPLAYER and FIREFIGHT."), keep your saved value and do nothing; Field of view and the lights stay live; the campaign is unchanged.
+- EYE ADAPT (#218) is gone from the menu (her order 2026-11-20): players have no EYE row, EYE is 0; its strength is a DEBUG > SH4DER row only (dev images, this session).
 - Video > CAMERA BRIGHTNESS and CONTRAST (the tab after DISPLAY, with FIELD OF VIEW; campaign and match): 0 to 100, 50 = neutral, LEFT / RIGHT one step (5 on that scale), A steps up and wraps; the 3D picture only, the HUD is not graded; applies at once, also from the pause menu; no QUALITY preset sets them and they never read CUSTOM; defaults 50 / 60 (her order 2026-11-13, were 30 / 70); RESTORE DEFAULTS and RESTORE ALL DEFAULTS give 50 / 60. Saved in HALOCFG bytes 361-362 (step + 10, no version step; a shorter save, or a byte past 20, reads 50 / 60; a save keeps what it holds: 50 / 50, or 30 / 70 from the old default, stays). At 50 / 50 (neutral) nothing is drawn; 50 / 60 draws 4 full-screen layers a frame (30 / 70 drew 3).
 - Video > EFFECTS WEAPON SHAKE (#173; the last EFFECTS row since #197, moved from Controls, Gouache placement, same saved byte): ON (default) or OFF; ON kicks the view with each shot of your own first person weapon (OpenCE camera shake, per weapon), OFF keeps the view steady when you fire. Explosions, hits, vehicles and scripted shakes are not affected. No preset sets it; Video RESTORE DEFAULTS sets ON (Controls RESTORE DEFAULTS no longer touches it).
 - Console VMU SCREENS: what VMU 1 and VMU 2 show in a level (LOADOUT, CORTANA, FPS COUNTER; with the title debug code also TRIS / VERTS, POSITION, FRAME TIME), LEFT / RIGHT or A cycles, each VMU on its own (the same screen may show on both), VMU 1 = the first LCD found, port A first, defaults LOADOUT / CORTANA; a third or fourth VMU stays dark in a level; every VMU shows the Halo logo at the title, while loading and at INSERT DISC. A saved test screen shows as that VMU's default until the debug code is on again. An untouched save from before (CORTANA / FPS / HALO LOGO / TRIS / VERTS) takes the new defaults ([docs/archive/build/PROFILING.md](archive/build/PROFILING.md)).
@@ -321,7 +321,7 @@ The page is five tabs (`menu.c video_tab_rows`, drawn from the same table in `me
 | Tab | Rows |
 |---|---|
 | DISPLAY | Quality, Screen shape, Resolution, Frame rate, Anti-aliasing, HUD margin, HUD size, Restore defaults |
-| CAMERA | Field of view, Brightness, Contrast, Vignette, Grain, Eye adapt |
+| CAMERA | Field of view, Brightness, Contrast, Vignette, Grain |
 | DISTANCE | Draw distance, Object distance, Far props, Detail distance, Reflection distance |
 | OBJECTS | Object detail, Cutscene detail, Object shadows, Armour detail, Chest motion |
 | EFFECTS | Particles, Vehicle particles, Water ripples (OFF, 25 / 50 / 75 / 100 %; a QUALITY knob since HALOCFG v43: OFF / OFF / 100 % / 100 %), Weapon shake (ON / OFF, default ON, in no preset; #197, the menu_t byte 344, not video_t; last row); test images also Grass (OFF, SOFT, SHARP; SHARP from the next level), Snow (OFF, LOW, HIGH); OFF by default, in no preset. Shader test rows exist only in test images, Filter (last, from DISPLAY: her order 2026-11-13) |
@@ -331,39 +331,41 @@ MULTIPLAYER ELF (disc 3, F15.d): `menu.c` has its own `video_tab_rows` without D
 The rows below are described by what they do, not by tab.
 
 - **Screen shape**: 4:3 (default), 16:10 or 16:9: the shape of your TV. The picture is still 640x480 (or 768x480), but the content is squeezed into it by `xsq = (frame width / height) / (shape width / height)` (`menu.c video_xsq`): 640x480 gives 1.0 on 4:3, 0.833 on 16:10 and 0.75 on 16:9; 768x480 WIDE gives 1.0 on 16:10 and 0.9 on 16:9 (no 4:3). The field of view gets wider, the HUD narrower; stretch the picture to fit on the TV or monitor. The squeeze reaches the 3D view and projection (`level.c xsq`), the HUD (`hud_set_aspect`, `hud_game.c`), the menu scene (`scene_render` takes it) and the intro movie's pillarbox (`video.c`). Menu and movie are centred at 4:3 proportions. LEFT/RIGHT stop at the ends, A cycles. HALOCFG v32 stores the shape in byte 11 (0, 1, 2); older saves with "widescreen on" load as 16:9.
-- **Quality** (DISPLAY tab): PERFORMANCE or BALANCED (default) sets the resolution, anti-aliasing and every performance option at once (`menu.c video_presets`; `menu.h VIDEO_PRESETS_ACTIVE` 2; a save from an older version that held another preset reads BALANCED). In a running game (`menu.campaign_active`: the pause menu and the main menu behind it) no preset changes the resolution, and RESTORE DEFAULTS keeps it too. The label reads CUSTOM whenever the options do not match a preset exactly (any one changed, or a saved combination that matches none); LEFT/RIGHT/A on CUSTOM gives Balanced, RESTORE DEFAULTS gives Balanced and also resets widescreen and HUD margin. Widescreen and HUD margin are the player's display and are never part of a preset. Nothing is stored for the label: it is derived from the options. Settings version 11: a saved preset from before QUALITY set anti-aliasing (anti-aliasing OFF) loads as that preset with its anti-aliasing. Settings version 12: a saved Performance preset (it stored OFF) loads as Performance with 2X. OFF chosen by hand stays OFF. Settings version 13: a saved Balanced preset (12 wu detail, bump off) loads as Balanced with both at 6 wu. A hand-picked mix stays as saved.
+- **Quality** (DISPLAY tab): PERFORMANCE, BALANCED (default) or FIDELITY (her spec 2026-11-20: FIDELITY is back) sets the resolution, anti-aliasing and every performance option at once (`menu.c video_presets`; `menu.h VIDEO_PRESETS_ACTIVE` 3; a save from an older version that held another preset reads BALANCED). In a running game (`menu.campaign_active`: the pause menu and the main menu behind it) no preset changes the resolution, and RESTORE DEFAULTS keeps it too. The label reads CUSTOM whenever the options do not match a preset exactly (any one changed, or a saved combination that matches none); LEFT/RIGHT/A on CUSTOM gives Balanced, RESTORE DEFAULTS gives Balanced and also resets widescreen and HUD margin. Widescreen and HUD margin are the player's display and are never part of a preset. Nothing is stored for the label: it is derived from the options. Settings version 11: a saved preset from before QUALITY set anti-aliasing (anti-aliasing OFF) loads as that preset with its anti-aliasing. Settings version 12: a saved Performance preset (it stored OFF) loads as Performance with 2X. OFF chosen by hand stays OFF. Settings version 13: a saved Balanced preset (12 wu detail, bump off) loads as Balanced with both at 6 wu. A hand-picked mix stays as saved.
 
-  Since HALOCFG v25 (the user's ruling 2026-10-21) every row climbs from Performance to Balanced and every value name says what it does; the notes say what an option does and, since 2026-11-10 (her ruling), may name its
+  Since HALOCFG v25 (the user's ruling 2026-10-21) every row climbs from Performance to Fidelity (Balanced between) and every value name says what it does; the notes say what an option does and, since 2026-11-10 (her ruling), may name its
   cost in plain words ("Uses more CPU.", "Loads take more time."), never a judgement such as slow, fast or best. The card shows the cost too (2026-10-24 to 11-03 relative pips; since pass 2 the card shows the last load's measured figures, GAME_GUIDE.md "MEMORY on the card"). WALL + GLASS SHINE stores LOW (glass only) as value 4 (appended, so no saved index moved) and steps
   OFF, LOW, MEDIUM, HIGH, MAX (stored 0, 4, 1, 2, 3: glass only, chrome, tinted chrome, real map; G3g 11-03 labels only; `menu.c video_wall_order`); every glass, vehicle glass included, follows it (`video_wall_glass`).
 
-  | Option | Performance | Balanced |
-  |---|---|---|
-  | Resolution | 640x480 | 640x480 |
-  | Campaign FOV | 60 | 60 |
-  | Draw distance | DYNAMIC (STRONG) (30-90 %) | DYNAMIC (50-90 %) |
-  | Object detail | DYNAMIC (Performance near + FRAME FAR, aim target held, the aimed enemy at its full detail near model) | DYNAMIC (the same) |
-  | Particles | 32 | 96 |
-  | Vehicle particles | 50% | 50% |
-  | Flashlight on objects | on | on |
-  | Detail distance | 9 wu (27 m) | 16 wu |
-  | Bridge screen bump (a10 `monitors` only, no menu row) | off | 3 wu |
-  | Object distance | 16 wu | 16 wu |
-  | Far props | ON | ON |
-  | Wall + glass shine (no menu row: fixed) | OFF | LOW |
-  | Reflection distance | 6 wu | 7.2 wu (22 m) |
-  | Vehicle shine (no menu row: fixed) | OFF | CHROME, YOURS |
-  | Character shine (no menu row: fixed) | LIGHT | FINEST, FOES TOO |
-  | Object lighting (a row since 2026-11-18, #437) | ROOM LIGHTS | ROOM + WEAPONS |
-  | Object shadows | FAIRY | ROCKFORT (LOW) |
-  | Armour detail | OFF | ON |
-  | Anti-aliasing | OFF | 2X |
-  | Moving beach surf (b30, no menu row) | 1 wave layer | 2 |
-  | Water ripples | OFF | OFF |
-  | MIP BIAS (`shader_mip_bias`, row in test images only) | 0.75 | 0.75 |
-  | Bloom, Godrays | OFF | OFF |
-  | Vignette | OFF (held: ON reads CUSTOM, #311) | the player's (default ON) |
-  | Grain | the player's (default ON) | the player's (default ON) |
+  | Option | Performance | Balanced | Fidelity |
+  |---|---|---|---|
+  | Resolution | 640x480 | 640x480 | 640x480 |
+  | Campaign FOV | 60 | 60 | 60 |
+  | Draw distance | DYNAMIC (STRONG) (30-90 %) | DYNAMIC (50-90 %) | 75 % |
+  | Object detail | DYNAMIC (Performance near + FRAME FAR, aim target held, the aimed enemy at its full detail near model) | DYNAMIC (the same) | DYNAMIC (the same) |
+  | Particles | 32 | 96 | 96 |
+  | Vehicle particles | 50% | 50% | 80% |
+  | Flashlight on objects | on | on | on |
+  | Detail distance | 9 wu (27 m) | 16 wu | 24 wu (73 m) |
+  | Bridge screen bump (a10 `monitors` only, no menu row) | off | 3 wu | 9 wu (27 m) |
+  | Object distance | 16 wu | 16 wu | 24 wu |
+  | Far props | ON | ON | ON |
+  | Wall + glass shine (no menu row: fixed) | OFF | LOW | LOW |
+  | Reflection distance | 6 wu | 7.2 wu (22 m) | 12 wu (37 m) |
+  | Vehicle shine (no menu row: fixed) | OFF | CHROME, YOURS | CHROME, YOURS |
+  | Character shine (no menu row: fixed) | LIGHT | FINEST, FOES TOO | FINER, FOES TOO |
+  | Object lighting (a row since 2026-11-18, #437) | ROOM LIGHTS | ROOM + WEAPONS | ROOM + WEAPONS |
+  | Object shadows | FAIRY | ROCKFORT (LOW) | ROCKFORT (HIGH) |
+  | Armour detail | OFF | ON | ON |
+  | Anti-aliasing | OFF | 2X | 2X |
+  | Moving beach surf (b30, no menu row) | 1 wave layer | 2 | 2 |
+  | Water ripples | OFF | OFF | 100 % |
+  | MIP BIAS (`shader_mip_bias`, row in test images only) | 0.75 | 0.75 | 0.75 |
+  | Bloom, Godrays | OFF | OFF | BLOOM ON, GODRAYS ON |
+    | Diffraction (SH4FTS sun shafts, needs GODRAYS) | OFF | OFF | ON |
+    | Normal maps (torch relief, b40 only) | OFF | OFF | ON |
+  | Vignette | OFF (held: ON reads CUSTOM, #311) | the player's (default ON) | the player's (default ON) |
+  | Grain | the player's (default ON) | the player's (default ON) | the player's (default ON) |
 
   #333 (her b6 orders 2026-11-13): Performance DRAW DISTANCE and OBJECT DETAIL DYNAMIC (STRONG), DETAIL DISTANCE 9 wu; Balanced BLOOM / GODRAYS OFF; VIGNETTE ON by default (`video_defaults`, `video_restore`). No version step: a save keeps what it stored (`settings_unpack` reads an older save against the rows before #333, `menu.c video_presets_v43`), so an old Performance / Balanced save reads CUSTOM until a preset is picked. The VIGNETTE draws the PVR mesh (16 spokes x 3 bands, 102 vertices; `pvr_fx.c vig_pvr_draw`); DEBUG > LENS VIGNETTE MESH (dev images, never saved) switches to CLASSIC (594).
 

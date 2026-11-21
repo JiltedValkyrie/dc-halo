@@ -619,6 +619,9 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     v.debug_bits = 0u;
     v.debug_ladder = 0;
     v.eye_adapt = 0;   /* #218: campaign play only; the viewer never darkens */
+#if PVR_FX_SUBSET
+    v.fx_normal = 0; v.fx_diffraction = 0;   /* EFFECTS (her spec 2026-11-20): the viewer has no torch-lit BSP and no GODRAYS of its own: NORMAL MAPS and DIFFRACTION OFF */
+#endif
     v.age = player ? player->age : VIDEO_AGE_DEFAULT;                         /* OBJECTS: AGE (CHEST MOTION): the player's saved value; level_gallery scales the amplitude to 10 % (jig_set_viewer_scale) */
     v.frame_rate = VIDEO_FPS_CAP30;                                           /* DISPLAY: the viewer is locked to 30 whatever FRAME RATE says (level_gallery) */
     v.reflection_environment = video_wall_order[VIDEO_WALL_COUNT - 1];       /* REFLECTIONS: REAL MAP (the costliest, video_wall_order) */

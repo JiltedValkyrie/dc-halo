@@ -13,8 +13,8 @@ C = (ROOT / "src" / "settings.c").read_text(encoding="utf-8")
 
 class Generation2(unittest.TestCase):
     def test_constants(self):
-        self.assertRegex(H, r"#define SETTINGS_GENERATION 2\b")
-        self.assertRegex(H, r"#define SETTINGS_MIN_GENERATION 2\b")
+        self.assertRegex(H, r"#define SETTINGS_GENERATION 3\b")
+        self.assertRegex(H, r"#define SETTINGS_MIN_GENERATION 3\b")
 
     def test_only_halocfg_is_touched(self):
         self.assertEqual(re.findall(r'#define FILE_NAME "([A-Z0-9]+)"', C), ["HALOCFG"])
