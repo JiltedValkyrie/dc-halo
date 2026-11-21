@@ -914,8 +914,8 @@ def detail_layers(shader, kind, ratio):
     bump = n["bump map"] if "bump map" in n else None
     if not bump or not bump.tag:
         return [first, micro]
-    if torch_bump.listed(TORCH_MAP) and not torch_bump.side(TORCH_MAP, bump.tag.path):
-        return [first, micro]   # F-TORCH-BUMP-B40: on a listed map only the listed bump maps are drawn
+    if torch_bump.listed(TORCH_MAP) and not torch_bump.side(TORCH_MAP, bump.tag.path) and not torch_bump.frozen(TORCH_MAP, bump.tag.path):
+        return [first, micro]   # F-TORCH-BUMP-B40: on a listed map only the listed bump maps are drawn (a10's monitors screen is frozen: kept)
     bsize = bitmap_size(bump.tag)
     bds = bump.tag.node["bitmap data"]
     if not bsize or not bds or bds[0]["format"] != "p8 bump":

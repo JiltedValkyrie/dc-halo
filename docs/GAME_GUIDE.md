@@ -82,7 +82,7 @@ shine.
 
 | Bloom, Godrays | off | off | on, on |
 | Diffraction (sun shafts, needs Godrays; her spec 2026-11-20) | off | off | on |
-| Normal maps (torch relief, one map only; her spec 2026-11-20) | off | off | on |
+| Normal maps (torch relief on b40, a10 and d40, campaign only; the flashlight and the player's gunfire light it; her spec 2026-11-20) | off | off | on |
 | Vignette | off (turned on reads Custom) | the player's (on by default) | the player's (on by default) |
 | Grain | the player's (on by default) | the player's (on by default) | the player's (on by default) |
 

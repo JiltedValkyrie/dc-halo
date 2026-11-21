@@ -1,0 +1,115 @@
+"""F-TORCH-BUMP-ROLLOUT (her GO 2026-11-21): a10 and d40 join b40 in the live torch bump, the player's muzzle light lights the relief too. a10's monitors screen (F78 / F82) stays out."""
+import os
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools" / "assets"))
+import torch_bump  # noqa: E402
+
+LEVEL = (ROOT / "src" / "level.c").read_text(encoding="utf-8", errors="replace")
+BS = chr(92)
+MONITORS = BS.join(["levels", "a10", "bitmaps", "monitors bump"])
+
+
+def block(text, start, end):
+    a = text.index(start)
+    return text[a:text.index(end, a)]
+
+
+class Bake(unittest.TestCase):
+    def setUp(self):
+        self.old = os.environ.pop("DCE_TORCH_BUMP", None)
+
+    def tearDown(self):
+        os.environ.pop("DCE_TORCH_BUMP", None)
+        if self.old is not None:
+            os.environ["DCE_TORCH_BUMP"] = self.old
+
+    def test_maps_and_budget(self):
+        self.assertEqual({"a10", "b40", "d40"}, set(torch_bump.MAPS))
+        kb = {m: sum({128: 32, 64: 8}[s] for s in v.values()) for m, v in torch_bump.MAPS.items()}
+        self.assertEqual({"a10": 128, "b40": 240, "d40": 104}, kb)   # 16-bit bump texels, no mips: 32 KB at 128, 8 KB at 64
+        for m, v in torch_bump.MAPS.items():
+            self.assertTrue(all(k == k.lower() for k in v), m)   # side() compares lower case
+
+    def test_monitors_screen_is_never_listed(self):
+        for m, v in torch_bump.MAPS.items():
+            self.assertNotIn(MONITORS, v)
+        self.assertTrue(torch_bump.frozen("a10", MONITORS))
+        self.assertTrue(torch_bump.frozen("a10", MONITORS.upper()))
+        self.assertFalse(torch_bump.frozen("d40", MONITORS))
+        self.assertFalse(torch_bump.frozen("a10", BS.join(["levels", "a10", "bitmaps", "steel bump"])))
+
+    def test_modes_per_map(self):
+        os.environ["DCE_TORCH_BUMP"] = "1"
+        self.assertEqual("1", torch_bump.mode("b40"))   # b40: clean base, as b17
+        self.assertEqual("layers", torch_bump.mode("a10"))   # a10 / d40 keep the baked metal relief: NORMAL MAPS off is today's picture
+        self.assertEqual("layers", torch_bump.mode("d40"))
+        self.assertFalse(torch_bump.keeps_relief("b40"))
+        self.assertTrue(torch_bump.keeps_relief("a10"))
+        os.environ["DCE_TORCH_BUMP"] = "layers"
+        self.assertEqual("layers", torch_bump.mode("b40"))   # the old forcing switch still wins everywhere
+        os.environ.pop("DCE_TORCH_BUMP")
+        self.assertEqual("0", torch_bump.mode("a10"))
+        self.assertFalse(torch_bump.listed("a10"))
+
+    def test_sides(self):
+        os.environ["DCE_TORCH_BUMP"] = "1"
+        steel = BS.join(["levels", "a10", "bitmaps", "steel bump"])
+        self.assertEqual(128, torch_bump.side("a10", steel))
+        self.assertEqual(128, torch_bump.side("d40", steel))
+        self.assertEqual(64, torch_bump.side("d40", BS.join(["levels", "d40", "bitmaps", "large lt steel_bump"])))
+        self.assertIsNone(torch_bump.side("a10", MONITORS))
+        self.assertIsNone(torch_bump.side("b30", steel))
+
+    def test_converters_pass_the_map(self):
+        cb = (ROOT / "tools" / "assets" / "convert_bitmaps.py").read_text(encoding="utf-8")
+        cs = (ROOT / "tools" / "assets" / "convert_bsp.py").read_text(encoding="utf-8")
+        self.assertIn("not torch_bump.keeps_relief(MAP_ID)]", cb)
+        self.assertIn("and not torch_bump.frozen(TORCH_MAP, bump.tag.path):", cs)
+
+
+class Runtime(unittest.TestCase):
+    def test_listed_maps_gate_all_three_spots(self):
+        self.assertIn("static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP_B40 || map == MAP_D40; }", LEVEL)
+        self.assertIn("torch_bump_map = torch_bump_listed(map_current()) && torch_normal;", LEVEL)
+        self.assertNotIn("torch_bump_map = map_current() == MAP_B40", LEVEL)
+        self.assertEqual(2, LEVEL.count("bump_far = shz_fmaxf(bump_far, TORCH_BUMP_RANGE_WU + TORCH_BUMP_MUZZLE_PAD);"))   # the load and video_apply_options
+
+    def test_monitors_screen_keeps_its_own_pass_and_distance(self):
+        self.assertIn("const int a10_screen = bump_layer && map_current() == MAP_A10 && materials[i].shader == BUMP_SCREEN_SHADER;", LEVEL)
+        self.assertIn("bump_screens |= a10_screen;", LEVEL)
+        loop = block(LEVEL, "int torch_layer = 0;", "if (is_bump && entries[material_detail_texture[c->material][l]].fmt != TEX_FMT_BUMP)")
+        self.assertIn("torch_layer = !(map_current() == MAP_A10 && materials[c->material].shader == BUMP_SCREEN_SHADER);", loop)
+        self.assertIn("layer_far = torch_layer ? torch_bump_reach : bump_screen_far;", loop)   # the screen keeps its own distance AND fade (detail_fade_for(layer_far)), 0 = off (Performance)
+        self.assertLess(LEVEL.index("layer_far = torch_layer ?"), LEVEL.index("d > layer_far * layer_far"))   # the one cut, after the per-layer far
+        self.assertIn("if (torch_layer && (!torch_normal || !torch_bump_lit())) continue;", LEVEL)
+        self.assertIn("if (torch_layer) { torch_bump_vertex = 1; detail_xf_chunk = NULL; }", LEVEL)   # the screen's vertex colours stay detail_fade_colour's
+
+    def test_gunfire_is_the_players_muzzle_light_only(self):
+        fn = block(LEVEL, "static void torch_muzzle_frame(void) {", "\n}\n")
+        self.assertIn("if (!torch_bump_map || cinema_mode) return;", fn)   # off in a cutscene, off on a map without the pass
+        self.assertIn("m->owner != -1", fn)   # the player's weapon; no enemy flash
+        self.assertIn("gameplay.tick - m->tick > 1u", fn)   # lit on the shot's tick and the next (weapons.c:1054)
+        self.assertIn("muzzle_light_def[m->kind].radius", fn)
+        st = block(LEVEL, "static inline float torch_bump_strength(shz_vec3_t p) {", "\n}\n")
+        self.assertIn("return shz_saturatef(s);", st)   # torch + muzzle cap at 1
+        self.assertIn("torch_mz_w * shz_saturatef(1.0f - dd * torch_mz_inv_r2)", st)
+        self.assertIn("torch_muzzle_frame();", LEVEL)
+
+    def test_muzzle_reach_passes_the_loop_and_pool_cut(self):
+        self.assertIn("shz_fmaxf(bump_far, torch_bump_reach) : bump_far;", LEVEL)   # the loop's cut: a sniper pool is not cut at the load's bump_far
+        self.assertIn("f = shz_fmaxf(f, TORCH_BUMP_MUZZLE_MAX);", LEVEL)   # the keep-pool
+
+    def test_everything_is_behind_torch_bump(self):
+        # the default image (TORCH_BUMP 0) compiles none of it
+        a = LEVEL.index("static int torch_bump_listed(")
+        self.assertIn("#if TORCH_BUMP", LEVEL[LEVEL.rindex("#if TORCH_BUMP", 0, a):a])
+        b = LEVEL.index("static void torch_muzzle_frame(void) {")
+        self.assertEqual("#if TORCH_BUMP", LEVEL[LEVEL.rindex("#if", 0, b):].split("\n")[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
