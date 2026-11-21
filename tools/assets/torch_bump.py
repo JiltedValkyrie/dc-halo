@@ -7,7 +7,9 @@ With it, for a listed map only:
                       (no baked relief: the live bump is the relief);
   convert_bsp.py      a senv material whose bump map is listed gets the bump as a detail layer in its free slot (its detail maps stay); a bump map that is
                       not listed gets no layer.
-The game image must be built with TORCH_BUMP=1 for the same maps, or the clean pictures are drawn with no relief at all. So the switch is kept in the bake
+DCE_TORCH_BUMP=layers (her NORMAL MAPS row on Balanced, Lead 2026-11-20): the bump maps and the senv detail layer as above, but the base pictures KEEP their baked relief,
+so a bake of this kind draws byte for byte as today with the torch bump pass off, and the live bump adds on top when NORMAL MAPS is on (the record says "layers").
+The game image must be built with TORCH_BUMP=1 for the same maps, or (mode 1) the clean pictures are drawn with no relief at all. So the switch is kept in the bake
 record: each converter writes what it baked a listed map with into assets_build/<map>/bake_record.json ("torch_bump": {"bitmaps": "1", "bsp": "1"}; note()),
 and `make disc` refuses an image whose TORCH_BUMP is not what every listed map was baked with (check(); `python tools/assets/torch_bump.py --check 0|1`).
 A record without the key (a bake from before this switch) reads as "0".
@@ -32,8 +34,19 @@ MAPS = {
 }
 
 
+def mode():
+    """"0" (off), "1" (clean base pictures, the live bump is the relief) or "layers" (baked relief kept, the live bump on top)."""
+    v = os.environ.get("DCE_TORCH_BUMP")
+    return v if v in ("1", "layers") else "0"
+
+
 def enabled():
-    return os.environ.get("DCE_TORCH_BUMP") == "1"
+    return mode() != "0"
+
+
+def keeps_relief():
+    """True in "layers" mode: the base pictures keep the relief baked from their bump map."""
+    return mode() == "layers"
 
 
 def listed(map_id):
@@ -59,7 +72,7 @@ def note(map_id, map_dir, part):
     if map_id not in MAPS:
         return
     rec = _read(map_dir)
-    rec.setdefault(KEY, {})[part] = "1" if enabled() else "0"
+    rec.setdefault(KEY, {})[part] = mode()
     tmp = Path(map_dir) / (RECORD + ".tmp")
     tmp.write_text(json.dumps(rec, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     tmp.replace(Path(map_dir) / RECORD)
@@ -68,7 +81,7 @@ def note(map_id, map_dir, part):
 def check(want, built):
     """The problems of building an image with TORCH_BUMP = want ("0" or "1") from the bakes under `built` (assets_build): one line each, none = fine.
     A listed map that was never baked is no problem with "0" (nothing to draw wrong) and one with "1" (the pass would find no layer)."""
-    want = "1" if str(want) == "1" else "0"
+    want = "1" if str(want) == "1" else "0"   # the image switch is a compile flag: a "layers" bake is built with TORCH_BUMP=1 too
     problems = []
     for map_id in sorted(MAPS):
         map_dir = Path(built) / map_id
@@ -78,7 +91,7 @@ def check(want, built):
             continue
         got = _read(map_dir).get(KEY, {})
         for part in PARTS:
-            if got.get(part, "0") != want:
+            if (got.get(part, "0") != "0") != (want == "1"):
                 problems.append(f"{map_id}: {part} was baked with DCE_TORCH_BUMP={got.get(part, '0')}, this image is built with TORCH_BUMP={want}. "
                                 f"Fix: rebake {map_id} {part} with DCE_TORCH_BUMP={want}" + (" (unset)" if want == "0" else "") + f", or build with TORCH_BUMP={got.get(part, '0')}")
     return problems
