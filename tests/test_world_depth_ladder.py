@@ -81,6 +81,49 @@ class WorldLadder(unittest.TestCase):
         self.assertIn("materials[i].kind == 3 ? 1u : materials[i].kind == 1 ? 2u : materials[i].kind == 2 ? 3u : materials[i].kind == KIND_MULTIPLY ? 4u : 0u", block)
 
 
+class DetailSpread(unittest.TestCase):
+    """#460: the detail / bump world layer's additive 1/w offset (one a chunk), the clamp's number, and the scope (water, cinema, every other pass untouched)."""
+
+    def test_constants(self):
+        spread, cap, step = const("BSP_DETAIL_SPREAD"), const("BSP_DETAIL_SPREAD_MAX"), const("BSP_RANK_STEP")
+        self.assertAlmostEqual(spread, const("BSP_LAYER_Z_BIAS") - 1.0, places=9)   # the nearest vertex keeps the rung it has had
+        self.assertGreater(cap, 50 * 2.0 ** -21)
+        self.assertAlmostEqual(cap * 24.0, 0.00096, places=9)   # under the proud decal (a50, 0.0012 wu) at the 24 wu top of DETAIL DISTANCE
+        self.assertLess(cap * 24.0, 0.0012 - 0.0002)   # Parity: a margin, a LESSEQUAL tie must not hang on draw order
+        self.assertAlmostEqual(cap / step, 8.0, places=6)   # eight rank steps
+        self.assertLess(cap, const("MODEL_DECAL_Z_BIAS") - 1.0)   # a model decal (9e-4) still beats it
+
+    def test_far_pixel_of_a_long_triangle_clears_the_noise(self):
+        spread, cap = const("BSP_DETAIL_SPREAD"), const("BSP_DETAIL_SPREAD_MAX")
+        noise = 2.0 ** -21
+        imax = 1.0 / 2.0   # the nearest vertex 2 wu away
+        rung = const("BSP_LAYER_Z_BIAS") - 1.0
+        for far in (4.0, 8.0, 24.0):   # the pixel 4 .. 24 wu away, the triangle's nearest vertex 2 wu: the bias is SPREAD x imax at every one, over the near vertex's plane error
+            inv = 1.0 / far
+            bias = rung * inv + min(spread * (imax - inv), cap * inv)
+            self.assertAlmostEqual(bias, spread * imax, places=12)
+            self.assertGreater(bias, 2.0 * noise * imax)
+        inv = 1.0 / 400.0   # far past it the clamp bites: never more than rung + cap of the pixel's own 1/w
+        self.assertLessEqual(rung * inv + min(spread * (imax - inv), cap * inv), (rung + cap) * inv + 1e-15)
+
+    def test_the_wiring(self):
+        i = LEVEL.index("static inline __attribute__((always_inline)) float detail_zextra(")
+        helper = LEVEL[i:LEVEL.index(chr(10) + "}" + chr(10), i)]
+        self.assertIn("BSP_DETAIL_SPREAD * (detail_imax - inv)", helper)
+        self.assertIn("BSP_DETAIL_SPREAD_MAX * inv", helper)
+        self.assertIn("if (detail_imax > 0.0f) out->z += detail_zextra(inv);", LEVEL)   # clipped triangles (emit)
+        self.assertIn("if (mode == SM_GENERIC && s->imax > 0.0f) out->z += detail_zextra(inv);", LEVEL)   # strips: the base mode compiles without it
+        self.assertIn("detail_mode ? detail_imax : 0.0f }, verts_left, 0, -1 };", LEVEL)
+        self.assertIn("detail_spread_on = !wrow && !cinema_mode;", LEVEL)   # water keeps its nudge, a baked scene its ladder
+        j = LEVEL.index("static void draw_detail(void) {")
+        body = LEVEL[j:LEVEL.index(chr(10) + "}" + chr(10), j)]
+        self.assertIn("detail_spread_on = 0;", body)   # cleared after the world loop: the lightmap, self-illumination and every other detail_mode pass see 0
+        self.assertIn("detail_imax = 0.0f;", body)
+        k = LEVEL.index("static void draw_chunk_ranked(")
+        wrapper = LEVEL[k:LEVEL.index(chr(10) + "}" + chr(10), k)]
+        self.assertNotIn("detail_imax", wrapper)   # the wrapper stays two multiplies (LadderCost)
+
+
 class LadderCost(unittest.TestCase):
     """Per frame cost pin (b11 cutscenes ran worse than b10; the ladder was checked and is not the cause): the ranking is built ONCE at load, the per chunk work is two multiplies."""
 

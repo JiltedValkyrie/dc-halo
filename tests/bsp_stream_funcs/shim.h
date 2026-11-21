@@ -18,6 +18,7 @@
 #include "detail_fade.h"
 #include "texanim.h"
 #include "planarfog.h"   /* planarfog_frame_t / planarfog_density / planarfog_colour (level.c pfog_frame + pfog_fill, the a10 fog) */
+#include "env_reflect.h"   /* BSP_DETAIL_SPREAD / BSP_DETAIL_SPREAD_MAX (#460: detail_zextra rides the strip send and emit) */
 
 #define DETAIL_PASS 1
 #define PVR_CMD_VERTEX 0xe0000000u

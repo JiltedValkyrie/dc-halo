@@ -85,6 +85,13 @@
 #define BSP_LAYER_Z_BIAS 1.0000012f
 #define BSP_REFLECT_Z_BIAS 1.0000025f
 #define BSP_GLASS_Z_BIAS 1.0000035f
+/* #460 (her real-hardware photos 2026-11-20, z-fight on the a30 wall's detail layer): the layer rung above is RELATIVE to a pixel's own 1/w, but a triangle's plane error follows its NEAREST vertex's 1/w (2^-21 of it), so on a long wall
+ * seen along its length the far pixels sit under the noise. The detail / bump world layer (draw_detail, not water, not cinema) therefore takes an ADDITIVE offset on 1/w, one a chunk (every vertex of a strip agrees, the plane stays a plane):
+ *   offset = BSP_DETAIL_SPREAD x (the chunk's nearest vertex 1/w), per vertex at most BSP_DETAIL_SPREAD_MAX x its own 1/w.
+ * The clamp: 4e-5 of 1/w is 0.00096 wu at the 24 wu top of DETAIL DISTANCE, under the height a50's decals sit proud of their panel (0.0012 / 0.0046 wu), so a coplanar decal still sorts over the layer out to there (Parity: at 5e-5 the margin is 0.0000 and a LESSEQUAL tie would hang on draw order);
+ * it is also 8 rank steps (BSP_RANK_STEP), 83x the rasteriser noise (4.8e-7). The model decals (MODEL_DECAL_Z_BIAS 9e-4) are above it. DEPARTURE, not OpenCE (rasterizer_xbox.c:3419-3420: the world pass is ZFUNC LESSEQUAL, ZBIAS 0, no depth offset for a detail or decal layer): the layer sits a hair closer than its base. tests/test_world_depth_ladder.py. */
+#define BSP_DETAIL_SPREAD 1.2e-6f
+#define BSP_DETAIL_SPREAD_MAX 4.0e-5f
 
 /* object_lights.c:471-484 default_object_lighting.reflection_tint_color { alpha, red, green, blue }. HYPOTHESIS for the port: the real value comes
  * from the object's lightmap samples (object_lights.c:2385-2391), which this port does not export; the default is what OpenCE uses without one. */
