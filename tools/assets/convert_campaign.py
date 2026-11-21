@@ -3236,6 +3236,7 @@ def build_bodies(directory, pack, scn, inv, bsp_files, compiler, dry_run=False):
             if not dry_run: raise
             attach = {}   # dry run only: no retail map here, the bodies keep their placement positions
             print(f"  note: attach markers unavailable ({error}); dry run keeps the placement positions", file=sys.stderr)
+    import cutscene_profiles as cp   # not a module-level import (see the other call sites)
     hidden = cp.hidden_bodies(cp.map_pin(directory.name, directory))   # her editor pin: a30's dead_marine_1..3 (cp.HIDDEN_BODY_NAMES) get no body
     rows, notes = placed_bodies.body_table(inv, biped_models, attach, compiler.body_custom, bsp_of, world_of, hidden)
     return placed_bodies.body_blob(rows), notes
