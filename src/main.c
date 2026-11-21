@@ -833,6 +833,7 @@ int main(int argc, char **argv) {
             level_campaign(action,(unsigned)menu.difficulty,&menu.controls,&menu.video,
                            menu.music_enabled?menu.music_volume*255/10:0);
             level_paused=level_campaign_active();menu.campaign_active=level_paused;menu.campaign_row=0;
+            if(!level_paused) (void)disc_fs_heal("after level");   /* #461: the title's music and fonts open next (audio_init below); a quit left /cd unread on her b17 boot. Not with a level left resident (the pause menu): its streams are open, iso_reset would break them */
             if(level_campaign_error()[0]) menu_show_load_error(&menu,level_campaign_error());   /* a failed load: the pop-up with the whole text and OK (the serial log line stays in level.c) */
             menu.save_present = level_save_peek((unsigned *)&menu.save_map, (unsigned *)&menu.save_difficulty, &menu.save_won);   /* a quit or a win wrote one */
             menu.page=level_paused?PAGE_PAUSE:PAGE_TITLE;menu.pause_row=0;

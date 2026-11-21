@@ -46181,7 +46181,7 @@ int level_campaign(int action,unsigned difficulty,const controls_t *controls,con
     }
 begin_map:
     bsp_chunk_cur=bsp_chunk_next=0;bsp_chunk_flip_run=0;   /* F-BSP-CHUNKS: a new map or a new game starts in the outside; a checkpoint or a save names its half below */
-    if((action==1 || action==5 || !campaign_valid) && !disc_prompt_ensure(map_current())) {   /* the map is on the other disc: INSERT DISC N (src/disc_prompt.c); B: nothing loaded, back to the menu. Every start passes here: CONTINUE, the win chain (b40 -> c10 saved first), a level select (main.c asks before it drops a running game) */
+    if((action==1 || action==5 || !campaign_valid) && !((void)disc_fs_heal("level start"), disc_prompt_ensure(map_current()))) {   /* #461: /cd reads before the package opens */   /* the map is on the other disc: INSERT DISC N (src/disc_prompt.c); B: nothing loaded, back to the menu. Every start passes here: CONTINUE, the win chain (b40 -> c10 saved first), a level select (main.c asks before it drops a running game) */
         free(loaded);loaded=NULL;
         loading_set_tick(NULL);loading_set_banner(NULL);
         cinematic_unload();dialogue_shutdown();campaign_mode=0;

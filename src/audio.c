@@ -10,12 +10,14 @@
 #include "audio.h"
 #include "musicstream.h"
 #include "menu_buffers.h"
+#include <errno.h>
 #include "io_prof.h"   /* the IO tab: music opens are timed */
 
 /* fopen timed for the IO tab (an open walks the iso9660 directories on the game thread). */
 static FILE *music_fopen(const char *path, const char *mode) {
     const uint64_t io_t = IO_T0();
     FILE *f = fopen(path, mode);
+    if (!f) printf("AUDIO: fopen %s failed, errno %d\n", path, errno);   /* #461: why (ENODEV / ENOENT: the iso9660 root is not read) */
     /* KOS iso9660 advertises 512 B stdio blocks. The music ring already owns
      * aligned 64 KiB buffers: let newlib fread pass those buffers to iso_read
      * directly, before music_probe performs any seek/read. DCM1 and the
