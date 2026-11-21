@@ -4941,6 +4941,13 @@ static inline __attribute__((always_inline)) void ta_vertex(const pvr_vertex_t *
 
 /* The depth every emitted vertex is scaled by (1/w, so above 1 is nearer). 1 except for an object detail layer (draw_regions detail_mode, OBJECT_DETAIL_Z_BIAS). */
 static float emit_z_scale = 1.0f;
+/* #460: the detail layer's spread bias (env_reflect.h BSP_DETAIL_SPREAD): the chunk's nearest vertex 1/w while draw_detail lays a world layer, else 0 (every other pass, one compare). */
+static float detail_imax;
+static inline __attribute__((always_inline)) float detail_zextra(const float inv) {
+    const float want = BSP_DETAIL_SPREAD * (detail_imax - inv);   /* the vertex with the nearest 1/w gets 0: the rung (BSP_LAYER_Z_BIAS) already gives it SPREAD */
+    const float cap = BSP_DETAIL_SPREAD_MAX * inv;
+    return want > 0.0f ? (want < cap ? want : cap) : 0.0f;
+}
 /* A translucent decal part's rung (draw_regions sets it, MODEL_DECAL_Z_BIAS in env_reflect.h): draw_part scales its strips' and clipped triangles' 1/w. 1 otherwise. */
 static float part_z_scale = 1.0f;
 
@@ -4956,6 +4963,7 @@ static void emit(const float *a, const float *b, const float *c) {
         out->x = scr_cx + v[i][0] * inv * scr_sx;
         out->y = scr_cy - v[i][1] * inv * scr_sy;
         out->z = inv * emit_z_scale;
+        if (detail_imax > 0.0f) out->z += detail_zextra(inv);   /* #460 */
         out->u = v[i][3];
         out->v = v[i][4];
         const uint32_t argb = out->argb, oargb = out->oargb;
@@ -5137,6 +5145,7 @@ static inline int back_facing(const float *a, const float *b, const float *c) {
  * so z matches it exactly. detail_xf_chunk: xf already holds this chunk's view-space vertices (the second layer only rewrites
  * the UVs; the fade colour depends on distance alone, so it stays, and the layer's n goes in through detail_offset_n). */
 static int detail_mode;
+static int detail_spread_on;   /* #460: draw_detail's world loop sets it for a chunk that is not water (draw_chunk then fills detail_imax) */
 static float detail_su, detail_sv;
 static uint8_t detail_mask;   /* draw_part detail mode: the layer's ShaderModelDetailMask (0 none, MODEL_DETAIL_MASK_RED*: the vertex pad byte) */
 static const bsp_chunk *detail_xf_chunk;
@@ -6027,6 +6036,7 @@ typedef struct {
     uint32_t oconst;
     float cx, cy, sx, sy;
     float zs;   /* the depth scale (strip_z_scale): 1 for every pass but the wall and glass reflection layers (inv x 1 is bit identical) */
+    float imax;   /* #460: detail_imax (the generic mode's detail layers only; 0 = none) */
 } strip_ctx;
 /* The BSP's own rung on the depth ladder (env_reflect.h): the wall and glass reflection passes (draw_world_reflections, draw_glass_chunk) draw the
  * base pass's chunks again, GEQUAL, at the very same 1/w; the real PVR (and Flycast) let that tie flicker (user 2026-10-23: "the reflection layer
@@ -6057,6 +6067,7 @@ static inline __attribute__((always_inline)) void strip_send(strip_ctx *s, uint3
     out->x = sx_;
     out->y = sy_;
     out->z = inv * s->zs;
+    if (mode == SM_GENERIC && s->imax > 0.0f) out->z += detail_zextra(inv);   /* #460: the base mode compiles without it */
     out->u = vu;
     out->v = vv;
     pvr_dr_commit(out);
@@ -6103,7 +6114,7 @@ static inline __attribute__((always_inline)) void strip_tri(strip_state *t, cons
 }
 
 static inline __attribute__((always_inline)) void chunk_strips(const bsp_chunk *c, const uint16_t *idx, const int cull, const uint8_t reject, const int mode, const int m2) {
-    strip_state t = { { xf, xf_argb, bump_parameters, scr_cx, scr_cy, scr_sx, scr_sy, strip_z_scale }, verts_left, 0, -1 };
+    strip_state t = { { xf, xf_argb, bump_parameters, scr_cx, scr_cy, scr_sx, scr_sy, strip_z_scale, detail_mode ? detail_imax : 0.0f }, verts_left, 0, -1 };
     const uint8_t *xo = xf_out;
     const uint16_t *p = idx, *const end = idx + c->index_count;
     while (p < end && t.vl > 6) {
@@ -6213,7 +6224,14 @@ static void draw_chunk(const bsp_chunk *c) {
                 o[5] = o[6] = o[7] = detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p))); /* zero-safe: shz_sqrtf inside (tests/test_zero_vector.py) */
             }
             detail_xf_chunk = c;
+            detail_imax = 0.0f;
+            if (detail_spread_on) {   /* #460: the nearest vertex of this chunk (clamped at the near plane), once a transform */
+                float zmin = xf[2];
+                for (uint32_t i = 1; i < c->vertex_count; i++) { const float z = xf[i * XF_STRIDE + 2]; zmin = z < zmin ? z : zmin; }
+                detail_imax = shz_invf_fsrra(zmin > near_z ? zmin : near_z);
+            }
         }
+        if (!detail_spread_on) detail_imax = 0.0f;
         if (lm_uv_mode) lm_layer_fill(c);   /* draw_lm_layer: the lightmap uv and gain replace the detail uv and fade */
         if (si_mode) si_fill(c);            /* draw_self_illum: the primary colour replaces the detail fade */
         if (ripple_weight > 0.0f) ripple_weight_fill(c);   /* WATER RIPPLES: the row's share, on top of the fade */
@@ -24983,6 +25001,7 @@ static void draw_detail(void) {
             detail_scroll_v = shz_fmodf(fx_time * speed * shz_sinf(angle), 1.0f);
         } else
             detail_scroll_u = detail_scroll_v = 0.0f;
+        detail_spread_on = !wrow && !cinema_mode;   /* #460: water keeps its own nudge, a baked scene its own ladder */
         detail_nudge = wrow != NULL && !(wrow->flags & FLOW_ROW);   /* a water ripple (WATER_ROW) only: a flowing picture has no detail layer any more (convert_bsp base_map) */
         for (int l = 0; l < 2 && verts_left > 6; l++) {
             const bsp_detail_layer *layer = &detail_layers[c->material * 2 + l];
@@ -25041,6 +25060,8 @@ static void draw_detail(void) {
     }
     detail_scroll_u = detail_scroll_v = 0.0f;
     detail_nudge = 0;
+    detail_spread_on = 0;
+    detail_imax = 0.0f;
 #if SHADERS_TEST
     detail_spent_row = avail - verts_left; detail_avail_row = avail; detail_left_row = held + verts_left;
     if ((ng_grass || ng_snow) && verts_left > 12) draw_near_ground();   /* GRASS, SNOW: within this pass's budget */
