@@ -71,6 +71,7 @@ import convert_bitmaps as cbm  # noqa: E402
 import env_reflect as er  # noqa: E402
 import reflection_materials as rm  # noqa: E402  (per material reflection opt-out chosen in the map editor)
 import halotags as ht  # noqa: E402
+import torch_bump  # noqa: E402  (F-TORCH-BUMP-B40: the maps and bump maps of the live torch bump; off by default)
 import import_3d as i3  # noqa: E402  (hand-decimated chunks from import/3d)
 import decimate as decimate_mod  # noqa: E402  (quadric edge collapse, from halo-64)
 import texanim as ta  # noqa: E402  (shader texture animation records, DCBS v7: CE fidelity Phase C)
@@ -831,6 +832,30 @@ def river_flow(shader):
     return ((maps[1]["map"].tag.index, su, sv, DETAIL_FAR_UNLIMITED, DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY), flow_scroll_field(*speed))
 
 
+TORCH_MAP = None   # the map being converted (main): torch_bump.py's key
+
+
+def torch_bump_layer(n, base_size, layers):
+    """F-TORCH-BUMP-B40 (#455; tools/assets/torch_bump.py, OFF unless DCE_TORCH_BUMP=1): on a listed map a senv material whose bump map is listed takes it as a
+    native PVR bump layer in its free slot, beside its detail maps (the PVR draws it as one more pass, lit by the flashlight). Both slots taken: unchanged."""
+    bump = n["bump map"] if "bump map" in n else None
+    if not bump or not bump.tag or not torch_bump.side(TORCH_MAP, bump.tag.path):
+        return layers
+    slot = 0 if layers[0][0] == DETAIL_NONE[0] else 1 if layers[1][0] == DETAIL_NONE[0] else None
+    bsize = bitmap_size(bump.tag)
+    bds = bump.tag.node["bitmap data"]
+    scale = float(n["bump map scale"])
+    if slot is None or not bsize or not bds or bds[0]["format"] != "p8 bump" or scale <= 0.0:
+        return layers
+    if n["diffuse flags"] & 2:  # OpenCE _shader_environment_diffuse_rescale_bump_map_bit
+        scale_u = scale * base_size[0] / bsize[0] if base_size else scale
+        scale_v = scale * base_size[1] / bsize[1] if base_size else scale
+    else:
+        scale_u = scale_v = scale
+    layers[slot] = (bump.tag.index, scale_u, scale_v, DETAIL_FAR_UNLIMITED, DETAIL_LAYER_BUMP | DETAIL_FUNC_DOUBLE_BIASED_MULTIPLY)
+    return layers
+
+
 def detail_layers(shader, kind, ratio):
     """[layer 0, layer 1] (DETAIL_LAYER tuples) for one BSP material. OpenCE _rasterizer_environment_diffuse_texture_draw
     (rasterizer_xbox_environment.c:1469-1754): D = mix(secondary, primary) by the secondary map's alpha (type normal,
@@ -877,7 +902,7 @@ def detail_layers(shader, kind, ratio):
     first = layer(pick[0], pick[1], n["detail map function"]) if pick[0] else DETAIL_NONE
     micro = layer(n["micro detail map"], n["micro detail map scale"], n["micro detail map function"])
     if first[0] != DETAIL_NONE[0] or micro[0] != DETAIL_NONE[0]:
-        return [first, micro]
+        return torch_bump_layer(n, base_size, [first, micro])
 
     # Pillar of Autumn has no OpenCE primary, secondary, or micro detail maps,
     # but does have P8 bump maps for its bumped-cube environment reflections.
@@ -889,6 +914,8 @@ def detail_layers(shader, kind, ratio):
     bump = n["bump map"] if "bump map" in n else None
     if not bump or not bump.tag:
         return [first, micro]
+    if torch_bump.listed(TORCH_MAP) and not torch_bump.side(TORCH_MAP, bump.tag.path):
+        return [first, micro]   # F-TORCH-BUMP-B40: on a listed map only the listed bump maps are drawn
     bsize = bitmap_size(bump.tag)
     bds = bump.tag.node["bitmap data"]
     if not bsize or not bds or bds[0]["format"] != "p8 bump":
@@ -2220,6 +2247,8 @@ def pack_owners(owners):
 def main(argv):
     global RATIO, LM_GAIN, PRESERVE_BOUNDARY, SPLIT_DEPTH, USE_HALO64, LOCK_OPEN, REFLECT, REFLECT_SHORT, LM_LAYER, LM_FIT, LM_FIT_FIXED_DEPTH, FLOW_MAP
     name = argv[argv.index("--map") + 1] if "--map" in argv else "a10"
+    global TORCH_MAP
+    TORCH_MAP = name
     FLOW_MAP = name
     RATIO = float(argv[argv.index("--ratio") + 1]) if "--ratio" in argv else RATIO
     LM_GAIN = float(argv[argv.index("--lm-gain") + 1]) if "--lm-gain" in argv else LM_GAIN
@@ -2292,6 +2321,7 @@ def main(argv):
             print(f"  detail m{d['material']:<3} wu/uv {d['uv_ratio']:<8g} L0 {desc[0]:40} L1 {desc[1]:40} {d['shader']}")
     REFLECT.write_catalog(bsp_seen=done)
     (out / "bsp_index.json").write_text(json.dumps(index, indent=1))
+    torch_bump.note(name, out.parent, "bsp")   # F-TORCH-BUMP-B40: a listed map's bake record says whether the switch was on
     print(f"total {total / 1048576:.2f} MB")
 
 

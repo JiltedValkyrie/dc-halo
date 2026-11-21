@@ -30,6 +30,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht  # noqa: E402
+import torch_bump  # noqa: E402  (F-TORCH-BUMP-B40: the maps and bump maps of the live torch bump; off by default)
 import env_reflect as er  # noqa: E402  (the Chief visor reflection: cube map -> sphere map)
 import import_3d as i3  # noqa: E402  (edited textures from import/3d/textures)
 import ring_sheen as rs  # noqa: E402  (the Halo ring water sheen masks)
@@ -1896,7 +1897,7 @@ def convert_tag(m, tag, cc=None, twin=None):
             w, h = bd["width"], bd["height"]
             data = m.data[bd["pixel data offset"]:bd["pixel data offset"] + bd["pixel data size"]]
             indices = morton_unswizzle(data, w, h, 1)[..., 0] if bd["flags"] & 8 else np.frombuffer(data[:w*h], np.uint8).reshape(h, w)
-            side = side_for(w, h, BUMP_SIDE)
+            side = side_for(w, h, torch_bump.side(MAP_ID, tag.path) or BUMP_SIDE)   # F-TORCH-BUMP-B40: a listed map's live bumps at their own side
             normals = pvr_bump.normal_vectors(indices)
             blob = twiddled_bytes(pvr_bump.encode_vectors(normals, side))
             img = Image.fromarray(np.clip((normals + 1) * 127.5, 0, 255).astype(np.uint8), "RGB")
@@ -2534,6 +2535,9 @@ def main(argv):
     RELIEF_FROM_BUMP.update(mrel.relief_table(m))
     RELIEF_SCALE.clear()
     RELIEF_SCALE.update(mrel.relief_scales(m))
+    for base_index in [b for b, bump in RELIEF_FROM_BUMP.items() if torch_bump.side(MAP_ID, bump.path)]:   # F-TORCH-BUMP-B40: the live bump is the relief, the picture stays clean
+        del RELIEF_FROM_BUMP[base_index]
+        RELIEF_SCALE.pop(base_index, None)
     print(f"  {len(RELIEF_FROM_BUMP)} metal bitmaps take the baked bump relief (F-BUMP-BAKE-METAL)")
     ALPHA_TESTED.clear()
     ALPHA_TESTED.update(alpha_tested_bitmaps(m))
@@ -2609,6 +2613,7 @@ def main(argv):
     # bitmap index inside a tag is implicit: entries are listed per tag in bitmap-data order (skipped ones omitted);
     # the json records which data indices were skipped.
     write_whole(out / "bitmaps.json", json.dumps(infos, indent=1))
+    torch_bump.note(name, out, "bitmaps")   # F-TORCH-BUMP-B40: a listed map's bake record says whether the switch was on
     if VEHICLE_BASES:
         vehicle_report(infos)
     skipped = sum(1 for i in infos for d in i.get("data", []) if "skipped" in d)
