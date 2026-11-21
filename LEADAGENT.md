@@ -41,6 +41,18 @@ Failures of 2026-10-29:
 - Converter geometry changes (BSP winding) change `.dcb` files, which break the arena tables (`tests/test_firefight_arena.py`) and portal counts (`tests/test_portal_door.py`). Check whether the new data is right before moving a pin.
 - The image is built from a clean committed tree. Do not edit any tracked file while it builds (it stamps `-dirty`). Park edits as a patch and apply them after.
 
+### The numbered image: exact steps (added 2026-11-20; the lead lost the command to a context compaction once)
+
+1. `git status`: clean tree, on the working branch. Check every pending patch is committed (a `-dirty` stamp means an edit slipped in).
+2. Version review: ask Scholar AND Parity "what % of campaign" and the MP percent (`docs/VERSIONING.md`), log in `docs/archive/campaign/CAMPAIGN_PERCENT.md` (and `MP_PERCENT.md`), lead call = average rounded down, never lower. `src/version.h` only changes when the percent does; `HALO_BUILD` is set to `python tools/build_number.py next`, then `python tools/build_number.py check` must exit 0.
+3. Commit that change (docs + `src/version.h`), push. The tree stays clean from here to the end of the build.
+4. The one command (PowerShell, log outside the repo, runs in the background, at most 16 of 32 cores):
+   `powershell -NoProfile -Command "& .\tools\build-game.ps1 -Content both -MakeArgs 'disc'" > <scratch>/full<N>.log 2>&1`
+   `-Content both` = campaign + MULTIPLAYER in ONE GDEMU image, named `halo-dce-v<NN>-b<N>-full-mp<0.NN>-PARITYTEST.cdi` (`python tools/build_number.py name --content both`). It bakes stale maps itself (section 4). A bake switch such as `DCE_TORCH_BUMP` goes in the environment before the command; a Makefile switch such as `TORCH_BUMP=1` goes in `-MakeArgs`.
+5. Read the log yourself (section 3 status rule). A failure at MP native-content staging, a gcc error or a stale-map exit is the lead's next action, not a note.
+6. After the image exists: `python tools/build_number.py record out/<image>.cdi --hash <HEAD>`, fix the `docs/BUILDS.md` row text (what is in it, branch, "no suites, her order", "not sent to testers"), copy the image to her GDEMU folder, commit the row, push. Report names and paths only, no sha256 in chat.
+7. Tell sessions the tree changed; tell her what to look at on the boot (the boot checklist), not minutes.
+
 ## 5. Tests
 
 ### The sharded suite (how 2026-10-29 went from 33 minutes to about 20, with failures triaged in parallel)
