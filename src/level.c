@@ -916,6 +916,22 @@ static float bump_far;
 #define TORCH_BUMP_RANGE_FADE 0.75f            /* the fade starts at this share of the range */
 #define TORCH_BUMP_COS2_OUTER 0.473832f        /* cos^2 46.5 degrees: 150 % of the torch's edge */
 #define TORCH_BUMP_COS2_INNER 0.634460f        /* cos^2 37.2 degrees: 80 % of that */
+#if PVR_FX_LIVE
+/* F-NM-DEBUG-ROWS (her order 2026-11-22; dev tier only, a release image takes the constants above and is the same code as before): DEBUG > NORMAL (menu.h menu_nm_*). nm_frame, once a frame, turns the rows into these:
+ * the range (RANGE 100 % = nm_all: a reach of NM_ALL_RANGE_WU, no fade, the cell / node / list budgets NM_ALL_BUDGET_X times), the cone (AREA x the torch's 31 degree edge, FADE of that stays full), the azimuth. */
+#define NM_ALL_RANGE_WU 10000.0f   /* "100 %": past every chunk the level draws, the smoothstep's fade (from 75 % of it) never starts */
+#define NM_ALL_BUDGET_X 3          /* RANGE 100 % only: cells, nodes and list units threefold (the vertex list's own verts_left still stops a pass that does not fit) */
+#define NM_EDGE_DEG 31.0f          /* the torch's edge: 150 % of it is 46.5 degrees (TORCH_BUMP_COS2_OUTER) */
+static float nm_range_wu = TORCH_BUMP_RANGE_WU, nm_cos2_outer = TORCH_BUMP_COS2_OUTER, nm_cos2_inner = TORCH_BUMP_COS2_INNER;
+static int nm_all;
+#define NM_RANGE_WU nm_range_wu
+#define NM_COS2_OUTER nm_cos2_outer
+#define NM_COS2_INNER nm_cos2_inner
+#else
+#define NM_RANGE_WU TORCH_BUMP_RANGE_WU
+#define NM_COS2_OUTER TORCH_BUMP_COS2_OUTER
+#define NM_COS2_INNER TORCH_BUMP_COS2_INNER
+#endif
 static int torch_normal;   /* her spec 2026-11-20: the NORMAL MAPS row (video_apply_options, from the video_t at the level's start or a pause resume): 0 = no listed bump layer loads at the next load (VRAM 0) and the pass does not run */
 static int torch_bump_map;                     /* this level takes the pass */
 static int torch_bump_vertex;                  /* the detail transform writes the torch's strength (set round a bump layer's draw only) */
@@ -930,6 +946,13 @@ static float torch_bump_reach = TORCH_BUMP_RANGE_WU;     /* the torch layers' dr
  * a torch layer's triangles inside the reach are cut (longest edge bisected) to pieces whose edges are all at most TORCH_CELL_WU; a piece is lit from the eye through its own centre and graded at its own corners. */
 #define TORCH_CELL_WU 0.5f                     /* the demo's CELL: 1.5 m at 3 m a world unit */
 #define TORCH_CELL_DEPTH 24                    /* bisections of one triangle (two halve both its edges): the longest baked edge (155 wu, d40h) reaches the cell in about 17; a node still longer at the limit is dropped, never sent as an oversize piece */
+#if PVR_FX_LIVE
+#define NM_CELLS_MAX (nm_all ? TORCH_CELLS_MAX * NM_ALL_BUDGET_X : TORCH_CELLS_MAX)   /* F-NM-DEBUG-ROWS: RANGE 100 % lifts the three caps */
+#define NM_NODES_MAX (nm_all ? TORCH_NODES_MAX * NM_ALL_BUDGET_X : TORCH_NODES_MAX)
+#else
+#define NM_CELLS_MAX TORCH_CELLS_MAX
+#define NM_NODES_MAX TORCH_NODES_MAX
+#endif
 #define TORCH_CELLS_MAX 384                    /* pieces a frame; each is up to 8 passes (F-TORCH-C: 3 units and 128 B of the PVR vertex buffer a pass with its header), so the list's vertex budget (DETAIL_VERTEX_BUDGET) stops the pass before this cap does: 8,006 units = 2,668 passes = 341 KB of the 2 MB buffer at the very most */
 #define TORCH_NODES_MAX 3072                   /* nodes a frame the cut visits, a dropped node counts: bounds the cut's time whatever the geometry (measured on the baked a10 and d40: mean about 1,000, worst about 2,800) */
 static uint32_t torch_cells_used, torch_cells_peak, torch_nodes_used, torch_nodes_peak;   /* this frame's pieces and nodes, the level's most */
@@ -959,11 +982,22 @@ static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP
 #define TORCH_C_MIN_W 0.004f                   /* a pass whose weight would not change a byte is left out (the demo's) */
 #define TORCH_C_Z_STEP 3.0e-7f                 /* each pass a hair nearer than the one before (about 2.5 ulp of 1/w): eight passes span 2.1e-6, wider than one BSP_LAYER_Z_BIAS rung (1.2e-6): the last passes of a cell can reach the next layer's rung on the same surface (boot check, not measured) */
 #define TORCH_C_AZIMUTH_DOWN 1                 /* her screenshot: AZIMUTH "y down" = the frame's flip turned round (the demo's ROW_AZIMUTH) */
+#if PVR_FX_LIVE
+static int nm_azimuth_down = TORCH_C_AZIMUTH_DOWN;   /* F-NM-DEBUG-ROWS: DEBUG > NORMAL AZIMUTH (nm_frame) */
+#define NM_AZIMUTH_DOWN nm_azimuth_down
+#define NM_SLOT_FLIP(s) ((s)->dbg_flip)           /* the one bit of a normal map's slot (FLIP MATERIAL) */
+#else
+#define NM_AZIMUTH_DOWN TORCH_C_AZIMUTH_DOWN
+#define NM_SLOT_FLIP(s) 0
+#endif
 typedef struct {
     pvr_poly_hdr_t hdr[TORCH_C_HDRS];
     pvr_ptr_t mem[TORCH_C_TEX];
     float m[5];                                /* the largest of Nx^2, Ny^2, |NxNy|, |NxNz|, |NyNz| (the divisors) */
     int entry;
+#if PVR_FX_LIVE
+    uint8_t dbg_flip;                          /* F-NM-DEBUG-ROWS FLIP MATERIAL: this normal map's azimuth turned round (the slot is freed and zeroed with the level; the struct pads to the same 32 B multiple) */
+#endif
 } __attribute__((aligned(32))) torch_c_slot_t;
 typedef struct { unsigned map; unsigned bank_p, bank_q; int16_t tag[TORCH_C_TAGS]; } torch_c_list_t;   /* tag: the normal map's tag in that map's pak (tools/assets bitmaps.json), -1 none; tag numbers survive asset_tag_names_drop, names do not */
 /* PAL8 banks (sun_glow.h): 0 free (the a10 planet note is stale: the one fmt 4 picture of the game is b40's / c40's volume light), 1 the pause DOSSIER's 4 bit entries and the HUD / subtitle bank (never), 2 the sun's ramp (a sun map draws it
@@ -993,6 +1027,11 @@ static int bump_screens;
 #define FX_VERTEX_RESERVE 1800       /* TR list vertices the translucent world never takes: cards, projectiles, tracers, particles */
 #define DETAIL_RESERVE 2000          /* TR list vertices the detail pass never takes */
 #define DETAIL_VERTEX_BUDGET 8000    /* most TR list vertices the detail pass spends per frame */
+#if TORCH_BUMP && PVR_FX_LIVE
+#define NM_UNIT_BUDGET (nm_all ? DETAIL_VERTEX_BUDGET * NM_ALL_BUDGET_X : DETAIL_VERTEX_BUDGET)   /* F-NM-DEBUG-ROWS: RANGE 100 % (the vertex list's verts_left still bounds it) */
+#else
+#define NM_UNIT_BUDGET DETAIL_VERTEX_BUDGET
+#endif
 #define DETAIL_NONE 0xFFFFFFFFu
 #define DETAIL_FUNC_MUL2 0           /* double biased multiply 2ab: blend DESTCOLOR / SRCCOLOR */
 #define DETAIL_FUNC_MUL 1            /* multiply ab: blend DESTCOLOR / ZERO */
@@ -4183,7 +4222,7 @@ static int load_assets(const char *name) {
             }
         bump_far = bump_screens ? bump_screen_far : 0.0f;   /* bump_screen_far is the last video_apply_options' (video_setup runs before the load) */
 #if TORCH_BUMP
-        if (torch_bump_map) bump_far = shz_fmaxf(bump_far, TORCH_BUMP_RANGE_WU + TORCH_BUMP_MUZZLE_PAD);   /* a10: the monitors screen's distance stays when it is the larger */
+        if (torch_bump_map) bump_far = shz_fmaxf(bump_far, NM_RANGE_WU + TORCH_BUMP_MUZZLE_PAD);   /* a10: the monitors screen's distance stays when it is the larger */
 #endif
     }
     if (world_env && counts[0]) {
@@ -5182,8 +5221,8 @@ static inline float torch_bump_strength(shz_vec3_t p) {
     if (flash.power > 0.0f) {
         const float r2 = shz_vec3_magnitude_sqr(p);
         const float c2 = p.z * p.z * shz_invf(r2 + 1.0e-12f);
-        s = flash.power * shz_smoothstepf(c2, TORCH_BUMP_COS2_OUTER, TORCH_BUMP_COS2_INNER) *
-            (1.0f - shz_smoothstepf(shz_sqrtf(r2), TORCH_BUMP_RANGE_WU * TORCH_BUMP_RANGE_FADE, TORCH_BUMP_RANGE_WU));
+        s = flash.power * shz_smoothstepf(c2, NM_COS2_OUTER, NM_COS2_INNER) *
+            (1.0f - shz_smoothstepf(shz_sqrtf(r2), NM_RANGE_WU * TORCH_BUMP_RANGE_FADE, NM_RANGE_WU));
     }
     if (torch_mz_w > 0.0f) {   /* the player's muzzle light: omni, 1 - d^2 / r^2 as muzzle_glow_object; the two lights share the camera's light direction, so they add and cap at 1 */
         const float dd = shz_mag_sqr3f(p.x - torch_mz[0], p.y - torch_mz[1], p.z - torch_mz[2]);
@@ -6495,7 +6534,7 @@ static int torch_tri_frame(const float *a, const float *b, const float *c) {
     b2 = shz_vec3_normalize_safe(shz_vec3_sub(b2, shz_vec3_scale(t, shz_vec3_dot(b2, t))));
     n = shz_vec3_scale(n, shz_inv_sqrtf(n2));
     if (shz_vec3_dot(n, shz_vec3_init(a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2])) > 0.0f) n = shz_vec3_neg(n);   /* the eye is the origin: a normal pointing away from the centre faces away from it */
-    tc_flip = (shz_vec3_dot(shz_vec3_cross(t, b2), n) > 0.0f) ^ TORCH_C_AZIMUTH_DOWN;   /* the frame's handedness, as sh4der_bump_frame_flip, turned round by her screenshot's AZIMUTH row */
+    tc_flip = (shz_vec3_dot(shz_vec3_cross(t, b2), n) > 0.0f) ^ NM_AZIMUTH_DOWN;   /* the frame's handedness, as sh4der_bump_frame_flip, turned round by her screenshot's AZIMUTH row */
     tc_tan = t; tc_bit = b2; tc_nrm = n;
     return 1;
 }
@@ -6507,7 +6546,7 @@ static int torch_tri_frame(const float *a, const float *b, const float *c) {
 LEVEL_HOT
 static void __attribute__((noinline)) torch_c_cell(float r[3][XF_STRIDE], uint8_t out, shz_vec3_t h, float smax) {
     const torch_c_slot_t *const s = torch_c_cur;
-    const float d0 = shz_vec3_dot(h, tc_tan), d1 = (tc_flip ? 1.0f : -1.0f) * shz_vec3_dot(h, tc_bit), d2 = shz_saturatef(shz_vec3_dot(h, tc_nrm)), dz = d2 * d2;
+    const float d0 = shz_vec3_dot(h, tc_tan), d1 = ((tc_flip ^ NM_SLOT_FLIP(s)) ? 1.0f : -1.0f) * shz_vec3_dot(h, tc_bit), d2 = shz_saturatef(shz_vec3_dot(h, tc_nrm)), dz = d2 * d2;
     const float t[5] = { TORCH_C_STRENGTH * (d0 * d0 - dz) * s->m[0], TORCH_C_STRENGTH * (d1 * d1 - dz) * s->m[1], 2.0f * TORCH_C_STRENGTH * d0 * d1 * s->m[2],
                          2.0f * TORCH_C_STRENGTH * d0 * d2 * s->m[3], 2.0f * TORCH_C_STRENGTH * d1 * d2 * s->m[4] };
     float w[8];
@@ -6568,7 +6607,7 @@ static void __attribute__((noinline)) torch_cell_leaf(const float *a, const floa
  * past the reach (nearest corner minus its edge), still too long at TORCH_CELL_DEPTH, or past the frame's cell or node budget; the torch's cone (46.5 degrees) is wider than the view, so no cone test. */
 LEVEL_HOT
 static void torch_cell_cut(const float *a, const float *b, const float *c, int depth) {
-    if (++torch_nodes_used > TORCH_NODES_MAX || torch_cells_used >= TORCH_CELLS_MAX || verts_left <= 6) return;
+    if (++torch_nodes_used > NM_NODES_MAX || torch_cells_used >= NM_CELLS_MAX || verts_left <= 6) return;
     if (a[2] < near_z && b[2] < near_z && c[2] < near_z) return;
     const uint8_t oa = outcode(a[0], a[1], a[2]), ob = outcode(b[0], b[1], b[2]), oc = outcode(c[0], c[1], c[2]);
     if (oa & ob & oc & OUT_PLANES) return;
@@ -6589,11 +6628,37 @@ static void torch_cell_cut(const float *a, const float *b, const float *c, int d
     }
     torch_cell_leaf(a, b, c, oa | ob | oc);
 }
+#if PVR_FX_LIVE
+/* F-NM-DEBUG-ROWS MATERIAL: the nearest triangle of a torch layer on the view axis (the crosshair: view space x = y = 0), kept for the rows. The ray runs along z, so the barycentric weights of the triangle's x y
+ * projection are exact; the depth is theirs. Only while a NORMAL row is on screen (menu_nm_probe), and only the listed normal maps' triangles are visited (the unlisted and the unlit are not seen, and an unlisted
+ * surface in front hides nothing from this test). */
+static float nm_hit_z = 1.0e30f;
+static int nm_hit_slot = -1, nm_pick = -1, nm_units_hit;
+static inline void nm_probe_tri(const float *a, const float *b, const float *c) {
+    if (menu_nm_probe <= 0 || !torch_c_cur || !torch_c_slot) return;
+    const float d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    if (shz_fabsf(d) < 1.0e-12f) return;
+    const float inv = shz_invf(d);
+    const float lb = (-a[0] * (c[1] - a[1]) + a[1] * (c[0] - a[0])) * inv;
+    const float lc = (-(b[0] - a[0]) * a[1] + a[0] * (b[1] - a[1])) * inv;
+    const float la = 1.0f - lb - lc;
+    if (la < 0.0f || lb < 0.0f || lc < 0.0f) return;
+    const float z = la * a[2] + lb * b[2] + lc * c[2];
+    if (z < near_z || z >= nm_hit_z) return;
+    nm_hit_z = z;
+    nm_hit_slot = (int)(torch_c_cur - torch_c_slot);
+}
+#define NM_PROBE(a, b, c) nm_probe_tri(a, b, c)
+#define NM_UNITS_OUT() do { if (verts_left <= 6) nm_units_hit = 1; } while (0)   /* the vertex list had no room left for a pass */
+#else
+#define NM_PROBE(a, b, c) ((void)0)
+#define NM_UNITS_OUT() ((void)0)
+#endif
 /* Every triangle of the chunk is cut, each in its own UV frame (torch_tri_frame, made by the first piece sent; bump_setup's chunk frame is only the caller's go / no-go). */
 LEVEL_HOT
 static void torch_cells_chunk(const bsp_chunk *c, const uint16_t *idx, int cull) {
     const uint16_t *p = idx, *const end = idx + c->index_count;
-    while (p < end && torch_cells_used < TORCH_CELLS_MAX && torch_nodes_used <= TORCH_NODES_MAX && verts_left > 6) {
+    while (p < end && torch_cells_used < NM_CELLS_MAX && torch_nodes_used <= NM_NODES_MAX && verts_left > 6) {
         uint32_t n = 3;
         if (bsp_strips) n = *p++;
         if (n > (uint32_t)(end - p)) break;
@@ -6604,10 +6669,12 @@ static void torch_cells_chunk(const bsp_chunk *c, const uint16_t *idx, int cull)
             if (cull && back_facing(a, b, cc)) continue;
             if (!sh4der_tri_area_ok(a, b, cc, near_z, SH4DER_GUARD_MIN_AREA2)) continue;   /* a triangle with no area has no pieces worth cutting */
             tc_src[0] = a; tc_src[1] = b; tc_src[2] = cc; tc_have = 0;
+            NM_PROBE(a, b, cc);
             torch_cell_cut(a, b, cc, 0);
         }
         p += n;
     }
+    NM_UNITS_OUT();
     bump_parameters = 0;
     if (bsd_list) bsd_chunk_end();   /* the VERBOSE BSP view: this chunk's submit ends */
 }
@@ -15852,22 +15919,76 @@ static void muzzle_lights_forget(void) { memset(muzzle_lights, 0, sizeof(muzzle_
 #if TORCH_BUMP
 /* F-TORCH-BUMP-ROLLOUT: once a frame before the bump pass: the PLAYER'S muzzle light (owner -1, lit on this tick or the last as muzzle_glow_object reads it) in view space, with its weight and reach.
  * No enemy flash (her call: the effect is not visible far away), none in a cutscene (muzzle_light_note makes none there) or on a map that does not take the pass. */
+#if PVR_FX_LIVE
+/* F-NM-DEBUG-ROWS, once a frame at the top of torch_muzzle_frame: the rows into the values (range, cone, azimuth), the probe's answer and last frame's load out to the rows, FLIP MATERIAL / CLEAR FLIPS done. The one
+ * serial row of the 100 % range (once a level load, no per frame print): when it ran out of budget. */
+static void nm_frame(void) {
+    nm_all = menu_nm_range == MENU_NM_RANGE_ALL;
+    nm_range_wu = nm_all ? NM_ALL_RANGE_WU : menu_nm_range == MENU_NM_RANGE_DEFAULT ? TORCH_BUMP_RANGE_WU : menu_nm_range_m(menu_nm_range) / 3.0f;   /* a world unit is 3 m (the demo's); the default is the release's constant to the last bit */
+    if (menu_nm_area == MENU_NM_AREA_DEFAULT && menu_nm_fade == MENU_NM_FADE_DEFAULT) {
+        nm_cos2_outer = TORCH_BUMP_COS2_OUTER; nm_cos2_inner = TORCH_BUMP_COS2_INNER;   /* the release's, to the last bit */
+    } else {
+        const float outer = NM_EDGE_DEG * menu_nm_area_pct(menu_nm_area) * 0.01f, inner = outer * menu_nm_fade_pct(menu_nm_fade) * 0.01f;
+        const float co = shz_cosf(outer * (3.14159265f / 180.0f)), ci = shz_cosf(inner * (3.14159265f / 180.0f));
+        nm_cos2_outer = co * co; nm_cos2_inner = ci * ci;
+    }
+    nm_azimuth_down = menu_nm_azimuth ? !TORCH_C_AZIMUTH_DOWN : TORCH_C_AZIMUTH_DOWN;
+    menu_nm_cells = torch_cells_used; menu_nm_nodes = torch_nodes_used; menu_nm_units = 3u * torch_c_passes;
+    menu_nm_cells_max = NM_CELLS_MAX; menu_nm_nodes_max = NM_NODES_MAX; menu_nm_units_max = NM_UNIT_BUDGET;
+    if (nm_all && torch_bump_map && !(torch_cells_logged & 64) && (torch_cells_used >= NM_CELLS_MAX || torch_nodes_used > NM_NODES_MAX || nm_units_hit)) {
+        torch_cells_logged |= 64;
+        printf("NORMAL MAP: RANGE 100%% out of budget (cells %u of %u, nodes %u of %u, list %s): the farthest chunks draw no pass first, then the last triangles of a chunk\n",
+               (unsigned)torch_cells_used, (unsigned)NM_CELLS_MAX, (unsigned)torch_nodes_used, (unsigned)NM_NODES_MAX, nm_units_hit ? "full" : "room left");
+    }
+    nm_units_hit = 0;
+    /* the probe's answer (the frame before) and the two actions */
+    nm_pick = nm_hit_slot;
+    nm_hit_z = 1.0e30f; nm_hit_slot = -1;
+    if (menu_nm_probe > 0) menu_nm_probe--;
+    if (menu_nm_clear_ask) {
+        for (unsigned i = 0; torch_c_slot && i < torch_c_cap; i++) torch_c_slot[i].dbg_flip = 0;
+        menu_nm_clear_ask = 0;
+        printf("NORMAL MAP: flips cleared\n");
+    }
+    if (menu_nm_flip_ask) {
+        menu_nm_flip_ask = 0;
+        if (torch_c_slot && nm_pick >= 0 && (unsigned)nm_pick < torch_c_cap) {
+            torch_c_slot[nm_pick].dbg_flip ^= 1u;
+            const char *name = asset_tag_name(entries[torch_c_slot[nm_pick].entry].tag);
+            printf("NORMAL MAP: %s %s\n", name ? name : "?", torch_c_slot[nm_pick].dbg_flip ? "flipped" : "back");
+        }
+    }
+    menu_nm_flips = 0;
+    for (unsigned i = 0; torch_c_slot && i < torch_c_cap; i++) menu_nm_flips += torch_c_slot[i].dbg_flip != 0;
+    menu_nm_material_flip = -1;
+    menu_nm_material[0] = 0;
+    if (torch_c_slot && nm_pick >= 0 && (unsigned)nm_pick < torch_c_cap) {
+        const char *name = asset_tag_name(entries[torch_c_slot[nm_pick].entry].tag);
+        const size_t len = name ? strlen(name) : 0;
+        snprintf(menu_nm_material, sizeof menu_nm_material, "%s", name ? (len >= sizeof menu_nm_material ? name + len - (sizeof menu_nm_material - 1u) : name) : "?");   /* the end of the path: the picture's own name */
+        menu_nm_material_flip = torch_c_slot[nm_pick].dbg_flip != 0;
+    }
+}
+#endif
 static void torch_muzzle_frame(void) {
+#if PVR_FX_LIVE
+    nm_frame();
+#endif
     if (torch_cells_used > torch_cells_peak) torch_cells_peak = torch_cells_used;   /* last frame's pieces and nodes (F-TORCH-BUMP-CELLS): rows once a level, no per frame print */
     if (torch_nodes_used > torch_nodes_peak) torch_nodes_peak = torch_nodes_used;
-    if (torch_cells_used >= TORCH_CELLS_MAX && !(torch_cells_logged & 4)) { torch_cells_logged |= 4; printf("TORCH CELLS: cell cap %u hit, node peak %u\n", (unsigned)TORCH_CELLS_MAX, (unsigned)torch_nodes_peak); }
-    if (torch_nodes_used > TORCH_NODES_MAX && !(torch_cells_logged & 8)) { torch_cells_logged |= 8; printf("TORCH CELLS: node budget %u hit, cells peak %u\n", (unsigned)TORCH_NODES_MAX, (unsigned)torch_cells_peak); }
+    if (torch_cells_used >= NM_CELLS_MAX && !(torch_cells_logged & 4)) { torch_cells_logged |= 4; printf("TORCH CELLS: cell cap %u hit, node peak %u\n", (unsigned)NM_CELLS_MAX, (unsigned)torch_nodes_peak); }
+    if (torch_nodes_used > NM_NODES_MAX && !(torch_cells_logged & 8)) { torch_cells_logged |= 8; printf("TORCH CELLS: node budget %u hit, cells peak %u\n", (unsigned)NM_NODES_MAX, (unsigned)torch_cells_peak); }
     if (torch_c_passes > torch_c_passes_peak) torch_c_passes_peak = torch_c_passes;   /* F-TORCH-C: last frame's passes: one row a level (the first time it passes 256: the cost of the terms on this map), no per frame print */
-    if (torch_c_passes_peak >= 256u && !(torch_cells_logged & 32)) { torch_cells_logged |= 32; printf("TORCH C: peak %u passes, %u cells, %u list units (cap %u), %u slots\n", (unsigned)torch_c_passes_peak, (unsigned)torch_cells_peak, (unsigned)(3u * torch_c_passes_peak), (unsigned)DETAIL_VERTEX_BUDGET, torch_c_n); }
+    if (torch_c_passes_peak >= 256u && !(torch_cells_logged & 32)) { torch_cells_logged |= 32; printf("TORCH C: peak %u passes, %u cells, %u list units (cap %u), %u slots\n", (unsigned)torch_c_passes_peak, (unsigned)torch_cells_peak, (unsigned)(3u * torch_c_passes_peak), (unsigned)NM_UNIT_BUDGET, torch_c_n); }
     torch_c_passes = 0;
     if (serial_verbose) {   /* the peak rows: FULL serial only, 128 then 256 (a jump straight past 256 prints the 256 row alone) */
-        if (torch_cells_peak >= 256 && !(torch_cells_logged & 2)) { torch_cells_logged |= 3; printf("TORCH CELLS: peak %u of %u cells, %u nodes\n", (unsigned)torch_cells_peak, (unsigned)TORCH_CELLS_MAX, (unsigned)torch_nodes_peak); }
-        else if (torch_cells_peak >= 128 && !(torch_cells_logged & 1)) { torch_cells_logged |= 1; printf("TORCH CELLS: peak %u of %u cells, %u nodes\n", (unsigned)torch_cells_peak, (unsigned)TORCH_CELLS_MAX, (unsigned)torch_nodes_peak); }
+        if (torch_cells_peak >= 256 && !(torch_cells_logged & 2)) { torch_cells_logged |= 3; printf("TORCH CELLS: peak %u of %u cells, %u nodes\n", (unsigned)torch_cells_peak, (unsigned)NM_CELLS_MAX, (unsigned)torch_nodes_peak); }
+        else if (torch_cells_peak >= 128 && !(torch_cells_logged & 1)) { torch_cells_logged |= 1; printf("TORCH CELLS: peak %u of %u cells, %u nodes\n", (unsigned)torch_cells_peak, (unsigned)NM_CELLS_MAX, (unsigned)torch_nodes_peak); }
     }
     torch_nodes_used = 0;
     torch_cells_used = 0;
     torch_mz_w = 0.0f;
-    torch_bump_reach = TORCH_BUMP_RANGE_WU;
+    torch_bump_reach = NM_RANGE_WU;
     if (!torch_bump_map || cinema_mode) return;
     for (int k = 0; k < MUZZLE_LIGHTS_MAX; k++) {
         const muzzle_light_t *m = &muzzle_lights[k];
@@ -15879,7 +16000,7 @@ static void torch_muzzle_frame(void) {
         torch_mz_inv_r2 = shz_invf(rad * rad);
         torch_mz_w = 1.0f;
         const float want = rad + shz_sqrtf(shz_mag_sqr3f(v.x, v.y, v.z));   /* the light reaches its radius past where it is, which is not always the eye (a vehicle's gun) */
-        torch_bump_reach = shz_fmaxf(TORCH_BUMP_RANGE_WU, shz_fminf(want, TORCH_BUMP_MUZZLE_MAX));   /* the keep pool (detail_pool_sq) holds no more than TORCH_BUMP_MUZZLE_MAX */
+        torch_bump_reach = shz_fmaxf(NM_RANGE_WU, shz_fminf(want, TORCH_BUMP_MUZZLE_MAX));   /* the keep pool (detail_pool_sq) holds no more than TORCH_BUMP_MUZZLE_MAX */
         if (want > TORCH_BUMP_MUZZLE_MAX && !(torch_cells_logged & 16)) { torch_cells_logged |= 16; printf("TORCH CELLS: muzzle reach %d cm past the keep pool %d cm\n", (int)(want * 100.0f), (int)(TORCH_BUMP_MUZZLE_MAX * 100.0f)); }
         return;
     }
@@ -25444,8 +25565,8 @@ static void draw_detail(void) {
     detail_fade_p = detail_fade_for(detail_far);
     const int world = detail_far > 0.0f || bump_far > 0.0f || flow_materials;   /* DETAIL DISTANCE and BUMP MAP both OFF: the Chief alone, and any flowing water */
     uint32_t avail = verts_left > DETAIL_RESERVE ? verts_left - DETAIL_RESERVE : 0;
-    if (avail > DETAIL_VERTEX_BUDGET + 6)
-        avail = DETAIL_VERTEX_BUDGET + 6;
+    if (avail > NM_UNIT_BUDGET + 6)
+        avail = NM_UNIT_BUDGET + 6;
     uint32_t held = verts_left - avail;   /* draw_chunk stops at 6 left: hide the rest from it */
     verts_left = avail;
     if (detail_far > 0.0f)
@@ -28888,7 +29009,7 @@ static void video_apply_options(const video_t *video) {
 #endif
     bump_far = bump_screens ? bump_screen_far : 0.0f;
 #if TORCH_BUMP
-    if (torch_bump_map && torch_normal && material_detail_texture) bump_far = shz_fmaxf(bump_far, TORCH_BUMP_RANGE_WU + TORCH_BUMP_MUZZLE_PAD);
+    if (torch_bump_map && torch_normal && material_detail_texture) bump_far = shz_fmaxf(bump_far, NM_RANGE_WU + TORCH_BUMP_MUZZLE_PAD);
 #endif
     object_far = video_object_distance[video_option(video ? video->object_distance : -1, VIDEO_OBJECT_DISTANCE_COUNT,
                                                     VIDEO_OBJECT_DISTANCE_DEFAULT)];   /* 0 = the far clip (object_reach) */

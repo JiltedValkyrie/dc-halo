@@ -276,6 +276,7 @@ class TorchCellsHost(unittest.TestCase):
         if not cc:
             self.skipTest("host gcc unavailable")
         defines = "\n".join(re.findall(r"^#define (?:TORCH_(?:BUMP|CELL|NODES)\w+|FAR_Z) [^\n]*", LEVEL, re.M))
+        defines += "\n" + "\n".join(["#define NM_RANGE_WU TORCH_BUMP_RANGE_WU", "#define NM_COS2_OUTER TORCH_BUMP_COS2_OUTER", "#define NM_COS2_INNER TORCH_BUMP_COS2_INNER", "#define NM_CELLS_MAX TORCH_CELLS_MAX", "#define NM_NODES_MAX TORCH_NODES_MAX", "#define NM_AZIMUTH_DOWN TORCH_C_AZIMUTH_DOWN", "#define NM_SLOT_FLIP(s) 0", "#define NM_PROBE(a, b, c) ((void)0)", "#define NM_UNITS_OUT() ((void)0)"])   # the release's names (F-NM-DEBUG-ROWS)
         statics = "\n".join(re.findall(r"^static (?:uint32_t torch_cells_used[^\n]*;|shz_vec3_t tc_tan[^\n]*;|const float \*tc_src[^\n]*;|int tc_have[^\n]*;|uint32_t torch_c_passes[^\n]*;)", LEVEL, re.M))
         self.assertIn("torch_cells_used", statics)
         self.assertIn("tc_tan", statics)

@@ -421,7 +421,7 @@ MUTATIONS_CELL = [
     ("a cross's + half is dark the wrong way round", "its - half on Q (dark when positive) */\n            w[n] = a; hdr[n++] = (uint8_t)(j * 4u + (t[j] < 0.0f ? 1u : 0u));", "its - half on Q (dark when positive) */\n            w[n] = a; hdr[n++] = (uint8_t)(j * 4u + (t[j] < 0.0f ? 0u : 1u));"),
     ("a cross's - half is dark the wrong way round", "(t[j] > 0.0f ? 1u : 0u)", "(t[j] > 0.0f ? 0u : 1u)"),
     ("a cross's - half uses the P palette", "j * 4u + 2u +", "j * 4u +"),
-    ("the azimuth is not turned", "(tc_flip ? 1.0f : -1.0f)", "(tc_flip ? -1.0f : 1.0f)"),
+    ("the azimuth is not turned", "((tc_flip ^ NM_SLOT_FLIP(s)) ? 1.0f : -1.0f)", "((tc_flip ^ NM_SLOT_FLIP(s)) ? -1.0f : 1.0f)"),
     ("a cross weighs half", "2.0f * TORCH_C_STRENGTH * d0 * d1 * s->m[2]", "TORCH_C_STRENGTH * d0 * d1 * s->m[2]"),
     ("the squares lose the Hz^2", "TORCH_C_STRENGTH * (d0 * d0 - dz) * s->m[0]", "TORCH_C_STRENGTH * (d0 * d0) * s->m[0]"),
     ("a term loses its divisor", "TORCH_C_STRENGTH * (d1 * d1 - dz) * s->m[1]", "TORCH_C_STRENGTH * (d1 * d1 - dz)"),
@@ -518,8 +518,9 @@ class Wiring(unittest.TestCase):
 
     def test_the_flip_follows_the_frame_and_her_screenshot(self):
         frame = block(LEVEL, "static int torch_tri_frame(")
-        self.assertIn("tc_flip = (shz_vec3_dot(shz_vec3_cross(t, b2), n) > 0.0f) ^ TORCH_C_AZIMUTH_DOWN;", frame)
+        self.assertIn("tc_flip = (shz_vec3_dot(shz_vec3_cross(t, b2), n) > 0.0f) ^ NM_AZIMUTH_DOWN;", frame)
         self.assertIn("#define TORCH_C_AZIMUTH_DOWN 1", LEVEL)
+        self.assertIn("#define NM_AZIMUTH_DOWN TORCH_C_AZIMUTH_DOWN", LEVEL)   # outside the dev tier the name is the constant (F-NM-DEBUG-ROWS)
 
     def test_strength_is_the_torchs_or_the_nav_wall_eye_light(self):
         leaf = block(LEVEL, "static void __attribute__((noinline)) torch_cell_leaf(")

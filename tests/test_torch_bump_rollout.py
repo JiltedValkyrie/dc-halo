@@ -195,7 +195,7 @@ class Runtime(unittest.TestCase):
         self.assertIn("static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP_A30 || map == MAP_A50 || map == MAP_B30 || map == MAP_B40 || map == MAP_C10 || map == MAP_C20 || map == MAP_D20 || map == MAP_D40; }", LEVEL)
         self.assertIn("torch_bump_map = torch_bump_listed(map_current()) && torch_normal;", LEVEL)
         self.assertNotIn("torch_bump_map = map_current() == MAP_B40", LEVEL)
-        self.assertEqual(2, LEVEL.count("bump_far = shz_fmaxf(bump_far, TORCH_BUMP_RANGE_WU + TORCH_BUMP_MUZZLE_PAD);"))   # the load and video_apply_options
+        self.assertEqual(2, LEVEL.count("bump_far = shz_fmaxf(bump_far, NM_RANGE_WU + TORCH_BUMP_MUZZLE_PAD);"))   # the load and video_apply_options (NM_RANGE_WU = TORCH_BUMP_RANGE_WU outside the dev tier, F-NM-DEBUG-ROWS)
 
     def test_nav_walls_take_the_grey_terms_and_keep_their_own_distance(self):
         """F-TORCH-C (her 2026-11-22: "if the nav walls use bump then use bump, they are not screens"): the monitors senv layer is a wall like the others, on the grey terms; only its distance (the BUMP DISTANCE row) and its light (the eye, always) stay its own. Its glow (self illumination, F82) is another pass."""
@@ -229,7 +229,9 @@ class Runtime(unittest.TestCase):
         a = LEVEL.index("static int torch_bump_listed(")
         self.assertIn("#if TORCH_BUMP", LEVEL[LEVEL.rindex("#if TORCH_BUMP", 0, a):a])
         b = LEVEL.index("static void torch_muzzle_frame(void) {")
-        self.assertEqual("#if TORCH_BUMP", LEVEL[LEVEL.rindex("#if", 0, b):].split("\n")[0])
+        seg = LEVEL[LEVEL.rindex("#if TORCH_BUMP\n", 0, b):b].split("\n")   # the last #if TORCH_BUMP is still open at the function (F-NM-DEBUG-ROWS puts a closed #if PVR_FX_LIVE block before it)
+        opens = sum(1 for line in seg if line.startswith(("#if ", "#ifdef", "#ifndef")))
+        self.assertEqual(1, opens - sum(1 for line in seg if line.startswith("#endif")))
 
 
 if __name__ == "__main__":
