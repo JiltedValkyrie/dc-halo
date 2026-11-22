@@ -12,6 +12,7 @@
 #define MAP_A50 2   /* map.c maps[]: THE TRUTH AND RECONCILIATION */
 #define MAP_B30 3   /* map.c maps[]: THE SILENT CARTOGRAPHER */
 #define MAP_B40 4   /* map.c maps[]: ASSAULT ON THE CONTROL ROOM */
+#define MAP_C10 5   /* map.c maps[]: 343 GUILTY SPARK */
 #define MAP_C20 6   /* map.c maps[]: THE LIBRARY */
 #define MAP_D20 8   /* map.c maps[]: KEYES */
 #define MAP_D40 9   /* map.c maps[]: THE MAW */

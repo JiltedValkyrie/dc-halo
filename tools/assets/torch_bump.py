@@ -81,6 +81,12 @@ MAPS = {
         r"levels\b30\bitmaps\metal strips wide 1 bump": 64,
         r"levels\b30\bitmaps\metal strips wide bump": 64,
     },
+    # F-TORCH-BUMP-ROLLOUT 3 (c10; Lead's GO 2026-11-22): c10 has a layer on 86.6 % of its indices (68.5 % under these three): strips narrow 39.5 %, generator 19.9, flat generic 19.7 of the bumped = 79.1 %; 3 x 64 = 24 KB (2 fit levels; no c10 end-of-load line in her logs)
+    "c10": {
+        r"levels\b30\bitmaps\metal strips narrow bump": 64,
+        r"levels\b30\bitmaps\metal panels generator bump": 64,
+        r"levels\b30\bitmaps\metal flat generic bump": 64,
+    },
 }
 MODES = {}   # DCE_TORCH_BUMP=1: a map not here takes "1" (clean base: the live normal map replaces the baked relief; her order 2026-11-21); a map listed here would take its own mode
 FROZEN = {"a10": (r"levels\a10\bitmaps\monitors bump",)}   # F78 / F82: the monitors screen's bump, drawn by level.c BUMP_SCREEN_SHADER exactly as before
