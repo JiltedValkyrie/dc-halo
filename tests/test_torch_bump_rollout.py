@@ -194,15 +194,17 @@ class Runtime(unittest.TestCase):
         self.assertNotIn("torch_bump_map = map_current() == MAP_B40", LEVEL)
         self.assertEqual(2, LEVEL.count("bump_far = shz_fmaxf(bump_far, TORCH_BUMP_RANGE_WU + TORCH_BUMP_MUZZLE_PAD);"))   # the load and video_apply_options
 
-    def test_monitors_screen_keeps_its_own_pass_and_distance(self):
+    def test_nav_walls_take_the_grey_terms_and_keep_their_own_distance(self):
+        """F-TORCH-C (her 2026-11-22: "if the nav walls use bump then use bump, they are not screens"): the monitors senv layer is a wall like the others, on the grey terms; only its distance (the BUMP DISTANCE row) and its light (the eye, always) stay its own. Its glow (self illumination, F82) is another pass."""
         self.assertIn("const int a10_screen = bump_layer && map_current() == MAP_A10 && materials[i].shader == BUMP_SCREEN_SHADER;", LEVEL)
-        self.assertIn("bump_screens |= a10_screen;", LEVEL)
-        loop = block(LEVEL, "int torch_layer = 0;", "if (is_bump && entries[material_detail_texture[c->material][l]].fmt != TEX_FMT_BUMP)")
-        self.assertIn("torch_layer = !(map_current() == MAP_A10 && materials[c->material].shader == BUMP_SCREEN_SHADER);", loop)
-        self.assertIn("layer_far = torch_layer ? torch_bump_reach : bump_screen_far;", loop)   # the screen keeps its own distance AND fade (detail_fade_for(layer_far)), 0 = off (Performance)
-        self.assertLess(LEVEL.index("layer_far = torch_layer ?"), LEVEL.index("d > layer_far * layer_far"))   # the one cut, after the per-layer far
-        self.assertIn("if (torch_layer && (!torch_normal || !torch_bump_lit())) continue;", LEVEL)
-        self.assertIn("if (torch_layer) { torch_bump_vertex = 1; detail_xf_chunk = NULL; }", LEVEL)   # the screen's vertex colours stay detail_fade_colour's
+        self.assertIn("bump_screens |= a10_screen;", LEVEL)   # bump_far keeps the screen's distance in the loop's cut
+        loop = block(LEVEL, "int torch_layer = 0, c_screen = 0;", "if (c_slot < 0 && is_bump && entries[material_detail_texture[c->material][l]].fmt != TEX_FMT_BUMP)")
+        self.assertIn("torch_layer = 1;", loop)
+        self.assertIn("c_screen = map_current() == MAP_A10 && materials[c->material].shader == BUMP_SCREEN_SHADER;", loop)
+        self.assertIn("layer_far = c_screen ? bump_screen_far : torch_bump_reach;", loop)   # the screen keeps its own distance AND fade (detail_fade_for(layer_far)), 0 = off (Performance)
+        self.assertLess(LEVEL.index("layer_far = c_screen ?"), LEVEL.index("d > layer_far * layer_far"))   # the one cut, after the per-layer far
+        self.assertIn("if (torch_layer && (!torch_normal || (!c_screen && !torch_bump_lit()))) continue;", LEVEL)   # the torch gates the torch layers; the nav wall is lit by the eye whatever the torch does
+        self.assertIn("if (torch_layer) { torch_bump_vertex = 1; detail_xf_chunk = NULL; }", LEVEL)
 
     def test_gunfire_is_the_players_muzzle_light_only(self):
         fn = block(LEVEL, "static void torch_muzzle_frame(void) {", "\n}\n")
