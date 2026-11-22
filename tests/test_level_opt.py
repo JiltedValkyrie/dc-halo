@@ -23,7 +23,8 @@ LEVEL = (ROOT / "src/level.c").read_text(encoding="utf-8")
 NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 HOT = ("part_strips_fast", "placed_decals_draw", "portal_walk", "compute_visibility", "emit", "clip_emit", "chunk_strips_base", "chunk_strips_generic", "chunk_strips_base_m2", "chunk_strips_generic_m2",
        "draw_chunk", "build_ctx", "draw_part", "draw_env_part", "draw_matcap_part", "draw_regions", "draw_models", "draw_decals", "draw_shadows", "draw_list",
-       "build_chunk_order", "render_world")
+       "build_chunk_order", "render_world",
+       "torch_cell_cut", "torch_cells_chunk", "torch_tri_frame", "torch_c_cell", "torch_cell_leaf")   # F-TORCH-BUMP-CELLS / -FRAME / F-TORCH-C (the live normal map's per-cell cut and its per-cell light, run per torch layer chunk every frame); the tag list is the decision, a new -O3 function is added here on purpose
 COLD = ("gallery_load_entry", "gallery_h2sky_load", "gallery_pose", "gallery_probe", "gallery_halo_draw", "gallery_model_pass",
         "gallery_floor_draw", "gallery_picker_draw", "gallery_hud_draw", "gallery_frame", "draw_stats", "verbose_build", "camdiag_print",
         "load_assets", "load_models", "load_model", "load_slot", "load_cards", "gsky_load")   # LEVEL_COLD (F-B10-LEVEL-COLD): never in a gameplay frame
@@ -145,7 +146,7 @@ def kos_flags():
         inc += ["-isystem", str(d)]
     return (["-DNDEBUG", "-DDBGLOG_DISABLED", "-O2", "-fno-PIC", "-fno-PIE", "-fomit-frame-pointer", "-m4-single", "-ml", "-mfsrra", "-mfsca", "-ffunction-sections",
              "-fdata-sections", "-matomic-model=soft-gusa", "-ftls-model=local-exec", "-D__DREAMCAST__", *inc, "-D_arch_dreamcast=1", "-D_arch_sub_pristine=1",
-             "-O2", "-w", "-Ithird_party/sh4zam/include", "-ffast-math", "-ffp-contract=fast", "-mfsrra", "-mfsca", "-fno-math-errno",
+             "-O2", "-w", "-Ithird_party/sh4zam/include", "-Ithird_party/sh4zam-dce/include", "-ffast-math", "-ffp-contract=fast", "-mfsrra", "-mfsca", "-fno-math-errno",
              "-Ithird_party/sh4dow-dc/include", "-DSH4DOW_COLUMN_MAX=16", "-Ithird_party/sh4der-core/include", "-DSHADERS_TEST=0", "-DSHADOW_BENCH=0", "-DX10PERF=0",
              "-DSERIAL_VERBOSE=0", "-DCINE_SHAKE_OFF=0", "-DPERCEPTION_ON=1", "-DFIREFIGHT_BSP_ARENA=1"], kos)
 
