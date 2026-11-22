@@ -9,6 +9,7 @@
 #define MAP_COUNT 10
 #define MAP_MAX_BSPS 16
 #define MAP_A10 0
+#define MAP_A30 1   /* map.c maps[]: HALO */
 #define MAP_A50 2   /* map.c maps[]: THE TRUTH AND RECONCILIATION */
 #define MAP_B30 3   /* map.c maps[]: THE SILENT CARTOGRAPHER */
 #define MAP_B40 4   /* map.c maps[]: ASSAULT ON THE CONTROL ROOM */
