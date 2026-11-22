@@ -30,7 +30,7 @@ class Bake(unittest.TestCase):
     def test_maps_and_budget(self):
         self.assertEqual({"a10", "a30", "a50", "b30", "b40", "c10", "c20", "d20", "d40"}, set(torch_bump.MAPS))
         kb = {m: sum({128: 32, 64: 8}[s] for s in v.values()) for m, v in torch_bump.MAPS.items()}
-        self.assertEqual({"a10": 128, "a30": 16, "a50": 32, "b30": 32, "b40": 240, "c10": 24, "c20": 16, "d20": 32, "d40": 104}, kb)   # 16-bit bump texels, no mips: 32 KB at 128, 8 KB at 64
+        self.assertEqual({"a10": 128, "a30": 16, "a50": 16, "b30": 16, "b40": 176, "c10": 16, "c20": 16, "d20": 16, "d40": 88}, kb)   # 16-bit normal map texels, no mips: 32 KB at 128, 8 KB at 64 (what the old pass uploaded; F-TORCH-C bakes grey maps from them instead: 20 KB a material, 32 KB on b40)
         for m, v in torch_bump.MAPS.items():
             self.assertTrue(all(k == k.lower() for k in v), m)   # side() compares lower case
 
@@ -107,7 +107,7 @@ class Rollout3B30(unittest.TestCase):
     """F-TORCH-BUMP-ROLLOUT 3 (b30; Lead's GO 2026-11-22): data only, 64 px normal maps (8 KB each, 32 KB). Multiplayer is never listed (her answer 2026-11-22)."""
 
     def test_b30_listed_at_64_px(self):
-        self.assertEqual(4, len(torch_bump.MAPS["b30"]))
+        self.assertEqual(2, len(torch_bump.MAPS["b30"]))   # F-TORCH-C: the two the C list lights (the clean base only where C lights it)
         self.assertTrue(all(s == 64 for s in torch_bump.MAPS["b30"].values()))
 
     def test_b30_clean_bases(self):
@@ -115,7 +115,7 @@ class Rollout3B30(unittest.TestCase):
         import json
         pairs = json.loads((ROOT / "tools" / "assets" / "metal_relief.json").read_text(encoding="utf-8"))["pairs"]
         got = sorted(b.split(BS)[-1] for b, bump in pairs.items() if torch_bump.MAPS["b30"].get(bump.lower()) and b.startswith(BS.join(["levels", "b30", ""])))
-        self.assertEqual(sorted(["metal strips narrow", "metal strips wide", "metal strips wide 1"]), got)
+        self.assertEqual(["metal strips narrow"], got)   # wide and wide 1 keep their baked relief: C does not light their normal maps
 
     def test_b30_map_id_matches_map_c(self):
         h = (ROOT / "src" / "map.h").read_text(encoding="utf-8")
@@ -135,7 +135,7 @@ class Rollout3C10(unittest.TestCase):
     """F-TORCH-BUMP-ROLLOUT 3 (c10; Lead's GO 2026-11-22): data only, 64 px normal maps (8 KB each, 24 KB). Multiplayer is never listed (her answer 2026-11-22)."""
 
     def test_c10_listed_at_64_px(self):
-        self.assertEqual(3, len(torch_bump.MAPS["c10"]))
+        self.assertEqual(2, len(torch_bump.MAPS["c10"]))
         self.assertTrue(all(s == 64 for s in torch_bump.MAPS["c10"].values()))
 
     def test_c10_clean_bases(self):

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sys
 import subprocess
 import tempfile
 import unittest
@@ -66,9 +67,20 @@ BAKER = r'''
 #define LEVEL_HOT
 #define TORCH_BUMP_RANGE_WU (5.0f / 3.0f)
 #define TORCH_BUMP_RANGE_FADE 0.75f
-#define memalign(a, n) malloc(n)
-#define MAP_A10 1
+static void *live[64]; static int live_n;   /* what memalign gave and free has not taken back: the slot array and the load's buffers must all come home */
+static void *mal(size_t n) { void *p = malloc(n); live[live_n++] = p; return p; }
+static void tfree(void *p) { for (int i = 0; i < live_n; i++) if (live[i] == p) { live[i] = live[--live_n]; break; } free(p); }
+#define memalign(a, n) mal(n)
+#define free(p) tfree(p)
+#define MAP_A10 0
+#define MAP_A30 1
+#define MAP_A50 2
+#define MAP_B30 3
+#define MAP_B40 4
+#define MAP_C10 5
 #define MAP_C20 6
+#define MAP_D20 8
+#define MAP_D40 9
 %(pak)s
 #define TEX_FMT_BUMP 3
 #define TEX_H(e) ((e)->height ? (e)->height : (e)->side)
@@ -125,7 +137,7 @@ static int bake(uint16_t *tw, unsigned side, int idx, const torch_c_list_t *l) {
     memset(entries, 0, sizeof(entries));
     entries[1].tag = 146; entries[1].side = (uint16_t)side; entries[1].fmt = TEX_FMT_BUMP; entries[1].size = side * side * 2u; entries[1].offset = 0;
     free(file_buf); file_buf = malloc(entries[1].size + 64); memcpy(file_buf, tw, entries[1].size);
-    memset(torch_c_slot, 0, sizeof(torch_c_slot)); torch_c_n = 0;
+    torch_c_free_all(); torch_c_slots_open(torch_c_list_count(l));
     return torch_c_bake(&entries[1], l, idx);
 }
 static unsigned texel(const torch_c_slot_t *s, unsigned map, unsigned x, unsigned y) { return ((uint8_t *)s->mem[map])[twid(x, y)]; }
@@ -134,13 +146,22 @@ int main(void) {
     const torch_c_list_t *a10 = torch_c_list_of(MAP_A10), *c20 = torch_c_list_of(MAP_C20);
     assert(a10 && c20 && !torch_c_list_of(99));
     assert(a10->bank_p == 3 && a10->bank_q == 0 && c20->bank_p == 3 && c20->bank_q == 0);       /* two banks, proven free on these maps */
-    assert(torch_c_list_index(a10, 146) == 0 && torch_c_list_index(a10, 142) == 1 && torch_c_list_index(a10, 3276) == 2 && torch_c_list_index(a10, 1770) < 0);
-    assert(torch_c_list_index(c20, 1770) == 0 && torch_c_list_index(c20, 1776) == 1 && torch_c_list_index(c20, 146) < 0 && torch_c_list_index(NULL, 146) < 0);
+    assert(torch_c_list_index(a10, 142) == 0 && torch_c_list_index(a10, 146) == 1 && torch_c_list_index(a10, 3276) == 4 && torch_c_list_index(a10, 1770) < 0 && torch_c_list_count(a10) == 5);
+    assert(torch_c_list_index(c20, 1776) == 0 && torch_c_list_index(c20, 27) == 1 && torch_c_list_index(c20, 146) < 0 && torch_c_list_index(NULL, 146) < 0 && torch_c_list_count(c20) == 2 && torch_c_list_count(NULL) == 0);
+    {   /* the nine campaign maps, each with a list; b40 alone has one palette bank */
+        static const unsigned maps[9] = { MAP_A10, MAP_A30, MAP_A50, MAP_B30, MAP_B40, MAP_C10, MAP_C20, MAP_D20, MAP_D40 };
+        static const unsigned want_n[9] = { 5, 2, 2, 2, 7, 2, 2, 2, 5 };
+        for (unsigned i = 0; i < 9; i++) {
+            const torch_c_list_t *l = torch_c_list_of(maps[i]);
+            assert(l && torch_c_list_count(l) == want_n[i]);
+            if (maps[i] == MAP_B40) assert(l->bank_p == 0 && l->bank_q == TORCH_C_ONE_BANK); else assert(l->bank_p == 3 && l->bank_q == 0);
+        }
+    }
 
     /* 1. a flat map: every term is 0, the byte of 0 is 128 in all five maps */
     uint16_t *t = make(64, flat);
     assert(bake(t, 64, 0, a10) == 1);
-    const torch_c_slot_t *s = &torch_c_slot[0];
+#define s (&torch_c_slot[0])   /* the slot array is made again by every bake() */
     assert(vram_live == 5);                                         /* five maps of 4 KB: 20 KB a material */
     for (unsigned y = 0; y < 64; y += 7) for (unsigned x = 0; x < 64; x += 5)
         for (unsigned j = 0; j < 5; j++) assert(texel(s, j, x, y) == 128);
@@ -194,19 +215,51 @@ int main(void) {
     }
     /* 8. refusals: too small, not square, mipmapped, not a normal map: nothing allocated; a failed allocation frees what it took */
     torch_c_free_all(); free(t); t = make(64, flat);
+    torch_c_slots_open(5);
     memset(entries, 0, sizeof(entries));
     entries[1].tag = 146; entries[1].side = 32; entries[1].fmt = TEX_FMT_BUMP; entries[1].size = 2048; assert(!torch_c_bake(&entries[1], a10, 0));
     entries[1].side = 64; entries[1].height = 32; entries[1].size = 8192; assert(!torch_c_bake(&entries[1], a10, 0));
     entries[1].height = 0; entries[1].flags = 4; assert(!torch_c_bake(&entries[1], a10, 0));
     entries[1].flags = 0; entries[1].fmt = 1; assert(!torch_c_bake(&entries[1], a10, 0));
-    entries[1].fmt = TEX_FMT_BUMP; assert(!torch_c_bake(&entries[1], a10, -1) && !torch_c_bake(&entries[1], a10, TORCH_C_SLOTS) && !torch_c_bake(&entries[1], NULL, 0));
+    entries[1].fmt = TEX_FMT_BUMP; assert(!torch_c_bake(&entries[1], a10, -1) && !torch_c_bake(&entries[1], a10, 5) && !torch_c_bake(&entries[1], NULL, 0));
     assert(vram_live == 0);
     for (int at = 0; at < 5; at++) {
         fail_at = at; vram_calls = 0;
         assert(bake(t, 64, 0, a10) == 0 && vram_live == 0 && !torch_c_slot[0].mem[0] && !torch_c_slot[0].mem[4]);
     }
     fail_at = -1; assert(bake(t, 64, 1, a10) == 1 && vram_live == 5 && torch_c_n == 2);
-    torch_c_free_all(); assert(vram_live == 0 && torch_c_n == 0);
+    torch_c_free_all(); assert(vram_live == 0 && torch_c_n == 0 && torch_c_slot == NULL && torch_c_cap == 0 && live_n == 0);
+    /* 9. b40: one palette bank, eight maps (32 KB): the squares v / m, each cross as its + half and its - half; the identity ramp; the - half maps behind the crosses' Q headers */
+    {
+        const torch_c_list_t *b40 = torch_c_list_of(MAP_B40);
+        free(t); t = make(64, flat);
+        assert(bake(t, 64, 0, b40) == 1 && vram_live == 8);
+        for (unsigned j = 0; j < 8; j++) assert(texel(s, j, 3, 9) == 0 && texel(s, j, 40, 9) == 0);   /* flat: every value is 0 (no bias in this mode) */
+        free(t); t = make(64, signs); torch_c_free_all();
+        assert(bake(t, 64, 0, b40) == 1);
+        assert(texel(s, 0, 3, 9) == 255 && texel(s, 0, 40, 9) == 255);                              /* Nx^2 does not mind the side */
+        assert(texel(s, 3, 3, 9) == 255 && texel(s, 6, 3, 9) == 0);                                 /* left, NxNz positive: its + map full, its - map 0 */
+        assert(texel(s, 3, 40, 9) == 0 && texel(s, 6, 40, 9) == 255);                               /* right, NxNz negative: the other way round */
+        free(t); t = make(64, diags); torch_c_free_all();
+        assert(bake(t, 64, 0, b40) == 1);
+        assert(texel(s, 2, 3, 9) == 255 && texel(s, 5, 3, 9) == 0 && texel(s, 2, 40, 9) == 0 && texel(s, 5, 40, 9) == 255);   /* NxNy: maps 2 and 5 */
+        assert(pal_fmt == PVR_PAL_ARGB8888);
+        for (unsigned q = 0; q < 256; q++) assert(pal[0 * 256 + q] == (0xff000000u | q * 0x010101u));
+        for (unsigned h = 0; h < TORCH_C_HDRS; h++) {
+            const pvr_poly_cxt_t *c = &s->hdr[h].c;
+            const unsigned map = h >> 2, neg = (h & 2u) != 0, dark = h & 1u, tex = neg && map >= 2u ? 5u + map - 2u : map;
+            assert(c->mem == s->mem[tex] && c->fmt == (PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(0u) | PVR_TXRFMT_TWIDDLED));   /* every header on bank 0 */
+            assert(c->blend.src == (dark ? PVR_BLEND_ZERO : PVR_BLEND_DESTCOLOR) && c->blend.dst == (dark ? PVR_BLEND_INVDESTCOLOR : PVR_BLEND_ONE));
+        }
+        torch_c_free_all(); assert(vram_live == 0);
+        free(t); t = make(64, flat);
+        for (int at = 0; at < 8; at++) {
+            fail_at = at; vram_calls = 0;
+            assert(bake(t, 64, 0, b40) == 0 && vram_live == 0 && !torch_c_slot[0].mem[0] && !torch_c_slot[0].mem[7]);
+        }
+        fail_at = -1;
+        torch_c_free_all(); assert(vram_live == 0 && live_n == 0);
+    }
     return 0;
 }
 '''
@@ -321,7 +374,7 @@ int main(void) {
 
 def baker_source(text):
     return BAKER % {"pak": pak_typedef(text), "cdefs": c_defs(text, True),
-                    "functions": "\n".join([function(text, "torch_c_list_of"), function(text, "torch_c_list_index"), function(text, "torch_c_free_all"), function(text, "torch_c_lut"),
+                    "functions": "\n".join([function(text, "torch_c_list_of"), function(text, "torch_c_list_index"), function(text, "torch_c_list_count"), function(text, "torch_c_free_all"), function(text, "torch_c_slots_open"), function(text, "torch_c_lut"),
                                             function(text, "torch_c_terms"), function(text, "torch_c_bake")])}
 
 
@@ -344,14 +397,19 @@ class Cell(unittest.TestCase):
 MUTATIONS_BAKER = [
     ("Q is not the negative half", "shz_saturatef(1.0f - x) * 255.0f + 0.5f", "shz_saturatef(x - 1.0f) * 255.0f + 0.5f"),
     ("P keeps the bias", "shz_saturatef(x - 1.0f) * 255.0f + 0.5f) * 0x010101u);   /* P", "shz_saturatef(x) * 255.0f + 0.5f) * 0x010101u);   /* P"),
-    ("the bytes lose their bias", "(shz_saturatef(0.5f + v[j] * k[j]) * 255.0f + 0.5f)", "(shz_saturatef(v[j] * k[j]) * 255.0f + 0.5f)"),
+    ("the bytes lose their bias", "(shz_saturatef(0.5f + 0.5f * v[j] * k[j]) * 255.0f + 0.5f)", "(shz_saturatef(0.5f * v[j] * k[j]) * 255.0f + 0.5f)"),
     ("the slope byte is not turned (S is stored xor 0xff)", "(float)(k ^ 0xffu) * (1.57079633f", "(float)(k) * (1.57079633f"),
-    ("the terms are not divided by their maxima", "k[j] = 0.5f * shz_invf(m[j]);", "k[j] = 0.5f;"),
+    ("the terms are not divided by their maxima", "k[j] = shz_invf(m[j]);   /* v / m, -1 .. 1 */", "k[j] = 1.0f;"),
     ("NxNz and NyNz swapped", "sum[3] += nx * nz; sum[4] += ny * nz;", "sum[3] += ny * nz; sum[4] += nx * nz;"),
     ("NxNy has the wrong sign", "sum[2] += nx * ny;", "sum[2] -= nx * ny;"),
     ("the neighbours of a 128 px texel are not averaged", "const float inv = shz_invf((float)per);", "const float inv = 1.0f;"),
-    ("nearest, not bilinear", "TORCH_C_SIDE, TORCH_C_SIDE, s->mem[map], PVR_FILTER_BILINEAR", "TORCH_C_SIDE, TORCH_C_SIDE, s->mem[map], 0"),
-    ("the Q headers sit on the P bank", "(h & 2u) ? lst->bank_q : lst->bank_p", "lst->bank_p"),
+    ("nearest, not bilinear", "TORCH_C_SIDE, TORCH_C_SIDE, s->mem[tex], PVR_FILTER_BILINEAR", "TORCH_C_SIDE, TORCH_C_SIDE, s->mem[tex], 0"),
+    ("the Q headers sit on the P bank", "!one && neg ? lst->bank_q : lst->bank_p", "lst->bank_p"),
+    ("one bank: a cross's - half is the + texture", "const unsigned tex = one && neg && map >= 2u ? TORCH_C_MAPS + map - 2u : map;", "const unsigned tex = map;"),
+    ("one bank: the - half has the + sign", "shz_saturatef(-v[j] * k[j])", "shz_saturatef(v[j] * k[j])"),
+    ("one bank: the ramp is not the identity", "0xff000000u | q * 0x010101u); continue;", "0xff000000u | (255u - q) * 0x010101u); continue;"),
+    ("one bank: the squares lose their scale", "g[j * TORCH_C_BYTES + t] = (uint8_t)(shz_saturatef(v[j] * k[j]) * 255.0f + 0.5f);\n                for (unsigned j = 2;", "g[j * TORCH_C_BYTES + t] = (uint8_t)(shz_saturatef(v[j]) * 255.0f + 0.5f);\n                for (unsigned j = 2;"),
+    ("a slot array is not freed", "    free(torch_c_slot);\n    torch_c_slot = NULL;", "    torch_c_slot = NULL;"),
     ("the dark passes keep the bright destination", "c.blend.dst = dark ? PVR_BLEND_INVDESTCOLOR : PVR_BLEND_ONE;", "c.blend.dst = PVR_BLEND_ONE;"),
     ("the dark passes keep the bright source", "c.blend.src = dark ? PVR_BLEND_ZERO : PVR_BLEND_DESTCOLOR;", "c.blend.src = PVR_BLEND_DESTCOLOR;"),
     ("a failed allocation leaks", "if (s->mem[j]) { pvr_mem_free(s->mem[j]); s->mem[j] = NULL; }", "if (0) { pvr_mem_free(s->mem[j]); s->mem[j] = NULL; }"),
@@ -403,6 +461,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("if (bump_layer && torch_bump_map && material_c_slot && d->tag != DETAIL_NONE) {", LEVEL)
         self.assertIn("torch_c_list_index(c_list, entries[ce].tag)", LEVEL)
         self.assertIn("torch_c_bake(&entries[ce], c_list, ci)", LEVEL)
+        self.assertIn("if (c_list) torch_c_slots_open(torch_c_list_count(c_list));", LEVEL)   # the slots exist only while a listed map is loaded
         self.assertIn("const torch_c_list_t *const c_list = torch_bump_map ? torch_c_list_of(map_current()) : NULL;", LEVEL)   # a map not on the list has no slots: no normal pass
         unload = block(LEVEL, "static void unload_bsp(void) {")
         self.assertIn("torch_c_free_all();", unload)
@@ -419,15 +478,35 @@ class Wiring(unittest.TestCase):
         self.assertIn("torch_c_cur = c_slot >= 0 ? &torch_c_slot[c_slot] : NULL;", LEVEL)
         self.assertIn("torch_c_reach = c_screen ? bump_screen_far : torch_bump_reach;", LEVEL)
 
-    def test_the_map_list_is_data_two_banks_proven(self):
-        lst = LEVEL[LEVEL.index("static const torch_c_list_t torch_c_list[] = {"):LEVEL.index("};", LEVEL.index("static const torch_c_list_t torch_c_list[] = {"))]
-        rows = re.findall(r"\{ (MAP_\w+), (\d)u, (\d)u, \{ ([-\d, ]+) \} \}", lst)
-        self.assertEqual(["MAP_A10", "MAP_C20"], [r[0] for r in rows])
-        for _, p, q, tags in rows:
-            self.assertEqual(("3", "0"), (p, q))   # bank 1 holds the dossier's and the HUD's 4 bit entries, 2 the sun's ramp, 3 b40 / c40's volume light (not on these maps)
-            self.assertEqual(4, len(tags.split(",")))
-        self.assertIn("{ MAP_A10, 3u, 0u, { 146, 142, 3276, -1 } }", lst)
-        self.assertIn("{ MAP_C20, 3u, 0u, { 1770, 1776, -1, -1 } }", lst)
+    def list_rows(self):
+        lst = LEVEL[LEVEL.index("static const torch_c_list_t torch_c_list[] = {"):LEVEL.index("\n};", LEVEL.index("static const torch_c_list_t torch_c_list[] = {"))]
+        rows = re.findall(r"\{ MAP_(\w+), (\w+), (\w+), \{ ([-\d, ]+) \} \}", lst)
+        return {m.lower(): (bp, bq, [int(t) for t in tags.split(",") if int(t) >= 0]) for m, bp, bq, tags in rows}
+
+    def test_the_map_list_is_data_banks_proven(self):
+        rows = self.list_rows()
+        self.assertEqual(["a10", "a30", "a50", "b30", "b40", "c10", "c20", "d20", "d40"], sorted(rows))
+        for m, (p, q, tags) in rows.items():
+            self.assertEqual(("0u", "TORCH_C_ONE_BANK") if m == "b40" else ("3u", "0u"), (p, q), m)   # 1: the dossier's and the HUD's 4 bit entries, 2: the sun's ramp, 3: b40 / c40's volume light (b40 has bank 0 alone)
+            self.assertEqual(len(tags), len(set(tags)), m)
+        self.assertEqual([142, 146, 1577, 2242, 3276], rows["a10"][2])
+        self.assertEqual([1776, 27], rows["c20"][2])
+
+    def test_the_list_is_the_bake_list(self):
+        """tools/assets/torch_bump.py MAPS and the list name the same normal maps (a10 adds the frozen monitors, 3276): the clean base is only where C lights it. Tags from assets_build/<map>/bitmaps.json where it is staged."""
+        import json
+        sys.path.insert(0, str(ROOT / "tools" / "assets"))
+        import torch_bump
+        rows = self.list_rows()
+        self.assertEqual(sorted(torch_bump.MAPS), sorted(rows))
+        for m, (_, _, tags) in rows.items():
+            self.assertEqual(len(torch_bump.MAPS[m]) + (1 if m == "a10" else 0), len(tags), m)
+            f = ROOT / "assets_build" / m / "bitmaps.json"
+            if not f.is_file():
+                continue
+            names = {e["tag"]: e["name"].lower() for e in json.loads(f.read_text(encoding="utf-8"))}
+            want = {n.lower() for n in torch_bump.MAPS[m]} | ({chr(92).join(["levels", "a10", "bitmaps", "monitors bump"])} if m == "a10" else set())
+            self.assertEqual(want, {names[t] for t in tags}, m)
 
     def test_the_passes_have_no_print_and_the_row_is_once_a_level(self):
         for body in (block(LEVEL, "static void __attribute__((noinline)) torch_c_cell("), function(LEVEL, "torch_c_screen_strength")):
@@ -435,7 +514,7 @@ class Wiring(unittest.TestCase):
         frame = function(LEVEL, "torch_muzzle_frame")
         self.assertIn("!(torch_cells_logged & 32)", frame)
         self.assertIn("torch_c_passes = 0;", frame)
-        self.assertEqual(1, LEVEL.count('printf("TORCH C: tag %u'))   # the baker's row: a line per normal map at the load
+        self.assertEqual(2, LEVEL.count('printf("TORCH C: tag %u'))   # the baker's row: a line per normal map at the load (two banks, one bank)
 
     def test_the_flip_follows_the_frame_and_her_screenshot(self):
         frame = block(LEVEL, "static int torch_tri_frame(")
