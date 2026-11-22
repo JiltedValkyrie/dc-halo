@@ -6278,7 +6278,30 @@ static inline uint32_t torch_cell_light(shz_vec3_t light, shz_vec3_t tangent, sh
     const unsigned k3 = (unsigned)(0.65f * 255.0f * shz_saturatef(shz_sqrtf(planar)));
     return ((255u - k2) << 24) | (k2 << 16) | (k3 << 8) | (unsigned)(q * (255.0f / 6.28318530718f));
 }
-static shz_vec3_t tc_tan, tc_bit, tc_nrm;   /* the chunk's UV frame in view space */
+static shz_vec3_t tc_tan, tc_bit, tc_nrm;   /* the triangle being cut: its UV frame in view space (torch_tri_frame) */
+static const float *tc_src[3];   /* that triangle's corners (x y z u v, view space) */
+static int tc_have;              /* its frame: 0 not made yet (the first piece that is sent makes it), 1 made, -1 it has none */
+/* #464: the UV frame of ONE triangle, view space (positions x y z, texture u v at [3] [4]): tangent = the direction u grows, bitangent = the direction v grows (made square to the tangent), normal = the
+ * winding normal turned to face the eye (a surface the eye sees faces it, whichever way the view space is handed). bump_setup cached ONE frame for a whole chunk from its first triangle, but a chunk holds
+ * floors, walls and slopes (a dry-run bake: 46 to 80 % of the triangles of a normal-mapped chunk stand more than 15 degrees off that frame), so the light was turned into the wrong frame for most of them.
+ * 0: a triangle whose texture or whose shape has no area (nothing to light). */
+LEVEL_HOT
+static int torch_tri_frame(const float *a, const float *b, const float *c) {
+    const shz_vec3_t e1 = shz_vec3_init(b[0] - a[0], b[1] - a[1], b[2] - a[2]), e2 = shz_vec3_init(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
+    const float u1 = b[3] - a[3], v1 = b[4] - a[4], u2 = c[3] - a[3], v2 = c[4] - a[4];
+    const float det = u1 * v2 - u2 * v1;
+    shz_vec3_t n = shz_vec3_cross(e1, e2);
+    const float n2 = shz_vec3_magnitude_sqr(n);
+    if (shz_fabsf(det) < 1e-8f || n2 < 1e-12f) return 0;
+    const float inv = shz_invf(det);
+    const shz_vec3_t t = shz_vec3_normalize_safe(shz_vec3_scale(shz_vec3_sub(shz_vec3_scale(e1, v2), shz_vec3_scale(e2, v1)), inv));
+    shz_vec3_t b2 = shz_vec3_scale(shz_vec3_sub(shz_vec3_scale(e2, u1), shz_vec3_scale(e1, u2)), inv);
+    b2 = shz_vec3_normalize_safe(shz_vec3_sub(b2, shz_vec3_scale(t, shz_vec3_dot(b2, t))));
+    n = shz_vec3_scale(n, shz_inv_sqrtf(n2));
+    if (shz_vec3_dot(n, shz_vec3_init(a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2])) > 0.0f) n = shz_vec3_neg(n);   /* the eye is the origin: a normal pointing away from the centre faces away from it */
+    tc_tan = t; tc_bit = b2; tc_nrm = n;
+    return 1;
+}
 /* One piece (every edge at most TORCH_CELL_WU), view space (x y z u v r g b): its light from the eye through its centre (every other pass of the game: one light a chunk), its strength at its own corners
  * (torch_bump_strength: cone x range + muzzle), sent whole to the TA (its offset colour is its own, so no strip). `out` is the three corners' outcodes or-ed. A piece with no area is dropped here (clip_emit's own test
  * covers only what it clips: sh4der_tri_area_ok, the black slash class). Apart from the recursion so its three records are not on every level's stack. */
@@ -6295,6 +6318,8 @@ static void __attribute__((noinline)) torch_cell_leaf(const float *a, const floa
         smax = shz_fmaxf(smax, s);
     }
     if (smax < 0.004f) return;   /* the pool's edge: nothing to send */
+    if (tc_have == 0) tc_have = torch_tri_frame(tc_src[0], tc_src[1], tc_src[2]) ? 1 : -1;   /* #464: the triangle's own UV frame, made once for the first piece that is sent (about a tenth of the triangles get one) */
+    if (tc_have < 0) return;
     const shz_vec3_t ctr = shz_vec3_init(a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2]);
     bump_parameters = torch_cell_light(shz_vec3_normalize_safe(shz_vec3_neg(ctr)), tc_tan, tc_bit, tc_nrm);   /* from the piece's centre toward the eye (the view's origin) */
     torch_cells_used++;
@@ -6325,16 +6350,9 @@ static void torch_cell_cut(const float *a, const float *b, const float *c, int d
     }
     torch_cell_leaf(a, b, c, oa | ob | oc);
 }
-/* bump_setup has cached this chunk's UV frame (world space); it goes to view space (the eye maps to the origin, so eye + vector is the vector) and every triangle of the chunk is cut. */
+/* Every triangle of the chunk is cut, each in its own UV frame (torch_tri_frame, made by the first piece sent; bump_setup's chunk frame is only the caller's go / no-go). */
 LEVEL_HOT
 static void torch_cells_chunk(const bsp_chunk *c, const uint16_t *idx, int cull) {
-    const bump_basis_t *f = &bump_basis[c - chunks];
-    if (f->state <= 0) { if (bsd_list) bsd_chunk_end(); return; }
-    shz_xmtrx_load_3x4(&view_mat);
-    const shz_vec3_t eye = shz_vec3_init(view_eye[0], view_eye[1], view_eye[2]);
-    tc_tan = shz_vec3_normalize_safe(shz_xmtrx_transform_point3(shz_vec3_add(eye, f->tangent)));
-    tc_bit = shz_vec3_normalize_safe(shz_xmtrx_transform_point3(shz_vec3_add(eye, f->bitangent)));
-    tc_nrm = shz_vec3_normalize_safe(shz_xmtrx_transform_point3(shz_vec3_add(eye, f->normal)));
     const uint16_t *p = idx, *const end = idx + c->index_count;
     while (p < end && torch_cells_used < TORCH_CELLS_MAX && torch_nodes_used <= TORCH_NODES_MAX && verts_left > 6) {
         uint32_t n = 3;
@@ -6346,6 +6364,7 @@ static void torch_cells_chunk(const bsp_chunk *c, const uint16_t *idx, int cull)
             if (xf_out[ia] & xf_out[ib] & xf_out[ic] & OUT_PLANES) continue;
             if (cull && back_facing(a, b, cc)) continue;
             if (!sh4der_tri_area_ok(a, b, cc, near_z, SH4DER_GUARD_MIN_AREA2)) continue;   /* a triangle with no area has no pieces worth cutting */
+            tc_src[0] = a; tc_src[1] = b; tc_src[2] = cc; tc_have = 0;
             torch_cell_cut(a, b, cc, 0);
         }
         p += n;
