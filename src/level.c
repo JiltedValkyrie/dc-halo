@@ -926,6 +926,14 @@ static int torch_bump_vertex;                  /* the detail transform writes th
 #define TORCH_BUMP_MUZZLE_PAD 0.5f             /* wu past the muzzle light's radius the pass still draws */
 static float torch_mz[3], torch_mz_w, torch_mz_inv_r2;   /* the player's muzzle light in view space, its weight (0 none), 1 / radius^2 */
 static float torch_bump_reach = TORCH_BUMP_RANGE_WU;     /* the torch layers' draw range this frame: the range, or past the muzzle light's while it is lit */
+/* F-TORCH-BUMP-CELLS (#463, her order 2026-11-21: EXACTLY like the torchwalk demo, demo/torchwalk.c :808-885, which cuts the surface into 0.5 wu cells and gives each cell its own light direction and strength):
+ * a torch layer's triangles inside the reach are cut (longest edge bisected) to pieces whose edges are all at most TORCH_CELL_WU; a piece is lit from the eye through its own centre and graded at its own corners. */
+#define TORCH_CELL_WU 0.5f                     /* the demo's CELL: 1.5 m at 3 m a world unit */
+#define TORCH_CELL_DEPTH 24                    /* bisections of one triangle (two halve both its edges): the longest baked edge (155 wu, d40h) reaches the cell in about 17; a node still longer at the limit is dropped, never sent as an oversize piece */
+#define TORCH_CELLS_MAX 384                    /* pieces a frame: 384 x 3 x 32 B = 36 KB of the PVR vertex buffer, 1,152 units of the list's vertex budget (2,304 with WORLD SERIES HIGH), the most the pass can send */
+#define TORCH_NODES_MAX 3072                   /* nodes a frame the cut visits, a dropped node counts: bounds the cut's time whatever the geometry (measured on the baked a10 and d40: mean about 1,000, worst about 2,800) */
+static uint32_t torch_cells_used, torch_cells_peak, torch_nodes_used, torch_nodes_peak;   /* this frame's pieces and nodes, the level's most */
+static uint8_t torch_cells_logged;             /* once-a-level rows: 1 peak reached 128, 2 peak reached 256, 4 the cell cap was hit, 8 the node budget was hit, 16 the muzzle reach was cut to the keep pool */
 static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP_B40 || map == MAP_D40; }
 #endif
 static float bump_screen_far = 3.0f;         /* video_bump_distance of the video options (video_apply_options); Balanced until they are read */
@@ -3948,6 +3956,7 @@ static int load_assets(const char *name) {
         material_texture[i] = materials[i].base == 0xFFFFFFFFu ? -1 : find_entry(materials[i].base, 0);
     }
 #if TORCH_BUMP
+    torch_cells_peak = torch_cells_used = torch_nodes_peak = torch_nodes_used = 0; torch_cells_logged = 0;   /* F-TORCH-BUMP-CELLS: this level's count and rows */
     torch_bump_map = torch_bump_listed(map_current()) && torch_normal;   /* NORMAL MAPS off: no listed bump layer gets a texture (material_detail_texture -1), so nothing uploads */
 #endif
     if (detail_layers && counts[0]) {
@@ -6257,6 +6266,94 @@ static void __attribute__((noinline)) chunk_strips_base_m2(const bsp_chunk *c, c
 LEVEL_HOT
 static void __attribute__((noinline)) chunk_strips_generic_m2(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_GENERIC, 1); }
 
+#if TORCH_BUMP
+/* bump_setup's offset colour (K1 + K2 = 255: a flat texel stays at unity), for any light direction in the frame's space. */
+static inline uint32_t torch_cell_light(shz_vec3_t light, shz_vec3_t tangent, shz_vec3_t bitangent, shz_vec3_t normal) {
+    const float x = shz_vec3_dot(light, tangent), y = shz_vec3_dot(light, bitangent);
+    const float z = shz_saturatef(shz_vec3_dot(light, normal));
+    const float planar = shz_vec2_magnitude_sqr(shz_vec2_init(x, y));
+    float q = planar > 1e-12f ? shz_atan2f(y, x) : 0.0f;
+    if (q < 0.0f) q += 6.28318530718f;
+    const unsigned k2 = (unsigned)(0.65f * 255.0f * z);
+    const unsigned k3 = (unsigned)(0.65f * 255.0f * shz_saturatef(shz_sqrtf(planar)));
+    return ((255u - k2) << 24) | (k2 << 16) | (k3 << 8) | (unsigned)(q * (255.0f / 6.28318530718f));
+}
+static shz_vec3_t tc_tan, tc_bit, tc_nrm;   /* the chunk's UV frame in view space */
+/* One piece (every edge at most TORCH_CELL_WU), view space (x y z u v r g b): its light from the eye through its centre (every other pass of the game: one light a chunk), its strength at its own corners
+ * (torch_bump_strength: cone x range + muzzle), sent whole to the TA (its offset colour is its own, so no strip). `out` is the three corners' outcodes or-ed. A piece with no area is dropped here (clip_emit's own test
+ * covers only what it clips: sh4der_tri_area_ok, the black slash class). Apart from the recursion so its three records are not on every level's stack. */
+LEVEL_HOT
+static void __attribute__((noinline)) torch_cell_leaf(const float *a, const float *b, const float *c, uint8_t out) {
+    if (!sh4der_tri_area_ok(a, b, c, near_z, SH4DER_GUARD_MIN_AREA2)) return;
+    float r[3][XF_STRIDE];
+    const float *src[3] = { a, b, c };
+    float smax = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        memcpy(r[i], src[i], XF_STRIDE * sizeof(float));
+        const float s = torch_bump_strength(shz_vec3_init(src[i][0], src[i][1], shz_fmaxf(src[i][2], near_z)));   /* a corner behind the near plane grades as the plane's: the clip lerps it */
+        r[i][5] = r[i][6] = r[i][7] = s;
+        smax = shz_fmaxf(smax, s);
+    }
+    if (smax < 0.004f) return;   /* the pool's edge: nothing to send */
+    const shz_vec3_t ctr = shz_vec3_init(a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2]);
+    bump_parameters = torch_cell_light(shz_vec3_normalize_safe(shz_vec3_neg(ctr)), tc_tan, tc_bit, tc_nrm);   /* from the piece's centre toward the eye (the view's origin) */
+    torch_cells_used++;
+    if (out & (OUT_NEAR | OUT_GUARD)) clip_emit(r[0], r[1], r[2]); else emit(r[0], r[1], r[2]);
+}
+/* One triangle of a torch layer, view space, cut in two along its longest edge until every edge is at most TORCH_CELL_WU, the winding kept. A node is dropped when it is wholly behind the near plane, outside one side plane,
+ * past the reach (nearest corner minus its edge), still too long at TORCH_CELL_DEPTH, or past the frame's cell or node budget; the torch's cone (46.5 degrees) is wider than the view, so no cone test. */
+LEVEL_HOT
+static void torch_cell_cut(const float *a, const float *b, const float *c, int depth) {
+    if (++torch_nodes_used > TORCH_NODES_MAX || torch_cells_used >= TORCH_CELLS_MAX || verts_left <= 6) return;
+    if (a[2] < near_z && b[2] < near_z && c[2] < near_z) return;
+    const uint8_t oa = outcode(a[0], a[1], a[2]), ob = outcode(b[0], b[1], b[2]), oc = outcode(c[0], c[1], c[2]);
+    if (oa & ob & oc & OUT_PLANES) return;
+    const float ab = shz_mag_sqr3f(a[0] - b[0], a[1] - b[1], a[2] - b[2]), bc = shz_mag_sqr3f(b[0] - c[0], b[1] - c[1], b[2] - c[2]), ca = shz_mag_sqr3f(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
+    const float lmax = shz_fmaxf(ab, shz_fmaxf(bc, ca));
+    const float dmin2 = shz_fminf(shz_mag_sqr3f(a[0], a[1], a[2]), shz_fminf(shz_mag_sqr3f(b[0], b[1], b[2]), shz_mag_sqr3f(c[0], c[1], c[2])));
+    const float lim = torch_bump_reach + shz_sqrtf(lmax);
+    if (dmin2 > lim * lim) return;
+    if (lmax > TORCH_CELL_WU * TORCH_CELL_WU) {
+        if (depth >= TORCH_CELL_DEPTH) return;
+        const float *e0, *e1, *o;
+        if (lmax == ab) { e0 = a; e1 = b; o = c; } else if (lmax == bc) { e0 = b; e1 = c; o = a; } else { e0 = c; e1 = a; o = b; }
+        float mid[XF_STRIDE] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };   /* the midpoint: x y z u v, the colours are the piece's own (torch_cell_leaf) */
+        for (int k = 0; k < 5; k++) mid[k] = 0.5f * (e0[k] + e1[k]);
+        torch_cell_cut(e0, mid, o, depth + 1);   /* (e0, e1, o) keeps its winding as (e0, mid, o) and (mid, e1, o) */
+        torch_cell_cut(mid, e1, o, depth + 1);
+        return;
+    }
+    torch_cell_leaf(a, b, c, oa | ob | oc);
+}
+/* bump_setup has cached this chunk's UV frame (world space); it goes to view space (the eye maps to the origin, so eye + vector is the vector) and every triangle of the chunk is cut. */
+LEVEL_HOT
+static void torch_cells_chunk(const bsp_chunk *c, const uint16_t *idx, int cull) {
+    const bump_basis_t *f = &bump_basis[c - chunks];
+    if (f->state <= 0) { if (bsd_list) bsd_chunk_end(); return; }
+    shz_xmtrx_load_3x4(&view_mat);
+    const shz_vec3_t eye = shz_vec3_init(view_eye[0], view_eye[1], view_eye[2]);
+    tc_tan = shz_vec3_normalize_safe(shz_xmtrx_transform_point3(shz_vec3_add(eye, f->tangent)));
+    tc_bit = shz_vec3_normalize_safe(shz_xmtrx_transform_point3(shz_vec3_add(eye, f->bitangent)));
+    tc_nrm = shz_vec3_normalize_safe(shz_xmtrx_transform_point3(shz_vec3_add(eye, f->normal)));
+    const uint16_t *p = idx, *const end = idx + c->index_count;
+    while (p < end && torch_cells_used < TORCH_CELLS_MAX && torch_nodes_used <= TORCH_NODES_MAX && verts_left > 6) {
+        uint32_t n = 3;
+        if (bsp_strips) n = *p++;
+        if (n > (uint32_t)(end - p)) break;
+        for (uint32_t k = 0; k + 2 < n; k++) {
+            const unsigned ia = p[k + (k & 1)], ib = p[k + 1 - (k & 1)], ic = p[k + 2];   /* a strip's odd triangles are turned round */
+            const float *a = &xf[ia * XF_STRIDE], *b = &xf[ib * XF_STRIDE], *cc = &xf[ic * XF_STRIDE];
+            if (xf_out[ia] & xf_out[ib] & xf_out[ic] & OUT_PLANES) continue;
+            if (cull && back_facing(a, b, cc)) continue;
+            if (!sh4der_tri_area_ok(a, b, cc, near_z, SH4DER_GUARD_MIN_AREA2)) continue;   /* a triangle with no area has no pieces worth cutting */
+            torch_cell_cut(a, b, cc, 0);
+        }
+        p += n;
+    }
+    bump_parameters = 0;
+    if (bsd_list) bsd_chunk_end();   /* the VERBOSE BSP view: this chunk's submit ends */
+}
+#endif
 /* Transform one chunk into view space and submit its triangles; vertex colour = baked lighting. */
 LEVEL_HOT
 static void draw_chunk(const bsp_chunk *c) {
@@ -6297,7 +6394,7 @@ static void draw_chunk(const bsp_chunk *c) {
                 o[3] = src[i].u * detail_su - fu + detail_scroll_u;
                 o[4] = src[i].v * detail_sv - fv + detail_scroll_v;
 #if TORCH_BUMP
-                if (torch_bump_vertex) o[5] = o[6] = o[7] = torch_bump_strength(p); else
+                if (torch_bump_vertex) o[5] = o[6] = o[7] = 0.0f; else   /* the torch layer's pieces grade their own corners (torch_cell_cut) */
 #endif
                 o[5] = o[6] = o[7] = detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p))); /* zero-safe: shz_sqrtf inside (tests/test_zero_vector.py) */
             }
@@ -6382,6 +6479,9 @@ static void draw_chunk(const bsp_chunk *c) {
     const uint16_t *idx = &indices[c->first_index];
     int cull = bsp_wound && !materials[c->material].two_sided;
     const uint8_t reject = world_env_mode >= 2 ? OUT_PLANES | OUT_DARK : OUT_PLANES;   /* the matcap and glass passes also drop a triangle that adds nothing */
+#if TORCH_BUMP
+    if (torch_bump_vertex) { torch_cells_chunk(c, idx, cull); return; }   /* F-TORCH-BUMP-CELLS: a torch layer is cut into cells, each with its own light */
+#endif
     if (bsp_strips) {
         /* Strip triangle k is (s[k], s[k+1], s[k+2]), odd ones turned round. Consecutive drawn triangles that need no clipping
          * continue one PVR strip (one vertex each); a culled one ends it, one needing clip_emit is sent on its own. */
@@ -15495,6 +15595,16 @@ static void muzzle_lights_forget(void) { memset(muzzle_lights, 0, sizeof(muzzle_
 /* F-TORCH-BUMP-ROLLOUT: once a frame before the bump pass: the PLAYER'S muzzle light (owner -1, lit on this tick or the last as muzzle_glow_object reads it) in view space, with its weight and reach.
  * No enemy flash (her call: the effect is not visible far away), none in a cutscene (muzzle_light_note makes none there) or on a map that does not take the pass. */
 static void torch_muzzle_frame(void) {
+    if (torch_cells_used > torch_cells_peak) torch_cells_peak = torch_cells_used;   /* last frame's pieces and nodes (F-TORCH-BUMP-CELLS): rows once a level, no per frame print */
+    if (torch_nodes_used > torch_nodes_peak) torch_nodes_peak = torch_nodes_used;
+    if (torch_cells_used >= TORCH_CELLS_MAX && !(torch_cells_logged & 4)) { torch_cells_logged |= 4; printf("TORCH CELLS: cell cap %u hit, node peak %u\n", (unsigned)TORCH_CELLS_MAX, (unsigned)torch_nodes_peak); }
+    if (torch_nodes_used > TORCH_NODES_MAX && !(torch_cells_logged & 8)) { torch_cells_logged |= 8; printf("TORCH CELLS: node budget %u hit, cells peak %u\n", (unsigned)TORCH_NODES_MAX, (unsigned)torch_cells_peak); }
+    if (serial_verbose) {   /* the peak rows: FULL serial only, 128 then 256 (a jump straight past 256 prints the 256 row alone) */
+        if (torch_cells_peak >= 256 && !(torch_cells_logged & 2)) { torch_cells_logged |= 3; printf("TORCH CELLS: peak %u of %u cells, %u nodes\n", (unsigned)torch_cells_peak, (unsigned)TORCH_CELLS_MAX, (unsigned)torch_nodes_peak); }
+        else if (torch_cells_peak >= 128 && !(torch_cells_logged & 1)) { torch_cells_logged |= 1; printf("TORCH CELLS: peak %u of %u cells, %u nodes\n", (unsigned)torch_cells_peak, (unsigned)TORCH_CELLS_MAX, (unsigned)torch_nodes_peak); }
+    }
+    torch_nodes_used = 0;
+    torch_cells_used = 0;
     torch_mz_w = 0.0f;
     torch_bump_reach = TORCH_BUMP_RANGE_WU;
     if (!torch_bump_map || cinema_mode) return;
@@ -15507,7 +15617,9 @@ static void torch_muzzle_frame(void) {
         torch_mz[0] = v.x; torch_mz[1] = v.y; torch_mz[2] = v.z;
         torch_mz_inv_r2 = shz_invf(rad * rad);
         torch_mz_w = 1.0f;
-        torch_bump_reach = shz_fmaxf(TORCH_BUMP_RANGE_WU, rad + TORCH_BUMP_MUZZLE_PAD);
+        const float want = rad + shz_sqrtf(shz_mag_sqr3f(v.x, v.y, v.z));   /* the light reaches its radius past where it is, which is not always the eye (a vehicle's gun) */
+        torch_bump_reach = shz_fmaxf(TORCH_BUMP_RANGE_WU, shz_fminf(want, TORCH_BUMP_MUZZLE_MAX));   /* the keep pool (detail_pool_sq) holds no more than TORCH_BUMP_MUZZLE_MAX */
+        if (want > TORCH_BUMP_MUZZLE_MAX && !(torch_cells_logged & 16)) { torch_cells_logged |= 16; printf("TORCH CELLS: muzzle reach %d cm past the keep pool %d cm\n", (int)(want * 100.0f), (int)(TORCH_BUMP_MUZZLE_MAX * 100.0f)); }
         return;
     }
 }
