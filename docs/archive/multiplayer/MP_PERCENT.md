@@ -21,3 +21,4 @@ label in the image names and the title text, never a build counter.
 | 2026-11-21 | staging (b17 image: no MP change) | 76 (stands) | 76 (stands) | Lead: HOLD MP 0.76 |
 | 2026-11-21 | staging e4a7d796 (b18 image: #462 list connect retry is online code, coded not booted = 0) | 76 (stands) | 76 (stands) | Lead: HOLD MP 0.76 |
 | 2026-11-21 | staging bd23c00e (b19 image: no MP change; #462 retry and lobby coded, not booted = 0) | 76 (stands) | 76 (stands) | Lead: HOLD MP 0.76 |
+| 2026-11-22 | staging d9c857b8 (b20 image: no MP change, normal maps are campaign only; nothing MP booted since) | 76 (stands) | 76 (stands) | Lead: HOLD MP 0.76 |
