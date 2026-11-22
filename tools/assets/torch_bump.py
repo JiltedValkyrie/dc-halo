@@ -16,7 +16,7 @@ A record without the key (a bake from before this switch) reads as "0".
 The lean set (240 KB of VRAM at most, 98 % of b40's bumped triangles): seven metal maps at 128, the two cliff maps at 64 (they repeat 3 to 12 times).
 F-TORCH-BUMP-ROLLOUT (her GO 2026-11-21): a10 and d40 join. Their senv materials already carry the normal map layer in the baked BSP (the Pillar of Autumn rule of convert_bsp.py detail_layers), so
 only the normal map bitmaps change side and the list below decides which layers are drawn. Her order 2026-11-21: wherever a normal map is used, the baked relief is REPLACED by the clean picture:
-every listed map (b40, a10, d40) bakes mode "1" (clean base; the live normal map is the relief). MODES stays as the hook for a map that must keep its baked relief (empty today).
+every listed map (b40, a10, d40) baked mode "1" (clean base; the live normal map is the relief). F-RELIEF-BAKE-B21 (her order 2026-11-22) reverses it: MODES puts every listed map on "layers" (the baked relief stays, the live normal map lights on top); a clean base ("1") is back only for a map taken out of MODES.
 DCE_TORCH_BUMP=layers still forces layers on every listed map. FROZEN: bump maps a listed map must keep drawing exactly as before (a10's monitors screen, F78 / F82): never listed, never dropped by the "only the
 listed bump maps" rule of convert_bsp.py. The step stamps do not key on DCE_TORCH_BUMP: switch the mode with DCE_STEP_STAMPS=off for the bitmaps and bsp steps."""
 import json
@@ -85,7 +85,7 @@ MAPS = {
         r"levels\b30\bitmaps\metal plate floor bump": 64,
     },
 }
-MODES = {}   # DCE_TORCH_BUMP=1: a map not here takes "1" (clean base: the live normal map replaces the baked relief; her order 2026-11-21); a map listed here would take its own mode
+MODES = {m: "layers" for m in MAPS}   # DCE_TORCH_BUMP=1: a map not here takes "1" (clean base); a map here takes its own mode. F-RELIEF-BAKE-B21 (her order 2026-11-22: "bake the 128 normal on the 256"): every listed map takes "layers": the base keeps the relief baked from the SAME normal map (metal_relief.py), C adds the live term on top
 FROZEN = {"a10": (r"levels\a10\bitmaps\monitors bump",)}   # F78 / F82: the monitors screen's bump, drawn by level.c BUMP_SCREEN_SHADER exactly as before
 
 

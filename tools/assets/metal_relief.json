@@ -1,4 +1,12 @@
 {
+ "campaign_pairs": {
+  "levels\\a10\\bitmaps\\engine piston": "levels\\a10\\bitmaps\\steel bump",
+  "levels\\a10\\bitmaps\\hot steel": "levels\\a10\\bitmaps\\steel bump",
+  "levels\\a50\\bitmaps\\covenant circuits": "levels\\a50\\bitmaps\\covenant circuits bump",
+  "levels\\a50\\bitmaps\\covenant metal generic": "levels\\a50\\bitmaps\\covenant plate floor bump",
+  "levels\\b30\\bitmaps\\metal flat generic": "levels\\b30\\bitmaps\\metal flat generic bump",
+  "levels\\b30\\bitmaps\\metal panels generator": "levels\\b30\\bitmaps\\metal panels generator bump"
+ },
  "pairs": {
   "levels\\a10\\bitmaps\\alpha test": "levels\\a10\\bitmaps\\alpha test bump",
   "levels\\a10\\bitmaps\\burn alpha test": "levels\\a10\\bitmaps\\alpha test bump",

@@ -1944,7 +1944,7 @@ def convert_tag(m, tag, cc=None, twin=None):
         if bi == 0 and tag.index in ALPHA_FROM_BUMP:
             img = apply_bump_alpha(m, img, ALPHA_FROM_BUMP[tag.index])
         if bi == 0 and tag.index in RELIEF_FROM_BUMP:   # after the alpha: the cut-out stays, only the colour takes the relief
-            img = mrel.apply_relief(img, mrel.bump_normals(m, RELIEF_FROM_BUMP[tag.index], img.size, morton_unswizzle, RELIEF_SCALE.get(tag.index, 1.0)))
+            img = mrel.apply_relief(img, mrel.bump_normals(m, RELIEF_FROM_BUMP[tag.index], img.size, morton_unswizzle, RELIEF_SCALE.get(tag.index, 1.0), MAP_ID), MAP_ID)   # F-RELIEF-BAKE-B21: a campaign map's key and sampling, any other map the old bake
             sub["relief"] = RELIEF_FROM_BUMP[tag.index].path
         if bi == 0 and tag.path.lower() in CORTANA_SCALED:
             img = apply_cortana_scale(img)
@@ -2535,9 +2535,9 @@ def main(argv):
     ALPHA_FROM_BUMP.update(bump_alpha_table(m))
     print(f"  {len(ALPHA_FROM_BUMP)} bitmaps take alpha from an alpha-tested bump map")
     RELIEF_FROM_BUMP.clear()
-    RELIEF_FROM_BUMP.update(mrel.relief_table(m))
+    RELIEF_FROM_BUMP.update(mrel.relief_table(m, MAP_ID))
     RELIEF_SCALE.clear()
-    RELIEF_SCALE.update(mrel.relief_scales(m))
+    RELIEF_SCALE.update(mrel.relief_scales(m, MAP_ID))
     CLEAN_BASES.clear()
     for base_index in [b for b, bump in RELIEF_FROM_BUMP.items() if torch_bump.side(MAP_ID, bump.path) and not torch_bump.keeps_relief(MAP_ID)]:   # F-TORCH-BUMP-B40: the live bump is the relief, the picture stays clean ('layers': relief stays, the bump adds on top)
         del RELIEF_FROM_BUMP[base_index]

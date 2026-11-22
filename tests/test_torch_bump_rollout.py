@@ -44,12 +44,11 @@ class Bake(unittest.TestCase):
 
     def test_modes_per_map(self):
         os.environ["DCE_TORCH_BUMP"] = "1"
-        self.assertEqual("1", torch_bump.mode("b40"))   # b40: clean base, as b17
-        self.assertEqual("1", torch_bump.mode("a10"))   # her order 2026-11-21: a normal map REPLACES the baked relief on every listed map
-        self.assertEqual("1", torch_bump.mode("d40"))
-        self.assertEqual({}, torch_bump.MODES)
-        for m in torch_bump.MAPS:
-            self.assertFalse(torch_bump.keeps_relief(m), m)
+        for m in torch_bump.MAPS:   # F-RELIEF-BAKE-B21 (her order 2026-11-22, reverses 2026-11-21): the base keeps the relief baked from the SAME normal map, the live one lights on top
+            self.assertEqual("layers", torch_bump.mode(m), m)
+            self.assertTrue(torch_bump.keeps_relief(m), m)
+        self.assertEqual({m: "layers" for m in torch_bump.MAPS}, torch_bump.MODES)
+        self.assertEqual("1", torch_bump.mode("c40"))   # a map out of MODES is a clean base map again (and not listed: side() answers None)
         os.environ["DCE_TORCH_BUMP"] = "layers"
         self.assertEqual("layers", torch_bump.mode("b40"))   # the old forcing switch still wins everywhere
         os.environ.pop("DCE_TORCH_BUMP")
@@ -77,7 +76,8 @@ class Rollout2(unittest.TestCase):
 
     def pairs(self):
         import json
-        return json.loads((ROOT / "tools" / "assets" / "metal_relief.json").read_text(encoding="utf-8"))["pairs"]
+        table = json.loads((ROOT / "tools" / "assets" / "metal_relief.json").read_text(encoding="utf-8"))
+        return {**table["pairs"], **table["campaign_pairs"]}   # F-RELIEF-BAKE-B21: the campaign maps bake both
 
     def test_listed_normal_maps_are_64_px(self):
         for m in ("c20", "a50", "d20"):
@@ -93,12 +93,12 @@ class Rollout2(unittest.TestCase):
             self.assertEqual(1, len(m), name)
             self.assertEqual(name.lower(), ids[int(m[0].split()[2])], name)
 
-    def test_clean_bases(self):
-        """The bases whose baked relief the live normal map replaces: a pair of metal_relief.json whose bump is listed for the map (convert_bitmaps.py RELIEF_FROM_BUMP removal)."""
+    def test_relief_bases(self):
+        """The bases the live normal map lights, and that keep the relief baked from the same normal map (F-RELIEF-BAKE-B21; they were the clean bases of 2026-11-21): a pair of metal_relief.json whose bump is listed for the map."""
         def clean(m, own):   # `own`: the map's own picture folder; the b30 and test pairs are checked on the dry-run bake (the map must hold both tags)
             return sorted(b for b, bump in self.pairs().items() if torch_bump.MAPS[m].get(bump.lower()) and b.startswith(BS.join(["levels", own, ""])))
         self.assertEqual([BS.join(["levels", "c20", "bitmaps", "metal flat generic-copper"])], clean("c20", "c20"))
-        a50 = [BS.join(["levels", "a50", "bitmaps", n]) for n in ("covenant cor floor", "covenant plate floor")]
+        a50 = [BS.join(["levels", "a50", "bitmaps", n]) for n in ("covenant circuits", "covenant cor floor", "covenant metal generic", "covenant plate floor")]
         self.assertEqual(a50, clean("a50", "a50"))
         self.assertEqual(a50, clean("d20", "a50"))   # the table is keyed by path: d20 holds the a50 pictures
 
@@ -113,9 +113,10 @@ class Rollout3B30(unittest.TestCase):
     def test_b30_clean_bases(self):
         """The bases the table pairs with a listed normal map (the map holds only the ones it has; the dry-run bake names them)."""
         import json
-        pairs = json.loads((ROOT / "tools" / "assets" / "metal_relief.json").read_text(encoding="utf-8"))["pairs"]
+        table = json.loads((ROOT / "tools" / "assets" / "metal_relief.json").read_text(encoding="utf-8"))
+        pairs = {**table["pairs"], **table["campaign_pairs"]}   # F-RELIEF-BAKE-B21: the campaign maps bake both
         got = sorted(b.split(BS)[-1] for b, bump in pairs.items() if torch_bump.MAPS["b30"].get(bump.lower()) and b.startswith(BS.join(["levels", "b30", ""])))
-        self.assertEqual(["metal strips narrow"], got)   # wide and wide 1 keep their baked relief: C does not light their normal maps
+        self.assertEqual(["metal panels generator", "metal strips narrow"], got)   # wide and wide 1 have their baked relief too, but their normal maps are not lit by C
 
     def test_b30_map_id_matches_map_c(self):
         h = (ROOT / "src" / "map.h").read_text(encoding="utf-8")
@@ -141,9 +142,10 @@ class Rollout3C10(unittest.TestCase):
     def test_c10_clean_bases(self):
         """The bases the table pairs with a listed normal map (the map holds only the ones it has; the dry-run bake names them)."""
         import json
-        pairs = json.loads((ROOT / "tools" / "assets" / "metal_relief.json").read_text(encoding="utf-8"))["pairs"]
+        table = json.loads((ROOT / "tools" / "assets" / "metal_relief.json").read_text(encoding="utf-8"))
+        pairs = {**table["pairs"], **table["campaign_pairs"]}   # F-RELIEF-BAKE-B21: the campaign maps bake both
         got = sorted(b.split(BS)[-1] for b, bump in pairs.items() if torch_bump.MAPS["c10"].get(bump.lower()) and b.startswith(BS.join(["levels", "b30", ""])))
-        self.assertEqual(sorted(["metal panels generic ext clean", "metal strips narrow"]), got)
+        self.assertEqual(sorted(["metal flat generic", "metal panels generic ext clean", "metal strips narrow"]), got)
 
     def test_c10_map_id_matches_map_c(self):
         h = (ROOT / "src" / "map.h").read_text(encoding="utf-8")
@@ -169,7 +171,8 @@ class Rollout3A30(unittest.TestCase):
     def test_a30_clean_bases(self):
         """The bases the table pairs with a listed normal map (the map holds only the ones it has; the dry-run bake names them)."""
         import json
-        pairs = json.loads((ROOT / "tools" / "assets" / "metal_relief.json").read_text(encoding="utf-8"))["pairs"]
+        table = json.loads((ROOT / "tools" / "assets" / "metal_relief.json").read_text(encoding="utf-8"))
+        pairs = {**table["pairs"], **table["campaign_pairs"]}   # F-RELIEF-BAKE-B21: the campaign maps bake both
         got = sorted(b.split(BS)[-1] for b, bump in pairs.items() if torch_bump.MAPS["a30"].get(bump.lower()) and b.startswith(BS.join(["levels", "b30", ""])))
         self.assertEqual(sorted(["metal plate floor", "metal plate floor ext", "metal strips narrow"]), got)
 
