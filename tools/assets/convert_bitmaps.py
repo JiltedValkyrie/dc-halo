@@ -830,6 +830,9 @@ ALPHA_FROM_BUMP = {}
 # F-BUMP-BAKE-METAL (her order 2026-11-05: no live bump pass, the relief is pre-baked): base tag index -> bump tag, the pairs of tools/assets/metal_relief.json this map has. Set by main();
 # empty elsewhere (the gallery build never bakes it). Light, depth and the formula: tools/assets/metal_relief.py.
 RELIEF_FROM_BUMP = {}
+# #466 (her b20 boot, her rule 2026-11-22: never ARGB4444 on an opaque picture): the base tags the clean-base rule took OUT of RELIEF_FROM_BUMP (F-TORCH-BUMP-B40: the live normal map is the relief, the picture stays clean).
+# They stay opaque-at-runtime bases (opaque_at_runtime below): an a10 base is RGB565 only through RELIEF_FROM_BUMP, and without this the cleaned ones fell through to the alpha test and baked ARGB4444 (4 bit a channel).
+CLEAN_BASES = set()
 # #109 (her CE c20 shot 2026-11-07: the relief 'waaay too large'): base tag index -> the shader's bump map scale where it is not 1 (metal_relief.relief_scales):
 # c20 metal flat generic-copper 10, a50 / d20 covenant cor floor 6. Every other pair bakes as before.
 RELIEF_SCALE = {}
@@ -1862,7 +1865,7 @@ def sky_dome_pictures(m):
 
 def opaque_at_runtime(tag_index, cat, bi, veh, cc):
     """True when this base map's alpha is never read (opaque_runtime table) and no bake hook gives its alpha a job."""
-    return ((MAP_ID != "a10" or tag_index in RELIEF_FROM_BUMP) and cat == "default" and bi == 0 and tag_index in OPAQUE_AT_RUNTIME and tag_index not in OPAQUE_EXCLUDE
+    return ((MAP_ID != "a10" or tag_index in RELIEF_FROM_BUMP or tag_index in CLEAN_BASES) and cat == "default" and bi == 0 and tag_index in OPAQUE_AT_RUNTIME and tag_index not in OPAQUE_EXCLUDE
             and not veh and cc is None and tag_index not in CC_COPIES and tag_index not in ALPHA_FROM_BUMP and tag_index not in TINT and tag_index not in REFLECT and tag_index not in WEAR
             and tag_index not in globals().get("EMBOSS_BUMP", ()))   # F-BEAUTY-BUMP (a10 / a50 branches): its relief is colour only, but the map keeps its decided format
 
@@ -2535,8 +2538,10 @@ def main(argv):
     RELIEF_FROM_BUMP.update(mrel.relief_table(m))
     RELIEF_SCALE.clear()
     RELIEF_SCALE.update(mrel.relief_scales(m))
+    CLEAN_BASES.clear()
     for base_index in [b for b, bump in RELIEF_FROM_BUMP.items() if torch_bump.side(MAP_ID, bump.path) and not torch_bump.keeps_relief(MAP_ID)]:   # F-TORCH-BUMP-B40: the live bump is the relief, the picture stays clean ('layers': relief stays, the bump adds on top)
         del RELIEF_FROM_BUMP[base_index]
+        CLEAN_BASES.add(base_index)   # #466: still RGB565 (opaque at runtime), only the relief is gone
         RELIEF_SCALE.pop(base_index, None)
     print(f"  {len(RELIEF_FROM_BUMP)} metal bitmaps take the baked bump relief (F-BUMP-BAKE-METAL)")
     ALPHA_TESTED.clear()

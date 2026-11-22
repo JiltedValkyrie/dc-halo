@@ -2698,7 +2698,8 @@ static void vram_report(void) {
 static struct { uint8_t on, decided; uint32_t free_kb, need_kb, denied; } cc_copies;
 
 /* The last failed uploads, for the VERBOSE VRAM rows (the serial line above is out of reach without a console). */
-static uint32_t fit_levels, fit_saved;   /* fit_shrink_one: levels dropped and bytes saved this load */
+static uint32_t fit_levels, fit_saved, fit_rows;   /* fit_shrink_one: levels dropped and bytes saved this load; the rows it named (FIT_ROWS_MAX) */
+#define FIT_ROWS_MAX 8u
 static char fail_recent[3][40];
 static unsigned fail_recent_n;
 /* DEBUG (dev images only, VIDEO > DEBUG; her decisions 2026-10-27): set by video_apply_options from video_t.debug_* and menu_dev_image (a release image never applies them).
@@ -2837,7 +2838,7 @@ static int fit_shrink_one(void) {
     if (pick < 0) return 0;
     pak_texture *e = &entries[pick];
     gpu_texture *t = &textures[pick];
-    uint32_t before = e->size;
+    const uint32_t before = e->size, side_before = e->side;
     render_drain();   /* the loading screen may still be rendering: wait before a VRAM free */
     pvr_mem_free(t->mem);
     t->mem = NULL;
@@ -2853,6 +2854,11 @@ static int fit_shrink_one(void) {
     else t->tried = 0;   /* lost (a fragmented pool): the next lookup tries again */
     fit_levels++;
     fit_saved += before - e->size;
+    if (fit_rows < FIT_ROWS_MAX && !cinema_mode) {   /* #466: which pictures the fit gave up (name, side, bytes), at most eight a load, never per frame */
+        const char *name = asset_tag_name(e->tag);
+        fit_rows++;
+        printf("VRAM LEDGER: fit %s %lu -> %lu px, %lu -> %lu B\n", name ? name : "?", (unsigned long)side_before, (unsigned long)e->side, (unsigned long)before, (unsigned long)e->size);
+    }
     return 1;
 }
 
@@ -4395,7 +4401,7 @@ static int load_assets(const char *name) {
         if (clusters[c].sky >= 0) sky_available = 1;
     hud_keep_build();   /* before the trim, which keeps these, and before any world texture takes the VRAM */
     prof_upload_fails = upload_fail_logged = 0;   /* UPFAIL counts this load */
-    fit_levels = fit_saved = 0;
+    fit_levels = fit_saved = fit_rows = 0;
     trim_scene_textures();
     lift_beam_shader = UINT32_MAX;
     for (uint32_t i = 0; i < counts[0]; i++) {   /* DEBUG TOOLS HIDE GRAV LIFT: the purple energy column's material (a50, d20) */
@@ -4637,7 +4643,7 @@ static int load_assets_firefight(const char *name) {
     space_glow_count = 0;   /* #103 */
     hud_keep_build();
     prof_upload_fails = upload_fail_logged = 0;
-    fit_levels = fit_saved = 0;
+    fit_levels = fit_saved = fit_rows = 0;
     trim_scene_textures();
     lift_beam_shader = UINT32_MAX;
     for (uint32_t i = 0; i < counts[0]; i++) {   /* DEBUG TOOLS HIDE GRAV LIFT: the purple energy column's material (a50, d20) */
