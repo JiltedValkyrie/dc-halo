@@ -28,9 +28,9 @@ class Bake(unittest.TestCase):
             os.environ["DCE_TORCH_BUMP"] = self.old
 
     def test_maps_and_budget(self):
-        self.assertEqual({"a10", "b40", "d40"}, set(torch_bump.MAPS))
+        self.assertEqual({"a10", "a50", "b40", "c20", "d20", "d40"}, set(torch_bump.MAPS))
         kb = {m: sum({128: 32, 64: 8}[s] for s in v.values()) for m, v in torch_bump.MAPS.items()}
-        self.assertEqual({"a10": 128, "b40": 240, "d40": 104}, kb)   # 16-bit bump texels, no mips: 32 KB at 128, 8 KB at 64
+        self.assertEqual({"a10": 128, "a50": 32, "b40": 240, "c20": 16, "d20": 32, "d40": 104}, kb)   # 16-bit bump texels, no mips: 32 KB at 128, 8 KB at 64
         for m, v in torch_bump.MAPS.items():
             self.assertTrue(all(k == k.lower() for k in v), m)   # side() compares lower case
 
@@ -72,9 +72,40 @@ class Bake(unittest.TestCase):
         self.assertIn("and not torch_bump.frozen(TORCH_MAP, bump.tag.path):", cs)
 
 
+class Rollout2(unittest.TestCase):
+    """F-TORCH-BUMP-ROLLOUT 2 (Lead's plan OK 2026-11-22): c20, a50 and d20 join; data only (MAPS, torch_bump_listed), 64 px normal maps (8 KB each)."""
+
+    def pairs(self):
+        import json
+        return json.loads((ROOT / "tools" / "assets" / "metal_relief.json").read_text(encoding="utf-8"))["pairs"]
+
+    def test_listed_normal_maps_are_64_px(self):
+        for m in ("c20", "a50", "d20"):
+            self.assertTrue(all(s == 64 for s in torch_bump.MAPS[m].values()), m)   # the shipped side: no disc change, 8 KB VRAM each
+        self.assertEqual(torch_bump.MAPS["a50"], torch_bump.MAPS["d20"])   # d20 draws the a50 Covenant pictures under its own tags
+
+    def test_map_ids_match_map_c(self):
+        h = (ROOT / "src" / "map.h").read_text(encoding="utf-8")
+        c = (ROOT / "src" / "map.c").read_text(encoding="utf-8")
+        ids = [line.split('"')[1] for line in c.splitlines() if line.startswith('    { "') and line.count('"') >= 4]
+        for name in ("A10", "A50", "B40", "C20", "D20", "D40"):
+            m = [l for l in h.splitlines() if l.startswith("#define MAP_" + name + " ")]
+            self.assertEqual(1, len(m), name)
+            self.assertEqual(name.lower(), ids[int(m[0].split()[2])], name)
+
+    def test_clean_bases(self):
+        """The bases whose baked relief the live normal map replaces: a pair of metal_relief.json whose bump is listed for the map (convert_bitmaps.py RELIEF_FROM_BUMP removal)."""
+        def clean(m, own):   # `own`: the map's own picture folder; the b30 and test pairs are checked on the dry-run bake (the map must hold both tags)
+            return sorted(b for b, bump in self.pairs().items() if torch_bump.MAPS[m].get(bump.lower()) and b.startswith(BS.join(["levels", own, ""])))
+        self.assertEqual([BS.join(["levels", "c20", "bitmaps", "metal flat generic-copper"])], clean("c20", "c20"))
+        a50 = [BS.join(["levels", "a50", "bitmaps", n]) for n in ("covenant cor floor", "covenant plate floor")]
+        self.assertEqual(a50, clean("a50", "a50"))
+        self.assertEqual(a50, clean("d20", "a50"))   # the table is keyed by path: d20 holds the a50 pictures
+
+
 class Runtime(unittest.TestCase):
     def test_listed_maps_gate_all_three_spots(self):
-        self.assertIn("static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP_B40 || map == MAP_D40; }", LEVEL)
+        self.assertIn("static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP_A50 || map == MAP_B40 || map == MAP_C20 || map == MAP_D20 || map == MAP_D40; }", LEVEL)
         self.assertIn("torch_bump_map = torch_bump_listed(map_current()) && torch_normal;", LEVEL)
         self.assertNotIn("torch_bump_map = map_current() == MAP_B40", LEVEL)
         self.assertEqual(2, LEVEL.count("bump_far = shz_fmaxf(bump_far, TORCH_BUMP_RANGE_WU + TORCH_BUMP_MUZZLE_PAD);"))   # the load and video_apply_options

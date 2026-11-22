@@ -39,7 +39,7 @@ class Modes(unittest.TestCase):
     def test_record_and_check(self):
         os.environ["DCE_TORCH_BUMP"] = "layers"
         with tempfile.TemporaryDirectory() as d:
-            for map_id in torch_bump.MAPS:   # the image switch is for every listed map (F-TORCH-BUMP-ROLLOUT: a10, b40, d40)
+            for map_id in torch_bump.MAPS:   # the image switch is for every listed map (F-TORCH-BUMP-ROLLOUT: a10, a50, b40, c20, d20, d40)
                 m = Path(d) / map_id
                 m.mkdir()
                 for part in torch_bump.PARTS:
