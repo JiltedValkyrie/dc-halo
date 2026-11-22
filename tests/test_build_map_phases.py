@@ -106,7 +106,7 @@ class Scheduling(unittest.TestCase):
         bm.build_batches(names)
         self.assertEqual(names, [n for p, n in self.calls if p == "P4"])
 
-    def test_audio_phases_cap_at_six_maps(self):
+    def test_audio_phases_cap_at_the_audio_width(self):
         names = ["a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"]
         for phase in bm.AUDIO_PHASES:
             self.peak = 0

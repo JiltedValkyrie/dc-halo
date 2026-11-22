@@ -317,7 +317,7 @@ PHASE = {
     "chunk-vis": "P4",
 }
 AUDIO_PHASES = ("P2a", "P2c")
-AUDIO_PHASE_WIDTH = 6   # Lead 2026-11-05: at most six maps convert audio at once (ffmpeg pools, RAM); the first phased run measures the free RAM peak
+AUDIO_PHASE_WIDTH = 2   # Lead 2026-11-05 six, 2026-11-21 two: three audio bakes at once hit WinError 1455 (the page file, the commit limit) in b19; the commit peak of one job is still unmeasured
 LAST_STEP = {}   # map -> the step it started last (the report of a failed phase names it)
 
 
