@@ -124,6 +124,8 @@ class Stamps(unittest.TestCase):
             self.assertEqual(ss.source_closure(["tools/assets/step.py"], r),
                              ["tools/assets/deep.py", "tools/assets/lazy.py", "tools/assets/pkg/__init__.py", "tools/assets/pkg/a10.py",
                               "tools/assets/step.py", "tools/assets/top.py"])
+            self.assertEqual(ss.source_closure(["tools/assets/step.py"], r, leaf=["tools/assets/lazy.py"]),   # a leaf is hashed, its imports are not followed (lazy.py's deep.py goes)
+                             ["tools/assets/lazy.py", "tools/assets/pkg/__init__.py", "tools/assets/pkg/a10.py", "tools/assets/step.py", "tools/assets/top.py"])
 
     def test_the_declared_steps(self):
         self.patch.stop()
@@ -139,6 +141,12 @@ class Stamps(unittest.TestCase):
             self.assertIn("src/vehicle.c", ss.STEPS["cinematics"]["data"])
             closure = ss.source_closure(ss.STEPS["mp-nav"]["sources"])
             self.assertIn("tools/assets/arena_bake.py", closure)   # mp_nav_bake imports everything inside functions
+            audio = ss.source_closure(ss.STEPS["audio"]["sources"], leaf=ss.STEPS["audio"]["leaf"])   # b19: a graphics-only edit (torch_bump.py) re-ran every map's audio, three at once hit the page file
+            for needed in ("tools/audio/convert_audio.py", "tools/assets/fanfare_audio.py", "tools/assets/custom_models.py"):   # the tagindex reader / writer stays an input
+                self.assertIn(needed, audio)
+            for graphics in ("tools/assets/convert_bitmaps.py", "tools/assets/convert_models.py", "tools/assets/convert_bsp.py", "tools/assets/torch_bump.py", "tools/assets/build_map.py"):
+                self.assertNotIn(graphics, audio)
+                self.assertIn(graphics, ss.source_closure(ss.STEPS["audio"]["sources"]))   # without the stop the chain is there: the stop is what removes it
         finally:
             self.patch.start()
 

@@ -68,6 +68,9 @@ STEPS: dict = {
         "settings": ("HALO_XISO", "PLAY_MODE", "DISC_CUTS", "FFMPEG", "KOS_BASE"),
         "tools": ("ffmpeg", "wav2adpcm"),
         "outputs": ("audio/*.bin", "audio/audio_manifest.json", "tagindex.bin"),
+        # fanfare_audio calls custom_models.read_tagindex / write_tagindex only, but custom_models imports convert_models, convert_bitmaps, cutscene_profiles ... (the whole repo, 120 files). A graphics
+        # edit (torch_bump.py, b19) re-ran every map's audio ("sources changed") and three of them at once hit the page file (WinError 1455). custom_models.py itself stays an input.
+        "leaf": ("tools/assets/custom_models.py",),
     },
     "cinematics": {
         "sources": ("tools/assets/build_cinematics.py",),
@@ -193,15 +196,16 @@ def _module_path(name, root):
     return None
 
 
-def source_closure(scripts, root=ROOT):
+def source_closure(scripts, root=ROOT, leaf=()):
     """Every local .py the scripts import, at any level of the file (module level or inside a function), followed all the way down; a package
     brings all its .py files. Repo-relative posix paths, sorted. The file list is worked out once per process (a bake does not add imports
-    while it runs); the files themselves are hashed on every stamp."""
-    return list(_closure(tuple(scripts), Path(root)))
+    while it runs); the files themselves are hashed on every stamp. `leaf`: repo paths that are hashed but whose imports are not followed: a step that uses one function of a module
+    that imports half the repo (the audio step: fanfare_audio -> custom_models, for the tagindex reader / writer only) keys on that file alone, not on every baker behind it."""
+    return list(_closure(tuple(scripts), Path(root), tuple(leaf)))
 
 
 @functools.lru_cache(maxsize=None)
-def _closure(scripts, root):
+def _closure(scripts, root, leaf=()):
     todo = [root / s for s in scripts if (root / s).is_file()]
     seen = set()
     while todo:
@@ -210,6 +214,8 @@ def _closure(scripts, root):
         if rel in seen:
             continue
         seen.add(rel)
+        if rel in leaf:
+            continue
         try:
             with warnings.catch_warnings():   # another tool's old escape sequences are not this stamp's business
                 warnings.simplefilter("ignore")
@@ -290,7 +296,7 @@ def stamp(map_dir, step, command=None):
     map_dir = Path(map_dir)
     name = map_dir.name
     parts = {
-        "sources": {s: sha16(ROOT / s) for s in source_closure(_fill(row.get("sources", ()), name, row))},
+        "sources": {s: sha16(ROOT / s) for s in source_closure(_fill(row.get("sources", ()), name, row), leaf=row.get("leaf", ()))},
         "data": files(ROOT, _fill(row.get("data", ()), name, row)),
         "inputs": _inputs(map_dir, _fill(row.get("inputs", ()), name, row)),
         "settings": {k: setting(k) for k in row.get("settings", ())},
