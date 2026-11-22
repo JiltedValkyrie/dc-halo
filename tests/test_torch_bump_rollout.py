@@ -28,9 +28,9 @@ class Bake(unittest.TestCase):
             os.environ["DCE_TORCH_BUMP"] = self.old
 
     def test_maps_and_budget(self):
-        self.assertEqual({"a10", "a50", "b30", "b40", "c20", "d20", "d40"}, set(torch_bump.MAPS))
+        self.assertEqual({"a10", "a50", "b30", "b40", "c10", "c20", "d20", "d40"}, set(torch_bump.MAPS))
         kb = {m: sum({128: 32, 64: 8}[s] for s in v.values()) for m, v in torch_bump.MAPS.items()}
-        self.assertEqual({"a10": 128, "a50": 32, "b30": 32, "b40": 240, "c20": 16, "d20": 32, "d40": 104}, kb)   # 16-bit bump texels, no mips: 32 KB at 128, 8 KB at 64
+        self.assertEqual({"a10": 128, "a50": 32, "b30": 32, "b40": 240, "c10": 24, "c20": 16, "d20": 32, "d40": 104}, kb)   # 16-bit bump texels, no mips: 32 KB at 128, 8 KB at 64
         for m, v in torch_bump.MAPS.items():
             self.assertTrue(all(k == k.lower() for k in v), m)   # side() compares lower case
 
@@ -131,9 +131,37 @@ class Rollout3B30(unittest.TestCase):
         self.assertEqual([], sorted(set(torch_bump.MAPS) - set(campaign)))   # the campaign maps of map.c only
 
 
+class Rollout3C10(unittest.TestCase):
+    """F-TORCH-BUMP-ROLLOUT 3 (c10; Lead's GO 2026-11-22): data only, 64 px normal maps (8 KB each, 24 KB). Multiplayer is never listed (her answer 2026-11-22)."""
+
+    def test_c10_listed_at_64_px(self):
+        self.assertEqual(3, len(torch_bump.MAPS["c10"]))
+        self.assertTrue(all(s == 64 for s in torch_bump.MAPS["c10"].values()))
+
+    def test_c10_clean_bases(self):
+        """The bases the table pairs with a listed normal map (the map holds only the ones it has; the dry-run bake names them)."""
+        import json
+        pairs = json.loads((ROOT / "tools" / "assets" / "metal_relief.json").read_text(encoding="utf-8"))["pairs"]
+        got = sorted(b.split(BS)[-1] for b, bump in pairs.items() if torch_bump.MAPS["c10"].get(bump.lower()) and b.startswith(BS.join(["levels", "b30", ""])))
+        self.assertEqual(sorted(["metal panels generic ext clean", "metal strips narrow"]), got)
+
+    def test_c10_map_id_matches_map_c(self):
+        h = (ROOT / "src" / "map.h").read_text(encoding="utf-8")
+        c = (ROOT / "src" / "map.c").read_text(encoding="utf-8")
+        ids = [line.split('"')[1] for line in c.splitlines() if line.startswith('    { "') and line.count('"') >= 4]
+        row = [l for l in h.splitlines() if l.startswith("#define MAP_C10 ")]
+        self.assertEqual(1, len(row))
+        self.assertEqual("c10", ids[int(row[0].split()[2])])
+
+    def test_no_multiplayer_map_is_listed(self):
+        c = (ROOT / "src" / "map.c").read_text(encoding="utf-8")
+        campaign = [line.split('"')[1] for line in c.splitlines() if line.startswith('    { "') and line.count('"') >= 4]
+        self.assertEqual([], sorted(set(torch_bump.MAPS) - set(campaign)))   # the campaign maps of map.c only
+
+
 class Runtime(unittest.TestCase):
     def test_listed_maps_gate_all_three_spots(self):
-        self.assertIn("static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP_A50 || map == MAP_B30 || map == MAP_B40 || map == MAP_C20 || map == MAP_D20 || map == MAP_D40; }", LEVEL)
+        self.assertIn("static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP_A50 || map == MAP_B30 || map == MAP_B40 || map == MAP_C10 || map == MAP_C20 || map == MAP_D20 || map == MAP_D40; }", LEVEL)
         self.assertIn("torch_bump_map = torch_bump_listed(map_current()) && torch_normal;", LEVEL)
         self.assertNotIn("torch_bump_map = map_current() == MAP_B40", LEVEL)
         self.assertEqual(2, LEVEL.count("bump_far = shz_fmaxf(bump_far, TORCH_BUMP_RANGE_WU + TORCH_BUMP_MUZZLE_PAD);"))   # the load and video_apply_options
