@@ -71,17 +71,26 @@ static void emit(const float *a, const float *b, const float *c) { note(a, b, c,
 static void clip_emit(const float *a, const float *b, const float *c) { note(a, b, c, 1); verts_left = verts_left > 3 ? verts_left - 3 : 0; }
 %(functions)s
 static void clear(void) { pieces = clipped = winding_bad = long_edge = stray = zero_area = 0; area_sum = 0; smax_seen = 0; torch_cells_used = torch_nodes_used = 0; verts_left = 30000; bump_parameters = 0; }
+static int frame_reuse, frame_have;   /* the MUTATION: the old chunk frame (the first triangle's) for every triangle */
+static shz_vec3_t ft, fb, fn;
+static void cut_tri(const float *a, const float *b, const float *c) {
+    tc_src[0] = a; tc_src[1] = b; tc_src[2] = c; tc_have = 0;   /* torch_cells_chunk: the first piece sent makes the triangle's frame */
+    if (frame_reuse) {   /* the old chunk frame: the first triangle's, for every triangle */
+        if (!frame_have) { if (!torch_tri_frame(a, b, c)) return; ft = tc_tan; fb = tc_bit; fn = tc_nrm; frame_have = 1; }
+        tc_tan = ft; tc_bit = fb; tc_nrm = fn; tc_have = 1;
+    }
+    torch_cell_cut(a, b, c, 0);
+}
 static void tri(float x0, float y0, float z0, float x1, float y1, float z1, float x2, float y2, float z2) {
     const float a[XF_STRIDE] = { x0, y0, z0, 0, 0, 0, 0, 0 }, b[XF_STRIDE] = { x1, y1, z1, 1, 0, 0, 0, 0 }, c[XF_STRIDE] = { x2, y2, z2, 0, 1, 0, 0, 0 };
     const float e1[3] = { x1 - x0, y1 - y0, z1 - z0 }, e2[3] = { x2 - x0, y2 - y0, z2 - z0 };
     ref_n[0] = e1[1] * e2[2] - e1[2] * e2[1]; ref_n[1] = e1[2] * e2[0] - e1[0] * e2[2]; ref_n[2] = e1[0] * e2[1] - e1[1] * e2[0];
-    torch_cell_cut(a, b, c, 0);
+    cut_tri(a, b, c);
     assert(torch_nodes_used <= TORCH_NODES_MAX + 1);   /* the node budget bounds the cut, a dropped node counts */
     assert(long_edge == 0 && zero_area == 0 && winding_bad == 0);   /* no oversize piece, no piece with no area, the winding kept: in every case */
 }
 static unsigned k2_of(uint32_t p) { return (p >> 16) & 255u; }
 int main(void) {
-    tc_tan = shz_vec3_init(1, 0, 0); tc_bit = shz_vec3_init(0, 0, 1); tc_nrm = shz_vec3_init(0, 1, 0);   /* a floor seen from above: view y is up */
     flash.power = 1.0f;
 
     /* 1. the floor under the player: pieces of at most the cell, each with its own light: the nearer the piece, the more the light stands on the surface (#463) */
@@ -160,6 +169,32 @@ int main(void) {
     clear(); tri(-400.0f, -0.5f, 0.5f, 400.0f, -0.5f, 0.5f, 0.0f, -0.5f, 800.0f);   /* past the depth limit near the eye: dropped, never fat */
     assert(torch_nodes_used <= TORCH_NODES_MAX + 1);
     torch_mz_w = 0.0f; torch_bump_reach = TORCH_BUMP_RANGE_WU;
+
+    /* 11. #464: each triangle in its OWN UV frame. One chunk holds a floor and a wall: the floor's light stands lower on it, the wall facing the eye takes it nearly straight on. Reusing the first
+     * triangle's frame (the old chunk frame, the MUTATION) puts the wall in the floor's frame and its K2 collapses: the test must see that, or it proves nothing. */
+    for (int mut = 0; mut < 2; mut++) {
+        frame_reuse = mut; frame_have = 0;
+        clear(); tri(-0.5f, -0.6f, 0.5f, 0.5f, -0.6f, 0.5f, -0.5f, -0.6f, 1.5f);   /* the floor (first: its frame is the chunk's) */
+        const int floor_pieces = pieces;
+        unsigned fmax = 0;
+        for (int i = 0; i < floor_pieces; i++) if (k2_of(lights[i]) > fmax) fmax = k2_of(lights[i]);
+        assert(fmax > 40 && fmax < 140);
+        torch_cells_used = 0; torch_nodes_used = 0; verts_left = 30000; pieces = 0;
+        tri(-0.4f, -0.5f, 1.5f, 0.4f, -0.5f, 1.5f, -0.4f, 0.3f, 1.5f);   /* a wall across the view, facing the eye (wound away from it: torch_tri_frame turns the normal) */
+        assert(pieces >= 1);
+        unsigned wmin = 255;
+        for (int i = 0; i < pieces; i++) if (k2_of(lights[i]) < wmin) wmin = k2_of(lights[i]);
+        if (!mut) assert(wmin > 140);   /* its own frame: the light is nearly along the wall's normal, K2 = 0.65 x 255 x 0.98 */
+        else assert(wmin < 60);         /* the floor's frame: the old, wrong answer (K2 about 25) */
+    }
+    frame_reuse = 0;
+
+    /* 12. the light's azimuth follows where the cell is: a floor cell to the right of the eye is lit from the left of it, one to the left from the right (Q is the low byte); it is the eye that is the light */
+    clear(); tri(0.5f, -0.3f, 0.8f, 0.9f, -0.3f, 0.8f, 0.5f, -0.3f, 1.2f);
+    assert(pieces >= 1); const unsigned q_right = lights[0] & 255u;
+    clear(); tri(-0.9f, -0.3f, 0.8f, -0.5f, -0.3f, 0.8f, -0.9f, -0.3f, 1.2f);
+    assert(pieces >= 1); const unsigned q_left = lights[0] & 255u;
+    assert(q_right + 40u < q_left);   /* 128..191 against 191..255 */
     return 0;
 }
 '''
@@ -171,12 +206,12 @@ class TorchCellsHost(unittest.TestCase):
         if not cc:
             self.skipTest("host gcc unavailable")
         defines = "\n".join(re.findall(r"^#define (?:TORCH_(?:BUMP|CELL|NODES)\w+|FAR_Z) [^\n]*", LEVEL, re.M))
-        statics = "\n".join(re.findall(r"^static (?:uint32_t torch_cells_used[^\n]*;|shz_vec3_t tc_tan[^\n]*;)", LEVEL, re.M))
+        statics = "\n".join(re.findall(r"^static (?:uint32_t torch_cells_used[^\n]*;|shz_vec3_t tc_tan[^\n]*;|const float \*tc_src[^\n]*;|int tc_have[^\n]*;)", LEVEL, re.M))
         self.assertIn("torch_cells_used", statics)
         self.assertIn("tc_tan", statics)
         self.assertIn("FAR_Z", defines)
         outcode = block("static inline __attribute__((always_inline)) uint8_t outcode(")
-        functions = "\n".join([function("torch_bump_strength"), function("torch_cell_light"), block("static void __attribute__((noinline)) torch_cell_leaf("), function("torch_cell_cut")])
+        functions = "\n".join([function("torch_bump_strength"), function("torch_cell_light"), block("static int torch_tri_frame("), block("static void __attribute__((noinline)) torch_cell_leaf("), function("torch_cell_cut")])
         src = FIXTURE % {"defines": defines, "statics": statics, "outcode": outcode, "functions": functions}
         with tempfile.TemporaryDirectory() as tmp:
             c, exe = Path(tmp) / "cells.c", Path(tmp) / "cells.exe"
@@ -217,6 +252,21 @@ class TorchCellsPins(unittest.TestCase):
         self.assertIn("if (serial_verbose) {", frame)                         # the peak rows: FULL serial only
         self.assertIn("torch_cells_logged |= 3;", frame)                      # a jump past 256 prints the 256 row alone: no 128 row after it
         self.assertIn("torch_cells_peak = torch_cells_used = torch_nodes_peak = torch_nodes_used = 0; torch_cells_logged = 0;", LEVEL)   # a fresh count at the load
+
+    def test_frame_is_per_triangle(self):
+        """#464: one UV frame a triangle, never the chunk's first triangle's."""
+        chunk = function("torch_cells_chunk")
+        self.assertIn("tc_src[0] = a; tc_src[1] = b; tc_src[2] = cc; tc_have = 0;", chunk)
+        self.assertLess(chunk.index("tc_have = 0;"), chunk.index("torch_cell_cut(a, b, cc, 0);"))
+        leaf = block("static void __attribute__((noinline)) torch_cell_leaf(")
+        self.assertIn("if (tc_have == 0) tc_have = torch_tri_frame(tc_src[0], tc_src[1], tc_src[2]) ? 1 : -1;", leaf)
+        self.assertLess(leaf.index("tc_have == 0"), leaf.index("bump_parameters = torch_cell_light("))   # made before the first light
+        self.assertLess(leaf.index("if (smax < 0.004f) return;"), leaf.index("tc_have == 0"))             # and only for a piece that is sent
+        self.assertNotIn("bump_basis", chunk)   # no chunk frame
+        self.assertNotIn("tc_tan =", chunk)
+        frame = block("static int torch_tri_frame(")
+        self.assertIn("if (shz_vec3_dot(n, shz_vec3_init(a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2])) > 0.0f) n = shz_vec3_neg(n);", frame)   # faces the eye
+        self.assertIn("LEVEL_HOT\nstatic int torch_tri_frame(", LEVEL)
 
     def test_cut_keeps_winding_and_light_is_per_piece(self):
         cut = function("torch_cell_cut")
