@@ -86,7 +86,9 @@ static int gallery_on, tex_cap_on, loading_textures, serial_verbose, pvr_free_va
 static unsigned upload_fail_logged;
 static float bump_far;
 static struct { uint32_t capped, kept_no_mips, saved_bytes; } tex_cap_stats;
-static uint32_t prof_uploads, frame_upload_us, prof_upload_fails, lazy_vram_rows, fit_levels, fit_saved, fail_recent_n;
+static uint32_t prof_uploads, frame_upload_us, prof_upload_fails, lazy_vram_rows, fit_levels, fit_saved, fit_rows, fail_recent_n;
+#define FIT_ROWS_MAX 8u   /* #466: fit_shrink_one names the pictures it gave up, at most eight a load */
+static int cinema_mode = 1;   /* the #466 row is a serial print, outside a cutscene: 1 keeps the harness's output (and its pinned golden) the same */
 static char fail_recent[3][32];
 static size_t pvr_free_cache;
 static uint64_t timer_us_gettime64(void) { return 0; }
