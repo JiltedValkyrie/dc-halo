@@ -9,6 +9,7 @@
 #define MAP_COUNT 10
 #define MAP_MAX_BSPS 16
 #define MAP_A10 0
+#define MAP_A50 2   /* map.c maps[]: THE TRUTH AND RECONCILIATION */
 #define MAP_B40 4   /* map.c maps[]: ASSAULT ON THE CONTROL ROOM */
 #define MAP_C20 6   /* map.c maps[]: THE LIBRARY */
 #define MAP_D20 8   /* map.c maps[]: KEYES */

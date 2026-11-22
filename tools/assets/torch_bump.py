@@ -54,6 +54,26 @@ MAPS = {
         r"levels\a10\bitmaps\burn panel scuff bump": 64,
         r"scenery\vehicles\poa\bitmaps\poa-tile bump": 64,
     },
+    # F-TORCH-BUMP-ROLLOUT 2 (her order 2026-11-21, Lead's plan OK). Census of the baked BSPs (strip index count under each normal map layer): c20 has a layer on 58.7 % of its indices,
+    # "bump generic pattern" 85.0 % + "metal flat generic" 9.9 % = 94.9 %; 2 x 64 = 16 KB (1 fit level)
+    "c20": {
+        r"levels\c20\bitmaps\bump generic pattern": 64,
+        r"levels\b30\bitmaps\metal flat generic bump": 64,
+    },
+    # a50 10.1 % normal-mapped: circuits 39.6 %, rounded caripace 21.5, plate floor 15.1, mothership2 10.1 = 86.3 %; 4 x 64 = 32 KB (2 fit levels)
+    "a50": {
+        r"levels\a50\bitmaps\covenant circuits bump": 64,
+        r"levels\a50\bitmaps\covenant rounded caripace bump": 64,
+        r"levels\a50\bitmaps\covenant plate floor bump": 64,
+        r"levels\a50\bitmaps\c_mothership2_bump": 64,
+    },
+    # d20 8.5 % normal-mapped (the a50 Covenant pictures under d20's own tags): circuits 43.3 %, caripace 24.8, plate floor 17.2, mothership2 7.1 = 92.4 %; 4 x 64 = 32 KB (2 fit levels)
+    "d20": {
+        r"levels\a50\bitmaps\covenant circuits bump": 64,
+        r"levels\a50\bitmaps\covenant rounded caripace bump": 64,
+        r"levels\a50\bitmaps\covenant plate floor bump": 64,
+        r"levels\a50\bitmaps\c_mothership2_bump": 64,
+    },
 }
 MODES = {}   # DCE_TORCH_BUMP=1: a map not here takes "1" (clean base: the live normal map replaces the baked relief; her order 2026-11-21); a map listed here would take its own mode
 FROZEN = {"a10": (r"levels\a10\bitmaps\monitors bump",)}   # F78 / F82: the monitors screen's bump, drawn by level.c BUMP_SCREEN_SHADER exactly as before
