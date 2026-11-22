@@ -87,6 +87,11 @@ MAPS = {
         r"levels\b30\bitmaps\metal panels generator bump": 64,
         r"levels\b30\bitmaps\metal flat generic bump": 64,
     },
+    # F-TORCH-BUMP-ROLLOUT 3 (a30; Lead's GO 2026-11-22): a30 has a layer on 29.3 % of its indices (12.4 % under these two): strips narrow 27.3 %, plate floor 15.2 of the bumped = 42.5 %; 2 x 64 = 16 KB (1 fit level; a30_a end of load 543 / 541 KB with 46 levels / 652 KB already saved, a30_b 452 / 448: the smallest margin of the campaign)
+    "a30": {
+        r"levels\b30\bitmaps\metal strips narrow bump": 64,
+        r"levels\b30\bitmaps\metal plate floor bump": 64,
+    },
 }
 MODES = {}   # DCE_TORCH_BUMP=1: a map not here takes "1" (clean base: the live normal map replaces the baked relief; her order 2026-11-21); a map listed here would take its own mode
 FROZEN = {"a10": (r"levels\a10\bitmaps\monitors bump",)}   # F78 / F82: the monitors screen's bump, drawn by level.c BUMP_SCREEN_SHADER exactly as before
