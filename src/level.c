@@ -934,7 +934,7 @@ static float torch_bump_reach = TORCH_BUMP_RANGE_WU;     /* the torch layers' dr
 #define TORCH_NODES_MAX 3072                   /* nodes a frame the cut visits, a dropped node counts: bounds the cut's time whatever the geometry (measured on the baked a10 and d40: mean about 1,000, worst about 2,800) */
 static uint32_t torch_cells_used, torch_cells_peak, torch_nodes_used, torch_nodes_peak;   /* this frame's pieces and nodes, the level's most */
 static uint8_t torch_cells_logged;             /* once-a-level rows: 1 peak reached 128, 2 peak reached 256, 4 the cell cap was hit, 8 the node budget was hit, 16 the muzzle reach was cut to the keep pool */
-static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP_A50 || map == MAP_B40 || map == MAP_C20 || map == MAP_D20 || map == MAP_D40; }   /* F-TORCH-BUMP-ROLLOUT 2: a50, c20, d20 join */
+static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP_A50 || map == MAP_B30 || map == MAP_B40 || map == MAP_C20 || map == MAP_D20 || map == MAP_D40; }   /* F-TORCH-BUMP-ROLLOUT 2: a50, c20, d20 join; b30 joins */
 #endif
 static float bump_screen_far = 3.0f;         /* video_bump_distance of the video options (video_apply_options); Balanced until they are read */
 static int bump_screens;
