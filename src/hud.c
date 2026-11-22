@@ -27,7 +27,7 @@
 #define HUD_NO_CELL 0xffu
 #define HUD_LANG_VRAM_RESERVE (96u*1024u)   /* = level.c XFAR_VRAM_RESERVE: the level's lazy uploads keep their room */
 #define HUD_LANG_RAM (64u*1024u)            /* the 32 KB build buffer and the RU letters pak (about 15 KB) on top of the 2,048 KB floor */
-/* HUD_PAL_BANK: 4 bit bank 29, entries 464..479: free in a level (a10 planet 8 bit bank 0, sun ramp 8 bit bank 2) and in a scene (banks 31, 61, 63,
+/* HUD_PAL_BANK: 4 bit bank 29, entries 464..479: free in a level (8 bit bank 0 and 3 the torch normal maps' palettes, level.c torch_c_list; sun ramp 8 bit bank 2) and in a scene (banks 31, 61, 63,
  * 8 bit 2, 3); the pause DOSSIER keeps bank 30 (its entry 0 is white, ours black: the old atlas's empty texel). Banks 16..31 are
  * 8 bit bank 1: no 8 bit palette may take bank 1 (sun_glow.h, menu_sink_hud.c keep the same rule) */
 #define HUD_PAL_BANK 29

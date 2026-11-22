@@ -946,7 +946,7 @@ static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP
  * the source colour c V is what the destination factor takes from) where it is negative; c = strength at the corner x |weight|, V the texel under the pass's palette. At most 2 squares + 3 crosses x 2 halves = 8 passes, the ones that
  * weigh a byte. The passes commute (only the clamp at 1 does not). Weights from the piece's centre toward the eye (the torch and the muzzle light share the camera's direction, H = that direction), in the piece's own UV frame
  * (torch_tri_frame), strength at its corners. Bilinear (her order), no mips, no wrap line: the terms are values, not angles.
- * The per map list below is DATA: its tags are the materials that take it (tools/assets/torch_bump.py MAPS lists the same normal maps: the bake's clean base pictures are only where this list lights them); a map not in it has no normal map pass. a10's nav walls (BUMP_SCREEN_SHADER, F82) are walls
+ * The per map list below is DATA: its tags are the materials that take it (tools/assets/torch_bump.py MAPS lists the same normal maps, except a10's monitors 3276: the nav walls are lit here as walls, have no relief pair and are FROZEN, so they are not in MAPS; the bake's clean base pictures are only where this list lights them); a map not in it has no normal map pass. a10's nav walls (BUMP_SCREEN_SHADER, F82) are walls
  * like the rest (her 11-22) lit by the eye within the BUMP DISTANCE row; their glow is another pass. */
 #define TORCH_C_SIDE 64u
 #define TORCH_C_BYTES (TORCH_C_SIDE * TORCH_C_SIDE)
