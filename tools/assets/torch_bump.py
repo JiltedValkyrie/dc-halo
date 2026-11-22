@@ -74,6 +74,13 @@ MAPS = {
         r"levels\a50\bitmaps\covenant plate floor bump": 64,
         r"levels\a50\bitmaps\c_mothership2_bump": 64,
     },
+    # F-TORCH-BUMP-ROLLOUT 3 (b30; Lead's GO 2026-11-22): b30 has a layer on 70.5 % of its indices (58.8 % under these four, 41.8 % under the top two); generator 36.3 %, strips narrow 23.0, wide 1 12.3, wide 11.9 of the bumped = 83.5 %; 4 x 64 = 32 KB (2 fit levels; margin unknown, no b30 end-of-load line in any log: the top two, generator + strips narrow, 16 KB, are the fallback if the gate fails)
+    "b30": {
+        r"levels\b30\bitmaps\metal panels generator bump": 64,
+        r"levels\b30\bitmaps\metal strips narrow bump": 64,
+        r"levels\b30\bitmaps\metal strips wide 1 bump": 64,
+        r"levels\b30\bitmaps\metal strips wide bump": 64,
+    },
 }
 MODES = {}   # DCE_TORCH_BUMP=1: a map not here takes "1" (clean base: the live normal map replaces the baked relief; her order 2026-11-21); a map listed here would take its own mode
 FROZEN = {"a10": (r"levels\a10\bitmaps\monitors bump",)}   # F78 / F82: the monitors screen's bump, drawn by level.c BUMP_SCREEN_SHADER exactly as before
