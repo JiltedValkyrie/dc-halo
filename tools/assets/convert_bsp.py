@@ -88,6 +88,9 @@ BSP_RATIO = {"a10_space": 0.4}
 # quad costs the quadric nothing, so they collapsed to 0 triangles and the BSP had no surface drawing poa-registry). A shader named here keeps
 # its source triangles through the collapse (the collapse still runs over them, so every other chunk's triangles stay byte for byte).
 DECIMATE_KEEP = {"scenery\\vehicles\\poa\\shaders\\poa-registry"}
+# Her b22 boot: the kept plates sit coplanar on the hull and z-fought. Their vertices lift off the hull along their own normal (0.01 wu, 3 cm; finer
+# than the depth steps out to the far end of the scene): no extra triangles, no extra memory.
+DECIMATE_KEEP_LIFT = 0.01
 HALO64_DECIMATE = {"a10_space"}   # BSPs decimated with halo-64's collapse instead of MeshLab, one collapse per cluster over all its materials
 # (decimate_cluster_halo64). History (2026-10-18): per material with unlocked edges 12390 -> 5543 was a "triangle disaster" on the user's
 # boot; per material locked only 8147; per cluster locked 7394 (the BSP's open edges, texture seams and fold checks are the floor: a lower
@@ -2080,7 +2083,11 @@ def convert(m, entry, tag_by_id, with_obj=False):
             joint = [mi for mi in prepared if (ci, mi) not in OVERRIDE]
             for mi, idx in decimate_cluster_halo64([prepared[mi][1] for mi in joint], [prepared[mi][2] for mi in joint], RATIO).items():
                 if mats[joint[mi]]["shader_path"] in DECIMATE_KEEP:
-                    continue   # DECIMATE_KEEP: the source triangles stay
+                    ss, v, _, v_in, vn_in = prepared[joint[mi]]
+                    v = v.copy()
+                    v[:, :3] += DECIMATE_KEEP_LIFT * vn_in[:, :3]   # DECIMATE_KEEP: the source triangles stay, a hair off the hull (no z fight)
+                    prepared[joint[mi]] = (ss, v, prepared[joint[mi]][2], v, vn_in)
+                    continue
                 ss, v, _, v_in, vn_in = prepared[joint[mi]]
                 prepared[joint[mi]] = (ss, v, idx, v_in, vn_in)
             for mi in joint:   # then the lightmap split on the collapsed triangles (v is still the material's own vertex list, vn_in its normals)

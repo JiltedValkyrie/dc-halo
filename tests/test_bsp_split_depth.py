@@ -33,6 +33,15 @@ class RegistryKept(unittest.TestCase):
         self.assertIn('mats[joint[mi]]["shader_path"] in DECIMATE_KEEP', src, "the collapse result of a kept shader must be skipped")
         self.assertLess(src.index("decimate_cluster_halo64([prepared"), src.index('in DECIMATE_KEEP'), "the collapse still runs over the kept triangles: the other chunks stay byte for byte")
 
+    def test_kept_plates_lifted_off_the_hull(self):
+        """Her b22 boot: the kept plates are coplanar with the hull and z-fought. They are lifted along their own normal, by more than the depth steps."""
+        import convert_bsp
+        self.assertGreaterEqual(convert_bsp.DECIMATE_KEEP_LIFT, 0.005, "a lift under 1.5 cm is inside the depth steps at range")
+        self.assertLessEqual(convert_bsp.DECIMATE_KEEP_LIFT, 0.02, "a lift over 6 cm floats the letters off the hull at a grazing angle")
+        src = (ROOT / "tools/assets/convert_bsp.py").read_text(encoding="utf-8")
+        i = src.index("in DECIMATE_KEEP:")
+        self.assertIn("DECIMATE_KEEP_LIFT * vn_in[:, :3]", src[i:i + 600], "the lift is inside the kept branch only (every other chunk byte for byte)")
+
     def test_baked_a10_space_draws_the_registry(self):
         """Fails until a10 is rebaked (by design, as test_no_opaque_4444): the baked BSP holds a chunk of the poa-registry material."""
         import json
