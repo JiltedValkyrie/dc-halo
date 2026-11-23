@@ -30,7 +30,7 @@ class Host(unittest.TestCase):
 class Wiring(unittest.TestCase):
     def test_level(self):
         level = read("src/level.c")
-        for needle in ("gthrow_begin(&player_throw,gameplay.tick)", "if(player_throw_step((co.held>>ACT_GRENADE)&1)==GTHROW_EV_RELEASE) {", "gameplay_throw_grenade(&gameplay,cam,dir);",
+        for needle in ("gthrow_begin_online(&player_throw,gameplay.tick,GTHROW_KEY_FRAME,GTHROW_FRAMES)", "gthrow_step_online(&player_throw,gameplay.tick,held)", "if(player_throw_step((co.held>>ACT_GRENADE)&1)==GTHROW_EV_RELEASE) {", "gameplay_throw_grenade(&gameplay,cam,dir);",
                        "fp_message(&fp,FP_MSG_THROW_GRENADE);", "campaign_armed && !gthrow_busy(&player_throw) && !SKULL_NO_FIRE() && weapon_switch(&weapon)",   # #331: a held skull is the readied item, no switch
                        "((co.held >> ACT_FIRE) & 1u) && !gthrow_busy(&player_throw)", "((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw)",
                        "((co.pressed>>ACT_SWITCH_GRENADE)&1) && !gthrow_busy(&player_throw)", "gameplay_throw_grenade_power(&gameplay,cam,aim_fwd,power);",

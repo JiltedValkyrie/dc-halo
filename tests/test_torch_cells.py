@@ -282,7 +282,7 @@ class TorchCellsPins(unittest.TestCase):
 
     def test_muzzle_reach_follows_the_light(self):
         frame = function("torch_muzzle_frame")
-        self.assertIn("rad + shz_sqrtf(shz_mag_sqr3f(v.x, v.y, v.z))", frame)   # a muzzle that is not at the eye (a vehicle's gun) reaches its radius past where it is
+        self.assertIn("rad + shz_sqrtf(best)", frame)   # a muzzle that is not at the eye (a vehicle's gun) reaches its radius past where it is
         self.assertIn("shz_fminf(want, TORCH_BUMP_MUZZLE_MAX)", frame)           # the keep pool holds no more than that
         self.assertIn("!(torch_cells_logged & 16)", frame)                       # said once when it bites
 

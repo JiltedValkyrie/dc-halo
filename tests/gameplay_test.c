@@ -4496,6 +4496,37 @@ static void bot_grenade_loot(void) {
     CHECK(gameplay_actor_take_pickup(&game, s, k) == 0 && a->grenades == 0, "a bot with no grenade type takes none");
 }
 
+/* #470 (her 2026-11-23, real DC: "the frag sticks to enemies like plasma"): weapons.bin holds ATTACH on the plasma grenade only (7 rows, potential response against units); the frag's 33 materials are reflect or
+ * overpenetrate (water, leaves) and its tag names no attached detonation. A frag thrown at a unit of every kind must never end GP_PF_ATTACHED, on any tick; the plasma on an elite is the control (it does). */
+static int grenade_stuck_on_unit(unsigned kind, unsigned faction, int plasma) {
+    bind_weapon_tables();
+    vfixture_t f = {0}; gameplay_world_t w = vworld(&f);
+    gameplay_init(&game, 1, 75);
+    game.player.invulnerable = 1;
+    float at[3] = { 1.4f, 0, 0 };
+    int h = gameplay_spawn(&game, 5, 1, 1, kind, faction, at, 0);
+    game.actors[h].health = 1.0e6f; game.actors[h].cooldown = 1.0e9f;
+    game.player.grenades = 2; game.player.plasma_grenades = 2; game.player.grenade_type = plasma ? 1u : 0u;
+    if (!gameplay_throw_grenade(&game, eye, direction)) return -1;
+    int stuck = 0;
+    for (unsigned t = 0; t < 120; t++) {
+        vticks(1, &w);
+        for (int i = 0; i < GP_MAX_PROJECTILES; i++) stuck += game.projectiles[i].active && (game.projectiles[i].flags & GP_PF_ATTACHED) && game.projectiles[i].attached == h;
+    }
+    return stuck;
+}
+static void frag_never_attaches(void) {
+    static const struct { unsigned kind, faction; const char *name; } units[] = {
+        { GP_GRUNT, GP_COVENANT, "grunt" }, { GP_JACKAL, GP_COVENANT, "jackal" }, { GP_ELITE, GP_COVENANT, "elite" }, { GP_HUNTER, GP_COVENANT, "hunter" },
+        { GP_MARINE, GP_HUMAN, "marine" }, { GP_CARRIER, GP_FLOOD, "carrier" }, { GP_MONITOR, GP_SENTINEL, "monitor" },
+    };
+    for (unsigned i = 0; i < sizeof units / sizeof units[0]; i++) {
+        const int stuck = grenade_stuck_on_unit(units[i].kind, units[i].faction, 0);
+        CHECK(stuck == 0, "a frag thrown at a %s never attaches (%d tick(s) attached)", units[i].name, stuck);
+    }
+    CHECK(grenade_stuck_on_unit(GP_ELITE, GP_COVENANT, 1) > 0, "control: the plasma grenade sticks to an elite");
+}
+
 int main(int argc, char **argv) {
     player_damage_scaled();
     bot_grenade_loot();
@@ -4506,7 +4537,7 @@ int main(int argc, char **argv) {
 #endif
     blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
     flood_relations(); allegiance_incidents(); allegiance_categories(); script_berserk(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
-    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); backstab(); grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); grenade_blast_ack(); grenade_in_hand_query(); grenade_hand_release(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10();
+    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); frag_never_attaches(); backstab(); grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); grenade_blast_ack(); grenade_in_hand_query(); grenade_hand_release(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10();
 #if GP_ACTOR_CAMO
         active_camo_variant();
 #endif

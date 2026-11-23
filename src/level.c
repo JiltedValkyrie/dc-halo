@@ -10700,18 +10700,18 @@ static int chase_view_on, chase_view_seated;
 static float chase_view_pos[3];
 /* TP2 (FIREFIGHT third person, firefight_tp.h): the camera spring, the leg turn state, the stick, the shoulder, the body's one-shot clip (melee, throw) and the pending throw. */
 static gthrow_t player_throw;   /* the player's grenade throw under way (grenade_throw.h): the campaign, first person and FIREFIGHT third person alike */
+/* #470 (her 2026-11-23: the throw rate is far too fast): the campaign throws on the same ENDING / WAIT_RELEASE schedule as an online match (units.c:5977-6000: a new throw needs the clip over, GTHROW_FRAMES, AND the button up) */
 #if DCE_MULTIPLAYER
 static int player_throw_begin(void) {
     if (mp_mode == 2) return !weapon_melee_busy(&weapon) && mp_level_throw_begin(&player_throw, weapon.kind);
-    return gthrow_begin(&player_throw,gameplay.tick);
+    return gthrow_begin_online(&player_throw,gameplay.tick,GTHROW_KEY_FRAME,GTHROW_FRAMES);
 }
 static int player_throw_step(int held) {
-    if (mp_mode == 2) return gthrow_step_online(&player_throw, gameplay.tick, held);
-    return gthrow_step(&player_throw,gameplay.tick);
+    return gthrow_step_online(&player_throw, gameplay.tick, held);
 }
 #else
-#define player_throw_begin() gthrow_begin(&player_throw,gameplay.tick)
-#define player_throw_step(held) gthrow_step(&player_throw,gameplay.tick)
+#define player_throw_begin() gthrow_begin_online(&player_throw,gameplay.tick,GTHROW_KEY_FRAME,GTHROW_FRAMES)
+#define player_throw_step(held) gthrow_step_online(&player_throw,gameplay.tick,held)
 #endif
 static fftp_spring_t ff_tp_cam;
 static fftp_turn_t ff_tp_turn;
@@ -15658,10 +15658,66 @@ static void muzzle_light_note(int owner, const float pos[3], unsigned kind) {
     m->kind = (uint8_t)kind;
     m->live = 1;
 }
-static void muzzle_lights_forget(void) { memset(muzzle_lights, 0, sizeof(muzzle_lights)); }
+/* #470 (her 2026-11-23, real DC): a weapon-style light when a grenade goes off. OpenCE: the detonation effect's LIGHT part, light_new_unattached (effects.c:1770); the tags (a10, decoded): frag
+ * "weapons\frag grenade\explosion" ligh: radius 10 wu, colour upper bound (1.0, 0.81, 0.36) orange, falloff linear, duration 45; plasma "weapons\plasma grenade\explosion": radius 10 wu, (0.53, 0.95, 0.98) cyan,
+ * falloff late, duration 30. The tag's `duration` is OpenCE's point_light_definition.transition_duration (object_lights.c:319, offset 0xF4): an unattached light stores game_time_get() at birth and is deleted when the elapsed game ticks pass it (object_lights.c:938, 994-996; the falloff reads elapsed / duration, :1080), TICKS_PER_SECOND 30 (cseries.h:34), so 45 / 30 ticks = 1.5 s / 1.0 s; effect times in seconds (effects.c:1913, 2346) are another field. The light folds into the objects it reaches (muzzle_glow_object, a frame light in the
+ * OBJECT LIGHTING LIGHTS modes) and puts one additive floor quad under the blast (the ground within BLAST_FLOOR_HALF wu, blast_floors_draw). Never in the bump pass (the keep pool is 3.5 wu). At most
+ * BLAST_LIGHTS_MAX alive, the oldest gives way. Halo: DCE DEPARTURE (F-GRENADE-LIGHTS): CE lights the world's lightmaps / dynamic lights; the floor quad is the port's cheap stand-in (VRAM 0, the sun texture). */
+#define BLAST_LIGHTS_MAX 2
+#define BLAST_FLOOR_HALF 3.0f   /* the quad's half size in wu (the light's radius is 10: Lead 2026-11-23, clipped to 3) */
+#define BLAST_FLOOR_LEVEL 0.5f
+typedef struct { float pos[3], quad[4][3]; uint32_t tick; uint8_t kind, live, floor; } blast_light_t;
+static blast_light_t blast_lights[BLAST_LIGHTS_MAX];
+static const struct { float rgb[3], radius; uint16_t ticks; uint8_t late; } blast_def[2] = {
+    { { 1.0f, 0.808f, 0.357f }, 10.0f, 45, 0 },   /* frag, falloff linear */
+    { { 0.525f, 0.953f, 0.976f }, 10.0f, 30, 1 },   /* plasma, falloff late */
+};
+/* The four corners of a floor quad (the order the sun quads use) centred at `c` on a surface of normal n, half size `half`. */
+static void floor_quad_at(const float c[3], const float n[3], float half, float out[4][3]) {
+    const shz_vec3_t normal = shz_vec3_init(n[0], n[1], n[2]);
+    const shz_vec3_t right = shz_vec3_normalize(shz_vec3_cross(shz_vec3_init(0, 1, 0), normal));
+    const shz_vec3_t up = shz_vec3_cross(normal, right);
+    for (int k = 0; k < 4; k++) {
+        const shz_vec3_t q = shz_vec3_add(shz_vec3_init(c[0], c[1], c[2]), shz_vec3_add(shz_vec3_scale(right, k & 1 ? half : -half), shz_vec3_scale(up, k & 2 ? -half : half)));
+        out[k][0] = q.x; out[k][1] = q.y; out[k][2] = q.z;
+    }
+}
+/* 0 (gone) .. 1 (the instant of the blast): linear falls straight, late stays bright and drops at the end. */
+static float blast_level(const blast_light_t *b) {
+    const uint32_t age = gameplay.tick - b->tick, ticks = blast_def[b->kind].ticks;
+    if (age >= ticks) return 0.0f;
+    const float x = (float)age / (float)ticks;
+    return blast_def[b->kind].late ? 1.0f - x * x : 1.0f - x;
+}
+/* GP_EVENT_EXPLOSION of projectile definition `def` at `pos`: a grenade's blast starts its light (any other projectile: none). */
+static void blast_light_note(unsigned def, const float pos[3]) {
+    if (cinema_mode) return;
+    const wpn_grenade_def_t *g0 = weapon_grenade(0), *g1 = weapon_grenade(1);
+    const int kind = g0 && def == g0->projectile_def ? 0 : g1 && def == g1->projectile_def ? 1 : -1;
+    if (kind < 0) return;
+    int at = -1;
+    for (int k = 0; k < BLAST_LIGHTS_MAX && at < 0; k++) if (!blast_lights[k].live || blast_level(&blast_lights[k]) <= 0.0f) at = k;
+    if (at < 0) { at = 0; for (int k = 1; k < BLAST_LIGHTS_MAX; k++) if (blast_lights[k].tick < blast_lights[at].tick) at = k; }
+    blast_light_t *b = &blast_lights[at];
+    memset(b, 0, sizeof(*b));
+    memcpy(b->pos, pos, sizeof(b->pos));
+    b->tick = gameplay.tick;
+    b->kind = (uint8_t)kind;
+    b->live = 1;
+    coll_trace_t hit;
+    float end[3] = { pos[0], pos[1], pos[2] - 3.0f };   /* the floor under the blast: one trace a blast */
+    if (coll_loaded() && coll_trace(pos, end, 0, &hit) && hit.fraction < 1.0f && hit.normal[2] >= 0.65f) {
+        float c[3] = { pos[0] + (end[0] - pos[0]) * hit.fraction + hit.normal[0] * 0.008f, pos[1] + (end[1] - pos[1]) * hit.fraction + hit.normal[1] * 0.008f, pos[2] + (end[2] - pos[2]) * hit.fraction + hit.normal[2] * 0.008f };
+        floor_quad_at(c, hit.normal, BLAST_FLOOR_HALF, b->quad);
+        b->floor = 1;
+    }
+}
+static void muzzle_lights_forget(void) { memset(muzzle_lights, 0, sizeof(muzzle_lights)); memset(blast_lights, 0, sizeof(blast_lights)); }
 #if TORCH_BUMP
-/* F-TORCH-BUMP-ROLLOUT: once a frame before the bump pass: the PLAYER'S muzzle light (owner -1, lit on this tick or the last as muzzle_glow_object reads it) in view space, with its weight and reach.
- * No enemy flash (her call: the effect is not visible far away), none in a cutscene (muzzle_light_note makes none there) or on a map that does not take the pass. */
+/* F-TORCH-BUMP-ROLLOUT: once a frame before the bump pass: ONE muzzle light (lit on this tick or the last as muzzle_glow_object reads it) in view space, with its weight and reach.
+ * #470 (her 2026-11-23, her change of mind: "enemy fire lights enemies too"; OpenCE has no player gate, weapons.c:2152-2185 weapon_effect_new, objects.c:3472): ANY shooter's light, the player's, an actor's or a vehicle gun's:
+ * the nearest to the eye whose sphere still reaches the keep pool (distance - radius under TORCH_BUMP_MUZZLE_MAX); still ONE light a frame (no extra pass, no extra cell budget).
+ * None in a cutscene (muzzle_light_note makes none there) or on a map that does not take the pass. */
 #if PVR_FX_LIVE
 /* F-NM-DEBUG-ROWS, once a frame at the top of torch_muzzle_frame: the rows into the values (range, cone) and last frame's load out to the rows. The one
  * serial row of the 100 % range (once a level load, no per frame print): when it ran out of budget. */
@@ -15702,19 +15758,28 @@ static void torch_muzzle_frame(void) {
     torch_mz_w = 0.0f;
     torch_bump_reach = NM_RANGE_WU;
     if (!torch_bump_map || cinema_mode) return;
+    float best = 1.0e30f;
+    int pick = -1;
+    shz_vec3_t pv = shz_vec3_init(0.0f, 0.0f, 0.0f);
+    shz_xmtrx_load_3x4(&view_mat);
     for (int k = 0; k < MUZZLE_LIGHTS_MAX; k++) {
         const muzzle_light_t *m = &muzzle_lights[k];
-        if (!m->live || m->owner != -1 || gameplay.tick - m->tick > 1u) continue;
-        const float rad = muzzle_light_def[m->kind].radius;
-        shz_xmtrx_load_3x4(&view_mat);
+        if (!m->live || gameplay.tick - m->tick > 1u) continue;
         const shz_vec3_t v = shz_xmtrx_transform_point3(shz_vec3_init(m->pos[0], m->pos[1], m->pos[2]));
-        torch_mz[0] = v.x; torch_mz[1] = v.y; torch_mz[2] = v.z;
+        const float d2 = shz_mag_sqr3f(v.x, v.y, v.z);
+        const float d = shz_sqrtf(d2);
+        if (m->owner != -1 && d - muzzle_light_def[m->kind].radius >= TORCH_BUMP_MUZZLE_MAX) continue;   /* an enemy flash too far for any cell of the keep pool to take it (the player's own always counts) */
+        if (d2 < best) { best = d2; pick = k; pv = v; }
+    }
+    if (pick < 0) return;
+    {
+        const float rad = muzzle_light_def[muzzle_lights[pick].kind].radius;
+        torch_mz[0] = pv.x; torch_mz[1] = pv.y; torch_mz[2] = pv.z;
         torch_mz_inv_r2 = shz_invf(rad * rad);
         torch_mz_w = 1.0f;
-        const float want = rad + shz_sqrtf(shz_mag_sqr3f(v.x, v.y, v.z));   /* the light reaches its radius past where it is, which is not always the eye (a vehicle's gun) */
+        const float want = rad + shz_sqrtf(best);   /* the light reaches its radius past where it is, which is not always the eye (a vehicle's gun) */
         torch_bump_reach = shz_fmaxf(NM_RANGE_WU, shz_fminf(want, TORCH_BUMP_MUZZLE_MAX));   /* the keep pool (detail_pool_sq) holds no more than TORCH_BUMP_MUZZLE_MAX */
         if (want > TORCH_BUMP_MUZZLE_MAX && !(torch_cells_logged & 16)) { torch_cells_logged |= 16; printf("TORCH CELLS: muzzle reach %d cm past the keep pool %d cm\n", (int)(want * 100.0f), (int)(TORCH_BUMP_MUZZLE_MAX * 100.0f)); }
-        return;
     }
 }
 #endif
@@ -15731,6 +15796,17 @@ static void muzzle_glow_object(const float c[3], float r, objlight_lighting_t *L
         if (a <= 0.0f) continue;
         for (int j = 0; j < 3; j++) L->ambient[j] = shz_fmaf(gain * muzzle_light_def[m->kind].rgb[j], a, L->ambient[j]);
     }
+    for (int k = 0; k < BLAST_LIGHTS_MAX; k++) {   /* #470: a grenade's blast, the same fold */
+        const blast_light_t *b = &blast_lights[k];
+        if (!b->live) continue;
+        const float lv = blast_level(b), rad = blast_def[b->kind].radius;
+        if (lv <= 0.0f) continue;
+        const float dd = shz_mag_sqr3f(b->pos[0] - c[0], b->pos[1] - c[1], b->pos[2] - c[2]), reach = r + rad;
+        if (dd >= reach * reach) continue;
+        const float a = (1.0f - dd / (rad * rad)) * lv;
+        if (a <= 0.0f) continue;
+        for (int j = 0; j < 3; j++) L->ambient[j] = shz_fmaf(gain * blast_def[b->kind].rgb[j], a, L->ambient[j]);
+    }
 }
 static int muzzle_reaches(const float c[3], float r) {
     if (object_lighting_mode != VIDEO_LIGHTING_LIGHTMAP) return 0;
@@ -15739,6 +15815,12 @@ static int muzzle_reaches(const float c[3], float r) {
         if (!m->live || gameplay.tick - m->tick > 1u) continue;
         const float reach = r + muzzle_light_def[m->kind].radius;
         if (shz_mag_sqr3f(m->pos[0] - c[0], m->pos[1] - c[1], m->pos[2] - c[2]) < reach * reach) return 1;
+    }
+    for (int k = 0; k < BLAST_LIGHTS_MAX; k++) {   /* #470 */
+        const blast_light_t *b = &blast_lights[k];
+        if (!b->live || blast_level(b) <= 0.0f) continue;
+        const float reach = r + blast_def[b->kind].radius;
+        if (shz_mag_sqr3f(b->pos[0] - c[0], b->pos[1] - c[1], b->pos[2] - c[2]) < reach * reach) return 1;
     }
     return 0;
 }
@@ -15762,10 +15844,31 @@ static void muzzle_lights_push(void) {
         l.flags = DYNLIGHT_F_DYNAMIC | DYNLIGHT_F_DONT_FADE_CAMO | DYNLIGHT_F_PORT_HELD;   /* the ligh's flags 33; held: never the main shadow cone */
         dynlight_frame_push(&dyn_frame, &l, cam);
     }
+    for (int k = 0; k < BLAST_LIGHTS_MAX; k++) {   /* #470: a grenade's blast as a frame light (the LIGHTS modes), colour x its level */
+        blast_light_t *b = &blast_lights[k];
+        if (!b->live) continue;
+        const float lv = blast_level(b);
+        if (lv <= 0.0f) { b->live = 0; continue; }
+        dynlight_frame_light_t l;
+        memset(&l, 0, sizeof(l));
+        memcpy(l.pos, b->pos, sizeof(l.pos));
+        for (int j = 0; j < 3; j++) l.colour[j] = blast_def[b->kind].rgb[j] * lv;
+        l.fwd[0] = 1.0f;
+        l.radius = blast_def[b->kind].radius;
+        l.inv_r2 = 1.0f / (l.radius * l.radius);
+        l.brightness = shz_dot6f(l.colour[0], l.colour[1], l.colour[2], 0.299f, 0.587f, 0.114f);
+        l.fscale = 0.0f;
+        l.foffset = 1.0f;
+        l.object = -1;
+        l.gel = -1;
+        l.flags = DYNLIGHT_F_DYNAMIC | DYNLIGHT_F_DONT_FADE_CAMO | DYNLIGHT_F_PORT_HELD;
+        dynlight_frame_push(&dyn_frame, &l, cam);
+    }
 }
 #else
 #define muzzle_light_note(owner, pos, kind) ((void)0)
 #define muzzle_lights_push() ((void)0)
+#define blast_light_note(def, pos) ((void)0)
 static void muzzle_lights_forget(void) {}
 static void muzzle_glow_object(const float c[3], float r, objlight_lighting_t *L, float gain) { (void)c; (void)r; (void)L; (void)gain; }
 static int muzzle_reaches(const float c[3], float r) { (void)c; (void)r; return 0; }
@@ -24181,29 +24284,98 @@ static int sun_tex_ready(void) {
     return sun_tex_state == 1;
 }
 /* Projectile ligh attachments (OpenCE objects.c -> object_lights.c): Dreamcast
- * floor-only substitute. Two nearest plasma bolts (and needles, pink: a DEPARTURE, CE gives the projectile no light; src/needle_shape.h) within 12 wu; at most two BSP
- * rays per simulation tick, eight vertices. Reuse the sun's soft additive texture.
+ * floor-only substitute. The three nearest plasma bolts, needles (pink: a DEPARTURE, CE gives the projectile no light; src/needle_shape.h) and grenades (#470: the projectile tag's light, frag warm
+ * and plasma cyan) within 12 wu; at most three BSP rays per simulation tick, twelve vertices. Reuse the sun's soft additive texture.
  * No BSP relighting, RTT, or per-world-vertex work; shared texture is 2 KB. */
-static struct { int slot; uint32_t serial; float quad[4][3]; uint32_t colour; } plasma_floor[2];
+#define PLASMA_FLOOR_SLOTS 3   /* #470: the grenades' light shares the bolts' slots (was two): one more slot = one more trace a tick, 4 vertices, 64 B */
+static struct { int slot; uint32_t serial; float quad[4][3]; uint32_t colour; } plasma_floor[PLASMA_FLOOR_SLOTS];
 static uint32_t plasma_floor_tick = UINT32_MAX;
+/* One additive floor quad of the sun texture (view space tests as the plasma floor's: a corner behind the near plane or past the far plane skips it, never stretched across the screen): 4 vertices, 2 triangles. */
+static int floor_quad_send(const float quad[4][3], uint32_t argb) {
+    float q[4][3];
+    for (int k = 0; k < 4; k++) { to_camera(quad[k], q[k]); if (q[k][2] < near_z || q[k][2] > FAR_Z) return 0; }
+    if (!sun_tex_ready()) return 0;
+    pvr_prim(&sun_hdr, sizeof(sun_hdr));
+    for (int k = 0; k < 4; k++) {
+        float inv = shz_invf_fsrra(q[k][2]); pvr_vertex_t v;
+        v.flags = k == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
+        v.x = scr_mid + q[k][0] * inv * focal * xsq * rscale_x;
+        v.y = 240.0f * rscale - q[k][1] * inv * focal * rscale; v.z = inv;
+        v.u = (k & 1) ? 1 : 0; v.v = (k & 2) ? 1 : 0; v.argb = argb; v.oargb = 0;
+        ta_vertex(&v);
+    }
+    verts_left -= 4; frame_vertices += 4; frame_triangles += 2;
+    return 1;
+}
+#if !DCE_MULTIPLAYER
+static uint32_t light_argb(const float rgb[3], float k) {
+    return 0xff000000u | (uint32_t)(shz_clampf(rgb[0] * k, 0.0f, 1.0f) * 255.0f) << 16 | (uint32_t)(shz_clampf(rgb[1] * k, 0.0f, 1.0f) * 255.0f) << 8 | (uint32_t)(shz_clampf(rgb[2] * k, 0.0f, 1.0f) * 255.0f);
+}
+/* #470: the floor quads of a grenade's blast (the light's colour x its level x BLAST_FLOOR_LEVEL, additive), the quad found once when the blast went off. */
+static void blast_floors_draw(void) {
+    for (int k = 0; k < BLAST_LIGHTS_MAX && verts_left > 12; k++) {
+        const blast_light_t *b = &blast_lights[k];
+        if (!b->live || !b->floor) continue;
+        const float lv = blast_level(b);
+        if (lv > 0.0f) floor_quad_send(b->quad, light_argb(blast_def[b->kind].rgb, lv * BLAST_FLOOR_LEVEL));
+    }
+}
+/* #470 (her idea 2026-11-23): a wide additive quad on the floor under the PLAYER while the weapon fires, because a floor of huge triangles takes the vertex light of the muzzle at its corners only. The quad
+ * is the muzzle light's own colour x MUZZLE_FLOOR_LEVEL, 2 x its radius wide, on the shot's tick and the next (the light's own lifetime), found by ONE trace a tick. Per quality preset one byte of
+ * muzzle_floor_by_preset (level.c video_apply_options): Performance 1, Balanced 1, Fidelity 0, Xtreme 0, a custom mix 1 (her call: flip a byte). VRAM 0 (the sun texture), RAM +60 B. */
+#define MUZZLE_FLOOR_LEVEL 0.35f
+static const uint8_t muzzle_floor_by_preset[VIDEO_PRESETS + 1] = { 1, 1, 0, 0, 1 };   /* VIDEO_PRESET_PERFORMANCE, DEFAULT (Balanced), FIDELITY, XTREME, CUSTOM */
+static int muzzle_floor_on;
+static float fire_floor_quad[4][3];
+static uint32_t fire_floor_colour, fire_floor_tick = UINT32_MAX;
+static int fire_floor_ok;
+static void fire_floor_draw(void) {
+    if (!muzzle_floor_on || player_vehicle >= 0 || gameplay.player.dead) return;
+    const muzzle_light_t *m = NULL;
+    for (int k = 0; k < MUZZLE_LIGHTS_MAX; k++) if (muzzle_lights[k].live && muzzle_lights[k].owner == -1 && gameplay.tick - muzzle_lights[k].tick <= 1u) m = &muzzle_lights[k];
+    if (!m) return;
+    if (fire_floor_tick != gameplay.tick) {
+        fire_floor_tick = gameplay.tick;
+        fire_floor_ok = 0;
+        coll_trace_t hit;
+        const float start[3] = { cam[0], cam[1], cam[2] }, end[3] = { cam[0], cam[1], cam[2] - 3.0f };
+        if (coll_trace(start, end, 0, &hit) && hit.fraction < 1.0f && hit.normal[2] >= 0.65f) {
+            const float c[3] = { start[0], start[1], start[2] + (end[2] - start[2]) * hit.fraction + hit.normal[2] * 0.008f };
+            floor_quad_at(c, hit.normal, muzzle_light_def[m->kind].radius, fire_floor_quad);
+            fire_floor_colour = light_argb(muzzle_light_def[m->kind].rgb, MUZZLE_FLOOR_LEVEL);
+            fire_floor_ok = 1;
+        }
+    }
+    if (fire_floor_ok && verts_left > 12) floor_quad_send(fire_floor_quad, fire_floor_colour);
+}
+#else
+#define blast_floors_draw() ((void)0)
+#define fire_floor_draw() ((void)0)
+#endif
 
 static void draw_plasma_floor(void) {
     if (!campaign_mode || !walk_mode || cinema_mode || !coll_loaded()) return;   /* every PARTICLES value, Performance too (her order 2026-10-23: "hard to see Covenant fire without it"; was 128 and up) */
     if (plasma_floor_tick != gameplay.tick) {
         plasma_floor_tick = gameplay.tick;
-        int chosen[2] = {-1,-1}; float best[2] = {144.0f,144.0f};
+        int chosen[PLASMA_FLOOR_SLOTS]; float best[PLASMA_FLOOR_SLOTS];
+        for (int i=0;i<PLASMA_FLOOR_SLOTS;i++) { chosen[i]=-1; best[i]=144.0f; }
         for (int i=0;i<GP_MAX_PROJECTILES;i++) {
             const gameplay_projectile_t *p=&gameplay.projectiles[i];
             const wpn_projectile_def_t *d=p->active ? weapon_projectile(p->def) : NULL;
-            const int needle = d && needle_candidate(d->render_class, d->area_cutoff);   /* the needle's pink floor light shares these two slots (no new cap) */
-            if (!d || (!needle && (d->render_class != WPN_RENDER_BOLT || !d->light_rgb565))) continue;
+            const int needle = d && needle_candidate(d->render_class, d->area_cutoff);   /* the needle's pink floor light shares these slots (no new cap) */
+            const int grenade = d && d->render_class == WPN_RENDER_GRENADE && d->light_rgb565;   /* #470: a thrown or landed grenade (the projectile tag's light: frag warm, plasma cyan) until it goes off */
+            if (!d || (!needle && !grenade && (d->render_class != WPN_RENDER_BOLT || !d->light_rgb565))) continue;
             shz_vec3_t delta=shz_vec3_sub(shz_vec3_init(p->pos[0],p->pos[1],p->pos[2]),shz_vec3_init(cam[0],cam[1],cam[2]));
             if (shz_vec3_dot(delta,shz_vec3_init(fwd_axis[0],fwd_axis[1],fwd_axis[2])) <= 0) continue;
             float distance=shz_vec3_magnitude_sqr(delta);
-            if (distance<best[0]) { best[1]=best[0];chosen[1]=chosen[0];best[0]=distance;chosen[0]=i; }
-            else if (distance<best[1]) { best[1]=distance;chosen[1]=i; }
+            for (int s=0;s<PLASMA_FLOOR_SLOTS;s++) {   /* the nearest PLASMA_FLOOR_SLOTS, insertion */
+                if (distance>=best[s]) continue;
+                for (int t=PLASMA_FLOOR_SLOTS-1;t>s;t--) { best[t]=best[t-1]; chosen[t]=chosen[t-1]; }
+                best[s]=distance; chosen[s]=i;
+                break;
+            }
         }
-        for (int i=0;i<2;i++) {
+        for (int i=0;i<PLASMA_FLOOR_SLOTS;i++) {
             plasma_floor[i].slot=-1;
             if (chosen[i]<0) continue;
             const gameplay_projectile_t *p=&gameplay.projectiles[chosen[i]];
@@ -24225,23 +24397,13 @@ static void draw_plasma_floor(void) {
             plasma_floor[i].colour=0xff000000u | energy_shot_rgb(needle_candidate(lit->render_class,lit->area_cutoff),lit->light_rgb565,lit_scale);
         }
     }
-    for(int i=0;i<2 && verts_left>12;i++) {
+    for(int i=0;i<PLASMA_FLOOR_SLOTS && verts_left>12;i++) {
         int slot=plasma_floor[i].slot;
         if(slot<0 || !gameplay.projectiles[slot].active || gameplay.projectiles[slot].serial!=plasma_floor[i].serial) continue;
-        float q[4][3]; int visible=1;
-        for(int k=0;k<4;k++) { to_camera(plasma_floor[i].quad[k],q[k]); if(q[k][2]<near_z || q[k][2]>FAR_Z) visible=0; }
-        if(!visible || !sun_tex_ready()) continue;   /* skip near-plane crossings; never stretch a quad across the screen */
-        pvr_prim(&sun_hdr,sizeof(sun_hdr));
-        for(int k=0;k<4;k++) {
-            float inv=shz_invf_fsrra(q[k][2]); pvr_vertex_t v;
-            v.flags=k==3 ? PVR_CMD_VERTEX_EOL:PVR_CMD_VERTEX;
-            v.x=scr_mid+q[k][0]*inv*focal*xsq*rscale_x;
-            v.y=240.0f*rscale-q[k][1]*inv*focal*rscale;v.z=inv;
-            v.u=(k&1)?1:0;v.v=(k&2)?1:0;v.argb=plasma_floor[i].colour;v.oargb=0;
-            ta_vertex(&v);
-        }
-        verts_left-=4;frame_vertices+=4;frame_triangles+=2;
+        floor_quad_send(plasma_floor[i].quad, plasma_floor[i].colour);
     }
+    blast_floors_draw();
+    fire_floor_draw();
 }
 
 static pvr_ptr_t shadow_upload(void (*make)(uint16_t *, unsigned), pvr_poly_hdr_t *hdr) {
@@ -28549,6 +28711,9 @@ static void video_apply_options(const video_t *video) {
 #endif
 #endif
     crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
+#if !DCE_MULTIPLAYER
+    muzzle_floor_on = muzzle_floor_by_preset[video_preset_of(video)];   /* #470: the player's gunfire floor quad, one byte a quality preset */
+#endif
 #if PVR_FX_SUBSET
     {   /* #303 / #132, her spec 2026-11-12: the player's On / Off rows run the fixed strengths (the DEBUG rows can move them): the DEBUG > SH4DER EYE row is the EYE strength (players: 0, the row is gone, her order 2026-11-20), BLOOM and GODRAYS their value,
          * SH4FTS follows GODRAYS, VIGNETTE and GRAIN their rows; the dev-only effects (CA, TAA, FOCUS, CAVITY, THERMAL) are 0 outside a dev image */
@@ -37488,6 +37653,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         /* F-DECAL-SURFACE: the scorch sits ON the surface the decal's 1 wu ray meets (OpenCE decals.c:2273-2330 decal_new), none in the open; the flash and smoke stay at the centre.
          * F-DECAL-CENTRE: the ray sees the structure only and the quad shrinks to fit the surface (fx_blast) */
         fx_blast(pos,into,target[0]>0 ? target[0] : 2.5f);
+        blast_light_note(id,pos);   /* #470: a grenade's blast light (none for any other projectile) */
 #if DCE_MULTIPLAYER
         if (mp_mode == 2) mp_fx_blast(pos,target[0]>0 ? target[0] : 2.5f);
 #endif

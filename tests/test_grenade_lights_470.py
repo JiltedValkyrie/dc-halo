@@ -1,0 +1,104 @@
+"""#470 (her 2026-11-23, real DC), the lights half: a floor light under thrown / landed grenades (the Covenant bolts' additive floor quad, the projectile tag's colour), a light when a grenade goes off (the
+ligh tags' colours, radius 10 wu, 45 / 30 ticks), the player's gunfire floor quad (one byte a quality preset) and the nearest shooter's muzzle light in the one bump slot (any owner). Each pin is a function of the
+source text; the mutations at the end run the same pin over a damaged copy.
+Run: python -m unittest tests.test_grenade_lights_470"""
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LEVEL = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+MENU_H = (ROOT / "src" / "menu.h").read_text(encoding="utf-8")
+
+
+def block(text, start, end):
+    a = text.index(start)
+    return text[a:text.index(end, a)]
+
+
+def floor_pin(level):
+    """Three slots, grenades join the bolts and needles, one trace a slot, one quad sender."""
+    fn = block(level, "static void draw_plasma_floor(void) {", "\nstatic pvr_ptr_t shadow_upload(")
+    return all(x in level for x in ("#define PLASMA_FLOOR_SLOTS 3", "plasma_floor[PLASMA_FLOOR_SLOTS];")) and all(x in fn for x in (
+        "d->render_class == WPN_RENDER_GRENADE && d->light_rgb565", "!needle && !grenade &&", "floor_quad_send(plasma_floor[i].quad, plasma_floor[i].colour);",
+        "blast_floors_draw();", "fire_floor_draw();", "coll_trace(p->pos,end,0,&hit)"))
+
+
+def blast_pin(level):
+    """The ligh tags: frag orange linear 45, plasma cyan late 30, radius 10; the blast follows the grenade definitions only."""
+    return all(x in level for x in (
+        "{ { 1.0f, 0.808f, 0.357f }, 10.0f, 45, 0 },", "{ { 0.525f, 0.953f, 0.976f }, 10.0f, 30, 1 },",
+        "const int kind = g0 && def == g0->projectile_def ? 0 : g1 && def == g1->projectile_def ? 1 : -1;", "if (kind < 0) return;",
+        "blast_light_note(id,pos);", "#define blast_light_note(def, pos) ((void)0)"))
+
+
+def preset_pin(level, menu_h):
+    """Performance and Balanced ON, Fidelity and Xtreme OFF, a custom mix follows Balanced: VIDEO_PRESETS + 1 bytes."""
+    m = re.search(r"muzzle_floor_by_preset\[VIDEO_PRESETS \+ 1\] = \{ ([0-9, ]+) \};", level)
+    return bool(m) and [int(x) for x in m.group(1).split(",")] == [1, 1, 0, 0, 1] and "#define VIDEO_PRESETS 4" in menu_h \
+        and "muzzle_floor_on = muzzle_floor_by_preset[video_preset_of(video)];" in level
+
+
+class Floor(unittest.TestCase):
+    def test_grenades_share_the_bolts_slots(self):
+        self.assertTrue(floor_pin(LEVEL))
+        self.assertFalse(floor_pin(LEVEL.replace("#define PLASMA_FLOOR_SLOTS 3", "#define PLASMA_FLOOR_SLOTS 2")))   # mutation
+        self.assertFalse(floor_pin(LEVEL.replace("d->render_class == WPN_RENDER_GRENADE && d->light_rgb565", "0")))   # mutation: no grenade candidate
+
+    def test_one_quad_sender_four_vertices(self):
+        fn = block(LEVEL, "static int floor_quad_send(", "\n}\n")
+        self.assertIn("verts_left -= 4; frame_vertices += 4; frame_triangles += 2;", fn)
+        self.assertIn("if (!sun_tex_ready()) return 0;", fn)   # the shared 2 KB sun texture: VRAM 0
+        self.assertIn("q[k][2] < near_z || q[k][2] > FAR_Z", fn)
+
+
+class Blast(unittest.TestCase):
+    def test_tags_and_hook(self):
+        self.assertTrue(blast_pin(LEVEL))
+        self.assertFalse(blast_pin(LEVEL.replace("10.0f, 45, 0 }", "10.0f, 30, 0 }")))   # mutation: the frag's duration
+        self.assertFalse(blast_pin(LEVEL.replace("if (kind < 0) return;", "")))   # mutation: every projectile would flash
+
+    def test_two_lights_one_trace_each(self):
+        self.assertIn("#define BLAST_LIGHTS_MAX 2", LEVEL)
+        fn = block(LEVEL, "static void blast_light_note(unsigned def, const float pos[3]) {", "\n}\n")
+        self.assertEqual(1, fn.count("coll_trace("))
+        self.assertIn("#define BLAST_FLOOR_HALF 3.0f", LEVEL)   # Lead 2026-11-23: the 10 wu light's floor quad clipped to 3 wu
+        self.assertIn("if (cinema_mode) return;", fn)   # no light in a cutscene
+
+    def test_objects_and_frame_lights_read_it(self):
+        for fn_name, needle in (("static void muzzle_glow_object(const float c[3], float r, objlight_lighting_t *L, float gain) {", "blast_level(b)"), ("static int muzzle_reaches(const float c[3], float r) {", "blast_level(b)"), ("static void muzzle_lights_push(void) {", "dynlight_frame_push(&dyn_frame, &l, cam);")):
+            fn = block(LEVEL, fn_name, "\n}\n")
+            self.assertIn("BLAST_LIGHTS_MAX", fn, fn_name)
+            self.assertIn(needle, fn, fn_name)
+
+    def test_never_in_the_bump_pass_or_mp(self):
+        fn = block(LEVEL, "static void torch_muzzle_frame(void) {", "\n}\n")
+        self.assertNotIn("blast", fn)   # the keep pool is 3.5 wu: a 10 wu light would grow the cell cut
+        a = LEVEL.index("static void blast_light_note(unsigned def")
+        self.assertLess(LEVEL.rindex("#if !DCE_MULTIPLAYER", 0, a), a)   # inside the campaign-only light region (the MP build has a stub)
+
+
+class PlayerFire(unittest.TestCase):
+    def test_one_byte_a_preset(self):
+        self.assertTrue(preset_pin(LEVEL, MENU_H))
+        self.assertFalse(preset_pin(LEVEL.replace("{ 1, 1, 0, 0, 1 }", "{ 1, 1, 1, 0, 1 }"), MENU_H))   # mutation: Fidelity on
+
+    def test_the_quad(self):
+        fn = block(LEVEL, "static void fire_floor_draw(void) {", "\n}\n")
+        self.assertIn("muzzle_lights[k].owner == -1 && gameplay.tick - muzzle_lights[k].tick <= 1u", fn)   # the player's shot tick and the next (the light's own life)
+        self.assertEqual(1, fn.count("coll_trace("))   # one trace a tick, cached per tick
+        self.assertIn("fire_floor_tick != gameplay.tick", fn)
+        self.assertIn("player_vehicle >= 0", fn)
+        self.assertIn("#define MUZZLE_FLOOR_LEVEL 0.35f", LEVEL)
+
+
+class BumpSlot(unittest.TestCase):
+    def test_any_owner_one_light(self):
+        fn = block(LEVEL, "static void torch_muzzle_frame(void) {", "\n}\n")
+        self.assertNotIn("m->owner != -1 ||", fn)
+        self.assertIn("if (m->owner != -1 && d - muzzle_light_def[m->kind].radius >= TORCH_BUMP_MUZZLE_MAX) continue;", fn)   # a flash no keep-pool cell can take
+        self.assertEqual(1, fn.count("torch_mz_w = 1.0f;"))   # the one light slot
+
+
+if __name__ == "__main__":
+    unittest.main()

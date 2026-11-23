@@ -207,10 +207,12 @@ class Runtime(unittest.TestCase):
         self.assertIn("if (torch_layer && (!torch_normal || !torch_bump_lit())) continue;", LEVEL)
         self.assertIn("if (torch_layer) { torch_bump_vertex = 1; detail_xf_chunk = NULL; }", LEVEL)   # the screen's vertex colours stay detail_fade_colour's
 
-    def test_gunfire_is_the_players_muzzle_light_only(self):
+    def test_gunfire_is_the_nearest_shooters_muzzle_light(self):   # #470: her 2026-11-23, any owner; was the player's only
         fn = block(LEVEL, "static void torch_muzzle_frame(void) {", "\n}\n")
         self.assertIn("if (!torch_bump_map || cinema_mode) return;", fn)   # off in a cutscene, off on a map without the pass
-        self.assertIn("m->owner != -1", fn)   # the player's weapon; no enemy flash
+        self.assertNotIn("if (!m->live || m->owner != -1", fn)   # no player gate any more (OpenCE weapons.c:2152-2185: the owner object makes the effect, whoever it is)
+        self.assertIn("if (m->owner != -1 && d - muzzle_light_def[m->kind].radius >= TORCH_BUMP_MUZZLE_MAX) continue;", fn)   # an enemy flash no keep-pool cell can take is skipped, the player's never
+        self.assertIn("if (d2 < best) { best = d2; pick = k; pv = v; }", fn)   # ONE light a frame: the nearest
         self.assertIn("gameplay.tick - m->tick > 1u", fn)   # lit on the shot's tick and the next (weapons.c:1054)
         self.assertIn("muzzle_light_def[m->kind].radius", fn)
         st = block(LEVEL, "static inline float torch_bump_strength(shz_vec3_t p) {", "\n}\n")
