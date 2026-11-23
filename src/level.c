@@ -2559,6 +2559,9 @@ static const float dbg_fog_grey[MENU_FOG_COLOUR_STEPS] = { 0.0f, 0.0f, 0.0f, 0.1
 static const float dbg_fog_reach[MENU_FOG_DIST_STEPS] = { 1.0f, 100.0f / 90.0f, 80.0f / 90.0f, 70.0f / 90.0f, 60.0f / 90.0f, 50.0f / 90.0f };
 #endif
 static unsigned dbg_bits;   /* MENU_DBG_* of the DEBUG / COMPARE / TOOLS tabs (dev images only), 0 in a release image */
+/* F-AI-RELEASE-ON (her order 2026-11-23, real-hardware hard test): the five AI toggles she tried in DEBUG > AI and found fine are ON in a release image, CAMPAIGN only (a match and Firefight keep the exact mover and today's AI);
+   a dev image keeps its rows (session only, default off) for A/B. The code is already in the image, only the flags change. GRENADE FLEE and the COMPARE toggles stay as they were (off). */
+#define AI_RELEASE_ON (MENU_DBG_DETOUR_MEMO | MENU_DBG_AI_UNREACHABLE | MENU_DBG_AI_SWARM | MENU_DBG_AI_DETOUR_BUDGET | MENU_DBG_AI_SKIP_ASYNC)
 /* CINEMA PERF (X10PERF=1 test image only, the lead's order 2026-10-30: the a10 x10 bridge shot fell from 30 fps on b10 to ~19 since b11). Each bit leaves one piece of a baked
  * scene's frame out, so she can flip it in the scene and watch the fps: hold L + R, D-pad up / down picks a row, A flips it (the line at the top of the screen says which). Once a
  * second the serial line gets "CPERF": fps, CPU ms per phase, the PVR's render ms and the vertices of each pass. Diagnostics only: X10PERF 0 (every other image) compiles the pad,
@@ -18522,11 +18525,12 @@ static void actor_veil_frame(float dt) {
     gameplay_set_awake_range(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on && !hide_off ? AI_AWAKE_RANGE : 0.0f);   /* a match: no distance cap (her rule; plan section 5) */
     gameplay_set_perception(PERCEPTION_NOW());   /* DEBUG COMPARE: ENEMY EYES FROM TAGS (session only, default off) */
     ai_set_grenade_flee((dbg_bits & MENU_DBG_GRENADE_FLEE) != 0);   /* #122 DEBUG RENDER: GRENADE FLEE (session only, default off: units ignore grenades) */
-    ai_set_unreachable(menu_dev_image && (dbg_bits & MENU_DBG_AI_UNREACHABLE) != 0);   /* #441 DEBUG AI > AI UNREACHABLE (session only, default off = today): OpenCE actor_perception_unreachable's 150 tick rule for the firing positions a unit could not walk to */
-    ai_set_skip_async(menu_dev_image && (dbg_bits & MENU_DBG_AI_SKIP_ASYNC) != 0);   /* #441 DEBUG AI > AI SKIP ASYNC (session only, default off = today): the corner skip's probe is a job the pump runs 3 mover calls a tick, the unit walks its leg until the answer */
-    ai_set_detour_budget(menu_dev_image && (dbg_bits & MENU_DBG_AI_DETOUR_BUDGET) != 0);   /* #441 DEBUG AI > AI DETOUR BUDGET (session only, default off = today): one detour ring a tick over all stuck units, the rest hold and ask again next tick */
-    ai_set_infection_swarm(menu_dev_image && (dbg_bits & MENU_DBG_AI_SWARM) != 0);   /* #441 DEBUG AI > AI INFECTION SWARM (session only, default off = today): the infection form walks at its target in a direct vector, OpenCE actor_type_infection.c:643-657 */
-    ai_set_detour_memo(menu_dev_image && (dbg_bits & MENU_DBG_DETOUR_MEMO) != 0);   /* #441 DEBUG AI > AI DETOUR MEMO (session only, default off = the detour rings, byte for byte) */
+    const unsigned ai_bits = menu_dev_image ? dbg_bits : (campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on ? AI_RELEASE_ON : 0u);   /* F-AI-RELEASE-ON: a release image has no rows, the campaign gets the five ON */
+    ai_set_unreachable((ai_bits & MENU_DBG_AI_UNREACHABLE) != 0);   /* #441 DEBUG AI > AI UNREACHABLE (session only, default off = today): OpenCE actor_perception_unreachable's 150 tick rule for the firing positions a unit could not walk to */
+    ai_set_skip_async((ai_bits & MENU_DBG_AI_SKIP_ASYNC) != 0);   /* #441 DEBUG AI > AI SKIP ASYNC (session only, default off = today): the corner skip's probe is a job the pump runs 3 mover calls a tick, the unit walks its leg until the answer */
+    ai_set_detour_budget((ai_bits & MENU_DBG_AI_DETOUR_BUDGET) != 0);   /* #441 DEBUG AI > AI DETOUR BUDGET (session only, default off = today): one detour ring a tick over all stuck units, the rest hold and ask again next tick */
+    ai_set_infection_swarm((ai_bits & MENU_DBG_AI_SWARM) != 0);   /* #441 DEBUG AI > AI INFECTION SWARM (session only, default off = today): the infection form walks at its target in a direct vector, OpenCE actor_type_infection.c:643-657 */
+    ai_set_detour_memo((ai_bits & MENU_DBG_DETOUR_MEMO) != 0);   /* #441 DEBUG AI > AI DETOUR MEMO (session only, default off = the detour rings, byte for byte) */
     gameplay_set_move_groups(menu_dev_image && campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on ? (unsigned)((30 + menu_ai_move_hz_value() / 2) / menu_ai_move_hz_value()) : 1u);   /* #441 DEBUG AI > AI MOVE HZ: n = round(30 / Hz) (session only; 30 Hz = 1 = every tick, OpenCE: gameplay.c gp_move_groups) */
     gameplay_set_rate_tiers(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on && rate_video_ok && menu_ai_move_hz_tiers());   /* F-AI-RATE-TIER (her order 2026-11-20): the enemy walk NEAR 30 / FAR 20 / SUPER FAR 10 Hz by range, drawn interpolated; on at Performance, Balanced and a hand mix, off at Fidelity and Xtreme; DEBUG AI MOVE HZ other than TIERS = off (a release image always TIERS) */
     bipmove_set_surface_reject(!(dbg_bits & MENU_DBG_REJECT_OFF));   /* DEBUG COMPARE: SURFACE REJECT OFF (session only, default off = the reject is ON): the exact early out of q_test_surface */

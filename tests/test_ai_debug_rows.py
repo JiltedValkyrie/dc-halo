@@ -55,7 +55,7 @@ class Pins(unittest.TestCase):
 
     def test_rows_are_dev_only_unsaved_and_locked_in_a_match(self):
         level, menu, draw, mh = read("src/level.c"), read("src/menu.c"), read("src/menu_draw.c"), read("src/menu.h")
-        self.assertIn("ai_set_detour_memo(menu_dev_image && (dbg_bits & MENU_DBG_DETOUR_MEMO) != 0);", level)
+        self.assertIn("ai_set_detour_memo((ai_bits & MENU_DBG_DETOUR_MEMO) != 0);", level)
         self.assertIn("gameplay_set_move_groups(menu_dev_image && campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on ? (unsigned)((30 + menu_ai_move_hz_value() / 2) / menu_ai_move_hz_value()) : 1u);", level)
         self.assertIn("menu_ai_move_hz = MENU_AI_HZ_DEFAULT_IDX;", menu)   # a release image keeps 30
         self.assertIn("int menu_ai_move_hz = MENU_AI_HZ_DEFAULT_IDX;", menu)
@@ -75,7 +75,7 @@ class Pins(unittest.TestCase):
         self.assertIn("#define UNR_TICKS 150u", ai)   # OpenCE actor_perception.c:4351-4355: 150 ticks
         self.assertIn("if (unreach_on && unreach_marked(e->first_position + i, a->kind)) { unr_stat[1]++; marked_skipped++; continue; }", ai)
         self.assertIn("else if (unreach_on && unr_all_marked) {", ai)   # hold when every position is marked
-        self.assertIn("ai_set_unreachable(menu_dev_image && (dbg_bits & MENU_DBG_AI_UNREACHABLE) != 0);", level)
+        self.assertIn("ai_set_unreachable((ai_bits & MENU_DBG_AI_UNREACHABLE) != 0);", level)
         self.assertIn('*label = "AI UNREACHABLE";', draw)
         self.assertNotIn("UNREACHABLE", read("src/settings.c"))
 
@@ -97,7 +97,7 @@ class DetourBudget(unittest.TestCase):
         self.assertIn("if (nc->detour_ring && !detour_budget_take(nc)) {", ai)
         self.assertIn("if (detour_budget_take(nc)) found = detour_search(w, a, nc, target, dest);", ai)
         self.assertIn("detour_budget_left = DETOUR_BUDGET;", ai)
-        self.assertIn("ai_set_detour_budget(menu_dev_image && (dbg_bits & MENU_DBG_AI_DETOUR_BUDGET) != 0);", level)
+        self.assertIn("ai_set_detour_budget((ai_bits & MENU_DBG_AI_DETOUR_BUDGET) != 0);", level)
         self.assertIn('*label = "AI DETOUR BUDGET";', draw)
         self.assertNotIn("DETOUR_BUDGET", read("src/settings.c"))   # session only
 
@@ -122,7 +122,7 @@ class SkipAsync(unittest.TestCase):
         self.assertIn("if (skip_async_on && probe_start_fn && w && w->body_trace && nc->index < nc->count && nc->phase == 0 && !gp_kind_flies(a->kind)) {", ai)
         self.assertIn("nc->plan_gen != skip_wait[q].plan_gen", ai)   # an answer of an older plan is dropped
         self.assertIn("(aiq[k].caller==AI_PROBE_SKIP)==(pass==1)", level)   # the pick's jobs run before the skip's
-        self.assertIn("ai_set_skip_async(menu_dev_image && (dbg_bits & MENU_DBG_AI_SKIP_ASYNC) != 0);", level)
+        self.assertIn("ai_set_skip_async((ai_bits & MENU_DBG_AI_SKIP_ASYNC) != 0);", level)
         self.assertIn('*label = "AI SKIP ASYNC";', draw)
         self.assertNotIn("SKIP_ASYNC", read("src/settings.c"))   # session only
 
@@ -145,7 +145,7 @@ class InfectionSwarm(unittest.TestCase):
         ai, level, draw, menu = read("src/ai.c"), read("src/level.c"), read("src/menu_draw.c"), read("src/menu.c")
         self.assertIn("static int infection_swarm_on;", ai)
         self.assertIn("if (infection_swarm_on && a->kind == GP_INFECTION) {", ai)
-        self.assertIn("ai_set_infection_swarm(menu_dev_image && (dbg_bits & MENU_DBG_AI_SWARM) != 0);", level)
+        self.assertIn("ai_set_infection_swarm((ai_bits & MENU_DBG_AI_SWARM) != 0);", level)
         self.assertIn('*label = "AI INFECTION SWARM";', draw)
         self.assertIn("case VROW_DEBUG_AI_SWARM:", menu)
         self.assertNotIn("SWARM", read("src/settings.c"))   # session only
@@ -192,6 +192,25 @@ class InfectionSwarm(unittest.TestCase):
         self.assertEqual(swarm["probes"], 0)
         self.assertEqual(steered["struck"], swarm["struck"])
         self.assertAlmostEqual(steered["closest"], swarm["closest"], places=2)
+
+
+class ReleaseOn(unittest.TestCase):
+    """F-AI-RELEASE-ON (her order 2026-11-23): a release image has no DEBUG rows; the five AI toggles she tried are ON in the CAMPAIGN, the dev rows keep their session-only default off."""
+    def test_release_mask_is_the_five_and_campaign_only(self):
+        level = read("src/level.c")
+        self.assertIn("#define AI_RELEASE_ON (MENU_DBG_DETOUR_MEMO | MENU_DBG_AI_UNREACHABLE | MENU_DBG_AI_SWARM | MENU_DBG_AI_DETOUR_BUDGET | MENU_DBG_AI_SKIP_ASYNC)", level)
+        self.assertIn("const unsigned ai_bits = menu_dev_image ? dbg_bits : (campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on ? AI_RELEASE_ON : 0u);", level)
+        self.assertNotIn("ai_set_infection_swarm(menu_dev_image", level)   # the setters read ai_bits now
+        mask = level[level.index("#define AI_RELEASE_ON"):].splitlines()[0]
+        for not_in in ("GRENADE_FLEE", "BSP_CHUNKS", "PERCEPTION", "HIDE_OFF"):
+            self.assertNotIn(not_in, mask)   # the diagnostics and the compare toggles stay off
+        self.assertIn("ai_set_grenade_flee((dbg_bits & MENU_DBG_GRENADE_FLEE) != 0);", level)   # untouched
+
+    def test_gate_mutation_is_caught(self):
+        gate = "(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on ? AI_RELEASE_ON : 0u)"
+        level = read("src/level.c")
+        self.assertIn(gate, level)
+        self.assertNotIn(gate, level.replace("campaign_mode && !firefight_mode && !mp_mode", "campaign_mode && !firefight_mode"))   # mutation: a match would get the ON set
 
 
 if __name__ == "__main__":
