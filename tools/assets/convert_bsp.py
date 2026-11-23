@@ -84,6 +84,10 @@ RATIO = 1.0       # fraction of triangles kept per chunk (1: Halo's own triangle
 # the lightmap split. The user's ruling 2026-10-18: no split there, and halo-64's quadric decimator (tools/assets/decimate.py, the one
 # convert_models uses; not MeshLab, whose collapses left texture slivers) down to 60% per chunk. Chunk outlines are locked (no cracks).
 BSP_RATIO = {"a10_space": 0.4}
+# #200 (F-POA-REGISTRY): the collapse above took the PILLAR OF AUTUMN lettering away (its two plates are isolated 4 triangle quads, a flat
+# quad costs the quadric nothing, so they collapsed to 0 triangles and the BSP had no surface drawing poa-registry). A shader named here keeps
+# its source triangles through the collapse (the collapse still runs over them, so every other chunk's triangles stay byte for byte).
+DECIMATE_KEEP = {"scenery\\vehicles\\poa\\shaders\\poa-registry"}
 HALO64_DECIMATE = {"a10_space"}   # BSPs decimated with halo-64's collapse instead of MeshLab, one collapse per cluster over all its materials
 # (decimate_cluster_halo64). History (2026-10-18): per material with unlocked edges 12390 -> 5543 was a "triangle disaster" on the user's
 # boot; per material locked only 8147; per cluster locked 7394 (the BSP's open edges, texture seams and fold checks are the floor: a lower
@@ -2075,6 +2079,8 @@ def convert(m, entry, tag_by_id, with_obj=False):
         if USE_HALO64:   # one collapse per cluster over all its materials: their borders weld by position and move together
             joint = [mi for mi in prepared if (ci, mi) not in OVERRIDE]
             for mi, idx in decimate_cluster_halo64([prepared[mi][1] for mi in joint], [prepared[mi][2] for mi in joint], RATIO).items():
+                if mats[joint[mi]]["shader_path"] in DECIMATE_KEEP:
+                    continue   # DECIMATE_KEEP: the source triangles stay
                 ss, v, _, v_in, vn_in = prepared[joint[mi]]
                 prepared[joint[mi]] = (ss, v, idx, v_in, vn_in)
             for mi in joint:   # then the lightmap split on the collapsed triangles (v is still the material's own vertex list, vn_in its normals)
