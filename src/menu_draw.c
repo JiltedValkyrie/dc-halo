@@ -1824,7 +1824,7 @@ static int net_indicator(const page_t *p, const menu_net_view_t *v, const char *
     case NET_IND_LEAVING: word = "LEAVING"; quality = NET_Q_OKAY; break;
     case NET_IND_LOST: word = "CONNECTION LOST"; quality = NET_Q_BAD; break;
     case NET_IND_WAITING: word = "ONLINE"; quality = v->ind.quality; break;
-    case NET_IND_ONLINE: word = v->held && v->link == NET_LINK_MODEM ? "PHONE LINE IN USE" : "ONLINE"; quality = v->ind.quality; ms = v->ind.ping_ms == NET_PING_NONE ? -1 : v->ind.ping_ms; break;
+    case NET_IND_ONLINE: word = v->held && v->link == NET_LINK_MODEM ? "LINE IN USE" : "ONLINE"; quality = v->ind.quality; ms = v->ind.ping_ms == NET_PING_NONE ? -1 : v->ind.ping_ms; break;
     default: if (v->lost) { word = offline; quality = NET_Q_BAD; } break;
     }
     if (!word) return 0;

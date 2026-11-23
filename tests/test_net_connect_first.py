@@ -146,11 +146,11 @@ class Wiring(unittest.TestCase):
         self.assertEqual(2, mn.count("(net_link_state() != NET_L_DOWN && !(connect_on && net_link_state() == NET_L_UP))"))
         draw = read("src/menu_draw.c")
         self.assertIn("const int xdim = find && m->mp_net.busy && !m->mp_net.held;", draw)
-        self.assertIn('"PHONE LINE IN USE"', draw)   # the modem's line is said where the dot is
+        self.assertIn('"LINE IN USE"', draw)   # the modem's line is said where the dot is
 
     def test_phone_line_text_is_translated(self):
         for lang in ("en", "de", "el", "fr", "it", "ja", "pt", "ru"):
-            self.assertIn("PHONE LINE IN USE", read("src/lang_%s.json" % lang), lang)
+            self.assertIn('"text": "LINE IN USE"', read("src/lang_%s.json" % lang), lang)
 
     def test_mutations_are_caught(self):
         mn = self._menu_net()
