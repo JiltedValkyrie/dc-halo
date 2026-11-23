@@ -35,7 +35,7 @@ class ShippedFilesTests(unittest.TestCase):
             raw = json.loads(p.read_text(encoding="utf-8"))
             self.assertEqual(raw["name"], "Recommended Settings", p.name)
             self.assertEqual(raw["id"][14], "5", f"{p.name}: id is a uuid5 derived from her version id")
-            self.assertEqual(sorted(raw), ["actors", "baseline", "created_utc", "id", "name", "placements", "schema", "source_fingerprint", "spawns"], p.name)
+            self.assertEqual(sorted(k for k in raw if k != "cameras"), ["actors", "baseline", "created_utc", "id", "name", "placements", "schema", "source_fingerprint", "spawns"], p.name)   # cameras: a10 only, her saved camera edits (2026-11-22)
             self.assertEqual(p.read_text(encoding="utf-8"), json.dumps(raw, indent=2, sort_keys=True) + "\n", p.name)   # the tool's format
 
     def test_the_a10_file_keeps_her_saved_departures(self):
@@ -46,7 +46,7 @@ class ShippedFilesTests(unittest.TestCase):
         for tank in (63, 64, 68):
             self.assertNotIn("offset", by[("scenery", tank)])                          # back at the scenario spot
         self.assertNotIn(("scenery", 181), by)                                         # bsp5_bank enabled as she re-enabled it
-        self.assertEqual(sum(1 for r in raw["spawns"] if r.get("disabled")), 11)       # the 11 bridge / crossfire crew she turned off
+        self.assertEqual(sum(1 for r in raw["spawns"] if r.get("disabled")), 10)       # the 10 bridge / crossfire crew she turned off (11 until her 2026-11-22 save)
         tubes = [r for r in raw["placements"] if r.get("draw_off")]
         self.assertTrue(tubes)                                                         # she ticked Draw: off herself (cryotube machines, tag 1675), shipped as saved
         self.assertEqual({(r["kind"], r["model_tag"]) for r in tubes}, {("machine", 1675)})

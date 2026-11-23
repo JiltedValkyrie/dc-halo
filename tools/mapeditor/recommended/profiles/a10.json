@@ -11,9 +11,12 @@
       "lod": "low",
       "object_index": 209,
       "object_name": "x10_pelican_1",
-      "scene": "x10"
+      "representation": "card",
+      "scene": "x10",
+      "variant": 0
     },
     {
+      "hero": "on",
       "object_index": 210,
       "object_name": "johnson",
       "representation": "mesh",
@@ -54,15 +57,54 @@
       "scene": "x10"
     },
     {
+      "hero": "off",
+      "object_index": 219,
+      "object_name": "grunt_2",
+      "scene": "x10"
+    },
+    {
+      "hero": "off",
+      "object_index": 220,
+      "object_name": "grunt_3",
+      "scene": "x10"
+    },
+    {
+      "hero": "off",
+      "object_index": 221,
+      "object_name": "grunt_4",
+      "scene": "x10"
+    },
+    {
+      "hero": "off",
+      "object_index": 222,
+      "object_name": "grunt_5",
+      "scene": "x10"
+    },
+    {
+      "hero": "off",
+      "lod": "low",
+      "object_index": 223,
+      "object_name": "grunt_6",
+      "scene": "x10"
+    },
+    {
+      "hero": "off",
       "lod": "low",
       "object_index": 224,
       "object_name": "grunt_7",
       "scene": "x10"
     },
     {
+      "hero": "off",
       "lod": "low",
       "object_index": 225,
       "object_name": "grunt_8",
+      "scene": "x10"
+    },
+    {
+      "hero": "off",
+      "object_index": 226,
+      "object_name": "grunt_1",
       "scene": "x10"
     },
     {
@@ -99,6 +141,11 @@
       "lod": "low",
       "object_index": 244,
       "object_name": "x10_scorpion_1",
+      "offset": [
+        -2.6,
+        0.0,
+        0.0
+      ],
       "representation": "mesh",
       "scene": "x10"
     },
@@ -308,12 +355,6 @@
     },
     {
       "lod": "low",
-      "object_index": 290,
-      "object_name": "x10_warthog_1a",
-      "scene": "x10"
-    },
-    {
-      "lod": "low",
       "object_index": 291,
       "object_name": "x10_warthog_1b",
       "scene": "x10"
@@ -404,6 +445,11 @@
       "lod": "low",
       "object_index": 301,
       "object_name": "x10_tank_1a",
+      "offset": [
+        -4.5,
+        -0.9,
+        0.2
+      ],
       "representation": "card",
       "scene": "x10"
     },
@@ -479,22 +525,36 @@
       "scene": "x10"
     },
     {
+      "hero": "off",
       "lod": "low",
       "object_index": 312,
       "object_name": "grunt_9",
       "scene": "x10"
     },
     {
+      "hero": "off",
+      "object_index": 313,
+      "object_name": "grunt_10",
+      "scene": "x10"
+    },
+    {
+      "hero": "off",
+      "object_index": 314,
+      "object_name": "grunt_11",
+      "scene": "x10"
+    },
+    {
+      "hero": "off",
       "lod": "low",
       "object_index": 315,
       "object_name": "grunt_12",
       "scene": "x10"
     },
     {
-      "cutscene_hidden": true,
       "lod": "low",
       "object_index": 316,
       "object_name": "x10_pelican_3",
+      "representation": "card",
       "scene": "x10"
     },
     {
@@ -540,6 +600,12 @@
       "scene": "x10"
     },
     {
+      "object_index": 342,
+      "object_name": "dave",
+      "scene": "x20",
+      "variant": 11
+    },
+    {
       "object_index": 352,
       "object_name": "marine_x30_4",
       "scene": "x30",
@@ -577,8 +643,42 @@
     }
   ],
   "baseline": "6539e46cae7696042158c97414e28fd13c9020754e9ea8fa98e6fd34d851f57c",
-  "created_utc": "2026-11-10T16:13:33.104983+00:00",
-  "id": "8f8cba9c-b03d-5e4a-8315-3c0bc3fc6d51",
+  "cameras": [
+    {
+      "eye": [
+        -19.6,
+        8.43,
+        1.42
+      ],
+      "fov": 99.3,
+      "index": 37,
+      "lead_ok": true,
+      "needs_lead": true,
+      "pitch": -7.79,
+      "roll": 4.72,
+      "scene": "x10",
+      "tick0": 3962,
+      "yaw": 148.61
+    },
+    {
+      "eye": [
+        -23.17,
+        6.26,
+        1.08
+      ],
+      "fov": 99.3,
+      "index": 39,
+      "lead_ok": true,
+      "needs_lead": true,
+      "pitch": 0.48,
+      "roll": 0.13,
+      "scene": "x10",
+      "tick0": 4262,
+      "yaw": -164.66
+    }
+  ],
+  "created_utc": "2026-11-23T01:25:09.354724+00:00",
+  "id": "a8d044b3-0a5f-58bd-ad90-102e7d027ccd",
   "name": "Recommended Settings",
   "placements": [
     {
@@ -2217,12 +2317,6 @@
       "encounter": "bridge",
       "id": 37,
       "squad": "pod_crewman_4"
-    },
-    {
-      "disabled": true,
-      "encounter": "bridge",
-      "id": 38,
-      "squad": "pod_crewman_5"
     },
     {
       "disabled": true,

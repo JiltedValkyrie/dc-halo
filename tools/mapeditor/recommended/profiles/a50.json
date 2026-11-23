@@ -1,10 +1,190 @@
 {
   "actors": [],
   "baseline": "b32454902e7b2f67a5aba4be5d831f83551241b0bed21418a3e834a583a5229f",
-  "created_utc": "2026-11-05T03:04:10.627166+00:00",
-  "id": "1c562bd6-1416-5211-ada1-dc2dc167845c",
+  "created_utc": "2026-11-13T03:20:53.153072+00:00",
+  "id": "7fd1dde6-792b-5b5c-b3d0-e34521d7651e",
   "name": "Recommended Settings",
   "placements": [
+    {
+      "block_index": 0,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #0",
+      "pos": [
+        10.711600303649902,
+        -32.83620071411133,
+        87.61070251464844
+      ]
+    },
+    {
+      "block_index": 2,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #2",
+      "pos": [
+        15.572999954223633,
+        -21.64697265625,
+        87.23160552978516
+      ]
+    },
+    {
+      "block_index": 3,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #3",
+      "pos": [
+        -3.9104199409484863,
+        -19.54159927368164,
+        88.17523956298828
+      ]
+    },
+    {
+      "block_index": 4,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #4",
+      "pos": [
+        9.625418663024902,
+        -12.739460945129395,
+        90.01567840576172
+      ]
+    },
+    {
+      "block_index": 5,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #5",
+      "pos": [
+        3.7710025310516357,
+        -13.454099655151367,
+        89.99020385742188
+      ]
+    },
+    {
+      "block_index": 6,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #6",
+      "pos": [
+        14.085399627685547,
+        -18.080280303955078,
+        87.59667205810547
+      ]
+    },
+    {
+      "block_index": 7,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #7",
+      "pos": [
+        4.059485912322998,
+        -40.92262268066406,
+        88.44554138183594
+      ]
+    },
+    {
+      "block_index": 9,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #9",
+      "pos": [
+        -1.2265889644622803,
+        -19.037567138671875,
+        87.38165283203125
+      ]
+    },
+    {
+      "block_index": 10,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #10",
+      "pos": [
+        -1.7448396682739258,
+        -39.13676834106445,
+        88.26907348632812
+      ]
+    },
+    {
+      "block_index": 12,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #12",
+      "pos": [
+        21.275495529174805,
+        -28.650484085083008,
+        88.82244873046875
+      ]
+    },
+    {
+      "block_index": 13,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #13",
+      "pos": [
+        24.86383056640625,
+        -15.353601455688477,
+        90.0649185180664
+      ]
+    },
+    {
+      "block_index": 15,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #15",
+      "pos": [
+        34.9588508605957,
+        -21.179533004760742,
+        88.76336669921875
+      ]
+    },
+    {
+      "block_index": 16,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #16",
+      "pos": [
+        -9.889528274536133,
+        -20.460012435913086,
+        90.95122528076172
+      ]
+    },
+    {
+      "block_index": 18,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #18",
+      "pos": [
+        -8.890237808227539,
+        -40.403289794921875,
+        89.17218017578125
+      ]
+    },
+    {
+      "block_index": 21,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #21",
+      "pos": [
+        -23.38607406616211,
+        -22.105396270751953,
+        90.63501739501953
+      ]
+    },
     {
       "block_index": 22,
       "disabled": true,
@@ -15,6 +195,18 @@
         -20.79591941833496,
         -26.739952087402344,
         90.40618133544922
+      ]
+    },
+    {
+      "block_index": 24,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #24",
+      "pos": [
+        -10.691900253295898,
+        -28.270992279052734,
+        89.97227478027344
       ]
     },
     {
@@ -42,6 +234,18 @@
       ]
     },
     {
+      "block_index": 28,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #28",
+      "pos": [
+        -1.082170009613037,
+        -25.393003463745117,
+        87.35411834716797
+      ]
+    },
+    {
       "block_index": 30,
       "disabled": true,
       "kind": "scenery",
@@ -51,6 +255,54 @@
         13.051034927368164,
         -0.9563602805137634,
         99.0121078491211
+      ]
+    },
+    {
+      "block_index": 32,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #32",
+      "pos": [
+        -6.05728006362915,
+        34.98929977416992,
+        97.21792602539062
+      ]
+    },
+    {
+      "block_index": 34,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #34",
+      "pos": [
+        -4.512560844421387,
+        34.19227600097656,
+        97.93666076660156
+      ]
+    },
+    {
+      "block_index": 35,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #35",
+      "pos": [
+        1.9605880975723267,
+        38.89182662963867,
+        97.53218841552734
+      ]
+    },
+    {
+      "block_index": 36,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #36",
+      "pos": [
+        -11.946051597595215,
+        30.29901885986328,
+        96.0254898071289
       ]
     },
     {
@@ -66,15 +318,51 @@
       ]
     },
     {
-      "block_index": 39,
+      "block_index": 38,
       "disabled": true,
       "kind": "scenery",
       "model_tag": 2645,
-      "name": "a50_rock_large #39",
+      "name": "a50_rock_large #38",
       "pos": [
-        5.3334431648254395,
-        -23.2822322845459,
-        87.91888427734375
+        25.316499710083008,
+        10.18239974975586,
+        100.23351287841797
+      ]
+    },
+    {
+      "block_index": 40,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #40",
+      "pos": [
+        0.23743987083435059,
+        -21.74817657470703,
+        87.11180877685547
+      ]
+    },
+    {
+      "block_index": 41,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #41",
+      "pos": [
+        -1.0143786668777466,
+        -21.939056396484375,
+        87.21066284179688
+      ]
+    },
+    {
+      "block_index": 42,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #42",
+      "pos": [
+        -17.21925926208496,
+        -34.75141906738281,
+        89.43474578857422
       ]
     },
     {
@@ -106,6 +394,18 @@
       ]
     },
     {
+      "block_index": 47,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #47",
+      "pos": [
+        6.172255039215088,
+        -29.691665649414062,
+        87.06631469726562
+      ]
+    },
+    {
       "block_index": 48,
       "disabled": true,
       "kind": "scenery",
@@ -127,6 +427,18 @@
         8.335040092468262,
         -26.35639190673828,
         88.01920318603516
+      ]
+    },
+    {
+      "block_index": 50,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #50",
+      "pos": [
+        3.884608030319214,
+        -27.027944564819336,
+        87.19781494140625
       ]
     },
     {
@@ -154,6 +466,18 @@
       ]
     },
     {
+      "block_index": 53,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #53",
+      "pos": [
+        -17.2883243560791,
+        -30.82686424255371,
+        89.3851089477539
+      ]
+    },
+    {
       "block_index": 55,
       "disabled": true,
       "kind": "scenery",
@@ -175,6 +499,18 @@
         16.176759719848633,
         3.6148831844329834,
         99.76104736328125
+      ]
+    },
+    {
+      "block_index": 57,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #57",
+      "pos": [
+        20.581457138061523,
+        1.3993785381317139,
+        99.73039245605469
       ]
     },
     {
@@ -214,6 +550,18 @@
       ]
     },
     {
+      "block_index": 61,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #61",
+      "pos": [
+        19.701353073120117,
+        4.759986877441406,
+        99.77351379394531
+      ]
+    },
+    {
       "block_index": 62,
       "disabled": true,
       "kind": "scenery",
@@ -250,6 +598,18 @@
       ]
     },
     {
+      "block_index": 65,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #65",
+      "pos": [
+        11.184500694274902,
+        23.457685470581055,
+        101.90406036376953
+      ]
+    },
+    {
       "block_index": 66,
       "disabled": true,
       "kind": "scenery",
@@ -259,6 +619,54 @@
         12.98935317993164,
         29.144079208374023,
         103.1773681640625
+      ]
+    },
+    {
+      "block_index": 67,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #67",
+      "pos": [
+        29.389877319335938,
+        32.03572463989258,
+        100.96661376953125
+      ]
+    },
+    {
+      "block_index": 69,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #69",
+      "pos": [
+        17.356807708740234,
+        10.39351749420166,
+        100.1355209350586
+      ]
+    },
+    {
+      "block_index": 70,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #70",
+      "pos": [
+        17.297941207885742,
+        16.591259002685547,
+        100.2311782836914
+      ]
+    },
+    {
+      "block_index": 71,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #71",
+      "pos": [
+        15.332791328430176,
+        17.184415817260742,
+        102.02466583251953
       ]
     },
     {
@@ -274,6 +682,30 @@
       ]
     },
     {
+      "block_index": 73,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #73",
+      "pos": [
+        27.600204467773438,
+        31.02411651611328,
+        100.89775848388672
+      ]
+    },
+    {
+      "block_index": 74,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #74",
+      "pos": [
+        32.73217010498047,
+        24.083261489868164,
+        100.04283905029297
+      ]
+    },
+    {
       "block_index": 75,
       "disabled": true,
       "kind": "scenery",
@@ -286,6 +718,138 @@
       ]
     },
     {
+      "block_index": 76,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #76",
+      "pos": [
+        29.986835479736328,
+        12.230481147766113,
+        102.04573822021484
+      ]
+    },
+    {
+      "block_index": 77,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #77",
+      "pos": [
+        33.80839157104492,
+        -29.180156707763672,
+        87.24626159667969
+      ]
+    },
+    {
+      "block_index": 78,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #78",
+      "pos": [
+        33.742759704589844,
+        -29.046188354492188,
+        87.24394989013672
+      ]
+    },
+    {
+      "block_index": 80,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #80",
+      "pos": [
+        35.514156341552734,
+        -22.17954444885254,
+        88.50880432128906
+      ]
+    },
+    {
+      "block_index": 81,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #81",
+      "pos": [
+        -3.518404245376587,
+        -39.288333892822266,
+        87.84990692138672
+      ]
+    },
+    {
+      "block_index": 82,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #82",
+      "pos": [
+        -13.732976913452148,
+        -30.03708839416504,
+        89.62335968017578
+      ]
+    },
+    {
+      "block_index": 83,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #83",
+      "pos": [
+        -24.809555053710938,
+        -33.74601364135742,
+        89.18231964111328
+      ]
+    },
+    {
+      "block_index": 84,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #84",
+      "pos": [
+        -22.91727066040039,
+        -23.68092155456543,
+        90.96475219726562
+      ]
+    },
+    {
+      "block_index": 85,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #85",
+      "pos": [
+        -19.65810203552246,
+        -18.951309204101562,
+        90.21699523925781
+      ]
+    },
+    {
+      "block_index": 86,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #86",
+      "pos": [
+        -15.696176528930664,
+        -21.330612182617188,
+        91.87333679199219
+      ]
+    },
+    {
+      "block_index": 87,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #87",
+      "pos": [
+        -14.786462783813477,
+        -21.263044357299805,
+        91.98684692382812
+      ]
+    },
+    {
       "block_index": 88,
       "disabled": true,
       "kind": "scenery",
@@ -295,6 +859,126 @@
         -17.32634162902832,
         -21.764589309692383,
         91.50318908691406
+      ]
+    },
+    {
+      "block_index": 89,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #89",
+      "pos": [
+        -17.429067611694336,
+        -30.12970733642578,
+        89.38447570800781
+      ]
+    },
+    {
+      "block_index": 90,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #90",
+      "pos": [
+        -28.268131256103516,
+        -16.319149017333984,
+        90.42969512939453
+      ]
+    },
+    {
+      "block_index": 91,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #91",
+      "pos": [
+        -26.768590927124023,
+        0.148492693901062,
+        93.75578308105469
+      ]
+    },
+    {
+      "block_index": 92,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #92",
+      "pos": [
+        -26.6242733001709,
+        0.7243595719337463,
+        93.94098663330078
+      ]
+    },
+    {
+      "block_index": 93,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #93",
+      "pos": [
+        -24.5916805267334,
+        8.388858795166016,
+        94.9036865234375
+      ]
+    },
+    {
+      "block_index": 94,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #94",
+      "pos": [
+        -24.55049705505371,
+        6.920015335083008,
+        95.20486450195312
+      ]
+    },
+    {
+      "block_index": 95,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #95",
+      "pos": [
+        -23.986143112182617,
+        3.9357829093933105,
+        95.30982208251953
+      ]
+    },
+    {
+      "block_index": 96,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #96",
+      "pos": [
+        -10.367083549499512,
+        -2.0603373050689697,
+        97.25183868408203
+      ]
+    },
+    {
+      "block_index": 97,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #97",
+      "pos": [
+        -32.14957809448242,
+        -24.410627365112305,
+        88.72250366210938
+      ]
+    },
+    {
+      "block_index": 98,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #98",
+      "pos": [
+        -31.868999481201172,
+        -25.497039794921875,
+        88.67222595214844
       ]
     },
     {
@@ -334,6 +1018,18 @@
       ]
     },
     {
+      "block_index": 105,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #105",
+      "pos": [
+        -5.474030494689941,
+        15.098713874816895,
+        94.92455291748047
+      ]
+    },
+    {
       "block_index": 106,
       "disabled": true,
       "kind": "scenery",
@@ -343,6 +1039,66 @@
         -5.83713960647583,
         15.627948760986328,
         94.8967514038086
+      ]
+    },
+    {
+      "block_index": 107,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #107",
+      "pos": [
+        -4.084684371948242,
+        11.87877368927002,
+        94.97089385986328
+      ]
+    },
+    {
+      "block_index": 108,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #108",
+      "pos": [
+        -9.075429916381836,
+        16.832138061523438,
+        93.61279296875
+      ]
+    },
+    {
+      "block_index": 109,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #109",
+      "pos": [
+        -10.433491706848145,
+        16.62232208251953,
+        93.13441467285156
+      ]
+    },
+    {
+      "block_index": 110,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #110",
+      "pos": [
+        -23.238460540771484,
+        18.263120651245117,
+        95.35545349121094
+      ]
+    },
+    {
+      "block_index": 111,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #111",
+      "pos": [
+        -23.810495376586914,
+        12.592906951904297,
+        96.4306411743164
       ]
     },
     {
@@ -358,6 +1114,18 @@
       ]
     },
     {
+      "block_index": 113,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #113",
+      "pos": [
+        -2.0918233394622803,
+        20.401887893676758,
+        98.20226287841797
+      ]
+    },
+    {
       "block_index": 114,
       "disabled": true,
       "kind": "scenery",
@@ -367,6 +1135,18 @@
         21.360092163085938,
         4.1894097328186035,
         99.83246612548828
+      ]
+    },
+    {
+      "block_index": 115,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #115",
+      "pos": [
+        -2.808539390563965,
+        -0.05127732455730438,
+        96.32528686523438
       ]
     },
     {
@@ -382,6 +1162,30 @@
       ]
     },
     {
+      "block_index": 117,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #117",
+      "pos": [
+        -15.982134819030762,
+        8.024332046508789,
+        94.85338592529297
+      ]
+    },
+    {
+      "block_index": 118,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #118",
+      "pos": [
+        -14.824504852294922,
+        7.294560432434082,
+        94.49983978271484
+      ]
+    },
+    {
       "block_index": 119,
       "disabled": true,
       "kind": "scenery",
@@ -391,6 +1195,54 @@
         4.537769794464111,
         -33.21251678466797,
         87.17715454101562
+      ]
+    },
+    {
+      "block_index": 120,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #120",
+      "pos": [
+        1.6996004581451416,
+        -24.762083053588867,
+        87.0750732421875
+      ]
+    },
+    {
+      "block_index": 121,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #121",
+      "pos": [
+        12.767951011657715,
+        -28.479202270507812,
+        87.31917572021484
+      ]
+    },
+    {
+      "block_index": 122,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #122",
+      "pos": [
+        23.73935317993164,
+        -36.70736312866211,
+        87.73418426513672
+      ]
+    },
+    {
+      "block_index": 123,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #123",
+      "pos": [
+        27.773046493530273,
+        -19.522552490234375,
+        88.73826599121094
       ]
     },
     {
@@ -406,6 +1258,18 @@
       ]
     },
     {
+      "block_index": 127,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #127",
+      "pos": [
+        23.449909210205078,
+        3.5229108333587646,
+        100.23603057861328
+      ]
+    },
+    {
       "block_index": 129,
       "disabled": true,
       "kind": "scenery",
@@ -415,6 +1279,54 @@
         33.301483154296875,
         12.130593299865723,
         102.69988250732422
+      ]
+    },
+    {
+      "block_index": 132,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #132",
+      "pos": [
+        40.7210693359375,
+        27.397424697875977,
+        102.78355407714844
+      ]
+    },
+    {
+      "block_index": 133,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #133",
+      "pos": [
+        35.727394104003906,
+        13.08582592010498,
+        102.98992919921875
+      ]
+    },
+    {
+      "block_index": 134,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #134",
+      "pos": [
+        22.973346710205078,
+        38.96037292480469,
+        102.64007568359375
+      ]
+    },
+    {
+      "block_index": 135,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #135",
+      "pos": [
+        15.874096870422363,
+        37.25190734863281,
+        102.3932876586914
       ]
     },
     {
@@ -442,6 +1354,102 @@
       ]
     },
     {
+      "block_index": 138,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #138",
+      "pos": [
+        20.69668197631836,
+        39.874820709228516,
+        102.56900024414062
+      ]
+    },
+    {
+      "block_index": 139,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #139",
+      "pos": [
+        -0.6321113705635071,
+        -39.2765007019043,
+        87.22312927246094
+      ]
+    },
+    {
+      "block_index": 140,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #140",
+      "pos": [
+        -0.63457190990448,
+        -39.660640716552734,
+        87.28640747070312
+      ]
+    },
+    {
+      "block_index": 141,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #141",
+      "pos": [
+        -0.2200503796339035,
+        -38.60923385620117,
+        87.11223602294922
+      ]
+    },
+    {
+      "block_index": 142,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #142",
+      "pos": [
+        -6.5632405281066895,
+        -39.27040481567383,
+        88.65050506591797
+      ]
+    },
+    {
+      "block_index": 143,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #143",
+      "pos": [
+        -6.327630996704102,
+        -39.21855545043945,
+        88.59370422363281
+      ]
+    },
+    {
+      "block_index": 144,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #144",
+      "pos": [
+        -5.389871597290039,
+        -39.22846603393555,
+        88.36898803710938
+      ]
+    },
+    {
+      "block_index": 145,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #145",
+      "pos": [
+        -7.740606784820557,
+        -40.571651458740234,
+        88.9233169555664
+      ]
+    },
+    {
       "block_index": 146,
       "disabled": true,
       "kind": "scenery",
@@ -451,6 +1459,18 @@
         -8.372047424316406,
         -39.50840377807617,
         89.12284088134766
+      ]
+    },
+    {
+      "block_index": 147,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #147",
+      "pos": [
+        -2.484147548675537,
+        -39.84056854248047,
+        87.51614379882812
       ]
     },
     {
@@ -466,6 +1486,18 @@
       ]
     },
     {
+      "block_index": 149,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #149",
+      "pos": [
+        -8.554377555847168,
+        -37.80546569824219,
+        89.33243560791016
+      ]
+    },
+    {
       "block_index": 150,
       "disabled": true,
       "kind": "scenery",
@@ -475,6 +1507,294 @@
         -7.801930904388428,
         -38.33892822265625,
         89.08953094482422
+      ]
+    },
+    {
+      "block_index": 158,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #158",
+      "pos": [
+        4.658679008483887,
+        -40.208702087402344,
+        88.38653564453125
+      ]
+    },
+    {
+      "block_index": 159,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #159",
+      "pos": [
+        3.6481773853302,
+        -40.34831619262695,
+        88.26202392578125
+      ]
+    },
+    {
+      "block_index": 160,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #160",
+      "pos": [
+        32.55693435668945,
+        -20.25945472717285,
+        88.69931030273438
+      ]
+    },
+    {
+      "block_index": 161,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #161",
+      "pos": [
+        25.977943420410156,
+        -15.538084983825684,
+        89.43309020996094
+      ]
+    },
+    {
+      "block_index": 168,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #168",
+      "pos": [
+        9.923747062683105,
+        -16.862857818603516,
+        89.3814468383789
+      ]
+    },
+    {
+      "block_index": 169,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #169",
+      "pos": [
+        13.161467552185059,
+        -17.47895622253418,
+        89.21625518798828
+      ]
+    },
+    {
+      "block_index": 171,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #171",
+      "pos": [
+        11.692219734191895,
+        -16.78757095336914,
+        89.34396362304688
+      ]
+    },
+    {
+      "block_index": 179,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #179",
+      "pos": [
+        4.682681560516357,
+        -16.831520080566406,
+        89.31038665771484
+      ]
+    },
+    {
+      "block_index": 180,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #180",
+      "pos": [
+        0.9356059432029724,
+        -14.895074844360352,
+        89.8528060913086
+      ]
+    },
+    {
+      "block_index": 181,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #181",
+      "pos": [
+        1.2640169858932495,
+        -14.712041854858398,
+        89.85962677001953
+      ]
+    },
+    {
+      "block_index": 182,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #182",
+      "pos": [
+        1.8674862384796143,
+        -15.850478172302246,
+        89.5086898803711
+      ]
+    },
+    {
+      "block_index": 183,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #183",
+      "pos": [
+        16.705045700073242,
+        -17.464189529418945,
+        89.24099731445312
+      ]
+    },
+    {
+      "block_index": 184,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #184",
+      "pos": [
+        19.9000186920166,
+        -20.727922439575195,
+        87.67696380615234
+      ]
+    },
+    {
+      "block_index": 185,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #185",
+      "pos": [
+        21.004348754882812,
+        -21.70490837097168,
+        87.83614349365234
+      ]
+    },
+    {
+      "block_index": 186,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #186",
+      "pos": [
+        23.670806884765625,
+        -15.539012908935547,
+        89.46871185302734
+      ]
+    },
+    {
+      "block_index": 187,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #187",
+      "pos": [
+        24.63735580444336,
+        -36.9191780090332,
+        87.68805694580078
+      ]
+    },
+    {
+      "block_index": 188,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #188",
+      "pos": [
+        22.620216369628906,
+        -35.39012145996094,
+        87.882080078125
+      ]
+    },
+    {
+      "block_index": 190,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #190",
+      "pos": [
+        6.823040008544922,
+        -23.404638290405273,
+        87.25920104980469
+      ]
+    },
+    {
+      "block_index": 191,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #191",
+      "pos": [
+        6.60260534286499,
+        -23.15095329284668,
+        87.2455062866211
+      ]
+    },
+    {
+      "block_index": 192,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #192",
+      "pos": [
+        11.9368314743042,
+        -28.49104881286621,
+        87.14814758300781
+      ]
+    },
+    {
+      "block_index": 195,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #195",
+      "pos": [
+        5.302866458892822,
+        -34.10194396972656,
+        87.1846923828125
+      ]
+    },
+    {
+      "block_index": 196,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #196",
+      "pos": [
+        5.490113735198975,
+        -33.307029724121094,
+        87.19332122802734
+      ]
+    },
+    {
+      "block_index": 197,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #197",
+      "pos": [
+        11.372389793395996,
+        -22.172468185424805,
+        87.04119873046875
+      ]
+    },
+    {
+      "block_index": 198,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #198",
+      "pos": [
+        -24.3143367767334,
+        -25.00737953186035,
+        91.169921875
       ]
     },
     {
@@ -526,6 +1846,282 @@
       ]
     },
     {
+      "block_index": 205,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #205",
+      "pos": [
+        -31.71847915649414,
+        -25.066320419311523,
+        88.68495178222656
+      ]
+    },
+    {
+      "block_index": 206,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #206",
+      "pos": [
+        -25.113479614257812,
+        -7.774913787841797,
+        91.30799865722656
+      ]
+    },
+    {
+      "block_index": 207,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #207",
+      "pos": [
+        -28.544897079467773,
+        -6.400834560394287,
+        91.7379150390625
+      ]
+    },
+    {
+      "block_index": 213,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #213",
+      "pos": [
+        -31.4951229095459,
+        -4.775636672973633,
+        92.1125717163086
+      ]
+    },
+    {
+      "block_index": 215,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #215",
+      "pos": [
+        -9.181451797485352,
+        -27.897783279418945,
+        90.02496337890625
+      ]
+    },
+    {
+      "block_index": 216,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #216",
+      "pos": [
+        -9.035319328308105,
+        -27.625137329101562,
+        89.96067810058594
+      ]
+    },
+    {
+      "block_index": 217,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #217",
+      "pos": [
+        -10.296626091003418,
+        -28.369609832763672,
+        90.04239654541016
+      ]
+    },
+    {
+      "block_index": 223,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #223",
+      "pos": [
+        -19.82813262939453,
+        -11.726364135742188,
+        90.88129425048828
+      ]
+    },
+    {
+      "block_index": 224,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #224",
+      "pos": [
+        -24.612945556640625,
+        9.043802261352539,
+        94.89026641845703
+      ]
+    },
+    {
+      "block_index": 225,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #225",
+      "pos": [
+        -23.116649627685547,
+        17.644386291503906,
+        95.42941284179688
+      ]
+    },
+    {
+      "block_index": 226,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #226",
+      "pos": [
+        -23.51175880432129,
+        28.07918930053711,
+        94.68186950683594
+      ]
+    },
+    {
+      "block_index": 227,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #227",
+      "pos": [
+        -5.552870273590088,
+        33.825321197509766,
+        96.87125396728516
+      ]
+    },
+    {
+      "block_index": 228,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #228",
+      "pos": [
+        -5.897605895996094,
+        34.02336883544922,
+        96.88422393798828
+      ]
+    },
+    {
+      "block_index": 229,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #229",
+      "pos": [
+        1.0489977598190308,
+        38.65175247192383,
+        97.4505615234375
+      ]
+    },
+    {
+      "block_index": 230,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #230",
+      "pos": [
+        0.7489873170852661,
+        38.5989875793457,
+        97.44975280761719
+      ]
+    },
+    {
+      "block_index": 231,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #231",
+      "pos": [
+        -3.281153440475464,
+        33.440242767333984,
+        96.8408432006836
+      ]
+    },
+    {
+      "block_index": 232,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #232",
+      "pos": [
+        -3.448988676071167,
+        22.292688369750977,
+        98.11235809326172
+      ]
+    },
+    {
+      "block_index": 235,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #235",
+      "pos": [
+        -5.628701686859131,
+        0.7135823965072632,
+        95.52183532714844
+      ]
+    },
+    {
+      "block_index": 236,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #236",
+      "pos": [
+        -4.023684501647949,
+        1.6824051141738892,
+        95.14659881591797
+      ]
+    },
+    {
+      "block_index": 237,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #237",
+      "pos": [
+        1.4747971296310425,
+        1.2557445764541626,
+        96.9168701171875
+      ]
+    },
+    {
+      "block_index": 242,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #242",
+      "pos": [
+        5.925360202789307,
+        -2.7633790969848633,
+        96.89122772216797
+      ]
+    },
+    {
+      "block_index": 244,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #244",
+      "pos": [
+        -11.019964218139648,
+        -1.6979491710662842,
+        97.10953521728516
+      ]
+    },
+    {
+      "block_index": 245,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #245",
+      "pos": [
+        -17.478069305419922,
+        25.51226234436035,
+        97.00379943847656
+      ]
+    },
+    {
       "block_index": 246,
       "disabled": true,
       "kind": "scenery",
@@ -535,6 +2131,150 @@
         -19.637859344482422,
         26.006521224975586,
         96.54730224609375
+      ]
+    },
+    {
+      "block_index": 247,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #247",
+      "pos": [
+        0.6665234565734863,
+        2.3384883403778076,
+        96.9685287475586
+      ]
+    },
+    {
+      "block_index": 248,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #248",
+      "pos": [
+        12.068888664245605,
+        -1.5574207305908203,
+        98.38520050048828
+      ]
+    },
+    {
+      "block_index": 250,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #250",
+      "pos": [
+        16.78744888305664,
+        3.2855305671691895,
+        99.67129516601562
+      ]
+    },
+    {
+      "block_index": 251,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #251",
+      "pos": [
+        25.300451278686523,
+        9.012819290161133,
+        100.51304626464844
+      ]
+    },
+    {
+      "block_index": 252,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #252",
+      "pos": [
+        25.377193450927734,
+        8.693500518798828,
+        100.52181243896484
+      ]
+    },
+    {
+      "block_index": 256,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #256",
+      "pos": [
+        18.193979263305664,
+        16.864355087280273,
+        100.02058410644531
+      ]
+    },
+    {
+      "block_index": 257,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #257",
+      "pos": [
+        15.766889572143555,
+        3.057269811630249,
+        99.62550354003906
+      ]
+    },
+    {
+      "block_index": 258,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #258",
+      "pos": [
+        32.75839614868164,
+        9.829697608947754,
+        102.78204345703125
+      ]
+    },
+    {
+      "block_index": 259,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #259",
+      "pos": [
+        20.253599166870117,
+        18.625797271728516,
+        99.83619689941406
+      ]
+    },
+    {
+      "block_index": 260,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #260",
+      "pos": [
+        19.891992568969727,
+        18.761735916137695,
+        99.85606384277344
+      ]
+    },
+    {
+      "block_index": 264,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #264",
+      "pos": [
+        20.02039337158203,
+        14.14358901977539,
+        99.67521667480469
+      ]
+    },
+    {
+      "block_index": 265,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #265",
+      "pos": [
+        19.42687225341797,
+        7.482223033905029,
+        99.93243408203125
       ]
     },
     {
@@ -550,6 +2290,30 @@
       ]
     },
     {
+      "block_index": 268,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #268",
+      "pos": [
+        25.283767700195312,
+        3.5762500762939453,
+        100.89888763427734
+      ]
+    },
+    {
+      "block_index": 269,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #269",
+      "pos": [
+        24.83507537841797,
+        3.9459338188171387,
+        100.7469253540039
+      ]
+    },
+    {
       "block_index": 272,
       "disabled": true,
       "kind": "scenery",
@@ -559,6 +2323,42 @@
         17.169456481933594,
         0.6588724851608276,
         99.41764831542969
+      ]
+    },
+    {
+      "block_index": 273,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #273",
+      "pos": [
+        27.752168655395508,
+        9.643318176269531,
+        101.80911254882812
+      ]
+    },
+    {
+      "block_index": 275,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #275",
+      "pos": [
+        32.09583282470703,
+        28.67156410217285,
+        100.1054916381836
+      ]
+    },
+    {
+      "block_index": 276,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #276",
+      "pos": [
+        32.79751205444336,
+        25.99460220336914,
+        99.95043182373047
       ]
     },
     {
@@ -574,6 +2374,102 @@
       ]
     },
     {
+      "block_index": 278,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #278",
+      "pos": [
+        38.533321380615234,
+        34.65688705444336,
+        102.77543640136719
+      ]
+    },
+    {
+      "block_index": 280,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #280",
+      "pos": [
+        34.607784271240234,
+        33.87672805786133,
+        102.5960464477539
+      ]
+    },
+    {
+      "block_index": 281,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #281",
+      "pos": [
+        -26.29667854309082,
+        -20.708459854125977,
+        89.91984558105469
+      ]
+    },
+    {
+      "block_index": 282,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #282",
+      "pos": [
+        -17.192564010620117,
+        16.19582748413086,
+        95.76063537597656
+      ]
+    },
+    {
+      "block_index": 283,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #283",
+      "pos": [
+        -10.647716522216797,
+        -37.76214599609375,
+        89.60365295410156
+      ]
+    },
+    {
+      "block_index": 285,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #285",
+      "pos": [
+        -13.39735221862793,
+        -32.09483337402344,
+        89.62479400634766
+      ]
+    },
+    {
+      "block_index": 286,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #286",
+      "pos": [
+        -12.765933990478516,
+        -36.23223114013672,
+        89.74161529541016
+      ]
+    },
+    {
+      "block_index": 287,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #287",
+      "pos": [
+        -29.286754608154297,
+        -27.38250160217285,
+        88.72333526611328
+      ]
+    },
+    {
       "block_index": 288,
       "disabled": true,
       "kind": "scenery",
@@ -583,6 +2479,42 @@
         -27.708406448364258,
         -30.462759017944336,
         89.0058364868164
+      ]
+    },
+    {
+      "block_index": 289,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #289",
+      "pos": [
+        -27.031063079833984,
+        -30.177021026611328,
+        89.11514282226562
+      ]
+    },
+    {
+      "block_index": 290,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #290",
+      "pos": [
+        -26.53215980529785,
+        -28.56000328063965,
+        89.31954193115234
+      ]
+    },
+    {
+      "block_index": 291,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #291",
+      "pos": [
+        -25.27355194091797,
+        -31.22873306274414,
+        89.10074615478516
       ]
     },
     {
@@ -610,6 +2542,450 @@
       ]
     },
     {
+      "block_index": 298,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #298",
+      "pos": [
+        -25.40461540222168,
+        -23.436723709106445,
+        89.3370361328125
+      ]
+    },
+    {
+      "block_index": 299,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #299",
+      "pos": [
+        -23.26296043395996,
+        -23.665674209594727,
+        90.9804458618164
+      ]
+    },
+    {
+      "block_index": 300,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #300",
+      "pos": [
+        -23.86233901977539,
+        -24.03264617919922,
+        91.0984878540039
+      ]
+    },
+    {
+      "block_index": 301,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #301",
+      "pos": [
+        24.55672836303711,
+        11.120431900024414,
+        99.89051055908203
+      ]
+    },
+    {
+      "block_index": 302,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #302",
+      "pos": [
+        25.36792755126953,
+        11.450718879699707,
+        99.97570037841797
+      ]
+    },
+    {
+      "block_index": 303,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #303",
+      "pos": [
+        12.983695983886719,
+        1.807876706123352,
+        99.02374267578125
+      ]
+    },
+    {
+      "block_index": 307,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #307",
+      "pos": [
+        6.0307159423828125,
+        0.3437325656414032,
+        96.96311950683594
+      ]
+    },
+    {
+      "block_index": 308,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #308",
+      "pos": [
+        -32.64997482299805,
+        -3.7136166095733643,
+        92.27601623535156
+      ]
+    },
+    {
+      "block_index": 310,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #310",
+      "pos": [
+        18.24811363220215,
+        -19.37225914001465,
+        87.39859771728516
+      ]
+    },
+    {
+      "block_index": 311,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #311",
+      "pos": [
+        16.05229377746582,
+        -17.909809112548828,
+        87.90093994140625
+      ]
+    },
+    {
+      "block_index": 312,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #312",
+      "pos": [
+        5.080254077911377,
+        -19.201698303222656,
+        87.09307861328125
+      ]
+    },
+    {
+      "block_index": 313,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #313",
+      "pos": [
+        4.855477333068848,
+        -19.326345443725586,
+        87.07567596435547
+      ]
+    },
+    {
+      "block_index": 315,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #315",
+      "pos": [
+        20.332984924316406,
+        -17.24134635925293,
+        89.10665893554688
+      ]
+    },
+    {
+      "block_index": 316,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #316",
+      "pos": [
+        19.56488037109375,
+        -20.438703536987305,
+        87.64441680908203
+      ]
+    },
+    {
+      "block_index": 320,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #320",
+      "pos": [
+        28.540739059448242,
+        -27.502832412719727,
+        87.89322662353516
+      ]
+    },
+    {
+      "block_index": 321,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #321",
+      "pos": [
+        29.79606819152832,
+        -25.669599533081055,
+        87.86585235595703
+      ]
+    },
+    {
+      "block_index": 322,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #322",
+      "pos": [
+        27.540485382080078,
+        -27.742074966430664,
+        88.05397033691406
+      ]
+    },
+    {
+      "block_index": 324,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #324",
+      "pos": [
+        33.03032302856445,
+        -31.11762046813965,
+        87.21665954589844
+      ]
+    },
+    {
+      "block_index": 325,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #325",
+      "pos": [
+        26.400135040283203,
+        -33.564754486083984,
+        88.21522521972656
+      ]
+    },
+    {
+      "block_index": 326,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #326",
+      "pos": [
+        26.040563583374023,
+        -33.401973724365234,
+        88.26216125488281
+      ]
+    },
+    {
+      "block_index": 328,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #328",
+      "pos": [
+        36.44136428833008,
+        -29.46159553527832,
+        87.37592315673828
+      ]
+    },
+    {
+      "block_index": 329,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #329",
+      "pos": [
+        20.098085403442383,
+        -23.40506935119629,
+        88.95196533203125
+      ]
+    },
+    {
+      "block_index": 330,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #330",
+      "pos": [
+        10.718964576721191,
+        -12.814852714538574,
+        89.9085464477539
+      ]
+    },
+    {
+      "block_index": 331,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #331",
+      "pos": [
+        -0.1874830275774002,
+        -22.504985809326172,
+        87.12090301513672
+      ]
+    },
+    {
+      "block_index": 332,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #332",
+      "pos": [
+        3.7250189781188965,
+        -37.4124870300293,
+        87.2981185913086
+      ]
+    },
+    {
+      "block_index": 333,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #333",
+      "pos": [
+        4.101624011993408,
+        -37.39713668823242,
+        87.41620635986328
+      ]
+    },
+    {
+      "block_index": 334,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #334",
+      "pos": [
+        3.0641958713531494,
+        -41.496585845947266,
+        88.28984069824219
+      ]
+    },
+    {
+      "block_index": 335,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #335",
+      "pos": [
+        -8.46129322052002,
+        -41.487972259521484,
+        89.05757904052734
+      ]
+    },
+    {
+      "block_index": 336,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #336",
+      "pos": [
+        -10.151663780212402,
+        -37.497718811035156,
+        89.57579803466797
+      ]
+    },
+    {
+      "block_index": 337,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #337",
+      "pos": [
+        -12.838441848754883,
+        -36.72960662841797,
+        89.7416763305664
+      ]
+    },
+    {
+      "block_index": 341,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #341",
+      "pos": [
+        -24.881664276123047,
+        -35.00750732421875,
+        89.16654205322266
+      ]
+    },
+    {
+      "block_index": 342,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #342",
+      "pos": [
+        -20.411970138549805,
+        -33.21221160888672,
+        89.24800109863281
+      ]
+    },
+    {
+      "block_index": 343,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #343",
+      "pos": [
+        -12.56634521484375,
+        -33.75978469848633,
+        89.67181396484375
+      ]
+    },
+    {
+      "block_index": 344,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #344",
+      "pos": [
+        -14.390365600585938,
+        -32.521759033203125,
+        89.5716781616211
+      ]
+    },
+    {
+      "block_index": 345,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #345",
+      "pos": [
+        -14.518355369567871,
+        -34.58456802368164,
+        89.59552001953125
+      ]
+    },
+    {
+      "block_index": 346,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #346",
+      "pos": [
+        -29.304325103759766,
+        -17.123628616333008,
+        90.20647430419922
+      ]
+    },
+    {
+      "block_index": 347,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #347",
+      "pos": [
+        -17.43074607849121,
+        -16.47353172302246,
+        90.41519165039062
+      ]
+    },
+    {
       "block_index": 350,
       "disabled": true,
       "kind": "scenery",
@@ -619,6 +2995,150 @@
         -21.2137508392334,
         -27.860309600830078,
         89.60753631591797
+      ]
+    },
+    {
+      "block_index": 351,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #351",
+      "pos": [
+        -21.758264541625977,
+        -16.1206111907959,
+        90.98045349121094
+      ]
+    },
+    {
+      "block_index": 352,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #352",
+      "pos": [
+        -22.67784309387207,
+        -15.591500282287598,
+        90.82282257080078
+      ]
+    },
+    {
+      "block_index": 353,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #353",
+      "pos": [
+        -11.273067474365234,
+        -20.463163375854492,
+        90.27462005615234
+      ]
+    },
+    {
+      "block_index": 355,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #355",
+      "pos": [
+        -27.352397918701172,
+        6.205695629119873,
+        94.46973419189453
+      ]
+    },
+    {
+      "block_index": 356,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #356",
+      "pos": [
+        -25.458208084106445,
+        4.128146648406982,
+        94.76793670654297
+      ]
+    },
+    {
+      "block_index": 357,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #357",
+      "pos": [
+        -27.036054611206055,
+        0.4751601219177246,
+        93.7542495727539
+      ]
+    },
+    {
+      "block_index": 360,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #360",
+      "pos": [
+        -23.71538734436035,
+        -11.136600494384766,
+        90.75426483154297
+      ]
+    },
+    {
+      "block_index": 364,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #364",
+      "pos": [
+        -27.04429054260254,
+        6.113028049468994,
+        94.51006317138672
+      ]
+    },
+    {
+      "block_index": 365,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #365",
+      "pos": [
+        -24.73574447631836,
+        24.48805809020996,
+        94.66232299804688
+      ]
+    },
+    {
+      "block_index": 367,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #367",
+      "pos": [
+        -17.850204467773438,
+        14.673823356628418,
+        95.92648315429688
+      ]
+    },
+    {
+      "block_index": 368,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #368",
+      "pos": [
+        31.341215133666992,
+        -33.070457458496094,
+        87.23251342773438
+      ]
+    },
+    {
+      "block_index": 370,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #370",
+      "pos": [
+        -25.143545150756836,
+        19.99020767211914,
+        94.6987075805664
       ]
     },
     {
@@ -634,6 +3154,30 @@
       ]
     },
     {
+      "block_index": 373,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #373",
+      "pos": [
+        -15.721418380737305,
+        23.4058895111084,
+        96.96929168701172
+      ]
+    },
+    {
+      "block_index": 374,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #374",
+      "pos": [
+        -15.39855670928955,
+        23.05875015258789,
+        96.63978576660156
+      ]
+    },
+    {
       "block_index": 375,
       "disabled": true,
       "kind": "scenery",
@@ -643,6 +3187,66 @@
         -18.486181259155273,
         19.422948837280273,
         96.59758758544922
+      ]
+    },
+    {
+      "block_index": 378,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #378",
+      "pos": [
+        -15.880509376525879,
+        21.036712646484375,
+        95.68366241455078
+      ]
+    },
+    {
+      "block_index": 379,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #379",
+      "pos": [
+        -13.156065940856934,
+        19.791213989257812,
+        94.74066162109375
+      ]
+    },
+    {
+      "block_index": 380,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #380",
+      "pos": [
+        -16.545223236083984,
+        16.815982818603516,
+        95.40067291259766
+      ]
+    },
+    {
+      "block_index": 381,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #381",
+      "pos": [
+        -15.265944480895996,
+        17.610055923461914,
+        95.0418701171875
+      ]
+    },
+    {
+      "block_index": 383,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #383",
+      "pos": [
+        -2.049887180328369,
+        20.79624366760254,
+        98.20366668701172
       ]
     },
     {
@@ -658,6 +3262,66 @@
       ]
     },
     {
+      "block_index": 389,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #389",
+      "pos": [
+        -5.6657209396362305,
+        18.425840377807617,
+        95.72905731201172
+      ]
+    },
+    {
+      "block_index": 391,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #391",
+      "pos": [
+        -6.601904392242432,
+        22.658233642578125,
+        96.24382019042969
+      ]
+    },
+    {
+      "block_index": 392,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #392",
+      "pos": [
+        -4.595370769500732,
+        21.567323684692383,
+        97.43397521972656
+      ]
+    },
+    {
+      "block_index": 393,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #393",
+      "pos": [
+        -15.172411918640137,
+        11.91113567352295,
+        95.2235336303711
+      ]
+    },
+    {
+      "block_index": 394,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #394",
+      "pos": [
+        -12.462368965148926,
+        5.026092052459717,
+        94.0404052734375
+      ]
+    },
+    {
       "block_index": 395,
       "disabled": true,
       "kind": "scenery",
@@ -670,6 +3334,90 @@
       ]
     },
     {
+      "block_index": 396,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #396",
+      "pos": [
+        -13.396117210388184,
+        2.1570284366607666,
+        94.86268615722656
+      ]
+    },
+    {
+      "block_index": 397,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #397",
+      "pos": [
+        -6.763959884643555,
+        -1.071140170097351,
+        97.43758392333984
+      ]
+    },
+    {
+      "block_index": 398,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #398",
+      "pos": [
+        -6.703951358795166,
+        -1.4982513189315796,
+        97.45296478271484
+      ]
+    },
+    {
+      "block_index": 399,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #399",
+      "pos": [
+        -16.883241653442383,
+        5.4301228523254395,
+        94.79828643798828
+      ]
+    },
+    {
+      "block_index": 400,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #400",
+      "pos": [
+        -16.273639678955078,
+        3.1689774990081787,
+        94.75733947753906
+      ]
+    },
+    {
+      "block_index": 401,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #401",
+      "pos": [
+        1.554563045501709,
+        0.03908172622323036,
+        97.3725357055664
+      ]
+    },
+    {
+      "block_index": 402,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #402",
+      "pos": [
+        -7.29022216796875,
+        11.012724876403809,
+        94.18402099609375
+      ]
+    },
+    {
       "block_index": 403,
       "disabled": true,
       "kind": "scenery",
@@ -679,6 +3427,234 @@
         -1.5799167156219482,
         2.344754219055176,
         95.88932037353516
+      ]
+    },
+    {
+      "block_index": 404,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #404",
+      "pos": [
+        0.953522801399231,
+        7.87566614151001,
+        98.47798919677734
+      ]
+    },
+    {
+      "block_index": 406,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #406",
+      "pos": [
+        2.3472301959991455,
+        17.17076301574707,
+        97.91632080078125
+      ]
+    },
+    {
+      "block_index": 407,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #407",
+      "pos": [
+        1.2419410943984985,
+        16.115461349487305,
+        97.8248291015625
+      ]
+    },
+    {
+      "block_index": 408,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #408",
+      "pos": [
+        0.9241470694541931,
+        24.585302352905273,
+        97.7503662109375
+      ]
+    },
+    {
+      "block_index": 409,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #409",
+      "pos": [
+        1.5052162408828735,
+        26.600454330444336,
+        97.74835968017578
+      ]
+    },
+    {
+      "block_index": 410,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #410",
+      "pos": [
+        0.5464648604393005,
+        29.81416130065918,
+        97.57854461669922
+      ]
+    },
+    {
+      "block_index": 412,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #412",
+      "pos": [
+        -20.38563346862793,
+        28.607284545898438,
+        95.0726089477539
+      ]
+    },
+    {
+      "block_index": 413,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #413",
+      "pos": [
+        -21.384340286254883,
+        30.220947265625,
+        94.94490051269531
+      ]
+    },
+    {
+      "block_index": 414,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #414",
+      "pos": [
+        -17.66352653503418,
+        30.736408233642578,
+        95.40896606445312
+      ]
+    },
+    {
+      "block_index": 415,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #415",
+      "pos": [
+        -20.972469329833984,
+        28.292232513427734,
+        94.99248504638672
+      ]
+    },
+    {
+      "block_index": 416,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #416",
+      "pos": [
+        -19.7811222076416,
+        30.570945739746094,
+        95.14111328125
+      ]
+    },
+    {
+      "block_index": 417,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #417",
+      "pos": [
+        -19.62199592590332,
+        31.56303596496582,
+        95.166015625
+      ]
+    },
+    {
+      "block_index": 423,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #423",
+      "pos": [
+        -11.550843238830566,
+        33.82638931274414,
+        96.33453369140625
+      ]
+    },
+    {
+      "block_index": 424,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #424",
+      "pos": [
+        -11.661515235900879,
+        33.63902282714844,
+        96.27559661865234
+      ]
+    },
+    {
+      "block_index": 425,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2645,
+      "name": "a50_rock_large #425",
+      "pos": [
+        -8.809293746948242,
+        11.131088256835938,
+        94.24899291992188
+      ]
+    },
+    {
+      "block_index": 426,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #426",
+      "pos": [
+        -7.84401798248291,
+        11.569795608520508,
+        93.83677673339844
+      ]
+    },
+    {
+      "block_index": 427,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #427",
+      "pos": [
+        -4.654246807098389,
+        11.522843360900879,
+        94.70209503173828
+      ]
+    },
+    {
+      "block_index": 428,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #428",
+      "pos": [
+        -6.007093906402588,
+        10.791146278381348,
+        94.16280364990234
+      ]
+    },
+    {
+      "block_index": 429,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #429",
+      "pos": [
+        -14.387271881103516,
+        5.127199172973633,
+        94.44024658203125
       ]
     },
     {
@@ -706,6 +3682,30 @@
       ]
     },
     {
+      "block_index": 432,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #432",
+      "pos": [
+        -6.175837516784668,
+        7.100081920623779,
+        98.54938507080078
+      ]
+    },
+    {
+      "block_index": 433,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #433",
+      "pos": [
+        -2.3445990085601807,
+        4.447319030761719,
+        95.16571044921875
+      ]
+    },
+    {
       "block_index": 434,
       "disabled": true,
       "kind": "scenery",
@@ -715,6 +3715,318 @@
         -9.93464469909668,
         8.8749418258667,
         98.27336883544922
+      ]
+    },
+    {
+      "block_index": 435,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #435",
+      "pos": [
+        -18.141658782958984,
+        13.203117370605469,
+        96.5798110961914
+      ]
+    },
+    {
+      "block_index": 436,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #436",
+      "pos": [
+        -17.563316345214844,
+        12.616087913513184,
+        96.88227844238281
+      ]
+    },
+    {
+      "block_index": 437,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #437",
+      "pos": [
+        -14.286748886108398,
+        7.079217910766602,
+        94.3672866821289
+      ]
+    },
+    {
+      "block_index": 438,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #438",
+      "pos": [
+        -14.47636890411377,
+        7.440632343292236,
+        94.40336608886719
+      ]
+    },
+    {
+      "block_index": 439,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #439",
+      "pos": [
+        -12.732501983642578,
+        0.6125912070274353,
+        95.53208923339844
+      ]
+    },
+    {
+      "block_index": 440,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #440",
+      "pos": [
+        -1.5071802139282227,
+        5.937349319458008,
+        95.63115692138672
+      ]
+    },
+    {
+      "block_index": 441,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #441",
+      "pos": [
+        1.9838014841079712,
+        12.552763938903809,
+        98.46638488769531
+      ]
+    },
+    {
+      "block_index": 442,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #442",
+      "pos": [
+        1.503402590751648,
+        8.248551368713379,
+        98.50531005859375
+      ]
+    },
+    {
+      "block_index": 443,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #443",
+      "pos": [
+        3.934866189956665,
+        6.229217052459717,
+        98.74241638183594
+      ]
+    },
+    {
+      "block_index": 445,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #445",
+      "pos": [
+        3.348541259765625,
+        9.515254020690918,
+        98.71649169921875
+      ]
+    },
+    {
+      "block_index": 446,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #446",
+      "pos": [
+        3.065317153930664,
+        9.87457275390625,
+        98.63615417480469
+      ]
+    },
+    {
+      "block_index": 447,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #447",
+      "pos": [
+        -6.1741509437561035,
+        7.661122798919678,
+        98.51101684570312
+      ]
+    },
+    {
+      "block_index": 448,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #448",
+      "pos": [
+        -0.48344239592552185,
+        5.885575294494629,
+        98.75564575195312
+      ]
+    },
+    {
+      "block_index": 452,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #452",
+      "pos": [
+        -21.03196144104004,
+        3.729423761367798,
+        95.68473815917969
+      ]
+    },
+    {
+      "block_index": 453,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #453",
+      "pos": [
+        -20.45809555053711,
+        4.455156326293945,
+        95.64276885986328
+      ]
+    },
+    {
+      "block_index": 454,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #454",
+      "pos": [
+        -20.661724090576172,
+        4.047745227813721,
+        95.62395477294922
+      ]
+    },
+    {
+      "block_index": 455,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #455",
+      "pos": [
+        -5.934962749481201,
+        18.93079948425293,
+        95.70437622070312
+      ]
+    },
+    {
+      "block_index": 457,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #457",
+      "pos": [
+        -9.291378021240234,
+        9.705353736877441,
+        98.24171447753906
+      ]
+    },
+    {
+      "block_index": 458,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #458",
+      "pos": [
+        -6.612641334533691,
+        8.669321060180664,
+        98.4677505493164
+      ]
+    },
+    {
+      "block_index": 459,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #459",
+      "pos": [
+        -0.04179844260215759,
+        -15.404274940490723,
+        89.89788055419922
+      ]
+    },
+    {
+      "block_index": 460,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #460",
+      "pos": [
+        0.9614666104316711,
+        -16.422462463378906,
+        89.54312133789062
+      ]
+    },
+    {
+      "block_index": 461,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #461",
+      "pos": [
+        -1.6777936220169067,
+        -25.69815444946289,
+        87.35980224609375
+      ]
+    },
+    {
+      "block_index": 462,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #462",
+      "pos": [
+        -12.605222702026367,
+        -37.82748794555664,
+        89.77958679199219
+      ]
+    },
+    {
+      "block_index": 463,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #463",
+      "pos": [
+        -12.384685516357422,
+        -37.9173698425293,
+        89.77708435058594
+      ]
+    },
+    {
+      "block_index": 465,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #465",
+      "pos": [
+        -20.276155471801758,
+        -33.88474655151367,
+        89.25110626220703
+      ]
+    },
+    {
+      "block_index": 466,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #466",
+      "pos": [
+        -21.693931579589844,
+        18.8885440826416,
+        97.2156753540039
       ]
     },
     {
@@ -742,6 +4054,114 @@
       ]
     },
     {
+      "block_index": 470,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #470",
+      "pos": [
+        16.48197364807129,
+        -16.565826416015625,
+        89.20760345458984
+      ]
+    },
+    {
+      "block_index": 471,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #471",
+      "pos": [
+        15.279207229614258,
+        -15.467456817626953,
+        89.18810272216797
+      ]
+    },
+    {
+      "block_index": 472,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #472",
+      "pos": [
+        19.369091033935547,
+        -17.347850799560547,
+        89.24711608886719
+      ]
+    },
+    {
+      "block_index": 474,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #474",
+      "pos": [
+        17.907365798950195,
+        -16.743497848510742,
+        89.2047119140625
+      ]
+    },
+    {
+      "block_index": 478,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #478",
+      "pos": [
+        19.724485397338867,
+        -17.990938186645508,
+        88.18814849853516
+      ]
+    },
+    {
+      "block_index": 481,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #481",
+      "pos": [
+        9.96302318572998,
+        -32.08366394042969,
+        87.13418579101562
+      ]
+    },
+    {
+      "block_index": 482,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #482",
+      "pos": [
+        6.7185845375061035,
+        -30.26819610595703,
+        87.05839538574219
+      ]
+    },
+    {
+      "block_index": 483,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2685,
+      "name": "shrub_large #483",
+      "pos": [
+        8.588565826416016,
+        -29.46046257019043,
+        87.04033660888672
+      ]
+    },
+    {
+      "block_index": 484,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 50,
+      "name": "rifle",
+      "pos": [
+        26.15293312072754,
+        24.575172424316406,
+        100.97615814208984
+      ]
+    },
+    {
       "block_index": 488,
       "disabled": true,
       "kind": "scenery",
@@ -766,6 +4186,2107 @@
       ]
     },
     {
+      "block_index": 515,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #515",
+      "pos": [
+        -24.002296447753906,
+        14.348258972167969,
+        95.0205078125
+      ]
+    },
+    {
+      "block_index": 516,
+      "disabled": true,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1925,
+      "name": "wraith #516",
+      "pos": [
+        10.575900077819824,
+        -7.477719783782959,
+        -23.295900344848633
+      ]
+    },
+    {
+      "block_index": 517,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 1925,
+      "name": "wraith #517",
+      "pos": [
+        10.463433265686035,
+        -13.491955757141113,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 518,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #518",
+      "pos": [
+        -16.946603775024414,
+        15.314020156860352,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 519,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #519",
+      "pos": [
+        -16.91863250732422,
+        14.787726402282715,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 521,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #521",
+      "pos": [
+        -15.482391357421875,
+        15.410988807678223,
+        -21.69104766845703
+      ]
+    },
+    {
+      "block_index": 522,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #522",
+      "pos": [
+        -16.247438430786133,
+        17.14788055419922,
+        -21.829986572265625
+      ]
+    },
+    {
+      "block_index": 523,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #523",
+      "pos": [
+        -17.005355834960938,
+        14.223569869995117,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 524,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #524",
+      "pos": [
+        -15.373473167419434,
+        14.81155014038086,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 525,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #525",
+      "pos": [
+        -17.1627197265625,
+        14.520990371704102,
+        -20.821937561035156
+      ]
+    },
+    {
+      "block_index": 526,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #526",
+      "pos": [
+        -15.594204902648926,
+        10.661683082580566,
+        -21.489736557006836
+      ]
+    },
+    {
+      "block_index": 527,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #527",
+      "pos": [
+        -15.08255386352539,
+        9.867918014526367,
+        -21.75636863708496
+      ]
+    },
+    {
+      "block_index": 528,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #528",
+      "pos": [
+        -14.578105926513672,
+        10.784028053283691,
+        -21.59319305419922
+      ]
+    },
+    {
+      "block_index": 529,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #529",
+      "pos": [
+        -6.082541465759277,
+        22.538877487182617,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 530,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #530",
+      "pos": [
+        -6.079937934875488,
+        22.008502960205078,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 531,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #531",
+      "pos": [
+        -6.066819667816162,
+        21.49211311340332,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 532,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #532",
+      "pos": [
+        -6.611763954162598,
+        22.171100616455078,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 533,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #533",
+      "pos": [
+        -6.219527244567871,
+        22.428377151489258,
+        -21.057357788085938
+      ]
+    },
+    {
+      "block_index": 534,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #534",
+      "pos": [
+        -6.730964183807373,
+        21.244230270385742,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 535,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #535",
+      "pos": [
+        -12.243806838989258,
+        7.148440361022949,
+        -21.7109375
+      ]
+    },
+    {
+      "block_index": 536,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #536",
+      "pos": [
+        -12.689141273498535,
+        7.35647439956665,
+        -21.76656150817871
+      ]
+    },
+    {
+      "block_index": 537,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #537",
+      "pos": [
+        -10.025062561035156,
+        7.82773494720459,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 538,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #538",
+      "pos": [
+        -9.760539054870605,
+        18.815555572509766,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 539,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #539",
+      "pos": [
+        -10.229584693908691,
+        19.289575576782227,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 540,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #540",
+      "pos": [
+        -9.3016996383667,
+        18.28632354736328,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 541,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #541",
+      "pos": [
+        -9.104043006896973,
+        18.91645050048828,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 542,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #542",
+      "pos": [
+        -8.371123313903809,
+        18.577472686767578,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 543,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #543",
+      "pos": [
+        -7.467193126678467,
+        7.6912102699279785,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 544,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #544",
+      "pos": [
+        6.930157661437988,
+        -6.806951522827148,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 545,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #545",
+      "pos": [
+        8.036748886108398,
+        -17.45709991455078,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 546,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #546",
+      "pos": [
+        7.571074962615967,
+        -16.997220993041992,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 547,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #547",
+      "pos": [
+        3.776228904724121,
+        -12.662239074707031,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 548,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #548",
+      "pos": [
+        4.276035785675049,
+        -12.6648588180542,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 549,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #549",
+      "pos": [
+        4.760762691497803,
+        -12.808159828186035,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 550,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #550",
+      "pos": [
+        13.178753852844238,
+        -18.656965255737305,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 551,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #551",
+      "pos": [
+        13.09879207611084,
+        -17.91999626159668,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 552,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #552",
+      "pos": [
+        5.716371059417725,
+        -7.650904178619385,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 553,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #553",
+      "pos": [
+        16.445913314819336,
+        -4.198298931121826,
+        -19.79590606689453
+      ]
+    },
+    {
+      "block_index": 554,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #554",
+      "pos": [
+        15.466741561889648,
+        -5.9152069091796875,
+        -19.79590606689453
+      ]
+    },
+    {
+      "block_index": 555,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #555",
+      "pos": [
+        15.697420120239258,
+        -4.204245090484619,
+        -19.79590606689453
+      ]
+    },
+    {
+      "block_index": 556,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #556",
+      "pos": [
+        16.324243545532227,
+        -10.827424049377441,
+        -19.79590606689453
+      ]
+    },
+    {
+      "block_index": 557,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #557",
+      "pos": [
+        16.30716323852539,
+        -10.13117504119873,
+        -19.79590606689453
+      ]
+    },
+    {
+      "block_index": 558,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #558",
+      "pos": [
+        7.7025604248046875,
+        -17.246299743652344,
+        -19.79590606689453
+      ]
+    },
+    {
+      "block_index": 559,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #559",
+      "pos": [
+        7.008343696594238,
+        -17.740009307861328,
+        -19.79590606689453
+      ]
+    },
+    {
+      "block_index": 560,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #560",
+      "pos": [
+        3.8271591663360596,
+        -19.62147331237793,
+        -19.79590606689453
+      ]
+    },
+    {
+      "block_index": 561,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #561",
+      "pos": [
+        14.880162239074707,
+        -15.427201271057129,
+        -19.79590606689453
+      ]
+    },
+    {
+      "block_index": 562,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #562",
+      "pos": [
+        13.49787712097168,
+        -19.683517456054688,
+        -19.79590606689453
+      ]
+    },
+    {
+      "block_index": 563,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #563",
+      "pos": [
+        7.887977123260498,
+        -12.974250793457031,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 564,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #564",
+      "pos": [
+        7.4068427085876465,
+        -13.245918273925781,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 565,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #565",
+      "pos": [
+        16.494277954101562,
+        -12.627708435058594,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 566,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #566",
+      "pos": [
+        16.431673049926758,
+        -13.197468757629395,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 567,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #567",
+      "pos": [
+        16.279813766479492,
+        -12.838126182556152,
+        -23.080223083496094
+      ]
+    },
+    {
+      "block_index": 568,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #568",
+      "pos": [
+        14.236187934875488,
+        -7.73659086227417,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 569,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #569",
+      "pos": [
+        14.525529861450195,
+        -8.10133171081543,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 570,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #570",
+      "pos": [
+        14.961681365966797,
+        -7.475419521331787,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 571,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #571",
+      "pos": [
+        14.425175666809082,
+        -7.8025617599487305,
+        -22.569934844970703
+      ]
+    },
+    {
+      "block_index": 572,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #572",
+      "pos": [
+        7.25534200668335,
+        -12.608834266662598,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 573,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #573",
+      "pos": [
+        12.60575008392334,
+        -2.4406800270080566,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 574,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #574",
+      "pos": [
+        11.996962547302246,
+        -2.904034376144409,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 575,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #575",
+      "pos": [
+        7.00600004196167,
+        -19.57522964477539,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 576,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #576",
+      "pos": [
+        6.48887300491333,
+        -19.736255645751953,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 577,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #577",
+      "pos": [
+        -10.618148803710938,
+        7.74033260345459,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 578,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #578",
+      "pos": [
+        6.911082744598389,
+        -7.520228862762451,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 579,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #579",
+      "pos": [
+        12.103123664855957,
+        -10.706513404846191,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 580,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #580",
+      "pos": [
+        33.824951171875,
+        -12.690591812133789,
+        -25.7958984375
+      ]
+    },
+    {
+      "block_index": 581,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #581",
+      "pos": [
+        11.571693420410156,
+        -11.235572814941406,
+        -23.29590606689453
+      ]
+    },
+    {
+      "block_index": 582,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #582",
+      "pos": [
+        42.801979064941406,
+        -29.222993850708008,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 583,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #583",
+      "pos": [
+        43.28608703613281,
+        -29.23208999633789,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 584,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #584",
+      "pos": [
+        43.69843292236328,
+        -28.961044311523438,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 585,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #585",
+      "pos": [
+        40.31049728393555,
+        -29.243684768676758,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 586,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #586",
+      "pos": [
+        38.629417419433594,
+        -28.676856994628906,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 587,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #587",
+      "pos": [
+        39.105438232421875,
+        -28.32381248474121,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 588,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #588",
+      "pos": [
+        33.67131423950195,
+        -25.01434898376465,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 589,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #589",
+      "pos": [
+        43.05537796020508,
+        -38.152652740478516,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 590,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #590",
+      "pos": [
+        42.55390167236328,
+        -38.14328384399414,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 591,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #591",
+      "pos": [
+        41.62040710449219,
+        -38.1606559753418,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 592,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #592",
+      "pos": [
+        43.35005187988281,
+        -37.45899200439453,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 593,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #593",
+      "pos": [
+        41.8203239440918,
+        -37.637115478515625,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 594,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #594",
+      "pos": [
+        41.769798278808594,
+        -37.96370315551758,
+        -26.013704299926758
+      ]
+    },
+    {
+      "block_index": 595,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #595",
+      "pos": [
+        42.828182220458984,
+        -38.20650100708008,
+        -26.005168914794922
+      ]
+    },
+    {
+      "block_index": 596,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #596",
+      "pos": [
+        36.49666213989258,
+        -38.10061264038086,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 597,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #597",
+      "pos": [
+        38.92750930786133,
+        -38.03068542480469,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 598,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #598",
+      "pos": [
+        36.52365493774414,
+        -37.617767333984375,
+        -26.55360221862793
+      ]
+    },
+    {
+      "block_index": 599,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #599",
+      "pos": [
+        33.88779067993164,
+        -42.97944641113281,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 600,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #600",
+      "pos": [
+        33.93798828125,
+        -42.45755386352539,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 601,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #601",
+      "pos": [
+        34.490318298339844,
+        -42.36292266845703,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 602,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #602",
+      "pos": [
+        34.15241622924805,
+        -42.47609329223633,
+        -26.129470825195312
+      ]
+    },
+    {
+      "block_index": 603,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #603",
+      "pos": [
+        29.14487648010254,
+        -49.39580154418945,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 604,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #604",
+      "pos": [
+        29.660907745361328,
+        -49.43396759033203,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 605,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #605",
+      "pos": [
+        30.172094345092773,
+        -49.35858917236328,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 606,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #606",
+      "pos": [
+        30.441617965698242,
+        -48.96122360229492,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 607,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #607",
+      "pos": [
+        29.379600524902344,
+        -48.52603530883789,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 608,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #608",
+      "pos": [
+        39.80673599243164,
+        -40.03274917602539,
+        -26.557035446166992
+      ]
+    },
+    {
+      "block_index": 609,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #609",
+      "pos": [
+        39.66108322143555,
+        -40.789669036865234,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 610,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #610",
+      "pos": [
+        40.15563201904297,
+        -40.77820587158203,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 611,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #611",
+      "pos": [
+        39.85192108154297,
+        -41.523956298828125,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 612,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #612",
+      "pos": [
+        46.06300735473633,
+        -49.476749420166016,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 613,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #613",
+      "pos": [
+        45.55046844482422,
+        -49.483524322509766,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 614,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #614",
+      "pos": [
+        44.30934143066406,
+        -49.65058517456055,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 615,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #615",
+      "pos": [
+        44.009300231933594,
+        -49.61686325073242,
+        -26.53847312927246
+      ]
+    },
+    {
+      "block_index": 616,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #616",
+      "pos": [
+        36.40852737426758,
+        -47.47420883178711,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 617,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #617",
+      "pos": [
+        37.028690338134766,
+        -47.66673278808594,
+        -26.79690933227539
+      ]
+    },
+    {
+      "block_index": 618,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #618",
+      "pos": [
+        37.06248092651367,
+        -48.24072265625,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 619,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #619",
+      "pos": [
+        35.46195983886719,
+        -52.14794921875,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 620,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #620",
+      "pos": [
+        36.02521514892578,
+        -52.19811248779297,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 621,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #621",
+      "pos": [
+        34.99212646484375,
+        -50.53152847290039,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 622,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #622",
+      "pos": [
+        41.37095642089844,
+        -49.783050537109375,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 623,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #623",
+      "pos": [
+        44.675010681152344,
+        -25.287755966186523,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 624,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #624",
+      "pos": [
+        33.94369888305664,
+        -50.16252899169922,
+        -23.295915603637695
+      ]
+    },
+    {
+      "block_index": 625,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #625",
+      "pos": [
+        34.653053283691406,
+        -52.66816711425781,
+        -23.295915603637695
+      ]
+    },
+    {
+      "block_index": 626,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #626",
+      "pos": [
+        34.57889175415039,
+        -52.034793853759766,
+        -23.295915603637695
+      ]
+    },
+    {
+      "block_index": 628,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #628",
+      "pos": [
+        44.55398178100586,
+        -50.42421340942383,
+        -23.295915603637695
+      ]
+    },
+    {
+      "block_index": 629,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #629",
+      "pos": [
+        44.07735061645508,
+        -50.99653625488281,
+        -23.29691505432129
+      ]
+    },
+    {
+      "block_index": 630,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #630",
+      "pos": [
+        31.07942008972168,
+        -46.84197998046875,
+        -23.295915603637695
+      ]
+    },
+    {
+      "block_index": 632,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #632",
+      "pos": [
+        31.19566535949707,
+        -46.52557373046875,
+        -23.295915603637695
+      ]
+    },
+    {
+      "block_index": 634,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #634",
+      "pos": [
+        36.809574127197266,
+        -39.76618576049805,
+        -23.295915603637695
+      ]
+    },
+    {
+      "block_index": 635,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #635",
+      "pos": [
+        43.5227165222168,
+        -40.04551696777344,
+        -23.295915603637695
+      ]
+    },
+    {
+      "block_index": 636,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #636",
+      "pos": [
+        41.37665557861328,
+        -40.11570739746094,
+        -23.295909881591797
+      ]
+    },
+    {
+      "block_index": 637,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #637",
+      "pos": [
+        40.46187973022461,
+        -40.11692428588867,
+        -23.295909881591797
+      ]
+    },
+    {
+      "block_index": 638,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #638",
+      "pos": [
+        40.9063606262207,
+        -39.96566390991211,
+        -23.295909881591797
+      ]
+    },
+    {
+      "block_index": 639,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #639",
+      "pos": [
+        31.072017669677734,
+        -40.389984130859375,
+        -23.295915603637695
+      ]
+    },
+    {
+      "block_index": 640,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #640",
+      "pos": [
+        30.511089324951172,
+        -25.27627944946289,
+        -23.295915603637695
+      ]
+    },
+    {
+      "block_index": 641,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #641",
+      "pos": [
+        30.483152389526367,
+        -25.86092758178711,
+        -23.295915603637695
+      ]
+    },
+    {
+      "block_index": 642,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #642",
+      "pos": [
+        31.236888885498047,
+        -25.575300216674805,
+        -23.29691505432129
+      ]
+    },
+    {
+      "block_index": 643,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #643",
+      "pos": [
+        32.77876281738281,
+        -29.177522659301758,
+        -23.295915603637695
+      ]
+    },
+    {
+      "block_index": 644,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #644",
+      "pos": [
+        33.90012741088867,
+        -25.180566787719727,
+        -19.520605087280273
+      ]
+    },
+    {
+      "block_index": 645,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #645",
+      "pos": [
+        33.527183532714844,
+        -26.13778305053711,
+        -19.79591178894043
+      ]
+    },
+    {
+      "block_index": 646,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #646",
+      "pos": [
+        32.60171127319336,
+        -28.989227294921875,
+        -19.79591178894043
+      ]
+    },
+    {
+      "block_index": 647,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #647",
+      "pos": [
+        31.098657608032227,
+        -38.78301239013672,
+        -19.589540481567383
+      ]
+    },
+    {
+      "block_index": 648,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #648",
+      "pos": [
+        32.85930633544922,
+        -49.96452331542969,
+        -19.79591178894043
+      ]
+    },
+    {
+      "block_index": 649,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #649",
+      "pos": [
+        32.06755828857422,
+        -50.09142303466797,
+        -19.79591178894043
+      ]
+    },
+    {
+      "block_index": 650,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #650",
+      "pos": [
+        33.924869537353516,
+        -52.710845947265625,
+        -19.79591178894043
+      ]
+    },
+    {
+      "block_index": 651,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #651",
+      "pos": [
+        33.93588638305664,
+        -51.483543395996094,
+        -19.769498825073242
+      ]
+    },
+    {
+      "block_index": 652,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #652",
+      "pos": [
+        33.91058349609375,
+        -52.27005386352539,
+        -19.79591178894043
+      ]
+    },
+    {
+      "block_index": 653,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #653",
+      "pos": [
+        27.59579849243164,
+        -47.00795364379883,
+        -19.79591178894043
+      ]
+    },
+    {
+      "block_index": 654,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #654",
+      "pos": [
+        28.0833740234375,
+        -46.94292449951172,
+        -19.79591178894043
+      ]
+    },
+    {
+      "block_index": 655,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #655",
+      "pos": [
+        27.584781646728516,
+        -47.62736129760742,
+        -19.79591178894043
+      ]
+    },
+    {
+      "block_index": 656,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #656",
+      "pos": [
+        28.03801155090332,
+        -47.57978439331055,
+        -19.79591178894043
+      ]
+    },
+    {
+      "block_index": 657,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #657",
+      "pos": [
+        28.523971557617188,
+        -46.99057388305664,
+        -19.641050338745117
+      ]
+    },
+    {
+      "block_index": 658,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #658",
+      "pos": [
+        31.026979446411133,
+        -46.25662612915039,
+        -19.79591178894043
+      ]
+    },
+    {
+      "block_index": 659,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #659",
+      "pos": [
+        31.523296356201172,
+        -46.24940490722656,
+        -19.79591178894043
+      ]
+    },
+    {
+      "block_index": 660,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #660",
+      "pos": [
+        32.33578109741211,
+        -50.56050109863281,
+        -19.79591178894043
+      ]
+    },
+    {
+      "block_index": 661,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #661",
+      "pos": [
+        13.396900177001953,
+        -2.156273365020752,
+        -19.79590606689453
+      ]
+    },
+    {
+      "block_index": 662,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #662",
+      "pos": [
+        13.453474044799805,
+        -2.8788933753967285,
+        -19.79590606689453
+      ]
+    },
+    {
+      "block_index": 663,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #663",
+      "pos": [
+        3.9116203784942627,
+        -16.769962310791016,
+        -19.79590606689453
+      ]
+    },
+    {
+      "block_index": 664,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #664",
+      "pos": [
+        16.519031524658203,
+        -17.64873695373535,
+        -19.79590606689453
+      ]
+    },
+    {
+      "block_index": 665,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #665",
+      "pos": [
+        16.103782653808594,
+        -17.429691314697266,
+        -19.654027938842773
+      ]
+    },
+    {
+      "block_index": 669,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #669",
+      "pos": [
+        33.304691314697266,
+        -42.58824157714844,
+        -19.79591178894043
+      ]
+    },
+    {
+      "block_index": 670,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #670",
+      "pos": [
+        38.14146041870117,
+        -46.03225326538086,
+        -26.8583984375
+      ]
+    },
+    {
+      "block_index": 671,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #671",
+      "pos": [
+        37.57038497924805,
+        -44.237056732177734,
+        -26.8583984375
+      ]
+    },
+    {
+      "block_index": 672,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #672",
+      "pos": [
+        37.883243560791016,
+        -33.55220413208008,
+        -26.8583984375
+      ]
+    },
+    {
+      "block_index": 673,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #673",
+      "pos": [
+        38.414405822753906,
+        -33.55830001831055,
+        -26.8583984375
+      ]
+    },
+    {
+      "block_index": 674,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #674",
+      "pos": [
+        40.668495178222656,
+        -33.59114456176758,
+        -26.8583984375
+      ]
+    },
+    {
+      "block_index": 675,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #675",
+      "pos": [
+        41.21122360229492,
+        -33.6071662902832,
+        -26.8583984375
+      ]
+    },
+    {
+      "block_index": 676,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #676",
+      "pos": [
+        37.54488754272461,
+        -31.825342178344727,
+        -26.8583984375
+      ]
+    },
+    {
+      "block_index": 677,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #677",
+      "pos": [
+        39.28482437133789,
+        -31.828327178955078,
+        -26.8583984375
+      ]
+    },
+    {
+      "block_index": 678,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #678",
+      "pos": [
+        39.814579010009766,
+        -31.811737060546875,
+        -26.8583984375
+      ]
+    },
+    {
+      "block_index": 679,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #679",
+      "pos": [
+        41.41573715209961,
+        -31.725311279296875,
+        -26.8583984375
+      ]
+    },
+    {
+      "block_index": 680,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #680",
+      "pos": [
+        33.914817810058594,
+        -25.60575294494629,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 681,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #681",
+      "pos": [
+        34.345706939697266,
+        -25.90916633605957,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 682,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #682",
+      "pos": [
+        33.81312942504883,
+        -27.578353881835938,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 683,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #683",
+      "pos": [
+        35.816200256347656,
+        -31.505861282348633,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 684,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #684",
+      "pos": [
+        35.05245590209961,
+        -31.55489730834961,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 685,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #685",
+      "pos": [
+        36.121212005615234,
+        -29.86319923400879,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 686,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #686",
+      "pos": [
+        36.62254333496094,
+        -29.438398361206055,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 687,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #687",
+      "pos": [
+        36.89442825317383,
+        -39.937103271484375,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 688,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #688",
+      "pos": [
+        37.36270523071289,
+        -40.33184051513672,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 689,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #689",
+      "pos": [
+        40.866981506347656,
+        -50.32943344116211,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 691,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #691",
+      "pos": [
+        30.505859375,
+        -52.523963928222656,
+        -26.795909881591797
+      ]
+    },
+    {
+      "block_index": 692,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 1925,
+      "name": "wraith #692",
+      "pos": [
+        41.25425720214844,
+        -45.008419036865234,
+        -26.8583984375
+      ]
+    },
+    {
+      "block_index": 693,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #693",
+      "pos": [
+        41.41630554199219,
+        -37.850128173828125,
+        -23.295909881591797
+      ]
+    },
+    {
+      "block_index": 694,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #694",
+      "pos": [
+        -7.845981597900391,
+        13.524018287658691,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 695,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #695",
+      "pos": [
+        -8.306509971618652,
+        13.86530590057373,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 696,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2639,
+      "name": "c_storage #696",
+      "pos": [
+        -7.682547092437744,
+        14.187033653259277,
+        -21.79590606689453
+      ]
+    },
+    {
+      "block_index": 701,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2627,
+      "name": "boulder_granite_medium #701",
+      "pos": [
+        -14.858357429504395,
+        18.249704360961914,
+        94.99488830566406
+      ]
+    },
+    {
       "block_index": 702,
       "disabled": true,
       "kind": "scenery",
@@ -775,6 +6296,347 @@
         4.825225353240967,
         -24.42383575439453,
         87.33496856689453
+      ]
+    },
+    {
+      "block_index": 729,
+      "disabled": true,
+      "kind": "scenery",
+      "model_tag": 2634,
+      "name": "boulder_granite_small #729",
+      "pos": [
+        20.609909057617188,
+        -17.537830352783203,
+        88.80220031738281
+      ]
+    },
+    {
+      "block_index": 737,
+      "kind": "scenery",
+      "lod": "low",
+      "model_tag": 70,
+      "name": "extraction_dropship",
+      "pos": [
+        45.0,
+        -45.0,
+        -24.75
+      ]
+    },
+    {
+      "block_index": 2,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "lift_marine_1",
+      "pos": [
+        25.329835891723633,
+        25.457265853881836,
+        100.9661636352539
+      ]
+    },
+    {
+      "block_index": 3,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "lift_marine_2",
+      "pos": [
+        23.92278480529785,
+        24.974401473999023,
+        100.9661636352539
+      ]
+    },
+    {
+      "block_index": 4,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "lift_marine_3",
+      "pos": [
+        24.074922561645508,
+        23.339155197143555,
+        100.9661636352539
+      ]
+    },
+    {
+      "block_index": 5,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "lift_marine_4",
+      "pos": [
+        25.13685417175293,
+        22.602235794067383,
+        100.9661636352539
+      ]
+    },
+    {
+      "block_index": 6,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "lift_marine_5",
+      "pos": [
+        26.342966079711914,
+        25.792665481567383,
+        100.9661636352539
+      ]
+    },
+    {
+      "block_index": 7,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "lift_marine_6",
+      "pos": [
+        26.383174896240234,
+        22.628843307495117,
+        100.9661636352539
+      ]
+    },
+    {
+      "block_index": 8,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "ini_marine_1",
+      "pos": [
+        35.40644454956055,
+        -31.76898765563965,
+        87.46578979492188
+      ]
+    },
+    {
+      "block_index": 9,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "ini_marine_2",
+      "pos": [
+        36.021263122558594,
+        -32.09000015258789,
+        87.49429321289062
+      ]
+    },
+    {
+      "block_index": 10,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "ini_marine_3",
+      "pos": [
+        36.65202331542969,
+        -32.455135345458984,
+        87.51853942871094
+      ]
+    },
+    {
+      "block_index": 11,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "ini_marine_4",
+      "pos": [
+        35.75725555419922,
+        -30.423126220703125,
+        87.40190887451172
+      ]
+    },
+    {
+      "block_index": 12,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "ini_marine_5",
+      "pos": [
+        36.3309211730957,
+        -31.022159576416016,
+        87.44087219238281
+      ]
+    },
+    {
+      "block_index": 13,
+      "disabled": true,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "ini_marine_6",
+      "pos": [
+        36.82814025878906,
+        -31.475196838378906,
+        87.47100067138672
+      ]
+    },
+    {
+      "block_index": 14,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "ini_marine_7",
+      "pos": [
+        37.39726638793945,
+        -32.07283020019531,
+        87.51060485839844
+      ]
+    },
+    {
+      "block_index": 22,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "ship_marine_1",
+      "pos": [
+        38.262489318847656,
+        4.01252555847168,
+        110.02903747558594
+      ]
+    },
+    {
+      "block_index": 23,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "ship_marine_2",
+      "pos": [
+        38.869266510009766,
+        4.454736709594727,
+        110.05264282226562
+      ]
+    },
+    {
+      "block_index": 24,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "ship_marine_3",
+      "pos": [
+        37.935489654541016,
+        4.778515815734863,
+        110.05390167236328
+      ]
+    },
+    {
+      "block_index": 25,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "ship_marine_4",
+      "pos": [
+        38.731346130371094,
+        5.264083385467529,
+        110.08157348632812
+      ]
+    },
+    {
+      "block_index": 26,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "ship_marine_5",
+      "pos": [
+        39.56290054321289,
+        4.957157611846924,
+        110.07951354980469
+      ]
+    },
+    {
+      "block_index": 27,
+      "disabled": true,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "ship_marine_6",
+      "pos": [
+        38.41757583618164,
+        5.748128890991211,
+        110.09603881835938
+      ]
+    },
+    {
+      "block_index": 28,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "ship_marine_7",
+      "pos": [
+        39.33707046508789,
+        5.904068946838379,
+        110.08302307128906
+      ]
+    },
+    {
+      "block_index": 29,
+      "disabled": true,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "marine_armored #29",
+      "pos": [
+        -21.13045310974121,
+        -30.231536865234375,
+        89.3012924194336
+      ]
+    },
+    {
+      "block_index": 35,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 1514,
+      "name": "elite #35",
+      "pos": [
+        -0.5398540496826172,
+        20.11029624938965,
+        98.15841674804688
+      ]
+    },
+    {
+      "block_index": 36,
+      "disabled": true,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "marine_armored #36",
+      "pos": [
+        29.013561248779297,
+        30.428394317626953,
+        100.42598724365234
+      ]
+    },
+    {
+      "block_index": 37,
+      "disabled": true,
+      "kind": "biped",
+      "lod": "low",
+      "model_tag": 123,
+      "name": "marine_armored #37",
+      "pos": [
+        31.47913932800293,
+        30.80027198791504,
+        100.4864501953125
+      ]
+    },
+    {
+      "block_index": 14,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 70,
+      "name": "hangar_dropship_a",
+      "pos": [
+        40.0,
+        -45.0,
+        -24.75
+      ]
+    },
+    {
+      "block_index": 15,
+      "kind": "vehicle",
+      "lod": "low",
+      "model_tag": 70,
+      "name": "hangar_dropship_b",
+      "pos": [
+        40.0,
+        -32.79999923706055,
+        -24.75
       ]
     },
     {
@@ -1176,144 +7038,5 @@
   ],
   "schema": 3,
   "source_fingerprint": "b32454902e7b2f67a5aba4be5d831f83551241b0bed21418a3e834a583a5229f",
-  "spawns": [
-    {
-      "disabled": true,
-      "encounter": "marines_area4",
-      "id": 239,
-      "squad": "marines_m"
-    },
-    {
-      "disabled": true,
-      "encounter": "marines_area4",
-      "id": 240,
-      "squad": "marines_m"
-    },
-    {
-      "disabled": true,
-      "encounter": "marines_area4",
-      "id": 241,
-      "squad": "marines_m"
-    },
-    {
-      "disabled": true,
-      "encounter": "marines_area4",
-      "id": 244,
-      "squad": "marines_b"
-    },
-    {
-      "disabled": true,
-      "encounter": "marines_area4",
-      "id": 245,
-      "squad": "marines_b"
-    },
-    {
-      "disabled": true,
-      "encounter": "marines_area4",
-      "id": 246,
-      "squad": "marines_b"
-    },
-    {
-      "disabled": true,
-      "encounter": "marines_area4",
-      "id": 247,
-      "squad": "marines_b"
-    },
-    {
-      "disabled": true,
-      "encounter": "covenant_area4",
-      "id": 307,
-      "squad": "jackals_c"
-    },
-    {
-      "disabled": true,
-      "encounter": "covenant_area4",
-      "id": 308,
-      "squad": "jackals_c"
-    },
-    {
-      "disabled": true,
-      "encounter": "covenant_area4",
-      "id": 322,
-      "squad": "jackals_d"
-    },
-    {
-      "disabled": true,
-      "encounter": "covenant_area4",
-      "id": 323,
-      "squad": "jackals_d"
-    },
-    {
-      "disabled": true,
-      "encounter": "covenant_area4",
-      "id": 326,
-      "squad": "elites_reins"
-    },
-    {
-      "disabled": true,
-      "encounter": "covenant_area4",
-      "id": 327,
-      "squad": "elites_reins"
-    },
-    {
-      "disabled": true,
-      "encounter": "covenant_area4",
-      "id": 328,
-      "squad": "grunts_reins"
-    },
-    {
-      "disabled": true,
-      "encounter": "covenant_area4",
-      "id": 329,
-      "squad": "grunts_reins"
-    },
-    {
-      "disabled": true,
-      "encounter": "covenant_area4",
-      "id": 330,
-      "squad": "grunts_reins"
-    },
-    {
-      "disabled": true,
-      "encounter": "covenant_area5",
-      "id": 346,
-      "squad": "grunts_o"
-    },
-    {
-      "disabled": true,
-      "encounter": "covenant_area5",
-      "id": 353,
-      "squad": "grunts_g"
-    },
-    {
-      "disabled": true,
-      "encounter": "covenant_area5",
-      "id": 354,
-      "squad": "grunts_g"
-    },
-    {
-      "disabled": true,
-      "encounter": "covenant_area5",
-      "id": 356,
-      "squad": "jackals_g"
-    },
-    {
-      "disabled": true,
-      "encounter": "covenant_area5",
-      "id": 357,
-      "squad": "elites_q"
-    },
-    {
-      "disabled": true,
-      "encounter": "covenant_area5",
-      "id": 360,
-      "squad": "grunts_q"
-    },
-    {
-      "disabled": true,
-      "encounter": "covenant_area5",
-      "id": 381,
-      "squad": "pre_hunter"
-    }
-  ]
+  "spawns": []
 }
