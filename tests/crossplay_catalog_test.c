@@ -62,6 +62,10 @@ int main(int argc, char **argv) {
     CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "17", "1", "41"), 1) == CP_REASON_CAPACITY);
     CHECK(one(OLD8(INV_A, "hangemhigh", "1", "0", "2", "1", "41"), 1) == CP_REASON_MODE);
     CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "2", "1", "40"), 1) == CP_REASON_VERSION);
+    /* Chupathingy Delta 42 / 43 / 44: candidates on broadband (42 on a modem too: the DCE fork's number), 45 and 40 not; a modem joins 42 only */
+    CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "2", "1", "43"), 1) == CP_REASON_CANDIDATE);
+    CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "2", "1", "44"), 1) == CP_REASON_CANDIDATE);
+    CHECK(one(OLD8(INV_A, "hangemhigh", "2", "0", "2", "1", "45"), 1) == CP_REASON_VERSION);
     crossplay_catalog_init(&c, store, CROSSPLAY_ROWS, 1, crossplay_limits()); crossplay_catalog_set_modem(&c, 1);
     { static const char row[] = OLD8(INV_A, "hangemhigh", "2", "0", "2", "1", "41");
       crossplay_catalog_feed(&c, row, sizeof row - 1); CHECK(crossplay_catalog_finish(&c) == CP_OK && c.count == 1 && c.rows[0].reason == CP_REASON_VERSION); }

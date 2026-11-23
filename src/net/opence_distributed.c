@@ -103,6 +103,12 @@ static int object_id(int32_t id)
 }
 static int player(uint8_t n) { return n < 128 || n == 255; }
 
+/* The host's wire layout (Chupathingy Delta 43/44; port/linux/game/network_rules.h:482-500, network_rules.c:1261-1295 and 1050-1092):
+ * 0 = the stock 41 / our own 42 (unit parts 0..5), 42 = pose part (bit 6, 30 B, last), 43+ = also the deck part (bit 7, 28 B, after the up).
+ * Set by the lobby once the host answered, 0 when the session ends. */
+static uint8_t wire_delta;
+void opence_dist_set_delta(unsigned version) { wire_delta = (uint8_t)(version >= 42 ? version : 0); }
+
 /* network_distributed.c:1762-1921. Length only, no struct casts or allocation.
  * Reject noncanonical part combinations native write cannot produce. */
 static size_t unit_size(const uint8_t *p, size_t size)
@@ -111,7 +117,8 @@ static size_t unit_size(const uint8_t *p, size_t size)
     uint8_t flags, parts;
     if (size < 3) return 0;
     flags = p[1]; parts = p[2];
-    if (parts & 0xc0) return 0;
+    if ((parts & 0x40) && !wire_delta) return 0;
+    if ((parts & 0x80) && wire_delta < 43) return 0;
     if (!(flags & OPENCE_UNIT_ALIVE)) {
         if (parts & (uint8_t)~OPENCE_UNIT_KILLER) return 0;
         n += (parts & OPENCE_UNIT_KILLER) ? 1u : 0u;
@@ -121,11 +128,14 @@ static size_t unit_size(const uint8_t *p, size_t size)
         n += 4;
         if (parts & OPENCE_UNIT_RIDING) n += 6;
         if (flags & OPENCE_UNIT_PLACED) n += 24 + ((parts & OPENCE_UNIT_UP) ? 6u : 0u);
+        else if (parts & 0x80) return 0;   /* the deck rides after the up of a placed unit only */
+        if (parts & 0x80) n += 28;
         if (flags & OPENCE_UNIT_PREDICTED) n += 2;
         n += 4;
         if (parts & OPENCE_UNIT_DAMAGE) n += 8;
         if (parts & OPENCE_UNIT_POWERUPS) n += 4;
         if (parts & OPENCE_UNIT_CAMOUFLAGE) n += 2;
+        if (parts & 0x40) n += 30;
     }
     return n <= size ? n : 0;
 }
@@ -368,6 +378,7 @@ int opence_dist_unit(const opence_dist_view_t *view, size_t *offset,
             for (i = 0; i < 3; ++i) { v.forward[i] = s16(p); p += 2; }
             if (v.parts & OPENCE_UNIT_UP)
                 for (i = 0; i < 3; ++i) { v.up[i] = s16(p); p += 2; }
+            if (v.parts & 0x80) p += 28;   /* the deck part: passed over, this port plays none */
         }
         if (v.flags & OPENCE_UNIT_PREDICTED) { v.predicted_tick = s16(p); p += 2; }
         v.body = u16(p); v.shield = u16(p + 2); p += 4;
@@ -921,4 +932,92 @@ int opence_dist_compact_object_state(const opence_dist_view_t *view, size_t *off
     if (opence_dist_object_state(&one, 0, &check) != OPENCE_DIST_OK) { chain->valid = 0; *need_keys = 1; return OPENCE_DIST_ROUTE; }
     *out_size = OPENCE_COMPACT_OBJECT_LEGACY;
     return OPENCE_DIST_OK;
+}
+
+/* ---------- Chupathingy Delta 42..44: the header's 4 further bytes (the checkpoint epoch)
+ * network_rules.c:1113-1244 (header_expand / header_strip / boundary_taken), network_distributed.c:6434-6552.
+ * A Delta host writes every message as header(8) + epoch(u32, little endian) + body; a batch has the same 4 bytes in front of EVERY inner message
+ * (its size word counts them). A client takes the host's messages of its current epoch alone, none before the first boundary, and the boundary
+ * (kind 96, the header alone, count 0, over the stream, not in a batch, an epoch newer than its own) sets it. Everything of kind 92 and up is
+ * a kind this port does not play (92 OpenCE's client build, 97..100 / 103..106 MCC, 107 riding): dropped here, as the spec drops them. */
+#define EPOCH_BYTES 4u
+#define EPOCH_KIND_FIRST 92u
+
+static uint32_t le32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+static void put_header_size(uint8_t *p, size_t size)
+{
+    const uint16_t h = (uint16_t)(((p[0] << 8 | p[1]) & 0xfu) | (size << 4));
+    p[0] = (uint8_t)(h >> 8); p[1] = (uint8_t)h;
+}
+
+size_t opence_dist_epoch_strip(uint8_t *frame, size_t size, int stream, uint32_t *epoch, int *event)
+{
+    size_t in = 8 + EPOCH_BYTES, at = 8;
+    uint32_t e;
+    if (event) *event = OPENCE_EPOCH_DROPPED;
+    if (!frame || !epoch || size < in || size > OPENCE_DIST_TCP_MAX) { if (event) *event = OPENCE_EPOCH_BAD; return 0; }
+    e = le32(frame + 8);
+    if (frame[2] != OPENCE_DIST_BATCH) {
+        if (frame[2] == 96) {
+            if (size == in && !frame[3] && stream && e && (int32_t)(e - *epoch) > 0) {
+                *epoch = e;
+                if (event) *event = OPENCE_EPOCH_TAKEN;
+            }
+            return 0;
+        }
+        if (frame[2] >= EPOCH_KIND_FIRST || !*epoch || e != *epoch) return 0;
+        memmove(frame + 8, frame + in, size - in);
+        put_header_size(frame, size - EPOCH_BYTES);
+        return size - EPOCH_BYTES;
+    }
+    /* a batch (UDP): each inner message keeps if it is of the client's epoch and a kind this port plays; the rest are left out */
+    while (in < size) {
+        size_t length;
+        if (size - in < 2) break;
+        length = (size_t)frame[in] | ((size_t)frame[in + 1] << 8);
+        if (length < 6 + EPOCH_BYTES || length > size - in - 2) break;
+        if (*epoch && le32(frame + in + 2 + 6) == *epoch && frame[in + 2] < EPOCH_KIND_FIRST) {
+            const size_t out = length - EPOCH_BYTES;
+            frame[at] = (uint8_t)out; frame[at + 1] = (uint8_t)(out >> 8);
+            memmove(frame + at + 2, frame + in + 2, 6);
+            memmove(frame + at + 8, frame + in + 2 + 6 + EPOCH_BYTES, length - 6 - EPOCH_BYTES);
+            at += 2 + out;
+        }
+        in += 2 + length;
+    }
+    if (at == 8) return 0;
+    put_header_size(frame, at);
+    return at;
+}
+
+size_t opence_dist_epoch_stamp(const uint8_t *frame, size_t size, uint8_t *out, size_t room, uint32_t epoch)
+{
+    size_t in = 8, at = 8 + EPOCH_BYTES;
+    if (!frame || !out || frame == out || size < 8 || size + EPOCH_BYTES > room) return 0;
+    memcpy(out, frame, 8);
+    out[8] = (uint8_t)epoch; out[9] = (uint8_t)(epoch >> 8); out[10] = (uint8_t)(epoch >> 16); out[11] = (uint8_t)(epoch >> 24);
+    if (frame[2] != OPENCE_DIST_BATCH) {
+        memcpy(out + at, frame + in, size - in);
+        at += size - in;
+    } else {
+        while (in < size) {
+            size_t length;
+            if (size - in < 2) return 0;
+            length = (size_t)frame[in] | ((size_t)frame[in + 1] << 8);
+            if (length < 6 || length > size - in - 2 || at + 2 + length + EPOCH_BYTES > room) return 0;
+            out[at] = (uint8_t)(length + EPOCH_BYTES); out[at + 1] = (uint8_t)((length + EPOCH_BYTES) >> 8);
+            memcpy(out + at + 2, frame + in + 2, 6);
+            out[at + 8] = (uint8_t)epoch; out[at + 9] = (uint8_t)(epoch >> 8);
+            out[at + 10] = (uint8_t)(epoch >> 16); out[at + 11] = (uint8_t)(epoch >> 24);
+            memcpy(out + at + 12, frame + in + 8, length - 6);
+            at += 2 + length + EPOCH_BYTES;
+            in += 2 + length;
+        }
+    }
+    if (at > 0xfff) return 0;
+    put_header_size(out, at);
+    return at;
 }

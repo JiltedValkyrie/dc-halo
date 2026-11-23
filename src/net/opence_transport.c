@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #define _POSIX_C_SOURCE 200809L
 #include "opence_transport.h"
+#include "opence_distributed.h"
 #include <errno.h>
+#include <stdio.h>
 #include <fcntl.h>
 #include <poll.h>
 #include <string.h>
@@ -32,6 +34,7 @@ static void sockets_close(opence_transport_t *t) {
     t->tcp_fd = t->udp_fd = -1;
     memset(t->tx, 0, sizeof t->tx); memset(t->nonce, 0, sizeof t->nonce);
     t->tx_size = t->tx_used = 0;
+    opence_dist_set_delta(0);   /* the unit-part layout of the host that was */
 }
 static int failed(opence_transport_t *t, unsigned error) {
     t->session_error = t->session->error;
@@ -88,8 +91,20 @@ static int advertisement(opence_transport_t *t, const uint8_t *p, unsigned n) {
     /* A well formed answer from a host of another network version: its own refusal, so the screen can say whose disc to update.
      * 41 (stock OpenCE, legacy forms) is joined on broadband; a modem needs 42's compact forms. */
     const unsigned version = le16(a + 90);
-    if (version != OPENCE_SESSION_NETWORK_VERSION && (version != OPENCE_SESSION_NETWORK_LEGACY || t->slow_line)) return -3;
-    t->session->legacy = version == OPENCE_SESSION_NETWORK_LEGACY; /* per connection: the world reads the forms this host sends */
+    /* Chupathingy's Delta tag (docs/delta: the advertisement; DELTA_ADVERTISED_TAG_OFFSET 17 of the 26 reserved bytes, which start at a+90): 'D' 'L', 6 bytes,
+     * a check 0xA5 xor the 8 before. A 42 WITH the tag is Chupathingy's 42 (12-byte header, 13,200 record); a 42 without it is the DCE fork (the official servers,
+     * compact kinds 96..101, OPENCE_SESSION_NETWORK_DCE). 43 and 44 are Chupathingy's whatever they say. */
+    uint8_t check = 0xA5u; for (unsigned i = 17; i < 25; i++) check ^= a[90 + i];
+    const int tagged = a[90 + 17] == 'D' && a[90 + 18] == 'L' && a[90 + 25] == check;
+    const int delta = (version >= OPENCE_SESSION_NETWORK_DELTA_FIRST && version <= OPENCE_SESSION_NETWORK_DELTA_NEWEST) ||
+                      (version == OPENCE_SESSION_NETWORK_DCE && tagged);   /* broadband, like 41 */
+    if (!delta && version != OPENCE_SESSION_NETWORK_DCE && version != OPENCE_SESSION_NETWORK_LEGACY) return -3;
+    if ((delta || version == OPENCE_SESSION_NETWORK_LEGACY) && t->slow_line) return -3;   /* a modem needs the DCE compact forms */
+    t->session->legacy = version == OPENCE_SESSION_NETWORK_LEGACY || delta; /* per connection: the world reads the forms this host sends */
+    t->session->delta_version = delta ? (uint8_t)version : 0u;
+    opence_dist_set_delta(delta ? version : 0u);
+    t->session->epoch = 0;   /* a Delta client takes nothing of a host until its first boundary */
+    t->session->host_version = (uint16_t)version; t->session->host_tagged = (uint8_t)tagged;
     t->session->player_cap = t->slow_line ? (uint8_t)OPENCE_XP_MODEM_PLAYERS : 0; /* a modem line carries two players */
     if (le16(a + 56) != 0) return -2; /* a well formed answer from a host whose game is already running */
     memcpy(t->session->token, a + 260, 16); return 1;
@@ -101,6 +116,16 @@ int opence_transport_request(opence_transport_t *t, unsigned request) {
     t->tx_size = (uint16_t)n; t->tx_used = 0; t->tx_session = 1;
     t->tx_started = t->io->now_ms(t->io_context); return 1;
 }
+/* Delta 42..44 receive: the host's 12-byte-header frame to the 8-byte one the world reads, in place (opence_dist_epoch_strip); 0 = nothing to hand on */
+static int delta_take(opence_transport_t *t, opence_session_event_t *event, int stream) {
+    int what = 0;
+    const size_t n = opence_dist_epoch_strip((uint8_t *)(uintptr_t)event->frame, event->size, stream, &t->session->epoch, &what);
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    if (what == OPENCE_EPOCH_TAKEN) printf("XPEPOCH boundary taken epoch=%lu ver=%u\n", (unsigned long)t->session->epoch, (unsigned)t->session->delta_version);
+#endif
+    event->size = n;
+    return n != 0;
+}
 static int game_frame(const void *frame, size_t n, size_t maximum) {
     if (!frame || n < 8 || n > maximum) return 0;
     unsigned header = be16(frame);
@@ -109,13 +134,28 @@ static int game_frame(const void *frame, size_t n, size_t maximum) {
 int opence_transport_reliable(opence_transport_t *t, const void *frame, size_t size) {
     if (!t || t->phase != OPENCE_TRANSPORT_STREAM || t->session->phase != OPENCE_LOADED ||
         t->tx_size || !game_frame(frame, size, sizeof t->tx)) return 0;
-    memcpy(t->tx, frame, size); t->tx_size = (uint16_t)size; t->tx_used = 0;
+    if (t->session->delta_version) {   /* the 12-byte header with the client's epoch */
+        size = opence_dist_epoch_stamp(frame, size, t->tx, sizeof t->tx, t->session->epoch);
+        if (!size) return 0;
+    } else memcpy(t->tx, frame, size);
+    t->tx_size = (uint16_t)size; t->tx_used = 0;
     t->tx_session = 0; t->tx_revision = t->session->revision;
     t->tx_started = t->io->now_ms(t->io_context); return 1;
+}
+/* A Delta client's datagram: the 12-byte header's own copy. Out of line, so the 1.2 KB sits on the stack only while a Delta host is joined (a stock / DCE datagram's frame stays as it was). */
+static int __attribute__((noinline)) datagram_stamped(opence_transport_t *t, const void *frame, size_t size) {
+    uint8_t wide[OPENCE_TRANSPORT_UDP_BYTES + 4];
+    size = opence_dist_epoch_stamp(frame, size, wide, sizeof wide, t->session->epoch);
+    if (!size) return 0;
+    int n = t->io->send(t->io_context, t->udp_fd, wide, size);
+    if (n == -2) return 0;
+    if (n < 0 || (size_t)n != size) return failed(t, OPENCE_TRANSPORT_SOCKET);
+    t->sent_bytes += (uint32_t)n; return 1;
 }
 int opence_transport_datagram(opence_transport_t *t, const void *frame, size_t size) {
     if (!t || t->polling || t->phase != OPENCE_TRANSPORT_STREAM ||
         t->session->phase != OPENCE_LOADED || !game_frame(frame, size, 1200)) return 0;
+    if (t->session->delta_version) return datagram_stamped(t, frame, size);
     int n = t->io->send(t->io_context, t->udp_fd, frame, size);
     if (n == -2) return 0;
     if (n < 0 || (size_t)n != size) return failed(t, OPENCE_TRANSPORT_SOCKET);
@@ -207,6 +247,9 @@ static int poll_inner(opence_transport_t *t, opence_transport_callback_t callbac
             if (result) {
                 if (event.kind == OPENCE_EVENT_ACCEPTED && !opence_transport_request(t, OPENCE_REQUEST_SETTINGS))
                     return failed(t, OPENCE_TRANSPORT_SESSION);
+                if (event.kind == OPENCE_EVENT_DISTRIBUTED && t->session->delta_version && !delta_take(t, &event, 1)) {
+                    t->ignored_datagrams++; continue;   /* a boundary, another epoch, a kind not played */
+                }
                 if (callback) callback(context, OPENCE_TRANSPORT_TCP, &event);
                 events++;
                 if (event.kind == OPENCE_EVENT_REJECTED || event.kind == OPENCE_EVENT_CLOSED) {
@@ -227,8 +270,11 @@ static int poll_inner(opence_transport_t *t, opence_transport_callback_t callbac
                 bytes += (unsigned)count; t->received_bytes += (unsigned)count;
                 if (game_frame(t->udp_workspace, (size_t)count, 1200)) {
                     opence_session_event_t event = {OPENCE_EVENT_DISTRIBUTED, 0, t->udp_workspace, (size_t)count};
-                    if (callback) callback(context, OPENCE_TRANSPORT_UDP, &event);
-                    events++; t->last_receive = now;
+                    t->last_receive = now;
+                    if (!t->session->delta_version || delta_take(t, &event, 0)) {
+                        if (callback) callback(context, OPENCE_TRANSPORT_UDP, &event);
+                        events++;
+                    } else t->ignored_datagrams++;
                 } else t->ignored_datagrams++;
             }
             if (n == -2 && count == -2) break;

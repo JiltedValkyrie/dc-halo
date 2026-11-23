@@ -10,7 +10,7 @@ static unsigned checks, failures;
 #define CHECK(x) do { checks++; if (!(x)) { failures++; fprintf(stderr, "line %d: %s\n", __LINE__, #x); } } while (0)
 typedef struct {
     unsigned char advertisement[281], stream[20000], written[3000], udp[1201], nonce[8];
-    size_t stream_size, read_at, written_size, chunk;
+    size_t stream_size, read_at, written_size, chunk, udp_size;
     uint32_t now, clock_step;
     unsigned sends, reads, closes, searches, tcp_opens, calls, max_calls, udp_pending;
     int advertise, ready, write_block, read_block, open_failure, send_failure, receive_failure, eof;
@@ -44,7 +44,7 @@ static int fake_recv(void *p, int fd, void *data, size_t n) {
     if (f->receive_failure) return -1;
     if (f->read_block) return -2;
     if (fd == 10) {
-        if (f->udp_pending) { f->udp_pending--; memcpy(data, f->udp, 8); return 8; }
+        if (f->udp_pending) { const size_t un = f->udp_size ? f->udp_size : 8; f->udp_pending--; memcpy(data, f->udp, un); return (int)un; }
         if (!f->advertise) return -2;
         if (f->advertise == 2) return 0;
         f->advertise = 0; CHECK(n >= 280); memcpy(data, f->advertisement, 280); return 280;
@@ -59,8 +59,11 @@ static int fake_recv(void *p, int fd, void *data, size_t n) {
 static void fake_close(void *p, int fd) { fake_t *f = p; CHECK(fd == 10 || fd == 11); f->closes++; }
 static const opence_transport_io_t fake_io = {fake_now, fake_udp, fake_tcp, fake_ready, fake_send, fake_recv, fake_close};
 typedef struct { unsigned accepted, settings, udp, distributed; uint32_t last_tick; } events_t;
+static struct { size_t size; unsigned char bytes[1201]; } frame_seen;   /* the last distributed frame a callback was given */
+static void frame_seen_reset(void) { memset(&frame_seen, 0, sizeof frame_seen); }
 static void event_seen(void *p, unsigned medium, const opence_session_event_t *event) {
     events_t *e = p;
+    if (event->kind == OPENCE_EVENT_DISTRIBUTED && event->size <= sizeof frame_seen.bytes) { frame_seen.size = event->size; memcpy(frame_seen.bytes, event->frame, event->size); }
     if (event->kind == OPENCE_EVENT_ACCEPTED) e->accepted++;
     if (event->kind == OPENCE_EVENT_SETTINGS) e->settings++;
     if (event->kind == OPENCE_EVENT_DISTRIBUTED) {
@@ -98,6 +101,58 @@ static int step(fake_t *f, opence_transport_t *t, events_t *events) {
     CHECK(f->calls <= OPENCE_TRANSPORT_IO_BUDGET);
     if (f->calls > f->max_calls) f->max_calls = f->calls;
     return n;
+}
+/* Chupathingy Delta 43 on the real send / receive path (the vector Parity asked for): the join word, the boundary taken from the TCP stream, the host's
+ * TCP and UDP frames of the client's epoch handed on with the 4 bytes gone (the others, and a kind not played, dropped), the client's reliable frame and datagram stamped
+ * with the epoch it took. The stream is built here (the fixture's recorded stream is a 13,136 byte DCE session); the loaded state is synthetic, as in fixtures(). */
+static void delta_frame(unsigned char *out, unsigned size, unsigned kind, unsigned count, uint32_t tick, uint32_t epoch, const unsigned char *body, unsigned body_size) {
+    unsigned h = size << 4 | 8;
+    memset(out, 0, size);
+    out[0] = (unsigned char)(h >> 8); out[1] = (unsigned char)h; out[2] = (unsigned char)kind; out[3] = (unsigned char)count;
+    out[4] = (unsigned char)(tick >> 24); out[5] = (unsigned char)(tick >> 16); out[6] = (unsigned char)(tick >> 8); out[7] = (unsigned char)tick;
+    out[8] = (unsigned char)epoch; out[9] = (unsigned char)(epoch >> 8); out[10] = (unsigned char)(epoch >> 16); out[11] = (unsigned char)(epoch >> 24);
+    if (body_size) memcpy(out + 12, body, body_size);
+}
+static void delta_path(const char *path) {
+    fake_t f; opence_transport_t t; opence_session_t s; uint8_t udp[1201]; events_t e = {0};
+    const unsigned char body[4] = {0xa1, 0xa2, 0xa3, 0xa4};
+    unsigned char frame[16];
+    CHECK(load(&f, path)); f.advertisement[93] = 43; setup(&f, &t, &s, udp);
+    for (unsigned i = 0; i < 1000 && f.written_size < 352; i++) CHECK(step(&f, &t, &e) >= 0);
+    CHECK(s.delta_version == 43 && f.written_size >= 352 && f.written[349] == 0 && f.written[350] == 43 && f.written[351] == 12);   /* the join request: 352 bytes, the version word */
+    CHECK(t.phase == OPENCE_TRANSPORT_STREAM);
+    /* the TCP stream: a frame of an epoch before the first boundary, the boundary (epoch 5), a frame of 5, one of 4, a frame of a kind not played (107) of 5 */
+    if (f.written_size < 419) f.written_size = 419;   /* the fake host answers only once the settings request is "sent" */
+    f.stream_size = 0; f.read_at = 0; s.used = s.frame_size = 0;
+    delta_frame(f.stream + f.stream_size, 16, 19, 1, 70, 5, body, 4); f.stream_size += 16;   /* before any boundary: dropped */
+    delta_frame(f.stream + f.stream_size, 12, 96, 0, 71, 5, NULL, 0); f.stream_size += 12;   /* the boundary */
+    delta_frame(f.stream + f.stream_size, 16, 19, 1, 77, 5, body, 4); f.stream_size += 16;   /* ours */
+    delta_frame(f.stream + f.stream_size, 16, 19, 1, 78, 4, body, 4); f.stream_size += 16;   /* an old epoch */
+    delta_frame(f.stream + f.stream_size, 16, 107, 1, 79, 5, body, 4); f.stream_size += 16;  /* riding: not played */
+    delta_frame(f.stream + f.stream_size, 16, 19, 1, 80, 5, body, 4); f.stream_size += 16;   /* ours */
+    s.phase = OPENCE_LOADED;
+    frame_seen_reset();
+    for (unsigned i = 0; i < 200; i++) CHECK(step(&f, &t, &e) >= 0);
+    CHECK(s.epoch == 5 && e.distributed == 2 && e.last_tick == 80 && frame_seen.size == 12 && frame_seen.bytes[2] == 19 && frame_seen.bytes[8] == 0xa1 && frame_seen.bytes[11] == 0xa4);
+    CHECK(frame_seen.bytes[0] == 0x00 && frame_seen.bytes[1] == 0xc8);   /* the header word counts 12 */
+    /* UDP: one of epoch 5 (kept), one of 6 (dropped) */
+    memset(&e, 0, sizeof e);
+    delta_frame(f.udp, 16, 19, 1, 88, 5, body, 4); f.udp_size = 16; f.udp_pending = 1;
+    CHECK(step(&f, &t, &e) >= 0 && e.udp == 1 && e.last_tick == 88 && frame_seen.size == 12);
+    delta_frame(f.udp, 16, 19, 1, 89, 6, body, 4); f.udp_pending = 1;
+    CHECK(step(&f, &t, &e) >= 0 && e.udp == 1 && e.last_tick == 88 && t.ignored_datagrams >= 1);
+    /* the client's frames: a reliable ready (the header alone) and a datagram, both stamped with epoch 5, the header word 12 */
+    f.udp_size = 0;
+    delta_frame(frame, 8, 9, 0, 3, 0, NULL, 0);
+    f.written_size = 0; f.chunk = 128; f.write_block = 0;
+    CHECK(opence_transport_reliable(&t, frame, 8));
+    for (unsigned i = 0; i < 20 && t.tx_size; i++) CHECK(step(&f, &t, &e) >= 0);
+    CHECK(f.written_size == 12 && f.written[0] == 0x00 && f.written[1] == 0xc8 && f.written[2] == 9 && f.written[7] == 3 && f.written[8] == 5 && f.written[9] == 0 && f.written[11] == 0);
+    f.written_size = 0;
+    CHECK(opence_transport_datagram(&t, frame, 8) == 1);
+    CHECK(f.written_size == 12 && f.written[1] == 0xc8 && f.written[8] == 5);
+    CHECK(opence_transport_datagram(&t, frame, 1200 + 8) == 0);   /* over the datagram cap before stamping */
+    opence_transport_close(&t);
 }
 static void fixtures(const char *path) {
     fake_t f; opence_transport_t t; opence_session_t s; uint8_t udp[1201]; events_t e = {0};
@@ -144,9 +199,39 @@ static void fixtures(const char *path) {
     CHECK(load(&f, path)); setup(&f, &t, &s, NULL);
     CHECK(step(&f, &t, &e) >= 0 && !s.legacy && opence_session_network(&s) == 42);
     opence_transport_close(&t);
-    CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[93] = 43;
+    CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[93] = 45;
     CHECK(step(&f, &t, &e) == -1 && !f.tcp_opens && t.error == OPENCE_TRANSPORT_VERSION); /* a newer one: the same */
     opence_transport_close(&t);
+    /* Chupathingy Delta: 43 and 44 are joined on broadband (the 12-byte header, the epoch), by their number, never on a modem */
+    for (unsigned v = 43; v <= 44; v++) {
+        CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[93] = (uint8_t)v;
+        CHECK(step(&f, &t, &e) >= 0 && s.legacy && s.delta_version == v && s.epoch == 0 && s.host_version == v && !s.host_tagged &&
+              opence_session_network(&s) == v && opence_session_settings_size(&s) == 13200u);
+        opence_transport_close(&t);
+        CHECK(load(&f, path)); setup(&f, &t, &s, NULL); t.slow_line = 1; f.advertisement[93] = (uint8_t)v;
+        CHECK(step(&f, &t, &e) == -1 && !f.tcp_opens && t.error == OPENCE_TRANSPORT_VERSION && !s.delta_version);
+        opence_transport_close(&t);
+    }
+    /* a 42 with Chupathingy's Delta tag (bytes 17..25 of the reserved 26: 'D' 'L', 6 more, 0xA5 xor the 8 before) is Chupathingy's 42; without it, or with a wrong check, the DCE fork's */
+    {
+        const unsigned tag = 3 + 90 + 17;
+        CHECK(load(&f, path)); setup(&f, &t, &s, NULL);
+        f.advertisement[tag] = 'D'; f.advertisement[tag + 1] = 'L'; f.advertisement[tag + 2] = 1; f.advertisement[tag + 3] = 1;
+        f.advertisement[tag + 4] = 43; f.advertisement[tag + 5] = 'a'; f.advertisement[tag + 6] = 28; f.advertisement[tag + 7] = 'a';
+        { uint8_t c = 0xA5; for (unsigned i = 0; i < 8; i++) c ^= f.advertisement[tag + i]; f.advertisement[tag + 8] = c; }
+        CHECK(step(&f, &t, &e) >= 0 && s.legacy && s.delta_version == 42 && s.host_tagged && s.host_version == 42 &&
+              opence_session_settings_size(&s) == 13200u);
+        opence_transport_close(&t);
+        CHECK(load(&f, path)); setup(&f, &t, &s, NULL); t.slow_line = 1;
+        f.advertisement[tag] = 'D'; f.advertisement[tag + 1] = 'L';
+        { uint8_t c = 0xA5; for (unsigned i = 0; i < 8; i++) c ^= f.advertisement[tag + i]; f.advertisement[tag + 8] = c; }
+        CHECK(step(&f, &t, &e) == -1 && !f.tcp_opens && t.error == OPENCE_TRANSPORT_VERSION);   /* a tagged 42 on a modem: refused */
+        opence_transport_close(&t);
+        CHECK(load(&f, path)); setup(&f, &t, &s, NULL);
+        f.advertisement[tag] = 'D'; f.advertisement[tag + 1] = 'L'; f.advertisement[tag + 8] = 0;   /* a wrong check */
+        CHECK(step(&f, &t, &e) >= 0 && !s.legacy && !s.delta_version && !s.host_tagged && opence_session_settings_size(&s) == 13136u);
+        opence_transport_close(&t);
+    }
     CHECK(load(&f, path)); setup(&f, &t, &s, NULL); f.advertisement[95] = 9;
     CHECK(step(&f, &t, &e) == -1 && !f.tcp_opens && t.error == OPENCE_TRANSPORT_PROTOCOL);
     /* #73 S3-21/22: another advertised port (a forward) and the in-progress flag pass; an unknown flag does not */
@@ -248,7 +333,7 @@ static int live(const char *host, const char *port_text) {
 int main(int argc, char **argv) {
     if (argc == 4 && !strcmp(argv[1], "--live")) return live(argv[2], argv[3]);
     if (argc != 2) return 2;
-    fixtures(argv[1]);
+    fixtures(argv[1]); delta_path(argv[1]);
     printf("opence_transport: %u failures, %u checks; transport=%zu session=%zu\n", failures, checks,
            sizeof(opence_transport_t), sizeof(opence_session_t));
     return failures ? 1 : 0;

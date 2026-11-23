@@ -2439,13 +2439,14 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
          * (JOIN_REASON_NEEDS_UPDATE), one below the lowest is "older" (HOST_OLDER), any other "another" (OTHER_VERSION: the reasons[] entry). */
         const crossplay_limits_t *lim = crossplay_limits();
         const unsigned lowest = lim->broadband_version && lim->broadband_version < lim->network_version ? lim->broadband_version : lim->network_version;
+        const unsigned highest = lim->delta_last > lim->network_version ? lim->delta_last : lim->network_version;   /* 44: the newest OpenCE release */
         char made[56];   /* the refusals that carry a name or a number */
         made[0] = 0;
         if (r->reason == CP_REASON_MAP) lang_snprintf(made, sizeof made, "Map not installed: %s.", r->map);
         else if (r->reason == CP_REASON_CAPACITY) lang_snprintf(made, sizeof made, "Holds %u. You can join %u.", (unsigned)r->capacity, (unsigned)lim->max_capacity);
         else if (r->reason == CP_REASON_MODEM_PLAYERS) lang_snprintf(made, sizeof made, "Modem: up to %u players.", (unsigned)CROSSPLAY_MODEM_MAX_PLAYERS);
         const char *why = made[0] ? made :
-                          r->reason == CP_REASON_VERSION && r->version > lim->network_version ? "Needs a newer Chupathingy." :
+                          r->reason == CP_REASON_VERSION && r->version > highest ? "Needs a newer Chupathingy." :
                           r->reason == CP_REASON_VERSION && r->version < lowest ? "The host is on an older version." :
                           r->official && r->joinable ? "OFFICIAL SERVER" :
                           r->joinable && r->capacity > OPENCE_XP_TESTED_PLAYERS ? "EXPERIMENTAL 16" :   /* her order 2026-11-19: more slots than a console has proven */

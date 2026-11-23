@@ -557,9 +557,10 @@ static void native_tick(menu_t *m) {
 #endif
         if (native->failure) {
             {   static uint8_t told; if (told!=native->failure) { told=native->failure;
-                printf("XPFAIL lobby=%u phase=%u transport=%u session=%u/%u rejection=%d profile=%u failed=%04x late=%u\n",(unsigned)native->failure,
+                printf("XPFAIL lobby=%u phase=%u transport=%u session=%u/%u rejection=%d profile=%u failed=%04x late=%u ver=%u tag=%u delta=%u epoch=%lu msg=%u\n",(unsigned)native->failure,
                     (unsigned)native->phase,(unsigned)native->transport_error,(unsigned)native->session.phase,(unsigned)native->session.error,
-                    (int)native->rejection,(unsigned)native->profile_result,(unsigned)opence_session_failed_kind,(unsigned)native->session.late_join_tick); } }
+                    (int)native->rejection,(unsigned)native->profile_result,(unsigned)opence_session_failed_kind,(unsigned)native->session.late_join_tick,
+                    (unsigned)native->session.host_version,(unsigned)native->session.host_tagged,(unsigned)native->session.delta_version,(unsigned long)native->session.epoch,(unsigned)native->session.last_kind); } }
             /* (rejection codes 0 and 1 of network_game_protocol.h: the host says our version is too old or too new; 8 and 9, an OpenCE dedicated server of network version 40 / 41:
              * our address is a VPN, Tor or data centre one: Chupathingy halo_join_reasons.h JOIN_REASON_NO_VPN. Her hotspot's carrier address read as one, 2026-11-22.) */
             v->reason = native->failure == OPENCE_LOBBY_REFUSED ? (native->rejection <= 1 ? MENU_NATIVE_VERSION : native->rejection == 8 || native->rejection == 9 ? MENU_NATIVE_NO_VPN : MENU_NATIVE_REJECTED) :

@@ -325,4 +325,13 @@ size_t opence_dist_frame(void *dst, size_t cap, uint8_t kind, uint8_t count,
                          enum opence_dist_transport transport,
                          enum opence_dist_direction direction);
 
+/* Chupathingy Delta 42..44 (opence_distributed.c, network_rules.c:1113-1244). set_delta: the host's network version for the unit parts (pose bit 6
+ * from 42, deck bit 7 from 43); 0 = the stock/our-own layouts. epoch_strip: in place, a host frame of the 12-byte header to the 8-byte one the rest
+ * of this file reads; 0 returned = nothing for the world (event OPENCE_EPOCH_TAKEN: a boundary set *epoch; DROPPED: another epoch or a kind not
+ * played; BAD: shorter than a header). epoch_stamp: a client frame (8-byte header) to out with the client's epoch; 0 = does not fit. */
+enum { OPENCE_EPOCH_DROPPED, OPENCE_EPOCH_TAKEN, OPENCE_EPOCH_BAD };
+void opence_dist_set_delta(unsigned version);
+size_t opence_dist_epoch_strip(uint8_t *frame, size_t size, int stream, uint32_t *epoch, int *event);
+size_t opence_dist_epoch_stamp(const uint8_t *frame, size_t size, uint8_t *out, size_t room, uint32_t epoch);
+
 #endif

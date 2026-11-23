@@ -47,7 +47,7 @@ int opence_session_init(opence_session_t *s, const char *machine_name,
 int opence_session_init_version(opence_session_t *s, const char *machine,
         const char *player, const uint8_t token[16], unsigned version) {
     if (!opence_session_init(s, machine, player, token)) return 0;
-    if (version != 32 && version != OPENCE_SESSION_NETWORK_LEGACY && version != OPENCE_SESSION_NETWORK_VERSION) { fail(s, OPENCE_ERROR_STATE); return 0; }
+    if (version != 32 && version != OPENCE_SESSION_NETWORK_LEGACY && version != OPENCE_SESSION_NETWORK_DCE) { fail(s, OPENCE_ERROR_STATE); return 0; }
     s->network_version = (uint16_t)version;
     return 1;
 }
@@ -101,7 +101,7 @@ static int settings_byte(opence_session_t *s, unsigned at, uint8_t value) {
             memcpy(p->players[p->player_count], s->entry, 32);
             p->player_slots[p->player_count++] = (uint8_t)slot;
         }
-    } else if (at >= ENDING_AT && at < opence_session_settings_size(s) - 4u) p->ending[at - ENDING_AT] = value;
+    } else if (at >= ENDING_AT && at < opence_session_settings_size(s) - 4u && at < ENDING_AT + sizeof p->ending) p->ending[at - ENDING_AT] = value;   /* a Delta record (13,200 B) carries 64 bytes past the 4 of local data that nothing here uses: read and left */
     return 1;
 }
 static int settings_fragment(opence_session_t *s, const uint8_t *payload, size_t size) {
@@ -258,7 +258,7 @@ size_t opence_session_prepare(opence_session_t *s, unsigned request, void *out, 
     switch (request) {
     case OPENCE_REQUEST_JOIN:
         if (s->phase != OPENCE_IDLE) return 0;
-        kind = 12; n = opence_session_network(s) == 32 ? 116 : 350; break;
+        kind = 12; n = opence_session_network(s) == 32 ? 116 : opence_session_delta(s) ? OPENCE_SESSION_JOIN_BYTES_DELTA : 350; break;
     case OPENCE_REQUEST_SETTINGS:
         if ((s->phase != OPENCE_ADMITTED && s->phase != OPENCE_LOBBY) || s->settings_requested) return 0;
         kind = 15; n = 69; break;
@@ -289,7 +289,9 @@ size_t opence_session_prepare(opence_session_t *s, unsigned request, void *out, 
     memset(p, 0, n); put16(p, (n << 4) | 12); p[2] = 1; p[n - 1] = (uint8_t)kind;
     switch (request) {
     case OPENCE_REQUEST_JOIN:
-        wide(p + 3, s->machine_name); memcpy(p + 67, s->token, 16); memset(p + 83, '0', 32); break;
+        wide(p + 3, s->machine_name); memcpy(p + 67, s->token, 16); memset(p + 83, '0', 32);
+        if (opence_session_delta(s)) { p[n - 3] = (uint8_t)(s->delta_version >> 8); p[n - 2] = (uint8_t)s->delta_version; }   /* the host's network version, big endian, 234 bytes past the first 0x70 (network_rules.h NETWORK_RULES_EPOCH_JOIN_VERSION_AT; the frame's own 3 and last byte around them) */
+        break;
     case OPENCE_REQUEST_SETTINGS:
         wide(p + 3, s->machine_name); p[67] = s->machine; break;
     case OPENCE_REQUEST_PLAYER:

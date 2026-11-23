@@ -31,8 +31,7 @@ static uint8_t row_reason(const crossplay_warthog_t *w, unsigned state) {
     const crossplay_catalog_t *c = &w->c;
     const crossplay_row_t *r = &c->work;
     const crossplay_limits_t *l = c->limits;
-    if (r->version != l->network_version &&
-        (c->modem || !l->broadband_version || r->version != l->broadband_version)) return CP_REASON_VERSION;
+    if (!crossplay_limits_joins(l, r->version, c->modem)) return CP_REASON_VERSION;
     if (c->modem) {
         const unsigned verdict = crossplay_modem_judge(r->capacity, r->engine, r->map, 0);
         if (verdict == CROSSPLAY_MODEM_PLAYERS) return CP_REASON_MODEM_PLAYERS;

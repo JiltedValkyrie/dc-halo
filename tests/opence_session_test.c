@@ -98,6 +98,19 @@ static void names_and_requests(void) {
     CHECK(!opence_session_init(&s, "DCE", "123456789012", token));
     CHECK(!opence_session_init(&s, "12345678901234567890123456789012", "S", token));
     CHECK(!opence_session_init(&s, "DCE", "S", NULL));
+    /* Chupathingy 42 / 43 / 44: the join request is 352 bytes, the host's network version a big endian word at 349..350, the kind byte last (network_rules.h EPOCH_JOIN_REQUEST_EXTRA 236, VERSION_AT 234) */
+    for (unsigned v = 42; v <= 44; v++) {
+        uint8_t big[352];
+        init(&s); s.delta_version = (uint8_t)v; s.legacy = 1;
+        CHECK(opence_session_settings_size(&s) == 13200u && opence_session_network(&s) == v);
+        CHECK(!opence_session_prepare(&s, OPENCE_REQUEST_JOIN, big, sizeof big - 1));
+        CHECK(opence_session_prepare(&s, OPENCE_REQUEST_JOIN, big, sizeof big) == 352);
+        CHECK(!memcmp(big, (uint8_t[]){0x16,0x0c,1,0,'D',0,'C',0,'E'}, 9) && !memcmp(big + 67, token, 16));
+        for (unsigned i = 83; i < 115; i++) CHECK(big[i] == '0');
+        for (unsigned i = 115; i < 349; i++) CHECK(!big[i]);
+        CHECK(big[349] == 0 && big[350] == v && big[351] == 12);
+    }
+    init(&s); CHECK(opence_session_settings_size(&s) == 13136u && opence_session_network(&s) == OPENCE_SESSION_NETWORK_DCE);   /* the DCE fork keeps its own */
     init(&s); memset(out, 0x5a, sizeof out); memcpy(before, out, sizeof out);
     CHECK(!opence_session_prepare(&s, OPENCE_REQUEST_JOIN, out, sizeof out - 1));
     CHECK(!memcmp(out, before, sizeof out) && !s.prepared);

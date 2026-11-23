@@ -12,7 +12,21 @@
 #include <stdint.h>
 #include "opence_players.h"
 
-#define OPENCE_SESSION_NETWORK_VERSION 42u
+/* OUR 42 (OPENCE_SESSION_NETWORK_DCE) is the DCE fork's label: the 41 admission layout (350 B join, 13,136 B settings) plus the compact object / state kinds 96..101 of
+ * dce_compact.h, what the official servers run. It is NOT Chupathingy's 42 (13,200 B settings, 352 B join with the version word, the 12-byte distributed header with the
+ * epoch, boundary kind 96, unit parts bit 6/7): a 42 advertisement WITH Chupathingy's Delta tag is that one (delta_version 42, the transport reads the tag), one without is ours.
+ * Write OPENCE_SESSION_NETWORK_DCE wherever the DCE fork is meant; OPENCE_SESSION_NETWORK_VERSION stays only for the directory tool. */
+#define OPENCE_SESSION_NETWORK_VERSION 42u   /* the old name: tools/net/configure_directory.py reads this line */
+#define OPENCE_SESSION_NETWORK_DCE OPENCE_SESSION_NETWORK_VERSION
+/* Chupathingy's Delta layouts 43 and 44 (the newest OpenCE release is 44, build-355: 43's layout and rules, the number alone changed), played by the host's number,
+ * broadband only: delta.h:484-534 / network_rules.h:425-500 of the Chupathingy clone (HEAD c9b37282c). Their admission differs from 41's in the join request (352 B, the
+ * version word at frame byte 349), the settings record (13,200 B: the last 64 bytes follow the options and the 4 of local data, a build has no use for them), the distributed
+ * header (12 B: a checkpoint epoch, boundary kind 96), a unit state's scripted pose (bit 6, 30 B, last) and deck (bit 7, 28 B after the up) parts, and kinds dropped (107, MCC 97..100,
+ * 103..106, 78 / 79 / 91 / 94 / 95 as 41). */
+#define OPENCE_SESSION_NETWORK_DELTA_FIRST 43u   /* 42 too when the advertisement carries the Delta tag */
+#define OPENCE_SESSION_NETWORK_DELTA_NEWEST 44u
+#define OPENCE_SESSION_SETTINGS_BYTES_DELTA 13200u
+#define OPENCE_SESSION_JOIN_BYTES_DELTA 352u
 /* Stock OpenCE's network version: the same admission layout and settings as 42; its host sends the legacy
  * object, state and unit forms (kinds 2/5/6/7) that 42's compact kinds 96..101 are rebuilt into. Broadband only. */
 #define OPENCE_SESSION_NETWORK_LEGACY 41u
@@ -70,12 +84,16 @@ typedef struct {
     char machine_name[32], player_name[12];
     uint32_t revision, content_revision, loaded_revision, prepared_revision;
     uint32_t admission_seed;
+    uint32_t epoch; /* a Delta host's checkpoint epoch this client took from its last boundary (0: none yet; opence_dist_epoch_strip), stamped on what it sends */
     uint16_t used, frame_size, settings_bytes, machine_count, player_count;
     uint16_t late_join_tick;
     int16_t countdown, rejection_reason;
     uint8_t phase, error, machine, settings_valid, prepared;
     uint8_t settings_requested, player_requested, precached, start_requested;
-    uint8_t legacy; /* the host answered at OPENCE_SESSION_NETWORK_LEGACY (set by the transport from its advertisement) */
+    uint8_t legacy; /* the host answered at OPENCE_SESSION_NETWORK_LEGACY or a Delta version: it sends the legacy object, state and unit forms (set by the transport from its advertisement) */
+    uint8_t delta_version; /* the host is Chupathingy's 42 (tagged) / 43 / 44: that number, else 0 (set by the transport) */
+    uint8_t host_tagged; /* the advertisement carried Chupathingy's Delta tag (XPJOIN / XPFAIL rows) */
+    uint16_t host_version; /* the version word of the advertisement, as it came */
     uint8_t late_settings; /* settings the host sent after the load began (its in-game roster changes), read and left */
     uint8_t last_kind;     /* the last session packet's kind (a failure's, for the XPFAIL row) */
     uint8_t match_over;    /* the host's game over / pregame / postgame exit came: later settings are the next game's */
@@ -90,17 +108,24 @@ typedef struct {
 /* Layout selection is admission support, NOT simulation compatibility. Native
  * gameplay/content profiles are v42 (the compact object and state forms, dce_compact.h) and v41 (the legacy forms they are rebuilt into). */
 static inline unsigned opence_session_network(const opence_session_t *s) {
+    if (s && s->delta_version) return s->delta_version;
 #if defined(DCE_CHUPATHINGY) && DCE_CHUPATHINGY
     if (s && (s->network_version == 32 || s->network_version == OPENCE_SESSION_NETWORK_LEGACY)) return s->network_version;
 #endif
-    return s && s->legacy ? OPENCE_SESSION_NETWORK_LEGACY : OPENCE_SESSION_NETWORK_VERSION;
+    return s && s->legacy ? OPENCE_SESSION_NETWORK_LEGACY : OPENCE_SESSION_NETWORK_DCE;
+}
+/* the host is one of Chupathingy's Delta layouts (43, 44) */
+static inline int opence_session_delta(const opence_session_t *s) { return s && s->delta_version != 0; }
+/* the host sends the legacy object / state / unit forms (kinds 2 / 5 / 6 / 7): 41 and the Delta layouts; our 42 sends the compact kinds */
+static inline int opence_session_legacy_forms(const opence_session_t *s) {
+    return s && (s->legacy || s->delta_version);
 }
 extern uint16_t opence_session_failed_kind; /* the last failed packet: kind | phase << 8 | error << 12 (diagnostics) */
 static inline unsigned opence_session_player_cap(const opence_session_t *s) {
     return s && s->player_cap && s->player_cap < OPENCE_SESSION_PLAYERS ? s->player_cap : OPENCE_SESSION_PLAYERS;
 }
 static inline unsigned opence_session_settings_size(const opence_session_t *s) {
-    return opence_session_network(s) == 32 ? 13120u : OPENCE_SESSION_SETTINGS_BYTES;
+    return opence_session_delta(s) ? OPENCE_SESSION_SETTINGS_BYTES_DELTA : opence_session_network(s) == 32 ? 13120u : OPENCE_SESSION_SETTINGS_BYTES;
 }
 #if defined(DCE_CHUPATHINGY) && DCE_CHUPATHINGY
 /* v32: 116-byte framed JOIN, 13120-byte settings; v41: 350/13136.

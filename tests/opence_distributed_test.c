@@ -246,6 +246,90 @@ static void test_units(void)
     CHECK(opence_dist_unit(&v, &offset, &u) == 1 && offset == 4 && u.unit_id == -1 && u.killer == 17);
     p[11] = 128; offset = 0; CHECK(opence_dist_unit(&v, &offset, &u) < 0);
 }
+/* Chupathingy Delta 42..44 (network_rules.c:1050-1092 unit parts, :1113-1244 the header's epoch): the layout vectors the Parity gate reads */
+static void test_delta(void)
+{
+    uint8_t p[8 + 100] = {0}, w[256], x[256], y[256]; size_t offset, n, i;
+    opence_dist_view_t v = {p + 8, 0, 0, 2, 1};
+    opence_unit_state_t u;
+    uint32_t epoch = 0; int event;
+    header(p, 43, 2, 1, 3);
+    /* a placed unit with the deck part (bit 7, 28 B after the position / velocity / forward, before the body) and the pose part (bit 6, 30 B, last) */
+    p[8] = 7; p[9] = 3; p[10] = 0x80; put32(p + 11, 0xabcd0007);
+    memset(p + 39, 0xee, 28); put16(p + 67, 16384); put16(p + 69, 65535);
+    v.size = 63;
+    opence_dist_set_delta(0);  offset = 0; CHECK(opence_dist_unit(&v, &offset, &u) < 0);          /* the stock layout: bit 7 is not a part */
+    opence_dist_set_delta(42); offset = 0; CHECK(opence_dist_unit(&v, &offset, &u) < 0);          /* 42 has the pose part, no deck */
+    opence_dist_set_delta(43); offset = 0;
+    CHECK(opence_dist_unit(&v, &offset, &u) == 1 && offset == 63 && u.body == 16384 && u.shield == 65535 && (uint32_t)u.unit_id == 0xabcd0007);
+    opence_dist_set_delta(44); offset = 0; CHECK(opence_dist_unit(&v, &offset, &u) == 1 && offset == 63);   /* 44: 43's layout */
+    for (n = 0; n < 63; ++n) { v.size = n; offset = 0; CHECK(opence_dist_unit(&v, &offset, &u) < 0 && offset == 0); }
+    p[10] = 0x40; memset(p + 39, 0, 28); put16(p + 39, 16384); put16(p + 41, 65535); memset(p + 43, 0xdd, 30); v.size = 35 + 30;
+    opence_dist_set_delta(0);  offset = 0; CHECK(opence_dist_unit(&v, &offset, &u) < 0);
+    opence_dist_set_delta(42); offset = 0; CHECK(opence_dist_unit(&v, &offset, &u) == 1 && offset == 65 && u.body == 16384);
+    opence_dist_set_delta(43); offset = 0; CHECK(opence_dist_unit(&v, &offset, &u) == 1 && offset == 65);
+    for (n = 0; n < 65; ++n) { v.size = n; offset = 0; CHECK(opence_dist_unit(&v, &offset, &u) < 0); }
+    p[10] = 0xc0; memset(p + 39, 0xee, 28); put16(p + 67, 16384); put16(p + 69, 65535); memset(p + 71, 0xdd, 30); v.size = 35 + 28 + 30;
+    offset = 0; CHECK(opence_dist_unit(&v, &offset, &u) == 1 && offset == 93 && u.body == 16384 && u.shield == 65535);          /* both parts */
+    p[9] = 1; offset = 0; CHECK(opence_dist_unit(&v, &offset, &u) < 0);                      /* the deck rides after the up of a PLACED unit only */
+    p[9] = 0; p[10] = 0x40; v.size = 33; offset = 0; CHECK(opence_dist_unit(&v, &offset, &u) < 0);   /* a dead unit has no parts but the killer's */
+    opence_dist_set_delta(0);
+    /* the epoch: a host frame is header(8) + u32 epoch + body; a client takes the host's messages of its epoch alone, none before the first boundary */
+    memset(w, 0, sizeof w);
+    header(w, 12, 96, 0, 5); put32(w + 8, 7);
+    memcpy(x, w, 12);
+    CHECK(opence_dist_epoch_strip(x, 12, 1, &epoch, &event) == 0 && event == OPENCE_EPOCH_TAKEN && epoch == 7);          /* the boundary: epoch 7 taken, nothing handed on */
+    memcpy(x, w, 12); CHECK(opence_dist_epoch_strip(x, 12, 1, &epoch, &event) == 0 && event == OPENCE_EPOCH_DROPPED && epoch == 7);   /* the same epoch again: not newer */
+    put32(w + 8, 6); memcpy(x, w, 12); CHECK(opence_dist_epoch_strip(x, 12, 1, &epoch, &event) == 0 && epoch == 7);        /* an older one */
+    put32(w + 8, 8); memcpy(x, w, 12); CHECK(opence_dist_epoch_strip(x, 12, 0, &epoch, &event) == 0 && epoch == 7);        /* over a datagram: never a boundary */
+    w[3] = 1; memcpy(x, w, 12); CHECK(opence_dist_epoch_strip(x, 12, 1, &epoch, &event) == 0 && epoch == 7);               /* a count */
+    w[3] = 0; put32(w + 8, 0); memcpy(x, w, 12); CHECK(opence_dist_epoch_strip(x, 12, 1, &epoch, &event) == 0 && epoch == 7);   /* epoch 0 */
+    put32(w + 8, 0x80000007u); memcpy(x, w, 12); CHECK(opence_dist_epoch_strip(x, 12, 1, &epoch, &event) == 0 && epoch == 7);  /* not newer: past half the range */
+    put32(w + 8, 0xfffffff0u); memcpy(x, w, 12);
+    { uint32_t cur = 0xfffffff0u - 4; CHECK(opence_dist_epoch_strip(x, 12, 1, &cur, &event) == 0 && event == OPENCE_EPOCH_TAKEN && cur == 0xfffffff0u); }
+    /* a unit message: the same epoch passes with the 4 bytes gone and the header's size word the new size; another epoch, and none yet, do not */
+    memset(w, 0, sizeof w); header(w, 8 + 4 + 3, 2, 1, 9); put32(w + 8, 7); w[12] = 1; w[13] = 2; w[14] = 3;
+    memcpy(x, w, 15); CHECK(opence_dist_epoch_strip(x, 15, 1, &epoch, &event) == 11 && x[0] == (uint8_t)((11 << 4 | 8) >> 8) && x[1] == (uint8_t)(11 << 4 | 8) &&
+                            x[2] == 2 && x[3] == 1 && x[8] == 1 && x[9] == 2 && x[10] == 3);
+    put32(w + 8, 6); memcpy(x, w, 15); CHECK(opence_dist_epoch_strip(x, 15, 1, &epoch, &event) == 0 && event == OPENCE_EPOCH_DROPPED);
+    { uint32_t none = 0; put32(w + 8, 0); memcpy(x, w, 15); CHECK(opence_dist_epoch_strip(x, 15, 1, &none, &event) == 0); put32(w + 8, 1); memcpy(x, w, 15); CHECK(opence_dist_epoch_strip(x, 15, 1, &none, &event) == 0 && none == 0); }
+    CHECK(opence_dist_epoch_strip(x, 11, 1, &epoch, &event) == 0 && event == OPENCE_EPOCH_BAD);
+    /* the kinds this port does not play (92 and up: OpenCE's client build, MCC 97..100 / 103..106, 107 riding) never reach the world */
+    { static const uint8_t gone[] = {92, 93, 97, 100, 103, 106, 107, 200};
+      put32(w + 8, 7);
+      for (i = 0; i < sizeof gone; ++i) { w[2] = gone[i]; memcpy(x, w, 15); CHECK(opence_dist_epoch_strip(x, 15, 1, &epoch, &event) == 0 && epoch == 7); }
+      w[2] = 2; }
+    /* a batch (UDP): each inner message of the epoch is kept with its 4 bytes gone, the others left out; all out = nothing */
+    {   size_t at = 8 + 4; memset(w, 0, sizeof w);   /* the outer header has the epoch bytes too */
+        w[at] = 6 + 4 + 2; w[at + 2] = 2; w[at + 3] = 1; put32(w + at + 4, 10); put32(w + at + 8, 7); w[at + 12] = 0xa1; w[at + 13] = 0xa2; at += 2 + 12;   /* ours */
+        w[at] = 6 + 4 + 1; w[at + 2] = 2; w[at + 3] = 1; put32(w + at + 4, 10); put32(w + at + 8, 6); w[at + 12] = 0xb1; at += 2 + 11;                       /* an old epoch */
+        w[at] = 6 + 4 + 1; w[at + 2] = 107; w[at + 3] = 1; put32(w + at + 4, 10); put32(w + at + 8, 7); w[at + 12] = 0xc1; at += 2 + 11;                     /* riding */
+        w[at] = 6 + 4 + 1; w[at + 2] = 2; w[at + 3] = 1; put32(w + at + 4, 11); put32(w + at + 8, 7); w[at + 12] = 0xd1; at += 2 + 11;                       /* ours */
+        header(w, at, OPENCE_DIST_BATCH, 0, 9);
+        memcpy(x, w, at);
+        n = opence_dist_epoch_strip(x, at, 0, &epoch, &event);
+        CHECK(n == 8 + 2 + 8 + 2 + 7 && x[0] == (uint8_t)((n << 4 | 8) >> 8) && x[1] == (uint8_t)(n << 4 | 8));
+        CHECK(x[8] == 8 && x[10] == 2 && x[16] == 0xa1 && x[17] == 0xa2 && x[18] == 7 && x[20] == 2 && x[26] == 0xd1);   /* inner messages from byte 8: the outer's epoch is gone too */
+        for (i = 8; i < at; ++i) w[i] = 0;   /* a batch with nothing of ours: nothing */
+        w[12] = 6 + 4 + 1; w[14] = 2; w[15] = 1; put32(w + 16, 10); put32(w + 20, 3); w[24] = 1;
+        header(w, 8 + 4 + 2 + 11, OPENCE_DIST_BATCH, 0, 9);
+        CHECK(opence_dist_epoch_strip(w, 8 + 4 + 2 + 11, 0, &epoch, &event) == 0);
+    }
+    /* the client's frames: stamped with its epoch, the header's size word the new size (the reverse of strip) */
+    memset(w, 0, sizeof w); header(w, 8 + 3, 2, 1, 9); w[8] = 1; w[9] = 2; w[10] = 3;
+    n = opence_dist_epoch_stamp(w, 11, y, sizeof y, 0x01020304u);
+    CHECK(n == 15 && y[0] == (uint8_t)((15 << 4 | 8) >> 8) && y[1] == (uint8_t)(15 << 4 | 8) && y[2] == 2 && y[3] == 1 && y[8] == 4 && y[9] == 3 && y[10] == 2 && y[11] == 1 &&
+          y[12] == 1 && y[13] == 2 && y[14] == 3);
+    epoch = 0x01020304u; memcpy(x, y, n); CHECK(opence_dist_epoch_strip(x, n, 1, &epoch, &event) == 11 && !memcmp(x + 2, w + 2, 9));
+    CHECK(opence_dist_epoch_stamp(w, 11, y, 14, 1) == 0);                    /* it does not fit */
+    CHECK(opence_dist_epoch_stamp(w, 11, w, sizeof w, 1) == 0);              /* never in place */
+    /* a client ready (the header alone): 12 bytes, as native builds it; a batch's inner messages each get the 4 bytes */
+    header(w, 8, OPENCE_DIST_READY, 0, 4); CHECK(opence_dist_epoch_stamp(w, 8, y, sizeof y, 0) == 12 && y[8] == 0 && y[11] == 0 && y[0] == (uint8_t)((12 << 4 | 8) >> 8));
+    memset(w, 0, sizeof w); w[8] = 6 + 2; w[10] = 2; w[11] = 1; w[16] = 0x55; w[17] = 0x66; header(w, 8 + 2 + 8, OPENCE_DIST_BATCH, 0, 9);
+    n = opence_dist_epoch_stamp(w, 8 + 2 + 8, y, sizeof y, 9);
+    CHECK(n == 8 + 4 + 2 + 12 && y[8] == 9 && y[12] == 12 && y[14] == 2 && y[20] == 9 && y[24] == 0x55 && y[25] == 0x66);   /* the outer and each inner message carry the epoch */
+    epoch = 9; memcpy(x, y, n); CHECK(opence_dist_epoch_strip(x, n, 0, &epoch, &event) == 8 + 2 + 8 && x[8] == 8 && x[16] == 0x55);
+}
 static void test_host_bounds(void)
 {
     uint8_t p[1420] = {0};
@@ -640,7 +724,7 @@ static void test_fire_origins(void)
 int main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "--vectors")) { vectors(); return 0; }
-    test_frames(); test_batch(); test_numbers(); test_every_float(); test_units(); test_host_bounds(); test_policies(); test_fire_origins(); fuzz();
+    test_frames(); test_batch(); test_numbers(); test_every_float(); test_units(); test_delta(); test_host_bounds(); test_policies(); test_fire_origins(); fuzz();
     if (argc == 3 && !strcmp(argv[1], "--oracle")) oracle(argv[2]);
     printf("sizes iterator=%zu view=%zu object=%zu unit=%zu input=%zu hit=%zu\n",
            sizeof(opence_dist_iter_t), sizeof(opence_dist_view_t), sizeof(opence_object_change_t),

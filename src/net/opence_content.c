@@ -41,7 +41,7 @@ static uint32_t settings_crc(const opence_settings_t *s) {
 }
 static int session_valid(const opence_session_t *s) {
     return s && s->settings_valid && s->revision &&
-        s->settings_bytes == OPENCE_SESSION_SETTINGS_BYTES &&
+        s->settings_bytes == opence_session_settings_size(s) &&
         s->phase >= OPENCE_LOBBY && s->phase <= OPENCE_LOADED;
 }
 /* game_engine.c:6214 build_game_variant_slayer, :4257 options_default;
@@ -345,14 +345,15 @@ int opence_content_ticket(opence_load_ticket_t *out, const opence_session_t *s,
     out->admission_seed = s->admission_seed; out->sidecar_crc = v->crc;
     out->settings_crc = settings_crc(&s->settings);
     out->machine = s->machine; out->profile = (uint8_t)p->profile;
-    out->legacy = opence_session_network(s) == OPENCE_SESSION_NETWORK_LEGACY;
+    out->legacy = opence_session_legacy_forms(s) ? 1u : 0u;
+    out->delta = s->delta_version;
     ticket_roster(out, s);
     return 1;
 }
 int opence_content_ticket_rebind(opence_load_ticket_t *t, const opence_session_t *s, uint32_t generation) {
     if (!t || !generation || !session_valid(s) || t->generation != generation || t->revision == s->revision ||
         t->admission_seed != s->admission_seed || t->machine != s->machine || t->settings_crc != settings_crc(&s->settings) ||
-        t->count != s->settings.player_count || t->legacy != (opence_session_network(s) == OPENCE_SESSION_NETWORK_LEGACY)) return 0;
+        t->count != s->settings.player_count || t->legacy != (opence_session_legacy_forms(s) ? 1 : 0) || t->delta != s->delta_version) return 0;
     for (unsigned i = 0; i < t->count; ++i)
         if (t->slots[i] != s->settings.player_slots[i] || t->machines[i] != s->settings.players[i][28] ||
             t->controllers[i] != s->settings.players[i][29]) return 0;
@@ -383,8 +384,8 @@ int opence_content_ticket_current(const opence_load_ticket_t *t, const opence_se
     opence_profile_t p;
     if (!t || !generation || !session_valid(s) || t->generation != generation ||
         t->revision != s->revision || t->admission_seed != s->admission_seed || t->machine != s->machine ||
-        t->settings_crc != settings_crc(&s->settings) || t->reserved[0] || t->reserved[1] || t->reserved[2] ||
-        t->legacy != (opence_session_network(s) == OPENCE_SESSION_NETWORK_LEGACY) ||
+        t->settings_crc != settings_crc(&s->settings) || t->reserved[0] || t->reserved[1] ||
+        t->legacy != (opence_session_legacy_forms(s) ? 1 : 0) || t->delta != s->delta_version ||
         opence_content_profile(s, t->profile, OPENCE_CAP_ALL, &p)) return 0;
     if (t->count != s->settings.player_count) return 0;
     for (unsigned i = 0; i < t->count; ++i)

@@ -77,7 +77,7 @@ typedef struct {
     uint32_t generation, revision, admission_seed, sidecar_crc, settings_crc;
     uint8_t slots[OPENCE_XP_PLAYERS], machines[OPENCE_XP_PLAYERS], controllers[OPENCE_XP_PLAYERS];
     uint8_t count; /* the roster's players, 2..OPENCE_XP_PLAYERS: slots/machines/controllers[0..count) */
-    uint8_t local_slot, machine, profile, legacy, reserved[3]; /* legacy: a v41 host (no compact kinds) */
+    uint8_t local_slot, machine, profile, legacy, delta, reserved[2]; /* legacy: a v41 or Delta host (no compact kinds); delta: that host's version, 43 or 44, else 0 (the 12 byte distributed header, its epoch) */
 } opence_load_ticket_t;
 
 int opence_content_profile(const opence_session_t *s, unsigned profile,
