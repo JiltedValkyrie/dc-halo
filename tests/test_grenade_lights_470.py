@@ -62,7 +62,12 @@ class Blast(unittest.TestCase):
         self.assertIn("#define BLAST_LIGHTS_MAX 2", LEVEL)
         fn = block(LEVEL, "static void blast_light_note(unsigned def, const float pos[3]) {", "\n}\n")
         self.assertEqual(1, fn.count("coll_trace("))
-        self.assertIn("#define BLAST_FLOOR_HALF 3.0f", LEVEL)   # Lead 2026-11-23: the 10 wu light's floor quad clipped to 3 wu
+        self.assertIn("#define BLAST_FLOOR_HALF 6.0f", LEVEL)   # Gouache 2026-11-23: half strength at 3 wu, dark by 6 wu (was 3 wu half size, a flat sheet)
+        self.assertIn("#define BLAST_FLOOR_LEVEL 0.4f", LEVEL)   # the peak that keeps a bright floor's pattern (Gouache: 0.4)
+        self.assertIn("#define BLAST_CORE_HALF 1.5f", LEVEL)   # the hot centre: a second small sun quad
+        self.assertIn("#define BLAST_CORE_LEVEL 0.2f", LEVEL)
+        self.assertIn("floor_quad_send(b->core,", LEVEL)
+        self.assertIn("floor_quad_at(c, hit.normal, BLAST_CORE_HALF, b->core);", LEVEL)
         self.assertIn("if (cinema_mode) return;", fn)   # no light in a cutscene
 
     def test_objects_and_frame_lights_read_it(self):

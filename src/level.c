@@ -15667,9 +15667,11 @@ static void muzzle_light_note(int owner, const float pos[3], unsigned kind) {
  * OBJECT LIGHTING LIGHTS modes) and puts one additive floor quad under the blast (the ground within BLAST_FLOOR_HALF wu, blast_floors_draw). Never in the bump pass (the keep pool is 3.5 wu). At most
  * BLAST_LIGHTS_MAX alive, the oldest gives way. Halo: DCE DEPARTURE (F-GRENADE-LIGHTS): CE lights the world's lightmaps / dynamic lights; the floor quad is the port's cheap stand-in (VRAM 0, the sun texture). */
 #define BLAST_LIGHTS_MAX 2
-#define BLAST_FLOOR_HALF 3.0f   /* the quad's half size in wu (the light's radius is 10: Lead 2026-11-23, clipped to 3) */
-#define BLAST_FLOOR_LEVEL 0.5f
-typedef struct { float pos[3], quad[4][3]; uint32_t tick; uint8_t kind, live, floor; } blast_light_t;
+#define BLAST_FLOOR_HALF 6.0f   /* the quad's half size in wu (the light's radius is 10). Gouache 2026-11-23: the sun texture alpha is 1 - smoothstep(0.05..1) of the radius, so half strength lands at 3 wu, 0.09 at 5 wu and 0 at 6 wu: dark well before the 10 wu edge */
+#define BLAST_FLOOR_LEVEL 0.4f   /* the peak (was 0.5, a flat sheet that burned a bright floor to one tone; Gouache 2026-11-23: 0.4, back to 0.3 if it flattens the tiles on a bright floor) */
+#define BLAST_CORE_HALF 1.5f   /* the hot centre: a second small sun quad over the first (Gouache 2026-11-23), +BLAST_CORE_LEVEL of the light's colour x its level */
+#define BLAST_CORE_LEVEL 0.2f
+typedef struct { float pos[3], quad[4][3], core[4][3]; uint32_t tick; uint8_t kind, live, floor; } blast_light_t;
 static blast_light_t blast_lights[BLAST_LIGHTS_MAX];
 static const struct { float rgb[3], radius; uint16_t ticks; uint8_t late; } blast_def[2] = {
     { { 1.0f, 0.808f, 0.357f }, 10.0f, 45, 0 },   /* frag, falloff linear */
@@ -15712,6 +15714,7 @@ static void blast_light_note(unsigned def, const float pos[3]) {
     if (coll_loaded() && coll_trace(pos, end, 0, &hit) && hit.fraction < 1.0f && hit.normal[2] >= 0.65f) {
         float c[3] = { pos[0] + (end[0] - pos[0]) * hit.fraction + hit.normal[0] * 0.008f, pos[1] + (end[1] - pos[1]) * hit.fraction + hit.normal[1] * 0.008f, pos[2] + (end[2] - pos[2]) * hit.fraction + hit.normal[2] * 0.008f };
         floor_quad_at(c, hit.normal, BLAST_FLOOR_HALF, b->quad);
+        floor_quad_at(c, hit.normal, BLAST_CORE_HALF, b->core);
         b->floor = 1;
     }
 }
@@ -24317,11 +24320,14 @@ static uint32_t light_argb(const float rgb[3], float k) {
 }
 /* #470: the floor quads of a grenade's blast (the light's colour x its level x BLAST_FLOOR_LEVEL, additive), the quad found once when the blast went off. */
 static void blast_floors_draw(void) {
-    for (int k = 0; k < BLAST_LIGHTS_MAX && verts_left > 12; k++) {
+    for (int k = 0; k < BLAST_LIGHTS_MAX && verts_left > 16; k++) {
         const blast_light_t *b = &blast_lights[k];
         if (!b->live || !b->floor) continue;
         const float lv = blast_level(b);
-        if (lv > 0.0f) floor_quad_send(b->quad, light_argb(blast_def[b->kind].rgb, lv * BLAST_FLOOR_LEVEL));
+        if (lv > 0.0f) {
+            floor_quad_send(b->quad, light_argb(blast_def[b->kind].rgb, lv * BLAST_FLOOR_LEVEL));
+            floor_quad_send(b->core, light_argb(blast_def[b->kind].rgb, lv * BLAST_CORE_LEVEL));   /* the hot centre, 4 more vertices */
+        }
     }
 }
 /* #470 (her idea 2026-11-23): a wide additive quad on the floor under the PLAYER while the weapon fires, because a floor of huge triangles takes the vertex light of the muzzle at its corners only. The quad
