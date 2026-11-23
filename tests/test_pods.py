@@ -23,11 +23,25 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
+from tests import invader_defs   # the invader schema: a named skip before the first reader (a KeyError without the definitions)
+INVADER = invader_defs.present()
 sys.path.insert(0, str(ROOT / "tests"))
-import campaign_maps  # noqa: E402
-import convert_campaign as cc  # noqa: E402
-import recorded_paths as rp  # noqa: E402
-import test_vehicle_scripts as tvs  # noqa: E402
+if INVADER:
+    import campaign_maps   # noqa: E402
+else:
+    campaign_maps = None
+if INVADER:
+    import convert_campaign as cc   # noqa: E402
+else:
+    cc = None
+if INVADER:
+    import recorded_paths as rp   # noqa: E402
+else:
+    rp = None
+if INVADER:
+    import test_vehicle_scripts as tvs   # noqa: E402
+else:
+    tvs = None
 
 CC = shutil.which(os.environ.get("CC", "gcc"))
 A30 = ROOT / "assets_build" / "a30"
@@ -45,6 +59,7 @@ def module(simulated=("lifepod_entry", "c_dropship")):
     return types.SimpleNamespace(threads=lambda inventory, scripts: (), SKIPPED_STATICS={}, MOVIES=(), SIMULATED_VEHICLES=simulated, DROPSHIP_INTERIM=False, SEAT_LABELS={})
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class CompilerTests(unittest.TestCase):
     def compiler(self, *statements, mod=None):
         nodes, data = tvs.hs_nodes(*statements)
@@ -91,6 +106,7 @@ class CompilerTests(unittest.TestCase):
 
 
 @unittest.skipUnless((A30 / "campaign/inventory.json").exists(), "a30 campaign data not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealA30Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -136,6 +152,7 @@ def controls(throttle, facing=(1.0, 0.0, 0.0), flags=0):
 
 
 @unittest.skipUnless((A30 / "vehicles.json").exists(), "a30 vehicles.json not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class BakeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -248,6 +265,7 @@ class BakeTests(unittest.TestCase):
 
 @unittest.skipUnless(CC and (A30 / "vehicles.bin").exists() and (A30 / "vehpaths.bin").exists() and (A30 / "campaign/a30.dccp").exists(),
                      "a30 package / vehicles.bin / vehpaths.bin not built or no host compiler")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class PodRouteTests(unittest.TestCase):
     """tests/pod_route_test.c: the compiled a30 package through the opening and mission_first, with the real vehicle table (see its header comment)."""
 
@@ -266,6 +284,7 @@ class PodRouteTests(unittest.TestCase):
             self.assertIn("cutscene_intro: pod 1 recording", run.stdout)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class LevelWiringRules(unittest.TestCase):
     LEVEL = (ROOT / "src/level.c").read_text()
 
@@ -362,6 +381,7 @@ int main(int argc, char **argv) {
 
 
 @unittest.skipUnless(CC, "host compiler unavailable")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class IntroCameraHarness(unittest.TestCase):
     """CE fidelity A2: the real level.c observer_check_penetration (OpenCE observer.c :1038) and script_camera_aim, copied into a host harness."""
 

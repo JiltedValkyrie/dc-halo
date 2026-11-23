@@ -21,15 +21,21 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 sys.path.insert(0, str(ROOT / "tests"))
 import convert_campaign as cc  # noqa: E402
-import test_vehicle_scripts as tvs  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import test_vehicle_scripts as tvs   # noqa: E402
+else:
+    tvs = None
 
 CC = shutil.which(os.environ.get("CC", "gcc"))
 A30 = ROOT / "assets_build" / "a30"
 MODULE = types.SimpleNamespace(threads=lambda inventory, scripts: (), SKIPPED_STATICS={}, MOVIES=(), SIMULATED_VEHICLES=("warthog", "pelican"))
-JEEP, PELICAN = tvs.JEEP, tvs.PELICAN
+JEEP, PELICAN = (tvs.JEEP, tvs.PELICAN) if INVADER else (None, None)   # module-level names need the schema; the classes skip without it
 RECORDING = lambda n: ("ref", 15, n)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class PelicanCompilerTests(unittest.TestCase):
     def compiler(self, *statements, strict=False, module=MODULE, expression=False):
         return tvs.CompilerTests().compiler(*statements, strict=strict, module=module, expression=expression)
@@ -81,7 +87,7 @@ class PelicanCompilerTests(unittest.TestCase):
         self.assertEqual(self.events(c), [])
 
 
-HARNESS = tvs.HARNESS.split("static int live_count(void)")[0] + r'''
+HARNESS = (tvs.HARNESS.split("static int live_count(void)")[0] if INVADER else "") + r'''
 static int live_count(void) { int n = 0; for (int i = 0; i < VEHICLE_MAX; i++) n += vehicles.v[i].created; return n; }
 static campaign_point_t points[2];
 static void bit(uint32_t *bits, unsigned i, int on) { if (on) bits[i >> 5] |= 1u << (i & 31); else bits[i >> 5] &= ~(1u << (i & 31)); }
@@ -317,6 +323,7 @@ int main(int argc, char **argv) {
 
 
 @unittest.skipUnless(CC and (A30 / "vehicles.bin").exists() and (A30 / "vehpaths.bin").exists(), "a30 vehicles.bin / vehpaths.bin not built or no host compiler")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class PelicanGlueTests(unittest.TestCase):
     def test_cargo_flight_and_extraction_in_the_level_glue(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -335,6 +342,7 @@ class PelicanGlueTests(unittest.TestCase):
 
 @unittest.skipUnless(CC and (A30 / "vehicles.bin").exists() and (A30 / "vehpaths.bin").exists() and (A30 / "campaign/a30.dccp").exists(),
                      "a30 package / vehicles.bin / vehpaths.bin not built or no host compiler")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class PelicanRouteTests(unittest.TestCase):
     """tests/pelican_route_test.c: the compiled a30 package through mission_first and an extraction, with the real vehicle table (see its header comment)."""
 

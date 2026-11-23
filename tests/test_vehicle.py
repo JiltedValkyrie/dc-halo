@@ -18,7 +18,12 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
-import export_vehicles as ev  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import export_vehicles as ev   # noqa: E402
+else:
+    ev = None
 
 FIXTURE = ROOT / "tests/fixtures/vehicles_warthog_model.json"
 A30 = ROOT / "assets_build/a30"
@@ -32,6 +37,7 @@ def build(directory, name, sources, flags):
     return exe
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class VehicleSolverTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -116,6 +122,7 @@ class VehicleSolverTests(unittest.TestCase):
             print("\n" + out.stdout)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class VehicleSourceRules(unittest.TestCase):
     """The project rules, checked in the source: SH4ZAM first, the OpenCE functions named, the departures written down."""
 

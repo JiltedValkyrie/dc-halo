@@ -16,6 +16,8 @@ CONVERT = (ROOT / "tools/assets/convert_anims.py").read_text(encoding="utf-8")
 BUILD_MAP = (ROOT / "tools/assets/build_map.py").read_text(encoding="utf-8")
 
 
+from tests import invader_defs   # the invader schema: a named skip before the first reader (a KeyError without the definitions)
+INVADER = invader_defs.present()
 def available(name):
     if not (ROOT / "assets_build" / name / "tags.pak").exists():
         return False
@@ -26,6 +28,7 @@ def available(name):
         return False
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class SourcePins(unittest.TestCase):
     def test_only_d40_elite_sword_classes_are_cut(self):
         import convert_anims as ca
@@ -43,6 +46,7 @@ class SourcePins(unittest.TestCase):
 
 
 @unittest.skipUnless(available("d40"), "the Xbox map image or assets_build/d40/tags.pak is missing")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class D40Graph(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

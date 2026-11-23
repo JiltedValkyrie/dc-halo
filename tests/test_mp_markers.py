@@ -116,7 +116,8 @@ class Saira(unittest.TestCase):
         self.assertNotIn("mw_mp_saira", read("src/hud.c"))   # the top-left help: the Halo font (her rule)
         self.assertIn("#define MPM_NAME_SAIRA_PX 14", read("src/mp_markers.h"))   # Gouache: 14 px names
         board = read("src/mp_carnage.h").split("static inline void mp_scoreboard_draw")[1]
-        self.assertEqual(board.count("MW_FONT_SMALL"), 1)   # the title line only; the heading and the rows Saira 14 px
+        self.assertEqual(board.count("MW_FONT_SMALL"), 7)   # the title line (REC ROOM and the rest: 2), the heading (3, ff9ab7e7 Cortana lobby16 spec) and the DC mark (2)
+        self.assertIn("mw_text_fit(s, f, nx, b, mp_hud_name(g, who), MW_WHITE", board)   # the names stay on the match face (Saira 14 px; the Halo face in REC ROOM)
 
 
 if __name__ == "__main__":

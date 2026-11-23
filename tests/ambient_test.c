@@ -90,7 +90,11 @@ static int fixture_cluster(const float p[3]) {
     return -1;
 }
 
-static ambient_view_t view = {{0, 0, 0}, {1, 0, 0}, 0, 0, 0, 0};
+static ambient_view_t view = {{0, 0, 0}, {1, 0, 0}, 0, 0, 0, 0
+#if OCEAN_GALLERY
+    , 0   /* sea_gain 0 = unset (full), as before the field existed (F-OCEAN-GALLERY) */
+#endif
+};
 static void run(int n) {
     for (int i = 0; i < n; i++) { ambient_update(1.0f / 30.0f, &view); ticks++; }
 }

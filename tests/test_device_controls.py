@@ -15,8 +15,16 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/assets"))
-import anim_lib as al  # noqa: E402
-import convert_anims as ca  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import anim_lib as al   # noqa: E402
+else:
+    al = None
+if INVADER:
+    import convert_anims as ca   # noqa: E402
+else:
+    ca = None
 import convert_campaign as cc  # noqa: E402
 
 CC = shutil.which(os.environ.get("CC", "gcc")) or (r"C:\msys64\mingw64\bin\gcc.exe" if Path(r"C:\msys64\mingw64\bin\gcc.exe").exists() else None)
@@ -64,6 +72,7 @@ def placement(**over):
     return p
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class ControlRowTests(unittest.TestCase):
     def test_a30_control_row_and_table(self):
         (doors, table, next_id), stats = build([placement()])
@@ -151,6 +160,7 @@ class ControlRowTests(unittest.TestCase):
         self.assertFalse(cc.machine_collides(None, tag_path("lifepod device", "lifepod device")))   # a10's lifepod stays uncollided on purpose (Devices item 8), not a lift
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class OverlayRotationTests(unittest.TestCase):
     """OpenCE overlay_animation_apply_scaled applies a node's rotation only when the tag flags it. The a30 torpedo_bridge clip flags no rotation and holds
     (0, 0, -1, 0) as unused default data on its west nodes; baking it turned the west half of the bridge round."""
@@ -180,6 +190,7 @@ class OverlayRotationTests(unittest.TestCase):
 
 
 @unittest.skipUnless(CC, "host compiler unavailable")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class HostCTests(unittest.TestCase):
     def compile(self, name, sources, out):
         exe = Path(out) / (name + (".exe" if os.name == "nt" else ""))
@@ -214,6 +225,7 @@ class HostCTests(unittest.TestCase):
             self.assertEqual(run.stdout.strip(), "ok", run.stdout)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class WiringSourceRules(unittest.TestCase):
     """level.c and hud_game.c cannot be built on the host (the KOS build of the dev image compiles them): the rules of the F1 wiring are pinned as text."""
     LEVEL = (ROOT / "src/level.c").read_text(errors="replace").replace("\r\n", "\n")
@@ -302,6 +314,7 @@ class WiringSourceRules(unittest.TestCase):
                 self.assertIn(spelled, idx.read_bytes(), m)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class BuiltDataTests(unittest.TestCase):
     @unittest.skipUnless((A30 / "campaign/controls.bin").exists(), "a30 not built")
     def test_a30_controls_bin_matches_the_scenario(self):
@@ -357,6 +370,7 @@ class BuiltDataTests(unittest.TestCase):
         self.assertFalse([d for d in cc.read_package(package)["doors"] if d[12] == 3])
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class DoorColliderCountTests(unittest.TestCase):
     """Count-only check of machine_collides over the built packages: per map, how many door rows (device type 0 = a door, DOOR_ROW field 12) have a model
     tag machine_collides takes (a `\\doors\\` folder, a tag name with "door", or the map's COLLIDING_MACHINES). The model tag (DOOR_ROW field 1) is a mode tag

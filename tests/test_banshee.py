@@ -29,7 +29,12 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 sys.path.insert(0, str(ROOT / "tests"))
 import convert_campaign as cc  # noqa: E402
 import recorded_paths as rp  # noqa: E402
-import test_vehicle_scripts as tvs  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import test_vehicle_scripts as tvs   # noqa: E402
+else:
+    tvs = None
 
 CC = shutil.which(os.environ.get("CC", "gcc"))
 A30 = ROOT / "assets_build" / "a30"
@@ -63,6 +68,7 @@ def module(simulated=("warthog", "pelican", "banshee")):
                                  SEAT_LABELS={"banshee": ("B-driver",)})
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class CompilerTests(unittest.TestCase):
     def compiler(self, *statements, mod=None, strict=False):
         nodes, data = tvs.hs_nodes(*statements)
@@ -133,6 +139,7 @@ def synthetic_model():
     return rp.FighterModel({"max_fwd": 0.22, "max_rev": 0.03, "accel": 0.008, "decel": 0.016, "turn_rate": 0.2 * math.pi / 180.0, "vehicle_type": 5})
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class FlightBakeTests(unittest.TestCase):
     def fly(self, atoms, points, mode="hover", forward=(1.0, 0.0, 0.0)):
         m = synthetic_model()
@@ -202,6 +209,7 @@ class FlightBakeTests(unittest.TestCase):
 
 
 @unittest.skipUnless((A30 / "campaign/runtime_audit.json").exists() and (A30 / "vehicles.json").exists() and (A30 / "vehpaths.bin").exists(), "a30 not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealA30Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -249,6 +257,7 @@ def lists_point(inv, list_index, point):
 
 
 @unittest.skipUnless(CC and (A30 / "vehicles.bin").exists() and (A30 / "vehpaths.bin").exists(), "a30 vehicles.bin / vehpaths.bin not built or no host compiler")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RuntimeTests(unittest.TestCase):
     def test_the_pilot_seat_the_flights_and_the_fall(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -263,6 +272,7 @@ class RuntimeTests(unittest.TestCase):
 
 @unittest.skipUnless(CC and (A30 / "vehicles.bin").exists() and (A30 / "vehpaths.bin").exists() and (A30 / "campaign/a30.dccp").exists() and (A30 / "bsp/a30_a.dcc").exists(),
                      "a30 package / vehicles.bin / vehpaths.bin / a30_a.dcc not built or no host compiler")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RouteTests(unittest.TestCase):
     """tests/banshee_route_test.c: the compiled a30 package through the Banshee scripts, with the real vehicle table and the real collision BSP (see its header comment)."""
 
@@ -281,6 +291,7 @@ class RouteTests(unittest.TestCase):
             self.assertIn("4 placements, 4 path rows, 4 flights started, 4 ships put on a flag, 2 pass ships fell, 2 mid ships stayed", run.stdout)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class LevelWiringRules(unittest.TestCase):
     LEVEL = (ROOT / "src/level.c").read_text()
 
@@ -304,6 +315,7 @@ class LevelWiringRules(unittest.TestCase):
         self.assertIn("vehicle_ride_spawns(", self.body("populate_actors"))
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class SourceRules(unittest.TestCase):
     def test_no_hand_written_math_in_the_fall(self):
         src = (ROOT / "src/vehicle.c").read_text()
@@ -328,6 +340,7 @@ class SourceRules(unittest.TestCase):
 
 
 @unittest.skipUnless(CC and (A30 / "vehicles.bin").exists() and (A30 / "vehpaths.bin").exists(), "a30 vehicles.bin / vehpaths.bin not built or no host compiler")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class CombatTests(unittest.TestCase):
     """CE fidelity F (item 12, docs/archive/feature/VEHICLES.md "Banshee combat and damage"): tests/banshee_combat_test.c (hull hit volume, body, depletion -> pilot kill -> fall, the AI pilot:
     live command lists, free flight over firing positions, strafing, the fire hook, the real lz_banshee lists) and tests/vehicle_damage_test.c (gameplay.c's vehicle damage chain)."""

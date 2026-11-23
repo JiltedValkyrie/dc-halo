@@ -141,6 +141,7 @@ class DialogueTests(unittest.TestCase):
         gcc = shutil.which(os.environ.get("CC", "gcc"))
         if not gcc:
             self.skipTest("host gcc unavailable")
+        (ROOT / "build").mkdir(exist_ok=True)   # a fresh clone has no build/ (gitignored); the scratch stays off C:
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
             tmp = Path(tmp)
             (tmp / "dialogue_index.bin").write_bytes(module.build_index(fixture(), dict(dialog=1648), MOUTHS))

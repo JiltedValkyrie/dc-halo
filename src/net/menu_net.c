@@ -449,6 +449,8 @@ int menu_net_crossplay(menu_t *m, int enabled) {
     memset(&m->mp_net, 0, sizeof m->mp_net);
     return 0;
 }
+/* F-NET-STARTING-REFUSAL (connect-first): the link is still dialling. menu.c says "Still connecting" for a CROSSPLAY toggle or a JOIN refused now; the closing words stay for a link really closing. */
+int menu_net_connecting(void) { return net_link_state() == NET_L_STARTING; }
 
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 static menu_xp_roster_t xp_roster;
@@ -673,6 +675,7 @@ static int held_idle_failed(void) {   /* a failed link with no session on it: th
 static void held_view(menu_net_view_t *v) {
     static uint8_t was_held;
     v->held = (uint8_t)held_idle();
+    if (v->held && v->lost) { v->ind.state = NET_IND_LOST; v->ind.ping_ms = NET_PING_NONE; was_held = 0; return; }   /* a lost session on a link that stays up: the dot stays CONNECTION LOST until the next connect (F-XP-POSTGAME-EXIT), in the native view and the plain one (its indicator is net_play's, NONE here) */
     if (!v->held) { if (was_held && v->ind.state == NET_IND_ONLINE) v->ind.state = NET_IND_NONE; was_held = 0; return; }   /* the native page keeps its view between frames: no stale dot */
     was_held = 1;
     v->ind.state = net_link_state() == NET_L_UP ? NET_IND_ONLINE : NET_IND_CONNECTING;

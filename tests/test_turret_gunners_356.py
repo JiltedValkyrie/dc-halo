@@ -12,7 +12,12 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 sys.path.insert(0, str(ROOT / "tests"))
 import campaign_maps  # noqa: E402
 import convert_campaign as cc  # noqa: E402
-import test_vehicle_scripts as tvs  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import test_vehicle_scripts as tvs   # noqa: E402
+else:
+    tvs = None
 
 TURRET = ("ref", 36, 0)
 SQUAD = ("ref", 17, 0x80010003)
@@ -30,6 +35,7 @@ def module(simulated=("c gun turret",)):
                                  SEAT_LABELS={"c gun turret": ("GT-gunner",)})
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class TurretLoad(unittest.TestCase):
     def compiler(self, *statements, mod=None):
         nodes, data = tvs.hs_nodes(*statements)
@@ -52,6 +58,7 @@ class TurretLoad(unittest.TestCase):
         self.assertEqual(1, sum(1 for a in c.audit if a["operation"] == "vehicle_load_magic"))
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealMaps(unittest.TestCase):
     """The d40 and b40 packages: the four turret loads compile, no turret load is left as a note (b40: ext_a_setup's ext_a_turret_a and cinematic_ext_a_dropship_b's
     ext_a_dropship_turret, the turret the ext_a dropship brings)."""

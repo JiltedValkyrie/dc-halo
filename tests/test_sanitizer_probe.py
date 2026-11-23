@@ -9,8 +9,7 @@ TESTS = Path(__file__).resolve().parent
 PROBES = ("skip_unless_sanitizer", "sanitizer_supported", "host_cc.runnable", "skip_variant", "_sanitizer_links", "sanitizer_cc")
 # file -> the text that must be in it: why it needs no probe
 EXEMPT = {
-    "test_crossplay_public.py": "posix=True",                    # builds with the POSIX compiler (on Windows the WSL gcc, which has the sanitizers)
-    "test_directory_fetch_diagnostics.py": "posix=True",        # same
+    "test_directory_fetch_diagnostics.py": "posix=True",        # builds with the POSIX compiler (on Windows the WSL gcc, which has the sanitizers; skipped with POSIX_REASON without it)
     "test_opence_transport.py": "posix=True",                   # same
     "test_hud_flash.py": '@unittest.skipIf(os.name == "nt"',    # the sanitized variant is skipped on Windows
     "test_controls_fuzz.py": "a host gcc without the UBSan trap",   # -fsanitize=undefined -fsanitize-trap=all needs no runtime library (MinGW links it), and a compiler that cannot build it falls back to the same checks without it

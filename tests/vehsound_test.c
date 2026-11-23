@@ -328,7 +328,11 @@ static void test_path_sample(void) {
 }
 
 /* ---- the runtime ---- */
-static ambient_view_t view = {{0, 0, 0}, {1, 0, 0}, 0, 0, 0, 0};
+static ambient_view_t view = {{0, 0, 0}, {1, 0, 0}, 0, 0, 0, 0
+#if OCEAN_GALLERY
+    , 0   /* sea_gain 0 = unset (full), as before the field existed (F-OCEAN-GALLERY) */
+#endif
+};
 static int ticks;
 static void run(const vehsnd_source_t *s, int n, int frames) {
     for (int i = 0; i < frames; i++) { vehsound_update(1.0f / 30.0f, &view, s, n); ticks++; }

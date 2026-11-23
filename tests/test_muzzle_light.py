@@ -6,6 +6,7 @@ import re
 import unittest
 
 from test_depth_cues import LEVEL, function
+from test_grenade_lights_470 import campaign_only
 
 
 class MuzzleLightTests(unittest.TestCase):
@@ -31,11 +32,15 @@ class MuzzleLightTests(unittest.TestCase):
     def test_gates(self):
         note = function("muzzle_light_note")
         self.assertIn("if (kind >= WPN_TYPES || cinema_mode) return;", note)   # #182: SIMPLE folds it (#282: no FIXED SUN test, never held)
+        self.assertIn("#if DCE_MULTIPLAYER\n    if (owner != -1) return;", note)   # F-PLAYER-FIRE-QUAD-MP: the MP ELF keeps the local player's shot only
         self.assertIn("#define MUZZLE_LIGHTS_MAX 4", LEVEL)
         finish = function("dyn_frame_finish")
         self.assertLess(finish.index("if (live) {"), finish.index("muzzle_lights_push();"))   # LIGHTS and up
         i = LEVEL.index("#define MUZZLE_LIGHTS_MAX 4")
-        self.assertEqual(LEVEL.rfind("#if !DCE_MULTIPLAYER", 0, i), LEVEL.rfind("#if", 0, i))   # the MP ELF: stubs
+        # F-PLAYER-FIRE-QUAD-MP: the table and the note are in the MP ELF (the player's gunfire floor quad); the frame lights and the object folds are the campaign's: stubs in the MP ELF
+        self.assertGreater(LEVEL.index("#if !DCE_MULTIPLAYER", i), i)
+        j = LEVEL.index("static void muzzle_lights_push(void) {")
+        self.assertTrue(campaign_only(LEVEL, j))   # (the #if may hold inner #if TORCH_BUMP blocks: a stack read, not the last #if)
 
     def test_shooters(self):
         self.assertIn("muzzle_light_note(-1, muzzle, weapon.kind);", LEVEL)   # the player's hands

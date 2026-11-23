@@ -402,7 +402,7 @@ int main(int argc, char **argv) {
     p.revision++; CHECK(!opence_content_world_ticket(&t,&s,91,&p,&v,read_at,&source));p=missing;
     CHECK(opence_content_profile(&s,OPENCE_PROFILE_ON_FOOT,OPENCE_CAP_ALL,&p)==0);
     CHECK(opence_content_ticket(&t, &s, 91, &p, &v, read_at, &source)); before = t;
-    CHECK(sizeof(t) == 84 && !memcmp(t.source_sha256, hashes, 32));
+    CHECK(sizeof(t) == 108 && !memcmp(t.source_sha256, hashes, 32));   /* the header's static assert: 16 roster rows (was 84 at 8) */
     CHECK(t.slots[0] == 3 && t.slots[1] == 7 && t.local_slot == 7);
     CHECK(opence_content_ticket_current(&t, &s, 91));
     /* PR #222-#226 perf re-review N1: the settings CRC is cached by what is hashed; alternating two settings blocks, flipping a byte and flipping it back always gives the CRC of

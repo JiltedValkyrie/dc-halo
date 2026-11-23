@@ -15,10 +15,24 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
-import anim_lib as al  # noqa: E402
-import convert_anims as ca  # noqa: E402
-import convert_collision as cc  # noqa: E402
-import export_footsteps as ef  # noqa: E402
+from tests import invader_defs   # the invader schema: a named skip before the first reader (a KeyError without the definitions)
+INVADER = invader_defs.present()
+if INVADER:
+    import anim_lib as al   # noqa: E402
+else:
+    al = None
+if INVADER:
+    import convert_anims as ca   # noqa: E402
+else:
+    ca = None
+if INVADER:
+    import convert_collision as cc   # noqa: E402
+else:
+    cc = None
+if INVADER:
+    import export_footsteps as ef   # noqa: E402
+else:
+    ef = None
 
 LEAF = 0x80000000
 NONE = 0xFFFFFFFF
@@ -27,6 +41,8 @@ NONE = 0xFFFFFFFF
 # ---------------------------------------------------------------------------------------------------------------------------
 # a synthetic sbsp: reflexive 'collision materials' at 164, 'collision bsp' at 176, the bsp struct with nodes/planes/surfaces/edges/vertices
 # ---------------------------------------------------------------------------------------------------------------------------
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
 def build_sbsp(types, planes, surfaces, nodes):
     """types: runtime physics material type per collision material index; planes: (a, b, c, d); surfaces: (plane index | flip bit,
     flags, material index, square size); nodes: (plane, back, front). Every surface is a square ring of 4 edges in z = 0."""
@@ -88,6 +104,8 @@ SURFACES = [(0, 0, 0, 2), (0, 0, 1, 1),            # plane 0: 4 + 1
 NODES = [(0, NONE, LEAF)]
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class PlaneMaterialTests(unittest.TestCase):
     def setUp(self):
         self.blob, self.bsp = build_sbsp(TYPES, PLANES, SURFACES, NODES)
@@ -173,6 +191,8 @@ def fake_foot(rows):
     return {"effects": effects}
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class ExporterTests(unittest.TestCase):
     def test_vehicle_foot_roundtrip(self):
         got = ef.read_footsteps(vehicle_fixture())
@@ -365,6 +385,8 @@ def dcn2_fixture():
     return ca.bake_values([("root", -1)], clips)[0]
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class DcnFootBytesTests(unittest.TestCase):
     def test_bake_writes_the_foot_bytes_and_keeps_the_layout(self):
         blob = dcn2_fixture()
@@ -375,6 +397,8 @@ class DcnFootBytesTests(unittest.TestCase):
         self.assertEqual(rows[0][0].rstrip(b"\0"), b"stand rifle move-front")
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class VehicleWiringTests(unittest.TestCase):
     def test_level_calls_the_vehicle_foot_after_the_effect(self):
         text = (ROOT / "src/level.c").read_text(encoding="utf8")
@@ -390,6 +414,8 @@ class VehicleWiringTests(unittest.TestCase):
         self.assertEqual(ef.VEHICLE_EVENTS, (9, 10))
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RuntimeTests(unittest.TestCase):
     def test_footstep_runtime_on_the_host(self):
         compiler = shutil.which(os.environ.get("CC", "gcc"))
@@ -418,6 +444,8 @@ class RuntimeTests(unittest.TestCase):
 ASSETS = ROOT / "assets_build" / "a10"
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class GainOnceTests(unittest.TestCase):
     """#258 (her b12: "I often don't hear my footsteps"): the snd!'s gain modifier is applied ONCE, by the sfx index entry (sfx_areas.py, sfx.c
     sfx_play_entry); the footsteps.bin gain bytes hold the scale value only (OpenCE sound_manager.c :2332-2392)."""
@@ -446,7 +474,9 @@ class GainOnceTests(unittest.TestCase):
             self.assertEqual(ef.snd_gains(t.node), (255, 255), t.path)              # nothing more here
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 @unittest.skipUnless((ASSETS / "sfx" / "footsteps.bin").exists() and (ASSETS / "footsteps.json").exists(), "a10 footsteps not exported")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class A10Tests(unittest.TestCase):
     def test_exported_file_is_consistent(self):
         got = ef.read_footsteps((ASSETS / "sfx" / "footsteps.bin").read_bytes())

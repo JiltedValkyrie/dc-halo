@@ -12,10 +12,13 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 DOOR_MODEL = 2302   # a10 melee_door_2: levels\a10\devices\doors\door_small_noglass_bashed (coll tag 2304, one material: metal thin)
 
 
+from tests import invader_defs   # the invader schema: a named skip before the first reader (a KeyError without the definitions)
+INVADER = invader_defs.present()
 def read(rel):
     return (ROOT / rel).read_text(encoding="utf-8")
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class Pins(unittest.TestCase):
     def test_converter_stores_the_one_material(self):
         src = read("tools/assets/convert_door_collision.py")
@@ -37,6 +40,7 @@ class Pins(unittest.TestCase):
         self.assertEqual(ht.schema().defs["MaterialType"]["options"].index("metal thin"), 6)   # export_weapons.py MATERIAL_NAMES order, weapon_melee_hit_sound
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class Baked(unittest.TestCase):
     def test_a10_punch_door_carries_metal_thin(self):
         pak = ROOT / "assets_build" / "a10" / "campaign" / "doorcoll.pak"

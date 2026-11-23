@@ -45,8 +45,30 @@ def empty_disc_assets():
     return Path(_EMPTY_DISC.name).relative_to(ROOT).as_posix()
 
 
+# KOS sources that mk/mp.mk names as prerequisites (its build/mp/kos_*.c rules copy and patch them). A dry run needs them to EXIST, not their text.
+KOS_SOURCES = ("kernel/net/net_tcp.c", "kernel/arch/dreamcast/hardware/cdrom.c")
+_KOS_STUB = None
+
+
+def kos_stub():
+    """KOS_BASE for the dry runs when the environment names none: empty files at KOS_SOURCES in a folder inside the repo, made once, removed when the
+    tests end. KallistiOS is git-ignored and built by the launcher, so a fresh clone has no KOS to name (2026-11-05 the MP rules began to name
+    net_tcp.c: a dry run then stopped at 'No rule to make target /nokos/...'). Relative path to ROOT, as empty_disc_assets gives it."""
+    global _KOS_STUB
+    if _KOS_STUB is None:
+        (ROOT / "build").mkdir(exist_ok=True)
+        _KOS_STUB = tempfile.TemporaryDirectory(prefix="mp_makefile_kos_", dir=ROOT / "build")
+        atexit.register(_KOS_STUB.cleanup)
+        for rel in KOS_SOURCES:
+            (Path(_KOS_STUB.name) / rel).parent.mkdir(parents=True, exist_ok=True)
+            (Path(_KOS_STUB.name) / rel).write_bytes(b"")
+    return Path(_KOS_STUB.name).relative_to(ROOT).as_posix()
+
+
 def dry(target, makefile=None, *args):
-    env = dict(os.environ, KOS_BASE=os.environ.get("KOS_BASE", "/nokos"), HALO2_XISO=os.environ.get("HALO2_XISO", "/noxiso"))
+    # make's own folder (MSYS2 usr/bin) after PATH: its $(shell sed ...) lines (config.local values, BUILD_NUMBER) need sed; a caller's PATH without it warned and went on blank
+    path = os.pathsep.join(p for p in (os.environ.get("PATH", ""), str(Path(MAKE).parent)) if p)
+    env = dict(os.environ, PATH=path, KOS_BASE=os.environ.get("KOS_BASE") or kos_stub(), HALO2_XISO=os.environ.get("HALO2_XISO", "/noxiso"))
     if not any(str(a).startswith("DISC_ASSETS=") for a in args):   # a caller's own DISC_ASSETS wins
         args = ("DISC_ASSETS=" + empty_disc_assets(),) + tuple(args)
     # SH4ZAM_LIB: any existing file, so a checkout without third_party/sh4zam still dry-runs (the same in every run compared)
@@ -141,6 +163,8 @@ class MpMakefile(unittest.TestCase):
             got = mp[mobj]
             self.assertIn(" -DDCE_MULTIPLAYER=1 ", got, mobj)
             want = line.replace(" -o " + obj, " -o " + mobj).replace("-DSERIAL_VERBOSE=0", "-DSERIAL_VERBOSE=1").replace("-DMP_EXEC_FORCE_SWAP=0", "-DMP_EXEC_FORCE_SWAP=1").replace("-DPERCEPTION_ON=1", "-DPERCEPTION_ON=0").replace(" -include build/version_stamp.h", " -include build/mp/version_stamp.h")   # the MP ELF's own stamp (same number and hash)   # mk/mp.mk pins MP PERCEPTION_ON 0 by design (enemy hearing: campaign only, 2026-11-05)
+            if obj == "build/level.o":   # F-OCEAN (mp.mk EXTRA_CFLAGS): the MP level.o takes OCEAN_SCENE 0 and OCEAN_GALLERY 1 ahead of SERIAL_VERBOSE (the campaign line has no OCEAN_SCENE, its default 0 in ocean_water.h; OCEAN_GALLERY after PERCEPTION_ON); the campaign line has a double space before -DPERCEPTION_ON (make's += join), the MP line one
+                want = want.replace("-DSERIAL_VERBOSE=1 -DCINE_SHAKE_OFF=0  -DPERCEPTION_ON=0 -DOCEAN_GALLERY=1", "-DOCEAN_SCENE=0 -DOCEAN_GALLERY=1 -DSERIAL_VERBOSE=1 -DCINE_SHAKE_OFF=0 -DPERCEPTION_ON=0")
             self.assertEqual(got.replace(" -DDCE_MULTIPLAYER=1", ""), want, mobj)
         self.assertNotIn("DCE_MULTIPLAYER", dry("all"))
 
@@ -217,6 +241,15 @@ class MpMakefile(unittest.TestCase):
         self.assertTrue(m, out[-1500:])
         self.assertEqual(m.group(2), "assets_build/disc_mp")
         self.assertRegex(m.group(3), r"halo-dce-v\d+\.\d\d-b\d+-mp\d+\.\d\d-PARITYTEST$")   # -mp0.15: the MP version label (percent spelling)
+
+    def test_kos_stub_names_every_kos_prerequisite(self):   # a new $(KOS_BASE) prerequisite in mk/mp.mk must join KOS_SOURCES, or every dry run stops again
+        mk = (ROOT / "mk" / "mp.mk").read_text(encoding="utf-8")
+        named = {p for line in mk.splitlines() if ":" in line and not line.startswith(("\t", "#"))
+                 for p in re.findall(r"\$\(KOS_BASE\)/(\S+)", line.split(":", 1)[1])}
+        self.assertEqual(named, set(KOS_SOURCES))
+        stub = ROOT / kos_stub()
+        for rel in KOS_SOURCES:
+            self.assertTrue((stub / rel).is_file(), rel)
 
 
 if __name__ == "__main__":

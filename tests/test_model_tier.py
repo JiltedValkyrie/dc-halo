@@ -20,6 +20,9 @@ LEVEL = (ROOT / "src" / "level.c").read_text(encoding="utf-8", errors="replace")
 CHIEF, HANDS = "characters\\cyborg\\cyborg", "characters\\cyborg\\fp\\fp"
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class RuleTests(unittest.TestCase):
     def test_model_tier_c(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
@@ -78,6 +81,7 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(cm.CINEMATIC_HIGH_MODELS["characters\\marine_armored\\marine_armored"], "medium")
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class ChiefCutTests(unittest.TestCase):
     """The user, 2026-10-22: Halo's super high Chief is replaced by a hand cut ("This will be the new benchmark"), the 3D back vents kept, mirror
     symmetric (tools/assets/blender_cut_chief.py, docs/archive/graphics/PROP_REDUCTIONS.md "The Chief's super high")."""
@@ -126,6 +130,7 @@ def geom_tris(blob, g):
     return sum(struct.unpack_from("<I", blob, offs[6] + 40 * k + 16)[0] for k in range(first, first + count)) // 3
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class ConvertTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -202,6 +207,7 @@ class ConvertTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<II", blob, 88), (0, 0))
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class JackalTiers(unittest.TestCase):
     """The Jackal's two tiers and the card (her ruling 2026-11-10, Halo: DCE DEPARTURE): Halo's super low near at every OBJECT DETAIL, Cortana's sealed cut far
     (import/3d jackal_far.obj, FAR_OVERRIDE). Her ruling 2026-11-13 reverses the world-distance switch: the Jackal and the Flood forms follow the grunts and elites

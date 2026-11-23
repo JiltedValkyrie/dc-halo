@@ -8,16 +8,26 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools" / "assets")
 import halotags  # noqa: E402
 
 
+REASON = "requires HALO_XISO (the Halo game disc image path in config/config.local): the launcher's Setup step asks for it"
+REASON_2 = "requires HALO2_XISO (the Halo 2 disc image path in config/config.local): the launcher's Setup step asks for it"
+
+
 def value(key="HALO_XISO"):
     """the configured path of `key`, or None"""
     return halotags.config().get(key) or None
 
 
+def present(key="HALO_XISO"):
+    """True when `key` is configured (the environment, then config/config.local). Import-safe: never raises, never exits, so a module can
+    guard its classes with unittest.skipUnless(XISO, REASON) and still import on a machine without the disc."""
+    return value(key) is not None
+
+
 def require(key="HALO_XISO"):
-    """the configured path of `key`, else unittest.SkipTest naming it (usable in setUpClass, a test or at import)"""
+    """the configured path of `key`, else unittest.SkipTest naming it (usable in setUpClass or a test; at import use present())"""
     got = value(key)
     if not got:
-        raise unittest.SkipTest(f"{key} not set: set the environment variable or the {key} line of config/config.local (the launcher's setup writes it)")
+        raise unittest.SkipTest(REASON if key == "HALO_XISO" else REASON_2)
     return got
 
 

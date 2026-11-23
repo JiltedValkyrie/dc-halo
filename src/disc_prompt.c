@@ -25,6 +25,7 @@
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* MULTIPLAYER: a match map is its netgame file in its folder (MP ELF only) */
 #endif
+#include "discio_route.h"   /* #461 probe: its fopen / fread go through the disc reader; LAST include (the probe below saves and restores disc_stats) */
 
 #ifndef DISC_SWAP_PROMPT
 #define DISC_SWAP_PROMPT 1
@@ -153,6 +154,7 @@ int disc_prompt_file(const char *path, unsigned disc, const char *title) {
 int disc_fs_heal(const char *why) {
     for (int t = 0; t < DISC_HEAL_TRIES; t++) {
         errno = 0;
+        const disc_stats_t probe_saved = disc_stats;   /* the probe is not a load read: its opens and reads go back out of the counters */
         FILE *f = fopen("/cd/devmode.bin", "rb");
         const int open_errno = errno;   /* only meaningful when the open failed */
         size_t n = 0;
@@ -160,6 +162,7 @@ int disc_fs_heal(const char *why) {
             uint8_t b[4];
             n = fread(b, 1, sizeof(b), f);
             fclose(f);
+            disc_stats = probe_saved;
             if (n == sizeof(b)) {
                 if (t) printf("DISC HEAL (%s): /cd reads again after %d reset(s)\n", why, t);
                 return 1;

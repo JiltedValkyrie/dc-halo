@@ -18,6 +18,7 @@ class VideoTests(unittest.TestCase):
         self.assertEqual(convert_video.movie_name("x10"), "x10")
 
     def test_missing_disc_movie_preserves_existing_assets(self):
+        (ROOT / "build").mkdir(exist_ok=True)   # a fresh clone has no build/ (gitignored); the scratch stays off C:
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
             tmp = Path(tmp)
             for filename in ("intro.m1v", "intro.adpcm", "x10.vqv", "x10.pcm", "x10.json"):

@@ -216,6 +216,9 @@ class KeepIdentical(unittest.TestCase):
     def test_writers_are_narrowed_by_the_path_of_the_file(self):
         cases = {
             ("a30/bsp/a30_a.dcb", "dcb"): ("tools/assets/convert_bsp.py", "tools/assets/refresh_materials.py"),
+            # F-BSP-CHUNKS: a half is cut from the baked base, so a change to the base's writers explains it too, and only cut_bsp_chunks cuts it
+            ("a30/bsp/a30_a_out.dcb", "dcb"): ("tools/assets/convert_bsp.py", "tools/assets/refresh_materials.py", "tools/assets/cut_bsp_chunks.py"),
+            ("a30/bsp/a30_a_cave.dcb", "dcb"): ("tools/assets/convert_bsp.py", "tools/assets/refresh_materials.py", "tools/assets/cut_bsp_chunks.py"),
             ("h2/midship/midship.dcb", "dcb"): ("tools/assets/convert_h2bsp.py",),
             ("h2/midship/midship.dcc", "dcc"): ("tools/assets/convert_h2bsp.py",),
             ("a30/bsp/a30_a.dcc", "dcc"): ("tools/assets/convert_collision.py",),

@@ -73,7 +73,8 @@ class ConfettiHook(unittest.TestCase):
         self.assertIn("static uint32_t pickup_snd[4]", LEVEL)
         find = function(LEVEL, "static void pickup_sounds_find(")
         self.assertIn("names[4]", find)
-        self.assertEqual(3, find.count("k < 4; k++"))   # reset, match by name, preload: all four entries
+        self.assertEqual(2, find.count("k < 4; k++"))   # reset and match by name: all four entries
+        self.assertIn("for (int k = 0; k < (fanfare_now ? 4 : 3); k++) if (pickup_snd[k] != WPN_NONE) preload_sound(pickup_snd[k]);", find)   # the preload: the fanfare for the campaign (1), not for a match (0; #450, e8ec35aa)
 
     def test_head_marker_and_tracking(self):
         track = function(LEVEL, "static void confetti_track_head(")

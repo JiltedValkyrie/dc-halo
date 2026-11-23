@@ -37,11 +37,14 @@ HAND_CUT_PROPS = {
 }
 
 
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
 def built_models():
     for models in sorted(BUILD.glob("*/models.json")):
         yield models.parent.name, json.loads(models.read_text())
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class PropPolicyTests(unittest.TestCase):
     def test_classes_and_limit(self):
         self.assertEqual(cm.PROP_CLASSES, {"scen", "mach", "ctrl", "lifi", "plac", "ssce"})
@@ -111,7 +114,10 @@ class PropPolicyTests(unittest.TestCase):
 
 
 import blender_cut_vehicle as bcv  # noqa: E402  (its Blender half needs bpy; imported here it is the tables only)
-import export_vehicles as ev  # noqa: E402
+if INVADER:
+    import export_vehicles as ev   # noqa: E402
+else:
+    ev = None
 
 DROPSHIP, WRAITH = "vehicles\\c_dropship\\c_dropship", "vehicles\\wraith\\wraith"
 SCORPION, PELICAN = "vehicles\\scorpion\\scorpion", "vehicles\\pelican\\pelican"
@@ -122,6 +128,7 @@ VEHICLE_ROWS = {("vehicles/c_dropship", "near"): (2956, 3056, 1504, 1737), ("veh
                 ("vehicles/scorpion", "far"): (575, 1023, 331, 538), ("vehicles/pelican", "far"): (972, 1409, 670, 1010)}
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class VehicleCutTests(unittest.TestCase):
     """The c_dropship and the Wraith (one Halo geometry in every LOD slot), the Scorpion and the Pelican (super low = low): hand cuts from
     blender_cut_vehicle.py, the user's 2026-10-21 requests."""
@@ -206,6 +213,7 @@ class VehicleCutTests(unittest.TestCase):
 
 
 @unittest.skipUnless((BUILD / "a10" / "models.json").exists(), "a10 models.json not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class OxyTankTests(unittest.TestCase):
     def test_the_oxy_tank_is_her_approved_hand_cut_in_one_geometry(self):
         """Her approved cut (2026-10-28, import/3d/devices/h_oxy_tank, fitted inside the collision model so bullet marks land): 198 triangles / 342 vertices in the
@@ -215,6 +223,7 @@ class OxyTankTests(unittest.TestCase):
         self.assertEqual(tank["prop_lod"], {"near_tris": 198, "far_tris": 198, "hand_cut": True})
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class BuiltMapsTests(unittest.TestCase):
     def test_every_built_prop_is_whole_or_a_listed_hand_cut(self):
         seen = 0

@@ -21,6 +21,9 @@ from test_cutscene_profiles import OBJECT_MODELS, impostors, make_assets, write 
 B = chr(92)
 
 
+from tests import invader_defs   # the invader schema: a named skip before the first reader (a KeyError without the definitions)
+INVADER = invader_defs.present()
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class ProgressTests(unittest.TestCase):
     def test_json_lines_on_stdout_and_log_on_stderr(self):
         out, err = io.StringIO(), io.StringIO()
@@ -39,6 +42,7 @@ class ProgressTests(unittest.TestCase):
         self.assertEqual((out.getvalue(), log.getvalue()), ("", "x\n"))
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class PlanTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -139,6 +143,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(cb.missing_static_cards(profile, ctx), [169, 1000])
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class PrerequisiteTests(unittest.TestCase):
     def test_reports_each_missing_thing_with_what_to_do(self):
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict("os.environ", {"HALO_XISO": ""}):
@@ -175,6 +180,7 @@ def pak(magic, blobs):
     return magic + struct.pack("<I", len(blobs)) + index + body
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class ScriptedBakeCliTests(unittest.TestCase):
     """Cached clips need neither the retail map nor textures; selection only limits what may be baked."""
 
@@ -341,6 +347,7 @@ class ScriptedBakeCliTests(unittest.TestCase):
         self.assertEqual(self.scripted.parse_scenes("x10,2"), {0, 2})
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class StaticBakeCliTests(unittest.TestCase):
     """bake_impostors main with the renderer stubbed: CRC column, merging, progress."""
 
@@ -415,6 +422,7 @@ class StaticBakeCliTests(unittest.TestCase):
         self.assertFalse(ctx.card_status(12).stale)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class ExplicitProfileBakeTests(unittest.TestCase):
     def setUp(self):
         import importlib.util
@@ -521,6 +529,7 @@ class ExplicitProfileBakeTests(unittest.TestCase):
             self.assertFalse(cp.PROJECT.exists())   # served from memory, nothing written
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class BuildScriptTests(unittest.TestCase):
     def test_make_bake_target_uses_the_python_variable_not_bare_python(self):
         text = (ROOT / "Makefile").read_text()

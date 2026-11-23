@@ -6,7 +6,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/assets"))
-import convert_anims as ca
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import convert_anims as ca   # noqa: E402
+else:
+    ca = None
 
 
 def graph(clips):
@@ -25,6 +30,7 @@ def read(blob):
     return [struct.unpack_from("<I", blob, 68 + 48 * i + 40)[0] for i in range(n)]
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class Share(unittest.TestCase):
     def test_equal_clips_share_and_read_the_same(self):
         a, b = b"\1" * 16, b"\2" * 8

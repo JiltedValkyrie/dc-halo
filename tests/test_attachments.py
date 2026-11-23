@@ -18,6 +18,8 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import export_attachments as ea  # noqa: E402
 
 
+from tests import invader_defs   # the invader schema: a named skip before the first reader (a KeyError without the definitions)
+INVADER = invader_defs.present()
 class FakeTag:
     def __init__(self, index, path, node, cls="part"):
         self.index, self.path, self.node, self.cls = index, path, node, cls
@@ -67,6 +69,7 @@ def effe(particles, parts=()):
     return FakeDep(FakeTag(11, "effe test", node, "effe"))
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class Pure(unittest.TestCase):
     def test_row_sizes_match_fx_c(self):
         """src/fx.c att_row_size (pinned by its _Static_asserts) and the exporter's ROW_SIZE are one table."""
@@ -213,6 +216,7 @@ def staged_copy(name, tmp):
 
 
 @unittest.skipUnless(built("a10"), "a10 assets / HALO_XISO not available")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class A10(unittest.TestCase):
     def test_a10_emitters(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -239,6 +243,7 @@ class A10(unittest.TestCase):
 
 
 @unittest.skipUnless(built("a30"), "a30 assets / HALO_XISO not available")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class A30(unittest.TestCase):
     def test_a30_emitters(self):
         with tempfile.TemporaryDirectory() as tmp:

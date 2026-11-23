@@ -18,6 +18,8 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 sys.path.insert(0, str(ROOT / "tools" / "audio"))
 
 
+from tests import invader_defs   # the invader schema: a named skip before the first reader (a KeyError without the definitions)
+INVADER = invader_defs.present()
 def load(name, folder="tools/assets"):
     spec = importlib.util.spec_from_file_location(name, ROOT / folder / f"{name}.py")
     mod = importlib.util.module_from_spec(spec)
@@ -143,6 +145,7 @@ def write_fixture(base):
     return data
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class FormatTests(unittest.TestCase):
     def test_struct_sizes_are_the_runtime_constants(self):
         self.assertEqual((va.HEADER.size, va.HEADER_V1.size, va.HEADER_V3.size, va.TYPE.size, va.FN.size, va.ATT.size, va.LOOP.size, va.SHOT.size, va.MACH.size),
@@ -292,6 +295,7 @@ class FakeDep:
         return True
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class ExportTests(unittest.TestCase):
     def test_sound_attachments_follow_attachments_new(self):
         ev = load("export_vehicles")
@@ -317,6 +321,7 @@ class ExportTests(unittest.TestCase):
         self.assertEqual(found.get(r"vehicles\c_dropship\c_dropship"), [("covydrop", 2)])
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class CensusTests(unittest.TestCase):
     def test_function_rows_follow_the_tag_enums(self):
         rows = va.function_rows({"functions": [tag_fn(flags=4, **{"scale function by": "c in", "map to": "very early", "bounds mode": "clip and normalize",
@@ -422,6 +427,7 @@ class CensusTests(unittest.TestCase):
             self.assertTrue((base / "sfx" / "ambient.bin").exists())             # only its own files
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class WiringTests(unittest.TestCase):
     def test_build_steps_run_vehicle_audio_between_ambient_and_sfx_for_every_campaign_map(self):
         bm = load("build_map")
@@ -493,6 +499,7 @@ class WiringTests(unittest.TestCase):
 
 @unittest.skipUnless((A30 / "sfx" / "vehsfx.bin").exists() and (A30 / "vehicles.json").exists() and (A30 / "sfx" / "sfx_index.bin").exists(),
                      "a30 vehicle audio not built (python tools/assets/build_map.py --map a30 --only vehicle-audio,sfx)")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class A30BakeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -611,6 +618,7 @@ class A30BakeTests(unittest.TestCase):
         self.assertLess(max(self.report["resident_bytes_per_area"].values()), 320 * 1024)         # the vehicle and machine loops, one area
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RuntimeFloorTests(unittest.TestCase):
     def test_every_baked_floor_leaves_the_lazy_headroom(self):
         headroom = int(re.search(r"#define AICA_LAZY_HEADROOM \((\d+)u \* 1024u\)", (ROOT / "src" / "level.c").read_text(encoding="utf-8")).group(1)) * 1024
@@ -629,6 +637,7 @@ A50 = ROOT / "assets_build" / "a50"
 
 @unittest.skipUnless((A10 / "sfx" / "vehsfx.bin").exists() and (A50 / "sfx" / "vehsfx.bin").exists() and (A10 / "vehicle_audio" / "vehicle_audio_report.json").exists(),
                      "machine loops not built (python tools/assets/vehicle_audio.py --map a10 / a50)")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class MachineBakeTests(unittest.TestCase):
     """docs/archive/audio/AUDIO.md "Machine and control loops": the lsnd attachments of the machines and controls the scenario places."""
     def machine_types(self, name):
@@ -669,6 +678,7 @@ class MachineBakeTests(unittest.TestCase):
                 self.assertEqual(f["wave"], 0)                                                                   # the shader functions (noise, jitter, cosine) are inert rows
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RuntimeTests(unittest.TestCase):
     def test_vehsound_on_the_host(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
@@ -685,6 +695,7 @@ class RuntimeTests(unittest.TestCase):
             self.assertIn("vehsound_test: ok", out.stdout)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class HornBakeTests(unittest.TestCase):
     """Halo: DCE DEPARTURE, the Warthog horn (tools/assets/vehicle_audio.py horn_clips): the Halo 2 clips of the user's own disc, AICA ADPCM. The clip
     tests read the disc's shared.map and skip without one (the repo has no Halo 2 data); the no-disc path is always tested."""

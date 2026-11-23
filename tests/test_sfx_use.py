@@ -14,6 +14,9 @@ CAMPAIGN = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"
 EXPECTED_SKIP = {"a50": 0x01}   # bit 0 = WPN_PISTOL (export_weapons.ORDER)
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class Format(unittest.TestCase):
     def test_v2_round_trip_and_header(self):
         data = sfx_use.pack([5, 9], [7], 0x21)
@@ -30,6 +33,7 @@ class Format(unittest.TestCase):
         self.assertIn("if (!sfx_use_skips_kind(&sfx_use,k)) PRELOAD_ONCE(weapon_charge_sound(k));", level)    # charge
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class RealMaps(unittest.TestCase):
     def test_reachable_kinds_per_map(self):
         try:

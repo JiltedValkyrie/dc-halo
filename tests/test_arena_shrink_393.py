@@ -21,12 +21,15 @@ WASTE_MAX_D40 = 2900 * 1024
 SWITCH_VOLUMES = [(1, 0), (0, 1), (2, 1), (1, 2), (2, 3), (3, 2), (4, 3), (3, 4), (5, 6), (6, 7), (5, 6), (6, 5), (4, 5)]
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
 def func(name):
     i = re.search(r"static (?:void|void \*) ?" + name + r"\([^)]*\) \{", LEVEL).start()
     j = LEVEL.index("\n}\n", i)
     return LEVEL[i:j]
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class ArenaShrink(unittest.TestCase):
     def test_the_shrink_waits_for_a_checkpoint_on_d40f_g_h(self):
         body = func("campaign_arena_shrink_d40")

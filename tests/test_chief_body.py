@@ -19,6 +19,8 @@ MODEL, GRAPH, BIPD, CINE_GRAPH, BITMAP = 3, 5, 6, 7, 9   # tag indices of the sy
 NODES = 4
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
 def pak(magic, entries):
     offset = 8 + len(entries) * 12
     table, payload = [], []
@@ -106,6 +108,7 @@ def write_map(root, **overrides):
     return root
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class PackFormat(unittest.TestCase):
     def test_keys_and_table_index_match_the_baker(self):
         import convert_anims as ca
@@ -120,6 +123,7 @@ class PackFormat(unittest.TestCase):
         self.assertEqual((pb.BODY,), ca.PLAYER_BIPEDS)
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class SyntheticBody(unittest.TestCase):
     def report(self, **overrides):
         with tempfile.TemporaryDirectory() as d:
@@ -190,6 +194,7 @@ class SyntheticBody(unittest.TestCase):
         self.assertIsNone(pb.lean_bytes(graph, b"junk"))
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class FloorAccounting(unittest.TestCase):
     """build_map.campaign_dependencies (a10): a graph no DCAR names (the player's, 1393 on a10) is counted in every area"""
 
@@ -253,6 +258,7 @@ class FloorAccounting(unittest.TestCase):
         self.assertIn("player_body.check(name)", source)
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class BuiltMaps(unittest.TestCase):
     """the real converted paks: the body is in every map that has been built, whether or not anything places it"""
     MAPS = sorted(build_map.MAPS)
@@ -313,6 +319,7 @@ class BuiltMaps(unittest.TestCase):
                 self.assertGreaterEqual(area["animation_bytes"], anims[0x80000000 | 1393][1])
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class RetailTags(unittest.TestCase):
     """the facts the loader contract rests on, read from the retail tags: one name for the model, the antr and the bipd"""
 

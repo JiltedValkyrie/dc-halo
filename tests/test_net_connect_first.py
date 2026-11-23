@@ -159,5 +159,64 @@ class Wiring(unittest.TestCase):
         self.assertNotIn("m->mp_kind != MP_KIND_OFFLINE", mutated)
 
 
+class StillConnecting(unittest.TestCase):
+    """F-NET-STARTING-REFUSAL (connect-first, 2026-11-23): a CROSSPLAY toggle or a JOIN refused while the held link is still dialling shows one
+    pop-up, kind MENU_POP_CONNECTING: title CONNECTING (the existing word, no new string; Gouache FINAL 2026-11-23), line "Still connecting. Try again
+    in a moment.". Real refusals keep MENU_POP_JOIN, title CANNOT JOIN, including "The last connection is still closing. Try again.". The behaviour
+    (the value does not flip, the pop-up kind and text, the held UP join) is run by tests/opence_lobby_test.c through the real menu.c; these are the
+    strings, the titles and the sites."""
+    TEXT = "Still connecting. Try again in a moment."
+    CLOSING = "The last connection is still closing. Try again."
+    LANGS = ("en", "de", "el", "fr", "it", "ja", "pt", "ru")
+
+    def test_the_connecting_title_is_the_existing_word_and_real_refusals_keep_cannot_join(self):
+        import json
+        menu_draw = read("src/menu_draw.c")
+        self.assertIn('[MENU_POP_CONNECTING] = "CONNECTING"', menu_draw)   # the title table: the word the indicator already draws
+        self.assertIn('[MENU_POP_JOIN] = "CANNOT JOIN"', menu_draw)        # real refusals only
+        rows = [r for r in json.loads(read("src/lang_en.json"))["strings"] if r["text"] == "CONNECTING"]
+        self.assertEqual(len(rows), 1)                                      # the existing entry, not a new one
+        self.assertIn("src/menu_draw.c", rows[0]["files"])
+        self.assertIn("MENU_POP_CONNECTING };", read("src/menu.h"))        # the kind is the last one; MULTIPLAYER pop-ups are >= MENU_POP_JOIN
+
+    def test_the_string_is_in_every_language_within_the_width_class(self):
+        import json
+        self.assertLessEqual(len(self.TEXT), 40)   # the pop-up's one line class (40 characters, menu.c mp_fails; two lines wrap at most)
+        for lang in self.LANGS:
+            rows = [r for r in json.loads(read(f"src/lang_{lang}.json"))["strings"] if r["text"] == self.TEXT]
+            self.assertEqual(len(rows), 1, lang)
+            if lang == "en":
+                self.assertEqual(rows[0]["files"], ["src/menu.c"])
+            else:
+                tr = rows[0]["tr"]
+                self.assertTrue(tr and tr != self.TEXT, lang)
+                self.assertLessEqual(len(tr), 40, lang)   # code points: the same class as the English, the pop-up wraps at two lines
+
+    def test_crossplay_site_says_it_and_never_flips_the_value(self):
+        menu = read("src/menu.c")
+        # the toggle: a refusal leaves m alone and says the pop-up while the link dials; any other refusal stays silent as before
+        self.assertIn("if (!menu_net_crossplay(m, !m->mp_native)) return MENU_MOVE;", menu)
+        self.assertIn("return menu_net_connecting && menu_net_connecting() ? menu_mp_fail(m, MP_FAIL_STILL_CONNECTING) : MENU_SILENT;", menu)
+        self.assertNotIn("return menu_net_crossplay && !menu_net_crossplay(m, !m->mp_native) ? MENU_MOVE : MENU_SILENT;", menu)
+
+    def test_join_site_uses_it_while_dialling_and_the_old_words_only_for_a_closing_link(self):
+        menu = read("src/menu.c")
+        self.assertIn("menu_mp_fail(m, menu_net_connecting && menu_net_connecting() ? MP_FAIL_STILL_CONNECTING : MP_FAIL_CLOSING_JOIN);", menu)
+        # MP_FAIL_CLOSING_JOIN: its table row and the JOIN refusal only (the host's row is its own MP_FAIL_CLOSING_HOST)
+        self.assertEqual(menu.count("MP_FAIL_CLOSING_JOIN"), 2)
+        self.assertIn('[MP_FAIL_STILL_CONNECTING] = { MENU_POP_CONNECTING, "Still connecting. Try again in a moment." },', menu)
+        self.assertIn('[MP_FAIL_CLOSING_JOIN] = { MENU_POP_JOIN, "The last connection is still closing. Try again." },', menu)   # a real closing link: CANNOT JOIN
+        self.assertIn(self.CLOSING, menu)
+
+    def test_the_net_side_is_the_dial_state_and_the_held_dot_stays_lost(self):
+        net = read("src/net/menu_net.c")
+        self.assertIn("int menu_net_connecting(void) { return net_link_state() == NET_L_STARTING; }", net)
+        # a lost session on a held UP link: the dot is CONNECTION LOST in both views (F-XP-POSTGAME-EXIT), not ONLINE
+        self.assertIn("if (v->held && v->lost) { v->ind.state = NET_IND_LOST;", net)
+        header = read("src/menu.h")
+        self.assertIn("int menu_net_connecting(void) MENU_NET_OPTIONAL;", header)
+        self.assertIn("MP_FAIL_ROOM_VEHICLES, MP_FAIL_STILL_CONNECTING, MP_FAIL_COUNT };", header)
+
+
 if __name__ == "__main__":
     unittest.main()

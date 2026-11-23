@@ -16,12 +16,15 @@ import holo_merge as hm  # noqa: E402
 LEVEL = (ROOT / "src" / "level.c").read_text(encoding="utf-8", errors="replace")
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
 def function(name):
     i = LEVEL.index(name + "(")
     i = LEVEL.rindex("\n", 0, i) + 1
     return LEVEL[i:LEVEL.index("\n}\n", i)]
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class SharedNumbers(unittest.TestCase):
     def test_data_index_and_types(self):
         self.assertIn("#define HOLO_FLIP_DATA_INDEX 0x%X" % hm.FLIP_DATA_INDEX, LEVEL.replace("0x60", "0x60"))
@@ -47,6 +50,7 @@ class SharedNumbers(unittest.TestCase):
         self.assertEqual(hm.flip_side((9, 406, 113, 509)), 64)    # square: 104 px -> 128 -> 64
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class BakedEntries(unittest.TestCase):
     def test_c10_has_eight_frames_of_each_type(self):
         report = ROOT / "assets_build" / "c10" / "bitmaps.json"
@@ -61,6 +65,7 @@ class BakedEntries(unittest.TestCase):
             self.assertEqual(sorted(idx), [0x60 + t * 8 + f for f in range(8)])
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class Runtime(unittest.TestCase):
     def test_choice_of_frames_never_fails_a_load(self):
         f = function("static gpu_texture *holo_flip_texture")
@@ -175,6 +180,7 @@ int main(void) {
         self.assertIn("if (holo_flip_active && holo_flip_part == part && !ta_layer_rec)", part)
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class LayerGate(unittest.TestCase):
     """F127 (her a30 cave shot 2026-11-02): the a30 bridge_control (b30 holo control, device-driven: ctrl inputs a / c / d = device position) drew its band and
     readout layers full-surface over the face whenever its flipbook was off. draw_regions' extra layer block, compiled over stubs: a holo shader's layers follow the

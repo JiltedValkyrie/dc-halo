@@ -19,6 +19,8 @@ sys.path.insert(0, str(ROOT / "tests"))
 SHADER_CC, PART_PAD_PACKED = 8, 0x4000
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
 def blob_shaders_parts(blob):
     """(shaders [(tag, kind, flags)], parts [(shader, flags, first vertex, count)], vertex pad bytes) of one DCMD blob."""
     (nn, nm, nr, npm, ns, ng, npt, ver) = struct.unpack_from("<8H", blob, 4)
@@ -52,6 +54,7 @@ def tag_index(name):
     return out
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class Converter(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -78,6 +81,7 @@ class Converter(unittest.TestCase):
         self.assertIsNone(self.cm.cc_vertex_source(self.shader("characters\\jackal\\shaders\\jackal head"), "characters\\elite\\elite"))
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class BuiltPaks(unittest.TestCase):
     def check_model(self, name, path, want_packed):
         pak = models_pak(name)
@@ -111,6 +115,7 @@ class BuiltPaks(unittest.TestCase):
             self.assertTrue(all((shaders[i][2] >> 16) & 3 == 1 for i in cc), f"{path}: change colour B")
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class Step2Copies(unittest.TestCase):
     """Change colours, step 2 (docs/archive/feature/ENEMY_BEHAVIOUR.md "Change colours, step 2"): convert_bitmaps.py cc_copy_table / apply_cc_copy and level.c's VRAM
     guard (cc_copies_decide, cc_copy_texture) compiled on the host."""

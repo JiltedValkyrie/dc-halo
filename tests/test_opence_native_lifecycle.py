@@ -87,6 +87,16 @@ def write_production_slice(destination):
     for name in ("bit_get", "bit_set", "campaign_package_spawns", "campaign_set_dead",
                  "campaign_spawn_start_pos", "campaign_spawn_alive", "campaign_synth_unit"):
         function("src/campaign.c", name)
+    # F-BSP-CHUNKS (level.c): populate_actors skips a unit whose point is outside the resident half (bsp_chunk_has_point reads the half's state and cluster_at).
+    # One-line declarations, copied in front of their first user.
+    for pattern in (r"^typedef struct \{[^\n]*\} bsp_chunk_def_t;", r"^static const bsp_chunk_def_t bsp_chunk_a30 = [^\n]*;", r"^static int bsp_chunk_cur;[^\n]*"):
+        match = re.search(pattern, sources["src/level.c"], re.M)
+        if not match:
+            raise ValueError("production F-BSP-CHUNKS declaration not found: " + pattern)
+        append("src/level.c", match.start(), match.end())
+    # cluster_at (the BSP's cluster boxes) stays out of this slice: bsp_chunk_has_point returns before it while no half is armed, and nothing here arms one (bsp_chunk_cur stays 0)
+    pieces.append("static int cluster_at(const float p[3]) { (void)p; return -1; }   /* not reached: see the note above */\n")
+    function("src/level.c", "bsp_chunk_has_point")
     function("src/level.c", "populate_actors")
     function("src/level.c", "mp_native_slot")
     # The baseline has no helper. Its actual constructor remains buildable and

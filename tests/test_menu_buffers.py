@@ -79,7 +79,7 @@ class MenuBuffersTest(unittest.TestCase):
         self.assertEqual(probe, "#if DCE_OPENCE_WORLD_PROBE opence_lobby_t *native=mp_net_native_probe_take(); "
                          "if (native) { #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC "
                          "const int result=level_multiplayer_run(controls,video,(unsigned)native->map,0,0,1,"
-                         "MP_SKILL_NORMAL,15,0,0,NULL,native); #else "
+                         "MP_SKILL_NORMAL,15,human_female,0,NULL,native); #else "
                          "const int result=level_multiplayer_run(controls,video,MAP_MP_DEFAULT,0,0,1,"
                          "MP_SKILL_NORMAL,15,0,0,NULL,native); #endif mp_net_native_probe_finish(native); return result; } #endif")
         baseline = online[:probe_start] + online[probe_end:]

@@ -1,5 +1,6 @@
 """tools/run_tests.py: the 10-shard runner (AGENTS.md: the full suite is ALWAYS 10 shards). The plan covers every test module exactly once, keeps tools/test_serial.txt out of the
 shards, is the same on every run, and balances by file size; the log readers find the failing tests and the MemoryError modules the runner reruns alone."""
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -63,14 +64,37 @@ class LogReaders(unittest.TestCase):
 
 
 class EndToEnd(unittest.TestCase):
+    def check_run(self, run, out):
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn("0 failing test(s) in the shards", run.stdout)
+        self.assertEqual(sorted(p.name for p in out.glob("shard*.log")), ["shard0.log", "shard1.log"])
+
     def test_runs_hidden_workers_and_logs(self):
+        # A scratch copy of the runner with two synthetic modules: the runner's own plumbing (two shards, hidden workers, one log each,
+        # exit code), independent of the suite. The copy carries tests/host_cc.py because tools/run_tests.py imports it in main() (host_cc
+        # note); a copy without it fails with ImportError inside the series.
         with tempfile.TemporaryDirectory() as tmp:
-            run = subprocess.run([sys.executable, str(ROOT / "tools" / "run_tests.py"), "--modules", "test_firefight_bots", "test_lift_beam_off", "--out", tmp, "--shards", "2"],
+            tree = Path(tmp) / "tree"
+            (tree / "tools").mkdir(parents=True)
+            (tree / "tests").mkdir()
+            shutil.copy(ROOT / "tools" / "run_tests.py", tree / "tools" / "run_tests.py")
+            shutil.copy(ROOT / "tests" / "host_cc.py", tree / "tests" / "host_cc.py")
+            for name in ("test_hidden_a", "test_hidden_b"):
+                (tree / "tests" / (name + ".py")).write_text(
+                    "import unittest\n\n\nclass Ok(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)\n", encoding="utf-8")
+            out = Path(tmp) / "logs"
+            run = subprocess.run([sys.executable, str(tree / "tools" / "run_tests.py"), "--modules", "test_hidden_a", "test_hidden_b", "--out", str(out), "--shards", "2"],
                                  capture_output=True, text=True, timeout=300)
-            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-            self.assertIn("0 failing test(s) in the shards", run.stdout)
-            logs = sorted(p.name for p in Path(tmp).glob("shard*.log"))
-            self.assertEqual(logs, ["shard0.log", "shard1.log"])
+            self.check_run(run, out)
+
+    def test_runs_real_modules_hidden_and_logged(self):
+        # The same two-shard run over two small real modules of this tree (pure invariants of src/, fast, unlikely to change), as the
+        # first version of this test ran. Only the runner's output and its logs are checked; the modules' own results are theirs.
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "logs"
+            run = subprocess.run([sys.executable, str(ROOT / "tools" / "run_tests.py"), "--modules", "test_nw_page_ids", "test_h2_modes_rule", "--out", str(out), "--shards", "2"],
+                                 capture_output=True, text=True, timeout=300)
+            self.check_run(run, out)
 
 
 if __name__ == "__main__":

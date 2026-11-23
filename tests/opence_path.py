@@ -64,12 +64,19 @@ def native_path(path):
     return path
 
 
+def fresh_clone_checkout():
+    """third_party/OpenCE when it is there: the checkout tools/fresh_deps.py makes (the pinned commit fetched into it, no checkout; build-game.ps1
+    sets OPENCE_SOURCE to it). Only the pinned-revision oracle reads it: the lobby and content tests run on a fresh clone without config/config.local."""
+    path = ROOT / "third_party" / "OpenCE"
+    return str(path) if path.is_dir() else None
+
+
 def pinned_opence(revision=PIN):
     """The OpenCE checkout's root as a str when it holds the pinned commit, else None (the caller skips).
 
-    Reads config/config.local like opence_source(). Git objects only, so the working tree may sit at any commit.
-    OPENCE_SOURCE may name the checkout or its source folder."""
-    value = config_value("OPENCE_SOURCE")
+    OPENCE_SOURCE (environment, config/config.local) first, else third_party/OpenCE (fresh_clone_checkout). Git objects only, so the working
+    tree may sit at any commit. OPENCE_SOURCE may name the checkout or its source folder."""
+    value = config_value("OPENCE_SOURCE") or fresh_clone_checkout()
     if not value or not Path(value).is_dir():
         return None
     git = ["git", "-c", "safe.directory=*", "-C", value]

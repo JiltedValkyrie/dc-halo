@@ -73,6 +73,7 @@ KEEP_WRITERS = {
         "tools/assets/convert_bsp.py",        # <map>/bsp/<short>.dcb: the campaign and MP maps' BSPs
         "tools/assets/convert_h2bsp.py",      # h2/<name>/<name>.dcb and .objects.dcb (--out): a Halo 2 arena
         "tools/assets/refresh_materials.py",  # <map>/bsp/*.dcb rewritten in place (the material bindings)
+        "tools/assets/cut_bsp_chunks.py",     # F-BSP-CHUNKS: <map>/bsp/<base>_out.dcb and _cave.dcb (cut_bsp_chunks.SPLITS: a30 only), cut from the baked base .dcb
     ),
     "dcc": (
         "tools/assets/convert_collision.py",  # <map>/bsp/<name>.dcc: the collision BSP (--map)
@@ -187,6 +188,9 @@ def writers_for(rel, kind):
             return inner == ["audio"] or (folder == "audio" and not inner)
         if name == "outpost_music.py":
             return folder == "menu" and not inner
+        if name == "cut_bsp_chunks.py":   # F-BSP-CHUNKS: only the chunk halves it cuts (SPLITS), in their own map's bsp/ folder; never the base BSP
+            import cut_bsp_chunks
+            return inner == ["bsp"] and any(folder == m and parts[-1].rsplit(".", 1)[0] in s["chunks"] for m, s in cut_bsp_chunks.SPLITS.items())
         return True   # a writer this rule does not know is never narrowed away
 
     return tuple(script for script in KEEP_WRITERS[kind] if can_write(script))

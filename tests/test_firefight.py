@@ -186,14 +186,13 @@ class FirefightPins(unittest.TestCase):
                        '"turn-left"', '"turn-right"', "fftp_pose_in_t pose_in = {", "int clip = fftp_pose(&pose_in, &one_shot), looping = !one_shot;",   # the pose is firefight_tp.h's (tests/test_firefight_tp_pose.py)
                        "units.c:10366-10371", "bipeds.c:4366", "ff_tp_reset();"):
             self.assertIn(needle, level, needle)
-        # The online held-button rule must leave the offline throw clock unchanged.
+        # #470 (her 2026-11-23, the throw rate was far too fast): the campaign and FIREFIGHT run the online ENDING / WAIT_RELEASE throw clock too (units.c:5977-6000), in the MP image and the campaign image alike.
         throw_step = level[level.index("static int player_throw_step(int held) {"):]
         throw_step = throw_step[:throw_step.index("\n}") + 2]
         self.assertEqual(re.sub(r"\s+", "", throw_step),
                          "staticintplayer_throw_step(intheld){"
-                         "if(mp_mode==2)returngthrow_step_online(&player_throw,gameplay.tick,held);"
-                         "returngthrow_step(&player_throw,gameplay.tick);}")
-        self.assertIn("#define player_throw_step(held) gthrow_step(&player_throw,gameplay.tick)", level)
+                         "returngthrow_step_online(&player_throw,gameplay.tick,held);}")
+        self.assertIn("#define player_throw_step(held) gthrow_step_online(&player_throw,gameplay.tick,held)", level)
         body = level[level.index("static void firefight_player_body(void) {"):]
         self.assertIn("if (!ff_tp_active()", body[:300])   # no frame of waiting for chase_view_on
         tp = level[level.index("static int ff_tp_aim(float out[3], float hit[3]) {"):]

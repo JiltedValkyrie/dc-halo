@@ -20,7 +20,7 @@ class RuleHost(unittest.TestCase):
             self.skipTest("no host C compiler")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "actor_rate_test.exe"
-            r = subprocess.run([gcc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests" / "actor_rate_test.c"), "-o", str(exe), "-lm"],
+            r = subprocess.run([gcc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party" / "sh4zam" / "include"), str(ROOT / "tests" / "actor_rate_test.c"), "-o", str(exe), "-lm"],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             r = subprocess.run([str(exe)], capture_output=True, text=True)

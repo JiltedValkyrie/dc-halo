@@ -242,7 +242,7 @@ class LevelWiringTests(unittest.TestCase):
         self.assertEqual(fog.count("#if PVR_FX_LIVE"), 2)
         self.assertEqual(fog.count("dbg_fog_"), 7)   # every use sits inside the two guarded blocks
         self.assertIn("if (fog_void_bg && fog_on && map_current() != MAP_A10)", body)
-        self.assertLess(body.index("update_fog();"), body.index("pvr_set_bg_color(fog_sent.color[0], fog_sent.color[1], fog_sent.color[2]);"))
+        self.assertLess(body.index("update_fog();"), body.index("sky_bg_set(fog_sent.color[0], fog_sent.color[1], fog_sent.color[2]);"))   # 24af5408 (#452): the send goes through sky_bg_set, which calls pvr_set_bg_color
         # the planar fog's inputs are OpenCE's atmospheric fog only, never the clip ramp (fog_on is also set for the ramp alone)
         sky = LEVEL[LEVEL.index("pfog_on = has && planarfog_select("):][:400]
         for needle in ("fog_atmo ? fog_state.cur.start : 0.0f", "fog_atmo ? fog_state.cur.opaque : 0.0f", "fog_atmo ? fog_state.cur.max_density : 0.0f"):
@@ -332,7 +332,21 @@ class VideoTabsTests(unittest.TestCase):
         block = header[header.index("VROW_QUALITY,"):header.index("} video_row_id_t;")]
         ids = re.findall(r"\b(VROW_[A-Z_]+)\b", block)
         self.assertGreaterEqual(len(ids), 17)
+        # RETIRED ids keep their enum slot (no other id moves) and sit on no tab; the step handler in menu.c takes them as a no-op
+        retired = ("VROW_EYE_ADAPT",)   # e650a964 (F-FIDELITY-FX, her order 2026-11-20): the EYE ADAPT row left the menu
+        menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
+        key = "video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {"   # two tables (the MP ELF and the campaign), both checked
+        tables, at = [], menu_c.index(key)
+        while at >= 0:
+            end = menu_c.index("\n};", at)
+            tables.append(menu_c[at:end])
+            at = menu_c.find(key, end)
+        self.assertEqual(len(tables), 2)
         for row in ids:
+            if row in retired:
+                for table in tables:
+                    self.assertNotIn(row, table, row)
+                continue
             self.assertIn("case " + row + ":", main, row)
 
 

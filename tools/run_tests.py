@@ -140,6 +140,10 @@ def main(argv=None):
                 print("   ", m)
         print(f"serial: {', '.join(alone) or 'none'}")
         return 0
+    sys.path.insert(0, str(ROOT))
+    from tests import host_cc   # stdlib only; the same compiler lookup the tests use
+    if not host_cc.default_cc():
+        print("note: " + host_cc.NO_COMPILER_REASON + " (the C harness tests skip with that reason)", flush=True)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     started = time.time()

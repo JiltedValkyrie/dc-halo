@@ -51,6 +51,7 @@ static opence_lobby_t *loaded(menu_t *m,opence_world_t *w) {
 }
 static void leave(menu_t *m,opence_lobby_t *l) {
     mp_net_native_probe_finish(l);CHECK(!l->world && !l->probe_clock.gate.active);
+    tick(m);   /* the frame after the probe lets go: the lobby ends with its link held, its arena back */
     finish(m);
 }
 int main(int argc,char **argv) {

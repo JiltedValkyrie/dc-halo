@@ -106,7 +106,7 @@ class WiringTest(unittest.TestCase):
         text = (ROOT / "src/level.c").read_text(encoding="utf8")
         self.assertIn('snprintf(path, sizeof(path), "%s/bsp/%s.dcw", map_root(), name);', text)
         self.assertIn("water_underwater(&water_set, clusters[c].fog, p)", text)
-        self.assertIn("matfx_set_water_fn(water_at);", text)
+        self.assertIn("matfx_set_water_fn(matfx_water_at);", text)   # 0a8ed0ef: the feet / effects test is matfx_water_at (the ocean's plane under OCEAN_GALLERY, else water_at)
         self.assertIn("gameplay_set_media(world_media);", text)
         self.assertIn("water_media(&water_set,clusters[c].fog,from,to,fraction,normal,&material)", text)
         self.assertIn("if(kind==GP_EVENT_PROJECTILE_WATER) { projectile_water_fx(id,pos,target);return; }", text)

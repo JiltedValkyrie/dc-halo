@@ -56,8 +56,16 @@ void *menu_native_arena_acquire(size_t n,uint32_t *g) {
     if (active || n>sizeof arena) return NULL;
     active=1;++loans;*g=++generation;return &arena.native;
 }
+/* net_kos.c's connect-first hold (net.h, F-NET-CONNECT-FIRST): this harness has no net_kos.c, so it keeps the flag itself. */
+static int link_held;
+void net_link_hold(int on) { link_held = on != 0; }
+int net_link_held(void) { return link_held; }
 void menu_native_arena_release(void *p) {
-    CHECK(p==&arena.native && active && !data_job && link_state==NET_L_DOWN);
+    /* The release point is native_tick (src/net/menu_net.c, the CLOSED branch): it releases the lobby only once opence_lobby_poll has made it
+     * CLOSED (src/net/opence_lobby.c, the CLOSING branch). That poll reaches CLOSED with the link DOWN, or UP while the menus hold it
+     * (net_link_is_held, F-NET-CONNECT-FIRST): nothing wider, and an UP link that is not held never reaches CLOSED. */
+    CHECK(p==&arena.native && active && !data_job && arena.native.phase==OPENCE_LOBBY_CLOSED &&
+          (link_state==NET_L_DOWN || (link_state==NET_L_UP && net_link_held())));
     active=0;++releases;memset(&arena,0xab,sizeof arena);
 }
 const opence_transport_io_t *opence_transport_socket_io(void) { return NULL; }
@@ -133,10 +141,27 @@ int opence_transport_reliable(opence_transport_t *t,const void *f,size_t n){
 int opence_transport_datagram(opence_transport_t *t,const void *f,size_t n){(void)t;(void)f;(void)n;++forbidden;return 0;}
 static void tick(menu_t *m) { now+=33;menu_update(m,0,now); }
 static void tap(menu_t *m,unsigned input) { tick(m);now+=33;menu_update(m,input,now);tick(m); }
+/* The pop-up of a refused toggle or join (menu.c, MP_FAIL_*): STILL_CONNECTING is MENU_POP_CONNECTING (title CONNECTING, Gouache FINAL 2026-11-23);
+ * LINK_CLOSING stays MENU_POP_JOIN (title CANNOT JOIN, a real closing link). */
+#define STILL_CONNECTING "Still connecting. Try again in a moment."
+#define LINK_CLOSING "The last connection is still closing. Try again."
+static int says(const menu_t *m,int kind,const char *text) { return m->load_error_back==kind && !strcmp(m->load_error,text); }
+static void dismiss(menu_t *m) { tap(m,INPUT_ACCEPT); CHECK(!m->load_error[0]); }
 static void setup(menu_t *m) {
-    CHECK(!active && !data_job);link_state=NET_L_DOWN;data_fail=cancelled=reject_host=fail_transport=0;data_ticks=4;
-    menu_init(m);m->page=PAGE_MP_KIND;m->mp_kind=MP_KIND_FIND;m->mp_kind_row=MP_KIND_XPLAY;
+    CHECK(!active && !data_job);
+    menu_net_leave();   /* the visit before ends (DISCONNECT or B on the hub); the next first network page dials again (connect-first) */
+    link_state=NET_L_DOWN;data_fail=cancelled=reject_host=fail_transport=0;data_ticks=4;
+    menu_init(m);m->page=PAGE_MAIN;tick(m);   /* a frame off the network pages: the next entry is a first entry */
+    m->page=PAGE_MP_KIND;m->mp_kind=MP_KIND_FIND;m->mp_kind_row=MP_KIND_XPLAY;
     const uint8_t digits[]={0,1,0,0,0,0,0,0,0,0,0,1,0,5,1,5,0};memcpy(m->mp_join_digits,digits,sizeof digits);
+    /* F-NET-CONNECT-FIRST: the first network page opens the one held link on its first frame: DOWN -> STARTING, and it stays STARTING
+     * over these frames while it dials. */
+    tick(m);CHECK(link_state==NET_L_STARTING);
+    for(unsigned i=0;i<3;i++) { tick(m); }
+    CHECK(link_state==NET_L_STARTING);
+    /* F-NET-STARTING-REFUSAL: the CROSSPLAY toggle is refused while it dials; the pop-up says so and the value does not flip. */
+    CHECK(!m->mp_native);tap(m,INPUT_RIGHT);CHECK(!m->mp_native && !m->dirty && says(m,MENU_POP_CONNECTING,STILL_CONNECTING));dismiss(m);
+    link_state=NET_L_UP;   /* the bring-up has finished: STARTING -> UP */
     CHECK(!m->mp_native);tap(m,INPUT_RIGHT);CHECK(m->mp_native && !m->dirty);
     m->mp_kind_row=MP_KIND_HOST;tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_KIND && !active);
     m->page=PAGE_MP;m->mp_row=MP_ROW_START;tap(m,INPUT_ACCEPT);
@@ -162,12 +187,13 @@ int main(int argc,char **argv) {
     CHECK(opence_lobby_begin(&arena.native,"DCE",0xe0010001u,5150,1)<0);
     CHECK(arena.native.phase==OPENCE_LOBBY_CLOSED && !data_job && !opens);
     opence_lobby_end(&arena.native);
-    menu_t m;setup(&m);CHECK(menu_net_join(&m)==0);CHECK(active && data_job && !opens);
+    menu_t m;setup(&m);CHECK(menu_net_join(&m)==0);CHECK(active && data_job && opens==1);   /* the page's one dial; the join adds none */
+    CHECK(!player_requests && !menu_net_load_ready());   /* nothing is asked before the join's data is in */
     CHECK(menu_net_crossplay(&m,0)<0 && m.mp_native);CHECK(menu_net_host(&m)<0);
     while(data_job)tick(&m);
-    CHECK(opens==1 && link_state==NET_L_STARTING);
-    CHECK(!player_requests && !menu_net_load_ready());
-    link_state=NET_L_UP;tick(&m);tick(&m);tick(&m);
+    CHECK(opens==1 && link_state==NET_L_UP);   /* connect-first: the join rode the link the page had up; no second dial */
+    CHECK(!menu_net_load_ready());
+    tick(&m);tick(&m);tick(&m);
     CHECK(player_requests==1 && m.mp_net.players==2 && m.mp_net.status==NET_PLAY_JOINED);
     CHECK(!strcmp(m.mp_net.slots[0].name,"DCE") && !strcmp(m.mp_net.slots[1].name,"PC"));
     CHECK(m.mp_net.reason==MENU_NATIVE_GAME_PENDING && m.mp_net.verified);
@@ -177,6 +203,18 @@ int main(int argc,char **argv) {
     const uint32_t first=generation;finish(&m);CHECK(releases==1);
     CHECK(menu_net_crossplay(&m,0)==0 && !m.mp_native);
 
+    /* F-NET-STARTING-REFUSAL at JOIN: the held link is dialling again (a bring-up after a drop, with CROSSPLAY on): the JOIN is refused and
+     * says so, the same JOIN with the link really closing says the closing words, and once UP the join goes on (the one held link, no dial). */
+    setup(&m);const int dials=opens;
+    link_state=NET_L_STARTING;
+    m.mp_join_row=MP_JOIN_GO;tap(&m,INPUT_ACCEPT);
+    CHECK(!active && m.page==PAGE_MP_JOIN && m.mp_native && !data_job && says(&m,MENU_POP_CONNECTING,STILL_CONNECTING));dismiss(&m);
+    link_state=NET_L_CLOSING;tap(&m,INPUT_ACCEPT);
+    CHECK(!active && says(&m,MENU_POP_JOIN,LINK_CLOSING));dismiss(&m);
+    link_state=NET_L_UP;tap(&m,INPUT_ACCEPT);
+    CHECK(active && data_job && opens==dials);   /* the join rides the held link: no dial of its own */
+    finish(&m);
+
     setup(&m);data_ticks=50;CHECK(menu_net_join(&m)==0);CHECK(generation>first);
     tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_KIND && cancelled && data_job);
     tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_HUB);
@@ -184,7 +222,9 @@ int main(int argc,char **argv) {
     m.mp_leave_row=MP_LEAVE_DISCONNECT;tap(&m,INPUT_ACCEPT);
     CHECK(m.mp_start_wait==2 && m.page==PAGE_MP_LEAVE && active);
     tap(&m,INPUT_BACK);tap(&m,INPUT_BACK);CHECK(m.page!=PAGE_MAIN && active);
-    data_ticks=0;tick(&m);tick(&m);CHECK(!active && m.page==PAGE_MAIN && !m.launch_level);
+    /* DISCONNECT closes the held link (menu_net_leave drops the hold): the lobby waits in CLOSING while it closes, then DOWN, then CLOSED and the arena is back. */
+    data_ticks=0;tick(&m);CHECK(link_state==NET_L_CLOSING && active);
+    link_state=NET_L_DOWN;tick(&m);CHECK(!active && m.page==PAGE_MAIN && !m.launch_level);
 
     /* LOCAL cannot escape an active native arena; Back cancels its deferred launch. */
     setup(&m);data_ticks=50;CHECK(menu_net_join(&m)==0);
@@ -193,7 +233,8 @@ int main(int argc,char **argv) {
     m.page=PAGE_MP;m.mp_map=m.mp_type=0;m.mp_score=0;m.mp_row=MP_ROW_START;tap(&m,INPUT_ACCEPT);
     CHECK(m.mp_start_wait==1 && !m.launch_level && active);
     tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_KIND && !m.mp_start_wait && active);
-    data_ticks=0;tick(&m);tick(&m);CHECK(!active && !m.launch_level);
+    data_ticks=0;tick(&m);CHECK(link_state==NET_L_CLOSING && active);   /* the LOCAL start's leave dropped the hold: the link closes */
+    link_state=NET_L_DOWN;tick(&m);CHECK(!active && !m.launch_level);
     finish(&m);
 
     setup(&m);data_fail=1;data_ticks=0;CHECK(menu_net_join(&m)==0);tick(&m);
@@ -208,7 +249,8 @@ int main(int argc,char **argv) {
      * next link that comes up (the list's dial, with no lobby yet) brings the header back to normal, not LOST. */
     setup(&m);data_ticks=0;CHECK(menu_net_join(&m)==0);link_state=NET_L_UP;tick(&m);tick(&m);tick(&m);
     CHECK(m.mp_net.status==NET_PLAY_JOINED && m.mp_net.ind.state==NET_IND_ONLINE && !m.mp_net.lost);
-    fail_transport=1;tick(&m);fail_transport=0;tick(&m);CHECK(link_state==NET_L_CLOSING);
+    /* connect-first: the session is over, the held link stays UP (opence_lobby_poll); the lost session shows at once, then the link drops under it */
+    fail_transport=1;tick(&m);fail_transport=0;tick(&m);CHECK(link_state==NET_L_UP && net_link_held() && !active && m.mp_net.lost && m.mp_net.ind.state==NET_IND_LOST);
     link_state=NET_L_DOWN;tick(&m);
     CHECK(!active && m.mp_net.lost && m.mp_net.ind.state==NET_IND_LOST && m.mp_net.status==NET_PLAY_LOST);
     tick(&m);tick(&m);CHECK(m.mp_net.lost && m.mp_net.ind.state==NET_IND_LOST);   /* kept while nothing connects */
@@ -220,6 +262,14 @@ int main(int argc,char **argv) {
     tick(&m);CHECK(!m.mp_net.lost && m.mp_net.ind.state!=NET_IND_LOST);
     link_state=NET_L_DOWN;tick(&m);CHECK(!m.mp_net.lost && m.mp_net.ind.state!=NET_IND_LOST);   /* an orderly close after it: not LOST */
     CHECK(menu_net_crossplay(&m,0)==0);
+    /* F-XP-POSTGAME-EXIT in the plain menu_net view (CROSSPLAY off, the page is not the native one): a lost session on the held link keeps the dot
+     * CONNECTION LOST there too (menu_net.c held_view sets it; the plain view's own indicator is net_play's, NONE with no session). */
+    setup(&m);data_ticks=0;CHECK(menu_net_join(&m)==0);tick(&m);tick(&m);tick(&m);
+    fail_transport=1;tick(&m);fail_transport=0;tick(&m);
+    CHECK(!active && m.mp_net.lost && m.mp_net.ind.state==NET_IND_LOST);
+    m.mp_native=0;tick(&m);tick(&m);
+    CHECK(!m.mp_native && link_state==NET_L_UP && m.mp_net.lost && m.mp_net.ind.state==NET_IND_LOST);
+    finish(&m);
     CHECK(!forbidden && loans==releases && reaps==loans);
     printf("opence_lobby: %d failures, %d checks; context=%zu menu=%zu loan=%zu\n",failures,checks,sizeof(opence_lobby_t),sizeof(menu_t),sizeof arena);
     free(initial_wire);free(players_wire);return failures!=0;

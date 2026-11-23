@@ -52,6 +52,8 @@ Start with the blade effect: it has a complete example under [First effect](#fir
 | ao | `sh4der_ao.h` | Small-scale occlusion: crease darkening from the angle between faces for a bake, and a screen cavity cue from a small map | vertex colour at bake; a small multiply map | v0.10 |
 | ca | `sh4der_ca.h` | The frame texture (the world drawn into a 640 x 480 or 320 x 240 render target, then put on screen) and chromatic aberration through it: red, green and blue copies at slightly different scales about the centre, none in the middle, most in the corners | a stride texture (a texture the PVR reads row by row at a set stride), 640 KB or 160 KB; three small meshes | v0.50 |
 | shafts | `sh4der_shafts.h` | Shadow shafts: the frame's dark shapes cast a darker copy pushed away from a light, only near the light and only as the camera turns to it | a 128 x 64 RGB565 map, one multiply mesh | v0.50 |
+| sss | `sh4der_sss.h` | Light through a thin part of a surface toward the eye (a wave crest against a low sun, a backlit ear or leaf): an artistic per-vertex proxy, the tint loses each channel with the thickness | the surface's own vertices, no frame read | — |
+| water | `sh4der_water.h` | Directional-wave water and Fresnel: a sum of waves, the surface normal, Schlick's Fresnel; crest transmission through `sh4der_sss.h` | the caller's grid mesh | — |
 
 Versions: v1.00 is used in a released game. v0.50 runs on screen on the demo disc. v0.10 passes its maths tests. `sh4der_core.h`, the shared parts, is v1.00.
 

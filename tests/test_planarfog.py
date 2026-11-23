@@ -19,6 +19,8 @@ SMOKE = (0.345098, 0.356863, 0.25098, 0.5, 6.0, 5.0, 0)
 PLANE = (0.0, 1.0, 0.0, -23.346, 0)
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
 def g(t):
     t = min(max(t, 0.0), 1.0)
     return math.sin(t * math.pi / 2) ** 2
@@ -32,6 +34,7 @@ def oracle(p, cam, view_depth, pmax=0.5, D=6.0, H=5.0, n=(0.0, 1.0, 0.0), d=-23.
     return pmax * ((1 - pe) * g(u) * g(v) + pe * g(u))
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class PlanarFogTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -119,6 +122,7 @@ class PlanarFogTest(unittest.TestCase):
             self.assertAlmostEqual(r1[k], SMOKE[k] * (1 - ae * 0.5), places=4)      # half way: a = 0.5
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class LevelWiringTest(unittest.TestCase):
     def test_level_draws_the_camera_clusters_fog(self):
         """level.c: the .dcf loads with the BSP, the camera cluster's designator picks the fog each frame, draw_planar_fog re-draws the opaque
@@ -151,6 +155,7 @@ class LevelWiringTest(unittest.TestCase):
         self.assertIn("const int has = PLANAR_FOG_ENABLED && sky_cluster >= 0", text)   # pfog_on stays 0: no fog pass, no model fog queue
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class ExportTest(unittest.TestCase):
     def test_a10a_smoke(self):
         try:

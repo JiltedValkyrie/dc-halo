@@ -17,7 +17,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/assets"))
 import campaign_floor as cf  # noqa: E402
-import convert_anims as ca  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import convert_anims as ca   # noqa: E402
+else:
+    ca = None
 
 FLOOR_CEILING = int(11.0 * 1048576)   # tripwire (10 -> 10.5 MiB 2026-10-20: hero-tier cyborg +0.19 MiB per BSP; 10.5 -> 11 MiB 2026-10-21: the Chief and every vehicle as Halo's own LODs, all tiers resident: b40_a 10.82, a50_hangar 10.55 MiB), see the module docstring
 MAX_GRAPHS = int(re.search(r"#define MAX_GRAPHS (\d+)", (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace")).group(1))
@@ -83,24 +88,28 @@ class AlphaMapAnims:
 
 
 @unittest.skipUnless(built("a30"), "a30 not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class A30(AlphaMapAnims, unittest.TestCase):
     name = "a30"
     units = ("jackal\\jackal", "crewman\\crewman")
 
 
 @unittest.skipUnless(built("a50"), "a50 not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class A50(AlphaMapAnims, unittest.TestCase):
     name = "a50"
     units = ("jackal\\jackal", "hunter\\hunter", "elite\\elite_special\\elite_special")
 
 
 @unittest.skipUnless(built("b40"), "b40 not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class B40(AlphaMapAnims, unittest.TestCase):
     name = "b40"   # work item L1: worst BSP b40_a 10.15 MiB (floor tool), under the shared tripwire
     units = ("jackal\jackal", "hunter\hunter", "elite\elite_special\elite_special")
 
 
 @unittest.skipUnless(built("c40"), "c40 not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class C40(AlphaMapAnims, unittest.TestCase):
     name = "c40"   # disc 2 bring-up: the Flood forms, sentinels and the covenant; the floor tool's worst BSP is checked against the shared tripwire
     units = ("jackal\\jackal", "hunter\\hunter", "flood_infection\\flood_infection", "floodcarrier\\floodcarrier", "floodcombat elite\\floodcombat elite",
@@ -108,6 +117,7 @@ class C40(AlphaMapAnims, unittest.TestCase):
 
 
 @unittest.skipUnless(built("d20"), "d20 not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class D20(AlphaMapAnims, unittest.TestCase):
     name = "d20"   # disc 2 bring-up: worst BSP d20_hangar 10.87 MiB (floor tool), 0.13 MiB under the shared tripwire
     units = ("jackal\\jackal", "hunter\\hunter", "flood_infection\\flood_infection", "floodcarrier\\floodcarrier", "floodcombat elite\\floodcombat elite",
@@ -115,6 +125,7 @@ class D20(AlphaMapAnims, unittest.TestCase):
 
 
 @unittest.skipUnless(built("c10"), "c10 not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class C10(AlphaMapAnims, unittest.TestCase):
     name = "c10"   # disc 2 bring-up (spawn tables sized at load): worst BSP c10_interiord 9.53 MiB (floor tool)
     units = ("jackal\\jackal", "flood_infection\\flood_infection", "floodcombat elite\\floodcombat elite", "floodcombat_human\\floodcombat_human", "monitor\\monitor",
@@ -127,6 +138,7 @@ class NoJackal:
 
 
 @unittest.skipUnless(built("c20"), "c20 not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class C20(NoJackal, AlphaMapAnims, unittest.TestCase):
     name = "c20"   # disc 2 bring-up: worst BSP c20_3 9.12 MiB (floor tool)
     units = ("flood_infection\\flood_infection", "floodcarrier\\floodcarrier", "floodcombat elite\\floodcombat elite", "floodcombat_human\\floodcombat_human", "monitor\\monitor",
@@ -134,12 +146,14 @@ class C20(NoJackal, AlphaMapAnims, unittest.TestCase):
 
 
 @unittest.skipUnless(built("d40"), "d40 not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class D40(NoJackal, AlphaMapAnims, unittest.TestCase):
     name = "d40"   # disc 2 bring-up: worst BSP d40b 10.37 MiB (floor tool)
     units = ("hunter\\hunter", "flood_infection\\flood_infection", "floodcarrier\\floodcarrier", "floodcombat elite\\floodcombat elite", "floodcombat_human\\floodcombat_human",
              "elite\\elite_special\\elite_special", "sentinel\\sentinel")
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class FloorHelper(unittest.TestCase):
     def test_graph_keys_of_follows_the_rig_map(self):
         import io

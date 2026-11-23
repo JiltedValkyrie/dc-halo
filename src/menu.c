@@ -609,6 +609,7 @@ static const struct { uint8_t kind; const char *text; } mp_fails[MP_FAIL_COUNT] 
     [MP_FAIL_PORT] = { MENU_POP_JOIN, "The port must be between 1 and 65535." },
     [MP_FAIL_CLOSING_JOIN] = { MENU_POP_JOIN, "The last connection is still closing. Try again." },   /* net_play_open: the link CLOSING (or FAILED, not yet closed) */
     [MP_FAIL_CLOSING_HOST] = { MENU_POP_HOST, "The last connection is still closing. Try again." },
+    [MP_FAIL_STILL_CONNECTING] = { MENU_POP_CONNECTING, "Still connecting. Try again in a moment." },   /* F-NET-STARTING-REFUSAL: the held link is dialling (menu_net.c menu_net_connecting), not closing */
     [MP_FAIL_NO_LINK] = { MENU_POP_NET, "No network link. Check the cable and the adapter." },   /* NET_E_NO_ADAPTER: no BBA, no modem */
     [MP_FAIL_DHCP] = { MENU_POP_NET, "The network gave no address. Check the router." },        /* NET_E_DHCP */
     [MP_FAIL_DIALTONE] = { MENU_POP_NET, "No dial tone. Check the phone cable." },              /* NET_E_NO_DIALTONE */
@@ -2300,7 +2301,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             if (!(movement & (INPUT_LEFT|INPUT_RIGHT)) && !(pressed & INPUT_ACCEPT)) return MENU_SILENT;
             if (m->mp_kind == MP_KIND_FIND) {   /* PC CROSSPLAY: native admission only in an MP_OPENCE image, off when a link is up; no PC link otherwise */
 #if DCE_OPENCE
-                return menu_net_crossplay && !menu_net_crossplay(m, !m->mp_native) ? MENU_MOVE : MENU_SILENT;
+                if (!menu_net_crossplay) return MENU_SILENT;
+                if (!menu_net_crossplay(m, !m->mp_native)) return MENU_MOVE;   /* a refusal leaves m alone: the value does not flip */
+                /* F-NET-STARTING-REFUSAL: refused while the held link dials: the pop-up says so (not silent); any other refusal stays silent as before */
+                return menu_net_connecting && menu_net_connecting() ? menu_mp_fail(m, MP_FAIL_STILL_CONNECTING) : MENU_SILENT;
 #else
                 return MENU_SILENT;
 #endif
@@ -2421,7 +2425,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (!menu_net_join) return MENU_SILENT;
         if (!menu_mp_join_ip(m)) return menu_mp_fail(m, MP_FAIL_ADDRESS);   /* the card also says to set the address */
         if (!menu_mp_join_port(m)) return menu_mp_fail(m, MP_FAIL_PORT);
-        return menu_net_join(m) == 0 ? MENU_ACCEPT : menu_mp_fail(m, MP_FAIL_CLOSING_JOIN);   /* -1: the link is still closing */
+        if (menu_net_join(m) == 0) return MENU_ACCEPT;
+        /* -1: F-NET-STARTING-REFUSAL: a held link still dialling says so; the closing words are for a link really closing */
+        return menu_mp_fail(m, menu_net_connecting && menu_net_connecting() ? MP_FAIL_STILL_CONNECTING : MP_FAIL_CLOSING_JOIN);
     }
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
     if (m->page == PAGE_MP_SETUP) {   /* ONLINE SETUP: the one row is the card's action */

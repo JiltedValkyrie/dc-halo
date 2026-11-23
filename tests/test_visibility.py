@@ -49,8 +49,9 @@ class VisibilityTests(unittest.TestCase):
     def test_overlapping_rooms_use_one_leaf(self):
         cc = host_gcc()
         source = (ROOT / 'src/level.c').read_text()
-        cluster = source[source.index('static int cluster_at(const float p[3]) {'):source.index('/* Screen rectangle')]
-        compute = source[source.index('static void compute_visibility(void) {'):source.index('static int chunk_in_view')]
+        # cluster_at only: the F-BSP-CHUNKS block (level.c bsp_chunk_*) sits between it and the screen rectangle, and compute_visibility does not use it
+        cluster = source[source.index('static int cluster_at(const float p[3]) {'):source.index('/* F-BSP-CHUNKS: is this point inside')]
+        compute =source[source.index('static void compute_visibility(void) {'):source.index('static int chunk_in_view')]
         portal = source[source.index('static int screen_rect('):source.index('static void compute_visibility(void) {')]
         harness = r'''
 #include <assert.h>
@@ -222,7 +223,7 @@ static void quad(int p, float x0, float x1, float y0, float y1) {
 def cull_program(depth, body):
     """A C program: PORTAL_DEPTH, the stubs, the three level.c functions, and main() = body."""
     source = (ROOT / 'src/level.c').read_text()
-    cluster = source[source.index('static int cluster_at(const float p[3]) {'):source.index('/* Screen rectangle')]
+    cluster = source[source.index('static int cluster_at(const float p[3]) {'):source.index('/* F-BSP-CHUNKS: is this point inside')]   # cluster_at only (see test_overlapping_rooms_use_one_leaf)
     portal = source[source.index('static int screen_rect('):source.index('static void compute_visibility(void) {')]
     compute = source[source.index('static void compute_visibility(void) {'):source.index('static int chunk_in_view')]
     return '#define PORTAL_DEPTH %d\n' % depth + CULL_HEAD + cluster + portal + compute + '\nint main(void) {\n' + body + '\n    return 0;\n}\n'

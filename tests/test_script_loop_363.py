@@ -14,7 +14,12 @@ sys.path.insert(0, str(ROOT / "tests"))
 import build_map  # noqa: E402
 import campaign_maps  # noqa: E402
 import convert_campaign as cc  # noqa: E402
-import test_vehicle_scripts as tvs  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import test_vehicle_scripts as tvs   # noqa: E402
+else:
+    tvs = None
 
 LSND = ("ref", 0, 0xe0000100)   # tag 256
 MANIFEST = {"entries": [{"tag": 300, "pak": "sfx"}, {"tag": 301, "pak": "sfx"}, {"tag": 400, "pak": "music"}],
@@ -27,6 +32,7 @@ def module(names=("sound\\sfx\\ambience\\d40\\engine_critical",)):
     return types.SimpleNamespace(threads=lambda inventory, scripts: (), SKIPPED_STATICS={}, MOVIES=(), SCRIPT_SFX_LOOPS=names)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class Compile(unittest.TestCase):
     def compiler(self, *statements, mod=None):
         nodes, data = tvs.hs_nodes(*statements)
@@ -73,6 +79,7 @@ class Compile(unittest.TestCase):
         self.assertNotIn("static float tris[SM_VOL_TRIS_MAX][3][3];", level)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealD40(unittest.TestCase):
     @unittest.skipUnless((ROOT / "assets_build/d40/campaign/inventory.json").exists(), "assets_build/d40 not built")
     def test_the_engine_alarm(self):

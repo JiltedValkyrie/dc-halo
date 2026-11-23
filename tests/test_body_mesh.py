@@ -20,6 +20,8 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import body_mesh as bm  # noqa: E402
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
 def compile_harness(tmp):
     cc = shutil.which(os.environ.get("CC", "gcc"))
     if not cc:
@@ -30,6 +32,7 @@ def compile_harness(tmp):
     return exe
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class Synthetic(unittest.TestCase):
     def test_harness(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -53,6 +56,7 @@ def bind_world(unit):
     return world
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class B30(unittest.TestCase):
     """Real meshes. The rays come from one side across a grid over the whole body (1 wu wide, the model's height)."""
 

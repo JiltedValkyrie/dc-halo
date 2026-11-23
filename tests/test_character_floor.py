@@ -22,11 +22,14 @@ LEVEL = (ROOT / "src" / "level.c").read_text(encoding="utf-8", errors="replace")
 MARINE = "characters\\marine_armored\\marine_armored"
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
 def body(name):
     start = LEVEL.index(name)
     return LEVEL[start:LEVEL.index("\n}\n", start)]
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class Rule(unittest.TestCase):
     def test_character_floor_c(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
@@ -63,6 +66,7 @@ def tag(index, path, cutoffs, regions=None):
     return SimpleNamespace(index=index, path=path, cls="mode", node=node)
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class Converter(unittest.TestCase):
     def maps(self, model, radius):
         bipd = SimpleNamespace(cls="bipd", node={"model": SimpleNamespace(tag=model), "bounding radius": radius})
@@ -94,6 +98,7 @@ class Converter(unittest.TestCase):
         self.assertEqual(cm.rejected_geometries(tag(1, "characters\\grunt\\grunt", (0.0,) * 5)), set())
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class LowTier(unittest.TestCase):
     """LOW_TIER_UNCUT: an uncut character's Performance blob is Halo's own lowest drawn slot whole; Balanced and Fidelity keep the model as before."""
 
@@ -137,6 +142,7 @@ class LowTier(unittest.TestCase):
         self.assertIn("blob, stats, data = plain or convert(m, t, \"--lod-only-low\" in argv)", src)
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class RealBlob(unittest.TestCase):
     """a10's armoured marine converted: the far head in its tier table, model_tier.h's layout."""
 
@@ -168,6 +174,7 @@ class RealBlob(unittest.TestCase):
         self.assertNotIn("floor", cstats)
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class RealMarine(unittest.TestCase):
     """a10's armoured marine as built: the far head in every tier blob, Halo's own super low cap heads."""
 

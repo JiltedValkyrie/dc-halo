@@ -15,6 +15,9 @@ import convert_bitmaps as cb  # noqa: E402
 LEVEL = (ROOT / "src" / "level.c").read_text(encoding="utf-8", errors="replace")
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class Bake(unittest.TestCase):
     def test_constants(self):
         self.assertEqual(cb.REFLECT_K, 0.5)   # the default object lighting reflection tint alpha (object_lights.c:471-484)
@@ -39,6 +42,7 @@ class Bake(unittest.TestCase):
         self.assertIn("REFLECT.update(reflect_table(m))", src)
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class VisorKeepsItsTexels(unittest.TestCase):
     """The visor shader shares the armour's base map: the baked reflection must skip its texels (her b6 x20 shot, FEATURE_GAPS F75: the visor turned pale lemon instead of the Xbox amber)."""
 
@@ -88,6 +92,7 @@ class VisorKeepsItsTexels(unittest.TestCase):
         self.assertTrue(0.55 < xs.mean() / 512 < 0.72 and 0.15 < ys.mean() / 512 < 0.32)   # u .58-.69, v .21-.29 of the Chief colour map
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class Runtime(unittest.TestCase):
     def test_gameplay_drops_the_armour_pass_only(self):
         self.assertIn("#define ARMOUR_REFLECTION_BAKED 1", LEVEL)

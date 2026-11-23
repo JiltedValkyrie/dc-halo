@@ -8,6 +8,7 @@
 #define DCE_ACTOR_RATE_H
 
 #include <stdint.h>
+#include <sh4zam/shz_sh4zam.h>   /* the draw pose: shz_mag_sqr3f and shz_lerpf (F-AI-RATE-TIER, SH4ZAM) */
 
 #define AR_NEAR_WU 12.2f          /* MODEL_TIER_FAR_MIN_WU: inside it every enemy walks every tick */
 #define AR_FAR_WU 55.0f           /* MODEL_TIER_SXFAR_ENEMY_WU: past it an enemy is its super far body and walks at 10 Hz */
@@ -81,7 +82,7 @@ static inline int ar_draw_pose(const ar_actor_t *r, const float pos[3], uint32_t
     if (r->lag <= 0.0f || !r->count) return 0;
     const ar_key_t *newest = &r->key[r->head];
     const float dx = pos[0] - newest->pos[0], dy = pos[1] - newest->pos[1], dz = pos[2] - newest->pos[2];
-    if (dx * dx + dy * dy + dz * dz > 1.0e-6f) return 0;
+    if (shz_mag_sqr3f(dx, dy, dz) > 1.0e-6f) return 0;
     if ((float)(tick - newest->tick) + frac > AR_STALE_TICKS) return 0;
     const ar_key_t *older = NULL, *newer = NULL;   /* the newest key with age >= lag, and the key after it */
     for (unsigned i = 0; i < r->count; i++) {
@@ -99,10 +100,10 @@ static inline int ar_draw_pose(const ar_actor_t *r, const float pos[3], uint32_t
         t = a0 > a1 ? (a0 - r->lag) / (a0 - a1) : 1.0f;
         if (t < 0.0f) t = 0.0f; else if (t > 1.0f) t = 1.0f;
         const float jx = newer->pos[0] - older->pos[0], jy = newer->pos[1] - older->pos[1];
-        if (jx * jx + jy * jy > AR_JUMP_WU * AR_JUMP_WU) return 0;
+        if (shz_mag_sqr3f(jx, jy, 0.0f) > AR_JUMP_WU * AR_JUMP_WU) return 0;
     }
     const ar_key_t *to = newer && newer != older ? newer : use;
-    for (int c = 0; c < 3; c++) out[c] = use->pos[c] + (to->pos[c] - use->pos[c]) * t;
+    for (int c = 0; c < 3; c++) out[c] = shz_lerpf(use->pos[c], to->pos[c], t);
     *yaw_out = ar_yaw_lerp(use->yaw, to->yaw, t);
     return 1;
 }

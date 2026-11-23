@@ -121,6 +121,6 @@ class PickupSounds(unittest.TestCase):
     def test_found_by_name_preloaded_and_played(self):
         bs = chr(92) * 2   # the C source spells a backslash twice
         self.assertIn(f'"sound{bs}sfx{bs}ui{bs}pickup_health", "sound{bs}sfx{bs}ui{bs}pickup_dbl_shield", "sound{bs}sfx{bs}ui{bs}pickup_invis"', LEVEL)
-        self.assertIn("if (campaign_mode) pickup_sounds_find();", LEVEL)
+        self.assertIn("if (campaign_mode) pickup_sounds_find(1);", LEVEL)   # e8ec35aa (#450): the match's metadata call passes 0; the campaign preload passes 1
         self.assertIn("if(k==GP_PICKUP_HEALTH || k==GP_PICKUP_SHIELD || k==GP_PICKUP_CAMO)", LEVEL)
-        self.assertLess(LEVEL.index("if (campaign_mode) pickup_sounds_find();"), LEVEL.index("asset_tag_names_drop(tag_name_runtime)"))   # the names are still there
+        self.assertLess(LEVEL.index("if (campaign_mode) pickup_sounds_find(1);"), LEVEL.index("asset_tag_names_drop(tag_name_runtime)"))   # the names are still there

@@ -13,9 +13,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 A30 = ROOT / "assets_build" / "a30"
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
-import build_map as bm  # noqa: E402
-import convert_anims as ca  # noqa: E402
-import export_vehicles as ev  # noqa: E402
+from tests import invader_defs   # the invader schema: a named skip before the first reader (a KeyError without the definitions)
+INVADER = invader_defs.present()
+if INVADER:
+    import build_map as bm   # noqa: E402
+else:
+    bm = None
+if INVADER:
+    import convert_anims as ca   # noqa: E402
+else:
+    ca = None
+if INVADER:
+    import export_vehicles as ev   # noqa: E402
+else:
+    ev = None
 
 
 def sample_model():
@@ -48,6 +59,7 @@ def sample_model():
             "materials": [(0.0, 0.0, 0.0, 0.0, 0.0)] * 30 + [(0.125, 0.0, 0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 0.0, 0.0)]}
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class FormatTests(unittest.TestCase):
     def test_struct_sizes_are_the_spec_constants(self):
         """SPEC D5: HEADER 52, TYPE 184, PHYSICS 152, POINT 60, POWERED 28, SUSPENSION 12, SEAT 152, PLACEMENT 44, CAMERA_TRACK 108, MATERIAL 20"""
@@ -223,6 +235,7 @@ class FormatTests(unittest.TestCase):
 
 
 @unittest.skipUnless((A30 / "vehicles.bin").exists() and (A30 / "anims.pak").exists() and (A30 / "models.pak").exists(), "a30 vehicles.bin not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class A30Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -14,11 +14,14 @@ import texanim as ta  # noqa: E402
 PICKS = {"b40": ["b40_foglamp", "b40_foglamp_fake"], "a50": ["volumetric light cone small", "volumetric light cone ground", "shuttle bay doors", "dropshield tractor beam", "generator shield", "prison energy door"]}
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
 def fake(path, index, blend="add", first="2d map", maps=3):
     node = {"maps": [{"map": SimpleNamespace(tag=SimpleNamespace(index=i))} for i in range(maps)], "first map type": first, "framebuffer blend function": blend}
     return SimpleNamespace(cls="schi", path=path, tag=SimpleNamespace(node=node, index=1))
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class PickRules(unittest.TestCase):
     def test_the_five_paths_pick_their_colour_map(self):
         self.assertEqual(sorted(cb.COLOUR_STAGE_PICKS.values()), [1, 1, 1, 1, 3, 3, 3, 3])   # #141 v2: the generator shield draws its map 3 too; then the a50 prison door
@@ -45,6 +48,7 @@ def generic(inputs=cb.STAGE_CONSTANT_INPUTS, stages=1, maps=1, blend="add", rgb=
     return SimpleNamespace(cls="sotr", path="c20 light", tag=SimpleNamespace(node=node, index=1))
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class StageConstant(unittest.TestCase):
     """#110: an additive one-map sotr whose lone stage is map 0 x constant colour 1 bakes that colour (OpenCE shader_transparent_generic_preprocessor.c)."""
     def test_lone_map_times_constant_stage(self):
@@ -75,6 +79,7 @@ class StageConstant(unittest.TestCase):
         self.assertIsNone(got["c20light_inv_3blueglow"])   # no stage: the map alone, as OpenCE
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class RealData(unittest.TestCase):
     def test_real_shaders_pick_and_keep_their_blend(self):
         import halotags as ht
@@ -110,6 +115,7 @@ class RealData(unittest.TestCase):
         self.assertEqual([t.path for t in m.find("schi") if cb.flow_base(Dep(t.cls, t.path, t.id, t))], [])   # no flowing material on a10: its BSP bake cannot change
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class ShieldBakes(unittest.TestCase):
     def test_no_other_shader_draws_the_baked_masks(self):
         """#141 (Senior's review): SHIELD_BAKES keys by bitmap. The generator's mask is also map 3 of the b40 / c40 shaft energy shader; the port draws that shader by its
@@ -285,6 +291,7 @@ class ShieldBakes(unittest.TestCase):
         self.assertGreaterEqual(int(arcs[..., 2].max()), 250)                    # the arcs reach white-blue; today's mask stops at 187
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class DropshieldBeam(unittest.TestCase):
     """#141 (Cortana's pick, option A): the Covenant dropship's tractor beam draws its `shield mask` (the blue) at 64 px, static, additive; the noise is not drawn.
     The grav lift keeps its own two layers and base map (purple, the header colour, untouched)."""

@@ -40,3 +40,6 @@ Table: src/lang_fr.json, 4,819 rows, Latin-1, no oe ligature (oe / OE). Review o
 - "even" = "égal", "winning" = "en tête", "losing" = "en retard", "You are the odd man out" = "Vous êtes de trop" (UNSURE: Gouache tone).
 - "Assists" = "Assistances"; Killtacular, Double Kill, Triple Kill, Running Riot kept English (badge names, like the existing rows).
 - Not translated (UNSURE): mode names in the CARNAGE REPORT header ("TEAM SLAYER", "CTF", "KING", "ODDBALL", "RACE") come from mp_types.h and stay English.
+
+## Update 2026-11-23 (connect-first: the "Still connecting" pop-up, F-NET-STARTING-REFUSAL)
+- "Still connecting. Try again in a moment." = "Connexion en cours. Réessayez bientôt." (UNSURE: a native sentence written without a native read; the register and the wording are for a later native pass).

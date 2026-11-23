@@ -13,8 +13,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
-import export_matfx as em  # noqa: E402
-import export_vehfx as ev  # noqa: E402
+from tests import invader_defs   # the invader schema: a named skip before the first reader (a KeyError without the definitions)
+INVADER = invader_defs.present()
+if INVADER:
+    import export_matfx as em   # noqa: E402
+else:
+    em = None
+if INVADER:
+    import export_vehfx as ev   # noqa: E402
+else:
+    ev = None
 
 
 def sample():
@@ -24,6 +32,7 @@ def sample():
     return vehicles, effects
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RoundTrip(unittest.TestCase):
     def test_sizes_and_round_trip(self):
         vehicles, effects = sample()
@@ -57,6 +66,7 @@ class RoundTrip(unittest.TestCase):
         self.assertLess(text.index('"matfx": [T + "export_matfx.py"'), text.index('"vehfx": [T + "export_vehfx.py"'))
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RuntimeTests(unittest.TestCase):
     def test_c_runtime(self):
         """src/vehfx.c over a synthetic file, every bad shape refused (tests/vehfx_test.c), and over a real map's file when built."""
@@ -84,6 +94,7 @@ class RuntimeTests(unittest.TestCase):
             self.assertIn("vehfx_test: ok", run.stdout)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class WiringTests(unittest.TestCase):
     """The glue is source text on the host (level.c cannot be built here): pin its places."""
 
@@ -111,6 +122,7 @@ def built(name):
     return ev.read_vehfx(path.read_bytes()), json.loads(side.read_text(encoding="utf-8"))
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealMaps(unittest.TestCase):
     """OpenCE damage.c :1338-1370 and the retail tags (read with halotags): the Ghost, Wraith and Banshee have the death explosion, the Warthog and the Scorpion
     (maximum body vitality 0) have none."""

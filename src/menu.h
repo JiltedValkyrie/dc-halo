@@ -84,7 +84,7 @@ typedef enum { MENU_SILENT=-1, MENU_MOVE, MENU_ACCEPT, MENU_BACK } menu_sound_t;
 #define MENU_XPLAY_LAN 0x20u       /* LOCAL (LAN) CROSSPLAY PC */
 #define MENU_XPLAY_LAN_XBOX 0x40u  /* bit 6: stored by upstream's XBOX value (its probe is left out here); kept in the save, read as NONE */
 #define MENU_XPLAY_SAVED (MENU_XPLAY_FIND | MENU_XPLAY_LAN | MENU_XPLAY_LAN_XBOX)
-enum { MENU_POP_LOAD, MENU_POP_HOP, MENU_POP_JOIN, MENU_POP_NET, MENU_POP_HOST, MENU_POP_LOST };   /* menu_t load_error_back: COULD NOT LOAD LEVEL, the hop (no title), CANNOT JOIN, NO NETWORK, CANNOT HOST, CONNECTION LOST */
+enum { MENU_POP_LOAD, MENU_POP_HOP, MENU_POP_JOIN, MENU_POP_NET, MENU_POP_HOST, MENU_POP_LOST, MENU_POP_CONNECTING };   /* CONNECTING (F-NET-STARTING-REFUSAL): the held link is dialling; its title is the existing CONNECTING word, the kind stays a MULTIPLAYER pop-up (>= MENU_POP_JOIN) */   /* menu_t load_error_back: COULD NOT LOAD LEVEL, the hop (no title), CANNOT JOIN, NO NETWORK, CANNOT HOST, CONNECTION LOST */
 typedef struct {
     int scheme;       /* SCHEME_* (controls.h): classic (stick moves), southpaw (stick looks), dual stick, keyboard + mouse */
     int invert_y;     /* push up to look down */
@@ -1083,6 +1083,7 @@ void menu_net_leave(void) MENU_NET_OPTIONAL;        /* DISCONNECT, or START with
 #if DCE_OPENCE
 int menu_net_crossplay(menu_t *m, int enabled) MENU_NET_OPTIONAL;
 #endif
+int menu_net_connecting(void) MENU_NET_OPTIONAL;   /* F-NET-STARTING-REFUSAL: the held link is still dialling: a CROSSPLAY toggle or a JOIN refused now says Still connecting (the JOIN site builds in every MP build) */
 #undef MENU_NET_OPTIONAL
 uint32_t menu_mp_join_ip(const menu_t *m);              /* the typed address (a << 24 | ...), 0 when it is not one a host can have */
 uint16_t menu_mp_join_port(const menu_t *m);            /* the typed port, 0 when none */
@@ -1091,7 +1092,7 @@ uint16_t menu_mp_join_port(const menu_t *m);            /* the typed port, 0 whe
  * reason's title (MENU_POP_*) in load_error_back, its words in load_error. Returns the menu tick (MENU_MOVE) for the press that caused it. */
 enum { MP_FAIL_ADDRESS, MP_FAIL_PORT, MP_FAIL_CLOSING_JOIN, MP_FAIL_CLOSING_HOST, MP_FAIL_NO_LINK, MP_FAIL_DHCP, MP_FAIL_DIALTONE, MP_FAIL_CARRIER, MP_FAIL_LOGIN,
        MP_FAIL_PORT_BUSY_HOST, MP_FAIL_PORT_BUSY_JOIN, MP_FAIL_NOMEM, MP_FAIL_NET_START, MP_FAIL_LINK_LOST, MP_FAIL_NO_ANSWER, MP_FAIL_REFUSED, MP_FAIL_VERSION,
-       MP_FAIL_HOST_LOST, MP_FAIL_DATA, MP_FAIL_PLAYER_DATA, MP_FAIL_ROOM_VEHICLES, MP_FAIL_COUNT };
+       MP_FAIL_HOST_LOST, MP_FAIL_DATA, MP_FAIL_PLAYER_DATA, MP_FAIL_ROOM_VEHICLES, MP_FAIL_STILL_CONNECTING, MP_FAIL_COUNT };
 menu_sound_t menu_mp_fail(menu_t *m, int why);
 #define MENU_MP_BOTS_MAX 7     /* MP_LOCAL_PLAYERS - 1 (mp_engine.h; main.c asserts it) */
 #define MENU_MP_SKILLS 4       /* EASY, NORMAL, HEROIC, LEGENDARY: MP_SKILL_* (mp_bot.h; main.c asserts it) */

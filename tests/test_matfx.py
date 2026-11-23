@@ -12,7 +12,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
-import export_matfx as em  # noqa: E402
+from tests import invader_defs   # the invader schema: a named skip before the first reader (a KeyError without the definitions)
+INVADER = invader_defs.present()
+if INVADER:
+    import export_matfx as em   # noqa: E402
+else:
+    em = None
 
 
 def emitter(count, distribution=0, scale_a=0, velocity=(0.5, 0.5), tint_lower=(0.25, 0.0, 0.5, 0.5), tint_upper=(0.75, 0.0, 1.0, 1.0), environment=0):
@@ -59,6 +64,7 @@ class Dep:
         return True
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class ExporterTests(unittest.TestCase):
     def test_round_trip(self):
         data = fixture()
@@ -118,6 +124,7 @@ class ExporterTests(unittest.TestCase):
             self.assertEqual(extra, {0, 1, 7})   # dirt (0) has no floor at all: kept anyway, the tyres' default dust (src/matfx.h MATFX_MATERIAL_DUST)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RuntimeTests(unittest.TestCase):
     def test_c_runtime(self):
         compiler = shutil.which(os.environ.get("CC", "gcc"))
@@ -138,6 +145,7 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn("matfx_test: ok", run.stdout)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealMapTests(unittest.TestCase):
     def check_map(self, name, water, vehicle):
         path = ROOT / "assets_build" / name / "sfx" / "matfx.bin"
@@ -195,6 +203,7 @@ class RealMapTests(unittest.TestCase):
         self.check_map("c10", water=True, vehicle=False)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class FloodDeath(unittest.TestCase):
     """#111: the Flood's death effects ride matfx.bin under fixed keys, capped; level.c plays them on the death, the pop and an explosion's hit."""
     def test_caps(self):

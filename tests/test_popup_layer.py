@@ -35,7 +35,8 @@ class PopupLayer(unittest.TestCase):
         self.assertIn("mp_fail_popup(s, text, kind); mw_layer(s, 0); return; }", draw)
 
     def test_sinks(self):
-        self.assertIn("void (*layer)(void *user, int up);\n} mw_sink_t;", text("src/menu_widgets.h"))
+        self.assertIn("void (*layer)(void *user, int up);", text("src/menu_widgets.h"))   # the layer member stays (its own pop-up rule)
+        self.assertIn("void (*grad)(void *user, int x, int y, int w, int h, uint32_t argb_left, uint32_t argb_right);\n} mw_sink_t;", text("src/menu_widgets.h"))   # d69c6b34: grad is the LAST member now
         self.assertIn("sink->layer = NULL;", text("src/menu_sink_frame.c"))
         hud_sink = text("src/menu_sink_hud.c")
         self.assertIn("sink->layer = hud_layer;", hud_sink)

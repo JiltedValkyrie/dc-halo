@@ -11,9 +11,15 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools/assets'))
-import mp_anims  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import mp_anims   # noqa: E402
+else:
+    mp_anims = None
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class Metadata(unittest.TestCase):
     def packed_fixture(self, entries, retained):
         ca = mp_anims.convert_anims
@@ -153,6 +159,7 @@ class Metadata(unittest.TestCase):
             self.assertIs(ca.bake_graph, base_bake)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class Recovery(unittest.TestCase):
     def test_online_timing_and_legacy_regression(self):
         cc = shutil.which(os.environ.get('CC', 'gcc'))

@@ -20,7 +20,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import collision_parts as cparts  # noqa: E402
 import convert_vehicle_collision as cvc  # noqa: E402
-import export_vehicles as ev  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import export_vehicles as ev   # noqa: E402
+else:
+    ev = None
 
 CC = shutil.which(os.environ.get("CC", "gcc"))
 MAPS = ("a30", "a50", "b30", "b40", "c40", "d40")
@@ -68,6 +73,7 @@ def marker_lines(directory):
     return "\n".join(lines) + "\n"
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class BakeTests(unittest.TestCase):
     def test_paks_match_a_fresh_bake(self):
         ran = 0
@@ -101,6 +107,7 @@ class BakeTests(unittest.TestCase):
 
 
 @unittest.skipUnless(CC, "no host C compiler")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RuntimeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -136,6 +143,7 @@ class RuntimeTests(unittest.TestCase):
 
 
 @unittest.skipUnless(CC, "no host C compiler")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class GroundProbeTests(unittest.TestCase):
     """tests/ship_ground_probe.c: every baked path of a solid ship measured against the real collision BSPs (a report, docs/archive/feature/VEHICLES.md "Ship collision")."""
 
@@ -185,6 +193,7 @@ def level_function(name):
 
 
 @unittest.skipUnless(CC, "no host C compiler")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class ExitSpotTests(unittest.TestCase):
     """#284 (her b40 boot 2026-11-13, after 5e1c104f: leaving the Warthog left the Chief in its hull, stuck): tests/exit_spot_test.c runs level.c's own exit spot
     (vehicle_exit_fit / vehicle_exit_spot_of, pasted here) on every built map's real hulls and seat markers, each solid type parked on a flat floor. Every seat's spot is
@@ -230,6 +239,7 @@ class ExitSpotTests(unittest.TestCase):
         self.assertIn("vehcoll_pill_inside(&vehicle_coll, &vehicles, &vehicle_defs, vi, base, COLL_HEAD, COLL_RADIUS)", level_function("vehicle_hull_pill"))
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class LevelGlueTests(unittest.TestCase):
     def test_level_loads_the_hulls_and_feeds_the_mover(self):
         for symbol in ("vehcoll_load(", "vehcoll_gather(", "vehcoll_free("):

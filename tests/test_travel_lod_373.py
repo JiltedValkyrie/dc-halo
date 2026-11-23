@@ -53,6 +53,7 @@ class Rule(unittest.TestCase):
     def test_host(self):
         cc = shutil.which("gcc") or ("C:/msys64/mingw64/bin/gcc.exe" if Path("C:/msys64/mingw64/bin/gcc.exe").exists() else None)
         if not cc: self.skipTest("host C compiler missing")
+        (ROOT / "build").mkdir(exist_ok=True)   # a fresh clone has no build/ (gitignored); the scratch stays off C:
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
             src, exe = Path(tmp) / "t.c", Path(tmp) / "t.exe"
             src.write_text(HARNESS, encoding="utf-8")

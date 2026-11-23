@@ -23,9 +23,17 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 sys.path.insert(0, str(ROOT / "tests"))
-import convert_anims as ca  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import convert_anims as ca   # noqa: E402
+else:
+    ca = None
 import convert_campaign as cc  # noqa: E402
-import export_vehicles as ev  # noqa: E402
+if INVADER:
+    import export_vehicles as ev   # noqa: E402
+else:
+    ev = None
 from test_vehicle_scripts import hs_nodes  # noqa: E402
 
 CC = shutil.which(os.environ.get("CC", "gcc"))
@@ -58,6 +66,7 @@ class Anim:
         self.name, self.frames, self.data = name, frames, True
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class BakeTests(unittest.TestCase):
     def antr(self, seats, slots_open=3, slots_close=1):
         slots = [{"animation": -1} for _ in range(30)]
@@ -118,6 +127,7 @@ class BakeTests(unittest.TestCase):
         self.assertEqual([14, 14], rep["c_dropship"]["door_frames"])
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class CompilerTests(unittest.TestCase):
     def compiler(self, *statements, strict=False, module=MODULE, damage=SHOCK):
         nodes, data = hs_nodes(*statements)
@@ -240,6 +250,7 @@ class CompilerTests(unittest.TestCase):
 
 
 @unittest.skipUnless((A30 / "campaign/inventory.json").exists() and (A30 / "tags.pak").exists(), "assets_build/a30 not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealA30Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -309,6 +320,7 @@ class RealA30Tests(unittest.TestCase):
 
 
 @unittest.skipUnless(CC, "host compiler unavailable")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class HostTests(unittest.TestCase):
     BASE = ["-std=gnu17", "-O2", "-Wall", "-Wextra", "-I" + str(ROOT / "src"), "-I" + str(ROOT / "third_party/sh4zam/include")]
 
@@ -348,6 +360,7 @@ class HostTests(unittest.TestCase):
                 subprocess.run([CC, *self.BASE, "-Werror", *flags, "-c", str(ROOT / "src/anim.c"), "-o", str(Path(directory) / "n.o")], check=True, capture_output=True, text=True)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class SourceRuleTests(unittest.TestCase):
     """src/level.c cannot be built on the host (no KOS): the glue is pinned by reading it."""
 

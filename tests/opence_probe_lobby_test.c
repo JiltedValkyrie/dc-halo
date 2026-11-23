@@ -48,13 +48,13 @@ int main(int argc,char **argv) {
     game_packet=23;tick(&m);CHECK(l->phase==OPENCE_LOBBY_CLOSING && l->failure==OPENCE_LOBBY_DATA);
     tick(&m);link_state=NET_L_DOWN;tick(&m);
     CHECK(l->phase==OPENCE_LOBBY_CLOSED && active && l->world==&world); /* borrower outlives sockets */
-    mp_net_native_probe_finish(l);CHECK(!l->world && !l->probe_taken);finish(&m);
+    mp_net_native_probe_finish(l);CHECK(!l->world && !l->probe_taken);tick(&m);finish(&m);   /* the frame after the probe lets go: the lobby ends, its arena is back (no read of l after it) */
 
     /* A changed revision invalidates the consumed ticket and borrowed world. */
     joined(&m);l=mp_net_native_probe_take();CHECK(l);
     ++l->session.revision;tick(&m);tick(&m);
-    CHECK(!opence_lobby_probe_current(l) && l->phase==OPENCE_LOBBY_CLOSING);
-    mp_net_native_probe_finish(l);finish(&m);
+    CHECK(!opence_lobby_probe_current(l) && l->phase==OPENCE_LOBBY_CLOSED && link_state==NET_L_UP && net_link_held());   /* connect-first: the session ends, the held link stays up */
+    mp_net_native_probe_finish(l);tick(&m);finish(&m);
 
     /* A loaded match survives a roster change (v42 server 11-09: the other player left and this console left with him): the host's own packets end it. */
     joined(&m);l=mp_net_native_probe_take();CHECK(l);
@@ -65,11 +65,11 @@ int main(int argc,char **argv) {
     CHECK(opence_lobby_probe_current(l) && l->phase==OPENCE_LOBBY_SESSION && !l->failure);
     game_packet=23;tick(&m);CHECK(l->phase==OPENCE_LOBBY_CLOSING); /* legacy probe has no POC finished field */
     tick(&m);link_state=NET_L_DOWN;tick(&m);
-    block_loaded=block_ready=0;mp_net_native_probe_finish(l);finish(&m);
+    block_loaded=block_ready=0;mp_net_native_probe_finish(l);tick(&m);finish(&m);
 
     /* Cancellation before the actual loader attestation sends no CLIENT_LOADED. */
     joined(&m);l=mp_net_native_probe_take();CHECK(l && !l->session.loaded_revision);
-    mp_net_native_probe_finish(l);CHECK(!l->world && !l->session.loaded_revision);finish(&m);
+    mp_net_native_probe_finish(l);CHECK(!l->world && !l->session.loaded_revision);tick(&m);finish(&m);
     CHECK(loans==releases && !active && !forbidden);
     printf("opence_probe_lobby: %d failures, %d checks; context=%zu world=%zu\n",failures,checks,sizeof(opence_lobby_t),sizeof(opence_world_t));
     free(initial_wire);free(players_wire);return failures!=0;

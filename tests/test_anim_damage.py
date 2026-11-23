@@ -19,9 +19,14 @@ ASSETS = ROOT / "assets_build/a10"
 A10_WHOLE_ANIMS = ASSETS / "anims_whole.pak"
 A10_ANIMS = A10_WHOLE_ANIMS if A10_WHOLE_ANIMS.exists() else ASSETS / "anims.pak"
 sys.path.insert(0, str(ROOT / "tools/assets"))
+from tests import invader_defs   # the invader schema: a named skip before the first reader (a KeyError without the definitions)
+INVADER = invader_defs.present()
 sys.path.insert(0, str(ROOT / "tests"))
 import xiso_config  # noqa: E402   (HALO_XISO: the environment, then config/config.local, else a skip naming the key)
-import convert_anims as ca  # noqa: E402
+if INVADER:
+    import convert_anims as ca   # noqa: E402
+else:
+    ca = None
 
 TYPES = ("s-ping", "h-ping", "s-kill", "h-kill")
 DIRECTIONS = ("front", "left", "right", "back")
@@ -44,6 +49,7 @@ def variant(tag, soft=0.0, hard=0.0, death=0.4, st=0, ht=9, flags=0):
     return {"tag": tag, "soft_ping": soft, "hard_ping": hard, "hard_death": death, "soft_ticks": st, "hard_ticks": ht, "flags": flags}
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class BakeTests(unittest.TestCase):
     def bake(self, table, seat, clips, fields, variants):
         return ca.bake_damage(table, seat, clips, fields, ca.usable_index(clips), variants)
@@ -140,6 +146,7 @@ class BakeTests(unittest.TestCase):
         self.assertTrue(all(x % 4 == 0 for x in (table_off, clips_off, variants_off, info_off, len(blob))))
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class KeySpaceTests(unittest.TestCase):
     def test_damage_key_matches_the_c_header(self):
         header = (ROOT / "src/anim.h").read_text(encoding="utf-8")
@@ -183,6 +190,7 @@ def clip_names(graph):
 
 
 @unittest.skipUnless((A10_ANIMS).exists(), "anims.pak not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealGraphTests(unittest.TestCase):
     """the a10 biped graphs, as baked (python tools/assets/build_map.py --map a10 --only anims)"""
 
@@ -331,6 +339,7 @@ class RealGraphTests(unittest.TestCase):
 
 
 @unittest.skipUnless((A10_ANIMS).exists() and (ASSETS / "tags.pak").exists(), "a10 not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealTagTests(unittest.TestCase):
     """the questions the bake format hangs on, answered from the retail antr / bipd tags themselves"""
 
@@ -417,6 +426,7 @@ class RealTagTests(unittest.TestCase):
         self.assertEqual([r["tag"] for r in by_graph[MARINE]], [207, 419, 1384])
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class HostTests(unittest.TestCase):
     def test_anim_c(self):
         """tests/anim_test.c over src/anim.c: synthetic DCDA / hold / direction checks, plus whole a10 graphs when built"""

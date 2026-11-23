@@ -10,7 +10,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/assets"))
-import convert_anims as ca  # noqa: E402
+from tests import invader_defs   # the invader schema: a named skip before the first reader (a KeyError without the definitions)
+INVADER = invader_defs.present()
+if INVADER:
+    import convert_anims as ca   # noqa: E402
+else:
+    ca = None
 
 
 class N(dict):
@@ -44,6 +49,7 @@ def scn(*units):
     return {"actor palette": [{"reference": NS(tag=NS(node={"unit": u})) if u is not None else None} for u in units]}
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class ActorPalette(unittest.TestCase):
     def test_wounded_shared_mesh_keeps_armored_marine_graph(self):
         marine, wounded = bipd(1, "marine_armored"), bipd(2, "sitting_1")
@@ -86,6 +92,7 @@ def rows(pak):
 
 
 @unittest.skipUnless((ROOT / "assets_build/a30/anims.json").exists(), "a30 anims not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class A30Baked(unittest.TestCase):
     def test_armored_marines_keep_normal_graph_and_walk(self):
         rep = json.loads((ROOT / "assets_build/a30/anims.json").read_text())
@@ -97,6 +104,7 @@ class A30Baked(unittest.TestCase):
 
 
 @unittest.skipUnless((ROOT / "assets_build/b30/anims.json").exists(), "b30 anims not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class B30Baked(unittest.TestCase):
     def test_jackal_and_hunter_have_graph_map_and_damage(self):
         rep = json.loads((ROOT / "assets_build/b30/anims.json").read_text())

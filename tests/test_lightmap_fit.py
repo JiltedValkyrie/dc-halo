@@ -13,6 +13,8 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import convert_bsp as cb  # noqa: E402
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
 def synthetic():
     """A 32 x 32 page with a bright patch and a hard shadow edge, a 12 x 12 vertex grid over it (a flat mesh), padding left empty."""
     n = 32
@@ -37,6 +39,7 @@ def synthetic():
     return page, arr, np.array(tris, np.int64), np.tile(np.array([[0, 0, 1.0]], np.float32), (g * g, 1))
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class Synthetic(unittest.TestCase):
     def plan(self, depth, **kw):
         page, arr, tris, nrm = synthetic()
@@ -79,6 +82,7 @@ class Synthetic(unittest.TestCase):
         self.assertLessEqual(cb.LM_FIT_TOLERANCE, 0.1)
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class Measured(unittest.TestCase):
     CASES = (("a10", "a10a", 1), ("a30", "a30_a", 2), ("b30", "b30a", 2), ("c10", "c10_exteriora", 2))
 

@@ -11,3 +11,6 @@ Table: src/lang_ru.json, CP1251. The RU HUD font draws only А-я, Ё ё, « »,
 - "winning" = "впереди", "losing" = "позади", "even" = "поровну", "tied" = "ничья".
 - "Hold BACK for score" = "Держите НАЗАД" (BACK as the button word).
 - "Dead" = "Мёртв".
+
+## Update 2026-11-23 (connect-first: the "Still connecting" pop-up, F-NET-STARTING-REFUSAL)
+- "Still connecting. Try again in a moment." = "Ещё подключаемся. Повторите чуть позже." (UNSURE: a native sentence written without a native read; the register and the wording are for a later native pass).

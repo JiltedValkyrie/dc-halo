@@ -11,9 +11,17 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools/assets'))
-from cinematic_markers import Markers, matrix, quaternion
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    from cinematic_markers import Markers, matrix, quaternion   # noqa: E402
+else:
+    Markers = None
+    matrix = None
+    quaternion = None
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class MarkerTests(unittest.TestCase):
     def test_rotation_roundtrip(self):
         for q in ([0, 0, 0, 1], [1, 0, 0, 0], [0, 1, 0, 0],

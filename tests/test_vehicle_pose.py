@@ -22,8 +22,16 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
-import anim_lib as al  # noqa: E402
-import convert_anims as ca  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import anim_lib as al   # noqa: E402
+else:
+    al = None
+if INVADER:
+    import convert_anims as ca   # noqa: E402
+else:
+    ca = None
 
 A30 = ROOT / "assets_build" / "a30"
 CC = shutil.which(os.environ.get("CC", "gcc"))
@@ -40,6 +48,7 @@ def clip(rest_rot, rest_pos, rot_flags, pos_flags, frames=2):
     return a
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class VehicleOverlayBakeTests(unittest.TestCase):
     def flags_of(self, blob, nodes=2):
         table = 64 + ((nodes * 2 + 3) & ~3)
@@ -67,6 +76,7 @@ class VehicleOverlayBakeTests(unittest.TestCase):
 
 
 @unittest.skipUnless(CC and (A30 / "anims.pak").exists() and (A30 / "models.pak").exists(), "host compiler or the built a30 packs unavailable")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealWarthogPoseTests(unittest.TestCase):
     def test_every_warthog_node_stays_on_the_chassis(self):
         with tempfile.TemporaryDirectory() as directory:

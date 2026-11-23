@@ -19,6 +19,8 @@ import convert_bsp as cb  # noqa: E402
 import refresh_materials as rmat  # noqa: E402
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
 def build(tmp):
     cc = shutil.which(os.environ.get("CC", "gcc"))
     if not cc:
@@ -52,6 +54,7 @@ def oracle(r, values, t, periodic):
     return [c * su, -(s * sv), c * ui - s * vi + r["center"][0], s * su, c * sv, c * vi + s * ui + r["center"][1], gain]
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class DriverTests(unittest.TestCase):
     def test_eval_matches_opence(self):
         recs = [
@@ -141,6 +144,7 @@ def holo_sotr(blend="add"):
     return fake_shader("sotr", "levels\\b30\\devices\\interior tech objects\\holo control\\holo control", node)
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class ConverterTests(unittest.TestCase):
     def test_pelican_takes_the_sliding_copy_of_its_drawn_bitmap(self):
         sh = chicago([fmap(64), fmap(64, **{"v animation function": "slide", "v animation period": 0.5, "v animation scale": -1.0,
@@ -213,6 +217,7 @@ def dcmd_v2(with_env=True, with_tier=True):
     return bytes(out), offs, secs
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class LayerTests(unittest.TestCase):
     """The viewer's CE layers (texanim.py layer_rows / extend_layers; level.c load_model_texanim, draw_regions behind BRIDGE > CE PULSE)."""
 
@@ -408,6 +413,7 @@ class LayerTests(unittest.TestCase):
         self.assertIn("const float turns = gallery_on ? gallery_pulse_turns : texanim_t * h[GH_B_SPEED];", level)   # her PULSE in the game
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class FormatTests(unittest.TestCase):
     def test_extend_dcmd(self):
         blob, offs, secs = dcmd_v2()
@@ -484,6 +490,7 @@ class FormatTests(unittest.TestCase):
         self.assertEqual(len(formats.read_dcb_world_env(v7, 7, 1)), 1)
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class RealMapTests(unittest.TestCase):
     """drawn_map must name the map convert_bsp.base_map draws (the record animates the texture the Dreamcast shows)."""
     def test_drawn_map_matches_base_map(self):
@@ -507,6 +514,7 @@ class RealMapTests(unittest.TestCase):
         self.assertGreater(checked, 50)
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class BridgeDeckTests(unittest.TestCase):
     """The a30 torpedo bridge deck fades with the machine's position (BRIDGE.md): the section the converter writes for model 1924, evaluated at positions
     0 / 0.5 / 0.75 / 1 through tests/texanim_device_test.c with the live device input, gives gain 0 / 0 / 0.5 / 1."""

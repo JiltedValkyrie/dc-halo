@@ -69,7 +69,7 @@ typedef int (*opence_content_read_fn)(void *ctx, uint32_t offset,
 typedef struct {
     uint32_t tags, damages, projectiles, crc, bytes;
 } opence_content_t;
-/* Exactly 84 B. Copy by value; never mutate. Current() checks revision, roster,
+/* Exactly 108 B (16 roster rows, the static assert below). Copy by value; never mutate. Current() checks revision, roster,
  * admission seed AND caller generation, preventing revision-1 reconnect reuse.
  * source_sha256 describes local source bytes, NOT a hash supplied by the host. */
 typedef struct {

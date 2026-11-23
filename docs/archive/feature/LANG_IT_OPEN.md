@@ -22,3 +22,6 @@ Table: `src/lang_it.json`, all keys covered (lang_review it: 0 ERROR). Draft by 
 - "Hold BACK for score" = "Tieni INDIETRO per il punteggio".
 - "Red Team" / "Blue Team" in mixed case = "Squadra Rossa" / "Squadra Blu" (the existing rows are caps).
 - Double Kill!, Triple Kill! kept English (badge names, like the existing Killtacular / Running Riot rows).
+
+## Update 2026-11-23 (connect-first: the "Still connecting" pop-up, F-NET-STARTING-REFUSAL)
+- "Still connecting. Try again in a moment." = "Connessione in corso. Riprova tra poco." (UNSURE: a native sentence written without a native read; the register and the wording are for a later native pass).

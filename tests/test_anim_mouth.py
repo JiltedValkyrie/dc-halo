@@ -14,8 +14,16 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/assets"))
-import anim_lib as al  # noqa: E402
-import convert_anims as ca  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import anim_lib as al   # noqa: E402
+else:
+    al = None
+if INVADER:
+    import convert_anims as ca   # noqa: E402
+else:
+    ca = None
 
 PAK = ROOT / "assets_build/a10/anims.pak"
 REBUILD = "python tools/assets/build_map.py --map a10 --only anims,custom-models   (custom-models re-appends the imported actors' rig rows)"
@@ -52,6 +60,7 @@ def flags_and_frame(blob, index, nodes=2):
     return list(flags), bytes(blob[frames:frames + stride])
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class MouthBakeTests(unittest.TestCase):
     def test_one_frame_overlay_is_empty_under_the_change_rule(self):
         """what the bake did to every stand talk clip"""
@@ -105,6 +114,7 @@ def seat(label, slots):
     return {"label": label, "animations": [{"animation": a} for a in slots]}
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class MouthSlotTests(unittest.TestCase):
     def test_mouth_key_matches_the_c_header(self):
         header = (ROOT / "src/anim.h").read_text(encoding="utf-8")
@@ -144,6 +154,7 @@ def read_pak(path):
     return rows
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealA10Tests(unittest.TestCase):
     """the built a10 anims.pak: every mouth clip moves a node.  This is the regression guard of the empty-clip bug."""
 

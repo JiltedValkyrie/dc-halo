@@ -49,7 +49,7 @@ class Wiring(unittest.TestCase):
     def test_only_the_aimed_hostile_near_not_in_a_cutscene_or_firefight(self):
         self.assertIn("!aimf.on || aimf.target.actor < 0 || pl->actor != aimf.target.actor || lod || !m->character || m->hero || m->chief", self.mesh_fn)
         frame = self.block[self.block.index("static void aimf_frame(void) {"):]
-        self.assertIn("if (!aimf.on || !campaign_mode || cinema_mode || gallery_on || firefight_mode) return;", frame)
+        self.assertIn("if (!aimf.on || !campaign_mode || cinema_mode || gallery_on || firefight_mode) { gameplay_set_rate_pin(-1); return; }", frame)   # f52e3472 (F-AI-RATE-TIER): the same gate also releases the rate pin
         self.assertIn("faction_hostile_to_player(a->faction)", frame)
 
     def test_the_translucent_pass_asks_nothing(self):

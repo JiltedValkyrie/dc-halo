@@ -26,3 +26,6 @@ Blocks nothing (user ruling via Lead 2026-11-16: no native read before release).
 - "new best lap time %.2f." = "neue Bestzeit pro Runde" (UNSURE).
 - Team rows "Team Blau" / "Team Rot" in Title case, reordered from the existing TEAM BLAU / TEAM ROT (HUD line).
 - Double Kill!, Triple Kill! kept English (badge names, like Killtacular / Running Riot).
+
+## Update 2026-11-23 (connect-first: the "Still connecting" pop-up, F-NET-STARTING-REFUSAL)
+- "Still connecting. Try again in a moment." = "Noch am Verbinden. Bitte gleich erneut." (UNSURE: a native sentence written without a native read; the register and the wording are for a later native pass).

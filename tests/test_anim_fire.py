@@ -21,9 +21,14 @@ ASSETS = BUILD / "a10"
 A10_ANIMS = ASSETS / "anims_whole.pak"
 WHOLE_ANIMS_REQUIRED = "anims_whole.pak not built; original clip-index checks need the untrimmed fixture"
 sys.path.insert(0, str(ROOT / "tools/assets"))
+from tests import invader_defs   # the invader schema: a named skip before the first reader (a KeyError without the definitions)
+INVADER = invader_defs.present()
 sys.path.insert(0, str(ROOT / "tests"))   # opence_path and xiso_config, whatever the working directory
 import xiso_config  # noqa: E402   (HALO_XISO: the environment, then config/config.local, else a skip naming the key)
-import convert_anims as ca  # noqa: E402
+if INVADER:
+    import convert_anims as ca   # noqa: E402
+else:
+    ca = None
 from opence_path import UNAVAILABLE, opence_file  # noqa: E402
 
 MARINE, ELITE, GRUNT, CYBORG = 239, 2438, 2664, 1393   # the a10 antr tags
@@ -48,6 +53,7 @@ def graph(*seats):
                        for label, classes in seats])
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class BakeTests(unittest.TestCase):
     def bake(self, node, clips, fields=None):
         fields = fields or [(1.0, i) for i in range(len(clips))]
@@ -149,6 +155,7 @@ class BakeTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<hhf", blob, 8 + 56), (0, -1, 1.0))             # the chain rows follow the label rows
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class KeySpaceTests(unittest.TestCase):
     def test_fire_key_matches_the_c_header(self):
         header = (ROOT / "src/anim.h").read_text(encoding="utf-8")
@@ -201,6 +208,7 @@ def entries(graph_blob):
 
 
 @unittest.skipUnless(A10_ANIMS.exists(), WHOLE_ANIMS_REQUIRED)
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealGraphTests(unittest.TestCase):
     """The whole a10 biped graphs; see the untrimmed-fixture command above."""
 
@@ -265,6 +273,7 @@ class RealGraphTests(unittest.TestCase):
 
 
 @unittest.skipUnless((ASSETS / "tags.pak").exists(), "a10 tags.pak not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealTagTests(unittest.TestCase):
     """the questions the bake format hangs on, answered from the retail antr tags themselves"""
 
@@ -366,6 +375,7 @@ class RealTagTests(unittest.TestCase):
             self.skipTest("no other map built")
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class OverlayLawTests(unittest.TestCase):
     """the pure timing helpers of src/anim.c, mirrored here from the OpenCE source text so a change to either side is noticed.  The C side is
     exercised by tests/anim_test.c (HostTests below)."""
@@ -411,6 +421,7 @@ class OverlayLawTests(unittest.TestCase):
         self.assertEqual(slots, ca.OVERLAY_SLOTS)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class HostTests(unittest.TestCase):
     def test_anim_c(self):
         """tests/anim_test.c over src/anim.c: the synthetic DCFA reader and the overlay timing rules, and the a10 graphs when built"""

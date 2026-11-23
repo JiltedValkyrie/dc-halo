@@ -27,8 +27,11 @@ class MapTableTests(unittest.TestCase):
         self.assertIn("map_test: ok", out)
 
     def test_runtime_table_matches_the_build(self):
-        """src/map.c's BSP names are each built map's scenario structure bsps (bsp/<name>.dcb)."""
+        """src/map.c's BSP names are each built map's scenario structure bsps (bsp/<name>.dcb). The F-BSP-CHUNKS halves (cut_bsp_chunks.SPLITS: a30_a_out,
+        a30_a_cave, cut from a30_a by the bsp-chunks step) are the one other kind of .dcb in a built map's bsp/: no table row (no BSP index; level.c's
+        bsp_chunk_def loads them by name), and every one of them must be present, no other stray .dcb may be."""
         import re
+        import cut_bsp_chunks as cut
         whole = (ROOT / "src/map.c").read_text(encoding="utf-8")
         source = whole[whole.index("static const map_info_t maps[MAP_COUNT]"):whole.index("};", whole.index("static const map_info_t maps[MAP_COUNT]"))]   # the campaign table (the MP ELF's match rows follow it)
         rows = re.findall(r'\{ "(\w+)", "[^"]+", (\d), (\d), (\d+),(?:\s*/\*.*?\*/)?\s*\{([^}]*)\} \}', source)
@@ -37,7 +40,10 @@ class MapTableTests(unittest.TestCase):
             names = re.findall(r'"(\w+)"', bsps)
             self.assertEqual((int(disc), int(alpha), int(count)), (bm.MAPS[name], int(name not in bm.CAMPAIGN), len(names)), name)
             if bm.built(name):   # a map being converted has only some of its BSPs yet
-                self.assertEqual(sorted(names), sorted(p.stem for p in (B / name / "bsp").glob("*.dcb")), name)
+                halves = set(cut.SPLITS[name]["chunks"]) if name in cut.SPLITS else set()
+                stems = {p.stem for p in (B / name / "bsp").glob("*.dcb")}
+                self.assertEqual(sorted(names), sorted(stems - halves), name)   # the table: the scenario BSPs, no halves
+                self.assertEqual(sorted(stems - set(names)), sorted(halves), name)   # the only other .dcb: this map's chunk halves, all of them
 
     def test_match_rows_match_the_mp_set(self):
         """src/map.c's MP rows (MP ELF only) are tools/assets/mp_maps.py's set: each CE map in its own folder, each hosted Halo 2 map in its host's."""

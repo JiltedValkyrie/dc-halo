@@ -18,7 +18,12 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
-import convert_anims as ca  # noqa: E402
+from tests import invader_defs   # the invader schema: a named skip before the first reader (a KeyError without the definitions)
+INVADER = invader_defs.present()
+if INVADER:
+    import convert_anims as ca   # noqa: E402
+else:
+    ca = None
 
 CC = shutil.which(os.environ.get("CC", "gcc"))
 
@@ -41,6 +46,7 @@ def weapon_class(aim, types=("gun",), right=2, left=2, down=1, up=1):
             "down pitch per frame": 0.25, "up pitch per frame": 0.5}
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class BakeTests(unittest.TestCase):
     def test_the_aim_still_clip_and_its_grid(self):
         anims = [_Anim("idle", 0, 5), _Anim("stand fixed aim-still", 1, 15)]
@@ -68,6 +74,7 @@ class BakeTests(unittest.TestCase):
 
 
 @unittest.skipUnless(CC, "host compiler unavailable")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealTurretTests(unittest.TestCase):
     def run_map(self, name):
         built = ROOT / "assets_build" / name
@@ -97,6 +104,7 @@ class RealTurretTests(unittest.TestCase):
         self.run_map("c40")
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class WiringTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -25,7 +25,12 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
-import cinematic_vehicles as cv  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import cinematic_vehicles as cv   # noqa: E402
+else:
+    cv = None
 import recorded_paths as rp  # noqa: E402
 
 A10 = ROOT / "assets_build" / "a10"
@@ -112,6 +117,7 @@ def vpath_fixture():
     return timeline, cv.pack_vpaths(blobs), "\n".join(lines) + "\n", blobs
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class ContainerTests(unittest.TestCase):
     def test_round_trip_alignment_and_refusals(self):
         _, side, _, blobs = vpath_fixture()
@@ -153,6 +159,7 @@ class ContainerTests(unittest.TestCase):
 
 
 @unittest.skipUnless(CC, "no host compiler")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RuntimeTests(unittest.TestCase):
     """src/cinematic.c over a synthetic timeline and DCVP files."""
     @classmethod
@@ -254,6 +261,7 @@ class FakeBaker:
         return b"DCVP" + bytes(len(self.calls)), [(np.array([1.0, 2.0, 3.0]), np.array([1.0, 0, 0, 0]))] * (len(controls) - skip), {"stride": 4}
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class CompilerUnitTests(unittest.TestCase):
     """build_cinematics.Compiler.simulate_vehicle and the teleport rule, with a fake baker and a fake decoder."""
     def compiler(self, baker, recordings=((100, 4, 10, 4, b""),)):
@@ -351,6 +359,7 @@ def skip_without_assets(test):
 
 
 @skip_without_assets
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class HangarBakeTests(unittest.TestCase):
     """cinematic_vehicles.Baker on the a10 vehicle tags and the collision BSP of the hangar."""
     @classmethod
@@ -462,6 +471,7 @@ class HangarBakeTests(unittest.TestCase):
 
 
 @skip_without_assets
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class HangarCompileTests(unittest.TestCase):
     """build_cinematics.py on a copy of the a10 assets (the real campaign directory is never written)."""
     @classmethod

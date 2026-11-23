@@ -28,6 +28,8 @@ from test_model_detail import bitmap, soso, convert  # noqa: E402
 NONE = 0xFFFFFFFF
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
 def face_direction(face, s, t):
     """Independent inverse of the cube table (OpenGL 4.6 table 8.19): a direction on the cube surface for face texel coordinates s, t in 0..1."""
     a, b = 2 * s - 1, 2 * t - 1
@@ -58,6 +60,7 @@ def visor_soso(path="characters\\cyborg\\shaders\\visor", cube=222, multipurpose
     return base
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class CubeOracleTests(unittest.TestCase):
     def test_face_table_matches_its_inverse(self):
         rng = np.random.default_rng(1)
@@ -145,6 +148,7 @@ class CubeOracleTests(unittest.TestCase):
         np.testing.assert_allclose(para, [0.447059 * 0.5, 0.439216, 0.560784 * 0.25, 0.25], rtol=1e-6)
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class CompiledMathTests(unittest.TestCase):
     def build(self, tmp):
         cc = shutil.which(os.environ.get("CC", "gcc"))
@@ -231,6 +235,7 @@ def part_rows(blob):
     return out
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class RecordTests(unittest.TestCase):
     def test_record_layout(self):
         self.assertEqual(er.ENV_ENTRY.size, 56)
@@ -348,6 +353,7 @@ class RecordTests(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<II", blob, 80), (0, 0))
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class SubdivideTests(unittest.TestCase):
     """er.subdivide and the sparse mask fit on synthetic meshes."""
 
@@ -471,6 +477,7 @@ class SubdivideTests(unittest.TestCase):
         self.assertTrue((np.abs(fit.astype(int) - 77) <= 1).all())
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class LevelTests(unittest.TestCase):
     def level(self):
         return (ROOT / "src/level.c").read_text(encoding="utf8")
@@ -819,6 +826,7 @@ int main(void) {
 GAME = ROOT / "config" / "config.local"
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class RealDataTests(unittest.TestCase):
     """Read only use of the real a10 tags: the evidence numbers quoted in docs/archive/campaign/CAMPAIGN_PRESENTATION.md."""
 

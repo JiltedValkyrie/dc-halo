@@ -16,6 +16,8 @@ import halotags as ht
 import ring_sheen as rs
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
 def load(name):
     try:
         return ht.load_map(name)
@@ -23,6 +25,7 @@ def load(name):
         return None
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class RecordTests(unittest.TestCase):
     def test_ext_carries_level_and_mask_tag(self):
         soso = {"perpendicular tint color": (0.1, 0.2, 0.3), "perpendicular brightness": 1.0, "parallel tint color": (1, 1, 1),
@@ -40,6 +43,7 @@ class RecordTests(unittest.TestCase):
             self.assertEqual(int(re.search(rf"#define {name} (\w+)", text).group(1), 0), value, name)
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class MapTests(unittest.TestCase):
     def test_x10_ring_masks_with_its_multipurpose_red(self):
         m = load("a10")

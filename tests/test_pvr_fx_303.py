@@ -121,7 +121,7 @@ class PvrFx(unittest.TestCase):
 
     def test_sh4fts(self):
         c = read("src/pvr_fx.c")
-        self.assertIn("sh4der_shafts_map(shade_buf, SH4DER_GLOW_TEX_W, s->raw, sun_u, sun_v, sh4der_shafts_depth(sh4der_fx_shafts_value(row_shafts), toward));", c)
+        self.assertIn("sh4der_shafts_map(shade_buf, SH4DER_GLOW_TEX_W, s->raw, sun_u, sun_v, sh4der_shafts_depth(sh4der_fx_shafts_value(row_shafts), toward * fade));", c)   # 1f552a6c (#451): the cast fades in with the look
         self.assertIn("sh4der_shafts_clear(shade_buf, SH4DER_GLOW_TEX_W, SH4DER_GLOW_TEX_H);   /* no light in view", c)   # cleared once
         self.assertIn("memalign(32, SH4DER_GLOW_TEX_W * SH4DER_GLOW_TEX_H * 2u)", c)    # the upload's 32 byte alignment
         self.assertIn("SH4FTS needs 16 + %u KB over the lazy %lu KB and 16 KB of RAM", c)                  # the fail row

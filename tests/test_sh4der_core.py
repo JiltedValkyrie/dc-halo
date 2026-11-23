@@ -17,7 +17,7 @@ SHZ = ROOT / "third_party" / "sh4zam"
 SH4DOW = ROOT / "third_party" / "sh4dow-dc"   # required: the column feather is its sh4dow_feather_in_
 SRC = ["src/sh4der_core.c", "src/sh4der_blade.c", "src/sh4der_holo.c", "src/sh4der_bloom.c", "src/sh4der_torch.c"]   # the game links these five; the rest is #303 (rows OFF), checked by the library's own tests
 HEADERS = ["sh4der_core.h", "sh4der_blade.h", "sh4der_holo.h", "sh4der_bloom.h", "sh4der_torch.h", "sh4der_ao.h", "sh4der_ca.h", "sh4der_focus.h", "sh4der_frame.h", "sh4der_glow.h", "sh4der_lens.h",
-           "sh4der_look.h", "sh4der_shafts.h", "sh4der_taa.h", "sh4der_trail.h", "sh4der_visor.h", "sh4der_warp.h"]   # SH4DER-PVR (#303: the public folder, Cortana's handover 2026-11-11)
+           "sh4der_look.h", "sh4der_shafts.h", "sh4der_sss.h", "sh4der_taa.h", "sh4der_trail.h", "sh4der_visor.h", "sh4der_warp.h", "sh4der_water.h"]   # SH4DER-PVR (#303: the public folder, Cortana's handover 2026-11-11; 25d99ca5 added sss and water)
 # The secret feature names: SHA-256 digests (exact case, whole words), so this file does not name them
 SECRET_WORDS = {"6a66adc36ceeb4100f1cd6a97795f5e6d0fc79252d4a6c4098f5904d2cacf4c2",
                 "ab864bbd60c5c26b560d20e36107bf5c61e7eeb7c08c1fa751ad92eb210bc0c9"}

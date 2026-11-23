@@ -41,7 +41,10 @@ class EffectsFloor(unittest.TestCase):
         apply = body(self.level, "static void video_apply_options(const video_t *video) {")
         self.assertIn("video = video_live(&live, video);", apply.split("crt_filter_set")[0])
         self.assertIn("video_preset_of(saved) == VIDEO_PRESET_PERFORMANCE", apply)
-        self.assertNotIn("video_preset_of(video)", apply)
+        # the preset readers use `saved`; the ONE reader of the live copy is the player's fire floor quad: FIREFIGHT's forced Performance column draws it (her ruling 2026-11-23, #470; the byte is 1 on Performance, Balanced and a custom mix)
+        live_reads = [l for l in apply.splitlines() if "video_preset_of(video)" in l]
+        self.assertEqual(len(live_reads), 1, live_reads)
+        self.assertIn("muzzle_floor_on = muzzle_floor_by_preset[video_preset_of(video)];", live_reads[0])
         start = body(self.level, "static void level_pvr_start(const video_t *video) {")
         self.assertIn("video = video_live(&live, video);", start.split("loading_forget_text_sheet")[1])
         self.assertIn("const video_t *v = video_live(&live, saved);", body(self.level, "static int pvr_mode_matches(const video_t *saved) {"))

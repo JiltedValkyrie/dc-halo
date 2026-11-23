@@ -4749,7 +4749,7 @@ static int bsp_chunk_want(const float p[3]) {
     const int c = cluster_at(p);
     if (c < 0 || c > 63) return 0;
     if ((bsp_chunk_a30.own[other] >> c & 1u) && c != bsp_chunk_a30.skirt[me]) return other + 1;
-    const float d = bsp_chunk_a30.plane[0] * p[0] + bsp_chunk_a30.plane[1] * p[1] + bsp_chunk_a30.plane[2] * p[2] + bsp_chunk_a30.plane[3];
+    const float d = shz_dot6f(bsp_chunk_a30.plane[0], bsp_chunk_a30.plane[1], bsp_chunk_a30.plane[2], p[0], p[1], p[2]) + bsp_chunk_a30.plane[3];   /* SH4ZAM dot (FIPR off: plain multiply-adds) */
     if (me == 0 && c == bsp_chunk_a30.skirt[0] && d > 4.0f) return 2;
     if (me == 1 && c == bsp_chunk_a30.skirt[1] && d < -4.0f) return 1;
     return 0;
@@ -15620,7 +15620,8 @@ static void sword_lights_update(void) {
 }
 static int vehicle_headlights_frame(dynlight_frame_light_t *out, int max);   /* below, with the vehicle lights */
 static void wedge_frame(int lamps);   /* #177: below, with the torch (its dark gate) */
-#if !DCE_MULTIPLAYER
+/* F-PLAYER-FIRE-QUAD-MP (her go 2026-11-23): this block (the table, the shooter's light, floor_quad_at) is in the MP image too, for the player's fire floor quad only; everything below the next #if (blast
+ * lights, frame lights, object folds, the bump pass) is the campaign's. */
 /* #154 (her b8; Gouache judges the look): the weapon's muzzle light. OpenCE: each weapon tag attaches a ligh "weapons\<w>\muzzle flash" (objects.c:3472 attachments_new
  * -> object_lights.c:853 light_new; flags 33 = dynamic + don't fade camo, DONT_LIGHT_OWN not set: the shooter is lit too), driven by the weapon function "primary firing"
  * (weapons.c:1044-1060): the trigger's rate of fire while firing, 0 once game_time - last fired > 1 tick. So the light is on the shot's tick and the next.
@@ -15640,6 +15641,9 @@ static const struct { float rgb[3], radius; } muzzle_light_def[WPN_TYPES] = {   
 };
 /* A shot at `pos` by `owner` (-1 the player, else an actor slot) with a WPN_* weapon; other kinds (the Hunter's fuel rod: its own light) make none. */
 static void muzzle_light_note(int owner, const float pos[3], unsigned kind) {
+#if DCE_MULTIPLAYER
+    if (owner != -1) return;   /* F-PLAYER-FIRE-QUAD-MP: the match keeps only the local player's shot (the floor quad); the frame lights and object folds are the campaign's */
+#endif
     if (kind >= WPN_TYPES || cinema_mode) return;   /* #182: SIMPLE folds it (muzzle_glow_object) */
     int at = -1;
     for (int k = 0; k < MUZZLE_LIGHTS_MAX && at < 0; k++) if (muzzle_lights[k].live && muzzle_lights[k].owner == owner) at = k;
@@ -15661,6 +15665,17 @@ static void muzzle_light_note(int owner, const float pos[3], unsigned kind) {
     m->kind = (uint8_t)kind;
     m->live = 1;
 }
+/* The four corners of a floor quad (the order the sun quads use) centred at `c` on a surface of normal n, half size `half`. */
+static void floor_quad_at(const float c[3], const float n[3], float half, float out[4][3]) {
+    const shz_vec3_t normal = shz_vec3_init(n[0], n[1], n[2]);
+    const shz_vec3_t right = shz_vec3_normalize(shz_vec3_cross(shz_vec3_init(0, 1, 0), normal));
+    const shz_vec3_t up = shz_vec3_cross(normal, right);
+    for (int k = 0; k < 4; k++) {
+        const shz_vec3_t q = shz_vec3_add(shz_vec3_init(c[0], c[1], c[2]), shz_vec3_add(shz_vec3_scale(right, k & 1 ? half : -half), shz_vec3_scale(up, k & 2 ? -half : half)));
+        out[k][0] = q.x; out[k][1] = q.y; out[k][2] = q.z;
+    }
+}
+#if !DCE_MULTIPLAYER
 /* #470 (her 2026-11-23, real DC): a weapon-style light when a grenade goes off. OpenCE: the detonation effect's LIGHT part, light_new_unattached (effects.c:1770); the tags (a10, decoded): frag
  * "weapons\frag grenade\explosion" ligh: radius 10 wu, colour upper bound (1.0, 0.81, 0.36) orange, falloff linear, duration 45; plasma "weapons\plasma grenade\explosion": radius 10 wu, (0.53, 0.95, 0.98) cyan,
  * falloff late, duration 30. The tag's `duration` is OpenCE's point_light_definition.transition_duration (object_lights.c:319, offset 0xF4): an unattached light stores game_time_get() at birth and is deleted when the elapsed game ticks pass it (object_lights.c:938, 994-996; the falloff reads elapsed / duration, :1080), TICKS_PER_SECOND 30 (cseries.h:34), so 45 / 30 ticks = 1.5 s / 1.0 s; effect times in seconds (effects.c:1913, 2346) are another field. The light folds into the objects it reaches (muzzle_glow_object, a frame light in the
@@ -15677,16 +15692,6 @@ static const struct { float rgb[3], radius; uint16_t ticks; uint8_t late; } blas
     { { 1.0f, 0.808f, 0.357f }, 10.0f, 45, 0 },   /* frag, falloff linear */
     { { 0.525f, 0.953f, 0.976f }, 10.0f, 30, 1 },   /* plasma, falloff late */
 };
-/* The four corners of a floor quad (the order the sun quads use) centred at `c` on a surface of normal n, half size `half`. */
-static void floor_quad_at(const float c[3], const float n[3], float half, float out[4][3]) {
-    const shz_vec3_t normal = shz_vec3_init(n[0], n[1], n[2]);
-    const shz_vec3_t right = shz_vec3_normalize(shz_vec3_cross(shz_vec3_init(0, 1, 0), normal));
-    const shz_vec3_t up = shz_vec3_cross(normal, right);
-    for (int k = 0; k < 4; k++) {
-        const shz_vec3_t q = shz_vec3_add(shz_vec3_init(c[0], c[1], c[2]), shz_vec3_add(shz_vec3_scale(right, k & 1 ? half : -half), shz_vec3_scale(up, k & 2 ? -half : half)));
-        out[k][0] = q.x; out[k][1] = q.y; out[k][2] = q.z;
-    }
-}
 /* 0 (gone) .. 1 (the instant of the blast): linear falls straight, late stays bright and drops at the end. */
 static float blast_level(const blast_light_t *b) {
     const uint32_t age = gameplay.tick - b->tick, ticks = blast_def[b->kind].ticks;
@@ -15712,7 +15717,7 @@ static void blast_light_note(unsigned def, const float pos[3]) {
     coll_trace_t hit;
     float end[3] = { pos[0], pos[1], pos[2] - 3.0f };   /* the floor under the blast: one trace a blast */
     if (coll_loaded() && coll_trace(pos, end, 0, &hit) && hit.fraction < 1.0f && hit.normal[2] >= 0.65f) {
-        float c[3] = { pos[0] + (end[0] - pos[0]) * hit.fraction + hit.normal[0] * 0.008f, pos[1] + (end[1] - pos[1]) * hit.fraction + hit.normal[1] * 0.008f, pos[2] + (end[2] - pos[2]) * hit.fraction + hit.normal[2] * 0.008f };
+        float c[3] = { shz_lerpf(pos[0], end[0], hit.fraction) + hit.normal[0] * 0.008f, shz_lerpf(pos[1], end[1], hit.fraction) + hit.normal[1] * 0.008f, shz_lerpf(pos[2], end[2], hit.fraction) + hit.normal[2] * 0.008f };
         floor_quad_at(c, hit.normal, BLAST_FLOOR_HALF, b->quad);
         floor_quad_at(c, hit.normal, BLAST_CORE_HALF, b->core);
         b->floor = 1;
@@ -15872,10 +15877,9 @@ static void muzzle_lights_push(void) {
     }
 }
 #else
-#define muzzle_light_note(owner, pos, kind) ((void)0)
 #define muzzle_lights_push() ((void)0)
 #define blast_light_note(def, pos) ((void)0)
-static void muzzle_lights_forget(void) {}
+static void muzzle_lights_forget(void) { memset(muzzle_lights, 0, sizeof(muzzle_lights)); }   /* the MP image keeps the player's shot only */
 static void muzzle_glow_object(const float c[3], float r, objlight_lighting_t *L, float gain) { (void)c; (void)r; (void)L; (void)gain; }
 static int muzzle_reaches(const float c[3], float r) { (void)c; (void)r; return 0; }
 #endif
@@ -24314,10 +24318,10 @@ static int floor_quad_send(const float quad[4][3], uint32_t argb) {
     verts_left -= 4; frame_vertices += 4; frame_triangles += 2;
     return 1;
 }
-#if !DCE_MULTIPLAYER
 static uint32_t light_argb(const float rgb[3], float k) {
     return 0xff000000u | (uint32_t)(shz_clampf(rgb[0] * k, 0.0f, 1.0f) * 255.0f) << 16 | (uint32_t)(shz_clampf(rgb[1] * k, 0.0f, 1.0f) * 255.0f) << 8 | (uint32_t)(shz_clampf(rgb[2] * k, 0.0f, 1.0f) * 255.0f);
 }
+#if !DCE_MULTIPLAYER
 /* #470: the floor quads of a grenade's blast (the light's colour x its level x BLAST_FLOOR_LEVEL, additive), the quad found once when the blast went off. */
 static void blast_floors_draw(void) {
     for (int k = 0; k < BLAST_LIGHTS_MAX && verts_left > 16; k++) {
@@ -24330,6 +24334,9 @@ static void blast_floors_draw(void) {
         }
     }
 }
+#else
+#define blast_floors_draw() ((void)0)
+#endif
 /* #470 (her idea 2026-11-23): a wide additive quad on the floor under the PLAYER while the weapon fires, because a floor of huge triangles takes the vertex light of the muzzle at its corners only. The quad
  * is the muzzle light's own colour x MUZZLE_FLOOR_LEVEL, 2 x its radius wide, on the shot's tick and the next (the light's own lifetime), found by ONE trace a tick. Per quality preset one byte of
  * muzzle_floor_by_preset (level.c video_apply_options): Performance 1, Balanced 1, Fidelity 0, Xtreme 0, a custom mix 1 (her call: flip a byte). VRAM 0 (the sun texture), RAM +60 B. */
@@ -24358,7 +24365,7 @@ static void fire_floor_draw(void) {
         coll_trace_t hit;
         const float start[3] = { cam[0], cam[1], cam[2] }, end[3] = { cam[0], cam[1], cam[2] - 3.0f };
         if (coll_trace(start, end, 0, &hit) && hit.fraction < 1.0f && hit.normal[2] >= 0.65f) {
-            const float c[3] = { start[0], start[1], start[2] + (end[2] - start[2]) * hit.fraction + hit.normal[2] * 0.008f };
+            const float c[3] = { start[0], start[1], shz_lerpf(start[2], end[2], hit.fraction) + hit.normal[2] * 0.008f };
             floor_quad_at(c, hit.normal, muzzle_light_def[m->kind].radius, fire_floor_quad);
             fire_floor_colour = light_argb(muzzle_light_def[m->kind].rgb, MUZZLE_FLOOR_LEVEL);
             fire_floor_ok = 1;
@@ -24366,10 +24373,6 @@ static void fire_floor_draw(void) {
     }
     if (fire_floor_ok && verts_left > 12) floor_quad_send(fire_floor_quad, fire_floor_colour);
 }
-#else
-#define blast_floors_draw() ((void)0)
-#define fire_floor_draw() ((void)0)
-#endif
 
 static void draw_plasma_floor(void) {
     if (!campaign_mode || !walk_mode || cinema_mode || !coll_loaded()) return;   /* every PARTICLES value, Performance too (her order 2026-10-23: "hard to see Covenant fire without it"; was 128 and up) */
@@ -28729,9 +28732,7 @@ static void video_apply_options(const video_t *video) {
 #endif
 #endif
     crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
-#if !DCE_MULTIPLAYER
-    muzzle_floor_on = muzzle_floor_by_preset[video_preset_of(video)];   /* #470: the player's gunfire floor quad, one byte a quality preset */
-#endif
+    muzzle_floor_on = muzzle_floor_by_preset[video_preset_of(video)];   /* #470: the player's gunfire floor quad, one byte a quality preset (the MP image too: a match runs the Performance column, byte 1) */
 #if PVR_FX_SUBSET
     {   /* #303 / #132, her spec 2026-11-12: the player's On / Off rows run the fixed strengths (the DEBUG rows can move them): the DEBUG > SH4DER EYE row is the EYE strength (players: 0, the row is gone, her order 2026-11-20), BLOOM and GODRAYS their value,
          * SH4FTS follows GODRAYS, VIGNETTE and GRAIN their rows; the dev-only effects (CA, TAA, FOCUS, CAVITY, THERMAL) are 0 outside a dev image */
@@ -29775,9 +29776,9 @@ static void gsky_load(int sky) {
                 float vlo = 1e9f, vhi = -1e9f, minl = 1e30f, mel = 10.0f;
                 for (uint32_t i = 0; i < p[1]; i++) {
                     const float *q = gsky.v[nv + i];
-                    const float len = shz_sqrtf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+                    const float len = shz_sqrtf(shz_mag_sqr3f(q[0], q[1], q[2]));
                     if (len < minl) minl = len;
-                    if (len > 1e-6f && !(shader_flags & MODEL_SHADER_SKY_WATER)) { const float el = shz_atan2f(q[2], shz_sqrtf(q[0] * q[0] + q[1] * q[1])); if (el < mel) mel = el; }
+                    if (len > 1e-6f && !(shader_flags & MODEL_SHADER_SKY_WATER)) { const float el = shz_atan2f(q[2], shz_sqrtf(shz_mag_sqr3f(q[0], q[1], 0.0f))); if (el < mel) mel = el; }
                     if (q[4] < vlo) vlo = q[4];
                     if (q[4] > vhi) vhi = q[4];
                 }
@@ -29926,7 +29927,7 @@ static void gsky_fade_draw(float depth) {
             float *o = ring[i][k];
             for (int a = 0; a < 3; a++) {
                 const float *axis = a == 0 ? right_axis : a == 1 ? up_axis : fwd_axis;
-                o[a] = d[0] * axis[0] + d[1] * axis[1] + d[2] * axis[2];
+                o[a] = shz_dot6f(d[0], d[1], d[2], axis[0], axis[1], axis[2]);
             }
             o[3] = k ? 0.0f : 1.0f; o[4] = 0.0f;
             o[5] = sky_bg[0]; o[6] = sky_bg[1]; o[7] = sky_bg[2];
@@ -29981,7 +29982,7 @@ static void gsky_draw(int blended) {
             if (gp->vn > SKY_MAX_VERTICES) continue;   /* never true: gsky_load refuses such a part with a SKY row (nothing in the real skies is over 222) */
             const unsigned sp = gp->sheen && p ? p - 1u : p;   /* a sheen shares its ring's vertices and moves with the ring's texture animation (it did when the ring's range was moved) */
             const int moves = gp->near && gp->k > 0.0f;   /* F-SKY-PARALLAX: view = (P - C) x k, CE render_sky.c:250-264; the parts that stay put are rotation only */
-            const shz_vec3_t eye_k = shz_vec3_init(cam[0] * gp->k, cam[1] * gp->k, cam[2] * gp->k);
+            const shz_vec3_t eye_k = shz_vec3_init(view_eye[0] * gp->k, view_eye[1] * gp->k, view_eye[2] * gp->k);   /* F-VIEW-SHAKE D2: the sky projects with the shaken axes (view_axis), so its eye is view_eye, not cam (c36159d7 had cam) */
             for (unsigned i = 0; i < gp->vn; i++) {
                 const float *src = gsky.v[gp->v0 + i];
                 const shz_vec3_t pv = moves ? shz_vec3_sub(shz_vec3_init(src[0], src[1], src[2]), eye_k) : shz_vec3_init(src[0], src[1], src[2]);
@@ -32860,7 +32861,7 @@ static int og_ocean_media(const float from[3], const float to[3], float *fractio
     if (foot < 0) return 0;
     if (frame_seen != gameplay.tick) { frame_seen = gameplay.tick; frame_n = 0; }
     if (frame_n++ >= 4u) return 0;   /* at most 4 splashes a tick, as projectile_impact_fx's gate */
-    const float t = df / (df - dt), at[3] = { from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, zf + (zt - zf) * t }, up[3] = { 0.0f, 0.0f, 1.0f };
+    const float t = df / (df - dt), at[3] = { shz_lerpf(from[0], to[0], t), shz_lerpf(from[1], to[1], t), shz_lerpf(zf, zt, t) }, up[3] = { 0.0f, 0.0f, 1.0f };
     matfx_vehicle(foot, 0, WATER_MATERIAL, at, up, 1.0f, 0);
     return 0;
 }

@@ -3183,6 +3183,7 @@
     {"text": "Steel and white, thin lines.", "files": ["src/menu_draw.c"]},
     {"text": "Stick + D-pad, or face buttons, dual stick, mouse.", "files": ["src/menu_draw.c"]},
     {"text": "Sticking close!", "files": ["src/firefight_bots.h"], "blob": "F"},
+    {"text": "Still connecting. Try again in a moment.", "files": ["src/menu.c"]},
     {"text": "Still here. Two words. I have", "files": ["tools/assets/outpost_story"], "blob": "S"},
     {"text": "Still with us?", "files": ["src/firefight_bots.h"], "blob": "F"},
     {"text": "Stitching you back.", "files": ["src/firefight_bots.h"], "blob": "F"},

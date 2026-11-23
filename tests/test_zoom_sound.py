@@ -10,10 +10,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
 def read(p):
     return (ROOT / p).read_text(encoding="utf-8")
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class ZoomSoundTests(unittest.TestCase):
     def test_record_carries_both_sounds(self):
         ex = read("tools/assets/export_weapons.py")

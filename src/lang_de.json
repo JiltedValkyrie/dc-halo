@@ -4863,6 +4863,10 @@
 "tr": "Die letzte Verbindung wird noch geschlossen. Versuche es erneut."
 },
 {
+"text": "Still connecting. Try again in a moment.",
+"tr": "Noch am Verbinden. Bitte gleich erneut."
+},
+{
 "text": "The map's own starting weapons, or the same everywhere.",
 "tr": "Die eigenen Startwaffen der Karte oder überall dieselben."
 },

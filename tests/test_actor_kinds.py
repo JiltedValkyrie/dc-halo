@@ -17,7 +17,13 @@ GAMEPLAY_C = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")
 MARINE_SPEED = (2.1 + 2.25) / 2   # wu/s: the marine's rifle and pistol move-front clips (probe_actor_kinds.py); the port walks a marine at this speed (F-AI-SPEED, was 1.0)
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
+
+
 def tags_available(*names):
+    if not XISO:   # no disc: halotags.load_map would exit (MissingConfig is a SystemExit) while the decorators are evaluated
+        return False
     try:
         import halotags as ht
         for name in names:
@@ -29,6 +35,7 @@ def tags_available(*names):
         return False
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class RuleTests(unittest.TestCase):
     def test_kind_tokens(self):
         for path, kind in (("characters\\hunter\\hunter", ak.GP_HUNTER), ("characters\\elite\\elite special", ak.GP_ELITE),
@@ -94,6 +101,7 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(source.count("actor_kinds.spawn_kind_faction("), 2)   # the encounter rows and the named bipeds
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 @unittest.skipUnless(tags_available(*MAPS), "cache tags / tags.pak of the ten maps not available")
 class EveryMapTests(unittest.TestCase):
     @classmethod
@@ -177,6 +185,7 @@ def parse_numbers(text):
     return [float(x) for x in re.findall(r"-?\d+\.\d+(?=f)|-?\d+(?=\s*[,}])", text)]
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 @unittest.skipUnless(tags_available("c10", "c20"), "cache tags / tags.pak of c10 and c20 not available")
 class GameplayConstantsTests(unittest.TestCase):
     """The numbers of src/gameplay.c kind_defs and melee_* against the tags: a drifting constant fails here."""
@@ -307,6 +316,7 @@ def c_define(name):
     return m.group(1).strip()
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 @unittest.skipUnless(tags_available("c40"), "cache tags / tags.pak of c40 not available")
 class PermutationChargeAndPopTests(unittest.TestCase):
     """Lane C, 2026-10-20: the melee attack permutation chains, the charge rule, the pops of units destroyed after dying and the hover volume, against the c40 tags

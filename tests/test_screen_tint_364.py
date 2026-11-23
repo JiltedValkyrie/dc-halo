@@ -12,7 +12,12 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 sys.path.insert(0, str(ROOT / "tests"))
 import campaign_maps  # noqa: E402
 import convert_campaign as cc  # noqa: E402
-import test_vehicle_scripts as tvs  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import test_vehicle_scripts as tvs   # noqa: E402
+else:
+    tvs = None
 
 INVENTORY = {"globals": [], "trigger volumes": [], "scripts": [], "command lists": [], "object names": [], "vehicles": [], "vehicle palette": []}
 FX = cc.SCREEN_FX
@@ -22,6 +27,7 @@ def screen(c):
     return [(r[2], r[3], r[4]) for r in c.code if r[0] == cc.OPS["event"] and r[1] == cc.EVENT["screen"]]
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class Compile(unittest.TestCase):
     def compiler(self, *statements):
         nodes, data = tvs.hs_nodes(*statements)
@@ -52,6 +58,7 @@ class Compile(unittest.TestCase):
         self.assertLess(level.index("cinematic_play_screen_fx_frame(gameplay.tick"), level.index("    hud_game_frame(&f);"))   # under the HUD
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealMaps(unittest.TestCase):
     def package(self, name):
         d = ROOT / "assets_build" / name
@@ -80,6 +87,7 @@ class RealMaps(unittest.TestCase):
         self.assertEqual(self.fx(comp), [(1, FX, 0.0), (0xffffff, FX | 3 << 8, 0.0), (255 | 255 << 16, FX | 2 << 8, 5.0), (0, FX | 1 << 8, 0.0)])
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class HeaderCompiled(unittest.TestCase):
     LEVEL = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
 

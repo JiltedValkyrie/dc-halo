@@ -54,7 +54,7 @@ class WiringTests(unittest.TestCase):
         frame = body.index("if (!translucent) balanced_near_frame();")
         self.assertLess(note, frame)
         self.assertLess(frame, body.index("qsort(placement_order, n, sizeof(chunk_key_t), chunk_key_cmp);"))
-        hook = body.index("if (mode == IMPOSTOR_DRAW_NEAR && balanced_far(m, pl))")
+        hook = body.index("if (mode == IMPOSTOR_DRAW_NEAR && !aim_pin && balanced_far(m, pl))")   # 7bb38dae (#458): the aimed enemy is pinned NEAR, so the balanced far rule skips it
         self.assertLess(body.index("placement_lod_mode(&lod_in)"), hook)          # after the editor's per-instance detail
         self.assertLess(hook, body.index("impostor_camera_inside(pl->r"))
         self.assertLess(hook, body.index("if (counted_char) {"))                  # the CHARS row counts it as far

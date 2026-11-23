@@ -26,7 +26,7 @@ class MpDebugOff(unittest.TestCase):
         bits = dict(re.findall(r"(MENU_DBG_[A-Z_]+) = (\d+)u", menu_h))
         info = {"MENU_DBG_MEMLOG", "MENU_DBG_LOGSCREEN", "MENU_DBG_KEEPNAMES"}
         self.assertEqual(sum(int(v) for k, v in bits.items() if k in info), 7)   # bits 0-2: what settings.c saves in byte 322 bits 5-7
-        self.assertEqual(len([k for k in bits if k not in info and k != "MENU_DBG_ALL"]), 19)   # every other bit is a cheat (#122 GRENADE_FLEE the 14th, #441 DETOUR_MEMO the 15th and AI_UNREACHABLE the 16th and AI_SWARM the 17th and AI_DETOUR_BUDGET the 18th and AI_SKIP_ASYNC the 19th, all above MENU_DBG_ALL)
+        self.assertEqual(len([k for k in bits if k not in info and k != "MENU_DBG_ALL"]), 20)   # every other bit is a cheat (#122 GRENADE_FLEE the 14th, #441 DETOUR_MEMO the 15th and AI_UNREACHABLE the 16th and AI_SWARM the 17th and AI_DETOUR_BUDGET the 18th and AI_SKIP_ASYNC the 19th, BSP_CHUNKS the 20th (031aafa9), all above MENU_DBG_ALL)
 
     def test_level_masks_the_cheat_bits_in_a_match(self):
         level = read("src/level.c")

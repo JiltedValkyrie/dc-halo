@@ -8,10 +8,18 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/assets"))
+from tests import invader_defs   # the invader schema: a named skip before the first reader (a KeyError without the definitions)
+INVADER = invader_defs.present()
 sys.path.insert(0, str(ROOT / "tests"))
 import xiso_config  # noqa: E402   (HALO_XISO: the environment, then config/config.local, else a skip naming the key)
-import anim_lib as al  # noqa: E402
-import convert_anims as ca  # noqa: E402
+if INVADER:
+    import anim_lib as al   # noqa: E402
+else:
+    al = None
+if INVADER:
+    import convert_anims as ca   # noqa: E402
+else:
+    ca = None
 
 
 def overlay(name, rot, pos, type_=1):
@@ -27,6 +35,7 @@ def identity(frames, nodes):
     return r
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class DeviceBakeTests(unittest.TestCase):
     def test_dcdv_blob_maps_antr_indices_to_baked_indices(self):
         index = {0: 0, 2: 1}   # antr clip 1 had no data and was dropped
@@ -69,6 +78,7 @@ class DeviceBakeTests(unittest.TestCase):
         self.assertFalse(row["frame0_identity"])
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealDoorTests(unittest.TestCase):
     """a10 machine graphs have no antr node list: they must now bake from the model's nodes with frame 0 = closed."""
 

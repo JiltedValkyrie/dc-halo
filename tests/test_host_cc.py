@@ -33,7 +33,8 @@ class HostCc(unittest.TestCase):
 
     def test_the_reasons_name_what_is_missing(self):
         self.assertIn("libasan", host_cc.SANITIZER_REASON)
-        self.assertIn("WSL", host_cc.POSIX_REASON)
+        self.assertIn("POSIX", host_cc.POSIX_REASON)
+        self.assertNotIn("WSL", host_cc.POSIX_REASON)   # a builder reads this skip: no WSL in player or builder text
         self.assertIn("--gc-sections", host_cc.GC_REASON)
 
     def test_find_patch_prefers_path(self):

@@ -145,6 +145,10 @@ static uint8_t unload_watch_rows;
 static uint32_t seat_pose_stale_logged;   /* level.c RIDERPOSE */
 static void campaign_bsp_hold_early(unsigned map) { (void)map; }   /* level.c: the early BSP hold (tests/test_bsp_hold.py); the host heap has no holes to hold */
 static void campaign_bsp_hold_named(const char *bsp_name) { (void)bsp_name; }
+static int bsp_chunk_cur, bsp_chunk_next, bsp_chunk_flip_run;   /* level.c F-BSP-CHUNKS: the half switch is off in this harness (DEBUG AI > BSP CHUNKS), so the whole BSP (0) */
+static void bsp_chunk_select(const char *name, int bsp) { (void)name; (void)bsp; bsp_chunk_cur = 0; }   /* level.c bsp_chunk_select: the dev switch is off here, the whole BSP loads */
+static const char *bsp_half(const char *name) { return name; }   /* level.c bsp_half: the BSP's own stem while no half is armed */
+static int disc_fs_heal(const char *why) { (void)why; return 0; }   /* src/disc_prompt.c disc_fs_heal: the disc layer's re-read, no disc here */
 static void *campaign_bsp_placeholder;   /* level.c: F the BSP heap-fragmentation placeholder (campaign_bsp_placeholder_reserve/_free are copied below) */
 static size_t campaign_bsp_placeholder_size;   /* level.c: its bytes (BSP ARENA) */
 static char arena_bsp_path[96];   /* level.c: what the arena holds */
@@ -566,6 +570,7 @@ int main(int argc,char **argv) {
     return 0;
 }
 '''
+        (ROOT / "build").mkdir(exist_ok=True)   # a fresh clone has no build/ (gitignored); the scratch stays off C:
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:
             tmp = Path(tmp)
             path = tmp / "integration.c"

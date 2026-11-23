@@ -137,7 +137,7 @@ int main(int argc, char **argv) {
     m.load_error_back = MENU_POP_HOP;
     fail |= run("hop pop-up", &m, 1000, 1);
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    for (int k = MENU_POP_JOIN; k <= MENU_POP_LOST; k++) {
+    for (int k = MENU_POP_JOIN; k <= MENU_POP_CONNECTING; k++) {
         m.load_error_back = (uint8_t)k;
         fail |= run("MULTIPLAYER failure", &m, 1000, 1);
     }

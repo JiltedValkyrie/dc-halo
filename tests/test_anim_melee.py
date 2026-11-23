@@ -13,14 +13,21 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "assets_build"
 sys.path.insert(0, str(ROOT / "tools/assets"))
+from tests import invader_defs   # the invader schema: a named skip before the first reader (a KeyError without the definitions)
+INVADER = invader_defs.present()
 sys.path.insert(0, str(ROOT / "tests"))   # opence_path, whatever the working directory
-import convert_anims as ca  # noqa: E402
+if INVADER:
+    import convert_anims as ca   # noqa: E402
+else:
+    ca = None
 
 from opence_path import UNAVAILABLE, opence_file  # noqa: E402
 
 UNITS_H = opence_file("units/units.h")   # None: OPENCE_SOURCE unset or missing
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
 class Clip:
     """what anim_lib.load_antr gives bake_melee: name, frames, next, usable"""
     def __init__(self, name, frames=20, next_=-1, usable=True):
@@ -28,6 +35,7 @@ class Clip:
         self.data = True if usable else None
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class Node(dict):
     pass
 
@@ -49,6 +57,8 @@ def bake(node, clips, weights=None, keys=None):
     return ca.bake_melee(node, clips, fields, keys or [10 + i for i in range(len(clips))], ca.usable_index(clips))
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class BakeTests(unittest.TestCase):
     def test_the_slot_is_the_opence_melee_attack_entry(self):
         """units.h: the weapon class animation list; unit_animation_set_state (units.c:10658) reads _unit_weapon_class_animation_melee_attack"""
@@ -122,6 +132,8 @@ class BakeTests(unittest.TestCase):
             bake(graph(("stand", [(0, ["0123456789abcdef"])])), [Clip("a")])
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class KeyAndGateTests(unittest.TestCase):
     def test_the_key_is_unique_and_survives_custom_models(self):
         keys = {"graph": ca.GRAPH_KEY, "arms": ca.ARMS_KEY, "stance": ca.STANCE_KEY, "device": ca.DEVICE_KEY, "damage": ca.DAMAGE_KEY,
@@ -258,21 +270,29 @@ class MeleeBaked:
                 self.assertLessEqual(len(seen), 2, f"{self.name} {key:#x}: a chain longer than gameplay.c draws")
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 @unittest.skipUnless((BUILD / "b30/anims.json").exists(), "b30 anims not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class B30Baked(MeleeBaked, unittest.TestCase):
     name, hunter = "b30", True
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 @unittest.skipUnless((BUILD / "a30/anims.json").exists(), "a30 anims not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class A30Baked(MeleeBaked, unittest.TestCase):
     name, hunter = "a30", False   # elites and jackals: the jackal's graph has no melee attack clip
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 @unittest.skipUnless((BUILD / "a50/anims.json").exists(), "a50 anims not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class A50Baked(MeleeBaked, unittest.TestCase):
     name, hunter = "a50", True
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class FloodBake(unittest.TestCase):
     """The Flood forms' DCMC, baked in memory from c20's tags (c20 is not rebuilt for this): the floodcombat elite's 'stand pistol melee%0' 51 frames key 16
     -> '%1' 37 frames key 16, the human's 50 / 15, the carrier's and the infection form's 40 / 0 are gameplay.c's melee_def_t numbers, so a map in MELEE_MAPS that
@@ -316,6 +336,8 @@ class FloodBake(unittest.TestCase):
             self.assertEqual((defs[name]["frames"], defs[name]["key_tick"], row["next"]), (row["frames"], row["key_frame"], -1), name)
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class LevelWiring(unittest.TestCase):
     """What the harness (tests/test_actor_death.py) cannot call: the text-level wiring in src/level.c"""
     @classmethod

@@ -30,3 +30,6 @@ Post-release feedback only: none of these blocks a build (ship rule via Lead: tr
 ## OFF in b6 (her order 2026-11-17)
 
 Greek is switched off: her boot showed it garbled on hardware (cause not known; not reproducible on the host: tables, paks and the atlas bake clean). Hidden from LANGUAGE, a saved EL reads English, nothing staged on the disc. Everything stays in the tree. Switch: src/lang.h LANG_DISABLED_MASK (clear the LANG_EL bit, rebake, restage). First look when it comes back: the HUD atlas (hud.c loads the HUD pak into the RU slots, cp1253 bytes) and the menu pak on the image's disc root (serial `DOSSIER:` rows).
+
+## Update 2026-11-23 (connect-first: the "Still connecting" pop-up, F-NET-STARTING-REFUSAL)
+- "Still connecting. Try again in a moment." = "Ακόμα συνδέεται. Δοκίμασε σε λίγο." (UNSURE: a native sentence written without a native read; the register and the wording are for a later native pass).

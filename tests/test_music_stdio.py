@@ -28,6 +28,11 @@ class MusicStdio(unittest.TestCase):
                 subprocess.run([CC,'-std=gnu17','-O2','-Wall','-Wextra','-Werror',
                     f'-DMUSIC_READAHEAD={readahead}','-I',str(ROOT/'src'),'-I',str(out),
                     str(ROOT/'tests/music_stdio_test.c'),'-o',str(exe)],check=True)
-                result=subprocess.run([str(exe),str(out/'fixture.dcm')],capture_output=True,text=True)
+                fixture=str(out/'fixture.dcm')
+                result=subprocess.run([str(exe),fixture],capture_output=True,text=True)
                 self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-                self.assertEqual(result.stdout.strip(),'music stdio ok')
+                # the one open the harness forces to fail prints its AUDIO line (#461, src/audio.c music_fopen): the path is checked, the errno is not; then the ok line, no other output
+                lines=result.stdout.splitlines()
+                self.assertEqual(len(lines),2,result.stdout)
+                self.assertTrue(lines[0].startswith(f'AUDIO: fopen {fixture} failed, errno '),result.stdout)
+                self.assertEqual(lines[1].strip(),'music stdio ok')

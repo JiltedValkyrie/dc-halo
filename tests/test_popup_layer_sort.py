@@ -48,7 +48,7 @@ class PopupLayerSort(unittest.TestCase):
 
     def test_multiplayer_failure_cards(self):
         out = self.run_build(["-DDCE_MULTIPLAYER=1"])
-        self.assertEqual(out.count("MULTIPLAYER failure"), 4)
+        self.assertEqual(out.count("MULTIPLAYER failure"), 5)   # MENU_POP_JOIN, NET, HOST, LOST and CONNECTING (F-NET-STARTING-REFUSAL)
 
 
 if __name__ == "__main__":

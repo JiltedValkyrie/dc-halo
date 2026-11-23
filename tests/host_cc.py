@@ -6,8 +6,11 @@ The default compiler is whatever CC / gcc / cc the machine has. A SANITIZER vari
   MSVC tools) is used, found with vswhere; its MSVC / SDK environment (INCLUDE, LIB, PATH) comes from VsDevCmd.bat and is merged into this process once, so the compiler and the
   produced exe (which loads clang_rt.asan_dynamic-x86_64.dll) work from any shell. A small shim (cc_for) hands the gcc-style command line to that clang, dropping what the MSVC
   driver does not know (-lm, -lpthread, -Wl,...).
-POSIX harnesses (sockets, poll, pthread, GNU ld --wrap / --gc-sections) on Windows: the machine's WSL distro gcc (wsl.exe --exec gcc; paths D:/x -> /mnt/d/x; the produced Linux
-  exe is run through wsl.exe by host_cc.run); the native gcc / clang elsewhere.
+POSIX harnesses (sockets, poll, pthread, GNU ld --wrap / --gc-sections): on Windows the machine's WSL distro gcc when WSL is installed (wsl.exe --exec gcc; paths
+  D:/x -> /mnt/d/x; the produced Linux exe is run through wsl.exe by host_cc.run); otherwise the test is skipped with POSIX_REASON (MSYS2's MinGW has no sys/socket.h).
+  The native gcc / clang elsewhere.
+Test switch HALO_TEST_LAUNCHER_ONLY=1: hides the WSL distro and Visual Studio's clang, the way a Windows machine that has only the launcher's Setup looks (MSYS2 MINGW64
+  gcc). Every variant that then needs them skips with its named reason; the plain variants that need only gcc still run.
 A variant is skipped only where no compiler on the platform can build it, with the reason; the plain (strict / fast math) variants always run. No assertion is changed."""
 import atexit
 import os
@@ -17,12 +20,16 @@ import subprocess
 import sys
 import tempfile
 import threading
+import unittest
 from pathlib import Path
 
 _cache = {}
 SANITIZE = "-fsanitize"
 SANITIZER_REASON = "no compiler on this machine links the AddressSanitizer / UBSan runtime (needs gcc or clang with libasan, or Visual Studio's LLVM clang on Windows)"
-POSIX_REASON = "no POSIX compiler on this machine (needs gcc / clang with sockets, poll, pthread: native, or a WSL distro with gcc on Windows)"
+POSIX_REASON = "requires a POSIX C toolchain (sockets, poll and pthread headers): gcc or clang on Linux / macOS; MSYS2's MINGW64 gcc does not have them"
+ASAN_REASON = "requires the address sanitizer runtime (not in MinGW): this variant is skipped; the plain variant runs"
+NO_COMPILER_REASON ="requires a host C compiler: the launcher's Setup installs MSYS2 with mingw64 gcc (put its bin folder on PATH, or set CC)"
+LAUNCHER_ONLY_ENV = "HALO_TEST_LAUNCHER_ONLY"   # test switch, see the module docstring
 GC_REASON = "no linker on this machine drops the unused runtime code the harness relies on (--gc-sections)"
 _VS_ENV_KEYS = ("INCLUDE", "LIB", "LIBPATH", "UCRTVersion", "UniversalCRTSdkDir", "VCINSTALLDIR", "VCToolsInstallDir", "VSINSTALLDIR", "WindowsSdkDir", "WindowsSDKVersion",
                 "WindowsSdkBinPath", "WindowsLibPath", "Platform")
@@ -36,7 +43,12 @@ _shim_lock = threading.RLock()   # tests compile from thread pools: one shim, wr
 
 
 def default_cc():
-    return shutil.which(os.environ.get("CC", "gcc")) or shutil.which("cc")
+    """CC / gcc / cc on PATH; on Windows else the MSYS2 MINGW64 gcc the launcher's Setup installs (MSYS2_ROOT, default C:/msys64); None when there is none."""
+    found = shutil.which(os.environ.get("CC", "gcc")) or shutil.which("cc")
+    if found or os.name != "nt":
+        return found
+    msys = Path(os.environ.get("MSYS2_ROOT") or "C:/msys64") / "mingw64" / "bin" / "gcc.exe"
+    return str(msys) if msys.is_file() else None
 
 
 def _run(cmd, **kw):
@@ -61,9 +73,14 @@ def _probe(cc, key, source, flags):
 
 # ---- Windows: Visual Studio's LLVM clang -------------------------------------------------------------------------------------------------------------------------------
 
+def launcher_only():
+    """True under HALO_TEST_LAUNCHER_ONLY=1: no WSL distro and no Visual Studio clang are probed (a machine with only the launcher's setup)."""
+    return os.environ.get(LAUNCHER_ONLY_ENV) == "1"
+
+
 def _visual_studio_clang():
     """(clang.exe, VsDevCmd.bat) of an installed Visual Studio that has the LLVM x64 tools, else (None, None)."""
-    if os.name != "nt":
+    if os.name != "nt" or launcher_only():
         return None, None
     roots = []
     vswhere = Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)")) / "Microsoft Visual Studio/Installer/vswhere.exe"
@@ -179,10 +196,19 @@ def cc_for(flags, default=None, posix=False):
     """The compiler to build with `flags`: the sanitizer-capable one when they ask for -fsanitize, else `default` (CC when not given). posix=True: the harness needs sockets / poll / pthread,
     so the POSIX compiler (on Windows the WSL gcc, which has the sanitizers too)."""
     default = default or default_cc()
+    # a missing compiler or runtime is a named skip raised here (inside a subTest it skips that variant only), never a compile error on the MinGW gcc
     if posix:
-        return posix_cc(default) or default
+        cc = posix_cc(default)   # None on Windows without WSL: MinGW has no sys/socket.h
+        if not cc:
+            raise unittest.SkipTest(POSIX_REASON)
+        return cc
     if any(SANITIZE in str(f) for f in flags):
-        return sanitizer_cc() or default
+        cc = sanitizer_cc()
+        if not cc:
+            raise unittest.SkipTest(SANITIZER_REASON)
+        return cc
+    if not default:
+        raise unittest.SkipTest(NO_COMPILER_REASON)
     return default
 
 
@@ -215,21 +241,27 @@ def skip_variant(case, name, reason=SANITIZER_REASON):
 
 # ---- POSIX: native, or on Windows the WSL distro's gcc ----------------------------------------------------------------------------------------------------------------------
 
+_wsl_probe_lock = threading.Lock()   # the probe runs once, from one thread at a time (the native tests call it from their thread pools)
+
+
 def _wsl():
-    """wsl.exe when a distro with gcc answers, else None (Windows only)."""
-    if os.name != "nt":
+    """wsl.exe when a distro with gcc answers, else None (Windows only). The probe is one wsl.exe launch under the same machine-wide mutex as the test's own
+    launches (_wsl_launch): WSL1 drops concurrent launches, so an unguarded probe from a pool thread read as 'no WSL' and the POSIX builds fell back to MinGW."""
+    if os.name != "nt" or launcher_only():
         return None
-    if ("wsl", "path") in _cache:
-        return _cache[("wsl", "path")]
-    found = shutil.which("wsl.exe") or shutil.which("wsl")
-    if found:
-        try:
-            ok = _run([found, "--exec", "gcc", "--version"]).returncode == 0
-        except (OSError, subprocess.SubprocessError):
-            ok = False
-        found = found if ok else None
-    _cache[("wsl", "path")] = found
-    return found
+    with _wsl_probe_lock:
+        if ("wsl", "path") in _cache:
+            return _cache[("wsl", "path")]
+        found = shutil.which("wsl.exe") or shutil.which("wsl")
+        if found:
+            try:
+                with _wsl_launch():
+                    ok = _run([found, "--exec", "gcc", "--version"]).returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                ok = False
+            found = found if ok else None
+        _cache[("wsl", "path")] = found
+        return found
 
 
 def _wsl_path(text):

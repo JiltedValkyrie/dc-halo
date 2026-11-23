@@ -738,6 +738,36 @@
       "kind": "lerp",
       "contains": "dev->position += (1 - dev->power) * dev->v_dep + dev->power * dev->v_pos;",
       "reason": "frozen a10 display input, texanim device position (DEVICE_POSITION, tests/a10_display_iso_test.c): OpenCE device_machines.c / devices.c mirrored form kept, shz_lerpf is 1 ulp per tick off at power 1 (Lead call 2026-11-08)"
+    },
+    {
+      "file": "src/ocean_water.c",
+      "kind": "clamp",
+      "contains": "const unsigned t = tris < OCEAN_TRIS_MIN",
+      "reason": "INT clamp, not SH4ZAM maths: the scan's ?: matcher matches any clamp; shz_clampf is float and no SH4ZAM int clamp exists; unsigned tris against OCEAN_TRIS_MIN..OCEAN_TRIS_MAX"
+    },
+    {
+      "file": "src/ocean_water.c",
+      "kind": "clamp",
+      "contains": "r = r < 2u ? 2u : r > OCEAN_MAX_ROWS ? OCEAN_MAX_ROWS : r;",
+      "reason": "INT clamp, not SH4ZAM maths: the scan's ?: matcher matches any clamp; shz_clampf is float and no SH4ZAM int clamp exists; unsigned rows against 2..OCEAN_MAX_ROWS"
+    },
+    {
+      "file": "src/ocean_water.c",
+      "kind": "clamp",
+      "contains": "*cols = c < 2u ? 2u : c > OCEAN_MAX_COLS ? OCEAN_MAX_COLS : c;",
+      "reason": "INT clamp, not SH4ZAM maths: the scan's ?: matcher matches any clamp; shz_clampf is float and no SH4ZAM int clamp exists; unsigned cols against 2..OCEAN_MAX_COLS"
+    },
+    {
+      "file": "src/sun_glow.c",
+      "kind": "clamp",
+      "contains": "step = step < 1 ? 1 : step > d ? d : step;",
+      "reason": "INT clamp, not SH4ZAM maths: the scan's ?: matcher matches any clamp; shz_clampf is float and no SH4ZAM int clamp exists; int lens fall step between 1 and d"
+    },
+    {
+      "file": "src/pvr_fx.c",
+      "kind": "smoothstep",
+      "contains": "const float fade = fade_f * fade_f * (3.0f - 2.0f * fade_f);",
+      "reason": "FIREFIGHT exact; shz_smoothstepf approximate (FSRRA inverse of the edge span, not bit-identical to the hand smoothstep)"
     }
   ]
 }

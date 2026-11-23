@@ -29,6 +29,18 @@ def src(name):
     return (ROOT / name).read_text(encoding="utf8")
 
 
+# MinGW (the Windows host gcc) has no netdb.h. The header only needs struct addrinfo, getaddrinfo's EAI_* codes and AF_* / SOCK_*, which winsock provides.
+NETDB_ON_WINSOCK = "/* host harness only (written into the test's temp dir): netdb.h on winsock for MinGW */\n#include <winsock2.h>\n#include <ws2tcpip.h>\n"
+
+
+def netdb_shim_flags(folder):
+    """The -I that maps <netdb.h> to winsock in `folder` on Windows (the file lives in the test's temp dir, nothing committed); [] elsewhere."""
+    if os.name != "nt":
+        return []
+    (Path(folder) / "netdb.h").write_text(NETDB_ON_WINSOCK, encoding="utf-8")
+    return ["-I", str(folder)]
+
+
 class Provider(unittest.TestCase):
     pin = []   # the mock disc has no XPPINS.CFG unless a test section names one (fake invites)
     def test_official_row(self):
@@ -406,12 +418,17 @@ class DnsRetry(unittest.TestCase):
     def test_lookup_retries_then_resolves(self):
         if not CC:
             self.skipTest("requires host C compiler")
-        with tempfile.TemporaryDirectory(prefix="net-dns-retry-") as tmp:
-            for flags in (["-O2"], ["-O1", "-g", "-fsanitize=address,undefined"]):
+        variants = (("plain", ["-O2"]), ("sanitize", ["-O1", "-g", "-fsanitize=address,undefined"]))
+        for name, flags in variants:
+            with self.subTest(variant=name), tempfile.TemporaryDirectory(prefix="net-dns-retry-") as tmp:
+                if name == "sanitize" and not host_cc.sanitizer_supported():
+                    # no ASan / UBSan runtime on this machine (MinGW has none): this variant is skipped, the plain variant above still runs.
+                    # On a Windows host with only the launcher's toolchain the sanitizer coverage of this test is lost (Visual Studio's clang runs it where installed).
+                    self.skipTest(host_cc.ASAN_REASON)
                 exe = Path(tmp) / "dns.exe"
-                subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", *flags, "-I", str(ROOT / "src"),
+                subprocess.run([host_cc.cc_for(flags, CC), "-std=gnu11", "-Wall", "-Wextra", "-Werror", *flags, *netdb_shim_flags(tmp), "-I", str(ROOT / "src"),
                                 str(ROOT / "tests/net_dns_retry_test.c"), "-o", str(exe)], check=True, timeout=120)
-                run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
+                run = host_cc.run([str(exe)], capture_output=True, text=True, timeout=60)
                 self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
                 self.assertIn("net_dns_retry: 0 failures", run.stdout)
 
@@ -481,12 +498,13 @@ class RealTls(unittest.TestCase):
         """DNS timing (hardware 2026-11-10): right after a link reopen the list's lookup failed once and the list was lost
         (XPLIST error=1 http=0 tls=9 ms_dns=0). Here the lookup fails twice, then resolves: the list still loads."""
         exe = self.dir / "fetch-dns.exe"
-        subprocess.run([CC, "-std=gnu11", *self.flags, "-DDNS_FLAKY=2", "-Dgetaddrinfo=flaky_getaddrinfo", str(ROOT / "tests/crossplay_fetch_host.c"),
+        # the same POSIX compiler and runner as setUpClass (the fetch is sockets and netdb; the objects it links are its ELF objects)
+        subprocess.run([host_cc.cc_for(self.flags, CC, posix=True), "-std=gnu11", *self.flags, "-DDNS_FLAKY=2", "-Dgetaddrinfo=flaky_getaddrinfo", str(ROOT / "tests/crossplay_fetch_host.c"),
                         *[str(ROOT / "src/net" / c) for c in ("crossplay_fetch.c", "crossplay_http.c", "crossplay_catalog.c", "crossplay_limits.c")],
                         *[str(self.lib / (n + ".o")) for n in self.names], "-o", str(exe)], check=True, timeout=240)
         srv = Server(self.dir / "good.pem", self.dir / "srv.key", OK, 0)
-        out = subprocess.run([str(exe), "localhost", str(srv.port), "/v1/games.txt?fields=24&coop=1", str(self.dir / "ca.der")],
-                             capture_output=True, text=True, timeout=90)
+        out = host_cc.run([str(exe), "localhost", str(srv.port), "/v1/games.txt?fields=24&coop=1", str(self.dir / "ca.der")],
+                          capture_output=True, text=True, timeout=90)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertIn(self.err("NONE"), out.stdout)
         self.assertIn("kept=1", out.stdout)

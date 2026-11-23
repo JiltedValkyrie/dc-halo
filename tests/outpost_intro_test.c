@@ -24,7 +24,7 @@ static void rec_text(void *u, mw_font_t f, int x, int b, const char *s, uint32_t
 static void rec_picture(void *u, const credits_view_t *v) { (void)u; (void)v; failures++; printf("FAIL a picture was drawn\n"); }
 static void rec_gradient(void *u, int x, int y, int w, int h, uint32_t l, uint32_t r) { (void)l; rec_rect(u, x, y, w, h, r); }
 static void rec_text_sub(void *u, mw_font_t f, int x, float b, const char *s, uint32_t argb, int pct) { rec_text(u, f, x, (int)(b + 0.5f), s, argb, pct); }
-static credits_sink_t sink = { { NULL, rec_rect, rec_text, rec_width, NULL, NULL, NULL }, rec_picture, rec_gradient, rec_text_sub, NULL };   /* art NULL: the page as it is without a story picture */
+static credits_sink_t sink = { { NULL, rec_rect, rec_text, rec_width, NULL, NULL, NULL, NULL }, rec_picture, rec_gradient, rec_text_sub, NULL };   /* art NULL: the page as it is without a story picture */
 
 static int polls, volumes, last_volume;
 static void stub_poll(void) { polls++; }

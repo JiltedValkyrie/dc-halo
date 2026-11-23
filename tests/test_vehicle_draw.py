@@ -27,7 +27,12 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 sys.path.insert(0, str(ROOT / "tests"))
 import mover_fixture  # noqa: E402  (K2-C3: staging a fake map needs a valid .dcc / .dcm pair)
 import build_map as bm  # noqa: E402
-import export_vehicles as ev  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import export_vehicles as ev   # noqa: E402
+else:
+    ev = None
 
 CC = shutil.which(os.environ.get("CC", "gcc"))
 LEVEL = (ROOT / "src/level.c").read_text()
@@ -591,6 +596,7 @@ int main(int argc, char **argv) {
 
 
 @unittest.skipUnless(CC, "host compiler unavailable")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class ReconcileHarnessTests(unittest.TestCase):
     def test_create_destroy_bsp_and_preview_logic_of_level_c(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -610,6 +616,7 @@ class ReconcileHarnessTests(unittest.TestCase):
             self.assertIn("0 failures", run.stdout)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class WiringSourceRules(unittest.TestCase):
     """level.c cannot be built on the host: these are the rules the draw wiring must keep."""
 
@@ -791,6 +798,7 @@ class WiringSourceRules(unittest.TestCase):
         self.assertIn("c->seated = 1", sync)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class StagingMarkerTests(unittest.TestCase):
     def test_preview_marker_is_written_only_when_asked_and_every_restage_removes_it(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -828,6 +836,7 @@ class StagingMarkerTests(unittest.TestCase):
 
 
 @unittest.skipUnless((A30 / "vehicles.bin").exists() and (A30 / "models.json").exists(), "a30 not built")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class A30BudgetTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -918,6 +927,7 @@ int main(int argc, char **argv) {
 
 
 @unittest.skipUnless(CC and (A30 / "bsp" / "a30_a.dcc").exists(), "host compiler or a30 collision unavailable")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class PreviewFarSideTests(unittest.TestCase):
     """The first preview Warthog stands at the skinny bridge near the a30 start (the user's coordinates), on the real a30_a collision BSP."""
     def test_preview_pose_has_ground_at_the_requested_spot(self):

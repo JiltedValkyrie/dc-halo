@@ -11,3 +11,6 @@ Table: src/lang_pt.json (pt-BR), Latin-1. Review: translator (glossary, length, 
 - "BACK TO ROOM" = "VOLTAR À SALA"; "PICK GAME" = "ESCOLHER JOGO".
 - "Rejoin in %d" = "Reentra em %d"; "Welcome %s" = "Bem-vindo, %s".
 - "%s is it." = "%s é o pegador" (tag word "pegador"; UNSURE with Scholar).
+
+## Update 2026-11-23 (connect-first: the "Still connecting" pop-up, F-NET-STARTING-REFUSAL)
+- "Still connecting. Try again in a moment." = "Ainda conectando. Tente em breve." (UNSURE: a native sentence written without a native read; the register and the wording are for a later native pass).

@@ -15,12 +15,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import convert_vehicle_collision as cvc  # noqa: E402
-import export_vehicles as ev  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import export_vehicles as ev   # noqa: E402
+else:
+    ev = None
 
 C40 = ROOT / "assets_build" / "c40"
 
 
 @unittest.skipUnless((C40 / "vehicles.json").exists() and (C40 / "campaign" / "inventory.json").exists(), "no built c40")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class C40VehicleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -75,6 +81,7 @@ B40 = ROOT / "assets_build" / "b40"
 
 
 @unittest.skipUnless((B40 / "vehicles.json").exists() and (B40 / "campaign" / "inventory.json").exists(), "no built b40")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class B40VehicleMaskTests(unittest.TestCase):
     """b40's bridge turrets stand 2.0-2.6 wu outside the small BSPs b40_a1 / b40_a2 (VEHICLE_BSP_MARGIN 6.5, as c40): they must exist there too."""
 

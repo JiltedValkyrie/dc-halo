@@ -23,7 +23,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 sys.path.insert(0, str(ROOT / "tests"))
 import convert_campaign as cc  # noqa: E402
-import export_vehicles as ev  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import export_vehicles as ev   # noqa: E402
+else:
+    ev = None
 import test_vehicle_draw as tvd  # noqa: E402
 
 CC = shutil.which(os.environ.get("CC", "gcc"))
@@ -81,6 +86,7 @@ ENC = ("ref", 17, 0x00000000)
 NO_VEHICLES = types.SimpleNamespace(threads=lambda inventory, scripts: (), SKIPPED_STATICS={}, MOVIES=())
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class CompilerTests(unittest.TestCase):
     def compiler(self, *statements, strict=False, module=MODULE, expression=False):
         nodes, data = hs_nodes(*statements)
@@ -252,6 +258,7 @@ class CompilerTests(unittest.TestCase):
 
 
 @unittest.skipUnless((A30 / "campaign/scripts.json").exists() and (A30 / "tags.pak").exists(), "a30 not extracted")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealA30Tests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -969,6 +976,7 @@ int main(int argc, char **argv) {
 
 
 @unittest.skipUnless(CC, "host compiler unavailable")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class LevelGlueTests(unittest.TestCase):
     def test_script_ops_riders_and_the_save_rule_of_level_c(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -987,6 +995,7 @@ class LevelGlueTests(unittest.TestCase):
             self.assertIn("0 failures", run.stdout)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class WiringSourceRules(unittest.TestCase):
     """level.c cannot be built on the host: the rules the wiring of the script ops must keep."""
 

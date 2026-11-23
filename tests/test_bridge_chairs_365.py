@@ -16,7 +16,12 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 sys.path.insert(0, str(ROOT / "tests"))
 import campaign_maps  # noqa: E402
 import convert_campaign as cc  # noqa: E402
-import test_vehicle_scripts as tvs  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import test_vehicle_scripts as tvs   # noqa: E402
+else:
+    tvs = None
 
 CHAIR = ("ref", 0, 0x80000000)   # object name 0
 SQUAD = 0x00010000
@@ -32,6 +37,7 @@ def seats(c):
     return [(r[2], r[3], r[4]) for r in c.code if r[0] == cc.OPS["event"] and r[1] == cc.EVENT["actor"] and r[3] == cc.ACTOR_SEAT]
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class Compile(unittest.TestCase):
     def compiler(self, mod):
         nodes, data = tvs.hs_nodes(["vehicle_load_magic", CHAIR, ("text", ""), ["ai_actors", ("ref", 17, SQUAD)]])
@@ -71,6 +77,7 @@ class Compile(unittest.TestCase):
         self.assertNotIn("static float xv[SKY_MAX_VERTICES][XF_STRIDE];", level)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealA10(unittest.TestCase):
     def test_the_bridge_crew(self):
         d = ROOT / "assets_build/a10"
@@ -84,6 +91,7 @@ class RealA10(unittest.TestCase):
         self.assertEqual([], [a for a in comp.audit if a["operation"] == "vehicle_load_magic"])
         compiler = shutil.which(os.environ.get("CC", "gcc")) or ("C:/msys64/mingw64/bin/gcc.exe" if Path("C:/msys64/mingw64/bin/gcc.exe").exists() else None)
         if not compiler: self.skipTest("host C compiler missing")
+        (ROOT / "build").mkdir(exist_ok=True)   # a fresh clone has no build/ (gitignored); the scratch stays off C:
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as tmp:   # the runtime accepts the package (campaign.c validates CAMP_ACTOR_SEAT)
             exe, pkg = Path(tmp) / "campaign.exe", Path(tmp) / "a10.dccp"
             pkg.write_bytes(report["files"]["a10.dccp"])

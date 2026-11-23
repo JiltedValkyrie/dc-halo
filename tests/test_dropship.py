@@ -22,7 +22,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 sys.path.insert(0, str(ROOT / "tests"))
 import convert_campaign as cc  # noqa: E402
-import test_vehicle_scripts as tvs  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import test_vehicle_scripts as tvs   # noqa: E402
+else:
+    tvs = None
 
 CC = shutil.which(os.environ.get("CC", "gcc"))
 A30 = ROOT / "assets_build" / "a30"
@@ -44,6 +49,7 @@ def module(simulated=("warthog", "pelican", "c_dropship"), interim=False, labels
                                  SEAT_LABELS={"c_dropship": LABELS} if labels else {})
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class CompilerTests(unittest.TestCase):
     def compiler(self, *statements, mod=None, strict=False):
         nodes, data = tvs.hs_nodes(*statements)
@@ -114,6 +120,7 @@ class CompilerTests(unittest.TestCase):
 
 @unittest.skipUnless(CC and (A30 / "vehicles.bin").exists() and (A30 / "vehpaths.bin").exists() and (A30 / "campaign/a30.dccp").exists(),
                      "a30 package / vehicles.bin / vehpaths.bin not built or no host compiler")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class DropshipRouteTests(unittest.TestCase):
     """tests/dropship_route_test.c: the compiled a30 package through its 12 dropship squads and four fly-bys, with the real vehicle table (see its header comment)."""
 
@@ -132,6 +139,7 @@ class DropshipRouteTests(unittest.TestCase):
             self.assertIn("13 ships created by the scripts, 13 flown", run.stdout)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class LevelWiringRules(unittest.TestCase):
     LEVEL = (ROOT / "src/level.c").read_text()
 

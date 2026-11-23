@@ -516,3 +516,6 @@ The ja table (src/lang_ja.json, 5,157 rows) and the ja subtitles (assets_editabl
 ## OFF in b6 (her order 2026-11-17)
 
 Japanese is switched off: her boot showed it garbled on hardware (cause not known; host tests, the glyph pool test and the pak bake pass). Hidden from LANGUAGE, a saved JA reads English, nothing staged on the disc. Everything stays in the tree. Switch: src/lang.h LANG_DISABLED_MASK (clear the LANG_JA bit, rebake, restage). First look when it comes back: the ja glyph pool (src/ja_glyphs.c: the pool file read from the disc and the 2-byte text decode) and the menu pak /cd/dossier_fonts_ja.pak (617 KB) reaching the disc root.
+
+## Update 2026-11-23 (connect-first: the "Still connecting" pop-up, F-NET-STARTING-REFUSAL)
+- "Still connecting. Try again in a moment." = "まだ接続中です。少し待ってからもう一度。" (UNSURE: a native sentence written without a native read; the register and the wording are for a later native pass).

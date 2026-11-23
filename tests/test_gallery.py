@@ -419,7 +419,7 @@ class PanelTests(unittest.TestCase):
         for text in ("mw_selected_bar(s,", "mw_text_centre_y(MW_FONT_ITEM", "mw_text_fit(s, MW_FONT_ITEM"):
             self.assertIn(text, row, text)   # the menus' selected bar, cap height centring, shrink to fit
         self.assertNotIn("gallery_tab_strip", LEVEL)   # the old strip is gone
-        self.assertIn("menu_hud_sink(&sink, &hud_state, rect)", function("gallery_mw"))
+        self.assertIn("menu_hud_sink_grad(&sink, &hud_state, rect, level_menu_grad)", function("gallery_mw"))   # ff9ab7e7: the gallery sink carries the wash gradient; no gallery page calls mw_grad (the report, the scoreboard and the lobby do)
 
 
 class WordingTests(unittest.TestCase):

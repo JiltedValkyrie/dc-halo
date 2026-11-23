@@ -16,12 +16,15 @@ import mp_nav_bake  # noqa: E402
 import stage_discs  # noqa: E402
 
 
+from tests import invader_defs   # the invader schema: a named skip before the first reader (a KeyError without the definitions)
+INVADER = invader_defs.present()
 def tree(base, names):
     for n in names:
         (base / n).parent.mkdir(parents=True, exist_ok=True)
         (base / n).write_bytes(b"x" * 64)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class MpSteps(unittest.TestCase):
     def test_mp_maps_stay_out_of_the_campaign_set(self):
         # MAPS drives BUILDABLE, --all and the map.c agreement: the MP maps are their own set, on their own disc.
@@ -63,6 +66,7 @@ class MpSteps(unittest.TestCase):
         self.assertEqual(list(build_map.steps("bloodgulch"))[-3:], ["netgame-zanzibar", "mp-nav-zanzibar", "vehicles-zanzibar"])   # Zanzibar (#52): the Halo 2 map hosted in Blood Gulch (vehicles.bin, vehicle audio)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class MpNavMapPaths(unittest.TestCase):
     def test_one_bsp(self):
         with tempfile.TemporaryDirectory() as t:
@@ -91,6 +95,7 @@ ROOT_FILES = ["music.dat", "scene.bin", "gallery.pak", "gallery_night.dcm", "cre
 CAMPAIGN = ["a10/map.bin", "b30/map.bin", "c10/map.bin", "ffmusic/music.bin"]
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class Disc3(unittest.TestCase):
     def test_no_mp_map_no_disc3(self):
         with tempfile.TemporaryDirectory() as t:
@@ -152,6 +157,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class MpBotRows(unittest.TestCase):
     """S5b bot actor as DATA (Lead ruling 2026-11-03 A1): export_weapons.mp_bot_rows, one synthetic variant row per MP weapons.bin, gameplay.c untouched.
     The loader side runs in tests/mp_bot_actor_test.c on a built MP weapons.bin (test_mp_engine.MpEngineHost.test_bot_actor)."""
@@ -197,6 +203,7 @@ class _Map:
         return [type("N", (), {"node": {"multiplayer information": self.info}})()] if cls == "matg" else []
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class MpPlayerUnitPairs(unittest.TestCase):
     """mp_anims.mp_player_unit_pairs (MP bake 2026-11-03: Hang 'Em High's empty biped palette left the cyborg model without its rig map)."""
 
@@ -232,6 +239,7 @@ class MpPlayerUnitPairs(unittest.TestCase):
         self.assertNotIn("tools/assets/mp_anims.py", vbi.GALLERY_SOURCES)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class MpPlayerUnitPairsRetail(unittest.TestCase):
     """mp_anims.mp_player_unit_pairs on her retail maps (HALO_XISO in config/config.local; skipped without it or the invader defs). Solo scenarios give {} (and the
     campaign maps never run mp_anims: their anims step is convert_anims.py, untouched). Blood Gulch's pair is
@@ -272,6 +280,7 @@ class MpPlayerUnitPairsRetail(unittest.TestCase):
         self.assertNotIn(1176, palette)   # the empty biped palette: before the fix no model map for the cyborg
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class MpHostedArenaStage(unittest.TestCase):
     """MIDSHIP in hangemhigh (MP bake 2026-11-03): stage_map's bsp copy left midship.h2bm off the disc and level.c loaded a Halo 2 arena's textures in FIREFIGHT only."""
 

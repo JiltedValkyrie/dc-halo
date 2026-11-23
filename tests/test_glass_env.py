@@ -26,6 +26,8 @@ import env_reflect as er  # noqa: E402
 LEVEL = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
 
 
+from tests import xiso_config   # HALO_XISO: a named skip on each class; the module imports without the disc
+XISO = xiso_config.present()
 def cube_dep(index=69, fmt="dxt1", kind="cube map", side=64):
     return SimpleNamespace(tag=SimpleNamespace(index=index, node={"bitmap data": [{"type": kind, "format": fmt, "width": side, "height": side}]}))
 
@@ -45,6 +47,7 @@ def sotr(b="constant color 1", color1=(0.25, 0.302, 0.302, 0.216), first="first 
     return SimpleNamespace(cls="sotr", path=path, tag=SimpleNamespace(node=node, cls="sotr", path=path, index=1679))
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class SourceTests(unittest.TestCase):
     def test_sgla_lifepod(self):
         g = er.glass_env_source(sgla())
@@ -140,6 +143,7 @@ int main(void) {
 """
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class CompiledTests(unittest.TestCase):
     def test_against_oracle(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))
@@ -179,6 +183,7 @@ def env_blob(rows):
     return bytes(head) + b"".join(er.ENV_ENTRY.pack(*r) for r in rows)
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class LoaderTests(unittest.TestCase):
     def test_glass_records(self):
         """level.c load_model_env on glass records: any kind, no base map needed, the tint word, no sphere map without a cube tag."""
@@ -245,6 +250,7 @@ def body(start):
             return LEVEL[i:j]
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class WiringTests(unittest.TestCase):
     def test_bsp(self):
         lst = body("static void draw_list(int translucent) {")
@@ -286,6 +292,7 @@ class WiringTests(unittest.TestCase):
             self.assertRegex(text, r"(?i)glass")
 
 
+@unittest.skipUnless(XISO, xiso_config.REASON)
 class RealTagTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

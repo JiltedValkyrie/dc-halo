@@ -25,7 +25,12 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 sys.path.insert(0, str(ROOT / "tests"))
 import campaign_maps  # noqa: E402
 import convert_campaign as cc  # noqa: E402
-import test_vehicle_scripts as tvs  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import test_vehicle_scripts as tvs   # noqa: E402
+else:
+    tvs = None
 
 CC = shutil.which(os.environ.get("CC", "gcc"))
 TEAM = lambda n: ("ref", 33, n)                       # a literal team datum (hs type 33)
@@ -39,6 +44,7 @@ def read(path):
     return (ROOT / path).read_text(encoding="utf8")
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class CompilerTests(unittest.TestCase):
     def compiler(self, *statements, strict=False):
         nodes, data = tvs.hs_nodes(*statements)
@@ -110,6 +116,7 @@ class CompilerTests(unittest.TestCase):
         self.assertEqual([k["op"] for k in c.skips], ["ai_allegiance"])
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class HeaderTests(unittest.TestCase):
     def test_the_enum_and_the_compiler_table_agree(self):
         text = re.sub(r"/\*.*?\*/", "", read("src/campaign.h"), flags=re.S)
@@ -155,6 +162,7 @@ def allegiance_calls(c):
     return found
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RealScriptsTests(unittest.TestCase):
     def events_of(self, name):
         c = stub_compiler(name)
@@ -195,6 +203,7 @@ class RealScriptsTests(unittest.TestCase):
 
 
 @unittest.skipUnless(CC, "host gcc not installed")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class RuntimeHarness(unittest.TestCase):
     def test_level_glue_event_row_and_save_word(self):
         source = read("src/level.c")
@@ -216,6 +225,7 @@ class RuntimeHarness(unittest.TestCase):
         self.assertEqual(int(re.search(r"^CAMP_ALLEGIANCE (\d+)$", run.stdout, re.M).group(1)), cc.EVENT["allegiance"])
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class WiringTests(unittest.TestCase):
     def test_no_faction_number_is_compared_by_hand_in_the_level_glue(self):
         level = read("src/level.c")

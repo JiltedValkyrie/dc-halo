@@ -73,7 +73,9 @@ class Wiring(unittest.TestCase):
         self.assertIn("if (bsd_list) { bsd_t0 = timer_us_gettime64(); bsd_dst_chunk = 0; }", chunk)   # every other caller (detail passes) is untimed
         self.assertEqual(chunk.count("if (bsd_list) bsd_chunk_end();"), 2)   # both exits: the strips and the triangle loop
         self.assertEqual(level.count("bsd_list = bsd_on;"), 1)
-        self.assertLess(level.index("bsd_list = bsd_on;"), level.index("bsd_list = 0;\n    frame_profile_enter(&frame_profile, bsp_job"))
+        # the timer opens before the chunk loop and closes after it, before the BSP profile closes (25d99ca5 put the ocean draw between the close and that line; the ocean is not chunk time)
+        self.assertLess(level.index("bsd_list = bsd_on;"), level.index("bsd_list = 0;"))
+        self.assertLess(level.index("bsd_list = 0;"), level.index("frame_profile_enter(&frame_profile, bsp_job"))
         self.assertIn("if (bsd_list) bsd_mid = timer_us_gettime64();", level)
         feed = level[level.index("static void bsd_feed(int crossed) {"):]
         feed = feed[:feed.index("\n}\n")]

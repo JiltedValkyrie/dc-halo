@@ -4275,6 +4275,10 @@
    "tr": "前の接続がまだ閉じている。もう一度試す。"
   },
   {
+   "text": "Still connecting. Try again in a moment.",
+   "tr": "まだ接続中です。少し待ってからもう一度。"
+  },
+  {
    "text": "The map's own starting weapons, or the same everywhere.",
    "tr": "マップ固有の初期武器、またはどこでも同じ武器。"
   },

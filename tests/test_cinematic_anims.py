@@ -8,9 +8,15 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/assets"))
-import anim_lib as al
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import anim_lib as al   # noqa: E402
+else:
+    al = None
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class CompressedAnimationTests(unittest.TestCase):
     def test_source_packed_quaternion_identity_and_signed_axis(self):
         np.testing.assert_allclose(al.quaternion6(struct.pack("<3H", 0, 0, 0x7ff), 0), [0, 0, 0, 1])

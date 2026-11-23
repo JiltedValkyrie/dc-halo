@@ -14,7 +14,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/assets"))
 sys.path.insert(0, str(ROOT / "tests"))
-import convert_anims as ca  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import convert_anims as ca   # noqa: E402
+else:
+    ca = None
 from test_anim_damage import Clip, floats, variant  # noqa: E402
 
 CC = shutil.which(os.environ.get("CC", "gcc"))
@@ -35,6 +40,7 @@ def bake(moves):
     return ca.bake_damage([-1] * 176, (-1, -1), c, [(1.0, 0)] * len(c), ca.usable_index(c), [variant(7)], moves=moves)
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class Bake(unittest.TestCase):
     def test_move_rows(self):
         blob, report = bake(True)
@@ -69,6 +75,7 @@ int main(int argc, char **argv) {
 
 
 @unittest.skipUnless(CC, "needs a host compiler")
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class Reader(unittest.TestCase):
     def run_reader(self, blob, count=5):
         with tempfile.TemporaryDirectory() as tmp:
@@ -90,6 +97,7 @@ class Reader(unittest.TestCase):
         self.assertEqual(set(self.run_reader(bytes(bad)).values()), {0.0})
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class Glue(unittest.TestCase):
     def test_gameplay(self):
         gp = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")

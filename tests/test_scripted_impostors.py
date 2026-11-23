@@ -18,8 +18,16 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools/assets"))
 sys.path.insert(0, str(ROOT / "tests"))   # tests/ siblings import each other by module name
 import bake_impostors as bi
-import bake_scripted_impostors as scripted
-from convert_anims import bake_values
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import bake_scripted_impostors as scripted   # noqa: E402
+else:
+    scripted = None
+if INVADER:
+    from convert_anims import bake_values   # noqa: E402
+else:
+    bake_values = None
 from test_impostors import cube_model
 
 
@@ -41,6 +49,7 @@ def moving_fixture():
     return model, graph
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class ScriptedTests(unittest.TestCase):
     def test_renderer_vehicle_default_mesh_and_missing_actor_clip_policy(self):
         cc = shutil.which(os.environ.get("CC", "gcc"))

@@ -8,7 +8,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
-import convert_anims as ca  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import convert_anims as ca   # noqa: E402
+else:
+    ca = None
 
 LEVEL = (ROOT / "src" / "level.c").read_text(encoding="utf-8").replace("\r\n", "\n")
 ANIM_C = (ROOT / "src" / "anim.c").read_text(encoding="utf-8").replace("\r\n", "\n")
@@ -20,6 +25,7 @@ def function(source, signature):
     return source[start:source.index("\n}\n", start)]
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class Dive(unittest.TestCase):
     def test_kinds_names_and_bake_slots_agree(self):
         enum = re.search(r"enum \{ (GP_DIVE_FRONT.*?) \};", GAMEPLAY_H, re.S).group(1)

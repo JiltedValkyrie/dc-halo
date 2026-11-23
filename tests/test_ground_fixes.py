@@ -11,11 +11,17 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
-import export_vehicles as ev  # noqa: E402
+from tests import invader_defs   # the invader schema: skipped, named, when the definitions are absent (no KeyError)
+INVADER = invader_defs.present()
+if INVADER:
+    import export_vehicles as ev   # noqa: E402
+else:
+    ev = None
 
 LEVEL = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace")
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class MarkerLookup(unittest.TestCase):
     def test_marker_names_match_without_case(self):  # OpenCE models.c compares markers with _stricmp
         self.assertEqual(ev.marker_index(["a", "cd-passengerl01"], "CD-passengerL01"), 1)
@@ -37,6 +43,7 @@ def body(name):
     return re.search(rf"^static [^\n(]*\b{name}\([^\n]*\)\s*\{{[ \t]*\r?\n.*?^\}}", LEVEL, re.S | re.M).group()
 
 
+@unittest.skipUnless(INVADER, invader_defs.REASON)
 class LevelRules(unittest.TestCase):
     def test_unload_retries_from_above_when_the_spot_is_inside_the_floor(self):
         b = body("vehicle_actor_place_at_seat")

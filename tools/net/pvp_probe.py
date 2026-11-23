@@ -1,6 +1,6 @@
 """Local UDP transport spike using the real DC session C implementation.
 
-Run `python tools/net/pvp_probe.py --help`. No WSL, game data or emulator.
+Run `python tools/net/pvp_probe.py --help`. No game data or emulator needed.
 The separate host and guest processes bind loopback only. Their payload is a
 test marker, not a player input or a game snapshot. Success is transport only.
 """

@@ -37,7 +37,6 @@ unsigned profile_ach_points(unsigned bit) { return bit < PRF_ACH_COUNT ? prf_tex
 const char *profile_skull_name(unsigned skull) { return skull < PRF_SKULLS ? prf_text[PRF_A_SKULL0 + skull].name : ""; }
 
 #include "menu_xp_lobby.h"
-#include "net/opence_players.h"   /* OPENCE_XP_TESTED_PLAYERS: past it a crossplay game is EXPERIMENTAL (the list row, the JOIN page) */
 #include "theatre.h"
 #include "serial_tier.h"   /* SERIAL LOG: the image's default */
 #include "pvr_fx.h"   /* #303: the SH4DER rows' level names, PVR_FX_LIVE (plain header) */
@@ -68,6 +67,7 @@ extern int menu_debug_control_first, menu_debug_control_count;   /* level.c (STA
 #include "map.h"
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 #include "map_mp.h"   /* MULTIPLAYER: the match maps (MP ELF only) */
+#include "net/opence_players.h"   /* OPENCE_XP_TESTED_PLAYERS: past it a crossplay game is EXPERIMENTAL (the list row, the JOIN page); MP ELF only (F-NET-LEAK) */
 #include "net/directory_browser.h"
 #include "net/directory_setup.h"
 #include "net/pubaddr.h"   /* HOST: the ADDRESS row's states (F-MP-PUBADDR) */
@@ -4623,7 +4623,7 @@ static void page_ff_codex(page_t *p, const menu_t *m) {
 #define MP_POP_W 304
 #define MP_POP_PAD 16
 static void mp_fail_popup(const mw_sink_t *s, const char *text, int kind) {
-    static const char *const titles[] = { [MENU_POP_JOIN] = "CANNOT JOIN", [MENU_POP_NET] = "NO NETWORK", [MENU_POP_HOST] = "CANNOT HOST", [MENU_POP_LOST] = "CONNECTION LOST" };
+    static const char *const titles[] = { [MENU_POP_JOIN] = "CANNOT JOIN", [MENU_POP_NET] = "NO NETWORK", [MENU_POP_HOST] = "CANNOT HOST", [MENU_POP_LOST] = "CONNECTION LOST", [MENU_POP_CONNECTING] = "CONNECTING" };
     const int tx = MP_POP_X + MP_POP_PAD, tw_ = MP_POP_W - 2 * MP_POP_PAD, small = panel_pct(MW_FONT_SMALL, 8);
     int lines = mw_wrap_lines(s, MW_FONT_SMALL, text, tw_, small);
     lines = lines < 1 ? 1 : lines > 2 ? 2 : lines;

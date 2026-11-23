@@ -47,6 +47,10 @@ typedef struct { void *mem; int tried; uint8_t shrink_ok, shrink_last; } gpu_tex
 static pak_texture entries[4];
 static gpu_texture textures[4];
 static uint32_t entry_count = 4, fit_levels, fit_saved;
+static uint32_t fit_rows;   /* level.c fit_shrink_one: the VRAM LEDGER rows this load (#466), at most FIT_ROWS_MAX */
+#define FIT_ROWS_MAX 8u
+static int cinema_mode;     /* level.c: no cutscene here, so the ledger row prints */
+static const char *asset_tag_name(uint32_t i) { (void)i; return "tex"; }   /* assets.c: the tag's name for the ledger row */
 static int pvr_free_valid;
 static char slot[4];
 static void render_drain(void) {}
@@ -75,7 +79,19 @@ int main(void) {
             c.write_text(src)
             subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", str(c), "-o", str(exe)], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.split("\n")
-        rows = [tuple(int(v) for v in r.split()) for r in out if r.strip()]
+        # the VRAM LEDGER fit rows (#466, level.c fit_shrink_one): one per successful shrink, pinned exactly and in order (the ledger line precedes its order row)
+        ledger = [r for r in out if r.startswith("VRAM LEDGER")]
+        self.assertEqual(ledger, [
+            "VRAM LEDGER: fit tex 128 -> 64 px, 8192 -> 2048 B",
+            "VRAM LEDGER: fit tex 256 -> 128 px, 32768 -> 8192 B",
+            "VRAM LEDGER: fit tex 128 -> 64 px, 8192 -> 2048 B",
+            "VRAM LEDGER: fit tex 512 -> 256 px, 131072 -> 32768 B",
+            "VRAM LEDGER: fit tex 256 -> 128 px, 32768 -> 8192 B",
+            "VRAM LEDGER: fit tex 256 -> 128 px, 32768 -> 8192 B",
+            "VRAM LEDGER: fit tex 128 -> 64 px, 8192 -> 2048 B",
+            "VRAM LEDGER: fit tex 128 -> 64 px, 8192 -> 2048 B",
+        ])
+        rows = [tuple(int(v) for v in r.split()) for r in out if r.strip() and not r.startswith("VRAM LEDGER")]
         self.assertEqual(rows, [
             (1, 64, 512, 256, 256),    # the world map first, though the hulls are larger
             (1, 64, 512, 256, 128),    # world at FIT_MIN_SIDE: then KEEP512

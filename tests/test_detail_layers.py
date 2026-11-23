@@ -31,8 +31,9 @@ class Dep:
 
 
 def bitmap(index, w=256, h=256, mips=8, fade=0.0, fmt="r5g6b5"):
-    return SimpleNamespace(index=index, m=None, node={"bitmap data": [{"width": w, "height": h, "mipmap count": mips, "format": fmt}],
-                                                      "detail fade factor": fade})
+    # path: a real halotags.Tag carries its tag path (torch_bump_layer reads bump.tag.path for every bump map, listed or not)
+    return SimpleNamespace(index=index, m=None, path=f"bitmaps\\bitmap{index}", node={"bitmap data": [{"width": w, "height": h, "mipmap count": mips, "format": fmt}],
+                                                                                        "detail fade factor": fade})
 
 
 def senv(etype="normal", primary=None, secondary=None, micro=None, base=None, rescale=0, func="double biased multiply",

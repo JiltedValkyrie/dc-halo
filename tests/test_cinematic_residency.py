@@ -269,6 +269,8 @@ static void hero512_forget(void) {}   /* level.c: unload_assets clears the cutsc
 static void holo_flip_reset(void) {}   /* level.c: unload_assets clears the holo flipbooks' frame choice (HOLO FLIPBOOKS), none here */
 static void subtitles_close(void) {}   /* subtitles.c F-SUBTITLES: unload_assets frees the level's lines, none open here */
 static void lang_level_close(void) {}   /* lang.c D2: the level's text tables, none open here */
+static void ja_glyphs_close(void) {}   /* level.c F-LANG-JA: unload_assets closes the ja glyph pool, none open here */
+static void lang_mission(int on) { (void)on; }   /* lang.c: the mission's language lock (unload_assets releases it), none here */
 static unsigned char subs_state;
 static int16_t *leaf_clusters;
 static uint32_t leaf_cluster_count;
@@ -384,6 +386,7 @@ int main(void) {
     return 0;
 }
 '''
+        (ROOT / "build").mkdir(exist_ok=True)   # a fresh clone has no build/ (gitignored); the scratch stays off C:
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
             folder = Path(folder)
             c = folder / "residency.c"
@@ -553,6 +556,7 @@ int main(int argc, char **argv) {
     return 0;
 }
 '''
+        (ROOT / "build").mkdir(exist_ok=True)   # a fresh clone has no build/ (gitignored); the scratch stays off C:
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
             folder = Path(folder)
             (folder / "impostors.pak").write_bytes(static_pak)
@@ -580,6 +584,7 @@ int main(int argc, char **argv) {
                  "model_card_state", "resolve_card_requests", "cinematic_card_complete", "preload_model_textures",
                  "preload_scene_models")
         functions = "\n".join(extract_static(source, name) for name in names)
+        (ROOT / "build").mkdir(exist_ok=True)   # a fresh clone has no build/ (gitignored); the scratch stays off C:
         with tempfile.TemporaryDirectory(dir=ROOT / "build") as folder:
             folder = Path(folder)
             bin_path, c, exe = folder / "cinematics.bin", folder / "mixed.c", folder / "mixed.exe"

@@ -139,7 +139,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("vunpack_chunk = NULL;   /* the packed colours changed under the unpacked chunk */", level)
         # movca (shz_dcache_alloc_line) allocates a 32 B line unfetched: only on a 32 B aligned output, and every one-vertex temp is aligned
         self.assertEqual(len(re.findall(r"bsp_vertex tmp\b", level)), len(re.findall(r"bsp_vertex tmp __attribute__\(\(aligned\(32\)\)\)", level)))
-        self.assertEqual(level.count("bsp_vertex_get("), 3)   # the definition + ng_draw_shell + camdiag
+        self.assertEqual(level.count("bsp_vertex_get("), 6)   # the definition + ng_draw_shell + camdiag + the ocean shore field (3 calls on one line, 60e81d41: its t0-t2 are not aligned(32), bsp_unpack takes the plain form there)
         vp = (ROOT / "src" / "bsp_vpack.h").read_text(encoding="utf-8")
         self.assertIn("const int alloc = !((uintptr_t)o & 31u);", vp)
         self.assertIn("if (alloc) shz_dcache_alloc_line(o);", vp)
