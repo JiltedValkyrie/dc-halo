@@ -56,6 +56,20 @@ static uint32_t leave_ms;
 static int leave_forced(void) { return net_wait_expired(leave_ms, net_link_ms(), NET_CLOSE_WAIT_MS); }
 static int online_workers_drained(void) { return directory_runtime_drained()&&directory_publish_drained()&&directory_setup_drained()&&directory_relay_drained(); }
 static uint32_t online_generation,online_stamp;
+/* F-NET-CONNECT-FIRST (her 2026-11-23: connect once, stay connected, no redial per action). The first networking page of a visit (FIND MATCH, LOCAL (LAN), HEAD-TO-HEAD (IP), ONLINE
+ * SETUP, a host's SET UP MATCH; never OFFLINE (BOTS), which needs no link and would dial the modem for nothing) opens ONE link and holds it (net.h net_link_hold): the list, the setup, a host,
+ * a join and the lobby ends then leave an UP link up. It closes in one place, menu_net_leave (B from the hub, DISCONNECT, an offline match, LINK FAILED). A failed dial shows its error and is
+ * not redialled by itself: the next action opens a link as before. Heap while held: 167 KB on the BBA, about 67 KB on the modem (net_kos.c); the match start asks nothing new (a net match
+ * already loads with the link up) and a campaign or offline match never loads with it up (leave first). OpenCE: none (the network path is Chupathingy / our own, networking rule 11-23). */
+static uint8_t connect_on, connect_tried, enter_pending, was_net_page;
+static int net_page(const menu_t *m) {   /* an if chain: the PAGE_MP_* values are casts past menu_page_t's enumerators (-Wswitch) */
+    const unsigned page = (unsigned)m->page;
+    if (page == (unsigned)PAGE_MP_KIND || page == (unsigned)PAGE_MP_BROWSER || page == (unsigned)PAGE_MP_JOIN || page == (unsigned)PAGE_MP_HOST) return 1;
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    if (page == (unsigned)PAGE_MP_SETUP) return 1;
+#endif
+    return page == (unsigned)PAGE_MP && m->mp_kind != MP_KIND_OFFLINE;
+}
 static uint8_t host_listed;   /* FIND MATCH host: the only host the directory (and its relay) carries */
 static pubaddr_t pa;          /* F-MP-PUBADDR: 32 B static, the typed-direct HOST page's public address */
 static uint8_t pa_tried;      /* a lookup ran for this visit of the HOST page */
@@ -425,7 +439,7 @@ int menu_net_room(void) {
 
 #if DCE_OPENCE
 int menu_net_crossplay(menu_t *m, int enabled) {
-    if (!m || native || lobby.preparing || np.opened || net_link_state() != NET_L_DOWN) {
+    if (!m || native || lobby.preparing || np.opened || (net_link_state() != NET_L_DOWN && !(connect_on && net_link_state() == NET_L_UP))) {
 #if SERIAL_VERBOSE
         if (m) printf("XPGATE crossplay toggle refused: lobby=%d preparing=%d opened=%d link=%d\n", native != NULL, (int)lobby.preparing, (int)np.opened, net_link_state());   /* a press, not a frame */
 #endif
@@ -640,6 +654,35 @@ static void xp_autojoin_tick(menu_t *m) {
     }
 }
 #endif
+/* The held link with nothing on it: the view says so (menu.c: B on the hub disconnects at once, no STAY CONNECTED question; the CROSSPLAY row stays free), and the dot reads it. */
+static int held_idle(void) {
+    const int link = net_link_state();
+    return connect_on && (link == NET_L_UP || link == NET_L_STARTING) && !np.opened && !lobby.preparing
+#if DCE_OPENCE
+        && !native
+#endif
+        ;
+}
+static int held_idle_failed(void) {   /* a failed link with no session on it: the session paths report their own */
+    return !np.opened && !lobby.preparing
+#if DCE_OPENCE
+        && !native
+#endif
+        ;
+}
+static void held_view(menu_net_view_t *v) {
+    static uint8_t was_held;
+    v->held = (uint8_t)held_idle();
+    if (!v->held) { if (was_held && v->ind.state == NET_IND_ONLINE) v->ind.state = NET_IND_NONE; was_held = 0; return; }   /* the native page keeps its view between frames: no stale dot */
+    was_held = 1;
+    v->ind.state = net_link_state() == NET_L_UP ? NET_IND_ONLINE : NET_IND_CONNECTING;
+#if DCE_OPENCE
+    v->ind.quality = 255;   /* no round trip to a list: no bars, as a native admission */
+#else
+    v->ind.quality = NET_Q_OKAY;
+#endif
+    v->ind.ping_ms = NET_PING_NONE;
+}
 void menu_net_tick(menu_t *m) {
     static uint8_t last;   /* the status last frame: a new failure is one pop-up */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -677,6 +720,22 @@ void menu_net_tick(menu_t *m) {
         }
         seen_link = (int8_t)link_now;
     }
+    {   /* F-NET-CONNECT-FIRST: the first networking page of a visit opens the one link and holds it; a close in progress is waited out */
+        const int now_net = net_page(m);
+        if (now_net && !was_net_page) enter_pending = 1;
+        if (!now_net) enter_pending = 0;
+        was_net_page = (uint8_t)now_net;
+        if (enter_pending && !connect_on && !leave_ms && !directory_leave_pending) { enter_pending = 0; connect_on = 1; connect_tried = 0; }
+        if (connect_on) {
+            const int link = net_link_state();
+            net_link_set_hold(1);
+            if (link == NET_L_DOWN && !connect_tried) { connect_tried = 1; (void)net_link_open(0, NULL); }   /* refused (closing, no heap): the page's own action opens it as before */
+            else if (link == NET_L_FAILED && held_idle_failed()) {
+                m->mp_net.error = (uint8_t)net_link_error(); m->mp_net.lost = 1;   /* the dot says CONNECTION LOST, the error is the card's */
+                net_link_close();
+            }
+        }
+    }
     const directory_browser_view_t *directory=directory_runtime_view();
     if(m->mp_directory_revision!=directory->revision) {
         m->mp_directory_revision=directory->revision;
@@ -689,6 +748,7 @@ void menu_net_tick(menu_t *m) {
     if (m->mp_native || native) {
         native_tick(m);
         m->mp_net.busy |= !directory_runtime_drained() || net_link_state()!=NET_L_DOWN;
+        held_view(&m->mp_net);
         return;
     }
 #endif
@@ -726,6 +786,7 @@ void menu_net_tick(menu_t *m) {
     v->link = up ? (uint8_t)net_link_type() : (uint8_t)NET_LINK_NONE;
     v->ip = up && m->mp_kind == MP_KIND_LAN ? net_link_ip() : 0;   /* only a LOCAL (LAN) host's page draws it: a listed host hides it, a typed-direct host shows the public one */
     v->port = up ? net_link_port() : 0;
+    held_view(v);
     if (np.started) v->reason = (uint8_t)net_play_reason(&np);
     v->match = np.started && (np.role == NET_ROLE_HOST || net_play_joined(&np)) ? *net_play_match(&np) : (net_match_t){ 0 };
     v->round_room = (uint8_t)(np.role == NET_ROLE_HOST && lobby.round_again && net_play_guests(&np));
@@ -801,7 +862,7 @@ int menu_net_join(menu_t *m) {
 #if DCE_OPENCE
     if (m->mp_native) {
         if (native) return native->host_ip == ip && native->host_port == port && native->phase < OPENCE_LOBBY_CLOSING ? 0 : -1;
-        if (lobby.preparing || np.opened || net_link_state() != NET_L_DOWN) return -1;
+        if (lobby.preparing || np.opened || (net_link_state() != NET_L_DOWN && !(connect_on && net_link_state() == NET_L_UP))) return -1;   /* F-NET-CONNECT-FIRST: the held link is free */
         uint32_t generation = 0;
         native = menu_native_arena_acquire(sizeof *native, &generation);
         if (!native) { m->mp_net.error = NET_E_NOMEM; return -1; }
@@ -854,6 +915,7 @@ void menu_net_end(void) {
     mp_lobby_end(&lobby, NET_R_QUIT, 0);
 }
 void menu_net_leave(void) {
+    connect_on = 0; enter_pending = 0; net_link_set_hold(0);   /* F-NET-CONNECT-FIRST: the one closer: from here the close paths close */
     if (!leave_ms) leave_ms = net_wait_start(net_link_ms());
     pubaddr_stop(&pa); pa_tried = 0; host_listed = 0;
     menu_online_cancel();directory_setup_poll();

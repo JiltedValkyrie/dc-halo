@@ -484,6 +484,8 @@ drops or the other console goes silent for 15 seconds: nothing retries by itself
 B on HOST or JOIN ends that game but keeps the connection (no second dial). B on the MULTIPLAYER page with a connection open asks LEAVE MULTIPLAYER:
 STAY CONNECTED, or DISCONNECT (hangs up; the other player's game ends too). While connected on dial-up the phone line is busy.
 
+Connect once (F-NET-CONNECT-FIRST, 2026-11-23): the first network page you open (FIND MATCH, LOCAL (LAN), HEAD-TO-HEAD (IP), ONLINE SETUP) connects and stays connected, so the list, setup, HOST and JOIN do not dial again. The dot blinks CONNECTING, then ONLINE (PHONE LINE IN USE on dial-up). B on the MULTIPLAYER page with nothing open disconnects at once; OFFLINE (BOTS) never connects. If the connection fails the dot says CONNECTION LOST and your next action tries again.
+
 With CROSSPLAY on, FIND MATCH > JOIN lists public games, joinable first: left and right change page. Each row says why it cannot be joined. On a modem the title shows BROADBAND ONLY: the rows stay visible and none can be joined, the official one included. Crossplay needs a broadband adapter; modem players use DCE netcode (HOST and JOIN by address).
 
 Private native test images built with `MP_OPENCE=1` include CROSSPLAY on FIND MATCH, initially OFF. ON connects to the entered native OpenCE PC host for game-file verification, admission and roster display. Shared gameplay is still pending; the page says so and cannot start a match. HOST requires OFF, and ordinary DC mode remains available in the same image. Disconnect before changing modes. B cancels a native connection; returning to MAIN waits for cleanup. This is not retail Halo PC or MCC compatibility, and no native gameplay, WAN or DreamPi acceptance is claimed.

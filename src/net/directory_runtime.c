@@ -255,7 +255,7 @@ static void release_job(void) {
     const int close_native=!wanted&&job->protocol==DB_PROTOCOL_NATIVE;
     if(job->thread)thd_join(job->thread,NULL);
     mbedtls_platform_zeroize(job,sizeof *job);free(job);job=NULL;
-    if(close_native)net_link_close();
+    if(close_native)net_link_close_unless_held();   /* F-NET-CONNECT-FIRST: the MULTIPLAYER menus keep an UP link; menu_net_leave drops it */
 }
 static void clean_text(char *out,size_t cap,const char *in) {
     size_t n=0;
@@ -274,7 +274,7 @@ void directory_runtime_refresh(unsigned protocol) {
 }
 void directory_runtime_cancel(void) {
     wanted=0;if(job)job->cancel=1;
-    else if(view.protocol==DB_PROTOCOL_NATIVE&&net_link_state()!=NET_L_DOWN)net_link_close();
+    else if(view.protocol==DB_PROTOCOL_NATIVE&&net_link_state()!=NET_L_DOWN)net_link_close_unless_held();
     view.state=DB_CANCELLED;view.count=0;view.revision++;
 }
 /* Signed lifetime is checked at join; this shows it. An expired row stops

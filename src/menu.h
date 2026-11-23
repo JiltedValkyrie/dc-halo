@@ -51,6 +51,7 @@ typedef struct {
     net_play_slot_t slots[NET_MAX_HUMANS];
     uint8_t capacity, vehicles;       /* humans this lobby takes (net_limits.h); this match has vehicles */
     uint8_t round_room;               /* host: this room came back from a match with its guests (CHANGE GAME row) */
+    uint8_t held;                     /* F-NET-CONNECT-FIRST: the MULTIPLAYER menus hold an UP (or dialling) link with no session on it: B on the hub disconnects at once, CROSSPLAY stays free */
 } menu_net_view_t;
 /* A PC host's roster past two players (crossplay broadband, up to MENU_XP_ROSTER_MAX = OPENCE_XP_PLAYERS, 16): names, Team Slayer teams (0 red / 1 blue), yours. Kept by
  * menu_net.c beside the view (whose size is fixed); src/menu_xp_lobby.h places it. players 0: the two plates as ever. capacity: the slots of the game being joined as the

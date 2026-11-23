@@ -2522,6 +2522,7 @@
     {"text": "PC hosting: not in this build.", "files": ["src/menu_draw.c"]},
     {"text": "PEOPLE", "files": ["src/menu_draw.c"]},
     {"text": "PERFORMANCE", "files": ["src/menu_draw.c"]},
+    {"text": "PHONE LINE IN USE", "files": ["src/menu_draw.c"]},
     {"text": "PICK ADDS SHOTGUN, ROCKETS", "files": ["src/outpost_base.h"], "blob": "O"},
     {"text": "PICK GAME", "files": ["src/mp_carnage.h"], "blob": "H"},
     {"text": "PICK ME UP", "files": ["src/firefight_chat_data.h"], "blob": "F"},

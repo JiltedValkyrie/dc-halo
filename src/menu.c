@@ -1167,6 +1167,13 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
 #endif
     menu_sound_t sound = update(m, input, now);
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    /* F-NET-CONNECT-FIRST (Parity gate): a launch that leaves the MULTIPLAYER half (the campaign hop, 19, and anything else but the MP match, 17, and its guest load, 20) waits for the link to be DOWN:
+     * B on the hub defers the close while a list / setup worker drains (menu_net_leave, menu_net_tick), and a campaign loaded with the 167 KB BBA heap still held would sit inside the 2 MB end-of-load gate.
+     * The press is dropped and the leave pushed again; it takes effect once mp_net.busy clears (the drain is bounded by NET_CLOSE_WAIT_MS, then leave_forced closes anyway). */
+    if (m->launch_level && m->launch_level != 17 && m->launch_level != 20 && m->mp_net.busy) {
+        m->launch_level = 0;
+        if (menu_net_leave) menu_net_leave();
+    }
     /* Back/cancel is processed first. A guest follows only the current host's
      * LOAD; main consumes the ticket once, without using local match settings. */
     if ((m->page == PAGE_MP_HOST || m->page == PAGE_MP_JOIN) && !m->launch_level &&
@@ -1775,11 +1782,12 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (m->page == PAGE_MP_OPT) { if (m->mp_opt_back) { m->page = PAGE_MP; m->mp_row = MP_ROW_OPTIONS; } else { m->page = PAGE_MP_HUB; m->mp_hub_row = MP_HUB_OPTIONS; } return MENU_BACK; }
         if (m->page == PAGE_MP_CUSTOM) return mp_custom_leave(m);   /* as DONE */
 #if DCE_OPENCE
-        if (m->page == PAGE_MP_HUB && m->mp_native && m->mp_net.busy) {
+        if (m->page == PAGE_MP_HUB && m->mp_native && m->mp_net.busy && !m->mp_net.held) {   /* (a held idle link with no native session disconnects below) */
             m->page = PAGE_MP_LEAVE; m->mp_leave_row = MP_LEAVE_DISCONNECT; return MENU_BACK;
         } /* never return to icon-consuming pages while native still owns them */
 #endif
-        if (m->page == PAGE_MP_HUB && m->mp_net.busy && m->mp_net.ind.state != NET_IND_LEAVING && !m->mp_start_wait) { m->page = PAGE_MP_LEAVE; m->mp_leave_row = MP_LEAVE_STAY; return MENU_BACK; }   /* leaving would close the link: ask */
+        if (m->page == PAGE_MP_HUB && m->mp_net.held && menu_net_leave) menu_net_leave();   /* F-NET-CONNECT-FIRST: the link was opened for the pages, no session on it: B disconnects, no question */
+        if (m->page == PAGE_MP_HUB && m->mp_net.busy && !m->mp_net.held && m->mp_net.ind.state != NET_IND_LEAVING && !m->mp_start_wait) { m->page = PAGE_MP_LEAVE; m->mp_leave_row = MP_LEAVE_STAY; return MENU_BACK; }   /* leaving would close the link: ask */
 #endif
         if (m->page == PAGE_PAUSE) { m->launch_level=2; return MENU_ACCEPT; }
         if (m->page == PAGE_MAIN && m->campaign_active) { m->page=PAGE_PAUSE; return MENU_BACK; }

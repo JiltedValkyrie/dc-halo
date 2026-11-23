@@ -28,7 +28,7 @@ int crossplay_platform_link(void) {
     default: return CROSSPLAY_LINK_OPENING;
     }
 }
-void crossplay_platform_link_close(void) { if (net_link_state() != NET_L_DOWN) net_link_close(); }
+void crossplay_platform_link_close(void) { if (net_link_state() != NET_L_DOWN) net_link_close_unless_held(); }   /* F-NET-CONNECT-FIRST */
 uint32_t crossplay_platform_ms(void) { return (uint32_t)timer_ms_gettime64(); }
 uint32_t crossplay_platform_us(void) { return (uint32_t)timer_us_gettime64(); }
 static void *painted(void *arg) {

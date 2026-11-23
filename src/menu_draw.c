@@ -1824,7 +1824,7 @@ static int net_indicator(const page_t *p, const menu_net_view_t *v, const char *
     case NET_IND_LEAVING: word = "LEAVING"; quality = NET_Q_OKAY; break;
     case NET_IND_LOST: word = "CONNECTION LOST"; quality = NET_Q_BAD; break;
     case NET_IND_WAITING: word = "ONLINE"; quality = v->ind.quality; break;
-    case NET_IND_ONLINE: word = "ONLINE"; quality = v->ind.quality; ms = v->ind.ping_ms == NET_PING_NONE ? -1 : v->ind.ping_ms; break;
+    case NET_IND_ONLINE: word = v->held && v->link == NET_LINK_MODEM ? "PHONE LINE IN USE" : "ONLINE"; quality = v->ind.quality; ms = v->ind.ping_ms == NET_PING_NONE ? -1 : v->ind.ping_ms; break;
     default: if (v->lost) { word = offline; quality = NET_Q_BAD; } break;
     }
     if (!word) return 0;
@@ -2196,7 +2196,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
 #else
             "Waiting for the host to start the match.";
 #endif
-        else if (!v->busy && !v->lost && !v->error && !v->data_error) c.note = "Connect to a compatible PC host.";
+        else if ((!v->busy || v->held) && !v->lost && !v->error && !v->data_error) c.note = "Connect to a compatible PC host.";
     }
     const menu_xp_roster_t *xr = menu_xp_roster ? menu_xp_roster() : NULL;
     if (m->mp_native && row == MP_JOIN_GO && v->players && xr && xr->players > 2u) {
@@ -2686,7 +2686,7 @@ static void page_mp_kind(page_t *p, const menu_t *m) {
     const char *const xname = "CROSSPLAY", *const xvalue = find ? on_off[on] : lan_xplay_names[lx];
     mp_title(p, "MULTIPLAYER", find ? "FIND MATCH" : "LOCAL (LAN)", "CONNECTION LOST");
 #if DCE_OPENCE
-    const int xdim = find && m->mp_net.busy;
+    const int xdim = find && m->mp_net.busy && !m->mp_net.held;   /* F-NET-CONNECT-FIRST: the held link is not a session */
 #else
     const int xdim = 0;
 #endif
@@ -2698,7 +2698,7 @@ static void page_mp_kind(page_t *p, const menu_t *m) {
     case MP_KIND_XPLAY:
         c.name = xname; c.value = xvalue; c.adjustable = !xdim;
 #if DCE_OPENCE
-        c.note = !find ? lan_xplay_notes[lx] : m->mp_net.busy ? "Disconnect before changing this setting." :
+        c.note = !find ? lan_xplay_notes[lx] : m->mp_net.busy && !m->mp_net.held ? "Disconnect before changing this setting." :
 #if DCE_OPENCE_WORLD_PROBE
             "Connect to a compatible PC host.";   /* #428: the stale placeholder note is gone */
 #else

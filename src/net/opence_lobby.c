@@ -18,14 +18,14 @@ int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
     memset(l, 0, sizeof *l);
     l->phase = OPENCE_LOBBY_CLOSED;
     if (!player || !generation || !ip || !(ip >> 24) ||
-        (ip >> 24) >= 224u || !port || net_link_state() != NET_L_DOWN) return -1;
+        (ip >> 24) >= 224u || !port || (net_link_state() != NET_L_DOWN && !(net_link_state() == NET_L_UP && net_link_is_held()))) return -1;   /* F-NET-CONNECT-FIRST: or the UP link the MULTIPLAYER menus hold */
     l->generation = generation; l->host_ip = ip; l->host_port = port;
     if (!opence_transport_init(&l->transport, &l->session,
             opence_transport_socket_io(), NULL, "Halo DCE", player,
             l->udp, sizeof l->udp)) return -1;
     /* The host names the map in its settings: content is checked then (settings()). */
     l->map = -1;
-    if (net_link_open(0, NULL) < 0) {
+    if (net_link_state() == NET_L_DOWN && net_link_open(0, NULL) < 0) {
         opence_transport_close(&l->transport);
         return -1;
     }
@@ -366,7 +366,7 @@ int opence_lobby_poll(opence_lobby_t *l) {
             if (!drained && !net_wait_expired(close_started_ms, net_link_ms(), NET_CLOSE_WAIT_MS)) return l->phase;
         }
         if (!l->data_pending) {
-            if (link == NET_L_DOWN) l->phase = OPENCE_LOBBY_CLOSED;
+            if (link == NET_L_DOWN || (link == NET_L_UP && net_link_is_held())) l->phase = OPENCE_LOBBY_CLOSED;   /* F-NET-CONNECT-FIRST: the session is over, the held link stays */
             else if (link != NET_L_CLOSING) net_link_close();
         }
         return l->phase;
@@ -461,7 +461,7 @@ int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
     memset(l, 0, sizeof *l);
     l->phase = OPENCE_LOBBY_CLOSED;
     if (!player || !generation || !ip || !(ip >> 24) ||
-        (ip >> 24) >= 224u || !port || net_link_state() != NET_L_DOWN) return -1;
+        (ip >> 24) >= 224u || !port || (net_link_state() != NET_L_DOWN && !(net_link_state() == NET_L_UP && net_link_is_held()))) return -1;   /* F-NET-CONNECT-FIRST: or the UP link the MULTIPLAYER menus hold */
     l->generation = generation; l->host_ip = ip; l->host_port = port;
     if (!opence_transport_init(&l->transport, &l->session,
             opence_transport_socket_io(), NULL, "Halo DCE", player,
@@ -669,7 +669,7 @@ int opence_lobby_poll(opence_lobby_t *l) {
                 if (done < 0 || error) fail(l, OPENCE_LOBBY_DATA);
                 else {
                     l->verified = 1;
-                    if (net_link_open(0, NULL) < 0) fail(l, OPENCE_LOBBY_NETWORK);
+                    if (net_link_state() == NET_L_DOWN && net_link_open(0, NULL) < 0) fail(l, OPENCE_LOBBY_NETWORK);
                     else l->phase = OPENCE_LOBBY_LINK;
                 }
             }
@@ -678,7 +678,7 @@ int opence_lobby_poll(opence_lobby_t *l) {
     const int link = net_link_state();
     if (l->phase == OPENCE_LOBBY_CLOSING) {
         if (!l->data_pending) {
-            if (link == NET_L_DOWN) l->phase = OPENCE_LOBBY_CLOSED;
+            if (link == NET_L_DOWN || (link == NET_L_UP && net_link_is_held())) l->phase = OPENCE_LOBBY_CLOSED;   /* F-NET-CONNECT-FIRST: the session is over, the held link stays */
             else if (link != NET_L_CLOSING) net_link_close();
         }
         return l->phase;

@@ -456,6 +456,12 @@ static void *net_up_main(void *arg) {
     return NULL;
 }
 
+/* F-NET-CONNECT-FIRST (her 2026-11-23): MULTIPLAYER holds ONE link while the player is in its menus. The flag is read, never acted on, here: the callers that used to close
+ * the link after their own action (list, setup, lobby end, route) ask net_link_close_unless_held() (net.h) and leave an UP link up; the one closer is menu_net_leave. */
+static uint8_t net_hold;
+void net_link_hold(int on) { net_hold = on != 0; }
+int net_link_held(void) { return net_hold; }
+
 /* ---- Close (work thread) ---- */
 
 /* The order matters: socket first, the PPP thread before its device goes, KOS net before libppp, the modem hang-up last. Each step clears its flag, so
