@@ -500,34 +500,30 @@ class A30PackageTests(unittest.TestCase):
         cls.inv = json.loads((A30 / "campaign/inventory.json").read_text())
         cls.audit = json.loads((A30 / "campaign/runtime_audit.json").read_text())
 
-    def test_every_placed_dead_biped_is_a_body(self):
+    def test_every_placed_dead_biped_is_a_body_but_the_pod_crew(self):
         dead = [p for p in self.inv["bipeds"] if p["flags"] & 1]
         self.assertEqual(b"DCBD", self.header)
         self.assertEqual(18, len(dead))                       # 14 automatic + pilot_intro + dead_marine_1..3
-        self.assertEqual(len(dead), len(self.rows))
-        self.assertEqual(8 + 60 * len(dead), self.size)
+        # her saved editor profile (2026-11-20 marines, 2026-11-22 pilot: the pod with everyone in it removed for performance, F-A30A-POD-HIDE) hides those four: no row
+        self.assertEqual(14, len(self.rows))
+        self.assertEqual(8 + 60 * 14, self.size)
         self.assertEqual(14, sum(1 for r in self.rows if not r[7] & pb.FLAG_NOT_AUTOMATIC))
-        self.assertEqual({"pilot_intro", "dead_marine_1", "dead_marine_2", "dead_marine_3"},
-                         {self.inv["object names"][r[0]]["name"] for r in self.rows if r[7] & pb.FLAG_NOT_AUTOMATIC})
-        self.assertEqual(18, len(self.audit["placed_bodies"]))
+        self.assertEqual(set(), {self.inv["object names"][r[0]]["name"] for r in self.rows if r[0] >= 0 and r[7] & pb.FLAG_NOT_AUTOMATIC})
+        self.assertEqual(18, len(self.audit["placed_bodies"]))   # one note per biped, the four hidden ones say so
+        hidden = [n for n in self.audit["placed_bodies"] if "hidden by the editor pin" in n]
+        self.assertEqual(["pilot_intro", "dead_marine_1", "dead_marine_2", "dead_marine_3"], [n.split(":")[0] for n in hidden])
 
     def test_bodies_are_split_over_the_two_bsps(self):
-        self.assertEqual({0: 9, 1: 9}, {b: sum(1 for r in self.rows if r[2] == b) for b in (0, 1)})
+        self.assertEqual({0: 5, 1: 9}, {b: sum(1 for r in self.rows if r[2] == b) for b in (0, 1)})   # (was 9 + 9 with the pod crew: pilot + 3 marines, all in a30_a)
         for r in self.rows:
             if not r[7] & pb.FLAG_ATTACHED:
                 self.assertEqual(r[2], 0 if r[3] > -200.0 else 1, r)   # a30_a lies at x > -200, a30_b below (the .pl split)
 
-    def test_setup_dead_attaches_the_four_bodies_to_the_crashed_pod(self):
-        pod = next(s for s in self.inv["scenery"] if s["name"] >= 0 and self.inv["object names"][s["name"]]["name"] == "pod_of_death")
-        attached = [r for r in self.rows if r[7] & pb.FLAG_ATTACHED]
-        self.assertEqual(4, len(attached))
-        for r in attached:
-            self.assertLess(math.dist(r[3:6], pod["position"]), 3.0, r)   # the markers are within 1.5 wu of the pod's origin
-            self.assertEqual(0, r[2])
-        by_name = {self.inv["object names"][r[0]]["name"]: r for r in attached}
-        self.assertEqual((1305, b"death_pose"), (by_name["pilot_intro"][8], by_name["pilot_intro"][9].rstrip(b"\0")))
-        self.assertEqual({b"death_pose_1", b"death_pose_2"}, {by_name[n][9].rstrip(b"\0") for n in ("dead_marine_1", "dead_marine_2", "dead_marine_3")})
-        self.assertEqual({2828}, {by_name[n][8] for n in ("dead_marine_1", "dead_marine_2", "dead_marine_3")})
+    def test_setup_dead_attaches_nobody_to_the_removed_crashed_pod(self):
+        # her saved profile removes the pod and everyone in it (pod_of_death scenery:172 disabled + Draw: off, pilot_intro, dead_marine_1..3 disabled): no body is left to hang at its
+        # markers, and setup_dead / death_pod_load only name them in ops that bake into bodies.bin or object_destroy, which need no row (campaign_object_alive of a name with no row)
+        self.assertEqual([], [r for r in self.rows if r[7] & pb.FLAG_ATTACHED])
+        self.assertEqual([], [r for r in self.rows if r[0] >= 0 and self.inv["object names"][r[0]]["name"] in ("pilot_intro", "dead_marine_1", "dead_marine_2", "dead_marine_3")])
         notes = [a["adaptation"] for a in self.audit["approximations"] if a["script"] == "setup_dead"]
         self.assertEqual(8, sum("(campaign/bodies.bin)" in n for n in notes))              # 4 objects_attach + 4 custom_animation
         self.assertEqual(4, sum(n.startswith("ai_disregard of the placed-dead body") for n in notes))
@@ -665,6 +661,23 @@ class A30SpawnAudit(unittest.TestCase):
         self.assertIn(f"19 placed = {19 - off.get('weapon', 0)} automatic", text["count:weapon"])
         self.assertIn(f"4 placed = {4 - off.get('machine', 0)} automatic", text["count:machine"])
         self.assertIn(f"1 placed = {1 - off.get('control', 0)} automatic", text["count:control"])
+
+    def test_the_removed_pod_and_its_crew_are_pin_disabled_not_missing(self):
+        # her saved profile removes pod_of_death (scenery:172) and pilot_intro / dead_marine_1..3 (F-A30A-POD-HIDE): the audit counts them as the map's own pin, not as gaps or failures
+        self.assertEqual([], [r for r in self.rows if r[0] == "placements" and r[1] == "scenery:172"])
+        count = {r[1]: r for r in self.rows if r[0] == "placements" and r[1].startswith("count:")}["count:scenery"]
+        self.assertEqual("ok", count[2], count)
+        placements = json.loads((A30 / "placements.json").read_text())
+        self.assertTrue(next(p for p in placements if p["id"] == "scenery:172")["pl_disabled"])
+        dead = [r for r in self.rows if r[0] == "bipeds" and r[1] == "dead"][0]
+        self.assertEqual("ok", dead[2], dead)
+        self.assertIn("4 hidden by the map's pin", dead[3])
+
+    def test_only_body_ops_excuse_a_named_pin_disabled_placement(self):
+        # a script that creates / destroys / reads the object itself still fails: it would need the placement the pin removed
+        self.assertEqual(("objects_attach", "objects_detach", "custom_animation", "ai_disregard"), self.audit.BAKED_REF_OPS)
+        for op in ("object_create", "object_create_anew", "object_destroy", "object_teleport", "device_set_position"):
+            self.assertNotIn(op, self.audit.BAKED_REF_OPS)
 
     def test_pickup_slots_hold_the_crash_site_cluster_and_the_resident_drops(self):
         cluster = [r for r in self.rows if r[1] == "resident"][0]

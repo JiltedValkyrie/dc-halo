@@ -36,6 +36,10 @@ WPN_ITEM_HEALTH, WPN_ITEM_SHIELD, WPN_ITEM_GRENADE, WPN_ITEM_WEAPON, WPN_ITEM_AM
 PICKUP_RADIUS = 3.0   # src/level.c populate_pickups: dx*dx+dy*dy > 9 -> not spawned yet
 
 # GAPs that are decisions, with their causes. A GAP not listed here fails --strict.
+# Script calls that need no object: the bake puts an attached body at its parent's marker (campaign/bodies.bin), plays its clip from the same row and the port's AI never perceives a body.
+# A scenery placement the map's pin disabled is no gap when every call naming it is one of these (a30 pod_of_death: only setup_dead's four objects_attach name it).
+BAKED_REF_OPS = ("objects_attach", "objects_detach", "custom_animation", "ai_disregard")
+
 KNOWN = {
     "scenery:469": "palette type -1: OpenCE objects.c object_new_from_scenario creates no object for a placement with no palette entry (not a missing spawn)",
     "bipeds:shotgun": "a living scripted biped (the tutorial shotgun marine of a cutscene prop): no unit object in the port",
@@ -114,6 +118,7 @@ def run(root, map_name="a30"):
     """-> list of (section, key, status, text); status 'ok', 'gap' (a decision listed in KNOWN) or 'FAIL'."""
     inv, scripts, placements, audit, weapons, objects_blob, bodies_blob, pl = load(root)
     out = []
+    refs = script_refs(scripts, inv)
 
     def add(section, key, ok, text, known=None):
         status = "ok" if ok else "gap" if (known or key) in KNOWN else "FAIL"
@@ -128,9 +133,9 @@ def run(root, map_name="a30"):
             continue
         c = counts.setdefault(r["kind"], {"total": 0, "automatic_in_pl": 0, "script_created_in_pl": 0, "no_model": 0, "in_two_bsps": 0, "pin_disabled": 0})
         c["total"] += 1
-        if r.get("pl_disabled") and r["name"] is None:
-            c["pin_disabled"] += 1   # the map's own editor pin took this placement out of the .pl on purpose (F-MAP-PIN-BAKE); a script-named one falls through and fails
-            continue
+        if r.get("pl_disabled") and (r["name"] is None or all(call in BAKED_REF_OPS for _, call in refs.get(r["name_index"], []))):
+            c["pin_disabled"] += 1   # the map's own editor pin took this placement out of the .pl on purpose (F-MAP-PIN-BAKE); a script-named one falls through and fails, unless
+            continue                 # the scripts only attach / pose bodies to it (BAKED_REF_OPS: her a30 pod, F-A30A-POD-HIDE)
         if r["model_tag"] is None:
             c["no_model"] += 1
             add("placements", r["id"], False, f"{r['id']} has no model (palette index {r['palette_index']})")
@@ -168,8 +173,9 @@ def run(root, map_name="a30"):
     # ---- bipeds
     dead = [p for p in inv["bipeds"] if p["flags"] & 1]
     body_count = struct.unpack_from("<I", bodies_blob, 4)[0] if bodies_blob else 0
-    add("bipeds", "dead", body_count == len(dead), f"{len(dead)} bipeds placed dead, {body_count} in bodies.bin (corpse pool bodies, pinned, never fade)")
-    refs = script_refs(scripts, inv)
+    hidden = {int(r["id"].split(":")[1]) for r in placements if r["kind"] == "biped" and r.get("pl_disabled")}   # map_pin keeps only HIDDEN_BODY_NAMES disabled: no body row on purpose
+    shown = sum(1 for i, p in enumerate(inv["bipeds"]) if p["flags"] & 1 and i not in hidden)
+    add("bipeds", "dead", body_count == shown, f"{len(dead)} bipeds placed dead, {len(dead) - shown} hidden by the map's pin, {body_count} in bodies.bin (corpse pool bodies, pinned, never fade)")
     named = {r["named"]: r for r in audit["spawns"] if isinstance(r, dict) and r.get("named")} if isinstance(audit["spawns"], list) else {}
     for i, p in enumerate(inv["bipeds"]):
         if p["flags"] & 1:

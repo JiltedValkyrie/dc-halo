@@ -91,6 +91,8 @@ class ProfileAndBake(unittest.TestCase):
             raw = json.loads(path.read_text(encoding="utf-8"))
             for r in raw["placements"]:
                 if r.get("draw_off"):
+                    if (path.name, r["kind"], r["model_tag"]) == ("a30.json", "scenery", 29):
+                        continue   # her 2026-11-22 save: the a30 crashed escape pod (pod_of_death) ticked Draw: off, removed for performance
                     self.assertEqual((path.name, r["kind"], r["model_tag"]), (path.name, "machine", 1675))
 
 

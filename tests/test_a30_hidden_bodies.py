@@ -1,5 +1,5 @@
-"""F-A30A-POD-HIDE (her ruling 2026-11-20): the a30 pod and the three dead marines in it are hidden in her editor profile. map_pin keeps `disabled` on exactly a30's
-dead_marine_1..3, build_bodies leaves them out of campaign/bodies.bin (placed_bodies.body_table `hidden`); every other row and map is as before."""
+"""F-A30A-POD-HIDE (her ruling 2026-11-20, her 2026-11-22 save adds the pilot): the a30 pod and everyone in it (pilot_intro, dead_marine_1..3) are hidden in her editor profile. map_pin keeps
+`disabled` on exactly those four rows of a30, build_bodies leaves them out of campaign/bodies.bin (placed_bodies.body_table `hidden`); every other row and map is as before."""
 import sys
 import unittest
 from pathlib import Path
@@ -9,7 +9,7 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import cutscene_profiles as cp  # noqa: E402
 import placed_bodies as pb  # noqa: E402
 
-NAMES = ("dead_marine_1", "dead_marine_2", "dead_marine_3")
+NAMES = ("pilot_intro", "dead_marine_1", "dead_marine_2", "dead_marine_3")
 
 
 def pin_of(map_name, rows):
@@ -24,13 +24,13 @@ def pin_of(map_name, rows):
 
 class Pin(unittest.TestCase):
     def rows(self):
-        return [{"kind": "biped", "block_index": 13 + i, "name": n, "disabled": True} for i, n in enumerate(NAMES)] + [
+        return [{"kind": "biped", "block_index": 12 + i, "name": n, "disabled": True} for i, n in enumerate(NAMES)] + [
             {"kind": "biped", "block_index": 20, "name": "marine_armored #9", "disabled": True}]
 
-    def test_a30_keeps_only_the_three_named_bodies_disabled(self):
+    def test_a30_keeps_only_the_four_named_bodies_disabled(self):
         pin = pin_of("a30", self.rows())
-        self.assertEqual([bool(r["disabled"]) for r in pin["placements"]], [True, True, True, False])
-        self.assertEqual(cp.hidden_bodies(pin), {13, 14, 15})
+        self.assertEqual([bool(r["disabled"]) for r in pin["placements"]], [True, True, True, True, False])
+        self.assertEqual(cp.hidden_bodies(pin), {12, 13, 14, 15})
 
     def test_other_maps_keep_the_actors_rule(self):
         pin = pin_of("b30", self.rows())

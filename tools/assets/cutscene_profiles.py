@@ -2154,9 +2154,10 @@ def load_selected_build_profile(assets: Path | None = None, project_dir: Path | 
 # ACTORS ARE NEVER REMOVED BY A PIN (her ruling 2026-11-04 "keep the spawns", 1:1 gameplay): in a non-a10 map's pin every spawn row and every biped / vehicle placement row loses its
 # `disabled` flag before the bake. Scenery, light fixtures, LOD, cutscene-hidden, offsets, cull, halo and Card rows apply as saved. (a10 has its own pin and path.)
 ACTOR_PLACEMENT_KINDS = ("biped", "vehicle")
-# The one exception (her ruling 2026-11-20, F-A30A-POD-HIDE: the crashed pod and the three dead marines in it cost frame rate at the a30 start): a30's `dead_marine_1..3` rows keep
-# their `disabled` flag, and convert_campaign.build_bodies leaves those three out of campaign/bodies.bin. Named rows of one map only: every other map and every other row is as before.
-HIDDEN_BODY_NAMES = {"a30": ("dead_marine_1", "dead_marine_2", "dead_marine_3")}
+# The one exception (her ruling 2026-11-20, F-A30A-POD-HIDE: the crashed pod and the three dead marines in it cost frame rate at the a30 start; her 2026-11-22 save also took the pilot out
+# of it, Recommended Settings ship it): a30's `pilot_intro` and `dead_marine_1..3` rows keep their `disabled` flag, and convert_campaign.build_bodies leaves those four out of
+# campaign/bodies.bin (a pilot left in would hang at the removed pod's driver marker). Named rows of one map only: every other map and every other row is as before.
+HIDDEN_BODY_NAMES = {"a30": ("pilot_intro", "dead_marine_1", "dead_marine_2", "dead_marine_3")}
 
 
 def map_pin(map_name: str, assets: Path | None = None) -> dict | None:

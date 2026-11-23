@@ -177,8 +177,10 @@ class OnTheRealBsp(unittest.TestCase):
         yaw, pitch, roll = pod["rot"]
         cy, sy, cp, sp, cr, sr = math.cos(yaw), math.sin(yaw), math.cos(pitch), math.sin(pitch), math.cos(roll), math.sin(roll)
         cls.R = np.array([[cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr], [sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr], [-sp, cp * sr, cp * cr]])
+        # the replay places the pod itself even when her saved profile removes it (pod_of_death scenery:172 disabled + Draw: off, F-A30A-POD-HIDE, 2026-11-20 / 11-22): the boxes are what a
+        # profile that puts the pod back plays, and a disabled row has no "bsps", so the pod is taken as a30_a by name (the start lies in its hull)
         cls.scenery = [("%d %f %f %f %f %f %f\n" % (e["model_tag"], *e["pos"], *e["rot"])) for e in rows
-                       if "a30_a" in e["bsps"] and e["model_tag"] is not None and not e.get("pl_disabled") and e["kind_id"] in (0, 6, 7)]
+                       if ("a30_a" in e["bsps"] or e is pod) and e["model_tag"] is not None and (not e.get("pl_disabled") or e is pod) and e["kind_id"] in (0, 6, 7)]
         old_oc, old_of = A30 / "campaign/objcoll.pak", A30 / "campaign/objfeat.pak"
         new_oc, new_of, _ = bc.simplify_paks(old_oc.read_bytes(), old_of.read_bytes(), "a30")
         cls.box_paks = (Path(cls.tmp) / "box_oc.pak", Path(cls.tmp) / "box_of.pak")
