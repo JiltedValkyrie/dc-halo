@@ -425,7 +425,12 @@ int menu_net_room(void) {
 
 #if DCE_OPENCE
 int menu_net_crossplay(menu_t *m, int enabled) {
-    if (!m || native || lobby.preparing || np.opened || net_link_state() != NET_L_DOWN) return -1;
+    if (!m || native || lobby.preparing || np.opened || net_link_state() != NET_L_DOWN) {
+#if SERIAL_VERBOSE
+        if (m) printf("XPGATE crossplay toggle refused: lobby=%d preparing=%d opened=%d link=%d\n", native != NULL, (int)lobby.preparing, (int)np.opened, net_link_state());   /* a press, not a frame */
+#endif
+        return -1;
+    }
     m->mp_native = enabled != 0;
     memset(&m->mp_net, 0, sizeof m->mp_net);
     return 0;
@@ -867,6 +872,21 @@ void menu_net_leave(void) {
 }
 
 void menu_directory_refresh(menu_t *m) {
+#if SERIAL_VERBOSE
+    /* XPGATE: why a list request does nothing or takes the DCE list (her b22 0157: after a leave the list never came back, no row said why). One row a press / page entry. */
+    if(m)printf("XPGATE list request: crossplay=%d lobby=%d preparing=%d opened=%d link=%d provider=%u\n",menu_mp_crossplay_on(m),
+#if DCE_OPENCE
+        native!=NULL,
+#else
+        0,
+#endif
+        (int)lobby.preparing,(int)np.opened,net_link_state(),
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+        (unsigned)crossplay_provider_view()->state);
+#else
+        0u);
+#endif
+#endif
     if(!m||lobby.preparing||np.opened)return;
 #if DCE_OPENCE
     if(native)return;

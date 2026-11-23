@@ -322,7 +322,14 @@ class BspArena(unittest.TestCase):
         self.assertIn("BSP_ARENA_MAP(map_current()) && campaign_bsp_placeholder_size >= n && campaign_bsp_placeholder_size - n <= BSP_ARENA_WASTE(map_current())", take)   # the chain's rule is still there
         scene = LEVEL[LEVEL.index("static int play_campaign_scene(unsigned scene,const video_t *video) {"):]
         scene = scene[:scene.index("\n}\n")]
-        self.assertIn("x10_swap=0;   /* #436", scene)   # gameplay loads after the scene use the arena as before
+        self.assertNotIn("loading_set_crumb", scene)
+        self.assertNotIn("loading_show_now", scene)
+        shown = scene.index('loading_show("Drawing first scene frame",bsp_name)')
+        ended = scene.index("loading_set_hold_fill(0,0);\n            uint64_t resumed")
+        self.assertLess(shown, ended)   # still under the fill
+        self.assertEqual(scene.count("Drawing first scene frame"), 1)
+        for step in ("1 unload old set", "2 hold next BSP", "3 load set", "7 swap done, models next"):
+            self.assertIn('SWAP_CRUMB("' + step + '",bsp_name)', scene)   # the serial row and crash-page crumb stay
 
     def test_wiring(self):
         self.assertIn("#define BSP_ARENA 1", LEVEL)

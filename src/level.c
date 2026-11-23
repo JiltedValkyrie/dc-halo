@@ -45881,10 +45881,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
 #if SERIAL_VERBOSE
             cine_vram_row(scene);   /* #151 */
 #endif
-#if SERIAL_VERBOSE
-            if(loaded) loading_set_crumb(1);   /* #436: the swap's last step stays on the screen (photograph a freeze): each step below names itself, with VRAM and RAM free */
-            SWAP_CRUMB("1 unload old set",bsp_name);
-#endif
+            SWAP_CRUMB("1 unload old set",bsp_name);   /* #436: the serial row and the crash page crumb only; no screen crumb flag (it turned the held fade colour into full loading screens on PARITYTEST: her b22 0910 log, 7 screens at the a10_space -> a10b swap) */
             if(loaded) { if(!(x10_swap&1u)) loading_set_hold_fill(1,frame->fade_argb);render_drain();unload_assets();SWAP_CRUMB("2 hold next BSP",bsp_name);campaign_bsp_hold_named(bsp_name); }   /* the old BSP's block is free: keep it for the next one before the scene's other loads */
             else { level_pvr_start(video);video_setup(video);hud_init(); }
             SWAP_CRUMB("3 load set",bsp_name);
@@ -46043,6 +46040,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
          * Released after the switch tick's music has started, so that cue and the pictures begin together. The first load restarts
          * the clock (audio has not started); a later one shifts the SYNC wall clock by the held time. No a10 dialogue line crosses a
          * switch (x10 1305 / 3382 / 5854, x30 483); a music loop already playing runs on through the load. */
+        if(first_frame) loading_show("Drawing first scene frame",bsp_name);   /* still under the held fade colour: after loading_set_hold_fill(0,0) this drew a real loading screen between the swap and the first frame */
         if(first_frame) {
             loading_set_hold_fill(0,0);
             uint64_t resumed=timer_ms_gettime64();
@@ -46111,7 +46109,6 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
         if(frame->fp_object!=UINT32_MAX && cinematic_first_person(frame,cam,&yaw,&pitch,&camera_roll)) { frame_fov=1.22173048f;cinematic_note_eye(cam); }   /* 70 degrees */
         float fov=frame_fov;if(fov<.2f || fov>2.8f) fov=1.22173048f;
         focal=cutscene_focal(fov);   /* OpenCE's 0.85 adjusted field of view tangent (render_cameras.c:298) */
-        if(first_frame) loading_show("Drawing first scene frame",bsp_name);
         if(!CPERF_OFF(CP_SOUND)) {   /* CINEMA PERF: the per frame sound work (dialogue streaming, dialogue_poll, stays) */
         PROFILE_JOB(FP_AUDIO, cinematic_footsteps(frame,dt));
         PROFILE_JOB(FP_AUDIO, cinematic_dialogue_space(frame));
