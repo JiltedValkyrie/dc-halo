@@ -30,7 +30,8 @@ def function(source, signature):
 #   gameplay.c / gameplay.h 4c6998b1: #385 grenade thrown from the left hand (gren hand_set / hand[3]); campaign only in effect, MP state shape grows the same 384 B
 #   level.c 26 campaign-token steps after b95f50fd (ocean, sky, torch, bump, grenades, AI, BSP chunks, disc heal; e8ec35aa #450 and ff9ab7e7 and d69c6b34 are MP / menu edits with campaign behaviour unchanged): newest moved to f2b0264d.
 #   gameplay.c / gameplay.h: f52e3472 F-AI-RATE-TIER phase 1 (her order, campaign enemy walk steps).
-BASELINES = {"src/level.c": "f2b0264d", "src/gameplay.c": "f52e3472", "src/gameplay.h": "f52e3472"}
+#   level.c 12c7d9d5: the full-suite series (sky eye uses the shaken view F-VIEW-SHAKE D2, #470 grenade lights / fire quad, SH4ZAM conversions, disc heal probe routed); newest moved to 12c7d9d5.
+BASELINES = {"src/level.c": "12c7d9d5", "src/gameplay.c": "f52e3472", "src/gameplay.h": "f52e3472"}
 
 
 def campaign_tokens(cc, text, file):
