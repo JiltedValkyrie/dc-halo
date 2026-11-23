@@ -86,8 +86,8 @@
 "tr": " Setze mehr Bots unter KADER ein."
 },
 {
-"text": " Some weapons swapped for their closest match.",
-"tr": " Einige Waffen durch die ähnlichste ersetzt."
+"text": " Some weapons swapped.",
+"tr": " Einige Waffen ersetzt."
 },
 {
 "text": " Starts as a stranger. A keeps this friend, B goes back to the code.",
@@ -1218,6 +1218,10 @@
 "tr": "KONSOLE"
 },
 {
+"text": "CONSOLE LIST",
+"tr": "KONSOLENLISTE"
+},
+{
 "text": "CONTINUE",
 "tr": "WEITER"
 },
@@ -1400,6 +1404,10 @@
 {
 "text": "Connection lost. JOIN to try again.",
 "tr": "Verbindung verloren. BEITRETEN für einen neuen Versuch."
+},
+{
+"text": "Console matches are unavailable.",
+"tr": "Konsolen-Matches sind nicht verfügbar."
 },
 {
 "text": "Consoles on the same network.",
@@ -1672,10 +1680,6 @@
 {
 "text": "Disc %d.",
 "tr": "Disc %d."
-},
-{
-"text": "Disconnect before changing this setting.",
-"tr": "Trenne die Verbindung, bevor du diese Einstellung änderst."
 },
 {
 "text": "Dreamcast consoles only. Bots and every map.",
@@ -3646,6 +3650,22 @@
 "tr": "LEITUNG BELEGT"
 },
 {
+"text": "ALLOW MODEM",
+"tr": "MODEM ERLAUBEN"
+},
+{
+"text": "Dial-up players can join: 4 players, no vehicles.",
+"tr": "Einwahl-Spieler können beitreten: 4 Spieler, keine Fahrzeuge."
+},
+{
+"text": "Only broadband players can join.",
+"tr": "Nur Breitband-Spieler können beitreten."
+},
+{
+"text": "A phone line plays one-on-one: Slayer to 10.",
+"tr": "Per Telefonleitung: eins gegen eins, Slayer bis 10."
+},
+{
 "text": "PINK",
 "tr": "ROSA"
 },
@@ -3760,6 +3780,10 @@
 {
 "text": "Play a match on a Halo 2 map.",
 "tr": "Spiele ein Match auf einer Halo-2-Karte."
+},
+{
+"text": "Play consoles that have online setup.",
+"tr": "Spiele mit Konsolen, die online eingerichtet sind."
 },
 {
 "text": "Play people online.",
@@ -4975,8 +4999,8 @@
 "tr": "Das ganze Level beginnt von vorn."
 },
 {
-"text": "This connection hides your address. Use FIND MATCH to host.",
-"tr": "Diese Verbindung verbirgt deine Adresse. Nutze MATCH SUCHEN zum Hosten."
+"text": "This connection hides your address. Use CONSOLE LIST to host.",
+"tr": "Diese Verbindung verbirgt deine Adresse. Nutze KONSOLENLISTE zum Hosten."
 },
 {
 "text": "This disc cannot go online. LOCAL (LAN) still works.",

@@ -114,8 +114,14 @@ int main(void) {
     CHECK(l[0].host_phase == NET_PRE_RUN && net_play_guests(&l[0].play) == 1 && l[1].game[0].phase == NET_PRE_RUN);
     CHECK(l[2].play.s.state != NET_S_JOINED);
 
-    /* Dial-up: a modem guest in a broadband lobby applies the mode: 4 players, bots trimmed, listed as such. */
-    reset(); host(NET_LINK_BBA, 7); CHECK(l[0].roster.bots == 7 && !l[0].roster.flags);
+    /* F-DC-HOST-BBA-LIST: ALLOW MODEM off (the default): a modem guest is refused FULL, the broadband lobby is as it was. */
+    reset(); host(NET_LINK_BBA, 7);
+    join(1, NET_LINK_MODEM);
+    CHECK(net_play_status(&l[1].play, net_link_ms()) == NET_PLAY_REFUSED && l[1].play.s.reason == NET_R_FULL && net_play_guests(&l[0].play) == 0 && !l[0].roster.flags && l[0].roster.bots == 7);
+    join(2, NET_LINK_BBA); CHECK(l[0].roster.humans == 2 && l[0].roster.bots == 6 && !l[0].roster.flags);
+    /* Dial-up: ALLOW MODEM on, the dial-up limits from the first console: 4 players, bots trimmed, listed as such. */
+    reset(); host(NET_LINK_BBA, 7); l[0].play.allow_modem = 1; frames(10);
+    CHECK(l[0].roster.flags == NET_LIMIT_DIALUP && l[0].roster.humans == 1 && l[0].roster.bots == 3 && l[0].roster.capacity == 4);
     join(1, NET_LINK_MODEM);
     CHECK(l[0].roster.flags == NET_LIMIT_DIALUP && l[0].roster.humans == 2 && l[0].roster.bots == 2 && l[0].roster.capacity == 4);
     CHECK(l[1].roster.flags == NET_LIMIT_DIALUP && l[1].roster.bots == 2);
@@ -123,26 +129,28 @@ int main(void) {
     join(3, NET_LINK_BBA); CHECK(l[0].roster.humans == 4 && l[0].roster.bots == 0);
     join(4, NET_LINK_BBA); CHECK(net_play_status(&l[4].play, net_link_ms()) == NET_PLAY_REFUSED && l[4].play.s.reason == NET_R_FULL);
     leave(4);
-    /* The modem leaves: broadband again, bots back. */
-    leave(1); CHECK(!l[0].roster.flags && l[0].roster.humans == 3 && l[0].roster.bots == 5);
+    /* The modem leaves: the room stays a dial-up room (nobody is cut when another modem comes), bots as the 4 allow. */
+    leave(1); CHECK(l[0].roster.flags == NET_LIMIT_DIALUP && l[0].roster.humans == 3 && l[0].roster.bots == 1);
 
     /* Vehicles on, 3 broadband consoles here: a modem console cannot join, the match stays as it is. */
-    reset(); host(NET_LINK_BBA, 0); l[0].play.vehicles = 1;
+    reset(); host(NET_LINK_BBA, 0); l[0].play.vehicles = 1;   /* ALLOW MODEM off */
     join(1, NET_LINK_BBA); join(2, NET_LINK_BBA);
     join(3, NET_LINK_MODEM);
     CHECK(net_play_status(&l[3].play, net_link_ms()) == NET_PLAY_REFUSED && l[3].play.s.reason == NET_R_FULL && net_play_guests(&l[0].play) == 2 && !(l[0].roster.flags & NET_LIMIT_DIALUP));
     leave(3);
-    /* Vehicles on with one modem: 2 players, no bots. */
-    reset(); host(NET_LINK_BBA, 3); l[0].play.vehicles = 1;
+    /* Vehicles on with one modem: 2 players, no bots (the menu never asks for vehicles with ALLOW MODEM on; the rule holds if it did). */
+    reset(); host(NET_LINK_BBA, 3); l[0].play.vehicles = 1; l[0].play.allow_modem = 1;
     join(1, NET_LINK_MODEM);
     CHECK(l[0].roster.flags == (NET_LIMIT_DIALUP | NET_LIMIT_VEHICLES) && l[0].roster.humans == 2 && l[0].roster.bots == 0 && l[0].roster.capacity == 2);
     join(2, NET_LINK_BBA); CHECK(net_play_status(&l[2].play, net_link_ms()) == NET_PLAY_REFUSED && net_play_guests(&l[0].play) == 1);
 
-    /* A modem host: one guest, bots up to the rule. */
+    /* A modem host: 1 vs 1, one guest, no bots even when the menu asked for them (the menu asks for none). */
     reset(); host(NET_LINK_MODEM, 7);
-    CHECK(l[0].roster.flags == NET_LIMIT_DIALUP && l[0].roster.capacity == 2 && l[0].roster.bots == 3);
-    join(1, NET_LINK_BBA); CHECK(l[0].roster.humans == 2 && l[0].roster.bots == 2);
+    CHECK(l[0].roster.flags == (NET_LIMIT_DIALUP | NET_LIMIT_ONE_V_ONE) && l[0].roster.capacity == 2 && l[0].roster.bots == 1);
+    join(1, NET_LINK_BBA); CHECK(l[0].roster.humans == 2 && l[0].roster.bots == 0);
     join(2, NET_LINK_BBA); CHECK(net_play_status(&l[2].play, net_link_ms()) == NET_PLAY_REFUSED && l[2].play.s.reason == NET_R_FULL);
+    /* the same room takes a modem guest too (a modem host is not gated by ALLOW MODEM) */
+    reset(); host(NET_LINK_MODEM, 0); join(1, NET_LINK_MODEM); CHECK(net_play_guests(&l[0].play) == 1 && l[0].roster.bots == 0);
 
     /* Roster wire: bad messages leave the old list. */
     {

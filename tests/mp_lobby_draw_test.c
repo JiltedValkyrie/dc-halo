@@ -26,12 +26,19 @@ int main(void) {
     menu_draw_info_t info = {0}; info.version = "test"; info.save_message = "";
     for (int theme = 0; theme < 2; theme++) {
         m.theme = theme;
-        m.page = PAGE_MP_HUB; m.mp_hub_row = MP_HUB_FIND; text[0] = 0;
+        m.page = PAGE_MP_HUB; m.mp_hub_row = MP_HUB_CONSOLE; text[0] = 0;
         CHECK(menu_draw_page(&sink, &m, &info) == 1);
-        CHECK(strstr(text,"FIND MATCH") && strstr(text,"LOCAL") && strstr(text,"HEAD-TO-HEAD"));
+        CHECK(strstr(text,"CONSOLE LIST") && strstr(text,"LOCAL") && strstr(text,"HEAD-TO-HEAD") && !strstr(text,"ONLINE SETUP"));   /* ONLINE SETUP is the CONSOLE LIST page's row, not the hub's */
+        CHECK((strstr(text,"FIND MATCH") != NULL) == (DCE_OPENCE != 0));   /* FIND MATCH (the crossplay list) is shown in a crossplay image only: hidden, no faint row (her 11-05 rule) */
         m.page = PAGE_MP_KIND; m.mp_kind = MP_KIND_FIND; text[0] = 0;
         CHECK(menu_draw_page(&sink, &m, &info) == 1);
-        CHECK((strstr(text,"CROSSPLAY") != NULL) == (DCE_OPENCE != 0) && strstr(text,"JOIN") && strstr(text,"HOST"));   /* no PC CROSSPLAY row without MP_OPENCE */
+        CHECK(strstr(text,"CONSOLE LIST") && !strstr(text,"CROSSPLAY") && strstr(text,"JOIN") && strstr(text,"HOST"));   /* native admission off: the console list, never a CROSSPLAY row */
+#if DCE_OPENCE
+        m.mp_native = 1; text[0] = 0;
+        CHECK(menu_draw_page(&sink, &m, &info) == 1);
+        CHECK(strstr(text,"FIND MATCH") && !strstr(text,"CROSSPLAY") && !strstr(text,"ONLINE SETUP") && strstr(text,"JOIN") && strstr(text,"HOST"));   /* FIND MATCH: JOIN, HOST only */
+        m.mp_native = 0;
+#endif
         m.mp_kind = MP_KIND_LAN; text[0] = 0;
         CHECK(menu_draw_page(&sink, &m, &info) == 1);
         CHECK(strstr(text,"CROSSPLAY") && strstr(text,"JOIN") && strstr(text,"HOST"));

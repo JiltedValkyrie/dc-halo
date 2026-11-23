@@ -55,6 +55,13 @@ uint32_t net_link_gateway(void);
 int net_aux_send(uint32_t ip, uint16_t port, const void *buf, unsigned len);
 int net_aux_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port);
 void net_aux_close(void);
+/* F-DC-HOST-BBA-LIST: the LOCAL (LAN) beacon socket (src/net_lan_beacon.h), a third UDP socket beside the game socket and the lookup socket, BBA only, opened on demand. net_lan_open(port)
+ * binds it for listening (the JOIN list), 0 = send only on any local port (the host's beacon); net_lan_send is one datagram to the whole subnet (255.255.255.255:port, KOS sends it as an
+ * ethernet broadcast); net_lan_recv as net_aux_recv. All -1 off the BBA or when not NET_L_UP; closed by net_lan_close and by the link close. Game thread only, never blocks. */
+int net_lan_open(uint16_t listen_port);
+int net_lan_send(uint16_t port, const void *buf, unsigned len);
+int net_lan_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port);
+void net_lan_close(void);
 /* Moves the socket to another local port while NET_L_UP (HOST 5150 <-> JOIN 5151), the line stays up: no second dial. -1 when not up, or the bind failed
  * (then NET_L_FAILED, NET_E_BIND). */
 int net_link_set_port(uint16_t port);

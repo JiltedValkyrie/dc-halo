@@ -38,6 +38,8 @@ void net_link_close(void) { ++closes;link_state=NET_L_CLOSING; }
 int net_link_ppp_load(void) { return -1; }
 uint32_t net_link_ms(void) { return now; }
 int mp_data_begin(int map) { (void)map; ++forbidden;return -1; }
+uint32_t mp_data_build(void) { return 1u; }   /* menu_net.c's LOCAL (LAN) list reads them (F-DC-HOST-BBA-LIST) */
+uint32_t mp_data_map_crc(int map) { (void)map; return 1u; }
 int mp_data_poll(mp_data_result_t *d) { (void)d;++forbidden;return -1; }
 int mp_data_begin_native(int map,opence_verified_content_t *out) {
     CHECK(map==MAP_MP_DEFAULT); if (data_job) return -1;
@@ -152,17 +154,18 @@ static void setup(menu_t *m) {
     menu_net_leave();   /* the visit before ends (DISCONNECT or B on the hub); the next first network page dials again (connect-first) */
     link_state=NET_L_DOWN;data_fail=cancelled=reject_host=fail_transport=0;data_ticks=4;
     menu_init(m);m->page=PAGE_MAIN;tick(m);   /* a frame off the network pages: the next entry is a first entry */
-    m->page=PAGE_MP_KIND;m->mp_kind=MP_KIND_FIND;m->mp_kind_row=MP_KIND_XPLAY;
+    m->page=PAGE_MP_KIND;m->mp_kind=MP_KIND_LAN;m->mp_kind_row=MP_KIND_JOIN;   /* v1f: FIND MATCH has no CROSSPLAY row (F-MP-CONSOLE-LIST); the held link is dialled by LOCAL (LAN)'s page, the visit then goes back to the hub */
     const uint8_t digits[]={0,1,0,0,0,0,0,0,0,0,0,1,0,5,1,5,0};memcpy(m->mp_join_digits,digits,sizeof digits);
     /* F-NET-CONNECT-FIRST: the first network page opens the one held link on its first frame: DOWN -> STARTING, and it stays STARTING
      * over these frames while it dials. */
     tick(m);CHECK(link_state==NET_L_STARTING);
     for(unsigned i=0;i<3;i++) { tick(m); }
     CHECK(link_state==NET_L_STARTING);
-    /* F-NET-STARTING-REFUSAL: the CROSSPLAY toggle is refused while it dials; the pop-up says so and the value does not flip. */
-    CHECK(!m->mp_native);tap(m,INPUT_RIGHT);CHECK(!m->mp_native && !m->dirty && says(m,MENU_POP_CONNECTING,STILL_CONNECTING));dismiss(m);
+    /* F-NET-STARTING-REFUSAL: the hub's FIND MATCH (native admission on) is refused while the held link dials; the pop-up says so and the value does not flip. */
+    m->page=PAGE_MP_HUB;m->mp_hub_row=MP_HUB_FIND;
+    CHECK(!m->mp_native);tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_HUB);CHECK(!m->mp_native && !m->dirty && says(m,MENU_POP_CONNECTING,STILL_CONNECTING));dismiss(m);
     link_state=NET_L_UP;   /* the bring-up has finished: STARTING -> UP */
-    CHECK(!m->mp_native);tap(m,INPUT_RIGHT);CHECK(m->mp_native && !m->dirty);
+    CHECK(!m->mp_native);tap(m,INPUT_ACCEPT);CHECK(m->mp_native && !m->dirty && m->page==PAGE_MP_KIND && m->mp_kind==MP_KIND_FIND);
     m->mp_kind_row=MP_KIND_HOST;tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_KIND && !active);
     m->page=PAGE_MP;m->mp_row=MP_ROW_START;tap(m,INPUT_ACCEPT);
     CHECK(m->page==PAGE_MP && !active); /* stale setup cannot bypass native-host guard */

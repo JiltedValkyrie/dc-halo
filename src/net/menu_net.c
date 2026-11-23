@@ -15,6 +15,7 @@
 #include "../net_play.h"
 #include "../mp_lobby.h"
 #include "../mp_data.h"
+#include "../net_lan_beacon.h"
 #include "../mp_net.h"
 #include "../map_mp.h"
 #include "../menu_mp_opt.h"
@@ -33,6 +34,7 @@ static const menu_t *xplist_menu; /* menu_net_tick is first to use it */
 #include "pubaddr.h"
 #include "net_wait.h"
 _Static_assert(MENU_MP_NET_MAPS == MP_DATA_NET_MAPS, "the setup page's network map test (menu.h menu_mp_net_rules)");
+#include <stdlib.h>   /* free / calloc: the LOCAL (LAN) list (F-DC-HOST-BBA-LIST) */
 #include <string.h>
 #if DCE_OPENCE
 #include "opence_lobby.h"
@@ -195,6 +197,99 @@ static void directory_host_poll(void) {
     } else directory_publish_poll(NULL);
 }
 
+/* ---- F-DC-HOST-BBA-LIST: the LOCAL (LAN) list (her 2026-11-23). A BBA host in LOCAL (LAN) sends src/net_lan_beacon.h's datagram once a second to the subnet while its lobby is open; the JOIN page of
+ * LOCAL (LAN) listens on LAN_BEACON_PORT and shows what it hears in the same browser page as FIND MATCH. Dreamcast only, no server, one held link (F-NET-CONNECT-FIRST). The list and its
+ * view live on the heap only while the page is open: resident 0, 2,156 B (table + view) while it is. ---- */
+typedef struct { lan_list_t list; directory_browser_view_t view; uint32_t scan_until, seen_revision; uint8_t pick[DIRECTORY_BROWSER_ROWS], opened, scanned; } lan_ui_t;
+static lan_ui_t *lan_ui;
+static uint8_t lan_host, lan_host_logged;   /* host_open: this lobby is a LOCAL (LAN) one and sends the beacon */
+static uint32_t lan_beacon_next;
+
+static void lan_host_poll(void) {
+    if (!lan_host || !np.opened || !np.started || np.role != NET_ROLE_HOST || net_link_state() != NET_L_UP || net_link_type() != NET_LINK_BBA ||
+        !lobby.checked || lobby.preparing || lobby.data_error || mp_lobby_phase(&lobby) >= NET_PRE_LOAD) return;   /* a started match is not advertised */
+    const uint32_t now = net_link_ms();
+    if ((int32_t)(now - lan_beacon_next) < 0) return;
+    lan_beacon_next = now + LAN_BEACON_MS;
+    const net_match_t *match = net_play_match(&np);
+    lan_beacon_t b;
+    memset(&b, 0, sizeof b);
+    b.build = np.build; b.map_crc = match->map_crc; b.port = net_link_port(); b.map = match->map; b.mode = match->gametype; b.score = match->score;
+    b.players = (uint8_t)(1u + net_play_guests(&np)); b.capacity = (uint8_t)net_play_capacity(&np);
+    b.flags = (uint8_t)(net_play_limit_flags(&np) & NET_LIMIT_LISTING_MASK) | (b.players >= b.capacity || np.locked ? LAN_BEACON_FULL : 0u);
+    memcpy(b.name, np.s.me.name, NET_NAME_LEN);
+    uint8_t w[LAN_BEACON_BYTES];
+    const int sent = net_lan_send(LAN_BEACON_PORT, w, lan_beacon_encode(w, &b));
+#if SERIAL_VERBOSE
+    if (!lan_host_logged) { lan_host_logged = 1; printf("LANLIST host beacon: %s, port %u, %u/%u, first send %d\n", b.name, (unsigned)b.port, (unsigned)b.players, (unsigned)b.capacity, sent); }
+#else
+    (void)sent;
+#endif
+}
+static void lan_ui_close(void) { net_lan_close(); free(lan_ui); lan_ui = NULL; }
+static void lan_view_fail(lan_ui_t *u, unsigned error) { u->view.state = DB_ERROR; u->view.error = (uint8_t)error; u->view.count = 0; u->view.revision++; }
+/* the heard rows as the browser's rows: a row is joinable when it is the same build with the same map data and still has room (the internet list's test) */
+static void lan_view_rebuild(lan_ui_t *u, uint32_t now) {
+    directory_browser_view_t *v = &u->view;
+    const uint32_t build = mp_data_build();
+    v->count = 0;
+    for (unsigned i = 0; i < LAN_BEACON_ROWS && v->count < DIRECTORY_BROWSER_ROWS; i++) {
+        const lan_row_t *r = &u->list.row[i];
+        if (!r->used) continue;
+        directory_browser_row_t *row = &v->rows[v->count];
+        memset(row, 0, sizeof *row);
+        const map_mp_t *map = r->b.map < MAP_MP_COUNT ? map_mp(MAP_MP_FIRST + r->b.map) : NULL;
+        memcpy(row->name, r->b.name, sizeof r->b.name);
+        strncpy(row->map, map ? map->info.title : "UNAVAILABLE", sizeof row->map - 1);
+        strncpy(row->mode, net_game_name(r->b.mode), sizeof row->mode - 1);
+        row->players = r->b.players; row->capacity = r->b.capacity; row->protocol = DB_PROTOCOL_DCE;
+        row->joinable = map && r->b.build == build && mp_data_map_crc(r->b.map) == r->b.map_crc && !(r->b.flags & LAN_BEACON_FULL) && r->b.players < r->b.capacity;
+        u->pick[v->count++] = (uint8_t)i;
+    }
+    v->state = v->count ? DB_READY : (int32_t)(now - u->scan_until) < 0 ? DB_LOADING : DB_EMPTY;
+    v->revision++;
+}
+/* once a frame while the list is open: opens the socket when the link is up, drains the beacons (at most 8 a frame), expires, redraws on a change */
+static void lan_list_tick(menu_t *m) {
+    lan_ui_t *u = lan_ui;
+    if (!u) return;
+    const uint32_t now = net_link_ms();
+    const int link = net_link_state();
+    if (u->view.state == DB_ERROR) return;
+    if (link == NET_L_FAILED || (link == NET_L_UP && net_link_type() != NET_LINK_BBA)) { lan_view_fail(u, DB_ERR_NETWORK); m->mp_lan_revision = u->view.revision; return; }   /* a modem line has no LAN */
+    if (link != NET_L_UP) return;   /* still dialling: the list shows "finding" (the scan clock starts when the socket does) */
+    if (!u->opened) {
+        if (net_lan_open(LAN_BEACON_PORT) < 0) { lan_view_fail(u, DB_ERR_NETWORK); m->mp_lan_revision = u->view.revision; return; }
+        u->opened = 1; u->scan_until = now + 2u * LAN_BEACON_MS + 300u;   /* two beacons and a margin: a host heard once a second shows within it */
+#if SERIAL_VERBOSE
+        printf("LANLIST listening on %u\n", (unsigned)LAN_BEACON_PORT);
+#endif
+    }
+    uint8_t buf[LAN_BEACON_BYTES + 1u];   /* one byte over: a longer datagram reads as too long and is refused */
+    for (unsigned k = 0; k < 8u; k++) {
+        uint32_t ip; uint16_t port; lan_beacon_t b;
+        const int n = net_lan_recv(buf, sizeof buf, &ip, &port);
+        if (n <= 0) break;
+        if (lan_beacon_decode(&b, buf, (unsigned)n)) (void)lan_list_note(&u->list, ip, &b, now);
+    }
+    (void)lan_list_expire(&u->list, now);
+    const int scanning = (int32_t)(now - u->scan_until) < 0;
+    if (u->list.revision != u->seen_revision || (!scanning && !u->scanned)) {
+        u->seen_revision = u->list.revision; u->scanned = !scanning;
+        lan_view_rebuild(u, now);
+        m->mp_lan_revision = u->view.revision;   /* the title menu redraws only when menu_t changes: a new list shows there */
+    }
+}
+/* REFRESH on the LOCAL (LAN) list: a clean table, a new scan */
+static void lan_list_refresh(menu_t *m) {
+    if (!lan_ui) { lan_ui = calloc(1, sizeof *lan_ui); if (!lan_ui) return; }
+    lan_ui_t *u = lan_ui;
+    memset(&u->list, 0, sizeof u->list);
+    u->seen_revision = 0; u->scanned = 0; u->scan_until = net_link_ms() + 2u * LAN_BEACON_MS + 300u;
+    u->view.state = DB_LOADING; u->view.error = 0; u->view.count = 0; u->view.protocol = DB_PROTOCOL_DCE; u->view.revision++;
+    m->mp_lan_revision = u->view.revision;
+}
+
 static void menu_net_me(const menu_t *m, net_player_t *me) {
     memset(me, 0, sizeof *me);
     me->colour = (uint8_t)((unsigned)menu_mp_armour(m) | (menu_mp_female(m) ? NET_COLOUR_FEMALE : 0u) | (mp_type_teams(m->mp_type) && m->mp_team ? NET_COLOUR_BLUE : 0u));   /* net_roster.h: the CUSTOMISE row and SEX, and the team asked for */
@@ -254,7 +349,7 @@ int mp_net_poll(mp_net_data_fn on_data, void *user) {
     last_poll=poll_now;
 #endif
     const int status=mp_lobby_poll(&lobby, on_data, user);
-    directory_host_poll();return status;
+    directory_host_poll();lan_host_poll();return status;
 }
 
 int mp_net_directory_drained(void) { return directory_publish_idle(); }
@@ -451,6 +546,18 @@ int menu_net_crossplay(menu_t *m, int enabled) {
 }
 /* F-NET-STARTING-REFUSAL (connect-first): the link is still dialling. menu.c says "Still connecting" for a CROSSPLAY toggle or a JOIN refused now; the closing words stay for a link really closing. */
 int menu_net_connecting(void) { return net_link_state() == NET_L_STARTING; }
+/* F-MP-CONSOLE-LIST: the hub's CONSOLE LIST row is gated (faint, "Console matches are unavailable.") on a console setup disc that carries no DIRDCE.CFG: there is no DCE directory
+ * to list on and no ONLINE SETUP to pass (#423 / #425: a match then opens as HEAD-TO-HEAD (IP)). The disc does not change: the file is looked for once (one fopen, the hub asks every frame it draws).
+ * A directory server that does not answer is not a gate: JOIN's own list page says it. */
+int menu_console_list_gated(void) {
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    static int8_t gated = -1;
+    if (gated < 0) gated = (int8_t)!directory_console_disc_configured();
+    return gated;
+#else
+    return 0;
+#endif
+}
 
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 static menu_xp_roster_t xp_roster;
@@ -700,6 +807,7 @@ void menu_net_tick(menu_t *m) {
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
     directory_runtime_poll();
+    lan_list_tick(m);
     online_poll(m);
     relay_guest_poll(m);
     if(directory_leave_pending&&(online_workers_drained()||leave_forced())) {
@@ -826,6 +934,7 @@ int menu_net_host(menu_t *m) {
 /* This match places vehicles: a map with drawn vehicles (tools/assets/convert_vehicle_collision.py MP_VEHICLE_HULLS) and GAME OPTIONS VEHICLE SET not NONE.
  * Goes in ROSTER flags; the dial-up limits follow (user 11-05: 4 players no vehicles, or 2 with). */
 static int menu_net_match_vehicles(const menu_t *m) {
+    if (menu_mp_dialup_room(m)) return 0;   /* ALLOW MODEM on, or a phone line hosts: 4 players at most (2 for the phone line), no vehicles (F-DC-HOST-BBA-LIST) */
     const map_mp_t *map = map_mp((unsigned)(MAP_MP_FIRST + m->mp_map));
     if (!map_mp_has_vehicles(map)) return 0;
     mp_variant_t v;
@@ -841,12 +950,15 @@ static int host_open(menu_t *m) {
 #endif
     net_player_t me;
     menu_net_me(m, &me);
-    const int score = mp_type_score_value(m->mp_type, m->mp_score);
-    const net_match_t match = { 1, (uint8_t)m->mp_map, (uint8_t)m->mp_type, (uint8_t)(score > 255 ? 255 : score), net_link_ms() | 1u, 0u };   /* score: the SCORE row's number; mp_lobby_rules_valid refuses what the network match cannot carry; map crc filled from verified map bytes before listening */
+    const int modem_host = menu_mp_modem_host(m);   /* a phone line hosts 1 vs 1 Slayer to 10 whatever the page says (the menu locks the rows; this is the guard) */
+    const int score = modem_host ? MP_MODEM_HOST_SCORE : mp_type_score_value(m->mp_type, m->mp_score);
+    const net_match_t match = { 1, (uint8_t)m->mp_map, (uint8_t)(modem_host ? MP_TYPE_SLAYER : m->mp_type), (uint8_t)(score > 255 ? 255 : score), net_link_ms() | 1u, 0u };   /* score: the SCORE row's number; mp_lobby_rules_valid refuses what the network match cannot carry; map crc filled from verified map bytes before listening */
     menu_net_fresh(m);
     lobby.bots_wanted = (uint8_t)(menu_mp_bots_locked(m) || m->mp_bots < 0 ? 0 : m->mp_bots);
     lobby.vehicles_wanted = (uint8_t)menu_net_match_vehicles(m);
+    lobby.allow_modem_wanted = (uint8_t)(m->mp_allow_modem != 0 && !modem_host);   /* a BBA room that takes dial-up players (a phone line host takes whoever fits already) */
     lobby.late_wanted = (uint8_t)(m->mp_late != 0);   /* JOIN IN PROGRESS, default ON; a rejoin into a held slot is always on */
+    lan_host = (uint8_t)(m->mp_kind == MP_KIND_LAN && !menu_mp_crossplay_on(m) && !modem_host); lan_host_logged = 0; lan_beacon_next = 0;   /* LOCAL (LAN) on the BBA sends the beacon */
     return mp_lobby_open(&lobby, NET_ROLE_HOST, &match, &me, 0, 0, SERIAL_VERBOSE);
 }
 
@@ -911,6 +1023,7 @@ int menu_net_join_invite(void *menu, const char *invite) {
 
 void menu_net_end(void) {
     pubaddr_stop(&pa); pa_tried = 0; host_listed = 0;
+    lan_host = 0;
     directory_publish_stop();
 #if DCE_OPENCE
     if (native) { opence_lobby_end(native); return; }
@@ -920,7 +1033,7 @@ void menu_net_end(void) {
 void menu_net_leave(void) {
     connect_on = 0; enter_pending = 0; net_link_set_hold(0);   /* F-NET-CONNECT-FIRST: the one closer: from here the close paths close */
     if (!leave_ms) leave_ms = net_wait_start(net_link_ms());
-    pubaddr_stop(&pa); pa_tried = 0; host_listed = 0;
+    pubaddr_stop(&pa); pa_tried = 0; host_listed = 0; lan_host = 0; lan_ui_close();
     menu_online_cancel();directory_setup_poll();
     directory_runtime_cancel();
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -957,6 +1070,7 @@ void menu_directory_refresh(menu_t *m) {
 #if DCE_OPENCE
     if(native)return;
 #endif
+    if(m->mp_kind==MP_KIND_LAN&&!menu_mp_crossplay_on(m)){lan_list_refresh(m);return;}   /* LOCAL (LAN): the beacon list, no directory */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     /* The public list. Its TLS needs the VMU's seed: a card without one takes the same setup as the DCE list, then fetches. */
     if (menu_mp_crossplay_on(m)) {
@@ -979,6 +1093,7 @@ void menu_directory_refresh(menu_t *m) {
     if(!online_begin(m,1))directory_runtime_refresh(menu_mp_crossplay_on(m)?DB_PROTOCOL_NATIVE:DB_PROTOCOL_DCE);
 }
 void menu_directory_cancel(void) {
+    lan_ui_close();
     menu_online_cancel();
     directory_runtime_cancel();
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -987,13 +1102,28 @@ void menu_directory_cancel(void) {
 #endif /* POC-ONLY END */
 }
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-const struct directory_browser_view *menu_directory_view(void) { return xplist_menu && menu_mp_crossplay_on(xplist_menu) ? crossplay_provider_view() : directory_runtime_view(); }
+const struct directory_browser_view *menu_directory_view(void) { return lan_ui ? &lan_ui->view : xplist_menu && menu_mp_crossplay_on(xplist_menu) ? crossplay_provider_view() : directory_runtime_view(); }
 int menu_directory_modem(const menu_t *m) { return m&&menu_mp_crossplay_on(m)&&crossplay_platform_modem(); }
 int menu_directory_page(menu_t *m,int delta) { return m&&menu_mp_crossplay_on(m)?crossplay_provider_page(delta):0; }
 #else /* POC-ONLY BASELINE */
-const struct directory_browser_view *menu_directory_view(void) { return directory_runtime_view(); }
+const struct directory_browser_view *menu_directory_view(void) { return lan_ui ? &lan_ui->view : directory_runtime_view(); }
 #endif /* POC-ONLY END */
+/* A LOCAL (LAN) row: the beacon's address and port, the host's setup in the menu like a listed DCE match, one HELLO as a typed address would (F-DC-HOST-BBA-LIST) */
+static int lan_join(menu_t *m, unsigned row) {
+    const lan_ui_t *u = lan_ui;
+    if (!m || !u || row >= u->view.count || !u->view.rows[row].joinable || lobby.preparing || np.opened) return -1;
+    const lan_row_t *r = &u->list.row[u->pick[row]];
+    const lan_beacon_t b = r->b;
+    const uint32_t ip = r->ip;
+    lan_ui_close();   /* the list ends with the walk: its socket and heap are back before the lobby opens */
+    m->mp_map = b.map; m->mp_type = b.mode; m->mp_score = menu_mp_score_default(m->mp_type);
+    for (int i = 0; i < menu_mp_score_count(m->mp_type); i++) if (mp_type_score_value(m->mp_type, i) == (int)b.score) m->mp_score = i;
+    net_player_t me;
+    menu_net_me(m, &me); menu_net_fresh(m);
+    return mp_lobby_open(&lobby, NET_ROLE_GUEST, NULL, &me, ip, b.port, SERIAL_VERBOSE);
+}
 int menu_directory_join(menu_t *m,unsigned row) {
+    if(lan_ui)return lan_join(m,row);
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     /* An invite is not a DCE entry and not an address: the route gets the row, or nothing happens. */
     if (m && menu_mp_crossplay_on(m)) {

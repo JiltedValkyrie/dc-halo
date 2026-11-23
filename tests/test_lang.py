@@ -10,6 +10,8 @@ text in the language in use; another language is a baked table (tools/lang_strin
   are English's bytes, and no drawn text the table holds skipped the lookup (MISS).
 * LANG_PROVE_BASE=<the commit before the hooks> (per patch, not in the suite): that commit's menu, built from its own src, draws the same dump and the
   same pixels in English, and the hooked files put back (lang_strings.py restore) equal its files but for the listed hook lines.
+  Per patch for a patch that adds hooks, recorded per hook commit; not a post-commit check. A later patch that only changes a hooked file moves the base
+  to its own commit, and the hook-equality test is then not run (the LANG DEV marker lines differ by design); keep that skip reason named.
 Nothing here touches a user directory: builds and tables live in temporary directories."""
 import json
 import os

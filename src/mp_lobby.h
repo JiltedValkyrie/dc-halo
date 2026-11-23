@@ -31,6 +31,7 @@ typedef struct {
     uint8_t role, preparing, checked, data_error, verbose;
     uint8_t host_phase, host_load_taken, wait_valid, bots_wanted;     /* host: NET_PRE_* of this console; BOTS row */
     uint8_t peer_age[NET_MAX_GUESTS], age_next;                       /* host: join order per peer, 0 not in the room (roster: the later joiner gives way) */
+    uint8_t allow_modem_wanted;                                       /* host: this BBA room takes modem players (menu_net.c host_open; F-DC-HOST-BBA-LIST) */
     uint8_t vehicles_wanted;                                          /* host: this match places vehicles (menu_net.c host_open) */
     uint8_t late_wanted;                                              /* host: a new console may join a running match */
     uint8_t roster_left[NET_MAX_GUESTS];                              /* host, RUN: copies of this change still to send */
@@ -118,7 +119,7 @@ static inline int mp_lobby_round_rules(mp_lobby_t *l, unsigned map, unsigned gam
     /* The room's consoles must fit the new limits, as a HELLO must (net_limit_admit): a modem anywhere with vehicles is 2 players. Too many: -2, the old rules stay. Bots are trimmed by the roster. */
     int modem = 0;
     for (unsigned i = 0; i < NET_MAX_GUESTS; i++) modem |= p->peer[i].state == NET_S_JOINED && p->peer[i].peer_link == NET_LINK_MODEM;
-    if (1u + net_play_guests(p) > net_limit_humans(p->s.link, net_limit_flags(p->s.link, modem, (int)vehicles))) return -2;
+    if (1u + net_play_guests(p) > net_limit_humans(p->s.link, net_limit_flags(p->s.link, modem || p->allow_modem, (int)vehicles))) return -2;
     if (mp_data_begin((int)map) < 0) return -1;
     l->opening.request = r;
     l->vehicles_wanted = (uint8_t)vehicles;
@@ -406,7 +407,7 @@ static inline int mp_lobby_poll(mp_lobby_t *l, net_play_data_fn on_data, void *u
                     net_play_host(p, d.build, &l->opening.request, &l->opening.me, l->verbose) :
                     net_play_join(p, d.build, &l->opening.me, l->opening.host_ip, l->opening.host_port, l->verbose);
                 if (r >= 0 && l->role == NET_ROLE_GUEST) p->last_nonce = l->last_nonce;
-                if (r >= 0 && l->role == NET_ROLE_HOST) p->vehicles = l->vehicles_wanted;   /* before any HELLO is read: the limits depend on it */
+                if (r >= 0 && l->role == NET_ROLE_HOST) { p->vehicles = l->vehicles_wanted; p->allow_modem = l->allow_modem_wanted; }   /* before any HELLO is read: the limits depend on them */
                 if (r < 0) l->data_error = NET_R_CLOSED;
                 else l->checked = (uint8_t)(l->role == NET_ROLE_HOST);
             }

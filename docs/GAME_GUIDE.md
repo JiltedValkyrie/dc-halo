@@ -438,15 +438,16 @@ MAIN MENU > MULTIPLAYER starts the multiplayer half: from disc 1 or 2 it asks fo
 
 | Row | What it does |
 |---|---|
-| FIND MATCH | internet matches: JOIN (the match list: REFRESH, DIRECT CONNECT, the open matches; a listed match shows no address), HOST (SET UP MATCH, no bots; lists your match, needs the online setup on a VMU) |
-| LOCAL (LAN) | consoles on the same network: CROSSPLAY (NONE: Dreamcast consoles only, bots and every map; PC: no bots, only maps PC players have; saved, its own), JOIN (JOIN BY ADDRESS: type the other console's address), HOST (SET UP MATCH; the HOST page shows this console's address on your network) |
+| FIND MATCH | crossplay discs only (the row is hidden on any other disc): public games from the crossplay servers: JOIN (the match list), HOST (not available yet) |
+| CONSOLE LIST | internet matches between Dreamcast consoles that have online setup: ONLINE SETUP first (set up, check or renew it on the VMU; the row only on a disc that offers it), JOIN (the match list: REFRESH, DIRECT CONNECT, the open matches; a listed match shows no address), HOST (SET UP MATCH, no bots; lists your match, needs the online setup on a VMU). Faint, with "Console matches are unavailable.", on a disc with no online setup file |
+| LOCAL (LAN) | consoles on the same network: CROSSPLAY (NONE: Dreamcast consoles only, bots and every map; PC: no bots, only maps PC players have; saved, its own), JOIN (the match list: REFRESH, DIRECT CONNECT = type the other console's address, and the open matches a host on your network sends once a second; a broadband console only, a phone line has no LAN), HOST (SET UP MATCH; the HOST page shows this console's address on your network) |
 | HEAD-TO-HEAD (IP) | one other console by its address: ADDRESS, PORT, JOIN, HOST (SET UP MATCH; the HOST page asks your router, then a public address service, for your public address) |
 | CUSTOMISE | opens your page: NAME (up to 8 characters, its own: your OUTPOST callsign is not changed; SPARTAN when empty), COLOUR (WHITE, BLACK, RED, BLUE, GRAY, YELLOW, GREEN, PINK, PURPLE, CYAN, COBALT, ORANGE, TEAL, SAGE, BROWN, TAN, MAROON, SALMON; team games use the team colour; default a random one of the first three), SEX (MALE, FEMALE: your voice and build; its own, change it any time; it starts as your OUTPOST profile's, which it never changes), DONE. The name and colour are saved |
 | GAME OPTIONS | DEFAULT or CUSTOM: opens the hub (below) |
 
 A faint row takes the cursor but A and LEFT / RIGHT do nothing on it. The multiplayer version is at the bottom right of every multiplayer page.
 
-**SET UP MATCH** (HOST on FIND MATCH, LOCAL (LAN) or HEAD-TO-HEAD (IP); B goes back to HOST):
+**SET UP MATCH** (HOST on CONSOLE LIST, LOCAL (LAN) or HEAD-TO-HEAD (IP); B goes back to HOST):
 
 | Row | Values | Default |
 |---|---|---|
@@ -457,7 +458,8 @@ A faint row takes the cursor but A and LEFT / RIGHT do nothing on it. The multip
 | TEAM | RED, BLUE (TEAM SLAYER only; bots split across both teams) | RED |
 | SCORE | 10, 15, 25, 50 kills to win; a new GAME TYPE takes its standard: SLAYER 15, TEAM SLAYER 50 | 15 |
 | BOT SKILL | EASY (react in 0.8 s), NORMAL (0.5 s), HEROIC (0.33 s), LEGENDARY (0.23 s); faint with BOTS | NORMAL |
-| VEHICLES | ON, OFF; faint on a map without vehicles. Same choice as GAME OPTIONS, VEHICLE SET. With a dial-up console in the match: ON holds 2 players, OFF holds 4, bots count | the game type's own |
+| ALLOW MODEM | OFF, ON. ON: dial-up players may join your match; the match then holds 4 players at most, bots count, and VEHICLES is OFF. OFF: only broadband players can join. Not shown on a phone line (it hosts one-on-one, below), in an OFFLINE (BOTS) match or with crossplay | OFF |
+| VEHICLES | ON, OFF; faint on a map without vehicles, and OFF with ALLOW MODEM on. Same choice as GAME OPTIONS, VEHICLE SET. With a dial-up console in the match: ON holds 2 players, OFF holds 4, bots count | the game type's own |
 | JOIN IN PROGRESS | ON (new players can join while the match runs), OFF; faint in a match with no network rules or with crossplay. A dropped player may come back within 120 s either way | ON |
 | GAME OPTIONS | DEFAULT or CUSTOM: the same hub as on MULTIPLAYER | DEFAULT |
 | START | opens the match on HOST and waits for a player | |
@@ -466,7 +468,7 @@ With crossplay (PC), MAP steps over MIDSHIP, LOCKOUT and IVORY TOWER (a PC does 
 
 On HOST, START with nobody joined is a match against bots on this console ("Alone, it is you and the bots."; with crossplay, no bots: "Nobody has joined."): the connection closes first, then it asks for disc 3 if another disc is in the drive. With a player joined START is faint until both consoles have checked their game files, then it starts the two-console match.
 
-A network match plays SLAYER, TEAM SLAYER, CTF, ODDBALL, KING, CRAZY KING or RACE, with a listed score, on any match map, with the standard rules (GAME OPTIONS apply to bot matches only). Any other setup: START on LOCAL (LAN) or HEAD-TO-HEAD (IP) goes straight to a match against bots; on FIND MATCH it is faint and says why.
+A network match plays SLAYER, TEAM SLAYER, CTF, ODDBALL, KING, CRAZY KING or RACE, with a listed score, on any match map, with the standard rules (GAME OPTIONS apply to bot matches only). Any other setup: START on LOCAL (LAN) or HEAD-TO-HEAD (IP) goes straight to a match against bots; on CONSOLE LIST it is faint and says why.
 
 **GAME OPTIONS** (kept until the console is switched off or the disc is changed; not saved): the hub lists the game type's rules (SLAYER), PLAYERS, ITEMS, INDICATORS, DREAMCAST and RESTORE DEFAULTS (A restores every page; each page has its own). A opens a page; LEFT / RIGHT change a row at once; B goes back to the row you left. A row shown faint with one value does nothing in a match and is skipped.
 PLAYERS: LIVES (INFINITE, 1, 3, 5), HEALTH (50 to 400 %), RESPAWN TIME (INSTANT, 5, 10, 15 S), RESPAWN GROWTH, ODD MAN OUT, SUICIDE PENALTY (SHIELDS and INVISIBLE PLAYERS are faint). SLAYER: DEATH BONUS, KILL PENALTY, KILLS TO WIN (the same as SCORE) and TEAM PLAY (the same as GAME TYPE). ITEMS and INDICATORS are all faint. DREAMCAST: OBJECT DETAIL, DRAW DISTANCE, OBJECT DISTANCE, DETAIL DISTANCE, OBJECT SHADOWS, PARTICLES, VEHICLE PARTICLES: the SETTINGS > VIDEO rows, one value in two places.
@@ -484,11 +486,13 @@ drops or the other console goes silent for 15 seconds: nothing retries by itself
 B on HOST or JOIN ends that game but keeps the connection (no second dial). B on the MULTIPLAYER page with a connection open asks LEAVE MULTIPLAYER:
 STAY CONNECTED, or DISCONNECT (hangs up; the other player's game ends too). While connected on dial-up the phone line is busy.
 
-Connect once (F-NET-CONNECT-FIRST, 2026-11-23): the first network page you open (FIND MATCH, LOCAL (LAN), HEAD-TO-HEAD (IP), ONLINE SETUP) connects and stays connected, so the list, setup, HOST and JOIN do not dial again. The dot blinks CONNECTING, then ONLINE (LINE IN USE on dial-up). B on the MULTIPLAYER page with nothing open disconnects at once; OFFLINE (BOTS) never connects. If the connection fails the dot says CONNECTION LOST and your next action tries again.
+Hosting on a phone line (F-DC-HOST-BBA-LIST, 2026-11-23): one other player, no bots, SLAYER to 10 kills, no vehicles; GAME TYPE, SCORE and BOTS are faint. The match keeps the retail Slayer rules: OpenCE's Quick Slay 3 s respawn and 5 min clock are not game options. A LOCAL (LAN) host's match shows on the LAN list of other Dreamcast consoles while its lobby is open (not once the match has started).
 
-With CROSSPLAY on, FIND MATCH > JOIN lists public games, joinable first: left and right change page. Each row says why it cannot be joined. On a modem the title shows BROADBAND ONLY: the rows stay visible and none can be joined, the official one included. Crossplay needs a broadband adapter; modem players use DCE netcode (HOST and JOIN by address).
+Connect once (F-NET-CONNECT-FIRST, 2026-11-23): the first network page you open (FIND MATCH, CONSOLE LIST, LOCAL (LAN), HEAD-TO-HEAD (IP), ONLINE SETUP) connects and stays connected, so the list, setup, HOST and JOIN do not dial again. The dot blinks CONNECTING, then ONLINE (LINE IN USE on dial-up). B on the MULTIPLAYER page with nothing open disconnects at once; OFFLINE (BOTS) never connects. If the connection fails the dot says CONNECTION LOST and your next action tries again.
 
-Private native test images built with `MP_OPENCE=1` include CROSSPLAY on FIND MATCH, initially OFF. ON connects to the entered native OpenCE PC host for game-file verification, admission and roster display. Shared gameplay is still pending; the page says so and cannot start a match. HOST requires OFF, and ordinary DC mode remains available in the same image. Disconnect before changing modes. B cancels a native connection; returning to MAIN waits for cleanup. This is not retail Halo PC or MCC compatibility, and no native gameplay, WAN or DreamPi acceptance is claimed.
+On a crossplay disc FIND MATCH > JOIN lists public games, joinable first: left and right change page. Each row says why it cannot be joined. On a modem the title shows BROADBAND ONLY: the rows stay visible and none can be joined, the official one included. Crossplay needs a broadband adapter; modem players use DCE netcode (HOST and JOIN by address).
+
+Private native test images built with `MP_OPENCE=1` show the FIND MATCH row (no CROSSPLAY row: FIND MATCH is always the crossplay mode, and opening it connects to the entered native OpenCE PC host for game-file verification, admission and roster display). Shared gameplay is still pending; the page says so and cannot start a match. HOST is not available on FIND MATCH, and the ordinary DC mode, CONSOLE LIST, remains in the same image. Leave FIND MATCH (B) before opening CONSOLE LIST. B cancels a native connection; returning to MAIN waits for cleanup. This is not retail Halo PC or MCC compatibility, and no native gameplay, WAN or DreamPi acceptance is claimed.
 
 In a match, a tap of START opens the pause menu over the running match: the match does not stop (as in Halo's own multiplayer), the bots keep moving and can still hit you, and you get no input while it is open. Rows: CARNAGE REPORT, RESUME GAME, SETTINGS, QUIT MATCH. B or START resumes. Hold START (or Tab on a keyboard) to see the scores while you play: every player's place, name and score, in TEAM SLAYER red on the left and blue on the right.
 

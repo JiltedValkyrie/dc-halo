@@ -39,6 +39,8 @@ uint32_t net_link_ms(void) { return now; }
 int mp_data_begin(int map) { (void)map; return -1; }
 int mp_data_poll(mp_data_result_t *d) { (void)d; return -1; }
 void mp_data_cancel(void) {}
+uint32_t mp_data_build(void) { return 1u; }   /* menu_net.c's LOCAL (LAN) list reads them (F-DC-HOST-BBA-LIST) */
+uint32_t mp_data_map_crc(int map) { (void)map; return 1u; }
 void *menu_native_arena_acquire(size_t n, uint32_t *g) {
     if (loans || n > sizeof arena) return NULL;
     loans = 1; *g = ++generation; return &arena.native;
@@ -104,12 +106,12 @@ static void tick(menu_t *m) { now += 33; menu_update(m, 0, now); }
 static void tap(menu_t *m, unsigned input) { tick(m); now += 33; menu_update(m, input, now); tick(m); }
 static const directory_browser_view_t *xv(void) { return crossplay_provider_view(); }
 
-/* FIND MATCH: CROSSPLAY on, JOIN: the list, fetched and failed, the pin alone on it. */
+/* FIND MATCH (the hub row: native admission on, no CROSSPLAY row), JOIN: the list, fetched and failed, the pin alone on it. */
 static void open_list(menu_t *m) {
     CHECK(!loans && link_state == NET_L_DOWN);
-    menu_init(m); m->page = PAGE_MP_KIND; m->mp_kind = MP_KIND_FIND; m->mp_kind_row = MP_KIND_XPLAY;
-    tap(m, INPUT_RIGHT); CHECK(m->mp_native);
-    m->mp_kind_row = MP_KIND_JOIN; now += CROSSPLAY_REFRESH_MS; tap(m, INPUT_ACCEPT);
+    menu_init(m); m->page = PAGE_MP_HUB; m->mp_hub_row = MP_HUB_FIND;
+    tap(m, INPUT_ACCEPT); CHECK(m->mp_native && m->page == PAGE_MP_KIND && m->mp_kind == MP_KIND_FIND && m->mp_kind_row == MP_KIND_JOIN);
+    now += CROSSPLAY_REFRESH_MS; tap(m, INPUT_ACCEPT);
     CHECK(m->page == PAGE_MP_BROWSER);
     for (int i = 0; i < 8 && xv()->state == DB_LOADING; i++) tick(m);
     CHECK(xv()->state == DB_READY && !xv()->feed_down && xv()->count == 1);

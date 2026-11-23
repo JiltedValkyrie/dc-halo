@@ -9,6 +9,7 @@ cd "$KOS_BASE"
 if [ ! -f environ.sh ]; then
   sed -e "s|^export KOS_BASE=.*|export KOS_BASE=\"$KOS_BASE\"|" \
       -e "s|^export KOS_CC_BASE=.*|export KOS_CC_BASE=\"$KOS_CC_BASE\"|" \
+      -e 's|^#export KOS_CFLAGS="${KOS_CFLAGS} -DNDEBUG|export KOS_CFLAGS="${KOS_CFLAGS} -DNDEBUG|' \
       doc/environ.sh.sample > environ.sh
 fi
 set +u

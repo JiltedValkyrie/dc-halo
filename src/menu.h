@@ -784,6 +784,8 @@ typedef struct {
     uint8_t mp_armour;                /* UI-09 CUSTOMISE, HALOCFG byte 334 as stored, kept by both ELFs: bits 0-5 ARMOUR (0 not set yet, else 1 + the OpenCE profile_color_table row 0..17,
                                        * src/mp_colours.h), bits 6-7 SEX (her rule 11-05: MENU_MP_SEX_*, MULTIPLAYER's own; 0 in an older save: not set, the OUTPOST profile's) */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* the MP ELF's -D (disc 3): the MULTIPLAYER page (PAGE_MP, below); the campaign's menu_t is as it was */
+    uint32_t mp_lan_revision;   /* the LOCAL (LAN) list's change counter (src/net/menu_net.c): the title menu redraws only when menu_t changes, so a new row bumps it */
+    int mp_allow_modem;   /* ALLOW MODEM (F-DC-HOST-BBA-LIST): 1 a BBA host takes dial-up players, then 4 players at most and no vehicles; 0 (default) broadband only; not saved */
     int mp_late;   /* JOIN IN PROGRESS: 1 a new console may join a running match (default, F-NET-REJOIN); a rejoin into a held slot is always on */
     int mp_row, mp_type, mp_map, mp_bots, mp_team, mp_score, mp_skill;   /* the row (MP_ROW_*, or the browser's), MP_TYPE_* (SLAYER 0 ... RACE 6), the match map (MAP_MP_FIRST + mp_map), 0..7 bots, RED 0 / BLUE 1, menu_mp_score index, MP_SKILL_*; session only (HALOCFG unchanged) */
     uint8_t mp_custom_row;            /* CUSTOMISE: the row (MP_CUSTOM_*) */
@@ -958,23 +960,37 @@ unsigned menu_pad_dpad(const controls_input_t *in);   /* only the D-pad's four d
 #define PAGE_MP ((menu_page_t)(PAGE_DEBUG + 1))
 /* UI-13 (docs/archive/ui/MP_OPTIONS_TREE.md "FINAL: MULTIPLAYER by type"): PAGE_MP is SET UP MATCH, reached from a FIND MATCH, LOCAL (LAN) or HEAD-TO-HEAD (IP) HOST; its START opens the
  * lobby (PAGE_MP_HOST). PC CROSSPLAY shows from LOCAL (LAN) only (the type page's own bit); START over a map crossplay cannot play does nothing. */
-enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_XPLAY, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_LATE, MP_ROW_VEHICLES, MP_ROW_OPTIONS, MP_ROW_START, MP_ROWS };   /* GAME TYPE, MAP, PC CROSSPLAY, BOTS, TEAM (team types only), SCORE, BOT SKILL, JOIN IN PROGRESS (network rules only), GAME OPTIONS, START */
+enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_XPLAY, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_SCORE, MP_ROW_SKILL, MP_ROW_LATE, MP_ROW_MODEM, MP_ROW_VEHICLES, MP_ROW_OPTIONS, MP_ROW_START, MP_ROWS };   /* GAME TYPE, MAP, PC CROSSPLAY, BOTS, TEAM (team types only), SCORE, BOT SKILL, JOIN IN PROGRESS (network rules only), GAME OPTIONS, START */
 /* the MULTIPLAYER hub (MAIN's row) and the FIND MATCH / LOCAL (LAN) page; HEAD-TO-HEAD (IP) is PAGE_MP_JOIN with a HOST row (MP_JOIN_HOST). OpenCE: LOCAL (LAN) = "LAN"
  * (strings.xml join_game_mode); HEAD-TO-HEAD (IP) ADAPTs its SERVER ADDRESS page; FIND MATCH is the signed directory (PAGE_MP_BROWSER, and a listed host). */
 #define PAGE_MP_HUB ((menu_page_t)(PAGE_DEBUG + 9))
 #define PAGE_MP_KIND ((menu_page_t)(PAGE_DEBUG + 10))
-enum { MP_HUB_OFFLINE, MP_HUB_FIND, MP_HUB_LAN, MP_HUB_H2H, MP_HUB_CUSTOM,
-#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
-       MP_HUB_SETUP,   /* ONLINE SETUP (owner 11-09: an explicit place to set up, see and renew the console's online setup) */
-#endif
+/* F-MP-CONSOLE-LIST (Gouache FINAL, her 2026-11-23): the hub rows are ids; FIND MATCH is the crossplay list (Chupathingy's public list, joined by the native session: tracker row F-MP-CONSOLE-LIST) (PAGE_MP_KIND with native admission on: JOIN, HOST) and shows only
+ * in a crossplay image (DCE_OPENCE; her 11-05 rule: hidden, no faint row, like the old PC CROSSPLAY row). CONSOLE LIST is the signed console list (PAGE_MP_KIND, native off: ONLINE SETUP,
+ * JOIN, HOST); ONLINE SETUP is its first row, no longer a hub row. mp_hub_row holds an id; menu_mp_hub_shown says which ids are on screen. */
+enum { MP_HUB_OFFLINE, MP_HUB_FIND, MP_HUB_CONSOLE, MP_HUB_LAN, MP_HUB_H2H, MP_HUB_CUSTOM,
        MP_HUB_OPTIONS, MP_HUB_ROWS };   /* OFFLINE (BOTS) first (the cursor's first stop, Gouache 11-05); a hairline between HEAD-TO-HEAD (IP) and CUSTOMISE */
+static inline int menu_mp_hub_shown(int id) {
+#if DCE_OPENCE
+    (void)id; return 1;
+#else
+    return id != MP_HUB_FIND;
+#endif
+}
+/* the id of the next shown hub row from `row` in direction `dir` (+1 / -1), wrapping */
+static inline int menu_mp_hub_step(int row, int dir) {
+    do row = (row + dir + MP_HUB_ROWS) % MP_HUB_ROWS; while (!menu_mp_hub_shown(row));
+    return row;
+}
+/* the shown row nearest to a stored id (an id that is hidden in this image reads as the first row) */
+static inline int menu_mp_hub_row_of(int id) { return id >= 0 && id < MP_HUB_ROWS && menu_mp_hub_shown(id) ? id : MP_HUB_OFFLINE; }
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
 /* MULTIPLAYER > ONLINE SETUP: the card's status (set up, valid until a date, or not set up) and its one action (SET UP, RENEW NOW, CHECK VMU). B cancels a running setup; the link a setup opened closes with that cancel or a failed setup, and is handed on when the setup finishes. */
 #define PAGE_MP_SETUP ((menu_page_t)(PAGE_DEBUG + 15))   /* + 12 is PAGE_SKULLS, + 13 PAGE_MP_BROWSER, + 14 PAGE_FILTER_ASK (the two were both + 14 after the PR #222 merge: ONLINE SETUP opened the TV FILTER question) */
 #endif
 enum { MP_KIND_FIND, MP_KIND_LAN, MP_KIND_H2H, MP_KIND_OFFLINE };   /* menu_t mp_kind: the hub row picked. OFFLINE (BOTS): SET UP MATCH with the bots unlocked (1..7), no CROSSPLAY row, START begins the match at once: no link, no lobby */
 static inline int menu_mp_offline(const menu_t *m) { return m->mp_kind == MP_KIND_OFFLINE; }
-enum { MP_KIND_XPLAY, MP_KIND_JOIN, MP_KIND_HOST, MP_KIND_ROWS };   /* FIND MATCH / LOCAL (LAN): PC CROSSPLAY, JOIN, HOST */
+enum { MP_KIND_XPLAY, MP_KIND_JOIN, MP_KIND_HOST, MP_KIND_ROWS, MP_KIND_SETUP = MP_KIND_XPLAY };   /* LOCAL (LAN): CROSSPLAY, JOIN, HOST. CONSOLE LIST (kind FIND, native off): ONLINE SETUP (a console setup build only), JOIN, HOST. FIND MATCH (kind FIND, native on): JOIN, HOST */
 /* HOST / JOIN (F-NET-JOIN-UI, a DEPARTURE: OpenCE joins from a LAN broadcast list, network_client_manager.c:586 / :648; a broadcast never crosses a modem or a
  * router, so the address is typed) and LEAVE MULTIPLAYER (the confirm when leaving would close the link). Look: her sheet 3 (2026-11-03). */
 #define PAGE_MP_HOST ((menu_page_t)(PAGE_DEBUG + 2))
@@ -1011,20 +1027,23 @@ static inline int menu_mp_net_page(menu_page_t p) { return p == PAGE_MP_HOST || 
 static inline int menu_mp_net_page(menu_page_t p) { return p == PAGE_MP_HOST || p == PAGE_MP_JOIN || p == PAGE_MP_LEAVE; }
 #endif
 static inline int menu_mp_page(menu_page_t p) { return p == PAGE_MP || p == PAGE_MP_HUB || p == PAGE_MP_KIND || p == PAGE_MP_BROWSER || p == PAGE_MP_CUSTOM || menu_mp_opt_page(p) || menu_mp_net_page(p); }
-/* FIND MATCH's first row: PC CROSSPLAY exists only in an MP_OPENCE image (her call 11-05: hidden, no faint row); LOCAL (LAN) always has its CROSSPLAY */
-static inline int menu_mp_kind_first(const menu_t *m) {
-#if DCE_OPENCE
-    (void)m; return MP_KIND_XPLAY;
-#else
-    return m->mp_kind == MP_KIND_FIND ? MP_KIND_JOIN : MP_KIND_XPLAY;
-#endif
-}
 /* PC native admission (MP_OPENCE images only): session-only, never the saved CROSSPLAY rows. */
 static inline int menu_mp_crossplay_on(const menu_t *m) {
 #if DCE_OPENCE
     return m->mp_native != 0;
 #else
     (void)m; return 0;
+#endif
+}
+/* The page behind the hub's CONSOLE LIST row: kind FIND with native admission off (the signed console list). FIND MATCH is the same kind with it on. */
+static inline int menu_mp_console_list(const menu_t *m) { return m->mp_kind == MP_KIND_FIND && !menu_mp_crossplay_on(m); }
+/* The first row of the kind page: FIND MATCH has no CROSSPLAY row (always native, F-MP-CONSOLE-LIST); CONSOLE LIST starts on ONLINE SETUP in a console setup build and on JOIN otherwise; LOCAL (LAN) has its CROSSPLAY */
+static inline int menu_mp_kind_first(const menu_t *m) {
+    if (m->mp_kind != MP_KIND_FIND) return MP_KIND_XPLAY;
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    return menu_mp_crossplay_on(m) ? MP_KIND_JOIN : MP_KIND_SETUP;
+#else
+    return MP_KIND_JOIN;
 #endif
 }
 /* PC CROSSPLAY of the kind picked (HEAD-TO-HEAD (IP) has none). ON: no bots and only the maps both sides have (menu_mp_map_shared). The lock is the setting, fail-safe: a guest is only ever a DCE console (net_proto.h net_host_join_request takes a HELLO with NET_MAGIC, NET_PROTO and this
@@ -1041,7 +1060,12 @@ static inline int menu_mp_lan_xplay(const menu_t *m) { return menu_mp_crossplay_
 #else /* POC-ONLY BASELINE */
 static inline int menu_mp_lan_xplay(const menu_t *m) { return m->mp_crossplay & MENU_XPLAY_LAN ? MENU_LAN_PC : MENU_LAN_NONE; }
 #endif /* POC-ONLY END */
-static inline int menu_mp_bots_locked(const menu_t *m) { return menu_mp_crossplay(m); }
+/* F-DC-HOST-BBA-LIST (her 2026-11-23): a console on a phone line HOSTS one-on-one only (Slayer to 10, no bots, no vehicles); a BBA host may ALLOW MODEM, then 4 players at most and no
+ * vehicles. The link is the one the menus hold (F-NET-CONNECT-FIRST), so the row reads it the moment SET UP MATCH opens. */
+#define MP_MODEM_HOST_SCORE 10   /* kills: the phone line's match */
+static inline int menu_mp_modem_host(const menu_t *m) { return m->mp_kind != MP_KIND_OFFLINE && m->mp_net.link == NET_LINK_MODEM; }
+static inline int menu_mp_dialup_room(const menu_t *m) { return menu_mp_modem_host(m) || (m->mp_kind != MP_KIND_OFFLINE && m->mp_allow_modem); }   /* vehicles are off */
+static inline int menu_mp_bots_locked(const menu_t *m) { return menu_mp_crossplay(m) || menu_mp_modem_host(m); }
 int menu_mp_map_shared(int map);   /* the map index (MAP_MP_FIRST + map) is one a PC has too: a Halo CE map, not a Halo 2 arena on a CE folder (map.c mp_maps folder != id) */
 /* The link for those pages: src/net/menu_net.c (MP ELF only, over net_play.h). Weak: NULL in a host test that links menu.c alone, where HOST / JOIN do
  * nothing. Game thread only; none of them waits (the bring-up and the close run on the link's work thread). */
@@ -1083,6 +1107,7 @@ void menu_net_leave(void) MENU_NET_OPTIONAL;        /* DISCONNECT, or START with
 #if DCE_OPENCE
 int menu_net_crossplay(menu_t *m, int enabled) MENU_NET_OPTIONAL;
 #endif
+int menu_console_list_gated(void) MENU_NET_OPTIONAL;   /* F-MP-CONSOLE-LIST: 1 when the CONSOLE LIST has nothing to join or list on (a console setup disc with no DIRDCE.CFG): the hub row is faint, A does nothing, its note says so. NULL / 0: not gated */
 int menu_net_connecting(void) MENU_NET_OPTIONAL;   /* F-NET-STARTING-REFUSAL: the held link is still dialling: a CROSSPLAY toggle or a JOIN refused now says Still connecting (the JOIN site builds in every MP build) */
 #undef MENU_NET_OPTIONAL
 uint32_t menu_mp_join_ip(const menu_t *m);              /* the typed address (a << 24 | ...), 0 when it is not one a host can have */

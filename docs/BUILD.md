@@ -181,7 +181,7 @@ read the built assets in `assets_build/` and skip when they are missing.
 All paths live in `config/config.local` or env vars (KOS_BASE, KOS_CC_BASE, HALO_XISO, EMU, FLYCAST_EXE, DC_EMU,
 DC_BIOS_DIR, DC_OUT). Never commit that file.
 
-Note: Makefile uses `kos-cc`; source KOS `environ.sh` in the same shell first (sets KOS_CC_BASE etc.).
+Note: Makefile uses `kos-cc`; source KOS `environ.sh` in the same shell first (sets KOS_CC_BASE etc.). The Makefile carries `-DNDEBUG` itself (asserts off, the release flags): it adds the flag to the exported `KOS_CFLAGS` when `environ.sh` lacks it, never twice (`tools/build-kos.sh` also turns the sample's line on for a fresh clone). `ALLOW_ASSERTS=1` is the one switch for a build with asserts: it takes `-DNDEBUG` out (`make ALLOW_ASSERTS=1`, or the same in the environment); a build that still ends without `-DNDEBUG` (or with `-UNDEBUG`) and no `ALLOW_ASSERTS=1` stops; F-NDEBUG-GUARD).
 
 ## Gallery-only test image
 

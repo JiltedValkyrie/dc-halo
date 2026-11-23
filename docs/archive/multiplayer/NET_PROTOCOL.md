@@ -42,11 +42,13 @@ Cost: ROSTER at 4 consoles 70 + 46 = 116 B a frame, 8 copies = 928 B one time pe
 | Bots | fill to 8, host only | guests see them through SNAP; 25 B a SNAP, as a remote console |
 | Any modem in the match, vehicles off | 4 players, bots count | user rule 2026-11-05 |
 | Any modem in the match, vehicles on | 2 players, bots count | user rule 2026-11-05 |
-| Modem host | itself + 1 guest, bots up to the rule | two guests are over 33.6k both ways, below |
+| Modem host (F-DC-HOST-BBA-LIST, 2026-11-23) | itself + 1 guest, **no bots** (roster flags bit 5 `NET_LIMIT_ONE_V_ONE`: total 2), the menu fixes SLAYER, score 10, no vehicles | two guests are over 33.6k both ways, below |
+| Broadband host, ALLOW MODEM on | the dial-up limits from the first console (4 players, bots count, no vehicles: the menu forces them) | the host's choice, so nobody is cut by the mode later |
+| Broadband host, ALLOW MODEM off (default) | a modem HELLO is refused FULL (REJECT reason 4) | the host judges, `net_limit_modem_ok` |
 
 The rule is one pure function set: the host judges at every HELLO and at START, ROSTER and the listing's `capacity` and `flags` say the result, a modem client's listing hides what it could not join (the host still judges).
 
-- Modem console, broadband lobby, room under the rule: **the mode applies**. It joins, bots are trimmed so the total stays inside. The mode goes off when it leaves before START.
+- Modem console, broadband lobby, room under the rule, host has ALLOW MODEM on: **the mode applies** (it applied from the first console). It joins, bots are trimmed so the total stays inside. The mode goes off when it leaves before START.
 - Modem console and the humans already at the limit, or vehicles on and it would make more than 2: **refused**, REJECT reason 4 (the existing pop-up, no new words).
 - Broadband console and the mode on: same limit.
 
@@ -505,3 +507,19 @@ subtraction for elapsed input age. Tests retain normal rounding, invalid sender
 and action rejection, lost-button history, silence, duplicates, reorder, wrap,
 rematch reset and v1 session leave/rejoin. SH-4/GCC and actual modem tests remain
 pending; source citations and checkpoint results are in PVP_MODERN_PLAN.md.
+
+## LOCAL (LAN) beacon (F-DC-HOST-BBA-LIST, 2026-11-23; src/net_lan_beacon.h, tests/lan_beacon_test.c)
+
+Dreamcast only, outside Delta (Delta has consoles never host or announce) and outside OpenCE: our own format for the LAN beside the internet list. A BBA host in LOCAL (LAN) with its lobby open sends **one UDP datagram a second** (33 B + 28 B headers, 61 B/s) to 255.255.255.255:5152 from its own beacon socket (KOS sends it as an ethernet broadcast, KallistiOS kernel/net/net_ipv4.c:254); the LOCAL (LAN) JOIN page binds 5152 and shows what it hears, in the FIND MATCH list page. Stops when the match starts. A row not heard for 3.5 s goes.
+
+| Offset | Bytes | Field |
+|---|---|---|
+| 0 | 4 | magic `HLB1` |
+| 4 | 1 | version (1) |
+| 5-10 | 6 | map, mode, score, players, capacity, flags (net_limits.h listing bits, bit 7: not joinable now) |
+| 11 | 2 | host game port |
+| 13 | 4 | build (the HELLO build: another build reads greyed before the walk) |
+| 17 | 4 | map crc (same map data or greyed, as the internet list) |
+| 21 | 12 | host callsign, zero padded |
+
+A datagram of another size, magic, version, or with a zero port, a capacity outside 1..4 or players outside 1..capacity is dropped whole. The guest receives at most 8 datagrams a frame; the table keeps 8 hosts (the oldest replaced). The join is an ordinary HELLO to the beacon's address and port.

@@ -81,7 +81,7 @@ typedef struct {
     net_session_t s;                                      /* guest: the session; host: template for new guests + the sum of them (state, worst rtt, counters) */
     net_session_t peer[NET_MAX_GUESTS];                   /* host only; state NET_S_IDLE = free */
     net_play_q_t pq[NET_MAX_GUESTS];
-    uint8_t locked, rx_from, vehicles, peer_change;       /* locked: START happened, no new guest; rx_from: peer of the datagram in on_data; vehicles: lobby setting (net_limits.h); peer_change: a guest came or went since the lobby looked */
+    uint8_t locked, rx_from, vehicles, peer_change, allow_modem;       /* locked: START happened, no new guest; rx_from: peer of the datagram in on_data; vehicles: lobby setting (net_limits.h); peer_change: a guest came or went since the lobby looked; allow_modem: the BBA host takes modem players (F-DC-HOST-BBA-LIST) */
     uint8_t running, late, total_after, total_now;        /* running: RUN, a held slot may return; late: a new console may join too; players of any kind once one more sits, and now (the dial-up limit) */
     uint32_t last_nonce;                                  /* guest: goes in this play's HELLO */
     net_slot_t slot[NET_MAX_GUESTS];
@@ -364,7 +364,7 @@ static inline unsigned net_play_guests(const net_play_t *p) {
 static inline unsigned net_play_limit_flags(const net_play_t *p) {
     int modem = 0;
     for (unsigned i = 0; i < NET_MAX_GUESTS; i++) modem |= p->peer[i].state == NET_S_JOINED && p->peer[i].peer_link == NET_LINK_MODEM;
-    return net_limit_flags(p->s.link, modem, p->vehicles);
+    return net_limit_flags(p->s.link, modem || p->allow_modem, p->vehicles);   /* ALLOW MODEM is "a modem is in the match" from the first guest: nobody is cut by the mode later */
 }
 /* What a new console may still join: the listing's capacity and WELCOME's count. */
 static inline unsigned net_play_capacity(const net_play_t *p) { return net_limit_humans(p->s.link, net_play_limit_flags(p)); }
@@ -409,7 +409,7 @@ static inline void net_play_admit(net_play_t *p, unsigned n, uint32_t ip, uint16
     const int may = !p->locked || (p->running && (claim >= 0 || p->late));
     /* bots are not trimmed in a running match: one more player past the dial-up limit waits outside */
     const int total_ok = !p->locked || (claim >= 0 ? p->total_now : p->total_after) <= net_limit_total(flags);
-    const int room = free_peer >= 0 && may && total_ok && !p->s.self_closed && net_limit_admit(p->s.link, humans, b[1], net_play_limit_flags(p));
+    const int room = free_peer >= 0 && may && total_ok && !p->s.self_closed && net_limit_modem_ok(p->s.link, b[1], p->allow_modem) && net_limit_admit(p->s.link, humans, b[1], net_play_limit_flags(p));
     net_session_t t = p->s;
     t.tx_pkts = t.rx_pkts = t.tx_bytes = t.rx_bytes = t.lost = t.dup = t.late = 0; t.srtt = t.rtt = 0; t.seq_out = 0;
     t.state = room ? NET_S_WAITING : NET_S_JOINED;

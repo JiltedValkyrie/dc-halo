@@ -27,12 +27,18 @@ static menu_sound_t tap(menu_t *m, unsigned key) {
 int main(void) {
     static menu_t m;
     menu_init(&m);
-    /* the hub lists ONLINE SETUP between CUSTOMISE and GAME OPTIONS */
-    CHECK(MP_HUB_SETUP == MP_HUB_CUSTOM + 1 && MP_HUB_OPTIONS == MP_HUB_SETUP + 1 && PAGE_MP_SETUP > PAGE_DEBUG && PAGE_MP_SETUP != PAGE_MP_BROWSER && PAGE_MP_SETUP != PAGE_SKULLS);
+    /* F-MP-CONSOLE-LIST: ONLINE SETUP is the first row of the CONSOLE LIST page, no longer a hub row; the hub ends CUSTOMISE, GAME OPTIONS */
+    CHECK(MP_HUB_OPTIONS == MP_HUB_CUSTOM + 1 && MP_HUB_ROWS == MP_HUB_OPTIONS + 1 && PAGE_MP_SETUP > PAGE_DEBUG && PAGE_MP_SETUP != PAGE_MP_BROWSER && PAGE_MP_SETUP != PAGE_SKULLS);
     CHECK(menu_mp_page(PAGE_MP_SETUP));
-    m.page = PAGE_MP_HUB; m.mp_hub_row = MP_HUB_CUSTOM;
+    m.page = PAGE_MP_HUB; m.mp_hub_row = MP_HUB_OFFLINE;
     tap(&m, INPUT_DOWN);
-    CHECK(m.mp_hub_row == MP_HUB_SETUP && m.page == PAGE_MP_HUB);
+#if DCE_OPENCE
+    CHECK(m.mp_hub_row == MP_HUB_FIND);   /* FIND MATCH is shown in a crossplay image only */
+    tap(&m, INPUT_DOWN);
+#endif
+    CHECK(m.mp_hub_row == MP_HUB_CONSOLE && m.page == PAGE_MP_HUB);
+    tap(&m, INPUT_ACCEPT);
+    CHECK(m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_FIND && !menu_mp_crossplay_on(&m) && m.mp_kind_row == MP_KIND_SETUP && opens == 0);   /* CONSOLE LIST opens on ONLINE SETUP */
     tap(&m, INPUT_ACCEPT);
     CHECK(m.page == PAGE_MP_SETUP && opens == 1);
     tap(&m, INPUT_ACCEPT);
@@ -42,12 +48,16 @@ int main(void) {
     tap(&m, INPUT_DOWN);   /* no other rows */
     CHECK(m.page == PAGE_MP_SETUP);
     tap(&m, INPUT_BACK);
-    CHECK(m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_SETUP && cancels == 1);
-    /* GAME OPTIONS is still the row below it */
+    CHECK(m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_FIND && m.mp_kind_row == MP_KIND_SETUP && cancels == 1);   /* back to CONSOLE LIST, on its first row */
+    tap(&m, INPUT_DOWN);
+    CHECK(m.mp_kind_row == MP_KIND_JOIN);   /* JOIN, HOST follow */
+    tap(&m, INPUT_BACK);
+    CHECK(m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_CONSOLE);
+    m.mp_hub_row = MP_HUB_CUSTOM;   /* GAME OPTIONS is the last row; the hub wraps to OFFLINE (BOTS) */
     tap(&m, INPUT_DOWN);
     CHECK(m.mp_hub_row == MP_HUB_OPTIONS);
     tap(&m, INPUT_DOWN);
-    CHECK(m.mp_hub_row == MP_HUB_OFFLINE);   /* wraps to the first row, OFFLINE (BOTS) */
+    CHECK(m.mp_hub_row == MP_HUB_OFFLINE);
     printf("online_setup_page: %d failures\n", failures);
     return failures != 0;
 }

@@ -796,10 +796,21 @@ static void mp_map_step(menu_t *m, int r) {
     }
 }
 
+/* ALLOW MODEM (F-DC-HOST-BBA-LIST): a network host on the BBA that is not a crossplay or round-edit room; a phone line cannot (it hosts one-on-one) */
+static int mp_modem_row_live(const menu_t *m) {
+    return m->mp_kind != MP_KIND_OFFLINE && !m->mp_round_edit && menu_mp_net_rules(m) && !menu_mp_crossplay_on(m) && !menu_mp_modem_host(m);
+}
+/* A phone line hosts Slayer to 10, no bots (her 2026-11-23; DEPARTURE F-DC-HOST-BBA-LIST-D1: OpenCE's Quick Slay 3 s respawn and 5 min clock are not game options, so the match keeps the retail rules) */
+static void mp_modem_host_rules(menu_t *m) {
+    if (!menu_mp_modem_host(m)) return;
+    m->mp_type = MP_TYPE_SLAYER;
+    for (int i = 0; i < menu_mp_score_count(m->mp_type); i++) if (mp_type_score_value(m->mp_type, i) == MP_MODEM_HOST_SCORE) { m->mp_score = i; break; }
+}
+
 /* SET UP MATCH's rows: TEAM only in a team type, PC CROSSPLAY only from LOCAL (LAN); the others always (a faint one takes the cursor) */
 static int mp_row_shown(const menu_t *m, int row) {
     if (row == MP_ROW_XPLAY && m->mp_round_edit) return 0;   /* a room's guests stay on this protocol */
-    return row == MP_ROW_TEAM ? mp_type_teams(m->mp_type) : row == MP_ROW_XPLAY ? m->mp_kind == MP_KIND_LAN : row == MP_ROW_LATE ? menu_mp_net_rules(m) && !menu_mp_crossplay_on(m) : row == MP_ROW_VEHICLES ? map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + m->mp_map))) : 1;
+    return row == MP_ROW_TEAM ? mp_type_teams(m->mp_type) : row == MP_ROW_XPLAY ? m->mp_kind == MP_KIND_LAN : row == MP_ROW_LATE ? menu_mp_net_rules(m) && !menu_mp_crossplay_on(m) : row == MP_ROW_MODEM ? mp_modem_row_live(m) : row == MP_ROW_VEHICLES ? map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + m->mp_map))) && !menu_mp_dialup_room(m) : 1;   /* a dial-up room has no vehicles: the row is faint and OFF */
 }
 #endif
 
@@ -1771,12 +1782,17 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             if (m->mp_kind == MP_KIND_H2H) { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_HOST; m->mp_join_edit = 0; } else { m->page = PAGE_MP_KIND; m->mp_kind_row = MP_KIND_HOST; }
             return MENU_BACK;
         }
-        if (m->page == PAGE_MP_KIND) { m->page = PAGE_MP_HUB; return MENU_BACK; }   /* the hub's row is the one it left */
+        if (m->page == PAGE_MP_KIND) {   /* the hub's row is the one it left */
+#if DCE_OPENCE
+            if (m->mp_kind == MP_KIND_FIND && m->mp_native && menu_net_crossplay) menu_net_crossplay(m, 0);   /* FIND MATCH's native admission ends with the page (a refusal, a native session still open, leaves it: the hub's B asks); LOCAL (LAN) never inherits it */
+#endif
+            m->page = PAGE_MP_HUB; return MENU_BACK;
+        }
         if (m->page == PAGE_MP_LEAVE) { m->page = PAGE_MP_HUB; return MENU_BACK; }   /* as STAY CONNECTED */
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
         if (m->page == PAGE_MP_SETUP) {   /* a setup running is cancelled (menu_update did it above); a link that setup opened and has not handed on closes with it */
             if (menu_directory_cancel) menu_directory_cancel();
-            m->page = PAGE_MP_HUB; m->mp_hub_row = MP_HUB_SETUP; return MENU_BACK;
+            m->page = PAGE_MP_KIND; m->mp_kind_row = MP_KIND_SETUP; return MENU_BACK;   /* CONSOLE LIST, on its ONLINE SETUP row */
         }
 #endif
         if (m->page == PAGE_MP_OPTP) { m->page = PAGE_MP_OPT; m->mp_opt_row = m->mp_opt_page; return MENU_BACK; }   /* B returns to the row you left */
@@ -2279,17 +2295,31 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     }
     if (menu_mp_opt_page(m->page)) return mp_opt_update(m, input, movement, pressed, now);
     if (m->page == PAGE_MP_HUB) {   /* MULTIPLAYER (UI-13): OFFLINE (BOTS), FIND MATCH, LOCAL (LAN), HEAD-TO-HEAD (IP), CUSTOMISE, GAME OPTIONS; UP / DOWN wrapping, A opens (B: MAIN, above) */
-        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_hub_row = (uint8_t)((m->mp_hub_row + ((movement & INPUT_DOWN) ? 1 : MP_HUB_ROWS - 1)) % MP_HUB_ROWS); return MENU_MOVE; }
+        m->mp_hub_row = (uint8_t)menu_mp_hub_row_of(m->mp_hub_row);   /* FIND MATCH is hidden without Chupathingy: a stored row that is not shown reads as the first */
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_hub_row = (uint8_t)menu_mp_hub_step(m->mp_hub_row, (movement & INPUT_DOWN) ? 1 : -1); return MENU_MOVE; }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         switch (m->mp_hub_row) {
         case MP_HUB_CUSTOM: m->page = PAGE_MP_CUSTOM; m->mp_custom_row = MP_CUSTOM_NAME; m->profile_edit = 0; break;   /* UI-09 */
-#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
-        case MP_HUB_SETUP: m->page = PAGE_MP_SETUP; if (menu_online_open) menu_online_open(m); break;   /* ONLINE SETUP */
+        case MP_HUB_CONSOLE:   /* F-MP-CONSOLE-LIST: the signed console list, native admission off */
+            if (menu_console_list_gated && menu_console_list_gated()) return MENU_SILENT;   /* the row is faint and says why */
+#if DCE_OPENCE
+            if (m->mp_native && (!menu_net_crossplay || menu_net_crossplay(m, 0))) return MENU_SILENT;   /* a native session is still open: B on the hub asks to leave it */
 #endif
+            m->mp_kind = MP_KIND_FIND; m->page = PAGE_MP_KIND; m->mp_kind_row = (uint8_t)menu_mp_kind_first(m);
+            break;
+        case MP_HUB_FIND:   /* the crossplay list (Chupathingy's public list, the native session; tracker row F-MP-CONSOLE-LIST): native admission on, JOIN and HOST (the row is shown in a crossplay image only) */
+#if DCE_OPENCE
+            if (!m->mp_native && (!menu_net_crossplay || menu_net_crossplay(m, 1)))   /* F-NET-STARTING-REFUSAL: refused while the held link dials: the pop-up says so; any other refusal stays silent */
+                return menu_net_connecting && menu_net_connecting() ? menu_mp_fail(m, MP_FAIL_STILL_CONNECTING) : MENU_SILENT;
+            m->mp_kind = MP_KIND_FIND; m->page = PAGE_MP_KIND; m->mp_kind_row = (uint8_t)menu_mp_kind_first(m);
+#else
+            return MENU_SILENT;
+#endif
+            break;
         case MP_HUB_OPTIONS: m->page = PAGE_MP_OPT; m->mp_opt_row = MPO_HUB_MODE; m->mp_opt_back = 0; break;   /* UI-12 */
         case MP_HUB_OFFLINE: m->mp_kind = MP_KIND_OFFLINE; if (m->mp_bots < 1) m->mp_bots = 3; m->page = PAGE_MP; m->mp_row = MP_ROW_TYPE; break;   /* bots 1..7: a saved 0 (LAN with nobody) comes back as the default 3 */
         case MP_HUB_H2H: m->mp_kind = MP_KIND_H2H; m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; m->mp_join_listed = 0; break;
-        default: m->mp_kind = m->mp_hub_row == MP_HUB_FIND ? MP_KIND_FIND : MP_KIND_LAN; m->page = PAGE_MP_KIND; m->mp_kind_row = (uint8_t)menu_mp_kind_first(m); break;
+        default: m->mp_kind = MP_KIND_LAN; m->page = PAGE_MP_KIND; m->mp_kind_row = (uint8_t)menu_mp_kind_first(m); break;   /* LOCAL (LAN) */
         }
         return MENU_ACCEPT;
     }
@@ -2299,12 +2329,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_kind_row = (uint8_t)(kind_first + (m->mp_kind_row - kind_first + ((movement & INPUT_DOWN) ? 1 : kind_rows - 1)) % kind_rows); return MENU_MOVE; }
         if (m->mp_kind_row == MP_KIND_XPLAY) {
             if (!(movement & (INPUT_LEFT|INPUT_RIGHT)) && !(pressed & INPUT_ACCEPT)) return MENU_SILENT;
-            if (m->mp_kind == MP_KIND_FIND) {   /* PC CROSSPLAY: native admission only in an MP_OPENCE image, off when a link is up; no PC link otherwise */
-#if DCE_OPENCE
-                if (!menu_net_crossplay) return MENU_SILENT;
-                if (!menu_net_crossplay(m, !m->mp_native)) return MENU_MOVE;   /* a refusal leaves m alone: the value does not flip */
-                /* F-NET-STARTING-REFUSAL: refused while the held link dials: the pop-up says so (not silent); any other refusal stays silent as before */
-                return menu_net_connecting && menu_net_connecting() ? menu_mp_fail(m, MP_FAIL_STILL_CONNECTING) : MENU_SILENT;
+            if (m->mp_kind == MP_KIND_FIND) {   /* CONSOLE LIST's ONLINE SETUP row (menu_mp_kind_first gives it in a console setup build only); FIND MATCH has no CROSSPLAY row any more */
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+                if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+                m->page = PAGE_MP_SETUP; if (menu_online_open) menu_online_open(m);
+                return MENU_ACCEPT;
 #else
                 return MENU_SILENT;
 #endif
@@ -2314,7 +2343,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             return MENU_MOVE;
         }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
-        if (m->mp_kind == MP_KIND_FIND && m->mp_kind_row == MP_KIND_JOIN) {   /* the signed match list; its first row refreshes, its second is DIRECT CONNECT */
+        if ((m->mp_kind == MP_KIND_FIND || (m->mp_kind == MP_KIND_LAN && !menu_mp_crossplay_on(m))) && m->mp_kind_row == MP_KIND_JOIN) {   /* the signed match list, or LOCAL (LAN)'s beacon list (F-DC-HOST-BBA-LIST); its first row refreshes, its second is DIRECT CONNECT */
             m->page = PAGE_MP_BROWSER; m->mp_row = 0; m->mp_start_wait = 0;
             if (menu_directory_refresh) menu_directory_refresh(m);
             return MENU_ACCEPT;
@@ -2329,6 +2358,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_ACCEPT;
     }
     if (m->page == PAGE_MP) {   /* SET UP MATCH: UP / DOWN the rows shown, LEFT / RIGHT the value, wrapping; A on START opens the lobby (B goes back, above) */
+        mp_modem_host_rules(m);   /* every frame: the link may come up (or the line change) after the page opened */
         if (movement & (INPUT_UP|INPUT_DOWN)) {
             const int step = (movement & INPUT_DOWN) ? 1 : MP_ROWS - 1;
             do m->mp_row = (m->mp_row + step) % MP_ROWS; while (!mp_row_shown(m, m->mp_row));
@@ -2338,7 +2368,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (movement & (INPUT_LEFT|INPUT_RIGHT)) {
             const int r = (movement & INPUT_RIGHT) ? 1 : -1;
             switch (m->mp_row) {
-            case MP_ROW_TYPE: do m->mp_type = mp_type_step(m->mp_type, r); while (!mp_type_on_map(m->mp_type, m->mp_map)); m->mp_score = menu_mp_score_default(m->mp_type); mpo_restore_all(); return MENU_MOVE;   /* a new type loads its own settings: the GAME OPTIONS choices go (CE) */   /* a new type: its own score */
+            case MP_ROW_TYPE: if (menu_mp_modem_host(m)) return MENU_SILENT; do m->mp_type = mp_type_step(m->mp_type, r); while (!mp_type_on_map(m->mp_type, m->mp_map)); m->mp_score = menu_mp_score_default(m->mp_type); mpo_restore_all(); return MENU_MOVE;   /* a new type loads its own settings: the GAME OPTIONS choices go (CE) */   /* a new type: its own score */
             case MP_ROW_MAP: mp_map_step(m, r); return MENU_MOVE;
             case MP_ROW_XPLAY: mp_lan_xplay_step(m, r); m->dirty = 1; return MENU_MOVE;   /* the LOCAL (LAN) row's own value */
             case MP_ROW_BOTS:
@@ -2347,10 +2377,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 else m->mp_bots = (m->mp_bots + r + MENU_MP_BOTS_MAX + 1) % (MENU_MP_BOTS_MAX + 1);
                 return MENU_MOVE;
             case MP_ROW_TEAM: m->mp_team ^= 1; return MENU_MOVE;
-            case MP_ROW_SCORE: { const int n = menu_mp_score_count(m->mp_type); m->mp_score = (m->mp_score + r + n) % n; return MENU_MOVE; }
+            case MP_ROW_SCORE: if (menu_mp_modem_host(m)) return MENU_SILENT; { const int n = menu_mp_score_count(m->mp_type); m->mp_score = (m->mp_score + r + n) % n; return MENU_MOVE; }
             case MP_ROW_SKILL: if (locked) return MENU_SILENT; m->mp_skill = (m->mp_skill + r + MENU_MP_SKILLS) % MENU_MP_SKILLS; return MENU_MOVE;
             case MP_ROW_LATE: m->mp_late = !m->mp_late; return MENU_MOVE;
-            case MP_ROW_VEHICLES: mpo_vehicles_flip(m->mp_type); return MENU_MOVE;
+            case MP_ROW_MODEM: if (!mp_modem_row_live(m)) return MENU_SILENT; m->mp_allow_modem = !m->mp_allow_modem; return MENU_MOVE;
+            case MP_ROW_VEHICLES: if (menu_mp_dialup_room(m)) return MENU_SILENT; mpo_vehicles_flip(m->mp_type); return MENU_MOVE;
             default: return MENU_SILENT;
             }
         }

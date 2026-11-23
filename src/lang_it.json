@@ -98,8 +98,8 @@
    "tr": " Fai sedere altri bot nella SQUADRA."
   },
   {
-   "text": " Some weapons swapped for their closest match.",
-   "tr": " Alcune armi sostituite con la più simile."
+   "text": " Some weapons swapped.",
+   "tr": " Alcune armi sostituite."
   },
   {
    "text": " Starts as a stranger. A keeps this friend, B goes back to the code.",
@@ -2632,6 +2632,10 @@
    "tr": "CONSOLE"
   },
   {
+   "text": "CONSOLE LIST",
+   "tr": "ELENCO CONSOLE"
+  },
+  {
    "text": "CONTACT: COVENANT REMNANT FORCES.",
    "tr": "CONTATTO: FORZE COVENANT RESIDUE."
   },
@@ -3190,6 +3194,10 @@
   {
    "text": "Connection lost. JOIN to try again.",
    "tr": "Connessione persa. UNISCITI per riprovare."
+  },
+  {
+   "text": "Console matches are unavailable.",
+   "tr": "Le partite tra console non sono disponibili."
   },
   {
    "text": "Consoles on the same network.",
@@ -3810,10 +3818,6 @@
   {
    "text": "Disc %d.",
    "tr": "Disco %d."
-  },
-  {
-   "text": "Disconnect before changing this setting.",
-   "tr": "Disconnettiti prima di cambiare questa impostazione."
   },
   {
    "text": "Dismount.",
@@ -9780,6 +9784,22 @@
    "tr": "LINEA OCCUPATA"
   },
   {
+   "text": "ALLOW MODEM",
+   "tr": "CONSENTI MODEM"
+  },
+  {
+   "text": "Dial-up players can join: 4 players, no vehicles.",
+   "tr": "I giocatori dial-up possono unirsi: 4 giocatori, nessun veicolo."
+  },
+  {
+   "text": "Only broadband players can join.",
+   "tr": "Possono unirsi solo i giocatori a banda larga."
+  },
+  {
+   "text": "A phone line plays one-on-one: Slayer to 10.",
+   "tr": "Su linea telefonica: uno contro uno, Slayer a 10."
+  },
+  {
    "text": "PICK ADDS SHOTGUN, ROCKETS",
    "tr": "A SCELTA AGGIUNGE FUCILE A POMPA, RAZZI"
   },
@@ -10082,6 +10102,10 @@
   {
    "text": "Play a match on a Halo 2 map.",
    "tr": "Gioca una partita su una mappa di Halo 2."
+  },
+  {
+   "text": "Play consoles that have online setup.",
+   "tr": "Gioca con le console con impostazione online."
   },
   {
    "text": "Play people online.",
@@ -14230,8 +14254,8 @@
    "tr": "Trentaquattro anni nei Marine, congedato una volta e richiamato due. È stato uno dei marine usciti dall'anello, e ne parla solo se qualcuno fa la domanda giusta, cioè quasi mai. Fu inchiodato sulla scogliera nel 2552, e ci è tornato col distaccamento per prendere il forte destro e il fucile a lungo raggio. Piega i vestiti, odia essere messo fretta e teme di essere troppo vecchio per servire."
   },
   {
-   "text": "This connection hides your address. Use FIND MATCH to host.",
-   "tr": "Questa connessione nasconde il tuo indirizzo. Usa TROVA PARTITA per ospitare."
+   "text": "This connection hides your address. Use CONSOLE LIST to host.",
+   "tr": "Questa connessione nasconde il tuo indirizzo. Usa ELENCO CONSOLE per ospitare."
   },
   {
    "text": "This disc cannot go online. LOCAL (LAN) still works.",

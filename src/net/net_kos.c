@@ -529,6 +529,7 @@ static void net_work_join(void) {   /* call once the thread has published work_d
 static void net_close_start(void) {
     net.close_pending = 0;
     net_aux_close();   /* the lookup socket goes with the link (game thread, before the close thread owns the stack) */
+    net_lan_close();   /* and the LAN beacon's */
     net.state = NET_L_CLOSING;   /* send / recv refuse from here: the socket belongs to the close thread */
     net.free_close = net_free_ram();
     if (net.sock < 0 && !net.net_on && !net.ppp_on && !net.modem_on) { net.work_done = 1; return; }   /* nothing up (open refused): done */
@@ -636,6 +637,7 @@ static void net_abort_bringup(void) {
 static void net_park(void) {
     net.close_pending = 0;
     net_aux_close();
+    net_lan_close();
     if (net.sock >= 0) { close(net.sock); net.sock = -1; }
     if (net.modem_on && (modem_is_connected() || modem_is_connecting())) modemDropLine();
     net.parked = 1;
@@ -738,6 +740,38 @@ int net_aux_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port) {
     socklen_t al = sizeof a;
     if (net.state != NET_L_UP || aux_sock < 0) return -1;
     const ssize_t n = recvfrom(aux_sock, buf, cap, 0, (struct sockaddr *)&a, &al);
+    if (n < 0) return (errno == EAGAIN || errno == EWOULDBLOCK) ? 0 : -1;
+    *ip = ntohl(a.sin_addr.s_addr); *port = ntohs(a.sin_port);
+    return (int)n;
+}
+
+/* net_lan_*: the LOCAL (LAN) beacon socket (net.h). One socket, made by the first open / send, bound to the listen port or to any port; UDP over the BBA only (a modem line has no LAN). */
+static int lan_sock = -1;
+void net_lan_close(void) { if (lan_sock >= 0) { close(lan_sock); lan_sock = -1; } }
+static int net_lan_make(uint16_t listen_port) {
+    if (net.state != NET_L_UP || net.type != NET_LINK_BBA) return -1;
+    if (lan_sock >= 0) return 0;
+    struct sockaddr_in a;
+    const int s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (s < 0) return -1;
+    net_sockaddr(&a, INADDR_ANY, listen_port);
+    if (bind(s, (struct sockaddr *)&a, sizeof a) < 0 || fcntl(s, F_SETFL, O_NONBLOCK) < 0) { close(s); return -1; }
+    lan_sock = s;
+    return 0;
+}
+int net_lan_open(uint16_t listen_port) { return net_lan_make(listen_port); }
+int net_lan_send(uint16_t port, const void *buf, unsigned len) {
+    if (net_lan_make(0) < 0) return -1;
+    struct sockaddr_in a;
+    net_sockaddr(&a, 0xFFFFFFFFu, port);
+    const ssize_t n = sendto(lan_sock, buf, len, 0, (struct sockaddr *)&a, sizeof a);
+    return n < 0 ? -1 : (int)n;
+}
+int net_lan_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port) {
+    struct sockaddr_in a;
+    socklen_t al = sizeof a;
+    if (net.state != NET_L_UP || lan_sock < 0) return -1;
+    const ssize_t n = recvfrom(lan_sock, buf, cap, 0, (struct sockaddr *)&a, &al);
     if (n < 0) return (errno == EAGAIN || errno == EWOULDBLOCK) ? 0 : -1;
     *ip = ntohl(a.sin_addr.s_addr); *port = ntohs(a.sin_port);
     return (int)n;

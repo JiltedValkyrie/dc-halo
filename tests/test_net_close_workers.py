@@ -99,6 +99,7 @@ static uint32_t clock_ms = 1000;
 uint32_t net_link_ms(void) { return clock_ms; }
 static size_t net_free_ram(void) { return 4u << 20; }
 void net_aux_close(void) {}
+void net_lan_close(void) {}
 static void thd_join(kthread_t *t, void **r) { (void)t; if (r) *r = NULL; }
 static int net_modem_tx_pending(void) { return tx_pending; }
 static void thd_sleep(int ms) { clock_ms += (uint32_t)ms; tx_pending = tx_pending > tx_rate ? tx_pending - tx_rate : 0; }

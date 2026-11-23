@@ -41,7 +41,8 @@ int main(void) {
     CHECK(menu_main_id(&m, m.main_row) == MAIN_MULTIPLAYER);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT);
     CHECK(m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_OFFLINE && m.launch_level == 0);   /* the hub, OFFLINE (BOTS) first (Gouache 11-05) */
-    CHECK(MP_HUB_ROWS == 6 && MP_HUB_FIND == 1 && MP_KIND_ROWS == 3 && MP_ROWS == 11 && MP_JOIN_HOST == MP_JOIN_ROWS);
+    CHECK(MP_HUB_ROWS == 7 && MP_HUB_FIND == 1 && MP_HUB_CONSOLE == 2 && MP_KIND_SETUP == MP_KIND_XPLAY && MP_KIND_ROWS == 3 && MP_ROWS == 12 && MP_JOIN_HOST == MP_JOIN_ROWS);
+    CHECK(!menu_mp_hub_shown(MP_HUB_FIND) && menu_mp_hub_shown(MP_HUB_CONSOLE) && menu_mp_hub_row_of(MP_HUB_FIND) == MP_HUB_OFFLINE);   /* F-MP-CONSOLE-LIST: FIND MATCH (the crossplay list) is shown in a crossplay image only, no faint row */
     tap(&m, INPUT_UP); CHECK(m.mp_hub_row == MP_HUB_OPTIONS);   /* wraps */
     tap(&m, INPUT_DOWN);
     {   /* OFFLINE (BOTS): SET UP MATCH with the bots live (1..7), no CROSSPLAY row, START is the match at once (no lobby, no link: menu_net_host is not even called) */
@@ -63,7 +64,7 @@ int main(void) {
         k.page = PAGE_MP; k.mp_kind = MP_KIND_OFFLINE; k.mp_row = MP_ROW_START; k.mp_net.busy = 1;
         CHECK(tap(&k, INPUT_ACCEPT) == MENU_ACCEPT && k.mp_start_wait == 1 && k.launch_level == 0 && k.page == PAGE_MP);
     }
-    tap(&m, INPUT_DOWN); CHECK(m.mp_hub_row == MP_HUB_FIND);
+    tap(&m, INPUT_DOWN); CHECK(m.mp_hub_row == MP_HUB_CONSOLE);   /* FIND MATCH is skipped here (no MP_OPENCE); CONSOLE LIST is the signed list */
 
     /* FIND MATCH: PC CROSSPLAY is native admission only (no MP_OPENCE here: no row, the cursor starts on JOIN and never lands on it); JOIN opens the signed list; HOST opens SET UP MATCH, whose START needs menu_net_host (not linked: nothing) */
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_FIND && m.mp_kind_row == MP_KIND_JOIN);
@@ -100,7 +101,7 @@ int main(void) {
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP && m.launch_level == 0 && !m.load_error[0]);   /* never the match with bots */
     m.mp_row = MP_ROW_TYPE;
     CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_KIND && m.mp_kind_row == MP_KIND_HOST);
-    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_FIND);
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_CONSOLE);
 
     /* CUSTOMISE (UI-09) from the hub: CALLSIGN the OUTPOST TAG editor, ARMOUR 18 shades wrapping (1 + row, 0 unset), GENDER the profile's until it is made, DONE / B back on the row */
     m.mp_hub_row = MP_HUB_CUSTOM;
@@ -137,6 +138,10 @@ int main(void) {
     m.mp_hub_row = MP_HUB_LAN;
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_LAN && !menu_mp_bots_locked(&m));
     tap(&m, INPUT_DOWN);
+    /* F-DC-HOST-BBA-LIST: LOCAL (LAN)'s JOIN opens the list (REFRESH, DIRECT CONNECT), as FIND MATCH does; DIRECT CONNECT is the typed address */
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_BROWSER && m.mp_row == 0);
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_KIND && m.mp_kind_row == MP_KIND_JOIN);
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_BROWSER); tap(&m, INPUT_DOWN); CHECK(m.mp_row == 1);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_JOIN && m.mp_join_row == MP_JOIN_ADDRESS && menu_mp_join_rows(&m) == MP_JOIN_ROWS);
     tap(&m, INPUT_UP); CHECK(m.mp_join_row == MP_JOIN_GO);   /* three rows: no HOST here */
     CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_KIND && m.mp_kind_row == MP_KIND_JOIN);
@@ -183,6 +188,9 @@ int main(void) {
     CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_late == 0); CHECK(tap(&m, INPUT_LEFT) == MENU_MOVE && m.mp_late == 1);
     /* VEHICLES (F-NET-VEH-OFF): the same choice as ITEMS > VEHICLE SET; off and back is the type's own again, GAME OPTIONS DEFAULT */
     { for (int i = 0; i < MAP_MP_COUNT; i++) if (map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + i)))) { m.mp_map = i; break; } }
+    /* ALLOW MODEM (F-DC-HOST-BBA-LIST): default OFF, LEFT / RIGHT flips it; ON makes the dial-up room: VEHICLES goes faint and the cursor skips it */
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_MODEM && m.mp_allow_modem == 0);
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && m.mp_allow_modem == 1 && menu_mp_dialup_room(&m)); CHECK(tap(&m, INPUT_LEFT) == MENU_MOVE && m.mp_allow_modem == 0 && !menu_mp_dialup_room(&m));
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_VEHICLES && mpo_vehicles_on(m.mp_type));
     CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && !mpo_vehicles_on(m.mp_type) && mpo_custom_any());
     { mp_variant_t v; mpo_variant(&v, m.mp_type); CHECK(v.vehicle_set == MP_VEH_SET_NONE); }
@@ -196,7 +204,18 @@ int main(void) {
     /* a map without vehicles: the cursor skips the row */
     { const int keep = m.mp_map; for (int i = 0; i < MAP_MP_COUNT; i++) { if (map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + i)))) continue; m.mp_map = i; break; }
       CHECK(!map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + m.mp_map))));
-      m.mp_row = MP_ROW_LATE; tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_OPTIONS); m.mp_map = keep; m.mp_row = MP_ROW_VEHICLES; }
+      m.mp_row = MP_ROW_MODEM; tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_OPTIONS); m.mp_map = keep; m.mp_row = MP_ROW_VEHICLES; }
+    /* ALLOW MODEM on: VEHICLES is faint (skipped, and a flip does nothing); a map's own choice is kept for when it is switched off */
+    { const int on = mpo_vehicles_on(m.mp_type); m.mp_allow_modem = 1; m.mp_row = MP_ROW_MODEM; tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_OPTIONS);
+      m.mp_row = MP_ROW_VEHICLES; CHECK(tap(&m, INPUT_RIGHT) == MENU_SILENT && mpo_vehicles_on(m.mp_type) == on); m.mp_allow_modem = 0; m.mp_row = MP_ROW_VEHICLES; }
+    /* a phone line hosts: Slayer to 10, no bots, no ALLOW MODEM row, GAME TYPE / SCORE locked (the rows read faint, LEFT / RIGHT do nothing) */
+    { menu_t h = m; h.mp_kind = MP_KIND_LAN; h.mp_net.link = NET_LINK_MODEM; h.mp_type = MP_TYPE_CTF; h.mp_bots = 5; h.mp_row = MP_ROW_TYPE; h.mp_allow_modem = 1;
+      CHECK(menu_mp_modem_host(&h) && menu_mp_dialup_room(&h) && menu_mp_bots_locked(&h));
+      tap(&h, INPUT_UP); CHECK(h.mp_type == MP_TYPE_SLAYER && mp_type_score_value(h.mp_type, h.mp_score) == MP_MODEM_HOST_SCORE);   /* forced the frame the page is read */
+      h.mp_row = MP_ROW_TYPE; CHECK(tap(&h, INPUT_RIGHT) == MENU_SILENT && h.mp_type == MP_TYPE_SLAYER);
+      h.mp_row = MP_ROW_SCORE; CHECK(tap(&h, INPUT_RIGHT) == MENU_SILENT && mp_type_score_value(h.mp_type, h.mp_score) == MP_MODEM_HOST_SCORE);
+      h.mp_row = MP_ROW_LATE; tap(&h, INPUT_DOWN); CHECK(h.mp_row != MP_ROW_MODEM);   /* the row is not for a phone line */
+      menu_t o = m; o.mp_kind = MP_KIND_OFFLINE; o.mp_net.link = NET_LINK_MODEM; o.mp_allow_modem = 1; CHECK(!menu_mp_modem_host(&o) && !menu_mp_dialup_room(&o) && !menu_mp_bots_locked(&o)); }   /* OFFLINE (BOTS) never reads the line */
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_OPTIONS);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_START);
     tap(&m, INPUT_DOWN); CHECK(m.mp_row == MP_ROW_TYPE); tap(&m, INPUT_UP); CHECK(m.mp_row == MP_ROW_START);   /* wraps */

@@ -19,6 +19,8 @@ static int failures;
 int mp_data_begin(int map) { (void)map; return 0; }
 int mp_data_poll(mp_data_result_t *out) { (void)out; return 0; }
 void mp_data_cancel(void) {}
+uint32_t mp_data_build(void) { return 1u; }   /* menu_net.c's LOCAL (LAN) list reads them (F-DC-HOST-BBA-LIST) */
+uint32_t mp_data_map_crc(int map) { (void)map; return 1u; }
 #define CHECK(c) do { if (!(c)) { failures++; printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #c); } } while (0)
 
 static menu_t m;

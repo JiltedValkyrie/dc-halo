@@ -11,6 +11,25 @@ endif
 ifneq ($(findstring -m4-single-only,$(KOS_CFLAGS)),)
 $(error KOS_CFLAGS has -m4-single-only, not the image ABI -m4-single: put MinGW bin and KOS_CC_BASE/bin on PATH before sourcing environ.sh)
 endif
+# NDEBUG (2026-11-23, F-NDEBUG-GUARD v4): this Makefile carries -DNDEBUG itself, so the release flags are in git and do not depend on a local, git-ignored environ.sh (a hand-made or older one could lack the line and build with asserts, silently).
+# kos-cc reads KOS_CFLAGS from the environment, so the flag is added to the exported KOS_CFLAGS only when environ.sh did not already carry it (never doubled). ALLOW_ASSERTS=1 (environment or make argument) is the ONE explicit asserts-on switch: it takes -DNDEBUG out.
+# The safety net after it stops the build if -DNDEBUG is still missing (or a later -UNDEBUG undoes it) with asserts not asked for.
+ifneq ($(strip $(KOS_CFLAGS)),)
+ifeq ($(ALLOW_ASSERTS),1)
+override KOS_CFLAGS := $(filter-out -DNDEBUG,$(KOS_CFLAGS))
+else
+ifeq ($(findstring -DNDEBUG,$(KOS_CFLAGS)),)
+override KOS_CFLAGS := $(KOS_CFLAGS) -DNDEBUG
+endif
+ifeq ($(findstring -DNDEBUG,$(KOS_CFLAGS)),)
+$(error KOS_CFLAGS has no -DNDEBUG and this Makefile could not add it: build with ALLOW_ASSERTS=1 only if you want asserts on)
+endif
+ifneq ($(findstring -UNDEBUG,$(KOS_CFLAGS)),)
+$(error KOS_CFLAGS has -UNDEBUG, which turns asserts back on: build with ALLOW_ASSERTS=1 only if you want asserts on)
+endif
+endif
+export KOS_CFLAGS
+endif
 
 DC_OUT ?= out
 # SH4ZAM (third_party/sh4zam, built with the KOS toolchain): XMTRX / FIPR math, fast sqrt, sincos, 1/x

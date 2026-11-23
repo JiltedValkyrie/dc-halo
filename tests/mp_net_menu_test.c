@@ -14,6 +14,7 @@
 #include "net_roster.h"
 #include "net/directory_browser.h"
 #include "net/pubaddr.h"
+#include "net_lan_beacon.h"
 #include "net/directory_dce.h"
 #include "net/directory_setup.h"
 #include "net/directory_relay.h"
@@ -49,6 +50,8 @@ int mp_data_poll(mp_data_result_t *out) {
     return data_cancelled ? -1 : 1;
 }
 void mp_data_cancel(void) { data_cancelled=1; }
+uint32_t mp_data_build(void) { return build_hash(); }   /* menu_net.c's LOCAL (LAN) list (F-DC-HOST-BBA-LIST) */
+uint32_t mp_data_map_crc(int map) { (void)map; return 0x12345678u; }
 
 static menu_t m;
 static net_play_t peer;
@@ -118,7 +121,7 @@ static void network_frames(uint32_t ms) {
 static int score_row(int type,int value) { for(int i=0;i<menu_mp_score_count(type);i++) if(mp_type_score_value(type,i)==value) return i; return 0; }
 static void ticket_checks(const net_player_t *other) {
     /* The host's agreed values and peer identities survive local menu edits. */
-    menu_net_leave(); frames(200); reset(0); net_pregame_reset(&peer_game);
+    menu_net_leave(); frames(200); mock_type[0]=mock_type[1]=NET_LINK_BBA; reset(0); net_pregame_reset(&peer_game);   /* broadband both: a phone line hosts 1 vs 1 with no bots (F-DC-HOST-BBA-LIST), and a modem guest needs ALLOW MODEM */
     m.mp_kind=MP_KIND_FIND; m.mp_map=2; m.mp_type=0; m.mp_score=score_row(0,25);
     CHECK(menu_net_host(&m)==0); frames(100);
     m.page=PAGE_MP_HOST;
@@ -181,7 +184,7 @@ static void ticket_checks(const net_player_t *other) {
     CHECK(net_play_join(&peer, build_hash(), other, IPS[0], NET_PORT_DEFAULT, 0)==0);
     net_pregame_reset(&peer_game); network_frames(1000);
     CHECK(peer.s.state==NET_S_REFUSED);
-    CHECK(ticket.bots==2 && mp_net_match_state(&ticket)==0); /* the menu's bots keep the host playing with its guest gone */
+    CHECK(ticket.bots==3 && mp_net_match_state(&ticket)==0); /* the menu's bots keep the host playing with its guest gone (broadband: all 3; a phone line hosts 1 vs 1, no bots) */
     m.mp_bots=0; mp_net_finish(&ticket,NET_R_CLOSED); network_frames(100);
     CHECK(menu_net_host(&m)==0); frames(100); net_pregame_reset(&peer_game); mock_cur=1; net_play_end(&peer,NET_R_QUIT);
     CHECK(net_play_join(&peer, build_hash(), other, IPS[0], NET_PORT_DEFAULT, 0)==0);
@@ -203,7 +206,7 @@ static void ticket_checks(const net_player_t *other) {
     CHECK(mp_net_match_state(&again)<0 && st_peer==NET_PLAY_ENDED);
 
     /* Guest consumes only the host's LOAD, and waits for host RUN. */
-    menu_net_leave(); frames(200); reset(0); net_pregame_reset(&peer_game);
+    menu_net_leave(); frames(200); mock_type[0]=mock_type[1]=0; reset(0); net_pregame_reset(&peer_game);
     const net_match_t match={1,3,0,25,19u,0x12345678u};
     mock_cur=1; CHECK(net_play_host(&peer,build_hash(),&match,other,0)==0);
     memcpy(m.mp_join_digits,(const uint8_t[]){1,9,2,1,6,8,0,0,1,0,2,1},12);
@@ -307,7 +310,19 @@ int main(void) {
     frames(200);
     CHECK(links[0].state == NET_L_DOWN && !m.mp_net.busy && m.mp_net.ind.state == NET_IND_NONE);
 
-    /* TEAM SLAYER: the team's colour on the wire (BLUE); no callsign: SPARTAN */
+    /* a phone line hosts 1 vs 1 (F-DC-HOST-BBA-LIST): whatever the page says, Slayer to 10, no team colour; this mock link is a modem */
+    reset(0);
+    m.mp_type = 1; m.mp_team = 1; m.mp_score = menu_mp_score_default(1); m.op.tag[0] = 0;
+    m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
+    frames(200);
+    mock_cur = 1; net_play_join(&peer, build_hash(), &PEER, IPS[0], NET_PORT_DEFAULT, 0);
+    frames(1000);
+    CHECK(st_peer == NET_PLAY_JOINED && peer.s.peer.colour == (uint8_t)menu_mp_armour(&m) && !strcmp(peer.s.peer.name, "SPARTAN") && net_play_match(&peer)->gametype == 0 && net_play_match(&peer)->score == 10);
+    CHECK(m.mp_net.capacity == 2 && mock_lan_sends == 0);   /* a room of two; a phone line has no LAN to beacon on */
+    mock_cur = 0; menu_net_leave(); frames(200);
+
+    /* TEAM SLAYER on a BBA: the team's colour on the wire (BLUE); no callsign: SPARTAN */
+    mock_type[0] = mock_type[1] = NET_LINK_BBA;   /* broadband both: a modem guest is refused unless ALLOW MODEM */
     reset(0);
     m.mp_type = 1; m.mp_team = 1; m.mp_score = menu_mp_score_default(1); m.op.tag[0] = 0;
     m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
@@ -316,10 +331,59 @@ int main(void) {
     frames(1000);
     CHECK(st_peer == NET_PLAY_JOINED && peer.s.peer.colour == (uint8_t)((unsigned)menu_mp_armour(&m) | NET_COLOUR_BLUE) && !strcmp(peer.s.peer.name, "SPARTAN") && net_play_match(&peer)->gametype == 1 && net_play_match(&peer)->score == 50);
     mock_cur = 0; menu_net_leave(); frames(200);
+    mock_type[0] = mock_type[1] = 0;
+
+    /* F-DC-HOST-BBA-LIST, the host: a LOCAL (LAN) host on the BBA beacons about once a second while its lobby is open, with its setup and its count, and stops when it leaves */
+    mock_type[0] = mock_type[1] = NET_LINK_BBA;   /* broadband both: a modem guest is refused unless ALLOW MODEM */
+    reset(0);
+    m.mp_type = 1; m.mp_team = 0; m.mp_score = menu_mp_score_default(1); m.mp_row = MP_ROW_START; tap(INPUT_ACCEPT);
+    frames(500);
+    { const unsigned s0 = mock_lan_sends; frames(3000); CHECK(mock_lan_sends - s0 >= 2 && mock_lan_sends - s0 <= 4); }
+    { lan_beacon_t b; CHECK(lan_beacon_decode(&b, mock_lan_last, mock_lan_last_len) && b.port == NET_PORT_DEFAULT && b.players == 1 && b.capacity == 4 && b.mode == 1 && b.score == 50 && b.map == (uint8_t)m.mp_map && b.build == build_hash() && !(b.flags & LAN_BEACON_FULL)); }
+    mock_cur = 1; net_play_join(&peer, build_hash(), &PEER, IPS[0], NET_PORT_DEFAULT, 0); frames(1500);
+    { lan_beacon_t b; CHECK(lan_beacon_decode(&b, mock_lan_last, mock_lan_last_len) && b.players == 2); }   /* the count moves with the lobby */
+    mock_cur = 0; menu_net_leave(); frames(200);
+    { const unsigned s0 = mock_lan_sends; frames(2500); CHECK(mock_lan_sends == s0); }   /* nothing after the leave */
+
+    /* the guest: LOCAL (LAN)'s JOIN opens the list, which holds ONE link (connect first) and one beacon socket; rows come, go and join */
+    reset(0);
+    mock_lan_n = 0; { const unsigned c0 = mock_lan_closes, o0 = mock_lan_opens;
+    m.page = PAGE_MP_HUB; frames(100);   /* off the net pages for a tick, as the player is: the first net page of a visit dials */
+    m.page = PAGE_MP_KIND; m.mp_kind_row = MP_KIND_JOIN;
+    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_BROWSER);
+    CHECK(menu_directory_view()->state == DB_LOADING);   /* scanning: REFRESH greyed, "finding" */
+    frames(3000);
+    CHECK(mock_lan_opens == o0 + 1 && menu_directory_view()->state == DB_EMPTY && menu_directory_view()->count == 0);
+    lan_beacon_t hb; memset(&hb, 0, sizeof hb);
+    hb.build = build_hash(); hb.map_crc = 0x12345678u; hb.port = NET_PORT_DEFAULT; hb.map = 4; hb.mode = 1; hb.score = 25; hb.players = 1; hb.capacity = 4; strcpy(hb.name, "HOSTY");
+    uint8_t w[LAN_BEACON_BYTES]; lan_beacon_encode(w, &hb); mock_lan_push(IPS[1], w, LAN_BEACON_BYTES); frames(200);
+    { const directory_browser_view_t *v = menu_directory_view();
+      CHECK(v->state == DB_READY && v->count == 1 && !strcmp(v->rows[0].name, "HOSTY") && v->rows[0].joinable && v->rows[0].players == 1 && v->rows[0].capacity == 4 && !strcmp(v->rows[0].mode, "TEAM SLAYER")); }
+    /* another build, a full lobby, a started match, a stranger's datagram: greyed or ignored, never joinable */
+    lan_beacon_t ob = hb; ob.port = 5160; ob.build ^= 1u; strcpy(ob.name, "OLD"); lan_beacon_encode(w, &ob); mock_lan_push(IPS[1], w, LAN_BEACON_BYTES);
+    lan_beacon_t fb = hb; fb.port = 5170; fb.players = 4; strcpy(fb.name, "FULL"); lan_beacon_encode(w, &fb); mock_lan_push(IPS[1], w, LAN_BEACON_BYTES);
+    lan_beacon_t sb = hb; sb.port = 5180; sb.flags |= LAN_BEACON_FULL; strcpy(sb.name, "RUNNING"); lan_beacon_encode(w, &sb); mock_lan_push(IPS[1], w, LAN_BEACON_BYTES);
+    mock_lan_push(IPS[1], "garbage", 7); frames(200);
+    { const directory_browser_view_t *v = menu_directory_view();
+      CHECK(v->count == 4 && v->rows[0].joinable && !v->rows[1].joinable && !v->rows[2].joinable && !v->rows[3].joinable); }
+    frames(4500);   /* nobody beacons any more: the rows go, the page says none */
+    CHECK(menu_directory_view()->count == 0 && menu_directory_view()->state == DB_EMPTY);
+    /* the host is back: a row, and A on it joins that host */
+    lan_beacon_encode(w, &hb); mock_lan_push(IPS[1], w, LAN_BEACON_BYTES); frames(200);
+    const net_match_t pm = { 1, 4, 1, 25, 3u, 0x12345678u };
+    mock_cur = 1; CHECK(net_play_host(&peer, build_hash(), &pm, &PEER, 0) == 0); frames(100);
+    m.mp_row = 2; CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_JOIN && m.mp_join_listed);
+    frames(1500);
+    CHECK(m.mp_net.status == NET_PLAY_JOINED && m.mp_net.match.map == 4 && m.mp_net.match.gametype == 1 && m.mp_net.match.score == 25 && st_peer == NET_PLAY_JOINED);
+    CHECK(mock_lan_closes == c0 + 1 && !mock_lan_on);   /* the list's socket went with the walk */
+    mock_cur = 0; menu_net_leave(); frames(200); }
+    mock_type[0] = mock_type[1] = 0;
 
     /* JOIN: the address is typed; the default (192.168.001.000) is no host, so JOIN does nothing; a digit over 255 reads 255 */
     reset(0);
     m.page = PAGE_MP_KIND; m.mp_kind_row = MP_KIND_JOIN;
+    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_BROWSER);   /* LOCAL (LAN): the list first (F-DC-HOST-BBA-LIST); DIRECT CONNECT is the typed address */
+    tap(INPUT_DOWN);
     CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_JOIN && m.mp_join_row == MP_JOIN_ADDRESS && mock_opens[0] == 0);
     CHECK(menu_mp_join_ip(&m) == 0 && menu_mp_join_port(&m) == NET_PORT_DEFAULT);
     tap(INPUT_UP); tap(INPUT_UP); CHECK(m.mp_join_row == MP_JOIN_PORT); tap(INPUT_DOWN); CHECK(m.mp_join_row == MP_JOIN_GO);
@@ -492,7 +556,7 @@ int main(void) {
     tap(INPUT_UP);frames(200);CHECK(m.page==PAGE_MP&&!mock_opens[0]&&!data_active);
     reset(0);m.page=PAGE_MP;m.mp_kind=MP_KIND_FIND;m.mp_row=MP_ROW_START;tap(INPUT_ACCEPT);
     menu_init(&m);frames(200);CHECK(!mock_opens[0]&&!data_active); /* reset discards completion */
-    reset(0);directory_mock_setup(DSET_NO_CARD,100);m.page=PAGE_MP_BROWSER;m.mp_row=0;
+    reset(0);directory_mock_setup(DSET_NO_CARD,100);m.page=PAGE_MP_BROWSER;m.mp_kind=MP_KIND_FIND;m.mp_row=0;   /* FIND MATCH: the signed list; LOCAL (LAN)'s list has no setup */
     mock_cur=0;menu_directory_refresh(&m);CHECK(!directory_setup_drained());
     m.page=PAGE_MP_JOIN;memcpy(m.mp_join_digits,(const uint8_t[]){1,9,2,1,6,8,0,0,1,0,2,1},12);
     CHECK(menu_net_join(&m)==0&&data_active); /* manual LAN path has no VMU prerequisite */

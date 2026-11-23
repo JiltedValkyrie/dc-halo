@@ -59,6 +59,29 @@ uint32_t net_link_gateway(void) { return mock_gateway; }
 int net_aux_send(uint32_t ip, uint16_t port, const void *buf, unsigned len) { (void)ip; (void)port; (void)buf; mock_aux_sends++; return (int)len; }
 int net_aux_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port) { (void)buf; (void)cap; (void)ip; (void)port; return 0; }
 void net_aux_close(void) {}
+/* F-DC-HOST-BBA-LIST: the LAN beacon socket. Sends are counted and the last one kept; a test pushes beacons for the listening menu with mock_lan_push. BBA only, as net_kos.c. */
+typedef struct { uint32_t ip; uint8_t b[64]; unsigned len; } mock_lan_dg_t;
+static mock_lan_dg_t mock_lan_q[8];
+static unsigned mock_lan_n, mock_lan_sends, mock_lan_opens, mock_lan_closes, mock_lan_last_len;
+static uint8_t mock_lan_last[64];
+static int mock_lan_on;
+static inline void mock_lan_push(uint32_t ip, const void *b, unsigned len) { if (mock_lan_n < 8 && len <= 64) { mock_lan_q[mock_lan_n].ip = ip; mock_lan_q[mock_lan_n].len = len; memcpy(mock_lan_q[mock_lan_n++].b, b, len); } }
+static int mock_lan_bba(void) { return links[mock_cur].state == NET_L_UP && links[mock_cur].type == NET_LINK_BBA; }
+int net_lan_open(uint16_t listen_port) { (void)listen_port; if (!mock_lan_bba()) return -1; if (!mock_lan_on) mock_lan_opens++; mock_lan_on = 1; return 0; }
+int net_lan_send(uint16_t port, const void *buf, unsigned len) {
+    if (!mock_lan_bba() || port != 5152u || len > sizeof mock_lan_last) return -1;
+    mock_lan_sends++; mock_lan_last_len = len; memcpy(mock_lan_last, buf, len); return (int)len;
+}
+int net_lan_recv(void *buf, unsigned cap, uint32_t *ip, uint16_t *port) {
+    if (!mock_lan_on || !mock_lan_bba()) return -1;
+    if (!mock_lan_n) return 0;
+    const mock_lan_dg_t *d = &mock_lan_q[0];
+    const unsigned n = d->len < cap ? d->len : cap;
+    memcpy(buf, d->b, n); *ip = d->ip; *port = 5150u;
+    memmove(&mock_lan_q[0], &mock_lan_q[1], (mock_lan_n - 1) * sizeof mock_lan_q[0]); mock_lan_n--;
+    return (int)n;
+}
+void net_lan_close(void) { if (mock_lan_on) mock_lan_closes++; mock_lan_on = 0; }
 uint32_t net_link_ms(void) { return mock_now; }
 int net_link_ppp_load(void) { return -1; }
 void net_link_close(void) {

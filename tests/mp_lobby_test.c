@@ -253,7 +253,7 @@ int main(void) {
         lobbies[0].bots_wanted = 3;
         mock_cur=0; CHECK(mp_lobby_round_rules(&lobbies[0], map, NET_GAME_SLAYER, 25, 0) == 0); frames(200);
         CHECK(lobbies[1].play.s.match.score == 25 && lobbies[1].checked && lobbies[1].roster.valid);
-        CHECK(lobbies[1].roster.bots == lobbies[0].roster.bots && lobbies[0].roster.bots == 2u); /* this mock is on a modem: 4 players in all */
+        CHECK(lobbies[1].roster.bots == lobbies[0].roster.bots && lobbies[0].roster.bots == 0u); /* this mock is a modem host: 1 vs 1, no bots even when 3 are wanted (F-DC-HOST-BBA-LIST) */
         CHECK(mp_lobby_can_start(&lobbies[0]));
         /* a modem guest: 2 consoles fit with vehicles, the bots go, the guest is told the set */
         lobbies[0].play.peer[0].peer_link = NET_LINK_MODEM;

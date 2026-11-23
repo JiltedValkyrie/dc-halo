@@ -338,6 +338,7 @@ typedef struct { const char *label, *value; int two_line, dim; } list_item_t;   
 #define LIST_VALUE_COST 256   /* #400: a price value ("LV 0   COST 100"): the words one step down, the digits lit (cost_value) */
 #define LIST_COST_LOCKED 512  /* #400: ... and she cannot pay it: the whole value in the LOCKED grey */
 #define LIST_BUSY 1024        /* #467: a row whose work is under way (REFRESH while the list is fetched): dots after the label, stepping every BROWSER_BUSY_MS; use with LIST_DIM (menu_draw_time_key redraws on the step) */
+#define LIST_GATED 2048       /* F-MP-CONSOLE-LIST gate: with LIST_DIM, the row stays faint under the cursor (the one row; every other dim row stays readable there) */
 #define BROWSER_BUSY_MS 450u
 #define BROWSER_BUSY_STEPS 3
 
@@ -385,7 +386,7 @@ static void panel_row(const page_t *p, int base, const list_item_t *it, int sele
         else s->rect(s->user, 0, base - PANEL_ROW_OFF, panel_w(), PANEL_BAR_H, (mw_theme->tick & 0x00ffffffu) | 0x4d000000u);   /* ice at 30 % over the panel: the mock's #2a3640 */
     }
     const uint32_t on = md_tick_only ? 0xffffffffu : rules ? 0xff141c26u : mw_theme->selected;   /* a tick row: the name white */
-    const uint32_t colour = selected ? (dim ? (rules ? 0xff4a5866u : MW_ITEM) : on) : dim ? MW_FAINT : MW_ITEM;   /* a dim row under the cursor stays readable */
+    const uint32_t colour = selected ? (dim ? (rules ? 0xff4a5866u : (it->dim & LIST_GATED) ? MW_FAINT : MW_ITEM) : on) : dim ? MW_FAINT : MW_ITEM;   /* a dim row under the cursor stays readable */
     char bracket[48];
     const char *value = it->value;
     if (value && value[0] && (it->dim & LIST_ADJUST)) {
@@ -1908,6 +1909,8 @@ static void mp_title(page_t *p, const char *parent, const char *page, const char
 
 /* UI-13: a hairline in an 8 px gap above row k (the rows from k move down MP_GAP), mid-way between the bars */
 #define MP_GAP 8
+/* the kind FIND pages: Chupathingy (native admission on) is FIND MATCH, the signed console list is CONSOLE LIST (F-MP-CONSOLE-LIST) */
+static const char *find_title(const menu_t *m) { return menu_mp_crossplay_on(m) ? "FIND MATCH" : "CONSOLE LIST"; }
 static void mp_hairline(const page_t *p, int k) {
     p->s->rect(p->s->user, 0, p->list_top - PANEL_ROW_OFF + k * p->pitch + (PANEL_PITCH - PANEL_BAR_H + MP_GAP) / 2 - 1, PANEL_PAGE_W, 1, mw_theme->hair);
 }
@@ -1953,7 +1956,7 @@ static void host_address(const menu_net_view_t *v, char value[16], const char **
     case PA_SHARED: *note = "Your provider shares one address between homes. Others cannot reach this console."; return;
     case PA_SILENT: *note = "The router did not answer. Look up your address there and open port 05150."; return;
     case PA_NOLINK: *note = "No network link. Check the cable and the adapter."; return;
-    case PA_GATED: *note = "This connection hides your address. Use FIND MATCH to host."; return;
+    case PA_GATED: *note = "This connection hides your address. Use CONSOLE LIST to host."; return;
     default: lang_snprintf(value, 16, "%s", "..."); *note = "Asking the router for your address."; return;
     }
 }
@@ -2144,9 +2147,9 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     }
     const int h2h = m->mp_kind == MP_KIND_H2H, listed = m->mp_join_listed, rows = listed ? 1 : menu_mp_join_rows(m);
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
-    if (h2h) mp_title(p, "MULTIPLAYER", "HEAD-TO-HEAD (IP)", "OFFLINE"); else if (m->mp_kind == MP_KIND_LAN) mp_title(p, "LOCAL (LAN)", "JOIN BY ADDRESS", "OFFLINE"); else mp_title(p, "FIND MATCH", menu_directory_modem && listed && menu_directory_modem(m) ? "MODEM RESTRICTED" : listed ? "JOIN" : "DIRECT CONNECT", "OFFLINE");
+    if (h2h) mp_title(p, "MULTIPLAYER", "HEAD-TO-HEAD (IP)", "OFFLINE"); else if (m->mp_kind == MP_KIND_LAN) mp_title(p, "LOCAL (LAN)", listed ? "JOIN" : "JOIN BY ADDRESS", "OFFLINE"); else mp_title(p, find_title(m), menu_directory_modem && listed && menu_directory_modem(m) ? "MODEM RESTRICTED" : listed ? "JOIN" : "DIRECT CONNECT", "OFFLINE");
 #else
-    if (h2h) mp_title(p, "MULTIPLAYER", "HEAD-TO-HEAD (IP)", "OFFLINE"); else if (m->mp_kind == MP_KIND_LAN) mp_title(p, "LOCAL (LAN)", "JOIN BY ADDRESS", "OFFLINE"); else mp_title(p, "FIND MATCH", listed ? "JOIN" : "DIRECT CONNECT", "OFFLINE");
+    if (h2h) mp_title(p, "MULTIPLAYER", "HEAD-TO-HEAD (IP)", "OFFLINE"); else if (m->mp_kind == MP_KIND_LAN) mp_title(p, "LOCAL (LAN)", listed ? "JOIN" : "JOIN BY ADDRESS", "OFFLINE"); else mp_title(p, find_title(m), listed ? "JOIN" : "DIRECT CONNECT", "OFFLINE");
 #endif
     if (!listed) {
         list_row(p, MP_JOIN_ADDRESS, "ADDRESS", addr, row == MP_JOIN_ADDRESS);
@@ -2456,16 +2459,19 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
         rows[i+2].dim = v->state != DB_READY || !v->rows[i].joinable ? LIST_DIM : 0;
     }
     const int selected = m->mp_row >= 0 && m->mp_row < (int)count + 2 ? m->mp_row : 0;
+    if (m->mp_kind == MP_KIND_LAN) mp_title(p, "LOCAL (LAN)", "JOIN", "CONNECTION LOST");   /* F-DC-HOST-BBA-LIST: the LAN's own list (src/net_lan_beacon.h) in the same page */
+    else {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
 #if defined(DCE_XP_MODEM_PROFILE) && DCE_XP_MODEM_PROFILE
     /* Modem profile: pinned official servers stay joinable, so the title names them. */
-    mp_title(p, "FIND MATCH", menu_directory_modem && menu_directory_modem(m) ? "JOIN - OFFICIAL ONLY" : "JOIN", "CONNECTION LOST");
+    mp_title(p, find_title(m), menu_directory_modem && menu_directory_modem(m) ? "JOIN - OFFICIAL ONLY" : "JOIN", "CONNECTION LOST");
 #else
-    mp_title(p, "FIND MATCH", menu_directory_modem && menu_directory_modem(m) ? "JOIN - BROADBAND ONLY" : "JOIN", "CONNECTION LOST");
+    mp_title(p, find_title(m), menu_directory_modem && menu_directory_modem(m) ? "JOIN - BROADBAND ONLY" : "JOIN", "CONNECTION LOST");
 #endif
 #else
-    mp_title(p, "FIND MATCH", "JOIN", "CONNECTION LOST");
+    mp_title(p, find_title(m), "JOIN", "CONNECTION LOST");
 #endif
+    }
     list_rows(p, rows, (int)count + 2, busy && selected == 0 ? -1 : selected);
     card_t c = {0}; c.name = rows[selected].label;
     c.value = menu_mp_crossplay_on(m) ? "PC MATCHES" : "DREAMCAST MATCHES";
@@ -2560,21 +2566,26 @@ static void page_mp(page_t *p, const menu_t *m) {
     lang_snprintf(team_value, sizeof(team_value), "< %s >", teams[team]);
     lang_snprintf(score_value, sizeof(score_value), "< %s >", scores[score]);
     lang_snprintf(skill_value, sizeof(skill_value), locked ? "%s" : "< %s >", skills[skill]);
-    const char *const lock_note = "No bots during crossplay.";
-    mp_title(p, off ? "OFFLINE (BOTS)" : m->mp_kind == MP_KIND_H2H ? "HEAD-TO-HEAD (IP)" : m->mp_kind == MP_KIND_FIND ? "FIND MATCH" : "LOCAL (LAN)", "SET UP MATCH", off ? NULL : "CONNECTION LOST");
+    const int modem_host = menu_mp_modem_host(m), dialup_room = menu_mp_dialup_room(m);   /* F-DC-HOST-BBA-LIST: a phone line hosts one-on-one Slayer; ALLOW MODEM on: no vehicles */
+    const char *const lock_note = modem_host ? "A phone line plays one-on-one: Slayer to 10." : "No bots during crossplay.";
+    mp_title(p, off ? "OFFLINE (BOTS)" : m->mp_kind == MP_KIND_H2H ? "HEAD-TO-HEAD (IP)" : m->mp_kind == MP_KIND_FIND ? find_title(m) : "LOCAL (LAN)", "SET UP MATCH", off ? NULL : "CONNECTION LOST");
     int k = 0;
-    list_row(p, k++, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE);
+    list_row_ex(p, k++, "GAME TYPE", type_value, m->mp_row == MP_ROW_TYPE, modem_host ? LIST_VALUE_DIM : 0);
     list_row_ex(p, k++, "MAP", map_value, m->mp_row == MP_ROW_MAP, map_off ? LIST_VALUE_DIM : 0);
     if (lan && !m->mp_round_edit) list_row_ex(p, k++, "CROSSPLAY", lan_xplay_names[lx], m->mp_row == MP_ROW_XPLAY, LIST_ADJUST);
     list_row_ex(p, k++, "BOTS", bots_value, m->mp_row == MP_ROW_BOTS, locked ? LIST_DIM : 0);
     list_row_ex(p, k++, "TEAM", tg ? team_value : NULL, m->mp_row == MP_ROW_TEAM, tg ? 0 : LIST_DIM);   /* a type without teams: faint (the cursor skips it) */
-    list_row(p, k++, "SCORE", score_value, m->mp_row == MP_ROW_SCORE);
+    list_row_ex(p, k++, "SCORE", score_value, m->mp_row == MP_ROW_SCORE, modem_host ? LIST_VALUE_DIM : 0);
     list_row_ex(p, k++, "BOT SKILL", skill_value, m->mp_row == MP_ROW_SKILL, locked ? LIST_DIM : 0);
     {
         const int late_live = menu_mp_net_rules(m) && !menu_mp_crossplay_on(m);
         list_row_ex(p, k++, "JOIN IN PROGRESS", late_live ? (m->mp_late ? "< ON >" : "< OFF >") : NULL, m->mp_row == MP_ROW_LATE, late_live ? 0 : LIST_DIM);   /* faint when the match is not a network match (the cursor skips it) */
     }
-    const int veh_live = map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + map))), veh_on = mpo_vehicles_on(type);
+    {
+        const int modem_live = m->mp_kind != MP_KIND_OFFLINE && !m->mp_round_edit && menu_mp_net_rules(m) && !menu_mp_crossplay_on(m) && !modem_host;   /* menu.c mp_modem_row_live */
+        list_row_ex(p, k++, "ALLOW MODEM", modem_live ? (m->mp_allow_modem ? "< ON >" : "< OFF >") : NULL, m->mp_row == MP_ROW_MODEM, modem_live ? 0 : LIST_DIM);   /* faint when it does not apply (the cursor skips it) */
+    }
+    const int veh_live = map_mp_has_vehicles(map_mp((unsigned)(MAP_MP_FIRST + map))) && !dialup_room, veh_on = mpo_vehicles_on(type);   /* a dial-up room has none */
     list_row_ex(p, k++, "VEHICLES", veh_live ? (veh_on ? "< ON >" : "< OFF >") : NULL, m->mp_row == MP_ROW_VEHICLES, veh_live ? 0 : LIST_DIM);   /* faint on a map without vehicles (the cursor skips it) */
     list_row(p, k++, "GAME OPTIONS", mpo_custom_any() ? "CUSTOM" : "DEFAULT", m->mp_row == MP_ROW_OPTIONS);
     mp_hairline(p, k);
@@ -2584,11 +2595,11 @@ static void page_mp(page_t *p, const menu_t *m) {
     c.adjustable = 1;
     int faint = 0;
     switch (m->mp_row) {
-    case MP_ROW_TYPE: c.name = "GAME TYPE"; c.value = type_value; c.options = offered_names; c.option_count = offered_n; c.option_current = offered_at; c.note = type_notes[type]; break;
+    case MP_ROW_TYPE: c.name = "GAME TYPE"; c.value = type_value; c.options = offered_names; c.option_count = offered_n; c.option_current = offered_at; c.note = modem_host ? lock_note : type_notes[type]; if (modem_host) { c.adjustable = 0; faint = 1; } break;
     case MP_ROW_MAP: {
         const map_mp_t *mm = map_mp((unsigned)(MAP_MP_FIRST + map));
         const int swapped = mm && strcmp(mm->folder, mm->info.id) != 0;   /* a Halo 2 arena on a CE map's folder (map.c): its weapons are the CE stand-ins */
-        lang_snprintf(note, sizeof(note), "%s%s", map_notes[map], swapped ? " Some weapons swapped for their closest match." : "");   /* WHAT, not WHERE: no disc number (Cortana 2026-11-03) */
+        lang_snprintf(note, sizeof(note), "%s%s", map_notes[map], swapped ? " Some weapons swapped." : "");   /* WHAT, not WHERE: no disc number (Cortana 2026-11-03) */
         c.name = "MAP"; c.value = map_value; c.options = map_names; c.option_count = MAP_MP_COUNT; c.option_current = map; c.note = map_off ? "Not available during crossplay." : note;
         break;
     }
@@ -2600,7 +2611,7 @@ static void page_mp(page_t *p, const menu_t *m) {
         c.name = "BOTS"; c.value = bots_value; c.options = bot_counts + off; c.option_count = MENU_MP_BOTS_MAX + 1 - off; c.option_current = bots - off; c.note = note;
         break;
     case MP_ROW_TEAM: c.name = "TEAM"; c.value = team_value; c.options = teams; c.option_count = 2; c.option_current = team; c.note = "Pick your side."; break;
-    case MP_ROW_SCORE: c.name = "SCORE"; c.value = score_value; c.options = scores; c.option_count = score_n; c.option_current = score; c.note = "Reach it and the match ends."; break;
+    case MP_ROW_SCORE: c.name = "SCORE"; c.value = score_value; c.options = scores; c.option_count = score_n; c.option_current = score; c.note = modem_host ? lock_note : "Reach it and the match ends."; if (modem_host) { c.adjustable = 0; faint = 1; } break;
     case MP_ROW_SKILL:
         if (locked) { c.name = "BOT SKILL"; c.adjustable = 0; c.note = lock_note; faint = 1; break; }
         c.name = "BOT SKILL"; c.value = skill_value; c.options = skills; c.option_count = MENU_MP_SKILLS; c.option_current = skill; c.note = skill_notes[skill];
@@ -2608,6 +2619,10 @@ static void page_mp(page_t *p, const menu_t *m) {
     case MP_ROW_LATE:
         c.name = "JOIN IN PROGRESS"; c.value = m->mp_late ? "< ON >" : "< OFF >"; c.options = late_names; c.option_count = 2; c.option_current = m->mp_late != 0;
         c.note = m->mp_late ? "New players can join while the match runs." : "Only the players who start the match can play.";
+        break;
+    case MP_ROW_MODEM:
+        c.name = "ALLOW MODEM"; c.value = m->mp_allow_modem ? "< ON >" : "< OFF >"; c.options = late_names; c.option_count = 2; c.option_current = m->mp_allow_modem != 0;
+        c.note = m->mp_allow_modem ? "Dial-up players can join: 4 players, no vehicles." : "Only broadband players can join.";
         break;
     case MP_ROW_VEHICLES:
         c.name = "VEHICLES"; c.value = veh_on ? "< ON >" : "< OFF >"; c.options = late_names; c.option_count = 2; c.option_current = veh_on;
@@ -2639,80 +2654,72 @@ static const char *online_setup_short(int *dim) {
 }
 #endif
 static void page_mp_hub(page_t *p, const menu_t *m) {
-    static const char *const names[MP_HUB_ROWS] = { "OFFLINE (BOTS)", "FIND MATCH", "LOCAL (LAN)", "HEAD-TO-HEAD (IP)", "CUSTOMISE",
-#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
-        "ONLINE SETUP",
-#endif
-        "GAME OPTIONS" };
+    static const char *const names[MP_HUB_ROWS] = { "OFFLINE (BOTS)", "FIND MATCH", "CONSOLE LIST", "LOCAL (LAN)", "HEAD-TO-HEAD (IP)", "CUSTOMISE", "GAME OPTIONS" };
     static const char *const notes[MP_HUB_ROWS] = {
         "You against bots on this console. No network.",   /* OFFLINE (BOTS): Gouache 11-05 */
-        "Play people online.", "Consoles on the same network.",   /* FIND MATCH: Gouache 11-07 */ "One other console, by its address.",
+        "Play people online.",   /* FIND MATCH: Gouache 11-07 */
+        "Play consoles that have online setup.",   /* CONSOLE LIST: Gouache FINAL 2026-11-23 */
+        "Consoles on the same network.", "One other console, by its address.",
         "Your callsign and armour, as others see them.",
-#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
-        "Set up, check or renew online play on this console's VMU.",
-#endif
         "Rules, players, items and indicators for matches you host."
     };
     char callsign[MP_CALLSIGN_CAP];
     mp_callsign(m, callsign);
-    int setup_dim = 0;
+    const int gated = menu_console_list_gated && menu_console_list_gated();   /* no DIRDCE.CFG on a console setup disc: faint, A does nothing */
+    const char *console_value = NULL;   /* exactly the ONLINE SETUP row's short status (online_setup_short, Gouache FINAL 2026-11-23): "..." not checked yet, SET UP, NOT SET UP, RENEW, CHECK; no new mapping */
+    int console_dim = 0;
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
-    const char *const setup_value = online_setup_short(&setup_dim);
+    if (!gated) console_value = online_setup_short(&console_dim);
+    if (console_value && !strcmp(console_value, "SET UP")) console_value = NULL;   /* v1d (Gouache FINAL): all well is a quiet row; beside a play row "SET UP" reads as an order. The ONLINE SETUP row on the page keeps it */
 #endif
-    const char *values[MP_HUB_ROWS] = { NULL, NULL, NULL, NULL, callsign,
-#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
-        setup_value,
-#endif
-        mpo_custom_any() ? "CUSTOM" : "DEFAULT" };
-    const int row = m->mp_hub_row < MP_HUB_ROWS ? m->mp_hub_row : 0;
+    const char *values[MP_HUB_ROWS] = { NULL, NULL, console_value, NULL, NULL, callsign, mpo_custom_any() ? "CUSTOM" : "DEFAULT" };
+    const int row = menu_mp_hub_row_of(m->mp_hub_row);
     begin(p, "MULTIPLAYER", 0, 0);
-    for (int k = 0; k < MP_HUB_ROWS; k++) {
-        const list_item_t it = { names[k], values[k], 0, k == MP_HUB_CUSTOM + 1 ? setup_dim : 0 };   /* MP_HUB_SETUP in a console setup build; setup_dim is 0 in any other */
-        list_row_at(p, p->list_top + k * p->pitch + (k >= MP_HUB_CUSTOM ? MP_GAP : 0), &it, k == row, k);
+    int k = 0, custom_k = 0;
+    for (int id = 0; id < MP_HUB_ROWS; id++) {   /* the rows this image shows (FIND MATCH only in a crossplay image) */
+        if (!menu_mp_hub_shown(id)) continue;
+        if (id == MP_HUB_CUSTOM) custom_k = k;
+        const list_item_t it = { names[id], values[id], 0, id != MP_HUB_CONSOLE ? 0 : gated ? LIST_DIM | LIST_GATED : console_dim };
+        list_row_at(p, p->list_top + k * p->pitch + (id >= MP_HUB_CUSTOM ? MP_GAP : 0), &it, id == row, k);
+        k++;
     }
-    mp_hairline(p, MP_HUB_CUSTOM);
+    mp_hairline(p, custom_k);
     net_indicator(p, &m->mp_net, "CONNECTION LOST");
     card_t c = { 0 };
-    c.name = names[row]; c.value = values[row]; c.note = notes[row];
+    c.name = names[row]; c.value = values[row]; c.note = row == MP_HUB_CONSOLE && gated ? "Console matches are unavailable." : notes[row];
     card_draw(p, &c);
     footer(p, hints_select, 2, NULL, 0);
 }
 
-/* FIND MATCH / LOCAL (LAN) (UI-13): CROSSPLAY (FIND MATCH: PC OFF / ON, native admission, the row only in an MP_OPENCE image; LOCAL (LAN): NONE / PC), JOIN, HOST. FIND MATCH's JOIN is the signed list. */
+/* FIND MATCH / CONSOLE LIST / LOCAL (LAN) (UI-13, F-MP-CONSOLE-LIST): FIND MATCH (the crossplay list, native admission on): JOIN, HOST. CONSOLE LIST (the signed console list, native off): ONLINE SETUP (a console
+ * setup build only), JOIN, HOST. LOCAL (LAN): CROSSPLAY (NONE / PC), JOIN, HOST. */
 static void page_mp_kind(page_t *p, const menu_t *m) {
-    const int first = menu_mp_kind_first(m);   /* FIND MATCH without MP_OPENCE: no PC CROSSPLAY row, JOIN and HOST move up */
+    const int first = menu_mp_kind_first(m);   /* the first row shown: ONLINE SETUP (CONSOLE LIST, console setup build), CROSSPLAY (LOCAL (LAN)), else JOIN */
     const int find = m->mp_kind == MP_KIND_FIND, row = m->mp_kind_row >= first && m->mp_kind_row < MP_KIND_ROWS ? m->mp_kind_row : first;
-    const int crossplay = menu_mp_crossplay_on(m), lx = find ? MENU_LAN_NONE : menu_mp_lan_xplay(m), on = find ? crossplay : lx != MENU_LAN_NONE;
-    const char *const xname = "CROSSPLAY", *const xvalue = find ? on_off[on] : lan_xplay_names[lx];
-    mp_title(p, "MULTIPLAYER", find ? "FIND MATCH" : "LOCAL (LAN)", "CONNECTION LOST");
-#if DCE_OPENCE
-    const int xdim = find && m->mp_net.busy && !m->mp_net.held;   /* F-NET-CONNECT-FIRST: the held link is not a session */
-#else
-    const int xdim = 0;
+    const int crossplay = menu_mp_crossplay_on(m), lx = find ? MENU_LAN_NONE : menu_mp_lan_xplay(m), on = lx != MENU_LAN_NONE;
+    mp_title(p, "MULTIPLAYER", find ? find_title(m) : "LOCAL (LAN)", "CONNECTION LOST");
+    int setup_dim = 0;
+    const char *setup_value = NULL;
+#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
+    if (find && !crossplay) setup_value = online_setup_short(&setup_dim);
 #endif
-    if (first == MP_KIND_XPLAY) list_row_ex(p, MP_KIND_XPLAY, xname, xvalue, row == MP_KIND_XPLAY, xdim ? LIST_DIM : LIST_ADJUST);
+    if (first == MP_KIND_XPLAY) {
+        if (find) list_row_ex(p, MP_KIND_SETUP, "ONLINE SETUP", setup_value, row == MP_KIND_SETUP, setup_dim);
+        else list_row_ex(p, MP_KIND_XPLAY, "CROSSPLAY", lan_xplay_names[lx], row == MP_KIND_XPLAY, LIST_ADJUST);
+    }
     list_row_ex(p, MP_KIND_JOIN - first, "JOIN", NULL, row == MP_KIND_JOIN, 0);
     list_row_ex(p, MP_KIND_HOST - first, "HOST", NULL, row == MP_KIND_HOST, find && crossplay ? LIST_DIM : 0);
     card_t c = { 0 };
     switch (row) {
     case MP_KIND_XPLAY:
-        c.name = xname; c.value = xvalue; c.adjustable = !xdim;
-#if DCE_OPENCE
-        c.note = !find ? lan_xplay_notes[lx] : m->mp_net.busy && !m->mp_net.held ? "Disconnect before changing this setting." :
-#if DCE_OPENCE_WORLD_PROBE
-            "Connect to a compatible PC host.";   /* #428: the stale placeholder note is gone */
-#else
-            "Connect to a compatible PC host.";   /* #428: the stale placeholder note is gone */
-#endif
-#else
-        c.note = lan_xplay_notes[lx];
-#endif
+        if (find) { c.name = "ONLINE SETUP"; c.value = setup_value; c.note = "Set up, check or renew online play on this console's VMU."; }
+        else { c.name = "CROSSPLAY"; c.value = lan_xplay_names[lx]; c.adjustable = 1; c.note = lan_xplay_notes[lx]; }
         break;
     case MP_KIND_JOIN: c.name = "JOIN"; c.note = find ? "Pick an open match from the list." : "Type the other console's address."; break;   /* Gouache 11-05 */
     default: c.name = "HOST"; c.note = find ? (crossplay ? "PC hosting: not in this build." : "Set up a match and open it to the internet.") : on ? "Set up a match for your network." : "Set up a match for your network. " MP_ALONE_BOTS; break;
     }
     card_draw(p, &c);
-    if (row == MP_KIND_XPLAY && !xdim) footer(p, hints_adjust, 2, NULL, 0); else if (row == MP_KIND_XPLAY || (find && crossplay && row == MP_KIND_HOST)) footer(p, hints_back, 1, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
+    if (row == MP_KIND_XPLAY && !find) footer(p, hints_adjust, 2, NULL, 0); else if (find && crossplay && row == MP_KIND_HOST) footer(p, hints_back, 1, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
 }
 
 /* GAME OPTIONS (UI-12, docs/archive/ui/MP_OPTIONS_TREE.md): the hub, and the page a hub row opens. A value row is "< VALUE >"; a row the engine does not read yet is faint with

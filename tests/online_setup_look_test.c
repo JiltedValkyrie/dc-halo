@@ -44,7 +44,7 @@ static void draw(const char *name, int page, int state, int ind, int trying, int
     const mw_sink_t sink = { NULL, rect, text, width, NULL, NULL, NULL, NULL };
     const menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 0, "v0.5.5 Build 8 (host)", "", NULL, 1 };
     menu_init(&m);
-    m.page = (menu_page_t)page; m.mp_hub_row = MP_HUB_SETUP; m.mp_leave_row = MP_LEAVE_STAY;
+    m.page = (menu_page_t)page; m.mp_hub_row = MP_HUB_CONSOLE; m.mp_leave_row = MP_LEAVE_STAY;
     m.mp_net.ind.state = (uint8_t)ind; m.mp_net.ind.quality = NET_Q_GOOD; m.mp_net.ind.ping_ms = NET_PING_NONE; m.mp_net.trying = (uint8_t)trying; m.mp_net.lost = (uint8_t)lost;
     memset(&view, 0, sizeof view);
     view.state = (uint8_t)state; view.unit = 1; view.needed = 2; view.why = why_next;
@@ -127,15 +127,20 @@ int main(void) {
         CHECK(has(DCON_TEXT_OFFER) && has(DCON_TEXT_BUTTON));
     }
 
-    /* the hub row's value: never blank */
-    static const struct { int state; const char *value; } hub[12] = {
-        { DSET_READY, "ONLINE SETUP SET UP" }, { DSET_NEEDS_TRANSFER, "ONLINE SETUP NOT SET UP" }, { DSET_RENEW, "ONLINE SETUP RENEW" },
-        { DSET_IDLE, "ONLINE SETUP ..." }, { DSET_CHECKING, "ONLINE SETUP ..." }, { DSET_CANCELLED, "ONLINE SETUP ..." },
-        { DSET_NO_CARD, "ONLINE SETUP CHECK" }, { DSET_CLOCK, "ONLINE SETUP CHECK" }, { DSET_FULL, "ONLINE SETUP CHECK" },
-        { DSET_CORRUPT, "ONLINE SETUP CHECK" }, { DSET_IO, "ONLINE SETUP CHECK" }, { DSET_SETUP_FAILED, "ONLINE SETUP CHECK" } };
+    /* F-MP-CONSOLE-LIST: the CONSOLE LIST page's first row is ONLINE SETUP with the full word (never blank); the hub row shows the same short status as it is today, no new mapping (Gouache FINAL 2026-11-23): RENEW is RENEW, not CHECK */
+    static const struct { int state; const char *value; const char *hub_word; } hub[12] = {
+        { DSET_READY, "ONLINE SETUP SET UP", "" }, { DSET_NEEDS_TRANSFER, "ONLINE SETUP NOT SET UP", "NOT SET UP" }, { DSET_RENEW, "ONLINE SETUP RENEW", "RENEW" },
+        { DSET_IDLE, "ONLINE SETUP ...", "..." }, { DSET_CHECKING, "ONLINE SETUP ...", "..." }, { DSET_CANCELLED, "ONLINE SETUP ...", "..." },
+        { DSET_NO_CARD, "ONLINE SETUP CHECK", "CHECK" }, { DSET_CLOCK, "ONLINE SETUP CHECK", "CHECK" }, { DSET_FULL, "ONLINE SETUP CHECK", "CHECK" },
+        { DSET_CORRUPT, "ONLINE SETUP CHECK", "CHECK" }, { DSET_IO, "ONLINE SETUP CHECK", "CHECK" }, { DSET_SETUP_FAILED, "ONLINE SETUP CHECK", "CHECK" } };
     for (int i = 0; i < 12; i++) {
+        char want[48];
+        snprintf(want, sizeof want, "CONSOLE LIST %s", hub[i].hub_word);
+        draw(hub[i].value, PAGE_MP_KIND, hub[i].state, NET_IND_NONE, 0, 0);
+        CHECK(has(hub[i].value) && has("CONSOLE LIST") && has("JOIN") && has("HOST") && !has("CROSSPLAY"));
         draw(hub[i].value, PAGE_MP_HUB, hub[i].state, NET_IND_NONE, 0, 0);
-        CHECK(has(hub[i].value) && has("CUSTOMISE SPARTAN") && has("GAME OPTIONS DEFAULT"));
+        CHECK(!has("ONLINE SETUP") && (hub[i].hub_word[0] ? has(want) : !has("SET UP")) && has("CUSTOMISE SPARTAN") && has("GAME OPTIONS DEFAULT"));   /* v1d: SET UP is blank on the hub row, the page row above keeps it */
+        if (strcmp(hub[i].hub_word, "CHECK")) CHECK(!has("CONSOLE LIST CHECK"));   /* RENEW and NOT SET UP never read CHECK */
     }
 
     /* LEAVE: A SELECT, B CANCEL and the version; no UP/DOWN hint */

@@ -145,7 +145,7 @@ class Wiring(unittest.TestCase):
         mn = self._menu_net()
         self.assertEqual(2, mn.count("(net_link_state() != NET_L_DOWN && !(connect_on && net_link_state() == NET_L_UP))"))
         draw = read("src/menu_draw.c")
-        self.assertIn("const int xdim = find && m->mp_net.busy && !m->mp_net.held;", draw)
+        self.assertNotIn("xdim", draw)   # F-MP-CONSOLE-LIST: FIND MATCH has no CROSSPLAY row any more, so no row to grey while a session holds the link
         self.assertIn('"LINE IN USE"', draw)   # the modem's line is said where the dot is
 
     def test_phone_line_text_is_translated(self):
@@ -194,8 +194,8 @@ class StillConnecting(unittest.TestCase):
 
     def test_crossplay_site_says_it_and_never_flips_the_value(self):
         menu = read("src/menu.c")
-        # the toggle: a refusal leaves m alone and says the pop-up while the link dials; any other refusal stays silent as before
-        self.assertIn("if (!menu_net_crossplay(m, !m->mp_native)) return MENU_MOVE;", menu)
+        # F-MP-CONSOLE-LIST: the hub's FIND MATCH row turns native admission on (the CROSSPLAY row is gone): a refusal leaves m alone, says the pop-up while the link dials, any other refusal stays silent as before
+        self.assertIn("if (!m->mp_native && (!menu_net_crossplay || menu_net_crossplay(m, 1)))", menu)
         self.assertIn("return menu_net_connecting && menu_net_connecting() ? menu_mp_fail(m, MP_FAIL_STILL_CONNECTING) : MENU_SILENT;", menu)
         self.assertNotIn("return menu_net_crossplay && !menu_net_crossplay(m, !m->mp_native) ? MENU_MOVE : MENU_SILENT;", menu)
 
