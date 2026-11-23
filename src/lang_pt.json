@@ -7108,6 +7108,10 @@
    "tr": "O anfitrião usa outra versão. Atualize seu disco ou peça ao anfitrião que atualize."
   },
   {
+   "text": "This server doesn't allow VPNs.",
+   "tr": "Este servidor não permite VPNs."
+  },
+  {
    "text": "The host stopped answering.",
    "tr": "O anfitrião parou de responder."
   },

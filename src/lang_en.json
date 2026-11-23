@@ -3667,6 +3667,7 @@
     {"text": "This match is not available on this console. Pick another.", "files": ["src/crossplay_text.h"]},
     {"text": "This match is not available to join.", "files": ["src/menu_draw.c"]},
     {"text": "This scheme cannot be remapped.", "files": ["src/menu_draw.c"]},
+    {"text": "This server doesn't allow VPNs.", "files": ["src/menu_draw.c"]},
     {"text": "This time I took the right", "files": ["tools/assets/outpost_story"], "blob": "S"},
     {"text": "Three are picked. Turn one off first.", "files": ["src/menu_draw.c"]},
     {"text": "Three days in a tree. That is", "files": ["tools/assets/outpost_story"], "blob": "S"},

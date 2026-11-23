@@ -273,6 +273,18 @@ static void send_join(xp_tunnel_t *t) {
     s->join_sent = now(t) | 1;
 }
 /* Untrusted addresses: no zero, loopback, link-local, multicast or broadcast. */
+unsigned xp_address_class(uint32_t ip) {
+    const uint8_t *b = (const uint8_t *)&ip;
+    if (!ip) return XP_ADDR_NONE;
+    if (b[0] == 10 || (b[0] == 172 && (b[1] & 0xF0) == 16) || (b[0] == 192 && b[1] == 168)) return XP_ADDR_PRIVATE;
+    if (b[0] == 100 && (b[1] & 0xC0) == 64) return XP_ADDR_CARRIER;
+    if (b[0] == 127 || b[0] >= 224 || (b[0] == 169 && b[1] == 254)) return XP_ADDR_OTHER;
+    return XP_ADDR_PUBLIC;
+}
+const char *xp_address_class_name(unsigned address_class) {
+    static const char *const n[] = { "none", "private", "carrier", "public", "other" };
+    return n[address_class < sizeof n / sizeof n[0] ? address_class : XP_ADDR_OTHER];
+}
 static int usable(uint32_t ip, uint16_t port) {
     const uint8_t *b = (const uint8_t *)&ip;
     return b[0] != 0 && b[0] < 224 && b[0] != 127 && !(b[0] == 169 && b[1] == 254) && port != 0;
@@ -494,7 +506,7 @@ static void stun_received(xp_tunnel_t *t, const uint8_t *p, size_t size, uint32_
             memcpy(pt, v + 2, 2); memcpy(a, v + 4, 4);
             if (type == 0x20) { for (k = 0; k < 2; k++) pt[k] ^= p[4+k]; for (k = 0; k < 4; k++) a[k] ^= p[4+k]; }
             memcpy(&s->stun[i].address.ip, a, 4); memcpy(&s->stun[i].address.port, pt, 2);
-            if (usable(s->stun[i].address.ip, s->stun[i].address.port)) s->stun[i].mapped = 1;
+            if (usable(s->stun[i].address.ip, s->stun[i].address.port)) { s->stun[i].mapped = 1; if (!t->mapped_class) t->mapped_class = (uint8_t)xp_address_class(s->stun[i].address.ip); }
             return;
         }
         off += 4 + ((len + 3u) & ~3u);
@@ -566,6 +578,7 @@ int xp_begin(xp_tunnel_t *t, const xp_io_t *io, void *ctx, const char *invite, c
     uint8_t token[XP_TOKEN_BYTES], digest[32]; xp_signal_t *s; static const char an[] = "abcdefghijklmnopqrstuvwxyz0123456789"; unsigned i;
     memset(t, 0, offsetof(xp_tunnel_t, stream));
     t->io = io; t->ctx = ctx; t->udp_fd = -1; t->state = XP_FAILED;
+    if (io->local_ip) t->lan_class = (uint8_t)xp_address_class(io->local_ip(ctx));
     if (!servers || !xp_invite_parse(invite, t->host_hash, token)) { t->failure = XP_FAIL_INVITE; return -1; }
     if (!servers->broker_count) { t->failure = XP_FAIL_NO_BROKER; return -1; }
     if (!(s = calloc(1, sizeof *s))) { t->failure = XP_FAIL_MEMORY; return -1; }

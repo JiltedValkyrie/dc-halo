@@ -65,6 +65,7 @@ typedef struct {
     uint8_t send_key[32], receive_key[32];
     uint64_t send_counter, receive_highest, receive_window;
     xp_endpoint_t candidates[XP_MAX_CANDIDATES], endpoint;
+    uint8_t lan_class, mapped_class;   /* xp_address_class of this console's own address and of the first STUN-mapped one (the XPROUTE rows: no address is printed) */
     uint32_t started, offered, heard, sent, endpoint_heard, kcp_conv, packets_in, packets_out;
     uint32_t stream_head, stream_used, gram_head, gram_used, bytes_in, bytes_out;
     uint32_t stat_recv_calls, stat_recv_bytes, stat_kcp_in, stat_kcp_bad, stat_flow_break, stat_gram_drop; /* DCESTREAM diagnostics */
@@ -103,4 +104,9 @@ size_t xp_aead_seal(const uint8_t key[32], const uint8_t nonce[12], const void *
 int xp_aead_open(const uint8_t key[32], const uint8_t nonce[12], const void *ad, size_t ad_size,
                  const uint8_t *sealed, size_t size, uint8_t *plain);
 const char *xp_failure_text(unsigned failure);
+/* What kind of IPv4 address (network order) this is, for the serial rows: no number leaves the console. A carrier's NAT (100.64.0.0/10) reads as a data-centre / VPN address to
+ * some hosts' filters (OpenCE dedicated servers refuse them, halo_join_reasons.h JOIN_REASON_NO_VPN); a hotspot's own LAN address is private. */
+enum { XP_ADDR_NONE, XP_ADDR_PRIVATE, XP_ADDR_CARRIER, XP_ADDR_PUBLIC, XP_ADDR_OTHER };
+unsigned xp_address_class(uint32_t ip);
+const char *xp_address_class_name(unsigned address_class);
 #endif

@@ -32,6 +32,18 @@ enum crossplay_reason { /* worst first; rows rank by this, higher kept first */
     CP_REASON_CANDIDATE, /* may try admission; NOT verified compatible */
     CP_REASON_COUNT
 };
+/* The console list's hosting and protocol words (fields 12 and 13 of a line, after the tenth: delta.md "The host's fields"); 0 = the line had none. */
+enum { CP_HOST_NONE, CP_HOST_OFFICIAL, CP_HOST_DEDICATED, CP_HOST_PLAYER, CP_HOST_OTHER, CP_HOST_COUNT };
+enum { CP_PROTO_NONE, CP_PROTO_DELTA, CP_PROTO_OPENCE, CP_PROTO_OTHER, CP_PROTO_COUNT };
+static inline const char *crossplay_host_name(unsigned h) {   /* the serial rows' words */
+    static const char *const n[CP_HOST_COUNT] = { "none", "official", "dedicated", "player", "other" };
+    return n[h < CP_HOST_COUNT ? h : CP_HOST_OTHER];
+}
+static inline const char *crossplay_proto_name(unsigned p) {
+    static const char *const n[CP_PROTO_COUNT] = { "none", "delta", "opence", "other" };
+    return n[p < CP_PROTO_COUNT ? p : CP_PROTO_OTHER];
+}
+#define CP_VERSION_HIST 8u /* distinct network versions the report counts; more go to version_other */
 enum crossplay_error {
     CP_OK, CP_ERR_EMPTY_BODY, CP_ERR_TOO_LARGE, CP_ERR_TRUNCATED, CP_ERR_NO_VALID_ROWS
 };
@@ -39,7 +51,7 @@ typedef struct {
     char invite[CROSSPLAY_INVITE_LEN + 1]; /* whole lowercase hex; the row's identity */
     char name[33], map[33], gametype[25]; /* printable ASCII after sanitising */
     uint16_t version, age;
-    uint8_t engine, players, capacity, reason, official;
+    uint8_t engine, players, capacity, reason, official, hosting, protocol; /* hosting / protocol: CP_HOST_* / CP_PROTO_* (the warthog list only) */
 } crossplay_row_t;
 typedef struct {
     crossplay_row_t *rows;   /* caller owned; capacity rows */
@@ -48,6 +60,9 @@ typedef struct {
     uint32_t body_bytes;
     uint16_t lines, malformed, duplicates, oversized, unscanned;
     uint16_t reasons[CP_REASON_COUNT]; /* every valid row, not only the kept ones */
+    /* The report's histograms (the warthog list; every well formed line, kept or not): the network versions by value, and the hosting / protocol words. */
+    uint16_t version_value[CP_VERSION_HIST], version_count[CP_VERSION_HIST], version_other;
+    uint16_t hosting[CP_HOST_COUNT], protocol[CP_PROTO_COUNT];
     uint16_t count;
     uint16_t pinned;         /* set by the provider for the report: kept rows that carry a disc pin's key hash */
     uint8_t background;      /* set by the provider for the report: the page's own refetch, not a REFRESH press */

@@ -3,9 +3,10 @@
  *   warthog-list 1 N          the format's version (1) and the number of game lines
  *   <game line> x N           tab separated, lines end with \n only, ASCII, at most 255 bytes a line, at most 64 games
  *   end                       a body without it was cut short: nothing of it is shown
- * A game line's fields, in order (fields after the tenth are ignored: the service adds new ones only at the end):
+ * A game line's fields, in order (fields after the thirteenth are ignored, the 11th to 13th are read for the report only: the service adds new ones only at the end):
  *   invite (64 hex), name, map, engine (1 CTF, 2 Slayer, 3 Oddball, 4 King, 5 Race, 0 unknown), gametype (shown, never judged), players, maximum, network version, region,
  *   state (open / playing: may be joined; full: shown as full; closed and any other word: not shown).
+ * The service adds platform, hosting (official / dedicated / player) and protocol (delta / opence) after the tenth (delta.md "The host's fields"): read for the report only (XPKINDS), never judged.
  * A join is halo://join/<invite>, the same invite the tunnel route takes (crossplay_route_join). A listing is discovery data and plain HTTP proves nothing about who sent it:
  * CP_REASON_CANDIDATE still has to pass the tunnel's admission, as before. The host is named in ONE place, here, and is always a name, never an address.
  * The rows a console may join are judged here from crossplay_limits.h (broadband: network version 41 or 42, Slayer, bloodgulch or hangemhigh, at most 8 slots) and
@@ -35,8 +36,9 @@ typedef struct {
     crossplay_catalog_t c;    /* the rows, the counters and the limits, as the provider and the report read them (its own parser state is not used) */
     char head[32];            /* the first line */
     char word[8];             /* the state field */
+    char kind[12];            /* the hosting / protocol field being read (fields 12 and 13): classes in crossplay_catalog.h */
     uint16_t declared;        /* N of the header */
-    uint8_t phase, head_len, word_len, hex_bad, tabs;
+    uint8_t phase, head_len, word_len, hex_bad, tabs, kind_len;
 } crossplay_warthog_t;
 
 void crossplay_warthog_init(crossplay_warthog_t *, crossplay_row_t *rows, unsigned capacity, int route_available, const crossplay_limits_t *);

@@ -4,13 +4,14 @@
 #include "crossplay_modem_limits.h"
 #include <string.h>
 
-enum { W_INVITE, W_NAME, W_MAP, W_ENGINE, W_GAMETYPE, W_PLAYERS, W_MAXIMUM, W_NETVER, W_REGION, W_STATE, W_FIELDS };
+enum { W_INVITE, W_NAME, W_MAP, W_ENGINE, W_GAMETYPE, W_PLAYERS, W_MAXIMUM, W_NETVER, W_REGION, W_STATE, W_FIELDS,   /* W_FIELDS: the fields every line must have */
+       W_PLATFORM = W_FIELDS, W_HOSTING, W_PROTOCOL, W_END };   /* after the tenth: read when the service sends them, a line without them is as good */
 
 static void line_reset(crossplay_warthog_t *w) {
     crossplay_catalog_t *c = &w->c;
     memset(&c->work, 0, sizeof c->work);
     c->line_bytes = 0; c->field = 0; c->field_len = 0; c->number = 0; c->number_ok = 0; c->line_bad = 0;
-    w->word_len = 0; w->hex_bad = 0; w->tabs = 0;
+    w->word_len = 0; w->hex_bad = 0; w->tabs = 0; w->kind_len = 0;
 }
 
 void crossplay_warthog_init(crossplay_warthog_t *w, crossplay_row_t *rows, unsigned capacity, int route_available, const crossplay_limits_t *limits) {
@@ -60,6 +61,24 @@ static void row_store(crossplay_warthog_t *w) {
     else c->overflow = 1;
 }
 
+/* A hosting / protocol word to its class: `first` + the word's index in `words`, `other` for any other word, 0 for none. */
+static uint8_t word_class(const crossplay_warthog_t *w, const char *const *words, unsigned count, uint8_t first, uint8_t other) {
+    if (!w->kind_len) return 0;
+    for (unsigned i = 0; i < count; i++)
+        if (w->kind_len == strlen(words[i]) && !memcmp(w->kind, words[i], w->kind_len)) return (uint8_t)(first + i);
+    return other;
+}
+
+/* The report's histograms: one count for the line's network version (CP_VERSION_HIST distinct values, the rest in version_other), its hosting and its protocol word. */
+static void tally(crossplay_catalog_t *c) {
+    const crossplay_row_t *r = &c->work;
+    unsigned i = 0;
+    while (i < CP_VERSION_HIST && c->version_count[i] && c->version_value[i] != r->version) i++;
+    if (i == CP_VERSION_HIST) c->version_other++;
+    else { c->version_value[i] = r->version; c->version_count[i]++; }
+    c->hosting[r->hosting]++; c->protocol[r->protocol]++;
+}
+
 static void field_end(crossplay_warthog_t *w) {
     crossplay_catalog_t *c = &w->c;
     crossplay_row_t *r = &c->work;
@@ -71,10 +90,14 @@ static void field_end(crossplay_warthog_t *w) {
     case W_PLAYERS: if (!ok || n > 255) c->line_bad = 1; else r->players = (uint8_t)n; break;
     case W_MAXIMUM: if (!ok || n > 255 || !n) c->line_bad = 1; else r->capacity = (uint8_t)n; break;
     case W_NETVER: if (!ok) c->line_bad = 1; else r->version = (uint16_t)n; break;
+    case W_HOSTING: { static const char *const words[] = { "official", "dedicated", "player" };
+        r->hosting = word_class(w, words, 3, CP_HOST_OFFICIAL, CP_HOST_OTHER); break; }
+    case W_PROTOCOL: { static const char *const words[] = { "delta", "opence" };
+        r->protocol = word_class(w, words, 2, CP_PROTO_DELTA, CP_PROTO_OTHER); break; }
     default: break;
     }
-    if (c->field < W_FIELDS) c->field++;
-    c->field_len = 0; c->number = 0; c->number_ok = 0;
+    if (c->field < W_END) c->field++;
+    c->field_len = 0; c->number = 0; c->number_ok = 0; w->kind_len = 0;
 }
 
 static void text_byte(char *out, size_t size, uint16_t *len, uint8_t b) {   /* printable ASCII already; a longer field is cut */
@@ -108,11 +131,15 @@ static void field_byte(crossplay_warthog_t *w, uint8_t b) {
             if (c->number > 65535u) c->number_ok = 0;
         }
         return;
+    case W_HOSTING: case W_PROTOCOL:   /* a word longer than any known one is "other" (kind_len 0xFF) */
+        if (w->kind_len < sizeof w->kind) w->kind[w->kind_len++] = (char)b;
+        else w->kind_len = 0xFF;
+        return;
     case W_STATE:
         if (w->word_len < sizeof w->word) w->word[w->word_len++] = (char)b;
         else w->word_len = 0xFF;   /* longer than any word known here: hidden */
         return;
-    default: return;   /* region and every later field: read past, never stored */
+    default: return;   /* region, the platform and every later field: read past, never stored */
     }
 }
 
@@ -145,7 +172,7 @@ static void line_end(crossplay_warthog_t *w) {
             else {
                 field_end(w);
                 if (c->line_bad || c->field < W_FIELDS) c->malformed++;
-                else row_store(w);
+                else { tally(c); row_store(w); }
             }
         }
     }

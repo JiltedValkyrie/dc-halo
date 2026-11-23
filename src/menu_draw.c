@@ -337,6 +337,9 @@ typedef struct { const char *label, *value; int two_line, dim; } list_item_t;   
 #define LIST_VALUE_MUTE 128 /* the value only, one step down (the footer hints' slate, not faint): a panel row's value that is not a status (ONLINE SETUP's "...", Gouache 11-10) */
 #define LIST_VALUE_COST 256   /* #400: a price value ("LV 0   COST 100"): the words one step down, the digits lit (cost_value) */
 #define LIST_COST_LOCKED 512  /* #400: ... and she cannot pay it: the whole value in the LOCKED grey */
+#define LIST_BUSY 1024        /* #467: a row whose work is under way (REFRESH while the list is fetched): dots after the label, stepping every BROWSER_BUSY_MS; use with LIST_DIM (menu_draw_time_key redraws on the step) */
+#define BROWSER_BUSY_MS 450u
+#define BROWSER_BUSY_STEPS 3
 
 /* DOSSIER: the rule under a row, where the slab would end; selected: a paper rule and a 2 px slate tick left of the row (v2: no amber) */
 static void row_rule(const page_t *p, int base, int selected, int two_line) {
@@ -367,6 +370,12 @@ static void cost_value(const mw_sink_t *s, int right, int base, const char *valu
         c += n;
     }
 }
+/* #467: the dots of a LIST_BUSY row, a text of their own so the label keeps its translation. */
+static void busy_dots(const page_t *p, int x, int base, int pct, uint32_t colour) {
+    static const char *const dots[BROWSER_BUSY_STEPS] = { ".", "..", "..." };
+    p->s->text(p->s->user, MW_FONT_ITEM, x, base, dots[(unsigned)((p->info->now / BROWSER_BUSY_MS) % BROWSER_BUSY_STEPS)], colour, pct);
+}
+
 static void panel_row(const page_t *p, int base, const list_item_t *it, int selected) {
     const mw_sink_t *s = p->s;
     const int dim = it->dim & LIST_DIM, pct = panel_pct(MW_FONT_ITEM, 10), rules = mw_theme->rules;
@@ -391,7 +400,8 @@ static void panel_row(const page_t *p, int base, const list_item_t *it, int sele
     if (row_end > md_rows_end) md_rows_end = row_end;
     const int shift = (it->dim & LIST_ICON) ? LIST_ICON_W : 0;   /* an imported friend: its icon before the name (as the other rows) */
     if (shift) opi_draw(s, PANEL_TEXT_X, base - PANEL_ROW_OFF + 1, 1, dim ? 0.5f : 1.0f);
-    mw_text_fit(s, MW_FONT_ITEM, PANEL_TEXT_X + shift, base, it->label, colour, room - shift, pct, 60, 0);
+    const int label_w = mw_text_fit(s, MW_FONT_ITEM, PANEL_TEXT_X + shift, base, it->label, colour, room - shift, pct, 60, 0);
+    if (it->dim & LIST_BUSY) busy_dots(p, PANEL_TEXT_X + shift + label_w + 2, base, pct, colour);
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     const int value_dim = dim || (it->dim & (LIST_VALUE_DIM | LIST_VALUE_MUTE));   /* UI-13: SET UP MATCH's MAP that crossplay cannot play, the value alone faint */
     const uint32_t value_colour = selected ? (value_dim && !dim ? (rules ? 0xff4a5866u : MW_ITEM) : colour) : value_dim ? ((it->dim & LIST_VALUE_MUTE) && !dim ? MW_MUTE : MW_FAINT) : MW_VALUE;
@@ -431,6 +441,7 @@ static void list_row_at(const page_t *p, int base, const list_item_t *it, int se
     }
     const int label_w = mw_text_fit(s, MW_FONT_ITEM, LIST_X + 4 + shift, base, it->label, selected ? on : dim ? MW_FAINT : MW_ITEM,
                                     label_room, MD_ROW_SCALE, keep ? LIST_KEEP_MIN_PCT : 72, 0);
+    if (it->dim & LIST_BUSY) busy_dots(p, LIST_X + 4 + shift + label_w + 2, base, MD_ROW_SCALE, selected ? on : dim ? MW_FAINT : MW_ITEM);
     if (!has_value || (selected && it->two_line)) return;
     const uint32_t colour = (it->dim & LIST_VALUE_DIM) ? (selected ? MW_MUTE : MW_FAINT) : selected ? on : dim ? MW_FAINT : mw_theme->rules ? MW_VALUE : MW_MUTE;
     if (it->two_line) mw_text_fit(s, VALUE_FONT, LIST_X + LIST_W - 6, base + VALUE_LINE, it->value, colour, LIST_W - 12, VALUE_PCT, VALUE_PCT * 4 / 5, 1);   /* OUTPOST's own two-line rows (FRIEND ID, the background) */
@@ -1126,7 +1137,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_NM_AZIMUTH:
             *label = "AZIMUTH";
             *note = "Which way the relief catches the light. Not saved.";
-            lang_snprintf(value, cap, "< %s >", menu_nm_azimuth ? "UP" : "DOWN");
+            lang_snprintf(value, cap, "< %s >", menu_nm_azimuth ? "DOWN" : "UP");
             menu_nm_probe = 4;
             break;
         case VROW_NM_MATERIAL: {   /* the note is the live read-out: the normal map under the crosshair, and its flip */
@@ -2139,6 +2150,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         case MENU_NATIVE_UNSUPPORTED: st = "MATCH NOT AVAILABLE"; break;
         case MENU_NATIVE_GAME_PENDING: st = "WAITING FOR THE HOST"; break;   /* #428: matches work; was "NO MATCHES YET" */
         case MENU_NATIVE_REJECTED: st = "HOST REFUSED THE CONNECTION"; break;
+        case MENU_NATIVE_NO_VPN: st = "HOST REFUSED THE CONNECTION"; break;
         case MENU_NATIVE_CONNECTION: st = "CONNECTION ENDED"; break;
         case MENU_NATIVE_GAME_RUNNING: st = "GAME ALREADY RUNNING"; break;
         case MENU_NATIVE_SETUP: st = "ONLINE SETUP NEEDED"; break;
@@ -2192,6 +2204,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
 #if DCE_OPENCE
                  v->reason == MENU_NATIVE_SETUP ? "Online play is not set up on this console." :
                  v->reason == MENU_NATIVE_VERSION ? "The host runs another version. Update your disc, or ask the host to." :
+                 v->reason == MENU_NATIVE_NO_VPN ? "This server doesn't allow VPNs." :   /* Chupathingy's words (halo_join_reasons.h JOIN_REASON_NO_VPN): rejection 8 / 9 */
 #endif
                  v->status == NET_PLAY_JOINING || v->ind.state == NET_IND_CONNECTING ? "Waiting for the host to answer." :
                  net_joined(v) ? "Waiting for the host to start the match." :
@@ -2455,6 +2468,9 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
     list_item_t rows[DIRECTORY_BROWSER_ROWS + 2] = {{0}};
     char slots[DIRECTORY_BROWSER_ROWS][8];
     rows[0].label = "REFRESH"; rows[1].label = "DIRECT CONNECT";
+    /* #467: while the list is being fetched REFRESH is greyed (nothing to press), takes no bar (the ONLINE SETUP status row's rule) and its dots step. */
+    const int busy = v && v->state == DB_LOADING;
+    if (busy) rows[0].dim = LIST_DIM | LIST_BUSY;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
     char page_text[24];
     static char public_note[128];
@@ -2478,7 +2494,7 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
 #else
     mp_title(p, "FIND MATCH", "JOIN", "CONNECTION LOST");
 #endif
-    list_rows(p, rows, (int)count + 2, selected);
+    list_rows(p, rows, (int)count + 2, busy && selected == 0 ? -1 : selected);
     card_t c = {0}; c.name = rows[selected].label;
     c.value = menu_mp_crossplay_on(m) ? "PC MATCHES" : "DREAMCAST MATCHES";
     /* Direct connect is the fallback and always works from here: its own note wins. */
@@ -4221,6 +4237,10 @@ unsigned menu_draw_time_key(const menu_t *m, uint64_t now) {
     if (m->page == PAGE_TITLE) return title_pulse(now) / 10;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (menu_mp_page(m->page) && net_blinks(&m->mp_net)) return 1u + (unsigned)((now / NET_BLINK_MS) & 1u);   /* the dot blinks: 2 redraws a second */
+    if (m->page == PAGE_MP_BROWSER && menu_directory_view) {   /* #467: the fetch's dots (MULTIPLAYER builds only: the list and its view are not in the campaign's) */
+        const directory_browser_view_t *bv = menu_directory_view();
+        if (bv && bv->state == DB_LOADING) return 4u + (unsigned)((now / BROWSER_BUSY_MS) % BROWSER_BUSY_STEPS);
+    }
 #endif
     if (m->page == PAGE_WIDE_TEST) return now < m->wide_deadline ? (unsigned)((m->wide_deadline - now + 999) / 1000) : 0;   /* the seconds the page shows */
     return 0;

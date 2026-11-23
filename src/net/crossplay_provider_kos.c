@@ -128,6 +128,7 @@ void crossplay_platform_report(const crossplay_fetch_stats_t *s, const crossplay
     static uint32_t last_sig, quiet;
     uint32_t sig = (uint32_t)error * 31u + s->status + (uint32_t)c->lines * 131u + (uint32_t)c->count * 137u + (uint32_t)c->malformed * 139u + (uint32_t)c->pinned * 149u + s->dns_fallback * 151u;
     for (unsigned i = 0; i < CP_REASON_COUNT; i++) sig = sig * 33u + c->reasons[i];
+    for (unsigned i = 0; i < CP_VERSION_HIST; i++) sig = sig * 33u + c->version_value[i] * 7u + c->version_count[i];
     if (sig == last_sig && ++quiet < 24u) return;
     last_sig = sig; quiet = 0;
     printf("XPLIST error=%d http=%u sock=%d bytes=%u ms_dns=%u dns_fallback=%u errno=%u ms_total=%u lines=%u kept=%u bad=%u dup=%u long=%u poll_max_us=%u frame_max_us=%u frames=%u heap=%u\n",
@@ -139,6 +140,27 @@ void crossplay_platform_report(const crossplay_fetch_stats_t *s, const crossplay
            c->reasons[CP_REASON_MODEM_MODE], c->reasons[CP_REASON_MODEM_VEHICLES], c->reasons[CP_REASON_MAP], c->reasons[CP_REASON_MODE], c->reasons[CP_REASON_CAPACITY],
            c->reasons[CP_REASON_DEDICATED], c->reasons[CP_REASON_VERSION], c->reasons[CP_REASON_STALE], c->reasons[CP_REASON_CLOSED], c->pinned,
            crossplay_official_count(), c->unscanned);
+    {   /* XPKINDS: what the answer held, counts only (no name, no address): the network versions by value (field 8), then the hosting (field 12) and protocol (field 13) words.
+         * XPCAND: up to 8 listed games a console may try (CP_REASON_CANDIDATE), as map/version/hosting/protocol/pinned, in the page's order. */
+        printf("XPKINDS ver=");
+        for (unsigned i = 0; i < CP_VERSION_HIST && c->version_count[i]; i++) printf("%s%u:%u", i ? "," : "", (unsigned)c->version_value[i], (unsigned)c->version_count[i]);
+        if (c->version_other) printf(",other:%u", (unsigned)c->version_other);
+        printf(" host=");
+        for (unsigned i = 0; i < CP_HOST_COUNT; i++) printf("%s%s:%u", i ? "," : "", crossplay_host_name(i), (unsigned)c->hosting[i]);
+        printf(" proto=");
+        for (unsigned i = 0; i < CP_PROTO_COUNT; i++) printf("%s%s:%u", i ? "," : "", crossplay_proto_name(i), (unsigned)c->protocol[i]);
+        printf("\n");
+        unsigned listed = 0, shown = 0;
+        const crossplay_row_t *rows = crossplay_provider_list(&listed);
+        printf("XPCAND n=%u", (unsigned)c->reasons[CP_REASON_CANDIDATE]);
+        for (unsigned i = 0; rows && i < listed && shown < 8u; i++) {
+            if (rows[i].reason != CP_REASON_CANDIDATE) continue;
+            printf(" %s/v%u/%s/%s/%s", rows[i].map, (unsigned)rows[i].version, crossplay_host_name(rows[i].hosting),
+                   crossplay_proto_name(rows[i].protocol), rows[i].official ? "pinned" : "-");
+            shown++;
+        }
+        printf("\n");
+    }
 #else
     (void)s; (void)c; (void)error; (void)poll_max_us; (void)frame_max_us; (void)frames;
 #endif

@@ -4259,6 +4259,10 @@
    "tr": "ホストは別のバージョン。ディスクを更新するか、ホストに頼む。"
   },
   {
+   "text": "This server doesn't allow VPNs.",
+   "tr": "このサーバーはVPNを許可していません。"
+  },
+  {
    "text": "The host stopped answering.",
    "tr": "ホストが応答しなくなった。"
   },

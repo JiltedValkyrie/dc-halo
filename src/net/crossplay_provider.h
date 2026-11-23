@@ -26,6 +26,8 @@ void crossplay_provider_poll(void);
 void crossplay_provider_cancel(void);  /* frees rows now; job follows once drained */
 int crossplay_provider_drained(void);  /* no worker, no job memory */
 const directory_browser_view_t *crossplay_provider_view(void);
+/* The arranged list the page holds (pins first), read only, for the serial report; NULL when none. Valid until the next fetch publishes. */
+const crossplay_row_t *crossplay_provider_list(unsigned *count);
 int crossplay_provider_page(int delta); /* nonzero if the page moved */
 /* Each frame on the screen: takes the row the cursor is on and returns where it should
  * be, following the same invite to its new page after a refresh. */

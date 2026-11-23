@@ -14839,6 +14839,10 @@
    "tr": "L'hôte utilise une autre version. Mettez votre disque à jour, ou demandez-le à l'hôte."
   },
   {
+   "text": "This server doesn't allow VPNs.",
+   "tr": "Ce serveur n'autorise pas les VPN."
+  },
+  {
    "text": "The host stopped answering.",
    "tr": "L'hôte ne répond plus."
   },

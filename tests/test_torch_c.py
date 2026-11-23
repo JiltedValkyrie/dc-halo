@@ -519,7 +519,7 @@ class Wiring(unittest.TestCase):
     def test_the_flip_follows_the_frame_and_her_screenshot(self):
         frame = block(LEVEL, "static int torch_tri_frame(")
         self.assertIn("tc_flip = (shz_vec3_dot(shz_vec3_cross(t, b2), n) > 0.0f) ^ NM_AZIMUTH_DOWN;", frame)
-        self.assertIn("#define TORCH_C_AZIMUTH_DOWN 1", LEVEL)
+        self.assertIn("#define TORCH_C_AZIMUTH_DOWN 0", LEVEL)
         self.assertIn("#define NM_AZIMUTH_DOWN TORCH_C_AZIMUTH_DOWN", LEVEL)   # outside the dev tier the name is the constant (F-NM-DEBUG-ROWS)
 
     def test_strength_is_the_torchs_or_the_nav_wall_eye_light(self):

@@ -26,6 +26,7 @@
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 #include "crossplay_provider.h"
 #include "crossplay_route.h"
+#include "crossplay_official.h"
 static const menu_t *xplist_menu; /* menu_net_tick is first to use it */
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
@@ -554,8 +555,9 @@ static void native_tick(menu_t *m) {
                 printf("XPFAIL lobby=%u phase=%u transport=%u session=%u/%u rejection=%d profile=%u failed=%04x late=%u\n",(unsigned)native->failure,
                     (unsigned)native->phase,(unsigned)native->transport_error,(unsigned)native->session.phase,(unsigned)native->session.error,
                     (int)native->rejection,(unsigned)native->profile_result,(unsigned)opence_session_failed_kind,(unsigned)native->session.late_join_tick); } }
-            /* (rejection codes 0 and 1 of network_game_protocol.h: the host says our version is too old or too new) */
-            v->reason = native->failure == OPENCE_LOBBY_REFUSED ? (native->rejection <= 1 ? MENU_NATIVE_VERSION : MENU_NATIVE_REJECTED) :
+            /* (rejection codes 0 and 1 of network_game_protocol.h: the host says our version is too old or too new; 8 and 9, an OpenCE dedicated server of network version 40 / 41:
+             * our address is a VPN, Tor or data centre one: Chupathingy halo_join_reasons.h JOIN_REASON_NO_VPN. Her hotspot's carrier address read as one, 2026-11-22.) */
+            v->reason = native->failure == OPENCE_LOBBY_REFUSED ? (native->rejection <= 1 ? MENU_NATIVE_VERSION : native->rejection == 8 || native->rejection == 9 ? MENU_NATIVE_NO_VPN : MENU_NATIVE_REJECTED) :
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
                 native->route_invite && native->transport_error == OPENCE_LOBBY_ROUTE_ERROR(XP_FAIL_ENTROPY) ? MENU_NATIVE_SETUP :
 #endif
@@ -911,6 +913,12 @@ int menu_directory_join(menu_t *m,unsigned row) {
     if (m && menu_mp_crossplay_on(m)) {
         crossplay_row_t picked;
         if (!crossplay_provider_select(row,&picked)) return -1;
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+        /* XPJOIN: which listing was picked, so a refusal (XPFAIL rejection=) can be read against it. No address, no invite. */
+        printf("XPJOIN name=\"%s\" map=%s v%u host=%s proto=%s players=%u/%u pinned=%u official=%u\n",picked.name,picked.map,(unsigned)picked.version,
+               crossplay_host_name(picked.hosting),crossplay_proto_name(picked.protocol),(unsigned)picked.players,(unsigned)picked.capacity,
+               (unsigned)(crossplay_official_pin(picked.invite)>=0),(unsigned)picked.official);
+#endif
         xp_pick_capacity = picked.capacity;   /* the JOIN page's experimental line (past the tested 8 slots) */
         /* The join takes over the list's link: a route on a link closed and reopened here found no brokers (Flycast, 2026-11-07). */
         crossplay_provider_release();crossplay_provider_poll();

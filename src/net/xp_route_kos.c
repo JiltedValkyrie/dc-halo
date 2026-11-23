@@ -122,9 +122,9 @@ static int lookup(route_t *r, const char *host, uint16_t port, xp_endpoint_t *ou
 }
 static void report(const route_t *r, const char *what) {
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
-    printf("XPROUTE %s state=%u fail=%s in=%lu out=%lu in_b=%lu out_b=%lu heap=%lu ms=%lu\n", what, r->state, xp_failure_text(r->failure),
+    printf("XPROUTE %s state=%u fail=%s in=%lu out=%lu in_b=%lu out_b=%lu heap=%lu ms=%lu lan=%s mapped=%s\n", what, r->state, xp_failure_text(r->failure),
         (unsigned long)r->tunnel.packets_in, (unsigned long)r->tunnel.packets_out, (unsigned long)r->tunnel.bytes_in, (unsigned long)r->tunnel.bytes_out,
-        (unsigned long)directory_platform_heap_free(), (unsigned long)k_now(NULL));
+        (unsigned long)directory_platform_heap_free(), (unsigned long)k_now(NULL), xp_address_class_name(r->tunnel.lan_class), xp_address_class_name(r->tunnel.mapped_class));
 #else
     (void)r; (void)what;
 #endif

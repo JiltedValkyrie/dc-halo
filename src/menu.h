@@ -214,7 +214,7 @@ extern int menu_carve_lum_pct, menu_carve_share_pct;
 /* F-NM-DEBUG-ROWS (her order 2026-11-22, the torch walk demo's rows for the game's normal map pass; dev tier PVR_FX_LIVE only, a release image has none of it): DEBUG > NORMAL. Every value is this session only (never
  * saved, back to the release value at a release image's settings read), the defaults ARE the release behaviour. RANGE: how far the torch's normal map reaches, 3 / 5 / 8 / 12 / 20 m or 100 % (no distance cut, no fade, the
  * cell, node and list budgets lifted threefold: level.c NM_ALL_BUDGET_X); AREA: the cone about the view axis, 75 .. 150 % of the torch's 31 degree edge; FADE: how much of that cone stays full (50 / 65 / 80 %);
- * AZIMUTH: which way the relief catches the light, DOWN (the release) or UP. MATERIAL (read out) is the listed normal map under the crosshair (the nearest torch layer triangle on the view axis, level.c nm_probe_tri), FLIP
+ * AZIMUTH: which way the relief catches the light, UP (the release, her 2026-11-22) or DOWN. MATERIAL (read out) is the listed normal map under the crosshair (the nearest torch layer triangle on the view axis, level.c nm_probe_tri), FLIP
  * MATERIAL (A) turns that normal map's azimuth round (one bit in its slot, freed with the level), CLEAR FLIPS (A) puts them all back, LOAD reads last frame's cells, passes and list units. level.c writes the read-outs. */
 #define MENU_NM_RANGE_STEPS 6
 #define MENU_NM_RANGE_DEFAULT 1   /* 5 m */
@@ -223,7 +223,7 @@ extern int menu_carve_lum_pct, menu_carve_share_pct;
 #define MENU_NM_AREA_DEFAULT 3    /* 150 % */
 #define MENU_NM_FADE_STEPS 3
 #define MENU_NM_FADE_DEFAULT 2    /* 80 % */
-#define MENU_NM_AZIMUTH_STEPS 2   /* 0 DOWN (the release), 1 UP */
+#define MENU_NM_AZIMUTH_STEPS 2   /* 0 UP (the release), 1 DOWN */
 #define MENU_NM_NAME_MAX 48
 extern int menu_nm_range, menu_nm_area, menu_nm_fade, menu_nm_azimuth;
 extern int menu_nm_probe;                   /* a NORMAL row is on screen: level.c looks for the normal map under the crosshair (the draw sets it, level.c counts it down) */
@@ -992,7 +992,8 @@ static inline int menu_mp_join_rows(const menu_t *m) { return MP_JOIN_ROWS + (m-
 /* Native admission status, separate from DN refusal codes. No launch implied. */
 enum { MENU_NATIVE_WAIT_PLAYER = 1, MENU_NATIVE_UNSUPPORTED,
        MENU_NATIVE_GAME_PENDING, MENU_NATIVE_REJECTED, MENU_NATIVE_CONNECTION, MENU_NATIVE_GAME_RUNNING, MENU_NATIVE_SETUP,
-       MENU_NATIVE_VERSION };
+       MENU_NATIVE_VERSION,
+       MENU_NATIVE_NO_VPN };   /* the host refused our address: a VPN, Tor or data centre one (halo_join_reasons.h JOIN_REASON_NO_VPN, codes 8 and 9) */
 #endif
 enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
 /* CUSTOMISE (UI-09, docs/archive/ui/CUSTOMISE_BRIEF.md "Her rows", Gouache): what other players see of you. NAME is menu_t mp_name (8 characters, HALOCFG 335..342; the

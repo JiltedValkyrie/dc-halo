@@ -12,6 +12,7 @@
  *   modem: no Ethernet device -> ppp_init (registers the "ppp" interface, libppp ppp.c:646-675), ppp_modem_init (dial, wait up to 60 s for carrier,
  *          ppp_modem.c:82-128), ppp_set_login, ppp_connect (starts the PPP thread, waits for IPCP, ppp.c:540-580), then net_init(0): it finds "ppp" with
  *          the IPCP address already set, so no DHCP.
+ *   BBA:   then the gateway's MAC is waited for (net_arp_gate, one serial row "NET arp", #462).
  *   both:  socket, bind, O_NONBLOCK, then one NAT punch datagram (net_punch_nat).
  * DHCP and dialling block for seconds, so they run on a work thread; so does the close (modem_disconnect sleeps up to 7 s, modem.c:724-775). The game
  * thread only reads net_link_state() each frame, which joins a finished work thread and prints its row.
@@ -40,7 +41,7 @@
  * busy-waits, ppp_modem.c:108-110), so it gets the CPU while the game waits for the frame. The PPP thread stays level with the game and polls with thd_pass (ppp.c:396).
  * States: DOWN -> STARTING -> UP | FAILED; close from UP / FAILED: -> CLOSING -> DOWN; the game thread must keep calling net_link_state() to finish a close.
  *
- * Serial rows (game thread, once per event, never per frame): NET link up / failed / closed. Heap numbers are sys_free_ram's (level.c): the malloc arena's
+ * Serial rows (game thread, once per event, never per frame): NET link up / failed / closed; NET arp (work thread, one per BBA open). Heap numbers are sys_free_ram's (level.c): the malloc arena's
  * free blocks plus the heap never taken. */
 #include <errno.h>
 #include <fcntl.h>
@@ -403,6 +404,31 @@ static void net_punch_nat(int sock) {
     sendto(sock, "", 1, 0, (struct sockaddr *)&a, sizeof a);
 }
 
+/* #462 (her b21 serial, Flycast BBA 2026-11-22: link re-opened "up after 30 ms", the list's 2nd fetch failed with errno 114 = ENETUNREACH at 0 ms and on 4 connect tries over 1.77 s):
+ * net_arp_lookup returns -1 for a cache entry whose MAC is still all zero (kernel/net/net_arp.c:127-131) and KOS ipv4 turns that into ENETUNREACH at once
+ * (net_ipv4.c:145, :268). The ARP cache is wiped at net_shutdown (net_arp.c:375), the re-open skips DHCP (the BBA interface keeps its lease, net_core.c:209), so the first
+ * send (the NAT punch, 30 ms after link-up) makes the entry and a who-has that the just-restarted adapter can lose. KOS asks again only when a lookup runs more than
+ * 5 s after the entry was made (net_arp.c:101-108), so every send until then fails. Here, before the link is UP and before the punch, the gateway's MAC is waited for and the
+ * who-has repeated every NET_ARP_ASK_MS (net_arp_query only sends; its reply fills the same entry). Work thread. Gives up after NET_ARP_WAIT_MS and goes on as before.
+ * BBA only (the modem's PPP link has no ARP); no gateway set (a plain LAN address): nothing to wait for. */
+#define NET_ARP_WAIT_MS 6000u
+#define NET_ARP_ASK_MS 500u
+#define NET_ARP_STEP_MS 50u
+static void net_arp_gate(netif_t *dev) {
+    if (!dev || !dev->gateway[0]) return;
+    uint8_t mac[6];
+    const uint32_t from = net_link_ms();
+    uint32_t asked = from;
+    for (;;) {
+        const int r = net_arp_lookup(dev, dev->gateway, mac, NULL, NULL, 0);   /* 0 known; -2 asked and waiting; -1 asked, no reply yet; -3 no heap */
+        const uint32_t now = net_link_ms();
+        if (r == 0) { printf("NET arp: gateway ok after %lu ms\n", (unsigned long)(now - from)); return; }
+        if ((uint32_t)(now - from) >= NET_ARP_WAIT_MS) { printf("NET arp: gateway no answer after %lu ms\n", (unsigned long)(now - from)); return; }
+        if ((uint32_t)(now - asked) >= NET_ARP_ASK_MS) { net_arp_query(dev, dev->gateway); asked = now; }
+        thd_sleep(NET_ARP_STEP_MS);
+    }
+}
+
 static int net_up_socket(void) {
     struct sockaddr_in a;
     const int s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
@@ -419,6 +445,7 @@ static void *net_up_main(void *arg) {
     net.trying = NET_LINK_BBA;
     int err = net_up_bba();
     if (err == NET_E_NO_ADAPTER) { net.trying = NET_LINK_MODEM; err = net_up_modem(); }   /* the BBA and the modem share one port: no BBA means try the modem */
+    if (!err && net.type == NET_LINK_BBA) net_arp_gate(net_default_dev);   /* before the punch: the first send must not meet a zero ARP entry (#462) */
     if (!err) err = net_up_socket();
     net.t_up = net_link_ms();
     net.free_up = net_free_ram();

@@ -981,7 +981,7 @@ static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP
 #define TORCH_C_STRENGTH 0.65f                 /* SH4DER_BUMP_STRENGTH (Halo's) x the demo's highlight gain AB_SPEC 1.0 */
 #define TORCH_C_MIN_W 0.004f                   /* a pass whose weight would not change a byte is left out (the demo's) */
 #define TORCH_C_Z_STEP 3.0e-7f                 /* each pass a hair nearer than the one before (about 2.5 ulp of 1/w): eight passes span 2.1e-6, wider than one BSP_LAYER_Z_BIAS rung (1.2e-6): the last passes of a cell can reach the next layer's rung on the same surface (boot check, not measured) */
-#define TORCH_C_AZIMUTH_DOWN 1                 /* her screenshot: AZIMUTH "y down" = the frame's flip turned round (the demo's ROW_AZIMUTH) */
+#define TORCH_C_AZIMUTH_DOWN 0                 /* her 2026-11-22: "set the azimuth to up, I was wrong about down": 0 = UP (the frame's own flip); 1 = "y down", the flip turned round (the demo's ROW_AZIMUTH) */
 #if PVR_FX_LIVE
 static int nm_azimuth_down = TORCH_C_AZIMUTH_DOWN;   /* F-NM-DEBUG-ROWS: DEBUG > NORMAL AZIMUTH (nm_frame) */
 #define NM_AZIMUTH_DOWN nm_azimuth_down
@@ -45818,8 +45818,8 @@ static void cine_vram_row(unsigned scene) {
 }
 #endif
 /* #436 (x10 bridge -> hangar hard lock, no log: she has no BBA): a step marker of a cutscene's BSP swap. EVERY image keeps it for the crash / hang page (#439 crash_crumb: the step, the BSP and the
- * RAM / VRAM KB free: about 0.3 KB code, a pvr_mem_available walk and a heap count a step, 7 steps a swap, 0 bss). PARITYTEST / dev images (SERIAL_VERBOSE) also put it on the loading screen
- * (loading_show_now through loading_set_crumb: a forced frame, about 30 ms a step) and one serial row with the VRAM LEDGER numbers (about 75 B a step). */
+ * RAM / VRAM KB free: about 0.3 KB code, a pvr_mem_available walk and a heap count a step, 7 steps a swap, 0 bss). PARITYTEST / dev images (SERIAL_VERBOSE) also print one serial row with the VRAM LEDGER numbers (about 75 B a step).
+ * No on-screen loading frame any more (her 2026-11-22: the x10 swap flows as in release). */
 static void swap_crumb_note(const char *step, const char *name, unsigned long *vk, unsigned long *rk) {
     *vk = (unsigned long)(pvr_mem_available() / 1024);
     *rk = (unsigned long)(sys_free_ram() / 1024);
@@ -45828,8 +45828,7 @@ static void swap_crumb_note(const char *step, const char *name, unsigned long *v
     crash_crumb(note, (uint32_t)*rk, (uint32_t)*vk);
 }
 #if SERIAL_VERBOSE
-#define SWAP_CRUMB(step,name) do { char crumb_[48]; unsigned long vk_, rk_; swap_crumb_note(step,name,&vk_,&rk_); \
-    snprintf(crumb_,sizeof(crumb_),"%.12s  VRAM %lu KB  RAM %lu KB",(name)?(name):"?",vk_,rk_); loading_show_now("SWAP " step,crumb_); \
+#define SWAP_CRUMB(step,name) do { unsigned long vk_, rk_; swap_crumb_note(step,name,&vk_,&rk_); \
     printf("VRAM LEDGER: scene swap %s %s, %lu KB free, RAM %lu KB\n",step,(name)?(name):"?",vk_,rk_); } while(0)
 #else
 #define SWAP_CRUMB(step,name) do { unsigned long vk_, rk_; swap_crumb_note(step,name,&vk_,&rk_); } while(0)

@@ -2233,6 +2233,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (m->mp_row == 0) {
+            if (v && v->state == DB_LOADING) return MENU_SILENT;   /* #467: REFRESH is greyed while the list is fetched (menu_draw.c page_mp_browser): nothing to press */
             if (menu_directory_refresh) menu_directory_refresh(m);
             return MENU_ACCEPT;
         }

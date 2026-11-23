@@ -4847,6 +4847,10 @@
 "tr": "Der Host nutzt eine andere Version. Aktualisiere deine Disc oder bitte den Host darum."
 },
 {
+"text": "This server doesn't allow VPNs.",
+"tr": "Dieser Server erlaubt keine VPNs."
+},
+{
 "text": "The host stopped answering.",
 "tr": "Der Host antwortet nicht mehr."
 },

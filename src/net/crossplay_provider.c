@@ -265,6 +265,7 @@ void crossplay_provider_poll(void) {
 }
 int crossplay_provider_drained(void) { return !job; }
 const directory_browser_view_t *crossplay_provider_view(void) { return &view; }
+const crossplay_row_t *crossplay_provider_list(unsigned *count) { if (count) *count = list_count; return list; }   /* the report's candidate row (provider_kos.c); NULL / 0 when no list is held */
 int crossplay_provider_page(int delta) {
     const unsigned pages = page_count();
     if (pages < 2 || (view.state != DB_READY && view.state != DB_LOADING)) return 0;

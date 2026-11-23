@@ -13778,6 +13778,10 @@
    "tr": "L'host usa un'altra versione. Aggiorna il disco, o chiedi all'host di farlo."
   },
   {
+   "text": "This server doesn't allow VPNs.",
+   "tr": "Questo server non consente le VPN."
+  },
+  {
    "text": "The host stopped answering.",
    "tr": "L'host ha smesso di rispondere."
   },
