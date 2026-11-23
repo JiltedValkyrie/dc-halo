@@ -1676,6 +1676,58 @@ int main(void) {
     vgo(&m, VROW_RESOLUTION); m.dirty = 0;   /* ... and greys RESOLUTION */
     { const int res = m.video.res_index; assert(tap(&m, INPUT_LEFT) == MENU_SILENT && tap(&m, INPUT_RIGHT) == MENU_SILENT && m.video.res_index == res && !m.dirty); }
     m.video.crt_filter = VIDEO_CRT_OFF;
+    /* her order 2026-11-23: in a running game the rows that need a load are locked (menu_pause_locked: no key does anything, the saved value stays), QUALITY and RESTORE DEFAULTS leave them as they are; v2: FILTER joins (REC ROOM needs a load), OBJECT SHADOWS stays live except across the volume bit, FAR PROPS / BUMP lock in the campaign only */
+    {
+        static const video_row_id_t held[] = { VROW_RESOLUTION, VROW_ANTI_ALIASING, VROW_FILTER, VROW_FAR_PROPS
+#if PVR_FX_SUBSET
+                                              , VROW_NORMAL_MAPS   /* the EFFECTS row exists in the SH4DER subset only */
+#endif
+        };
+        const video_t keep = m.video;
+        assert(!menu_pause_locked(&m, VROW_ANTI_ALIASING));   /* on a title menu they act */
+        m.campaign_active = 1;
+        m.video.anti_aliasing = VIDEO_AA_2X; m.video.far_props = 0; m.video.crt_filter = VIDEO_CRT_GRAMPA;
+#if PVR_FX_SUBSET
+        m.video.fx_normal = 1;
+#endif
+   /* none of them what Performance sets */
+        for (unsigned i = 0; i < sizeof held / sizeof held[0]; ++i) {
+            assert(menu_pause_locked(&m, held[i]));
+            vgo(&m, held[i]); m.dirty = 0;
+            const video_t before = m.video;
+            assert(tap(&m, INPUT_LEFT) == MENU_SILENT && tap(&m, INPUT_RIGHT) == MENU_SILENT && tap(&m, INPUT_ACCEPT) == MENU_SILENT && !m.dirty && !memcmp(&m.video, &before, sizeof before));
+        }
+        assert(!menu_pause_locked(&m, VROW_OBJECT_SHADOWS) && !menu_pause_locked(&m, VROW_QUALITY) && !menu_pause_locked(&m, VROW_FRAME_RATE));
+        menu_match_fx_off = 1;   /* OUTPOST / FIREFIGHT: FAR PROPS and BUMP are not read there, so no lock */
+        assert(!menu_pause_locked(&m, VROW_FAR_PROPS) && !menu_pause_locked(&m, VROW_NORMAL_MAPS) && menu_pause_locked(&m, VROW_ANTI_ALIASING));
+        menu_match_fx_off = 0;
+        {   /* OBJECT SHADOWS: the type steps live, the volume bit (video_shadow_volume) waits for the main menu */
+            int first_vol = -1, first_no = -1;
+            for (int k = 0; k < VIDEO_SHADOW_MENU; ++k) { const int v = video_shadow_order[k]; if (video_shadow_volume[v] && first_vol < 0) first_vol = v; if (!video_shadow_volume[v] && first_no < 0 && k > 0) first_no = v; }
+            assert(first_vol >= 0 && first_no >= 0);
+            m.video.object_shadows = first_no;
+            assert(!menu_shadow_blocked(&m, first_no) && menu_shadow_blocked(&m, first_vol) && !menu_shadow_blocked(&m, 0));
+            vgo(&m, VROW_OBJECT_SHADOWS); m.dirty = 0;
+            for (int k = 0; k < VIDEO_SHADOW_MENU; ++k) { tap(&m, INPUT_RIGHT); assert(!video_shadow_volume[video_shadow_kept[m.video.object_shadows]]); }   /* never across the bit */
+            m.video.object_shadows = first_vol;
+            for (int k = 0; k < VIDEO_SHADOW_MENU; ++k) { tap(&m, INPUT_LEFT); assert(video_shadow_volume[video_shadow_kept[m.video.object_shadows]]); }
+            m.campaign_active = 0;
+            m.video.object_shadows = first_no; for (int k = 0; k < VIDEO_SHADOW_MENU; ++k) tap(&m, INPUT_RIGHT);
+            assert(video_shadow_volume[video_shadow_kept[m.video.object_shadows]]);   /* off a level it reaches them */
+            m.campaign_active = 1;
+        }
+        vgo(&m, VROW_QUALITY);
+        assert(video_preset_match(&m.video, VIDEO_MATCH_RUNNING(&m)) == video_preset_match(&m.video, VIDEO_MATCH_RUNNING(&m)));
+        { const video_t before = m.video; const int q = video_preset_match(&before, VIDEO_MATCH_RUNNING(&m)); (void)q;
+          tap(&m, INPUT_LEFT);
+          assert(m.video.anti_aliasing == before.anti_aliasing && m.video.far_props == before.far_props && m.video.crt_filter == before.crt_filter && !menu_shadow_blocked(&m, m.video.object_shadows) && m.video.res_index == before.res_index);
+#if PVR_FX_SUBSET
+          assert(m.video.fx_normal == before.fx_normal);
+#endif
+        }
+        m.campaign_active = 0;
+        m.video = keep; m.dirty = 0;
+    }
     vgo(&m, VROW_ANTI_ALIASING);
     /* QUALITY lives on DISPLAY: switch back to apply a preset to every option. */
     vgo(&m, VROW_SHADER_WATER);
@@ -1936,7 +1988,7 @@ int main(void) {
     tap(&m,INPUT_ACCEPT);tap(&m,INPUT_ACCEPT);
     assert(m.page==PAGE_CAMPAIGN);                            /* no save: straight to the level list, no extra click */
     tap(&m,INPUT_UP);assert(m.campaign_row==2);               /* three rows: START, LEVEL, DIFFICULTY */
-    /* A running game (pause menu, campaign_active): the RESOLUTION row does nothing, presets and RESTORE DEFAULTS leave it alone (the user, 2026-10-22) */
+    /* A running game (pause menu, campaign_active): the RESOLUTION row does nothing, presets and RESTORE DEFAULTS leave it alone (the user, 2026-10-22); her 2026-11-23: a preset also leaves ANTI-ALIASING, FAR PROPS, OBJECT SHADOWS and BUMP (menu_pause_locked), the match is the one a running game sees (2) */
     menu_init(&m); m.page = PAGE_VIDEO; m.campaign_active = 1;
     m.video.res_index = 0; m.video_row = 2; m.dirty = 0;
     assert(video_tab_rows[0][2] == VROW_RESOLUTION);
@@ -1946,15 +1998,15 @@ int main(void) {
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT && tap(&m, INPUT_LEFT) == MENU_SILENT && m.video.res_index == 1);
     m.video.res_index = 0; m.video_row = 0;   /* QUALITY: Balanced at 320x240 still reads BALANCED, the preset keeps 320x240 */
     video_apply_preset(&m.video, VIDEO_PRESET_DEFAULT); m.video.res_index = 0;
-    assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_DEFAULT && video_preset_match(&m.video, 0) == VIDEO_PRESET_CUSTOM);
+    assert(video_preset_match(&m.video, 2) == VIDEO_PRESET_DEFAULT && video_preset_match(&m.video, 0) == VIDEO_PRESET_CUSTOM);
     tap(&m, INPUT_LEFT);
-    assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_PERFORMANCE && m.video.res_index == 0 && m.page == PAGE_VIDEO);
+    assert(video_preset_match(&m.video, 2) == VIDEO_PRESET_PERFORMANCE && m.video.res_index == 0 && m.page == PAGE_VIDEO);
     tap(&m, INPUT_RIGHT);
-    assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_DEFAULT && m.video.res_index == 0);   /* FIDELITY and XTREME are gone (her spec 2026-11-12): BALANCED is the last preset */
+    assert(video_preset_match(&m.video, 2) == VIDEO_PRESET_DEFAULT && m.video.res_index == 0);   /* FIDELITY and XTREME are gone (her spec 2026-11-12): BALANCED is the last preset */
     m.video.res_index = 1; m.video_row = 7;   /* RESTORE DEFAULTS keeps the running game's resolution */
     assert(video_tab_rows[0][7] == VROW_DEFAULTS);
     tap(&m, INPUT_ACCEPT);
-    assert(video_preset_match(&m.video, 1) == VIDEO_PRESET_DEFAULT && m.video.res_index == 1 && m.page == PAGE_VIDEO);
+    assert(video_preset_match(&m.video, 2) == VIDEO_PRESET_DEFAULT && m.video.res_index == 1 && m.page == PAGE_VIDEO);
     m.video.res_index = 0; tap(&m, INPUT_ACCEPT);
     assert(m.video.res_index == 0);
     /* the main menu with no game in memory keeps every route as before */

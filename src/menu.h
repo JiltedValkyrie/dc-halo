@@ -259,6 +259,7 @@ extern int menu_theatre_pick;   /* TOOLS > PLAY SCENE: theatre_scenes row (launc
 #define MENU_GIVE_CAMO 2u
 extern unsigned menu_debug_give;
 extern int menu_match_fx_off;   /* level.c: 1 while a FIREFIGHT run is loaded (always true in the MP ELF, menu_fx_row_forced); campaign 0 */
+#define VIDEO_MATCH_RUNNING(m) ((m)->campaign_active ? 2 : 0)   /* video_preset_match's ignore_res: 2 in a running game = also skip the rows that need a load (menu_pause_locked); 1 (settings.c) = the resolution only */
 int menu_fx_row_forced(int row);   /* #354: 1 for a VIDEO row a match / FIREFIGHT ignores (PARTICLES, VEHICLE PARTICLES, WATER RIPPLES, FILTER, EYE ADAPT, BLOOM, GODRAYS, DIFFRACTION, NORMAL MAPS, BRIGHTNESS, CONTRAST, VIGNETTE, GRAIN): dim, inert, the saved value shown. FIELD OF VIEW and the light rows stay live (level.c video_live) */
 int menu_dbg_row_locked(int row);   /* the MP ELF: 1 for a DEBUG / COMPARE / TOOLS row that is not information (menu.h MENU_DBG_CHEAT, the cards, FORCE RAM LADDER, TELEPORT, GIVE): greyed, inert, reads OFF. The campaign ELF: 0 */
 extern int (*menu_debug_cluster_valid)(int cluster);   /* level.c: 0 for a cluster with no chunk or the world-spanning one (shown EMPTY, NEXT CLUSTER skips it); NULL: every one */
@@ -807,6 +808,8 @@ typedef struct {
     uint8_t language;                 /* F-LANG-TABLE: lang.h lang_t, HALOCFG byte 364; menu_init's 0 = English; no RESTORE DEFAULTS touches it */
     uint8_t subtitles;                /* F-LANG-TABLE SUBTITLES: MENU_SUBS_*, HALOCFG byte 365 */
 } menu_t;
+int menu_shadow_blocked(const menu_t *m, int value);   /* OBJECT SHADOWS in a running game: 1 for a value across the volume bit (needs a load); the type is live */
+int menu_pause_locked(const menu_t *m, int row);   /* her order 2026-11-23: 1 for a VIDEO row that only takes effect at a load, in a running game (the pause menu): greyed, inert, one note (MENU_MAIN_ONLY_NOTE: set it from the main menu) */
 /* PAGE_OP_IMPORT: the 64 case-sensitive symbols on a grid of 8 columns x 8 rows (cell k is opsh_alphabet[k]); the stages */
 #define IMP_COLS 8
 #define IMP_ROWS 8

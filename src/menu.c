@@ -266,6 +266,23 @@ int menu_recording_rows(const menu_t *m) { return RECORDINGS - !(m->played >> RE
 int menu_recording_id(const menu_t *m, int row) { return row >= RECORDING_LEGENDARY && !(m->played >> RECORDING_LEGENDARY & 1u) ? row + 1 : row; }
 unsigned menu_debug_give;
 int menu_match_fx_off;
+int menu_pause_locked(const menu_t *m, int row) {   /* her order 2026-11-23: the rows that need a load (the PVR is set up, the level and its textures load) stay visible in the pause menu, locked (menu_draw.c MENU_MAIN_ONLY_NOTE) */
+    if (!m->campaign_active) return 0;   /* every in-level menu sets it (the pause, its settings, the main menu a running game opens) */
+    switch (row) {
+        case VROW_RESOLUTION: case VROW_ANTI_ALIASING: case VROW_FILTER: return 1;   /* the PVR mode and its tile bins; FILTER's REC ROOM = 320x240 + AA off + its colour map (crt_filter_load), all at a load. OBJECT SHADOWS is NOT here: its type is live at a resume, only the volume bit needs a load (menu_shadow_blocked) */
+        case VROW_FAR_PROPS: case VROW_NORMAL_MAPS:   /* the campaign's rows (xfar paks load, the bump overlay): a match and OUTPOST / FIREFIGHT never read them, so no lock there */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+            return 0;
+#else
+            return !menu_match_fx_off;
+#endif
+        default: return 0;
+    }
+}
+static int shadow_volume_on(int value) { return video_shadow_volume[video_shadow_kept[value < 0 ? 0 : value >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : value]] != 0; }
+int menu_shadow_blocked(const menu_t *m, int value) {   /* in a running game a value on the other side of the volume bit (the PVR modifier bin is set up at the load, level.c level_pvr_start) waits for the main menu; the type is live */
+    return m->campaign_active && shadow_volume_on(value) != shadow_volume_on(m->video.object_shadows);
+}
 int menu_fx_row_forced(int row) {   /* #354 (her order 2026-11-14): see menu.h; the same list level.c video_live forces */
 #if !(defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER)
     if (!menu_match_fx_off) return 0;
@@ -443,10 +460,10 @@ static int video_preset_match_n(const video_t *v, int ignore_res, int count) {
         const int wide = v->res_index == VIDEO_RES_WIDE;   /* 768x480 keeps the preset (its resolution and the 2X anti-aliasing it forbids are the only differences) */
         if ((v->campaign_fov == VIDEO_FOV_ANY || v->campaign_fov == video_preset_fov(i)) && (ignore_res || wide || v->res_index == p->res_index) && v->draw_distance == p->draw_distance && v->object_detail == p->object_detail &&
             v->particles == p->particles && v->flash_objects == p->flash_objects && v->detail_distance == p->detail_distance &&
-            v->object_distance == p->object_distance && v->far_props == p->far_props &&
+            v->object_distance == p->object_distance && (ignore_res == 2 || v->far_props == p->far_props) &&
             v->reflection_environment == p->reflection_environment && v->reflection_vehicles == p->reflection_vehicles &&
-            v->reflection_armour == p->reflection_armour && v->object_lighting == p->object_lighting && v->object_shadows == p->object_shadows &&
-            v->reflection_distance == p->reflection_distance && (wide || v->anti_aliasing == p->anti_aliasing) && v->armour_detail == p->armour_detail &&
+            v->reflection_armour == p->reflection_armour && v->object_lighting == p->object_lighting && (v->object_shadows == p->object_shadows || (ignore_res == 2 && shadow_volume_on(v->object_shadows) != shadow_volume_on(p->object_shadows))) &&
+            v->reflection_distance == p->reflection_distance && (ignore_res == 2 || wide || v->anti_aliasing == p->anti_aliasing) && v->armour_detail == p->armour_detail &&
             (v->vehicle_particles == VIDEO_VEH_ANY || v->vehicle_particles == p->vehicle_particles) &&
             (v->cutscene_detail == VIDEO_CUT_ANY || v->cutscene_detail == p->cutscene_detail) &&   /* ANY: an old save mid-migration (settings_unpack) */
             (v->shader_water == VIDEO_WATER_ANY || v->shader_water == p->shader_water) && v->shader_mip_bias == p->shader_mip_bias &&
@@ -454,7 +471,7 @@ static int video_preset_match_n(const video_t *v, int ignore_res, int count) {
 #if PVR_FX_SUBSET
             && (v->fx_bloom_on == VIDEO_EYE_ANY || v->fx_bloom_on == p->fx_bloom_on) && (v->fx_rays_on == VIDEO_EYE_ANY || v->fx_rays_on == p->fx_rays_on)   /* BLOOM / GODRAYS: QUALITY knobs (her spec 2026-11-12) */
             && (!p->fx_lens_off || !v->fx_vig)   /* #311: Performance draws no vignette, one on reads CUSTOM; GRAIN is the player's on every preset (her order 2026-11-15) */
-            && (v->fx_normal == VIDEO_EYE_ANY || v->fx_normal == p->fx_normal) && (v->fx_diffraction == VIDEO_EYE_ANY || v->fx_diffraction == p->fx_diffraction)   /* NORMAL MAPS, DIFFRACTION (her spec 2026-11-20): QUALITY knobs, a change reads CUSTOM */
+            && (ignore_res == 2 || v->fx_normal == VIDEO_EYE_ANY || v->fx_normal == p->fx_normal) && (v->fx_diffraction == VIDEO_EYE_ANY || v->fx_diffraction == p->fx_diffraction)   /* NORMAL MAPS, DIFFRACTION (her spec 2026-11-20): QUALITY knobs, a change reads CUSTOM */
 #endif
             )
             return i;
@@ -931,7 +948,7 @@ static unsigned ends_at(int pos, int count) { return (pos <= 0 ? MENU_END_FIRST 
 unsigned menu_video_row_ends(const menu_t *m, int id) {
     const video_t *v = &m->video;
     switch (id) {
-        case VROW_QUALITY: { const int q = video_preset_match(v, m->campaign_active); return q == VIDEO_PRESET_CUSTOM ? 0u : ends_at(q, video_presets_active); }   /* CUSTOM: either way gives Balanced */
+        case VROW_QUALITY: { const int q = video_preset_match(v, VIDEO_MATCH_RUNNING(m)); return q == VIDEO_PRESET_CUSTOM ? 0u : ends_at(q, video_presets_active); }   /* CUSTOM: either way gives Balanced */
         case VROW_WIDESCREEN: { const int first = video_shape_first(v); return ends_at((v->widescreen < first ? first : v->widescreen) - first, VIDEO_SHAPE_COUNT - first); }
         case VROW_RESOLUTION: return ends_at(v->res_index, VIDEO_RES_COUNT);
         case VROW_CAMPAIGN_FOV: return ends_at(v->campaign_fov - VIDEO_FOV_MIN, VIDEO_FOV_MAX - VIDEO_FOV_MIN + 1);
@@ -1030,7 +1047,13 @@ static void video_request(menu_t *m, const video_t *next, int xtreme) {
             m->video_confirm = 1;
             m->page = PAGE_VIDEO_CONFIRM;
         } else {
-            m->video_pending.res_index = m->video.res_index;
+            m->video_pending.res_index = m->video.res_index;   /* a running game keeps the rows that need a load (menu_pause_locked): a preset or RESTORE DEFAULTS leaves them */
+            m->video_pending.anti_aliasing = m->video.anti_aliasing; m->video_pending.crt_filter = m->video.crt_filter;
+            if (menu_pause_locked(m, VROW_FAR_PROPS)) m->video_pending.far_props = m->video.far_props;
+            if (menu_shadow_blocked(m, m->video_pending.object_shadows)) m->video_pending.object_shadows = m->video.object_shadows;   /* the type follows the preset, the volume bit stays */
+#if PVR_FX_SUBSET
+            if (menu_pause_locked(m, VROW_NORMAL_MAPS)) m->video_pending.fx_normal = m->video.fx_normal;
+#endif
             m->video = m->video_pending;
         }
         return;
@@ -2503,9 +2526,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
     if (m->page == PAGE_VIDEO || m->page == PAGE_DEBUG) {
         if (menu_dbg_row_locked(video_tab_rows[m->video_tab][*row])) return MENU_SILENT;   /* a match: debug information only */
         if (menu_fx_row_forced(video_tab_rows[m->video_tab][*row])) return MENU_SILENT;   /* #354: the rows a match / FIREFIGHT ignores */
+        if (menu_pause_locked(m, video_tab_rows[m->video_tab][*row])) return MENU_SILENT;   /* her order 2026-11-23: the rows that need a load wait for the main menu */
         switch (video_tab_rows[m->video_tab][*row]) {   /* the row's id (menu.h video_row_id_t), whichever tab it is on */
             case VROW_QUALITY: {   /* preset: LEFT/RIGHT step and stop at the ends, A cycles and wraps; from CUSTOM either way gives Balanced */
-                int current = video_preset_match(&m->video, m->campaign_active), next;
+                int current = video_preset_match(&m->video, VIDEO_MATCH_RUNNING(m)), next;
                 if (current == VIDEO_PRESET_CUSTOM) next = VIDEO_PRESET_DEFAULT;
                 else {
                     next = current + ((movement & INPUT_LEFT) ? -1 : 1);
@@ -2611,8 +2635,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
             case VROW_OBJECT_SHADOWS:
                 {   /* the offered values in cost order (video_shadow_order): step the position, store the value; a deprecated one steps from its replacement */
-                    int pos = video_shadow_pos(&m->video);
-                    if (!step_option(&pos, VIDEO_SHADOW_MENU, movement, accept)) return MENU_SILENT;
+                    int pos = video_shadow_pos(&m->video), tries = 0;
+                    do { if (!step_option(&pos, VIDEO_SHADOW_MENU, movement, accept)) return MENU_SILENT; } while (menu_shadow_blocked(m, video_shadow_order[pos]) && ++tries < VIDEO_SHADOW_MENU);   /* a running game steps past the values that need a load */
+                    if (menu_shadow_blocked(m, video_shadow_order[pos])) return MENU_SILENT;
                     m->video.object_shadows = video_shadow_order[pos];
                 }
                 break;

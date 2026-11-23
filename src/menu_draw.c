@@ -849,6 +849,7 @@ static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "CH
                                                                  * CHAO was ITALIAN, ROCKFORT was FOGGY HILL (her 2026-11-03; identifiers keep the old names) */
 
 static void debug_row_text(const video_t *v, video_row_id_t id, const char **label, char *value, size_t cap, const char **note);   /* below the pages marker */
+#define MENU_MAIN_ONLY_NOTE "Change this from the main menu."   /* her order 2026-11-23 (menu.c menu_pause_locked): the one note on every VIDEO row that needs a load, in a running game; PT / DE / EL / FR / IT / JA / RU rows in src/lang_xx.json */
 #define MENU_FX_OFF_NOTE "Not used in MULTIPLAYER and FIREFIGHT."   /* #354 (Gouache's text): the one note on every dim EFFECTS / CAMERA row in a match and in FIREFIGHT; PT / RU rows in src/lang_pt.json / lang_ru.json */
 static void video_row_text(const menu_t *m, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
     const video_t *v = &m->video;
@@ -864,7 +865,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = m->campaign_active ? "Sets every option but resolution and AGE."
                                        : "Sets every tab at once, AGE aside. Change one and it reads CUSTOM.";
 #endif
-            lang_snprintf(value, cap, "%s", presets[video_preset_match(v, m->campaign_active)]); break;
+            lang_snprintf(value, cap, "%s", presets[video_preset_match(v, VIDEO_MATCH_RUNNING(m))]); break;
         case VROW_WIDESCREEN:
             *label = "SCREEN SHAPE";
             *note = v->res_index == VIDEO_RES_WIDE ? "Set the TV to stretch. No 4:3 at 768x480."
@@ -873,7 +874,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_RESOLUTION:   /* the video mode of levels and cutscenes (level.c level_pvr_start); menus always run at 640x480 */
             *label = "RESOLUTION";
             if (video_res_locked(v)) { *note = "320x240 with REC ROOM. Next load."; lang_snprintf(value, cap, "320x240"); break; }   /* #199: greyed, the stored value kept */
-            if (m->campaign_active) { *note = "Locked in a running game. Quit to the title to change it."; lang_snprintf(value, cap, "%dx%d", width, video_res_height[v->res_index]); break; }
+            if (m->campaign_active) { *note = MENU_MAIN_ONLY_NOTE; lang_snprintf(value, cap, "%dx%d", width, video_res_height[v->res_index]); break; }
             *note = v->res_index == VIDEO_RES_WIDE ? "Experimental wide picture. May blank the screen. Next load."
                   : width >= 640 ? "640x480: sharp. RIGHT tests 768x480 (experimental, back after 10 s). Applies on the next load."
                                  : "320x240: softer picture. Applies on the next load.";
@@ -2725,7 +2726,7 @@ static void page_mp_opt(page_t *p, const menu_t *m) {
     if (m->page == PAGE_MP_OPT) {
         begin(p, "GAME OPTIONS", 0, 0);
         for (int i = 0; i < MPO_HUB_ROWS; i++)
-            list_row(p, i, i == MPO_HUB_MODE ? mp_type_names[m->mp_type >= 0 && m->mp_type < MENU_MP_TYPES ? m->mp_type : 0] : hub_names[i], i == MPO_HUB_RESTORE ? NULL : i == MPO_HUB_DREAMCAST ? (video_preset_match(&m->video, m->campaign_active) == VIDEO_PRESET_CUSTOM ? "CUSTOM" : "DEFAULT") : mpo_page_custom(mpo_mode(m->mp_type), i) ? "CUSTOM" : "DEFAULT", m->mp_opt_row == i);
+            list_row(p, i, i == MPO_HUB_MODE ? mp_type_names[m->mp_type >= 0 && m->mp_type < MENU_MP_TYPES ? m->mp_type : 0] : hub_names[i], i == MPO_HUB_RESTORE ? NULL : i == MPO_HUB_DREAMCAST ? (video_preset_match(&m->video, VIDEO_MATCH_RUNNING(m)) == VIDEO_PRESET_CUSTOM ? "CUSTOM" : "DEFAULT") : mpo_page_custom(mpo_mode(m->mp_type), i) ? "CUSTOM" : "DEFAULT", m->mp_opt_row == i);
         c.note = hub_notes[m->mp_opt_row < MPO_HUB_ROWS ? m->mp_opt_row : 0];
         card_draw(p, &c);
         footer(p, m->mp_opt_row == MPO_HUB_RESTORE ? hints_select : hints_hub, 2, NULL, 0);
@@ -4359,7 +4360,7 @@ static void page_video(page_t *p, const menu_t *m) {
     const char *picked_note = "";
     list_item_t items[LIST_ROWS_MAX];
     char shown[LIST_ROWS_MAX][40];
-    const int quality = video_preset_match(&m->video, m->campaign_active);
+    const int quality = video_preset_match(&m->video, VIDEO_MATCH_RUNNING(m));
     for (int r = 0; r < rows; r++) {
         const char *label, *note;
         char value[40];
@@ -4372,13 +4373,15 @@ static void page_video(page_t *p, const menu_t *m) {
         if (dbg_off) { lang_snprintf(shown[r], sizeof(shown[r]), "OFF"); note = "Off in a match."; }
         const int fx_off = menu_fx_row_forced(row_id);   /* #354: dim, the saved value stays shown, one note */
         if (fx_off) note = MENU_FX_OFF_NOTE;
+        const int main_only = !fx_off && menu_pause_locked(m, row_id);   /* her order 2026-11-23: in a running game, the rows that need a load: dim, the saved value stays shown, one note */
+        if (main_only) note = MENU_MAIN_ONLY_NOTE;
 #if PVR_FX_SUBSET
         const int fx_nogodrays = row_id == VROW_DIFFRACTION && m->video.fx_rays_on != 1;   /* her spec 2026-11-20: DIFFRACTION greyed with GODRAYS off */
 #else
         const int fx_nogodrays = 0;
 #endif
 
-        const int locked = dbg_off || fx_off || fx_nogodrays || (m->campaign_active && row_id == VROW_RESOLUTION) ||   /* greyed: nothing changes it in a running game */
+        const int locked = dbg_off || fx_off || fx_nogodrays || main_only ||   /* greyed: nothing changes it in a running game (RESOLUTION, ANTI-ALIASING, FILTER, and in the campaign FAR PROPS, BUMP; OBJECT SHADOWS steps past the volume values, menu_shadow_blocked) */
                            (video_aa_locked(&m->video) && row_id == VROW_ANTI_ALIASING) ||   /* ... or 2X anti-aliasing at 768x480 and with AERIALS (#199) */
                            (video_res_locked(&m->video) && row_id == VROW_RESOLUTION);   /* ... or the resolution with REC ROOM (#199) */
         video_chips(&m->video, row_id, &row_chips, quality);

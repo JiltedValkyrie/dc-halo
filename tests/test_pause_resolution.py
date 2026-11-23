@@ -32,11 +32,12 @@ class Wiring(unittest.TestCase):
 
     def test_row_is_greyed(self):
         draw = self.text("src/menu_draw.c")
-        self.assertIn("m->campaign_active && row_id == VROW_RESOLUTION", draw)
-        self.assertIn("Locked in a running game. Quit to the title to change it.", draw)
+        self.assertIn("menu_pause_locked(m, row_id)", draw)   # her order 2026-11-23: RESOLUTION and the other rows that need a load, one helper (menu.c)
+        self.assertIn("#define MENU_MAIN_ONLY_NOTE \"Change this from the main menu.\"", draw)
+        self.assertNotIn("Locked in a running game", draw)
 
     def test_docs_say_it(self):
-        self.assertIn("RESOLUTION cannot be changed at all", self.text("docs/GAME_GUIDE.md"))
+        self.assertIn("RESOLUTION, ANTI-ALIASING and FILTER are greyed", self.text("docs/GAME_GUIDE.md"))   # v2: OBJECT SHADOWS stays live except across the volume bit
         self.assertNotIn("XTREME", self.text("docs/GAME_GUIDE.md"))   # her call 2026-11-15: no FIDELITY / XTREME in the player's text (the save-and-quit route's code stays, the menu cannot reach it)
 
 
