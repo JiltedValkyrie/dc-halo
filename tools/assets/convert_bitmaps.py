@@ -836,6 +836,11 @@ CLEAN_BASES = set()
 # #109 (her CE c20 shot 2026-11-07: the relief 'waaay too large'): base tag index -> the shader's bump map scale where it is not 1 (metal_relief.relief_scales):
 # c20 metal flat generic-copper 10, a50 / d20 covenant cor floor 6. Every other pair bakes as before.
 RELIEF_SCALE = {}
+# F-BUMP-RELIEF-SET (her 2026-11-23: Bump OFF keeps the ORIGINAL baked relief, Bump ON takes the soft b21 relief with ONE dot3 pass on top; the C pass is retired): a campaign map with the live bump layers
+# also bakes every relief base a SECOND time, the original way (metal_relief map id None: the old key light, LANCZOS resize, round(w / scale) tile, the "pairs" table only; a base only the campaign pairs hold is
+# the clean picture, as before F-RELIEF-BAKE-B21), as a second entry of the same tag at RELIEF_LEGACY_DATA_INDEX. level.c takes it for a material base map while the Bump row is OFF. base tag index -> (legacy bump tag or None, scale).
+RELIEF_LEGACY = {}
+RELIEF_LEGACY_DATA_INDEX = 0xB4   # src/level.c RELIEF_LEGACY_DATA_INDEX (0xB0 hero 512, 0xB1 gallery face original, 0xB2 env probe, 0xB3 far twin; 0xC0.. change colour copies)
 
 
 def bump_alpha_table(m):
@@ -1870,8 +1875,8 @@ def opaque_at_runtime(tag_index, cat, bi, veh, cc):
             and tag_index not in globals().get("EMBOSS_BUMP", ()))   # F-BEAUTY-BUMP (a10 / a50 branches): its relief is colour only, but the map keeps its decided format
 
 
-def convert_tag(m, tag, cc=None, twin=None):
-    """cc: (rgb, multipurpose tag) bakes a change colour copy of bitmap 0 (cc_copies). twin: (detail tag, su, sv, func) bakes the far Pelican's base x detail (far_twin_table)."""
+def convert_tag(m, tag, cc=None, twin=None, legacy=False):
+    """cc: (rgb, multipurpose tag) bakes a change colour copy of bitmap 0 (cc_copies). twin: (detail tag, su, sv, func) bakes the far Pelican's base x detail (far_twin_table). legacy: bitmap 0 with the ORIGINAL relief (RELIEF_LEGACY)."""
     node = tag.node
     info = {"tag": tag.index, "name": tag.path, "type": node["type"], "usage": node["usage"], "sequences": []}
     for seq in node["bitmap group sequence"]:
@@ -1943,7 +1948,12 @@ def convert_tag(m, tag, cc=None, twin=None):
             img = apply_shield_bake(m, img, SHIELD_BAKES[tag.path.lower()])
         if bi == 0 and tag.index in ALPHA_FROM_BUMP:
             img = apply_bump_alpha(m, img, ALPHA_FROM_BUMP[tag.index])
-        if bi == 0 and tag.index in RELIEF_FROM_BUMP:   # after the alpha: the cut-out stays, only the colour takes the relief
+        if bi == 0 and legacy:   # F-BUMP-RELIEF-SET: the original bake of this base (the old key light, no campaign sampling), none where only the campaign pairs held it
+            old_bump, old_scale = RELIEF_LEGACY[tag.index]
+            if old_bump is not None:
+                img = mrel.apply_relief(img, mrel.bump_normals(m, old_bump, img.size, morton_unswizzle, old_scale, None), None)
+                sub["relief"] = old_bump.path
+        elif bi == 0 and tag.index in RELIEF_FROM_BUMP:   # after the alpha: the cut-out stays, only the colour takes the relief
             img = mrel.apply_relief(img, mrel.bump_normals(m, RELIEF_FROM_BUMP[tag.index], img.size, morton_unswizzle, RELIEF_SCALE.get(tag.index, 1.0), MAP_ID), MAP_ID)   # F-RELIEF-BAKE-B21: a campaign map's key and sampling, any other map the old bake
             sub["relief"] = RELIEF_FROM_BUMP[tag.index].path
         if bi == 0 and tag.path.lower() in CORTANA_SCALED:
@@ -2308,6 +2318,12 @@ def convert_one(m, t, kind, preview, out):
             _, ow, oh, side, height, fmt, flags, mips, blob, _ = ents[0]
             out_ents.append((t.index, FAR_TWIN_DATA_INDEX, blob, ow, oh, side, height, fmt, flags, mips))
             info["far_twin"] = {"data index": FAR_TWIN_DATA_INDEX, "side": side, "bytes": len(blob)}
+    if t.index in RELIEF_LEGACY:   # F-BUMP-RELIEF-SET: the original relief of this base, a second entry of the same tag (level.c: the Bump row OFF)
+        _, ents = convert_tag(m, t, None, None, True)
+        if ents and ents[0] is not None:
+            _, ow, oh, side, height, fmt, flags, mips, blob, _ = ents[0]
+            out_ents.append((t.index, RELIEF_LEGACY_DATA_INDEX, blob, ow, oh, side, height, fmt, flags, mips))
+            info["relief_legacy"] = {"data index": RELIEF_LEGACY_DATA_INDEX, "side": side, "bytes": len(blob)}
     for row, colour, mask, *chief in CC_COPIES.get(t.index, []):   # change colours, step 2: one tinted copy per palette row (chief: a Chief bot's colour)
         _, ents = convert_tag(m, t, (colour, mask, True) if chief else (colour, mask))
         if ents and ents[0] is not None:
@@ -2543,6 +2559,11 @@ def main(argv):
         del RELIEF_FROM_BUMP[base_index]
         CLEAN_BASES.add(base_index)   # #466: still RGB565 (opaque at runtime), only the relief is gone
         RELIEF_SCALE.pop(base_index, None)
+    RELIEF_LEGACY.clear()
+    if torch_bump.listed(MAP_ID) and torch_bump.keeps_relief(MAP_ID) and mrel.campaign(MAP_ID):   # F-BUMP-RELIEF-SET: the second, original relief of every base that now holds the soft one
+        old_pairs, old_scales = mrel.relief_table(m, None), mrel.relief_scales(m, None)
+        RELIEF_LEGACY.update({b: (old_pairs.get(b), old_scales.get(b, 1.0)) for b in RELIEF_FROM_BUMP})
+        print(f"  {len(RELIEF_LEGACY)} bases also bake the original relief as a second entry (F-BUMP-RELIEF-SET)")
     print(f"  {len(RELIEF_FROM_BUMP)} metal bitmaps take the baked bump relief (F-BUMP-BAKE-METAL)")
     ALPHA_TESTED.clear()
     ALPHA_TESTED.update(alpha_tested_bitmaps(m))

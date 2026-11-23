@@ -30,7 +30,7 @@ class Bake(unittest.TestCase):
     def test_maps_and_budget(self):
         self.assertEqual({"a10", "a30", "a50", "b30", "b40", "c10", "c20", "d20", "d40"}, set(torch_bump.MAPS))
         kb = {m: sum({128: 32, 64: 8}[s] for s in v.values()) for m, v in torch_bump.MAPS.items()}
-        self.assertEqual({"a10": 128, "a30": 16, "a50": 16, "b30": 16, "b40": 176, "c10": 16, "c20": 16, "d20": 16, "d40": 88}, kb)   # 16-bit normal map texels, no mips: 32 KB at 128, 8 KB at 64 (what the old pass uploaded; F-TORCH-C bakes grey maps from them instead: 20 KB a material, 32 KB on b40)
+        self.assertEqual({"a10": 128, "a30": 16, "a50": 32, "b30": 32, "b40": 240, "c10": 24, "c20": 16, "d20": 32, "d40": 104}, kb)   # 16-bit bump texels, no mips: 32 KB at 128, 8 KB at 64
         for m, v in torch_bump.MAPS.items():
             self.assertTrue(all(k == k.lower() for k in v), m)   # side() compares lower case
 
@@ -107,7 +107,7 @@ class Rollout3B30(unittest.TestCase):
     """F-TORCH-BUMP-ROLLOUT 3 (b30; Lead's GO 2026-11-22): data only, 64 px normal maps (8 KB each, 32 KB). Multiplayer is never listed (her answer 2026-11-22)."""
 
     def test_b30_listed_at_64_px(self):
-        self.assertEqual(2, len(torch_bump.MAPS["b30"]))   # F-TORCH-C: the two the C list lights (the clean base only where C lights it)
+        self.assertEqual(4, len(torch_bump.MAPS["b30"]))
         self.assertTrue(all(s == 64 for s in torch_bump.MAPS["b30"].values()))
 
     def test_b30_clean_bases(self):
@@ -116,7 +116,7 @@ class Rollout3B30(unittest.TestCase):
         table = json.loads((ROOT / "tools" / "assets" / "metal_relief.json").read_text(encoding="utf-8"))
         pairs = {**table["pairs"], **table["campaign_pairs"]}   # F-RELIEF-BAKE-B21: the campaign maps bake both
         got = sorted(b.split(BS)[-1] for b, bump in pairs.items() if torch_bump.MAPS["b30"].get(bump.lower()) and b.startswith(BS.join(["levels", "b30", ""])))
-        self.assertEqual(["metal panels generator", "metal strips narrow"], got)   # wide and wide 1 have their baked relief too, but their normal maps are not lit by C
+        self.assertEqual(["metal panels generator", "metal strips narrow", "metal strips wide", "metal strips wide 1"], got)   # the four bases of the four listed bump maps (her 2026-11-23: the rollout set back, one dot3 pass)
 
     def test_b30_map_id_matches_map_c(self):
         h = (ROOT / "src" / "map.h").read_text(encoding="utf-8")
@@ -136,7 +136,7 @@ class Rollout3C10(unittest.TestCase):
     """F-TORCH-BUMP-ROLLOUT 3 (c10; Lead's GO 2026-11-22): data only, 64 px normal maps (8 KB each, 24 KB). Multiplayer is never listed (her answer 2026-11-22)."""
 
     def test_c10_listed_at_64_px(self):
-        self.assertEqual(2, len(torch_bump.MAPS["c10"]))
+        self.assertEqual(3, len(torch_bump.MAPS["c10"]))
         self.assertTrue(all(s == 64 for s in torch_bump.MAPS["c10"].values()))
 
     def test_c10_clean_bases(self):
@@ -145,7 +145,7 @@ class Rollout3C10(unittest.TestCase):
         table = json.loads((ROOT / "tools" / "assets" / "metal_relief.json").read_text(encoding="utf-8"))
         pairs = {**table["pairs"], **table["campaign_pairs"]}   # F-RELIEF-BAKE-B21: the campaign maps bake both
         got = sorted(b.split(BS)[-1] for b, bump in pairs.items() if torch_bump.MAPS["c10"].get(bump.lower()) and b.startswith(BS.join(["levels", "b30", ""])))
-        self.assertEqual(sorted(["metal flat generic", "metal panels generic ext clean", "metal strips narrow"]), got)
+        self.assertEqual(sorted(["metal flat generic", "metal panels generator", "metal panels generic ext clean", "metal strips narrow"]), got)
 
     def test_c10_map_id_matches_map_c(self):
         h = (ROOT / "src" / "map.h").read_text(encoding="utf-8")
@@ -197,17 +197,15 @@ class Runtime(unittest.TestCase):
         self.assertNotIn("torch_bump_map = map_current() == MAP_B40", LEVEL)
         self.assertEqual(2, LEVEL.count("bump_far = shz_fmaxf(bump_far, NM_RANGE_WU + TORCH_BUMP_MUZZLE_PAD);"))   # the load and video_apply_options (NM_RANGE_WU = TORCH_BUMP_RANGE_WU outside the dev tier, F-NM-DEBUG-ROWS)
 
-    def test_nav_walls_take_the_grey_terms_and_keep_their_own_distance(self):
-        """F-TORCH-C (her 2026-11-22: "if the nav walls use bump then use bump, they are not screens"): the monitors senv layer is a wall like the others, on the grey terms; only its distance (the BUMP DISTANCE row) and its light (the eye, always) stay its own. Its glow (self illumination, F82) is another pass."""
+    def test_monitors_screen_keeps_its_own_pass_and_distance(self):
         self.assertIn("const int a10_screen = bump_layer && map_current() == MAP_A10 && materials[i].shader == BUMP_SCREEN_SHADER;", LEVEL)
-        self.assertIn("bump_screens |= a10_screen;", LEVEL)   # bump_far keeps the screen's distance in the loop's cut
-        loop = block(LEVEL, "int torch_layer = 0, c_screen = 0;", "if (c_slot < 0 && is_bump && entries[material_detail_texture[c->material][l]].fmt != TEX_FMT_BUMP)")
-        self.assertIn("torch_layer = 1;", loop)
-        self.assertIn("c_screen = map_current() == MAP_A10 && materials[c->material].shader == BUMP_SCREEN_SHADER;", loop)
-        self.assertIn("layer_far = c_screen ? bump_screen_far : torch_bump_reach;", loop)   # the screen keeps its own distance AND fade (detail_fade_for(layer_far)), 0 = off (Performance)
-        self.assertLess(LEVEL.index("layer_far = c_screen ?"), LEVEL.index("d > layer_far * layer_far"))   # the one cut, after the per-layer far
-        self.assertIn("if (torch_layer && (!torch_normal || (!c_screen && !torch_bump_lit()))) continue;", LEVEL)   # the torch gates the torch layers; the nav wall is lit by the eye whatever the torch does
-        self.assertIn("if (torch_layer) { torch_bump_vertex = 1; detail_xf_chunk = NULL; }", LEVEL)
+        self.assertIn("bump_screens |= a10_screen;", LEVEL)
+        loop = block(LEVEL, "int torch_layer = 0;", "if (is_bump && entries[material_detail_texture[c->material][l]].fmt != TEX_FMT_BUMP)")
+        self.assertIn("torch_layer = !(map_current() == MAP_A10 && materials[c->material].shader == BUMP_SCREEN_SHADER);", loop)
+        self.assertIn("layer_far = torch_layer ? torch_bump_reach : bump_screen_far;", loop)   # the screen keeps its own distance AND fade (detail_fade_for(layer_far)), 0 = off (Performance)
+        self.assertLess(LEVEL.index("layer_far = torch_layer ?"), LEVEL.index("d > layer_far * layer_far"))   # the one cut, after the per-layer far
+        self.assertIn("if (torch_layer && (!torch_normal || !torch_bump_lit())) continue;", LEVEL)
+        self.assertIn("if (torch_layer) { torch_bump_vertex = 1; detail_xf_chunk = NULL; }", LEVEL)   # the screen's vertex colours stay detail_fade_colour's
 
     def test_gunfire_is_the_players_muzzle_light_only(self):
         fn = block(LEVEL, "static void torch_muzzle_frame(void) {", "\n}\n")

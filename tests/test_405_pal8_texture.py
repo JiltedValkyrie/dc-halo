@@ -89,10 +89,7 @@ class Game(unittest.TestCase):
         for bank4 in (hud, dossier, subs):
             self.assertFalse(lo <= bank4 * 16 <= hi, bank4)                        # the 4 bit banks in a level sit in 8 bit bank 1
         self.assertIn("bank 3 (768..1023) the one pak texture of fmt 4 a map may hold (#405", read("src/sun_glow.h"))
-        self.assertEqual(len(re.findall(r"8BPP_PAL\(", self.level)), 3)            # the sun ramp, this, and the torch normal maps' palettes (F-TORCH-C, torch_c_list)
-        self.assertIn("PVR_TXRFMT_8BPP_PAL(bank) | PVR_TXRFMT_TWIDDLED, TORCH_C_SIDE", self.level)   # the third is the torch C header, on the list's own bank
-        # no collision with a fmt 4 picture: the one-bank row (b40, the only listed map with the volume light) writes bank 0 alone; tests/test_torch_c.py test_the_map_list_is_data_banks_proven
-        self.assertRegex(self.level, r"MAP_B40, 0u, TORCH_C_ONE_BANK")
+        self.assertEqual(len(re.findall(r"8BPP_PAL\(", self.level)), 2)            # the sun ramp and this: no third 8 bit user to collide with (the C pass's palettes went with it, her 2026-11-23)
 
 
 if __name__ == "__main__":

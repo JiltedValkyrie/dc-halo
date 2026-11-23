@@ -225,9 +225,7 @@ int menu_enemy_cap, menu_enemy_fade = MENU_ENEMY_FADE_DEFAULT;   /* #265 */
 int menu_ai_move_hz = MENU_AI_HZ_DEFAULT_IDX;   /* #441 */
 int menu_vig_classic;   /* #333 */
 #if PVR_FX_LIVE
-int menu_nm_range = MENU_NM_RANGE_DEFAULT, menu_nm_area = MENU_NM_AREA_DEFAULT, menu_nm_fade = MENU_NM_FADE_DEFAULT, menu_nm_azimuth;   /* F-NM-DEBUG-ROWS: DEBUG > NORMAL, the release values */
-int menu_nm_probe, menu_nm_flip_ask, menu_nm_clear_ask, menu_nm_material_flip = -1, menu_nm_flips;
-char menu_nm_material[MENU_NM_NAME_MAX];
+int menu_nm_range = MENU_NM_RANGE_DEFAULT, menu_nm_area = MENU_NM_AREA_DEFAULT, menu_nm_fade = MENU_NM_FADE_DEFAULT;   /* F-NM-DEBUG-ROWS: DEBUG > BUMP, the release values */
 unsigned menu_nm_cells, menu_nm_cells_max, menu_nm_nodes, menu_nm_nodes_max, menu_nm_units, menu_nm_units_max;
 #endif
 const theatre_scene_t theatre_scenes[THEATRE_SCENES] = {
@@ -344,8 +342,8 @@ const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 3, 4, 4, 5, 7, 2, 8, 8, 6, 
 #if PVR_FX_LIVE
 #define PVR_FX_TAB_ROWS { VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO },   /* SH4DER (#303): the library's frame effects, all OFF, this session only */ \
     { VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH },   /* LENS (#303 step 5; FRAME READ: the glow tab is full; VIGNETTE and GRAIN are CAMERA rows since her spec 2026-11-12; #312 the two FOG rows; #333 VIGNETTE MESH) */ \
-    { VROW_NM_RANGE, VROW_NM_AREA, VROW_NM_FADE, VROW_NM_AZIMUTH, VROW_NM_MATERIAL, VROW_NM_FLIP, VROW_NM_CLEAR, VROW_NM_LOAD },   /* NORMAL (F-NM-DEBUG-ROWS): the torch's normal map, this session only */
-#define PVR_FX_TAB_COUNTS 11, 7, 8,
+    { VROW_NM_RANGE, VROW_NM_AREA, VROW_NM_FADE, VROW_NM_LOAD },   /* BUMP (F-NM-DEBUG-ROWS): the torch's bump pass, this session only */
+#define PVR_FX_TAB_COUNTS 11, 7, 4,
 #else
 #define PVR_FX_TAB_ROWS
 #define PVR_FX_TAB_COUNTS
@@ -846,7 +844,7 @@ void menu_sanitize(menu_t *m) {
     if (!menu_dev_image) { menu_carve_start = MENU_CARVE_START_DEFAULT; menu_carve_end = MENU_CARVE_END_DEFAULT; menu_vig_classic = 0; }   /* #293, #333: likewise */
     if (!menu_dev_image) { menu_enemy_cap = 0; menu_enemy_fade = MENU_ENEMY_FADE_DEFAULT; menu_ai_move_hz = MENU_AI_HZ_DEFAULT_IDX; }   /* #265, #441: a release image keeps the release rule */
 #if PVR_FX_LIVE
-    if (!menu_dev_image) { menu_nm_range = MENU_NM_RANGE_DEFAULT; menu_nm_area = MENU_NM_AREA_DEFAULT; menu_nm_fade = MENU_NM_FADE_DEFAULT; menu_nm_azimuth = 0; }   /* F-NM-DEBUG-ROWS: likewise */
+    if (!menu_dev_image) { menu_nm_range = MENU_NM_RANGE_DEFAULT; menu_nm_area = MENU_NM_AREA_DEFAULT; menu_nm_fade = MENU_NM_FADE_DEFAULT; }   /* F-NM-DEBUG-ROWS: likewise */
 #endif
     m->video.look_diag = menu_dev_image && m->video.look_diag >= -2 && m->video.look_diag <= 2 ? m->video.look_diag : 0;   /* #266 b3: a release image looks at AIM_LOOK_DIAG_K */
     m->video.direct_fx = menu_dev_image && m->video.direct_fx != 0;   /* #278: a release image draws the particles with pvr_prim */
@@ -997,9 +995,7 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_NM_RANGE: return ends_at(menu_nm_range, MENU_NM_RANGE_STEPS);   /* F-NM-DEBUG-ROWS */
         case VROW_NM_AREA: return ends_at(menu_nm_area, MENU_NM_AREA_STEPS);
         case VROW_NM_FADE: return ends_at(menu_nm_fade, MENU_NM_FADE_STEPS);
-        case VROW_NM_AZIMUTH: return ends_at(menu_nm_azimuth, MENU_NM_AZIMUTH_STEPS);
-        case VROW_NM_MATERIAL: case VROW_NM_LOAD: return MENU_END_FIRST | MENU_END_LAST;   /* read only */
-        case VROW_NM_FLIP: case VROW_NM_CLEAR: return 0u;   /* A */
+        case VROW_NM_LOAD: return MENU_END_FIRST | MENU_END_LAST;   /* read only */
 #endif
         case VROW_FLASH_CARVE_START: return ends_at(menu_carve_start, MENU_CARVE_START_STEPS);   /* #293 */
         case VROW_DEBUG_ENEMY_CAP: return ends_at(menu_enemy_cap, MENU_ENEMY_CAP_STEPS);   /* #265 */
@@ -2780,22 +2776,18 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!menu_dev_image) return MENU_SILENT;
                 m->video.fx_read = !m->video.fx_read;
                 break;
-            case VROW_NM_RANGE: case VROW_NM_AREA: case VROW_NM_FADE: case VROW_NM_AZIMUTH: {   /* F-NM-DEBUG-ROWS: LEFT / RIGHT step, A steps and wraps; level.c nm_frame reads it every frame, never saved */
+            case VROW_NM_RANGE: case VROW_NM_AREA: case VROW_NM_FADE: {   /* F-NM-DEBUG-ROWS: LEFT / RIGHT step, A steps and wraps; level.c nm_frame reads it every frame, never saved */
                 const video_row_id_t nid = video_tab_rows[m->video_tab][*row];
-                int *const nv = nid == VROW_NM_RANGE ? &menu_nm_range : nid == VROW_NM_AREA ? &menu_nm_area : nid == VROW_NM_FADE ? &menu_nm_fade : &menu_nm_azimuth;
-                const int nn = nid == VROW_NM_RANGE ? MENU_NM_RANGE_STEPS : nid == VROW_NM_AREA ? MENU_NM_AREA_STEPS : nid == VROW_NM_FADE ? MENU_NM_FADE_STEPS : MENU_NM_AZIMUTH_STEPS;
+                int *const nv = nid == VROW_NM_RANGE ? &menu_nm_range : nid == VROW_NM_AREA ? &menu_nm_area : &menu_nm_fade;
+                const int nn = nid == VROW_NM_RANGE ? MENU_NM_RANGE_STEPS : nid == VROW_NM_AREA ? MENU_NM_AREA_STEPS : MENU_NM_FADE_STEPS;
                 if (!menu_dev_image) return MENU_SILENT;
                 const int nto = accept ? (*nv + 1) % nn : *nv + ((movement & INPUT_LEFT) ? -1 : 1);
                 if (nto < 0 || nto >= nn) return MENU_SILENT;
                 *nv = nto;
                 break;
             }
-            case VROW_NM_MATERIAL: case VROW_NM_LOAD:   /* read only */
+            case VROW_NM_LOAD:   /* read only */
                 return MENU_SILENT;
-            case VROW_NM_FLIP: case VROW_NM_CLEAR:   /* A (or LEFT / RIGHT): level.c turns the azimuth of the normal map under the crosshair round / puts every one back, once */
-                if (!menu_dev_image) return MENU_SILENT;
-                if (video_tab_rows[m->video_tab][*row] == VROW_NM_FLIP) menu_nm_flip_ask = 1; else menu_nm_clear_ask = 1;
-                break;
             case VROW_FX_VIG_MESH:   /* #333: LEFT / RIGHT / A flip; applies at once (level.c video_apply_options), never saved */
                 if (!menu_dev_image) return MENU_SILENT;
                 menu_vig_classic = !menu_vig_classic;

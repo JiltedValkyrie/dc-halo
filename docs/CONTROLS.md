@@ -363,7 +363,7 @@ The rows below are described by what they do, not by tab.
   | MIP BIAS (`shader_mip_bias`, row in test images only) | 0.75 | 0.75 | 0.75 |
   | Bloom, Godrays | OFF | OFF | BLOOM ON, GODRAYS ON |
     | Diffraction (SH4FTS sun shafts, needs GODRAYS) | OFF | OFF | ON |
-    | Normal maps (torch relief on b40, a10 and d40, campaign only; flashlight and the player's gunfire) | OFF | OFF | ON |
+    | Bump (torch relief on the nine campaign maps, one bump pass; flashlight and the player's gunfire) | OFF | OFF | ON |
   | Vignette | OFF (held: ON reads CUSTOM, #311) | the player's (default ON) | the player's (default ON) |
   | Grain | the player's (default ON) | the player's (default ON) | the player's (default ON) |
 

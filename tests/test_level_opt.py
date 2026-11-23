@@ -24,7 +24,7 @@ NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 HOT = ("part_strips_fast", "placed_decals_draw", "portal_walk", "compute_visibility", "emit", "clip_emit", "chunk_strips_base", "chunk_strips_generic", "chunk_strips_base_m2", "chunk_strips_generic_m2",
        "draw_chunk", "build_ctx", "draw_part", "draw_env_part", "draw_matcap_part", "draw_regions", "draw_models", "draw_decals", "draw_shadows", "draw_list",
        "build_chunk_order", "render_world",
-       "torch_cell_cut", "torch_cells_chunk", "torch_tri_frame", "torch_c_cell", "torch_cell_leaf")   # F-TORCH-BUMP-CELLS / -FRAME / F-TORCH-C (the live normal map's per-cell cut and its per-cell light, run per torch layer chunk every frame); the tag list is the decision, a new -O3 function is added here on purpose
+       "torch_cell_cut", "torch_cells_chunk", "torch_tri_frame", "torch_cell_leaf")   # F-TORCH-BUMP-CELLS / -FRAME (the bump pass's per-cell cut and its per-cell light, run per torch layer chunk every frame); the tag list is the decision, a new -O3 function is added here on purpose
 COLD = ("gallery_load_entry", "gallery_h2sky_load", "gallery_pose", "gallery_probe", "gallery_halo_draw", "gallery_model_pass",
         "gallery_floor_draw", "gallery_picker_draw", "gallery_hud_draw", "gallery_frame", "draw_stats", "verbose_build", "camdiag_print",
         "load_assets", "load_models", "load_model", "load_slot", "load_cards", "gsky_load")   # LEVEL_COLD (F-B10-LEVEL-COLD): never in a gameplay frame

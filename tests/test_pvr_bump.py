@@ -117,7 +117,7 @@ class BumpRemovedTests(unittest.TestCase):
         self.assertIn("for (int l = 0; l < 2 && verts_left > 6; l++) {", draw)
         self.assertIn("if (d > loop_far_sq)", draw)             # sorted nearest first
         self.assertEqual(draw.count("draw_chunk_ranked(c);"), 2)   # the water-ripple row and the one layer draw (the bump layer's), no second path for the screen
-        self.assertIn("if (is_bump && c_slot < 0 && !bump_setup(c)) continue;", draw)   # F-TORCH-C: c_slot is -1 in the default image (no TORCH_BUMP): the line is HEAD's there
+        self.assertIn("if (is_bump && !bump_setup(c)) continue;", draw)
         import struct
         base = ROOT / "assets_build" / "a10" / "bsp"
         if not base.is_dir():

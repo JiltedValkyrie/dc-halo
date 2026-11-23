@@ -43,7 +43,7 @@ const char *profile_skull_name(unsigned skull) { return skull < PRF_SKULLS ? prf
 #include "pvr_fx.h"   /* #303: the SH4DER rows' level names, PVR_FX_LIVE (plain header) */
 #include "video_grade.h"   /* BRIGHTNESS / CONTRAST: the shown 0 .. 100 (plain header) */
 #if PVR_FX_LIVE   /* LANG DEV BEGIN */
-#define PVR_FX_TAB_NAMES "SH4DER", "LENS", "NORMAL",
+#define PVR_FX_TAB_NAMES "SH4DER", "LENS", "BUMP",
 #else
 #define PVR_FX_TAB_NAMES
 #endif   /* LANG DEV END */
@@ -1047,7 +1047,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_FX_VIG: *label = "VIGNETTE"; *note = "Darker corners of the picture."; lang_snprintf(value, cap, "%s", v->fx_vig ? "ON" : "OFF"); break;
         case VROW_FX_GRAIN: *label = "GRAIN"; *note = "Fine film grain over the picture."; lang_snprintf(value, cap, "%s", v->fx_grain ? "ON" : "OFF"); break;
         case VROW_DIFFRACTION: *label = "DIFFRACTION"; *note = "Colour fringes on the light streaks. Needs GODRAYS."; lang_snprintf(value, cap, "%s", v->fx_diffraction == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-20: SH4FTS 0.65 with GODRAYS on; the strength is fixed */
-        case VROW_NORMAL_MAPS: *label = "NORMAL MAPS"; *note = "Fine surface relief in torch light. Applies on next load."; lang_snprintf(value, cap, "%s", v->fx_normal == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-20: the torch bump pass (F-TORCH-BUMP-B40); its textures load with the level */
+        case VROW_NORMAL_MAPS: *label = "BUMP"; *note = "Fine surface relief in torch light. Applies on next load."; lang_snprintf(value, cap, "%s", v->fx_normal == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-20: the torch bump pass (F-TORCH-BUMP-B40); its textures load with the level */
 #endif
 #if PVR_FX_LIVE   /* LANG DEV BEGIN: the SH4DER / LENS rows (dev images only) */
         case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_SHAFTS: case VROW_FX_CA: case VROW_FX_TAA: {   /* #303 (dev images only): the library's frame effects */
@@ -1117,48 +1117,19 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         }
         case VROW_NM_RANGE: {   /* F-NM-DEBUG-ROWS (dev images only): how far the torch's normal map reaches */
             *label = "RANGE";
-            *note = menu_nm_range == MENU_NM_RANGE_ALL ? "No distance cut, no fade. Uses more CPU. Not saved." : "How far the normal map reaches. Not saved.";
+            *note = menu_nm_range == MENU_NM_RANGE_ALL ? "No distance cut, no fade. Uses more CPU. Not saved." : "How far the bump reaches. Not saved.";
             if (menu_nm_range == MENU_NM_RANGE_ALL) lang_snprintf(value, cap, "< 100%% >"); else lang_snprintf(value, cap, "< %d M >", (int)(menu_nm_range_m(menu_nm_range) + 0.5f));
-            menu_nm_probe = 4;
             break;
         }
         case VROW_NM_AREA:
             *label = "AREA";
-            *note = "Width of the torch's normal map cone. Not saved.";
+            *note = "Width of the torch's bump cone. Not saved.";
             lang_snprintf(value, cap, "< %d%% >", (int)(menu_nm_area_pct(menu_nm_area) + 0.5f));
-            menu_nm_probe = 4;
             break;
         case VROW_NM_FADE:
             *label = "FADE";
             *note = "Share of the cone at full strength. Not saved.";
             lang_snprintf(value, cap, "< %d%% >", (int)(menu_nm_fade_pct(menu_nm_fade) + 0.5f));
-            menu_nm_probe = 4;
-            break;
-        case VROW_NM_AZIMUTH:
-            *label = "AZIMUTH";
-            *note = "Which way the relief catches the light. Not saved.";
-            lang_snprintf(value, cap, "< %s >", menu_nm_azimuth ? "DOWN" : "UP");
-            menu_nm_probe = 4;
-            break;
-        case VROW_NM_MATERIAL: {   /* the note is the live read-out: the normal map under the crosshair, and its flip */
-            static char live[96];
-            *label = "MATERIAL";
-            if (menu_nm_material_flip < 0) { lang_snprintf(value, cap, "NONE"); *note = "Aim at a lit surface in range. Not saved."; }
-            else { lang_snprintf(value, cap, "%s", menu_nm_material_flip ? "FLIPPED" : "NORMAL"); lang_snprintf(live, sizeof live, "%s", menu_nm_material); *note = live; }
-            menu_nm_probe = 4;
-            break;
-        }
-        case VROW_NM_FLIP:
-            *label = "FLIP MATERIAL";
-            *note = "Turns the aimed normal map's azimuth round. Not saved.";
-            lang_snprintf(value, cap, "A");
-            menu_nm_probe = 4;
-            break;
-        case VROW_NM_CLEAR:
-            *label = "CLEAR FLIPS";
-            *note = "Puts every flipped normal map back. Not saved.";
-            lang_snprintf(value, cap, "%d FLIPPED", menu_nm_flips);
-            menu_nm_probe = 4;
             break;
         case VROW_NM_LOAD: {   /* last frame: pieces, nodes and list units against the caps */
             static char live[96];
@@ -1166,7 +1137,6 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             lang_snprintf(live, sizeof live, "Cells %u of %u, nodes %u of %u, units %u of %u. Not saved.", menu_nm_cells, menu_nm_cells_max, menu_nm_nodes, menu_nm_nodes_max, menu_nm_units, menu_nm_units_max);
             *note = live;
             lang_snprintf(value, cap, "%u", menu_nm_units);
-            menu_nm_probe = 4;
             break;
         }
         case VROW_FX_VIG_MESH:   /* #333 (dev images only): the vignette's mesh, the same look */

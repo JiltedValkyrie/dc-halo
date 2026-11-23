@@ -1,7 +1,7 @@
 #ifndef DCE_MENU_H
 #include "pvr_fx.h"   /* #303: PVR_FX_LIVE, the build switch (plain header) */
 #if PVR_FX_LIVE
-#define PVR_FX_ROW_ENUM , VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH, VROW_NM_RANGE, VROW_NM_AREA, VROW_NM_FADE, VROW_NM_AZIMUTH, VROW_NM_MATERIAL, VROW_NM_FLIP, VROW_NM_CLEAR, VROW_NM_LOAD
+#define PVR_FX_ROW_ENUM , VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH, VROW_NM_RANGE, VROW_NM_AREA, VROW_NM_FADE, VROW_NM_LOAD
 #else
 #define PVR_FX_ROW_ENUM
 #endif
@@ -211,26 +211,18 @@ extern int menu_carve_start, menu_carve_end;
 extern int menu_vig_classic;   /* #333 DEBUG > LENS VIGNETTE MESH: 0 PVR (the release), 1 CLASSIC; dev images, never saved */
 extern int menu_carve_lum_pct, menu_carve_share_pct;
 #if PVR_FX_LIVE
-/* F-NM-DEBUG-ROWS (her order 2026-11-22, the torch walk demo's rows for the game's normal map pass; dev tier PVR_FX_LIVE only, a release image has none of it): DEBUG > NORMAL. Every value is this session only (never
- * saved, back to the release value at a release image's settings read), the defaults ARE the release behaviour. RANGE: how far the torch's normal map reaches, 3 / 5 / 8 / 12 / 20 m or 100 % (no distance cut, no fade, the
+/* F-NM-DEBUG-ROWS (her order 2026-11-22, the torch walk demo's rows for the game's bump pass; dev tier PVR_FX_LIVE only, a release image has none of it): DEBUG > BUMP. Every value is this session only (never
+ * saved, back to the release value at a release image's settings read), the defaults ARE the release behaviour. RANGE: how far the torch's bump reaches, 3 / 5 / 8 / 12 / 20 m or 100 % (no distance cut, no fade, the
  * cell, node and list budgets lifted threefold: level.c NM_ALL_BUDGET_X); AREA: the cone about the view axis, 75 .. 150 % of the torch's 31 degree edge; FADE: how much of that cone stays full (50 / 65 / 80 %);
- * AZIMUTH: which way the relief catches the light, UP (the release, her 2026-11-22) or DOWN. MATERIAL (read out) is the listed normal map under the crosshair (the nearest torch layer triangle on the view axis, level.c nm_probe_tri), FLIP
- * MATERIAL (A) turns that normal map's azimuth round (one bit in its slot, freed with the level), CLEAR FLIPS (A) puts them all back, LOAD reads last frame's cells, passes and list units. level.c writes the read-outs. */
+ * LOAD reads last frame's cells, passes and list units. level.c writes the read-outs. AZIMUTH / MATERIAL / FLIP / CLEAR went with the grey-term passes (her 2026-11-23: one dot3 pass, "Bump"). */
 #define MENU_NM_RANGE_STEPS 6
 #define MENU_NM_RANGE_DEFAULT 1   /* 5 m */
 #define MENU_NM_RANGE_ALL 5       /* 100 % */
 #define MENU_NM_AREA_STEPS 4
-#define MENU_NM_AREA_DEFAULT 3    /* 150 % */
+#define MENU_NM_AREA_DEFAULT 0    /* 75 % (her "80 / 50", read as AREA 75 %, FADE 50 %, 2026-11-23: a dev row, trivial to change) */
 #define MENU_NM_FADE_STEPS 3
-#define MENU_NM_FADE_DEFAULT 2    /* 80 % */
-#define MENU_NM_AZIMUTH_STEPS 2   /* 0 UP (the release), 1 DOWN */
-#define MENU_NM_NAME_MAX 48
-extern int menu_nm_range, menu_nm_area, menu_nm_fade, menu_nm_azimuth;
-extern int menu_nm_probe;                   /* a NORMAL row is on screen: level.c looks for the normal map under the crosshair (the draw sets it, level.c counts it down) */
-extern int menu_nm_flip_ask, menu_nm_clear_ask;   /* A on FLIP MATERIAL / CLEAR FLIPS: level.c does it on its next frame */
-extern char menu_nm_material[MENU_NM_NAME_MAX];   /* the normal map under the crosshair, empty when none */
-extern int menu_nm_material_flip;           /* its flip bit (0 / 1), -1 when none */
-extern int menu_nm_flips;                   /* normal maps flipped now */
+#define MENU_NM_FADE_DEFAULT 0    /* 50 % */
+extern int menu_nm_range, menu_nm_area, menu_nm_fade;
 extern unsigned menu_nm_cells, menu_nm_cells_max, menu_nm_nodes, menu_nm_nodes_max, menu_nm_units, menu_nm_units_max;   /* last frame, and this level's caps */
 static inline float menu_nm_range_m(int i) { static const float m[MENU_NM_RANGE_STEPS] = { 3.0f, 5.0f, 8.0f, 12.0f, 20.0f, 0.0f }; return m[i >= 0 && i < MENU_NM_RANGE_STEPS ? i : MENU_NM_RANGE_DEFAULT]; }
 static inline float menu_nm_area_pct(int i) { static const float p[MENU_NM_AREA_STEPS] = { 75.0f, 100.0f, 125.0f, 150.0f }; return p[i >= 0 && i < MENU_NM_AREA_STEPS ? i : MENU_NM_AREA_DEFAULT]; }
