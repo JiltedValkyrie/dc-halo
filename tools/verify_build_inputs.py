@@ -87,9 +87,21 @@ STEP_SOURCES = {
     "audio": ("tools/audio/convert_audio.py", "tools/assets/fanfare_audio.py", "tools/audio/data/grunt_birthday_party.json"),   # F-GRUNT-BIRTHDAY: the skull fanfare in the sfx pak + its tagindex row (a bake before the fanfare must not ship)
     "anims": ("tools/assets/convert_anims.py", "tools/assets/anim_lib.py"),   # #334: anims.pak + ffbody.bin + anims.json (a10 only for the refresh: stale_bake_steps; the Alpha maps are rebaked whole by --all)
     "vehicle-audio": ("tools/assets/vehicle_audio.py", "tools/assets/ambient_bank.py"),   # sfx/vehsfx.bin + the vehl loop blocks (F-CINE-BANSHEE-AUDIO: a d40 vehsfx baked before the Banshee rule must not ship)
+    # her Recommended Settings reach a map through these two (F-REC-B22; a30's pod and pilot, F-A30A-POD-HIDE): the map's own profile json is added per map (step_sources), and nothing else
+    # about them is recorded here: the bake-step stamps (tools/assets/step_stamps.py) already decide whether `build_map.py --all` reruns them; this is what --refresh-stale sees
+    "placements": ("tools/assets/convert_placements.py", "tools/assets/cutscene_profiles.py"),   # placements.json, bsp/*.pl (HIDDEN_BODY_NAMES, map_pin)
+    "campaign-runtime": ("tools/assets/convert_campaign.py", "tools/assets/placed_bodies.py", "tools/assets/cutscene_profiles.py"),   # campaign/*.bin incl. bodies.bin, runtime_audit.json
 }
+PROFILE_STEPS = ("placements", "campaign-runtime")   # steps that also read the map's shipped Recommended Settings profile
+PROFILE_DIR = "tools/mapeditor/recommended/profiles"
+
+
+def step_sources(step: str, map_name: str) -> tuple:
+    """STEP_SOURCES[step], plus the map's own Recommended Settings profile for the steps that apply it (another map's profile never makes this map stale)."""
+    return STEP_SOURCES[step] + ((f"{PROFILE_DIR}/{map_name}.json",) if step in PROFILE_STEPS else ())
 STEP_OUTPUTS = (("models.pak", "models"), ("bitmaps.pak", "bitmaps"), ("vehcoll.pak", "vehicle-collision"), ("vehfeat.pak", "vehicle-collision"),
-                ("sfx/matfx.bin", "matfx"), ("sfx/vehsfx.bin", "vehicle-audio"), ("tagindex.bin", "audio"), ("anims.pak", "anims"))   # the fanfare wrapper rewrites tagindex.bin on every audio run (a10 keeps its audio in assets_build/audio, so the manifest cannot be the output)
+                ("sfx/matfx.bin", "matfx"), ("sfx/vehsfx.bin", "vehicle-audio"), ("tagindex.bin", "audio"), ("anims.pak", "anims"),
+                ("placements.json", "placements"), ("campaign/runtime_audit.json", "campaign-runtime"))   # the last two are never staged (.json audit files, PC only): the make-disc gate skips them, --refresh-stale reads them   # the fanfare wrapper rewrites tagindex.bin on every audio run (a10 keeps its audio in assets_build/audio, so the manifest cannot be the output)
 STAGED_SAME = ("models.pak", "models_x.pak", "cross_quads.pak", "decals.pak", "cutscene_cards.pak", "bitmaps.pak", "tagindex.bin", "anims.pak", "anims_ff.pak", "vehcoll.pak", "vehfeat.pak", "sfx/matfx.bin", "subtitles_en.bin", "subtitles_pt_br.bin", "subtitles_ru.bin")   # staged == built, byte for byte; the subtitle blobs exist only after the sister repo's step (F-SUBTITLES-DCSB)
 RECORD = "bake_record.json"
 # gallery.pak's inputs (tools/assets/build_gallery.py and what it imports or reads); build_gallery.py records their hashes in GALLERY_RECORD
@@ -155,7 +167,7 @@ def record_step(map_dir: Path, step: str, root: Path = ROOT, since: float = None
         return False
     rec = read_record(map_dir)
     rec.setdefault("version", 1)
-    rec.setdefault("steps", {})[step] = {"files": sources_digest(root, STEP_SOURCES[step]),
+    rec.setdefault("steps", {})[step] = {"files": sources_digest(root, step_sources(step, map_dir.name)),
                                          "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     tmp = map_dir / (RECORD + ".tmp")
     tmp.write_text(json.dumps(rec, indent=1, sort_keys=True) + "\n", encoding="utf-8")
@@ -380,6 +392,22 @@ def skull_model_problem_map(map_name: str, root: Path = ROOT) -> bool:
         return False
 
 
+PLACEMENT_CHAIN = ("placements", "dynamic-lights", "attachments", "object-collision", "map-info", "campaign-runtime", "cinematics", "scripted-impostors", "cutscene-cards")   # everything that reads placements.json / the profile
+
+
+def placement_chain(map_name: str) -> list:
+    """The steps a changed placements / campaign-runtime generator or profile reruns, in the map's own order (a10: its profile-bake group; the step stamps skip any that would write the same bytes).
+    Falls back to the two steps themselves when build_map.py cannot be imported."""
+    try:
+        sys.path.insert(0, str(ROOT / "tools" / "assets"))
+        import build_map
+        if map_name == "a10":
+            return [s for s in build_map.A10_GROUPS["profile-bake"] if s in build_map.A10_PROFILE_STEPS]
+        return [s for s in build_map.steps(map_name) if s in PLACEMENT_CHAIN]
+    except ImportError:
+        return ["placements", "campaign-runtime"]
+
+
 def rebake_steps(map_name: str, steps) -> list:
     """The steps that rebuild `steps` of a map and what must follow them (preferred models, impostor cards, the terminal copy), in run order.
     The order is load bearing: bitmaps -> (a10) custom-models -> preferred-models -> (FF maps) ff-terminal. The later steps APPEND to bitmaps.pak / models.pak, so a bare
@@ -405,6 +433,7 @@ def rebake_steps(map_name: str, steps) -> list:
                 want += ["anims", "custom-models", "preferred-models", "skull-model"]
         want += [s for s in ("matfx", "skull-model") if s in steps]   # a stale skull-model alone is the step itself (it returned [] and build_a10_map([]) then built EVERY step, 2026-11-07 F-BUILD-SFX-PASSES)
         want += chain
+        want += placement_chain(map_name) if any(x in steps for x in PROFILE_STEPS) else []
         return [x for x in dict.fromkeys(want) if x not in IMPOSTOR_STEPS]
     want = []
     if "bitmaps" in steps:
@@ -414,6 +443,7 @@ def rebake_steps(map_name: str, steps) -> list:
     if "anims" in steps:
         want += ["anims"] + (["preferred-models"] if map_name in CORTANA_MODELS else [])   # #334: the Cortana preferred models append to anims.pak
     want += [s for s in ("vehicle-collision", "matfx") if s in steps]
+    want += placement_chain(map_name) if any(x in steps for x in PROFILE_STEPS) else []
     want += chain
     if map_name in FF_TERMINAL_COPIED and ("models" in steps or "bitmaps" in steps):
         want.append("ff-terminal")
@@ -527,9 +557,10 @@ def stale_bake_steps(built: Path, map_name: str, root: Path = ROOT) -> list:
         if step == "anims" and map_name != "a10":
             continue   # #334: --all rebakes every Alpha map's anims in each build; a10 never is part of it (her b6: a10 ffbody.bin of 2026-11-06 stayed, the OUTPOST bodies played idle only)
         if step not in rec:
-            stale.append(step)
+            if step not in PROFILE_STEPS:   # placements / campaign-runtime: a bake made before they were recorded is not rebaked blind (a10's cinematics follow it, hours); the next build_map run of the step records it
+                stale.append(step)
             continue
-        now = sources_digest(root, STEP_SOURCES[step])
+        now = sources_digest(root, step_sources(step, map_name))
         if any(rec[step].get("files", {}).get(k) != now[k] for k in now):
             stale.append(step)
     return stale
@@ -774,12 +805,14 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
             if not staged.is_file():
                 continue
             if step in rec:
-                now = sources_digest(root, STEP_SOURCES[step])
+                now = sources_digest(root, step_sources(step, map_name))
                 changed = [k for k in now if rec[step].get("files", {}).get(k) != now[k]]
                 if changed:
                     stale_steps.setdefault(step, []).append(f"{rel} was baked with another {', '.join(changed)} (bake record {rec[step].get('utc', '?')})")
                 continue
-            t, src = times.newest(STEP_SOURCES[step])
+            if step in PROFILE_STEPS:   # unrecorded: not judged by file times (a fresh clone's sources look newer than its bake); stale_bake_steps says the same
+                continue
+            t, src = times.newest(step_sources(step, map_name))
             made = staged.stat().st_mtime
             if t > made:
                 stale_steps.setdefault(step, []).append(f"{rel} ({stamp(made)}) is older than {src} ({stamp(t)})")

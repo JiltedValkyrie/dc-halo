@@ -384,6 +384,54 @@ class VerifyBuildInputsTests(unittest.TestCase):
         self.assertTrue(any("c40:" in line and "--only vehicle-audio,sfx" in line for line in bad), bad)
         self.assertEqual(vbi.stale_bake_steps(self.fx.built, "c40", self.fx.root), ["vehicle-audio"])
 
+    def test_placements_and_campaign_runtime_go_stale_with_their_generators_and_their_own_map_profile(self):
+        # a30's pod rebake (F-A30A-POD-HIDE, her 2026-11-22 save): build_map.py --refresh-stale said "nothing stale" for a map whose placements / bodies.bin were baked before cutscene_profiles.py changed
+        built, r = self.fx.built, self.fx.root
+        for m in ("a10", "b30"):
+            put(built / m / "placements.json", "[]", NEW)
+            put(built / m / "campaign/runtime_audit.json", "{}", NEW)
+            put(r / vbi.PROFILE_DIR / f"{m}.json", "{}\n", OLD)
+            for step in vbi.PROFILE_STEPS:
+                self.assertTrue(vbi.record_step(built / m, step, r, OLD))
+        self.assertEqual(vbi.stale_bake_steps(built, "a10", r), [])
+        self.assertEqual(vbi.stale_bake_steps(built, "b30", r), [])
+        put(r / "tools/assets/cutscene_profiles.py", "# HIDDEN_BODY_NAMES + pilot_intro\n", OLD)   # shared by both steps: map_pin, hidden_bodies
+        for m in ("a10", "b30"):
+            self.assertEqual(sorted(vbi.stale_bake_steps(built, m, r)), ["campaign-runtime", "placements"], m)
+        for m in ("a10", "b30"):
+            for step in vbi.PROFILE_STEPS:
+                vbi.record_step(built / m, step, r, OLD)
+        put(r / "tools/assets/placed_bodies.py", "# body_table\n", OLD)
+        self.assertEqual(vbi.stale_bake_steps(built, "b30", r), ["campaign-runtime"])
+        for m in ("a10", "b30"):
+            vbi.record_step(built / m, "campaign-runtime", r, OLD)
+        put(r / "tools/assets/convert_placements.py", "# draw_off\n", OLD)
+        self.assertEqual(vbi.stale_bake_steps(built, "a10", r), ["placements"])
+        vbi.record_step(built / "a10", "placements", r, OLD)
+        put(r / vbi.PROFILE_DIR / "a10.json", "{\"placements\": []}\n", OLD)   # her Recommended Settings of a10 only
+        self.assertEqual(sorted(vbi.stale_bake_steps(built, "a10", r)), ["campaign-runtime", "placements"])
+        self.assertEqual(vbi.stale_bake_steps(built, "b30", r), ["placements"])   # b30's placements record is from before convert_placements.py changed; a10's profile edit adds nothing to it
+        self.assertNotIn("tools/assets/audit_a30_spawns.py", vbi.STEP_SOURCES["placements"] + vbi.STEP_SOURCES["campaign-runtime"])   # a read-only check, not a generator
+        # a bake from before the two steps were recorded is not rebaked blind (a10's cinematics follow it): the next build_map run records it
+        rec = json.loads((built / "a10" / vbi.RECORD).read_text())
+        for step in vbi.PROFILE_STEPS:
+            rec["steps"].pop(step)
+        (built / "a10" / vbi.RECORD).write_text(json.dumps(rec))
+        self.assertEqual(vbi.stale_bake_steps(built, "a10", r), [])
+        # an output that was never written (a scriptless Alpha map has no runtime_audit.json) is nothing to refresh
+        (built / "b30" / "campaign/runtime_audit.json").rename(built / "b30" / "campaign/runtime_audit.off")
+        self.assertNotIn("campaign-runtime", vbi.stale_bake_steps(built, "b30", r))
+        bad, _ = self.fx.check()   # make disc never judges them: not staged
+        self.assertEqual([b for b in bad if "placements" in b or "runtime_audit" in b or "campaign-runtime" in b], [])
+
+    def test_rebake_steps_of_placements_and_campaign_runtime_follow_the_maps_own_order(self):
+        self.assertEqual(vbi.rebake_steps("a10", ["placements"]), ["campaign-runtime", "placements", "cinematics", "scripted-impostors", "cutscene-cards"])   # build_map.A10_GROUPS profile-bake
+        b30 = vbi.rebake_steps("b30", ["campaign-runtime"])
+        self.assertLess(b30.index("placements"), b30.index("campaign-runtime"))
+        self.assertTrue(set(b30) <= set(vbi.PLACEMENT_CHAIN), b30)
+        self.assertIn("--only " + ",".join(b30), vbi.rebake_cmd("b30", ["campaign-runtime"]))
+        self.assertEqual(vbi.rebake_steps("b30", ["vehicle-collision"]), ["vehicle-collision"])   # the other steps are as before
+
     def test_build_game_repairs_and_preflights_before_the_compile(self):
         ps1 = (ROOT / "tools/build-game.ps1").read_text()
         refresh, preferred = ps1.index("--refresh-stale"), ps1.index("apply_preferred_models.py")
