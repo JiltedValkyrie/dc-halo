@@ -94,6 +94,14 @@ class PlayerFire(unittest.TestCase):
         self.assertEqual(1, fn.count("coll_trace("))   # one trace a tick, cached per tick
         self.assertIn("fire_floor_tick != gameplay.tick", fn)
         self.assertIn("player_vehicle >= 0", fn)
+        # a higher preset never shows less light than Performance: the quad is off only where the bump pass carries the muzzle
+        self.assertIn("if ((!muzzle_floor_on && bump_carries_muzzle) || player_vehicle >= 0 || gameplay.player.dead) return;", fn)
+        # torch_bump_map exists only under #if TORCH_BUMP (the default image builds TORCH_BUMP 0): the read is guarded, else 0
+        self.assertIn("#if TORCH_BUMP\n    const int bump_carries_muzzle = torch_bump_map;", fn)
+        self.assertIn("#else\n    const int bump_carries_muzzle = 0;\n#endif", fn)
+        self.assertEqual(1, fn.count("torch_bump_map"))   # no other read in the function
+        self.assertNotIn("if (!muzzle_floor_on ||", fn)   # mutation: the plain byte test back
+        self.assertLess(LEVEL.index("static int torch_bump_map;"), LEVEL.index("static void fire_floor_draw(void) {"))
         self.assertIn("#define MUZZLE_FLOOR_LEVEL 0.35f", LEVEL)
 
 

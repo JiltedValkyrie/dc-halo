@@ -24340,7 +24340,15 @@ static float fire_floor_quad[4][3];
 static uint32_t fire_floor_colour, fire_floor_tick = UINT32_MAX;
 static int fire_floor_ok;
 static void fire_floor_draw(void) {
-    if (!muzzle_floor_on || player_vehicle >= 0 || gameplay.player.dead) return;
+    /* Gouache 2026-11-23: a higher preset never shows less light under the gun than Performance. The preset byte switches the quad off on Fidelity / Xtreme only where the dot3 bump pass carries the
+     * player's muzzle (a listed map with BUMP on, a per level flag, not the pass's per frame weight: this runs before torch_muzzle_frame, so that weight would flicker the first frame of a shot);
+     * every other case (an unlisted map, BUMP off, a match in the campaign build) draws it. Not exact: a listed map's floor with no bump layer is lit by neither. */
+#if TORCH_BUMP
+    const int bump_carries_muzzle = torch_bump_map;   /* declared only under TORCH_BUMP (the default image builds with 0: no bump pass, so the byte alone decides) */
+#else
+    const int bump_carries_muzzle = 0;
+#endif
+    if ((!muzzle_floor_on && bump_carries_muzzle) || player_vehicle >= 0 || gameplay.player.dead) return;
     const muzzle_light_t *m = NULL;
     for (int k = 0; k < MUZZLE_LIGHTS_MAX; k++) if (muzzle_lights[k].live && muzzle_lights[k].owner == -1 && gameplay.tick - muzzle_lights[k].tick <= 1u) m = &muzzle_lights[k];
     if (!m) return;
