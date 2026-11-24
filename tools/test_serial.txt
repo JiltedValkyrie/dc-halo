@@ -3,5 +3,5 @@ test_bitmap_chunks        # MemoryError under the 10-way load; passes alone (Par
 test_directory_crypto     # loads a DLL into a temp dir: alone, Windows can always delete it at exit
 test_cinematic            # test_pinned_profile_stream_differs_from_legacy: build_cinematics fails only with the shards together (F-SUITE-LOAD-ARTIFACT)
 test_cutscene_audio_audit # A10Tests setUpClass: MemoryError in zlib decompress with the shards together (F-SUITE-LOAD-ARTIFACT)
-test_mp_makefile          # make -n of the disc / mp-disc targets: TimeoutExpired 300 s under the 10-way load; passes alone in 57 s with KOS_BASE set (F-SUITE-LOAD-ARTIFACT)
-test_chupathingy_makefile # make -n of disc under 10-way load: TimeoutExpired 300 s (same as test_mp_makefile); passes alone (F-SUITE-LOAD-ARTIFACT)
+test_mp_makefile          # make -n of the disc / mp-disc targets: TimeoutExpired 300 s under the 10-way load (F-SUITE-LOAD-ARTIFACT); alone 13 tests in 357 s, one dry call 15-30 s (Senior 11-24, KOS stub, 3c77c4f9 tree)
+test_chupathingy_makefile # make -n of disc under 10-way load: TimeoutExpired 300 s (same as test_mp_makefile); alone 7 tests in 215 s (F-SUITE-LOAD-ARTIFACT)
