@@ -31,8 +31,8 @@ def function(source, signature):
 #   level.c 26 campaign-token steps after b95f50fd (ocean, sky, torch, bump, grenades, AI, BSP chunks, disc heal; e8ec35aa #450 and ff9ab7e7 and d69c6b34 are MP / menu edits with campaign behaviour unchanged): newest moved to f2b0264d.
 #   gameplay.c / gameplay.h: f52e3472 F-AI-RATE-TIER phase 1 (her order, campaign enemy walk steps).
 #   level.c 12c7d9d5: the full-suite series (sky eye uses the shaken view F-VIEW-SHAKE D2, #470 grenade lights / fire quad, SH4ZAM conversions, disc heal probe routed); newest moved to 12c7d9d5.
-#   level.c 900e01c6: Spoils P2 + P3 (per-actor weapon swap, sword Elite frag; campaign only, skull-gated); before it 40513043 / gameplay.c, gameplay.h 5c351409: #473 skull series (HEAD START, Two Heads, skull grenade: contact detonation, 2x radius, 0.75 damage, no AI danger, boom-skull sound, VMU SK-n); campaign only in effect.
-BASELINES = {"src/level.c": "900e01c6", "src/gameplay.c": "5c351409", "src/gameplay.h": "5c351409"}
+#   level.c 3e273a31: F-PERF-MARKS (PERF_MARKS macros, same code at the default); before it 900e01c6: Spoils P2 + P3 (per-actor weapon swap, sword Elite frag; campaign only, skull-gated); before it 40513043 / gameplay.c, gameplay.h 5c351409: #473 skull series (HEAD START, Two Heads, skull grenade: contact detonation, 2x radius, 0.75 damage, no AI danger, boom-skull sound, VMU SK-n); campaign only in effect.
+BASELINES = {"src/level.c": "3e273a31", "src/gameplay.c": "5c351409", "src/gameplay.h": "5c351409"}
 
 
 def campaign_tokens(cc, text, file):
