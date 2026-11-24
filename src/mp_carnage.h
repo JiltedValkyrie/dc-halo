@@ -206,7 +206,7 @@ static inline void mp_scoreboard_draw(const mw_sink_t *s, const mp_game_t *g, in
     const int cols = g->v.teams ? 2 : 1, shown = per[0] > per[1] ? per[0] : per[1];
     const int width = cols * W_COL + (cols - 1) * GAP, x0 = (640 - width) / 2;
     int pct;
-    mw_font_t f = mw_saira14_or_small(&pct);   /* F-MP-SAIRA (Gouache 11-05): the heading and the rows on Saira 14 px while the match holds the pak; the title line stays SMALL */
+    mw_font_t f = mw_saira14_or_small(&pct);   /* F-MP-SAIRA (Gouache 11-05): the rows (place, name, score) on Saira 14 px while the match holds the pak; the title line, the heading and the DC mark are SMALL (ff9ab7e7, lobby16 spec); REC ROOM below takes ITEM for all */
     if (rec_room) { f = MW_FONT_ITEM; pct = MP_CARNAGE_REC_PCT; }
     int top;   /* centred on the title, the heading and the rows (SPEC: (480 - (2 + rows) x 17 - 12) / 2, never nearer the top than 60) */
     if (rec_room) { top = (480 - (2 + shown) * LH) / 2; if (top < 4 * LH) top = 4 * LH; }   /* :2174-2182 */
