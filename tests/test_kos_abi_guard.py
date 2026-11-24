@@ -89,15 +89,15 @@ class NdebugFreshClone(unittest.TestCase):
 
 
 def exported_flags(kos_cflags, **extra):
-    """What the recipes of this Makefile see as KOS_CFLAGS (kos-cc reads it from the environment): a probe target on the real Makefile."""
+    """What the recipes of this Makefile see as KOS_CFLAGS (kos-cc reads it from the environment): a probe target on the real Makefile. The recipe is the shell's own echo: an external printenv is the first one on PATH (Git's, another runtime than MSYS2 make's) and finds no variable, 2026-11-23."""
     env = dict(os.environ, KOS_BASE=os.environ.get("KOS_BASE", "/nokos"), HALO2_XISO=os.environ.get("HALO2_XISO", "/noxiso"), KOS_CFLAGS=kos_cflags, **extra)
     env.pop("ALLOW_ASSERTS", None) if "ALLOW_ASSERTS" not in extra else None
-    r = subprocess.run([MAKE, "--eval", "ndebug-probe: ; @printenv KOS_CFLAGS", "ndebug-probe"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120,
+    r = subprocess.run([MAKE, "--eval", "ndebug-probe: ; @echo $$KOS_CFLAGS", "ndebug-probe"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120,
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     return r
 
 
-@unittest.skipUnless(MAKE and shutil.which("printenv"), "GNU make or printenv not found")
+@unittest.skipUnless(MAKE, "GNU make not found")
 class NdebugCarried(unittest.TestCase):
     PLAIN = "-O2 -m4-single -ml -mfsrra -mfsca"
 
@@ -129,7 +129,7 @@ class NdebugCarried(unittest.TestCase):
 
     def test_a_command_line_value_gets_it_too(self):
         env = dict(os.environ, KOS_BASE=os.environ.get("KOS_BASE", "/nokos"), HALO2_XISO=os.environ.get("HALO2_XISO", "/noxiso"))
-        r = subprocess.run([MAKE, "KOS_CFLAGS=" + self.PLAIN, "--eval", "ndebug-probe: ; @printenv KOS_CFLAGS", "ndebug-probe"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120,
+        r = subprocess.run([MAKE, "KOS_CFLAGS=" + self.PLAIN, "--eval", "ndebug-probe: ; @echo $$KOS_CFLAGS", "ndebug-probe"], cwd=ROOT, env=env, capture_output=True, text=True, timeout=120,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         self.assertEqual(r.stdout.split(), self.PLAIN.split() + ["-DNDEBUG"], r.stderr)
 

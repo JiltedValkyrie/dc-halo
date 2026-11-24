@@ -41,7 +41,7 @@ class Wording(unittest.TestCase):
         for old in ("PC map test", "Gameplay is incomplete", "Gameplay: not in this build", "PC gameplay: not in this build", "Security certificate", "UNSUPPORTED MATCH", "This match is not supported"):
             self.assertNotIn(old, draw)
         self.assertNotIn("Matches come in a later build", draw)   # #428: matches work; the stale placeholder is gone everywhere
-        self.assertEqual(draw.count('"Connect to a compatible PC host."'), 3)   # the kind page's note (two build branches) and the join page before a connection
+        self.assertEqual(draw.count('"Connect to a compatible PC host."'), 1)   # the join page before a connection; the kind page's CROSSPLAY row (two build branches) went with F-MP-CONSOLE-LIST: FIND MATCH is native, no row to carry the note
         self.assertEqual(draw.count('"Waiting for the host to start the match."'), 3)   # the join page, where the player IS connected (two build branches + the status line's own)
         self.assertNotIn("CONNECTED, NO MATCHES YET", draw)
         self.assertEqual(draw.count('st = "WAITING FOR THE HOST"; break;'), 3)   # a roster that does not count this console yet, and a host that has not started
