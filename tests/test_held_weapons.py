@@ -328,6 +328,8 @@ static int16_t held_models[WPN_TYPES] = { -1, -1, -1, -1, -1, -1, -1, -1 };
 #define HELD_EXTRA_MAX 4
 static struct { uint16_t tag; int16_t model; } held_extra[HELD_EXTRA_MAX];
 static unsigned held_extra_count;
+static int skull_spoils_on(void) { return 0; }   /* #473 SPOILS: off here, the lookup is the plain held_models one */
+static int spoils_held_alt(unsigned kind) { (void)kind; return -1; }
 static wpn_variant_t variants[2];
 int weapon_kind_for_tag(uint32_t tag) { return tag == 300 ? 1 : -1; }
 const wpn_variant_t *wpn_variant_at(unsigned i) { return i < 2 ? &variants[i] : NULL; }

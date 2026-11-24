@@ -77,6 +77,7 @@ static int spawn_cap_allow(int enabled, int exempt, unsigned *made, int *waiting
 static uint32_t spawn_variant_tag(const campaign_spawn_t *s) { return s->variant_tag; }
 static float scripted_actor_health(const campaign_spawn_t *s, float value) { (void)s; return value; }
 static void actor_set_thresholds(int slot, const gameplay_actor_t *a) { (void)slot; (void)a; }
+static void spoils_apply(gameplay_actor_t *a, uint32_t model_tag) { (void)a; (void)model_tag; }   /* #473 SPOILS: the campaign skull swap, never on here */
 static int chunk_key_cmp(const void *left, const void *right) {
     const chunk_key_t *a = left, *b = right;
     return (a->d > b->d) - (a->d < b->d);

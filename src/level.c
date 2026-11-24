@@ -8923,9 +8923,20 @@ static void held_extra_add(uint16_t tag, int16_t model) {
     for (unsigned i = 0; i < w->shaders; i++) if (w->kind[i] == 2) w->held_mesh = 1;   /* additive (the sword's blade): the card would lose it */
 }
 
+/* SPOILS DEPARTURE (a map that did not load the swapped kind's gun, e.g. a10 has no sniper, shotgun, rocket or needler model): the nearest resident class's model instead, 0 KB, wrong silhouette, no beat dropped (her ruling 2026-11-24). */
+static int spoils_held_alt(unsigned kind) {
+    static const uint8_t alt[WPN_TYPES][3] = {
+        [WPN_PISTOL] = { WPN_PLASMA_PISTOL, WPN_RIFLE, WPN_PLASMA_RIFLE }, [WPN_RIFLE] = { WPN_PLASMA_RIFLE, WPN_PISTOL, WPN_PLASMA_PISTOL },
+        [WPN_PLASMA_PISTOL] = { WPN_PISTOL, WPN_PLASMA_RIFLE, WPN_RIFLE }, [WPN_PLASMA_RIFLE] = { WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PISTOL },
+        [WPN_SNIPER] = { WPN_RIFLE, WPN_PLASMA_RIFLE, WPN_PISTOL }, [WPN_SHOTGUN] = { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL },
+        [WPN_ROCKET] = { WPN_PLASMA_RIFLE, WPN_RIFLE, WPN_PISTOL }, [WPN_NEEDLER] = { WPN_PLASMA_PISTOL, WPN_PISTOL, WPN_PLASMA_RIFLE },
+    };
+    for (unsigned i = 0; i < 3; i++) if (held_models[alt[kind][i]] >= 0) return held_models[alt[kind][i]];
+    return -1;
+}
 /* The model an armed actor holds in this BSP: its kind's (held_models), else its variant's held_model; -1 none loaded, -2 nothing to hold. */
 static int actor_held_model(const gameplay_actor_t *a) {
-    if (a->weapon < WPN_TYPES) return held_models[a->weapon];
+    if (a->weapon < WPN_TYPES) return held_models[a->weapon] >= 0 || !skull_spoils_on() ? held_models[a->weapon] : spoils_held_alt(a->weapon);
     if (a->weapon != GP_WEAPON_UNKNOWN || a->vlink != GP_VLINK_LINKED) return -2;
     const wpn_variant_t *v = wpn_variant_at(a->variant);
     uint32_t tag = v ? held_extra_tag(v) : 0;
@@ -39037,6 +39048,70 @@ static uint32_t spawn_variant_tag(const campaign_spawn_t *s) {
 }
 
 static int populate_capped,populate_waiting;   /* SPAWN CAP (spawn_cap.h): this call is the tick refresh; a body waited on its last call */
+/* SPOILS (#473 P2, Halo: DCE DEPARTURE addition, no OpenCE basis: OpenCE's Iron skull is another effect; Gouache FINAL name): campaign actors carry the OTHER side's weapon of the same class. The Covenant (Elites,
+ * Jackals) take the UNSC counterpart, the UNSC allies (marines, Johnson) the Covenant one; Grunts keep theirs, a Sword Elite keeps the sword (an integrated weapon: GP_WEAPON_UNKNOWN, never swapped). Same shape as
+ * FIREFIGHT's ff_mix_apply_weapons (a->weapon: the stance, the held model, the drop; a->ai_trigger: the shot and its sound) and the same limit: only a class whose stance the actor's graph has (m->stance_idle[k] >= 0),
+ * so an Elite takes the pistol (hp) and a marine the plasma rifle (pr). Known difference, as in the mix: the burst, rate and error stay the variant's aifire row. Stateless: the target is derived from the variant's
+ * own weapon, so it holds across a suspend / respawn (populate_actors runs it for every resident actor). RAM 0 (no new data; a kind whose model is not resident draws the nearest resident one: actor_held_model). */
+static const uint8_t spoils_cov_to_unsc[WPN_TYPES][3] = {   /* [native kind] = preference list of kind + 1, 0 end (an unlisted kind is all zeros: left be); the Covenant's own kinds only */
+    [WPN_PLASMA_PISTOL] = { WPN_PISTOL + 1, 0, 0 },
+    [WPN_PLASMA_RIFLE] = { WPN_RIFLE + 1, WPN_PISTOL + 1, 0 },
+    [WPN_NEEDLER] = { WPN_SHOTGUN + 1, WPN_RIFLE + 1, WPN_PISTOL + 1 },
+};
+static const uint8_t spoils_unsc_to_cov[WPN_TYPES][3] = {
+    [WPN_PISTOL] = { WPN_PLASMA_PISTOL + 1, WPN_PLASMA_RIFLE + 1, 0 },
+    [WPN_RIFLE] = { WPN_PLASMA_RIFLE + 1, 0, 0 },
+    [WPN_SHOTGUN] = { WPN_NEEDLER + 1, WPN_PLASMA_RIFLE + 1, 0 },
+    [WPN_SNIPER] = { WPN_PLASMA_RIFLE + 1, 0, 0 },
+};
+static uint16_t spoils_trigger[WPN_TYPES];   /* the ai trigger a variant of this map gives each kind (the FIREFIGHT ff_kind_trigger rule), WPN_NO_TRIGGER none */
+static int spoils_trigger_map = -1;
+static void spoils_prepare(void) {
+    if (spoils_trigger_map == (int)map_current()) return;
+    spoils_trigger_map = (int)map_current();
+    for (unsigned k = 0; k < WPN_TYPES; k++) {
+        spoils_trigger[k] = WPN_NO_TRIGGER;
+        for (unsigned v = 0; v < wpn_variant_count(); v++) {
+            const wpn_variant_t *va = wpn_variant_at(v);
+            if (va && va->ai_trigger != WPN_NO_TRIGGER && weapon_kind_for_tag(va->weapon_tag) == (int)k) { spoils_trigger[k] = va->ai_trigger; break; }
+        }
+    }
+}
+/* The weapon kind a SPOILS actor carries now, or -1 to leave it be: first entry of the kind's list the actor's graph has a stance for and this map has a trigger and a definition for. */
+static int spoils_weapon_for(const gameplay_actor_t *a, uint32_t model_tag) {
+    const wpn_variant_t *v = weapon_variant(a->variant_tag);
+    if (!v || v->weapon_tag == WPN_NONE) return -1;
+    const int native = weapon_kind_for_tag(v->weapon_tag);
+    if (native < 0 || native >= WPN_TYPES) return -1;   /* an integrated weapon (the sword, the fuel rod): kept */
+    const uint8_t *list;
+    if (a->faction == GP_COVENANT && (a->kind == GP_ELITE || a->kind == GP_JACKAL)) list = spoils_cov_to_unsc[native];
+    else if (a->faction == GP_HUMAN && (a->kind == GP_MARINE || a->kind == GP_CREW)) list = spoils_unsc_to_cov[native];
+    else return -1;   /* Grunts, the Flood, sentinels, the player: untouched */
+    const model_t *m = NULL;
+    for (unsigned j = 0; j < model_count; j++) if (models[j].tag == model_tag) { m = &models[j]; break; }
+    if (!m) return -1;
+    spoils_prepare();
+    for (unsigned i = 0; i < 3 && list[i]; i++) {
+        const unsigned k = list[i] - 1u;
+        const wpn_def_t *d = weapon_def(k);
+        if (d && d->tag != WPN_NONE && spoils_trigger[k] != WPN_NO_TRIGGER && m->stance_idle[k] >= 0) return (int)k;
+    }
+    return -1;
+}
+/* P3: a Sword Elite (an Elite whose variant weapon is no WPN_* kind: the energy sword) keeps the sword and throws the UNSC fragmentation grenade instead of plasma (matg grenade type 0, GP_GRENADE_TYPES in gameplay.h; the count stays). 0 KB: the frag model and its projectile are resident on every map. */
+static void spoils_sword_grenade(gameplay_actor_t *a) {
+    const wpn_variant_t *v = weapon_variant(a->variant_tag);
+    if (v && a->kind == GP_ELITE && a->faction == GP_COVENANT && v->weapon_tag != WPN_NONE && weapon_kind_for_tag(v->weapon_tag) < 0 && a->grenade_type == 1) a->grenade_type = 0;
+}
+static void spoils_apply(gameplay_actor_t *a, uint32_t model_tag) {
+    if (!skull_spoils_on() || !a->occupied || a->state == GP_DEAD || a->variant_tag == GP_INVALID_ID) return;
+    spoils_sword_grenade(a);
+    const int k = spoils_weapon_for(a, model_tag);
+    if (k < 0 || a->weapon == (uint8_t)k) return;
+    a->weapon = (uint8_t)k;
+    a->ai_trigger = spoils_trigger[k];
+}
+
 static void populate_actors(void) {
     chunk_key_t *candidates=populate_candidates;unsigned count=0,bodies_made=0;
     populate_waiting=0;
@@ -39117,6 +39192,7 @@ static void populate_actors(void) {
             }
             actor_set_thresholds(slot,a);   /* M4: after every spawn, a respawn after a suspend included (gameplay_spawn clears them): the bipd's ping thresholds */
         }
+        if(slot>=0) spoils_apply(&gameplay.actors[slot],s->model_tag);   /* SPOILS: every refresh, so a respawn takes the swap again (the variant block above runs once) */
     }
 }
 
