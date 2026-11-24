@@ -32,6 +32,7 @@ enum { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_SNIPER, W
 #define GP_NO_WEAPON 0xFFu
 #define GP_WEAPON_UNKNOWN 0xFEu
 enum { GP_NEUTRAL, GP_HUMAN, GP_COVENANT, GP_FLOOD, GP_SENTINEL };
+static int gameplay_faction_of_team(int team) { return team == 3 ? GP_COVENANT : team == 2 ? GP_HUMAN : GP_NEUTRAL; }   /* gameplay.c: game team 3 is the covenant */
 enum { GP_CREW, GP_MARINE, GP_GRUNT, GP_JACKAL, GP_ELITE, GP_HUNTER, GP_FLOODCOMBAT };
 enum { GP_DEAD = 9 };
 typedef struct { uint32_t weapon_tag; uint16_t ai_trigger; } wpn_variant_t;   /* the harness variant: tag and trigger only */
@@ -144,6 +145,8 @@ class SpoilsWiring(unittest.TestCase):
         self.assertIn("a->kind == GP_ELITE || a->kind == GP_JACKAL", src)
         self.assertIn("a->kind == GP_MARINE || a->kind == GP_CREW", src)
         self.assertNotIn("GP_GRUNT", src)
+        self.assertNotIn("GP_COVENANT", src)   # the level glue compares no faction number (test_campaign_allegiance): the covenant is game team 3 through gameplay_faction_of_team
+        self.assertEqual(src.count("gameplay_faction_of_team(SPOILS_TEAM_COVENANT)"), 2)
         self.assertIn("native < 0 || native >= WPN_TYPES", src)   # the integrated weapon (sword) is kept
 
     def test_no_new_actor_state(self):

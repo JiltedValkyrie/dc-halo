@@ -39094,6 +39094,7 @@ static const uint8_t spoils_unsc_to_cov[WPN_TYPES][3] = {
 };
 static uint16_t spoils_trigger[WPN_TYPES];   /* the ai trigger a variant of this map gives each kind (the FIREFIGHT ff_kind_trigger rule), WPN_NO_TRIGGER none */
 static int spoils_trigger_map = -1;
+#define SPOILS_TEAM_COVENANT 3   /* OpenCE game team covenant (game.h _game_team_covenant); the faction comes from gameplay_faction_of_team, the level glue compares no faction number */
 static void spoils_prepare(void) {
     if (spoils_trigger_map == (int)map_current()) return;
     spoils_trigger_map = (int)map_current();
@@ -39112,7 +39113,7 @@ static int spoils_weapon_for(const gameplay_actor_t *a, uint32_t model_tag) {
     const int native = weapon_kind_for_tag(v->weapon_tag);
     if (native < 0 || native >= WPN_TYPES) return -1;   /* an integrated weapon (the sword, the fuel rod): kept */
     const uint8_t *list;
-    if (a->faction == GP_COVENANT && (a->kind == GP_ELITE || a->kind == GP_JACKAL)) list = spoils_cov_to_unsc[native];
+    if (a->faction == (unsigned)gameplay_faction_of_team(SPOILS_TEAM_COVENANT) && (a->kind == GP_ELITE || a->kind == GP_JACKAL)) list = spoils_cov_to_unsc[native];
     else if (a->faction == GP_HUMAN && (a->kind == GP_MARINE || a->kind == GP_CREW)) list = spoils_unsc_to_cov[native];
     else return -1;   /* Grunts, the Flood, sentinels, the player: untouched */
     const model_t *m = NULL;
@@ -39129,7 +39130,7 @@ static int spoils_weapon_for(const gameplay_actor_t *a, uint32_t model_tag) {
 /* P3: a Sword Elite (an Elite whose variant weapon is no WPN_* kind: the energy sword) keeps the sword and throws the UNSC fragmentation grenade instead of plasma (matg grenade type 0, GP_GRENADE_TYPES in gameplay.h; the count stays). 0 KB: the frag model and its projectile are resident on every map. */
 static void spoils_sword_grenade(gameplay_actor_t *a) {
     const wpn_variant_t *v = weapon_variant(a->variant_tag);
-    if (v && a->kind == GP_ELITE && a->faction == GP_COVENANT && v->weapon_tag != WPN_NONE && weapon_kind_for_tag(v->weapon_tag) < 0 && a->grenade_type == 1) a->grenade_type = 0;
+    if (v && a->kind == GP_ELITE && a->faction == (unsigned)gameplay_faction_of_team(SPOILS_TEAM_COVENANT) && v->weapon_tag != WPN_NONE && weapon_kind_for_tag(v->weapon_tag) < 0 && a->grenade_type == 1) a->grenade_type = 0;
 }
 static void spoils_apply(gameplay_actor_t *a, uint32_t model_tag) {
     if (!skull_spoils_on() || !a->occupied || a->state == GP_DEAD || a->variant_tag == GP_INVALID_ID) return;
