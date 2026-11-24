@@ -828,3 +828,10 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity (OpenCE): every actor, every tick; a skipped tick slows timers and fire rate (dormancy counts updates, timeslice), reaction delay 33-100 ms is the OpenCE margin; PERF_PLAN rejected 7.5 Hz hops (jerky running). Senior: only the mover steps slower, interpolated; decisions, fire, melee, damage, dormancy stay 30 Hz; the aimed and near (< 12.2 wu) enemies stay 30 Hz; saves ~2-5 ms of ~75 ms (estimate, not measured). Scholar: (none, no lore).
 - Call: hers (perf over OpenCE fidelity): NEAR 30, FAR 20, SUPER FAR 10 Hz, campaign Performance / Balanced only; MP, FIREFIGHT, Fidelity and Xtreme stay exact (her 11-18 mover rule).
 - Why: frame rate on real hardware; leftover difference = far enemies hop 50-100 ms in the simulation, drawn smoothly 67-100 ms behind it, beyond 12 wu.
+
+## 2026-11-24 Skull art on all maps: b40 RAM with no offset (her call)
+
+- Question: the skull model and held-skull arm set add 18.0 KB of RAM on b40_a (heap after load 1,633 KB -> about 1,615 KB), only with HEAD START / ALL SKULLS / a carried skull. The review gate says send back if resident memory grows with no offset. Offer: arm clips (13.7 KB for all five), shadow-proxy rows L1 (12.3 KB, only with the high shadow settings), enemy base tier L2 (up to 68.3 KB, only with Balanced detail).
+- Sides: Parity (gate): BACK until an offset is picked; Senior: priced the switches, default nothing cut; Lead: no sign of harm, 1 % of the margin, boot line decides.
+- Call: hers (Jilted Valkyrie): nothing cut, "idc then". Switches stay default off (skull_arm_set.json drop_clips, level.c skull_ram_rows). Gate waived for this row.
+- Why: 18 KB only while a skull option is on; b40 already ran under the 2 MB line; her boot (HEAP line on b40 with HEAD START) settles it. Texture: 32 x 32 PAL8 no mips (her pick), bank 0, VRAM 1,024 B a map.

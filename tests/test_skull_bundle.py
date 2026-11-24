@@ -38,7 +38,7 @@ class Melee(unittest.TestCase):
         self.assertTrue(0.65 <= recovery / 15 <= 0.75, recovery)   # about -30 % recovery (11 of 15)
 
     def test_the_campaign_skull_alone_takes_it(self):
-        self.assertIn("#define SKULL_IN_HAND() (skull_held && skull_world_ok())", LEVEL)
+        self.assertIn("#define SKULL_IN_HAND() (skull_held && skull_world_ok() && skull_art_model >= 0)", LEVEL)
         self.assertIn("SKULL_IN_HAND() ? &skull_melee : &ball_melee", LEVEL)
         self.assertIn("const wpn_melee_t *m=SKULL_IN_HAND() ? &skull_melee : BALL_IN_HAND() ? &ball_melee : weapon_melee(weapon.kind);", body("static void player_melee_blow(void) {"))
 

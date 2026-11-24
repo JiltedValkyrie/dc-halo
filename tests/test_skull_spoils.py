@@ -33,7 +33,7 @@ enum { WPN_PISTOL, WPN_RIFLE, WPN_PLASMA_PISTOL, WPN_PLASMA_RIFLE, WPN_SNIPER, W
 #define GP_WEAPON_UNKNOWN 0xFEu
 enum { GP_NEUTRAL, GP_HUMAN, GP_COVENANT, GP_FLOOD, GP_SENTINEL };
 static int gameplay_faction_of_team(int team) { return team == 3 ? GP_COVENANT : team == 2 ? GP_HUMAN : GP_NEUTRAL; }   /* gameplay.c: game team 3 is the covenant */
-enum { GP_CREW, GP_MARINE, GP_GRUNT, GP_JACKAL, GP_ELITE, GP_HUNTER, GP_FLOODCOMBAT };
+enum { GP_CREW, GP_MARINE, GP_GRUNT, GP_JACKAL, GP_ELITE, GP_HUNTER, GP_FLOODCOMBAT, GP_KINDS };
 enum { GP_DEAD = 9 };
 typedef struct { uint32_t weapon_tag; uint16_t ai_trigger; } wpn_variant_t;   /* the harness variant: tag and trigger only */
 typedef struct { uint32_t tag; } wpn_def_t;
@@ -130,6 +130,14 @@ class SpoilsRule(unittest.TestCase):
             r = subprocess.run([str(exe)], capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn("spoils: ok", r.stdout)
+            # #474: a silent keep says why, once a map for each (kind, gun, result); grunts, swords and the dead leave no line
+            self.assertIn("SPOILS: on", r.stdout)
+            self.assertIn("SPOILS: kind 4 gun 2 -> 0", r.stdout)   # an elite's plasma pistol became the pistol
+            self.assertIn("kept (no gun the graph has a stance, the map a trigger and a definition for)", r.stdout)
+            self.assertIn("kept (model not resident)", r.stdout)
+            self.assertNotIn("SPOILS: kind 2 ", r.stdout)   # GP_GRUNT
+            lines = [l for l in r.stdout.splitlines() if l.startswith("SPOILS: kind")]
+            self.assertLessEqual(max(lines.count(l) for l in lines), 4)   # at most once for each of the harness's maps
 
 
 class SpoilsWiring(unittest.TestCase):

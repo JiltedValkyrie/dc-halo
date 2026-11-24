@@ -775,6 +775,11 @@ typedef struct {
 #define TEX_FMT_PAL8 4
 #define TEX_PAL8_BANK 3u
 #define TEX_PAL8_HEAD 1024u
+/* #474 (her pick 2026-11-24): the skull's own base map is a second PAL8 texture, 32 x 32, no mips (1,024 B of VRAM): flags bit 4 puts its palette on bank 0 (entries 0..255), so it never meets
+ * bank 3 (b40 / c40's volume light), the sun ramp (bank 2, entries 512..767), the HUD / subtitle / glyph 4 bit bank 29 (464..479) or the pause DOSSIER bank 30 (480..495). No code writes entries 0..255
+ * in a level (the torch normal maps' palettes went with F-TORCH-C, 2026-11-23). Bank 1 would clash with bank 29 above 208 entries. tests/test_skull_pal8.py pins the ranges. */
+#define TEX_F_PAL0 16u
+static inline unsigned tex_pal8_bank(const pak_texture *e) { return (e->flags & TEX_F_PAL0) ? 0u : TEX_PAL8_BANK; }
 
 /* F-BITMAP-HDR-LAZY (#35 heap): one 64 B row per bitmaps.pak entry; five of its six headers (160 B) live in a slab slot taken when it first uploads (make_headers),
  * read through GPU_TEXTURE_HDR. Was 256 B a row (all six inline, 32 B aligned), for every entry, uploaded or not. detail_mul2 stays inline: the frozen F82
@@ -2314,7 +2319,7 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
         const uint32_t texels = e->size > TEX_PAL8_HEAD ? (e->size - TEX_PAL8_HEAD + 31) & ~31u : 0u;
         if (texels && (mem = pvr_mem_malloc(texels))) {
             pvr_set_pal_format(PVR_PAL_ARGB8888);   /* the level's format (the sun ramp sets the same); a map with no sun has not set it yet */
-            for (unsigned i = 0; i < 256u; i++) pvr_set_pal_entry(TEX_PAL8_BANK * 256u + i, ((const uint32_t *)tmp)[i]);
+            for (unsigned i = 0; i < 256u; i++) pvr_set_pal_entry(tex_pal8_bank(e) * 256u + i, ((const uint32_t *)tmp)[i]);
             menu_hud_dossier_palette();   /* as sun_tex_ready: 4 bit entries written as 4444 before the format changed are written again */
             pvr_txr_load((uint8_t *)tmp + TEX_PAL8_HEAD, mem, texels);
         }
@@ -2336,7 +2341,7 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
 
 static uint32_t pvr_format(const pak_texture *e) {
     static const uint32_t colour[3] = { PVR_TXRFMT_ARGB1555, PVR_TXRFMT_RGB565, PVR_TXRFMT_ARGB4444 };
-    if (e->fmt == TEX_FMT_PAL8) return PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(TEX_PAL8_BANK) | PVR_TXRFMT_TWIDDLED;   /* #405 */
+    if (e->fmt == TEX_FMT_PAL8) return PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(tex_pal8_bank(e)) | PVR_TXRFMT_TWIDDLED;   /* #405; #474: the skull map on bank 0 */
     uint32_t f = e->fmt == TEX_FMT_BUMP ? PVR_TXRFMT_BUMP : colour[e->fmt > 2 ? 2 : e->fmt];
     f |= (e->flags & 1) ? PVR_TXRFMT_TWIDDLED : PVR_TXRFMT_NONTWIDDLED;
     if (e->flags & 2)
@@ -4393,8 +4398,8 @@ static int load_assets(const char *name) {
     if (mp_mode && map_current() != MAP_A10 && map_data()->sky_count) gsky_load(0);   /* after the fit pass, so it cannot shrink a world map; the first frame would upload these anyway */
 #endif
     if (!cinema_mode) keep512_row();
-    if (!cinema_mode) printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB\n", (unsigned long)(pvr_mem_available() / 1024),
-                             (unsigned long)(lazy_reserve / 1024), (unsigned long)(card_vram / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
+    if (!cinema_mode) printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB, free %lu B, reserve %lu B\n", (unsigned long)(pvr_mem_available() / 1024),
+                             (unsigned long)(lazy_reserve / 1024), (unsigned long)(card_vram / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024), (unsigned long)pvr_mem_available(), (unsigned long)lazy_reserve);
     if (map_current() == MAP_A10 && !firefight_mode) {   /* #438 / #436 (Lead 2026-11-18): a10's first enemy (the x10 grunts, the first Elite) no longer makes its VRAM pictures and reads shield.bin in the middle of a frame: both at the load, before the first draw. They took the lazy reserve before too */
         const unsigned long v0 = (unsigned long)(pvr_mem_available() / 1024);
         const int mc = matcap_tex_ready(), sh = shield_ready();
@@ -4579,8 +4584,8 @@ static int load_assets_firefight(const char *name) {
     loading_release_text_sheet();   /* F121 */
     fit_short = !fit_room(lazy_reserve);
     crt_filter_load(crt_fit_step);   /* #199 GRAMPA'S TV */
-    printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB\n", (unsigned long)(pvr_mem_available() / 1024),
-           (unsigned long)(lazy_reserve / 1024), (unsigned long)(card_vram / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
+    printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB, free %lu B, reserve %lu B\n", (unsigned long)(pvr_mem_available() / 1024),
+           (unsigned long)(lazy_reserve / 1024), (unsigned long)(card_vram / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024), (unsigned long)pvr_mem_available(), (unsigned long)lazy_reserve);
     loading_textures = 0;
     if (!cinema_mode) holo_flip_preload();   /* #279: before any lazy upload; play (loading_textures 0), so it shrinks nothing */
     cc_copies_decide();
@@ -7233,9 +7238,28 @@ typedef struct { float hw, h, base_z, cx, cy; pvr_ptr_t mem; uint32_t bytes; pvr
 #define SHADOW_PROXY_ROW_MAX 8192u
 static uint8_t shadow_mesh_mode;   /* (declared again with its values below) */
 static uint8_t shadow_proxy_ready;
+/* #474 SKULL RAM OFFSET TABLE (her pick pending 2026-11-24; EVERY ROW 0 = nothing cut, the full arm set loads): while the skull art is wanted on a map (skull_art_wanted: HEAD START, ALL SKULLS, a carried skull,
+ * a skull place) the ladder steps a row sets are taken on that map, so the skull's 17.9 KB of main RAM (model 4,116 B + arm set 13,812 B + rigs 68 B) is paid by RAM LADDER rows
+ * (docs/archive/campaign/RAM_DEGRADE_LADDER.md; b40_a MEASURED floor: L1 12,340 B, L2 up to 68,320 B). l1: no shadow proxy rows (OBJECT SHADOWS WORLD SERIES / CALIBUR fall back to the plain box).
+ * l2: the map's enemies load their base (Performance) tier at OBJECT DETAIL Balanced (same rule as RAM_L2_MAPS). Nothing runs with the skull off. The arm set clips are the other switch (tools/assets/skull_arm_set.json). */
+typedef struct { const char *map; uint8_t l1_shadow_proxy, l2_enemy_base_tier; } skull_ram_row_t;
+static const skull_ram_row_t skull_ram_rows[] = {
+    { "a10", 0, 0 }, { "a30", 0, 0 }, { "a50", 0, 0 }, { "b30", 0, 0 }, { "b40", 0, 0 },
+    { "c10", 0, 0 }, { "c20", 0, 0 }, { "c40", 0, 0 }, { "d20", 0, 0 }, { "d40", 0, 0 },
+};
+static int skull_art_wanted(void);   /* defined below; the first declaration (line 1485) sits inside #if DCE_MULTIPLAYER, so the campaign build needs this one */
+/* The row of the loaded map, only while its art is wanted; NULL: nothing to take. */
+static const skull_ram_row_t *skull_ram_row(void) {
+    const map_info_t *mi = map_info(map_current());
+    if (!mi || !skull_art_wanted()) return NULL;
+    for (size_t k = 0; k < sizeof(skull_ram_rows) / sizeof(skull_ram_rows[0]); k++)
+        if (!strcmp(mi->id, skull_ram_rows[k].map)) return &skull_ram_rows[k];
+    return NULL;
+}
 static uint32_t shadow_proxy_taken, shadow_proxy_declined;
 static void shadow_proxy_attach(model_t *m) {
     if (dbg_ladder >= 1) return;   /* DEBUG FORCE RAM LADDER L1: no shadow proxy rows */
+    if (skull_ram_row() && skull_ram_row()->l1_shadow_proxy) return;   /* #474: the skull's RAM offset table (skull_ram_rows) */
     memset(&m->proxy, 0, sizeof(m->proxy));
     free(m->proxy_row);
     m->proxy_row = NULL;
@@ -7853,8 +7877,8 @@ static const wpn_melee_t skull_melee = { .damage_sound = WPN_NONE, .anim_sound =
 static uint32_t skull_rush_end, skull_rush_last;   /* gameplay.tick the rush ends at; the tick the last one started (0: none yet) */
 #define SKULL_TAKE_REACH 1.0f    /* wu from the body centre, in sight */
 #define SKULL_DROP_ID(skull, serial) (0x54000000u | ((uint32_t)(skull) << 20) | ((serial) & 0xfffffu))   /* a dropped skull: high byte 'T', the skull, a counter */
-#define SKULL_IN_HAND() (skull_held && skull_world_ok())   /* the campaign skull in hand (not the Oddball ball): its own blow, skull_melee */
-#define SKULL_NO_FIRE() (skull_held && skull_world_ok() && player_vehicle < 0)   /* her word 2026-11-06: the skull is held in the right hand and bashes; the gun does not fire (grenades, melee, reload stay) */
+#define SKULL_IN_HAND() (skull_held && skull_world_ok() && skull_art_model >= 0)   /* #474: a skull no ball model draws is no skull in hand;  the campaign skull in hand (not the Oddball ball): its own blow, skull_melee */
+#define SKULL_NO_FIRE() (skull_held && skull_world_ok() && skull_art_model >= 0 && player_vehicle < 0)   /* #474: never blocked while the skull is not drawn;  her word 2026-11-06: the skull is held in the right hand and bashes; the gun does not fire (grenades, melee, reload stay) */
 static int skull_offer;          /* 1: a skull is on offer, a press of the action button takes it (reload stands down) */
 static int skull_option;   /* video_apply_options: the DEBUG SKULLS GRUNT BIRTHDAY PARTY row (dev images, not saved); read through skull_party_on() only */
 static int skull_all_opt;   /* video_apply_options: the DEBUG SKULLS ALL SKULLS row (#473, dev images, not saved); read through skull_all_on() only */
@@ -9786,9 +9810,17 @@ static int skull_art_put(const float pos[3], float yaw) {
     placement_visibility(p);
     return 1;
 }
+/* #474 (her b23 boot: HEAD START on b40 / c20, no ball model in the map pak): a skull no model draws is never held. Once the model is known to be missing (no row, or the parked row did not load) the hold
+ * ends with one line, so the gun is not blocked behind an invisible skull; the gates (SKULL_NO_FIRE and the others) also read skull_art_model for the frame before the bind. */
+static void skull_unseen_drop(void) {
+    if (!skull_held || !skull_world_ok()) return;
+    skull_held = 0; skull_two = 0; skull_carry_map = -1;
+    printf("SKULL held: no ball model on this map, the skull is not held (the gun fires)\n");
+}
 static void skull_art_sync(void) {
     skull_nade_art = 0;
-    if (skull_art_tag == UINT32_MAX || !skull_world_ok() || cinematic_on) return;
+    if (!skull_world_ok() || cinematic_on) return;
+    if (skull_art_tag == UINT32_MAX) { skull_unseen_drop(); return; }
     if (!skull_art_bound) {   /* the first frame: the parked row's model (load_models may skip a row) */
         skull_art_bound = 1;
         for (uint32_t i = 0; i < static_placement_count; i++) {
@@ -9796,8 +9828,14 @@ static void skull_art_sync(void) {
             if (p->pos[2] == SKULL_ART_PARK_Z && models[p->model].tag == skull_art_tag) { skull_art_model = p->model; p->hidden = 1; break; }
         }
         printf("SKULL art: model %d\n", skull_art_model);
+        if (skull_art_model >= 0) {   /* #474: did the ball map upload in the load pass (preload_model_textures)? The end-of-load VRAM LEDGER line of a run without the skull is the other half */
+            const model_t *sm = &models[skull_art_model];
+            const int e = sm->shaders ? sm->tex[0] : -1;
+            printf("SKULL art: ball map %s (%lu B), VRAM %lu KB free, fit levels %lu saved %lu KB (the VRAM LEDGER end of load line above counts it; the same map with the skull off is the baseline)\n",
+                   e >= 0 && textures[e].mem ? "resident" : "NOT resident", e >= 0 ? (unsigned long)entries[e].size : 0ul, (unsigned long)(pvr_mem_available() / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
+        }
     }
-    if (skull_art_model < 0) return;
+    if (skull_art_model < 0) { skull_unseen_drop(); return; }
     skull_art_used = 0;
     const float spin = (float)(gameplay.tick % 300u) * (6.2831853f / 300.0f);
     {   /* #473 the skull grenade: the held skull's model (Gouache: as is, no glow, trail or tint) flies the frag's own arc, turning the frag card's way; first, so a place or a dropped skull never takes its slot */
@@ -9820,7 +9858,7 @@ static void skull_art_sync(void) {
     }
 }
 /* The ball is in the player's hand: a held skull (single player) or the Oddball ball (MULTIPLAYER). Its melee is ball_melee (weapon_melee_begin_with, player_melee_blow). */
-#define BALL_IN_HAND() ((skull_held && skull_world_ok()) || MP_BALL_HELD())
+#define BALL_IN_HAND() ((skull_held && skull_world_ok() && skull_art_model >= 0) || MP_BALL_HELD())
 /* HELD SKULL IN THE RIGHT HAND (her order via Lead 2026-11-06: no first-person ball bake; DEPARTURE: the world skull model stands in for weapons ball fp, no fp memory): while a skull is held and its model is
  * bound the gun and hands are not drawn (draw_viewmodel), the skull is drawn at the right hand, steady (no bob, no spin: Gouache), and the melee swings it as an arc timed on the swing (28 frames, blow at key
  * frame 6, a quarter cut: the blow at tick 6 of 21, the return over the rest). The HUD shows no ammo and no crosshair (the ball's hud interface is null; grenades keep their count). A map without the model
@@ -12046,6 +12084,7 @@ static int load_models(const char *name) {
     if (campaign_mode && !firefight_mode && !cinema_mode && hero_tier == MODEL_TIER_BALANCED && map_info(map_current()))   /* the viewer: model_row's own guard */
         for (size_t k = 0; k < sizeof(RAM_L2_MAPS) / sizeof(RAM_L2_MAPS[0]); k++)
             if (!strcmp(map_info(map_current())->id, RAM_L2_MAPS[k])) ram_l2_char_base = 1;
+    if (campaign_mode && !firefight_mode && !cinema_mode && hero_tier == MODEL_TIER_BALANCED && skull_ram_row() && skull_ram_row()->l2_enemy_base_tier) { ram_l2_char_base = 1; printf("SKULL RAM: ladder L2 taken (the skull art is wanted)\n"); }   /* #474 */
     if (dbg_ladder >= 2 && campaign_mode && !firefight_mode && !cinema_mode) ram_l2_char_base = 1;   /* DEBUG FORCE RAM LADDER L2: any map, any tier */
     if (ram_l2_char_base) printf("RAM LADDER L2: %s enemies load their base tier (OBJECT DETAIL Balanced)\n", name);
     slim_tier_models = slim_tier_freed = 0;
@@ -39107,25 +39146,42 @@ static void spoils_prepare(void) {
     }
 }
 /* The weapon kind a SPOILS actor carries now, or -1 to leave it be: first entry of the kind's list the actor's graph has a stance for and this map has a trigger and a definition for. */
+enum { SPOILS_SWAPPED, SPOILS_NO_CLASS, SPOILS_NO_MODEL, SPOILS_RESULTS };   /* #474: the result a SPOILS log line names */
+static int spoils_why = -1, spoils_native = -1;   /* why spoils_weapon_for kept the gun (-1: an actor the skull leaves be, no line), and the variant's own gun kind */
 static int spoils_weapon_for(const gameplay_actor_t *a, uint32_t model_tag) {
     const wpn_variant_t *v = weapon_variant(a->variant_tag);
+    spoils_native = -1; spoils_why = -1;
     if (!v || v->weapon_tag == WPN_NONE) return -1;
     const int native = weapon_kind_for_tag(v->weapon_tag);
-    if (native < 0 || native >= WPN_TYPES) return -1;   /* an integrated weapon (the sword, the fuel rod): kept */
+    if (native < 0 || native >= WPN_TYPES) return -1;   /* an integrated weapon (the sword, the fuel rod): kept, no line */
+    spoils_native = native;
     const uint8_t *list;
     if (a->faction == (unsigned)gameplay_faction_of_team(SPOILS_TEAM_COVENANT) && (a->kind == GP_ELITE || a->kind == GP_JACKAL)) list = spoils_cov_to_unsc[native];
     else if (a->faction == GP_HUMAN && (a->kind == GP_MARINE || a->kind == GP_CREW)) list = spoils_unsc_to_cov[native];
     else return -1;   /* Grunts, the Flood, sentinels, the player: untouched */
     const model_t *m = NULL;
     for (unsigned j = 0; j < model_count; j++) if (models[j].tag == model_tag) { m = &models[j]; break; }
-    if (!m) return -1;
+    if (!m) { spoils_why = SPOILS_NO_MODEL; return -1; }
     spoils_prepare();
+    spoils_why = SPOILS_NO_CLASS;
     for (unsigned i = 0; i < 3 && list[i]; i++) {
         const unsigned k = list[i] - 1u;
         const wpn_def_t *d = weapon_def(k);
         if (d && d->tag != WPN_NONE && spoils_trigger[k] != WPN_NO_TRIGGER && m->stance_idle[k] >= 0) return (int)k;
     }
     return -1;
+}
+/* #474: one line a map for each (actor kind, gun, result), so a silent keep says why (her b23 boot logged no SPOILS line at all). 48 B of bits; the kinds are the GP_ kind numbers, the guns the WPN_ kind numbers. */
+static uint8_t spoils_logged[(GP_KINDS * WPN_TYPES * SPOILS_RESULTS + 7) / 8];
+static int spoils_logged_map = -1;
+static void spoils_log(const gameplay_actor_t *a, int native, int result, int to) {
+    if (spoils_logged_map != (int)map_current()) { spoils_logged_map = (int)map_current(); memset(spoils_logged, 0, sizeof(spoils_logged)); printf("SPOILS: on\n"); }
+    if (a->kind >= GP_KINDS || native < 0 || native >= WPN_TYPES) return;
+    const unsigned bit = ((unsigned)a->kind * WPN_TYPES + (unsigned)native) * SPOILS_RESULTS + (unsigned)result;
+    if (spoils_logged[bit >> 3] & (1u << (bit & 7u))) return;
+    spoils_logged[bit >> 3] |= (uint8_t)(1u << (bit & 7u));
+    if (result == SPOILS_SWAPPED) printf("SPOILS: kind %u gun %d -> %d\n", (unsigned)a->kind, native, to);
+    else printf("SPOILS: kind %u gun %d kept (%s)\n", (unsigned)a->kind, native, result == SPOILS_NO_CLASS ? "no gun the graph has a stance, the map a trigger and a definition for" : "model not resident");
 }
 /* P3: a Sword Elite (an Elite whose variant weapon is no WPN_* kind: the energy sword) keeps the sword and throws the UNSC fragmentation grenade instead of plasma (matg grenade type 0, GP_GRENADE_TYPES in gameplay.h; the count stays). 0 KB: the frag model and its projectile are resident on every map. */
 static void spoils_sword_grenade(gameplay_actor_t *a) {
@@ -39136,6 +39192,8 @@ static void spoils_apply(gameplay_actor_t *a, uint32_t model_tag) {
     if (!skull_spoils_on() || !a->occupied || a->state == GP_DEAD || a->variant_tag == GP_INVALID_ID) return;
     spoils_sword_grenade(a);
     const int k = spoils_weapon_for(a, model_tag);
+    if (k >= 0) spoils_log(a, spoils_native, SPOILS_SWAPPED, k);
+    else if (spoils_why >= 0) spoils_log(a, spoils_native, spoils_why, -1);
     if (k < 0 || a->weapon == (uint8_t)k) return;
     a->weapon = (uint8_t)k;
     a->ai_trigger = spoils_trigger[k];

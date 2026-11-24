@@ -32,7 +32,7 @@ def tree(tmp, with_rows=True, report=True):
     (d / "models.pak").write_bytes(cust.write_models([(MTAG, skull_blob())]))
     (d / "anims.pak").write_bytes(cust.write_anims([(7, b"DCAR0000"), (0x80000007, b"DCN2")]))
     ball = dict(graph=b"DCN2" + b"\1" * 28, names=NAMES, clips=["first-person idle", "first-person melee"], dropped=["first-person posing"], count=2)
-    rep = {"model_tag": MTAG, "own_bitmap": True}
+    rep = {"model_tag": MTAG, "own_bitmap": True, "bitmap_format": "pal8"}
     if with_rows:
         rep["ball_fp"] = K.apply_ball_fp(d, MTAG, ball, hands("frame bone24", "frame r upperarm", "frame l hand", "no such node"))
     if report:

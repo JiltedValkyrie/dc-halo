@@ -12,7 +12,7 @@ class HeldSkull(unittest.TestCase):
         line = next(l for l in LEVEL.splitlines() if "co.pressed>>ACT_SWITCH_WEAPON" in l and "weapon_switch(&weapon)" in l)
         self.assertIn("!SKULL_NO_FIRE()", line)
         self.assertLess(line.index("!SKULL_NO_FIRE()"), line.index("weapon_switch(&weapon)"))   # before the switch runs, so it never cycles
-        self.assertIn("#define SKULL_NO_FIRE() (skull_held && skull_world_ok() && player_vehicle < 0)", LEVEL)
+        self.assertIn("#define SKULL_NO_FIRE() (skull_held && skull_world_ok() && skull_art_model >= 0 && player_vehicle < 0)", LEVEL)
 
     def test_the_campaign_skull_throws_grenades_the_oddball_ball_does_not(self):
         line = next(l for l in LEVEL.splitlines() if "co.pressed>>ACT_GRENADE" in l and "player_throw_begin()" in l)

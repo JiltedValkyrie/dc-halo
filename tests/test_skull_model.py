@@ -28,8 +28,16 @@ class Wiring(unittest.TestCase):
         self.assertIn('"preferred-models", "skull-model", "campaign-runtime"', text)   # a10: after custom-models and preferred-models, which slice and append
         self.assertIn('"ff-terminal": "P3", "skull-model": "P3"', text)
 
+    def test_every_campaign_map_carries_the_model(self):   # #474: HEAD START holds the skull on a map with no place too (b40, c20 drew nothing and the gun was blocked)
+        self.assertEqual(V.SKULL_MODEL_MAPS, E.CAMPAIGN)
+        self.assertTrue(all(V.skull_model_problem_map(name) for name in E.CAMPAIGN))
+        self.assertFalse(V.skull_model_problem_map("bloodgulch"))
+        text = (ROOT / "tools" / "assets" / "build_map.py").read_text(encoding="utf-8")
+        self.assertIn("set(export_skulls.CAMPAIGN) | {p[\"map\"] for p in export_skulls.load()[1]}", text)
+        self.assertIn("sorted(set(E.CAMPAIGN) | {p[\"map\"] for p in places})", (ROOT / "tools" / "assets" / "skull_model.py").read_text(encoding="utf-8"))
+
     def test_a_rebake_of_models_runs_the_skull_step_last(self):
-        for name in sorted({p["map"] for p in E.load()[1]}):
+        for name in E.CAMPAIGN:
             for step in ("models", "bitmaps", "tags"):
                 chain = V.rebake_steps(name, [step])
                 if name == "a10":   # its chain: after custom-models and preferred-models, before the campaign steps
@@ -37,7 +45,7 @@ class Wiring(unittest.TestCase):
                         self.assertEqual(chain[chain.index("preferred-models") + 1], "skull-model", chain)
                 else:
                     self.assertEqual(chain[-1], "skull-model", (name, step, chain))
-        self.assertNotIn("skull-model", V.rebake_steps("c10", ["models"]))   # c10 holds no skull place
+        self.assertEqual(V.rebake_steps("c10", ["models"])[-1], "skull-model")   # c10 holds no skull place, and carries the model since #474
 
     def test_a_stale_skull_model_alone_is_the_step_itself_and_an_empty_list_builds_nothing(self):   # F-BUILD-SFX-PASSES: a10 returned [] and --refresh-stale then built every a10 step
         self.assertEqual(V.rebake_steps("a10", ["skull-model"]), ["skull-model"])
@@ -46,8 +54,8 @@ class Wiring(unittest.TestCase):
         text = (ROOT / "tools" / "assets" / "build_map.py").read_text(encoding="utf-8")
         self.assertIn("if not want:   # an empty list is nothing to build", text)   # refresh_stale skips it before build_a10_map / build
 
-    def test_a_map_without_a_skull_place_needs_nothing(self):
-        self.assertEqual(V.skull_model_problem(ROOT / "assets_build", "c10"), "")
+    def test_a_map_outside_the_campaign_needs_nothing(self):
+        self.assertEqual(V.skull_model_problem(ROOT / "assets_build", "bloodgulch"), "")
 
     def test_the_tag_names_match_what_the_runtime_asks_for(self):
         self.assertEqual(K.MODEL_NAME, V.SKULL_MODEL_NAME)
@@ -114,13 +122,13 @@ class Bake(unittest.TestCase):
         self.assertEqual(first, second)   # idempotent: the same tags, the same bytes
         self.assertEqual(before, {n: (work / "c40" / n).read_bytes() for n in BUILT})
         self.assertTrue(first["own_bitmap"])
-        self.assertEqual(first["bitmap_bytes"], 2736)   # 6 pad + (1 + 4 + 16 + 64 + 256 + 1024) texels x 2 B
-        self.assertEqual(first["vram_bytes"], 2730)
+        self.assertEqual(first["bitmap_bytes"], 2048)   # #474: 1,024 B ARGB8888 palette + 32 x 32 index bytes, one level
+        self.assertEqual(first["vram_bytes"], 1024)   # the palette goes to PVR palette RAM, only the texels take VRAM
         tags = cust.read_tagindex((work / "c40" / "tagindex.bin").read_bytes())
         self.assertEqual(tags[first["bitmap_tag"]][:2], (b"mtib", K.OWN_BITMAP_NAME))
         row = [r for r in cust.read_bitmaps((work / "c40" / "bitmaps.pak").read_bytes()) if r[0] == first["bitmap_tag"]]
         self.assertEqual(len(row), 1)
-        self.assertEqual((row[0][4], row[0][5], row[0][6], row[0][7], len(row[0][8])), (32, 1, 5, 6, 2736))   # 32 x 32, RGB565, twiddled + mips, 6 levels
+        self.assertEqual((row[0][4], row[0][5], row[0][6], row[0][7], len(row[0][8])), (32, 4, 17, 1, 2048))   # 32 x 32, PAL8, twiddled + palette bank 0, no mips
         models = dict(cust.read_models((work / "c40" / "models.pak").read_bytes()))
         offs = struct.unpack_from("<9I", models[first["model_tag"]], 36)
         shader = struct.unpack_from("<IHHII", models[first["model_tag"]], offs[4])
@@ -143,7 +151,7 @@ class OwnMapRules(unittest.TestCase):
         self.assertEqual(K.OWN_SIDE, 32)
         text = (ROOT / "tools" / "assets" / "skull_model.py").read_text(encoding="utf-8")
         self.assertIn("--floor-texture", text)   # the older look stays a switch
-        self.assertIn("raw_encode", text)         # convert_bitmaps' own twiddled mip chain, no second encoder
+        self.assertIn("pal8_encode", text)        # convert_bitmaps' own 8 bit palette encoder (#474: twiddled, one level, no mips), no second encoder
         self.assertIn('"own_bitmap": own is not None', text)
 
     def test_a_report_from_before_the_own_map_is_stale(self):
@@ -156,8 +164,10 @@ class OwnMapRules(unittest.TestCase):
         (work / place / "skull_model.json").write_text(json.dumps({"model_tag": 0}), encoding="utf-8")
         self.assertIn("before #214", V.skull_model_problem(work, place))
         (work / place / "skull_model.json").write_text(json.dumps({"model_tag": 0, "own_bitmap": True}), encoding="utf-8")
+        self.assertIn("RGB565 + mips", V.skull_model_problem(work, place))   # #474: a bake from before the PAL8 skull map (32 x 32, no mips)
+        (work / place / "skull_model.json").write_text(json.dumps({"model_tag": 0, "own_bitmap": True, "bitmap_format": "pal8"}), encoding="utf-8")
         self.assertIn("no ball_fp", V.skull_model_problem(work, place))   # #331: a report from before the held skull's oddball arm set
-        (work / place / "skull_model.json").write_text(json.dumps({"model_tag": 0, "own_bitmap": True, "ball_fp": {}}), encoding="utf-8")
+        (work / place / "skull_model.json").write_text(json.dumps({"model_tag": 0, "own_bitmap": True, "bitmap_format": "pal8", "ball_fp": {}}), encoding="utf-8")
         self.assertIn("lacks the ball first person rows", V.skull_model_problem(work, place))   # ... and an anims.pak without the three rows
         rows = [(K.BALL_GUN_KEY | 0, b"DCAR"), (K.BALL_ARMS_KEY | 0, b"DCAR"), (K.GRAPH_KEY | K.BALL_FP_ANTR_KEY, b"DCN2")]
         (work / place / "anims.pak").write_bytes(cust.write_anims(rows))

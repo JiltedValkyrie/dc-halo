@@ -367,7 +367,7 @@ class VerifyBuildInputsTests(unittest.TestCase):
         a10 = vbi.rebake_steps("a10", ["bitmaps"])
         self.assertLess(a10.index("custom-models"), a10.index("preferred-models"))   # custom-models drops every tag from its first up: preferred goes after it
         ff = vbi.rebake_steps("b40", ["bitmaps"])
-        self.assertEqual(ff[-1], "ff-terminal")                                    # ff-terminal appends to the finished bitmaps / models
+        self.assertEqual(ff[-2:], ["ff-terminal", "skull-model"])                  # ff-terminal appends to the finished bitmaps / models; the skull model (every campaign map since #474) follows it, as in build_map.steps
         self.assertLess(ff.index("bitmaps"), ff.index("preferred-models"))
 
     def test_vehicle_audio_is_a_recorded_step_and_a_stale_vehsfx_is_refused(self):

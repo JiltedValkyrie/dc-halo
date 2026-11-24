@@ -65,7 +65,7 @@ class Game(unittest.TestCase):
 
     def test_format_word(self):
         self.assertIn("#define TEX_FMT_PAL8 4\n#define TEX_PAL8_BANK 3u\n#define TEX_PAL8_HEAD 1024u\n", self.level)
-        self.assertIn("    if (e->fmt == TEX_FMT_PAL8) return PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(TEX_PAL8_BANK) | PVR_TXRFMT_TWIDDLED;   /* #405 */", self.level)
+        self.assertIn("    if (e->fmt == TEX_FMT_PAL8) return PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(tex_pal8_bank(e)) | PVR_TXRFMT_TWIDDLED;   /* #405; #474: the skull map on bank 0 */", self.level)
 
     def test_upload_splits_palette_and_texels(self):
         up = self.level[self.level.index("static pvr_ptr_t upload_texture(const pak_texture *e) {"):self.level.index("static uint32_t pvr_format(const pak_texture *e) {")]
@@ -73,7 +73,7 @@ class Game(unittest.TestCase):
         self.assertIn("const uint32_t texels = e->size > TEX_PAL8_HEAD ? (e->size - TEX_PAL8_HEAD + 31) & ~31u : 0u;", up)   # a short entry uploads nothing
         self.assertIn("if (texels && (mem = pvr_mem_malloc(texels))) {", up)                                                 # VRAM holds the texels only
         self.assertIn("pvr_set_pal_format(PVR_PAL_ARGB8888);", up)
-        self.assertIn("for (unsigned i = 0; i < 256u; i++) pvr_set_pal_entry(TEX_PAL8_BANK * 256u + i, ((const uint32_t *)tmp)[i]);", up)
+        self.assertIn("for (unsigned i = 0; i < 256u; i++) pvr_set_pal_entry(tex_pal8_bank(e) * 256u + i, ((const uint32_t *)tmp)[i]);", up)   # bank 3 (the volume light), bank 0 for the skull (flag 16)
         self.assertIn("menu_hud_dossier_palette();", up)                                                                      # as the sun ramp does after the format change
         self.assertIn("pvr_txr_load((uint8_t *)tmp + TEX_PAL8_HEAD, mem, texels);", up)
         self.assertLess(up.index("if (read_ok && e->fmt == TEX_FMT_PAL8) {"), up.index("if (read_ok && (mem = pvr_mem_malloc((e->size + 31) & ~31u)))"))

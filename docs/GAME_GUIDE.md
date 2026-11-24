@@ -586,7 +586,7 @@ There are no dev builds. SETTINGS > DEBUG (tabs INFO, RENDER, COMPARE, TOOLS, SK
 | TOOLS: NEXT CLUSTER | A moves you to the middle of the next room of the map, in order, when you resume. |
 | TOOLS: GODMODE | You take no damage. At once. Campaign only: never in OUTPOST or FIREFIGHT. |
 | TOOLS: FREEZE AI | Every character stands still and does not think or shoot. At once. |
-| SKULLS: ALL SKULLS | Developer image only, and not saved. Every skull is on for the session, the Boom skull is in your hand at each level start (as HEAD START) and your frags are skull grenades; achievements stay on, so they can be tested. Single-player campaign only. |
+| SKULLS: ALL SKULLS | Developer image only, and not saved. Every skull is on for the session, the Boom skull is in your hand at each level start (as HEAD START) and your frags are skull grenades; Bandanna is on too, so your grenades and ammo refill all the time (a test effect, not the skull grenade); achievements stay on, so they can be tested. Single-player campaign only. |
 | SKULLS: GRUNT BIRTHDAY PARTY | Developer image only, and not saved. A shortcut that turns the Grunt Birthday Party skull on for the session without finding it: a Grunt you kill with a headshot bursts into a fountain of confetti from its head for about a second, with the party fanfare. Single-player campaign only; no effect in multiplayer, FIREFIGHT or OUTPOST. Players turn the skull on at EXTRAS > SKULLS once found. |
 | UPFAILS | Lists every texture, picture, model, buffer or file that failed to load or upload: its name and size, the space left and the reason, on screen (pages turn every 3 seconds) and on the serial log. While it is on the names of the map's files stay loaded. |
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The found-skull pickup's model: weapons\\ball\\ball (CE's Oddball ball, which IS the skull) appended to the maps that hold a skull place (GitHub #33; Halo: DCE DEPARTURE, addition).
 
-  python tools/assets/skull_model.py [--map c40] [--source bloodgulch]     # the `skull-model` build step; default: every map named in skull_places.json
+  python tools/assets/skull_model.py [--map c40] [--source bloodgulch]     # the `skull-model` build step; default: every campaign map (the places' maps and, since #474, the rest: HEAD START)
 
 One shape for all seven skulls, no tint (Lead call 2026-11-06). The campaign maps' tags do not hold the ball, so its model is read from the Xbox multiplayer map `--source`
 (bloodgulch: model tag 1588), converted with the converters' own code (convert_models.convert, LOW geometry only: 358 vertices / 392 triangles) and appended, like custom_models.py
@@ -43,7 +43,9 @@ MODEL_NAME = "weapons\\ball\\ball"
 OLD_BITMAP_NAME = "weapons\\ball\\bitmaps\\gameball_skull"   # the own 32 x 32 map of the first version: taken out again
 TEXTURES = Path(__file__).with_name("skull_model_textures.json")   # map -> the name of the resident bitmap its skull wears
 OWN_BITMAP_NAME = "weapons\\ball\\bitmaps\\gameball_l00"   # the retail name of the ball's base map: the new row's name
-OWN_SIDE = 32   # texels a side; 32 x 32 RGB565 + mips = 6 pad + 2,730 B
+OWN_SIDE = 32   # texels a side; 32 x 32 PAL8, no mips: 1,024 B palette + 1,024 B texels = 2,048 B on disc, 1,024 B of VRAM (her pick 2026-11-24, #474)
+PAL8_HEAD = 1024   # convert_bitmaps.PAL8_HEAD, level.c TEX_PAL8_HEAD: 256 ARGB8888 palette entries
+F_TWIDDLE, F_PAL0 = 1, 16   # pak flags: twiddled; src/level.c TEX_F_PAL0: the PAL8 palette goes to bank 0 (entries 0..255), not the volume light's bank 3. Nothing else writes entries 0..255 in a level
 SOURCE_MAP = "bloodgulch"
 SOURCE_MODEL = 1588
 NONE = 0xFFFFFFFF
@@ -53,6 +55,8 @@ BALL_GUN_KEY = 0xB0000000          # | the skull model's tag: the model's rig ov
 BALL_ARMS_KEY = 0xD0000000         # | the skull model's tag: the hands over the ball graph
 BALL_SKULL_NODE = "frame skull"
 BALL_CLIPS_DROPPED = ("first-person posing",)   # 83 frames x 176 B, never played in the field
+ARM_SET = Path(__file__).with_name("skull_arm_set.json")   # #474: the clips her RAM pick leaves out too (drop_clips, default none)
+BALL_CLIPS_KNOWN = ("first-person idle", "first-person melee", "first-person moving", "first-person overlays", "first-person ready")
 GRAPH_KEY = 0x80000000
 TARGET_TRIS = 120   # Lead call 2026-11-06 (Parity memory gate): about 4 KB RAM per map, silhouette still readable at 5 m
 
@@ -73,6 +77,15 @@ def build_source(source=SOURCE_MAP):
     return blob, stats
 
 
+def dropped_clips():
+    """The ball graph clip names not baked: the never played posing clip and the drop_clips of skull_arm_set.json (a name outside BALL_CLIPS_KNOWN is an error, a typo would cut nothing)."""
+    names = list(json.loads(ARM_SET.read_text(encoding="utf-8")).get("drop_clips", []))
+    bad = [n for n in names if n not in BALL_CLIPS_KNOWN]
+    if bad:
+        raise SystemExit(f"{ARM_SET.name}: unknown clip {bad} (known: {list(BALL_CLIPS_KNOWN)})")
+    return list(BALL_CLIPS_DROPPED) + names
+
+
 def build_ball_fp(source=SOURCE_MAP):
     """-> dict(graph = the DCN2 blob of the ball's first person clips, names = its node names, clips = [the clip names baked], dropped = [..]) from the Xbox map's tags.pak."""
     import anim_lib as al
@@ -85,7 +98,7 @@ def build_ball_fp(source=SOURCE_MAP):
         raise SystemExit(f"{source}: {len(antr)} animation graphs named {BALL_FP_NAME}")
     blob = cc.read_pak(ROOT / "assets_build" / source)[antr[0].index][1]
     _nodes, clips = al.load_antr(blob)
-    keep = {i for i, a in enumerate(clips) if a.name not in BALL_CLIPS_DROPPED and a.data is not None and a.frames > 0}
+    keep = {i for i, a in enumerate(clips) if a.name not in dropped_clips() and a.data is not None and a.frames > 0}
     graph, count, names = ca.bake_graph(blob, keep=keep)
     if BALL_SKULL_NODE not in names:
         raise SystemExit(f"{BALL_FP_NAME}: no node {BALL_SKULL_NODE!r}")
@@ -118,7 +131,8 @@ def apply_ball_fp(root, mtag, ball, arms_nodes):
 
 def build_bitmap(source=SOURCE_MAP, side=OWN_SIDE):
     """-> (bitmaps.pak row, bitmaps.json data row, PIL RGB image of level 0) for the ball's own base map from the Xbox map: the shader's base bitmap, boxed down to side x side
-    (an area average, no aliasing), RGB565 rounded, twiddled, the box mip chain, smallest level first (convert_bitmaps' own raw_encode)."""
+    (an area average, no aliasing), then convert_bitmaps' own pal8_encode (256 ARGB8888 entries by k-means, twiddled index bytes, one level, no mips: the skull is small on screen and a
+    mip chain costs 1.4 times the base). fmt 4 on palette bank 0 (F_PAL0). The image returned is the unquantised level 0."""
     import halotags as ht
     import convert_bsp as cb
     import convert_bitmaps as cbm
@@ -136,12 +150,10 @@ def build_bitmap(source=SOURCE_MAP, side=OWN_SIDE):
     bd = bm.node["bitmap data"][0]
     img = cbm.decode_raw(m, bd).convert("RGB")
     small = img.resize((side, side), Image.BOX)
-    levels = cbm.mip_chain(small, side)
-    px = [cbm.pack_pixels_rounded(np.asarray(lv.convert("RGBA"), dtype=np.uint8), cbm.FMT_565) for lv in levels]
-    blob = cbm.raw_encode(px)
-    flags = 1 | 4   # twiddled + mipmapped
-    row = (0, 0, bd["width"], bd["height"], side, cbm.FMT_565, flags, len(levels), blob, 0)   # tag filled in by apply()
-    data = {"w": bd["width"], "h": bd["height"], "format": "r5g6b5", "side": side, "height": 0, "fmt": cbm.FMT_565, "flags": flags, "mips": len(levels), "bytes": len(blob), "cat": "skull"}
+    blob = cbm.pal8_encode(np.asarray(small.convert("RGBA"), dtype=np.uint8))
+    flags = F_TWIDDLE | F_PAL0   # no mips
+    row = (0, 0, bd["width"], bd["height"], side, cbm.FMT_PAL8, flags, 1, blob, 0)   # tag filled in by apply()
+    data = {"w": bd["width"], "h": bd["height"], "format": "pal8", "side": side, "height": 0, "fmt": cbm.FMT_PAL8, "flags": flags, "mips": 1, "bytes": len(blob), "cat": "skull"}
     return row, data, small
 
 
@@ -223,8 +235,8 @@ def apply(root, source=SOURCE_MAP, built=None, texture=None, own=None, ball=None
     (root / "tagindex.bin").write_bytes(cust.write_tagindex(tagindex))
     (root / "models.json").write_text(json.dumps(mj, indent=1), encoding="utf-8")
     (root / "bitmaps.json").write_text(json.dumps(bj, indent=1), encoding="utf-8")
-    report = {"model_tag": mtag, "bitmap_tag": btag, "bitmap": wanted, "own_bitmap": own is not None, "model_bytes": len(model_blob),
-              "bitmap_bytes": len(own[0][8]) if own is not None else 0, "vram_bytes": len(own[0][8]) - 6 if own is not None else 0,
+    report = {"model_tag": mtag, "bitmap_tag": btag, "bitmap": wanted, "own_bitmap": own is not None, "bitmap_format": "pal8" if own is not None else "", "model_bytes": len(model_blob),
+              "bitmap_bytes": len(own[0][8]) if own is not None else 0, "vram_bytes": len(own[0][8]) - PAL8_HEAD if own is not None else 0,   # the palette goes to the PVR palette RAM, the texels alone to VRAM
               "vertices": stats["vertices"], "triangles": stats["triangles"], "source": source}
     if ball is not None and (root / "anims.pak").is_file():   # #331: the held skull's oddball arm set (anims.pak rows only)
         import halotags as ht
@@ -245,7 +257,7 @@ def main(argv=None):
     ap.add_argument("--assets", help="assets_build folder holding the map folders (default: this project's)")
     a = ap.parse_args(argv)
     _skulls, places = E.load()
-    maps = [a.map] if a.map else sorted({p["map"] for p in places})
+    maps = [a.map] if a.map else sorted(set(E.CAMPAIGN) | {p["map"] for p in places})   # #474: every campaign map, not only the ones with a place
     built = build_source(a.source)
     own = None if a.floor_texture else build_bitmap(a.source)
     ball = build_ball_fp(a.source)

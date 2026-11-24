@@ -111,9 +111,10 @@ def disc_sfx_files(sfx_dir):
 
 
 def skull_maps():
-    """The maps that hold a skull place (tools/assets/skull_places.json): they carry the skull model (skull_model.py)."""
+    """The maps that carry the skull model (skull_model.py): every campaign map (#474: HEAD START and a carried skull hold it on a map with no skull place too; the model is loaded only where
+    the art is wanted, level.c skull_art_wanted, so a map without a place costs disc only)."""
     import export_skulls
-    return sorted({p["map"] for p in export_skulls.load()[1]})
+    return sorted(set(export_skulls.CAMPAIGN) | {p["map"] for p in export_skulls.load()[1]})
 
 
 def has_vehicles(name):

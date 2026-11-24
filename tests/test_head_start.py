@@ -60,6 +60,18 @@ class HeadStart(unittest.TestCase):
         wanted = function(LEVEL, "static int skull_art_wanted(void) {")
         self.assertIn("skull_head_start()", wanted)
 
+    def test_a_skull_no_model_draws_is_never_held(self):   # #474 (her b23 boot, b40 / c20: no ball model in the pak, the gun was blocked behind an invisible skull)
+        for gate in ("#define SKULL_NO_FIRE() (skull_held && skull_world_ok() && skull_art_model >= 0 && player_vehicle < 0)",
+                     "#define SKULL_IN_HAND() (skull_held && skull_world_ok() && skull_art_model >= 0)",
+                     "#define BALL_IN_HAND() ((skull_held && skull_world_ok() && skull_art_model >= 0) || MP_BALL_HELD())"):
+            self.assertIn(gate, LEVEL)
+        drop = function(LEVEL, "static void skull_unseen_drop(void) {")
+        self.assertIn("skull_held = 0; skull_two = 0; skull_carry_map = -1;", drop)
+        self.assertEqual(1, drop.count("printf("))   # once: the flag is 0 afterwards
+        sync = function(LEVEL, "static void skull_art_sync(void) {")
+        self.assertIn("if (skull_art_tag == UINT32_MAX) { skull_unseen_drop(); return; }", sync)   # no row on the map
+        self.assertIn("if (skull_art_model < 0) { skull_unseen_drop(); return; }", sync)           # the parked row did not load
+
     def test_every_seat_keeps_it(self):
         enter = function(LEVEL, "static void vehicle_player_enter(int vi, int seat) {")
         self.assertIn("if (skull_held && !skull_head_start()) {", enter)   # without HEAD START a seat still puts it down (#33)

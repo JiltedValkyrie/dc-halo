@@ -122,7 +122,7 @@ class SkullPlaces(unittest.TestCase):
         self.assertIn("if (skull_art_wanted()) {", level)   # the parked row only when this BSP has a skull place
         self.assertIn("(skull_art_tag != UINT32_MAX ? SKULL_ART_PLACE : 0)", level)
         self.assertIn("    skull_art_sync();   /* #33", level)
-        self.assertIn("if (skull_art_tag == UINT32_MAX || !skull_world_ok() || cinematic_on) return;", level)
+        self.assertIn("if (!skull_world_ok() || cinematic_on) return;\n    if (skull_art_tag == UINT32_MAX) { skull_unseen_drop(); return; }", level)   # #474: no model on the map, no skull held
         self.assertIn("(p->id >> 24) == 0x54u) skull_art_put(p->pos, spin);", level)   # a dropped skull is drawn from the pool
         self.assertIn("!skull_free(s->skull)) continue;" + chr(10) + "        skull_art_put(s->pos, spin);", level)   # a place only while the skull lies there
         self.assertIn("#define SKULL_ART_SCALE 2.0f", level)
@@ -151,7 +151,7 @@ class SkullPlaces(unittest.TestCase):
         self.assertIn(".fp_ticks = 28, .key_frame = 6", level)
         blow = level[level.index("static void player_melee_blow(void) {"):level.index("if(r.device>=0) devices_melee_open")]
         self.assertIn("const wpn_melee_t *m=SKULL_IN_HAND() ? &skull_melee : BALL_IN_HAND() ? &ball_melee : weapon_melee(weapon.kind);", blow)   # the campaign skull its own blow (skull bundle 2026-11-14), the Oddball ball OpenCE's
-        self.assertIn("#define BALL_IN_HAND() ((skull_held && skull_world_ok()) || MP_BALL_HELD())", level)
+        self.assertIn("#define BALL_IN_HAND() ((skull_held && skull_world_ok() && skull_art_model >= 0) || MP_BALL_HELD())", level)
         self.assertIn("weapon_melee_begin_with(&weapon,zoom_level>=0,SKULL_IN_HAND() ? &skull_melee : &ball_melee) : weapon_melee_begin(&weapon,zoom_level>=0)", level)
         self.assertIn("(!MP_CARRYING() || MP_BALL_HELD())", level)   # the flag refuses a melee, the ball does not (CE ball tag: prevents melee not set)
         self.assertIn("&& !MP_CARRYING() && (gameplay.player.grenades", level)   # the grenade refusal stays for the Oddball ball and the flag (CE bit 6); the campaign skull throws (her design 2026-11-14)
@@ -177,7 +177,7 @@ class SkullPlaces(unittest.TestCase):
         self.assertIn("static int skull_free(unsigned skull) {", level)
         self.assertIn("#define SKULL_DROP_ID(skull, serial) (0x54000000u", level)
         # her FINAL word 2026-11-06: the held skull (right hand, it bashes) stops the gun and nothing else: no slow walk, grenades and reload stay
-        self.assertIn("#define SKULL_NO_FIRE() (skull_held && skull_world_ok() && player_vehicle < 0)", level)   # a seat is exempt: a full pool keeps the skull held through a vehicle entry and a gunner seat must still fire (Parity note B)
+        self.assertIn("#define SKULL_NO_FIRE() (skull_held && skull_world_ok() && skull_art_model >= 0 && player_vehicle < 0)", level)   # a seat is exempt: a full pool keeps the skull held through a vehicle entry and a gunner seat must still fire (Parity note B)
         self.assertIn("&& !gthrow_busy(&player_throw) && !MP_CARRYING() && !SKULL_NO_FIRE();", level)   # the one fire gate (fire_held feeds weapon_update)
         self.assertEqual(level.count("SKULL_NO_FIRE()"), 5)   # the definition, that gate, since #331 the weapon switch, and the skull bundle's skull_held_apply and run speed (test_skull_bundle.py); the grenade throw is free again (her design 2026-11-14)
         self.assertNotIn("SKULL_CARRY_SPEED", level)   # the slow walk idea is dropped

@@ -385,12 +385,19 @@ def audio_chain(map_name: str) -> list:
         return ["audio", "sfx"]
 
 
+SKULL_ARM_SET = ROOT / "tools" / "assets" / "skull_arm_set.json"   # tools/assets/skull_model.py ARM_SET: the arm set clips her RAM pick drops
+SKULL_CLIPS_ALWAYS_DROPPED = ("first-person posing",)   # skull_model.py BALL_CLIPS_DROPPED
+SKULL_MODEL_MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")   # tools/assets/export_skulls.py CAMPAIGN (tests/test_skull_model.py pins the two together)
+
+
 def skull_model_problem_map(map_name: str, root: Path = ROOT) -> bool:
-    """True when the map holds a skull place (tools/assets/skull_places.json)."""
+    """True when the map carries the skull model: every campaign map (#474, HEAD START holds the skull on a map with no place too) and any map named in tools/assets/skull_places.json.
+    A tree without that file (a test fixture, a bare checkout) has no skull step at all."""
     try:
-        return any(p.get("map") == map_name for p in json.loads((root / "tools" / "assets" / "skull_places.json").read_text(encoding="utf-8")).get("places", []))
+        places = json.loads((root / "tools" / "assets" / "skull_places.json").read_text(encoding="utf-8")).get("places", [])
     except (OSError, ValueError):
         return False
+    return map_name in SKULL_MODEL_MAPS or any(p.get("map") == map_name for p in places)
 
 
 PLACEMENT_CHAIN = ("placements", "dynamic-lights", "attachments", "object-collision", "map-info", "campaign-runtime", "cinematics", "scripted-impostors", "cutscene-cards")   # everything that reads placements.json / the profile
@@ -483,11 +490,7 @@ def ball_fp_present(anims: Path, tag: int) -> bool:
 def skull_model_problem(built: Path, map_name: str, root: Path = ROOT) -> str:
     """'' when the map needs no skull model or holds it; else why skull_model.py must run (GitHub #33: a map with a skull place carries the ball model in its tagindex,
     models.pak and a report; custom_models.apply slices the tagindex back, so a rebake of tags / models / bitmaps / custom-models drops it)."""
-    try:
-        places = json.loads((root / "tools" / "assets" / "skull_places.json").read_text(encoding="utf-8")).get("places", [])
-    except (OSError, ValueError):
-        return ""
-    if not any(p.get("map") == map_name for p in places):
+    if not skull_model_problem_map(map_name, root):
         return ""
     report = built / map_name / "skull_model.json"
     tagindex = built / map_name / "tagindex.bin"
@@ -498,8 +501,17 @@ def skull_model_problem(built: Path, map_name: str, root: Path = ROOT) -> str:
         tag = rep["model_tag"]
         if "own_bitmap" not in rep:
             return "skull_model.json is from before #214 (the skull wears the floor texture, not its own map)"
+        if rep["own_bitmap"] and rep.get("bitmap_format") != "pal8":
+            return "skull_model.json baked the skull map as RGB565 + mips (before #474's PAL8, 32 x 32, no mips); rerun skull-model"
         if "ball_fp" not in rep:
             return "skull_model.json has no ball_fp (#331: the held skull's oddball arm set in anims.pak)"
+        if "dropped" in rep["ball_fp"]:   # #474: the arm set clips of the report are the clips the switch names now
+            try:
+                want = sorted(SKULL_CLIPS_ALWAYS_DROPPED + tuple(json.loads(SKULL_ARM_SET.read_text(encoding="utf-8")).get("drop_clips", [])))
+            except (OSError, ValueError):
+                want = sorted(SKULL_CLIPS_ALWAYS_DROPPED)
+            if sorted(rep["ball_fp"]["dropped"]) != want:
+                return "skull_model.json baked another arm set than tools/assets/skull_arm_set.json names (#474: the clips cut; rerun skull-model)"
         if not ball_fp_present(built / map_name / "anims.pak", tag):
             return "anims.pak lacks the ball first person rows (#331: an anims rebake or custom-models rewrote it; skull_model.py puts them back)"
         raw = tagindex.read_bytes()
