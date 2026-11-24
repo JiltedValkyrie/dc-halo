@@ -7825,6 +7825,8 @@ static uint32_t skull_rush_end, skull_rush_last;   /* gameplay.tick the rush end
 #define SKULL_NO_FIRE() (skull_held && skull_world_ok() && player_vehicle < 0)   /* her word 2026-11-06: the skull is held in the right hand and bashes; the gun does not fire (grenades, melee, reload stay) */
 static int skull_offer;          /* 1: a skull is on offer, a press of the action button takes it (reload stands down) */
 static int skull_option;   /* video_apply_options: the DEBUG SKULLS GRUNT BIRTHDAY PARTY row (dev images, not saved); read through skull_party_on() only */
+static int skull_all_opt;   /* video_apply_options: the DEBUG SKULLS ALL SKULLS row (#473, dev images, not saved); read through skull_all_on() only */
+static uint8_t skull_two;   /* #473: a 2nd skull was tried while one was in hand ("Two Heads are Better than One"): the player's frag is the skull grenade until the skull is dropped or the level ends; the grenade itself is the next patch */
 /* THE gate every skull shares (her rule 2026-11-06): single-player campaign only. A skull never affects a match, FIREFIGHT or OUTPOST (OUTPOST runs in firefight_mode). Read at each use, not latched,
  * so a run that starts after the option was applied sees 0 and the pool is freed (confetti_frame / confetti_draw). */
 /* The found-skull profile skulls (GitHub #33, profile.h): Halo: DCE DEPARTURE additions, default OFF, single-player campaign only (a scene, FIREFIGHT / OUTPOST and a match never). A skull is ON
@@ -7837,7 +7839,12 @@ static uint8_t skull_cheat_src;   /* #331 diag: who locked the profile first (SK
 #else
 #define SKULL_CHEAT_SRC(n) ((void)0)
 #endif
-static inline int skull_on(unsigned skull) { return skull_world_ok() && (profile.p.skulls_selected & PRF_SKULL_SHIPPED) >> skull & 1u; }
+/* #473 ALL SKULLS (DEBUG SKULLS row, dev images, session only): every shipped skull's effect on at once. It touches no profile mask, so profile_may_earn() stays 1 and the finds and achievements stay ON on purpose (she wants to test them);
+ * the real SKULLS page keeps its achievements-off rule. */
+static inline int skull_all_on(void) { return skull_all_opt && menu_dev_image && skull_world_ok(); }
+static inline int skull_on(unsigned skull) { return skull_world_ok() && ((profile.p.skulls_selected | (skull_all_on() ? PRF_SKULL_MASK : 0u)) & PRF_SKULL_SHIPPED) >> skull & 1u; }
+/* #473 HEAD START (a Headhunter reward, SKULLS page row; or the DEBUG ALL SKULLS row): the campaign level starts with the Boom skull in hand, as if just picked up. Boom here is the NAME and the drop id only (skull_on reads the SKULLS page selection, not the hold). */
+static inline int skull_head_start(void) { return skull_world_ok() && (profile_head_start_on() || skull_all_on()); }
 /* GRUNT BIRTHDAY PARTY: the profile's selection like every skull, or the DEBUG SKULLS row (dev images only, session only: the dev override that puts the party on without a find). The old HALOCFG byte 327 bit 7 is retired. */
 static inline int skull_party_on(void) { return skull_on(SKULL_GRUNT) || (skull_option && menu_dev_image && skull_world_ok()); }
 /* The found-skull places of the loaded map and BSP (src/skull_places.h): a shipped skull whose found bit is clear. NULL past the last. */
@@ -9716,7 +9723,7 @@ static int skull_art_model = -1;              /* its models[] index once bound, 
 static uint8_t skull_art_bound, skull_art_used;   /* skull_art_used: the placements this frame's skull_art_sync appended (capped at SKULL_ART_PLACE) */
 static int skull_art_wanted(void) {
     if (!campaign_mode || firefight_mode || mp_mode) return 0;
-    return skull_place_next(NULL) != NULL || (skull_held && (int)skull_carry_map == (int)map_current());   /* #214: a skull carried into a BSP with no place keeps its model (her a30_a -> a30_b: the hand was empty) */
+    return skull_place_next(NULL) != NULL || skull_head_start() || (skull_held && (int)skull_carry_map == (int)map_current());   /* #473: HEAD START starts every level with the skull in hand, so the art loads on every campaign map; #214: a skull carried into a BSP with no place keeps its model (her a30_a -> a30_b: the hand was empty) */
 }
 static void skull_art_put(const float pos[3], float yaw) {
     if (skull_art_used >= SKULL_ART_PLACE || placement_count >= placement_capacity) return;   /* the reserved slots only: a dropped skull never eats a vehicle's or a rider's */
@@ -28758,6 +28765,7 @@ static void video_apply_options(const video_t *video) {
         lamp_fill_k = (float)flt_value(FLT_FILL, tune ? video->flash_tune[FLT_FILL] : 0) * 0.01f;
         lamp_sweep_k = (float)flt_value(FLT_SWEEP, tune ? video->flash_tune[FLT_SWEEP] : 0) * 0.01f;
     }
+    skull_all_opt = video && video->skull_all;   /* #473: the DEBUG ALL SKULLS row (dev images only, not saved): skull_all_on() adds the dev-image and campaign-only gates */
     skull_option = video && video->skull_party;   /* the DEBUG SKULLS row (dev images only, not saved): skull_party_on() adds the dev-image and campaign-only gates */
     skull_frame();   /* #33 the profile skulls: MYTHIC / BOOM are in place before the first actor of the level spawns */
     campaign_half_fov =(float)video->campaign_fov * (0.01745329252f * 0.5f);
@@ -33367,7 +33375,7 @@ static int restore_checkpoint(void) {
     campaign_music=checkpoint.music;campaign_music_volume=checkpoint.music_volume;campaign_music_alt=checkpoint.music_alt;
     player_head=checkpoint.head;player_fall=checkpoint.fall;player_grounded=checkpoint.grounded;
     hud_hide=checkpoint.hud_hide;hud_blink=checkpoint.hud_blink;
-    skull_held=checkpoint.skull_held;if(skull_held) skull_carry_map=(int8_t)map_current();
+    skull_held=checkpoint.skull_held;skull_two=0;if(skull_held) skull_carry_map=(int8_t)map_current();
     skull_rush_end=gameplay.tick;skull_rush_last=0;   /* the skull bundle: a revert ends the pickup rush (the tick goes back); x0.5 and the reach follow skull_held at the next skull_frame */   /* F-SKULL-CARRY: in hand at the checkpoint, in hand again */
     player_input_off=checkpoint.player_input_off;cinematic_on=checkpoint.cinematic_on;look_invert_script=checkpoint.look_invert_script;player_suspended=checkpoint.player_suspended;
     player_max_body=checkpoint.player_max_body;player_max_shield=checkpoint.player_max_shield;scam=checkpoint.scam;sdead_active=sdead_on=0;   /* a revert ends camera_set_dead's camera with the timeline it belonged to */
@@ -39939,8 +39947,17 @@ static void skull_drop(const float feet[3]) {
     const uint32_t id=SKULL_DROP_ID(skull,skull_drop_serial++);
     pickup_launch.id=id;
     for(int k=0;k<3;k++) pickup_launch.vel[k]=aim_fwd[k]*PICKUP_DROP_SPEED;
-    if(gameplay_spawn_pickup(&gameplay,id,0,GP_PICKUP_SKULL,skull+1u,pos)>=0) { skull_held=0;skull_drop_seen=1;viewmodel_init(); }   /* a full pool keeps it in hand; the gun view comes back with its ready animation */
+    if(gameplay_spawn_pickup(&gameplay,id,0,GP_PICKUP_SKULL,skull+1u,pos)>=0) { skull_held=0;skull_two=0;skull_drop_seen=1;viewmodel_init(); }   /* a full pool keeps it in hand; the gun view comes back with its ready animation */
     printf("SKULL %u dropped\n",skull);
+}
+
+/* #473 "Two Heads are Better than One" (Gouache): a press near a world skull while one is in hand. The hand holds one skull (the byte), so nothing is taken: the achievement is earned (the toast
+ * and the save are prf_unlock's, once, counted for It's Thinking; refused while a gameplay skull is ON or a DEBUG cheat is in use, like every row) and skull_two turns the player's frag into the skull grenade until the skull is dropped or the level ends. */
+static void skull_second_try(void) {
+    skull_two=1;
+    const int earned=prf_unlock(&profile,profile_may_earn(),PRF_A_TWOHEADS);
+    if(earned) profile_flush();
+    printf("SKULL second pickup tried: skull grenade on%s\n",earned?", Two Heads earned":"");
 }
 
 /* The skull side of the action button, after the weapon swap (a weapon on offer outranks it). Not held: a skull in reach is offered with a prompt and a press takes it. Held: the button held drops it
@@ -39948,6 +39965,13 @@ static void skull_drop(const float feet[3]) {
 static int skull_take_offer(const float feet[3]) {
     if(!skull_world_ok() || !campaign_armed || gameplay.player.dead || cinematic_on || player_vehicle>=0) return 0;
     if(skull_held) {
+        const int second=gameplay_nearest_skull(&gameplay,feet,SKULL_TAKE_REACH,&combat_world);   /* #473: another skull in reach while one is in hand */
+        if(second>=0 && !skull_two) {
+            skull_offer=1;
+            hud_game_skull_prompt(profile_skull_name(gameplay.pickups[second].amount-1u),0);
+            if(reload_hold>0 && !swap_latched) { swap_latched=1; skull_second_try(); hud_game_skull_prompt(NULL,0); }
+            return 1;
+        }
         if(reload_hold>0 && !swap_latched) {
             hud_game_skull_prompt(profile_skull_name(skull_held-1u),1);
             if(reload_hold>=SWAP_HOLD_TICKS*GP_STEP) { swap_latched=1; skull_drop(feet); hud_game_skull_prompt(NULL,0); }
@@ -40410,7 +40434,7 @@ static void vehicle_player_enter(int vi, int seat) {
     int clip = seat < VEHICLE_SEATS_DRAWN && vehicle_seat_draw[v->type][seat].ok ? vehicle_seat_draw[v->type][seat].enter : -1;
     if (!vehicle_enter(&vehicles, &vehicle_defs, vi, seat, vehicle_enter_instant ? 0 : vehicle_clip_ticks(clip))) return;
     if (!vehicle_enter_instant && clip >= 0 && vehicle_seat_draw[v->type][seat].enter_snd != 0xFFFFFFFFu) world_sound(v->com, vehicle_seat_draw[v->type][seat].enter_snd, 200);   /* #4 */
-    if (skull_held) {   /* #33: a seat is not on foot: the held skull is put down where he stood (no gun block or bash rides a vehicle) */
+    if (skull_held && !skull_head_start()) {   /* #33: a seat is not on foot: the held skull is put down where he stood (no gun block or bash rides a vehicle); #473: not with HEAD START, the skull rides every seat and is in hand again on exit (her 2026-11-23) */
         const float stood[3] = { cam[0], cam[1], cam[2] - coll_eye_offset(player_head) - COLL_RADIUS };
         skull_drop(stood);
     }
@@ -43390,7 +43414,7 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
     swarm_on=swarm_logged=0;   /* the crowd swarm: off each load (its row once a load) */
     run_freeze_mask=0;run_freeze_logged=0;ai_set_hold_mask(0);   /* F-D40-RUN-FREEZE: off each load (its row once a load) */
     autosave_giveups=0;autosave_why=0;   /* #391: the give-up rows, four a load */
-    if(!campaign_mode || (int)skull_carry_map!=(int)map_current()) skull_held=0;   /* F-SKULL-CARRY: a BSP switch, a scene or a revert inside the map keeps it in hand; another map puts it back */
+    if(!campaign_mode || (int)skull_carry_map!=(int)map_current()) { skull_held=0;skull_two=0; }   /* F-SKULL-CARRY: a BSP switch, a scene or a revert inside the map keeps it in hand; another map puts it back */
     skull_offer=0;
     hud_game_saving(-1,0);
     controls_state_reset(&cstate);previous_start=1;campaign_ui_previous=CONTROLS_UI_ALL;pause_lock_until_ms=timer_ms_gettime64()+1000;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=PM_JUMP_TIMER_MAX;walk_speed_ticks=0.0f;
@@ -46335,7 +46359,8 @@ static int campaign_begin_state(unsigned difficulty) {
     actor_death_reset(0);   /* M4: a new game or a map reset has no bodies; gameplay_init zeroed the tick the animators count from */
     campaign_armed=0;weapon.melee_ticks=0;air_time=0;
     player_death_reset();   /* M4: a new game or a map reset: no revert clock, no dead camera */
-    skull_held=0;skull_carry_map=-1;skull_rush_end=skull_rush_last=0;   /* F-SKULL-CARRY: New Game, Continue, RESTART LEVEL start with no skull in hand (only a death revert's checkpoint gives it back); BSP switches and scenes never come here */
+    skull_held=0;skull_two=0;skull_carry_map=-1;skull_rush_end=skull_rush_last=0;   /* F-SKULL-CARRY: New Game, Continue, RESTART LEVEL start with no skull in hand (only a death revert's checkpoint gives it back); BSP switches and scenes never come here */
+    if(skull_head_start()) { skull_held=(uint8_t)(SKULL_BOOM+1u);skull_carry_map=(int8_t)map_current();printf("SKULL start: Boom in hand (HEAD START)\n"); }   /* #473: Headhunter's reward, or the DEBUG ALL SKULLS row; the same hold a pickup gives (no found bit: Boom is only the name), the bundle follows skull_held at the next skull_frame */
     hud_hide=hud_blink=0;
     player_input_off=cinematic_on=player_suspended=0;world_near_z=near_z=NEAR_Z_WORLD;look_invert_script=-1;player_max_body=player_max_shield=75.0f;gameplay_set_player_max(&gameplay,-1.0f,-1.0f);memset(&scam,0,sizeof(scam));sdead_active=sdead_on=0;
     hud_game_screen_reset();

@@ -396,6 +396,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->theme_asked = version >= 42 && size >= SETTINGS_SIZE_V42 ? data[327] >> 1 & 1 : 1;
     m->mp_crossplay = version >= 42 && size >= SETTINGS_SIZE_V42 ? data[327] & MENU_XPLAY_SAVED : 0;   /* UI-13 (no version step: older saves wrote 0 there): OFF; bit 6 (11-05) likewise: an old LAN ON reads PC */
     m->experience_asked = version >= 43 && size >= SETTINGS_SIZE_V42 ? data[327] >> 2 & 1 : 1;   /* v43; an older save has played: no question */
+    m->video.skull_all = 0;   /* #473 ALL SKULLS: session only, never in HALOCFG */
     m->video.skull_party = 0;   /* GRUNT BIRTHDAY PARTY: byte 327 bit 7 is RETIRED (the skull is a profile skull now; an old save's bit is ignored, the writer writes 0). The DEBUG SKULLS row is session only. */
     m->video.shader_mip_bias = !(version >= 43 && size >= SETTINGS_SIZE_V42 && (data[327] >> 3 & 1));   /* MIP BIAS (release 0.5.5, no version step): bit 3 set = 1.00; an older save: 0.75, every preset's */
     m->video.campaign_fov = VIDEO_FOV_ANY;

@@ -2718,6 +2718,10 @@
    "tr": "Magnifique, depuis un véhicule en marche !"
   },
   {
+   "text": "Begin each campaign level holding the Boom skull.",
+   "tr": "Commencez chaque niveau de la campagne avec le crâne Boum en main."
+  },
+  {
    "text": "Begin the level with the options below.",
    "tr": "Commencez le niveau avec les options ci-dessous."
   },
@@ -6340,6 +6344,10 @@
   {
    "text": "HAVE SURVIVED. A SHELL OF IT",
    "tr": "ONT SURVÉCU. UNE COQUE D'ELLE"
+  },
+  {
+   "text": "HEAD START",
+   "tr": "AVANTAGE"
   },
   {
    "text": "HEAD-TO-HEAD (IP)",

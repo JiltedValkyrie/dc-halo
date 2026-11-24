@@ -73,7 +73,7 @@ class Held(unittest.TestCase):
         # x0.5 and the reach are worked from skull_held each tick (the checkpoint keeps skull_held); the rush is not saved: a revert, a load and a new game end it
         self.assertIn("skull_rush_end=gameplay.tick;skull_rush_last=0;", LEVEL)
         self.assertIn("skull_rush_end=skull_rush_last=0;   /* the skull bundle: a load ends the pickup rush", LEVEL)
-        self.assertIn("skull_held=0;skull_carry_map=-1;skull_rush_end=skull_rush_last=0;", LEVEL)
+        self.assertIn("skull_held=0;skull_two=0;skull_carry_map=-1;skull_rush_end=skull_rush_last=0;", LEVEL)
 
     def test_the_run(self):
         self.assertIn("if (SKULL_NO_FIRE()) { des_f *= SKULL_MOVE_SCALE; des_s *= SKULL_MOVE_SCALE; }", LEVEL)

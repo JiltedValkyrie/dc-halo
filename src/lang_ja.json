@@ -914,6 +914,10 @@
    "tr": "バンダナ"
   },
   {
+   "text": "Begin each campaign level holding the Boom skull.",
+   "tr": "各キャンペーンレベルを「Boom」のスカルを持って始める。"
+  },
+  {
    "text": "Begin the level with the options below.",
    "tr": "下の設定でステージを開始。"
   },
@@ -2048,6 +2052,10 @@
   {
    "text": "HALO LOGO",
    "tr": "HALOロゴ"
+  },
+  {
+   "text": "HEAD START",
+   "tr": "先行スタート"
   },
   {
    "text": "HEAD-TO-HEAD (IP)",

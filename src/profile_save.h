@@ -99,6 +99,7 @@ typedef struct {
     uint8_t write_pending;     /* a write is armed: every leave path is refused until prf_write ran */
     uint8_t saving_drawn;      /* the "SAVING..." corner was drawn this pending: prf_frame may write */
     uint8_t select_dirty;      /* the selected mask changed: written when the skull page is left */
+    uint8_t head_start;        /* #473 HEAD START: the SKULLS page's row, ON / OFF; session only, never packed or written (a boot starts OFF, like the skulls_selected mask); read by level.c at a campaign load */
     uint8_t debug_cheating;    /* a gameplay-changing DEBUG row was used this session: nothing is earned or found */
     uint8_t fails;             /* failed writes in a row */
     uint8_t held;              /* a leave was refused: re-issue it once the write is done */

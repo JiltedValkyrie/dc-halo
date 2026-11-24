@@ -2681,6 +2681,10 @@
    "tr": "Красота, да на ходу!"
   },
   {
+   "text": "Begin each campaign level holding the Boom skull.",
+   "tr": "Начинайте каждый уровень кампании с черепом «Бум» в руках."
+  },
+  {
    "text": "Begin the level with the options below.",
    "tr": "Начать уровень с настройками ниже."
   },
@@ -6248,6 +6252,10 @@
   {
    "text": "HAVE SURVIVED. A SHELL OF IT",
    "tr": "УЦЕЛЕТЬ. ЕГО ОБОЛОЧКА"
+  },
+  {
+   "text": "HEAD START",
+   "tr": "ФОРА"
   },
   {
    "text": "HEAD-TO-HEAD (IP)",

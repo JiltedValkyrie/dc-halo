@@ -95,7 +95,7 @@ class SkullFreeStickyTests(unittest.TestCase):
         drop = LEVEL[LEVEL.index("static void skull_drop(const float feet[3]) {"):]
         drop = drop[:drop.index("\n}\n")]
         self.assertIn("SKULL_DROP_ID(skull,skull_drop_serial++)", drop)
-        self.assertIn("if(gameplay_spawn_pickup(&gameplay,id,0,GP_PICKUP_SKULL,skull+1u,pos)>=0) { skull_held=0;skull_drop_seen=1;viewmodel_init(); }", drop)
+        self.assertIn("if(gameplay_spawn_pickup(&gameplay,id,0,GP_PICKUP_SKULL,skull+1u,pos)>=0) { skull_held=0;skull_two=0;skull_drop_seen=1;viewmodel_init(); }", drop)
         self.assertIn("static uint8_t skull_drop_seen;", LEVEL)
         self.assertEqual(LEVEL.count("skull_drop_seen=1"), 1)   # sticky: never cleared, a stale 1 only costs the scan
         self.assertNotIn("skull_drop_seen=0", LEVEL)

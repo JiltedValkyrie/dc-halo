@@ -1177,7 +1177,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         /* LANG DEV END */
         case VROW_DEBUG_SHIP_CARDS: case VROW_DEBUG_ALL_CARDS: case VROW_DEBUG_UPFAILS: case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_LADDER:
         case VROW_DEBUG_KEEPNAMES: case VROW_DEBUG_SERIAL: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS: case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_CMP_PERCEPTION: case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_DEBUG_GRENADE_FLEE: case VROW_TOOL_TELEPORT:
-        case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT: case VROW_SKULL_GRUNT:
+        case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT: case VROW_SKULL_GRUNT: case VROW_SKULL_ALL:
         case VROW_FLASH_BEAM: case VROW_FLASH_CORE: case VROW_FLASH_EDGE: case VROW_FLASH_REACH: case VROW_FLASH_AMBER: case VROW_FLASH_POWER: case VROW_LAMP_FILL: case VROW_LAMP_SWEEP:
         case VROW_FLASH_CARVE_START: case VROW_FLASH_CARVE_END:   /* #293 */
         case VROW_DEBUG_ENEMY_CAP: case VROW_DEBUG_ENEMY_FADE:   /* #265 */
@@ -1431,6 +1431,10 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             *label = "GRUNT BIRTHDAY PARTY";
             *note = "Grunt headshots burst into confetti and cheers.";
             lang_snprintf(value, cap, "%s", v->skull_party ? "ON" : "OFF"); break;
+        case VROW_SKULL_ALL:   /* #473 (dev images; English only like the rest of debug_row_text) */
+            *label = "ALL SKULLS";
+            *note = "Every skull on. Boom in hand at each start. Achievements on.";
+            lang_snprintf(value, cap, "%s", v->skull_all ? "ON" : "OFF"); break;
         case VROW_DEBUG_UPFAILS:
             *label = "UPFAILS";
             *note = "Lists every texture, picture, model and file that failed to load, on screen and in the log.";
@@ -1545,24 +1549,26 @@ static void page_skulls(page_t *p, const menu_t *m) {
     static const char *const notes[PRF_SKULLS] = { "Ammo and grenades never run out.", "Grunt headshots burst into confetti and cheers.", "A death restarts the level.", "Grunts, Jackals and Elites take twice as much to kill.",
                                                   "Explosions reach twice as far.", "Dropped weapons hold half their ammo.", "Melee kills drop a plasma grenade that shifts colour." };
     const unsigned rows = profile_skull_rows();
-    list_item_t items[PRF_SKULLS];
-    const int row = m->skull_row < rows ? m->skull_row : 0;
+    list_item_t items[PRF_SKULLS + 1];
+    const int row = m->skull_row <= rows ? m->skull_row : 0;   /* rows = HEAD START (#473) */
     for (unsigned i = 0; i < rows; i++) {
         const int skull = profile_skull_at(i), found = skull >= 0 && (profile.p.skulls_found >> skull & 1u);
         items[i] = (list_item_t){ found ? profile_skull_name((unsigned)skull) : "?", found ? ((profile.p.skulls_selected >> skull & 1u) ? "ON" : "OFF") : NULL, 0, found ? 0 : LIST_DIM };
     }
+    const int head_start = profile_head_start_unlocked();   /* #473: a Headhunter reward; faint with no value until it is earned (Gouache FINAL 2026-11-23) */
+    items[rows] = (list_item_t){ "HEAD START", head_start ? (profile.head_start ? "ON" : "OFF") : NULL, 0, head_start ? 0 : LIST_DIM };
     begin(p, "SKULLS", 0, 0);
     char count[24];
     lang_snprintf(count, sizeof(count), "%u OF %u", (unsigned)__builtin_popcount(profile.p.skulls_found & PRF_SKULL_SHIPPED), rows);
     profile_count_head(p, count);
     if (!profile_may_earn() && !md_panel) p->s->text(p->s->user, MW_FONT_SMALL, LIST_X, 88, "Skulls on, achievements off.", MW_FAINT, 100);
     md_tick_only = 1;
-    list_rows(p, items, (int)rows, row);
+    list_rows(p, items, (int)rows + 1, row);
     md_tick_only = 0;
-    const int skull = profile_skull_at((unsigned)row), found = skull >= 0 && (profile.p.skulls_found >> skull & 1u);
+    const int skull = (unsigned)row < rows ? profile_skull_at((unsigned)row) : -1, found = skull >= 0 && (profile.p.skulls_found >> skull & 1u);
     card_t c = { 0 };
-    c.name = found ? items[row].label : NULL;
-    c.note = found ? notes[skull] : NULL;
+    c.name = found ? items[row].label : (unsigned)row == rows && head_start ? items[row].label : NULL;
+    c.note = found ? notes[skull] : (unsigned)row == rows && head_start ? "Begin each campaign level holding the Boom skull." : NULL;
     card_draw(p, &c);
     if (!profile_may_earn() && md_panel) mw_text_right(p->s, MW_FONT_SMALL, PANEL_VALUE_R, md_rows_end + 4 + 18 + (PANEL_NOTE_LINES - 1) * 14, "Skulls on, achievements off.", MW_FAINT, 100);   /* #48: the note's last line, right-aligned, while skulls are on */
     footer(p, hints_select, 2, NULL, 0);

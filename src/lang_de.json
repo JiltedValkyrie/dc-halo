@@ -986,6 +986,10 @@
 "tr": "Bandana"
 },
 {
+"text": "Begin each campaign level holding the Boom skull.",
+"tr": "Starte jedes Kampagnenlevel mit dem Boom-Skull in der Hand."
+},
+{
 "text": "Begin the level with the options below.",
 "tr": "Das Level mit den Optionen unten beginnen."
 },
@@ -2264,6 +2268,10 @@
 {
 "text": "HANG 'EM HIGH",
 "tr": "HANG 'EM HIGH"
+},
+{
+"text": "HEAD START",
+"tr": "VORSPRUNG"
 },
 {
 "text": "HEAD-TO-HEAD (IP)",

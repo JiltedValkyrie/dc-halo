@@ -156,22 +156,22 @@ class SkullPlaces(unittest.TestCase):
         self.assertIn("(!MP_CARRYING() || MP_BALL_HELD())", level)   # the flag refuses a melee, the ball does not (CE ball tag: prevents melee not set)
         self.assertIn("&& !MP_CARRYING() && (gameplay.player.grenades", level)   # the grenade refusal stays for the Oddball ball and the flag (CE bit 6); the campaign skull throws (her design 2026-11-14)
         self.assertIn("if(skull_held && gameplay.player.dead) skull_drop(feet);", level)   # death drops it
-        entry = level[level.index("    if (skull_held) {   /* #33: a seat is not on foot"):]
+        entry = level[level.index("    if (skull_held && !skull_head_start()) {   /* #33: a seat is not on foot"):]
         self.assertLess(entry.index("skull_drop(stood);"), entry.index("player_vehicle = vi; player_seat = seat;"))   # entering a vehicle puts the skull down first
         self.assertIn("if(reload_hold>=SWAP_HOLD_TICKS*GP_STEP) { swap_latched=1; skull_drop(feet); hud_game_skull_prompt(NULL,0); }", level)   # the held button drops it
         # F-SKULL-CARRY: carried player state. A load inside the map (BSP switch, scene, scene return, revert) keeps it; another map or a non-campaign load puts it back
-        self.assertIn("if(!campaign_mode || (int)skull_carry_map!=(int)map_current()) skull_held=0;", level)
+        self.assertIn("if(!campaign_mode || (int)skull_carry_map!=(int)map_current()) { skull_held=0;skull_two=0; }", level)
         self.assertIn("skull_carry_map = (int8_t)map_current();", level[level.index("static void skull_taken(unsigned skull) {"):])   # the map it was taken on
         self.assertIn("checkpoint.skull_held=skull_held;", level)                                  # a checkpoint saves it
-        self.assertIn("skull_held=checkpoint.skull_held;if(skull_held) skull_carry_map=(int8_t)map_current();", level)   # a revert gives it back in hand
+        self.assertIn("skull_held=checkpoint.skull_held;skull_two=0;if(skull_held) skull_carry_map=(int8_t)map_current();", level)   # a revert gives it back in hand
         self.assertIn("checkpoint.hud_blink=s->hud_blink;checkpoint.skull_held=0;", level)         # a saved game (Continue) starts with it at its place
         restore = level[level.index("static int restore_checkpoint(void) {"):]
         self.assertIn("skull_held=checkpoint.skull_held;", restore[:restore.index("\n}\n")])
         load = level[level.index("reload_scene:"):]
-        self.assertLess(load.index("skull_carry_map!=(int)map_current()) skull_held=0;"), load.index("load_assets_chief2(name)"))
+        self.assertLess(load.index("skull_carry_map!=(int)map_current()) { skull_held=0;skull_two=0; }"), load.index("load_assets_chief2(name)"))
         # Parity: a fresh start (New Game, Continue, RESTART LEVEL = status 5 with no checkpoint) runs campaign_begin_state and puts it back; BSP switches and scenes never run it
         begin = level[level.index("static int campaign_begin_state(unsigned difficulty) {"):]
-        self.assertIn("skull_held=0;skull_carry_map=-1;", begin[:begin.index("\n}\n")])
+        self.assertIn("skull_held=0;skull_two=0;skull_carry_map=-1;", begin[:begin.index("\n}\n")])
         self.assertIn("if(action==14) { checkpoint_valid=0;", level)   # RESTART LEVEL drops the checkpoint, so restore_checkpoint fails into campaign_begin_state
         self.assertNotIn("skull_held=0;skull_carry_map=-1;", level[level.index("full_start:"):level.index("reload_scene:")])   # status 2 / 3 re-enter here: the skull stays in hand
         self.assertIn("static int skull_free(unsigned skull) {", level)
@@ -219,7 +219,7 @@ class SkullPlaces(unittest.TestCase):
         self.assertIn("(!campaign_armed || player_vehicle >= 0 || skull_hand_view()) && !player_seat_fire ? -1", level)   # no ammo
         self.assertIn("if (skull_hand_view()) f.seat_no_crosshair = 1;", level)                                         # no reticle
         self.assertIn("if (skull_hand_view() && player_vehicle < 0 && !f.reloading) f.grenade_hidden = 0;", level)       # grenades still show
-        self.assertIn("{ skull_held=0;skull_drop_seen=1;viewmodel_init(); }", level)                                                       # the gun view comes back on a put down
+        self.assertIn("{ skull_held=0;skull_two=0;skull_drop_seen=1;viewmodel_init(); }", level)                                                       # the gun view comes back on a put down
         self.assertIn("int weapon_melee_begin_with(weapon_t *w, int zoomed, const wpn_melee_t *m)", weapon)
         self.assertIn("if (!own && ((d->flags & WPN_FLAG_PREVENTS_MELEE)", weapon)   # the gun's flags do not gate the ball's blow
 
@@ -236,7 +236,7 @@ class SkullPlaces(unittest.TestCase):
     def test_effects_sit_behind_the_one_gate(self):
         level, gameplay, weapon = read("src/level.c"), read("src/gameplay.c"), read("src/weapon.c")
         self.assertIn("static inline int skull_world_ok(void) { return campaign_mode && !firefight_mode && !mp_mode && !cinema_mode; }", level)
-        self.assertIn("static inline int skull_on(unsigned skull) { return skull_world_ok() && (profile.p.skulls_selected & PRF_SKULL_SHIPPED) >> skull & 1u; }", level)
+        self.assertIn("static inline int skull_on(unsigned skull) { return skull_world_ok() && ((profile.p.skulls_selected | (skull_all_on() ? PRF_SKULL_MASK : 0u)) & PRF_SKULL_SHIPPED) >> skull & 1u; }", level)   # #473: + ALL SKULLS
         self.assertIn("enum { SKULL_BANDANNA = 0, SKULL_GRUNT = 1, SKULL_MYTHIC = 3, SKULL_BOOM = 4, SKULL_FAMINE = 5, SKULL_PINATA = 6 };", level)
         self.assertIn("gameplay_set_skulls((skull_on(SKULL_MYTHIC) ? GP_SKULL_MYTHIC : 0u) | (skull_on(SKULL_BOOM) ? GP_SKULL_BOOM : 0u));", level)
         self.assertEqual(level.count("skull_frame();"), 2)   # video_apply_options (before the first spawn) and the top of each gameplay update

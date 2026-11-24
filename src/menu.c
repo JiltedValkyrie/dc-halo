@@ -307,7 +307,7 @@ int menu_dbg_row_locked(int row) {   /* her order 2026-11-05: a match shows debu
         case VROW_DEBUG_AI_MOVE_HZ: case VROW_DEBUG_DETOUR_MEMO: case VROW_DEBUG_AI_UNREACHABLE: case VROW_DEBUG_AI_SWARM: case VROW_DEBUG_AI_DETOUR_BUDGET: case VROW_DEBUG_AI_SKIP_ASYNC: case VROW_DEBUG_BSP_CHUNKS:   /* #441 */
         case VROW_DEBUG_CTL_A: case VROW_DEBUG_CTL_B: case VROW_DEBUG_CTL_C: case VROW_DEBUG_CTL_D: case VROW_DEBUG_CTL_SECOND: case VROW_DEBUG_CTL_SUBS:   /* #442: read only, greyed in a match like every row that is not DEBUG INFORMATION */
         case VROW_TOOL_TELEPORT: case VROW_TOOL_NEXT: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT:
-        case VROW_TOOL_GIVE_SHIELD: case VROW_TOOL_GIVE_CAMO: case VROW_TOOL_THEATRE: case VROW_SKULL_GRUNT: return 1;
+        case VROW_TOOL_GIVE_SHIELD: case VROW_TOOL_GIVE_CAMO: case VROW_TOOL_THEATRE: case VROW_SKULL_GRUNT: case VROW_SKULL_ALL: return 1;
         default: return 0;
     }
 #else
@@ -348,7 +348,7 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO },   /* TOOLS */
     { VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE, VROW_DEBUG_AI_SWARM, VROW_DEBUG_AI_DETOUR_BUDGET, VROW_DEBUG_AI_SKIP_ASYNC, VROW_DEBUG_BSP_CHUNKS },   /* AI (#441; off in a match, greyed) */
     { VROW_DEBUG_CTL_A, VROW_DEBUG_CTL_B, VROW_DEBUG_CTL_C, VROW_DEBUG_CTL_D, VROW_DEBUG_CTL_SECOND, VROW_DEBUG_CTL_SUBS },   /* CONTROLLERS (#442; information only, read in a match too) */
-    { VROW_SKULL_GRUNT },   /* SKULLS (off in a match, greyed) */
+    { VROW_SKULL_GRUNT, VROW_SKULL_ALL },   /* SKULLS (off in a match, greyed) */
 };
 #if SHADERS_TEST
 const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 3, 4, 4, 9, 7, 2, 8, 8, 7, 6, 1 };
@@ -384,7 +384,7 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE, VROW_DEBUG_AI_SWARM, VROW_DEBUG_AI_DETOUR_BUDGET, VROW_DEBUG_AI_SKIP_ASYNC, VROW_DEBUG_BSP_CHUNKS },   /* AI (#441): MOVE HZ, DETOUR MEMO, UNREACHABLE, INFECTION SWARM, DETOUR BUDGET, SKIP ASYNC, session only */
     { VROW_DEBUG_CTL_A, VROW_DEBUG_CTL_B, VROW_DEBUG_CTL_C, VROW_DEBUG_CTL_D, VROW_DEBUG_CTL_SECOND, VROW_DEBUG_CTL_SUBS },   /* CONTROLLERS (#442): what Maple answers, live, read only */
     PVR_FX_TAB_ROWS
-    { VROW_SKULL_GRUNT },   /* SKULLS */
+    { VROW_SKULL_GRUNT, VROW_SKULL_ALL },   /* SKULLS */
 };
 #if SHADERS_TEST
 const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 3 + PVR_FX_CAMERA_N, 5, 6, 11, 9, 11, 11, 10, 7, 6, PVR_FX_TAB_COUNTS 1 };   /* the test image's EFFECTS has no BLOOM / GODRAYS rows (11 + 2 would pass VIDEO_TAB_MAX_ROWS) */
@@ -892,6 +892,7 @@ void menu_sanitize(menu_t *m) {
     m->video.debug_all_cards = menu_dev_image && m->video.debug_all_cards != 0;
     m->video.debug_upfails = menu_dev_image && m->video.debug_upfails != 0;
     m->video.debug_serial = menu_dev_image && m->video.debug_serial != 0;
+    m->video.skull_all = menu_dev_image && m->video.skull_all != 0;   /* #473 ALL SKULLS: dev images only, session only */
     m->video.skull_party = m->video.skull_party != 0;   /* SKULLS tab (DEBUG page): a session-only dev override, not saved; level.c skull_party_on() also needs menu_dev_image */
     m->video.debug_bits = menu_dev_image ? m->video.debug_bits & MENU_DBG_ALL : 0u;
     m->video.debug_ladder = menu_dev_image ? clamp(m->video.debug_ladder, 0, MENU_DBG_LADDER_STEPS - 1) : 0;
@@ -1692,7 +1693,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         return MENU_SILENT;
     }
     if (m->page == PAGE_SKULLS) {   /* #33: the shipped skulls; a found one is selectable (A or LEFT / RIGHT flips ON / OFF), an unfound one shows ? and the cursor skips it. A changed selection is written when the page is left. */
-        const unsigned rows = profile_skull_rows();
+        const unsigned skull_rows = profile_skull_rows(), rows = skull_rows + 1u;   /* #473: the last row is HEAD START (a Headhunter reward, session only) */
         if (pressed & INPUT_BACK) {
             if (profile.select_dirty && !profile.write_pending) { profile.write_pending = 1; profile.saving_drawn = 0; }   /* prf_leave_page: the SAVING corner shows over EXTRAS, the next frame writes, input is shut until then (main.c) */
             m->page = PAGE_EXTRAS;
@@ -1702,9 +1703,14 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             unsigned row = m->skull_row;
             for (unsigned n = 0; n < rows; n++) {   /* the next found skull in that direction; none found: the cursor stays */
                 row = (row + ((movement & INPUT_DOWN) ? 1u : rows - 1u)) % rows;
-                if (profile.p.skulls_found >> profile_skull_at(row) & 1u) { m->skull_row = (uint8_t)row; return MENU_MOVE; }
+                if (row == skull_rows ? profile_head_start_unlocked() != 0 : (profile.p.skulls_found >> profile_skull_at(row) & 1u) != 0u) { m->skull_row = (uint8_t)row; return MENU_MOVE; }   /* a locked HEAD START is skipped like an unfound skull */
             }
             return MENU_SILENT;
+        }
+        if (m->skull_row == skull_rows) {   /* HEAD START: A or LEFT / RIGHT flips it, once Headhunter is earned; not written to the card (profile_save.h head_start) */
+            if (!profile_head_start_unlocked() || !((pressed & INPUT_ACCEPT) || (movement & (INPUT_LEFT|INPUT_RIGHT)))) return MENU_SILENT;
+            profile.head_start ^= 1u;
+            return MENU_ACCEPT;
         }
         const int skull = profile_skull_at(m->skull_row);
         if (skull < 0 || !(profile.p.skulls_found >> skull & 1u)) return MENU_SILENT;
@@ -2891,6 +2897,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case VROW_DEBUG_ALL_CARDS: if (!menu_dev_image) return MENU_SILENT; m->video.debug_all_cards ^= 1; break;
             case VROW_DEBUG_UPFAILS: if (!menu_dev_image) return MENU_SILENT; m->video.debug_upfails ^= 1; break;
             case VROW_DEBUG_SERIAL: if (!menu_dev_image) return MENU_SILENT; m->video.debug_serial ^= 1; break;
+            case VROW_SKULL_ALL: if (!menu_dev_image) return MENU_SILENT; m->video.skull_all ^= 1; break;   /* #473: session only; the campaign reads it at once (level.c video_apply_options) */
             case VROW_SKULL_GRUNT: m->video.skull_party ^= 1; break;   /* LEFT / RIGHT / A all flip it; the campaign reads it at once (level.c video_apply_options) */
             case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_KEEPNAMES: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS:
             case VROW_CMP_BALANCED: case VROW_CMP_SPHERE: case VROW_TOOL_GOD: case VROW_TOOL_FREEZE: case VROW_TOOL_VIS: case VROW_TOOL_LIFT: case VROW_CMP_PERCEPTION: case VROW_CMP_BOULDER_HULLS: case VROW_CMP_REJECT_OFF: case VROW_CMP_KEEP_ON: case VROW_DEBUG_GRENADE_FLEE: case VROW_DEBUG_DETOUR_MEMO: case VROW_DEBUG_AI_UNREACHABLE: case VROW_DEBUG_AI_SWARM: case VROW_DEBUG_AI_DETOUR_BUDGET: case VROW_DEBUG_AI_SKIP_ASYNC: case VROW_DEBUG_BSP_CHUNKS: {

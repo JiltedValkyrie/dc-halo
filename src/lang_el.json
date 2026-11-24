@@ -2166,6 +2166,10 @@
    "tr": "Όμορφο, από κινούμενο αυτοκίνητο!"
   },
   {
+   "text": "Begin each campaign level holding the Boom skull.",
+   "tr": "Ξεκίνα κάθε πίστα της εκστρατείας κρατώντας το skull Boom."
+  },
+  {
    "text": "Begin the level with the options below.",
    "tr": "Ξεκίνα το επίπεδο με τις παρακάτω επιλογές."
   },
@@ -5596,6 +5600,10 @@
   {
    "text": "HAVE SURVIVED. A SHELL OF IT",
    "tr": "ΕΧΟΥΝ ΕΠΙΖΗΣΕΙ. ΕΝΑ ΚΕΛΥΦΟΣ ΤΟΥ"
+  },
+  {
+   "text": "HEAD START",
+   "tr": "ΠΡΟΝΟΜΙΟ"
   },
   {
    "text": "HEAD-TO-HEAD (IP)",

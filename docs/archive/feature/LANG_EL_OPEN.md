@@ -33,3 +33,6 @@ Greek is switched off: her boot showed it garbled on hardware (cause not known; 
 
 ## Update 2026-11-23 (connect-first: the "Still connecting" pop-up, F-NET-STARTING-REFUSAL)
 - "Still connecting. Try again in a moment." = "Ακόμα συνδέεται. Δοκίμασε σε λίγο." (UNSURE: a native sentence written without a native read; the register and the wording are for a later native pass).
+
+## Update 2026-11-23 (#473 HEAD START, F-SKULLBASHER P3)
+- "HEAD START" (SKULLS page row) = "ΠΡΟΝΟΜΙΟ" (UNSURE: "privilege", the weakest of the eight; the sense is a start ahead, not a right; a later native read may pick a better word). Not a gate (Lead, her translations rule 2026-11-16).

@@ -154,6 +154,7 @@ typedef struct {
     int debug_ship_cards, debug_all_cards, debug_upfails;
     int skull_party;    /* SKULLS tab, GRUNT BIRTHDAY PARTY (GitHub #33, 2026-11-06): a dev-image override that acts as if the Grunt Birthday Party skull were ON (headshot confetti and the
                          * party fanfare). Session only: HALOCFG byte 327 bit 7 is RETIRED (never written, ignored on read); the campaign only (never a match, FIREFIGHT or a cutscene), level.c skull_party_on */
+    int skull_all;      /* SKULLS tab, ALL SKULLS (#473 F-SKULLBASHER, dev images only): every shipped skull's effect ON at once, the Boom skull in hand at each campaign start and the skull grenade ready (level.c skull_all_on); session only, never saved (settings.c); it touches no profile mask, so achievements and finds stay ON (she wants to test them) */
     int debug_serial;   /* SERIAL LOG: flips the image's QUIET / FULL default (serial_tier.h), this session only (settings.c never saves it) */
     /* the rest of the DEBUG, COMPARE and TOOLS tabs (dev images only): MENU_DBG_* bits (settings bytes 322 bits 5-7 and 323), debug_ladder FORCE RAM LADDER 0 OFF,
      * 1 L1, 2 L1+L2, 3 L1+L2+L4 (byte 322 bits 3-4) */
@@ -382,6 +383,7 @@ typedef enum {
     , VROW_BRIGHTNESS, VROW_CONTRAST   /* CAMERA (VIDEO BRIGHTNESS / CONTRAST, video_grade.h, #307): after the campaign rows; the PVR_FX_ROW_ENUM ids (dev images) come two later than before: nothing stores a row id (settings.c saves values, not rows; m->video_row is a position, the tab tables name the ids by name) */
     , VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE, VROW_DEBUG_AI_SWARM, VROW_DEBUG_AI_DETOUR_BUDGET, VROW_DEBUG_AI_SKIP_ASYNC, VROW_DEBUG_BSP_CHUNKS   /* AI (#441; BSP CHUNKS F-BSP-CHUNKS, the campaign ELF's table only): after every id that existed */
     , VROW_DEBUG_CTL_A, VROW_DEBUG_CTL_B, VROW_DEBUG_CTL_C, VROW_DEBUG_CTL_D, VROW_DEBUG_CTL_SECOND, VROW_DEBUG_CTL_SUBS   /* CONTROLLERS (#442, read only, both ELFs' tables): after every id that existed */
+    , VROW_SKULL_ALL   /* SKULLS (DEBUG page): ALL SKULLS dev override (#473), session only; after every id that existed */
     , VROW_DIFFRACTION, VROW_NORMAL_MAPS   /* EFFECTS (her spec 2026-11-20, the SH4DER subset only): DIFFRACTION (child of GODRAYS) and NORMAL MAPS; after every id that existed */
     PVR_FX_ROW_ENUM   /* #303 SH4DER (DEBUG page, the campaign ELF acts; a match locks them). TOOLS: DIRECT RENDER (#278, the campaign ELF's table only, last); LOOK DIAGONAL (#266 b3, the campaign ELF's table only, last). RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last of the rows that existed then (BRIGHTNESS / CONTRAST were added before PVR_FX_ROW_ENUM, so its ids moved by 2; nothing stores an id) */
 } video_row_id_t;

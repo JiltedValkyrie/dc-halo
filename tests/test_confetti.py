@@ -153,7 +153,7 @@ class ConfettiOption(unittest.TestCase):
         self.assertIn("Grunt headshots burst into confetti and cheers.", DRAW)
         self.assertIn("case VROW_SKULL_GRUNT: m->video.skull_party ^= 1; break;", MENU)
         self.assertIn("m->video.skull_party = m->video.skull_party != 0;", MENU)
-        self.assertEqual(2, len(re.findall(r"\{ VROW_SKULL_GRUNT \}", MENU)))   # the campaign table and the match table
+        self.assertEqual(2, len(re.findall(r"\{ VROW_SKULL_GRUNT, VROW_SKULL_ALL \}", MENU)))   # the campaign table and the match table
 
     def test_note_fits_the_menu_rule(self):
         note = "Grunt headshots burst into confetti and cheers."

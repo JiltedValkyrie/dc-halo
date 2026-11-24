@@ -1258,6 +1258,10 @@
    "tr": "Bandana"
   },
   {
+   "text": "Begin each campaign level holding the Boom skull.",
+   "tr": "Comece cada fase da campanha com a caveira \"Kabum\" na mão."
+  },
+  {
    "text": "Begin the level with the options below.",
    "tr": "Comece a fase com as opções abaixo."
   },
@@ -3013,6 +3017,10 @@
   {
    "text": "HAVE SURVIVED. A SHELL OF IT",
    "tr": "TER SOBREVIVIDO. UMA CASCA DELE"
+  },
+  {
+   "text": "HEAD START",
+   "tr": "VANTAGEM"
   },
   {
    "text": "HEAD-TO-HEAD (IP)",

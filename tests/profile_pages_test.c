@@ -133,6 +133,38 @@ int main(int argc, char **argv) {
     CHECK(press(&m, INPUT_BACK, now += 400) == MENU_BACK && m.page == PAGE_EXTRAS && !profile.write_pending && !profile.saving_drawn);
     draw(&m, now);
     CHECK(count("SAVING") == 0);
+    {   /* #473 HEAD START: the last row of the page, faint with no value until Headhunter is earned (the cursor skips it), then ON / OFF, session only (never packed or written) */
+        const prf_t kept = profile.p;
+        profile.head_start = 0;
+        profile.p.skulls_selected = 0;   /* an earlier step left Boom ON */
+        profile.p.ach &= ~(1u << PRF_A_HEADHUNTER);
+        profile.p.skulls_found = PRF_SKULL_SHIPPED;
+        m.page = PAGE_SKULLS; m.skull_row = 5;   /* the last skull row */
+        draw(&m, now);
+        CHECK(count("HEAD START") == 1 && count("Begin each campaign level") == 0 && !profile_head_start_unlocked() && !profile_head_start_on());
+        CHECK(press(&m, INPUT_DOWN, now += 400) == MENU_MOVE && m.skull_row == 0);   /* locked: the cursor wraps past it */
+        m.skull_row = 6;   /* even if it got there */
+        CHECK(press(&m, INPUT_ACCEPT, now += 400) == MENU_SILENT && !profile.head_start);
+        profile.head_start = 1;
+        CHECK(!profile_head_start_on());   /* a stale ON without Headhunter does nothing */
+        profile.head_start = 0;
+        profile.p.ach |= 1u << PRF_A_HEADHUNTER;
+        m.skull_row = 5;
+        CHECK(press(&m, INPUT_DOWN, now += 400) == MENU_MOVE && m.skull_row == 6);
+        draw(&m, now);
+        CHECK(count("HEAD START") == 1);
+        CHECK(count("Begin each campaign level holding the") == 1 && count("Boom skull.") == 1);   /* the note wraps at the card width */
+        CHECK(profile_head_start_unlocked() && !profile_head_start_on());
+        CHECK(press(&m, INPUT_ACCEPT, now += 400) == MENU_ACCEPT && profile.head_start == 1 && profile_head_start_on());
+        CHECK(!profile.select_dirty && !profile.dirty && !profile.write_pending && profile.p.skulls_selected == 0u && profile_may_earn());   /* session only; no skull selected, achievements stay on */
+        CHECK(press(&m, INPUT_RIGHT, now += 400) == MENU_ACCEPT && profile.head_start == 0);
+        CHECK(press(&m, INPUT_LEFT, now += 400) == MENU_ACCEPT && profile.head_start == 1);
+        CHECK(press(&m, INPUT_DOWN, now += 400) == MENU_MOVE && m.skull_row == 0);   /* wraps to the first skull */
+        CHECK(press(&m, INPUT_UP, now += 400) == MENU_MOVE && m.skull_row == 6);
+        profile.head_start = 0;
+        profile.p = kept;
+        press(&m, INPUT_BACK, now += 400);
+    }
     {   /* a locked profile (a DEBUG row was used) still turns a skull OFF from the page */
         profile.debug_cheating = 1;
         m.page = PAGE_SKULLS; m.skull_row = 3;

@@ -2166,6 +2166,10 @@
    "tr": "Bellissimo, da un'auto in corsa!"
   },
   {
+   "text": "Begin each campaign level holding the Boom skull.",
+   "tr": "Inizia ogni livello della campagna con il teschio Boom in mano."
+  },
+  {
    "text": "Begin the level with the options below.",
    "tr": "Inizia il livello con le opzioni qui sotto."
   },
@@ -5598,6 +5602,10 @@
   {
    "text": "HAVE SURVIVED. A SHELL OF IT",
    "tr": "SOPRAVVISSUTO. UN GUSCIO DI ESSO"
+  },
+  {
+   "text": "HEAD START",
+   "tr": "VANTAGGIO"
   },
   {
    "text": "HEAD-TO-HEAD (IP)",
