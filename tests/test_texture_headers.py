@@ -389,7 +389,7 @@ def build_source():
     s = next(i for i, l in enumerate(kos) if l.startswith("void pvr_poly_compile"))
     e = next(i for i, l in enumerate(kos) if l.startswith("void pvr_sprite_cxt_col"))
     defines = "\n".join(define_line(text, n) if n != "TEX_H" else re.search(r"^#define TEX_H\(e\).*$", text, re.M).group(0)
-                        for n in ("TEX_H", "TEX_FMT_BUMP", "TEX_FMT_PAL8", "TEX_PAL8_BANK", "DETAIL_BLEND_SRCCOLOR", "GALLERY_PAK_MARK", "H2_PAK_MARK", "GALLERY_SIDE_LIMIT", "FIT_MIN_SIDE", "VEHICLE_HULL_FLOOR", "UPLOAD_FAIL_LOG"))
+                        for n in ("TEX_H", "TEX_FMT_BUMP", "TEX_FMT_PAL8", "TEX_PAL8_BANK", "TEX_F_PAL0", "DETAIL_BLEND_SRCCOLOR", "GALLERY_PAK_MARK", "H2_PAK_MARK", "GALLERY_SIDE_LIMIT", "FIT_MIN_SIDE", "VEHICLE_HULL_FLOOR", "UPLOAD_FAIL_LOG"))
     end_pak = text.index("} pak_texture;") + len("} pak_texture;")
     pak = text[text.rindex("typedef struct {", 0, end_pak):end_pak]
     end_gpu = text.index("} gpu_texture;") + len("} gpu_texture;")
@@ -401,6 +401,7 @@ def build_source():
     tstart = trim.index("        if (!keep) {")
     trim_stmt = trim[tstart:trim.rindex("    }\n}")]   # the release statements of the for loop body, ends before the loop's closing brace
     slices = "\n".join([
+        brace_slice(text, "static inline unsigned tex_pal8_bank(const pak_texture *e) {"),   # #474: the skull map's PAL8 bank
         brace_slice(text, "static size_t vram_free_now(void) {"),
         brace_slice(text, "static uint32_t pvr_format(const pak_texture *e) {"),
         brace_slice(text, "static void make_headers(gpu_texture *t, const pak_texture *e) {"),
