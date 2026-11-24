@@ -121,8 +121,14 @@ enum { GP_PICKUP_HEALTH, GP_PICKUP_SHIELD, GP_PICKUP_GRENADE,
        GP_PICKUP_KINDS = GP_PICKUP_SKULL + 1 };
 /* Skulls that change the numbers in here (GitHub #33; Halo: DCE DEPARTURE, default OFF, single-player campaign only: the level passes the mask, 0 in FIREFIGHT / OUTPOST / a match).
  * MYTHIC: a Grunt, Jackal or Elite spawns with twice the body and shield vitality. BOOM: every area damage (grenades, rockets, vehicles, pops) reaches twice as far. */
-enum { GP_SKULL_MYTHIC = 1, GP_SKULL_BOOM = 2 };
+enum { GP_SKULL_MYTHIC = 1, GP_SKULL_BOOM = 2,
+       GP_SKULL_GRENADE = 4 };   /* #473 (F-SKULLBASHER): the player's grenades are SKULL grenades: set at the throw, see gameplay_skull_grenades_clear */
 void gameplay_set_skulls(unsigned mask);
+/* #473: a player grenade thrown while GP_SKULL_GRENADE is set goes off on first contact (no arming wait), is not a danger to anyone (gameplay_live_grenades skips it), blasts twice as far
+ * for 0.75 of the damage, and its GP_EVENT_EXPLOSION id carries GP_EXPLOSION_SKULL (bit 16; the definition index is id & 0xFFFF). The slot mask is module state (8 B, not in gameplay_t:
+ * the checkpoint copies the whole struct, so a field per projectile would cost twice); a revert calls gameplay_skull_grenades_clear (the in-flight ones become plain grenades). */
+#define GP_EXPLOSION_SKULL 0x10000u
+void gameplay_skull_grenades_clear(void);
 /* Powerups (OpenCE game/players.c player_handle_powerup_equipment :4398-4471, objects/damage.c object_double_charge_shield :531, units/units.c :5621-5670, ai/actor_perception.c :4181):
  * GP_PICKUP_SHIELD is the over shield: taken only at a shield of 100 % or less, it starts the over charge (shield +1/30 of its maximum a tick up to 300 %, all damage then goes to the shield),
  * above 100 % it decays 0.00074074 of the maximum a tick (damage.c :2043-2075). GP_PICKUP_CAMO sets the camo timer (every active camouflage tag: 45 s, the port does not export the tag's
@@ -814,6 +820,7 @@ void gameplay_note_shot(gameplay_t *g, int owner, unsigned volume);   /* F21-S3:
  * projectile hangs on the actor in `slot` (actors.c:1792-1804: a stuck grenade, or needles that will super-detonate). */
 int gameplay_actor_threat_facing(const gameplay_t *g, const gameplay_actor_t *actor);
 int gameplay_actor_attached_delayed(const gameplay_t *g, int slot);
+int gameplay_projectile_is_skull(const gameplay_t *g, int slot);   /* #473: 1 when projectile slot `slot` is a live skull grenade (level.c draws its pool and its model) */
 #define GP_GREN_LIVE 8   /* the grenades the AI sees at once (F-AI-GRENADE-DANGER) */
 int gameplay_live_grenades(const gameplay_t *g, uint8_t live[GP_GREN_LIVE]);   /* the pool's live, unattached grenades (frag, plasma): their projectile slots, 0..GP_GREN_LIVE */
 int gameplay_grenade_zone(const gameplay_t *g, const gameplay_actor_t *a, int slot, int proj, float out[9]);   /* the zone of projectile slot `proj` for the actor: origin, velocity (wu/tick), radius, hostility 0/1/2, ticks until it detonates (-1: its timer does not run); 0 when it is out of reach (radius + 10 wu) */

@@ -589,8 +589,10 @@ static float p_blast_dir[3];   /* the last area blast's scorch probe direction (
 static uint32_t p_sounds[64];
 static int p_sound_count;
 static uint32_t p_body_id; static int p_body_count; static float p_body_dir[3];
+static uint32_t p_explosion_id; static float p_explosion_pos[3];   /* the last GP_EVENT_EXPLOSION: its id (with GP_EXPLOSION_SKULL) and where */
 static void p_event(void *user, unsigned kind, uint32_t id, const float pos[3], const float to[3]) {
-    (void)user; (void)pos;
+    (void)user;
+    if (kind == GP_EVENT_EXPLOSION) { p_explosion_id = id; memcpy(p_explosion_pos, pos, sizeof(p_explosion_pos)); }
     if (kind == GP_EVENT_EXPLOSION) { p_explosions++; if (to[0] > 0.0f) { p_cutoff = to[0]; scorch_dir_unpack(to + 1, p_blast_dir); } if (to[0] <= 0.0f) p_needles++; if (to[0] < 0.0f) p_needles_unit++; }   /* p_cutoff / p_blast_dir: the last area blast (a needle pop has none) */
     if (kind == GP_EVENT_BODY_IMPACT) { p_body_id = id; p_body_count++; memcpy(p_body_dir, to, sizeof(p_body_dir)); }
     if (kind == GP_EVENT_SOUND && p_sound_count < 64) p_sounds[p_sound_count++] = id;
@@ -690,6 +692,89 @@ static void projectile_water(void) {
     CHECK(fabsf(water_at_z - water_z) < 0.01f, "at the plane (z %f)", water_at_z);
     CHECK(water_sounds >= 1, "the grenade's splash sound plays (%d)", water_sounds);
     gameplay_set_media(NULL);
+}
+
+/* #473 F-SKULLBASHER P4: the skull grenade. The real weapons.bin frag row (a10, b30 and c40 alike, read with tools: min 80, lo 120, hi 120, falloff 1.5, cutoff 2.5 wu, core 0.4, collision radius 0.0):
+ * thrown while GP_SKULL_GRENADE is set it goes off on first contact (no 1.5 s arming), blasts twice as far (cutoff 5.0, falloff 3.0) for 0.75 of the damage (90 at the core), is nobody's danger, and its
+ * explosion id carries GP_EXPLOSION_SKULL. With BOOM too the radius is still 2x, never 4x. */
+typedef struct { float near_dmg, far_dmg, beyond_dmg; int boom_tick, live, left; uint32_t id; float z; } skull_run_t;
+static skull_run_t skull_run(unsigned mask) {
+    skull_run_t r = { 0, 0, 0, -1, 0, 0, 0, 0 };
+    bind_weapon_tables();
+    pfixture_t f = { .floor = 1, .floor_z = -0.5f };
+    gameplay_world_t w = pworld(&f);
+    gameplay_init(&game, 1, 6);
+    gameplay_set_skulls(mask);
+    game.player.grenades = 2;
+    float near_feet[3] = { 0.8f, 0, -0.5f }, far_feet[3] = { 0, 4.0f, -0.5f }, beyond_feet[3] = { 0, -6.0f, -0.5f };
+    int a = gameplay_spawn(&game, 20, 1, 1, GP_HUNTER, GP_COVENANT, near_feet, 0);
+    int b = gameplay_spawn(&game, 21, 1, 1, GP_HUNTER, GP_COVENANT, far_feet, 0);
+    int c = gameplay_spawn(&game, 22, 1, 1, GP_HUNTER, GP_COVENANT, beyond_feet, 0);
+    game.actors[a].cooldown = game.actors[b].cooldown = game.actors[c].cooldown = 1000;
+    const float e[3] = { 0, 0, 0.3f }, d[3] = { 0, 0, -1 };
+    uint8_t live[GP_GREN_LIVE];
+    CHECK(gameplay_throw_grenade(&game, e, d) && game.player.grenades == 1, "grenade thrown");
+    r.live = gameplay_live_grenades(&game, live);
+    p_explosions = 0;
+    for (int t = 0; t < 120 && r.boom_tick < 0; t++) { pticks(1, &w); if (p_explosions) r.boom_tick = t; }
+    r.near_dmg = 300.0f - game.actors[a].health; r.far_dmg = 300.0f - game.actors[b].health; r.beyond_dmg = 300.0f - game.actors[c].health;
+    r.left = live_projectiles(); r.id = p_explosion_id; r.z = p_explosion_pos[2];
+    gameplay_set_skulls(0);
+    return r;
+}
+static void skull_grenade(void) {
+    skull_run_t plain = skull_run(0), skull = skull_run(GP_SKULL_GRENADE), both = skull_run(GP_SKULL_GRENADE | GP_SKULL_BOOM);
+    CHECK(plain.live == 1 && skull.live == 0 && both.live == 0, "a skull grenade is no danger to the AI; a plain one is (%d %d %d)", plain.live, skull.live, both.live);
+    CHECK(plain.boom_tick >= 44, "a plain frag still waits for its arming (tick %d)", plain.boom_tick);
+    CHECK(skull.boom_tick >= 0 && skull.boom_tick <= 8 && both.boom_tick >= 0 && both.boom_tick <= 8, "a skull grenade goes off on first contact, the floor 0.8 wu down (ticks %d %d)", skull.boom_tick, both.boom_tick);
+    CHECK(skull.left == 0 && both.left == 0, "and is gone");
+    CHECK((skull.id & GP_EXPLOSION_SKULL) && (both.id & GP_EXPLOSION_SKULL) && !(plain.id & GP_EXPLOSION_SKULL), "the explosion event says skull (bit 16): %x %x %x", plain.id, skull.id, both.id);
+    CHECK((skull.id & 0xFFFFu) == grenade_def_for_test(), "the definition index is still the frag's (%u)", skull.id & 0xFFFFu);
+    CHECK(fabsf(skull.z - (-0.5f + 0.05f)) < 0.02f, "the blast sits 0.05 wu off the floor, the collision radius 0 (z %f)", skull.z);
+    CHECK(skull.near_dmg > 85.0f && skull.near_dmg <= 90.01f, "0.75 of the frag's 120 at the core: about 90 (%f)", skull.near_dmg);
+    CHECK(skull.far_dmg > 55.0f && skull.far_dmg < skull.near_dmg, "4 wu out, inside the doubled cutoff 5.0, past the doubled falloff 3.0: less than the core, more than nothing (%f)", skull.far_dmg);
+    CHECK(skull.beyond_dmg == 0.0f && both.beyond_dmg == 0.0f, "6 wu out is past 5.0: with Boom too still 2x, never 4x (%f %f)", skull.beyond_dmg, both.beyond_dmg);
+    CHECK(fabsf(both.near_dmg - skull.near_dmg) < 0.5f && fabsf(both.far_dmg - skull.far_dmg) < 0.5f, "Boom adds nothing on top of a skull grenade (%f %f / %f %f)", both.near_dmg, skull.near_dmg, both.far_dmg, skull.far_dmg);
+    CHECK(plain.far_dmg == 0.0f, "the plain frag does not reach 4 wu (%f)", plain.far_dmg);
+    /* the water: it explodes on the surface, not 0.6 wu under it */
+    pfixture_t f = { .floor = 1, .floor_z = -0.9f };
+    gameplay_world_t w = pworld(&f);
+    gameplay_set_media(test_media);
+    water_z = -0.3f;
+    gameplay_init(&game, 1, 8);
+    gameplay_set_skulls(GP_SKULL_GRENADE);
+    game.player.grenades = 1;
+    const float e[3] = { 0, 0, 0.3f }, d[3] = { 0.3f, 0, -1 };
+    p_explosions = 0;
+    CHECK(gameplay_throw_grenade(&game, e, d), "thrown at the water");
+    pticks(20, &w);
+    CHECK(p_explosions == 1 && fabsf(p_explosion_pos[2] - (water_z + 0.05f)) < 0.02f, "it goes off on the water plane, 0.05 wu above it (z %f)", p_explosion_pos[2]);
+    gameplay_set_media(NULL);
+    gameplay_set_skulls(0);
+    /* the throw sets the bit, the next projectile in the slot does not inherit it, and a pool wipe clears it */
+    gameplay_init(&game, 1, 9);
+    gameplay_set_skulls(GP_SKULL_GRENADE);
+    game.player.grenades = 1;
+    CHECK(gameplay_throw_grenade(&game, e, d), "thrown, a skull grenade");
+    gameplay_set_skulls(0);
+    uint8_t live[GP_GREN_LIVE];
+    int marked = 0;
+    for (int i = 0; i < GP_MAX_PROJECTILES; i++) marked += gameplay_projectile_is_skull(&game, i);
+    CHECK(marked == 1 && !gameplay_projectile_is_skull(&game, -1) && !gameplay_projectile_is_skull(&game, GP_MAX_PROJECTILES), "level.c's draw accessor sees exactly the one (%d)", marked);
+    CHECK(gameplay_live_grenades(&game, live) == 0, "it stays a skull grenade after the skull is put down");
+    gameplay_projectiles_delete_all(&game);
+    game.player.grenades = 1;
+    CHECK(gameplay_throw_grenade(&game, e, d) && gameplay_live_grenades(&game, live) == 1, "a wipe forgets it: the next throw in the same slot is plain");
+    gameplay_set_skulls(GP_SKULL_GRENADE);
+    gameplay_projectiles_delete_all(&game);
+    game.player.grenades = 0; game.player.plasma_grenades = 1; game.player.grenade_type = 1;
+    CHECK(gameplay_throw_grenade(&game, e, d) && gameplay_live_grenades(&game, live) == 1, "the plasma grenade is never a skull grenade, the AI still sees it");
+    gameplay_projectiles_delete_all(&game);
+    game.player.grenades = 1; game.player.plasma_grenades = 0; game.player.grenade_type = 0;
+    CHECK(gameplay_throw_grenade(&game, e, d), "a skull grenade again");
+    gameplay_set_skulls(0);
+    gameplay_skull_grenades_clear();
+    CHECK(gameplay_live_grenades(&game, live) == 1, "a revert (gameplay_skull_grenades_clear) turns the ones in flight into plain grenades");
 }
 
 static void grenade_power(void) {   /* units.c:11950-11963: a grenade thrown early (the throw left before its key frame) flies at power x the throw speed + (1 - power) x 0.6..1.4 wu/s */
@@ -4537,7 +4622,7 @@ int main(int argc, char **argv) {
 #endif
     blind(); seated(); melee_fan(); perf_fidelity(); body_impact_normal();
     flood_relations(); allegiance_incidents(); allegiance_categories(); script_berserk(); flood_spawns(); flood_no_bin(); charge_rule(); flood_contact(); sentinel_volume(); sentinel_pop_test();
-    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); frag_never_attaches(); backstab(); grenade_given_back(); projectile_water(); grenade_power(); projectiles_a10(); grenade_blast_ack(); grenade_in_hand_query(); grenade_hand_release(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10();
+    if (argc > 1 && weapon_defs_load_file(argv[1]) == 0) { grenade_ai(); frag_never_attaches(); backstab(); grenade_given_back(); projectile_water(); skull_grenade(); grenade_power(); projectiles_a10(); grenade_blast_ack(); grenade_in_hand_query(); grenade_hand_release(); projectiles_bolts(); hitscan_defs(); body_impact_projectile(); impact_sounds(); ai_projectiles(); seated_passenger(); hit_contexts_a10(); combat_a10();
 #if GP_ACTOR_CAMO
         active_camo_variant();
 #endif

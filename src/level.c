@@ -7844,6 +7844,9 @@ static uint8_t skull_cheat_src;   /* #331 diag: who locked the profile first (SK
 static inline int skull_all_on(void) { return skull_all_opt && menu_dev_image && skull_world_ok(); }
 static inline int skull_on(unsigned skull) { return skull_world_ok() && ((profile.p.skulls_selected | (skull_all_on() ? PRF_SKULL_MASK : 0u)) & PRF_SKULL_SHIPPED) >> skull & 1u; }
 /* #473 HEAD START (a Headhunter reward, SKULLS page row; or the DEBUG ALL SKULLS row): the campaign level starts with the Boom skull in hand, as if just picked up. Boom here is the NAME and the drop id only (skull_on reads the SKULLS page selection, not the hold). */
+/* #473: the player's grenades are skull grenades (gameplay.c GP_SKULL_GRENADE) while she holds a skull and has picked up a second: the second-pickup mode (skull_two) or the DEBUG ALL SKULLS row */
+#define SKULL_BLAST_RGB565 0x9F89u   /* #473 the spore green (0.60 / 0.95 / 0.30, Gouache FINAL) as RGB565: 19, 60, 9: the skull grenade's light, its floor pool in flight and its blast */
+static inline int skull_grenade_mode(void) { return skull_world_ok() && ((skull_held && skull_two) || skull_all_on()); }
 static inline int skull_head_start(void) { return skull_world_ok() && (profile_head_start_on() || skull_all_on()); }
 /* GRUNT BIRTHDAY PARTY: the profile's selection like every skull, or the DEBUG SKULLS row (dev images only, session only: the dev override that puts the party on without a find). The old HALOCFG byte 327 bit 7 is retired. */
 static inline int skull_party_on(void) { return skull_on(SKULL_GRUNT) || (skull_option && menu_dev_image && skull_world_ok()); }
@@ -7871,7 +7874,7 @@ static int skull_free(unsigned skull) {
 static void skull_held_apply(void);   /* the held campaign skull into gameplay.c (defined after skull_taken) */
 static void skull_frame(void) {
     skull_held_apply();
-    gameplay_set_skulls((skull_on(SKULL_MYTHIC) ? GP_SKULL_MYTHIC : 0u) | (skull_on(SKULL_BOOM) ? GP_SKULL_BOOM : 0u));
+    gameplay_set_skulls((skull_on(SKULL_MYTHIC) ? GP_SKULL_MYTHIC : 0u) | (skull_on(SKULL_BOOM) ? GP_SKULL_BOOM : 0u) | (skull_grenade_mode() ? GP_SKULL_GRENADE : 0u));
     if (!skull_on(SKULL_BANDANNA) || gameplay.player.dead) return;
     weapon_bandanna_refill(&weapon);   /* weapon.c: every carried gun's reserve full, batteries fresh; the magazine and the reload are the game's own */
     gameplay.player.grenades = GP_GRENADE_MAX; gameplay.player.plasma_grenades = GP_GRENADE_MAX;   /* ... and a throw never finds the count short (gameplay_throw_grenade_power decrements, this puts it back) */
@@ -9725,8 +9728,9 @@ static int skull_art_wanted(void) {
     if (!campaign_mode || firefight_mode || mp_mode) return 0;
     return skull_place_next(NULL) != NULL || skull_head_start() || (skull_held && (int)skull_carry_map == (int)map_current());   /* #473: HEAD START starts every level with the skull in hand, so the art loads on every campaign map; #214: a skull carried into a BSP with no place keeps its model (her a30_a -> a30_b: the hand was empty) */
 }
-static void skull_art_put(const float pos[3], float yaw) {
-    if (skull_art_used >= SKULL_ART_PLACE || placement_count >= placement_capacity) return;   /* the reserved slots only: a dropped skull never eats a vehicle's or a rider's */
+static uint64_t skull_nade_art;   /* #473: bit n = projectile slot n is a skull grenade whose model skull_art_sync placed this frame (draw_projectiles then leaves the frag's card out); 8 B */
+static int skull_art_put(const float pos[3], float yaw) {
+    if (skull_art_used >= SKULL_ART_PLACE || placement_count >= placement_capacity) return 0;   /* the reserved slots only: a dropped skull never eats a vehicle's or a rider's */
     skull_art_used++;
     placement_t *p = &placements[placement_count++];
     memset(p, 0, sizeof(*p));
@@ -9735,8 +9739,10 @@ static void skull_art_put(const float pos[3], float yaw) {
     rotation(yaw, 0.0f, 0.0f, p->r);
     p->anim.anim = -1;
     placement_visibility(p);
+    return 1;
 }
 static void skull_art_sync(void) {
+    skull_nade_art = 0;
     if (skull_art_tag == UINT32_MAX || !skull_world_ok() || cinematic_on) return;
     if (!skull_art_bound) {   /* the first frame: the parked row's model (load_models may skip a row) */
         skull_art_bound = 1;
@@ -9749,6 +9755,15 @@ static void skull_art_sync(void) {
     if (skull_art_model < 0) return;
     skull_art_used = 0;
     const float spin = (float)(gameplay.tick % 300u) * (6.2831853f / 300.0f);
+    {   /* #473 the skull grenade: the held skull's model (Gouache: as is, no glow, trail or tint) flies the frag's own arc, turning the frag card's way; first, so a place or a dropped skull never takes its slot */
+        const float frac = shz_saturatef(gameplay.accumulator * 30.0f);
+        for (int i = 0; i < GP_MAX_PROJECTILES; i++) {
+            if (!gameplay_projectile_is_skull(&gameplay, i)) continue;
+            const gameplay_projectile_t *g = &gameplay.projectiles[i];
+            const float at[3] = { shz_lerpf(g->prev[0], g->pos[0], frac), shz_lerpf(g->prev[1], g->pos[1], frac), shz_lerpf(g->prev[2], g->pos[2], frac) };
+            if (skull_art_put(at, shz_fmodf((float)(gameplay.tick * 3u + (unsigned)i * 7u) * 0.35f, 6.2831853f))) skull_nade_art |= 1ull << (unsigned)i;
+        }
+    }
     for (const skull_place_t *s = skull_place_next(NULL); s; s = skull_place_next(s)) {
         const float dx = s->pos[0] - cam[0], dy = s->pos[1] - cam[1], dz = s->pos[2] - cam[2];
         if (shz_mag_sqr3f(dx, dy, dz) > SKULL_SEE_REACH * SKULL_SEE_REACH || !skull_free(s->skull)) continue;
@@ -15689,15 +15704,17 @@ static void floor_quad_at(const float c[3], const float n[3], float half, float 
  * OBJECT LIGHTING LIGHTS modes) and puts one additive floor quad under the blast (the ground within BLAST_FLOOR_HALF wu, blast_floors_draw). Never in the bump pass (the keep pool is 3.5 wu). At most
  * BLAST_LIGHTS_MAX alive, the oldest gives way. Halo: DCE DEPARTURE (F-GRENADE-LIGHTS): CE lights the world's lightmaps / dynamic lights; the floor quad is the port's cheap stand-in (VRAM 0, the sun texture). */
 #define BLAST_LIGHTS_MAX 2
-#define BLAST_FLOOR_HALF 6.0f   /* the quad's half size in wu (the light's radius is 10). Gouache 2026-11-23: the sun texture alpha is 1 - smoothstep(0.05..1) of the radius, so half strength lands at 3 wu, 0.09 at 5 wu and 0 at 6 wu: dark well before the 10 wu edge */
+#define BLAST_FLOOR_HALF 6.0f   /* (the frag and plasma half; #473: blast_def[].half, 9 for a skull grenade) the quad's half size in wu (the light's radius is 10). Gouache 2026-11-23: the sun texture alpha is 1 - smoothstep(0.05..1) of the radius, so half strength lands at 3 wu, 0.09 at 5 wu and 0 at 6 wu: dark well before the 10 wu edge */
 #define BLAST_FLOOR_LEVEL 0.4f   /* the peak (was 0.5, a flat sheet that burned a bright floor to one tone; Gouache 2026-11-23: 0.4, back to 0.3 if it flattens the tiles on a bright floor) */
+#define SKULL_BLAST_HALF 9.0f   /* #473: the skull grenade's quad half (Gouache FINAL: half strength 4.5 wu, zero at 9, not 12). The fallback if the boot gate fails is 6 wu (BLAST_FLOOR_HALF) with the green alone: change this one number */
 #define BLAST_CORE_HALF 1.5f   /* the hot centre: a second small sun quad over the first (Gouache 2026-11-23), +BLAST_CORE_LEVEL of the light's colour x its level */
 #define BLAST_CORE_LEVEL 0.2f
 typedef struct { float pos[3], quad[4][3], core[4][3]; uint32_t tick; uint8_t kind, live, floor; } blast_light_t;
 static blast_light_t blast_lights[BLAST_LIGHTS_MAX];
-static const struct { float rgb[3], radius; uint16_t ticks; uint8_t late; } blast_def[2] = {
-    { { 1.0f, 0.808f, 0.357f }, 10.0f, 45, 0 },   /* frag, falloff linear */
-    { { 0.525f, 0.953f, 0.976f }, 10.0f, 30, 1 },   /* plasma, falloff late */
+static const struct { float rgb[3], radius; uint16_t ticks; uint8_t late; float half; } blast_def[3] = {
+    { { 1.0f, 0.808f, 0.357f }, 10.0f, 45, 0, BLAST_FLOOR_HALF },   /* frag, falloff linear */
+    { { 0.525f, 0.953f, 0.976f }, 10.0f, 30, 1, BLAST_FLOOR_HALF },   /* plasma, falloff late */
+    { { 0.60f, 0.95f, 0.30f }, 10.0f, 45, 0, SKULL_BLAST_HALF },   /* #473 the skull grenade: spore green (Gouache FINAL), the frag's 45 ticks and linear fall; the quad half 9 wu (half strength 4.5 wu, zero at 9) */
 };
 /* 0 (gone) .. 1 (the instant of the blast): linear falls straight, late stays bright and drops at the end. */
 static float blast_level(const blast_light_t *b) {
@@ -15707,11 +15724,12 @@ static float blast_level(const blast_light_t *b) {
     return blast_def[b->kind].late ? 1.0f - x * x : 1.0f - x;
 }
 /* GP_EVENT_EXPLOSION of projectile definition `def` at `pos`: a grenade's blast starts its light (any other projectile: none). */
-static void blast_light_note(unsigned def, const float pos[3]) {
+static void blast_light_note(unsigned def, const float pos[3], int skull) {
     if (cinema_mode) return;
     const wpn_grenade_def_t *g0 = weapon_grenade(0), *g1 = weapon_grenade(1);
-    const int kind = g0 && def == g0->projectile_def ? 0 : g1 && def == g1->projectile_def ? 1 : -1;
+    int kind = g0 && def == g0->projectile_def ? 0 : g1 && def == g1->projectile_def ? 1 : -1;
     if (kind < 0) return;
+    if (skull && kind == 0) kind = 2;   /* #473: the frag a skull grenade (gameplay.c GP_EXPLOSION_SKULL) */
     int at = -1;
     for (int k = 0; k < BLAST_LIGHTS_MAX && at < 0; k++) if (!blast_lights[k].live || blast_level(&blast_lights[k]) <= 0.0f) at = k;
     if (at < 0) { at = 0; for (int k = 1; k < BLAST_LIGHTS_MAX; k++) if (blast_lights[k].tick < blast_lights[at].tick) at = k; }
@@ -15725,7 +15743,7 @@ static void blast_light_note(unsigned def, const float pos[3]) {
     float end[3] = { pos[0], pos[1], pos[2] - 3.0f };   /* the floor under the blast: one trace a blast */
     if (coll_loaded() && coll_trace(pos, end, 0, &hit) && hit.fraction < 1.0f && hit.normal[2] >= 0.65f) {
         float c[3] = { shz_lerpf(pos[0], end[0], hit.fraction) + hit.normal[0] * 0.008f, shz_lerpf(pos[1], end[1], hit.fraction) + hit.normal[1] * 0.008f, shz_lerpf(pos[2], end[2], hit.fraction) + hit.normal[2] * 0.008f };
-        floor_quad_at(c, hit.normal, BLAST_FLOOR_HALF, b->quad);
+        floor_quad_at(c, hit.normal, blast_def[kind].half, b->quad);
         floor_quad_at(c, hit.normal, BLAST_CORE_HALF, b->core);
         b->floor = 1;
     }
@@ -15885,7 +15903,7 @@ static void muzzle_lights_push(void) {
 }
 #else
 #define muzzle_lights_push() ((void)0)
-#define blast_light_note(def, pos) ((void)0)
+#define blast_light_note(def, pos, skull) ((void)0)
 static void muzzle_lights_forget(void) { memset(muzzle_lights, 0, sizeof(muzzle_lights)); }   /* the MP image keeps the player's shot only */
 static void muzzle_glow_object(const float c[3], float r, objlight_lighting_t *L, float gain) { (void)c; (void)r; (void)L; (void)gain; }
 static int muzzle_reaches(const float c[3], float r) { (void)c; (void)r; return 0; }
@@ -23264,6 +23282,7 @@ static void draw_projectiles(void) {
         const gameplay_projectile_t *p = &gameplay.projectiles[i];
         const wpn_projectile_def_t *d = p->active ? weapon_projectile(p->def) : NULL;
         if (!d || (d->render_class == WPN_RENDER_BULLET && !firefight_mode)) continue;   /* FIREFIGHT draws an actor's bullet too (a bullet is not drawn at all in the campaign) */
+        if ((skull_nade_art >> (unsigned)i) & 1ull) continue;   /* #473: a skull grenade is the skull model (skull_art_sync), not the frag's card */
         float head[3], tail[3];
         for (int k = 0; k < 3; k++) head[k] = shz_lerpf(p->prev[k], p->pos[k], frac);
         float speed = shz_sqrtf(shz_mag_sqr3f(p->vel[0], p->vel[1], p->vel[2]));
@@ -24422,7 +24441,7 @@ static void draw_plasma_floor(void) {
             plasma_floor[i].slot=chosen[i];plasma_floor[i].serial=p->serial;
             const wpn_projectile_def_t *lit = weapon_projectile(p->def);
             const float lit_scale = 0.65f*(1.0f-hit.fraction);
-            plasma_floor[i].colour=0xff000000u | energy_shot_rgb(needle_candidate(lit->render_class,lit->area_cutoff),lit->light_rgb565,lit_scale);
+            plasma_floor[i].colour=0xff000000u | energy_shot_rgb(needle_candidate(lit->render_class,lit->area_cutoff),gameplay_projectile_is_skull(&gameplay,chosen[i]) ? SKULL_BLAST_RGB565 : lit->light_rgb565,lit_scale);   /* #473: a skull grenade's pool under it is the spore green, not the frag's warm */
         }
     }
     for(int i=0;i<PLASMA_FLOOR_SLOTS && verts_left>12;i++) {
@@ -33375,7 +33394,7 @@ static int restore_checkpoint(void) {
     campaign_music=checkpoint.music;campaign_music_volume=checkpoint.music_volume;campaign_music_alt=checkpoint.music_alt;
     player_head=checkpoint.head;player_fall=checkpoint.fall;player_grounded=checkpoint.grounded;
     hud_hide=checkpoint.hud_hide;hud_blink=checkpoint.hud_blink;
-    skull_held=checkpoint.skull_held;skull_two=0;if(skull_held) skull_carry_map=(int8_t)map_current();
+    skull_held=checkpoint.skull_held;skull_two=0;gameplay_skull_grenades_clear();if(skull_held) skull_carry_map=(int8_t)map_current();
     skull_rush_end=gameplay.tick;skull_rush_last=0;   /* the skull bundle: a revert ends the pickup rush (the tick goes back); x0.5 and the reach follow skull_held at the next skull_frame */   /* F-SKULL-CARRY: in hand at the checkpoint, in hand again */
     player_input_off=checkpoint.player_input_off;cinematic_on=checkpoint.cinematic_on;look_invert_script=checkpoint.look_invert_script;player_suspended=checkpoint.player_suspended;
     player_max_body=checkpoint.player_max_body;player_max_shield=checkpoint.player_max_shield;scam=checkpoint.scam;sdead_active=sdead_on=0;   /* a revert ends camera_set_dead's camera with the timeline it belonged to */
@@ -37680,7 +37699,7 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         /* F-DECAL-SURFACE: the scorch sits ON the surface the decal's 1 wu ray meets (OpenCE decals.c:2273-2330 decal_new), none in the open; the flash and smoke stay at the centre.
          * F-DECAL-CENTRE: the ray sees the structure only and the quad shrinks to fit the surface (fx_blast) */
         fx_blast(pos,into,target[0]>0 ? target[0] : 2.5f);
-        blast_light_note(id,pos);   /* #470: a grenade's blast light (none for any other projectile) */
+        blast_light_note(id & ~GP_EXPLOSION_SKULL,pos,(id & GP_EXPLOSION_SKULL)!=0u);   /* #470: a grenade's blast light (none for any other projectile); #473: bit 16 is a skull grenade (the id is the definition index without it) */
 #if DCE_MULTIPLAYER
         if (mp_mode == 2) mp_fx_blast(pos,target[0]>0 ? target[0] : 2.5f);
 #endif

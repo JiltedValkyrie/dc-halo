@@ -126,7 +126,7 @@ class SkullPlaces(unittest.TestCase):
         self.assertIn("(p->id >> 24) == 0x54u) skull_art_put(p->pos, spin);", level)   # a dropped skull is drawn from the pool
         self.assertIn("!skull_free(s->skull)) continue;" + chr(10) + "        skull_art_put(s->pos, spin);", level)   # a place only while the skull lies there
         self.assertIn("#define SKULL_ART_SCALE 2.0f", level)
-        self.assertIn("if (skull_art_used >= SKULL_ART_PLACE || placement_count >= placement_capacity) return;", level)   # a per-frame cap on the 4 reserved slots (Parity)
+        self.assertIn("if (skull_art_used >= SKULL_ART_PLACE || placement_count >= placement_capacity) return 0;", level)   # a per-frame cap on the 4 reserved slots (Parity)
         self.assertIn("    skull_art_used = 0;" + chr(10) + "    const float spin", level)   # reset each frame
         self.assertIn("const float spin = (float)(gameplay.tick % 300u) * (6.2831853f / 300.0f);", level)   # one turn in 300 ticks = 10 s = 6 rpm (Gouache: under 10 rpm)
         sync = level[level.index("static void skull_art_sync(void) {"):]
@@ -163,7 +163,7 @@ class SkullPlaces(unittest.TestCase):
         self.assertIn("if(!campaign_mode || (int)skull_carry_map!=(int)map_current()) { skull_held=0;skull_two=0; }", level)
         self.assertIn("skull_carry_map = (int8_t)map_current();", level[level.index("static void skull_taken(unsigned skull) {"):])   # the map it was taken on
         self.assertIn("checkpoint.skull_held=skull_held;", level)                                  # a checkpoint saves it
-        self.assertIn("skull_held=checkpoint.skull_held;skull_two=0;if(skull_held) skull_carry_map=(int8_t)map_current();", level)   # a revert gives it back in hand
+        self.assertIn("skull_held=checkpoint.skull_held;skull_two=0;gameplay_skull_grenades_clear();if(skull_held) skull_carry_map=(int8_t)map_current();", level)   # a revert gives it back in hand
         self.assertIn("checkpoint.hud_blink=s->hud_blink;checkpoint.skull_held=0;", level)         # a saved game (Continue) starts with it at its place
         restore = level[level.index("static int restore_checkpoint(void) {"):]
         self.assertIn("skull_held=checkpoint.skull_held;", restore[:restore.index("\n}\n")])
@@ -238,15 +238,15 @@ class SkullPlaces(unittest.TestCase):
         self.assertIn("static inline int skull_world_ok(void) { return campaign_mode && !firefight_mode && !mp_mode && !cinema_mode; }", level)
         self.assertIn("static inline int skull_on(unsigned skull) { return skull_world_ok() && ((profile.p.skulls_selected | (skull_all_on() ? PRF_SKULL_MASK : 0u)) & PRF_SKULL_SHIPPED) >> skull & 1u; }", level)   # #473: + ALL SKULLS
         self.assertIn("enum { SKULL_BANDANNA = 0, SKULL_GRUNT = 1, SKULL_MYTHIC = 3, SKULL_BOOM = 4, SKULL_FAMINE = 5, SKULL_PINATA = 6 };", level)
-        self.assertIn("gameplay_set_skulls((skull_on(SKULL_MYTHIC) ? GP_SKULL_MYTHIC : 0u) | (skull_on(SKULL_BOOM) ? GP_SKULL_BOOM : 0u));", level)
+        self.assertIn("gameplay_set_skulls((skull_on(SKULL_MYTHIC) ? GP_SKULL_MYTHIC : 0u) | (skull_on(SKULL_BOOM) ? GP_SKULL_BOOM : 0u) | (skull_grenade_mode() ? GP_SKULL_GRENADE : 0u));", level)
         self.assertEqual(level.count("skull_frame();"), 2)   # video_apply_options (before the first spawn) and the top of each gameplay update
         self.assertIn("if (!skull_on(SKULL_BANDANNA) || gameplay.player.dead) return;", level)
         self.assertIn("weapon_bandanna_refill(&weapon);", level)
         self.assertIn("if(skull_on(SKULL_FAMINE)) { loaded/=2u; reserve/=2u; if(battery) age_q=255u-(255u-age_q)/2u; }", level)
         self.assertIn("(unsigned)dead->grenades/2u", level)
         self.assertIn("skull_mask & GP_SKULL_MYTHIC) && enemy && (a->kind == GP_GRUNT || a->kind == GP_JACKAL || a->kind == GP_ELITE)", gameplay)
-        self.assertIn("if (skull_mask & GP_SKULL_BOOM) { cutoff *= 2.0f; falloff *= 2.0f; }", gameplay)
-        self.assertIn("skull_mask = mask & (GP_SKULL_MYTHIC | GP_SKULL_BOOM);", gameplay)
+        self.assertIn("if ((skull_mask & GP_SKULL_BOOM) || area_skull) { cutoff *= 2.0f; falloff *= 2.0f; }", gameplay)
+        self.assertIn("skull_mask = mask & (GP_SKULL_MYTHIC | GP_SKULL_BOOM | GP_SKULL_GRENADE);", gameplay)
         self.assertIn("void weapon_bandanna_refill(weapon_t *w) {", weapon)
         # a skull on never costs the match, FIREFIGHT or OUTPOST anything: skull_world_ok is the only way in
         for needle in ("skull_on(SKULL_", "skull_markers_draw();"):

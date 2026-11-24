@@ -41,9 +41,9 @@ def floor_pin(level):
 def blast_pin(level):
     """The ligh tags: frag orange linear 45, plasma cyan late 30, radius 10; the blast follows the grenade definitions only."""
     return all(x in level for x in (
-        "{ { 1.0f, 0.808f, 0.357f }, 10.0f, 45, 0 },", "{ { 0.525f, 0.953f, 0.976f }, 10.0f, 30, 1 },",
-        "const int kind = g0 && def == g0->projectile_def ? 0 : g1 && def == g1->projectile_def ? 1 : -1;", "if (kind < 0) return;",
-        "blast_light_note(id,pos);", "#define blast_light_note(def, pos) ((void)0)"))
+        "{ { 1.0f, 0.808f, 0.357f }, 10.0f, 45, 0, BLAST_FLOOR_HALF },", "{ { 0.525f, 0.953f, 0.976f }, 10.0f, 30, 1, BLAST_FLOOR_HALF },",
+        "int kind = g0 && def == g0->projectile_def ? 0 : g1 && def == g1->projectile_def ? 1 : -1;", "if (kind < 0) return;",
+        "blast_light_note(id & ~GP_EXPLOSION_SKULL,pos,(id & GP_EXPLOSION_SKULL)!=0u);", "#define blast_light_note(def, pos, skull) ((void)0)"))
 
 
 def preset_pin(level, menu_h):
@@ -69,12 +69,12 @@ class Floor(unittest.TestCase):
 class Blast(unittest.TestCase):
     def test_tags_and_hook(self):
         self.assertTrue(blast_pin(LEVEL))
-        self.assertFalse(blast_pin(LEVEL.replace("10.0f, 45, 0 }", "10.0f, 30, 0 }")))   # mutation: the frag's duration
+        self.assertFalse(blast_pin(LEVEL.replace("10.0f, 45, 0, BLAST_FLOOR_HALF }", "10.0f, 30, 0, BLAST_FLOOR_HALF }")))   # mutation: the frag's duration
         self.assertFalse(blast_pin(LEVEL.replace("if (kind < 0) return;", "")))   # mutation: every projectile would flash
 
     def test_two_lights_one_trace_each(self):
         self.assertIn("#define BLAST_LIGHTS_MAX 2", LEVEL)
-        fn = block(LEVEL, "static void blast_light_note(unsigned def, const float pos[3]) {", "\n}\n")
+        fn = block(LEVEL, "static void blast_light_note(unsigned def, const float pos[3], int skull) {", "\n}\n")
         self.assertEqual(1, fn.count("coll_trace("))
         self.assertIn("#define BLAST_FLOOR_HALF 6.0f", LEVEL)   # Gouache 2026-11-23: half strength at 3 wu, dark by 6 wu (was 3 wu half size, a flat sheet)
         self.assertIn("#define BLAST_FLOOR_LEVEL 0.4f", LEVEL)   # the peak that keeps a bright floor's pattern (Gouache: 0.4)
@@ -146,7 +146,7 @@ class MpFireQuad(unittest.TestCase):
         self.assertIn("static void muzzle_lights_forget(void) { memset(muzzle_lights, 0, sizeof(muzzle_lights)); }", LEVEL)   # the MP stub clears the player's shot at a level start
 
     def test_the_rest_stays_the_campaigns(self):
-        for needle in ("static void blast_light_note(unsigned def, const float pos[3]) {", "static void blast_floors_draw(void) {", "static void muzzle_lights_push(void) {",
+        for needle in ("static void blast_light_note(unsigned def, const float pos[3], int skull) {", "static void blast_floors_draw(void) {", "static void muzzle_lights_push(void) {",
                        "static void torch_muzzle_frame(void) {", "static void muzzle_glow_object(const float c[3], float r, objlight_lighting_t *L, float gain) {"):
             self.assertTrue(campaign_only(LEVEL, LEVEL.index(needle)), needle)
         self.assertIn("#else\n#define blast_floors_draw() ((void)0)\n#endif", LEVEL)

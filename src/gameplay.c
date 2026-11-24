@@ -429,6 +429,11 @@ static void perception_forget(int slot) {
     percep_target[slot] = PERCEPTION_NO_TARGET; percep_aware[slot] = 0.0f; shot_noise_forget(slot);
     for (int i = 0; i < GP_MAX_ACTORS; i++) if (percep_target[i] == slot) { percep_target[i] = PERCEPTION_NO_TARGET; percep_aware[i] = 0.0f; }
 }
+/* #473 F-SKULLBASHER: bit n = projectile slot n holds a SKULL grenade (see gameplay_set_skulls); 8 B of module state, never saved. area_skull: detonate's blast is a skull one (area_damage reads it). */
+static uint64_t skull_nades;
+static int area_skull;
+_Static_assert(GP_MAX_PROJECTILES <= 64, "skull_nades is one bit a projectile slot");
+
 void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed) {
     perception_reset();
     gameplay_aifire_reset();
@@ -451,6 +456,7 @@ void gameplay_init(gameplay_t *g, unsigned difficulty, uint32_t seed) {
 /* cutscene/cinematics.c:196 cinematic_start -> projectiles_delete_all: nothing in flight survives into the scene */
 void gameplay_projectiles_delete_all(gameplay_t *g) {
     memset(g->projectiles, 0, sizeof(g->projectiles));
+    skull_nades = 0;
 }
 
 void gameplay_clear_actors(gameplay_t *g) {
@@ -459,6 +465,7 @@ void gameplay_clear_actors(gameplay_t *g) {
     memset(g->actors, 0, sizeof(g->actors));
     memset(g->pickups, 0, sizeof(g->pickups));
     memset(g->projectiles, 0, sizeof(g->projectiles));
+    skull_nades = 0;
     g->accumulator = 0.0f;
 }
 
@@ -982,7 +989,12 @@ static int perception_on;   /* default off: sense() is the flat 18 wu */
 static const wpn_percep_t *perception_rows_override;
 static unsigned perception_rows_override_count;
 static unsigned skull_mask;   /* gameplay_set_skulls: GP_SKULL_* the level asked for (0 outside the campaign) */
-void gameplay_set_skulls(unsigned mask) { skull_mask = mask & (GP_SKULL_MYTHIC | GP_SKULL_BOOM); }
+void gameplay_set_skulls(unsigned mask) { skull_mask = mask & (GP_SKULL_MYTHIC | GP_SKULL_BOOM | GP_SKULL_GRENADE); }
+/* #473 F-SKULLBASHER: bit n = projectile slot n holds a SKULL grenade (thrown while GP_SKULL_GRENADE was set). 8 B of module state, never saved: gameplay_fire_projectile clears its slot's bit,
+ * the pool wipes clear all, a revert calls gameplay_skull_grenades_clear. area_skull: detonate's blast is a skull one (read by area_damage). */
+static inline int skull_nade(const gameplay_projectile_t *p, const gameplay_t *g) { return (int)((skull_nades >> (unsigned)(p - g->projectiles)) & 1u); }
+void gameplay_skull_grenades_clear(void) { skull_nades = 0; }
+int gameplay_projectile_is_skull(const gameplay_t *g, int slot) { return g && slot >= 0 && slot < GP_MAX_PROJECTILES && g->projectiles[slot].active && (int)((skull_nades >> (unsigned)slot) & 1u); }
 void gameplay_set_perception(int on) { perception_on = on != 0; }
 void gameplay_set_perception_rows(const wpn_percep_t *rows, unsigned count) { perception_rows_override = rows; perception_rows_override_count = rows ? count : 0; }
 float gameplay_walk_speed(unsigned kind) { const kind_def_t *kd = kind_def(kind); return kd ? kd->speed : kind < GP_FLOODCOMBAT ? walk_speed[kind] : GP_WALK_MARINE; }
@@ -4022,6 +4034,7 @@ int gameplay_fire_projectile(gameplay_t *g, unsigned def, const float origin[3],
     if (slot < 0) return -1;
     gameplay_projectile_t *p = &g->projectiles[slot];
     memset(p, 0, sizeof(*p));
+    skull_nades &= ~(1ull << (unsigned)slot);   /* #473: a new projectile is a plain one until the throw says otherwise */
     float inv = shz_inv_sqrtf(d2);
     for (int k = 0; k < 3; k++) { p->pos[k] = p->prev[k] = origin[k]; p->vel[k] = direction[k] * inv * d->v0; }
     p->active = 1; p->def = (uint8_t)def;
@@ -4111,7 +4124,8 @@ __attribute__((noinline)) static void area_damage(gameplay_t *g, int owner, unsi
                         float lower, float lo, float hi, float falloff, float cutoff, float core, uint32_t flags, unsigned damage_slot,
                         const gameplay_world_t *world) {
     if (cutoff <= 0.0f) return;
-    if (skull_mask & GP_SKULL_BOOM) { cutoff *= 2.0f; falloff *= 2.0f; }   /* BOOM (#33): the blast reaches twice as far, the damage ramp stretched with it */
+    if ((skull_mask & GP_SKULL_BOOM) || area_skull) { cutoff *= 2.0f; falloff *= 2.0f; }   /* BOOM (#33): the blast reaches twice as far, the damage ramp stretched with it; a skull grenade (#473) the same, once: one test, so Boom and a skull grenade together are 2x, never 4x */
+    if (area_skull) { lower *= 0.75f; lo *= 0.75f; hi *= 0.75f; }   /* #473: a skull grenade hits for 0.75 of the frag's number (real weapons.bin frag: min 80, lo 120, hi 120, falloff 1.5, cutoff 2.5 wu; the blast 5.0 wu, falloff 3.0) */
     float delta = cutoff - falloff, limit2 = cutoff * cutoff;
     uint32_t source = GP_INVALID_ID;
     if (def && def->render_class == WPN_RENDER_GRENADE && owner == -1) source = GP_DAMAGE_SOURCE_FRAG_GRENADE;
@@ -4326,11 +4340,14 @@ __attribute__((noinline)) static void detonate(gameplay_t *g, gameplay_projectil
             super_done = 1;
         }
     }
+    const int skull = skull_nade(p, g);   /* #473 */
+    area_skull = skull;
     area_damage(g, p->owner, p->faction, pdef(p->def), at, min, lo, hi, falloff, cutoff, core, flags, super_done ? WPN_DAMAGE_SUPER : WPN_DAMAGE_AREA, world);
+    area_skull = 0;
     if (cutoff > 0.0f) {
         float info[3] = { cutoff, 0.0f, 0.0f };
         if (parent == GP_TARGET_NONE) scorch_dir_pack(p->into, info + 1);   /* into the surface it last struck (collide); stuck to a unit or combined: 0 0, down */
-        emit(g, world, GP_EVENT_EXPLOSION, p->def, at, info);
+        emit(g, world, GP_EVENT_EXPLOSION, p->def | (skull ? GP_EXPLOSION_SKULL : 0u), at, info);
     } else if (d->render_class == WPN_RENDER_MODEL) {   /* a needle that goes off alone (no area): the level's needle detonate (fx_needle_detonate, projectiles.c:1434-1450).
         target[0] 0 = free, its direction into the struck surface in target[1..2] as a blast's (0 0 down); target[0] -1 = stuck to a unit (no scorch: CE decals
         land on structure only, decals.c decal_new) */
@@ -4433,6 +4450,12 @@ __attribute__((noinline, optimize("O1"))) static void collide(gameplay_t *g, gam
         { response = r->potential_action; potential = 1; }
     else response = r->default_action;
     p->hit_material = hit->material < WPN_MATERIALS ? (uint8_t)(hit->material + 1u) : 0;
+    if (skull_nade(p, g)) {   /* #473: a skull grenade goes off on first contact: a wall, a floor, a body, a hull, the water plane (it explodes on the surface). The blast sits just off the struck
+        * surface: find_hit's point is the swept sphere's centre at contact (from + dir * dist) and the grenade's collision radius is 0 in every weapons.bin, so it is ON the surface; area_damage's
+        * line of sight would start inside the floor or wall */
+        response = WPN_RESP_DETONATE;
+        for (int k = 0; k < 3; k++) p->pos[k] += hit->normal[k] * (d->collision_radius + 0.05f);
+    }
     if (response == WPN_RESP_OVERPENETRATE) {
         if (hit->kind == HIT_MEDIA) {   /* :1647 through the water plane: the point goes 0.001 past it (the flag flip and the water gravity / damage range are not ported) */
             for (int k = 0; k < 3; k++) p->pos[k] -= hit->normal[k] * 0.001f;
@@ -4639,7 +4662,7 @@ int gameplay_live_grenades(const gameplay_t *g, uint8_t live[GP_GREN_LIVE]) {
     if (!g) return 0;
     for (int i = 0; i < GP_MAX_PROJECTILES && n < GP_GREN_LIVE; i++) {
         const gameplay_projectile_t *p = &g->projectiles[i];
-        if (p->active && p->action == GP_PA_NONE && !(p->flags & GP_PF_ATTACHED) && (p->def == grenade_defs[0] || p->def == grenade_defs[1])) live[n++] = (uint8_t)i;
+        if (p->active && p->action == GP_PA_NONE && !(p->flags & GP_PF_ATTACHED) && (p->def == grenade_defs[0] || p->def == grenade_defs[1]) && !skull_nade(p, g)) live[n++] = (uint8_t)i;   /* #473: a skull grenade is nobody's danger */
     }
     return n;
 }
@@ -4870,6 +4893,7 @@ int gameplay_throw_grenade_power(gameplay_t *g, const float eye[3], const float 
     if (made < 0) return 0;
     float d2 = length2(direction), inv = shz_inv_sqrtf(d2);
     gameplay_projectile_t *p = &g->projectiles[made];
+    if ((skull_mask & GP_SKULL_GRENADE) && type == 0) { skull_nades |= 1ull << (unsigned)made; p->arming = 1.0f; }   /* the FRAG only (her ruling): the plasma grenade, which sticks, stays itself */   /* #473: armed at the throw, the detonation waits for nothing but the first contact (collide) */
     float speed = GP_GRENADE_SPEED;
     if (power < 1.0f) {   /* units.c:11957: velocity * power + aim * random(0.02, 0.046666667) * (1 - power), per tick */
         power = shz_fmaxf(power, 0.0f);
