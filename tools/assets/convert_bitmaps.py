@@ -2084,15 +2084,30 @@ HOLO_FACE_PATH = chr(92).join(["levels", "b30", "devices", "interior tech object
 HOLO_FLIP_DATA_INDEX = 0x60   # holo_merge.FLIP_DATA_INDEX, src/level.c HOLO_FLIP_DATA_INDEX
 
 
-def holo_flip_entries(m):
-    """[(type index, [8 PIL frames])] for each holo display type whose model the map holds (holo_merge.flip_frames); [] when the map has no holo control shader's bitmaps."""
+HOLO_FLIP_SIDE_DIR = Path(__file__).resolve().parent / "holo_flip_side"   # <map>.json {"max_side": N}: the plate size cap of that map's flipbooks; no file = the baked size (256 on b30 / c10 / c20 / a30 / b40 / c40)
+HOLO_FLIP_SIDES = (8, 16, 32, 64, 128, 256)
+
+
+def holo_flip_cap(map_id):
+    """The max side of this map's holo flipbook plates (tools/assets/holo_flip_side/<map>.json), None when the map has no row. A bad number is an error (the stamp would rebake to nothing)."""
+    path = HOLO_FLIP_SIDE_DIR / f"{map_id}.json"
+    if not path.is_file():
+        return None
+    side = json.loads(path.read_text(encoding="utf-8")).get("max_side")
+    if side not in HOLO_FLIP_SIDES:
+        raise ValueError(f"{path.name}: max_side {side!r} is not one of {HOLO_FLIP_SIDES}")
+    return side
+
+
+def holo_flip_entries(m, cap=None):
+    """[(type index, [8 PIL frames])] for each holo display type whose model the map holds (holo_merge.flip_frames); [] when the map has no holo control shader's bitmaps. cap: holo_flip_cap(MAP_ID)."""
     import holo_merge as hm
     try:
         layers = hm.load_layers(m=m)
     except ValueError:
         return []
     boxes = hm.display_uv_boxes(m=m)
-    return [(i, hm.flip_frames(layers, boxes[name])) for i, name in enumerate(hm.FLIP_TYPES) if name in boxes]
+    return [(i, hm.flip_frames(layers, boxes[name], cap=cap)) for i, name in enumerate(hm.FLIP_TYPES) if name in boxes]
 
 
 CHIEF_MASK_SIDE = 256   # the armour mask pass (level.c cine_armour_mask_on): the narrow bands need 256 px (128 loses them); VQ + mips ~23.9 KB
@@ -2338,7 +2353,7 @@ def convert_one(m, t, kind, preview, out):
             out_ents.append((t.index, data_index, blob, ow, oh, side, height, fmt, flags, mips))
             info.setdefault("sky_composites", []).append({"data index": data_index, "mask": mask.path, "scale": scale, "side": side, "bytes": len(blob)})
     if t.path == HOLO_FACE_PATH:   # the holo displays' flipbooks (holo_merge.py, her pick 2026-10-30): 8 frames a placed display type, under the face atlas tag
-        for type_index, frames in holo_flip_entries(m):
+        for type_index, frames in holo_flip_entries(m, holo_flip_cap(MAP_ID)):
             for f, img in enumerate(frames):
                 levels = mip_chain(img, img.width)
                 blob = vq_encode([pack_pixels(np.asarray(lv), FMT_565) for lv in levels], FMT_565, None, VQ_KMEANS_ITERS)

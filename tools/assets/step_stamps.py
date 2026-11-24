@@ -90,7 +90,7 @@ STEPS: dict = {
     # after the step, so a skip copies the step's own outputs back from CACHE_DIR (as it wrote them) and the later steps run as before.
     "bitmaps": {
         "sources": ("tools/assets/convert_bitmaps.py", "tools/assets/mp_bitmaps.py"),
-        "data": (IMPORT_3D, "tools/assets/opaque_runtime/{map}.json", "tools/assets/metal_relief.json", TAG_DEFS),
+        "data": (IMPORT_3D, "tools/assets/opaque_runtime/{map}.json", "tools/assets/holo_flip_side/{map}.json", "tools/assets/metal_relief.json", TAG_DEFS),
         "settings": ("HALO_XISO", "DC_BAKE_NUMBA"), "tools": ("numba",),
         "outputs": ("bitmaps.pak", "bitmaps.json"), "cache": True,
     },

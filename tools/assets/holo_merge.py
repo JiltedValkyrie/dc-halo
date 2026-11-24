@@ -203,16 +203,17 @@ def flip_box_px(box, w=512, h=512):
     return x0, y0, x1, y1
 
 
-def flip_side(box_px):
-    """Half of the power of two that holds the area's longer side, square."""
+def flip_side(box_px, cap=None):
+    """Half of the power of two that holds the area's longer side, square; `cap` (tools/assets/holo_flip_side/<map>.json, her pick 2026-11-24: b40's plates 128) lowers it, never raises it."""
     x0, y0, x1, y1 = box_px
-    return max(8, pow2(max(x1 - x0, y1 - y0)) // 2)
+    side = max(8, pow2(max(x1 - x0, y1 - y0)) // 2)
+    return min(side, cap) if cap else side
 
 
-def flip_frames(layers, box, frames=FLIP_FRAMES):
-    """[PIL RGBA side x side] of one display type: the exact combiner (band at t = 0, readout at k / frames of its period), its atlas area stretched to the square."""
+def flip_frames(layers, box, frames=FLIP_FRAMES, cap=None):
+    """[PIL RGBA side x side] of one display type: the exact combiner (band at t = 0, readout at k / frames of its period), its atlas area stretched to the square (flip_side's cap)."""
     from PIL import Image
-    side = flip_side(flip_box_px(box))
+    side = flip_side(flip_box_px(box), cap)
     out = []
     for k in range(frames):
         arr = crop(render(layers, 0.0, read_t=k * READ_PERIOD / frames), box, FLIP_GROW)
