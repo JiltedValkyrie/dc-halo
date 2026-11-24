@@ -4,6 +4,10 @@ SCRIPT_SFX_LOOPS into the resident block "scrloop" (OpenCE game_sound.c:758 scri
 OpenCE objects.c attachments_new, weapons.c weapon_export_function_values (primary
 charged), sound_manager.c update_channel_for_looping_sound. Start remains the existing
 weapons.bin charge_sound. Uses ambient_bank's mono ADPCM conversion and loop seam.
+
+#473 (F-SKULLBASHER): the CAMPAIGN packs also get the play block "boomskull": import/sounds/boom-skull.mp3 as one resident one-shot (11025 Hz mono AICA ADPCM,
+no loop), played 0.2 s after the skull frag grenade's blast (src/level.c). It is not a retail tag: BOOM_TAG is a synthetic tag past every tagindex row (the Dreamcast
+sfx index keys entries by u32 tag, src/sfx.c find_tag). The multiplayer packs never carry it (no skulls there).
 """
 import argparse
 import json
@@ -16,6 +20,13 @@ import campaign_maps
 import halotags as ht
 from halomap import HaloMap
 from xiso import XIso
+
+
+BOOM_SKULL = ab.ROOT / "import" / "sounds" / "boom-skull.mp3"
+BOOM_RATE = 11025
+BOOM_BLOCK = "boomskull"
+BOOM_TAG = 0xFFFF0473   # src/level.c BOOM_SKULL_TAG (the issue number in the low half): no tagindex row reaches it
+BOOM_MAPS = frozenset({"a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40"})   # build_map.CAMPAIGN (tests/test_weapon_audio_boom.py pins both)
 
 
 def charge_loop(m):
@@ -64,6 +75,27 @@ def bake(name, tag, out_file):
     return dict(tag=tag, file=f"sfx/{out_file.name}", size=len(baked["data"]), rate=baked["rate"], channels=1, samples=baked["samples"], loop=True)
 
 
+def bake_boom_skull(out_file):
+    """boom-skull.mp3 -> headerless AICA ADPCM at BOOM_RATE, mono (ffmpeg decode + mix down + resample, KOS wav2adpcm) -> the play block entry."""
+    import subprocess
+    import numpy as np
+    if not BOOM_SKULL.is_file():
+        raise ValueError(f"{BOOM_SKULL.name} is missing from import/sounds/ (F-SKULLBASHER: the campaign packs carry it)")
+    cfg = ht.config()
+    ffmpeg = cfg.get("FFMPEG") or shutil.which("ffmpeg")
+    encoder = Path(cfg["KOS_BASE"]) / "utils/wav2adpcm/wav2adpcm.exe"
+    if not encoder.exists():
+        encoder = encoder.with_suffix("")
+    pcm = np.frombuffer(subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(BOOM_SKULL), "-ar", str(BOOM_RATE), "-ac", "1", "-f", "s16le", "-"],
+                                       check=True, capture_output=True).stdout, "<i2")
+    if not len(pcm):
+        raise ValueError(f"{BOOM_SKULL.name}: ffmpeg decoded no samples")
+    with tempfile.TemporaryDirectory(prefix="halowpn_") as tmp:
+        data = ab.adpcm(pcm, BOOM_RATE, encoder, Path(tmp), "boom")
+    out_file.write_bytes(data)
+    return dict(tag=BOOM_TAG, file=f"sfx/{out_file.name}", size=len(data), rate=BOOM_RATE, channels=1, samples=2 * len(data), loop=False)
+
+
 def build(name):
     base = ab.ROOT / "assets_build" / name
     out = base / "sfx"
@@ -82,6 +114,10 @@ def build(name):
         entry = bake(name, scripted[0], out / "script_loop.bin")
         blocks.append(dict(name="scrloop", bsps=None, entries=[entry]))
         print(f"{name}: scripted loop {scripted[0]}: {entry['size']} bytes, {entry['rate']} Hz")
+    if name in BOOM_MAPS:   # campaign packs only (#473)
+        entry = bake_boom_skull(out / "boom_skull.bin")
+        blocks.append(dict(name=BOOM_BLOCK, bsps=None, entries=[entry]))
+        print(f"{name}: boom skull {entry['size']} bytes, {entry['rate']} Hz")
     (out / "play_blocks_weapon.json").write_text(json.dumps(dict(blocks=blocks), indent=1))
 
 

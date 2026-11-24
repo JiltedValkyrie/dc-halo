@@ -90,7 +90,7 @@ SFX_REENCODE_STEPS = ("audio", "stitch-music", "dialogue", "aivox", "footsteps",
 
 # sfx/*.bin that stay on the PC (docs/plans/DISC_LOAD_PLAN.md D6): weapon_audio.py's charge loop (and scripted loop) is copied into sfx_play.bin by sfx_areas.py
 # (play block "wpncharge"); nothing on the Dreamcast opens it.
-SFX_PC_ONLY = {"weapon_charge.bin", "script_loop.bin"}   # #363: script_loop.bin, the scripted sfx loop (play block "scrloop"), the same way
+SFX_PC_ONLY = {"weapon_charge.bin", "script_loop.bin", "boom_skull.bin"}   # #363: script_loop.bin, the scripted sfx loop (play block "scrloop"), the same way; #473: boom_skull.bin (play block "boomskull")
 
 
 def disc_sfx_files(sfx_dir):
