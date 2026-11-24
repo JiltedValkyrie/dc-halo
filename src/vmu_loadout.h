@@ -21,7 +21,7 @@ typedef struct {
     int16_t count[2];
     int8_t kind[2];        /* WPN_*, -1 none */
     uint8_t width[2];      /* digits; 0: count is a battery % */
-    uint8_t frag, plasma, grenade_type, valid;   /* grenade_type 1: the plasma cell is the active one */
+    uint8_t frag, plasma, grenade_type, valid;   /* grenade_type bit 0: the plasma cell is the active one; bit 1 (#473): the frag cell reads SK-n, the next frag is a skull grenade */
 } vmu_loadout_t;
 #define VMU_LOADOUT_MS 250   /* level.c samples it this often; an LCD is written only when it changed (4 writes a second at most) */
 #define VMU_LCD_W 48
@@ -65,9 +65,9 @@ static inline void vmu_loadout_render(const vmu_loadout_t *l, uint8_t *bmp) {
         vmu_lcd_text(bmp, VMU_LCD_W - 4 * (int)strlen(right), line_y[k], right, ink);
     }
     char fg[8], pg[8];
-    snprintf(fg, sizeof(fg), "FG-%u", (unsigned)(l->frag > 9 ? 9 : l->frag));
+    snprintf(fg, sizeof(fg), (l->grenade_type & 2u) ? "SK-%u" : "FG-%u", (unsigned)(l->frag > 9 ? 9 : l->frag));
     snprintf(pg, sizeof(pg), "PG-%u", (unsigned)(l->plasma > 9 ? 9 : l->plasma));
-    const int fg_on = !l->grenade_type && l->frag, pg_on = l->grenade_type && l->plasma;   /* the cell the grenade button throws, while it has some */
+    const int plasma_active = l->grenade_type & 1u, fg_on = !plasma_active && l->frag, pg_on = plasma_active && l->plasma;   /* the cell the grenade button throws, while it has some */
     if (fg_on) vmu_lcd_fill(bmp, 1, 24, 17, 30);
     if (pg_on) vmu_lcd_fill(bmp, 30, 24, 46, 30);
     vmu_lcd_text(bmp, 2, 25, fg, !fg_on);

@@ -67,6 +67,25 @@ int main(int argc, char **argv) {
     draw(&l, b, dir, "empty_active");
     assert(!px(b, 30, 24) && !px(b, 1, 24) && px(b, 31, 25));
 
+    /* #473: the skull grenade mode (grenade_type bit 1): the frag cell reads SK-n, nothing else moves; plasma active ignores it */
+    {
+        uint8_t fgb[VMU_LCD_BYTES], skb[VMU_LCD_BYTES];
+        l = gun(WPN_RIFLE, 459, 3, WPN_ROCKET, 8, 2, 3, 4, 0);
+        draw(&l, fgb, dir, "frag_active");
+        l = gun(WPN_RIFLE, 459, 3, WPN_ROCKET, 8, 2, 3, 4, 2);
+        draw(&l, skb, dir, "skull_active");
+        int differ_in = 0, differ_out = 0;
+        for (int y = 0; y < VMU_LCD_H; y++) for (int x = 0; x < VMU_LCD_W; x++)
+            if (px(fgb, x, y) != px(skb, x, y)) { if (x >= 1 && x <= 17 && y >= 24 && y <= 30) differ_in++; else differ_out++; }
+        assert(differ_in > 0 && differ_out == 0);                                  /* only the FG cell changes: F becomes S, G becomes K */
+        assert(px(skb, 1, 24) && px(skb, 17, 30) && !px(skb, 18, 24));            /* the cell is still the inverse active one */
+        l = gun(WPN_RIFLE, 459, 3, WPN_ROCKET, 8, 2, 3, 4, 3);
+        draw(&l, skb, dir, "plasma_active_skull_bit");
+        l = gun(WPN_RIFLE, 459, 3, WPN_ROCKET, 8, 2, 3, 4, 1);
+        draw(&l, fgb, dir, "plasma_active");
+        assert(memcmp(fgb, skb, VMU_LCD_BYTES) != 0);                              /* plasma active with the bit set: the frag cell still reads SK, plain */
+    }
+
     /* energy: battery %, right aligned */
     l = gun(WPN_PLASMA_RIFLE, 87, 0, WPN_PLASMA_PISTOL, 100, 0, 0, 2, 0);
     draw(&l, b, dir, "energy");

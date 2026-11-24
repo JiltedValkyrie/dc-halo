@@ -17588,6 +17588,36 @@ typedef struct {
 } vehicle_rider_row_t;
 static vehicle_rider_row_t vehicle_rider_rows[VEHICLE_RIDER_ROWS];
 static int world_sound(const float pos[3], uint32_t sound, int volume);   /* defined with the effects below; the channel sfx_play gave, -1 none */
+/* #473 F-SKULLBASHER P5: BOOM-SKULL (her mp3: 11,025 Hz mono, the resident play block "boomskull", baked in the 10 campaign packs only, tools/assets/weapon_audio.py) plays 0.2 s after a skull grenade's
+ * blast, WITH the frag's own sound and never instead (6 GP_STEP ticks at 30 Hz). The block is preloaded where the skull art is (skull_art_wanted: a map with a skull place, or HEAD START), next to the held gun's
+ * loop; a map that refuses it prints the existing "NOT loaded" row and the grenade has the frag blast alone. 2 pending boom slots (a grenade a throw: 2 in 0.2 s is the most), 40 B, no heap. */
+#define BOOM_SKULL_TAG 0xFFFF0473u
+#define BOOM_SKULL_DELAY 6u
+static struct { uint32_t due; float pos[3]; uint8_t live; } boom_skull[2];
+static uint8_t boom_skull_ready;   /* the block is resident on this load */
+static void boom_skull_load(void) {
+    memset(boom_skull, 0, sizeof(boom_skull));
+    boom_skull_ready = 0;
+    sfx_block_t b;
+    if (!skull_art_wanted() || sfx_block_find("boomskull", &b) < 0) return;
+    boom_skull_ready = sfx_preload_block(b.first, b.count) > 0;
+    printf("SKULL boom: %s\n", boom_skull_ready ? "boomskull resident" : "boomskull NOT loaded (the frag blast alone)");
+}
+static void boom_skull_note(const float pos[3]) {   /* GP_EVENT_EXPLOSION of a skull grenade */
+    if (!boom_skull_ready) return;
+    int at = 0;
+    if (boom_skull[0].live) at = boom_skull[1].live ? (boom_skull[1].due < boom_skull[0].due ? 1 : 0) : 1;   /* a free slot, else the older one gives way */
+    boom_skull[at].due = gameplay.tick + BOOM_SKULL_DELAY;
+    memcpy(boom_skull[at].pos, pos, sizeof(boom_skull[at].pos));
+    boom_skull[at].live = 1;
+}
+static void boom_skull_update(void) {   /* once a frame */
+    for (int i = 0; i < 2; i++) {
+        if (!boom_skull[i].live || (int32_t)(gameplay.tick - boom_skull[i].due) < 0) continue;
+        boom_skull[i].live = 0;
+        world_sound(boom_skull[i].pos, BOOM_SKULL_TAG, 200);
+    }
+}
 static unsigned vehicle_rider_row_count;
 enum { RIDER_PHASE_NONE = 0, RIDER_PHASE_ENTERING = 1, RIDER_PHASE_EXITING = 2 };
 typedef struct { uint32_t id; uint8_t phase, shown; uint16_t ticks, frames; int16_t clip; } rider_anim_t;
@@ -28505,7 +28535,7 @@ static void vmu_loadout_fill(vmu_loadout_t *l) {
     l->valid = 1;
     l->frag = (uint8_t)(gameplay.player.grenades < 0 ? 0 : gameplay.player.grenades);
     l->plasma = (uint8_t)(gameplay.player.plasma_grenades < 0 ? 0 : gameplay.player.plasma_grenades);
-    l->grenade_type = gameplay.player.grenade_type != 0;
+    l->grenade_type = (uint8_t)((gameplay.player.grenade_type != 0 ? 1u : 0u) | (gameplay.player.grenade_type == 0 && skull_grenade_mode() ? 2u : 0u));   /* bit 0 the plasma cell is active; bit 1 (#473) the frag cell reads SK: the next frag is a skull grenade */
     const int held = held_weapon_kind();
     if (held < 0 || held >= WPN_TYPES || gameplay.player.dead || (scam.on && scam.have)) return;   /* nothing in hand, or the screen hides the HUD: the gun lines blank */
     loadout_gun(l, 0, (unsigned)held, weapon.mag, weapon.reserve, weapon.age);
@@ -37699,7 +37729,8 @@ static void combat_event(void *user,unsigned kind,uint32_t id,const float pos[3]
         /* F-DECAL-SURFACE: the scorch sits ON the surface the decal's 1 wu ray meets (OpenCE decals.c:2273-2330 decal_new), none in the open; the flash and smoke stay at the centre.
          * F-DECAL-CENTRE: the ray sees the structure only and the quad shrinks to fit the surface (fx_blast) */
         fx_blast(pos,into,target[0]>0 ? target[0] : 2.5f);
-        blast_light_note(id & ~GP_EXPLOSION_SKULL,pos,(id & GP_EXPLOSION_SKULL)!=0u);   /* #470: a grenade's blast light (none for any other projectile); #473: bit 16 is a skull grenade (the id is the definition index without it) */
+        blast_light_note(id & ~GP_EXPLOSION_SKULL,pos,(id & GP_EXPLOSION_SKULL)!=0u);
+        if(id & GP_EXPLOSION_SKULL) boom_skull_note(pos);   /* #473: the boom-skull sound 0.2 s after (boom_skull_update) */   /* #470: a grenade's blast light (none for any other projectile); #473: bit 16 is a skull grenade (the id is the definition index without it) */
 #if DCE_MULTIPLAYER
         if (mp_mode == 2) mp_fx_blast(pos,target[0]>0 ? target[0] : 2.5f);
 #endif
@@ -39463,6 +39494,7 @@ static void sync_actor_models(void) {
     }
     mp_art_sync();   /* MULTIPLAYER: the flag, the ball, the track flags */
     skull_art_sync();   /* #33: the skull model at its places and where one was dropped */
+    boom_skull_update();   /* #473: the boom 0.2 s after a skull grenade */
     sync_vehicle_placements();   /* P-B3: the gameplay vehicles and their seated riders, after the actors and the bodies */
     sync_cryo_choreography();
     firefight_player_body();   /* FIREFIGHT's third person Chief */
@@ -43698,6 +43730,7 @@ resident_fallback:
         /* ambient sound (docs/archive/audio/AUDIO.md, Ambient): the bank table, then the BSP's loop and detail blocks (sfx_preload_block). Last: a map that
          * overfills the sound budget loses ambience before gunfire and footsteps. No bank = silence. */
         weapon_audio_load();   /* reserve the held gun loop before ambience */
+        boom_skull_load();   /* #473: then the boom-skull block, as resident as the gun loop (the maps that can hold a skull) */
         { sfx_block_t sl; if (campaign_mode && sfx_block_find("scrloop", &sl) >= 0 && sl.loop) sfx_preload_block(sl.first, sl.count); }   /* #363: the scripted sfx loop (d40 engine_critical), as resident as the gun loop */
         load_sound_row("tables");
         loading_show("Loading ambient sound","ambient.bin");
