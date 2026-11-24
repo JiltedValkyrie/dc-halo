@@ -32,7 +32,7 @@ Open: START closing the overlay (the photo's footer shows it) is not implemented
 DEBUG INFO VERBOSE is now a profiler panel (Frame / Pie / Memory / Report), see [docs/archive/build/PROFILING.md](archive/build/PROFILING.md) "VERBOSE perf overlay". Diagnostic only: the OpenCE rule does not apply (no gameplay,
 OpenCE has no equivalent; `render_debug.c` only prints the camera). New frame_profile jobs: Input, Shadow (was FX), Vblank (was Other), Overlay (excluded). The existing rows (FRAME busy, FIREFIGHT
 frame line, hitch log) keep their meaning: busy is still frame minus PVR wait, the Vblank bucket is a split of what was Other. Nothing booted; the cost with the overlay off is an estimate (about
-a dozen timer reads a frame), the cost with it on is what the panel's "overlay N ms" note will say on the first boot: read it, and compare FPS with DEBUG INFO SIMPLE.
+a dozen timer reads a frame for the jobs that change added; the whole profiler is 173 timer_us_gettime64 call lines (147 in level.c), ESTIMATE 60 to 120 timed jobs a frame, nothing measured on hardware: F-PERF-MARKS), the cost with it on is what the panel's "overlay N ms" note will say on the first boot: read it, and compare FPS with DEBUG INFO SIMPLE.
 
 ## Cutscene crew fidelity (2026-10-23)
 

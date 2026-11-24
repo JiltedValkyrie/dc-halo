@@ -99,7 +99,7 @@ a frame time graph, tabs). Diagnostic only, no gameplay change: it reads `frame_
   (pvr_scene_begin / finish), PVR wait (pvr_wait_ready and the list begin waits), Vblank wait (frame_pace_wait: the idle out to the FRAME RATE cap; before 2026-10-25 it sat in Other), Update (rest)
   and Other (what no job claims). The overlay's own build and draw is the FP_OVERLAY bucket, left out of all of them.
 - The overlay's cost: CPU only, measured (the note), about 100 text calls and 300 rects, text rebuilt twice a second with integer formatting. Its PVR render cost (a translucent panel over the
-  screen, about 1000 quads) is NOT in the note: it lands in the GPU row. With the overlay off the only cost is the extra timer reads of the new jobs (about a dozen a frame, a few microseconds).
+  screen, about 1000 quads) is NOT in the note: it lands in the GPU row. With the overlay off the only cost is the extra timer reads of the new jobs (about a dozen a frame, a few microseconds). That counted only the jobs added then: the whole profiler is 173 timer_us_gettime64 call lines (147 in level.c), ESTIMATE 60 to 120 timed jobs a frame, nothing measured on hardware (F-PERF-MARKS).
 - **Memory** shows RAM / texture pool / TA vertex buffer / AICA used, free and peak, and the TEX rows. LOADRAM, STUCK and GRENADE LOST stay serial log lines. **Report** is the old VERBOSE
   rows, unchanged (FRAME, DRAW, TRACE, COLL, CULL, SIM with MOVE bip|old, FXSPLIT, MODSPLIT, PARTS, HUDSPLIT, CHARS, SKY, POS, SCRIPT, ACTORS, CARDS, VEHICLES, TEX / VRAM, VIS, HOT, POSE, audio
   rows, WATER, TYRE; in cutscenes SYNC, CAM, NEAR, CARDS), with the new Input / Shadow / Vblank buckets added to the ms rows.
@@ -167,7 +167,7 @@ and their per frame values, pure) and `src/kos_perf.c` (the three hardware calls
     (`timer_gettimespec` -> `__dreamcast_get_ticks`): only `perf_cntr_timer_ns` reads PRFC0 and nothing in `src/` calls it.
   - `dbglog` is compiled out of our KOS (`-DNDEBUG -DDBGLOG_DISABLED`, PERF_PLAN decision 1), so none of this uses it; the game's own `printf` lines are the serial log.
 - What the panel costs: CPU only, measured (the note), about 100 text calls and 300 rects, text rebuilt twice a second with integer formatting. Its PVR render cost (a translucent panel over the
-  screen, about 1000 quads) is NOT in the note: it lands in the GPU row. With the overlay off the only cost is the extra timer reads of the jobs (about a dozen a frame, a few microseconds).
+  screen, about 1000 quads) is NOT in the note: it lands in the GPU row. With the overlay off the only cost is the extra timer reads of the jobs (about a dozen a frame, a few microseconds). That counted only the jobs added then: the whole profiler is 173 timer_us_gettime64 call lines (147 in level.c), ESTIMATE 60 to 120 timed jobs a frame, nothing measured on hardware (F-PERF-MARKS).
 - The settings byte keeps its meaning: KOS is value 5, after FOGGY (`menu.h DEBUG_INFO_KOS`, `DEBUG_INFO_TIERS` 6), so a saved 0 to 4 is the same tier and HALOCFG has no
   version step; an older image clamps a saved 5 to FOGGY.
 
