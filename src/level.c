@@ -51,6 +51,7 @@
 #include "save_world.h"
 #include "controls_dc.h"
 #include "frame_profile.h"
+#include "perf_marks.h"   /* PERF_MARKS: 1 unless the build says 0 (Makefile) */
 #include "dyndist.h"
 #include "framefar.h"
 #include "perf_window.h"
@@ -1965,8 +1966,20 @@ static uint32_t hud_prof_f[HUD_PROF_SLOTS], hud_pips_f;
  * pcull_f: the render before (VERBOSE POSE row). */
 static uint32_t prof_pcull[6], pcull_f[6];
 enum { PCULL_TESTED, PCULL_SKIPPED, PCULL_INSIDE, PCULL_PARTS, PCULL_VERTS, PCULL_CINEMA };
+/* PERF_MARKS (Makefile, tracker F-PERF-MARKS): 1 (the default) is every timing mark below as it always was; 0 turns the statistic marks (MOD_TIMED, FX_TIMED, PROFILE_JOB, UPD_MARK, PHYS_JOB and the four world traces) into plain statements: the job runs,
+ * no timer read, no bucket bookkeeping. The marks that drive the game stay on (frame end, VBLANK / OVERLAY, the pace and dt reads, the mover's microsecond budgets): they are not macros here. A SERIAL_VERBOSE image (PARITYTEST) always keeps them. */
+#if PERF_MARKS || SERIAL_VERBOSE
+#define PERF_MARKS_ON 1
+#else
+#define PERF_MARKS_ON 0
+#endif
+#if PERF_MARKS_ON
 #define MOD_TIMED(slot, statement) do { uint64_t mod_t0 = timer_us_gettime64(); uint32_t mod_v0 = frame_transforms; statement;     prof_mod_us[slot] += (uint32_t)(timer_us_gettime64() - mod_t0); prof_mod_vtx[slot] += frame_transforms - mod_v0; } while (0)
 #define FX_TIMED(slot, statement) do { uint64_t fx_t0 = timer_us_gettime64(); statement; prof_fx_us[slot] += (uint32_t)(timer_us_gettime64() - fx_t0); } while (0)
+#else
+#define MOD_TIMED(slot, statement) do { statement; } while (0)
+#define FX_TIMED(slot, statement) do { statement; } while (0)
+#endif
 #if SERIAL_VERBOSE
 /* #378 TRSPLIT (Lead GO 2026-11-15; PARITYTEST / SERIAL LOG FULL images only): the non-opaque model passes split by what they draw, in vertices and microseconds, summed over the FRAMESUM
  * window (120 frames) and printed as one row beside it (ft_window_row). The split is read inside draw_part from the pass state its callers already set (env_mode, draw_kind, draw_alpha), so no
@@ -1989,11 +2002,17 @@ static unsigned upload_fail_logged;   /* failed uploads printed since the last l
 static uint32_t resource_peak_audio;
 static frame_profile_t frame_profile;
 static void sample_resource_peaks(void);
-#define PROFILE_JOB(job, statement) do { \
+/* PROFILE_JOB_ALWAYS: the mark whose bucket the game reads (FP_OVERLAY: frame_work / FRAME PACE take the overlay out of the frame); it is not a statistic, PERF_MARKS does not touch it. */
+#define PROFILE_JOB_ALWAYS(job, statement) do { \
     unsigned saved_job = frame_profile_enter(&frame_profile, job, timer_us_gettime64()); \
     statement; \
     frame_profile_enter(&frame_profile, saved_job, timer_us_gettime64()); \
 } while (0)
+#if PERF_MARKS_ON
+#define PROFILE_JOB(job, statement) PROFILE_JOB_ALWAYS(job, statement)
+#else
+#define PROFILE_JOB(job, statement) do { statement; } while (0)
+#endif
 /* UPDSPLIT (F-D40-ENC1-SPIKE): the UPDATE bucket is the frame time no PROFILE_JOB claimed (d40 enc1: 590 + 507 ms with script, ai, actors, models all under 12 ms). The
  * tick's stages in order, each mark = the microseconds since the mark before it. A frame over 200 ms prints one UPDSPLIT row (first 12 of a run) naming the stages
  * and, last, the time since the frame's own end mark (the render, the swap) so the unclaimed gap shows as the biggest stage. Cost: one timer read a mark (about 10 a tick). */
@@ -2001,7 +2020,11 @@ static void sample_resource_peaks(void);
 static uint64_t upd_t[UPD_MARKS];
 static const char *upd_name[UPD_MARKS];
 static unsigned upd_n;
+#if PERF_MARKS_ON
 #define UPD_MARK(label) do { if (upd_n < UPD_MARKS) { upd_t[upd_n] = timer_us_gettime64(); upd_name[upd_n++] = (label); } } while (0)
+#else
+#define UPD_MARK(label) ((void)0)
+#endif
 static void upd_split_row(uint32_t frame_us) {
     static unsigned rows;
     if (frame_us >= 200000u && upd_n > 1u && rows < 12u) {
@@ -2033,6 +2056,7 @@ static inline void cp_job_ctx(unsigned part) {   /* the whole-subsystem jobs: wh
 }
 #define PHYS_ENTER(part, now) unsigned saved_part = cp_phys_enter(coll_prof, &phys_split, (part), (now))
 #define PHYS_LEAVE(now) cp_phys_enter(coll_prof, &phys_split, saved_part, (now))
+#if PERF_MARKS_ON
 #define PHYS_JOB(part, statement) do { \
     const cp_ctx_t cp_job = cp_ctx; \
     cp_job_ctx(part); \
@@ -2044,6 +2068,14 @@ static inline void cp_job_ctx(unsigned part) {   /* the whole-subsystem jobs: wh
     frame_profile_enter(&frame_profile, saved_job, phys_t); \
     cp_ctx = cp_job; \
 } while (0)
+/* The four world traces (world_trace, _sight, _n, _m): a FP_PHYSICS mark around the trace and nothing the game reads. PERF_MARKS 0 drops the two timer reads and the bookkeeping, the trace stays. */
+#define TRACE_MARK_BEGIN(part) uint64_t t0=timer_us_gettime64(); unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);PHYS_ENTER(part,t0)
+#define TRACE_MARK_END() t0=timer_us_gettime64();PHYS_LEAVE(t0);frame_profile_enter(&frame_profile,job,t0)
+#else
+#define PHYS_JOB(part, statement) do { statement; } while (0)
+#define TRACE_MARK_BEGIN(part) ((void)0)
+#define TRACE_MARK_END() ((void)0)
+#endif
 
 #if SERIAL_VERBOSE
 /* F-FRAMETIME-CATCHUP phase 2 (Lead 2026-11-06, her ask): who spent the collision time of a hitch frame, and against what. COMPILED ONLY INTO SERIAL_VERBOSE IMAGES (PARITYTEST, debug); a release image has the
@@ -32318,7 +32350,7 @@ static void render_world(void) {
     upfails_draw();   /* DEBUG UPFAILS: nothing unless the row is on and something failed */
     dbg_log_draw();   /* DEBUG MEMORY LOG / LOG ON SCREEN */
     if (show_stats)
-        PROFILE_JOB(FP_OVERLAY, draw_stats());   /* its own bucket: the perf overlay leaves it out of its numbers */
+        PROFILE_JOB_ALWAYS(FP_OVERLAY, draw_stats());   /* its own bucket: the perf overlay leaves it out of its numbers */
     else if(!campaign_mode) {
         unsigned fps = (unsigned)(fps_shown + 0.5f);
         int digits = 1;
@@ -33746,11 +33778,10 @@ static void bind_projectile_tables(void) {
 }
 
 static float world_trace(void *user,const float a[3],const float b[3],float radius) {
-    uint64_t t0=timer_us_gettime64();
-    unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);PHYS_ENTER(PS_TRACE,t0);
+    TRACE_MARK_BEGIN(PS_TRACE);
     (void)user;coll_trace_t t;coll_trace(a,b,radius,&t);
     float n[3];float f=devices_trace(&devices,a,b,radius,n);
-    t0=timer_us_gettime64();PHYS_LEAVE(t0);frame_profile_enter(&frame_profile,job,t0);
+    TRACE_MARK_END();
     return f<t.fraction?f:t.fraction;
 }
 
@@ -33759,12 +33790,11 @@ static float world_trace(void *user,const float a[3],const float b[3],float radi
  * ignored (:2335). Here: the BSP's solid hull without the two-sided sheets (coll_trace_vision), placed scenery (objcoll) and the door panels
  * (devices_trace). AI seeing through glass, grates and foliage sheets is OpenCE behaviour. Vehicles do not block (not in either table). */
 static float world_trace_sight(void *user,const float a[3],const float b[3]) {
-    uint64_t t0=timer_us_gettime64();
-    unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);PHYS_ENTER(PS_SIGHT,t0);
+    TRACE_MARK_BEGIN(PS_SIGHT);
     (void)user;coll_trace_t t,s;coll_trace_vision(a,b,&t);
     if(objcoll_trace(a,b,0.0f,&s) && s.fraction<t.fraction) t.fraction=s.fraction;
     float n[3];float f=devices_trace(&devices,a,b,0.0f,n);
-    t0=timer_us_gettime64();PHYS_LEAVE(t0);frame_profile_enter(&frame_profile,job,t0);
+    TRACE_MARK_END();
     return f<t.fraction?f:t.fraction;
 }
 
@@ -33824,11 +33854,10 @@ static int world_coarse_vis(void *user,int a,int b) {
 static struct { float a[3], b[3], radius, fraction; unsigned material; int device, valid; } trace_nm;
 /* world_trace plus the surface normal of whichever of the BSP and the door panels is hit first (projectile reflection and attach). */
 static float world_trace_n(void *user,const float a[3],const float b[3],float radius,float normal[3]) {
-    uint64_t t0=timer_us_gettime64();
-    unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);PHYS_ENTER(PS_TRACE,t0);
+    TRACE_MARK_BEGIN(PS_TRACE);
     (void)user;coll_trace_t t;coll_trace(a,b,radius,&t);
     float dn[3]={0,0,1};int id=-1;float f=devices_trace_hit(&devices,a,b,radius,dn,&id);   /* devices_trace with the id of the panel hit: same sweep, same answer */
-    t0=timer_us_gettime64();PHYS_LEAVE(t0);frame_profile_enter(&frame_profile,job,t0);
+    TRACE_MARK_END();
     const int door=f<t.fraction;
     trace_nm.valid=door || t.fraction<1;
     if(trace_nm.valid) {   /* world_trace_m's answer for this segment */
@@ -33850,11 +33879,10 @@ static float world_trace_m(void *user,const float a[3],const float b[3],float ra
         return trace_nm.fraction;
     }
     trace_nm.valid=0;
-    uint64_t t0=timer_us_gettime64();
-    unsigned job=frame_profile_enter(&frame_profile,FP_PHYSICS,t0);PHYS_ENTER(PS_TRACE,t0);
+    TRACE_MARK_BEGIN(PS_TRACE);
     (void)user;coll_trace_t t;coll_trace(a,b,radius,&t);
     float dn[3];int id=-1;float f=devices_trace_hit(&devices,a,b,radius,dn,&id);
-    t0=timer_us_gettime64();PHYS_LEAVE(t0);frame_profile_enter(&frame_profile,job,t0);
+    TRACE_MARK_END();
     if(f<t.fraction) { *material=COLL_MATERIAL_NONE;*device=id;return f; }
     *material=t.fraction<1 ? t.material : COLL_MATERIAL_NONE;*device=-1;
     return t.fraction;

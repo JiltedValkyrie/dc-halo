@@ -36,7 +36,7 @@ class PerfWindow(unittest.TestCase):
 class Wiring(unittest.TestCase):
     def test_overlay_is_its_own_excluded_bucket(self):
         level = text("src/level.c")
-        self.assertIn("PROFILE_JOB(FP_OVERLAY, draw_stats());", level)
+        self.assertIn("PROFILE_JOB_ALWAYS(FP_OVERLAY, draw_stats());", level)   # F-PERF-MARKS: the bucket frame_work reads, not a statistic mark
         self.assertIn("perf_feed();", level)
         profile = text("src/frame_profile.h")
         self.assertIn("FP_INPUT, FP_SHADOW, FP_VBLANK, FP_OVERLAY", profile)

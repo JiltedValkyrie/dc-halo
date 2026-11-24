@@ -43,7 +43,7 @@ class Wiring(unittest.TestCase):
     def test_every_physics_site_names_its_part(self):
         # every switch into FP_PHYSICS also switches the split, so its parts add up to the phase
         self.assertNotRegex(self.level, r"PROFILE_JOB\(FP_PHYSICS, [a-z]")   # PHYS_JOB instead
-        plain = re.findall(r"frame_profile_enter\(&frame_profile,FP_PHYSICS,t0\);(PHYS_ENTER\(PS_\w+,t0\))?", self.level)
+        plain = re.findall(r"frame_profile_enter\(&frame_profile,FP_PHYSICS,t0\);(PHYS_ENTER\((?:PS_)?\w+,t0\))?", self.level)   # TRACE_MARK_BEGIN (F-PERF-MARKS) holds the four traces' pair with the part as its parameter
         self.assertTrue(plain)
         self.assertTrue(all(plain), "a frame_profile_enter(FP_PHYSICS) site without PHYS_ENTER")
         # #50: PS_PLAYER keeps the blocked answer for the PMOVE row
@@ -54,6 +54,10 @@ class Wiring(unittest.TestCase):
                            ("static float world_trace_m(", "PS_TRACE"), ("static int actor_move(", "PS_MOVE"), ("static int actor_move_slot(", "PS_WALK"),
                            ("static void corpse_move(", "PS_CORPSE"), ("static float ai_body_trace_for(", "PS_PROBE")):
             fn = body(self.level, head)
+            if head.startswith("static float world_trace"):   # TRACE_MARK_BEGIN / END (PERF_MARKS) wrap the four world traces: PHYS_ENTER and PHYS_LEAVE inside
+                self.assertIn("TRACE_MARK_BEGIN(%s);" % part, fn)
+                self.assertEqual(fn.count("TRACE_MARK_BEGIN("), fn.count("TRACE_MARK_END("), head)
+                continue
             self.assertIn("PHYS_ENTER(%s," % part, fn)
             self.assertEqual(fn.count("PHYS_ENTER("), fn.count("PHYS_LEAVE("), head)
 
@@ -152,6 +156,8 @@ static uint64_t timer_us_gettime64(void) { return 0; }
 static unsigned frame_profile_enter(int *p, unsigned job, uint64_t t) { (void)p; (void)t; return job; }
 #define PHYS_ENTER(part, now) unsigned saved_part = (part)
 #define PHYS_LEAVE(now) ((void)saved_part, (void)(now))
+#define TRACE_MARK_BEGIN(part) uint64_t t0 = timer_us_gettime64(); unsigned job = frame_profile_enter(&frame_profile, FP_PHYSICS, t0); PHYS_ENTER(part, t0)
+#define TRACE_MARK_END() t0 = timer_us_gettime64(); PHYS_LEAVE(t0); frame_profile_enter(&frame_profile, job, t0)
 /* the world: the BSP is hit when b[0] > 1 (at 1/b[0], material from b[1]), a door when b[2] > 1 (at 0.5 / b[2], id 7) */
 static int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t) {
     (void)a; (void)radius; traces++;

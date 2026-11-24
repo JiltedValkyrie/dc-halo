@@ -192,6 +192,17 @@ $(TORCH_BUMP_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o: $(TORCH_BUMP_STAMP)
 build/level.o: EXTRA_CFLAGS += $(if $(filter 1,$(TORCH_BUMP)),-DTORCH_BUMP=1,)
+# PERF_MARKS (src/perf_marks.h, src/level.c, tracker F-PERF-MARKS): 1 (the default) keeps every timing mark of level.o as it is, and passes no flag, so the compile line and the object are the ones before this switch. 0 turns the statistic marks (MOD_TIMED, FX_TIMED,
+# PROFILE_JOB, UPD_MARK, PHYS_JOB and the four world traces) into plain statements: the job runs, no timer read, no bucket bookkeeping; the perf overlay buckets read 0. The marks the game reads (frame end, VBLANK / OVERLAY, pace, dt, the mover budgets)
+# stay. A SERIAL_VERBOSE image (PARITYTEST) keeps all marks whatever is passed. For an A/B run on the console (ms of the same route), never a numbered image: `make PERF_MARKS=0`. Its own stamp rebuilds level.o (and the MP ELF's, mk/mp.mk) when the value changes.
+PERF_MARKS ?= 1
+PERF_MARKS_STAMP = build/perf_marks_stamp.txt
+$(PERF_MARKS_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(PERF_MARKS)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/level.o: $(PERF_MARKS_STAMP)
+build/level.o: EXTRA_CFLAGS += $(if $(filter 0,$(PERF_MARKS)),-DPERF_MARKS=0,)
 # PERCEPTION_ON (src/level.c, tracker F21): 1 (the default, her order 2026-11-05) starts every campaign level with the ENEMY EYES FROM TAGS flag on (stage 1 vision, stage 2 awareness, stage 3 hearing of shots) and compiles the stage 3 hearing in.
 # The MP ELF never has it (mk/mp.mk passes 0). `make disc PERCEPTION_ON=0` builds the campaign without any of it (the bytes of the image before this switch). Its own stamp rebuilds level.o and gameplay.o when the value changes.
 PERCEPTION_ON ?= 1
