@@ -49,10 +49,10 @@ int main(int argc, char **argv) {
     profile.newest_slot = PRF_NO_FILE;
     uint64_t now = 1000;
 
-    /* the shipped set: no egg (none has its behaviour yet), 10 missions + Finish + 4 difficulties + 6 skulls + Headhunter + Time Paradox + It's Thinking = 24 rows, 460 points */
-    CHECK(PRF_SKULL_SHIPPED == 0x7Bu && profile_skull_rows() == 6 && profile_shown_count() == 24 && PRF_EGG_SHIPPED == 0u);
-    CHECK(profile_ach_at(0) == (int)PRF_A_MISSION0 && profile_ach_at(22) == (int)PRF_A_PARADOX && profile_ach_at(23) == (int)PRF_A_THINKING);   /* original table numbering: the mission rows start at bit 5 */
-    { unsigned points = 0; for (unsigned r = 0; r < profile_shown_count(); r++) points += profile_ach_points((unsigned)profile_ach_at(r)); CHECK(points == 460u); }
+    /* the shipped set: no egg (none has its behaviour yet), 10 missions + Finish + 4 difficulties + 6 skulls + Headhunter + Time Paradox + It's Thinking + Two Heads are Better than One = 25 rows, 470 points */
+    CHECK(PRF_SKULL_SHIPPED == 0x7Bu && profile_skull_rows() == 6 && profile_shown_count() == 25 && PRF_EGG_SHIPPED == 0u);
+    CHECK(profile_ach_at(0) == (int)PRF_A_MISSION0 && profile_ach_at(22) == (int)PRF_A_PARADOX && profile_ach_at(23) == (int)PRF_A_THINKING && profile_ach_at(24) == (int)PRF_A_TWOHEADS && profile_ach_at(25) == -1);   /* original table numbering: the mission rows start at bit 5 */
+    { unsigned points = 0; for (unsigned r = 0; r < profile_shown_count(); r++) points += profile_ach_points((unsigned)profile_ach_at(r)); CHECK(points == 470u); }
     CHECK(profile_skull_at(0) == 0 && profile_skull_at(1) == 1 && profile_skull_at(2) == 3 && profile_skull_at(3) == 4 && profile_skull_at(4) == 5 && profile_skull_at(5) == 6 && profile_skull_at(6) == -1);
     CHECK(!strcmp(profile_skull_name(0), "Bandanna") && !strcmp(profile_skull_name(3), "Mythic") && !strcmp(profile_skull_name(4), "Boom") && !strcmp(profile_skull_name(5), "Famine") && !strcmp(profile_skull_name(1), "Grunt Birthday Party") && !strcmp(profile_skull_name(6), "Pi\xf1" "ata"));
 
@@ -60,25 +60,25 @@ int main(int argc, char **argv) {
     m.page = PAGE_EXTRAS; m.extras_row = EXTRAS_ACHIEVE;
     CHECK(press(&m, INPUT_ACCEPT, now += 20) == MENU_ACCEPT && m.page == PAGE_ACHIEVEMENTS);
     draw(&m, now);
-    CHECK(count("ACHIEVEMENTS") >= 1 && count("0 OF 24") == 1 && count("DONE") == 0 && exact("Megg") == 0 && exact("Pillar of Autumn") == 0 && count("???") >= 1 && count("Escape the Pillar of Autumn.") == 1);   /* #49: a locked row is ??? and its note says what it asks */
+    CHECK(count("ACHIEVEMENTS") >= 1 && count("0 OF 25") == 1 && count("DONE") == 0 && exact("Megg") == 0 && exact("Pillar of Autumn") == 0 && count("???") >= 1 && count("Escape the Pillar of Autumn.") == 1);   /* #49: a locked row is ??? and its note says what it asks */
     profile.p.ach = (1u << PRF_A_EGG0) | (1u << PRF_A_MISSION0) | (1u << (PRF_A_MISSION0 + 1));
     draw(&m, now);
-    CHECK(count("2 OF 24") == 1 && count("DONE") == 2 && exact("Pillar of Autumn") == 1 && exact("Halo") == 1);   /* an egg bit in the file is kept but is no row and no count */
+    CHECK(count("2 OF 25") == 1 && count("DONE") == 2 && exact("Pillar of Autumn") == 1 && exact("Halo") == 1);   /* an egg bit in the file is kept but is no row and no count */
     {   /* walk the cursor down the whole list: the page scrolls, every shipped row is drawn once, the unshipped skull (Iron) never */
-        int bandanna = 0, mythic = 0, boom = 0, famine = 0, headhunter = 0, thinking = 0, iron = 0, pinata = 0, grunt = 0, paradox = 0;
+        int bandanna = 0, mythic = 0, boom = 0, famine = 0, headhunter = 0, thinking = 0, iron = 0, pinata = 0, grunt = 0, paradox = 0, twoheads = 0;
         const uint32_t kept = profile.p.ach;
         profile.p.ach = PRF_SHOWN_MASK;   /* every row earned: the names show (a locked row is ???) */
-        for (int i = 0; i < 24; i++) {
+        for (int i = 0; i < 25; i++) {
             draw(&m, now);
             for (int k = 0; k < shown_n; k++) {
                 const char *t = shown[k].text;
                 bandanna |= !strcmp(t, "Bandanna"); mythic |= !strcmp(t, "Mythic"); boom |= !strcmp(t, "Boom"); famine |= !strcmp(t, "Famine");
-                headhunter |= !strcmp(t, "Headhunter"); thinking |= !strcmp(t, "It's Thinking"); paradox |= !strcmp(t, "Time Paradox");
+                headhunter |= !strcmp(t, "Headhunter"); thinking |= !strcmp(t, "It's Thinking"); twoheads |= !strcmp(t, "Two Heads are Better than One"); paradox |= !strcmp(t, "Time Paradox");
                 iron |= !strcmp(t, "Iron"); pinata |= strstr(t, "ata") && strstr(t, "Pi\xf1"); grunt |= !strcmp(t, "Grunt Birthday Party");
             }
             press(&m, INPUT_DOWN, now += 400);
         }
-        CHECK(bandanna && mythic && boom && famine && headhunter && thinking && !iron && pinata && grunt && paradox);
+        CHECK(bandanna && mythic && boom && famine && headhunter && thinking && !iron && pinata && grunt && paradox && twoheads);
         profile.p.ach = kept;
     }
     for (int i = 0; i < 30; i++) press(&m, INPUT_DOWN, now += 400);   /* wraps and never leaves the page */

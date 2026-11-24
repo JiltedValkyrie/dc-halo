@@ -36,8 +36,8 @@
 #define PRF_FILE_BYTES (PRF_HEADER_BYTES + PRF_BODY_MAX)   /* 64 */
 #define PRF_READ_CAP 512        /* a block: the package pads its data to it */
 
-#define PRF_ACH_COUNT 30
-#define PRF_ACH_MASK 0x3FFFFFFFu
+#define PRF_ACH_COUNT 31        /* #473: + bit 30 Two Heads are Better than One (an old file's bit 30 is 0: the mask was 0x3FFFFFFF, see tests/profile_save_test.c) */
+#define PRF_ACH_MASK 0x7FFFFFFFu
 #define PRF_ACH2_COUNT 22       /* ach2 rows 0..21 (page rows 32..53): OUTPOST OP01..OP11 (ach2 bits 0..10), MULTIPLAYER MP01..MP11 (bits 11..21) */
 #define PRF_ACH2_MASK 0x3FFFFFu
 #define PRF_A2_BASE 32          /* global row index of ach2 bit 0 (the toast code is the index + 1) */
@@ -69,7 +69,8 @@
 #define PRF_A_HEADHUNTER 27     /* id 28: every skull found (derived) */
 #define PRF_A_PARADOX 28        /* id 29: Time Paradox, the Halo 2 Chief found in the ONI DATABASE (#49; before It's Thinking, which asks for it) */
 #define PRF_A_THINKING 29       /* id 30: every other achievement (derived) */
-#define PRF_OTHERS_MASK 0x1FFFFFFFu   /* bits 0..28 */
+#define PRF_A_TWOHEADS 30       /* id 31: Two Heads are Better than One, a second skull taken while one is in hand (#473, F-SKULLBASHER; a direct row, counts toward It's Thinking: her yes 2026-11-23) */
+#define PRF_OTHERS_MASK 0x5FFFFFFFu   /* bits 0..28 and 30 */
 /* The skulls this build ships (a skull not finished is NOT in the list, Lead 2026-11-06): the game defines PRF_SKULL_SHIPPED before the include (profile.h); the host test and any other
  * user get all seven. Only a shipped skull has a row, counts for Headhunter, and the SHOWN rows are what It's Thinking asks for. A found bit of an unshipped skull is kept in the file. */
 #ifndef PRF_SKULL_SHIPPED
@@ -80,11 +81,11 @@
 #ifndef PRF_EGG_SHIPPED
 #define PRF_EGG_SHIPPED 0x1Fu
 #endif
-#define PRF_SHOWN_MASK ((0xFFFE0u | (uint32_t)PRF_EGG_SHIPPED) | ((uint32_t)PRF_SKULL_SHIPPED << PRF_A_SKULL0) | (1u << PRF_A_HEADHUNTER) | (1u << PRF_A_PARADOX) | (1u << PRF_A_THINKING))
+#define PRF_SHOWN_MASK ((0xFFFE0u | (uint32_t)PRF_EGG_SHIPPED) | ((uint32_t)PRF_SKULL_SHIPPED << PRF_A_SKULL0) | (1u << PRF_A_HEADHUNTER) | (1u << PRF_A_PARADOX) | (1u << PRF_A_THINKING) | (1u << PRF_A_TWOHEADS))
 #define PRF_OTHERS_SHOWN (PRF_SHOWN_MASK & ~(1u << PRF_A_THINKING))
 
 #define PRF_TOAST_MAX 16
-#define PRF_TOAST_SKULL 0x80u   /* toast code: this | skull index = SKULL FOUND; 1..30 = that achievement */
+#define PRF_TOAST_SKULL 0x80u   /* toast code: this | skull index = SKULL FOUND; 1..30 = that achievement (id = bit + 1, up to 31; the ach2 rows follow at 33) */
 #define PRF_NO_FILE 0xFFu
 #define PRF_MAX_FAILS 3
 
@@ -262,7 +263,7 @@ static inline int prf_settle(prf_state_t *s, uint32_t ach_before, uint32_t found
 
 /* An achievement earned by an event (an egg, a mission): the direct bits only; the derived rows come from prf_find. */
 static inline int prf_unlock(prf_state_t *s, int allowed, unsigned bit) {
-    if (!prf_open(s, allowed) || (bit >= PRF_A_SKULL0 && bit != PRF_A_PARADOX) || (s->p.ach >> bit & 1u)) return 0;
+    if (!prf_open(s, allowed) || (bit >= PRF_A_SKULL0 && bit != PRF_A_PARADOX && bit != PRF_A_TWOHEADS) || (s->p.ach >> bit & 1u)) return 0;
     const uint32_t a = s->p.ach, f = s->p.skulls_found;
     s->p.ach |= 1u << bit;
     return prf_settle(s, a, f, 0);

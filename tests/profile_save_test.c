@@ -41,7 +41,7 @@ int main(void) {
     card_t card;
     memset(&card, 0, sizeof(card));
     CHECK(PRF_FILE_BYTES == 64 && PRF_HEADER_BYTES + PRF_BODY_MAX == 64);
-    CHECK(PRF_SKULL_MASK == 0x7fu && PRF_ACH_MASK == 0x3fffffffu && PRF_OTHERS_MASK == 0x1fffffffu);
+    CHECK(PRF_SKULL_MASK == 0x7fu && PRF_ACH_MASK == 0x7fffffffu && PRF_OTHERS_MASK == 0x5fffffffu && PRF_ACH_COUNT == 31 && PRF_A_TWOHEADS == 30);   /* #473: bit 30 Two Heads; It's Thinking (29) is not in the others */
 
     /* pack / unpack, the crc scope (version | pad | used | generation | body) */
     {
@@ -261,6 +261,7 @@ int main(void) {
         prf_state_t s = boot(&card);
         for (unsigned bit = 0; bit < PRF_A_SKULL0; bit++) s.p.ach |= 1u << bit;   /* every direct row earned, as a loaded profile */
         s.p.ach |= 1u << PRF_A_PARADOX;   /* Time Paradox is a direct row too (#49); It's Thinking asks for it */
+        s.p.ach |= 1u << PRF_A_TWOHEADS;   /* #473: and so does Two Heads are Better than One (her yes) */
         for (unsigned k = 0; k < PRF_SKULLS - 1; k++) s.p.skulls_found |= 1u << k;
         prf_derive(&s.p);
         CHECK(!(s.p.ach & (1u << PRF_A_HEADHUNTER)) && !(s.p.ach & (1u << PRF_A_THINKING)));
@@ -277,6 +278,42 @@ int main(void) {
         CHECK(prf_find(&s, 1, 0) == 0 && prf_unlock(&s, 1, 0) == 0 && !s.write_pending);   /* once only: no toast, no write */
         CHECK(prf_unlock(&s, 1, PRF_A_SKULL0) == 0 && prf_unlock(&s, 1, PRF_A_THINKING) == 0 && prf_unlock(&s, 1, PRF_A_PARADOX) == 0);   /* the derived rows are never set directly; Time Paradox is earned once, then no more */
         { memset(&card, 0, sizeof(card)); prf_state_t t = boot(&card); CHECK(prf_unlock(&t, 1, PRF_A_PARADOX) == 1 && prf_toast_pop(&t) == PRF_A_PARADOX + 1 && !(t.p.ach & (1u << PRF_A_THINKING))); }   /* the derived rows are never set directly */
+    }
+
+    /* #473 Two Heads: a file written before it (ach under the old 0x3fffffff mask, the same 26 byte body, one 64 B file) loads with bit 30 clear, keeps every earned row incl. It's Thinking, and
+     * nothing is derived again for it; the row is direct (prf_unlock), once only, counts toward It's Thinking, and a new file carries it back through a save and a load */
+    {
+        uint8_t f[PRF_FILE_BYTES];
+        prf_t q;
+        uint32_t gen = 0;
+        memset(f, 0, sizeof(f));
+        memcpy(f, PRF_MAGIC, 4); f[4] = PRF_VERSION; f[6] = PRF_BODY_BYTES; prf_put32(f + 12, 12u);
+        prf_put32(f + 16, 0x3fffffffu); prf_put32(f + 20, 0x7fu);   /* every old row earned, as the previous build wrote it */
+        prf_put32(f + 8, prf_file_crc(f, PRF_BODY_BYTES));
+        CHECK(PRF_BODY_BYTES == 26 && PRF_FILE_BYTES == 64);   /* the format did not grow */
+        CHECK(prf_unpack(&q, &gen, f, 64) == 0 && gen == 12u);
+        CHECK(q.ach == 0x3fffffffu && !(q.ach >> PRF_A_TWOHEADS & 1u) && (q.ach >> PRF_A_THINKING & 1u));   /* bit 30 clear, It's Thinking kept */
+        prf_derive(&q);
+        CHECK(q.ach == 0x3fffffffu);   /* derive only sets: nothing is taken, nothing new appears */
+
+        memset(&card, 0, sizeof(card));
+        prf_state_t s = boot(&card);
+        for (unsigned bit = 0; bit < PRF_A_SKULL0; bit++) s.p.ach |= 1u << bit;
+        s.p.ach |= 1u << PRF_A_PARADOX;
+        s.p.skulls_found = PRF_SKULL_MASK;
+        prf_derive(&s.p);
+        CHECK((s.p.ach >> PRF_A_HEADHUNTER & 1u) && !(s.p.ach >> PRF_A_THINKING & 1u));   /* every other row but Two Heads: not yet */
+        CHECK(prf_unlock(&s, 0, PRF_A_TWOHEADS) == 0);   /* the mode gate (a skull ON) still refuses it */
+        CHECK(prf_unlock(&s, 1, PRF_A_TWOHEADS) == 1);
+        CHECK(prf_toast_pop(&s) == PRF_A_THINKING + 1);   /* bit order: It's Thinking (30) ... */
+        CHECK(prf_toast_pop(&s) == PRF_A_TWOHEADS + 1);   /* ... then Two Heads (31) */
+        CHECK(prf_toast_pop(&s) == 0);
+        CHECK((s.p.ach >> PRF_A_THINKING & 1u) && (s.p.ach >> PRF_A_TWOHEADS & 1u));
+        CHECK(prf_unlock(&s, 1, PRF_A_TWOHEADS) == 0 && s.toast_n == 0);   /* once only */
+        save_now(&s, &card);
+        CHECK(card.writes == 1);
+        prf_state_t t = boot(&card);
+        CHECK(t.p.ach == s.p.ach && (t.p.ach >> PRF_A_TWOHEADS & 1u));   /* the new bit survives a save and a load */
     }
 
     /* the campaign finish: Finish the Fight, the difficulty row and every lower one, the wins count */

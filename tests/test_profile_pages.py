@@ -14,7 +14,7 @@ SOURCES = ("menu_draw.c", "menu_widgets.c", "font.c", "menu.c", "lang.c", "contr
 
 
 SKULL_SHIPPED = 0x7B
-SHOWN_MASK = 0xFFFE0 | 0 | (SKULL_SHIPPED << 20) | (1 << 27) | (1 << 28) | (1 << 29)   # profile.h: PRF_EGG_SHIPPED 0, PRF_SKULL_SHIPPED 0x7B
+SHOWN_MASK = 0xFFFE0 | 0 | (SKULL_SHIPPED << 20) | (1 << 27) | (1 << 28) | (1 << 29) | (1 << 30)   # profile.h: PRF_EGG_SHIPPED 0, PRF_SKULL_SHIPPED 0x7B
 
 
 def read(name):
@@ -40,11 +40,12 @@ class WiringTests(unittest.TestCase):
         body = draw[draw.index("prf_text[PRF_ACH_COUNT]"):draw.index("/* #51 the OUTPOST and MULTIPLAYER rows")]
         lit = r'((?:"(?:[^"\\]|\\.)*"\s*)+)'
         rows = [(unc(a), unc(b), p) for a, b, p in re.findall(r"\{ " + lit + ", " + lit + r", (\d+) \}", body)]
-        self.assertEqual(len(rows), 30)
-        self.assertEqual(sum(int(p) for _, _, p in rows), 520)   # 5 eggs + 10 missions + 7 skulls at 10, 20 + 10/20/40/60, 30, Time Paradox 20, 100
-        shown = [i for i in range(30) if (SHOWN_MASK >> i) & 1]
-        self.assertEqual(len(shown), 24)   # 10 missions + Finish + 4 difficulties + 6 skulls + Headhunter + Time Paradox + It's Thinking (Gouache 2026-11-06)
-        self.assertEqual(sum(int(rows[i][2]) for i in shown), 460)
+        self.assertEqual(len(rows), 31)
+        self.assertEqual(sum(int(p) for _, _, p in rows), 530)   # 5 eggs + 10 missions + 7 skulls at 10, 20 + 10/20/40/60, 30, Time Paradox 20, 100, Two Heads 10 (#473)
+        shown = [i for i in range(31) if (SHOWN_MASK >> i) & 1]
+        self.assertEqual(len(shown), 25)   # 10 missions + Finish + 4 difficulties + 6 skulls + Headhunter + Time Paradox + It's Thinking (Gouache 2026-11-06) + Two Heads are Better than One (#473)
+        self.assertEqual(sum(int(rows[i][2]) for i in shown), 470)
+        self.assertEqual(rows[30][0], "Two Heads are Better than One")   # the name is Gouache's
         for name, note, _ in rows:
             self.assertLessEqual(len(note), 60, note)   # menu note rule: one short sentence
             self.assertTrue(note.endswith("."), note)

@@ -10674,6 +10674,10 @@
    "tr": "Выберите открытый матч из списка."
   },
   {
+   "text": "Pick up a skull while holding one.",
+   "tr": "Подберите череп, держа в руках другой."
+  },
+  {
    "text": "Pick up to three likes. Squad mates who share one warm to you sooner. A opens the list.",
    "tr": "Выберите до трёх увлечений. С общим увлечением товарищи сближаются быстрее. A — список."
   },
@@ -15269,6 +15273,10 @@
   {
    "text": "Two Betrayals",
    "tr": "Два предательства"
+  },
+  {
+   "text": "Two Heads are Better than One",
+   "tr": "Одна голова хорошо, а две лучше"
   },
   {
    "text": "Two facing ships joined only by teleporters.",

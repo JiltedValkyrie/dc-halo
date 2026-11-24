@@ -10030,6 +10030,10 @@
    "tr": "Διάλεξε έναν ανοιχτό αγώνα από τη λίστα."
   },
   {
+   "text": "Pick up a skull while holding one.",
+   "tr": "Πάρε ένα skull ενώ κρατάς ήδη ένα."
+  },
+  {
    "text": "Pick up to three likes. Squad mates who share one warm to you sooner. A opens the list.",
    "tr": "Διάλεξε έως τρία ενδιαφέροντα. Όσοι συμπαίκτες έχουν κοινό ένα σε συμπαθούν νωρίτερα. Το A ανοίγει τη λίστα."
   },
@@ -14445,6 +14449,10 @@
   {
    "text": "Two Betrayals",
    "tr": "Δύο Προδοσίες"
+  },
+  {
+   "text": "Two Heads are Better than One",
+   "tr": "Δύο κεφάλια είναι καλύτερα από ένα"
   },
   {
    "text": "Two facing ships joined only by teleporters.",

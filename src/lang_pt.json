@@ -5107,6 +5107,10 @@
    "tr": "Escolha uma partida aberta na lista."
   },
   {
+   "text": "Pick up a skull while holding one.",
+   "tr": "Pegar uma caveira já segurando uma."
+  },
+  {
    "text": "Pick up to three likes. Squad mates who share one warm to you sooner. A opens the list.",
    "tr": "Escolha até três gostos. Companheiros com um em comum se afeiçoam a você antes. A abre a lista."
   },
@@ -7570,6 +7574,10 @@
   {
    "text": "Two Betrayals",
    "tr": "Duas Traições"
+  },
+  {
+   "text": "Two Heads are Better than One",
+   "tr": "Duas cabeças pensam melhor que uma"
   },
   {
    "text": "Two facing ships joined only by teleporters.",

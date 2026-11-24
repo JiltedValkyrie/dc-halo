@@ -2,7 +2,7 @@
 #include "lang.h"
 #include "profile.h"   /* #23 ACHIEVEMENTS / #33 SKULLS pages and the SAVING corner */
 /* The words (Gouache, final copy 2026-11-06; Scholar's names, Parity fact checked): one copy for the list, the toast and the tests. Rows in profile_save.h order (the bit number). Points: mission 10, egg 10,
- * skull 10, difficulty 10 / 20 / 40 / 60 (Easy .. Legendary), Finish the Fight 20, Headhunter 30, It's Thinking 100. */
+ * skull 10, difficulty 10 / 20 / 40 / 60 (Easy .. Legendary), Finish the Fight 20, Headhunter 30, It's Thinking 100, Two Heads are Better than One 10. */
 typedef struct { const char *name, *note; uint8_t points; } prf_text_t;
 static const prf_text_t prf_text[PRF_ACH_COUNT] = {
     { "Megg", "Find the Megg.", 10 }, { "Madrigal D\xe9" "but", "Hear the song.", 10 }, { "No Smoking", "Find the pipe.", 10 }, { "Dry Throat", "Meet the thirsty Grunt.", 10 }, { "T-Rex", "Find the T-Rex.", 10 },
@@ -14,6 +14,7 @@ static const prf_text_t prf_text[PRF_ACH_COUNT] = {
     { "Bandanna", "Find the Bandanna skull.", 10 }, { "Grunt Birthday Party", "Find the Grunt Birthday Party skull.", 10 }, { "Iron", "Find the Iron skull.", 10 }, { "Mythic", "Find the Mythic skull.", 10 },
     { "Boom", "Find the Boom skull.", 10 }, { "Famine", "Find the Famine skull.", 10 }, { "Pi\xf1" "ata", "Find the Pi\xf1" "ata skull.", 10 },
     { "Headhunter", "Find every skull.", 30 }, { "Time Paradox", "Find the corrupt file in the ONI Database.", 20 }, { "It's Thinking", "Unlock every other campaign achievement.", 100 },
+    { "Two Heads are Better than One", "Pick up a skull while holding one.", 10 },   /* #473: the name is Gouache's (2026-11-23); the note and the 10 points are Senior's proposal until Gouache words them */
 };
 /* #51 the OUTPOST and MULTIPLAYER rows (Gouache's final copy 2026-11-07), by ach2 row: OP01..OP11 (370 points), MP01..MP11 (190 points) */
 static const prf_text_t prf_text2[PRF_ACH2_COUNT] = {

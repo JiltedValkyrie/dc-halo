@@ -10028,6 +10028,10 @@
    "tr": "Scegli una partita aperta dall'elenco."
   },
   {
+   "text": "Pick up a skull while holding one.",
+   "tr": "Raccogli un teschio mentre ne tieni già uno."
+  },
+  {
    "text": "Pick up to three likes. Squad mates who share one warm to you sooner. A opens the list.",
    "tr": "Scegli fino a tre passioni. I compagni che ne condividono una si affezionano prima. A apre l'elenco."
   },
@@ -14436,6 +14440,10 @@
   {
    "text": "Two Betrayals",
    "tr": "Two Betrayals"
+  },
+  {
+   "text": "Two Heads are Better than One",
+   "tr": "Due teste valgono più di una"
   },
   {
    "text": "Two facing ships joined only by teleporters.",

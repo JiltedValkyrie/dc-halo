@@ -3318,6 +3318,10 @@
    "tr": "一覧から公開中の対戦を選ぶ。"
   },
   {
+   "text": "Pick up a skull while holding one.",
+   "tr": "スカルを持ったまま、もう一つ拾う。"
+  },
+  {
    "text": "Pick up to three likes. Squad mates who share one warm to you sooner. A opens the list.",
    "tr": "好みを3つまで選ぶ。同じ好みの仲間とは早く打ち解ける。Aで一覧を開く。"
   },
@@ -4481,6 +4485,10 @@
   {
    "text": "Two Betrayals",
    "tr": "Two Betrayals"
+  },
+  {
+   "text": "Two Heads are Better than One",
+   "tr": "頭は二つあるほうがいい"
   },
   {
    "text": "Two facing ships joined only by teleporters.",
