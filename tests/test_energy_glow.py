@@ -111,7 +111,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("energy_scale_rgb(energy_core_rgb(base_rgb), energy_shot_k)", shot)   # the opacity scales the additive colours
         self.assertIn("if (energy_shot_spin >= 0.0f && energy_halo_wanted(verts_left)) {", shot)   # the roll: two orbiting glows, under the halo's vertex gate
         self.assertEqual(shot.count("emit_glow_quad(FX_SHEET_FLASH, 1, mx"), 2)
-        self.assertIn("plasma_floor[i].colour=0xff000000u | energy_shot_rgb(needle_candidate(lit->render_class,lit->area_cutoff),lit->light_rgb565,lit_scale);", self.level)
+        self.assertIn("plasma_floor[i].colour=0xff000000u | energy_shot_rgb(needle_candidate(lit->render_class,lit->area_cutoff),gameplay_projectile_is_skull(&gameplay,chosen[i]) ? SKULL_BLAST_RGB565 : lit->light_rgb565,lit_scale);", self.level)   # #473 P4b: a skull grenade's pool is the spore green
         self.assertIn("for(int i=0;i<PLASMA_FLOOR_SLOTS && verts_left>12;i++) {", self.level)   # the floor loop's vertex gate is unchanged; its slot count is 3 since #470 (the grenades' light shares the bolts' slots, was 2)
         self.assertIn("#define PLASMA_FLOOR_SLOTS 3 ", self.level)
         self.assertIn("if (!d || (!needle && !grenade && (d->render_class != WPN_RENDER_BOLT || !d->light_rgb565))) continue;", self.level)   # #470: a lit grenade takes a slot too

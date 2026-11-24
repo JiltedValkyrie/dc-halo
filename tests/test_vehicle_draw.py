@@ -178,6 +178,7 @@ static uint8_t swap_latched;
 static uint8_t skull_held;   /* #33: a held skull is put down on entering a seat */
 static int skull_drops;
 static void skull_drop(const float feet[3]) { (void)feet; skull_held = 0; skull_drops++; }
+static int skull_head_start(void) { return 0; }   /* #473: level.c's HEAD START test; off here, so a seat still puts the skull down (#33) */
 static struct { uint8_t trigger_state; int16_t melee_ticks; } weapon;   /* weapon.c: the trigger state is read, the melee swing is cleared on entering a seat */
 enum { WPN_TRIGGER_IDLE, WPN_TRIGGER_CHARGING, WPN_TRIGGER_CHARGED };
 static int last_prompt_kind = -1, last_prompt_a0, last_prompt_a1, last_swap_prompt = -2;
