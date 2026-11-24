@@ -4,9 +4,10 @@
 #ifndef DCE_PROFILE_H
 #define DCE_PROFILE_H
 
-/* Shipped skulls (profile_save.h PRF_SKULL_SHIPPED; Lead 2026-11-06: a skull not finished is NOT in the list): bit 0 Bandanna, 1 Grunt Birthday Party, 3 Mythic, 4 Boom, 5 Famine, 6 Pinata. Iron (2) joins the
- * mask when its pickup and review are done. The mask is the only place that says so: the rows, Headhunter and It's Thinking follow it. */
-#define PRF_SKULL_SHIPPED 0x7Bu
+/* Shipped skulls (profile_save.h PRF_SKULL_SHIPPED; Lead 2026-11-06: a skull not finished is NOT in the list): bit 0 Bandanna, 1 Grunt Birthday Party, 2 Spoils (the old Iron, renamed by Gouache 2026-11-24; both sides carry the
+ * other's weapons, level.c skull_spoils_on), 3 Mythic, 4 Boom, 5 Famine, 6 Pinata. Spoils joined the mask on her 2026-11-24 ruling, so Headhunter needs it too (profile_save.h). The mask is the only place that says so: the rows,
+ * Headhunter and It's Thinking follow it. */
+#define PRF_SKULL_SHIPPED 0x7Fu
 #define PRF_EGG_SHIPPED 0u   /* Megg, Madrigal, pipe, thirsty Grunt, T-Rex: no egg behaviour is in this build, so no egg row (an egg comes back with its egg build and its hook) */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* #51: Grand Tour counts the match maps of the disc (bit = map - MAP_MP_FIRST); the mask is u32 (F-MP-MAPS-U32, 32 maps at most); the campaign build keeps profile_save.h's all-ones fallback and never sets a map bit */
 #include "map_mp.h"

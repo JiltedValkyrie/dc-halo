@@ -2683,8 +2683,8 @@
    "tr": "Encontrar a caveira \"Aniversário do Grunt\"."
   },
   {
-   "text": "Find the Iron skull.",
-   "tr": "Encontrar a caveira \"Ferro\"."
+   "text": "Find the Spoils skull.",
+   "tr": "Encontrar a caveira \"Espólio\"."
   },
   {
    "text": "Find the Megg.",
@@ -3567,8 +3567,8 @@
    "tr": "Insira um VMU para continuar."
   },
   {
-   "text": "Iron",
-   "tr": "Ferro"
+   "text": "Spoils",
+   "tr": "Espólio"
   },
   {
    "text": "It did help. Seven, eight,",

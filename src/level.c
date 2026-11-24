@@ -7830,8 +7830,8 @@ static uint8_t skull_two;   /* #473: a 2nd skull was tried while one was in hand
 /* THE gate every skull shares (her rule 2026-11-06): single-player campaign only. A skull never affects a match, FIREFIGHT or OUTPOST (OUTPOST runs in firefight_mode). Read at each use, not latched,
  * so a run that starts after the option was applied sees 0 and the pool is freed (confetti_frame / confetti_draw). */
 /* The found-skull profile skulls (GitHub #33, profile.h): Halo: DCE DEPARTURE additions, default OFF, single-player campaign only (a scene, FIREFIGHT / OUTPOST and a match never). A skull is ON
- * when the player turned it ON on the SKULLS page (profile.p.skulls_selected) and this build ships it (PRF_SKULL_SHIPPED). Bits: 0 Bandanna, 3 Mythic, 4 Boom, 5 Famine. */
-enum { SKULL_BANDANNA = 0, SKULL_GRUNT = 1, SKULL_MYTHIC = 3, SKULL_BOOM = 4, SKULL_FAMINE = 5, SKULL_PINATA = 6 };
+ * when the player turned it ON on the SKULLS page (profile.p.skulls_selected) and this build ships it (PRF_SKULL_SHIPPED). Bits: 0 Bandanna, 2 Spoils (the old Iron), 3 Mythic, 4 Boom, 5 Famine. */
+enum { SKULL_BANDANNA = 0, SKULL_GRUNT = 1, SKULL_SPOILS = 2, SKULL_MYTHIC = 3, SKULL_BOOM = 4, SKULL_FAMINE = 5, SKULL_PINATA = 6 };
 static inline int skull_world_ok(void) { return campaign_mode && !firefight_mode && !mp_mode && !cinema_mode; }
 #if SERIAL_VERBOSE
 static uint8_t skull_cheat_src;   /* #331 diag: who locked the profile first (SKULL gate row): 1 DEBUG / COMPARE / TOOLS bit, 2 teleport to a vehicle, 3 teleport to a control, 4 teleport to a cluster, 5 give; 0 with debug_cheating set = the title code (main.c) */
@@ -7848,6 +7848,8 @@ static inline int skull_on(unsigned skull) { return skull_world_ok() && ((profil
 #define SKULL_BLAST_RGB565 0x9F89u   /* #473 the spore green (0.60 / 0.95 / 0.30, Gouache FINAL) as RGB565: 19, 60, 9: the skull grenade's light, its floor pool in flight and its blast */
 static inline int skull_grenade_mode(void) { return skull_world_ok() && ((skull_held && skull_two) || skull_all_on()); }
 static inline int skull_head_start(void) { return skull_world_ok() && (profile_head_start_on() || skull_all_on()); }
+/* SPOILS (#473 P2): the campaign actors carry the other side's weapons (see skull_spoils_pair). Same gate as every skull: the SKULLS page selection or the DEBUG ALL SKULLS row. */
+static inline int skull_spoils_on(void) { return skull_on(SKULL_SPOILS); }
 /* GRUNT BIRTHDAY PARTY: the profile's selection like every skull, or the DEBUG SKULLS row (dev images only, session only: the dev override that puts the party on without a find). The old HALOCFG byte 327 bit 7 is retired. */
 static inline int skull_party_on(void) { return skull_on(SKULL_GRUNT) || (skull_option && menu_dev_image && skull_world_ok()); }
 /* The found-skull places of the loaded map and BSP (src/skull_places.h): a shipped skull whose found bit is clear. NULL past the last. */

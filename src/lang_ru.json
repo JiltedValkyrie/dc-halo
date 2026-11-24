@@ -5522,8 +5522,8 @@
    "tr": "Найти череп «День рождения гранта»."
   },
   {
-   "text": "Find the Iron skull.",
-   "tr": "Найти череп «Железо»."
+   "text": "Find the Spoils skull.",
+   "tr": "Найти череп «Трофеи»."
   },
   {
    "text": "Find the Megg.",
@@ -7614,8 +7614,8 @@
    "tr": "Вставьте VMU, чтобы продолжить."
   },
   {
-   "text": "Iron",
-   "tr": "Железо"
+   "text": "Spoils",
+   "tr": "Трофеи"
   },
   {
    "text": "Is everyone okay?!",

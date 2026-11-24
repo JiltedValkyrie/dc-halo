@@ -1806,8 +1806,8 @@
    "tr": "「Grunt Birthday Party」のスカルを見つける。"
   },
   {
-   "text": "Find the Iron skull.",
-   "tr": "「Iron」のスカルを見つける。"
+   "text": "Find the Spoils skull.",
+   "tr": "「戦利品」のスカルを見つける。"
   },
   {
    "text": "Find the Megg.",
@@ -2266,8 +2266,8 @@
    "tr": "続けるにはVMUを差し込んでください。"
   },
   {
-   "text": "Iron",
-   "tr": "Iron"
+   "text": "Spoils",
+   "tr": "戦利品"
   },
   {
    "text": "It's Thinking",

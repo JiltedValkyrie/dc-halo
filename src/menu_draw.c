@@ -11,7 +11,7 @@ static const prf_text_t prf_text[PRF_ACH_COUNT] = {
     { "The Library", "Take the Index.", 10 }, { "Two Betrayals", "Destroy the pulse generators.", 10 }, { "Keyes", "Find the Captain.", 10 }, { "The Maw", "Destroy the Pillar of Autumn.", 10 },
     { "Finish the Fight", "Finish the campaign on any difficulty.", 20 }, { "Fresh Out of Cryo", "Finish the campaign on Easy.", 10 }, { "Birth of a Spartan", "Finish the campaign on Normal.", 20 },
     { "Believe in a Hero", "Finish the campaign on Heroic.", 40 }, { "Living Legend", "Finish the campaign on Legendary.", 60 },
-    { "Bandanna", "Find the Bandanna skull.", 10 }, { "Grunt Birthday Party", "Find the Grunt Birthday Party skull.", 10 }, { "Iron", "Find the Iron skull.", 10 }, { "Mythic", "Find the Mythic skull.", 10 },
+    { "Bandanna", "Find the Bandanna skull.", 10 }, { "Grunt Birthday Party", "Find the Grunt Birthday Party skull.", 10 }, { "Spoils", "Find the Spoils skull.", 10 }, { "Mythic", "Find the Mythic skull.", 10 },
     { "Boom", "Find the Boom skull.", 10 }, { "Famine", "Find the Famine skull.", 10 }, { "Pi\xf1" "ata", "Find the Pi\xf1" "ata skull.", 10 },
     { "Headhunter", "Find every skull.", 30 }, { "Time Paradox", "Find the corrupt file in the ONI Database.", 20 }, { "It's Thinking", "Unlock every other campaign achievement.", 100 },
     { "Two Heads are Better than One", "Pick up a skull while holding one.", 10 },   /* #473: the name is Gouache's (2026-11-23); the note and the 10 points are Senior's proposal until Gouache words them */

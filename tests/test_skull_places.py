@@ -237,7 +237,7 @@ class SkullPlaces(unittest.TestCase):
         level, gameplay, weapon = read("src/level.c"), read("src/gameplay.c"), read("src/weapon.c")
         self.assertIn("static inline int skull_world_ok(void) { return campaign_mode && !firefight_mode && !mp_mode && !cinema_mode; }", level)
         self.assertIn("static inline int skull_on(unsigned skull) { return skull_world_ok() && ((profile.p.skulls_selected | (skull_all_on() ? PRF_SKULL_MASK : 0u)) & PRF_SKULL_SHIPPED) >> skull & 1u; }", level)   # #473: + ALL SKULLS
-        self.assertIn("enum { SKULL_BANDANNA = 0, SKULL_GRUNT = 1, SKULL_MYTHIC = 3, SKULL_BOOM = 4, SKULL_FAMINE = 5, SKULL_PINATA = 6 };", level)
+        self.assertIn("enum { SKULL_BANDANNA = 0, SKULL_GRUNT = 1, SKULL_SPOILS = 2, SKULL_MYTHIC = 3, SKULL_BOOM = 4, SKULL_FAMINE = 5, SKULL_PINATA = 6 };", level)
         self.assertIn("gameplay_set_skulls((skull_on(SKULL_MYTHIC) ? GP_SKULL_MYTHIC : 0u) | (skull_on(SKULL_BOOM) ? GP_SKULL_BOOM : 0u) | (skull_grenade_mode() ? GP_SKULL_GRENADE : 0u));", level)
         self.assertEqual(level.count("skull_frame();"), 2)   # video_apply_options (before the first spawn) and the top of each gameplay update
         self.assertIn("if (!skull_on(SKULL_BANDANNA) || gameplay.player.dead) return;", level)

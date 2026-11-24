@@ -2010,8 +2010,8 @@
 "tr": "Finde den Grunt-Geburtstagsparty-Skull."
 },
 {
-"text": "Find the Iron skull.",
-"tr": "Finde den Iron-Skull."
+"text": "Find the Spoils skull.",
+"tr": "Finde den Beute-Skull."
 },
 {
 "text": "Find the Megg.",
@@ -2534,8 +2534,8 @@
 "tr": "Stecke eine VMU ein, um fortzufahren."
 },
 {
-"text": "Iron",
-"tr": "Iron"
+"text": "Spoils",
+"tr": "Beute"
 },
 {
 "text": "It's Thinking",
