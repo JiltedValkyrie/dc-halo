@@ -32,7 +32,8 @@ def function(source, signature):
 #   gameplay.c / gameplay.h: f52e3472 F-AI-RATE-TIER phase 1 (her order, campaign enemy walk steps).
 #   level.c 12c7d9d5: the full-suite series (sky eye uses the shaken view F-VIEW-SHAKE D2, #470 grenade lights / fire quad, SH4ZAM conversions, disc heal probe routed); newest moved to 12c7d9d5.
 #   level.c 8b936dc6: Spoils faction helper (gameplay_faction_of_team, same behaviour); before it 3e273a31: F-PERF-MARKS (PERF_MARKS macros, same code at the default); before it 900e01c6: Spoils P2 + P3 (per-actor weapon swap, sword Elite frag; campaign only, skull-gated); before it 40513043 / gameplay.c, gameplay.h 5c351409: #473 skull series (HEAD START, Two Heads, skull grenade: contact detonation, 2x radius, 0.75 damage, no AI danger, boom-skull sound, VMU SK-n); campaign only in effect.
-BASELINES = {"src/level.c": "8b936dc6", "src/gameplay.c": "5c351409", "src/gameplay.h": "5c351409"}
+#   level.c deec1211: #474 skull on all maps (skull_art_wanted, skull_ram_row, PAL8 bank 0 skull upload, tex_pal8_bank); campaign only in effect (skull-gated); before it 8b936dc6.
+BASELINES = {"src/level.c": "deec1211", "src/gameplay.c": "5c351409", "src/gameplay.h": "5c351409"}
 
 
 def campaign_tokens(cc, text, file):
