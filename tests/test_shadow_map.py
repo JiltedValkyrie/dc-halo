@@ -88,7 +88,7 @@ class WiringTests(unittest.TestCase):
             self.assertIn(text, header)
         cap = function("shmap_veh_capture", level)
         self.assertIn("if (far && !m->shadow_flyer) return;", cap)   # a ground vehicle beyond 37 m: nothing
-        self.assertIn("draw_regions(m, 1, 0, pl->variant);", cap)   # the far mesh, the walk the WORLD SERIES hero shares
+        self.assertIn("draw_regions(m, 1, 0, pl_variant_key(pl));", cap)   # the far mesh, the walk the WORLD SERIES hero shares
         self.assertIn("pl->corpse || pl->seated", cap)
         self.assertIn("shmap_work.vbits[vi]", cap)
         self.assertIn("(shmap_vcur) shmap_veh_part(m, part); else ws_part(m, part);", level)

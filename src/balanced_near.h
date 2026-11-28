@@ -17,14 +17,15 @@
 
 #define BALANCED_NEAR_MAX 2u            /* near hostiles a frame, the aimed one included */
 #define BALANCED_NEAR_HOLD_TICKS 15u    /* 0.5 s of 30 Hz gameplay ticks */
+#define BALANCED_ALLY_NEAR_MAX 4u       /* F-ALLY-NEAR-SET (her order 2026-11-27, campaign only): the player's allies get the same rule with 4 near, none aimed */
 
 /* n actor slots. hostile[i]: a living hostile character (anything else is never near and loses its hold). eligible[i]: may be picked by distance
  * (seen lately or within the near range). dist2[i]: squared distance from the camera. aimed: the aim target's slot, -1 none (picked first when
  * hostile, eligible or not: aim assist already traced a clear line to it). now: the gameplay tick. held_until[i]: per slot state, the tick until
  * which the slot stays near (0 none; a value more than the hold ahead of now is stale, from before a tick reset, and is dropped). near[i] out: 1 draw
  * the near geometry. Returns how many were picked this frame (<= BALANCED_NEAR_MAX); the held ones are not counted. */
-static inline unsigned balanced_near_pick(unsigned n, const uint8_t *hostile, const uint8_t *eligible, const float *dist2, int aimed, uint32_t now,
-                                          uint32_t *held_until, uint8_t *near) {
+static inline unsigned balanced_near_pick_n(unsigned n, const uint8_t *hostile, const uint8_t *eligible, const float *dist2, int aimed, uint32_t now,
+                                            uint32_t *held_until, uint8_t *near, unsigned max) {
     unsigned picked = 0;
     for (unsigned i = 0; i < n; i++) {
         near[i] = 0;
@@ -34,7 +35,7 @@ static inline unsigned balanced_near_pick(unsigned n, const uint8_t *hostile, co
         near[aimed] = 1;
         picked++;
     }
-    while (picked < BALANCED_NEAR_MAX) {   /* the nearest eligible ones not yet picked: BALANCED_NEAR_MAX passes over n, no sort */
+    while (picked < max) {   /* the nearest eligible ones not yet picked: BALANCED_NEAR_MAX passes over n, no sort */
         int best = -1;
         for (unsigned i = 0; i < n; i++)
             if (hostile[i] && eligible[i] && !near[i] && (best < 0 || dist2[i] < dist2[best])) best = (int)i;
@@ -48,6 +49,12 @@ static inline unsigned balanced_near_pick(unsigned n, const uint8_t *hostile, co
         else held_until[i] = 0;
     }
     return picked;
+}
+
+/* The hostile set: the aimed one and the nearest, BALANCED_NEAR_MAX in all. */
+static inline unsigned balanced_near_pick(unsigned n, const uint8_t *hostile, const uint8_t *eligible, const float *dist2, int aimed, uint32_t now,
+                                          uint32_t *held_until, uint8_t *near) {
+    return balanced_near_pick_n(n, hostile, eligible, dist2, aimed, now, held_until, near, BALANCED_NEAR_MAX);
 }
 
 #endif

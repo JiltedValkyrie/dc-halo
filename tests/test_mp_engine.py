@@ -755,7 +755,7 @@ class MpFemale(unittest.TestCase):
         self.assertIn("mp_player_female((int)a->id + 1)", pick)   # actor row b is match player b + 1
         self.assertIn("#else\n#define mp_dm m   /* the campaign ELF", lv)   # a macro: no new declaration in draw_models (SH-4: lamp_bake_apply moved with one)
         self.assertIn("build_ctx(sx_dm, pl, posed ? skin : NULL, lightmap_lit ? light : NULL);", lv)
-        self.assertIn("draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);", lv)
+        self.assertIn("draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl_variant_key(pl));", lv)
         self.assertIn("const int pose_skip = pose_cull_setup(sx_dm, pl);", lv)
         # #43 (Cortana's shot: a pale male rim round her outline): the detail layer and the planar fog pass lie on the mesh the opaque pass drew, MP ELF only
         for fn in ("static void draw_model_detail(int heroes) {", "static void draw_planar_fog(void) {"):

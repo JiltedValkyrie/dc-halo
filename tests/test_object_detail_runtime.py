@@ -125,7 +125,7 @@ class ObjectDetailRuntimeTests(unittest.TestCase):
         self.assertIn("memcpy(model_detail_skin[model_detail_skin_used], skin,", models)
         queue = self.body(text, "static void draw_model_detail(int heroes) {")
         self.assertIn("build_ctx(m, pl, q->skin ? model_detail_skin[q->skin - 1] : NULL, NULL);", queue)   # the opaque draw's pose (no lighting: the base pass has it)
-        self.assertIn("draw_regions(m, q->lod, 0, pl->variant);", queue)
+        self.assertIn("draw_regions(m, q->lod, 0, pl_variant_key(pl));", queue)
         hero = self.body(text, "static void draw_hero_detail(void) {")
         self.assertEqual(hero.count("draw_model_detail(1);"), 1)   # hero detail is now only the Chief bodies
         self.assertIn("!dyndist_s1_active(&dd_ctl)", hero)   # the hands are laid again (their armour detail pass), dropped only while S1 sheds

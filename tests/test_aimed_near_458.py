@@ -27,7 +27,7 @@ class AimedNear(unittest.TestCase):
         lod = self.level.index("mode = placement_lod_mode(&lod_in);")
         pin = self.level.index("const int aim_pin = placement_enemy(pl)")
         far = self.level.index("&& !aim_pin && (int)placement_order[k].i != near_ally && frame_far(")
-        bal = self.level.index("mode == IMPOSTOR_DRAW_NEAR && !aim_pin && balanced_far(m, pl)")
+        bal = self.level.index("mode == IMPOSTOR_DRAW_NEAR && !aim_pin && (int)placement_order[k].i != near_ally && balanced_far(m, pl)")
         xx = self.level.index("if (enemy_xxfar && mode == IMPOSTOR_DRAW_NEAR) mode = IMPOSTOR_DRAW_FAR;")
         self.assertLess(lod, pin)
         self.assertLess(pin, far)

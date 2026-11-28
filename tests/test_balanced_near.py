@@ -34,6 +34,7 @@ class RuleTests(unittest.TestCase):
         header = (ROOT / "src" / "balanced_near.h").read_text(encoding="utf-8")
         self.assertIn("#define BALANCED_NEAR_MAX 2u", header)
         self.assertIn("#define BALANCED_NEAR_HOLD_TICKS 15u", header)   # 0.5 s at 30 Hz
+        self.assertIn("#define BALANCED_ALLY_NEAR_MAX 4u", header)     # F-ALLY-NEAR-SET: the allies' set (her order 2026-11-27)
         self.assertIn("models.c:1059-1064", header)                       # the OpenCE pick it departs from
 
 
@@ -44,7 +45,14 @@ class WiringTests(unittest.TestCase):
 
     def test_who_is_asked(self):
         # hostile living actors only (placement_enemy), never heroes, vehicles, bots, or a model whose far mesh is not lighter
-        self.assertIn("return balanced_rule_on() && m->far_lighter && !m->hero && !pl->vehicle && !pl->bot && placement_enemy(pl) && !bal_near[pl->actor];", LEVEL)   # the Jackal and the Flood forms too (her ruling 2026-11-13)
+        self.assertIn("if (!balanced_rule_on() || !m->far_lighter || m->hero || pl->vehicle || pl->bot) return 0;\n    if (placement_enemy(pl)) return !bal_near[pl->actor];", LEVEL)   # the Jackal and the Flood forms too (her ruling 2026-11-13)
+        # F-ALLY-NEAR-SET: a living friend, campaign only, on foot (not a rider), outside the 4 nearest takes its far mesh; FIREFIGHT / OUTPOST / the cutscenes never
+        self.assertIn("return balanced_ally(pl) && !bal_ally_near[pl->actor];", LEVEL)
+        self.assertIn("static inline int balanced_ally(const placement_t *pl) { return campaign_mode && !firefight_mode && !pl->seated && placement_ally(pl); }", LEVEL)
+        self.assertIn("bal_eligible[a] = depth > -1.0f;", LEVEL)
+        self.assertIn("(void)bal_pick(bal_friend, -1, bal_ally_held, bal_ally_near, BALANCED_ALLY_NEAR_MAX);", LEVEL)
+        self.assertIn("(void)bal_pick(bal_hostile, aimed, bal_held, bal_near, BALANCED_NEAR_MAX);", LEVEL)
+        self.assertIn("memset(bal_friend, 0, sizeof(bal_friend));", LEVEL)
         self.assertIn("m->far_lighter = m->character && model_far_lighter(m);", LEVEL)
         self.assertIn("aim_has && aim_cur.actor >= 0 && aim_cur.actor < GP_MAX_ACTORS ? aim_cur.actor : -1", LEVEL)
 
@@ -54,11 +62,15 @@ class WiringTests(unittest.TestCase):
         frame = body.index("if (!translucent) balanced_near_frame();")
         self.assertLess(note, frame)
         self.assertLess(frame, body.index("qsort(placement_order, n, sizeof(chunk_key_t), chunk_key_cmp);"))
-        hook = body.index("if (mode == IMPOSTOR_DRAW_NEAR && !aim_pin && balanced_far(m, pl))")   # 7bb38dae (#458): the aimed enemy is pinned NEAR, so the balanced far rule skips it
+        hook = body.index("if (mode == IMPOSTOR_DRAW_NEAR && !aim_pin && (int)placement_order[k].i != near_ally && balanced_far(m, pl))")   # F-ALLY-NEAR-SET: #429's nearest ally inside the line is never far   # 7bb38dae (#458): the aimed enemy is pinned NEAR, so the balanced far rule skips it
         self.assertLess(body.index("placement_lod_mode(&lod_in)"), hook)          # after the editor's per-instance detail
         self.assertLess(hook, body.index("impostor_camera_inside(pl->r"))
         self.assertLess(hook, body.index("if (counted_char) {"))                  # the CHARS row counts it as far
         self.assertLess(hook, body.index("placement_drew[placement_order[k].i] = mode == IMPOSTOR_DRAW_NEAR"))   # the translucent pass follows
+
+    def test_tracker_row(self):
+        tracker = (ROOT / "docs" / "plans" / "FEATURE_GAPS.md").read_text(encoding="utf-8")
+        self.assertIn("| F-ALLY-NEAR-SET |", tracker)   # DEPARTURE row, her order 2026-11-27
 
     def test_serial_row(self):
         self.assertIn('printf("BALANCED NEAR %u of %u hostile characters\\n", near, all);', LEVEL)

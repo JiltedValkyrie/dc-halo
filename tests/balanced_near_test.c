@@ -89,6 +89,23 @@ int main(void) {
     reset();
     CHECK(balanced_near_pick(N, hostile, eligible, dist2, 3, 7, held, near) == 0 && count_near() == 0);
 
+    /* F-ALLY-NEAR-SET: the allies' set, BALANCED_ALLY_NEAR_MAX 4 near by distance, none aimed (the same hold) */
+    reset();
+    for (unsigned i = 0; i < N; i++) enemy(i, 20.0f - (float)i, 1);   /* here "enemy" marks a friend slot: the caller keeps the two sets in separate arrays */
+    CHECK(BALANCED_ALLY_NEAR_MAX == 4u);
+    CHECK(balanced_near_pick_n(N, hostile, eligible, dist2, -1, 100, held, near, BALANCED_ALLY_NEAR_MAX) == 4);
+    CHECK(near[7] && near[6] && near[5] && near[4] && !near[3] && count_near() == 4);   /* the 4 nearest, the nearest of all among them */
+    dist2[0] = 0.25f;   /* 0 walks up next to her: 4 leaves the set but holds BALANCED_NEAR_HOLD_TICKS */
+    balanced_near_pick_n(N, hostile, eligible, dist2, -1, 101, held, near, BALANCED_ALLY_NEAR_MAX);
+    CHECK(near[0] && near[7] && near[6] && near[5] && near[4] && count_near() == 5);
+    balanced_near_pick_n(N, hostile, eligible, dist2, -1, 100 + BALANCED_NEAR_HOLD_TICKS + 2u, held, near, BALANCED_ALLY_NEAR_MAX);
+    CHECK(near[0] && near[7] && near[6] && near[5] && !near[4] && count_near() == 4);
+    /* fewer than 4 allies: all near (a map with a small party loses nothing); the hostile wrapper still caps at 2 */
+    reset();
+    enemy(1, 3.0f, 1); enemy(2, 5.0f, 1); enemy(3, 7.0f, 1);
+    CHECK(balanced_near_pick_n(N, hostile, eligible, dist2, -1, 100, held, near, BALANCED_ALLY_NEAR_MAX) == 3 && count_near() == 3);
+    CHECK(balanced_near_pick(N, hostile, eligible, dist2, -1, 200, held, near) == 2);
+
     if (failures) { printf("%d failures\n", failures); return 1; }
     printf("balanced near ok\n");
     return 0;

@@ -19753,12 +19753,25 @@ static int character_floor(const model_t *m, const placement_t *pl) {
 static uint8_t bal_hostile[GP_MAX_ACTORS], bal_eligible[GP_MAX_ACTORS], bal_near[GP_MAX_ACTORS];
 static float bal_dist2[GP_MAX_ACTORS];
 static uint32_t bal_held[GP_MAX_ACTORS], bal_row_tick;
+/* F-ALLY-NEAR-SET (her order 2026-11-27, campaign only; DEPARTURE from OpenCE models.c:1059-1064): the same rule for the player's allies, 4 near and none aimed. An actor slot is a hostile
+ * or a friend, never both, so the two sets share bal_eligible / bal_dist2 and keep their own near / hold arrays. */
+static uint8_t bal_friend[GP_MAX_ACTORS], bal_ally_near[GP_MAX_ACTORS];
+static uint32_t bal_ally_held[GP_MAX_ACTORS];
 static inline int balanced_rule_on(void) { return hero_tier == MODEL_TIER_BALANCED && !cinema_mode && !cinematic_on && !gallery_on && !(dbg_bits & MENU_DBG_BALANCED_OFF); }   /* DEBUG COMPARE */
+/* a living friend of the player that takes part in the ally near set: campaign, on foot (a rider is drawn with its vehicle, as FRAME FAR's eligibility) */
+static inline int balanced_ally(const placement_t *pl) { return campaign_mode && !firefight_mode && !pl->seated && placement_ally(pl); }
 static void balanced_note(const model_t *m, const placement_t *pl, float dist2) {
-    if (!balanced_rule_on() || !m->far_lighter || m->hero || pl->vehicle || pl->bot || !placement_enemy(pl)) return;   /* the Jackal and the Flood forms too (her ruling 2026-11-13: they follow the grunts and elites) */
-    const int a = pl->actor;   /* placement_enemy: a living hostile actor slot */
+    if (!balanced_rule_on() || !m->far_lighter || m->hero || pl->vehicle || pl->bot) return;
+    const int a = pl->actor;
     const float depth = shz_vec3_dot(shz_vec3_init(pl->pos[0] - cam[0], pl->pos[1] - cam[1], pl->pos[2] - cam[2]), shz_vec3_init(fwd_axis[0], fwd_axis[1], fwd_axis[2]));
-    bal_hostile[a] = 1;
+    if (!placement_enemy(pl)) {   /* the Jackal and the Flood forms are hostiles too (her ruling 2026-11-13: they follow the grunts and elites) */
+        if (!balanced_ally(pl)) return;
+        bal_friend[a] = 1;   /* an ally: near by distance alone, in front of the camera (no sight rule: it is on her side) */
+        bal_dist2[a] = dist2;
+        bal_eligible[a] = depth > -1.0f;
+        return;
+    }
+    bal_hostile[a] = 1;   /* placement_enemy: a living hostile actor slot */
     bal_dist2[a] = dist2;
     /* a sight ray reached it lately (character_hidden's state), or it is within the near range (MODEL_TIER_FAR_MIN_WU), in front of the camera */
     bal_eligible[a] = depth > -1.0f && ((occl[a].valid && occl_frame - occl[a].seen <= OCCL_HOLD) || !model_tier_far_allowed(dist2));
@@ -19806,16 +19819,25 @@ static void aifire_watch_frame(void) {
         aifire_alert_tick = (uint32_t)gameplay.tick;
     }
 }
+/* one copy of the pick for both sets (the hostile 2 and the ally 4): the header's loop is not inlined twice */
+static __attribute__((noinline)) unsigned bal_pick(const uint8_t *set, int aimed, uint32_t *held, uint8_t *near, unsigned max) {
+    return balanced_near_pick_n(GP_MAX_ACTORS, set, bal_eligible, bal_dist2, aimed, (uint32_t)gameplay.tick, held, near, max);
+}
 static void balanced_near_frame(void) {
     const int aimed = aim_has && aim_cur.actor >= 0 && aim_cur.actor < GP_MAX_ACTORS ? aim_cur.actor : -1;
-    (void)balanced_near_pick(GP_MAX_ACTORS, bal_hostile, bal_eligible, bal_dist2, aimed, (uint32_t)gameplay.tick, bal_held, bal_near);
+    (void)bal_pick(bal_hostile, aimed, bal_held, bal_near, BALANCED_NEAR_MAX);
+    (void)bal_pick(bal_friend, -1, bal_ally_held, bal_ally_near, BALANCED_ALLY_NEAR_MAX);   /* F-ALLY-NEAR-SET */
     if (show_stats >= 2 && balanced_rule_on() && (uint32_t)gameplay.tick - bal_row_tick >= 30u) {   /* VERBOSE and up: once a second */
         unsigned near = 0, all = 0;
         for (unsigned i = 0; i < GP_MAX_ACTORS; i++) { all += bal_hostile[i]; near += bal_hostile[i] && bal_near[i]; }
         printf("BALANCED NEAR %u of %u hostile characters\n", near, all);
+        unsigned an = 0, aall = 0;
+        for (unsigned i = 0; i < GP_MAX_ACTORS; i++) { aall += bal_friend[i]; an += bal_friend[i] && bal_ally_near[i]; }
+        if (aall) printf("BALANCED ALLY NEAR %u of %u allies\n", an, aall);
         bal_row_tick = (uint32_t)gameplay.tick;
     }
     memset(bal_hostile, 0, sizeof(bal_hostile));   /* the next opaque pass notes again */
+    memset(bal_friend, 0, sizeof(bal_friend));
     memset(bal_eligible, 0, sizeof(bal_eligible));
 }
 /* FRAME FAR (her ruling 2026-10-28, "that's OpenCE, this is a Dreamcast"): Halo: DCE DEPARTURE. OpenCE picks a character's geometry by its size on
@@ -19955,7 +19977,9 @@ static inline int frame_far(const model_t *m, const placement_t *pl, float dist2
 }
 /* 1: draw this placement's far geometry instead of its near one (the rule above). */
 static inline int balanced_far(const model_t *m, const placement_t *pl) {
-    return balanced_rule_on() && m->far_lighter && !m->hero && !pl->vehicle && !pl->bot && placement_enemy(pl) && !bal_near[pl->actor];
+    if (!balanced_rule_on() || !m->far_lighter || m->hero || pl->vehicle || pl->bot) return 0;
+    if (placement_enemy(pl)) return !bal_near[pl->actor];
+    return balanced_ally(pl) && !bal_ally_near[pl->actor];   /* F-ALLY-NEAR-SET: the 4 nearest allies take the near mesh (#429's nearest ally inside 12 wu is always among them) */
 }
 
 /* VERBOSE CHARS row: the non-hero characters the last opaque pass drew as near / far mesh / card, how many of the near ones the floor kept
@@ -20684,7 +20708,7 @@ static void draw_models(int translucent) {
         }
         if (mode == IMPOSTOR_DRAW_NEAR && !aim_pin && (int)placement_order[k].i != near_ally && frame_far(m, pl, dist2, !translucent && !balanced_far(m, pl)))   /* noted only when it would draw near: BALANCED's far ones save nothing */
             mode = IMPOSTOR_DRAW_FAR;   /* FRAME FAR: work over the 30 fps budget, one character at a time, the furthest first, takes its far geometry */
-        if (mode == IMPOSTOR_DRAW_NEAR && !aim_pin && balanced_far(m, pl))   /* OBJECT DETAIL BALANCED: a hostile character outside the near set (balanced_near.h) takes its far geometry, over the near floor and an editor HIGH */
+        if (mode == IMPOSTOR_DRAW_NEAR && !aim_pin && (int)placement_order[k].i != near_ally && balanced_far(m, pl))   /* OBJECT DETAIL BALANCED: a hostile character outside the near set (balanced_near.h), or an ally outside the 4 nearest (F-ALLY-NEAR-SET; #429's nearest ally inside the line is never far), takes its far geometry, over the near floor and an editor HIGH */
             mode = IMPOSTOR_DRAW_FAR;
         if (mode == IMPOSTOR_DRAW_FAR && far_scenery(pl) && impostor_camera_inside(pl->r, pl->pos, pl->scale, m->lo, m->hi, cam))
             mode = IMPOSTOR_DRAW_NEAR;   /* the camera is inside the model (a30 start in pod_of_death): its low LOD has no interior, so the near one (docs/archive/feature/VEHICLES.md) */
