@@ -25,8 +25,8 @@ class WiringTests(unittest.TestCase):
         tr = render.index("pvr_list_begin(PVR_LIST_TR_POLY);")
         self.assertLess(op_end, vol)
         self.assertLess(vol, tr)
-        volumes = function("draw_shadow_volumes") + function("sv_send") + function("sv_emit") + function("sv_emit_screen")   # sv_emit_screen: the headers and the list (shared with ws_send); sv_emit_layer: CALIBUR's
-        for text in ("pvr_list_begin(PVR_LIST_OP_MOD);", "pvr_set_shadow_scale(", "PVR_MODIFIER_INCLUDE_LAST_POLY", "sv_clip_near(", "sv_vertex_units("):
+        volumes = function("draw_shadow_volumes") + function("sv_emit") + function("sv_emit_screen")   # sv_emit_screen: the headers and the list (shared with ws_send)
+        for text in ("pvr_list_begin(PVR_LIST_OP_MOD);", "pvr_set_shadow_scale(", "PVR_MODIFIER_INCLUDE_LAST_POLY", "sv_vertex_units("):
             self.assertIn(text, volumes)
         self.assertIn("mod_vertex_charge", function("draw_list"))
 

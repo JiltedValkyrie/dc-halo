@@ -7757,10 +7757,10 @@ static int shadow_vehicle_of(const model_t *m, const placement_t *pl, uint32_t p
     *hull2 = hull * hull;
     return 1;
 }
-/* The heroes the opaque model pass drew this frame: per hero its picked node spheres (sv_pick_nodes) in VIEW space (draw_ctx.row: view x place x
- * skin), radius x |scale|. draw_shadow_volumes builds the limbs from them. */
+/* The heroes the opaque model pass drew this frame (draw_shadow_volumes sends each one's WORLD SERIES mesh). The limb prisms that used node spheres here (4 / 8 VOLUME, stored 5 / 6 / 7)
+ * were removed 2026-11-27: all three load as SH4DOW MAP (menu.c video_shadow_kept), so a value with a volume always has a mesh. */
 #define SV_HEROES 16   /* 16 VOLUME; the nearest first (the opaque model pass order); the frame's SV_FRAME_TRIS still bounds what draws */
-typedef struct { uint16_t placement; uint8_t count, down, prio; int8_t mesh; float c[SV_HERO_NODES][3], r[SV_HERO_NODES]; } shadow_hero_t;   /* prio: shadow.h SHADOW_CLASS_*, the order draw_shadow_volumes sends in */   /* down: the limbs fall straight down; mesh: its ws_hero[] slot (WORLD SERIES), -1: the limbs */
+typedef struct { uint16_t placement; uint8_t prio; int8_t mesh; } shadow_hero_t;   /* prio: shadow.h SHADOW_CLASS_*, the order draw_shadow_volumes sends in; mesh: its ws_hero[] slot (WORLD SERIES), -1: none */
 /* 4 / 8 VOLUME (user ruling 2026-10-21): five limbs, the head, the neck (the user's later ask: the head's shadow on the chest looked cut off without it),
  * the torso and both arms, cast straight DOWN (not along the light) so the head and arms always shade the hero's own body. Node indices of Halo's biped
  * skeleton, the same in the three heroes' tags (cyborg 1386, captain 402, marine_armored 420, read with halotags): bip01 head 12, bip01 neck 9,
@@ -7769,13 +7769,11 @@ typedef struct { uint16_t placement; uint8_t count, down, prio; int8_t mesh; flo
 static const uint8_t sv_four_limbs[SV_HERO_LIMBS] = { 12, 9, 6, 13, 14 };
 static shadow_hero_t shadow_heroes[SV_HEROES];
 static uint32_t shadow_hero_count;
-/* A vehicle on the hero list with no limbs (count 0): its mesh slot is all it has (draw_shadow_volumes' hero branch sends the mesh, or nothing: the box stays). 1: queued. */
+/* A vehicle on the hero list: its mesh slot is all it has (draw_shadow_volumes' hero branch sends the mesh, or nothing: the box stays). 1: queued. */
 static int shadow_vehicle_capture(uint32_t placement) {
     if (shadow_hero_count >= SV_HEROES) return 0;
     shadow_hero_t *h = &shadow_heroes[shadow_hero_count++];
     h->placement = (uint16_t)placement;
-    h->count = 0;
-    h->down = 0;
     h->prio = SHADOW_CLASS_VEHICLE;
     h->mesh = -1;
     return 1;
@@ -13276,32 +13274,15 @@ static void build_ctx(const model_t *m, const placement_t *pl, const anim_mat_t 
  * sphere is wholly beyond. A part whose nodes share such a plane has every vertex beyond it, so draw_part's triangle loop would reject every triangle
  * (xf_out of all three corners share the bit): pose_part_culled skips the part before anything is sent or transformed. Only the planes part_vertices keeps
  * count (keep: a distant model or a shooter has no far plane). Same pixels; the texture lookup of the part still happens first, as before. */
-/* Shadow volume heroes (shadow_hero_of): after build_ctx, this hero's largest node spheres (model_bounds.h, sv_pick_nodes) carried to view space by
- * this frame's node matrices. 1: captured (draw_models gives its opaque parts the modifier bit, item 7b). */
+/* Shadow volume heroes (shadow_hero_of): after build_ctx, a posed hero joins the frame's list (its WORLD SERIES mesh is captured next, ws_capture). 1: captured (draw_models gives its
+ * opaque parts the modifier bit, item 7b). The node spheres of the limb prisms are gone with them (2026-11-27). */
 static int shadow_hero_capture(const model_t *m, const placement_t *pl, uint32_t placement) {
+    (void)pl;
     if (shadow_hero_count >= SV_HEROES || shadow_hero_count >= shadow_hero_cap || !draw_ctx.skinned || !m->cull_nodes || !m->node_r || !m->node_c) return 0;
-    uint8_t pick[SV_HERO_NODES];
-    const int four = shadow_volume_mode == 1 && m->nodes > 14;   /* 4 / 8 VOLUME: head, neck, torso, arms (sv_four_limbs) */
-    unsigned count = 0;
-    if (four) {
-        for (unsigned i = 0; i < SV_HERO_LIMBS; i++)
-            if (m->node_r[sv_four_limbs[i]] > 0.0f) pick[count++] = sv_four_limbs[i];
-    } else
-        count = sv_pick_nodes(m->node_r, m->nodes, SV_HERO_NODES, pick);
-    if (!count) return 0;
     shadow_hero_t *h = &shadow_heroes[shadow_hero_count++];
     h->placement = (uint16_t)placement;
-    h->count = (uint8_t)count;
-    h->down = (uint8_t)four;
     h->prio = SHADOW_CLASS_HERO;
     h->mesh = -1;
-    const float s = shz_fabsf(pl->scale);
-    for (unsigned i = 0; i < count; i++) {
-        const unsigned n = pick[i];
-        const shz_vec4_t c = shz_vec4_init(m->node_c[n * 3], m->node_c[n * 3 + 1], m->node_c[n * 3 + 2], 1.0f);
-        for (int a = 0; a < 3; a++) h->c[i][a] = shz_vec4_dot(draw_ctx.row[n][a], c);
-        h->r[i] = m->node_r[n] * s;
-    }
     return 1;
 }
 static struct { int on; uint8_t keep, inside; uint8_t out[ANIM_MAX_NODES]; } pose_cull;
@@ -25248,9 +25229,9 @@ static const placement_light_t *shadow_prepare(const shadow_queue_t *q, shadow_c
          * A volume hero's blob (q->volume 2) also falls straight down, centred under the hard limbs ("centre it"). */
         const int round = !vehicle;
         const float rho = round ? shz_sqrtf(hx * hy) : 0.0f;
-        int leans = 0;   /* a 16 VOLUME hero's limbs follow the light (draw_shadow_volumes): its first ray keeps that vector, the blob after them (volume 2) goes down */
+        int leans = 0;   /* a volume hero's mesh follows the light (draw_shadow_volumes): its first ray keeps that vector */
         for (uint32_t j = 0; j < shadow_hero_count; j++)
-            if (shadow_heroes[j].placement == q->placement && !shadow_heroes[j].down) leans = 1;
+            if (shadow_heroes[j].placement == q->placement) leans = 1;
         const soft_figure_t *fig = q->volume == 2 || !leans ? soft_figure_of(q->placement) : NULL;   /* a soft caster this frame: straight down from the middle of its posed limbs */
         const int down = vehicle || q->volume == 2 || !shadow_cast || fig || shadow_fairy == 1;   /* FAIRY: the feet's floor, straight under the caster (FOGGY HILL's blobs keep leaning with the light) */
         for (int a = 0; a < 3; a++) {
@@ -25361,17 +25342,6 @@ static int sv_emit(float (*tris)[3][3], int n, int *list_open, uint32_t *tris_le
 #define SV_SCRATCH_TRIS (SM_VOL_TRIS_MAX > SV_CLIP_MAX_TRIS ? SM_VOL_TRIS_MAX : SV_CLIP_MAX_TRIS)
 static float sv_scratch_tris[SV_SCRATCH_TRIS][3][3];
 
-/* One view space volume: off-screen (every corner beyond one side plane or the far plane) is skipped; the rest is near clipped with its cover
- * (sv_clip_near), then sent (sv_emit). 1: sent. */
-static int sv_send(const sv_mesh_t *m, int *list_open, uint32_t *tris_left) {
-    float (*tris)[3][3] = sv_scratch_tris;
-    unsigned out = 63u;
-    for (unsigned i = 0; i < m->nv; i++)
-        out &= sv_out_bits(m->v[i][0], m->v[i][1], m->v[i][2]);
-    if (out || !m->nt) return 0;
-    return sv_emit(tris, sv_clip_near(m, near_z, tris), list_open, tris_left);
-}
-
 /* WORLD SERIES: hero w's posed-body mesh volume down to the plane (point, normal) the caster's ray hit. A prism per lit triangle (sm_prisms),
  * all of it or none: the frame's triangle budget must hold every volume, and no corner may lie behind the near plane (these walls need a cover, so a hero the camera has come
  * that close to falls back). A volume wholly off-screen is skipped.
@@ -25424,45 +25394,27 @@ static void draw_shadow_volumes(void) {
         for (uint32_t j = 0; j < shadow_hero_count && !h; j++)
             if (shadow_heroes[j].placement == q->placement) h = &shadow_heroes[j];
         if (pass && (!h || h->prio != pass)) continue;
-        if (!h && (shadow_mesh_mode || shadow_volume_mode < 2 || !shadow_in_cutscene())) continue;   /* gameplay: round shadows only (user 2026-10-21); a mesh value has no caster prisms (user 2026-10-23) */
-        if (!h && shadow_is_vehicle(q->placement)) continue;   /* a vehicle: its feathered box, never a volume (user 2026-10-21) */   /* 4 / 8 VOLUME: the others keep the round shadow; 16 VOLUME: a ROUND caster prism (user 2026-10-21) */
+        if (!h) continue;   /* round shadows only (user 2026-10-21): a mesh value has no caster prisms (user 2026-10-23), a vehicle its feathered box */
         shadow_caster_t sc;
         const objlight_lighting_t *L;
         float intensity;
-        if (h && h->down) q->volume = 2;   /* straight down limbs: shadow_prepare's straight down ray, the one the hero's blob takes (one trace) */
         const placement_light_t *P = shadow_prepare(q, &sc, &L, &intensity);
-        if (!P) { q->volume = h != NULL; continue; }   /* faded out / nothing below: a hero gets no disc either */
-        sv_mesh_t mesh;
+        if (!P) { q->volume = 1; continue; }   /* faded out / nothing below: a hero gets no disc either */
         int drew = 0;
         float fade = 0.0f;
-        if (h) {   /* item 7a: a prism per limb, in view space (the spheres are), down to the plane the caster's ray hit */
+        {   /* the hero's WORLD SERIES mesh, in view space, down to the plane the caster's ray hit */
             const float reach = SHADOW_REACH * sc.radius;
             float dir[3], point[3], normal[3];
-            static const float straight_down[3] = { 0.0f, 0.0f, -1.0f };
-            dir_to_camera(h->down ? straight_down : sc.dir, dir);   /* 4 / 8 VOLUME: straight down, onto the hero's own body (user 2026-10-21) */
+            dir_to_camera(sc.dir, dir);
             to_camera(P->hit, point);
             dir_to_camera(P->normal, normal);
-            if (h->mesh >= 0 && !h->down && ws_send(&ws_hero[h->mesh], point, normal, &list_open, &tris_left)) {   /* WORLD SERIES: its own mesh */
+            if (h->mesh >= 0 && ws_send(&ws_hero[h->mesh], point, normal, &list_open, &tris_left)) {   /* WORLD SERIES: its own mesh */
                 drew = 1;
                 sv_frame_mesh++;
-            } else if (!shadow_mesh_mode)   /* the limb prisms: only a value with no mesh (4 / 8 VOLUME, deprecated and never loaded since 2026-10-23); a mesh value falls back to FAIRY's cones / the round blob */
-                for (unsigned n = 0; n < h->count; n++)
-                    if (sv_limb(&mesh, h->c[n], h->r[n], dir, point, normal, reach))
-                        drew |= sv_send(&mesh, &list_open, &tris_left);
+            }
             fade = shz_saturatef((reach - P->fraction * reach) / ((SHADOW_REACH - SHADOW_FULL) * sc.radius));
             sv_frame_heroes += drew != 0;
-            q->volume = !drew || shadow_is_vehicle(q->placement) ? 0 : shadow_mesh_mode ? 1 : 2;   /* a vehicle keeps its box under the volume: the contact patch, drawn whatever the volume does (her original order: ALWAYS a shadow under a vehicle) */   /* a vehicle's volume replaces its box: the dropped hull covers the ground under it */   /* 2: draw_shadows adds the soft blob under the limbs (WORLD SERIES); 1: no disc (CALIBUR: the silhouette touches the feet on its own); 0 (past the frame's triangle budget, no mesh slot, a corner behind the near plane): FAIRY's cones / the round shadow */
-        } else {   /* item 6: the caster prism along the shadow vector */
-            fade = sv_caster(&mesh, &sc, P->hit, P->normal, P->fraction);
-            if (fade > 0.0f) {
-                for (unsigned v = 0; v < mesh.nv; v++) {
-                    float w[3] = { mesh.v[v][0], mesh.v[v][1], mesh.v[v][2] };
-                    to_camera(w, mesh.v[v]);
-                }
-                drew = sv_send(&mesh, &list_open, &tris_left);
-            }
-            q->volume = drew != 0;   /* 16 VOLUME: a prism that did not draw (budget, a vehicle's footprint) falls back to the round shadow; a grazed wall
-                                      * or a far floor gives the disc no quad either (shadow_quad) */
+            q->volume = !drew || shadow_is_vehicle(q->placement) ? 0 : 1;   /* a vehicle keeps its box under the volume: the contact patch, drawn whatever the volume does (her original order: ALWAYS a shadow under a vehicle) */   /* a vehicle's volume replaces its box: the dropped hull covers the ground under it */   /* 2: draw_shadows adds the soft blob under the limbs (WORLD SERIES); 1: no disc (CALIBUR: the silhouette touches the feet on its own); 0 (past the frame's triangle budget, no mesh slot, a corner behind the near plane): FAIRY's cones / the round shadow */
         }
         if (drew && !have_target) {   /* the nearest caster drawn sets the one global factor */
             target = sv_shadow_scale(L->shadow_color, intensity * fade);

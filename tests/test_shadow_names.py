@@ -170,7 +170,7 @@ class CaliburTests(unittest.TestCase):
             self.assertIn(text, hero)
         volumes = level[level.index("static void draw_shadow_volumes(void) {"):]
         volumes = volumes[:volumes.index("\n}\n")]
-        for text in ("target = sv_shadow_scale(L->shadow_color, intensity * fade);", "else if (!shadow_mesh_mode)", "!drew || shadow_is_vehicle(q->placement) ? 0 : shadow_mesh_mode ? 1 : 2", "if (!h && (shadow_mesh_mode ||"):
+        for text in ("target = sv_shadow_scale(L->shadow_color, intensity * fade);", "!drew || shadow_is_vehicle(q->placement) ? 0 : 1", "if (!h) continue;"):
             self.assertIn(text, volumes)
         self.assertIn("prim_mod_cmd = sv_hero && (!shadow_mesh_mode || WS_SELF_CAST) ? shadow_mod_cmd : 0;", level)
         self.assertIn("shadow_tint = shadow_mesh_mode == 2;", level)   # CALIBUR (3) has no two-volume receivers
@@ -265,7 +265,7 @@ class CutsceneVehicleTests(unittest.TestCase):
         self.assertIn("shadow_is_vehicle_placement(placements[placement].vehicle, placements[placement].kind)", level)
         self.assertIn("const int box = shadow_is_vehicle(q->placement);", level)
         self.assertIn("const int vehicle = shadow_is_vehicle_placement(pl->vehicle, pl->kind) || m->shadow_box || (gallery_on && gallery_vehicle);", level)
-        self.assertIn("if (!h && shadow_is_vehicle(q->placement)) continue;", level)
+        self.assertIn("if (!h) continue;   /* round shadows only (user 2026-10-21)", level)   # a vehicle is on the hero list only for its WORLD SERIES mesh (shadow_vehicle_capture)
         self.assertIn("!shadow_is_vehicle_placement(pl->vehicle, pl->kind) || pl->seated", level)
         self.assertNotIn("placements[q->placement].vehicle", level)   # no raw slot test left in the shadow code
         self.assertIn("p->kind=(uint8_t)a->kind;", level)   # cinematic_models: the actor's kind is what marks the cutscene vehicle
@@ -274,7 +274,7 @@ class CutsceneVehicleTests(unittest.TestCase):
 
     def test_the_box_stays_under_a_vehicle_volume(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
-        self.assertIn("q->volume = !drew || shadow_is_vehicle(q->placement) ? 0 : shadow_mesh_mode ? 1 : 2;", level)   # the contact patch is drawn whatever the volume does
+        self.assertIn("q->volume = !drew || shadow_is_vehicle(q->placement) ? 0 : 1;", level)   # the contact patch is drawn whatever the volume does
         for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md"):
             self.assertIn("contact patch", (ROOT / doc).read_text(encoding="utf-8"), doc)
 
@@ -435,3 +435,33 @@ class HeroOverrideWiringTests(unittest.TestCase):
     def test_docs(self):
         for name in ("docs/archive/build/CUTSCENE_EDITOR.md", "docs/archive/build/DCE_MAP_EDITOR.md", "docs/PERF_NOTES.md", "docs/CONTROLS.md"):
             self.assertIn("Hero shadow", (ROOT / name).read_text(encoding="utf-8"), name)
+
+
+class DeadLimbPrismTests(unittest.TestCase):
+    """2026-11-27 (Lead): the limb-prism volumes (4 / 8 VOLUME) and the 16 VOLUME caster prism are unreachable, so their code and their node spheres are gone."""
+
+    def test_no_reachable_value_has_a_volume_without_a_mesh(self):
+        import re
+        menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
+        menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
+        names = {m.group(1): int(m.group(2)) for m in re.finditer(r"#define (VIDEO_SHADOW_\w+) ([0-9]+)", menu_h)}
+
+        def table(name):
+            body = re.search(r"video_shadow_" + name + r"\[VIDEO_SHADOW_COUNT\] = \{([^}]*)\}", menu_c).group(1)
+            return [names.get(x.strip(), None) if not x.strip().isdigit() else int(x) for x in body.split(",") if x.strip()]
+
+        kept, volume, mesh = table("kept"), table("volume"), table("mesh")
+        self.assertEqual(len(kept), 16)
+        for stored in range(16):
+            value = kept[stored]
+            self.assertEqual(kept[value], value, stored)   # menu_sanitize leaves only a fixed point of video_shadow_kept (menu.c:855)
+            if volume[value]:
+                self.assertTrue(mesh[value], f"stored {stored} -> {value}: a volume with no mesh is the limb prism path")
+        for old in (5, 6, 7):
+            self.assertEqual(kept[old], names["VIDEO_SHADOW_MAP"], old)
+
+    def test_the_code_is_gone(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        for text in ("sv_limb(", "sv_caster(", "sv_clip_near(", "sv_send(", "sv_prism(", "h->down", "straight_down", "float c[SV_HERO_NODES][3]"):
+            self.assertNotIn(text, level)
+        self.assertIn("typedef struct { uint16_t placement; uint8_t prio; int8_t mesh; } shadow_hero_t;", level)

@@ -96,7 +96,7 @@ class WiringTests(unittest.TestCase):
             self.assertIn(text, capture)
         self.assertIn("sm_cell_key(ws_cur->cell, n0, vs, key);", function("ws_part"))
         self.assertIn("uint8_t ws_level;", LEVEL)
-        self.assertIn("sv_pick_nodes", function("shadow_hero_capture"))   # the hero list still comes from the node picks (the prisms themselves are not drawn for a mesh value any more)
+        self.assertNotIn("sv_pick_nodes", function("shadow_hero_capture"))   # the limb prisms and their node spheres were removed 2026-11-27 (stored 5 / 6 / 7 load as SH4DOW MAP): the hero list is the placement only
 
     def test_calibur_is_gone_and_world_series_keeps_the_prism(self):
         """Her order 2026-11-27: CALIBUR (the flat layer, SoulCalibur's look) and YOKOSUKA are removed; SH4DOW MAP replaced them, WORLD SERIES keeps its prisms."""
