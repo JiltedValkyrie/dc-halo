@@ -4951,6 +4951,10 @@
 "tr": "Die anderen Spieler haben nicht rechtzeitig geantwortet. Versuche es erneut."
 },
 {
+"text": "The pad beats while your shield is down.",
+"tr": "Das Pad pocht, solange dein Schild unten ist."
+},
+{
 "text": "The people behind Halo.",
 "tr": "Die Menschen hinter Halo."
 },
@@ -15725,6 +15729,10 @@
 {
 "text": "HAVE SURVIVED. A SHELL OF IT",
 "tr": "HABEN ÜBERLEBT. EINE SCHALE DAVON"
+},
+{
+"text": "HEARTBEAT",
+"tr": "HERZSCHLAG"
 },
 {
 "text": "HELD ON THIS SHIP IN THE WAR,",

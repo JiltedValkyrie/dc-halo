@@ -1495,6 +1495,12 @@ int main(void) {
         menu_init(&b); b.filter_asked = 1; assert(settings_unpack(&b, blob, SETTINGS_SIZE_OPTIONAL_SHAKE) == 0 && !b.filter_asked && b.weapon_shake);
         a.filter_asked = 0; a.weapon_shake = 1; settings_pack(&a, blob);
         assert(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] == 0);
+        a.heartbeat = 0; settings_pack(&a, blob);   /* F-RUMBLE-HEARTBEAT: bit 7 = OFF, nothing else moves; a save without the byte reads ON */
+        assert(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] == 0x80);
+        menu_init(&b); assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && !b.heartbeat && b.weapon_shake && !b.filter_asked);
+        menu_init(&b); b.heartbeat = 0; assert(settings_unpack(&b, blob, SETTINGS_SIZE_OPTIONAL_SHAKE) == 0 && b.heartbeat);
+        a.heartbeat = 1; settings_pack(&a, blob);
+        assert(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] == 0);
         /* #218 EYE ADAPT left the menu (her order 2026-11-20): nothing stored, an old save's bits 2-3 are ignored, the value stays OFF */
         a.video.eye_adapt = 1; settings_pack(&a, blob); assert((blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 12) == 0);
         menu_init(&b); assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.eye_adapt == 0);

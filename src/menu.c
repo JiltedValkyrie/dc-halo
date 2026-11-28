@@ -32,6 +32,7 @@ static void defaults(menu_t *m) {
     audio_defaults(m);
     m->rumble_strength = RUMBLE_STRENGTH_DEFAULT;
     m->weapon_shake = 1;   /* #173 */
+    m->heartbeat = 1;   /* F-RUMBLE-HEARTBEAT */
     m->debug_info = 0;
     m->unlocks &= ~(int)MENU_FLAG_ALT_CHIEF;   /* MASTER CHIEF back to the first model; what was found stays found */
     m->subtitles = MENU_SUBS_FOLLOW;   /* SUBTITLES follows the language again; LANGUAGE stays (who reads, not a setting) */
@@ -819,6 +820,7 @@ void menu_sanitize(menu_t *m) {
     m->effects_enabled = m->effects_enabled != 0;
     if (m->rumble_strength < 0 || m->rumble_strength >= RUMBLE_STRENGTH_STEPS) m->rumble_strength = RUMBLE_STRENGTH_DEFAULT;   /* out of range: the default 75 %, never OFF */
     m->weapon_shake = m->weapon_shake != 0;   /* #173 */
+    m->heartbeat = m->heartbeat != 0;   /* F-RUMBLE-HEARTBEAT */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     m->mp_crossplay &= MENU_XPLAY_LAN;   /* FIND MATCH has no such row now: an old save's bit would lock bots and Halo 2 maps with no way to clear it */
 #endif
@@ -1040,6 +1042,7 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
 unsigned menu_row_ends(const menu_t *m, menu_page_t page, int row) {
     if (page == PAGE_CONTROLS && row == CROW_LOOK_SPEED) return ends_at(m->controls.look_sens - 1, 10);
     if (page == PAGE_CONTROLS && row == CROW_RUMBLE) return ends_at(m->rumble_strength, RUMBLE_STRENGTH_STEPS);
+    /* CROW_HEARTBEAT flips (ON / OFF): no end chevrons */
     if (page == PAGE_AUDIO && row == AROW_VOLUME) return ends_at(m->music_enabled ? m->music_volume : 0, 11);
     if (page == PAGE_CAMPAIGN) return ends_at(m->difficulty, 4);   /* the DIFFICULTY row (clamped 0..3 below); the caller asks for that row only */
     return 0;
@@ -1154,8 +1157,8 @@ int menu_help_lines(const char *p) {
 
 /* Persistent options use the existing dirty/save boundary. */
 menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
-    struct { int a, b, c, d, e, f, g; controls_t controls; video_t video; int vmu[VMU_SLOTS]; } before = {
-        m->music_enabled, m->music_volume, m->effects_enabled, m->debug_info, m->unlocks, m->rumble_strength, m->weapon_shake, m->controls, m->video,
+    struct { int a, b, c, d, e, f, g, h; controls_t controls; video_t video; int vmu[VMU_SLOTS]; } before = {
+        m->music_enabled, m->music_volume, m->effects_enabled, m->debug_info, m->unlocks, m->rumble_strength, m->weapon_shake, m->heartbeat, m->controls, m->video,
         { m->vmu_screen[0], m->vmu_screen[1] }
     };
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
@@ -1194,7 +1197,7 @@ menu_sound_t menu_update(menu_t *m, unsigned input, uint64_t now) {
         m->launch_level = 20; m->page = PAGE_MAIN;
     }
 #endif
-    if (before.a != m->music_enabled || before.b != m->music_volume || before.c != m->effects_enabled || before.d != m->debug_info || before.e != m->unlocks || before.f != m->rumble_strength || before.g != m->weapon_shake ||   /* e: SETTINGS > MASTER CHIEF (byte 321) */
+    if (before.a != m->music_enabled || before.b != m->music_volume || before.c != m->effects_enabled || before.d != m->debug_info || before.e != m->unlocks || before.f != m->rumble_strength || before.g != m->weapon_shake || before.h != m->heartbeat ||   /* e: SETTINGS > MASTER CHIEF (byte 321) */
        
         memcmp(&before.controls, &m->controls, sizeof(controls_t)) || memcmp(&before.video, &m->video, sizeof(video_t)) ||
         memcmp(before.vmu, m->vmu_screen, sizeof(before.vmu)))
@@ -2980,6 +2983,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 m->rumble_strength = strength;
                 break;
             }
+            case CROW_HEARTBEAT: m->heartbeat ^= 1; break;   /* F-RUMBLE-HEARTBEAT: ON / OFF, LEFT / RIGHT or A; applies at once */
             case CROW_REMAP:
                 if (!accept || m->controls.scheme == SCHEME_CLASSIC_MOUSE) return MENU_SILENT;   /* CLASSIC + MOUSE is a fixed layout (settings.c: the save has no room for its map) */
                 m->page = PAGE_REMAP;
@@ -2993,6 +2997,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!accept) return MENU_SILENT;
                 controls_defaults(m);
                 m->rumble_strength = RUMBLE_STRENGTH_DEFAULT;
+                m->heartbeat = 1;
                 break;
             case CROW_ROD:   /* FISHING ROD (EXP): LEFT / RIGHT OFF / ON, with or without a rod (Gouache 2026-11-14: the row always shows); A with a rod levels it (the vector held now is level) */
                 if (accept && menu_rod_seen) {

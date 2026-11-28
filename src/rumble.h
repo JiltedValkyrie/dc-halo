@@ -21,6 +21,11 @@ void rumble_mp_weapons(void);   /* #211 B: a match load, after rumble_init and w
  * Halo 2's short envelopes, campaign and FIREFIGHT (Halo: DCE DEPARTURE, user-approved 2026-10-25); OpenCE's own trigger effects stay tabled in rumble_fire.h. */
 void rumble_fire_weapon(unsigned wpn_kind, int secondary);
 void rumble_fire_vehicle(int vehicle_type, int trigger);
+/* HEARTBEAT (F-RUMBLE-HEARTBEAT, SETTINGS > CONTROLS): the Jump Pack beats while the player's shield is down. rumble_heartbeat(shield) is called by the game every frame the HUD
+ * runs: shield 0..1 while the HUD's shield-low alarm holds (hud_unit.c :454-489, shield < 25 %) and until the shield is full again, -1 when it is off, dead or hidden; no call for
+ * 0.3 s ends the beat. Local feel only: the motor, nothing shared. rumble_set_heartbeat: the menu option, 1 ON (default). */
+void rumble_heartbeat(float shield);
+void rumble_set_heartbeat(int on);
 void rumble_scripted_values(float low_motor, float high_motor);
 void rumble_scripted_start(float maximum_intensity, float attack_time);
 void rumble_scripted_stop(float duration);

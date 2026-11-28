@@ -10,6 +10,8 @@ the keys (ENTER, ESC, Q, E) instead of the pad's buttons and the title says PRES
 
 **Fishing rod (EXP).** A Dreamcast fishing rod plays with its thumb stick and buttons. SETTINGS > CONTROLS > FISHING ROD (EXP) (OFF by default) adds tilt to look and turn, a swing for melee and the reel for fire; the row shows with or without a rod, and A on it sets the rod's level while one is plugged in (see [CONTROLS](CONTROLS.md)).
 
+**Heartbeat (SETTINGS > CONTROLS > HEARTBEAT).** ON by default. With a Jump Pack in the controller, the pack beats like a heart while your shield is down: it starts when the shield alarm sounds (the shield under a quarter), runs fastest and firmest with the shield empty, slows and softens as the shield recharges, and stops when the shield is full again or you die. It plays only in the campaign, where the shield alarm does. RUMBLE STRENGTH scales it like the rest of the pack; OFF stops it. RESTORE DEFAULTS sets it ON. Without a Jump Pack it does nothing.
+
 ## Video settings
 
 Hold LEFT / RIGHT on sliders: one immediate step, then one step every 140 ms after a 400 ms delay. Short taps move one step; AGE also keeps one-step repeats.

@@ -5624,6 +5624,10 @@
    "tr": "SALUTE"
   },
   {
+   "text": "HEARTBEAT",
+   "tr": "BATTITO"
+  },
+  {
    "text": "HELD ON THIS SHIP IN THE WAR,",
    "tr": "TENUTO SU QUESTA NAVE NELLA GUERRA,"
   },
@@ -13944,6 +13948,10 @@
   {
    "text": "The packet from the program",
    "tr": "Il plico dell'ufficio programmi"
+  },
+  {
+   "text": "The pad beats while your shield is down.",
+   "tr": "Il pad pulsa finché lo scudo è giù."
   },
   {
    "text": "The people behind Halo.",

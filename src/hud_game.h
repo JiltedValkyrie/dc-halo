@@ -78,6 +78,8 @@ void hud_game_profile(uint32_t us[HUD_PROF_SLOTS], uint32_t *pips);
 #define hud_game_sound_tags hud_sound_tags   /* five tags by flag bit, hud_sound.c */
 /* Stops the looping warning sounds (pause to menu, level exit); hud_game_reset and hud_game_release do this too. */
 void hud_game_silence(void);
+/* The shield (0..1) while the Jump Pack heartbeat should run (the shield-low alarm up to a full shield, F-RUMBLE-HEARTBEAT), -1 when not; set by hud_game_frame. */
+float hud_game_shield_beat(void);
 /* Next frame starts a fresh weapon/crosshair state (level start, respawn). */
 void hud_game_reset(void);
 

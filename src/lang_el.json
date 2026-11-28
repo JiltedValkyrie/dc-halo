@@ -5622,6 +5622,10 @@
    "tr": "ΥΓΕΙΑ"
   },
   {
+   "text": "HEARTBEAT",
+   "tr": "ΚΑΡΔΙΟΧΤΥΠΟΣ"
+  },
+  {
    "text": "HELD ON THIS SHIP IN THE WAR,",
    "tr": "ΚΡΑΤΗΘΗΚΕ ΣΕ ΑΥΤΟ ΤΟ ΠΛΟΙΟ ΣΤΟΝ ΠΟΛΕΜΟ,"
   },
@@ -13953,6 +13957,10 @@
   {
    "text": "The packet from the program",
    "tr": "Ο φάκελος από το πρόγραμμα"
+  },
+  {
+   "text": "The pad beats while your shield is down.",
+   "tr": "Το χειριστήριο χτυπά όσο η ασπίδα σου είναι κάτω."
   },
   {
    "text": "The people behind Halo.",

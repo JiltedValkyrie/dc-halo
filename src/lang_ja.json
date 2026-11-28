@@ -4363,6 +4363,10 @@
    "tr": "ほかのプレイヤーが時間内に応答しなかった。もう一度試す。"
   },
   {
+   "text": "The pad beats while your shield is down.",
+   "tr": "シールドが減っている間、コントローラーが脈打つ。"
+  },
+  {
    "text": "The people behind Halo.",
    "tr": "Haloの制作者たち。"
   },
@@ -8497,6 +8501,10 @@
   {
    "text": "HEALTH",
    "tr": "体力"
+  },
+  {
+   "text": "HEARTBEAT",
+   "tr": "心拍"
   },
   {
    "text": "HELD ON THIS SHIP IN THE WAR,",

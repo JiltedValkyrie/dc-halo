@@ -6366,6 +6366,10 @@
    "tr": "SANTÉ"
   },
   {
+   "text": "HEARTBEAT",
+   "tr": "BATTEMENTS"
+  },
+  {
    "text": "HELD ON THIS SHIP IN THE WAR,",
    "tr": "TENUE SUR CE VAISSEAU PENDANT LA GUERRE,"
   },
@@ -15005,6 +15009,10 @@
   {
    "text": "The packet from the program",
    "tr": "Le paquet du programme"
+  },
+  {
+   "text": "The pad beats while your shield is down.",
+   "tr": "La manette bat tant que votre bouclier est à terre."
   },
   {
    "text": "The people behind Halo.",

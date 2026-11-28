@@ -3031,6 +3031,10 @@
    "tr": "SAÚDE"
   },
   {
+   "text": "HEARTBEAT",
+   "tr": "BATIMENTO CARDÍACO"
+  },
+  {
    "text": "HELD ON THIS SHIP IN THE WAR,",
    "tr": "PRESO NESTA NAVE NA GUERRA,"
   },
@@ -7254,6 +7258,10 @@
   {
    "text": "The packet from the program",
    "tr": "O pacote da ONI trazia os"
+  },
+  {
+   "text": "The pad beats while your shield is down.",
+   "tr": "O controle bate enquanto seu escudo está baixo."
   },
   {
    "text": "The people behind Halo.",

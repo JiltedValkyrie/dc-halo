@@ -1890,9 +1890,11 @@ static void weapon_shake_fire(unsigned kind, int secondary) {   /* #173: a shot 
 static void rumble_apply_strength(void) {   /* SETTINGS > RUMBLE STRENGTH, read from the menu: every game frame (rumble_tick) and every frame of a pause menu, so a change there holds on resume */
     rumble_set_strength(menu_rumble_percent(pause_menu ? pause_menu->rumble_strength : RUMBLE_STRENGTH_DEFAULT));
     ws_option_on = pause_menu ? pause_menu->weapon_shake : 1;   /* #173: WEAPON SHAKE, the same read */
+    rumble_set_heartbeat(pause_menu ? pause_menu->heartbeat : 1);   /* F-RUMBLE-HEARTBEAT: SETTINGS > CONTROLS > HEARTBEAT, the same read */
 }
 static void rumble_tick(float dt) {
     rumble_apply_strength();
+    if (!pause_menu || pause_menu->heartbeat) rumble_heartbeat(hud_game_shield_beat());   /* the HUD's shield alarm, one float; nothing with the option off */
     rumble_update(dt);
 }
 static void (*pause_draw)(const menu_t *, int, uint64_t);

@@ -95,7 +95,7 @@ typedef struct {
     int rod_level;        /* LEVEL ROD was pressed: rod_rest holds the level, else the automatic one (controls_rod_step) */
     int8_t rod_rest[3];   /* the rod's low-passed vector held level, counts (X, Y, Z) */
 } controls_t;
-enum { CROW_SCHEME, CROW_SECOND_STICK, CROW_LOOK_SPEED, CROW_INVERT, CROW_RUMBLE, CROW_REMAP, CROW_GUIDE, CROW_DEFAULTS, CROW_ROD, CONTROLS_ROWS };   /* SETTINGS > CONTROLS; WEAPON SHAKE (#173) moved to VIDEO > EFFECTS (#197) */
+enum { CROW_SCHEME, CROW_SECOND_STICK, CROW_LOOK_SPEED, CROW_INVERT, CROW_RUMBLE, CROW_HEARTBEAT, CROW_REMAP, CROW_GUIDE, CROW_DEFAULTS, CROW_ROD, CONTROLS_ROWS };   /* SETTINGS > CONTROLS; WEAPON SHAKE (#173) moved to VIDEO > EFFECTS (#197) */
 #define REMAP_ROWS (ACT_COUNT + 1)   /* every action, then "restore this scheme" */
 
 /* Video options (VIDEO page), read by the menu scene, intro and level viewer. */
@@ -731,6 +731,7 @@ typedef struct {
     uint8_t filter_row;        /* PAGE_FILTER_ASK: the highlighted row = VIDEO_CRT_*, session only */
     int scheme_warn_choice;    /* PAGE_SCHEME_WARN: 0 KEEP DUAL STICK, 1 CHOOSE ANOTHER, session only */
     int music_enabled, music_volume, effects_enabled;
+    int heartbeat;             /* F-RUMBLE-HEARTBEAT HEARTBEAT (SETTINGS > CONTROLS): 1 ON (default; the Jump Pack beats while the shield is down), 0 OFF. HALOCFG byte 344 bit 7, stored inverted (1 = OFF), so a save without the byte reads ON (settings.c) */
     int weapon_shake;          /* #173 WEAPON SHAKE: 1 ON (default; the view kicks on each shot of the first person weapon, OpenCE player_effects.c camera shake), 0 OFF. HALOCFG byte 344 bit 0, stored inverted (1 = OFF), so a save without the byte reads ON (settings.c) */
     int rumble_strength;       /* RUMBLE STRENGTH: an index into menu_rumble_percent, 0..RUMBLE_STRENGTH_STEPS - 1 (OFF, 25, 50, 75, 100, 125, 150 %); HALOCFG byte 321 bits 5-7 (settings.c) */
     int ff_side, ff_row, ff_arena;   /* PAGE_FIREFIGHT: the side the waves are made of (firefight_waves.h FF_SIDE_*: 0 FLOOD, 1 COVENANT), the arena (firefight.h FF_ARENA_*: 0 PURGATORY, 1 TERMINUS) and the row (MENU_FF_ROW_*: 0 FIGHT, 1 ARENA, 2 DIFFICULTY, 3 FRAME RATE,

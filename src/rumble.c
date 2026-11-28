@@ -48,6 +48,12 @@ static uint32_t mp_proj[WPN_TYPES], mp_damage[WPN_TYPES];
 #endif
 static float scripted_motors[2], scripted_max, scripted_timer, scripted_total, scripted_scale;
 static int scripted_active, scripted_stopping;
+/* HEARTBEAT: a lub-dub pulse on the one motor while the shield is down, slower and softer as it recharges. State only, no allocation; nothing runs with the option off, no pack or no shield alarm. */
+#define HB_PERIOD_EMPTY 0.40f   /* 150 beats a minute at shield 0 */
+#define HB_PERIOD_FULL 1.00f    /* 60 a minute as the shield fills */
+#define HB_STALE 0.30f          /* the game has not said anything for this long: the beat ends (no HUD frame: a cutscene, a menu) */
+static float hb_shield = -1.0f, hb_age, hb_phase;
+static int hb_enabled = 1;
 static int paused;   /* rumble_pause: the pack is silent and rumble_update sends nothing; the scripted effect and its timers wait where they were */
 
 static float clamp01(float x) { return shz_saturatef(x); }
@@ -67,6 +73,29 @@ static float transition_value(short type, float x) {
 }
 
 static int strength_percent = 100;   /* SETTINGS > RUMBLE STRENGTH (Halo: DCE DEPARTURE, user-approved 2026-10-25): OFF, 25 .. 150 %, 100 is the tuned level */
+
+void rumble_set_heartbeat(int on) { hb_enabled = on != 0; if (!hb_enabled) hb_phase = 0.0f; }
+
+void rumble_heartbeat(float shield) {
+    hb_shield = shield;
+    hb_age = 0.0f;
+}
+
+/* The heartbeat's level at this moment: the lub (a strong short kick) then the dub (softer) once per period; the period and the strength follow the shield (empty: fast and firm, filling: slow and gentle). */
+static float heartbeat_level(float dt) {
+    if (!hb_enabled || !(hb_shield >= 0.0f)) { hb_phase = 0.0f; return 0.0f; }
+    hb_age += dt;
+    if (hb_age > HB_STALE) { hb_shield = -1.0f; hb_phase = 0.0f; return 0.0f; }
+    const float s = clamp01(hb_shield);
+    const float period = shz_lerpf(HB_PERIOD_EMPTY, HB_PERIOD_FULL, s);
+    hb_phase += dt;
+    if (hb_phase >= period) hb_phase -= period;
+    if (hb_phase >= period) hb_phase = 0.0f;
+    const float gain = shz_lerpf(1.0f, 0.6f, s);
+    if (hb_phase < 0.09f) return gain * 0.55f * shz_lerpf(1.0f, 0.0f, hb_phase * (1.0f / 0.09f));
+    if (hb_phase >= 0.16f && hb_phase < 0.24f) return gain * 0.35f * shz_lerpf(1.0f, 0.0f, (hb_phase - 0.16f) * (1.0f / 0.08f));
+    return 0.0f;
+}
 
 void rumble_set_strength(int percent) { strength_percent = percent < 0 ? 0 : percent > 150 ? 150 : percent; }
 
@@ -192,6 +221,7 @@ void rumble_init(void) {
     memset(scripted_motors, 0, sizeof(scripted_motors));
     scripted_max = scripted_timer = scripted_total = scripted_scale = 0.0f;
     scripted_active = scripted_stopping = 0;
+    hb_shield = -1.0f; hb_age = hb_phase = 0.0f;   /* a death, a level exit: the beat ends (the option stays) */
     paused = 0;
     memset(damage_cache, 0, sizeof(damage_cache));
     memset(variant_cache, 0, sizeof(variant_cache));
@@ -342,7 +372,7 @@ void rumble_update(float dt) {
         }
         scripted_scale = scripted_active ? clamp01(intensity) : 0.0f;
     }
-    levels[0] = scripted_scale * scripted_motors[0];
+    levels[0] = scripted_scale * scripted_motors[0] + (pack_was_valid ? heartbeat_level(dt) : 0.0f);
     levels[1] = scripted_scale * scripted_motors[1];
     for (unsigned i = 0; i < RUMBLE_IMPULSES; ++i) {
         impulse_t *impulse = &impulses[i];
@@ -375,6 +405,7 @@ void rumble_clear(void) {
     memset(scripted_motors, 0, sizeof(scripted_motors));
     scripted_max = scripted_timer = scripted_total = scripted_scale = 0.0f;
     scripted_active = scripted_stopping = 0;
+    hb_shield = -1.0f; hb_age = hb_phase = 0.0f;   /* a death, a level exit: the beat ends (the option stays) */
     paused = 0;
     send_level(0.0f);
 }

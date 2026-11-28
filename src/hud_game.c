@@ -66,6 +66,8 @@ static float sensor_prev[HUD_SENSOR_UNITS][3];
 static int sensor_prev_tick = -1;
 static hud_sensor_unit_t sensor_units[HUD_SENSOR_UNITS];
 static int last_weapon = -2;
+static float beat_shield = -1.0f;   /* hud_game_shield_beat: the shield (0..1) while the heartbeat should run, -1 off */
+static int beat_on;
 static hud_sound_t sounds;   /* play_hud_sounds: started flags, each loop's next re-trigger tick and channel */
 static char help_name[40];
 static int swap_remind;   /* swap_item names the weapon of remind_to_switch_weapons, not of swap_weapon */
@@ -586,6 +588,7 @@ void hud_game_reset(void) {
     last_weapon = -2;
     hud_game_silence();
     hud_sound_reset(&sounds);
+    beat_on = 0; beat_shield = -1.0f;
     sensor_prev_tick = -1;
     help_name[0] = 0;
     swap_item = -1; swap_remind = 0; skull_name[0] = 0;
@@ -1114,8 +1117,16 @@ static const hud_sound_io_t sound_io = { NULL, snd_play, snd_stop, snd_ms };
 static void play_hud_sounds(const hud_frame_t *f) {
     hud_sound_in_t in = { f->visible, f->dead, (f->hide & HUD_PIECE_ALL) != 0, (f->hide & HUD_PIECE_SHIELD) != 0, (f->hide & HUD_PIECE_HEALTH) != 0,
                           f->shield_charging, f->shield, f->health, state.last_shield };
-    hud_sound_update(&sounds, &sound_io, hud_sound_flags(&in), f->ticks);
+    const uint32_t flags = hud_sound_flags(&in);
+    hud_sound_update(&sounds, &sound_io, flags, f->ticks);
+    /* F-RUMBLE-HEARTBEAT: the Jump Pack beats on the same alarm: it starts with shield low / empty (flags 4, 8: shield < 25 %), goes on while the shield recharges and ends when it is full, dead or hidden. */
+    if (!f->visible || f->dead || (f->hide & (HUD_PIECE_ALL | HUD_PIECE_SHIELD))) beat_on = 0;
+    else if (flags & ((1u << 2) | (1u << 3))) beat_on = 1;
+    else if (f->shield >= 1.0f) beat_on = 0;
+    beat_shield = beat_on ? f->shield : -1.0f;
 }
+
+float hud_game_shield_beat(void) { return beat_shield; }
 
 void hud_game_silence(void) { hud_sound_stop_loops(&sounds, &sound_io); }
 

@@ -355,6 +355,12 @@ int main(void) {
     assert(m.rumble_strength == 0 && menu_rumble_percent(0) == 0);   /* OFF */
     tap(&m, INPUT_ACCEPT);
     assert(m.rumble_strength == 0);   /* A does not step it */
+    m.controls_row = CROW_HEARTBEAT;   /* HEARTBEAT (F-RUMBLE-HEARTBEAT): ON by default, any of A / LEFT / RIGHT flips it, saved, RESTORE DEFAULTS sets it ON */
+    assert(m.heartbeat == 1 && CROW_HEARTBEAT == CROW_RUMBLE + 1);
+    m.dirty = 0; tap(&m, INPUT_ACCEPT); assert(m.heartbeat == 0 && m.dirty);
+    tap(&m, INPUT_RIGHT); assert(m.heartbeat == 1);
+    tap(&m, INPUT_LEFT); assert(m.heartbeat == 0);
+    m.controls_row = CROW_DEFAULTS; tap(&m, INPUT_ACCEPT); assert(m.heartbeat == 1);
     m.controls_row = 0;
     tap(&m, INPUT_BACK);
     m.music_enabled = 0; m.effects_enabled = 0; m.vmu_screen[0] = VMU_SCREEN_FPS;
@@ -1172,6 +1178,8 @@ int main(void) {
     assert(m.controls_row == CROW_INVERT && m.controls.invert_y);
     tap(&m, INPUT_DOWN);
     assert(m.controls_row == CROW_RUMBLE);
+    tap(&m, INPUT_DOWN);
+    assert(m.controls_row == CROW_HEARTBEAT);   /* F-RUMBLE-HEARTBEAT: between RUMBLE STRENGTH and REMAP CONTROLS */
     tap(&m, INPUT_DOWN);
     tap(&m, INPUT_ACCEPT);
     assert(m.page == PAGE_REMAP && m.controls_row == CROW_REMAP);

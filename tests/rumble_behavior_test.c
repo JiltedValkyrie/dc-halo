@@ -113,6 +113,45 @@ int main(void) {
     rumble_pause(0);
     rumble_update(0.0f);
     CHECK(rumble_scripted_scale() > 0.0f);
+    /* HEARTBEAT (F-RUMBLE-HEARTBEAT): a lub-dub on the one motor while the game says the shield is down; faster and firmer when empty, slower and softer filling */
+    rumble_clear(); rumble_set_strength(100); rumble_set_heartbeat(1);
+    rumble_heartbeat(0.0f); rumble_update(0.0f);
+    CHECK(g_last_power == rf_power_step(0.55f) && g_last_power == 4);   /* the first lub, shield empty */
+    {
+        int edges[2] = { 0, 0 }; unsigned top[2] = { 0, 0 };
+        for (int pass = 0; pass < 2; pass++) {
+            rumble_clear(); rumble_set_strength(100); rumble_set_heartbeat(1);
+            const float shield = pass ? 0.9f : 0.0f;
+            unsigned previous = 0;
+            for (int i = 0; i < 60; i++) {   /* two seconds at 30 Hz, the game says it every frame */
+                rumble_heartbeat(shield); rumble_update(1.0f / 30.0f);
+                if (g_last_power && !previous) edges[pass]++;
+                if (g_last_power > top[pass]) top[pass] = g_last_power;
+                previous = g_last_power;
+            }
+        }
+        CHECK(edges[0] >= 8 && edges[0] <= 12);   /* 150 a minute: five beats, two kicks each */
+        CHECK(edges[1] >= 3 && edges[1] < edges[0]);   /* nearly full: slow */
+        CHECK(top[1] < top[0] && top[1] >= 1);   /* and softer, never nothing while it runs */
+    }
+    /* off: the option, no shield alarm, a stale game, the strength OFF, a pause, a death (rumble_clear) */
+    rumble_clear(); rumble_set_strength(100); rumble_set_heartbeat(0);
+    for (int i = 0; i < 30; i++) { rumble_heartbeat(0.0f); rumble_update(1.0f / 30.0f); CHECK(g_last_power == 0); }
+    rumble_set_heartbeat(1);
+    for (int i = 0; i < 30; i++) { rumble_heartbeat(-1.0f); rumble_update(1.0f / 30.0f); CHECK(g_last_power == 0); }
+    rumble_heartbeat(0.0f); rumble_update(0.0f); CHECK(g_last_power > 0);
+    for (int i = 0; i < 20; i++) rumble_update(1.0f / 30.0f);   /* nobody says anything: the beat ends after 0.3 s */
+    CHECK(g_last_power == 0);
+    rumble_clear(); rumble_set_strength(0);
+    rumble_heartbeat(0.0f); rumble_update(0.0f); CHECK(g_last_power == 0);   /* RUMBLE STRENGTH OFF covers it */
+    rumble_clear(); rumble_set_strength(100);
+    rumble_heartbeat(0.0f); rumble_update(0.0f); CHECK(g_last_power > 0);
+    rumble_pause(1); CHECK(g_last_power == 0);
+    { const int sent_paused = g_sent; for (int i = 0; i < 5; i++) { rumble_heartbeat(0.0f); rumble_update(0.05f); } CHECK(g_sent == sent_paused); }
+    rumble_pause(0);
+    rumble_clear(); rumble_update(0.0f);
+    CHECK(g_last_power == 0);   /* a death ends the beat until the game says it again */
+    rumble_set_heartbeat(1);
     puts("rumble_behavior_test: ok");
     return 0;
 }

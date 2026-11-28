@@ -6274,6 +6274,10 @@
    "tr": "ЗДОРОВЬЕ"
   },
   {
+   "text": "HEARTBEAT",
+   "tr": "СЕРДЦЕБИЕНИЕ"
+  },
+  {
    "text": "HELD ON THIS SHIP IN THE WAR,",
    "tr": "В ПЛЕНУ НА ЭТОМ КОРАБЛЕ В ВОЙНУ"
   },
@@ -14773,6 +14777,10 @@
   {
    "text": "The packet from the program",
    "tr": "Пакет из ONI"
+  },
+  {
+   "text": "The pad beats while your shield is down.",
+   "tr": "Геймпад пульсирует, пока щит снижен."
   },
   {
    "text": "The people behind Halo.",

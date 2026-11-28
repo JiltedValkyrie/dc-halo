@@ -32,11 +32,11 @@ class Host(unittest.TestCase):
 class Pins(unittest.TestCase):
     def test_menu_row_and_notes(self):
         h, c, d = read("src/menu.h"), read("src/menu.c"), read("src/menu_draw.c")
-        self.assertIn("CROW_RUMBLE, CROW_REMAP", h)   # #197: no longer on CONTROLS
+        self.assertIn("CROW_RUMBLE, CROW_HEARTBEAT, CROW_REMAP", h)   # #197: WEAPON SHAKE no longer on CONTROLS (HEARTBEAT sits after RUMBLE STRENGTH, F-RUMBLE-HEARTBEAT)
         self.assertIn("VROW_SHADER_WATER, VROW_WEAPON_SHAKE", h)
         self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_WEAPON_SHAKE, VROW_FILTER },", c)   # #197 (Gouache): VIDEO > EFFECTS; FILTER after it since 2026-11-13
         self.assertIn("int weapon_shake;", h)
-        self.assertIn('"RUMBLE STRENGTH", "REMAP CONTROLS"', d)
+        self.assertIn('"RUMBLE STRENGTH", "HEARTBEAT", "REMAP CONTROLS"', d)
         self.assertIn('*label = "WEAPON SHAKE";', d)
         self.assertIn('"Your view kicks with each shot."', d)
         self.assertIn('"A steady view when you fire."', d)
@@ -54,7 +54,7 @@ class Pins(unittest.TestCase):
         st, sh = read("src/settings.c"), read("src/settings.h")
         self.assertIn("#define SETTINGS_SIZE 370", sh)   # #276: bytes 345..360 the FLASHLIGHT bindings; 361-362 BRIGHTNESS / CONTRAST
         self.assertIn("#define SETTINGS_SIZE_OPTIONAL_SHAKE 344", sh)
-        self.assertIn("out[SETTINGS_SIZE_OPTIONAL_SHAKE] = (uint8_t)((m->weapon_shake ? 0 : 1) | (m->filter_asked ? 2 : 0) | (m->video.hud_size & 3) << 4);", st)   # #276: bit 6 RETIRED (AUTO FLASHLIGHT removed)   # #234 HUD SIZE: bits 4-5 (bits 0-3 shake / filter_asked / eye adapt kept)   # #218: bits 2-3 beside them   # #212: bit 1 beside it
+        self.assertIn("out[SETTINGS_SIZE_OPTIONAL_SHAKE] = (uint8_t)((m->weapon_shake ? 0 : 1) | (m->filter_asked ? 2 : 0) | (m->video.hud_size & 3) << 4 | (m->heartbeat ? 0 : 0x80));", st)   # F-RUMBLE-HEARTBEAT: bit 7 = OFF   # #276: bit 6 RETIRED (AUTO FLASHLIGHT removed)   # #234 HUD SIZE: bits 4-5 (bits 0-3 shake / filter_asked / eye adapt kept)   # #218: bits 2-3 beside them   # #212: bit 1 beside it
         self.assertIn("m->weapon_shake = size > SETTINGS_SIZE_OPTIONAL_SHAKE ? !(data[SETTINGS_SIZE_OPTIONAL_SHAKE] & 1) : 1;", st)
         self.assertIn("m->video.hud_size = size > SETTINGS_SIZE_OPTIONAL_SHAKE && (data[SETTINGS_SIZE_OPTIONAL_SHAKE] >> 4 & 3) <= HUD_SIZE_MAX ? data[SETTINGS_SIZE_OPTIONAL_SHAKE] >> 4 & 3 : 0;", st)   # #234: bits 4-5 read back, an older save 0 (100 %)
         self.assertIn("#define VERSION 44", st)   # no version step
