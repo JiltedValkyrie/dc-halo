@@ -18,6 +18,7 @@ MAPS = ("a30", "a50", "c10")
 SOURCE_TRIS = {(16, 0): 104, (24, 0): 110, (29, 0): 110}   # Halo's own super low arms of characters/marine (export/3d, 2026-10-29)
 NODES = 20                                                  # characters/marine has 20 nodes (13 / 14 upper arm, 15 / 17 forearm)
 RING_Y = 0.205
+HEAD_KEYS = [(17, 0), (34, 0), (44, 0), (69, 0)]                 # the four bare far heads appended to the same OBJ (test_marine_far_heads.py, F-MARINE-FAR-HEADS)
 
 
 def folder(m):
@@ -30,7 +31,9 @@ def parts(obj):
     for g in groups:
         m = re.match(r"G(\d+)_P(\d+)", g["name"])
         pos, uv, nrm, tris = i3.weld(dict(v=v, vt=vt, vn=vn, faces=g["faces"]))
-        out[(int(m.group(1)), int(m.group(2)))] = (pos, tris, g)
+        key = (int(m.group(1)), int(m.group(2)))
+        if key in SOURCE_TRIS:   # the arm cuts; the heads have their own test
+            out[key] = (pos, tris, g)
     return out
 
 
@@ -88,8 +91,8 @@ class FarArms(unittest.TestCase):
             except Exception as error:   # noqa: BLE001  (no disc data on this machine)
                 self.skipTest(f"map {m} not loadable: {error}")
             res = i3.model_overrides(hm, tag, names, map_id=m)
-            self.assertEqual(sorted(res), sorted(SOURCE_TRIS))
-            for key in reversed(sorted(res)):   # the order of the builds must not matter
+            self.assertEqual(sorted(res), sorted(list(SOURCE_TRIS) + HEAD_KEYS))
+            for key in reversed(sorted(SOURCE_TRIS)):   # the order of the builds must not matter
                 part = tag.node["geometries"][key[0]]["parts"][key[1]]
                 v, tris = cm.read_part(hm, part)
                 out, new_tris = res[key](v, tris)
