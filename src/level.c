@@ -251,6 +251,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "video_grade.h"
 #include "ram_priority.h"   /* RAM PRIORITY (F68 / F84): the load steps in order, essential or addition; ram_step_row prints the heap at each */
 #include "serial_tier.h"   /* QUIET / FULL serial rows (F-SERIAL-TIER) */
+#include "dev_overlays.h"   /* F-RAM-DEV-OVERLAYS: the dev screens only in a PARITYTEST / dev image */
 #include "xxfar_band.h"   /* #265 diag: hostiles drawn per distance band (SERIAL_VERBOSE only) */
 #include "stack_peak.h"   /* STACK PEAK row (PARITYTEST image only) */
 #if DCE_MULTIPLAYER
@@ -26695,7 +26696,7 @@ static void og_pad(controls_input_t *in, float dt) {
     if (og_state != 1) return;
     const uint32_t now = in->pad & dpad, pressed = now & ~prev;
     prev = now;
-    if (!serial_verbose && !og_panel) return;
+    if (!DEV_OVERLAYS || (!serial_verbose && !og_panel)) return;
     if ((pressed & (1u << PAD_DDOWN)) && in->ltrig > 64 && in->rtrig > 64) { og_panel ^= 1; in->pad &= ~dpad; if (!og_panel) og_values_print(); return; }
     if (!og_panel) return;
     in->pad &= ~dpad;
@@ -26761,7 +26762,7 @@ static void og_values_print(void) {
     printf("OCEAN VALUES (%s): %s %s\n", og_map == 2 ? "a30" : og_map == 3 ? "damnation" : og_map == 4 ? "b30" : "zanzibar", v[0], v[1]);
 }
 static void og_panel_draw(void) {
-    if (og_state != 1 || !og_panel) return;
+    if (!DEV_OVERLAYS || og_state != 1 || !og_panel) return;
     char line[112], v[40], vals[2][128];
     og_values_lines(vals);
     og_value(og_row, v, sizeof(v));
@@ -32299,9 +32300,9 @@ static int camdiag_frame(uint64_t frame_us) {   /* 1: this frame was the SLOW cr
     }
     since_start++;
     int crossed = 0;
-    if (start_pending && (frame_chunks || since_start >= 5)) { start_pending = 0; camdiag_print("start", frame_us); }
-    else if (frame_us > 200000 && prev_us < 60000) { camdiag_print("SLOW", frame_us); crossed = 1; }   /* fast to slow crossing */
-    else if ((CAMDIAG || show_stats >= 2) && ++every >= 120) { every = 0; camdiag_print("tick", frame_us); }
+    if (start_pending && (frame_chunks || since_start >= 5)) { start_pending = 0; if (DEV_OVERLAYS) camdiag_print("start", frame_us); }
+    else if (frame_us > 200000 && prev_us < 60000) { if (DEV_OVERLAYS) camdiag_print("SLOW", frame_us); crossed = 1; }   /* fast to slow crossing */
+    else if (DEV_OVERLAYS && (CAMDIAG || show_stats >= 2) && ++every >= 120) { every = 0; camdiag_print("tick", frame_us); }
     prev_us = frame_us;
     physdiag_frame(since_start == 1);
     return crossed;
@@ -32736,7 +32737,7 @@ static void render_world(void) {
 #endif
     upfails_draw();   /* DEBUG UPFAILS: nothing unless the row is on and something failed */
     dbg_log_draw();   /* DEBUG MEMORY LOG / LOG ON SCREEN */
-    if (show_stats)
+    if (DEV_OVERLAYS && show_stats)
         PROFILE_JOB_ALWAYS(FP_OVERLAY, draw_stats());   /* its own bucket: the perf overlay leaves it out of its numbers */
     else if(!campaign_mode) {
         unsigned fps = (unsigned)(fps_shown + 0.5f);

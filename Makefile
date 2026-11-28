@@ -107,6 +107,7 @@ $(BENCH_STAMP): FORCE
 	@mkdir -p build
 	@echo "$(SHADOW_BENCH)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+build/level.o: EXTRA_CFLAGS += -DDEV_OVERLAYS=$(DEV_OVERLAYS)
 build/level.o: $(BENCH_STAMP)
 build/level.o: EXTRA_CFLAGS += -DSHADOW_BENCH=$(SHADOW_BENCH)
 
@@ -141,6 +142,8 @@ SERIAL_STAMP = build/serial_verbose_stamp.txt
 # Two tiers (her 2026-11-12 spec, #132 / #303; src/pvr_fx.h): PVR_FX 2 = the RELEASE subset (the player's BLOOM, GODRAYS, EYE, VIGNETTE, GRAIN, SH4FTS: frame read, glow, shafts, lens objects),
 # PVR_FX 1 = the dev tier on a PARITYTEST image (the subset plus CA, TAA, FOCUS, AO, VISOR and the DEBUG tabs). The match ELF never gets either (mk/mp.mk filters the objects out).
 PVR_FX ?= $(if $(filter 1,$(SERIAL_VERBOSE)),1,2)
+# F-RAM-DEV-OVERLAYS (her 2026-11-27): the dev screens (src/dev_overlays.h) are compiled only into a PARITYTEST / dev image: default = SERIAL_VERBOSE, `make DEV_OVERLAYS=1` forces them. A release / TESTER image drops about 18 KB of text (tests/test_dev_overlays.py).
+DEV_OVERLAYS ?= $(SERIAL_VERBOSE)
 MATHFLAGS += -DDCE_PVR_FX=$(PVR_FX)
 ifeq ($(PVR_FX),2)
 OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_lens.o
@@ -151,7 +154,7 @@ OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/
 endif
 $(SERIAL_STAMP): FORCE
 	@mkdir -p build
-	@echo "$(SERIAL_VERBOSE) $(PVR_FX)" > $@.tmp
+	@echo "$(SERIAL_VERBOSE) $(PVR_FX) $(DEV_OVERLAYS)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o: $(SERIAL_STAMP)
 build/level.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)

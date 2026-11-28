@@ -192,9 +192,12 @@ endif
 build/mp/ambient.o: $(MP_OCEAN_STAMP)
 # SERIAL_VERBOSE from the MP image's name, its own stamp (the campaign stamp keeps the campaign value)
 MP_SERIAL_STAMP = build/mp/serial_verbose_stamp.txt
+# F-RAM-DEV-OVERLAYS: the MP ELF follows its own image name too (src/dev_overlays.h)
+MP_DEV_OVERLAYS ?= $(MP_SERIAL_VERBOSE)
+build/mp/level.o: EXTRA_CFLAGS += -DDEV_OVERLAYS=$(MP_DEV_OVERLAYS)
 $(MP_SERIAL_STAMP): FORCE
 	@mkdir -p build/mp
-	@echo "$(MP_SERIAL_VERBOSE)" > $@.tmp
+	@echo "$(MP_SERIAL_VERBOSE) $(MP_DEV_OVERLAYS)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 # campaign.o / map.o: the a10 HATCH start point rows (#121), as the Makefile's list
 build/mp/level.o build/mp/crt_filter.o build/mp/sfx.o build/mp/vehsound.o build/mp/menu_draw.o build/mp/menu.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o build/mp/loading.o build/mp/campaign.o build/mp/map.o build/mp/hud.o build/mp/menu_sink_hud.o: $(MP_SERIAL_STAMP)
