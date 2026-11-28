@@ -30,6 +30,12 @@ def compile_run(source, extra_sources=(), args=()):
         return subprocess.run([str(exe), *map(str, args)], capture_output=True, text=True, check=True).stdout
 
 
+def perm_block():
+    """F-HEAD-DEFAULTS: the seeded head pick region_permutation calls (perm_pick_resolve and its cache)."""
+    source = (ROOT / "src/level.c").read_text(encoding="utf-8")
+    return source[source.index("#define PERM_PICK_REGIONS 8"):source.index("static unsigned region_permutation(")]
+
+
 def level_function(name):
     source = (ROOT / "src/level.c").read_text(encoding="utf-8")
     match = re.search(r"^static [^\n]*\b" + name + r"\([^\n]*\) \{.*?^\}", source, re.M | re.S)
@@ -177,8 +183,8 @@ class HandMarkerTests(unittest.TestCase):
 #include <string.h>
 #include <strings.h>
 #include "anim.h"
-typedef struct { uint8_t *data; uint16_t nodes, markers, regions, perms; uint32_t off[9]; } model_t;
-''' + level_function("region_permutation") + "\n" + level_function("model_marker") + "\n" + level_function("model_node_bind") + r'''
+typedef struct { uint8_t *data; uint16_t nodes, markers, regions, perms; uint32_t off[9]; uint8_t perm_choice; } model_t;
+''' + perm_block() + "\n" + level_function("region_permutation") + "\n" + level_function("model_marker") + "\n" + level_function("model_node_bind") + r'''
 static uint8_t *pak; static long pak_size;
 static int load(uint32_t tag, model_t *m) {
     uint32_t count; memcpy(&count, pak + 4, 4);

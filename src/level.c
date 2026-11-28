@@ -4644,6 +4644,7 @@ static int load_assets_firefight(const char *name) {
 }
 
 static void unload_models(void);
+static void perm_pick_reset(void);   /* F-HEAD-DEFAULTS: the head pick cache, cleared with the models */
 /* M4 (defined with the actor animation code): empties the corpse pool and the deferred weapon drops and resyncs the animator clock;
  * drops != 0 spawns the deferred drops first (the BSP unloads), 0 discards them (the game state reverts). */
 static void actor_death_reset(int drops);
@@ -7239,6 +7240,7 @@ typedef struct {
     float *node_c, *node_r;
     uint64_t *part_nodes, cull_nodes;
     uint8_t ws_level;           /* WORLD SERIES: the finest shadow_mesh.h cell level (sm_cell_size) at which this model's far mesh fitted the caps; only ever grows (ws_capture) */
+    uint8_t perm_choice;        /* F-HEAD-DEFAULTS (region_permutation): 0 not checked, 1 nothing to choose among the permutations, 2 a region with a choice of looks (the marines, the crewman) */
     /* DCMD v3 texture animation (texanim.h, load_model_texanim): records, per shader the record index (TEXANIM_NONE none), the object's function
      * header and definitions (the sources A..D out). NULL: none. A shared mesh copy points at the owner's (free_model leaves them to it). */
     texanim_rec_t *ta;
@@ -7384,7 +7386,7 @@ static void shadow_model_flags(model_t *m, const char *name) {
 typedef struct graph { uint32_t tag; uint8_t *blob; anim_set_t set; uint8_t *damage_blob; anim_damage_t damage; int has_damage; uint8_t *fire_blob; uint32_t fire_size; uint8_t *melee_blob; uint32_t melee_size; uint8_t *aim_blob; uint32_t aim_size; } graph_t;   /* aim_blob: the DCAI row (the aiming screen bounds per class, anim_aim_find); NULL: no row */
 static void aim_cache_reset(void);
 #define MAX_GRAPHS 48   /* a10 + machine graphs + one first person graph per weapon kind: the largest anims.pak (d40) holds 28 + 5 graphs in all */
-typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero, bot, at_rest, nodraw; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; uint8_t aim_on, aim_moving; uint16_t emotion1; int16_t aim_idle; uint8_t no_dynlight; float aim[3], aim_yaw; uint8_t outpost_pl, ff_terminal, portal_door, card_far; } placement_t;
+typedef struct { uint16_t model; int16_t cluster, device, actor, variant, script_name; uint8_t hidden, kind, cinema_anim, movie_star, non_speaking, representation, absent, corpse, vehicle, seated, lod, script_manual, cine_held, blob_only, shadow_hero, bot, at_rest, nodraw; uint16_t cull; uint32_t reach[8]; float pos[3], r[9], scale, mouth_aperture; animator_t anim; uint8_t aim_on, aim_moving; uint16_t emotion1; int16_t aim_idle; uint8_t no_dynlight, perm_seed; float aim[3], aim_yaw; uint8_t outpost_pl, ff_terminal, portal_door, card_far; } placement_t;   /* perm_seed: 1 + the actor's / object's stable id mod 255, 0 none (region_permutation's default pick, F-HEAD-DEFAULTS); it sits in the byte after no_dynlight, the struct stays 164 B */
 #if defined(__sh__)
 _Static_assert(sizeof(placement_t) == 164, "#318: no_dynlight sits in the padding before aim (placement_t stays 164 B on the SH-4)");
 #endif
@@ -8002,6 +8004,7 @@ static void free_cards(model_t *m) {
 
 static void xfar_free(model_t *m);
 static void free_model(model_t *m) {
+    perm_pick_reset();   /* F-HEAD-DEFAULTS: the head cache is keyed by blob address; a freed (aimed, xfar, female, level) model's address is reused by the next load */
     free(m->proxy_row); m->proxy_row = NULL;
     if (m->shared_mesh) { free(m->rig); return; }   /* the mesh, textures and tables belong to the model it copies */
     xfar_free(m);
@@ -8029,6 +8032,7 @@ static void mc_cache_free(void);   /* #378: below, with draw_part */
 static void aimf_free(void);   /* AIMED DETAIL: below, with sxfar_mesh */
 static void unload_models(void) {
     mc_cache_free();   /* #378 */
+    perm_pick_reset();   /* F-HEAD-DEFAULTS: the next map's models[] may sit at these addresses */
     aimf_free();   /* AIMED DETAIL: the aimed enemy's Fidelity meshes go with the level's models */
 #if DCE_MULTIPLAYER
     mp_female_free();
@@ -12162,6 +12166,7 @@ static int load_models(const char *name) {
         model_capacity = mcount + MODEL_EXTRA + (firefight_mode ? FFA_BOTS : 0) + (skull_art_wanted() ? 2u : 0u);   /* FIREFIGHT: room for the bots' bodies (ff_bodies_load); #331: the held skull's pair (skull_ball_load), only where a skull can be held */
         table = malloc((size_t)mcount * 12 + 4);
         models = calloc(model_capacity, sizeof(model_t));
+        perm_pick_reset();
         if (!table || !models || !loading_read(pakf, 8, table, mcount * 12)) goto fail;
     }
     if (firefight_mode) pcount = ff_scenery + firefight_ring_rows(table, mcount, rows + (size_t)ff_scenery * PL_ROW_BYTES);
@@ -15080,10 +15085,121 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
     TRP_END(vertex_count);   /* #378 */
 }
 
+/* The variant argument of region_permutation / draw_regions / model_marker: the placement's variant number in the low 16 bits, its perm_seed above (pl_variant_key). */
+static inline int pl_variant_key(const placement_t *pl) { return (int)((uint16_t)pl->variant | (uint32_t)pl->perm_seed << 16); }
+
+/* F-HEAD-DEFAULTS (her go 2026-11-27, code default only): OpenCE objects.c:5116-5136 object_choose_random_region_permutations for an object made with no variant (variant_number <= 0:
+ * every actor the encounters spawn but the unique leaders, encounters.c:2210 initial_variant = 0), for ONE object, not one region at a time: each region picks at random among its permutations
+ * not flagged "cannot be chosen randomly" with variant number < 100 (:5034-5044, NONE; random_range(0, n), n == 1 takes the first); the first region whose pick has a variant number
+ * (object_determine_variant_number :5090-5113) gives the object that variant, and every region picks again by it (:5130-5132: its variant's permutations, else variant 0's, :5068-5072).
+ * The marine's head region holds __base (variant 0, the default head) beside charles / chris / fred / marcus / matt / paul / rob / shiek ..., so the port's old "first of them" put the
+ * __base head on every marine and crewman. The port's pick is a hash of the object's stable id (perm_seed: the same actor and its corpse keep one head, the saved game and the draw agree,
+ * no random stream used) instead of OpenCE's random_range. Only models with a region of two or more such permutations of which one has a variant number (the marines, the crewman) take it:
+ * the others (boulders, trees, elites, the Flood bits) keep the first, as before. A model of more than PERM_PICK_REGIONS regions keeps the first too. */
+#define PERM_PICK_REGIONS 8
+#define PERM_PICK_CACHE 64   /* 16 sets of 4 ways */
+#define PERM_PICK_PERMS 32
+typedef struct { const uint8_t *data; uint32_t key; uint8_t pick[PERM_PICK_REGIONS]; } perm_pick_t;   /* pick: the permutation index per region (< m->perms <= PERM_PICK_PERMS) */
+static perm_pick_t perm_pick_cache[PERM_PICK_CACHE];   /* 64 x 16 B = 1,024 B; cleared with the models (unload_models: models[] is a new array every map, a stale pointer must never hit) */
+static void perm_pick_reset(void) { memset(perm_pick_cache, 0, sizeof(perm_pick_cache)); }
+
+/* A model has a look to choose when one region holds two or more permutations that may be chosen at random (variant number below 100, not flagged) and one of them has a variant number
+ * (the marines' and the crewman's heads); decided once per model (model_t.perm_choice), so the grunts, elites, jackals, rocks and the Flood never touch the cache. */
+static int perm_has_choice(const model_t *m) {
+    if (m->regions > PERM_PICK_REGIONS || m->perms > PERM_PICK_PERMS) return 0;
+    for (unsigned r = 0; r < m->regions; r++) {
+        uint16_t first, count;
+        memcpy(&first, m->data + m->off[1] + r * 40 + 32, 2);
+        memcpy(&count, m->data + m->off[1] + r * 40 + 34, 2);
+        unsigned n = 0, has_variant = 0;
+        for (unsigned k = first; k < first + count && k < m->perms; k++) {
+            uint32_t flags;
+            int16_t v;
+            memcpy(&flags, m->data + m->off[2] + k * 48 + 40, 4);
+            memcpy(&v, m->data + m->off[2] + k * 48 + 44, 2);
+            if (!(flags & 1) && v < 100) { n++; has_variant |= v > 0; }
+        }
+        if (n >= 2 && has_variant) return 1;
+    }
+    return 0;
+}
+
+/* One model's permutations, read once: the variant number, and "cannot be chosen randomly". */
+static __attribute__((noinline)) void perm_pick_resolve(const model_t *m, uint32_t seed, perm_pick_t *e) {
+    int16_t pv[PERM_PICK_PERMS];
+    uint8_t pg[PERM_PICK_PERMS];
+    uint16_t first[PERM_PICK_REGIONS], count[PERM_PICK_REGIONS];
+    e->pick[0] = 0xFF;   /* not resolved: a pick is < PERM_PICK_PERMS */
+    if (m->regions > PERM_PICK_REGIONS || m->perms > PERM_PICK_PERMS) return;
+    for (unsigned k = 0; k < m->perms; k++) {
+        uint32_t flags;
+        memcpy(&flags, m->data + m->off[2] + k * 48 + 40, 4);
+        memcpy(&pv[k], m->data + m->off[2] + k * 48 + 44, 2);
+        pg[k] = (uint8_t)(flags & 1);
+    }
+    for (unsigned r = 0; r < m->regions; r++) {
+        memcpy(&first[r], m->data + m->off[1] + r * 40 + 32, 2);
+        memcpy(&count[r], m->data + m->off[1] + r * 40 + 34, 2);
+        if (first[r] > m->perms) count[r] = 0;
+        else if (first[r] + count[r] > m->perms) count[r] = (uint16_t)(m->perms - first[r]);
+    }
+    int want = -1;
+    for (int pass = 0; pass < 2; pass++) {
+        int found = 0;
+        for (unsigned r = 0; r < m->regions; r++) {
+            uint8_t list[PERM_PICK_PERMS];
+            unsigned n = 0;
+            for (int w = want; w >= -1; w = w > 0 ? 0 : -2) {   /* the variant's, else variant 0's (:5068-5072); NONE (-1) is one pass */
+                for (unsigned k = first[r]; k < first[r] + count[r]; k++)
+                    if (!pg[k] && (pv[k] == w || (w < 0 && pv[k] < 100))) list[n++] = (uint8_t)k;
+                if (n || w < 0) break;
+            }
+            uint32_t x = seed * 2654435761u + (r + 1u) * 40503u;
+            x ^= x >> 15; x *= 2246822519u; x ^= x >> 13;
+            e->pick[r] = n ? list[n == 1 ? 0 : x % n] : (uint8_t)first[r];
+            if (!found && count[r] && pv[e->pick[r]] > 0) found = pv[e->pick[r]];
+        }
+        if (pass || found <= 0) break;
+        want = found;   /* object_determine_variant_number: pick again by the variant the first region's pick carries */
+    }
+}
+
+/* The seeded pick of region `first` for an object with a perm_seed and no variant, or ~0u: the model has nothing to choose, or no pick (the caller takes the first). Out of line: region_permutation
+ * is called from a dozen draw paths and the pick is a rare path. */
+static __attribute__((noinline)) unsigned perm_seeded(const model_t *m, unsigned first, int key, uint32_t seed) {
+    if ((m->perm_choice ? m->perm_choice : (((model_t *)m)->perm_choice = (uint8_t)(perm_has_choice(m) ? 2 : 1))) != 2) return ~0u;
+    perm_pick_t *e = &perm_pick_cache[((seed * 5u + ((uintptr_t)m->data >> 5) * 13u) % (PERM_PICK_CACHE / 4)) * 4];   /* the set's first way */
+    unsigned way = 0;
+    while (way < 4 && (e[way].data != m->data || e[way].key != (uint32_t)key)) way++;   /* the blob's address names the model (a reload or a new map's models[] moves it) */
+    if (way == 4) {
+        way = 0;
+        while (way < 4 && e[way].data) way++;   /* a free way, else one of the four by the seed's low bits */
+        if (way == 4) way = (seed ^ (seed >> 2)) & 3u;
+        e += way;
+        e->data = m->data; e->key = (uint32_t)key;
+        perm_pick_resolve(m, seed, e);
+    } else {
+        e += way;
+    }
+    if (e->pick[0] != 0xFF)
+        for (unsigned r = 0; r < m->regions; r++) {
+            uint16_t f;
+            memcpy(&f, m->data + m->off[1] + r * 40 + 32, 2);
+            if (f == first && e->pick[r] < m->perms) return e->pick[r];
+        }
+    return ~0u;
+}
+
 /* A region's permutation for an object of this variant, as OpenCE objects.c object_select_random_region_permutations_by_variant:
  * one of the variant's permutations not flagged "cannot be chosen randomly", else one of variant 0's. OpenCE picks among several
- * at random; the port takes the first, and an object without a variant keeps the region's first permutation. */
-static unsigned region_permutation(const model_t *m, unsigned first, unsigned count, int variant) {
+ * at random; the port takes the first (a perm_seed object without a variant: perm_pick_resolve above), and an object without a variant keeps the region's first permutation. */
+static unsigned region_permutation(const model_t *m, unsigned first, unsigned count, int key) {
+    const int variant = (int16_t)(key & 0xFFFF);
+    const uint32_t seed = (uint32_t)key >> 16;
+    if (variant <= 0 && seed) {
+        const unsigned k = perm_seeded(m, first, key, seed);
+        if (k != ~0u) return k;
+    }
     if (variant <= 0) {   /* objects.c:5034-5044 with variant NONE: a permutation of variant number below 100 that may be chosen randomly (the first of them here); a region whose first one is a leader look (the monitor's lightning-100) must not show it */
         for (unsigned k = first; k < first + count && k < m->perms; k++) {
             const uint8_t *perm = m->data + m->off[2] + k * 48;
@@ -17502,7 +17618,7 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
         sm_begin_cell(&w->mesh, sm_cell_size(level, unit));
         ws_cur = &w->mesh;
         shield_swap.m = NULL;   /* no build_ctx here: the swap left by the last draw is not this model's */
-        draw_regions(m, 1, 0, pl->variant);
+        draw_regions(m, 1, 0, pl_variant_key(pl));
         ws_cur = NULL;
         ok = sm_light(&w->mesh, w->dir) != 0;
         if (ok || !w->mesh.full || unit <= 0.0f || level + 1 >= SM_CELL_LEVELS) break;
@@ -17639,7 +17755,7 @@ static void shmap_veh_capture(const model_t *m, const placement_t *pl, uint32_t 
     shmap_clear(cap.bits);
     shmap_vcur = &cap;
     shield_swap.m = NULL;   /* no build_ctx here: the swap left by the last draw is not this model's */
-    draw_regions(m, 1, 0, pl->variant);
+    draw_regions(m, 1, 0, pl_variant_key(pl));
     shmap_vcur = NULL;
 }
 
@@ -18505,7 +18621,7 @@ static int body_test_slot(void *user, int slot, unsigned body, const float origi
         memcpy(&first, m->data + m->off[1] + rr * 40 + 32, 2);
         memcpy(&count, m->data + m->off[1] + rr * 40 + 34, 2);
         if (!count || first >= m->perms) continue;
-        unsigned k = region_permutation(m, first, count, pl->variant) - first;
+        unsigned k = region_permutation(m, first, count, pl_variant_key(pl)) - first;
         if (k < BODY_MESH_NONE) shown[r] = (uint8_t)k;
     }
     body_mesh_choose_permutations(&b, shown, a->shield <= 0.0f, perm);
@@ -18551,7 +18667,7 @@ static void confetti_track_head(const model_t *m, const placement_t *pl, const a
         if (!h->state) {
             unsigned node = 0;
             anim_mat_t marker, bind;
-            if (model_marker(m, "head", pl->variant, &node, &marker) && node < ANIM_MAX_NODES) {
+            if (model_marker(m, "head", pl_variant_key(pl), &node, &marker) && node < ANIM_MAX_NODES) {
                 model_node_bind(m, node, &bind);
                 anim_mat_mul(&bind, &marker, &h->bm);
                 h->node = (uint8_t)node;
@@ -19872,7 +19988,7 @@ static void xfar_draw_in(const model_t *m, const placement_t *pl, float dist2, i
         build_ctx(x, pl, NULL, NULL);
         draw_fade = alpha < 1.0f ? alpha : 0.0f;
         draw_tier = hero_tier;
-        draw_regions(x, 0, translucent, pl->variant);
+        draw_regions(x, 0, translucent, pl_variant_key(pl));
         draw_fade = 0.0f;
         xfar_meshes_drawn++;
         return;
@@ -20795,7 +20911,7 @@ static void draw_models(int translucent) {
         const float far_keep = frame_far_z;
         if (BEAM_ANY(m)) frame_far_z = shz_fmaxf(frame_far_z, BEAM_FAR_WU);   /* #194c: its triangles never cut at the DRAW DISTANCE far clip */
 #endif
-        draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);
+        draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl_variant_key(pl));
         draw_hide_mask = 0;
         if (cortana_fx && !pose_skip) cortana_halos_draw(m, sh4der_knobs());   /* DRAW TEST: depth tested, never over a wall or the Chief */
 #undef sx_dm
@@ -25459,7 +25575,7 @@ static void draw_model_detail(int heroes) {
         build_ctx(m, pl, q->skin ? model_detail_skin[q->skin - 1] : NULL, NULL);   /* the detail layer has no lighting (the base pass has it) */
         draw_tier = q->tier;   /* the geometry the opaque pass drew */
         draw_hide_mask = interior_hide_mask(m, placement_cam_dist2(pl));
-        draw_regions(m, q->lod, 0, pl->variant);
+        draw_regions(m, q->lod, 0, pl_variant_key(pl));
         draw_hide_mask = 0;
         draw_tier = hero_tier;
     }
@@ -26345,7 +26461,7 @@ static void draw_planar_fog(void) {
         build_ctx(m, pl, q->skin ? pfog_skin[q->skin - 1] : NULL, NULL);
         draw_tier = q->tier;
         draw_hide_mask = interior_hide_mask(m, placement_cam_dist2(pl));
-        draw_regions(m, q->lod, 0, pl->variant);
+        draw_regions(m, q->lod, 0, pl_variant_key(pl));
         draw_hide_mask = 0;
         draw_tier = hero_tier;
     }
@@ -39955,6 +40071,7 @@ static void sync_actor_models(void) {
             /* F35: a marine squad's unique leader (ai/encounters.c:2220-2264, variant number 100..102) shows its variant's region permutations (objects.c:5024-5070: region_permutation) */
             p->variant=(int16_t)campaign_spawn_leader_variant(campaign.spawns[a->id].flags,a->id);
         }
+        p->perm_seed=(uint8_t)(a->id%255u+1u);   /* F-HEAD-DEFAULTS: one stable head per actor (region_permutation) */
         /* a dead actor with no death clip (a model with no DCDA row) keeps the old death: the idle pose rolled 90 degrees */
         float rate_pos[3],rate_yaw=a->yaw;   /* F-AI-RATE-TIER: a far enemy walks in steps, drawn between them (gameplay_actor_draw_pose: 0 = the simulation pose, as before) */
         const float rate_frac=gameplay.accumulator*30.0f;
@@ -39994,6 +40111,7 @@ static void sync_actor_models(void) {
         memset(p,0,sizeof(*p));p->model=(uint16_t)model;p->actor=-1;p->device=-1;p->scale=1;p->corpse=(uint8_t)(s+1);
         if(c->actor_id<campaign.spawn_count && campaign.spawns && campaign.spawns[c->actor_id].id==c->actor_id)   /* F35: a dead leader keeps its variant's permutations (the object is the same) */
             p->variant=(int16_t)campaign_spawn_leader_variant(campaign.spawns[c->actor_id].flags,c->actor_id);
+        p->perm_seed=(uint8_t)(c->actor_id%255u+1u);   /* F-HEAD-DEFAULTS: the body keeps the head the living actor had */
         if(c->is_player) p->outpost_pl=(uint8_t)outpost_player_active();   /* cc_colour_prepare: the OUTPOST player's swatch on the dead body too, as on foot */
         if(firefight_mode && c->actor_id<FF_SPAWN_ROWS && ff.row_scale[c->actor_id]>0.0f) p->scale=ff.row_scale[c->actor_id];   /* a MAYHEM unit dies at its size */
         if(c->is_player) p->scale=player_drawn_scale();   /* the dead grunt keeps its real size (after the MAYHEM row scale, which is for actors) */
@@ -45619,7 +45737,7 @@ static int cinematic_models(const cinematic_frame_t *frame) {
 #endif
         if(models[model].shadow_lifepod) cine_lifepod_scene=1;
         p->model=(uint16_t)model;p->device=p->actor=-1;p->scale=a->scale;
-        p->kind=(uint8_t)a->kind;p->variant=a->variant;p->movie_star=a->movie_star;
+        p->kind=(uint8_t)a->kind;p->variant=a->variant;p->movie_star=a->movie_star;p->perm_seed=(uint8_t)(a->object_index%255u+1u);   /* F-HEAD-DEFAULTS: a scene object keeps one head (region_permutation) */
         /* #143 B: a scene's machine (object_create_anew control_door_a) is the game's device of its name (hs.c:14648 -> devices.c:993): posed from it, as the static row (A) */
         if(p->kind==5 && cinema_devices && a->object_index<DEVICE_NAMES && devices.dev[a->object_index].valid && devices.dev[a->object_index].bound) p->device=(int16_t)a->object_index;
         p->non_speaking=a->non_speaking;p->lod=a->lod;   /* OP_LOD: the dce-map-editor per-actor LOD */
@@ -46218,7 +46336,7 @@ static int cinematic_head(uint32_t object,float out[3],void *context) {
     const model_t *m=&models[p->model];
     unsigned node=0;
     anim_mat_t marker,place,bind,node_world,world;
-    if(!model_marker(m,"head",p->variant,&node,&marker)) node=0;
+    if(!model_marker(m,"head",pl_variant_key(p),&node,&marker)) node=0;
     placement_matrix(p,&place);
     model_node_bind(m,node,&bind);
     node_world=bind;
@@ -48248,6 +48366,7 @@ static int gallery_load_entry(unsigned index) {
         }
         model_capacity = gallery_entry_held(index) ? 2 : 1;   /* the model and its held weapon (gallery_held_load_row) */
         models = calloc(model_capacity, sizeof(model_t));
+        perm_pick_reset();
         placements = calloc(1, sizeof(placement_t));
         gallery_name_override = e->tag;
         m = models && placements ? load_slot(model_pak, model_index, 0, row->model_tag) : NULL;
@@ -48273,6 +48392,7 @@ static int gallery_load_entry(unsigned index) {
     tier_pak_open();   /* hero_tier is Xtreme here: models_f.pak, the map's top tier */
     model_capacity = gallery_entry_held(index) ? 2 : 1;   /* the model and its held weapon (gallery_held_load) */
     models = calloc(model_capacity, sizeof(model_t));
+    perm_pick_reset();
     placements = calloc(1, sizeof(placement_t));
     const uint32_t slot = find_tag(model_index, model_index_count, tag);
     m = models && placements && slot < model_index_count ? load_slot(model_pak, model_index, slot, model_index[slot * 3]) : NULL;
@@ -48489,7 +48609,7 @@ static void gallery_probe(shz_vec3_t eye, shz_vec3_t dir) {
         memcpy(&first_perm, m->data + m->off[1] + r * 40 + 32, 2);
         memcpy(&perm_count, m->data + m->off[1] + r * 40 + 34, 2);
         if (!perm_count || first_perm >= m->perms) continue;
-        const unsigned perm = region_permutation(m, first_perm, perm_count, pl->variant);
+        const unsigned perm = region_permutation(m, first_perm, perm_count, pl_variant_key(pl));
         int16_t geom[2];
         memcpy(geom, m->data + m->off[2] + perm * 48 + 32, 4);
         int16_t g = geom[0] >= 0 ? geom[0] : geom[1];

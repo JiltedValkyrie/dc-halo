@@ -344,14 +344,15 @@
       "object_index": 288,
       "object_name": "hog_2_driver",
       "scene": "x10",
-      "variant": 100
+      "variant": 0
     },
     {
       "lod": "low",
       "object_index": 289,
       "object_name": "hog_3_driver",
       "representation": "mesh",
-      "scene": "x10"
+      "scene": "x10",
+      "variant": 0
     },
     {
       "lod": "low",

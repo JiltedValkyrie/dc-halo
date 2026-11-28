@@ -63,7 +63,7 @@ class CineLights(unittest.TestCase):
         self.assertIn("if (cine && (lflags & DYNLIGHT_F_PORT_SWEPT)) { d->fscale = 0.0f; d->foffset = 1.0f; }", prep)
 
     def test_the_actor_flag_reaches_the_placement(self):
-        self.assertIn("int16_t aim_idle; uint8_t no_dynlight; float aim[3], aim_yaw;", LEVEL)   # in the padding before aim: placement_t keeps its size
+        self.assertIn("int16_t aim_idle; uint8_t no_dynlight, perm_seed; float aim[3], aim_yaw;", LEVEL)   # in the padding before aim: placement_t keeps its size
         self.assertIn("p->no_dynlight=a->no_dynlight;", LEVEL)
         self.assertIn("uint8_t no_dynlight;", (ROOT / "src/cinematic.h").read_text(encoding="utf-8"))
         self.assertIn('_Static_assert(sizeof(placement_t) == 164,', LEVEL)          # SH-4 only (__sh__): the fields ride in padding, RAM 0

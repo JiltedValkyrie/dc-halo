@@ -78,7 +78,7 @@ class ConfettiHook(unittest.TestCase):
 
     def test_head_marker_and_tracking(self):
         track = function(LEVEL, "static void confetti_track_head(")
-        self.assertIn('model_marker(m, "head", pl->variant, &node, &marker)', track)
+        self.assertIn('model_marker(m, "head", pl_variant_key(pl), &node, &marker)', track)
         self.assertIn("anim_mat_mul(&skin[h->node], &h->bm, &tmp);", track)
         self.assertRegex(LEVEL, r"if \(confetti_pool && posed && pl->corpse && !translucent\) confetti_track_head\(m, pl, skin\);")
         frame = function(LEVEL, "static void confetti_frame(")
