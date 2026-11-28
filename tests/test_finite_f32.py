@@ -25,7 +25,7 @@ NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 GAME_FLOATS = ["-ffast-math", "-ffp-contract=fast", "-fno-math-errno"]
 MASK = "2139095040"   # 0x7f800000 as the assembler's .long
 FIXED = (("savegame", None), ("chunkvis", "_chunkvis_parse"), ("dmgtarget", "_dmgt_load"), ("dynlight", "_dynlight_parse"), ("jet_glow", None))   # getf / range_or may be inlined: the whole file
-INCLUDES = ["-I" + str(ROOT / d) for d in ("src", "third_party/sh4zam/include", "third_party/sh4dow-dc/include", "third_party/sh4der-core/include")]
+INCLUDES = ["-I" + str(ROOT / d) for d in ("src", "third_party/sh4zam/include", "third_party/sh4der-core/include")]
 # A self compare (`v == v`, `v != v`) or a negated non-strict compare (`!(x >= y)`, `!(x <= y)`): under -ffinite-math-only a NaN passes them. The sites still in src/ (2026-11-08,
 # listed for Lead in the tracker row F-FINITE-F32; runtime maths or load checks with another guard): the count per file may only go down.
 SELF_COMPARE = re.compile(r"(?<![\w.>\])])([A-Za-z_]\w*(?:(?:\.|->)[A-Za-z_]\w*|\[[^\]]+\])*)\s*(?:==|!=)\s*\1(?![\w\[(.])")

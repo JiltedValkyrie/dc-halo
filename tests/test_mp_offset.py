@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CC = shutil.which(os.environ.get("CC", "gcc"))
 LEVEL = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
-MP_FLAGS = ["-std=gnu17", "-Wall", "-Wextra", "-Werror", "-DDCE_MULTIPLAYER=1", "-Isrc", "-Ithird_party/sh4zam/include", "-Ithird_party/sh4der-core/include", "-Ithird_party/sh4dow-dc/include"]
+MP_FLAGS = ["-std=gnu17", "-Wall", "-Wextra", "-Werror", "-DDCE_MULTIPLAYER=1", "-Isrc", "-Ithird_party/sh4zam/include", "-Ithird_party/sh4der-core/include"]
 
 
 def function(name):

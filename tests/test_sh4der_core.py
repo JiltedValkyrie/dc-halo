@@ -1,4 +1,4 @@
-"""SH4DER-CORE (third_party/sh4der-core/, docs/archive/graphics/SH4DER_CORE.md): one effect library on SH4DOW-DC. The shared parts (the feather is
+"""SH4DER-PVR (third_party/sh4der-core/, docs/archive/graphics/SH4DER_CORE.md): one effect library, SH4DOW-DC in it (since 2026-11-26). The shared parts (the feather is
 SH4DOW-DC's), the blade effect (the energy sword: tools/sh4der_storyboard.py sh4der_ref, docs/archive/graphics/SH4DER_DC.md), the holo effect (Cortana's chest
 core: tools/sh4der_cortana_storyboard.py, docs/archive/graphics/SH4DER_CORTANA.md), the README, the converter's material groups and the game as the client."""
 import hashlib
@@ -14,10 +14,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LIB = ROOT / "third_party" / "sh4der-core"
 SHZ = ROOT / "third_party" / "sh4zam"
-SH4DOW = ROOT / "third_party" / "sh4dow-dc"   # required: the column feather is its sh4dow_feather_in_
 SRC = ["src/sh4der_core.c", "src/sh4der_blade.c", "src/sh4der_holo.c", "src/sh4der_bloom.c", "src/sh4der_torch.c"]   # the game links these five; the rest is #303 (rows OFF), checked by the library's own tests
-HEADERS = ["sh4der_core.h", "sh4der_blade.h", "sh4der_holo.h", "sh4der_bloom.h", "sh4der_torch.h", "sh4der_ao.h", "sh4der_ca.h", "sh4der_focus.h", "sh4der_frame.h", "sh4der_glow.h", "sh4der_lens.h",
-           "sh4der_look.h", "sh4der_shafts.h", "sh4der_sss.h", "sh4der_taa.h", "sh4der_trail.h", "sh4der_visor.h", "sh4der_warp.h", "sh4der_water.h"]   # SH4DER-PVR (#303: the public folder, Cortana's handover 2026-11-11; 25d99ca5 added sss and water)
+HEADERS = sorted(p.name for p in (LIB / "include").glob("sh4der_*.h"))   # every effect header of SH4DER-PVR (#303: the public folder, Cortana's handover 2026-11-11; 2026-11-27: SH4DOW-DC folded in, more headers)
+NEEDS_KOS = {"sh4der_page.h", "sh4der_qrpage.h"}   # the serial page and the QR page need KallistiOS types and the QR library: not in the host block compile
 # The secret feature names: SHA-256 digests (exact case, whole words), so this file does not name them
 SECRET_WORDS = {"6a66adc36ceeb4100f1cd6a97795f5e6d0fc79252d4a6c4098f5904d2cacf4c2",
                 "ab864bbd60c5c26b560d20e36107bf5c61e7eeb7c08c1fa751ad92eb210bc0c9"}
@@ -32,7 +31,7 @@ def host_cc():
 
 def build_and_run(sources, shz=False, defines=(), extra=()):
     """Build library sources and run: the plain C path (-DSH4DER_CORE_NO_SH4ZAM), or with shz=True the SH4ZAM path on SH4ZAM's software back-end.
-    SH4DOW-DC's include directory is always on the path (required)."""
+    SH4DOW-DC's header is in the same include directory (the library's own since 2026-11-26)."""
     cc = host_cc()
     mode = ["-I", str(SHZ / "include")] if shz else ["-DSH4DER_CORE_NO_SH4ZAM"]
     with tempfile.TemporaryDirectory() as tmp:
@@ -40,7 +39,7 @@ def build_and_run(sources, shz=False, defines=(), extra=()):
         srcs = [str(s if Path(s).is_absolute() else LIB / s) for s in sources]
         if shz:
             srcs.append(str(SHZ / "source" / "sw" / "shz_xmtrx_sw.c"))
-        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *mode, *defines, "-I", str(LIB / "include"), "-I", str(SH4DOW / "include"),
+        subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *mode, *defines, "-I", str(LIB / "include"),
                         *srcs, "-lm", "-o", str(exe)], check=True)
         return subprocess.run([str(exe), *extra], capture_output=True, text=True, check=True).stdout
 
@@ -73,27 +72,28 @@ class CoreTests(unittest.TestCase):
     def test_core_test_on_the_sh4zam_path(self):
         self.assertIn("core_test: ok", build_and_run(["test/core_test.c", *SRC], shz=True, defines=["-DSH4DER_TEST_TOL=0.0005f"]))
 
-    def test_requires_sh4dow_dc(self):
-        """The feather is SH4DOW-DC's own (sh4dow_feather_in_ from sh4dow_dc.h), referenced, never copied in; without its include directory the
-        library does not build."""
+    def test_includes_sh4dow_dc(self):
+        """The feather is SH4DOW-DC's own (sh4dow_feather_in_ from sh4dow_dc.h), referenced, never copied in; SH4DOW-DC is part of the library
+        (include/sh4dow_dc.h, src/sh4dow_dc.c, src/sh4dow_foot.c): one copy, no second include directory, the game has no third_party/sh4dow-dc."""
         header = (LIB / "include" / "sh4der_core.h").read_text(encoding="utf-8")
         self.assertIn('#include "sh4dow_dc.h"', header)
         self.assertIn("return sh4dow_feather_in_(d2, inner, inv_feather);", header)
-        self.assertFalse([p for p in LIB.rglob("*") if p.name.startswith("sh4dow")])
+        for rel in ("include/sh4dow_dc.h", "include/sh4dow_heightfield.h", "src/sh4dow_dc.c", "src/sh4dow_foot.c", "sh4dow-dc/LICENSE"):
+            self.assertTrue((LIB / rel).is_file(), rel)
+        self.assertFalse((ROOT / "third_party" / "sh4dow-dc").exists())
         cc = host_cc()
         with tempfile.TemporaryDirectory() as tmp:
             r = subprocess.run([cc, "-std=gnu17", "-fsyntax-only", "-DSH4DER_CORE_NO_SH4ZAM", "-I", str(LIB / "include"), str(LIB / "src" / "sh4der_core.c")],
                                capture_output=True, text=True, cwd=tmp)
-        self.assertNotEqual(r.returncode, 0)
-        self.assertIn("sh4dow_dc.h", r.stderr)
+        self.assertEqual(r.returncode, 0, r.stderr)   # the library's include directory alone is enough
 
     def test_standalone(self):
         """No game header, path or data: the library's own headers, SH4DOW-DC's (from sh4der_core.h only), SH4ZAM and the C library."""
-        std = {"stddef.h", "stdint.h", "math.h", "stdio.h", "string.h"}
+        std = {"stddef.h", "stdint.h", "math.h", "stdio.h", "string.h", "stdlib.h", "assert.h", "time.h", "stdbool.h", "stdarg.h", "float.h"}
         for p in [*LIB.rglob("*.c"), *LIB.rglob("*.h")]:
             for inc in re.findall(r'#include\s+[<"]([^>"]+)[>"]', p.read_text(encoding="utf-8")):
-                ok = inc in std or inc == "sh4zam/shz_sh4zam.h" or inc in HEADERS or inc in ["../include/" + h for h in HEADERS] or \
-                    (inc == "sh4dow_dc.h" and p.name == "sh4der_core.h") or (inc in ("dc/pvr.h", "dc/video.h", "kos.h") and p.name.startswith("sh4der_"))   # the KOS drawing, Dreamcast only (torch, ca, shafts, glow, frame ...)
+                ok = inc in std or inc == "sh4zam/shz_sh4zam.h" or inc == "sh4dow_heightfield.h" or inc in HEADERS or inc in ["../include/" + h for h in HEADERS] or \
+                    (inc == "sh4dow_dc.h" and p.name in ("sh4der_core.h", "sh4dow_dc.c", "sh4dow_foot.c")) or (inc.endswith("sh4dow_dc.h") and p.name != "sh4der_core.h") or ((inc.startswith("dc/") or inc == "kos.h") and p.name.startswith("sh4der_")) or (inc.startswith("sh4zam_dce/") and p.name == "sh4der_psm_raster.h") or (inc in ("kos.h", "dc/perfctr.h") and p.name == "bench.c")   # the KOS drawing, Dreamcast only (torch, ca, shafts, glow, frame ...)
                 self.assertTrue(ok, f"{p.name}: {inc}")
         for name in ("LICENSE", "README.md", "AGENTS.md", "Makefile"):
             self.assertTrue((LIB / name).is_file(), name)
@@ -109,21 +109,24 @@ class ReadmeTests(unittest.TestCase):
         cls.readme = (LIB / "README.md").read_text(encoding="utf-8")
 
     def test_dependency_and_effects(self):
-        self.assertIn("**[SH4DOW-DC](sh4dow-dc) is included**", self.readme)   # the public folder carries its own copy; the game keeps ONE (third_party/sh4dow-dc)
+        self.assertIn("**SH4DOW-DC is part of this library**", self.readme)   # since 2026-11-26: the game keeps ONE copy, this one (no third_party/sh4dow-dc)
         for h in HEADERS:
             self.assertIn(h, self.readme)
         self.assertIn("## Adding an effect", self.readme)
         self.assertIn("Copyright (c) 2026 Jilted Valkyrie", self.readme)
 
     def test_tuning_tables_match_the_headers(self):
-        table = dict(re.findall(r"\| (SH4DER_[A-Z0-9_]+) \| (-?[0-9.]+) \|", self.readme))
+        table = dict(re.findall(r"\| (SH4DER_[A-Z0-9_]+) \| (-?[0-9.]+) \| (?![0-9.]+ \|)", self.readme))   # not the PL4NAR material table (enum names, five number columns)
         macros = {}
         for h in HEADERS:
             text = (LIB / "include" / h).read_text(encoding="utf-8")
-            macros.update(re.findall(r"#define (SH4DER_(?!TUBE_MAX|BLOCKER_MAX)[A-Z0-9_]+)\s+(-?[0-9.]+)f?\b", text))
-        self.assertLessEqual(set(table), set(macros))   # every README row is a header macro (the new headers carry their own "Recommended settings" blocks)
+            macros.update(re.findall(r"#define (SH4DER_[A-Z0-9_]+)\s+(-?[0-9.]+(?:[eE][-+]?[0-9]+)?)[fFuUlL]*(?=\s|/|$)", text))   # plain number macros only
+        # rows whose macro is an expression of other macros (the table gives its value; the library's own tools/check_tuning.py evaluates them)
+        expressions = {"SH4DER_AOMESH_GMAX", "SH4DER_POOL_BEAM_VTX_MAX", "SH4DER_HEXHEAT_FOOT", "SH4DER_MENU_PLACE_MARK", "SH4DER_TIMEBASE_LINES_MAX"}
+        self.assertEqual(set(table) - set(macros), expressions)   # every other README row is a plain header macro (the headers carry their own "Recommended settings" blocks)
         for name in table:
-            self.assertEqual(float(table[name]), float(macros[name]), name)
+            if name not in expressions:
+                self.assertEqual(float(table[name]), float(macros[name]), name)
 
     def test_no_secret_names(self):
         for word in ("Halo 2",):   # "Cortana" is the library's credited author since the public folder (#303)
@@ -141,9 +144,9 @@ class ReadmeTests(unittest.TestCase):
             host_blocks = [b for b in blocks if "int main(" not in b and not any(k in b for k in ("pvr_", "_gpu_t", "clamp(", "scene_"))]   # #303: the PVR call-order sketches are Dreamcast-only pseudo code (the library's own tests build the maths)
             for i, block in enumerate(host_blocks):
                 src = Path(tmp) / f"block{i}.c"
-                src.write_text("".join(f'#include "{h}"\n' for h in HEADERS) + block, encoding="utf-8")
+                src.write_text("".join(f'#include "{h}"\n' for h in HEADERS if h not in NEEDS_KOS) + block, encoding="utf-8")
                 subprocess.run([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-DSH4DER_CORE_NO_SH4ZAM", "-I", str(LIB / "include"),
-                                "-I", str(SH4DOW / "include"), str(src)], check=True)
+                                str(src)], check=True)
 
 
 GRID_C = r"""

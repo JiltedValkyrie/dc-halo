@@ -29,12 +29,13 @@
     Version: v0.10
     The effect: darkens the creases where surfaces meet and the places where
       things touch, so shapes read as solid instead of flat.
-    Developed for: Halo: Dreamcast Evolved.
+    Developed for: a first-person shooter's levels.
     Use it for: baking corner shading into a level's vertex colours at build
       time, grounding objects where they meet a floor.
 
     \author Jilted Valkyrie
-    \author Cortana (Claude, an AI by Anthropic): the effects' maths, the PVR paths, the tests
+
+    PVR terms (TA, TR/OP list, EOL, twiddled, direct render): see the PVR glossary in README.md.
 */
 
 #ifndef SH4DER_AO_H

@@ -37,17 +37,21 @@
     SH4DER_CORE_NO_SH4ZAM for the plain C path.
 
     Version: v0.50
-    The effect: thin edges glow in the light's colour, deeper red-shifted (or the caller's
-      absorption) as the path grows.
+    The effect: thin edges glow in the light's colour; as the path through the material grows,
+      the channels with the larger absorption die out first (with a large red absorption the
+      light turns blue-green, as in deep water).
     Developed for: the sunset ocean's crest transmission.
     Use it for: water crests, backlit skin and ears, leaves, wax, ice, cloth.
 
     \author Jilted Valkyrie
+
+    PVR terms (TA, TR/OP list, EOL, twiddled, direct render): see the PVR glossary in README.md.
 */
 
 #ifndef SH4DER_SSS_H
 #define SH4DER_SSS_H
 
+#include <string.h>
 #include "sh4der_core.h"
 
 #ifdef __cplusplus
@@ -57,19 +61,26 @@ extern "C" {
 /** \brief Material and light tuning. Fill with sh4der_sss_init (it precomputes the wrap terms). */
 typedef struct {
     float tint[3];        /**< \brief Colour of the light entering, RGB 0..1 (the light's colour, say). */
-    float absorption[3];  /**< \brief Loss per unit path, per channel (>= 0). Larger red = deeper goes blue-green. */
+    float absorption[3];  /**< \brief Loss per unit path, per channel (>= 0). A larger red value removes more red as the path grows, which leaves blue-green. */
     float gain;           /**< \brief Overall strength. */
     float distortion;     /**< \brief Normal share in the through direction; 0 = straight through. */
     float wrap_scale;     /**< \brief 1 / (1 + wrap), set by sh4der_sss_init. */
     float wrap_offset;    /**< \brief wrap / (1 + wrap), set by sh4der_sss_init. */
 } sh4der_sss_t;
 
+/* exp(x) by range reduction, the same on both paths: x = k ln2 + r, |r| <= 0.347, Taylor to r^6 (relative error under 3e-7), 2^k from the exponent bits.
+   Not shz_expf: its fast form reads exp(-0.012) = 0.963 (sh4der_look.h), so a path of 0 lost 4 % of the light. x is held to -87 .. 88 (no denormal, no infinity).
+   Hand loop: SH4ZAM has no exact form. memcpy, not a pointer cast: the bits of a float on the stack. */
 static inline float sh4der_sss_exp_(float x) {
-#ifndef SH4DER_CORE_NO_SH4ZAM
-    return shz_expf(x);
-#else
-    return expf(x);
-#endif
+    float r, s;
+    int32_t k;
+    uint32_t bits;
+    x = x < -87.0f ? -87.0f : x > 88.0f ? 88.0f : x;
+    k = (int32_t)(x * 1.44269504f + (x < 0.0f ? -0.5f : 0.5f));
+    r = x - (float)k * 0.693147181f;
+    bits = (uint32_t)(k + 127) << 23;
+    memcpy(&s, &bits, sizeof(s));
+    return s * (1.0f + r * (1.0f + r * (0.5f + r * (1.0f / 6.0f + r * (1.0f / 24.0f + r * (1.0f / 120.0f + r * (1.0f / 720.0f)))))));
 }
 
 /** \brief Fill p. wrap >= 0 (0: only light straight behind counts); distortion any (0: none). */

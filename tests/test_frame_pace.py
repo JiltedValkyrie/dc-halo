@@ -20,7 +20,7 @@ class Pacing(unittest.TestCase):
             self.skipTest("host gcc unavailable")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "fp.exe"
-            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), "-I", str(ROOT / "third_party/sh4dow-dc/include"), str(ROOT / "tests/frame_pace_test.c"), str(ROOT / "src/frame_pace.c"),
+            subprocess.run([cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), str(ROOT / "tests/frame_pace_test.c"), str(ROOT / "src/frame_pace.c"),
                             "-lm", "-o", str(exe)], check=True)
             out = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout
         self.assertIn("frame_pace ok", out)

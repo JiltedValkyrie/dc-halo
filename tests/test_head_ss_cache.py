@@ -9,7 +9,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / "third_party" / "sh4dow-dc"
+LIB = ROOT / "third_party" / "sh4der-core"
 SHZ = ROOT / "third_party" / "sh4zam"
 
 

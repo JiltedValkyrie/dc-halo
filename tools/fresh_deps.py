@@ -6,7 +6,7 @@ OpenCE checkout gets the pinned commit the multiplayer directory TLS / crypto is
 What cannot be fetched stops here with one line that says what and how, never after the compile. Standard library only.
 
 Fresh-clone dependency audit (who provides each, what happens when it is missing):
-  in the repo           sh4der-core, sh4dow-dc, kcp, JBrooksBSI, saira-semi-condensed, exo2 (third_party/, tracked): nothing to fetch
+  in the repo           sh4der-core (SH4DER-PVR with SH4DOW-DC), kcp, JBrooksBSI, saira-semi-condensed, exo2 (third_party/, tracked): nothing to fetch
   REPOS below           SH4ZAM v0.10.0 (cloned at the tag; an existing folder is checked: shz_version.h says 0.10.0 and every tools/sh4zam_lib.mk source is there),
                         OpenCE + pinned commit (MP directory), Invader definitions (tag schema; existence only): --ensure clones / fetches
   launcher install      KallistiOS + sh-elf toolchain (install kos; build_problem stops first), mkdcdisc (install mkdcdisc; prepare_build_env asks)

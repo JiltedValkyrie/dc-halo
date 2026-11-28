@@ -63,7 +63,7 @@ class WaterRows(unittest.TestCase):
     def test_near_ground(self):
         with tempfile.TemporaryDirectory() as d:
             exe = str(Path(d) / "near_ground_test.exe")
-            subprocess.run(["gcc", "-std=gnu11", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), "-I", str(ROOT / "third_party/sh4dow-dc/include"), str(ROOT / "tests/near_ground_test.c"), "-o", exe, "-lm"], check=True, capture_output=True)
+            subprocess.run(["gcc", "-std=gnu11", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), str(ROOT / "tests/near_ground_test.c"), "-o", exe, "-lm"], check=True, capture_output=True)
             self.assertEqual(subprocess.run([exe], capture_output=True).returncode, 0)
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("if ((ng_grass || ng_snow) && verts_left > 12) draw_near_ground();", level)   # OFF: one test
@@ -95,7 +95,7 @@ class WaterRows(unittest.TestCase):
         for test, sources in (("menu_test.c", ["menu.c", "lang.c", "controls.c", "map.c"]), ("settings_test.c", ["settings.c", "menu.c", "lang.c", "controls.c", "map.c"])):
             with tempfile.TemporaryDirectory() as d:
                 exe = str(Path(d) / "t.exe")
-                subprocess.run(["gcc", "-std=c11", "-DSHADERS_TEST=1", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), "-I", str(ROOT / "third_party/sh4dow-dc/include"), str(ROOT / "tests" / test), *[str(ROOT / "src" / s) for s in sources], "-o", exe], check=True, capture_output=True)
+                subprocess.run(["gcc", "-std=c11", "-DSHADERS_TEST=1", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), str(ROOT / "tests" / test), *[str(ROOT / "src" / s) for s in sources], "-o", exe], check=True, capture_output=True)
                 self.assertEqual(subprocess.run([exe], capture_output=True, cwd=ROOT, timeout=60).returncode, 0, test)
 
     def test_release_has_no_grass(self):

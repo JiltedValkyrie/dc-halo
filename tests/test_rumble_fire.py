@@ -38,7 +38,7 @@ class Host(unittest.TestCase):
             self.skipTest("needs a compiler and SH4ZAM")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "b.exe"
-            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "tests/rumble_stub"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), "-I", str(ROOT / "third_party/sh4dow-dc/include"),
+            subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), "-I", str(ROOT / "tests/rumble_stub"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"),
                             str(ROOT / "tests/rumble_behavior_test.c"), "-o", str(exe), "-lm"], check=True)   # src/rumble.c itself, with a stubbed purupuru_rumble
             out = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)

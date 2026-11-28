@@ -217,7 +217,7 @@ class TorchCellsHost(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             c, exe = Path(tmp) / "cells.c", Path(tmp) / "cells.exe"
             c.write_text(src, encoding="utf-8")
-            incs = ["-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), "-I", str(ROOT / "third_party/sh4dow-dc/include"), "-DSH4DOW_COLUMN_MAX=16"]
+            incs = ["-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), "-DSH4DOW_COLUMN_MAX=16"]
             build = subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Wno-unused-function", *incs, str(c), "-lm", "-o", str(exe)], capture_output=True, text=True)
             self.assertEqual(build.returncode, 0, build.stdout + build.stderr)
             run = subprocess.run([str(exe)], capture_output=True, text=True)

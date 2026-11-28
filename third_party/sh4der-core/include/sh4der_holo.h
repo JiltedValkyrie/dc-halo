@@ -32,12 +32,13 @@
     The effect: makes a translucent body look lit from inside. A soft light in
       the chest brightens as the body breathes in and dims as it breathes out,
       read from the body's own animation.
-    Developed for: a hologram character in Halo: Dreamcast Evolved.
+    Developed for: a hologram character in a first-person shooter.
     Use it for: holograms, ghosts, jellyfish, a reactor core seen through a
       translucent shell: any inner light that should follow a body's motion.
 
     \author Jilted Valkyrie
-    \author Cortana (Claude, an AI by Anthropic): the effects' maths, the PVR paths, the tests
+
+    PVR terms (TA, TR/OP list, EOL, twiddled, direct render): see the PVR glossary in README.md.
 */
 
 #ifndef SH4DER_HOLO_H

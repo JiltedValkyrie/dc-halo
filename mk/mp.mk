@@ -360,7 +360,7 @@ build/mp/kos_cdrom.c: tools/kos-patches/cdrom-dma-done.patch $(KOS_BASE)/kernel/
 build/mp/kos_cdrom.o: build/mp/kos_cdrom.c
 	kos-cc -O2 -c $< -o $@
 
-build/mp/sh4dow_dc.o: $(SH4DOW_DC)/src/sh4dow_dc.c
+build/mp/sh4dow_dc.o: $(SH4DER_CORE)/src/sh4dow_dc.c
 	@mkdir -p build/mp
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -MMD -MP -c $< -o $@
 

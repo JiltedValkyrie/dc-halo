@@ -22,7 +22,7 @@ class JetGlowTest(unittest.TestCase):
             exe = Path(tmp) / "jet_glow_test.exe"
             build = subprocess.run(
                 [cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-DSH4DER_CORE_NO_SH4ZAM",
-                 "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4dow-dc/include"),
+                 "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
                  "-I", str(ROOT / "third_party/sh4der-core/include"),
                  str(ROOT / "tests/jet_glow_test.c"), str(ROOT / "src/jet_glow.c"), "-lm", "-o", str(exe)],
                 capture_output=True, text=True, cwd=tmp, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))

@@ -3,6 +3,18 @@
    sh4der_glow.h
    Copyright (c) 2026 Jilted Valkyrie
    See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+
+   RECOMMENDED (from the wiki ledger, one console; wiki/limits/header-recommended.md)
+   Start with: the bloom alone, no rays; SH4DER_GLOW_THRESHOLD = 0.62, SH4DER_GLOW_POWER = 2,
+               SH4DER_GLOW_STRENGTH = 0.45, SH4DER_GLOW_RADIUS = 0.5, SH4DER_GLOW_DARKEN_MAX = 0.25
+   Cost:       not measured. ESTIMATE: the map, its shrink and the darken are three full-screen layers, about
+               +3.1 ms of PVR each at 640 x 480 (PVR-002); each ray copy up to one more (SH4DER_GLOW_RAYS = 4).
+               The grid read: ESTIMATE, from one port's REPORTED 1,196 us (VID-005)
+   Status:     ADVISED; to prove: the demo disc's glow row on and off, then rays on, PVR time
+   Do:         the cheapest version first: bloom, then halo, then rays; count your full-screen layers
+               (+3.1 ms each, PROVEN: PVR-002)
+   Do not:     draw the darken without the bloom (the scene's mean drops)
+   Maturity:   PROTOTYPE v0.1
 */
 
 /** \file    sh4der_glow.h
@@ -47,7 +59,7 @@
     The effect: makes bright things spill light. Lamps and the sun bleed a
       soft glow over what is round them, and the sun throws streaks of light
       across the screen (god rays).
-    Developed for: the sun and the lamps in Halo: Dreamcast Evolved, proven on
+    Developed for: the sun and the lamps in a first-person shooter, proven on
       the demo disc.
     Use it for: sun rays through a window or between trees, glowing lamps,
       neon signs, lava, head lamps at night, a white-hot explosion.
@@ -73,7 +85,8 @@
       it after the glow.
 
     \author Jilted Valkyrie
-    \author Cortana (Claude, an AI by Anthropic): the effects' maths, the PVR paths, the tests
+
+    PVR terms (TA, TR/OP list, EOL, twiddled, direct render): see the PVR glossary in README.md.
 */
 
 #ifndef SH4DER_GLOW_H
@@ -101,7 +114,7 @@ extern "C" {
 #define SH4DER_GLOW_STRENGTH    0.45f   /**< \brief Glow at full bloom (one draw: 0..1). */
 #define SH4DER_GLOW_RADIUS      0.5f    /**< \brief Share of the strength on the wide 20 x 15 halo. */
 #define SH4DER_GLOW_DARKEN_MAX  0.25f   /**< \brief Most the darken layer takes off (D cap). */
-#define SH4DER_GLOW_RAYS        4       /**< \brief Ray copies (3..6). */
+#define SH4DER_GLOW_RAYS        4       /**< \brief Default ray copies; 3..6 looks right, and sh4der_glow_draw_rays accepts and clamps to 1..6. */
 #define SH4DER_GLOW_RAY_STEP    0.12f   /**< \brief Scale step per copy about the sun (copy i at 1 - i x step). */
 #define SH4DER_GLOW_RAY_WEIGHT  0.35f   /**< \brief First copy's weight. */
 #define SH4DER_GLOW_RAY_DECAY   0.6f    /**< \brief Weight ratio from one copy to the next. */
@@ -222,7 +235,7 @@ static inline float sh4der_glow_darken(float frame_mean, float map_mean, float s
     return d > SH4DER_GLOW_DARKEN_MAX ? SH4DER_GLOW_DARKEN_MAX : d < 0.0f ? 0.0f : d;
 }
 
-/** \brief 3t^2 - 2t^3 on 0..1, clamped: SH4DOW-DC's sh4dow_smooth01, the one smooth step both libraries share. */
+/** \brief 3t^2 - 2t^3 on 0..1, clamped: SH4DOW-DC's sh4dow_smooth01, the one smooth step the shadows and the effects share. */
 static inline float sh4der_glow_smooth_(float t) { return sh4dow_smooth01(t); }
 
 /** \brief Copy i (1..SH4DER_GLOW_RAYS) scale about the sun: the copy samples sun + (screen - sun) x scale. */
@@ -260,7 +273,7 @@ static inline float sh4der_glow_sun_fade(float su, float sv) {
 
 /** \brief A corner's colour weight in one ray copy: weight(i) x distance fade x sun fade x share, clamped 0..1.
     The distance is the corner's from the sun in screen heights, fading to 0 at SH4DER_GLOW_RAY_REACH.
-    `sun_fade` from sh4der_glow_sun_fade, `share` 0..1 (the lit share of the sun's probe). */
+    `sun_fade` from sh4der_glow_sun_fade, `share` 0..1 (how much of the sun is visible: 1 unobstructed, 0 fully hidden, as the caller measures it, for example from a visibility test at the sun's position). */
 static inline float sh4der_glow_ray_colour(int i, float su, float sv, float cu, float cv, float sun_fade, float share) {
     const float dx = (cu - su) * SH4DER_GLOW_ASPECT, dy = cv - sv;
     const float t = sh4der_div_(sh4der_len2_(dx, dy), SH4DER_GLOW_RAY_REACH * SH4DER_GLOW_RAY_REACH);
@@ -285,7 +298,7 @@ typedef struct sh4der_glow {
     uint8_t lut[256];                          /**< \brief The weights (sh4der_glow_lut). */
     uint16_t stage[SH4DER_GLOW_TEX_W * SH4DER_GLOW_TEX_H];           /**< \brief RAM staging, 16 KB. */
     uint16_t stage_small[SH4DER_GLOW_SMALL_TEX_W * SH4DER_GLOW_SMALL_TEX_H];   /**< \brief RAM staging, 1 KB. */
-    uint8_t keep;                              /**< \brief Share (of 256) of the map before kept by each upload: 0 = none (the start), 128 = half. The read is of a frame
+    uint8_t keep;                              /**< \brief Weight of the previous map kept on each upload, 0 .. 255 out of 256: 0 = none (the start), 128 = half. The read is of a frame
                                                     that carries the glow and is one or two frames old; an eased map does not pulse with it. */
 } sh4der_glow_t;
 

@@ -239,7 +239,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "outpost_bodies.h"   /* the bots' bodies (REEF, KILN, QUILL) and the stable seed of a callsign (OUTPOST 8.1) */
 #include "discography.h"
 #include "pilot_fire.h"   /* the AI fighter pilot's fire-state machine (tests/banshee_pilot_fire_test.c) */
-#include "sh4dow_dc.h"   /* third_party/sh4dow-dc/include: the soft limb self-shadow library (head_ss_*) */
+#include "sh4dow_dc.h"   /* third_party/sh4der-core/include: SH4DOW-DC (part of SH4DER-PVR), the soft limb self-shadow (head_ss_*) */
 #include "actor_flashlight.h"
 #include "monitor_eye.h"   /* #102 F-MONITOR-EYE: 343 Guilty Spark's eye sprite and lens flare (tests/monitor_eye_test.c) */
 #include "head_ss_cache.h"   /* head_ss_*'s pack cache and vertex runs (tests/head_ss_cache_test.c) */
@@ -13639,7 +13639,7 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
  * shadow direction is darkened by a column: full core within HEAD_SS_INNER x the limb sphere's radius of the column's axis, fading to nothing at
  * HEAD_SS_OUTER (a narrow edge), holding over the first HEAD_SS_HOLD of HEAD_SS_LENGTH wu below where the column starts and easing out to nothing at its
  * end. A column starts at its limb's centre, except the head's: at the neck's base (HEAD_SS_COLLAR), so the jaw and chin are never in it. A limb's own
- * vertices never take its column. Per vertex (SH4DOW-DC, third_party/sh4dow-dc/): one dot along the light, two across it only inside the tubes' span, then the tubes above the
+ * vertices never take its column. Per vertex (SH4DOW-DC, third_party/sh4der-core/): one dot along the light, two across it only inside the tubes' span, then the tubes above the
  * vertex (sorted by start) with a subtract each (most stop there) and a smoothstep in the feather (SH4ZAM). Past 5 wu none (shadow.h shadow_soft_strength).
  * The darkest column per vertex wins (max, not a product: overlapping columns do not stack to black).
  * Limbs by OBJECT SHADOWS (menu.h video_shadow_soft, shadow_soft_limbs): 1 (every value but OFF, "16 + SOFT LIMBS") five columns, straight down: the three
@@ -13661,18 +13661,18 @@ static __attribute__((noinline)) void rain_replay(uint32_t vertex_count, uint32_
                               * or collarbone", Keyes had a shadow on his lower jaw the whole time) */
 #define HEAD_SS_TOP 0.1f      /* 0.25 before 2026-10-22 (sharper start); x the limb sphere radius: the column fades in below its start instead of starting hard at its height (a vertex bobbing across
                               * that plane with the animation flickered, user boot 2026-10-21; 0.5 before the "more defined" boot) */
-/* The tubes are SH4DOW-DC's columns (third_party/sh4dow-dc/, the standalone library: sh4dow_prepare builds and sorts them, sh4dow_strength is the per-vertex test,
+/* The tubes are SH4DOW-DC's columns (third_party/sh4der-core/, SH4DOW-DC in SH4DER-PVR: sh4dow_prepare builds and sorts them, sh4dow_strength is the per-vertex test,
  * inline); this file picks the limbs, the light and the distance fade, and keeps its own tint and colour packing. head_ss_params: the HEAD_SS_* numbers above
  * (the library's defaults are the same numbers). str: shadow_soft_strength, the distance fade of this character's darkness. */
 static const sh4dow_params_t head_ss_params = { HEAD_SS_INNER, HEAD_SS_OUTER, HEAD_SS_LENGTH, HEAD_SS_HOLD, HEAD_SS_DARK, HEAD_SS_COLLAR, HEAD_SS_TOP };
 static struct { int on; float str, scale, margin; const model_t *model; sh4dow_frame_t frame; } head_ss;   /* scale: |placement scale|; margin: view units a vertex can sit outside its posed node sphere (head_ss_node_ball); model: the one the node packs belong to */
-/* The fast path (SH4DOW-DC packed column lists, third_party/sh4dow-dc 12b9bc1; docs/PERF_NOTES.md "FOGGY HILL fast path"): per node of the character being drawn,
+/* The fast path (SH4DOW-DC packed column lists, third_party/sh4der-core (SH4DOW-DC 12b9bc1, now in SH4DER-PVR); docs/PERF_NOTES.md "FOGGY HILL fast path"): per node of the character being drawn,
  * the columns its posed node sphere can touch, packed into consecutive 32-byte entries (sh4dow_ball_pack), and the vertex loop shades a run of that node's
  * vertices with sh4dow_strength_packed_n (one FTRV a vertex, the next issued before the current one is shaded; an empty pack writes 0s, a solid one 1s
  * without projecting). The posed sphere is model_bounds.h's (node_c / node_r through draw_ctx.row[n], |scale| x MODEL_BOUNDS_REL plus its rounding guard)
  * plus head_ss.margin, the farthest the passes before this one move a vertex (part_vertices' CHEST MOTION jig, body_part_vertices' hip and hair springs):
  * every vertex whose first bone is n lies inside, so the pack leaves out only columns that cannot touch it and the darkness is the one every column gives
- * (third_party/sh4dow-dc/test/shade_test.c packed lists, tests/sh4dow_census.c over the shipped models, packed against the every-column loop and against the
+ * (third_party/sh4der-core/test/shade_test.c packed lists, tests/sh4dow_census.c over the shipped models, packed against the every-column loop and against the
  * old list loop). A two-bone blended vertex lies in the hull of its two nodes' spheres: the pair's capsule pack (sh4dow_capsule_pack), one vertex at a time.
  * The packs live in a cache of HEAD_SS_PACKS slots (head_ss_cache.h: a node table and a pair table, no scan; round robin), emptied for each character. A
  * character's parts reuse the same nodes and pairs, so a miss mostly rebuilds a pack an earlier part had. tests/head_ss_cache_test.c over the shipped

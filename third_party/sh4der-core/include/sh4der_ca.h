@@ -36,8 +36,7 @@
       cheap lens does: red, green and blue fringes in the corners, none in the
       middle. To do it the game is first drawn into a texture, which this module
       also provides.
-    Developed for: the SH4DER demo disc, then handed to Halo: Dreamcast
-      Evolved.
+    Developed for: the SH4DER demo disc, then handed to a first-person shooter.
     Use it for: a camera or scope's colour fringe, a hit or glitch distortion,
       a dream or VHS look. The frame texture alone renders a game at 320 x 240
       for speed, or feeds a screen transition.
@@ -52,7 +51,8 @@
     - Draw a HUD after the three channels, at full sharpness.
 
     \author Jilted Valkyrie
-    \author Cortana (Claude, an AI by Anthropic): the effects' maths, the PVR paths, the tests
+
+    PVR terms (TA, TR/OP list, EOL, twiddled, direct render): see the PVR glossary in README.md.
 */
 
 #ifndef SH4DER_CA_H
@@ -73,6 +73,9 @@ extern "C" {
 #define SH4DER_CA_SPLIT_PX  3.0f    /**< \brief Strength 1: red and blue this many screen pixels apart in the corner. */
 #define SH4DER_CA_MESH_X    8       /**< \brief Cells across a channel's mesh. */
 #define SH4DER_CA_MESH_Y    6       /**< \brief Cells down a channel's mesh. */
+#define SH4DER_CA_ROWS_MESH_X 2     /**< \brief Cells across the banded mesh (sh4der_ca_channel_rows): the rows are the client's. Two keep the
+                                         vertex count low (4 a row); the aberration, exact at the three columns, is up to about a quarter of
+                                         its corner size out between them. */
 #define SH4DER_CA_TEXTURES  2       /**< \brief Most frame textures held (two: a history for a temporal blend). */
 /** @} */
 
@@ -114,7 +117,10 @@ static inline float sh4der_ca_sqrt_(float x) {
 }
 
 /** \brief A channel's push for a screen of w x h pixels at `strength` (1 = the shipped split): the k in scale = 1 - k x r2.
-    Red's corner shift is 2 k x the half diagonal = SPLIT_PX x strength pixels; green's half of it; blue's none. Once a mesh. */
+    k = mult x SPLIT_PX x strength / (2 x half diagonal), with mult 2 for red, 1 for green, 0 for blue: the intended corner
+    shift is SPLIT_PX x strength pixels for red, half of that for green, none for blue. (The factor 2 in mult cancels the 2
+    in the divisor. sh4der_ca_r2 is 1 in the corner, so the corner sample moves by k x half diagonal pixels: red
+    3 x strength, green 1.5 x strength, blue 0.) Once a mesh. */
 static inline float sh4der_ca_push(int chan, float strength, float w, float h) {
     const float mult = chan == SH4DER_CA_RED ? 2.0f : chan == SH4DER_CA_GREEN ? 1.0f : 0.0f;
     const float half_diag = 0.5f * sh4der_ca_sqrt_(w * w + h * h);
@@ -182,6 +188,19 @@ void sh4der_ca_quad(const sh4der_ca_gpu_t *g, unsigned i, float alpha, float dx,
 /** \brief One colour channel of texture `i` over a w x h screen at `strength`. SH4DER_CA_GREEN goes in the opaque list
     (the base); SH4DER_CA_RED and SH4DER_CA_BLUE in the translucent list (added). The vertices by KOS direct render. */
 void sh4der_ca_channel(const sh4der_ca_gpu_t *g, unsigned i, int chan, float strength, float w, float h, float z);
+
+/** \brief One colour channel of texture `i` as horizontal bands, each row of the mesh moved sideways by its own amount: the
+    way to bend, weave or tear the finished picture line by line (a tape's time-base error from sh4der_timebase.h, heat
+    haze, a broken broadcast). `row_y[0 .. n - 1]` are the mesh rows' screen heights in pixels, never falling;
+    `row_shift` their shifts in pixels (positive: to the right). Two rows that follow each other at the same height are a
+    break: the band above ends with the first one's shift and the band below starts with the second's (a step in the
+    picture, no slanted band between them). `overscan` pixels of the picture hang over the screen's left and right edge
+    (the picture is drawn that much wider), so a shift up to that size uncovers nothing; past it the uncovered corner
+    shows what is behind (black over a cleared screen). The aberration is as sh4der_ca_channel's, on
+    SH4DER_CA_ROWS_MESH_X cells across. Lists as sh4der_ca_channel. Returns the triangles sent: 0 for a texture not held,
+    fewer than two rows, a missing table, a number that is not finite, or a row above the one before it. */
+unsigned sh4der_ca_channel_rows(const sh4der_ca_gpu_t *g, unsigned i, int chan, float strength, float w, float h, float z,
+                                const float *row_y, const float *row_shift, unsigned n, float overscan);
 
 #endif /* _arch_dreamcast */
 

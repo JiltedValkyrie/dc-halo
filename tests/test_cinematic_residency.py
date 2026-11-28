@@ -564,7 +564,7 @@ int main(int argc, char **argv) {
             c, exe = folder / "real_cards.c", folder / "real_cards.exe"
             c.write_text(harness)
             subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-I", str(ROOT / "src"), str(c),
-                            str(ROOT / "src/impostor.c"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), "-I", str(ROOT / "third_party/sh4dow-dc/include"),
+                            str(ROOT / "src/impostor.c"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"),
                             "-lm", "-o", str(exe)], check=True)
             result = subprocess.run([str(exe), str(folder / "impostors.pak"), str(folder / "scripted.pak")],
                                     capture_output=True, text=True)

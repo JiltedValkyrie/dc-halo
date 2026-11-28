@@ -31,7 +31,7 @@ class BspXformTests(unittest.TestCase):
             env = dict(os.environ)
             env["PATH"] = os.pathsep.join([str(Path(cc).parent), env.get("PATH", "")])
             # the flags of the header comment of bsp_xform_test.c: -ffast-math like the SH4 build, warnings are errors
-            build = subprocess.run([cc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include", "-Ithird_party/sh4der-core/include", "-Ithird_party/sh4dow-dc/include",
+            build = subprocess.run([cc, "-std=gnu17", "-O2", "-ffast-math", "-Wall", "-Wextra", "-Werror", "-Isrc", "-Ithird_party/sh4zam/include", "-Ithird_party/sh4der-core/include",
                                     "tests/bsp_xform_test.c", "third_party/sh4zam/source/sw/shz_xmtrx_sw.c", "third_party/sh4zam/source/sw/shz_complex_sw.c",
                                     "-lm", "-o", str(exe)], cwd=ROOT, capture_output=True, text=True, env=env)
             self.assertEqual(build.returncode, 0, build.stderr[-3000:])

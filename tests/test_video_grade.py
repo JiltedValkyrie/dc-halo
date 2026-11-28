@@ -78,7 +78,7 @@ class Steps(unittest.TestCase):
         gcc = shutil.which("gcc") or shutil.which("cc")
         if not gcc:
             self.skipTest("no host C compiler")
-        inc = [ROOT / "third_party" / "sh4der-core" / "include", ROOT / "third_party" / "sh4zam" / "include", ROOT / "third_party" / "sh4dow-dc" / "include", ROOT / "src"]
+        inc = [ROOT / "third_party" / "sh4der-core" / "include", ROOT / "third_party" / "sh4zam" / "include", ROOT / "src"]
         if not (inc[0] / "sh4der_look.h").is_file() or not (inc[1] / "sh4zam").is_dir():
             self.skipTest("sh4der-core / sh4zam headers not in this tree")
         with tempfile.TemporaryDirectory() as tmp:

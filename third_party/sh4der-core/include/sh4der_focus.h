@@ -34,12 +34,13 @@
     The effect: keeps one part of the picture sharp and lets the rest go soft,
       as a camera focused on a face does. The soft part is a small blurred copy
       of the frame.
-    Developed for: close-ups in Halo: Dreamcast Evolved's cinematics.
+    Developed for: close-ups in a first-person shooter's cinematics.
     Use it for: dialogue close-ups, a blurred game behind a pause menu, the
       soft rim of a sniper scope, a tilt-shift toy look.
 
     \author Jilted Valkyrie
-    \author Cortana (Claude, an AI by Anthropic): the effects' maths, the PVR paths, the tests
+
+    PVR terms (TA, TR/OP list, EOL, twiddled, direct render): see the PVR glossary in README.md.
 */
 
 #ifndef SH4DER_FOCUS_H

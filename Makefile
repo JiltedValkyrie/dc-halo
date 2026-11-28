@@ -53,18 +53,16 @@ SRCS   := $(filter-out src/video_costs.c,$(SRCS))
 # F-OCEAN-GALLERY: src/ocean_water.c is built only into the MP ELF of an image named ...-OCEAN-PARITYTEST.cdi (mk/mp.mk OCEAN_GALLERY); no other ELF links it
 SRCS   := $(filter-out src/ocean_water.c,$(SRCS))
 OBJS    = $(patsubst src/%.c,build/%.o,$(SRCS))
-# SH4DOW-DC (third_party/sh4dow-dc/, the standalone soft limb self-shadow library): the game is a client, its header on the include path, its one .c built with the game's flags
-SH4DOW_DC = third_party/sh4dow-dc
+# SH4DER-PVR (third_party/sh4der-core/, docs/archive/graphics/SH4DER_CORE.md): the whole effect library, SH4DOW-DC (the soft limb self-shadow, src/sh4dow_dc.c, include/sh4dow_dc.h) is part of it
+# since 2026-11-26; the game is a client: its headers on the include path, the .c files it uses built with the game's flags
+SH4DER_CORE = third_party/sh4der-core
 # SH4DOW_COLUMN_MAX 16 (the library's default is 32): a character takes at most 14 columns (level.c HEAD_SS_MAX), so a pack is 528 B, not 1,040; level.c and sh4dow_dc.o agree
 # through MATHFLAGS, and COLUMNS_STAMP rebuilds both when the value changes (the struct sizes must match)
 SH4DOW_COLUMNS = 16
-MATHFLAGS += -I$(SH4DOW_DC)/include -DSH4DOW_COLUMN_MAX=$(SH4DOW_COLUMNS)
+MATHFLAGS += -I$(SH4DER_CORE)/include -DSH4DOW_COLUMN_MAX=$(SH4DOW_COLUMNS)
 OBJS    += build/sh4dow_dc.o
-# SH4DER-CORE (third_party/sh4der-core/, docs/archive/graphics/SH4DER_CORE.md): one effect library on SH4DOW-DC (required: its include path above), the same
-# client arrangement: the shared parts (sh4der_core.o: breath, glint), the blade effect (the energy sword, docs/archive/graphics/SH4DER_DC.md) and the holo effect (Cortana's
+# The effect parts of that library, the same client arrangement: the shared parts (sh4der_core.o: breath, glint), the blade effect (the energy sword, docs/archive/graphics/SH4DER_DC.md) and the holo effect (Cortana's
 # chest core, CORTANA2, docs/archive/graphics/SH4DER_CORTANA.md); no size macro shared with level.c
-SH4DER_CORE = third_party/sh4der-core
-MATHFLAGS += -I$(SH4DER_CORE)/include
 # #275 torch (campaign only: level.c torch_draw)
 OBJS    += build/sh4der_core.o build/sh4der_blade.o build/sh4der_holo.o build/sh4der_bloom.o build/sh4der_torch.o
 MKDCDISC ?= $(if $(wildcard third_party/mkdcdisc/build/mkdcdisc.exe),third_party/mkdcdisc/build/mkdcdisc.exe,$(if $(wildcard tools/bin/mkdcdisc.exe),tools/bin/mkdcdisc.exe,mkdcdisc))
@@ -334,7 +332,7 @@ build/%.o: src/%.c $(SHADERS_STAMP)
 	@mkdir -p build
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MATHFLAGS_SHADERS) $(EXTRA_CFLAGS) -MMD -MP -c $< -o $@
 
-build/sh4dow_dc.o: $(SH4DOW_DC)/src/sh4dow_dc.c
+build/sh4dow_dc.o: $(SH4DER_CORE)/src/sh4dow_dc.c
 	@mkdir -p build
 	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) -MMD -MP -c $< -o $@
 

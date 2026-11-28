@@ -32,12 +32,13 @@
     The effect: puts a soft halo of light round a bright blade, so it seems to
       light the air about it. It does not read the frame: a few feathered
       polygons are added over the picture, 24 triangles.
-    Developed for: the glow round the energy sword in Halo: Dreamcast Evolved.
+    Developed for: the glow round an energy sword in a first-person shooter.
     Use it for: a cheap glow round one bright thing: a blade, a laser bolt, a
       lamp, a muzzle flash, a pick-up.
 
     \author Jilted Valkyrie
-    \author Cortana (Claude, an AI by Anthropic): the effects' maths, the PVR paths, the tests
+
+    PVR terms (TA, TR/OP list, EOL, twiddled, direct render): see the PVR glossary in README.md.
 */
 
 #ifndef SH4DER_BLOOM_H
@@ -53,6 +54,9 @@ extern "C" {
 #define SH4DER_BLOOM_COLS   5                     /**< \brief Ribbon columns: edge, mid, centre, mid, edge. */
 #define SH4DER_BLOOM_RIM    8                     /**< \brief Tip disc rim vertices (8: no hexagonal flat beyond the tip). */
 #define SH4DER_BLOOM_DISC_MAX 24                  /**< \brief Rim vertices sh4der_bloom_disc_n() takes at most (a round glow: 16). */
+#define SH4DER_BLOOM_RINGS_MAX 8                  /**< \brief Rings sh4der_bloom_rings() takes at most. */
+#define SH4DER_BLOOM_RINGS_VERTS (1 + SH4DER_BLOOM_RINGS_MAX * SH4DER_BLOOM_DISC_MAX)   /**< \brief Vertices of the largest ring glow (193: indices fit a byte). */
+#define SH4DER_BLOOM_RINGS_TRIS (SH4DER_BLOOM_DISC_MAX * (2 * SH4DER_BLOOM_RINGS_MAX - 1))   /**< \brief Triangles of the largest ring glow (360). */
 #define SH4DER_BLOOM_VERTS  24                    /**< \brief ROWS x COLS + 1 + RIM. */
 #define SH4DER_BLOOM_TRIS   24                    /**< \brief (ROWS-1) x (COLS-1) x 2 + RIM: the budget, 24 for one blade. */
 
@@ -105,7 +109,7 @@ typedef struct sh4der_bloom_mesh {
     float level[SH4DER_BLOOM_VERTS];
 } sh4der_bloom_mesh_t;
 
-/** \brief The triangles: the ribbon's 16 (row-major quads), then the disc's 6 (centre = vertex 15). */
+/** \brief The triangles: the ribbon's 16 (row-major quads), then the disc's SH4DER_BLOOM_RIM (8) rim triangles (centre = vertex 15). 16 + 8 = SH4DER_BLOOM_TRIS. */
 extern const uint8_t sh4der_bloom_tris[SH4DER_BLOOM_TRIS][3];
 
 /** \brief The default blade bloom tuning (the SH4DER_BLOOM_* values). */
@@ -128,7 +132,7 @@ int sh4der_bloom_params_valid(const sh4der_bloom_params_t *params);
 void sh4der_bloom_disc(float xyz[][3], float level[], const float centre[3], float radius, const float eye[3], float peak);
 
 /** \brief The same disc with `rim` rim vertices (3..SH4DER_BLOOM_DISC_MAX; clamped): rounder, rim triangles
-    (0, k, k + 1). The tip disc is sh4der_bloom_disc (6, one vertex down the blade); a round glow takes 16. */
+    (0, k, k + 1). The tip disc is sh4der_bloom_disc (SH4DER_BLOOM_RIM = 8 rim vertices); a round glow takes 16. */
 void sh4der_bloom_disc_n(float xyz[][3], float level[], const float centre[3], float radius, const float eye[3], float peak, unsigned rim);
 
 /** \brief A round disc with a soft edge of share `feather` (0: a hard edge .. 1: soft from the centre; clamped): the centre and an inner ring at
@@ -139,6 +143,17 @@ void sh4der_bloom_disc_feather(float xyz[][3], float level[], const float centre
 
 /** \brief sh4der_bloom_disc_feather()'s triangles into tris (3 x rim of them: the centre's fan, then the band); the count. */
 unsigned sh4der_bloom_disc_feather_tris(unsigned rim, uint8_t tris[][3]);
+
+/** \brief A round glow with a level a ring: the centre at `peak`, then `rings` rings of `seg` vertices each at radius[j] and level ring_level[j] (j = 0 the
+    innermost; the rings need not be evenly spaced). A sun disc with a halo, a lamp, a lens-flare ghost: set the levels from the falloff you want, the PVR
+    interpolates linearly between the rings. The glow faces `eye`. rings is clamped to 1 .. SH4DER_BLOOM_RINGS_MAX, seg to 3 .. SH4DER_BLOOM_DISC_MAX;
+    a non-finite radius reads as 0. xyz and level need 1 + rings x seg entries. Maths only. Index it with sh4der_bloom_rings_tris. */
+void sh4der_bloom_rings(float xyz[][3], float level[], const float centre[3], const float eye[3], float peak, const float radius[],
+                        const float ring_level[], unsigned rings, unsigned seg);
+
+/** \brief The triangles of sh4der_bloom_rings() into tris: a fan from the centre over the first ring (seg of them), then 2 x seg between each pair of rings;
+    the count, seg + 2 x seg x (rings - 1). Same clamps; 0 for no ring or under 3 segments. Index data only. */
+unsigned sh4der_bloom_rings_tris(unsigned rings, unsigned seg, uint8_t tris[][3]);
 
 /** \brief The blade's bloom this frame: the ribbon and the tip disc, facing `eye` (the camera in the blade's space).
     `blade` and `frame` are the blade effect's params and this instance's frame (the tubes, the blocker, the pulse,

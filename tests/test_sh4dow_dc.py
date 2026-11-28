@@ -1,4 +1,4 @@
-"""SH4DOW-DC (third_party/sh4dow-dc/): the standalone soft limb self-shadow and foot cone library, and the game as its client."""
+"""SH4DOW-DC (part of third_party/sh4der-core/ since 2026-11-26: include/sh4dow_dc.h, src/sh4dow_dc.c, src/sh4dow_foot.c, include/sh4dow_heightfield.h): the soft limb self-shadow and foot cones, and the game as its client."""
 import getpass
 import os
 import re
@@ -10,7 +10,17 @@ from pathlib import Path
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-LIB = ROOT / "third_party" / "sh4dow-dc"
+LIB = ROOT / "third_party" / "sh4der-core"
+SH4DOW_FILES = ["include/sh4dow_dc.h", "include/sh4dow_heightfield.h", "src/sh4dow_dc.c", "src/sh4dow_foot.c", "test/shade_test.c", "test/foot_test.c",
+                "example/example.c", "example/quickstart.c", "example/feet.c"]
+
+
+def sh4dow_section():
+    """The README's "The sh4dow effect" section (the library has one README now): from its heading to the next top level heading."""
+    readme = (LIB / "README.md").read_text(encoding="utf-8")
+    start = readme.index("## The sh4dow effect")
+    end = readme.find("\n## ", start + 5)
+    return readme[start:end if end > 0 else len(readme)]
 
 
 def build_and_run(sources, shz=False, defines=()):
@@ -81,20 +91,18 @@ class LibraryTests(unittest.TestCase):
         self.assertIn("rgb 0.350 0.315 0.280", build_and_run(["example/quickstart.c", "src/sh4dow_dc.c"]))
 
     def test_readme_snippets_compile(self):
-        """Every C block of the README compiles against the header: the quick start block is example/quickstart.c itself (built and run), the
-        prototype block is compiled with -fsyntax-only so a prototype that drifts from the header is a conflicting declaration."""
+        """Every C block of the README's sh4dow section compiles against the header (-fsyntax-only, so a prototype that drifts from the header is a conflicting
+        declaration); the quick start and the foot cone quick start are the example files, built and run by their own tests."""
         cc = shutil.which(os.environ.get("CC", "gcc"))
         if not cc:
             raise unittest.SkipTest("host gcc unavailable")
-        readme = (LIB / "README.md").read_text(encoding="utf-8")
-        blocks = re.findall(r"```c\n(.*?)```", readme, re.S)
-        self.assertGreaterEqual(len(blocks), 2)
-        mains = [b for b in blocks if "int main(" in b]
-        self.assertEqual(len(mains), 2)   # the quick start and the foot cone quick start: each is an example file, built and run by its own test
-        self.assertEqual([m.rstrip() for m in mains], [(LIB / "example" / n).read_text(encoding="utf-8").rstrip() for n in ("quickstart.c", "feet.c")])
+        section = sh4dow_section()
+        blocks = re.findall(r"```c\n(.*?)```", section, re.S)
+        for name in ("example.c", "quickstart.c", "feet.c"):
+            self.assertIn(name, (LIB / "README.md").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as tmp:
             for i, block in enumerate(blocks):
-                if any(block is m for m in mains):
+                if "int main(" in block:
                     continue
                 src = Path(tmp) / f"block{i}.c"
                 src.write_text(block if '#include "sh4dow_dc.h"' in block else '#include "sh4dow_dc.h"\n' + block, encoding="utf-8")
@@ -102,7 +110,7 @@ class LibraryTests(unittest.TestCase):
 
     def test_readme_tuning_table_matches_header(self):
         """The Tuning table's Default column is the header's SH4DOW_* value, and every tuning macro of the header is in the table."""
-        readme = (LIB / "README.md").read_text(encoding="utf-8")
+        readme = sh4dow_section()
         header = (LIB / "include" / "sh4dow_dc.h").read_text(encoding="utf-8")
         table = dict(re.findall(r"\| (SH4DOW_(?!FOOT_)[A-Z_]+) \| ([0-9.]+) \|", readme))
         macros = dict(re.findall(r"#define (SH4DOW_(?:INNER|OUTER|LENGTH|HOLD|DARK|COLLAR|FADE_IN))\s+([0-9.]+)f", header))
@@ -115,7 +123,7 @@ class LibraryTests(unittest.TestCase):
 
     def test_readme_foot_table_matches_header(self):
         """The Foot cones table's Default column is the header's SH4DOW_FOOT_* value, and every foot macro of the header is in the table."""
-        readme = (LIB / "README.md").read_text(encoding="utf-8")
+        readme = sh4dow_section()
         header = (LIB / "include" / "sh4dow_dc.h").read_text(encoding="utf-8")
         table = dict(re.findall(r"\| (SH4DOW_FOOT_[A-Z_]+) \| ([0-9.]+) \|", readme))
         macros = dict(re.findall(r"#define (SH4DOW_FOOT_[A-Z_]+)\s+([0-9.]+)f", header))
@@ -125,12 +133,14 @@ class LibraryTests(unittest.TestCase):
             self.assertEqual(float(table[name]), float(value), name)
         for fn in ("sh4dow_foot_params_default", "sh4dow_foot_params_scale", "sh4dow_foot_place", "sh4dow_foot_cone", "sh4dow_foot_range_fade", "sh4dow_foot_texel",
                    "sh4dow_foot_texture", "sh4dow_foot_texture565", "sh4dow_pick_feet", "sh4dow_foot_layer_weight", "sh4dow_foot_layer_distinct"):
-            self.assertIn(fn, readme)
+            if fn not in ("sh4dow_foot_texel", "sh4dow_foot_texture"):   # the picture's two plain functions are the header's (the section names the 565 one)
+                self.assertIn(fn, readme)
             self.assertIn(fn + "(", header)
 
     def test_foot_file_is_listed(self):
         """The three files, the Makefile builds both sources, the Dreamcast library carries both objects."""
         make = (LIB / "Makefile").read_text(encoding="utf-8")
+        self.assertIn("src/sh4dow_dc.c", make)
         self.assertIn("src/sh4dow_foot.c", make)
         self.assertIn("sh4dow_foot.o", make)
         self.assertIn("foot_test", make)
@@ -140,17 +150,19 @@ class LibraryTests(unittest.TestCase):
         self.assertTrue((LIB / "src" / "sh4dow_foot.c").is_file())
 
     def test_standalone(self):
-        """No game header, no local path, no game data in the library."""
-        for path in LIB.rglob("*"):
-            if not path.is_file() or path.suffix not in {".c", ".h", ".md", ""}:
-                continue
+        """No game header, no local path, no game data in the library's sh4dow files (the rest of the library has its own test, test_sh4der_core.py)."""
+        for rel in SH4DOW_FILES:
+            path = LIB / rel
+            self.assertTrue(path.is_file(), rel)
             text = path.read_text(encoding="utf-8")
-            if path.suffix in {".c", ".h"} and "bench" not in path.relative_to(LIB).parts:   # bench/ is the on-console timing program: it includes KallistiOS
+            if path.suffix in {".c", ".h"}:
                 for inc in re.findall(r'#include\s+[<"]([^>"]+)[>"]', text):
-                    self.assertTrue(inc in {"sh4dow_dc.h", "stddef.h", "stdint.h", "math.h", "stdio.h", "string.h", "sh4zam/shz_sh4zam.h"}
+                    self.assertTrue(inc in {"sh4dow_dc.h", "sh4dow_heightfield.h", "stddef.h", "stdint.h", "math.h", "stdio.h", "string.h", "stdlib.h", "assert.h", "sh4zam/shz_sh4zam.h"}
                                     or inc.endswith("sh4dow_dc.h"), f"{path.name} includes {inc}")
             self.assert_no_private_path(text, path.name)
-        self.assertTrue((LIB / "LICENSE").is_file())
+        self.assert_no_private_path(sh4dow_section(), "README sh4dow section")
+        self.assertTrue((LIB / "sh4dow-dc" / "LICENSE").is_file())   # the text SH4DOW-DC came with: the credits name its author as it gives
+        self.assertFalse((ROOT / "third_party" / "sh4dow-dc").exists())   # one copy: the library's
 
 
 class FootParityTests(unittest.TestCase):
@@ -162,7 +174,7 @@ class FootParityTests(unittest.TestCase):
             raise unittest.SkipTest("host gcc unavailable")
         with tempfile.TemporaryDirectory() as tmp:
             exe = Path(tmp) / "parity.exe"
-            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *extra, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), "-I", str(ROOT / "third_party/sh4dow-dc/include"),
+            subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *extra, "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"),
                             "-I", str(LIB / "include"), str(ROOT / "tests/sh4dow_foot_parity.c"), str(ROOT / "src/shadow.c"), str(ROOT / "src/dynlight.c"), str(ROOT / "src/objfunc.c"), str(LIB / "src/sh4dow_foot.c"),
                             *([] if "-DSH4DOW_DC_NO_SH4ZAM" in extra else [str(ROOT / "third_party" / "sh4zam" / "source" / "sw" / "shz_xmtrx_sw.c")]), "-lm", "-o", str(exe)], check=True)
             return subprocess.run([str(exe)], capture_output=True, text=True).stdout
@@ -218,7 +230,8 @@ class ClientTests(unittest.TestCase):
         self.assertNotIn("head_ss_smooth01", level)
         make = (ROOT / "Makefile").read_text(encoding="utf-8")
         self.assertIn("build/sh4dow_dc.o", make)
-        self.assertIn("-I$(SH4DOW_DC)/include", make)
+        self.assertIn("-I$(SH4DER_CORE)/include", make)
+        self.assertNotIn("third_party/sh4dow-dc", make)
 
     def test_census_on_shipped_models(self):
         """tests/sh4dow_census.c: on every skinned model of the built models.pak files, the ball-list strength and the packed strength (the game's path) equal

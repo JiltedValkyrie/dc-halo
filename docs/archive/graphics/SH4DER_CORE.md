@@ -217,3 +217,7 @@ One README:
 **Checks after the replacements:**
 - The pinned numbers (the blade and holo tests, the C-vs-Python grids) must still pass at the current tolerances on both paths.
 - kos-cc with the game's flags: exit code and .o check.
+
+## Sync with SH4DER-PVR 63e686b, SH4DOW-DC folded in (2026-11-27, F-SYNC-SH4DER-PVR)
+
+third_party/sh4der-core is the public library at 63e686b. SH4DOW-DC is part of it since 2026-11-26 (include/sh4dow_dc.h, include/sh4dow_heightfield.h, src/sh4dow_dc.c, src/sh4dow_foot.c), so third_party/sh4dow-dc is gone and the game has one include directory for both. The SH4DOW code is byte-identical to the copy the game had (copyright holder and comments only); the SH4DOW_COLUMN_MAX 16 stamp and the build/sh4dow_dc.o rule stay, pointed at the library's src. What the library changed for the five linked objects and the DEBUG-row objects since d1704c1 / c30a215: the Taylor exp of the water and sss helpers (no shz_expf wobble, ocean glint up to 2.9% brighter), the bloom rings (uncalled), the CA guards and the banded-rows function (uncalled), the lens rebuilt on grain and vignette variations (first forms unchanged), new inline helpers in sh4der_core.h. Linked ELF cost in scratch: campaign text +2,400 B and bss +64 B, MP text +416 B. Every shz_ name it calls is in SH4ZAM v0.10.0 and in ff39547. Eight of its tests are not vendored (they need its demo and tools folders or the QR library).

@@ -5,7 +5,7 @@
    The effect: puts a soft halo of light round a bright blade, so it seems to
      light the air about it. It does not read the frame: a few feathered
      polygons are added over the picture, 24 triangles.
-   Developed for: the glow round the energy sword in Halo: Dreamcast Evolved.
+   Developed for: the glow round an energy sword in a first-person shooter.
    Use it for: a cheap glow round one bright thing: a blade, a laser bolt, a
      lamp, a muzzle flash, a pick-up.
 
@@ -207,6 +207,64 @@ unsigned sh4der_bloom_disc_feather_tris(unsigned rim_n, uint8_t tris[][3]) {
     return n;
 }
 
+/* A round glow made of concentric rings, each ring with its own radius and its own brightness level. Vertex 0 is the centre at peak; ring j (0 = innermost) is vertices 1 + j seg .. seg + j seg at radius[j], level ring_level[j].
+   One unit ring from sh4der_bloom_disc_n gives the directions facing the eye, each ring scales it. rings is clamped to 1 .. SH4DER_BLOOM_RINGS_MAX and seg to
+   3 .. SH4DER_BLOOM_DISC_MAX (seg below 3 or rings 0 writes nothing); a non-finite radius reads as 0. xyz and level need 1 + rings x seg entries. Maths only. */
+void sh4der_bloom_rings(float xyz[][3], float level[], const float centre[3], const float eye[3], float peak, const float radius[],
+                        const float ring_level[], unsigned rings, unsigned seg) {
+    float unit[1 + SH4DER_BLOOM_DISC_MAX][3], lv[1 + SH4DER_BLOOM_DISC_MAX];
+    unsigned j, k;
+    int c;
+
+    if (rings < 1 || seg < 3)   /* no glow: nothing is written (the caller sized its arrays for what it asked for) */
+        return;
+    if (rings > SH4DER_BLOOM_RINGS_MAX)
+        rings = SH4DER_BLOOM_RINGS_MAX;
+    if (seg > SH4DER_BLOOM_DISC_MAX)
+        seg = SH4DER_BLOOM_DISC_MAX;
+    sh4der_bloom_disc_n(unit, lv, centre, 1.0f, eye, peak, seg);   /* the ring directions, radius 1 (unit[k + 1] = centre + direction k) */
+    for (c = 0; c < 3; c++)
+        xyz[0][c] = centre[c];
+    level[0] = peak;
+    for (j = 0; j < rings; j++) {
+        const float r = sh4der_finite_(radius[j]) ? radius[j] : 0.0f;
+
+        for (k = 0; k < seg; k++) {
+            for (c = 0; c < 3; c++)
+                xyz[1 + j * seg + k][c] = sh4der_lerp_(centre[c], unit[1 + k][c], r);   /* centre + r x direction */
+            level[1 + j * seg + k] = ring_level[j];
+        }
+    }
+}
+
+/* Triangle indices for the layout of sh4der_bloom_rings: the centre's fan over ring 0, then 2 seg triangles between ring j and ring j + 1. The count. */
+unsigned sh4der_bloom_rings_tris(unsigned rings, unsigned seg, uint8_t tris[][3]) {
+    unsigned j, k, n = 0;
+
+    if (rings < 1 || seg < 3)
+        return 0;
+    if (rings > SH4DER_BLOOM_RINGS_MAX)
+        rings = SH4DER_BLOOM_RINGS_MAX;
+    if (seg > SH4DER_BLOOM_DISC_MAX)
+        seg = SH4DER_BLOOM_DISC_MAX;
+    for (k = 0; k < seg; k++) {   /* the centre's fan */
+        tris[n][0] = 0; tris[n][1] = (uint8_t)(1 + k); tris[n][2] = (uint8_t)(1 + (k + 1) % seg);
+        n++;
+    }
+    for (j = 0; j + 1 < rings; j++) {   /* the band from ring j to ring j + 1 */
+        for (k = 0; k < seg; k++) {
+            const uint8_t a = (uint8_t)(1 + j * seg + k), b = (uint8_t)(1 + j * seg + (k + 1) % seg);
+            const uint8_t a2 = (uint8_t)(a + seg), b2 = (uint8_t)(b + seg);
+
+            tris[n][0] = a; tris[n][1] = a2; tris[n][2] = b;
+            n++;
+            tris[n][0] = b; tris[n][1] = a2; tris[n][2] = b2;
+            n++;
+        }
+    }
+    return n;
+}
+
 /* The blade's tubes at (y, z): the brightest tube's feathered weight (sh4der_blade_intensity's tube term). */
 static float tube_at(const sh4der_blade_frame_t *f, float y, float z) {
     float tube = 0.0f;
@@ -255,12 +313,25 @@ int sh4der_bloom_blade(sh4der_bloom_mesh_t *m, const sh4der_bloom_params_t *p, c
         }
         return 0;
     }
+    /* Step 1, facing the ribbon: v is the vector from the middle of the blade's axis to the eye. across() turns it into w, the
+       unit direction in the y-z plane that lies across the blade as seen from the eye, so the flat ribbon always shows its
+       full width to the viewer (a billboard around the x axis). */
     v[0] = eye[0] - 0.5f * (p->x0 + p->x1);
     v[1] = eye[1] - blade->axis[0];
     v[2] = eye[2] - blade->axis[1];
     across(v, w);
+    /* Step 2, the rows: three rows along x (the root at x0, the tip at x1, the end of the tail at x1 + tail). `along` is the
+       ribbon's own brightness at each row: root level, tip level, and 0 at the tail end so it fades to nothing. */
     xs[0] = p->x0; xs[1] = p->x1; xs[2] = p->x1 + p->tail;
     along[0] = p->root; along[1] = p->tip; along[2] = 0.0f;
+    /* Step 3, each vertex's level (0..1 brightness). For row r and column c:
+         off     = the vertex's signed distance from the axis across the ribbon (-W .. W in 5 columns, W = half_width);
+         prof    = the ribbon's cross-section: 1 near the middle, feathering to 0 at the edges (inner = flat part);
+         tube    = how much the blade's bright tubes light this spot (tube_floor keeps a dim base where there is no tube);
+         kb      = the blocker knot's extra glow, a feathered bump of width boost_reach around each blocker's x, scaled by
+                   boost, and by along / tip so that it follows the ribbon's own level (zero at the root and tail: no edge);
+         level   = prof x fade x (glow x along x tube + kb), i.e. the cross-section, times the caller's fade, times the
+                   pulsing glow shaped by the along-the-ribbon level and the tube pattern, plus the knot. */
     for (r = 0, i = 0; r < SH4DER_BLOOM_ROWS; r++) {
         /* the knot rides the ribbon's own along level (0 at the root and the tail): no edge where the ribbon starts or ends */
         const float kb = p->tip > 0.0f ? p->boost * knot_at(f, p, xs[r]) * along[r] * sh4der_recip_pos_(p->tip) : 0.0f;
@@ -280,6 +351,11 @@ int sh4der_bloom_blade(sh4der_bloom_mesh_t *m, const sh4der_bloom_params_t *p, c
     centre[0] = p->x1;
     centre[1] = blade->axis[0];
     centre[2] = blade->axis[1];
+    /* Step 4, the lens flare disc at the tip. v becomes the unit vector from the tip to the eye (reusing v, the step 1 value is no
+       longer needed). v[0] is then the cosine of the angle between the blade's +x direction and the line of sight: 1 when
+       looking straight down the blade at its tip, 0 when side on. The flare grows from flare_floor (side on) to full strength
+       once that cosine passes flare_cos, through a smooth 0..1 step (sh4dow_smooth01, SH4DOW-DC's, in include/sh4dow_dc.h),
+       so the flare is brightest when the blade points at the viewer. */
     v[0] = eye[0] - centre[0];   /* the lens flare: the blade (+x) against the unit way to the eye */
     v[1] = eye[1] - centre[1];
     v[2] = eye[2] - centre[2];

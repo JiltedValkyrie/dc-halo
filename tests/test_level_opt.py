@@ -147,7 +147,7 @@ def kos_flags():
     return (["-DNDEBUG", "-DDBGLOG_DISABLED", "-O2", "-fno-PIC", "-fno-PIE", "-fomit-frame-pointer", "-m4-single", "-ml", "-mfsrra", "-mfsca", "-ffunction-sections",
              "-fdata-sections", "-matomic-model=soft-gusa", "-ftls-model=local-exec", "-D__DREAMCAST__", *inc, "-D_arch_dreamcast=1", "-D_arch_sub_pristine=1",
              "-O2", "-w", "-Ithird_party/sh4zam/include", "-Ithird_party/sh4zam-dce/include", "-ffast-math", "-ffp-contract=fast", "-mfsrra", "-mfsca", "-fno-math-errno",
-             "-Ithird_party/sh4dow-dc/include", "-DSH4DOW_COLUMN_MAX=16", "-Ithird_party/sh4der-core/include", "-DSHADERS_TEST=0", "-DSHADOW_BENCH=0", "-DX10PERF=0",
+             "-DSH4DOW_COLUMN_MAX=16", "-Ithird_party/sh4der-core/include", "-DSHADERS_TEST=0", "-DSHADOW_BENCH=0", "-DX10PERF=0",
              "-DSERIAL_VERBOSE=0", "-DCINE_SHAKE_OFF=0", "-DPERCEPTION_ON=1", "-DFIREFIGHT_BSP_ARENA=1"], kos)
 
 

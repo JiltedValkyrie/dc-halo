@@ -28,7 +28,7 @@ class OceanWaterHost(unittest.TestCase):
             exe = Path(tmp) / "ocean_water_test.exe"
             build = subprocess.run(
                 [cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", "-DSH4DER_CORE_NO_SH4ZAM", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"),
-                 "-I", str(ROOT / "third_party/sh4dow-dc/include"), "-I", str(ROOT / "third_party/sh4der-core/include"),
+                 "-I", str(ROOT / "third_party/sh4der-core/include"),
                  str(ROOT / "tests/ocean_water_test.c"), str(ROOT / "src/ocean_water.c"), "-lm", "-o", str(exe)],
                 capture_output=True, text=True, cwd=tmp, creationflags=NO_WINDOW)
             self.assertEqual(build.returncode, 0, build.stderr)

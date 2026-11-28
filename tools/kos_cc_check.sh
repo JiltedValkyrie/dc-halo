@@ -16,7 +16,7 @@ export KOS_CC_BASE="$(cfg KOS_CC_BASE)"
 export PATH="/mingw64/bin:$(cygpath -u "$KOS_CC_BASE")/bin:$PATH"
 . "$KOS_BASE/environ.sh" >/dev/null 2>&1
 export PATH="$PATH:/usr/bin:/bin"
-FLAGS="-O2 -Wall -Wextra -Ithird_party/sh4zam/include -ffast-math -ffp-contract=fast -mfsrra -mfsca -fno-math-errno -Ithird_party/sh4dow-dc/include -DSH4DOW_COLUMN_MAX=16 -Ithird_party/sh4der-core/include -DDCE_PVR_FX=2 -DSHADERS_TEST=0"
+FLAGS="-O2 -Wall -Wextra -Ithird_party/sh4zam/include -ffast-math -ffp-contract=fast -mfsrra -mfsca -fno-math-errno -DSH4DOW_COLUMN_MAX=16 -Ithird_party/sh4der-core/include -DDCE_PVR_FX=2 -DSHADERS_TEST=0"
 for o in "$@"; do
   echo "== $o"
   nice kos-cc $FLAGS -c "src/$o.c" -o "$OUT/$o.o" > "$OUT/$o.log" 2>&1
