@@ -88,6 +88,84 @@ static body_t *human_body(unsigned body, uint32_t id) {
 static amove_frame_t frame;
 uint32_t amove_total_moves, amove_total_resets, amove_total_repair_failed;
 
+/* F-AI-HENS-EYES: AI-only hens-eyes look-ahead (1 ray ahead + 2 feelers) + 2D clearance grid + forward corridor cache.
+ * Default OFF (0). Campaign + Firefight AI ONLY (user ruling 2026-11-27; player and all MP never touch this path).
+ * RAM: hens_grid[512] (4,096 B) + hens_bodies[52] (2,080 B) = 6,176 B bss. */
+#define HENS_GRID_N       512u
+#define HENS_GRID_MASK    (HENS_GRID_N - 1u)
+#define HENS_CELL_CLEAR   1u
+#define HENS_CELL_BLOCKED 2u
+#define HENS_LOOK_LEN     1.60f
+#define HENS_FEELER_LEN   1.25f
+#define HENS_FEELER_RAD   0.4363323f   /* 25 deg in radians */
+#define HENS_MAX_TICKS    16u
+#define HENS_FAIL_COOLDOWN 3u
+typedef struct {
+    uint32_t key;
+    int16_t z_q;
+    uint8_t flags;
+    uint8_t gen;
+} hens_cell_t;
+typedef struct {
+    float origin[3];
+    float dir[2];
+    float plane_n[3];
+    float dist_left;
+    uint8_t valid;
+    uint8_t ticks_left;
+    uint8_t cooldown;
+    uint8_t pad;
+} hens_body_t;
+static int hens_ai_on;
+static uint8_t hens_gen = 1u;
+static hens_cell_t hens_grid[HENS_GRID_N];
+static hens_body_t hens_bodies[AMOVE_BODIES];
+static amove_hens_stats_t hens_stat;
+void amove_set_hens_ai(int on) { hens_ai_on = on != 0; }
+int amove_hens_ai(void) { return hens_ai_on; }
+void amove_hens_stats(amove_hens_stats_t *out) { if (out) *out = hens_stat; }
+
+static inline uint32_t hens_cell_key(const float p[3], uint32_t *out_idx) {
+    int32_t cx = (int32_t)shz_floorf(p[0] * 2.0f);
+    int32_t cy = (int32_t)shz_floorf(p[1] * 2.0f);
+    int32_t cz = (int32_t)shz_floorf(p[2]);
+    uint32_t ux = (uint32_t)(cx + 32768) & 0xFFFFu;
+    uint32_t uy = (uint32_t)(cy + 32768) & 0xFFFFu;
+    uint32_t uz = (uint32_t)(cz + 128) & 0xFFu;
+    uint32_t h = (ux * 73856093u) ^ (uy * 19349663u) ^ (uz * 83492791u);
+    *out_idx = h & HENS_GRID_MASK;
+    return (uz << 24) ^ (uy << 12) ^ ux ^ 0x80000000u;
+}
+
+static inline int hens_grid_get(const float p[3], float *out_z) {
+    uint32_t idx;
+    uint32_t key = hens_cell_key(p, &idx);
+    const hens_cell_t *c = &hens_grid[idx];
+    if (c->gen != hens_gen || c->key != key) return 0;
+    if (out_z) *out_z = (float)c->z_q * (1.0f / 256.0f);
+    return (int)c->flags;
+}
+
+static inline void hens_grid_stamp(const float p[3], uint8_t flag) {
+    uint32_t idx;
+    uint32_t key = hens_cell_key(p, &idx);
+    hens_cell_t *c = &hens_grid[idx];
+    if (c->gen == hens_gen && c->key == key && c->flags == HENS_CELL_BLOCKED) return;   /* never overwrite a known obstacle */
+    c->key = key;
+    c->gen = hens_gen;
+    c->flags = flag;
+    float zc = p[2] * 256.0f;
+    if (zc > 32760.0f) zc = 32760.0f;
+    else if (zc < -32760.0f) zc = -32760.0f;
+    c->z_q = (int16_t)zc;
+}
+
+static void hens_reset_all(void) {
+    memset(hens_bodies, 0, sizeof hens_bodies);
+    hens_gen++;
+    if (hens_gen == 0u) { memset(hens_grid, 0, sizeof hens_grid); hens_gen = 1u; }
+}
+
 void amove_set_enabled(int on) { M.enabled = on != 0; }
 void amove_set_heap_probe(size_t (*free_bytes)(void)) { heap_probe = free_bytes; }
 int amove_enabled(void) { return M.enabled; }
@@ -123,11 +201,12 @@ size_t amove_memory(void) {
 
 void amove_reset(unsigned body) {
     if (body < AMOVE_SLOTS) bodies[body].valid = 0;
-    if (body < AMOVE_BODIES) ai_entry[body].valid = 0;
+    if (body < AMOVE_BODIES) { ai_entry[body].valid = 0; hens_bodies[body].valid = 0; }
 }
 void amove_reset_all(void) {
     for (unsigned i = 0; i < AMOVE_SLOTS; i++) bodies[i].valid = 0;
     for (unsigned i = 0; i < AMOVE_BODIES; i++) ai_entry[i].valid = 0;
+    hens_reset_all();
 }
 int amove_airborne(unsigned body) { return body < AMOVE_BODIES && bodies[body].valid && bodies[body].st.airborne; }
 #if DCE_MULTIPLAYER
@@ -328,6 +407,189 @@ static void start_state(body_t *b, const bipmove_kind_t *k, float pos[3]) {
 /* A step (or a velocity) that is NaN or beyond any world is no step: OpenCE never sees one, and the float would poison the body's position for good. */
 static int finite_step(float a, float b) { return shz_fabsf(a) < 1.0e6f && shz_fabsf(b) < 1.0e6f; }
 
+static float free_xy(const bipmove_plane_t *plane, const float d[2], const bipmove_kind_t *k, float length);
+
+static int hens_try_fast_step(hens_body_t *h, body_t *b, const bipmove_kind_t *k, float pos[3], const float delta[3]) {
+    if (!h->valid || h->ticks_left == 0u) return 0;
+    float step_len = shz_vec2_magnitude(shz_vec2_init(delta[0], delta[1]));
+    if (step_len < 1.0e-5f) {
+        h->ticks_left--;
+        b->st.velocity[0] = b->st.velocity[1] = b->st.velocity[2] = 0.0f;
+        hens_stat.steps_fast++;
+        return 1;
+    }
+    if (step_len > h->dist_left) { h->valid = 0; return 0; }
+    float inv_len = shz_invf(step_len);
+    shz_vec2_t sdir_v = shz_vec2_init(delta[0] * inv_len, delta[1] * inv_len);
+    float sdir[2] = { sdir_v.x, sdir_v.y };
+    float eff_xy = free_xy(&b->st.ground_plane, sdir, k, step_len);
+    float dx = sdir[0] * eff_xy, dy = sdir[1] * eff_xy;
+    float dz = shz_divf(-(h->plane_n[0] * dx + h->plane_n[1] * dy), h->plane_n[2]);
+    float nxt[3] = { pos[0] + dx, pos[1] + dy, pos[2] + dz };
+    shz_vec2_t off = shz_vec2_init(nxt[0] - h->origin[0], nxt[1] - h->origin[1]);
+    shz_vec2_t hdir = shz_vec2_init(h->dir[0], h->dir[1]);
+    float align = shz_vec2_dot(sdir_v, hdir);
+    float along = shz_vec2_dot(off, hdir);
+    float lat = shz_fabsf(shz_vec2_cross(hdir, off));
+    int inside = align >= 0.96f && along >= 0.0f && lat <= 0.05f;
+    if (!inside) { h->valid = 0; return 0; }
+    if (hens_grid_get(nxt, NULL) == HENS_CELL_BLOCKED) {
+        hens_stat.grid_blocked++;
+        h->valid = 0;
+        return 0;
+    }
+#ifdef HENS_VERIFY_WALL
+    {
+        coll_trace_t wt;
+        float r = k->collision_radius;
+        float ha[3] = { pos[0], pos[1], pos[2] + r + 0.02f }, hb[3] = { nxt[0], nxt[1], nxt[2] + r + 0.02f };
+        if (coll_trace(ha, hb, r, &wt))
+            hens_stat.wall_through++;
+    }
+#endif
+    pos[0] = nxt[0]; pos[1] = nxt[1]; pos[2] = nxt[2];
+    b->st.velocity[0] = dx; b->st.velocity[1] = dy; b->st.velocity[2] = dz;
+    h->dist_left -= eff_xy;
+    h->ticks_left--;
+    hens_stat.steps_fast++;
+    return 1;
+}
+
+static void hens_refresh_corridor(hens_body_t *h, const body_t *b, const bipmove_kind_t *k, const float pos[3], const float delta[3]) {
+    h->valid = 0;
+    if (h->cooldown > 0u) { h->cooldown--; return; }
+    if (b->st.airborne || b->st.slipping || b->st.ground_plane.n[2] < 0.96f) {
+        hens_grid_stamp(pos, HENS_CELL_BLOCKED);
+        h->cooldown = HENS_FAIL_COOLDOWN;
+        return;
+    }
+    const float *gn = b->st.ground_plane.n;
+    hens_grid_stamp(pos, HENS_CELL_CLEAR);
+    float step_len = shz_vec2_magnitude(shz_vec2_init(delta[0], delta[1]));
+    if (step_len < 1.0e-4f) {
+        h->origin[0] = pos[0]; h->origin[1] = pos[1]; h->origin[2] = pos[2];
+        h->dir[0] = 1.0f; h->dir[1] = 0.0f;
+        h->plane_n[0] = gn[0]; h->plane_n[1] = gn[1]; h->plane_n[2] = gn[2];
+        h->dist_left = 0.0f; h->ticks_left = 6u; h->valid = 1u;
+        return;
+    }
+    float inv_len = shz_invf(step_len);
+    shz_vec2_t dv = shz_vec2_init(delta[0] * inv_len, delta[1] * inv_len);
+    float d[2] = { dv.x, dv.y };
+    float dz_unit = shz_divf(-(gn[0] * d[0] + gn[1] * d[1]), gn[2]);
+    float p_mid[3] = { pos[0] + d[0] * 0.5f, pos[1] + d[1] * 0.5f, pos[2] + dz_unit * 0.5f };
+    float p_far[3] = { pos[0] + d[0] * 1.0f, pos[1] + d[1] * 1.0f, pos[2] + dz_unit * 1.0f };
+    float z_mid = 0.0f, z_far = 0.0f;
+    int g_mid = hens_grid_get(p_mid, &z_mid);
+    int g_far = hens_grid_get(p_far, &z_far);
+    if (g_mid == HENS_CELL_BLOCKED) { hens_stat.grid_blocked++; h->cooldown = HENS_FAIL_COOLDOWN; return; }
+    coll_trace_t tr;
+    float a[3], e[3];
+    /* Grid shortcut: both ahead cells CLEAR at matching z, STILL verify a sphere sweep (radius + 0.06 >= body edge at lat<=0.05) + knee ray */
+    const float sweep_r = k->collision_radius + 0.06f;
+    const float sweep_z = sweep_r + 0.02f;   /* bottom of swept sphere clears flat floor by 0.02 wu */
+    if (g_mid == HENS_CELL_CLEAR && g_far == HENS_CELL_CLEAR &&
+        shz_fabsf(z_mid - pos[2]) < 0.03f && shz_fabsf(z_far - pos[2]) < 0.03f) {
+        float g_len = 0.85f + 0.08f;
+        a[0] = pos[0]; a[1] = pos[1]; a[2] = pos[2] + sweep_z;
+        e[0] = a[0] + d[0] * g_len; e[1] = a[1] + d[1] * g_len; e[2] = a[2] + dz_unit * g_len;
+        hens_stat.rays_cast++;
+        if (coll_trace(a, e, sweep_r, &tr)) {
+            float bh[3] = { a[0] + d[0] * (tr.fraction * g_len), a[1] + d[1] * (tr.fraction * g_len), pos[2] };
+            hens_grid_stamp(bh, HENS_CELL_BLOCKED);
+            h->cooldown = HENS_FAIL_COOLDOWN;
+            return;
+        }
+        a[2] = pos[2] + 0.12f;
+        e[2] = a[2] + dz_unit * g_len;
+        hens_stat.rays_cast++;
+        if (coll_trace(a, e, 0.0f, &tr)) {
+            float bh[3] = { a[0] + d[0] * (tr.fraction * g_len), a[1] + d[1] * (tr.fraction * g_len), pos[2] };
+            hens_grid_stamp(bh, HENS_CELL_BLOCKED);
+            h->cooldown = HENS_FAIL_COOLDOWN;
+            return;
+        }
+        hens_stat.grid_hits++;
+        h->origin[0] = pos[0]; h->origin[1] = pos[1]; h->origin[2] = pos[2];
+        h->dir[0] = d[0]; h->dir[1] = d[1];
+        h->plane_n[0] = gn[0]; h->plane_n[1] = gn[1]; h->plane_n[2] = gn[2];
+        h->dist_left = 0.85f; h->ticks_left = 12u; h->valid = 1u;
+        return;
+    }
+    /* Hens-eyes look-ahead: 1 sphere sweep ahead (radius + 0.06, covers body edge at lat<=0.05) + 1 knee ray + 2 feelers (+-25 deg) + down ray(s) */
+    float d_min = HENS_LOOK_LEN;
+    a[0] = pos[0]; a[1] = pos[1]; a[2] = pos[2] + sweep_z;
+    e[0] = pos[0] + d[0] * HENS_LOOK_LEN; e[1] = pos[1] + d[1] * HENS_LOOK_LEN; e[2] = a[2] + dz_unit * HENS_LOOK_LEN;
+    hens_stat.rays_cast++;
+    if (coll_trace(a, e, sweep_r, &tr)) {
+        float dh = tr.fraction * HENS_LOOK_LEN;
+        if (dh < d_min) d_min = dh;
+    }
+    if (d_min < 0.35f) {
+        float bh[3] = { pos[0] + d[0] * d_min, pos[1] + d[1] * d_min, pos[2] + dz_unit * d_min };
+        hens_grid_stamp(bh, HENS_CELL_BLOCKED);
+        h->cooldown = HENS_FAIL_COOLDOWN;
+        return;
+    }
+    a[2] = pos[2] + 0.12f;
+    e[2] = a[2] + dz_unit * d_min;
+    e[0] = pos[0] + d[0] * d_min; e[1] = pos[1] + d[1] * d_min;
+    hens_stat.rays_cast++;
+    if (coll_trace(a, e, 0.0f, &tr)) {
+        float dh = tr.fraction * d_min;
+        if (dh < d_min) d_min = dh;
+    }
+    if (d_min < 0.35f) {
+        float bh[3] = { pos[0] + d[0] * d_min, pos[1] + d[1] * d_min, pos[2] + dz_unit * d_min };
+        hens_grid_stamp(bh, HENS_CELL_BLOCKED);
+        h->cooldown = HENS_FAIL_COOLDOWN;
+        return;
+    }
+    shz_vec2_t fdirs[2] = { shz_vec2_rotate(dv, HENS_FEELER_RAD), shz_vec2_rotate(dv, -HENS_FEELER_RAD) };
+    a[2] = pos[2] + k->collision_radius + 0.05f;
+    for (int f = 0; f < 2; f++) {
+        float fdz = shz_divf(-(gn[0] * fdirs[f].x + gn[1] * fdirs[f].y), gn[2]);
+        e[0] = pos[0] + fdirs[f].x * HENS_FEELER_LEN;
+        e[1] = pos[1] + fdirs[f].y * HENS_FEELER_LEN;
+        e[2] = a[2] + fdz * HENS_FEELER_LEN;
+        hens_stat.rays_cast++;
+        if (coll_trace(a, e, 0.0f, &tr)) {
+            float dh = tr.fraction * HENS_FEELER_LEN;
+            if (dh < d_min) d_min = dh;
+        }
+    }
+    float d_safe = d_min - 0.10f;
+    if (d_safe < 0.25f) { h->cooldown = HENS_FAIL_COOLDOWN; return; }
+    if (d_safe > 1.35f) d_safe = 1.35f;
+    float z_exp = pos[2] + dz_unit * d_safe;
+    a[0] = pos[0] + d[0] * d_safe; a[1] = pos[1] + d[1] * d_safe; a[2] = z_exp + 0.25f;
+    e[0] = a[0]; e[1] = a[1]; e[2] = z_exp - 0.18f;
+    hens_stat.rays_cast++;
+    if (!coll_trace(a, e, 0.0f, &tr) || shz_vec3_dot(shz_vec3_init(tr.normal[0], tr.normal[1], tr.normal[2]), shz_vec3_init(gn[0], gn[1], gn[2])) < 0.995f) { h->cooldown = HENS_FAIL_COOLDOWN; return; }
+    float z_hit = a[2] + tr.fraction * (e[2] - a[2]);
+    if (shz_fabsf(z_hit - z_exp) > 0.035f) { h->cooldown = HENS_FAIL_COOLDOWN; return; }
+    if (d_safe > 0.80f) {
+        float hm = 0.5f * d_safe;
+        float z_m = pos[2] + dz_unit * hm;
+        a[0] = pos[0] + d[0] * hm; a[1] = pos[1] + d[1] * hm; a[2] = z_m + 0.25f;
+        e[0] = a[0]; e[1] = a[1]; e[2] = z_m - 0.18f;
+        hens_stat.rays_cast++;
+        if (!coll_trace(a, e, 0.0f, &tr) || shz_vec3_dot(shz_vec3_init(tr.normal[0], tr.normal[1], tr.normal[2]), shz_vec3_init(gn[0], gn[1], gn[2])) < 0.995f) { h->cooldown = HENS_FAIL_COOLDOWN; return; }
+        float zm_hit = a[2] + tr.fraction * (e[2] - a[2]);
+        if (shz_fabsf(zm_hit - z_m) > 0.035f) { h->cooldown = HENS_FAIL_COOLDOWN; return; }
+        float mp[3] = { a[0], a[1], zm_hit };
+        hens_grid_stamp(mp, HENS_CELL_CLEAR);
+    }
+    float ep[3] = { pos[0] + d[0] * d_safe, pos[1] + d[1] * d_safe, z_hit };
+    hens_grid_stamp(ep, HENS_CELL_CLEAR);
+    h->origin[0] = pos[0]; h->origin[1] = pos[1]; h->origin[2] = pos[2];
+    h->dir[0] = d[0]; h->dir[1] = d[1];
+    h->plane_n[0] = gn[0]; h->plane_n[1] = gn[1]; h->plane_n[2] = gn[2];
+    h->dist_left = d_safe;
+    h->ticks_left = HENS_MAX_TICKS;
+    h->valid = 1u;
+}
+
 int amove_step(unsigned body, const amove_body_t *who, uint32_t now, float pos[3], const float delta_in[3]) {
     if (!M.on || body >= AMOVE_BODIES) return 0;
     body_t *b = &bodies[body];
@@ -340,8 +602,16 @@ int amove_step(unsigned body, const amove_body_t *who, uint32_t now, float pos[3
     if (!b->valid || b->id != who->id || b->variant != who->variant_tag || b->kind_gp != who->kind || differs(b->last, pos)) {
         start_state(b, k, pos);
         ai_entry[body].valid = 0;
+        hens_bodies[body].valid = 0;
         b->id = who->id; b->variant = who->variant_tag; b->kind_gp = who->kind; b->valid = 1;
         frame.resets++; amove_total_resets++;
+    }
+    const int hens_ok = hens_ai_on && !who->dead && !b->flying && !(k->biped_flags & BIPMOVE_KIND_CLIMBS_ANYTHING) && !b->st.airborne && !b->st.slipping;
+    if (hens_ok && hens_try_fast_step(&hens_bodies[body], b, k, pos, delta)) {
+        memcpy(b->last, pos, sizeof b->last);
+        b->stamp = now;
+        frame.moves++; amove_total_moves++;
+        return 0;
     }
     bipmove_input_t in;
     build_input(&in, &b->st, who, delta);
@@ -355,7 +625,17 @@ int amove_step(unsigned body, const amove_body_t *who, uint32_t now, float pos[3
     b->stamp = now;
     if (!who->dead && !(k->biped_flags & (BIPMOVE_KIND_FLYING | BIPED_IMMUNE_TO_FALLING_DAMAGE)) && b->st.velocity[2] < -AMOVE_MAX_FALL_VELOCITY) b->fell = 1;   /* bipeds.c:838-851 */
     frame.moves++; amove_total_moves++;
-    return blocked_by_wall(&step, k);
+    int wall = blocked_by_wall(&step, k);
+    if (hens_ai_on) {
+        hens_stat.steps_full++;
+        if (wall || !hens_ok) {
+            hens_bodies[body].valid = 0;
+            if (wall) hens_grid_stamp(pos, HENS_CELL_BLOCKED);
+        } else {
+            hens_refresh_corridor(&hens_bodies[body], b, k, pos, delta);
+        }
+    }
+    return wall;
 }
 
 /* The horizontal distance a free step of `length` makes from this ground plane heading `d` (unit): bipeds.c:2468 aligns the motion with the plane (direction d, k = -(d . n_xy) / n_z,

@@ -244,6 +244,15 @@ float amove_player_height(float crouch);               /* the pill height (dista
 
 void amove_add_us(uint32_t us);
 void amove_frame_read_reset(amove_frame_t *out);
+void amove_set_hens_ai(int on);
+int amove_hens_ai(void);
+typedef struct {
+    uint32_t steps_fast, steps_full, rays_cast, grid_hits, grid_blocked;
+#ifdef HENS_VERIFY_WALL
+    uint32_t wall_through;
+#endif
+} amove_hens_stats_t;
+void amove_hens_stats(amove_hens_stats_t *out);
 extern uint32_t amove_total_moves, amove_total_resets;   /* since boot / the last amove_load (tests) */
 extern uint32_t amove_total_repair_failed;           /* player placements pill_repair could not make legal (nothing free within 0.8 wu; OpenCE biped_fix_position returns FALSE there), since the last amove_load */
 
