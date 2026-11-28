@@ -32,7 +32,7 @@ class SecondStick442(unittest.TestCase):
         self.assertIn("int second_stick;", m)
         s = read("src/settings.c")
         self.assertIn("<< 2);   /* FISHING ROD (EXP); #442 SECOND STICK */", s)   # byte 366 bits 2-3: no size step
-        self.assertIn("#define SETTINGS_SIZE 370", read("src/settings.h"))
+        self.assertIn("#define SETTINGS_SIZE 371", read("src/settings.h"))
         self.assertIn("controls_second_stick_mode = m->controls.second_stick;", s)   # a load applies it
         mc = read("src/menu.c")
         self.assertIn("controls_second_stick_mode = m->controls.second_stick;", mc)   # a step applies it at once

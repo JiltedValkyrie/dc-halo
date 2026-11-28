@@ -246,6 +246,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "head_ss_cache.h"   /* head_ss_*'s pack cache and vertex runs (tests/head_ss_cache_test.c) */
 #include "sh4der_bloom.h"   /* third_party/sh4der-core/include: SH4DER-CORE's blade effect (the tube / blocker glow of a material group: the energy sword's blades, sh4der_blade_*) and its bloom (sh4der_bloom_*) */
 #include "sh4der_holo.h"   /* CORTANA2: SH4DER-CORE's holo effect: Cortana's chest core constants (SH4DER_HOLO_*) and the shared breath span (SH4DER_BREATH_SPAN) */
+#include "sh4der_fakeaf.h"   /* SH4DER-PVR (vendored): faf_bias_code, TEXTURE FILTER FAKE AF (her order 2026-11-27), the cheap bias mode only (no stretched copies) */
 #include "sh4der_look.h"   /* VIDEO BRIGHTNESS / CONTRAST (video_grade_draw): the look grade's layers, header-only math (no object linked) */
 #include "video_grade.h"
 #include "ram_priority.h"   /* RAM PRIORITY (F68 / F84): the load steps in order, essential or addition; ram_step_row prints the heap at each */
@@ -1765,6 +1766,30 @@ static int gallery_vehicle;                        /* the entry on show is a veh
 static int gallery_ground_on;                      /* the floor is drawn: there is a receiver */
 static objlight_lighting_t gallery_shadow_light;   /* the key light as a room's lighting: shadow_dir, shadow_color */
 static uint8_t gallery_bias;
+/* TEXTURE FILTER (her order 2026-11-27; docs/GAME_GUIDE.md Video settings): video_apply_options sets these from video_t.texture_filter. OFF: tf_point, prim_world clears the header's filter field
+ * (PVR_TA_PM2_FILTER, bits 14:13, 0 = PVR_FILTER_NEAREST) and gallery_bias 4 (1.00). BILINEAR: gallery_bias 3 (0.75) as every image since 2026-11-02. FAKE AF: the same 0.75 on models; the BSP loop gives each
+ * chunk its own bias by its slope to the eye (tf_chunk_code: sh4der_fakeaf.h faf_bias_code, ndv from the chunk's cone axis, never above 0.75, never under TF_LEAST), no extra pass, no extra polygon,
+ * no VRAM. The PVR picks the mip level a pixel from the larger footprint axis (PVR-169), so a floor seen at a grazing angle is blurred across the view; a sharper bias picks the level above. */
+static uint8_t tf_point, tf_fakeaf;
+static uint32_t tf_chunks, tf_sharp;   /* VERBOSE row TEXFILTER: the chunks FAKE AF biased last frame, and how many took a code under 3 */
+#define TF_LEAST 2u               /* the sharpest code a slope may take: 0.50 (sh4der_fakeaf.h: under that it shimmers along the view) */
+#define TF_CONE_TAN_MAX 0.4f      /* a chunk whose normal cone is wider than this (tan of the half angle, about 22 degrees) has no one slope: it keeps 0.75 */
+static inline uint8_t tf_chunk_code(uint32_t i) {   /* chunk_cone: axis xyz [0..2], tan of the half angle [3] (-1: no cone), bounding sphere centre [5..7] (convert_bsp.py chunk_cone) */
+    unsigned code = 3u;
+    if (chunk_cone && chunk_cone[i][3] >= 0.0f && chunk_cone[i][3] <= TF_CONE_TAN_MAX) {
+        const float *k = chunk_cone[i];
+        const shz_vec3_t to_eye = shz_vec3_init(cam[0] - k[5], cam[1] - k[6], cam[2] - k[7]);
+        const float d2 = shz_vec3_magnitude_sqr(to_eye);
+        if (d2 > 1e-4f) {
+            const float ndv = shz_fabsf(shz_vec3_dot(shz_vec3_init(k[0], k[1], k[2]), to_eye)) * shz_inv_sqrtf(d2);
+            code = faf_bias_code(ndv > 1.0f ? 1.0f : ndv, 1.0f, TF_LEAST);
+            if (code > 3u) code = 3u;
+        }
+    }
+    tf_chunks++;
+    if (code < 3u) tf_sharp++;
+    return (uint8_t)code;
+}
 static FILE *gallery_pak_file;   /* gallery.pak, open while the viewer is: the textures of its entries are read from it (upload_texture, pak_texture.pad[1] == GALLERY_PAK_MARK) */
 /* SETTINGS > MASTER CHIEF = HALO 2 (menu.h MENU_FLAG_ALT_CHIEF, only once the Halo 2 Chief was found in DREAMCAST MAGIC): the campaign Chief's model row
  * (characters\cyborg\cyborg: the placed Chief of the cutscenes, the seated driver, the death body) is read from gallery.pak's ROW_ALT row instead of the
@@ -1823,6 +1848,7 @@ static inline void prim_world(const pvr_poly_hdr_t *h) {
     if (fog || prim_mod_cmd || gallery_bias) {
         pvr_poly_hdr_t f = *h;
         if (gallery_bias) f.mode2 = (f.mode2 & ~(0xFu << 8)) | ((uint32_t)(gallery_bias & 0xFu) << 8) | ((uint32_t)gallery_ss << 12);
+        if (tf_point) f.mode2 &= ~(3u << 13);   /* TEXTURE FILTER OFF: PVR_FILTER_NEAREST */
         if (fog) f.mode2 &= ~(3u << 22);   /* PVR_FOG_TABLE */
         if (fog && ship_vfog) {   /* an enemy ship: PVR_FOG_VERTEX, the factor in each vertex's offset alpha (offset colour on, rgb 0 adds nothing) */
             f.mode2 |= (uint32_t)PVR_FOG_VERTEX << 22;
@@ -26751,6 +26777,8 @@ static void draw_list(int translucent) {
 #endif
     prim_mod_cmd = !translucent ? shadow_mod_cmd : 0;   /* shadow volumes: only the BSP receives (render_object_shadow_end -> structure_render_shadow) */
     bsd_list = bsd_on;   /* the VERBOSE BSP view times this loop's chunks */
+    const uint8_t bias_frame = gallery_bias;   /* TEXTURE FILTER FAKE AF: each chunk sets its own below, the frame's value comes back after the loop */
+    if (!translucent) tf_chunks = tf_sharp = 0;
     for (uint32_t k = 0; k < chunk_order_count; k++) {   /* nearest chunks first for the same reason */
         const bsp_chunk *c = &chunks[chunk_order[k].i];
         if ((materials[c->material].kind != 0) != translucent)
@@ -26795,6 +26823,7 @@ static void draw_list(int translucent) {
         const pvr_poly_hdr_t *header = baseless ? &flat_model_header : !t ? &glass_header :
             translucent && space_engine_ready && materials[c->material].shader == space_engine_shader
                 ? &space_engine_header : !translucent ? GPU_TEXTURE_HDR(t, op) : flowing ? &flow_hdr : kind == 2 ? GPU_TEXTURE_HDR(t, add) : kind == KIND_MULTIPLY ? &mul : GPU_TEXTURE_HDR(t, tr);   /* water: alpha blended (XF_WATER) */
+        if (tf_fakeaf) gallery_bias = tf_chunk_code(chunk_order[k].i);   /* TEXTURE FILTER FAKE AF: the chunk's bias by its slope to the eye */
         prim_world(header);   /* structure_render_fog: the BSP takes the atmospheric fog */
         chunk_flash_d = chunk_order[k].d;
         if (srow) { surf_slide(srow, 0); surf_xf_chunk = NULL; }
@@ -26817,6 +26846,7 @@ static void draw_list(int translucent) {
             op_world_end = k;   /* this chunk may be cut short: draw_detail stops before it */
 #endif
     }
+    gallery_bias = bias_frame;
     prim_mod_cmd = 0;
     bsd_list = 0;
 #if OCEAN_GALLERY
@@ -29193,7 +29223,8 @@ static void video_apply_options(const video_t *video) {
     eye_adapt_on = video ? video->eye_adapt == 1 : 1;   /* #218 EYE ADAPT (expo_draw) */
 #endif
 #endif
-    gallery_bias = video && video->shader_mip_bias ? 3u : 0u;   /* MIP BIAS (a QUALITY knob, 0.75 in every preset, her call 2026-11-02): prim_world's D-adjust 0.75, the viewer's tool; world and hero opaque headers. a10 too since her 2026-11-10 lift */
+    tf_point = video && video->texture_filter == VIDEO_TF_OFF; tf_fakeaf = video && video->texture_filter == VIDEO_TF_FAKE_AF;   /* TEXTURE FILTER (her order 2026-11-27): live, a10 and every map, MP too; the mip bias of every image since 2026-11-02 (0.75, her call) is BILINEAR's and FAKE AF's base, OFF is 1.00 and point sampled, VIDEO_TF_PLAIN (the gallery) none */
+    gallery_bias = !video ? 0u : video->texture_filter == VIDEO_TF_OFF ? 4u : video->texture_filter == VIDEO_TF_PLAIN ? 0u : 3u;
     if (gallery_bias) gallery_ss = 0;
 #if SHADERS_TEST
     ng_grass = video ? video->shader_grass : 0;
@@ -32325,6 +32356,13 @@ static void dd_frame(void) {
         }
     }
 #endif
+    {   /* TEXTURE FILTER (her order 2026-11-27): the console number, one row every 2 s in VERBOSE only (show_stats >= 2): the mode, the chunks biased last frame, the ones sharper than 0.75, the frame ms */
+        static uint32_t tf_log_ms;
+        if (show_stats >= 2 && now - tf_log_ms >= 2000) {
+            tf_log_ms = now;
+            printf("TEXFILTER %s chunks=%lu sharp=%lu ms=%.1f\n", tf_point ? "OFF" : tf_fakeaf ? "FAKEAF" : "BILINEAR", (unsigned long)tf_chunks, (unsigned long)tf_sharp, (double)dd_ctl.ema_ms);
+        }
+    }
     if (show_stats >= 2 && now - log_ms >= 2000) { log_ms = now; printf("DYNDIST pct=%.1f target=%.0f ms=%.1f floor=%.0f detail=%.1f s1=%s underground=%d sky=%d\n", dd_ctl.pct, dd_ctl.target, dd_ctl.ema_ms, dyndist_floor(&dd_ctl),
                                                                        dd_ctl.detail_on ? dd_ctl.detail : detail_far, !dd_ctl.s1_on ? "off" : dd_ctl.s1_sat ? "saturated" : "dropping", ug_latched, sky_index); }   /* sky: the camera cluster's sky (-1 none), last frame's */
 }

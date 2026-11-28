@@ -225,7 +225,7 @@ int main(void) {
         o.controls.scheme = SCHEME_CLASSIC_MOUSE;
         controls_bind(&o.controls.maps[SCHEME_CLASSIC_MOUSE], ACT_FIRE, 0, IN_PAD + PAD_A);   /* not saved: the next boot has the default */
         settings_pack(&o, blob);
-        assert(blob[8] == SCHEME_CLASSIC_MOUSE && SETTINGS_SIZE == 370 && 128 + SETTINGS_SIZE <= 512);
+        assert(blob[8] == SCHEME_CLASSIC_MOUSE && SETTINGS_SIZE == 371 && 128 + SETTINGS_SIZE <= 512);
         menu_init(&n);
         assert(settings_unpack(&n, blob, sizeof(blob)) == 0);
         assert(n.controls.scheme == SCHEME_CLASSIC_MOUSE);
@@ -854,7 +854,7 @@ int main(void) {
      * (the blob is 321 bytes now; older saves are 320). A v38 save is read from byte 320; v35-37 OFF -> 0, NORMAL -> 30, HIGH -> 99; a v30-34 ON -> 30, OFF -> 0; older -> 30. */
     {
         menu_init(&a);
-        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && SETTINGS_SIZE == 370 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
+        assert(a.video.age == VIDEO_AGE_DEFAULT && VIDEO_AGE_DEFAULT == 35 && SETTINGS_SIZE == 371 && SETTINGS_SIZE_V39 == 322 && SETTINGS_SIZE_V38 == 321 && SETTINGS_SIZE_V35 == 320);
         for (int fr = 0; fr < 2; fr++)
             for (int age = 0; age <= VIDEO_AGE_MAX; age++) {
                 a.video.armour_detail = age & 1; a.video.age = age; a.video.frame_rate = fr;
@@ -1369,7 +1369,7 @@ int main(void) {
         menu_t a, b, c; uint8_t blob[SETTINGS_SIZE], old[SETTINGS_SIZE];
         menu_init(&a);
         settings_pack(&a, blob);
-        assert(SETTINGS_SIZE == 370 && blob[SETTINGS_SIZE_GRADE] == 10 && blob[SETTINGS_SIZE_GRADE + 1] == 12 && blob[325] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 44);
+        assert(SETTINGS_SIZE == 371 && blob[SETTINGS_SIZE_GRADE] == 10 && blob[SETTINGS_SIZE_GRADE + 1] == 12 && blob[325] == (SETTINGS_GEN_MARK | SETTINGS_GENERATION) && !(blob[SETTINGS_SIZE_OPTIONAL_SHAKE] & 64) && blob[4] == 44);
         memcpy(old, blob, sizeof(old)); old[SETTINGS_SIZE_OPTIONAL_SHAKE] |= 64;   /* the #276 build's AUTO bit */
         menu_init(&b); menu_init(&c);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && settings_unpack(&c, old, sizeof(old)) == 0 && !memcmp(&b.video, &c.video, sizeof(b.video)) && b.weapon_shake == c.weapon_shake);
@@ -1557,17 +1557,24 @@ int main(void) {
         assert(blob[327] == 7 && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.experience_asked && b.theme == 1 && b.theme_asked);
         blob[327] = 0; blob[4] = 42;
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.experience_asked && !b.theme_asked);   /* v42: the theme by its bits, the experience answered */
-        /* MIP BIAS (her call 2026-11-02, release 0.5.5): 0.75 in every preset, byte 327 bit 3 stored inverted (set = 1.00), no version step */
-        for (int p = 0; p < VIDEO_PRESETS; p++) assert(video_preset_rows[p].shader_mip_bias == 1);
+        /* TEXTURE FILTER (her pick 2026-11-27): FAKE AF in every preset, byte 370 (bit 7 written, bits 0-1 the value), no version step; the old byte 327 bit 3 (MIP BIAS 1.00) is read once */
+        for (int p = 0; p < VIDEO_PRESETS; p++) assert(video_preset_rows[p].texture_filter == VIDEO_TF_FAKE_AF);
         menu_init(&a);
-        assert(a.video.shader_mip_bias == 1);
+        assert(a.video.texture_filter == VIDEO_TF_FAKE_AF);
         settings_pack(&a, blob);
-        assert(!(blob[327] & 8) && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.shader_mip_bias == 1 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT);
-        a.video.shader_mip_bias = 0; settings_pack(&a, blob);
-        assert((blob[327] & 8) && settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.shader_mip_bias == 0 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);   /* 1.00 is a mix */
-        blob[4] = 42;
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.shader_mip_bias == 1);   /* an older save: 0.75 */
-        assert(settings_unpack(&b, blob, SETTINGS_SIZE_V40) == 0 && b.video.shader_mip_bias == 1);   /* a short one too */
+        assert(blob[SETTINGS_SIZE_TEXFILTER] == (128 | VIDEO_TF_FAKE_AF) && !(blob[327] & 8));
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.texture_filter == VIDEO_TF_FAKE_AF && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT);
+        a.video.texture_filter = VIDEO_TF_BILINEAR; settings_pack(&a, blob);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.texture_filter == VIDEO_TF_BILINEAR && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);   /* BILINEAR is a mix */
+        a.video.texture_filter = VIDEO_TF_OFF; settings_pack(&a, blob);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.texture_filter == VIDEO_TF_OFF && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
+        blob[SETTINGS_SIZE_TEXFILTER] = 128 | 3;   /* VIDEO_TF_PLAIN is never saved: it reads FAKE AF */
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.texture_filter == VIDEO_TF_FAKE_AF);
+        blob[SETTINGS_SIZE_TEXFILTER] = 0; blob[327] |= 8;   /* an older save, MIP BIAS 1.00 was set: BILINEAR */
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.texture_filter == VIDEO_TF_BILINEAR);
+        blob[327] &= (uint8_t)~8;   /* an older save, 0.75: FAKE AF */
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.texture_filter == VIDEO_TF_FAKE_AF);
+        assert(settings_unpack(&b, blob, SETTINGS_SIZE_TEXFILTER) == 0 && b.video.texture_filter == VIDEO_TF_FAKE_AF);   /* a 370-byte save (no byte 370) too */
         /* UI-13 PC CROSSPLAY: byte 327 bits 4 (FIND MATCH) and 5 (LOCAL (LAN) PC), bit 6 LOCAL (LAN) XBOX (11-05); this campaign build keeps them through a save (the MP ELF sets them), no version step */
         menu_init(&a);
         assert(a.mp_crossplay == 0 && MENU_XPLAY_FIND == 0x10u && MENU_XPLAY_LAN == 0x20u && MENU_XPLAY_LAN_XBOX == 0x40u);
@@ -1636,7 +1643,7 @@ int main(void) {
     {   /* her spec 2026-11-12 (#307; three presets from 2026-11-20): QUALITY presets, the SHINE rows locked, FLASHLIGHT ON OBJECTS always on, the SH4DER subset's On / Off byte */
         video_presets_active = VIDEO_PRESETS_ACTIVE;
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
-        assert(VIDEO_PRESETS_ACTIVE == 3 && SETTINGS_SIZE == 370 && SETTINGS_SIZE_FX == 363);   /* her spec 2026-11-20: FIDELITY back */
+        assert(VIDEO_PRESETS_ACTIVE == 3 && SETTINGS_SIZE == 371 && SETTINGS_SIZE_FX == 363);   /* her spec 2026-11-20: FIDELITY back */
         /* an old XTREME save reads BALANCED, the highest remaining preset below XTREME (her spec 2026-11-20: FIDELITY stays a preset; no version step) */
         for (int old = VIDEO_PRESET_XTREME; old <= VIDEO_PRESET_XTREME; old++) {
             menu_init(&a);
@@ -1684,7 +1691,7 @@ int main(void) {
     }
     {   /* F-LANG-TABLE (her order 2026-11-13): byte 364 the LANGUAGE, optional; a shorter save or a value past LANG_COUNT reads English; no RESTORE DEFAULTS resets it */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
-        assert(SETTINGS_SIZE == 370 && SETTINGS_SIZE_LANG == 364 && LANG_EN == 0);
+        assert(SETTINGS_SIZE == 371 && SETTINGS_SIZE_LANG == 364 && LANG_EN == 0);
         menu_init(&a);
         assert(a.language == LANG_EN);
         settings_pack(&a, blob);
@@ -1710,7 +1717,7 @@ int main(void) {
     }
     {   /* FISHING ROD (EXP): bytes 366-369 (bit 0 ON, bit 1 LEVEL ROD pressed, the level); a 366 B save (before it) reads OFF and the automatic level; still one VMU block */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
-        assert(SETTINGS_SIZE_ROD == 366 && SETTINGS_SIZE == SETTINGS_SIZE_ROD + 4 && 128 + SETTINGS_SIZE <= 512);
+        assert(SETTINGS_SIZE_ROD == 366 && SETTINGS_SIZE == SETTINGS_SIZE_ROD + 5 && SETTINGS_SIZE_TEXFILTER == SETTINGS_SIZE_ROD + 4 && 128 + SETTINGS_SIZE <= 512);
         menu_init(&a);
         assert(!a.controls.rod_on && !a.controls.rod_level);
         a.controls.rod_on = 1; a.controls.rod_level = 1; a.controls.rod_rest[0] = -3; a.controls.rod_rest[1] = 11; a.controls.rod_rest[2] = -128;
@@ -1736,7 +1743,7 @@ int main(void) {
     }
     {   /* F-LANG-TABLE SUBTITLES: byte 365, 0 follows the language (ON past English), 1 OFF, 2 ON; a shorter save follows; RESTORE ALL DEFAULTS: follow */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
-        assert(SETTINGS_SIZE == 370 && SETTINGS_SIZE_SUBS == 365);
+        assert(SETTINGS_SIZE == 371 && SETTINGS_SIZE_SUBS == 365);
         menu_init(&a);
         assert(a.subtitles == MENU_SUBS_FOLLOW && !menu_subtitles_on(&a));   /* English: OFF */
         a.language = LANG_PT_BR;

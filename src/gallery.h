@@ -613,7 +613,7 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     v.shader_water_z = 0;
     v.shader_force_detail = v.shader_detail_fade = 0;
 #endif
-    v.shader_mip_bias = 0;   /* the viewer sets its own bias per pass (gallery_mip_bias) */
+    v.texture_filter = VIDEO_TF_PLAIN;   /* the viewer sets its own bias per pass (gallery_mip_bias): no TEXTURE FILTER bias, no point sampling */
     v.armour_detail = 1;                                                      /* OBJECTS: ON */
     v.debug_ship_cards = v.debug_all_cards = v.debug_upfails = v.debug_serial = 0;           /* DEBUG (dev images): never in the ONI DATABASE */
     v.debug_bits = 0u;

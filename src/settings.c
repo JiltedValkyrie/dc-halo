@@ -52,7 +52,7 @@
 /* bindings: from byte 16, every scheme, every action, both slots, 16 bit ids, then two chord modifiers per scheme */
 /* CLASSIC + MOUSE (SCHEME_CLASSIC_MOUSE, b8) has a FIXED layout: it is not in this table. The save is one VMU block (128 B header + 370 of 512), 14 B are free, a scheme needs 76. */
 #define BINDINGS_END (16 + CONTROLS_SCHEMES_LEGACY * ACT_SAVED * CONTROLS_SLOTS * 2 + CONTROLS_SCHEMES_LEGACY * 2 * 2)   /* ACT_SAVED: the table's actions since v2; #276 FLASHLIGHT sits at SETTINGS_SIZE_FLASH_KEYS */
-_Static_assert(SETTINGS_SIZE_FLASH_KEYS + CONTROLS_SCHEMES_LEGACY * CONTROLS_SLOTS * 2 == SETTINGS_SIZE_GRADE && SETTINGS_SIZE_GRADE + 2 == SETTINGS_SIZE_FX && SETTINGS_SIZE_FX + 1 == SETTINGS_SIZE_LANG && SETTINGS_SIZE_LANG + 1 == SETTINGS_SIZE_SUBS && SETTINGS_SIZE_SUBS + 1 == SETTINGS_SIZE_ROD && SETTINGS_SIZE_ROD + 4 == SETTINGS_SIZE && ACT_SAVED + 1 == ACT_COUNT, "#276 the flashlight bindings, then the two VIDEO BRIGHTNESS / CONTRAST bytes, fill the blob's tail");
+_Static_assert(SETTINGS_SIZE_FLASH_KEYS + CONTROLS_SCHEMES_LEGACY * CONTROLS_SLOTS * 2 == SETTINGS_SIZE_GRADE && SETTINGS_SIZE_GRADE + 2 == SETTINGS_SIZE_FX && SETTINGS_SIZE_FX + 1 == SETTINGS_SIZE_LANG && SETTINGS_SIZE_LANG + 1 == SETTINGS_SIZE_SUBS && SETTINGS_SIZE_SUBS + 1 == SETTINGS_SIZE_ROD && SETTINGS_SIZE_ROD + 4 == SETTINGS_SIZE_TEXFILTER && SETTINGS_SIZE_TEXFILTER + 1 == SETTINGS_SIZE && ACT_SAVED + 1 == ACT_COUNT, "#276 the flashlight bindings, then the two VIDEO BRIGHTNESS / CONTRAST bytes, fill the blob's tail");
 #define VIDEO_MORE_AT 304   /* v3 five options; v5 bump (F-BUMP-REMOVE 2026-11-05: byte 309 is read, clamped and written back; no menu row and no preset match, only the a10 monitors screen reads it (level.c bump_screen_far)); v6 reflection quality, selected target, and three target enables; v7 object lighting, shadows; v8 reflection distance;
                                * v9: bytes 6-8 the environment / vehicle / armour reflection levels (6-10 were quality, target, three toggles) */
 _Static_assert(BINDINGS_END <= VIDEO_MORE_AT, "bindings overlap the version 3 video options");
@@ -280,10 +280,11 @@ static int preset_of_v13(const video_t *v) {
 void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     memset(out, 0, SETTINGS_SIZE);
     out[324] = (uint8_t)m->video.campaign_fov;
-    out[327] = (uint8_t)((m->theme != 0) | (m->theme_asked ? 2 : 0) | (m->experience_asked ? 4 : 0) | (m->video.shader_mip_bias ? 0 : 8) | (m->mp_crossplay & MENU_XPLAY_SAVED));   /* bit 3: MIP BIAS 1.00 (inverted: 0.75 when clear); bits 4, 5: UI-13 PC CROSSPLAY, bit 6 LAN XBOX (both ELFs keep them); bit 7: RETIRED (was SKULLS > GRUNT BIRTHDAY PARTY, #33; the skull is a profile skull now: written 0, ignored on read, no version step) */
+    out[327] = (uint8_t)((m->theme != 0) | (m->theme_asked ? 2 : 0) | (m->experience_asked ? 4 : 0) | (m->mp_crossplay & MENU_XPLAY_SAVED));   /* bit 3: the old MIP BIAS 1.00 (now written 0, read once for a save without byte 370: TEXTURE FILTER); bits 4, 5: UI-13 PC CROSSPLAY, bit 6 LAN XBOX (both ELFs keep them); bit 7: RETIRED (was SKULLS > GRUNT BIRTHDAY PARTY, #33; the skull is a profile skull now: written 0, ignored on read, no version step) */
     for (int i = 0; i < 4; i++) out[330 + i] = (uint8_t)(m->played >> (8 * i));
     memcpy(out + 335, m->mp_name, MENU_MP_NAME_LEN);   /* UI-09 NAME, 8 B, 0 ends it; the campaign ELF writes it too */
     out[SETTINGS_SIZE_OPTIONAL_SHAKE] = (uint8_t)((m->weapon_shake ? 0 : 1) | (m->filter_asked ? 2 : 0) | (m->video.hud_size & 3) << 4 | (m->heartbeat ? 0 : 0x80));   /* bit 6: RETIRED (#276 AUTO FLASHLIGHT, removed 2026-11-11: written 0, ignored on read) */   /* HUD SIZE: bits 4-5 (an older save: 0 = 100 %; an older build reads bits 0-3 only) */   /* #218 EYE ADAPT: bits 2-3 not written since her order 2026-11-20 (an old save's bits are ignored) */   /* #173 WEAPON SHAKE, byte 344 bit 0 = OFF (inverted: a save without the byte reads ON); #212 bit 1 the TV FILTER question answered (a save without it asks once); no version step */
+    out[SETTINGS_SIZE_TEXFILTER] = (uint8_t)(128 | (m->video.texture_filter >= 0 && m->video.texture_filter < VIDEO_TF_COUNT ? m->video.texture_filter : VIDEO_TF_FAKE_AF));   /* TEXTURE FILTER */
     out[334] = m->mp_armour;   /* UI-09: written by the campaign ELF too, so a campaign save keeps the MULTIPLAYER armour */
     out[326] = (uint8_t)(m->video.shader_water < 0 ? 0 : m->video.shader_water > VIDEO_WATER_RIPPLE_STEPS ? VIDEO_WATER_RIPPLE_STEPS : m->video.shader_water);
 #if SHADERS_TEST
@@ -398,7 +399,8 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->experience_asked = version >= 43 && size >= SETTINGS_SIZE_V42 ? data[327] >> 2 & 1 : 1;   /* v43; an older save has played: no question */
     m->video.skull_all = 0;   /* #473 ALL SKULLS: session only, never in HALOCFG */
     m->video.skull_party = 0;   /* GRUNT BIRTHDAY PARTY: byte 327 bit 7 is RETIRED (the skull is a profile skull now; an old save's bit is ignored, the writer writes 0). The DEBUG SKULLS row is session only. */
-    m->video.shader_mip_bias = !(version >= 43 && size >= SETTINGS_SIZE_V42 && (data[327] >> 3 & 1));   /* MIP BIAS (release 0.5.5, no version step): bit 3 set = 1.00; an older save: 0.75, every preset's */
+    m->video.texture_filter = size > SETTINGS_SIZE_TEXFILTER && (data[SETTINGS_SIZE_TEXFILTER] & 128) && (data[SETTINGS_SIZE_TEXFILTER] & 127) < VIDEO_TF_COUNT ? data[SETTINGS_SIZE_TEXFILTER] & 127
+        : (version >= 43 && size >= SETTINGS_SIZE_V42 && (data[327] >> 3 & 1)) ? VIDEO_TF_BILINEAR : VIDEO_TF_FAKE_AF;   /* TEXTURE FILTER (her order 2026-11-27, no version step): byte 370, else the old MIP BIAS bit read once (1.00 = BILINEAR), else FAKE AF */
     m->video.campaign_fov = VIDEO_FOV_ANY;
     m->video.shader_water = size >= SETTINGS_SIZE_V40 + 1 && data[326] <= VIDEO_WATER_RIPPLE_STEPS ? data[326] : 0;
     m->video.eye_adapt = 0;   /* #218 EYE ADAPT: the row is gone (her order 2026-11-20); an old save's bits 2-3 are ignored */

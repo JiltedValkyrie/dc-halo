@@ -1237,7 +1237,7 @@ int main(void) {
     assert(!m.video.widescreen && m.video.res_index == VIDEO_RES_DEFAULT && video_res_width[m.video.res_index] == 640);
     assert(video_res_width[0] == 320);   /* the 320x240 video mode */
     /* the tabs (menu.h video_tab_rows): at most 6 rows, QUALITY only on DISPLAY, every option on exactly one tab */
-    assert(m.video_tab == VIDEO_TAB_DISPLAY && video_tab_row_count[VIDEO_TAB_DISPLAY] == 8 && video_tab_row_count[VIDEO_TAB_CAMERA] == 3 + (PVR_FX_SUBSET ? 2 : 0));   /* DISPLAY 8 rows (FILTER on EFFECTS since 2026-11-13), CAMERA 3 (#307; EYE ADAPT left the menu, her order 2026-11-20) */
+    assert(m.video_tab == VIDEO_TAB_DISPLAY && video_tab_row_count[VIDEO_TAB_DISPLAY] == 9 && video_tab_row_count[VIDEO_TAB_CAMERA] == 3 + (PVR_FX_SUBSET ? 2 : 0));   /* DISPLAY 8 rows (FILTER on EFFECTS since 2026-11-13), CAMERA 3 (#307; EYE ADAPT left the menu, her order 2026-11-20) */
     assert(video_tab_row_count[VIDEO_TAB_DISTANCE] == 5 && video_tab_rows[VIDEO_TAB_DISTANCE][1] == VROW_OBJECT_DISTANCE && video_tab_rows[VIDEO_TAB_DISTANCE][2] == VROW_FAR_PROPS);
     /* FAR PROPS (user 2026-10-29): every preset ON, a new install ON, the row toggles and reads CUSTOM */
     for (int p = 0; p < VIDEO_PRESETS; p++) assert(video_presets[p].far_props == 1);
@@ -1318,10 +1318,12 @@ int main(void) {
            m.video.anti_aliasing == VIDEO_AA_2X && m.video.armour_detail);
     assert(tap(&m, INPUT_RIGHT) == MENU_ACCEPT && video_preset_of(&m.video) == VIDEO_PRESET_FIDELITY);   /* v44 (her spec 2026-11-20): FIDELITY is a preset again above BALANCED; XTREME stays out */
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);   /* FIDELITY is the last preset */
-    {   /* MIP BIAS (her call 2026-11-02): every preset sets 0.75; 1.00 reads CUSTOM */
+    {   /* TEXTURE FILTER (her pick 2026-11-27): every preset sets FAKE AF; OFF and BILINEAR read CUSTOM */
         video_t v = m.video;
-        for (int p = 0; p < VIDEO_PRESETS_ACTIVE; p++) { v.shader_mip_bias = 0; video_apply_preset(&v, p); assert(v.shader_mip_bias == 1 && video_preset_of(&v) == p); }
-        v.shader_mip_bias = 0;
+        for (int p = 0; p < VIDEO_PRESETS_ACTIVE; p++) { v.texture_filter = VIDEO_TF_OFF; video_apply_preset(&v, p); assert(v.texture_filter == VIDEO_TF_FAKE_AF && video_preset_of(&v) == p); }
+        v.texture_filter = VIDEO_TF_BILINEAR;
+        assert(video_preset_of(&v) == VIDEO_PRESET_CUSTOM);
+        v.texture_filter = VIDEO_TF_OFF;
         assert(video_preset_of(&v) == VIDEO_PRESET_CUSTOM);
     }
     {   /* F-BUMP-REMOVE: the bump byte (no menu row; read by the a10 monitors screen only, F82 frozen) never makes a preset read CUSTOM, and QUALITY writes the screen's old
@@ -1384,8 +1386,8 @@ int main(void) {
     for (int i = 0; i < 4; ++i) tap(&m, INPUT_LEFT);
     assert(m.video.hud_size == 0);
     /* FILTER (#155): EFFECTS' last row since her order 2026-11-13 (DISPLAY row 8 before). OFF / CRT (FLATSCREEN) / AERIALS (was DAD'S TV) / REC ROOM (#199, was GRAMPA'S TV): LEFT / RIGHT stop at the ends, A wraps (as HUD MARGIN) */
-    assert(video_tab_rows[VIDEO_TAB_DISPLAY][5] == VROW_HUD_MARGIN && video_tab_rows[VIDEO_TAB_DISPLAY][6] == VROW_HUD_SIZE && video_tab_rows[VIDEO_TAB_DISPLAY][7] == VROW_DEFAULTS &&
-           video_tab_row_count[VIDEO_TAB_DISPLAY] == 8 && video_tab_rows[VIDEO_TAB_EFFECTS][video_tab_row_count[VIDEO_TAB_EFFECTS] - 1] == VROW_FILTER);
+    assert(video_tab_rows[VIDEO_TAB_DISPLAY][5] == VROW_TEXTURE_FILTER && video_tab_rows[VIDEO_TAB_DISPLAY][6] == VROW_HUD_MARGIN && video_tab_rows[VIDEO_TAB_DISPLAY][7] == VROW_HUD_SIZE && video_tab_rows[VIDEO_TAB_DISPLAY][8] == VROW_DEFAULTS &&
+           video_tab_row_count[VIDEO_TAB_DISPLAY] == 9 && video_tab_rows[VIDEO_TAB_EFFECTS][video_tab_row_count[VIDEO_TAB_EFFECTS] - 1] == VROW_FILTER);
     { menu_t f; menu_init(&f); assert(f.video.crt_filter == VIDEO_CRT_OFF && VIDEO_CRT_COUNT == 4); }   /* default OFF */
     vgo(&m, VROW_FILTER);
     assert(m.video.crt_filter == VIDEO_CRT_OFF);
@@ -1795,8 +1797,8 @@ int main(void) {
     /* DISPLAY again; RESTORE DEFAULTS restores every tab's options (and the display ones), the last row of DISPLAY */
     m.video.particles = 0; m.video.reflection_vehicles = VIDEO_REFL_BASIC; m.video.draw_distance = 2;
     assert(m.video_tab == VIDEO_TAB_DISPLAY && m.video_row == 0);
-    for (int i = 0; i < 7; ++i) tap(&m, INPUT_DOWN);
-    assert(m.video_row == 7 && video_tab_rows[VIDEO_TAB_DISPLAY][m.video_row] == VROW_DEFAULTS);
+    for (int i = 0; i < 8; ++i) tap(&m, INPUT_DOWN);
+    assert(m.video_row == 8 && video_tab_rows[VIDEO_TAB_DISPLAY][m.video_row] == VROW_DEFAULTS);
     assert(tap(&m, INPUT_RIGHT) == MENU_SILENT);   /* an action row: only A */
     m.video.crt_filter = VIDEO_CRT_TV;   /* FILTER is a video option too: RESTORE DEFAULTS sets it OFF */
     assert(m.weapon_shake == 0);   /* WEAPON SHAKE (#197): EFFECTS row, RESTORE DEFAULTS sets it ON */
@@ -2008,8 +2010,8 @@ int main(void) {
     assert(video_preset_match(&m.video, 2) == VIDEO_PRESET_PERFORMANCE && m.video.res_index == 0 && m.page == PAGE_VIDEO);
     tap(&m, INPUT_RIGHT);
     assert(video_preset_match(&m.video, 2) == VIDEO_PRESET_DEFAULT && m.video.res_index == 0);   /* FIDELITY and XTREME are gone (her spec 2026-11-12): BALANCED is the last preset */
-    m.video.res_index = 1; m.video_row = 7;   /* RESTORE DEFAULTS keeps the running game's resolution */
-    assert(video_tab_rows[0][7] == VROW_DEFAULTS);
+    m.video.res_index = 1; m.video_row = 8;   /* RESTORE DEFAULTS keeps the running game's resolution */
+    assert(video_tab_rows[0][8] == VROW_DEFAULTS);
     tap(&m, INPUT_ACCEPT);
     assert(video_preset_match(&m.video, 2) == VIDEO_PRESET_DEFAULT && m.video.res_index == 1 && m.page == PAGE_VIDEO);
     m.video.res_index = 0; tap(&m, INPUT_ACCEPT);

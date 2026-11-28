@@ -293,7 +293,7 @@ class TableTests(unittest.TestCase):
 
     def test_settings_byte(self):
         h = (ROOT / "src/settings.h").read_text(encoding="utf-8")
-        self.assertIn("#define SETTINGS_SIZE 370", h)
+        self.assertIn("#define SETTINGS_SIZE 371", h)
         self.assertIn("#define SETTINGS_SIZE_LANG 364", h)
         self.assertIn("#define SETTINGS_SIZE_SUBS 365", h)
         self.assertIn("lang_set(menu.language);", (ROOT / "src/main.c").read_text(encoding="utf-8"))   # the saved language at boot

@@ -478,7 +478,7 @@ class WiringTests(unittest.TestCase):
         gallery = function("level_gallery")
         for flag, value in writes:   # every write sits in the gallery's own code
             # MIP BIAS (F-MIP-BIAS-PRESET): video_apply_options sets gallery_bias from video->shader_mip_bias, a10 kept at 1.00
-            self.assertTrue(value.strip() in ("0", "1") or "gallery_mip_bias" in value or value.strip() == "video && video->shader_mip_bias ? 3u : 0u", (flag, value))
+            self.assertTrue(value.strip() in ("0", "1") or "gallery_mip_bias" in value or value.strip() in ("bias_frame", "tf_chunk_code(chunk_order[k].i)"), (flag, value))   # TEXTURE FILTER: the chunk's slope bias, put back after the chunks (the video_apply_options line has == and is not matched)
         self.assertIn("gallery_on = 0;", gallery[gallery.rindex("for (;;)"):])
         self.assertIn("gallery_bias = 0;", gallery[gallery.rindex("for (;;)"):])
         frame = function("gallery_frame")

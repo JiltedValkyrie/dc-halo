@@ -35,7 +35,7 @@ class FishingRodExp(unittest.TestCase):
 
     def test_the_save(self):
         h = read("src/settings.h")
-        self.assertIn("#define SETTINGS_SIZE 370", h)
+        self.assertIn("#define SETTINGS_SIZE 371", h)
         self.assertIn("#define SETTINGS_SIZE_ROD 366", h)
 
     def test_docs(self):

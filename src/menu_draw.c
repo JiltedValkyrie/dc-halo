@@ -1007,9 +1007,6 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_SHADER_DETAIL_FADE:
             *label = "DETAIL FADE"; *note = "Test image only. Fine detail fades later.";
             lang_snprintf(value, cap, "%s", v->shader_detail_fade ? "< 85 % >" : "< 70 % >"); break;
-        case VROW_SHADER_MIP_BIAS:
-            *label = "MIP BIAS"; *note = "Test image only. Sharper far textures, may shimmer.";
-            lang_snprintf(value, cap, "%s", v->shader_mip_bias ? "< 0.75 >" : "< 1.00 >"); break;
 #endif   /* LANG DEV END */
         case VROW_WALL_REFLECTIONS:
             *label = "WALL + GLASS SHINE"; *note = wall_notes[v->reflection_environment];   /* every glass follows this row (menu.h video_wall_glass) */
@@ -1187,6 +1184,11 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
             *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480." : video_aa_locked(v) ? "Off with AERIALS. Next load." : v->anti_aliasing == VIDEO_AA_2X ? "Smooths edges, HUD too. Next load." : "No edge smoothing.";
             lang_snprintf(value, cap, "< %s >", video_aa_on(v) ? "2X" : "OFF"); break;   /* #199: OFF while AERIALS */
+        case VROW_TEXTURE_FILTER: {   /* her order 2026-11-27; the row name and the note are Gouache's (final): the values stay English, the note is translated */
+            static const char *const filters[VIDEO_TF_COUNT] = { "< OFF >", "< FAKE AF >", "< BILINEAR >" };
+            *label = "TEXTURE FILTER"; *note = "Keeps surfaces clear at a slant.";
+            lang_snprintf(value, cap, "%s", filters[v->texture_filter < 0 || v->texture_filter >= VIDEO_TF_COUNT ? VIDEO_TF_FAKE_AF : v->texture_filter]); break;
+        }
         default:
             *label = ""; *note = ""; break;
     }
