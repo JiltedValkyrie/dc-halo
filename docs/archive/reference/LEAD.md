@@ -23,7 +23,7 @@ Read this, `AGENTS.md`, `docs/VERSIONING.md` and `docs/ROADMAP.md` first. Rules 
    - Host tests green, SH-4 compile (`kos-cc`) of touched files clean.
    - `menu.c`, `menu_draw.c`, `menu.h` have one owner at a time; others send that owner a request, or keep their hunks tiny and list them.
    - Secret features: the owner keeps a list of hidden features that must never appear in README files, committed docs, or commit and patch messages (comments are fine). It is in the lead's private memory notes, not here; ask her if unsure, and name such work by a plain neutral phrase.
-4. **Landing a patch:** check it applies, apply with `git apply --index --ignore-whitespace`, commit with the message file plus `Co-Authored-By: Claude ... <noreply@anthropic.com>` (use the attribution the system gives you), run the tests of the touched area. If `git apply --check` says "does not match index", run `git update-index -q --refresh` and retry.
+4. **Landing a patch:** check it applies, apply with `git apply --index --ignore-whitespace`, commit with the message file only (NO Co-Authored-By trailer, her order 2026-11-27), run the tests of the touched area. If `git apply --check` says "does not match index", run `git update-index -q --refresh` and retry.
 5. **When a worker's last patch is landed and nothing is open, tell it to end** ("done and landed, no follow-up: end this session now (/exit)"). Do not hand a finished session more work. Idle sessions cost nothing; only messages to them do.
 6. **A patch that arrives incomplete** (a delta, not the full change) is the commonest failure. Check `.files` against the diff, and ask for the whole change before committing.
 
