@@ -1344,6 +1344,7 @@ static int glass_refl = 1;
 static int env_refl_set = VIDEO_REFL_MEDIUM, glass_refl_set = 1, vehicle_refl_set = VIDEO_REFL_MEDIUM;
 static void env_caps_apply(void);
 static const env_probe_t *env_probe_for(int entry);   /* the matcap's reflection map copies (defined with the world reflection) */
+static void env_probes_forget(void);   /* F-RAM-PROBES-HEAP: their heap blocks go with the map */
 static float matcap_cap = 1e30f;   /* the wall matcap pass's reach the vertex budget allows (draw_world_reflections) */
 
 /* DREAMCAST MAGIC (gallery.h, level_gallery): both are set only while the gallery runs and are 0 in every game and cutscene frame. gallery_on lifts
@@ -4760,6 +4761,7 @@ static void unload_assets(void) {
     unload_bsp();
     unload_models();
     hero512_forget();   /* before the entries array goes: the slots name entries of it */
+    env_probes_forget();   /* F-RAM-PROBES-HEAP: the slots name entries of it too; the 4 KB blocks leave the heap before the next map's big blocks */
     if (textures)
         for (uint32_t i = 0; i < entry_count; i++)
             if (textures[i].mem) pvr_mem_free(textures[i].mem);
@@ -5367,14 +5369,18 @@ static detail_fade_t world_env_fade;
  * direction (wall MEDIUM). */
 #define ENV_PROBES 16   /* 12 + the glass maps (a10: 4 glass cubes) */
 #define ENV_PROBE_DATA_INDEX 0xB2   /* bitmaps.pak: a VQ sphere map's 32 x 32 RGB565 twiddled probe row, same tag (agreed with 6f 2026-10-27); never uploaded */
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* F-B14-OFFSET: a slot's 4 KB comes from the heap on first use: a match reads few maps */
+/* F-B14-OFFSET (MP) + F-RAM-PROBES-HEAP (campaign, 2026-11-27): a slot's 4 KB comes from the heap on first use: a map reads few sphere maps, 16 x 4,120 B static was BSS in the campaign ELF */
 static struct { int entry; uint32_t tag; uint8_t state; env_probe_t *probe; } env_probes[ENV_PROBES];   /* state 0 free, 1 ready, 2 unreadable */
 #define ENV_PROBE_PTR(i) (env_probes[i].probe)
-#else
-static struct { int entry; uint32_t tag; uint8_t state; env_probe_t probe; } env_probes[ENV_PROBES];   /* state 0 free, 1 ready, 2 unreadable */
-#define ENV_PROBE_PTR(i) &env_probes[i].probe
-#endif
 static unsigned env_probe_next;   /* round robin slot when the table is full */
+static void env_probes_forget(void) {
+    int used = 0;
+    for (int i = 0; i < ENV_PROBES; i++) used += env_probes[i].probe != NULL;
+    printf("ENV PROBES: %d of %d slots, %d B heap\n", used, ENV_PROBES, used * (int)sizeof(env_probe_t));   /* the census per map (#481): once per unload, a VERBOSE row (serial_tier.h) */
+    for (int i = 0; i < ENV_PROBES; i++) free(env_probes[i].probe);
+    memset(env_probes, 0, sizeof(env_probes));
+    env_probe_next = 0;
+}
 
 /* The RAM copy of sphere map `entry` (env_probe.h), read from bitmaps.pak on first use (2 KB); NULL when it cannot be (not a twiddled
  * mipmapped RGB565 square, a failed read). Keyed by entry and tag, so another map's pak (other entries) never reads a stale copy; a full
@@ -5405,10 +5411,8 @@ static const env_probe_t *env_probe_for(int entry) {
     env_probes[slot].state = 2;
     if (off < 0 || !read_at(pak, at, level, sizeof(level)))
         return NULL;
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (!env_probes[slot].probe && !(env_probes[slot].probe = malloc(sizeof(env_probe_t))))
         return NULL;   /* no tint, as an unreadable map */
-#endif
     env_probe_build(ENV_PROBE_PTR(slot), level);
     env_probes[slot].state = 1;
     return ENV_PROBE_PTR(slot);
