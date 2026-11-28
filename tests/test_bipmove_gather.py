@@ -20,9 +20,12 @@ def read(rel):
 class Wiring(unittest.TestCase):
     def test_loader_proves_the_wider_read(self):
         c = read("src/bipmove.c")
-        self.assertIn("b->vgather = (uint8_t)(!((uintptr_t)b->vert_bits & 3) && b->bx >= 1 && b->by >= 1 && b->bz >= 1 && w >= 3 && w <= 31 && range_ok(b, h[H_OFF_VERT], 4u * (((size_t)nv * w + 31) / 32)));", c)
+        self.assertIn("b->vgather = (uint16_t)(w <= 31 ? 1u : 2u);", c)
+        self.assertIn("b->vgather = 3u;", c)
         self.assertIn("if (bipmove_gather && b->vgather) {", c)
         self.assertIn("shz_dce_gather_block_(p, (const uint32_t *)b->vert_bits, b->bx + b->by + b->bz, b->bx, b->by, b->bz, b->axis_x, b->axis_y, b->axis_z, idx, n, 1);", c)
+        self.assertIn("shz_dce_gather_block_wide_(p, (const uint32_t *)b->vert_bits, b->bx + b->by + b->bz, b->bx, b->by, b->bz, b->axis_x, b->axis_y, b->axis_z, idx, n, 1);", c)
+        self.assertIn("shz_dce_gather_copy3_block_(p, (const float *)b->vert_bits, idx, n);", c)
         self.assertIn("#define BIPMOVE_GATHER 1", c)   # the rollback switch
         self.assertIn("uint16_t vmode, vgather;", read("src/bipmove.h"))   # the flag shares the 4 bytes vmode had: the struct does not grow (tools/assets/build_map.py MOVER_PART_BYTES)
 
@@ -53,7 +56,7 @@ class Exact(unittest.TestCase):
             run = subprocess.run([str(self.exe), dcc, dcm, "400"], capture_output=True, text=True)
             self.assertEqual(run.returncode, 0, dcm + "\n" + run.stdout + run.stderr)
             self.assertIn("gather_test ok", run.stdout)
-            gathered += " vgather 1 " in run.stdout
+            gathered += " vgather 0 " not in run.stdout
         self.assertGreater(gathered, 0)   # the gather really ran on some BSP (a vacuous pass fails)
 
 

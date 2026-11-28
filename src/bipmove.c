@@ -263,13 +263,19 @@ static int init_tables(bipmove_bsp_t *b, const uint32_t *nodes, uint32_t node_co
         return -1;
     }
     b->vert_bits = f + h[H_OFF_VERT];
-    /* SH4ZAM-DCE gather (q_test_surface): reads the stream by 32-bit words, a WIDER access than the byte reader's, so only where proven: the stream starts on a multiple of 4 (the offset and the file are,
-     * checked above), the three widths are 1..16 each and 3 to 31 bits in all (the routine's generic block; the 32-bit width has its own block, one BSP, not taken: its text is not worth it), and the stream
-     * is readable up to the next multiple of 4 after its last bit (a final word read whole). vmode 1 (a plain float table) and any wider set keep the byte reader. */
+    /* SH4ZAM-DCE gather (q_test_surface): reads the stream by 32-bit words, a WIDER access than the byte reader's, so only where proven:
+     *   vgather == 1: vmode 0, 4-aligned, widths 1..16, w = 3..31 (shz_dce_gather_block_; 51 built BSPs)
+     *   vgather == 2: vmode 0, 4-aligned, widths 1..16, w = 32..48 (shz_dce_gather_block_wide_; 27 built BSPs, real maps 32..39 bits)
+     *   vgather == 3: vmode 1, 4-aligned float table (shz_dce_gather_copy3_block_; 7 built BSPs)
+     * All three paths are bit-identical to bipmove_vertex (exact integer extraction and 32-bit word copies). */
     b->vgather = 0;
     if (b->vmode == 0) {
         const uint32_t w = b->bx + b->by + b->bz;
-        b->vgather = (uint8_t)(!((uintptr_t)b->vert_bits & 3) && b->bx >= 1 && b->by >= 1 && b->bz >= 1 && w >= 3 && w <= 31 && range_ok(b, h[H_OFF_VERT], 4u * (((size_t)nv * w + 31) / 32)));
+        if (!((uintptr_t)b->vert_bits & 3) && b->bx >= 1 && b->by >= 1 && b->bz >= 1 && w >= 3 && w <= 48 &&
+            range_ok(b, h[H_OFF_VERT], 4u * (((size_t)nv * w + 31) / 32)))
+            b->vgather = (uint16_t)(w <= 31 ? 1u : 2u);
+    } else if (b->vmode == 1 && !((uintptr_t)b->vert_bits & 3) && range_ok(b, h[H_OFF_VERT], 12u * nv)) {
+        b->vgather = 3u;
     }
     if (!range_ok(b, h[H_OFF_VSURF], 2u * nv) || (h[H_OFF_VSURF] & 3))
         return -1;
@@ -743,10 +749,15 @@ static void q_test_surface(qctx_t *c, uint32_t id, bipmove_surface_t *sf) {
     unsigned n = sf->n;
     float p[PRISM_POINTS][3];
 #if BIPMOVE_GATHER
-    if (bipmove_gather && b->vgather) {   /* SH4ZAM-DCE: the polygon's vertices in one gather (bit-identical to bipmove_vertex: integer extraction and 32-bit copies; lord-sh4zam, 315,357 vertices checked; tests/bipmove_gather_test.c: 81 BSPs) */
+    if (bipmove_gather && b->vgather) {   /* SH4ZAM-DCE: the polygon's vertices in one gather (bit-identical to bipmove_vertex: integer extraction and 32-bit copies; tests/bipmove_gather_test.c: all 81 BSPs) */
         uint32_t idx[PRISM_POINTS];
         for (unsigned k = 0; k < n; k++) idx[k] = sf->vertex[k];
-        shz_dce_gather_block_(p, (const uint32_t *)b->vert_bits, b->bx + b->by + b->bz, b->bx, b->by, b->bz, b->axis_x, b->axis_y, b->axis_z, idx, n, 1);   /* one block (n <= 8), prefetch passes on */
+        if (b->vgather == 1u)
+            shz_dce_gather_block_(p, (const uint32_t *)b->vert_bits, b->bx + b->by + b->bz, b->bx, b->by, b->bz, b->axis_x, b->axis_y, b->axis_z, idx, n, 1);
+        else if (b->vgather == 2u)
+            shz_dce_gather_block_wide_(p, (const uint32_t *)b->vert_bits, b->bx + b->by + b->bz, b->bx, b->by, b->bz, b->axis_x, b->axis_y, b->axis_z, idx, n, 1);
+        else
+            shz_dce_gather_copy3_block_(p, (const float *)b->vert_bits, idx, n);
         BM_ADD(vertex_decodes, n);
     } else
 #endif

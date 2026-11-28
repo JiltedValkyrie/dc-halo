@@ -213,6 +213,44 @@ SHZ_FORCE_INLINE void shz_dce_gather_block_(float (*SHZ_RESTRICT out)[3], const 
     }
 }
 
+/** \brief Internal: one block of up to 8 vertices of width 32..48 (1 <= bx, by, bz <= 16).
+    Each vertex spans 2 or 3 aligned 32-bit words; the 2nd and 3rd words are loaded only when they hold a bit of the vertex.
+    Uses zero stack arrays (prefetches stream lines first, then unpacks and copies directly to out).
+    Bit-identical to the byte-by-byte reader of the same stream: YES. */
+SHZ_FORCE_INLINE void shz_dce_gather_block_wide_(float (*SHZ_RESTRICT out)[3], const uint32_t *SHZ_RESTRICT bits, unsigned w, unsigned bx,
+                                                 unsigned by, unsigned bz, const float *SHZ_RESTRICT ax, const float *SHZ_RESTRICT ay,
+                                                 const float *SHZ_RESTRICT az, const uint32_t *SHZ_RESTRICT idx, size_t m, int pf) SHZ_NOEXCEPT {
+    const uint32_t mx = (1u << bx) - 1u, my = (1u << by) - 1u, mz = (1u << bz) - 1u;
+    const unsigned sz = bx + by;
+    size_t k;
+
+    /* pass 1: prefetch the stream lines of every vertex */
+    if (pf) {
+        for (k = 0; k < m; k++) {
+            const uint32_t b = idx[k] * w;
+            assert(idx[k] < (SHZ_DCE_GATHER_INDEX_LIMIT >> 1));
+            SHZ_DCE_GATHER_PREF(bits + (b >> 5));
+            SHZ_DCE_GATHER_PREF(bits + ((b + w - 1u) >> 5));
+        }
+    }
+    /* pass 2: combine 2 or 3 aligned 32-bit words into (lo, hi) shifted down by off, then copy x, y, z directly */
+    for (k = 0; k < m; k++) {
+        const uint32_t b = idx[k] * w;
+        assert(idx[k] < (SHZ_DCE_GATHER_INDEX_LIMIT >> 1));
+        const uint32_t off = b & 31u;
+        const uint32_t *p = bits + (b >> 5);
+        const uint32_t n1 = (32u - off - w) >> 31;
+        const uint32_t n2 = (64u - off - w) >> 31;
+        const uint32_t lo = (p[0] >> off) | ((p[n1] << 1) << (31u - off));
+        const uint32_t hi = (p[n1] >> off) | ((p[n2 << 1] << 1) << (31u - off));
+        const uint32_t iz = (sz == 32u ? hi : ((lo >> sz) | ((hi << 1) << (31u - sz)))) & mz;
+        float *o = out[k];
+        shz_dce_gather_move32(o + 0, ax + (lo & mx));
+        shz_dce_gather_move32(o + 1, ay + ((lo >> bx) & my));
+        shz_dce_gather_move32(o + 2, az + iz);
+    }
+}
+
 #if defined(__GNUC__)
 #pragma GCC diagnostic pop
 #endif
@@ -230,11 +268,16 @@ SHZ_FORCE_INLINE void shz_dce_gather_unpack3_core(float (*SHZ_RESTRICT out)[3], 
             shz_dce_gather_block32_(out + base, bits, bx, by, bz, ax, ay, az, idx + base, SHZ_DCE_GATHER_BLOCK, pf);
         if (base < count)
             shz_dce_gather_block32_(out + base, bits, bx, by, bz, ax, ay, az, idx + base, count - base, pf);
-    } else {
+    } else if (w < 32u) {
         for (; count - base >= SHZ_DCE_GATHER_BLOCK; base += SHZ_DCE_GATHER_BLOCK)
             shz_dce_gather_block_(out + base, bits, w, bx, by, bz, ax, ay, az, idx + base, SHZ_DCE_GATHER_BLOCK, pf);
         if (base < count)
             shz_dce_gather_block_(out + base, bits, w, bx, by, bz, ax, ay, az, idx + base, count - base, pf);
+    } else {
+        for (; count - base >= SHZ_DCE_GATHER_BLOCK; base += SHZ_DCE_GATHER_BLOCK)
+            shz_dce_gather_block_wide_(out + base, bits, w, bx, by, bz, ax, ay, az, idx + base, SHZ_DCE_GATHER_BLOCK, pf);
+        if (base < count)
+            shz_dce_gather_block_wide_(out + base, bits, w, bx, by, bz, ax, ay, az, idx + base, count - base, pf);
     }
 }
 
@@ -242,8 +285,8 @@ SHZ_FORCE_INLINE void shz_dce_gather_unpack3_core(float (*SHZ_RESTRICT out)[3], 
     x, y, z are the three fields of vertex v (see the file comment).
     out: 12-byte vertices, 4-byte aligned; it overwrites out[0..count-1] and nothing else.
     bits: the stream, 4-byte aligned, readable up to the next multiple of 4 bytes after its last needed bit.
-    bx, by, bz: 1..16 each, bx + by + bz <= 32. ax, ay, az: the axis tables, 4-byte aligned, at least 2^bx, 2^by, 2^bz entries.
-    idx: 4-byte aligned, every entry below SHZ_DCE_GATHER_INDEX_LIMIT. count may be 0 (nothing happens) or any size.
+    bx, by, bz: 1..16 each, bx + by + bz <= 48. ax, ay, az: the axis tables, 4-byte aligned, at least 2^bx, 2^by, 2^bz entries.
+    idx: 4-byte aligned, every entry below SHZ_DCE_GATHER_INDEX_LIMIT (or half that for w > 32). count may be 0 (nothing happens) or any size.
     Bit-identical to the byte-by-byte reader: YES. Error bound: none (exact).
     Cycles E per vertex, -O3, cache hits, (11, 11, 10): 36.50 with its prefetch passes, 34.00 in calls of 8, 24.12 without the prefetch
     passes, 44.00 for the byte-by-byte reader (the notes at the end give the other width sets). */
@@ -256,7 +299,7 @@ SHZ_FORCE_INLINE void shz_dce_unpack3_gather(float (*SHZ_RESTRICT out)[3], const
     SHZ_DCE_ASSERT_ALIGNED(ay, 4);
     SHZ_DCE_ASSERT_ALIGNED(az, 4);
     SHZ_DCE_ASSERT_ALIGNED(idx, 4);
-    assert(bx >= 1u && bx <= 16u && by >= 1u && by <= 16u && bz >= 1u && bz <= 16u && bx + by + bz <= 32u);
+    assert(bx >= 1u && bx <= 16u && by >= 1u && by <= 16u && bz >= 1u && bz <= 16u && bx + by + bz <= 48u);
     shz_dce_gather_unpack3_core(out, bits, bx, by, bz, ax, ay, az, idx, count, 1);
 }
 
