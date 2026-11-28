@@ -27,8 +27,8 @@ Usage (run from the repo root, Windows: PATH must have python and mingw64's gcc)
   python tests/test_bsp_stream.py --old git:HEAD --new src/level.c --frames 300 --maps a10a,a30_a,b30a --seed 7
   python tests/test_bsp_stream.py --old git:HEAD --new git:HEAD                                                  # determinism proof
   python tests/test_bsp_stream.py --bench                                                                        # also host timing (label: host x86)
-  python tests/test_bsp_stream.py --old git:c17c8e4 --vertex-only                                                  # pre-merge pin vs working tree
-  PATH=... PYTHONPATH=tests python -m unittest test_bsp_stream                                                   # OLD vs OLD, HEAD vs working tree, c17c8e4 vs working tree
+  python tests/test_bsp_stream.py --old git:2027d933 --vertex-only                                                  # pre-merge pin vs working tree
+  PATH=... PYTHONPATH=tests python -m unittest test_bsp_stream                                                   # OLD vs OLD, HEAD vs working tree, 2027d933 vs working tree
 Knobs
   --old / --new SRC        a level.c path, or git:<rev> (git show <rev>:src/level.c). Default git:HEAD and src/level.c.
   --maps a,b               BSP names under assets_build/*/bsp (default a10a,a30_a,b30a; skipped when the file is not there)
@@ -75,9 +75,9 @@ flash space_engine_ready space_engine_shader engine_gain fx_time fog_on prim_mod
 bsp_world_env bsp_chunk bsp_vertex bsp_material""".split()
 DEFAULT_MARKERS = ("/* BSP_STREAM_BEGIN */", "/* BSP_STREAM_END */")
 DEFAULT_MAPS = ("a10a", "a30_a", "b30a")
-# The pinned reference for the BSP vertex merge (61cbbe0: bsp_xform.h, chunk_strips, own-box cull): the last commit before it. It never moves:
+# The pinned reference for the BSP vertex merge (45ce0f25: bsp_xform.h, chunk_strips, own-box cull): the last commit before it. It never moves:
 # the unittest compares THIS level.c with the working tree, so the merge stays proven vertex word identical whatever HEAD is.
-PRE_MERGE_REV = "c17c8e4"
+PRE_MERGE_REV = "2027d933"
 # The flashlight look of the pin's time (the tag's cone and reach, strength 0.85, white): test_pre_merge_pin_matches_working_tree builds with it.
 PRE_LOOK_FLASHLIGHT = ("-DFLASHLIGHT_RADIUS=6.0f", "-DFLASHLIGHT_COS2_OUTER=0.50f", "-DFLASHLIGHT_COS2_INNER=0.883f", "-DFLASHLIGHT_STRENGTH=0.85f",
                        "-DFLASHLIGHT_TINT_G=1.0f", "-DFLASHLIGHT_TINT_B=1.0f")

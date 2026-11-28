@@ -19,7 +19,7 @@ import tempfile
 import io
 BASE = 'dc188de0590978573d7d05f16344b165aac621be'
 CHECKPOINT = '30554dafbc34e0cd5de40179639f34bc4ed23caf'
-BUILD14 = '3855458d1c9afa33487b23b2b91b3dfea01f379d'
+BUILD14 = '5709a2d31c9afa33487b23b2b91b3dfea01f379d'
 RECEIPT = 'tools/net/chupathingy_runtime_receipt.json'
 PATHS = ('mk/mp.mk', 'src/gameplay.c', 'src/gameplay.h', 'src/level.c', 'src/net/opence_authority.c', 'src/net/opence_authority.h', 'src/net/opence_control.c', 'src/net/opence_control.h', 'src/net/opence_distributed.c', 'src/net/opence_distributed.h', 'src/net/opence_level_authority.inc', 'src/net/opence_level_reports.inc', 'src/net/opence_level_tick.inc', 'src/net/opence_lobby.c', 'src/net/opence_lobby.h', 'src/net/opence_player_state.c', 'src/net/opence_prediction.c', 'src/net/opence_prediction.h', 'src/net/opence_reports.c', 'src/net/opence_reports.h', 'src/net/opence_tick.c', 'src/net/opence_tick.h', 'src/net/opence_weapons.c', 'src/net/opence_weapons.h', 'src/net/opence_world.c', 'src/net/opence_world.h', 'src/weapon.c', 'src/weapon.h', 'tests/gameplay_native_tick_test.c', 'tests/opence_authority_test.c', 'tests/opence_control_test.c', 'tests/opence_distributed_test.c', 'tests/opence_level_authority_test.c', 'tests/opence_level_tick_test.c', 'tests/opence_prediction_test.c', 'tests/opence_reports_test.c', 'tests/opence_tick_test.c', 'tests/opence_weapons_test.c', 'tests/opence_world_test.c', 'tests/test_opence_authority.py', 'tests/test_opence_distributed.py', 'tests/test_opence_level_authority.py', 'tests/test_opence_level_tick.py', 'tests/test_opence_prediction.py', 'tests/test_opence_reports.py', 'tests/test_opence_tick.py', 'tests/test_opence_weapons.py')
 

@@ -30,7 +30,7 @@ class RemoteWeapon(unittest.TestCase):
         # The new host-only backstab bit must fit the existing damage scratch
         # padding. Compare layouts, not a platform-specific guessed byte count.
         gameplay = (ROOT / "src/gameplay.c").read_text(encoding="utf-8")
-        before = subprocess.check_output(["git", "show", "1cb674c2:src/gameplay.c"], cwd=ROOT).decode("utf-8")
+        before = subprocess.check_output(["git", "show", "3840a9f4:src/gameplay.c"], cwd=ROOT).decode("utf-8")
         layouts = []
         for text, name in ((before, "damage_before_t"), (gameplay, "damage_after_t")):
             start = text.index("typedef struct {\n    float amount;")

@@ -34,8 +34,8 @@ def function(source, signature):
 #   level.c 1a1450eb: Spoils faction helper (gameplay_faction_of_team, same behaviour); before it 3e273a31: F-PERF-MARKS (PERF_MARKS macros, same code at the default); before it 900e01c6: Spoils P2 + P3 (per-actor weapon swap, sword Elite frag; campaign only, skull-gated); before it 40513043 / gameplay.c, gameplay.h 40af62a5: #473 skull series (HEAD START, Two Heads, skull grenade: contact detonation, 2x radius, 0.75 damage, no AI danger, boom-skull sound, VMU SK-n); campaign only in effect.
 #   level.c 5e9b5d68: #474 skull on all maps (skull_art_wanted, skull_ram_row, PAL8 bank 0 skull upload, tex_pal8_bank); campaign only in effect (skull-gated); before it 1a1450eb.
 #   level.c d59db921: DEV_OVERLAYS flag + shadow map / vehicles / credits stack, campaign tokens; before it 5e9b5d68.
-#   level.c a599cd39: F-HEAD-DEFAULTS (#480): seeded head pick for marines / crewman (perm_seed, perm_pick_*, region_permutation key); campaign only in effect (look); before it d59db921: DEV_OVERLAYS flag + shadow map / vehicles / credits stack.
-BASELINES = {"src/level.c": "a599cd39", "src/gameplay.c": "40af62a5", "src/gameplay.h": "40af62a5"}
+#   level.c 2f7d9120: F-ALLY-NEAR-SET (ally near set, campaign look); before it a599cd39: F-HEAD-DEFAULTS (#480): seeded head pick for marines / crewman (perm_seed, perm_pick_*, region_permutation key); campaign only in effect (look); before it d59db921: DEV_OVERLAYS flag + shadow map / vehicles / credits stack.
+BASELINES = {"src/level.c": "2f7d9120", "src/gameplay.c": "40af62a5", "src/gameplay.h": "40af62a5"}
 
 
 def campaign_tokens(cc, text, file):
