@@ -32,7 +32,7 @@ typedef struct {
     uint8_t *data;
     uint32_t off[9];
     uint16_t nodes;
-    uint8_t shadow_crew, shadow_johnson, shadow_hostile, shadow_lifepod, shadow_hero, shadow_box, cine_twin;
+    uint8_t shadow_crew, shadow_johnson, shadow_hostile, shadow_lifepod, shadow_hero, shadow_box, cine_twin, shadow_flyer, shadow_vehicle;
     uint64_t ws_head_nodes;
 } model_t;
 """ + function("shadow_model_flags") + r"""

@@ -134,7 +134,58 @@ static void test_weight(void) {
     assert(fabsf(shmap_weight(&s, 2, 9.0f, 1.0f) - 0.25f) < 1e-5f && shmap_weight(&s, -1, 1.0f, 1.0f) == 0.0f);
 }
 
+/* The vehicle pools (2026-11-27): the same slots with their own size and target, the chunked texture, the vehicle's own band. */
+static void test_pools_and_rows(void) {
+    shmap_slot_t sl[SHMAP_VEH_SLOTS];
+    memset(sl, 0, sizeof(sl));
+    const uint16_t cand[4] = { 1, 2, 3, 4 };
+    const float d2[4] = { 1, 4, 9, 16 };
+    shmap_slots_update(sl, SHMAP_VEH_SLOTS, SHMAP_VEH_TARGET, cand, d2, 4, 0.0f);
+    int used = 0, four = 0;
+    for (int k = 0; k < SHMAP_VEH_SLOTS; k++) { used += sl[k].used; four |= sl[k].used && sl[k].placement == 4; }
+    assert(used == SHMAP_VEH_TARGET && !four);   /* 3 target: the fourth waits (the spare slot is for a leaver) */
+    shmap_slot_t fly[SHMAP_FLY_SLOTS];
+    memset(fly, 0, sizeof(fly));
+    shmap_slots_update(fly, SHMAP_FLY_SLOTS, SHMAP_FLY_TARGET, cand, d2, 4, 0.0f);
+    assert(fly[0].used && fly[1].used && fly[0].placement != fly[1].placement);   /* two flyers, two slots */
+    for (int f = 0; f < 3; f++) shmap_slots_update(fly, SHMAP_FLY_SLOTS, SHMAP_FLY_TARGET, cand, d2, 4, 0.1f);
+    const uint16_t gone[1] = { 2 };
+    const float gd[1] = { 4 };
+    shmap_slots_update(fly, SHMAP_FLY_SLOTS, SHMAP_FLY_TARGET, gone, gd, 1, 0.1f);   /* 1 leaves: it ramps out and holds its slot, 2 stays; nothing else takes the slot yet */
+    assert(fly[0].placement == 1 && fly[0].target == 0 && fly[0].ramp < 1.0f && fly[1].placement == 2 && fly[1].target == 1);
+    for (int f = 0; f < 4; f++) shmap_slots_update(fly, SHMAP_FLY_SLOTS, SHMAP_FLY_TARGET, gone, gd, 1, 0.1f);
+    assert(!fly[0].used);   /* freed through the ramp */
+    /* a vehicle's band: full to 28 m (9.2 wu), 0 at 37 m (12.2 wu), the zoom stretches it */
+    assert(shmap_band_wu(9.0f, 1.0f, SHMAP_VEH_RANGE_FULL, SHMAP_VEH_RANGE_END) == 1.0f && shmap_band_wu(12.2f, 1.0f, SHMAP_VEH_RANGE_FULL, SHMAP_VEH_RANGE_END) == 0.0f);
+    assert(fabsf(shmap_band_wu(10.7f, 1.0f, SHMAP_VEH_RANGE_FULL, SHMAP_VEH_RANGE_END) - 0.5f) < 1e-4f && shmap_band_wu(18.0f, 2.0f, SHMAP_VEH_RANGE_FULL, SHMAP_VEH_RANGE_END) == 1.0f);
+    /* the 64 x 64 flyer mask in 1 KB chunks equals the whole one */
+    static shmap_bits_t b;
+    shmap_clear(&b);
+    const float t0[2] = { 5, 5 }, t1[2] = { 60, 8 }, t2[2] = { 30, 58 };
+    shmap_tri(&b, 64, t0, t1, t2);
+    const shmap_cfg_t cfg = { SHMAP_FLY_SIDE, SHMAP_FLY_SUB, 0.0f };
+    static uint16_t whole[64 * 64], part[8 * 64];
+    const unsigned total = shmap_texture(&b, &cfg, 1.0f, whole);
+    unsigned sum = 0;
+    for (int r = 0; r < 64; r += 8) {
+        sum += shmap_texture_rows(&b, &cfg, 1.0f, r, 8, part);
+        assert(memcmp(part, whole + r * 64, sizeof(part)) == 0);
+    }
+    assert(sum == total && total > 500);
+    assert(whole[30 * 64 + 30] == 0xFFFF && whole[2 * 64 + 2] == 0 && whole[0] == 0);   /* inside the triangle white, outside none, the ring none */
+    /* the 32 x 32 vehicle mask at 2 x 2 samples a texel: half a texel of coverage reads half */
+    static shmap_bits_t v;
+    shmap_clear(&v);
+    for (int j = 20; j < 22; j++) v.row[j] = 0x3ull << 20;   /* one texel (2 x 2 samples) at 10, 10 whole */
+    v.row[24] = 0x1ull << 24;                                   /* one sample of the texel at 12, 12 */
+    static uint16_t tex[32 * 32];
+    const shmap_cfg_t vc = { SHMAP_VEH_SIDE, SHMAP_VEH_SUB, 0.0f };
+    shmap_texture(&v, &vc, 1.0f, tex);
+    assert(tex[10 * 32 + 10] == 0xFFFF && tex[12 * 32 + 12] != 0 && tex[12 * 32 + 12] != 0xFFFF);
+}
+
 int main(void) {
+    test_pools_and_rows();
     test_project_and_basis();
     test_tri_fill();
     test_texture();

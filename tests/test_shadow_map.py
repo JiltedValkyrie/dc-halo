@@ -32,14 +32,15 @@ class WiringTests(unittest.TestCase):
             self.assertNotIn(f'"{word}"', draw)
 
     def test_the_masks_always_draw_bilinear_through_their_own_headers(self):
-        """Lead 2026-11-27: the soft edge IS the bilinear stretch, whatever TEXTURE FILTER says: the headers are compiled once here, never patched by prim_world's mode2."""
-        frame = function("shmap_alloc", self.level)   # compiled once at the load (Parity 2026-11-27), not at the first frame
-        self.assertIn("PVR_FILTER_BILINEAR", frame)
-        self.assertIn("pvr_poly_compile(&shmap_hdr[b][k], &c);", frame)
-        self.assertIn("PVR_BLEND_ZERO", frame)
-        self.assertIn("PVR_BLEND_INVDESTCOLOR", frame)
-        self.assertNotIn("prim_world", function("shmap_draw", self.level))
-        self.assertIn("pvr_prim(&shmap_hdr[x->buf][k], sizeof(shmap_hdr[0][0]));", function("shmap_draw", self.level))
+        """Lead 2026-11-27: the soft edge IS the bilinear stretch, whatever TEXTURE FILTER says: the header is compiled here for each quad (one 32 B header, not 24 kept ones: -736 B of bss, Lead's trim 2026-11-27), never patched by prim_world's mode2."""
+        draw = function("shmap_draw", self.level)
+        self.assertIn("PVR_FILTER_BILINEAR", draw)
+        self.assertIn("pvr_poly_compile(&shmap_hdr, &c);", draw)
+        self.assertIn("PVR_BLEND_ZERO", draw)
+        self.assertIn("PVR_BLEND_INVDESTCOLOR", draw)
+        self.assertNotIn("prim_world", draw)
+        self.assertIn("pvr_prim(&shmap_hdr, sizeof(shmap_hdr));", draw)
+        self.assertNotIn("pvr_poly_compile", function("shmap_pool_vram", self.level))   # the load only takes the textures
 
     def test_flow(self):
         level = self.level
@@ -57,10 +58,11 @@ class WiringTests(unittest.TestCase):
         capture = function("shmap_capture", level)
         self.assertIn("dist2 >= lim * lim", capture)
         self.assertIn("view_to_world(view, pts[i]);", capture)
-        self.assertIn("shmap_vram == 2", capture)   # no VRAM: the cones keep every character
+        self.assertIn("shmap_vram[0] == 2", capture)   # no VRAM: the cones keep every character
         make = function("shmap_make", level)
-        self.assertIn("pvr_txr_load(w->tex, shmap_tex[x->buf][slot], sizeof(w->tex));", make)
-        self.assertIn("SHMAP_ALPHA_SCALE", make)
+        self.assertIn("shmap_upload(0, (unsigned)slot, &w->bits);", make)
+        self.assertIn("pvr_txr_load(w->tex, (char *)shmap_tex[x->buf][slot]", function("shmap_upload", level))   # chunks of 1 KB: the 32 aligned work area, never the whole 8 KB
+        self.assertIn("SHMAP_ALPHA_SCALE", function("shmap_upload", level))
         self.assertIn("SHADOW_LIFT", make)
 
     def test_the_masks_are_taken_at_the_load_and_named_in_the_ledger(self):
@@ -68,14 +70,42 @@ class WiringTests(unittest.TestCase):
         level = self.level
         load = function("shmap_load_vram", level)
         self.assertIn("video_shadow_kept[shadow_setting] != VIDEO_SHADOW_MAP", load)
-        self.assertIn('VRAM LEDGER: SH4DOW MAP masks %s %lu KB, %lu -> %lu KB free', load)
+        self.assertIn('VRAM LEDGER: SH4DOW MAP masks %s, characters %u KB, vehicles %u KB, flyers %u KB, %lu -> %lu KB free', load)
         self.assertEqual(level.count("shmap_load_vram();"), 2)   # the campaign load and the multiplayer load, each before fit_room
         for call in re.finditer(r"shmap_load_vram\(\);[^\n]*\n([^\n]*)", level):
             self.assertIn("fit_room(lazy_reserve)", call.group(1))
-        self.assertIn("shmap_alloc();", function("shmap_frame", level))   # a cutscene load keeps them lazy
+        self.assertIn("shmap_pool_vram(p);", function("shmap_frame", level))   # a cutscene load keeps them lazy
         header = (ROOT / "src/shadow_map.h").read_text(encoding="utf-8")
         self.assertNotIn("__builtin_sqrtf", header)   # SH4ZAM first (Parity 2026-11-27)
         self.assertIn("shz_inv_sqrtf(len2)", header)
+
+    def test_vehicles_and_flyers(self):
+        """Lead + Gouache 2026-11-27: every vehicle's far mesh straight down into a mask (32 x 32 in range, 64 x 64 for a flyer beyond), the box only where a mask is not."""
+        level = self.level
+        header = (ROOT / "src/shadow_map.h").read_text(encoding="utf-8")
+        for text in ("#define SHMAP_VEH_SIDE 32", "#define SHMAP_VEH_SUB 2", "#define SHMAP_FLY_SIDE 64", "#define SHMAP_FLY_SUB 1", "#define SHMAP_VEH_RANGE_FULL 9.2f", "#define SHMAP_VEH_RANGE_END 12.2f",
+                     "#define SHMAP_VEH_TARGET 3", "#define SHMAP_VEH_SLOTS 4", "#define SHMAP_FLY_TARGET 2", "#define SHMAP_FLY_SLOTS 2"):
+            self.assertIn(text, header)
+        cap = function("shmap_veh_capture", level)
+        self.assertIn("if (far && !m->shadow_flyer) return;", cap)   # a ground vehicle beyond 37 m: nothing
+        self.assertIn("draw_regions(m, 1, 0, pl->variant);", cap)   # the far mesh, the walk the WORLD SERIES hero shares
+        self.assertIn("pl->corpse || pl->seated", cap)
+        self.assertIn("shmap_work.vbits[vi]", cap)
+        self.assertIn("(shmap_vcur) shmap_veh_part(m, part); else ws_part(m, part);", level)
+        make = function("shmap_veh_make", level)
+        self.assertIn("SHMAP_VEH_DROP", make)   # the floor looked for 400 wu down: a flyer is high
+        self.assertIn("shadow_intensity(1e30f,", make)   # no size fade: a distant flyer keeps its shadow
+        self.assertNotIn("fraction * ", make)   # no height fade
+        draw = function("shmap_draw", level)
+        self.assertIn("p == 1 && !x->fly ? shmap_band_wu(x->dist, zoom, SHMAP_VEH_RANGE_FULL, SHMAP_VEH_RANGE_END) : 1.0f", draw)   # ground vehicles fade 28 -> 37 m, flyers never
+        shadows = function("draw_shadows", level)
+        self.assertIn("box_keep = 1.0f - shmap_sl[vs].ramp;", shadows)
+        self.assertIn("intensity * fade * box_keep", shadows)
+        self.assertIn("if (!count) { shmap_draw(); return; }", shadows)
+        for tag in ("banshee", "c_dropship", "pelican", "phantom", "fighterbomber"):
+            self.assertIn(tag, level[level.index("m->shadow_flyer = !strncmp"):level.index("m->shadow_flyer = !strncmp") + 600])
+        load = function("shmap_load_vram", level)
+        self.assertIn("need[1] |= models[i].shadow_vehicle; need[2] |= models[i].shadow_flyer;", load)
 
     def test_costs_and_docs(self):
         header = (ROOT / "src/shadow_map.h").read_text(encoding="utf-8")

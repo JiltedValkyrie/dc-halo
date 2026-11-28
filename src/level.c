@@ -7187,6 +7187,8 @@ typedef struct {
     uint8_t cine_hero;   /* cine_hero_name: CUTSCENE DETAIL's say in a scene that loads its own */
     uint8_t shadow_crew, shadow_johnson, shadow_hostile, shadow_lifepod;   /* shadow_model_flags: SHADOW_CREW_*, cinematics\johnson, an enemy model, the lifepod (shadow.h shadow_actor_t) */
     uint8_t shadow_hero;        /* shadow_hero_kind: 1 Keyes (the captain), 2 marine_armored (Johnson with placement variant 100); the Chief is m->chief */
+    uint8_t shadow_flyer;       /* shadow_model_flags: Banshee, dropship, Pelican, Phantom, Longsword: SH4DOW MAP keeps their shadow at any distance and height */
+    uint8_t shadow_vehicle;     /* shadow_model_flags: a vehicles\\ tag (SH4DOW MAP's near pool is taken at the load when the level has one) */
     uint8_t shadow_box;         /* #151 shadow_model_flags: scenery that casts a vehicle's feathered box (the x70 Longsword, created as scenery: placement kind 0) */
     uint8_t cine_twin;          /* #151 shadow_model_flags: a non-character whose base maps have cutscene twins (hero512_plan tiers 3 / 4: the x70 Longsword, the destroyed ring) */
     uint8_t card_tried;         /* impostors.pak looked up (load_cards) */
@@ -7335,7 +7337,7 @@ static void shadow_proxy_attach(model_t *m) {
     fclose(f);
 }
 static void shadow_model_flags(model_t *m, const char *name) {
-    m->shadow_crew = m->shadow_johnson = m->shadow_hostile = m->shadow_lifepod = m->shadow_box = m->cine_twin = 0;
+    m->shadow_crew = m->shadow_johnson = m->shadow_hostile = m->shadow_lifepod = m->shadow_box = m->cine_twin = m->shadow_flyer = m->shadow_vehicle = 0;
     m->ws_head_nodes = 0;
     if (!name) return;
     m->shadow_crew = !strncmp(name, "characters\\crewman\\", 19) ? SHADOW_CREW_CREWMAN : !strncmp(name, "characters\\pilot\\", 17) ? SHADOW_CREW_PILOT :
@@ -7345,6 +7347,9 @@ static void shadow_model_flags(model_t *m, const char *name) {
                         !strncmp(name, "characters\\hunter", 17) || !strncmp(name, "characters\\flood", 16) || !strncmp(name, "characters\\sentinel", 19) ||
                         !strncmp(name, "characters\\engineer", 19);
     m->shadow_lifepod = !strncmp(name, "vehicles\\lifepod\\lifepod", 24);
+    m->shadow_vehicle = !strncmp(name, "vehicles\\", 9);
+    m->shadow_flyer = !strncmp(name, "vehicles\\banshee\\", 17) || !strncmp(name, "vehicles\\c_dropship\\", 20) || !strncmp(name, "vehicles\\pelican\\pelican", 25) ||
+                      !strncmp(name, "vehicles\\phantom\\", 17) || !strncmp(name, "vehicles\\fighterbomber\\", 23);   /* SH4DOW MAP: the flying vehicles keep their shadow at any distance and height (Lead 2026-11-27) */
 #if !DCE_MULTIPLAYER   /* #151: x70 is campaign only; the MP flags stay 0 */
     m->shadow_box = !strcmp(name, "vehicles\\fighterbomber\\fighterbomber");   /* #151: x70 creates fighter_hangar as scenery; OpenCE shadows every object (render_object_shadows), the box stands in */
     m->cine_twin = m->shadow_box || !strcmp(name, "scenery\\halo_destroyed\\halo_destroyed");   /* #151: the d40 bake gives their base maps twins (convert_bitmaps CINE_TWIN_BITMAPS) */
@@ -7794,7 +7799,6 @@ static ws_walk_t ws_tmp __attribute__((aligned(32)));   /* 32 aligned: shmap_wor
 static ws_hero_t ws_hero[WS_HEROES];
 static uint32_t ws_hero_count;
 static uint8_t shadow_map_on;   /* menu.h video_shadow_kept == VIDEO_SHADOW_MAP: SH4DOW MAP (shmap_*) */
-static uint8_t shmap_cand_n;     /* this frame's SH4DOW MAP candidates (shmap_capture) */
 static uint8_t shadow_mesh_mode;   /* menu.h video_shadow_mesh of OBJECT SHADOWS: 1 WORLD SERIES (LOW), 2 (HIGH) */
 #define WS_SELF_CAST 1             /* WORLD SERIES: the body receives the volumes too (user 2026-10-23); 0 = the floor and the world only */
 #define MESH_WORLD_SERIES (shadow_mesh_mode == 1 || shadow_mesh_mode == 2)   /* Brooks' look: WS_SHADE_MIN, ws_tint */
@@ -17000,6 +17004,71 @@ static gpu_texture *hero512_pick(int base, gpu_texture *t) {
     return t;
 }
 
+/* One vertex of a far mesh part in view space (draw_part's node blend: node0 x weight0 + node1 x (1 - weight0) of a skinned part), shared by ws_part and shmap_veh_part. *loaded: the node
+ * whose matrix is in XMTRX (-1 none). Returns node 0 (the bind cell key's node). */
+static unsigned part_view_vertex(const model_t *m, const uint8_t *vb, int *loaded, float view[3]) {
+    const draw_ctx_t *c = &draw_ctx;
+    const float *vs = (const float *)vb;
+    unsigned n0 = 0, n1 = 0;
+    float w = 1.0f;
+    if (c->skinned) {
+        n0 = vb[20]; n1 = vb[21];
+        w = *(const uint16_t *)(vb + 22) * (1.0f / 32767.0f);
+        if (n0 >= m->nodes) n0 = 0;
+        if (n1 >= m->nodes) n1 = n0;
+    }
+    if ((int)n0 != *loaded) {
+        shz_xmtrx_load_3x4(&c->node[n0]);
+        *loaded = (int)n0;
+    }
+    shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(vs[0], vs[1], vs[2]));
+    if (w < 0.999f && n1 != n0) {
+        shz_vec4_t v4 = shz_vec4_init(vs[0], vs[1], vs[2], 1.0f);
+        shz_vec3_t q = shz_vec3_init(shz_vec4_dot(c->row[n1][0], v4), shz_vec4_dot(c->row[n1][1], v4), shz_vec4_dot(c->row[n1][2], v4));
+        p = shz_vec3_add(shz_vec3_scale(p, w), shz_vec3_scale(q, 1.0f - w));
+    }
+    view[0] = p.x; view[1] = p.y; view[2] = p.z;
+    return n0;
+}
+/* SH4DOW MAP, a vehicle's mask (shmap_veh_capture): one opaque part of its far mesh straight into the sample grid. Each vertex as ws_part blends it (view space), then onto the world's x, y
+ * and the grid (packed 16 + 16 bits, 1 / 128 sample, +128 so a vertex a little outside the quad keeps its sign: xf_argb is the part's scratch), and each triangle is filled by shmap_tri. No weld,
+ * no storage: the far mesh's own triangles, both faces (the union is the shadow). */
+typedef struct { shmap_bits_t *bits; float x0, y0, scale; int grid; } shmap_vcap_t;
+static const shmap_vcap_t *shmap_vcur;
+static void shmap_veh_part(const model_t *m, const uint8_t *part) {
+    uint32_t first_vertex, vertex_count, first_index, index_count;
+    memcpy(&first_vertex, part + 4, 4);
+    memcpy(&vertex_count, part + 8, 4);
+    memcpy(&first_index, part + 12, 4);
+    memcpy(&index_count, part + 16, 4);
+    const shmap_vcap_t *v = shmap_vcur;
+    const uint8_t *src = m->data + m->off[7] + first_vertex * 24;
+    int loaded = -1;
+    for (uint32_t i = 0; i < vertex_count; i++) {
+        const uint8_t *vb = src + i * 24;
+        float view[3];
+        part_view_vertex(m, vb, &loaded, view);
+        float world[3];
+        view_to_world(view, world);
+        float sx = (world[0] - v->x0) * v->scale + 128.0f, sy = (world[1] - v->y0) * v->scale + 128.0f;
+        sx = sx < 0.0f ? 0.0f : sx > 511.0f ? 511.0f : sx;
+        sy = sy < 0.0f ? 0.0f : sy > 511.0f ? 511.0f : sy;
+        xf_argb[i] = (uint32_t)(sx * 128.0f) << 16 | (uint32_t)(sy * 128.0f);
+    }
+    const uint16_t *idx = (const uint16_t *)(m->data + m->off[8]) + first_index;
+    for (uint32_t i = 0; i + 2 < index_count; i += 3) {
+        const uint32_t a = idx[i], b = idx[i + 1], cc = idx[i + 2];
+        if (a >= vertex_count || b >= vertex_count || cc >= vertex_count) continue;
+        float p[3][2];
+        const uint32_t k[3] = { xf_argb[a], xf_argb[b], xf_argb[cc] };
+        for (int e = 0; e < 3; e++) {
+            p[e][0] = (float)(k[e] >> 16) * (1.0f / 128.0f) - 128.0f;
+            p[e][1] = (float)(k[e] & 0xFFFFu) * (1.0f / 128.0f) - 128.0f;
+        }
+        shmap_tri(v->bits, v->grid, p[0], p[1], p[2]);
+    }
+}
+
 /* WORLD SERIES: one opaque part of the far mesh into ws_cur. View space positions only (draw_part's node blend), welded by the vertex's bind position so a
  * texture seam is no wall.  The whole posed body is ONE closed volume: assigning a triangle to its first corner's bone cut the skin at every blend seam,
  * making open limb prisms that the PVR modifier parity rendered as long strips.  The part's scratch is xf's (xf_out is unused here, xf_argb the welded id),
@@ -17011,31 +17080,13 @@ static void ws_part(const model_t *m, const uint8_t *part) {
     memcpy(&first_index, part + 12, 4);
     memcpy(&index_count, part + 16, 4);
     if (ws_cur->full) return;   /* a limit was hit (sm_light then returns 0 and the hero keeps its limb prisms): the rest of the mesh is walked for nothing. The Halo 2 Chief's 4253 vertices fill the 192 of SM_MAX_VERTS in the first part */
-    const draw_ctx_t *c = &draw_ctx;
     const uint8_t *src = m->data + m->off[7] + first_vertex * 24;
     int loaded = -1;
     for (uint32_t i = 0; i < vertex_count; i++) {
         const uint8_t *vb = src + i * 24;
         const float *vs = (const float *)vb;
-        unsigned n0 = 0, n1 = 0;
-        float w = 1.0f;
-        if (c->skinned) {   /* two node blend: node0 * weight0 + node1 * (1 - weight0) */
-            n0 = vb[20]; n1 = vb[21];
-            w = *(const uint16_t *)(vb + 22) * (1.0f / 32767.0f);
-            if (n0 >= m->nodes) n0 = 0;
-            if (n1 >= m->nodes) n1 = n0;
-        }
-        if ((int)n0 != loaded) {
-            shz_xmtrx_load_3x4(&c->node[n0]);
-            loaded = (int)n0;
-        }
-        shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(vs[0], vs[1], vs[2]));
-        if (w < 0.999f && n1 != n0) {
-            shz_vec4_t v4 = shz_vec4_init(vs[0], vs[1], vs[2], 1.0f);
-            shz_vec3_t q = shz_vec3_init(shz_vec4_dot(c->row[n1][0], v4), shz_vec4_dot(c->row[n1][1], v4), shz_vec4_dot(c->row[n1][2], v4));
-            p = shz_vec3_add(shz_vec3_scale(p, w), shz_vec3_scale(q, 1.0f - w));
-        }
-        const float view[3] = { p.x, p.y, p.z };
+        float view[3];
+        const unsigned n0 = part_view_vertex(m, vb, &loaded, view);
         float key[3];
         sm_cell_key(ws_cur->cell, n0, vs, key);   /* the bind position, or the node's cell of it (a clustered walk) */
         const int id = sm_vertex(ws_cur, key, view);
@@ -17137,8 +17188,8 @@ static void draw_regions(const model_t *m, int lod, int translucent, int variant
             wdiag_note(m, part, shader, lod, translucent);   /* #371: weapons only, once a part a load, PARITYTEST / SERIAL LOG FULL images */
             if (m == beam_only_m && !cinema_mode && !(shader >= 0 && shader < 32 && (m->beam_far >> shader & 1u))) continue;   /* #408: past the body's reach: the beam alone */
             if (draw_hide_mask && shader >= 0 && shader < 32 && (draw_hide_mask >> shader & 1u)) continue;   /* interior_hide_mask */
-            if (ws_cur) {   /* WORLD SERIES (ws_capture): the far mesh's opaque parts into the hero's shadow mesh, nothing drawn */
-                if (shader >= 0 && shader < m->shaders && m->kind[shader] == 0 && (cinema_mode || !(part_flags & PART_CINEMATIC_ONLY))) ws_part(m, part);
+            if (ws_cur || shmap_vcur) {   /* WORLD SERIES (ws_capture): the far mesh's opaque parts into the hero's shadow mesh, nothing drawn; SH4DOW MAP (shmap_veh_capture): into a vehicle's sample grid */
+                if (shader >= 0 && shader < m->shaders && m->kind[shader] == 0 && (cinema_mode || !(part_flags & PART_CINEMATIC_ONLY))) { if (shmap_vcur) shmap_veh_part(m, part); else ws_part(m, part); }
                 continue;
             }
             if (bump_pass_on) {   /* DREAMCAST MAGIC (dc-halo-40): the viewer's bump pass over the Halo 2 Chief and his SMG: only the bump shaders' parts, one bump header per part */
@@ -17489,49 +17540,73 @@ static int ws_capture(const model_t *m, const placement_t *pl, uint32_t placemen
  * the floor under them (shadow_map.h), drawn as one flat quad each, weighted by distance with the foot cones taking the rest (1 - weight). Floor only, no self shadow, no depth map, no
  * volume. DEPARTURE / ADDITION (OpenCE has no map shadow; the light stays OpenCE's shadow vector, object_lights.c:2392-2413). Capture: the opaque pass (draw_ctx is the pose) walks
  * the proxy into the world; the work area is ws_tmp's (the volume values that use it are off when this is on). Build + upload + draw: draw_shadows. */
-#define SHMAP_PTS 96     /* proxy vertices a candidate keeps (the proxy has 78) */
+#define SHMAP_PTS 80     /* proxy vertices a candidate keeps (the proxy has 78) */
 #define SHMAP_TRIS 160   /* proxy triangles (152) */
+#define SHMAP_POOLS 3    /* 0 the characters (16 x 16), 1 the vehicles in range (32 x 32), 2 the flyers beyond it (64 x 64): shadow_map.h */
+#define SHMAP_ALL_SLOTS (SHMAP_SLOTS + SHMAP_VEH_SLOTS + SHMAP_FLY_SLOTS)
+#define SHMAP_VCANDS (SHMAP_VEH_SLOTS + SHMAP_FLY_SLOTS)
+#define SHMAP_VEH_DROP 400.0f   /* wu: how far under a vehicle the floor is looked for (a flyer is up high; shadow_prepare's ray is 4 radii) */
 typedef struct {
-    uint16_t tex[SHMAP_SIDE * SHMAP_SIDE];   /* 512 B at offset 0: the 32 aligned upload source */
-    shmap_bits_t bits;                       /* 512 B, 8 aligned: uint64 rows */
+    uint16_t tex[512];                       /* 1 KB at offset 0, 32 aligned: the upload chunk (a 16 x 16 mask whole, a 32 x 32 in two, a 64 x 64 in eight) */
+    shmap_bits_t bits;                       /* 512 B, 8 aligned: uint64 rows; a character's grid */
     uint16_t tris[SHMAP_TRIS * 3];
-    float pts[SHMAP_SLOTS][SHMAP_PTS][3];    /* world space, a candidate each */
+    float pts[SHMAP_SLOTS][SHMAP_PTS][3];    /* the characters' posed proxies, world space, a candidate each */
+    shmap_bits_t vbits[SHMAP_VCANDS];        /* the vehicles' grids, filled in the opaque pass (the far mesh is walked once there) */
 } shmap_work_t;
 _Static_assert(sizeof(shmap_work_t) <= sizeof(ws_walk_t), "SH4DOW MAP's work area fits ws_tmp");
-_Static_assert(offsetof(shmap_work_t, bits) % 8 == 0 && offsetof(shmap_work_t, pts) % 4 == 0, "SH-4: uint64 rows on 8, floats on 4");
+_Static_assert(offsetof(shmap_work_t, bits) % 8 == 0 && offsetof(shmap_work_t, vbits) % 8 == 0 && offsetof(shmap_work_t, pts) % 4 == 0, "SH-4: uint64 rows on 8, floats on 4");
 #define shmap_work (*(shmap_work_t *)&ws_tmp)
-typedef struct { uint16_t placement; uint8_t valid, buf; uint32_t frame; float dist; float quad[4][3]; float colour[3], intensity; } shmap_x_t;   /* a slot's last build: its quad (world), colour, base darkness */
-static uint16_t shmap_cand_id[SHMAP_SLOTS];
-static float shmap_cand_d2[SHMAP_SLOTS];
-static shmap_state_t shmap_st;
-static shmap_x_t shmap_x[SHMAP_SLOTS];
-static pvr_ptr_t shmap_tex[2][SHMAP_SLOTS];       /* 512 B each, the frame's buffer alternates (the PVR still reads last frame's while this one is written) */
-static pvr_poly_hdr_t shmap_hdr[2][SHMAP_SLOTS];
-static uint8_t shmap_vram;                        /* 0 not tried, 1 12 x 512 B allocated, 2 no VRAM: the cones keep every character */
+typedef struct { uint8_t base, slots, target, side, sub; } shmap_pool_t;
+static const shmap_pool_t shmap_pool[SHMAP_POOLS] = {
+    { 0, SHMAP_SLOTS, SHMAP_TARGET, SHMAP_SIDE, SHMAP_SUB },
+    { SHMAP_SLOTS, SHMAP_VEH_SLOTS, SHMAP_VEH_TARGET, SHMAP_VEH_SIDE, SHMAP_VEH_SUB },
+    { SHMAP_SLOTS + SHMAP_VEH_SLOTS, SHMAP_FLY_SLOTS, SHMAP_FLY_TARGET, SHMAP_FLY_SIDE, SHMAP_FLY_SUB },
+};
+typedef struct { uint16_t placement; uint8_t valid, buf, fly; uint32_t frame; float dist; float quad[4][3]; float colour[3], intensity; } shmap_x_t;   /* a slot's last build: its quad (world), colour, base darkness */
+typedef struct { float x0, y0, half, cz; } shmap_vc_t;   /* a vehicle candidate's quad: the south west corner and the half side, world */
+typedef struct { float centre[3], hit[3], normal[3]; uint8_t ok, valid; } shmap_ray_t;   /* a vehicle slot's floor, kept while it stays put (1 cm) */
+static uint16_t shmap_cand_id[SHMAP_ALL_SLOTS];   /* a pool's candidates at its base: nearest not sorted yet */
+static float shmap_cand_d2[SHMAP_ALL_SLOTS];
+static uint8_t shmap_cand_n[SHMAP_POOLS];
+static shmap_vc_t shmap_vc[SHMAP_VCANDS];         /* from the near pool's first candidate on */
+static shmap_ray_t shmap_vray[SHMAP_VCANDS];      /* by slot, the near pool's first on */
+static shmap_slot_t shmap_sl[SHMAP_ALL_SLOTS];
+static shmap_x_t shmap_x[SHMAP_ALL_SLOTS];
+static pvr_ptr_t shmap_tex[2][SHMAP_ALL_SLOTS];   /* 512 B / 2 KB / 8 KB each, the frame's buffer alternates (the PVR still reads last frame's while this one is written) */
+static pvr_poly_hdr_t shmap_hdr __attribute__((aligned(32)));   /* the quad being sent: compiled in shmap_draw from its slot's texture (24 kept headers were 768 B of bss) */
+static uint8_t shmap_vram[SHMAP_POOLS];           /* 0 not tried, 1 allocated, 2 no VRAM: the characters keep their cones, the vehicles their box */
 static uint64_t shmap_last_us;
 static uint32_t shmap_us, shmap_builds;           /* VERBOSE row SHADOW MAP: the build + upload time and count since the last row */
 static void shmap_forget(void) {
-    memset(&shmap_st, 0, sizeof(shmap_st));
+    memset(shmap_sl, 0, sizeof(shmap_sl));
     memset(shmap_x, 0, sizeof(shmap_x));
+    memset(shmap_vray, 0, sizeof(shmap_vray));
     memset(shmap_tex, 0, sizeof(shmap_tex));
-    shmap_vram = 0;
-    shmap_cand_n = 0;
+    memset(shmap_vram, 0, sizeof(shmap_vram));
+    memset(shmap_cand_n, 0, sizeof(shmap_cand_n));
     shmap_last_us = 0;
     shmap_us = shmap_builds = 0;
 }
+/* The candidate row a caster takes in pool p's list: a free one, else the farthest it is nearer than; -1: none (the list holds nearer ones). The list is the pool's slots long. */
+static int shmap_cand_take(unsigned p, float dist2) {
+    const unsigned base = shmap_pool[p].base, n = shmap_pool[p].slots;
+    unsigned c;
+    if (shmap_cand_n[p] < n) c = shmap_cand_n[p]++;
+    else {
+        c = 0;
+        for (unsigned i = 1; i < n; i++) if (shmap_cand_d2[base + i] > shmap_cand_d2[base + c]) c = i;
+        if (dist2 >= shmap_cand_d2[base + c]) return -1;
+    }
+    shmap_cand_d2[base + c] = dist2;
+    return (int)c;
+}
 static void shmap_capture(const model_t *m, uint32_t placement, float dist2) {
-    if (!shadow_map_on || shmap_vram == 2 || !draw_ctx.skinned || !m->proxy.nv || m->proxy.nv > SHMAP_PTS || m->proxy.nt > SHMAP_TRIS) return;
+    if (!shadow_map_on || shmap_vram[0] == 2 || !draw_ctx.skinned || !m->proxy.nv || m->proxy.nv > SHMAP_PTS || m->proxy.nt > SHMAP_TRIS) return;
     const float lim = SHMAP_RANGE_END * reflection_zoom();
     if (dist2 >= lim * lim) return;
-    unsigned c;
-    if (shmap_cand_n < SHMAP_SLOTS) c = shmap_cand_n++;
-    else {   /* full: the farthest candidate goes when this one is nearer */
-        c = 0;
-        for (unsigned i = 1; i < SHMAP_SLOTS; i++) if (shmap_cand_d2[i] > shmap_cand_d2[c]) c = i;
-        if (dist2 >= shmap_cand_d2[c]) return;
-    }
+    const int c = shmap_cand_take(0, dist2);
+    if (c < 0) return;
     shmap_cand_id[c] = (uint16_t)placement;
-    shmap_cand_d2[c] = dist2;
     float (*pts)[3] = shmap_work.pts[c];
     const draw_ctx_t *dc = &draw_ctx;
     int loaded = -1;
@@ -17545,6 +17620,41 @@ static void shmap_capture(const model_t *m, uint32_t placement, float dist2) {
         const float view[3] = { p.x, p.y, p.z };
         view_to_world(view, pts[i]);
     }
+}
+/* A vehicle's mask (the opaque pass: draw_ctx is its pose): its far mesh walked straight into the sample grid (shmap_veh_part), the hull's footprint on the world axes the quad.
+ * Any vehicle in range takes the near pool, a flyer beyond it the far one (64 x 64); a vehicle never takes a character slot. */
+static void shmap_veh_capture(const model_t *m, const placement_t *pl, uint32_t placement, float dist2) {
+    if (!shadow_map_on || pl->corpse || pl->seated) return;
+    const float lim = SHMAP_VEH_RANGE_END * reflection_zoom();
+    const int far = dist2 >= lim * lim;
+    if (far && !m->shadow_flyer) return;
+    const unsigned p = far ? 2u : 1u;
+    if (shmap_vram[p] == 2) return;
+    const int c = shmap_cand_take(p, dist2);
+    if (c < 0) return;
+    shmap_cand_id[shmap_pool[p].base + c] = (uint16_t)placement;
+    const unsigned vi = shmap_pool[p].base + (unsigned)c - SHMAP_SLOTS;
+    const float *r = pl->r, s = pl->scale;
+    float lc[3], h[3], centre[3], half = 0.0f;
+    for (int a = 0; a < 3; a++) {
+        lc[a] = 0.5f * (m->lo[a] + m->hi[a]) * s;
+        h[a] = 0.5f * (m->hi[a] - m->lo[a]) * s;
+    }
+    for (int a = 0; a < 3; a++) centre[a] = pl->pos[a] + r[3 * a] * lc[0] + r[3 * a + 1] * lc[1] + r[3 * a + 2] * lc[2];
+    for (int a = 0; a < 2; a++) {   /* the oriented box's footprint on world x, y: the larger half extent squares the quad */
+        const float e = shz_fabsf(r[3 * a]) * h[0] + shz_fabsf(r[3 * a + 1]) * h[1] + shz_fabsf(r[3 * a + 2]) * h[2];
+        if (e > half) half = e;
+    }
+    half *= SHMAP_VEH_PAD;
+    if (!(half > 0.01f)) { shmap_cand_n[p]--; return; }
+    const int grid = shmap_pool[p].side * shmap_pool[p].sub;
+    shmap_vcap_t cap = { &shmap_work.vbits[vi], centre[0] - half, centre[1] - half, (float)grid / (2.0f * half), grid };
+    shmap_vc[vi] = (shmap_vc_t){ cap.x0, cap.y0, half, centre[2] };
+    shmap_clear(cap.bits);
+    shmap_vcur = &cap;
+    shield_swap.m = NULL;   /* no build_ctx here: the swap left by the last draw is not this model's */
+    draw_regions(m, 1, 0, pl->variant);
+    shmap_vcur = NULL;
 }
 
 /* A biped's idle: its graph's base animation at the placement's time, down the graph's tree, onto the model's nodes. */
@@ -20608,6 +20718,8 @@ static void draw_models(int translucent) {
         if (!translucent && shadow_map_on && m->character && !pl->corpse && !pl->vehicle && shadow_caster(m, pl) && !pl->seated &&
             !(pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && actor_vehicle[pl->actor]))
             shmap_capture(m, placement_order[k].i, dist2);   /* SH4DOW MAP: the nearest in range, their posed proxies in the world */
+        if (!translucent && shadow_map_on && (pl->vehicle || pl->kind == SHADOW_KIND_VEHICLE || m->shadow_box) && shadow_caster(m, pl))
+            shmap_veh_capture(m, pl, placement_order[k].i, dist2);   /* ... a vehicle: its far mesh straight down into a sample grid (a flyer at any distance) */
         if (m->ta) texanim_object(m, pl, placement_order[k].i);   /* texanim.h: this object's function values for its animated shaders */
         lock_pl = m->lock_light ? pl : NULL;   /* #380: the door whose lock strip draw_regions colours */
         uint32_t tris_before = frame_triangles;
@@ -24754,64 +24866,74 @@ static unsigned fairy_layers(const fairy_figure_t *f, const float room[3], fairy
     return n;
 }
 
-/* SH4DOW MAP, once a frame (draw_shadows' start): the 12 textures once, then the slots (who holds a mask, how much of it shows: shadow_map.h shmap_update). dt is the wall clock, capped. */
-static void shmap_alloc(void) {
-    if (shmap_vram == 0) {
-        shmap_vram = 1;
-        for (unsigned b = 0; b < 2 && shmap_vram == 1; b++)
-            for (unsigned k = 0; k < SHMAP_SLOTS; k++) {
-                shmap_tex[b][k] = pvr_mem_malloc(SHMAP_SIDE * SHMAP_SIDE * 2);
-                if (!shmap_tex[b][k]) { shmap_vram = 2; break; }
-                pvr_poly_cxt_t c;
-                pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, SHMAP_SIDE, SHMAP_SIDE, shmap_tex[b][k], PVR_FILTER_BILINEAR);
-                c.gen.culling = PVR_CULLING_NONE;
-                c.depth.write = PVR_DEPTHWRITE_DISABLE;
-                c.blend.src = PVR_BLEND_ZERO;
-                c.blend.dst = PVR_BLEND_INVDESTCOLOR;   /* the shadow textures' blend (shadow_upload): white = full shadow */
-                c.txr.env = PVR_TXRENV_MODULATE;
-                c.txr.uv_clamp = PVR_UVCLAMP_UV;
-                pvr_poly_compile(&shmap_hdr[b][k], &c);
-            }
-        if (shmap_vram == 2) printf("SHADOW MAP: no VRAM for 12 x 512 B, the foot cones only\n");   /* the cones keep every character (the textures taken stay with the level) */
-    }
-}
-/* At the load (video_setup has set the setting; before the fit pass, so fit_room counts the real free VRAM and the lazy reserve stays): the 12 masks, 6 KB, named in the VRAM LEDGER.
- * A cutscene load keeps them lazy (shmap_frame), as a value that is not SH4DOW MAP never takes them. */
-static int shadow_setting = -1;   /* the OBJECT SHADOWS value video_apply_options set (shmap_load_vram reads it) */
-static void shmap_load_vram(void) {
-    if (cinema_mode || shmap_vram || shadow_setting < 0 || video_shadow_kept[shadow_setting] != VIDEO_SHADOW_MAP) return;
-    const unsigned long before = (unsigned long)pvr_mem_available();
-    shmap_alloc();
-    printf("VRAM LEDGER: SH4DOW MAP masks %s %lu KB, %lu -> %lu KB free\n", shmap_vram == 1 ? "taken" : "NO VRAM", (unsigned long)(SHMAP_SLOTS * 2u * SHMAP_SIDE * SHMAP_SIDE * 2u / 1024u), before / 1024u, (unsigned long)(pvr_mem_available() / 1024u));
+/* SH4DOW MAP, once a frame (draw_shadows' start): a pool's textures once (the characters' at once, a vehicle pool's when its first candidate shows), then the slots (who holds a mask, how much
+ * of it shows: shadow_map.h shmap_slots_update). dt is the wall clock, capped. */
+static void shmap_pool_vram(unsigned p) {
+    const shmap_pool_t *pp = &shmap_pool[p];
+    shmap_vram[p] = 1;
+    for (unsigned b = 0; b < 2 && shmap_vram[p] == 1; b++)
+        for (unsigned k = pp->base; k < (unsigned)pp->base + pp->slots; k++) {
+            shmap_tex[b][k] = pvr_mem_malloc(pp->side * pp->side * 2);
+            if (!shmap_tex[b][k]) { shmap_vram[p] = 2; break; }
+        }
+    if (shmap_vram[p] == 2)   /* no VRAM: the characters keep their cones, a vehicle its box (the textures taken stay with the level) */
+        printf("SHADOW MAP: no VRAM for pool %u, 2 x %u x %u B\n", p, (unsigned)pp->slots, (unsigned)pp->side * pp->side * 2u);
 }
 static void shmap_frame(void) {
     if (!shadow_map_on) return;
-    shmap_alloc();
-    if (shmap_vram != 1) return;
+    for (unsigned p = 0; p < SHMAP_POOLS; p++)
+        if (!shmap_vram[p] && (p == 0 || shmap_cand_n[p])) shmap_pool_vram(p);
     const uint64_t now = timer_us_gettime64();
     float dt = shmap_last_us ? (float)(now - shmap_last_us) * 1.0e-6f : 0.0f;
     shmap_last_us = now;
     if (dt > 0.1f) dt = 0.1f;
-    uint16_t id[SHMAP_SLOTS];
-    float d2[SHMAP_SLOTS];
-    unsigned n = 0;
-    for (unsigned i = 0; i < shmap_cand_n; i++) {   /* nearest first (insertion, at most 6) */
-        unsigned j = n++;
-        for (; j > 0 && d2[j - 1] > shmap_cand_d2[i]; j--) { id[j] = id[j - 1]; d2[j] = d2[j - 1]; }
-        id[j] = shmap_cand_id[i];
-        d2[j] = shmap_cand_d2[i];
+    for (unsigned p = 0; p < SHMAP_POOLS; p++) {
+        if (shmap_vram[p] != 1) continue;
+        const shmap_pool_t *pp = &shmap_pool[p];
+        uint16_t id[SHMAP_SLOTS];
+        float d2[SHMAP_SLOTS];
+        unsigned n = 0;
+        for (unsigned i = 0; i < shmap_cand_n[p]; i++) {   /* nearest first (insertion, at most 6) */
+            unsigned j = n++;
+            for (; j > 0 && d2[j - 1] > shmap_cand_d2[pp->base + i]; j--) { id[j] = id[j - 1]; d2[j] = d2[j - 1]; }
+            id[j] = shmap_cand_id[pp->base + i];
+            d2[j] = shmap_cand_d2[pp->base + i];
+        }
+        shmap_slots_update(&shmap_sl[pp->base], pp->slots, pp->target, id, d2, n, dt);
+        for (unsigned k = pp->base; k < (unsigned)pp->base + pp->slots; k++) {
+            if (!shmap_sl[k].used) shmap_x[k].valid = 0;
+            else if (shmap_x[k].placement != shmap_sl[k].placement) { shmap_x[k].valid = 0; shmap_x[k].placement = shmap_sl[k].placement; }
+        }
     }
-    shmap_update(&shmap_st, id, d2, n, dt);
-    for (unsigned k = 0; k < SHMAP_SLOTS; k++) {
-        if (!shmap_st.slot[k].used) shmap_x[k].valid = 0;
-        else if (shmap_x[k].placement != shmap_st.slot[k].placement) { shmap_x[k].valid = 0; shmap_x[k].placement = shmap_st.slot[k].placement; }
+}
+/* The slot (global) a placement holds in pool p, -1 none. */
+static int shmap_slot_find(unsigned p, uint16_t placement) {
+    for (unsigned k = shmap_pool[p].base; k < (unsigned)shmap_pool[p].base + shmap_pool[p].slots; k++)
+        if (shmap_sl[k].used && shmap_sl[k].placement == placement) return (int)k;
+    return -1;
+}
+/* A character's mask weight (the cones take 1 - this): its slot's ramp x the distance band. */
+static float shmap_char_weight(int slot, float dist, float zoom) {
+    return slot < 0 ? 0.0f : shmap_sl[slot].ramp * shmap_band(dist, zoom);
+}
+/* The mask grid into a slot's other buffer (a 16 x 16 whole, bigger ones in chunks of the work area's tex), then that buffer is the one drawn. */
+static void shmap_upload(unsigned p, unsigned slot, const shmap_bits_t *bits) {
+    shmap_work_t *w = &shmap_work;
+    const shmap_cfg_t cfg = { shmap_pool[p].side, shmap_pool[p].sub, 0.0f };
+    const int rows = (int)(sizeof(w->tex) / sizeof(w->tex[0])) / cfg.side;
+    shmap_x_t *x = &shmap_x[slot];
+    x->buf ^= 1;
+    for (int r = 0; r < cfg.side; r += rows) {
+        const int n = rows < cfg.side - r ? rows : cfg.side - r;
+        shmap_texture_rows(bits, &cfg, SHMAP_ALPHA_SCALE, r, n, w->tex);
+        pvr_txr_load(w->tex, (char *)shmap_tex[x->buf][slot] + (unsigned)(r * cfg.side) * 2u, (unsigned)(n * cfg.side) * 2u);
     }
 }
 /* One caster's mask: the proxy's triangles projected along the light onto the floor plane (hit, normal), filled, uploaded to the slot's other buffer, its world quad kept for shmap_draw. */
 static void shmap_make(int slot, uint32_t placement, const float hit[3], const float normal[3], const float light[3], const float colour[3], float intensity, float dist) {
     unsigned c = 0;
-    while (c < shmap_cand_n && shmap_cand_id[c] != placement) c++;
-    if (c >= shmap_cand_n || shmap_vram != 1 || slot < 0) return;
+    while (c < shmap_cand_n[0] && shmap_cand_id[c] != placement) c++;
+    if (c >= shmap_cand_n[0] || shmap_vram[0] != 1 || slot < 0) return;
     const model_t *m = &models[placements[placement].model];
     shmap_work_t *w = &shmap_work;
     const uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
@@ -24824,10 +24946,8 @@ static void shmap_make(int slot, uint32_t placement, const float hit[3], const f
     const float plane[3] = { hit[0] + normal[0] * SHADOW_LIFT, hit[1] + normal[1] * SHADOW_LIFT, hit[2] + normal[2] * SHADOW_LIFT };
     shmap_quad_t q;
     if (!shmap_build((const float (*)[3])w->pts[c], m->proxy.nv, w->tris, m->proxy.nt, 3, plane, normal, light, ref, &SHMAP_CFG_CHAR, &q, &w->bits)) return;
-    shmap_texture(&w->bits, &SHMAP_CFG_CHAR, SHMAP_ALPHA_SCALE, w->tex);
+    shmap_upload(0, (unsigned)slot, &w->bits);
     shmap_x_t *x = &shmap_x[slot];
-    x->buf ^= 1;
-    pvr_txr_load(w->tex, shmap_tex[x->buf][slot], sizeof(w->tex));
     for (int k = 0; k < 4; k++) {   /* TL, TR, BL, BR: u grows to the right, v down (shadow_send_view_quad) */
         const float su = (k & 1) ? 1.0f : -1.0f, sv = (k & 2) ? 1.0f : -1.0f;
         for (int a = 0; a < 3; a++) x->quad[k][a] = q.c[a] + su * q.u[a] + sv * q.v[a];
@@ -24839,27 +24959,113 @@ static void shmap_make(int slot, uint32_t placement, const float hit[3], const f
     x->valid = 1;
     if (show_stats) { shmap_us += (uint32_t)(timer_us_gettime64() - t0); shmap_builds++; }
 }
-/* The slots' quads, after the characters' cones: a live slot (built this frame) or a leaver ramping out on its last mask (a rider boarding a vehicle, a caster past the range). */
+/* A vehicle pool's masks: each slot whose vehicle was captured this frame (its grid filled in the opaque pass) gets its floor (a ray straight down from the hull's middle, kept while the
+ * vehicle stays within 1 cm), its light (shadow_lighting: the room's colour and darkness, no size fade: the cones' own 1e30 trick) and the quad on that floor plane, straight under it. */
+static void shmap_veh_make(unsigned p) {
+    if (shmap_vram[p] != 1) return;
+    const shmap_pool_t *pp = &shmap_pool[p];
+    shmap_work_t *w = &shmap_work;
+    for (unsigned k = pp->base; k < (unsigned)pp->base + pp->slots; k++) {
+        const shmap_slot_t *sl = &shmap_sl[k];
+        if (!sl->used || !sl->target || sl->placement >= placement_count) continue;   /* a leaver keeps its last mask */
+        unsigned c = 0;
+        while (c < shmap_cand_n[p] && shmap_cand_id[pp->base + c] != sl->placement) c++;
+        if (c >= shmap_cand_n[p]) continue;
+        const unsigned ci = pp->base + c;
+        const shmap_vc_t *vc = &shmap_vc[ci - SHMAP_SLOTS];
+        const placement_t *pl = &placements[sl->placement];
+        const model_t *m = &models[pl->model];
+        const objlight_lighting_t *L = shadow_lighting(sl->placement, m, pl);
+        if (!L) continue;
+        float colour[3];
+        shadow_colour(L, 1, colour);
+        const float intensity = shadow_intensity(1e30f, colour, campaign_actor_camo(pl)) * SHADOW_FLOOR_STRENGTH;
+        if (!(intensity > 0.004f)) continue;
+        const uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
+        shmap_ray_t *ry = &shmap_vray[k - SHMAP_SLOTS];
+        const float start[3] = { vc->x0 + vc->half, vc->y0 + vc->half, vc->cz };
+        const float dx = start[0] - ry->centre[0], dy = start[1] - ry->centre[1], dz = start[2] - ry->centre[2];
+        if (!ry->valid || dx * dx + dy * dy + dz * dz > 1.0e-4f) {   /* moved 1 cm: trace again */
+            const float end[3] = { start[0], start[1], start[2] - SHMAP_VEH_DROP };
+            coll_trace_t t;
+            ry->ok = (uint8_t)(coll_trace_vision(start, end, &t) && t.fraction < 1.0f && t.normal[2] > 0.3f);
+            if (ry->ok) {
+                ry->hit[0] = start[0]; ry->hit[1] = start[1]; ry->hit[2] = shz_lerpf(start[2], end[2], t.fraction);
+                for (int a = 0; a < 3; a++) ry->normal[a] = t.normal[a];
+            }
+            memcpy(ry->centre, start, sizeof(start));
+            ry->valid = 1;
+        }
+        if (!ry->ok) continue;
+        shmap_upload(p, k, &w->vbits[ci - SHMAP_SLOTS]);
+        shmap_x_t *x = &shmap_x[k];
+        const float x1 = vc->x0 + 2.0f * vc->half, y1 = vc->y0 + 2.0f * vc->half;
+        for (int e = 0; e < 4; e++) {   /* TL, TR, BL, BR on the floor plane through the hit, SHADOW_LIFT above it */
+            const float px = (e & 1) ? x1 : vc->x0, py = (e & 2) ? y1 : vc->y0;
+            x->quad[e][0] = px;
+            x->quad[e][1] = py;
+            x->quad[e][2] = ry->hit[2] - (ry->normal[0] * (px - ry->hit[0]) + ry->normal[1] * (py - ry->hit[1])) / ry->normal[2] + SHADOW_LIFT;
+        }
+        memcpy(x->colour, colour, sizeof(x->colour));
+        x->intensity = intensity;
+        x->dist = shz_sqrtf(shmap_cand_d2[ci]);
+        x->fly = m->shadow_flyer;
+        x->frame = light_frame;
+        x->valid = 1;
+        if (show_stats) { shmap_us += (uint32_t)(timer_us_gettime64() - t0); shmap_builds++; }
+    }
+}
+/* The slots' quads, after the characters' cones: a live slot (built this frame) or a leaver ramping out on its last mask (a rider boarding a vehicle, a caster past the range). A character's
+ * weight is its distance band; a ground vehicle's its own (full to 28 m, none at 37 m); a flyer's none: its ramp alone, at any distance. */
 static void shmap_draw(void) {
-    if (!shadow_map_on || shmap_vram != 1) return;
+    if (!shadow_map_on) return;
+    shmap_veh_make(1);
+    shmap_veh_make(2);
 #if SERIAL_VERBOSE
     if (show_stats && shmap_builds && (light_frame % 240u) == 0) {   /* once every 240 frames (no per-frame printf: 115200 baud) */
         unsigned live = 0;
-        for (unsigned k = 0; k < SHMAP_SLOTS; k++) live += shmap_st.slot[k].used;
+        for (unsigned k = 0; k < SHMAP_ALL_SLOTS; k++) live += shmap_sl[k].used;
         printf("SHADOW MAP %lu builds, %lu us, %u slots held\n", (unsigned long)shmap_builds, (unsigned long)shmap_us, live);
         shmap_us = shmap_builds = 0;
     }
 #endif
     const float zoom = reflection_zoom();
-    for (unsigned k = 0; k < SHMAP_SLOTS && verts_left > 12; k++) {
-        const shmap_slot_t *sl = &shmap_st.slot[k];
-        const shmap_x_t *x = &shmap_x[k];
-        if (!sl->used || !x->valid || (sl->target && x->frame != light_frame)) continue;
-        const float w = shmap_weight(&shmap_st, (int)k, x->dist, zoom);
-        if (!(w > 0.004f)) continue;
-        pvr_prim(&shmap_hdr[x->buf][k], sizeof(shmap_hdr[0][0]));
-        shadow_send_quad(x->quad, shadow_argb(x->colour, x->intensity * w * SHMAP_DARK));
+    for (unsigned p = 0; p < SHMAP_POOLS; p++) {
+        if (shmap_vram[p] != 1) continue;
+        for (unsigned k = shmap_pool[p].base; k < (unsigned)shmap_pool[p].base + shmap_pool[p].slots && verts_left > 12; k++) {
+            const shmap_slot_t *sl = &shmap_sl[k];
+            const shmap_x_t *x = &shmap_x[k];
+            if (!sl->used || !x->valid || (sl->target && x->frame != light_frame)) continue;
+            const float w = sl->ramp * (p == 0 ? shmap_band(x->dist, zoom) : p == 1 && !x->fly ? shmap_band_wu(x->dist, zoom, SHMAP_VEH_RANGE_FULL, SHMAP_VEH_RANGE_END) : 1.0f);
+            if (!(w > 0.004f)) continue;
+            pvr_poly_cxt_t c;
+            pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, shmap_pool[p].side, shmap_pool[p].side, shmap_tex[x->buf][k], PVR_FILTER_BILINEAR);
+            c.gen.culling = PVR_CULLING_NONE;
+            c.depth.write = PVR_DEPTHWRITE_DISABLE;
+            c.blend.src = PVR_BLEND_ZERO;
+            c.blend.dst = PVR_BLEND_INVDESTCOLOR;   /* the shadow textures' blend (shadow_upload): white = full shadow */
+            c.txr.env = PVR_TXRENV_MODULATE;
+            c.txr.uv_clamp = PVR_UVCLAMP_UV;
+            pvr_poly_compile(&shmap_hdr, &c);
+            pvr_prim(&shmap_hdr, sizeof(shmap_hdr));
+            shadow_send_quad(x->quad, shadow_argb(x->colour, x->intensity * w * SHMAP_DARK));
+        }
     }
+}
+/* At the load (video_setup has set the setting; before the fit pass, so fit_room counts the real free VRAM and the lazy reserve stays): the characters' 12 masks (6 KB) and, when the level
+ * holds a vehicle model, the near pool (16 KB), when it holds a flyer, the far one (32 KB), named in the VRAM LEDGER. A cutscene load keeps them lazy (shmap_frame), as a value that is not
+ * SH4DOW MAP never takes them. */
+static int shadow_setting = -1;   /* the OBJECT SHADOWS value video_apply_options set (shmap_load_vram reads it) */
+static void shmap_load_vram(void) {
+    if (cinema_mode || shadow_setting < 0 || video_shadow_kept[shadow_setting] != VIDEO_SHADOW_MAP) return;
+    unsigned need[SHMAP_POOLS] = { 1, 0, 0 };
+    for (uint32_t i = 0; i < model_count; i++) { need[1] |= models[i].shadow_vehicle; need[2] |= models[i].shadow_flyer; }
+    const unsigned long before = (unsigned long)pvr_mem_available();
+    for (unsigned p = 0; p < SHMAP_POOLS; p++)
+        if (need[p] && !shmap_vram[p]) shmap_pool_vram(p);
+    printf("VRAM LEDGER: SH4DOW MAP masks %s, characters %u KB, vehicles %u KB, flyers %u KB, %lu -> %lu KB free\n", shmap_vram[0] == 1 && shmap_vram[1] != 2 && shmap_vram[2] != 2 ? "taken" : "NO VRAM for all",
+           shmap_vram[0] == 1 ? SHMAP_SLOTS * 2u * SHMAP_SIDE * SHMAP_SIDE * 2u / 1024u : 0u, shmap_vram[1] == 1 ? SHMAP_VEH_SLOTS * 2u * SHMAP_VEH_SIDE * SHMAP_VEH_SIDE * 2u / 1024u : 0u,
+           shmap_vram[2] == 1 ? SHMAP_FLY_SLOTS * 2u * SHMAP_FLY_SIDE * SHMAP_FLY_SIDE * 2u / 1024u : 0u, before / 1024u, (unsigned long)(pvr_mem_available() / 1024u));
 }
 
 LEVEL_HOT
@@ -24871,8 +25077,9 @@ static void draw_shadows(void) {
     const int shd_log = show_stats && count && (light_frame % 120u) == 0;
     if (shd_log && (!shadow_cap || (!gallery_on && (!light_grid.layer_count || !placement_light))))
         printf("SHADOW %lu queued, none drawn: cap %u light grid %u placement_light %d\n", (unsigned long)count, (unsigned)shadow_cap, (unsigned)light_grid.layer_count, placement_light != NULL);
-    if (!count || !shadow_cap || (!gallery_on && (!light_grid.layer_count || !placement_light)) || !shadow_tex_ready())   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): no light grid in the viewer */
+    if (!shadow_cap || (!gallery_on && (!light_grid.layer_count || !placement_light)) || !shadow_tex_ready())   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): no light grid in the viewer */
         return;
+    if (!count) { shmap_draw(); return; }   /* SH4DOW MAP: a flyer far away is no queue entry's business */
     int hdr_sent = 0;   /* 1 the disc's header, 2 the box's, 3 the foot cone's */
     unsigned fairy_rank = 0;   /* FAIRY: characters so far, nearest first (the queue's order) */
     unsigned fairy_extra_quads = 0;   /* the extra layers' cones so far (SHADOW_FOOT_LAYER_FRAME a frame) */
@@ -24883,6 +25090,13 @@ static void draw_shadows(void) {
         if (q->placement < placement_count && placements[q->placement].seated) continue;   /* a rider's only shadow is his volume (the vehicle has its box) */
         const int box = shadow_is_vehicle(q->placement);
         if (box != (pass == 0)) continue;
+        float box_keep = 1.0f;   /* SH4DOW MAP: the vehicle's mask replaces its box. A flyer keeps the box under the mask's ramp (and alone without a slot); a ground vehicle none, in range without a slot excepted */
+        if (box && shadow_map_on && q->placement < placement_count) {
+            const int vs = shmap_slot_find(1, (uint16_t)q->placement) >= 0 ? shmap_slot_find(1, (uint16_t)q->placement) : shmap_slot_find(2, (uint16_t)q->placement);
+            if (models[placements[q->placement].model].shadow_flyer) {
+                if (vs >= 0) box_keep = 1.0f - shmap_sl[vs].ramp;
+            } else if (vs >= 0 || (shmap_vram[1] == 1 && q->dist2 >= SHMAP_VEH_RANGE_END * SHMAP_VEH_RANGE_END * reflection_zoom() * reflection_zoom())) continue;
+        }
         const fairy_figure_t *fig_f = NULL;
         if (shadow_fairy && q->volume != 2 && !box && q->placement < placement_count && !placements[q->placement].corpse && !placements[q->placement].blob_only) {   /* the first person Chief's stand-in (player_shadow_enqueue) keeps out of the cone count */   /* bodies keep the round blob and do not count; a WORLD SERIES hero on its volume keeps its halo blob */
             fig_f = fairy_figure_of(q->placement);
@@ -24917,8 +25131,8 @@ static void draw_shadows(void) {
         intensity *= SHADOW_FLOOR_STRENGTH;   /* every floor shadow at half its darkness (user 2026-10-24) */
         if (fig_f) {   /* FAIRY: a cone per foot, on the plane of the caster's straight down ray, along the light at the foot */
             intensity *= cone_range;
-            const int map_slot = shadow_map_on ? shmap_slot_of(&shmap_st, (uint16_t)q->placement) : -1;   /* SH4DOW MAP: the mask takes weight w of this character, the cones the rest */
-            const float map_w = shmap_weight(&shmap_st, map_slot, shz_sqrtf(q->dist2), reflection_zoom());
+            const int map_slot = shadow_map_on ? shmap_slot_find(0, (uint16_t)q->placement) : -1;   /* SH4DOW MAP: the mask takes weight w of this character, the cones the rest */
+            const float map_w = shmap_char_weight(map_slot, shz_sqrtf(q->dist2), reflection_zoom());
             const float map_base = intensity;
             intensity *= 1.0f - map_w;
             float colour[3];
@@ -24975,7 +25189,7 @@ static void draw_shadows(void) {
         if (fade <= 0.0f) { foggy_lap(&foggy_floor_us, ft); continue; }
         float colour[3];
         shadow_colour(L, box, colour);
-        uint32_t argb = shadow_argb(colour, intensity * fade);
+        uint32_t argb = shadow_argb(colour, intensity * fade * box_keep);
         float vx[4], vy[4], vz[4];
         int visible = 0;
         for (int k = 0; k < 4; k++) {
@@ -32425,7 +32639,7 @@ static void render_world(void) {
     hero512_frame();
     soft_casters = 0;   /* ... and its soft self-shadow characters (head_ss_prepare) */
     fairy_count = 0;    /* ... and its FAIRY feet (fairy_capture) */
-    shmap_cand_n = 0;   /* ... and SH4DOW MAP's nearest characters (shmap_capture) */
+    memset(shmap_cand_n, 0, sizeof(shmap_cand_n));   /* ... and SH4DOW MAP's nearest characters, vehicles and flyers (shmap_capture, shmap_veh_capture) */
 #if SHADERS_TEST
     {   /* the plane only while no cutscene owns it; a row on a change, never per frame */
         static int water_z_said, water_z_near_set;
@@ -49422,7 +49636,7 @@ static void gallery_frame(int picker, unsigned tab, unsigned sub, const uint16_t
     frame_counters_reset();
     shadow_count = shadow_hero_count = ws_hero_count = 0;   /* the opaque model pass queues this frame's casters (draw_render's resets, level.c) */
     soft_casters = fairy_count = 0;
-    shmap_cand_n = 0;
+    memset(shmap_cand_n, 0, sizeof(shmap_cand_n));
     gallery_ground_on = gallery_floor;   /* DREAMCAST MAGIC VIEWER HOOK (dc-halo-40, 2026-10-22, for f2's review): the floor is the receiver */
     gallery_floor_z = gallery_box_lo[2];
     gallery_ground_light.ray_valid = 0;
