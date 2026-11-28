@@ -458,7 +458,7 @@ static int hens_try_fast_step(hens_body_t *h, body_t *b, const bipmove_kind_t *k
 static void hens_refresh_corridor(hens_body_t *h, const body_t *b, const bipmove_kind_t *k, const float pos[3], const float delta[3]) {
     h->valid = 0;
     if (h->cooldown > 0u) { h->cooldown--; return; }
-    if (b->st.airborne || b->st.slipping || b->st.ground_plane.n[2] < 0.96f) {
+    if (b->st.airborne || b->st.slipping || b->st.ground_plane.n[2] < 0.85f) {
         hens_grid_stamp(pos, HENS_CELL_BLOCKED);
         h->cooldown = HENS_FAIL_COOLDOWN;
         return;
@@ -797,7 +797,7 @@ static int probe_run(probe_job_t *j, int budget) {
 
 /* The answer of a finished job: the position it got to, *reach, 1 when blocked. */
 static int probe_finish(probe_job_t *j, float pos[3], float *reach) {
-    if (!j->finish) { if (reach) *reach = j->reach; return j->blocked; }
+    if (!j->finish) { memcpy(pos, j->p, sizeof j->p); if (reach) *reach = j->reach; return j->blocked; }
     const float *p = j->p;
     memcpy(pos, p, sizeof j->p);
     if (reach) {   /* the share of the walk the chunks covered; the slope model is exact to a few percent on a curved floor (the plane changes inside a chunk), so a walk no chunk stopped that got 97% of it got all of it */
@@ -819,11 +819,29 @@ static int probe_mover(const amove_body_t *who, float pos[3], const float delta[
     return probe_finish(&j, pos, reach);
 }
 
+static int hens_hybrid_probe_try(const bipmove_kind_t *kind, const float pos[3], const float delta[3], float out_pos[3], float *reach);
+
 /* The job pool (AMOVE_PROBE_JOBS): started, run a few calls at a time, its answer taken once. Emptied at every load. */
 static probe_job_t probe_jobs[AMOVE_PROBE_JOBS];
 int amove_probe_job_start(const amove_body_t *who, const float pos[3], const float delta[3]) {
     for (int n = 0; n < AMOVE_PROBE_JOBS; n++) {
         if (probe_jobs[n].live) continue;
+        if (fast_ai_on && hens_ai_on && M.on) {
+            const bipmove_kind_t *k = kind_of(who->variant_tag, who->kind);
+            float swept[3] = { pos[0], pos[1], pos[2] }, sr = 1.0f;
+            int ans = hens_hybrid_probe_try(k, pos, delta, swept, &sr);
+            if (ans >= 0) {
+                probe_job_t *j = &probe_jobs[n];
+                memcpy(j->p, swept, sizeof j->p);
+                j->reach = sr;
+                j->blocked = ans;
+                j->phase = PJ_DONE;
+                j->finish = 0;
+                j->live = 1;
+                frame.probes++;
+                return n;
+            }
+        }
         probe_start(&probe_jobs[n], who, pos, delta);
         probe_jobs[n].live = 1;
         return n;
@@ -843,17 +861,57 @@ int amove_probe_job_take(int job, float pos[3], float *reach) {
 void amove_probe_job_drop(int job) { if (job >= 0 && job < AMOVE_PROBE_JOBS) probe_jobs[job].live = 0; }
 static void probe_jobs_clear(void) { for (int n = 0; n < AMOVE_PROBE_JOBS; n++) probe_jobs[n].live = 0; }
 
-/* F-AI-FAST-COLL (I2 hybrid BSP-ray probe, AI only): fast-clear on flat walkable floor, fast-block on clear head-on vertical walls;
- * stairs, ramps, lips, drops and climbs_anything fall back to exact probe_mover (0 % stair divergence on a10a + c10 interiors). */
-int amove_hybrid_sweep_probe(const bipmove_kind_t *kind, const float pos[3], const float delta[3], float out_pos[3], float *reach) {
+/* F-AI-FAST-COLL + F-AI-HENS-EYES: grid-assisted + stair-safe hybrid BSP-ray probe.
+ * Returns 0 (clear), 1 (blocked), or -1 (ambiguous -> caller falls back to exact probe_mover / probe_start). */
+static int hens_hybrid_probe_try(const bipmove_kind_t *kind, const float pos[3], const float delta[3], float out_pos[3], float *reach) {
     float len = shz_vec2_magnitude(shz_vec2_init(delta[0], delta[1]));
     if (!(len < 1.0e30f)) { memcpy(out_pos, pos, 12); *reach = 0.0f; return 1; }
     if (len < 1.0e-6f) { memcpy(out_pos, pos, 12); *reach = 1.0f; return 0; }
-    if (kind->biped_flags & BIPMOVE_KIND_CLIMBS_ANYTHING) goto fallback;
+    if (kind->biped_flags & BIPMOVE_KIND_CLIMBS_ANYTHING) return -1;
     float inv_len = shz_invf(len);
     float fx = delta[0] * inv_len, fy = delta[1] * inv_len;
     float lx = -fy, ly = fx;
     float r = kind->collision_radius;
+    /* Grid-assisted fast-clear: if every 0.5 wu cell along segment is HENS_CELL_CLEAR at matching z,
+     * verify with 1 sphere sweep (radius = r + 0.02) + 1 knee ray (2 traces instead of 10 rays / 24 mover calls). */
+    if (hens_ai_on && len <= 4.0f) {
+        int n_chk = len > 1.5f ? 4 : (len > 0.75f ? 3 : 2);
+        int all_clear = 1;
+        float end_z = pos[2];
+        for (int s = 1; s <= n_chk; s++) {
+            float u = shz_divf((float)s, (float)n_chk);
+            float sp[3] = { shz_fmaf(delta[0], u, pos[0]), shz_fmaf(delta[1], u, pos[1]), pos[2] };
+            float gz = 0.0f;
+            if (hens_grid_get(sp, &gz) != HENS_CELL_CLEAR || shz_fabsf(gz - pos[2]) > 0.03f) { all_clear = 0; break; }
+            end_z = gz;
+        }
+        if (all_clear) {
+            float sr = r + 0.02f;
+            float sa[3] = { pos[0], pos[1], pos[2] + sr + 0.02f };
+            float sb[3] = { pos[0] + delta[0], pos[1] + delta[1], sa[2] };
+            float ka[3] = { pos[0], pos[1], pos[2] + 0.11f };
+            float kb[3] = { pos[0] + delta[0], pos[1] + delta[1], ka[2] };
+            coll_trace_t tr;
+            if (!coll_trace(sa, sb, sr, &tr) && !coll_trace(ka, kb, 0.0f, &tr)) {
+                out_pos[0] = pos[0] + delta[0];
+                out_pos[1] = pos[1] + delta[1];
+                out_pos[2] = end_z;
+                *reach = 1.0f;
+                return 0;
+            }
+        }
+    }
+    /* Check starting floor plane for coplanar-slope fast-clear (gated on hens_ai_on so FAST-COLL alone stays identical to f652aa4e) */
+    float dz_slope = 0.0f;
+    float fn0[3] = { 0.0f, 0.0f, 1.0f };
+    if (hens_ai_on) {
+        float sa[3] = { pos[0], pos[1], pos[2] + 0.15f }, sb[3] = { pos[0], pos[1], pos[2] - 0.15f };
+        coll_trace_t dt0;
+        if (coll_trace(sa, sb, 0.0f, &dt0) && dt0.normal[2] >= kind->minimum_normal_k) {
+            fn0[0] = dt0.normal[0]; fn0[1] = dt0.normal[1]; fn0[2] = dt0.normal[2];
+            dz_slope = shz_divf(-(fn0[0] * delta[0] + fn0[1] * delta[1]), fn0[2]);
+        }
+    }
     float side_off = 0.95f * r;
     float z_low = pos[2] + 0.11f;
     float z_high = pos[2] + 0.65f;
@@ -862,12 +920,12 @@ int amove_hybrid_sweep_probe(const bipmove_kind_t *kind, const float pos[3], con
     int any_hit = 0;
     for (int i = 0; i < 3; i++) {
         float a[3] = { pos[0] + lx * offs[i], pos[1] + ly * offs[i], z_low };
-        float b[3] = { a[0] + delta[0], a[1] + delta[1], z_low };
+        float b[3] = { a[0] + delta[0], a[1] + delta[1], z_low + dz_slope };
         if (coll_trace(a, b, 0.0f, &ht[i])) any_hit = 1;
     }
     if (ht[0].fraction < 0.999f && ht[0].normal[2] < 0.35f) {
         float ha[3] = { pos[0], pos[1], z_high };
-        float hb[3] = { pos[0] + delta[0], pos[1] + delta[1], z_high };
+        float hb[3] = { pos[0] + delta[0], pos[1] + delta[1], z_high + dz_slope };
         coll_trace_t hi;
         if (coll_trace(ha, hb, 0.0f, &hi) && hi.normal[2] < 0.35f &&
             shz_fabsf(hi.fraction - ht[0].fraction) * len < 0.12f) {
@@ -876,19 +934,19 @@ int amove_hybrid_sweep_probe(const bipmove_kind_t *kind, const float pos[3], con
                 float rr = ht[0].fraction * len > r ? (ht[0].fraction * len - r) * inv_len : 0.0f;
                 out_pos[0] = shz_fmaf(delta[0], rr, pos[0]);
                 out_pos[1] = shz_fmaf(delta[1], rr, pos[1]);
-                out_pos[2] = pos[2];
+                out_pos[2] = shz_fmaf(dz_slope, rr, pos[2]);
                 *reach = rr;
                 return 1;
             }
         }
-        goto fallback;
+        return -1;
     }
     if (!any_hit) {
         float z_mid = pos[2] + r + 0.12f;
         int mid_hit = 0;
         for (int i = 0; i < 3; i++) {
             float a[3] = { pos[0] + lx * offs[i], pos[1] + ly * offs[i], z_mid };
-            float b[3] = { a[0] + delta[0], a[1] + delta[1], z_mid };
+            float b[3] = { a[0] + delta[0], a[1] + delta[1], z_mid + dz_slope };
             coll_trace_t mt;
             if (coll_trace(a, b, 0.0f, &mt)) { mid_hit = 1; break; }
         }
@@ -898,24 +956,34 @@ int amove_hybrid_sweep_probe(const bipmove_kind_t *kind, const float pos[3], con
             float end_z = pos[2];
             for (int k = 1; k <= n_down; k++) {
                 float u = shz_divf((float)k, (float)n_down);
-                float da[3] = { shz_fmaf(delta[0], u, pos[0]), shz_fmaf(delta[1], u, pos[1]), pos[2] + 0.15f };
-                float db[3] = { da[0], da[1], pos[2] - 0.15f };
+                float exp_z = shz_fmaf(dz_slope, u, pos[2]);
+                float da[3] = { shz_fmaf(delta[0], u, pos[0]), shz_fmaf(delta[1], u, pos[1]), exp_z + 0.15f };
+                float db[3] = { da[0], da[1], exp_z - 0.15f };
                 coll_trace_t dt;
                 if (!coll_trace(da, db, 0.0f, &dt) || dt.normal[2] < kind->minimum_normal_k) { flat_ok = 0; break; }
+                if (hens_ai_on && shz_vec3_dot(shz_vec3_init(dt.normal[0], dt.normal[1], dt.normal[2]), shz_vec3_init(fn0[0], fn0[1], fn0[2])) < 0.99f) { flat_ok = 0; break; }
                 float fz = da[2] - 0.30f * dt.fraction;
-                if (shz_fabsf(fz - pos[2]) > 0.05f) { flat_ok = 0; break; }
+                if (shz_fabsf(fz - exp_z) > 0.05f) { flat_ok = 0; break; }
                 end_z = fz;
             }
             if (flat_ok) {
                 out_pos[0] = pos[0] + delta[0];
                 out_pos[1] = pos[1] + delta[1];
                 out_pos[2] = end_z;
+                if (hens_ai_on && fn0[2] >= 0.96f) hens_grid_stamp(out_pos, HENS_CELL_CLEAR);
                 *reach = 1.0f;
                 return 0;
             }
         }
     }
-fallback:
+    return -1;
+}
+
+/* F-AI-FAST-COLL (I2 hybrid BSP-ray probe, AI only): fast-clear on flat walkable floor, fast-block on clear head-on vertical walls;
+ * stairs, ramps, lips, drops and climbs_anything fall back to exact probe_mover (0 % stair divergence on a10a + c10 interiors). */
+int amove_hybrid_sweep_probe(const bipmove_kind_t *kind, const float pos[3], const float delta[3], float out_pos[3], float *reach) {
+    int ans = hens_hybrid_probe_try(kind, pos, delta, out_pos, reach);
+    if (ans >= 0) return ans;
     memcpy(out_pos, pos, 12);
     amove_body_t fallback_who = { .id = 0, .variant_tag = GP_INVALID_ID, .kind = (uint8_t)kind->gp_kind, .dead = 0, .yaw = shz_atan2f(delta[1], delta[0]) };
     const amove_body_t *w = g_sweep_who ? g_sweep_who : &fallback_who;
