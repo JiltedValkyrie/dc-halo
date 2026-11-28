@@ -1,5 +1,5 @@
 """The Crewman's far cut (#376 / F-LOD-ALL-TIERS, her rule 2026-11-15: every mob, every tier): Halo's own far slot (950 t / 804 v, one geometry in every slot) is cut by tools/assets/blender_cut_character.py (the crewman
-recipe) to 282 triangles by the tool, 298 t / 442 v in the baked blob (31% / 56% of the Performance near's 957 / 787), written as import/3d/<map>/characters/crewman/crewman_far.obj for the two
+recipe) to 352 triangles by the tool (the whole body hand cut by Cortana from the near mesh: head 84 t, torso 58, sleeves 58, hands 64, legs and boots 84 from the marine far; Gouache PASS 2026-11-27, final), 352 t / 441 v in the baked blob (37% / 56% of the Performance near's 957 / 787), written as import/3d/<map>/characters/crewman/crewman_far.obj for the two
 maps that carry the model (a10 keeps the shared root import/3d/characters/crewman: import_3d.import_root). Data pins on the files (every face a triangle, the copies identical, the
 material library by its own name, no drive letter or user folder, no near-slot file) and the converter row; skipped without import/3d."""
 import re
@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import convert_models as cm  # noqa: E402
 
 MAPS = ("a10", "a30")
-TRIS = 282
+TRIS = 352
 
 
 def folder(m):
