@@ -483,8 +483,8 @@ static inline void gallery_floor_match(const float colour[3], float out[3]) {
  * the shadow code ray traces a BSP in the game, a plane here); with the floor off the shadow draws nothing (gallery_shadow_passes). The light is the KEY of LIGHTS: its direction leant to at most
  * 45 degrees from the vertical, as OpenCE's shadow vector is (object_lights.c:2392-2406). KEY + FILL and SUN alike: the shadow follows the key. */
 #define GALLERY_SHADOWS VIDEO_SHADOW_MENU
-#define GALLERY_SHADOW_DEFAULT 4   /* the position of ROCKFORT (HIGH) (FOGGY_HILL_HIGH) in video_shadow_order: the viewer's shadow, fixed (her ask 2026-10-26: no SHADOW row; was CALIBUR) */
-static const char *const gallery_shadow_names[GALLERY_SHADOWS] = { "OFF", "CHAO", "FAIRY", "ROCKFORT (LOW)", "ROCKFORT (HIGH)", "CALIBUR", "WORLD SERIES", "YOKOSUKA" };
+#define GALLERY_SHADOW_DEFAULT 5   /* the position of ROCKFORT (HIGH) (FOGGY_HILL_HIGH) in video_shadow_order: the viewer's shadow, fixed (her ask 2026-10-26: no SHADOW row; was CALIBUR) */
+static const char *const gallery_shadow_names[GALLERY_SHADOWS] = { "OFF", "CHAO", "FAIRY", "SH4DOW MAP", "ROCKFORT (LOW)", "ROCKFORT (HIGH)", "WORLD SERIES" };
 /* What a value asks of the viewer: the passes level.c draws for it, a bit each. */
 enum { GALLERY_SH_BLOB = 1, GALLERY_SH_FAIRY = 2, GALLERY_SH_SOFT = 4, GALLERY_SH_LIMBS = 8, GALLERY_SH_MESH = 16, GALLERY_SH_TINT = 32, GALLERY_SH_VOLUMES = 64, GALLERY_SH_VEHICLES = 128 };
 static inline unsigned gallery_shadow_passes(int pos, int floor_on) {

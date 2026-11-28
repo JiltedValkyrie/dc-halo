@@ -26,9 +26,9 @@ class CreditTests(unittest.TestCase):
 
     def test_value_names(self):
         menu_draw = menu_draw_source()
-        for name in ("CHAO", "FAIRY", "ROCKFORT (LOW)", "ROCKFORT (HIGH)", "CALIBUR", "WORLD SERIES", "YOKOSUKA"):   # CHAO / ROCKFORT were ITALIAN / FOGGY HILL (her 2026-11-03)
+        for name in ("CHAO", "FAIRY", "ROCKFORT (LOW)", "ROCKFORT (HIGH)", "SH4DOW MAP", "WORLD SERIES"):   # CHAO / ROCKFORT were ITALIAN / FOGGY HILL (her 2026-11-03)
             self.assertIn(f'"{name}"', menu_draw)
-        for gone in ("ITALIAN", "FOGGY HILL (LOW)", "FOGGY HILL (HIGH)", "CALIBUR (LOW)", "CALIBUR (HIGH)", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)", "WORLD SERIES (COLOUR)"):   # user 2026-10-25: one CALIBUR, one WORLD SERIES
+        for gone in ("ITALIAN", "FOGGY HILL (LOW)", "FOGGY HILL (HIGH)", "CALIBUR (LOW)", "CALIBUR (HIGH)", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)", "WORLD SERIES (COLOUR)", "CALIBUR", "YOKOSUKA"):   # user 2026-10-25: one WORLD SERIES; 2026-11-27: CALIBUR is SH4DOW MAP, YOKOSUKA retired
             self.assertNotIn(f'"{gone}"', menu_draw)
 
 
@@ -51,9 +51,9 @@ class FairyWiringTests(unittest.TestCase):
     def test_foggy_hill_stands_every_character_on_fairy_cones_and_differs_from_fairy(self):
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         self.assertRegex(menu, r"video_shadow_fairy\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 1, 0, 0, 1, 0, 2, 2, 1, 1, 1, 1, 1 \}")   # both FOGGY HILL values 2; CALIBUR and WORLD SERIES FAIRY beyond the volume range
-        self.assertRegex(menu, r"video_shadow_soft\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 0, 0, 0, 0, 3 \}")
+        self.assertRegex(menu, r"video_shadow_soft\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 0, 0, 3, 0, 3 \}")
         self.assertRegex(menu, r"video_shadow_soft_actors\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0 \}")   # FOGGY HILL (HIGH): the nearest 4 in gameplay
-        self.assertRegex(menu, r"video_shadow_cap\[VIDEO_SHADOW_COUNT\] = \{ 0, 4, 8, 16, 32, 8, 16, 16, 16, 32, 32, 16, 16, 16, 16, 32 \}")
+        self.assertRegex(menu, r"video_shadow_cap\[VIDEO_SHADOW_COUNT\] = \{ 0, 4, 8, 16, 32, 8, 16, 16, 16, 32, 32, 16, 16, 32, 16, 32 \}")
         shadow_c = (ROOT / "src/shadow.c").read_text(encoding="utf-8")
         self.assertIn("int shadow_fairy_choice(int mode, unsigned rank, int has_feet)", shadow_c)
         draw = menu_draw_source()
@@ -64,12 +64,12 @@ class FairyWiringTests(unittest.TestCase):
         self.assertIn('N("SH4DER-PVR"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), N("Collaborator: cypressru"),',
                       (ROOT / "src/credits_text.c").read_text(encoding="utf-8"))
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        self.assertIn("**Rockfort (low)** (Balanced; after Code: Veronica, Dreamcast-first, soft shadows on the characters in a foggy island): Fairy's cones under every character in view up to 61 m, extra light cones included (up to 8 cones a character within 30 m, one a foot beyond)", readme)
+        self.assertIn("**Rockfort (low)** (after Code: Veronica, Dreamcast-first, soft shadows on the characters in a foggy island): Fairy's cones under every character in view up to 61 m, extra light cones included (up to 8 cones a character within 30 m, one a foot beyond)", readme)
         self.assertIn("that is the only difference from low. The extra light cones (Fairy and both Rockfort values) need lamps", readme)
         self.assertIn("**Rockfort (high)**: Rockfort (low), and in gameplay too", readme)   # her call 2026-11-15: no FIDELITY / XTREME in the player's text
-        self.assertIn("| Object shadows | Fairy (Rockfort (high) in cutscenes) | Rockfort (low) |", readme)   # two columns since her spec 2026-11-12 (FIDELITY and XTREME removed)
+        self.assertIn("| Object shadows | Fairy (Rockfort (high) in cutscenes) | SH4DOW MAP |", readme)   # two columns since her spec 2026-11-12 (FIDELITY and XTREME removed)
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
-        self.assertIn("| Object shadows | FAIRY | ROCKFORT (LOW) |", controls)
+        self.assertIn("| Object shadows | FAIRY | SH4DOW MAP |", controls)
         self.assertIn("ROCKFORT (HIGH) (index 9", controls)
 
 
@@ -152,11 +152,12 @@ class CaliburTests(unittest.TestCase):
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         self.assertIn("#define VIDEO_SHADOW_CALIBUR_LOW VIDEO_SHADOW_VOLUME", menu_h)   # deprecated 2026-10-25, loads as CALIBUR (13)
         self.assertIn("#define VIDEO_SHADOW_CALIBUR 13", menu_h)
-        self.assertIn("#define VIDEO_SHADOW_MENU 8", menu_h)
-        self.assertRegex(menu, r"video_shadow_mesh\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3, 1, 3 \}")
-        self.assertIn("VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, VIDEO_SHADOW_CALIBUR,\n", menu)
-        self.assertRegex(menu, r"video_shadow_kept\[VIDEO_SHADOW_COUNT\] = \{ 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR,")
-        self.assertRegex(menu, r"video_shadow_vehicles\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1 \}")
+        self.assertIn("#define VIDEO_SHADOW_MENU 7", menu_h)
+        self.assertIn("#define VIDEO_SHADOW_MAP 13", menu_h)   # SH4DOW MAP (F-SHADOW-MAP 2026-11-27): the stored value of CALIBUR; no volume, no mesh
+        self.assertRegex(menu, r"video_shadow_mesh\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2, 0, 1, 0 \}")
+        self.assertIn("VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_MAP, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH,\n", menu)
+        self.assertRegex(menu, r"video_shadow_kept\[VIDEO_SHADOW_COUNT\] = \{ 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, VIDEO_SHADOW_MAP, VIDEO_SHADOW_MAP, VIDEO_SHADOW_MAP,")
+        self.assertRegex(menu, r"video_shadow_vehicles\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0 \}")   # WORLD SERIES keeps its vehicle volumes, SH4DOW MAP drops them
         draw = menu_draw_source()
         self.assertNotIn("HEDGEHOG", draw)   # no HEDGEHOG name left in the menu
         self.assertIn('"FAIRY", "", "", "",', draw)
@@ -173,7 +174,7 @@ class CaliburTests(unittest.TestCase):
             self.assertIn(text, volumes)
         self.assertIn("prim_mod_cmd = sv_hero && (!shadow_mesh_mode || (WS_SELF_CAST && shadow_mesh_mode != MESH_CALIBUR)) ? shadow_mod_cmd : 0;", level)
         self.assertIn("shadow_tint = shadow_mesh_mode == 2;", level)   # CALIBUR (3) has no two-volume receivers
-        self.assertIn("#define FAIRY_CAPTURES (FAIRY_CASTERS + 8)", level)   # 8: CALIBUR's slots (2026-11-03); WORLD SERIES still captures FAIRY_CASTERS + 4 (ws_heroes_cap)
+        self.assertIn("#define FAIRY_CAPTURES (FAIRY_CASTERS + 4)", level)   # 4: WORLD SERIES' slots (WS_HEROES; CALIBUR's 8 went with the value, 2026-11-27)
         self.assertIn("fairy_count < FAIRY_CASTERS + ws_heroes_cap()", level)
         draws = level[level.index("static void draw_shadows(void) {"):]
         draws = draws[:draws.index("\n}\n")]
@@ -182,7 +183,7 @@ class CaliburTests(unittest.TestCase):
         for text in ("#define SHADOW_VOLUME_RANGE 3.0f", "#define SHADOW_VOLUME_HYSTERESIS 1.2f", "#define SHADOW_CALIBUR_KEEP 0.30f"):
             self.assertIn(text, header)
         for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md"):
-            self.assertIn("CALIBUR" if doc != "docs/GAME_GUIDE.md" else "Calibur", (ROOT / doc).read_text(encoding="utf-8"), doc)
+            self.assertIn("SH4DOW MAP", (ROOT / doc).read_text(encoding="utf-8"), doc)
 
 
 class HeroRangeTests(unittest.TestCase):
@@ -218,9 +219,9 @@ class HeroRangeTests(unittest.TestCase):
 
     def test_notes_and_docs_say_heroes_3_wu_5_wu(self):
         draw = menu_draw_source()
-        self.assertIn("Hard floor shadows under those near you, vehicles too. Next load.", draw)   # CALIBUR; the 9 m / 15 m ranges are in the guide (checked below)
+        self.assertIn("Software self shadow mapping on nearby characters.", draw)   # SH4DOW MAP (Gouache 2026-11-27); no "Next load": the masks need no reload
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        for text in ("the heroes within 9 m of the camera", "within 15 m of its hull", "In cutscenes enemies get no volume"):
+        for text in ("the 4 nearest characters within 30 m of the camera", "full to 24 m and gone at 30 m", "within 15 m of its hull"):   # SH4DOW MAP; World Series keeps the 15 m vehicles
             self.assertIn(text, readme)
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
         for text in ("shadow_character_class", "SHADOW_VEHICLE_RANGE", "shadow_slot_pick"):
@@ -248,7 +249,7 @@ class ChiefRulesTests(unittest.TestCase):
             self.assertIn(text, blob)
         self.assertIn("player_shadow_enqueue();", level)
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
-        self.assertRegex(menu, r"video_shadow_seated\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1 \}")
+        self.assertRegex(menu, r"video_shadow_seated\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0 \}")   # SH4DOW MAP: a rider casts nothing
         for doc, text in (("docs/GAME_GUIDE.md", "first-person"), ("docs/CONTROLS.md", "player_shadow_enqueue"), ("docs/PERF_NOTES.md", "The Chief's shadow rules")):
             self.assertIn(text, (ROOT / doc).read_text(encoding="utf-8"), doc)
 
@@ -330,7 +331,7 @@ class TwoVolumeTests(unittest.TestCase):
     def test_readme_cost(self):
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         row = next(line for line in readme.splitlines() if line.startswith("| Object shadows | off,"))
-        self.assertIn("Calibur, World Series, Yokosuka", row)   # the two values since 2026-10-25, YOKOSUKA since 2026-11-03
+        self.assertIn("Fairy (Performance), SH4DOW MAP (Balanced), Rockfort (low), Rockfort (high), World Series", row)   # 2026-11-27: Calibur is SH4DOW MAP (Balanced), Yokosuka retired
         self.assertIn("SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie", row)   # the Rockfort credit (menu text pass 2026-10-24; the menu notes dropped it 2026-11-03, the credits hold it); no cost wording in the row
 
 
@@ -381,10 +382,11 @@ class YokosukaTests(unittest.TestCase):
         for name, body in tables:
             self.assertEqual(len([x for x in body.split(",") if x.strip()]), 16, name)
         order = re.search(r"video_shadow_order\[VIDEO_SHADOW_MENU\] = \{([^}]*)\}", menu_c).group(1)
-        self.assertEqual([x.strip() for x in order.split(",")][-1], "VIDEO_SHADOW_YOKOSUKA")
-        self.assertIn("#define VIDEO_SHADOW_MENU 8", (ROOT / "src/menu.h").read_text(encoding="utf-8"))
-        self.assertRegex(menu_c, r"video_shadow_play_cap\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 3 \}")
-        self.assertRegex(menu_c, r"video_shadow_mesh\[VIDEO_SHADOW_COUNT\] = \{[^}]*, 3 \}")
+        self.assertEqual([x.strip() for x in order.split(",")][3:6], ["VIDEO_SHADOW_MAP", "VIDEO_SHADOW_FOGGY_HILL", "VIDEO_SHADOW_FOGGY_HILL_HIGH"])   # the ladder FAIRY < SH4DOW MAP < ROCKFORT (Gouache, Lead 2026-11-27)
+        self.assertEqual([x.strip() for x in order.split(",")][-1], "VIDEO_SHADOW_WORLD_SERIES")   # YOKOSUKA retired 2026-11-27
+        self.assertIn("#define VIDEO_SHADOW_MENU 7", (ROOT / "src/menu.h").read_text(encoding="utf-8"))
+        self.assertRegex(menu_c, r"video_shadow_play_cap\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 \}")   # CALIBUR 6 / YOKOSUKA 3 went with the layer
+        self.assertRegex(menu_c, r"video_shadow_mesh\[VIDEO_SHADOW_COUNT\] = \{[^}]*, 0 \}")
         self.assertRegex(menu_c, r"video_shadow_soft_actors\[VIDEO_SHADOW_COUNT\] = \{[^}]*, 0 \}")
         draw = menu_draw_source()
         names = draw[draw.index("shadow_names[VIDEO_SHADOW_COUNT] = {"):]
@@ -392,20 +394,19 @@ class YokosukaTests(unittest.TestCase):
         notes = draw[draw.index("notes[VIDEO_SHADOW_COUNT] = {"):]
         notes = notes[:notes.index("};")]
         self.assertEqual(len(re.findall(r'"[^"]*"', notes)), 16)
-        self.assertIn('"Experimental. Hard floor shadows on those near you; cutscenes add self-shading. Next load."', notes)
+        self.assertIn('"Software self shadow mapping on nearby characters."', notes)
         gallery = (ROOT / "src/gallery.h").read_text(encoding="utf-8")
-        self.assertIn('gallery_shadow_names[GALLERY_SHADOWS] = { "OFF", "CHAO", "FAIRY", "ROCKFORT (LOW)", "ROCKFORT (HIGH)", "CALIBUR", "WORLD SERIES", "YOKOSUKA" };', gallery)
+        self.assertIn('gallery_shadow_names[GALLERY_SHADOWS] = { "OFF", "CHAO", "FAIRY", "SH4DOW MAP", "ROCKFORT (LOW)", "ROCKFORT (HIGH)", "WORLD SERIES" };', gallery)
         self.assertIn("{ VROW_OBJECT_SHADOWS, 16,", (ROOT / "src/video_costs.c").read_text(encoding="utf-8"))
 
     def test_docs(self):
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         for text in ("**Chao** (after Sonic Adventure's round blob under every character)", "**Fairy** (a wink at Ocarina of Time's fairy light at your feet; the cone itself is ours;",
-                     "**Calibur** (after SoulCalibur's hard floor shadows under the fighters;",
+                     "**SH4DOW MAP** (Balanced; software-based self shadow mapping)",
                      "after World Series Baseball 2K2's blue-grey shadow on the field. Used with permission by John Brooks.",
-                     "**Yokosuka** (experimental, in no preset; after Shenmue, a technical marvel on the system: its hero got a real shadow, the crowd a simpler one)",
-                     "Calibur, World Series and Yokosuka apply on the next level load."):
+                     "World Series applies on the next level load."):
             self.assertIn(text, readme)
-        self.assertIn("YOKOSUKA (index 15", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
+        self.assertIn("YOKOSUKA 15 retired, loads as 13", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
 if __name__ == "__main__":
     unittest.main()

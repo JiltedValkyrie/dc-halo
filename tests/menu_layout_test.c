@@ -104,14 +104,13 @@ int main(int argc, char **argv) {
     }
 
     /* --- OBJECT SHADOWS: one line in all eight states, the label whole, the value beside it inside the list column (pass 2: never a second line; CHAO / ROCKFORT were ITALIAN / FOGGY HILL, YOKOSUKA appended: her 2026-11-03) */
-    static const int shadow_values[8] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_WORLD_SERIES,
-                                          VIDEO_SHADOW_YOKOSUKA };
-    static const char *const shadow_text[8] = { "OFF", "CHAO", "FAIRY", "ROCKFORT (LOW)", "ROCKFORT (HIGH)", "CALIBUR", "WORLD SERIES", "YOKOSUKA" };
+    static const int shadow_values[7] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_MAP, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, VIDEO_SHADOW_WORLD_SERIES };   /* YOKOSUKA retired 2026-11-27, CALIBUR is SH4DOW MAP */
+    static const char *const shadow_text[7] = { "OFF", "CHAO", "FAIRY", "SH4DOW MAP", "ROCKFORT (LOW)", "ROCKFORT (HIGH)", "WORLD SERIES" };
     int shadows_row = -1;
     for (int r = 0; r < video_tab_row_count[VIDEO_TAB_OBJECTS]; r++) if (video_tab_rows[VIDEO_TAB_OBJECTS][r] == VROW_OBJECT_SHADOWS) shadows_row = r;
     CHECK(shadows_row >= 0);
     for (int wide = 0; wide < 2; wide++)
-        for (int k = 0; k < 8; k++) {
+        for (int k = 0; k < 7; k++) {
             menu_init(&m);
             m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = shadows_row; m.video.object_shadows = shadow_values[k];
             if (wide) m.video.res_index = VIDEO_RES_WIDE;
@@ -424,8 +423,8 @@ int main(int argc, char **argv) {
         CHECK(exact_player >= 2 && exact_row >= 2 && credit >= 2);
     }
     /* --- the two longest shadow notes (MENU_WORDING.md G3, 2026-11-03; SH4DOW-DC's copyright moved to the credits) end whole over their last two lines, inside the card, at 4:3 and wide:
-     * ROCKFORT (LOW) (stored 10) and YOKOSUKA (15) */
-    static const struct { int value; const char *end; } long_notes[2] = { { 10, "softly shade their own bodies." }, { VIDEO_SHADOW_YOKOSUKA, "self-shading. Next load." } };
+     * ROCKFORT (LOW) (stored 10) and SH4DOW MAP (13; YOKOSUKA retired) */
+    static const struct { int value; const char *end; } long_notes[2] = { { 10, "softly shade their own bodies." }, { VIDEO_SHADOW_MAP, "nearby characters." } };
     for (int wide = 0; wide < 4; wide++) {
         menu_init(&m);
         m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = shadows_row; m.video.object_shadows = long_notes[wide >> 1].value;
@@ -440,7 +439,7 @@ int main(int argc, char **argv) {
         snprintf(tail, sizeof(tail), "%s %s", before ? before->text : "", last ? last->text : "");
         if (!last || !strstr(tail, long_notes[wide >> 1].end))   /* say what the card drew */
             for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].base > 200) fprintf(stderr, "  [%d %d %d%%] %s\n", texts[i].base, texts[i].font, texts[i].pct, texts[i].text);
-        CHECK(last && strstr(tail, long_notes[wide >> 1].end) != NULL && strstr(last->text, wide >> 1 ? "load." : "bodies.") != NULL);
+        CHECK(last && strstr(tail, long_notes[wide >> 1].end) != NULL && strstr(last->text, wide >> 1 ? "characters." : "bodies.") != NULL);
         CHECK(last->base <= 378 && last->x + last->width <= MD_CARD_R);
     }
     /* --- the CODEX: every bot, scrolled from the top to the end: its text stays inside the card, nothing is cut with "...", the name, the full name and the namesake are all reachable;

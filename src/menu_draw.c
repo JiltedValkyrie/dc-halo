@@ -847,7 +847,7 @@ static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10"
 
 /* One row of a VIDEO tab, by id (menu.h video_row_id_t): its label, its value text ("" for an action row) and the help line under the list. */
 static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "CHAO", "FAIRY", "", "", "",
-                                                                "", "ROCKFORT (HIGH)", "ROCKFORT (LOW)", "", "WORLD SERIES", "CALIBUR", "", "YOKOSUKA" };   /* by stored value; "" = deprecated.
+                                                                "", "ROCKFORT (HIGH)", "ROCKFORT (LOW)", "", "WORLD SERIES", "SH4DOW MAP", "", "" };   /* by stored value; "" = deprecated (15, YOKOSUKA, retired 2026-11-27: loads as 13).
                                                                  * CHAO was ITALIAN, ROCKFORT was FOGGY HILL (her 2026-11-03; identifiers keep the old names) */
 
 static void debug_row_text(const video_t *v, video_row_id_t id, const char **label, char *value, size_t cap, const char **note);   /* below the pages marker */
@@ -965,9 +965,9 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                     "Foot cones; in cutscenes characters softly shade their own bodies.",
                     "",
                     "Body-shaped blue-grey shadows. Next load. Used with permission by John" MW_HARD_SPACE_S "Brooks.",   /* the credit's name never splits (menu_layout_test) */
-                    "Hard floor shadows under those near you, vehicles too. Next load.",
+                    "Software self shadow mapping on nearby characters.",
                     "",
-                    "Experimental. Hard floor shadows on those near you; cutscenes add self-shading. Next load." };   /* MENU_WORDING.md G3 (Gouache + Scholar 2026-11-03); SH4DOW-DC's copyright sits in the credits */
+                    "" };   /* 13: Gouache 2026-11-27 (F-SHADOW-MAP; SH4DOW MAP keeps its name in every language); 15 YOKOSUKA retired */
                 const int s = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
                 *note = notes[s];
                 lang_snprintf(value, cap, "< %s >", names[s]);

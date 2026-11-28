@@ -982,10 +982,6 @@
    "tr": "C40 INSERTION"
   },
   {
-   "text": "CALIBUR",
-   "tr": "CALIBUR"
-  },
-  {
    "text": "CAMERA",
    "tr": "カメラ"
   },
@@ -1646,10 +1642,6 @@
    "tr": "実験的なワイド映像。画面が消えることがある。次の読み込みで反映。"
   },
   {
-   "text": "Experimental. Hard floor shadows on those near you; cutscenes add self-shading. Next load.",
-   "tr": "実験的。近くの人物にくっきりした床の影、ムービーでは自己影も。次の読み込みで反映。"
-  },
-  {
    "text": "Experimental: tilt, swing and reel the rod to play.",
    "tr": "実験的: 竿を傾け、振り、リールを巻いて遊ぶ。"
   },
@@ -2114,8 +2106,8 @@
    "tr": "回線切断中。お待ちください。"
   },
   {
-   "text": "Hard floor shadows under those near you, vehicles too. Next load.",
-   "tr": "近くの人物と車両にも、くっきりした床の影。次の読み込みで反映。"
+   "text": "Software self shadow mapping on nearby characters.",
+   "tr": "近くのキャラクターにソフトウェアでセルフシャドウマッピング。"
   },
   {
    "text": "Harder waves pay more. Points x%d.%02d.",
@@ -4785,10 +4777,6 @@
   {
    "text": "YES",
    "tr": "はい"
-  },
-  {
-   "text": "YOKOSUKA",
-   "tr": "YOKOSUKA"
   },
   {
    "text": "YOUR PLATE",

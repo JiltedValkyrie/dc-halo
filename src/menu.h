@@ -542,7 +542,7 @@ int video_lighting_pos(const video_t *v);   /* the menu position of the held val
 #define VIDEO_SHADOW_COUNT 16
 #define VIDEO_SHADOW_CAST 4         /* "16 CAST" */
 #define VIDEO_SHADOW_VOLUME_4 5     /* "4 VOLUME": the Balanced preset's (HALOCFG v24) */
-#define VIDEO_SHADOW_DEFAULT VIDEO_SHADOW_SOFT_LIGHT   /* Balanced: FOGGY HILL (user 2026-10-23: "Set Foggy Hills as default Balanced shadow"); FAIRY in v37-38 (v37, user 2026-10-22; FOGGY HILL = 16 + LIGHT LIMBS in v29-36, 16 + SOFT LIMBS in v28, 8 blobs in v25-27, 4 VOLUME in v24). No modifier list, no VRAM */
+#define VIDEO_SHADOW_DEFAULT VIDEO_SHADOW_MAP   /* Balanced and RESTORE DEFAULTS: SH4DOW MAP (Lead 2026-11-27, F-SHADOW-MAP; no modifier list, about 6 KB of VRAM). Was FOGGY HILL (user 2026-10-23: "Set Foggy Hills as default Balanced shadow"); FAIRY in v37-38; FOGGY HILL = 16 + LIGHT LIMBS in v29-36, 16 + SOFT LIMBS in v28, 8 blobs in v25-27, 4 VOLUME in v24 */
 #define VIDEO_SHADOW_VOLUME_8 6     /* "8 VOLUME": the Fidelity preset's */
 #define VIDEO_SHADOW_VOLUME 7       /* "16 VOLUME": the Xtreme preset's (index 5 in HALOCFG v23) */
 #define VIDEO_SHADOW_SOFT 8         /* "16 + SOFT LIMBS": the Balanced preset's since HALOCFG v28 (appended as a test value, so no saved index moved) */
@@ -553,10 +553,12 @@ int video_lighting_pos(const video_t *v);   /* the menu position of the held val
                                         * after John Brooks' World Series Baseball 2K2 character shadows), with the LIGHT LIMBS soft shading over it; vehicles keep their box */
 #define VIDEO_SHADOW_WORLD_SERIES 12   /* "WORLD SERIES" (user 2026-10-25: the only WORLD SERIES value left, "(COLOUR)" dropped from the label; its stored value never moved). Was "WORLD SERIES (COLOUR)", the stored value that was "(HIGH)" until 2026-10-23 (user 2026-10-22, appended, no HALOCFG step, in no preset): Brooks' two-volume tint on every
                                                * receiver (64 B vertices: the floor's TA budget halves). Since 2026-10-23 it includes the vehicle volumes (a saved one loses nothing, it gains them) */
-#define VIDEO_SHADOW_CALIBUR 13   /* "CALIBUR" (user 2026-10-25: CALIBUR (LOW) removed, the HIGH one is the only CALIBUR, "(HIGH)" dropped from the label; its stored value never moved). Was "CALIBUR (HIGH)" (user 2026-10-23: "give vehicles shadows too. Offer it as new Low/High in shadow settings for both", appended: no saved index moved, no
+#define VIDEO_SHADOW_MAP 13   /* "SH4DOW MAP" since 2026-11-27 (F-SHADOW-MAP, Gouache): software floor shadow mapping, level.c shmap_*, src/shadow_map.h; the stored value of the CALIBUR layer, which it replaces (a saved 13 reads SH4DOW MAP, no HALOCFG step). No volume, no vehicle volumes, no hero cap (the foot cones take the characters past its range).
+                           * Was: "CALIBUR" (user 2026-10-25: CALIBUR (LOW) removed, the HIGH one is the only CALIBUR, "(HIGH)" dropped from the label; its stored value never moved). Was "CALIBUR (HIGH)" (user 2026-10-23: "give vehicles shadows too. Offer it as new Low/High in shadow settings for both", appended: no saved index moved, no
                                         * HALOCFG step): CALIBUR (LOW) and the vehicles' own body outline as volumes too */
+#define VIDEO_SHADOW_CALIBUR 13   /* the old name of value 13 (code history only; the label is SH4DOW MAP) */
 #define VIDEO_SHADOW_WORLD_SERIES_HIGH 14   /* DEPRECATED 2026-10-25 (loads as WORLD SERIES). Was "WORLD SERIES (HIGH)" (user 2026-10-23, appended): WORLD SERIES (LOW) and the vehicle volumes */
-#define VIDEO_SHADOW_YOKOSUKA 15   /* "YOKOSUKA" (her order 2026-11-03, appended: no saved index moved, no HALOCFG step, in no preset; an older image clamps it to 14 and
+#define VIDEO_SHADOW_YOKOSUKA 15   /* RETIRED 2026-11-27 (Lead: loads as SH4DOW MAP, video_shadow_kept); "YOKOSUKA" (her order 2026-11-03, appended: no saved index moved, no HALOCFG step, in no preset; an older image clamps it to 14 and
                                     * reads WORLD SERIES): EXPERIMENTAL, ROCKFORT (LOW) + CALIBUR. In play the nearest video_shadow_play_cap 3 characters with a shadow proxy
                                     * get CALIBUR's layer, no soft shade; in cutscenes CALIBUR's heroes get the layer and ROCKFORT (LOW)'s soft columns; everyone else FAIRY's cones */
 /* Menu names (user 2026-10-22; Dreamcast-only values, OpenCE has no shadow option): 16 blobs ITALIAN, 16 CAST FAIRY, 16 VOLUME CALIBUR (HEDGEHOG (HIGH) until
@@ -570,8 +572,8 @@ int video_lighting_pos(const video_t *v);   /* the menu position of the held val
 #define VIDEO_SHADOW_HEDGEHOG_MED VIDEO_SHADOW_VOLUME_8
 #define VIDEO_SHADOW_FOGGY_HILL VIDEO_SHADOW_SOFT_LIGHT   /* "FOGGY HILL (LOW)" since 2026-10-24: a saved FOGGY HILL reads as it, no step */
 #define VIDEO_SHADOW_FOGGY_HILL_HIGH VIDEO_SHADOW_SOFT_FULL   /* "FOGGY HILL (HIGH)" (user 2026-10-24): LOW, and the nearest 4 characters' soft limb shade in gameplay */
-#define VIDEO_SHADOW_MENU 8   /* the values the menu steps through (video_shadow_order): OFF, CHAO, FAIRY, ROCKFORT (LOW), ROCKFORT (HIGH), CALIBUR, WORLD SERIES (user 2026-10-25), YOKOSUKA
-                              * (appended 2026-11-03). Labels CHAO / ROCKFORT since 2026-11-03 (her call): the code keeps the ITALIAN / FOGGY_HILL identifiers */
+#define VIDEO_SHADOW_MENU 7   /* the values the menu steps through (video_shadow_order): OFF, CHAO, FAIRY, SH4DOW MAP, ROCKFORT (LOW), ROCKFORT (HIGH), WORLD SERIES (YOKOSUKA retired 2026-11-27).
+                              * Labels CHAO / ROCKFORT since 2026-11-03 (her call): the code keeps the ITALIAN / FOGGY_HILL identifiers */
 extern const uint8_t video_shadow_order[VIDEO_SHADOW_MENU];
 extern const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT];   /* a value -> itself, a deprecated one -> its replacement (4 / 8 blobs ITALIAN, 4 / 8 VOLUME CALIBUR, SOFT / FULL LIMBS FOGGY HILL) */
 extern const int video_shadow_cap[VIDEO_SHADOW_COUNT];   /* 0 (off) 4 8 16 16 8 16 16 16 16 16 16 objects with a round shadow per frame, nearest first */

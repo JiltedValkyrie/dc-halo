@@ -2354,10 +2354,6 @@
    "tr": "C40 INSERIMENTO"
   },
   {
-   "text": "CALIBUR",
-   "tr": "CALIBUR"
-  },
-  {
    "text": "CALLS IT THE LIBRARY.",
    "tr": "LA CHIAMA LA BIBLIOTECA."
   },
@@ -4464,10 +4460,6 @@
    "tr": "Immagine panoramica sperimentale. Può oscurare lo schermo. Al prossimo caricamento."
   },
   {
-   "text": "Experimental. Hard floor shadows on those near you; cutscenes add self-shading. Next load.",
-   "tr": "Sperimentale. Ombre dure a terra per chi è vicino; nelle cutscene anche autoombreggiatura. Al prossimo caricamento."
-  },
-  {
    "text": "Experimental: tilt, swing and reel the rod to play.",
    "tr": "Sperimentale: inclina, oscilla e recupera la canna per giocare."
   },
@@ -5896,8 +5888,8 @@
    "tr": "Duro come un chiodo."
   },
   {
-   "text": "Hard floor shadows under those near you, vehicles too. Next load.",
-   "tr": "Ombre dure a terra per chi è vicino, anche veicoli. Al prossimo caricamento."
+   "text": "Software self shadow mapping on nearby characters.",
+   "tr": "Self shadow mapping software sui personaggi vicini."
   },
   {
    "text": "Harder waves pay more. Points x%d.%02d.",
@@ -15496,10 +15488,6 @@
   {
    "text": "YES",
    "tr": "SÌ"
-  },
-  {
-   "text": "YOKOSUKA",
-   "tr": "YOKOSUKA"
   },
   {
    "text": "YOU",

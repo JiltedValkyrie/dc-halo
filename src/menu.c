@@ -188,15 +188,15 @@ const float video_draw_scale[VIDEO_DRAW_COUNT] = { 0.3f, 0.35f, 0.4f, 0.45f, 0.5
 const uint8_t video_vehicle_particle_pct[VIDEO_VEHICLE_PARTICLE_COUNT] = { 25, 40, 50, 60, 70, 80, 90, 100 };   /* VEHICLE PARTICLES (src/vehicle_fx_density.h); the presets pick 50 / 70 / 80 / 100 */
 const int video_particle_cap[VIDEO_PARTICLE_COUNT] = { 32, 64, 96, 256 };   /* index 3 XTREME: the whole pool (fx.h FX_MAX); index 2 Balanced 96 (128 before the settings diet, her order 2026-11-15) */
 const float video_detail_distance[VIDEO_DETAIL_DISTANCE_COUNT] = { 0.0f, 3.0f, 6.0f, 9.0f, 12.0f, 16.0f, 24.0f };
-const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16, 32, 8, 16, 16, 16, 32, 32, 16, 16, 16, 16, 32 };   /* FAIRY and both FOGGY HILL: every visible character up to 32 (user 2026-10-24) */
+const int video_shadow_cap[VIDEO_SHADOW_COUNT] = { 0, 4, 8, 16, 32, 8, 16, 16, 16, 32, 32, 16, 16, 32, 16, 32 };   /* FAIRY and both FOGGY HILL: every visible character up to 32 (user 2026-10-24) */
 const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
-const uint8_t video_shadow_play_cap[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 3 };   /* CALIBUR 6, YOKOSUKA 3 (level.c shadow_hero_of) */
+const uint8_t video_shadow_play_cap[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };   /* CALIBUR 6, YOKOSUKA 3 (level.c shadow_hero_of) */
 const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 0, 0, 1, 0, 2, 2, 1, 1, 1, 1, 1 };   /* FAIRY 1 (user 2026-10-22); FOGGY HILL (LOW) / (HIGH) 2: the cones for every visible character within 20 wu (2026-10-24; the nearest six before), the blob past it; CALIBUR and WORLD SERIES 1, plain FAIRY (user 2026-10-23: beyond the volume range a character takes FAIRY's behaviour; "I don't want Foggy Hill on anything except Foggy Hill": no blob for the rest) */
-const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 0, 2, 2, 2, 2, 2 };
-const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2, 3, 1, 3 };   /* WORLD SERIES (LOW) / (HIGH) (user 2026-10-22); CALIBUR 3 (user 2026-10-23) */
-const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 0, 0, 0, 0, 3 };   /* only FOGGY HILL (10, and the deprecated 8 / 9 that load as it) has the soft limbs (user 2026-10-23: "I don't want Foggy Hill on anything except Foggy Hill"): ITALIAN, FAIRY, CALIBUR and WORLD SERIES none, not even in cutscenes */
-const uint8_t video_shadow_vehicles[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1 };   /* CALIBUR (HIGH), WORLD SERIES (HIGH) and (COLOUR): the vehicles' volumes too (user 2026-10-23) */
-const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 4, 8, 16, 0, 0, 0, 16, 16, 16, 16, 16 };
+const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 1, 1, 2, 0, 0, 0, 2, 2, 0, 2, 0 };
+const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2, 0, 1, 0 };   /* WORLD SERIES (LOW) / (HIGH) (user 2026-10-22); CALIBUR 3 (user 2026-10-23) */
+const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 0, 0, 3, 0, 3 };   /* only FOGGY HILL (10, and the deprecated 8 / 9 that load as it) has the soft limbs (user 2026-10-23: "I don't want Foggy Hill on anything except Foggy Hill"): ITALIAN, FAIRY, CALIBUR and WORLD SERIES none, not even in cutscenes */
+const uint8_t video_shadow_vehicles[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0 };   /* CALIBUR (HIGH), WORLD SERIES (HIGH) and (COLOUR): the vehicles' volumes too (user 2026-10-23) */
+const uint8_t video_shadow_heroes[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 4, 8, 16, 0, 0, 0, 16, 16, 0, 16, 0 };
 /* FOGGY HILL (HIGH) (user 2026-10-24: stored value 9, the 16 + FULL LIMBS value retired 2026-10-23, so an older image reads it as FOGGY HILL): the soft limb shade
  * on the nearest 4 characters in gameplay too, enemies included (level.c shadow_soft_hero); cutscenes keep their 6 on both FOGGY HILL values. */
 const uint8_t video_shadow_soft_actors[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0 };
@@ -204,14 +204,14 @@ const uint8_t video_shadow_soft_actors[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0,
  * her ruling 2026-10-26: LOW gets the 8 cones as MAX, Balanced pays them by default), CALIBUR and WORLD SERIES (12, 13, their characters past the volume range), and the
  * deprecated rows as the values they load as (8 -> 10); ITALIAN, the blob rows and OFF 0. No stored value changes meaning. */
 const uint8_t video_shadow_layers[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1 };
-const uint8_t video_shadow_order[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, VIDEO_SHADOW_CALIBUR,
-                                                         VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_YOKOSUKA };
-const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 10,
-                                                         VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_YOKOSUKA };   /* 2026-10-25: CALIBUR (LOW) -> CALIBUR (the former HIGH); WORLD SERIES (LOW) / (HIGH) -> WORLD SERIES (the former COLOUR) */
+const uint8_t video_shadow_order[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_MAP, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH,
+                                                         VIDEO_SHADOW_WORLD_SERIES };   /* the ladder FAIRY < SH4DOW MAP < ROCKFORT (Gouache, Lead 2026-11-27); the stored values never moved */
+const uint8_t video_shadow_kept[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, VIDEO_SHADOW_MAP, VIDEO_SHADOW_MAP, VIDEO_SHADOW_MAP, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 10,
+                                                         VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_MAP, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_MAP };   /* 2026-11-27: YOKOSUKA (15) retires into SH4DOW MAP (13); 13 is the former CALIBUR, whose layer SH4DOW MAP replaces */   /* 2026-10-25: CALIBUR (LOW) -> CALIBUR (the former HIGH); WORLD SERIES (LOW) / (HIGH) -> WORLD SERIES (the former COLOUR) */
 const uint8_t video_wall_order[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL };
 const uint8_t video_wall_glass[VIDEO_WALL_COUNT] = { 0, 1, 1, 2, 1 };
 const uint8_t video_wall_shine[VIDEO_WALL_COUNT] = { VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_REFL_OFF };
-const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1 };   /* 1: the Chief in a vehicle's seat keeps his volume beside the vehicle's (CALIBUR (HIGH), WORLD SERIES (HIGH) and (COLOUR): the values with vehicle volumes; her rule 6c 2026-10-23). The LOW values: he casts none while he rides, the vehicle keeps its box. Cutscenes only otherwise (user ruling 2026-10-21) */
+const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0 };   /* 1: the Chief in a vehicle's seat keeps his volume beside the vehicle's (CALIBUR (HIGH), WORLD SERIES (HIGH) and (COLOUR): the values with vehicle volumes; her rule 6c 2026-10-23). The LOW values: he casts none while he rides, the vehicle keeps its box. Cutscenes only otherwise (user ruling 2026-10-21) */
 const float video_object_distance[VIDEO_OBJECT_DISTANCE_COUNT] = { 12.0f, 16.0f, 24.0f, 36.0f, 55.0f, 0.0f };
 int menu_dev_image;
 int menu_rod_seen, menu_rod_readout, menu_rod_raw[4];

@@ -1358,10 +1358,6 @@
    "tr": "C40 INSERÇÃO"
   },
   {
-   "text": "CALIBUR",
-   "tr": "CALIBUR"
-  },
-  {
    "text": "CALLS IT THE LIBRARY.",
    "tr": "LEVANTAMENTO CHAMA DE BIBLIOTECA."
   },
@@ -2347,10 +2343,6 @@
    "tr": "Imagem larga experimental. Pode apagar a tela. No próximo carregamento."
   },
   {
-   "text": "Experimental. Hard floor shadows on those near you; cutscenes add self-shading. Next load.",
-   "tr": "Experimental. Sombra dura no chão dos próximos; nas cenas, autossombra. No próximo carregamento."
-  },
-  {
    "text": "Experimental: tilt, swing and reel the rod to play.",
    "tr": "Experimental: incline, sacuda e gire o molinete para jogar."
   },
@@ -3147,8 +3139,8 @@
    "tr": "Desligando. Aguarde."
   },
   {
-   "text": "Hard floor shadows under those near you, vehicles too. Next load.",
-   "tr": "Sombras nítidas no chão sob quem está perto, veículos também. No próximo carregamento."
+   "text": "Software self shadow mapping on nearby characters.",
+   "tr": "Mapeamento de autossombra por software nos personagens próximos."
   },
   {
    "text": "Harder waves pay more. Points x%d.%02d.",
@@ -8066,10 +8058,6 @@
   {
    "text": "YES",
    "tr": "SIM"
-  },
-  {
-   "text": "YOKOSUKA",
-   "tr": "YOKOSUKA"
   },
   {
    "text": "YOU",

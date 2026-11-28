@@ -2354,10 +2354,6 @@
    "tr": "C40 ΕΙΣΟΔΟΣ"
   },
   {
-   "text": "CALIBUR",
-   "tr": "CALIBUR"
-  },
-  {
    "text": "CALLS IT THE LIBRARY.",
    "tr": "ΤΗΝ ΛΕΝΕ ΒΙΒΛΙΟΘΗΚΗ."
   },
@@ -4462,10 +4458,6 @@
    "tr": "Πειραματική ευρεία εικόνα. Μπορεί να μαυρίσει την οθόνη. Στην επόμενη φόρτωση."
   },
   {
-   "text": "Experimental. Hard floor shadows on those near you; cutscenes add self-shading. Next load.",
-   "tr": "Πειραματικό. Σκληρές σκιές δαπέδου σε όσους είναι κοντά. Οι σκηνές προσθέτουν αυτοσκίαση. Στην επόμενη φόρτωση."
-  },
-  {
    "text": "Experimental: tilt, swing and reel the rod to play.",
    "tr": "Πειραματικό: γείρε, στρίψε και τράβα το καλάμι για να παίξεις."
   },
@@ -5894,8 +5886,8 @@
    "tr": "Σκληρός σαν καρφί."
   },
   {
-   "text": "Hard floor shadows under those near you, vehicles too. Next load.",
-   "tr": "Σκληρές σκιές δαπέδου κάτω από όσους είναι κοντά, και από οχήματα. Στην επόμενη φόρτωση."
+   "text": "Software self shadow mapping on nearby characters.",
+   "tr": "Αυτοσκίαση με χάρτες σκιάς μέσω λογισμικού στους κοντινούς χαρακτήρες."
   },
   {
    "text": "Harder waves pay more. Points x%d.%02d.",
@@ -15505,10 +15497,6 @@
   {
    "text": "YES",
    "tr": "ΝΑΙ"
-  },
-  {
-   "text": "YOKOSUKA",
-   "tr": "YOKOSUKA"
   },
   {
    "text": "YOU",

@@ -2877,10 +2877,6 @@
    "tr": "C40 ВЫСАДКА"
   },
   {
-   "text": "CALIBUR",
-   "tr": "CALIBUR"
-  },
-  {
    "text": "CALLS IT THE LIBRARY.",
    "tr": "ЗОВЁТ ЕЁ БИБЛИОТЕКОЙ."
   },
@@ -5062,10 +5058,6 @@
    "tr": "Экспериментальная широкая картинка. Экран может погаснуть. При следующей загрузке."
   },
   {
-   "text": "Experimental. Hard floor shadows on those near you; cutscenes add self-shading. Next load.",
-   "tr": "Эксперимент. Жёсткие тени на полу у ближних; в роликах — и самозатенение. При следующей загрузке."
-  },
-  {
    "text": "Experimental: tilt, swing and reel the rod to play.",
    "tr": "Эксперимент: играйте наклоном, взмахом и катушкой удочки."
   },
@@ -6530,8 +6522,8 @@
    "tr": "Крепкий, как гвоздь."
   },
   {
-   "text": "Hard floor shadows under those near you, vehicles too. Next load.",
-   "tr": "Жёсткие тени на полу под ближними, и под техникой. При следующей загрузке."
+   "text": "Software self shadow mapping on nearby characters.",
+   "tr": "Программные карты теней на ближних персонажах."
   },
   {
    "text": "Harder waves pay more. Points x%d.%02d.",
@@ -16433,10 +16425,6 @@
   {
    "text": "YES",
    "tr": "ДА"
-  },
-  {
-   "text": "YOKOSUKA",
-   "tr": "YOKOSUKA"
   },
   {
    "text": "YOU",

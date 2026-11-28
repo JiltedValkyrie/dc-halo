@@ -1054,10 +1054,6 @@
 "tr": "C40 EINSATZ"
 },
 {
-"text": "CALIBUR",
-"tr": "CALIBUR"
-},
-{
 "text": "CAMERA",
 "tr": "KAMERA"
 },
@@ -1834,10 +1830,6 @@
 "tr": "Experimentelles Breitbild. Kann den Bildschirm schwarz machen. Beim nächsten Laden."
 },
 {
-"text": "Experimental. Hard floor shadows on those near you; cutscenes add self-shading. Next load.",
-"tr": "Experimentell. Harte Bodenschatten bei Figuren in deiner Nähe; Zwischensequenzen erhalten Selbstschatten. Beim nächsten Laden."
-},
-{
 "text": "Experimental: tilt, swing and reel the rod to play.",
 "tr": "Experimentell: Rute neigen, schwingen und einholen zum Spielen."
 },
@@ -2362,8 +2354,8 @@
 "tr": "Auflegen. Bitte warten."
 },
 {
-"text": "Hard floor shadows under those near you, vehicles too. Next load.",
-"tr": "Harte Bodenschatten unter Figuren in deiner Nähe, auch Fahrzeugen. Beim nächsten Laden."
+"text": "Software self shadow mapping on nearby characters.",
+"tr": "Software-Selbstschatten-Mapping bei Figuren in der Nähe."
 },
 {
 "text": "Harder waves pay more. Points x%d.%02d.",
@@ -5413,10 +5405,6 @@
 {
 "text": "YES",
 "tr": "JA"
-},
-{
-"text": "YOKOSUKA",
-"tr": "YOKOSUKA"
 },
 {
 "text": "YOU",
