@@ -444,7 +444,14 @@ class DeadLimbPrismTests(unittest.TestCase):
         import re
         menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
-        names = {m.group(1): int(m.group(2)) for m in re.finditer(r"#define (VIDEO_SHADOW_\w+) ([0-9]+)", menu_h)}
+        raw = {m.group(1): m.group(2) for m in re.finditer(r"#define (VIDEO_SHADOW_\w+) (\w+)", menu_h)}
+        names = {}
+        for key in raw:   # an alias (FOGGY_HILL = SOFT_LIGHT) follows its target
+            val = raw[key]
+            while val in raw:
+                val = raw[val]
+            if val.isdigit():
+                names[key] = int(val)
 
         def table(name):
             body = re.search(r"video_shadow_" + name + r"\[VIDEO_SHADOW_COUNT\] = \{([^}]*)\}", menu_c).group(1)
@@ -459,6 +466,12 @@ class DeadLimbPrismTests(unittest.TestCase):
                 self.assertTrue(mesh[value], f"stored {stored} -> {value}: a volume with no mesh is the limb prism path")
         for old in (5, 6, 7):
             self.assertEqual(kept[old], names["VIDEO_SHADOW_MAP"], old)
+
+    def test_one_definition_of_shadow_setting(self):
+        import re
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        self.assertEqual(len(re.findall(r"^static int shadow_setting\b", level, re.M)), 1)   # a second one (the pre-vehicles line) is a leftover of a stacked patch
+        self.assertEqual(len(re.findall(r"^static int shadow_applied\b", level, re.M)), 1)
 
     def test_the_code_is_gone(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
