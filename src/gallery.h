@@ -496,7 +496,7 @@ static inline unsigned gallery_shadow_passes(int pos, int floor_on) {
     if (video_shadow_soft[v]) p |= GALLERY_SH_SOFT;                /* the soft limbs on the characters (head_ss) */
     if (video_shadow_volume[v]) p |= GALLERY_SH_VOLUMES;           /* the modifier volumes ... */
     if (video_shadow_volume[v] && !video_shadow_mesh[v]) p |= GALLERY_SH_LIMBS;   /* ... the limb prisms only for a value with no mesh (none is offered since 2026-10-23) */
-    if (video_shadow_mesh[v]) p |= GALLERY_SH_MESH;                /* CALIBUR, WORLD SERIES: the posed mesh as the volumes (no range in the viewer) */
+    if (video_shadow_mesh[v]) p |= GALLERY_SH_MESH;                /* WORLD SERIES: the posed mesh as the volumes (no range in the viewer) */
     if (video_shadow_mesh[v] == 2) p |= GALLERY_SH_TINT;           /* WORLD SERIES (COLOUR): Brooks' two-volume tint */
     if (video_shadow_vehicles[v]) p |= GALLERY_SH_VEHICLES;        /* (HIGH) and (COLOUR): a vehicle model casts its own mesh as the volume too (no range in the viewer) */
     return p;

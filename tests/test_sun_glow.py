@@ -57,7 +57,7 @@ class SunGlowTests(unittest.TestCase):
         here = level[level.index("static int sun_occl_here(void) {"):]
         self.assertIn("((campaign_mode && walk_mode) || cinema_mode || cinematic_on) && !gallery_on && coll_loaded()", here[:here.index("\n}\n")])
         draw = level[level.index("static void draw_sun(void) {"):]
-        draw = draw[:draw.index("/* CALIBUR")]
+        draw = draw[:draw.index("/* WORLD SERIES, first person")]
         self.assertIn("const int cut = occl && sun_in_cine && (sun_cam_cut() | sun_was_reset);", draw)   # gameplay: never a cut, two rays a frame as before; the camera check every cutscene frame (| not ||)
         self.assertIn("sun_occ_last_ms = 0; sun_was_reset = 1; return; }", draw)   # off screen: the pan back is a cut
         self.assertIn("""            sun_was_reset = 0;
@@ -71,7 +71,7 @@ class SunGlowTests(unittest.TestCase):
         # #457 (her 2026-11-20): the corona and the god rays keep `visibility` as before; only the lens chain reads the lens fraction, the pin point read every frame
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         draw = level[level.index("static void draw_sun(void) {"):]
-        draw = draw[:draw.index("/* CALIBUR")]
+        draw = draw[:draw.index("/* WORLD SERIES, first person")]
         self.assertIn("const float shown = occl ? alpha * (float)sun_occ.visibility * (1.0f / 255.0f) : alpha;", draw)
         self.assertIn("expo_add(EXPO_CORE_SUN * (float)sun_occ.visibility", draw)
         self.assertEqual(draw.count("sun_occ.lens"), 1)

@@ -910,9 +910,9 @@ int main(void) {
     /* Version 31 (user 2026-10-22): OBJECT SHADOWS renamed; 4 / 8 blobs (1, 2) load as ITALIAN, 16 + SOFT / FULL LIMBS (8, 9) as FOGGY HILL, every other value as
      * itself, from every older version; a Performance save (16 + SOFT LIMBS in v29-30, OFF before) is Performance with FOGGY HILL; RESTORE DEFAULTS is Balanced's. */
     {
-        static const int want[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_CALIBUR,   /* 5 and 6, HEDGEHOG (LOW) / (MED), load as CALIBUR (user 2026-10-23); 7, HEDGEHOG (HIGH), is it */
-                                                      VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH,   /* 9: FOGGY HILL (HIGH) since 2026-10-24 */
-                                                      VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_CALIBUR, VIDEO_SHADOW_WORLD_SERIES,
+        static const int want[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_MAP,   /* 5 and 6, HEDGEHOG (LOW) / (MED), load as CALIBUR (user 2026-10-23); 7, HEDGEHOG (HIGH), is it */
+                                                      VIDEO_SHADOW_MAP, VIDEO_SHADOW_MAP, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH,   /* 9: FOGGY HILL (HIGH) since 2026-10-24 */
+                                                      VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_MAP, VIDEO_SHADOW_WORLD_SERIES,
                                                       VIDEO_SHADOW_MAP };   /* 15, YOKOSUKA (2026-11-03), retired 2026-11-27: loads as SH4DOW MAP */   /* 2026-10-25: 11 and 14 (WORLD SERIES (LOW) / (HIGH)) load as WORLD SERIES (12, the former COLOUR), 13 is CALIBUR (the former HIGH), no version step */
         assert(video_preset_rows[VIDEO_PRESET_PERFORMANCE].object_shadows == VIDEO_SHADOW_FAIRY);   /* 2026-10-24 */
         for (int old = 25; old <= 31; old++)   /* the values appended after v31 without a version step: each loads as video_shadow_kept says */

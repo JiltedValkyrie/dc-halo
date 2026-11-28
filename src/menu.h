@@ -558,11 +558,8 @@ int video_lighting_pos(const video_t *v);   /* the menu position of the held val
 #define VIDEO_SHADOW_MAP 13   /* "SH4DOW MAP" since 2026-11-27 (F-SHADOW-MAP, Gouache): software floor shadow mapping, level.c shmap_*, src/shadow_map.h; the stored value of the CALIBUR layer, which it replaces (a saved 13 reads SH4DOW MAP, no HALOCFG step). No volume, no vehicle volumes, no hero cap (the foot cones take the characters past its range).
                            * Was: "CALIBUR" (user 2026-10-25: CALIBUR (LOW) removed, the HIGH one is the only CALIBUR, "(HIGH)" dropped from the label; its stored value never moved). Was "CALIBUR (HIGH)" (user 2026-10-23: "give vehicles shadows too. Offer it as new Low/High in shadow settings for both", appended: no saved index moved, no
                                         * HALOCFG step): CALIBUR (LOW) and the vehicles' own body outline as volumes too */
-#define VIDEO_SHADOW_CALIBUR 13   /* the old name of value 13 (code history only; the label is SH4DOW MAP) */
 #define VIDEO_SHADOW_WORLD_SERIES_HIGH 14   /* DEPRECATED 2026-10-25 (loads as WORLD SERIES). Was "WORLD SERIES (HIGH)" (user 2026-10-23, appended): WORLD SERIES (LOW) and the vehicle volumes */
-#define VIDEO_SHADOW_YOKOSUKA 15   /* RETIRED 2026-11-27 (Lead: loads as SH4DOW MAP, video_shadow_kept); "YOKOSUKA" (her order 2026-11-03, appended: no saved index moved, no HALOCFG step, in no preset; an older image clamps it to 14 and
-                                    * reads WORLD SERIES): EXPERIMENTAL, ROCKFORT (LOW) + CALIBUR. In play the nearest video_shadow_play_cap 3 characters with a shadow proxy
-                                    * get CALIBUR's layer, no soft shade; in cutscenes CALIBUR's heroes get the layer and ROCKFORT (LOW)'s soft columns; everyone else FAIRY's cones */
+#define VIDEO_SHADOW_YOKOSUKA 15   /* RETIRED 2026-11-27 (her order: CALIBUR and YOKOSUKA removed; a saved 15 loads as SH4DOW MAP, video_shadow_kept); was "YOKOSUKA" (her order 2026-11-03, appended: no saved index moved, no HALOCFG step, in no preset; an older image clamps it to 14 and reads WORLD SERIES) */
 /* Menu names (user 2026-10-22; Dreamcast-only values, OpenCE has no shadow option): 16 blobs ITALIAN, 16 CAST FAIRY, 16 VOLUME CALIBUR (HEDGEHOG (HIGH) until
  * 2026-10-23), 16 + LIGHT LIMBS FOGGY HILL. 4 and 8 blobs, 4 and 8 VOLUME (HEDGEHOG (LOW) / (MED)), 16 + SOFT LIMBS and 16 + FULL LIMBS are DEPRECATED: kept in the
  * code and the tables, never offered by the menu; menu_sanitize moves a saved one to the value that replaced it (video_shadow_kept). */
@@ -589,9 +586,6 @@ extern const uint8_t video_shadow_seated[VIDEO_SHADOW_COUNT];
 /* 1: the round shadow leans away from the room's light (OpenCE's shadow vector, object_lights.c:2392-2406: the "16 CAST" value); 0: straight
  * under the object (the user's ruling 2026-10-21: round shadows directly beneath the characters). Packed in the OBJECT SHADOWS value, no new row. */
 extern const uint8_t video_shadow_cast[VIDEO_SHADOW_COUNT];
-/* CALIBUR's layer in play (level.c shadow_hero_of): the nearest this many characters with a shadow proxy row within CALIBUR_PLAY_RANGE; 0: cutscenes only. CALIBUR 6,
- * YOKOSUKA 3 (her 2026-11-03). */
-extern const uint8_t video_shadow_play_cap[VIDEO_SHADOW_COUNT];
 /* 1 (FAIRY, user 2026-10-22): the nearest 6 characters cast two foot cones each, set by the nearest light (level.c fairy_capture, shadow.h shadow_foot_quad);
  * characters past the sixth cast none, vehicles keep their box. 2 (FOGGY HILL): the same cones for the nearest six, and the round blob for everything else
  * (shadow.h shadow_fairy_choice), on top of its soft limb shade (video_shadow_soft 3). */
@@ -603,10 +597,10 @@ extern const uint8_t video_shadow_fairy[VIDEO_SHADOW_COUNT];
 extern const uint8_t video_shadow_volume[VIDEO_SHADOW_COUNT];
 /* 2 (WORLD SERIES (HIGH)): as 1, and the receivers (the BSP, the heroes' opaque parts) go out as two-volume polygons tinted inside the volumes (level.c ta_mod2).
  * 1 (WORLD SERIES (LOW)): a character's volume is its own posed low mesh (level.c ws_capture, src/shadow_mesh.h), clustered to fit; no limb prisms any more (user
- * 2026-10-23): a character with no room, over the frame's triangle budget or too near the camera takes FAIRY's cones / the round blob. 3 (CALIBUR): the same mesh
- * volumes with our look (shadow.h shadow_calibur_scale) and no tint. Both only within shadow.h SHADOW_VOLUME_RANGE of the camera. 0: none. */
+ * 2026-10-23): a character with no room, over the frame's triangle budget or too near the camera takes FAIRY's cones / the round blob. Only within shadow.h SHADOW_VOLUME_RANGE
+ * of the camera. 0: none (CALIBUR, 3, was removed 2026-11-27). */
 extern const uint8_t video_shadow_mesh[VIDEO_SHADOW_COUNT];
-/* 1 (CALIBUR (HIGH), WORLD SERIES (HIGH), WORLD SERIES (COLOUR); user 2026-10-23): a vehicle within shadow.h SHADOW_VOLUME_RANGE of the camera (measured from its hull) also casts its own
+/* 1 (WORLD SERIES (HIGH), WORLD SERIES (COLOUR); user 2026-10-23): a vehicle within shadow.h SHADOW_VOLUME_RANGE of the camera (measured from its hull) also casts its own
  * clustered far mesh as a volume, in gameplay as well as in cutscenes and the viewer (level.c shadow_vehicle_of); a vehicle beyond it, or with no room, keeps its feathered box (always,
  * shadow.h SHADOW_VEHICLES). 0: the box only. */
 extern const uint8_t video_shadow_vehicles[VIDEO_SHADOW_COUNT];

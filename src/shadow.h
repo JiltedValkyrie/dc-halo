@@ -40,7 +40,7 @@ uint32_t shadow_argb(const float shadow_color[3], float intensity);
 /* The disc texture: RGB565, side x side, row major (non twiddled), white in the middle falling smoothly to black at the edge. */
 void shadow_disc_texture(uint16_t *out, unsigned side);
 
-/* CALIBUR and WORLD SERIES draw a character's body-outline volume only near the camera (user 2026-10-23: "only show within certain wu for any character or
+/* WORLD SERIES draws a character's body-outline volume only near the camera (user 2026-10-23: "only show within certain wu for any character or
  * vehicle (1 wu), otherwise prefer fairy settings beyond and regular blobs for vehicles"): within SHADOW_VOLUME_RANGE wu of the camera, measured as the caster
  * queue measures (shadow_queue_t dist2: the camera to the placement's origin, squared). Beyond it a character takes FAIRY's cones (the nearest SHADOW_FAIRY_CASTERS
  * with posed feet, then the round blob, as FOGGY HILL) and a vehicle its feathered box. ONE number: change it here. About 1.4 body heights of the Chief (0.7 wu); a
@@ -87,11 +87,6 @@ int shadow_volume_in_range_class(int cls, float dist2, int was_inside);
 /* A frame's volume slots (level.c WS_HEROES meshes) by priority: the slot a candidate (cprio SHADOW_CLASS_*, cdist2 its squared distance) takes: count (a free one, count < cap),
  * the index of the worst held slot when the candidate is better (a lower class, or the same class and nearer: that slot's owner loses its mesh), -1 when it is not. */
 int shadow_slot_pick(const uint8_t *prio, const float *dist2, unsigned count, unsigned cap, uint8_t cprio, float cdist2);
-/* CALIBUR's own look (user 2026-10-23: "choose its in-shadow darkness near SoulCalibur's"): the shadowed floor keeps SHADOW_CALIBUR_KEEP of its light at full
- * intensity (a screenshot of SoulCalibur on the Dreamcast measures 19 against 64-100 lit luminance, 20 to 30 %; WORLD SERIES keeps its softer 60 %). intensity 0..1
- * is OpenCE's size / darkness / fade product, so a faded shadow lightens toward 1. Returns the cheap shadow factor, 1 none .. SHADOW_CALIBUR_KEEP full. */
-#define SHADOW_CALIBUR_KEEP 0.30f
-float shadow_calibur_scale(float intensity);
 
 /* The vehicle shadow texture (user ruling 2026-10-21: "a feathered box shadow that roughly is their size on the ground"): a rounded box, full
  * inside SHADOW_BOX_CORE of the half side, feathered to black at the edge (superellipse, exponent 4). RGB565, side x side, row major. */
@@ -167,7 +162,7 @@ float shadow_foot_quad(const shadow_foot_t *f, const float axis_hint[3], const f
  * (hardware adaptation: 4 vertices a layer a foot; the cones past it are the single main cone as before). These numbers are the library's
  * (third_party/sh4der-core sh4dow_foot_layer_weight / sh4dow_foot_layer_distinct; tests/sh4dow_foot_parity.c keeps the two equal). */
 /* The tiers (her ruling 2026-10-25): "Each character gets one cone per foot bone, so all bipeds get 2 cones on FAIRY. FAIRY high gives them up to 8 because of up to 4
- * lights": cones = feet x lights. FAIRY, both FOGGY HILL values (LOW too since her ruling 2026-10-26, one cone a foot before), and CALIBUR / WORLD SERIES for the
+ * lights": cones = feet x lights. FAIRY, both FOGGY HILL values (LOW too since her ruling 2026-10-26, one cone a foot before), and WORLD SERIES for the
  * characters past their volume range (they take FAIRY's behaviour): within SHADOW_FOOT_LAYER_RANGE, half of SHADOW_FAIRY_RANGE, up to SHADOW_FOOT_LIGHTS lights a foot,
  * the main one included (8 cones for a biped); past it to the full range one cone a foot ("too far to tell much in 480p"). menu.c video_shadow_layers says which values. */
 #define SHADOW_FOOT_LIGHTS 4               /* lights a foot at most, the main cone's included: SHADOW_FOOT_LIGHTS - 1 extra layers */

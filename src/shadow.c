@@ -204,11 +204,6 @@ int shadow_slot_pick(const uint8_t *prio, const float *dist2, unsigned count, un
     return -1;
 }
 
-float shadow_calibur_scale(float intensity) {
-    const float k = shz_saturatef(intensity);
-    return 1.0f - (1.0f - SHADOW_CALIBUR_KEEP) * k;
-}
-
 unsigned shadow_pick_feet(const float *node_c, const float *node_r, unsigned nodes, float lo_z, float hi_z, uint8_t out[2]) {
     out[0] = out[1] = SHADOW_NO_FOOT;
     const float top = lo_z + SHADOW_FOOT_ZONE * (hi_z - lo_z);

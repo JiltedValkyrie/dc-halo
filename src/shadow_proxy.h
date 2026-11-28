@@ -1,4 +1,4 @@
-/* The WORLD SERIES / CALIBUR shadow proxy rows (tools/assets/shadow_proxy.py, shadow_proxy.pak): per biped the hand built low polygon humanoid of dc-halo-4a retargeted onto its skeleton,
+/* The WORLD SERIES shadow proxy rows (tools/assets/shadow_proxy.py, shadow_proxy.pak): per biped the hand built low polygon humanoid of dc-halo-4a retargeted onto its skeleton,
  * as bind pose vertices each owned by ONE skeleton node, and triangles. level.c ws_capture skins the vertices with the node matrices (78 of them, one matrix load per node: the rows
  * are sorted by node) and hands the triangles to shadow_mesh.h, in place of walking and clustering the far mesh. Portable, no KOS, host tested by tests/shadow_proxy_test.c.
  *

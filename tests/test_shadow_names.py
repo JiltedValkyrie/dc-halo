@@ -123,12 +123,12 @@ class FairyLayerTests(unittest.TestCase):
         row = [int(x) for x in re.search(r"video_shadow_layers\[VIDEO_SHADOW_COUNT\] = \{ ([0-9, ]+) \}", menu_c).group(1).split(",")]
         kept = [x.strip() for x in re.search(r"video_shadow_kept\[VIDEO_SHADOW_COUNT\] = \{ ([^}]+)\}", menu_c).group(1).split(",")]
         self.assertEqual(len(row), 16)
-        idx = {name: int(re.search(r"#define VIDEO_SHADOW_" + name + r" ([0-9]+)", menu_h).group(1)) for name in ("CAST", "SOFT_LIGHT", "SOFT_FULL", "CALIBUR", "WORLD_SERIES", "ITALIAN")}
+        idx = {name: int(re.search(r"#define VIDEO_SHADOW_" + name + r" ([0-9]+)", menu_h).group(1)) for name in ("CAST", "SOFT_LIGHT", "SOFT_FULL", "MAP", "WORLD_SERIES", "ITALIAN")}
         self.assertEqual(row[idx["CAST"]], 1)          # FAIRY
         self.assertEqual(row[idx["SOFT_FULL"]], 1)     # FOGGY HILL (HIGH)
         self.assertEqual(row[idx["SOFT_LIGHT"]], 1)    # FOGGY HILL (LOW): the 8 cones as HIGH (her ruling 2026-10-26)
         self.assertEqual(row, [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])   # every cone value (YOKOSUKA 15 too); the blobs and OFF none
-        self.assertEqual(row[idx["CALIBUR"]], 1)
+        self.assertEqual(row[idx["MAP"]], 1)
         self.assertEqual(row[idx["WORLD_SERIES"]], 1)
         self.assertEqual(row[idx["ITALIAN"]], 0)
         self.assertEqual(row[0], 0)
@@ -151,10 +151,10 @@ class CaliburTests(unittest.TestCase):
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         self.assertIn("#define VIDEO_SHADOW_CALIBUR_LOW VIDEO_SHADOW_VOLUME", menu_h)   # deprecated 2026-10-25, loads as CALIBUR (13)
-        self.assertIn("#define VIDEO_SHADOW_CALIBUR 13", menu_h)
+        self.assertNotIn("#define VIDEO_SHADOW_CALIBUR 13", menu_h)   # removed 2026-11-27 with the layer: 13 is SH4DOW MAP
         self.assertIn("#define VIDEO_SHADOW_MENU 7", menu_h)
         self.assertIn("#define VIDEO_SHADOW_MAP 13", menu_h)   # SH4DOW MAP (F-SHADOW-MAP 2026-11-27): the stored value of CALIBUR; no volume, no mesh
-        self.assertRegex(menu, r"video_shadow_mesh\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 2, 0, 1, 0 \}")
+        self.assertRegex(menu, r"video_shadow_mesh\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 1, 0 \}")
         self.assertIn("VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_MAP, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH,\n", menu)
         self.assertRegex(menu, r"video_shadow_kept\[VIDEO_SHADOW_COUNT\] = \{ 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, VIDEO_SHADOW_MAP, VIDEO_SHADOW_MAP, VIDEO_SHADOW_MAP,")
         self.assertRegex(menu, r"video_shadow_vehicles\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0 \}")   # WORLD SERIES keeps its vehicle volumes, SH4DOW MAP drops them
@@ -170,18 +170,19 @@ class CaliburTests(unittest.TestCase):
             self.assertIn(text, hero)
         volumes = level[level.index("static void draw_shadow_volumes(void) {"):]
         volumes = volumes[:volumes.index("\n}\n")]
-        for text in ("shadow_calibur_scale(intensity * fade)", "else if (!shadow_mesh_mode)", "!drew || shadow_is_vehicle(q->placement) ? 0 : shadow_mesh_mode ? 1 : 2", "if (!h && (shadow_mesh_mode ||"):
+        for text in ("target = sv_shadow_scale(L->shadow_color, intensity * fade);", "else if (!shadow_mesh_mode)", "!drew || shadow_is_vehicle(q->placement) ? 0 : shadow_mesh_mode ? 1 : 2", "if (!h && (shadow_mesh_mode ||"):
             self.assertIn(text, volumes)
-        self.assertIn("prim_mod_cmd = sv_hero && (!shadow_mesh_mode || (WS_SELF_CAST && shadow_mesh_mode != MESH_CALIBUR)) ? shadow_mod_cmd : 0;", level)
+        self.assertIn("prim_mod_cmd = sv_hero && (!shadow_mesh_mode || WS_SELF_CAST) ? shadow_mod_cmd : 0;", level)
         self.assertIn("shadow_tint = shadow_mesh_mode == 2;", level)   # CALIBUR (3) has no two-volume receivers
         self.assertIn("#define FAIRY_CAPTURES (FAIRY_CASTERS + 4)", level)   # 4: WORLD SERIES' slots (WS_HEROES; CALIBUR's 8 went with the value, 2026-11-27)
-        self.assertIn("fairy_count < FAIRY_CASTERS + ws_heroes_cap()", level)
+        self.assertIn("fairy_count < FAIRY_CASTERS + WS_HEROES", level)
         draws = level[level.index("static void draw_shadows(void) {"):]
         draws = draws[:draws.index("\n}\n")]
         self.assertIn("shadow_fairy && q->volume != 2 && !box", draws)
         header = (ROOT / "src/shadow.h").read_text(encoding="utf-8")
-        for text in ("#define SHADOW_VOLUME_RANGE 3.0f", "#define SHADOW_VOLUME_HYSTERESIS 1.2f", "#define SHADOW_CALIBUR_KEEP 0.30f"):
+        for text in ("#define SHADOW_VOLUME_RANGE 3.0f", "#define SHADOW_VOLUME_HYSTERESIS 1.2f"):
             self.assertIn(text, header)
+        self.assertNotIn("SHADOW_CALIBUR_KEEP", header)   # CALIBUR's darkness went with CALIBUR (2026-11-27)
         for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md"):
             self.assertIn("SH4DOW MAP", (ROOT / doc).read_text(encoding="utf-8"), doc)
 
@@ -200,7 +201,7 @@ class HeroRangeTests(unittest.TestCase):
         self.assertIn("shadow_volume_in_range_class(SHADOW_CLASS_VEHICLE, hull * hull, was)", vehicle)
         capture = level[level.index("static int ws_capture("):]
         capture = capture[:capture.index("\n}\n")]
-        for text in ("shadow_slot_pick(sp, sd, ws_hero_count, ws_heroes_cap(), prio, dist2)", "ws_walk_t *w = &ws_tmp;", "sm_lit_copy(&h->mesh, &w->mesh);", "shadow_heroes[j].mesh = -1;"):
+        for text in ("shadow_slot_pick(sp, sd, ws_hero_count, WS_HEROES, prio, dist2)", "ws_walk_t *w = &ws_tmp;", "sm_lit_copy(&h->mesh, &w->mesh);", "shadow_heroes[j].mesh = -1;"):
             self.assertIn(text, capture)
         volumes = level[level.index("static void draw_shadow_volumes(void) {"):]
         volumes = volumes[:volumes.index("\n}\n")]
@@ -293,7 +294,7 @@ class VehicleVolumeTests(unittest.TestCase):
         self.assertIn("shadow_vehicle_of(m, pl, placement_order[k].i, dist2, &sv_hull2) && shadow_vehicle_capture(placement_order[k].i)", models)
         self.assertIn("shadow_vehicle_volumes && gallery_vehicle && shadow_mod_cmd && shadow_volume_mode && shadow_vehicle_capture(0)", level)
         header = (ROOT / "src/menu.h").read_text(encoding="utf-8")
-        for text in ("#define VIDEO_SHADOW_COUNT 16", "#define VIDEO_SHADOW_YOKOSUKA 15", "#define VIDEO_SHADOW_CALIBUR 13", "#define VIDEO_SHADOW_WORLD_SERIES_HIGH 14", "#define VIDEO_SHADOW_WORLD_SERIES 12"):
+        for text in ("#define VIDEO_SHADOW_COUNT 16", "#define VIDEO_SHADOW_YOKOSUKA 15", "#define VIDEO_SHADOW_WORLD_SERIES_HIGH 14", "#define VIDEO_SHADOW_WORLD_SERIES 12"):
             self.assertIn(text, header)
         for doc, text in (("docs/GAME_GUIDE.md", "vehicle"), ("docs/CONTROLS.md", "shadow_vehicle_of"), ("docs/PERF_NOTES.md", "Vehicle volumes")):
             self.assertIn(text, (ROOT / doc).read_text(encoding="utf-8"), doc)
@@ -378,14 +379,14 @@ class YokosukaTests(unittest.TestCase):
         import re
         menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         tables = re.findall(r"(video_shadow_\w+)\[VIDEO_SHADOW_COUNT\] = \{([^}]*)\}", menu_c)
-        self.assertGreaterEqual(len(tables), 13)
+        self.assertGreaterEqual(len(tables), 12)   # 13 before video_shadow_play_cap went (2026-11-27)
         for name, body in tables:
             self.assertEqual(len([x for x in body.split(",") if x.strip()]), 16, name)
         order = re.search(r"video_shadow_order\[VIDEO_SHADOW_MENU\] = \{([^}]*)\}", menu_c).group(1)
         self.assertEqual([x.strip() for x in order.split(",")][3:6], ["VIDEO_SHADOW_MAP", "VIDEO_SHADOW_FOGGY_HILL", "VIDEO_SHADOW_FOGGY_HILL_HIGH"])   # the ladder FAIRY < SH4DOW MAP < ROCKFORT (Gouache, Lead 2026-11-27)
         self.assertEqual([x.strip() for x in order.split(",")][-1], "VIDEO_SHADOW_WORLD_SERIES")   # YOKOSUKA retired 2026-11-27
         self.assertIn("#define VIDEO_SHADOW_MENU 7", (ROOT / "src/menu.h").read_text(encoding="utf-8"))
-        self.assertRegex(menu_c, r"video_shadow_play_cap\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 \}")   # CALIBUR 6 / YOKOSUKA 3 went with the layer
+        self.assertNotIn("video_shadow_play_cap", menu_c)   # CALIBUR 6 / YOKOSUKA 3 went with the layer, the table with them (2026-11-27)
         self.assertRegex(menu_c, r"video_shadow_mesh\[VIDEO_SHADOW_COUNT\] = \{[^}]*, 0 \}")
         self.assertRegex(menu_c, r"video_shadow_soft_actors\[VIDEO_SHADOW_COUNT\] = \{[^}]*, 0 \}")
         draw = menu_draw_source()

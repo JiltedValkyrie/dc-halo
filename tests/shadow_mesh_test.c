@@ -82,6 +82,13 @@ static void cube_clustered(sm_t *s, float cell, unsigned node, float jitter) {
     }
 }
 
+/* sm_extrude (the one-volume form) went 2026-11-27, dead since WORLD SERIES sends sm_prisms: the volume checks run on the prisms of a lit copy */
+static unsigned prisms_of(const sm_t *s, unsigned vol, const float dir[3], const float point[3], const float normal[3], float (*out)[3][3]) {
+    static sm_lit_t L;
+    sm_lit_copy(&L, s);
+    return sm_prisms(&L, vol, dir, point, normal, out);
+}
+
 int main(void) {
     static sm_t s;
     static float out[SM_VOL_TRIS_MAX][3][3];
@@ -92,12 +99,6 @@ int main(void) {
     cube(&s, one);
     CHECK(s.nv == 8 && s.nt == 12, "cube %d vertices %d triangles", s.nv, s.nt);
     CHECK(sm_light(&s, down) == 1 && s.nlit == 2 && s.ne == 4, "down: %d lit %d edges", s.nlit, s.ne);
-    CHECK(sm_volume_tris(&s, 0) == 12, "volume tris %u", sm_volume_tris(&s, 0));
-    unsigned n = sm_extrude(&s, 0, down, floor_pt, up, out);
-    CHECK(n == 12 && closed(out, (int)n), "closed %u", n);
-    float vol = 0;
-    for (unsigned i = 0; i < n; i++) vol += tri_volume(out[i]);
-    CHECK(fabsf(fabsf(vol) - 4.0f * ((1.0f - SM_BIAS) - (-5.0f - SM_MARGIN))) < 0.01f, "volume %f", vol);
 
     /* the seams (a copy of each corner per face) are welded: 8 vertices, no wall across a face edge shared by two lit triangles */
     cube(&s, one);
@@ -107,8 +108,8 @@ int main(void) {
     const float lean[3] = { 0.70710678f, -0.70710678f, 0.0f };
     cube(&s, one);
     CHECK(sm_light(&s, lean) == 1 && s.nlit == 4 && s.ne == 6, "lean: %d lit %d edges", s.nlit, s.ne);
-    n = sm_extrude(&s, 0, lean, floor_pt, up, out);
-    CHECK(n == 20 && closed(out, (int)n), "lean closed %u", n);
+    unsigned n = prisms_of(&s, 0, lean, floor_pt, up, out);
+    CHECK(n == SM_PRISM_TRIS * 4 && closed(out, SM_PRISM_TRIS), "lean: a closed prism per lit triangle %u", n);
 
     /* one volume per node: the top face split over two groups, each its own closed volume (an arm over a chest must not cancel) */
     const unsigned halves[6] = { 1, 1, 1, 1, 3, 1 };
@@ -116,15 +117,14 @@ int main(void) {
     s.group[8] = 7;   /* the two triangles of the +y face are triangles 8 and 9 */
     CHECK(sm_light(&s, down) == 2 && s.vol[0].group == 3 && s.vol[1].group == 7, "two volumes %u", s.nvol);
     for (unsigned v = 0; v < 2; v++) {
-        n = sm_extrude(&s, v, down, floor_pt, up, out);
-        CHECK(n == 8 && n == sm_volume_tris(&s, v) && closed(out, (int)n), "group volume %u: %u triangles", v, n);
+        n = prisms_of(&s, v, down, floor_pt, up, out);
+        CHECK(n == SM_PRISM_TRIS && closed(out, (int)n), "group volume %u: %u triangles", v, n);
     }
 
     /* a plane the light grazes gives nothing; no lit triangle gives no volume */
     const float graze[3] = { 0.99503719f, -0.09950372f, 0.0f };
     cube(&s, one);
-    sm_light(&s, graze);
-    CHECK(sm_extrude(&s, 0, graze, floor_pt, up, out) == 0, "grazing plane");
+    CHECK(sm_light(&s, graze) == 1 && prisms_of(&s, 0, graze, floor_pt, up, out) == 0, "grazing plane");
 
     /* the winding is the engine's: a triangle level.c back_facing keeps (a . (b x c) > 0 from the eye) is lit by a light running away from the eye */
     const float away[3] = { 0, 0, 1 };
@@ -153,87 +153,6 @@ int main(void) {
         sm_vertex(&s, k, k);
     }
     CHECK(s.full, "vertex limit");
-
-    /* CALIBUR's layer (her ask 2026-11-03: as SoulCalibur, 1ST_READ.BIN 0x8c03ebd6 / 0x8c03cd18): one triangle per lit triangle, flat on the plane plus SM_LAYER_LIFT */
-    {
-        static sm_lit_t L;
-        cube(&s, one);
-        CHECK(sm_light(&s, down) == 1, "layer: the top face lit");
-        sm_lit_copy(&L, &s);
-        CHECK(L.nv == s.nv && L.nlit == s.nlit && L.nvol == 1 && L.vol[0].lit_n == s.vol[0].lit_n, "lit copy: %d v %d lit", L.nv, L.nlit);
-        n = sm_layer(&L, 0, down, floor_pt, up, out);
-        CHECK(n == 2 && n == L.nlit, "layer: one triangle per lit triangle (%u)", n);
-        float area = 0, lo = 1e9f, hi = -1e9f;
-        for (unsigned i = 0; i < n; i++) {
-            const float *A = out[i][0], *B = out[i][1], *C = out[i][2];
-            area += fabsf((B[0] - A[0]) * (C[2] - A[2]) - (C[0] - A[0]) * (B[2] - A[2])) * 0.5f;
-            for (int k = 0; k < 3; k++) { if (out[i][k][1] < lo) lo = out[i][k][1]; if (out[i][k][1] > hi) hi = out[i][k][1]; }
-        }
-        CHECK(fabsf(area - 4.0f) < 1e-3f, "layer: the 2 x 2 footprint (%f)", area);
-        CHECK(fabsf(hi - (-5.0f + SM_LAYER_LIFT)) < 1e-4f && fabsf(lo - (-5.0f + SM_LAYER_LIFT)) < 1e-4f, "layer: every corner at the lift: %f .. %f", lo, hi);
-        /* the light leaning 45 degrees: the footprint slides along it (facing 0.71, over the cap: SoulCalibur's m is |L.y| itself) */
-        cube(&s, one);
-        CHECK(sm_light(&s, lean) == 1, "layer lean");
-        sm_lit_copy(&L, &s);
-        n = sm_layer(&L, 0, lean, floor_pt, up, out);
-        float xlo = 1e9f, xhi = -1e9f;
-        lo = 1e9f; hi = -1e9f;
-        for (unsigned i = 0; i < n; i++)
-            for (int k = 0; k < 3; k++) {
-                if (out[i][k][0] < xlo) xlo = out[i][k][0];
-                if (out[i][k][0] > xhi) xhi = out[i][k][0];
-                if (out[i][k][1] < lo) lo = out[i][k][1];
-                if (out[i][k][1] > hi) hi = out[i][k][1];
-            }
-        CHECK(n == 4 && n == L.nlit, "layer lean: the top and the lit side, %u", n);
-        CHECK(fabsf(xlo - 3.0f) < 1e-3f && fabsf(xhi - 7.0f) < 1e-3f, "layer lean: slid along the light (x %f .. %f)", xlo, xhi);
-        CHECK(fabsf(hi - lo) < 1e-4f && fabsf(lo - (-5.0f + SM_LAYER_LIFT)) < 1e-4f, "layer lean: flat at the lift");
-        /* a low light (20 degrees over the floor, facing 0.34): the slide is capped at height / SM_LAYER_STRETCH (SoulCalibur's max(|L.y|, 0.5)), not height / 0.34 */
-        const float low[3] = { 0.93969262f, -0.34202014f, 0.0f };
-        cube(&s, one);
-        CHECK(sm_light(&s, low) == 1, "layer low light");
-        sm_lit_copy(&L, &s);
-        n = sm_layer(&L, 0, low, floor_pt, up, out);
-        xhi = -1e9f;
-        for (unsigned i = 0; i < n; i++)
-            for (int k = 0; k < 3; k++) if (out[i][k][0] > xhi) xhi = out[i][k][0];
-        CHECK(fabsf(xhi - (1.0f + 6.0f * 0.93969262f / SM_LAYER_STRETCH)) < 1e-3f, "layer: the cap holds the slide to 2 x the height (x %f)", xhi);   /* the top corner x 1, 6 over the floor */
-        /* two nodes: a layer each */
-        cube(&s, halves);
-        s.group[8] = 7;
-        CHECK(sm_light(&s, down) == 2, "layer: two volumes");
-        sm_lit_copy(&L, &s);
-        for (unsigned v = 0; v < 2; v++) CHECK(sm_layer(&L, v, down, floor_pt, up, out) == 1, "layer group %u", v);
-        /* a plane the light grazes gives nothing */
-        cube(&s, one);
-        sm_light(&s, graze);
-        sm_lit_copy(&L, &s);
-        CHECK(sm_layer(&L, 0, graze, floor_pt, up, out) == 0, "layer: grazing plane");
-        /* a triangle UNDER the plane (a sole through the floor) lands on it at the lift */
-        sm_begin(&s);
-        {
-            const float pa[3] = { -1, -5.2f, 9 }, pb[3] = { 1, -5.2f, 9 }, pc[3] = { 0, -5.1f, 11 };
-            const int a = sm_vertex(&s, pa, pa), b = sm_vertex(&s, pb, pb), c = sm_vertex(&s, pc, pc);
-            sm_triangle(&s, (unsigned)a, (unsigned)b, (unsigned)c, 1);   /* its top faces up: lit by a light going down */
-        }
-        if (sm_light(&s, down) == 1) {
-            sm_lit_copy(&L, &s);
-            n = sm_layer(&L, 0, down, floor_pt, up, out);
-            CHECK(n == 1 && fabsf(out[0][0][1] - (-5.0f + SM_LAYER_LIFT)) < 1e-4f && fabsf(out[0][2][1] - (-5.0f + SM_LAYER_LIFT)) < 1e-4f, "layer: under the plane, lifted onto it");
-        } else CHECK(0, "layer: the sole triangle is lit");
-        /* Keyes' proxy: 78 lit triangles -> 78 modifier triangles (the prisms sent 624): a strip of 39 quads facing up */
-        sm_begin(&s);
-        for (int q = 0; q < 39; q++) {
-            const float x0 = (float)q * 0.1f, x1 = x0 + 0.1f;
-            const float p0[3] = { x0, 0, 9 }, p1[3] = { x1, 0, 9 }, p2[3] = { x1, 0, 10 }, p3[3] = { x0, 0, 10 };
-            const int a = sm_vertex(&s, p0, p0), b = sm_vertex(&s, p1, p1), c = sm_vertex(&s, p2, p2), d = sm_vertex(&s, p3, p3);
-            sm_triangle(&s, (unsigned)a, (unsigned)b, (unsigned)c, 1);
-            sm_triangle(&s, (unsigned)a, (unsigned)c, (unsigned)d, 1);
-        }
-        CHECK(sm_light(&s, down) == 1 && s.nlit == 78, "strip: %d lit", s.nlit);
-        sm_lit_copy(&L, &s);
-        CHECK(sm_layer(&L, 0, down, floor_pt, up, out) == 78 && sm_prisms(&L, 0, down, floor_pt, up, out) == 78 * SM_PRISM_TRIS, "78 lit: the layer 78, the prisms 624");
-    }
 
     /* WORLD SERIES clustering (a character whose far mesh is over the caps: Keyes' 208 lit triangles, the Halo 2 Chief's 4253 vertices): the cell ladder, the key, the mean,
      * the dropped repeats, a closed volume from a jittered mesh, the caps still binding */
@@ -273,8 +192,8 @@ int main(void) {
         CHECK(worst < 0.03f, "cluster mean stays near the corner: %f", worst);
         cube_clustered(&c, 0.7f, 3, 0.0f);   /* the lit test on the exact cube: a jittered corner tilts the side faces by a hair, which a light along them would count */
         CHECK(sm_light(&c, down) == 1 && c.ne == 4 && c.nlit == 2, "clustered cube lit from above: %d lit %d edges", c.nlit, c.ne);
-        n = sm_extrude(&c, 0, down, floor_pt, up, out);
-        CHECK(n == 12 && closed(out, (int)n), "clustered volume closed %u", n);
+        n = prisms_of(&c, 0, down, floor_pt, up, out);
+        CHECK(n == 2 * SM_PRISM_TRIS && closed(out, SM_PRISM_TRIS), "clustered volume closed %u", n);
         /* repeats and flat triangles */
         const unsigned before = c.nt;
         CHECK(sm_triangle(&c, c.tri[0][0], c.tri[0][1], c.tri[0][2], 3) == 1 && c.nt == before, "the same triangle again is dropped");

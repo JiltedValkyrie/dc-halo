@@ -20,7 +20,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("#define VIDEO_SHADOW_MAP 13", menu_h)
         self.assertIn("#define VIDEO_SHADOW_DEFAULT VIDEO_SHADOW_MAP", menu_h)   # Balanced and RESTORE DEFAULTS (Lead 2026-11-27)
         self.assertIn("#define VIDEO_SHADOW_MENU 7", menu_h)                    # YOKOSUKA retired
-        for name in ("volume", "mesh", "vehicles", "heroes", "seated", "play_cap"):   # value 13 and the retired 15: no volume, no mesh, no vehicle volumes, no cap, no rider
+        for name in ("volume", "mesh", "vehicles", "heroes", "seated"):   # value 13 and the retired 15: no volume, no mesh, no vehicle volumes, no cap, no rider
             row = [int(x) for x in re.search(r"video_shadow_" + name + r"\[VIDEO_SHADOW_COUNT\] = \{([0-9, ]+)\}", menu_c).group(1).split(",")]
             self.assertEqual((row[13], row[15]), (0, 0), name)
         kept = [x.strip() for x in re.search(r"video_shadow_kept\[VIDEO_SHADOW_COUNT\] = \{([^}]+)\}", menu_c).group(1).split(",")]

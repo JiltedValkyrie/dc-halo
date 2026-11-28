@@ -235,7 +235,7 @@ int main(void) {
         CHECK(!shadow_is_caster(1, 0, -1, 4, SHADOW_KIND_VEHICLE, 0, 0, 1), "a distant model never casts");
     }
 
-    /* CALIBUR / WORLD SERIES (user 2026-10-23): the volume range with its hysteresis band, and CALIBUR's darkness */
+    /* WORLD SERIES (user 2026-10-23): the volume range with its hysteresis band (CALIBUR's darkness went with CALIBUR, 2026-11-27) */
     {
         CHECK(SHADOW_VOLUME_RANGE == 3.0f, "3 wu (her 1 wu was a bit close)");
         CHECK(shadow_volume_in_range(1.5f * 1.5f, 0) && shadow_volume_in_range(2.97f * 2.97f, 0), "inside the range");
@@ -249,9 +249,6 @@ int main(void) {
         CHECK(shadow_soft_strength(4.99f * 4.99f) > 0.0f && shadow_soft_strength(4.99f * 4.99f) < 0.01f, "soft shade: nearly nothing at 4.99 wu");
         CHECK(shadow_soft_strength(5.0f * 5.0f) == 0.0f && shadow_soft_strength(50.0f * 50.0f) == 0.0f, "soft shade: none from 5 wu");
         CHECK(shadow_soft_strength(3.5f * 3.5f) > shadow_soft_strength(4.5f * 4.5f), "soft shade: falls with distance");
-        CHECK(shadow_calibur_scale(0.0f) == 1.0f && shadow_calibur_scale(-1.0f) == 1.0f, "no intensity: no shadow");
-        CHECK(NEAR(shadow_calibur_scale(1.0f), SHADOW_CALIBUR_KEEP, 1e-6f) && NEAR(shadow_calibur_scale(7.0f), SHADOW_CALIBUR_KEEP, 1e-6f), "full intensity keeps 30 %% of the lit floor (SoulCalibur's 20-30 %%)");
-        CHECK(shadow_calibur_scale(0.5f) > shadow_calibur_scale(1.0f) && shadow_calibur_scale(0.5f) < 1.0f && SHADOW_CALIBUR_KEEP < 0.4f, "monotone, darker than the old floor of 0.4");
     }
 
     if (failures) {

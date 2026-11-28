@@ -1,4 +1,4 @@
-"""The WORLD SERIES / CALIBUR shadow proxy (tools/assets/shadow_proxy.py, src/shadow_proxy.h, level.c ws_capture; docs/PERF_NOTES.md "WORLD SERIES proxy"):
+"""The WORLD SERIES shadow proxy (tools/assets/shadow_proxy.py, src/shadow_proxy.h, level.c ws_capture; docs/PERF_NOTES.md "WORLD SERIES proxy"):
 the source shell, its winding, the retarget by node name, the row and the pak, the C parser on the host, the gate on the real crewman (when the converted a10 models exist),
 and the converter / staging / loader wiring."""
 import json
@@ -246,7 +246,7 @@ class WiringTests(unittest.TestCase):
         self.assertNotIn("shadow_proxy_buf", level)
         body = level[level.index("static void shadow_proxy_attach(model_t *m) {"):]
         body = body[:body.index("\n}\n")]
-        self.assertIn("if ((!shadow_proxy_ready && !gallery_on) || !shadow_mesh_mode || !m->character) return;", body)   # WORLD SERIES / CALIBUR only, including the BSP-free viewer
+        self.assertIn("if ((!shadow_proxy_ready && !gallery_on) || !shadow_mesh_mode || !m->character) return;", body)   # WORLD SERIES only, including the BSP-free viewer
         self.assertIn("m->proxy_tried = 1;", body)
         sync = level[level.index("static void shadow_proxy_sync(void) {"):]
         sync = sync[:sync.index("\n}\n")]

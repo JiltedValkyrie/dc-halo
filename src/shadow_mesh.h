@@ -45,11 +45,6 @@
 #define SM_BIAS 0.02f        /* HYPOTHESIS (tune at boot): wu the front cap sits inside the body along the light, so the far mesh (coarser than the drawn one) never shadows the
                               * skin it stands for; 6 cm, about the far mesh's worst error. Brooks' trick is the same idea (the volume starts a little behind the surface). */
 #define SM_MARGIN 0.15f      /* wu the back cap reaches past the floor plane (shadow_volume.h SV_MARGIN: a step or a bump is still inside) */
-#define SM_LAYER_LIFT 0.02f  /* DEPARTURE (Halo's ground is uneven, SoulCalibur's ring is its plane y = 0): wu CALIBUR's layer (sm_layer) floats over the floor plane, so the floor
-                              * under it is behind it and a bump under 6 cm still takes it. Kept small: everything behind the layer from the camera is shadowed, so a camera
-                              * h wu over the floor at d wu sees the shadow slide lift x d / (h - lift) away (0.12, the old slab's top, slid it 0.24 wu at h 0.62, d 1; 0.02: 0.03) */
-#define SM_LAYER_STRETCH 0.5f   /* SoulCalibur's cap on the slide along a low light: the matrix divides by max(|L.y|, 0.5) (1ST_READ.BIN 0x8c03ec12..0x8c03ec3a), so a
-                                 * shadow is never pushed more than twice its height; ours divides by max(facing, 0.5) */
 
 typedef struct {
     uint16_t nv, nt, nlit, ne;
@@ -67,7 +62,7 @@ typedef struct {
     struct { uint8_t group; uint16_t lit0, lit_n, edge0, edge_n; } vol[SM_MAX_VOLUMES];
 } sm_t;
 
-/* What sm_prisms and sm_layer read of a lit mesh: level.c keeps its frame's casters in these (3.1 KB each) and walks a capture in one sm_t (11.9 KB). */
+/* What sm_prisms reads of a lit mesh: level.c keeps its frame's casters in these (3.1 KB each) and walks a capture in one sm_t (11.9 KB). */
 typedef struct {
     uint16_t nv, nlit;
     uint8_t nvol;
@@ -92,25 +87,11 @@ int sm_triangle(sm_t *s, unsigned a, unsigned b, unsigned c, unsigned group);
 /* The triangles that face the light (dir: the light's travel direction, view space), the wall edges, the volumes (one per group). Returns the volume count,
  * 0 when nothing is lit or a limit was hit (s->full). */
 unsigned sm_light(sm_t *s, const float dir[3]);
-/* Modifier triangles volume `vol` takes. */
-unsigned sm_volume_tris(const sm_t *s, unsigned vol);
-/* Volume `vol` dropped along dir to the plane (point, normal facing the caster): the lit triangles pushed SM_BIAS into the body, their drops to SM_MARGIN past
- * the plane, a wall per edge. Consistently wound (every directed edge matched). Returns the triangle count, 0 when the plane grazes the light (facing under
- * SHADOW_MIN_FACING). out holds sm_volume_tris(). */
-unsigned sm_extrude(const sm_t *s, unsigned vol, const float dir[3], const float point[3], const float normal[3], float (*out)[3][3]);
 /* WORLD SERIES, Brooks' way (third_party/JBrooksBSI/WorldSeries2K2/Render.c Ren_ShadowStrips: every model triangle is its OWN closed modifier volume): one closed
  * prism per lit triangle of volume vol, SM_PRISM_TRIS (8) triangles each, in order: the top cap, the bottom cap, the three walls, from the body (SM_BIAS inside it)
  * to the floor plane plus SM_MARGIN. Sent as one PVR volume each, they are OR-ed, so two layers that overlap along the light (an arm over the chest) can never
  * cancel by parity, which is what made the triangle holes of the one-volume-per-body version. 0: a grazing plane. */
 #define SM_PRISM_TRIS 8u
 unsigned sm_prisms(const sm_lit_t *s, unsigned vol, const float dir[3], const float point[3], const float normal[3], float (*out)[3][3]);
-/* CALIBUR as SoulCalibur draws it (her ask 2026-11-03, "copy exactly how SoulCalibur does its shadows"; Soulcalibur (USA) 1ST_READ.BIN, base 0x8C010000, read only):
- * CONFIRMED in the code: the fighter's mesh times a planar projection (0x8c03ebd6..0x8c03ec48: x += y Lx / m, z += y Lz / m, y = 0, m = max(|Ly|, 0.5)) is flattened
- * onto the floor; one triangle winding survives a signed area test and each goes out as one 64 B modifier triangle after ONE header, PCW 0x81800031 / ISP 0x20000000
- * (volume instruction "inside last polygon", 0x8c03da98 -> 0x8c03cd18). HYPOTHESIS (the PVR's rule, not measured): every triangle so closes its own volume, a pixel
- * behind it is shadowed, the volumes OR. Here: every lit triangle of volume vol projected along dir onto the plane (point, normal facing the caster), the slide along the
- * plane divided by max(facing, SM_LAYER_STRETCH) as SoulCalibur's m, lifted SM_LAYER_LIFT (a DEPARTURE: Halo's ground is not one plane). ONE triangle each, no cap, no
- * walls; a vertex under the plane projects up to it. Returns the triangle count (the volume's lit triangles), 0 when the plane grazes the light. */
-unsigned sm_layer(const sm_lit_t *s, unsigned vol, const float dir[3], const float point[3], const float normal[3], float (*out)[3][3]);
 
 #endif
