@@ -17,6 +17,7 @@
 
 #include "shz_dce_cdefs.h"
 #include "shz_dce_planes.h"
+#include "shz_dce_bsp.h"
 #include "shz_dce_xform.h"
 #include "shz_dce_vertex.h"
 #include "shz_dce_project.h"

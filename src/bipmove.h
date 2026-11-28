@@ -358,6 +358,17 @@ extern bipmove_stats_t bipmove_stats;
 extern int bipmove_gather;           /* 1 (the default): q_test_surface reads a surface's vertices with SH4ZAM-DCE's gather where the loader proved it (b->vgather); exact: the same floats as bipmove_vertex. 0: the byte reader (the host harness compares both) */
 extern int bipmove_surface_reject;   /* 1 (the default): a surface whose vertices all lie beyond the same face of the query sphere's box is turned away before its vertex and edge tests; exact, see q_test_surface. COMPARE > SURFACE REJECT OFF */
 void bipmove_set_surface_reject(int on);
+/* F-AI-FAST-COLL (campaign + Firefight AI only, behind DEBUG > AI > AI FAST COLL; player and MP never set it):
+ * per-body single-sided subtree entry cache (24 B) + SH4ZAM-DCE FIPR single-sided descent (shz_dce_bsp.h) + depth==0 leaf skip. */
+typedef struct {
+    uint32_t node;
+    float anchor[3];
+    float clear;
+    uint8_t valid;
+} bipmove_entry_t;
+void bipmove_set_ai_fast(const bipmove_bsp_t *b, int fast_kernel, bipmove_entry_t *entry,
+                         uint32_t probe_root, const float probe_anchor[3], float probe_clear);
+uint32_t bipmove_prefix_sphere(const bipmove_bsp_t *b, const float center[3], float radius, float *out_clear);
 extern uint64_t (*bipmove_clock)(void);   /* microseconds; NULL (the default) = no timing at all */
 /* Per object type (the part's model tag): the parts gathered, the surface tests and vertex decodes they cost. Filled only while bipmove_clock is set (the Mover page), BIPMOVE_TYPE_ROWS
  * distinct tags at most (the rest are dropped); the page reads and clears it. */

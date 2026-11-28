@@ -99,10 +99,21 @@ void amove_frame_read_reset(amove_frame_t *out) { if (out) *out = frame; memset(
 static amove_sweep_probe_fn sweep_probe;     /* I2: junior's sweep (NULL: none) */
 static int probe_mode = AMOVE_PROBE_OLD;
 static amove_probe_report_t probe_total;     /* COMPARE totals since the last amove_load */
+static int fast_ai_on;                       /* F-AI-FAST-COLL: default 0 (exact); campaign + Firefight AI only, player and MP never set it */
+static bipmove_entry_t ai_entry[AMOVE_BODIES]; /* 52 x 24 B = 1,248 B bss (AI/corpse slots only, never player) */
+static const amove_body_t *g_sweep_who;
 void amove_set_sweep_probe(amove_sweep_probe_fn fn) { sweep_probe = fn; }
 void amove_set_probe_mode(int mode) { probe_mode = mode == AMOVE_PROBE_SWEEP || mode == AMOVE_PROBE_COMPARE ? mode : AMOVE_PROBE_OLD; }
 int amove_probe_mode(void) { return sweep_probe ? probe_mode : AMOVE_PROBE_OLD; }
 void amove_probe_report(amove_probe_report_t *out) { if (out) *out = probe_total; }
+void amove_set_fast_ai(int on) {
+    int v = on != 0;
+    if (v != fast_ai_on) {
+        fast_ai_on = v;
+        for (unsigned i = 0; i < AMOVE_BODIES; i++) ai_entry[i].valid = 0;
+    }
+}
+int amove_fast_ai(void) { return fast_ai_on; }
 
 size_t amove_memory(void) {
     /* the .dcm, the BSP struct, its decode cache, and the shared scratch of bipmove.c when the mover is its only holder (with the scenery parts of objcoll.c loaded the scratch is theirs
@@ -110,8 +121,14 @@ size_t amove_memory(void) {
     return M.on ? bipmove_memory(M.bsp) + (bipmove_scratch_users() <= 1 ? bipmove_scratch_bytes() : 0) : 0;
 }
 
-void amove_reset(unsigned body) { if (body < AMOVE_SLOTS) bodies[body].valid = 0; }
-void amove_reset_all(void) { for (unsigned i = 0; i < AMOVE_SLOTS; i++) bodies[i].valid = 0; }
+void amove_reset(unsigned body) {
+    if (body < AMOVE_SLOTS) bodies[body].valid = 0;
+    if (body < AMOVE_BODIES) ai_entry[body].valid = 0;
+}
+void amove_reset_all(void) {
+    for (unsigned i = 0; i < AMOVE_SLOTS; i++) bodies[i].valid = 0;
+    for (unsigned i = 0; i < AMOVE_BODIES; i++) ai_entry[i].valid = 0;
+}
 int amove_airborne(unsigned body) { return body < AMOVE_BODIES && bodies[body].valid && bodies[body].st.airborne; }
 #if DCE_MULTIPLAYER
 static body_t *ai_body(unsigned body) { return body < AMOVE_BODIES && bodies[body].valid && bodies[body].kind_gp != AMOVE_HUMAN_KIND ? &bodies[body] : NULL; }
@@ -322,6 +339,7 @@ int amove_step(unsigned body, const amove_body_t *who, uint32_t now, float pos[3
     b->flying = (k->biped_flags & BIPMOVE_KIND_FLYING) != 0;
     if (!b->valid || b->id != who->id || b->variant != who->variant_tag || b->kind_gp != who->kind || differs(b->last, pos)) {
         start_state(b, k, pos);
+        ai_entry[body].valid = 0;
         b->id = who->id; b->variant = who->variant_tag; b->kind_gp = who->kind; b->valid = 1;
         frame.resets++; amove_total_resets++;
     }
@@ -329,7 +347,9 @@ int amove_step(unsigned body, const amove_body_t *who, uint32_t now, float pos[3
     build_input(&in, &b->st, who, delta);
     bipmove_physics_t step;
     float origin[3] = { pos[0], pos[1], pos[2] };
+    if (fast_ai_on) bipmove_set_ai_fast(M.bsp, 1, &ai_entry[body], 0, NULL, 0.0f);
     bipmove_actor_step(M.bsp, &b->st, k, &in, origin, &step);
+    if (fast_ai_on) bipmove_set_ai_fast(NULL, 0, NULL, 0, NULL, 0.0f);
     memcpy(pos, origin, sizeof origin);
     memcpy(b->last, origin, sizeof origin);
     b->stamp = now;
@@ -365,6 +385,9 @@ typedef struct {
     float length, chunk_length, covered, ground_z, progress, reach;
     int steps, i, blocked, fall_left, work, climber;
     uint8_t phase, finish, live;
+    bipmove_entry_t tmp_entry;
+    uint32_t probe_root;
+    float probe_anchor[3], probe_clear;
 } probe_job_t;
 
 /* 1: the job needs probe_run (and probe_finish); 0: answered at once (j->blocked, j->reach; the position unchanged) */
@@ -389,6 +412,16 @@ static int probe_start(probe_job_t *j, const amove_body_t *who, const float pos[
     j->heading[0] = shz_divf(delta[0], length); j->heading[1] = shz_divf(delta[1], length); j->covered = 0.0f; j->ground_z = j->p[2];
     j->length = length;
     j->fall_left = AMOVE_PROBE_FALL_TICKS; j->work = 0; j->i = 0;   /* work: mover calls so far (AMOVE_PROBE_WORK_CAP) */
+    j->tmp_entry.valid = 0;
+    j->probe_root = 0;
+    j->probe_clear = 0.0f;
+    j->probe_anchor[0] = pos[0] + 0.5f * delta[0];
+    j->probe_anchor[1] = pos[1] + 0.5f * delta[1];
+    j->probe_anchor[2] = pos[2] + j->k->collision_radius;
+    if (fast_ai_on) {
+        float r_probe = 0.5f * length + j->k->collision_radius + 0.0625f + 0.8f;
+        j->probe_root = bipmove_prefix_sphere(M.bsp, j->probe_anchor, r_probe, &j->probe_clear);
+    }
     j->phase = PJ_STEP; j->finish = 1;
     return 1;
 }
@@ -407,7 +440,9 @@ static int probe_run(probe_job_t *j, int budget) {
             float expected = j->climber ? j->chunk_length : free_xy(&j->tmp.st.ground_plane, j->heading, k, j->chunk_length);
             bipmove_input_t in;
             build_input(&in, &j->tmp.st, &j->who, j->chunk);
+            if (fast_ai_on) bipmove_set_ai_fast(M.bsp, 1, &j->tmp_entry, j->probe_root, j->probe_anchor, j->probe_clear);
             bipmove_actor_step(M.bsp, &j->tmp.st, k, &in, p, &step);
+            if (fast_ai_on) bipmove_set_ai_fast(NULL, 0, NULL, 0, NULL, 0.0f);
             frame.probe_steps++; j->work++; used++;
             /* Progress ALONG the walk, not the xy length: a wall met at a glancing angle slides the body sideways at most of its speed, and a length
              * counted that slide as progress, so the steering's corner skip took a straight line through a door jamb for walkable (a10 cryo tech: the
@@ -429,7 +464,9 @@ static int probe_run(probe_job_t *j, int budget) {
                     bipmove_hit_t floor_hit[1];
                     bipmove_pill(k, &gin, p, base, &height, &width);
                     frame.probe_steps++; j->work++; used++;
+                    if (fast_ai_on) bipmove_set_ai_fast(M.bsp, 1, NULL, j->probe_root, j->probe_anchor, j->probe_clear);
                     int hit = bipmove_move_pill(M.bsp, base, down, height, width, 1, landed_at, landed_velocity, floor_hit) >= 1;
+                    if (fast_ai_on) bipmove_set_ai_fast(NULL, 0, NULL, 0, NULL, 0.0f);
                     if (hit && floor_hit[0].plane.n[2] >= k->minimum_normal_k) {
                         p[2] += landed_at[2] - base[2];
                         j->tmp.st.airborne = 0;
@@ -457,7 +494,9 @@ static int probe_run(probe_job_t *j, int budget) {
                 const float none[3] = { 0.0f, 0.0f, 0.0f };
                 bipmove_input_t tin;
                 build_input(&tin, &j->tmp.st, &j->who, none);
+                if (fast_ai_on) bipmove_set_ai_fast(M.bsp, 1, &j->tmp_entry, j->probe_root, j->probe_anchor, j->probe_clear);
                 bipmove_actor_step(M.bsp, &j->tmp.st, k, &tin, p, &step);
+                if (fast_ai_on) bipmove_set_ai_fast(NULL, 0, NULL, 0, NULL, 0.0f);
                 frame.probe_steps++; j->work++; used++;
                 j->fall_left--;
                 continue;
@@ -524,9 +563,98 @@ int amove_probe_job_take(int job, float pos[3], float *reach) {
 void amove_probe_job_drop(int job) { if (job >= 0 && job < AMOVE_PROBE_JOBS) probe_jobs[job].live = 0; }
 static void probe_jobs_clear(void) { for (int n = 0; n < AMOVE_PROBE_JOBS; n++) probe_jobs[n].live = 0; }
 
+/* F-AI-FAST-COLL (I2 hybrid BSP-ray probe, AI only): fast-clear on flat walkable floor, fast-block on clear head-on vertical walls;
+ * stairs, ramps, lips, drops and climbs_anything fall back to exact probe_mover (0 % stair divergence on a10a + c10 interiors). */
+int amove_hybrid_sweep_probe(const bipmove_kind_t *kind, const float pos[3], const float delta[3], float out_pos[3], float *reach) {
+    float len = shz_vec2_magnitude(shz_vec2_init(delta[0], delta[1]));
+    if (!(len < 1.0e30f)) { memcpy(out_pos, pos, 12); *reach = 0.0f; return 1; }
+    if (len < 1.0e-6f) { memcpy(out_pos, pos, 12); *reach = 1.0f; return 0; }
+    if (kind->biped_flags & BIPMOVE_KIND_CLIMBS_ANYTHING) goto fallback;
+    float inv_len = shz_invf(len);
+    float fx = delta[0] * inv_len, fy = delta[1] * inv_len;
+    float lx = -fy, ly = fx;
+    float r = kind->collision_radius;
+    float side_off = 0.95f * r;
+    float z_low = pos[2] + 0.11f;
+    float z_high = pos[2] + 0.65f;
+    float offs[3] = { 0.0f, side_off, -side_off };
+    coll_trace_t ht[3];
+    int any_hit = 0;
+    for (int i = 0; i < 3; i++) {
+        float a[3] = { pos[0] + lx * offs[i], pos[1] + ly * offs[i], z_low };
+        float b[3] = { a[0] + delta[0], a[1] + delta[1], z_low };
+        if (coll_trace(a, b, 0.0f, &ht[i])) any_hit = 1;
+    }
+    if (ht[0].fraction < 0.999f && ht[0].normal[2] < 0.35f) {
+        float ha[3] = { pos[0], pos[1], z_high };
+        float hb[3] = { pos[0] + delta[0], pos[1] + delta[1], z_high };
+        coll_trace_t hi;
+        if (coll_trace(ha, hb, 0.0f, &hi) && hi.normal[2] < 0.35f &&
+            shz_fabsf(hi.fraction - ht[0].fraction) * len < 0.12f) {
+            float head_dot = shz_vec2_dot(shz_vec2_init(ht[0].normal[0], ht[0].normal[1]), shz_vec2_init(fx, fy));
+            if (head_dot < -0.75f) {
+                float rr = ht[0].fraction * len > r ? (ht[0].fraction * len - r) * inv_len : 0.0f;
+                out_pos[0] = shz_fmaf(delta[0], rr, pos[0]);
+                out_pos[1] = shz_fmaf(delta[1], rr, pos[1]);
+                out_pos[2] = pos[2];
+                *reach = rr;
+                return 1;
+            }
+        }
+        goto fallback;
+    }
+    if (!any_hit) {
+        float z_mid = pos[2] + r + 0.12f;
+        int mid_hit = 0;
+        for (int i = 0; i < 3; i++) {
+            float a[3] = { pos[0] + lx * offs[i], pos[1] + ly * offs[i], z_mid };
+            float b[3] = { a[0] + delta[0], a[1] + delta[1], z_mid };
+            coll_trace_t mt;
+            if (coll_trace(a, b, 0.0f, &mt)) { mid_hit = 1; break; }
+        }
+        if (!mid_hit) {
+            int n_down = len > 1.6f ? 4 : (len > 0.8f ? 3 : 2);
+            int flat_ok = 1;
+            float end_z = pos[2];
+            for (int k = 1; k <= n_down; k++) {
+                float u = shz_divf((float)k, (float)n_down);
+                float da[3] = { shz_fmaf(delta[0], u, pos[0]), shz_fmaf(delta[1], u, pos[1]), pos[2] + 0.15f };
+                float db[3] = { da[0], da[1], pos[2] - 0.15f };
+                coll_trace_t dt;
+                if (!coll_trace(da, db, 0.0f, &dt) || dt.normal[2] < kind->minimum_normal_k) { flat_ok = 0; break; }
+                float fz = da[2] - 0.30f * dt.fraction;
+                if (shz_fabsf(fz - pos[2]) > 0.05f) { flat_ok = 0; break; }
+                end_z = fz;
+            }
+            if (flat_ok) {
+                out_pos[0] = pos[0] + delta[0];
+                out_pos[1] = pos[1] + delta[1];
+                out_pos[2] = end_z;
+                *reach = 1.0f;
+                return 0;
+            }
+        }
+    }
+fallback:
+    memcpy(out_pos, pos, 12);
+    amove_body_t fallback_who = { .id = 0, .variant_tag = GP_INVALID_ID, .kind = (uint8_t)kind->gp_kind, .dead = 0, .yaw = shz_atan2f(delta[1], delta[0]) };
+    const amove_body_t *w = g_sweep_who ? g_sweep_who : &fallback_who;
+    return probe_mover(w, out_pos, delta, reach);
+}
+
 /* I2: the mover walk (OLD), the sweep (SWEEP) or both (COMPARE: the mover's answer, the sweep's counted against it). */
 int amove_probe_reach(const amove_body_t *who, float pos[3], const float delta[3], float *reach) {
+    g_sweep_who = who;
     const int mode = amove_probe_mode();
+    if (mode == AMOVE_PROBE_OLD && fast_ai_on && M.on) {
+        const bipmove_kind_t *k = kind_of(who->variant_tag, who->kind);
+        float swept[3] = { pos[0], pos[1], pos[2] }, sweep_reach = 1.0f;
+        frame.probes++;
+        int blocked = amove_hybrid_sweep_probe(k, pos, delta, swept, &sweep_reach);
+        memcpy(pos, swept, sizeof swept);
+        if (reach) *reach = sweep_reach;
+        return blocked;
+    }
     if (mode == AMOVE_PROBE_OLD || !M.on) return probe_mover(who, pos, delta, reach);
     const bipmove_kind_t *k = kind_of(who->variant_tag, who->kind);
     float swept[3] = { pos[0], pos[1], pos[2] }, sweep_reach = 1.0f;

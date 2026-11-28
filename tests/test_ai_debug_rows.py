@@ -63,8 +63,8 @@ class Pins(unittest.TestCase):
         self.assertIn("#define MENU_AI_HZ_DEFAULT_IDX 30", mh)   # the default is the last step, TIERS
         self.assertNotIn("DETOUR_MEMO", read("src/settings.c"))
         self.assertNotIn("ai_move_hz", read("src/settings.c"))
-        self.assertIn("{ VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE, VROW_DEBUG_AI_SWARM, VROW_DEBUG_AI_DETOUR_BUDGET, VROW_DEBUG_AI_SKIP_ASYNC, VROW_DEBUG_BSP_CHUNKS },", menu)   # F-BSP-CHUNKS: the row joins the AI tab
-        self.assertEqual(len(re.findall(r"VROW_DEBUG_AI_MOVE_HZ: case VROW_DEBUG_DETOUR_MEMO: case VROW_DEBUG_AI_UNREACHABLE: case VROW_DEBUG_AI_SWARM: case VROW_DEBUG_AI_DETOUR_BUDGET: case VROW_DEBUG_AI_SKIP_ASYNC: case VROW_DEBUG_BSP_CHUNKS:", menu)), 1)   # the MP ELF greys all three (menu_dbg_row_locked)   # the MP ELF greys both (menu_dbg_row_locked)
+        self.assertIn("{ VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE, VROW_DEBUG_AI_SWARM, VROW_DEBUG_AI_DETOUR_BUDGET, VROW_DEBUG_AI_SKIP_ASYNC, VROW_DEBUG_BSP_CHUNKS, VROW_DEBUG_AI_FAST_COLL },", menu)   # F-AI-FAST-COLL: the row joins the AI tab
+        self.assertEqual(len(re.findall(r"VROW_DEBUG_AI_MOVE_HZ: case VROW_DEBUG_DETOUR_MEMO: case VROW_DEBUG_AI_UNREACHABLE: case VROW_DEBUG_AI_SWARM: case VROW_DEBUG_AI_DETOUR_BUDGET: case VROW_DEBUG_AI_SKIP_ASYNC: case VROW_DEBUG_BSP_CHUNKS: case VROW_DEBUG_AI_FAST_COLL:", menu)), 1)   # the MP ELF greys all rows (menu_dbg_row_locked)
         self.assertIn('*label = "AI MOVE HZ";', draw)
         self.assertIn('*label = "AI DETOUR MEMO";', draw)
         self.assertIn('"TOOLS", "AI", "CONTROLLERS", /* LANG DEV END */', draw)

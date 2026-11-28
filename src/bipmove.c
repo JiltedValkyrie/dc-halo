@@ -32,6 +32,7 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-variable"   /* shz_dce_prefetch_gather: its index product is unused where SHZ_PREFETCH is empty (the host; lord-sh4zam is told) */
 #include "../third_party/sh4zam-dce/include/sh4zam_dce/shz_dce_gather.h"   /* shz_dce_unpack3_gather / shz_dce_copy3_gather: q_test_surface's vertex reads. By path from src/, not -I: about 35 host harnesses build this file with their own flags */
+#include "../third_party/sh4zam-dce/include/sh4zam_dce/shz_dce_bsp.h"      /* shz_dce_bsp_descend_single: FIPR single-sided BSP descent for AI-only fast collision (F-AI-FAST-COLL) */
 #pragma GCC diagnostic pop
 
 static float gravity_scale = 1.0f;   /* see bipmove.h */
@@ -74,6 +75,47 @@ unsigned bipmove_type_stats_n;
 static int scratch_acquire(void);
 static void scratch_release(void);
 const bipmove_plane_t bipmove_depths_of_hell = { { 0.0f, 0.0f, 1.0f }, -256.0f };
+
+/* F-AI-FAST-COLL: AI-only fast descent state (NULL / 0 for player, MP, and default OFF -> exact scalar path). */
+#define AI_ENTRY_MARGIN 0.15f
+static const bipmove_bsp_t *g_fast_bsp;
+static int g_fast_kernel;
+static bipmove_entry_t *g_fast_entry;
+static uint32_t g_probe_root;
+static float g_probe_anchor[3], g_probe_clear;
+
+void bipmove_set_ai_fast(const bipmove_bsp_t *b, int fast_kernel, bipmove_entry_t *entry,
+                         uint32_t probe_root, const float probe_anchor[3], float probe_clear) {
+    g_fast_bsp = b;
+    g_fast_kernel = fast_kernel != 0;
+    g_fast_entry = entry;
+    g_probe_root = probe_root;
+    if (probe_anchor) {
+        g_probe_anchor[0] = probe_anchor[0]; g_probe_anchor[1] = probe_anchor[1]; g_probe_anchor[2] = probe_anchor[2];
+    }
+    g_probe_clear = probe_clear;
+}
+
+uint32_t bipmove_prefix_sphere(const bipmove_bsp_t *b, const float center[3], float radius, float *out_clear) {
+    uint32_t ni = 0;
+    int depth = 0;
+    float min_c = 1.0e30f;
+    while (!(ni & LEAF_BIT)) {
+        if (ni >= b->node_count || depth++ >= MAX_TRAVERSAL_DEPTH) break;
+        BM_STAT(node_visits);
+        const uint32_t *nd = b->nodes + 3 * (size_t)ni;
+        if (nd[0] >= b->plane_count) break;
+        const float *pl = b->planes + 4 * (size_t)nd[0];
+        float dist = shz_vec4_dot(shz_vec4_init(pl[0], pl[1], pl[2], pl[3]), shz_vec4_init(center[0], center[1], center[2], -1.0f));
+        float eps = 0.001f + 2.0e-5f * (shz_fabsf(center[0]) + shz_fabsf(center[1]) + shz_fabsf(center[2]) + shz_fabsf(pl[3]));
+        float ad = shz_fabsf(dist);
+        if (ad < radius + eps) break;
+        if (ad - eps < min_c) min_c = ad - eps;
+        ni = nd[1 + (dist >= 0.0f)];
+    }
+    if (out_clear) *out_clear = min_c;
+    return ni;
+}
 
 /* ======================================================================================================================================== */
 /* small math on float[3] (SH4ZAM underneath)                                                                                               */
@@ -636,6 +678,11 @@ typedef struct {
     uint16_t stack[MAX_TRAVERSAL_DEPTH];
     int depth;
     int ids_only;             /* an object part: record the surface ids only (Q.sid) */
+    int ai_fast;              /* F-AI-FAST-COLL active for this query */
+    int fast_kernel;          /* use shz_dce_bsp_descend_single (FIPR) */
+    int record_entry;
+    uint32_t entry_best_node;
+    float entry_best_clear;
     float lo[3], hi[3];       /* the sphere's box (center -/+ radius): the early reject of q_test_surface */
     int32_t qlo[2], qhi[2];   /* its xy in the surface box units (BOX_SCALE): ceil(lo), floor(hi), clamped to int16 */
 } qctx_t;
@@ -787,6 +834,8 @@ static void q_leaf(qctx_t *c, uint32_t li) {
     bipmove_bsp_t *b = c->b;
     if (li >= b->leaves)
         return;
+    if (c->ai_fast && c->depth == 0)
+        return;
     BM_STAT(leaves);
     if (Q.nleaf < MAXF)
         Q.leaf[Q.nleaf++] = (uint16_t)li;
@@ -811,6 +860,28 @@ static void q_leaf(qctx_t *c, uint32_t li) {
 /* bsp3d_test_sphere_recursive (collision_bsp.c:1990) */
 static void q_descend(qctx_t *c, uint32_t ni, int depth) {
     bipmove_bsp_t *b = c->b;
+    if (c->fast_kernel && !c->record_entry && !(ni & LEAF_BIT)) {
+        uint32_t vis = 0u;
+        ni = shz_dce_bsp_descend_single(b->nodes, b->node_count, b->planes, b->plane_count,
+                                        ni, c->center, c->radius, MAX_TRAVERSAL_DEPTH - depth, &vis);
+        BM_ADD(node_visits, vis);
+        depth += (int)vis;
+        if (!(ni & LEAF_BIT)) {
+            const uint32_t *nd = b->nodes + 3 * (size_t)ni;
+            if (c->depth >= MAX_TRAVERSAL_DEPTH - 1)
+                return;
+            c->stack[c->depth++] = (uint16_t)(nd[0] | 0x8000u);
+            q_descend(c, nd[1], depth);
+            c->depth--;
+            c->stack[c->depth++] = (uint16_t)(nd[0] & 0x7FFFu);
+            q_descend(c, nd[2], depth);
+            c->depth--;
+            return;
+        }
+        if (ni != NONE32)
+            q_leaf(c, ni & ~LEAF_BIT);
+        return;
+    }
     while (!(ni & LEAF_BIT)) {
         if (ni >= b->node_count || depth++ >= MAX_TRAVERSAL_DEPTH)
             return;
@@ -822,6 +893,7 @@ static void q_descend(qctx_t *c, uint32_t ni, int depth) {
         float dist = shz_vec4_dot(shz_vec4_init(pl[0], pl[1], pl[2], pl[3]), shz_vec4_init(c->center[0], c->center[1], c->center[2], -1.0f));
         int reaches_second = dist < c->radius, child = dist > -c->radius;
         if (child && reaches_second) {
+            c->record_entry = 0;
             if (c->depth >= MAX_TRAVERSAL_DEPTH - 1)
                 return;
             c->stack[c->depth++] = (uint16_t)(nd[0] | 0x8000u);   /* designator with LONG_MIN: the back branch */
@@ -832,19 +904,68 @@ static void q_descend(qctx_t *c, uint32_t ni, int depth) {
             c->depth--;
             return;
         }
+        if (c->record_entry && c->depth == 0) {
+            float eps = 0.001f + 2.0e-5f * (shz_fabsf(c->center[0]) + shz_fabsf(c->center[1]) + shz_fabsf(c->center[2]) + shz_fabsf(pl[3]));
+            float ad = shz_fabsf(dist);
+            if (ad >= c->radius + AI_ENTRY_MARGIN + eps) {
+                if (ad - eps < c->entry_best_clear) c->entry_best_clear = ad - eps;
+                c->entry_best_node = nd[1 + child];
+            } else {
+                c->record_entry = 0;
+            }
+        }
         ni = nd[1 + child];                           /* children[0] back, children[1] front */
     }
     if (ni != NONE32)
         q_leaf(c, ni & ~LEAF_BIT);
 }
 
-static void run_query_mode(bipmove_bsp_t *b, const float *center, float radius, float height, float width, int ids_only) {
+static void run_query_mode_ex(bipmove_bsp_t *b, const float *center, float radius, float height, float width, int ids_only, int allow_fast) {
     qctx_t c;
+    const int ai_fast = allow_fast && !ids_only && g_fast_bsp == b;
     c.b = b; c.center = center; c.radius = radius; c.r2 = radius * radius; c.height = height; c.width = width; c.depth = 0; c.ids_only = ids_only;
+    c.ai_fast = ai_fast; c.fast_kernel = ai_fast && g_fast_kernel; c.record_entry = 0;
+    c.entry_best_node = 0; c.entry_best_clear = 1.0e30f;
     for (int k = 0; k < 3; k++) { c.lo[k] = center[k] - radius; c.hi[k] = center[k] + radius; }
     for (int k = 0; k < 2; k++) { c.qlo[k] = box_clamp(shz_ceilf(c.lo[k] * BOX_SCALE)); c.qhi[k] = box_clamp(shz_floorf(c.hi[k] * BOX_SCALE)); }
     Q.nv = Q.ne = Q.nsurf = Q.nleaf = Q.nseen = 0;
-    q_descend(&c, 0, 0);
+    uint32_t start_ni = 0;
+    int used_entry = 0;
+    if (ai_fast && g_fast_entry) {
+        if (g_fast_entry->valid && radius < g_fast_entry->clear) {
+            float dx = center[0] - g_fast_entry->anchor[0], dy = center[1] - g_fast_entry->anchor[1], dz = center[2] - g_fast_entry->anchor[2];
+            float slack = g_fast_entry->clear - radius;
+            if (dx * dx + dy * dy + dz * dz < slack * slack) {
+                start_ni = g_fast_entry->node;
+                used_entry = 1;
+            }
+        }
+    }
+    if (ai_fast && !used_entry && g_probe_root != 0 && radius < g_probe_clear) {
+        float dx = center[0] - g_probe_anchor[0], dy = center[1] - g_probe_anchor[1], dz = center[2] - g_probe_anchor[2];
+        float slack = g_probe_clear - radius;
+        if (dx * dx + dy * dy + dz * dz < slack * slack) {
+            start_ni = g_probe_root;
+            c.entry_best_node = start_ni;
+            c.entry_best_clear = g_probe_clear - shz_sqrtf(dx * dx + dy * dy + dz * dz);
+        }
+    }
+    if (ai_fast && !used_entry && g_fast_entry)
+        c.record_entry = 1;
+    q_descend(&c, start_ni, 0);
+    if (ai_fast && !used_entry && g_fast_entry) {
+        if (c.entry_best_node != 0 && c.entry_best_clear < 1.0e29f) {
+            g_fast_entry->node = c.entry_best_node;
+            g_fast_entry->anchor[0] = center[0]; g_fast_entry->anchor[1] = center[1]; g_fast_entry->anchor[2] = center[2];
+            g_fast_entry->clear = c.entry_best_clear;
+            g_fast_entry->valid = 1;
+        } else {
+            g_fast_entry->valid = 0;
+        }
+    }
+}
+static void run_query_mode(bipmove_bsp_t *b, const float *center, float radius, float height, float width, int ids_only) {
+    run_query_mode_ex(b, center, radius, height, width, ids_only, 0);
 }
 static void run_query(bipmove_bsp_t *b, const float *center, float radius, float height, float width) { run_query_mode(b, center, radius, height, width, 0); }
 
@@ -1040,7 +1161,7 @@ static int point_solid_all(const bipmove_bsp_t *b, const float *p) { return bipm
 /* collision_get_features_in_sphere (collisions.c:880): the structure, then the objects near the sphere, one list */
 static int get_features(bipmove_bsp_t *b, const float *center, float radius, float height, float width, flist_t *f) {
     uint64_t t0 = BM_T0();
-    run_query(b, center, radius + QUERY_MARGIN, height, width);
+    run_query_mode_ex(b, center, radius + QUERY_MARGIN, height, width, 0, 1);
     build_features(b, height, width, f);
     BM_TADD(us_struct, t0);
     if (g_obj_fn)
