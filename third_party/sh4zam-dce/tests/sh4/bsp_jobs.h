@@ -13,7 +13,7 @@
 
 typedef struct {
     uint32_t nodes, node_count, planes, plane_count;
-    uint32_t ni, center, max_depth;
+    uint32_t ni, center, center2, max_depth;
     float radius;
     uint32_t ret_asm, ret_c, vis_asm, vis_c;
 } job_bsp_t;

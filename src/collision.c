@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sh4zam/shz_sh4zam.h>
+#include "../third_party/sh4zam-dce/include/sh4zam_dce/shz_dce_bsp.h"   /* by path from src/, not -I: 40+ host harnesses compile collision.c with their own flags */
 #include "collision.h"
 #include "discio_route.h"   /* last: this file's fopen / fread read the disc through discio (docs/archive/campaign/DISC_LOAD_PLAN.md D1) */
 
@@ -436,6 +437,154 @@ static void trace_sheets(const float a[3], const float b[3], float radius, coll_
 /* Host tests: compare the grid against the linear scan on the same level. */
 void coll_debug_sheet_grid(int enable) { grid_enabled = enable; }
 
+static float coll_ring[RING][2];
+static int coll_ring_ready;
+static void coll_ring_init(void) {
+    if (coll_ring_ready) return;
+    for (int i = 0; i < RING; i++) {
+        shz_sincos_t sc = shz_sincosf(i * 6.2831853f / RING);
+        coll_ring[i][0] = sc.cos;
+        coll_ring[i][1] = sc.sin;
+    }
+    coll_ring_ready = 1;
+}
+
+/* F-AI-COLL-RAY: SH-4 FIPR single-sided segment descent for campaign/Firefight AI callers only.
+ * Collapses all consecutive single-sided BSP nodes into shz_dce_bsp_descend_segment (2x FIPR + PREF,
+ * fv8/fv0 pinned in caller-saved FPU regs, zero recursion on non-splitting nodes). Error bound:
+ * (P + |R|) * 2^-21 (4 ulp at 1.0, unverified on SH-4 hardware) per endpoint; player and MP never call this path.
+ * One noinline leaf wrapper keeps hull_fast's recursive frame <= hull's and avoids 3x asm duplication. */
+static __attribute__((noinline)) uint32_t descend_seg_fast(uint32_t n, const float p1[3], const float p2[3]) {
+    return shz_dce_bsp_descend_segment((const uint32_t *)nodes, node_count, (const float *)planes, plane_count, n, p1, p2, (int)node_count, NULL);
+}
+
+static int point_solid_fast(const float p[3]) {
+    return descend_seg_fast(0u, p, p) == NONE;
+}
+
+static __attribute__((noinline)) int far_solid_fast(uint32_t q, const plane_t *pl, const float mid[3],
+                                                  const float p1[3], const float p2[3], float cross) {
+    uint32_t m = descend_seg_fast(q, mid, mid);
+    if (m != NONE && (m & LEAF)) return 0;
+    const float on[3] = { shz_lerpf(p1[0], p2[0], cross), shz_lerpf(p1[1], p2[1], cross), shz_lerpf(p1[2], p2[2], cross) };
+    while (q != NONE && !(q & LEAF)) {
+        const node_t *qn = &nodes[q];
+        const plane_t *qp = &planes[qn->plane];
+        COLL_VISIT();
+        const float d_on = dist(qp, on);
+        const float par = shz_vec3_dot(shz_vec3_init(qp->a, qp->b, qp->c), shz_vec3_init(pl->a, pl->b, pl->c));
+        const float a_on = shz_fabsf(d_on);
+        const int dup = (par > FAR_PARALLEL || par < -FAR_PARALLEL) && a_on < FAR_BAND && a_on > FAR_TIE;
+        q = (dup ? d_on : dist(qp, mid)) >= 0 ? qn->front : qn->back;
+    }
+    return q == NONE;
+}
+
+static int hull_fast(ctx_t *c, uint32_t n, float f1, float f2, const float p1[3], const float p2[3]) {
+    n = descend_seg_fast(n, p1, p2);
+    if (n == NONE)
+        return 1;
+    if (n & LEAF) {
+        c->all_solid = 0;
+        return 1;
+    }
+    const node_t *nd = &nodes[n];
+    const plane_t *pl = &planes[nd->plane];
+    COLL_VISIT();
+    float d1 = dist(pl, p1), d2 = dist(pl, p2);
+    if (d1 >= 0 && d2 >= 0)
+        return hull_fast(c, nd->front, f1, f2, p1, p2);
+    if (d1 < 0 && d2 < 0)
+        return hull_fast(c, nd->back, f1, f2, p1, p2);
+
+    int side = d1 < 0;
+    float inv = shz_invf(d1 - d2), cross = d1 * inv;
+    float frac = (d1 + (side ? EPS : -EPS)) * inv;
+    frac = frac < 0.0001f ? 0.0001f : frac > 0.9999f ? 0.9999f : frac;
+    float mid[3] = { shz_lerpf(p1[0], p2[0], frac), shz_lerpf(p1[1], p2[1], frac), shz_lerpf(p1[2], p2[2], frac) };
+    float midf = shz_lerpf(f1, f2, frac);
+    uint32_t near_child = side ? nd->back : nd->front, far_child = side ? nd->front : nd->back;
+    if (!hull_fast(c, near_child, f1, midf, p1, mid))
+        return 0;
+    if (!far_solid_fast(far_child, pl, mid, p1, p2, cross))
+        return hull_fast(c, far_child, midf, f2, mid, p2);
+    if (c->all_solid)
+        return 0;
+    float sgn = side ? -1.0f : 1.0f;
+    while (point_solid_fast(mid)) {
+        frac -= 0.05f;
+        if (frac < 0) {
+            midf = f1;
+            break;
+        }
+        midf = shz_lerpf(f1, f2, frac);
+        mid[0] = shz_lerpf(p1[0], p2[0], frac);
+        mid[1] = shz_lerpf(p1[1], p2[1], frac);
+        mid[2] = shz_lerpf(p1[2], p2[2], frac);
+    }
+    c->t->normal[0] = sgn * pl->a; c->t->normal[1] = sgn * pl->b; c->t->normal[2] = sgn * pl->c;
+    c->t->material = plane_type(nd->plane);
+    c->t->fraction = midf;
+    return 0;
+}
+
+static void point_trace_fast_from(const float a[3], const float b[3], coll_trace_t *t, uint32_t start) {
+    coll_stats.point_traces++;
+    t->fraction = 1.0f;
+    t->normal[0] = t->normal[1] = t->normal[2] = 0;
+    t->material = COLL_MATERIAL_NONE;
+    t->push[0] = t->push[1] = 0;
+    ctx_t c = { t, 1 };
+    hull_fast(&c, start, 0.0f, 1.0f, a, b);
+}
+
+static int trace_tree_fast(const float a[3], const float b[3], float radius, coll_trace_t *t) {
+    t->fraction = 1.0f;
+    t->normal[0] = t->normal[1] = t->normal[2] = 0;
+    t->material = COLL_MATERIAL_NONE;
+    t->push[0] = t->push[1] = 0;
+    if (!nodes)
+        return 0;
+    coll_ring_init();
+    float hx = b[0] - a[0], hy = b[1] - a[1];
+    float hlen2 = shz_vec2_magnitude_sqr(shz_vec2_init(hx, hy));
+    float hinv = hlen2 > 1e-10f ? shz_inv_sqrtf(hlen2) : 0.0f;
+    shz_vec2_t hdir = shz_vec2_scale(shz_vec2_init(hx, hy), hinv);
+    hx = hdir.x; hy = hdir.y;
+    uint32_t start = trace_prefix(a, b, radius);
+    for (int i = 0; i < RING + 2; i++) {
+        float o[3] = { 0, 0, 0 };
+        if (radius > 0) {
+            if (i < RING) {
+                o[0] = coll_ring[i][0] * radius;
+                o[1] = coll_ring[i][1] * radius;
+            } else {
+                o[2] = (i == RING ? 1.0f : -1.0f) * radius;
+            }
+        } else if (i > 0) {
+            break;
+        }
+        float pa[3] = { a[0] + o[0], a[1] + o[1], a[2] + o[2] }, pb[3] = { b[0] + o[0], b[1] + o[1], b[2] + o[2] };
+        coll_trace_t pt;
+        point_trace_fast_from(pa, pb, &pt, start);
+        int head_on = shz_vec2_dot(shz_vec2_init(pt.normal[0], pt.normal[1]), shz_vec2_init(hx, hy)) < HEAD_ON;
+        if (pt.fraction < t->fraction && i < RING && hinv != 0.0f && head_on &&
+            shz_vec2_dot(shz_vec2_init(coll_ring[i][0], coll_ring[i][1]), shz_vec2_init(hx, hy)) < SIDE_COS) {
+            float so[3] = { o[0] * SIDE_PULL, o[1] * SIDE_PULL, 0 };
+            float sa[3] = { a[0] + so[0], a[1] + so[1], a[2] }, sb[3] = { b[0] + so[0], b[1] + so[1], b[2] };
+            point_trace_fast_from(sa, sb, &pt, start);
+            if (pt.fraction < 1.0f && shz_vec2_dot(shz_vec2_init(pt.normal[0], pt.normal[1]), shz_vec2_init(hx, hy)) < HEAD_ON) {
+                pt.push[0] = -coll_ring[i][0];
+                pt.push[1] = -coll_ring[i][1];
+            }
+        }
+        if (pt.fraction < t->fraction)
+            *t = pt;
+    }
+    trace_sheets(a, b, radius, t);
+    return t->fraction < 1.0f;
+}
+
 /* A sphere is approximated by a ring of points around its equator plus the two poles, each swept as an exact point.
  * Anything thinner than the ring spacing (about 0.08 wu at r = 0.2) can slip between the points.
  * Sweeps only the tree currently swapped in (the level BSP, or a collision model inside coll_model_trace). */
@@ -446,16 +595,7 @@ static int trace_tree(const float a[3], const float b[3], float radius, coll_tra
     t->push[0] = t->push[1] = 0;
     if (!nodes)
         return 0;
-    static float ring[RING][2];
-    static int ring_ready;
-    if (!ring_ready) {
-        for (int i = 0; i < RING; i++) {
-            shz_sincos_t sc = shz_sincosf(i * 6.2831853f / RING);
-            ring[i][0] = sc.cos;
-            ring[i][1] = sc.sin;
-        }
-        ring_ready = 1;
-    }
+    coll_ring_init();
     /* Horizontal travel direction, for the side-point rule below. Vertical moves keep the full ring. */
     float hx = b[0] - a[0], hy = b[1] - a[1];
     float hlen2 = shz_vec2_magnitude_sqr(shz_vec2_init(hx, hy));
@@ -467,8 +607,8 @@ static int trace_tree(const float a[3], const float b[3], float radius, coll_tra
         float o[3] = { 0, 0, 0 };
         if (radius > 0) {
             if (i < RING) {
-                o[0] = ring[i][0] * radius;
-                o[1] = ring[i][1] * radius;
+                o[0] = coll_ring[i][0] * radius;
+                o[1] = coll_ring[i][1] * radius;
             } else {
                 o[2] = (i == RING ? 1.0f : -1.0f) * radius;
             }
@@ -480,7 +620,7 @@ static int trace_tree(const float a[3], const float b[3], float radius, coll_tra
         point_trace_from(pa, pb, &pt, start);
         int head_on = shz_vec2_dot(shz_vec2_init(pt.normal[0], pt.normal[1]), shz_vec2_init(hx, hy)) < HEAD_ON;
         if (pt.fraction < t->fraction && i < RING && hinv != 0.0f && head_on &&
-            shz_vec2_dot(shz_vec2_init(ring[i][0], ring[i][1]), shz_vec2_init(hx, hy)) < SIDE_COS) {
+            shz_vec2_dot(shz_vec2_init(coll_ring[i][0], coll_ring[i][1]), shz_vec2_init(hx, hy)) < SIDE_COS) {
             /* Dreamcast adaptation of OpenCE's sphere/edge-cylinder features (collision_features.c, concave edges
              * dropped): a point on the sphere's flank that catches a shallow rib, bulkhead frame or the far jamb of a side
              * recess would stop the body dead on a head-on face. Retry that point pulled in towards the centre; if it
@@ -492,8 +632,8 @@ static int trace_tree(const float a[3], const float b[3], float radius, coll_tra
             if (pt.fraction < 1.0f && shz_vec2_dot(shz_vec2_init(pt.normal[0], pt.normal[1]), shz_vec2_init(hx, hy)) < HEAD_ON) {
                 /* still caught on a face square to the travel: the flank is in a recess or on a deep frame. The slide
                  * pushes the body out sideways, the way an edge cylinder would deflect OpenCE's sphere. */
-                pt.push[0] = -ring[i][0];
-                pt.push[1] = -ring[i][1];
+                pt.push[0] = -coll_ring[i][0];
+                pt.push[1] = -coll_ring[i][1];
             }
         }
         if (pt.fraction < t->fraction)
@@ -521,6 +661,27 @@ int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t
         coll_trace_t e;
         e.push[0] = e.push[1] = 0;
         e.material = COLL_MATERIAL_NONE;   /* the hook (placed scenery) carries no material: a footstep on it is silent */
+        extra_depth++;
+        if (extra_fn(a, b, radius, &e) && e.fraction < t->fraction) {
+            *t = e;
+            hit = 1;
+            COLL_OBS_WON();
+        }
+        extra_depth--;
+    }
+    COLL_OBS(2, extra_won);
+    return hit;
+}
+
+int coll_trace_fast_ai(const float a[3], const float b[3], float radius, coll_trace_t *t) {
+    COLL_OBS(0, 0);
+    int hit = trace_tree_fast(a, b, radius, t);
+    COLL_OBS(1, 0);
+    COLL_OBS_WON_DECL
+    if (extra_fn && !extra_depth) {
+        coll_trace_t e;
+        e.push[0] = e.push[1] = 0;
+        e.material = COLL_MATERIAL_NONE;
         extra_depth++;
         if (extra_fn(a, b, radius, &e) && e.fraction < t->fraction) {
             *t = e;

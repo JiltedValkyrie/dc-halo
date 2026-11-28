@@ -51,6 +51,32 @@ static uint32_t exact_descend(const uint32_t *nodes, uint32_t nc, const float *p
     return ni;
 }
 
+static uint32_t exact_descend_segment(const uint32_t *nodes, uint32_t nc, const float *planes, uint32_t pc,
+                                      uint32_t ni, const float p1[3], const float p2[3], int max_depth, int *near_band) {
+    int d = 0;
+    *near_band = 0;
+    while (!(ni & 0x80000000u)) {
+        const uint32_t *nd;
+        const float *pl;
+        double pm1, pm2, e1, e2, tol1, tol2;
+        int s1, s2;
+        if (ni >= nc || d++ >= max_depth) return 0xFFFFFFFFu;
+        nd = nodes + 3u * (size_t)ni;
+        if (nd[0] >= pc) return 0xFFFFFFFFu;
+        pl = planes + 4u * (size_t)nd[0];
+        e1 = exact_dist(pl, p1, &pm1);
+        e2 = exact_dist(pl, p2, &pm2);
+        tol1 = (pm1 + fabs(e1)) * BOUND;
+        tol2 = (pm2 + fabs(e2)) * BOUND;
+        if (fabs(e1) <= tol1 || fabs(e2) <= tol2) *near_band = 1;
+        s1 = e1 < 0.0;
+        s2 = e2 < 0.0;
+        if (s1 != s2) return ni;
+        ni = s1 ? nd[1] : nd[2];
+    }
+    return ni;
+}
+
 int main(void) {
     enum { NODES = 63, PLANES = 63 };
     uint32_t nodes[NODES * 3];
@@ -89,6 +115,31 @@ int main(void) {
         uint32_t ref = exact_descend(nodes, NODES, planes, PLANES, 0u, c, r, 128, &near_band);
         T_CHECK(got == ref || near_band, "trial %d: got %x ref %x outside error bound", trial, (unsigned)got, (unsigned)ref);
         T_CHECK(vis <= 6u, "trial %d: visited %u > tree depth 6", trial, (unsigned)vis);
+    }
+
+    /* Segment descent: edge cases + 20,000 random segments (incl. p2 == p1 point descent) */
+    {
+        float p[3] = { 0.0f, 0.0f, 0.0f };
+        uint32_t vis = 99u;
+        T_CHECK(shz_dce_bsp_descend_segment(nodes, NODES, planes, PLANES, 0x80000005u, p, p, 128, &vis) == 0x80000005u && vis == 0u,
+                "seg leaf on entry");
+        T_CHECK(shz_dce_bsp_descend_segment(nodes, NODES, planes, PLANES, 0xFFFFFFFFu, p, p, 128, &vis) == 0xFFFFFFFFu && vis == 0u,
+                "seg solid on entry");
+        T_CHECK(shz_dce_bsp_descend_segment(nodes, NODES, planes, PLANES, NODES, p, p, 128, &vis) == 0xFFFFFFFFu && vis == 0u,
+                "seg oob node");
+        T_CHECK(shz_dce_bsp_descend_segment(nodes, NODES, planes, PLANES, 0u, p, p, 0, &vis) == 0xFFFFFFFFu && vis == 0u,
+                "seg zero depth");
+    }
+    for (trial = 0; trial < 20000; trial++) {
+        float p1[3] = { t_frand(-30, 30), t_frand(-30, 30), t_frand(-30, 30) };
+        float p2[3] = { p1[0] + t_frand(-5, 5), p1[1] + t_frand(-5, 5), p1[2] + t_frand(-3, 3) };
+        const float *q2 = (trial & 7) == 0 ? p1 : p2;
+        uint32_t vis = 0u;
+        int near_band = 0;
+        uint32_t got = shz_dce_bsp_descend_segment(nodes, NODES, planes, PLANES, 0u, p1, q2, 128, &vis);
+        uint32_t ref = exact_descend_segment(nodes, NODES, planes, PLANES, 0u, p1, q2, 128, &near_band);
+        T_CHECK(got == ref || near_band, "seg trial %d: got %x ref %x outside error bound", trial, (unsigned)got, (unsigned)ref);
+        T_CHECK(vis <= 6u, "seg trial %d: visited %u > tree depth 6", trial, (unsigned)vis);
     }
 
     puts("bsp_test OK");

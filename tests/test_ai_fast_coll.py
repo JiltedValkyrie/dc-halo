@@ -32,6 +32,15 @@ class AiFastCollPins(unittest.TestCase):
         self.assertIn("static int fast_ai_on;", am)
         player_fn = am[am.index("int amove_player_step_aim("):]
         self.assertNotIn("bipmove_set_ai_fast", player_fn)
+        self.assertNotIn("coll_trace_fast_ai", player_fn)
+        self.assertNotIn("hens_trace", player_fn)
+        co = read("src/collision.c")
+        ct_start = co.index("int coll_trace(")
+        ct_end = co.index("int coll_trace_fast_ai(")
+        ct_body = co[ct_start:ct_end]
+        self.assertNotIn("trace_tree_fast", ct_body)
+        self.assertNotIn("hull_fast", ct_body)
+        self.assertNotIn("descend_seg_fast", ct_body)
 
 
 class AiFastCollHarness(unittest.TestCase):

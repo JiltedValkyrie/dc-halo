@@ -217,6 +217,183 @@ SHZ_INLINE uint32_t shz_dce_bsp_descend_single(
 #endif
 }
 
+/** \brief Software / plain-C reference for shz_dce_bsp_descend_segment().
+    Descends single-sided nodes of a 3D BSP tree for segment [p1, p2] (or a single point when p2 == p1).
+    Stops and returns the first split node (d1 < 0) != (d2 < 0), a leaf (bit 31 set),
+    or 0xFFFFFFFF on solid / out-of-bounds / depth limit.
+    Error bound on SH-4: (P + |R|) * 2^-21 (4 ulp at 1.0) per endpoint from FIPR; not bit-identical to scalar FMAs. */
+SHZ_INLINE uint32_t shz_dce_bsp_descend_segment_c(
+    const uint32_t *SHZ_RESTRICT nodes, uint32_t node_count,
+    const float *SHZ_RESTRICT planes, uint32_t plane_count,
+    uint32_t ni, const float *p1, const float *p2,
+    int max_depth, uint32_t *out_visited) SHZ_NOEXCEPT
+{
+    uint32_t visited = 0u;
+    int depth = 0;
+    const shz_vec4_t v1 = shz_vec4_init(p1[0], p1[1], p1[2], -1.0f);
+    const shz_vec4_t v2 = shz_vec4_init(p2[0], p2[1], p2[2], -1.0f);
+
+    SHZ_DCE_ASSERT_ALIGNED(nodes, 4);
+    SHZ_DCE_ASSERT_ALIGNED(planes, 4);
+    SHZ_DCE_ASSERT_ALIGNED(p1, 4);
+    SHZ_DCE_ASSERT_ALIGNED(p2, 4);
+
+    while (!(ni & 0x80000000u)) {
+        const uint32_t *nd;
+        const float *pl;
+        uint32_t pidx;
+        shz_vec4_t pv;
+        float d1, d2;
+        int s1, s2;
+
+        if (ni >= node_count || depth++ >= max_depth) {
+            ni = 0xFFFFFFFFu;
+            break;
+        }
+        visited++;
+        nd = nodes + 3u * (size_t)ni;
+        pidx = nd[0];
+        if (pidx >= plane_count) {
+            ni = 0xFFFFFFFFu;
+            break;
+        }
+        pl = planes + 4u * (size_t)pidx;
+        pv = shz_vec4_init(pl[0], pl[1], pl[2], pl[3]);
+        d1 = shz_vec4_dot(pv, v1);
+        d2 = shz_vec4_dot(pv, v2);
+        s1 = d1 < 0.0f;
+        s2 = d2 < 0.0f;
+        if (s1 != s2)
+            break;
+        ni = s1 ? nd[1] : nd[2];
+    }
+    if (out_visited)
+        *out_visited = visited;
+    return ni;
+}
+
+#if SHZ_DCE_SH4
+/** \brief SH-4 FIPR single-sided BSP segment descent kernel.
+    Keeps fv8 = (p1x, p1y, p1z, -1.0f) and fv0 = (p2x, p2y, p2z, -1.0f) in caller-saved FPU
+    registers across the entire single-sided walk, issuing 2x FIPR + PREF per node.
+    XMTRX untouched, 0 fpscr changes, 4-byte aligned loads only. */
+SHZ_INLINE uint32_t shz_dce_bsp_descend_segment_sh4(
+    const uint32_t *SHZ_RESTRICT nodes, uint32_t node_count,
+    const float *SHZ_RESTRICT planes, uint32_t plane_count,
+    uint32_t ni, const float *p1, const float *p2,
+    int max_depth, uint32_t *out_visited) SHZ_NOEXCEPT
+{
+    uint32_t rem, visited = 0u;
+    uint32_t t0, t1, t2;
+
+    SHZ_DCE_ASSERT_ALIGNED(nodes, 4);
+    SHZ_DCE_ASSERT_ALIGNED(planes, 4);
+    SHZ_DCE_ASSERT_ALIGNED(p1, 4);
+    SHZ_DCE_ASSERT_ALIGNED(p2, 4);
+
+    if (ni & 0x80000000u) {
+        if (out_visited)
+            *out_visited = 0u;
+        return ni;
+    }
+    if (max_depth <= 0) {
+        if (out_visited)
+            *out_visited = 0u;
+        return 0xFFFFFFFFu;
+    }
+    rem = (uint32_t)max_depth + 1u;
+
+    __asm__ volatile(
+        "fmov.s  @%[p1]+, fr8\n\t"
+        "fmov.s  @%[p1]+, fr9\n\t"
+        "fmov.s  @%[p1], fr10\n\t"
+        "fldi1   fr11\n\t"
+        "fneg    fr11\n\t"
+        "fmov.s  @%[p2]+, fr0\n\t"
+        "fmov.s  @%[p2]+, fr1\n\t"
+        "fmov.s  @%[p2], fr2\n\t"
+        "fldi1   fr3\n\t"
+        "fneg    fr3\n\t"
+        "1:\n\t"
+        "cmp/pz  %[ni]\n\t"
+        "bf      9f\n\t"
+        "cmp/hs  %[nc], %[ni]\n\t"
+        "bt      8f\n\t"
+        "dt      %[rem]\n\t"
+        "bt      8f\n\t"
+        "add     #1, %[vis]\n\t"
+        "mov     %[ni], %[t0]\n\t"
+        "add     %[t0], %[t0]\n\t"
+        "add     %[ni], %[t0]\n\t"
+        "shll2   %[t0]\n\t"
+        "add     %[nd], %[t0]\n\t"
+        "mov.l   @%[t0], %[t1]\n\t"
+        "cmp/hs  %[pc], %[t1]\n\t"
+        "bt      8f\n\t"
+        "shll2   %[t1]\n\t"
+        "shll2   %[t1]\n\t"
+        "add     %[pl], %[t1]\n\t"
+        "fmov.s  @%[t1]+, fr4\n\t"
+        "fmov.s  @%[t1]+, fr5\n\t"
+        "fmov.s  @%[t1]+, fr6\n\t"
+        "fmov.s  @%[t1], fr7\n\t"
+        "fipr    fv4, fv8\n\t"
+        "fipr    fv0, fv4\n\t"
+        "fldi0   fr4\n\t"
+        "fcmp/gt fr11, fr4\n\t"
+        "movt    %[t1]\n\t"
+        "fcmp/gt fr7, fr4\n\t"
+        "movt    %[t2]\n\t"
+        "fldi1   fr11\n\t"
+        "fneg    fr11\n\t"
+        "cmp/eq  %[t1], %[t2]\n\t"
+        "bf      9f\n\t"
+        "shll2   %[t1]\n\t"
+        "sub     %[t1], %[t0]\n\t"
+        "mov.l   @(8, %[t0]), %[ni]\n\t"
+        "cmp/pz  %[ni]\n\t"
+        "bf      9f\n\t"
+        "cmp/hs  %[nc], %[ni]\n\t"
+        "bt      8f\n\t"
+        "mov     %[ni], %[t1]\n\t"
+        "add     %[t1], %[t1]\n\t"
+        "add     %[ni], %[t1]\n\t"
+        "shll2   %[t1]\n\t"
+        "add     %[nd], %[t1]\n\t"
+        "pref    @%[t1]\n\t"
+        "bra     1b\n\t"
+        "nop\n\t"
+        "8:\n\t"
+        "mov     #-1, %[ni]\n\t"
+        "9:\n\t"
+        : [ni] "+r" (ni), [rem] "+r" (rem), [vis] "+r" (visited),
+          [p1] "+r" (p1), [p2] "+r" (p2),
+          [t0] "=&r" (t0), [t1] "=&r" (t1), [t2] "=&r" (t2)
+        : [nd] "r" (nodes), [nc] "r" (node_count), [pl] "r" (planes), [pc] "r" (plane_count)
+        : "fr0", "fr1", "fr2", "fr3", "fr4", "fr5", "fr6", "fr7", "fr8", "fr9", "fr10", "fr11", "t"
+    );
+    if (out_visited)
+        *out_visited = visited;
+    return ni;
+}
+#endif
+
+/** \brief Descend single-sided nodes of a 3D BSP tree for segment [p1, p2] (or point when p2 == p1).
+    Stops and returns the first split node (d1 < 0) != (d2 < 0), a leaf (bit 31 set),
+    or 0xFFFFFFFF on solid / out-of-bounds / depth limit. */
+SHZ_INLINE uint32_t shz_dce_bsp_descend_segment(
+    const uint32_t *SHZ_RESTRICT nodes, uint32_t node_count,
+    const float *SHZ_RESTRICT planes, uint32_t plane_count,
+    uint32_t ni, const float *p1, const float *p2,
+    int max_depth, uint32_t *out_visited) SHZ_NOEXCEPT
+{
+#if SHZ_DCE_SH4
+    return shz_dce_bsp_descend_segment_sh4(nodes, node_count, planes, plane_count, ni, p1, p2, max_depth, out_visited);
+#else
+    return shz_dce_bsp_descend_segment_c(nodes, node_count, planes, plane_count, ni, p1, p2, max_depth, out_visited);
+#endif
+}
+
 #ifdef __cplusplus
 }
 #endif

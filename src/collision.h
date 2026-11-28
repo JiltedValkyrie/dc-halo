@@ -35,6 +35,9 @@ int coll_tables(const uint32_t **nodes, uint32_t *node_count, const float **plan
 
 /* Sweep a sphere of `radius` from a to b against the level BSP and the extra hook. Returns 1 when something was hit before b. */
 int coll_trace(const float a[3], const float b[3], float radius, coll_trace_t *t);
+/* F-AI-COLL-RAY: campaign/Firefight AI-only fast FIPR BSP segment descent (shz_dce_bsp_descend_segment).
+ * Gated by caller under DEBUG > AI > AI FAST COLL (default OFF); player and MP never call this and keep coll_trace byte-identical. */
+int coll_trace_fast_ai(const float a[3], const float b[3], float radius, coll_trace_t *t);
 /* The level BSP alone (the tree and its two-sided sheets), no extra hook: a blast's scorch ray (OpenCE decals.c:2305-2313 _structure | _media, no object bit). */
 int coll_trace_structure(const float a[3], const float b[3], float radius, coll_trace_t *t);
 /* #383: a flying actor's way from a to b (OpenCE ai/path.c:695 path_3d_available): one BSP ray; 1 open, else how far it got (0..1). */

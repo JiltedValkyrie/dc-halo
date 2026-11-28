@@ -454,6 +454,10 @@ static int hens_try_fast_step(hens_body_t *h, body_t *b, const bipmove_kind_t *k
     return 1;
 }
 
+static inline int hens_trace(const float a[3], const float b[3], float r, coll_trace_t *t) {
+    return fast_ai_on ? coll_trace_fast_ai(a, b, r, t) : coll_trace(a, b, r, t);
+}
+
 static void hens_refresh_corridor(hens_body_t *h, const body_t *b, const bipmove_kind_t *k, const float pos[3], const float delta[3]) {
     h->valid = 0;
     if (h->cooldown > 0u) { h->cooldown--; return; }
@@ -493,7 +497,7 @@ static void hens_refresh_corridor(hens_body_t *h, const body_t *b, const bipmove
         a[0] = pos[0]; a[1] = pos[1]; a[2] = pos[2] + sweep_z;
         e[0] = a[0] + d[0] * g_len; e[1] = a[1] + d[1] * g_len; e[2] = a[2] + dz_unit * g_len;
         hens_stat.rays_cast++;
-        if (coll_trace(a, e, sweep_r, &tr)) {
+        if (hens_trace(a, e, sweep_r, &tr)) {
             float bh[3] = { a[0] + d[0] * (tr.fraction * g_len), a[1] + d[1] * (tr.fraction * g_len), pos[2] };
             hens_grid_stamp(bh, HENS_CELL_BLOCKED);
             h->cooldown = HENS_FAIL_COOLDOWN;
@@ -502,7 +506,7 @@ static void hens_refresh_corridor(hens_body_t *h, const body_t *b, const bipmove
         a[2] = pos[2] + 0.12f;
         e[2] = a[2] + dz_unit * g_len;
         hens_stat.rays_cast++;
-        if (coll_trace(a, e, 0.0f, &tr)) {
+        if (hens_trace(a, e, 0.0f, &tr)) {
             float bh[3] = { a[0] + d[0] * (tr.fraction * g_len), a[1] + d[1] * (tr.fraction * g_len), pos[2] };
             hens_grid_stamp(bh, HENS_CELL_BLOCKED);
             h->cooldown = HENS_FAIL_COOLDOWN;
@@ -515,12 +519,12 @@ static void hens_refresh_corridor(hens_body_t *h, const body_t *b, const bipmove
         h->dist_left = 0.85f; h->ticks_left = 12u; h->valid = 1u;
         return;
     }
-    /* Hens-eyes look-ahead: 1 sphere sweep ahead (radius + 0.06, covers body edge at lat<=0.05) + 1 knee ray + 2 feelers (+-25 deg) + down ray(s) */
+    /* Hens-eyes look-ahead: 1 sphere sweep ahead (radius + 0.06, covers body edge at lat<=0.05) + 1 knee ray + progressive down rays */
     float d_min = HENS_LOOK_LEN;
     a[0] = pos[0]; a[1] = pos[1]; a[2] = pos[2] + sweep_z;
     e[0] = pos[0] + d[0] * HENS_LOOK_LEN; e[1] = pos[1] + d[1] * HENS_LOOK_LEN; e[2] = a[2] + dz_unit * HENS_LOOK_LEN;
     hens_stat.rays_cast++;
-    if (coll_trace(a, e, sweep_r, &tr)) {
+    if (hens_trace(a, e, sweep_r, &tr)) {
         float dh = tr.fraction * HENS_LOOK_LEN;
         if (dh < d_min) d_min = dh;
     }
@@ -534,7 +538,7 @@ static void hens_refresh_corridor(hens_body_t *h, const body_t *b, const bipmove
     e[2] = a[2] + dz_unit * d_min;
     e[0] = pos[0] + d[0] * d_min; e[1] = pos[1] + d[1] * d_min;
     hens_stat.rays_cast++;
-    if (coll_trace(a, e, 0.0f, &tr)) {
+    if (hens_trace(a, e, 0.0f, &tr)) {
         float dh = tr.fraction * d_min;
         if (dh < d_min) d_min = dh;
     }
@@ -557,7 +561,7 @@ static void hens_refresh_corridor(hens_body_t *h, const body_t *b, const bipmove
         a[0] = pos[0] + d[0] * dist; a[1] = pos[1] + d[1] * dist; a[2] = z_exp + 0.25f;
         e[0] = a[0]; e[1] = a[1]; e[2] = z_exp - 0.18f;
         hens_stat.rays_cast++;
-        if (!coll_trace(a, e, 0.0f, &tr) || shz_vec3_dot(shz_vec3_init(tr.normal[0], tr.normal[1], tr.normal[2]), shz_vec3_init(gn[0], gn[1], gn[2])) < 0.995f) break;
+        if (!hens_trace(a, e, 0.0f, &tr) || shz_vec3_dot(shz_vec3_init(tr.normal[0], tr.normal[1], tr.normal[2]), shz_vec3_init(gn[0], gn[1], gn[2])) < 0.995f) break;
         float z_hit = a[2] + tr.fraction * (e[2] - a[2]);
         if (shz_fabsf(z_hit - z_exp) > 0.035f) break;
         float sp[3] = { a[0], a[1], z_hit };
@@ -877,7 +881,7 @@ static int hens_hybrid_probe_try(const bipmove_kind_t *kind, const float pos[3],
             float ka[3] = { pos[0], pos[1], pos[2] + 0.11f };
             float kb[3] = { pos[0] + delta[0], pos[1] + delta[1], ka[2] };
             coll_trace_t tr;
-            if (!coll_trace(sa, sb, sr, &tr) && !coll_trace(ka, kb, 0.0f, &tr)) {
+            if (!hens_trace(sa, sb, sr, &tr) && !hens_trace(ka, kb, 0.0f, &tr)) {
                 out_pos[0] = pos[0] + delta[0];
                 out_pos[1] = pos[1] + delta[1];
                 out_pos[2] = end_z;
@@ -892,7 +896,7 @@ static int hens_hybrid_probe_try(const bipmove_kind_t *kind, const float pos[3],
     if (hens_ai_on) {
         float sa[3] = { pos[0], pos[1], pos[2] + 0.15f }, sb[3] = { pos[0], pos[1], pos[2] - 0.15f };
         coll_trace_t dt0;
-        if (coll_trace(sa, sb, 0.0f, &dt0) && dt0.normal[2] >= kind->minimum_normal_k) {
+        if (hens_trace(sa, sb, 0.0f, &dt0) && dt0.normal[2] >= kind->minimum_normal_k) {
             fn0[0] = dt0.normal[0]; fn0[1] = dt0.normal[1]; fn0[2] = dt0.normal[2];
             dz_slope = shz_divf(-(fn0[0] * delta[0] + fn0[1] * delta[1]), fn0[2]);
         }
@@ -906,13 +910,13 @@ static int hens_hybrid_probe_try(const bipmove_kind_t *kind, const float pos[3],
     for (int i = 0; i < 3; i++) {
         float a[3] = { pos[0] + lx * offs[i], pos[1] + ly * offs[i], z_low };
         float b[3] = { a[0] + delta[0], a[1] + delta[1], z_low + dz_slope };
-        if (coll_trace(a, b, 0.0f, &ht[i])) any_hit = 1;
+        if (hens_trace(a, b, 0.0f, &ht[i])) any_hit = 1;
     }
     if (ht[0].fraction < 0.999f && ht[0].normal[2] < 0.35f) {
         float ha[3] = { pos[0], pos[1], z_high };
         float hb[3] = { pos[0] + delta[0], pos[1] + delta[1], z_high + dz_slope };
         coll_trace_t hi;
-        if (coll_trace(ha, hb, 0.0f, &hi) && hi.normal[2] < 0.35f &&
+        if (hens_trace(ha, hb, 0.0f, &hi) && hi.normal[2] < 0.35f &&
             shz_fabsf(hi.fraction - ht[0].fraction) * len < 0.12f) {
             float head_dot = shz_vec2_dot(shz_vec2_init(ht[0].normal[0], ht[0].normal[1]), shz_vec2_init(fx, fy));
             if (head_dot < -0.75f) {
@@ -933,7 +937,7 @@ static int hens_hybrid_probe_try(const bipmove_kind_t *kind, const float pos[3],
             float a[3] = { pos[0] + lx * offs[i], pos[1] + ly * offs[i], z_mid };
             float b[3] = { a[0] + delta[0], a[1] + delta[1], z_mid + dz_slope };
             coll_trace_t mt;
-            if (coll_trace(a, b, 0.0f, &mt)) { mid_hit = 1; break; }
+            if (hens_trace(a, b, 0.0f, &mt)) { mid_hit = 1; break; }
         }
         if (!mid_hit) {
             int n_down = len > 1.6f ? 4 : (len > 0.8f ? 3 : 2);
@@ -945,7 +949,7 @@ static int hens_hybrid_probe_try(const bipmove_kind_t *kind, const float pos[3],
                 float da[3] = { shz_fmaf(delta[0], u, pos[0]), shz_fmaf(delta[1], u, pos[1]), exp_z + 0.15f };
                 float db[3] = { da[0], da[1], exp_z - 0.15f };
                 coll_trace_t dt;
-                if (!coll_trace(da, db, 0.0f, &dt) || dt.normal[2] < kind->minimum_normal_k) { flat_ok = 0; break; }
+                if (!hens_trace(da, db, 0.0f, &dt) || dt.normal[2] < kind->minimum_normal_k) { flat_ok = 0; break; }
                 if (hens_ai_on && shz_vec3_dot(shz_vec3_init(dt.normal[0], dt.normal[1], dt.normal[2]), shz_vec3_init(fn0[0], fn0[1], fn0[2])) < 0.99f) { flat_ok = 0; break; }
                 float fz = da[2] - 0.30f * dt.fraction;
                 if (shz_fabsf(fz - exp_z) > 0.05f) { flat_ok = 0; break; }

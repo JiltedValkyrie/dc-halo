@@ -38,10 +38,12 @@ int main(int argc, char **argv) {
     an = ram(NODES * 12u + 8u, 8, 4);
     ap = ram(PLANES * 16u + 8u, 8, 4);
     ac = ram(16u, 8, 4);
+    uint32_t ac2 = ram(16u, 8, 4);
     aj = ram(sizeof(job_bsp_t), 4, 0);
     nodes = (uint32_t *)host(an, NODES * 12u);
     planes = (float *)host(ap, PLANES * 16u);
     center = (float *)host(ac, 12u);
+    float *center2 = (float *)host(ac2, 12u);
     j = (job_bsp_t *)host(aj, sizeof *j);
 
     for (i = 0; i < NODES; i++) {
@@ -57,23 +59,37 @@ int main(int argc, char **argv) {
         center[0] = t_frand(-20.0f, 20.0f);
         center[1] = t_frand(-20.0f, 20.0f);
         center[2] = t_frand(-20.0f, 20.0f);
+        center2[0] = center[0] + t_frand(-4.0f, 4.0f);
+        center2[1] = center[1] + t_frand(-4.0f, 4.0f);
+        center2[2] = center[2] + t_frand(-2.0f, 2.0f);
         j->nodes = an; j->node_count = NODES;
         j->planes = ap; j->plane_count = PLANES;
         j->ni = (trial == 0) ? 0x80000003u : (trial == 1) ? 0xFFFFFFFFu : (trial == 2) ? NODES : 0u;
         j->center = ac;
+        j->center2 = (trial & 7) == 0 ? ac : ac2;   /* exercise p2 == p1 point descent too */
         j->radius = t_frand(0.05f, 1.5f);
         j->max_depth = (trial == 3) ? 0u : 128u;
         j->ret_asm = j->ret_c = j->vis_asm = j->vis_c = 0xdeadbeefu;
 
         call("_t_bsp_single", aj);
-        T_CHECK(j->ret_asm == j->ret_c, "trial %d: asm=%x c=%x", trial, (unsigned)j->ret_asm, (unsigned)j->ret_c);
-        T_CHECK(j->vis_asm == j->vis_c, "trial %d: vis_asm=%u vis_c=%u", trial, (unsigned)j->vis_asm, (unsigned)j->vis_c);
+        T_CHECK(j->ret_asm == j->ret_c, "single trial %d: asm=%x c=%x", trial, (unsigned)j->ret_asm, (unsigned)j->ret_c);
+        T_CHECK(j->vis_asm == j->vis_c, "single trial %d: vis_asm=%u vis_c=%u", trial, (unsigned)j->vis_asm, (unsigned)j->vis_c);
 
         /* Second call with different scratch seed */
         {
             uint32_t r1 = j->ret_asm, v1 = j->vis_asm;
             call("_t_bsp_single", aj);
-            T_CHECK(j->ret_asm == r1 && j->vis_asm == v1, "trial %d: scratch reg leak", trial);
+            T_CHECK(j->ret_asm == r1 && j->vis_asm == v1, "single trial %d: scratch reg leak", trial);
+        }
+
+        j->ret_asm = j->ret_c = j->vis_asm = j->vis_c = 0xdeadbeefu;
+        call("_t_bsp_segment", aj);
+        T_CHECK(j->ret_asm == j->ret_c, "segment trial %d: asm=%x c=%x", trial, (unsigned)j->ret_asm, (unsigned)j->ret_c);
+        T_CHECK(j->vis_asm == j->vis_c, "segment trial %d: vis_asm=%u vis_c=%u", trial, (unsigned)j->vis_asm, (unsigned)j->vis_c);
+        {
+            uint32_t r1 = j->ret_asm, v1 = j->vis_asm;
+            call("_t_bsp_segment", aj);
+            T_CHECK(j->ret_asm == r1 && j->vis_asm == v1, "segment trial %d: scratch reg leak", trial);
         }
     }
 
