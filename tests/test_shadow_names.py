@@ -61,7 +61,7 @@ class FairyWiringTests(unittest.TestCase):
         self.assertIn('"Foot cones; the nearest few shade their own bodies, in play too."', draw)   # ROCKFORT (HIGH): LOW + the gameplay soft shade, its only difference
         self.assertIn('"Foot cones to 61 m, up to 8 a character."', draw)   # FAIRY's own text says something else (the long form is the guide)
         self.assertNotIn("SH4DOW-DC Copyright", draw)   # the copyright sits in the credits since 2026-11-03 (Lead ruling A)
-        self.assertIn('N("SH4DOW-DC (Rockfort/Fairy Shadows)"), N("Collaborator: cypressru"),',
+        self.assertIn('N("SH4DER-PVR"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), N("Collaborator: cypressru"),',
                       (ROOT / "src/credits_text.c").read_text(encoding="utf-8"))
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         self.assertIn("**Rockfort (low)** (Balanced; after Code: Veronica, Dreamcast-first, soft shadows on the characters in a foggy island): Fairy's cones under every character in view up to 61 m, extra light cones included (up to 8 cones a character within 30 m, one a foot beyond)", readme)

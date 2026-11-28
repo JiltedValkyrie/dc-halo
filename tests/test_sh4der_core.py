@@ -477,8 +477,9 @@ class ClientTests(unittest.TestCase):
 
     def test_credit(self):
         text = (ROOT / "src" / "credits_text.c").read_text(encoding="utf-8")
-        self.assertIn('N("SH4DER-CORE"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"),', text)   # one library (her ruling)
-        self.assertLess(text.index('N("SH4DOW-DC (Rockfort'), text.index('N("SH4DER-CORE")'))
+        self.assertIn('N("SH4DER-PVR"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), N("Collaborator: cypressru"),', text)   # one library credit (her ruling; SH4DOW-DC is part of it since 2026-11-26, no line of its own: her order 2026-11-27)
+        self.assertNotIn('N("SH4DOW-DC (Rockfort', text)
+        self.assertEqual(text.count('N("SH4DER-PVR")'), 1)
 
 
 BLOOM_C = r"""

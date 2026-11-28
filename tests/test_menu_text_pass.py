@@ -73,9 +73,10 @@ class MenuText(unittest.TestCase):
         draw = read("src/menu_draw.c")
         self.assertEqual(draw.count(CREDIT), 0)   # the notes (MENU_WORDING.md G3, 2026-11-03) carry no credit: SH4DOW-DC's copyright is in the credits (Lead ruling A)
         credits = read("src/credits_text.c")
-        # #74 (Lead 2026-11-07): the Licences block names SH4DOW-DC with its collaborator and NO copyright line until the holder is named (never a placeholder on screen)
-        self.assertIn('N("SH4DOW-DC (Rockfort/Fairy Shadows)"), N("Collaborator: cypressru"),', credits)
+        # #74 / her order 2026-11-27: SH4DOW-DC is part of SH4DER-PVR, no roll line of its own; the one SH4DER-PVR credit carries the holder and the collaborator
+        self.assertIn('N("SH4DER-PVR"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), N("Collaborator: cypressru"),', credits)
         self.assertNotIn("SH4DOW_HOLDER", credits)
+        self.assertNotIn("SH4DOW-DC (Rockfort", credits)
         row = next(line for line in read("docs/GAME_GUIDE.md").splitlines() if line.startswith("| Object shadows | off,"))
         self.assertIn(CREDIT, row)
         self.assertNotIn("Itagaki", read("docs/GAME_GUIDE.md"))

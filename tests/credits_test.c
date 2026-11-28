@@ -71,13 +71,14 @@ int main(void) {
     }
     assert(wallace && lic == wallace + 3 && credits_lines[lic].kind == CREDITS_HEADER);   /* the movie's last name, two blanks, the Licences block */
     assert(credits_lines[wallace + 1].kind == CREDITS_BLANK && credits_lines[wallace + 2].kind == CREDITS_BLANK && credits_lines[lic + 1].kind == CREDITS_BLANK);
-    {   /* every component, in order: name, holder, licence (#74); the Brooks shadows are permission, not a licence; SH4DOW-DC prints no copyright line */
+    {   /* every component, in order: name, holder, licence (#74); the Brooks shadows are permission, not a licence; SH4DER-PVR (SH4DOW-DC is part of it, no line of its own) names its holder */
         static const char *const want[] = { "KallistiOS", "(c) 1997-2024 KallistiOS Contributors", "KOS License (BSD)", "", "SH4ZAM", "(c) 2025, 2026 Falco Girgis", "and SH4ZAM Contributors, MIT License", "",
                                             "mkdcdisc", "(c) 2022-2026 Simulant", "and contributors, MIT License", "", "newlib", "BSD-style notices", "",
-                                            "SH4DOW-DC (Rockfort/Fairy Shadows)", "Collaborator: cypressru" };
+                                            "SH4DER-PVR", "(Energy Sword/Hologram Glow)", "Copyright (c) 2026 Jilted Valkyrie", "Collaborator: cypressru" };
         for (unsigned k = 0; k < sizeof want / sizeof want[0]; k++) assert(!strcmp(credits_lines[lic + 2 + k].text, want[k]));
         const unsigned dow = lic + 2 + sizeof want / sizeof want[0];
-        assert(!strstr(credits_lines[dow].text, "Copyright") && !strstr(credits_lines[dow].text, "(c)"));   /* no holder line for SH4DOW-DC until she names it */
+        assert(strstr(credits_lines[dow - 2].text, "Jilted Valkyrie"));   /* the holder line sits on the SH4DER-PVR credit */
+        for (unsigned k = 0; k < credits_line_count; k++) assert(!strstr(credits_lines[k].text, "SH4DOW"));   /* no SH4DOW-DC line (her order 2026-11-27: it is part of SH4DER-PVR) */
     }
     {   /* the Brooks entry, whole, and the port's own entry */
         unsigned w = 0;
@@ -97,7 +98,7 @@ int main(void) {
     /* the gates: MP-only libraries only in the MP ELF (the campaign ELF has no Mbed TLS line), the disc pointers only with DCE_LICENSES_TXT, KCP only on the crossplay image */
     assert(n_mbed == (DCE_MULTIPLAYER_ON ? 1u : 0u));
     assert(n_kcp == ((DCE_MULTIPLAYER_ON && MP_CHUPATHINGY) ? 1u : 0u));
-    assert(n_disc == (DCE_LICENSES_TXT ? 2u : 0u) && n_texts == (DCE_LICENSES_TXT ? 1u : 0u));
+    assert(n_disc == (DCE_LICENSES_TXT ? 1u : 0u)   /* the SH4DER-PVR credit alone since 2026-11-27 (SH4DOW-DC had its own) */ && n_texts == (DCE_LICENSES_TXT ? 1u : 0u));
     assert(!strcmp(credits_lines[last].text, DCE_LICENSES_TXT ? "LICENSES.TXT on the disc" : MP_CHUPATHINGY ? "GNU AGPL 3.0, source on the disc" : "(c) 2026 Jilted Valkyrie, MIT License"));
 
     /* the scroll: the movie's 37.5 px a second, a little faster for the port's lines */

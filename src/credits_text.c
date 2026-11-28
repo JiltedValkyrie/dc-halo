@@ -100,12 +100,7 @@ const credits_line_t credits_lines[] = {
     N("SH4ZAM"), N("(c) 2025, 2026 Falco Girgis"), N("and SH4ZAM Contributors, MIT License"), B,
     N("mkdcdisc"), N("(c) 2022-2026 Simulant"), N("and contributors, MIT License"), B,   /* one line "... Simulant and contributors" is 279 px, the column 266 */
     N("newlib"), N("BSD-style notices"), B,
-    N("SH4DOW-DC (Rockfort/Fairy Shadows)"), N("Collaborator: cypressru"),   /* no copyright line until the holder is named: no placeholder is ever on screen */
-#if DCE_LICENSES_TXT
-    N("Attribution licence, text on the disc"),
-#endif
-    B,
-    N("SH4DER-CORE"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"),
+    N("SH4DER-PVR"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), N("Collaborator: cypressru"),   /* one library credit (her order 2026-11-27: SH4DOW-DC is part of SH4DER-PVR, no line of its own) */
 #if DCE_LICENSES_TXT
     N("Attribution licence, text on the disc"),
 #endif
