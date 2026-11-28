@@ -95,10 +95,9 @@ uint32_t amove_total_moves, amove_total_resets, amove_total_repair_failed;
 #define HENS_GRID_MASK    (HENS_GRID_N - 1u)
 #define HENS_CELL_CLEAR   1u
 #define HENS_CELL_BLOCKED 2u
-#define HENS_LOOK_LEN     1.60f
-#define HENS_FEELER_LEN   1.25f
-#define HENS_FEELER_RAD   0.4363323f   /* 25 deg in radians */
-#define HENS_MAX_TICKS    16u
+#define HENS_LOOK_LEN     2.40f
+#define HENS_MAX_SAFE     2.10f
+#define HENS_MAX_TICKS    28u
 #define HENS_FAIL_COOLDOWN 3u
 typedef struct {
     uint32_t key;
@@ -545,43 +544,29 @@ static void hens_refresh_corridor(hens_body_t *h, const body_t *b, const bipmove
         h->cooldown = HENS_FAIL_COOLDOWN;
         return;
     }
-    shz_vec2_t fdirs[2] = { shz_vec2_rotate(dv, HENS_FEELER_RAD), shz_vec2_rotate(dv, -HENS_FEELER_RAD) };
-    a[2] = pos[2] + k->collision_radius + 0.05f;
-    for (int f = 0; f < 2; f++) {
-        float fdz = shz_divf(-(gn[0] * fdirs[f].x + gn[1] * fdirs[f].y), gn[2]);
-        e[0] = pos[0] + fdirs[f].x * HENS_FEELER_LEN;
-        e[1] = pos[1] + fdirs[f].y * HENS_FEELER_LEN;
-        e[2] = a[2] + fdz * HENS_FEELER_LEN;
-        hens_stat.rays_cast++;
-        if (coll_trace(a, e, 0.0f, &tr)) {
-            float dh = tr.fraction * HENS_FEELER_LEN;
-            if (dh < d_min) d_min = dh;
-        }
-    }
+
     float d_safe = d_min - 0.10f;
     if (d_safe < 0.25f) { h->cooldown = HENS_FAIL_COOLDOWN; return; }
-    if (d_safe > 1.35f) d_safe = 1.35f;
-    float z_exp = pos[2] + dz_unit * d_safe;
-    a[0] = pos[0] + d[0] * d_safe; a[1] = pos[1] + d[1] * d_safe; a[2] = z_exp + 0.25f;
-    e[0] = a[0]; e[1] = a[1]; e[2] = z_exp - 0.18f;
-    hens_stat.rays_cast++;
-    if (!coll_trace(a, e, 0.0f, &tr) || shz_vec3_dot(shz_vec3_init(tr.normal[0], tr.normal[1], tr.normal[2]), shz_vec3_init(gn[0], gn[1], gn[2])) < 0.995f) { h->cooldown = HENS_FAIL_COOLDOWN; return; }
-    float z_hit = a[2] + tr.fraction * (e[2] - a[2]);
-    if (shz_fabsf(z_hit - z_exp) > 0.035f) { h->cooldown = HENS_FAIL_COOLDOWN; return; }
-    if (d_safe > 0.80f) {
-        float hm = 0.5f * d_safe;
-        float z_m = pos[2] + dz_unit * hm;
-        a[0] = pos[0] + d[0] * hm; a[1] = pos[1] + d[1] * hm; a[2] = z_m + 0.25f;
-        e[0] = a[0]; e[1] = a[1]; e[2] = z_m - 0.18f;
+    float max_safe = gn[2] >= 0.96f ? HENS_MAX_SAFE : 1.35f;
+    if (d_safe > max_safe) d_safe = max_safe;
+    float d_ok = 0.0f;
+    for (int di = 1; di <= 3; di++) {
+        float dist = 0.70f * (float)di;
+        if (dist > d_safe) dist = d_safe;
+        float z_exp = pos[2] + dz_unit * dist;
+        a[0] = pos[0] + d[0] * dist; a[1] = pos[1] + d[1] * dist; a[2] = z_exp + 0.25f;
+        e[0] = a[0]; e[1] = a[1]; e[2] = z_exp - 0.18f;
         hens_stat.rays_cast++;
-        if (!coll_trace(a, e, 0.0f, &tr) || shz_vec3_dot(shz_vec3_init(tr.normal[0], tr.normal[1], tr.normal[2]), shz_vec3_init(gn[0], gn[1], gn[2])) < 0.995f) { h->cooldown = HENS_FAIL_COOLDOWN; return; }
-        float zm_hit = a[2] + tr.fraction * (e[2] - a[2]);
-        if (shz_fabsf(zm_hit - z_m) > 0.035f) { h->cooldown = HENS_FAIL_COOLDOWN; return; }
-        float mp[3] = { a[0], a[1], zm_hit };
-        hens_grid_stamp(mp, HENS_CELL_CLEAR);
+        if (!coll_trace(a, e, 0.0f, &tr) || shz_vec3_dot(shz_vec3_init(tr.normal[0], tr.normal[1], tr.normal[2]), shz_vec3_init(gn[0], gn[1], gn[2])) < 0.995f) break;
+        float z_hit = a[2] + tr.fraction * (e[2] - a[2]);
+        if (shz_fabsf(z_hit - z_exp) > 0.035f) break;
+        float sp[3] = { a[0], a[1], z_hit };
+        hens_grid_stamp(sp, HENS_CELL_CLEAR);
+        d_ok = dist;
+        if (dist >= d_safe) break;
     }
-    float ep[3] = { pos[0] + d[0] * d_safe, pos[1] + d[1] * d_safe, z_hit };
-    hens_grid_stamp(ep, HENS_CELL_CLEAR);
+    if (d_ok < 0.25f) { h->cooldown = HENS_FAIL_COOLDOWN; return; }
+    d_safe = d_ok;
     h->origin[0] = pos[0]; h->origin[1] = pos[1]; h->origin[2] = pos[2];
     h->dir[0] = d[0]; h->dir[1] = d[1];
     h->plane_n[0] = gn[0]; h->plane_n[1] = gn[1]; h->plane_n[2] = gn[2];
