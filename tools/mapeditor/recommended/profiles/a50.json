@@ -7038,5 +7038,114 @@
   ],
   "schema": 3,
   "source_fingerprint": "b32454902e7b2f67a5aba4be5d831f83551241b0bed21418a3e834a583a5229f",
-  "spawns": []
+  "spawns": [
+    {
+      "disabled": true,
+      "encounter": "gravity_pad_marines",
+      "id": 4,
+      "squad": "grav_mar_rear_right"
+    },
+    {
+      "disabled": true,
+      "encounter": "hangar_marines",
+      "id": 121,
+      "squad": "drop_a"
+    },
+    {
+      "disabled": true,
+      "encounter": "hangar_marines",
+      "id": 123,
+      "squad": "drop_a"
+    },
+    {
+      "disabled": true,
+      "encounter": "prison_marines_ini",
+      "id": 222,
+      "squad": "marines_cellblock_a"
+    },
+    {
+      "disabled": true,
+      "encounter": "prison_marines_ini",
+      "id": 225,
+      "squad": "marines_cellblock_b"
+    },
+    {
+      "disabled": true,
+      "encounter": "prison_marines_ini",
+      "id": 228,
+      "squad": "marines_cellblock_c"
+    },
+    {
+      "disabled": true,
+      "encounter": "prison_marines_ini",
+      "id": 231,
+      "squad": "mar_nocap_cell_a"
+    },
+    {
+      "disabled": true,
+      "encounter": "prison_marines_ini",
+      "id": 233,
+      "squad": "mar_nocap_cell_b"
+    },
+    {
+      "disabled": true,
+      "encounter": "prison_marines_ini",
+      "id": 235,
+      "squad": "mar_nocap_cell_c"
+    },
+    {
+      "disabled": true,
+      "encounter": "prison_marines_ini",
+      "id": 237,
+      "squad": "mar_nocap_cell_d"
+    },
+    {
+      "disabled": true,
+      "encounter": "marines_area4",
+      "id": 239,
+      "squad": "marines_m"
+    },
+    {
+      "disabled": true,
+      "encounter": "marines_area4",
+      "id": 241,
+      "squad": "marines_m"
+    },
+    {
+      "disabled": true,
+      "encounter": "marines_area4",
+      "id": 244,
+      "squad": "marines_b"
+    },
+    {
+      "disabled": true,
+      "encounter": "marines_area4",
+      "id": 246,
+      "squad": "marines_b"
+    },
+    {
+      "disabled": true,
+      "encounter": "marines_area5",
+      "id": 249,
+      "squad": "dropship_marines"
+    },
+    {
+      "disabled": true,
+      "encounter": "marines_area5",
+      "id": 251,
+      "squad": "dropship_marines"
+    },
+    {
+      "disabled": true,
+      "encounter": "hangar_marines_halls",
+      "id": 422,
+      "squad": "marines_reins"
+    },
+    {
+      "disabled": true,
+      "encounter": "hangar_marines_halls",
+      "id": 424,
+      "squad": "marines_reins"
+    }
+  ]
 }
