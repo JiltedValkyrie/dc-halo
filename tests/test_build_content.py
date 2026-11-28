@@ -255,6 +255,8 @@ class Staging(unittest.TestCase):
         (build / "story_art.pak").write_bytes(b"x")
         (build / "d40").mkdir()
         (build / "d40" / "credits_art.pak").write_bytes(b"x")
+        (build / "d40" / "audio").mkdir()
+        (build / "d40" / "audio" / "credits.dcm").write_bytes(b"DCM1")
         return build
 
     def test_mp_root_files(self):
@@ -262,8 +264,9 @@ class Staging(unittest.TestCase):
             build = self.fake_build(Path(t))
             single = set(stage_discs.mp_root_files(True, build))
             release = set(stage_discs.mp_root_files(False, build))
-            for n in stage_discs.MP_SINGLE_DROP:   # Lead 11-03 calls 4 + 5: OUTPOST's two songs + story art, and the CREDITS files
+            for n in stage_discs.MP_SINGLE_DROP:   # Lead 11-03 calls 4 + 5: OUTPOST's two songs + story art (the CREDITS files stay since her order 2026-11-27: one roll on every image)
                 self.assertNotIn(n, single)
+            self.assertTrue({"credits.dcm", "credits_art.pak"} <= single and {"credits.dcm", "credits_art.pak"} <= release)
             self.assertTrue({"music.dat", "fonts.pak", "gallery.pak", "dce_outpost_flood.dcm", "gallery_night.dcm"} <= single)
             self.assertNotIn("dce_svet_sinteze.dcm", single)   # retired
             self.assertNotIn("audio-manifest.json", single)    # PC only

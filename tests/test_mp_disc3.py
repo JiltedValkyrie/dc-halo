@@ -117,7 +117,7 @@ class Disc3(unittest.TestCase):
             want3 = {"/" + n for n in mp} | {"/" + n for n in ROOT_FILES if stage_discs.root_on_disc(n, 3)} | {"/image.bin"}   # the release marker (F15.content)
             self.assertEqual(set(p[3]), want3)
             self.assertNotIn("/gallery_night.dcm", p[3])      # disc 1's song
-            self.assertNotIn("/credits.dcm", p[3])            # disc 2's songs
+            self.assertIn("/credits.dcm", p[3])               # the roll plays the same song on every disc (her order 2026-11-27)
             self.assertIn("/dce_outpost_opening.dcm", p[3])   # 0 = every disc
             for disc in (1, 2):
                 self.assertFalse({k for k in p[disc] if k.startswith(("/bloodgulch/", "/hangemhigh/"))}, disc)

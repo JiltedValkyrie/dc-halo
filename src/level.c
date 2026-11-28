@@ -46623,7 +46623,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
 
 /* Past the last campaign map: the credits (src/credits.h; OpenCE main.c:1934 main_roll_credits, attract_mode.c:222 game_end_credits_start), then the title.
  * The campaign's sound streams go first: the roll owns the stream system for its music. */
-/* The roll's music: <disc root>/credits.dcm (staged on both discs, tools/assets/build_map.py), else the d40 folder's copy of an older stage; silent when neither
+/* The roll's music: <disc root>/credits.dcm (staged on every disc, tools/stage_discs.py ROOT_ONE_DISC 0: her order 2026-11-27, the roll is the same everywhere), else the d40 folder's copy of an older stage; silent when neither
  * is on the disc (credits_roll skips a missing file). */
 static const char *credits_music_path(void) {
     static const char *const paths[] = { "/cd/credits.dcm", "/cd/d40/audio/credits.dcm" };

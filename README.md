@@ -61,7 +61,7 @@ The repository root is MIT. The crossplay files keep their own licence, named by
 ## Credits and third-party code
 - **SH4ZAM** (`third_party/sh4zam`, fetched by the launcher's `repos` step, not committed here): Dreamcast SH-4 maths library by Falco Girgis, MIT licence. The engine does all its maths with it.
 - **NTSCRT** (Finn McKenty): the analog TV / VHS look of the CRT filter is studied from his free and open source app, with his OK (his public post of 2026-10-24 calls it "100% free and open source"). Its signal engine **ntsc-rs** is Apache-2.0 / ISC / MIT. Thank you, Finn.
-- **SH4DER-PVR** (`third_party/sh4der-core`): the effect library, Jilted Valkyrie. **SH4DOW-DC**, the soft shadows, is part of it (since 2026-11-26), collaborator cypressru.
+- **SH4DER-PVR** (`third_party/sh4der-core`): the effect library (the soft shadows included), Jilted Valkyrie, collaborator cypressru.
 - **World Series 2K2 renderer files** (`third_party/JBrooksBSI`): by John Brooks, copyright Blue Shift, Inc., used with permission by John Brooks; see its `NOTICE.md`.
 - **KallistiOS**: the Dreamcast SDK the engine is built on (own licence). **mkdcdisc** (Simulant): writes the disc image.
 - **Mbed TLS** (Apache-2.0 OR GPL-2.0-or-later) and **Monocypher** (BSD-2-Clause OR CC0-1.0): TLS and signatures for the online directory, built from source at build time. See [the notices](tools/net/THIRD_PARTY_NOTICES.md). A normal build does not put these texts on the disc.

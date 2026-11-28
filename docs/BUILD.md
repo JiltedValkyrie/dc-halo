@@ -119,8 +119,8 @@ and never reach the disc.
 The two release discs: `python tools/stage_discs.py` copies the staged folder into `assets_build/discs/disc1` (menu root + a10 a30 a50 b30 b40) and `disc2`
 (menu root + c10 c20 c40 d20 d40), never overwriting; then `make disc DISC_ASSETS=assets_build/discs/disc1 CDI_OUT=<out>/halo-dce-disc1.cdi` (and disc2).
 Each carries the same ELF and the menu root; the game asks for the other disc by the map folder (docs/archive/campaign/MAPS.md "Two release discs").
-Each disc must burn to an 800 MB (90-minute, 405,000 sectors) CD-R (mkdcdisc still warns past 360,000 sectors), with 3 % free (392,850 sectors): the songs of MORE > MUSIC, DISCOGRAPHY and the credits go
-to one disc only (`stage_discs.ROOT_ONE_DISC`; the game lists only the songs the disc has). `python tools/stage_discs.py --sizes` prints both discs'
+Each disc must burn to an 800 MB (90-minute, 405,000 sectors) CD-R (mkdcdisc still warns past 360,000 sectors), with 3 % free (392,850 sectors): the songs of MORE > MUSIC and DISCOGRAPHY go
+to one disc only (the credits song is on every disc since 2026-11-27: +15,083 sectors on disc 1 and disc 3, disc 3's burn size is its padding floor and does not grow) (`stage_discs.ROOT_ONE_DISC`; the game lists only the songs the disc has). `python tools/stage_discs.py --sizes` prints both discs'
 sectors without copying; the split prints them too and fails when a disc cannot burn. The single image (Emulator, GDemu) keeps every file.
 Details and numbers: [plans/DISC_LOAD_PLAN.md](archive/campaign/DISC_LOAD_PLAN.md) "CD-R fit".
 Bump relief set (F-BUMP-RELIEF-SET, her 2026-11-23): the nine campaign maps with the live bump layers keep TWO baked relief pictures per metal base map: the soft one (data index 0) for BUMP ON (Fidelity: dot3 pass on top) and the original one (`RELIEF_LEGACY_DATA_INDEX` 0xB4, same tag, same size and format) for BUMP OFF (Balanced, Performance: no live pass). +2.4 to 3 MB on the nine campaign maps' `bitmaps.pak` (ESTIMATE, measured at the next bake; CD-R counts it in the `gdrom` profile). VRAM and RAM: the same as before for each setting (one entry is uploaded, never both).

@@ -39,7 +39,7 @@ import mp_exec_image  # noqa: E402
 # "CD-R fit"): with every root file on both, disc 1 is 450,000 sectors and disc 2 364,000. Only songs are split, and every reader of them probes the file:
 #   audio.c tracks[] (track_present: MORE > MUSIC and the viewer list fewer songs), main.c dg_present (DISCOGRAPHY lists fewer tracks, an album with none is hidden),
 #   outpost_music.h (a page whose song is missing plays the title theme), outpost_intro.h (the OUTPOST opening plays on without the Halo 2 theme),
-#   level.c credits_music_path (the menu's CREDITS roll is silent without credits.dcm; the roll after d40 is on disc 2, which has it).
+#   level.c credits_music_path (credits.dcm is on EVERY disc since her order 2026-11-27, "credits consistent, not separate": 15,083 sectors on disc 1 and disc 3, disc 2 had it).
 # UNDER COVER OF NIGHT stays on disc 1: it is the song of most OUTPOST pages (outpost_music.h), and OUTPOST's first contracts are disc 1 maps.
 # Never split: gallery.pak + gallery_shadow_proxy.pak (level.c reads gallery.pak outside the viewer: SETTINGS > MASTER CHIEF = HALO 2 in the campaign, the
 # OUTPOST / FIREFIGHT bodies), gallery_h2sky.bin (1.5 MB), credits_art.pak, story_art.pak, and the menu's boot files (fonts, sounds, music.dat, scene, logo).
@@ -51,7 +51,7 @@ ROOT_ONE_DISC = {
     "gallery_opening.dcm": 2, "gallery_long.dcm": 2, "gallery_ending.dcm": 2, "gallery_h2theme.dcm": 2,
     "dce_outpost_opening.dcm": 0, "dce_outpost_endtheme.dcm": 0,   # A ROOM WITH A DOOR, THE LONG WATCH: both discs (8,529 + 9,821 sectors each)
     "dce_*.dcm": 2,          # the DISCOGRAPHY songs (tools/import-discography.py, outpost_music.py), whatever their number
-    "credits.dcm": 2,
+    "credits.dcm": 0,   # every disc (her order 2026-11-27: the roll plays the same song on the campaign discs and on the MULTIPLAYER disc; +15,083 sectors on disc 1 and 3)
 }
 # Root FOLDERS that go to both discs whole (any other root folder is a map's and goes with its map): FIREFIGHT's fight music (tools/assets/outpost_music.py, level.c FF_MUSIC_DIR).
 ROOT_DIRS = ("ffmusic",)
@@ -201,8 +201,8 @@ CONTENTS = {"campaign": 1, "multiplayer": 2, "both": 3}   # src/disc_swap.h DISC
 MARKER = "image.bin"
 MARKER_MAGIC = b"DCEIMG"
 # The MULTIPLAYER-only SINGLE image leaves out what only the campaign half reads (Lead 2026-11-03 call 4 and 5): OUTPOST's opening and end theme, OUTPOST's
-# story pictures, and the CREDITS roll's music and pictures (the row is hidden there, menu.c). Release disc 3 keeps today's root set (root_on_disc).
-MP_SINGLE_DROP = ("dce_outpost_opening.dcm", "dce_outpost_endtheme.dcm", "story_art.pak", "credits.dcm", "credits_art.pak")
+# story pictures. The CREDITS roll's music and pictures stay (her order 2026-11-27: the roll is the same on every image, +30.9 MB here). Release disc 3 keeps today's root set (root_on_disc).
+MP_SINGLE_DROP = ("dce_outpost_opening.dcm", "dce_outpost_endtheme.dcm", "story_art.pak")
 MP_SINGLE = ROOT / "assets_build" / "disc_mp"   # the MULTIPLAYER-only single image's stage (the campaign's is assets_build/disc, release discs assets_build/discs)
 RECYCLE = "move {path} to the Recycle Bin (the build never deletes or overwrites a staged folder), then build again"
 
@@ -244,7 +244,7 @@ def content_missing(folder, content):
 
 def mp_root_files(single, build=None):
     """{name: source path} of the root files a MULTIPLAYER stage takes: the menu's boot files and songs (assets_build/menu, as stage_a10_disc), the gallery
-    pak and its proxies, OUTPOST's story pictures and the credits pictures when built. Single image: less MP_SINGLE_DROP; release disc 3: root_on_disc(name, 3)."""
+    pak and its proxies, OUTPOST's story pictures, the credits pictures and the credits song when built. Single image: less MP_SINGLE_DROP; release disc 3: root_on_disc(name, 3)."""
     build = Path(build) if build else build_map.B
     got = {}
     menu = build / "menu"
@@ -255,7 +255,7 @@ def mp_root_files(single, build=None):
     for name in ("gallery.pak", "gallery_shadow_proxy.pak"):
         if (gallery / name).is_file():
             got[name] = gallery / name
-    for f in (build / "story_art.pak", build / build_map.CREDITS_MAP / "credits_art.pak"):
+    for f in (build / "story_art.pak", build / build_map.CREDITS_MAP / "credits_art.pak", build / build_map.CREDITS_MAP / "audio" / "credits.dcm"):   # the roll is the same on every disc (her order 2026-11-27)
         if f.is_file():
             got[f.name] = f
     keep = (lambda n: n not in MP_SINGLE_DROP) if single else (lambda n: root_on_disc(n, mp_maps.DISC_MP))

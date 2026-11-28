@@ -25,6 +25,25 @@ class CreditsTest(unittest.TestCase):
                                 str(ROOT / "tests/credits_test.c"), str(ROOT / "src/credits.c"), str(ROOT / "src/credits_text.c"), "-lm", "-o", str(exe)], check=True)
                 subprocess.run([str(exe)], check=True)
 
+    @unittest.skipUnless(CC, "no C compiler")
+    def test_one_roll_on_every_disc(self):
+        """Her order 2026-11-27: the roll is the same on every disc: the campaign, MULTIPLAYER and crossplay builds list the same lines; only the two statements about the disc itself
+        (the online disc's AGPL line, the SOURCE.TXT pointer) differ, so no #if MP_CHUPATHINGY / DCE_MULTIPLAYER hides a credit."""
+        import re
+        shapes = {"campaign": (), "mp": ("-DDCE_MULTIPLAYER=1",), "crossplay": ("-DDCE_MULTIPLAYER=1", "-DMP_CHUPATHINGY=1")}
+        rolls = {}
+        for name, flags in shapes.items():
+            text = subprocess.run([CC, "-E", "-P", *flags, "-I", str(ROOT / "src"), str(ROOT / "src/credits_text.c")], check=True, capture_output=True, text=True).stdout
+            rolls[name] = [m.group(1) for m in re.finditer(r'\{ CREDITS_(?:HEADER|NAME), "([^"]*)" \}', text)]
+        disc_only = ("This online disc as a whole:", "GNU AGPL 3.0, source on the disc", "(c) 2026 Jilted Valkyrie, MIT License", "Source: see SOURCE.TXT on the disc")
+        base = [x for x in rolls["campaign"] if x not in disc_only]
+        for name, lines in rolls.items():
+            self.assertEqual([x for x in lines if x not in disc_only], base, name)
+        for lib in ("Mbed TLS", "Monocypher", "KCP", "OpenCE, ChupathingyCE"):
+            self.assertIn(lib, rolls["campaign"])   # named on the campaign discs too
+        src = (ROOT / "src/credits_text.c").read_text(encoding="utf-8")
+        self.assertNotIn("#if defined(DCE_MULTIPLAYER)", src)
+
     def test_dcm1(self):
         import export_credits_audio as eca
         data = eca.dcm1(b"\x01\x00\x02\x00" * 3)

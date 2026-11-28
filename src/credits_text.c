@@ -1,4 +1,5 @@
-/* The lines of the credits roll (src/credits.h). First the Dreamcast port's own credits (the names the user gave, 2026-10-22), then Halo's credits as the
+/* The lines of the credits roll (src/credits.h): ONE roll on every disc (her order 2026-11-27); only the two statements about the disc itself (the online disc's AGPL line and its source
+ * pointer) depend on MP_CHUPATHINGY. First the Dreamcast port's own credits (the names the user gave, 2026-10-22), then Halo's credits as the
  * original credits movie shows them (bink/credits.bik on the Xbox disc, attract_mode.c:222 game_end_credits_start), transcribed from its frames in order and
  * spelling, its one typo ("Addtional Voices:") included. Left out: the movie's closing "Bink Video (c)1997-2001 by RAD Game Tools, Inc." line (no Bink
  * video plays here). ASCII only (the HUD font). */
@@ -108,18 +109,14 @@ const credits_line_t credits_lines[] = {
 #if MW_DOSSIER_SAIRA   /* F-DOSSIER-SAIRA-DISC: the typeface licence rolls only when the typeface ships (see the Typeface block above) */
     N("Saira Semi Condensed"), N("(c) 2016 The Saira Project Authors"), N("SIL Open Font License 1.1"), B,
 #endif
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-    N("Mbed TLS"), N("The Mbed TLS Contributors"), N("Apache License 2.0"), B,
+    N("Mbed TLS"), N("The Mbed TLS Contributors"), N("Apache License 2.0"), B,   /* the same roll on every disc (her order 2026-11-27: consistent, not separate): the networking libraries are named on the campaign discs too */
     N("Monocypher"), N("(c) 2017-2020 Loup Vaillant"), N("BSD 2-Clause License"), B,   /* holder: monocypher.c:14 */
-#if MP_CHUPATHINGY
     N("KCP"), N("(c) 2017 Lin Wei"), N("MIT License"), B,
     N("OpenCE, ChupathingyCE"), N("GNU AGPL 3.0, GNU GPL 3.0"),
-#if DCE_LICENSES_TXT
+#if MP_CHUPATHINGY && DCE_LICENSES_TXT   /* the one pointer that is a statement about THIS disc: only the online disc carries the source (AGPL) */
     N("Source: see SOURCE.TXT on the disc"),
 #endif
     B,
-#endif
-#endif
     N("World Series shadows"), N("Written by John Brooks"), N("Copyright 2000 Blue Shift, Inc."), N("Used with permission"), B,
     N("Dreamcast port code"),
 #if MP_CHUPATHINGY

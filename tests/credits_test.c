@@ -10,11 +10,6 @@
 #ifndef DCE_LICENSES_TXT
 #define DCE_LICENSES_TXT 0
 #endif
-#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
-#define DCE_MULTIPLAYER_ON 1
-#else
-#define DCE_MULTIPLAYER_ON 0
-#endif
 
 static int near(float a, float b, float e) { return a - b < e && b - a < e; }
 
@@ -58,12 +53,13 @@ int main(void) {
     assert(!strcmp(credits_lines[project_lead - 3].text, "Halo: Combat Evolved") && credits_lines[project_lead - 3].kind == CREDITS_HEADER && !strcmp(credits_lines[project_lead - 2].text, "The Original Halo Team"));
     /* the movie's own roll ends on its last name, then two blank lines and the port's closing notices (where the movie put its middleware line: the SH4ZAM and World Series copyright notices) */
     const unsigned last = credits_line_count - 1;
-    unsigned wallace = 0, lic = 0, n_mbed = 0, n_kcp = 0, n_disc = 0, n_texts = 0;
+    unsigned wallace = 0, lic = 0, n_mbed = 0, n_kcp = 0, n_chupa = 0, n_disc = 0, n_texts = 0;
     for (unsigned i = 0; i < credits_line_count; i++) {
         if (!strcmp(credits_lines[i].text, "B. Wallace - Milo, Castle Argh")) wallace = i;
         if (!strcmp(credits_lines[i].text, "Licences")) lic = i;
         n_mbed += !strcmp(credits_lines[i].text, "Mbed TLS");
         n_kcp += !strcmp(credits_lines[i].text, "KCP");
+        n_chupa += !strcmp(credits_lines[i].text, "OpenCE, ChupathingyCE");
         n_disc += strstr(credits_lines[i].text, "text on the disc") != NULL;
         n_texts += strstr(credits_lines[i].text, "LICENSES.TXT") != NULL;
         assert(!strstr(credits_lines[i].text, "HOLDER") && !strstr(credits_lines[i].text, "TODO") && !strstr(credits_lines[i].text, "XXX"));   /* no placeholder text ever on screen */
@@ -95,9 +91,13 @@ int main(void) {
         if (!strcmp(credits_lines[i].text, "Monocypher")) assert(!strcmp(credits_lines[i + 1].text, "(c) 2017-2020 Loup Vaillant") && !strcmp(credits_lines[i + 2].text, "BSD 2-Clause License"));
         if (!strcmp(credits_lines[i].text, "KCP")) assert(!strcmp(credits_lines[i + 1].text, "(c) 2017 Lin Wei") && !strcmp(credits_lines[i + 2].text, "MIT License"));
     }
-    /* the gates: MP-only libraries only in the MP ELF (the campaign ELF has no Mbed TLS line), the disc pointers only with DCE_LICENSES_TXT, KCP only on the crossplay image */
-    assert(n_mbed == (DCE_MULTIPLAYER_ON ? 1u : 0u));
-    assert(n_kcp == ((DCE_MULTIPLAYER_ON && MP_CHUPATHINGY) ? 1u : 0u));
+    /* ONE roll on every disc (her order 2026-11-27): the networking libraries are named in every build, campaign too; only the statements about the disc itself differ (the AGPL line, the source pointer) */
+    assert(n_mbed == 1u && n_kcp == 1u && n_chupa == 1u);
+    {
+        unsigned n_source = 0;
+        for (unsigned i = 0; i < credits_line_count; i++) n_source += strstr(credits_lines[i].text, "SOURCE.TXT") != NULL;
+        assert(n_source == ((MP_CHUPATHINGY && DCE_LICENSES_TXT) ? 1u : 0u));
+    }
     assert(n_disc == (DCE_LICENSES_TXT ? 1u : 0u)   /* the SH4DER-PVR credit alone since 2026-11-27 (SH4DOW-DC had its own) */ && n_texts == (DCE_LICENSES_TXT ? 1u : 0u));
     assert(!strcmp(credits_lines[last].text, DCE_LICENSES_TXT ? "LICENSES.TXT on the disc" : MP_CHUPATHINGY ? "GNU AGPL 3.0, source on the disc" : "(c) 2026 Jilted Valkyrie, MIT License"));
 

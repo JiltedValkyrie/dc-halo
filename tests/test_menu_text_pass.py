@@ -2,7 +2,7 @@
 No RAM / VRAM / video memory / texture memory, no explanation of what the CPU or the GPU does: the card (src/video_costs.c) carries the cost information.
 Since 2026-11-10 (her ruling, F-NOTES-NEUTRAL) a note elsewhere may name its cost in plain words, never a judgement ("Uses more CPU.", "Loads take more time.": the
 debug rows, EXPERIENCE, and the OBJECT LIGHTING MAX note): PLAIN_COST is that one allowed sentence; every other cost or memory word stays out.
-The removed wording and the engineering facts are in docs/PERF_NOTES.md "Video menu text pass". The README row carries 'SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie'; since 2026-11-03 (Lead ruling A) the credits hold it, not the menu notes.
+The removed wording and the engineering facts are in docs/PERF_NOTES.md "Video menu text pass". The GAME_GUIDE row carries 'SH4DER-PVR Copyright (c) 2026 Jilted Valkyrie'; since 2026-11-03 (Lead ruling A) the credits hold it, not the menu notes.
 Run: python tests/test_menu_text_pass.py"""
 import re
 import unittest
@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FORBIDDEN = re.compile(r"(?i)\bvram\b|video memory|texture memory|\bram\b|\bmemory\b|\bcpu\b|\bgpu\b|graphics chip|\bcosts?\b|\bcheap(?:er|est)\b|\bexpensive\b")
-CREDIT = "SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie"
+CREDIT = "SH4DER-PVR Copyright (c) 2026 Jilted Valkyrie"   # her order 2026-11-27: SH4DOW-DC is part of SH4DER-PVR, no credit of its own anywhere
 PLAIN_COST = re.compile(r"Uses (?:more|the least|the most) CPU\.")   # F-NOTES-NEUTRAL (her ruling 2026-11-10): a note may name its cost, in these words only
 
 

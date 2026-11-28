@@ -333,7 +333,7 @@ class TwoVolumeTests(unittest.TestCase):
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         row = next(line for line in readme.splitlines() if line.startswith("| Object shadows | off,"))
         self.assertIn("Fairy (Performance), SH4DOW MAP (Balanced), Rockfort (low), Rockfort (high), World Series", row)   # 2026-11-27: Calibur is SH4DOW MAP (Balanced), Yokosuka retired
-        self.assertIn("SH4DOW-DC Copyright (c) 2026 Jilted Valkyrie", row)   # the Rockfort credit (menu text pass 2026-10-24; the menu notes dropped it 2026-11-03, the credits hold it); no cost wording in the row
+        self.assertIn("SH4DER-PVR Copyright (c) 2026 Jilted Valkyrie", row)   # the Rockfort credit (menu text pass 2026-10-24; the menu notes dropped it 2026-11-03, the credits hold it); no cost wording in the row
 
 
 class ViewerShadowReview(unittest.TestCase):

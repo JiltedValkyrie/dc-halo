@@ -17,9 +17,9 @@ import stage_discs  # noqa: E402
 
 STAGED = ROOT / "assets_build" / "disc"
 BOTH = ("logo.argb", "logo_title.argb", "fonts.pak", "difficulty.argb", "scene.bin", "back.pcm", "cursor.pcm", "forward.pcm", "music.dat", "gallery.pak", "gallery_shadow_proxy.pak",
-        "gallery_h2sky.bin", "credits_art.pak", "story_art.pak", "dce_outpost_opening.dcm", "dce_outpost_endtheme.dcm")   # her OUTPOST opening and end theme: read on either disc
+        "gallery_h2sky.bin", "credits_art.pak", "story_art.pak", "dce_outpost_opening.dcm", "dce_outpost_endtheme.dcm", "credits.dcm")   # her OUTPOST opening and end theme: read on either disc; credits.dcm on every disc since 2026-11-27
 DISC1_ONLY = ("gallery_night.dcm",)
-DISC2_ONLY = ("gallery_opening.dcm", "gallery_long.dcm", "gallery_ending.dcm", "gallery_h2theme.dcm", "credits.dcm",
+DISC2_ONLY = ("gallery_opening.dcm", "gallery_long.dcm", "gallery_ending.dcm", "gallery_h2theme.dcm",
               "dce_no_god_amongst_men.dcm", "dce_outpost_covenant.dcm", "dce_outpost_flood.dcm", "dce_a_new_song.dcm")
 
 
