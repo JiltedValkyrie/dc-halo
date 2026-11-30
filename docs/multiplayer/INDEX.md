@@ -16,7 +16,6 @@ Halo 2 war games as arenas, modem netplay design. One row per item. Detail files
 | F-XP-ONLINE-SETUP | ONLINE SETUP and DISCONNECT | MULTIPLAYER > ONLINE SETUP row (console setup builds), VMU check before the first dial, DISCONNECT bounded at 8 s with a safe stack close | CODED (need boot) | 2026-11-09 | [Tracker](../plans/FEATURE_GAPS.md) |
 | F-XP-SETUP-RENEW | Online setup renewal | A card due renewal now offers RENEW NOW (signed-time sync, same key) on ONLINE SETUP, JOIN and HOST instead of CHECK VMU only; console setup builds only | CODED (need boot) | 2026-11-09 | [Tracker](../plans/FEATURE_GAPS.md) |
 | F-MP-MEMORY | MP ELF memory | Link offset and per-map boot rows | PARTLY | 2026-11-07 | [MP_MEMORY.md](../archive/multiplayer/MP_MEMORY.md) |
-| MP-ROADMAP | Multiplayer roadmap | Folded into FEATURE_GAPS row F-MP-ROADMAP-OPEN (PR #55 review) | ARCHIVED | 2026-11-07 | [MP_ROADMAP.md](../archive/multiplayer/MP_ROADMAP.md) |
 | MP-XP-LICENCES | Crossplay licences | AGPL / GPL crossplay files, mbedTLS, notices | LIVING | 2026-11-07 | [CROSSPLAY_LICENCES.md](../archive/multiplayer/CROSSPLAY_LICENCES.md) |
 | MP-PR55-REVIEW | PR #55 review | Online play, services, PC crossplay: 1 S1, 11 S2, 33 S3, 24 nits | DONE | 2026-11-07 | [PR55_REVIEW.md](../archive/multiplayer/PR55_REVIEW.md) |
 | MP-BROWSER-TEST | Browser test utility | Browser Flycast test page, Worker and gateway; held out of this branch (PR #55 review), source PR #55 head 3a46e2b0 | PARKED | 2026-11-07 | [BROWSER_TEST_UTILITY.md](../archive/multiplayer/BROWSER_TEST_UTILITY.md) |

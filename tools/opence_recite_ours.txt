@@ -4,7 +4,6 @@ docs/EXECUTIVEACTIONS.md|main.c:556
 docs/archive/campaign/FULL_GAME_PLAN.md|main.c:208
 docs/archive/campaign/RAM_DEGRADE_LADDER.md|main.c:203
 docs/archive/campaign/RAM_DEGRADE_LADDER.md|main.c:368
-docs/archive/graphics/DC_GPU_FREE_WINS_AUDIT.md|hud.c:69-70
 docs/plans/FEATURE_GAPS.md|main.c:485
 docs/plans/FEATURE_GAPS.md|main.c:556
 docs/plans/FEATURE_GAPS.md|main.c:193

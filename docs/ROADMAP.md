@@ -1,7 +1,7 @@
 # Roadmap
 
 Halo: Dreamcast Evolved. Halo CE campaign ported to Dreamcast from OpenCE, plus multiplayer. Hub page: status only, no detail.
-Updated 2026-11-10. Live gap tracker: [plans/FEATURE_GAPS.md](plans/FEATURE_GAPS.md). Images: [BUILDS.md](BUILDS.md). Rulings: [EXECUTIVEACTIONS.md](EXECUTIVEACTIONS.md). History: [archive/reference/ROADMAP_full.md](archive/reference/ROADMAP_full.md).
+Updated 2026-11-10. Live gap tracker: [plans/FEATURE_GAPS.md](plans/FEATURE_GAPS.md). Images: [BUILDS.md](BUILDS.md). Rulings: [EXECUTIVEACTIONS.md](EXECUTIVEACTIONS.md). History: archive/reference/ROADMAP_full.md.
 
 ## Now
 
@@ -54,7 +54,7 @@ Order is a GUESS; weights come from the basis table (11 rows, sum 100).
 4. To 0.85: all 16 maps booted, modem crossplay, 3+ humans on a console.
 5. To 1.00: split-screen (or her decision to drop it), main-image hop, variant editor only if she wants it.
 
-The lamb2k crossplay stack is merged and reviewed, not booted by her: 0 points today. Plan: [archive/multiplayer/MP_ROADMAP.md](archive/multiplayer/MP_ROADMAP.md).
+The lamb2k crossplay stack is merged and reviewed, not booted by her: 0 points today. Plan: archive/multiplayer/MP_ROADMAP.md.
 
 She has both road lists as a private page (not in git, no link here).
 
@@ -84,4 +84,4 @@ She has both road lists as a private page (not in git, no link here).
 
 ## Links
 
-[INDEX](INDEX.md) | [audio](audio/INDEX.md) | [bug](bug/INDEX.md) | [build](build/INDEX.md) | [campaign](campaign/INDEX.md) | [feature](feature/INDEX.md) | [firefight](firefight/INDEX.md) | [graphics](graphics/INDEX.md) | [multiplayer](multiplayer/INDEX.md) | [outpost](outpost/INDEX.md) | [reference](reference/INDEX.md) | [ui](ui/INDEX.md) | [full roadmap (history)](archive/reference/ROADMAP_full.md)
+[INDEX](INDEX.md) | [audio](audio/INDEX.md) | [bug](bug/INDEX.md) | [build](build/INDEX.md) | [campaign](campaign/INDEX.md) | [feature](feature/INDEX.md) | [firefight](firefight/INDEX.md) | [graphics](graphics/INDEX.md) | [multiplayer](multiplayer/INDEX.md) | [outpost](outpost/INDEX.md) | [reference](reference/INDEX.md) | [ui](ui/INDEX.md) | full roadmap (history)

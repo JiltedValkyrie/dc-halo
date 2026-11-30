@@ -11,11 +11,9 @@ Visuals: culling, detail maps, sh4der glow, props, lighting, Chief look. One row
 | GFX-05 | Chief colour calibration against the Xbox (PLAN, for sign-off, nothing coded or baked) | Chief colour vs Xbox calibration plan, sign-off | LIVING | 2026-10-31 | [CHIEF_COLOUR_CALIBRATION.md](../archive/graphics/CHIEF_COLOUR_CALIBRATION.md) |
 | GFX-06 | Chief tuning room (her-only test image, spec) | Her-only Chief tuning test image spec | LIVING | 2026-10-31 | [CHIEF_TUNING_ROOM.md](../archive/graphics/CHIEF_TUNING_ROOM.md) |
 | GFX-07 | Culling fix | Culling fix: root cause, portal traversal | LIVING | 2026-10-29 | [CULLING.md](../archive/graphics/CULLING.md) |
-| GFX-08 | dc-halo visual-wins audit: final ranked report | Ranked audit 2026-10-25; items moved to DC_VISUAL_WINS_PLAN; FEATURE_GAPS cites it | ARCHIVED | 2026-10-25 | [DC_GPU_FREE_WINS_AUDIT.md](../archive/graphics/DC_GPU_FREE_WINS_AUDIT.md) |
 | GFX-09 | Dreamcast visual wins: verified claims + implementation plan | Verified visual wins plan; partly implemented | LIVING | 2026-10-26 | [DC_VISUAL_WINS_PLAN.md](../archive/graphics/DC_VISUAL_WINS_PLAN.md) |
 | GFX-10 | Detail maps on BSP surfaces | BSP detail maps (coded, not booted) | LIVING | 2026-10-29 | [DETAIL_MAPS.md](../archive/graphics/DETAIL_MAPS.md) |
 | GFX-13 | Holo / screen panels: one generic bake rule (PLAN, for sign-off, nothing coded) | Holo and screen panel bake rule (plan, sign-off) | LIVING | 2026-10-30 | [HOLO_PANEL_BAKE.md](../archive/graphics/HOLO_PANEL_BAKE.md) |
-| GFX-14 | Object impostor cards | Impostor cards DEPRECATED 2026-10-29; history only | ARCHIVED | 2026-10-30 | [IMPOSTORS.md](../archive/graphics/IMPOSTORS.md) |
 | GFX-15 | Jets and light glows: procedural additive draw (design, not yet built) | Jet and light glow procedural draw (go 2026-10-30) | LIVING | 2026-10-30 | [JET_GLOW.md](../archive/graphics/JET_GLOW.md) |
 | GFX-16 | Lighting provenance audit (OpenCE data vs halo-64 technique vs port invention) | Lighting provenance audit verdict 2026-10-30 | LIVING | 2026-10-30 | [LIGHTING_PROVENANCE.md](../archive/graphics/LIGHTING_PROVENANCE.md) |
 | GFX-17 | Lightmap redo: joint plan (graphics = Dreamcast budgets, parity = OpenCE / Xbox fidelity) | Lightmap redo joint plan; no bake before go | LIVING | 2026-10-30 | [LIGHTMAP_REDO.md](../archive/graphics/LIGHTMAP_REDO.md) |

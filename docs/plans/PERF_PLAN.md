@@ -8,7 +8,7 @@ build to `out/halo-dce-dev.cdi`, user boots Demul (never agent), promote only on
 
 ## Baseline and goal
 
-- PERF-01 ([docs/archive/campaign/CAMPAIGN_VALIDATION.md](../archive/campaign/CAMPAIGN_VALIDATION.md)): gameplay 16 fps, worst frame 66 ms, GPU 9-14%, CPU~ 100% — CPU-bound, GPU mostly idle.
+- PERF-01 (docs/archive/campaign/CAMPAIGN_VALIDATION.md): gameplay 16 fps, worst frame 66 ms, GPU 9-14%, CPU~ 100% — CPU-bound, GPU mostly idle.
 - M8 gate ([docs/archive/campaign/FULL_GAME_PLAN.md](../archive/campaign/FULL_GAME_PLAN.md) M8): stable 30 fps or a documented measured floor, worst a10 encounters first.
 - Three audits (render path, sim/AI, SH4ZAM — the last verified against `build/*.o` disassembly) agree: SH4ZAM already used
   correctly and heavily (606 refs; no libm trig/sqrt; XMTRX loaded per chunk). Remaining CPU cost is **out-of-line calls in
