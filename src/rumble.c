@@ -9,6 +9,7 @@
 #include "gameplay.h"
 #include "rumble.h"
 #include "weapon.h"   /* WPN_ kinds: the gunfire kick classes */
+#include "finite_f32.h"
 #define RF_SQRTF(x) shz_sqrtf(x)
 #define RF_COSF(a) (shz_sincosf((a) + 1.5707964f).sin)   /* cos a = sin(a + pi / 2) */
 #include "rumble_fire.h"   /* the gunfire kicks (Halo: DCE DEPARTURE, campaign and FIREFIGHT; docs/archive/feature/RUMBLE.md) */
@@ -83,7 +84,7 @@ void rumble_heartbeat(float shield) {
 
 /* The heartbeat's level at this moment: the lub (a strong short kick) then the dub (softer) once per period; the period and the strength follow the shield (empty: fast and firm, filling: slow and gentle). */
 static float heartbeat_level(float dt) {
-    if (!hb_enabled || !(hb_shield >= 0.0f)) { hb_phase = 0.0f; return 0.0f; }
+    if (!hb_enabled || !finite_f32(hb_shield) || hb_shield < 0.0f) { hb_phase = 0.0f; return 0.0f; }   /* not !(x >= 0): under -ffast-math a NaN passes it (finite_f32.h) */
     hb_age += dt;
     if (hb_age > HB_STALE) { hb_shield = -1.0f; hb_phase = 0.0f; return 0.0f; }
     const float s = clamp01(hb_shield);

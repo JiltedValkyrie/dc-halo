@@ -85,11 +85,12 @@ def read_map(name):
     return HaloMap(XIso(image).read_file(f"maps/{name}.map"))
 
 
-def build(names):
+def build(names, encoding=None):
+    """encoding: the rates and channels for 'paks' (default DEFAULT_ENCODING, what the census page shows); a map's audio_manifest.json 'encoding' (disc profile cuts applied) to check a bake."""
     data = []
     for name in names:
         sounds = list(read_map(name).sounds())
-        paks, classes = census(sounds)
+        paks, classes = census(sounds, encoding)
         data.append(dict(map=name, disc=DISC.get(name), stream=name in DIALOGUE_STREAM_MAPS, tags=len(sounds), paks=paks, was=census(sounds, ca.LEGACY_ENCODING)[0],
                          scripted=classes, folders=folders(sounds)))
     return data

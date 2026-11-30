@@ -60,7 +60,7 @@ class SuperXfarWiring(unittest.TestCase):
         self.assertIn("*floor_far_state & 1u, CHAR_FLOOR_HOLD)", LEVEL)   # the far head reads bit 0
         self.assertIn("*floor_far_state = (uint8_t)(lod_far | (*floor_far_state & SXFAR_STATE));", LEVEL)
         self.assertIn("const int on = mode == IMPOSTOR_DRAW_FAR && !cinema_mode && !pl->cinema_anim && !pl->movie_star", LEVEL)   # only over a far draw, gameplay
-        self.assertIn("draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);", LEVEL)
+        self.assertIn("draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl_variant_key(pl));", LEVEL)
         self.assertIn("build_ctx(sx_dm, pl,", LEVEL)
         self.assertIn("pose_cull_setup(sx_dm, pl)", LEVEL)
         self.assertEqual(LEVEL.count("sxfar_mesh(&models[pl->model], q->placement, q->lod)"), 2)   # the detail and fog passes: the same mesh

@@ -96,7 +96,9 @@ class CalibrationTests(unittest.TestCase):
 class NewCalibrationTests(unittest.TestCase):
     def test_the_estimate_matches_the_paks_a30_is_built_with_now(self):
         import dialogue_census as dc
-        paks = dc.build(["a30"])[0]["paks"]
+        import json
+        encoding = json.loads((A30 / "audio_manifest.json").read_text(encoding="utf-8"))["encoding"]   # the rates a30 was baked with: a disc profile cut (map_mono, BUILD.md) makes music mono
+        paks = dc.build(["a30"], encoding)[0]["paks"]
         for pak in ("dialog", "cutscene", "music", "aivox", "sfx"):
             actual = (A30 / f"{pak}.bin").stat().st_size
             self.assertAlmostEqual(paks[pak]["bytes"] / actual, 1.0, delta=0.01, msg=f"{pak}: estimate {paks[pak]['bytes']} against {actual}")

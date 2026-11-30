@@ -140,7 +140,7 @@ class LevelWiringTest(unittest.TestCase):
         self.assertIn("cx.gen.fog_type = PVR_FOG_DISABLE;", body)
         self.assertIn("k < op_world_end", body)   # only what the opaque pass drew
         # the models in the fog: queued by the opaque model pass with their pose, LOD and tier, drawn again in view space
-        self.assertIn("draw_regions(m, q->lod, 0, pl->variant);", body)
+        self.assertIn("draw_regions(m, q->lod, 0, pl_variant_key(pl));", body)
         self.assertIn("build_ctx(m, pl, q->skin ? pfog_skin[q->skin - 1] : NULL, NULL);", body)
         self.assertIn("memcpy(pfog_skin[pfog_skin_used], skin,", text)
         self.assertIn("planarfog_view(&pfog_frame, view_mat.elem);", text)

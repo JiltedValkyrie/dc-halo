@@ -59,7 +59,7 @@ class Wiring(unittest.TestCase):
     def test_nothing_the_mover_computes_changed(self):
         # the diff of bipmove.c against HEAD is counters and clock macros only: no line outside them touches a position, a velocity or a feature
         get = body(self.bip, "static int get_features(")
-        self.assertLess(get.index("run_query(b, center, radius + QUERY_MARGIN, height, width);"), get.index("build_features(b, height, width, f);"))
+        self.assertLess(get.index("run_query_mode_ex(b, center, radius + QUERY_MARGIN, height, width, 0, 1);"), get.index("build_features(b, height, width, f);"))   # 1a128a4b: allow_fast 1 only takes the F-AI-FAST-COLL walk when g_fast_bsp == b (campaign / Firefight AI); the player and MP walk is run_query's
         self.assertIn("return f->ns || f->nc || f->np;", get)
         pill = body(self.bip, "int bipmove_move_pill(")
         self.assertIn("int r = move_point(position, velocity, &f, clipped_position, clipped_velocity, max_hits, hits);", pill)

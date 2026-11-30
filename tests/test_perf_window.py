@@ -82,7 +82,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("if (!bsd_on || !frame_profile.last_total) return;", feed)
         self.assertIn("if (bs_wants_heap(&bsd, &f)) f.heap_kb", feed)   # one mallinfo, only for a kept frame
         self.assertIn("bsd_feed(camdiag_frame(frame_profile.last_total));", level)
-        self.assertIn('{ camdiag_print("SLOW", frame_us); crossed = 1; }', level)
+        self.assertIn('{ if (DEV_OVERLAYS) camdiag_print("SLOW", frame_us); crossed = 1; }', level)   # a7fe80c2 (#481): only the print is a dev overlay, the crossing still feeds bsd_feed
         self.assertIn("bs_reset(&bsd);", level[level.index("static void perf_close(void) {"):level.index("static int perf_pad_poll(")])
 
     def test_bsp_spike_host_test(self):

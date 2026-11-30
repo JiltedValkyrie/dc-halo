@@ -8,7 +8,7 @@
 
 Every worker is hidden (no console window, no error popup) and writes its own log: DIR/shard<i>.log, DIR/serial_<module>.log. Each shard gets its own TEMP folder under DIR, so
 two shards never fight over a temp name or a locked DLL. tools/test_serial.txt lists the modules that must run alone (they fail only when the shards run together: F-SUITE-LOAD-ARTIFACT);
-a shard that reports a MemoryError in a module has that module rerun alone, and the summary says so. Exit 0 only when nothing failed. No path is written here: the repo root is this file's
+a shard that reports a MemoryError (or another out-of-memory sign, LOAD_SIGNS) in a module has that module rerun alone, and the summary says so. Exit 0 only when nothing failed. No path is written here: the repo root is this file's
 parent, the logs sit under --out.
 
 The tree needs what the tests need: config/config.local, third_party/sh4zam, a git repository (test_no_local_paths reads git ls-files), the numpy Python, and KOS_BASE / HALO2_XISO
@@ -100,11 +100,15 @@ def failures(log_text):
     return [(k, t, q) for k, t, q in FAIL_LINE.findall(log_text)]
 
 
+# What a failing block says when the machine, not the code, ran short (10 shards at once): Python's MemoryError, the Windows allocator, and a host gcc killed for memory.
+LOAD_SIGNS = ("MemoryError", "VirtualAlloc failed", "VirtualProtect failed", "out of memory allocating", "internal compiler error")
+
+
 def memory_error_modules(log_text):
-    """Modules whose failure block names a MemoryError: they are rerun alone."""
+    """Modules whose failure block names a MemoryError or another out-of-memory sign (LOAD_SIGNS): they are rerun alone, and pass or fail there on their own."""
     out = set()
     for block in re.split(r"^={70}$", log_text, flags=re.M):
-        if "MemoryError" in block:
+        if any(s in block for s in LOAD_SIGNS):
             m = FAIL_LINE.search(block)
             if m and m.group(3).startswith("tests."):
                 out.add(m.group(3).split(".")[1])

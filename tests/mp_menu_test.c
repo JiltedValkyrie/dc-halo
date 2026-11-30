@@ -434,7 +434,7 @@ int main(void) {
                     CHECK(tap(&d, INPUT_RIGHT) == MENU_SILENT && memcmp(&before, &d.video, sizeof before) == 0 && menu_debug_pick == 2);
                 }
             }
-        CHECK(info_rows == 6 && locked_rows == 34);   /* INFO tab 6 (FORCE RAM LADDER locked), RENDER 2, COMPARE 8, TOOLS 8, AI 7 (#441: MOVE HZ, DETOUR MEMO, UNREACHABLE, INFECTION SWARM, DETOUR BUDGET, SKIP ASYNC, BSP CHUNKS (F-BSP-CHUNKS, reachable since the count 6 -> 7); CONTROLLERS 6 read only, #442), SKULLS 2 (the Grunt party and ALL SKULLS are campaign only: greyed in a match; ALL SKULLS reachable since the SKULLS count 1 -> 2, #473 P3b) */
+        CHECK(info_rows == 6 && locked_rows == 36);   /* INFO tab 6 (FORCE RAM LADDER locked), RENDER 2, COMPARE 8, TOOLS 8, AI 9 (#441: MOVE HZ, DETOUR MEMO, UNREACHABLE, INFECTION SWARM, DETOUR BUDGET, SKIP ASYNC, BSP CHUNKS (F-BSP-CHUNKS, reachable since the count 6 -> 7), AI FAST COLL (1a128a4b) and AI HENS EYES (a0f7fda6), count 7 -> 9; CONTROLLERS 6 read only, #442), SKULLS 2 (the Grunt party and ALL SKULLS are campaign only: greyed in a match; ALL SKULLS reachable since the SKULLS count 1 -> 2, #473 P3b) */
         CHECK(menu_dbg_row_locked(VROW_QUALITY) == 0 && menu_dbg_row_locked(VROW_FLASHLIGHT) == 0 && menu_dbg_row_locked(VROW_SHADER_WATER) == 0);
         menu_dev_image = 0; menu_debug_clusters = 0; menu_debug_pick = 0;
     }

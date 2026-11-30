@@ -479,7 +479,7 @@ static void hens_refresh_corridor(hens_body_t *h, const body_t *b, const bipmove
     float inv_len = shz_invf(step_len);
     shz_vec2_t dv = shz_vec2_init(delta[0] * inv_len, delta[1] * inv_len);
     float d[2] = { dv.x, dv.y };
-    float dz_unit = shz_divf(-(gn[0] * d[0] + gn[1] * d[1]), gn[2]);
+    float dz_unit = shz_divf(-shz_vec2_dot(shz_vec2_init(gn[0], gn[1]), dv), gn[2]);
     float p_mid[3] = { pos[0] + d[0] * 0.5f, pos[1] + d[1] * 0.5f, pos[2] + dz_unit * 0.5f };
     float p_far[3] = { pos[0] + d[0] * 1.0f, pos[1] + d[1] * 1.0f, pos[2] + dz_unit * 1.0f };
     float z_mid = 0.0f, z_far = 0.0f;
@@ -898,7 +898,7 @@ static int hens_hybrid_probe_try(const bipmove_kind_t *kind, const float pos[3],
         coll_trace_t dt0;
         if (hens_trace(sa, sb, 0.0f, &dt0) && dt0.normal[2] >= kind->minimum_normal_k) {
             fn0[0] = dt0.normal[0]; fn0[1] = dt0.normal[1]; fn0[2] = dt0.normal[2];
-            dz_slope = shz_divf(-(fn0[0] * delta[0] + fn0[1] * delta[1]), fn0[2]);
+            dz_slope = shz_divf(-shz_vec2_dot(shz_vec2_init(fn0[0], fn0[1]), shz_vec2_init(delta[0], delta[1])), fn0[2]);
         }
     }
     float side_off = 0.95f * r;

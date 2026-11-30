@@ -83,7 +83,7 @@ class Far(unittest.TestCase):
         reg = body("static void draw_regions(const model_t *m, int lod, int translucent, int variant) {", "\n}\n")
         skip = "            if (m == beam_only_m && !cinema_mode && !(shader >= 0 && shader < 32 && (m->beam_far >> shader & 1u))) continue;   /* #408"
         self.assertIn(skip, reg)
-        self.assertLess(reg.index(skip), reg.index("if (ws_cur) {"))                    # before every pass a part can take
+        self.assertLess(reg.index(skip), reg.index("if (ws_cur || shmap_vcur) {"))                    # before every pass a part can take
 
 
 class Bake(unittest.TestCase):

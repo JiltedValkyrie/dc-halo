@@ -165,6 +165,9 @@ class MpMakefile(unittest.TestCase):
             want = line.replace(" -o " + obj, " -o " + mobj).replace("-DSERIAL_VERBOSE=0", "-DSERIAL_VERBOSE=1").replace("-DMP_EXEC_FORCE_SWAP=0", "-DMP_EXEC_FORCE_SWAP=1").replace("-DPERCEPTION_ON=1", "-DPERCEPTION_ON=0").replace(" -include build/version_stamp.h", " -include build/mp/version_stamp.h")   # the MP ELF's own stamp (same number and hash)   # mk/mp.mk pins MP PERCEPTION_ON 0 by design (enemy hearing: campaign only, 2026-11-05)
             if obj == "build/level.o":   # F-OCEAN (mp.mk EXTRA_CFLAGS): the MP level.o takes OCEAN_SCENE 0 and OCEAN_GALLERY 1 ahead of SERIAL_VERBOSE (the campaign line has no OCEAN_SCENE, its default 0 in ocean_water.h; OCEAN_GALLERY after PERCEPTION_ON); the campaign line has a double space before -DPERCEPTION_ON (make's += join), the MP line one
                 want = re.sub(r"-DSERIAL_VERBOSE=1 -DCINE_SHAKE_OFF=0\s+-DPERCEPTION_ON=0 -DOCEAN_GALLERY=1", "-DOCEAN_SCENE=0 -DOCEAN_GALLERY=1 -DSERIAL_VERBOSE=1 -DCINE_SHAKE_OFF=0 -DPERCEPTION_ON=0", want)   # blanks of the empty default-off switches vary
+                # F-RAM-DEV-OVERLAYS (a7fe80c2, #481): DEV_OVERLAYS follows each ELF's own SERIAL_VERBOSE (campaign Makefile ahead of SHADOW_BENCH, mk/mp.mk MP_DEV_OVERLAYS next to the MP serial stamp, just ahead of SERIAL_VERBOSE)
+                self.assertEqual(want.count(" -DDEV_OVERLAYS=0 "), 1, obj)
+                want = want.replace(" -DDEV_OVERLAYS=0 ", " ").replace(" -DSERIAL_VERBOSE=1 ", " -DDEV_OVERLAYS=1 -DSERIAL_VERBOSE=1 ")
             self.assertEqual(" ".join(got.replace(" -DDCE_MULTIPLAYER=1", "").split()), " ".join(want.split()), mobj)   # blanks: the empty `$(if ...)` of a default-off switch (TORCH_BUMP, PERF_MARKS) leaves one each
         self.assertNotIn("DCE_MULTIPLAYER", dry("all"))
 

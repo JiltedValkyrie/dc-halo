@@ -123,7 +123,7 @@ int hardware_sys_mode(int *region) { (void)region; return HW_TYPE_RETAIL; }   /*
 static int fit_shrink_one(void);
 static int fog_on, ship_vfog, shadow_tint;
 static uint32_t prim_mod_cmd;
-static uint8_t gallery_bias, gallery_ss, ta_mod2;
+static uint8_t gallery_bias, gallery_ss, ta_mod2, tf_point;
 static uint8_t prim_buf[64];
 static unsigned prim_n;
 static void pvr_prim_stub(const void *p, size_t n) { memcpy(prim_buf, p, n); prim_n = (unsigned)n; }

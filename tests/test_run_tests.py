@@ -62,6 +62,14 @@ class LogReaders(unittest.TestCase):
         self.assertEqual([f[0] for f in rt.failures(self.LOG)], ["ERROR", "FAIL"])
         self.assertEqual(rt.memory_error_modules(self.LOG), ["test_big"])
 
+    def test_other_out_of_memory_signs_rerun_alone_too(self):
+        sep = "=" * 70 + "\n"
+        for sign in ("VirtualAlloc failed", "VirtualProtect failed with code 0x5af", "cc1.exe: out of memory allocating 11436096 bytes", "gcc.EXE: internal compiler error: Aborted"):
+            log = sep + "FAIL: test_a (tests.test_load.Case.test_a)\n" + "-" * 70 + "\nAssertionError: 3221225477 != 0 : " + sign + "\n"
+            self.assertEqual(rt.memory_error_modules(log), ["test_load"], sign)
+        plain = sep + "FAIL: test_a (tests.test_plain.Case.test_a)\n" + "-" * 70 + "\nAssertionError: 1 != 2\n"
+        self.assertEqual(rt.memory_error_modules(plain), [])   # a plain assertion is never rerun away
+
 
 class EndToEnd(unittest.TestCase):
     def check_run(self, run, out):

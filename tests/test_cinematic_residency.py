@@ -266,6 +266,7 @@ static int gsky_uses(int entry) { (void)entry; return 0; }   /* no other map's s
 static void gsky_free(void) {}
 static unsigned sky_dcmd_refused;   /* level.c: the sky DCMD blobs refused this load (unload_assets zeroes it), none here */
 static void hero512_forget(void) {}   /* level.c: unload_assets clears the cutscene 512 px list, none here */
+static void env_probes_forget(void) {}   /* level.c F-RAM-PROBES-HEAP: unload_assets releases the env probe blocks, none loaded here */
 static void holo_flip_reset(void) {}   /* level.c: unload_assets clears the holo flipbooks' frame choice (HOLO FLIPBOOKS), none here */
 static void subtitles_close(void) {}   /* subtitles.c F-SUBTITLES: unload_assets frees the level's lines, none open here */
 static void lang_level_close(void) {}   /* lang.c D2: the level's text tables, none open here */

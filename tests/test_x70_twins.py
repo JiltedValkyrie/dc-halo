@@ -48,7 +48,7 @@ class LevelTests(unittest.TestCase):
         flags = function("shadow_model_flags")
         self.assertIn('m->shadow_box = !strcmp(name, "vehicles@@fighterbomber@@fighterbomber");'.replace("@", BS), flags)
         self.assertIn('m->cine_twin = m->shadow_box || !strcmp(name, "scenery@@halo_destroyed@@halo_destroyed");'.replace("@", BS), flags)
-        self.assertIn("m->shadow_box = m->cine_twin = 0;", flags)
+        self.assertIn("m->shadow_box = m->cine_twin = m->shadow_flyer = m->shadow_vehicle = 0;", flags)   # cleared with the other flags on the first line
 
     def test_twins_ride_the_hero512_pool(self):
         plan = function("hero512_plan")

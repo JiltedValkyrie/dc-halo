@@ -23,7 +23,7 @@ class Pins(unittest.TestCase):
     def test_nothing_runs_without_a_pack_or_the_option(self):
         r = read("src/rumble.c")
         self.assertIn("(pack_was_valid ? heartbeat_level(dt) : 0.0f)", r)
-        self.assertIn("if (!hb_enabled || !(hb_shield >= 0.0f)) { hb_phase = 0.0f; return 0.0f; }", r)
+        self.assertIn("if (!hb_enabled || !finite_f32(hb_shield) || hb_shield < 0.0f) { hb_phase = 0.0f; return 0.0f; }", r)
         self.assertNotIn("printf", r[r.index("static float heartbeat_level"):r.index("void rumble_set_strength")])   # no per frame serial
 
     def test_option_row_and_save(self):

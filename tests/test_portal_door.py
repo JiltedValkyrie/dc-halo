@@ -98,7 +98,7 @@ class LevelWiring(unittest.TestCase):
         regions = self.function("static void draw_regions(")
         self.assertIn("draw_part_missing = 1", regions)
         record = models[models.index("draw_part_missing = 0;"):]
-        self.assertLess(record.index("draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl->variant);"), record.index("door_drawn[placement_order[k].i] = door_stamp"))
+        self.assertLess(record.index("draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR, translucent, pl_variant_key(pl));"), record.index("door_drawn[placement_order[k].i] = door_stamp"))
         guard = record[record.index("draw_regions(sx_dm, mode == IMPOSTOR_DRAW_FAR"):record.index("door_drawn[placement_order[k].i] = door_stamp")]
         for needle in ("!translucent", "pl->kind == 5", "!draw_part_missing", "verts_left > 6"):
             self.assertIn(needle, guard)

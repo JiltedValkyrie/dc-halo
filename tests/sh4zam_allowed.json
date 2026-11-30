@@ -768,6 +768,60 @@
       "kind": "smoothstep",
       "contains": "const float fade = fade_f * fade_f * (3.0f - 2.0f * fade_f);",
       "reason": "FIREFIGHT exact; shz_smoothstepf approximate (FSRRA inverse of the edge span, not bit-identical to the hand smoothstep)"
+    },
+    {
+      "file": "src/bipmove.c",
+      "kind": "length_sq",
+      "contains": "dx * dx + dy * dy + dz * dz < slack * slack",
+      "reason": "exact: plain C kept bit-identical; shz_dot6f / shz_mag_sqr3f are FIPR and not provable on host; no SH4ZAM-DCE exact routine yet (spec: shz_dce_dot3 / shz_dce_mag_sqr3, F-SH4ZAM-DCE-DOT3); F-AI-FAST-COLL entry gates (lines 949, 958): a rounding at the clear ball's edge could start the descent below a node the sphere still crosses"
+    },
+    {
+      "file": "src/bipmove.c",
+      "kind": "length_sq",
+      "contains": "g_probe_clear - shz_sqrtf(dx * dx + dy * dy + dz * dz)",
+      "reason": "exact: plain C kept bit-identical; shz_dot6f / shz_mag_sqr3f are FIPR and not provable on host; no SH4ZAM-DCE exact routine yet (spec: shz_dce_dot3 / shz_dce_mag_sqr3, F-SH4ZAM-DCE-DOT3); F-AI-FAST-COLL recorded clearance: never larger than the true one"
+    },
+    {
+      "file": "src/level.c",
+      "kind": "clamp",
+      "contains": "sx = sx < 0.0f ? 0.0f : sx > 511.0f ? 511.0f : sx;",
+      "reason": "exact: plain C kept bit-identical; shz_clampf is fminf / fmaxf, which differs from the ternary on NaN, not proven on the real inputs (SH4DOW MAP vehicle grid texel, visible output)"
+    },
+    {
+      "file": "src/level.c",
+      "kind": "clamp",
+      "contains": "sy = sy < 0.0f ? 0.0f : sy > 511.0f ? 511.0f : sy;",
+      "reason": "exact: plain C kept bit-identical; shz_clampf is fminf / fmaxf, which differs from the ternary on NaN, not proven on the real inputs (SH4DOW MAP vehicle grid texel, visible output)"
+    },
+    {
+      "file": "src/level.c",
+      "kind": "length_sq",
+      "contains": "dx * dx + dy * dy + dz * dz > 1.0e-4f) {   /* moved 1 cm: trace again */",
+      "reason": "exact: plain C kept bit-identical; shz_dot6f / shz_mag_sqr3f are FIPR and not provable on host; no SH4ZAM-DCE exact routine yet (spec: shz_dce_dot3 / shz_dce_mag_sqr3, F-SH4ZAM-DCE-DOT3); SH4DOW MAP vehicle ray retrace threshold"
+    },
+    {
+      "file": "src/shadow_map.h",
+      "kind": "dot",
+      "contains": "const float nd = n[0] * d[0] + n[1] * d[1] + n[2] * d[2];",
+      "reason": "exact: plain C kept bit-identical; shz_dot6f / shz_mag_sqr3f are FIPR and not provable on host; no SH4ZAM-DCE exact routine yet (spec: shz_dce_dot3 / shz_dce_mag_sqr3, F-SH4ZAM-DCE-DOT3); SH4DOW MAP texel placement, visible output"
+    },
+    {
+      "file": "src/shadow_map.h",
+      "kind": "dot",
+      "contains": "const float k = n[0] * ref[0] + n[1] * ref[1] + n[2] * ref[2];",
+      "reason": "exact: plain C kept bit-identical; shz_dot6f / shz_mag_sqr3f are FIPR and not provable on host; no SH4ZAM-DCE exact routine yet (spec: shz_dce_dot3 / shz_dce_mag_sqr3, F-SH4ZAM-DCE-DOT3); SH4DOW MAP grid basis, visible output"
+    },
+    {
+      "file": "src/shadow_map.h",
+      "kind": "cross",
+      "contains": "v[0] = n[1] * u[2] - n[2] * u[1];",
+      "reason": "exact: kept as written (SH4DOW MAP grid basis, visible output; Parity 2026-11-28); shz_vec3_cross is plain C in the same order, convert only with a texel compare"
+    },
+    {
+      "file": "src/shadow_map.h",
+      "kind": "dot",
+      "contains": "const float lv = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];",
+      "reason": "exact: plain C kept bit-identical; shz_dot6f / shz_mag_sqr3f are FIPR and not provable on host; no SH4ZAM-DCE exact routine yet (spec: shz_dce_dot3 / shz_dce_mag_sqr3, F-SH4ZAM-DCE-DOT3); SH4DOW MAP grid basis, visible output"
     }
   ]
 }

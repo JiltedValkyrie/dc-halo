@@ -74,7 +74,7 @@ class Compile(unittest.TestCase):
     def test_the_ram_offset(self):   # the +1,116 B of the loop is paid by the two shadow triangle buffers sharing one (2,592 B bss less)
         level = (ROOT / "src/level.c").read_text(encoding="utf-8", errors="replace")
         self.assertIn("static float sv_scratch_tris[SV_SCRATCH_TRIS][3][3];", level)
-        self.assertEqual(2, level.count("float (*tris)[3][3] = sv_scratch_tris;"))
+        self.assertEqual(1, level.count("float (*tris)[3][3] = sv_scratch_tris;"))   # c05686f7 (F-SHADOW-DEAD-LIMBS) removed sv_send, the second user; ws_send keeps the shared buffer (the 2,592 B figure is from before, not measured again)
         self.assertNotIn("static float tris[SV_CLIP_MAX_TRIS][3][3];", level)
         self.assertNotIn("static float tris[SM_VOL_TRIS_MAX][3][3];", level)
 
