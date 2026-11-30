@@ -10,7 +10,6 @@ Built mechanics and their specs. One row per item. Detail files agent-only, in d
 | FEA-04 | Dreamcast Magic VMU bios: TAB/LABEL/BIO per line. UPPERCASE ASCII, charset A-Z 0-9 space . , - ' ! ? | VMU bio text; tools/assets/gen_gallery_bios.py reads this path | DATA | 2026-10-30 | [DREAMCAST_MAGIC_BIOS.txt](../archive/feature/DREAMCAST_MAGIC_BIOS.txt) |
 | FEA-05 | Enemy behaviour census (Jackal, Hunter, Flood, Sentinel) | Enemy behaviour J-series: Jackal, Hunter, Flood, Sentinel | LIVING | 2026-10-26 | [ENEMY_BEHAVIOUR.md](../archive/feature/ENEMY_BEHAVIOUR.md) |
 | FEA-06 | Ghost, player-driven (VEHICLES A, piece 1): design note | Ghost player-driven design; pieces G1-G6 open | LIVING | 2026-10-29 | [GHOST_DESIGN.md](../archive/feature/GHOST_DESIGN.md) |
-| FEA-07 | Handoff: the vehicles lane (written 2026-10-30 by the retiring vehicles session) | Vehicles lane handoff 2026-10-30 (retiring session); 0 refs | HANDOFF | 2026-10-30 | [HANDOFF_VEHICLES.md](../archive/feature/HANDOFF_VEHICLES.md) |
 | FEA-08 | HUD and aiming | HUD and aiming, OpenCE HUD tags | LIVING | 2026-10-30 | [HUD.md](../archive/feature/HUD.md) |
 | FEA-09 | Enemy perception from the actor tags: design and test plan | Enemy perception design; stage 1 in code | LIVING | 2026-10-30 | [PERCEPTION.md](../archive/feature/PERCEPTION.md) |
 | FEA-10 | Jump Pack rumble | Jump Pack rumble, OpenCE rules | LIVING | 2026-10-29 | [RUMBLE.md](../archive/feature/RUMBLE.md) |

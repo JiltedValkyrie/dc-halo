@@ -14,8 +14,6 @@ Visuals: culling, detail maps, sh4der glow, props, lighting, Chief look. One row
 | GFX-08 | dc-halo visual-wins audit: final ranked report | Ranked audit 2026-10-25; items moved to DC_VISUAL_WINS_PLAN; FEATURE_GAPS cites it | ARCHIVED | 2026-10-25 | [DC_GPU_FREE_WINS_AUDIT.md](../archive/graphics/DC_GPU_FREE_WINS_AUDIT.md) |
 | GFX-09 | Dreamcast visual wins: verified claims + implementation plan | Verified visual wins plan; partly implemented | LIVING | 2026-10-26 | [DC_VISUAL_WINS_PLAN.md](../archive/graphics/DC_VISUAL_WINS_PLAN.md) |
 | GFX-10 | Detail maps on BSP surfaces | BSP detail maps (coded, not booted) | LIVING | 2026-10-29 | [DETAIL_MAPS.md](../archive/graphics/DETAIL_MAPS.md) |
-| GFX-11 | Handoff: graphics session (2026-10-31) | Graphics session handoff 2026-10-31 | HANDOFF | 2026-10-31 | [HANDOFF_GRAPHICS.md](../archive/graphics/HANDOFF_GRAPHICS.md) |
-| GFX-12 | Handoff: dc-halo-powervr, overnight 2026-10-31 | PowerVR overnight handoff 2026-10-31 | HANDOFF | 2026-10-31 | [HANDOFF_POWERVR.md](../archive/graphics/HANDOFF_POWERVR.md) |
 | GFX-13 | Holo / screen panels: one generic bake rule (PLAN, for sign-off, nothing coded) | Holo and screen panel bake rule (plan, sign-off) | LIVING | 2026-10-30 | [HOLO_PANEL_BAKE.md](../archive/graphics/HOLO_PANEL_BAKE.md) |
 | GFX-14 | Object impostor cards | Impostor cards DEPRECATED 2026-10-29; history only | ARCHIVED | 2026-10-30 | [IMPOSTORS.md](../archive/graphics/IMPOSTORS.md) |
 | GFX-15 | Jets and light glows: procedural additive draw (design, not yet built) | Jet and light glow procedural draw (go 2026-10-30) | LIVING | 2026-10-30 | [JET_GLOW.md](../archive/graphics/JET_GLOW.md) |

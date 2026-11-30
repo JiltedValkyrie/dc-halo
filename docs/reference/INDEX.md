@@ -8,13 +8,8 @@ Asset pipeline, design overview, OpenCE traces, halo-64 notes, surveys, handoffs
 | REF-02 | Halo: Dreamcast Evolved (Halo: DCE) - Design | Design overview; README links it; links PHASE0. OpenCE bible pinned at 899219cc (2026-11-07; was 8102e711) | LIVING | 2026-10-16 | [DESIGN.md](../archive/reference/DESIGN.md) |
 | REF-HALO-PAUSE-20261104 | Halo DCE contributor pause | Frozen b11, 16 source checkpoints, backlog and incoming-agent audit question | PAUSED | 2026-11-04 | [Handover](../archive/reference/HANDOVER_HALO_PAUSED_20261104.md) |
 | REF-02 | Halo: Dreamcast Evolved (Halo: DCE) - Design | Design overview; README links it; links PHASE0 | LIVING | 2026-10-16 | [DESIGN.md](../archive/reference/DESIGN.md) |
-| REF-03 | Docs audit (2026-10-29) | 2026-10-29 docs audit; superseded by this sort | ARCHIVED | 2026-10-29 | [DOCS_AUDIT.md](../archive/reference/DOCS_AUDIT.md) |
 | REF-04 | Session Lead: handbook | Lead handbook 2026-10-25; merge into LEADAGENT.md, then archive | MERGED, ARCHIVED | 2026-10-27 | [LEAD.md](../archive/reference/LEAD.md) |
-| REF-05 | Lead status, 2026-10-24 (evening) | Dated lead snapshot 2026-10-24; superseded by LEAD.md and ROADMAP | SUPERSEDED | 2026-10-26 | [LEAD_STATUS_2026-10-24.md](../archive/reference/LEAD_STATUS_2026-10-24.md) |
 | REF-06 | halo-64 (N64 port) notes | halo-64 reference notes (technique source only) | LIVING | 2026-10-26 | [N64_PORT_NOTES.md](../archive/reference/N64_PORT_NOTES.md) |
-| REF-07 | Overnight queue: finish wiring the campaign by our documentation (automated mode) | Overnight campaign wiring queue 2026-10-31 | HANDOFF | 2026-10-31 | [OVERNIGHT_QUEUE.md](../archive/reference/OVERNIGHT_QUEUE.md) |
-| REF-08 | Overnight report, 2026-10-31 | Overnight report 2026-10-31; image b11 to boot | HANDOFF | 2026-10-31 | [OVERNIGHT_REPORT.md](../archive/reference/OVERNIGHT_REPORT.md) |
-| REF-09 | Work assignments by role (2026-10-31) | Work assignments by role 2026-10-31; check against AGENTS roles | HANDOFF | 2026-10-31 | [ROLE_ASSIGNMENTS.md](../archive/reference/ROLE_ASSIGNMENTS.md) |
 | REF-10 | Start here (new contributors) | New-contributor start; no inbound link today | LIVING | 2026-10-30 | [START_HERE.md](../archive/reference/START_HERE.md) |
 | REF-11 | TODO | Decided-not-started list; merge into plans/FEATURE_GAPS.md (one tracker) | MERGED, ARCHIVED | 2026-10-26 | [TODO.md](../archive/reference/TODO.md) |
 | REF-12 | Player inventory and first person: spec for adding all 8 player weapons | Read-only inventory survey 2026-10-19; SPEC cites it | ARCHIVED (cited by a spec) | 2026-10-19 | [WEAPONS_inventory_survey.md](../archive/reference/WEAPONS_inventory_survey.md) |
