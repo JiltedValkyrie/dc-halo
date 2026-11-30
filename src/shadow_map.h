@@ -3,8 +3,10 @@
  * coverage (a 64 x 64 sample grid, boxed 4 x 4), then drawn as one flat textured quad. No depth map, no self shadow, no modifier volume. Portable, no KOS (the heavy parts are in shadow_map.c), host tested by
  * tests/shadow_map_test.c. SH4ZAM through the SHZ vector calls; nothing allocates.
  *
- * The mask is weighted per caster (shmap_weight): full to SHMAP_RANGE_FULL wu, none at SHMAP_RANGE_END (x the scope's zoom), the character's foot cones take the rest
- * (1 - weight), and a caster entering or leaving one of the SHMAP_TARGET nearest slots ramps over SHMAP_RAMP seconds, so nothing pops. */
+ * The mask is weighted per caster (shmap_weight, #486 Fix A2, Gouache 2026-11-30): the mask owns the shadow out to SHMAP_HAND_TO wu, the character's foot cones past it (x the
+ * scope's zoom), and the swap runs over SHMAP_RAMP seconds (time, not distance) with a hold band (cones from SHMAP_HAND_TO, the mask back inside SHMAP_HAND_BACK), so a caster on the
+ * line does not flicker. One shape at a time and one darkness at every distance (the cone's own base is the mask's); a camera cut takes the target at once. A caster entering or
+ * leaving one of the SHMAP_TARGET nearest slots ramps over SHMAP_RAMP seconds too. */
 #ifndef HALO_SHADOW_MAP_H
 #define HALO_SHADOW_MAP_H
 
@@ -18,8 +20,8 @@
 #define SHMAP_QUAD_WU 1.12f      /* the quad's side: 0.07 wu a texel at 16 */
 #define SHMAP_ALPHA_SCALE 1.0f   /* mask alpha x this, clamped 1: 1.33 if an overhead light reads grey at boot (Gouache's condition) */
 #define SHMAP_DARK 1.0f          /* x the cone's own alpha at the same caster (never darker than the cone at the hand-off) */
-#define SHMAP_RANGE_FULL 8.0f    /* wu from the camera: the weight is full to here, ... */
-#define SHMAP_RANGE_END 10.0f    /* ... 0 here (shadow.h SHADOW_FOOT_LAYER_RANGE's 10; both x the scope's zoom) */
+#define SHMAP_HAND_TO 10.5f      /* wu from the camera (x the scope's zoom): a caster past this hands its shadow to the foot cones, and no mask is made past it ... */
+#define SHMAP_HAND_BACK 9.5f     /* ... and takes it back inside this (the hold band: no flicker on the line) */
 #define SHMAP_TARGET 4           /* the nearest characters that take a mask */
 #define SHMAP_SLOTS 6            /* + the two a leaving caster still holds while it ramps out */
 #define SHMAP_HOLD 1.15f         /* a holder keeps its slot until another is this much nearer (distance), no ping pong */
@@ -98,17 +100,28 @@ int shmap_build(const float (*pts)[3], unsigned nv, const uint16_t *tris, unsign
                               const float q[3], const float n[3], const float d[3], const float ref[3], const shmap_cfg_t *cfg, shmap_quad_t *quad, shmap_bits_t *bits);
 
 /* ---- the slots: who holds a mask, and how much of it shows ---- */
-typedef struct { uint16_t placement; uint8_t used, target; float ramp; } shmap_slot_t;   /* ramp 0 .. 1 */
+typedef struct { uint16_t placement; uint8_t used, target; float ramp; uint8_t far, init; float band; } shmap_slot_t;   /* ramp 0 .. 1 (the slot); band 0 .. 1 (the mask owns the shadow: 1, the cones: 0), far the hand-off side, init set once band has its first value */
 typedef struct { shmap_slot_t slot[SHMAP_SLOTS]; } shmap_state_t;
 
-/* The weight of the distance band: 1 to SHMAP_RANGE_FULL x zoom, 0 at SHMAP_RANGE_END x zoom, linear between. */
+/* A pool's distance band: 1 to full x zoom, 0 at end x zoom, linear between (the vehicles' fade, SHMAP_VEH_RANGE_*). */
 static inline float shmap_band_wu(float dist, float zoom, float full, float end) {
     const float z = zoom > 0.0f ? zoom : 1.0f, lo = full * z, hi = end * z;
     if (dist <= lo) return 1.0f;
     if (dist >= hi) return 0.0f;
     return (hi - dist) / (hi - lo);
 }
-static inline float shmap_band(float dist, float zoom) { return shmap_band_wu(dist, zoom, SHMAP_RANGE_FULL, SHMAP_RANGE_END); }
+/* A character slot's hand-off (#486 A2): which side of the hold band the caster is on and the band weight moving to it over SHMAP_RAMP; the first call, and snap (a camera cut:
+ * a new shot, no fade carried across it), take the target at once. dist: wu from the camera, zoom the scope's. */
+static inline void shmap_hand_update(shmap_slot_t *sl, float dist, float zoom, int snap, float dt) {
+    const float z = zoom > 0.0f ? zoom : 1.0f, to = SHMAP_HAND_TO * z, back = SHMAP_HAND_BACK * z;
+    if (!sl->init) { sl->far = dist > 0.5f * (to + back); sl->band = sl->far ? 0.0f : 1.0f; sl->init = 1; return; }
+    if (sl->far && dist < back) sl->far = 0;
+    else if (!sl->far && dist > to) sl->far = 1;
+    const float want = sl->far ? 0.0f : 1.0f, step = dt > 0.0f ? dt * (1.0f / SHMAP_RAMP) : 0.0f;
+    if (snap || sl->band == want) sl->band = want;
+    else if (sl->band < want) sl->band = sl->band + step > want ? want : sl->band + step;
+    else sl->band = sl->band - step < want ? want : sl->band - step;
+}
 
 /* One frame's choice. cand: the characters inside the end of the band that have a proxy, nearest first (n <= SHMAP_SLOTS, dist2 ascending). A holder that is still a candidate
  * and not further than SHMAP_HOLD x the SHMAP_TARGET-th nearest keeps its slot; a free slot goes to the nearest candidate that has none; a leaver ramps out and frees its slot at 0.
@@ -124,9 +137,9 @@ static inline int shmap_slot_of(const shmap_state_t *s, uint16_t placement) {
     return -1;
 }
 
-/* The mask's weight of a slot at the caster's distance; the cones' is 1 - this. */
-static inline float shmap_weight(const shmap_state_t *s, int slot, float dist, float zoom) {
-    return slot < 0 ? 0.0f : s->slot[slot].ramp * shmap_band(dist, zoom);
+/* The mask's weight of a slot; the cones' is 1 - this. */
+static inline float shmap_weight(const shmap_state_t *s, int slot) {
+    return slot < 0 ? 0.0f : s->slot[slot].ramp * s->slot[slot].band;
 }
 
 #endif

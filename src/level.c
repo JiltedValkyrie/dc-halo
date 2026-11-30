@@ -17704,7 +17704,7 @@ static int shmap_cand_take(unsigned p, float dist2) {
 }
 static void shmap_capture(const model_t *m, uint32_t placement, float dist2) {
     if (!shadow_map_on || shmap_vram[0] == 2 || !draw_ctx.skinned || !m->proxy.nv || m->proxy.nv > SHMAP_PTS || m->proxy.nt > SHMAP_TRIS) return;
-    const float lim = SHMAP_RANGE_END * reflection_zoom();
+    const float lim = SHMAP_HAND_TO * reflection_zoom();
     if (dist2 >= lim * lim) return;
     const int c = shmap_cand_take(0, dist2);
     if (c < 0) return;
@@ -25007,6 +25007,7 @@ static void shmap_pool_vram(unsigned p) {
     if (shmap_vram[p] == 2)   /* no VRAM: the characters keep their cones, a vehicle its box (the textures taken stay with the level) */
         printf("SHADOW MAP: no VRAM for pool %u, 2 x %u x %u B\n", p, (unsigned)pp->slots, (unsigned)pp->side * pp->side * 2u);
 }
+static int cam_cut_since(float last_cam[3], float last_fwd[3]);
 static void shmap_frame(void) {
     if (!shadow_map_on) return;
     for (unsigned p = 0; p < SHMAP_POOLS; p++)
@@ -25028,6 +25029,18 @@ static void shmap_frame(void) {
             d2[j] = shmap_cand_d2[pp->base + i];
         }
         shmap_slots_update(&shmap_sl[pp->base], pp->slots, pp->target, id, d2, n, dt);
+        if (p == 0) {   /* #486 A2: the hand-off between the mask and the cones, on the clock; a camera cut (a new shot) takes the target at once, slot ramp and band both */
+            static float cut_cam[3], cut_fwd[3];
+            const int cut = cam_cut_since(cut_cam, cut_fwd);
+            const float zoom0 = reflection_zoom();
+            for (unsigned k = 0; k < pp->slots; k++) {
+                shmap_slot_t *sl = &shmap_sl[pp->base + k];
+                if (!sl->used) continue;
+                for (unsigned j = 0; j < n; j++)
+                    if (id[j] == sl->placement) { shmap_hand_update(sl, shz_sqrtf(d2[j]), zoom0, cut, dt); break; }
+                if (cut) { sl->ramp = sl->target ? 1.0f : 0.0f; if (!sl->target) memset(sl, 0, sizeof(*sl)); }
+            }
+        }
         for (unsigned k = pp->base; k < (unsigned)pp->base + pp->slots; k++) {
             if (!shmap_sl[k].used) shmap_x[k].valid = 0;
             else if (shmap_x[k].placement != shmap_sl[k].placement) { shmap_x[k].valid = 0; shmap_x[k].placement = shmap_sl[k].placement; }
@@ -25040,9 +25053,9 @@ static int shmap_slot_find(unsigned p, uint16_t placement) {
         if (shmap_sl[k].used && shmap_sl[k].placement == placement) return (int)k;
     return -1;
 }
-/* A character's mask weight (the cones take 1 - this): its slot's ramp x the distance band. */
-static float shmap_char_weight(int slot, float dist, float zoom) {
-    return slot < 0 ? 0.0f : shmap_sl[slot].ramp * shmap_band(dist, zoom);
+/* A character's mask weight (the cones take 1 - this): its slot's ramp x the hand-off band (#486 A2: a time swap, no distance fade). */
+static float shmap_char_weight(int slot) {
+    return slot < 0 ? 0.0f : shmap_sl[slot].ramp * shmap_sl[slot].band;
 }
 /* The mask grid into a slot's other buffer (a 16 x 16 whole, bigger ones in chunks of the work area's tex), then that buffer is the one drawn. */
 static void shmap_upload(unsigned p, unsigned slot, const shmap_bits_t *bits) {
@@ -25164,7 +25177,7 @@ static void shmap_draw(void) {
             const shmap_slot_t *sl = &shmap_sl[k];
             const shmap_x_t *x = &shmap_x[k];
             if (!sl->used || !x->valid || (sl->target && x->frame != light_frame)) continue;
-            const float w = sl->ramp * (p == 0 ? shmap_band(x->dist, zoom) : p == 1 && !x->fly ? shmap_band_wu(x->dist, zoom, SHMAP_VEH_RANGE_FULL, SHMAP_VEH_RANGE_END) : 1.0f);
+            const float w = sl->ramp * (p == 0 ? sl->band : p == 1 && !x->fly ? shmap_band_wu(x->dist, zoom, SHMAP_VEH_RANGE_FULL, SHMAP_VEH_RANGE_END) : 1.0f);
             if (!(w > 0.004f)) continue;
             pvr_poly_cxt_t c;
             pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_NONTWIDDLED, shmap_pool[p].side, shmap_pool[p].side, shmap_tex[x->buf][k], PVR_FILTER_BILINEAR);
@@ -25260,14 +25273,14 @@ static void draw_shadows(void) {
         if (fig_f) {   /* FAIRY: a cone per foot, on the plane of the caster's straight down ray, along the light at the foot */
             intensity *= cone_range;
             const int map_slot = shadow_map_on ? shmap_slot_find(0, (uint16_t)q->placement) : -1;   /* SH4DOW MAP: the mask takes weight w of this character, the cones the rest */
-            const float map_w = shmap_char_weight(map_slot, shz_sqrtf(q->dist2), reflection_zoom());
+            const float map_w = shmap_char_weight(map_slot);
             const float map_base = intensity;
             intensity *= 1.0f - map_w;
             float colour[3];
             shadow_colour(L, 0, colour);
             const float *r = placements[q->placement].r;
             const float hint[3] = { r[0], r[3], r[6] };   /* the caster's forward (model x) when the light is straight overhead */
-            for (unsigned f = 0; f < fig_f->feet && verts_left > 12; f++) {
+            for (unsigned f = 0; f < fig_f->feet && verts_left > 12 && intensity > 0.0f; f++) {   /* the mask owns the shadow (#486 A2): no zero-alpha cone quads */
                 shadow_foot_t foot;
                 for (int a = 0; a < 3; a++) {
                     foot.foot[a] = fig_f->foot[f][a];
@@ -29301,7 +29314,8 @@ static void env_caps_apply(void) {
     glass_refl = !full && glass_refl_set > 1 ? 1 : glass_refl_set;
     vehicle_refl = !full && vehicle_refl_set > VIDEO_REFL_BASIC ? VIDEO_REFL_BASIC : vehicle_refl_set;
 }
-/* OBJECT SHADOWS in cutscenes at OBJECT DETAIL Performance (her decision 2026-10-27: "cutscenes run smoothly on Balanced"): FOGGY HILL (HIGH) while a cutscene runs (a baked
+/* OBJECT SHADOWS in cutscenes at CUTSCENE DETAIL Performance (her decision 2026-10-27: "cutscenes run smoothly on Balanced"; keyed on OBJECT DETAIL until the cutscene detail
+ * migration a693b031, 2026-10-28, which moved it to cine_tier on purpose; #486: the comment followed late): FOGGY HILL (HIGH) while a cutscene runs (a baked
  * one, cinema_mode, or a scripted one in the level, cinematic_on), the player's own setting in play; OFF stays OFF. FOGGY HILL needs no modifier list and no VRAM
  * (menu.h VIDEO_SHADOW_DEFAULT), so the switch is free; shadow_cutscene_frame runs at each render_world. */
 static int shadow_applied = -1;   /* the OBJECT SHADOWS value in force (shadow_setting, above, is the one video_apply_options set) */

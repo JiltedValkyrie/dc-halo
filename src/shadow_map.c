@@ -114,7 +114,7 @@ void shmap_slots_update(shmap_slot_t *slot, unsigned nslots, unsigned target, co
         for (unsigned k = 0; k < nslots; k++) has |= slot[k].used && slot[k].placement == cand[c];
         if (has) continue;
         for (unsigned k = 0; k < nslots; k++)
-            if (!slot[k].used) { slot[k] = (shmap_slot_t){ cand[c], 1, 1, 0.0f }; held++; break; }
+            if (!slot[k].used) { slot[k] = (shmap_slot_t){ .placement = cand[c], .used = 1, .target = 1 }; held++; break; }
     }
     const float step = dt > 0.0f ? dt * (1.0f / SHMAP_RAMP) : 0.0f;
     for (unsigned k = 0; k < nslots; k++) {

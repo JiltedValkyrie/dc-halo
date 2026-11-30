@@ -126,12 +126,39 @@ static void test_slots(void) {
 }
 
 static void test_weight(void) {
-    assert(shmap_band(7.9f, 1.0f) == 1.0f && shmap_band(10.0f, 1.0f) == 0.0f && fabsf(shmap_band(9.0f, 1.0f) - 0.5f) < 1e-5f);
-    assert(shmap_band(15.0f, 2.0f) == 1.0f && shmap_band(20.0f, 2.0f) == 0.0f);   /* the scope's zoom stretches the band */
     shmap_state_t s;
     memset(&s, 0, sizeof(s));
-    s.slot[2] = (shmap_slot_t){ 7, 1, 1, 0.5f };
-    assert(fabsf(shmap_weight(&s, 2, 9.0f, 1.0f) - 0.25f) < 1e-5f && shmap_weight(&s, -1, 1.0f, 1.0f) == 0.0f);
+    s.slot[2] = (shmap_slot_t){ .placement = 7, .used = 1, .target = 1, .ramp = 0.5f, .init = 1, .band = 0.5f };
+    assert(fabsf(shmap_weight(&s, 2) - 0.25f) < 1e-5f && shmap_weight(&s, -1) == 0.0f);
+}
+
+/* #486 A2: the hand-off between the mask and the foot cones: full mask to the hold band's far edge, cones past it, a time swap over SHMAP_RAMP, no flicker on the line, a cut snaps. */
+static void test_hand_off(void) {
+    shmap_slot_t sl = { .placement = 1, .used = 1, .target = 1, .ramp = 1.0f };
+    shmap_hand_update(&sl, 9.0f, 1.0f, 0, 0.016f);   /* the first call: the near side, the mask owns it at once */
+    assert(!sl.far && sl.band == 1.0f);
+    for (float d = 9.0f; d <= 10.5f; d += 0.1f) { shmap_hand_update(&sl, d, 1.0f, 0, 0.016f); assert(sl.band == 1.0f); }   /* no fade through the old 8 - 10 wu band */
+    shmap_hand_update(&sl, 10.6f, 1.0f, 0, 0.0625f);   /* past the line: the swap starts, a quarter of the ramp */
+    assert(sl.far && fabsf(sl.band - 0.75f) < 1e-5f);
+    for (int i = 0; i < 4; i++) shmap_hand_update(&sl, 10.6f, 1.0f, 0, 0.0625f);
+    assert(sl.band == 0.0f);   /* cones only, after SHMAP_RAMP */
+    shmap_hand_update(&sl, 10.0f, 1.0f, 0, 0.1f);   /* on the line, inside the hold band: stays with the cones */
+    shmap_hand_update(&sl, 9.6f, 1.0f, 0, 0.1f);
+    assert(sl.far && sl.band == 0.0f);
+    shmap_hand_update(&sl, 9.4f, 1.0f, 0, 0.0625f);   /* back inside 9.5: the mask again, over the ramp */
+    assert(!sl.far && fabsf(sl.band - 0.25f) < 1e-5f);
+    shmap_hand_update(&sl, 9.4f, 1.0f, 1, 0.016f);   /* a camera cut: the target at once, no fade carried across it */
+    assert(sl.band == 1.0f);
+    shmap_hand_update(&sl, 12.0f, 1.0f, 1, 0.016f);
+    assert(sl.far && sl.band == 0.0f);
+    shmap_slot_t z = { .placement = 2, .used = 1 };   /* a slot born far: the cones, no mask to fade in */
+    shmap_hand_update(&z, 10.3f, 1.0f, 0, 0.016f);
+    assert(z.far && z.band == 0.0f);
+    shmap_slot_t k = { .placement = 3, .used = 1 };   /* the scope's zoom stretches the hand-off */
+    shmap_hand_update(&k, 15.0f, 2.0f, 0, 0.016f);
+    assert(!k.far);
+    shmap_hand_update(&k, 21.5f, 2.0f, 0, 0.016f);
+    assert(k.far);
 }
 
 /* The vehicle pools (2026-11-27): the same slots with their own size and target, the chunked texture, the vehicle's own band. */
@@ -192,7 +219,7 @@ int main(void) {
     test_vehicle_cfg();
     test_build_character();
     test_slots();
-    test_weight();
+    test_weight(); test_hand_off();
     puts("shadow_map_test: ok");
     return 0;
 }

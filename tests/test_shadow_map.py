@@ -53,6 +53,10 @@ class WiringTests(unittest.TestCase):
         draws = function("draw_shadows", level)
         self.assertIn("shmap_frame();", draws)
         self.assertIn("intensity *= 1.0f - map_w;", draws)   # the cones take what the mask does not
+        self.assertIn("const float map_w = shmap_char_weight(map_slot);", draws)   # #486 A2: a time swap (slot ramp x hand-off band), no distance fade
+        level_text = level
+        self.assertIn("shmap_hand_update(sl, shz_sqrtf(d2[j]), zoom0, cut, dt);", level_text)
+        self.assertIn("if (cut) { sl->ramp = sl->target ? 1.0f : 0.0f;", level_text)   # Gouache: a camera cut snaps, no fade carried across the shot
         self.assertIn("shmap_make(map_slot, q->placement, P->hit, P->normal, L->shadow_dir, colour, map_base,", draws)
         self.assertIn("shmap_draw();", draws)
         capture = function("shmap_capture", level)
@@ -109,7 +113,7 @@ class WiringTests(unittest.TestCase):
 
     def test_costs_and_docs(self):
         header = (ROOT / "src/shadow_map.h").read_text(encoding="utf-8")
-        for text in ("#define SHMAP_SIDE 16", "#define SHMAP_QUAD_WU 1.12f", "#define SHMAP_RANGE_FULL 8.0f", "#define SHMAP_RANGE_END 10.0f", "#define SHMAP_TARGET 4", "#define SHMAP_HOLD 1.15f", "#define SHMAP_RAMP 0.25f"):
+        for text in ("#define SHMAP_SIDE 16", "#define SHMAP_QUAD_WU 1.12f", "#define SHMAP_HAND_TO 10.5f", "#define SHMAP_HAND_BACK 9.5f", "#define SHMAP_TARGET 4", "#define SHMAP_HOLD 1.15f", "#define SHMAP_RAMP 0.25f"):
             self.assertIn(text, header)
         guide = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         self.assertIn("**SH4DOW MAP**", guide)
