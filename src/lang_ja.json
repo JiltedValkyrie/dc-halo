@@ -3,32 +3,26 @@
  "strings": [
   {
    "text": "GAME",
-   "ctx": "lobby",
    "tr": "ゲーム"
   },
   {
    "text": "No limit",
-   "ctx": "lobby",
    "tr": "制限なし"
   },
   {
    "text": "Start when everyone is ready.",
-   "ctx": "lobby",
    "tr": "全員の準備ができたら開始します。"
   },
   {
    "text": "Tell the host when you are set.",
-   "ctx": "lobby",
    "tr": "準備ができたらホストに伝えましょう。"
   },
   {
    "text": "READY",
-   "ctx": "lobby",
    "tr": "準備完了"
   },
   {
    "text": "NOT READY",
-   "ctx": "lobby",
    "tr": "準備未完了"
   },
   {

@@ -2,32 +2,26 @@
  "strings": [
   {
    "text": "GAME",
-   "ctx": "lobby",
    "tr": "ИГРА"
   },
   {
    "text": "No limit",
-   "ctx": "lobby",
    "tr": "Без лимита"
   },
   {
    "text": "Start when everyone is ready.",
-   "ctx": "lobby",
    "tr": "Начните, когда все будут готовы."
   },
   {
    "text": "Tell the host when you are set.",
-   "ctx": "lobby",
    "tr": "Скажите хосту, когда будете готовы."
   },
   {
    "text": "READY",
-   "ctx": "lobby",
    "tr": "ГОТОВ"
   },
   {
    "text": "NOT READY",
-   "ctx": "lobby",
    "tr": "НЕ ГОТОВ"
   },
   {

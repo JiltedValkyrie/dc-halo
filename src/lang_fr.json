@@ -3,32 +3,26 @@
  "strings": [
   {
    "text": "GAME",
-   "ctx": "lobby",
    "tr": "JEU"
   },
   {
    "text": "No limit",
-   "ctx": "lobby",
    "tr": "Sans limite"
   },
   {
    "text": "Start when everyone is ready.",
-   "ctx": "lobby",
    "tr": "Lancez quand tout le monde est prêt."
   },
   {
    "text": "Tell the host when you are set.",
-   "ctx": "lobby",
    "tr": "Prévenez l'hôte quand vous êtes prêt."
   },
   {
    "text": "READY",
-   "ctx": "lobby",
    "tr": "PRÊT"
   },
   {
    "text": "NOT READY",
-   "ctx": "lobby",
    "tr": "PAS PRÊT"
   },
   {

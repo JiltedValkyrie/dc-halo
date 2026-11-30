@@ -3,32 +3,26 @@
  "strings": [
   {
    "text": "GAME",
-   "ctx": "lobby",
    "tr": "ΠΑΙΧΝΙΔΙ"
   },
   {
    "text": "No limit",
-   "ctx": "lobby",
    "tr": "Χωρίς όριο"
   },
   {
    "text": "Start when everyone is ready.",
-   "ctx": "lobby",
    "tr": "Έναρξη όταν είναι όλοι έτοιμοι."
   },
   {
    "text": "Tell the host when you are set.",
-   "ctx": "lobby",
    "tr": "Πες στον οικοδεσπότη όταν είσαι έτοιμος."
   },
   {
    "text": "READY",
-   "ctx": "lobby",
    "tr": "ΕΤΟΙΜΟΣ"
   },
   {
    "text": "NOT READY",
-   "ctx": "lobby",
    "tr": "ΜΗ ΕΤΟΙΜΟΣ"
   },
   {
