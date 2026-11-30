@@ -262,6 +262,58 @@ class ChunkTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in Path(self.tmp.name).iterdir()), ["slot0"])
         a.release()
 
+    def test_race_4_a_slow_removal_between_read_and_unlink_still_gives_one_holder(self):
+        import threading
+        real = bake_ram._remove
+        for _ in range(8):
+            self.slot().write_text(self.dead_record())
+            racers = [bake_ram.Slots(self.tmp.name) for _ in range(4)]
+            got = []
+            gate = threading.Barrier(len(racers))
+
+            def slow(path):
+                if Path(path).name == "slot0":
+                    time.sleep(0.05)   # a racer stalls between its read and its unlink
+                real(path)
+
+            def go(s):
+                gate.wait()
+                got.append(s.take(1, 1))
+
+            with mock.patch.object(bake_ram, "_remove", slow):
+                ts = [threading.Thread(target=go, args=(s,)) for s in racers]
+                [t.start() for t in ts]
+                [t.join() for t in ts]
+            self.assertEqual(sum(got), 1, got)
+            owner = [s for s in racers if s.held][0]
+            self.assertEqual(bake_ram.bl._parse(self.slot())["token"], owner.held[0][1])   # the file is the holder's, whole
+            for s in racers:
+                s.release()
+            self.assertEqual(list(Path(self.tmp.name).iterdir()), [])
+
+    def test_race_5_breaking_a_live_lock_puts_it_back_and_a_stale_one_goes_to_one_breaker(self):
+        import threading
+        b = bake_ram.Slots(self.tmp.name)
+        lock = self.slot().with_name("slot0.lock")
+        lock.write_text("")
+        self.assertFalse(b._break(lock))   # fresh: a live holder's, put back
+        self.assertTrue(lock.exists())
+        self.assertIsNone(b._lock(self.slot(), wait=0.1))   # and still held
+        old = time.time() - bake_ram.LOCK_SECS - 1
+        os.utime(lock, (old, old))
+        won = []
+        gate = threading.Barrier(6)
+
+        def go():
+            gate.wait()
+            won.append(bake_ram.Slots._break(lock))
+
+        ts = [threading.Thread(target=go) for _ in range(6)]
+        [t.start() for t in ts]
+        [t.join() for t in ts]
+        self.assertEqual(sum(won), 1, won)
+        self.assertEqual(list(Path(self.tmp.name).iterdir()), [])   # no lock, no .broken copy
+
     def test_race_3_a_reused_pid_does_not_keep_a_dead_slot_alive(self):
         # a live pid (this process) whose recorded start time is not the live process's: the bake that wrote it is gone
         now = time.time() - 100

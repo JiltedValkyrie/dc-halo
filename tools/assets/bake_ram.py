@@ -57,19 +57,48 @@ def _slot_record():
     return {"pid": os.getpid(), "pstart": bl.pid_start(os.getpid()), "token": uuid.uuid4().hex}
 
 
+LOCK_SECS = 5.0                # a slot's lock file older than this belongs to a racer that died inside it
+LOCK_WAIT = LOCK_SECS + 2.0    # take() waits this long for a slot's lock (past the stale time, so a dead holder's lock is broken, not skipped)
+
+
+def _remove(path):
+    """Remove a file. A file already gone is fine; on Windows another process or thread may hold it open for a moment (PermissionError): look again."""
+    for _ in range(40):
+        try:
+            os.unlink(str(path))
+            return
+        except FileNotFoundError:
+            return
+        except PermissionError:
+            time.sleep(0.005)
+    try:
+        os.unlink(str(path))
+    except OSError:
+        pass   # still held after about 200 ms: carry on (a leftover record is taken over later, a leftover lock is broken after LOCK_SECS)
+
+
 class Slots:
     """Chunk slots taken by this process: take(n, cap) gets up to n of the cap slots all maps share; release() gives them back (also after a crash: a dead owner's file is
-    taken over). The races are tools/build_lock.py's (Parity 2026-11-12), and its code is used, not copied:
+    taken over). Every change to a slot path (publish, take-over of a dead owner's record, release) is made under that slot's lock file (slotN.lock, create-or-fail), so one racer
+    at a time reads, decides and writes (Parity 2026-11-30: the earlier rename-and-link-back of a stale slot could move a fresh one and issue a slot twice).
       * a slot file appears whole or not at all: the record (pid, process start time, token) goes to a temp file first and bl._publish() links it to slotN (create-or-fail);
       * a slot whose owner is gone (bl.is_live: the pid is not running, or it is another program since: the process start time differs) or whose file is unreadable AND older than
-        ORPHAN_SECS (a creator that died with an empty file) is taken over by a rename to a name of this process alone: one racer wins it, reads the token back, and removes it only
-        when it is the stale record it decided on; a fresh slot it caught instead is linked back and the slot left alone.
-    RESIDUAL (Parity 2026-11-12, the same class as build_lock's): if that link-back fails because another racer published the slot in the gap, the owner of the caught slot still holds
-    it in memory while its file is gone, so one slot can be issued twice: the total can pass the capacity by ONE process at worst (a 700 MB chunk; the RESERVE_MB floor absorbs it)."""
+        ORPHAN_SECS (a creator that died with an empty file) is removed under the lock and published again;
+      * a lock older than LOCK_SECS is a holder that died: one racer claims it (slotN.lock.brk, create-or-fail), re-checks its age and removes it (_break)."""
 
     def __init__(self, directory=None):
         self.dir = Path(directory) if directory else SLOT_DIR
         self.held = []   # [(path, token)]
+
+    @staticmethod
+    def _read(path):
+        """The record at `path`, or None. Another racer's rename may make a read fail for a moment on Windows (PermissionError): look again before calling it unreadable."""
+        for _ in range(4):
+            data = bl._parse(path)
+            if data is not None or not path.exists():
+                return data
+            time.sleep(0.005)
+        return None
 
     def _dead(self, path, data):
         if data is None:
@@ -79,24 +108,78 @@ class Slots:
                 return False
         return not bl.is_live(data)
 
-    def _take_over(self, path, data):
-        """True when the stale record `data` is gone from `path` and this process may try to publish; False when someone else's live slot was caught (put back)."""
-        moved = path.with_name(f"{path.name}.stale.{os.getpid()}.{uuid.uuid4().hex[:8]}")
+    @staticmethod
+    def _break(lock):
+        """Break a lock that looked older than LOCK_SECS. One racer at a time claims it with slotN.lock.brk (create-or-fail: os.replace of one source by several threads can succeed more
+        than once on Windows, measured), reads the lock's age again (a lock made again in the gap reads fresh and is left alone), removes it, then drops the claim. A claim older than
+        LOCK_SECS is a breaker that died: removed, the next pass claims again.
+        Residual: that claim removal is check-then-remove (two racers may both see a dead claim, the second removing the first's new one; needs a breaker dead inside a millisecond
+        window). The break is exact only while a lock holder's critical section stays well under LOCK_SECS; a live holder paused longer loses its lock."""
+        claim = lock.with_name(lock.name + ".brk")
         try:
-            os.replace(str(path), str(moved))
+            os.close(os.open(str(claim), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
         except OSError:
-            return True   # another racer renamed it first: nothing left to take, publish may now succeed or fail
-        took = bl._parse(moved)
-        same = (took is None and data is None) or (took is not None and data is not None and took["token"] == data["token"])
-        if same:
-            moved.unlink(missing_ok=True)
+            try:
+                if time.time() - claim.stat().st_mtime > LOCK_SECS:
+                    _remove(claim)
+            except OSError:
+                pass
+            return False
+        try:
+            if time.time() - os.stat(str(lock)).st_mtime <= LOCK_SECS:
+                return False
+            _remove(lock)
             return True
-        try:
-            os.link(str(moved), str(path))   # a fresh slot of another process: put it back whole
         except OSError:
-            pass
-        moved.unlink(missing_ok=True)
-        return False
+            return False
+        finally:
+            _remove(claim)
+
+    def _lock(self, path, wait=None):
+        """The slot's lock file, made by this call, or None when it stayed held by a live racer for `wait` seconds (LOCK_WAIT)."""
+        lock = path.with_name(path.name + ".lock")
+        end = time.time() + (LOCK_WAIT if wait is None else wait)
+        while True:
+            try:
+                os.close(os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                return lock
+            except OSError:
+                pass   # exists, or on Windows being removed at this moment
+            try:
+                old = time.time() - lock.stat().st_mtime > LOCK_SECS
+            except OSError:
+                old = False
+            if old:
+                self._break(lock)
+            elif time.time() >= end:
+                return None
+            time.sleep(0.005)
+
+    def _take_over(self, path, data):
+        """True when the stale record `data` is gone from `path` and this process may try to publish; False when something else (a live slot) is there. Called under the lock; read again
+        here, so a slot that is not the one judged stale is left alone."""
+        now = self._read(path)
+        if path.exists() and not ((now is None and data is None) or (now is not None and data is not None and now["token"] == data["token"])):
+            return False
+        _remove(path)
+        return True
+
+    def _take_slot(self, path):
+        mine = _slot_record()
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.{mine['token'][:8]}.tmp")
+        tmp.write_text(json.dumps(mine), encoding="utf-8")
+        try:
+            for _ in range(3):
+                if bl._publish(tmp, path):
+                    self.held.append((path, mine["token"]))
+                    return
+                data = self._read(path)
+                if not path.exists():
+                    continue   # released between our publish and our read: try again
+                if not self._dead(path, data) or not self._take_over(path, data):
+                    return
+        finally:
+            _remove(tmp)
 
     def take(self, n, cap):
         self.dir.mkdir(parents=True, exist_ok=True)
@@ -104,41 +187,26 @@ class Slots:
             if len(self.held) >= n:
                 break
             path = self.dir / f"slot{k}"
-            mine = _slot_record()
-            tmp = path.with_name(f"{path.name}.{os.getpid()}.{mine['token'][:8]}.tmp")
-            tmp.write_text(json.dumps(mine), encoding="utf-8")
+            lock = self._lock(path)
+            if lock is None:
+                continue   # a live racer held it for the whole wait: this slot is not ours now
             try:
-                for _ in range(3):
-                    if bl._publish(tmp, path):
-                        self.held.append((path, mine["token"]))
-                        break
-                    data = bl._parse(path)
-                    if not path.exists() or not self._dead(path, data):
-                        if not path.exists():
-                            continue   # released between our publish and our read: try again
-                        break
-                    if not self._take_over(path, data):
-                        break
+                self._take_slot(path)
             finally:
-                tmp.unlink(missing_ok=True)
+                _remove(lock)
         return len(self.held)
 
     def _drop(self, path, token):
-        """Rename to a name of this process alone, read the token back, remove only our own (never read-then-unlink: a takeover between the two lines would delete the new owner's slot)."""
-        moved = path.with_name(f"{path.name}.release.{os.getpid()}.{token[:8]}")
+        """Remove our own record only (read under the lock: a takeover between a read and a remove would delete the new owner's slot). When the lock stays held for the whole wait
+        the drop goes on without it: safe for our own token only because this process is alive, so no takeover of our record can start."""
+        lock = self._lock(path)
         try:
-            os.replace(str(path), str(moved))
-        except OSError:
-            return
-        data = bl._parse(moved)
-        if data is None or data["token"] == token:
-            moved.unlink(missing_ok=True)
-            return
-        try:
-            os.link(str(moved), str(path))   # somebody else's slot: put it back whole
-        except OSError:
-            pass
-        moved.unlink(missing_ok=True)
+            data = self._read(path)
+            if data is not None and data["token"] == token:
+                _remove(path)
+        finally:
+            if lock is not None:
+                _remove(lock)
 
     def keep(self, n):
         """Hand back all but n (a retry with fewer chunks)."""
