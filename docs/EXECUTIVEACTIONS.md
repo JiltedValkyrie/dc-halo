@@ -849,3 +849,10 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity (gate): send back until an offset is found or the call is made. Lead: 160 B is a tiny share of the heap, and this is a PARITYTEST image that goes to her boot, where the HEAP line decides.
 - Call: Lead accepts the 160 B for b26, waived under the boot HEAP line, like the 2026-11-24 skull call. Senior traces the untraced 24 B of bss and 32 B of data and offsets them in b27 if they are real.
 - Why: the image is built and not for testers, and the boot HEAP and LOADRAM lines show the real cost on the console. The gameplay maps must still end with more than 2 MB free, which is the line that sends a build back for good.
+
+## 2026-11-30 b26 boot log: b40 heap and VRAM reserve stay OPEN (Lead call)
+
+- Question: her b26 log shows b40_a with 1558 KB heap free after load (under the 2 MB gate) and 33 VRAM refusals at 20 to 101 KB free (under the 96 KB reserve). Parity sends both back.
+- Facts: the heap was 1514 to 1633 KB on every b40 boot since b15, so it is old, not new in b26. The only new heap item is the subtitle row (7,692 B, heap, not bss). The VRAM refusals are an old pattern too (b25 had 21 at 5 to 28 KB free).
+- Call: no waiver. Both lines stay OPEN and are written as known, not as passed. b26 is a PARITYTEST image and is not sent to testers. Senior looks for a b40 offset in b27, and the boot HEAP line with SERIAL LOG = FULL stays owed.
+- Why: the gate says send back under 2 MB. The 2026-11-24 waiver only covered the 18 KB skull art, so it does not cover this.
