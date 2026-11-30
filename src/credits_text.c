@@ -23,8 +23,9 @@ const credits_line_t credits_lines[] = {
     /* the Dreamcast port */
     H("Dreamcast Port"), N("Jilted Valkyrie"), B,
     H("Music"), N("Jilted Valkyrie"), N("Grimfel"), B,
-    H("Networking"), N("Steven Lamb"), N("CYPRESS"), B,
+    H("Dreamcast Server Hosting by"), N("Steven Lamb"), B,
     H("Testers"), N("Falco Girgis"), N("Sega Guru"), N("Esppiral"), B,
+    H("Contributors"), N("Steven Lamb"), N("CYPRESS"), B,   /* her order 2026-11-30: CYPRESS wrote no networking code (no "Networking" heading), Steven Lamb's code is still used (he keeps the hosting heading too) */
     H("Dreamcast Maths Library"), N("SH4ZAM by Falco Girgis"), B,
     H("Dreamcast SDK"), N("KallistiOS"), N("Megan Potter, Lawrence Sebald"), N("and the KallistiOS contributors"), B,
     H("Shadow Technique"), N("John Brooks"), N("World Series 2K2 renderer"), N("Used with permission"), B,

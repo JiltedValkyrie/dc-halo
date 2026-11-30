@@ -53,43 +53,32 @@ int main(void) {
     menu_init(&m);
     view.state = DSET_READY; view.unit = 1; view.needed = 2;
 
-    /* 1. the rows the hub shows, in order: FIND MATCH only in a crossplay image; ONLINE SETUP is not a hub row */
-    CHECK(MP_HUB_FIND == 1 && MP_HUB_CONSOLE == 2 && MP_HUB_ROWS == 7 && MP_KIND_SETUP == MP_KIND_XPLAY);
-    CHECK(menu_mp_hub_shown(MP_HUB_FIND) == (DCE_OPENCE != 0) && menu_mp_hub_shown(MP_HUB_CONSOLE) && menu_mp_hub_shown(MP_HUB_OFFLINE) && menu_mp_hub_shown(MP_HUB_OPTIONS));
+    /* 1. the hub (her 2026-11-30): PLAY ONLINE is the one online row; FIND MATCH and CONSOLE LIST are ids only the PLAY ONLINE page opens; ONLINE SETUP is not a hub row */
+    CHECK(MP_HUB_ONLINE == 1 && MP_HUB_FIND == 2 && MP_HUB_CONSOLE == 3 && MP_HUB_ROWS == 8 && MP_KIND_SETUP == MP_KIND_XPLAY);
+    CHECK(!menu_mp_hub_shown(MP_HUB_FIND) && !menu_mp_hub_shown(MP_HUB_CONSOLE) && menu_mp_hub_shown(MP_HUB_ONLINE) && menu_mp_hub_shown(MP_HUB_OFFLINE) && menu_mp_hub_shown(MP_HUB_OPTIONS));
     m.page = PAGE_MP_HUB; m.mp_hub_row = MP_HUB_OFFLINE;
     int seq[MP_HUB_ROWS + 1], n = 0;
     seq[n++] = m.mp_hub_row;
     for (int i = 0; i < MP_HUB_ROWS; i++) { tap(&m, INPUT_DOWN); if (m.mp_hub_row == MP_HUB_OFFLINE) break; seq[n++] = m.mp_hub_row; }
-    CHECK(n == MP_HUB_ROWS - (DCE_OPENCE ? 0 : 1) && m.mp_hub_row == MP_HUB_OFFLINE);   /* wraps to the first row */
-    CHECK(seq[0] == MP_HUB_OFFLINE && seq[1] == (DCE_OPENCE ? MP_HUB_FIND : MP_HUB_CONSOLE) && seq[n - 1] == MP_HUB_OPTIONS && seq[n - 2] == MP_HUB_CUSTOM);
+    CHECK(n == 6 && m.mp_hub_row == MP_HUB_OFFLINE);   /* wraps to the first row */
+    CHECK(seq[0] == MP_HUB_OFFLINE && seq[1] == MP_HUB_ONLINE && seq[2] == MP_HUB_LAN && seq[3] == MP_HUB_H2H && seq[n - 1] == MP_HUB_OPTIONS && seq[n - 2] == MP_HUB_CUSTOM);
     tap(&m, INPUT_UP); CHECK(m.mp_hub_row == MP_HUB_OPTIONS);
     m.mp_hub_row = MP_HUB_FIND;   /* a stored row this image does not show reads as the first row */
     draw(&m);
-    CHECK(has("CONSOLE LIST") && has("LOCAL (LAN)") && has("HEAD-TO-HEAD (IP)") && has("CUSTOMISE") && has("GAME OPTIONS") && !has("ONLINE SETUP") && (has("FIND MATCH") == (DCE_OPENCE != 0)));
-    if (!DCE_OPENCE) { tap(&m, INPUT_DOWN); CHECK(m.mp_hub_row == MP_HUB_CONSOLE); }
+    CHECK(has("PLAY ONLINE") && has("LOCAL (LAN)") && has("HEAD-TO-HEAD (IP)") && has("CUSTOMISE") && has("GAME OPTIONS") && !has("ONLINE SETUP") && !has("CONSOLE LIST") && !has("FIND MATCH"));
 
-    /* 2. CONSOLE LIST: the signed list, native admission off, opens on ONLINE SETUP where the disc offers it, else on JOIN */
+    /* 2. PLAY ONLINE: CROSSPLAY (a crossplay image only, remembered) and GO ONLINE, nothing else */
     menu_init(&m);
-    m.page = PAGE_MP_HUB; m.mp_hub_row = MP_HUB_CONSOLE; gated = 0;
+    m.page = PAGE_MP_HUB; m.mp_hub_row = MP_HUB_ONLINE; gated = 0;
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_ONLINE && m.mp_online_row == (DCE_OPENCE ? MP_ONLINE_XPLAY : MP_ONLINE_GO));
     draw(&m);
-    CHECK(has("Play consoles that have online setup.") && !has("Console matches are unavailable."));
-#if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
-    /* the hub value is the ONLINE SETUP row's short status as it is (Gouache FINAL): RENEW never reads CHECK; the one exception (v1d) is SET UP, blank on the hub row only */
-    static const struct { int state; const char *word; } words[] = {
-        { DSET_READY, "" }, { DSET_NEEDS_TRANSFER, "NOT SET UP" }, { DSET_IDLE, "..." }, { DSET_CHECKING, "..." }, { DSET_RENEW, "RENEW" }, { DSET_CLOCK, "CHECK" }, { DSET_SETUP_FAILED, "CHECK" },
-    };
-    for (unsigned i = 0; i < sizeof words / sizeof *words; i++) {
-        view.state = words[i].state;
-        draw(&m);
-        CHECK(words[i].word[0] ? has(words[i].word) : !has("SET UP"));   /* v1d: set up is a blank value on the hub row (all well is a quiet row) */
-        if (strcmp(words[i].word, "CHECK")) CHECK(!has("CHECK"));
-        if (strcmp(words[i].word, "RENEW")) CHECK(!has("RENEW"));
-    }
-    gated = 1; draw(&m); CHECK(!has("RENEW") && !has("CHECK") && !has("SET UP")); gated = 0;   /* gated: no value */
-    view.state = DSET_READY;
-#else
-    draw(&m); CHECK(!has("RENEW") && !has("CHECK") && !has("SET UP"));   /* no console setup in this image: no value */
-#endif
+    CHECK(has("PLAY ONLINE") && has("GO ONLINE") && (has("CROSSPLAY") == (DCE_OPENCE != 0)) && !has("JOIN") && !has("HOST"));
+    m.mp_online_row = MP_ONLINE_GO; draw(&m);
+    CHECK(has("Host or join an online lobby.") && !has("Powered by") && !has("Console matches are unavailable."));   /* CROSSPLAY OFF (or no row): no credit line (her 2026-11-30) */
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_ONLINE);
+
+    /* 3. CROSSPLAY OFF: GO ONLINE opens the console list, native admission off, on ONLINE SETUP where the disc offers it, else on JOIN */
+    m.page = PAGE_MP_ONLINE; m.mp_online_row = MP_ONLINE_GO; m.mp_crossplay &= (uint8_t)~MENU_XPLAY_FIND;
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_FIND && !menu_mp_crossplay_on(&m) && menu_mp_console_list(&m));
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
     CHECK(m.mp_kind_row == MP_KIND_SETUP && menu_mp_kind_first(&m) == MP_KIND_SETUP);
@@ -106,16 +95,17 @@ int main(void) {
     tap(&m, INPUT_UP); CHECK(m.mp_kind_row == MP_KIND_HOST);   /* two rows only */
     tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_JOIN);
 #endif
-    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_CONSOLE);
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_ONLINE && m.mp_online_row == MP_ONLINE_GO);   /* B returns to GO ONLINE */
 
-    /* 3. the gate: faint, its own note, A does nothing */
+    /* 4. the gate: GO ONLINE faint with CROSSPLAY OFF, its own note, A does nothing */
     gated = 1;
     draw(&m);
-    CHECK(has("Console matches are unavailable.") && !has("Play consoles that have online setup."));
-    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP_HUB);
+    CHECK(has("Console matches are unavailable.") && !has("Host or join an online lobby."));
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP_ONLINE);
     gated = 0;
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB);
 
-    /* 4. LOCAL (LAN) keeps its own CROSSPLAY row and starts on it */
+    /* 5. LOCAL (LAN) keeps its own CROSSPLAY row and starts on it */
     m.mp_hub_row = MP_HUB_LAN;
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_LAN && m.mp_kind_row == MP_KIND_XPLAY);
     draw(&m);
@@ -123,23 +113,28 @@ int main(void) {
     tap(&m, INPUT_BACK);
 
 #if DCE_OPENCE
-    /* 5. FIND MATCH (crossplay image): native admission on, JOIN and HOST, no CROSSPLAY and no ONLINE SETUP row; B ends it, the hub keeps the row */
+    /* 6. CROSSPLAY ON: GO ONLINE opens the crossplay list (native admission on), JOIN only, no CROSSPLAY and no ONLINE SETUP row; B ends it and returns to PLAY ONLINE */
     menu_init(&m);
-    m.page = PAGE_MP_HUB; m.mp_hub_row = MP_HUB_FIND;
+    m.page = PAGE_MP_ONLINE; m.mp_online_row = MP_ONLINE_XPLAY;
+    CHECK(tap(&m, INPUT_RIGHT) == MENU_MOVE && (m.mp_crossplay & MENU_XPLAY_FIND) && menu_mp_online_xplay(&m));   /* remembered: the saved bit */
     draw(&m);
-    CHECK(has("FIND MATCH") && has("Play people online."));
+    CHECK(has("CROSSPLAY") && has("ON") && has("GO ONLINE") && has("Play with gamers on other platforms."));
+    m.mp_online_row = MP_ONLINE_GO; draw(&m);
+    CHECK(has("Host or join an online lobby. Powered by RetroNetPlay and Chupathingy."));   /* CROSSPLAY ON: her credit line */
+    m.mp_online_row = MP_ONLINE_XPLAY;
+    CHECK(tap(&m, INPUT_DOWN) == MENU_MOVE && m.mp_online_row == MP_ONLINE_GO);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_FIND && menu_mp_crossplay_on(&m) && !menu_mp_console_list(&m) && m.mp_kind_row == MP_KIND_JOIN);
     CHECK(menu_mp_kind_first(&m) == MP_KIND_JOIN);
     draw(&m);
     CHECK(has("FIND MATCH") && has("JOIN") && !has("HOST") && !has("CROSSPLAY") && !has("ONLINE SETUP") && !has("CONSOLE LIST"));   /* #483: no HOST row (Gouache 11-30) */
     tap(&m, INPUT_UP); CHECK(m.mp_kind_row == MP_KIND_JOIN);   /* one row only */
-    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_FIND && !m.mp_native);   /* LOCAL (LAN) never inherits it */
-    /* CONSOLE LIST after FIND MATCH: native off again, one call each way */
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_ONLINE && m.mp_online_row == MP_ONLINE_GO && !m.mp_native);
+    /* CROSSPLAY OFF again: native off, one call */
     crossplay_calls = 0;
-    m.mp_native = 1; m.mp_hub_row = MP_HUB_CONSOLE;
+    m.mp_native = 1; m.mp_crossplay &= (uint8_t)~MENU_XPLAY_FIND;
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_KIND && !m.mp_native && crossplay_calls == 1);
-    /* a gated CONSOLE LIST leaves native admission alone */
-    menu_init(&m); m.page = PAGE_MP_HUB; m.mp_hub_row = MP_HUB_CONSOLE; m.mp_native = 1; crossplay_calls = 0; gated = 1;
+    /* a gated console list leaves native admission alone */
+    menu_init(&m); m.page = PAGE_MP_ONLINE; m.mp_online_row = MP_ONLINE_GO; m.mp_native = 1; crossplay_calls = 0; gated = 1;
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.mp_native && !crossplay_calls);
 #endif
     printf("mp_console_list: %d failures\n", failures);

@@ -28,6 +28,12 @@
 #else
 #define PVR_FX_LIVE 0
 #endif
+#ifndef TORCH_BUMP
+#define TORCH_BUMP 0
+#endif
+/* F-TORCH-C-DEBUG: the multi-pass bump and its DEBUG > BUMP MULTI-PASS row exist only in a TORCH_BUMP=1 debug build (level.o, menu.o and menu_draw.o all take -DTORCH_BUMP, Makefile). */
+#define TORCH_C (TORCH_BUMP && PVR_FX_SUBSET)   /* the multi-pass ENGINE (level.c, torch_c_palette.h): built in when TORCH_BUMP=1; the b27 release image is built that way (TORCH_BUMP defaults to 0, Makefile; it reaches make only on the command line, build-game forwards MakeArgs, and the b27 build does that; the bake switch DCE_TORCH_BUMP and DCE_STEP_STAMPS are operator environment; torch_bump.py --check refuses a disagreeing image). The NORMAL MAPS row ON = BEST 4 on the map of level.c torch_c_list: c20 */
+#define TORCH_C_DEBUG (TORCH_BUMP && PVR_FX_LIVE)   /* its DEBUG > NORMAL > NORMAL MAP PASSES row and notes: PARITYTEST images only */
 /* The VRAM gate (#336, her b6: "Bloom and godrays dont even work": the fixed 448 KB reserve of 2026-11-12 left them idle at 170-292 KB free): the bloom map (17 KB), SH4FTS (16 KB) and
  * the grain tile (8 KB) are made when their size, this margin and the lazy bytes still to come (level.c level_lazy_left: the map's effects\ / weapons\ bitmaps and model spheres not
  * yet resident, capped as the load's lazy reserve) are free; a refusal tries again every SH4DER_FX_RETRY_MS. */

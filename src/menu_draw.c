@@ -43,7 +43,7 @@ const char *profile_skull_name(unsigned skull) { return skull < PRF_SKULLS ? prf
 #include "pvr_fx.h"   /* #303: the SH4DER rows' level names, PVR_FX_LIVE (plain header) */
 #include "video_grade.h"   /* BRIGHTNESS / CONTRAST: the shown 0 .. 100 (plain header) */
 #if PVR_FX_LIVE   /* LANG DEV BEGIN */
-#define PVR_FX_TAB_NAMES "SH4DER", "LENS", "BUMP",
+#define PVR_FX_TAB_NAMES "SH4DER", "LENS", "NORMAL",
 #else
 #define PVR_FX_TAB_NAMES
 #endif   /* LANG DEV END */
@@ -853,6 +853,7 @@ static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "CH
 
 static void debug_row_text(const video_t *v, video_row_id_t id, const char **label, char *value, size_t cap, const char **note);   /* below the pages marker */
 #define MENU_MAIN_ONLY_NOTE "Change this from the main menu."   /* her order 2026-11-23 (menu.c menu_pause_locked): the one note on every VIDEO row that needs a load, in a running game; PT / DE / EL / FR / IT / JA / RU rows in src/lang_xx.json */
+#define MENU_FOOT_CONES_NOTE "Always foot cones in MULTIPLAYER and FIREFIGHT."   /* her standing rule 2026-11-30 (docs/EXECUTIVEACTIONS.md): level.c video_live forces VIDEO_SHADOW_FAIRY; PT / RU / DE / FR / IT / EL / JA rows in the lang files */
 #define MENU_FX_OFF_NOTE "Not used in MULTIPLAYER and FIREFIGHT."   /* #354 (Gouache's text): the one note on every dim EFFECTS / CAMERA row in a match and in FIREFIGHT; PT / RU rows in src/lang_pt.json / lang_ru.json */
 static void video_row_text(const menu_t *m, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
     const video_t *v = &m->video;
@@ -966,7 +967,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                     "Foot cones; in cutscenes characters softly shade their own bodies.",
                     "",
                     "Body-shaped blue-grey shadows. Next load. Used with permission by John" MW_HARD_SPACE_S "Brooks.",   /* the credit's name never splits (menu_layout_test) */
-                    "Software self shadow mapping on nearby characters.",
+                    "Soft shadows under the nearest characters and vehicles.",
                     "",
                     "" };   /* 13: Gouache 2026-11-27 (F-SHADOW-MAP; SH4DOW MAP keeps its name in every language); 15 YOKOSUKA retired */
                 const int s = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
@@ -1048,7 +1049,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_FX_VIG: *label = "VIGNETTE"; *note = "Darker corners of the picture."; lang_snprintf(value, cap, "%s", v->fx_vig ? "ON" : "OFF"); break;
         case VROW_FX_GRAIN: *label = "GRAIN"; *note = "Fine film grain over the picture."; lang_snprintf(value, cap, "%s", v->fx_grain ? "ON" : "OFF"); break;
         case VROW_DIFFRACTION: *label = "DIFFRACTION"; *note = "Colour fringes on the light streaks. Needs GODRAYS."; lang_snprintf(value, cap, "%s", v->fx_diffraction == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-20: SH4FTS 0.65 with GODRAYS on; the strength is fixed */
-        case VROW_NORMAL_MAPS: *label = "BUMP"; *note = "Fine surface relief in torch light. Applies on next load."; lang_snprintf(value, cap, "%s", v->fx_normal == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-20: the torch bump pass (F-TORCH-BUMP-B40); its textures load with the level */
+        case VROW_NORMAL_MAPS: *label = "NORMAL MAPS"; *note = "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map."; lang_snprintf(value, cap, "%s", v->fx_normal == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-20: the torch bump pass (F-TORCH-BUMP-B40); its textures load with the level */
 #endif
 #if PVR_FX_LIVE   /* LANG DEV BEGIN: the SH4DER / LENS rows (dev images only) */
         case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_SHAFTS: case VROW_FX_CA: case VROW_FX_TAA: {   /* #303 (dev images only): the library's frame effects */
@@ -1118,13 +1119,13 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         }
         case VROW_NM_RANGE: {   /* F-NM-DEBUG-ROWS (dev images only): how far the torch's normal map reaches */
             *label = "RANGE";
-            *note = menu_nm_range == MENU_NM_RANGE_ALL ? "No distance cut, no fade. Uses more CPU. Not saved." : "How far the bump reaches. Not saved.";
+            *note = menu_nm_range == MENU_NM_RANGE_ALL ? "No distance cut, no fade. Uses more CPU. Not saved." : "How far the normal map reaches. Not saved.";
             if (menu_nm_range == MENU_NM_RANGE_ALL) lang_snprintf(value, cap, "< 100%% >"); else lang_snprintf(value, cap, "< %d M >", (int)(menu_nm_range_m(menu_nm_range) + 0.5f));
             break;
         }
         case VROW_NM_AREA:
             *label = "AREA";
-            *note = "Width of the torch's bump cone. Not saved.";
+            *note = "Width of the torch's normal map cone. Not saved.";
             lang_snprintf(value, cap, "< %d%% >", (int)(menu_nm_area_pct(menu_nm_area) + 0.5f));
             break;
         case VROW_NM_FADE:
@@ -1132,6 +1133,21 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = "Share of the cone at full strength. Not saved.";
             lang_snprintf(value, cap, "< %d%% >", (int)(menu_nm_fade_pct(menu_nm_fade) + 0.5f));
             break;
+#if TORCH_C_DEBUG
+        case VROW_NM_MULTI:   /* F-TORCH-C-DEBUG */
+            *label = "NORMAL MAP PASSES";   /* the notes: her view, the wall at 70 degrees grazing, and the error against all eight passes (Cortana's sheet bump4_shot_adaptive.png, 70 deg wall, stand-in plate, host metric, unmeasured on SH-4; the numbers 0 / 0 / 49.3 / 68.5 % are Cortana's rerun, wall70_rerun.json in her bump4 rerun70 folder, 2026-11-30); OFF is the game's one light pass */
+            static const char *const names[MENU_NM_MULTI_STEPS] = { "OFF", "8 PASSES", "BEST 4", "BEST 2", "FIXED" };
+            static const char *const notes[MENU_NM_MULTI_STEPS] = {
+                "One light pass, as in the game. Next load.",
+                "Wall, 70 deg grazing: all eight passes. Error vs full 0 %. Next load.",
+                "Wall, 70 deg grazing: Nx2, NxNz-, NxNz+, Ny2. Error vs full 0 %. Next load.",
+                "Wall, 70 deg grazing: Nx2, NxNz-. Error vs full 49 %. Next load.",
+                "Wall, 70 deg grazing: Nx2 + Ny2. Error vs full 68 %. Next load." };
+            const int nm = menu_nm_multi >= 0 && menu_nm_multi < MENU_NM_MULTI_STEPS ? menu_nm_multi : 0;
+            *note = notes[nm];
+            lang_snprintf(value, cap, "< %s >", names[nm]);
+            break;
+#endif
         case VROW_NM_LOAD: {   /* last frame: pieces, nodes and list units against the caps */
             static char live[96];
             *label = "LOAD";
@@ -1850,10 +1866,9 @@ static int net_indicator(const page_t *p, const menu_net_view_t *v, const char *
     if (!word) return 0;
     md_net_shown = 1;
     const int bars = v->ind.state == NET_IND_ONLINE || v->ind.state == NET_IND_WAITING ? net_bars_lit(quality) : 0;   /* CONNECTING / LEAVING / LOST: no bars */
-    const int quiet = md_lobby && bars > 1;   /* #487: a good link in the LOBBY is quiet, word and bars MW_MUTE, no ping; a weak or lost one keeps its colour */
-    const uint32_t col = quiet ? MW_MUTE : net_q_colour(quality), txt = quiet ? MW_MUTE : bars == 0 && quality == NET_Q_BAD ? NET_DOT_BAD : bars == 1 ? MW_WARN : MW_WHITE;   /* lost: red, alone */
+    const int quiet = md_lobby && bars > 1;   /* #487, her order 2026-11-30: a good link in the LOBBY keeps its green dot and bars and its ping; only the text (ONLINE, link, ms) stays MW_MUTE; a weak or lost one keeps its colour */
+    const uint32_t col = net_q_colour(quality), txt = quiet ? MW_MUTE : bars == 0 && quality == NET_Q_BAD ? NET_DOT_BAD : bars == 1 ? MW_WARN : MW_WHITE;   /* lost: red, alone */
     const int base = md_lobby ? LOBBY_TITLE_Y : NET_IND_BASE;
-    if (quiet) ms = -1;
     char t[48];
     if (ms >= 0) lang_snprintf(t, sizeof(t), "%s  %s %d ms", word, net_link_word(v->link), ms); else lang_snprintf(t, sizeof(t), "%s", word);
     int r = md_lobby ? PANEL_VALUE_R : CARD_R - 8;
@@ -1861,7 +1876,6 @@ static int net_indicator(const page_t *p, const menu_net_view_t *v, const char *
     r -= NET_BARS_W + 8;
     mw_text_right(s, MW_FONT_SMALL, r + 1, base + 1, t, 0xff000000u, 100);   /* over a bright limb: a shadow, as the version */
     mw_text_right(s, MW_FONT_SMALL, r, base, t, txt, 100);
-    if (quiet) return r - tw(s, MW_FONT_SMALL, t, 100) - 4;   /* the mock: no dot on a quiet link */
     if (!net_blinks(v) || !((p->info->now / NET_BLINK_MS) & 1u)) net_dot(s, r - tw(s, MW_FONT_SMALL, t, 100) - 10, base - 5, col);
     return r - tw(s, MW_FONT_SMALL, t, 100) - 10 - 4;   /* the dot is 9 px wide */
 }
@@ -2112,6 +2126,7 @@ static void lobby_info(const page_t *p, const menu_net_view_t *v) {
     }
 }
 /* one player of the room's column: name, the slot stripe (0: none = team or armour hue), team 0 red / 1 blue / -1 none, ready 1 / 0 / -1 (this wire has no ready), bars lit 0..3 (0: no data) */
+#define LOBBY_NAME_DIM 0xffc6cdd4u   /* MW_MUTE lifted 60 % toward white: a dim name on a banner (Gouache 11-30) */
 typedef struct { const char *name; uint32_t stripe; int8_t team, ready; uint8_t host, you, bars; } lobby_pl_t;
 /* 3 bars 2 px wide, 4 px apart, 3 / 5 / 7 high, the left edge at right - 10 (Cortana's SPEC 1) */
 static void lobby_bars(const mw_sink_t *s, int right, int base, int lit) {
@@ -2148,18 +2163,22 @@ static void lobby_room(const page_t *p, const menu_t *m, const lobby_pl_t *pl, u
         if (i >= n) { s->rect(s->user, c.x, c.y, c.w, c.h, XP_LOBBY_OPEN_ARGB); continue; }
         const lobby_pl_t *q = &pl[i];
         s->rect(s->user, c.x, c.y, c.w, c.h, MW_CARD);
-        if (teams && q->team >= 0) {
-            const uint32_t hue = q->team ? MP_TEAM_BLUE : MP_TEAM_RED;
-            mw_grad(s, c.x, c.y, 420 - c.x, c.h, (100u << 24) | (hue & 0x00ffffffu), hue & 0x00ffffffu);
-            s->rect(s->user, c.x, c.y, 2, c.h, q->team ? MP_TEAM_HEAD_BLUE : MP_TEAM_HEAD_RED);
-        } else s->rect(s->user, c.x, c.y, 2, c.h, q->stripe);
+        {   /* the full banner (her b26 call, Gouache FINAL PASS 11-30): the slot colour (a team's hue, else the armour colour) as one wash across the whole card, alpha 150 at the left to 40 at the right; no strip, no outline.
+             * Legibility: the colour is scaled to a luma of 100 or less (same hue; a yellow turns olive), the red banner's own. A flat alpha 90 rect is the fallback if the gradient speckles on a TV. */
+            const uint32_t hue = teams && q->team >= 0 ? (q->team ? MP_TEAM_BLUE : MP_TEAM_RED) : q->stripe;
+            unsigned r = hue >> 16 & 255u, g = hue >> 8 & 255u, b = hue & 255u;
+            const unsigned luma = (r * 299u + g * 587u + b * 114u) / 1000u;
+            if (luma > 100u) { r = r * 100u / luma; g = g * 100u / luma; b = b * 100u / luma; }
+            const uint32_t rgb = r << 16 | g << 8 | b;
+            mw_grad(s, c.x, c.y, c.w, c.h, (150u << 24) | rgb, (40u << 24) | rgb);
+        }
         if (q->you) s->rect(s->user, c.x - 4, c.y, 1, c.h, MW_ACCENT);
         const int base = c.y + c.h - (c.h - 10) / 2 - 1;
-        mw_text_fit(s, MW_FONT_ITEM, c.x + 10, base, q->name, q->host || q->ready == 1 ? MW_WHITE : MW_MUTE, c.w - 110, rp, 80, 0);
+        mw_text_fit(s, MW_FONT_ITEM, c.x + 10, base, q->name, q->host || q->ready != 0 ? MW_WHITE : LOBBY_NAME_DIM, c.w - 110, rp, 80, 0);
         int right = c.x + c.w - 6;
         if (q->bars) { lobby_bars(s, right, base, q->bars); right -= 16; }
         const char *word = q->host ? "HOST" : q->ready == 1 ? "READY" : q->ready == 0 ? "NOT READY" : NULL;
-        if (word) mw_text_right(s, MW_FONT_SMALL, right, base, word, q->host ? MW_MUTE : q->ready ? MW_WHITE : MW_FAINT, 100);
+        if (word) mw_text_right(s, MW_FONT_SMALL, right, base, word, q->host ? MW_MUTE : q->ready == 1 ? MW_WHITE : MW_MUTE, 100);   /* NOT READY: MUTE on a banner (Gouache 11-30) */
     }
 }
 /* the room from what the page has: a PC host's roster past two players (menu_xp_roster: teams, no ready wire, no bars), else the view's plates (a DC-hosted room has the ready wire;
@@ -2596,8 +2615,8 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
                   "Could not reach the game list. Try REFRESH.";   /* one line for the player whatever the cause (a name that did not resolve too): the cause is the serial XPLIST row's error= */
         return 1;
     }
-    if (selected >= 2 && selected - 2 < (int)v->count && v->state != DB_LOADING) {
-        const directory_browser_row_t *r = &v->rows[selected - 2];
+    if (selected >= 1 && selected - 1 < (int)v->count && v->state != DB_LOADING) {
+        const directory_browser_row_t *r = &v->rows[selected - 1];
         /* Chupathingy's own words for a refusal (halo_join_reasons.h): the map by its name; a host past the newest version this console joins needs an update here
          * (JOIN_REASON_NEEDS_UPDATE), one below the lowest is "older" (HOST_OLDER), any other "another" (OTHER_VERSION: the reasons[] entry). */
         const crossplay_limits_t *lim = crossplay_limits();
@@ -2629,9 +2648,9 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
 static void page_mp_browser(page_t *p, const menu_t *m) {
     const directory_browser_view_t *v = menu_directory_view ? menu_directory_view() : NULL;
     const unsigned count = v && v->count <= DIRECTORY_BROWSER_ROWS ? v->count : 0;
-    list_item_t rows[DIRECTORY_BROWSER_ROWS + 2] = {{0}};
+    list_item_t rows[DIRECTORY_BROWSER_ROWS + 1] = {{0}};
     char slots[DIRECTORY_BROWSER_ROWS][8];
-    rows[0].label = "REFRESH"; rows[1].label = "DIRECT CONNECT";
+    rows[0].label = "REFRESH";
     /* #467: while the list is being fetched REFRESH is greyed (nothing to press), takes no bar (the ONLINE SETUP status row's rule) and its dots step. */
     const int busy = v && v->state == DB_LOADING;
     if (busy) rows[0].dim = LIST_DIM | LIST_BUSY;
@@ -2644,11 +2663,11 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
 #endif
     for (unsigned i = 0; i < count; ++i) {
         lang_snprintf(slots[i], sizeof slots[i], "%u/%u", v->rows[i].players, v->rows[i].capacity);
-        rows[i+2].label = v->rows[i].name;
-        rows[i+2].value = slots[i];
-        rows[i+2].dim = v->state != DB_READY || !v->rows[i].joinable ? LIST_DIM : 0;
+        rows[i+1].label = v->rows[i].name;
+        rows[i+1].value = slots[i];
+        rows[i+1].dim = v->state != DB_READY || !v->rows[i].joinable ? LIST_DIM : 0;
     }
-    const int selected = m->mp_row >= 0 && m->mp_row < (int)count + 2 ? m->mp_row : 0;
+    const int selected = m->mp_row >= 0 && m->mp_row < (int)count + 1 ? m->mp_row : 0;
     if (m->mp_kind == MP_KIND_LAN) mp_title(p, "LOCAL (LAN)", "JOIN", "CONNECTION LOST");   /* F-DC-HOST-BBA-LIST: the LAN's own list (src/net_lan_beacon.h) in the same page */
     else {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
@@ -2662,15 +2681,14 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
     mp_title(p, find_title(m), "JOIN", "CONNECTION LOST");
 #endif
     }
-    list_rows(p, rows, (int)count + 2, busy && selected == 0 ? -1 : selected);
+    list_rows(p, rows, (int)count + 1, busy && selected == 0 ? -1 : selected);
     card_t c = {0}; c.name = rows[selected].label;
     c.value = menu_mp_crossplay_on(m) ? "PC MATCHES" : "DREAMCAST MATCHES";
-    /* Direct connect is the fallback and always works from here: its own note wins. */
-    if (selected == 1) c.note = "Enter the host address and port.";
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
-    else if (public_list && public_browser_card(&c, v, selected, menu_directory_modem && menu_directory_modem(m), public_note, sizeof public_note)) { }
+    if (public_list && public_browser_card(&c, v, selected, menu_directory_modem && menu_directory_modem(m), public_note, sizeof public_note)) { }
+    else
 #endif
-    else if (!v || v->state == DB_IDLE) c.note = "Select REFRESH to find matches.";
+    if (!v || v->state == DB_IDLE) c.note = "Select REFRESH to find matches.";
     else if (v->state == DB_LOADING) c.note = "Finding matches...";
     else if (v->state == DB_EMPTY) c.note = "No compatible matches found.";
     else if (v->state == DB_STALE) c.note = "This list is out of date. Try REFRESH.";
@@ -2690,8 +2708,8 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
             lang_snprintf(diag_note,sizeof diag_note,"No list. Code %d. %s",(int)v->error,last);c.note=diag_note;
         }
 #endif
-    } else if (selected >= 2) {
-        const directory_browser_row_t *r = &v->rows[selected-2];
+    } else if (selected >= 1) {
+        const directory_browser_row_t *r = &v->rows[selected-1];
         c.value = r->map; c.note = r->players >= r->capacity ? "This match is full." :
             !r->joinable ? "This match is not available to join." : r->mode;
     } else c.note = "Check for available matches.";
@@ -2844,9 +2862,10 @@ static const char *online_setup_short(int *dim) {
 }
 #endif
 static void page_mp_hub(page_t *p, const menu_t *m) {
-    static const char *const names[MP_HUB_ROWS] = { "OFFLINE (BOTS)", "FIND MATCH", "CONSOLE LIST", "LOCAL (LAN)", "HEAD-TO-HEAD (IP)", "CUSTOMISE", "GAME OPTIONS" };
+    static const char *const names[MP_HUB_ROWS] = { "OFFLINE (BOTS)", "PLAY ONLINE", "FIND MATCH", "CONSOLE LIST", "LOCAL (LAN)", "HEAD-TO-HEAD (IP)", "CUSTOMISE", "GAME OPTIONS" };
     static const char *const notes[MP_HUB_ROWS] = {
         "You against bots on this console. No network.",   /* OFFLINE (BOTS): Gouache 11-05 */
+        "Host or join an online lobby.",   /* PLAY ONLINE (her 2026-11-30) */
         "Play people online.",   /* FIND MATCH: Gouache 11-07 */
         "Play consoles that have online setup.",   /* CONSOLE LIST: Gouache FINAL 2026-11-23 */
         "Consoles on the same network.", "One other console, by its address.",
@@ -2862,7 +2881,7 @@ static void page_mp_hub(page_t *p, const menu_t *m) {
     if (!gated) console_value = online_setup_short(&console_dim);
     if (console_value && !strcmp(console_value, "SET UP")) console_value = NULL;   /* v1d (Gouache FINAL): all well is a quiet row; beside a play row "SET UP" reads as an order. The ONLINE SETUP row on the page keeps it */
 #endif
-    const char *values[MP_HUB_ROWS] = { NULL, NULL, console_value, NULL, NULL, callsign, mpo_custom_any() ? "CUSTOM" : "DEFAULT" };
+    const char *values[MP_HUB_ROWS] = { NULL, NULL, NULL, console_value, NULL, NULL, callsign, mpo_custom_any() ? "CUSTOM" : "DEFAULT" };
     const int row = menu_mp_hub_row_of(m->mp_hub_row);
     begin(p, "MULTIPLAYER", 0, 0);
     int k = 0, custom_k = 0;
@@ -2877,6 +2896,35 @@ static void page_mp_hub(page_t *p, const menu_t *m) {
     net_indicator(p, &m->mp_net, "CONNECTION LOST");
     card_t c = { 0 };
     c.name = names[row]; c.value = values[row]; c.note = row == MP_HUB_CONSOLE && gated ? "Console matches are unavailable." : notes[row];
+    card_draw(p, &c);
+    footer(p, hints_select, 2, NULL, 0);
+}
+
+/* PLAY ONLINE (her 2026-11-30): CROSSPLAY ON / OFF (remembered) and GO ONLINE; nothing else. ON opens the Chupathingy list, OFF the console list. */
+static void page_mp_online(page_t *p, const menu_t *m) {
+    const int has = menu_mp_online_has_xplay(), first = has ? MP_ONLINE_XPLAY : MP_ONLINE_GO;
+    const int row = m->mp_online_row >= first && m->mp_online_row <= MP_ONLINE_GO ? m->mp_online_row : first;
+    const int on = menu_mp_online_xplay(m);
+    const int gated = !on && menu_console_list_gated && menu_console_list_gated();   /* no DIRDCE.CFG on a console setup disc: faint, A does nothing */
+    mp_title(p, "MULTIPLAYER", "PLAY ONLINE", "CONNECTION LOST");
+    if (has) list_row_ex(p, 0, "CROSSPLAY", on ? "ON" : "OFF", row == MP_ONLINE_XPLAY, LIST_ADJUST);
+    list_row_ex(p, MP_ONLINE_GO - first, "GO ONLINE", NULL, row == MP_ONLINE_GO, gated ? LIST_DIM | LIST_GATED : 0);
+    card_t c = { 0 };
+    if (row == MP_ONLINE_XPLAY) { c.name = "CROSSPLAY"; c.value = on ? "ON" : "OFF"; c.adjustable = 1; c.note = "Play with gamers on other platforms."; }
+    else { c.name = "GO ONLINE"; c.note = gated ? "Console matches are unavailable." : on ? "Host or join an online lobby. Powered by RetroNetPlay and Chupathingy." : "Host or join an online lobby."; }
+    card_draw(p, &c);
+    if (row == MP_ONLINE_XPLAY) footer(p, hints_adjust, 2, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
+}
+
+/* A room of more than MP_BIG_ROOM players asks first: the recommended most, the room's capacity, PROCEED or BACK (the cursor on BACK). */
+static void page_mp_big(page_t *p, const menu_t *m) {   /* the over-16 warning: her menu spec, in her words (docs/EXECUTIVEACTIONS.md, "Over-16 warning, her words"); the 16 and the sentence are hers; the number in her ## is the room's capacity (the server row's `capacity`, menu.c mp_big_cap), not the players in it now */
+    char text[256];
+    lang_snprintf(text, sizeof text, "The recommended maximum player count on Dreamcast is 16. You are about to join a %u player server and may experience some performance issues. Do you wish to proceed?", (unsigned)m->mp_big_cap);
+    mp_title(p, "MULTIPLAYER", "JOIN", "CONNECTION LOST");
+    list_row_ex(p, 0, "PROCEED", NULL, m->mp_big_cur == 0, 0);
+    list_row_ex(p, 1, "BACK", NULL, m->mp_big_cur == 1, 0);
+    card_t c = { 0 };
+    c.name = "BIG ROOM"; c.extra = text;
     card_draw(p, &c);
     footer(p, hints_select, 2, NULL, 0);
 }
@@ -2949,7 +2997,7 @@ static void page_mp_opt(page_t *p, const menu_t *m) {
         if (MPO_IS_DC(ids[i])) {
             video_row_text(m, (video_row_id_t)mpo_dc_rows[ids[i] - MPO_DC_BASE], &label, value, sizeof(value), &dc_note);
             flags = 0;   /* VIDEO's value text carries its own "< >" */
-            if (menu_fx_row_forced(mpo_dc_rows[ids[i] - MPO_DC_BASE])) { flags = LIST_DIM; dc_note = MENU_FX_OFF_NOTE; }   /* #354: PARTICLES / VEHICLE PARTICLES are not used in a match */
+            if (menu_fx_row_forced(mpo_dc_rows[ids[i] - MPO_DC_BASE])) { flags = LIST_DIM; dc_note = mpo_dc_rows[ids[i] - MPO_DC_BASE] == VROW_OBJECT_SHADOWS ? MENU_FOOT_CONES_NOTE : MENU_FX_OFF_NOTE; }   /* #354: PARTICLES / VEHICLE PARTICLES are not used in a match */
             if (mpo_dc_rows[ids[i] - MPO_DC_BASE] == VROW_OBJECT_SHADOWS) label = "SHADOWS";   /* the long value would shrink the label */
         } else if (ids[i] == MPO_SCORE_MIRROR) {
             label = mpo_score_label(mode);
@@ -4571,7 +4619,7 @@ static void page_video(page_t *p, const menu_t *m) {
         const int dbg_off = menu_dbg_row_locked(row_id);   /* MP ELF: a debug enhancement or cheat is off in a match (information rows stay) */
         if (dbg_off) { lang_snprintf(shown[r], sizeof(shown[r]), "OFF"); note = "Off in a match."; }
         const int fx_off = menu_fx_row_forced(row_id);   /* #354: dim, the saved value stays shown, one note */
-        if (fx_off) note = MENU_FX_OFF_NOTE;
+        if (fx_off) note = row_id == VROW_OBJECT_SHADOWS ? MENU_FOOT_CONES_NOTE : MENU_FX_OFF_NOTE;
         const int main_only = !fx_off && menu_pause_locked(m, row_id);   /* her order 2026-11-23: in a running game, the rows that need a load: dim, the saved value stays shown, one note */
         if (main_only) note = MENU_MAIN_ONLY_NOTE;
 #if PVR_FX_SUBSET
@@ -4900,6 +4948,8 @@ static int draw_page_body(const mw_sink_t *s, const menu_t *m, const menu_draw_i
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (m->page == PAGE_MP) { page_mp(&p, m); return 1; }   /* outside the menu_page_t list (menu.h) */
     if (m->page == PAGE_MP_HUB) { page_mp_hub(&p, m); return 1; }
+    if (m->page == PAGE_MP_ONLINE) { page_mp_online(&p, m); return 1; }
+    if (m->page == PAGE_MP_BIG) { page_mp_big(&p, m); return 1; }
     if (m->page == PAGE_MP_KIND) { page_mp_kind(&p, m); return 1; }
     if (m->page == PAGE_MP_BROWSER) { page_mp_browser(&p, m); return 1; }
     if (m->page == PAGE_MP_HOST) { page_mp_host(&p, m); return 1; }

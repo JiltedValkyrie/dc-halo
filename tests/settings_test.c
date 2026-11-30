@@ -772,7 +772,7 @@ int main(void) {
     {
         static const int v28_shadows[VIDEO_PRESETS] = { 0, VIDEO_SHADOW_SOFT, VIDEO_SHADOW_VOLUME_8, VIDEO_SHADOW_VOLUME };
         assert(video_preset_rows[0].object_shadows == VIDEO_SHADOW_FAIRY && video_preset_rows[1].object_shadows == VIDEO_SHADOW_MAP &&
-               video_preset_rows[2].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_preset_rows[3].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH);   /* 2026-10-24 */
+               video_preset_rows[2].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_preset_rows[3].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH);   /* 2026-10-24: the SAVED table (video_presets_v43), still ROCKFORT (HIGH) for Fidelity and Xtreme */
         for (int pr = 0; pr < VIDEO_PRESETS; pr++) {
             menu_init(&a);
             video_apply_preset(&a.video, pr);
@@ -817,7 +817,7 @@ int main(void) {
     {
         static const int presets[3] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_FIDELITY, VIDEO_PRESET_XTREME };
         assert(video_preset_rows[VIDEO_PRESET_PERFORMANCE].object_shadows == VIDEO_SHADOW_FAIRY && video_preset_rows[VIDEO_PRESET_DEFAULT].object_shadows == VIDEO_SHADOW_MAP &&
-               video_preset_rows[VIDEO_PRESET_FIDELITY].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_preset_rows[VIDEO_PRESET_XTREME].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH);
+               video_preset_rows[VIDEO_PRESET_FIDELITY].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_preset_rows[VIDEO_PRESET_XTREME].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH);   /* the SAVED table (v43): the current presets store SH4DOW MAP since 2026-11-30 */
         for (int k = 0; k < 3; k++) {
             menu_init(&a);
             video_apply_preset(&a.video, presets[k]);
@@ -1439,7 +1439,7 @@ int main(void) {
         }
         memcpy(old, blob, sizeof(old));
         {   /* 2026-11-15 (generation 2): a save of generation 1 (b6 .. b14) is ignored too: settings, lighting and controls are the defaults, the four non-settings kept, never a crash, the new generation written at the next save */
-            _Static_assert(SETTINGS_GENERATION == 3 && SETTINGS_MIN_GENERATION == 3, "the third generation (v44, her order 2026-11-20): every older save is dropped");
+            _Static_assert(SETTINGS_GENERATION == 4 && SETTINGS_MIN_GENERATION == 4, "the fourth generation (her order 2026-11-30, the shadow row, no migration): every older save is dropped");
             menu_t g1, d1; uint8_t one[SETTINGS_SIZE];
             memcpy(one, blob, sizeof(one)); one[SETTINGS_GEN_BYTE] = (uint8_t)(SETTINGS_GEN_MARK | 1u);
             assert(settings_generation(one, sizeof(one)) == 1);
@@ -1458,6 +1458,19 @@ int main(void) {
                 g1.dirty = d1.dirty; g1.unlocks = d1.unlocks; g1.played = d1.played; memcpy(g1.mp_name, d1.mp_name, sizeof(g1.mp_name)); g1.mp_armour = d1.mp_armour;
                 assert(!memcmp(&g1.video, &d1.video, sizeof(g1.video)) && !memcmp(&g1.controls, &d1.controls, sizeof(g1.controls)));
             }
+        }
+        {   /* 2026-11-30 (generation 4, the shadow row, no migration): a save of generation 3 (v44, b15 .. b26) is ignored: the shadow row and every other setting are the defaults (Balanced = SH4DOW MAP), the four non-settings kept */
+            menu_t g3, d3; uint8_t three[SETTINGS_SIZE];
+            memcpy(three, blob, sizeof(three)); three[SETTINGS_GEN_BYTE] = (uint8_t)(SETTINGS_GEN_MARK | 3u);
+            assert(settings_generation(three, sizeof(three)) == 3);
+            menu_init(&g3); menu_init(&d3);
+            g3.video.object_shadows = VIDEO_SHADOW_FOGGY_HILL;   /* the old Balanced pick must not survive */
+            assert(settings_apply_saved(&g3, three, sizeof(three)) == 1 && g3.dirty == 1 && d3.video.object_shadows == VIDEO_SHADOW_MAP);
+            assert(g3.played == 5 && g3.mp_armour == 7 && !memcmp(g3.mp_name, a.mp_name, sizeof(g3.mp_name)));
+            assert(!memcmp(&g3.controls, &d3.controls, sizeof(g3.controls)));
+            three[SETTINGS_GEN_BYTE] = (uint8_t)(SETTINGS_GEN_MARK | SETTINGS_GENERATION);
+            menu_init(&g3);
+            assert(settings_apply_saved(&g3, three, sizeof(three)) == 0);   /* this build's own generation loads as usual */
         }
         menu_init(&b);
         assert(settings_generation(old, SETTINGS_GEN_BYTE) == 0 && settings_apply_saved(&b, old, SETTINGS_SIZE_V39) == 1 && b.music_volume == d.music_volume);   /* a short save: generation 0 */
@@ -1619,6 +1632,15 @@ int main(void) {
 #if PVR_FX_SUBSET
         assert(b.video.fx_bloom_on == 1 && b.video.fx_rays_on == 1 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
 #endif
+    }
+    {   /* 2026-11-30: play uses the shadow map: Balanced, Fidelity and Xtreme store SH4DOW MAP, Performance keeps FAIRY; an old save loads as it is (her order: no migration) */
+        menu_t a, b; uint8_t blob[SETTINGS_SIZE];
+        menu_init(&a);
+        video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE);
+        settings_pack(&a, blob);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == video_preset_rows[VIDEO_PRESET_PERFORMANCE].object_shadows);
+        assert(video_preset_rows[VIDEO_PRESET_FIDELITY].object_shadows == VIDEO_SHADOW_MAP && video_preset_rows[VIDEO_PRESET_XTREME].object_shadows == VIDEO_SHADOW_MAP && video_preset_rows[VIDEO_PRESET_DEFAULT].object_shadows == VIDEO_SHADOW_MAP);
     }
     {   /* SETTINGS DIET (her order 2026-11-15): Balanced PARTICLES 96, REFLECTION DISTANCE 22 m (7.2 wu), VEHICLE PARTICLES 50 %; a save of the Balanced before it (70 %) reads
          * Balanced (50 %), a 70 % mix keeps 70 %; Performance unchanged */

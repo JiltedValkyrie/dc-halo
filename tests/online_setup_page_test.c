@@ -32,11 +32,10 @@ int main(void) {
     CHECK(menu_mp_page(PAGE_MP_SETUP));
     m.page = PAGE_MP_HUB; m.mp_hub_row = MP_HUB_OFFLINE;
     tap(&m, INPUT_DOWN);
-#if DCE_OPENCE
-    CHECK(m.mp_hub_row == MP_HUB_FIND);   /* FIND MATCH is shown in a crossplay image only */
-    tap(&m, INPUT_DOWN);
-#endif
-    CHECK(m.mp_hub_row == MP_HUB_CONSOLE && m.page == PAGE_MP_HUB);
+    CHECK(m.mp_hub_row == MP_HUB_ONLINE && m.page == PAGE_MP_HUB);   /* PLAY ONLINE, then GO ONLINE with CROSSPLAY OFF opens the console list */
+    tap(&m, INPUT_ACCEPT);
+    CHECK(m.page == PAGE_MP_ONLINE);
+    m.mp_online_row = MP_ONLINE_GO; m.mp_crossplay &= (uint8_t)~MENU_XPLAY_FIND;
     tap(&m, INPUT_ACCEPT);
     CHECK(m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_FIND && !menu_mp_crossplay_on(&m) && m.mp_kind_row == MP_KIND_SETUP && opens == 0);   /* CONSOLE LIST opens on ONLINE SETUP */
     tap(&m, INPUT_ACCEPT);
@@ -52,7 +51,9 @@ int main(void) {
     tap(&m, INPUT_DOWN);
     CHECK(m.mp_kind_row == MP_KIND_JOIN);   /* JOIN, HOST follow */
     tap(&m, INPUT_BACK);
-    CHECK(m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_CONSOLE);
+    CHECK(m.page == PAGE_MP_ONLINE && m.mp_online_row == MP_ONLINE_GO);
+    tap(&m, INPUT_BACK);
+    CHECK(m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_ONLINE);
     m.mp_hub_row = MP_HUB_CUSTOM;   /* GAME OPTIONS is the last row; the hub wraps to OFFLINE (BOTS) */
     tap(&m, INPUT_DOWN);
     CHECK(m.mp_hub_row == MP_HUB_OPTIONS);

@@ -1,6 +1,6 @@
 /* F-FLASH-TUNE (her order 2026-11-10): the flashlight tuning rows of SETTINGS > DEBUG > RENDER (dev and PARITYTEST images only), so the beam can be
  * compared in the game: BEAM (four ready shapes), CORE (full strength this far off the aim), EDGE (the light ends), REACH, AMBER, POWER. This session only: no HALOCFG byte, every
- * boot starts at the defaults, and the defaults are the release look (flashlight.h: SPOT C, 20 / 31 degrees, 5 wu (her pick 2026-11-20, #455; 14 / 22 / 6, her "Default C" of 2026-11-11, before); FLASHLIGHT_TINT_G / _B, FLASHLIGHT_STRENGTH),
+ * boot starts at the defaults, and the defaults are the release look (flashlight.h: SPOT C, 14 / 22 degrees, 6 wu: her "Default C" of 2026-11-11, back on 2026-11-30; the 20 / 31 / 5 of 2026-11-20 (#455) came bundled with the b40 bump, not her own pick); FLASHLIGHT_TINT_G / _B, FLASHLIGHT_STRENGTH),
  * so a release image and an untouched dev image draw the same beam. Portable, no dependencies (menu.c, menu_draw.c, level.c and the host tests read it).
  * A row holds a step relative to its default (video_t flash_tune, 0 = the default), so a zeroed video_t is the release look. */
 #ifndef DCE_FLASHLIGHT_TUNE_H
@@ -14,9 +14,9 @@ enum { FLT_CORE, FLT_EDGE, FLT_REACH, FLT_AMBER, FLT_POWER,
 #define FLT_STEPS_MAX 12
 typedef struct { uint8_t count, def; int16_t value[FLT_STEPS_MAX]; } flt_row_t;
 static const flt_row_t flt_rows[FLT_ROWS] = {
-    { 10, 7, { 6, 8, 10, 12, 14, 16, 18, 20, 24, 28 } },            /* CORE, degrees off the aim (default 20, #455; the tag: 20) */
-    { 12, 6, { 16, 18, 20, 22, 26, 30, 31, 35, 40, 45, 50, 60 } },  /* EDGE, degrees off the aim (default 31, SPOT C, #455; the tag: 45) */
-    { 7, 3, { 2, 3, 4, 5, 6, 7, 8 } },                              /* REACH, world units (default 5, SPOT C, #455; the tag: 6); the row shows metres */
+    { 10, 4, { 6, 8, 10, 12, 14, 16, 18, 20, 24, 28 } },            /* CORE, degrees off the aim (default 14, SPOT C of 2026-11-11, back 2026-11-30; the tag: 20) */
+    { 12, 3, { 16, 18, 20, 22, 26, 30, 31, 35, 40, 45, 50, 60 } },  /* EDGE, degrees off the aim (default 22, SPOT C of 2026-11-11, back 2026-11-30; the tag: 45) */
+    { 7, 4, { 2, 3, 4, 5, 6, 7, 8 } },                              /* REACH, world units (default 6, SPOT C of 2026-11-11, back 2026-11-30; the tag: 6); the row shows metres */
     { 7, 2, { 0, 50, 100, 150, 200, 300, 400 } },                   /* AMBER, % of the release tint (0 = the tag's white) */
     { 7, 3, { 25, 50, 75, 100, 125, 150, 200 } },                   /* POWER, % of FLASHLIGHT_STRENGTH (200 = the 0.85 before 2026-11-10) */
     { 7, 2, { 0, 10, 25, 50, 75, 100, 150 } },                      /* LAMP FILL, %: the lamps' soft light into a character's ambient at LAMPS and ROOM + LAMPS (default 25; ROOM's own fold is 50, unchanged) */
@@ -43,7 +43,7 @@ static inline int flt_move(int8_t *step, int row, int dir) {
 #define FLT_ANY (-1)
 enum { FLT_BEAM_XBOX, FLT_BEAM_SPOT_A, FLT_BEAM_SPOT_C, FLT_BEAM_SPOT_B, FLT_BEAMS };
 static const int16_t flt_beams[FLT_BEAMS][FLT_FLASH_ROWS] = {
-    { 20, 45, 6, FLT_ANY, FLT_ANY }, { 14, 30, 7, 50, 50 }, { 20, 31, 5, FLT_ANY, FLT_ANY },   /* SPOT C is the release look: 20 / 31 degrees, 5 wu since 2026-11-20 (#455; 14 / 22 / 6 from 2026-11-11 (its AMBER / POWER are the rows' 100 %); SPOT A: the look before, about (AMBER 50 % = 3/4 of its tint) */
+    { 20, 45, 6, FLT_ANY, FLT_ANY }, { 14, 30, 7, 50, 50 }, { 14, 22, 6, FLT_ANY, FLT_ANY },   /* SPOT C is the release look: 14 / 22 degrees, 6 wu (2026-11-11, back on 2026-11-30; 20 / 31 / 5 between, #455) (its AMBER / POWER are the rows' 100 %); SPOT A: the look before, about (AMBER 50 % = 3/4 of its tint) */
     { 10, 22, 4, FLT_ANY, FLT_ANY } };
 /* The shape the rows hold, -1 when they match none (the row reads CUSTOM). */
 static inline int flt_beam_of(const int8_t step[FLT_ROWS]) {

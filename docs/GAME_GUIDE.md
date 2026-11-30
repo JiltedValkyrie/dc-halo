@@ -61,7 +61,7 @@ shine.
 | Painted floor markings and the level's own scorches (campaign only) | off | the nearest 48 within 60 m | the nearest 48 within 60 m |
 | Flashlight on objects | on (no setting: ON everywhere, her spec 2026-11-12) | on (no setting) | on (no setting) |
 | Detail maps | 27 m | 49 m | 73 m |
-| Bridge screen bump (Pillar of Autumn nav screens, no menu row) | off | 9 m | 27 m |
+| Bridge screen normal map (Pillar of Autumn nav screens, no menu row) | off | 9 m | 27 m |
 | Object distance | 49 m | 49 m | 73 m |
 | Far props | On | On | On |
 | Enemies far away (campaign) | an enemy that is not fighting fades in from 244 m (fully drawn at 207 m) and is hidden past that until it fights you; past 168 m every enemy uses its simplest model; fighters and snipers draw to the fog | same | same |
@@ -75,7 +75,7 @@ shine.
 | Any texture, every preset | never wider than 256 px (the 512 px sky, Warthog and first-person hand maps load at 256) | same | same |
 | Character textures in cutscenes | stay at their normal size | up to 512 px for the main characters (the Master Chief, Cortana, Keyes, Johnson); everyone else, and any that do not fit, keep their normal size (256 px at most) | up to 512 px for the main characters, as Balanced |
 | Object lighting (a row on the Objects tab again, her order 2026-11-18, #437) | Room Lights | Room + Weapons | Room + Weapons |
-| Object shadows | Fairy (Rockfort (high) in cutscenes) | SH4DOW MAP | Rockfort (high) |
+| Object shadows | Fairy (Rockfort (high) in cutscenes) | SH4DOW MAP | SH4DOW MAP In MULTIPLAYER and FIREFIGHT the row is dim and every character gets the foot cones (Fairy), whatever you picked; your pick comes back in the campaign (her standing rule 2026-11-30, docs/EXECUTIVEACTIONS.md). |
 | Armour detail (the Chief's detail map) | off | on | on |
 | Anti-aliasing | off | 2X | 2X |
 | Moving beach surf (Silent Cartographer) | 1 wave layer | 2 | 2 |
@@ -84,7 +84,7 @@ shine.
 
 | Bloom, Godrays | off | off | on, on |
 | Diffraction (sun shafts, needs Godrays; her spec 2026-11-20) | off | off | on |
-| Bump (torch relief on the nine campaign maps, one regular bump pass; the flashlight and the player's gunfire light it; her spec 2026-11-20, one pass 2026-11-23; off keeps the original baked relief, on the soft one) | off | off | on |
+| NORMAL MAPS: Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map. The light comes from your flashlight and from the nearest muzzle flash of any shooter close by, enemies and allies included. Flashlight off and nobody firing: no effect. Up to 8 blended passes on a surface, 4 when the row is ON. Off: the baked relief as before. Takes effect at a load. (her spec 2026-11-20 and 2026-11-30; the release row lands with b27) | off | off | on |
 | Vignette | off (turned on reads Custom) | the player's (on by default) | the player's (on by default) |
 | Grain | the player's (on by default) | the player's (on by default) | the player's (on by default) |
 
@@ -440,7 +440,7 @@ MAIN MENU > MULTIPLAYER starts the multiplayer half: from disc 1 or 2 it asks fo
 
 | Row | What it does |
 |---|---|
-| FIND MATCH | crossplay discs only (the row is hidden on any other disc): public games from the crossplay servers: JOIN (the match list), HOST (not available yet) |
+| PLAY ONLINE | CROSSPLAY ON / OFF (remembered; the row only on a disc that offers the crossplay list) and GO ONLINE. ON opens FIND MATCH: public games from the crossplay servers, JOIN (the match list). OFF opens the console list below. A room of more than 16 players asks first (PROCEED / BACK, the cursor on BACK): 16 is the recommended most on Dreamcast |
 | CONSOLE LIST | internet matches between Dreamcast consoles that have online setup: ONLINE SETUP first (set up, check or renew it on the VMU; the row only on a disc that offers it), JOIN (the match list: REFRESH, DIRECT CONNECT, the open matches; a listed match shows no address), HOST (SET UP MATCH, no bots; lists your match, needs the online setup on a VMU). Faint, with "Console matches are unavailable.", on a disc with no online setup file |
 | LOCAL (LAN) | consoles on the same network: CROSSPLAY (NONE: Dreamcast consoles only, bots and every map; PC: no bots, only maps PC players have; saved, its own), JOIN (the match list: REFRESH, DIRECT CONNECT = type the other console's address, and the open matches a host on your network sends once a second; a broadband console only, a phone line has no LAN), HOST (SET UP MATCH; the HOST page shows this console's address on your network) |
 | HEAD-TO-HEAD (IP) | one other console by its address: ADDRESS, PORT, JOIN, HOST (SET UP MATCH; the HOST page asks your router, then a public address service, for your public address) |

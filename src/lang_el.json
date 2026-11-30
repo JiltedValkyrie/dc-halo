@@ -6,6 +6,46 @@
    "tr": "ΠΑΙΧΝΙΔΙ"
   },
   {
+   "text": "BIG ROOM",
+   "tr": "ΜΕΓΑΛΟ ΔΩΜΑΤΙΟ"
+  },
+  {
+   "text": "GO ONLINE",
+   "tr": "ΣΥΝΔΕΣΗ ONLINE"
+  },
+  {
+   "text": "Host or join an online lobby.",
+   "tr": "Δημιουργήστε ή μπείτε σε online λόμπι."
+  },
+  {
+   "text": "Host or join an online lobby. Powered by RetroNetPlay and Chupathingy.",
+   "tr": "Δημιουργήστε ή μπείτε σε online λόμπι. Με RetroNetPlay και Chupathingy."
+  },
+  {
+   "text": "Play with gamers on other platforms.",
+   "tr": "Παίξτε με gamers σε άλλες πλατφόρμες."
+  },
+  {
+   "text": "PLAY ONLINE",
+   "tr": "ΠΑΙΞΕ ONLINE"
+  },
+  {
+   "text": "PROCEED",
+   "tr": "ΣΥΝΕΧΕΙΑ"
+  },
+  {
+   "text": "The recommended maximum player count on Dreamcast is 16. You are about to join a %u player server and may experience some performance issues. Do you wish to proceed?",
+   "tr": "Ο προτεινόμενος μέγιστος αριθμός παικτών στο Dreamcast είναι 16. Πρόκειται να μπείτε σε διακομιστή με %u παίκτες και μπορεί να έχετε προβλήματα απόδοσης. Θέλετε να συνεχίσετε;"
+  },
+  {
+   "text": "NORMAL MAPS",
+   "tr": "NORMAL MAPS"
+  },
+  {
+   "text": "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map.",
+   "tr": "Συνδυασμένα περάσματα προσομοιώνουν σύνθετες λεπτομέρειες επιφάνειας όταν μια δυναμική πηγή φωτός πέφτει σε επιφάνεια με normal map."
+  },
+  {
    "text": "No limit",
    "tr": "Χωρίς όριο"
   },
@@ -4054,6 +4094,10 @@
    "tr": "Dreamcast SDK"
   },
   {
+   "text": "Dreamcast Server Hosting by",
+   "tr": "Φιλοξενία διακομιστή Dreamcast από"
+  },
+  {
    "text": "Dreamcast consoles only. Bots and every map.",
    "tr": "Μόνο κονσόλες Dreamcast. Bots και κάθε χάρτης."
   },
@@ -4364,10 +4408,6 @@
   {
    "text": "Enter a friend's FRIEND ID (on their PROFILE page) to add them as a recruit. Up to %u friends.",
    "tr": "Βάλτε το FRIEND ID ενός φίλου (στη σελίδα PROFILE) για να τον προσθέσετε. Έως %u φίλοι."
-  },
-  {
-   "text": "Enter the host address and port.",
-   "tr": "Βάλτε τη διεύθυνση και τη θύρα του host."
   },
   {
    "text": "Entry one. Medic. I write",
@@ -5910,8 +5950,8 @@
    "tr": "Σκληρός σαν καρφί."
   },
   {
-   "text": "Software self shadow mapping on nearby characters.",
-   "tr": "Αυτοσκίαση με χάρτες σκιάς μέσω λογισμικού στους κοντινούς χαρακτήρες."
+   "text": "Soft shadows under the nearest characters and vehicles.",
+   "tr": "Απαλές σκιές κάτω από τους πλησιέστερους χαρακτήρες και οχήματα."
   },
   {
    "text": "Harder waves pay more. Points x%d.%02d.",
@@ -8718,8 +8758,8 @@
    "tr": "Nessa Ferreira-Boyd, μηχανικός,"
   },
   {
-   "text": "Networking",
-   "tr": "Δικτύωση"
+   "text": "Contributors",
+   "tr": "Συνεισφέροντες"
   },
   {
    "text": "Never be your enemy.",
@@ -9096,6 +9136,10 @@
   {
    "text": "Not used in MULTIPLAYER and FIREFIGHT.",
    "tr": "Δεν χρησιμοποιείται σε MULTIPLAYER και FIREFIGHT."
+  },
+  {
+   "text": "Always foot cones in MULTIPLAYER and FIREFIGHT.",
+   "tr": "Πάντα κώνοι στα πόδια σε MULTIPLAYER και FIREFIGHT."
   },
   {
    "text": "Noted. Moving on.",

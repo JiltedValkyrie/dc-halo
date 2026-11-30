@@ -63,6 +63,9 @@ class FontStamp(unittest.TestCase):
         for p in ("tools/assets/convert_fonts.py", "tools/assets/halotags.py", "src/menu_widgets.h"):
             self.assertIn(p, s["inputs"])
         self.assertTrue(any(p.startswith("third_party/saira-semi-condensed/") for p in s["inputs"]))
+        for p in ("src/lang_ja.json", "src/lang_el.json", "third_party/ibm-plex-sans-jp/IBMPlexSansJP-Medium-subset.ttf",
+                  "third_party/ibm-plex-sans-greek/IBMPlexSans-Medium-subset.ttf"):   # Parity 2026-11-29: the JA / EL paks follow their text and font
+            self.assertIn(p, s["inputs"])
 
 
 class StageHook(unittest.TestCase):

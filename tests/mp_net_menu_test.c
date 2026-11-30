@@ -376,7 +376,7 @@ int main(void) {
     lan_beacon_encode(w, &hb); mock_lan_push(IPS[1], w, LAN_BEACON_BYTES); frames(200);
     const net_match_t pm = { 1, 4, 1, 25, 3u, 0x12345678u };
     mock_cur = 1; CHECK(net_play_host(&peer, build_hash(), &pm, &PEER, 0) == 0); frames(100);
-    m.mp_row = 2; CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_JOIN && m.mp_join_listed);
+    m.mp_row = 1; CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_JOIN && m.mp_join_listed);
     frames(1500);
     CHECK(m.mp_net.status == NET_PLAY_JOINED && m.mp_net.match.map == 4 && m.mp_net.match.gametype == 1 && m.mp_net.match.score == 25 && st_peer == NET_PLAY_JOINED);
     CHECK(mock_lan_closes == c0 + 1 && !mock_lan_on);   /* the list's socket went with the walk */
@@ -386,9 +386,10 @@ int main(void) {
     /* JOIN: the address is typed; the default (192.168.001.000) is no host, so JOIN does nothing; a digit over 255 reads 255 */
     reset(0);
     m.page = PAGE_MP_KIND; m.mp_kind_row = MP_KIND_JOIN;
-    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_BROWSER);   /* LOCAL (LAN): the list first (F-DC-HOST-BBA-LIST); DIRECT CONNECT is the typed address */
-    tap(INPUT_DOWN);
-    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_JOIN && m.mp_join_row == MP_JOIN_ADDRESS && mock_opens[0] == 0);
+    CHECK(tap(INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_BROWSER);   /* LOCAL (LAN): the list first (F-DC-HOST-BBA-LIST); the typed address is HEAD-TO-HEAD (IP)'s JOIN */
+    CHECK(tap(INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_KIND);
+    m.page = PAGE_MP_JOIN; m.mp_join_row = MP_JOIN_ADDRESS; m.mp_join_edit = 0; m.mp_join_listed = 0;   /* the typed-address page as DIRECT CONNECT opened it (the join page walk below is unchanged); HEAD-TO-HEAD (IP) reaches it with its own HOST row (menu_mp_join_rows) */
+    CHECK(m.page == PAGE_MP_JOIN && m.mp_join_row == MP_JOIN_ADDRESS && mock_opens[0] == 0);
     CHECK(menu_mp_join_ip(&m) == 0 && menu_mp_join_port(&m) == NET_PORT_DEFAULT);
     tap(INPUT_UP); tap(INPUT_UP); CHECK(m.mp_join_row == MP_JOIN_PORT); tap(INPUT_DOWN); CHECK(m.mp_join_row == MP_JOIN_GO);
     CHECK(tap(INPUT_ACCEPT) == MENU_MOVE && mock_opens[0] == 0 && popup(MENU_POP_JOIN, "The address is not valid. Check all four numbers."));

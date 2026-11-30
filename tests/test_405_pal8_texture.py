@@ -89,7 +89,7 @@ class Game(unittest.TestCase):
         for bank4 in (hud, dossier, subs):
             self.assertFalse(lo <= bank4 * 16 <= hi, bank4)                        # the 4 bit banks in a level sit in 8 bit bank 1
         self.assertIn("bank 3 (768..1023) the one pak texture of fmt 4 a map may hold (#405", read("src/sun_glow.h"))
-        self.assertEqual(len(re.findall(r"8BPP_PAL\(", self.level)), 2)            # the sun ramp and this: no third 8 bit user to collide with (the C pass's palettes went with it, her 2026-11-23)
+        self.assertEqual(len(re.findall(r"8BPP_PAL\(", self.level)), 3)            # the sun ramp, this, and the NORMAL MAPS multi-pass's one palette (b27, bank 3 on a10 / c20 only: no volume light there; tests/test_torch_c_palette.py pins it)
 
 
 if __name__ == "__main__":

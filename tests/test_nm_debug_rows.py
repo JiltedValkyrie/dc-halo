@@ -2,6 +2,7 @@
 AZIMUTH, MATERIAL, FLIP MATERIAL and CLEAR FLIPS went with the C pass (they turned its grey terms). The pins keep the rows dev-only (PVR_FX_LIVE), unsaved, with the release's numbers as the defaults
 (AREA 75 %, FADE 50 %: her "80 / 50" read, the Lead's call 2026-11-23, one word to change), and the release build the same code as before (every NM_ macro is the plain constant there). Each pin is a function
 of the source text, so a mutation (the thing broken) makes it fail: the mutation tests run the same pin over a damaged copy."""
+import os
 import math
 import re
 import unittest
@@ -92,7 +93,7 @@ class ReleaseIsTheOldCode(unittest.TestCase):
 
 class Rows(unittest.TestCase):
     def test_rows_tab_and_notes(self):
-        for row in ("VROW_NM_RANGE", "VROW_NM_AREA", "VROW_NM_FADE", "VROW_NM_LOAD"):
+        for row in ("VROW_NM_RANGE", "VROW_NM_AREA", "VROW_NM_FADE", "VROW_NM_LOAD", "VROW_NM_MULTI"):
             self.assertIn(row, MH)
             self.assertIn(row, MENU)
             self.assertIn("case " + row + ":", DRAW)
@@ -100,10 +101,9 @@ class Rows(unittest.TestCase):
             for text in (MH, MENU, DRAW):
                 self.assertNotIn(gone, text)
         self.assertIn("VIDEO_TAB_NORMAL", MH)
-        self.assertIn('"BUMP"', DRAW)
-        self.assertNotIn('"NORMAL",', DRAW.split("PVR_FX_TAB_NAMES", 2)[1][:80])
-        self.assertIn("PVR_FX_TAB_COUNTS 11, 7, 4,", MENU)
-        self.assertIn('*label = "BUMP"; *note = "Fine surface relief in torch light. Applies on next load."', DRAW)   # the player's row (EFFECTS)
+        self.assertIn('"NORMAL",', DRAW.split("PVR_FX_TAB_NAMES", 2)[1][:80])   # her 2026-11-30: not a bump map, the tab says NORMAL
+        self.assertIn("#define PVR_FX_BUMP_COUNTS 11, 7, 5,", MENU)
+        self.assertIn('*label = "NORMAL MAPS"; *note = "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map."', DRAW)   # the player's row (EFFECTS)
 
     def test_nothing_is_saved_and_release_resets(self):
         for name in ("settings.c", "settings.h", "save.c", "save.h"):
@@ -140,8 +140,18 @@ class Level(unittest.TestCase):
         self.assertFalse(no_per_frame_print_pin(LEVEL.replace("!(torch_cells_logged & 64) && ", "")))   # mutation: the once-guard gone
         self.assertIn("torch_cells_logged = 0;", LEVEL)   # the level load resets the bits (64 with them)
 
-    def test_the_c_pass_is_gone(self):
-        for gone in ("torch_c_cell", "torch_c_list", "NM_AZIMUTH_DOWN", "NM_SLOT_FLIP", "dbg_flip", "nm_probe_tri", "menu_nm_probe", "menu_nm_azimuth"):
+    def test_the_c_pass_is_debug_only(self):   # F-TORCH-C-DEBUG: the ROW is debug only (TORCH_C_DEBUG = TORCH_BUMP && PVR_FX_LIVE); since b27 the ENGINE (TORCH_C = TORCH_BUMP && PVR_FX_SUBSET) is in the release tier, the NORMAL MAPS row ON = BEST 4
+        self.assertIn("#define TORCH_C_DEBUG (TORCH_BUMP && PVR_FX_LIVE)", open(os.path.join(os.path.dirname(__file__), "..", "src", "pvr_fx.h"), encoding="utf-8").read())
+        for name in ("static void __attribute__((noinline)) torch_c_cell(", "static const torch_c_list_t torch_c_list[]", "static int torch_c_bake("):
+            a = LEVEL.index(name)
+            self.assertTrue(LEVEL.rfind("#if TORCH_C\n", 0, a) > LEVEL.rfind("#endif", 0, a), name)   # inside an open #if TORCH_C
+        self.assertIn("const int nm_mode = menu_nm_multi;", LEVEL)
+        self.assertIn("torch_c_on = nm_mode != 0;", LEVEL)
+        self.assertIn("if (!menu_dev_image) menu_nm_multi = MENU_NM_MULTI_DEFAULT;", MENU)   # a debug image without DEBUG MODE runs the release value (BEST 4); a release image has no row at all (TORCH_C_DEBUG)
+        self.assertIn("#if TORCH_C_DEBUG", MENU[MENU.index("#define PVR_FX_BUMP_ROWS") - 200:MENU.index("#define PVR_FX_BUMP_ROWS")])
+        self.assertIn("VROW_NM_LOAD, VROW_NM_MULTI },", MENU)
+        self.assertNotIn("3276, -1", LEVEL[LEVEL.index("torch_c_list[] = {"):LEVEL.index("torch_c_list[] = {") + 400])   # F82's monitors bump is not on the list
+        for gone in ("NM_AZIMUTH_DOWN", "NM_SLOT_FLIP", "dbg_flip", "nm_probe_tri", "menu_nm_probe", "menu_nm_azimuth"):
             self.assertNotIn(gone, LEVEL, gone)
 
     def test_alignment_and_maths_lines(self):

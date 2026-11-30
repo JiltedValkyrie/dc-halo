@@ -42,14 +42,14 @@ class FlashlightTests(unittest.TestCase):
     def test_tuning_rows_are_dev_only_and_never_saved(self):
         """F-FLASH-TUNE (her order 2026-11-10): the DEBUG > RENDER flashlight rows. Defaults = the release look, no save byte, the campaign's dev images only."""
         tune = (ROOT / "src/flashlight_tune.h").read_text(encoding="utf8")
-        self.assertIn("{ 10, 7, { 6, 8, 10, 12, 14, 16, 18, 20, 24, 28 } },", tune)   # default 20 degrees (her pick 2026-11-20, #455)
-        self.assertIn("{ 12, 6, { 16, 18, 20, 22, 26, 30, 31, 35, 40, 45, 50, 60 } },", tune)   # default 31 degrees (SPOT C, her pick 2026-11-20, #455; 22 from #295 before)
-        self.assertIn("{ 14, 30, 7, 50, 50 }, { 20, 31, 5, FLT_ANY, FLT_ANY },", tune)
-        self.assertIn("{ 7, 3, { 2, 3, 4, 5, 6, 7, 8 } },", tune)   # default reach 5 wu (#455)
+        self.assertIn("{ 10, 4, { 6, 8, 10, 12, 14, 16, 18, 20, 24, 28 } },", tune)   # default 14 degrees (SPOT C of 2026-11-11, back on 2026-11-30)
+        self.assertIn("{ 12, 3, { 16, 18, 20, 22, 26, 30, 31, 35, 40, 45, 50, 60 } },", tune)   # default 22 degrees (SPOT C, back on 2026-11-30; the 31 of #455 was bundled with the b40 bump)
+        self.assertIn("{ 14, 30, 7, 50, 50 }, { 14, 22, 6, FLT_ANY, FLT_ANY },", tune)
+        self.assertIn("{ 7, 4, { 2, 3, 4, 5, 6, 7, 8 } },", tune)   # default reach 6 wu (back on 2026-11-30)
         self.assertIn("enum { FLT_BEAM_XBOX, FLT_BEAM_SPOT_A, FLT_BEAM_SPOT_C, FLT_BEAM_SPOT_B, FLT_BEAMS };", tune)   # SPOT C the default (step 0, #295); SPOT A a choice
         head = (ROOT / "src/flashlight.h").read_text(encoding="utf8")
-        for line in ("#define FLASHLIGHT_RADIUS 5.0f", "#define FLASHLIGHT_COS2_OUTER 0.734736f", "#define FLASHLIGHT_COS2_INNER 0.883022f"):
-            self.assertIn(line, head)   # SPOT C is the release look: 20 / 31 degrees, 5 wu (her pick 2026-11-20, #455)
+        for line in ("#define FLASHLIGHT_RADIUS 6.0f", "#define FLASHLIGHT_COS2_OUTER 0.859670f", "#define FLASHLIGHT_COS2_INNER 0.941474f"):
+            self.assertIn(line, head)   # SPOT C is the release look: 14 / 22 degrees, 6 wu (back on 2026-11-30)
         self.assertNotIn("#include <sh4zam", tune)   # portable: menu.c and the host menu tests read it
         settings = (ROOT / "src/settings.c").read_text(encoding="utf8")
         self.assertNotIn("flash_tune", settings)

@@ -161,16 +161,16 @@ static void setup(menu_t *m) {
     tick(m);CHECK(link_state==NET_L_STARTING);
     for(unsigned i=0;i<3;i++) { tick(m); }
     CHECK(link_state==NET_L_STARTING);
-    /* F-NET-STARTING-REFUSAL: the hub's FIND MATCH (native admission on) is refused while the held link dials; the pop-up says so and the value does not flip. */
-    m->page=PAGE_MP_HUB;m->mp_hub_row=MP_HUB_FIND;
-    CHECK(!m->mp_native);tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_HUB);CHECK(!m->mp_native && !m->dirty && says(m,MENU_POP_CONNECTING,STILL_CONNECTING));dismiss(m);
+    /* F-NET-STARTING-REFUSAL: the PLAY ONLINE's GO ONLINE with CROSSPLAY ON (native admission on) is refused while the held link dials; the pop-up says so and the value does not flip. */
+    m->page=PAGE_MP_ONLINE;m->mp_online_row=MP_ONLINE_GO;m->mp_crossplay|=MENU_XPLAY_FIND;   /* PLAY ONLINE > GO ONLINE, CROSSPLAY ON */
+    CHECK(!m->mp_native);tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_ONLINE);CHECK(!m->mp_native && !m->dirty && says(m,MENU_POP_CONNECTING,STILL_CONNECTING));dismiss(m);
     link_state=NET_L_UP;   /* the bring-up has finished: STARTING -> UP */
     CHECK(!m->mp_native);tap(m,INPUT_ACCEPT);CHECK(m->mp_native && !m->dirty && m->page==PAGE_MP_KIND && m->mp_kind==MP_KIND_FIND);
     m->mp_kind_row=MP_KIND_HOST;tap(m,INPUT_DOWN);CHECK(m->page==PAGE_MP_KIND && m->mp_kind_row==MP_KIND_JOIN && !active);   /* #483: FIND MATCH has no HOST row: a stale one is JOIN */
     m->page=PAGE_MP;m->mp_row=MP_ROW_START;tap(m,INPUT_ACCEPT);
     CHECK(m->page==PAGE_MP && !active); /* stale setup cannot bypass native-host guard */
     m->page=PAGE_MP_KIND;m->mp_kind_row=MP_KIND_JOIN;tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_BROWSER);
-    tap(m,INPUT_DOWN);tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_JOIN);
+    m->page=PAGE_MP_JOIN;m->mp_join_row=MP_JOIN_ADDRESS;m->mp_join_edit=0;m->mp_join_listed=0;   /* the typed address: the list no longer has a DIRECT CONNECT row (her 2026-11-30), the test enters the page itself */
 }
 static void finish(menu_t *m) {
     menu_net_leave();tick(m);while(data_job)tick(m);
@@ -220,6 +220,7 @@ int main(int argc,char **argv) {
 
     setup(&m);data_ticks=50;CHECK(menu_net_join(&m)==0);CHECK(generation>first);
     tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_KIND && cancelled && data_job);
+    tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_ONLINE);
     tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_HUB);
     tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_LEAVE);
     m.mp_leave_row=MP_LEAVE_DISCONNECT;tap(&m,INPUT_ACCEPT);
@@ -231,7 +232,7 @@ int main(int argc,char **argv) {
 
     /* LOCAL cannot escape an active native arena; Back cancels its deferred launch. */
     setup(&m);data_ticks=50;CHECK(menu_net_join(&m)==0);
-    tap(&m,INPUT_BACK);tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_HUB && active);
+    tap(&m,INPUT_BACK);tap(&m,INPUT_BACK);tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_HUB && active);   /* KIND, PLAY ONLINE, the hub */
     m.mp_hub_row=MP_HUB_LAN;tap(&m,INPUT_ACCEPT);CHECK(m.page==PAGE_MP_KIND && m.mp_kind==MP_KIND_LAN);
     m.page=PAGE_MP;m.mp_map=m.mp_type=0;m.mp_score=0;m.mp_row=MP_ROW_START;tap(&m,INPUT_ACCEPT);
     CHECK(m.mp_start_wait==1 && !m.launch_level && active);

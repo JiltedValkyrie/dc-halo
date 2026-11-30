@@ -6,6 +6,46 @@
    "tr": "ゲーム"
   },
   {
+   "text": "BIG ROOM",
+   "tr": "大人数ルーム"
+  },
+  {
+   "text": "GO ONLINE",
+   "tr": "オンラインへ"
+  },
+  {
+   "text": "Host or join an online lobby.",
+   "tr": "オンラインロビーを作成または参加します。"
+  },
+  {
+   "text": "Host or join an online lobby. Powered by RetroNetPlay and Chupathingy.",
+   "tr": "オンラインロビーを作成または参加します。RetroNetPlayとChupathingy提供。"
+  },
+  {
+   "text": "Play with gamers on other platforms.",
+   "tr": "他のプラットフォームのゲーマーと遊べます。"
+  },
+  {
+   "text": "PLAY ONLINE",
+   "tr": "オンラインで遊ぶ"
+  },
+  {
+   "text": "PROCEED",
+   "tr": "進む"
+  },
+  {
+   "text": "The recommended maximum player count on Dreamcast is 16. You are about to join a %u player server and may experience some performance issues. Do you wish to proceed?",
+   "tr": "Dreamcastでの推奨最大人数は16人です。%u人のサーバーに参加しようとしています。動作が重くなることがあります。続けますか？"
+  },
+  {
+   "text": "NORMAL MAPS",
+   "tr": "法線マップ"
+  },
+  {
+   "text": "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map.",
+   "tr": "ブレンドされたパスが、動的な光源が法線マップを持つ面に当たったときの複雑な表面の細部を再現します。"
+  },
+  {
    "text": "No limit",
    "tr": "制限なし"
   },
@@ -1622,10 +1662,6 @@
    "tr": "フレンドIDを入力して仲間に加える。PROFILEページで確認。上限%u人。"
   },
   {
-   "text": "Enter the host address and port.",
-   "tr": "ホストのアドレスとポートを入力。"
-  },
-  {
    "text": "Escape the Pillar of Autumn.",
    "tr": "Pillar of Autumnから脱出する。"
   },
@@ -2130,8 +2166,8 @@
    "tr": "回線切断中。お待ちください。"
   },
   {
-   "text": "Software self shadow mapping on nearby characters.",
-   "tr": "近くのキャラクターにソフトウェアでセルフシャドウマッピング。"
+   "text": "Soft shadows under the nearest characters and vehicles.",
+   "tr": "近くのキャラクターと乗り物の下にやわらかい影を落とします。"
   },
   {
    "text": "Harder waves pay more. Points x%d.%02d.",
@@ -3000,6 +3036,10 @@
   {
    "text": "Not used in MULTIPLAYER and FIREFIGHT.",
    "tr": "MULTIPLAYER と FIREFIGHT では使われません。"
+  },
+  {
+   "text": "Always foot cones in MULTIPLAYER and FIREFIGHT.",
+   "tr": "MULTIPLAYER と FIREFIGHT では常に足元のコーンです。"
   },
   {
    "text": "Nothing changes.",
@@ -7439,6 +7479,10 @@
    "tr": "Dreamcast SDK"
   },
   {
+   "text": "Dreamcast Server Hosting by",
+   "tr": "Dreamcast サーバー提供"
+  },
+  {
    "text": "Drinks are on me, Chief.",
    "tr": "一杯おごるよ、Chief。"
   },
@@ -10791,8 +10835,8 @@
    "tr": "Nessa Ferreira-Boyd、技師、"
   },
   {
-   "text": "Networking",
-   "tr": "ネットワーク"
+   "text": "Contributors",
+   "tr": "協力"
   },
   {
    "text": "Never be your enemy.",

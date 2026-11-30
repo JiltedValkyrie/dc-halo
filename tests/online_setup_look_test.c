@@ -44,7 +44,7 @@ static void draw(const char *name, int page, int state, int ind, int trying, int
     const mw_sink_t sink = { NULL, rect, text, width, NULL, NULL, NULL, NULL };
     const menu_draw_info_t info = { 1, 0, 0, 1, 1, 0, 0, "v0.5.5 Build 8 (host)", "", NULL, 1 };
     menu_init(&m);
-    m.page = (menu_page_t)page; m.mp_hub_row = MP_HUB_CONSOLE; m.mp_leave_row = MP_LEAVE_STAY;
+    m.page = (menu_page_t)page; m.mp_hub_row = MP_HUB_ONLINE; m.mp_leave_row = MP_LEAVE_STAY;
     m.mp_net.ind.state = (uint8_t)ind; m.mp_net.ind.quality = NET_Q_GOOD; m.mp_net.ind.ping_ms = NET_PING_NONE; m.mp_net.trying = (uint8_t)trying; m.mp_net.lost = (uint8_t)lost;
     memset(&view, 0, sizeof view);
     view.state = (uint8_t)state; view.unit = 1; view.needed = 2; view.why = why_next;
@@ -139,8 +139,8 @@ int main(void) {
         draw(hub[i].value, PAGE_MP_KIND, hub[i].state, NET_IND_NONE, 0, 0);
         CHECK(has(hub[i].value) && has("CONSOLE LIST") && has("JOIN") && has("HOST") && !has("CROSSPLAY"));
         draw(hub[i].value, PAGE_MP_HUB, hub[i].state, NET_IND_NONE, 0, 0);
-        CHECK(!has("ONLINE SETUP") && (hub[i].hub_word[0] ? has(want) : !has("SET UP")) && has("CUSTOMISE SPARTAN") && has("GAME OPTIONS DEFAULT"));   /* v1d: SET UP is blank on the hub row, the page row above keeps it */
-        if (strcmp(hub[i].hub_word, "CHECK")) CHECK(!has("CONSOLE LIST CHECK"));   /* RENEW and NOT SET UP never read CHECK */
+        CHECK(!has("ONLINE SETUP") && !has("CONSOLE LIST") && has("PLAY ONLINE") && has("CUSTOMISE SPARTAN") && has("GAME OPTIONS DEFAULT"));   /* the hub carries no console status any more (her 2026-11-30): PLAY ONLINE is one plain row */
+        (void)want;
     }
 
     /* LEAVE: A SELECT, B CANCEL and the version; no UP/DOWN hint */

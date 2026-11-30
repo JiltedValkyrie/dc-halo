@@ -424,7 +424,7 @@ int main(int argc, char **argv) {
     }
     /* --- the two longest shadow notes (MENU_WORDING.md G3, 2026-11-03; SH4DOW-DC's copyright moved to the credits) end whole over their last two lines, inside the card, at 4:3 and wide:
      * ROCKFORT (LOW) (stored 10) and SH4DOW MAP (13; YOKOSUKA retired) */
-    static const struct { int value; const char *end; } long_notes[2] = { { 10, "softly shade their own bodies." }, { VIDEO_SHADOW_MAP, "nearby characters." } };
+    static const struct { int value; const char *end; } long_notes[2] = { { 10, "softly shade their own bodies." }, { VIDEO_SHADOW_MAP, "characters and vehicles." } };   /* the note since 2026-11-30 is short; the row is still checked at 4:3 and wide */
     for (int wide = 0; wide < 4; wide++) {
         menu_init(&m);
         m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = shadows_row; m.video.object_shadows = long_notes[wide >> 1].value;
@@ -439,7 +439,7 @@ int main(int argc, char **argv) {
         snprintf(tail, sizeof(tail), "%s %s", before ? before->text : "", last ? last->text : "");
         if (!last || !strstr(tail, long_notes[wide >> 1].end))   /* say what the card drew */
             for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].base > 200) fprintf(stderr, "  [%d %d %d%%] %s\n", texts[i].base, texts[i].font, texts[i].pct, texts[i].text);
-        CHECK(last && strstr(tail, long_notes[wide >> 1].end) != NULL && strstr(last->text, wide >> 1 ? "characters." : "bodies.") != NULL);
+        CHECK(last && strstr(tail, long_notes[wide >> 1].end) != NULL && strstr(last->text, wide >> 1 ? "vehicles." : "bodies.") != NULL);
         CHECK(last->base <= 378 && last->x + last->width <= MD_CARD_R);
     }
     /* --- the CODEX: every bot, scrolled from the top to the end: its text stays inside the card, nothing is cut with "...", the name, the full name and the namesake are all reachable;

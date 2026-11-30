@@ -92,6 +92,7 @@
 #include "map.h"
 #include "theatre.h"
 #include "sun_glow.h"
+#include "torch_c_palette.h"   /* F-TORCH-C: the one palette ramp (NORMAL MAPS multi-pass) */
 #include "sky_depth.h"
 #include "ocean_water.h"   /* F-OCEAN-GALLERY: declarations only; the code is compiled into the OCEAN_GALLERY MP image alone */
 #include "dcmd_fit.h"
@@ -967,6 +968,52 @@ static float torch_bump_reach = TORCH_BUMP_RANGE_WU;     /* the torch layers' dr
 static uint32_t torch_cells_used, torch_cells_peak, torch_nodes_used, torch_nodes_peak;   /* this frame's pieces and nodes, the level's most */
 static uint8_t torch_cells_logged;             /* once-a-level rows: 1 peak reached 128, 2 peak reached 256, 4 the cell cap was hit, 8 the node budget was hit, 16 the muzzle reach was cut to the keep pool */
 static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP_A30 || map == MAP_A50 || map == MAP_B30 || map == MAP_B40 || map == MAP_C10 || map == MAP_C20 || map == MAP_D20 || map == MAP_D40; }   /* F-TORCH-BUMP-ROLLOUT 2: a50, c20, d20 join; b30 joins; c10 joins; a30 joins */
+#if TORCH_C
+/* F-TORCH-C (#455, her order 2026-11-22: "highlight power 2 is literally looking like true normal mapping", variant C of Cortana's torchwalk demo, demo/torchwalk_ab.c ab_cell / ab_tr; "we will NOT use today's bump map"):
+ * the listed normal maps are NOT uploaded for the torch layers any more. Each is read once at the BSP load and baked into five grey 64 x 64 8 bit maps, the terms of the demo's R = 1 + s S ((N.H)^2 - Hz^2). With N a unit normal
+ * (Nz^2 = 1 - Nx^2 - Ny^2) the Nz^2 term and the level fall out: R - 1 = s S [(Hx^2 - Hz^2) Nx^2 + (Hy^2 - Hz^2) Ny^2 + 2 Hx Hy NxNy + 2 Hx Hz NxNz + 2 Hy Hz NyNz], every term zero on a flat texel, so a flat wall is
+ * the frame to the last bit whatever the light. Each map holds 0.5 + 0.5 v / m (m the largest |v| of the map: Nx^2, Ny^2, |NxNy|, |NxNz|, |NyNz|). Two 256 entry palettes read it back: bank P = [2k/255 - 1]+ (the positive half: a
+ * square's whole value, a cross's +), bank Q = [1 - 2k/255]+ (a cross's -), 20 KB of VRAM a material (5 maps x 4 KB, no sign copies).
+ * A lit piece (torch_cell_leaf) is sent as one pass a term over the frame the opaque list drew: a BRIGHT pass (DESTCOLOR x ONE: frame x (1 + c V)) where the term's weight is positive, a DARK pass (ZERO x INVDESTCOLOR: frame x (1 - c V),
+ * the source colour c V is what the destination factor takes from) where it is negative; c = strength at the corner x |weight|, V the texel under the pass's palette. At most 2 squares + 3 crosses x 2 halves = 8 passes, the ones that
+ * weigh a byte. The passes commute (only the clamp at 1 does not). Weights from the piece's centre toward the eye (the torch and the muzzle light share the camera's direction, H = that direction), in the piece's own UV frame
+ * (torch_tri_frame), strength at its corners. Bilinear (her order), no mips, no wrap line: the terms are values, not angles.
+ * F-TORCH-C-DEBUG (Lead, her order 2026-11-30): back as a DEBUG row (DEBUG > BUMP MULTI-PASS, session only, read at the next load: torch_c_on), compiled only with TORCH_BUMP=1 and PVR_FX_LIVE (a release image has none of it);
+ * row OFF = the b26 dot3 pass, nothing below runs. The per map list below is DATA: the first TORCH_C_SLOTS tags are the materials that take it (floors first, then by area); a map not in it has the dot3 pass, and so has a layer of a listed map that is not on its list. a10's nav walls (BUMP_SCREEN_SHADER, F82) are walls
+ * like the rest (her 11-22) lit by the eye within the BUMP DISTANCE row; their glow is another pass. */
+#define TORCH_C_SIDE 64u
+#define TORCH_C_BYTES (TORCH_C_SIDE * TORCH_C_SIDE)
+#define TORCH_C_MAPS 5u                        /* Nx^2 Ny^2 NxNy NxNz NyNz */
+#define TORCH_C_VMAPS 8u                       /* the five maps, then the three crosses INVERTED (255 - k: NxNy, NxNz, NyNz at 5, 6, 7), 4 KB each = 32 KB of VRAM a material (src/torch_c_palette.h: one palette, no Q bank) */
+#define TORCH_C_HDRS 16u                       /* a header per map x mode (bright, dark): index map * 2 + dark */
+#define TORCH_C_SLOTS 4                        /* the most materials a map takes: the cap is the list's row */
+#define TORCH_C_STRENGTH 0.65f                 /* SH4DER_BUMP_STRENGTH (Halo's) x the demo's highlight gain AB_SPEC 1.0 */
+#define TORCH_C_MIN_W 0.004f                   /* a pass whose weight would not change a byte is left out (the demo's) */
+#define TORCH_C_Z_STEP 3.0e-7f                 /* each pass a hair nearer than the one before (about 2.5 ulp of 1/w): eight passes span 2.1e-6, wider than one BSP_LAYER_Z_BIAS rung (1.2e-6): the last passes of a cell can reach the next layer's rung on the same surface (boot check, not measured) */
+#define TORCH_C_AZIMUTH_DOWN 1                 /* her screenshot: AZIMUTH "y down" = the frame's flip turned round (the demo's ROW_AZIMUTH) */
+typedef struct {
+    pvr_poly_hdr_t hdr[TORCH_C_HDRS];
+    pvr_ptr_t mem[TORCH_C_VMAPS];
+    float m[5];                                /* the largest of Nx^2, Ny^2, |NxNy|, |NxNz|, |NyNz| (the divisors) */
+    int entry;
+} __attribute__((aligned(32))) torch_c_slot_t;
+typedef struct { unsigned map; unsigned bank_p; int16_t tag[TORCH_C_SLOTS]; } torch_c_list_t;   /* tag: the normal map's tag in that map's pak (tools/assets bitmaps.json), -1 none; tag numbers survive asset_tag_names_drop, names do not */
+/* PAL8 banks (sun_glow.h): 0 the a10 planet note is stale (a10 and c20 have no fmt 4 picture; 0 is free), 1 the pause DOSSIER's 4 bit entries and the HUD / subtitle bank, 2 the sun's ramp, 3 b40 / c40's volume light (TEX_PAL8_BANK). A map takes
+ * this list only with two banks proven free: c20 (3 + 0). a10 is not listed (her order 2026-11-30: a10 stays on the dot3 pass with NORMAL MAPS on); it has a sun ramp on bank 2 and its relief is the dot3 layers as before. */
+static const torch_c_list_t torch_c_list[] = {
+    { MAP_C20, 3u, { 1770, 1776, -1, -1 } },   /* c20: metal plate floor bump (the floors), bump generic pattern (the walls, 73 % of the area), both 64 px */
+};
+static torch_c_slot_t torch_c_slot[TORCH_C_SLOTS];
+static unsigned torch_c_n;                     /* this level's slots */
+static const torch_c_slot_t *torch_c_cur;      /* the slot of the layer being drawn (NULL: none) */
+static int8_t *material_c_slot;                /* [material * 2 + layer]: its slot, -1 none */
+static int tc_flip;                            /* the triangle being cut: its frame's handedness (torch_tri_frame) */
+static uint32_t torch_c_passes, torch_c_passes_peak;   /* F-TORCH-C: this frame's passes (one a term of a piece), the level's most */
+static int torch_c_on;                         /* the row, latched at the BSP load */
+static unsigned torch_c_cap = 8;               /* NORMAL MAP PASSES: the most passes a piece sends (8 PASSES 8, BEST 4 4, BEST 2 2) */
+static int torch_c_fixed;                      /* FIXED: only the two squares (Nx2, Ny2) */
+static int torch_c_map;                        /* this level uses the grey terms: its listed layers have no normal map texture; the unlisted bump layers keep theirs and their dot3 pass (her order 2026-11-30: nothing goes flat) */
+#endif
 #endif
 static float bump_screen_far = 3.0f;         /* video_bump_distance of the video options (video_apply_options); Balanced until they are read */
 static int bump_screens;
@@ -2331,6 +2378,107 @@ static uint32_t tex_fail_n[4], tex_lost_n, tex_healed_n, tex_loaded_n, tex_loade
 #define TEX_FAIL_COUNT() ((void)0)
 #endif
 #endif
+#if TORCH_C
+/* F-TORCH-C: the baker. The list row of a map, the slot of a normal map's name on it (-1: not on it), the slots freed with the BSP (unload_bsp drained the PVR). */
+static const torch_c_list_t *torch_c_list_of(unsigned map) {
+    for (unsigned i = 0; i < sizeof(torch_c_list) / sizeof(torch_c_list[0]); i++)
+        if (torch_c_list[i].map == map) return &torch_c_list[i];
+    return NULL;
+}
+static int torch_c_list_index(const torch_c_list_t *l, uint32_t tag) {
+    for (unsigned k = 0; l && k < TORCH_C_SLOTS && l->tag[k] >= 0; k++)
+        if ((uint32_t)l->tag[k] == tag) return (int)k;
+    return -1;
+}
+static void torch_c_free_all(void) {
+    for (unsigned i = 0; i < TORCH_C_SLOTS; i++)
+        for (unsigned j = 0; j < TORCH_C_VMAPS; j++)
+            if (torch_c_slot[i].mem[j]) pvr_mem_free(torch_c_slot[i].mem[j]);
+    memset(torch_c_slot, 0, sizeof(torch_c_slot));
+    torch_c_n = 0;
+}
+/* sin / cos of a texel's two bytes (decode of sh4der_bump_normal_decode: S is the slope byte xor 0xff, R the azimuth): lut[0] sa, lut[1] ca indexed by the S byte as stored, lut[2] cos, lut[3] sin of R. */
+static void torch_c_lut(float lut[4][256]) {
+    for (unsigned k = 0; k < 256u; k++) {
+        const float a = (float)(k ^ 0xffu) * (1.57079633f / 255.0f), q = (float)k * (6.28318531f / 255.0f);
+        lut[0][k] = shz_sinf(a); lut[1][k] = shz_cosf(a);
+        lut[2][k] = shz_cosf(q); lut[3][k] = shz_sinf(q);
+    }
+}
+/* The five terms of the 64 px texel `t` (twiddled index): the mean over its `per` source texels (1, 4 or 16: twiddled neighbours are one block, the parent's order) of Nx^2 Ny^2 NxNy NxNz NyNz. */
+static void torch_c_terms(const uint16_t *tw, unsigned per, unsigned t, const float lut[4][256], float v[5]) {
+    float sum[5] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+    for (unsigned k = 0; k < per; k++) {
+        const unsigned px = tw[t * per + k];
+        const float sa = lut[0][px >> 8], nz = lut[1][px >> 8], nx = sa * lut[2][px & 0xffu], ny = sa * lut[3][px & 0xffu];
+        sum[0] += nx * nx; sum[1] += ny * ny;
+        sum[2] += nx * ny; sum[3] += nx * nz; sum[4] += ny * nz;
+    }
+    const float inv = shz_invf((float)per);
+    for (unsigned k = 0; k < 5u; k++) v[k] = sum[k] * inv;
+}
+/* One normal map entry (the list's slot `idx`) into its five grey maps and twenty headers. Returns 1 when the slot is ready. A failed read, heap or VRAM leaves the entry with no pass (the level goes on). */
+static int torch_c_bake(const pak_texture *e, const torch_c_list_t *lst, int idx) {
+    const unsigned side = e->side;
+    if (idx < 0 || idx >= TORCH_C_SLOTS || !lst || e->fmt != TEX_FMT_BUMP || side < TORCH_C_SIDE || (side & (side - 1u)) || TEX_H(e) != side || (e->flags & 4) || e->size < side * side * 2u) return 0;
+    torch_c_slot_t *s = &torch_c_slot[idx];
+    if (s->mem[0]) return 1;
+    uint16_t *tw = memalign(32, (e->size + 31u) & ~31u);
+    uint8_t *g = memalign(32, TORCH_C_VMAPS * TORCH_C_BYTES);
+    float (*lut)[256] = memalign(32, 4u * 256u * sizeof(float));
+    int ok = tw && g && lut && (loading_textures ? loading_read(pak, e->offset, tw, e->size) : read_at(pak, e->offset, tw, e->size));
+    if (ok) {
+        const unsigned per = (side / TORCH_C_SIDE) * (side / TORCH_C_SIDE);
+        float v[5], m[5] = { 0.0004f, 0.0004f, 0.0002f, 0.0002f, 0.0002f };
+        torch_c_lut(lut);
+        for (unsigned t = 0; t < TORCH_C_BYTES; t++) {   /* pass 1: the divisors, the largest of each term over the map */
+            torch_c_terms(tw, per, t, (const float (*)[256])lut, v);
+            m[0] = shz_fmaxf(m[0], v[0]); m[1] = shz_fmaxf(m[1], v[1]);
+            m[2] = shz_fmaxf(m[2], shz_fabsf(v[2])); m[3] = shz_fmaxf(m[3], shz_fabsf(v[3])); m[4] = shz_fmaxf(m[4], shz_fabsf(v[4]));
+        }
+        float k[5];
+        for (unsigned j = 0; j < 5u; j++) k[j] = 0.5f * shz_invf(m[j]);   /* 0.5 + 0.5 v / m */
+        for (unsigned t = 0; t < TORCH_C_BYTES; t++) {   /* pass 2: the bytes */
+            torch_c_terms(tw, per, t, (const float (*)[256])lut, v);
+            for (unsigned j = 0; j < TORCH_C_MAPS; j++)
+                g[j * TORCH_C_BYTES + t] = (uint8_t)(shz_saturatef(0.5f + v[j] * k[j]) * 255.0f + 0.5f);
+        }
+        for (unsigned j = 2; j < TORCH_C_MAPS; j++)   /* the three crosses again, inverted: their negative half reads the one palette through 255 - k (torch_c_palette.h) */
+            for (unsigned t = 0; t < TORCH_C_BYTES; t++) g[(TORCH_C_MAPS + j - 2u) * TORCH_C_BYTES + t] = (uint8_t)(255u - g[j * TORCH_C_BYTES + t]);
+        for (unsigned j = 0; j < TORCH_C_VMAPS && ok; j++) {
+            s->mem[j] = pvr_mem_malloc(TORCH_C_BYTES);
+            if (s->mem[j]) pvr_txr_load(g + j * TORCH_C_BYTES, s->mem[j], TORCH_C_BYTES); else ok = 0;
+        }
+        for (unsigned j = 0; j < 5u; j++) s->m[j] = m[j];
+    }
+    free(tw); free(g); free(lut);
+    if (!ok) {
+        for (unsigned j = 0; j < TORCH_C_VMAPS; j++) if (s->mem[j]) { pvr_mem_free(s->mem[j]); s->mem[j] = NULL; }
+        return 0;
+    }
+    pvr_set_pal_format(PVR_PAL_ARGB8888);   /* the level's format (the sun ramp and the volume light set the same) */
+    for (unsigned q = 0; q < 256u; q++) pvr_set_pal_entry(lst->bank_p * 256u + q, torch_c_pal_p(q));   /* the one palette, bank_p only: bank 0 (the held skull's map) is never written (tests/test_torch_c_palette.py) */
+    menu_hud_dossier_palette();             /* as the volume light: the 4 bit entries written as 4444 before the format changed are written again */
+    for (unsigned h = 0; h < TORCH_C_HDRS; h++) {
+        const unsigned map = h >> 1, bank = lst->bank_p, dark = h & 1u;
+        pvr_poly_cxt_t c;
+        pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(bank) | PVR_TXRFMT_TWIDDLED, TORCH_C_SIDE, TORCH_C_SIDE, s->mem[map], PVR_FILTER_BILINEAR);
+        c.gen.culling = PVR_CULLING_NONE;
+        c.gen.fog_type = PVR_FOG_DISABLE;
+        c.gen.specular = PVR_SPECULAR_DISABLE;
+        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+        c.txr.env = PVR_TXRENV_MODULATE;
+        c.blend.src = dark ? PVR_BLEND_ZERO : PVR_BLEND_DESTCOLOR;        /* bright: frame x (1 + c V); dark: frame x (1 - c V) */
+        c.blend.dst = dark ? PVR_BLEND_INVDESTCOLOR : PVR_BLEND_ONE;      /* (as the destination factor INVDESTCOLOR is 1 - the source colour) */
+        pvr_poly_compile(&s->hdr[h], &c);
+    }
+    s->entry = (int)(e - entries);
+    if (idx >= (int)torch_c_n) torch_c_n = (unsigned)idx + 1u;
+    printf("TORCH C: tag %u (%u px) -> %u maps, %u KB, palette bank %u\n", (unsigned)e->tag, side, TORCH_C_VMAPS, (unsigned)(TORCH_C_VMAPS * TORCH_C_BYTES / 1024u), lst->bank_p);
+    return 1;
+}
+#endif
 static pvr_ptr_t upload_texture(const pak_texture *e) {
     void *tmp = memalign(32, (e->size + 31) & ~31u);
 #if DCE_MULTIPLAYER
@@ -2900,6 +3048,8 @@ static unsigned og_fit_side(uint32_t tag, unsigned side) {
     }
 }
 static int og_map_kind(void);
+static void og_buf_free(void);
+static int og_buf_get(void);
 #endif
 static gpu_texture *texture_for_scope(int entry, int scope) {
     if (entry < 0)
@@ -3907,6 +4057,9 @@ static int load_assets(const char *name) {
                (unsigned long)(ram32_motion_card_ram_max((uint32_t)HW_MEMSIZE) / 1024), (unsigned long)(ram32_sfx_block_read_max((uint32_t)HW_MEMSIZE) / 1024));
     if (firefight_mode && !ff_world.bsp) return load_assets_firefight(name);   /* FIREFIGHT: no BSP files, see below (a BSP arena loads its level here, as a campaign BSP) */
     loading_set_stage_hook(load_ram_row);
+#if OCEAN_GALLERY
+    if (og_map_kind()) og_buf_get();   /* B0 (Parity 2026-11-30): the four ocean maps take the grid block at the LOAD, before the big blocks fragment the arena, and again after every BSP swap (unload_assets frees it); og_prepare still asks if this failed */
+#endif
     snprintf(path, sizeof(path), "%s/bsp/%s.dcb", map_root(), bsp_half(name));   /* F-BSP-CHUNKS: the loaded half's file */
     heap_walk_row();   /* G1: the live blocks around the biggest holes before every BSP block, so a failed load can be diffed against the load before it */
     loading_show("Loading level geometry",path);
@@ -4076,13 +4229,39 @@ static int load_assets(const char *name) {
         material_detail_texture = malloc(counts[0] * sizeof(*material_detail_texture));
         if (!material_detail_texture) return -1;
         bump_screens = 0;
+#if TORCH_C
+#if TORCH_C_DEBUG
+        const int nm_mode = menu_nm_multi;   /* F-TORCH-C-DEBUG: DEBUG > NORMAL > NORMAL MAP PASSES (0 OFF = the b26 dot3 pass, 1 8 PASSES, 2 BEST 4, 3 BEST 2, 4 FIXED), read once a load; starts at BEST 4 */
+#else
+        const int nm_mode = MENU_NM_MULTI_DEFAULT;   /* a release image: the NORMAL MAPS row ON is BEST 4 (the row OFF never gets here: torch_bump_map is 0) */
+#endif
+        torch_c_on = nm_mode != 0;
+        torch_c_cap = nm_mode == 3 ? 2u : nm_mode == 2 ? 4u : 8u;
+        torch_c_fixed = nm_mode == 4;
+        const torch_c_list_t *const c_list = torch_c_on && torch_bump_map ? torch_c_list_of(map_current()) : NULL;
+        torch_c_map = c_list != NULL;
+        torch_c_free_all();
+        free(material_c_slot);
+        material_c_slot = c_list ? malloc(counts[0] * 2u) : NULL;
+        if (material_c_slot) memset(material_c_slot, 0xff, counts[0] * 2u); else torch_c_map = 0;
+#endif
         for (uint32_t i = 0; i < counts[0]; i++)
             for (int l = 0; l < 2; l++) {
                 const bsp_detail_layer *d = &detail_layers[i * 2 + l];
                 const int bump_layer = (d->func & DETAIL_LAYER_BUMP) != 0;
 #if TORCH_BUMP
                 const int a10_screen = bump_layer && map_current() == MAP_A10 && materials[i].shader == BUMP_SCREEN_SHADER;
+#if TORCH_C
+                if (bump_layer && torch_c_map && !a10_screen && d->tag != DETAIL_NONE) {
+                    const int ce = find_entry(d->tag & 0xFFFFu, (int)(d->tag >> 16));
+                    const int ci = ce >= 0 ? torch_c_list_index(c_list, entries[ce].tag) : -1;
+                    if (ci >= 0 && torch_c_bake(&entries[ce], c_list, ci)) material_c_slot[i * 2u + (unsigned)l] = (int8_t)ci;
+                }
+                const int c_baked = torch_c_map && material_c_slot[i * 2u + (unsigned)l] >= 0;   /* this layer's grey terms were baked above: it has no normal map texture */
+                const int screen = a10_screen || (bump_layer && torch_bump_map && !c_baked);   /* a bump layer NOT on the list keeps its normal map texture and its dot3 pass while the multi-pass is on: nothing goes flat (her order 2026-11-30) */
+#else
                 const int screen = a10_screen || (bump_layer && torch_bump_map);   /* F-TORCH-BUMP-B40: the listed maps' bump layers too (the rollout: a10 and d40 as well) */
+#endif
                 bump_screens |= a10_screen;
 #else
                 const int screen = bump_layer && map_current() == MAP_A10 && materials[i].shader == BUMP_SCREEN_SHADER;   /* F-BUMP-REMOVE: the only bump layer left */
@@ -4657,6 +4836,10 @@ static void unload_bsp(void) {
     alloc_guard_reset(&detail_guard);
     lm_layer_free();
     free(bump_basis); bump_basis = NULL;
+#if TORCH_C
+    torch_c_free_all();   /* F-TORCH-C-DEBUG: the grey terms go with the BSP (the callers drained the PVR) */
+    free(material_c_slot); material_c_slot = NULL; torch_c_map = 0;
+#endif
     free(detail_pool); free(detail_pool_slot); free(detail_pool_stamp); detail_pool = NULL; detail_pool_slot = NULL; detail_pool_stamp = NULL; detail_pool_used = 0;
     reset_fx_headers();
     holo_flip_reset();   /* the flipbooks' 4 / 8 frame choice is made again for this load's VRAM */
@@ -4771,6 +4954,7 @@ static void unload_assets(void) {
     if (h2_pak_file) { fclose(h2_pak_file); h2_pak_file = NULL; }   /* H2b: the arena's own textures go with the entries */
 #if OCEAN_GALLERY
     if (og_sky_file) { fclose(og_sky_file); og_sky_file = NULL; }
+    og_buf_free();   /* B0: the ocean grid block goes with the map (the next ocean map takes it again at its first draw) */
 #endif
     free(entries); free(textures); free(hud_keep);
     texhdr_reset();   /* F-BITMAP-HDR-LAZY: the header slots go with the rows (pvr_prim copies a header at the submit: none is read later) */
@@ -6418,9 +6602,59 @@ static int torch_tri_frame(const float *a, const float *b, const float *c) {
     b2 = shz_vec3_normalize_safe(shz_vec3_sub(b2, shz_vec3_scale(t, shz_vec3_dot(b2, t))));
     n = shz_vec3_scale(n, shz_inv_sqrtf(n2));
     if (shz_vec3_dot(n, shz_vec3_init(a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2])) > 0.0f) n = shz_vec3_neg(n);   /* the eye is the origin: a normal pointing away from the centre faces away from it */
+#if TORCH_C
+    tc_flip = (shz_vec3_dot(shz_vec3_cross(t, b2), n) > 0.0f) ^ TORCH_C_AZIMUTH_DOWN;   /* the frame's handedness, as sh4der_bump_frame_flip, turned round by her screenshot's AZIMUTH row */
+#endif
     tc_tan = t; tc_bit = b2; tc_nrm = n;
     return 1;
 }
+#if TORCH_C
+/* F-TORCH-C: one piece as passes. r holds the three corners (x y z u v, strength at [5]); h the unit direction from the piece's centre toward the eye, in view space (the torch and the muzzle light share it: H = that direction);
+ * the frame is the triangle's (tc_*). The five terms' signed weights (the header comment): Nx^2 S (Hx^2 - Hz^2) mx, Ny^2 S (Hy^2 - Hz^2) my, NxNy 2 S Hx Hy mxy, NxNz 2 S Hx Hz mxz, NyNz 2 S Hy Hz myz. A square is one pass on
+ * palette P (bright when its weight is positive, dark when negative); a cross is two: its positive half on palette P and its negative half on palette Q, the one bright, the other dark by the sign of the weight. Every
+ * pass is c = strength at the corner x |weight| in a grey vertex colour. Each pass sits a hair nearer than the one before (TORCH_C_Z_STEP) so the auto sorted TR list keeps the order. Out of line, as the leaf, so its frame stays
+ * as it was. */
+LEVEL_HOT
+static void __attribute__((noinline)) torch_c_cell(float r[3][XF_STRIDE], uint8_t out, shz_vec3_t h, float smax) {
+    const torch_c_slot_t *const s = torch_c_cur;
+    const float d0 = shz_vec3_dot(h, tc_tan), d1 = (tc_flip ? 1.0f : -1.0f) * shz_vec3_dot(h, tc_bit), d2 = shz_saturatef(shz_vec3_dot(h, tc_nrm)), dz = d2 * d2;
+    const float t[5] = { TORCH_C_STRENGTH * (d0 * d0 - dz) * s->m[0], TORCH_C_STRENGTH * (d1 * d1 - dz) * s->m[1], 2.0f * TORCH_C_STRENGTH * d0 * d1 * s->m[2],
+                         2.0f * TORCH_C_STRENGTH * d0 * d2 * s->m[3], 2.0f * TORCH_C_STRENGTH * d1 * d2 * s->m[4] };
+    float w[8];
+    uint8_t hdr[8];
+    unsigned n = 0;
+    for (unsigned j = 0; j < 5u; j++) {
+        if (torch_c_fixed && j >= 2u) break;   /* FIXED: the two squares only */
+        const float a = shz_fabsf(t[j]);
+        if (smax * a < TORCH_C_MIN_W) continue;
+        if (j < 2u) {   /* a square: palette P, dark when negative */
+            w[n] = a; hdr[n++] = (uint8_t)(j * 2u + (t[j] < 0.0f ? 1u : 0u));
+        } else {        /* a cross: its + half on the map (dark when the weight is negative), its - half on the INVERTED map (map 5 + j - 2, dark when positive): the one palette read through 255 - k is Q */
+            w[n] = a; hdr[n++] = (uint8_t)(j * 2u + (t[j] < 0.0f ? 1u : 0u));
+            w[n] = a; hdr[n++] = (uint8_t)((TORCH_C_MAPS + j - 2u) * 2u + (t[j] > 0.0f ? 1u : 0u));
+        }
+    }
+    if (torch_c_cap < 8u) for (unsigned k = 0; k < torch_c_cap && k + 1u < n; k++) {   /* adaptive: this piece's heaviest passes (|coefficient| x the map's energy, both in w), heaviest first; the cap is 8 at 8 PASSES: no cut */
+        unsigned bi = k;
+        for (unsigned q = k + 1u; q < n; q++) if (w[q] > w[bi]) bi = q;
+        const float wt = w[k]; w[k] = w[bi]; w[bi] = wt;
+        const uint8_t ht = hdr[k]; hdr[k] = hdr[bi]; hdr[bi] = ht;
+    }
+    if (n > torch_c_cap) n = torch_c_cap;
+    float sv[3];
+    for (unsigned i = 0; i < 3u; i++) sv[i] = r[i][5];
+    bump_parameters = 0;
+    const float rung = emit_z_scale;
+    for (unsigned j = 0; j < n && verts_left > 3; j++) {
+        for (unsigned i = 0; i < 3u; i++) r[i][5] = r[i][6] = r[i][7] = shz_saturatef(sv[i] * w[j]);
+        pvr_prim(&s->hdr[hdr[j]], sizeof(s->hdr[0]));
+        emit_z_scale = rung * (1.0f + TORCH_C_Z_STEP * (float)j);
+        if (out & (OUT_NEAR | OUT_GUARD)) clip_emit(r[0], r[1], r[2]); else emit(r[0], r[1], r[2]);
+        torch_c_passes++;
+    }
+    emit_z_scale = rung;
+}
+#endif
 /* One piece (every edge at most TORCH_CELL_WU), view space (x y z u v r g b): its light from the eye through its centre (every other pass of the game: one light a chunk), its strength at its own corners
  * (torch_bump_strength: cone x range + muzzle), sent whole to the TA (its offset colour is its own, so no strip). `out` is the three corners' outcodes or-ed. A piece with no area is dropped here (clip_emit's own test
  * covers only what it clips: sh4der_tri_area_ok, the black slash class). Apart from the recursion so its three records are not on every level's stack. */
@@ -6440,6 +6674,9 @@ static void __attribute__((noinline)) torch_cell_leaf(const float *a, const floa
     if (tc_have == 0) tc_have = torch_tri_frame(tc_src[0], tc_src[1], tc_src[2]) ? 1 : -1;   /* #464: the triangle's own UV frame, made once for the first piece that is sent (about a tenth of the triangles get one) */
     if (tc_have < 0) return;
     const shz_vec3_t ctr = shz_vec3_init(a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2]);
+#if TORCH_C
+    if (torch_c_cur) { torch_cells_used++; torch_c_cell(r, out, shz_vec3_normalize_safe(shz_vec3_neg(ctr)), smax); return; }   /* the multi-pass bump (F-TORCH-C-DEBUG) */
+#endif
     bump_parameters = torch_cell_light(shz_vec3_normalize_safe(shz_vec3_neg(ctr)), tc_tan, tc_bit, tc_nrm);   /* from the piece's centre toward the eye (the view's origin) */
     torch_cells_used++;
     if (out & (OUT_NEAR | OUT_GUARD)) clip_emit(r[0], r[1], r[2]); else emit(r[0], r[1], r[2]);
@@ -15997,6 +16234,11 @@ static void torch_muzzle_frame(void) {
         if (torch_cells_peak >= 256 && !(torch_cells_logged & 2)) { torch_cells_logged |= 3; printf("TORCH CELLS: peak %u of %u cells, %u nodes\n", (unsigned)torch_cells_peak, (unsigned)NM_CELLS_MAX, (unsigned)torch_nodes_peak); }
         else if (torch_cells_peak >= 128 && !(torch_cells_logged & 1)) { torch_cells_logged |= 1; printf("TORCH CELLS: peak %u of %u cells, %u nodes\n", (unsigned)torch_cells_peak, (unsigned)NM_CELLS_MAX, (unsigned)torch_nodes_peak); }
     }
+#if TORCH_C
+    if (torch_c_passes > torch_c_passes_peak) torch_c_passes_peak = torch_c_passes;   /* F-TORCH-C-DEBUG: last frame's passes: one row a level (the first time it passes 256: the cost of the terms on this map), no per frame print */
+    if (torch_c_passes_peak >= 256u && !(torch_cells_logged & 32)) { torch_cells_logged |= 32; printf("TORCH C: peak %u passes, %u cells, %u list units (cap %u), %u slots\n", (unsigned)torch_c_passes_peak, (unsigned)torch_cells_peak, (unsigned)(3u * torch_c_passes_peak), (unsigned)DETAIL_VERTEX_BUDGET, torch_c_n); }
+    torch_c_passes = 0;
+#endif
     torch_nodes_used = 0;
     torch_cells_used = 0;
     torch_mz_w = 0.0f;
@@ -26142,25 +26384,33 @@ static void draw_detail(void) {
                 layer_far = torch_layer ? torch_bump_reach : bump_screen_far;   /* the torch layer: the range, or past the muzzle light's while it is lit; the screen: its video option, as before */
             }
 #endif
-            if (material_detail_texture[c->material][l] < 0 || layer_far <= 0.0f || d > layer->far_sq || d > layer_far * layer_far)
+#if TORCH_C
+            const int c_slot = torch_layer && material_c_slot ? material_c_slot[c->material * 2u + (unsigned)l] : -1;   /* F-TORCH-C-DEBUG: this material's grey terms, -1 none */
+#else
+            const int c_slot = -1;
+#endif
+            if ((material_detail_texture[c->material][l] < 0 && c_slot < 0) || layer_far <= 0.0f || d > layer->far_sq || d > layer_far * layer_far)
                 continue;
-            if (is_bump && entries[material_detail_texture[c->material][l]].fmt != TEX_FMT_BUMP)
+            if (c_slot < 0 && is_bump && entries[material_detail_texture[c->material][l]].fmt != TEX_FMT_BUMP)
                 continue;   /* old asset pack: never display static relief as a native normal map */
-            gpu_texture *t = texture_for(material_detail_texture[c->material][l]);
-            if (!t)
+            gpu_texture *t = c_slot >= 0 ? NULL : texture_for(material_detail_texture[c->material][l]);
+            if (!t && c_slot < 0)
                 continue;
             detail_su = layer->su;
             detail_sv = layer->sv;
             unsigned func = layer->func & DETAIL_LAYER_FUNC_MASK;
             detail_fade_p = detail_fade_for(layer_far);
-            const pvr_poly_hdr_t *header = is_bump || func == DETAIL_FUNC_MUL ? GPU_TEXTURE_HDR(t, detail_mul) : &t->detail_mul2;
+            const pvr_poly_hdr_t *header = c_slot >= 0 ? NULL : is_bump || func == DETAIL_FUNC_MUL ? GPU_TEXTURE_HDR(t, detail_mul) : &t->detail_mul2;   /* a grey term layer sends its own header a pass (F-TORCH-C-DEBUG) */
             detail_offset_n = is_bump ? 0.0f : func == DETAIL_FUNC_MUL ? DETAIL_NEUTRAL_MUL : DETAIL_NEUTRAL_MUL2;
 #if TORCH_BUMP
             if (torch_layer && (!torch_normal || !torch_bump_lit())) continue;   /* the torch (or the player's muzzle light) is the light: off, no pass; NORMAL MAPS switched off in a level stops it at once (its textures stay until the level ends) */
 #endif
-            if (is_bump && !bump_setup(c)) continue;
+            if (is_bump && c_slot < 0 && !bump_setup(c)) continue;
 #if TORCH_BUMP
             if (torch_layer) { torch_bump_vertex = 1; detail_xf_chunk = NULL; }   /* this layer's vertex colours are its own */
+#if TORCH_C
+            torch_c_cur = c_slot >= 0 ? &torch_c_slot[c_slot] : NULL;
+#endif
 #endif
             water_rows_t rows;
             if (l == 0 && !is_bump && water_ripple_step && wrow && !(wrow->flags & FLOW_ROW) && water_rows_read(&detail_layers[c->material * 2 + 1], &rows)) {
@@ -26185,11 +26435,14 @@ static void draw_detail(void) {
                 detail_xf_chunk = NULL;
                 continue;
             }
-            pvr_prim(header, sizeof(*header));
+            if (header) pvr_prim(header, sizeof(*header));
             draw_chunk_ranked(c);
             bump_parameters = 0;
 #if TORCH_BUMP
             if (torch_bump_vertex) { torch_bump_vertex = 0; detail_xf_chunk = NULL; }
+#if TORCH_C
+            torch_c_cur = NULL;
+#endif
 #endif
         }
     }
@@ -26578,8 +26831,23 @@ static int og_fog = 1, og_sun_az = 10, og_sun_el = 40;   /* FOG: the frame's fog
 static int og_panel, og_row;   /* the panel: hidden, and only with DEBUG SERIAL LOG FULL (serial_verbose: a PARITYTEST image or the menu's row), L + R + D-pad down shows it */
 static uint32_t og_us_acc, og_frames;
 static float og_ms;
-static ocean_vertex_t og_grid[OCEAN_MAX_VERTS] __attribute__((aligned(32)));
-static struct { float x, y, z; uint8_t ok; } og_screen[OCEAN_MAX_VERTS];   /* ok: 1 drawn, 0 behind the near plane / past 10,000, 2 off the page (8,000 px) */
+typedef struct { float x, y, z; uint8_t ok; } og_scr_t;   /* ok: 1 drawn, 0 behind the near plane / past 10,000, 2 off the page (8,000 px) */
+/* F-SHADOW-ROUTE-B step B0 (Lead 2026-11-30): the grid and its screen cache (48,840 B of data, 48,864 B as the 32 B rounded block) were two bss arrays on every campaign image; now ONE heap block made by og_buf_get when a map with the ocean first draws it and
+ * freed by unload_assets (og_buf_free): a map without the ocean gains the bytes, the four ocean maps (a30_a, a30_b, Damnation, b30) hold the same bytes from the first draw. The block is cut in two, grid first, 32 B aligned. */
+#define OG_GRID_BYTES (((sizeof(ocean_vertex_t) * OCEAN_MAX_VERTS) + 31u) & ~31u)
+#define OG_BUF_BYTES (OG_GRID_BYTES + sizeof(og_scr_t) * OCEAN_MAX_VERTS)
+static uint8_t *og_buf;
+static ocean_vertex_t *og_grid;
+static og_scr_t *og_screen;
+static int og_buf_get(void) {
+    if (og_buf) return 1;
+    og_buf = memalign(32, (OG_BUF_BYTES + 31u) & ~31u);
+    if (!og_buf) { printf("OCEAN GALLERY: no RAM for the %lu B grid\n", (unsigned long)OG_BUF_BYTES); return 0; }
+    og_grid = (ocean_vertex_t *)og_buf;
+    og_screen = (og_scr_t *)(og_buf + OG_GRID_BYTES);
+    return 1;
+}
+static void og_buf_free(void) { free(og_buf); og_buf = NULL; og_grid = NULL; og_screen = NULL; }
 static uint32_t og_skip_lo, og_skip_why;   /* the readout: the first skipped strip and the reason bits of every skipped strip (1 near / far, 2 off the page) */
 /* The gallery scene: an offline match on Zanzibar of this image. No bots, no pickups, no vehicles (the rows below), the assault rifle in the human's hands is the variant's own start (mp_level_human_loadout). */
 /* Zanzibar of any match (offline, host, guest): the water, sky, sun, sea loop and splash are the game's own now (her 2026-11-19: "just put it in the game"). */
@@ -26735,8 +27003,8 @@ static int og_vram(int kind) {
            (unsigned)(og_env * og_env * 2 / 1024), (int)og_sky.sea_z, (int)(shz_fabsf(og_sky.sea_z) * 100.0f) % 100, og_band_k > 0.0f ? ", in the sky depth band" : "");
     printf("VRAM LEDGER: ocean env %u KB, %lu KB free\n", (unsigned)(og_env * og_env * 2 / 1024), (unsigned long)pvr_mem_available() / 1024);
     printf("OCEAN GALLERY: allocations (the RAM / VRAM the ocean takes): RAM bss grid %lu B + screen cache %lu B (max grid %ux%u, %u triangles) + shore field %lu B (heap) = %lu B; temporary %lu B (the env bake, freed after the upload); VRAM env %lu B%s\n",
-           (unsigned long)sizeof(og_grid), (unsigned long)sizeof(og_screen), (unsigned)OCEAN_MAX_COLS, (unsigned)OCEAN_MAX_ROWS, (unsigned)OCEAN_TRIS_MAX, (unsigned long)(og_shore_buf ? OCEAN_SHORE_MAX_SIDE * OCEAN_SHORE_MAX_SIDE : 0u),
-           (unsigned long)(sizeof(og_grid) + sizeof(og_screen) + (og_shore_buf ? OCEAN_SHORE_MAX_SIDE * OCEAN_SHORE_MAX_SIDE : 0u)), (unsigned long)(og_env * og_env * 2u), (unsigned long)(og_env * og_env * 2u),
+           (unsigned long)OG_GRID_BYTES, (unsigned long)(sizeof(og_scr_t) * OCEAN_MAX_VERTS), (unsigned)OCEAN_MAX_COLS, (unsigned)OCEAN_MAX_ROWS, (unsigned)OCEAN_TRIS_MAX, (unsigned long)(og_shore_buf ? OCEAN_SHORE_MAX_SIDE * OCEAN_SHORE_MAX_SIDE : 0u),
+           (unsigned long)(OG_BUF_BYTES + (og_shore_buf ? OCEAN_SHORE_MAX_SIDE * OCEAN_SHORE_MAX_SIDE : 0u)), (unsigned long)(og_env * og_env * 2u), (unsigned long)(og_env * og_env * 2u),
            kind == 1 ? " + the 512 px sky clouds 524,288 B (+16 KB each for the ring and the threshold at 256 VQ)" : "");
     if (kind >= 2) {   /* a30, Damnation, b30: the env is paid with the sky water part's texture and the sky upload tier (no departure row if the sum covers it) */
         const uint32_t paid = og_paid_water + og_paid_tier + og_paid_fit;
@@ -26747,10 +27015,11 @@ static int og_vram(int kind) {
     return 1;
 }
 static int og_prepare(void) {
+    if (og_state == 1 && !og_grid && !og_buf_get()) og_state = 2;   /* a BSP swap freed the block (unload_assets) and level_pvr_start, the only reset of og_state, did not run: take it again, or no ocean, never a write through NULL */
     if (og_state) return og_state == 1;
     og_state = 2;
     const int kind = og_map_kind();
-    if (!kind) return 0;
+    if (!kind || !og_buf_get()) return 0;   /* og_state stays 2: no grid, no ocean (the map draws as without it) */
     if (kind == 2 || kind == 3) ocean_sky_a30(&og_sky); else ocean_sky_zanzibar(&og_sky);   /* the dusk seeds for a30 and Damnation (the same dusk fog), the clear afternoon's for Zanzibar and b30 */
     og_env = kind >= 2 ? 64u : OCEAN_ENV;   /* a30: 64 x 64 = 8 KB (the Parity gate: the water paid 15 KB net of the lazy reserve at 128); a reflection of a dusk sea is soft anyway */
     static uint8_t og_def_bsp = 255;
@@ -29349,6 +29618,7 @@ static const video_t *video_live(video_t *dst, const video_t *src) {
     *dst = *src;
     dst->particles = p->particles; dst->vehicle_particles = p->vehicle_particles; dst->shader_water = p->shader_water;
     dst->crt_filter = VIDEO_CRT_OFF; dst->eye_adapt = 0;
+    dst->object_shadows = VIDEO_SHADOW_FAIRY;   /* her standing rule 2026-11-30 (docs/EXECUTIVEACTIONS.md): a match and FIREFIGHT always get the foot cones, never the SH4DOW MAP mask (no 6 / 16 / 32 KB mask VRAM, no Route B buffer); the row shows the saved value dim (menu_fx_row_forced) */
     dst->grade_brightness = dst->grade_contrast = 0;   /* CAMERA: BRIGHTNESS / CONTRAST neutral; FIELD OF VIEW stays */
 #if PVR_FX_SUBSET
     dst->fx_bloom_on = dst->fx_rays_on = 0; dst->fx_vig = dst->fx_grain = 0;

@@ -400,7 +400,8 @@ def outputs():
 def stamp(map_name):
     """What the paks are made from: {repo path: sha16 or None}, the map and the disc image setting."""
     import step_stamps
-    paths = [*step_stamps.source_closure(["tools/assets/convert_fonts.py"]), MENU_WIDGETS_H, LANG_RU_JSON, EXO2, *sorted(SAIRA.glob("*.ttf"))]
+    paths = [*step_stamps.source_closure(["tools/assets/convert_fonts.py"]), MENU_WIDGETS_H, LANG_RU_JSON, LANG_EL_JSON, LANG_JA_JSON, EXO2, PLEX_EL, PLEX_JP,
+             *sorted(SAIRA.glob("*.ttf"))]   # LANG_JA_JSON / PLEX_JP: lang_ja_hud.bin (build_ja_pak), LANG_EL_JSON / PLEX_EL: the Greek paks (Parity 2026-11-29)
     def rel(p):
         p = Path(p)
         return p.resolve().relative_to(ROOT.resolve()).as_posix() if p.is_absolute() and p.resolve().is_relative_to(ROOT.resolve()) else p.as_posix()

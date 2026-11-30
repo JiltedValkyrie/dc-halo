@@ -41,6 +41,9 @@ class MpLobbyHost(unittest.TestCase):
     def test_shared_menu_components(self):
         self.run_lobby([], draw=True)
 
+    def test_shared_menu_components_opence(self):   # a PC host's room: no ready wire, every name white (Gouache 11-30)
+        self.run_lobby(["-DDCE_OPENCE=1"], draw=True)
+
 
 if __name__ == "__main__":
     unittest.main()

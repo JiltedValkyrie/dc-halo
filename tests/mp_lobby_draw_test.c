@@ -28,10 +28,10 @@ int main(void) {
     menu_draw_info_t info = {0}; info.version = "test"; info.save_message = "";
     for (int theme = 0; theme < 2; theme++) {
         m.theme = theme;
-        m.page = PAGE_MP_HUB; m.mp_hub_row = MP_HUB_CONSOLE; text[0] = 0;
+        m.page = PAGE_MP_HUB; m.mp_hub_row = MP_HUB_ONLINE; text[0] = 0;
         CHECK(menu_draw_page(&sink, &m, &info) == 1);
-        CHECK(strstr(text,"CONSOLE LIST") && strstr(text,"LOCAL") && strstr(text,"HEAD-TO-HEAD") && !strstr(text,"ONLINE SETUP"));   /* ONLINE SETUP is the CONSOLE LIST page's row, not the hub's */
-        CHECK((strstr(text,"FIND MATCH") != NULL) == (DCE_OPENCE != 0));   /* FIND MATCH (the crossplay list) is shown in a crossplay image only: hidden, no faint row (her 11-05 rule) */
+        CHECK(strstr(text,"PLAY ONLINE") && strstr(text,"LOCAL") && strstr(text,"HEAD-TO-HEAD") && !strstr(text,"ONLINE SETUP") && !strstr(text,"CONSOLE LIST"));   /* ONLINE SETUP is the CONSOLE LIST page's row, not the hub's */
+        CHECK(!strstr(text,"FIND MATCH"));   /* FIND MATCH left the hub: PLAY ONLINE opens it (her 2026-11-30) */
         m.page = PAGE_MP_KIND; m.mp_kind = MP_KIND_FIND; text[0] = 0;
         CHECK(menu_draw_page(&sink, &m, &info) == 1);
         CHECK(strstr(text,"CONSOLE LIST") && !strstr(text,"CROSSPLAY") && strstr(text,"JOIN") && strstr(text,"HOST"));   /* native admission off: the console list, never a CROSSPLAY row */
@@ -86,6 +86,11 @@ int main(void) {
                 CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(guest_colour && guest_colour!=MW_WHITE && strstr(text,"MAP") && strstr(text,"GAME") && strstr(text,"SCORE") && strstr(text,"VEHICLES") && strstr(text,"25 kills") && strstr(text,"NOT READY"));   /* the four info lines; own card mute until the toggle */
                 m.mp_net.slots[1].ready=1; guest_colour=0; text[0]=0;
                 CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(guest_colour==MW_WHITE && strstr(text,"Waiting for the host to start."));   /* set: white name, the host's turn */
+#if DCE_OPENCE
+                m.mp_net.slots[1].ready=0; m.mp_native=1; guest_colour=0; text[0]=0;   /* a PC host's room has no ready wire: no name claims "not ready" (Gouache 11-30), no READY word */
+                CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(guest_colour==MW_WHITE && !strstr(text,"NOT READY"));
+                m.mp_native=0; m.mp_net.slots[1].ready=1;
+#endif
                 m.mp_net.match.score=0; text[0]=0;
                 CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(strstr(text,"No limit"));
             }

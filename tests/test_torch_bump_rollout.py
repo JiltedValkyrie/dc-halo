@@ -200,7 +200,7 @@ class Runtime(unittest.TestCase):
     def test_monitors_screen_keeps_its_own_pass_and_distance(self):
         self.assertIn("const int a10_screen = bump_layer && map_current() == MAP_A10 && materials[i].shader == BUMP_SCREEN_SHADER;", LEVEL)
         self.assertIn("bump_screens |= a10_screen;", LEVEL)
-        loop = block(LEVEL, "int torch_layer = 0;", "if (is_bump && entries[material_detail_texture[c->material][l]].fmt != TEX_FMT_BUMP)")
+        loop = block(LEVEL, "int torch_layer = 0;", "if (c_slot < 0 && is_bump && entries[material_detail_texture[c->material][l]].fmt != TEX_FMT_BUMP)")
         self.assertIn("torch_layer = !(map_current() == MAP_A10 && materials[c->material].shader == BUMP_SCREEN_SHADER);", loop)
         self.assertIn("layer_far = torch_layer ? torch_bump_reach : bump_screen_far;", loop)   # the screen keeps its own distance AND fade (detail_fade_for(layer_far)), 0 = off (Performance)
         self.assertLess(LEVEL.index("layer_far = torch_layer ?"), LEVEL.index("d > layer_far * layer_far"))   # the one cut, after the per-layer far

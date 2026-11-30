@@ -175,7 +175,7 @@ int main(int argc, char **argv) {
                 online_preview.unit=1;online_preview.needed=2;
                 label=n==42?"online_checking":n==43?"online_no_vmu":n==44?"online_unavailable":n==45?"online_clock":n==46?"online_full":n==47?"online_corrupt":n==49?"online_renew":"online_host";
                 break;
-            case 24: m.page = PAGE_MP_HUB; m.mp_hub_row = MP_HUB_FIND; label = "mp_hub"; break;
+            case 24: m.page = PAGE_MP_HUB; m.mp_hub_row = MP_HUB_ONLINE; label = "mp_hub"; break;
             case 25: m.page = PAGE_MP_CUSTOM; m.mp_custom_row = MP_CUSTOM_SEX; label = "mp_customise"; break;
             case 26: m.page = PAGE_MP_OPT; label = "mp_options"; break;
             case 27: m.page = PAGE_MP_KIND; m.mp_kind = MP_KIND_FIND; m.mp_kind_row = MP_KIND_XPLAY; label = "mp_find_off"; break;
@@ -221,7 +221,7 @@ int main(int argc, char **argv) {
             case 13: m.page = PAGE_MAIN; m.main_row = 0; info.level_paused = 1; info.controller = 0; label = "main_nopad"; break;
             case 14: m.page = PAGE_CAMPAIGN; m.campaign_row = 1; label = "level_start"; break;
             case 15: case 16: case 17: case 18: case 19:   /* VIDEO: one scenario per tab */
-                m.page = PAGE_VIDEO; video_apply_preset(&m.video, 1); m.video_tab = n - 15; m.video_row = n == 16 ? 1 : 0;
+                m.page = PAGE_VIDEO; video_apply_preset(&m.video, 1); m.video_tab = n - 15; m.video_row = n == 16 ? 1 : 0; if (getenv("VIDEO_ROW")) m.video_row = atoi(getenv("VIDEO_ROW"));   /* a preview of one row (the NORMAL MAPS note for Gouache) */
                 label = n == 15 ? "video_display" : n == 16 ? "video_world" : n == 17 ? "video_objects" : n == 18 ? "video_reflections" : "video_effects"; break;
             case 20: m.page = PAGE_REMAP; m.remap_row = 9; label = "remap"; break;
             case 21: m.page = PAGE_REMAP; m.remap_row = 3; m.remap_slot = 1; m.remap_capture = 1; label = "remap_capture"; break;

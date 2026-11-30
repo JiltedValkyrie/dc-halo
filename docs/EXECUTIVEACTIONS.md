@@ -856,3 +856,31 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Facts: the heap was 1514 to 1633 KB on every b40 boot since b15, so it is old, not new in b26. The only new heap item is the subtitle row (7,692 B, heap, not bss). The VRAM refusals are an old pattern too (b25 had 21 at 5 to 28 KB free).
 - Call: no waiver. Both lines stay OPEN and are written as known, not as passed. b26 is a PARITYTEST image and is not sent to testers. Senior looks for a b40 offset in b27, and the boot HEAP line with SERIAL LOG = FULL stays owed.
 - Why: the gate says send back under 2 MB. The 2026-11-24 waiver only covered the 18 KB skull art, so it does not cover this.
+
+## 2026-11-30 Multiplayer menu for b27: DIRECT CONNECT dropped, notes need a source (her orders, Lead calls)
+
+- Question: the multiplayer menu is rewritten (OFFLINE, PLAY ONLINE, LOCAL, HEAD-TO-HEAD, CUSTOMISE, GAME OPTIONS). Does DIRECT CONNECT stay in the browser?
+- Sides: Senior found DIRECT CONNECT is not byte for byte the same as HEAD-TO-HEAD (title, back target, and a HOST row only in HEAD-TO-HEAD). Her order: drop it if it does the same thing. Parity: the drop needs a decision on record.
+- Call: Lead drops DIRECT CONNECT. Both rows open the same typed-address page and join the same way; HEAD-TO-HEAD also hosts. The browser row sets the head-to-head kind, so the page is identical and nothing is lost.
+- Also (hers): no menu note, credit or release line passes unless its claim is sourced (our code, a doc, or her words). The crossplay-OFF GO ONLINE note carries no "Powered by" line. Her own wording stays where she wrote it, even where it breaks the usual note rule (the NORMAL MAPS passes table, 70 degree view, with the pass names).
+- Why: her order; one row per job, and no claim nobody checked.
+
+## 2026-11-30 F78 and F82 unfrozen for NORMAL MAPS, then frozen again (her order)
+
+- Question: the a10 screens (F78 command displays, F82 nav wall screens) get no pass while NORMAL MAPS is on, because only the layers on the multi-pass list are lit. Parity found the object code differs for TORCH_BUMP=1 at PVR_FX=1 and asked for an output proof.
+- Her order: the screens are left alone in normal maps; we had them in the past; unfreeze them, put them back in, freeze again after.
+- Call: F78 and F82 are unfrozen for this one change only. Scope: the a10 screen layers join the NORMAL MAPS passes (only a10, only the screens' own layers). With the row OFF the screens stay byte for byte as they are. After the change: the display lock tests and goldens are re-pinned to the new output with NORMAL MAPS on and off, Parity signs the output proof, and the freeze is back on in AGENTS.md wording unchanged. No other map, no other display.
+- Why: her order. The freeze is hers to lift; it came back as soon as the new pins are in.
+
+## 2026-11-30 Multiplayer shadows are always the foot cones (her standing rule, logged)
+
+- Question: a match and FIREFIGHT run whatever OBJECT SHADOWS the player saved, and the default is now SH4DOW MAP, so a match draws the shadow map (nearest 4 characters, 3 vehicles, 2 flyers). Should it?
+- Her word: "It always gets fairy cones. That has been a standing rule." Multiplayer does not get shadow maps.
+- Call: in a match and in FIREFIGHT (OUTPOST runs as FIREFIGHT) the shadow is the foot cones (VIDEO_SHADOW_FAIRY). video_live forces it; the saved setting is untouched; the OBJECT SHADOWS row is dimmed and inert in a match with the saved value shown, like NORMAL MAPS. The match today running the mask is a bug. Route B never runs in a match.
+- Why: her standing rule. Effect for a match: video memory back by 6 KB for characters, 16 KB with a vehicle model, 32 KB with a flyer; Damnation leaves the Route B heap worry. No release number is measured for the time saved.
+
+## 2026-11-30 Her words on credits and the over-16 warning (quoted for the sources)
+
+- Credits, her words: "Change his credit to 'Dreamcast Server Hosting by'" (Steven Lamb); "Cypress has not written any networking code, so add him as contributor instead"; "Steven Lamb can also go under contributor since we do still use some of his code"; the name stays as the credits already use it. Result: the roll has Dreamcast Server Hosting by (Steven Lamb) and Contributors (Steven Lamb, CYPRESS); no Networking heading.
+- Over-16 warning, her words (her menu spec): "If attempting to join a server with more than 16 players, warn user the game may experience significant slowdown and choose to accept or deny joining. The recommended maximum player count on Dreamcast is 16. You are about to join a ## player server and may experience some performance issues. Do you wish to proceed?" The sentence and the 16 are hers.
+- Crossplay note, her words: "Play with gamers on other platforms". GO ONLINE note: her line "Host or join an online lobby", with "Powered by RetroNetPlay and Chupathingy" only when crossplay is ON.

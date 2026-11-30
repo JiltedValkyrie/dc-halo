@@ -227,7 +227,7 @@ static void test_look(void) {
     CHECK(def.radius == FLASHLIGHT_RADIUS && def.inv_r2 == 1.0f / (FLASHLIGHT_RADIUS * FLASHLIGHT_RADIUS) && def.cos2_outer == FLASHLIGHT_COS2_OUTER);
     CHECK(def.inv_cos2 == 1.0f / (FLASHLIGHT_COS2_INNER - FLASHLIGHT_COS2_OUTER) && def.strength == FLASHLIGHT_STRENGTH && def.tint_g == FLASHLIGHT_TINT_G && def.tint_b == FLASHLIGHT_TINT_B);
     /* the tables: the default of each row is the release value */
-    CHECK(flt_value(FLT_CORE, 0) == 20 && flt_value(FLT_EDGE, 0) == 31 && flt_value(FLT_REACH, 0) == 5 && flt_value(FLT_AMBER, 0) == 100 && flt_value(FLT_POWER, 0) == 100);
+    CHECK(flt_value(FLT_CORE, 0) == 14 && flt_value(FLT_EDGE, 0) == 22 && flt_value(FLT_REACH, 0) == 6 && flt_value(FLT_AMBER, 0) == 100 && flt_value(FLT_POWER, 0) == 100);
     for (int r = 0; r < FLT_ROWS; r++) {
         CHECK(flt_rows[r].count >= 2 && flt_rows[r].count <= FLT_STEPS_MAX && flt_rows[r].def < flt_rows[r].count);
         for (int i = 1; i < flt_rows[r].count; i++) CHECK(flt_rows[r].value[i] > flt_rows[r].value[i - 1]);
@@ -248,7 +248,7 @@ static void test_look(void) {
     CHECK(flashlight_look.radius == def.radius && flashlight_look.inv_r2 == def.inv_r2);
     const float on_axis = flashlight_term(&f, 0, 0, 1.0f);
     /* the release values through the setter: the same look within rounding */
-    flashlight_look_set(20.0f, 31.0f, 5.0f, 100.0f, 100.0f);
+    flashlight_look_set(14.0f, 22.0f, 6.0f, 100.0f, 100.0f);
     CHECK(fabsf(flashlight_look.cos2_outer - def.cos2_outer) < 1e-4f && fabsf(flashlight_look.inv_cos2 - def.inv_cos2) < 2e-3f && fabsf(flashlight_look.tint_g - def.tint_g) < 1e-6f);
     CHECK(fabsf(flashlight_term(&f, 0, 0, 1.0f) - on_axis) < 1e-5f);
     /* the BEAM shapes: SPOT C is the default (her "Default C" 2026-11-11, #295), XBOX the tag's cone, SPOT A the look before, SPOT B tighter; LEFT wider, RIGHT tighter, CUSTOM goes to SPOT A */

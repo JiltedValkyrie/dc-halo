@@ -193,6 +193,8 @@ $(TORCH_BUMP_STAMP): FORCE
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o: $(TORCH_BUMP_STAMP)
 build/level.o: EXTRA_CFLAGS += $(if $(filter 1,$(TORCH_BUMP)),-DTORCH_BUMP=1,)
+build/menu.o build/menu_draw.o: $(TORCH_BUMP_STAMP)   # F-TORCH-C-DEBUG: the MULTI-PASS row is compiled only with TORCH_BUMP=1 (src/pvr_fx.h TORCH_C)
+build/menu.o build/menu_draw.o: EXTRA_CFLAGS += $(if $(filter 1,$(TORCH_BUMP)),-DTORCH_BUMP=1,)
 # PERF_MARKS (src/perf_marks.h, src/level.c, tracker F-PERF-MARKS): 1 (the default) keeps every timing mark of level.o as it is, and passes no flag, so the compile line and the object are the ones before this switch. 0 turns the statistic marks (MOD_TIMED, FX_TIMED,
 # PROFILE_JOB, UPD_MARK, PHYS_JOB and the four world traces) into plain statements: the job runs, no timer read, no bucket bookkeeping; the perf overlay buckets read 0. The marks the game reads (frame end, VBLANK / OVERLAY, pace, dt, the mover budgets)
 # stay. A SERIAL_VERBOSE image (PARITYTEST) keeps all marks whatever is passed. For an A/B run on the console (ms of the same route), never a numbered image: `make PERF_MARKS=0`. Its own stamp rebuilds level.o (and the MP ELF's, mk/mp.mk) when the value changes.

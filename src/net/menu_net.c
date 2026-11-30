@@ -66,7 +66,7 @@ static uint32_t online_generation,online_stamp;
 static uint8_t connect_on, connect_tried, enter_pending, was_net_page;
 static int net_page(const menu_t *m) {   /* an if chain: the PAGE_MP_* values are casts past menu_page_t's enumerators (-Wswitch) */
     const unsigned page = (unsigned)m->page;
-    if (page == (unsigned)PAGE_MP_KIND || page == (unsigned)PAGE_MP_BROWSER || page == (unsigned)PAGE_MP_JOIN || page == (unsigned)PAGE_MP_HOST) return 1;
+    if (page == (unsigned)PAGE_MP_KIND || page == (unsigned)PAGE_MP_BIG || page == (unsigned)PAGE_MP_BROWSER || page == (unsigned)PAGE_MP_JOIN || page == (unsigned)PAGE_MP_HOST) return 1;
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
     if (page == (unsigned)PAGE_MP_SETUP) return 1;
 #endif
@@ -620,6 +620,9 @@ static void xp_join_pending_tick(menu_t *m) {
     if (m->page == PAGE_MP_JOIN) m->page = PAGE_MP_BROWSER;
 }
 #endif
+/* #489: who ended the native lobby (0 nobody the menu knows of, 1 a LEAVE / B on the join page, 2 menu_net_leave) and its last logged state: one XPLOBBY row a change, one at the close (no per frame print) */
+static uint8_t native_close_by;
+static uint32_t native_row_sig = 0xFFFFFFFFu;
 static void native_tick(menu_t *m) {
     menu_net_view_t *v = &m->mp_net;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
@@ -629,6 +632,14 @@ static void native_tick(menu_t *m) {
 #endif
     if (!native) { v->busy = 0; return; } /* keep the last refusal on screen */
     opence_lobby_poll(native);
+    {   /* #489: phase / settings / players / failure changes, so a join that ends by itself says where and when (b26: 5 s of silence, then the list) */
+        const uint32_t sig = (uint32_t)native->phase | (uint32_t)(native->session.settings_valid != 0) << 4 | (uint32_t)(native->session.player_count & 0x3Fu) << 5 | (uint32_t)native->failure << 11 | (uint32_t)native->verified << 19;
+        if (sig != native_row_sig) {
+            native_row_sig = sig;
+            printf("XPLOBBY phase=%u settings=%u players=%u verified=%u failure=%u transport=%u session=%u ms=%lu\n", (unsigned)native->phase, (unsigned)(native->session.settings_valid != 0),
+                   (unsigned)native->session.player_count, (unsigned)native->verified, (unsigned)native->failure, (unsigned)native->transport_error, (unsigned)native->session.phase, (unsigned long)net_link_ms());
+        }
+    }
     memset(v, 0, sizeof *v);
     v->ind.ping_ms = NET_PING_NONE;
     v->busy = native->phase != OPENCE_LOBBY_CLOSED;
@@ -754,6 +765,12 @@ static void native_tick(menu_t *m) {
             v->status = native->failure == OPENCE_LOBBY_REFUSED ? NET_PLAY_REFUSED : NET_PLAY_LOST;
             v->lost = native->failure != OPENCE_LOBBY_DATA && v->reason != MENU_NATIVE_SETUP; v->ind.state = v->lost ? NET_IND_LOST : NET_IND_NONE;
         }
+        else if (!native_close_by) {   /* #489: the room closed and nobody (no LEAVE, no failure) asked for it: say so on screen, plainly (THE HOST LEFT) */
+            v->status = NET_PLAY_ENDED; v->ind.state = NET_IND_NONE;
+        }
+        printf("XPLOBBY close by=%s failure=%u phase=%u settings=%u players=%u ms=%lu\n", native->failure ? "failure" : native_close_by == 1 ? "leave" : native_close_by == 2 ? "link-close" : "none",
+               (unsigned)native->failure, (unsigned)native->phase, (unsigned)(native->session.settings_valid != 0), (unsigned)native->session.player_count, (unsigned long)net_link_ms());
+        native_close_by = 0; native_row_sig = 0xFFFFFFFFu;
         menu_native_arena_release(native); native = NULL;
     }
 }
@@ -913,7 +930,7 @@ void menu_net_tick(menu_t *m) {
         m->mp_directory_revision=directory->revision;
         if(m->page==PAGE_MP_BROWSER&&directory->state!=DB_LOADING) {
             m->mp_row=0;
-            for(unsigned i=0;i<directory->count;i++)if(directory->rows[i].joinable){m->mp_row=(int)i+2;break;}
+            for(unsigned i=0;i<directory->count;i++)if(directory->rows[i].joinable){m->mp_row=(int)i+1;break;}
         }
     }
 #if DCE_OPENCE
@@ -1124,7 +1141,7 @@ void menu_net_end(void) {
     lan_host = 0;
     directory_publish_stop();
 #if DCE_OPENCE
-    if (native) { opence_lobby_end(native); return; }
+    if (native) { native_close_by = 1; opence_lobby_end(native); return; }
 #endif
     mp_lobby_end(&lobby, NET_R_QUIT, 0);
 }
@@ -1146,7 +1163,7 @@ void menu_net_leave(void) {
     if(!online_workers_drained()&&!leave_forced()){directory_leave_pending=1;return;}
     directory_leave_pending=0;
 #if DCE_OPENCE
-    if (native) { opence_lobby_end(native); return; }
+    if (native) { native_close_by = 2; opence_lobby_end(native); return; }
 #endif
     mp_lobby_end(&lobby, NET_R_QUIT, 1);
 }

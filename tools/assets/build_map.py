@@ -51,6 +51,7 @@ import outpost_lines    # OUTPOST's authored chat lines and story texts: repo da
 import outpost_story
 import pack_bsp         # F-BSP-VPACK (#138): the packed disc copy of the BSPs it names (a50 interiors)
 import step_stamps      # #315: per-step stamps (record after a step; a current step is skipped; DCE_STEP_STAMPS=dry reports, =off runs every step)
+import bake_reuse       # whole-map reuse (the user 2026-11-29): --all / --mp-all keep a map whose bake is current (assets_build/<map>/bake_reuse.json)
 import static_bakes     # #310 locked chunk visibility: the approved .vis of every locked BSP, no ray for an unchanged map
 import mp_maps          # MULTIPLAYER disc 3 (docs/archive/multiplayer/MP_PORT_PLAN.md S4): its maps build as alpha maps + the netgame / mp-nav steps
 # the OUTPOST files the build writes from repo data (a host source folder may hold its own, which wins): name -> the tool's bytes
@@ -475,6 +476,7 @@ def build(name, only=None, skip_audio=False, rebake_impostors=False, phase=None,
         raise SystemExit(f"unknown steps: {', '.join(sorted(unknown))}")
     if only and "dco-touch" in table and ("bsp" in only or "collision" in only) and "dco-touch" not in only:
         only = [*only, "dco-touch"]   # a rewritten .dco has lost the touch pass (and a new .dcc changes the clusters it finds): an MP map's bsp / collision step always chains it (steps() holds it for the MP maps only)
+    bake_reuse.invalidate(B / name)   # this bake may write the folder: never reused until a whole batch of it succeeds again (build_batches records it)
     for step, command in table.items():
         if only and step not in only:
             continue
@@ -1598,7 +1600,7 @@ def run_phase(names, phase, width, original, only=None, skip_audio=False, rebake
         for name in names:
             try:
                 build(name, only, skip_audio, rebake_impostors, phase)
-            except Exception as error:
+            except (Exception, SystemExit) as error:   # a step's SystemExit too: every map still finishes the phase
                 failed.append((name, LAST_STEP.get(name, "?"), error))
         return failed
     workers = max(1, min(width, len(names), AUDIO_PHASE_WIDTH if phase in AUDIO_PHASES else width))
@@ -1608,7 +1610,7 @@ def run_phase(names, phase, width, original, only=None, skip_audio=False, rebake
         for name, future in futures:
             try:
                 future.result()
-            except Exception as error:
+            except (Exception, SystemExit) as error:
                 failed.append((name, LAST_STEP.get(name, "?"), error))
     return failed
 
@@ -1635,13 +1637,54 @@ def mp_jobs(names, only=None):
     return hosts + arenas + rest
 
 
-def build_batches(names, only=None, skip_audio=False, effort=0, rebake_impostors=False):
+def reuse_plan(names, rebake_impostors=False, rebake_all=False, force=()):
+    """bake_reuse: (the maps to bake, {map: fingerprint and hasher} to record after them). A current map is kept and named; --rebake-all bakes all;
+    force: the maps named on the command line (--map / --maps), always baked."""
+    tables = {n: steps(n) for n in names}
+    verdicts = bake_reuse.plan(names, tables, reuse_flags(rebake_impostors), force=force)
+    bake = []
+    for n in names:
+        current, why = verdicts[n][:2]
+        if current and not rebake_all:
+            print(f"== {n}: reused (its bake is current; --rebake-all bakes it)", flush=True)
+            continue
+        print(f"== {n}: baked ({'--rebake-all' if current else why})", flush=True)
+        bake.append(n)
+    print(f"bake reuse: {len(names) - len(bake)} of {len(names)} maps kept", flush=True)
+    return bake, {n: verdicts[n][2:] for n in bake}
+
+
+def reuse_flags(rebake_impostors=False):
+    return {"bake_impostors": bool(rebake_impostors)}
+
+
+def skull_readers(names):
+    """The maps of names whose skull-model step reads skull_model.SOURCE_MAP's tags.pak (a campaign map's P3 step: it runs before the MULTIPLAYER
+    jobs rebake bloodgulch, so build_batches runs it once more after them)."""
+    import skull_model
+    return [n for n in names if n != skull_model.SOURCE_MAP and "skull-model" in steps(n)]
+
+
+def build_batches(names, only=None, skip_audio=False, effort=0, rebake_impostors=False, reuse=False, rebake_all=False, force=()):
     """Several campaign maps: PHASES (every map finishes a phase before the next starts). One map alone, and the MULTIPLAYER maps (their appended steps follow the host's own),
-    build in the table's own order, side by side like before. Callers stage only after success."""
+    build in the table's own order, side by side like before. The campaign maps finish before the MULTIPLAYER jobs start (zanzibar's ambience reads b30's
+    loops.bin); a campaign skull-model that read bloodgulch's tags.pak runs again after bloodgulch's rebake in the same run. Callers stage only after success.
+    The phase / pool decision is made from the REQUESTED names (Parity 2026-11-29), never from the list reuse left.
+    reuse (--all / --mp-all without --only / --skip-audio): a map whose bake is current is not baked (bake_reuse; force: always baked). A map is
+    recorded once its own whole bake succeeded (Lead 2026-11-29: the maps are independent; an MP failure keeps the campaign maps' records)."""
     from concurrent.futures import ThreadPoolExecutor
 
     if not names:
         return
+    requested = list(names)
+    records = {}
+    bake = list(names)
+    if reuse and not only and not skip_audio:
+        bake, records = reuse_plan(requested, rebake_impostors, rebake_all, force)
+        if not bake:
+            return
+    for n in bake:   # on the main thread, before any job: two jobs of one map (an MP host and its arena) never race on the record
+        bake_reuse.invalidate(B / n)
     import bake_limits
     original = {}
     for var in bake_limits.THREAD_VARS:
@@ -1649,25 +1692,61 @@ def build_batches(names, only=None, skip_audio=False, effort=0, rebake_impostors
             original[var] = int(os.environ[var])
         except (KeyError, ValueError):
             pass
-    width = bake_limits.plan(effort or len(names))[0]   # total threads of all maps at once <= the bake budget
+    width = bake_limits.plan(effort or len(bake))[0]   # total threads of all maps at once <= the bake budget
     bake_limits.apply(width=width)
-    campaign = [n for n in names if n not in mp_maps.MP_MAPS]
-    own_order = [n for n in names if n in mp_maps.MP_MAPS] if len(campaign) > 1 else list(names)
-    if len(campaign) > 1:
+    phased = len([n for n in requested if n not in mp_maps.MP_MAPS]) > 1
+    campaign = [n for n in bake if n not in mp_maps.MP_MAPS]
+    mp = [n for n in bake if n in mp_maps.MP_MAPS]
+
+    def record(done):
+        for n in done:
+            if n in records:
+                bake_reuse.write(B / n, *records[n])
+
+    def pool(order):
+        jobs = mp_jobs(order, only)
+        pool_width = bake_limits.plan(effort or len(jobs))[0]   # #314: width x threads each <= the bake budget, however many jobs
+        phase_environment(pool_width, original)
+        failed, errors = set(), []
+        with ThreadPoolExecutor(max_workers=pool_width) as ex:
+            futures = [(name, ex.submit(build, name, steps, skip_audio, rebake_impostors, None, skip)) for name, steps, skip in jobs]
+            for name, future in futures:
+                try:
+                    future.result()
+                except (Exception, SystemExit) as error:   # a step's SystemExit too: the other jobs still finish; a map with a failed job is not recorded
+                    failed.add(name)
+                    errors.append(error)
+        return failed, errors
+
+    if campaign and phased:
         for phase in PHASES:
             failed = run_phase(campaign, phase, width, original, only, skip_audio, rebake_impostors)
             if failed:
                 for name, step, error in failed:
                     print(f"== PHASE {phase} FAILED: {name} step {step}: {error}", flush=True)
                 raise SystemExit(f"phase {phase} failed on {', '.join(f'{n} ({s})' for n, s, _ in failed)}: the later phases did not start")
-    if own_order:
-        jobs = mp_jobs(own_order, only)
-        mp_width = bake_limits.plan(effort or len(jobs))[0]   # #314: width x threads each <= the bake budget, however many jobs
-        phase_environment(mp_width, original)
-        with ThreadPoolExecutor(max_workers=mp_width) as pool:
-            futures = [pool.submit(build, name, steps, skip_audio, rebake_impostors, None, skip) for name, steps, skip in jobs]
-            for future in futures:
-                future.result()
+    elif campaign:
+        failed, errors = pool(campaign)
+        if errors:
+            raise errors[0]
+    import skull_model
+    rerun = skull_readers(campaign) if skull_model.SOURCE_MAP in mp and (not only or "skull-model" in only) else []
+    record([n for n in campaign if n not in rerun])
+    errors = []
+    if mp:
+        failed, errors = pool(mp)
+        record([n for n in mp if n not in failed])
+        if skull_model.SOURCE_MAP in failed:
+            rerun = []   # bloodgulch did not finish: those maps keep what they read and stay unrecorded (baked again next run)
+    for n in rerun:   # bloodgulch's tags.pak is this run's now: the skull graph follows it (skull_model.py is idempotent: its rows are found by name)
+        print(f"== {n} skull-model: again after {skull_model.SOURCE_MAP}'s rebake", flush=True)
+        build(n, {"skull-model"})
+        if n in records:   # made from this run's bloodgulch now: the fingerprint is taken again (the one from before the run named the old tags.pak)
+            hasher = records[n][1]
+            records[n] = (bake_reuse.fingerprint(n, steps(n), reuse_flags(rebake_impostors), hasher), hasher)
+        record([n])
+    if errors:
+        raise errors[0]
 
 
 def main(argv=None):
@@ -1682,6 +1761,7 @@ def main(argv=None):
     parser.add_argument("--skip-audio", action="store_true", help="keep already converted audio (a10: leave the audio step out)")
     parser.add_argument("--refresh-stale", action="store_true", help="rebake the packs of any built map made by older generator files than this tree's (build-game.ps1 does it first)")
     parser.add_argument("--bake-impostors", action="store_true", help="the full impostor bake (every model); without it only the cutscene card rows are baked")
+    parser.add_argument("--rebake-all", action="store_true", help="--all / --mp-all: bake every map, also the ones whose bake is current (bake_reuse)")
     parser.add_argument("--stage", nargs="?", const=str(B / "disc"), help="stage the built Alpha maps into this disc folder")
     parser.add_argument("--disc", type=int, choices=(1, 2, mp_maps.DISC_MP), help="with --stage: only that release disc's maps (3: MULTIPLAYER)")
     a10 = parser.add_argument_group("a10 only (the full campaign; it always restages assets_build/disc)")
@@ -1706,7 +1786,9 @@ def main(argv=None):
     names = list(BUILDABLE if args.all else listed if listed else [args.map] if args.map and args.map != FULL_CAMPAIGN else [])
     if args.mp_all:   # F15.content: the MULTIPLAYER half; with --all both halves in one batch run
         names += [m for m in mp_maps.MP_MAPS if m not in names]
-    build_batches(names, only, args.skip_audio, args.effort, args.bake_impostors)
+    named = [] if args.all else listed or ([args.map] if args.map and args.map != FULL_CAMPAIGN else [])   # named on the command line: never reused
+    build_batches(names, only, args.skip_audio, args.effort, args.bake_impostors, reuse=args.all or args.mp_all, rebake_all=args.rebake_all,
+                  force=named)
     if args.stage:
         maps = [m for m in BUILDABLE + list(mp_maps.MP_MAPS) if args.disc is None or {**MAPS, **mp_maps.MP_MAPS}[m] == args.disc]
         sizes = stage_alpha_maps(Path(args.stage), maps)

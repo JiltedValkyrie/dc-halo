@@ -1,7 +1,7 @@
 #ifndef DCE_MENU_H
 #include "pvr_fx.h"   /* #303: PVR_FX_LIVE, the build switch (plain header) */
 #if PVR_FX_LIVE
-#define PVR_FX_ROW_ENUM , VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH, VROW_NM_RANGE, VROW_NM_AREA, VROW_NM_FADE, VROW_NM_LOAD
+#define PVR_FX_ROW_ENUM , VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH, VROW_NM_RANGE, VROW_NM_AREA, VROW_NM_FADE, VROW_NM_LOAD, VROW_NM_MULTI
 #else
 #define PVR_FX_ROW_ENUM
 #endif
@@ -214,6 +214,7 @@ extern int menu_debug_clusters, menu_debug_pick, menu_debug_teleport;
 extern int menu_carve_start, menu_carve_end;
 extern int menu_vig_classic;   /* #333 DEBUG > LENS VIGNETTE MESH: 0 PVR (the release), 1 CLASSIC; dev images, never saved */
 extern int menu_carve_lum_pct, menu_carve_share_pct;
+#define MENU_NM_MULTI_DEFAULT 2   /* BEST 4 (her 2026-11-30: "Yeah adaptive"): what the NORMAL MAPS row ON runs in every image, level.c torch_c_on; the debug row's start */
 #if PVR_FX_LIVE
 /* F-NM-DEBUG-ROWS (her order 2026-11-22, the torch walk demo's rows for the game's bump pass; dev tier PVR_FX_LIVE only, a release image has none of it): DEBUG > BUMP. Every value is this session only (never
  * saved, back to the release value at a release image's settings read), the defaults ARE the release behaviour. RANGE: how far the torch's bump reaches, 3 / 5 / 8 / 12 / 20 m or 100 % (no distance cut, no fade, the
@@ -227,6 +228,10 @@ extern int menu_carve_lum_pct, menu_carve_share_pct;
 #define MENU_NM_FADE_STEPS 3
 #define MENU_NM_FADE_DEFAULT 0    /* 50 % */
 extern int menu_nm_range, menu_nm_area, menu_nm_fade;
+#if TORCH_C_DEBUG
+#define MENU_NM_MULTI_STEPS 5     /* OFF (the b26 dot3 pass), 8 PASSES (all), BEST 4, BEST 2, FIXED (the two squares) */
+extern int menu_nm_multi;   /* F-TORCH-C-DEBUG: DEBUG > NORMAL > NORMAL MAP PASSES 0..4, session only, read by level.c at the next level load (a TORCH_BUMP=1 debug build only) */
+#endif
 extern unsigned menu_nm_cells, menu_nm_cells_max, menu_nm_nodes, menu_nm_nodes_max, menu_nm_units, menu_nm_units_max;   /* last frame, and this level's caps */
 static inline float menu_nm_range_m(int i) { static const float m[MENU_NM_RANGE_STEPS] = { 3.0f, 5.0f, 8.0f, 12.0f, 20.0f, 0.0f }; return m[i >= 0 && i < MENU_NM_RANGE_STEPS ? i : MENU_NM_RANGE_DEFAULT]; }
 static inline float menu_nm_area_pct(int i) { static const float p[MENU_NM_AREA_STEPS] = { 75.0f, 100.0f, 125.0f, 150.0f }; return p[i >= 0 && i < MENU_NM_AREA_STEPS ? i : MENU_NM_AREA_DEFAULT]; }
@@ -795,7 +800,7 @@ typedef struct {
     int mp_late;   /* JOIN IN PROGRESS: 1 a new console may join a running match (default, F-NET-REJOIN); a rejoin into a held slot is always on */
     int mp_row, mp_type, mp_map, mp_bots, mp_team, mp_score, mp_skill;   /* the row (MP_ROW_*, or the browser's), MP_TYPE_* (SLAYER 0 ... RACE 6), the match map (MAP_MP_FIRST + mp_map), 0..7 bots, RED 0 / BLUE 1, menu_mp_score index, MP_SKILL_*; session only (HALOCFG unchanged) */
     uint8_t mp_custom_row;            /* CUSTOMISE: the row (MP_CUSTOM_*) */
-    uint8_t mp_host_row, mp_round_edit, mp_lobby_page;   /* F-MP-ROOM-RULES: the lobby's row (0 START, 1 CHANGE GAME in a room back from a match, then LEAVE: menu_mp_host_rows, #487); SET UP MATCH is open from the room */
+    uint8_t mp_host_row, mp_round_edit, mp_lobby_page, mp_online_row, mp_big_row, mp_big_cur, mp_big_cap;   /* F-MP-ROOM-RULES: the lobby's row (0 START, 1 CHANGE GAME in a room back from a match, then LEAVE: menu_mp_host_rows, #487); SET UP MATCH is open from the room */
     int mp_round_keep[5];             /* type, map, bots, score, late, to put back on B */
     uint8_t mp_opt_row, mp_opt_page, mp_opt_sub;   /* GAME OPTIONS (UI-12): the hub's row (MPO_HUB_*), the page opened (MPO_PAGE_*), its row; the choices live in menu_mp_opt_store (menu_mp_opt.h) */
     uint8_t mp_pause;                 /* PAGE_PAUSE is a match's (level.c mp_pause_*: over the running game): its rows are MP_PAUSE_* */
@@ -975,15 +980,26 @@ enum { MP_ROW_TYPE, MP_ROW_MAP, MP_ROW_XPLAY, MP_ROW_BOTS, MP_ROW_TEAM, MP_ROW_S
 /* F-MP-CONSOLE-LIST (Gouache FINAL, her 2026-11-23): the hub rows are ids; FIND MATCH is the crossplay list (Chupathingy's public list, joined by the native session: tracker row F-MP-CONSOLE-LIST) (PAGE_MP_KIND with native admission on: JOIN, HOST) and shows only
  * in a crossplay image (DCE_OPENCE; her 11-05 rule: hidden, no faint row, like the old PC CROSSPLAY row). CONSOLE LIST is the signed console list (PAGE_MP_KIND, native off: ONLINE SETUP,
  * JOIN, HOST); ONLINE SETUP is its first row, no longer a hub row. mp_hub_row holds an id; menu_mp_hub_shown says which ids are on screen. */
-enum { MP_HUB_OFFLINE, MP_HUB_FIND, MP_HUB_CONSOLE, MP_HUB_LAN, MP_HUB_H2H, MP_HUB_CUSTOM,
-       MP_HUB_OPTIONS, MP_HUB_ROWS };   /* OFFLINE (BOTS) first (the cursor's first stop, Gouache 11-05); a hairline between HEAD-TO-HEAD (IP) and CUSTOMISE */
+enum { MP_HUB_OFFLINE, MP_HUB_ONLINE, MP_HUB_FIND, MP_HUB_CONSOLE, MP_HUB_LAN, MP_HUB_H2H, MP_HUB_CUSTOM,
+       MP_HUB_OPTIONS, MP_HUB_ROWS };   /* her new MULTIPLAYER menu 2026-11-30: PLAY ONLINE is the one online row (CROSSPLAY ON -> the FIND MATCH list, OFF -> the CONSOLE LIST); FIND and CONSOLE stay as ids the PLAY ONLINE page opens, never on the hub */   /* OFFLINE (BOTS) first (the cursor's first stop, Gouache 11-05); a hairline between HEAD-TO-HEAD (IP) and CUSTOMISE */
 static inline int menu_mp_hub_shown(int id) {
+    return id != MP_HUB_FIND && id != MP_HUB_CONSOLE;
+}
+/* PLAY ONLINE (her 2026-11-30): CROSSPLAY ON / OFF (remembered: the saved MENU_XPLAY_FIND bit; a build without the Chupathingy list has no row) and GO ONLINE, nothing else.
+ * GO ONLINE opens what FIND MATCH (ON) or CONSOLE LIST (OFF) opened before. */
+#define PAGE_MP_ONLINE ((menu_page_t)(PAGE_DEBUG + 16))
+/* A room of more than MP_BIG_ROOM players asks first (PROCEED / BACK, the cursor on BACK): the Dreamcast's recommended most. */
+#define PAGE_MP_BIG ((menu_page_t)(PAGE_DEBUG + 17))
+#define MP_BIG_ROOM 16
+enum { MP_ONLINE_XPLAY, MP_ONLINE_GO };
+static inline int menu_mp_online_has_xplay(void) {
 #if DCE_OPENCE
-    (void)id; return 1;
+    return 1;
 #else
-    return id != MP_HUB_FIND;
+    return 0;
 #endif
 }
+static inline int menu_mp_online_xplay(const menu_t *m) { return menu_mp_online_has_xplay() && (m->mp_crossplay & MENU_XPLAY_FIND) != 0; }
 /* the id of the next shown hub row from `row` in direction `dir` (+1 / -1), wrapping */
 static inline int menu_mp_hub_step(int row, int dir) {
     do row = (row + dir + MP_HUB_ROWS) % MP_HUB_ROWS; while (!menu_mp_hub_shown(row));
@@ -1033,7 +1049,7 @@ static inline int menu_mp_net_page(menu_page_t p) { return p == PAGE_MP_HOST || 
 #else
 static inline int menu_mp_net_page(menu_page_t p) { return p == PAGE_MP_HOST || p == PAGE_MP_JOIN || p == PAGE_MP_LEAVE; }
 #endif
-static inline int menu_mp_page(menu_page_t p) { return p == PAGE_MP || p == PAGE_MP_HUB || p == PAGE_MP_KIND || p == PAGE_MP_BROWSER || p == PAGE_MP_CUSTOM || menu_mp_opt_page(p) || menu_mp_net_page(p); }
+static inline int menu_mp_page(menu_page_t p) { return p == PAGE_MP || p == PAGE_MP_HUB || p == PAGE_MP_ONLINE || p == PAGE_MP_BIG || p == PAGE_MP_KIND || p == PAGE_MP_BROWSER || p == PAGE_MP_CUSTOM || menu_mp_opt_page(p) || menu_mp_net_page(p); }
 /* PC native admission (MP_OPENCE images only): session-only, never the saved CROSSPLAY rows. */
 static inline int menu_mp_crossplay_on(const menu_t *m) {
 #if DCE_OPENCE

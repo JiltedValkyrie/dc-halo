@@ -288,14 +288,14 @@ int crossplay_provider_track(int menu_row) {
                 if (strcmp(list[i].invite, tracked)) continue;
                 const uint8_t page = (uint8_t)(i / CROSSPLAY_PAGE_ROWS);
                 if (page != view.page) { view.page = page; fill_page(); view.revision++; }
-                return (int)(i % CROSSPLAY_PAGE_ROWS) + 2;
+                return (int)(i % CROSSPLAY_PAGE_ROWS) + 1;
             }
             tracked_any = 0; /* the row went away: the cursor stays where it is, on what is there now */
         }
-        if (menu_row >= 2 && menu_row - 2 >= (int)view.count) menu_row = (int)view.count + 1;
+        if (menu_row >= 1 && menu_row - 1 >= (int)view.count) menu_row = (int)view.count;
     }
-    if (menu_row >= 2 && menu_row - 2 < (int)view.count) {
-        const unsigned i = (unsigned)view.page * CROSSPLAY_PAGE_ROWS + (unsigned)(menu_row - 2);
+    if (menu_row >= 1 && menu_row - 1 < (int)view.count) {
+        const unsigned i = (unsigned)view.page * CROSSPLAY_PAGE_ROWS + (unsigned)(menu_row - 1);
         if (i < list_count) { strcpy(tracked, list[i].invite); tracked_any = 1; }
     } else tracked_any = 0;
     return menu_row;

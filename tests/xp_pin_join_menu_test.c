@@ -117,14 +117,15 @@ static const directory_browser_view_t *xv(void) { return crossplay_provider_view
 /* FIND MATCH (the hub row: native admission on, no CROSSPLAY row), JOIN: the list, fetched and failed, the pin alone on it. */
 static void open_list(menu_t *m) {
     CHECK(!loans && link_state == NET_L_DOWN);
-    menu_init(m); m->page = PAGE_MP_HUB; m->mp_hub_row = MP_HUB_FIND;
+    menu_init(m); m->page = PAGE_MP_HUB; m->mp_hub_row = MP_HUB_ONLINE;
+    tap(m, INPUT_ACCEPT); m->mp_crossplay |= MENU_XPLAY_FIND; m->mp_online_row = MP_ONLINE_GO;   /* PLAY ONLINE, CROSSPLAY ON */
     tap(m, INPUT_ACCEPT); CHECK(m->mp_native && m->page == PAGE_MP_KIND && m->mp_kind == MP_KIND_FIND && m->mp_kind_row == MP_KIND_JOIN);
     now += CROSSPLAY_REFRESH_MS; tap(m, INPUT_ACCEPT);
     CHECK(m->page == PAGE_MP_BROWSER);
     for (int i = 0; i < 8 && xv()->state == DB_LOADING; i++) tick(m);
     CHECK(xv()->state == DB_READY && !xv()->feed_down && xv()->count == 1);
     CHECK(xv()->rows[0].official && xv()->rows[0].joinable);   /* the listed server, marked by the pin */
-    m->mp_row = 2;   /* the cursor on the pinned row, as the player had it */
+    m->mp_row = 1;   /* the cursor on the pinned row, as the player had it */
 }
 static void back_out(menu_t *m) {
     tap(m, INPUT_BACK);
@@ -156,7 +157,7 @@ int main(void) {
     tap(&m, INPUT_ACCEPT);
     CHECK(begins == 2 && m.page == PAGE_MP_BROWSER && !loans);
     CHECK(xv()->state == DB_ERROR && xv()->error == DB_ERR_JOIN && xv()->count == 0);
-    tap(&m, INPUT_DOWN); CHECK(m.mp_row == 1);
+    tap(&m, INPUT_DOWN); CHECK(m.mp_row == 0);   /* REFRESH alone wraps onto itself */
     tap(&m, INPUT_UP); CHECK(m.mp_row == 0);
     invite_fail = 0;
     now += CROSSPLAY_REFRESH_MS; tap(&m, INPUT_ACCEPT);   /* REFRESH */
@@ -164,10 +165,11 @@ int main(void) {
     CHECK(xv()->state == DB_READY && !xv()->feed_down && xv()->count == 1 && xv()->rows[0].joinable);
     back_out(&m);
 
-    /* 3. The failed-fetch list itself stays navigable: UP / DOWN wrap over REFRESH, DIRECT CONNECT and the pin; B leaves. */
+    /* 3. The failed-fetch list itself stays navigable: UP / DOWN wrap over REFRESH and the pin; B leaves. */
     open_list(&m);
-    tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);   /* wraps: REFRESH, DIRECT CONNECT, the pin */
-    CHECK(m.mp_row == 2);
+    const int start_row = m.mp_row, list_rows = (int)xv()->count + 1;   /* the cursor starts where open_list left it (REFRESH, then the matches; DIRECT CONNECT left 2026-11-30) */
+    tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);   /* wraps over REFRESH and the matches */
+    CHECK(m.mp_row == (start_row + 3) % list_rows);
     back_out(&m);
 
     /* 4. #484 (b25 log: XPJOIN, then no route, then XPLIST error=1): A on a row while the page's own refetch still runs. The join waits for the

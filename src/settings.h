@@ -43,8 +43,8 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size);
  * (achievements, skulls), the level saves, HALOPOST, the FIREFIGHT table, HALONETK / HALONETR. */
 #define SETTINGS_GEN_BYTE 325
 #define SETTINGS_GEN_MARK 0x80u
-#define SETTINGS_GENERATION 3       /* this build writes it (her spec 2026-11-20, with VERSION 44: the third; 2026-11-15 the second, b6 2026-11-11 the first) */
-#define SETTINGS_MIN_GENERATION 3   /* the oldest it applies: 3 = her 2026-11-20 drop of every save before v44 (generation 2 and older: the video options and every other setting are the defaults; the unlocks, RECORDINGS and the MULTIPLAYER name are kept) */
+#define SETTINGS_GENERATION 4       /* this build writes it (her order 2026-11-30, the shadow row: the fourth; 2026-11-20 with VERSION 44 the third, 2026-11-15 the second, b6 2026-11-11 the first) */
+#define SETTINGS_MIN_GENERATION 4   /* the oldest it applies: 4 = her 2026-11-30 drop of every save before this build (generation 3 and older: the video options and every other setting are the defaults; the unlocks, RECORDINGS and the MULTIPLAYER name are kept) */
 int settings_generation(const uint8_t *data, size_t size);   /* 0 for a save from before #283 (or no byte 325) */
 /* settings_unpack for a save of SETTINGS_MIN_GENERATION or later; an older one keeps only its non-settings (above), sets m->dirty so the new generation is written at
  * the next save, and returns 1. -1 for a blob settings_unpack refuses (m untouched). */

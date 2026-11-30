@@ -225,7 +225,11 @@ int menu_enemy_cap, menu_enemy_fade = MENU_ENEMY_FADE_DEFAULT;   /* #265 */
 int menu_ai_move_hz = MENU_AI_HZ_DEFAULT_IDX;   /* #441 */
 int menu_vig_classic;   /* #333 */
 #if PVR_FX_LIVE
-int menu_nm_range = MENU_NM_RANGE_DEFAULT, menu_nm_area = MENU_NM_AREA_DEFAULT, menu_nm_fade = MENU_NM_FADE_DEFAULT;   /* F-NM-DEBUG-ROWS: DEBUG > BUMP, the release values */
+int menu_nm_range = MENU_NM_RANGE_DEFAULT, menu_nm_area = MENU_NM_AREA_DEFAULT, menu_nm_fade = MENU_NM_FADE_DEFAULT;
+#if TORCH_C_DEBUG
+int menu_nm_multi = MENU_NM_MULTI_DEFAULT;   /* F-TORCH-C-DEBUG: starts as the release row ON (BEST 4); OFF is the dot3 pass for a compare */
+#endif
+/* F-NM-DEBUG-ROWS: DEBUG > BUMP, the release values */
 unsigned menu_nm_cells, menu_nm_cells_max, menu_nm_nodes, menu_nm_nodes_max, menu_nm_units, menu_nm_units_max;
 #endif
 const theatre_scene_t theatre_scenes[THEATRE_SCENES] = {
@@ -288,7 +292,7 @@ int menu_fx_row_forced(int row) {   /* #354 (her order 2026-11-14): see menu.h; 
     if (!menu_match_fx_off) return 0;
 #endif
     switch (row) {
-        case VROW_PARTICLES: case VROW_VEHICLE_PARTICLES: case VROW_SHADER_WATER: case VROW_FILTER: case VROW_EYE_ADAPT: case VROW_BRIGHTNESS: case VROW_CONTRAST:
+        case VROW_PARTICLES: case VROW_VEHICLE_PARTICLES: case VROW_SHADER_WATER: case VROW_FILTER: case VROW_EYE_ADAPT: case VROW_BRIGHTNESS: case VROW_CONTRAST: case VROW_OBJECT_SHADOWS:   /* OBJECT SHADOWS: the foot cones in a match (level.c video_live) */
 #if PVR_FX_SUBSET
         case VROW_BLOOM_ON: case VROW_GODRAYS_ON: case VROW_FX_VIG: case VROW_FX_GRAIN: case VROW_DIFFRACTION: case VROW_NORMAL_MAPS:
 #endif
@@ -357,10 +361,17 @@ const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3, 4, 4, 5, 7, 2, 8, 8, 9, 
 #endif
 #else
 #if PVR_FX_LIVE
+#if TORCH_C_DEBUG   /* F-TORCH-C-DEBUG: the MULTI-PASS row only in a TORCH_BUMP=1 debug build */
+#define PVR_FX_BUMP_ROWS { VROW_NM_RANGE, VROW_NM_AREA, VROW_NM_FADE, VROW_NM_LOAD, VROW_NM_MULTI },
+#define PVR_FX_BUMP_COUNTS 11, 7, 5,
+#else
+#define PVR_FX_BUMP_ROWS { VROW_NM_RANGE, VROW_NM_AREA, VROW_NM_FADE, VROW_NM_LOAD },
+#define PVR_FX_BUMP_COUNTS 11, 7, 4,
+#endif
 #define PVR_FX_TAB_ROWS { VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO },   /* SH4DER (#303): the library's frame effects, all OFF, this session only */ \
     { VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH },   /* LENS (#303 step 5; FRAME READ: the glow tab is full; VIGNETTE and GRAIN are CAMERA rows since her spec 2026-11-12; #312 the two FOG rows; #333 VIGNETTE MESH) */ \
-    { VROW_NM_RANGE, VROW_NM_AREA, VROW_NM_FADE, VROW_NM_LOAD },   /* BUMP (F-NM-DEBUG-ROWS): the torch's bump pass, this session only */
-#define PVR_FX_TAB_COUNTS 11, 7, 4,
+    PVR_FX_BUMP_ROWS   /* BUMP (F-NM-DEBUG-ROWS): the torch's bump pass, this session only */
+#define PVR_FX_TAB_COUNTS PVR_FX_BUMP_COUNTS
 #else
 #define PVR_FX_TAB_ROWS
 #define PVR_FX_TAB_COUNTS
@@ -434,8 +445,8 @@ const video_preset_t video_presets[VIDEO_PRESETS] = {
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_OBJECT_DETAIL_DEFAULT, VIDEO_PARTICLE_BALANCED, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
       VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_BALANCED, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_BALANCED, VIDEO_AA_2X,
       VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_BALANCED, VIDEO_CUT_DEFAULT, 1, VIDEO_WATER_BALANCED, 1, 0 PVR_FX_PRESET_QUIET },   /* #333: BLOOM / GODRAYS OFF (her b6); settings diet: VEHICLE PARTICLES 50 % */
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_DYNAMIC, 2, 1, 6, 3, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_WEAPONS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, VIDEO_WATER_RIPPLE_STEPS, 1, 0 PVR_FX_PRESET_FIDELITY },   /* #437: no preset sets FULL LIGHTING; her spec 2026-11-20: Fidelity is a preset again */
-    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_DYNAMIC, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_WEAPONS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, VIDEO_WATER_RIPPLE_STEPS, 1, 0 PVR_FX_PRESET_FIDELITY },   /* FAR PROPS: ON in every preset (user 2026-10-29, approved ON everywhere) */
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_DYNAMIC, 2, 1, 6, 3, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_WEAPONS, VIDEO_SHADOW_MAP, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, VIDEO_WATER_RIPPLE_STEPS, 1, 0 PVR_FX_PRESET_FIDELITY },   /* #437: no preset sets FULL LIGHTING; her spec 2026-11-20: Fidelity is a preset again */
+    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_DYNAMIC, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_WEAPONS, VIDEO_SHADOW_MAP, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, VIDEO_WATER_RIPPLE_STEPS, 1, 0 PVR_FX_PRESET_FIDELITY },   /* FAR PROPS: ON in every preset (user 2026-10-29, approved ON everywhere) */
 };
 
 /* #333: the four rows as they were before her b6 orders (HALOCFG v43, 2026-11-12): settings_unpack reads an older save against them (video_presets_saved), so a save
@@ -651,6 +662,39 @@ menu_sound_t menu_mp_fail(menu_t *m, int why) {
 #endif
     m->load_error_back = mp_fails[why].kind;
     return MENU_MOVE;
+}
+/* PLAY ONLINE > GO ONLINE (her 2026-11-30): what the hub's FIND MATCH (CROSSPLAY ON: the Chupathingy list, native admission on) or CONSOLE LIST (OFF: the signed console list) opened before. */
+static menu_sound_t mp_go_online(menu_t *m) {
+    if (menu_mp_online_xplay(m)) {
+#if DCE_OPENCE
+        if (!m->mp_native && (!menu_net_crossplay || menu_net_crossplay(m, 1)))   /* F-NET-STARTING-REFUSAL: refused while the held link dials: the pop-up says so; any other refusal stays silent */
+            return menu_net_connecting && menu_net_connecting() ? menu_mp_fail(m, MP_FAIL_STILL_CONNECTING) : MENU_SILENT;
+        m->mp_kind = MP_KIND_FIND; m->page = PAGE_MP_KIND; m->mp_kind_row = (uint8_t)menu_mp_kind_first(m);
+        return MENU_ACCEPT;
+#else
+        return MENU_SILENT;
+#endif
+    }
+    if (menu_console_list_gated && menu_console_list_gated()) return MENU_SILENT;   /* the row is faint and says why */
+#if DCE_OPENCE
+    if (m->mp_native && (!menu_net_crossplay || menu_net_crossplay(m, 0))) return MENU_SILENT;   /* a native session is still open: B on the hub asks to leave it */
+#endif
+    m->mp_kind = MP_KIND_FIND; m->page = PAGE_MP_KIND; m->mp_kind_row = (uint8_t)menu_mp_kind_first(m);
+    return MENU_ACCEPT;
+}
+/* The list's pick `row` (its slots are counted by the list): JOIN page on success. A room of more than MP_BIG_ROOM players asks first (PAGE_MP_BIG), unless `asked`. */
+static menu_sound_t mp_browser_join(menu_t *m, unsigned row, int asked) {
+    const directory_browser_view_t *v = menu_directory_view ? menu_directory_view() : NULL;
+    if (!v || v->state != DB_READY || row >= (unsigned)v->count || !v->rows[row].joinable) return MENU_SILENT;
+    if (!asked && v->rows[row].capacity > MP_BIG_ROOM) {
+        m->mp_big_row = (uint8_t)row; m->mp_big_cap = v->rows[row].capacity; m->mp_big_cur = 1; m->page = PAGE_MP_BIG;   /* the cursor starts on BACK */
+        return MENU_ACCEPT;
+    }
+    if (menu_directory_join && !menu_directory_join(m, row)) {
+        m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_GO; m->mp_join_edit = 0; m->mp_join_listed = 1;
+        return MENU_ACCEPT;
+    }
+    return MENU_SILENT;
 }
 /* UP / DOWN on a digit: 0..9 wrapping; an octet over 255 reads 255, a port over 65535 reads 65535 (the digits change to say so) */
 static void mp_join_digit(menu_t *m, int step) {
@@ -892,6 +936,9 @@ void menu_sanitize(menu_t *m) {
     if (!menu_dev_image) { menu_enemy_cap = 0; menu_enemy_fade = MENU_ENEMY_FADE_DEFAULT; menu_ai_move_hz = MENU_AI_HZ_DEFAULT_IDX; }   /* #265, #441: a release image keeps the release rule */
 #if PVR_FX_LIVE
     if (!menu_dev_image) { menu_nm_range = MENU_NM_RANGE_DEFAULT; menu_nm_area = MENU_NM_AREA_DEFAULT; menu_nm_fade = MENU_NM_FADE_DEFAULT; }   /* F-NM-DEBUG-ROWS: likewise */
+#if TORCH_C_DEBUG
+    if (!menu_dev_image) menu_nm_multi = MENU_NM_MULTI_DEFAULT;   /* F-TORCH-C-DEBUG: likewise */
+#endif
 #endif
     m->video.look_diag = menu_dev_image && m->video.look_diag >= -2 && m->video.look_diag <= 2 ? m->video.look_diag : 0;   /* #266 b3: a release image looks at AIM_LOOK_DIAG_K */
     m->video.direct_fx = menu_dev_image && m->video.direct_fx != 0;   /* #278: a release image draws the particles with pvr_prim */
@@ -1043,6 +1090,9 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_NM_AREA: return ends_at(menu_nm_area, MENU_NM_AREA_STEPS);
         case VROW_NM_FADE: return ends_at(menu_nm_fade, MENU_NM_FADE_STEPS);
         case VROW_NM_LOAD: return MENU_END_FIRST | MENU_END_LAST;   /* read only */
+#if TORCH_C_DEBUG
+        case VROW_NM_MULTI: return ends_at(menu_nm_multi, MENU_NM_MULTI_STEPS);
+#endif
 #endif
         case VROW_FLASH_CARVE_START: return ends_at(menu_carve_start, MENU_CARVE_START_STEPS);   /* #293 */
         case VROW_DEBUG_ENEMY_CAP: return ends_at(menu_enemy_cap, MENU_ENEMY_CAP_STEPS);   /* #265 */
@@ -1815,10 +1865,13 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             if (m->mp_kind == MP_KIND_H2H) { m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_HOST; m->mp_join_edit = 0; } else { m->page = PAGE_MP_KIND; m->mp_kind_row = (uint8_t)menu_mp_kind_last(m); }
             return MENU_BACK;
         }
+        if (m->page == PAGE_MP_ONLINE) { m->page = PAGE_MP_HUB; m->mp_hub_row = MP_HUB_ONLINE; return MENU_BACK; }
+        if (m->page == PAGE_MP_BIG) { m->page = PAGE_MP_BROWSER; return MENU_BACK; }
         if (m->page == PAGE_MP_KIND) {   /* the hub's row is the one it left */
 #if DCE_OPENCE
             if (m->mp_kind == MP_KIND_FIND && m->mp_native && menu_net_crossplay) menu_net_crossplay(m, 0);   /* FIND MATCH's native admission ends with the page (a refusal, a native session still open, leaves it: the hub's B asks); LOCAL (LAN) never inherits it */
 #endif
+            if (m->mp_kind == MP_KIND_FIND) { m->page = PAGE_MP_ONLINE; m->mp_online_row = MP_ONLINE_GO; return MENU_BACK; }   /* PLAY ONLINE, on GO ONLINE */
             m->page = PAGE_MP_HUB; return MENU_BACK;
         }
         if (m->page == PAGE_MP_LEAVE) { m->page = PAGE_MP_HUB; return MENU_BACK; }   /* as STAY CONNECTED */
@@ -2297,7 +2350,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
     if (m->page == PAGE_MP_BROWSER) {
         const directory_browser_view_t *v = menu_directory_view ? menu_directory_view() : NULL;
-        const int count = v ? v->count : 0, rows = count + 2;
+        const int count = v ? v->count : 0, rows = count + 1;   /* REFRESH, then the matches (DIRECT CONNECT left 2026-11-30: HEAD-TO-HEAD (IP) types an address) */
         m->mp_row = clamp(m->mp_row, 0, rows - 1);
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         if ((movement & (INPUT_LEFT|INPUT_RIGHT)) && menu_directory_page)
@@ -2315,41 +2368,35 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             if (menu_directory_refresh) menu_directory_refresh(m);
             return MENU_ACCEPT;
         }
-        if (m->mp_row == 1) {
-            if (menu_directory_cancel) menu_directory_cancel();
-            m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; m->mp_join_listed = 0;
-            return MENU_ACCEPT;
-        }
-        if (v && v->state == DB_READY && v->rows[m->mp_row - 2].joinable &&
-            menu_directory_join && !menu_directory_join(m, (unsigned)m->mp_row - 2)) {
-            m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_GO; m->mp_join_edit = 0; m->mp_join_listed = 1;
-            return MENU_ACCEPT;
-        }
-        return MENU_SILENT;
+        return mp_browser_join(m, (unsigned)m->mp_row - 1, 0);
     }
     if (menu_mp_opt_page(m->page)) return mp_opt_update(m, input, movement, pressed, now);
+    if (m->page == PAGE_MP_ONLINE) {   /* PLAY ONLINE (her 2026-11-30): CROSSPLAY ON / OFF (LEFT / RIGHT or A, remembered) and GO ONLINE */
+        const int first = menu_mp_online_has_xplay() ? MP_ONLINE_XPLAY : MP_ONLINE_GO, rows = MP_ONLINE_GO + 1 - first;
+        if (m->mp_online_row < first || m->mp_online_row > MP_ONLINE_GO) m->mp_online_row = (uint8_t)first;
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_online_row = (uint8_t)(first + (m->mp_online_row - first + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows); return MENU_MOVE; }
+        if (m->mp_online_row == MP_ONLINE_XPLAY) {
+            if (!(movement & (INPUT_LEFT|INPUT_RIGHT)) && !(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+            m->mp_crossplay ^= MENU_XPLAY_FIND; m->dirty = 1;
+            return MENU_MOVE;
+        }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        return mp_go_online(m);
+    }
+    if (m->page == PAGE_MP_BIG) {   /* a room past MP_BIG_ROOM players: PROCEED or BACK (B is BACK), the cursor starts on BACK */
+        if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_big_cur ^= 1u; return MENU_MOVE; }
+        if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
+        m->page = PAGE_MP_BROWSER;
+        if (m->mp_big_cur == 0) return mp_browser_join(m, m->mp_big_row, 1);
+        return MENU_BACK;
+    }
     if (m->page == PAGE_MP_HUB) {   /* MULTIPLAYER (UI-13): OFFLINE (BOTS), FIND MATCH, LOCAL (LAN), HEAD-TO-HEAD (IP), CUSTOMISE, GAME OPTIONS; UP / DOWN wrapping, A opens (B: MAIN, above) */
         m->mp_hub_row = (uint8_t)menu_mp_hub_row_of(m->mp_hub_row);   /* FIND MATCH is hidden without Chupathingy: a stored row that is not shown reads as the first */
         if (movement & (INPUT_UP|INPUT_DOWN)) { m->mp_hub_row = (uint8_t)menu_mp_hub_step(m->mp_hub_row, (movement & INPUT_DOWN) ? 1 : -1); return MENU_MOVE; }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         switch (m->mp_hub_row) {
         case MP_HUB_CUSTOM: m->page = PAGE_MP_CUSTOM; m->mp_custom_row = MP_CUSTOM_NAME; m->profile_edit = 0; break;   /* UI-09 */
-        case MP_HUB_CONSOLE:   /* F-MP-CONSOLE-LIST: the signed console list, native admission off */
-            if (menu_console_list_gated && menu_console_list_gated()) return MENU_SILENT;   /* the row is faint and says why */
-#if DCE_OPENCE
-            if (m->mp_native && (!menu_net_crossplay || menu_net_crossplay(m, 0))) return MENU_SILENT;   /* a native session is still open: B on the hub asks to leave it */
-#endif
-            m->mp_kind = MP_KIND_FIND; m->page = PAGE_MP_KIND; m->mp_kind_row = (uint8_t)menu_mp_kind_first(m);
-            break;
-        case MP_HUB_FIND:   /* the crossplay list (Chupathingy's public list, the native session; tracker row F-MP-CONSOLE-LIST): native admission on, JOIN and HOST (the row is shown in a crossplay image only) */
-#if DCE_OPENCE
-            if (!m->mp_native && (!menu_net_crossplay || menu_net_crossplay(m, 1)))   /* F-NET-STARTING-REFUSAL: refused while the held link dials: the pop-up says so; any other refusal stays silent */
-                return menu_net_connecting && menu_net_connecting() ? menu_mp_fail(m, MP_FAIL_STILL_CONNECTING) : MENU_SILENT;
-            m->mp_kind = MP_KIND_FIND; m->page = PAGE_MP_KIND; m->mp_kind_row = (uint8_t)menu_mp_kind_first(m);
-#else
-            return MENU_SILENT;
-#endif
-            break;
+        case MP_HUB_ONLINE: m->page = PAGE_MP_ONLINE; m->mp_online_row = menu_mp_online_has_xplay() ? MP_ONLINE_XPLAY : MP_ONLINE_GO; break;   /* PLAY ONLINE (her 2026-11-30): CROSSPLAY, GO ONLINE */
         case MP_HUB_OPTIONS: m->page = PAGE_MP_OPT; m->mp_opt_row = MPO_HUB_MODE; m->mp_opt_back = 0; break;   /* UI-12 */
         case MP_HUB_OFFLINE: m->mp_kind = MP_KIND_OFFLINE; if (m->mp_bots < 1) m->mp_bots = 3; m->page = PAGE_MP; m->mp_row = MP_ROW_TYPE; break;   /* bots 1..7: a saved 0 (LAN with nobody) comes back as the default 3 */
         case MP_HUB_H2H: m->mp_kind = MP_KIND_H2H; m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_ADDRESS; m->mp_join_edit = 0; m->mp_join_listed = 0; break;
@@ -2914,6 +2961,17 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
             case VROW_NM_LOAD:   /* read only */
                 return MENU_SILENT;
+#if TORCH_C_DEBUG
+            case VROW_NM_MULTI:   /* F-TORCH-C-DEBUG: LEFT / RIGHT / A flip; level.c reads it at the next load, never saved */
+                if (!menu_dev_image) return MENU_SILENT;
+                {   /* OFF, 8 PASSES, BEST 4 (the default: the first step from OFF), BEST 2, FIXED; A steps and wraps */
+                    int to = accept ? (menu_nm_multi + 1) % MENU_NM_MULTI_STEPS : menu_nm_multi + ((movement & INPUT_LEFT) ? -1 : 1);
+                    if (to < 0 || to >= MENU_NM_MULTI_STEPS) return MENU_SILENT;
+                    if (menu_nm_multi == 0 && to == 1) to = MENU_NM_MULTI_DEFAULT;
+                    menu_nm_multi = to;
+                }
+                break;
+#endif
             case VROW_FX_VIG_MESH:   /* #333: LEFT / RIGHT / A flip; applies at once (level.c video_apply_options), never saved */
                 if (!menu_dev_image) return MENU_SILENT;
                 menu_vig_classic = !menu_vig_classic;

@@ -25,12 +25,15 @@ int main(void) {
         assert(music == 5 && credits_lines[music].kind == CREDITS_HEADER && credits_lines[music - 1].kind == CREDITS_BLANK);
         assert(!strcmp(credits_lines[music + 1].text, "Jilted Valkyrie") && !strcmp(credits_lines[music + 2].text, "Grimfel") && credits_lines[music + 3].kind == CREDITS_BLANK);
     }
-    {   /* names only, no social handles; Networking after Music, before Testers (Lead 2026-11-03) */
+    {   /* names only, no social handles; Server Hosting (Steven Lamb) after Music, then Testers, then Contributors (Steven Lamb, CYPRESS; CYPRESS wrote no networking code, her order 2026-11-30) */
         unsigned net = 0;
-        while (net < credits_line_count && strcmp(credits_lines[net].text, "Networking")) net++;
+        while (net < credits_line_count && strcmp(credits_lines[net].text, "Dreamcast Server Hosting by")) net++;
         assert(net == 9 && credits_lines[net].kind == CREDITS_HEADER && credits_lines[net - 1].kind == CREDITS_BLANK);
-        assert(!strcmp(credits_lines[net + 1].text, "Steven Lamb") && !strcmp(credits_lines[net + 2].text, "CYPRESS") && credits_lines[net + 3].kind == CREDITS_BLANK);
-        assert(!strcmp(credits_lines[net + 4].text, "Testers") && !strcmp(credits_lines[net + 5].text, "Falco Girgis") && !strcmp(credits_lines[net + 6].text, "Sega Guru") && !strcmp(credits_lines[net + 7].text, "Esppiral"));
+        assert(!strcmp(credits_lines[net + 1].text, "Steven Lamb") && credits_lines[net + 2].kind == CREDITS_BLANK);
+        assert(!strcmp(credits_lines[net + 3].text, "Testers") && !strcmp(credits_lines[net + 4].text, "Falco Girgis") && !strcmp(credits_lines[net + 5].text, "Sega Guru") && !strcmp(credits_lines[net + 6].text, "Esppiral") && credits_lines[net + 7].kind == CREDITS_BLANK);
+        assert(credits_lines[net + 8].kind == CREDITS_HEADER && !strcmp(credits_lines[net + 8].text, "Contributors"));
+        assert(!strcmp(credits_lines[net + 9].text, "Steven Lamb") && !strcmp(credits_lines[net + 10].text, "CYPRESS") && credits_lines[net + 11].kind == CREDITS_BLANK);
+        for (unsigned i = 0; i < credits_line_count; i++) assert(strcmp(credits_lines[i].text, "Networking"));
         for (unsigned i = 0; i < credits_line_count; i++) assert(!strchr(credits_lines[i].text, '@'));
     }
     {   /* F-DOSSIER-SAIRA-DISC: the Saira credit rolls only when its pak ships (MW_DOSSIER_SAIRA 1) */

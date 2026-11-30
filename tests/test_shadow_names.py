@@ -220,7 +220,7 @@ class HeroRangeTests(unittest.TestCase):
 
     def test_notes_and_docs_say_heroes_3_wu_5_wu(self):
         draw = menu_draw_source()
-        self.assertIn("Software self shadow mapping on nearby characters.", draw)   # SH4DOW MAP (Gouache 2026-11-27); no "Next load": the masks need no reload
+        self.assertIn("Soft shadows under the nearest characters and vehicles.", draw)   # SH4DOW MAP (Gouache 2026-11-30, the claim: level.c SHMAP_TARGET 4 characters, SHMAP_VEH_TARGET 3 vehicles); no "Next load": the masks need no reload
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         for text in ("the 4 nearest characters within 30 m of the camera", "full to 24 m and gone at 30 m", "within 15 m of its hull"):   # SH4DOW MAP; World Series keeps the 15 m vehicles
             self.assertIn(text, readme)
@@ -395,7 +395,7 @@ class YokosukaTests(unittest.TestCase):
         notes = draw[draw.index("notes[VIDEO_SHADOW_COUNT] = {"):]
         notes = notes[:notes.index("};")]
         self.assertEqual(len(re.findall(r'"[^"]*"', notes)), 16)
-        self.assertIn('"Software self shadow mapping on nearby characters."', notes)
+        self.assertIn('"Soft shadows under the nearest characters and vehicles."', notes)
         gallery = (ROOT / "src/gallery.h").read_text(encoding="utf-8")
         self.assertIn('gallery_shadow_names[GALLERY_SHADOWS] = { "OFF", "CHAO", "FAIRY", "SH4DOW MAP", "ROCKFORT (LOW)", "ROCKFORT (HIGH)", "WORLD SERIES" };', gallery)
         self.assertIn("{ VROW_OBJECT_SHADOWS, 16,", (ROOT / "src/video_costs.c").read_text(encoding="utf-8"))

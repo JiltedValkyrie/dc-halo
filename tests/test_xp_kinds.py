@@ -125,7 +125,7 @@ class RefreshWhileLoading(unittest.TestCase):
     def test_a_on_refresh_while_the_list_loads_is_silent(self):
         menu = src("src/menu.c")
         at = menu.index("if (m->mp_row == 0) {")
-        block = menu[at:menu.index("if (m->mp_row == 1) {", at)]
+        block = menu[at:menu.index("return mp_browser_join(m, (unsigned)m->mp_row - 1, 0);", at)]
         self.assertIn("if (v && v->state == DB_LOADING) return MENU_SILENT;", block)
         self.assertLess(block.index("DB_LOADING"), block.index("menu_directory_refresh(m)"))
 

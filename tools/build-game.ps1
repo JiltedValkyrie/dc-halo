@@ -1,6 +1,7 @@
 # Build Halo: DCE (elf + disc image). Reads paths from env or config\config.local.
 #   -BakeEffort N     0 (default, her order 2026-11-05) = ALL maps at once, phase by phase (every map finishes a phase before the next starts), chunk-vis one map at a time on the whole budget; 3 = three at a time; 1 = one map at a time (never)
 #   -SkipProfileBake  do not bake the pinned dce-map-editor version before building
+#   -RebakeAll        bake every map again, also the ones whose bake is current (build_map.py --rebake-all; default: a current map is kept, tools/assets/bake_reuse.py)
 #   -DryRun           show the Python and the commands, run nothing
 #   -BakeOnly         bake the pinned version (placements, cinematics, scripted cards) and stop; no make
 #   -Content multiplayer   the MULTIPLAYER half (F15.content, docs/archive/multiplayer/MP_PORT_PLAN.md sec 14): no campaign bake; build_map.py --mp-all, the
@@ -15,7 +16,7 @@
 # Self-checks (docs/BUILD.md "Build self-checks"): the tracked Cortana package must be what h2_cortana.py makes (else stop), gallery.pak is
 # rebuilt when stale and staged after the restage, and make disc runs tools/verify_build_inputs.py (a numbered CDI_OUT = release rules).
 param([string[]]$MakeArgs = @("disc"), [switch]$SkipProfileBake, [switch]$DryRun, [switch]$BakeOnly,
-      [ValidateSet(0, 1, 3)][int]$BakeEffort = 0, [ValidateSet("campaign", "multiplayer", "both")][string]$Content = "campaign", [switch]$MpRelease, [switch]$Tester)
+      [ValidateSet(0, 1, 3)][int]$BakeEffort = 0, [ValidateSet("campaign", "multiplayer", "both")][string]$Content = "campaign", [switch]$MpRelease, [switch]$Tester, [switch]$RebakeAll)
 # The MULTIPLAYER half's image is make mp-disc (mk/mp.mk), never make disc: the campaign blocks below (gated on "disc") do not run for it.
 if ($Content -eq "multiplayer" -and $MakeArgs.Count -eq 1 -and $MakeArgs[0] -eq "disc") { $MakeArgs = @("mp-disc") }
 # Her rule (2026-11-10, #249): every image with the MULTIPLAYER half (both, multiplayer) carries crossplay and the console online setup, with no flag typed: PC crossplay
@@ -145,7 +146,7 @@ if (-not $SkipProfileBake -and ($BakeOnly -or ($MakeArgs -contains "disc"))) {
     $mapBuilder = Join-Path $root "tools\assets\build_map.py"
     if ($DryRun) { Write-Host "[dry run] <Windows Python> $mapBuilder --all --effort $BakeEffort, then --map a10 (full when assets_build\a10 is missing, else --stage-only)" }
     else {
-        & $py $mapBuilder --all @(if ($Content -eq "both") { "--mp-all" }) --effort $BakeEffort   # both: the MP maps in the same batch (F15.exec)
+        & $py $mapBuilder --all @(if ($Content -eq "both") { "--mp-all" }) --effort $BakeEffort @(if ($RebakeAll) { "--rebake-all" })   # both: the MP maps in the same batch (F15.exec)
         if ($LASTEXITCODE -ne 0) { throw "Campaign map bake failed (exit $LASTEXITCODE)" }
         # a10 is the full campaign and is never part of --all (docs/BUILD.md step 7). A fresh checkout has no assets_build\a10 yet: bake it now,
         # last and alone (it also stages the whole disc). With a10 already built it only restages, as before; --refresh-stale keeps it current.
@@ -227,7 +228,7 @@ if ($MakeArgs -contains "mp-disc") {
     else {
         if (-not $py) { $py = Find-WindowsPython }
         if (-not $SkipProfileBake) {
-            & $py (Join-Path $root "tools\assets\build_map.py") --mp-all --effort $BakeEffort
+            & $py (Join-Path $root "tools\assets\build_map.py") --mp-all --effort $BakeEffort @(if ($RebakeAll) { "--rebake-all" })
             if ($LASTEXITCODE -ne 0) { throw "MULTIPLAYER map bake failed (exit $LASTEXITCODE)" }
         }
         & $py @mpStage

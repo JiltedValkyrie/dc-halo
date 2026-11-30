@@ -56,10 +56,10 @@ class ConsoleListHarness(unittest.TestCase):
 class ConsoleListWiring(unittest.TestCase):
     def test_hub_ids_and_hidden_find_match(self):
         h = read("src/menu.h")
-        self.assertIn("enum { MP_HUB_OFFLINE, MP_HUB_FIND, MP_HUB_CONSOLE, MP_HUB_LAN, MP_HUB_H2H, MP_HUB_CUSTOM,", h)
+        self.assertIn("enum { MP_HUB_OFFLINE, MP_HUB_ONLINE, MP_HUB_FIND, MP_HUB_CONSOLE, MP_HUB_LAN, MP_HUB_H2H, MP_HUB_CUSTOM,", h)
         self.assertNotIn("MP_HUB_SETUP", h)   # ONLINE SETUP is a row of the CONSOLE LIST page, not of the hub
         self.assertIn("MP_KIND_SETUP = MP_KIND_XPLAY", h)
-        self.assertIn("return id != MP_HUB_FIND;", h)   # hidden without DCE_OPENCE: her 11-05 rule, no faint row
+        self.assertIn("return id != MP_HUB_FIND && id != MP_HUB_CONSOLE;", h)   # both ids open only from PLAY ONLINE (her 2026-11-30)
         self.assertIn("static inline int menu_mp_console_list(const menu_t *m) { return m->mp_kind == MP_KIND_FIND && !menu_mp_crossplay_on(m); }", h)
 
     def test_find_match_has_no_crossplay_row_and_the_hub_turns_native_on(self):
@@ -104,7 +104,8 @@ class ConsoleListWiring(unittest.TestCase):
     def test_docs_and_tracker(self):
         guide, controls, gaps = read("docs/GAME_GUIDE.md"), read("docs/CONTROLS.md"), read("docs/plans/FEATURE_GAPS.md")
         self.assertIn("| CONSOLE LIST |", guide)
-        self.assertIn("crossplay discs only (the row is hidden on any other disc)", guide)
+        self.assertIn("| PLAY ONLINE |", guide)
+        self.assertIn("CROSSPLAY ON / OFF", guide)
         self.assertIn("CONSOLE LIST", controls)
         row = gaps[gaps.index("| F-MP-CONSOLE-LIST"):].split("\n")[0]
         for word in ("FIND MATCH hidden without a crossplay build (DCE_OPENCE): her 11-05 rule", "WHAT FIND MATCH BUILDS", "OPEN (ruling owed", "DEPARTURE", "RAM", "VRAM"):

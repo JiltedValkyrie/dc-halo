@@ -159,7 +159,7 @@ class PvrFx(unittest.TestCase):
         self.assertIn("(mode << 16)", c)
         self.assertIn("sh4der_fx_copies(row_copies)", c)
         self.assertIn("{ VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO },", read("src/menu.c"))
-        self.assertIn("#define PVR_FX_TAB_COUNTS 11, 7,", read("src/menu.c"))   # #333 LENS + VIGNETTE MESH
+        self.assertIn("#define PVR_FX_BUMP_COUNTS 11, 7,", read("src/menu.c"))   # #333 LENS + VIGNETTE MESH
         self.assertIn("#define SH4DER_FX_EDGE_STEPS 7", h)   # BOX EDGE: HARD, then 0.05 .. 0.30 of the box
         self.assertIn("static void feather_layer(", c)       # the glow and the rays as a grid that fades to 0 over the edge inside the box
         self.assertIn("box_clip(sh, 1, w, h, 1);", c)         # SH4FTS: the hard tile edge only

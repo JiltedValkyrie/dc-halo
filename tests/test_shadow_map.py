@@ -27,7 +27,7 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(kept[15], "VIDEO_SHADOW_MAP")
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
         self.assertIn('"SH4DOW MAP"', draw)
-        self.assertIn('"Software self shadow mapping on nearby characters."', draw)
+        self.assertIn('"Soft shadows under the nearest characters and vehicles."', draw)
         for word in ("CALIBUR", "YOKOSUKA"):   # no player text names them any more (code history and the tracker keep the names)
             self.assertNotIn(f'"{word}"', draw)
 

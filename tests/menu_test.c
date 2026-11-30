@@ -1446,7 +1446,7 @@ int main(void) {
     assert(video_shadow_cap[3] == 16 && !video_shadow_cast[3] && video_shadow_cast[VIDEO_SHADOW_COUNT - 1] && !video_shadow_cast[2]);
     /* user 2026-10-22 (HALOCFG v31): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30); the HEDGEHOG values stay selectable */
     assert(video_presets[0].object_shadows == VIDEO_SHADOW_FAIRY && video_presets[1].object_shadows == VIDEO_SHADOW_MAP &&   /* 2026-11-27: Performance FAIRY, Balanced SH4DOW MAP (was FOGGY HILL (LOW)) */
-           video_presets[2].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_presets[3].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH &&   /* Fidelity, Xtreme FOGGY HILL (HIGH) */
+           video_presets[2].object_shadows == VIDEO_SHADOW_MAP && video_presets[3].object_shadows == VIDEO_SHADOW_MAP &&   /* Fidelity, Xtreme SH4DOW MAP since 2026-11-30 (FOGGY HILL (HIGH) before) */
            VIDEO_SHADOW_DEFAULT == VIDEO_SHADOW_MAP && VIDEO_SHADOW_VOLUME == 7);   /* WORLD SERIES (12) was appended after: no saved index moved */
     /* soft limbs, no modifier volumes: the Balanced preset's since v28 (user 2026-10-21) */
     assert(VIDEO_SHADOW_SOFT == 8 && video_shadow_soft[VIDEO_SHADOW_SOFT] == 1 && !video_shadow_volume[VIDEO_SHADOW_SOFT] &&
@@ -1476,7 +1476,7 @@ int main(void) {
     assert(video_shadow_kept[VIDEO_SHADOW_YOKOSUKA] == VIDEO_SHADOW_MAP && video_shadow_kept[VIDEO_SHADOW_MAP] == VIDEO_SHADOW_MAP &&
            video_shadow_kept[VIDEO_SHADOW_HEDGEHOG_LOW] == VIDEO_SHADOW_MAP && video_shadow_kept[VIDEO_SHADOW_HEDGEHOG_MED] == VIDEO_SHADOW_MAP &&
            video_shadow_kept[VIDEO_SHADOW_CALIBUR_LOW] == VIDEO_SHADOW_MAP && VIDEO_SHADOW_DEFAULT == VIDEO_SHADOW_MAP && video_presets[VIDEO_PRESET_DEFAULT].object_shadows == VIDEO_SHADOW_MAP &&
-           video_presets[VIDEO_PRESET_PERFORMANCE].object_shadows == VIDEO_SHADOW_FAIRY && video_presets[VIDEO_PRESET_FIDELITY].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH);
+           video_presets[VIDEO_PRESET_PERFORMANCE].object_shadows == VIDEO_SHADOW_FAIRY && video_presets[VIDEO_PRESET_FIDELITY].object_shadows == VIDEO_SHADOW_MAP);
     assert(video_shadow_mesh[VIDEO_SHADOW_WORLD_SERIES] == 2 &&   /* two-volume receivers (the tint) */
            video_shadow_volume[VIDEO_SHADOW_WORLD_SERIES] == 2 && video_shadow_heroes[VIDEO_SHADOW_WORLD_SERIES] == 16 && video_shadow_cap[VIDEO_SHADOW_WORLD_SERIES] == 16 &&
            video_shadow_soft[VIDEO_SHADOW_WORLD_SERIES] == 0 && video_shadow_cast[VIDEO_SHADOW_WORLD_SERIES] == 1 &&

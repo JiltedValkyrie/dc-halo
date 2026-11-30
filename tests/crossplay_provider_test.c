@@ -203,18 +203,18 @@ static void provider_tests(void) {
     CHECK(crossplay_provider_requests() == before && v->state == DB_READY);
 
     /* Stable selection: same invite on page 2 row 0, rows rotate so it moves. */
-    int row = crossplay_provider_track(2);
-    CHECK(row == 2);
+    int row = crossplay_provider_track(1);
+    CHECK(row == 1);
     char want[33]; strcpy(want, v->rows[0].name);
     char *moved = rows_text(61, 40);
     fetch(moved);
     row = crossplay_provider_track(row);
-    CHECK(row >= 2 && !strcmp(v->rows[row - 2].name, want));
+    CHECK(row >= 1 && !strcmp(v->rows[row - 1].name, want));
     /* The row goes away: cursor stays valid, no crash, on another row. */
     char *fewer = rows_text(5, 0);
     fetch(fewer);
     row = crossplay_provider_track(row);
-    CHECK(v->total == 5 && v->page == 0 && row <= (int)v->count + 1);
+    CHECK(v->total == 5 && v->page == 0 && row <= (int)v->count);
     free(fewer); free(moved);
 
     /* Nothing greys out by age: ten minutes after the fetch the rows still join. */
@@ -228,41 +228,41 @@ static void provider_tests(void) {
         const uint32_t r1 = crossplay_provider_requests();
         char *nine = rows_text(9, 0);
         set_reply(nine); blocking = 1;
-        (void)crossplay_provider_track(2); crossplay_provider_poll();
+        (void)crossplay_provider_track(1); crossplay_provider_poll();
         for (int i = 0; i < 20000 && !in_fetch; i++) usleep(50);
         CHECK(in_fetch && crossplay_provider_requests() == r1 + 1 && v->state == DB_READY && v->total == 61 && v->rows[0].joinable);
         blocking = 0; drain();
         CHECK(v->state == DB_READY && v->total == 9 && !v->update_failed);   /* (the page follows the cursor's game, so no row index is assumed here) */
         /* Inside the interval: no fetch. Broadband every 5 s, a modem every 30 s. */
-        now_ms += 100; (void)crossplay_provider_track(2); crossplay_provider_poll();
+        now_ms += 100; (void)crossplay_provider_track(1); crossplay_provider_poll();
         CHECK(crossplay_provider_requests() == r1 + 1);
-        modem_on = 1; now_ms += CROSSPLAY_AUTO_MS; (void)crossplay_provider_track(2); crossplay_provider_poll();
+        modem_on = 1; now_ms += CROSSPLAY_AUTO_MS; (void)crossplay_provider_track(1); crossplay_provider_poll();
         CHECK(crossplay_provider_requests() == r1 + 1);
-        now_ms += CROSSPLAY_AUTO_MODEM_MS; (void)crossplay_provider_track(2); drain();
+        now_ms += CROSSPLAY_AUTO_MODEM_MS; (void)crossplay_provider_track(1); drain();
         CHECK(crossplay_provider_requests() == r1 + 2 && v->total == 9);
         modem_on = 0;
         /* A background fetch that fails leaves the last list on screen, says so with its age, and tries again 15 s later; 90 s after that list loaded the error takes its
          * place (Chupathingy's browser: RETRY_INTERVAL 15 s, LIST_STALE 90 s). */
         mock_error = DB_ERR_NETWORK;
-        now_ms += CROSSPLAY_AUTO_MS; (void)crossplay_provider_track(2); drain();
+        now_ms += CROSSPLAY_AUTO_MS; (void)crossplay_provider_track(1); drain();
         CHECK(crossplay_provider_requests() == r1 + 3 && v->state == DB_READY && v->total == 9);
         CHECK(v->update_failed);   /* the page says the list did not update */
         { const uint32_t rev = v->revision; now_ms += 2000; crossplay_provider_poll(); CHECK(v->revision == rev); now_ms -= 2000; }   /* no counter: nothing redraws while it waits */
-        now_ms += CROSSPLAY_AUTO_MS; (void)crossplay_provider_track(2); crossplay_provider_poll();   /* 5 s after a failure: not yet */
+        now_ms += CROSSPLAY_AUTO_MS; (void)crossplay_provider_track(1); crossplay_provider_poll();   /* 5 s after a failure: not yet */
         CHECK(crossplay_provider_requests() == r1 + 3);
-        now_ms += CROSSPLAY_RETRY_MS - CROSSPLAY_AUTO_MS; (void)crossplay_provider_track(2); drain();   /* 15 s after it: again, and again no answer */
+        now_ms += CROSSPLAY_RETRY_MS - CROSSPLAY_AUTO_MS; (void)crossplay_provider_track(1); drain();   /* 15 s after it: again, and again no answer */
         CHECK(crossplay_provider_requests() == r1 + 4 && v->state == DB_READY && v->total == 9 && v->update_failed);
-        now_ms += CROSSPLAY_KEEP_MS; (void)crossplay_provider_track(2); drain();   /* the list is older than 90 s now: the error */
+        now_ms += CROSSPLAY_KEEP_MS; (void)crossplay_provider_track(1); drain();   /* the list is older than 90 s now: the error */
         CHECK(crossplay_provider_requests() == r1 + 5 && v->state == DB_ERROR && v->error == DB_ERR_NETWORK && v->count == 0 && !v->update_failed);
         /* An error does not fetch by itself: REFRESH does. */
-        now_ms += CROSSPLAY_KEEP_MS; (void)crossplay_provider_track(2); crossplay_provider_poll();
+        now_ms += CROSSPLAY_KEEP_MS; (void)crossplay_provider_track(1); crossplay_provider_poll();
         CHECK(crossplay_provider_requests() == r1 + 5 && v->state == DB_ERROR);
         /* A fetch that works again clears the line. */
         mock_error = 0; set_reply(nine); crossplay_provider_refresh(); drain();
         CHECK(v->state == DB_READY && v->total == 9 && !v->update_failed);
-        mock_error = DB_ERR_NETWORK; now_ms += CROSSPLAY_AUTO_MS; (void)crossplay_provider_track(2); drain();
+        mock_error = DB_ERR_NETWORK; now_ms += CROSSPLAY_AUTO_MS; (void)crossplay_provider_track(1); drain();
         CHECK(v->update_failed && v->state == DB_READY);
-        mock_error = 0; now_ms += CROSSPLAY_RETRY_MS; (void)crossplay_provider_track(2); drain();
+        mock_error = 0; now_ms += CROSSPLAY_RETRY_MS; (void)crossplay_provider_track(1); drain();
         CHECK(!v->update_failed && v->state == DB_READY && v->total == 9);
         mock_error = 0;
         free(nine);

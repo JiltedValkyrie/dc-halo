@@ -41,8 +41,8 @@ int main(void) {
     CHECK(menu_main_id(&m, m.main_row) == MAIN_MULTIPLAYER);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT);
     CHECK(m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_OFFLINE && m.launch_level == 0);   /* the hub, OFFLINE (BOTS) first (Gouache 11-05) */
-    CHECK(MP_HUB_ROWS == 7 && MP_HUB_FIND == 1 && MP_HUB_CONSOLE == 2 && MP_KIND_SETUP == MP_KIND_XPLAY && MP_KIND_ROWS == 3 && MP_ROWS == 12 && MP_JOIN_HOST == MP_JOIN_ROWS);
-    CHECK(!menu_mp_hub_shown(MP_HUB_FIND) && menu_mp_hub_shown(MP_HUB_CONSOLE) && menu_mp_hub_row_of(MP_HUB_FIND) == MP_HUB_OFFLINE);   /* F-MP-CONSOLE-LIST: FIND MATCH (the crossplay list) is shown in a crossplay image only, no faint row */
+    CHECK(MP_HUB_ROWS == 8 && MP_HUB_ONLINE == 1 && MP_HUB_FIND == 2 && MP_HUB_CONSOLE == 3 && MP_KIND_SETUP == MP_KIND_XPLAY && MP_KIND_ROWS == 3 && MP_ROWS == 12 && MP_JOIN_HOST == MP_JOIN_ROWS);
+    CHECK(!menu_mp_hub_shown(MP_HUB_FIND) && !menu_mp_hub_shown(MP_HUB_CONSOLE) && menu_mp_hub_shown(MP_HUB_ONLINE) && menu_mp_hub_row_of(MP_HUB_FIND) == MP_HUB_OFFLINE);   /* F-MP-CONSOLE-LIST: FIND MATCH (the crossplay list) is shown in a crossplay image only, no faint row */
     tap(&m, INPUT_UP); CHECK(m.mp_hub_row == MP_HUB_OPTIONS);   /* wraps */
     tap(&m, INPUT_DOWN);
     {   /* OFFLINE (BOTS): SET UP MATCH with the bots live (1..7), no CROSSPLAY row, START is the match at once (no lobby, no link: menu_net_host is not even called) */
@@ -64,7 +64,9 @@ int main(void) {
         k.page = PAGE_MP; k.mp_kind = MP_KIND_OFFLINE; k.mp_row = MP_ROW_START; k.mp_net.busy = 1;
         CHECK(tap(&k, INPUT_ACCEPT) == MENU_ACCEPT && k.mp_start_wait == 1 && k.launch_level == 0 && k.page == PAGE_MP);
     }
-    tap(&m, INPUT_DOWN); CHECK(m.mp_hub_row == MP_HUB_CONSOLE);   /* FIND MATCH is skipped here (no MP_OPENCE); CONSOLE LIST is the signed list */
+    tap(&m, INPUT_DOWN); CHECK(m.mp_hub_row == MP_HUB_ONLINE);   /* PLAY ONLINE is the one online row; FIND MATCH and CONSOLE LIST are opened from its page */
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_ONLINE);
+    m.mp_online_row = MP_ONLINE_GO;
 
     /* FIND MATCH: PC CROSSPLAY is native admission only (no MP_OPENCE here: no row, the cursor starts on JOIN and never lands on it); JOIN opens the signed list; HOST opens SET UP MATCH, whose START needs menu_net_host (not linked: nothing) */
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_FIND && m.mp_kind_row == MP_KIND_JOIN);
@@ -85,14 +87,10 @@ int main(void) {
         CHECK(tap(&l, INPUT_ACCEPT) == MENU_ACCEPT && l.page == PAGE_MP);   /* PC: HOST opens SET UP MATCH */
     }
     CHECK(m.mp_kind_row == MP_KIND_JOIN);
-    {   /* the list: REFRESH, DIRECT CONNECT (typed: no HOST row); B back to JOIN */
+    {   /* the list: REFRESH and the matches, no DIRECT CONNECT row (her 2026-11-30); B back to JOIN */
         menu_t l = m;
         CHECK(tap(&l, INPUT_ACCEPT) == MENU_ACCEPT && l.page == PAGE_MP_BROWSER && l.mp_row == 0);
-        tap(&l, INPUT_DOWN); CHECK(l.mp_row == 1);
-        l.mp_join_listed = 1;
-        CHECK(tap(&l, INPUT_ACCEPT) == MENU_ACCEPT && l.page == PAGE_MP_JOIN && !l.mp_join_listed && menu_mp_join_rows(&l) == MP_JOIN_ROWS);
-        CHECK(tap(&l, INPUT_BACK) == MENU_BACK && l.page == PAGE_MP_KIND && l.mp_kind_row == MP_KIND_JOIN);
-        l.page = PAGE_MP_BROWSER;
+        tap(&l, INPUT_DOWN); CHECK(l.mp_row == 0);   /* the one row wraps onto itself */
         CHECK(tap(&l, INPUT_BACK) == MENU_BACK && l.page == PAGE_MP_KIND && l.mp_kind_row == MP_KIND_JOIN);
     }
     tap(&m, INPUT_DOWN); CHECK(m.mp_kind_row == MP_KIND_HOST && tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP);
@@ -101,7 +99,8 @@ int main(void) {
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_SILENT && m.page == PAGE_MP && m.launch_level == 0 && !m.load_error[0]);   /* never the match with bots */
     m.mp_row = MP_ROW_TYPE;
     CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_KIND && m.mp_kind_row == MP_KIND_HOST);
-    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_CONSOLE);
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_ONLINE && m.mp_online_row == MP_ONLINE_GO);
+    CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_ONLINE);
 
     /* CUSTOMISE (UI-09) from the hub: CALLSIGN the OUTPOST TAG editor, ARMOUR 18 shades wrapping (1 + row, 0 unset), GENDER the profile's until it is made, DONE / B back on the row */
     m.mp_hub_row = MP_HUB_CUSTOM;
@@ -138,12 +137,10 @@ int main(void) {
     m.mp_hub_row = MP_HUB_LAN;
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_LAN && !menu_mp_bots_locked(&m));
     tap(&m, INPUT_DOWN);
-    /* F-DC-HOST-BBA-LIST: LOCAL (LAN)'s JOIN opens the list (REFRESH, DIRECT CONNECT), as FIND MATCH does; DIRECT CONNECT is the typed address */
+    /* F-DC-HOST-BBA-LIST: LOCAL (LAN)'s JOIN opens the list (REFRESH and the hosts), as FIND MATCH does */
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_BROWSER && m.mp_row == 0);
     CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_KIND && m.mp_kind_row == MP_KIND_JOIN);
-    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_BROWSER); tap(&m, INPUT_DOWN); CHECK(m.mp_row == 1);
-    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_JOIN && m.mp_join_row == MP_JOIN_ADDRESS && menu_mp_join_rows(&m) == MP_JOIN_ROWS);
-    tap(&m, INPUT_UP); CHECK(m.mp_join_row == MP_JOIN_GO);   /* three rows: no HOST here */
+    CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_BROWSER); tap(&m, INPUT_DOWN); CHECK(m.mp_row == 0);
     CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_KIND && m.mp_kind_row == MP_KIND_JOIN);
     tap(&m, INPUT_DOWN);
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP && m.mp_row == MP_ROW_TYPE);

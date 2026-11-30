@@ -378,6 +378,36 @@ step rewrites and that has no cache (campaign audio: music.bin, cutscene.bin, au
 - Not cached: campaign audio would need 456 MB more in `.step_cache` (9 maps, MEASURED) for about 1,410 s of audio step time per bake
   (MEASURED, summed over the maps, which run side by side).
 
+## Bake reuse: a current map is kept (the user, 2026-11-29)
+
+`build_map.py --all` / `--mp-all` keep a map whose bake is current (`tools/assets/bake_reuse.py`, record `assets_build/<map>/bake_reuse.json`,
+PC only) and bake the others whole, as before. Current = the record is complete; every step's argv and the .py files its script imports or runs
+are unchanged; the tracked data (tools/assets, tools/audio, tools/mapeditor, import, assets_editable: the map's own editor folder only; the tag
+schema; src/lang_*.json, src/tag_text_en.json, src/menu_widgets.h and the Exo 2, Saira, IBM Plex JP / Greek fonts; the probe C files the host
+DLLs compile and every header they include) is unchanged; the settings (disc profile cuts, DCE_TORCH_BUMP, DCE_SENV_R565, DC_BAKE_NUMBA, the
+source discs, the Halo 2 maps, FFMPEG, KOS_BASE, src/level.c's `CORTANA2` switch), the tools (ffmpeg, wav2adpcm, gcc, numba, numpy, Pillow,
+Python) and `--bake-impostors` are unchanged; every file of the folder is the one the last whole bake left; the files it reads from other folders
+(ff-terminal donors, bloodgulch's tags for the skull, assets_build/h2) are unchanged and no such map is baked in the same run; and
+`verify_build_inputs.stale_bake_steps` reports nothing. The bake prints `reused` or `baked (<first reason>)` per map.
+
+- `--rebake-all` (build-game.ps1 `-RebakeAll`) bakes every map. `--only` and `--skip-audio` never reuse. A map named with `--map` / `--maps` is
+  always baked; with `--mp-all` the MULTIPLAYER maps it adds may be reused. Any build of a map marks its record incomplete (once, before its
+  first job) until a batch bakes it whole again.
+- A map is recorded when its own whole bake succeeded (Lead 2026-11-29): the maps are independent, so an MP failure keeps the campaign maps'
+  records and a failed map is baked again next run.
+- Order: the phase decision is made from the requested maps (two or more campaign maps: phases, even when reuse leaves one). The campaign maps
+  finish before the MULTIPLAYER jobs start (zanzibar's ambience reads b30's loops.bin). When bloodgulch is baked in the run, every campaign
+  skull-model that read its tags.pak (P3, before the MP jobs) runs again after bloodgulch's bake, in the same run, and that map is recorded from
+  this run's tags.pak: the image never carries an old skull graph. A failed bloodgulch leaves those maps unrecorded.
+- Not per step: preferred-models, ff-terminal, skull-model and the fanfare rewrite earlier packs in place, so one stale step rebakes the map.
+  Per-step reuse is the step stamps' (above).
+- `make disc` (`tools/verify_build_inputs.py`) stays the authority and does not read the reuse record.
+- A first bake of a reader and its donor in one run: the reader may bake once more next run (it recorded the donor file as missing; never a
+  wrong reuse).
+- Residuals (accepted, Lead 2026-11-29): a file is hashed again only when its size or mtime moved, and the source discs and Halo 2 maps are
+  known by name, size and mtime. A same-size same-mtime replacement is not detected; use --rebake-all. The host DLL caches of
+  cinematic_vehicles.py / recorded_paths.py (in %TEMP%) still key on their first-level sources; the reuse fingerprint follows every header.
+
 ## Bake, build and test rules (learned the hard way)
 
 Written 2026-11-10 after the b10 / b11 / b12 night. Rulings: docs/EXECUTIVEACTIONS.md.

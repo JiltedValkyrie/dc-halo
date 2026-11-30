@@ -5,6 +5,46 @@
    "tr": "ИГРА"
   },
   {
+   "text": "BIG ROOM",
+   "tr": "БОЛЬШАЯ КОМНАТА"
+  },
+  {
+   "text": "GO ONLINE",
+   "tr": "В СЕТЬ"
+  },
+  {
+   "text": "Host or join an online lobby.",
+   "tr": "Создайте онлайн-лобби или присоединитесь к нему."
+  },
+  {
+   "text": "Host or join an online lobby. Powered by RetroNetPlay and Chupathingy.",
+   "tr": "Создайте онлайн-лобби или присоединитесь к нему. На базе RetroNetPlay и Chupathingy."
+  },
+  {
+   "text": "Play with gamers on other platforms.",
+   "tr": "Играйте с геймерами на других платформах."
+  },
+  {
+   "text": "PLAY ONLINE",
+   "tr": "ИГРАТЬ ОНЛАЙН"
+  },
+  {
+   "text": "PROCEED",
+   "tr": "ПРОДОЛЖИТЬ"
+  },
+  {
+   "text": "The recommended maximum player count on Dreamcast is 16. You are about to join a %u player server and may experience some performance issues. Do you wish to proceed?",
+   "tr": "Рекомендуемое максимальное число игроков на Dreamcast — 16. Вы собираетесь войти на сервер на %u игроков, возможны проблемы с производительностью. Продолжить?"
+  },
+  {
+   "text": "NORMAL MAPS",
+   "tr": "НОРМАЛЬ-КАРТЫ"
+  },
+  {
+   "text": "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map.",
+   "tr": "Смешанные проходы имитируют сложные детали поверхности, когда динамический источник света освещает поверхность с normal map."
+  },
+  {
    "text": "No limit",
    "tr": "Без лимита"
   },
@@ -4946,10 +4986,6 @@
    "tr": "Введите ID ДРУГА (на его странице ПРОФИЛЬ), чтобы добавить друга как новобранца. Друзей — до %u."
   },
   {
-   "text": "Enter the host address and port.",
-   "tr": "Введите адрес и порт хоста."
-  },
-  {
    "text": "Entry one. Medic. I write",
    "tr": "Запись первая. Медик. Пишу"
   },
@@ -6546,8 +6582,8 @@
    "tr": "Крепкий, как гвоздь."
   },
   {
-   "text": "Software self shadow mapping on nearby characters.",
-   "tr": "Программные карты теней на ближних персонажах."
+   "text": "Soft shadows under the nearest characters and vehicles.",
+   "tr": "Мягкие тени под ближайшими персонажами и техникой."
   },
   {
    "text": "Harder waves pay more. Points x%d.%02d.",
@@ -9370,8 +9406,8 @@
    "tr": "Несса Феррейра-Бойд, инженер,"
   },
   {
-   "text": "Networking",
-   "tr": "Сетевой код"
+   "text": "Contributors",
+   "tr": "Участники"
   },
   {
    "text": "Never be your enemy.",
@@ -9748,6 +9784,10 @@
   {
    "text": "Not used in MULTIPLAYER and FIREFIGHT.",
    "tr": "Не используется в MULTIPLAYER и FIREFIGHT."
+  },
+  {
+   "text": "Always foot cones in MULTIPLAYER and FIREFIGHT.",
+   "tr": "Всегда конусы у ног в MULTIPLAYER и FIREFIGHT."
   },
   {
    "text": "Noted. Moving on.",
@@ -20249,6 +20289,10 @@
   {
    "text": "Dreamcast SDK",
    "tr": "Dreamcast SDK"
+  },
+  {
+   "text": "Dreamcast Server Hosting by",
+   "tr": "Хостинг сервера Dreamcast:"
   },
   {
    "text": "FFR2",
