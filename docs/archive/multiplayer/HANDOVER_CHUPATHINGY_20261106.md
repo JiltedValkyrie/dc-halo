@@ -8,7 +8,7 @@
 
 ## Read this first
 
-The owner explicitly requires the **public catalog integrated**, including a usable route from a compatible listed game into native play. It is not an optional later enhancement. The [target design](CHUPATHINGY_TARGET_DESIGN.md) defines that requirement and the boundaries. This is a documentation handover, not evidence that the catalog has been implemented.
+The owner explicitly requires the **public catalog integrated**, including a usable route from a compatible listed game into native play. It is not an optional later enhancement. The target design defines that requirement and the boundaries. This is a documentation handover, not evidence that the catalog has been implemented.
 
 Keep existing DCE v7 multiplayer. Use the native engine and native protocol adapter when CROSSPLAY is enabled. Do not restart the project from the old `feature/pvp-modern` snapshot, replace it with an N64-style PC companion, or redo working DCE discovery/relay/gameplay. Do not merge into Build 14 or `main`, force-push, deploy a service, publish game assets or change release/version credit without separate approval. Commit and push scoped checkpoints as work progresses when authenticated write capability is available.
 
