@@ -835,3 +835,10 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Sides: Parity (gate): BACK until an offset is picked; Senior: priced the switches, default nothing cut; Lead: no sign of harm, 1 % of the margin, boot line decides.
 - Call: hers (Jilted Valkyrie): nothing cut, "idc then". Switches stay default off (skull_arm_set.json drop_clips, level.c skull_ram_rows). Gate waived for this row.
 - Why: 18 KB only while a skull option is on; b40 already ran under the 2 MB line; her boot (HEAP line on b40 with HEAD START) settles it. Texture: 32 x 32 PAL8 no mips (her pick), bank 0, VRAM 1,024 B a map.
+
+## 2026-11-30 Multiplayer menu, shadows, lobby scope for b26 (her orders, Lead calls while she sleeps)
+
+- Question: after her b25 Flycast online test (#483 Host, #484 join, #486 shadows, #487 lobby): what ships next, and what is parked.
+- Calls (hers): Fix A2 for the cutscene foot shadow (shadow-map silhouette full to 10 wu, then cones, 0.25 s swap; Gouache PASS, cone 0.70, snap on a camera cut). Route B (SH-4 depth map, Low / High self-shadow, +32 KB) PARKED: keep Route A until her benches. Store-queue senders PARKED (Junior: about 0.3 to 1.3 ms of a 50 to 80 ms frame, ranked low). Lobby for b26: the Halo 2 style 16-player lobby (F-LOBBY16) with READY / NOT READY, LEAVE, title, START line, signal bars, paging, Saira Light / Medium only (no bold). Scratch never on the I: drive.
+- Calls (Lead): HOST row removed on FIND MATCH and on LOCAL (LAN) with CROSSPLAY PC (Gouache); one release log row per HOST press; join waits for the list job to drain, REFRESH and DISCONNECT locked while joining, CANCEL JOIN. A Dreamcast-only host may still START alone with bots; START waits for 2+ only where bots are locked. READY is a real flag on OUR wire for DC-hosted matches only (Delta has none: no fake READY for PC-hosted). Delta guest replacement and a Dreamcast host for PC clients (#488) are scoped, not coded. CHUPATHINGY_TARGET_DESIGN removed (she did not write it).
+- Why: her tests and orders; RAM for any lobby change must show numbers (0 B VRAM, 0 AICA expected), gameplay maps keep over 2 MB free.
