@@ -20,7 +20,10 @@ void mp_data_cancel(void) { data_jobs[mock_cur] = 0; }
 static net_player_t names[N] = {{0,"HOST"},{10,"ANN"},{20,"BEA"},{30,"CAL"},{40,"DEE"}};
 static uint8_t on[N];
 static void frame(void) {
-    for (mock_cur = 0; mock_cur < N; mock_cur++) if (on[mock_cur]) mp_lobby_tick(&l[mock_cur]);
+    for (mock_cur = 0; mock_cur < N; mock_cur++) if (on[mock_cur]) {
+        mp_lobby_tick(&l[mock_cur]);
+        if (mock_cur && l[mock_cur].play.role == NET_ROLE_GUEST && l[mock_cur].game[0].phase == NET_PRE_READY) mp_lobby_set_ready(&l[mock_cur], 1);   /* F-LOBBY16: every player says READY at once */
+    }
     mock_now += 33;
 }
 static void frames(unsigned n) { while (n--) frame(); }

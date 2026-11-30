@@ -256,6 +256,7 @@ static int run_guest(uint32_t host_ip, uint16_t host_port, const char *name, uns
     uint8_t out[NET_MAX_PAYLOAD];
     for (;;) {
         const int st = mp_lobby_poll(&lobby, guest_data, &g);
+        if (lobby.game[0].phase == NET_PRE_READY) mp_lobby_set_ready(&lobby, 1);   /* F-LOBBY16 (v8): START needs the guest's READY; the sim player says it at once */
         if (st == NET_PLAY_REFUSED) refused = 1;
         if (st == NET_PLAY_LOST && rejoin_token) {   /* the player picks the same match from the list */
             printf("guest %s: session lost, joining again\n", name);
