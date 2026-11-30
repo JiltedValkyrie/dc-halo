@@ -131,8 +131,8 @@ int main(void) {
     CHECK(tap(&m, INPUT_ACCEPT) == MENU_ACCEPT && m.page == PAGE_MP_KIND && m.mp_kind == MP_KIND_FIND && menu_mp_crossplay_on(&m) && !menu_mp_console_list(&m) && m.mp_kind_row == MP_KIND_JOIN);
     CHECK(menu_mp_kind_first(&m) == MP_KIND_JOIN);
     draw(&m);
-    CHECK(has("FIND MATCH") && has("JOIN") && has("HOST") && !has("CROSSPLAY") && !has("ONLINE SETUP") && !has("CONSOLE LIST"));
-    tap(&m, INPUT_UP); CHECK(m.mp_kind_row == MP_KIND_HOST);   /* two rows only */
+    CHECK(has("FIND MATCH") && has("JOIN") && !has("HOST") && !has("CROSSPLAY") && !has("ONLINE SETUP") && !has("CONSOLE LIST"));   /* #483: no HOST row (Gouache 11-30) */
+    tap(&m, INPUT_UP); CHECK(m.mp_kind_row == MP_KIND_JOIN);   /* one row only */
     CHECK(tap(&m, INPUT_BACK) == MENU_BACK && m.page == PAGE_MP_HUB && m.mp_hub_row == MP_HUB_FIND && !m.mp_native);   /* LOCAL (LAN) never inherits it */
     /* CONSOLE LIST after FIND MATCH: native off again, one call each way */
     crossplay_calls = 0;

@@ -795,7 +795,7 @@ typedef struct {
     int mp_late;   /* JOIN IN PROGRESS: 1 a new console may join a running match (default, F-NET-REJOIN); a rejoin into a held slot is always on */
     int mp_row, mp_type, mp_map, mp_bots, mp_team, mp_score, mp_skill;   /* the row (MP_ROW_*, or the browser's), MP_TYPE_* (SLAYER 0 ... RACE 6), the match map (MAP_MP_FIRST + mp_map), 0..7 bots, RED 0 / BLUE 1, menu_mp_score index, MP_SKILL_*; session only (HALOCFG unchanged) */
     uint8_t mp_custom_row;            /* CUSTOMISE: the row (MP_CUSTOM_*) */
-    uint8_t mp_host_row, mp_round_edit;   /* F-MP-ROOM-RULES: the lobby's row (0 START, 1 CHANGE GAME); SET UP MATCH is open from the room */
+    uint8_t mp_host_row, mp_round_edit, mp_lobby_page;   /* F-MP-ROOM-RULES: the lobby's row (0 START, 1 CHANGE GAME in a room back from a match, then LEAVE: menu_mp_host_rows, #487); SET UP MATCH is open from the room */
     int mp_round_keep[5];             /* type, map, bots, score, late, to put back on B */
     uint8_t mp_opt_row, mp_opt_page, mp_opt_sub;   /* GAME OPTIONS (UI-12): the hub's row (MPO_HUB_*), the page opened (MPO_PAGE_*), its row; the choices live in menu_mp_opt_store (menu_mp_opt.h) */
     uint8_t mp_pause;                 /* PAGE_PAUSE is a match's (level.c mp_pause_*: over the running game): its rows are MP_PAUSE_* */
@@ -807,6 +807,7 @@ typedef struct {
     uint8_t mp_join_listed;   /* JOIN reached from a match-list row: no address, no port */
     uint8_t mp_join_row, mp_join_pos, mp_join_edit, mp_leave_row;   /* JOIN: the row (MP_JOIN_*), the digit edited (0..16), editing; LEAVE MULTIPLAYER: the row */
     uint8_t mp_start_wait;            /* the lobby's START alone (bots) with a link up: the link closes first, then the match (menu_update, once the link is down) */
+    uint8_t mp_join_wait_s;           /* #484: seconds a join has waited for the host (menu_net_tick, 255 at most; 0 when no join is under way): the JOIN page's "no answer yet" */
     uint8_t mp_hub_row, mp_kind, mp_kind_row, mp_opt_back;   /* UI-13: the hub's row (MP_HUB_*, remembered), the match kind picked (MP_KIND_*), FIND MATCH / LOCAL (LAN)'s row, GAME OPTIONS opened from SET UP MATCH (B goes back there) */
     uint8_t mp_join_digits[MENU_MP_JOIN_DIGITS];   /* JOIN: the address and port as typed, session only */
 #if DCE_OPENCE
@@ -1052,6 +1053,16 @@ static inline int menu_mp_kind_first(const menu_t *m) {
     return MP_KIND_JOIN;
 #endif
 }
+/* The joined guest's LOBBY rows (F-LOBBY16): READY <-> NOT READY and LEAVE in a DC-hosted room; a PC host's room (native admission, no ready on its wire: Delta has none) LEAVE only. */
+static inline int menu_mp_lobby_guest_rows(const menu_t *m) { return menu_mp_crossplay_on(m) ? 1 : 2; }
+/* The last row of the kind page: #483 (Gouache 11-30): no HOST row where this build cannot host the match (a PC crossplay host: FIND MATCH, and LOCAL (LAN) with CROSSPLAY PC in POC) */
+static inline int menu_mp_kind_last(const menu_t *m) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
+    return menu_mp_crossplay_on(m) ? MP_KIND_JOIN : MP_KIND_HOST;
+#else /* POC-ONLY BASELINE */
+    return m->mp_kind == MP_KIND_FIND && menu_mp_crossplay_on(m) ? MP_KIND_JOIN : MP_KIND_HOST;
+#endif /* POC-ONLY END */
+}
 /* PC CROSSPLAY of the kind picked (HEAD-TO-HEAD (IP) has none). ON: no bots and only the maps both sides have (menu_mp_map_shared). The lock is the setting, fail-safe: a guest is only ever a DCE console (net_proto.h net_host_join_request takes a HELLO with NET_MAGIC, NET_PROTO and this
  * build, any other is refused), so no wire field has to say "PC" for the count to be 0. main.c passes 0 bots while it holds; the saved count is untouched. */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -1103,6 +1114,11 @@ void menu_online_open(menu_t *m) MENU_NET_OPTIONAL;   /* ONLINE SETUP page opene
 void menu_online_act(menu_t *m) MENU_NET_OPTIONAL;    /* A on that page: SET UP (offer, link, silent key, save), RENEW NOW (a fresh signed-time sync) or CHECK VMU */
 #endif
 int menu_net_host(menu_t *m) MENU_NET_OPTIONAL;     /* HOST: open or keep the link, wait for a player, this page's setup and callsign */
+int menu_net_ready_toggle(menu_t *m) MENU_NET_OPTIONAL;   /* F-LOBBY16: a guest's READY <-> NOT READY (DC-hosted room, wire v8) */
+int menu_net_host_ready(void) MENU_NET_OPTIONAL;    /* #483: the last link's workers are done: a START held for them presses again (mp_start_wait 3) */
+int menu_net_joining(void) MENU_NET_OPTIONAL;       /* #484: a join is under way (picked, reaching the host, or waiting for its answer): B cancels it, REFRESH and DISCONNECT wait */
+int menu_net_join_busy(void) MENU_NET_OPTIONAL;     /* #484: a join is under way or still closing: no list fetch starts beside it */
+void menu_net_host_refused(const menu_t *m, const char *why) MENU_NET_OPTIONAL;   /* #483: the one MPHOST row of a HOST press the menu refuses itself */
 int menu_net_join(menu_t *m) MENU_NET_OPTIONAL;     /* JOIN: the address and port typed (m->mp_join_digits) */
 int menu_net_start(void) MENU_NET_OPTIONAL;        /* host READY -> LOAD; authoritative checks repeated on press */
 int menu_net_room(void) MENU_NET_OPTIONAL;         /* after a match: 1 host, 2 guest of a room still up, 0 none */

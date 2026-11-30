@@ -59,8 +59,8 @@ class ListWithoutDirectoryConfig(unittest.TestCase):
         self.assertLess(host.index("directory_console_disc_configured"), host.index("host_listed=m->mp_kind==MP_KIND_FIND;"))   # decided before the setup gate
         self.assertIn("const int setup=online_begin(m,2);", host)   # a disc with a DIRDCE.CFG keeps the listed host and its setup
         ui = read("src/menu.c")
-        self.assertIn("if (m->mp_net.busy && !m->mp_start_wait) { m->mp_start_wait = 3; return MENU_ACCEPT; }", ui)
-        self.assertIn("else if (wait == 3 && m->page == PAGE_MP && menu_net_host) {", ui)
+        self.assertIn("if (m->mp_net.busy && !m->mp_start_wait) { m->mp_start_wait = 3; mp_host_wait_since = now; return MENU_ACCEPT; }", ui)
+        self.assertIn("if (m->mp_start_wait == 3 && menu_net_host_ready) {", ui)   # #483: it presses again once the workers are done (tests/test_mp_host_483.py)
 
 
 if __name__ == "__main__":

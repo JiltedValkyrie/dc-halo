@@ -2,6 +2,52 @@
 "lang": "de",
 "strings": [
 {
+"text": "GAME",
+"ctx": "lobby",
+"tr": "SPIEL"
+},
+{
+"text": "No limit",
+"ctx": "lobby",
+"tr": "Kein Limit"
+},
+{
+"text": "Start when everyone is ready.",
+"ctx": "lobby",
+"tr": "Start, wenn alle bereit sind."
+},
+{
+"text": "Tell the host when you are set.",
+"ctx": "lobby",
+"tr": "Sag dem Host Bescheid, wenn du bereit bist."
+},
+{
+"text": "READY",
+"ctx": "lobby",
+"tr": "BEREIT"
+},
+{
+"text": "NOT READY",
+"ctx": "lobby",
+"tr": "NICHT BEREIT"
+},
+{
+"text": "Everyone is ready.",
+"tr": "Alle sind bereit."
+},
+{
+"text": "LOBBY",
+"tr": "LOBBY"
+},
+{
+"text": "No answer for %u seconds.",
+"tr": "Seit %u Sekunden keine Antwort."
+},
+{
+"text": "Waiting for the host to start.",
+"tr": "Warten auf den Start durch den Host."
+},
+{
 "text": "The host is on another version.",
 "tr": "Der Host nutzt eine andere Version."
 },
@@ -766,10 +812,6 @@
 "tr": "Nach dem Laden eines Levels"
 },
 {
-"text": "All players are ready. Select START.",
-"tr": "Alle Spieler sind bereit. START wählen."
-},
-{
 "text": "All schemes, bindings and rumble.",
 "tr": "Alle Schemata, Belegungen und Vibration."
 },
@@ -1012,10 +1054,6 @@
 {
 "text": "Boom",
 "tr": "Boom"
-},
-{
-"text": "Both players are ready. Select START.",
-"tr": "Beide Spieler sind bereit. START wählen."
 },
 {
 "text": "Bots react in 0.23 s and rarely miss.",
@@ -1666,10 +1704,6 @@
 "tr": "Einwahl-Kompatibilitätsmodus: Fahrzeuge"
 },
 {
-"text": "Dial-up compatibility mode: vehicles update less often",
-"tr": "Einwahl-Kompatibilitätsmodus: Fahrzeuge werden seltener aktualisiert"
-},
-{
 "text": "Dial-up failed. %s",
 "tr": "Einwahl fehlgeschlagen. %s"
 },
@@ -2144,10 +2178,6 @@
 {
 "text": "Fully upgrade every base.",
 "tr": "Baue jede Basis vollständig aus."
-},
-{
-"text": "GAME",
-"tr": "SPIEL"
 },
 {
 "text": "GAME ALREADY RUNNING",
@@ -3634,10 +3664,6 @@
 "tr": "PC-MATCHES"
 },
 {
-"text": "PC hosting: not in this build.",
-"tr": "PC-Hosting: nicht in diesem Build."
-},
-{
 "text": "PEOPLE",
 "tr": "PERSONEN"
 },
@@ -3676,10 +3702,6 @@
 {
 "text": "PLAY ALL",
 "tr": "ALLE ABSPIELEN"
-},
-{
-"text": "PLAYER JOINED",
-"tr": "SPIELER BEIGETRETEN"
 },
 {
 "text": "PLAYERS",
@@ -5195,20 +5217,12 @@
 "tr": "WARTE"
 },
 {
-"text": "WAITING FOR A PLAYER",
-"tr": "WARTE AUF EINEN SPIELER"
-},
-{
 "text": "WAITING FOR AN INPUT",
 "tr": "WARTE AUF EINE EINGABE"
 },
 {
 "text": "WAITING FOR THE HOST",
 "tr": "WARTE AUF DEN HOST"
-},
-{
-"text": "WAITING FOR THE OTHER PLAYER",
-"tr": "WARTE AUF DEN ANDEREN SPIELER"
 },
 {
 "text": "WALL + GLASS SHINE",
@@ -5275,24 +5289,8 @@
 "tr": "WORLD SERIES"
 },
 {
-"text": "Waiting for all players to be ready.",
-"tr": "Warte, bis alle Spieler bereit sind."
-},
-{
-"text": "Waiting for another console to join.",
-"tr": "Warte, bis eine andere Konsole beitritt."
-},
-{
-"text": "Waiting for both players to be ready.",
-"tr": "Warte, bis beide Spieler bereit sind."
-},
-{
 "text": "Waiting for the host to answer.",
 "tr": "Warte auf die Antwort des Hosts."
-},
-{
-"text": "Waiting for the host to start the match.",
-"tr": "Warte, bis der Host das Match startet."
 },
 {
 "text": "Want a TV filter? You can change it later in VIDEO.",

@@ -2,7 +2,8 @@
  * network_game_client_game_has_started loads, sends client_loaded, then waits
  * for the host's first update; network_server_manager.c waits for all machines.
  * ADAPT: bounded repeated state over our UDP session, not OpenCE's TCP channel.
- * READY means actual local file verification, not a player-facing READY button.
+ * READY (the phase) means actual local file verification. F-LOBBY16 (v8): once a guest is READY it may also say it is set, a player's toggle: PREGAME byte 3 bit 0, the host's
+ * roster tells every console (net_roster.h). The phase and the toggle are two things: the toggle enables after the check, and START needs both.
  * LOAD is host-authorized; RUN requires both loaders to finish. The caller must
  * keep polling during loading and must not simulate the guest ahead of snapshots.
  * One per guest on a host; RUN is the host's call over all of them (mp_lobby.h). PREGAME names the ROSTER version: a guest takes LOAD only with that list.
@@ -20,8 +21,9 @@
 enum { NET_PRE_OFF, NET_PRE_CHECK, NET_PRE_READY, NET_PRE_LOAD, NET_PRE_LOADED, NET_PRE_RUN };
 typedef struct {
     uint32_t nonce, seed, last_tx, wait_since;
-    uint8_t phase, peer_phase, load_taken, sent, wait_valid;
-    uint8_t roster, roster_valid, peer_roster;   /* roster version this end holds (host: sends), whether it holds one, version the host named */
+    uint8_t phase, peer_phase, load_taken, sent;
+    uint8_t wait_valid : 1, roster_valid : 1, ready : 1, peer_ready : 1;   /* ready: this end's toggle (a guest's); peer_ready: the toggle the other end last said */
+    uint8_t roster, peer_roster;   /* roster version this end holds (host: sends), version the host named; roster_valid: whether it holds one */
 } net_pregame_t;
 _Static_assert(sizeof(net_pregame_t) == 24, "pregame state budget");
 _Static_assert(NET_PREGAME_BYTES <= NET_MAX_PAYLOAD, "pregame payload budget");
@@ -40,6 +42,12 @@ static inline int net_pregame_bind(net_pregame_t *g, const net_session_t *s) {
 }
 static inline void net_pregame_phase(net_pregame_t *g, int phase) {
     if (g->phase != phase) { g->phase = (uint8_t)phase; g->sent = 0; }
+}
+/* A guest's toggle: only between the check (READY) and the host's LOAD; true when it changed (sent at once, then with the repeats). */
+static inline int net_pregame_set_ready(net_pregame_t *g, int on) {
+    if (g->phase < NET_PRE_READY || g->phase >= NET_PRE_LOAD || g->ready == (on ? 1u : 0u)) return 0;
+    g->ready = on ? 1u : 0u; g->sent = 0;
+    return 1;
 }
 static inline void net_pregame_advance(net_pregame_t *g, int role, int verified) {
     if (verified && g->phase == NET_PRE_CHECK) net_pregame_phase(g, NET_PRE_READY);
@@ -66,7 +74,7 @@ static inline void net_pregame_playing(net_pregame_t *g) {
  * live but unfinished peer has at most 60 s after the first machine finishes.
  * mp_lobby.h keeps that clock: the late guest is dropped, the rest play. */
 static inline int net_pregame_recv(net_pregame_t *g, const net_session_t *s, const uint8_t *b, unsigned n) {
-    if (!net_pregame_bind(g, s) || n != NET_PREGAME_BYTES || b[1] != 1 || b[3] ||
+    if (!net_pregame_bind(g, s) || n != NET_PREGAME_BYTES || b[1] != 1 || (b[3] & ~1u) ||
         net_get32(b + 4) != g->nonce || net_get32(b + 8) != g->seed || net_get32(b + 12) != s->match.map_crc)
         return 0;
     const int phase = b[0];
@@ -76,6 +84,7 @@ static inline int net_pregame_recv(net_pregame_t *g, const net_session_t *s, con
     if (s->role == NET_ROLE_GUEST && phase >= NET_PRE_LOAD && g->phase < NET_PRE_READY) return 0;
     if (phase == NET_PRE_RUN && g->phase < (s->role == NET_ROLE_HOST ? NET_PRE_RUN : NET_PRE_LOADED)) return 0;
     g->peer_phase = (uint8_t)phase;
+    if (s->role == NET_ROLE_HOST) g->peer_ready = phase >= NET_PRE_READY && phase < NET_PRE_LOAD ? (b[3] & 1u) : g->peer_ready;   /* only a checked guest, only before the LOAD */
     if (s->role == NET_ROLE_GUEST) g->peer_roster = b[2];
     net_pregame_advance(g, s->role, 0);
     return 1;
@@ -89,7 +98,7 @@ static inline unsigned net_pregame_tick(net_pregame_t *g, const net_session_t *s
      * gameplay supplies an authoritative snapshot (future match-loop hook). */
     if (s->role == NET_ROLE_HOST && g->phase == NET_PRE_RUN && (g->peer_phase == NET_PRE_RUN || g->load_taken == 2)) return 0;
     if (s->role == NET_ROLE_GUEST && g->phase == NET_PRE_RUN && g->load_taken == 2) return 0;
-    out[0] = g->phase; out[1] = 1; out[2] = g->roster; out[3] = 0;
+    out[0] = g->phase; out[1] = 1; out[2] = g->roster; out[3] = s->role == NET_ROLE_GUEST ? (uint8_t)g->ready : 0u;
     net_put32(out + 4, g->nonce); net_put32(out + 8, g->seed); net_put32(out + 12, s->match.map_crc);
     g->last_tx = now; g->sent = 1;
     return NET_PREGAME_BYTES;

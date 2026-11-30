@@ -87,6 +87,7 @@ static void reset(uint32_t dial_ms) {
 static net_pregame_t peer_game;
 static net_roster_t peer_roster;
 static unsigned peer_bytes;
+static int peer_auto_ready=1;
 static int peer_kind;
 static void peer_pregame(void *user, int kind, const uint8_t *b, unsigned n) {
     (void)user;
@@ -112,6 +113,7 @@ static void network_frames(uint32_t ms) {
                 (void)net_play_send(&peer,NET_K_ROSTER,r,rn);
                 if (peer_game.phase==NET_PRE_LOADED && peer_game.peer_phase>=NET_PRE_LOADED) net_pregame_phase(&peer_game,NET_PRE_RUN);
             }
+            if (peer.role==NET_ROLE_GUEST && peer_auto_ready && peer_game.phase==NET_PRE_READY) (void)net_pregame_set_ready(&peer_game,1);   /* F-LOBBY16: the player who says READY the moment the check lets them */
             unsigned n=net_pregame_tick(&peer_game, &peer.s, mock_now, data);
             if (n) net_play_send(&peer, NET_K_PREGAME, data, n);
         }
@@ -198,7 +200,9 @@ static void ticket_checks(const net_player_t *other) {
     CHECK(menu_net_host(&m)==0); frames(100);
     net_pregame_reset(&peer_game); mock_cur=1; net_play_end(&peer,NET_R_QUIT);
     CHECK(net_play_join(&peer, build_hash(), other, IPS[0], NET_PORT_DEFAULT, 0)==0);
-    network_frames(1000);
+    peer_auto_ready=0; network_frames(1000);
+    CHECK(peer_game.phase==NET_PRE_READY && !mp_net_can_start() && !mp_net_start());   /* F-LOBBY16: checked is not set */
+    peer_auto_ready=1; network_frames(400);
     CHECK(mp_net_can_start() && mp_net_start()); network_frames(400);
     CHECK(mp_net_take_load(&again) && again.nonce[1]!=ticket.nonce[1]);
     /* Cancellation while loading sends BYE, not a false completion. */

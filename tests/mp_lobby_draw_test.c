@@ -10,8 +10,10 @@ static void rect(void *u, int x, int y, int w, int h, uint32_t colour) {
     (void)u; (void)colour;
     CHECK(x >= 0 && y >= 0 && w > 0 && h > 0 && x+w <= 640 && y+h <= 480);
 }
+static uint32_t guest_colour;   /* #487: the colour the guest card's name was drawn in */
 static void label(void *u, mw_font_t font, int x, int y, const char *value, uint32_t colour, int pct) {
     (void)u; (void)font; (void)x; (void)y; (void)colour; (void)pct;
+    if (!strcmp(value, "GUEST")) guest_colour = colour;
     size_t used = strlen(text);
     snprintf(text+used, sizeof text-used, "%s ", value);
 }
@@ -36,7 +38,7 @@ int main(void) {
 #if DCE_OPENCE
         m.mp_native = 1; text[0] = 0;
         CHECK(menu_draw_page(&sink, &m, &info) == 1);
-        CHECK(strstr(text,"FIND MATCH") && !strstr(text,"CROSSPLAY") && !strstr(text,"ONLINE SETUP") && strstr(text,"JOIN") && strstr(text,"HOST"));   /* FIND MATCH: JOIN, HOST only */
+        CHECK(strstr(text,"FIND MATCH") && !strstr(text,"CROSSPLAY") && !strstr(text,"ONLINE SETUP") && strstr(text,"JOIN") && !strstr(text,"HOST"));   /* FIND MATCH: JOIN only (#483, Gouache 11-30: no HOST row where this build cannot host) */
         m.mp_native = 0;
 #endif
         m.mp_kind = MP_KIND_LAN; text[0] = 0;
@@ -54,19 +56,38 @@ int main(void) {
         for (unsigned i=0; i<2; i++) {
             m.page=pages[i]; m.mp_join_row=MP_JOIN_GO;
             m.mp_net.checking=1; text[0]=0;
-            CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(strstr(text,"CHECKING GAME DATA"));
+            CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(i==0 ? !strstr(text,"STATUS") && strstr(text,"LOBBY") : strstr(text,"CHECKING GAME DATA") != NULL);   /* #487: the LOBBY has no STATUS row, its line says it */
             CHECK(strstr(text,"Checking the game files.") && !strstr(text,"try again"));
             m.mp_net.checking=3; text[0]=0;
-            CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(strstr(text,"CANCELLING DATA CHECK"));
+            CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(i==0 || strstr(text,"CANCELLING DATA CHECK"));
             CHECK(strstr(text,"Finishing cancellation.") && !strstr(text,"try again"));
             m.mp_net.checking=0; m.mp_net.data_error=NET_R_MAP; text[0]=0;
-            CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(strstr(text,"GAME DATA CHECK FAILED"));
-            m.mp_net.data_error=0; m.mp_net.status=NET_PLAY_JOINED;
+            CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(strstr(text,i==0 ? "Game data check failed." : "GAME DATA CHECK FAILED"));   /* #487: the LOBBY line, a sentence (Gouache 11-30) */
+            m.mp_net.data_error=0; m.mp_net.status=NET_PLAY_JOINED; m.mp_net.verified=1;
             m.mp_net.ind.state=NET_IND_ONLINE; m.mp_net.players=2; text[0]=0;
-            CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(strstr(text,"Waiting for"));
+            CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(strstr(text,i==0 ? "Start when everyone is ready." : "Tell the host when you are set.") && strstr(text,"LOBBY") && strstr(text,"LEAVE") && !strstr(text,"STATUS"));   /* #487, Gouache 11-30 */
+            CHECK(i==0 ? strstr(text,"START") != NULL : !strstr(text,"START") && !strstr(text,"ADDRESS") && strstr(text,"READY") && strstr(text,"LEAVE"));   /* b26: a DC-hosted guest has READY and LEAVE */
             if (i==0) {
                 m.mp_net.can_start=1;text[0]=0;
-                CHECK(menu_draw_page(&sink,&m,&info)==1);CHECK(strstr(text,"Both players are ready"));
+                CHECK(menu_draw_page(&sink,&m,&info)==1);CHECK(strstr(text,"Everyone is ready."));
+                /* #487: a host's guest card is mute until its file check, white after; a guest sees every name white; the facts sit at the bottom */
+                m.mp_net.can_start=0; m.mp_net.ip=0xC0A80105u; m.mp_net.port=5150;
+                m.mp_net.slots[0].present=1; m.mp_net.slots[0].is_host=1; m.mp_net.slots[0].is_you=1; m.mp_net.slots[0].ready=1; strcpy(m.mp_net.slots[0].name,"HOSTNAME");
+                m.mp_net.slots[1].present=1; strcpy(m.mp_net.slots[1].name,"GUEST");
+                guest_colour=0; text[0]=0;
+                CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(guest_colour && guest_colour!=MW_WHITE && strstr(text,"ADDRESS 192.168.001.005 : 05150") && strstr(text,"NOT READY") && strstr(text,"PLAYERS"));   /* mute (the theme's) */
+                m.mp_net.slots[1].ready=1; guest_colour=0;
+                CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(guest_colour==MW_WHITE);
+            } else {
+                m.mp_net.match.gametype=0; m.mp_net.match.map=0; m.mp_net.match.score=25;
+                m.mp_net.slots[0].present=1; m.mp_net.slots[0].is_host=1; strcpy(m.mp_net.slots[0].name,"HOSTNAME");
+                m.mp_net.slots[1].present=1; m.mp_net.slots[1].is_you=1; strcpy(m.mp_net.slots[1].name,"GUEST");
+                guest_colour=0; text[0]=0;
+                CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(guest_colour && guest_colour!=MW_WHITE && strstr(text,"MAP") && strstr(text,"GAME") && strstr(text,"SCORE") && strstr(text,"VEHICLES") && strstr(text,"25 kills") && strstr(text,"NOT READY"));   /* the four info lines; own card mute until the toggle */
+                m.mp_net.slots[1].ready=1; guest_colour=0; text[0]=0;
+                CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(guest_colour==MW_WHITE && strstr(text,"Waiting for the host to start."));   /* set: white name, the host's turn */
+                m.mp_net.match.score=0; text[0]=0;
+                CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(strstr(text,"No limit"));
             }
             memset(&m.mp_net,0,sizeof m.mp_net);
         }

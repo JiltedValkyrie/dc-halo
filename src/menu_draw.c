@@ -120,6 +120,7 @@ enum { PANEL_OFF, PANEL_PAGE, PANEL_MAIN };
 #define PANEL_BG 0xb2000000u  /* 70 % (Gouache 2026-11-04: 55 % let the ring bleed under the rows) */
 static int md_main_top = 300, md_logo;   /* md_main_top: MAIN's panel top for its rows (page_main); md_logo: this page has the logo bottom right (menu_draw_logo_shown) */
 static int md_xp_roster;   /* the crossplay roster's cards are on the right of this page (xp_lobby_draw): no logo, the room is theirs (SPEC 2026-11-20) */
+static int md_lobby;   /* #487: the LOBBY's title line: no rule under the (empty) page name, the indicator quiet on the title baseline (lobby_begin) */
 static int md_panel, md_rows_end, md_net_shown;   /* md_net_shown: the link indicator took the header's right end this page, the version yields */
    /* md_rows_end: the bottom of the last row drawn, where the hairline and the note start */
 static int panel_w(void) { return md_panel == PANEL_MAIN ? PANEL_MAIN_W : PANEL_PAGE_W; }
@@ -290,7 +291,7 @@ static void begin_panel(page_t *p, const char *title) {
     if (md_panel == PANEL_MAIN) { p->list_top = top + 8 + PANEL_ROW_OFF; return; }
     p->header_w = mw_text_fit(s, MW_FONT_HEADER, PANEL_TEXT_X, top + 22, title, MW_HEAD, PANEL_VALUE_R - PANEL_TEXT_X - 70, panel_pct(MW_FONT_HEADER, 12), 60, 0);
     op_supply_chip(p, top + 20, PANEL_VALUE_R);
-    s->rect(s->user, 0, top + 30, w, 1, mw_theme->hair);
+    if (!md_lobby) s->rect(s->user, 0, top + 30, w, 1, mw_theme->hair);
     p->list_top = PANEL_ROWS_TOP + PANEL_ROW_OFF;
 }
 
@@ -1802,6 +1803,7 @@ static void page_firefight(page_t *p, const menu_t *m) {
  * quality (net_play.h NET_Q_*: GOOD green, OKAY amber, BAD red), the words the state; a dial, a join and a lost link blink the dot (menu_draw_time_key). */
 #define NET_DOT_GOOD 0xff6fd08cu   /* sheet 3's two new colours (option A) */
 #define NET_DOT_BAD 0xffff6b5eu
+#define LOBBY_TITLE_Y 142   /* #487: the LOBBY title's baseline, 8 px of air over the header's 134; its rule at 150 */
 #define NET_IND_BASE (md_panel ? 134 : 56)            /* the dot's baseline: beside the header, under the version */
 #define NET_BARS_W 13              /* the 3 bars: 3 px wide, 5 px apart */
 #define NET_BLINK_MS 500u          /* the dot blinks every half second (menu_draw_time_key redraws on the same beat) */
@@ -1848,15 +1850,19 @@ static int net_indicator(const page_t *p, const menu_net_view_t *v, const char *
     if (!word) return 0;
     md_net_shown = 1;
     const int bars = v->ind.state == NET_IND_ONLINE || v->ind.state == NET_IND_WAITING ? net_bars_lit(quality) : 0;   /* CONNECTING / LEAVING / LOST: no bars */
-    const uint32_t col = net_q_colour(quality), txt = bars == 0 && quality == NET_Q_BAD ? NET_DOT_BAD : bars == 1 ? MW_WARN : MW_WHITE;   /* lost: red, alone */
+    const int quiet = md_lobby && bars > 1;   /* #487: a good link in the LOBBY is quiet, word and bars MW_MUTE, no ping; a weak or lost one keeps its colour */
+    const uint32_t col = quiet ? MW_MUTE : net_q_colour(quality), txt = quiet ? MW_MUTE : bars == 0 && quality == NET_Q_BAD ? NET_DOT_BAD : bars == 1 ? MW_WARN : MW_WHITE;   /* lost: red, alone */
+    const int base = md_lobby ? LOBBY_TITLE_Y : NET_IND_BASE;
+    if (quiet) ms = -1;
     char t[48];
     if (ms >= 0) lang_snprintf(t, sizeof(t), "%s  %s %d ms", word, net_link_word(v->link), ms); else lang_snprintf(t, sizeof(t), "%s", word);
-    int r = CARD_R - 8;
-    net_bars(s, r - NET_BARS_W, NET_IND_BASE, bars, col);
+    int r = md_lobby ? PANEL_VALUE_R : CARD_R - 8;
+    net_bars(s, r - NET_BARS_W, base, bars, col);
     r -= NET_BARS_W + 8;
-    mw_text_right(s, MW_FONT_SMALL, r + 1, NET_IND_BASE + 1, t, 0xff000000u, 100);   /* over a bright limb: a shadow, as the version */
-    mw_text_right(s, MW_FONT_SMALL, r, NET_IND_BASE, t, txt, 100);
-    if (!net_blinks(v) || !((p->info->now / NET_BLINK_MS) & 1u)) net_dot(s, r - tw(s, MW_FONT_SMALL, t, 100) - 10, NET_IND_BASE - 5, col);
+    mw_text_right(s, MW_FONT_SMALL, r + 1, base + 1, t, 0xff000000u, 100);   /* over a bright limb: a shadow, as the version */
+    mw_text_right(s, MW_FONT_SMALL, r, base, t, txt, 100);
+    if (quiet) return r - tw(s, MW_FONT_SMALL, t, 100) - 4;   /* the mock: no dot on a quiet link */
+    if (!net_blinks(v) || !((p->info->now / NET_BLINK_MS) & 1u)) net_dot(s, r - tw(s, MW_FONT_SMALL, t, 100) - 10, base - 5, col);
     return r - tw(s, MW_FONT_SMALL, t, 100) - 10 - 4;   /* the dot is 9 px wide */
 }
 
@@ -2039,65 +2045,221 @@ static int xp_roster_on(const menu_t *m) {
     return 0;
 #endif
 }
+/* #487 LOBBY (Gouache PASS 2026-11-30 and his re-rules; Cortana's mock lobby487_v2): the HOST page and a joined guest's JOIN page. Top the actions, middle the people,
+ * bottom the facts. The title LOBBY with 8 px of air (baseline 142, its rule at 150), the link quiet on the title line; the rows (no STATUS row); one card a player:
+ * x 16..288, 34 px, MW_CARD, your own one step lighter (no outline, no YOU); the slot colour (team or armour, never retinted) as the one mark, 2 px at x 14, full card
+ * height; the name white once ready (the host knows each guest's file check, mp_lobby_can_start's test; a guest sees every present name white), MP_DC_MARK only where PCs
+ * can be in the room, HOST quiet at the right; no ping on a card. The status line 36 px above the footer rule in every state (an error in white, sentence case); the facts
+ * (the match, the address to type, the dial-up note) 18 px apart above it. */
+#define LOBBY_CARD_H 34
+#define LOBBY_CARD_PITCH 50          /* 16 px between cards; tighter when 3 or 4 players need the room above the facts */
+#define LOBBY_CARD_PITCH_MIN 38
+#define LOBBY_OWN_CARD 0xb80e1218u   /* MW_CARD (0xb8060a10) one step lighter, +8 a channel, same hue (Gouache 11-30: a whisper on a CRT; +12 at most if a CRT eats it) */
+#define LOBBY_LINE_Y (PANEL_FOOT_RULE - 36)
+#define LOBBY_FACT_PITCH 18
+#define LOBBY_FACTS_MAX 4
+#define LOBBY_ROWS_TOP 158           /* the rows' bar top, under the title's rule */
+/* this console's own toggle as the host last said it (the roster's word on the "you" slot) */
+static int mp_lobby_my_ready_view(const menu_net_view_t *v) {
+    for (unsigned i = 0; i < NET_MAX_HUMANS; i++) if (v->slots[i].present && v->slots[i].is_you) return v->slots[i].ready;
+    return 0;
+}
+typedef struct { const char *label, *text; } lobby_fact_t;   /* label (mute) then text (white: it is read and typed); no label: the text mute */
+static void lobby_begin(page_t *p, const menu_net_view_t *v) {
+    const mw_sink_t *s = p->s;
+    md_lobby = 1;
+    begin(p, "", 0, 0);
+    s->text(s->user, MW_FONT_HEADER, PANEL_TEXT_X, LOBBY_TITLE_Y, "LOBBY", MW_HEAD, panel_pct(MW_FONT_HEADER, 12));
+    s->rect(s->user, 0, LOBBY_TITLE_Y + 8, PANEL_PAGE_W, 1, mw_theme->hair);
+    net_indicator(p, v, "CONNECTION LOST");
+    md_lobby = 0;
+    p->list_top = LOBBY_ROWS_TOP + PANEL_ROW_OFF;
+}
+/* A caps name or status word in the case the bottom lines read: title (each word's first letter kept) or sentence (the first letter kept), lowered in the language's code
+ * page as firefight_chat.h ffc_lower does (Latin-1, CP1251; CP1253's capitals 0xC1-0xD9); Japanese has no case; a name of 3 letters or fewer (CTF) stays as it is. */
+static void lobby_case(char *t, int title) {
+    const int lang = lang_get(), ru = lang == LANG_RU, el = lang == LANG_EL;
+    if (lang == LANG_JA || strlen(t) <= 3) return;
+    int keep = 1;
+    for (unsigned char *c = (unsigned char *)t; *c; c++) {
+        const unsigned u = *c;
+        if (u == ' ' || u == '-') { keep = title; continue; }
+        if (keep) { keep = 0; continue; }
+        if (u >= 'A' && u <= 'Z') *c = (unsigned char)(u + 32);
+        else if (el ? u >= 0xC1 && u <= 0xD9 && u != 0xD2 : u >= 0xC0 && u <= (ru ? 0xDFu : 0xDEu) && (ru || u != 0xD7)) *c = (unsigned char)(u + 32);
+        else if (ru && u == 0xA8) *c = 0xB8;
+    }
+}
+/* the match's score as the INFO block reads it: "25 kills" / "No limit" (a key per unit: a language puts its unit where it agrees) */
+static void lobby_goal(const net_match_t *mt, char *out, size_t cap) {
+    const int kills = mt->gametype != NET_GAME_CTF && mt->gametype != NET_GAME_RACE && mt->gametype != NET_GAME_ODDBALL && mt->gametype != NET_GAME_KING && mt->gametype != NET_GAME_CRAZY_KING;
+    if (!mt->score && kills) { lang_snprintf(out, cap, "No limit"); return; }
+    lang_snprintf(out, cap, mt->gametype == NET_GAME_CTF ? "%u captures" : mt->gametype == NET_GAME_RACE ? "%u laps" : kills ? "%u kills" : "%u min", (unsigned)mt->score);
+}
+/* #487 / b26 (Cortana's lobby notes, Gouache PASS): the four quiet lines MAP, GAME, SCORE, VEHICLES under the rows, the label mute at the left, the value white at the right */
+static void lobby_info(const page_t *p, const menu_net_view_t *v) {
+    const mw_sink_t *s = p->s;
+    if (v->match.map >= MAP_MP_COUNT) return;
+    const map_info_t *mi = map_info((unsigned)(MAP_MP_FIRST + v->match.map));
+    char goal[24];
+    lobby_goal(&v->match, goal, sizeof goal);
+    const char *lab[4] = { "MAP", "GAME", "SCORE", "VEHICLES" };
+    const char *val[4] = { mi ? mi->title : "?", mp_type_names[v->match.gametype < MP_TYPE_COUNT ? v->match.gametype : 0], goal, v->vehicles ? "ON" : "OFF" };
+    const int gy = LOBBY_ROWS_TOP + 2 * PANEL_PITCH + 30;   /* below two rows, whatever the page shows */
+    for (int i = 0; i < 4; i++) {
+        s->text(s->user, MW_FONT_SMALL, PANEL_TEXT_X, gy + i * LOBBY_FACT_PITCH, lab[i], MW_MUTE, 100);
+        mw_text_right(s, MW_FONT_SMALL, PANEL_VALUE_R, gy + i * LOBBY_FACT_PITCH, val[i], MW_WHITE, 100);
+    }
+}
+/* one player of the room's column: name, the slot stripe (0: none = team or armour hue), team 0 red / 1 blue / -1 none, ready 1 / 0 / -1 (this wire has no ready), bars lit 0..3 (0: no data) */
+typedef struct { const char *name; uint32_t stripe; int8_t team, ready; uint8_t host, you, bars; } lobby_pl_t;
+/* 3 bars 2 px wide, 4 px apart, 3 / 5 / 7 high, the left edge at right - 10 (Cortana's SPEC 1) */
+static void lobby_bars(const mw_sink_t *s, int right, int base, int lit) {
+    for (int b = 0; b < 3; b++) { const int h = 3 + 2 * b; s->rect(s->user, right - 10 + b * 4, base - h, 2, h, b < lit ? MW_WHITE : MW_FAINT); }
+}
+/* The room's column on the right (every room size; menu_xp_lobby.h's geometry: x 334, w 270, card 20, pitch 22, top 74): PLAYERS n / cap, the experimental note only past the tested
+ * count, and the pager "L n / m R" when REC ROOM's big type leaves room for 8 rows a page. Card MW_CARD, an open slot quiet, the 2 px slot stripe, a team's wash (a gradient, alpha 100
+ * to 0 over 86 px), your own card a 1 px accent line 4 px left of it; the name white when host / ready / no ready on this wire, MW_MUTE when NOT READY; at the right the word
+ * HOST (mute) / READY (white) / NOT READY (faint) and, where the host has a measure, the bars left of it. */
+static void lobby_room(const page_t *p, const menu_t *m, const lobby_pl_t *pl, unsigned n, unsigned cap, int teams, int experimental) {
+    const mw_sink_t *s = p->s;
+    if (!n) return;
+    if (cap < n) cap = n;
+    if (cap > XP_LOBBY_MAX) cap = XP_LOBBY_MAX;
+    const unsigned per = m->video.crt_filter == VIDEO_CRT_GRAMPA && cap > 8u ? 8u : XP_LOBBY_MAX, pages = (cap + per - 1u) / per;
+    const unsigned page = m->mp_lobby_page < pages ? m->mp_lobby_page : pages - 1u;
+    char head[32];
+    lang_snprintf(head, sizeof head, "PLAYERS  %u / %u", n, cap);
+    s->text(s->user, MW_FONT_SMALL, XP_LOBBY_X, XP_LOBBY_HEADER_Y, head, MW_WHITE, 100);
+    if (pages > 1u) {
+        char pg[24];
+        lang_snprintf(pg, sizeof pg, "L  %u / %u  R", page + 1u, pages);
+        mw_text_right(s, MW_FONT_SMALL, XP_LOBBY_X + XP_LOBBY_W - 6, XP_LOBBY_HEADER_Y, pg, MW_MUTE, 100);   /* one right edge with HOST */
+    }
+    if (experimental) s->text(s->user, MW_FONT_SMALL, XP_LOBBY_X, XP_LOBBY_NOTE_Y, "Experimental: 16 players.", MW_MUTE, 100);
+    xp_lobby_cell_t cell[XP_LOBBY_MAX];
+    uint8_t team[XP_LOBBY_MAX];
+    for (unsigned i = 0; i < n; i++) team[i] = (uint8_t)(pl[i].team > 0);
+    xp_lobby_layout(n, cap, teams, team, XP_LOBBY_X, XP_LOBBY_W, XP_LOBBY_TOP, cell);
+    const int rp = panel_pct(MW_FONT_ITEM, 10);
+    for (unsigned i = page * per; i < cap && i < (page + 1u) * per; i++) {
+        xp_lobby_cell_t c = cell[i];
+        if (pages > 1u) c.y = (int16_t)(XP_LOBBY_TOP + (int)(i - page * per) * XP_LOBBY_PITCH);   /* a page is a plain run, no team gap */
+        if (i >= n) { s->rect(s->user, c.x, c.y, c.w, c.h, XP_LOBBY_OPEN_ARGB); continue; }
+        const lobby_pl_t *q = &pl[i];
+        s->rect(s->user, c.x, c.y, c.w, c.h, MW_CARD);
+        if (teams && q->team >= 0) {
+            const uint32_t hue = q->team ? MP_TEAM_BLUE : MP_TEAM_RED;
+            mw_grad(s, c.x, c.y, 420 - c.x, c.h, (100u << 24) | (hue & 0x00ffffffu), hue & 0x00ffffffu);
+            s->rect(s->user, c.x, c.y, 2, c.h, q->team ? MP_TEAM_HEAD_BLUE : MP_TEAM_HEAD_RED);
+        } else s->rect(s->user, c.x, c.y, 2, c.h, q->stripe);
+        if (q->you) s->rect(s->user, c.x - 4, c.y, 1, c.h, MW_ACCENT);
+        const int base = c.y + c.h - (c.h - 10) / 2 - 1;
+        mw_text_fit(s, MW_FONT_ITEM, c.x + 10, base, q->name, q->host || q->ready == 1 ? MW_WHITE : MW_MUTE, c.w - 110, rp, 80, 0);
+        int right = c.x + c.w - 6;
+        if (q->bars) { lobby_bars(s, right, base, q->bars); right -= 16; }
+        const char *word = q->host ? "HOST" : q->ready == 1 ? "READY" : q->ready == 0 ? "NOT READY" : NULL;
+        if (word) mw_text_right(s, MW_FONT_SMALL, right, base, word, q->host ? MW_MUTE : q->ready ? MW_WHITE : MW_FAINT, 100);
+    }
+}
+/* the room from what the page has: a PC host's roster past two players (menu_xp_roster: teams, no ready wire, no bars), else the view's plates (a DC-hosted room has the ready wire;
+ * the host's page shows every guest's bars, a guest's the host row's; a PC host's room none). host_view: this console hosts. */
+static void lobby_room_draw(const page_t *p, const menu_t *m, const menu_net_view_t *v, int host_view) {
+    lobby_pl_t pl[XP_LOBBY_MAX];
+    unsigned n = 0, cap = 0;
+    int teams = 0, experimental = 0;
+    const int native = menu_mp_crossplay_on(m);
+#if DCE_OPENCE
+    const menu_xp_roster_t *xr = m->mp_native && menu_xp_roster ? menu_xp_roster() : NULL;
+    if (xr && xr->players > 2u && (host_view || v->players)) {
+        n = xr->players < XP_LOBBY_MAX ? xr->players : XP_LOBBY_MAX;
+        cap = xr->capacity > n ? xr->capacity : n;
+        teams = xr->teams;
+        experimental = xr->capacity == XP_LOBBY_EXPERIMENTAL_CAP;
+        for (unsigned i = 0; i < n; i++) {
+            const unsigned a = xr->colour[i];
+            pl[i] = (lobby_pl_t){ xr->name[i], a < MP_PROFILE_COLOURS ? 0xff000000u | mp_profile_colours[a] : MP_TEAM_FFA_EDGE, (int8_t)(xr->teams ? (xr->team[i] & 1) : -1), -1, i == 0, i == xr->you, 0 };
+        }
+    }
+#endif
+    if (!n) {
+        for (unsigned i = 0; i < NET_MAX_HUMANS && n < XP_LOBBY_MAX; i++) {
+            const net_play_slot_t *sl = &v->slots[i];
+            if (!sl->present) continue;
+            const int bars = host_view ? !sl->is_you : sl->is_host && !native;   /* only a measure that exists: a PC host's room has none */
+            pl[n++] = (lobby_pl_t){ sl->name, net_plate_argb(sl->colour), -1, native ? -1 : sl->ready, sl->is_host, sl->is_you, (uint8_t)(bars ? net_bars_lit(sl->quality) : 0) };
+        }
+        cap = v->capacity;
+    }
+    lobby_room(p, m, pl, n, cap, teams, experimental);
+}
+/* the dial-up note as two facts (one line would leave the panel), pushed on f; returns the count */
+static int lobby_modem_facts(const menu_net_view_t *v, lobby_fact_t *f, int nf) {
+    if (v->link != NET_LINK_MODEM || !v->vehicles || nf + 2 > LOBBY_FACTS_MAX) return nf;
+    f[nf++] = (lobby_fact_t){ NULL, "update less often" };   /* bottom up */
+    f[nf++] = (lobby_fact_t){ NULL, "Dial-up compatibility mode: vehicles" };
+    return nf;
+}
+/* the bottom: the status line (an error white, else mute), the facts upward from it, f[0] the lowest */
+static void lobby_bottom(const page_t *p, const char *line, int error, const lobby_fact_t *f, int nf) {
+    const mw_sink_t *s = p->s;
+    const int room = PANEL_VALUE_R - PANEL_TEXT_X;
+    if (line) mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, LOBBY_LINE_Y, line, error ? MW_WHITE : MW_MUTE, room, 100, 80, 0);
+    for (int i = 0; i < nf; i++) {
+        const int y = LOBBY_LINE_Y - (i + 1) * LOBBY_FACT_PITCH;
+        if (!f[i].label) { mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, y, f[i].text, MW_MUTE, room, 100, 80, 0); continue; }
+        s->text(s->user, MW_FONT_SMALL, PANEL_TEXT_X, y, f[i].label, MW_MUTE, 100);
+        const int lw = tw(s, MW_FONT_SMALL, f[i].label, 100) + tw(s, MW_FONT_SMALL, " ", 100);
+        mw_text_fit(s, MW_FONT_SMALL, PANEL_TEXT_X + lw, y, f[i].text, MW_WHITE, room - lw, 100, 80, 0);
+    }
+}
+/* the STATUS row's words where the link went wrong, in a sentence (Gouache 11-30: "Game data check failed.", white, no red, no caps); NULL: nothing wrong */
+static const char *lobby_error(const menu_net_view_t *v, char *out, size_t cap) {
+    const char *w = v->data_error ? net_link_status(v) : v->error ? net_error_text(v->error) : NULL;
+    if (!w) return NULL;
+    lang_snprintf(out, cap, "%s.", w);
+    lobby_case(out, 0);
+    return out;
+}
+
 static void page_mp_host(page_t *p, const menu_t *m) {
     const menu_net_view_t *v = &m->mp_net;
     md_xp_roster = xp_roster_on(m);
-    const char *st = net_link_status(v);
-    if (!st) st = net_joined(v) ? (v->status == NET_PLAY_PEER_QUIET ? "WAITING FOR THE OTHER PLAYER" : "PLAYER JOINED") : "WAITING FOR A PLAYER";
     char addr[16];   /* F-MP-PUBADDR: HEAD-TO-HEAD (IP) shows the PUBLIC address only (pub_ip is 0 for every private / shared range); LOCAL (LAN) its own, below; a listed host none */
     const char *addr_note = NULL;
     host_address(v, addr, &addr_note);
-    begin(p, "HOST", 0, 0);
-    int base = net_line(p, p->list_top, "STATUS", net_diag_st(st), 0, 0);
-    const int h2h = m->mp_kind == MP_KIND_H2H, lan_ip = m->mp_kind == MP_KIND_LAN && v->ip;   /* a listed host (FIND MATCH) draws no address at all */
-    if (h2h) base = net_line(p, base, "ADDRESS", addr, 0, v->pub_ip ? 0 : LIST_DIM);
-    else if (lan_ip) { char lan[16], row[32]; net_ip_text(v->ip, lan); lang_snprintf(row, sizeof(row), "%s : %05u", lan, v->port ? (unsigned)v->port : (unsigned)NET_PORT_DEFAULT); base = net_line(p, base, "ADDRESS", row, 0, 0); addr_note = "Others on your network type this address."; }
-    {
-        const int change = v->round_room;   /* F-MP-ROOM-RULES: a room back from a match */
-        if (change && v->match.map < MAP_MP_COUNT) {
-            const map_info_t *mi = map_info((unsigned)(MAP_MP_FIRST + v->match.map));
-            char game[48];
-            lang_snprintf(game, sizeof(game), "%s, %s", mi ? mi->title : "?", net_game_name(v->match.gametype));
-            base = net_line(p, base, "GAME", game, 0, 0);
-        }
-        base = net_line(p, base, "START", NULL, !(change && m->mp_host_row), v->can_start || (!net_joined(v) && m->mp_kind != MP_KIND_FIND) ? 0 : LIST_DIM);   /* both READY: the network match; alone on a typed host: the bots */
-        if (change) net_line(p, base, "CHANGE GAME", NULL, m->mp_host_row != 0, 0);
+    lobby_begin(p, v);
+    const int joined = net_joined(v), change = v->round_room, rows = change ? 3 : 2, row = m->mp_host_row < rows ? m->mp_host_row : rows - 1;
+    const int alone_bots = !joined && m->mp_kind != MP_KIND_FIND && !menu_mp_crossplay(m);   /* alone on a typed host: START is the match with bots (Lead 11-30: not with PC CROSSPLAY) */
+    list_row_ex(p, 0, "START", NULL, row == 0, v->can_start || alone_bots ? 0 : LIST_DIM | LIST_GATED);   /* every guest ready: the network match; faint, no bright bar, until it can start (Gouache 11-30) */
+    if (change) list_row_ex(p, 1, "CHANGE GAME", NULL, row == 1, 0);   /* F-MP-ROOM-RULES: a room back from a match */
+    list_row_ex(p, rows - 1, "LEAVE", NULL, row == rows - 1, 0);
+    lobby_fact_t f[LOBBY_FACTS_MAX];
+    int nf = 0;
+    char ln[32], err[48];
+    if (m->mp_kind == MP_KIND_H2H && v->pub_ip) f[nf++] = (lobby_fact_t){ "ADDRESS", addr };   /* the field's own digits (JOIN types them so); a listed host (FIND MATCH) shows none */
+    else if (m->mp_kind == MP_KIND_LAN && v->ip) {
+        char lan[16];
+        net_ip_text(v->ip, lan);
+        lang_snprintf(ln, sizeof(ln), "%s : %05u", lan, v->port ? (unsigned)v->port : (unsigned)NET_PORT_DEFAULT);
+        f[nf++] = (lobby_fact_t){ "ADDRESS", ln };
+        addr_note = "Others on your network type this address.";
     }
-    net_indicator(p, v, "CONNECTION LOST");
-    if (v->players) {   /* the link is up: the plates */
-        const mw_sink_t *s = p->s;
-        char head[24];
-        lang_snprintf(head, sizeof(head), "PLAYERS  %u / %u", (unsigned)v->players, (unsigned)(v->capacity ? v->capacity : NET_MAX_HUMANS));
-        const int hy = md_panel ? md_rows_end + 18 : 104, top = md_panel ? hy + 14 : NET_PLATE_TOP;   /* UI-11: the plates under the rows, inside the panel */
-        int roster = 0;   /* a PC host's roster past two players (SPEC 2026-11-20): the cards on the right, and no header or plates here */
-#if DCE_OPENCE
-        const menu_xp_roster_t *xr = m->mp_native && menu_xp_roster ? menu_xp_roster() : NULL;
-        roster = xr && xr->players > 2u;
-        if (roster) xp_lobby_draw(p, xr);
-#endif
-        if (!roster) {
-            s->text(s->user, MW_FONT_ITEM, CARD_X, hy, head, MW_HEAD, md_panel ? panel_pct(MW_FONT_ITEM, 10) : 100);
-            s->rect(s->user, CARD_X, hy + 8, CARD_W, 1, md_panel ? mw_theme->hair : MW_RULE);
-        }
-        const unsigned plates = roster ? 2u : v->players > 2u ? v->players : 2u;   /* two plates as ever; a third and fourth under them (look decision, F-NET-PLAYERS) */
-        if (!roster) for (unsigned i = 0; i < plates; i++) net_plate(p, CARD_X, top + (int)i * NET_PLATE_PITCH, CARD_W, &v->slots[i], net_plate_argb(v->slots[i].colour));
-        s->text(s->user, MW_FONT_SMALL, CARD_X, top + (int)plates * NET_PLATE_PITCH + 18, v->can_start ? (v->players > 2u ? "All players are ready. Select START." : "Both players are ready. Select START.") : net_joined(v) ? (v->players > 2u ? "Waiting for all players to be ready." : "Waiting for both players to be ready.") : m->mp_kind == MP_KIND_FIND ? "Waiting for another console to join." : MP_ALONE(m), MW_MUTE, 100);
-#if DCE_MULTIPLAYER
-        if (v->link == NET_LINK_MODEM && v->vehicles) {   /* two lines, as JOIN's note wraps it: one would leave the panel */
-            s->text(s->user, MW_FONT_SMALL, CARD_X, top + (int)plates * NET_PLATE_PITCH + 36, "Dial-up compatibility mode: vehicles", MW_MUTE, 100);
-            s->text(s->user, MW_FONT_SMALL, CARD_X, top + (int)plates * NET_PLATE_PITCH + 52, "update less often", MW_MUTE, 100);
-        }
-#endif
-    } else {
-        card_t c = { 0 };
-        c.name = m->mp_kind == MP_KIND_FIND ? "START" : "ADDRESS"; c.value = m->mp_kind == MP_KIND_H2H ? addr : NULL;
-        c.note = v->checking ? (v->checking == 3 ? "Finishing cancellation." : "Checking the game files. Please wait.") :
-                 v->ind.state == NET_IND_CONNECTING ? "Opening the connection." : v->ind.state == NET_IND_LEAVING ? "Closing the connection." :
-                 m->mp_kind == MP_KIND_FIND ? (v->lost || v->error ? "Go back and HOST to try again." : "Opening your match.") : addr_note;
-        if (v->lost) { c.status = "CONNECTION LOST"; c.status_colour = MW_WARN; }
-        card_draw(p, &c);
+    lobby_info(p, v);   /* MAP, GAME, SCORE, VEHICLES */
+    const char *line;
+    if (v->players) {   /* the link is up: the cards */
+        nf = lobby_modem_facts(v, f, nf);
+        lobby_room_draw(p, m, v, 1);   /* the room's column on the right: every size, a PC host's roster past two players included */
+        line = v->can_start ? "Everyone is ready." : joined ? "Start when everyone is ready." : alone_bots && m->mp_bots ? "Everyone is ready." : MP_ALONE_SOLO;   /* Gouache 11-30 */
+        if (!joined && m->mp_kind == MP_KIND_H2H && !v->pub_ip) line = addr_note;   /* no public address: the router's words, until someone joins */
+    } else {   /* opening: the words the card said, on the line */
+        line = v->checking ? (v->checking == 3 ? "Finishing cancellation." : "Checking the game files. Please wait.") :
+               v->ind.state == NET_IND_CONNECTING ? "Opening the connection." : v->ind.state == NET_IND_LEAVING ? "Closing the connection." :
+               m->mp_kind == MP_KIND_FIND ? (v->lost || v->error ? "Go back and HOST to try again." : "Opening your match.") : addr_note;
     }
-    if (net_joined(v)) footer(p, hints_back, 1, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
+    const char *bad = v->data_error || (v->error && !v->players) ? lobby_error(v, err, sizeof err) : NULL;   /* no STATUS row in the LOBBY: its words on the line */
+    lobby_bottom(p, bad ? bad : line, bad != NULL, f, nf);
+    footer(p, hints_select, 2, NULL, 0);
 }
 
 /* the address with the digit being typed in brackets: "192.168.[0]01.020" */
@@ -2114,11 +2276,19 @@ static void net_digits_text(const menu_t *m, int at, int n, int dots, int edit_p
 }
 
 /* JOIN: the host's ADDRESS and PORT (typed digit by digit), JOIN, and STATUS (with the host's setup once joined) */
+/* #484 (b25: a Delta host's join waited 21 s with no word): past MP_JOIN_QUIET_S of no answer the JOIN card says how long, and that B cancels. */
+#define MP_JOIN_QUIET_S 30u
+static const char *join_quiet_note(unsigned seconds) {
+    static char note[64];
+    lang_snprintf(note, sizeof note, "No answer for %u seconds.", seconds);
+    return note;
+}
+static const mw_hint_t hints_cancel_join[1] = { { MW_BTN_B, "CANCEL" } };
 static void page_mp_join(page_t *p, const menu_t *m) {
     const menu_net_view_t *v = &m->mp_net;
     md_xp_roster = xp_roster_on(m) && m->mp_join_row == MP_JOIN_GO;   /* the JOIN row's roster (the draw below) */
     const int edit = m->mp_join_edit ? m->mp_join_pos : -1, row = m->mp_join_row;
-    char addr[24], port[12], setup[48] = "";
+    char addr[24], port[12];
     net_digits_text(m, 0, MENU_MP_JOIN_ADDR, 1, edit, addr, sizeof(addr));
     net_digits_text(m, MENU_MP_JOIN_ADDR, MENU_MP_JOIN_PORT, 0, edit, port, sizeof(port));
     const char *st = net_link_status(v);
@@ -2150,17 +2320,27 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         }
     }
 #endif
-    if (net_joined(v)) {
+    if (net_joined(v)) {   /* #487 LOBBY: the guest's room: one row, LEAVE (A or B); the host's setup quiet under it; every present name white (a guest knows no file checks) */
+        md_xp_roster = xp_roster_on(m);
+        lobby_begin(p, v);
+        const int grows = menu_mp_lobby_guest_rows(m), grow = m->mp_host_row < grows ? m->mp_host_row : grows - 1;
+        if (grows > 1) list_row_ex(p, 0, mp_lobby_my_ready_view(v) ? "NOT READY" : "READY", NULL, grow == 0, v->verified ? 0 : LIST_DIM | LIST_GATED);   /* faint until this console's own file check is done */
+        list_row_ex(p, grows - 1, "LEAVE", NULL, grow == grows - 1, 0);
+        lobby_fact_t f[LOBBY_FACTS_MAX];
+        int nf = 0;
 #if DCE_OPENCE
-        if (!m->mp_native || v->reason == MENU_NATIVE_GAME_PENDING) {
+        if (!m->mp_native || v->reason == MENU_NATIVE_GAME_PENDING)
 #endif
-        const map_info_t *mi = v->match.map < MAP_MP_COUNT ? map_info((unsigned)(MAP_MP_FIRST + v->match.map)) : NULL;
-        char goal[24];   /* the score to win, a key per unit: a language puts its unit where it agrees */
-        lang_snprintf(goal, sizeof(goal), v->match.gametype == NET_GAME_CTF ? "%u captures" : v->match.gametype == NET_GAME_RACE ? "%u laps" : v->match.gametype == NET_GAME_ODDBALL || v->match.gametype == NET_GAME_KING || v->match.gametype == NET_GAME_CRAZY_KING ? "%u min" : "%u kills", (unsigned)v->match.score);
-        lang_snprintf(setup, sizeof(setup), "%s, %s, %s", mp_type_names[v->match.gametype < MP_TYPE_COUNT ? v->match.gametype : 0], mi ? mi->title : "?", goal);
+            lobby_info(p, v);   /* the host's match: MAP, GAME, SCORE, VEHICLES */
+        nf = lobby_modem_facts(v, f, nf);
+        const char *line = grows > 1 && !v->verified ? "Checking the game files. Please wait." : grows > 1 && !mp_lobby_my_ready_view(v) ? "Tell the host when you are set." : "Waiting for the host to start.";   /* Gouache 11-30, Cortana's lobby notes */
 #if DCE_OPENCE
-        }
+        if (m->mp_native && v->reason == MENU_NATIVE_UNSUPPORTED) line = "Choose another game type.";
 #endif
+        lobby_room_draw(p, m, v, 0);
+        lobby_bottom(p, line, 0, f, nf);
+        footer(p, hints_select, 2, NULL, 0);
+        return;
     }
     const int h2h = m->mp_kind == MP_KIND_H2H, listed = m->mp_join_listed, rows = listed ? 1 : menu_mp_join_rows(m);
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
@@ -2175,8 +2355,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     list_row_ex(p, listed ? 0 : MP_JOIN_GO, "JOIN", NULL, row == MP_JOIN_GO, net_joined(v) || v->status == NET_PLAY_JOINING ? LIST_DIM : 0);
     if (h2h && !listed) list_row(p, MP_JOIN_HOST, "HOST", NULL, row == MP_JOIN_HOST);
     const int st_base = p->list_top + rows * p->pitch;
-    const int two = net_line(p, st_base, "STATUS", net_diag_st(st), 0, 0) - st_base > p->pitch;   /* the status on its own line: the setup under it */
-    if (setup[0]) mw_text_fit(p->s, MW_FONT_SMALL, LIST_X + LIST_W - 6, st_base + (two ? 2 : 1) * VALUE_LINE, setup, MW_MUTE, LIST_W - 12, 100, 80, 1);
+    (void)net_line(p, st_base, "STATUS", net_diag_st(st), 0, 0);   /* the host's setup is the LOBBY's (#487) */
     card_t c = { 0 };
     switch (row) {
     case MP_JOIN_ADDRESS: c.name = "ADDRESS"; c.value = addr;
@@ -2197,26 +2376,17 @@ static void page_mp_join(page_t *p, const menu_t *m) {
                  v->reason == MENU_NATIVE_VERSION ? "The host runs another version. Update your disc, or ask the host to." :
                  v->reason == MENU_NATIVE_NO_VPN ? "This server doesn't allow VPNs." :   /* Chupathingy's words (halo_join_reasons.h JOIN_REASON_NO_VPN): rejection 8 / 9 */
 #endif
+                 (v->status == NET_PLAY_JOINING || v->ind.state == NET_IND_CONNECTING) && m->mp_join_wait_s >= MP_JOIN_QUIET_S ? join_quiet_note(m->mp_join_wait_s) :   /* #484 */
                  v->status == NET_PLAY_JOINING || v->ind.state == NET_IND_CONNECTING ? "Waiting for the host to answer." :
-                 net_joined(v) ? "Waiting for the host to start the match." :
                  m->mp_join_listed && (v->lost || v->status == NET_PLAY_REFUSED || v->status == NET_PLAY_NO_ANSWER || v->error) ? "Go back and REFRESH to try again." :
                  v->lost ? "Connection lost. JOIN to try again." :
                  v->status == NET_PLAY_REFUSED || v->status == NET_PLAY_NO_ANSWER || v->error ? "Try again, or check the address." :
                  "Join that console's match.";
         break;
     }
-#if DCE_MULTIPLAYER
-    if (row == MP_JOIN_GO && net_joined(v) && v->link == NET_LINK_MODEM && v->vehicles) c.note = "Dial-up compatibility mode: vehicles update less often";   /* F-NET-VEH-MODEM, user-approved wording */
-#endif
 #if DCE_OPENCE
     if (m->mp_native && row == MP_JOIN_GO) {
-        if (net_joined(v)) c.note = v->reason == MENU_NATIVE_UNSUPPORTED ? "Choose another game type." :
-#if DCE_OPENCE_WORLD_PROBE
-            "Waiting for the host to start the match.";
-#else
-            "Waiting for the host to start the match.";
-#endif
-        else if ((!v->busy || v->held) && !v->lost && !v->error && !v->data_error) c.note = "Connect to a compatible PC host.";
+        if ((!v->busy || v->held) && !v->lost && !v->error && !v->data_error) c.note = "Connect to a compatible PC host.";
     }
     const menu_xp_roster_t *xr = menu_xp_roster ? menu_xp_roster() : NULL;
     if (m->mp_native && row == MP_JOIN_GO && v->players && xr && xr->players > 2u) {
@@ -2239,7 +2409,9 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     } else
 #endif
     card_draw(p, &c);
-    if (m->mp_join_edit) footer(p, hints_digit, 3, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
+    if (m->mp_join_edit) footer(p, hints_digit, 3, NULL, 0);
+    else if (menu_net_joining && menu_net_joining()) footer(p, hints_cancel_join, 1, NULL, 0);   /* #484: B ends the join under way */
+    else footer(p, hints_select, 2, NULL, 0);
 }
 
 /* LEAVE MULTIPLAYER: B on the MULTIPLAYER page with a link up (leaving closes it; on dial-up, the phone line) */
@@ -2249,7 +2421,7 @@ static void page_mp_leave(page_t *p, const menu_t *m) {
     const int leave = m->mp_leave_row == MP_LEAVE_DISCONNECT;
     mp_title(p, "MULTIPLAYER", "LEAVE", "CONNECTION LOST");
     list_row(p, MP_LEAVE_STAY, "STAY CONNECTED", NULL, !leave);
-    list_row(p, MP_LEAVE_DISCONNECT, "DISCONNECT", NULL, leave);
+    list_row_ex(p, MP_LEAVE_DISCONNECT, "DISCONNECT", NULL, leave, menu_net_joining && menu_net_joining() ? LIST_DIM : 0);   /* #484: greyed while a join is under way */
     card_t c = { 0 };
     c.name = leave ? "DISCONNECT" : "STAY CONNECTED";
     c.note = !leave ? "Back to the multiplayer screen." : net_joined(v) ? "Ends the game for the other player too." : "Closes the connection.";
@@ -2463,6 +2635,7 @@ static void page_mp_browser(page_t *p, const menu_t *m) {
     /* #467: while the list is being fetched REFRESH is greyed (nothing to press), takes no bar (the ONLINE SETUP status row's rule) and its dots step. */
     const int busy = v && v->state == DB_LOADING;
     if (busy) rows[0].dim = LIST_DIM | LIST_BUSY;
+    else if (menu_net_join_busy && menu_net_join_busy()) rows[0].dim = LIST_DIM;   /* #484: a join under way or closing: no fetch beside it (menu.c) */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
     char page_text[24];
     static char public_note[128];
@@ -2708,24 +2881,25 @@ static void page_mp_hub(page_t *p, const menu_t *m) {
     footer(p, hints_select, 2, NULL, 0);
 }
 
-/* FIND MATCH / CONSOLE LIST / LOCAL (LAN) (UI-13, F-MP-CONSOLE-LIST): FIND MATCH (the crossplay list, native admission on): JOIN, HOST. CONSOLE LIST (the signed console list, native off): ONLINE SETUP (a console
+/* FIND MATCH / CONSOLE LIST / LOCAL (LAN) (UI-13, F-MP-CONSOLE-LIST): FIND MATCH (the crossplay list, native admission on): JOIN (no HOST: #483). CONSOLE LIST (the signed console list, native off): ONLINE SETUP (a console
  * setup build only), JOIN, HOST. LOCAL (LAN): CROSSPLAY (NONE / PC), JOIN, HOST. */
 static void page_mp_kind(page_t *p, const menu_t *m) {
     const int first = menu_mp_kind_first(m);   /* the first row shown: ONLINE SETUP (CONSOLE LIST, console setup build), CROSSPLAY (LOCAL (LAN)), else JOIN */
-    const int find = m->mp_kind == MP_KIND_FIND, row = m->mp_kind_row >= first && m->mp_kind_row < MP_KIND_ROWS ? m->mp_kind_row : first;
-    const int crossplay = menu_mp_crossplay_on(m), lx = find ? MENU_LAN_NONE : menu_mp_lan_xplay(m), on = lx != MENU_LAN_NONE;
+    const int last = menu_mp_kind_last(m);   /* #483: JOIN where this build cannot host the match (no HOST row, Gouache 11-30) */
+    const int find = m->mp_kind == MP_KIND_FIND, row = m->mp_kind_row >= first && m->mp_kind_row <= last ? m->mp_kind_row : first;
+    const int lx = find ? MENU_LAN_NONE : menu_mp_lan_xplay(m), on = lx != MENU_LAN_NONE;
     mp_title(p, "MULTIPLAYER", find ? find_title(m) : "LOCAL (LAN)", "CONNECTION LOST");
     int setup_dim = 0;
     const char *setup_value = NULL;
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
-    if (find && !crossplay) setup_value = online_setup_short(&setup_dim);
+    if (find && !menu_mp_crossplay_on(m)) setup_value = online_setup_short(&setup_dim);
 #endif
     if (first == MP_KIND_XPLAY) {
         if (find) list_row_ex(p, MP_KIND_SETUP, "ONLINE SETUP", setup_value, row == MP_KIND_SETUP, setup_dim);
         else list_row_ex(p, MP_KIND_XPLAY, "CROSSPLAY", lan_xplay_names[lx], row == MP_KIND_XPLAY, LIST_ADJUST);
     }
     list_row_ex(p, MP_KIND_JOIN - first, "JOIN", NULL, row == MP_KIND_JOIN, 0);
-    list_row_ex(p, MP_KIND_HOST - first, "HOST", NULL, row == MP_KIND_HOST, find && crossplay ? LIST_DIM : 0);
+    if (last == MP_KIND_HOST) list_row_ex(p, MP_KIND_HOST - first, "HOST", NULL, row == MP_KIND_HOST, 0);
     card_t c = { 0 };
     switch (row) {
     case MP_KIND_XPLAY:
@@ -2733,10 +2907,10 @@ static void page_mp_kind(page_t *p, const menu_t *m) {
         else { c.name = "CROSSPLAY"; c.value = lan_xplay_names[lx]; c.adjustable = 1; c.note = lan_xplay_notes[lx]; }
         break;
     case MP_KIND_JOIN: c.name = "JOIN"; c.note = find ? "Pick an open match from the list." : "Type the other console's address."; break;   /* Gouache 11-05 */
-    default: c.name = "HOST"; c.note = find ? (crossplay ? "PC hosting: not in this build." : "Set up a match and open it to the internet.") : on ? "Set up a match for your network." : "Set up a match for your network. " MP_ALONE_BOTS; break;
+    default: c.name = "HOST"; c.note = find ? "Set up a match and open it to the internet." : on ? "Set up a match for your network." : "Set up a match for your network. " MP_ALONE_BOTS; break;
     }
     card_draw(p, &c);
-    if (row == MP_KIND_XPLAY && !find) footer(p, hints_adjust, 2, NULL, 0); else if (find && crossplay && row == MP_KIND_HOST) footer(p, hints_back, 1, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
+    if (row == MP_KIND_XPLAY && !find) footer(p, hints_adjust, 2, NULL, 0); else footer(p, hints_select, 2, NULL, 0);
 }
 
 /* GAME OPTIONS (UI-12, docs/archive/ui/MP_OPTIONS_TREE.md): the hub, and the page a hub row opens. A value row is "< VALUE >"; a row the engine does not read yet is faint with

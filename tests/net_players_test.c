@@ -163,6 +163,15 @@ int main(void) {
         b[11] = 6; CHECK(!net_roster_take(&r, 7, 9, b, n)); b[11] = 5;
         CHECK(net_roster_take(&r, 7, 9, b, n) && r.valid && r.you == 2 && r.bots == 5 && !strcmp(r.p[2].name, "ZED"));
     }
+    {   /* F-LOBBY16 (v8): the toggle rides the entry's link byte; the link itself comes back masked, whatever else the byte carries */
+        net_roster_t t = {0}, r = {0}; uint8_t b[NET_ROSTER_BYTES];
+        t.version = 1; t.humans = 3; t.capacity = 4; t.p[0].link = NET_LINK_BBA; t.p[0].ready = 1; t.p[1].link = NET_LINK_MODEM; t.p[1].ready = 1; t.p[2].link = NET_LINK_MODEM;
+        unsigned n = net_roster_put(b, &t, 1, 7, 9);
+        CHECK(net_roster_take(&r, 7, 9, b, n) && r.p[0].ready && r.p[1].ready && !r.p[2].ready);
+        CHECK(r.p[0].link == NET_LINK_BBA && r.p[1].link == NET_LINK_MODEM && r.p[2].link == NET_LINK_MODEM);   /* a ready modem guest still matches NET_LINK_MODEM */
+        b[NET_ROSTER_HEAD_BYTES + 2u * NET_ROSTER_ENTRY_BYTES] |= 0x60;   /* bits 5-6 (b27's quality) never leak into the link */
+        CHECK(net_roster_take(&r, 7, 9, b, n) && r.p[2].link == NET_LINK_MODEM && !r.p[2].ready);
+    }
     {   /* colours: free for all, each human's own row on every console; a later joiner with the same row takes the next free one; a leave gives it back; saves untouched */
         reset();
         names[0].colour = 5; names[1].colour = 5; names[2].colour = 6; names[3].colour = 9;

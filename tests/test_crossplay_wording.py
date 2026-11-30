@@ -42,7 +42,8 @@ class Wording(unittest.TestCase):
             self.assertNotIn(old, draw)
         self.assertNotIn("Matches come in a later build", draw)   # #428: matches work; the stale placeholder is gone everywhere
         self.assertEqual(draw.count('"Connect to a compatible PC host."'), 1)   # the join page before a connection; the kind page's CROSSPLAY row (two build branches) went with F-MP-CONSOLE-LIST: FIND MATCH is native, no row to carry the note
-        self.assertEqual(draw.count('"Waiting for the host to start the match."'), 3)   # the join page, where the player IS connected (two build branches + the status line's own)
+        self.assertNotIn('"Waiting for the host to start the match."', draw)   # #487 (Gouache 11-30): the LOBBY's guest line, once, for every host
+        self.assertEqual(draw.count('"Waiting for the host to start."'), 1)
         self.assertNotIn("CONNECTED, NO MATCHES YET", draw)
         self.assertEqual(draw.count('st = "WAITING FOR THE HOST"; break;'), 3)   # a roster that does not count this console yet, and a host that has not started
         self.assertNotIn("GAMEPLAY PENDING", draw)

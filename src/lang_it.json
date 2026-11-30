@@ -2,6 +2,52 @@
  "lang": "it",
  "strings": [
   {
+   "text": "GAME",
+   "ctx": "lobby",
+   "tr": "GIOCO"
+  },
+  {
+   "text": "No limit",
+   "ctx": "lobby",
+   "tr": "Nessun limite"
+  },
+  {
+   "text": "Start when everyone is ready.",
+   "ctx": "lobby",
+   "tr": "Avvia quando tutti sono pronti."
+  },
+  {
+   "text": "Tell the host when you are set.",
+   "ctx": "lobby",
+   "tr": "Avvisa l'host quando sei pronto."
+  },
+  {
+   "text": "READY",
+   "ctx": "lobby",
+   "tr": "PRONTO"
+  },
+  {
+   "text": "NOT READY",
+   "ctx": "lobby",
+   "tr": "NON PRONTO"
+  },
+  {
+   "text": "Everyone is ready.",
+   "tr": "Sono tutti pronti."
+  },
+  {
+   "text": "LOBBY",
+   "tr": "LOBBY"
+  },
+  {
+   "text": "No answer for %u seconds.",
+   "tr": "Nessuna risposta da %u secondi."
+  },
+  {
+   "text": "Waiting for the host to start.",
+   "tr": "In attesa che l'host avvii."
+  },
+  {
    "text": "The host is on another version.",
    "tr": "L'host usa un'altra versione."
   },
@@ -1598,10 +1644,6 @@
    "tr": "Tutti vogliono navi,"
   },
   {
-   "text": "All players are ready. Select START.",
-   "tr": "Tutti i giocatori sono pronti. Scegli START."
-  },
-  {
    "text": "All schemes, bindings and rumble.",
    "tr": "Tutti gli schemi, assegnazioni e vibrazione."
   },
@@ -2240,10 +2282,6 @@
   {
    "text": "Boom",
    "tr": "Boom"
-  },
-  {
-   "text": "Both players are ready. Select START.",
-   "tr": "Entrambi i giocatori sono pronti. Scegli START."
   },
   {
    "text": "Bots react in 0.23 s and rarely miss.",
@@ -3788,10 +3826,6 @@
    "tr": "Modalità compatibilità dial-up: veicoli"
   },
   {
-   "text": "Dial-up compatibility mode: vehicles update less often",
-   "tr": "Modalità compatibilità dial-up: i veicoli si aggiornano meno spesso"
-  },
-  {
    "text": "Dial-up failed. %s",
    "tr": "Dial-up fallito. %s"
   },
@@ -5210,10 +5244,6 @@
   {
    "text": "Funny. Now shoot.",
    "tr": "Divertente. Ora spara."
-  },
-  {
-   "text": "GAME",
-   "tr": "PARTITA"
   },
   {
    "text": "GAME ALREADY RUNNING",
@@ -9772,10 +9802,6 @@
    "tr": "PARTITE PC"
   },
   {
-   "text": "PC hosting: not in this build.",
-   "tr": "Host PC: non in questa build."
-  },
-  {
    "text": "PEOPLE",
    "tr": "PERSONE"
   },
@@ -9874,10 +9900,6 @@
   {
    "text": "PLAYER",
    "tr": "GIOCATORE"
-  },
-  {
-   "text": "PLAYER JOINED",
-   "tr": "GIOCATORE UNITO"
   },
   {
    "text": "PLAYERS",
@@ -14750,20 +14772,12 @@
    "tr": "IN ATTESA"
   },
   {
-   "text": "WAITING FOR A PLAYER",
-   "tr": "IN ATTESA DI UN GIOCATORE"
-  },
-  {
    "text": "WAITING FOR AN INPUT",
    "tr": "IN ATTESA DI UN COMANDO"
   },
   {
    "text": "WAITING FOR THE HOST",
    "tr": "IN ATTESA DELL'HOST"
-  },
-  {
-   "text": "WAITING FOR THE OTHER PLAYER",
-   "tr": "IN ATTESA DELL'ALTRO GIOCATORE"
   },
   {
    "text": "WALL + GLASS SHINE",
@@ -15030,24 +15044,8 @@
    "tr": "Aspetta lì."
   },
   {
-   "text": "Waiting for all players to be ready.",
-   "tr": "In attesa che tutti i giocatori siano pronti."
-  },
-  {
-   "text": "Waiting for another console to join.",
-   "tr": "In attesa che un'altra console si unisca."
-  },
-  {
-   "text": "Waiting for both players to be ready.",
-   "tr": "In attesa che entrambi i giocatori siano pronti."
-  },
-  {
    "text": "Waiting for the host to answer.",
    "tr": "In attesa che l'host risponda."
-  },
-  {
-   "text": "Waiting for the host to start the match.",
-   "tr": "In attesa che l'host avvii la partita."
   },
   {
    "text": "Waiting for the other players. B: cancel",

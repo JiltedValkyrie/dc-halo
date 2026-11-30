@@ -39,8 +39,12 @@ static void send_game(int peer) {
     const uint8_t data[2] = { 0xAB, 0xCD };
     CHECK(net_play_send(&lobbies[peer].play, peer ? NET_K_INPUT : NET_K_SNAP, data, sizeof data) > 0);
 }
+static int auto_ready = 1;   /* F-LOBBY16: a player who sets READY the moment the check lets them (the older cases are about the connection, not the toggle) */
 static void frame(void) {
-    for (mock_cur = 0; mock_cur < 2; mock_cur++) mp_lobby_poll(&lobbies[mock_cur], game_data, &game_rx[mock_cur]);
+    for (mock_cur = 0; mock_cur < 2; mock_cur++) {
+        mp_lobby_poll(&lobbies[mock_cur], game_data, &game_rx[mock_cur]);
+        if (auto_ready && mock_cur == 1 && lobbies[1].game[0].phase == NET_PRE_READY) mp_lobby_set_ready(&lobbies[1], 1);
+    }
     mock_now += 33;
 }
 static void frames(unsigned n) { while (n--) frame(); }
@@ -63,6 +67,25 @@ static int open_peer(int i) {
 }
 static void connect(void) { CHECK(open_peer(0)==0); CHECK(open_peer(1)==0); frames(50); }
 int main(void) {
+    /* F-LOBBY16 (wire v8): START needs the guest's toggle as well as its file check; the toggle is refused before the check and after the LOAD; the roster carries it. */
+    auto_ready = 0; reset(); connect();
+    CHECK(lobbies[0].checked && lobbies[1].checked && lobbies[0].game[0].peer_phase >= NET_PRE_READY);
+    CHECK(!mp_lobby_can_start(&lobbies[0]));   /* checked, not set */
+    CHECK(lobbies[0].roster.valid && lobbies[0].roster.p[0].ready && !lobbies[0].roster.p[1].ready);
+    mock_cur = 1; CHECK(mp_lobby_set_ready(&lobbies[1], 1) && mp_lobby_my_ready(&lobbies[1]) && !mp_lobby_set_ready(&lobbies[1], 1)); frames(10);
+    CHECK(lobbies[0].game[0].peer_ready && mp_lobby_can_start(&lobbies[0]));
+    CHECK(lobbies[0].roster.p[1].ready && lobbies[1].roster.valid && lobbies[1].roster.p[1].ready && lobbies[1].roster.p[0].ready);   /* every console reads it */
+    mock_cur = 1; CHECK(mp_lobby_set_ready(&lobbies[1], 0) && !mp_lobby_my_ready(&lobbies[1])); frames(10);
+    CHECK(!lobbies[0].game[0].peer_ready && !mp_lobby_can_start(&lobbies[0]) && !lobbies[1].roster.p[1].ready);   /* NOT READY takes START back */
+    mock_cur = 1; mp_lobby_set_ready(&lobbies[1], 1); frames(10);
+    CHECK(mp_lobby_start(&lobbies[0])); frames(20);
+    CHECK(lobbies[1].game[0].phase == NET_PRE_LOAD);
+    mock_cur = 1; CHECK(!mp_lobby_set_ready(&lobbies[1], 0) && lobbies[1].game[0].ready);   /* LOAD is final */
+    auto_ready = 0; reset(); data_delay[1] = 100; connect();   /* the guest still checks: no toggle yet */
+    mock_cur = 1; CHECK(!lobbies[1].checked && !mp_lobby_set_ready(&lobbies[1], 1) && !mp_lobby_my_ready(&lobbies[1]));
+    frames(100); mock_cur = 1; CHECK(lobbies[1].checked && mp_lobby_set_ready(&lobbies[1], 1));
+    auto_ready = 1;
+
     reset(); connect();
     CHECK(lobbies[0].play.s.state == NET_S_JOINED && lobbies[1].play.s.state == NET_S_JOINED);
     CHECK(lobbies[0].checked && lobbies[1].checked && !data_jobs[0] && !data_jobs[1]);

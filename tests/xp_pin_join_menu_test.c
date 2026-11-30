@@ -82,7 +82,15 @@ void crossplay_platform_link_close(void) { if (link_state != NET_L_DOWN) net_lin
 uint32_t crossplay_platform_ms(void) { return now; }
 uint32_t crossplay_platform_us(void) { return now * 1000u; }
 static int thread_token;
-int crossplay_platform_start(void *(*fn)(void *), void *arg, void **thread) { fn(arg); *thread = &thread_token; return 0; }
+/* #484: defer holds the list's worker until run_deferred (a fetch still running when the player picks a row). */
+static int defer;
+static void *(*deferred_fn)(void *);
+static void *deferred_arg;
+int crossplay_platform_start(void *(*fn)(void *), void *arg, void **thread) {
+    if (defer) { deferred_fn = fn; deferred_arg = arg; } else fn(arg);
+    *thread = &thread_token; return 0;
+}
+static void run_deferred(void) { void *(*f)(void *) = deferred_fn; deferred_fn = NULL; defer = 0; if (f) f(deferred_arg); }
 void crossplay_platform_join(void *thread) { CHECK(thread == &thread_token); }
 size_t crossplay_platform_pins(char *out, size_t cap) {
     static const char pins[] = PIN_INV "\tHalo Dreamcast\n";
@@ -160,6 +168,39 @@ int main(void) {
     open_list(&m);
     tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN); tap(&m, INPUT_DOWN);   /* wraps: REFRESH, DIRECT CONNECT, the pin */
     CHECK(m.mp_row == 2);
+    back_out(&m);
+
+    /* 4. #484 (b25 log: XPJOIN, then no route, then XPLIST error=1): A on a row while the page's own refetch still runs. The join waits for the
+     * fetch (it used to fail on the spot), then starts; REFRESH and DISCONNECT wait for it; past 30 s the card says how long; B cancels it. */
+    open_list(&m);
+    const int b0 = begins, e0 = ends;
+    defer = 1;
+    now += 91000u; tick(&m); tick(&m);   /* the page asks for its own refetch, the next poll starts it: still running */
+    CHECK(!crossplay_provider_drained() && xv()->rows[0].joinable);
+    tap(&m, INPUT_ACCEPT);
+    CHECK(begins == b0 && m.page == PAGE_MP_JOIN && menu_net_joining() && menu_net_join_busy() && m.mp_net.status == NET_PLAY_JOINING);   /* a join under way, not a failure */
+    menu_directory_refresh(&m);
+    CHECK(xv()->state != DB_LOADING);   /* a list request beside the join waits for it (b25: 630 ms a fetch) */
+    run_deferred(); tick(&m); tick(&m);
+    CHECK(begins == b0 + 1 && loans && menu_net_joining());   /* the fetch drained: the join started */
+    now += 31000u; tick(&m);
+    CHECK(m.mp_join_wait_s >= 30);   /* the JOIN card's "No answer for N seconds." */
+    tap(&m, INPUT_BACK);
+    CHECK(ends == e0 + 1 && m.page == PAGE_MP_KIND && !menu_net_joining() && m.mp_join_wait_s == 0);   /* B CANCEL */
+    for (int i = 0; i < 8; i++) tick(&m);
+    CHECK(link_state == NET_L_DOWN && !loans && crossplay_provider_drained());
+    tap(&m, INPUT_BACK);
+
+    /* 5. The fetch never drains: the pick gives up after the bound (8 s) and says the join failed, as a pick refused at once. */
+    open_list(&m);
+    const int b1 = begins;
+    defer = 1;
+    now += 91000u; tick(&m); tick(&m);
+    tap(&m, INPUT_ACCEPT);
+    CHECK(m.page == PAGE_MP_JOIN && menu_net_joining());
+    now += 8100u; tick(&m);
+    CHECK(begins == b1 && m.page == PAGE_MP_BROWSER && !menu_net_joining() && xv()->state == DB_ERROR && xv()->error == DB_ERR_JOIN);
+    run_deferred(); tick(&m); tick(&m);
     back_out(&m);
 
     crossplay_provider_cancel();

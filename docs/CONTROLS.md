@@ -6,10 +6,12 @@ host shows its network address, a HEAD-TO-HEAD (IP) host its public address, a
 listed CONSOLE LIST host none. JOIN enters ADDRESS and PORT digit by digit: A edits
 or accepts, up/down changes a digit, left/right selects the next digit. CONSOLE LIST
 JOIN opens the match list: REFRESH, DIRECT CONNECT, the open matches; LOCAL (LAN) JOIN opens the same list with the matches on your network.
-HOST START lights when both players are ready; A on START loads
-the agreed match on both consoles. Alone on LOCAL (LAN) or HEAD-TO-HEAD (IP),
-START is a match against bots. B on either lobby page ends the session and keeps
-the link; during the loading wait, B/Backspace cancels on a fresh press.
+The LOBBY: the host has START and LEAVE. A guest in a Dreamcast-hosted room has READY / NOT READY (faint until the game files are checked) and LEAVE; in a PC host's room LEAVE only. L / R turn the player pages under REC ROOM. START lights when
+everyone is ready; A on START loads the agreed match on every console. Alone on
+LOCAL (LAN) or HEAD-TO-HEAD (IP), START is a match against bots (not with PC
+CROSSPLAY). A on LEAVE or B ends the session and keeps the link; during the
+loading wait, B/Backspace cancels on a fresh press. FIND MATCH has no HOST row.
+While a join waits for an answer, B cancels it; REFRESH and DISCONNECT wait.
 A paired demo, DreamPi and hardware qualification remain pending.
 
 Private native test images built with `MP_OPENCE=1` show the FIND MATCH row. On its public game list, left and right change page.

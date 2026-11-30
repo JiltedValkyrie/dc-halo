@@ -2,6 +2,52 @@
  "lang": "el",
  "strings": [
   {
+   "text": "GAME",
+   "ctx": "lobby",
+   "tr": "ΠΑΙΧΝΙΔΙ"
+  },
+  {
+   "text": "No limit",
+   "ctx": "lobby",
+   "tr": "Χωρίς όριο"
+  },
+  {
+   "text": "Start when everyone is ready.",
+   "ctx": "lobby",
+   "tr": "Έναρξη όταν είναι όλοι έτοιμοι."
+  },
+  {
+   "text": "Tell the host when you are set.",
+   "ctx": "lobby",
+   "tr": "Πες στον οικοδεσπότη όταν είσαι έτοιμος."
+  },
+  {
+   "text": "READY",
+   "ctx": "lobby",
+   "tr": "ΕΤΟΙΜΟΣ"
+  },
+  {
+   "text": "NOT READY",
+   "ctx": "lobby",
+   "tr": "ΜΗ ΕΤΟΙΜΟΣ"
+  },
+  {
+   "text": "Everyone is ready.",
+   "tr": "Όλοι είναι έτοιμοι."
+  },
+  {
+   "text": "LOBBY",
+   "tr": "ΑΙΘΟΥΣΑ"
+  },
+  {
+   "text": "No answer for %u seconds.",
+   "tr": "Καμία απάντηση για %u δευτερόλεπτα."
+  },
+  {
+   "text": "Waiting for the host to start.",
+   "tr": "Αναμονή για έναρξη από τον οικοδεσπότη."
+  },
+  {
    "text": "The host is on another version.",
    "tr": "Ο οικοδεσπότης έχει άλλη έκδοση."
   },
@@ -1598,10 +1644,6 @@
    "tr": "Όλοι τους θέλουν πλοία,"
   },
   {
-   "text": "All players are ready. Select START.",
-   "tr": "Όλοι οι παίκτες είναι έτοιμοι. Διάλεξε START."
-  },
-  {
    "text": "All schemes, bindings and rumble.",
    "tr": "Όλα τα σχήματα, οι αντιστοιχίσεις και η δόνηση."
   },
@@ -2240,10 +2282,6 @@
   {
    "text": "Boom",
    "tr": "Μπουμ"
-  },
-  {
-   "text": "Both players are ready. Select START.",
-   "tr": "Και οι δύο παίκτες είναι έτοιμοι. Διάλεξε START."
   },
   {
    "text": "Bots react in 0.23 s and rarely miss.",
@@ -3786,10 +3824,6 @@
    "tr": "Λειτουργία τηλεφωνικής συμβατότητας: οχήματα"
   },
   {
-   "text": "Dial-up compatibility mode: vehicles update less often",
-   "tr": "Λειτουργία τηλεφωνικής συμβατότητας: τα οχήματα ενημερώνονται πιο αραιά"
-  },
-  {
    "text": "Dial-up failed. %s",
    "tr": "Η τηλεφωνική σύνδεση απέτυχε. %s"
   },
@@ -5208,10 +5242,6 @@
   {
    "text": "Funny. Now shoot.",
    "tr": "Αστείο. Τώρα πυροβόλα."
-  },
-  {
-   "text": "GAME",
-   "tr": "ΠΑΙΧΝΙΔΙ"
   },
   {
    "text": "GAME ALREADY RUNNING",
@@ -9774,10 +9804,6 @@
    "tr": "ΑΓΩΝΕΣ PC"
   },
   {
-   "text": "PC hosting: not in this build.",
-   "tr": "Φιλοξενία PC: όχι σε αυτή την έκδοση."
-  },
-  {
    "text": "PEOPLE",
    "tr": "ΑΤΟΜΑ"
   },
@@ -9876,10 +9902,6 @@
   {
    "text": "PLAYER",
    "tr": "ΠΑΙΚΤΗΣ"
-  },
-  {
-   "text": "PLAYER JOINED",
-   "tr": "ΜΠΗΚΕ ΠΑΙΚΤΗΣ"
   },
   {
    "text": "PLAYERS",
@@ -14759,20 +14781,12 @@
    "tr": "ΑΝΑΜΟΝΗ"
   },
   {
-   "text": "WAITING FOR A PLAYER",
-   "tr": "ΑΝΑΜΟΝΗ ΓΙΑ ΠΑΙΚΤΗ"
-  },
-  {
    "text": "WAITING FOR AN INPUT",
    "tr": "ΑΝΑΜΟΝΗ ΓΙΑ ΕΙΣΟΔΟ"
   },
   {
    "text": "WAITING FOR THE HOST",
    "tr": "ΑΝΑΜΟΝΗ ΓΙΑ ΤΟΝ ΟΙΚΟΔΕΣΠΟΤΗ"
-  },
-  {
-   "text": "WAITING FOR THE OTHER PLAYER",
-   "tr": "ΑΝΑΜΟΝΗ ΓΙΑ ΤΟΝ ΑΛΛΟ ΠΑΙΚΤΗ"
   },
   {
    "text": "WALL + GLASS SHINE",
@@ -15039,24 +15053,8 @@
    "tr": "Περίμενε εκεί."
   },
   {
-   "text": "Waiting for all players to be ready.",
-   "tr": "Αναμονή να είναι έτοιμοι όλοι οι παίκτες."
-  },
-  {
-   "text": "Waiting for another console to join.",
-   "tr": "Αναμονή να συνδεθεί άλλη κονσόλα."
-  },
-  {
-   "text": "Waiting for both players to be ready.",
-   "tr": "Αναμονή να είναι έτοιμοι και οι δύο παίκτες."
-  },
-  {
    "text": "Waiting for the host to answer.",
    "tr": "Αναμονή απάντησης του οικοδεσπότη."
-  },
-  {
-   "text": "Waiting for the host to start the match.",
-   "tr": "Αναμονή να ξεκινήσει ο οικοδεσπότης τον αγώνα."
   },
   {
    "text": "Waiting for the other players. B: cancel",

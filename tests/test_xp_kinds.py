@@ -43,13 +43,13 @@ class ListKinds(unittest.TestCase):
 
     def test_join_row_has_no_address_and_no_invite(self):
         net = src("src/net/menu_net.c")
-        row = net[net.index('printf("XPJOIN'):]
+        row = net[net.index('printf("XPJOIN name='):]   # #484's XPJOIN pending / refused rows carry no row data
         row = row[:row.index("#endif")]
         self.assertIn('XPJOIN name=\\"%s\\" map=%s v%u host=%s proto=%s players=%u/%u pinned=%u official=%u\\n"', row)
         for bad in ("invite,", ".invite)", "ip", "addr"):
             self.assertNotIn(bad, row.replace("crossplay_official_pin(picked.invite)", ""), bad)
-        self.assertLess(net.index("crossplay_provider_select(row,&picked)"), net.index('printf("XPJOIN'))
-        self.assertLess(net.index('printf("XPJOIN'), net.index("crossplay_provider_release();"))   # before the join takes the link over
+        self.assertLess(net.index("crossplay_provider_select(row,&picked)"), net.index('printf("XPJOIN name='))
+        self.assertLess(net.index('printf("XPJOIN name='), net.index("crossplay_provider_release();"))   # before the join takes the link over
 
 
 class VpnRefusal(unittest.TestCase):

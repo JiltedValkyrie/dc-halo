@@ -532,6 +532,39 @@ int menu_net_room(void) {
     return np.role == NET_ROLE_HOST ? 1 : net_play_joined(&np) ? 2 : 0;
 }
 
+/* #484: a join's state for the menu. A pick made while the list's worker drains waits for it (NET_CLOSE_WAIT_MS at most), then starts; the JOIN page counts the seconds a join
+ * has waited (mp_join_wait_s); a list request made while a join is under way or closing runs once it has closed. */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+static uint8_t xp_join_pending;
+static uint32_t xp_join_pending_ms;
+static char xp_pending_invite[CROSSPLAY_INVITE_LEN + 1];
+#endif
+static uint8_t refresh_after_join;
+static uint32_t join_seen_ms;   /* when menu_net_joining last went true */
+int menu_net_joining(void) {
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    if (xp_join_pending) return 1;
+#endif
+#if DCE_OPENCE
+    if (native) return native->phase < OPENCE_LOBBY_SESSION || (native->phase == OPENCE_LOBBY_SESSION && !native->session.settings_valid);
+#endif
+    return relay_guest.pending || (np.opened && np.role == NET_ROLE_GUEST && !net_play_joined(&np));
+}
+int menu_net_join_busy(void) {
+#if DCE_OPENCE
+    if (native) return 1;   /* joining, in the lobby, or still closing */
+#endif
+    return menu_net_joining();
+}
+static void join_wait_tick(menu_t *m) {
+    const int joining = menu_net_joining();
+    if (!joining) join_seen_ms = 0;
+    else if (!join_seen_ms) join_seen_ms = net_wait_start(net_link_ms());
+    const uint32_t s = join_seen_ms ? (net_link_ms() - join_seen_ms) / 1000u : 0u;
+    m->mp_join_wait_s = (uint8_t)(s > 255u ? 255u : s);
+    if (refresh_after_join && !menu_net_join_busy()) { refresh_after_join = 0; if (m->page == PAGE_MP_BROWSER) menu_directory_refresh(m); }
+}
+
 #if DCE_OPENCE
 int menu_net_crossplay(menu_t *m, int enabled) {
     if (!m || native || lobby.preparing || np.opened || (net_link_state() != NET_L_DOWN && !(connect_on && net_link_state() == NET_L_UP))) {
@@ -570,8 +603,30 @@ const menu_xp_roster_t *menu_xp_roster(void) { return &xp_roster; }
 _Static_assert(MENU_XP_ROSTER_MAX == OPENCE_XP_PLAYERS, "the lobby lists the whole native roster");
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+static void xp_join_pending_tick(menu_t *m) {
+    if (!xp_join_pending) return;
+    if (crossplay_provider_drained()) {
+        crossplay_row_t row; memset(&row, 0, sizeof row);
+        memcpy(row.invite, xp_pending_invite, sizeof row.invite);
+        xp_join_pending = 0;
+        if (!crossplay_route_join(m, &row)) return;
+        printf("XPJOIN refused: the route did not start\n");
+    } else if (net_wait_expired(xp_join_pending_ms, net_link_ms(), NET_CLOSE_WAIT_MS)) {
+        xp_join_pending = 0;
+        printf("XPJOIN refused: the list worker did not drain in %u ms\n", (unsigned)NET_CLOSE_WAIT_MS);
+    } else return;
+    crossplay_provider_fail(DB_ERR_JOIN);   /* the list page says the join failed (Try REFRESH), as a pick that failed at once */
+    if (m->page == PAGE_MP_JOIN) m->page = PAGE_MP_BROWSER;
+}
+#endif
 static void native_tick(menu_t *m) {
     menu_net_view_t *v = &m->mp_net;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    if (!native && xp_join_pending) {   /* #484: picked, the list's worker still draining: a join under way already */
+        v->status = NET_PLAY_JOINING; v->ind.state = NET_IND_CONNECTING; v->busy = 1; return;
+    }
+#endif
     if (!native) { v->busy = 0; return; } /* keep the last refusal on screen */
     opence_lobby_poll(native);
     memset(v, 0, sizeof *v);
@@ -590,6 +645,10 @@ static void native_tick(menu_t *m) {
         v->status = NET_PLAY_CLOSING; v->ind.state = NET_IND_LEAVING;
     } else if (native->phase == OPENCE_LOBBY_LINK) {
         v->status = NET_PLAY_CONNECTING; v->ind.state = NET_IND_CONNECTING;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    } else if (native->phase == OPENCE_LOBBY_ROUTE) {   /* #484: the invite tunnel reaching the host is a join under way (its note and its seconds) */
+        v->status = NET_PLAY_JOINING; v->ind.state = NET_IND_CONNECTING;
+#endif
     } else if (native->phase == OPENCE_LOBBY_SESSION) {
         opence_session_t *s = &native->session;
         v->status = s->settings_valid ? NET_PLAY_JOINED : NET_PLAY_JOINING;
@@ -798,6 +857,7 @@ void menu_net_tick(menu_t *m) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     xplist_menu = m;
     crossplay_provider_poll();
+    xp_join_pending_tick(m);
 #if defined(DCE_XP_AUTOJOIN) && DCE_XP_AUTOJOIN
     xp_autojoin_tick(m);
 #endif
@@ -810,6 +870,7 @@ void menu_net_tick(menu_t *m) {
     lan_list_tick(m);
     online_poll(m);
     relay_guest_poll(m);
+    join_wait_tick(m);   /* #484 */
     if(directory_leave_pending&&(online_workers_drained()||leave_forced())) {
         directory_leave_pending=0;menu_net_leave();
     }
@@ -906,13 +967,25 @@ void menu_net_tick(menu_t *m) {
     v->vehicles = (uint8_t)(np.role == NET_ROLE_HOST ? np.vehicles : lobby.roster.valid && (lobby.roster.flags & NET_LIMIT_VEHICLES));
     if (np.role == NET_ROLE_HOST && lobby.roster.valid && !np.locked && lobby.roster.humans == v->players)   /* the host's plates read what it sends: same order until START */
         for (unsigned i = 0; i < v->players; i++) { v->slots[i].colour = lobby.roster.p[i].colour; memcpy(v->slots[i].name, lobby.roster.p[i].name, sizeof v->slots[i].name); }
+    if (np.role == NET_ROLE_HOST) {   /* F-LOBBY16: the names light as each guest says it is set (its toggle, after its own file check); the host is always lit */
+        const int rostered = lobby.roster.valid && !np.locked && lobby.roster.humans == v->players;
+        for (unsigned s = 0, k = 0; s < v->players && s < NET_MAX_HUMANS; s++) {
+            if (!v->slots[s].present) continue;
+            if (v->slots[s].is_you) { v->slots[s].ready = 1; continue; }
+            unsigned peer = NET_MAX_GUESTS;
+            if (rostered) peer = lobby.slot_peer[s];
+            else for (unsigned i = 0, n = 0; i < NET_MAX_GUESTS; i++) if (np.peer[i].state == NET_S_JOINED && n++ == k) { peer = i; break; }   /* net_play_slots' order */
+            k++;
+            v->slots[s].ready = (uint8_t)(peer < NET_MAX_GUESTS && lobby.game[peer].peer_ready && lobby.game[peer].peer_phase >= NET_PRE_READY);
+        }
+    }
     if (np.role == NET_ROLE_GUEST && lobby.roster.valid && net_play_joined(&np) && v->players) {   /* the host's list, its own ping kept on the host's plate */
         const net_roster_t *r = &lobby.roster;
         const net_play_slot_t host_plate = v->slots[0];
         memset(v->slots, 0, sizeof v->slots);
         for (unsigned i = 0; i < r->humans; i++) {
             net_play_slot_t *sl = &v->slots[i];
-            sl->present = 1; sl->is_host = i == 0; sl->is_you = i == r->you; sl->link = r->p[i].link; sl->colour = r->p[i].colour; sl->ping_ms = NET_PING_NONE;
+            sl->present = 1; sl->is_host = i == 0; sl->is_you = i == r->you; sl->link = r->p[i].link; sl->colour = r->p[i].colour; sl->ping_ms = NET_PING_NONE; sl->ready = r->p[i].ready;   /* the host's word (v8) */
             memcpy(sl->name, r->p[i].name, sizeof sl->name);
         }
         v->slots[0].quality = host_plate.quality; v->slots[0].ping_ms = host_plate.ping_ms;
@@ -920,8 +993,23 @@ void menu_net_tick(menu_t *m) {
     }
 }
 
+/* F-LOBBY16 (DC-hosted rooms, wire v8): a guest's READY <-> NOT READY. Only after its own file check, before the host's LOAD; false when nothing changed (checking, or no room). */
+int menu_net_ready_toggle(menu_t *m) {
+    (void)m;
+    return mp_lobby_set_ready(&lobby, !mp_lobby_my_ready(&lobby));
+}
+/* #483 (b25: HOST did nothing and the log had no row): one row per HOST press in every image, the start or why it was refused. A press, never a frame. */
+static const char *host_kind(const menu_t *m) { return m->mp_kind == MP_KIND_FIND ? "find" : m->mp_kind == MP_KIND_LAN ? "lan" : m->mp_kind == MP_KIND_H2H ? "h2h" : "other"; }
+static int host_refused(const menu_t *m, const char *why) { printf("MPHOST refused kind=%s why=%s\n", host_kind(m), why); return -1; }
+void menu_net_host_refused(const menu_t *m, const char *why) { if (m) (void)host_refused(m, why); }   /* menu.c's own refusals (a HOST row this build does not carry) */
+/* A START held for the last link's workers (menu.c mp_start_wait 3) presses again once this is true. The link itself may stay UP (F-NET-CONNECT-FIRST holds it). */
+int menu_net_host_ready(void) { return !lobby.preparing && online_workers_drained() && net_link_state() != NET_L_CLOSING; }
 int menu_net_host(menu_t *m) {
-    if(!m||menu_mp_crossplay_on(m)||lobby.preparing||!directory_publish_drained()||net_link_state()==NET_L_CLOSING)return -1;
+    if(!m)return -1;
+    if(menu_mp_crossplay_on(m))return host_refused(m,"pc_hosting");
+    if(lobby.preparing)return host_refused(m,"preparing");
+    if(!directory_publish_drained())return host_refused(m,"workers");
+    if(net_link_state()==NET_L_CLOSING)return host_refused(m,"closing");
 #if defined(DIRECTORY_CONSOLE_SETUP) && DIRECTORY_CONSOLE_SETUP
     /* #425: a disc without DIRDCE.CFG has no DCE directory to list on, and no ONLINE SETUP to pass: FIND MATCH > HOST opens the match as HEAD-TO-HEAD (IP), its page shows the
      * address friends join by. With a DIRDCE.CFG the listed host is exactly as before. */
@@ -929,7 +1017,10 @@ int menu_net_host(menu_t *m) {
 #endif
     host_listed=m->mp_kind==MP_KIND_FIND;
     if(!host_listed)return host_open(m);   /* LOCAL (LAN), HEAD-TO-HEAD (IP): no directory, no VMU step, no listing */
-    const int setup=online_begin(m,2);return setup?setup:host_open(m);
+    const int setup=online_begin(m,2);
+    if(setup>0)printf("MPHOST setup kind=%s: the VMU is checked first\n",host_kind(m));
+    if(setup<0)return host_refused(m,"setup");
+    return setup?setup:host_open(m);
 }
 /* This match places vehicles: a map with drawn vehicles (tools/assets/convert_vehicle_collision.py MP_VEHICLE_HULLS) and GAME OPTIONS VEHICLE SET not NONE.
  * Goes in ROSTER flags; the dial-up limits follow (user 11-05: 4 players no vehicles, or 2 with). */
@@ -943,10 +1034,10 @@ static int menu_net_match_vehicles(const menu_t *m) {
 }
 
 static int host_open(menu_t *m) {
-    directory_runtime_cancel();
-    if(!directory_runtime_drained()||!directory_publish_drained())return -1;
+    directory_runtime_cancel();directory_runtime_poll();   /* #483: a list already fetched is freed on this poll (menu_directory_join's order), not one frame late */
+    if(!directory_runtime_drained()||!directory_publish_drained())return host_refused(m,"workers");
 #if DCE_OPENCE
-    if (native || m->mp_native) return -1; /* this client joins a native host */
+    if (native || m->mp_native) return host_refused(m,"native"); /* this client joins a native host */
 #endif
     net_player_t me;
     menu_net_me(m, &me);
@@ -959,7 +1050,10 @@ static int host_open(menu_t *m) {
     lobby.allow_modem_wanted = (uint8_t)(m->mp_allow_modem != 0 && !modem_host);   /* a BBA room that takes dial-up players (a phone line host takes whoever fits already) */
     lobby.late_wanted = (uint8_t)(m->mp_late != 0);   /* JOIN IN PROGRESS, default ON; a rejoin into a held slot is always on */
     lan_host = (uint8_t)(m->mp_kind == MP_KIND_LAN && !menu_mp_crossplay_on(m) && !modem_host); lan_host_logged = 0; lan_beacon_next = 0;   /* LOCAL (LAN) on the BBA sends the beacon */
-    return mp_lobby_open(&lobby, NET_ROLE_HOST, &match, &me, 0, 0, SERIAL_VERBOSE);
+    const int opened = mp_lobby_open(&lobby, NET_ROLE_HOST, &match, &me, 0, 0, SERIAL_VERBOSE);
+    if (opened < 0) return host_refused(m, "lobby");
+    printf("MPHOST start kind=%s map=%u type=%u modem=%d\n", host_kind(m), (unsigned)m->mp_map, (unsigned)match.gametype, modem_host);
+    return opened;
 }
 
 int menu_net_join(menu_t *m) {
@@ -1022,6 +1116,10 @@ int menu_net_join_invite(void *menu, const char *invite) {
 #endif /* POC-ONLY END */
 
 void menu_net_end(void) {
+    if (menu_net_joining()) printf("MPJOIN end fail=user after=%lu ms\n", (unsigned long)(join_seen_ms ? net_link_ms() - join_seen_ms : 0u));   /* #484: B on a join under way */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    xp_join_pending = 0;
+#endif
     pubaddr_stop(&pa); pa_tried = 0; host_listed = 0;
     lan_host = 0;
     directory_publish_stop();
@@ -1032,6 +1130,9 @@ void menu_net_end(void) {
 }
 void menu_net_leave(void) {
     connect_on = 0; enter_pending = 0; net_link_set_hold(0);   /* F-NET-CONNECT-FIRST: the one closer: from here the close paths close */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    xp_join_pending = 0;   /* #484: a pick waiting for the list's worker goes with the link */
+#endif
     if (!leave_ms) leave_ms = net_wait_start(net_link_ms());
     pubaddr_stop(&pa); pa_tried = 0; host_listed = 0; lan_host = 0; lan_ui_close();
     menu_online_cancel();directory_setup_poll();
@@ -1051,6 +1152,7 @@ void menu_net_leave(void) {
 }
 
 void menu_directory_refresh(menu_t *m) {
+    if (menu_net_join_busy()) { refresh_after_join = 1; return; }   /* #484: no list fetch beside a join (b25: 630 ms, frames to 60 ms); it runs once the join has closed */
 #if SERIAL_VERBOSE
     /* XPGATE: why a list request does nothing or takes the DCE list (her b22 0157: after a leave the list never came back, no row said why). One row a press / page entry. */
     if(m)printf("XPGATE list request: crossplay=%d lobby=%d preparing=%d opened=%d link=%d provider=%u\n",menu_mp_crossplay_on(m),
@@ -1138,8 +1240,15 @@ int menu_directory_join(menu_t *m,unsigned row) {
         xp_pick_capacity = picked.capacity;   /* the JOIN page's experimental line (past the tested 8 slots) */
         /* The join takes over the list's link: a route on a link closed and reopened here found no brokers (Flycast, 2026-11-07). */
         crossplay_provider_release();crossplay_provider_poll();
+        /* #484 (b25 log: XPJOIN, no route, XPLIST error=1): a fetch still draining made the pick fail on the spot. The join now waits for it, bounded (xp_join_pending_tick). */
+        if (!crossplay_provider_drained()) {
+            memcpy(xp_pending_invite, picked.invite, sizeof xp_pending_invite);
+            xp_join_pending = 1; xp_join_pending_ms = net_wait_start(net_link_ms());
+            printf("XPJOIN pending: the list worker drains first\n");
+            return 0;
+        }
         /* The list is gone from here on: a join that cannot start says so on the page (Flycast BBA 2026-11-10, a silent A read as a dead pad). */
-        const int error = crossplay_provider_drained() ? crossplay_route_join(m,&picked) : -1;
+        const int error = crossplay_route_join(m,&picked);
         if (error) crossplay_provider_fail(DB_ERR_JOIN);
         return error;
     }

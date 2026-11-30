@@ -2,6 +2,52 @@
  "lang": "ja",
  "strings": [
   {
+   "text": "GAME",
+   "ctx": "lobby",
+   "tr": "ゲーム"
+  },
+  {
+   "text": "No limit",
+   "ctx": "lobby",
+   "tr": "制限なし"
+  },
+  {
+   "text": "Start when everyone is ready.",
+   "ctx": "lobby",
+   "tr": "全員の準備ができたら開始します。"
+  },
+  {
+   "text": "Tell the host when you are set.",
+   "ctx": "lobby",
+   "tr": "準備ができたらホストに伝えましょう。"
+  },
+  {
+   "text": "READY",
+   "ctx": "lobby",
+   "tr": "準備完了"
+  },
+  {
+   "text": "NOT READY",
+   "ctx": "lobby",
+   "tr": "準備未完了"
+  },
+  {
+   "text": "Everyone is ready.",
+   "tr": "全員の準備ができました。"
+  },
+  {
+   "text": "LOBBY",
+   "tr": "ロビー"
+  },
+  {
+   "text": "No answer for %u seconds.",
+   "tr": "%u秒間応答がありません。"
+  },
+  {
+   "text": "Waiting for the host to start.",
+   "tr": "ホストの開始を待っています。"
+  },
+  {
    "text": "The host is on another version.",
    "tr": "ホストのバージョンが異なります。"
   },
@@ -730,10 +776,6 @@
    "tr": "ステージ読み込み後"
   },
   {
-   "text": "All players are ready. Select START.",
-   "tr": "全員準備完了。STARTを選択。"
-  },
-  {
    "text": "All schemes, bindings and rumble.",
    "tr": "全操作方式、ボタン割当、振動。"
   },
@@ -940,10 +982,6 @@
   {
    "text": "Boom",
    "tr": "ブーム"
-  },
-  {
-   "text": "Both players are ready. Select START.",
-   "tr": "両プレイヤー準備完了。STARTを選択。"
   },
   {
    "text": "Bots react in 0.23 s and rarely miss.",
@@ -1494,10 +1532,6 @@
    "tr": "ダイヤルアップ互換モード: 車両"
   },
   {
-   "text": "Dial-up compatibility mode: vehicles update less often",
-   "tr": "ダイヤルアップ互換モード: 車両の更新間隔を長く"
-  },
-  {
    "text": "Dial-up failed. %s",
    "tr": "ダイヤルアップに失敗。 %s"
   },
@@ -1940,10 +1974,6 @@
   {
    "text": "Fully upgrade every base.",
    "tr": "すべての拠点を最大まで強化する。"
-  },
-  {
-   "text": "GAME",
-   "tr": "ゲーム"
   },
   {
    "text": "GAME ALREADY RUNNING",
@@ -3206,10 +3236,6 @@
    "tr": "PC の対戦"
   },
   {
-   "text": "PC hosting: not in this build.",
-   "tr": "PCでのホスト: このビルドでは非対応。"
-  },
-  {
    "text": "PEOPLE",
    "tr": "人物"
   },
@@ -3248,10 +3274,6 @@
   {
    "text": "PLAY ALL",
    "tr": "すべて再生"
-  },
-  {
-   "text": "PLAYER JOINED",
-   "tr": "プレイヤー参加"
   },
   {
    "text": "PLAYERS",
@@ -4595,20 +4617,12 @@
    "tr": "待機中"
   },
   {
-   "text": "WAITING FOR A PLAYER",
-   "tr": "プレイヤーを待機中"
-  },
-  {
    "text": "WAITING FOR AN INPUT",
    "tr": "入力を待機中"
   },
   {
    "text": "WAITING FOR THE HOST",
    "tr": "ホストを待機中"
-  },
-  {
-   "text": "WAITING FOR THE OTHER PLAYER",
-   "tr": "もう一方のプレイヤーを待機中"
   },
   {
    "text": "WALL + GLASS SHINE",
@@ -4651,24 +4665,8 @@
    "tr": "WORLD SERIES"
   },
   {
-   "text": "Waiting for all players to be ready.",
-   "tr": "全プレイヤーの準備を待っている。"
-  },
-  {
-   "text": "Waiting for another console to join.",
-   "tr": "ほかの本体の参加を待っている。"
-  },
-  {
-   "text": "Waiting for both players to be ready.",
-   "tr": "両プレイヤーの準備を待っている。"
-  },
-  {
    "text": "Waiting for the host to answer.",
    "tr": "ホストの応答を待っている。"
-  },
-  {
-   "text": "Waiting for the host to start the match.",
-   "tr": "ホストが対戦を開始するのを待っている。"
   },
   {
    "text": "Want a TV filter? You can change it later in VIDEO.",

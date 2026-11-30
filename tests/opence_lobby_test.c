@@ -166,7 +166,7 @@ static void setup(menu_t *m) {
     CHECK(!m->mp_native);tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_HUB);CHECK(!m->mp_native && !m->dirty && says(m,MENU_POP_CONNECTING,STILL_CONNECTING));dismiss(m);
     link_state=NET_L_UP;   /* the bring-up has finished: STARTING -> UP */
     CHECK(!m->mp_native);tap(m,INPUT_ACCEPT);CHECK(m->mp_native && !m->dirty && m->page==PAGE_MP_KIND && m->mp_kind==MP_KIND_FIND);
-    m->mp_kind_row=MP_KIND_HOST;tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_KIND && !active);
+    m->mp_kind_row=MP_KIND_HOST;tap(m,INPUT_DOWN);CHECK(m->page==PAGE_MP_KIND && m->mp_kind_row==MP_KIND_JOIN && !active);   /* #483: FIND MATCH has no HOST row: a stale one is JOIN */
     m->page=PAGE_MP;m->mp_row=MP_ROW_START;tap(m,INPUT_ACCEPT);
     CHECK(m->page==PAGE_MP && !active); /* stale setup cannot bypass native-host guard */
     m->page=PAGE_MP_KIND;m->mp_kind_row=MP_KIND_JOIN;tap(m,INPUT_ACCEPT);CHECK(m->page==PAGE_MP_BROWSER);

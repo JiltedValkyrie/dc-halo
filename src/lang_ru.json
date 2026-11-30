@@ -1,6 +1,52 @@
 {
  "strings": [
   {
+   "text": "GAME",
+   "ctx": "lobby",
+   "tr": "ИГРА"
+  },
+  {
+   "text": "No limit",
+   "ctx": "lobby",
+   "tr": "Без лимита"
+  },
+  {
+   "text": "Start when everyone is ready.",
+   "ctx": "lobby",
+   "tr": "Начните, когда все будут готовы."
+  },
+  {
+   "text": "Tell the host when you are set.",
+   "ctx": "lobby",
+   "tr": "Скажите хосту, когда будете готовы."
+  },
+  {
+   "text": "READY",
+   "ctx": "lobby",
+   "tr": "ГОТОВ"
+  },
+  {
+   "text": "NOT READY",
+   "ctx": "lobby",
+   "tr": "НЕ ГОТОВ"
+  },
+  {
+   "text": "Everyone is ready.",
+   "tr": "Все готовы."
+  },
+  {
+   "text": "LOBBY",
+   "tr": "ЛОББИ"
+  },
+  {
+   "text": "No answer for %u seconds.",
+   "tr": "Нет ответа уже %u с."
+  },
+  {
+   "text": "Waiting for the host to start.",
+   "tr": "Ждём старта от хоста."
+  },
+  {
    "text": "The host is on another version.",
    "tr": "У хоста другая версия."
   },
@@ -2133,10 +2179,6 @@
    "tr": "Все хотят кораблей"
   },
   {
-   "text": "All players are ready. Select START.",
-   "tr": "Все игроки готовы. Выберите START."
-  },
-  {
    "text": "All schemes, bindings and rumble.",
    "tr": "Все схемы, назначения и вибрация."
   },
@@ -2759,10 +2801,6 @@
   {
    "text": "Boom",
    "tr": "Бум"
-  },
-  {
-   "text": "Both players are ready. Select START.",
-   "tr": "Оба игрока готовы. Выберите START."
   },
   {
    "text": "Bots react in 0.23 s and rarely miss.",
@@ -4358,10 +4396,6 @@
    "tr": "Режим совместимости модема: техника"
   },
   {
-   "text": "Dial-up compatibility mode: vehicles update less often",
-   "tr": "Режим совместимости модема: техника обновляется реже"
-  },
-  {
    "text": "Dial-up failed. %s",
    "tr": "Ошибка модема. %s"
   },
@@ -5856,10 +5890,6 @@
   {
    "text": "Funny. Now shoot.",
    "tr": "Смешно. А теперь стреляйте."
-  },
-  {
-   "text": "GAME",
-   "tr": "ИГРА"
   },
   {
    "text": "GAME ALREADY RUNNING",
@@ -10418,10 +10448,6 @@
    "tr": "МАТЧИ НА ПК"
   },
   {
-   "text": "PC hosting: not in this build.",
-   "tr": "Хоста на ПК в этой сборке нет."
-  },
-  {
    "text": "PEOPLE",
    "tr": "ЛЮДИ"
   },
@@ -10520,10 +10546,6 @@
   {
    "text": "PLAYER",
    "tr": "ИГРОК"
-  },
-  {
-   "text": "PLAYER JOINED",
-   "tr": "ИГРОК ВОШЁЛ"
   },
   {
    "text": "PLAYERS",
@@ -15659,20 +15681,12 @@
    "tr": "ОЖИДАНИЕ"
   },
   {
-   "text": "WAITING FOR A PLAYER",
-   "tr": "ЖДЁМ ИГРОКА"
-  },
-  {
    "text": "WAITING FOR AN INPUT",
    "tr": "ЖДЁМ НАЖАТИЯ"
   },
   {
    "text": "WAITING FOR THE HOST",
    "tr": "ЖДЁМ ХОСТА"
-  },
-  {
-   "text": "WAITING FOR THE OTHER PLAYER",
-   "tr": "ЖДЁМ ДРУГОГО ИГРОКА"
   },
   {
    "text": "WALL + GLASS SHINE",
@@ -15935,24 +15949,8 @@
    "tr": "Ждите там."
   },
   {
-   "text": "Waiting for all players to be ready.",
-   "tr": "Ждём готовности всех игроков."
-  },
-  {
-   "text": "Waiting for another console to join.",
-   "tr": "Ждём, пока войдёт другая консоль."
-  },
-  {
-   "text": "Waiting for both players to be ready.",
-   "tr": "Ждём готовности обоих игроков."
-  },
-  {
    "text": "Waiting for the host to answer.",
    "tr": "Ждём ответа хоста."
-  },
-  {
-   "text": "Waiting for the host to start the match.",
-   "tr": "Ждём, пока хост начнёт матч."
   },
   {
    "text": "Waiting for the other players. B: cancel",

@@ -224,13 +224,14 @@ static inline void mp_lobby_roster_build(mp_lobby_t *l) {
     net_roster_t t; memset(&t, 0, sizeof t);
     t.valid = 1; t.version = l->roster.version; t.you = 0;
     t.flags = (uint8_t)net_play_limit_flags(p); t.capacity = (uint8_t)net_play_capacity(p);
-    t.p[0].link = p->s.link; t.p[0].colour = p->me.colour; memcpy(t.p[0].name, p->me.name, sizeof t.p[0].name);
+    t.p[0].link = p->s.link; t.p[0].colour = p->me.colour; memcpy(t.p[0].name, p->me.name, sizeof t.p[0].name); t.p[0].ready = 1;   /* the host has no toggle */
     unsigned n = 1;
     l->slot_peer[0] = 0xFFu;
     for (unsigned i = 0; i < NET_MAX_GUESTS; i++) {
         const net_session_t *o = &p->peer[i];
         if (o->state != NET_S_JOINED) continue;
         t.p[n].link = o->peer_link; t.p[n].colour = o->peer.colour; memcpy(t.p[n].name, o->peer.name, sizeof t.p[n].name);
+        t.p[n].ready = (uint8_t)(l->game[i].peer_ready && l->game[i].peer_phase >= NET_PRE_READY);   /* the guest's toggle, a checked guest's only */
         l->slot_peer[n++] = (uint8_t)i;
     }
     t.humans = (uint8_t)n;
@@ -464,11 +465,17 @@ static inline int mp_lobby_phase(const mp_lobby_t *l) { return l->play.role == N
 /* Match-loop API: poll throughout loading; consume one LOAD, then mark success
  * only after all assets loaded. Load failure uses mp_lobby_end, never LOADED.
  * The menu cannot expose START until a real network match consumes these APIs. */
+/* A guest's READY / NOT READY (F-LOBBY16, DC-hosted rooms): after its own file check and before the host's LOAD. True when it changed. */
+static inline int mp_lobby_set_ready(mp_lobby_t *l, int on) {
+    if (l->play.role != NET_ROLE_GUEST || !net_play_joined(&l->play) || !l->checked) return 0;
+    return net_pregame_set_ready(&l->game[0], on);
+}
+static inline int mp_lobby_my_ready(const mp_lobby_t *l) { return l->play.role == NET_ROLE_GUEST && l->game[0].ready; }
 static inline int mp_lobby_can_start(const mp_lobby_t *l) {
     if (!l->checked || !l->play.opened || l->play.link != NET_L_UP || !net_play_joined(&l->play) ||
         l->play.role != NET_ROLE_HOST || l->host_phase != NET_PRE_READY) return 0;
     for (unsigned i = 0; i < NET_MAX_GUESTS; i++)
-        if (l->play.peer[i].state == NET_S_JOINED && (l->game[i].phase != NET_PRE_READY || l->game[i].peer_phase != NET_PRE_READY)) return 0;
+        if (l->play.peer[i].state == NET_S_JOINED && (l->game[i].phase != NET_PRE_READY || l->game[i].peer_phase != NET_PRE_READY || !l->game[i].peer_ready)) return 0;   /* v8: checked AND set */
     return 1;
 }
 static inline int mp_lobby_start(mp_lobby_t *l) {

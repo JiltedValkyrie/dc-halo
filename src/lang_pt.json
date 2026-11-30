@@ -2,6 +2,52 @@
  "lang": "pt-br",
  "strings": [
   {
+   "text": "GAME",
+   "ctx": "lobby",
+   "tr": "JOGO"
+  },
+  {
+   "text": "No limit",
+   "ctx": "lobby",
+   "tr": "Sem limite"
+  },
+  {
+   "text": "Start when everyone is ready.",
+   "ctx": "lobby",
+   "tr": "Inicie quando todos estiverem prontos."
+  },
+  {
+   "text": "Tell the host when you are set.",
+   "ctx": "lobby",
+   "tr": "Avise o host quando estiver pronto."
+  },
+  {
+   "text": "READY",
+   "ctx": "lobby",
+   "tr": "PRONTO"
+  },
+  {
+   "text": "NOT READY",
+   "ctx": "lobby",
+   "tr": "NÃO PRONTO"
+  },
+  {
+   "text": "Everyone is ready.",
+   "tr": "Todos estão prontos."
+  },
+  {
+   "text": "LOBBY",
+   "tr": "SALA"
+  },
+  {
+   "text": "No answer for %u seconds.",
+   "tr": "Sem resposta há %u segundos."
+  },
+  {
+   "text": "Waiting for the host to start.",
+   "tr": "Aguardando o host iniciar."
+  },
+  {
    "text": "The host is on another version.",
    "tr": "O host usa outra versão."
   },
@@ -986,10 +1032,6 @@
    "tr": "Depois, {TAG} sentou no banco"
   },
   {
-   "text": "All players are ready. Select START.",
-   "tr": "Todos os jogadores estão prontos. Selecione START."
-  },
-  {
    "text": "All schemes, bindings and rumble.",
    "tr": "Todos os esquemas, atribuições e vibração."
   },
@@ -1300,10 +1342,6 @@
   {
    "text": "Boom",
    "tr": "Kabum"
-  },
-  {
-   "text": "Both players are ready. Select START.",
-   "tr": "Os dois jogadores estão prontos. Selecione START."
   },
   {
    "text": "Bots react in 0.23 s and rarely miss.",
@@ -2127,10 +2165,6 @@
    "tr": "Compatibilidade discada: veículos"
   },
   {
-   "text": "Dial-up compatibility mode: vehicles update less often",
-   "tr": "Compatibilidade discada: veículos atualizam com menos frequência"
-  },
-  {
    "text": "Dial-up failed. %s",
    "tr": "Falha na discagem. %s"
   },
@@ -2873,10 +2907,6 @@
   {
    "text": "Fully upgrade every base.",
    "tr": "Melhorar todas as bases ao máximo."
-  },
-  {
-   "text": "GAME",
-   "tr": "JOGO"
   },
   {
    "text": "GAME ALREADY RUNNING",
@@ -4971,10 +5001,6 @@
    "tr": "PARTIDAS PC"
   },
   {
-   "text": "PC hosting: not in this build.",
-   "tr": "Hospedar no PC: não nesta versão."
-  },
-  {
    "text": "PEOPLE",
    "tr": "PESSOAS"
   },
@@ -5017,10 +5043,6 @@
   {
    "text": "PLAY ALL",
    "tr": "TOCAR TUDO"
-  },
-  {
-   "text": "PLAYER JOINED",
-   "tr": "JOGADOR ENTROU"
   },
   {
    "text": "PLAYERS",
@@ -7708,20 +7730,12 @@
    "tr": "ESPERANDO"
   },
   {
-   "text": "WAITING FOR A PLAYER",
-   "tr": "ESPERANDO UM JOGADOR"
-  },
-  {
    "text": "WAITING FOR AN INPUT",
    "tr": "ESPERANDO UM COMANDO"
   },
   {
    "text": "WAITING FOR THE HOST",
    "tr": "ESPERANDO O ANFITRIÃO"
-  },
-  {
-   "text": "WAITING FOR THE OTHER PLAYER",
-   "tr": "ESPERANDO O OUTRO JOGADOR"
   },
   {
    "text": "WALL + GLASS SHINE",
@@ -7852,24 +7866,8 @@
    "tr": "DESTROÇO SEPULTURA DE GUERRA."
   },
   {
-   "text": "Waiting for all players to be ready.",
-   "tr": "Esperando todos os jogadores ficarem prontos."
-  },
-  {
-   "text": "Waiting for another console to join.",
-   "tr": "Esperando outro console entrar."
-  },
-  {
-   "text": "Waiting for both players to be ready.",
-   "tr": "Esperando os dois jogadores ficarem prontos."
-  },
-  {
    "text": "Waiting for the host to answer.",
    "tr": "Esperando a resposta do anfitrião."
-  },
-  {
-   "text": "Waiting for the host to start the match.",
-   "tr": "Esperando o anfitrião iniciar a partida."
   },
   {
    "text": "Want a TV filter? You can change it later in VIDEO.",

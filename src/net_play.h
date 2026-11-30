@@ -67,6 +67,7 @@ typedef struct {
     uint8_t present, is_host, is_you, link, colour, quality;   /* link NET_LINK_*; quality NET_Q_* of the path to that player (none on your own) */
     uint16_t ping_ms;                                        /* srtt, NET_PING_NONE on your own plate */
     char name[NET_NAME_LEN + 1];
+    uint8_t ready;                                           /* #487: host view, this player's file check is done (READY both ways); the slot's pad byte, 22 B as before */
 } net_play_slot_t;
 
 typedef void (*net_play_data_fn)(void *user, int kind, const uint8_t *data, unsigned len);   /* a host: net_play_t.rx_from says which guest */

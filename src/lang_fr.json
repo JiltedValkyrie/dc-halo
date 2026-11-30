@@ -2,6 +2,52 @@
  "lang": "fr",
  "strings": [
   {
+   "text": "GAME",
+   "ctx": "lobby",
+   "tr": "JEU"
+  },
+  {
+   "text": "No limit",
+   "ctx": "lobby",
+   "tr": "Sans limite"
+  },
+  {
+   "text": "Start when everyone is ready.",
+   "ctx": "lobby",
+   "tr": "Lancez quand tout le monde est prêt."
+  },
+  {
+   "text": "Tell the host when you are set.",
+   "ctx": "lobby",
+   "tr": "Prévenez l'hôte quand vous êtes prêt."
+  },
+  {
+   "text": "READY",
+   "ctx": "lobby",
+   "tr": "PRÊT"
+  },
+  {
+   "text": "NOT READY",
+   "ctx": "lobby",
+   "tr": "PAS PRÊT"
+  },
+  {
+   "text": "Everyone is ready.",
+   "tr": "Tout le monde est prêt."
+  },
+  {
+   "text": "LOBBY",
+   "tr": "SALON"
+  },
+  {
+   "text": "No answer for %u seconds.",
+   "tr": "Aucune réponse depuis %u secondes."
+  },
+  {
+   "text": "Waiting for the host to start.",
+   "tr": "En attente du lancement par l'hôte."
+  },
+  {
    "text": "The host is on another version.",
    "tr": "L'hôte utilise une autre version."
   },
@@ -2146,10 +2192,6 @@
    "tr": "Ils veulent tous des vaisseaux,"
   },
   {
-   "text": "All players are ready. Select START.",
-   "tr": "Tous prêts. Sélectionnez START."
-  },
-  {
    "text": "All schemes, bindings and rumble.",
    "tr": "Tous les schémas, touches et vibrations."
   },
@@ -2796,10 +2838,6 @@
   {
    "text": "Boom",
    "tr": "Boum"
-  },
-  {
-   "text": "Both players are ready. Select START.",
-   "tr": "Les deux joueurs sont prêts. Sélectionnez START."
   },
   {
    "text": "Bots react in 0.23 s and rarely miss.",
@@ -4414,10 +4452,6 @@
    "tr": "Mode compatibilité RTC : véhicules"
   },
   {
-   "text": "Dial-up compatibility mode: vehicles update less often",
-   "tr": "Mode compatibilité RTC : véhicules mis à jour moins souvent"
-  },
-  {
    "text": "Dial-up failed. %s",
    "tr": "Échec modem. %s"
   },
@@ -5928,10 +5962,6 @@
   {
    "text": "Funny. Now shoot.",
    "tr": "Drôle. Maintenant tire."
-  },
-  {
-   "text": "GAME",
-   "tr": "JEU"
   },
   {
    "text": "GAME ALREADY RUNNING",
@@ -10586,10 +10616,6 @@
    "tr": "PARTIES PC"
   },
   {
-   "text": "PC hosting: not in this build.",
-   "tr": "Hébergement PC : absent de cette version."
-  },
-  {
    "text": "PEOPLE",
    "tr": "PERSONNES"
   },
@@ -10688,10 +10714,6 @@
   {
    "text": "PLAYER",
    "tr": "JOUEUR"
-  },
-  {
-   "text": "PLAYER JOINED",
-   "tr": "JOUEUR ENTRÉ"
   },
   {
    "text": "PLAYERS",
@@ -15899,20 +15921,12 @@
    "tr": "EN ATTENTE"
   },
   {
-   "text": "WAITING FOR A PLAYER",
-   "tr": "EN ATTENTE D'UN JOUEUR"
-  },
-  {
    "text": "WAITING FOR AN INPUT",
    "tr": "EN ATTENTE D'UNE ENTRÉE"
   },
   {
    "text": "WAITING FOR THE HOST",
    "tr": "EN ATTENTE DE L'HÔTE"
-  },
-  {
-   "text": "WAITING FOR THE OTHER PLAYER",
-   "tr": "EN ATTENTE DE L'AUTRE JOUEUR"
   },
   {
    "text": "WALL + GLASS SHINE",
@@ -16179,24 +16193,8 @@
    "tr": "Attends là."
   },
   {
-   "text": "Waiting for all players to be ready.",
-   "tr": "En attente que tous les joueurs soient prêts."
-  },
-  {
-   "text": "Waiting for another console to join.",
-   "tr": "En attente d'une autre console."
-  },
-  {
-   "text": "Waiting for both players to be ready.",
-   "tr": "En attente que les deux joueurs soient prêts."
-  },
-  {
    "text": "Waiting for the host to answer.",
    "tr": "En attente de la réponse de l'hôte."
-  },
-  {
-   "text": "Waiting for the host to start the match.",
-   "tr": "En attente que l'hôte lance la partie."
   },
   {
    "text": "Waiting for the other players. B: cancel",

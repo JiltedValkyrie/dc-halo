@@ -54,7 +54,8 @@ C_WORDS = {"return", "case", "else", "do", "sizeof", "goto"}   # a word a litera
 DEFINE = re.compile(r"(?m)^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)[ \t]+(.*)$")   # an object-like macro (a function-like one has "(" at the name)
 LIT = re.compile(r'"(?:[^"\\\n]|\\.)*"')
 SKIP_CALLS = {"printf", "fprintf", "dbglog", "puts", "perror", "assert", "_Static_assert", "strcmp", "strncmp", "strstr", "strcasecmp", "memcmp",
-              "strchr", "strrchr", "fopen", "open", "fs_open", "getenv", "lang_trc", "dbgio_printf", "map_file", "find_tag"}   # lang_trc: its own rows (CTX_SITE)
+              "strchr", "strrchr", "fopen", "open", "fs_open", "getenv", "lang_trc", "dbgio_printf", "map_file", "find_tag",
+              "menu_net_host_refused"}   # lang_trc: its own rows (CTX_SITE); menu_net_host_refused: a serial row's why-word (#483)
 NOT_TEXT = re.compile(r"\\|(?<! )\|(?! )|^/|%s/|\.(?:bin|pak|dcm|txt|wav|adp)$|^_|^[a-z0-9]+_[a-z0-9_]*$|^[a-z0-9_]+\.[a-z]+$|ABCDEFGHIJ")   # a tag path (levels\a10\...), a
 # chat matcher list (music|songs|...), a disc path or file name, a tag identifier (a50_hangar, _shielded), an alphabet: the code reads them, nobody does
 MARK = r"/\*[ \t]*LANG (?:DEV (?:BEGIN|END)\b[^*]*|[HB][ \t]*)\*/"   # a D2 marker comment (restore drops it)

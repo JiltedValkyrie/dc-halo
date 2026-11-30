@@ -15,7 +15,9 @@
 #define NET_ROSTER_RUN_MS 500u
 _Static_assert(NET_ROSTER_BYTES <= NET_MAX_PAYLOAD, "roster fits one packet");
 
-typedef struct { uint8_t link, colour; char name[NET_NAME_LEN + 1]; } net_roster_player_t;
+typedef struct { uint8_t link, colour; char name[NET_NAME_LEN + 1]; uint8_t ready; } net_roster_player_t;   /* ready (v8, F-LOBBY16): the host's word on this player's toggle; the host itself counts as ready */
+#define NET_ROSTER_READY 0x80u   /* the entry's link byte: bit 7 the toggle, bits 0-1 the link (NET_LINK_*, parsed masked: every reader of .link compares the plain value), bits 5-6 free (the host's measured link quality, b27) */
+#define NET_ROSTER_LINK_MASK 0x03u
 typedef struct {
     uint8_t valid, version, you, humans, bots, capacity, flags;
     net_roster_player_t p[NET_MAX_HUMANS];
@@ -85,7 +87,7 @@ static inline unsigned net_roster_put(uint8_t *out, const net_roster_t *r, uint8
     out[8] = r->version; out[9] = you; out[10] = r->humans; out[11] = r->bots; out[12] = r->capacity; out[13] = r->flags;
     for (unsigned i = 0; i < r->humans; i++) {
         uint8_t *e = out + NET_ROSTER_HEAD_BYTES + i * NET_ROSTER_ENTRY_BYTES;
-        e[0] = r->p[i].link; e[1] = r->p[i].colour; net_put_name(e + 2, r->p[i].name);
+        e[0] = (uint8_t)((r->p[i].link & NET_ROSTER_LINK_MASK) | (r->p[i].ready ? NET_ROSTER_READY : 0u)); e[1] = r->p[i].colour; net_put_name(e + 2, r->p[i].name);
     }
     return NET_ROSTER_HEAD_BYTES + r->humans * (unsigned)NET_ROSTER_ENTRY_BYTES;
 }
@@ -114,7 +116,7 @@ static inline int net_roster_take(net_roster_t *r, uint32_t nonce, uint32_t seed
     t.valid = 1; t.version = b[8]; t.you = (uint8_t)you; t.humans = (uint8_t)humans; t.bots = (uint8_t)bots; t.capacity = b[12]; t.flags = b[13];
     for (unsigned i = 0; i < humans; i++) {
         const uint8_t *e = b + NET_ROSTER_HEAD_BYTES + i * NET_ROSTER_ENTRY_BYTES;
-        t.p[i].link = e[0]; t.p[i].colour = e[1]; net_get_name(t.p[i].name, e + 2);
+        t.p[i].link = (uint8_t)(e[0] & NET_ROSTER_LINK_MASK); t.p[i].ready = (e[0] & NET_ROSTER_READY) != 0; t.p[i].colour = e[1]; net_get_name(t.p[i].name, e + 2);
     }
     *r = t;
     return 1;
