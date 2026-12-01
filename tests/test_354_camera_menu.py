@@ -30,7 +30,8 @@ class CameraMenu(unittest.TestCase):
     def test_forced_rows(self):
         for row in ("PARTICLES", "VEHICLE_PARTICLES", "SHADER_WATER", "FILTER", "EYE_ADAPT", "BRIGHTNESS", "CONTRAST", "BLOOM_ON", "GODRAYS_ON", "FX_VIG", "FX_GRAIN"):
             self.assertIn("VROW_" + row, self.rows)
-        for row in ("CAMPAIGN_FOV", "OBJECT_LIGHTING", "WEAPON_SHAKE", "OBJECT_SHADOWS"):
+        self.assertIn("VROW_OBJECT_SHADOWS", self.rows)   # b27: a match and FIREFIGHT always draw the foot cones (video_live), so the row is dim there (her rule 2026-11-30)
+        for row in ("CAMPAIGN_FOV", "OBJECT_LIGHTING", "WEAPON_SHAKE"):
             self.assertNotIn("VROW_" + row, self.rows)
 
     def test_inert_dim_and_saved_value(self):

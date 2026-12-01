@@ -9,16 +9,17 @@
 #define DCE_TORCH_C_PALETTE_H
 
 #include <stdint.h>
+#include <sh4zam/shz_scalar.h>   /* shz_clampf: the ramp's clamp (SH4ZAM first; 256 entries once a load, the float is exact for these integers) */
 
 /* P(q), the ARGB8888 entry q of the bank: grey = [2q/255 - 1]+ x 255 = max(0, 2q - 255), exact in integers. */
 static inline uint32_t torch_c_pal_p(unsigned q) {
-    const int g = 2 * (int)q - 255;
-    return 0xff000000u | (unsigned)(g < 0 ? 0 : g > 255 ? 255 : g) * 0x010101u;
+    const float g = shz_clampf((float)(2 * (int)q - 255), 0.0f, 255.0f);
+    return 0xff000000u | (unsigned)g * 0x010101u;
 }
 /* Q(q), the retired second palette: grey = [1 - 2q/255]+ x 255 = max(0, 255 - 2q); the reference the inverted map is tested against (Q(q) == P(255 - q) for all q). */
 static inline uint32_t torch_c_pal_q(unsigned q) {
-    const int g = 255 - 2 * (int)q;
-    return 0xff000000u | (unsigned)(g < 0 ? 0 : g > 255 ? 255 : g) * 0x010101u;
+    const float g = shz_clampf((float)(255 - 2 * (int)q), 0.0f, 255.0f);
+    return 0xff000000u | (unsigned)g * 0x010101u;
 }
 
 #endif

@@ -47,8 +47,10 @@ class Game(unittest.TestCase):
         self.assertFalse(swap_pin(LEVEL.replace("if (original >= 0)", "if (1)")))   # mutation: a missing entry would zero the texture
 
     def test_one_regular_dot3_pass_c_is_gone(self):
-        for gone in ("torch_c_", "TORCH_C_", "NM_AZIMUTH_DOWN", "NM_SLOT_FLIP"):
+        # b27: the multi-pass engine is back (F-TORCH-C-DEBUG, her order 2026-11-30: the release NORMAL MAPS list, c20), only under TORCH_C; the old demo names stay gone
+        for gone in ("NM_AZIMUTH_DOWN", "NM_SLOT_FLIP"):
             self.assertNotIn(gone, LEVEL, gone)
+        self.assertIn("#define TORCH_C_VMAPS 8u", LEVEL)   # tests/test_torch_c.py and test_torch_c_palette.py pin the engine itself
         self.assertIn("bump_parameters", LEVEL)   # the PVR bump overlay (TEX_FMT_BUMP textures, the cell light) is the pass
         self.assertIn("torch_cell_leaf(const float *a, const float *b, const float *c, uint8_t out)", LEVEL)
 

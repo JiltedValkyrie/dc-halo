@@ -32,8 +32,11 @@ class EffectsFloor(unittest.TestCase):
         self.assertIn("&video_presets[VIDEO_PRESET_PERFORMANCE]", self.gate)
 
     def test_lights_and_saved_settings_untouched(self):
-        for name in ("object_lighting", "flash_objects", "object_shadows", "weapon_shake"):
+        for name in ("object_lighting", "flash_objects", "weapon_shake"):
             self.assertNotIn("dst->" + name, self.gate)
+        # b27 (her standing rule 2026-11-30): a match and FIREFIGHT always draw the foot cones; the gate sets that on the LIVE copy only (dst), the saved value is never written
+        self.assertEqual(self.gate.count("dst->object_shadows"), 1)
+        self.assertIn("dst->object_shadows = VIDEO_SHADOW_FAIRY;", self.gate)
         self.assertIn("*dst = *src;", self.gate)
         self.assertNotRegex(self.gate, r"src->\w+\s*=[^=]")
 

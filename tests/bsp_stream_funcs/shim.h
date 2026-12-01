@@ -42,6 +42,7 @@ static float scr_off __attribute__((unused)) = 0.0f, scr_mid __attribute__((unus
 typedef struct { uint32_t flags; float x, y, z, u, v; uint32_t argb, oargb; } pvr_vertex_t;
 typedef struct { uint32_t cmd, mode1, mode2, mode3; union { struct { uint32_t d1, d2, d3, d4; }; struct { uint32_t mode2_1, mode3_1; }; }; } pvr_poly_hdr_t;   /* KOS pvr_header.h: words 4-5 are the modifier inside set (prim_world, WORLD SERIES (HIGH)) */
 _Static_assert(sizeof(pvr_vertex_t) == 32 && sizeof(pvr_poly_hdr_t) == 32, "TA words are 32 bytes");
+typedef void *pvr_ptr_t;   /* the torch_c_slot_t struct (level.c, extracted with the file's statics) holds the VRAM pointers of its grey maps; never dereferenced here */
 
 /* the emitted stream: a flat array of 32 byte units (vertices and headers, in submission order) */
 extern uint8_t *bsp_stream;
