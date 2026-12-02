@@ -593,7 +593,7 @@ int main(void) {
     settings_pack(&a, blob); blob[4] = 24;
     menu_init(&b);
     assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.reflection_environment == VIDEO_WALL_GLASS &&
-           b.video.object_shadows == VIDEO_SHADOW_MAP && b.video.reflection_distance == VIDEO_REFLECTION_BALANCED);   /* and on to the current Balanced (v28, v37; 2026-11-27 SH4DOW MAP: the v24 step lands on the preset's own value) */
+           b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && b.video.reflection_distance == VIDEO_REFLECTION_BALANCED);   /* and on to the current Balanced (v28, v37; the v24 step lands on the preset's own value: SH4DOW MAP 2026-11-27, ROCKFORT LOW again 2026-12-02) */
     video_apply_preset(&a.video, VIDEO_PRESET_FIDELITY);
     a.video.bump_distance = 0; a.video.reflection_vehicles = VIDEO_REFL_FULL;
     settings_pack(&a, blob); blob[4] = 24;
@@ -724,7 +724,7 @@ int main(void) {
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
     assert(a.video.draw_distance == VIDEO_DRAW_DYNAMIC && video_detail_distance[a.video.detail_distance] == 16.0f &&
            video_object_distance[a.video.object_distance] == 16.0f &&
-           a.video.object_shadows == VIDEO_SHADOW_MAP && video_reflection_distance[a.video.reflection_distance] == 7.2f &&   /* her values 2026-11-10: 27 m, ROOM + LAMPS (FULL since #282), 128 */
+           a.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_reflection_distance[a.video.reflection_distance] == 7.2f &&   /* her values 2026-11-10: 27 m, ROOM + LAMPS (FULL since #282), 128 */
            a.video.reflection_armour == VIDEO_SHINE_LOCK_ARMOUR && a.video.reflection_vehicles == VIDEO_REFL_BASIC &&
            a.video.reflection_environment == VIDEO_WALL_GLASS && a.video.object_lighting == VIDEO_LIGHTING_BALANCED && a.video.object_detail == VIDEO_OBJECT_DYNAMIC &&
            a.video.particles == VIDEO_PARTICLE_BALANCED && a.video.shader_water == VIDEO_WATER_BALANCED && a.video.flash_objects && a.video.anti_aliasing == VIDEO_AA_2X && a.video.armour_detail);
@@ -734,7 +734,7 @@ int main(void) {
     settings_pack(&a, blob);
     blob[4] = 27;
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_shadows == VIDEO_SHADOW_MAP);   /* and on to the current Balanced */
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL);   /* and on to the current Balanced */
     a.video.particles = 0;   /* hand-picked: keeps its v27 values */
     settings_pack(&a, blob);
     blob[4] = 27;
@@ -766,12 +766,12 @@ int main(void) {
     video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
     settings_pack(&a, blob);
     menu_init(&b);
-    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_shadows == VIDEO_SHADOW_MAP);
+    assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL);
     /* Version 29 (user 2026-10-21): OBJECT SHADOWS Performance 16 + SOFT LIMBS (was OFF), Balanced / Fidelity / Xtreme 16 + LIGHT LIMBS (were 16 + SOFT LIMBS,
      * 8 VOLUME, 16 VOLUME). A v28 save of an old preset loads as the preset; a hand-picked mix keeps its shadows. */
     {
         static const int v28_shadows[VIDEO_PRESETS] = { 0, VIDEO_SHADOW_SOFT, VIDEO_SHADOW_VOLUME_8, VIDEO_SHADOW_VOLUME };
-        assert(video_preset_rows[0].object_shadows == VIDEO_SHADOW_FAIRY && video_preset_rows[1].object_shadows == VIDEO_SHADOW_MAP &&
+        assert(video_preset_rows[0].object_shadows == VIDEO_SHADOW_FAIRY && video_preset_rows[1].object_shadows == VIDEO_SHADOW_FOGGY_HILL &&
                video_preset_rows[2].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_preset_rows[3].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH);   /* 2026-10-24: the SAVED table (video_presets_v43), still ROCKFORT HIGH for Fidelity and Xtreme */
         for (int pr = 0; pr < VIDEO_PRESETS; pr++) {
             menu_init(&a);
@@ -816,8 +816,8 @@ int main(void) {
      * FOGGY HILL takes the new value once (MENU_FLAG_SHADOW_PRESETS, byte 321, no version step); a mix stays; once the bit is there nothing moves. */
     {
         static const int presets[3] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_FIDELITY, VIDEO_PRESET_XTREME };
-        assert(video_preset_rows[VIDEO_PRESET_PERFORMANCE].object_shadows == VIDEO_SHADOW_FAIRY && video_preset_rows[VIDEO_PRESET_DEFAULT].object_shadows == VIDEO_SHADOW_MAP &&
-               video_preset_rows[VIDEO_PRESET_FIDELITY].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_preset_rows[VIDEO_PRESET_XTREME].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH);   /* the SAVED table (v43): the current presets store SH4DOW MAP since 2026-11-30 */
+        assert(video_preset_rows[VIDEO_PRESET_PERFORMANCE].object_shadows == VIDEO_SHADOW_FAIRY && video_preset_rows[VIDEO_PRESET_DEFAULT].object_shadows == VIDEO_SHADOW_FOGGY_HILL &&
+               video_preset_rows[VIDEO_PRESET_FIDELITY].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_preset_rows[VIDEO_PRESET_XTREME].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH);   /* the SAVED table (v43): Balanced ROCKFORT LOW (a value menu_sanitize keeps) */
         for (int k = 0; k < 3; k++) {
             menu_init(&a);
             video_apply_preset(&a.video, presets[k]);
@@ -844,7 +844,7 @@ int main(void) {
         a.unlocks = 0;
         settings_pack(&a, blob);
         menu_init(&b);
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_MAP && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT);
         a.video.object_shadows = VIDEO_SHADOW_FOGGY_HILL_HIGH;   /* stored value 9: itself now (it read as FOGGY HILL before) */
         settings_pack(&a, blob);
         menu_init(&b);
@@ -910,10 +910,10 @@ int main(void) {
     /* Version 31 (user 2026-10-22): OBJECT SHADOWS renamed; 4 / 8 blobs (1, 2) load as ITALIAN, 16 + SOFT / FULL LIMBS (8, 9) as FOGGY HILL, every other value as
      * itself, from every older version; a Performance save (16 + SOFT LIMBS in v29-30, OFF before) is Performance with FOGGY HILL; RESTORE DEFAULTS is Balanced's. */
     {
-        static const int want[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_MAP,   /* 5 and 6, HEDGEHOG (LOW) / (MED), load as CALIBUR (user 2026-10-23); 7, HEDGEHOG (HIGH), is it */
-                                                      VIDEO_SHADOW_MAP, VIDEO_SHADOW_MAP, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH,   /* 9: FOGGY HILL (HIGH) since 2026-10-24 */
-                                                      VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_MAP, VIDEO_SHADOW_WORLD_SERIES,
-                                                      VIDEO_SHADOW_MAP, VIDEO_SHADOW_HIGH };   /* 15, YOKOSUKA (2026-11-03), retired 2026-11-27: loads as SHADOW MAP; 16, SHADOW MAP HIGH, itself */   /* 2026-10-25: 11 and 14 (WORLD SERIES (LOW) / (HIGH)) load as WORLD SERIES (12, the former COLOUR), 13 is CALIBUR (the former HIGH), no version step */
+        static const int want[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL,   /* 5 and 6, HEDGEHOG (LOW) / (MED), and 7: CALIBUR (2026-10-23), SH4DOW MAP (2026-11-27), ROCKFORT LOW since 2026-12-02 */
+                                                      VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH,   /* 9: FOGGY HILL (HIGH) since 2026-10-24 */
+                                                      VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_WORLD_SERIES,
+                                                      VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL };   /* 13 SHADOW MAP LOW, 15 YOKOSUKA, 16 SHADOW MAP HIGH: ROCKFORT LOW since 2026-12-02 (F-SHADOW-MAP-REMOVE) */   /* 2026-10-25: 11 and 14 (WORLD SERIES (LOW) / (HIGH)) load as WORLD SERIES (12, the former COLOUR), 13 is CALIBUR (the former HIGH), no version step */
         assert(video_preset_rows[VIDEO_PRESET_PERFORMANCE].object_shadows == VIDEO_SHADOW_FAIRY);   /* 2026-10-24 */
         for (int old = 25; old <= 31; old++)   /* the values appended after v31 without a version step: each loads as video_shadow_kept says */
             for (int sh = 0; sh < VIDEO_SHADOW_COUNT; sh++) {
@@ -936,7 +936,7 @@ int main(void) {
             assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && video_preset_of(&b.video) == VIDEO_PRESET_PERFORMANCE && b.video.object_shadows == VIDEO_SHADOW_FAIRY);   /* FOGGY HILL, then the 2026-10-24 Performance: FAIRY */
         }
         menu_init(&b);
-        assert(b.video.object_shadows == VIDEO_SHADOW_MAP && VIDEO_SHADOW_DEFAULT == VIDEO_SHADOW_MAP);   /* RESTORE DEFAULTS / a new save: Balanced FOGGY HILL (2026-10-23) */
+        assert(b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && VIDEO_SHADOW_DEFAULT == VIDEO_SHADOW_FOGGY_HILL);   /* RESTORE DEFAULTS / a new save: Balanced FOGGY HILL (2026-10-23) */
     }
     /* v32 SCREEN SHAPE: the old on/off byte 11 (0 off, 1 on) becomes 4:3 / 16:9 on every older version; v32 holds the shape itself */
     {
@@ -998,18 +998,18 @@ int main(void) {
      * A save that is EXACTLY the old Balanced loads as the new one; any other mix keeps its values. */
     {
         const video_preset_t *nb = &video_preset_rows[VIDEO_PRESET_DEFAULT];
-        assert(nb->object_distance == 1 && video_object_distance[1] == 16.0f && nb->object_shadows == VIDEO_SHADOW_MAP &&
+        assert(nb->object_distance == 1 && video_object_distance[1] == 16.0f && nb->object_shadows == VIDEO_SHADOW_FOGGY_HILL &&
                nb->reflection_distance == 1 && video_reflection_distance[1] == 7.2f);   /* 9 wu before the settings diet */
         assert(nb->draw_distance == VIDEO_DRAW_DYNAMIC && nb->detail_distance == 5 && nb->bump_distance == 1 && nb->particles == VIDEO_PARTICLE_BALANCED && nb->object_lighting == VIDEO_LIGHTING_BALANCED &&
                nb->reflection_environment == VIDEO_WALL_GLASS && nb->reflection_vehicles == VIDEO_REFL_BASIC && nb->reflection_armour == VIDEO_SHINE_LOCK_ARMOUR &&
                nb->anti_aliasing == VIDEO_AA_2X && nb->armour_detail == 1 && nb->object_detail == VIDEO_OBJECT_DYNAMIC && nb->flash_objects == 1);   /* every other knob as in v36 (OBJECT DETAIL MEDIUM until v39's DYNAMIC) */
         menu_init(&a);
-        assert(a.video.object_distance == 1 && a.video.object_shadows == VIDEO_SHADOW_MAP && a.video.reflection_distance == VIDEO_REFLECTION_BALANCED && video_preset_of(&a.video) == VIDEO_PRESET_DEFAULT);
+        assert(a.video.object_distance == 1 && a.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && a.video.reflection_distance == VIDEO_REFLECTION_BALANCED && video_preset_of(&a.video) == VIDEO_PRESET_DEFAULT);
         /* RESTORE DEFAULTS / a new game: video_defaults is the new Balanced */
         menu_init(&b);
         b.video.object_distance = 5; b.video.object_shadows = 0; b.video.reflection_distance = 5; b.video.anti_aliasing = VIDEO_AA_OFF;
         video_apply_preset(&b.video, VIDEO_PRESET_DEFAULT);
-        assert(video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_distance == 1 && b.video.object_shadows == VIDEO_SHADOW_MAP && b.video.reflection_distance == VIDEO_REFLECTION_BALANCED);
+        assert(video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_distance == 1 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && b.video.reflection_distance == VIDEO_REFLECTION_BALANCED);
         /* the old Balanced as every version 28-36 stored it: upgraded; at v37 it is a hand pick and reads CUSTOM */
         for (int old = 28; old <= 37; old++) {
             menu_init(&a);
@@ -1021,7 +1021,7 @@ int main(void) {
             menu_init(&b);
             assert(settings_unpack(&b, blob, sizeof(blob)) == 0);
             if (old < 37)
-                assert(video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_distance == 1 && b.video.object_shadows == VIDEO_SHADOW_MAP && b.video.reflection_distance == VIDEO_REFLECTION_BALANCED);
+                assert(video_preset_of(&b.video) == VIDEO_PRESET_DEFAULT && b.video.object_distance == 1 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && b.video.reflection_distance == VIDEO_REFLECTION_BALANCED);
             else
                 assert(video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM && b.video.object_distance == 2 && b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL && b.video.reflection_distance == 4);
         }
@@ -1459,13 +1459,13 @@ int main(void) {
                 assert(!memcmp(&g1.video, &d1.video, sizeof(g1.video)) && !memcmp(&g1.controls, &d1.controls, sizeof(g1.controls)));
             }
         }
-        {   /* 2026-11-30 (generation 4, the shadow row, no migration): a save of generation 3 (v44, b15 .. b26) is ignored: the shadow row and every other setting are the defaults (Balanced = SH4DOW MAP), the four non-settings kept */
+        {   /* 2026-11-30 (generation 4, the shadow row, no migration): a save of generation 3 (v44, b15 .. b26) is ignored: the shadow row and every other setting are the defaults (Balanced = ROCKFORT LOW since 2026-12-02, SH4DOW MAP then), the four non-settings kept */
             menu_t g3, d3; uint8_t three[SETTINGS_SIZE];
             memcpy(three, blob, sizeof(three)); three[SETTINGS_GEN_BYTE] = (uint8_t)(SETTINGS_GEN_MARK | 3u);
             assert(settings_generation(three, sizeof(three)) == 3);
             menu_init(&g3); menu_init(&d3);
             g3.video.object_shadows = VIDEO_SHADOW_FOGGY_HILL;   /* the old Balanced pick must not survive */
-            assert(settings_apply_saved(&g3, three, sizeof(three)) == 1 && g3.dirty == 1 && d3.video.object_shadows == VIDEO_SHADOW_MAP);
+            assert(settings_apply_saved(&g3, three, sizeof(three)) == 1 && g3.dirty == 1 && d3.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL);
             assert(g3.played == 5 && g3.mp_armour == 7 && !memcmp(g3.mp_name, a.mp_name, sizeof(g3.mp_name)));
             assert(!memcmp(&g3.controls, &d3.controls, sizeof(g3.controls)));
             three[SETTINGS_GEN_BYTE] = (uint8_t)(SETTINGS_GEN_MARK | SETTINGS_GENERATION);
@@ -1633,14 +1633,33 @@ int main(void) {
         assert(b.video.fx_bloom_on == 1 && b.video.fx_rays_on == 1 && video_preset_of(&b.video) == VIDEO_PRESET_CUSTOM);
 #endif
     }
-    {   /* 2026-11-30: play uses the shadow map: Balanced, Fidelity and Xtreme store SH4DOW MAP, Performance keeps FAIRY; an old save loads as it is (her order: no migration) */
+    {   /* 2026-12-02 (her order, F-SHADOW-MAP-REMOVE): SHADOW MAP removed: Balanced ROCKFORT LOW, Fidelity and Xtreme ROCKFORT HIGH, Performance FAIRY (2026-11-30 .. 12-01 they stored SH4DOW MAP) */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
         menu_init(&a);
         video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE);
         settings_pack(&a, blob);
         menu_init(&b);
         assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == video_preset_rows[VIDEO_PRESET_PERFORMANCE].object_shadows);
-        assert(video_preset_rows[VIDEO_PRESET_FIDELITY].object_shadows == VIDEO_SHADOW_MAP && video_preset_rows[VIDEO_PRESET_XTREME].object_shadows == VIDEO_SHADOW_MAP && video_preset_rows[VIDEO_PRESET_DEFAULT].object_shadows == VIDEO_SHADOW_MAP);
+        assert(video_preset_rows[VIDEO_PRESET_FIDELITY].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_preset_rows[VIDEO_PRESET_XTREME].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_preset_rows[VIDEO_PRESET_DEFAULT].object_shadows == VIDEO_SHADOW_FOGGY_HILL);
+        /* a save of this generation that holds SHADOW MAP LOW (13) or HIGH (16): a preset but for the shadow takes the preset's ROCKFORT (Fidelity does not read CUSTOM), any other save ROCKFORT LOW */
+        static const int presets[3] = { VIDEO_PRESET_PERFORMANCE, VIDEO_PRESET_DEFAULT, VIDEO_PRESET_FIDELITY };
+        for (int k = 0; k < 3; k++)
+            for (int v = 0; v < 2; v++) {
+                menu_init(&a);
+                video_apply_preset(&a.video, presets[k]);
+                a.video.object_shadows = v ? VIDEO_SHADOW_HIGH : VIDEO_SHADOW_MAP;
+                settings_pack(&a, blob);
+                menu_init(&b);
+                assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.object_shadows == video_preset_rows[presets[k]].object_shadows && video_preset_of(&b.video) == presets[k]);
+            }
+        menu_init(&a);
+        video_apply_preset(&a.video, VIDEO_PRESET_DEFAULT);
+        a.video.object_shadows = VIDEO_SHADOW_HIGH; a.video.particles = 0;   /* a hand-picked mix */
+        settings_pack(&a, blob);
+        menu_init(&b);
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.particles == 0);
+        menu_sanitize(&b);
+        assert(b.video.object_shadows == VIDEO_SHADOW_FOGGY_HILL);   /* video_shadow_kept: ROCKFORT LOW */
     }
     {   /* SETTINGS DIET (her order 2026-11-15): Balanced PARTICLES 96, REFLECTION DISTANCE 22 m (7.2 wu), VEHICLE PARTICLES 50 %; a save of the Balanced before it (70 %) reads
          * Balanced (50 %), a 70 % mix keeps 70 %; Performance unchanged */

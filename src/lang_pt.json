@@ -3199,10 +3199,6 @@
    "tr": "Desligando. Aguarde."
   },
   {
-   "text": "Soft shadows under the nearest characters and vehicles.",
-   "tr": "Sombras suaves sob os personagens e veículos mais próximos."
-  },
-  {
    "text": "Harder waves pay more. Points x%d.%02d.",
    "tr": "Ondas mais difíceis pagam mais. Pontos x%d.%02d."
   },
@@ -5454,14 +5450,6 @@
   {
    "text": "ROCKFORT HIGH",
    "tr": "ROCKFORT ALTO"
-  },
-  {
-   "text": "SHADOW MAP LOW",
-   "tr": "SHADOW MAP BAIXO"
-  },
-  {
-   "text": "SHADOW MAP HIGH",
-   "tr": "SHADOW MAP ALTO"
   },
   {
    "text": "ROCKFORT LOW",

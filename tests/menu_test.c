@@ -1445,9 +1445,9 @@ int main(void) {
      * 16 CAST, every caster on 16 VOLUME (shadow_volume.h) */
     assert(video_shadow_cap[3] == 16 && !video_shadow_cast[3] && video_shadow_cast[VIDEO_SHADOW_COUNT - 1] && !video_shadow_cast[2]);
     /* user 2026-10-22 (HALOCFG v31): every preset FOGGY HILL (16 + LIGHT LIMBS; Performance had 16 + SOFT LIMBS in v29-30); the HEDGEHOG values stay selectable */
-    assert(video_presets[0].object_shadows == VIDEO_SHADOW_FAIRY && video_presets[1].object_shadows == VIDEO_SHADOW_MAP &&   /* 2026-11-27: Performance FAIRY, Balanced SH4DOW MAP (was FOGGY HILL (LOW)) */
-           video_presets[2].object_shadows == VIDEO_SHADOW_MAP && video_presets[3].object_shadows == VIDEO_SHADOW_MAP &&   /* Fidelity, Xtreme SH4DOW MAP since 2026-11-30 (FOGGY HILL (HIGH) before) */
-           VIDEO_SHADOW_DEFAULT == VIDEO_SHADOW_MAP && VIDEO_SHADOW_VOLUME == 7);   /* WORLD SERIES (12) was appended after: no saved index moved */
+    assert(video_presets[0].object_shadows == VIDEO_SHADOW_FAIRY && video_presets[1].object_shadows == VIDEO_SHADOW_FOGGY_HILL &&   /* 2026-12-02 (SHADOW MAP removed): Performance FAIRY, Balanced ROCKFORT LOW again */
+           video_presets[2].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_presets[3].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH &&   /* Fidelity, Xtreme ROCKFORT HIGH again (SH4DOW MAP 2026-11-30 .. 12-01) */
+           VIDEO_SHADOW_DEFAULT == VIDEO_SHADOW_FOGGY_HILL && VIDEO_SHADOW_VOLUME == 7);   /* WORLD SERIES (12) was appended after: no saved index moved */
     /* soft limbs, no modifier volumes: the Balanced preset's since v28 (user 2026-10-21) */
     assert(VIDEO_SHADOW_SOFT == 8 && video_shadow_soft[VIDEO_SHADOW_SOFT] == 1 && !video_shadow_volume[VIDEO_SHADOW_SOFT] &&
            video_shadow_cap[VIDEO_SHADOW_SOFT] == 16);
@@ -1465,18 +1465,19 @@ int main(void) {
      * WORLD SERIES (LOW) (11) and (HIGH) (14) as WORLD SERIES. No stored index moved. */
     assert(VIDEO_SHADOW_MAP == 13 && VIDEO_SHADOW_CALIBUR_LOW == 7 && VIDEO_SHADOW_WORLD_SERIES == 12 && VIDEO_SHADOW_WORLD_SERIES_LOW == 11 && VIDEO_SHADOW_WORLD_SERIES_HIGH == 14 &&
            VIDEO_SHADOW_YOKOSUKA == 15 && VIDEO_SHADOW_HIGH == 16 && VIDEO_SHADOW_HIGH == VIDEO_SHADOW_COUNT - 1);
-    /* SH4DOW MAP (2026-11-27, F-SHADOW-MAP): the stored value of CALIBUR, no volume, no mesh, no vehicle volumes, no hero cap, no rider; YOKOSUKA (15) retired, its row is 13's and it loads as 13.
-     * Every table holds an explicit 16th entry (a zero-filled one would read OFF). The foot cones and their light layers stay (the mask takes the weight, the cones the rest) */
-    assert(VIDEO_SHADOW_MAP == 13 && VIDEO_SHADOW_MENU == 8 && video_shadow_order[VIDEO_SHADOW_MENU - 1] == VIDEO_SHADOW_WORLD_SERIES);
+    /* SHADOW MAP LOW (13) and HIGH (16) removed 2026-12-02 (her order, F-SHADOW-MAP-REMOVE): never offered, they (and 5 / 6 / 7 / 15, which loaded as 13) load as ROCKFORT LOW.
+     * Their table rows stay as they were (never read: every reader goes through video_shadow_kept) */
+    assert(VIDEO_SHADOW_MAP == 13 && VIDEO_SHADOW_MENU == 6 && video_shadow_order[VIDEO_SHADOW_MENU - 1] == VIDEO_SHADOW_WORLD_SERIES);
     for (int v = 13; v <= 16; v += v == 13 ? 2 : 1) {   /* 13, 15, 16 (SHADOW MAP HIGH mirrors 13) */
         assert(video_shadow_volume[v] == 0 && video_shadow_heroes[v] == 0 && video_shadow_cap[v] == 32 &&   /* every visible character, as FAIRY (the Balanced default keeps the cones for a crowd) */ video_shadow_cast[v] == 1 && video_shadow_soft[v] == 0 &&
                video_shadow_mesh[v] == 0 && video_shadow_vehicles[v] == 0 && video_shadow_seated[v] == 0 && video_shadow_fairy[v] == 1 && video_shadow_layers[v] == 1 &&
                video_shadow_soft_actors[v] == 0);
     }
-    assert(video_shadow_kept[VIDEO_SHADOW_YOKOSUKA] == VIDEO_SHADOW_MAP && video_shadow_kept[VIDEO_SHADOW_MAP] == VIDEO_SHADOW_MAP &&
-           video_shadow_kept[VIDEO_SHADOW_HEDGEHOG_LOW] == VIDEO_SHADOW_MAP && video_shadow_kept[VIDEO_SHADOW_HEDGEHOG_MED] == VIDEO_SHADOW_MAP &&
-           video_shadow_kept[VIDEO_SHADOW_CALIBUR_LOW] == VIDEO_SHADOW_MAP && VIDEO_SHADOW_DEFAULT == VIDEO_SHADOW_MAP && video_presets[VIDEO_PRESET_DEFAULT].object_shadows == VIDEO_SHADOW_MAP &&
-           video_presets[VIDEO_PRESET_PERFORMANCE].object_shadows == VIDEO_SHADOW_FAIRY && video_presets[VIDEO_PRESET_FIDELITY].object_shadows == VIDEO_SHADOW_MAP);
+    assert(video_shadow_kept[VIDEO_SHADOW_YOKOSUKA] == VIDEO_SHADOW_FOGGY_HILL && video_shadow_kept[VIDEO_SHADOW_MAP] == VIDEO_SHADOW_FOGGY_HILL && video_shadow_kept[VIDEO_SHADOW_HIGH] == VIDEO_SHADOW_FOGGY_HILL &&
+           video_shadow_kept[VIDEO_SHADOW_HEDGEHOG_LOW] == VIDEO_SHADOW_FOGGY_HILL && video_shadow_kept[VIDEO_SHADOW_HEDGEHOG_MED] == VIDEO_SHADOW_FOGGY_HILL &&
+           video_shadow_kept[VIDEO_SHADOW_CALIBUR_LOW] == VIDEO_SHADOW_FOGGY_HILL && VIDEO_SHADOW_DEFAULT == VIDEO_SHADOW_FOGGY_HILL && video_presets[VIDEO_PRESET_DEFAULT].object_shadows == VIDEO_SHADOW_FOGGY_HILL &&
+           video_presets[VIDEO_PRESET_PERFORMANCE].object_shadows == VIDEO_SHADOW_FAIRY && video_presets[VIDEO_PRESET_FIDELITY].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH);
+    for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(video_shadow_kept[i] != VIDEO_SHADOW_MAP && video_shadow_kept[i] != VIDEO_SHADOW_HIGH);   /* no save can hold a removed value */
     assert(video_shadow_mesh[VIDEO_SHADOW_WORLD_SERIES] == 2 &&   /* two-volume receivers (the tint) */
            video_shadow_volume[VIDEO_SHADOW_WORLD_SERIES] == 2 && video_shadow_heroes[VIDEO_SHADOW_WORLD_SERIES] == 16 && video_shadow_cap[VIDEO_SHADOW_WORLD_SERIES] == 16 &&
            video_shadow_soft[VIDEO_SHADOW_WORLD_SERIES] == 0 && video_shadow_cast[VIDEO_SHADOW_WORLD_SERIES] == 1 &&
@@ -1489,7 +1490,7 @@ int main(void) {
         assert(video_shadow_vehicles[i] == (i == VIDEO_SHADOW_WORLD_SERIES_HIGH || i == VIDEO_SHADOW_WORLD_SERIES));
     /* her rule 6c (2026-10-23): the Chief in a vehicle's seat keeps his volume beside the vehicle's only where the vehicles have one */
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(video_shadow_seated[i] == video_shadow_vehicles[i]);
-    for (int p = 0; p < VIDEO_PRESETS; ++p) assert(video_presets[p].object_shadows != VIDEO_SHADOW_WORLD_SERIES);   /* opt-in only (SH4DOW MAP is Balanced's since 2026-11-27) */
+    for (int p = 0; p < VIDEO_PRESETS; ++p) assert(video_presets[p].object_shadows != VIDEO_SHADOW_WORLD_SERIES);   /* opt-in only (ROCKFORT LOW is Balanced's again since 2026-12-02) */
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i)   /* FAIRY 1: foot cones for the nearest 6, nothing past them; FOGGY HILL 2: the same cones, a blob for the rest (user 2026-10-22) */
         assert(video_shadow_fairy[i] == (i == VIDEO_SHADOW_FAIRY ? 1 : i == VIDEO_SHADOW_FOGGY_HILL || i == VIDEO_SHADOW_FOGGY_HILL_HIGH ? 2 : i == VIDEO_SHADOW_CALIBUR_LOW || i == VIDEO_SHADOW_MAP || i == VIDEO_SHADOW_WORLD_SERIES_LOW || i == VIDEO_SHADOW_WORLD_SERIES_HIGH || i == VIDEO_SHADOW_WORLD_SERIES || i == VIDEO_SHADOW_YOKOSUKA || i == VIDEO_SHADOW_HIGH ? 1 : 0));
     assert(video_shadow_soft[VIDEO_SHADOW_FAIRY] == 0 && video_shadow_soft[VIDEO_SHADOW_ITALIAN] == 0 && video_shadow_soft[VIDEO_SHADOW_FOGGY_HILL] == 3);   /* FAIRY: cones only; FOGGY HILL: the cones and the full soft limb self-shadow */
@@ -1567,8 +1568,8 @@ int main(void) {
     assert(m.video.object_shadows == 0 && video_shadow_cap[m.video.object_shadows] == 0);   /* off */
     {   /* user 2026-10-25: the menu offers OFF, ITALIAN, FAIRY, FOGGY HILL (LOW) / (HIGH), CALIBUR, WORLD SERIES in that order and stops at the ends;
          * the deprecated 4 / 8 blobs and 16 + SOFT / FULL LIMBS are never reached */
-        static const int offered[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_MAP, VIDEO_SHADOW_HIGH, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH,
-                                                        VIDEO_SHADOW_WORLD_SERIES };   /* YOKOSUKA retired 2026-11-27 */
+        static const int offered[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH,
+                                                        VIDEO_SHADOW_WORLD_SERIES };   /* YOKOSUKA retired 2026-11-27; SHADOW MAP LOW / HIGH removed 2026-12-02 */
         for (int i = 1; i < VIDEO_SHADOW_MENU; ++i) {
             tap(&m, INPUT_RIGHT);
             assert(m.video.object_shadows == offered[i] && video_shadow_order[i] == offered[i]);
@@ -1581,7 +1582,7 @@ int main(void) {
         for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) {
             int shown = 0;
             for (int k = 0; k < VIDEO_SHADOW_MENU; ++k) shown |= video_shadow_order[k] == i;
-            assert(shown == (i != 1 && i != 2 && i != VIDEO_SHADOW_HEDGEHOG_LOW && i != VIDEO_SHADOW_HEDGEHOG_MED && i != VIDEO_SHADOW_SOFT && i != VIDEO_SHADOW_CALIBUR_LOW && i != VIDEO_SHADOW_WORLD_SERIES_LOW && i != VIDEO_SHADOW_WORLD_SERIES_HIGH && i != VIDEO_SHADOW_YOKOSUKA) && (video_shadow_kept[i] == i) == shown);
+            assert(shown == (i != 1 && i != 2 && i != VIDEO_SHADOW_HEDGEHOG_LOW && i != VIDEO_SHADOW_HEDGEHOG_MED && i != VIDEO_SHADOW_SOFT && i != VIDEO_SHADOW_CALIBUR_LOW && i != VIDEO_SHADOW_WORLD_SERIES_LOW && i != VIDEO_SHADOW_WORLD_SERIES_HIGH && i != VIDEO_SHADOW_YOKOSUKA && i != VIDEO_SHADOW_MAP && i != VIDEO_SHADOW_HIGH) && (video_shadow_kept[i] == i) == shown);
         }
         m.video.object_shadows = VIDEO_SHADOW_SOFT;   /* a deprecated value steps from its replacement, FOGGY HILL (LOW) */
         tap(&m, INPUT_RIGHT);

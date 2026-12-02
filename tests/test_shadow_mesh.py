@@ -32,7 +32,7 @@ typedef struct {
     uint8_t *data;
     uint32_t off[9];
     uint16_t nodes;
-    uint8_t shadow_crew, shadow_johnson, shadow_hostile, shadow_lifepod, shadow_hero, shadow_box, cine_twin, shadow_flyer, shadow_vehicle;
+    uint8_t shadow_crew, shadow_johnson, shadow_hostile, shadow_lifepod, shadow_hero, shadow_box, cine_twin;
     uint64_t ws_head_nodes;
 } model_t;
 """ + function("shadow_model_flags") + r"""
@@ -77,7 +77,7 @@ class WiringTests(unittest.TestCase):
         menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         self.assertIn("VIDEO_SHADOW_WORLD_SERIES 12", menu_h)
         self.assertIn("VIDEO_SHADOW_COUNT 17", menu_h)
-        self.assertIn("video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 1, 0, 0 }", menu_c)   # 2: WORLD SERIES (COLOUR); 13 / 15 are SH4DOW MAP (no mesh, 2026-11-27); CALIBUR's 3 (row 7) was removed 2026-11-27
+        self.assertIn("video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 1, 0, 0 }", menu_c)   # 2: WORLD SERIES (COLOUR); 13 / 15 / 16 load as ROCKFORT LOW (no mesh, SHADOW MAP removed 2026-12-02); CALIBUR's 3 (row 7) was removed 2026-11-27
         self.assertIn("WORLD SERIES", (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))   # video_row_text, menu_draw.c
 
     def test_collected_at_the_hero_and_sent_with_the_volumes(self):
@@ -96,10 +96,10 @@ class WiringTests(unittest.TestCase):
             self.assertIn(text, capture)
         self.assertIn("sm_cell_key(ws_cur->cell, n0, vs, key);", function("ws_part"))
         self.assertIn("uint8_t ws_level;", LEVEL)
-        self.assertNotIn("sv_pick_nodes", function("shadow_hero_capture"))   # the limb prisms and their node spheres were removed 2026-11-27 (stored 5 / 6 / 7 load as SH4DOW MAP): the hero list is the placement only
+        self.assertNotIn("sv_pick_nodes", function("shadow_hero_capture"))   # the limb prisms and their node spheres were removed 2026-11-27 (stored 5 / 6 / 7 load as ROCKFORT LOW since 2026-12-02): the hero list is the placement only
 
     def test_calibur_is_gone_and_world_series_keeps_the_prism(self):
-        """Her order 2026-11-27: CALIBUR (the flat layer, SoulCalibur's look) and YOKOSUKA are removed; SH4DOW MAP replaced them, WORLD SERIES keeps its prisms."""
+        """Her order 2026-11-27: CALIBUR (the flat layer, SoulCalibur's look) and YOKOSUKA are removed; SH4DOW MAP replaced them (itself removed 2026-12-02), WORLD SERIES keeps its prisms."""
         send = function("ws_send")
         self.assertIn("sm_prisms(&w->mesh, v, w->dir, point, normal, tris + total);", send)   # Brooks: a closed volume per lit triangle (2026-10-23: the one-volume form cancelled by parity)
         self.assertNotIn("flat", send)

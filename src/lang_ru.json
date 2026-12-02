@@ -6582,10 +6582,6 @@
    "tr": "Крепкий, как гвоздь."
   },
   {
-   "text": "Soft shadows under the nearest characters and vehicles.",
-   "tr": "Мягкие тени под ближайшими персонажами и техникой."
-  },
-  {
    "text": "Harder waves pay more. Points x%d.%02d.",
    "tr": "Чем тяжелее волны, тем выше награда. Очки x%d.%02d."
   },
@@ -11461,14 +11457,6 @@
   {
    "text": "ROCKFORT HIGH",
    "tr": "ROCKFORT ВЫСОКО"
-  },
-  {
-   "text": "SHADOW MAP LOW",
-   "tr": "SHADOW MAP НИЗКО"
-  },
-  {
-   "text": "SHADOW MAP HIGH",
-   "tr": "SHADOW MAP ВЫСОКО"
   },
   {
    "text": "ROCKFORT LOW",

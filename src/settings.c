@@ -80,10 +80,11 @@ static int draw_index(uint8_t b) {
 
 /* The presets as HALOCFG v42 stored them (WATER RIPPLES was no QUALITY knob: its column is not read). v43_values reads each v42 preset value as the v43 one, so a save older than
  * v43 that was a preset is still that preset for every older step (match_v42) and for the v43 step at the end of settings_unpack. */
+/* Balanced's OBJECT SHADOWS is the literal ROCKFORT LOW (VIDEO_SHADOW_FOGGY_HILL), never VIDEO_SHADOW_DEFAULT (2026-12-02, F-SHADOW-MAP-REMOVE): a history row must hold a value menu_sanitize keeps (settings_unpack runs it before the preset steps), or no old save can match it; it is also what that version stored */
 static const video_preset_t v42_presets[VIDEO_PRESETS] = {
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, VIDEO_OBJECT_PERFORMANCE, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 0, 1, 0 PVR_FX_PRESET(0) },
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DYNAMIC_STRONG, VIDEO_OBJECT_DYNAMIC_STRONG, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
-      VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_FULL, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT, 1, 0, 1, 1 PVR_FX_PRESET(0) },
+      VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_FULL, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_FOGGY_HILL, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT, 1, 0, 1, 1 PVR_FX_PRESET(0) },
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_INDEX(90), VIDEO_OBJECT_DYNAMIC_STRONG, 2, 1, 5, 4, VIDEO_REFL_FULL, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 3, VIDEO_AA_2X, 4, 1, VIDEO_VEH_FIDELITY, 2, 1, 0, 1, 1 PVR_FX_PRESET(0) },
     { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, 0, 1, 1 PVR_FX_PRESET(0) },
 };
@@ -388,6 +389,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     lighting_marked = 0;
     if (version >= 2 && size < (version >= 38 ? (size_t)SETTINGS_SIZE_V38 : (size_t)SETTINGS_SIZE_V35)) return -1;   /* versions 2 to 4 share the 320 byte blob */
     const video_preset_t *const rows_in_force = video_preset_rows;
+    int shadow_stored = -1;   /* OBJECT SHADOWS as the save holds it (menu_sanitize below moves a removed value before the preset steps see it) */
     video_presets_saved(1);   /* #333: the steps below see the presets the save was made with (the rows before #333); put back before OBJECT LIGHTING and the FIDELITY / XTREME step */
     memset(m->mp_name, 0, sizeof(m->mp_name));
     if (size > 342) { for (int i = 0; i < MENU_MP_NAME_LEN && data[335 + i]; i++) { const char c = (char)data[335 + i]; if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || (c == '-' && (i == 1 || i == 2)))) break; m->mp_name[i] = c; } }   /* a bad byte ends the name */
@@ -490,7 +492,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         if (version >= 7) {
             m->video.object_lighting = data[VIDEO_MORE_AT + 11] & ~SETTINGS_LIGHTING_CHOSEN;
             lighting_marked = (data[VIDEO_MORE_AT + 11] & SETTINGS_LIGHTING_CHOSEN) != 0;
-            m->video.object_shadows = data[VIDEO_MORE_AT + 12];
+            m->video.object_shadows = shadow_stored = data[VIDEO_MORE_AT + 12];
             if (version == 23 && m->video.object_shadows == 5) m->video.object_shadows = VIDEO_SHADOW_VOLUME;   /* v23's 16 VOLUME was index 5 (5 first existed in v23) */
         }
         if (version >= 8)
@@ -788,6 +790,14 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     {   /* FIDELITY and XTREME were removed (her spec 2026-11-12): a save that holds one reads as BALANCED, the highest remaining preset; no version step */
         const int legacy = video_preset_legacy(&m->video);
         if (legacy >= video_presets_active && legacy < VIDEO_PRESETS) video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
+    }
+    if (shadow_stored == VIDEO_SHADOW_MAP || shadow_stored == VIDEO_SHADOW_HIGH) {   /* SHADOW MAP removed (her order 2026-12-02, F-SHADOW-MAP-REMOVE): a save that is
+                                                                                                          * a preset but for SHADOW MAP takes the preset's ROCKFORT; any other save reads ROCKFORT LOW (video_shadow_kept); no version step */
+        video_t w = m->video;
+        for (int p = 0; p < VIDEO_PRESETS; p++) {
+            w.object_shadows = video_presets[p].object_shadows;
+            if (video_preset_of(&w) == p) { m->video.object_shadows = w.object_shadows; break; }
+        }
     }
     if (m->video.vehicle_particles == VIDEO_VEH_DEFAULT) {   /* SETTINGS DIET (her order 2026-11-15): a save that is the old Balanced (VEHICLE PARTICLES 70 %, the rest
                                                               * as Balanced; PARTICLES and REFLECTION DISTANCE keep their index, the step's value moved) takes 50 %; any mix keeps 70 % */

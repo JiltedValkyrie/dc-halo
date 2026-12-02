@@ -103,14 +103,14 @@ int main(int argc, char **argv) {
         CHECK(7 >= first && 7 < first + shown);
     }
 
-    /* --- OBJECT SHADOWS: one line in all eight states, the label whole, the value beside it inside the list column (pass 2: never a second line; CHAO / ROCKFORT were ITALIAN / FOGGY HILL, YOKOSUKA appended: her 2026-11-03) */
-    static const int shadow_values[8] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_MAP, VIDEO_SHADOW_HIGH, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, VIDEO_SHADOW_WORLD_SERIES };   /* YOKOSUKA retired 2026-11-27, CALIBUR is SH4DOW MAP */
-    static const char *const shadow_text[8] = { "OFF", "CHAO", "FAIRY", "SHADOW MAP LOW", "SHADOW MAP HIGH", "ROCKFORT LOW", "ROCKFORT HIGH", "WORLD SERIES" };
+    /* --- OBJECT SHADOWS: one line in all six states, the label whole, the value beside it inside the list column (pass 2: never a second line; CHAO / ROCKFORT were ITALIAN / FOGGY HILL, YOKOSUKA appended: her 2026-11-03) */
+    static const int shadow_values[6] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, VIDEO_SHADOW_WORLD_SERIES };   /* YOKOSUKA retired 2026-11-27; SHADOW MAP LOW / HIGH removed 2026-12-02 */
+    static const char *const shadow_text[6] = { "OFF", "CHAO", "FAIRY", "ROCKFORT LOW", "ROCKFORT HIGH", "WORLD SERIES" };
     int shadows_row = -1;
     for (int r = 0; r < video_tab_row_count[VIDEO_TAB_OBJECTS]; r++) if (video_tab_rows[VIDEO_TAB_OBJECTS][r] == VROW_OBJECT_SHADOWS) shadows_row = r;
     CHECK(shadows_row >= 0);
     for (int wide = 0; wide < 2; wide++)
-        for (int k = 0; k < 8; k++) {
+        for (int k = 0; k < 6; k++) {
             menu_init(&m);
             m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = shadows_row; m.video.object_shadows = shadow_values[k];
             if (wide) m.video.res_index = VIDEO_RES_WIDE;
@@ -381,7 +381,7 @@ int main(int argc, char **argv) {
     }
     /* --- the credit line (John Brooks asked for it, she could not see it): the WORLD SERIES note ends with it, drawn as their last line, on the screen, above the MEMORY block */
     for (int wide = 0; wide < 2; wide++)
-        for (int k = 7; k < 8; k++) {
+        for (int k = 5; k < 6; k++) {
             menu_init(&m);
             m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = shadows_row; m.video.object_shadows = shadow_values[k];
             if (wide) m.video.res_index = VIDEO_RES_WIDE;
@@ -424,10 +424,9 @@ int main(int argc, char **argv) {
         CHECK(exact_player >= 2 && exact_row >= 2 && credit >= 2);
     }
     /* --- the longest shadow notes end whole over their last two lines, inside the card, at 4:3 and wide: ROCKFORT HIGH (stored 9) and (LOW) (10), her words (2026-12-01): 5 and 4 lines
-     * at full size, never shrunk (Gouache), the last one above MEMORY; and SHADOW MAP LOW (13; YOKOSUKA retired) */
-    static const struct { int value; const char *end, *last; int lines; } long_notes[3] = { { 9, "receive FAIRY shadows in addition.", "addition.", 5 }, { 10, "receive FAIRY shadows in addition.", "addition.", 4 },
-                                                                                           { VIDEO_SHADOW_MAP, "characters and vehicles.", "vehicles.", 2 } };
-    for (int wide = 0; wide < 6; wide++) {
+     * at full size, never shrunk (Gouache), the last one above MEMORY (SHADOW MAP LOW's 2-line note went with it, 2026-12-02) */
+    static const struct { int value; const char *end, *last; int lines; } long_notes[2] = { { 9, "receive FAIRY shadows in addition.", "addition.", 5 }, { 10, "receive FAIRY shadows in addition.", "addition.", 4 } };
+    for (int wide = 0; wide < 4; wide++) {
         menu_init(&m);
         m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = shadows_row; m.video.object_shadows = long_notes[wide >> 1].value;
         if (wide & 1) m.video.res_index = VIDEO_RES_WIDE;

@@ -6694,10 +6694,6 @@
    "tr": "Dur comme un clou."
   },
   {
-   "text": "Soft shadows under the nearest characters and vehicles.",
-   "tr": "Ombres douces sous les personnages et véhicules les plus proches."
-  },
-  {
    "text": "Harder waves pay more. Points x%d.%02d.",
    "tr": "Les vagues plus difficiles rapportent plus. Points x%d.%02d."
   },
@@ -11653,14 +11649,6 @@
   {
    "text": "ROCKFORT HIGH",
    "tr": "ROCKFORT HAUT"
-  },
-  {
-   "text": "SHADOW MAP LOW",
-   "tr": "SHADOW MAP BAS"
-  },
-  {
-   "text": "SHADOW MAP HIGH",
-   "tr": "SHADOW MAP HAUT"
   },
   {
    "text": "ROCKFORT LOW",

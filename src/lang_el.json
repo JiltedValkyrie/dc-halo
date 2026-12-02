@@ -5950,10 +5950,6 @@
    "tr": "Σκληρός σαν καρφί."
   },
   {
-   "text": "Soft shadows under the nearest characters and vehicles.",
-   "tr": "Απαλές σκιές κάτω από τους πλησιέστερους χαρακτήρες και οχήματα."
-  },
-  {
    "text": "Harder waves pay more. Points x%d.%02d.",
    "tr": "Πιο δύσκολα κύματα πληρώνουν περισσότερο. Πόντοι x%d.%02d."
   },
@@ -10689,14 +10685,6 @@
   {
    "text": "ROCKFORT HIGH",
    "tr": "ROCKFORT HIGH"
-  },
-  {
-   "text": "SHADOW MAP LOW",
-   "tr": "SHADOW MAP LOW"
-  },
-  {
-   "text": "SHADOW MAP HIGH",
-   "tr": "SHADOW MAP HIGH"
   },
   {
    "text": "ROCKFORT LOW",

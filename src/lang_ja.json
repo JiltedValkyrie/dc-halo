@@ -2166,10 +2166,6 @@
    "tr": "回線切断中。お待ちください。"
   },
   {
-   "text": "Soft shadows under the nearest characters and vehicles.",
-   "tr": "近くのキャラクターと乗り物の下にやわらかい影を落とします。"
-  },
-  {
    "text": "Harder waves pay more. Points x%d.%02d.",
    "tr": "難しいウェーブほど得点が増える。得点 x%d.%02d。"
   },
@@ -3573,14 +3569,6 @@
   {
    "text": "ROCKFORT HIGH",
    "tr": "ROCKFORT HIGH"
-  },
-  {
-   "text": "SHADOW MAP LOW",
-   "tr": "SHADOW MAP LOW"
-  },
-  {
-   "text": "SHADOW MAP HIGH",
-   "tr": "SHADOW MAP HIGH"
   },
   {
    "text": "ROCKFORT LOW",

@@ -19,8 +19,7 @@
 #include "texanim.h"
 #include "planarfog.h"   /* planarfog_frame_t / planarfog_density / planarfog_colour (level.c pfog_frame + pfog_fill, the a10 fog) */
 #include "env_reflect.h"   /* BSP_DETAIL_SPREAD / BSP_DETAIL_SPREAD_MAX (#460: detail_zextra rides the strip send and emit) */
-#include "shadow_mesh.h"   /* sm_t: level.c's ws_walk_t (SH4DOW capture area, F-SHADOW-MAP) rides in the sliced part; the stream never draws a shadow */
-#include "shadow_map.h"    /* shmap_bits_t / SHMAP_*_SLOTS: level.c's shmap_work_t shares ws_tmp, its _Static_asserts compile with the part */
+#include "shadow_mesh.h"   /* sm_t: level.c's ws_walk_t (WORLD SERIES capture area) rides in the sliced part; the stream never draws a shadow */
 
 #define DETAIL_PASS 1
 #define PVR_CMD_VERTEX 0xe0000000u

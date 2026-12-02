@@ -51,7 +51,7 @@ static const row_cost_t table[] = {
      * cost is not measured: -1. */
     { VROW_OBJECT_SHADOWS, 17, "the value hints in menu_draw.c video_row_text (CPU / GPU / KB figures)",
       { { 0, 0, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 1, 1, 0 }, { 2, -1, 3 }, { 2, -1, 3 }, { 2, -1, 3 }, { 2, 1, 0 }, { 3, 1, 0 }, { 2, 1, 0 }, { 3, -1, 3 }, { 3, 3, 3 }, { 1, 1, 1 }, { 3, -1, 3 },
-        { 1, 1, 1 }, { 1, 1, 1 } } },   /* 16 SHADOW MAP HIGH: as 13 plus a 64 x 64 depth map (8 KB of heap, cutscenes only; cost not measured); 13 SH4DOW MAP (2026-11-27; between FAIRY and ROCKFORT in the menu's cost order): one 16 x 16 mask a nearby character, up to 6 small quads, about 6 KB of VRAM; ESTIMATE, the VERBOSE row SHADOW MAP ms replaces it. 15 (YOKOSUKA) is retired and loads as 13 */
+        { 1, 1, 1 }, { 1, 1, 1 } } },   /* 13, 15, 16 (SHADOW MAP LOW / HIGH removed 2026-12-02, YOKOSUKA retired): never read, they load as ROCKFORT LOW (video_shadow_kept) */
     /* WALL + GLASS SHINE by stored value: 0 OFF, 1 CHROME, 2 TINTED CHROME, 3 REAL MAP, 4 GLASS ONLY. Hints: chrome slides on metal walls "3000 verts", tinted "6000 verts",
      * real "most CPU + VRAM", glass only "little CPU". The chrome picture is the 8 KB matcap (PERF_NOTES "matcap"), one additive pass (GPU 1 glass only, 2 chrome / tinted). The
      * real maps' size is not measured (VRAM 4 from the hint: "Most CPU + VRAM"; GPU 4 an estimate). */

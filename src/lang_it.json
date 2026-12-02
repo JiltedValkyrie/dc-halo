@@ -5952,10 +5952,6 @@
    "tr": "Duro come un chiodo."
   },
   {
-   "text": "Soft shadows under the nearest characters and vehicles.",
-   "tr": "Ombre morbide sotto i personaggi e i veicoli più vicini."
-  },
-  {
    "text": "Harder waves pay more. Points x%d.%02d.",
    "tr": "Le ondate più dure pagano di più. Punti x%d.%02d."
   },
@@ -10688,14 +10684,6 @@
   {
    "text": "ROCKFORT HIGH",
    "tr": "ROCKFORT ALTA"
-  },
-  {
-   "text": "SHADOW MAP LOW",
-   "tr": "SHADOW MAP BASSA"
-  },
-  {
-   "text": "SHADOW MAP HIGH",
-   "tr": "SHADOW MAP ALTA"
   },
   {
    "text": "ROCKFORT LOW",

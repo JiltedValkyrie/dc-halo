@@ -908,3 +908,11 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Call: KEEP as DEPARTURE. Reason: Dreamcast disc-read stalls are far longer than a PC's, and a snap pushes every music loop volume at once. Smallest adaptation: 4 game ticks a call, like ambient.c. Leftover difference: the duck lags OpenCE after a stall over 0.13 s; frame-paced ducking is identical.
 - Why: hardware constraint (stall length), smallest change, the same rule ambient already follows.
 - Tracker: F-AUDIO-CRASH-ROW (#492).
+
+## 2026-12-02 SHADOW MAP removed (her order, via Lead)
+
+- Question: keep SHADOW MAP LOW / HIGH (stored 13 / 16, Route B) for the 22 December release, or remove it under the graphics feature freeze.
+- Sides: her order, no debate: remove both, nothing replaces them, ROCKFORT is the default again, the other values and FAIRY's foot cones as they are. Senior planned, Parity reviews the freeze (removal only) and the migration trap (history tables pin a literal Balanced shadow: VIDEO_SHADOW_FOGGY_HILL, because settings_unpack's menu_sanitize moves 13 before the preset steps, so a row holding 13 would never match), Gouache looks once at the menu list (8 -> 6).
+- Call: removed. Saved 13 / 16 (and 5 / 6 / 7 / 15, which loaded as 13) load as ROCKFORT LOW; a save that is a preset but for SHADOW MAP takes the preset's ROCKFORT; no generation bump. Balanced ROCKFORT LOW, Fidelity / Xtreme ROCKFORT HIGH, Performance FAIRY.
+- Why: release freeze, her call; VRAM back (6 KB a Balanced load, up to 32 KB more with vehicles / flyers), heap 8 KB in HIGH cutscenes, code size measured on b30.
+- Tracker: F-SHADOW-MAP-REMOVE; F-SHADOW-MAP, -SOFT0, -ROUTE-B, -ROUTE-B-HIGH removed; F-SHADOW-A2 superseded (#486 stays open until her boot word).

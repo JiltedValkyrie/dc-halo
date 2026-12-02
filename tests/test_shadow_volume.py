@@ -45,9 +45,10 @@ class SettingsTextTests(unittest.TestCase):
     def test_docs_name_the_value(self):
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
-        self.assertIn("**SHADOW MAP**", readme)   # HALOCFG v31 value names, HEDGEHOG (HIGH) became CALIBUR (user 2026-10-23); the one CALIBUR since 2026-10-25
+        self.assertNotIn("SHADOW MAP", readme)   # SHADOW MAP LOW / HIGH removed 2026-12-02 (her order); ROCKFORT is Balanced again
+        self.assertIn("Rockfort low (Balanced), Rockfort high (Fidelity)", readme)
         self.assertIn("CALIBUR's body (index 7 until 2026-10-25, was HEDGEHOG (HIGH) = 16 VOLUME", controls)
-        self.assertIn('"SHADOW MAP LOW"', (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))   # video_row_text, menu_draw.c
+        self.assertNotIn('"SHADOW MAP LOW"', (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))   # video_row_text, menu_draw.c: the name went with the value (2026-12-02)
 
 
 if __name__ == "__main__":

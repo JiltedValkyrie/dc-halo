@@ -862,7 +862,7 @@ static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10"
 
 /* One row of a VIDEO tab, by id (menu.h video_row_id_t): its label, its value text ("" for an action row) and the help line under the list. */
 static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "CHAO", "FAIRY", "", "", "",
-                                                                "", "ROCKFORT HIGH", "ROCKFORT LOW", "", "WORLD SERIES", "SHADOW MAP LOW", "", "", "SHADOW MAP HIGH" };   /* by stored value; "" = deprecated (15, YOKOSUKA, retired 2026-11-27: loads as 13).
+                                                                "", "ROCKFORT HIGH", "ROCKFORT LOW", "", "WORLD SERIES", "", "", "", "" };   /* by stored value; "" = deprecated (13 / 16 SHADOW MAP LOW / HIGH removed 2026-12-02 and 15 YOKOSUKA: load as ROCKFORT LOW).
                                                                  * CHAO was ITALIAN, ROCKFORT was FOGGY HILL (her 2026-11-03; identifiers keep the old names) */
 
 static void debug_row_text(const video_t *v, video_row_id_t id, const char **label, char *value, size_t cap, const char **note);   /* below the pages marker */
@@ -981,10 +981,10 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                     "Character torso and limbs receive soft self-shadowing that appear in cutscenes. All characters receive FAIRY shadows in addition.",
                     "",
                     "Body-shaped blue-grey shadows. Next load. Used with permission by John" MW_HARD_SPACE_S "Brooks.",   /* the credit's name never splits (menu_layout_test) */
-                    "Soft shadows under the nearest characters and vehicles.",
                     "",
                     "",
-                    "" };   /* 16 SHADOW MAP HIGH: no note until the self-shadow has been seen on a console (verified notes only); 13: Gouache 2026-11-27 (F-SHADOW-MAP; SH4DOW MAP keeps its name in every language); 15 YOKOSUKA retired */
+                    "",
+                    "" };   /* 13 / 16 SHADOW MAP LOW / HIGH removed 2026-12-02, 15 YOKOSUKA retired: they load as ROCKFORT LOW */
                 const int s = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
                 *note = notes[s];
                 lang_snprintf(value, cap, "< %s >", names[s]);
@@ -4577,7 +4577,7 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
         case VROW_OBJECT_LIGHTING: chips_from(c, lighting, VIDEO_LIGHTING_MENU, video_lighting_pos(v)); break;
         case VROW_ARMOUR_DETAIL: chips_from(c, off_on, 2, !!v->armour_detail); break;
         case VROW_FLASHLIGHT: chips_from(c, off_on, 2, !!v->flash_objects); break;
-        case VROW_OBJECT_SHADOWS: {   /* the seven values of the menu in video_shadow_order; the names never fit the card, the list needs them to choose its layout */
+        case VROW_OBJECT_SHADOWS: {   /* the six values of the menu in video_shadow_order; the names never fit the card, the list needs them to choose its layout */
             const char *names[VIDEO_SHADOW_MENU];
             const int kept = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
             for (int i = 0; i < VIDEO_SHADOW_MENU; i++) names[i] = shadow_names[video_shadow_order[i]];
