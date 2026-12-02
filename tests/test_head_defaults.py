@@ -128,7 +128,7 @@ class HeadDefaults(unittest.TestCase):
                      'model_marker(m, "head", pl_variant_key(pl), &node, &marker)', 'model_marker(m,"head",pl_variant_key(p),&node,&marker)'):
             self.assertIn(text, LEVEL)
         # every placement that draws a character passes its key: no draw_regions / region_permutation call is left with a bare pl->variant
-        self.assertEqual(LEVEL.count("pl_variant_key(pl)"), 9)   # 6 draw_regions + the shown permutation + the head marker + the gallery's permutation (the gallery's own draw_regions keep pl->variant: seed 0)
+        self.assertEqual(LEVEL.count("pl_variant_key(pl)"), 8)   # 5 draw_regions (the SHADOW MAP vehicle capture's draw went with it, 2026-12-02) + the shown permutation + the head marker + the gallery's permutation (the gallery's own draw_regions keep pl->variant: seed 0)
         self.assertNotRegex(LEVEL, r"region_permutation\([^;]*pl->variant\)")
 
     def test_departure_row(self):
