@@ -28,7 +28,7 @@ class CameraMenu(unittest.TestCase):
         self.assertGreaterEqual(self.draw.count("MENU_FX_OFF_NOTE"), 3)   # the define, the VIDEO page and the MP DREAMCAST page
 
     def test_forced_rows(self):
-        for row in ("PARTICLES", "VEHICLE_PARTICLES", "SHADER_WATER", "FILTER", "EYE_ADAPT", "BRIGHTNESS", "CONTRAST", "BLOOM_ON", "GODRAYS_ON", "FX_VIG", "FX_GRAIN"):
+        for row in ("PARTICLES", "VEHICLE_PARTICLES", "FILTER", "EYE_ADAPT", "BRIGHTNESS", "CONTRAST", "BLOOM_ON", "GODRAYS_ON", "FX_VIG", "FX_GRAIN"):
             self.assertIn("VROW_" + row, self.rows)
         self.assertIn("VROW_OBJECT_SHADOWS", self.rows)   # b27: a match and FIREFIGHT always draw the foot cones (video_live), so the row is dim there (her rule 2026-11-30)
         for row in ("CAMPAIGN_FOV", "OBJECT_LIGHTING", "WEAPON_SHAKE"):

@@ -92,7 +92,7 @@ build/version.o: EXTRA_CFLAGS += -include $(VERSION_STAMP)
 
 # SHADOW_BENCH=1 (make argument or environment): the DREAMCAST MAGIC shadow bench (level.c sb_draw) for a bench image; 0, the default,
 # compiles it out. The stamp rebuilds level.o whenever the value changes, so a bench object never reaches a normal image.
-# SHADERS_TEST=1: the test image's GRASS and SNOW rows and near ground pass (near_ground.h; EXECUTIVEACTIONS.md); 0, the default, compiles them out. It changes video_t, so every object rebuilds with it.
+# SHADERS_TEST=1: the test image's FORCE DETAIL and DETAIL FADE rows (GRASS, SNOW and the near ground pass were removed 2026-12-02); 0, the default, compiles them out. It changes video_t, so every object rebuilds with it.
 SHADERS_TEST ?= 0
 comma := ,
 MATHFLAGS_SHADERS = -DSHADERS_TEST=$(SHADERS_TEST)

@@ -410,9 +410,9 @@ class MpVideo(unittest.TestCase):
         a = menu.index("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n/* The MULTIPLAYER ELF (F15.d")
         mp = menu[a:menu.index("#else\n", menu.index("const int video_tab_row_count", a) + 200)]
         rows = mp[mp.index("video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {"):mp.index("};")]
-        for gone in ("VROW_DRAW_DISTANCE", "VROW_BUMP,", "VROW_CUTSCENE_DETAIL", "VROW_AGE", "VROW_SHADER_GRASS", "VROW_SHADER_SNOW", "VROW_TOOL_THEATRE", "VROW_TOOL_LOOK_DIAG", "VROW_TOOL_DIRECT_FX", "VROW_CMP_HIDE", "VROW_FLASHLIGHT_SENS"):
+        for gone in ("VROW_DRAW_DISTANCE", "VROW_BUMP,", "VROW_CUTSCENE_DETAIL", "VROW_AGE", "VROW_SHADER_GRASS", "VROW_SHADER_SNOW", "VROW_SHADER_WATER", "VROW_TOOL_THEATRE", "VROW_TOOL_LOOK_DIAG", "VROW_TOOL_DIRECT_FX", "VROW_CMP_HIDE", "VROW_FLASHLIGHT_SENS"):
             self.assertNotIn(gone, rows, gone)
-        for kept in ("VROW_SHADER_WATER", "VROW_OBJECT_DISTANCE"):   # FLASHLIGHT and OBJECT LIGHTING have no row now (her decision 2026-11-12)
+        for kept in ("VROW_WEAPON_SHAKE", "VROW_OBJECT_DISTANCE"):   # FLASHLIGHT and OBJECT LIGHTING have no row now (her decision 2026-11-12)
             self.assertIn(kept, rows, kept)
         # INFO gets FAST CACHE WRITES on a PARITYTEST image only (XF_INFO_ROWS / XF_INFO_N, #438 / #436); the counts below are a release image's
         self.assertIn("VROW_DEBUG_LADDER XF_INFO_ROWS },", rows)

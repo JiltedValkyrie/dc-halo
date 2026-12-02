@@ -25,7 +25,7 @@ class EffectsFloor(unittest.TestCase):
         self.assertIn("if (!src || !(DCE_MULTIPLAYER || firefight_mode)) return src;", self.gate)
 
     def test_forced_values(self):
-        for line in ("dst->particles = p->particles; dst->vehicle_particles = p->vehicle_particles; dst->shader_water = p->shader_water;",
+        for line in ("dst->particles = p->particles; dst->vehicle_particles = p->vehicle_particles;",
                      "dst->crt_filter = VIDEO_CRT_OFF; dst->eye_adapt = 0;",
                      "dst->fx_bloom_on = dst->fx_rays_on = 0; dst->fx_vig = dst->fx_grain = 0;"):
             self.assertIn(line, self.gate)

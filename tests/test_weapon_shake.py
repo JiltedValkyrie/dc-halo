@@ -33,8 +33,8 @@ class Pins(unittest.TestCase):
     def test_menu_row_and_notes(self):
         h, c, d = read("src/menu.h"), read("src/menu.c"), read("src/menu_draw.c")
         self.assertIn("CROW_RUMBLE, CROW_HEARTBEAT, CROW_REMAP", h)   # #197: WEAPON SHAKE no longer on CONTROLS (HEARTBEAT sits after RUMBLE STRENGTH, F-RUMBLE-HEARTBEAT)
-        self.assertIn("VROW_SHADER_WATER, VROW_WEAPON_SHAKE", h)
-        self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_WEAPON_SHAKE, VROW_FILTER },", c)   # #197 (Gouache): VIDEO > EFFECTS; FILTER after it since 2026-11-13
+        self.assertIn("VROW_TEXTURE_FILTER, /* SHADERS: */ VROW_WEAPON_SHAKE", h)
+        self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_WEAPON_SHAKE, VROW_FILTER },", c)   # #197 (Gouache): VIDEO > EFFECTS; FILTER after it since 2026-11-13
         self.assertIn("int weapon_shake;", h)
         self.assertIn('"RUMBLE STRENGTH", "HEARTBEAT", "REMAP CONTROLS"', d)
         self.assertIn('*label = "WEAPON SHAKE";', d)

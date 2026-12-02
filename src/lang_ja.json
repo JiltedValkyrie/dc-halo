@@ -542,10 +542,6 @@
    "tr": "Forerunner の塔、階段、甲板のある浜辺。"
   },
   {
-   "text": "A busier moving surface.",
-   "tr": "動きの多い床。"
-  },
-  {
    "text": "A clean picture.",
    "tr": "すっきりした映像。"
   },
@@ -4657,10 +4653,6 @@
   {
    "text": "WARNING! This difficulty loses your saved progress on this level.",
    "tr": "警告! この難易度ではこのステージの保存進行が失われる。"
-  },
-  {
-   "text": "WATER RIPPLES",
-   "tr": "水面の波紋"
   },
   {
    "text": "WEAPON SET",

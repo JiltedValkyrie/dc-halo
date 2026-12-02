@@ -292,7 +292,7 @@ int menu_fx_row_forced(int row) {   /* #354 (her order 2026-11-14): see menu.h; 
     if (!menu_match_fx_off) return 0;
 #endif
     switch (row) {
-        case VROW_PARTICLES: case VROW_VEHICLE_PARTICLES: case VROW_SHADER_WATER: case VROW_FILTER: case VROW_EYE_ADAPT: case VROW_BRIGHTNESS: case VROW_CONTRAST: case VROW_OBJECT_SHADOWS:   /* OBJECT SHADOWS: the foot cones in a match (level.c video_live) */
+        case VROW_PARTICLES: case VROW_VEHICLE_PARTICLES: case VROW_FILTER: case VROW_EYE_ADAPT: case VROW_BRIGHTNESS: case VROW_CONTRAST: case VROW_OBJECT_SHADOWS:   /* OBJECT SHADOWS: the foot cones in a match (level.c video_live) */
 #if PVR_FX_SUBSET
         case VROW_BLOOM_ON: case VROW_GODRAYS_ON: case VROW_FX_VIG: case VROW_FX_GRAIN: case VROW_DIFFRACTION: case VROW_NORMAL_MAPS:
 #endif
@@ -349,9 +349,9 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_REFLECTION_DISTANCE },
     { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL },   /* OBJECT LIGHTING back (her order 2026-11-18, #437) */
 #if SHADERS_TEST
-    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_SHADER_WATER_Z, VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE, VROW_WEAPON_SHAKE, VROW_FILTER },
+    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE, VROW_WEAPON_SHAKE, VROW_FILTER },
 #else
-    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_WEAPON_SHAKE, VROW_FILTER },   /* WEAPON SHAKE: #197, from CONTROLS; FILTER last (her order 2026-11-13, from DISPLAY) */
+    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_WEAPON_SHAKE, VROW_FILTER },   /* WEAPON SHAKE: #197, from CONTROLS; FILTER last (her order 2026-11-13, from DISPLAY) */
 #endif
     { VROW_DEBUG_INFO, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_MEMLOG, VROW_DEBUG_SERIAL, VROW_DEBUG_UPFAILS, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_LADDER XF_INFO_ROWS },   /* INFO (+ FAST CACHE WRITES on a PARITYTEST image) */
     { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS },   /* RENDER */
@@ -362,9 +362,9 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_SKULL_GRUNT, VROW_SKULL_ALL },   /* SKULLS (off in a match, greyed) */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3, 4, 4, 8, 7 + XF_INFO_N, 2, 8, 8, 9, 6, 2 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3, 4, 4, 6, 7 + XF_INFO_N, 2, 8, 8, 9, 6, 2 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3, 4, 4, 5, 7 + XF_INFO_N, 2, 8, 8, 9, 6, 2 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3, 4, 4, 4, 7 + XF_INFO_N, 2, 8, 8, 9, 6, 2 };
 #endif
 #else
 #if PVR_FX_LIVE
@@ -389,9 +389,9 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_DRAW_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_REFLECTION_DISTANCE },
     { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE },   /* OBJECT LIGHTING back (her order 2026-11-18, #437: she had removed the row 2026-11-12) */
 #if SHADERS_TEST
-    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_SHADER_GRASS, VROW_SHADER_SNOW, VROW_SHADER_WATER_Z, VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE, VROW_WEAPON_SHAKE, VROW_FILTER },
+    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE, VROW_WEAPON_SHAKE, VROW_FILTER },
 #else
-    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_WEAPON_SHAKE PVR_FX_EFFECTS_ROWS, VROW_FILTER },   /* WEAPON SHAKE: #197, from CONTROLS; BLOOM and GODRAYS (On / Off, the SH4DER subset); EYE ADAPT moved to CAMERA; FILTER last (her order 2026-11-13, from DISPLAY) */
+    { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_WEAPON_SHAKE PVR_FX_EFFECTS_ROWS, VROW_FILTER },   /* WEAPON SHAKE: #197, from CONTROLS; BLOOM and GODRAYS (On / Off, the SH4DER subset); EYE ADAPT moved to CAMERA; FILTER last (her order 2026-11-13, from DISPLAY) */
 #endif
     { VROW_DEBUG_INFO, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_MEMLOG, VROW_DEBUG_SERIAL, VROW_DEBUG_UPFAILS, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_LADDER, VROW_DEBUG_ENEMY_CAP, VROW_DEBUG_ENEMY_FADE XF_INFO_ROWS },   /* INFO (#265 the two enemy test rows; + FAST CACHE WRITES on a PARITYTEST image) */
     { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_GRENADE_FLEE,   /* RENDER (FLASHLIGHT SENSITIVITY moved to OBJECTS, a release row since HALOCFG v43; GRENADE FLEE #122) */
@@ -405,9 +405,9 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_SKULL_GRUNT, VROW_SKULL_ALL },   /* SKULLS */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3 + PVR_FX_CAMERA_N, 5, 6, 10, 9 + XF_INFO_N, 11, 11, 10, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* SKULLS: GRUNT + ALL SKULLS (#473); the test image's EFFECTS has no BLOOM / GODRAYS rows (10 + 2 fits VIDEO_TAB_MAX_ROWS) */
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3 + PVR_FX_CAMERA_N, 5, 6, 6, 9 + XF_INFO_N, 11, 11, 10, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* SKULLS: GRUNT + ALL SKULLS (#473); the test image's EFFECTS has no BLOOM / GODRAYS rows (10 + 2 fits VIDEO_TAB_MAX_ROWS) */
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3 + PVR_FX_CAMERA_N, 5, 6, 5 + PVR_FX_EFFECTS_N, 9 + XF_INFO_N, 11, 11, 11, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* FILTER: DISPLAY 9 -> 8, EFFECTS +1 (her order 2026-11-13) */
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3 + PVR_FX_CAMERA_N, 5, 6, 4 + PVR_FX_EFFECTS_N, 9 + XF_INFO_N, 11, 11, 11, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* FILTER: DISPLAY 9 -> 8, EFFECTS +1 (her order 2026-11-13) */
 #endif
 #endif
 const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_WEAPONS, VIDEO_LIGHTING_LIGHTS_FULL };   /* ROOM LIGHTS, ROOM + WEAPONS, FULL LIGHTING (#437) */
@@ -448,24 +448,24 @@ const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT] = { 6.0f,
  * sheen on the nearest 8 enemies (level.c MATCAP_SHEEN_NEAREST) and the cutscene 512 px maps for the main characters only (hero512.h). DETAIL DISTANCE stays 49 m and
  * ANTI-ALIASING stays 2X (her word: she is CPU bound). Performance unchanged. A save of the old Balanced takes the new one (settings.c settings_unpack). */
 const video_preset_t video_presets[VIDEO_PRESETS] = {
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_DYNAMIC_STRONG, VIDEO_OBJECT_DYNAMIC, 0, 1, VIDEO_DETAIL_DISTANCE_PERFORMANCE, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_LIGHTMAP, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 0, 1, 0 PVR_FX_PRESET(0) },   /* OBJECT DISTANCE 16 wu (her decision 2026-10-27; 24 wu before): enemies past it hid until #265 (level.c ENEMY HIDE: the hide reach is ENEMY_FADE_WU now, at every OBJECT DISTANCE) */
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_DYNAMIC_STRONG, VIDEO_OBJECT_DYNAMIC, 0, 1, VIDEO_DETAIL_DISTANCE_PERFORMANCE, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_LIGHTMAP, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 1, 0 PVR_FX_PRESET(0) },   /* OBJECT DISTANCE 16 wu (her decision 2026-10-27; 24 wu before): enemies past it hid until #265 (level.c ENEMY HIDE: the hide reach is ENEMY_FADE_WU now, at every OBJECT DISTANCE) */
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_OBJECT_DETAIL_DEFAULT, VIDEO_PARTICLE_BALANCED, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
       VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_BALANCED, VIDEO_SHADOW_DEFAULT, VIDEO_REFLECTION_BALANCED, VIDEO_AA_2X,
-      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_BALANCED, VIDEO_CUT_DEFAULT, 1, VIDEO_WATER_BALANCED, 1, 0 PVR_FX_PRESET_QUIET },   /* #333: BLOOM / GODRAYS OFF (her b6); settings diet: VEHICLE PARTICLES 50 % */
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_DYNAMIC, 2, 1, 6, 3, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_WEAPONS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, VIDEO_WATER_RIPPLE_STEPS, 1, 0 PVR_FX_PRESET_FIDELITY },   /* #437: no preset sets FULL LIGHTING; her spec 2026-11-20: Fidelity is a preset again */
-    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_DYNAMIC, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_WEAPONS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, VIDEO_WATER_RIPPLE_STEPS, 1, 0 PVR_FX_PRESET_FIDELITY },   /* FAR PROPS: ON in every preset (user 2026-10-29, approved ON everywhere) */
+      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_BALANCED, VIDEO_CUT_DEFAULT, 1, 1, 0 PVR_FX_PRESET_QUIET },   /* #333: BLOOM / GODRAYS OFF (her b6); settings diet: VEHICLE PARTICLES 50 % */
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_DYNAMIC, 2, 1, 6, 3, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_WEAPONS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, 1, 0 PVR_FX_PRESET_FIDELITY },   /* #437: no preset sets FULL LIGHTING; her spec 2026-11-20: Fidelity is a preset again */
+    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_DYNAMIC, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_WEAPONS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, 1, 0 PVR_FX_PRESET_FIDELITY },   /* FAR PROPS: ON in every preset (user 2026-10-29, approved ON everywhere) */
 };
 
 /* #333: the four rows as they were before her b6 orders (HALOCFG v43, 2026-11-12): settings_unpack reads an older save against them (video_presets_saved), so a save
  * keeps what it stored and its old steps see the preset it was; a stored old Performance / Balanced then reads CUSTOM. */
 /* Balanced's OBJECT SHADOWS is the literal ROCKFORT LOW (VIDEO_SHADOW_FOGGY_HILL), never VIDEO_SHADOW_DEFAULT (2026-12-02, F-SHADOW-MAP-REMOVE): a history row must hold a value menu_sanitize keeps (settings_unpack runs it before the preset steps), or no old save can match it; it is also what that version stored */
 static const video_preset_t video_presets_v43[VIDEO_PRESETS] = {
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, VIDEO_OBJECT_PERFORMANCE, 0, 1, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_LIGHTMAP, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 0, 1, 0 PVR_FX_PRESET(0) },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, VIDEO_OBJECT_PERFORMANCE, 0, 1, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_LIGHTMAP, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 1, 0 PVR_FX_PRESET(0) },
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DEFAULT, VIDEO_OBJECT_DETAIL_DEFAULT, VIDEO_PARTICLE_BALANCED, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
       VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_BALANCED, VIDEO_SHADOW_FOGGY_HILL, VIDEO_REFLECTION_BALANCED, VIDEO_AA_2X,
-      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT, 1, VIDEO_WATER_BALANCED, 1, 1 PVR_FX_PRESET(1) },
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_BALANCED, 2, 1, 6, 3, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_BALANCED, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, VIDEO_WATER_RIPPLE_STEPS, 1, 1 PVR_FX_PRESET(1) },
-    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_BALANCED, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, VIDEO_WATER_RIPPLE_STEPS, 1, 1 PVR_FX_PRESET(1) },
+      VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT, 1, 1, 1 PVR_FX_PRESET(1) },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_FIDELITY, VIDEO_OBJECT_BALANCED, 2, 1, 6, 3, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_BALANCED, VIDEO_SHADOW_FOGGY_HILL_HIGH, 2, VIDEO_AA_2X, 2, 1, VIDEO_VEH_FIDELITY, 2, 1, 1, 1 PVR_FX_PRESET(1) },
+    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_SHINE_LOCK_WALL, VIDEO_SHINE_LOCK_VEHICLE, VIDEO_SHINE_LOCK_ARMOUR, VIDEO_LIGHTING_BALANCED, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, 1, 1 PVR_FX_PRESET(1) },
 };
 const video_preset_t *video_preset_rows = video_presets;
 void video_presets_saved(int old) { video_preset_rows = old ? video_presets_v43 : video_presets; }
@@ -485,7 +485,7 @@ static int video_preset_match_n(const video_t *v, int ignore_res, int count) {
             v->reflection_distance == p->reflection_distance && (ignore_res == 2 || wide || v->anti_aliasing == p->anti_aliasing) && v->armour_detail == p->armour_detail &&
             (v->vehicle_particles == VIDEO_VEH_ANY || v->vehicle_particles == p->vehicle_particles) &&
             (v->cutscene_detail == VIDEO_CUT_ANY || v->cutscene_detail == p->cutscene_detail) &&   /* ANY: an old save mid-migration (settings_unpack) */
-            (v->shader_water == VIDEO_WATER_ANY || v->shader_water == p->shader_water) && v->texture_filter == p->texture_filter &&
+            v->texture_filter == p->texture_filter &&
             1   /* #218 EYE ADAPT: no row any more (her order 2026-11-20), not a quality knob: every preset matches whatever the value */
 #if PVR_FX_SUBSET
             && (v->fx_bloom_on == VIDEO_EYE_ANY || v->fx_bloom_on == p->fx_bloom_on) && (v->fx_rays_on == VIDEO_EYE_ANY || v->fx_rays_on == p->fx_rays_on)   /* BLOOM / GODRAYS: QUALITY knobs (her spec 2026-11-12) */
@@ -527,7 +527,6 @@ void video_apply_preset(video_t *v, int preset) {
     v->anti_aliasing = p->anti_aliasing;
     v->armour_detail = p->armour_detail;
     v->vehicle_particles = p->vehicle_particles;
-    v->shader_water = p->shader_water;
     v->texture_filter = p->texture_filter;
     v->eye_adapt = 0;   /* #218: no row, always OFF (her order 2026-11-20), whatever an old preset table holds */
 #if PVR_FX_SUBSET
@@ -927,12 +926,8 @@ void menu_sanitize(menu_t *m) {
     m->video.far_props = m->video.far_props != 0;
     if (m->video.vehicle_particles != VIDEO_VEH_ANY) m->video.vehicle_particles = clamp(m->video.vehicle_particles, 0, VIDEO_VEHICLE_PARTICLE_COUNT - 1);
     m->video.age = clamp(m->video.age, 0, VIDEO_AGE_MAX);
-    m->video.shader_water = clamp(m->video.shader_water, 0, VIDEO_WATER_RIPPLE_STEPS);
     if (m->video.eye_adapt != VIDEO_EYE_ANY) m->video.eye_adapt = m->video.eye_adapt != 0;   /* #218 */
 #if SHADERS_TEST
-    m->video.shader_grass = clamp(m->video.shader_grass, 0, VIDEO_GRASS_VALUES - 1);
-    m->video.shader_snow = clamp(m->video.shader_snow, 0, VIDEO_SNOW_VALUES - 1);
-    m->video.shader_water_z = clamp(m->video.shader_water_z, 0, VIDEO_WATER_Z_VALUES - 1);
     m->video.shader_force_detail = clamp(m->video.shader_force_detail, 0, VIDEO_FORCE_DETAIL_VALUES - 1);
     m->video.shader_detail_fade = m->video.shader_detail_fade != 0;
 #endif
@@ -1053,11 +1048,7 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_OBJECT_LIGHTING: return ends_at(video_lighting_pos(v), VIDEO_LIGHTING_MENU);
         case VROW_OBJECT_SHADOWS: return ends_at(video_shadow_pos(v), VIDEO_SHADOW_MENU);
         case VROW_AGE: return ends_at(v->age, VIDEO_AGE_MAX + 1);
-        case VROW_SHADER_WATER: return ends_at(v->shader_water, VIDEO_WATER_RIPPLE_STEPS + 1);
 #if SHADERS_TEST
-        case VROW_SHADER_GRASS: return ends_at(v->shader_grass, VIDEO_GRASS_VALUES);
-        case VROW_SHADER_SNOW: return ends_at(v->shader_snow, VIDEO_SNOW_VALUES);
-        case VROW_SHADER_WATER_Z: return ends_at(v->shader_water_z, VIDEO_WATER_Z_VALUES);
         case VROW_SHADER_FORCE_DETAIL: return ends_at(v->shader_force_detail, VIDEO_FORCE_DETAIL_VALUES);
         case VROW_SHADER_DETAIL_FADE: return ends_at(v->shader_detail_fade, 2);
 #endif
@@ -1160,7 +1151,7 @@ static void video_request(menu_t *m, const video_t *next, int xtreme) {
 static void video_restore(menu_t *m) {
     { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.hud_size = 0; pending.age = VIDEO_AGE_DEFAULT; pending.frame_rate = VIDEO_FPS_CAP30; pending.crt_filter = VIDEO_CRT_OFF; pending.grade_brightness = VIDEO_GRADE_BRIGHTNESS_DEFAULT; pending.grade_contrast = VIDEO_GRADE_CONTRAST_DEFAULT;
 #if SHADERS_TEST
-      pending.shader_grass = 0; pending.shader_snow = 0; pending.shader_water_z = 0; pending.shader_force_detail = 0; pending.shader_detail_fade = 0;
+      pending.shader_force_detail = 0; pending.shader_detail_fade = 0;
 #endif
       video_apply_preset(&pending, VIDEO_PRESET_DEFAULT); video_request(m, &pending, 0); }
     m->weapon_shake = 1;   /* #197: WEAPON SHAKE sits on EFFECTS now; no preset sets it */
@@ -2813,19 +2804,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 } else m->video.age = m->video.age ? VIDEO_AGE_OFF : VIDEO_AGE_DEFAULT;
                 break;
             }
-            case VROW_SHADER_WATER:
-                if (!step_option(&m->video.shader_water, VIDEO_WATER_RIPPLE_STEPS + 1, movement, accept)) return MENU_SILENT;
-                break;
 #if SHADERS_TEST
-            case VROW_SHADER_GRASS:
-                if (!step_option(&m->video.shader_grass, VIDEO_GRASS_VALUES, movement, accept)) return MENU_SILENT;
-                break;
-            case VROW_SHADER_SNOW:
-                if (!step_option(&m->video.shader_snow, VIDEO_SNOW_VALUES, movement, accept)) return MENU_SILENT;
-                break;
-            case VROW_SHADER_WATER_Z:
-                if (!step_option(&m->video.shader_water_z, VIDEO_WATER_Z_VALUES, movement, accept)) return MENU_SILENT;
-                break;
             case VROW_SHADER_FORCE_DETAIL:
                 if (!step_option(&m->video.shader_force_detail, VIDEO_FORCE_DETAIL_VALUES, movement, accept)) return MENU_SILENT;
                 break;

@@ -606,11 +606,7 @@ static inline void gallery_video_profile(video_t *out, const video_t *player) {
     v.object_detail = VIDEO_OBJECT_XTREME;                                    /* OBJECTS: XTREME (Halo's best LOD the paks hold) */
     v.object_lighting = VIDEO_LIGHTING_LIGHTS_FULL;                           /* OBJECTS: MAX (ROOM + ALL LAMPS) */
     v.object_shadows = VIDEO_SHADOW_FOGGY_HILL_HIGH;                        /* OBJECTS: FOGGY HILL (HIGH), the viewer's fixed shadow (GALLERY_SHADOW_DEFAULT) */
-    v.shader_water = 0;
 #if SHADERS_TEST
-    v.shader_grass = 0;
-    v.shader_snow = 0;
-    v.shader_water_z = 0;
     v.shader_force_detail = v.shader_detail_fade = 0;
 #endif
     v.texture_filter = VIDEO_TF_PLAIN;   /* the viewer sets its own bias per pass (gallery_mip_bias): no TEXTURE FILTER bias, no point sampling */

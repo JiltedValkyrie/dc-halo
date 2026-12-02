@@ -129,17 +129,12 @@ typedef struct {
     int campaign_fov;     /* Horizontal degrees, 40..90. Campaign gameplay only; HALOCFG byte 324. */
     int frame_rate;       /* FRAME RATE (VIDEO_FPS_*): 0 = 30 CAP (the default, OpenCE's rate), 1 = UNCAPPED. Not a QUALITY knob (no preset sets it). HALOCFG v34: byte 319 bit 7. level.c video_apply_options -> frame_pace.h */
 #if SHADERS_TEST
-    int shader_grass;     /* GRASS near_ground.h NG_GRASS_*: one value, the two blades never together. v41 byte 327; the PT value applies from the next level load. Not a QUALITY knob */
-    int shader_snow;      /* SNOW 0 OFF, 1, 2 layers (NG_SNOW_VALUES): v41 byte 328. Not a QUALITY knob */
-    int shader_water_z;   /* WATER DEPTH TEST (F-WATER-ZFIGHT) level.c WATER_Z_*: this session only, no save byte */
     int shader_force_detail, shader_detail_fade;   /* FORCE DETAIL, DETAIL FADE (F-DYNAMIC-RECOVERY): this session only, no save byte */
 #endif
     int texture_filter;   /* TEXTURE FILTER (VIDEO_TF_*, her order 2026-11-27; the old MIP BIAS field): OFF point samples the world and the models (mip bias 1.00); BILINEAR is the filter and the 0.75 mip D-adjust
                            * every image has had since 2026-11-02 (her call, release 0.5.5); FAKE AF (the default) keeps 0.75 on the models and gives each world chunk a bias by its slope to the eye (sh4der_fakeaf.h
                            * faf_bias_code, level.c tf_chunk_code): never under 0.75 facing, sharper at a grazing angle. FAKE AF in all four presets. HALOCFG byte 370 (bit 7 = written), live (level.c video_apply_options,
                            * the pause menu's resume); an older save reads byte 327 bit 3 (1.00) as BILINEAR, else FAKE AF. VIDEO_TF_PLAIN: the gallery's own value, no row, never saved */
-    int shader_water;     /* WATER RIPPLES 0..VIDEO_WATER_RIPPLE_STEPS (0 = OFF, 25 % a step; her ask 2026-11-01): HALOCFG v41 byte 326. A QUALITY knob since v43 (Performance and Balanced OFF,
-                           * Fidelity and Xtreme 100 %); VIDEO_WATER_ANY is settings_unpack's wildcard while it migrates an older save */
     int age;              /* AGE 0..99 (0 = OFF; user 2026-10-22, "the DOA2 age slider"): a GENERAL intensity setting, stored in its own byte (HALOCFG v38); today it drives
                            * CHEST MOTION (secondary_motion.h age_to_chest, level.c jig_prepare). Default 30. Not a QUALITY knob: no preset sets it and changing it never reads CUSTOM */
     int vehicle_particles;   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE, her ruling 2026-10-25): index into video_vehicle_particle_pct[], the share of OpenCE's particles the vehicles' effects make (tyre dust and spray, damage smoke
@@ -375,9 +370,9 @@ typedef enum {
     VROW_DRAW_DISTANCE, VROW_DETAIL_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS,              /* WORLD */
     VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE, /* OBJECTS: the CHEST MOTION row (AGE) */
     VROW_WALL_REFLECTIONS, VROW_REFLECTION_DISTANCE, VROW_VEHICLE_REFLECTIONS, VROW_ARMOUR_REFLECTIONS, /* REFLECTIONS */
-    VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING, VROW_TEXTURE_FILTER, /* SHADERS: */ VROW_SHADER_WATER, VROW_WEAPON_SHAKE /* #197: menu_t weapon_shake, not a video_t value */,
+    VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_FLASHLIGHT, VROW_ANTI_ALIASING, VROW_TEXTURE_FILTER, /* SHADERS: */ VROW_WEAPON_SHAKE /* #197: menu_t weapon_shake, not a video_t value */,
 #if SHADERS_TEST
-    VROW_SHADER_GRASS, VROW_SHADER_SNOW, VROW_SHADER_WATER_Z, VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE,
+    VROW_SHADER_FORCE_DETAIL, VROW_SHADER_DETAIL_FADE,
 #endif
                                                      /* EFFECTS */
     VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_UPFAILS,                                                                /* DEBUG (dev images only) */
@@ -406,20 +401,13 @@ typedef enum {
 #define VIDEO_TAB_MAX_ROWS 11   /* DEBUG > RENDER: 11 rows with the lamp rows (F-LIGHT-MODES); DISPLAY has 9, CAMERA 3 */
 #endif
 #if SHADERS_TEST
-#define VIDEO_GRASS_VALUES 3   /* near_ground.h NG_GRASS_VALUES */
-#define VIDEO_SNOW_VALUES 3    /* near_ground.h NG_SNOW_VALUES */
-#define VIDEO_WATER_Z_VALUES 4
 #define VIDEO_FORCE_DETAIL_VALUES 6   /* OFF, then video_force_detail wu */
 #define VROW_SHADER_LAST VROW_SHADER_DETAIL_FADE
-#else
-#define VROW_SHADER_LAST VROW_SHADER_WATER
 #endif
-#define VIDEO_WATER_RIPPLE_STEPS 4   /* WATER RIPPLES: OFF, then 25 % a step (level.c water_ripple_step) */
 #define VIDEO_FOV_MIN 40
 #define VIDEO_FOV_MAX 90
 #define VIDEO_FOV_ANY (-1)
 static inline int video_preset_fov(int preset) { return preset == 3 ? 70 : 60; }   /* VIDEO_PRESET_XTREME 70, the others 60 (HALOCFG v43: Fidelity was 70) */
-#define VIDEO_WATER_ANY (-1)
 #define VIDEO_EYE_ANY (-1)   /* #218 EYE ADAPT: settings_unpack's wildcard for a save without it (never a value the menu holds) */
 /* Balanced's own values (her word 2026-11-10, HALOCFG v44 note in menu.c video_presets). The *_DEFAULT macros above stay: they are the
  * fallback for an unset value (level.c video_option) and the v42 table. */
@@ -427,7 +415,6 @@ static inline int video_preset_fov(int preset) { return preset == 3 ? 70 : 60; }
 #define VIDEO_REFLECTION_BALANCED 1   /* 7.2 wu = 22 m (settings diet 2026-11-15; 9 wu = 27 m before, 12 wu before that) */
 #define VIDEO_VEH_BALANCED 2          /* VEHICLE PARTICLES 50 % (settings diet 2026-11-15; VIDEO_VEH_DEFAULT 70 % before, kept for the older rows) */
 #define VIDEO_LIGHTING_BALANCED VIDEO_LIGHTING_WEAPONS   /* ROOM + WEAPONS (#437, her b6 real-hardware ask; FULL before, #282); Fidelity and Xtreme too, Performance ROOM LIGHTS; no preset is FULL */
-#define VIDEO_WATER_BALANCED 1        /* 25 % (OFF before) */
 #define VIDEO_LOOK_DIAG_PCT(step) (50 + 25 * (step))   /* #266 b3 LOOK DIAGONAL: the row's percent; aim.h AIM_LOOK_DIAG_K 0.5 + step x AIM_LOOK_DIAG_STEP 0.25 (tests/test_look_square.py pins both) */
 #define VIDEO_FPS_CAP30 0
 #define VIDEO_FPS_UNCAPPED 1
@@ -651,7 +638,7 @@ extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];  
 #define VIDEO_PRESET_XTREME 3
 typedef struct { int res_index, draw_distance, object_detail, particles, flash_objects, detail_distance, bump_distance,
                  reflection_environment, reflection_vehicles, reflection_armour, object_lighting, object_shadows,
-                 reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles, cutscene_detail, far_props, shader_water, texture_filter, eye_adapt;
+                 reflection_distance, anti_aliasing, object_distance, armour_detail, vehicle_particles, cutscene_detail, far_props, texture_filter, eye_adapt;
 #if PVR_FX_SUBSET
                  int fx_bloom_on, fx_rays_on, fx_lens_off, fx_normal, fx_diffraction;   /* BLOOM / GODRAYS: QUALITY knobs since her spec 2026-11-12 (OFF on Performance and, #333, Balanced; ON on the old Fidelity / Xtreme rows); fx_lens_off: VIGNETTE and GRAIN must be OFF too (Performance, #311: no full-screen layer at all) */
 #endif

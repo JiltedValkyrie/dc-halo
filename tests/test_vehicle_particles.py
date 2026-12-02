@@ -61,8 +61,8 @@ class Wiring(unittest.TestCase):
             self.assertNotIn(word, density)
 
     def test_the_row_is_on_effects_and_the_byte_is_free(self):
-        self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_WEAPON_SHAKE, VROW_FILTER },", self.menu_c)
-        self.assertIn("const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3 + PVR_FX_CAMERA_N, 5, 6, 5 + PVR_FX_EFFECTS_N, 9 + XF_INFO_N, 11, 11, 11, 9, 6, PVR_FX_TAB_COUNTS 2 };", self.menu_c)   # INFO + XF_INFO_N: FAST CACHE WRITES on a PARITYTEST image (#438 / #436)   # AI 7 -> 9: AI FAST COLL (1a128a4b), AI HENS EYES (a0f7fda6)   # SKULLS 2: GRUNT + ALL SKULLS (#473, 3c77c4f9)   # INFO 9: #265 FAR ENEMY CAP, ENEMY FADE START   # RENDER 11: the flashlight rows (F-FLASH-TUNE) and the two lamp rows (F-LIGHT-MODES)   # DISPLAY 10 since HUD SIZE (#234)   # EFFECTS 7 since BRIGHTNESS / CONTRAST (5 with EYE ADAPT, #218)   # DISTANCE 5 (F-BUMP-REMOVE: the BUMP MAP row is gone); COMPARE 9 (KEEP ACROSS BSP, F142); TOOLS was 9 then, 11 now (index 8), and the 7 after it is the AI tab (9972dcbf: the BSP CHUNKS row; it was 6) (HIDE GRAV LIFT, GIVE OVER SHIELD, GIVE CAMO before UPFAILS, the last row); WORLD 5: FAR PROPS row; OBJECTS 7 since the AUTO FLASHLIGHT row went (#276, 2026-11-11; menu_test pins both)
+        self.assertIn("{ VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_WEAPON_SHAKE, VROW_FILTER },", self.menu_c)
+        self.assertIn("const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3 + PVR_FX_CAMERA_N, 5, 6, 4 + PVR_FX_EFFECTS_N, 9 + XF_INFO_N, 11, 11, 11, 9, 6, PVR_FX_TAB_COUNTS 2 };", self.menu_c)   # INFO + XF_INFO_N: FAST CACHE WRITES on a PARITYTEST image (#438 / #436)   # AI 7 -> 9: AI FAST COLL (1a128a4b), AI HENS EYES (a0f7fda6)   # SKULLS 2: GRUNT + ALL SKULLS (#473, 3c77c4f9)   # INFO 9: #265 FAR ENEMY CAP, ENEMY FADE START   # RENDER 11: the flashlight rows (F-FLASH-TUNE) and the two lamp rows (F-LIGHT-MODES)   # DISPLAY 10 since HUD SIZE (#234)   # EFFECTS 7 since BRIGHTNESS / CONTRAST (5 with EYE ADAPT, #218); 4 + PVR_FX_EFFECTS_N since WATER RIPPLES went (2026-12-02)   # DISTANCE 5 (F-BUMP-REMOVE: the BUMP MAP row is gone); COMPARE 9 (KEEP ACROSS BSP, F142); TOOLS was 9 then, 11 now (index 8), and the 7 after it is the AI tab (9972dcbf: the BSP CHUNKS row; it was 6) (HIDE GRAV LIFT, GIVE OVER SHIELD, GIVE CAMO before UPFAILS, the last row); WORLD 5: FAR PROPS row; OBJECTS 7 since the AUTO FLASHLIGHT row went (#276, 2026-11-11; menu_test pins both)
         settings = source("src/settings.c")
         self.assertIn("bits 3-6: VEHICLE PARTICLES + 1", settings)
         self.assertIn("const int stored = version >= 38 ? data[VIDEO_MORE_AT + 15] >> 3 & 15 : 0;", settings)
@@ -72,10 +72,10 @@ class Wiring(unittest.TestCase):
     def test_readme_and_controls_say_the_same_table(self):
         readme, controls = source("docs/GAME_GUIDE.md"), source("docs/CONTROLS.md")
         self.assertIn("| Vehicle particles (the vehicles' own dust, spray, smoke, fire and exhaust, as a share of Halo's count) | 50% | 50% |", readme)
-        self.assertIn("| EFFECTS | Particles, Vehicle particles, Water ripples, Weapon shake, Bloom (On / Off, off by default), Godrays (On / Off, off by default), Filter (test images also: Grass, Snow) |", readme)   # #333
+        self.assertIn("| EFFECTS | Particles, Vehicle particles, Weapon shake, Bloom (On / Off, off by default), Godrays (On / Off, off by default), Filter |", readme)   # #333
         self.assertIn("| Vehicle particles | 25, 40, 50, 60, 70, 80, 90, 100 % |", readme)
         self.assertIn("  | Vehicle particles | 50% | 50% |", controls)
-        self.assertIn("| EFFECTS | Particles, Vehicle particles, Water ripples (OFF, 25 / 50 / 75 / 100 %", controls)
+        self.assertIn("| EFFECTS | Particles, Vehicle particles, Weapon shake", controls)
         self.assertIn("**Vehicle particles** (Halo: DCE DEPARTURE", controls)
         # the in-game hint says what the row does, in the HUD's capitals
         draw = source("src/menu_draw.c")

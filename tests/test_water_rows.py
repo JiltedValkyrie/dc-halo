@@ -1,4 +1,6 @@
-"""WATER RIPPLES: the packed rows (tests/water_rows_test.c) and the wiring: default OFF, in no preset, HALOCFG byte 326."""
+"""WATER RIPPLES, GRASS and SNOW were removed 2026-12-02 (F-WATER-RIPPLES / F-NEAR-GROUND: the rows, the preset column, the save bytes and the draw code; src/water_rows.h and
+src/near_ground.h stay on disk, the bake still writes the water rows). Their tests are retired (skipped, not deleted): tests/water_rows_test.c, tests/near_ground_test.c.
+Kept: the SHADERS_TEST=1 build of menu_test.c and settings_test.c (the test image still has FORCE DETAIL / DETAIL FADE)."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -24,13 +26,18 @@ SHADERS = {
 }
 
 
+RETIRED = "F-WATER-RIPPLES / F-NEAR-GROUND removed 2026-12-02"
+
+
 class WaterRows(unittest.TestCase):
+    @unittest.skip(RETIRED)
     def test_rows(self):
         with tempfile.TemporaryDirectory() as d:
             exe = str(Path(d) / "water_rows_test.exe")
             subprocess.run(["gcc", "-std=gnu11", "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), str(ROOT / "tests/water_rows_test.c"), "-o", exe, "-lm"], check=True, capture_output=True)
             self.assertEqual(subprocess.run([exe], capture_output=True).returncode, 0)
 
+    @unittest.skip(RETIRED)
     def test_picks_and_pack(self):
         import convert_bsp as cb
         for name, (r, pick) in SHADERS.items():
@@ -44,6 +51,7 @@ class WaterRows(unittest.TestCase):
         fronta = struct.unpack("<5I", cb.water_rows_pack(SHADERS["a30 river_fronta"][0]))
         self.assertEqual((fronta[4] & 15, (fronta[4] >> 4) & 15), (1, 1))   # rows 1 + 2, not row 0's repeats 2
 
+    @unittest.skip(RETIRED)
     def test_bad_rows_fail_the_bake(self):
         import convert_bsp as cb
         with self.assertRaises(ValueError):
@@ -52,6 +60,7 @@ class WaterRows(unittest.TestCase):
             cb.water_rows_pack(rows((.3, .3, .3, .3), (.03, .02, .05, .025), repeats=(16, 1, 1, 1)))
         self.assertIsNone(cb.water_rows_pack([]))
 
+    @unittest.skip(RETIRED)
     def test_other_shaders_keep_their_bytes(self):
         import convert_bsp as cb
         self.assertIsNone(cb.water_rows_of(None))
@@ -60,6 +69,7 @@ class WaterRows(unittest.TestCase):
             tag = object()
         self.assertIsNone(cb.water_rows_of(S()))
 
+    @unittest.skip(RETIRED)
     def test_near_ground(self):
         with tempfile.TemporaryDirectory() as d:
             exe = str(Path(d) / "near_ground_test.exe")
@@ -91,13 +101,14 @@ class WaterRows(unittest.TestCase):
         self.assertEqual(menu_h.count("int shader_grass;"), 1)   # one value: the two blades cannot be on together
 
     def test_the_test_image_builds_pass(self):
-        """SHADERS_TEST=1: the menu and the save with the GRASS and SNOW rows."""
+        """SHADERS_TEST=1: the menu and the save of the test image (FORCE DETAIL, DETAIL FADE rows)."""
         for test, sources in (("menu_test.c", ["menu.c", "lang.c", "controls.c", "map.c"]), ("settings_test.c", ["settings.c", "menu.c", "lang.c", "controls.c", "map.c"])):
             with tempfile.TemporaryDirectory() as d:
                 exe = str(Path(d) / "t.exe")
                 subprocess.run(["gcc", "-std=c11", "-DSHADERS_TEST=1", "-include", str(ROOT / "tests/host_no_dialogs.h"), "-I", str(ROOT / "src"), "-I", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "third_party/sh4der-core/include"), str(ROOT / "tests" / test), *[str(ROOT / "src" / s) for s in sources], "-o", exe], check=True, capture_output=True)
                 self.assertEqual(subprocess.run([exe], capture_output=True, cwd=ROOT, timeout=60).returncode, 0, test)
 
+    @unittest.skip(RETIRED)
     def test_release_has_no_grass(self):
         for path in ("src/level.c", "src/menu.c", "src/menu_draw.c", "src/settings.c"):
             source = (ROOT / path).read_text(encoding="utf-8")
@@ -109,6 +120,7 @@ class WaterRows(unittest.TestCase):
         settings = (ROOT / "src/settings.c").read_text(encoding="utf-8")
         self.assertNotIn("shader_water_z", settings)   # WATER DEPTH TEST: session only, no save byte
 
+    @unittest.skip(RETIRED)
     def test_off_means_no_new_path(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
         self.assertIn("if (l == 0 && !is_bump && water_ripple_step && wrow && !(wrow->flags & FLOW_ROW) && water_rows_read(", level)

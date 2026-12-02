@@ -153,10 +153,6 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "balanced_near.h"
 #include "flashlight.h"
 #include "detail_fade.h"
-#include "water_rows.h"
-#if SHADERS_TEST
-#include "near_ground.h"
-#endif
 #include "env_reflect.h"
 #include "objlight.h"
 #include "dynlight.h"
@@ -1202,10 +1198,6 @@ static int space_threshold = -1, space_basis = -1;
 static uint8_t sky_mesh_ready[2];   /* sky model geometry per scenario sky (load_sky_mesh) */
 static pvr_poly_hdr_t space_stars_header, space_galaxy_header;
 static uint32_t space_engine_shader = UINT32_MAX;
-#if SHADERS_TEST
-static void ng_lists_free(void);
-static void ng_resolve(void);   /* near ground pass: the map's grass and snow shaders */
-#endif
 static uint32_t lift_beam_shader = UINT32_MAX;   /* the BSP material of a50's grav lift energy column (grav lift energy shader), resolved at load through the tag names; DEBUG TOOLS HIDE GRAV LIFT skips it */
 static pvr_poly_hdr_t space_engine_header;
 static int space_engine_ready;
@@ -3494,9 +3486,6 @@ static int gsky_uses(int entry);
 static int sky_mesh_backdrop(void);
 static int sky_mesh_detail(void);
 static void load_cards(void);
-#if SHADERS_TEST
-static void ng_pictures_load(void);
-#endif
 static void resolve_card_requests(void);
 static void preload_model_textures(int heroes_only);
 static int cluster_at(const float p[3]);
@@ -4661,9 +4650,6 @@ static int load_assets(const char *name) {
         const char *shader = asset_tag_name(materials[i].shader);
         if (shader && !strcmp(shader, "levels\\a50\\shaders\\grav lift energy")) { lift_beam_shader = materials[i].shader; break; }
     }
-#if SHADERS_TEST
-    ng_resolve();
-#endif
     space_engine_shader = UINT32_MAX;
     space_engine_ready = 0;
     if (!strcmp(name, "a10_space")) {
@@ -4755,9 +4741,6 @@ static int load_assets(const char *name) {
         lazy_reserve_decide();       /* a30 b8 UPFAILs: the effect / weapon bitmaps that upload later keep their bytes free */
         xfar_load_cross_quads();   /* XFAR: the tree cross-quads take only the VRAM the HUD, the world and the models left (XFAR_VRAM_RESERVE kept); before the ship cards (bug report V2: far cards first) */
         ram_step_row(RAM_STEP_CROSS_QUADS);
-#if SHADERS_TEST
-        ng_pictures_load();
-#endif
         load_cards();
         resolve_card_requests();
         placed_decals_load();   /* #379: after the cards, so the sign textures take only the VRAM beyond the lazy reserve */
@@ -4931,9 +4914,6 @@ static int load_assets_firefight(const char *name) {
         const char *shader = asset_tag_name(materials[i].shader);
         if (shader && !strcmp(shader, "levels\\a50\\shaders\\grav lift energy")) { lift_beam_shader = materials[i].shader; break; }
     }
-#if SHADERS_TEST
-    ng_resolve();
-#endif
     space_engine_shader = UINT32_MAX;
     space_engine_ready = 0;
     loading_hold_text_sheet();   /* F121: the loading screens keep their stage line while the textures fill the pool (32 KB, released before the fit pass) */
@@ -4978,9 +4958,6 @@ static int load_assets_firefight(const char *name) {
     xfar_load_cross_quads();   /* XFAR first: the trees' cross-quads must load, and a tree with a card never loads its mesh textures (preload_model_textures) */
     preload_model_textures(0);
     lazy_reserve_decide();   /* a30 b8 UPFAILs: the effect / weapon bitmaps that upload later keep their bytes free */
-#if SHADERS_TEST
-    ng_pictures_load();
-#endif
     load_cards();
     resolve_card_requests();
     load_phase("model tex/cards");
@@ -5025,9 +5002,6 @@ static void actor_death_reset(int drops);
 
 static void unload_bsp(void) {
     CHEST_RESET();   /* F-CORTANA-CHEST-LIGHT: no old position, breath or budget into the next map */
-#if SHADERS_TEST
-    ng_lists_free();   /* before the next BSP's hold: a list malloc'd in play must not pin the heap under it */
-#endif
     alloc_guard_reset(&detail_guard);
     lm_layer_free();
     free(bump_basis); bump_basis = NULL;
@@ -6075,12 +6049,6 @@ static float water_sky[3];
 static float detail_scroll_u, detail_scroll_v;   /* added to a detail layer's uv: the water ripple's scroll (draw_detail), 0 for every other layer */
 static int detail_nudge;   /* draw_detail: a water ripple's layer is lifted DETAIL_NUDGE_WU toward the eye (draw_chunk), so its triangles sort after the body's */
 #define DETAIL_NUDGE_WU 0.05f   /* wu: the water ripple's lift (convert_bsp.py COINCIDENT_NUDGE is the sheets' own) */
-#if SHADERS_TEST
-/* WATER DEPTH TEST (F-WATER-ZFIGHT), one suspect at a time: water and flow rung lift / 4; ripple lift / 4; world near plane 0.25 wu (a diagnosis, never ship: it opens walls) */
-enum { WATER_Z_OFF, WATER_Z_LADDER, WATER_Z_RIPPLE, WATER_Z_NEAR };
-static int water_z_test;
-#define WATER_Z_NEAR_WU 0.25f
-#endif
 static inline const bsp_world_env *water_row(uint32_t material) {
     return world_env && (world_env[material].flags & WATER_ROW) ? &world_env[material] : NULL;
 }
@@ -6464,14 +6432,6 @@ static void pfog_fill(const bsp_chunk *c, const bsp_vertex *src) {
         float *o = &xf[i * XF_STRIDE];
         o[3] = planarfog_density(&pfog_frame, src[i].x, src[i].y, src[i].z, o[2]);
         planarfog_colour(&pfog_frame, o[2], &o[5]);
-    }
-}
-static float ripple_weight;   /* draw_detail, WATER RIPPLES: this row's share of the ripple's strength; 0 = not that pass */
-static int water_ripple_step;   /* VIDEO WATER RIPPLES: 0 OFF, 1..4 = 25..100 % (video_apply_options) */
-static void ripple_weight_fill(const bsp_chunk *c) {
-    for (uint32_t i = 0; i < c->vertex_count; i++) {
-        float *o = &xf[i * XF_STRIDE];
-        o[5] *= ripple_weight; o[6] *= ripple_weight; o[7] *= ripple_weight;
     }
 }
 
@@ -6972,11 +6932,7 @@ static void draw_chunk(const bsp_chunk *c) {
                 } else {
                     SHZ_PREFETCH(&src[i + 2]);
                     p = shz_xmtrx_transform_point3(shz_vec3_init(src[i].x, src[i].y, src[i].z));
-#if SHADERS_TEST
-                    if (detail_nudge) p.z -= water_z_test == WATER_Z_RIPPLE ? DETAIL_NUDGE_WU * 0.25f : DETAIL_NUDGE_WU;
-#else
                     if (detail_nudge) p.z -= DETAIL_NUDGE_WU;   /* view z is depth (positive in front): toward the eye */
-#endif
                     xf_out[i] = outcode(p.x, p.y, p.z);
                 }
                 o[0] = p.x; o[1] = p.y; o[2] = p.z;
@@ -6998,7 +6954,6 @@ static void draw_chunk(const bsp_chunk *c) {
         if (!detail_spread_on) detail_imax = 0.0f;
         if (lm_uv_mode) lm_layer_fill(c);   /* draw_lm_layer: the lightmap uv and gain replace the detail uv and fade */
         if (si_mode) si_fill(c);            /* draw_self_illum: the primary colour replaces the detail fade */
-        if (ripple_weight > 0.0f) ripple_weight_fill(c);   /* WATER RIPPLES: the row's share, on top of the fade */
         if (pfog_mode) pfog_fill(c, src);   /* draw_planar_fog: the fog's density and colour */
     } else if (world_env_mode >= 3) {   /* the glass reflection (draw_glass_chunk): 3 the sphere map, 4 the chrome matcap */
         frame_transforms += c->vertex_count;
@@ -7099,12 +7054,7 @@ static void draw_chunk(const bsp_chunk *c) {
 /* The world depth ladder (env_reflect.h): every pass drawn through here takes its material's rung on top of the pass's own scale (the reflection passes set strip_z_scale / emit_z_scale
  * to their small rungs before the call), strips and clipped triangles alike. */
 static void draw_chunk_ranked(const bsp_chunk *c) {
-#if SHADERS_TEST
-    const float sz = strip_z_scale, ez = emit_z_scale, ms0 = mat_zs && !cinema_mode && c->material < counts[0] ? mat_zs[c->material] : 1.0f;
-    const float ms = water_z_test == WATER_Z_LADDER && flow_row(c->material) ? shz_lerpf(1.0f, ms0, 0.25f) : ms0;
-#else
     const float sz = strip_z_scale, ez = emit_z_scale, ms = mat_zs && !cinema_mode && c->material < counts[0] ? mat_zs[c->material] : 1.0f;   /* a baked scene keeps b10's flat world ladder (her order 2026-10-30: x10 unchanged) */
-#endif
     const float rung = detail_mode && !cinema_mode ? ms * BSP_LAYER_Z_BIAS : ms;   /* F-DETAIL-TIE: env_reflect.h */
     strip_z_scale = sz * rung; emit_z_scale = ez * rung;
     draw_chunk(c);
@@ -25759,377 +25709,6 @@ static int bump_setup(const bsp_chunk *c) {
     return 1;
 }
 
-#if SHADERS_TEST
-/* GRASS and SNOW (Video > SHADERS, near_ground.h; F-NEAR-GROUND, DEPARTURE, her ask). a30's tufts are a Dreamcast stand-in for OpenCE's detail objects (structures/structure_detail_objects.c:420, render/render.c:414, rasterizer_xbox_detail_objects.c:603; tag fade 3 to 8, F-DETAIL-OBJECTS OPEN); b40's snow crust has no OpenCE source. Near the player: shells, lifted copies of the ground under a tiled grey mask
- * (2ab, TR, fade to neutral as detail_fade.h), and tufts, small camera-facing quads on a world grid. GRASS SOFT tufts are 2ab in the TR list; GRASS PT are alpha tested in the PT list, whose
- * bin exists only from level_pvr_start (next level load, a30 only). The near lists and pictures take memory only while a row is on; a picture is refused where it would take VRAM free under the reserve. */
-#define NG_UNDER_RESERVE (8u * 1024u)   /* the test image's SOFT and LOW may take this far under the reserve (Lead 11-01, EXECUTIVEACTIONS.md); SHARP may not */
-#define NG_SHADERS 8
-#define NG_NEAR_TRIS 96
-#define NG_TUFTS_INNER 84   /* the tufts within NG_TUFT_INNER_R of the eye (as before #302) */
-#define NG_TUFTS_OUTER 120  /* #302, her pick: the SOFT ring from there to NG_TUFT_BUILD (the Xbox detail objects reach 8: OpenCE rasterizer_xbox_detail_objects.c:603) */
-#define NG_TUFTS (NG_TUFTS_INNER + NG_TUFTS_OUTER)
-#define NG_SHELL_REACH 6.0f   /* wu: shells gone here */
-#define NG_SHELL_BUILD 7.0f   /* wu: the list's reach, the draw's + one move */
-#define NG_TUFT_REACH 3.0f    /* wu: GRASS PT tufts gone here (a PT blade cannot fade) */
-#define NG_TUFT_INNER_R 4.0f  /* wu: the inner tufts' list radius (was NG_TUFT_BUILD) */
-#define NG_TUFT_FADE_NEAR 3.0f   /* wu: SOFT tufts fade out from here ... */
-#define NG_TUFT_FADE_FAR 8.0f    /* wu: ... to nothing here (OpenCE's a30 detail objects fade 3 to 8) */
-#define NG_TUFT_BUILD 9.0f       /* wu: the outer ring's list radius, the draw's + one move */
-#define NG_MOVE_SQ 1.0f       /* wu squared: the lists are rebuilt when the eye has moved this far */
-#define NG_TILE 1.6f          /* wu: one repeat of a mask */
-typedef struct { float x, y, z, height, grey; } ng_tuft_t;
-static uint32_t ng_shader[NG_SHADERS];
-static uint8_t ng_shader_snow[NG_SHADERS];
-static uint8_t ng_shader_count;
-static int ng_grass, ng_snow;   /* VIDEO values (video_apply_options) */
-static uint8_t ng_row_due;       /* the serial row of this load not yet written */
-static uint8_t ng_pt_bin;       /* level_pvr_start opened the PT bin */
-static uint32_t (*ng_tris)[3];  /* near triangles, absolute vertex indices; malloc while a row is on, ng_lists_free at OFF and in unload_bsp */
-static float *ng_tri_d;
-static uint8_t ng_cap_logged;
-static ng_tuft_t *ng_tufts;
-static uint16_t ng_tri_count, ng_tuft_count, ng_tuft_outer;   /* inner tufts [0, ng_tuft_count), outer ring [NG_TUFTS_INNER, NG_TUFTS_INNER + ng_tuft_outer) */
-static uint8_t ng_valid;
-static int ng_xb_entry = -1;      /* #302: the pak entry of the Xbox grass_small bitmap on this map, -1 none (resolved at load, ng_resolve) */
-static uint8_t ng_xb_state;       /* 0 not asked, 1 uploaded, 2 refused or failed (the 16x16 blade stays) */
-static float ng_centre[2];
-static uint8_t ng_refused;       /* a row wants what this map cannot give: one line on screen, once a level */
-static float ng_refused_until;
-typedef struct { pvr_ptr_t mem; pvr_poly_hdr_t hdr; uint8_t state; } ng_picture_t;   /* state 0 untried, 1 ready, 2 refused */
-enum { NG_PIC_GRASS, NG_PIC_SNOW, NG_PIC_SNOW2, NG_PIC_SOFT, NG_PIC_PT, NG_PICS };
-static ng_picture_t ng_pics[NG_PICS];
-
-/* level_pvr_start: the pool is gone */
-static void ng_pictures_forget(void) { for (int i = 0; i < NG_PICS; i++) ng_pics[i].state = 0, ng_pics[i].mem = NULL; ng_refused = 0; }
-
-/* Load: the map's grass and snow shaders by tag name (as lift_beam_shader). */
-static void ng_resolve(void) {
-    static const struct { const char *name; uint8_t snow; } names[] = {
-        { "levels\\a30\\shaders\\cell02_ground", 0 }, { "levels\\a30\\shaders\\cell02_ground_highland", 0 }, { "levels\\a30\\shaders\\cell02_riverbed", 0 },   /* a30_b */
-        { "levels\\a30\\shaders\\cell01_ground", 0 }, { "levels\\a30\\shaders\\cell01_ground_highland", 0 }, { "levels\\a30\\shaders\\riverbed", 0 },   /* a30_a */
-        { "levels\\b40\\shaders\\b40_cliff_cmap", 1 }, { "levels\\b40\\shaders\\b40_cliff_cmapb", 1 }, { "levels\\b40\\shaders\\b40_cliff_snow", 1 }, { "levels\\b40\\shaders\\b40_cliff_ice", 1 }, { "levels\\b40\\shaders\\b40_cliff_iceb", 1 },
-    };
-    ng_shader_count = 0;
-    ng_valid = 0;
-    for (uint32_t i = 0; i < counts[0] && ng_shader_count < NG_SHADERS; i++) {
-        const char *shader = asset_tag_name(materials[i].shader);
-        if (!shader) continue;
-        for (unsigned n = 0; n < sizeof(names) / sizeof(names[0]); n++)
-            if (!strcmp(shader, names[n].name)) {
-                int known = 0;
-                for (int k = 0; k < ng_shader_count; k++) known |= ng_shader[k] == materials[i].shader;
-                if (!known) { ng_shader[ng_shader_count] = materials[i].shader; ng_shader_snow[ng_shader_count++] = names[n].snow; }
-            }
-    }
-    ng_xb_entry = -1; ng_xb_state = 0;
-    for (uint32_t i = 0; ng_shader_count && !ng_shader_snow[0] && i < entry_count; i++) {   /* a30 grass: the Xbox blade sheet by tag name (as the shaders above) */
-        const char *nm = asset_tag_name(entries[i].tag);
-        if (nm && entries[i].data_index == 0 && !strcmp(nm, NG_XB_GRASS_TAG)) { ng_xb_entry = (int)i; break; }
-    }
-    ng_row_due = 1;
-}
-
-static const ng_picture_t *ng_picture(int which) {
-    ng_picture_t *p = &ng_pics[which];
-    if (p->state == 0) {
-        const int pt = which == NG_PIC_PT, blade = pt || which == NG_PIC_SOFT, side = blade ? NG_BLADE_SIDE : NG_MASK_SIDE;
-        const uint32_t bytes = (uint32_t)(side * side) * sizeof(uint16_t);
-        p->state = 2;
-        const uint32_t floor = pt ? LAZY_RESERVE_MAX : LAZY_RESERVE_MAX - NG_UNDER_RESERVE;
-        if (pvr_mem_available() < bytes + floor) {
-            printf("SHADERS: picture %d refused, %lu KB VRAM free, floor %lu KB\n", which, (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(floor / 1024));
-            ng_refused = 1;
-            return NULL;
-        }
-        if (pvr_mem_available() < bytes + LAZY_RESERVE_MAX) printf("SHADERS: picture %d UNDER THE VRAM RESERVE (test image), %lu KB free\n", which, (unsigned long)(pvr_mem_available() / 1024));
-        uint16_t *texels = memalign(32, bytes);
-        if (!texels) return NULL;
-        p->mem = pvr_mem_malloc(bytes);
-        if (p->mem) {
-            if (pt) ng_blade_pt(texels);
-            else if (blade) ng_blade_soft(texels);
-            else ng_mask(texels, which == NG_PIC_GRASS ? 70 : 34, (uint32_t)which * 17u);
-            pvr_txr_load(texels, p->mem, bytes);
-            pvr_poly_cxt_t c;
-            pvr_poly_cxt_txr(&c, pt ? PVR_LIST_PT_POLY : PVR_LIST_TR_POLY, (pt ? PVR_TXRFMT_ARGB1555 : PVR_TXRFMT_RGB565) | PVR_TXRFMT_NONTWIDDLED, side, side, p->mem, PVR_FILTER_BILINEAR);
-            c.gen.culling = PVR_CULLING_NONE;
-            c.gen.fog_type = PVR_FOG_DISABLE;
-            if (blade) c.txr.uv_clamp = PVR_UVCLAMP_UV;
-            if (pt)
-                c.txr.env = PVR_TXRENV_MODULATEALPHA;
-            else {   /* the detail layer's blend (make_headers detail_mul2) */
-                c.depth.write = PVR_DEPTHWRITE_DISABLE;
-                c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
-                c.gen.specular = PVR_SPECULAR_ENABLE;
-                c.txr.env = PVR_TXRENV_MODULATE;
-                c.blend.src = PVR_BLEND_DESTCOLOR;
-                c.blend.dst = DETAIL_BLEND_SRCCOLOR;
-            }
-            pvr_poly_compile(&p->hdr, &c);
-            p->state = 1;
-            printf("SHADERS: picture %d %lu B VRAM\n", which, (unsigned long)bytes);
-        }
-        free(texels);
-    }
-    return p->state == 1 ? p : NULL;
-}
-
-/* Load, before the cards: at the first drawn frame 640x480 has too little left (c40 418 KB free, floor 440 KB). A row turned on in the pause menu still takes its picture when first drawn. */
-static void ng_pictures_load(void) {
-    if (!ng_snow || !ng_shader_count || !ng_shader_snow[0]) return;
-    ng_picture(NG_PIC_SNOW);
-    if (ng_snow > 1) ng_picture(NG_PIC_SNOW2);
-}
-
-/* Both rows OFF: the lists' memory back (video_apply_options). */
-static void ng_lists_free(void) {
-    free(ng_tris); free(ng_tri_d); free(ng_tufts);
-    ng_tris = NULL; ng_tri_d = NULL; ng_tufts = NULL;
-    ng_tri_count = ng_tuft_count = ng_tuft_outer = 0;
-    ng_valid = 0;
-}
-
-/* The lists around the eye, for the shaders of one kind. Built one move further than drawn, so nothing is missing before the next build. At the cap a nearer triangle replaces the farthest. */
-static void ng_rebuild(int snow) {
-    if (!ng_tris) ng_tris = malloc(NG_NEAR_TRIS * sizeof(*ng_tris));
-    if (!ng_tri_d) ng_tri_d = malloc(NG_NEAR_TRIS * sizeof(*ng_tri_d));
-    if (!snow && !ng_tufts) ng_tufts = malloc(NG_TUFTS * sizeof(*ng_tufts));
-    ng_tri_count = ng_tuft_count = ng_tuft_outer = 0;
-    ng_centre[0] = cam[0]; ng_centre[1] = cam[1];
-    ng_valid = 1;
-    if (!ng_tris || !ng_tri_d || (!snow && !ng_tufts)) return;
-    const float shell_sq = NG_SHELL_BUILD * NG_SHELL_BUILD, inner_sq = NG_TUFT_INNER_R * NG_TUFT_INNER_R, tuft_sq = NG_TUFT_BUILD * NG_TUFT_BUILD;
-    const float reach_sq = snow || shell_sq > tuft_sq ? shell_sq : tuft_sq;   /* tufts (grass only) reach further than the shells */
-    for (uint32_t k = 0; k < counts[2]; k++) {
-        const bsp_chunk *c = &chunks[k];
-        const uint32_t shader = materials[c->material].shader;
-        int match = 0;
-        for (int s = 0; s < ng_shader_count; s++) match |= ng_shader[s] == shader && ng_shader_snow[s] == snow;
-        if (!match) continue;
-        const float bx = cam[0] < c->lo[0] ? c->lo[0] - cam[0] : cam[0] > c->hi[0] ? cam[0] - c->hi[0] : 0.0f;
-        const float by = cam[1] < c->lo[1] ? c->lo[1] - cam[1] : cam[1] > c->hi[1] ? cam[1] - c->hi[1] : 0.0f;
-        if (shz_vec2_magnitude_sqr(shz_vec2_init(bx, by)) > reach_sq) continue;
-        const uint16_t *idx = &indices[c->first_index];
-        const bsp_vertex *src = bsp_chunk_src(c);
-        for (uint32_t p = 0; p < c->index_count;) {   /* as the bump walk: strips are a length, then that many indices */
-            const uint32_t n = bsp_strips ? idx[p++] : 3u;
-            if (n > c->index_count - p) break;
-            for (uint32_t i = 0; i + 2 < n; i++) {
-                const uint16_t ia = idx[p + i], ib = idx[p + i + 1], ic = idx[p + i + 2];
-                if (ia == ib || ib == ic || ia == ic) continue;
-                if (ia >= c->vertex_count || ib >= c->vertex_count || ic >= c->vertex_count) continue;
-                const bsp_vertex *a = &src[ia], *b = &src[ib], *d = &src[ic];
-                const float lox = shz_fminf(shz_fminf(a->x, b->x), d->x), hix = shz_fmaxf(shz_fmaxf(a->x, b->x), d->x);
-                const float loy = shz_fminf(shz_fminf(a->y, b->y), d->y), hiy = shz_fmaxf(shz_fmaxf(a->y, b->y), d->y);
-                const float qx = cam[0] < lox ? lox - cam[0] : cam[0] > hix ? cam[0] - hix : 0.0f, qy = cam[1] < loy ? loy - cam[1] : cam[1] > hiy ? cam[1] - hiy : 0.0f;
-                const float near_d = shz_vec2_magnitude_sqr(shz_vec2_init(qx, qy));
-                if (near_d > reach_sq) continue;
-                const shz_vec3_t normal = shz_vec3_cross(shz_vec3_init(b->x - a->x, b->y - a->y, b->z - a->z), shz_vec3_init(d->x - a->x, d->y - a->y, d->z - a->z));
-                if (normal.z * normal.z < 0.25f * shz_vec3_magnitude_sqr(normal)) continue;   /* steeper than 60 degrees: a wall of the same shader has no grass, no crust */
-                int slot = -1;
-                if (near_d > shell_sq) { if (snow) continue; }   /* past the shells' reach: tufts only */
-                else if (ng_tri_count < NG_NEAR_TRIS) slot = ng_tri_count++;
-                else {
-                    if (!ng_cap_logged) { ng_cap_logged = 1; printf("SHADERS: near triangle cap %d reached, keeping the nearest\n", NG_NEAR_TRIS); }
-                    int far = 0;
-                    for (int t = 1; t < NG_NEAR_TRIS; t++) if (ng_tri_d[t] > ng_tri_d[far]) far = t;
-                    if (ng_tri_d[far] > near_d) slot = far;
-                }
-                if (slot >= 0) {
-                    ng_tris[slot][0] = c->first_vertex + ia; ng_tris[slot][1] = c->first_vertex + ib; ng_tris[slot][2] = c->first_vertex + ic;
-                    ng_tri_d[slot] = near_d;
-                }
-                if (snow) continue;
-                const float e1x = b->x - a->x, e1y = b->y - a->y, e2x = d->x - a->x, e2y = d->y - a->y;
-                const float det = e1x * e2y - e1y * e2x;
-                if (det == 0.0f) continue;
-                const int32_t cx0 = (int32_t)shz_floorf(shz_fmaxf(lox, cam[0] - NG_TUFT_BUILD) / NG_CELL), cx1 = (int32_t)shz_floorf(shz_fminf(hix, cam[0] + NG_TUFT_BUILD) / NG_CELL);
-                const int32_t cy0 = (int32_t)shz_floorf(shz_fmaxf(loy, cam[1] - NG_TUFT_BUILD) / NG_CELL), cy1 = (int32_t)shz_floorf(shz_fminf(hiy, cam[1] + NG_TUFT_BUILD) / NG_CELL);
-                const float inv = shz_invf(det);
-                for (int32_t cy = cy0; cy <= cy1 && (ng_tuft_count < NG_TUFTS_INNER || ng_tuft_outer < NG_TUFTS_OUTER); cy++)
-                    for (int32_t cx = cx0; cx <= cx1 && (ng_tuft_count < NG_TUFTS_INNER || ng_tuft_outer < NG_TUFTS_OUTER); cx++) {
-                        float dx, dy, height;
-                        if (!ng_tuft(cx, cy, &dx, &dy, &height)) continue;
-                        const float px = (float)cx * NG_CELL + dx, py = (float)cy * NG_CELL + dy;
-                        const float rx = px - cam[0], ry = py - cam[1];
-                        const float rr = shz_vec2_magnitude_sqr(shz_vec2_init(rx, ry));
-                        if (rr > tuft_sq) continue;
-                        const int outer = rr > inner_sq;
-                        if (outer ? ng_tuft_outer >= NG_TUFTS_OUTER || !ng_tuft_far(cx, cy) : ng_tuft_count >= NG_TUFTS_INNER) continue;
-                        const float u = ((px - a->x) * e2y - (py - a->y) * e2x) * inv, v = ((py - a->y) * e1x - (px - a->x) * e1y) * inv;
-                        if (u < 0.0f || v < 0.0f || u + v > 1.0f) continue;
-                        ng_tuft_t *t = &ng_tufts[outer ? NG_TUFTS_INNER + ng_tuft_outer++ : ng_tuft_count++];
-                        t->x = px; t->y = py; t->z = a->z + u * (b->z - a->z) + v * (d->z - a->z);
-                        t->height = height;
-                        t->grey = (float)(((a->argb >> 16) & 255u) + ((a->argb >> 8) & 255u) + (a->argb & 255u)) * (1.0f / 765.0f);
-                    }
-            }
-            p += n;
-        }
-    }
-}
-
-static void ng_lists_for(int snow) {
-    const float dx = cam[0] - ng_centre[0], dy = cam[1] - ng_centre[1];
-    if (!ng_valid || shz_vec2_magnitude_sqr(shz_vec2_init(dx, dy)) > NG_MOVE_SQ) ng_rebuild(snow);
-}
-
-static inline void ng_vertex(float *o, float x, float y, float z, float u, float v, detail_fade_t fade) {
-    const shz_vec3_t p = shz_xmtrx_transform_point3(shz_vec3_init(x, y, z));
-    o[0] = p.x; o[1] = p.y; o[2] = p.z; o[3] = u; o[4] = v;
-    o[5] = o[6] = o[7] = detail_fade_colour(detail_fade_at(fade, shz_vec3_magnitude(p)));
-}
-
-/* TR, draw_detail's mode: a shell, one lift, one mask. */
-static void ng_draw_shell(const ng_picture_t *pic, float lift, float shift) {
-    if (!pic) return;
-    const detail_fade_t fade = detail_fade_init(NG_SHELL_REACH);
-    const float ox = shz_floorf(ng_centre[0] / NG_TILE) * NG_TILE, oy = shz_floorf(ng_centre[1] / NG_TILE) * NG_TILE, k = 1.0f / NG_TILE;
-    float v[3][XF_STRIDE];
-    pvr_prim(&pic->hdr, sizeof(pic->hdr));
-    shz_xmtrx_load_3x4(&view_mat);
-    for (int t = 0; t < ng_tri_count && verts_left > 6; t++) {
-        for (int i = 0; i < 3; i++) {
-            bsp_vertex tmp __attribute__((aligned(32)));   /* bsp_unpack allocates a whole cache line only at a 32 B address */
-            const bsp_vertex *s = bsp_vertex_get(ng_tris[t][i], &tmp);
-            ng_vertex(v[i], s->x, s->y, s->z + lift, (s->x - ox) * k + shift, (s->y - oy) * k + shift, fade);
-        }
-        clip_emit(v[0], v[1], v[2]);
-    }
-}
-
-/* #302: the Xbox blade sheet as a normal pak texture (texture_for: the pool, the trim, the retry), taken only where the SOFT picture's VRAM rule allows: its floor is the reserve minus NG_UNDER_RESERVE. NULL: the 16x16 blade. */
-static const gpu_texture *ng_xb_texture(void) {
-    if (ng_xb_entry < 0 || ng_xb_state == 2) return NULL;
-    gpu_texture *t = &textures[ng_xb_entry];
-    if (ng_xb_state == 0) {
-        const uint32_t bytes = (entries[ng_xb_entry].size + 31u) & ~31u;
-        if (!t->mem && pvr_mem_available() < bytes + LAZY_RESERVE_MAX - NG_UNDER_RESERVE) {
-            printf("SHADERS: grass_small refused, %lu KB VRAM free, needs %lu B above a %lu KB floor\n", (unsigned long)(pvr_mem_available() / 1024), (unsigned long)bytes, (unsigned long)((LAZY_RESERVE_MAX - NG_UNDER_RESERVE) / 1024));
-            ng_xb_state = 2;
-            return NULL;
-        }
-        if (!texture_for(ng_xb_entry)) { ng_xb_state = 2; return NULL; }
-        ng_xb_state = 1;
-        printf("SHADERS: grass_small %lu B VRAM\n", (unsigned long)entries[ng_xb_entry].size);
-    }
-    return t->mem ? t : NULL;
-}
-
-/* #302 SOFT with the Xbox sheet: one blade of the six per tuft (its cell's hash), a view-facing quad whose width follows the blade's aspect, the fade in the vertex ALPHA (TR, the normal tr header, f 0 at 3 wu to 1 at 8) and the ground's grey as colour. */
-static void ng_draw_tufts_xb(const gpu_texture *gt, const detail_fade_t fade) {
-    float v[4][XF_CLIP_STRIDE];
-    pvr_prim(GPU_TEXTURE_HDR(gt, tr), sizeof(pvr_poly_hdr_t));
-    shz_xmtrx_load_3x4(&view_mat);
-    const int total = ng_tuft_count + ng_tuft_outer;
-    for (int n = 0; n < total && verts_left > 12; n++) {
-        const int idx = n < ng_tuft_count ? n : NG_TUFTS_INNER + (n - ng_tuft_count);
-        const ng_tuft_t *tuft = &ng_tufts[idx];
-        const shz_vec3_t b = shz_xmtrx_transform_point3(shz_vec3_init(tuft->x, tuft->y, tuft->z));
-        const float f = detail_fade_at(fade, shz_vec3_magnitude(b));
-        if (f >= 1.0f || b.z < near_z) continue;
-        const float *blade = ng_xb_blade[ng_hash((int32_t)(tuft->x * 16.0f), (int32_t)(tuft->y * 16.0f)) % NG_XB_BLADES];
-        const float h = tuft->height * NG_XB_HEIGHT_MUL, half = 0.5f * h * (blade[1] - blade[0]) / (blade[3] - blade[2]);
-        const shz_vec3_t top = shz_xmtrx_transform_point3(shz_vec3_init(tuft->x, tuft->y, tuft->z + h));
-        const float wind = shz_sinf(fx_time * 2.0f + tuft->x * 3.0f + tuft->y * 2.0f) * 0.008f;
-        const float grey = shz_fmaxf(tuft->grey, 0.35f), alpha = 255.0f * (1.0f - f);
-        for (int i = 0; i < 4; i++) {
-            const shz_vec3_t p = i < 2 ? b : top;
-            v[i][0] = p.x + (i & 1 ? half : -half) + (i < 2 ? 0.0f : wind); v[i][1] = p.y; v[i][2] = p.z;
-            v[i][3] = i & 1 ? blade[1] : blade[0]; v[i][4] = i < 2 ? blade[3] : blade[2];
-            v[i][5] = v[i][6] = v[i][7] = grey; v[i][8] = alpha;
-        }
-        clip_floats = XF_CLIP_STRIDE;
-        clip_emit(v[0], v[1], v[2]);
-        clip_emit(v[1], v[3], v[2]);
-        clip_floats = XF_STRIDE;
-    }
-}
-
-/* Tufts: view-facing, top two vertices moved by the wind, height gone at the reach (a PT blade cannot fade). grey 1: the 2ab picture's fade; else the ground's light. */
-static void ng_draw_tufts(const ng_picture_t *pic, int lit) {
-    if (!pic) return;
-    float v[4][XF_STRIDE];
-    const float half = 0.05f;
-    pvr_prim(&pic->hdr, sizeof(pic->hdr));
-    shz_xmtrx_load_3x4(&view_mat);
-    const detail_fade_t fade = lit ? detail_fade_init(NG_TUFT_REACH)   /* PT: as before */
-                                   : (detail_fade_t){ 1.0f / (NG_TUFT_FADE_FAR - NG_TUFT_FADE_NEAR), -NG_TUFT_FADE_NEAR / (NG_TUFT_FADE_FAR - NG_TUFT_FADE_NEAR) };   /* #302 SOFT: f 0 at 3 wu, 1 at 8 */
-    const int total = ng_tuft_count + (lit ? 0 : ng_tuft_outer);
-    for (int n = 0; n < total && verts_left > 12; n++) {
-        const int t = n < ng_tuft_count ? n : NG_TUFTS_INNER + (n - ng_tuft_count);
-        const ng_tuft_t *tuft = &ng_tufts[t];
-        const shz_vec3_t b = shz_xmtrx_transform_point3(shz_vec3_init(tuft->x, tuft->y, tuft->z));
-        const float r = shz_vec3_magnitude(b);
-        const float f = detail_fade_at(fade, r);
-        if (f >= 1.0f || b.z < near_z) continue;
-        const shz_vec3_t top = shz_xmtrx_transform_point3(shz_vec3_init(tuft->x, tuft->y, tuft->z + tuft->height * (1.0f - f)));
-        const float wind = shz_sinf(fx_time * 2.0f + tuft->x * 3.0f + tuft->y * 2.0f) * 0.008f;
-        const float grey = lit ? tuft->grey : 1.0f - f;
-        for (int i = 0; i < 4; i++) {
-            const shz_vec3_t p = i < 2 ? b : top;
-            const float sx = i & 1 ? half : -half;
-            v[i][0] = p.x + sx + (i < 2 ? 0.0f : wind); v[i][1] = p.y; v[i][2] = p.z;
-            v[i][3] = i & 1 ? 1.0f : 0.0f; v[i][4] = i < 2 ? 1.0f : 0.0f;
-            v[i][5] = v[i][6] = v[i][7] = grey;
-        }
-        clip_emit(v[0], v[1], v[2]);
-        clip_emit(v[1], v[3], v[2]);
-    }
-}
-
-/* One row a load, at the first gameplay frame: why a row shows nothing. */
-static void ng_row(void) {
-    if (!ng_row_due) return;
-    ng_row_due = 0;
-    printf("SHADERS: near ground %d shaders, grass %d, PT bin %d, snow %d, %d tris, %d tufts, walk %d\n", (int)ng_shader_count, ng_grass, (int)ng_pt_bin, ng_snow, (int)ng_tri_count, (int)ng_tuft_count, walk_mode);
-}
-
-/* draw_detail: the TR rows */
-static void draw_near_ground(void) {
-    if (cinema_mode) return;
-    if (!ng_shader_count || !walk_mode) { ng_row(); return; }
-    const int snow = ng_shader_snow[0];   /* a map has one kind of shader in the table: GRASS has no effect on snow, SNOW none on grass */
-    if (snow ? !ng_snow : ng_grass != NG_GRASS_SOFT) { ng_row(); return; }
-    ng_lists_for(snow);
-    ng_row();
-    detail_offset_n = DETAIL_NEUTRAL_MUL2;
-    detail_xf_chunk = NULL;
-    if (snow) {
-        ng_draw_shell(ng_picture(NG_PIC_SNOW), 0.012f, 0.0f);
-        if (ng_snow > 1) ng_draw_shell(ng_picture(NG_PIC_SNOW2), 0.024f, 0.37f);
-    }
-    else {
-        ng_draw_shell(ng_picture(NG_PIC_GRASS), 0.015f, 0.0f);
-        const gpu_texture *xb = ng_xb_texture();
-        if (xb) ng_draw_tufts_xb(xb, (detail_fade_t){ 1.0f / (NG_TUFT_FADE_FAR - NG_TUFT_FADE_NEAR), -NG_TUFT_FADE_NEAR / (NG_TUFT_FADE_FAR - NG_TUFT_FADE_NEAR) });
-        else ng_draw_tufts(ng_picture(NG_PIC_SOFT), 0);
-    }
-}
-
-/* One short line, once a level, so a refused row does not look broken. */
-static void ng_refused_line(void) {
-    if (ng_refused == 1) { ng_refused = 2; ng_refused_until = fx_time + 5.0f; }
-    if (ng_refused == 2 && fx_time < ng_refused_until) hud_small_text(18.0f, 400.0f, "Not enough memory here.", 0xffffe8a0);
-}
-
-/* The PT list, between the opaque and translucent lists, only when level_pvr_start opened its bin. */
-static void draw_near_ground_pt(void) {
-    if (!ng_pt_bin) return;
-    const int on = ng_grass == NG_GRASS_PT && ng_shader_count && !ng_shader_snow[0] && walk_mode && !cinema_mode;
-    if (!on && !cinema_mode) ng_row();
-    pvr_list_begin(PVR_LIST_PT_POLY);
-    if (on) {
-        draw_alpha = 255;
-        detail_offset_n = 0.0f;
-        ng_lists_for(0);
-        ng_row();
-        ng_draw_tufts(ng_picture(NG_PIC_PT), 1);
-    }
-    pvr_list_finish();
-}
-#endif
 
 static void draw_detail(void) {
     if (CPERF_OFF(CP_DETAIL)) return;   /* CINEMA PERF */
@@ -26232,29 +25811,6 @@ static void draw_detail(void) {
             torch_c_cur = c_slot >= 0 ? &torch_c_slot[c_slot] : NULL;
 #endif
 #endif
-            water_rows_t rows;
-            if (l == 0 && !is_bump && water_ripple_step && wrow && !(wrow->flags & FLOW_ROW) && water_rows_read(&detail_layers[c->material * 2 + 1], &rows)) {
-                /* WATER RIPPLES (F-WATER-RIPPLES, DEPARTURE: OpenCE rasterizer_xbox_water.c blends 4 rows into the bump map; here 2 rows, one per OpenCE pair, shade the frame, PVR fill): the two rows in the tag's weights */
-                const float strength = (float)water_ripple_step / (float)WATER_ROWS_STEPS;
-                const float top_angle = (float)(wrow->cube >> 16) * (6.2831853f / 65535.0f), top_speed = (float)(wrow->cube & 0xFFFFu) * 0.0001f;
-                const float top_du = top_speed * shz_cosf(top_angle), top_dv = top_speed * shz_sinf(top_angle);
-                for (int r = 0; r < 2 && verts_left > 6; r++) {
-                    const water_row_t *row = &rows.row[r];
-                    ripple_weight = water_row_weight(&rows, r, strength);
-                    if (ripple_weight <= 0.0f) continue;
-                    detail_su = layer->su * row->repeats;
-                    detail_sv = layer->sv * row->repeats;
-                    /* each axis wrapped alone: a whole repeat on one axis is invisible, a wrap of the run along the angle is not */
-                    detail_scroll_u = shz_fmodf(row->off_u + fx_time * (row->repeats * top_du + row->speed * shz_cosf(row->angle)), 1.0f);
-                    detail_scroll_v = shz_fmodf(row->off_v + fx_time * (row->repeats * top_dv + row->speed * shz_sinf(row->angle)), 1.0f);
-                    detail_xf_chunk = NULL;   /* each row its own colours */
-                    pvr_prim(header, sizeof(*header));
-                    draw_chunk_ranked(c);
-                }
-                ripple_weight = 0.0f;
-                detail_xf_chunk = NULL;
-                continue;
-            }
             if (header) pvr_prim(header, sizeof(*header));
             draw_chunk_ranked(c);
             bump_parameters = 0;
@@ -26272,7 +25828,6 @@ static void draw_detail(void) {
     detail_imax = 0.0f;
 #if SHADERS_TEST
     detail_spent_row = avail - verts_left; detail_avail_row = avail; detail_left_row = held + verts_left;
-    if ((ng_grass || ng_snow) && verts_left > 12) draw_near_ground();   /* GRASS, SNOW: within this pass's budget */
 #endif
     detail_offset_n = 0.0f;
     detail_mask = 0;
@@ -29477,7 +29032,7 @@ static const video_t *video_live(video_t *dst, const video_t *src) {
     if (!src || !(DCE_MULTIPLAYER || firefight_mode)) return src;
     const video_preset_t *p = &video_presets[VIDEO_PRESET_PERFORMANCE];
     *dst = *src;
-    dst->particles = p->particles; dst->vehicle_particles = p->vehicle_particles; dst->shader_water = p->shader_water;
+    dst->particles = p->particles; dst->vehicle_particles = p->vehicle_particles;
     dst->crt_filter = VIDEO_CRT_OFF; dst->eye_adapt = 0;
     dst->object_shadows = VIDEO_SHADOW_FAIRY;   /* her standing rule 2026-11-30 (docs/EXECUTIVEACTIONS.md): a match and FIREFIGHT always get the foot cones, never a volume or mask; the row shows the saved value dim (menu_fx_row_forced) */
     dst->grade_brightness = dst->grade_contrast = 0;   /* CAMERA: BRIGHTNESS / CONTRAST neutral; FIELD OF VIEW stays */
@@ -29622,7 +29177,6 @@ static void video_apply_options(const video_t *video) {
     flash_objects = video ? video->flash_objects != 0 : 1;
     flash_models = flash_objects;
     armour_detail = video ? video->armour_detail != 0 : 1;
-    water_ripple_step = video ? video->shader_water : 0;
 #if !DCE_MULTIPLAYER
 #if PVR_FX_SUBSET
     eye_adapt_on = 0;   /* her spec 2026-11-12: EYE ADAPT On runs the SH4DER EYE 0.40 (video_apply_options) in place of this darkening */
@@ -29634,11 +29188,7 @@ static void video_apply_options(const video_t *video) {
     gallery_bias = !video ? 0u : video->texture_filter == VIDEO_TF_OFF ? 4u : video->texture_filter == VIDEO_TF_PLAIN ? 0u : 3u;
     if (gallery_bias) gallery_ss = 0;
 #if SHADERS_TEST
-    ng_grass = video ? video->shader_grass : 0;
-    ng_snow = video ? video->shader_snow : 0;
-    water_z_test = video ? video->shader_water_z : 0;
     detail_fade_late = video ? video->shader_detail_fade : 0;
-    if (!ng_grass && !ng_snow) ng_lists_free();
 #endif
     vehicle_fx_set_percent(video && video->vehicle_particles >= 0 && video->vehicle_particles < VIDEO_VEHICLE_PARTICLE_COUNT ? video_vehicle_particle_pct[video->vehicle_particles] : 100);   /* VEHICLE PARTICLES (Halo: DCE DEPARTURE, src/vehicle_fx_density.h) */
     jig_set_age(video ? video->age : JIG_AGE_DEFAULT);
@@ -29752,11 +29302,6 @@ static void level_pvr_start(const video_t *video) {
             if (world_pt_bin) p.opb_sizes[PVR_LIST_PT_POLY] = PVR_BINSIZE_8;
         }
 #endif
-#if SHADERS_TEST
-        /* GRASS PT: the punch-through bin, same bytes as the OP_MOD bin above (640x480 131 KB, AA 2X 262 KB, 768 wide about 157 KB, 320x240 AA 2X 70 KB); a30 only, the one map with its grass: every other map's PVR set-up as without the row. */
-        ng_pt_bin = video && video->shader_grass == NG_GRASS_PT && strstr(map_root(), "a30");
-        if (ng_pt_bin) p.opb_sizes[PVR_LIST_PT_POLY] = PVR_BINSIZE_8;
-#endif
         pvr_init(&p);
         ta_watch_start();   /* the TA out-of-memory interrupts counted for the serial line (ta_watch.c) */
         pvr_set_zclip(sky_zclip(sky_depth_legacy));   /* the background plane's depth, below the sky's 1/w band (sky_depth.h); pvr_init resets it to 0.0001 */
@@ -29765,9 +29310,6 @@ static void level_pvr_start(const video_t *video) {
             PVR_SET(PVR_PT_ALPHA_REF, 128);
             printf("PVR: PT list on (alpha-tested world), 8 word bins, %lu KB texture RAM free\n", (unsigned long)(pvr_mem_available() / 1024));
         }
-#endif
-#if SHADERS_TEST
-        if (ng_pt_bin) { PVR_SET(PVR_PT_ALPHA_REF, 128); printf("PVR: PT list on (GRASS PT), 8 word bins, %lu KB texture RAM free\n", (unsigned long)(pvr_mem_available() / 1024)); }
 #endif
         shadow_mod_on = (uint8_t)(sv != 0);
         const uint32_t tw = (screen_low ? 320u : screen_wide ? 768u : 640u) / 32u * (screen_fsaa ? 2u : 1u), th = screen_low ? 8u : 15u;   /* 240 rounds up to 256 */
@@ -29789,9 +29331,6 @@ static void level_pvr_start(const video_t *video) {
     sh4der_fx_forget();   /* #303: the bloom map went with the PVR's textures */
 #endif
     VRAM_MAP_NEW_PVR();   /* #340 */
-#if SHADERS_TEST
-    ng_pictures_forget();
-#endif
     vram_pool = pvr_mem_available();
     fog_sent_valid = 0;   /* the fog registers are set again on the first frame */
     fog_state.valid = 0;
@@ -32885,15 +32424,6 @@ static void render_world(void) {
     hero512_frame();
     soft_casters = 0;   /* ... and its soft self-shadow characters (head_ss_prepare) */
     fairy_count = 0;    /* ... and its FAIRY feet (fairy_capture) */
-#if SHADERS_TEST
-    {   /* the plane only while no cutscene owns it; a row on a change, never per frame */
-        static int water_z_said, water_z_near_set;
-        const int want = water_z_test == WATER_Z_NEAR && !cinema_mode;
-        if (want && world_near_z == NEAR_Z_WORLD) { world_near_z = near_z = WATER_Z_NEAR_WU; water_z_near_set = 1; }
-        else if (!want && water_z_near_set) { if (world_near_z == WATER_Z_NEAR_WU) world_near_z = near_z = NEAR_Z_WORLD; water_z_near_set = 0; }
-        if (water_z_said != water_z_test) { water_z_said = water_z_test; printf("SHADERS: water depth test %d, near %.4f\n", water_z_test, (double)world_near_z); }
-    }
-#endif
     build_chunk_order();
     visible_clusters = 0;
     for (uint32_t c = 0; c < counts[1]; c++)
@@ -32932,9 +32462,6 @@ static void render_world(void) {
 #if DCE_MULTIPLAYER
     PROFILE_JOB(FP_BSP, draw_world_pt());   /* #92: the alpha-tested world, IVORY TOWER match only */
 #endif
-#if SHADERS_TEST
-    draw_near_ground_pt();
-#endif
     PROFILE_JOB(FP_SHADOW, draw_shadow_volumes());   /* the opaque modifier list: the shadow volumes the opaque model pass queued (shadow_volume.h) */
     pvr_list_begin(PVR_LIST_TR_POLY);
     fb_probe_frame();   /* #199 probe: PARITYTEST only */
@@ -32963,9 +32490,6 @@ static void render_world(void) {
 #endif
 #endif
     video_grade_draw();   /* VIDEO BRIGHTNESS / CONTRAST: over the picture and the effects, under the HUD (neutral: nothing) */
-#if SHADERS_TEST
-    ng_refused_line();
-#endif
     firefight_draw(1);   /* FIREFIGHT: the barrier */
     frame_profile_enter(&frame_profile, FP_HUD, timer_us_gettime64());
     if(pause_active) flash_last_ms=0;   /* the light power does not advance while paused (OpenCE ticks only in play): the first frame back has dt 0 */

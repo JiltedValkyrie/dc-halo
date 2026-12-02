@@ -82,11 +82,11 @@ static int draw_index(uint8_t b) {
  * v43 that was a preset is still that preset for every older step (match_v42) and for the v43 step at the end of settings_unpack. */
 /* Balanced's OBJECT SHADOWS is the literal ROCKFORT LOW (VIDEO_SHADOW_FOGGY_HILL), never VIDEO_SHADOW_DEFAULT (2026-12-02, F-SHADOW-MAP-REMOVE): a history row must hold a value menu_sanitize keeps (settings_unpack runs it before the preset steps), or no old save can match it; it is also what that version stored */
 static const video_preset_t v42_presets[VIDEO_PRESETS] = {
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, VIDEO_OBJECT_PERFORMANCE, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 0, 1, 0 PVR_FX_PRESET(0) },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, VIDEO_OBJECT_PERFORMANCE, 0, 0, 1, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, VIDEO_SHADOW_FAIRY, 0, VIDEO_AA_OFF, 1, 0, VIDEO_VEH_PERFORMANCE, VIDEO_CUT_DEFAULT, 1, 1, 0 PVR_FX_PRESET(0) },
     { VIDEO_RES_DEFAULT, VIDEO_DRAW_DYNAMIC_STRONG, VIDEO_OBJECT_DYNAMIC_STRONG, VIDEO_PARTICLE_DEFAULT, 1, VIDEO_DETAIL_DISTANCE_DEFAULT, VIDEO_BUMP_DISTANCE_DEFAULT,
-      VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_FULL, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_FOGGY_HILL, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT, 1, 0, 1, 1 PVR_FX_PRESET(0) },
-    { VIDEO_RES_DEFAULT, VIDEO_DRAW_INDEX(90), VIDEO_OBJECT_DYNAMIC_STRONG, 2, 1, 5, 4, VIDEO_REFL_FULL, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 3, VIDEO_AA_2X, 4, 1, VIDEO_VEH_FIDELITY, 2, 1, 0, 1, 1 PVR_FX_PRESET(0) },
-    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, 0, 1, 1 PVR_FX_PRESET(0) },
+      VIDEO_WALL_GLASS, VIDEO_REFL_BASIC, VIDEO_REFL_FULL, VIDEO_LIGHTING_DEFAULT, VIDEO_SHADOW_FOGGY_HILL, VIDEO_REFLECTION_DISTANCE_DEFAULT, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_DEFAULT, 1, VIDEO_VEH_DEFAULT, VIDEO_CUT_DEFAULT, 1, 1, 1 PVR_FX_PRESET(0) },
+    { VIDEO_RES_DEFAULT, VIDEO_DRAW_INDEX(90), VIDEO_OBJECT_DYNAMIC_STRONG, 2, 1, 5, 4, VIDEO_REFL_FULL, VIDEO_REFL_MEDIUM, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS, VIDEO_SHADOW_FOGGY_HILL_HIGH, 3, VIDEO_AA_2X, 4, 1, VIDEO_VEH_FIDELITY, 2, 1, 1, 1 PVR_FX_PRESET(0) },
+    { 0, VIDEO_DRAW_XTREME, VIDEO_OBJECT_XTREME, VIDEO_PARTICLE_XTREME, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTS_FULL, VIDEO_SHADOW_FOGGY_HILL_HIGH, 4, VIDEO_AA_2X, VIDEO_OBJECT_DISTANCE_FAR, 1, VIDEO_VEH_XTREME, 3, 1, 1, 1 PVR_FX_PRESET(0) },
 };
 static inline int v42_preset_fov(int preset) { return preset < 2 ? 60 : 70; }
 static int migrate_v42;   /* settings_unpack: the save is older than v43 */
@@ -99,7 +99,6 @@ static void v43_values(video_t *w, int p) {
 #define V43(f) if (w->f == o->f) w->f = n->f
     V43(draw_distance); V43(object_detail); V43(flash_objects); V43(detail_distance); V43(bump_distance); V43(reflection_environment); V43(reflection_distance); V43(object_distance);
 #undef V43
-    w->shader_water = VIDEO_WATER_ANY;
 }
 
 /* video_preset_match for a save older than v43: also a v42 preset (v43_values) */
@@ -146,9 +145,9 @@ static int saved_preset_of(const video_t *v) { return saved_preset_match(v, 0); 
  * presets migrate as presets; any custom mix is left exactly as the player saved it. OBJECT DETAIL in v39 menu values (settings_unpack shifts the old byte first). */
 static int video_preset_of_v9(const video_t *v) {
     static const video_preset_t old[3] = {
-        { 0, VIDEO_DRAW_60, VIDEO_OBJECT_PERFORMANCE, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF, 0, 0, 0, 0, 0, 0, 0, 0 PVR_FX_PRESET(0) },   /* vehicle particles, anti-aliasing, object distance and armour detail: not compared (version 9 had none) */
-        { 1, VIDEO_DRAW_60, VIDEO_OBJECT_BALANCED, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2, VIDEO_AA_OFF, 0, 0, 0, 0, 0, 0, 0, 0 PVR_FX_PRESET(0) },
-        { 1, VIDEO_DRAW_COUNT - 1, VIDEO_OBJECT_FIDELITY, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_OFF, 0, 0, 0, 0, 0, 0, 0, 0 PVR_FX_PRESET(0) },
+        { 0, VIDEO_DRAW_60, VIDEO_OBJECT_PERFORMANCE, 0, 0, 0, 0, VIDEO_REFL_OFF, VIDEO_REFL_OFF, VIDEO_REFL_BASIC, VIDEO_LIGHTING_SIMPLE, 0, 0, VIDEO_AA_OFF, 0, 0, 0, 0, 0, 0, 0 PVR_FX_PRESET(0) },   /* vehicle particles, anti-aliasing, object distance and armour detail: not compared (version 9 had none) */
+        { 1, VIDEO_DRAW_60, VIDEO_OBJECT_BALANCED, 1, 1, 3, 2, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_REFL_MEDIUM, VIDEO_LIGHTING_LIGHTMAP, 2, 2, VIDEO_AA_OFF, 0, 0, 0, 0, 0, 0, 0 PVR_FX_PRESET(0) },
+        { 1, VIDEO_DRAW_COUNT - 1, VIDEO_OBJECT_FIDELITY, 2, 1, 6, 6, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_REFL_FULL, VIDEO_LIGHTING_LIGHTMAP, 3, 3, VIDEO_AA_OFF, 0, 0, 0, 0, 0, 0, 0 PVR_FX_PRESET(0) },
     };
     for (int p = 0; p < 3; p++) {
         const video_preset_t *q = &old[p];
@@ -287,11 +286,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[SETTINGS_SIZE_OPTIONAL_SHAKE] = (uint8_t)((m->weapon_shake ? 0 : 1) | (m->filter_asked ? 2 : 0) | (m->video.hud_size & 3) << 4 | (m->heartbeat ? 0 : 0x80));   /* bit 6: RETIRED (#276 AUTO FLASHLIGHT, removed 2026-11-11: written 0, ignored on read) */   /* HUD SIZE: bits 4-5 (an older save: 0 = 100 %; an older build reads bits 0-3 only) */   /* #218 EYE ADAPT: bits 2-3 not written since her order 2026-11-20 (an old save's bits are ignored) */   /* #173 WEAPON SHAKE, byte 344 bit 0 = OFF (inverted: a save without the byte reads ON); #212 bit 1 the TV FILTER question answered (a save without it asks once); no version step */
     out[SETTINGS_SIZE_TEXFILTER] = (uint8_t)(128 | (m->video.texture_filter >= 0 && m->video.texture_filter < VIDEO_TF_COUNT ? m->video.texture_filter : VIDEO_TF_FAKE_AF));   /* TEXTURE FILTER */
     out[334] = m->mp_armour;   /* UI-09: written by the campaign ELF too, so a campaign save keeps the MULTIPLAYER armour */
-    out[326] = (uint8_t)(m->video.shader_water < 0 ? 0 : m->video.shader_water > VIDEO_WATER_RIPPLE_STEPS ? VIDEO_WATER_RIPPLE_STEPS : m->video.shader_water);
-#if SHADERS_TEST
-    out[328] = (uint8_t)(m->video.shader_grass < 0 || m->video.shader_grass >= VIDEO_GRASS_VALUES ? 0 : m->video.shader_grass);
-    out[329] = (uint8_t)(m->video.shader_snow < 0 || m->video.shader_snow >= VIDEO_SNOW_VALUES ? 0 : m->video.shader_snow);
-#endif
+    out[326] = 0;   /* WATER RIPPLES (removed 2026-12-02, Lead's order): the byte stays in the layout, written 0, never read; 328 / 329 (the test image's GRASS / SNOW) likewise */
     out[SETTINGS_GEN_BYTE] = (uint8_t)(SETTINGS_GEN_MARK | SETTINGS_GENERATION);   /* #283 the settings generation (byte 325 was the FLASHLIGHT SENSITIVITY / AUTO FLASHLIGHT step, retired by #276: an older build reads a value past its steps and clamps it) */
     out[SETTINGS_SIZE_GRADE] = (uint8_t)(video_grade_clamp(m->video.grade_brightness) + VIDEO_GRADE_RANGE);   /* VIDEO BRIGHTNESS / CONTRAST (video_grade.h): step + 10, optional, no version step */
     out[SETTINGS_SIZE_GRADE + 1] = (uint8_t)(video_grade_clamp(m->video.grade_contrast) + VIDEO_GRADE_RANGE);
@@ -404,12 +399,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     m->video.texture_filter = size > SETTINGS_SIZE_TEXFILTER && (data[SETTINGS_SIZE_TEXFILTER] & 128) && (data[SETTINGS_SIZE_TEXFILTER] & 127) < VIDEO_TF_COUNT ? data[SETTINGS_SIZE_TEXFILTER] & 127
         : (version >= 43 && size >= SETTINGS_SIZE_V42 && (data[327] >> 3 & 1)) ? VIDEO_TF_BILINEAR : VIDEO_TF_FAKE_AF;   /* TEXTURE FILTER (her order 2026-11-27, no version step): byte 370, else the old MIP BIAS bit read once (1.00 = BILINEAR), else FAKE AF */
     m->video.campaign_fov = VIDEO_FOV_ANY;
-    m->video.shader_water = size >= SETTINGS_SIZE_V40 + 1 && data[326] <= VIDEO_WATER_RIPPLE_STEPS ? data[326] : 0;
     m->video.eye_adapt = 0;   /* #218 EYE ADAPT: the row is gone (her order 2026-11-20); an old save's bits 2-3 are ignored */
-#if SHADERS_TEST
-    m->video.shader_grass = version >= 42 && size >= SETTINGS_SIZE_TEST && data[328] < VIDEO_GRASS_VALUES ? data[328] : 0;
-    m->video.shader_snow = version >= 42 && size >= SETTINGS_SIZE_TEST && data[329] < VIDEO_SNOW_VALUES ? data[329] : 0;
-#endif
     m->video.grade_brightness = size > SETTINGS_SIZE_GRADE && data[SETTINGS_SIZE_GRADE] <= 2 * VIDEO_GRADE_RANGE ? (int8_t)(data[SETTINGS_SIZE_GRADE] - VIDEO_GRADE_RANGE) : VIDEO_GRADE_BRIGHTNESS_DEFAULT;   /* BRIGHTNESS / CONTRAST: a shorter save, or a byte past 20: the default 50 / 60; a save keeps the pair it holds (50 / 50, the old default 30 / 70: the byte cannot tell a pick from an old default) */
     m->video.grade_contrast = size > SETTINGS_SIZE_GRADE + 1 && data[SETTINGS_SIZE_GRADE + 1] <= 2 * VIDEO_GRADE_RANGE ? (int8_t)(data[SETTINGS_SIZE_GRADE + 1] - VIDEO_GRADE_RANGE) : VIDEO_GRADE_CONTRAST_DEFAULT;
 #if PVR_FX_SUBSET
@@ -759,7 +749,6 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
             video_t w = m->video;
             v43_values(&w, p);
             if (video_preset_match(&w, 1) != p) continue;
-            w.shader_water = video_presets[p].shader_water;
             m->video = w;
             v43_preset = p;
             break;

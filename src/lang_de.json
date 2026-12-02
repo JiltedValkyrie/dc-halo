@@ -574,10 +574,6 @@
 "tr": "Ein Strand unter Forerunner-Pylonen, Treppen und Decks."
 },
 {
-"text": "A busier moving surface.",
-"tr": "Eine unruhigere bewegte Oberfläche."
-},
-{
 "text": "A clean picture.",
 "tr": "Ein sauberes Bild."
 },
@@ -5261,10 +5257,6 @@
 {
 "text": "WARNING! This difficulty loses your saved progress on this level.",
 "tr": "WARNUNG! Diese Schwierigkeit verliert deinen gespeicherten Fortschritt in diesem Level."
-},
-{
-"text": "WATER RIPPLES",
-"tr": "WASSERWELLEN"
 },
 {
 "text": "WEAPON SET",

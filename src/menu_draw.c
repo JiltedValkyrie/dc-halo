@@ -998,24 +998,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = "The \"Tomonobu Itagaki would be proud\" option.";
             if (v->age <= 0) lang_snprintf(value, cap, "< OFF >"); else lang_snprintf(value, cap, "< %d >", v->age > VIDEO_AGE_MAX ? VIDEO_AGE_MAX : v->age);   /* no option name in a value (Gouache) */
             break;
-        case VROW_SHADER_WATER:   /* level.c draw_detail: two of the tag's four ripple rows (water_rows.h) */
-            *label = "WATER RIPPLES"; *note = "A busier moving surface.";
-            if (v->shader_water <= 0) lang_snprintf(value, cap, "< OFF >"); else lang_snprintf(value, cap, "< %d%% >", v->shader_water * 25);
-            break;
 #if SHADERS_TEST   /* LANG DEV BEGIN: test-image rows, English only (tools/lang_strings.py) */
-        case VROW_SHADER_GRASS: {   /* level.c draw_near_ground */
-            static const char *const grass[VIDEO_GRASS_VALUES] = { "< OFF >", "< SOFT >", "< SHARP >" };
-            *label = "GRASS"; *note = v->shader_grass == 2 ? "Crisp blades. Applies from the next level." : "Blades and rough turf close to you.";
-            lang_snprintf(value, cap, "%s", grass[v->shader_grass < 0 || v->shader_grass >= VIDEO_GRASS_VALUES ? 0 : v->shader_grass]); break;
-        }
-        case VROW_SHADER_SNOW:
-            *label = "SNOW"; *note = "A soft crust close to you.";
-            lang_snprintf(value, cap, "%s", v->shader_snow == 2 ? "< HIGH >" : v->shader_snow == 1 ? "< LOW >" : "< OFF >"); break;
-        case VROW_SHADER_WATER_Z: {
-            static const char *const water_z[VIDEO_WATER_Z_VALUES] = { "< OFF >", "< LADDER >", "< RIPPLE >", "< NEAR >" };
-            *label = "WATER DEPTH TEST"; *note = "Test image only. Compare water edges.";
-            lang_snprintf(value, cap, "%s", water_z[v->shader_water_z < 0 || v->shader_water_z >= VIDEO_WATER_Z_VALUES ? 0 : v->shader_water_z]); break;
-        }
         case VROW_SHADER_FORCE_DETAIL: {
             static const char *const force[VIDEO_FORCE_DETAIL_VALUES] = { "< OFF >", "< 49 M >", "< 37 M >", "< 27 M >", "< 18 M >", "< 9 M >" };
             *label = "FORCE DETAIL"; *note = "Test image only. Fixes the fine detail range.";
@@ -4685,7 +4668,6 @@ static void page_video(page_t *p, const menu_t *m) {
     if (chips.count > 1) { c.options = chips.chip; c.option_count = chips.count; c.option_current = chips.current; }
     if (!mw_theme->rules && !md_panel) c.foot = MEM_TOP - 12;   /* pass 2 (Gouache): MEMORY under the card replaces the cost pips */
     if (video_tab_rows[tab][m->video_row] == VROW_CAMPAIGN_FOV) { c.slider_max = VIDEO_FOV_MAX - VIDEO_FOV_MIN; c.slider_value = m->video.campaign_fov - VIDEO_FOV_MIN; }
-    if (video_tab_rows[tab][m->video_row] == VROW_SHADER_WATER) { c.slider_max = VIDEO_WATER_RIPPLE_STEPS; c.slider_value = m->video.shader_water; }
     if (video_tab_rows[tab][m->video_row] == VROW_AGE) { c.slider_max = VIDEO_AGE_MAX; c.slider_value = m->video.age; }   /* AGE: a number slider, no chips */
     if (video_tab_rows[tab][m->video_row] == VROW_BRIGHTNESS) { c.slider_max = 2 * VIDEO_GRADE_RANGE; c.slider_value = video_grade_clamp(m->video.grade_brightness) + VIDEO_GRADE_RANGE; }   /* BRIGHTNESS / CONTRAST: a slider, 50 in the middle */
     if (video_tab_rows[tab][m->video_row] == VROW_CONTRAST) { c.slider_max = 2 * VIDEO_GRADE_RANGE; c.slider_value = video_grade_clamp(m->video.grade_contrast) + VIDEO_GRADE_RANGE; }

@@ -43,7 +43,7 @@ class Presets(unittest.TestCase):
         old = menu[menu.index("static const video_preset_t video_presets_v43[VIDEO_PRESETS] = {"):]
         old = old[:old.index("};")]
         self.assertIn("{ VIDEO_RES_DEFAULT, VIDEO_DRAW_PERFORMANCE, VIDEO_OBJECT_PERFORMANCE, 0, 1, 1, 0,", old)
-        self.assertIn("VIDEO_WATER_BALANCED, 1, 1 PVR_FX_PRESET(1) },", old)
+        self.assertIn("VIDEO_CUT_DEFAULT, 1, 1, 1 PVR_FX_PRESET(1) },", old)
         self.assertIn("const video_preset_t *p = &video_preset_rows[i];", menu)
         self.assertIn("const video_preset_t *p = &video_preset_rows[preset];", menu)
         s = read("src/settings.c")

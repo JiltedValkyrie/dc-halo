@@ -1278,6 +1278,9 @@ int main(void) {
         for (int r = 0; r < FLT_ROWS; r++) assert(t.video.flash_tune[r] == 0);   /* a release image: the release look */
         menu_dev_image = dev;
     }
+#ifndef VROW_SHADER_LAST
+#define VROW_SHADER_LAST VROW_TEXTURE_FILTER   /* a release image: the row before WEAPON SHAKE (the WATER RIPPLES row that was the last went 2026-12-02) */
+#endif
     int seen[VROW_SHADER_LAST + 1] = { 0 };
     for (int t = 0; t < VIDEO_TABS_ALL; ++t) {
         assert(video_tab_row_count[t] >= 1 && video_tab_row_count[t] <= VIDEO_TAB_MAX_ROWS);
@@ -1306,7 +1309,7 @@ int main(void) {
     assert(m.video_row == 0 && video_preset_of(&m.video) == 1 && m.video.anti_aliasing == VIDEO_AA_2X);   /* Balanced and up: 2X */
     assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && video_preset_of(&m.video) == 0 && m.video.anti_aliasing == VIDEO_AA_OFF);   /* Performance: OFF (v25: cheapest first) */
     assert(m.video.res_index == VIDEO_RES_DEFAULT && m.video.draw_distance == VIDEO_DRAW_DYNAMIC_STRONG && m.video.object_detail == VIDEO_OBJECT_DYNAMIC && m.video.particles == 0 &&   /* #333 (her b6): DYNAMIC (STRONG) draw distance; OBJECT DETAIL DYNAMIC (her rule 2026-11-15: two values) */
-           m.video.flash_objects && m.video.detail_distance == 3 && video_detail_distance[3] == 9.0f && m.video.shader_water == 0 &&   /* #333: 27 m detail (3 wu since v25); LIGHT ON OBJECTS ON (v43) */
+           m.video.flash_objects && m.video.detail_distance == 3 && video_detail_distance[3] == 9.0f &&   /* #333: 27 m detail (3 wu since v25); LIGHT ON OBJECTS ON (v43) */
            m.video.reflection_environment == VIDEO_REFL_OFF && m.video.reflection_vehicles == VIDEO_REFL_OFF &&   /* no wall or vehicle chrome */
            m.video.reflection_armour == VIDEO_REFL_BASIC &&
            m.video.object_lighting == VIDEO_LIGHTING_LIGHTMAP && m.video.object_shadows == VIDEO_SHADOW_FAIRY &&   /* SIMPLE (#282; ROOM 2026-11-10, the fixed sun before), FAIRY (2026-10-24; FOGGY HILL v31; 16 + SOFT LIMBS in v29-30) */
@@ -1653,7 +1656,7 @@ int main(void) {
     assert(video_reflection_distance[m.video.reflection_distance] == 12.0f);   /* from Balanced's 9 (her values 2026-11-10; 12 in v37, 24 in v28-36) */
     m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = 0;
     m.dirty = 0;
-    /* EFFECTS: particles, vehicle particles, water ripples (then, by id: FLASHLIGHT ON OBJECTS on OBJECTS, SENSITIVITY on DEBUG > RENDER, ANTI-ALIASING on DISPLAY) */
+    /* EFFECTS: particles, vehicle particles (WATER RIPPLES went 2026-12-02; then, by id: FLASHLIGHT ON OBJECTS on OBJECTS, SENSITIVITY on DEBUG > RENDER, ANTI-ALIASING on DISPLAY) */
     tap(&m, INPUT_TAB_NEXT);
     assert(m.video_tab == VIDEO_TAB_EFFECTS && m.video_row == 0);
     for (int i = 0; i < 5; ++i) tap(&m, INPUT_LEFT);
@@ -1737,9 +1740,9 @@ int main(void) {
     }
     vgo(&m, VROW_ANTI_ALIASING);
     /* QUALITY lives on DISPLAY: switch back to apply a preset to every option. */
-    vgo(&m, VROW_SHADER_WATER);
-    assert(m.video_tab == VIDEO_TAB_EFFECTS && m.video_row == 2 && m.video.shader_water == VIDEO_WATER_BALANCED);   /* SHADERS tab gone */
-    assert(tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.shader_water == 0 && tap(&m, INPUT_LEFT) == MENU_SILENT && tap(&m, INPUT_RIGHT) == MENU_ACCEPT && m.video.shader_water == 1);   /* from Balanced's 25 % down to OFF (the end), back up */
+    vgo(&m, VROW_VEHICLE_PARTICLES);
+    assert(m.video_tab == VIDEO_TAB_EFFECTS && m.video_row == 1);   /* SHADERS tab gone; the WATER RIPPLES row that stood here went 2026-12-02 */
+    { const int vp = m.video.vehicle_particles; assert(vp > 0 && tap(&m, INPUT_LEFT) == MENU_ACCEPT && m.video.vehicle_particles == vp - 1); }   /* one step down */
     assert(video_preset_of(&m.video) == VIDEO_PRESET_CUSTOM);
     tap(&m, INPUT_LEFT);
     /* WEAPON SHAKE (#197, from CONTROLS): EFFECTS' fourth row (BLOOM and GODRAYS follow with the SH4DER subset); ON / OFF on LEFT, RIGHT or A; menu_t's own saved byte, so QUALITY never moves */
