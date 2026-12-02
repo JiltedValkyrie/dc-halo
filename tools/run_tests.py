@@ -95,6 +95,15 @@ def finish(proc, handle):
 FAIL_LINE = re.compile(r"^(FAIL|ERROR): (\S+) \(([\w.]+)\)", re.M)
 
 
+RAN_LINE = re.compile(r"^Ran (\d+) tests? in ", re.M)
+SKIP_LINE = re.compile(r"^(?:OK|FAILED) \(.*?skipped=(\d+)", re.M)
+
+
+def counts(log_text):
+    """(tests run, tests skipped) from a unittest log: a skip is not a pass, so the summary says how many there were (a corpus test without its baked data skips)."""
+    return sum(int(n) for n in RAN_LINE.findall(log_text)), sum(int(n) for n in SKIP_LINE.findall(log_text))
+
+
 def failures(log_text):
     """[(kind, test, 'tests.module.Class.method')] from a unittest log."""
     return [(k, t, q) for k, t, q in FAIL_LINE.findall(log_text)]
@@ -121,7 +130,8 @@ def run_serial(modules, out, label):
         log = out / f"serial_{m}.log"
         proc, handle = start([m], log, out / "tmp_serial")
         code = finish(proc, handle)
-        print(f"  {label} {m}: {'ok' if code == 0 else 'FAILED'}  ({log.name})", flush=True)
+        ran, skipped = counts(log.read_text(encoding="utf-8", errors="replace"))
+        print(f"  {label} {m}: {'ok' if code == 0 else 'FAILED'}, {ran} ran, {skipped} skipped  ({log.name})", flush=True)
         if code:
             bad.append(m)
     return bad
@@ -155,13 +165,17 @@ def main(argv=None):
     print(f"{len(workers)} shards running, {len(alone)} serial module(s) after them; logs in {out}", flush=True)
     codes = [finish(p, h) for p, h in workers]
     failed, rerun = [], []
+    ran_total = skipped_total = 0
     for i, s in enumerate(shards):
         if not s:
             continue
         text = (out / f"shard{i}.log").read_text(encoding="utf-8", errors="replace")
         bad = failures(text)
         rerun += memory_error_modules(text)
-        print(f"shard{i}: {len(s)} modules, {len(bad)} failing test(s), exit {codes[len([x for x in shards[:i] if x])]}", flush=True)
+        ran, skipped = counts(text)
+        ran_total += ran
+        skipped_total += skipped
+        print(f"shard{i}: {len(s)} modules, {len(bad)} failing test(s), exit {codes[len([x for x in shards[:i] if x])]}, {ran} ran, {skipped} skipped", flush=True)
         failed += [(i, k, q) for k, _t, q in bad]
     again = sorted(set(rerun))
     if again:
@@ -172,6 +186,7 @@ def main(argv=None):
     for i, k, q in real:
         print(f"  {k}: {q}  (shard{i})")
     print(f"done in {time.time() - started:.0f} s: {len(real)} failing test(s) in the shards, serial failures: {', '.join(bad_alone) or 'none'}")
+    print(f"shards ran {ran_total} tests, {skipped_total} SKIPPED (a skip is not a pass: see the reasons in the shard logs; serial modules print their own counts above)", flush=True)
     return 1 if real or bad_alone else 0
 
 

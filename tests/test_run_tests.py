@@ -58,6 +58,13 @@ class LogReaders(unittest.TestCase):
            "======================================================================\n"
            "FAIL: test_x (tests.test_small.Case.test_x)\n----------------------------------------------------------------------\nAssertionError\n")
 
+    def test_skips_are_counted(self):
+        """a skip is not a pass: the summary counts the tests run and skipped (Junior #491, a corpus test without its baked data skips)"""
+        log = "...s.\n----------------------------------------------------------------------\nRan 4 tests in 0.1s\n\nOK (skipped=1)\n" \
+              "..ss\n----------------------------------------------------------------------\nRan 4 tests in 0.2s\n\nFAILED (failures=1, skipped=2)\n"
+        self.assertEqual(rt.counts(log), (8, 3))
+        self.assertEqual(rt.counts("Ran 2 tests in 0.1s\n\nOK\n"), (2, 0))
+
     def test_failures_and_memory_errors(self):
         self.assertEqual([f[0] for f in rt.failures(self.LOG)], ["ERROR", "FAIL"])
         self.assertEqual(rt.memory_error_modules(self.LOG), ["test_big"])
