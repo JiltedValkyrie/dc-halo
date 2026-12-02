@@ -27,3 +27,4 @@ label in the image names and the title text, never a build counter.
 | 2026-12-01 | staging (b28 image: no MP change except foot cones stay forced in a match and the lobby dot; nothing MP booted since b27) | 77 (stands) | 77 (stands) | Lead: HOLD MP 0.77 |
 | 2026-12-02 | staging (b29 image: no MP change; nothing MP booted since b27) | 77 (stands) | 77 (stands) | Lead: HOLD MP 0.77 |
 | 2026-12-02 | staging (b30 image: no MP change; nothing MP booted since b27) | 77 (stands) | 77 (stands) | Lead: HOLD MP 0.77 |
+| 2026-12-02 | staging (b31 image: no MP change; nothing MP booted since b27) | 77 (stands) | 77 (stands) | Lead: HOLD MP 0.77 |
