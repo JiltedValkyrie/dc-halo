@@ -81,9 +81,13 @@ class AudioRow(unittest.TestCase):
         """VB_ROWS 49: the gameplay page builds 49 rows on a campaign screen; the AUD row is the last built, so a full table drops it, never ENERGY."""
         level = read("src/level.c")
         energy = level.index('"ENERGY shots %lu')
-        aud = level.index("dialogue_volume_line(line,sizeof(line),1);vb_row(y+322,line);")
+        aud = level.index("vb_aud_line(line,sizeof(line));vb_row(y+322,line);")
         self.assertLess(energy, aud)
         self.assertIn("#define VB_ROWS 49", level)
+        self.assertEqual(level.count("vb_aud_line(line,sizeof(line));vb_row("), 2)   # both VERBOSE branches: no new row, the IO numbers ride the AUD line
+        self.assertIn('snprintf(line+n,size-n," IO %lu",(unsigned long)(io_prof.read_worst_us/1000u));', level)
+        self.assertIn("io_prof_reset(&io_prof);io_prof.read_worst_us=0;", level)   # the level load clears it; a cutscene start keeps it
+        self.assertIn("disc read max %lu ms", read("src/dialogue.c"))   # the serial row once a level (AUDIO streams end)
 
 
 if __name__ == "__main__":

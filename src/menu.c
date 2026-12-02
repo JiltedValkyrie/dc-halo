@@ -347,7 +347,11 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_PARTICLES, VROW_VEHICLE_PARTICLES, VROW_SHADER_WATER, VROW_WEAPON_SHAKE, VROW_FILTER },   /* WEAPON SHAKE: #197, from CONTROLS; FILTER last (her order 2026-11-13, from DISPLAY) */
 #endif
     { VROW_DEBUG_INFO, VROW_DEBUG_LOGSCREEN, VROW_DEBUG_MEMLOG, VROW_DEBUG_SERIAL, VROW_DEBUG_UPFAILS, VROW_DEBUG_KEEPNAMES, VROW_DEBUG_LADDER },   /* INFO */
+#if SERIAL_VERBOSE
+    { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_XF_MOVCA },   /* RENDER; FAST CACHE WRITES on a PARITYTEST image only (#438 / #436) */
+#else
     { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS },   /* RENDER */
+#endif
     { VROW_CMP_TREES, VROW_CMP_ROCKS, VROW_CMP_BALANCED, VROW_CMP_SPHERE, VROW_CMP_PERCEPTION, VROW_CMP_BOULDER_HULLS, VROW_CMP_REJECT_OFF, VROW_CMP_KEEP_ON },   /* COMPARE */
     { VROW_TOOL_TELEPORT, VROW_TOOL_NEXT, VROW_TOOL_GOD, VROW_TOOL_FREEZE, VROW_TOOL_VIS, VROW_TOOL_LIFT, VROW_TOOL_GIVE_SHIELD, VROW_TOOL_GIVE_CAMO },   /* TOOLS */
     { VROW_DEBUG_AI_MOVE_HZ, VROW_DEBUG_DETOUR_MEMO, VROW_DEBUG_AI_UNREACHABLE, VROW_DEBUG_AI_SWARM, VROW_DEBUG_AI_DETOUR_BUDGET, VROW_DEBUG_AI_SKIP_ASYNC, VROW_DEBUG_BSP_CHUNKS, VROW_DEBUG_AI_FAST_COLL, VROW_DEBUG_AI_HENS_EYES },   /* AI (#441; off in a match, greyed) */
@@ -3004,6 +3008,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 break;
             case VROW_DEBUG_SHIP_CARDS: if (!menu_dev_image) return MENU_SILENT; m->video.debug_ship_cards ^= 1; break;
             case VROW_DEBUG_ALL_CARDS: if (!menu_dev_image) return MENU_SILENT; m->video.debug_all_cards ^= 1; break;
+#if SERIAL_VERBOSE
+            case VROW_DEBUG_XF_MOVCA: if (!menu_dev_image) return MENU_SILENT; xf_movca ^= 1; break;   /* #438 / #436: this session only, the next frame; level.c prints the row */
+#endif
             case VROW_DEBUG_UPFAILS: if (!menu_dev_image) return MENU_SILENT; m->video.debug_upfails ^= 1; break;
             case VROW_DEBUG_SERIAL: if (!menu_dev_image) return MENU_SILENT; m->video.debug_serial ^= 1; break;
             case VROW_SKULL_ALL: if (!menu_dev_image) return MENU_SILENT; m->video.skull_all ^= 1; break;   /* #473: session only; the campaign reads it at once (level.c video_apply_options) */

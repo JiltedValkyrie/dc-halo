@@ -8,7 +8,7 @@
 
 Every worker is hidden (no console window, no error popup) and writes its own log: DIR/shard<i>.log, DIR/serial_<module>.log. Each shard gets its own TEMP folder under DIR, so
 two shards never fight over a temp name or a locked DLL. tools/test_serial.txt lists the modules that must run alone (they fail only when the shards run together: F-SUITE-LOAD-ARTIFACT);
-a shard that reports a MemoryError (or another out-of-memory sign, LOAD_SIGNS) in a module has that module rerun alone, and the summary says so. Exit 0 only when nothing failed. No path is written here: the repo root is this file's
+a shard that reports a MemoryError (or another out-of-memory sign, LOAD_SIGNS: also a host C exe whose input read / malloc came back NULL, crashed or timed out, F-SUITE-CEXE-RERUN) in a module has that module rerun alone, and the summary says so. Exit 0 only when nothing failed. No path is written here: the repo root is this file's
 parent, the logs sit under --out.
 
 The tree needs what the tests need: config/config.local, third_party/sh4zam, a git repository (test_no_local_paths reads git ls-files), the numpy Python, and KOS_BASE / HALO2_XISO
@@ -110,7 +110,10 @@ def failures(log_text):
 
 
 # What a failing block says when the machine, not the code, ran short (10 shards at once): Python's MemoryError, the Windows allocator, and a host gcc killed for memory.
-LOAD_SIGNS = ("MemoryError", "VirtualAlloc failed", "VirtualProtect failed", "out of memory allocating", "internal compiler error")
+# F-SUITE-CEXE-RERUN (Lead 2026-12-02, b29 suite: test_door_collision "FAIL: pak read", its slurp NULL on the 3.5 MB models.pak, alone OK in 4.9 s): a host C exe prints its
+# own read / malloc failure, crashes on a NULL (Windows 0xC0000005 = 3221225477) or hits its subprocess timeout. A real bug fails alone too, so the rerun only costs time.
+LOAD_SIGNS = ("MemoryError", "VirtualAlloc failed", "VirtualProtect failed", "out of memory allocating", "internal compiler error",
+              "TimeoutExpired", "FAIL: pak read", "cannot read", "not read", "short read", "read failed", "3221225477", "0xC0000005")
 
 
 def memory_error_modules(log_text):
@@ -179,10 +182,10 @@ def main(argv=None):
         failed += [(i, k, q) for k, _t, q in bad]
     again = sorted(set(rerun))
     if again:
-        print("MemoryError in the shards, rerun alone: " + ", ".join(again), flush=True)
+        print("out of memory / host exe load sign in the shards, rerun alone: " + ", ".join(again), flush=True)
     bad_alone = run_serial(alone, out, "serial") + run_serial(again, out, "rerun")
     rerun_ok = {m for m in again if m not in bad_alone}
-    real = [f for f in failed if f[2].split(".")[1] not in rerun_ok]   # a MemoryError module that passes alone is not a failure
+    real = [f for f in failed if f[2].split(".")[1] not in rerun_ok]   # a load-sign module that passes alone is not a failure
     for i, k, q in real:
         print(f"  {k}: {q}  (shard{i})")
     print(f"done in {time.time() - started:.0f} s: {len(real)} failing test(s) in the shards, serial failures: {', '.join(bad_alone) or 'none'}")

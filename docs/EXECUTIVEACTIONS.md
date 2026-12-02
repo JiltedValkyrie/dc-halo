@@ -916,3 +916,12 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Call: removed. Saved 13 / 16 (and 5 / 6 / 7 / 15, which loaded as 13) load as ROCKFORT LOW; a save that is a preset but for SHADOW MAP takes the preset's ROCKFORT; no generation bump. Balanced ROCKFORT LOW, Fidelity / Xtreme ROCKFORT HIGH, Performance FAIRY.
 - Why: release freeze, her call; VRAM back (6 KB a Balanced load, up to 32 KB more with vehicles / flyers), heap 8 KB in HIGH cutscenes, code size measured on b30.
 - Tracker: F-SHADOW-MAP-REMOVE; F-SHADOW-MAP, -SOFT0, -ROUTE-B, -ROUTE-B-HIGH removed; F-SHADOW-A2 superseded (#486 stays open until her boot word).
+
+## 2026-12-02 Mover built with -ffast-math: known deviation, PARKED (Lead call)
+
+- Question: the rule says the mover stays exact, but collision.c and bipmove.c build with the image MATHFLAGS (-ffast-math -ffp-contract=fast, Makefile:42) while the host goldens are strict. Fix it before the 22 December release, or accept it?
+- Evidence (Junior's host tolerance run, x86, an ESTIMATE of sensitivity, not of the console: FIPR / FTRV / FSRRA rounding not modelled): 102,000 seeded queries over 68 BSP pairs. About 0.1 % of player moves change hit count (long wedged clip chains fan out; the first hit usually agrees); clipped position drift max 0.79 wu; one graze trace fraction 0.76 apart; hit / no-hit flips only with x86 FMA (5 of 102,000); the query sphere lists bit-identical; no NaN or inf.
+- Sides: strict build (per-file -ffp-contract=off, no -ffast-math on the two files) makes the host goldens prove the console, cost unmeasured on hardware, and touches the mover under the release freeze. Keep: no hardware collision bug is tied to it; every change to the mover now needs a hardware cost run.
+- Call: PARKED. Known deviation, no code change before the release. Revisit only if her hardware rounds show collision bugs (fall-through, stuck pill, a missed hit).
+- Why: release freeze, no hardware symptom, the drift is small and rare, and the fix's frame cost is unknown.
+- Tracker: F-MOVER-FASTMATH.

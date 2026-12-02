@@ -339,7 +339,7 @@ int main(int argc, char **argv) {
         /* #492: the crash page / VERBOSE audio row: stream 0 plays tag 12 at the volume last sent, the other three idle */
         snprintf(row_buffer, sizeof(row_buffer), "A %d - - - D1 S0 K100 M255 R%u", channels[0].sent_volume, (unsigned)diag.fill_ms_max);   /* the crash page's short form */
         assert(dialogue_volume_line(row, sizeof(row), 0) == strlen(row_buffer) && !strcmp(row, row_buffer));
-        snprintf(row_buffer, sizeof(row_buffer), "AUD %d/12 - - - DRY 1 ST 0 DK 100 M 255", channels[0].sent_volume);   /* VERBOSE, with the tags */
+        snprintf(row_buffer, sizeof(row_buffer), "AUD %d/12 - - - DRY 1 ST 0 DK 100 M 255 R %u", channels[0].sent_volume, (unsigned)diag.fill_ms_max);   /* VERBOSE, with the tags and R the longest refill (level.c adds IO) */
         assert(dialogue_volume_line(row, sizeof(row), 1) == strlen(row_buffer) && !strcmp(row, row_buffer));
         assert(dialogue_volume_line(row, 12, 1) == 11 && strlen(row) == 11);   /* a short buffer: cut, still terminated */
         {   /* the crash page's worst case: four 3 digit volumes, held counts and refill, + " F" and 4 digits, inside its 46 columns */
@@ -349,6 +349,7 @@ int main(int argc, char **argv) {
             for (int i = 0; i < 4; ++i) { channels[i].active = 1; channels[i].sent_volume = 255; }
             assert(dialogue_volume_line(row, sizeof(row), 0) == 40 && !strcmp(row, "A 255 255 255 255 D99 S99 K100 M255 R999"));
             assert(strlen(row) + strlen(" F1915") <= 46);
+            assert(dialogue_volume_line(row, sizeof(row), 1) > 0 && strstr(row, " R 54321") && strlen(row) + strlen(" IO 4294967") <= 125);   /* the VERBOSE row + level.c IO inside vb_text's 126 */
             diag.episodes = e; diag.steals = st; diag.fill_ms_max = f;
             for (int i = 0; i < 4; ++i) { channels[i].active = a[i]; channels[i].sent_volume = v[i]; }
         }

@@ -5966,7 +5966,12 @@ static xf_planes_t xform_planes;
  * written before anything reads it (bsp_vpack.h bsp_unpack, part_vertices' xf record). A site that writes part of its line (the xf record's x y z u v before the colour pass; the screen and colour scratch of a clipped vertex)
  * takes XF_LINE_PARTIAL: movca (XF_MOVCA_PARTIAL 1, the default) or a prefetch that brings the line in whole (XF_MOVCA_PARTIAL 0: the line's fetch, ESTIMATE up to 1 ms a frame on a full BSP view, 0 RAM). */
 #define XF_MOVCA_PARTIAL 1   /* Lead 2026-11-18: movca stays (audit: every buffer memalign(32) + XF_PAD32, every alloc at a line start: a partly written line leaves unread scratch only; the prefetch costs up to 1 ms a frame). 0 = prefetch */
-#if XF_MOVCA_PARTIAL
+#if XF_MOVCA_PARTIAL && SERIAL_VERBOSE
+/* #438 / #436 (Lead GO 2026-12-02): a PARITYTEST image picks at run time, DEBUG > RENDER FAST CACHE WRITES (menu.c, this session only, never saved). 1 movca as a release image;
+ * 0 the prefetch at every XF_LINE_PARTIAL site and the plain loop in xform_positions (SH4ZAM-DCE's loop writes with movca itself). A release image (SERIAL_VERBOSE 0) compiles the constant. */
+int xf_movca = 1;
+#define XF_LINE_PARTIAL(p) do { if (xf_movca) shz_dcache_alloc_line(p); else SHZ_PREFETCH(p); } while (0)
+#elif XF_MOVCA_PARTIAL
 #define XF_LINE_PARTIAL(p) shz_dcache_alloc_line(p)
 #else
 #define XF_LINE_PARTIAL(p) SHZ_PREFETCH(p)
@@ -6001,6 +6006,9 @@ static __attribute__((noinline)) uint32_t xform_positions(const bsp_chunk *c, co
         cls = xf_classify(&xform_planes, c->lo, c->hi);
     }
 #if XF_MOVCA_PARTIAL && XFORM_DCE
+#if SERIAL_VERBOSE
+    if (xf_movca) {   /* FAST CACHE WRITES OFF: the plain loop below, its lines prefetched */
+#endif
     /* SH4ZAM-DCE shz_dce_xform_vertex32 (lord-sh4zam, bit-identical to xform_positions_cls below: the same FTRV on the same operands, each compare against one product rounded once, the same codes, the same
      * OR; tests/sh4/xform_check.c boundary + tests/bsp_xform_test.c): two vertices in flight, so no store waits out FTRV's seven cycles. E cycles a vertex 24 / 45 / 59 -> 14 / 22 / 33 (class 0 / 1 / 2, cache
      * hits, ESTIMATE: 31.7 -> 17.3 weighted by the measured class shares = about 0.9 ms a frame at 13,000 vertices). Needs: bsp_vertex and the xf record 32 B each (XF_STRIDE 8), xf on a multiple of 32 (memalign), the
@@ -6008,7 +6016,11 @@ static __attribute__((noinline)) uint32_t xform_positions(const bsp_chunk *c, co
     _Static_assert(sizeof(bsp_vertex) == 32 && XF_STRIDE == 8, "shz_dce_xform_vertex32 walks 32 byte records on both sides");
     const shz_dce_clip_t clip = { kx, ky, gkx, gky, nz, fz };
     return shz_dce_xform_vertex32(xf, xf_out, &src->x, c->vertex_count, cls, &clip);
-#else
+#if SERIAL_VERBOSE
+    }
+#endif
+#endif
+#if !(XF_MOVCA_PARTIAL && XFORM_DCE) || SERIAL_VERBOSE
     if (cls == 0) return xform_positions_cls(c, src, 0, kx, ky, gkx, gky, nz, fz);
     if (cls == 1) return xform_positions_cls(c, src, 1, kx, ky, gkx, gky, nz, fz);
     return xform_positions_cls(c, src, 2, kx, ky, gkx, gky, nz, fz);
@@ -27453,6 +27465,11 @@ static void verbose_row(float y,const char *line) {
 }
 
 static void vb_row(float y,const char *line);
+/* #492: the AUD row (dialogue_volume_line, R the longest ring refill) and IO, the longest disc read since the load (io_prof.read_worst_us): one photo holds both against the 371 ms ring. */
+static void vb_aud_line(char *line,size_t size) {
+    const size_t n=dialogue_volume_line(line,size,1);
+    if(n+1<size) snprintf(line+n,size-n," IO %lu",(unsigned long)(io_prof.read_worst_us/1000u));
+}
 LEVEL_COLD
 static void verbose_build(float y) {
     char line[160];
@@ -27570,7 +27587,7 @@ static void verbose_build(float y) {
         dialogue_diag_line(1,line,sizeof(line));vb_row(y+84,line);
         dialogue_diag_line(2,line,sizeof(line));vb_row(y+98,line);
         sfx_diag_line(line,sizeof(line));vb_row(y+112,line);
-        dialogue_volume_line(line,sizeof(line),1);vb_row(y+126,line);   /* #492: per stream AICA volume / tag, dry runs, steals, duck, music master */
+        vb_aud_line(line,sizeof(line));vb_row(y+126,line);   /* #492: per stream AICA volume / tag, dry runs, steals, duck, music master, refill, disc read worst */
     } else {
         int live=0;
         float near_d=1e30f;
@@ -27660,7 +27677,7 @@ static void verbose_build(float y) {
                      (unsigned long)energy_drop_core,(unsigned long)energy_drop_halo,(unsigned long)energy_drop_tip,(unsigned long)energy_drop_trail,(unsigned long)fx_fill_drawn,(unsigned long)fx_fill_skipped,(unsigned long)att_ran,(unsigned long)att_cull_cluster,(unsigned long)att_cull_dist);   /* the needle and the plasma bolts this frame (src/energy_glow.h gates) */
             vb_row(y+308,line);
         }
-        dialogue_volume_line(line,sizeof(line),1);vb_row(y+322,line);   /* #492: per stream AICA volume / tag, dry runs, steals, duck, music master; the free line under ENERGY, built last: row 49 of VB_ROWS 49 on a campaign screen, so a full table drops this row, never ENERGY */
+        vb_aud_line(line,sizeof(line));vb_row(y+322,line);   /* #492: per stream AICA volume / tag, dry runs, steals, duck, music master, refill, disc read worst; the free line under ENERGY, built last: row 49 of VB_ROWS 49 on a campaign screen, so a full table drops this row, never ENERGY */
     }
 }
 
@@ -44437,8 +44454,11 @@ resident_fallback:
     fx_set_cap(&fx_pool, particle_cap);   /* fx_init restores the whole pool */
     fx_set_decal_quality(&fx_pool, decal_quality);
     load_phase("viewmodel/fx");
+#if XF_MOVCA_PARTIAL && SERIAL_VERBOSE
+    printf("XF MOVCA %s: FAST CACHE WRITES (DEBUG > RENDER)\n", xf_movca ? "on" : "OFF, prefetch");   /* #438 / #436: once a load, a PARITYTEST image only */
+#endif
     load_files_report();
-    io_prof_reset(&io_prof);   /* the load's reads are not the first frame's IO (IOPROF / Hitch rows) */
+    io_prof_reset(&io_prof);io_prof.read_worst_us=0;   /* the load's reads are not the first frame's IO (IOPROF / Hitch rows, AUD IO) */
     catchup_reset(&catchup);gameplay_step_cap=GP_MAX_STEPS;   /* F-FRAMETIME-CATCHUP: a new level starts at the full catch-up cap */
     /* ... and the load's time is not the first frame's (b15 'Hitch #2 49333ms: update 38172' was the 49 s load counted as one frame): the frame clock starts here */
     memset(frame_profile.us, 0, sizeof(frame_profile.us)); frame_profile.start = frame_profile.last = timer_us_gettime64(); frame_profile.job = FP_UPDATE;

@@ -1212,6 +1212,9 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_DEBUG_ENEMY_CAP: case VROW_DEBUG_ENEMY_FADE:   /* #265 */
         case VROW_DEBUG_AI_MOVE_HZ: case VROW_DEBUG_DETOUR_MEMO: case VROW_DEBUG_AI_UNREACHABLE: case VROW_DEBUG_AI_SWARM: case VROW_DEBUG_AI_DETOUR_BUDGET: case VROW_DEBUG_AI_SKIP_ASYNC: case VROW_DEBUG_BSP_CHUNKS: case VROW_DEBUG_AI_FAST_COLL: case VROW_DEBUG_AI_HENS_EYES:   /* #441 */
         case VROW_DEBUG_CTL_A: case VROW_DEBUG_CTL_B: case VROW_DEBUG_CTL_C: case VROW_DEBUG_CTL_D: case VROW_DEBUG_CTL_SECOND: case VROW_DEBUG_CTL_SUBS:   /* #442 */
+#if SERIAL_VERBOSE
+        case VROW_DEBUG_XF_MOVCA:   /* #438 / #436, a PARITYTEST image only */
+#endif
             debug_row_text(v, id, label, value, cap, note); break;
         case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
             *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480." : video_aa_locked(v) ? "Off with AERIALS. Next load." : v->anti_aliasing == VIDEO_AA_2X ? "Smooths edges, HUD too. Next load." : "No edge smoothing.";
@@ -1238,6 +1241,12 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
 /* The DEBUG, COMPARE and TOOLS rows (dev images only, menu_dev_image): engineering text for the testers (memory words allowed here, not in the player rows). */
 static void debug_row_text(const video_t *v, video_row_id_t id, const char **label, char *value, size_t cap, const char **note) {
     switch (id) {
+#if SERIAL_VERBOSE
+        case VROW_DEBUG_XF_MOVCA:   /* #438 / #436 (Lead GO 2026-12-02, her photo protocol): level.c XF_LINE_PARTIAL, this session only */
+            *label = "FAST CACHE WRITES";
+            *note = "OFF is slower; a lock that stays with OFF is not this.";
+            lang_snprintf(value, cap, "%s", xf_movca ? "ON" : "OFF"); break;
+#endif
         case VROW_DEBUG_SHIP_CARDS:   /* level.c debug_ship_cards (dev images only) */
             *label = "DISABLE VEHICLE CARDS";
             *note = "Banshee, Ghost, Wraith and dropship draw their simplest model far away. Applies on the next load.";

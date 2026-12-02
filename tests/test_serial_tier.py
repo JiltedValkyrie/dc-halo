@@ -43,7 +43,7 @@ class Table(unittest.TestCase):
         self.assertIn('"AUDIO: %s failed', source)   # sfx_fail: the row's "sfx clip" is its argument
         self.assertIn('"sfx clip %u (tag %u)"', source)
         for prefix in re.findall(r'"([^"]+)"', table):
-            if prefix not in ("AUDIO: sfx clip", "SHADOW HIGH ms"):   # SHADOW HIGH ms: its row went with SHADOW MAP (2026-12-02); the dead table entry leaves serial_tier.h in b31 (Lead: no game code before b30)
+            if prefix != "AUDIO: sfx clip":
                 self.assertIn('"' + prefix, source)
 
 

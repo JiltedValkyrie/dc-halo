@@ -538,8 +538,13 @@ int dialogue_init(const char *base_dir) {
 
 void dialogue_shutdown(void) {
     if (initialized) {
-        printf("AUDIO streams end: dry %u runs, refill max %u ms, poll gap max %u ms, steals %u\n", (unsigned)diag.episodes, (unsigned)diag.fill_ms_max,
-               (unsigned)diag.gap_max_ms, (unsigned)diag.steals);   /* #492 C2: once a level, the music / voice rings' worst (the refill is the pak read) */
+#if defined(_arch_dreamcast) || defined(IO_PROF_REAL)
+        const unsigned long io_worst_ms = (unsigned long)(io_prof.read_worst_us / 1000u);
+#else
+        const unsigned long io_worst_ms = 0;
+#endif
+        printf("AUDIO streams end: dry %u runs, refill max %u ms, poll gap max %u ms, steals %u, disc read max %lu ms\n", (unsigned)diag.episodes, (unsigned)diag.fill_ms_max,
+               (unsigned)diag.gap_max_ms, (unsigned)diag.steals, io_worst_ms);   /* #492 C2: once a level, the music / voice rings' worst (the refill is the pak read) and the level's longest disc read */
         for (unsigned i = 0; i < STREAMS; ++i) {
             stop_channel(&channels[i]);
             if (channels[i].handle != SND_STREAM_INVALID) snd_stream_destroy(channels[i].handle);
@@ -847,7 +852,7 @@ static int poll_stream(channel_t *c) {
 size_t dialogue_diag_line(int row, char *out, size_t size) { return adiag_format(&diag, initialized ? live_streams() : 0, row, out, size); }
 
 /* #492: the four streams' AICA volume last sent (- idle), with tags: the tag each plays; dry runs, steals, the duck in %, the music master. tags 0: the crash page's
- * short form (A v v v v Dn Sn K% Mn Rms: 40 of its 46 columns at most, the crash row adds " F" + 4 digits); tags 1: the VERBOSE row (AUD ... DRY ST DK M, with /tag). */
+ * short form (A v v v v Dn Sn K% Mn Rms: 40 of its 46 columns at most, the crash row adds " F" + 4 digits); tags 1: the VERBOSE row (AUD ... DRY ST DK M R, with /tag; level.c adds IO). */
 size_t dialogue_volume_line(char *out, size_t size, int tags) {
     if (!out || !size) return 0;
     size_t n = 0;
@@ -859,7 +864,8 @@ size_t dialogue_volume_line(char *out, size_t size, int tags) {
         else k = snprintf(out + n, size - n, " %d", c->sent_volume);
     }
     if (k >= 0 && n < size) {
-        if (tags) k = snprintf(out + n, size - n, " DRY %u ST %u DK %d M %d", (unsigned)diag.episodes, (unsigned)diag.steals, (int)(duck * 100.0f + 0.5f), music_master);
+        if (tags) k = snprintf(out + n, size - n, " DRY %u ST %u DK %d M %d R %u", (unsigned)diag.episodes, (unsigned)diag.steals, (int)(duck * 100.0f + 0.5f), music_master,
+                               (unsigned)diag.fill_ms_max);   /* R: the longest ring refill since the level's streams started, ms (the ring is 371 ms) */
         else k = snprintf(out + n, size - n, " D%u S%u K%d M%d R%u", diag.episodes > 99u ? 99u : (unsigned)diag.episodes, diag.steals > 99u ? 99u : (unsigned)diag.steals,
                           (int)(duck * 100.0f + 0.5f), music_master, diag.fill_ms_max > 999u ? 999u : (unsigned)diag.fill_ms_max);   /* counts held at 99, R (the longest refill, ms) at 999: the page's 46 columns */
         if (k >= 0) n += (size_t)k;

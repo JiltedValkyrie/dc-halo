@@ -38,6 +38,7 @@ typedef struct {
     io_acc_t cur[IOS_N];                  /* this frame, read by the hitch log before io_frame_end clears it for the next */
     io_acc_t last[IOS_N];                 /* the frame just closed */
     uint32_t last_us;                     /* its total IO time */
+    uint32_t read_worst_us;               /* #492: the longest disc read (FILES, SFX, MUSIC, DIALOGUE; not the VMU) since the level load, a cutscene start keeps it: the VERBOSE AUD row's IO, the AUDIO streams end row */
     uint8_t ctx;                          /* the source disc_fread charges: IOS_FILES, or IOS_SFX around the sfx loads */
     io_win_t win;                         /* accumulating */
     io_win_t out;                         /* the last full window */
@@ -67,6 +68,7 @@ static inline void io_prof_frame_end(io_prof_t *p, uint64_t len_us) {
     memcpy(p->last, p->cur, sizeof(p->last));
     p->last_us = total;
     for (unsigned i = 0; i < IOS_N; i++) io_acc_add(&w->sum[i], &p->cur[i]);
+    for (unsigned i = 0; i < IOS_SAVE; i++) if (p->cur[i].read_worst_us > p->read_worst_us) p->read_worst_us = p->cur[i].read_worst_us;
     w->frames++;
     w->wall_us += len_us;
     if (total) w->io_frames++;

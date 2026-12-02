@@ -77,6 +77,15 @@ class LogReaders(unittest.TestCase):
         plain = sep + "FAIL: test_a (tests.test_plain.Case.test_a)\n" + "-" * 70 + "\nAssertionError: 1 != 2\n"
         self.assertEqual(rt.memory_error_modules(plain), [])   # a plain assertion is never rerun away
 
+    def test_host_exe_load_failures_rerun_alone(self):
+        """F-SUITE-CEXE-RERUN: a host C exe whose read / malloc came back NULL, that crashed on it or timed out is rerun alone (b29: test_door_collision "FAIL: pak read")"""
+        sep = "=" * 70 + "\n"
+        for sign in ("AssertionError: 1 != 0 : FAIL: pak read (doorcoll.pak DCD2, models.pak, anims.pak)", "cannot read assets_build/a10/models.pak",
+                     "subprocess.TimeoutExpired: Command '['t.exe']' timed out after 60 seconds", "AssertionError: 3221225477 != 0"):
+            log = sep + "ERROR: test_a (tests.test_door.Case.test_a)\n" + "-" * 70 + "\n" + sign + "\n"
+            self.assertEqual(rt.memory_error_modules(log), ["test_door"], sign)
+        self.assertEqual(rt.memory_error_modules(sep + "FAIL: test_a (tests.test_plain.Case.test_a)\n" + "-" * 70 + "\nAssertionError: d40 body inside the door\n"), [])
+
 
 class EndToEnd(unittest.TestCase):
     def check_run(self, run, out):

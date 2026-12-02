@@ -275,6 +275,9 @@ extern int (*menu_debug_cluster_valid)(int cluster);   /* level.c: 0 for a clust
 /* 1 on a dev image (main.c reads /cd/devmode.bin at boot: 'DEVM' = dev; 6f's build writes it, promote_image.py patches it to 'RELS'): the VIDEO menu's DEBUG tab and
  * '-dev' in the version text. 0 (a release image, a missing file, host tests): no DEBUG tab and every debug row reads OFF. */
 extern int menu_dev_image;
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+extern int xf_movca;   /* #438 / #436 FAST CACHE WRITES (DEBUG > RENDER, a PARITYTEST image only, this session only, never saved): level.c XF_LINE_PARTIAL, 1 movca (the default), 0 prefetch */
+#endif
 /* FISHING ROD (EXP): controls_dc.c writes these at every poll (a rod seen, X held, its raw axes); X held on the CROW_ROD row shows the raw axes on the note line. */
 extern int menu_rod_seen, menu_rod_readout, menu_rod_raw[4];   /* raw X, Y, Z, reel */
 extern float menu_rod_g[3];
@@ -393,6 +396,9 @@ typedef enum {
     , VROW_SKULL_ALL   /* SKULLS (DEBUG page): ALL SKULLS dev override (#473), session only; after every id that existed */
     , VROW_DIFFRACTION, VROW_NORMAL_MAPS   /* EFFECTS (her spec 2026-11-20, the SH4DER subset only): DIFFRACTION (child of GODRAYS) and NORMAL MAPS; after every id that existed */
     PVR_FX_ROW_ENUM   /* #303 SH4DER (DEBUG page, the campaign ELF acts; a match locks them). TOOLS: DIRECT RENDER (#278, the campaign ELF's table only, last); LOOK DIAGONAL (#266 b3, the campaign ELF's table only, last). RENDER (F-FLASH-TUNE, the campaign ELF's table only): the BEAM shapes, then FLT_CORE .. FLT_POWER and the two lamp rows FLT_FILL, FLT_SWEEP (F-LIGHT-MODES) in this order; last of the rows that existed then (BRIGHTNESS / CONTRAST were added before PVR_FX_ROW_ENUM, so its ids moved by 2; nothing stores an id) */
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    , VROW_DEBUG_XF_MOVCA   /* RENDER FAST CACHE WRITES (#438 / #436, a PARITYTEST image only): last, after every id that existed; a release ELF has no such id */
+#endif
 } video_row_id_t;
 #if SHADERS_TEST
 #define VIDEO_TAB_MAX_ROWS 11   /* the test image's campaign EFFECTS: 9 shader rows + WEAPON SHAKE (#197) + EYE ADAPT (#218) */

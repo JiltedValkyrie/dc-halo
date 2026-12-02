@@ -30,6 +30,7 @@ int main(void) {
     io_prof_frame_end(&io_prof, 500000);
     CHECK(io_prof.last_us == 123000 && io_prof.last[IOS_MUSIC].read_us == 120000 && io_acc_total_us(io_prof.cur) == 0);   /* the hitch log reads last; cur starts again */
     CHECK(io_prof.win.frames == 1 && io_prof.win.io_frames == 1 && io_prof.win.worst_frame_us == 123000 && io_prof.win.worst_frame_len_us == 500000);
+    CHECK(io_prof.read_worst_us == 120000);   /* #492 AUD row IO: the longest read since the load (the 3 ms open is not a read) */
     /* a smaller IO frame does not replace the worst; a frame without IO counts as a frame only; two reads keep the longest */
     fake_now = 0; t0 = IO_T0(); fake_now += 2000; io_read_done(IOS_FILES, t0, 100);
     t0 = IO_T0(); fake_now += 7000; io_read_done(IOS_FILES, t0, 200);
@@ -37,6 +38,7 @@ int main(void) {
     io_prof_frame_end(&io_prof, 16000);
     CHECK(io_prof.win.frames == 3 && io_prof.win.io_frames == 2 && io_prof.win.worst_frame_us == 123000);
     CHECK(io_prof.win.sum[IOS_FILES].reads == 2 && io_prof.win.sum[IOS_FILES].read_worst_us == 7000 && io_prof.win.sum[IOS_FILES].bytes == 300);
+    CHECK(io_prof.read_worst_us == 120000);   /* a shorter read keeps the longest */
     CHECK(!io_prof.valid);
     for (unsigned f = 3; f < IO_WINDOW; f++) io_prof_frame_end(&io_prof, 16000);
     CHECK(io_prof.valid && io_prof.out.frames == IO_WINDOW && io_prof.out.io_frames == 2 && io_prof.out.worst_frame_us == 123000 && io_prof.out.worst_frame[IOS_MUSIC].read_us == 120000);
@@ -50,9 +52,13 @@ int main(void) {
     io_prof_reset(&io_prof);
     CHECK(io_acc_total_us(io_prof.cur) == 0 && io_prof.win.frames == 0 && io_prof.win.worst_frame_us == 0 && io_prof.win.wall_us == 0);
     CHECK(io_prof.valid && io_prof.out.frames == IO_WINDOW && io_ctx_cur() == IOS_SFX);
+    CHECK(io_prof.read_worst_us == 900000);   /* the played 900 ms read stays over a reset (a cutscene start); the never closed load read is not counted */
+    io_prof.read_worst_us = 0;   /* level.c: the level load clears it after io_prof_reset */
     io_ctx_set(IOS_FILES);
     io_prof_frame_end(&io_prof, 16000);
     CHECK(io_prof.last_us == 0 && io_prof.win.io_frames == 0);   /* the first gameplay frame after the load shows no io */
+    t0 = IO_T0(); fake_now += 2000000; io_read_done(IOS_SAVE, t0, 512); io_prof_frame_end(&io_prof, 16000);
+    CHECK(io_prof.read_worst_us == 0);   /* a VMU save is not a disc read */
     CHECK(sizeof(io_prof_t) < 2048);   /* bss, always resident */
     if (failures) { printf("io_prof_test: %d failure(s)\n", failures); return 1; }
     printf("io_prof_test: ok\n");
