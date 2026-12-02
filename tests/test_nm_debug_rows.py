@@ -103,7 +103,7 @@ class Rows(unittest.TestCase):
         self.assertIn("VIDEO_TAB_NORMAL", MH)
         self.assertIn('"NORMAL",', DRAW.split("PVR_FX_TAB_NAMES", 2)[1][:80])   # her 2026-11-30: not a bump map, the tab says NORMAL
         self.assertIn("#define PVR_FX_BUMP_COUNTS 11, 7, 5,", MENU)
-        self.assertIn('*label = "NORMAL MAPS"; *note = "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map."', DRAW)   # the player's row (EFFECTS)
+        self.assertIn('*label = "NORMAL MAPS"; *note = "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map. Some props may use lower texture resolution to fit them."', DRAW)   # the player's row (EFFECTS)
 
     def test_nothing_is_saved_and_release_resets(self):
         for name in ("settings.c", "settings.h", "save.c", "save.h"):
@@ -147,7 +147,7 @@ class Level(unittest.TestCase):
             self.assertTrue(LEVEL.rfind("#if TORCH_C\n", 0, a) > LEVEL.rfind("#endif", 0, a), name)   # inside an open #if TORCH_C
         self.assertIn("const int nm_mode = menu_nm_multi;", LEVEL)
         self.assertIn("torch_c_on = nm_mode != 0;", LEVEL)
-        self.assertIn("if (!menu_dev_image) menu_nm_multi = MENU_NM_MULTI_DEFAULT;", MENU)   # a debug image without DEBUG MODE runs the release value (BEST 4); a release image has no row at all (TORCH_C_DEBUG)
+        self.assertIn("if (!menu_dev_image) menu_nm_multi = MENU_NM_MULTI_DEFAULT;", MENU)   # a debug image without DEBUG MODE runs the release value (BEST 2); a release image has no row at all (TORCH_C_DEBUG)
         self.assertIn("#if TORCH_C_DEBUG", MENU[MENU.index("#define PVR_FX_BUMP_ROWS") - 200:MENU.index("#define PVR_FX_BUMP_ROWS")])
         self.assertIn("VROW_NM_LOAD, VROW_NM_MULTI },", MENU)
         self.assertNotIn("3276, -1", LEVEL[LEVEL.index("torch_c_list[] = {"):LEVEL.index("torch_c_list[] = {") + 400])   # F82's monitors bump is not on the list

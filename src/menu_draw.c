@@ -1064,7 +1064,7 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_FX_VIG: *label = "VIGNETTE"; *note = "Darker corners of the picture."; lang_snprintf(value, cap, "%s", v->fx_vig ? "ON" : "OFF"); break;
         case VROW_FX_GRAIN: *label = "GRAIN"; *note = "Fine film grain over the picture."; lang_snprintf(value, cap, "%s", v->fx_grain ? "ON" : "OFF"); break;
         case VROW_DIFFRACTION: *label = "DIFFRACTION"; *note = "Colour fringes on the light streaks. Needs GODRAYS."; lang_snprintf(value, cap, "%s", v->fx_diffraction == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-20: SH4FTS 0.65 with GODRAYS on; the strength is fixed */
-        case VROW_NORMAL_MAPS: *label = "NORMAL MAPS"; *note = "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map."; lang_snprintf(value, cap, "%s", v->fx_normal == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-20: the torch bump pass (F-TORCH-BUMP-B40); its textures load with the level */
+        case VROW_NORMAL_MAPS: *label = "NORMAL MAPS"; *note = "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map. Some props may use lower texture resolution to fit them."; lang_snprintf(value, cap, "%s", v->fx_normal == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-20: the torch bump pass (F-TORCH-BUMP-B40); its textures load with the level */
 #endif
 #if PVR_FX_LIVE   /* LANG DEV BEGIN: the SH4DER / LENS rows (dev images only) */
         case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_SHAFTS: case VROW_FX_CA: case VROW_FX_TAA: {   /* #303 (dev images only): the library's frame effects */
@@ -1151,13 +1151,11 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
 #if TORCH_C_DEBUG
         case VROW_NM_MULTI:   /* F-TORCH-C-DEBUG */
             *label = "NORMAL MAP PASSES";   /* the notes: her view, the wall at 70 degrees grazing, and the error against all eight passes (Cortana's sheet bump4_shot_adaptive.png, 70 deg wall, stand-in plate, host metric, unmeasured on SH-4; the numbers 0 / 0 / 49.3 / 68.5 % are Cortana's rerun, wall70_rerun.json in her bump4 rerun70 folder, 2026-11-30); OFF is the game's one light pass */
-            static const char *const names[MENU_NM_MULTI_STEPS] = { "OFF", "8 PASSES", "BEST 4", "BEST 2", "FIXED" };
+            static const char *const names[MENU_NM_MULTI_STEPS] = { "OFF", "BEST 2", "BEST 3" };
             static const char *const notes[MENU_NM_MULTI_STEPS] = {
                 "One light pass, as in the game. Next load.",
-                "Wall, 70 deg grazing: all eight passes. Error vs full 0 %. Next load.",
-                "Wall, 70 deg grazing: Nx2, NxNz-, NxNz+, Ny2. Error vs full 0 %. Next load.",
                 "Wall, 70 deg grazing: Nx2, NxNz-. Error vs full 49 %. Next load.",
-                "Wall, 70 deg grazing: Nx2 + Ny2. Error vs full 68 %. Next load." };
+                "Wall, 70 deg grazing: Nx2, NxNz-, NxNz+. Next load." };   /* her 2026-12-02; no error number measured for three */
             const int nm = menu_nm_multi >= 0 && menu_nm_multi < MENU_NM_MULTI_STEPS ? menu_nm_multi : 0;
             *note = notes[nm];
             lang_snprintf(value, cap, "< %s >", names[nm]);

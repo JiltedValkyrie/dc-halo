@@ -46,8 +46,8 @@
 "tr": "NORMAL-MAPS"
 },
 {
-"text": "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map.",
-"tr": "Überblendete Durchgänge simulieren komplexe Oberflächendetails, wenn eine dynamische Lichtquelle auf eine Fläche mit Normal Map trifft."
+"text": "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map. Some props may use lower texture resolution to fit them.",
+"tr": "Überblendete Durchgänge simulieren komplexe Oberflächendetails, wenn eine dynamische Lichtquelle auf eine Fläche mit Normal Map trifft. Manche Requisiten nutzen eventuell eine geringere Texturauflösung, damit sie passen."
 },
 {
 "text": "No limit",

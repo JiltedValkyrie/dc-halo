@@ -214,7 +214,7 @@ extern int menu_debug_clusters, menu_debug_pick, menu_debug_teleport;
 extern int menu_carve_start, menu_carve_end;
 extern int menu_vig_classic;   /* #333 DEBUG > LENS VIGNETTE MESH: 0 PVR (the release), 1 CLASSIC; dev images, never saved */
 extern int menu_carve_lum_pct, menu_carve_share_pct;
-#define MENU_NM_MULTI_DEFAULT 2   /* BEST 4 (her 2026-11-30: "Yeah adaptive"): what the NORMAL MAPS row ON runs in every image, level.c torch_c_on; the debug row's start */
+#define MENU_NM_MULTI_DEFAULT 1   /* BEST 2 (her 2026-12-02: adaptive, default 2 passes, max 3; was BEST 4, her 2026-11-30): what the NORMAL MAPS row ON runs in every image, level.c torch_c_on; the debug row's start */
 #if PVR_FX_LIVE
 /* F-NM-DEBUG-ROWS (her order 2026-11-22, the torch walk demo's rows for the game's bump pass; dev tier PVR_FX_LIVE only, a release image has none of it): DEBUG > BUMP. Every value is this session only (never
  * saved, back to the release value at a release image's settings read), the defaults ARE the release behaviour. RANGE: how far the torch's bump reaches, 3 / 5 / 8 / 12 / 20 m or 100 % (no distance cut, no fade, the
@@ -229,8 +229,8 @@ extern int menu_carve_lum_pct, menu_carve_share_pct;
 #define MENU_NM_FADE_DEFAULT 0    /* 50 % */
 extern int menu_nm_range, menu_nm_area, menu_nm_fade;
 #if TORCH_C_DEBUG
-#define MENU_NM_MULTI_STEPS 5     /* OFF (the b26 dot3 pass), 8 PASSES (all), BEST 4, BEST 2, FIXED (the two squares) */
-extern int menu_nm_multi;   /* F-TORCH-C-DEBUG: DEBUG > NORMAL > NORMAL MAP PASSES 0..4, session only, read by level.c at the next level load (a TORCH_BUMP=1 debug build only) */
+#define MENU_NM_MULTI_STEPS 3     /* OFF (the b26 dot3 pass), BEST 2, BEST 3 (her 2026-12-02: 8 PASSES, BEST 4 and FIXED gone) */
+extern int menu_nm_multi;   /* F-TORCH-C-DEBUG: DEBUG > NORMAL > NORMAL MAP PASSES 0..2, session only, read by level.c at the next level load (a TORCH_BUMP=1 debug build only) */
 #endif
 extern unsigned menu_nm_cells, menu_nm_cells_max, menu_nm_nodes, menu_nm_nodes_max, menu_nm_units, menu_nm_units_max;   /* last frame, and this level's caps */
 static inline float menu_nm_range_m(int i) { static const float m[MENU_NM_RANGE_STEPS] = { 3.0f, 5.0f, 8.0f, 12.0f, 20.0f, 0.0f }; return m[i >= 0 && i < MENU_NM_RANGE_STEPS ? i : MENU_NM_RANGE_DEFAULT]; }

@@ -25,13 +25,18 @@ class Palette(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stdout)
 
     def test_the_skull_palette_bank_is_never_written(self):
-        bake = block("static int torch_c_bake(", "\n#endif\nstatic pvr_ptr_t upload_texture(")
+        bake = block("static int torch_c_bake(", "\n#endif\nstatic FILE *upload_src(")
         self.assertNotIn("bank_q", LEVEL)
         writes = re.findall(r"pvr_set_pal_entry\(([^;]*)\);", bake)
         self.assertEqual(len(writes), 1, writes)
         self.assertIn("lst->bank_p * 256u + q", writes[0])
-        for m in re.finditer(r"\{ MAP_\w+, (\d+)u, \{", block("static const torch_c_list_t torch_c_list[] = {", "};")):
-            self.assertEqual(int(m.group(1)), 3)   # bank 3 only: 0 is the skull (#474), 1 the HUD / dossier 4 bit palettes, 2 the sun ramp
+        for m in re.finditer(r"\{ (MAP_\w+), (\d+)u, \{", block("static const torch_c_list_t torch_c_list[] = {", "};")):
+            self.assertEqual(int(m.group(2)), 0 if m.group(1) == "MAP_B40" else 3)   # 1 the HUD / dossier 4 bit palettes, 2 the sun ramp; b40 bank 0 (3 its volume light)
+        # the 16 bit skull ball (bank 0 free for b40) is HELD for her yes (Lead 2026-12-02): TORCH_C_SKULL16 0, the ball stays PAL8 on bank 0 and b40 is off the list
+        self.assertIn("#define TORCH_C_SKULL16 0 ", LEVEL)
+        self.assertIn("#if TORCH_C && TORCH_C_SKULL16\n    if (e->fmt == TEX_FMT_PAL8 && (e->flags & TEX_F_PAL0)) return PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_TWIDDLED;", LEVEL)
+        self.assertIn("#else\nstatic inline unsigned tex_pal8_bank(const pak_texture *e) { return (e->flags & TEX_F_PAL0) ? 0u : TEX_PAL8_BANK; }", LEVEL)   # HEAD's: the skull on bank 0
+        self.assertIn("#if TORCH_C_SKULL16\n    { MAP_B40, 0u, { 3502, 3490, 3485 } },", LEVEL)   # bank 0 is b40's only with the 16 bit ball
         self.assertEqual(len(re.findall(r"8BPP_PAL\(bank\)", bake)), 1)
         self.assertIn("bank = lst->bank_p", bake)
 
@@ -49,15 +54,47 @@ class Palette(unittest.TestCase):
         fx = (ROOT / "src" / "pvr_fx.h").read_text(encoding="utf-8")
         self.assertIn("#define TORCH_C (TORCH_BUMP && PVR_FX_SUBSET)", fx)
         self.assertIn("#define TORCH_C_DEBUG (TORCH_BUMP && PVR_FX_LIVE)", fx)
-        self.assertIn("const int nm_mode = MENU_NM_MULTI_DEFAULT;", LEVEL)   # a release image: ON = BEST 4
+        self.assertIn("const int nm_mode = MENU_NM_MULTI_DEFAULT;", LEVEL)   # a release image: ON = BEST 2 (her 2026-12-02)
         lst = block("static const torch_c_list_t torch_c_list[] = {", "};")
-        self.assertEqual(sorted(re.findall(r"MAP_\w+", lst)), ["MAP_C20"])   # b27: c20 only (her order 2026-11-30: a10 stays dot3; b40 has no free palette bank, the volume light's bank 3)
+        # her order 2026-12-02: every normal-mapped map but a10 (dot3, F78 / F82); b40 on bank 0 since the skull went 16 bit
+        self.assertEqual(sorted(re.findall(r"MAP_\w+", lst)), ["MAP_A30", "MAP_A50", "MAP_B40", "MAP_C20", "MAP_D20", "MAP_D40"])   # 2026-12-02 flat audit: b30 / c10 have none left
+        self.assertEqual(set(re.findall(r"\{ MAP_\w+, (\d+)u,", lst)), {"0", "3"})
 
-    def test_unlisted_bump_layers_keep_their_dot3_pass(self):   # her order 2026-11-30: nothing goes flat while NORMAL MAPS is on
+    def test_no_single_pass(self):   # Lead's call 2026-12-02 (her: no single pass): a torch layer is multi-pass or has no live normal map; a10's monitors (F78 / F82) keep theirs
         self.assertNotIn("torch_c_map && c_slot < 0", LEVEL)
-        self.assertIn("const int c_baked = torch_c_map && material_c_slot[i * 2u + (unsigned)l] >= 0;", LEVEL)
-        self.assertIn("const int screen = a10_screen || (bump_layer && torch_bump_map && !c_baked);", LEVEL)
+        self.assertIn("if (ci >= 0) material_c_slot[i * 2u + (unsigned)l] = (int8_t)(-2 - ci);", LEVEL)   # a candidate until the bake after the cards
+        self.assertIn("const int screen = a10_screen || (material_c_slot && material_c_slot[i * 2u + (unsigned)l] <= -2);", LEVEL)
+        # her rulings 2026-12-02: the dropped normal maps, code-side
+        drop = block("static const torch_nm_drop_t torch_nm_drop[] = {", "};")
+        self.assertEqual(sorted(re.findall(r"MAP_\w+", drop)), ["MAP_A10", "MAP_A30", "MAP_A50", "MAP_B30", "MAP_B40", "MAP_C10", "MAP_C20", "MAP_D20", "MAP_D40"])
+        self.assertNotIn("3276", drop)   # a10 monitors: F78 / F82
+        for kept in ("3502", "3490", "3485", "2835", "1776", "1770", "3119", "2104", "3280", "2647", "2639"): self.assertNotIn(kept, drop)   # her kept list
+        lst = block("static const torch_c_list_t torch_c_list[] = {", "};")
+        for tag in ("3284", "3252", "2651", "2672"): self.assertNotIn(tag, lst)
 
+    def test_normals_never_shrink_a_picture(self):   # her rule 2026-12-02: a bake only while 448 KB stays free; nothing else is uploaded for a torch layer
+        fit = block("static void torch_c_bake_fit(uint32_t count) {", "\n}\n")
+        self.assertIn("const uint32_t need = TORCH_C_VMAPS * TORCH_C_BYTES + (lazy_reserve > TORCH_C_VRAM_KEEP ? lazy_reserve : TORCH_C_VRAM_KEEP);", fit)   # the fit pass target: no indirect shrink
+        self.assertIn("if ((!torch_c_slot[ci].mem[0] && pvr_mem_available() < need) || !torch_c_bake(&entries[e], lst, ci)) {\n"
+                      "            material_detail_texture[x >> 1][x & 1u] = -1;", fit)   # the keep holds after every bake, every map
+        # her words 2026-12-02: "No floors or walls get a shrink. Props are fine." Every multi-pass map may shrink PROPS for a bake; never a world (BSP material base) map
+        self.assertIn("static int torch_c_may_shrink(unsigned map) { return map == MAP_A30 || map == MAP_A50 || map == MAP_D20 || map == MAP_B40 || map == MAP_C20 || map == MAP_D40; }", LEVEL)
+        self.assertIn("if (!torch_c_slot[ci].mem[0] && pvr_mem_available() < need && may_shrink) { fit_props_only = 1; fit_room(need); fit_props_only = 0; }", fit)
+        self.assertIn("        if (fit_props_only && textures[i].world) continue;", block("static int fit_shrink_one(void) {", "\n}\n"))
+        self.assertIn("        textures[entry].shrink_ok = 1;\n#if TORCH_C\n        textures[entry].world = 1;", LEVEL)   # every BSP material base map is world
+        self.assertEqual(LEVEL.count("textures[entry].world = 1;"), 1)   # model maps (props) never
+        self.assertEqual(LEVEL.count("fit_props_only = 1;"), 1)   # the load's own fit pass is unchanged
+        self.assertEqual(fit.count("fit_room("), 1)
+        for gone in ("texture_for", "owed", "fit_shrink_one", "pvr_mem_free"): self.assertNotIn(gone, fit)   # no normal map upload, no free, no shrink
+        self.assertIn("#define TORCH_C_VRAM_KEEP (448u * 1024u)", LEVEL)
+        at = LEVEL.index("        torch_c_bake_fit(counts[0]);")
+        self.assertLess(LEVEL.index("        placed_decals_load();"), at)   # after every picture of the load
+        self.assertLess(at, LEVEL.index("    fit_short = !cinema_mode && !fit_room(lazy_reserve);"))
+        self.assertEqual(LEVEL.count("torch_c_bake(&entries["), 1)   # baked only there
+        skip = LEVEL.index("if (material_c_slot && material_c_slot[i * 2u + (unsigned)l] <= -2) continue;")   # the detail loop never uploads a candidate
+        self.assertLess(skip, LEVEL.index('loading_show("Loading detail texture"'))
+        self.assertIn("without live normal map; VRAM free %lu -> %lu KB, bake shrink %lu levels %lu KB (props only)", LEVEL)   # the row, after the fit pass
+        self.assertIn('"TORCH C SHORT %u mat, %lu KB free"', LEVEL)
 
 if __name__ == "__main__":
     unittest.main()

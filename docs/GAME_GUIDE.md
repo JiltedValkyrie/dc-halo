@@ -84,7 +84,7 @@ shine.
 
 | Bloom, Godrays | off | off | on, on |
 | Diffraction (sun shafts, needs Godrays; her spec 2026-11-20) | off | off | on |
-| NORMAL MAPS: Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map. The light comes from your flashlight and from the nearest muzzle flash of any shooter close by, enemies and allies included. Flashlight off and nobody firing: no effect. Up to 8 blended passes on a surface, 4 when the row is ON. Off: the baked relief as before. Takes effect at a load. (her spec 2026-11-20 and 2026-11-30; the release row lands with b27) | off | off | on |
+| NORMAL MAPS: Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map. Some props may use lower texture resolution to fit them. The light comes from your flashlight and from the nearest muzzle flash of any shooter close by, enemies and allies included. Flashlight off and nobody firing: no effect. Up to 3 blended passes on a surface, 2 when the row is ON. Off: the baked relief as before. Takes effect at a load. (her spec 2026-11-20, 2026-11-30 and 2026-12-02; the release row lands with b27) | off | off | on |
 | Vignette | off (turned on reads Custom) | the player's (on by default) | the player's (on by default) |
 | Grain | the player's (on by default) | the player's (on by default) | the player's (on by default) |
 

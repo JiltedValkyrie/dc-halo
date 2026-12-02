@@ -925,3 +925,26 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Call: PARKED. Known deviation, no code change before the release. Revisit only if her hardware rounds show collision bugs (fall-through, stuck pill, a missed hit).
 - Why: release freeze, no hardware symptom, the drift is small and rare, and the fix's frame cost is unknown.
 - Tracker: F-MOVER-FASTMATH.
+
+## 2026-12-02 Effects and settings removed, normal map set final (her orders, Lead)
+
+- Question: which effects and rows leave before the 22 December release, and how the normal map is set.
+- Her orders (today): remove the WATER RIPPLES setting and its water depth test row and the ripple code, the snow and grass shader code (SHADERS_TEST, compiled out of every image), chromatic aberration (CA), TAA, VISOR, FOCUS, AO and EYE ADAPTATION; no save transfer (stored values ignored, byte positions kept). KEEP: bloom, bloom curve (STRAIGHT), godrays, diffraction (SH4FTS), vignette, grain, BOX / EDGE / COPIES / HALO / READ and every dependency of a kept effect; the ocean stays; shadow map was already removed (b30).
+- Normal map (her orders): passes adaptive, max 3 (BEST 3), default 2 (BEST 2), PARITYTEST and release; 8 PASSES, BEST 4, FIXED gone; no single pass fallback, every kept material bakes its multi-pass; the 14 flat / faint audit maps plus a50 / d20 caripace and c_mothership2 dropped code-side (snow, cliff wall, poa-tile, bump generic pattern, metal plate floor, covenant plate floor, circuits kept); a10 has no bump (the F78 / F82 displays untouched); b40 draws bank 0 (skull ball picture to 16 bit); byte-identical textures upload once.
+- Call: all of it, done as sub jobs by Senior, Parity reviews each. Memory measured per job. The skull ball look needs her yes before it ships (Parity, 2026-12-02).
+- Why: release freeze; resident memory and VRAM; effects she never used or that never worked.
+- Tracker: F-NMAP-VIABILITY, F-TORCH-C-DEBUG, F-WATER-RIPPLES (removed), F-NEAR-GROUND (removed), the SH4DER dev-tier rows (CA, TAA, VISOR, FOCUS, AO, EYE).
+
+## 2026-12-02 Normal map room: accept the small extra fit shrink on a30, a50 and d20 (her call, Lead)
+
+- Question: the kept multi-pass bakes need +17 (a30), +33 (a50), +33 (d20) KB of VRAM (Junior's vram_top5, estimate). Those maps already sit within 5 KB of the reserve and the fit pass already shrinks hundreds of KB of pictures there (a30: 42 levels, 636 KB). Options: (1) accept a little more shrink, (2) draw from the big levers (OPB overflow, SP vertex buffer) after a measuring image, (3) drop one material per map.
+- Her call: (1). Options 2 and 3: no. Done with room work. No "no normal map": every kept material bakes; the fit pass makes the room and the 448 KB reserve and UPFAIL 0 still hold.
+- Why: release freeze; the shrink is small and the fit pass is the existing mechanism; the levers need a measuring build and carry visible risk.
+- Tracker: F-NMAP-VIABILITY, F-TORCH-C-DEBUG. Her no-shrink rule of today is relaxed for these three maps only.
+
+## 2026-12-02 Normal map shrink is props only, and the NORMAL MAPS note (her calls, Lead)
+
+- Her words: "No floors or walls get a shrink. Props are fine." and, for the NORMAL MAPS description: "put a note in the description for normal maps that some props may have lower texture resolution to fit the normal maps." The note sentence in the menu: "Some props may use lower texture resolution to fit them."
+- Call: the pre-bake fit shrink runs on all six normal map maps (a30, a50, d20, b40, c20, d40), props only (model base maps; BSP world maps never). This replaces the earlier "relaxed for a30, a50, d20 only" and the "zero shrink on b40, c20, d40" readings. The load fit pass on every map is unchanged (82 logs show world pictures get picked there today; changing it is new UPFAIL risk, not asked). The bake keeps 32 KB + max(448 KB, lazy_reserve) free; short room = the TORCH C SHORT crash row, numbers to her.
+- Note: her sentence is added to the existing NORMAL MAPS note (over the 100 char guide, 171 chars, long-note path); her order wins, exception logged here. Sentence is hers, sourced 2026-12-02.
+- Tracker: F-TORCH-C-DEBUG, F-NMAP-VIABILITY, F-TEX-DEDUP.

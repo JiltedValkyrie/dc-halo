@@ -42,8 +42,8 @@
    "tr": "法線マップ"
   },
   {
-   "text": "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map.",
-   "tr": "ブレンドされたパスが、動的な光源が法線マップを持つ面に当たったときの複雑な表面の細部を再現します。"
+   "text": "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map. Some props may use lower texture resolution to fit them.",
+   "tr": "ブレンドされたパスが、動的な光源が法線マップを持つ面に当たったときの複雑な表面の細部を再現します。一部の小物はそれを収めるためにテクスチャ解像度が下がる場合があります。"
   },
   {
    "text": "No limit",

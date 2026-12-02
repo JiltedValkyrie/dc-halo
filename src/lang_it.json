@@ -42,8 +42,8 @@
    "tr": "NORMAL MAP"
   },
   {
-   "text": "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map.",
-   "tr": "Passaggi sovrapposti simulano dettagli complessi della superficie quando una luce dinamica colpisce una superficie con normal map."
+   "text": "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map. Some props may use lower texture resolution to fit them.",
+   "tr": "Passaggi sovrapposti simulano dettagli complessi della superficie quando una luce dinamica colpisce una superficie con normal map. Alcuni oggetti possono usare una risoluzione delle texture più bassa per farle stare."
   },
   {
    "text": "No limit",

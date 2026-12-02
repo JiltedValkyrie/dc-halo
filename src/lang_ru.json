@@ -41,8 +41,8 @@
    "tr": "НОРМАЛЬ-КАРТЫ"
   },
   {
-   "text": "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map.",
-   "tr": "Смешанные проходы имитируют сложные детали поверхности, когда динамический источник света освещает поверхность с normal map."
+   "text": "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map. Some props may use lower texture resolution to fit them.",
+   "tr": "Смешанные проходы имитируют сложные детали поверхности, когда динамический источник света освещает поверхность с normal map. Некоторые предметы могут использовать текстуры пониже разрешением, чтобы всё поместилось."
   },
   {
    "text": "No limit",

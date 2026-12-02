@@ -42,6 +42,7 @@
 #include "hero512.h"
 #include "crt_filter.h"   /* #155 VIDEO FILTER */
 #include "pvr_fx.h"   /* #303 SH4DER-PVR effects (DEBUG > SH4DER): PVR_FX_LIVE is 1 only in a PARITYTEST / dev campaign image (plain header) */
+#include "tex_dedup.h"   /* upload once: byte-identical pictures share one VRAM copy (her order 2026-12-02) */
 #include "aim_tags.h"
 #include "aim_line.h"   /* the player's shot goes where the reticle is: player_aim_projectile's camera trace */
 #include "ai.h"
@@ -782,7 +783,12 @@ typedef struct {
  * bank 3 (b40 / c40's volume light), the sun ramp (bank 2, entries 512..767), the HUD / subtitle / glyph 4 bit bank 29 (464..479) or the pause DOSSIER bank 30 (480..495). No code writes entries 0..255
  * in a level (the torch normal maps' palettes went with F-TORCH-C, 2026-11-23). Bank 1 would clash with bank 29 above 208 entries. tests/test_skull_pal8.py pins the ranges. */
 #define TEX_F_PAL0 16u
+#define TORCH_C_SKULL16 0   /* the skull ball as 16 bit ARGB4444, freeing palette bank 0 for b40's normal maps: HELD for her yes (Lead 2026-12-02); 1 = the ball 4 bits a channel, +1 KB VRAM a campaign map, b40 joins */
+#if TORCH_C && TORCH_C_SKULL16
+static inline unsigned tex_pal8_bank(const pak_texture *e) { (void)e; return TEX_PAL8_BANK; }   /* a TEX_F_PAL0 picture (the skull's ball) has no bank since 2026-12-02: upload_texture expands it to ARGB4444 */
+#else
 static inline unsigned tex_pal8_bank(const pak_texture *e) { return (e->flags & TEX_F_PAL0) ? 0u : TEX_PAL8_BANK; }
+#endif
 
 /* F-BITMAP-HDR-LAZY (#35 heap): one 64 B row per bitmaps.pak entry; five of its six headers (160 B) live in a slab slot taken when it first uploads (make_headers),
  * read through GPU_TEXTURE_HDR. Was 256 B a row (all six inline, 32 B aligned), for every entry, uploaded or not. detail_mul2 stays inline: the frozen F82
@@ -798,10 +804,14 @@ typedef struct {
     uint8_t read_fails;   /* F-MP-TEX-READ: disc reads this picture lost; while set fail_free is the ms of the next try. In the struct's padding: RAM 0 */
 #endif
     uint32_t fail_free;   /* tried and failed: pvr_mem_available() then; texture_for_scope retries once more VRAM is free */
+    tex_share_t sh;       /* upload once (tex_dedup.h): an owner's byte hash and borrower count, or the owner this row borrows. In the row's tail padding: RAM 0 */
+    uint8_t world;        /* a BSP material's base map (a floor, wall or ceiling): the pre-bake shrink (fit_props_only) never takes it. Tail padding: RAM 0 */
 } gpu_texture;
 /* The rows array is calloc / realloc'd (8 B aligned on KOS), as the 256 B rows were: detail_mul2 sits where op did, at the row's start, and every row keeps a 32 B
  * stride, so the inline header's address modulo 32 is what the old op header's was. */
 _Static_assert(offsetof(gpu_texture, detail_mul2) == 0 && sizeof(gpu_texture) % 32u == 0, "gpu_texture: the inline header leads, a 32 B stride");
+_Static_assert(sizeof(gpu_texture) == 64u && offsetof(gpu_texture, hslot) == 42u && offsetof(gpu_texture, fail_free) == (DCE_MULTIPLAYER ? 48u : 44u) && offsetof(gpu_texture, sh) > offsetof(gpu_texture, fail_free),
+               "gpu_texture: 64 B a row; the share and world bytes take the old tail padding, no older field moves");
 /* TEXHDR-BEGIN */
 /* The slab headers of an uploaded texture (op / tr / add / add_full, the detail map layer's multiply), built by make_headers_work. */
 typedef struct { pvr_poly_hdr_t op, tr, add, add_full, detail_mul; } texhdr_t;
@@ -967,6 +977,27 @@ static float torch_bump_reach = TORCH_BUMP_RANGE_WU;     /* the torch layers' dr
 static uint32_t torch_cells_used, torch_cells_peak, torch_nodes_used, torch_nodes_peak;   /* this frame's pieces and nodes, the level's most */
 static uint8_t torch_cells_logged;             /* once-a-level rows: 1 peak reached 128, 2 peak reached 256, 4 the cell cap was hit, 8 the node budget was hit, 16 the muzzle reach was cut to the keep pool */
 static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP_A30 || map == MAP_A50 || map == MAP_B30 || map == MAP_B40 || map == MAP_C10 || map == MAP_C20 || map == MAP_D20 || map == MAP_D40; }   /* F-TORCH-BUMP-ROLLOUT 2: a50, c20, d20 join; b30 joins; c10 joins; a30 joins */
+/* Her ruling 2026-12-02 (Cortana's flat audit, and Senior's surface audit for a50 / d20): no normal map at all (no dot3, no multi-pass, no upload) on the flat-looking ones; KEPT (real relief):
+ * b40 cliff snow, cliff wall, metal plate floor; d40 poa-tile; c20 bump generic pattern, metal plate floor; a30 metal plate floor; a50 / d20 covenant plate floor, covenant circuits.
+ * Code-side, no rebake (her no-bake order): the pictures stay unused in the pak. Tags: each map's assets_build bitmaps.json. a10's monitors (3276, F78 / F82) are not here: untouched. */
+typedef struct { unsigned map; int16_t tag[8]; } torch_nm_drop_t;
+static const torch_nm_drop_t torch_nm_drop[] = {
+    { MAP_A10, { 142, 146, 1577, 2242, -1, -1, -1, -1 } },        /* steel, tech rack plate, panel strip, panel generic */
+    { MAP_B40, { 1057, 1084, 2959, 2936, 2934, 2905, -1, -1 } },  /* metal flat generic, strips narrow, strips wide 1, panels generator, strips wide, b40_metal panels generator */
+    { MAP_D40, { 97, 93, 2292, 2898, 2177, 1951, -1, -1 } },      /* tech rack plate, steel, panel strip, large lt steel, panel generic, burn panel scuff */
+    { MAP_C20, { 27, -1, -1, -1, -1, -1, -1, -1 } },              /* metal flat generic */
+    { MAP_A50, { 3284, 3252, -1, -1, -1, -1, -1, -1 } },          /* covenant rounded caripace, c_mothership2 */
+    { MAP_D20, { 2651, 2672, -1, -1, -1, -1, -1, -1 } },          /* the same under d20's tags */
+    { MAP_B30, { 2211, 2220, 3230, 2208, -1, -1, -1, -1 } },      /* metal panels generator, strips narrow, strips wide 1, strips wide: none left */
+    { MAP_C10, { 1499, 1522, 1503, -1, -1, -1, -1, -1 } },        /* metal strips narrow, panels generator, flat generic: none left */
+    { MAP_A30, { 3107, -1, -1, -1, -1, -1, -1, -1 } },            /* metal strips narrow */
+};
+static int torch_nm_dropped(unsigned map, uint32_t tag) {
+    for (unsigned i = 0; i < sizeof(torch_nm_drop) / sizeof(torch_nm_drop[0]); i++)
+        if (torch_nm_drop[i].map == map)
+            for (unsigned k = 0; k < 8u && torch_nm_drop[i].tag[k] >= 0; k++) if ((uint32_t)torch_nm_drop[i].tag[k] == tag) return 1;
+    return 0;
+}
 #if TORCH_C
 /* F-TORCH-C (#455, her order 2026-11-22: "highlight power 2 is literally looking like true normal mapping", variant C of Cortana's torchwalk demo, demo/torchwalk_ab.c ab_cell / ab_tr; "we will NOT use today's bump map"):
  * the listed normal maps are NOT uploaded for the torch layers any more. Each is read once at the BSP load and baked into five grey 64 x 64 8 bit maps, the terms of the demo's R = 1 + s S ((N.H)^2 - Hz^2). With N a unit normal
@@ -985,7 +1016,7 @@ static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP
 #define TORCH_C_MAPS 5u                        /* Nx^2 Ny^2 NxNy NxNz NyNz */
 #define TORCH_C_VMAPS 8u                       /* the five maps, then the three crosses INVERTED (255 - k: NxNy, NxNz, NyNz at 5, 6, 7), 4 KB each = 32 KB of VRAM a material (src/torch_c_palette.h: one palette, no Q bank) */
 #define TORCH_C_HDRS 16u                       /* a header per map x mode (bright, dark): index map * 2 + dark */
-#define TORCH_C_SLOTS 4                        /* the most materials a map takes: the cap is the list's row */
+#define TORCH_C_SLOTS 3                        /* the most materials a map takes (her 2026-12-02 flat audit: two at most, c20 / a50 / d20): the cap is the list's row */
 #define TORCH_C_STRENGTH 0.65f                 /* SH4DER_BUMP_STRENGTH (Halo's) x the demo's highlight gain AB_SPEC 1.0 */
 #define TORCH_C_MIN_W 0.004f                   /* a pass whose weight would not change a byte is left out (the demo's) */
 #define TORCH_C_Z_STEP 1.5e-7f                 /* each pass a hair nearer than the one before (#490 c20: was 3.0e-7, eight passes spanned 2.1e-6, past one BSP_LAYER_Z_BIAS rung of 1.2e-6 and into the next layer's): eight passes span 1.05e-6, BEST 4 4.5e-7, both under one rung; float32 keeps all eight distinct on the first 40 rungs (1.0e-7 rounds passes 3 and 4 together, Parity 2026-12-01; 2.0e-7 crosses the rung at 8). Boot check, not measured */
@@ -998,9 +1029,18 @@ typedef struct {
 } __attribute__((aligned(32))) torch_c_slot_t;
 typedef struct { unsigned map; unsigned bank_p; int16_t tag[TORCH_C_SLOTS]; } torch_c_list_t;   /* tag: the normal map's tag in that map's pak (tools/assets bitmaps.json), -1 none; tag numbers survive asset_tag_names_drop, names do not */
 /* PAL8 banks (sun_glow.h): 0 the a10 planet note is stale (a10 and c20 have no fmt 4 picture; 0 is free), 1 the pause DOSSIER's 4 bit entries and the HUD / subtitle bank, 2 the sun's ramp, 3 b40 / c40's volume light (TEX_PAL8_BANK). A map takes
- * this list only with two banks proven free: c20 (3 + 0). a10 is not listed (her order 2026-11-30: a10 stays on the dot3 pass with NORMAL MAPS on); it has a sun ramp on bank 2 and its relief is the dot3 layers as before. */
+ * one bank since b27 (the one palette): bank 3 on every listed map (2026-12-02: no PAL8 picture outside bank 0 on them, gameball_l00 is TEX_F_PAL0). a10 is not listed (her calls 2026-11-30 and 2026-12-02: dot3, F78 / F82); b40 is not (bank 3 is its volume light). */
 static const torch_c_list_t torch_c_list[] = {
-    { MAP_C20, 3u, { 1770, 1776, -1, -1 } },   /* c20: metal plate floor bump (the floors), bump generic pattern (the walls, 73 % of the area), both 64 px */
+    /* her order 2026-12-02: every normal-mapped map but a10 (her call: dot3, F78 / F82), all its normal maps. b40 on bank 0 since the skull ball went 16 bit (her GO 2026-12-02; 3 is its volume light, 1 the HUD, 2 the sun)
+     * (tools/assets/torch_bump.py MAPS; tags from each map's assets_build bitmaps.json). Bank 3: no fmt 4 picture on these maps but gameball_l00 (bank 0). */
+    { MAP_C20, 3u, { 1770, 1776, -1 } },   /* c20: metal plate floor bump (in c20's pak; not in torch_bump.py MAPS, so no baked layer may use it), bump generic pattern (the walls); 64 px */
+    { MAP_D40, 3u, { 2835, -1, -1 } },   /* d40: poa-tile (64 px) */
+    { MAP_A50, 3u, { 3280, 2104, -1 } },   /* a50: covenant circuits, plate floor; 64 px (caripace, mothership2: no normal map, torch_nm_dropped) */
+    { MAP_D20, 3u, { 2639, 2647, -1 } },   /* d20: the same two under d20's tags; 64 px */
+#if TORCH_C_SKULL16
+    { MAP_B40, 0u, { 3502, 3490, 3485 } },   /* b40: cliff snow, cliff wall (64 px), metal plate floor (128 px); bank 0 (her GO 2026-12-02: the skull's ball left it; 3 is the volume light) */
+#endif
+    { MAP_A30, 3u, { 3119, -1, -1 } },   /* a30: metal plate floor; 64 px (b30 and c10: every normal map dropped, torch_nm_drop) */
 };
 static torch_c_slot_t torch_c_slot[TORCH_C_SLOTS];
 static unsigned torch_c_n;                     /* this level's slots */
@@ -1008,9 +1048,9 @@ static const torch_c_slot_t *torch_c_cur;      /* the slot of the layer being dr
 static int8_t *material_c_slot;                /* [material * 2 + layer]: its slot, -1 none */
 static int tc_flip;                            /* the triangle being cut: its frame's handedness (torch_tri_frame) */
 static uint32_t torch_c_passes, torch_c_passes_peak;   /* F-TORCH-C: this frame's passes (one a term of a piece), the level's most */
+static uint32_t torch_c_us, torch_c_us_last, torch_c_passes_last;   /* the NM text on the VERBOSE GPU row (normal map viability test, Lead GO 2026-12-02): the torch cell pass's CPU us and passes, last frame */
 static int torch_c_on;                         /* the row, latched at the BSP load */
-static unsigned torch_c_cap = 8;               /* NORMAL MAP PASSES: the most passes a piece sends (8 PASSES 8, BEST 4 4, BEST 2 2) */
-static int torch_c_fixed;                      /* FIXED: only the two squares (Nx2, Ny2) */
+static unsigned torch_c_cap = 2;               /* NORMAL MAP PASSES: the most passes a piece sends (BEST 2 2, BEST 3 3; her 2026-12-02: max 3) */
 static int torch_c_map;                        /* this level uses the grey terms: its listed layers have no normal map texture; the unlisted bump layers keep theirs and their dot3 pass (her order 2026-11-30: nothing goes flat) */
 #endif
 #endif
@@ -2383,6 +2423,7 @@ static const torch_c_list_t *torch_c_list_of(unsigned map) {
         if (torch_c_list[i].map == map) return &torch_c_list[i];
     return NULL;
 }
+static int torch_c_bake(const pak_texture *e, const torch_c_list_t *lst, int idx);
 static int torch_c_list_index(const torch_c_list_t *l, uint32_t tag) {
     for (unsigned k = 0; l && k < TORCH_C_SLOTS && l->tag[k] >= 0; k++)
         if ((uint32_t)l->tag[k] == tag) return (int)k;
@@ -2477,6 +2518,32 @@ static int torch_c_bake(const pak_texture *e, const torch_c_list_t *lst, int idx
     return 1;
 }
 #endif
+static FILE *upload_src(const pak_texture *e) {
+    FILE *src = e->pad[1] == GALLERY_PAK_MARK && gallery_pak_file ? gallery_pak_file : pak;   /* a gallery.pak entry (pad[1] is 0 in every bitmaps.pak) */
+    if (e->pad[1] == H2_PAK_MARK && h2_pak_file) src = h2_pak_file;   /* a Halo 2 arena's texture: its own bsp/<name>.h2bm */
+#if OCEAN_GALLERY
+    if (e->pad[1] == OG_SKY_MARK && og_sky_file) src = og_sky_file;
+#endif
+    return src;
+}
+/* Upload once (her order 2026-12-02, Lead): texture_for_scope sets upload_self to the row it uploads; upload_texture hashes the bytes it read and, when an owner row in VRAM has the
+ * same hash, the same format, flags, size, side, mips and shape AND the same bytes (read again and compared: never "similar"), returns that owner's VRAM and sets upload_shared.
+ * PAL8 pictures never share (their palette bank is written at the upload). Not in the gallery. */
+static int upload_self = -1, upload_shared = -1;
+static uint32_t upload_hash;
+static int tex_dedup_owner(const pak_texture *e, const void *bytes, uint32_t hash) {
+    if (entry_count >= 32767u) return -1;   /* tex_share_t.owner is int16 */
+    for (int o = -1; (o = tex_share_find(&textures[0].sh, sizeof(gpu_texture), entry_count, o, (uint32_t)upload_self, hash)) >= 0;) {
+        const pak_texture *f = &entries[o];
+        if (!textures[o].mem || f->fmt != e->fmt || f->flags != e->flags || f->size != e->size || f->side != e->side || f->mips != e->mips || f->height != e->height ||
+            f->w != e->w || f->h != e->h || f->pad[0] != e->pad[0]) continue;
+        void *cmp = memalign(32, (f->size + 31) & ~31u);
+        const int same = cmp && read_at(upload_src(f), f->offset, cmp, f->size) && !memcmp(cmp, bytes, f->size);   /* byte-identical only */
+        free(cmp);
+        if (same) return o;
+    }
+    return -1;
+}
 static pvr_ptr_t upload_texture(const pak_texture *e) {
     void *tmp = memalign(32, (e->size + 31) & ~31u);
 #if DCE_MULTIPLAYER
@@ -2486,13 +2553,32 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
     if (!tmp)
         return NULL;
     pvr_ptr_t mem = NULL;
-    FILE *src = e->pad[1] == GALLERY_PAK_MARK && gallery_pak_file ? gallery_pak_file : pak;   /* a gallery.pak entry (pad[1] is 0 in every bitmaps.pak) */
-    if (e->pad[1] == H2_PAK_MARK && h2_pak_file) src = h2_pak_file;   /* a Halo 2 arena's texture: its own bsp/<name>.h2bm */
-#if OCEAN_GALLERY
-    if (e->pad[1] == OG_SKY_MARK && og_sky_file) src = og_sky_file;
-#endif
+    FILE *src = upload_src(e);
     int read_ok = loading_textures ? loading_read(src, e->offset, tmp, e->size)
                                    : read_at(src, e->offset, tmp, e->size);
+    upload_shared = -1; upload_hash = 0;
+    if (read_ok && upload_self >= 0 && e->fmt != TEX_FMT_PAL8) {
+        upload_hash = tex_dedup_hash(tmp, e->size);
+        const int o = tex_dedup_owner(e, tmp, upload_hash);
+        if (o >= 0) { free(tmp); upload_shared = o; return textures[o].mem; }   /* no VRAM taken: the owner's copy */
+    }
+#if TORCH_C && TORCH_C_SKULL16   /* only a TORCH_C image (and her yes on the 16 bit ball) needs bank 0 for b40: a TORCH_BUMP 0 image keeps the skull on bank 0, byte-identical */
+    if (read_ok && e->fmt == TEX_FMT_PAL8 && (e->flags & TEX_F_PAL0)) {   /* her GO 2026-12-02: the skull's ball (#474, 32 px) as 16 bit ARGB4444, so palette bank 0 is free for
+        * b40's normal map palette; +1 KB of VRAM (32 x 32: 1 KB of 8 bit texels, 2 KB of 16 bit), 4 bits a channel. The twiddled order is a texel's, the same at 8 and 16 bit. */
+        const uint32_t n = e->size > TEX_PAL8_HEAD ? e->size - TEX_PAL8_HEAD : 0u, bytes = (n * 2u + 31u) & ~31u;
+        uint16_t *wide = n ? memalign(32, bytes) : NULL;
+        if (wide && (mem = pvr_mem_malloc(bytes))) {
+            const uint32_t *pal = (const uint32_t *)tmp;
+            const uint8_t *px = (const uint8_t *)tmp + TEX_PAL8_HEAD;
+            for (uint32_t i = 0; i < n; i++) {
+                const uint32_t c = pal[px[i]];   /* ARGB8888 */
+                wide[i] = (uint16_t)(((c >> 16) & 0xF000u) | ((c >> 12) & 0x0F00u) | ((c >> 8) & 0x00F0u) | ((c >> 4) & 0x000Fu));
+            }
+            pvr_txr_load(wide, mem, bytes);
+        }
+        free(wide);
+    } else
+#endif
     if (read_ok && e->fmt == TEX_FMT_PAL8) {   /* #405: the palette goes to the PVR's palette RAM, the texels alone to VRAM */
         const uint32_t texels = e->size > TEX_PAL8_HEAD ? (e->size - TEX_PAL8_HEAD + 31) & ~31u : 0u;
         if (texels && (mem = pvr_mem_malloc(texels))) {
@@ -2519,7 +2605,10 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
 
 static uint32_t pvr_format(const pak_texture *e) {
     static const uint32_t colour[3] = { PVR_TXRFMT_ARGB1555, PVR_TXRFMT_RGB565, PVR_TXRFMT_ARGB4444 };
-    if (e->fmt == TEX_FMT_PAL8) return PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(tex_pal8_bank(e)) | PVR_TXRFMT_TWIDDLED;   /* #405; #474: the skull map on bank 0 */
+#if TORCH_C && TORCH_C_SKULL16
+    if (e->fmt == TEX_FMT_PAL8 && (e->flags & TEX_F_PAL0)) return PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_TWIDDLED;   /* the skull's ball, expanded at upload (bank 0 freed, 2026-12-02) */
+#endif
+    if (e->fmt == TEX_FMT_PAL8) return PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(tex_pal8_bank(e)) | PVR_TXRFMT_TWIDDLED;   /* #405 */
     uint32_t f = e->fmt == TEX_FMT_BUMP ? PVR_TXRFMT_BUMP : colour[e->fmt > 2 ? 2 : e->fmt];
     f |= (e->flags & 1) ? PVR_TXRFMT_TWIDDLED : PVR_TXRFMT_NONTWIDDLED;
     if (e->flags & 2)
@@ -2527,6 +2616,10 @@ static uint32_t pvr_format(const pak_texture *e) {
     return f;
 }
 
+/* A row's VRAM goes (upload once): a borrower frees nothing, an owner with borrowers hands its VRAM to the first one (tex_share_release); the caller clears t->mem. */
+static void tex_vram_free(gpu_texture *t) {
+    if (tex_share_release(&textures[0].sh, sizeof(gpu_texture), entry_count, (uint32_t)(t - textures))) pvr_mem_free(t->mem);
+}
 /* A row's headers: built on the stack, stored in its slot. No RAM for a slab chunk frees the upload, so the caller sees a failed one (t->mem NULL). */
 static void make_headers(gpu_texture *t, const pak_texture *e) {
     texhdr_work_t w;
@@ -2536,7 +2629,7 @@ static void make_headers(gpu_texture *t, const pak_texture *e) {
     if (!texhdr_store(t, &w)) {
         static uint8_t logged;
         if (!logged) { logged = 1; printf("Texture headers: no RAM for a slab chunk (%u B), upload dropped\n", (unsigned)(TEXHDR_CHUNK * sizeof(texhdr_t))); }
-        pvr_mem_free(t->mem);
+        tex_vram_free(t);
         t->mem = NULL;
     }
 }
@@ -2666,6 +2759,47 @@ static size_t vram_free_now(void) {
     if (!pvr_free_valid) { pvr_free_cache = pvr_mem_available(); pvr_free_valid = 1; }
     return pvr_free_cache;
 }
+#if TORCH_C
+static int fit_room(uint32_t bytes);
+static uint32_t fit_levels, fit_saved;   /* defined with fit_shrink_one below (a tentative definition: the same objects) */
+static uint32_t lazy_reserve;   /* the same: set by lazy_reserve_decide before the bakes */
+#define TORCH_C_VRAM_KEEP (448u * 1024u)   /* the gameplay VRAM reserve (the review gate's 448 KB) */
+/* Her words 2026-12-02 (Lead, EXECUTIVEACTIONS): "No floors or walls get a shrink. Props are fine." The multi-pass maps may shrink PROPS (model base maps) for a bake, never a world map. */
+static int torch_c_may_shrink(unsigned map) { return map == MAP_A30 || map == MAP_A50 || map == MAP_D20 || map == MAP_B40 || map == MAP_C20 || map == MAP_D40; }   /* every multi-pass map, props only */
+static uint8_t fit_props_only;
+/* Her call 2026-12-02 (Lead, logged in EXECUTIVEACTIONS): every kept material bakes its multi-pass. The load marks the listed layers (material_c_slot -2 - slot); after the world, the models,
+ * the cards and the decals took their VRAM, a material bakes its 32 KB of grey terms only while 32 KB + the larger of TORCH_C_VRAM_KEEP and lazy_reserve is free before it; fit_room first
+ * shrinks PROPS only to that target (fit_props_only: fit_shrink_one skips every world map). The 448 KB holds after every bake.
+ * No normal map texture is uploaded for a torch layer at all: the bake reads the pak. A layer that still cannot bake (the fit has nothing left) has no live normal map: the safety net, its
+ * crash page row. The row is printed after the fit pass (torch_c_fit_report): what the bakes and that pass shrank. */
+static unsigned torch_c_baked, torch_c_without;
+static uint32_t torch_c_fit_levels, torch_c_fit_saved;   /* fit_levels / fit_saved before the bakes: the row shows what the bakes shrank */
+static uint32_t torch_c_free_before;
+static void torch_c_bake_fit(uint32_t count) {
+    torch_c_baked = torch_c_without = 0; torch_c_fit_levels = torch_c_fit_saved = 0;
+    if (!material_c_slot || !torch_c_map) return;
+    const torch_c_list_t *const lst = torch_c_list_of(map_current());
+    torch_c_free_before = (uint32_t)pvr_mem_available();
+    torch_c_fit_levels = fit_levels; torch_c_fit_saved = fit_saved;
+    const int may_shrink = torch_c_may_shrink(map_current());
+    for (uint32_t x = 0; x < count * 2u; x++) {
+        if (material_c_slot[x] > -2) continue;
+        const int ci = -2 - material_c_slot[x], e = material_detail_texture[x >> 1][x & 1u];
+        material_c_slot[x] = -1;
+        if (e < 0) continue;
+        const uint32_t need = TORCH_C_VMAPS * TORCH_C_BYTES + (lazy_reserve > TORCH_C_VRAM_KEEP ? lazy_reserve : TORCH_C_VRAM_KEEP);   /* the fit pass's own target (lazy_reserve, holo included) when larger: a bake on b40 / c20 / d40 never makes that pass shrink a picture either */
+        if (!torch_c_slot[ci].mem[0] && pvr_mem_available() < need && may_shrink) { fit_props_only = 1; fit_room(need); fit_props_only = 0; }   /* props only (her: no floors or walls get a shrink), a level down until the bake and the keep both fit */
+        if ((!torch_c_slot[ci].mem[0] && pvr_mem_available() < need) || !torch_c_bake(&entries[e], lst, ci)) {
+            material_detail_texture[x >> 1][x & 1u] = -1;   /* the safety net only: the fit had nothing left; no live normal map, nothing uploaded */
+            torch_c_without++;
+            continue;
+        }
+        material_c_slot[x] = (int8_t)ci;   /* the entry stays for its name; the draw reads the slot first and never uploads it */
+        torch_c_baked++;
+    }
+    torch_c_fit_levels = fit_levels - torch_c_fit_levels; torch_c_fit_saved = fit_saved - torch_c_fit_saved;   /* now: what the bakes shrank (props only) */
+}
+#endif
 
 #if DCE_MULTIPLAYER
 /* The lowest free VRAM since the match began, so the lazy-load peak can be read (PARITYTEST image / DEBUG SERIAL LOG only: a QUIET release image never samples). One row every 5 s, 40 at most, one at the match's end. */
@@ -2886,12 +3020,17 @@ static int vehicle_hull_map(uint32_t tag) {
 }
 
 static void render_drain(void);
+static uint8_t fit_props_only;   /* her 2026-12-02 (Lead call b): set around the pre-bake shrink only; the load's own fit pass takes world maps as before */
 static int fit_shrink_one(void) {
     int pick = -1, keep = -1, last = -1, low = -1;   /* keep: a TEXCAP_F_KEEP512 map (her 512 pick, the a10 command display): shrunk last, only when nothing else can give; last: a vehicle hull
                                                       * over VEHICLE_HULL_FLOOR, after that; low: a hull at or under the floor, the final resort (Parity's condition: never an upload failure the old order would not have) */
     for (uint32_t i = 0; i < entry_count; i++) {
         const pak_texture *e = &entries[i];
         if (!textures[i].mem || !textures[i].shrink_ok || e->height || !(e->flags & 4) || e->mips < 2 || e->side <= FIT_MIN_SIDE) continue;
+        if (textures[i].sh.owner || textures[i].sh.refs) continue;   /* upload once: a shared copy is never halved (its twin draws it) */
+#if TORCH_C
+        if (fit_props_only && textures[i].world) continue;
+#endif
         if (textures[i].shrink_last) { int *hull = e->side > VEHICLE_HULL_FLOOR ? &last : &low; if (*hull < 0 || e->size > entries[*hull].size) *hull = (int)i; continue; }
         if (e->flags & TEXCAP_F_KEEP512) { if (keep < 0 || e->size > entries[keep].size) keep = (int)i; continue; }
         if (pick < 0 || e->size > entries[pick].size) pick = (int)i;
@@ -2906,6 +3045,7 @@ static int fit_shrink_one(void) {
     render_drain();   /* the loading screen may still be rendering: wait before a VRAM free */
     pvr_mem_free(t->mem);
     t->mem = NULL;
+    t->sh.hash = 0;   /* its bytes change: never an owner again this load */
     pvr_free_valid = 0;
     if (!texcap_drop(&e->size, &e->side, &e->mips, &e->pad[0], e->flags, e->height, (unsigned)(e->side / 2))) {
         t->mem = upload_texture(e);   /* nothing to drop after all: put it back as it was */
@@ -3095,7 +3235,11 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
         if (baked > e->size)
             tex_cap_stats.saved_bytes += baked - e->size;
         uint64_t t0 = timer_us_gettime64();
+        upload_self = gallery_on ? -1 : entry;
         PROFILE_JOB(FP_UPLOAD, t->mem = upload_texture(&entries[entry]));
+        upload_self = -1;
+        if (t->mem && upload_shared >= 0) tex_share_borrow(&textures[0].sh, sizeof(gpu_texture), (uint32_t)entry, (uint32_t)upload_shared);
+        else if (t->mem) t->sh.hash = upload_hash;
 #if DCE_MULTIPLAYER
         for (unsigned i = 0; !t->mem && loading_textures && upload_result == UPLOAD_NO_READ && i < 2u; i++) { thd_sleep(20); t->mem = upload_texture(&entries[entry]); }
         if (t->mem || upload_result == UPLOAD_NO_VRAM) {   /* a lost read has nothing to find in VRAM: the ladder below would shrink the world for it */
@@ -4243,13 +4387,12 @@ static int load_assets(const char *name) {
         bump_screens = 0;
 #if TORCH_C
 #if TORCH_C_DEBUG
-        const int nm_mode = menu_nm_multi;   /* F-TORCH-C-DEBUG: DEBUG > NORMAL > NORMAL MAP PASSES (0 OFF = the b26 dot3 pass, 1 8 PASSES, 2 BEST 4, 3 BEST 2, 4 FIXED), read once a load; starts at BEST 4 */
+        const int nm_mode = menu_nm_multi;   /* F-TORCH-C-DEBUG: DEBUG > NORMAL > NORMAL MAP PASSES (0 OFF = the b26 dot3 pass, 1 BEST 2, 2 BEST 3), read once a load; starts at BEST 2 */
 #else
-        const int nm_mode = MENU_NM_MULTI_DEFAULT;   /* a release image: the NORMAL MAPS row ON is BEST 4 (the row OFF never gets here: torch_bump_map is 0) */
+        const int nm_mode = MENU_NM_MULTI_DEFAULT;   /* a release image: the NORMAL MAPS row ON is BEST 2 (the row OFF never gets here: torch_bump_map is 0) */
 #endif
         torch_c_on = nm_mode != 0;
-        torch_c_cap = nm_mode == 3 ? 2u : nm_mode == 2 ? 4u : 8u;
-        torch_c_fixed = nm_mode == 4;
+        torch_c_cap = nm_mode == 2 ? 3u : 2u;
         const torch_c_list_t *const c_list = torch_c_on && torch_bump_map ? torch_c_list_of(map_current()) : NULL;
         torch_c_map = c_list != NULL;
         torch_c_free_all();
@@ -4263,16 +4406,16 @@ static int load_assets(const char *name) {
                 const int bump_layer = (d->func & DETAIL_LAYER_BUMP) != 0;
 #if TORCH_BUMP
                 const int a10_screen = bump_layer && map_current() == MAP_A10 && materials[i].shader == BUMP_SCREEN_SHADER;
+                const int nm_drop = bump_layer && d->tag != DETAIL_NONE && torch_nm_dropped(map_current(), d->tag & 0xFFFFu);   /* her ruling 2026-12-02: no normal map */
 #if TORCH_C
-                if (bump_layer && torch_c_map && !a10_screen && d->tag != DETAIL_NONE) {
+                if (bump_layer && torch_c_map && !a10_screen && !nm_drop && d->tag != DETAIL_NONE) {
                     const int ce = find_entry(d->tag & 0xFFFFu, (int)(d->tag >> 16));
                     const int ci = ce >= 0 ? torch_c_list_index(c_list, entries[ce].tag) : -1;
-                    if (ci >= 0 && torch_c_bake(&entries[ce], c_list, ci)) material_c_slot[i * 2u + (unsigned)l] = (int8_t)ci;
+                    if (ci >= 0) material_c_slot[i * 2u + (unsigned)l] = (int8_t)(-2 - ci);   /* a candidate: dot3 until torch_c_bake_fit (after the cards) bakes it */
                 }
-                const int c_baked = torch_c_map && material_c_slot[i * 2u + (unsigned)l] >= 0;   /* this layer's grey terms were baked above: it has no normal map texture */
-                const int screen = a10_screen || (bump_layer && torch_bump_map && !c_baked);   /* a bump layer NOT on the list keeps its normal map texture and its dot3 pass while the multi-pass is on: nothing goes flat (her order 2026-11-30) */
+                const int screen = a10_screen || (material_c_slot && material_c_slot[i * 2u + (unsigned)l] <= -2);   /* no dot3 pass (her 2026-12-02: no single pass): a10's monitors, and a candidate's entry for torch_c_bake_fit (never uploaded) */
 #else
-                const int screen = a10_screen || (bump_layer && torch_bump_map);   /* F-TORCH-BUMP-B40: the listed maps' bump layers too (the rollout: a10 and d40 as well) */
+                const int screen = a10_screen || (bump_layer && torch_bump_map && !nm_drop);   /* F-TORCH-BUMP-B40: the listed maps' bump layers too (the rollout: a10 and d40 as well) */
 #endif
                 bump_screens |= a10_screen;
 #else
@@ -4547,6 +4690,9 @@ static int load_assets(const char *name) {
         loading_show("Loading level texture", name);
         texture_land(entry);
         textures[entry].shrink_ok = 1;
+#if TORCH_C
+        textures[entry].world = 1;   /* a floor / wall / ceiling picture: never a pre-bake shrink (her 2026-12-02) */
+#endif
     }
     for (uint32_t i = 0; material_detail_texture && i < counts[0]; i++)   /* detail layers: uploaded now, not when first seen */
         for (int l = 0; l < 2; l++) {
@@ -4554,6 +4700,9 @@ static int load_assets(const char *name) {
             if ((bump ? bump_far : detail_far) <= 0.0f && !(l == 0 && flow_row(i))) continue;   /* a flowing material's picture is not a DETAIL DISTANCE layer */
             int entry = material_detail_texture[i][l];
             if (entry < 0 || textures[entry].tried) continue;
+#if TORCH_C
+            if (material_c_slot && material_c_slot[i * 2u + (unsigned)l] <= -2) continue;   /* a multi-pass candidate: torch_c_bake_fit decides after the cards (its normal map only if it keeps dot3) */
+#endif
             const char *name = asset_tag_name(entries[entry].tag);
             loading_show("Loading detail texture", name ? name : "detail map");
             texture_for(entry);
@@ -4612,11 +4761,33 @@ static int load_assets(const char *name) {
         load_cards();
         resolve_card_requests();
         placed_decals_load();   /* #379: after the cards, so the sign textures take only the VRAM beyond the lazy reserve */
+#if TORCH_C
+        torch_c_bake_fit(counts[0]);   /* her call 2026-12-02: every kept material bakes; the fit pass below pays */
+#endif
     } else lazy_reserve = FIT_SLACK;
     load_phase("model tex/cards");
     ram_step_row(RAM_STEP_CARDS);
     loading_release_text_sheet();   /* F121: before the fit pass, which then counts the real free VRAM */
     fit_short = !cinema_mode && !fit_room(lazy_reserve);   /* weapons and effects picked up or fired later upload lazily, mid-game, and nothing may free then */
+    if (serial_verbose) {   /* upload once: what the shared copies saved, once a load (VERBOSE) */
+        unsigned n = 0; uint32_t kb = 0;
+        for (uint32_t i = 0; i < entry_count; i++) if (textures[i].mem && textures[i].sh.owner) { n++; kb += (entries[i].size + 31u) & ~31u; }
+        printf("TEX DEDUP: %u shared, %lu KB\n", n, (unsigned long)(kb / 1024u));
+    }
+#if TORCH_C
+    if (torch_c_map && !cinema_mode) {   /* once a load, QUIET: the bakes and what they shrank (props only; the whole load's fit is the VRAM LEDGER row) */
+        unsigned slots = 0;
+        for (unsigned i = 0; i < TORCH_C_SLOTS; i++) slots += torch_c_slot[i].mem[0] != NULL;
+        printf("TORCH C: %u layers baked (%u materials, %u KB), %u without live normal map; VRAM free %lu -> %lu KB, bake shrink %lu levels %lu KB (props only)\n", torch_c_baked, slots,
+               slots * (unsigned)(TORCH_C_VMAPS * TORCH_C_BYTES / 1024u), torch_c_without, (unsigned long)(torch_c_free_before / 1024u), (unsigned long)(pvr_mem_available() / 1024u),
+               (unsigned long)torch_c_fit_levels, (unsigned long)(torch_c_fit_saved / 1024u));
+        if (torch_c_without) {   /* her rule (final, 2026-12-02): every kept material bakes; a safety net only, it must never trip in play: the crash page keeps the row */
+            char row[48];
+            snprintf(row, sizeof(row), "TORCH C SHORT %u mat, %lu KB free", torch_c_without, (unsigned long)(pvr_mem_available() / 1024u));
+            crash_log_row(row);
+        }
+    }
+#endif
     crt_filter_load(cinema_mode ? NULL : crt_fit_step);   /* #199 GRAMPA'S TV: its colour map after the fit pass (one more step at most); nothing for the other rows */
 #if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
     if (mp_mode) {   /* test image: everything resident at the end of the load, to compare world textures between images */
@@ -4815,6 +4986,11 @@ static int load_assets_firefight(const char *name) {
     load_phase("model tex/cards");
     loading_release_text_sheet();   /* F121 */
     fit_short = !fit_room(lazy_reserve);
+    if (serial_verbose) {   /* upload once: what the shared copies saved, once a load (VERBOSE) */
+        unsigned n = 0; uint32_t kb = 0;
+        for (uint32_t i = 0; i < entry_count; i++) if (textures[i].mem && textures[i].sh.owner) { n++; kb += (entries[i].size + 31u) & ~31u; }
+        printf("TEX DEDUP: %u shared, %lu KB\n", n, (unsigned long)(kb / 1024u));
+    }
     crt_filter_load(crt_fit_step);   /* #199 GRAMPA'S TV */
     printf("VRAM LEDGER: end of load: %lu KB free (reserve %lu KB), cards %lu KB, fit levels %lu saved %lu KB, free %lu B, reserve %lu B\n", (unsigned long)(pvr_mem_available() / 1024),
            (unsigned long)(lazy_reserve / 1024), (unsigned long)(card_vram / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024), (unsigned long)pvr_mem_available(), (unsigned long)lazy_reserve);
@@ -4968,7 +5144,7 @@ static void unload_assets(void) {
     env_probes_forget();   /* F-RAM-PROBES-HEAP: the slots name entries of it too; the 4 KB blocks leave the heap before the next map's big blocks */
     if (textures)
         for (uint32_t i = 0; i < entry_count; i++)
-            if (textures[i].mem) pvr_mem_free(textures[i].mem);
+            if (textures[i].mem) tex_vram_free(&textures[i]);
     if (pak) fclose(pak);
     if (h2_pak_file) { fclose(h2_pak_file); h2_pak_file = NULL; }   /* H2b: the arena's own textures go with the entries */
 #if OCEAN_GALLERY
@@ -6655,7 +6831,6 @@ static void __attribute__((noinline)) torch_c_cell(float r[3][XF_STRIDE], uint8_
     uint8_t hdr[8];
     unsigned n = 0;
     for (unsigned j = 0; j < 5u; j++) {
-        if (torch_c_fixed && j >= 2u) break;   /* FIXED: the two squares only */
         const float a = shz_fabsf(t[j]);
         if (smax * a < TORCH_C_MIN_W) continue;
         if (j < 2u) {   /* a square: palette P, dark when negative */
@@ -6894,7 +7069,11 @@ static void draw_chunk(const bsp_chunk *c) {
     int cull = bsp_wound && !materials[c->material].two_sided;
     const uint8_t reject = world_env_mode >= 2 ? OUT_PLANES | OUT_DARK : OUT_PLANES;   /* the matcap and glass passes also drop a triangle that adds nothing */
 #if TORCH_BUMP
+#if TORCH_C
+    if (torch_bump_vertex) { const uint64_t tc_t0 = timer_us_gettime64(); torch_cells_chunk(c, idx, cull); torch_c_us += (uint32_t)(timer_us_gettime64() - tc_t0); return; }   /* the NM row's ms: a chunk, not a cell */
+#else
     if (torch_bump_vertex) { torch_cells_chunk(c, idx, cull); return; }   /* F-TORCH-BUMP-CELLS: a torch layer is cut into cells, each with its own light */
+#endif
 #endif
     if (bsp_strips) {
         /* Strip triangle k is (s[k], s[k+1], s[k+2]), odd ones turned round. Consecutive drawn triangles that need no clipping
@@ -8394,7 +8573,7 @@ static void trim_scene_textures(void) {
                        (models[j].detail && models[j].detail[k].tex == (int)i) ||   /* DCMD v2 object detail layers */
                        (models[j].env && env_texture(&models[j].env[k], env_resident_level()) == (int)i);   /* the Chief's reflection sphere maps */
         if (!keep) {
-            if (textures[i].mem) pvr_mem_free(textures[i].mem);
+            if (textures[i].mem) tex_vram_free(&textures[i]);
             const uint16_t hslot = textures[i].hslot;   /* F-BITMAP-HDR-LAZY: the slot stays the row's, zeroed: a reload writes it again */
             texhdr_clear(&textures[i]);
             memset(&textures[i], 0, sizeof(textures[i]));
@@ -13071,7 +13250,7 @@ static int holo_flip_upload(uint32_t face, unsigned type, int n) {
         if (keep && f % keep == 0) continue;
         const int e = find_entry(face, HOLO_FLIP_DATA_INDEX + (int)type * HOLO_FLIP_FRAMES + f);
         if (e < 0 || !textures[e].mem) continue;
-        pvr_mem_free(textures[e].mem);
+        tex_vram_free(&textures[e]);
         textures[e].mem = NULL;   /* tried stays set: no lookup asks for it again this load */
         pvr_free_valid = 0;
     }
@@ -16265,6 +16444,7 @@ static void torch_muzzle_frame(void) {
 #if TORCH_C
     if (torch_c_passes > torch_c_passes_peak) torch_c_passes_peak = torch_c_passes;   /* F-TORCH-C-DEBUG: last frame's passes: one row a level (the first time it passes 256: the cost of the terms on this map), no per frame print */
     if (torch_c_passes_peak >= 256u && !(torch_cells_logged & 32)) { torch_cells_logged |= 32; printf("TORCH C: peak %u passes, %u cells, %u list units (cap %u), %u slots\n", (unsigned)torch_c_passes_peak, (unsigned)torch_cells_peak, (unsigned)(3u * torch_c_passes_peak), (unsigned)DETAIL_VERTEX_BUDGET, torch_c_n); }
+    torch_c_passes_last = torch_c_passes; torch_c_us_last = torch_c_us; torch_c_us = 0;   /* the NM row reads the last whole frame */
     torch_c_passes = 0;
 #endif
     torch_nodes_used = 0;
@@ -17312,7 +17492,7 @@ static void hero512_release(void) {
         gpu_texture *t = &textures[hero512_slot[i].hi];
         if (hero512_slot[i].resident && t->mem) {
             render_drain();
-            pvr_mem_free(t->mem);
+            tex_vram_free(t);
             memset(t, 0, sizeof(*t));
             pvr_free_valid = 0;
         }
@@ -27505,6 +27685,10 @@ static void verbose_build(float y) {
                                    (unsigned long)sv_frame_tris,(unsigned long)sv_frame_heroes,(unsigned long)sv_frame_mesh,ws_us_f*0.001f,sv_scale);
         else if(shadow_volume_mode) snprintf(vol,sizeof(vol),"  VOL reload");
         snprintf(line,sizeof(line),"GPU screen %.1fms (%s%s direct)%s",stats_present_ns*1e-6,screen_low?"320x240":screen_wide?"768x480":"640x480",screen_fsaa?" AA 2X":"",vol);
+#if TORCH_C
+        if(torch_bump_map){const size_t n=strlen(line);   /* NM: passes last frame / NORMAL MAP PASSES cap, the level's peak, the torch cell pass CPU ms (0 passes: the dot3 layers) */
+            if(n+1<sizeof(line)) snprintf(line+n,sizeof(line)-n,"  NM %lu/%u pk %lu %.1fms",(unsigned long)torch_c_passes_last,torch_c_cap,(unsigned long)torch_c_passes_peak,torch_c_us_last*0.001f);}
+#endif
     }
     vb_row(y+84,line);
     { unsigned body_tested, body_capped;   /* BODY: last tick's hits tested on the posed mesh / left to the bands by GP_BODY_TESTS_PER_TICK */
@@ -33825,7 +34009,7 @@ static int resident_pause(void) {
             render_drain();
         }
         for (uint32_t i=0; i<entry_count; i++) if (entries[i].fmt == TEX_FMT_BUMP) {
-            if (textures[i].mem) pvr_mem_free(textures[i].mem);
+            if (textures[i].mem) tex_vram_free(&textures[i]);
             texture_row_release(&textures[i]);   /* F-BITMAP-HDR-LAZY: the row zeroed, its header slot kept */
         }
         free(bump_basis); bump_basis=NULL;
@@ -48307,7 +48491,7 @@ static int gallery_load_entry(unsigned index) {
     gallery_held = -1;   /* ... and its held weapon, models[1] */
     gallery_proxy_catalog = row ? index : UINT32_MAX;
     for (uint32_t i = gallery_map_entries; i < entry_count; i++)   /* the last entry's own maps leave with it */
-        if (textures[i].mem) { pvr_mem_free(textures[i].mem); texture_row_release(&textures[i]); }
+        if (textures[i].mem) { tex_vram_free(&textures[i]); texture_row_release(&textures[i]); }
     for (uint32_t i = gallery_map_entries; i < entry_count; i++) texhdr_give_back(&textures[i]);   /* the rows are cut below: their header slots go to the next entry's maps (drained above) */
     entry_count = gallery_map_entries;
     entry_epoch++;

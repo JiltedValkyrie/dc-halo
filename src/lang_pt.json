@@ -42,8 +42,8 @@
    "tr": "NORMAL MAPS"
   },
   {
-   "text": "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map.",
-   "tr": "Passes combinados simulam detalhes complexos da superfície quando uma fonte de luz dinâmica atinge uma superfície com normal map."
+   "text": "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map. Some props may use lower texture resolution to fit them.",
+   "tr": "Passes combinados simulam detalhes complexos da superfície quando uma fonte de luz dinâmica atinge uma superfície com normal map. Alguns objetos podem usar uma resolução de textura mais baixa para caberem."
   },
   {
    "text": "No limit",
