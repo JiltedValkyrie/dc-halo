@@ -33,7 +33,11 @@ class MovcaRow(unittest.TestCase):
         menu, draw, header = read("menu.c"), read("menu_draw.c"), read("menu.h")
         self.assertIn("#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE\n    , VROW_DEBUG_XF_MOVCA", header)   # last id: no other id moves
         self.assertIn("case VROW_DEBUG_XF_MOVCA: if (!menu_dev_image) return MENU_SILENT; xf_movca ^= 1; break;", menu)
-        self.assertIn("#if SERIAL_VERBOSE\n    { VROW_DEBUG_SHIP_CARDS, VROW_DEBUG_ALL_CARDS, VROW_DEBUG_XF_MOVCA },", menu)
+        self.assertIn("#if SERIAL_VERBOSE\n#define XF_INFO_ROWS , VROW_DEBUG_XF_MOVCA ", menu)   # DEBUG > INFO (RENDER is full at 11)
+        self.assertIn("#define XF_INFO_N 1\n#else\n#define XF_INFO_ROWS\n#define XF_INFO_N 0\n#endif", menu)   # a release image: no row, the counts unchanged
+        self.assertEqual(menu.count("XF_INFO_ROWS },"), 2)   # INFO in both ELFs (campaign, MULTIPLAYER)
+        self.assertEqual(menu.count("XF_INFO_N,"), 4)   # INFO's count in both ELFs, both SHADERS_TEST builds
+        self.assertNotIn("VROW_DEBUG_ALL_CARDS, VROW_DEBUG_XF_MOVCA", menu)
         self.assertNotIn("xf_movca", read("settings.c"))   # never saved
         note = re.search(r'\*label = "FAST CACHE WRITES";\n\s+\*note = "([^"]+)";', draw)
         self.assertIsNotNone(note)

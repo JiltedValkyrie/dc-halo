@@ -581,7 +581,7 @@ There are no dev builds. SETTINGS > DEBUG (tabs INFO, RENDER, COMPARE, TOOLS, SK
 | FORCE RAM LADDER | OFF, L1, L1+L2 or L1+L2+L4: forces the tight-map steps on any map (L1 no character shadow stand-ins, L2 enemies on their Performance model, L4 no room lighting on objects). Takes effect after the next map load. |
 | KEEP TAG NAMES | The map's file names stay loaded after the load, so every log line names its file. Takes effect after the next map load. |
 | SERIAL LOG | QUIET sends errors and one line summaries, GATE ROWS (test images) adds the load and memory rows, FULL sends every log line, and loads take more time. This session only. Takes effect after the next map load. |
-| FAST CACHE WRITES | Test images only (RENDER tab). ON is the normal fast way of writing the scenery's vertex memory. OFF writes it the slower, safe way: if the game still locks up with it OFF, the lock has another cause. This session only. At once. |
+| FAST CACHE WRITES | Test images only (INFO tab, last row). ON is the normal fast way of writing the scenery's vertex memory. OFF writes it the slower, safe way: if the game still locks up with it OFF, the lock has another cause. This session only. At once. |
 | COMPARE: ENEMY HIDE/SLEEP OFF | Far enemies are drawn and can be shot again, and far idle ones keep thinking. At once. |
 | COMPARE: CROSS-QUADS OFF / FAR ROCKS OFF | Far trees (crossed pictures) / far rocks and small props past the object distance are not drawn. At once. |
 | COMPARE: BALANCED NEAR/FAR OFF | At Balanced every enemy gets the sharper model again. At once. With it on, only 2 enemies at once get sharp models: the aimed one, then the nearest; in the campaign only the 4 nearest allies do. |

@@ -414,6 +414,9 @@ class MpVideo(unittest.TestCase):
             self.assertNotIn(gone, rows, gone)
         for kept in ("VROW_SHADER_WATER", "VROW_OBJECT_DISTANCE"):   # FLASHLIGHT and OBJECT LIGHTING have no row now (her decision 2026-11-12)
             self.assertIn(kept, rows, kept)
+        # INFO gets FAST CACHE WRITES on a PARITYTEST image only (XF_INFO_ROWS / XF_INFO_N, #438 / #436); the counts below are a release image's
+        self.assertIn("VROW_DEBUG_LADDER XF_INFO_ROWS },", rows)
+        mp = mp.replace("7 + XF_INFO_N,", "7,")
         # each count is its row list's length (both SHADERS_TEST builds)
         lists = re.findall(r"^    \{ (VROW_[^}]*) \},", rows, re.M)
         shaders_test = [len(re.findall(r"VROW_\w+", l)) for l in lists[:4] + [lists[4]] + lists[6:]]   # DISPLAY, CAMERA (#307), DISTANCE, OBJECTS (no LIGHTING tab since her decision 2026-11-12), then EFFECTS
