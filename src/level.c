@@ -40818,7 +40818,7 @@ static void skull_second_try(void) {
 /* The skull side of the action button, after the weapon swap (a weapon on offer outranks it). Not held: a skull in reach is offered with a prompt and a press takes it. Held: the button held drops it
  * (a tap still reloads). Returns 1 when reload_hold must be kept (a skull is held or on offer). Single-player campaign only (skull_world_ok), never in a vehicle or a cutscene. */
 static int skull_take_offer(const float feet[3]) {
-    if(!skull_world_ok() || !campaign_armed || gameplay.player.dead || cinematic_on || player_vehicle>=0) return 0;
+    if(!skull_world_ok() || gameplay.player.dead || cinematic_on || player_vehicle>=0) return 0;   /* #474 (her a10 boot): no campaign_armed gate: an unarmed Chief (a10's cryo BSP) takes and drops a skull too */
     if(skull_held) {
         const int second=gameplay_nearest_skull(&gameplay,feet,SKULL_TAKE_REACH,&combat_world);   /* #473: another skull in reach while one is in hand */
         if(second>=0 && !skull_two) {
@@ -45556,6 +45556,8 @@ after_input:
             vehicle_offer_update(dt,feet);   /* players.c player_examine_nearby_objects: the seat on offer first, it outranks the weapon actions */
             control_offer_update();          /* ... and a control (touch_device) outranks the seat */
             if(firefight_mode) firefight_terminal_offer(feet);   /* ... and the BUY TERMINAL outranks both (FIREFIGHT has no control) */
+            if(campaign_mode && !campaign_armed)   /* #474: unarmed, the weapon block (reload_command) does not run: the action button's hold is read here for the skull alone; its tap reloads nothing */
+                (void)reload_command(((co.held >> ACT_RELOAD) & 1) && !gthrow_busy(&player_throw) && vehicle_offer.result<VEH_ACT_ENTER_VEHICLE && control_offer<0 && !control_latch, dt);
             update_weapon_swap(feet);
             update_weapon_remind();
             /* main.c:2213 main_lost_map_private / main_death_timer_expired: 92 GAME ticks after the death (gameplay.tick, started by player_died
