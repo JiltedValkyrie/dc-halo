@@ -124,7 +124,8 @@ void audio_init(void) {
     /* The read-ahead: 256 KB of main RAM while the music runs (freed in audio_shutdown, so a campaign does not carry it). No memory: reads go straight to the buffer. */
     ring_mem = MUSIC_READAHEAD ? memalign(32, MUSIC_RING_BYTES) : NULL;
     /* The DCM header's rate: 44100 since 2026-10-22 (tools/extract-menu-audio.py MUSIC_RATE, the retail rate), 22050 in a file made before. The AICA buffer is bytes, not
-     * time (64 KB per channel = 0.37 s of 44100 Hz stereo PCM16, 176 KB/s, refilled by every pump). */
+     * time: 64 KB per channel (KOS snd_stream.c:408 allocates it per channel) = 0.74 s of 44100 Hz PCM16 (88.2 KB/s a channel), half refilled at a time: a pump may come
+     * at most 371 ms late (music_half_ms; #492 C7: this said 0.37 s for the whole buffer). */
     if (!mb_slot_acquire(&samples_slot, BUFFER_BYTES, alloc32)) {   /* no main RAM for the fill buffer: no menu music, never a NULL read (fill checks it too) */
         printf("AUDIO: no main RAM for the %u KB stream buffer, no menu music\n", (unsigned)(BUFFER_BYTES / 1024));
         goto invalid;

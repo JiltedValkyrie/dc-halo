@@ -4125,6 +4125,8 @@ static int load_assets(const char *name) {
     memcpy(counts, bsp + 8, sizeof(counts));
     memcpy(offsets, bsp + 64, sizeof(offsets));
     memcpy(start_pos, bsp + 92, sizeof(start_pos));
+    for (int k = 0; k < 7; k++)   /* F-ALIGN-SWEEP b: the sections are read through u16 / u32 / float pointers; an offset off 4 is an address error on the SH-4: refused (convert_bsp.py pads them to 32) */
+        if (offsets[k] & 3u) { printf("LOAD FAILED: %s: section %d at %lu is not 4 byte aligned\n", path, k, (unsigned long)offsets[k]); return -1; }
     materials = (bsp_material *)(bsp + offsets[0]);
     clusters = (bsp_cluster *)(bsp + offsets[1]);
     chunks = (bsp_chunk *)(bsp + offsets[2]);
@@ -9141,6 +9143,8 @@ static int load_model(model_t *m, const model_row_t *row) {
     memcpy(&m->uscale, d + 28, 4);
     memcpy(&m->vscale, d + 32, 4);
     memcpy(m->off, d + 36, sizeof(m->off));
+    for (int k = 0; k < 9; k++)   /* F-ALIGN-SWEEP c: every section is read through typed pointers (vertices f32, indices u16): an offset off 4 is an address error on the SH-4, refused (the DCMD writers pad to 32) */
+        if (m->off[k] & 3u) { printf("MODEL REFUSED: tag %lu section %d at %lu is not 4 byte aligned\n", (unsigned long)row->tag, k, (unsigned long)m->off[k]); return -1; }
     m->tex = malloc((m->shaders ? m->shaders : 1) * sizeof(int));
     m->kind = calloc(m->shaders ? m->shaders : 1, 1);
     m->cull = calloc(m->shaders ? m->shaders : 1, 1);
@@ -9640,7 +9644,8 @@ static void xfar_load_cross_quads(void) {
                 /* P0 (b12, her rule: XFAR is never the thing that loses): the world maps ate the VRAM first (15+ 'cross-quad skipped ... 48 KB free, 7 KB asked + 96 KB reserve' in one map).
                  * The quad and its reserve are made room for by shrinking the largest world map a level at a time (fit_shrink_one, the F112 ladder) before the skip is decided. */
                 for (int guard = 0; guard < 32 && h16[0] == 1 && pvr_mem_available() < bytes + XFAR_VRAM_RESERVE && fit_shrink_one(); guard++) {}
-                if (h16[0] != 1 || tex_offset < 64 || tex_offset > size || tex_bytes > size - tex_offset || pvr_mem_available() < bytes + XFAR_VRAM_RESERVE ||
+                if (h16[0] != 1 || tex_offset < 64 || (tex_offset & 31u) || tex_offset > size ||   /* F-ALIGN-SWEEP a: a texture not on 32 B in its memalign(32) blob is refused (xfar.py writes 64; sq_cpy needs 4, 8 on its fast path) */
+                    tex_bytes > size - tex_offset || pvr_mem_available() < bytes + XFAR_VRAM_RESERVE ||
                     !(c = calloc(1, sizeof(*c))) || !(c->mem = xfar_vram_alloc(bytes))) {
                     upfail_note("xfar cross-quad", pvr_mem_available() < bytes + XFAR_VRAM_RESERVE ?"VRAM under XFAR_VRAM_RESERVE" : "bad blob or allocation", m->tag, -1, bytes);
                     printf("XFAR: cross-quad skipped (tag %lu): %lu KB VRAM free, %lu KB asked + %lu KB reserve\n", (unsigned long)m->tag, (unsigned long)(pvr_mem_available() / 1024), (unsigned long)(bytes / 1024), (unsigned long)(XFAR_VRAM_RESERVE / 1024));
@@ -28076,6 +28081,7 @@ static void verbose_build(float y) {
         dialogue_diag_line(1,line,sizeof(line));vb_row(y+84,line);
         dialogue_diag_line(2,line,sizeof(line));vb_row(y+98,line);
         sfx_diag_line(line,sizeof(line));vb_row(y+112,line);
+        dialogue_volume_line(line,sizeof(line),1);vb_row(y+126,line);   /* #492: per stream AICA volume / tag, dry runs, steals, duck, music master */
     } else {
         int live=0;
         float near_d=1e30f;
@@ -28165,6 +28171,7 @@ static void verbose_build(float y) {
                      (unsigned long)energy_drop_core,(unsigned long)energy_drop_halo,(unsigned long)energy_drop_tip,(unsigned long)energy_drop_trail,(unsigned long)fx_fill_drawn,(unsigned long)fx_fill_skipped,(unsigned long)att_ran,(unsigned long)att_cull_cluster,(unsigned long)att_cull_dist);   /* the needle and the plasma bolts this frame (src/energy_glow.h gates) */
             vb_row(y+308,line);
         }
+        dialogue_volume_line(line,sizeof(line),1);vb_row(y+322,line);   /* #492: per stream AICA volume / tag, dry runs, steals, duck, music master; the free line under ENERGY, built last: row 49 of VB_ROWS 49 on a campaign screen, so a full table drops this row, never ENERGY */
     }
 }
 

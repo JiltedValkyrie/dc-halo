@@ -197,11 +197,13 @@ int main(int argc, char **argv) {
     }
     assert(dialogue_duck_gain() == DUCK_GAIN && volumes[3] == (int)(full * 0.7f + 0.5f) && volumes[0] == 255);
     dialogue_stop();
-    clock_ms += 667; dialogue_poll();                                      /* 20.01 ticks without dialogue: up by 0.14 */
-    assert(dialogue_duck_gain() > 0.838f && dialogue_duck_gain() < 0.842f);
+    clock_ms += 2000; dialogue_poll();                                     /* #492 C1: a 2 s stall moves the duck 4 ticks (DUCK_MAX_TICKS), not 60: no snap */
+    assert(dialogue_duck_gain() > 0.727f && dialogue_duck_gain() < 0.729f);
+    for (int i = 0; i < 16; ++i) { clock_ms += 33; dialogue_poll(); }      /* + 15.84 ticks without dialogue: 4 + 15.84 ticks, up by 0.139 */
+    assert(dialogue_duck_gain() > 0.837f && dialogue_duck_gain() < 0.841f);
     assert(dialogue_play(12, 255) == DIALOGUE_OK && volumes[0] > 200 && volumes[0] < 255);   /* a sound of another class on the voice stream is ducked too (x20's foley) */
     dialogue_stop();
-    clock_ms += 10000; dialogue_poll();
+    for (int i = 0; i < 40; ++i) { clock_ms += 33; dialogue_poll(); }      /* back to 1.0 a frame at a time */
     assert(dialogue_duck_gain() == 1.0f && volumes[3] == full);
     dialogue_music_kill();
     /* a scene line with a source object (dialogue_play_at): OpenCE gain min / d beyond the snd!'s minimum distance, nothing beyond its maximum, the pan of the listener
@@ -334,6 +336,22 @@ int main(int argc, char **argv) {
         char row[160];
         assert(dialogue_diag_line(0, row, sizeof(row)) > 0 && strstr(row, "AUDIO 1 live") && strstr(row, "margin min -50 ms") && strstr(row, "dry 2 (1 runs)"));
         assert(dialogue_diag_line(1, row, sizeof(row)) > 0 && strstr(row, "gap max 10") && strstr(row, "steals 0"));
+        /* #492: the crash page / VERBOSE audio row: stream 0 plays tag 12 at the volume last sent, the other three idle */
+        snprintf(row_buffer, sizeof(row_buffer), "A %d - - - D1 S0 K100 M255 R%u", channels[0].sent_volume, (unsigned)diag.fill_ms_max);   /* the crash page's short form */
+        assert(dialogue_volume_line(row, sizeof(row), 0) == strlen(row_buffer) && !strcmp(row, row_buffer));
+        snprintf(row_buffer, sizeof(row_buffer), "AUD %d/12 - - - DRY 1 ST 0 DK 100 M 255", channels[0].sent_volume);   /* VERBOSE, with the tags */
+        assert(dialogue_volume_line(row, sizeof(row), 1) == strlen(row_buffer) && !strcmp(row, row_buffer));
+        assert(dialogue_volume_line(row, 12, 1) == 11 && strlen(row) == 11);   /* a short buffer: cut, still terminated */
+        {   /* the crash page's worst case: four 3 digit volumes, held counts and refill, + " F" and 4 digits, inside its 46 columns */
+            const unsigned e = diag.episodes, st = diag.steals, f = diag.fill_ms_max;
+            const int v[4] = { channels[0].sent_volume, channels[1].sent_volume, channels[2].sent_volume, channels[3].sent_volume }, a[4] = { channels[0].active, channels[1].active, channels[2].active, channels[3].active };
+            diag.episodes = 12345; diag.steals = 678; diag.fill_ms_max = 54321; duck = 1.0f;
+            for (int i = 0; i < 4; ++i) { channels[i].active = 1; channels[i].sent_volume = 255; }
+            assert(dialogue_volume_line(row, sizeof(row), 0) == 40 && !strcmp(row, "A 255 255 255 255 D99 S99 K100 M255 R999"));
+            assert(strlen(row) + strlen(" F1915") <= 46);
+            diag.episodes = e; diag.steals = st; diag.fill_ms_max = f;
+            for (int i = 0; i < 4; ++i) { channels[i].active = a[i]; channels[i].sent_volume = v[i]; }
+        }
         assert(dialogue_play(12, 255) == DIALOGUE_BUSY);
         assert(dialogue_play_over(12, 255) == DIALOGUE_OK && diag.steals == 0 && diag.starts == 2);   /* the same sound again: stops its twin first, no steal */
         dialogue_stop();

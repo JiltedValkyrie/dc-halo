@@ -65,5 +65,26 @@ class CrashScreen(unittest.TestCase):
             self.assertIn(ch, chars)
 
 
+class AudioRow(unittest.TestCase):
+    """#492: the audio state row on the crash page (real hardware has no serial) and on the VERBOSE page."""
+
+    def test_crash_page_line(self):
+        cs = read("src/crash_screen.c")
+        self.assertIn("cs_text(CS_X0, cs_y(14), cs_audio, CS_COLS);", cs)
+        self.assertIn("for (uint32_t k = 1; k < CS_ROWS; k++)", cs)   # the newest 7 console rows under it
+        dlg = read("src/dialogue.c")
+        self.assertIn("const size_t n = dialogue_volume_line(row, sizeof(row), 0);", dlg)
+        self.assertIn('snprintf(row + n, sizeof(row) - n, " F%lu", (unsigned long)(snd_mem_available() / 1024u));', dlg)
+        self.assertIn("if (now - crash_row_at >= 1000u) {", dlg)   # once a second
+
+    def test_verbose_row_is_built_after_energy(self):
+        """VB_ROWS 49: the gameplay page builds 49 rows on a campaign screen; the AUD row is the last built, so a full table drops it, never ENERGY."""
+        level = read("src/level.c")
+        energy = level.index('"ENERGY shots %lu')
+        aud = level.index("dialogue_volume_line(line,sizeof(line),1);vb_row(y+322,line);")
+        self.assertLess(energy, aud)
+        self.assertIn("#define VB_ROWS 49", level)
+
+
 if __name__ == "__main__":
     unittest.main()

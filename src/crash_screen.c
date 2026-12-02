@@ -11,6 +11,7 @@ static volatile uint32_t cs_row_next;
 static char cs_crumb[CS_COLS + 1u];
 static volatile uint32_t cs_crumb_ram, cs_crumb_vram;
 static volatile uint32_t cs_scene_at[4];   /* scene, ms, event, tag */
+static char cs_audio[CS_COLS + 1u];        /* #492: the audio state row (crash_audio_row), refreshed once a second */
 
 void crash_crumb(const char *what, uint32_t ram_kb, uint32_t vram_kb) {
     size_t i = 0;
@@ -28,6 +29,12 @@ void crash_scene_tick(unsigned scene, uint32_t ms) {
 void crash_scene_event(unsigned event, uint32_t tag) {
     cs_scene_at[2] = event;
     cs_scene_at[3] = tag;
+}
+
+void crash_audio_row(const char *row) {
+    size_t i = 0;
+    if (row) for (; i < CS_COLS && row[i]; i++) cs_audio[i] = row[i];
+    cs_audio[i] = 0;
 }
 
 void crash_log_row(const char *row) {
@@ -164,7 +171,8 @@ static void cs_page(int hang, uint32_t evt, const irq_context_t *ctx, uint32_t t
         cs_text(x, cs_y(12), stage, CS_COLS - 5u);
         x = cs_text(CS_X0, cs_y(13), "ASSET", 5u) + CS_ADV;
         cs_text(x, cs_y(13), asset, CS_COLS - 6u);
-        for (uint32_t k = 0; k < CS_ROWS; k++)   /* the console rows, oldest first */
+        cs_text(CS_X0, cs_y(14), cs_audio, CS_COLS);   /* #492: stream volumes, dry runs, steals, duck, music master, AICA free */
+        for (uint32_t k = 1; k < CS_ROWS; k++)   /* the newest 7 console rows, oldest first (line 14 is the audio row) */
             cs_text(CS_X0, cs_y(14 + (int)k), cs_rows[(cs_row_next + k) & (CS_ROWS - 1u)], CS_COLS);
         vid_waitvbl();
     }

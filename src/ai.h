@@ -52,6 +52,7 @@ typedef struct { uint32_t flags; float trigger_distance, run_to; } ai_gate_t;
 
 typedef struct {
     void *storage;
+    void *aligned;   /* #491: the conversation, participant and gate tables, copied to a 4 byte aligned block (ai_load) */
     uint32_t list_count, atom_count, point_count, encounter_count, squad_count, platoon_count, position_count, spawn_list_count;
     uint32_t conversation_count, participant_count;
     const ai_list_t *lists;

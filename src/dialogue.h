@@ -52,6 +52,8 @@ void dialogue_poll(void); /* once/frame, including pause/loading screens */
 /* The stream diagnostics as three VERBOSE rows, 0 to 2 (src/audio_diag.h): ring margin, underruns, late polls, refills KOS asked too early, disc time in a
  * refill, volume writes, the disc reads. Real hardware, where a ring that runs dry is a crackle or a jump in level; emulators never show it. Returns the length. */
 size_t dialogue_diag_line(int row, char *out, size_t size);
+/* #492: the four streams' AICA volume last sent (- idle; tags: with the tag each plays), dry runs, steals, duck %, music master. Returns the length. */
+size_t dialogue_volume_line(char *out, size_t size, int tags);
 /* Current voice permutation's OpenCE 30 Hz mouth curve, scaled 0..1. */
 float dialogue_mouth_aperture(void);
 /* OpenCE nondialog_gain (sound_manager.c :3429-3443): 1.0, moving toward 0.7 at 0.03 a game tick while a scripted dialogue class sound plays (the index entry's pak

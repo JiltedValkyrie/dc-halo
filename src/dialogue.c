@@ -4,6 +4,7 @@
 #ifdef _arch_dreamcast
 #include <kos.h>
 #include <dc/sound/stream.h>
+#include <dc/sound/sound.h>   /* #492: snd_mem_available (the crash page audio row) */
 #endif
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +17,7 @@
 #include "map.h"
 #include "spatial.h"
 #include "streamread.h"
+#include "crash_screen.h"   /* #492: crash_audio_row */
 #include "io_prof.h"   /* the IO tab: the clip open is timed (the stage reads are in streamread.h) */
 
 #define CHANNEL_BYTES (16 * 1024)
@@ -35,6 +37,7 @@
 #define DUCK_GAIN 0.7f
 #define DUCK_DOWN_PER_TICK 0.03f
 #define DUCK_UP_PER_TICK 0.007f
+#define DUCK_MAX_TICKS 4.0f   /* #492 C1: game ticks one update_duck may move the duck (ambient.c MAX_STEPS); a longer gap moves it 4 ticks' worth */
 typedef struct {
     uint32_t tag, offset, size, samples;
     uint16_t rate;
@@ -232,6 +235,7 @@ static int dialogue_class_playing(void) {
 /* sound_manager.c :3429-3443, once per frame for the game ticks that passed. */
 static void update_duck(uint64_t now) {
     float ticks = duck_at && now > duck_at ? (float)(now - duck_at) * 0.03f : 0.0f;   /* 30 game ticks a second */
+    if (ticks > DUCK_MAX_TICKS) ticks = DUCK_MAX_TICKS;   /* #492 C1: a stall must not snap the duck (and every music loop's volume) in one call; the rest of the time is dropped, as ambient.c MAX_STEPS */
     duck_at = now;
     const int playing = dialogue_class_playing();
     const float rate = ticks * (playing ? DUCK_DOWN_PER_TICK : DUCK_UP_PER_TICK), delta = (playing ? DUCK_GAIN : 1.0f) - duck;
@@ -534,6 +538,8 @@ int dialogue_init(const char *base_dir) {
 
 void dialogue_shutdown(void) {
     if (initialized) {
+        printf("AUDIO streams end: dry %u runs, refill max %u ms, poll gap max %u ms, steals %u\n", (unsigned)diag.episodes, (unsigned)diag.fill_ms_max,
+               (unsigned)diag.gap_max_ms, (unsigned)diag.steals);   /* #492 C2: once a level, the music / voice rings' worst (the refill is the pak read) */
         for (unsigned i = 0; i < STREAMS; ++i) {
             stop_channel(&channels[i]);
             if (channels[i].handle != SND_STREAM_INVALID) snd_stream_destroy(channels[i].handle);
@@ -840,6 +846,28 @@ static int poll_stream(channel_t *c) {
 /* The VERBOSE rows of the streams, row 0 and 1 (level.c verbose_build). */
 size_t dialogue_diag_line(int row, char *out, size_t size) { return adiag_format(&diag, initialized ? live_streams() : 0, row, out, size); }
 
+/* #492: the four streams' AICA volume last sent (- idle), with tags: the tag each plays; dry runs, steals, the duck in %, the music master. tags 0: the crash page's
+ * short form (A v v v v Dn Sn K% Mn Rms: 40 of its 46 columns at most, the crash row adds " F" + 4 digits); tags 1: the VERBOSE row (AUD ... DRY ST DK M, with /tag). */
+size_t dialogue_volume_line(char *out, size_t size, int tags) {
+    if (!out || !size) return 0;
+    size_t n = 0;
+    int k = snprintf(out, size, tags ? "AUD" : "A");
+    for (unsigned i = 0; k >= 0 && (n += (size_t)k) < size && i < STREAMS; ++i) {
+        const channel_t *c = &channels[i];
+        if (!initialized || !c->active) k = snprintf(out + n, size - n, " -");
+        else if (tags) k = snprintf(out + n, size - n, " %d/%lu", c->sent_volume, (unsigned long)(c->entry ? c->entry->tag : 0));
+        else k = snprintf(out + n, size - n, " %d", c->sent_volume);
+    }
+    if (k >= 0 && n < size) {
+        if (tags) k = snprintf(out + n, size - n, " DRY %u ST %u DK %d M %d", (unsigned)diag.episodes, (unsigned)diag.steals, (int)(duck * 100.0f + 0.5f), music_master);
+        else k = snprintf(out + n, size - n, " D%u S%u K%d M%d R%u", diag.episodes > 99u ? 99u : (unsigned)diag.episodes, diag.steals > 99u ? 99u : (unsigned)diag.steals,
+                          (int)(duck * 100.0f + 0.5f), music_master, diag.fill_ms_max > 999u ? 999u : (unsigned)diag.fill_ms_max);   /* counts held at 99, R (the longest refill, ms) at 999: the page's 46 columns */
+        if (k >= 0) n += (size_t)k;
+    }
+    if (k < 0) { out[0] = 0; return 0; }
+    return n < size ? n : size - 1;
+}
+
 static unsigned keyon_retry_lines;   /* F93 rows, capped */
 static uint64_t fade_clock;   /* the poll before this one (the music fades move by the time between polls) */
 void dialogue_poll(void) {
@@ -848,6 +876,16 @@ void dialogue_poll(void) {
     const uint64_t frame_start = now, prev_clock = fade_clock;
     fade_clock = now;
     update_duck(now);
+#ifdef _arch_dreamcast   /* the host tests link no crash page and no AICA allocator */
+    static uint64_t crash_row_at;
+    if (now - crash_row_at >= 1000u) {   /* #492: the audio state on the crash page, once a second (real hardware has no serial); AICA F: the largest free block, KB */
+        crash_row_at = now;
+        char row[64];
+        const size_t n = dialogue_volume_line(row, sizeof(row), 0);
+        snprintf(row + n, sizeof(row) - n, " F%lu", (unsigned long)(snd_mem_available() / 1024u));   /* 4 digits at most: 2 MB */
+        crash_audio_row(row);
+    }
+#endif
     for (unsigned i = 0; i < STREAMS; ++i) {
         channel_t *c = &channels[i];
         const unsigned k = i;

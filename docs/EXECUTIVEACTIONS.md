@@ -900,3 +900,11 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Rule (hers, standing): every feature ships its serial rows; reviews say "rows: present / missing"; missing is not PASS. First rows: SHADOW SCENE, SHADOW CUTSCENE, LOBBY DOT.
 - Her relief / normal map order: not touched until she says go (#490).
 - Why: her orders; no resident growth without an offset, cutscene keeps its own budget.
+
+## 2026-12-01 #492 duck cap: DEPARTURE from OpenCE (Lead call)
+
+- Question: Parity's #492 list (C1) found that a long main-thread stall snaps the dialogue duck in one update, moving every music loop's volume at once. Senior capped update_duck at 4 game ticks a call (DUCK_MAX_TICKS, as ambient.c MAX_STEPS 4). Parity's review: OpenCE has no cap. sound/sound_manager.c refresh_sounds :3475-3487 moves the duck by ticks_elapsed x 0.03 (down) / 0.007 (up), ticks_elapsed = real ms x 0.03 a render frame (:4016-4020), unclamped; so a stall snaps it in OpenCE too. The cap is a departure, or it goes.
+- Sides: Parity (gate): departure only with a row and Lead yes, else drop. Senior: keep; a snap is a jump in level the player hears on hardware.
+- Call: KEEP as DEPARTURE. Reason: Dreamcast disc-read stalls are far longer than a PC's, and a snap pushes every music loop volume at once. Smallest adaptation: 4 game ticks a call, like ambient.c. Leftover difference: the duck lags OpenCE after a stall over 0.13 s; frame-paced ducking is identical.
+- Why: hardware constraint (stall length), smallest change, the same rule ambient already follows.
+- Tracker: F-AUDIO-CRASH-ROW (#492).

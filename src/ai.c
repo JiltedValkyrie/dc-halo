@@ -92,17 +92,25 @@ int ai_load(ai_data_t *d, const char *path) {
     d->lists = (const ai_list_t *)tables[0]; d->atoms = (const ai_atom_t *)tables[1]; d->points = (const ai_point_t *)tables[2];
     d->encounters = (const ai_encounter_t *)tables[3]; d->squads = (const ai_squad_t *)tables[4];
     d->platoons = (const ai_platoon_t *)tables[5]; d->positions = (const ai_position_t *)tables[6]; d->spawn_lists = (const int16_t *)tables[7];
-    d->conversations = (const ai_conversation_t *)tables[8]; d->participants = (const ai_participant_t *)tables[9];
     if (tail) { memcpy(&d->bombard_tag, buf + at + gate_bytes, 4); memcpy(&d->bombard_range, buf + at + gate_bytes + 4, 4); }
     if (tail == 12u) memcpy(&d->bombard_super_ballistic, buf + at + gate_bytes + 8, 4);
-    if (gate_bytes) {   /* copied: the table follows the 2 byte spawn lists, so it may sit on an odd offset (a 32 bit load of it would fault on the SH-4) */
-        ai_gate_t *copy = malloc(gate_bytes);
-        if (copy) { memcpy(copy, buf + at, gate_bytes); d->gates = copy; }
-    }
+    /* #491: conversations, participants and gates (u32 / f32 rows) follow the 2 byte spawn lists, so with an odd spawn_list_count they sit 2 mod 4 and a 32 bit load
+     * of them is an address error on the SH-4 (a10 b28: 233 spawn lists, ai_conversation_begin). One aligned copy of the three tables, contiguous in the file. */
+    const size_t conv_bytes = (size_t)h[10] * sizeof(ai_conversation_t), part_bytes = (size_t)h[11] * sizeof(ai_participant_t);
+    const size_t copy_bytes = conv_bytes + part_bytes + gate_bytes;
+    uint8_t *copy = copy_bytes ? malloc(copy_bytes) : NULL;
+    if (copy) {
+        memcpy(copy, tables[8], copy_bytes);
+        d->aligned = copy;
+        d->conversations = (const ai_conversation_t *)copy; d->participants = (const ai_participant_t *)(copy + conv_bytes);
+        if (gate_bytes) d->gates = (const ai_gate_t *)(copy + conv_bytes + part_bytes);
+    } else d->conversation_count = d->participant_count = 0;   /* no memory: no conversations rather than an unaligned table */
+    printf("AI DATA ALIGN: spawn_lists %u, copied conv/part/gate %u/%u/%u B%s\n", (unsigned)h[9], (unsigned)conv_bytes, (unsigned)part_bytes, (unsigned)gate_bytes,
+           copy_bytes && !copy ? " FAILED, conversations off" : "");
     return 0;
 }
 
-void ai_free(ai_data_t *d) { free(d->storage); free((void *)d->gates); memset(d, 0, sizeof(*d)); }
+void ai_free(ai_data_t *d) { free(d->storage); free(d->aligned); memset(d, 0, sizeof(*d)); }
 
 /* ---- helpers ---- */
 static float dist2d(const float a[3], const float b[3]) {

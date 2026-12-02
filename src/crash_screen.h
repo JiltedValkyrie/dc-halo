@@ -4,7 +4,7 @@
  * counts vertical blanks with no PVR page flip (pvr_get_stats frame_count) and, after CRASH_HANG_VBLS (480: 8 s at 60 Hz, 9.6 s at 50), draws the page with "HANG" and
  * the PC / registers the main thread was stopped at (irq_get_context). Both halt on the page (redrawn each vblank, a render still in flight may land on the same VRAM).
  * Rows: EXPEVT or the quiet time, PC, PR, TEA, SP, SR, R0-RF, up to 8 return-address candidates from the stack, the scene / event the baked cutscene was at, the last
- * CRUMB (crash_crumb: SWAP_CRUMB, SPAWN CRUMB, the load stage), RAM / VRAM free at that crumb, the load stage and asset, the last 8 console rows (crash_log_row, level_printf's tap).
+ * CRUMB (crash_crumb: SWAP_CRUMB, SPAWN CRUMB, the load stage), RAM / VRAM free at that crumb, the load stage and asset, the audio row (#492), the last 7 console rows (crash_log_row, level_printf's tap).
  * addr2line on the ELF of the same build names the PC / stack words. Runs inside the exception / interrupt: no printf, no bfont, no malloc; own 3 x 5 font x 3 into vram_s.
  * KOS path: irq_set_handler(EXC_UNHANDLED_EXC, EXC_DOUBLE_FAULT), vblank_handler_add, pvr_get_stats, irq_get_context, dbglog_set_level, vid_set_mode(DM_640x480, PM_RGB565),
  * vid_waitvbl. SH4: every read of a register block or the stack is a 4 byte word on a 4 byte address (the stack read checks sp & 3).
@@ -23,6 +23,7 @@ void crash_crumb(const char *what, uint32_t ram_kb, uint32_t vram_kb);
 /* A baked scene's position: scene number and scene clock in ms (every frame), and the last event dispatched (cinematic_event_type_t) with its tag (each event). */
 void crash_scene_tick(unsigned scene, uint32_t ms);
 void crash_scene_event(unsigned event, uint32_t tag);
-void crash_log_row(const char *row);   /* a console row (level_printf), the last 8 are on the page */
+void crash_log_row(const char *row);   /* a console row (level_printf), the last 7 are on the page */
+void crash_audio_row(const char *row); /* #492: the audio state (46 characters kept), its own line on the page; once a second (level.c) */
 
 #endif
