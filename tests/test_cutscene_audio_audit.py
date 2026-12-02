@@ -101,6 +101,37 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual((rows[0]["status"], findings["slots"], findings["slot_ticks_lost"], findings["dropped"]), ("DEPARTURE", 1, 4550, 0))
 
 
+class IndexGainTests(unittest.TestCase):
+    """index_gain_ratios on a hand-made dialogue_index.bin (no assets): a stitched loop (one pak stream, the manifest's chunks at other offsets) is matched by its tag
+    when every chunk has one gain; an unapplied gain modifier still shows (ratio 1.0, not the modifier)."""
+
+    def ratios(self, index_rows, manifest_entries):
+        import tempfile
+        import cutscene_audio_audit as au
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "assets_build" / "audio").mkdir(parents=True)
+            blob = struct.pack("<4s5I", b"DCDL", 1, len(index_rows), 0, 32, 0) + b"".join(struct.pack("<IIIIHBBHHII", t, o, 32, 64, 44100, 1, 2, g, 0, 0, 0) for t, o, g in index_rows)
+            (Path(d) / "assets_build" / "audio" / "dialogue_index.bin").write_bytes(blob)
+            old, au.ROOT = au.ROOT, Path(d)
+            try:
+                return au.index_gain_ratios("a10", {"entries": [dict(tag=t, offset=o, gain=g) for t, o, g in manifest_entries]})
+            finally:
+                au.ROOT = old
+
+    def test_stitched_loop_with_the_modifier_applied(self):
+        r = self.ratios([(1757, 8032, 128)], [(1757, 0, 1.0), (1757, 29120, 1.0), (1757, 58240, 1.0)])   # x10_foley1: 34 chunks in the manifest, one stream in the pak, gain 0.5 baked
+        self.assertAlmostEqual(r[1757], 0.5)
+
+    def test_unapplied_modifier_still_flagged(self):
+        r = self.ratios([(1757, 8032, 256), (5, 0, 256)], [(1757, 0, 1.0), (1757, 29120, 1.0), (5, 0, 1.0)])   # the index kept the permutation gain only: ratio 1.0, the audit's 0.5 modifier is not applied
+        self.assertAlmostEqual(r[1757], 1.0)
+        self.assertAlmostEqual(r[5], 1.0)
+
+    def test_mixed_chunk_gains_take_no_fallback(self):
+        r = self.ratios([(9, 4096, 128)], [(9, 0, 1.0), (9, 100, 0.8)])   # no one permutation gain to divide by: no ratio, the row stays unmatched (flagged)
+        self.assertNotIn(9, r)
+
+
 @unittest.skipUnless(BUILT, "a10 not built (assets_build/a10/campaign, assets_build/audio)")
 class A10Tests(unittest.TestCase):
     @classmethod

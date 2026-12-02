@@ -465,10 +465,14 @@ def index_gain_ratios(map_name, manifest):
     data = path.read_bytes()
     _, _, count, _, entry_size, _ = struct.unpack_from("<4s5I", data, 0)
     perm = {(e["tag"], e["offset"]): float(e.get("gain", 1)) for e in manifest["entries"]}
+    tag_gains = defaultdict(set)
+    for e in manifest["entries"]:
+        tag_gains[e["tag"]].add(float(e.get("gain", 1)))
+    stitched = {tag: next(iter(g)) for tag, g in tag_gains.items() if len(g) == 1}   # a stitched loop (stitch_music): one pak stream at its own offset, the manifest's chunks all one permutation gain
     out = defaultdict(list)
     for i in range(count):
         tag, offset, _, _, _, _, _, gain, *_ = struct.unpack_from("<IIIIHBBHHII", data, 24 + entry_size * i)
-        base = perm.get((tag, offset))
+        base = perm.get((tag, offset)) or stitched.get(tag)
         if base:
             out[tag].append(gain / 256.0 / base)
     return {tag: sum(v) / len(v) for tag, v in out.items()}
