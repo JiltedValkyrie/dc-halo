@@ -5866,12 +5866,12 @@
    "tr": "Cônes sous les pieds jusqu'à 61 m, 8 max par personnage."
   },
   {
-   "text": "Foot cones; in cutscenes characters softly shade their own bodies.",
-   "tr": "Cônes sous les pieds ; en scène, les personnages s'auto-ombrent doucement."
+   "text": "Character torso and limbs receive soft self-shadowing that appear in cutscenes. All characters receive FAIRY shadows in addition.",
+   "tr": "Le torse et les membres des personnages reçoivent une auto-ombre douce visible dans les cinématiques. Tous les personnages reçoivent en plus les ombres FAIRY."
   },
   {
-   "text": "Foot cones; the nearest few shade their own bodies, in play too.",
-   "tr": "Cônes sous les pieds ; les plus proches s'auto-ombrent, en jeu aussi."
+   "text": "Character torso and limbs receive soft self-shadowing that appear in cutscenes and in-game for the nearest four actors. All characters receive FAIRY shadows in addition.",
+   "tr": "Le torse et les membres des personnages reçoivent une auto-ombre douce visible dans les cinématiques et en jeu pour les quatre plus proches. Tous les personnages reçoivent en plus les ombres FAIRY."
   },
   {
    "text": "Foot mobile.",
@@ -9986,12 +9986,8 @@
    "tr": "DISTANCE DES OBJETS"
   },
   {
-   "text": "OBJECT LIGHTING",
-   "tr": "ÉCLAIRAGE DES OBJETS"
-  },
-  {
-   "text": "OBJECT SHADOWS",
-   "tr": "OMBRES DES OBJETS"
+   "text": "LIGHTING",
+   "tr": "ÉCLAIRAGE"
   },
   {
    "text": "OBJECTIVE",
@@ -11655,12 +11651,20 @@
    "tr": "ROQUETTES"
   },
   {
-   "text": "ROCKFORT (HIGH)",
-   "tr": "ROCKFORT (HAUT)"
+   "text": "ROCKFORT HIGH",
+   "tr": "ROCKFORT HAUT"
   },
   {
-   "text": "ROCKFORT (LOW)",
-   "tr": "ROCKFORT (BAS)"
+   "text": "SHADOW MAP LOW",
+   "tr": "SHADOW MAP BAS"
+  },
+  {
+   "text": "SHADOW MAP HIGH",
+   "tr": "SHADOW MAP HAUT"
+  },
+  {
+   "text": "ROCKFORT LOW",
+   "tr": "ROCKFORT BAS"
   },
   {
    "text": "ROLE: ",

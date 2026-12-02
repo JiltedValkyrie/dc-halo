@@ -1,8 +1,29 @@
-/* SH4DER-PVR: perspective shadow map, the PVR draws the map
+/*
+   ███████╗██╗  ██╗ █████╗ ██████╗  ██████╗ ██╗    ██╗    ███╗   ███╗ █████╗ ██████╗
+   ██╔════╝██║  ██║██╔══██╗██╔══██╗██╔═══██╗██║    ██║    ████╗ ████║██╔══██╗██╔══██╗
+   ███████╗███████║███████║██║  ██║██║   ██║██║ █╗ ██║    ██╔████╔██║███████║██████╔╝
+   ╚════██║██╔══██║██╔══██║██║  ██║██║   ██║██║███╗██║    ██║╚██╔╝██║██╔══██║██╔═══╝
+   ███████║██║  ██║██║  ██║██████╔╝╚██████╔╝╚███╔███╔╝    ██║ ╚═╝ ██║██║  ██║██║
+   ╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═════╝  ╚═════╝  ╚══╝╚══╝     ╚═╝     ╚═╝╚═╝  ╚═╝╚═╝
+   ██████╗ ██╗   ██╗██████╗     ██████╗  ██████╗ ██╗   ██╗████████╗███████╗
+   ██╔══██╗██║   ██║██╔══██╗    ██╔══██╗██╔═══██╗██║   ██║╚══██╔══╝██╔════╝
+   ██████╔╝██║   ██║██████╔╝    ██████╔╝██║   ██║██║   ██║   ██║   █████╗
+   ██╔═══╝ ╚██╗ ██╔╝██╔══██╗    ██╔══██╗██║   ██║██║   ██║   ██║   ██╔══╝
+   ██║      ╚████╔╝ ██║  ██║    ██║  ██║╚██████╔╝╚██████╔╝   ██║   ███████╗
+   ╚═╝       ╚═══╝  ╚═╝  ╚═╝    ╚═╝  ╚═╝ ╚═════╝  ╚═════╝    ╚═╝   ╚══════╝
+
+   SH4DER-PVR: perspective shadow map, the PVR draws the map
 
    sh4der_psm_pvr.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
+
+   STATIC LIGHT: the casters go into the target every frame whatever the light does; a light that moves makes the fit and
+   every ground vertex's lookup coordinates (sh4der_psm_pvr_uv) again. A light fixed at build time avoids this. wiki/methods/static-lights.md
+   Measurements and recommended settings: wiki/effects/psm.md
+   Which route: a moving light or a time of day: HIGHLY RECOMMEND this route (route A). No time of day: route B is recommended
+   (sh4der_psm_raster.h: things shadow themselves; it needs a static light).
 */
 
 /** \file    sh4der_psm_pvr.h
@@ -32,7 +53,7 @@
       form, twice (the part with w > 0, and the part with w < 0 negated), as the
       raster does. The PVR cannot take a vertex with w <= 0.
 
-    No allocation, no globals. The caller owns the arrays. Version: v0.10
+    No allocation, no globals. The caller owns the arrays.
 
     \author Jilted Valkyrie
 */

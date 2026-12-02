@@ -20,7 +20,7 @@
        kind of disagreement must occur (the counts are printed).
 
    Build (from the repository's root):
-     cc -std=c99 -O2 -Wall -Wextra -DSH4DER_CORE_NO_SH4ZAM -Iinclude test/raytri_test.c -lm -o build/raytri_test
+     make test
 */
 
 #include <float.h>

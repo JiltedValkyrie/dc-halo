@@ -1,13 +1,21 @@
-/* SH4DER-PVR: result pages as QR codes, the test set (image psm-qr-q1)
+/*
+    ██████╗ ██████╗ ██████╗  █████╗  ██████╗ ███████╗
+   ██╔═══██╗██╔══██╗██╔══██╗██╔══██╗██╔════╝ ██╔════╝
+   ██║   ██║██████╔╝██████╔╝███████║██║  ███╗█████╗
+   ██║▄▄ ██║██╔══██╗██╔═══╝ ██╔══██║██║   ██║██╔══╝
+   ╚██████╔╝██║  ██║██║     ██║  ██║╚██████╔╝███████╗
+    ╚══▀▀═╝ ╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝ ╚═════╝ ╚══════╝
+
+   SH4DER-PVR: result pages as QR codes, the test set (image psm-qr-q1)
 
    include/sh4der_qrpage.h
    Copyright (c) 2026 Jilted Valkyrie. See ../LICENSE.
 
-   RECOMMENDED (console: VID-014 in wiki/hardware/ledger-video.md; wiki/effects/qrpage.md)
+   Measurements and recommended settings: wiki/effects/qrpage.md
    Cost:       one page drawn once. The encoder runs once a code (its time is not measured on the console). RAM: the panel and the
                modules are drawn straight into the frame buffer; the code buffer is QR_BUF bytes (version 5).
    Start with: the set's own table (qr_sets): 16 codes at 10, 8, 6 and 4 px; panel level 232 of 255.
-   Status:     MEASURED, one run (VID-014): the 16 codes read from one phone photo, each to its exact payload with its CRC right
+   Status:     MEASURED: the codes read from a phone photo, each to its exact payload with its CRC right
                (the reader was OpenCV's detector on the photo).
    Do:         send every code as its own payload string (q1 <id> <crc>|<data>): a decoded string checks itself.
    Do not:     use it for a number that is not already on a text page; the codes repeat the text, they do not replace it.
@@ -15,7 +23,7 @@
    Needs:      Project Nayuki's qrcodegen.c and qrcodegen.h (MIT), included before this header. Where they come from: see
                "THE ENCODER IS NOT OURS" below. Include sh4der_page.h first (the page kit's text and rectangles).
 
-   The names are the QR set's own (qr_*, QR_*). demo/psm/qr/qr_page.h is a forward at the old path.
+   The names are the QR set's own (qr_*, QR_*).
 
    A page of a console test is photographed off a television and typed by hand. A QR code on the page would carry the
    same bytes with no typing. Whether a phone reads a code off this picture, and at which size, is not known: this file

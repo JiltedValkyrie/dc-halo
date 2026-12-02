@@ -1,17 +1,31 @@
-/* SH4DER-PVR: baked ambient occlusion against exact shapes (spheres, boxes, a ground plane)
+/*
+   ██████╗  █████╗ ██╗  ██╗███████╗██████╗
+   ██╔══██╗██╔══██╗██║ ██╔╝██╔════╝██╔══██╗
+   ██████╔╝███████║█████╔╝ █████╗  ██║  ██║
+   ██╔══██╗██╔══██║██╔═██╗ ██╔══╝  ██║  ██║
+   ██████╔╝██║  ██║██║  ██╗███████╗██████╔╝
+   ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝╚═════╝
+    ██████╗  ██████╗ ██████╗██╗     ██╗   ██╗███████╗██╗ ██████╗ ███╗   ██╗
+   ██╔═══██╗██╔════╝██╔════╝██║     ██║   ██║██╔════╝██║██╔═══██╗████╗  ██║
+   ██║   ██║██║     ██║     ██║     ██║   ██║███████╗██║██║   ██║██╔██╗ ██║
+   ██║   ██║██║     ██║     ██║     ██║   ██║╚════██║██║██║   ██║██║╚██╗██║
+   ╚██████╔╝╚██████╗╚██████╗███████╗╚██████╔╝███████║██║╚██████╔╝██║ ╚████║
+    ╚═════╝  ╚═════╝ ╚═════╝╚══════╝ ╚═════╝ ╚══════╝╚═╝ ╚═════╝ ╚═╝  ╚═══╝
+
+   SH4DER-PVR: baked ambient occlusion against exact shapes (spheres, boxes, a ground plane)
 
    include/sh4der_aobake.h
-   Copyright (c) 2026 Jilted Valkyrie. See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   Copyright (c) 2026 Jilted Valkyrie. See ../LICENSE.
+   Needs: SH4ZAM
 
-   RECOMMENDED (from the wiki ledger, one console; wiki/limits/header-recommended.md)
+   Measurements and recommended settings: wiki/effects/aobake.md
    Start with: SH4DER_AOBAKE_RAYS 64, SH4DER_AOBAKE_REACH 3.0f, SH4DER_AOBAKE_PUSH 0.02f (defaults only: each call takes its own)
-   Cost:       the load-time bake of demo/psm/ao scene A (2,142 vertices, 64 rays) 252 to 254 ms; scene B (2,544) 391 to 393 ms:
-               MEASURED, one console, with the code this header moved unchanged (SH4-076, SH4-082). About 1.85 to 2.41 us
-               a ray: DERIVED (SH4-076). Per vertex: ESTIMATE, 64 rays times the occluders a ray tests; not measured
-   Status:     ADVISED for this copy: the host bytes match the code the bake was measured with (test/aobake_test.c checks
-               the ray set; the ao4 scenes' bytes were checked before and after the move); nothing of this header is measured on a console
+   Cost:       the load-time bake, once per scene. Per vertex: ESTIMATE, the rays times the occluders a ray tests; not measured
+   Status:     ADVISED for this copy (test/aobake_test.c checks the ray set).
    Do:         bake at load, once per scene, not per frame; pass the reach your scene needs
    Do not:     bake a moving occluder at run time; read the byte as physical light (it is a multiply on the ambient light)
+   Static light: occlusion of the sky does not follow the sun: bake it once at load whatever the light does. The sun's own
+               part (N.L, the shadow map) is made again when the light moves. A light fixed at build time avoids this (wiki/methods/static-lights.md)
    Maturity:   ALPHA v0.5
 
    The bake, in one place. A point casts nrays cosine-weighted rays over its hemisphere (a Hammersley set, the same set
@@ -28,7 +42,7 @@
                         bytes are its own: not merged with this header.
 
    No allocation, no globals. The caller owns the occluder arrays, the ray set and the output bytes.
-   The maths goes through sh4der_core.h (SH4ZAM on the Dreamcast, plain C under SH4DER_CORE_NO_SH4ZAM).
+   The maths goes through sh4der_core.h (SH4ZAM).
    A ray set is built once per bake (sh4der_aobake_rays), not per vertex.
 
    Call order:
@@ -38,7 +52,7 @@
         for a watchdog).
      4. Keep the bytes; multiply the ambient light by sh4der_aobake_open(byte, exaggerate) / 255-scaled value.
 
-   Version: v0.5 (the bake code of demo/psm/ao/ao4_scene.h, moved here unchanged).
+   Version and maturity: wiki/status/maturity.md
 */
 
 /** \file    sh4der_aobake.h
@@ -52,7 +66,7 @@
     The caller also picks the defaults, through its own macros or through the call's arguments; the three
     SH4DER_AOBAKE_* macros here are only the start values.
 
-    Each function is static inline. Maths: SH4ZAM on the Dreamcast, plain C under SH4DER_CORE_NO_SH4ZAM. */
+    Each function is static inline. Maths: SH4ZAM. */
 
 #ifndef SH4DER_AOBAKE_H
 #define SH4DER_AOBAKE_H

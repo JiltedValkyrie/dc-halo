@@ -1,8 +1,17 @@
-/* SH4DER-PVR: motion blur and the history layers of the feed route
+/*
+   ████████╗██████╗  █████╗ ██╗██╗
+   ╚══██╔══╝██╔══██╗██╔══██╗██║██║
+      ██║   ██████╔╝███████║██║██║
+      ██║   ██╔══██╗██╔══██║██║██║
+      ██║   ██║  ██║██║  ██║██║███████╗
+      ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝╚══════╝
+
+   SH4DER-PVR: motion blur and the history layers of the feed route
 
    sh4der_trail.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_trail.h
@@ -33,10 +42,10 @@
     spread from no shift to the camera's motion, so a turn streaks. A cut
     (sh4der_trail_step) clears it.
 
-    The maths is the host side (inline, both SH4ZAM and plain C). The KOS side
+    The maths is the host side (inline). The KOS side
     is under _arch_dreamcast.
 
-    Version: v0.10
+    Version and maturity: wiki/status/maturity.md
     The effect: smears the picture along the camera's motion, so a fast turn
       blurs. The frame before is laid over this one, moved by how far the camera
       turned.

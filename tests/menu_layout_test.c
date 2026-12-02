@@ -104,19 +104,19 @@ int main(int argc, char **argv) {
     }
 
     /* --- OBJECT SHADOWS: one line in all eight states, the label whole, the value beside it inside the list column (pass 2: never a second line; CHAO / ROCKFORT were ITALIAN / FOGGY HILL, YOKOSUKA appended: her 2026-11-03) */
-    static const int shadow_values[7] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_MAP, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, VIDEO_SHADOW_WORLD_SERIES };   /* YOKOSUKA retired 2026-11-27, CALIBUR is SH4DOW MAP */
-    static const char *const shadow_text[7] = { "OFF", "CHAO", "FAIRY", "SH4DOW MAP", "ROCKFORT (LOW)", "ROCKFORT (HIGH)", "WORLD SERIES" };
+    static const int shadow_values[8] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_MAP, VIDEO_SHADOW_HIGH, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH, VIDEO_SHADOW_WORLD_SERIES };   /* YOKOSUKA retired 2026-11-27, CALIBUR is SH4DOW MAP */
+    static const char *const shadow_text[8] = { "OFF", "CHAO", "FAIRY", "SHADOW MAP LOW", "SHADOW MAP HIGH", "ROCKFORT LOW", "ROCKFORT HIGH", "WORLD SERIES" };
     int shadows_row = -1;
     for (int r = 0; r < video_tab_row_count[VIDEO_TAB_OBJECTS]; r++) if (video_tab_rows[VIDEO_TAB_OBJECTS][r] == VROW_OBJECT_SHADOWS) shadows_row = r;
     CHECK(shadows_row >= 0);
     for (int wide = 0; wide < 2; wide++)
-        for (int k = 0; k < 7; k++) {
+        for (int k = 0; k < 8; k++) {
             menu_init(&m);
             m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = shadows_row; m.video.object_shadows = shadow_values[k];
             if (wide) m.video.res_index = VIDEO_RES_WIDE;
             snprintf(g_what, sizeof(g_what), "shadows %d wide %d", k, wide);
             draw(&m);
-            const text_t *label = find_text("OBJECT SHADOWS");
+            const text_t *label = find_text("SHADOWS");
             CHECK(label);
             { int in_card = 0; for (int i = 0; i < text_count; i++) if (strstr(texts[i].text, shadow_text[k])) in_card = 1; CHECK(in_card); }   /* UI-11: no card, the value on the row between "< >" */
             int beside = 0;
@@ -125,10 +125,11 @@ int main(int argc, char **argv) {
                 if (t->x >= MD_CARD_X - 10 || t == label) continue;
                 CHECK(t->base != label->base + 16);                                               /* never a second line */
                 if (t->base != label->base) continue;
-                CHECK(t->x >= label->x + label->width && t->x + t->width <= MD_LIST_X + MD_LIST_W && t->pct >= 70);   /* beside the whole label, inside the column */
+                CHECK(t->x >= label->x + label->width && t->x + t->width <= MD_LIST_X + MD_LIST_W && t->pct >= 75 && !strstr(t->text, "..."));   /* beside the whole label, inside the column, whole (Gouache 2026-12-01: the value gives way to 75 %, never cut) */
                 beside++;
             }
             CHECK(beside == 1);
+            { const text_t *armour = find_text("ARMOUR DETAIL"); CHECK(armour && armour->pct == label->pct && armour->width > 0); }   /* every label at the page's one size, OBJECT SHADOWS too (Gouache 2026-12-01) */
         }
     menu_init(&m);
     m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = 4;   /* ARMOUR DETAIL (OFF / ON): every value fits: one line */
@@ -380,7 +381,7 @@ int main(int argc, char **argv) {
     }
     /* --- the credit line (John Brooks asked for it, she could not see it): the WORLD SERIES note ends with it, drawn as their last line, on the screen, above the MEMORY block */
     for (int wide = 0; wide < 2; wide++)
-        for (int k = 6; k < 7; k++) {
+        for (int k = 7; k < 8; k++) {
             menu_init(&m);
             m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = shadows_row; m.video.object_shadows = shadow_values[k];
             if (wide) m.video.res_index = VIDEO_RES_WIDE;
@@ -422,10 +423,11 @@ int main(int argc, char **argv) {
         fprintf(stderr, "menu_layout: %d DISCOGRAPHY states drawn, THE WELD GIVES WAY exact %d + %d times, her credit %d times\n", states, exact_player, exact_row, credit);
         CHECK(exact_player >= 2 && exact_row >= 2 && credit >= 2);
     }
-    /* --- the two longest shadow notes (MENU_WORDING.md G3, 2026-11-03; SH4DOW-DC's copyright moved to the credits) end whole over their last two lines, inside the card, at 4:3 and wide:
-     * ROCKFORT (LOW) (stored 10) and SH4DOW MAP (13; YOKOSUKA retired) */
-    static const struct { int value; const char *end; } long_notes[2] = { { 10, "softly shade their own bodies." }, { VIDEO_SHADOW_MAP, "characters and vehicles." } };   /* the note since 2026-11-30 is short; the row is still checked at 4:3 and wide */
-    for (int wide = 0; wide < 4; wide++) {
+    /* --- the longest shadow notes end whole over their last two lines, inside the card, at 4:3 and wide: ROCKFORT HIGH (stored 9) and (LOW) (10), her words (2026-12-01): 5 and 4 lines
+     * at full size, never shrunk (Gouache), the last one above MEMORY; and SHADOW MAP LOW (13; YOKOSUKA retired) */
+    static const struct { int value; const char *end, *last; int lines; } long_notes[3] = { { 9, "receive FAIRY shadows in addition.", "addition.", 5 }, { 10, "receive FAIRY shadows in addition.", "addition.", 4 },
+                                                                                           { VIDEO_SHADOW_MAP, "characters and vehicles.", "vehicles.", 2 } };
+    for (int wide = 0; wide < 6; wide++) {
         menu_init(&m);
         m.page = PAGE_VIDEO; m.video_tab = VIDEO_TAB_OBJECTS; m.video_row = shadows_row; m.video.object_shadows = long_notes[wide >> 1].value;
         if (wide & 1) m.video.res_index = VIDEO_RES_WIDE;
@@ -434,13 +436,22 @@ int main(int argc, char **argv) {
         const text_t *last = NULL;
         for (int i = 0; i < text_count; i++) if (texts[i].x == 16 && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < 392 && !strstr(texts[i].text, "VMU") && (!last || texts[i].base > last->base)) last = &texts[i];
         const text_t *before = NULL;   /* the line above the last */
-        for (int i = 0; i < text_count; i++) if (last && texts[i].x == MD_CARD_X && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < last->base && !strstr(texts[i].text, "VMU") && (!before || texts[i].base > before->base)) before = &texts[i];
+        for (int i = 0; i < text_count; i++) if (last && texts[i].x == last->x && texts[i].font == MW_FONT_SMALL && texts[i].base > 150 && texts[i].base < last->base && !strstr(texts[i].text, "VMU") && (!before || texts[i].base > before->base)) before = &texts[i];
         char tail[200];
         snprintf(tail, sizeof(tail), "%s %s", before ? before->text : "", last ? last->text : "");
         if (!last || !strstr(tail, long_notes[wide >> 1].end))   /* say what the card drew */
             for (int i = 0; i < text_count; i++) if (texts[i].x == MD_CARD_X && texts[i].base > 200) fprintf(stderr, "  [%d %d %d%%] %s\n", texts[i].base, texts[i].font, texts[i].pct, texts[i].text);
-        CHECK(last && strstr(tail, long_notes[wide >> 1].end) != NULL && strstr(last->text, wide >> 1 ? "vehicles." : "bodies.") != NULL);
+        CHECK(last && strstr(tail, long_notes[wide >> 1].end) != NULL && strstr(last->text, long_notes[wide >> 1].last) != NULL);
         CHECK(last->base <= 378 && last->x + last->width <= MD_CARD_R);
+        {   /* full size, the note's own pitch, the lines her note takes, none starts with a stop */
+            int lines = 0;
+            for (int i = 0; i < text_count; i++)
+                if (texts[i].x == last->x && texts[i].font == MW_FONT_SMALL && texts[i].base > 300 && texts[i].base <= last->base) {
+                    CHECK(texts[i].pct == 100 && (last->base - texts[i].base) % 14 == 0 && texts[i].text[0] != '.' && texts[i].text[0] != ';');
+                    lines++;
+                }
+            CHECK(lines == long_notes[wide >> 1].lines);
+        }
     }
     /* --- the CODEX: every bot, scrolled from the top to the end: its text stays inside the card, nothing is cut with "...", the name, the full name and the namesake are all reachable;
      * the scroll limit menu.c clamps to is set by the draw; at 4:3 and wide */

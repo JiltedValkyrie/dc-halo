@@ -1,8 +1,17 @@
-/* SH4DER-PVR: ground that keeps what pressed into it (snow, mud, sand)
+/*
+   ██████╗ ███████╗███████╗ ██████╗ ██████╗ ███╗   ███╗
+   ██╔══██╗██╔════╝██╔════╝██╔═══██╗██╔══██╗████╗ ████║
+   ██║  ██║█████╗  █████╗  ██║   ██║██████╔╝██╔████╔██║
+   ██║  ██║██╔══╝  ██╔══╝  ██║   ██║██╔══██╗██║╚██╔╝██║
+   ██████╔╝███████╗██║     ╚██████╔╝██║  ██║██║ ╚═╝ ██║
+   ╚═════╝ ╚══════╝╚═╝      ╚═════╝ ╚═╝  ╚═╝╚═╝     ╚═╝
+
+   SH4DER-PVR: ground that keeps what pressed into it (snow, mud, sand)
 
    sh4der_deform.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_deform.h
@@ -10,15 +19,12 @@
              displaced material stands up as a rim, and the ground either keeps the
              dent (snow) or slowly closes it (mud).
 
-    Cost first. RAM: one byte a cell, so 25,600 B (25 KB) for a 160 x 160 window at
-    0.25 m a cell (40 m across), plus the state struct (sh4der_deform_t: 52 B with the
-    Dreamcast's 4-byte pointers, 56 B on a 64-bit host; the test prints the real size);
-    the decal list is 20 B a print (644 B for 32). Video memory: 0 for the grid; a
-    footprint decal texture is the caller's. CPU, estimated, not measured on a
-    console: a stamp touches only the cells under it (a 0.15 m foot at 0.25 m cells
-    is 9 to 16 cells) and never more than the window; a height read is four byte
-    loads and three blends, once a ground vertex; a refill pass is one add over every
-    cell (25,600 bytes) and runs only when the refill rate is not 0.
+    Cost first. RAM: one byte a cell for a window of cells (a 160 x 160 window at 0.25 m a cell, 40 m across), plus the state
+    struct (sh4der_deform_t; the test prints its real size), and the decal list a few bytes a print. Video memory: 0 for the grid; a
+    footprint decal texture is the caller's. CPU, estimated, not measured on a console: a stamp touches only the cells under it
+    and never more than the window; a height read is four byte loads and three blends, once a ground vertex; a refill pass is one
+    add over every cell and runs only when the refill rate is not 0.
+    Measurements and recommended settings: wiki/effects/deform.md
     Triangles: none of its own; it bends the ground mesh the caller already draws.
 
     The grid stores height, not polygons: the caller owns a ground mesh (any regular
@@ -50,11 +56,10 @@
 
     No allocation, no globals: the caller owns the cell array (any alignment: it is
     read and written a byte at a time) and the state. The maths is SH4ZAM through
-    sh4der_core.h (fused multiply-add, blend, clamp, divide); define
-    SH4DER_CORE_NO_SH4ZAM for the plain C path. By hand: cell indices (integer
+    sh4der_core.h (fused multiply-add, blend, clamp, divide). By hand: cell indices (integer
     arithmetic) and the byte rounding.
 
-    Version: v0.10
+    Version and maturity: wiki/status/maturity.md
     The effect: footprints and trails stay in the ground; a low sun or a lamp fills
       them with shade; with a refill rate the ground closes again behind the walker.
     Typical use: walkers and vehicles leaving tracks in snow.
@@ -377,7 +382,7 @@ static inline unsigned sh4der_deform_stamp(sh4der_deform_t *d, float x, float z,
 /** \brief Lets the ground close: every cell moves toward the undisturbed surface by d->refill steps a second (dents rise,
     rims sink). dt: seconds since the last call, finite (a NaN or infinity does nothing). With d->refill 0 (snow) this
     returns at once. Fractions of a step are carried to the next call, so a slow refill is exact over time. A huge dt or
-    rate is held to SH4DER_DEFORM_MAX_STEPS steps (about four thousand times what a byte cell can use), so the step count never overflows an int.
+    rate is held to SH4DER_DEFORM_MAX_STEPS steps, so the step count never overflows an int.
     Returns the whole steps applied this call. */
 static inline unsigned sh4der_deform_refill(sh4der_deform_t *d, float dt) {
     float carry;

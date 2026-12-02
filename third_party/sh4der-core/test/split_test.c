@@ -37,7 +37,7 @@ int main(void) {
     sh4der_split_halves(99u, SH4DER_SPLIT_COLS, SH4DER_SPLIT_ROWS, &l, &r);                           /* held to the end */
     CHECK(r.hidden && !l.hidden && l.tx1 == 19u);
     sh4der_split_halves(10u, SH4DER_SPLIT_COLS, SH4DER_SPLIT_ROWS, &l, &r);
-    CHECK(l.tx1 == 9u && r.tx0 == 10u);                                          /* the middle: ao4's fixed split */
+    CHECK(l.tx1 == 9u && r.tx0 == 10u);                                          /* the middle: the fixed split */
 
     /* the triggers */
     d = 10u;
@@ -75,6 +75,42 @@ int main(void) {
     CHECK(sh4der_split_label_x(&l, 8u) == -1 && sh4der_split_label_x(&r, 512u) == 64);
     sh4der_split_halves(20u, SH4DER_SPLIT_COLS, SH4DER_SPLIT_ROWS, &l, &r);
     CHECK(sh4der_split_label_x(&r, 8u) == -1 && sh4der_split_label_x(&l, 512u) == 64 && sh4der_split_label_x(&l, 513u) == -1);
+
+    /* the automatic sweep: paused at the middle, left end, right end, back to the middle, paused, again */
+    {
+        sh4der_split_sweep_t w;
+        uint32_t t = 4000000000u;                                                     /* near the 32-bit wrap: the clock may wrap */
+        unsigned steps = 0u, seen_left = 0u, seen_right = 0u, moved = 0u;
+
+        d = sh4der_split_middle(SH4DER_SPLIT_COLS);
+        sh4der_split_sweep_init(&w, t);
+        for (i = 0; i < 20u; i++) { t += 100u; d = sh4der_split_sweep(&w, d, SH4DER_SPLIT_COLS, t, 0); }
+        CHECK(d == 10u && w.phase == 0u);                                             /* 2 s of 2.5 s: still paused */
+        for (i = 0, moved = 0u; i < 3000u; i++) {
+            const unsigned before = d;
+
+            t += 16u; d = sh4der_split_sweep(&w, d, SH4DER_SPLIT_COLS, t, 0);
+            CHECK(d == before || d == before + 1u || d + 1u == before);               /* one column at a time */
+            steps += d != before; seen_left |= d == 0u; seen_right |= d == SH4DER_SPLIT_COLS;
+            moved |= w.phase != 0u;                                                   /* the pause is over once it has left phase 0 */
+            if (moved && w.phase == 0u) break;
+        }
+        CHECK(seen_left && seen_right && d == 10u && w.phase == 0u);                  /* the sweep ends paused at the middle */
+        CHECK(steps == 10u + 20u + 10u);                                              /* 40 columns: left 10, right 20, back 10 */
+        d = sh4der_split_sweep(&w, d, SH4DER_SPLIT_COLS, t + 1u, 0); CHECK(d == 10u);  /* paused, the time not up */
+        for (i = 0; i < 400u; i++) { t += 16u; d = sh4der_split_sweep(&w, d, SH4DER_SPLIT_COLS, t, 0); }
+        CHECK(w.phase != 0u || d != 10u);                                             /* it goes again by itself */
+
+        sh4der_split_sweep_init(&w, 0u);                                              /* a held trigger stops it where it is */
+        d = 5u;
+        for (i = 0; i < 400u; i++) d = sh4der_split_sweep(&w, d, SH4DER_SPLIT_COLS, i * 100u, 1);
+        CHECK(d == 5u && w.phase == 0u);
+        d = sh4der_split_sweep(&w, d, SH4DER_SPLIT_COLS, 40000u + 100u, 0);           /* let go: the pause counts from the let go */
+        CHECK(d == 5u);
+        for (i = 0; i < 30u; i++) { d = sh4der_split_sweep(&w, d, SH4DER_SPLIT_COLS, 40100u + i * 100u, 0); }
+        CHECK(d < 5u || w.phase == 1u);                                               /* then it picks up from 5 toward the left end */
+        CHECK(sh4der_split_sweep(&w, 99u, SH4DER_SPLIT_COLS, 90000u, 1) == SH4DER_SPLIT_COLS);
+    }
 
     if (fails) printf("split_test: %d FAILED\n", fails); else printf("split_test: ok\n");
     return fails ? 1 : 0;

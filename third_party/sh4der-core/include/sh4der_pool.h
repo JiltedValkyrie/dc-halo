@@ -1,23 +1,32 @@
-/* SH4DER-PVR: light pools on a plane
+/*
+   ██████╗  ██████╗  ██████╗ ██╗
+   ██╔══██╗██╔═══██╗██╔═══██╗██║
+   ██████╔╝██║   ██║██║   ██║██║
+   ██╔═══╝ ██║   ██║██║   ██║██║
+   ██║     ╚██████╔╝╚██████╔╝███████╗
+   ╚═╝      ╚═════╝  ╚═════╝ ╚══════╝
+
+   SH4DER-PVR: light pools on a plane
 
    sh4der_pool.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 
-   RECOMMENDED (from the wiki ledger, one console; wiki/limits/header-recommended.md)
+   Measurements and recommended settings: wiki/effects/pool.md
    Start with: a disc of 10 triangles a lamp, 8 for a blob shadow (the street demo); a wedge of 2 to 4;
                SH4DER_POOL_MAX_N = 16; the centre lifted 2 to 4 cm; a blob at alpha 0.50 by day down to 0.25 at
                night (the street demo's values)
-   Cost:       not measured (the street demo's blob stage was not the pool alone: PVR-160, PVR-175). A pool is
-               fill: ESTIMATE at most its share of the screen of a full-screen translucent layer, which is
-               +3.1 ms of PVR at 640 x 480 (PVR-002)
+   Cost:       not measured (the street demo's blob stage was not the pool alone). A pool is
+               fill: ESTIMATE at most its share of the screen of a full-screen translucent layer.
    Status:     ADVISED; to prove: the same view with pools on and off, no key pressed, PVR time
-   Do:         limit lamps by distance; spread translucent triangles, never stack them in a tile (256 in one
-               tile 6.4 ms against 82 us spread: PVR-009, PROVEN)
+   Do:         limit lamps by distance; spread translucent triangles, never stack them in a tile (stacking them is the slow case: PROVEN).
    Do not:     write depth from a pool; draw it before the ground
+   Static light: a pool is a fan sent every frame, so a lamp that moves only moves its fan (nothing baked is made again). A
+               light that also casts a shadow map is the dear one. A light fixed at build time avoids this (wiki/methods/static-lights.md)
    Maturity:   ALPHA v0.2 (the disc and the wedge)
 
-   RECOMMENDED, the fade by distance (sh4der_pool_reach_*, sh4der_pool_beam; nothing here is measured)
+   PROTOTYPE, the fade by distance (sh4der_pool_reach_*, sh4der_pool_beam; nothing here is measured)
    Start with: SH4DER_POOL_REACH 60 m, SH4DER_POOL_FADE_W 10 m (the street demo's lamps); a beam of
                SH4DER_POOL_BEAM_ROWS 3 arcs; sh4der_pool_reach_make once a frame, sh4der_pool_reach_fade a lamp
    Cost:       NOT MEASURED. ESTIMATE: sh4der_pool_reach_make one FSRRA reciprocal; sh4der_pool_reach_fade a
@@ -68,10 +77,10 @@
 
     No allocation, no globals. Floats in arrays the caller owns (4-byte aligned).
     The maths is SH4ZAM through sh4der_core.h (sine and cosine, fused
-    multiply-add, divide); define SH4DER_CORE_NO_SH4ZAM for the plain C path.
+    multiply-add, divide).
     By hand: the alpha byte, and one scale an arc vertex.
 
-    Version: v0.10
+    Version and maturity: wiki/status/maturity.md
     The effect: a pool of light on the road under a lamp, a cone of light ahead
       of a car, a soft dark patch under it.
     Developed for: a night street in a driving demo.

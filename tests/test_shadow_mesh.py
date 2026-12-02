@@ -76,8 +76,8 @@ class WiringTests(unittest.TestCase):
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         self.assertIn("VIDEO_SHADOW_WORLD_SERIES 12", menu_h)
-        self.assertIn("VIDEO_SHADOW_COUNT 16", menu_h)
-        self.assertIn("video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 1, 0 }", menu_c)   # 2: WORLD SERIES (COLOUR); 13 / 15 are SH4DOW MAP (no mesh, 2026-11-27); CALIBUR's 3 (row 7) was removed 2026-11-27
+        self.assertIn("VIDEO_SHADOW_COUNT 17", menu_h)
+        self.assertIn("video_shadow_mesh[VIDEO_SHADOW_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 1, 0, 0 }", menu_c)   # 2: WORLD SERIES (COLOUR); 13 / 15 are SH4DOW MAP (no mesh, 2026-11-27); CALIBUR's 3 (row 7) was removed 2026-11-27
         self.assertIn("WORLD SERIES", (ROOT / "src/menu_draw.c").read_text(encoding="utf-8"))   # video_row_text, menu_draw.c
 
     def test_collected_at_the_hero_and_sent_with_the_volumes(self):

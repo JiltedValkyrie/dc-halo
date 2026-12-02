@@ -1,8 +1,17 @@
-/* SH4DER-PVR: branching bolts (electric discharge strands)
+/*
+   ██████╗  ██████╗ ██╗  ████████╗
+   ██╔══██╗██╔═══██╗██║  ╚══██╔══╝
+   ██████╔╝██║   ██║██║     ██║
+   ██╔══██╗██║   ██║██║     ██║
+   ██████╔╝╚██████╔╝███████╗██║
+   ╚═════╝  ╚═════╝ ╚══════╝╚═╝
+
+   SH4DER-PVR: branching bolts (electric discharge strands)
 
    sh4der_bolt.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_bolt.h
@@ -35,7 +44,7 @@
     state (no libm); the maths is SH4ZAM through sh4der_core.h (normalise, cross, fused multiply-add, divide).
     Floats in arrays the caller owns (4-byte aligned); nothing casts a byte pointer.
 
-    Version: v0.10
+    Version and maturity: wiki/status/maturity.md
     The effect: thin jagged strands run down a surface, branching, and the pattern shifts a few times a second.
     Developed for: lightning around a large ship.
     Use it for: lightning, an arc, a spark gap, a discharge, cracks of light, a lit root system.

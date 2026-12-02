@@ -1,17 +1,27 @@
-/* sh4der_hexheat: heat haze as a LATTICE of small hexagons fixed on the screen. Each hexagon carries the picture behind
+/*
+   ██╗  ██╗███████╗██╗  ██╗██╗  ██╗███████╗ █████╗ ████████╗
+   ██║  ██║██╔════╝╚██╗██╔╝██║  ██║██╔════╝██╔══██╗╚══██╔══╝
+   ███████║█████╗   ╚███╔╝ ███████║█████╗  ███████║   ██║
+   ██╔══██║██╔══╝   ██╔██╗ ██╔══██║██╔══╝  ██╔══██║   ██║
+   ██║  ██║███████╗██╔╝ ██╗██║  ██║███████╗██║  ██║   ██║
+   ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝   ╚═╝
+
+   sh4der_hexheat: heat haze as a LATTICE of small hexagons fixed on the screen. Each hexagon carries the picture behind
  * it and is moved a little by a smooth wave field that rises through the lattice: a shimmer, never popping tiles. The
  * design and every formula are the owner's (the lattice, the field, its gradient as the shimmer, the envelope, the
  * lensing; the screen-to-world step: wiki/effects/hexheat.md).
  *
- * RECOMMENDED (every number an ESTIMATE; wiki/limits/header-recommended.md)
- * Cost:       video memory: a band of SH4DER_HEXHEAT_BAND_W x _BAND_H texels (64 KB at 16 bit) in a target the client
- *             already renders; SH-4 a frame: the far world sent a second time into the band (the client's count); the
- *             lattice's cells in the band walked (about 160; 158 in the street demo's view: a ray each, two reciprocals,
- *             and for a cell that passes the fade two exp and a square root); a drawn cell (about 130 at the defaults:
- *             test/hexheat_test.c) adds SH4DER_HEXHEAT_LAYERS sine-cosine pairs (FSCA); TA: 6 strip vertices a hexagon
- * Start with: the defaults (the owner's starting values): s 8 px (a hexagon 13.9 x 16 px), 3 layers, longest wave 7
+ * Copyright (c) 2026 Jilted Valkyrie. See ../LICENSE.
+ * Needs: SH4ZAM
+ *
+ * Measurements and recommended settings: wiki/effects/hexheat.md
+ * Cost:       video memory: the band of SH4DER_HEXHEAT_BAND_W x _BAND_H texels in a target the client already renders;
+ *             SH-4 a frame: the far world sent a second time into the band (the client's count); the lattice's cells in the
+ *             band walked (a ray each, two reciprocals, and for a cell that passes the fade two exp and a square root); a drawn
+ *             cell adds SH4DER_HEXHEAT_LAYERS sine-cosine pairs (FSCA); TA: 6 strip vertices a hexagon
+ * Start with: the defaults (the owner's starting values): s 8 px, 3 layers, longest wave 7
  *             hexagon widths, rise 1.5 widths a second, wind 0.35 of the rise, haze layer 12.5 % of the screen's
- *             height, D0 30 m, offset 0.25 s (2 px) at the sheet's foot, 0.32 s (2.56 px) at most, lens 0.1, travel x 0.5
+ *             height, D0 30 m, offset 0.25 s at the sheet's foot, 0.32 s at most, lens 0.1, travel x 0.5
  * Use it for: a hot far view by day: a road's or a runway's far end, a desert horizon, the air over a far fire
  * Status:     ADVISED: host tested (test/hexheat_test.c, against a double-precision transcription of the formulas)
  * Do:         fill the band in a pass that already runs (a render target's spare region), a texel a screen pixel, and
@@ -64,14 +74,13 @@
  * right, down to the left). The stripes cross the view at W + U k_1 / m_1 pixels a second (the rise and the wind's
  * share). A camera that drives forward takes DRIVE x its speed x ppm off that: slower, the stripes climb; faster, they
  * run down; at the one speed where the two are equal they stand still and every offset holds (the street demo's view
- * at the defaults: 8.3 m/s, 30 km/h; test/hexheat_test.c pins it). A layer with a direction of its own would end both
+ * at the defaults; test/hexheat_test.c pins it). A layer with a direction of its own would end both
  * the stripes and the standstill. It is not in the owner's formulas, so it is not here: wiki/effects/hexheat.md "Open".
  * Across the stripes the finest layer is 1.24 hexagon widths crest to crest at the defaults (the longest 4.95: WAVE_HEX
  * is along an axis), so two neighbours there do not move alike: their edges overlap by up to 1.7 px and part by up to
  * 2.4 px (host, the street demo's view). With 4 layers the finest is 0.62 widths, under one hexagon.
  *
- * Maths only (sh4der_core.h: SH4ZAM's FSCA sine and cosine, its exp, FSRRA reciprocals and roots on the Dreamcast;
- * plain C under SH4DER_CORE_NO_SH4ZAM). The band's pass and the draw are the client's (demo/pl4nar/src/demo.c). */
+ * Maths only (sh4der_core.h: SH4ZAM's FSCA sine and cosine, its exp, FSRRA reciprocals and roots). The band's pass and the draw are the client's (demo/pl4nar/src/demo.c). */
 #ifndef SH4DER_HEXHEAT_H
 #define SH4DER_HEXHEAT_H
 #include <stdint.h>

@@ -1,8 +1,17 @@
-/* SH4DER-PVR: the bloom effect
+/*
+   ██████╗ ██╗      ██████╗  ██████╗ ███╗   ███╗
+   ██╔══██╗██║     ██╔═══██╗██╔═══██╗████╗ ████║
+   ██████╔╝██║     ██║   ██║██║   ██║██╔████╔██║
+   ██╔══██╗██║     ██║   ██║██║   ██║██║╚██╔╝██║
+   ██████╔╝███████╗╚██████╔╝╚██████╔╝██║ ╚═╝ ██║
+   ╚═════╝ ╚══════╝ ╚═════╝  ╚═════╝ ╚═╝     ╚═╝
+
+   SH4DER-PVR: the bloom effect
 
    sh4der_bloom.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_bloom.h
@@ -10,7 +19,7 @@
              feathered polygons: the Dreamcast's cheap bloom.
 
     The PVR has no post-process blur; a few untextured polygons added over the
-    frame are its bloom. Their soft edge is SH4DOW-DC's feather, sampled at the
+    frame are its bloom. Their soft edge is the library's feather, sampled at the
     vertices and spread by Gouraud shading.
 
     - The ribbon: one strip along the blade, facing the camera about the blade's
@@ -28,7 +37,7 @@
     SH4DER_BLOOM_TRIS triangles of sh4der_bloom_tris additively (src alpha /
     one), depth tested, no depth write, with the blade.
 
-    Version: v1.00
+    Version and maturity: wiki/status/maturity.md
     The effect: puts a soft halo of light round a bright blade, so it seems to
       light the air about it. It does not read the frame: a few feathered
       polygons are added over the picture, 24 triangles.

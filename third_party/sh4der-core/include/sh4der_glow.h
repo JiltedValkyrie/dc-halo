@@ -1,18 +1,26 @@
-/* SH4DER-PVR: the glow effect
+/*
+    ██████╗ ██╗      ██████╗ ██╗    ██╗
+   ██╔════╝ ██║     ██╔═══██╗██║    ██║
+   ██║  ███╗██║     ██║   ██║██║ █╗ ██║
+   ██║   ██║██║     ██║   ██║██║███╗██║
+   ╚██████╔╝███████╗╚██████╔╝╚███╔███╔╝
+    ╚═════╝ ╚══════╝ ╚═════╝  ╚══╝╚══╝
+
+   SH4DER-PVR: the glow effect
 
    sh4der_glow.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 
-   RECOMMENDED (from the wiki ledger, one console; wiki/limits/header-recommended.md)
+   Measurements and recommended settings: wiki/effects/glow.md
    Start with: the bloom alone, no rays; SH4DER_GLOW_THRESHOLD = 0.62, SH4DER_GLOW_POWER = 2,
                SH4DER_GLOW_STRENGTH = 0.45, SH4DER_GLOW_RADIUS = 0.5, SH4DER_GLOW_DARKEN_MAX = 0.25
-   Cost:       not measured. ESTIMATE: the map, its shrink and the darken are three full-screen layers, about
-               +3.1 ms of PVR each at 640 x 480 (PVR-002); each ray copy up to one more (SH4DER_GLOW_RAYS = 4).
-               The grid read: ESTIMATE, from one port's REPORTED 1,196 us (VID-005)
+   Cost:       not measured. ESTIMATE: the map, its shrink and the darken are three full-screen layers; each ray copy up to one
+               more (SH4DER_GLOW_RAYS = 4). The grid read is an ESTIMATE, see the wiki page.
    Status:     ADVISED; to prove: the demo disc's glow row on and off, then rays on, PVR time
    Do:         the cheapest version first: bloom, then halo, then rays; count your full-screen layers
-               (+3.1 ms each, PROVEN: PVR-002)
+               (each is one full-screen layer)
    Do not:     draw the darken without the bloom (the scene's mean drops)
    Maturity:   PROTOTYPE v0.1
 */
@@ -49,13 +57,13 @@
     sh4der_glow_draw_rays or sh4der_glow_draw_shaft if wanted.
 
     Every step here is integer or a short series; the luma weights are the
-    look's (Rec. 601, 77 / 150 / 29). The smooth step on 0..1 is SH4DOW-DC's
+    look's (Rec. 601, 77 / 150 / 29). The smooth step on 0..1 is the library's
     sh4dow_smooth01 (SH4ZAM's saturate and fused multiply-add; its
     shz_smoothstepf takes two edges and tests both, which fixed edges 0 and 1
     do not need). The rest goes through SH4ZAM's saturate / divide / length
     (sh4der_core.h).
 
-    Version: v0.50
+    Version and maturity: wiki/status/maturity.md
     The effect: makes bright things spill light. Lamps and the sun bleed a
       soft glow over what is round them, and the sun throws streaks of light
       across the screen (god rays).
@@ -235,7 +243,7 @@ static inline float sh4der_glow_darken(float frame_mean, float map_mean, float s
     return d > SH4DER_GLOW_DARKEN_MAX ? SH4DER_GLOW_DARKEN_MAX : d < 0.0f ? 0.0f : d;
 }
 
-/** \brief 3t^2 - 2t^3 on 0..1, clamped: SH4DOW-DC's sh4dow_smooth01, the one smooth step the shadows and the effects share. */
+/** \brief 3t^2 - 2t^3 on 0..1, clamped: the library's sh4dow_smooth01, the one smooth step the shadows and the effects share. */
 static inline float sh4der_glow_smooth_(float t) { return sh4dow_smooth01(t); }
 
 /** \brief Copy i (1..SH4DER_GLOW_RAYS) scale about the sun: the copy samples sun + (screen - sun) x scale. */

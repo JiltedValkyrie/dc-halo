@@ -118,10 +118,10 @@ class StateSetter(TS.StateCase):
         key = next(k for k in s._order if k.startswith("pl:"))
         r = s.set_dynamic_lights([key], "off")
         self.assertEqual(r.changed, [])
-        self.assertIn("OBJECT LIGHTING", r.skipped[0][1])                                  # gameplay lighting has its own option
+        self.assertIn("the LIGHTING option", r.skipped[0][1])                                  # gameplay lighting has its own option
         f = s.shared_fields([key]).lights
         self.assertTrue(f.visible and not f.enabled)
-        self.assertIn("OBJECT LIGHTING", f.reason)
+        self.assertIn("the LIGHTING option", f.reason)
 
 
 class Wiring(unittest.TestCase):

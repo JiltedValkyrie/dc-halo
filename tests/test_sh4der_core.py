@@ -17,6 +17,7 @@ SHZ = ROOT / "third_party" / "sh4zam"
 SRC = ["src/sh4der_core.c", "src/sh4der_blade.c", "src/sh4der_holo.c", "src/sh4der_bloom.c", "src/sh4der_torch.c"]   # the game links these five; the rest is #303 (rows OFF), checked by the library's own tests
 HEADERS = sorted(p.name for p in (LIB / "include").glob("sh4der_*.h"))   # every effect header of SH4DER-PVR (#303: the public folder, Cortana's handover 2026-11-11; 2026-11-27: SH4DOW-DC folded in, more headers)
 NEEDS_KOS = {"sh4der_page.h", "sh4der_qrpage.h"}   # the serial page and the QR page need KallistiOS types and the QR library: not in the host block compile
+NEEDS_KOS |= {"sh4der_colour.h", "sh4der_sqsend.h"}   # they need SH4ZAM-DCE's colour / sqsend headers, which the game's copy does not carry (Lead 2026-12-01: only shadow and tri_row came back; the game includes neither)
 # The secret feature names: SHA-256 digests (exact case, whole words), so this file does not name them
 SECRET_WORDS = {"6a66adc36ceeb4100f1cd6a97795f5e6d0fc79252d4a6c4098f5904d2cacf4c2",
                 "ab864bbd60c5c26b560d20e36107bf5c61e7eeb7c08c1fa751ad92eb210bc0c9"}
@@ -33,11 +34,11 @@ def build_and_run(sources, shz=False, defines=(), extra=()):
     """Build library sources and run: the plain C path (-DSH4DER_CORE_NO_SH4ZAM), or with shz=True the SH4ZAM path on SH4ZAM's software back-end.
     SH4DOW-DC's header is in the same include directory (the library's own since 2026-11-26)."""
     cc = host_cc()
-    mode = ["-I", str(SHZ / "include")] if shz else ["-DSH4DER_CORE_NO_SH4ZAM"]
+    mode = ["-I", str(SHZ / "include"), "-I", str(ROOT / "third_party" / "sh4zam-dce" / "include")]   # 2026-11-30 sync: the library needs SH4ZAM (no plain C path any more)
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "t.exe"
         srcs = [str(s if Path(s).is_absolute() else LIB / s) for s in sources]
-        if shz:
+        if True:
             srcs.append(str(SHZ / "source" / "sw" / "shz_xmtrx_sw.c"))
         subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *mode, *defines, "-I", str(LIB / "include"),
                         *srcs, "-lm", "-o", str(exe)], check=True)
@@ -83,7 +84,7 @@ class CoreTests(unittest.TestCase):
         self.assertFalse((ROOT / "third_party" / "sh4dow-dc").exists())
         cc = host_cc()
         with tempfile.TemporaryDirectory() as tmp:
-            r = subprocess.run([cc, "-std=gnu17", "-fsyntax-only", "-DSH4DER_CORE_NO_SH4ZAM", "-I", str(LIB / "include"), str(LIB / "src" / "sh4der_core.c")],
+            r = subprocess.run([cc, "-std=gnu17", "-fsyntax-only", "-I", str(SHZ / "include"), "-I", str(ROOT / "third_party" / "sh4zam-dce" / "include"), "-I", str(LIB / "include"), str(LIB / "src" / "sh4der_core.c")],
                                capture_output=True, text=True, cwd=tmp)
         self.assertEqual(r.returncode, 0, r.stderr)   # the library's include directory alone is enough
 
@@ -92,7 +93,7 @@ class CoreTests(unittest.TestCase):
         std = {"stddef.h", "stdint.h", "math.h", "stdio.h", "string.h", "stdlib.h", "assert.h", "time.h", "stdbool.h", "stdarg.h", "float.h"}
         for p in [*LIB.rglob("*.c"), *LIB.rglob("*.h")]:
             for inc in re.findall(r'#include\s+[<"]([^>"]+)[>"]', p.read_text(encoding="utf-8")):
-                ok = inc in std or inc == "sh4zam/shz_sh4zam.h" or inc == "sh4dow_heightfield.h" or inc in HEADERS or inc in ["../include/" + h for h in HEADERS] or \
+                ok = inc in std or inc == "sh4zam/shz_sh4zam.h" or inc.startswith("sh4zam_dce/") or inc == "sh4dow_heightfield.h" or inc in HEADERS or inc in ["../include/" + h for h in HEADERS] or \
                     (inc == "sh4dow_dc.h" and p.name in ("sh4der_core.h", "sh4dow_dc.c", "sh4dow_foot.c")) or (inc.endswith("sh4dow_dc.h") and p.name != "sh4der_core.h") or ((inc.startswith("dc/") or inc == "kos.h") and p.name.startswith("sh4der_")) or (inc.startswith("sh4zam_dce/") and p.name == "sh4der_psm_raster.h") or (inc in ("kos.h", "dc/perfctr.h") and p.name == "bench.c")   # the KOS drawing, Dreamcast only (torch, ca, shafts, glow, frame ...)
                 self.assertTrue(ok, f"{p.name}: {inc}")
         for name in ("LICENSE", "README.md", "AGENTS.md", "Makefile"):
@@ -109,8 +110,11 @@ class ReadmeTests(unittest.TestCase):
         cls.readme = (LIB / "README.md").read_text(encoding="utf-8")
 
     def test_dependency_and_effects(self):
-        self.assertIn("**SH4DOW-DC is part of this library**", self.readme)   # since 2026-11-26: the game keeps ONE copy, this one (no third_party/sh4dow-dc)
+        self.assertIn("**The soft character shadows are part of this library**", self.readme)   # since 2026-11-26: the game keeps ONE copy, this one (no third_party/sh4dow-dc)
         for h in HEADERS:
+            if h == "sh4der_bump.h":   # the deprecated forwarder to sh4der_normalmap.h (2026-11-30 sync): the README lists the new name
+                self.assertIn("sh4der_normalmap.h", self.readme)
+                continue
             self.assertIn(h, self.readme)
         self.assertIn("## Adding an effect", self.readme)
         self.assertIn("Copyright (c) 2026 Jilted Valkyrie", self.readme)
@@ -145,7 +149,7 @@ class ReadmeTests(unittest.TestCase):
             for i, block in enumerate(host_blocks):
                 src = Path(tmp) / f"block{i}.c"
                 src.write_text("".join(f'#include "{h}"\n' for h in HEADERS if h not in NEEDS_KOS) + block, encoding="utf-8")
-                subprocess.run([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-DSH4DER_CORE_NO_SH4ZAM", "-I", str(LIB / "include"),
+                subprocess.run([cc, "-std=gnu17", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-I", str(SHZ / "include"), "-I", str(ROOT / "third_party" / "sh4zam-dce" / "include"), "-I", str(LIB / "include"),
                                 str(src)], check=True)
 
 

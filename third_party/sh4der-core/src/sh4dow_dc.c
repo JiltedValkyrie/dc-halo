@@ -1,4 +1,4 @@
-/* SH4DOW-DC
+/* Soft character shadows: the limb self-shadow and its column lists
 
    sh4dow_dc.c
    Copyright (C) 2026 Jilted Valkyrie
@@ -21,11 +21,7 @@ static int is_finite(float x) {
 
 /* 1 / x for x > 0: every caller has checked the sign, so no shz_invf() sign fix. */
 static float recip_pos(float x) {
-#ifndef SH4DOW_DC_NO_SH4ZAM
     return shz_invf_fsrra(x);
-#else
-    return 1.0f / x;
-#endif
 }
 
 static int params_valid(const sh4dow_params_t *p) {
@@ -39,7 +35,6 @@ static int params_valid(const sh4dow_params_t *p) {
 /* The unit light axis and two side axes. The helper is the world axis least
    aligned with the light, so the cross product never degenerates. */
 static int basis(sh4dow_frame_t *f, const float d[3]) {
-#ifndef SH4DOW_DC_NO_SH4ZAM
     shz_vec3_t dn, un, wn;
 
     dn = shz_vec3_normalize_safe(shz_vec3_init(d[0], d[1], d[2]));
@@ -50,39 +45,11 @@ static int basis(sh4dow_frame_t *f, const float d[3]) {
     f->dir[0] = dn.x; f->dir[1] = dn.y; f->dir[2] = dn.z;
     f->u[0]   = un.x; f->u[1]   = un.y; f->u[2]   = un.z;
     f->w[0]   = wn.x; f->w[1]   = wn.y; f->w[2]   = wn.z;
-#else
-    float x = d[0], y = d[1], z = d[2], len, hx, hy, hz, cx, cy, cz;
-
-    len = sqrtf(x * x + y * y + z * z);
-    if(!(len > 0.0f))
-        return 0;
-    x /= len; y /= len; z /= len;
-    hx = hy = hz = 0.0f;
-    if(fabsf(x) <= fabsf(y) && fabsf(x) <= fabsf(z))
-        hx = 1.0f;
-    else if(fabsf(y) <= fabsf(z))
-        hy = 1.0f;
-    else
-        hz = 1.0f;
-    cx = y * hz - z * hy;
-    cy = z * hx - x * hz;
-    cz = x * hy - y * hx;
-    len = sqrtf(cx * cx + cy * cy + cz * cz);
-    if(!(len > 0.0f))
-        return 0;
-    cx /= len; cy /= len; cz /= len;
-    f->dir[0] = x;  f->dir[1] = y;  f->dir[2] = z;
-    f->u[0]   = cx; f->u[1]   = cy; f->u[2]   = cz;
-    f->w[0] = y * cz - z * cy;
-    f->w[1] = z * cx - x * cz;
-    f->w[2] = x * cy - y * cx;
-#endif
     return 1;
 }
 
 /* p onto the frame's three axes. */
 static void project3(const sh4dow_frame_t *f, const float p[3], float out[3]) {
-#ifndef SH4DOW_DC_NO_SH4ZAM
     const shz_vec3_t r = shz_vec3_dot3(shz_vec3_init(p[0], p[1], p[2]),
                                        shz_vec3_init(f->dir[0], f->dir[1], f->dir[2]),
                                        shz_vec3_init(f->u[0], f->u[1], f->u[2]),
@@ -91,11 +58,6 @@ static void project3(const sh4dow_frame_t *f, const float p[3], float out[3]) {
     out[0] = r.x;
     out[1] = r.y;
     out[2] = r.z;
-#else
-    out[0] = p[0] * f->dir[0] + p[1] * f->dir[1] + p[2] * f->dir[2];
-    out[1] = p[0] * f->u[0] + p[1] * f->u[1] + p[2] * f->u[2];
-    out[2] = p[0] * f->w[0] + p[1] * f->w[1] + p[2] * f->w[2];
-#endif
 }
 
 static void column_init(const sh4dow_frame_t *f, sh4dow_column_t *c,
@@ -396,7 +358,6 @@ void sh4dow_strength_packed_n(const sh4dow_frame_t *frame, const sh4dow_packed_t
     hold_at = p->hold_at;
     inv_fade = p->inv_fade;
 
-#ifndef SH4DOW_DC_NO_SH4ZAM
     sh4dow_load_xmtrx(frame);
     for(i = 0; i < count; i++, src += xyz_stride) {
         const float *v = (const float *)src;
@@ -404,15 +365,6 @@ void sh4dow_strength_packed_n(const sh4dow_frame_t *frame, const sh4dow_packed_t
 
         out[i] = sh4dow_entries_(e, end_full, end, length, hold_at, inv_fade, q.x, q.y, q.z);
     }
-#else
-    for(i = 0; i < count; i++, src += xyz_stride) {
-        const float *v = (const float *)src;
-        float q[3];
-
-        sh4dow_project(frame, v[0], v[1], v[2], q);
-        out[i] = sh4dow_entries_(e, end_full, end, length, hold_at, inv_fade, q[0], q[1], q[2]);
-    }
-#endif
 }
 
 /* Squared distance across the light from (lu, lw) to the point p. */

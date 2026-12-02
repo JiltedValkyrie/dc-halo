@@ -1,7 +1,15 @@
-/* SH4DOW-DC: directional sun visibility for a regularly spaced heightfield.
+/*
+   ██╗  ██╗███████╗██╗ ██████╗ ██╗  ██╗████████╗███████╗██╗███████╗██╗     ██████╗
+   ██║  ██║██╔════╝██║██╔════╝ ██║  ██║╚══██╔══╝██╔════╝██║██╔════╝██║     ██╔══██╗
+   ███████║█████╗  ██║██║  ███╗███████║   ██║   █████╗  ██║█████╗  ██║     ██║  ██║
+   ██╔══██║██╔══╝  ██║██║   ██║██╔══██║   ██║   ██╔══╝  ██║██╔══╝  ██║     ██║  ██║
+   ██║  ██║███████╗██║╚██████╔╝██║  ██║   ██║   ██║     ██║███████╗███████╗██████╔╝
+   ╚═╝  ╚═╝╚══════╝╚═╝ ╚═════╝ ╚═╝  ╚═╝   ╚═╝   ╚═╝     ╚═╝╚══════╝╚══════╝╚═════╝
+
+   Directional sun visibility for a regularly spaced heightfield.
  * Copyright (c) 2026 Jilted Valkyrie. See ../LICENSE.
  *
- * RECOMMENDED (host tested by test/water_test.c, both maths paths; wiki/effects/sh4dow.md)
+ * Measurements and recommended settings: wiki/effects/sh4dow.md
  * Cost:       O(width x height) a sweep, no GPU memory; the caller holds the height and shadow fields and a scratch of
  *             2 * max(width, height) floats. Time on a console: NOT MEASURED (ESTIMATE only).
  * Start with: the sun above the horizon (sun.y > 0), a feather a few cells wide, a bias of zero.
@@ -33,11 +41,7 @@ static inline int sh4dow_heightfield_sun(const float *height, unsigned w, unsign
     float *prev = scratch, *next;
     if (!height || !sun || !shadow || !scratch || w < 2 || h < 2 ||
         !(cell > 0) || !(sun[1] > 0) || !(bias >= 0) || !(feather > 0)) return 0;
-#ifndef SH4DOW_DC_NO_SH4ZAM
     ax = shz_fabsf(sun[0]); az = shz_fabsf(sun[2]);
-#else
-    ax = fabsf(sun[0]); az = fabsf(sun[2]);
-#endif
     xmajor = ax > az;
     dominant = xmajor ? ax : az;
     if (dominant < 1e-6f) {
@@ -46,15 +50,9 @@ static inline int sh4dow_heightfield_sun(const float *height, unsigned w, unsign
     }
     major = xmajor ? w : h; minor = xmajor ? h : w;
     step = (xmajor ? sun[0] : sun[2]) > 0 ? -1 : 1;
-#ifndef SH4DOW_DC_NO_SH4ZAM
     shift = shz_divf(xmajor ? sun[2] : sun[0], dominant);
     drop = shz_divf(cell * sun[1], dominant);
     inv_feather = shz_invf(feather);
-#else
-    shift = (xmajor ? sun[2] : sun[0]) / dominant;
-    drop = cell * sun[1] / dominant;
-    inv_feather = 1.0f / feather;
-#endif
     next = scratch + minor;
     for (col = 0; col < minor; ++col) prev[col] = -1e20f;
     for (row = 0; row < major; ++row) {
@@ -64,11 +62,7 @@ static inline int sh4dow_heightfield_sun(const float *height, unsigned w, unsign
             float q = (float)col + shift, roof = -1e20f;
             if (q >= 0 && q <= (float)(minor-1)) {
                 unsigned lo = (unsigned)q, hi = lo+1 < minor ? lo+1 : lo;
-#ifndef SH4DOW_DC_NO_SH4ZAM
                 roof = shz_lerpf(prev[lo], prev[hi], q-(float)lo) - drop;
-#else
-                roof = prev[lo] + (prev[hi]-prev[lo])*(q-(float)lo) - drop;
-#endif
             }
             shadow[idx] = sh4dow_smooth01((roof-height[idx]-bias)*inv_feather); /* hand: one product, reciprocal hoisted */
             next[col] = roof > height[idx] ? roof : height[idx];

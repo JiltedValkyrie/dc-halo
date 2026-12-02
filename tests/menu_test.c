@@ -1453,8 +1453,8 @@ int main(void) {
            video_shadow_cap[VIDEO_SHADOW_SOFT] == 16);
     /* user 2026-10-21: the soft self-shadow in cutscenes on every value but OFF (Performance); FULL LIMBS (2) and LIGHT LIMBS (3, the top value) are the
      * last two, appended (no saved index moved), 16 blobs, no hard volumes */
-    for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(!video_shadow_soft[i] == !(i == VIDEO_SHADOW_SOFT || i == VIDEO_SHADOW_SOFT_FULL || i == VIDEO_SHADOW_SOFT_LIGHT || i == VIDEO_SHADOW_MAP || i == VIDEO_SHADOW_YOKOSUKA) && video_shadow_soft[i] <= 3);   /* 2026-11-27: SH4DOW MAP (13, and the retired 15) keeps ROCKFORT (LOW)'s soft limbs in cutscenes: Balanced's cutscene look is unchanged until the cutscene depth map */   /* only FOGGY HILL (and the deprecated SOFT / FULL LIMBS that load as it) has the soft limbs (user 2026-10-23); was: ITALIAN (3, and the deprecated 4 / 8 blobs that map to it) and FAIRY have none (user 2026-10-23) */
-    for (int p = 0; p < 4; ++p) assert(video_shadow_soft[video_presets[p].object_shadows] == (video_presets[p].object_shadows == VIDEO_SHADOW_FAIRY ? 0 : 3));   /* Balanced FAIRY is plain cones, no soft shade (user 2026-10-23) */
+    for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(!video_shadow_soft[i] == !(i == VIDEO_SHADOW_SOFT || i == VIDEO_SHADOW_SOFT_FULL || i == VIDEO_SHADOW_SOFT_LIGHT) && video_shadow_soft[i] <= 3);   /* SHADOW MAP (13, 16) and the retired 15 have no soft columns (b27 #486) */   /* 2026-11-27: SH4DOW MAP (13, and the retired 15) keeps ROCKFORT LOW's soft limbs in cutscenes: Balanced's cutscene look is unchanged until the cutscene depth map */   /* only FOGGY HILL (and the deprecated SOFT / FULL LIMBS that load as it) has the soft limbs (user 2026-10-23); was: ITALIAN (3, and the deprecated 4 / 8 blobs that map to it) and FAIRY have none (user 2026-10-23) */
+    for (int p = 0; p < 4; ++p) assert(video_shadow_soft[video_presets[p].object_shadows] == (video_presets[p].object_shadows == VIDEO_SHADOW_FAIRY || video_presets[p].object_shadows == VIDEO_SHADOW_MAP ? 0 : 3));   /* Balanced FAIRY is plain cones, no soft shade (user 2026-10-23) */
     assert(VIDEO_SHADOW_SOFT_FULL == 9 && VIDEO_SHADOW_SOFT_LIGHT == 10 && VIDEO_SHADOW_FOGGY_HILL_HIGH == VIDEO_SHADOW_SOFT_FULL && VIDEO_SHADOW_FOGGY_HILL == VIDEO_SHADOW_SOFT_LIGHT &&
            video_shadow_soft[VIDEO_SHADOW_SOFT_FULL] == 3 && video_shadow_soft[VIDEO_SHADOW_SOFT_LIGHT] == 3 &&   /* 2026-10-24: 9 is FOGGY HILL (HIGH), LOW's light limbs */
            !video_shadow_volume[VIDEO_SHADOW_SOFT_FULL] && !video_shadow_volume[VIDEO_SHADOW_SOFT_LIGHT] &&
@@ -1464,12 +1464,12 @@ int main(void) {
     /* user 2026-10-25: the menu offers CALIBUR (stored 13, the former CALIBUR (HIGH)) and WORLD SERIES (stored 12, the former COLOUR) only; CALIBUR (LOW) (7, and the HEDGEHOG 5 / 6) loads as CALIBUR,
      * WORLD SERIES (LOW) (11) and (HIGH) (14) as WORLD SERIES. No stored index moved. */
     assert(VIDEO_SHADOW_MAP == 13 && VIDEO_SHADOW_CALIBUR_LOW == 7 && VIDEO_SHADOW_WORLD_SERIES == 12 && VIDEO_SHADOW_WORLD_SERIES_LOW == 11 && VIDEO_SHADOW_WORLD_SERIES_HIGH == 14 &&
-           VIDEO_SHADOW_YOKOSUKA == 15 && VIDEO_SHADOW_YOKOSUKA == VIDEO_SHADOW_COUNT - 1);
+           VIDEO_SHADOW_YOKOSUKA == 15 && VIDEO_SHADOW_HIGH == 16 && VIDEO_SHADOW_HIGH == VIDEO_SHADOW_COUNT - 1);
     /* SH4DOW MAP (2026-11-27, F-SHADOW-MAP): the stored value of CALIBUR, no volume, no mesh, no vehicle volumes, no hero cap, no rider; YOKOSUKA (15) retired, its row is 13's and it loads as 13.
      * Every table holds an explicit 16th entry (a zero-filled one would read OFF). The foot cones and their light layers stay (the mask takes the weight, the cones the rest) */
-    assert(VIDEO_SHADOW_MAP == 13 && VIDEO_SHADOW_MENU == 7 && video_shadow_order[VIDEO_SHADOW_MENU - 1] == VIDEO_SHADOW_WORLD_SERIES);
-    for (int v = 13; v <= 15; v += 2) {
-        assert(video_shadow_volume[v] == 0 && video_shadow_heroes[v] == 0 && video_shadow_cap[v] == 32 &&   /* every visible character, as FAIRY (the Balanced default keeps the cones for a crowd) */ video_shadow_cast[v] == 1 && video_shadow_soft[v] == 3 &&
+    assert(VIDEO_SHADOW_MAP == 13 && VIDEO_SHADOW_MENU == 8 && video_shadow_order[VIDEO_SHADOW_MENU - 1] == VIDEO_SHADOW_WORLD_SERIES);
+    for (int v = 13; v <= 16; v += v == 13 ? 2 : 1) {   /* 13, 15, 16 (SHADOW MAP HIGH mirrors 13) */
+        assert(video_shadow_volume[v] == 0 && video_shadow_heroes[v] == 0 && video_shadow_cap[v] == 32 &&   /* every visible character, as FAIRY (the Balanced default keeps the cones for a crowd) */ video_shadow_cast[v] == 1 && video_shadow_soft[v] == 0 &&
                video_shadow_mesh[v] == 0 && video_shadow_vehicles[v] == 0 && video_shadow_seated[v] == 0 && video_shadow_fairy[v] == 1 && video_shadow_layers[v] == 1 &&
                video_shadow_soft_actors[v] == 0);
     }
@@ -1491,7 +1491,7 @@ int main(void) {
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i) assert(video_shadow_seated[i] == video_shadow_vehicles[i]);
     for (int p = 0; p < VIDEO_PRESETS; ++p) assert(video_presets[p].object_shadows != VIDEO_SHADOW_WORLD_SERIES);   /* opt-in only (SH4DOW MAP is Balanced's since 2026-11-27) */
     for (int i = 0; i < VIDEO_SHADOW_COUNT; ++i)   /* FAIRY 1: foot cones for the nearest 6, nothing past them; FOGGY HILL 2: the same cones, a blob for the rest (user 2026-10-22) */
-        assert(video_shadow_fairy[i] == (i == VIDEO_SHADOW_FAIRY ? 1 : i == VIDEO_SHADOW_FOGGY_HILL || i == VIDEO_SHADOW_FOGGY_HILL_HIGH ? 2 : i == VIDEO_SHADOW_CALIBUR_LOW || i == VIDEO_SHADOW_MAP || i == VIDEO_SHADOW_WORLD_SERIES_LOW || i == VIDEO_SHADOW_WORLD_SERIES_HIGH || i == VIDEO_SHADOW_WORLD_SERIES || i == VIDEO_SHADOW_YOKOSUKA ? 1 : 0));
+        assert(video_shadow_fairy[i] == (i == VIDEO_SHADOW_FAIRY ? 1 : i == VIDEO_SHADOW_FOGGY_HILL || i == VIDEO_SHADOW_FOGGY_HILL_HIGH ? 2 : i == VIDEO_SHADOW_CALIBUR_LOW || i == VIDEO_SHADOW_MAP || i == VIDEO_SHADOW_WORLD_SERIES_LOW || i == VIDEO_SHADOW_WORLD_SERIES_HIGH || i == VIDEO_SHADOW_WORLD_SERIES || i == VIDEO_SHADOW_YOKOSUKA || i == VIDEO_SHADOW_HIGH ? 1 : 0));
     assert(video_shadow_soft[VIDEO_SHADOW_FAIRY] == 0 && video_shadow_soft[VIDEO_SHADOW_ITALIAN] == 0 && video_shadow_soft[VIDEO_SHADOW_FOGGY_HILL] == 3);   /* FAIRY: cones only; FOGGY HILL: the cones and the full soft limb self-shadow */
     assert(video_shadow_cast[VIDEO_SHADOW_CAST] && !video_shadow_volume[VIDEO_SHADOW_CAST] && video_shadow_volume[VIDEO_SHADOW_VOLUME] == 2 && !video_shadow_volume[3] &&
            video_shadow_cap[VIDEO_SHADOW_VOLUME] == 16);
@@ -1567,7 +1567,7 @@ int main(void) {
     assert(m.video.object_shadows == 0 && video_shadow_cap[m.video.object_shadows] == 0);   /* off */
     {   /* user 2026-10-25: the menu offers OFF, ITALIAN, FAIRY, FOGGY HILL (LOW) / (HIGH), CALIBUR, WORLD SERIES in that order and stops at the ends;
          * the deprecated 4 / 8 blobs and 16 + SOFT / FULL LIMBS are never reached */
-        static const int offered[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_MAP, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH,
+        static const int offered[VIDEO_SHADOW_MENU] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_MAP, VIDEO_SHADOW_HIGH, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH,
                                                         VIDEO_SHADOW_WORLD_SERIES };   /* YOKOSUKA retired 2026-11-27 */
         for (int i = 1; i < VIDEO_SHADOW_MENU; ++i) {
             tap(&m, INPUT_RIGHT);

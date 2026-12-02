@@ -1,7 +1,7 @@
 /* SH4DER-PVR: the lens effects, the KallistiOS draw
 
    sh4der_lens.c
-   Version: v0.10
+   Version and maturity: wiki/status/maturity.md
    The effect: adds what a camera lens and film add to a picture: darker
      corners, moving grain, a marker that points at where a hit came from, a
      white flash. None of it reads the frame.
@@ -10,7 +10,8 @@
      direction markers in a shooter, lightning or a flash grenade.
 
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /* The maths is sh4der_lens.h (host tested). This file is the PVR side: the first form's grain tile (8 KB VRAM, the only
@@ -26,6 +27,7 @@
 #include <kos.h>
 #include <string.h>
 #include "sh4der_lens.h"
+#include "sh4der_pvrx.h"
 #include "sh4der_guard.h"
 
 _Static_assert(sizeof(sh4der_lens_grain_t) == 64, "sh4der_lens_grain_t is 64 bytes");
@@ -198,8 +200,7 @@ unsigned sh4der_lens_grain_draw(const sh4der_lens_grain_t *g, uint32_t frame, fl
 void sh4der_lens_grain_free(sh4der_lens_grain_t *g) {
     if (!g) return;
     if (g->owned && g->tex) {
-        pvr_wait_ready();               /* the last scene's lists are with the renderer */
-        pvr_wait_render_done();         /* and it has finished reading the tile */
+        sh4der_pvrx_wait_idle();   /* the last scene's lists are with the renderer, and it has finished: reading the tile (the client's hook decides sleep or poll) */
         pvr_mem_free((pvr_ptr_t)g->tex);
     }
     memset(g, 0, sizeof(*g));

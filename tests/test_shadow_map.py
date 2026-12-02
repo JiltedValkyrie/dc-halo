@@ -19,14 +19,14 @@ class WiringTests(unittest.TestCase):
         menu_c = (ROOT / "src/menu.c").read_text(encoding="utf-8")
         self.assertIn("#define VIDEO_SHADOW_MAP 13", menu_h)
         self.assertIn("#define VIDEO_SHADOW_DEFAULT VIDEO_SHADOW_MAP", menu_h)   # Balanced and RESTORE DEFAULTS (Lead 2026-11-27)
-        self.assertIn("#define VIDEO_SHADOW_MENU 7", menu_h)                    # YOKOSUKA retired
+        self.assertIn("#define VIDEO_SHADOW_MENU 8", menu_h)                    # YOKOSUKA retired
         for name in ("volume", "mesh", "vehicles", "heroes", "seated"):   # value 13 and the retired 15: no volume, no mesh, no vehicle volumes, no cap, no rider
             row = [int(x) for x in re.search(r"video_shadow_" + name + r"\[VIDEO_SHADOW_COUNT\] = \{([0-9, ]+)\}", menu_c).group(1).split(",")]
             self.assertEqual((row[13], row[15]), (0, 0), name)
         kept = [x.strip() for x in re.search(r"video_shadow_kept\[VIDEO_SHADOW_COUNT\] = \{([^}]+)\}", menu_c).group(1).split(",")]
         self.assertEqual(kept[15], "VIDEO_SHADOW_MAP")
         draw = (ROOT / "src/menu_draw.c").read_text(encoding="utf-8")
-        self.assertIn('"SH4DOW MAP"', draw)
+        self.assertIn('"SHADOW MAP LOW"', draw)
         self.assertIn('"Soft shadows under the nearest characters and vehicles."', draw)
         for word in ("CALIBUR", "YOKOSUKA"):   # no player text names them any more (code history and the tracker keep the names)
             self.assertNotIn(f'"{word}"', draw)
@@ -47,7 +47,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("static ws_walk_t ws_tmp __attribute__((aligned(32)));", level)   # the mask's work area: 32 aligned upload source
         self.assertIn("#define WS_HEROES 4", level)
         self.assertIn("#define FAIRY_CAPTURES (FAIRY_CASTERS + 4)", level)
-        self.assertIn("shadow_map_on = video_shadow_kept[s] == VIDEO_SHADOW_MAP;", level)
+        self.assertIn("shadow_map_on = video_shadow_kept[s] == VIDEO_SHADOW_MAP || video_shadow_kept[s] == VIDEO_SHADOW_HIGH;", level)
         self.assertIn("shmap_capture(m, placement_order[k].i, dist2);", level)   # the opaque pass, a rider (seated / aboard) never
         self.assertIn("!pl->seated &&\n            !(pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && actor_vehicle[pl->actor]))\n            shmap_capture", level)
         draws = function("draw_shadows", level)
@@ -74,7 +74,7 @@ class WiringTests(unittest.TestCase):
         level = self.level
         load = function("shmap_load_vram", level)
         self.assertIn("video_shadow_kept[shadow_setting] != VIDEO_SHADOW_MAP", load)
-        self.assertIn('VRAM LEDGER: SH4DOW MAP masks %s, characters %u KB, vehicles %u KB, flyers %u KB, %lu -> %lu KB free', load)
+        self.assertIn('VRAM LEDGER: SHADOW MAP masks %s, characters %u KB, vehicles %u KB, flyers %u KB, %lu -> %lu KB free', load)
         self.assertEqual(level.count("shmap_load_vram();"), 2)   # the campaign load and the multiplayer load, each before fit_room
         for call in re.finditer(r"shmap_load_vram\(\);[^\n]*\n([^\n]*)", level):
             self.assertIn("fit_room(lazy_reserve)", call.group(1))
@@ -116,8 +116,8 @@ class WiringTests(unittest.TestCase):
         for text in ("#define SHMAP_SIDE 16", "#define SHMAP_QUAD_WU 1.12f", "#define SHMAP_HAND_TO 10.5f", "#define SHMAP_HAND_BACK 9.5f", "#define SHMAP_TARGET 4", "#define SHMAP_HOLD 1.15f", "#define SHMAP_RAMP 0.25f"):
             self.assertIn(text, header)
         guide = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        self.assertIn("**SH4DOW MAP**", guide)
-        self.assertIn("SH4DOW MAP", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
+        self.assertIn("**SHADOW MAP**", guide)
+        self.assertIn("SHADOW MAP", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
         self.assertIn("F-SHADOW-MAP", (ROOT / "docs/plans/FEATURE_GAPS.md").read_text(encoding="utf-8"))
 
 

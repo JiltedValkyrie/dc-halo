@@ -1,7 +1,7 @@
 /* SH4DER-PVR: frame warps, the KOS draw code
 
    sh4der_warp.c
-   Version: v0.10
+   Version and maturity: wiki/status/maturity.md
    The effect: bends the finished picture. A ring ripples outward, air
      shimmers with heat, water wobbles, a blur streams from the centre, the
      picture breaks into big square pixels.
@@ -11,7 +11,8 @@
      between scenes.
 
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_warp.c

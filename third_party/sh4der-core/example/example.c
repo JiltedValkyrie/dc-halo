@@ -1,10 +1,10 @@
-/* SH4DOW-DC
+/* Example: the soft character shadows and the foot cones
 
    example/example.c
    Copyright (C) 2026 Jilted Valkyrie
 
    A head, a neck and a chest under a light straight down (Z up). Builds on a
-   host with -DSH4DOW_DC_NO_SH4ZAM (make test), or on the Dreamcast with SH4ZAM.
+   host with SH4ZAM's software back-end (make test), or on the Dreamcast with SH4ZAM.
 */
 
 #include <stdio.h>

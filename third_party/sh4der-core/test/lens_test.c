@@ -245,8 +245,9 @@ static uint32_t fnv_(uint32_t h, const void *p, size_t n) {
 }
 #define PIN_TILE     0xbd94a7adu
 #define PIN_TILE_SUM 30330u
-#define PIN_MESH_640 0x16ac8066u
-#define PIN_MESH_320 0xc0939f20u
+/* the default vignette mesh's hash (x, y, colour of every vertex) on SH4ZAM's software back-end */
+#define PIN_MESH_640 0xfe93a145u
+#define PIN_MESH_320 0x38f597abu
 #define PIN_UV       0x6e4836a1u
 #define PIN_BOOST    0xe3e632e4u
 #define PIN_COLOURS  0xbec53609u
@@ -283,11 +284,9 @@ static int pins(void) {
            (unsigned)h_tile, (unsigned)sum, (unsigned)h_mesh[0], (unsigned)h_mesh[1], (unsigned)h_uv, (unsigned)h_boost, (unsigned)h_col,
            (unsigned)col[0], (unsigned)col[1], (unsigned)col[2]);
     if (h_tile != PIN_TILE || sum != PIN_TILE_SUM) return fail("pin: the tile moved");
-#ifdef SH4DER_CORE_NO_SH4ZAM
     if (h_uv != PIN_UV) return fail("pin: the frame offsets moved");
     if (h_mesh[0] != PIN_MESH_640 || h_mesh[1] != PIN_MESH_320) return fail("pin: the default vignette mesh moved");
     if (h_boost != PIN_BOOST || h_col != PIN_COLOURS) return fail("pin: the boost or the grain's colours moved");
-#endif
     return 0;
 }
 
@@ -370,9 +369,7 @@ static int grain_variations(void) {
     if (sh4der_lens_grain_fill(px, 64u, SH4DER_LENS_GRAIN_SEED, SH4DER_LENS_GRAIN_MONO, sum) != 4096u || !sh4der_lens_grain_tile_mean(px, 4096u, mean)) return fail("mono again");
     sh4der_lens_grain_colours(SH4DER_LENS_GRAIN_AMP, mean, &col[0], &col[1], &col[2]);
     if (col[0] != 0xff0f0f0fu || col[1] != 0xfff0f0f0u || col[2] != 0xff080808u) return fail("the first form's three colours");
-#ifdef SH4DER_CORE_NO_SH4ZAM
     if (fnv_(2166136261u, col, sizeof col) != PIN_COLOURS) return fail("pin: the colours through sh4der_lens_grain_colours");
-#endif
     sh4der_lens_grain_colours(0.03f, mean, &col[0], &col[1], NULL);
     if (col[0] != 0xff080808u || col[1] != 0xfff7f7f7u) return fail("half the amplitude: 8 and 247");
     sh4der_lens_grain_colours(0.0f, mean, &col[0], &col[1], &col[2]);

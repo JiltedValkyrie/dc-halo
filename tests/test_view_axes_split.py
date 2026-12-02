@@ -17,7 +17,7 @@ SHAKEN = {
     "draw_space_planets": 1, "draw_sun": 4, "draw_viewmodel": 1, "draw_weapon_effects": 3, "emit_card": 3, "enemy_ship_fog": 1, "firefight_hits_draw": 1,
     "firefight_pickup_tags_draw": 1, "firefight_seals_draw": 1, "firefight_tags_draw": 1, "firefight_wave_plate_draw": 1, "gallery_key_marker_draw": 1,
     "gallery_model_pass": 1, "gsky_draw": 2, "gsky_fade_draw": 1, "head_ss_prepare": 2, "mp_cloth_draw": 1, "mp_hill_draw": 1, "mp_level_net_row": 1, "mp_markers_draw": 1, "numeric_entry": 2, "placed_decals_draw": 1, "skull_hand_at": 4, "skull_hand_place": 4, "sky_layer": 1, "to_camera": 3,
-    "sh4der_fx_hook": 2, "view_to_world": 1, "viewmodel_place": 3, "weapon_effect_position": 3, "xfar_draw_in": 2,
+    "sh4der_fx_hook": 2, "shhi_part_vertices": 1, "view_to_world": 1, "viewmodel_place": 3, "weapon_effect_position": 3, "xfar_draw_in": 2,
 }
 # reader lines of aim_right / aim_up / aim_fwd (the unshaken camera) per function: aim, fire, walk, collision rays, the audio listener, occlusion rays, cut detection
 AIM = {

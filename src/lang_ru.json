@@ -5790,12 +5790,12 @@
    "tr": "Конусы от ног до 61 м, до 8 на персонажа."
   },
   {
-   "text": "Foot cones; in cutscenes characters softly shade their own bodies.",
-   "tr": "Конусы от ног; в роликах персонажи мягко затеняют себя."
+   "text": "Character torso and limbs receive soft self-shadowing that appear in cutscenes. All characters receive FAIRY shadows in addition.",
+   "tr": "Торс и конечности персонажей получают мягкую самотень, видимую в роликах. Все персонажи дополнительно получают тени FAIRY."
   },
   {
-   "text": "Foot cones; the nearest few shade their own bodies, in play too.",
-   "tr": "Конусы от ног; несколько ближайших затеняют себя и в игре."
+   "text": "Character torso and limbs receive soft self-shadowing that appear in cutscenes and in-game for the nearest four actors. All characters receive FAIRY shadows in addition.",
+   "tr": "Торс и конечности персонажей получают мягкую самотень, видимую в роликах и в игре для четырёх ближайших. Все персонажи дополнительно получают тени FAIRY."
   },
   {
    "text": "Foot mobile.",
@@ -9822,12 +9822,8 @@
    "tr": "ДАЛЬНОСТЬ ОБЪЕКТОВ"
   },
   {
-   "text": "OBJECT LIGHTING",
-   "tr": "СВЕТ НА ОБЪЕКТАХ"
-  },
-  {
-   "text": "OBJECT SHADOWS",
-   "tr": "ТЕНИ ОБЪЕКТОВ"
+   "text": "LIGHTING",
+   "tr": "СВЕТ"
   },
   {
    "text": "OBJECTIVE",
@@ -11463,12 +11459,20 @@
    "tr": "РАКЕТЫ"
   },
   {
-   "text": "ROCKFORT (HIGH)",
-   "tr": "ROCKFORT (ВЫСОКО)"
+   "text": "ROCKFORT HIGH",
+   "tr": "ROCKFORT ВЫСОКО"
   },
   {
-   "text": "ROCKFORT (LOW)",
-   "tr": "ROCKFORT (НИЗКО)"
+   "text": "SHADOW MAP LOW",
+   "tr": "SHADOW MAP НИЗКО"
+  },
+  {
+   "text": "SHADOW MAP HIGH",
+   "tr": "SHADOW MAP ВЫСОКО"
+  },
+  {
+   "text": "ROCKFORT LOW",
+   "tr": "ROCKFORT НИЗКО"
   },
   {
    "text": "ROLE: ",

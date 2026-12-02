@@ -1,8 +1,17 @@
-/* SH4DER-PVR: real hardware guards
+/*
+    ██████╗ ██╗   ██╗ █████╗ ██████╗ ██████╗
+   ██╔════╝ ██║   ██║██╔══██╗██╔══██╗██╔══██╗
+   ██║  ███╗██║   ██║███████║██████╔╝██║  ██║
+   ██║   ██║██║   ██║██╔══██║██╔══██╗██║  ██║
+   ╚██████╔╝╚██████╔╝██║  ██║██║  ██║██████╔╝
+    ╚═════╝  ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═════╝
+
+   SH4DER-PVR: real hardware guards
 
    sh4der_guard.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_guard.h
@@ -33,10 +42,9 @@
     words through a uint32_t pointer, so the header must be a 4-byte aligned
     array of words (KallistiOS pvr_poly_hdr_t is). The SH-4 does an unaligned
     load as an address error and stops, so no call here casts a byte pointer to a
-    wider one. The reciprocals are SH4ZAM (shz_invf); define
-    SH4DER_CORE_NO_SH4ZAM for the plain C path.
+    wider one. The reciprocals are SH4ZAM (shz_invf).
 
-    Version: v0.10
+    Version and maturity: wiki/status/maturity.md
     The effect: nothing on screen. It keeps stray lines and a stopped console
       out of a client's own triangles and quads.
     Developed for: Dreamcast clients that submit their own triangles and quads.
@@ -75,18 +83,10 @@ static inline int sh4der_tri_area_ok(const float a[3], const float b[3], const f
     if (!(near_z > 0.0f) || a[2] < near_z || b[2] < near_z || c[2] < near_z)
         return 1;
     {
-#ifndef SH4DER_CORE_NO_SH4ZAM
         const float ia = shz_invf(a[2]), ib = shz_invf(b[2]), ic = shz_invf(c[2]);
-#else
-        const float ia = 1.0f / a[2], ib = 1.0f / b[2], ic = 1.0f / c[2];
-#endif
         const float ex = b[0] * ib - a[0] * ia, ey = b[1] * ib - a[1] * ia;
         const float fx = c[0] * ic - a[0] * ia, fy = c[1] * ic - a[1] * ia;
-#ifndef SH4DER_CORE_NO_SH4ZAM
         return shz_fabsf(ex * fy - ey * fx) >= min_area2;
-#else
-        return fabsf(ex * fy - ey * fx) >= min_area2;
-#endif
     }
 }
 

@@ -1,8 +1,17 @@
-/* SH4DER-PVR: visor modes (night vision, thermal, amber)
+/*
+   ██╗   ██╗██╗███████╗ ██████╗ ██████╗
+   ██║   ██║██║██╔════╝██╔═══██╗██╔══██╗
+   ██║   ██║██║███████╗██║   ██║██████╔╝
+   ╚██╗ ██╔╝██║╚════██║██║   ██║██╔══██╗
+    ╚████╔╝ ██║███████║╚██████╔╝██║  ██║
+     ╚═══╝  ╚═╝╚══════╝ ╚═════╝ ╚═╝  ╚═╝
+
+   SH4DER-PVR: visor modes (night vision, thermal, amber)
 
    sh4der_visor.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_visor.h
@@ -34,7 +43,7 @@
     sh4der_look_solve for the grade layers, then the draws for the parts the
     mode uses (a fade of 0 skips them).
 
-    Version: v0.10
+    Version and maturity: wiki/status/maturity.md
     The effect: shows the world as through a device: green night vision,
       amber, or a heat picture, with grain and scanlines, fading in and out.
     Developed for: a first-person shooter.

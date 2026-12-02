@@ -1,21 +1,35 @@
-/* SH4DER-PVR: baked ambient occlusion over a triangle mesh: a cell grid of its triangles, 12 rays a vertex, and a byte
+/*
+   ███╗   ███╗███████╗███████╗██╗  ██╗
+   ████╗ ████║██╔════╝██╔════╝██║  ██║
+   ██╔████╔██║█████╗  ███████╗███████║
+   ██║╚██╔╝██║██╔══╝  ╚════██║██╔══██║
+   ██║ ╚═╝ ██║███████╗███████║██║  ██║
+   ╚═╝     ╚═╝╚══════╝╚══════╝╚═╝  ╚═╝
+    ██████╗  ██████╗ ██████╗██╗     ██╗   ██╗███████╗██╗ ██████╗ ███╗   ██╗
+   ██╔═══██╗██╔════╝██╔════╝██║     ██║   ██║██╔════╝██║██╔═══██╗████╗  ██║
+   ██║   ██║██║     ██║     ██║     ██║   ██║███████╗██║██║   ██║██╔██╗ ██║
+   ██║   ██║██║     ██║     ██║     ██║   ██║╚════██║██║██║   ██║██║╚██╗██║
+   ╚██████╔╝╚██████╗╚██████╗███████╗╚██████╔╝███████║██║╚██████╔╝██║ ╚████║
+    ╚═════╝  ╚═════╝ ╚═════╝╚══════╝ ╚═════╝ ╚══════╝╚═╝ ╚═════╝ ╚═╝  ╚═══╝
+
+   SH4DER-PVR: baked ambient occlusion over a triangle mesh: a cell grid of its triangles, 12 rays a vertex, and a byte
    grid over the ground
 
    include/sh4der_aomesh.h
-   Copyright (c) 2026 Jilted Valkyrie. See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   Copyright (c) 2026 Jilted Valkyrie. See ../LICENSE.
+   Needs: SH4ZAM
 
    RECOMMENDED (nothing here is measured; wiki/limits/header-recommended.md)
-   Cost:       at load, once a scene. On the town's mesh, counted on the host (exact): 190,884 rays, 1,594,130 ray-triangle
-               tests, 69 ms on a desktop; the SH-4's time is NOT MEASURED. RAM: a byte a vertex and a byte a ground cell
-               (70 x 103 there), and during the bake only the triangles' boxes, the cell table and its lists. A frame: one
-               table read a vertex: ESTIMATE
+   Static light: occlusion of the sky does not follow the sun: bake it once at load whatever the light does. The sun's own
+               part (N.L, the shadow map) is made again when the light moves. A light fixed at build time avoids this (wiki/methods/static-lights.md).
+   Cost:       at load, once a scene. On the town's mesh the bake is counted on the host (exact); the SH-4's time is NOT MEASURED.
+               RAM: a byte a vertex and a byte a ground cell, and during the bake only the triangles' boxes, the cell table and its lists.
+               A frame: one table read a vertex: ESTIMATE
+   Measurements and recommended settings: wiki/effects/aomesh.md
    Start with: SH4DER_AOMESH_RAYS 12, SH4DER_AOMESH_REACH 1.6f, SH4DER_AOMESH_GCELL 0.5f; the bake at load, a lookup a frame
-   Edges:      the edge tests are on the numerators against det; a reciprocal is taken only for a triangle that passed them:
-               134,879 on the town's mesh, against one a test past the |det| check before (at most 1,594,130); counted on
-               the host (exact). The time it saves is NOT MEASURED. The change moved 3 of the town's 15,907 plain C bytes (the
-               largest by 21), and the pin was taken again on purpose (2026-11-26).
-   Pin:        SH4ZAM software path against plain C on the host: 6 of 15,907 bytes differ, the largest by 21 (MEASURED on the host,
-               2026-11-26; before the edge change 6 and 20, two of them closed and two new). The console's FSRRA path bytes were not
+   Edges:      the edge tests are on the numerators against det; a reciprocal is taken only for a triangle that passed them.
+               The time it saves is NOT MEASURED.
+   Pin:        the SH4ZAM software path and plain C differ on some bytes on the host. The console's FSRRA path bytes were not
                recorded, so the console's bytes are neither. Cause OPEN, upstream of the edge tests (the two paths' ray directions differ by an ulp).
    Status:     PROTOTYPE v0.1: host tested (test/aomesh_test.c; the town's bytes pinned in demo/psm/test/psm_ao_test.c);
                the bake's time and the look on a console are NOT MEASURED
@@ -49,7 +63,7 @@
      4. The vertex bytes are vert_out; the ground's bytes are the grid: sh4der_aomesh_ground(&grid, x, z) (255 outside).
         Multiply the ambient light by the byte. A frame costs one table read.
 
-   The maths goes through sh4der_core.h (SH4ZAM on the Dreamcast, plain C under SH4DER_CORE_NO_SH4ZAM). */
+   The maths goes through sh4der_core.h (SH4ZAM). */
 
 #ifndef SH4DER_AOMESH_H
 #define SH4DER_AOMESH_H
@@ -183,7 +197,7 @@ static inline int sh4der_aomesh_need(const sh4der_aomesh_tris_t *m, const sh4der
 
 /* A ray against a triangle, both sides: the distance, or a negative number for none within (1e-4, reach). The edge
    tests are on the numerators against det (no reciprocal, so its error cannot move a ray across a shared edge; the
-   numerators' own rounding still can: the two host paths differ at 6 bytes); the reciprocal is taken only for a triangle that passed them, for t (*recips counts it). */
+   numerators' own rounding still can: the two host paths differ on some bytes); the reciprocal is taken only for a triangle that passed them, for t (*recips counts it). */
 static inline float sh4der_aomesh_tri_(const float o[3], const float d[3], const float a[3], const float b[3], const float c[3], float reach,
                                        uint32_t *recips) {
     const float e1[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] }, e2[3] = { c[0] - a[0], c[1] - a[1], c[2] - a[2] };

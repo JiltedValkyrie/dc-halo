@@ -108,6 +108,8 @@ $(BENCH_STAMP): FORCE
 	@echo "$(SHADOW_BENCH)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o: EXTRA_CFLAGS += -DDEV_OVERLAYS=$(DEV_OVERLAYS)
+build/bipmove.o: EXTRA_CFLAGS += -DDEV_OVERLAYS=$(DEV_OVERLAYS)
+build/bipmove.o: $(SERIAL_STAMP)
 build/level.o: $(BENCH_STAMP)
 build/level.o: EXTRA_CFLAGS += -DSHADOW_BENCH=$(SHADOW_BENCH)
 

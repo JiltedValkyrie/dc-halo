@@ -1,20 +1,27 @@
-/* SH4DER-PVR: the effects on screen by their usual names, and how each is done: the label line
+/*
+   ███████╗██╗  ██╗██╗      █████╗ ██████╗ ███████╗██╗
+   ██╔════╝╚██╗██╔╝██║     ██╔══██╗██╔══██╗██╔════╝██║
+   █████╗   ╚███╔╝ ██║     ███████║██████╔╝█████╗  ██║
+   ██╔══╝   ██╔██╗ ██║     ██╔══██║██╔══██╗██╔══╝  ██║
+   ██║     ██╔╝ ██╗███████╗██║  ██║██████╔╝███████╗███████╗
+   ╚═╝     ╚═╝  ╚═╝╚══════╝╚═╝  ╚═╝╚═════╝ ╚══════╝╚══════╝
+
+   SH4DER-PVR: the effects on screen by their usual names, and how each is done: the label line
 
    include/sh4der_fxlabel.h
    Copyright (c) 2026 Jilted Valkyrie. See ../LICENSE.
 
-   RECOMMENDED (console: VID-016 in wiki/hardware/ledger-video.md; wiki/effects/fxlabel.md)
-   Cost:       none at run time: a table is formatted when the page or the view changes its mode. RAM: a text of 3 x 65 B, 16 spans
-               of 3 B and the item list, about 0.3 KB. No VRAM. A live view's two lines are drawn by the program (512 x 16 blended
-               pixels of fill: OFF in the measured stages).
+   Measurements and recommended settings: wiki/effects/fxlabel.md
+   Cost:       none at run time: a table is formatted when the page or the view changes its mode. RAM: the text and the item list.
+               No VRAM. A live view's two lines are drawn by the program (off in the measured stages).
    Start with: one table entry a line of each effect the program uses; the result page's label line is the same table.
-   Status:     MEASURED on the console (VID-016): the labels on every page of eight programs on three discs, off in every measured
-               stage, clear of the graph titles. Host: the rules and every program's table (test/fxlabel_test.c, demo/psm/test/fx_tables_test.c).
+   Status:     MEASURED on the console: the labels on the result pages, clear of the graph titles. Host: the rules and every
+               program's table (test/fxlabel_test.c, demo/psm/test/fx_tables_test.c).
    Do:         say what is true, by the rules below: who and when are read from the code.
    Do not:     shorten a name to fit. A table that does not fit says so (fits = 0) and the program changes the table.
-   Maturity:   ALPHA v0.4 (Scholar) / v0.5 (Parity), as in wiki/status/maturity.md
+   Maturity:   ALPHA v0.4 / v0.5, as in wiki/status/maturity.md
 
-   The names are the label kit's own (fx_*, FX_*). demo/psm/psm_effects.h is a forward at the old path.
+   The names are the label kit's own (fx_*, FX_*).
 
    Every demo screen (a live view, a result page) says in small text which effects are in use, by the name the field
    knows them by, and how each is done here:
@@ -58,7 +65,7 @@
                    lines PG_TOP 2 (a live view never has more than two). Details are
                    left out (a page covers the whole run: every mode's entries, merged by name). The line is not in
                    the page's CRC.
-     live view     two lines, following the mode. OFF during measured autorun stages (a line of 512 x 16 blended
+     live view     two lines, following the mode. OFF during measured autorun stages (a line of blended
                    pixels is fill; the numbers stay comparable with runs before the labels), and a page line says so.
      hiding        each program names its own free chord in its controls; fx_hide_chord is the mechanism. Result
                    pages always show the line.

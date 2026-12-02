@@ -1,8 +1,17 @@
-/* SH4DER-PVR: time base
+/*
+   ████████╗██╗███╗   ███╗███████╗██████╗  █████╗ ███████╗███████╗
+   ╚══██╔══╝██║████╗ ████║██╔════╝██╔══██╗██╔══██╗██╔════╝██╔════╝
+      ██║   ██║██╔████╔██║█████╗  ██████╔╝███████║███████╗█████╗
+      ██║   ██║██║╚██╔╝██║██╔══╝  ██╔══██╗██╔══██║╚════██║██╔══╝
+      ██║   ██║██║ ╚═╝ ██║███████╗██████╔╝██║  ██║███████║███████╗
+      ╚═╝   ╚═╝╚═╝     ╚═╝╚══════╝╚═════╝ ╚═╝  ╚═╝╚══════╝╚══════╝
+
+   SH4DER-PVR: time base
 
    sh4der_timebase.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 
    The time-base model in this file is a port to C and single precision of parts of
    NTSCRT (https://github.com/finnmckenty/NTSCRT), port/engine/src/glitch/receiver.rs:
@@ -41,7 +50,7 @@
                about 4.2 KB of stack in sh4der_timebase_field; RAM 40 B and 4 B of state; VRAM 0 of its own (the
                frame texture is sh4der_ca.h's: 640 KB at 640 x 480). The screen pass through
                sh4der_ca_channel_rows is 4 vertices a mesh row a channel
-   Status:     ADVISED (no ledger row); host tested (test/timebase_test.c). To prove: the same shot with
+   Status:     ADVISED; host tested (test/timebase_test.c). To prove: the same shot with
                the bend on and off, frame, SH-4 and PVR time
    Do:         call sh4der_timebase_field once a displayed frame, fields in order, from the main thread; give
                sh4der_ca_channel_rows an overscan as large as the largest shift; keep the notice above and credit
@@ -91,12 +100,11 @@
     the settings, the seed and the field's number.
 
     Maths: SH4ZAM through sh4der_core.h (sine, logarithm, exponential, square
-    root, floor, multiply-add, divide); define SH4DER_CORE_NO_SH4ZAM for the
-    plain C path. By hand: the 64-bit integer hash, the integer line counts
+    root, floor, multiply-add, divide). By hand: the 64-bit integer hash, the integer line counts
     and the noise positions (commented where they stand; a 64-bit division
     twice a field, none a line).
 
-    Version: v0.1
+    Version and maturity: wiki/status/maturity.md
     The effect: the sideways tearing, weaving and hooking of a picture played
       from video tape.
     Typical use: a tape look for a cutscene, a security monitor, a flashback, a
@@ -179,7 +187,9 @@ static inline float sh4der_timebase_gauss_(uint64_t seed, uint64_t purpose, int6
 
     sh4der_sincos_(SH4DER_TIMEBASE_TAU * u2, &s, &c);
     (void)s;
-    return sh4der_sqrt_(-2.0f * sh4der_ln_(u1 > 1.0e-12f ? u1 : 1.0e-12f)) * c;
+    /* The root's argument is held at 0 or more: SH4ZAM's fast log reads ln(1) a little above 0, and a negative
+       argument to the root is NaN. */
+    return sh4der_sqrt_(shz_fmaxf(-2.0f * sh4der_ln_(u1 > 1.0e-12f ? u1 : 1.0e-12f), 0.0f)) * c;
 }
 
 /* Where a smooth noise stands on its lattice: the cell, how far into it, and the noise at the cell's two ends. The

@@ -1,8 +1,17 @@
-/* SH4DER-PVR: the holo effect
+/*
+   ██╗  ██╗ ██████╗ ██╗      ██████╗
+   ██║  ██║██╔═══██╗██║     ██╔═══██╗
+   ███████║██║   ██║██║     ██║   ██║
+   ██╔══██║██║   ██║██║     ██║   ██║
+   ██║  ██║╚██████╔╝███████╗╚██████╔╝
+   ╚═╝  ╚═╝ ╚═════╝ ╚══════╝ ╚═════╝
+
+   SH4DER-PVR: the holo effect
 
    sh4der_holo.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_holo.h
@@ -26,9 +35,9 @@
     then sh4der_holo_prepare with the breath, then sh4der_holo_shade or
     sh4der_holo_argb per vertex.
 
-    The falloff is SH4DOW-DC's column feather (sh4der_core.h).
+    The falloff is the column feather of the soft shadows (sh4der_core.h).
 
-    Version: v1.00
+    Version and maturity: wiki/status/maturity.md
     The effect: makes a translucent body look lit from inside. A soft light in
       the chest brightens as the body breathes in and dims as it breathes out,
       read from the body's own animation.
@@ -74,7 +83,7 @@ typedef struct sh4der_holo_params {
     float body;                 /**< \brief Level away from the core, 0..1. */
     float add;                  /**< \brief Level the core adds at full weight, 0..1. */
     float center[3];            /**< \brief Core centre, bind model space. */
-    float inner, outer;         /**< \brief Core feather (SH4DOW-DC's falloff). */
+    float inner, outer;         /**< \brief Core feather (the library's falloff). */
 } sh4der_holo_params_t;
 
 /** \brief One instance's frame: sh4der_holo_prepare()'s output. */

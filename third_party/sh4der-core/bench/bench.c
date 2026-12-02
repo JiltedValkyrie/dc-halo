@@ -1,4 +1,4 @@
-/* SH4DOW-DC
+/* Dreamcast timing of the soft character shadows' three vertex loops
 
    bench/bench.c
    Dreamcast timing of the three vertex loops on one scene: six figures of 14
@@ -10,15 +10,12 @@
      packed   sh4dow_ball_pack() per bone (empty and solid bones skip the vertices),
               FTRV + sh4dow_strength_packed() per vertex
 
-   and each fast loop's largest difference from every. Built with
-   SH4DOW_DC_NO_SH4ZAM it runs on a host (sh4dow_project() for the FTRV) to
-   check the numbers; host times say nothing about the console.
+   and each fast loop's largest difference from every. Dreamcast only.
 */
 
 #include <stdio.h>
 #include "sh4dow_dc.h"
 
-#ifndef SH4DOW_DC_NO_SH4ZAM
 #include <kos.h>
 #include <dc/perfctr.h>
 
@@ -27,31 +24,6 @@ typedef shz_vec3_t proj_t;
 #define PROJ(fr, p)          shz_xmtrx_transform_point3(shz_vec3_init((p)[0], (p)[1], (p)[2]))
 #define PER_VERT(ns)         ((ns) / 5 / VERTS)   /* SH-4 cycles at 200 MHz */
 #define PER_VERT_UNIT        "cyc"
-#else
-#include <math.h>
-#include <time.h>
-
-typedef struct { float x, y, z; } proj_t;
-static proj_t proj_(const sh4dow_frame_t *fr, const float *p) {
-    float o[3];
-    proj_t q;
-
-    sh4dow_project(fr, p[0], p[1], p[2], o);
-    q.x = o[0]; q.y = o[1]; q.z = o[2];
-    return q;
-}
-#define PROJ_LOAD(fr)        ((void)(fr))
-#define PROJ(fr, p)          proj_(fr, p)
-#define PER_VERT(ns)         ((ns) / VERTS)
-#define PER_VERT_UNIT        "ns"
-
-static uint64_t perf_cntr_timer_ns(void) {
-    struct timespec t;
-
-    clock_gettime(CLOCK_MONOTONIC, &t);
-    return (uint64_t)t.tv_sec * 1000000000u + (uint64_t)t.tv_nsec;
-}
-#endif
 
 #define FIGS   6
 #define LIMBS  14
@@ -227,7 +199,6 @@ static void run_batch(void) {
     }
 }
 
-#ifndef SH4DOW_DC_NO_SH4ZAM
 /* A/B rows in one ELF, so code placement is the same for both: the bone loop with the transform only, the C side
    test and the assembly side test. Same shape as sh4dow_strength_packed_n(). */
 #define BONE_LOOP(name, BODY) BONE_LOOP2(name, BODY, (void)0)
@@ -280,7 +251,6 @@ static void run_ab(void) {
                 bone_fn(&frame[f], &pk, (const float (*)[3])xyz[i0], &out_ab[i0], VPB);
         }
 }
-#endif
 
 static uint64_t time_ns(void (*fn)(void)) {
     uint64_t t0, best = ~0ull;
@@ -315,10 +285,8 @@ int main(int argc, char **argv) {
     int i, shaded = 0;
 
     (void)argc; (void)argv;
-#ifndef SH4DOW_DC_NO_SH4ZAM
     if(!perf_cntr_timer_enabled())
         perf_cntr_timer_enable();
-#endif
     scene();
     prepare_all();
 
@@ -350,7 +318,6 @@ int main(int argc, char **argv) {
     snprintf(line[5], sizeof line[5], "packed skips: %u empty, %u solid bones of %d", skipped_empty, skipped_solid,
              FIGS * LIMBS);
 
-#ifndef SH4DOW_DC_NO_SH4ZAM
     {
         static const char *const name[] = { "ab pack only", "ab loop, no work", "ab xform only", "ab xform+pref",
                                             "ab C walk", "ab asm walk", "ab C+pref", "ab C+movca", "ab C+pref+movca" };
@@ -368,16 +335,11 @@ int main(int argc, char **argv) {
                    (unsigned long)PER_VERT(t), k >= 4 ? (double)worst(out_every, out_ab) : 0.0);
         }
     }
-#endif
     for(i = 0; i < 8; i++) {
         printf("%s\n", line[i]);
-#ifndef SH4DOW_DC_NO_SH4ZAM
         bfont_draw_str_vram_fmt(24, 40 + i * 30, true, "%s", line[i]);
-#endif
     }
-#ifndef SH4DOW_DC_NO_SH4ZAM
     for(;;)
         thd_sleep(1000);
-#endif
     return 0;
 }

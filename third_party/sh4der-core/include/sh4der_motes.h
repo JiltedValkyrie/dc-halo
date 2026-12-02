@@ -1,8 +1,17 @@
-/* SH4DER-PVR: motes (a steady field of drifting specks of light in the air)
+/*
+   ███╗   ███╗ ██████╗ ████████╗███████╗███████╗
+   ████╗ ████║██╔═══██╗╚══██╔══╝██╔════╝██╔════╝
+   ██╔████╔██║██║   ██║   ██║   █████╗  ███████╗
+   ██║╚██╔╝██║██║   ██║   ██║   ██╔══╝  ╚════██║
+   ██║ ╚═╝ ██║╚██████╔╝   ██║   ███████╗███████║
+   ╚═╝     ╚═╝ ╚═════╝    ╚═╝   ╚══════╝╚══════╝
+
+   SH4DER-PVR: motes (a steady field of drifting specks of light in the air)
 
    sh4der_motes.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_motes.h
@@ -34,7 +43,7 @@
     params 136 B; one emitter 16 B. VRAM: 512 B (the mask, optional). Sound RAM 0. SH4ZAM through sh4der_core.h.
     Floats and integers live in structs the caller owns, 4-byte aligned; nothing casts a byte pointer.
 
-    Version: v0.10
+    Version and maturity: wiki/status/maturity.md
     The effect: a steady drift of embers, dust or ash fixed in the world, hard and small.
     Developed for: embers over a burning deck.
     Use it for: embers, dust in a shaft, pollen, snow, ash, falling sparks, floating seeds.

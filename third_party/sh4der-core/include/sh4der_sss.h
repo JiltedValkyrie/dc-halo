@@ -1,8 +1,28 @@
-/* SH4DER-PVR: back-lit transmission (a sub-surface scattering stand-in)
+/*
+   ███████╗██╗   ██╗██████╗       ███████╗██╗   ██╗██████╗ ███████╗ █████╗  ██████╗███████╗
+   ██╔════╝██║   ██║██╔══██╗      ██╔════╝██║   ██║██╔══██╗██╔════╝██╔══██╗██╔════╝██╔════╝
+   ███████╗██║   ██║██████╔╝█████╗███████╗██║   ██║██████╔╝█████╗  ███████║██║     █████╗
+   ╚════██║██║   ██║██╔══██╗╚════╝╚════██║██║   ██║██╔══██╗██╔══╝  ██╔══██║██║     ██╔══╝
+   ███████║╚██████╔╝██████╔╝      ███████║╚██████╔╝██║  ██║██║     ██║  ██║╚██████╗███████╗
+   ╚══════╝ ╚═════╝ ╚═════╝       ╚══════╝ ╚═════╝ ╚═╝  ╚═╝╚═╝     ╚═╝  ╚═╝ ╚═════╝╚══════╝
+   ███████╗ ██████╗ █████╗ ████████╗████████╗███████╗██████╗ ██╗███╗   ██╗ ██████╗
+   ██╔════╝██╔════╝██╔══██╗╚══██╔══╝╚══██╔══╝██╔════╝██╔══██╗██║████╗  ██║██╔════╝
+   ███████╗██║     ███████║   ██║      ██║   █████╗  ██████╔╝██║██╔██╗ ██║██║  ███╗
+   ╚════██║██║     ██╔══██║   ██║      ██║   ██╔══╝  ██╔══██╗██║██║╚██╗██║██║   ██║
+   ███████║╚██████╗██║  ██║   ██║      ██║   ███████╗██║  ██║██║██║ ╚████║╚██████╔╝
+   ╚══════╝ ╚═════╝╚═╝  ╚═╝   ╚═╝      ╚═╝   ╚══════╝╚═╝  ╚═╝╚═╝╚═╝  ╚═══╝ ╚═════╝
+
+   SH4DER-PVR: back-lit transmission (a sub-surface scattering stand-in)
 
    sh4der_sss.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
+
+   STATIC LIGHT: this names a light (its direction, each frame). A light that moves changes only this loop's input (the
+   thickness bake does not follow it), but a visibility term from a shadow map is made again with the map. A light fixed at build time avoids this.
+   wiki/methods/static-lights.md
+   Measurements and recommended settings: wiki/effects/sss.md
 */
 
 /** \file    sh4der_sss.h
@@ -30,13 +50,12 @@
 
     Drawn: nothing by itself. Put the RGB in the PVR offset colour (the specular add of a
     textured header, pvr_poly_cxt_t gen.specular = 1) or add it to the vertex colour.
-    Cost: VRAM 0, AICA 0, RAM: the 40-byte parameter block. CPU per vertex: two 3-term dots
+    Cost: VRAM 0, AICA 0, RAM: the parameter block. CPU per vertex: two 3-term dots
     (one with distortion 0), three exp (SH4ZAM shz_expf), about 12 FMAC / multiplies.
 
-    No allocation, no globals. SH4ZAM for all maths (sh4der_core helpers); define
-    SH4DER_CORE_NO_SH4ZAM for the plain C path.
+    No allocation, no globals. SH4ZAM for all maths (sh4der_core helpers).
 
-    Version: v0.50
+    Version and maturity: wiki/status/maturity.md
     The effect: thin edges glow in the light's colour; as the path through the material grows,
       the channels with the larger absorption die out first (with a large red absorption the
       light turns blue-green, as in deep water).

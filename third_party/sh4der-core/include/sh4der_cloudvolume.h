@@ -1,8 +1,17 @@
-/* SH4DER-PVR: a cloud deck you fly through, marched on the CPU into a small buffer
+/*
+    ██████╗██╗      ██████╗ ██╗   ██╗██████╗ ██╗   ██╗ ██████╗ ██╗     ██╗   ██╗███╗   ███╗███████╗
+   ██╔════╝██║     ██╔═══██╗██║   ██║██╔══██╗██║   ██║██╔═══██╗██║     ██║   ██║████╗ ████║██╔════╝
+   ██║     ██║     ██║   ██║██║   ██║██║  ██║██║   ██║██║   ██║██║     ██║   ██║██╔████╔██║█████╗
+   ██║     ██║     ██║   ██║██║   ██║██║  ██║╚██╗ ██╔╝██║   ██║██║     ██║   ██║██║╚██╔╝██║██╔══╝
+   ╚██████╗███████╗╚██████╔╝╚██████╔╝██████╔╝ ╚████╔╝ ╚██████╔╝███████╗╚██████╔╝██║ ╚═╝ ██║███████╗
+    ╚═════╝╚══════╝ ╚═════╝  ╚═════╝ ╚═════╝   ╚═══╝   ╚═════╝ ╚══════╝ ╚═════╝ ╚═╝     ╚═╝╚══════╝
+
+   SH4DER-PVR: a cloud deck you fly through, marched on the CPU into a small buffer
 
    sh4der_cloudvolume.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_cloudvolume.h
@@ -11,13 +20,11 @@
              own sky.
 
     Cost first (ESTIMATE from instruction counts, not measured on a console). RAM: the maps
-    (sh4der_cloudvolume_maps_t, 66,560 B: a 128 x 128 cover map at 16 bits, a 32 x 32 x 32
-    noise volume at 8 and a 32 x 32 map of the highest tops), the frame block (1,072 B), and the caller's buffers: one shade byte
-    and one alpha byte a buffer pixel (24 KB at 128 x 96). Video memory: the caller's texture,
-    one byte a pixel as a palette index (16 KB for a 128 x 128 texture) or two for RGB565.
-    CPU: about 16 cycles for a sample in empty air, 42 for one that reads the cover map, 38
-    more when it finds cloud, 52 a noise octave; the march counts its rays, samples, skips, hits
-    and noise reads (sh4der_cloudvolume_frame_t counters), so a client
+    (sh4der_cloudvolume_maps_t: a 128 x 128 cover map at 16 bits, a 32 x 32 x 32 noise volume at 8 and a 32 x 32 map of the
+    highest tops), the frame block, and the caller's buffers: one shade byte and one alpha byte a buffer pixel. Video memory:
+    the caller's texture, one byte a pixel as a palette index or two for RGB565.
+    Measurements and recommended settings: wiki/effects/cloudvolume.md
+    CPU: the march counts its rays, samples, skips, hits and noise reads (sh4der_cloudvolume_frame_t counters), so a client
     shows the real numbers. PVR: one blended full-screen quad. Audio: nothing.
 
     The volume. A slab of air between `base_y` and `base_y + thickness`. A tiling cover map says
@@ -48,8 +55,7 @@
     What it is not: one slab (no tower above its top), no sorting against scene objects (the
     quad is a backdrop), no multiple scattering solve.
 
-    No allocation, no globals. Floats through sh4der_core.h (SH4ZAM, or plain C with
-    SH4DER_CORE_NO_SH4ZAM). By hand: the integer hash, the fixed-point map reads and the byte
+    No allocation, no globals. Floats through sh4der_core.h (SH4ZAM). By hand: the integer hash, the fixed-point map reads and the byte
     compositing (SH4ZAM has no integer raster routines); the exponential tables as running
     products and the step growth as a Newton root (shz_expf and shz_powf are within 3 %, too
     coarse for a table that must start at exactly 1).
@@ -57,7 +63,7 @@
     Technique references (ideas only, no code): Ikits, Kniss, Lefohn, Hansen, "Volume Rendering
     Techniques", GPU Gems ch. 39 (front-to-back compositing, opacity correction, noise volumes).
 
-    Version: v0.50 (host prototype and Dreamcast demo; the console look is her check)
+    Version and maturity: wiki/status/maturity.md
     The effect: a sunlit cumulus deck seen from a camera flying over and through it.
     Typical use: a sky fly-through; a backdrop of moving cloud behind a scene.
 
@@ -101,7 +107,7 @@ extern "C" {
 #define SH4DER_CLOUDVOLUME_STOP       0.03f    /**< \brief The march stops when this share of the light still comes through. */
 /** @} */
 
-/** \brief The maps: 66,560 B, the caller's (static or aligned storage). */
+/** \brief The maps, the caller's (static or aligned storage). */
 typedef struct sh4der_cloudvolume_maps {
     uint16_t cover[SH4DER_CLOUDVOLUME_MAP * SH4DER_CLOUDVOLUME_MAP];   /**< \brief Low byte: cloud height 0 .. 255. High byte: shadow height (the bake). */
     uint8_t noise[SH4DER_CLOUDVOLUME_NOISE * SH4DER_CLOUDVOLUME_NOISE * SH4DER_CLOUDVOLUME_NOISE];   /**< \brief Erosion noise. */
@@ -138,7 +144,7 @@ typedef struct sh4der_cloudvolume_view {
     float tan_y;            /**< \brief The same, vertical. */
 } sh4der_cloudvolume_view_t;
 
-/** \brief One frame's numbers, from sh4der_cloudvolume_prepare. 1,072 B. */
+/** \brief One frame's numbers, from sh4der_cloudvolume_prepare. */
 typedef struct sh4der_cloudvolume_frame {
     float o[3];             /* eye in texel units; y above the slab base */
     float fwd[3], right[3], up[3];
@@ -166,15 +172,11 @@ typedef struct sh4der_cloudvolume_frame {
     uint32_t samples;       /**< \brief Counter: density reads that went to the cover map (light samples included). */
     uint32_t skips;         /**< \brief Counter: density reads answered by the coarse map alone (empty air). */
     uint32_t hits;          /**< \brief Counter: march samples that found cloud (lit and composited). */
-    uint32_t noise_reads;   /**< \brief Counter: noise volume reads (8 bytes each). */
+    uint32_t noise_reads;   /**< \brief Counter: noise volume reads. */
 } sh4der_cloudvolume_frame_t;
 
-/* square root (SH4ZAM, or plain C) */
-#ifndef SH4DER_CORE_NO_SH4ZAM
+/* square root (SH4ZAM) */
 static inline float sh4der_cloudvolume_sqrt_(float x) { return shz_sqrtf(x); }
-#else
-static inline float sh4der_cloudvolume_sqrt_(float x) { return sqrtf(x); }
-#endif
 
 /* The m-th root of g (g > 1, m 1 .. 63): Newton's method from 1 + ln(g) / m, the power by repeated multiply. Six rounds
    are exact to a float's last digits for the roots used here. (shz_powf and shz_expf are within 3 %: fine for a
@@ -730,7 +732,7 @@ static inline unsigned sh4der_cloudvolume_march(const sh4der_cloudvolume_maps_t 
 
 /** \brief Softens a marched buffer into `out_shade` / `out_alpha` (w x h bytes each, not the inputs): weights 1 2 1 across
     and down, the shade weighted by the alpha so clear pixels lend no colour. It removes the 2 x 2 start pattern of the
-    jitter and the checkerboard a spread leaves. About 30 cycles a pixel (ESTIMATE). Returns 1, or 0 for a bad argument. */
+    jitter and the checkerboard a spread leaves. Returns 1, or 0 for a bad argument. */
 static inline int sh4der_cloudvolume_smooth(const uint8_t *shade, const uint8_t *alpha, unsigned w, unsigned h, uint8_t *out_shade, uint8_t *out_alpha) {
     unsigned x, y;
 

@@ -1,4 +1,4 @@
-/* SH4DOW-DC
+/* Host test of the foot cones
 
    foot_test.c
    Copyright (C) 2026 Jilted Valkyrie

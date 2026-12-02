@@ -1,6 +1,14 @@
-/* SH4DER-PVR: reusable directional-wave water and Fresnel; crest transmission via sh4der_sss.h.
+/*
+   ██╗    ██╗ █████╗ ████████╗███████╗██████╗
+   ██║    ██║██╔══██╗╚══██╔══╝██╔════╝██╔══██╗
+   ██║ █╗ ██║███████║   ██║   █████╗  ██████╔╝
+   ██║███╗██║██╔══██║   ██║   ██╔══╝  ██╔══██╗
+   ╚███╔███╔╝██║  ██║   ██║   ███████╗██║  ██║
+    ╚══╝╚══╝ ╚═╝  ╚═╝   ╚═╝   ╚══════╝╚═╝  ╚═╝
+
+   SH4DER-PVR: reusable directional-wave water and Fresnel; crest transmission via sh4der_sss.h.
  * Copyright (c) 2026 Jilted Valkyrie. See ../LICENSE.
- * SH4ZAM for all math on Dreamcast; core's plain-C mirror for host checks.
+ * SH4ZAM for all math.
  *
  * What it is: the maths of an ocean or pond surface, header only, no allocation, no globals, no PVR calls. A surface is
  * a sum of directional sine waves. For any point (x, z) at a time you get the surface height and its slope, from which
@@ -41,13 +49,9 @@ typedef struct {
 static inline float sh4der_water_exp(float x) {
     return sh4der_sss_exp_(x);
 }
-/* x to the fifth power (the Schlick Fresnel exponent): SH4ZAM's integer power on the Dreamcast, powf on the host. */
+/* x to the fifth power (the Schlick Fresnel exponent): SH4ZAM's integer power. */
 static inline float sh4der_water_pow5(float x) {
-#ifndef SH4DER_CORE_NO_SH4ZAM
     return shz_powif(x, 5);
-#else
-    return powf(x, 5);
-#endif
 }
 /* Sums count waves at the point (x, z) at time `time` (seconds) and returns the height and slopes there.
  * waves: the wave table; count: its length (0 gives a flat surface). x, z: world position in the surface plane.
@@ -98,13 +102,8 @@ static inline void sh4der_water_normal(sh4der_water_surface_t s, float n[3]) {
 /* The direction in which the eye sees the reflection: r (unit) is the view ray mirrored about the surface normal, the
  * direction to look up in the sky. n: unit normal; view: unit, pointing from the surface to the eye. */
 static inline void sh4der_water_reflect(const float n[3], const float view[3], float r[3]) {
-#ifndef SH4DER_CORE_NO_SH4ZAM
     const shz_vec3_t o = shz_vec3_reflect(shz_vec3_init(-view[0],-view[1],-view[2]), shz_vec3_init(n[0],n[1],n[2]));
     r[0] = o.x; r[1] = o.y; r[2] = o.z;
-#else
-    const float d = n[0]*view[0]+n[1]*view[1]+n[2]*view[2];
-    unsigned i; for (i=0; i<3; ++i) r[i] = 2*d*n[i]-view[i];
-#endif
 }
 /* Colours the light that enters the water: incident (RGB 0..1) loses each channel by exp(-absorption x path), so a larger
  * absorption (per world unit) or a longer path (world units) leaves less of that channel. No scattering, no back-light

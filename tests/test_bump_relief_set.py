@@ -22,8 +22,8 @@ CONVERT = (ROOT / "tools" / "assets" / "convert_bitmaps.py").read_text(encoding=
 def swap_pin(level):
     """The material base map takes the original relief entry while the Bump row is OFF, on a listed map only, never a missing entry."""
     i = level.index("material_texture[i] = materials[i].base == 0xFFFFFFFFu ? -1 : find_entry(materials[i].base, 0);")
-    body = level[i:i + 700]
-    return all(x in body for x in ("#if TORCH_BUMP", "!torch_normal", "torch_bump_listed(map_current())", "find_entry(materials[i].base, RELIEF_LEGACY_DATA_INDEX)", "if (original >= 0)"))
+    body = level[i:i + 1400]
+    return all(x in body for x in ("#if TORCH_BUMP", "torch_bump_listed(map_current())", "find_entry(materials[i].base, RELIEF_LEGACY_DATA_INDEX)", "if (original >= 0 && !torch_normal) material_texture[i] = original;"))
 
 
 class DataIndex(unittest.TestCase):
@@ -42,9 +42,9 @@ class Game(unittest.TestCase):
         self.assertTrue(swap_pin(LEVEL))
 
     def test_the_swap_follows_the_row_not_the_map_alone(self):
-        self.assertFalse(swap_pin(LEVEL.replace("!torch_normal && ", "")))   # mutation: Bump ON would draw the original too
+        self.assertFalse(swap_pin(LEVEL.replace(" && !torch_normal)", ")")))   # mutation: Bump ON would draw the original too
         self.assertFalse(swap_pin(LEVEL.replace("torch_bump_listed(map_current())", "1")))   # mutation: every map would look the entry up
-        self.assertFalse(swap_pin(LEVEL.replace("if (original >= 0)", "if (1)")))   # mutation: a missing entry would zero the texture
+        self.assertFalse(swap_pin(LEVEL.replace("if (original >= 0 && !torch_normal)", "if (!torch_normal)")))   # mutation: a missing entry would zero the texture
 
     def test_one_regular_dot3_pass_c_is_gone(self):
         # b27: the multi-pass engine is back (F-TORCH-C-DEBUG, her order 2026-11-30: the release NORMAL MAPS list, c20), only under TORCH_C; the old demo names stay gone
@@ -86,7 +86,25 @@ class Bake(unittest.TestCase):
 
     def test_every_listed_map_keeps_the_relief_and_is_a_campaign_map(self):
         self.assertEqual(set(torch_bump.MAPS), set(mr.CAMPAIGN_MAPS))
-        self.assertTrue(all(m == "layers" for m in torch_bump.MODES.values()))
+        self.assertTrue(all(m == "layers" for m in torch_bump.MODES.values()))   # #490 step 1 undone (her 2026-12-01: the b23 soft relief under the live map)
+
+
+class NmapRow(unittest.TestCase):
+    """#490: one NMAP load row a load (bases clean / relief-only / mode), the per base rows FULL only and capped."""
+
+    def test_load_row(self):
+        self.assertIn('printf("NMAP load: bases clean %u, relief-only %u, mode %s\\n", nmap_clean, nmap_relief, !torch_bump_map ? "off" : nmap_multi ? "multipass" : "dot3");', LEVEL)
+        self.assertIn("if (serial_verbose && nmap_rows < NMAP_BASE_ROWS) { nmap_rows++;", LEVEL)   # FULL only twice over: the guard and serial_tier.h
+        self.assertIn("#define NMAP_BASE_ROWS 40u", LEVEL)
+        tier = (ROOT / "src" / "serial_tier.h").read_text(encoding="utf-8")
+        self.assertIn('"NMAP base"', tier)
+        self.assertNotIn('"NMAP load', tier)   # the load row stays on the cable in QUIET
+
+    def test_z_step_under_one_rung(self):
+        step = float(re.search(r"#define TORCH_C_Z_STEP ([0-9.e-]+)f", LEVEL).group(1))
+        env = (ROOT / "src" / "env_reflect.h").read_text(encoding="utf-8")
+        rung = float(re.search(r"#define BSP_LAYER_Z_BIAS ([0-9.]+)f", env).group(1)) - 1.0
+        self.assertLess(7 * step, rung)   # eight passes: seven steps from the first, under one rung (1.2e-6)
 
 
 if __name__ == "__main__":

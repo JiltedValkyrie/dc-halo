@@ -1,8 +1,17 @@
-/* SH4DER-PVR: the frame read
+/*
+   ███████╗██████╗  █████╗ ███╗   ███╗███████╗
+   ██╔════╝██╔══██╗██╔══██╗████╗ ████║██╔════╝
+   █████╗  ██████╔╝███████║██╔████╔██║█████╗
+   ██╔══╝  ██╔══██╗██╔══██║██║╚██╔╝██║██╔══╝
+   ██║     ██║  ██║██║  ██║██║ ╚═╝ ██║███████╗
+   ╚═╝     ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝╚══════╝
+
+   SH4DER-PVR: the frame read
 
    sh4der_frame.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_frame.h
@@ -34,7 +43,7 @@
     sh4der_frame_degain takes a gain off a grid (the glow wants the scene, not
     the scene times the eye). sh4der_frame_hot is the sun's "looked at" term.
 
-    Version: v0.50
+    Version and maturity: wiki/status/maturity.md
     The effect: lets a program see its own finished picture. The frame on
       screen is read back on a small grid, and every frame carries a small mark
       so a read knows which frame it saw.

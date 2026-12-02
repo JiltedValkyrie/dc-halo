@@ -1,4 +1,12 @@
-/* SH4DER-PVR: the logic of a menu, with nothing drawn: a list with headings, tabs, a scrolled text, a held button, a
+/*
+   ███╗   ███╗███████╗███╗   ██╗██╗   ██╗
+   ████╗ ████║██╔════╝████╗  ██║██║   ██║
+   ██╔████╔██║█████╗  ██╔██╗ ██║██║   ██║
+   ██║╚██╔╝██║██╔══╝  ██║╚██╗██║██║   ██║
+   ██║ ╚═╝ ██║███████╗██║ ╚████║╚██████╔╝
+   ╚═╝     ╚═╝╚══════╝╚═╝  ╚═══╝ ╚═════╝
+
+   SH4DER-PVR: the logic of a menu, with nothing drawn: a list with headings, tabs, a scrolled text, a held button, a
    place that fits in one word
 
    include/sh4der_menu.h
@@ -10,10 +18,10 @@
    drawing, no pad read and no clock of its own: the caller hands over what the pad says and what time it is, and
    draws what the state says. So a host test runs all of it (test/menu_test.c).
 
-   RECOMMENDED (no console run of this file: NOT RUN; nothing here is measured; wiki/effects/menu.md)
-   Cost:       RAM: 4 bytes a row of a list (the caller's array), 20 bytes for the menu's state, 6 for a scroll, 16
-               for a hold, 8 for a repeat. VRAM 0. No frame cost of its own: every call is a few compares; the
-               scroll bar's place takes two integer divides, once a redraw. NOT MEASURED on the SH-4.
+   Measurements and recommended settings: wiki/effects/menu.md
+   Cost:       RAM: a few bytes a row of a list (the caller's array), and the menu's state, a scroll, a hold and a repeat.
+               VRAM 0. No frame cost of its own: every call is a few compares; the scroll bar's place takes two integer divides,
+               once a redraw. NOT MEASURED on the SH-4.
    Start with: SH4DER_MENU_HOLD_MS 2000, SH4DER_MENU_REPEAT_FIRST_MS 300, SH4DER_MENU_REPEAT_MS 80,
                SH4DER_MENU_STICK_DEAD 40 (README "Menu tuning")
    Status:     PROTOTYPE v0.1: host tested (test/menu_test.c); the console NOT RUN

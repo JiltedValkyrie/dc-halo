@@ -64,7 +64,7 @@ class Wiring(unittest.TestCase):
     def test_physdiag_line(self):
         fn = body(self.level, "static void physdiag_frame(int fresh) {")
         self.assertIn('"PHYSDIAG map %d cinema %d %s | mover resets/fr %.2f player steps/fr %.2f moves/fr %.2f\\n"', fn)
-        self.assertIn("if (CAMDIAG || show_stats >= 2)", fn)   # the CAMDIAG tick's gate: VERBOSE or higher
+        self.assertIn("if (DEV_OVERLAYS && (CAMDIAG || show_stats >= 2))", fn)   # the CAMDIAG tick's gate: VERBOSE or higher
         self.assertIn("physdiag_frame(since_start == 1);", body(self.level, "static int camdiag_frame(uint64_t frame_us) {"))
 
     def test_docs_name_the_real_function_and_count(self):

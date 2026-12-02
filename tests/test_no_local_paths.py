@@ -18,6 +18,7 @@ PATTERNS = (
     ("drive scratch path", re.compile(r"(?<![A-Za-z])[A-Za-z]:[/\\]+(?:tm[p]\b|halo_scratc[h]|halo_recover[y]|dc-halo-tm[p]|hdce_releas[e]|dc-ou[t]\b|User[s][/\\]+jilt[e])",
                                       re.I)),
     ("msys workspace path", re.compile(r"/d/Workspac[e]")),
+    ("scratch root or clone path", re.compile(r"(?<![A-Za-z])(?:[A-Za-z]:[/\\]+|/[a-z]/)(?:dc[e][/\\]+build|de[v][/\\]+dc-halo)\b", re.I)),   # the session scratch root and the clone (Lead 2026-12-01: a tracker row held one; use <scratch>)
 )
 ALLOW = []   # [("path/in/repo", "why"), ...]
 SKIP_PREFIXES = ("third_party/",)
@@ -59,10 +60,11 @@ class NoLocalPathTests(unittest.TestCase):
     def test_the_patterns_still_catch_samples(self):
         """Synthetic samples, built by joining so they are not themselves a hit."""
         samples = ["X:/Workspace-" + "Claude/x", "C:\\Users\\" + "jil" + "te\\x", "D:/" + "tmp/patches", "J:\\" + "halo_scratch", "C:/" + "halo_recovery",
-                   "D:/" + "dc-halo-tmp/lead", "D:\\" + "hdce_release", "E:/" + "dc-out", "/d/" + "Workspace/x"]
+                   "D:/" + "dc-halo-tmp/lead", "D:\\" + "hdce_release", "E:/" + "dc-out", "/d/" + "Workspace/x",
+                   "J:/" + "dce/build/cortana/x.json", "D:\\" + "dce\\build\\lead", "/j/" + "dce/build/x", "J:\\" + "dev\\dc-halo\\src", "/j/" + "dev/dc-halo"]
         for s in samples:
             self.assertTrue(any(rx.search(s) for _, rx in PATTERNS), s)
-        for s in ("JiltedValkyrie", "Jilted Valkyrie", "jiltedvalkyrie@example", "C:/msys64/mingw64/bin", "a:\\n", "out/tmp"):
+        for s in ("JiltedValkyrie", "Jilted Valkyrie", "jiltedvalkyrie@example", "C:/msys64/mingw64/bin", "a:\\n", "out/tmp", "<scratch>/dce/build", "tools/dce/build_x.py"):
             self.assertFalse(any(rx.search(s) for _, rx in PATTERNS), s)
 
 

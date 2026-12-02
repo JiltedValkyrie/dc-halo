@@ -5146,12 +5146,12 @@
    "tr": "Κώνοι ποδιών έως 61 m, έως 8 ανά χαρακτήρα."
   },
   {
-   "text": "Foot cones; in cutscenes characters softly shade their own bodies.",
-   "tr": "Κώνοι ποδιών. Στις σκηνές οι χαρακτήρες σκιάζουν απαλά το σώμα τους."
+   "text": "Character torso and limbs receive soft self-shadowing that appear in cutscenes. All characters receive FAIRY shadows in addition.",
+   "tr": "Ο κορμός και τα άκρα των χαρακτήρων δέχονται απαλή αυτοσκίαση που εμφανίζεται στις σκηνές. Όλοι οι χαρακτήρες δέχονται επιπλέον σκιές ΝΕΡΑΙΔΑ."
   },
   {
-   "text": "Foot cones; the nearest few shade their own bodies, in play too.",
-   "tr": "Κώνοι ποδιών. Οι πιο κοντινοί σκιάζουν το σώμα τους, και στο παιχνίδι."
+   "text": "Character torso and limbs receive soft self-shadowing that appear in cutscenes and in-game for the nearest four actors. All characters receive FAIRY shadows in addition.",
+   "tr": "Ο κορμός και τα άκρα των χαρακτήρων δέχονται απαλή αυτοσκίαση που εμφανίζεται στις σκηνές και στο παιχνίδι για τους τέσσερις πιο κοντινούς. Όλοι οι χαρακτήρες δέχονται επιπλέον σκιές ΝΕΡΑΙΔΑ."
   },
   {
    "text": "Foot mobile.",
@@ -9174,12 +9174,8 @@
    "tr": "ΑΠΟΣΤΑΣΗ ΑΝΤΙΚΕΙΜΕΝΩΝ"
   },
   {
-   "text": "OBJECT LIGHTING",
-   "tr": "ΦΩΤΙΣΜΟΣ ΑΝΤΙΚΕΙΜΕΝΩΝ"
-  },
-  {
-   "text": "OBJECT SHADOWS",
-   "tr": "ΣΚΙΕΣ ΑΝΤΙΚΕΙΜΕΝΩΝ"
+   "text": "LIGHTING",
+   "tr": "ΦΩΤΙΣΜΟΣ"
   },
   {
    "text": "OBJECTIVE",
@@ -10691,12 +10687,20 @@
    "tr": "ROCKETS"
   },
   {
-   "text": "ROCKFORT (HIGH)",
-   "tr": "ROCKFORT (HIGH)"
+   "text": "ROCKFORT HIGH",
+   "tr": "ROCKFORT HIGH"
   },
   {
-   "text": "ROCKFORT (LOW)",
-   "tr": "ROCKFORT (LOW)"
+   "text": "SHADOW MAP LOW",
+   "tr": "SHADOW MAP LOW"
+  },
+  {
+   "text": "SHADOW MAP HIGH",
+   "tr": "SHADOW MAP HIGH"
+  },
+  {
+   "text": "ROCKFORT LOW",
+   "tr": "ROCKFORT LOW"
   },
   {
    "text": "ROLE: ",

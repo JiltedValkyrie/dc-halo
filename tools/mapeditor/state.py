@@ -1722,7 +1722,7 @@ class EditorState:
         if e is None:
             return "unknown item"
         if e.source != "cutscene":
-            return "Only people and things in a cutscene have this switch: gameplay lighting follows the OBJECT LIGHTING option."
+            return "Only people and things in a cutscene have this switch: gameplay lighting follows the LIGHTING option."
         if e.model_tag is None:
             return "It has no model, so nothing is lit."
         return None

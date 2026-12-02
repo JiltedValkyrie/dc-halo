@@ -1,7 +1,7 @@
 /* SH4DER-PVR: pvrx, a layer over KallistiOS's PVR driver: the Dreamcast side
 
    sh4der_pvrx.c
-   Version: v0.05
+   Version and maturity: wiki/status/maturity.md
    The effect: nothing on screen. Shorter frames where a render target pass is
      waited for, a copy of video memory in RAM, a flag when the tile
      accelerator ran out.
@@ -10,7 +10,8 @@
      reads a render target back, or wants to know that a frame overflowed.
 
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
    Runs on KallistiOS (the KallistiOS licence, see its own LICENSE); it needs a current one
    (written against 568c3404, 2026-10-11). Nothing of KallistiOS is copied or changed.
 */
@@ -30,9 +31,9 @@
 /* ---- 1. the polled waits ---------------------------------------------------------------------------------------------
    Source: demo/psm/patches/a3e_poll.diff (rd_evt, rd_hook, scene_finish_, wait_ready_, wait_done_), the count form of
    demo/psm/compare/c4_spike.c test 8b.
-   Ledger: PVR-117 (c4g, 60 frames, one run: frame 39,909 -> 23,264 us; each wait back 7 to 8 us after its interrupt,
-   against 2.9 to 9.9 ms asleep), errata K8. PVR-136: in the town the same code did not pay (the wait runs on one frame
-   in six) and one part got 2.8 ms slower (Q79, open).
+   Measured: 60 frames, one run: frame 39,909 -> 23,264 us; each wait back 7 to 8 us after its interrupt,
+   against 2.9 to 9.9 ms asleep. In the town the same code did not pay (the wait runs on one frame
+   in six), and one part got 2.8 ms slower (open).
    Replaces: pvr_wait_ready and pvr_wait_render_done, which sleep and wake on the 100 Hz tick.
    Fallback: not hooked, the render-done wait is KallistiOS's.
    Interrupts stay on: the spin reads a counter the handler writes. */
@@ -41,6 +42,7 @@ static asic_evt_handler_entry_t rd_prev;
 static volatile uint32_t rd_n;            /* render-done events seen */
 static uint32_t rd_want;                  /* scenes finished since the hook */
 static int rd_hooked;
+static int rd_wake;                       /* hook mode 2: also reschedule at once (thd_schedule), no polling */
 static unsigned long wait_timeouts;
 
 /* Measured: KallistiOS's handler first, then the count. Do not change without re-measuring. */
@@ -48,10 +50,13 @@ static void rd_evt(uint32_t code, void *data) {
     (void)data;
     if (rd_prev.hdl) rd_prev.hdl(code, rd_prev.data);
     rd_n++;
+    if (rd_wake) thd_schedule(true);        /* KallistiOS's handler woke the sleeper (genwait_wake_all) but does not reschedule here, so the wake waited for the next 10 ms tick; its ready-wait handler does reschedule (pvr_irq.c). PROTOTYPE, NOT RUN. */
 }
 
 int sh4der_pvrx_wait_hook(int on) {
+    rd_wake = on != 0;                       /* any hook is the woken wait */
     if (on && !rd_hooked) {
+        pvr_wait_render_done();           /* a render still in flight would fire the handler after the counters are zeroed: rd_n one ahead of rd_want for ever, the polled wait then returns at once and the backstop sleeps (found by reading waitpoll_spike's mode change, DERIVED, NOT run). Returns at once when idle. */
         rd_n = 0u; rd_want = 0u; wait_timeouts = 0ul;
         rd_prev = asic_evt_set_handler(ASIC_EVT_PVR_RENDERDONE_TSP, rd_evt, NULL);
         rd_hooked = rd_prev.hdl != NULL;
@@ -63,10 +68,20 @@ int sh4der_pvrx_wait_hook(int on) {
     return rd_hooked;
 }
 
-int sh4der_pvrx_scene_finish(void) {
-    const int r = pvr_scene_finish();
+static int scene_wrapped;                 /* 1 once the link-time wrap (src/sh4der_pvrx_wrap.c) has counted a scene */
 
+/* The wrap's count: every pvr_scene_finish in the program, plain or ours, comes here after the real one. */
+void sh4der_pvrx_scene_noted(void) {
+    scene_wrapped = 1;
     if (rd_hooked) rd_want++;
+}
+
+int sh4der_pvrx_wrapped(void) { return scene_wrapped; }
+
+int sh4der_pvrx_scene_finish(void) {
+    const int r = pvr_scene_finish();       /* with the wrap linked this is the wrapped call, which has counted the scene already */
+
+    if (rd_hooked && !scene_wrapped) rd_want++;
     return r;
 }
 
@@ -81,11 +96,19 @@ int sh4der_pvrx_wait_ready_poll(uint32_t timeout_us) {
 int sh4der_pvrx_wait_render_done_poll(uint32_t timeout_us) {
     uint64_t t0;
 
-    if (!rd_hooked) return pvr_wait_render_done();
+    if (!rd_hooked || rd_wake) return pvr_wait_render_done();   /* mode 2: a sleeping wait, woken at once by the handler */
     t0 = timer_us_gettime64();
     while (sh4der_pvrx_wait_behind(rd_n, rd_want))
         if (timer_us_gettime64() - t0 > timeout_us) { wait_timeouts++; rd_want = rd_n; return -1; }
     return 0;
+}
+
+int sh4der_pvrx_wait_idle(void) {
+    int r = pvr_wait_ready();           /* stays sleeping: a console stall separates ready from render-done */
+
+    if (sh4der_pvrx_wait_render_done_poll(SH4DER_PVRX_WAIT_US) < 0) r = -1;
+    if (pvr_wait_render_done() < 0) r = -1;   /* backstop: returns at once when idle (DERIVED from reading pvr_scene.c, NOT run) */
+    return r;
 }
 
 unsigned long sh4der_pvrx_wait_timeouts(void) { return wait_timeouts; }
@@ -93,10 +116,10 @@ unsigned long sh4der_pvrx_wait_timeouts(void) { return wait_timeouts; }
 /* ---- 2. video memory to RAM by PVR-DMA -------------------------------------------------------------------------------
    Source: demo/psm/bench/bench_h1.c (pd_start, pd_busy, pd_end), the same in demo/psm/compare/c4_spike.c with its test 7
    (t_dma: the end polled and by interrupt); demo/psm/spike/ab_spike.c for the 32-bit area form.
-   Ledger: BUS-020 (s2: both areas, 0 bytes wrong in 512 KB), BUS-021 (h2, ended by interrupt: 32 KB 869 us, 128 KB
-   3,461 us, 512 KB 13,742 us), BUS-051 and BUS-052 (c4 and c4b test 7: every copy right; 128 KB 3.4 to 4.0 ms,
-   512 KB 13.5 to 14.5 ms), BUS-026 (the end is ISTNRM bit 11, event 0x000b; KallistiOS's ASIC_EVT_PVR_DMA is another
-   DMA's). demo/psm/ROUTE_AB_NOTES.md is the reading behind it.
+   Measured: both areas, 0 bytes wrong in 512 KB; ended by interrupt: 32 KB 869 us, 128 KB
+   3,461 us, 512 KB 13,742 us; every copy right: 128 KB 3.4 to 4.0 ms,
+   512 KB 13.5 to 14.5 ms. The end is ISTNRM bit 11, event 0x000b; KallistiOS's ASIC_EVT_PVR_DMA is another
+   DMA's. demo/psm/ROUTE_AB_NOTES.md is the reading behind it.
    Replaces: nothing. KallistiOS has no download.
    Fallback: none; a refused or timed-out copy returns -1 and the caller reads video memory itself (slow) or skips. */
 
@@ -146,8 +169,8 @@ void sh4der_pvrx_vram_download_end(void) {
 }
 
 /* The two ends of c4_spike.c t_dma. By interrupt: the handler goes on before the start and comes off after, as there.
-   Polled: bench_h1.c t_pvrdma's loop, the busy bit read as fast as the timer allows (c4's test 7 read it once in
-   250 us or 1 ms because h1 found that reading it slows the copy; a client that wants that uses start / busy / end). */
+   Polled: bench_h1.c t_pvrdma's loop, the busy bit read as fast as the timer allows (one test read it once in
+   250 us or 1 ms, because reading it slows the copy; a client that wants that uses start / busy / end). */
 int sh4der_pvrx_vram_download(void *dst, pvr_ptr_t vram, uint32_t bytes, int area, int end_mode, uint32_t timeout_us) {
     const int irq = end_mode == SH4DER_PVRX_END_IRQ;
     uint64_t t0;
@@ -172,8 +195,8 @@ int sh4der_pvrx_vram_download(void *dst, pvr_ptr_t vram, uint32_t bytes, int are
 /* ---- 3. the TA's error events ----------------------------------------------------------------------------------------
    Source: demo/psm/patches/auto.diff (auto_evt_hnd, auto_hook, auto_evt_now), the town's autorun counters; the same
    handler as demo/psm/patches/hud1.diff diag_evt_hnd.
-   Ledger: errata K7 and TOWN-093 (KallistiOS 568c3404 hooks these events only under PVR_RENDER_DBG and only logs them:
-   an overflow drops nothing and sets no flag). The counters ran in the town's autorun images on suite s1 and s3 (they
+   Note: KallistiOS 568c3404 hooks these events only under PVR_RENDER_DBG and only logs them:
+   an overflow drops nothing and sets no flag. The counters ran in the town's autorun images (they
    are how those pages say OVERFLOW).
    Replaces: nothing a program can read.
    Fallback: not hooked, the counts stay 0.
@@ -215,8 +238,8 @@ void sh4der_pvrx_ta_errors(sh4der_pvrx_ta_t *out) {
 }
 
 /* ---- 4. the revision -------------------------------------------------------------------------------------------------
-   Source: include/sh4der_suite.h suite_rev_text (moved from demo/psm/psm_suite.h).
-   Ledger: PVR-123 (suite s3, two programs: REVISION 0x0011, SB_REVISION 0x0B on our console: Holly 2.42 by Sega's table).
+   Source: include/sh4der_suite.h suite_rev_text.
+   Measured: two programs: REVISION 0x0011, SB_REVISION 0x0B on our console: Holly 2.42 by Sega's table.
    Replaces: nothing; KallistiOS has no call. Through the uncached mirror, nothing written. */
 
 void sh4der_pvrx_revision(uint32_t *revision, uint32_t *sb_revision) {
@@ -225,10 +248,9 @@ void sh4der_pvrx_revision(uint32_t *revision, uint32_t *sb_revision) {
 }
 
 /* ---- 5. the user clip ------------------------------------------------------------------------------------------------
-   Source: demo/psm/ao/ao4_spike.c user_clip (ao4-b and later). NOT RUN ON A CONSOLE YET (suite s4c was never run; s5 / s6
-   pending).
-   Ledger: PVR-125 (FACT: KallistiOS writes the user clip bits into every header it compiles, so Sega's CORE 27 does not
-   bite); Sega's bug list CORE 18 (FACT from the document: a change of user clip takes effect one polygon too soon, every
+   Source: demo/psm/ao/ao4_spike.c user_clip. NOT RUN ON A CONSOLE YET (a suite test was never run; the later ones are pending).
+   Fact: KallistiOS writes the user clip bits into every header it compiles, so Sega's CORE 27 does not
+   bite. Sega's bug list CORE 18 (FACT from the document: a change of user clip takes effect one polygon too soon, every
    revision; wiki/research/pvr-bugs-as-features.md).
    Replaces: sending PVR_CMD_USERCLIP by hand with no polygon before it.
    Fallback: refused (0), nothing sent: the old clip stays. */

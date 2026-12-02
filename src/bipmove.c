@@ -29,6 +29,7 @@
 #endif
 #include <sh4zam/shz_sh4zam.h>
 #include "bipmove.h"
+#include "dev_overlays.h"   /* DEV_OVERLAYS: bipmove_decode_bench (the Mover page's row) is in a PARITYTEST / dev image only */
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-variable"   /* shz_dce_prefetch_gather: its index product is unused where SHZ_PREFETCH is empty (the host; lord-sh4zam is told) */
 #include "../third_party/sh4zam-dce/include/sh4zam_dce/shz_dce_gather.h"   /* shz_dce_unpack3_gather / shz_dce_copy3_gather: q_test_surface's vertex reads. By path from src/, not -I: about 35 host harnesses build this file with their own flags */
@@ -381,6 +382,7 @@ void bipmove_vertex(const bipmove_bsp_t *b, uint32_t v, float out[3]) {
 /* What one bipmove_vertex costs on this machine, in ns: n decodes in a row (seq: neighbouring vertices, the table stays in cache) and n spread over the whole table (scat: the table's
  * lines come in cold, as a query's do), each less an empty loop of the same index arithmetic. One clock read at each end, so a 1 us clock gives n/1000 ns of resolution. The vertex_decodes
  * counter is put back. The Mover page runs it once when the tab opens (Mover page vertex decode row). */
+#if DEV_OVERLAYS   /* the Mover page's decode row: a dev screen, not in a release image (F-RAM-DEV-OVERLAYS) */
 void bipmove_decode_bench(const bipmove_bsp_t *b, unsigned n, uint64_t (*clock)(void), float *seq_ns, float *scat_ns) {
     *seq_ns = *scat_ns = 0.0f;
     if (!b || !clock || !b->vertices || !n) return;
@@ -405,6 +407,7 @@ void bipmove_decode_bench(const bipmove_bsp_t *b, unsigned n, uint64_t (*clock)(
     if (*scat_ns < 0.0f) *scat_ns = 0.0f;
     bipmove_stats.vertex_decodes = saved;
 }
+#endif
 
 /* ---- surface blocks (collision_features.py Dcm._surface_block) ---- */
 static void surface_block_decode(bipmove_bsp_t *b, uint32_t blk, bipmove_surf_slot_t *slot) {

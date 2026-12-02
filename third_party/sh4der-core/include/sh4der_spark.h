@@ -1,18 +1,26 @@
-/* SH4DER-PVR: pooled additive sparks
+/*
+   ███████╗██████╗  █████╗ ██████╗ ██╗  ██╗
+   ██╔════╝██╔══██╗██╔══██╗██╔══██╗██║ ██╔╝
+   ███████╗██████╔╝███████║██████╔╝█████╔╝
+   ╚════██║██╔═══╝ ██╔══██║██╔══██╗██╔═██╗
+   ███████║██║     ██║  ██║██║  ██║██║  ██╗
+   ╚══════╝╚═╝     ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝
+
+   SH4DER-PVR: pooled additive sparks
 
    sh4der_spark.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
    The flash and tracer rules (one additive quad for a flash; a line from the muzzle
    to the hit whose muzzle end retreats, with a least width in pixels) follow
    src/fx.c and src/bullet_tracer.h of the same author's first-person shooter.
 
-   RECOMMENDED (from the wiki ledger, one console; wiki/limits/header-recommended.md)
+   Measurements and recommended settings: wiki/effects/spark.md
    Start with: SH4DER_SPARK_MAX = 24 (96 vertices a frame at most), SH4DER_SPARK_MIN_PX = 0.8,
-               SH4DER_SPARK_INSET = 0.0078125 for a 64 x 64 atlas (VQ: 3 KB); one additive header a frame
-   Cost:       not measured: no ledger row names it (the street demo draws its halos with sh4der_spark_quad).
-               ESTIMATE: 96 vertices at 142 to 260 ns a vertex sent (BUS-001, BUS-003), under 25 us of SH-4;
-               the PVR's fill follows the quads' size on screen
+               SH4DER_SPARK_INSET = 0.0078125 for a 64 x 64 atlas; one additive header a frame
+   Cost:       not measured (the street demo draws its halos with sh4der_spark_quad).
+               ESTIMATE: the vertices a frame are the pool's cap (96 at most); the PVR's fill follows the quads' size on screen
    Status:     ADVISED; to prove: a stage with the pool full against empty, PVR and SH-4 apart
    Do:         give SH4DER_SPARK_KEEP only to what must never be pushed out (a flash, a tracer)
    Do not:     draw outside the translucent list or before the world; send your own quads without the
@@ -64,18 +72,18 @@
     guards of sh4der_guard.h are applied by the draw: a quad with no screen area
     is dropped, an uncompiled header draws nothing.
 
-    Memory: the pool is SH4DER_SPARK_MAX x 52 B + 8 B (24: 1,256 B), the caller's;
-    the draw holds one polygon header (32 B). VRAM: the caller's atlas (64 x 64
-    VQ: 3 KB). Sound RAM (AICA): 0. TA: 4 vertices a quad, one header a frame.
+    Memory: the pool is SH4DER_SPARK_MAX x 52 B + 8 B, the caller's;
+    the draw holds one polygon header (32 B). VRAM: the caller's atlas, no alpha (black adds nothing).
+    Sound RAM (AICA): 0. TA: 4 vertices a quad, one header a frame.
 
     No allocation, no globals in the header. Floats in arrays the caller owns
     (4-byte aligned); nothing casts a byte pointer. The maths is SH4ZAM through
     sh4der_core.h (normalise, cross, dot, lerp, fused multiply-add, sine and
-    cosine, divide); define SH4DER_CORE_NO_SH4ZAM for the plain C path. Integer
+    cosine, divide). Integer
     by hand (no SH4ZAM equivalent): the colour byte scale, the pool search, the
     random step.
 
-    Version: v0.10
+    Version and maturity: wiki/status/maturity.md
     The effect: a gun flashes, a tracer draws to its hit and is gone, sparks fly
       off a wall and fall.
     Developed for: a third-person shooter's weapon effects.

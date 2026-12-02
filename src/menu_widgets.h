@@ -179,6 +179,7 @@ size_t mw_char_len(const char *s);        /* the byte length of the character at
 /* A block of wrapped text that must show whole: the largest scale from `pct` down to `floor_pct` (steps of 5, the line pitch scaled with it but never under the capitals + 3)
  * at which its last baseline is at or above `bottom`; at the floor it is drawn whole anyway (a line is never dropped). Returns the height used (lines x pitch). */
 int mw_wrap_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int bottom, int pct, int floor_pct);
+int mw_wrap_widow(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int pct);
 int mw_wrap_fit2(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, const char *dim, uint32_t dim_argb, int max_w, int lead, int bottom, int pct, int floor_pct);   /* two runs, one fit: the second in its own colour (a contract brief's ledger) */
 
 /* ---- text */

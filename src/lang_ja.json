@@ -1966,12 +1966,12 @@
    "tr": "足元のコーンを61 mまで、1人最大8つ。"
   },
   {
-   "text": "Foot cones; in cutscenes characters softly shade their own bodies.",
-   "tr": "足元のコーン。ムービーでは人物が自分の体に柔らかく陰影を付ける。"
+   "text": "Character torso and limbs receive soft self-shadowing that appear in cutscenes. All characters receive FAIRY shadows in addition.",
+   "tr": "キャラクターの胴体と手足に柔らかいセルフシャドウが付き、ムービーで表示される。さらに全キャラクターにFAIRYの影が付く。"
   },
   {
-   "text": "Foot cones; the nearest few shade their own bodies, in play too.",
-   "tr": "足元のコーン。近くの数人は、プレイ中も自分の体に陰影を付ける。"
+   "text": "Character torso and limbs receive soft self-shadowing that appear in cutscenes and in-game for the nearest four actors. All characters receive FAIRY shadows in addition.",
+   "tr": "キャラクターの胴体と手足に柔らかいセルフシャドウが付き、ムービーと、プレイ中は近くの4人に表示される。さらに全キャラクターにFAIRYの影が付く。"
   },
   {
    "text": "For testers.",
@@ -3054,12 +3054,8 @@
    "tr": "オブジェクトの距離"
   },
   {
-   "text": "OBJECT LIGHTING",
-   "tr": "オブジェクトの照明"
-  },
-  {
-   "text": "OBJECT SHADOWS",
-   "tr": "オブジェクトの影"
+   "text": "LIGHTING",
+   "tr": "照明"
   },
   {
    "text": "OBJECTIVE",
@@ -3575,12 +3571,20 @@
    "tr": "艦へ戻る"
   },
   {
-   "text": "ROCKFORT (HIGH)",
-   "tr": "ROCKFORT (HIGH)"
+   "text": "ROCKFORT HIGH",
+   "tr": "ROCKFORT HIGH"
   },
   {
-   "text": "ROCKFORT (LOW)",
-   "tr": "ROCKFORT (LOW)"
+   "text": "SHADOW MAP LOW",
+   "tr": "SHADOW MAP LOW"
+  },
+  {
+   "text": "SHADOW MAP HIGH",
+   "tr": "SHADOW MAP HIGH"
+  },
+  {
+   "text": "ROCKFORT LOW",
+   "tr": "ROCKFORT LOW"
   },
   {
    "text": "ROMANCE FLAVOUR",

@@ -1,8 +1,17 @@
-/* SH4DER-PVR: per-vertex UV warp
+/*
+   ██╗   ██╗██╗   ██╗██╗    ██╗ █████╗ ██████╗ ██████╗
+   ██║   ██║██║   ██║██║    ██║██╔══██╗██╔══██╗██╔══██╗
+   ██║   ██║██║   ██║██║ █╗ ██║███████║██████╔╝██████╔╝
+   ██║   ██║╚██╗ ██╔╝██║███╗██║██╔══██║██╔══██╗██╔═══╝
+   ╚██████╔╝ ╚████╔╝ ╚███╔███╔╝██║  ██║██║  ██║██║
+    ╚═════╝   ╚═══╝   ╚══╝╚══╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝
+
+   SH4DER-PVR: per-vertex UV warp
 
    sh4der_uvwarp.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_uvwarp.h
@@ -24,13 +33,12 @@
     an end slides it off its anchor.
 
     Build the table from the source map (any two channels) by a box filter down to
-    a small size (64 x 16 is 2 KB); the build tool owns that. Here is the runtime.
+    a small size; the build tool owns that. Here is the runtime.
 
     The table is a byte array the caller owns: w x h pairs (R, G), row-major, v
     then u, one byte a channel. It is only ever read a byte at a time, so any
     pointer is fine (the SH-4 stops on an unaligned wide load; nothing here casts).
-    The maths is SH4ZAM (shz_fractf, shz_truncf, shz_lerpf, shz_fmaf); define
-    SH4DER_CORE_NO_SH4ZAM for the plain C path.
+    The maths is SH4ZAM (shz_fractf, shz_truncf, shz_lerpf, shz_fmaf).
 
     Domain: u, v and the scroll sum u + su t are finite and under 2^23 in size;
     anything else, and a bad table, gives 0, 0 and reads nothing. Precision: the plain
@@ -42,11 +50,10 @@
     1e-3 for any time that prepare accepts; it wants u and v from -32 up (a mesh UV is
     a small number).
 
-    Accuracy: the offset is exact at a texel centre and linear between (a bilinear
-    read of bytes), 1.1e-3 of the table range at worst (measured 1.02e-3 on a 256 wide
-    table), 1e-4 on a 64 wide one.
+    Accuracy: the offset is exact at a texel centre and linear between (a bilinear read of bytes).
+    Measurements and recommended settings: wiki/effects/uvwarp.md
 
-    Version: v0.10
+    Version and maturity: wiki/status/maturity.md
     The effect: an arc crawls, a banner ripples, a water strip shimmers, from one
       small table and one weight a vertex.
     Developed for: an electric arc in a cutscene.

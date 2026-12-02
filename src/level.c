@@ -248,6 +248,7 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "sh4der_bloom.h"   /* third_party/sh4der-core/include: SH4DER-CORE's blade effect (the tube / blocker glow of a material group: the energy sword's blades, sh4der_blade_*) and its bloom (sh4der_bloom_*) */
 #include "sh4der_holo.h"   /* CORTANA2: SH4DER-CORE's holo effect: Cortana's chest core constants (SH4DER_HOLO_*) and the shared breath span (SH4DER_BREATH_SPAN) */
 #include "sh4der_fakeaf.h"   /* SH4DER-PVR (vendored): faf_bias_code, TEXTURE FILTER FAKE AF (her order 2026-11-27), the cheap bias mode only (no stretched copies) */
+#include "sh4der_psm_raster.h"   /* SH4DER-PVR route B: the depth map the SH-4 rasterises (SHADOW MAP HIGH: the actors' self-shadow in a cutscene, shhi_*); header-only, SH4ZAM */
 #include "sh4der_look.h"   /* VIDEO BRIGHTNESS / CONTRAST (video_grade_draw): the look grade's layers, header-only math (no object linked) */
 #include "video_grade.h"
 #include "ram_priority.h"   /* RAM PRIORITY (F68 / F84): the load steps in order, essential or addition; ram_step_row prints the heap at each */
@@ -989,7 +990,7 @@ static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP
 #define TORCH_C_SLOTS 4                        /* the most materials a map takes: the cap is the list's row */
 #define TORCH_C_STRENGTH 0.65f                 /* SH4DER_BUMP_STRENGTH (Halo's) x the demo's highlight gain AB_SPEC 1.0 */
 #define TORCH_C_MIN_W 0.004f                   /* a pass whose weight would not change a byte is left out (the demo's) */
-#define TORCH_C_Z_STEP 3.0e-7f                 /* each pass a hair nearer than the one before (about 2.5 ulp of 1/w): eight passes span 2.1e-6, wider than one BSP_LAYER_Z_BIAS rung (1.2e-6): the last passes of a cell can reach the next layer's rung on the same surface (boot check, not measured) */
+#define TORCH_C_Z_STEP 1.5e-7f                 /* each pass a hair nearer than the one before (#490 c20: was 3.0e-7, eight passes spanned 2.1e-6, past one BSP_LAYER_Z_BIAS rung of 1.2e-6 and into the next layer's): eight passes span 1.05e-6, BEST 4 4.5e-7, both under one rung; float32 keeps all eight distinct on the first 40 rungs (1.0e-7 rounds passes 3 and 4 together, Parity 2026-12-01; 2.0e-7 crosses the rung at 8). Boot check, not measured */
 #define TORCH_C_AZIMUTH_DOWN 1                 /* her screenshot: AZIMUTH "y down" = the frame's flip turned round (the demo's ROW_AZIMUTH) */
 typedef struct {
     pvr_poly_hdr_t hdr[TORCH_C_HDRS];
@@ -1997,7 +1998,7 @@ static inline int flash_active(void) { return campaign_mode && walk_mode && !cin
 static inline int ambient_floor_active(void) { return AMBIENT_FLOOR_ON && flash_active(); }
 static int loading_textures;
 static void decal_dist_row(const float pos[3], const float normal[3], int blood);   /* VERBOSE: how far a new decal sits from the nearest surface (F-DECAL-SURFACE) */
-void level_set_debug_info(int level) { show_stats=level<0?0:level>=DEBUG_INFO_TIERS?DEBUG_INFO_TIERS-1:level; fx_decal_hook=show_stats>=2 ? decal_dist_row : NULL; }   /* 0 off, 1 simple, 2 verbose, 3 assets, 4 Foggy Hill, 5 KOS */
+void level_set_debug_info(int level) { show_stats=level<0?0:level>=DEBUG_INFO_TIERS?DEBUG_INFO_TIERS-1:level; fx_decal_hook=DEV_OVERLAYS && show_stats>=2 ? decal_dist_row : NULL; }   /* 0 off, 1 simple, 2 verbose, 3 assets, 4 Foggy Hill, 5 KOS */
 #define STATS_ASSETS 3
 #define STATS_FOGGY DEBUG_INFO_FOGGY
 static asset_stats_t asset_stats;   /* ASSETS tier: the models drawn this frame, cleared by frame_counters_reset, filled only while show_stats == STATS_ASSETS */
@@ -2756,7 +2757,8 @@ static void vram_report(void) {
  * layer's reach (detail_far, at most 22.6 wu) never gets to the far cut (about 44.5 wu). Only a shader with a detail row and a twin entry takes it; nothing else reaches this code.
  * OpenCE keeps the layer on its low geometry at every distance (grey mips): Dreamcast departure, no second pass, no extra TA vertices. */
 #define FAR_TWIN_DATA_INDEX 0xB3   /* convert_bitmaps.py FAR_TWIN_DATA_INDEX (0xB0 hero 512, 0xB1 gallery face original, 0xB2 env probe) */
-#define RELIEF_LEGACY_DATA_INDEX 0xB4   /* convert_bitmaps.py RELIEF_LEGACY_DATA_INDEX (F-BUMP-RELIEF-SET): a listed campaign map's base picture with the ORIGINAL baked relief, a second entry of the same tag; the Bump row OFF draws it, ON the soft relief entry (data index 0) with the dot3 pass on top */
+#define NMAP_BASE_ROWS 40u   /* #490: the per base NMAP rows a load (FULL only: serial_tier.h) */
+#define RELIEF_LEGACY_DATA_INDEX 0xB4  /* convert_bitmaps.py RELIEF_LEGACY_DATA_INDEX (F-BUMP-RELIEF-SET): a listed campaign map's base picture with the ORIGINAL baked relief, a second entry of the same tag; the Bump row OFF draws it, ON the soft relief entry (data index 0) with the dot3 pass on top */
 static struct { uint8_t on, decided; uint32_t free_kb, need_kb, denied; } cc_copies;
 
 /* The last failed uploads, for the VERBOSE VRAM rows (the serial line above is out of reach without a console). */
@@ -4212,12 +4214,23 @@ static int load_assets(const char *name) {
             mat_zs[i] = 1.0f + (float)(rank < BSP_RANK_MAX ? rank : BSP_RANK_MAX) * BSP_RANK_STEP;
         }
     }
+#if TORCH_BUMP
+    unsigned nmap_clean = 0, nmap_relief = 0, nmap_rows = 0;   /* #490: the NMAP load row's counts (bases, each once) */
+#endif
     for (uint32_t i = 0; i < counts[0]; i++) {
         material_texture[i] = materials[i].base == 0xFFFFFFFFu ? -1 : find_entry(materials[i].base, 0);
 #if TORCH_BUMP
-        if (material_texture[i] >= 0 && !torch_normal && torch_bump_listed(map_current())) {   /* F-BUMP-RELIEF-SET: Bump OFF keeps the original baked relief (one entry of the same tag, same size and format as the soft one: VRAM and RAM unchanged) */
+        if (material_texture[i] >= 0 && torch_bump_listed(map_current())) {
             const int original = find_entry(materials[i].base, RELIEF_LEGACY_DATA_INDEX);
-            if (original >= 0) material_texture[i] = original;
+            uint32_t j = 0;
+            while (j < i && materials[j].base != materials[i].base) j++;
+            const int bumped = detail_layers && ((detail_layers[i * 2].func | detail_layers[i * 2 + 1].func) & DETAIL_LAYER_BUMP);
+            if (j == i && (original >= 0 || bumped)) {   /* a base counted once: the second entry = it holds the soft baked relief; a bump layer and no second entry = clean (no baked relief) */
+                const int clean = original < 0;
+                nmap_clean += (unsigned)clean; nmap_relief += (unsigned)!clean;
+                if (serial_verbose && nmap_rows < NMAP_BASE_ROWS) { nmap_rows++; printf("NMAP base material %lu tag %lu: %s\n", (unsigned long)i, (unsigned long)materials[i].base, clean ? "clean" : "relief"); }
+            }
+            if (original >= 0 && !torch_normal) material_texture[i] = original;   /* F-BUMP-RELIEF-SET: Bump OFF keeps the original baked relief (one entry of the same tag, same size and format as the soft one: VRAM and RAM unchanged) */
         }
 #endif
     }
@@ -4275,6 +4288,15 @@ static int load_assets(const char *name) {
         if (torch_bump_map) bump_far = shz_fmaxf(bump_far, NM_RANGE_WU + TORCH_BUMP_MUZZLE_PAD);   /* a10: the monitors screen's distance stays when it is the larger */
 #endif
     }
+#if TORCH_BUMP
+#if TORCH_C
+    const int nmap_multi = torch_c_map;
+#else
+    const int nmap_multi = 0;
+#endif
+    if (torch_bump_listed(map_current()))   /* #490: once a load, the bake as it is: relief-only = a base with the second (0xB4) entry, it holds the soft baked relief under the live map (the b23 look, "layers"); clean = a base with a bump layer and no second entry, no baked relief. torch_bump.check() refuses a bake whose mode is not the tree's */
+        printf("NMAP load: bases clean %u, relief-only %u, mode %s\n", nmap_clean, nmap_relief, !torch_bump_map ? "off" : nmap_multi ? "multipass" : "dot3");
+#endif
     if (world_env && counts[0]) {
         material_env_texture = malloc(counts[0] * sizeof(*material_env_texture));
         if (!material_env_texture) return -1;
@@ -8040,7 +8062,25 @@ typedef struct { sm_t mesh; float dir[3]; } ws_walk_t;
 static ws_walk_t ws_tmp __attribute__((aligned(32)));   /* 32 aligned: shmap_work (SH4DOW MAP's mask) shares it, the volume values being off then */   /* a capture is walked here and copied (sm_lit_copy) into its slot only when it fits: a better candidate that does not must not cost a held one its mesh */
 static ws_hero_t ws_hero[WS_HEROES];
 static uint32_t ws_hero_count;
-static uint8_t shadow_map_on;   /* menu.h video_shadow_kept == VIDEO_SHADOW_MAP: SH4DOW MAP (shmap_*) */
+static uint8_t shadow_map_on;   /* menu.h video_shadow_kept == VIDEO_SHADOW_MAP or VIDEO_SHADOW_HIGH: SH4DOW MAP (shmap_*) */
+/* SHADOW MAP HIGH (stored 16, her order 2026-11-30, F-SHADOW-ROUTE-B-HIGH): SHADOW MAP LOW plus the actors' SELF-shadow, in cutscenes only (cinema_mode / cinematic_on), never in a
+ * match. The nearest SHHI_CASTERS characters' COARSE shadow proxy triangles (the mask's proxy, not the full mesh) are rasterised into a 64 x 64 depth map by SH4DER-PVR's route B
+ * (sh4der_psm_raster, SH4ZAM, no PVR pass), and every vertex of those characters is compared against it (sh4der_psm_raster_lit_n, view space through a composed matrix). The map is
+ * built in draw_shadows from this frame's captures and read by the NEXT frame's vertex pass (one frame of lag, route A's). 8 KB of heap, taken at a cutscene's start and given
+ * back at its end; VRAM 0, AICA 0. Time not measured on a console: the rows SHADOW HIGH ms (FULL) say. */
+#define SHHI_SIZE 64u
+#define SHHI_CASTERS 2u
+#define SHHI_BIAS 0.05f   /* metres toward the light: the proxy is coarse, a body's own surface sits within it (the library's 0.02 would speckle) */
+#define SHHI_DARK 0.5f    /* how dark a fully shadowed vertex goes */
+static uint8_t shadow_high_on;
+static uint16_t *shhi_depth;
+static sh4der_psm_raster_t shhi_r __attribute__((aligned(8)));
+static sh4der_psm_hold_t shhi_hold;
+static uint16_t shhi_who[SHHI_CASTERS];
+static float shhi_light[3];
+static uint8_t shhi_ready, shhi_n, shhi_light_ok, shhi_recv, shhi_refused;
+static uint32_t shhi_us_build, shhi_us_recv, shhi_frames, shhi_tris, shhi_verts;
+static void shhi_free(void) { if (shhi_depth) free(shhi_depth); shhi_depth = NULL; shhi_ready = shhi_n = shhi_light_ok = shhi_recv = 0; }
 static uint8_t shadow_mesh_mode;   /* menu.h video_shadow_mesh of OBJECT SHADOWS: 1 WORLD SERIES (LOW), 2 (HIGH) */
 #define WS_SELF_CAST 1             /* WORLD SERIES: the body receives the volumes too (user 2026-10-23); 0 = the floor and the world only */
 #define MESH_WORLD_SERIES (shadow_mesh_mode == 1 || shadow_mesh_mode == 2)   /* Brooks' look: WS_SHADE_MIN, ws_tint */
@@ -14055,6 +14095,34 @@ static inline void head_ss_shade(uint32_t i, float dark, uint32_t alpha) {
     if (!(xf_out[i] & (OUT_NEAR | OUT_GUARD)))
         xf_argb[i] = pack_rgb(alpha, o[5], o[6], o[7]);
 }
+/* SHADOW MAP HIGH: every vertex of a caster against last frame's depth map (xf holds view space positions, the map is in world space: its matrix is composed with the view to world
+ * rows once, world = eye + x right + y up + z fwd, so the points are read where they are). A vertex the map shadows is darkened toward SHHI_DARK. */
+static __attribute__((noinline)) void shhi_part_vertices(uint32_t vertex_count) {
+    const uint64_t t0 = timer_us_gettime64();
+    const uint32_t alpha = (uint32_t)draw_alpha << 24;
+    sh4der_psm_raster_t r __attribute__((aligned(8))) = shhi_r;
+    const float *ax[3] = { right_axis, up_axis, fwd_axis };
+    float m2[16];
+    for (int j = 0; j < 4; j++) {
+        for (int a = 0; a < 3; a++) m2[a * 4 + j] = ax[a][0] * r.m[j] + ax[a][1] * r.m[4 + j] + ax[a][2] * r.m[8 + j];
+        m2[12 + j] = view_eye[0] * r.m[j] + view_eye[1] * r.m[4 + j] + view_eye[2] * r.m[8 + j] + r.m[12 + j];
+    }
+    memcpy(r.m, m2, sizeof(m2));
+    uint8_t lit[128];
+    for (uint32_t i = 0; i < vertex_count; i += 128) {
+        const uint32_t n = vertex_count - i < 128u ? vertex_count - i : 128u;
+        sh4der_psm_raster_lit_n(&r, &xf[i * XF_STRIDE], XF_STRIDE * sizeof(float), n, NULL, NULL, SHHI_BIAS, 0.0f, 1, lit, 1);
+        for (uint32_t k = 0; k < n; k++) {
+            if (lit[k] >= 250u) continue;
+            float *o = &xf[(i + k) * XF_STRIDE];
+            const float f = 1.0f - SHHI_DARK * (1.0f - (float)lit[k] * (1.0f / 255.0f));
+            o[5] *= f; o[6] *= f; o[7] *= f;
+            if (!(xf_out[i + k] & (OUT_NEAR | OUT_GUARD))) xf_argb[i + k] = pack_rgb(alpha, o[5], o[6], o[7]);
+        }
+    }
+    shhi_verts += vertex_count;
+    shhi_us_recv += (uint32_t)(timer_us_gettime64() - t0);
+}
 static __attribute__((noinline)) void head_ss_part_vertices(const model_t *m, const uint8_t *src, uint32_t vertex_count) {
     const draw_ctx_t *c = &draw_ctx;
     const uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
@@ -15106,6 +15174,7 @@ static __attribute__((noinline)) void draw_part(const model_t *m, const uint8_t 
         else if ((part_flags & PART_PAD_GLOW) && mode != PV_FLAT) glow_part_vertices(src, vertex_count);   /* #102 the Spark's eye and bands */
         if (skull_art_model >= 0 && m == &models[skull_art_model] && mode != PV_FLAT && !c->skinned) skull_part_vertices(src, vertex_count);   /* #33 the skull's floor + rim (option B) */
         if (head_ss.on && mode != PV_FLAT) head_ss_part_vertices(m, src, vertex_count);   /* experimental soft head self-shadow of a volume hero */
+        if (shhi_recv && mode != PV_FLAT) shhi_part_vertices(vertex_count);   /* SHADOW MAP HIGH: the self-shadow of a cutscene caster */
         if (draw_sh4der) sh4der_part_vertices(m, src, vertex_count);   /* SH4DER-DC: the sword blade's glow replaces the colour */
         if (CORTANA2 && m->cortana && draw_kind == 1) cortana2_part_vertices(src, vertex_count);   /* CORTANA2: her chest light and breath */
         texanim_xf_t ta_xf;
@@ -17910,6 +17979,7 @@ typedef struct { uint16_t placement; uint8_t valid, buf, fly; uint32_t frame; fl
 typedef struct { float x0, y0, half, cz; } shmap_vc_t;   /* a vehicle candidate's quad: the south west corner and the half side, world */
 typedef struct { float centre[3], hit[3], normal[3]; uint8_t ok, valid; } shmap_ray_t;   /* a vehicle slot's floor, kept while it stays put (1 cm) */
 static uint16_t shmap_cand_id[SHMAP_ALL_SLOTS];   /* a pool's candidates at its base: nearest not sorted yet */
+static const model_t *shmap_cand_m[SHMAP_SLOTS];   /* the character pool's candidates' models (SHADOW MAP HIGH reads their proxy triangles) */
 static float shmap_cand_d2[SHMAP_ALL_SLOTS];
 static uint8_t shmap_cand_n[SHMAP_POOLS];
 static shmap_vc_t shmap_vc[SHMAP_VCANDS];         /* from the near pool's first candidate on */
@@ -17930,6 +18000,7 @@ static void shmap_forget(void) {
     memset(shmap_cand_n, 0, sizeof(shmap_cand_n));
     shmap_last_us = 0;
     shmap_us = shmap_builds = 0;
+    shhi_free();   /* a level's end: the cutscene's depth map goes with it */
 }
 /* The candidate row a caster takes in pool p's list: a free one, else the farthest it is nearer than; -1: none (the list holds nearer ones). The list is the pool's slots long. */
 static int shmap_cand_take(unsigned p, float dist2) {
@@ -17951,6 +18022,7 @@ static void shmap_capture(const model_t *m, uint32_t placement, float dist2) {
     const int c = shmap_cand_take(0, dist2);
     if (c < 0) return;
     shmap_cand_id[c] = (uint16_t)placement;
+    shmap_cand_m[c] = m;
     float (*pts)[3] = shmap_work.pts[c];
     const draw_ctx_t *dc = &draw_ctx;
     int loaded = -1;
@@ -21088,6 +21160,8 @@ static void draw_models(int translucent) {
         if (!translucent && shadow_map_on && m->character && !pl->corpse && !pl->vehicle && shadow_caster(m, pl) && !pl->seated &&
             !(pl->actor >= 0 && pl->actor < GP_MAX_ACTORS && actor_vehicle[pl->actor]))
             shmap_capture(m, placement_order[k].i, dist2);   /* SH4DOW MAP: the nearest in range, their posed proxies in the world */
+        shhi_recv = 0;   /* SHADOW MAP HIGH: this placement is a caster of last frame's map: its vertices read it (shhi_part_vertices) */
+        for (unsigned w = 0; shhi_ready && w < shhi_n; w++) if (shhi_who[w] == placement_order[k].i) shhi_recv = 1;
         if (!translucent && shadow_map_on && (pl->vehicle || pl->kind == SHADOW_KIND_VEHICLE || m->shadow_box) && shadow_caster(m, pl))
             shmap_veh_capture(m, pl, placement_order[k].i, dist2);   /* ... a vehicle: its far mesh straight down into a sample grid (a flyer at any distance) */
         if (m->ta) texanim_object(m, pl, placement_order[k].i);   /* texanim.h: this object's function values for its animated shaders */
@@ -25238,6 +25312,7 @@ static unsigned fairy_layers(const fairy_figure_t *f, const float room[3], fairy
 
 /* SH4DOW MAP, once a frame (draw_shadows' start): a pool's textures once (the characters' at once, a vehicle pool's when its first candidate shows), then the slots (who holds a mask, how much
  * of it shows: shadow_map.h shmap_slots_update). dt is the wall clock, capped. */
+static unsigned shd_n_mask, shd_n_cone, shd_n_blob;   /* this frame's casters by what shades them (draw_shadows; read once a frame by shadow_cutscene_frame's rows) */
 static void shmap_pool_vram(unsigned p) {
     const shmap_pool_t *pp = &shmap_pool[p];
     shmap_vram[p] = 1;
@@ -25248,6 +25323,62 @@ static void shmap_pool_vram(unsigned p) {
         }
     if (shmap_vram[p] == 2)   /* no VRAM: the characters keep their cones, a vehicle its box (the textures taken stay with the level) */
         printf("SHADOW MAP: no VRAM for pool %u, 2 x %u x %u B\n", p, (unsigned)pp->slots, (unsigned)pp->side * pp->side * 2u);
+}
+/* SHADOW MAP HIGH, once a frame at draw_shadows' start (after the pools): the map of the nearest SHHI_CASTERS candidates' posed proxies, for the next frame's vertex pass. The light is the
+ * key light of the first mask holder (shhi_note), held by the library while it moves less than 2.5 degrees (a refit moves every texel once; rows count them). */
+static void shhi_note(const float shadow_dir[3]) {
+    for (int a = 0; a < 3; a++) shhi_light[a] = -shadow_dir[a];   /* the shadow's direction, from the light: the map wants it toward the light */
+    shhi_light_ok = 1;
+}
+static void shhi_frame(void) {
+    shhi_ready = shhi_n = 0;
+    if (!shhi_depth || !shadow_high_on || !shhi_light_ok || shmap_vram[0] != 1) return;
+    const uint64_t t0 = timer_us_gettime64();
+    int pick[SHHI_CASTERS] = { -1, -1 };
+    for (unsigned c = 0; c < shmap_cand_n[0] && c < SHMAP_SLOTS; c++) {
+        if (!shmap_cand_m[c]) continue;
+        for (unsigned q = 0; q < SHHI_CASTERS; q++)
+            if (pick[q] < 0 || shmap_cand_d2[c] < shmap_cand_d2[pick[q]]) {
+                for (unsigned u = SHHI_CASTERS - 1; u > q; u--) pick[u] = pick[u - 1];
+                pick[q] = (int)c;
+                break;
+            }
+    }
+    float box[SHHI_CASTERS * 8][3];
+    unsigned nb = 0;
+    for (unsigned q = 0; q < SHHI_CASTERS; q++) {
+        if (pick[q] < 0) continue;
+        const unsigned nv = shmap_cand_m[pick[q]]->proxy.nv;
+        float lo[3] = { 1e30f, 1e30f, 1e30f }, hi[3] = { -1e30f, -1e30f, -1e30f };
+        for (unsigned i = 0; i < nv; i++)
+            for (int a = 0; a < 3; a++) {
+                const float v = shmap_work.pts[pick[q]][i][a];
+                if (v < lo[a]) lo[a] = v;
+                if (v > hi[a]) hi[a] = v;
+            }
+        for (unsigned k = 0; k < 8; k++) { box[nb][0] = (k & 1) ? hi[0] : lo[0]; box[nb][1] = (k & 2) ? hi[1] : lo[1]; box[nb][2] = (k & 4) ? hi[2] : lo[2]; nb++; }
+    }
+    if (!nb) return;
+    sh4der_psm_t map;
+    float klo, khi;
+    if (!sh4der_psm_build_uniform_held(&map, shhi_light, &box[0][0], nb, SHHI_SIZE, &shhi_hold, 0.999f)) return;
+    if (!sh4der_psm_raster_key_range(map.light, &box[0][0], sizeof(box[0]), nb, &klo, &khi)) return;
+    if (!sh4der_psm_raster_begin(&shhi_r, &map, shhi_depth, SHHI_SIZE, klo - 0.05f, khi + 0.05f)) return;
+    for (unsigned q = 0; q < SHHI_CASTERS; q++) {
+        if (pick[q] < 0) continue;
+        const model_t *m = shmap_cand_m[pick[q]];
+        float (*pts)[3] = shmap_work.pts[pick[q]];
+        for (unsigned t = 0; t < m->proxy.nt; t++) {
+            unsigned idx[3];
+            shadow_proxy_triangle(&m->proxy, t, idx);
+            if (idx[0] >= m->proxy.nv || idx[1] >= m->proxy.nv || idx[2] >= m->proxy.nv) continue;
+            sh4der_psm_raster_tri(&shhi_r, pts[idx[0]], pts[idx[1]], pts[idx[2]]);
+        }
+        shhi_tris += m->proxy.nt;
+        shhi_who[shhi_n++] = shmap_cand_id[pick[q]];
+    }
+    shhi_ready = 1;
+    shhi_us_build += (uint32_t)(timer_us_gettime64() - t0);
 }
 static int cam_cut_since(float last_cam[3], float last_fwd[3]);
 static void shmap_frame(void) {
@@ -25440,13 +25571,13 @@ static void shmap_draw(void) {
  * SH4DOW MAP never takes them. */
 static int shadow_setting = -1;   /* the OBJECT SHADOWS value video_apply_options set (shmap_load_vram reads it) */
 static void shmap_load_vram(void) {
-    if (cinema_mode || shadow_setting < 0 || video_shadow_kept[shadow_setting] != VIDEO_SHADOW_MAP) return;
+    if (cinema_mode || shadow_setting < 0 || (video_shadow_kept[shadow_setting] != VIDEO_SHADOW_MAP && video_shadow_kept[shadow_setting] != VIDEO_SHADOW_HIGH)) return;
     unsigned need[SHMAP_POOLS] = { 1, 0, 0 };
     for (uint32_t i = 0; i < model_count; i++) { need[1] |= models[i].shadow_vehicle; need[2] |= models[i].shadow_flyer; }
     const unsigned long before = (unsigned long)pvr_mem_available();
     for (unsigned p = 0; p < SHMAP_POOLS; p++)
         if (need[p] && !shmap_vram[p]) shmap_pool_vram(p);
-    printf("VRAM LEDGER: SH4DOW MAP masks %s, characters %u KB, vehicles %u KB, flyers %u KB, %lu -> %lu KB free\n", shmap_vram[0] == 1 && shmap_vram[1] != 2 && shmap_vram[2] != 2 ? "taken" : "NO VRAM for all",
+    printf("VRAM LEDGER: SHADOW MAP masks %s, characters %u KB, vehicles %u KB, flyers %u KB, %lu -> %lu KB free\n", shmap_vram[0] == 1 && shmap_vram[1] != 2 && shmap_vram[2] != 2 ? "taken" : "NO VRAM for all",
            shmap_vram[0] == 1 ? SHMAP_SLOTS * 2u * SHMAP_SIDE * SHMAP_SIDE * 2u / 1024u : 0u, shmap_vram[1] == 1 ? SHMAP_VEH_SLOTS * 2u * SHMAP_VEH_SIDE * SHMAP_VEH_SIDE * 2u / 1024u : 0u,
            shmap_vram[2] == 1 ? SHMAP_FLY_SLOTS * 2u * SHMAP_FLY_SIDE * SHMAP_FLY_SIDE * 2u / 1024u : 0u, before / 1024u, (unsigned long)(pvr_mem_available() / 1024u));
 }
@@ -25457,6 +25588,8 @@ static void draw_shadows(void) {
     uint32_t count = shadow_count;
     shadow_count = 0;
     shmap_frame();   /* SH4DOW MAP: this frame's slots (before every early return: a leaver keeps ramping) */
+    shhi_frame();    /* SHADOW MAP HIGH: the depth map the next frame's vertex pass reads */
+    shd_n_mask = shd_n_cone = shd_n_blob = 0;
     const int shd_log = show_stats && count && (light_frame % 120u) == 0;
     if (shd_log && (!shadow_cap || (!gallery_on && (!light_grid.layer_count || !placement_light))))
         printf("SHADOW %lu queued, none drawn: cap %u light grid %u placement_light %d\n", (unsigned long)count, (unsigned)shadow_cap, (unsigned)light_grid.layer_count, placement_light != NULL);
@@ -25563,13 +25696,14 @@ static void draw_shadows(void) {
                         if (show_stats == STATS_FOGGY) { foggy_cones++; foggy_xcones++; }
                     }
             }
-            if (map_slot >= 0) shmap_make(map_slot, q->placement, P->hit, P->normal, L->shadow_dir, colour, map_base, shz_sqrtf(q->dist2));
+            if (map_slot >= 0) { shmap_make(map_slot, q->placement, P->hit, P->normal, L->shadow_dir, colour, map_base, shz_sqrtf(q->dist2)); shd_n_mask++; if (shadow_high_on) shhi_note(L->shadow_dir); } else shd_n_cone++;
             foggy_lap(&foggy_floor_us, ft);
             continue;
         }
         float quad[4][3];
         float fade = shadow_quad(&sc, P->hit, P->normal, P->fraction, quad);
         if (fade <= 0.0f) { foggy_lap(&foggy_floor_us, ft); continue; }
+        shd_n_blob++;
         float colour[3];
         shadow_colour(L, box, colour);
         uint32_t argb = shadow_argb(colour, intensity * fade * box_keep);
@@ -28248,6 +28382,7 @@ static void bsd_feed(int crossed) {
  * would leave PRFC0 / PRFC1 counting. The counters stop here (kp_end does nothing when they are off) and the next level starts with fresh windows and no freeze.
  * The tabs stay (the ones she picked); the counters start again from kp_resume on the next level's first KOS frame. The BSP view's frames go with the level. */
 static void perf_close(void) {
+    if (!DEV_OVERLAYS) return;   /* nothing was counting */
     kp_end(&perf_kp);
     coll_page_sync(0);
     model_page_sync(0);
@@ -29573,7 +29708,8 @@ static void shadow_options_set(int s) {
     shadow_tint = shadow_mesh_mode == 2;   /* WORLD SERIES (HIGH): two-volume receivers (prim_world, ta_mod2) */
     shadow_hero_cap = video_shadow_heroes[s];
     shadow_hero_seated = video_shadow_seated[s];
-    shadow_map_on = video_shadow_kept[s] == VIDEO_SHADOW_MAP;   /* SH4DOW MAP (value 13; the retired 15 reads it) */
+    shadow_map_on = video_shadow_kept[s] == VIDEO_SHADOW_MAP || video_shadow_kept[s] == VIDEO_SHADOW_HIGH;   /* SH4DOW MAP (value 13; the retired 15 reads it) and (HIGH) (16) */
+    shadow_high_on = video_shadow_kept[s] == VIDEO_SHADOW_HIGH;
     shadow_mod_cmd = shadow_mod_on && shadow_volume_mode ? PVR_TA_CMD_MODIFIER : 0;   /* no modifier list since the level started: the discs */
 }
 
@@ -29583,15 +29719,68 @@ static void env_caps_apply(void) {
     glass_refl = !full && glass_refl_set > 1 ? 1 : glass_refl_set;
     vehicle_refl = !full && vehicle_refl_set > VIDEO_REFL_BASIC ? VIDEO_REFL_BASIC : vehicle_refl_set;
 }
+/* Serial rows (her order 2026-11-30: every feature ships its rows; Lead: 40 rows a session each, then one "ROWS capped"; Parity: resident bytes count, so this is one small out of line
+ * function, optimised for size, run once a frame but printing only on a change). SHADOW SCENE when the setting in force, the mask pools, the soft limbs, the cone mode, the cutscene or its
+ * detail tier change (scene start, cutscene start and end, a pool taken or refused); SHADOW CUTSCENE once per cutscene, 30 frames in (the most casters seen in one frame by what shades
+ * them), or at its end if it was shorter. */
+static void __attribute__((noinline, optimize("Os"))) shadow_rows(int s) {
+    static uint8_t prev[10], rows_scene, rows_cine, cine_prev, frames, said;
+    static unsigned mx[3];
+    const unsigned cine = cinema_mode || cinematic_on ? 1u : 0u;
+    const uint8_t cur[10] = { (uint8_t)s, (uint8_t)shadow_setting, shadow_map_on, shmap_vram[0], shmap_vram[1], shmap_vram[2], shadow_soft_limbs, shadow_fairy, (uint8_t)cine, (uint8_t)cine_tier };
+    if (memcmp(cur, prev, sizeof(cur))) {
+        memcpy(prev, cur, sizeof(cur));
+        if (rows_scene == 40u) { rows_scene = 41u; printf("SHADOW SCENE: ROWS capped\n"); }
+        else if (rows_scene < 40u && ++rows_scene)
+            printf("SHADOW SCENE: set %d app %d map %u pools %u/%u/%u soft %u cone %u cine %u tier %u\n", shadow_setting, s, cur[2], cur[3], cur[4], cur[5], cur[6], cur[7], cine, cine_tier);
+    }
+    if (cine && !cine_prev) { frames = said = 0; mx[0] = mx[1] = mx[2] = 0; }
+    if (cine) {
+        if (shd_n_mask > mx[0]) mx[0] = shd_n_mask;
+        if (shd_n_cone > mx[1]) mx[1] = shd_n_cone;
+        if (shd_n_blob > mx[2]) mx[2] = shd_n_blob;
+        if (frames < 255) frames++;
+    }
+    if (!said && ((cine && frames == 30) || (!cine && cine_prev && frames))) {
+        said = 1;
+        if (rows_cine == 40u) { rows_cine = 41u; printf("SHADOW CUTSCENE: ROWS capped\n"); }
+        else if (rows_cine < 40u && ++rows_cine)
+            printf("SHADOW CUTSCENE: mask %u cone %u blob %u over %u frames, pool %u\n", mx[0], mx[1], mx[2], frames, shmap_vram[0]);
+    }
+    cine_prev = (uint8_t)cine;
+}
 /* OBJECT SHADOWS in cutscenes at CUTSCENE DETAIL Performance (her decision 2026-10-27: "cutscenes run smoothly on Balanced"; keyed on OBJECT DETAIL until the cutscene detail
  * migration a693b031, 2026-10-28, which moved it to cine_tier on purpose; #486: the comment followed late): FOGGY HILL (HIGH) while a cutscene runs (a baked
  * one, cinema_mode, or a scripted one in the level, cinematic_on), the player's own setting in play; OFF stays OFF. FOGGY HILL needs no modifier list and no VRAM
  * (menu.h VIDEO_SHADOW_DEFAULT), so the switch is free; shadow_cutscene_frame runs at each render_world. */
+/* SHADOW MAP HIGH: the depth map's 8 KB of heap, taken at a cutscene's start (the setting is HIGH and a cutscene runs), given back at its end or when the setting leaves HIGH; a refusal
+ * leaves the LOW path (no self-shadow) and says so. Rows: the take / refusal and the give back (QUIET, 40 rows a session), the build and vertex pass ms every 120 cutscene frames (FULL). */
+static void shhi_service(void) {
+    static uint8_t rows, rows_ms;
+    const int want = shadow_high_on && (cinema_mode || cinematic_on);
+    if (want && !shhi_depth && !shhi_refused) {
+        shhi_depth = memalign(32, SHHI_SIZE * SHHI_SIZE * sizeof(uint16_t));
+        memset(&shhi_hold, 0, sizeof(shhi_hold));
+        shhi_us_build = shhi_us_recv = shhi_frames = shhi_tris = shhi_verts = 0;
+        if (!shhi_depth) shhi_refused = 1;
+        if (rows < 40u && ++rows) printf("SHADOW HIGH: map %ux%u heap %s %u B\n", SHHI_SIZE, SHHI_SIZE, shhi_depth ? "taken" : "REFUSED, the LOW shadow stays,", (unsigned)(SHHI_SIZE * SHHI_SIZE * sizeof(uint16_t)));
+    } else if (!want && shhi_depth) {
+        if (rows < 40u && ++rows) printf("SHADOW HIGH: given back %u B, light refits %u, %u frames\n", (unsigned)(SHHI_SIZE * SHHI_SIZE * sizeof(uint16_t)), shhi_hold.steps, shhi_frames);
+        shhi_free();
+    }
+    if (!want) shhi_refused = 0;
+    if (shhi_depth && ++shhi_frames % 120u == 0 && rows_ms < 40u && ++rows_ms) {
+        if (serial_verbose) printf("SHADOW HIGH ms: build %u us and vertex pass %u us a frame over 120, proxy tris %u verts %u a frame\n", shhi_us_build / 120u, shhi_us_recv / 120u, shhi_tris / 120u, shhi_verts / 120u);
+        shhi_us_build = shhi_us_recv = shhi_tris = shhi_verts = 0;
+    }
+}
 static int shadow_applied = -1;   /* the OBJECT SHADOWS value in force (shadow_setting, above, is the one video_apply_options set) */
 static void shadow_cutscene_frame(void) {
     if (shadow_setting < 0) return;
     const int s = (cinema_mode || cinematic_on) && cine_tier < MODEL_TIER_BALANCED && shadow_setting != 0 ? VIDEO_SHADOW_FOGGY_HILL_HIGH : shadow_setting;
     if (s != shadow_applied) { shadow_options_set(s); shadow_applied = s; }
+    shadow_rows(s);
+    shhi_service();
 }
 
 /* PER-MAP CEILING for DRAW DISTANCE DYNAMIC (dyndist.h dyndist_set_ceiling; her approval 2026-10-29, Halo: DCE DEPARTURE). From tools replay of the chunk cull on every outdoor
@@ -32699,15 +32888,17 @@ static void ft_frame_end(void) {   /* the last thing a frame does, after frame_p
 static void physdiag_frame(int fresh) {
     static unsigned long amove_resets, amove_psteps, amove_moves;   /* amove_f of this window's frames: a camera-driven body restarts the mover every frame (start_state + pill_repair) */
     const uint64_t now = timer_us_gettime64();
-    if (fresh) amove_resets = amove_psteps = amove_moves = 0;
-    else { amove_resets += amove_f.resets; amove_psteps += amove_f.player_steps; amove_moves += amove_f.moves; }
-    coll_page_frame(fresh);
-    model_page_frame(fresh);
-    mover_page_frame(fresh);
+    if (DEV_OVERLAYS) {   /* the Collision / Models / Mover pages and the PHYSDIAG row are dev screens (F-RAM-DEV-OVERLAYS, Lead 2026-11-30: resident offset for the rows and Route B) */
+        if (fresh) amove_resets = amove_psteps = amove_moves = 0;
+        else { amove_resets += amove_f.resets; amove_psteps += amove_f.player_steps; amove_moves += amove_f.moves; }
+        coll_page_frame(fresh);
+        model_page_frame(fresh);
+        mover_page_frame(fresh);
+    }
     if (FT_ON()) ft_phys_sample(fresh);   /* F-FRAMETIME-CATCHUP: this frame's share, before the window resets */
     if (fresh) { phys_split_reset(&phys_split, now); ft_phys_prev_clear(); return; }
     if (++phys_split.frames < 120) return;
-    if (CAMDIAG || show_stats >= 2) {
+    if (DEV_OVERLAYS && (CAMDIAG || show_stats >= 2)) {
         char line[256];
         phys_split_format(&phys_split, line, sizeof(line));
         printf("PHYSDIAG map %d cinema %d %s | mover resets/fr %.2f player steps/fr %.2f moves/fr %.2f\n", (int)map_current(), cinema_mode, line, (double)amove_resets / 120.0, (double)amove_psteps / 120.0, (double)amove_moves / 120.0);
@@ -33249,7 +33440,7 @@ static void render_world(void) {
     io_prof_frame_end(&io_prof,frame_profile.last_total);   /* before the hitch log below reads io_prof.last */
     io_prof_log();
     cperf_second(end,gpu_valid?gpu_ns:0);   /* CINEMA PERF serial row (X10PERF images only) */
-    perf_feed();   /* the VERBOSE perf windows take the frame just closed (zero cost with the overlay off) */
+    if (DEV_OVERLAYS) perf_feed();   /* the VERBOSE perf windows take the frame just closed (zero cost with the overlay off) */
     bsd_feed(camdiag_frame(frame_profile.last_total));   /* the VERBOSE BSP view takes the frame just closed (nothing with its tab closed) */
     UPD_MARK("render+swap");
     upd_split_row((uint32_t)frame_profile.last_total);

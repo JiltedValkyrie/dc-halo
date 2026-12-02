@@ -195,6 +195,8 @@ MP_SERIAL_STAMP = build/mp/serial_verbose_stamp.txt
 # F-RAM-DEV-OVERLAYS: the MP ELF follows its own image name too (src/dev_overlays.h)
 MP_DEV_OVERLAYS ?= $(MP_SERIAL_VERBOSE)
 build/mp/level.o: EXTRA_CFLAGS += -DDEV_OVERLAYS=$(MP_DEV_OVERLAYS)
+build/mp/bipmove.o: EXTRA_CFLAGS += -DDEV_OVERLAYS=$(MP_DEV_OVERLAYS)
+build/mp/bipmove.o: $(MP_SERIAL_STAMP)
 $(MP_SERIAL_STAMP): FORCE
 	@mkdir -p build/mp
 	@echo "$(MP_SERIAL_VERBOSE) $(MP_DEV_OVERLAYS)" > $@.tmp

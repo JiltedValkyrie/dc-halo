@@ -1,8 +1,23 @@
-/* SH4DER-PVR: temporal anti-aliasing
+/*
+   ████████╗███████╗███╗   ███╗██████╗  ██████╗ ██████╗  █████╗ ██╗
+   ╚══██╔══╝██╔════╝████╗ ████║██╔══██╗██╔═══██╗██╔══██╗██╔══██╗██║
+      ██║   █████╗  ██╔████╔██║██████╔╝██║   ██║██████╔╝███████║██║
+      ██║   ██╔══╝  ██║╚██╔╝██║██╔═══╝ ██║   ██║██╔══██╗██╔══██║██║
+      ██║   ███████╗██║ ╚═╝ ██║██║     ╚██████╔╝██║  ██║██║  ██║███████╗
+      ╚═╝   ╚══════╝╚═╝     ╚═╝╚═╝      ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝
+    █████╗ ███╗   ██╗████████╗██╗       █████╗ ██╗     ██╗ █████╗ ███████╗██╗███╗   ██╗ ██████╗
+   ██╔══██╗████╗  ██║╚══██╔══╝██║      ██╔══██╗██║     ██║██╔══██╗██╔════╝██║████╗  ██║██╔════╝
+   ███████║██╔██╗ ██║   ██║   ██║█████╗███████║██║     ██║███████║███████╗██║██╔██╗ ██║██║  ███╗
+   ██╔══██║██║╚██╗██║   ██║   ██║╚════╝██╔══██║██║     ██║██╔══██║╚════██║██║██║╚██╗██║██║   ██║
+   ██║  ██║██║ ╚████║   ██║   ██║      ██║  ██║███████╗██║██║  ██║███████║██║██║ ╚████║╚██████╔╝
+   ╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝   ╚═╝      ╚═╝  ╚═╝╚══════╝╚═╝╚═╝  ╚═╝╚══════╝╚═╝╚═╝  ╚═══╝ ╚═════╝
+
+   SH4DER-PVR: temporal anti-aliasing
 
    sh4der_taa.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_taa.h
@@ -36,7 +51,7 @@
     Yaw turning right and pitch looking up are positive. A client whose yaw
     turns the other way passes the negated delta.
 
-    Version: v0.50
+    Version and maturity: wiki/status/maturity.md
     The effect: smooths jagged edges over time. The picture is shifted a
       fraction of a pixel each frame and each frame is blended with the ones
       before, so an edge averages out.
@@ -148,7 +163,7 @@ static inline int sh4der_taa_whole_px(float s) {
     return s < 0.0f ? -(int)(0.5f - s) : (int)(s + 0.5f);
 }
 
-/** \brief tan of an angle: sin / cos from the SH4ZAM sincos (the plain C path on the host). */
+/** \brief tan of an angle: sin / cos from the SH4ZAM sincos ). */
 static inline float sh4der_taa_tan_(float x) {
     float s, c;
     sh4der_sincos_(x, &s, &c);

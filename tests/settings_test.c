@@ -772,7 +772,7 @@ int main(void) {
     {
         static const int v28_shadows[VIDEO_PRESETS] = { 0, VIDEO_SHADOW_SOFT, VIDEO_SHADOW_VOLUME_8, VIDEO_SHADOW_VOLUME };
         assert(video_preset_rows[0].object_shadows == VIDEO_SHADOW_FAIRY && video_preset_rows[1].object_shadows == VIDEO_SHADOW_MAP &&
-               video_preset_rows[2].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_preset_rows[3].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH);   /* 2026-10-24: the SAVED table (video_presets_v43), still ROCKFORT (HIGH) for Fidelity and Xtreme */
+               video_preset_rows[2].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH && video_preset_rows[3].object_shadows == VIDEO_SHADOW_FOGGY_HILL_HIGH);   /* 2026-10-24: the SAVED table (video_presets_v43), still ROCKFORT HIGH for Fidelity and Xtreme */
         for (int pr = 0; pr < VIDEO_PRESETS; pr++) {
             menu_init(&a);
             video_apply_preset(&a.video, pr);
@@ -913,7 +913,7 @@ int main(void) {
         static const int want[VIDEO_SHADOW_COUNT] = { 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_MAP,   /* 5 and 6, HEDGEHOG (LOW) / (MED), load as CALIBUR (user 2026-10-23); 7, HEDGEHOG (HIGH), is it */
                                                       VIDEO_SHADOW_MAP, VIDEO_SHADOW_MAP, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH,   /* 9: FOGGY HILL (HIGH) since 2026-10-24 */
                                                       VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_WORLD_SERIES, VIDEO_SHADOW_MAP, VIDEO_SHADOW_WORLD_SERIES,
-                                                      VIDEO_SHADOW_MAP };   /* 15, YOKOSUKA (2026-11-03), retired 2026-11-27: loads as SH4DOW MAP */   /* 2026-10-25: 11 and 14 (WORLD SERIES (LOW) / (HIGH)) load as WORLD SERIES (12, the former COLOUR), 13 is CALIBUR (the former HIGH), no version step */
+                                                      VIDEO_SHADOW_MAP, VIDEO_SHADOW_HIGH };   /* 15, YOKOSUKA (2026-11-03), retired 2026-11-27: loads as SHADOW MAP; 16, SHADOW MAP HIGH, itself */   /* 2026-10-25: 11 and 14 (WORLD SERIES (LOW) / (HIGH)) load as WORLD SERIES (12, the former COLOUR), 13 is CALIBUR (the former HIGH), no version step */
         assert(video_preset_rows[VIDEO_PRESET_PERFORMANCE].object_shadows == VIDEO_SHADOW_FAIRY);   /* 2026-10-24 */
         for (int old = 25; old <= 31; old++)   /* the values appended after v31 without a version step: each loads as video_shadow_kept says */
             for (int sh = 0; sh < VIDEO_SHADOW_COUNT; sh++) {

@@ -2174,12 +2174,12 @@
 "tr": "Fußkegel bis 61 m, bis zu 8 pro Figur."
 },
 {
-"text": "Foot cones; in cutscenes characters softly shade their own bodies.",
-"tr": "Fußkegel; in Zwischensequenzen beschatten Figuren ihren eigenen Körper sanft."
+"text": "Character torso and limbs receive soft self-shadowing that appear in cutscenes. All characters receive FAIRY shadows in addition.",
+"tr": "Rumpf und Gliedmaßen der Figuren erhalten weiche Eigenschatten, die in Zwischensequenzen erscheinen. Alle Figuren erhalten zusätzlich FAIRY-Schatten."
 },
 {
-"text": "Foot cones; the nearest few shade their own bodies, in play too.",
-"tr": "Fußkegel; die nächsten paar beschatten ihren eigenen Körper, auch im Spiel."
+"text": "Character torso and limbs receive soft self-shadowing that appear in cutscenes and in-game for the nearest four actors. All characters receive FAIRY shadows in addition.",
+"tr": "Rumpf und Gliedmaßen der Figuren erhalten weiche Eigenschatten, die in Zwischensequenzen und im Spiel für die nächsten vier Figuren erscheinen. Alle Figuren erhalten zusätzlich FAIRY-Schatten."
 },
 {
 "text": "For testers.",
@@ -3458,12 +3458,8 @@
 "tr": "OBJEKTDISTANZ"
 },
 {
-"text": "OBJECT LIGHTING",
-"tr": "OBJEKTBELEUCHTUNG"
-},
-{
-"text": "OBJECT SHADOWS",
-"tr": "OBJEKTSCHATTEN"
+"text": "LIGHTING",
+"tr": "BELEUCHTUNG"
 },
 {
 "text": "OBJECTIVE",
@@ -4051,12 +4047,20 @@
 "tr": "RECHTE UMSCHALT"
 },
 {
-"text": "ROCKFORT (HIGH)",
-"tr": "ROCKFORT (HOCH)"
+"text": "ROCKFORT HIGH",
+"tr": "ROCKFORT HOCH"
 },
 {
-"text": "ROCKFORT (LOW)",
-"tr": "ROCKFORT (NIEDRIG)"
+"text": "SHADOW MAP LOW",
+"tr": "SHADOW MAP NIEDRIG"
+},
+{
+"text": "SHADOW MAP HIGH",
+"tr": "SHADOW MAP HOCH"
+},
+{
+"text": "ROCKFORT LOW",
+"tr": "ROCKFORT NIEDRIG"
 },
 {
 "text": "ROMANCE FLAVOUR",

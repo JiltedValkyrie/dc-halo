@@ -1,4 +1,12 @@
-/* SH4DER-PVR: a screen cut in a left and a right half by a divider the triggers move: the column maths
+/*
+   ███████╗██████╗ ██╗     ██╗████████╗
+   ██╔════╝██╔══██╗██║     ██║╚══██╔══╝
+   ███████╗██████╔╝██║     ██║   ██║
+   ╚════██║██╔═══╝ ██║     ██║   ██║
+   ███████║██║     ███████╗██║   ██║
+   ╚══════╝╚═╝     ╚══════╝╚═╝   ╚═╝
+
+   SH4DER-PVR: a screen cut in a left and a right half by a divider the triggers move: the column maths
 
    sh4der_split.h
    Copyright (c) 2026 Jilted Valkyrie
@@ -8,7 +16,7 @@
    Start with: SH4DER_SPLIT_TILE 32, SH4DER_SPLIT_COLS 20, SH4DER_SPLIT_ROWS 15 (a 640 x 480 screen),
                SH4DER_SPLIT_REPEAT 6 (the whole way in 2 s); the divider at sh4der_split_middle(SH4DER_SPLIT_COLS)
    Cost:       not measured. The maths is integer compares a frame; the cost is the two halves' own sends
-   Status:     ADVISED. The middle position works on a console (PVR-144, PVR-161: the split's user clip); a
+   Status:     ADVISED. The middle position works on a console (the split's user clip); a
                divider that moves has no console run (wiki/status/maturity.md "split divider": OPEN)
    Do:         set each half's clip every frame, with the dummy polygon before each change of clip
    Do not:     send a hidden half at all, or give it a clip rectangle (a rectangle cannot be empty)
@@ -25,10 +33,13 @@
    its send, and any pass that only it used.
 
    This header is the maths and the held-trigger stepping. It sends nothing: the clip itself is the program's call
-   (ao4_spike.c's user_clip, or sh4der_pvrx_clip_set once that layer has its console row), with the dummy polygon
+   (ao4_spike.c's user_clip, or sh4der_pvrx_clip_set once that layer has run on a console), with the dummy polygon
    before each change of clip (the core takes a new clip one polygon early). A divider that moves needs nothing more:
    the clip is a parameter sent into the list, and a program sets it for each half every frame already.
    Status: host tested (test/split_test.c). A divider that moves has not run on a console.
+
+   AUTOMATIC SWEEP: sh4der_split_sweep_init once, then d = sh4der_split_sweep(&sweep, d, SH4DER_SPLIT_COLS, now_ms, trigger_held)
+   a frame instead of (or beside) the triggers: it walks the divider left end, right end, middle, and pauses at the middle.
 
    USE, a frame:
        d = sh4der_split_step(&step, d, SH4DER_SPLIT_COLS, lt_down, rt_down);       both triggers down: no move (a chord's)
@@ -43,12 +54,26 @@
 #ifndef SH4DER_SPLIT_H
 #define SH4DER_SPLIT_H
 
+#include <stdint.h>
+
 #define SH4DER_SPLIT_TILE 32u
 #define SH4DER_SPLIT_COLS 20u                      /* 640 / 32 */
 #define SH4DER_SPLIT_ROWS 15u                      /* 480 / 32 */
 #define SH4DER_SPLIT_REPEAT 6u                     /* frames between two steps while a trigger is held: the whole way in 2 s */
 #define SH4DER_SPLIT_SAFE_X0 64u                   /* the title-safe area's sides, as include/sh4der_page.h has them */
 #define SH4DER_SPLIT_SAFE_X1 576u
+
+#define SH4DER_SPLIT_SWEEP_STEP_MS 150u            /* the automatic sweep: ms between two steps (the whole way in 3 s) */
+#define SH4DER_SPLIT_SWEEP_HOLD_MS 2500u           /* the automatic sweep: ms paused at the middle at the end of each sweep */
+
+/* An automatic sweep of the divider, for a comparison nobody has to move by hand: from the middle it goes to the left
+   end, to the right end, and back to the middle, where it pauses so both halves read, and goes again. Time is the
+   caller's clock in milliseconds (a wrapping 32-bit count is fine). */
+typedef struct sh4der_split_sweep {
+    unsigned phase;                         /* 0 paused at the middle, 1 to the left end, 2 to the right end, 3 back to the middle */
+    uint32_t next_ms;                       /* the time of the next step */
+    uint32_t until_ms;                      /* the time the pause ends */
+} sh4der_split_sweep_t;
 
 typedef struct sh4der_split_half {
     unsigned tx0, ty0, tx1, ty1;            /* the clip's tiles, both ends counted */
@@ -84,6 +109,33 @@ static inline unsigned sh4der_split_step(sh4der_split_step_t *s, unsigned d, uns
     if (!move) return d;
     if (dir < 0) return d ? d - 1u : 0u;
     return d < cols ? d + 1u : cols;
+}
+
+/* Start paused at the middle. */
+static inline void sh4der_split_sweep_init(sh4der_split_sweep_t *s, uint32_t now_ms) {
+    s->phase = 0u; s->next_ms = now_ms; s->until_ms = now_ms + SH4DER_SPLIT_SWEEP_HOLD_MS;
+}
+
+/* The divider after this frame. `hold` 1 (a trigger is down, the player has it): no move, and the sweep waits where it is.
+   A divider the player moved is picked up from where it is: each phase steps toward its own end. */
+static inline unsigned sh4der_split_sweep(sh4der_split_sweep_t *s, unsigned d, unsigned cols, uint32_t now_ms, int hold) {
+    const unsigned mid = sh4der_split_middle(cols);
+
+    if (d > cols) d = cols;
+    if (hold) { s->next_ms = now_ms + SH4DER_SPLIT_SWEEP_STEP_MS; if (s->phase == 0u) s->until_ms = now_ms + SH4DER_SPLIT_SWEEP_HOLD_MS; return d; }
+    if (s->phase == 0u) {
+        if ((int32_t)(now_ms - s->until_ms) < 0) return d;
+        s->phase = 1u; s->next_ms = now_ms;
+    }
+    if ((int32_t)(now_ms - s->next_ms) < 0) return d;
+    s->next_ms = now_ms + SH4DER_SPLIT_SWEEP_STEP_MS;
+    if (s->phase == 1u) { if (d) d--; if (d == 0u) s->phase = 2u; }
+    else if (s->phase == 2u) { if (d < cols) d++; if (d >= cols) s->phase = 3u; }
+    else {
+        if (d > mid) d--; else if (d < mid) d++;
+        if (d == mid) { s->phase = 0u; s->until_ms = now_ms + SH4DER_SPLIT_SWEEP_HOLD_MS; }
+    }
+    return d;
 }
 
 /* Where a label `width` pixels wide starts so that it is centred on a half and stays inside the title-safe area.

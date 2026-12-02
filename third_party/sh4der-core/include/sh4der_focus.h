@@ -1,8 +1,17 @@
-/* SH4DER-PVR: fake depth of field
+/*
+   ███████╗ ██████╗  ██████╗██╗   ██╗███████╗
+   ██╔════╝██╔═══██╗██╔════╝██║   ██║██╔════╝
+   █████╗  ██║   ██║██║     ██║   ██║███████╗
+   ██╔══╝  ██║   ██║██║     ██║   ██║╚════██║
+   ██║     ╚██████╔╝╚██████╗╚██████╔╝███████║
+   ╚═╝      ╚═════╝  ╚═════╝ ╚═════╝ ╚══════╝
+
+   SH4DER-PVR: fake depth of field
 
    sh4der_focus.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_focus.h
@@ -30,7 +39,7 @@
     The client draws the mesh (src/sh4der_focus.c, Dreamcast only) after the
     frame and before the HUD.
 
-    Version: v0.10
+    Version and maturity: wiki/status/maturity.md
     The effect: keeps one part of the picture sharp and lets the rest go soft,
       as a camera focused on a face does. The soft part is a small blurred copy
       of the frame.

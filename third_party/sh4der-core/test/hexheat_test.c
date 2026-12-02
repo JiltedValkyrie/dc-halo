@@ -20,13 +20,8 @@
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { fails++; printf("FAIL line %d: %s\n", __LINE__, #c); } } while (0)
-#ifdef SH4DER_CORE_NO_SH4ZAM
-#define TOL 0.005                                      /* pixels */
-#define TOL_REL 0.0
-#else
 #define TOL 0.01
 #define TOL_REL 0.07                                   /* SH4ZAM's fast exp: within about 4 % a call, two calls an offset */
-#endif
 #define PI 3.14159265358979323846
 
 static const double PHI[4] = { 1.7, 4.1, 0.6, 5.3 };

@@ -21,12 +21,12 @@ class CreditTests(unittest.TestCase):
         for line in notes:
             self.assertIn(CREDIT, line)
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        shadows = next(line for line in readme.splitlines() if line.startswith("| Object shadows | off,"))
+        shadows = next(line for line in readme.splitlines() if line.startswith("| Shadows | off,"))
         self.assertIn(CREDIT, shadows)
 
     def test_value_names(self):
         menu_draw = menu_draw_source()
-        for name in ("CHAO", "FAIRY", "ROCKFORT (LOW)", "ROCKFORT (HIGH)", "SH4DOW MAP", "WORLD SERIES"):   # CHAO / ROCKFORT were ITALIAN / FOGGY HILL (her 2026-11-03)
+        for name in ("CHAO", "FAIRY", "ROCKFORT LOW", "ROCKFORT HIGH", "SHADOW MAP LOW", "WORLD SERIES"):   # CHAO / ROCKFORT were ITALIAN / FOGGY HILL (her 2026-11-03)
             self.assertIn(f'"{name}"', menu_draw)
         for gone in ("ITALIAN", "FOGGY HILL (LOW)", "FOGGY HILL (HIGH)", "CALIBUR (LOW)", "CALIBUR (HIGH)", "WORLD SERIES (LOW)", "WORLD SERIES (HIGH)", "WORLD SERIES (COLOUR)", "CALIBUR", "YOKOSUKA"):   # user 2026-10-25: one WORLD SERIES; 2026-11-27: CALIBUR is SH4DOW MAP, YOKOSUKA retired
             self.assertNotIn(f'"{gone}"', menu_draw)
@@ -50,27 +50,27 @@ class FairyWiringTests(unittest.TestCase):
 
     def test_foggy_hill_stands_every_character_on_fairy_cones_and_differs_from_fairy(self):
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
-        self.assertRegex(menu, r"video_shadow_fairy\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 1, 0, 0, 1, 0, 2, 2, 1, 1, 1, 1, 1 \}")   # both FOGGY HILL values 2; CALIBUR and WORLD SERIES FAIRY beyond the volume range
-        self.assertRegex(menu, r"video_shadow_soft\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 0, 0, 3, 0, 3 \}")
-        self.assertRegex(menu, r"video_shadow_soft_actors\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0 \}")   # FOGGY HILL (HIGH): the nearest 4 in gameplay
-        self.assertRegex(menu, r"video_shadow_cap\[VIDEO_SHADOW_COUNT\] = \{ 0, 4, 8, 16, 32, 8, 16, 16, 16, 32, 32, 16, 16, 32, 16, 32 \}")
+        self.assertRegex(menu, r"video_shadow_fairy\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 1, 0, 0, 1, 0, 2, 2, 1, 1, 1, 1, 1, 1 \}")   # both FOGGY HILL values 2; CALIBUR and WORLD SERIES FAIRY beyond the volume range
+        self.assertRegex(menu, r"video_shadow_soft\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 3, 0, 0, 0, 0, 0, 0 \}")   # b27 (#486): SH4DOW MAP (13) and the retired 15 have no soft ROCKFORT columns
+        self.assertRegex(menu, r"video_shadow_soft_actors\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0 \}")   # FOGGY HILL (HIGH): the nearest 4 in gameplay
+        self.assertRegex(menu, r"video_shadow_cap\[VIDEO_SHADOW_COUNT\] = \{ 0, 4, 8, 16, 32, 8, 16, 16, 16, 32, 32, 16, 16, 32, 16, 32, 32 \}")
         shadow_c = (ROOT / "src/shadow.c").read_text(encoding="utf-8")
         self.assertIn("int shadow_fairy_choice(int mode, unsigned rank, int has_feet)", shadow_c)
         draw = menu_draw_source()
-        self.assertIn('"Foot cones; in cutscenes characters softly shade their own bodies."', draw)   # ROCKFORT (LOW): the 8 cones as HIGH (her ruling 2026-10-26); MENU_WORDING.md G3
-        self.assertIn('"Foot cones; the nearest few shade their own bodies, in play too."', draw)   # ROCKFORT (HIGH): LOW + the gameplay soft shade, its only difference
+        self.assertIn('"Character torso and limbs receive soft self-shadowing that appear in cutscenes. All characters receive FAIRY shadows in addition."', draw)   # ROCKFORT LOW: her words 2026-12-01 (over the length rule, EXECUTIVEACTIONS 2026-11-30)
+        self.assertIn('"Character torso and limbs receive soft self-shadowing that appear in cutscenes and in-game for the nearest four actors. All characters receive FAIRY shadows in addition."', draw)   # ROCKFORT HIGH: LOW + the gameplay soft shade for the nearest four (video_shadow_soft_actors 4)
         self.assertIn('"Foot cones to 61 m, up to 8 a character."', draw)   # FAIRY's own text says something else (the long form is the guide)
         self.assertNotIn("SH4DOW-DC Copyright", draw)   # the copyright sits in the credits since 2026-11-03 (Lead ruling A)
         self.assertIn('N("SH4DER-PVR"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), N("Collaborator: cypressru"),',
                       (ROOT / "src/credits_text.c").read_text(encoding="utf-8"))
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        self.assertIn("**Rockfort (low)** (after Code: Veronica, Dreamcast-first, soft shadows on the characters in a foggy island): Fairy's cones under every character in view up to 61 m, extra light cones included (up to 8 cones a character within 30 m, one a foot beyond)", readme)
+        self.assertIn("**Rockfort low** (after Code: Veronica, Dreamcast-first, soft shadows on the characters in a foggy island): Fairy's cones under every character in view up to 61 m, extra light cones included (up to 8 cones a character within 30 m, one a foot beyond)", readme)
         self.assertIn("that is the only difference from low. The extra light cones (Fairy and both Rockfort values) need lamps", readme)
-        self.assertIn("**Rockfort (high)**: Rockfort (low), and in gameplay too", readme)   # her call 2026-11-15: no FIDELITY / XTREME in the player's text
-        self.assertIn("| Object shadows | Fairy (Rockfort (high) in cutscenes) | SH4DOW MAP |", readme)   # two columns since her spec 2026-11-12 (FIDELITY and XTREME removed)
+        self.assertIn("**Rockfort high**: Rockfort low, and in gameplay too", readme)   # her call 2026-11-15: no FIDELITY / XTREME in the player's text
+        self.assertIn("| Shadows | Fairy (Rockfort high in cutscenes) | SHADOW MAP LOW |", readme)   # two columns since her spec 2026-11-12 (FIDELITY and XTREME removed)
         controls = (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8")
-        self.assertIn("| Object shadows | FAIRY | SH4DOW MAP |", controls)
-        self.assertIn("ROCKFORT (HIGH) (index 9", controls)
+        self.assertIn("| Shadows | FAIRY | SHADOW MAP LOW |", controls)
+        self.assertIn("ROCKFORT HIGH (index 9", controls)
 
 
 class FairyLayerTests(unittest.TestCase):
@@ -109,7 +109,7 @@ class FairyLayerTests(unittest.TestCase):
             self.assertIn(text, controls)
         menu_draw = menu_draw_source()
         self.assertIn("Foot cones to 61 m, up to 8 a character.", menu_draw)   # FAIRY (the 30 m / 3 lights detail is in the guide since the menu-note rule of 2026-10-29)
-        self.assertIn("Foot cones; in cutscenes characters softly shade their own bodies.", menu_draw)   # ROCKFORT (LOW)
+        self.assertIn("Character torso and limbs receive soft self-shadowing that appear in cutscenes. All characters receive FAIRY shadows in addition.", menu_draw)   # ROCKFORT LOW
         self.assertEqual(menu_draw.count("up to 8 a character"), 1)   # FAIRY alone; LOW and HIGH say foot cones
         self.assertNotIn("2 cones a character", menu_draw)
         self.assertIn("video_shadow_layers", controls)
@@ -122,12 +122,12 @@ class FairyLayerTests(unittest.TestCase):
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         row = [int(x) for x in re.search(r"video_shadow_layers\[VIDEO_SHADOW_COUNT\] = \{ ([0-9, ]+) \}", menu_c).group(1).split(",")]
         kept = [x.strip() for x in re.search(r"video_shadow_kept\[VIDEO_SHADOW_COUNT\] = \{ ([^}]+)\}", menu_c).group(1).split(",")]
-        self.assertEqual(len(row), 16)
+        self.assertEqual(len(row), 17)
         idx = {name: int(re.search(r"#define VIDEO_SHADOW_" + name + r" ([0-9]+)", menu_h).group(1)) for name in ("CAST", "SOFT_LIGHT", "SOFT_FULL", "MAP", "WORLD_SERIES", "ITALIAN")}
         self.assertEqual(row[idx["CAST"]], 1)          # FAIRY
         self.assertEqual(row[idx["SOFT_FULL"]], 1)     # FOGGY HILL (HIGH)
         self.assertEqual(row[idx["SOFT_LIGHT"]], 1)    # FOGGY HILL (LOW): the 8 cones as HIGH (her ruling 2026-10-26)
-        self.assertEqual(row, [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])   # every cone value (YOKOSUKA 15 too); the blobs and OFF none
+        self.assertEqual(row, [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])   # every cone value (YOKOSUKA 15 too); the blobs and OFF none
         self.assertEqual(row[idx["MAP"]], 1)
         self.assertEqual(row[idx["WORLD_SERIES"]], 1)
         self.assertEqual(row[idx["ITALIAN"]], 0)
@@ -152,12 +152,12 @@ class CaliburTests(unittest.TestCase):
         menu_h = (ROOT / "src/menu.h").read_text(encoding="utf-8")
         self.assertIn("#define VIDEO_SHADOW_CALIBUR_LOW VIDEO_SHADOW_VOLUME", menu_h)   # deprecated 2026-10-25, loads as CALIBUR (13)
         self.assertNotIn("#define VIDEO_SHADOW_CALIBUR 13", menu_h)   # removed 2026-11-27 with the layer: 13 is SH4DOW MAP
-        self.assertIn("#define VIDEO_SHADOW_MENU 7", menu_h)
+        self.assertIn("#define VIDEO_SHADOW_MENU 8", menu_h)
         self.assertIn("#define VIDEO_SHADOW_MAP 13", menu_h)   # SH4DOW MAP (F-SHADOW-MAP 2026-11-27): the stored value of CALIBUR; no volume, no mesh
-        self.assertRegex(menu, r"video_shadow_mesh\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 1, 0 \}")
-        self.assertIn("VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_MAP, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH,\n", menu)
+        self.assertRegex(menu, r"video_shadow_mesh\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 0, 1, 0, 0 \}")
+        self.assertIn("VIDEO_SHADOW_FAIRY, VIDEO_SHADOW_MAP, VIDEO_SHADOW_HIGH, VIDEO_SHADOW_FOGGY_HILL, VIDEO_SHADOW_FOGGY_HILL_HIGH,\n", menu)
         self.assertRegex(menu, r"video_shadow_kept\[VIDEO_SHADOW_COUNT\] = \{ 0, VIDEO_SHADOW_ITALIAN, VIDEO_SHADOW_ITALIAN, 3, 4, VIDEO_SHADOW_MAP, VIDEO_SHADOW_MAP, VIDEO_SHADOW_MAP,")
-        self.assertRegex(menu, r"video_shadow_vehicles\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0 \}")   # WORLD SERIES keeps its vehicle volumes, SH4DOW MAP drops them
+        self.assertRegex(menu, r"video_shadow_vehicles\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0 \}")   # WORLD SERIES keeps its vehicle volumes, SH4DOW MAP drops them
         draw = menu_draw_source()
         self.assertNotIn("HEDGEHOG", draw)   # no HEDGEHOG name left in the menu
         self.assertIn('"FAIRY", "", "", "",', draw)
@@ -184,7 +184,7 @@ class CaliburTests(unittest.TestCase):
             self.assertIn(text, header)
         self.assertNotIn("SHADOW_CALIBUR_KEEP", header)   # CALIBUR's darkness went with CALIBUR (2026-11-27)
         for doc in ("docs/GAME_GUIDE.md", "docs/CONTROLS.md"):
-            self.assertIn("SH4DOW MAP", (ROOT / doc).read_text(encoding="utf-8"), doc)
+            self.assertIn("SHADOW MAP", (ROOT / doc).read_text(encoding="utf-8"), doc)
 
 
 class HeroRangeTests(unittest.TestCase):
@@ -250,7 +250,7 @@ class ChiefRulesTests(unittest.TestCase):
             self.assertIn(text, blob)
         self.assertIn("player_shadow_enqueue();", level)
         menu = (ROOT / "src/menu.c").read_text(encoding="utf-8")
-        self.assertRegex(menu, r"video_shadow_seated\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0 \}")   # SH4DOW MAP: a rider casts nothing
+        self.assertRegex(menu, r"video_shadow_seated\[VIDEO_SHADOW_COUNT\] = \{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0 \}")   # SH4DOW MAP: a rider casts nothing
         for doc, text in (("docs/GAME_GUIDE.md", "first-person"), ("docs/CONTROLS.md", "player_shadow_enqueue"), ("docs/PERF_NOTES.md", "The Chief's shadow rules")):
             self.assertIn(text, (ROOT / doc).read_text(encoding="utf-8"), doc)
 
@@ -294,7 +294,7 @@ class VehicleVolumeTests(unittest.TestCase):
         self.assertIn("shadow_vehicle_of(m, pl, placement_order[k].i, dist2, &sv_hull2) && shadow_vehicle_capture(placement_order[k].i)", models)
         self.assertIn("shadow_vehicle_volumes && gallery_vehicle && shadow_mod_cmd && shadow_volume_mode && shadow_vehicle_capture(0)", level)
         header = (ROOT / "src/menu.h").read_text(encoding="utf-8")
-        for text in ("#define VIDEO_SHADOW_COUNT 16", "#define VIDEO_SHADOW_YOKOSUKA 15", "#define VIDEO_SHADOW_WORLD_SERIES_HIGH 14", "#define VIDEO_SHADOW_WORLD_SERIES 12"):
+        for text in ("#define VIDEO_SHADOW_COUNT 17", "#define VIDEO_SHADOW_YOKOSUKA 15", "#define VIDEO_SHADOW_WORLD_SERIES_HIGH 14", "#define VIDEO_SHADOW_WORLD_SERIES 12"):
             self.assertIn(text, header)
         for doc, text in (("docs/GAME_GUIDE.md", "vehicle"), ("docs/CONTROLS.md", "shadow_vehicle_of"), ("docs/PERF_NOTES.md", "Vehicle volumes")):
             self.assertIn(text, (ROOT / doc).read_text(encoding="utf-8"), doc)
@@ -331,8 +331,8 @@ class TwoVolumeTests(unittest.TestCase):
 
     def test_readme_cost(self):
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
-        row = next(line for line in readme.splitlines() if line.startswith("| Object shadows | off,"))
-        self.assertIn("Fairy (Performance), SH4DOW MAP (Balanced), Rockfort (low), Rockfort (high), World Series", row)   # 2026-11-27: Calibur is SH4DOW MAP (Balanced), Yokosuka retired
+        row = next(line for line in readme.splitlines() if line.startswith("| Shadows | off,"))
+        self.assertIn("Fairy (Performance), SHADOW MAP LOW (Balanced), SHADOW MAP HIGH, Rockfort low, Rockfort high, World Series", row)   # 2026-11-27: Calibur is SH4DOW MAP (Balanced), Yokosuka retired
         self.assertIn("SH4DER-PVR Copyright (c) 2026 Jilted Valkyrie", row)   # the Rockfort credit (menu text pass 2026-10-24; the menu notes dropped it 2026-11-03, the credits hold it); no cost wording in the row
 
 
@@ -381,29 +381,29 @@ class YokosukaTests(unittest.TestCase):
         tables = re.findall(r"(video_shadow_\w+)\[VIDEO_SHADOW_COUNT\] = \{([^}]*)\}", menu_c)
         self.assertGreaterEqual(len(tables), 12)   # 13 before video_shadow_play_cap went (2026-11-27)
         for name, body in tables:
-            self.assertEqual(len([x for x in body.split(",") if x.strip()]), 16, name)
+            self.assertEqual(len([x for x in body.split(",") if x.strip()]), 17, name)
         order = re.search(r"video_shadow_order\[VIDEO_SHADOW_MENU\] = \{([^}]*)\}", menu_c).group(1)
-        self.assertEqual([x.strip() for x in order.split(",")][3:6], ["VIDEO_SHADOW_MAP", "VIDEO_SHADOW_FOGGY_HILL", "VIDEO_SHADOW_FOGGY_HILL_HIGH"])   # the ladder FAIRY < SH4DOW MAP < ROCKFORT (Gouache, Lead 2026-11-27)
+        self.assertEqual([x.strip() for x in order.split(",")][3:7], ["VIDEO_SHADOW_MAP", "VIDEO_SHADOW_HIGH", "VIDEO_SHADOW_FOGGY_HILL", "VIDEO_SHADOW_FOGGY_HILL_HIGH"])   # the ladder FAIRY < SH4DOW MAP < ROCKFORT (Gouache, Lead 2026-11-27)
         self.assertEqual([x.strip() for x in order.split(",")][-1], "VIDEO_SHADOW_WORLD_SERIES")   # YOKOSUKA retired 2026-11-27
-        self.assertIn("#define VIDEO_SHADOW_MENU 7", (ROOT / "src/menu.h").read_text(encoding="utf-8"))
+        self.assertIn("#define VIDEO_SHADOW_MENU 8", (ROOT / "src/menu.h").read_text(encoding="utf-8"))
         self.assertNotIn("video_shadow_play_cap", menu_c)   # CALIBUR 6 / YOKOSUKA 3 went with the layer, the table with them (2026-11-27)
         self.assertRegex(menu_c, r"video_shadow_mesh\[VIDEO_SHADOW_COUNT\] = \{[^}]*, 0 \}")
         self.assertRegex(menu_c, r"video_shadow_soft_actors\[VIDEO_SHADOW_COUNT\] = \{[^}]*, 0 \}")
         draw = menu_draw_source()
         names = draw[draw.index("shadow_names[VIDEO_SHADOW_COUNT] = {"):]
-        self.assertEqual(names[:names.index("};")].count('"'), 32)
+        self.assertEqual(names[:names.index("};")].count('"'), 34)
         notes = draw[draw.index("notes[VIDEO_SHADOW_COUNT] = {"):]
         notes = notes[:notes.index("};")]
-        self.assertEqual(len(re.findall(r'"[^"]*"', notes)), 16)
+        self.assertEqual(len(re.findall(r'"[^"]*"', notes)), 17)
         self.assertIn('"Soft shadows under the nearest characters and vehicles."', notes)
         gallery = (ROOT / "src/gallery.h").read_text(encoding="utf-8")
-        self.assertIn('gallery_shadow_names[GALLERY_SHADOWS] = { "OFF", "CHAO", "FAIRY", "SH4DOW MAP", "ROCKFORT (LOW)", "ROCKFORT (HIGH)", "WORLD SERIES" };', gallery)
-        self.assertIn("{ VROW_OBJECT_SHADOWS, 16,", (ROOT / "src/video_costs.c").read_text(encoding="utf-8"))
+        self.assertIn('gallery_shadow_names[GALLERY_SHADOWS] = { "OFF", "CHAO", "FAIRY", "SHADOW MAP LOW", "SHADOW MAP HIGH", "ROCKFORT LOW", "ROCKFORT HIGH", "WORLD SERIES" };', gallery)
+        self.assertIn("{ VROW_OBJECT_SHADOWS, 17,", (ROOT / "src/video_costs.c").read_text(encoding="utf-8"))
 
     def test_docs(self):
         readme = (ROOT / "docs/GAME_GUIDE.md").read_text(encoding="utf-8")
         for text in ("**Chao** (after Sonic Adventure's round blob under every character)", "**Fairy** (a wink at Ocarina of Time's fairy light at your feet; the cone itself is ours;",
-                     "**SH4DOW MAP** (Balanced; software-based self shadow mapping)",
+                     "**SHADOW MAP** (Balanced; software-based self shadow mapping)",
                      "after World Series Baseball 2K2's blue-grey shadow on the field. Used with permission by John Brooks.",
                      "World Series applies on the next level load."):
             self.assertIn(text, readme)
@@ -458,8 +458,8 @@ class DeadLimbPrismTests(unittest.TestCase):
             return [names.get(x.strip(), None) if not x.strip().isdigit() else int(x) for x in body.split(",") if x.strip()]
 
         kept, volume, mesh = table("kept"), table("volume"), table("mesh")
-        self.assertEqual(len(kept), 16)
-        for stored in range(16):
+        self.assertEqual(len(kept), 17)
+        for stored in range(17):
             value = kept[stored]
             self.assertEqual(kept[value], value, stored)   # menu_sanitize leaves only a fixed point of video_shadow_kept (menu.c:855)
             if volume[value]:

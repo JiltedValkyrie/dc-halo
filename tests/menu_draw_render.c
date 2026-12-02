@@ -222,6 +222,7 @@ int main(int argc, char **argv) {
             case 14: m.page = PAGE_CAMPAIGN; m.campaign_row = 1; label = "level_start"; break;
             case 15: case 16: case 17: case 18: case 19:   /* VIDEO: one scenario per tab */
                 m.page = PAGE_VIDEO; video_apply_preset(&m.video, 1); m.video_tab = n - 15; m.video_row = n == 16 ? 1 : 0; if (getenv("VIDEO_ROW")) m.video_row = atoi(getenv("VIDEO_ROW"));   /* a preview of one row (the NORMAL MAPS note for Gouache) */
+                if (getenv("OBJECT_SHADOWS")) m.video.object_shadows = atoi(getenv("OBJECT_SHADOWS"));   /* ... and one OBJECT SHADOWS value (the ROCKFORT notes, Gouache 2026-12-01) */
                 label = n == 15 ? "video_display" : n == 16 ? "video_world" : n == 17 ? "video_objects" : n == 18 ? "video_reflections" : "video_effects"; break;
             case 20: m.page = PAGE_REMAP; m.remap_row = 9; label = "remap"; break;
             case 21: m.page = PAGE_REMAP; m.remap_row = 3; m.remap_slot = 1; m.remap_capture = 1; label = "remap_capture"; break;

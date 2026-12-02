@@ -1,19 +1,27 @@
-/* SH4DER-PVR: result pages for the console test programs: small text and graphs
+/*
+   ██████╗  █████╗  ██████╗ ███████╗
+   ██╔══██╗██╔══██╗██╔════╝ ██╔════╝
+   ██████╔╝███████║██║  ███╗█████╗
+   ██╔═══╝ ██╔══██║██║   ██║██╔══╝
+   ██║     ██║  ██║╚██████╔╝███████╗
+   ╚═╝     ╚═╝  ╚═╝ ╚═════╝ ╚══════╝
+
+   SH4DER-PVR: result pages for the console test programs: small text and graphs
 
    include/sh4der_page.h
    Copyright (c) 2026 Jilted Valkyrie. See ../LICENSE.
 
-   RECOMMENDED (console: VID-015 and VID-016 in wiki/hardware/ledger-video.md; wiki/effects/page.md)
+   Measurements and recommended settings: wiki/effects/page.md
    Cost:       drawn once a page, after the PVR is shut down: no PVR state and no frame cost. RAM by the layout (not measured on
-               the console): the glyphs 12 KB (96 x 16 x 8 B), the text lines 58 KB (900 x 65 B), 16 graph records of about 2.5 KB.
+               the console): the glyph and text buffers, and the graph records.
    Start with: the defaults (PG_BIG 0, PG_TOP 0, PG_LINES_MAX 900); a page of 64 x 22 characters in the title-safe area.
-   Status:     MEASURED, one run each on one console (VID-015: CRC line; VID-016: 21 text pages and 4 graphs agree with their CRCs).
+   Status:     MEASURED on the console (the CRC line agrees with the text and graph pages).
    Do:         put every number the ledger is written from on a text page, and type a photographed page into tools/page_crc.py.
    Do not:     draw a live view with it (it draws into the frame buffer after the PVR is shut down); take a graph's values as a ledger row.
    Maturity:   ALPHA v0.5
    Needs:      <kos.h> first (bfont_draw, vram_s, vid_clear). On the host, test/page_test.c stands in for those three names.
 
-   The names are the page kit's own (pg_*, PG_*): a client includes this header. demo/psm/psm_page.h is a forward at the old path.
+   The names are the page kit's own (pg_*, PG_*): a client includes this header.
 
    The test programs print their numbers on pages that are photographed off a television. This file is those pages,
    shared: more text a page than the BIOS font gives, and graphs for the shape of a result beside its numbers.
@@ -22,8 +30,7 @@
    glyph is drawn once into RAM and reduced to 8 x 16 by a 3-to-2 box filter (an output pixel is the weighted cover of
    the 1.5 x 1.5 source pixels under it, 10 grey levels, brightened so a stroke one pixel wide stays bright). A page is
    PG_COLS x PG_ROWS = 64 x 22 characters under a header line, all inside the title-safe area of a 640 x 480 picture
-   (64 pixels in from the sides, 48 from the top and bottom: x 64 .. 575, y 48 .. 431; the older pages started at
-   x 20, y 16, outside it): 1.66 times the old page of 50 x 17. PG_BIG 1 before the include goes back to the BIOS
+   (64 pixels in from the sides, 48 from the top and bottom: x 64 .. 575, y 48 .. 431). PG_BIG 1 before the include goes back to the BIOS
    font's own size (42 x 14 in the same area) if the small text does not photograph. PG_TOP 1 before the include
    keeps one more row free under the header line (a page is then 21 rows): sh4der_fxlabel.h's label line, when it is two.
    CRC. The header of every page ends with "CRC xxxxxxxx": the CRC-32 (the zip one) of the page's content, so a
@@ -40,7 +47,7 @@
    the text pages, which are what the ledger is written from.
 
    Drawing is by the SH-4 into the frame buffer (vram_s, 640 x 480, RGB565) after the PVR is shut down: no PVR state.
-   Use: #define PG_PREFIX "c4" (the serial line's prefix), include this after <kos.h>, call pg_init() once after the
+   Use: #define PG_PREFIX "app" (the serial line's prefix), include this after <kos.h>, call pg_init() once after the
    video mode is 640 x 480 RGB565, pg_say() for lines, pg_plot() .. for graphs, pg_draw(page, title, keys) to show a
    page; pg_pages() is the number of pages.
 */

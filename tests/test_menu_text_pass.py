@@ -77,7 +77,7 @@ class MenuText(unittest.TestCase):
         self.assertIn('N("SH4DER-PVR"), N("(Energy Sword/Hologram Glow)"), N("Copyright (c) 2026 Jilted Valkyrie"), N("Collaborator: cypressru"),', credits)
         self.assertNotIn("SH4DOW_HOLDER", credits)
         self.assertNotIn("SH4DOW-DC (Rockfort", credits)
-        row = next(line for line in read("docs/GAME_GUIDE.md").splitlines() if line.startswith("| Object shadows | off,"))
+        row = next(line for line in read("docs/GAME_GUIDE.md").splitlines() if line.startswith("| Shadows | off,"))
         self.assertIn(CREDIT, row)
         self.assertNotIn("Itagaki", read("docs/GAME_GUIDE.md"))
 

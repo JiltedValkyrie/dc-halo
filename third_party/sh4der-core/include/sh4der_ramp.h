@@ -1,4 +1,12 @@
-/* SH4DER-PVR: one linear ramp between two distances, for effects that fade by distance
+/*
+   ██████╗  █████╗ ███╗   ███╗██████╗
+   ██╔══██╗██╔══██╗████╗ ████║██╔══██╗
+   ██████╔╝███████║██╔████╔██║██████╔╝
+   ██╔══██╗██╔══██║██║╚██╔╝██║██╔═══╝
+   ██║  ██║██║  ██║██║ ╚═╝ ██║██║
+   ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝     ╚═╝╚═╝
+
+   SH4DER-PVR: one linear ramp between two distances, for effects that fade by distance
 
    sh4der_ramp.h
    Copyright (c) 2026 Jilted Valkyrie. See ../LICENSE.
@@ -18,10 +26,9 @@
    with the two distances (one reciprocal a call), and a prepared ramp for a loop (the reciprocal taken once, a
    multiply a point). No divide either way.
 
-   The maths is SH4ZAM through sh4der_core.h (the reciprocal is FSRRA, the saturate is shz_saturatef); define
-   SH4DER_CORE_NO_SH4ZAM for the plain C path. Host test: test/ramp_test.c.
+   The maths is SH4ZAM through sh4der_core.h (the reciprocal is FSRRA, the saturate is shz_saturatef). Host test: test/ramp_test.c.
 
-   Version: v0.10
+   Version and maturity: wiki/status/maturity.md
    The effect: a strength that eases in or out between two distances (a fade by camera distance, a range weight).
    Developed for: shadow tiles and a fake anisotropic filter in the shadow demo.
    Use it for: distance fades of a shadow, a fog, a range of detail, a light's reach.

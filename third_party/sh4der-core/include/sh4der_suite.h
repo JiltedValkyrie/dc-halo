@@ -1,4 +1,12 @@
-/* SH4DER-PVR: the test suite disc: a test's way back to the menu, and the menu's way into a test
+/*
+   ███████╗██╗   ██╗██╗████████╗███████╗
+   ██╔════╝██║   ██║██║╚══██╔══╝██╔════╝
+   ███████╗██║   ██║██║   ██║   █████╗
+   ╚════██║██║   ██║██║   ██║   ██╔══╝
+   ███████║╚██████╔╝██║   ██║   ███████╗
+   ╚══════╝ ╚═════╝ ╚═╝   ╚═╝   ╚══════╝
+
+   SH4DER-PVR: the test suite disc: a test's way back to the menu, and the menu's way into a test
 
    include/sh4der_suite.h
    Copyright (c) 2026 Jilted Valkyrie. See ../LICENSE.
@@ -13,19 +21,15 @@
    suite_rev_text, suite_present = 0 and suite_chained = 0 on a host build) compiles and runs on the host; the
    start, the return and the page timer are Dreamcast only.
 
-   RECOMMENDED (nothing here is measured by this file's own start, return or chain; the arch_exec
-   facts below are read from KallistiOS's source, NOT MEASURED. The console facts are the suite NOTES and the ledger rows
-   named in wiki/effects/suite.md)
-   Cost:       at suite_init, one read of the menu's binary into RAM, kept until the program leaves (its size is the
-               menu's file size: NOT MEASURED here); a chained page turn is one timer read. VRAM 0. No frame cost.
+   Measurements and recommended settings: wiki/effects/suite.md
+   Cost:       at suite_init, one read of the menu's binary into RAM, kept until the program leaves; a chained page turn is
+               one timer read. VRAM 0. No frame cost.
    Start with: suite_init() first in main, after <kos.h> (and after sh4der_fault.h when the test has it); suite_tick in
                the result-page loop; one suite list for the disc (demo/psm/suite/build.py --list)
    Status:     suite_page, the hold of A and the place in the spare word are v0.5: host tested (test/suite_test.c),
-               NOT RUN on a console. The rest:
-               ALPHA v0.4 (wiki/status/maturity.md, "suite menu"). A start from the menu repeated Shadow chain with
-               measured edges (PVR-116, one test, not the same binary as its own disc). Every started test's result pages
-               carry "ABXY menu" (MEASURED, demo/psm/suite/NOTES.md, the first run of s1). OPEN: the four-button return,
-               the 5 s countdown, a chained test going back by itself, and the fault page's return (no photo; NOTES)
+               NOT RUN on a console. The rest: ALPHA v0.4 (wiki/status/maturity.md, "suite menu"). A start from the menu
+               and a chained start have run on a console. OPEN: the four-button return, the countdown, a chained test going
+               back by itself, and the fault page's return.
    Do:         keep one suite_mail_t in the program (the mark is 16 bytes, the words 16 more); call suite_tick once per
                pass of the result-page loop
    Do not:     expect RAM outside the new program's image and .bss to be what the last program left (the heap holds what
@@ -72,6 +76,13 @@
    suite_pager_step, plain C, host tested (test/suite_test.c); suite_page is the Dreamcast part round it (the clock,
    the line and the bar in the frame buffer, the start of the menu). The line and the bar are drawn at y = 434 .. 453,
    under the page kit's last row (432): a full last page keeps all of its lines.
+   LEAVING A LIVE PROGRAM. One call a frame in the loop of any program that is not result pages:
+       suite_hold_quit(buttons);
+   A held for SH4DER_MENU_HOLD_MS (2 s) goes back to the menu, from any program started from it; A+B+X+Y still does,
+   through suite_tick. A tap does nothing here: A keeps whatever the program already uses it for, and holding it for the
+   time is the one thing that leaves. It returns how far the hold is, 0 .. 1000, for a program that draws a bar; 0 when
+   A is up, and always 0 on a disc of the program's own (no menu). The decision is suite_hold_quit_step, plain C, host
+   tested (test/suite_test.c). A program that holds A for its own use must not call it.
    THE PLACE. The menu puts its place (tab, row, scroll: one word, sh4der_menu_pack) in the mail's spare word when it
    starts a test; suite_exit hands it back. A test built before v0.5 does not hand it back: the menu then opens on the
    test's row by its index, as before.
@@ -89,6 +100,7 @@
 #include <string.h>
 
 #include "sh4der_menu.h"                    /* the hold of A (tap or held), the place in the spare word */
+#include "sh4der_music.h"                   /* the menu's music, kept playing in a live program (suite_music_keep) */
 
 #ifndef CONT_A  /* KallistiOS's controller masks (kernel/arch/dreamcast/include/dc/maple/controller.h). A host build has none. */
 #define CONT_A 0x0004
@@ -132,9 +144,38 @@ static suite_mail_t *suite_mail_find(void *image, size_t size) {
     return found;
 }
 
+/* The menu's music, handed along with the program: a second mail with its own mark, so suite_mail_t stays as it is.
+   The menu writes it into the program it starts (the track and the byte in it, a little before what was last heard);
+   suite_music_keep() plays on from there; suite_exit writes where it got to into the menu's. valid 0: nothing to resume. */
+typedef struct suite_music_mail {
+    char mark[16];
+    uint32_t valid, count, track, pos;
+} suite_music_mail_t;
+
+#define SUITE_MUSIC_MARK { 'P', 'S', 'M', '-', 'M', 'U', 'S', 'I', 'C', '-', 'M', 'A', 'I', 'L', '-', '1' }
+#define SUITE_MUSIC_RAMP_MS 600                 /* a resumed song rises from silence over this long */
+
+static volatile suite_music_mail_t suite_music_mail __attribute__((used, aligned(4))) = { SUITE_MUSIC_MARK, 0u, 0u, 0u, 0u };
+
+/* The music mail inside an image: NULL when there is none or more than one. */
+static suite_music_mail_t *suite_music_mail_find(void *image, size_t size) {
+    uint8_t *p = image;
+    suite_music_mail_t *found = NULL;
+    char mark[16];
+    size_t i;
+
+    for (i = 0; i < 16u; i++) mark[i] = suite_music_mail.mark[i];
+    for (i = 0; i + sizeof(suite_music_mail_t) <= size; i += 4u)
+        if (p[i] == (uint8_t)mark[0] && !memcmp(p + i, mark, 16u)) {
+            if (found) return NULL;
+            found = (suite_music_mail_t *)(void *)(p + i);
+        }
+    return found;
+}
+
 /* ---- the page loop's decisions (plain C) --------------------------------------------------------------------- */
 
-enum { SUITE_PG_NONE = 0,                   /* nothing to do */
+enum { SUITE_PG_NONE = 0,                  /* nothing to do */
        SUITE_PG_TURN,                       /* *page changed (or a hold ended on a tap): draw the page again */
        SUITE_PG_HOLD,                       /* A is held on the last page: *permille is how far, draw the bar */
        SUITE_PG_LEAVE_KEYS,                 /* go to the menu: A + B + X + Y */
@@ -193,6 +234,17 @@ static inline int suite_pager_step(suite_pager_t *p, unsigned buttons, uint32_t 
     return SUITE_PG_NONE;
 }
 
+/* Leaving a live program: one pass of the hold of A. buttons: the pad as it is now; now_ms: the clock. Returns 1 once,
+   when A has been held SH4DER_MENU_HOLD_MS; *permille (may be NULL) is how far the hold is, 0 .. 1000 (0 with A up).
+   A tap, or a hold let go early, returns 0 and does nothing. Plain C: suite_hold_quit is the Dreamcast part. */
+static inline int suite_hold_quit_step(sh4der_menu_hold_t *h, unsigned buttons, uint32_t now_ms, unsigned *permille) {
+    unsigned pm = 0u;
+    const int ev = sh4der_menu_hold_step(h, (buttons & CONT_A) != 0u, now_ms, SH4DER_MENU_HOLD_MS, &pm);
+
+    if (permille) *permille = ev == SH4DER_MENU_HOLD_HOLDING || ev == SH4DER_MENU_HOLD_FIRED ? pm : 0u;
+    return ev == SH4DER_MENU_HOLD_FIRED;
+}
+
 /* The bar's text for a hold `permille` far: "Hold A ... 1.2 s of 2 s" (tenths of a second, no float). */
 static inline void suite_hold_text(char *out, size_t size, unsigned permille) {
     const unsigned tenths = SH4DER_MENU_HOLD_MS * (permille > 1000u ? 1000u : permille) / 100000u;
@@ -236,6 +288,8 @@ static inline void suite_bar_paint(uint16_t *fb, int holding, unsigned permille)
 static void *suite_menu_image;            /* the menu's binary, in RAM since suite_init */
 static size_t suite_menu_size;
 static suite_mail_t *suite_menu_mail;
+static suite_music_mail_t *suite_menu_music_mail;
+static sh4der_music_t suite_music_;
 static uint64_t suite_turned_ms;
 static unsigned suite_last_page = ~0u;
 
@@ -269,9 +323,57 @@ static void __attribute__((noreturn)) suite_exec(void *image, size_t size) {
     for (;;) {}
 }
 
+/* The music's place into the menu's mail, and the stream stopped so the next program finds the sound chip clean. A program
+   that kept no music hands back what it was given. */
+static void suite_music_hand_(void) {
+    unsigned track;
+    uint32_t pos;
+
+    if (suite_menu_music_mail) {
+        suite_menu_music_mail->valid = suite_music_mail.valid;
+        suite_menu_music_mail->count = suite_music_mail.count;
+        suite_menu_music_mail->track = suite_music_mail.track;
+        suite_menu_music_mail->pos = suite_music_mail.pos;
+        if (sh4der_music_where(&suite_music_, &track, &pos)) {
+            suite_menu_music_mail->valid = 1u;
+            suite_menu_music_mail->track = track;
+            suite_menu_music_mail->pos = pos;
+        }
+    }
+    sh4der_music_stop(&suite_music_);
+}
+
+/* Keep the menu's music playing in a live program: once, after the program's own init, in a live view only (a timed
+   run and its result pages stay silent). Plays on from the place the menu handed over, rising from silence; does nothing
+   with no menu, no music on the disc or nothing handed over. A failure leaves the program silent (suite_music_.why). */
+static void __attribute__((unused)) suite_music_keep(void) {
+    static char names[SH4DER_MUSIC_MAX][16];
+    static const char *paths[SH4DER_MUSIC_MAX];
+    unsigned i, n = suite_music_mail.count;
+
+    if (suite_music_.on) return;
+    if (!suite_present() || !suite_music_mail.valid || n == 0u || n > SH4DER_MUSIC_MAX || suite_music_mail.track >= n) return;
+    for (i = 0; i < n; i++) { snprintf(names[i], sizeof names[i], "/cd/MUSIC%u.ADP", i + 1u); paths[i] = names[i]; }
+    sh4der_music_start_at(&suite_music_, paths, n, suite_music_mail.track, suite_music_mail.pos, SH4DER_MUSIC_VOLUME, SUITE_MUSIC_RAMP_MS);
+    printf("suite: %s\n", suite_music_.why);
+}
+
+/* End the kept music where a live view ends and result pages follow (they stay silent). The place is kept, so a later
+   suite_music_keep() carries on from it. Does nothing when no music is playing. */
+static void __attribute__((unused)) suite_music_end(void) {
+    unsigned track;
+    uint32_t pos;
+
+    if (!sh4der_music_where(&suite_music_, &track, &pos)) return;
+    suite_music_mail.track = track;
+    suite_music_mail.pos = pos;
+    sh4der_music_stop(&suite_music_);
+}
+
 /* Back to the menu. Comes back only on a disc that has no menu. */
 static void suite_exit(unsigned status) {
     if (!suite_present()) return;
+    suite_music_hand_();
     suite_menu_mail->chain = suite_mail.chain;
     suite_menu_mail->index = suite_mail.index;
     suite_menu_mail->status = status;
@@ -281,7 +383,8 @@ static void suite_exit(unsigned status) {
 
 #ifdef SH4DER_FAULT_IMPL
 static void suite_fault_leave_(void) {
-    suite_menu_mail->chain = 0u;            /* a fault ends a chained run: the owner looks before going on */
+    suite_music_hand_();
+    suite_menu_mail->chain = 0u;           /* a fault ends a chained run: the owner looks before going on */
     suite_menu_mail->index = suite_mail.index;
     suite_menu_mail->status = SUITE_FAULT;
     suite_menu_mail->spare = suite_mail.spare;
@@ -295,6 +398,7 @@ static int suite_init(void) {
     if (!suite_menu_image) return 0;
     suite_menu_mail = suite_mail_find(suite_menu_image, suite_menu_size);
     if (!suite_menu_mail) { free(suite_menu_image); suite_menu_image = NULL; return 0; }
+    suite_menu_music_mail = suite_music_mail_find(suite_menu_image, suite_menu_size);   /* NULL: a menu with no music mail; the music is left out */
 #ifdef SH4DER_FAULT_IMPL
     sh4der_fault_leave(suite_fault_leave_, SUITE_FAULT_SHOWS);
 #endif
@@ -395,10 +499,26 @@ static int __attribute__((unused)) suite_page(unsigned buttons, unsigned *page, 
     return 0;
 }
 
+/* A held 2 s goes back to the menu (the head of this file, LEAVING A LIVE PROGRAM). Call once a frame. Does not come
+   back when it leaves. Returns how far the hold is, 0 .. 1000; 0 with no menu. */
+static unsigned __attribute__((unused)) suite_hold_quit(unsigned buttons) {
+    static sh4der_menu_hold_t hold;
+    static unsigned started;
+    unsigned permille = 0u;
+
+    if (!suite_present()) return 0u;
+    if (!started) { started = 1u; sh4der_menu_hold_reset(&hold, (buttons & CONT_A) != 0u); }   /* A still down from the menu's press: not a hold until let go */
+    if (suite_hold_quit_step(&hold, buttons, (uint32_t)timer_ms_gettime64(), &permille)) suite_exit(SUITE_OK);
+    return permille;
+}
+
 #else
 
 static inline int suite_present(void) { return 0; }   /* a host build: no menu, no disc */
 static inline int suite_chained(void) { return 0; }   /* a chained run needs a menu: 1 only with one */
+static inline unsigned suite_hold_quit(unsigned buttons) { (void)buttons; return 0u; }   /* a host build: no menu to leave to */
+static inline void suite_music_keep(void) {}                                           /* a host build: no sound */
+static inline void suite_music_end(void) {}
 
 #endif /* _arch_dreamcast */
 

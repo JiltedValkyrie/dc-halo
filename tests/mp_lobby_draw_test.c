@@ -6,8 +6,10 @@
 static int failures;
 static char text[16384];
 #define CHECK(c) do { if (!(c)) { failures++; printf("FAIL %d: %s\n", __LINE__, #c); } } while (0)
+static int green_rows;   /* the ONLINE dot (net_dot, 9 one pixel rows) and lit bars drawn in NET_DOT_GOOD */
 static void rect(void *u, int x, int y, int w, int h, uint32_t colour) {
-    (void)u; (void)colour;
+    (void)u;
+    if (colour == 0xff6fd08cu && h == 1) green_rows++;
     CHECK(x >= 0 && y >= 0 && w > 0 && h > 0 && x+w <= 640 && y+h <= 480);
 }
 static uint32_t guest_colour;   /* #487: the colour the guest card's name was drawn in */
@@ -67,6 +69,14 @@ int main(void) {
             m.mp_net.ind.state=NET_IND_ONLINE; m.mp_net.players=2; text[0]=0;
             CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(strstr(text,i==0 ? "Start when everyone is ready." : "Tell the host when you are set.") && strstr(text,"LOBBY") && strstr(text,"LEAVE") && !strstr(text,"STATUS"));   /* #487, Gouache 11-30 */
             CHECK(i==0 ? strstr(text,"START") != NULL : !strstr(text,"START") && !strstr(text,"ADDRESS") && strstr(text,"READY") && strstr(text,"LEAVE"));   /* b26: a DC-hosted guest has READY and LEAVE */
+            /* b27 (Jilted Valkyrie): a link that is up and has no round trip sample (a native admission, quality 255) shows the GREEN dot, not the muted grey; no bar is lit for it */
+#if DCE_OPENCE
+            m.mp_net.ind.quality = 255;
+#else
+            m.mp_net.ind.quality = NET_Q_GOOD;
+#endif
+            green_rows = 0; text[0] = 0;
+            CHECK(menu_draw_page(&sink,&m,&info)==1); CHECK(green_rows >= 9);
             if (i==0) {
                 m.mp_net.can_start=1;text[0]=0;
                 CHECK(menu_draw_page(&sink,&m,&info)==1);CHECK(strstr(text,"Everyone is ready."));

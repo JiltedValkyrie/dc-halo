@@ -1,8 +1,32 @@
-/* SH4DER-PVR: software shadow map for the SH-4
+/*
+   ███████╗██╗  ██╗ █████╗ ██████╗  ██████╗ ██╗    ██╗    ███╗   ███╗ █████╗ ██████╗
+   ██╔════╝██║  ██║██╔══██╗██╔══██╗██╔═══██╗██║    ██║    ████╗ ████║██╔══██╗██╔══██╗
+   ███████╗███████║███████║██║  ██║██║   ██║██║ █╗ ██║    ██╔████╔██║███████║██████╔╝
+   ╚════██║██╔══██║██╔══██║██║  ██║██║   ██║██║███╗██║    ██║╚██╔╝██║██╔══██║██╔═══╝
+   ███████║██║  ██║██║  ██║██████╔╝╚██████╔╝╚███╔███╔╝    ██║ ╚═╝ ██║██║  ██║██║
+   ╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═════╝  ╚═════╝  ╚══╝╚══╝     ╚═╝     ╚═╝╚═╝  ╚═╝╚═╝
+   ██████╗  █████╗ ███████╗████████╗███████╗██████╗
+   ██╔══██╗██╔══██╗██╔════╝╚══██╔══╝██╔════╝██╔══██╗
+   ██████╔╝███████║███████╗   ██║   █████╗  ██████╔╝
+   ██╔══██╗██╔══██║╚════██║   ██║   ██╔══╝  ██╔══██╗
+   ██║  ██║██║  ██║███████║   ██║   ███████╗██║  ██║
+   ╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝   ╚═╝   ╚══════╝╚═╝  ╚═╝
+
+   SH4DER-PVR: software shadow map for the SH-4
 
    sh4der_psm_raster.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
+
+   STATIC LIGHT: a light that moves makes the whole depth map again (every caster) and every receiver's compare.
+   A light fixed at build time avoids this.
+   wiki/methods/static-lights.md
+   Measurements and recommended settings: wiki/effects/psm.md
+   Which route: with no time of day this route (route B) is the one where things shadow themselves, and it needs a static light.
+   Start from a 256 x 256 map, a world cut to what can be seen and the static casters' map kept while the light stands
+   (demo/psm: PSM_WORLD_BOUND, PSM_KEEP_CAST, PSM_KEEP_RECV; NOT RUN as their own change).
+   A moving light or a time of day: HIGHLY RECOMMEND route A (sh4der_psm_pvr.h, sh4der_psm_a.h).
 */
 
 /** \file    sh4der_psm_raster.h
@@ -29,9 +53,9 @@
       covers there). `pcf` blends the four texels round the point, compare first.
 
     Send the result as the vertex colour (or its alpha) of the receiver: the slot
-    SH4DOW-DC's visibility and `sh4der_sss_rgb`'s `visibility` take.
+    the soft shadows' visibility and `sh4der_sss_rgb`'s `visibility` take.
 
-    Cost: RAM size x size x 2 bytes (128 x 128: 32 KB), VRAM 0. CPU: one 4 x 4 row
+    Cost: RAM size x size x 2 bytes, VRAM 0. CPU: one 4 x 4 row
     transform a caster vertex (one FTRV a vertex in a batch under SH4ZAM), a clip a
     triangle that leaves the map, three adds and one reciprocal a covered texel; a
     receiver vertex takes three transforms (the point and its two axes: the texel size
@@ -40,10 +64,23 @@
     casters' `sh4der_psm_raster_xform_n`, the receivers' `sh4der_psm_raster_lit_n` with
     axes) load the map's matrix into XMTRX under SH4ZAM and leave it there.
 
-    Version: v0.10
+    The ground as a picture: `sh4der_psm_raster_plane_tex` compares every map texel in
+    the caller's rectangles against a flat ground plane under its centre (exact for a
+    uniform map, which is affine on the plane) and writes RGB565 lit / shadow texels, so
+    a coarse ground keeps the shadow's edge when the picture is drawn over it as a
+    multiply layer. CPU: a compare a texel, no reciprocal; only the rectangles passed.
+
+    Code size: SH4DER_PSM_RASTER_SPLIT 1 keeps the triangle's clip and texel fill out of line and takes a short path for a
+    triangle wholly inside the map (the same map bytes).
+
+    Uniform maps: SH4DER_PSM_RASTER_UNIFORM 1 (SH4ZAM only) compares a receiver batch on a uniform map through one
+    matrix straight into texels: no divide and no square root a point (SH4ZAM-DCE's shz_dce_shadow_compare_uniform).
+
+    Version and maturity: wiki/status/maturity.md
     The effect: shadows from a small depth map with self-shadowing, on the CPU.
     Developed for: the software shadow demo in demo/psm.
-    Use it for: a few low-detail casters over ground whose vertices are dense enough to carry the shadow's edge.
+    Use it for: a few low-detail casters over ground whose vertices are dense enough to carry the shadow's edge,
+    or over flat ground of any density with the plane picture.
 
     \author Jilted Valkyrie
 
@@ -55,9 +92,7 @@
 
 #include <stdint.h>
 #include "sh4der_psm.h"
-#ifndef SH4DER_CORE_NO_SH4ZAM
 #include <sh4zam_dce/shz_dce_shadow.h>   /* SH4ZAM-DCE: the planar batch compare of sh4der_psm_raster_lit_n */
-#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -77,15 +112,45 @@ extern "C" {
 #ifndef SH4DER_PSM_RASTER_STEP
 /* The row fill. 0: the running-add row below (the default; the loop the library has always had, on every target). 1: the row
    through sh4zam-dce's shz_dce_tri_row_step: the C form on the host (bit-identical to 0), the SH-4 loop with FIPR on the SH-4.
-   1 needs SH4ZAM: under SH4DER_CORE_NO_SH4ZAM the dce header is not included and the row is the running-add loop. */
+   1 needs SH4ZAM. */
 #define SH4DER_PSM_RASTER_STEP 0
 #endif
-#if SH4DER_PSM_RASTER_STEP == 1 && !defined(SH4DER_CORE_NO_SH4ZAM)
+#if SH4DER_PSM_RASTER_STEP == 1
 #include <sh4zam_dce/shz_dce_tri_row.h>
 #endif
 /** \brief The smallest 1 / w that counts as a depth. Below it the texel stores depth 1. Set at or above 1.1e-19: the reciprocal is
     FSRRA of its square, and a square below 2^-126 is flushed to zero on the SH-4 (FPSCR.DN), which would make the depth infinite. */
 #define SH4DER_PSM_RASTER_IW_MIN 1.0e-18f
+/** @} */
+
+/** \name Code size
+    @{ */
+#ifndef SH4DER_PSM_RASTER_SPLIT
+/* 0: the triangle's clip and texel fill inlined into each caller (the library as it always was; on the SH-4 the whole
+   sh4der_psm_raster_tri inlined into each caller). 1: a triangle wholly inside the map with every W in front (no clip, one part) takes a short inline path, and the
+   long way (a part with its clip) and the texel fill are two functions out of line (noinline), called. The same bytes in
+   the map (test/psm_raster_split_test.c checks both ways). PROTOTYPE, NOT RUN on a console. */
+#define SH4DER_PSM_RASTER_SPLIT 0
+#endif
+#if SH4DER_PSM_RASTER_SPLIT
+#define SH4DER_PSM_RASTER_OUT_ __attribute__((noinline, unused))   /* in place of inline: one copy a file, called */
+#else
+#define SH4DER_PSM_RASTER_OUT_ inline
+#endif
+/** @} */
+
+/** \name Uniform map compare
+    @{ */
+#ifndef SH4DER_PSM_RASTER_UNIFORM
+/* 0: sh4der_psm_raster_lit_n compares a point at a time (with axes: SH4ZAM-DCE's batch, an FTRV, a divide and, with a
+   texel bias, a square root a point; without: sh4der_psm_raster_lit a point), the library as it was. 1, under SH4ZAM only:
+   when the map is uniform (shz_dce_shadow_is_uniform: W the same everywhere, an orthographic sun's map, the town's),
+   SH4ZAM-DCE's shz_dce_shadow_compare_uniform: the divide, the texel size, the bias and the plane's depth
+   slope made once a call, and one FTRV a point straight into texels. A warped map takes the paths of 0. Within rounding of
+   them (bytes can differ only where a point lies on a texel's edge or a depth step: test/psm_raster_uniform_test.c counts
+   them). XMTRX holds the map's matrix on return either way. PROTOTYPE, NOT RUN on a console in this library. */
+#define SH4DER_PSM_RASTER_UNIFORM 0
+#endif
 /** @} */
 
 /** \brief A shadow map being filled or read. */
@@ -117,13 +182,11 @@ static inline int sh4der_psm_raster_key_range(const float light[3], const float 
 
 /* Clear n 16-bit texels. Under SH4ZAM every whole 32-byte cache line of the buffer is allocated without being read
    (MOVCA.L, through shz_dcache_alloc_line) and then written: a line the cache does not hold costs no read from RAM.
-   (A chip bench on one console: 16.2 cycles a line written this way against 41.9 for a plain write that misses.) The
-   ends that do not fill a line, and the plain C path, are a plain loop. The cache stays in step with RAM, which a
+   ends that do not fill a line are a plain loop. The cache stays in step with RAM, which a
    store-queue write to RAM would not. */
 static inline void sh4der_psm_raster_clear_(uint16_t *depth, unsigned n) {
     unsigned i = 0;
 
-#ifndef SH4DER_CORE_NO_SH4ZAM
     while (i < n && ((uintptr_t)(depth + i) & 31u)) depth[i++] = 0u;
     for (; i + 16u <= n; i += 16u) {
         shz_alias_uint32_t *w = (shz_alias_uint32_t *)(void *)(depth + i);
@@ -131,7 +194,6 @@ static inline void sh4der_psm_raster_clear_(uint16_t *depth, unsigned n) {
         shz_dcache_alloc_line(w);
         w[0] = 0u; w[1] = 0u; w[2] = 0u; w[3] = 0u; w[4] = 0u; w[5] = 0u; w[6] = 0u; w[7] = 0u;
     }
-#endif
     for (; i < n; i++) depth[i] = 0u;
 }
 
@@ -143,7 +205,13 @@ static inline int sh4der_psm_raster_begin(sh4der_psm_raster_t *r, const sh4der_p
     unsigned i;
     int k;
 
-    if (!r || !map || !depth || size < 2u || size > SH4DER_PSM_RASTER_SIZE_MAX) return 0;
+    if (!r) return 0;
+    r->tris = r->drawn = 0u;
+    r->depth = 0;
+    r->size = 0u;
+    r->key_scale = 0.0f;
+    for (i = 0; i < 16u; i++) r->m[i] = 0.0f;   /* a refused begin leaves the map empty: zeros, not unset */
+    if (!map || !depth || size < 2u || size > SH4DER_PSM_RASTER_SIZE_MAX) return 0;
     if (!sh4der_finite_(key_lo) || !sh4der_finite_(key_hi) || !(key_hi > key_lo)) return 0;
     r->map = *map;
     r->depth = depth;
@@ -165,29 +233,21 @@ static inline void sh4der_psm_raster_xform(const sh4der_psm_raster_t *r, const f
 /* SH4ZAM: load the map's matrix into XMTRX. r->m is row form (p' = (x, y, z, w) x m), and the 16 floats read as the column-
    major matrix XMTRX holds are its transpose, so one FTRV per point gives p' (the sw back end and the plain path agree). */
 static inline void sh4der_psm_raster_load_(const sh4der_psm_raster_t *r) {
-#ifndef SH4DER_CORE_NO_SH4ZAM
     shz_xmtrx_load_unaligned_4x4(r->m);
-#else
-    (void)r;
-#endif
 }
 
 /* One point through the map's matrix: out = (p, w_in) x r->m. Under SH4ZAM an FTRV; the matrix must be loaded first. */
 static inline void sh4der_psm_raster_fwd_(const sh4der_psm_raster_t *r, const float p[3], float w_in, float out[4]) {
-#ifndef SH4DER_CORE_NO_SH4ZAM
     const shz_vec4_t v = shz_xmtrx_transform_vec4(shz_vec4_init(p[0], p[1], p[2], w_in));
 
     out[0] = v.x; out[1] = v.y; out[2] = v.z; out[3] = v.w;
-#else
-    sh4der_psm_xform(r->m, p, w_in, out);
-#endif
     (void)r;
 }
 
 /** \brief `n` world points at `stride` bytes into `out` (n float[4]): transform a mesh once, then
     `sh4der_psm_raster_tri_h` per triangle. Under SH4ZAM the matrix is loaded into XMTRX once and each point is one FTRV;
     XMTRX holds the map's matrix afterwards, so a caller that keeps its own matrix there loads it again before it
-    transforms anything else. Plain C otherwise, the same arithmetic. */
+    transforms anything else. */
 static inline void sh4der_psm_raster_xform_n(const sh4der_psm_raster_t *r, const float *pos, unsigned stride, unsigned n, float out[][4]) {
     unsigned i;
 
@@ -196,7 +256,7 @@ static inline void sh4der_psm_raster_xform_n(const sh4der_psm_raster_t *r, const
 }
 
 /* One triangle in texels: s = (x, y, 1 / w, K / w), w > 0. Either winding. */
-static inline void sh4der_psm_raster_px_(sh4der_psm_raster_t *r, const float *s0, const float *s1, const float *s2) {
+static SH4DER_PSM_RASTER_OUT_ void sh4der_psm_raster_px_(sh4der_psm_raster_t *r, const float *s0, const float *s1, const float *s2) {
     const float n = (float)r->size;
     float area = (s1[0] - s0[0]) * (s2[1] - s0[1]) - (s2[0] - s0[0]) * (s1[1] - s0[1]);
     float lo_x, hi_x, lo_y, hi_y, inv, e0x, e1x, e2x, a0, a1, a2, k0, k1, k2, dwx, dkx;
@@ -231,7 +291,7 @@ static inline void sh4der_psm_raster_px_(sh4der_psm_raster_t *r, const float *s0
         a0 = s0[2] * inv; a1 = s1[2] * inv; a2 = s2[2] * inv;
         k0 = s0[3] * inv; k1 = s1[3] * inv; k2 = s2[3] * inv;
     }
-#if SH4DER_PSM_RASTER_STEP == 1 && !defined(SH4DER_CORE_NO_SH4ZAM)
+#if SH4DER_PSM_RASTER_STEP == 1
     {
         shz_dce_tri_row_t tri;
 
@@ -286,7 +346,7 @@ static inline float (*sh4der_psm_raster_clip_(float a[8][4], float b[8][4], unsi
         unsigned m = 0;
 
         for (i = 0; i < cnt; i++) {
-            const float *c = in[i], *d = in[(i + 1u) % cnt];
+            const float *c = in[i], *d = in[i + 1u == cnt ? 0u : i + 1u];   /* the next, round to the first: no % (a __udivsi3 call on the SH-4) */
             const float dc = c[3] + sg * c[ax], dd = d[3] + sg * d[ax];
 
             if (dc >= 0.0f) { for (k = 0; k < 4; k++) out[m][k] = c[k]; m++; }
@@ -305,7 +365,7 @@ static inline float (*sh4der_psm_raster_clip_(float a[8][4], float b[8][4], unsi
 }
 
 /* The part of a triangle with W > 0 (sign 1) or W < 0 (sign -1), clipped to the map and drawn. 1 when something was. */
-static inline int sh4der_psm_raster_part_(sh4der_psm_raster_t *r, const float *h0, const float *h1, const float *h2, float sign) {
+static SH4DER_PSM_RASTER_OUT_ int sh4der_psm_raster_part_(sh4der_psm_raster_t *r, const float *h0, const float *h1, const float *h2, float sign) {
     const float *h[3];
     float a[8][4], b[8][4], s[8][4], half = 0.5f * (float)r->size;
     float (*v)[4];
@@ -340,6 +400,35 @@ static inline int sh4der_psm_raster_part_(sh4der_psm_raster_t *r, const float *h
     return 1;
 }
 
+#if SH4DER_PSM_RASTER_SPLIT
+/* SH4DER_PSM_RASTER_SPLIT: the triangle when it needs no clip: every value finite, every W past SH4DER_PSM_TRI_EPS and every
+   vertex inside the square (no outcode bit). Then it is drawn as sh4der_psm_raster_part_ with sign 1 draws it (the same
+   arithmetic: h x 1 is h) and 1 is returned; 0 (nothing drawn) sends it the long way. */
+static inline int sh4der_psm_raster_inside_(sh4der_psm_raster_t *r, const float *h0, const float *h1, const float *h2) {
+    const float *h[3];
+    float s[3][4], half = 0.5f * (float)r->size;
+    unsigned i;
+    int k;
+
+    h[0] = h0; h[1] = h1; h[2] = h2;
+    for (i = 0; i < 3u; i++) {
+        for (k = 0; k < 4; k++) if (!sh4der_finite_(h[i][k])) return 0;
+        if (!(h[i][3] > SH4DER_PSM_TRI_EPS)) return 0;
+        if (h[i][3] + h[i][0] < 0.0f || h[i][3] - h[i][0] < 0.0f || h[i][3] + h[i][1] < 0.0f || h[i][3] - h[i][1] < 0.0f) return 0;
+    }
+    for (i = 0; i < 3u; i++) {
+        const float iw = sh4der_div_(1.0f, h[i][3]);
+
+        s[i][0] = (h[i][0] * iw + 1.0f) * half;
+        s[i][1] = (h[i][1] * iw + 1.0f) * half;
+        s[i][2] = iw;
+        s[i][3] = h[i][2] * iw;
+    }
+    sh4der_psm_raster_px_(r, s[0], s[1], s[2]);
+    return 1;
+}
+#endif
+
 /** \brief Draw one caster triangle given in the map's homogeneous form (`sh4der_psm_raster_xform`). Either winding;
     a triangle across the light's singularity is drawn in its two parts. */
 static inline void sh4der_psm_raster_tri_h(sh4der_psm_raster_t *r, const float h0[4], const float h1[4], const float h2[4]) {
@@ -348,6 +437,9 @@ static inline void sh4der_psm_raster_tri_h(sh4der_psm_raster_t *r, const float h
     int hit = 0;
 
     r->tris++;
+#if SH4DER_PSM_RASTER_SPLIT
+    if (sh4der_psm_raster_inside_(r, h0, h1, h2)) { r->drawn++; return; }
+#endif
     if (pos) hit |= sh4der_psm_raster_part_(r, h0, h1, h2, 1.0f);
     if (neg) hit |= sh4der_psm_raster_part_(r, h0, h1, h2, -1.0f);
     if (hit) r->drawn++;
@@ -490,22 +582,24 @@ static inline float sh4der_psm_raster_texel_(const sh4der_psm_raster_t *r, const
     there (b 0 skips that measure); with NULL axes through `sh4der_psm_raster_lit` with a bias of a. Put the byte in the
     vertex colour. Under SH4ZAM the map's matrix is loaded into XMTRX once and each transform is one FTRV, and XMTRX
     holds that matrix afterwards (a caller that keeps its own matrix there loads it again before it transforms anything
-    else). Plain C otherwise, the same arithmetic.
+    else).
     The planar batch under SH4ZAM is SH4ZAM-DCE's `shz_dce_shadow_compare_batch` (third_party/sh4zam-dce, header
     shz_dce_shadow.h): the two axes are transformed once per call (FTRV of (t, 0)), the points one FTRV each, and the
     kernel reads XMTRX and does not change it, so XMTRX holds the map's matrix on return exactly as before. Its `_c`
     form is byte-identical to the per-point loop below on the software back end in strict builds and with
     -fno-unsafe-math-optimizations; under plain -ffast-math it is not (see shz_dce_shadow.h). On the SH-4 see that
     header too. The
-    loop below stays for the plain C build (SH4DER_CORE_NO_SH4ZAM) and for the non-planar case. */
+    loop below stays for the non-planar case.
+    With SH4DER_PSM_RASTER_UNIFORM 1 a uniform map's batch, with axes or without, goes through SH4ZAM-DCE's
+    `shz_dce_shadow_compare_uniform` first (one matrix into texels, the per-point divide and root made once a call); the
+    map's matrix is loaded into XMTRX again after it. */
 static inline void sh4der_psm_raster_lit_n(const sh4der_psm_raster_t *r, const float *pos, unsigned stride, unsigned n,
                                            const float t1[3], const float t2[3], float a, float b, int pcf,
                                            uint8_t *out, unsigned out_stride) {
     const int planar = t1 && t2;
     unsigned i;
 
-#ifndef SH4DER_CORE_NO_SH4ZAM
-    if (planar) {
+    {
         shz_dce_shadow_map_t map;
         float g1[4], g2[4];
 
@@ -513,13 +607,21 @@ static inline void sh4der_psm_raster_lit_n(const sh4der_psm_raster_t *r, const f
         map.slope_max = SH4DER_PSM_RASTER_SLOPE_MAX; map.bias_a = a; map.bias_b = b;
         map.texel_max = SH4DER_PSM_RASTER_TEXEL_MAX; map.texel_step = SH4DER_PSM_RASTER_DELTA;
         map.w_eps = SH4DER_PSM_TRI_EPS; map.pcf = pcf;
-        sh4der_psm_raster_load_(r);
-        sh4der_psm_raster_fwd_(r, t1, 0.0f, g1);       /* the surface's axes, once a batch */
-        sh4der_psm_raster_fwd_(r, t2, 0.0f, g2);
-        shz_dce_shadow_compare_batch(out, out_stride, pos, stride, n, &map, g1, g2);
-        return;
-    }
+#if SH4DER_PSM_RASTER_UNIFORM
+        /* a uniform map: the whole batch through its texel matrix; 0 for a warped map, which takes the paths below */
+        if (shz_dce_shadow_compare_uniform(out, out_stride, pos, stride, n, &map, r->m, planar ? t1 : NULL, planar ? t2 : NULL)) {
+            sh4der_psm_raster_load_(r);                /* it leaves its own matrix in XMTRX: the map's again, as without it */
+            return;
+        }
 #endif
+        if (planar) {
+            sh4der_psm_raster_load_(r);
+            sh4der_psm_raster_fwd_(r, t1, 0.0f, g1);   /* the surface's axes, once a batch */
+            sh4der_psm_raster_fwd_(r, t2, 0.0f, g2);
+            shz_dce_shadow_compare_batch(out, out_stride, pos, stride, n, &map, g1, g2);
+            return;
+        }
+    }
     if (planar) sh4der_psm_raster_load_(r);
     for (i = 0; i < n; i++) {
         const float *x = (const float *)((const char *)pos + (size_t)i * stride);
@@ -548,6 +650,63 @@ static inline void sh4der_psm_raster_lit_n(const sh4der_psm_raster_t *r, const f
         }
         out[(size_t)i * out_stride] = (uint8_t)(v * 255.0f + 0.5f);
     }
+}
+
+/** \brief A plane's shadow as a picture: for every map texel of the rectangle x0 .. x1 - 1, y0 .. y1 - 1, the point of
+    the plane under the texel's centre is compared with the depth stored there (the plane compare of
+    `sh4der_psm_raster_lit_plane` at that centre, bias `bias_m` metres), and the texel of `out` becomes `lit` where nothing
+    stored is nearer the light and `shadow` where something is. `o` is a point of the plane, `t1`, `t2` its unit axes
+    (ground: x and z). Texel (x, y) is `out[y x stride + x]`: the map's own layout, so the picture is drawn with the
+    map's coordinates (0.5 X / W + 0.5, 0.5 Y / W + 0.5), the ones route A's layer takes, and the PVR's bilinear filter
+    blends four of them as `pcf` does.
+    Only for a map that is affine on the plane (a uniform map: W the same over it; a perspective map is refused): then
+    the plane's depth is affine in the texel too, an add a texel. The rectangle is held to the map and widened to even
+    x ends, and the texels go two at a time as 32-bit writes, so `out` is 4-byte aligned and `stride` even (video memory
+    takes them). Returns the texels written, 0 for a refused map or an empty rectangle. Cost: about one compare, one
+    convert and half a store a texel; no transform a texel, no divide. Plain C on every target. */
+static inline unsigned sh4der_psm_raster_plane_tex(const sh4der_psm_raster_t *r, const float o[3], const float t1[3], const float t2[3],
+                                                   float bias_m, int x0, int y0, int x1, int y1, uint16_t lit, uint16_t shadow,
+                                                   uint16_t *out, unsigned stride) {
+    const float half = r ? 0.5f * (float)r->size : 0.0f;
+    float h0[4], g1[4], g2[4], iw, a, b, c, d, det, kx, ky, tx0, ty0, kb;
+    int x, y;
+
+    if (!r || !r->depth || !out || (stride & 1u) || ((uintptr_t)out & 3u)) return 0u;
+    sh4der_psm_xform(r->m, o, 1.0f, h0);
+    sh4der_psm_xform(r->m, t1, 0.0f, g1);
+    sh4der_psm_xform(r->m, t2, 0.0f, g2);
+    if (!(g1[3] == 0.0f && g2[3] == 0.0f) || !sh4der_finite_(h0[3]) || !(h0[3] > SH4DER_PSM_TRI_EPS)) return 0u;
+    iw = sh4der_div_(1.0f, h0[3]);
+    a = g1[0] * iw * half; b = g2[0] * iw * half;          /* texels a metre along t1 (a, c) and t2 (b, d) */
+    c = g1[1] * iw * half; d = g2[1] * iw * half;
+    det = a * d - b * c;
+    if (!sh4der_finite_(det) || !(det > 1e-12f || det < -1e-12f)) return 0u;
+    det = sh4der_div_(1.0f, det);
+    kx = (g1[2] * d - g2[2] * c) * det;                    /* depth units a texel along the map's x and y */
+    ky = (g2[2] * a - g1[2] * b) * det;
+    tx0 = (h0[0] * iw + 1.0f) * half; ty0 = (h0[1] * iw + 1.0f) * half;
+    kb = h0[2] + bias_m * r->key_scale;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > (int)r->size) x1 = (int)r->size;
+    if (y1 > (int)r->size) y1 = (int)r->size;
+    x0 &= ~1; x1 = (x1 + 1) & ~1;
+    if (x1 > (int)r->size) x1 = (int)r->size & ~1;
+    if (x1 <= x0 || y1 <= y0) return 0u;
+    for (y = y0; y < y1; y++) {
+        const uint16_t *dep = r->depth + (size_t)y * r->size;
+        shz_alias_uint32_t *row = (shz_alias_uint32_t *)(void *)(out + (size_t)y * stride);
+        float k = kb + kx * ((float)x0 + 0.5f - tx0) + ky * ((float)y + 0.5f - ty0);
+
+        for (x = x0; x < x1; x += 2) {
+            const unsigned r0 = (unsigned)sh4der_clamp_(k, 0.0f, 65535.0f), r1 = (unsigned)sh4der_clamp_(k + kx, 0.0f, 65535.0f);
+            const uint32_t p0 = dep[x] <= r0 ? lit : shadow, p1 = dep[x + 1] <= r1 ? lit : shadow;
+
+            row[x >> 1] = p0 | (p1 << 16);                  /* texel x in the low half: the SH-4 and the host are both little-endian */
+            k += kx + kx;
+        }
+    }
+    return (unsigned)((x1 - x0) * (y1 - y0));
 }
 
 #ifdef __cplusplus

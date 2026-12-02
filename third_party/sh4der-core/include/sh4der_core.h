@@ -1,8 +1,17 @@
-/* SH4DER-PVR
+/*
+    ██████╗ ██████╗ ██████╗ ███████╗
+   ██╔════╝██╔═══██╗██╔══██╗██╔════╝
+   ██║     ██║   ██║██████╔╝█████╗
+   ██║     ██║   ██║██╔══██╗██╔══╝
+   ╚██████╗╚██████╔╝██║  ██║███████╗
+    ╚═════╝ ╚═════╝ ╚═╝  ╚═╝╚══════╝
+
+   SH4DER-PVR
 
    sh4der_core.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_core.h
@@ -11,8 +20,8 @@
     SH4DER-PVR is a set of per-vertex effects for the Dreamcast, each a module
     of its own (sh4der_blade.h, sh4der_holo.h, ...) built on this header:
 
-    - The soft edge every effect uses is SH4DOW-DC's column feather
-      (sh4dow_feather_in_ in sh4dow_dc.h). SH4DOW-DC is part of this library:
+    - The soft edge every effect uses is the column feather of the soft shadows
+      (sh4dow_feather_in_ in sh4dow_dc.h). The soft shadows are part of this library:
       sh4dow_dc.h is in include/ beside this header, on the same include path.
     - The shapes: a tube (a soft column of light orbiting the effect's axis)
       and a blocker (a soft ball on a helix along it).
@@ -20,9 +29,9 @@
     - A glint: a soft quad's brightness by camera depth.
 
     GLOSSARY (words used across these headers; the README's PVR glossary says the same):
-    - SH4DOW-DC: the soft shadows, part of this library (include/sh4dow_dc.h, src/sh4dow_dc.c). It supplies the soft-edge feather
+    - The soft shadows (include/sh4dow_dc.h, src/sh4dow_dc.c) are part of this library. They supply the soft-edge feather
       (sh4dow_feather_in_) and the smoothstep sh4dow_smooth01 that the effects use.
-    - SH4ZAM: the SH-4 math library (Falco Girgis, MIT) whose shz_* functions do the maths on the Dreamcast.
+    - SH4ZAM: the SH-4 math library whose shz_* functions do the maths on the Dreamcast.
     - "hand:" in a comment marks a line written as plain C because SH4ZAM has no equivalent operation for it.
     - TA (Tile Accelerator): the PVR front end that takes the polygons the program sends and sorts them into tiles.
     - OP list / TR list: the two main polygon lists the TA takes. OP = opaque polygons (depth tested, any order);
@@ -41,11 +50,9 @@
     Order: sh4der_ramp_colours once at load. sh4der_breath_push once a frame
     per instance; its result goes to the effect's prepare step.
 
-    The square roots, sines, cosines, distances and clamps are SH4ZAM. Define
-    SH4DER_CORE_NO_SH4ZAM to build the same steps in plain C (it also sets
-    SH4DOW_DC_NO_SH4ZAM, so the shadows and the effects take the same path).
+    The square roots, sines, cosines, distances and clamps are SH4ZAM.
 
-    Version: v1.00
+    Version and maturity: wiki/status/maturity.md
     The effect: nothing on screen of its own. It holds what the effects share:
       the soft edge, the tube and blocker shapes, a breathing tracker, a colour
       ramp and the maths helpers, so each effect is a few lines.
@@ -64,15 +71,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#ifndef SH4DER_CORE_NO_SH4ZAM
 #include <sh4zam/shz_sh4zam.h>
-#else
-#include <math.h>
-#ifndef SH4DOW_DC_NO_SH4ZAM
-#define SH4DOW_DC_NO_SH4ZAM   /* the two libraries take the same path */
-#endif
-#endif
-/* SH4DOW-DC (part of this library: include/sh4dow_dc.h). The feather of every tube, blocker and core is its own (sh4dow_feather_in_): SH4DER-PVR does not build
+/* The soft shadows (part of this library: include/sh4dow_dc.h). The feather of every tube, blocker and core is its own (sh4dow_feather_in_): SH4DER-PVR does not build
    without it. */
 #include "sh4dow_dc.h"
 
@@ -175,7 +175,6 @@ static inline int sh4der_unit_(float x) {
     return sh4der_finite_(x) && x >= 0.0f && x <= 1.0f;
 }
 
-#ifndef SH4DER_CORE_NO_SH4ZAM
 static inline void sh4der_norm3_(float v[3]) {   /* unit length, or unchanged (zero) when it has none */
     const shz_vec3_t n = shz_vec3_normalize_safe(shz_vec3_init(v[0], v[1], v[2]));
 
@@ -213,44 +212,8 @@ static inline void sh4der_sincos_(float radians, float *s, float *c) {
     *s = sc.sin;
     *c = sc.cos;
 }
-#else
-static inline void sh4der_norm3_(float v[3]) {
-    const float m = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
 
-    if (m > 1e-12f) {
-        v[0] /= m; v[1] /= m; v[2] /= m;
-    }
-}
-static inline void sh4der_cross_(const float a[3], const float b[3], float out[3]) {
-    out[0] = a[1] * b[2] - a[2] * b[1];
-    out[1] = a[2] * b[0] - a[0] * b[2];
-    out[2] = a[0] * b[1] - a[1] * b[0];
-}
-/* The plain C mirror of the above: the same SQUARED lengths, no square root. */
-static inline float sh4der_len2_(float a, float b) { return a * a + b * b; }
-static inline float sh4der_len3_(float a, float b, float c) { return a * a + b * b + c * c; }
-static inline float sh4der_min1_(float x) { return x > 1.0f ? 1.0f : x; }
-static inline float sh4der_abs_(float x) { return x < 0.0f ? -x : x; }
-static inline float sh4der_ln_(float x) { return logf(x); }
-static inline float sh4der_exp_(float x) { return expf(x); }
-static inline float sh4der_floor_(float x) { return floorf(x); }
-static inline float sh4der_clamp_(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
-static inline __attribute__((always_inline)) float sh4der_sat_(float x) { return x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; }
-static inline __attribute__((always_inline)) float sh4der_frac_(float x) { return x - floorf(x); }
-static inline __attribute__((always_inline)) float sh4der_trunc_(float x) { return truncf(x); }
-static inline __attribute__((always_inline)) float sh4der_lerp_(float a, float b, float t) { return a + (b - a) * t; }
-static inline float sh4der_div_(float a, float b) { return a / b; }
-static inline float sh4der_recip_pos_(float x) { return 1.0f / x; }
-static inline float sh4der_sqrt_(float x) { return sqrtf(x); }
-static inline __attribute__((always_inline)) float sh4der_fma_(float a, float b, float c) { return a * b + c; }
-static inline float sh4der_dot3_(const float a[3], const float b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
-static inline void sh4der_sincos_(float radians, float *s, float *c) {
-    *s = sinf(radians);
-    *c = cosf(radians);
-}
-#endif
-
-/* SH4DOW-DC's column feather: 1 inside the core, smoothstep down to 0 at the outer radius. Called only with d2 < outer2.
+/* The column feather of the soft shadows: 1 inside the core, smoothstep down to 0 at the outer radius. Called only with d2 < outer2.
    Inside the core it answers before any root (FSRRA's 1 / sqrt(0) would make the root of 0 NaN); between the core and the
    outer radius it is sh4dow_feather_in_ itself, whose contract (inner2 < d2 < outer2) the two tests guarantee. */
 static inline float sh4der_falloff_(float d2, float inner, float inv_feather) {

@@ -1,4 +1,4 @@
-/* SH4DOW-DC
+/* Host test of the soft character shadows
 
    test/shade_test.c
    Copyright (C) 2026 Jilted Valkyrie
@@ -569,9 +569,7 @@ static int projection(void) {
 
     if(sh4dow_prepare(&f, NULL, limb, 3, dir) != 3)
         return fail("projection prepare");
-#ifndef SH4DOW_DC_NO_SH4ZAM
     sh4dow_load_xmtrx(&f);
-#endif
     for(i = 0; i < 200; i++) {
         const float p[3] = { -2.0f + 0.021f * (float)i, 1.0f - 0.017f * (float)i, 0.5f + 0.011f * (float)i };
         float q[3], want[3];
@@ -584,14 +582,12 @@ static int projection(void) {
         for(k = 0; k < 3; k++)
             if(!near(q[k], want[k], 1.0e-5f))
                 return fail("sh4dow_project against the axes");
-#ifndef SH4DOW_DC_NO_SH4ZAM
         {
             const shz_vec3_t x = shz_xmtrx_transform_point3(shz_vec3_init(p[0], p[1], p[2]));
 
             if(!near(x.x, q[0], 1.0e-5f) || !near(x.y, q[1], 1.0e-5f) || !near(x.z, q[2], 1.0e-5f))
                 return fail("XMTRX against sh4dow_project");
         }
-#endif
     }
     /* The side axes for lights along the axes, on the diagonals (ties between the world axes) and near one: cross(light, the world axis least aligned with it),
        then the light crossed with that. */

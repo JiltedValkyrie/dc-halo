@@ -1,7 +1,7 @@
 /* SH4DER-PVR: shadow shafts, Dreamcast side
 
    sh4der_shafts.c
-   Version: v0.50
+   Version and maturity: wiki/status/maturity.md
    The effect: makes things that stand between the camera and a light seem to
      throw shade toward the viewer. The picture's dark shapes cast a darker copy
      of themselves, pushed away from the light.
@@ -12,7 +12,8 @@
      doorway, window bars across a room.
 
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 #include "../include/sh4der_shafts.h"

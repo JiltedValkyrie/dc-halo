@@ -1,8 +1,17 @@
-/* SH4DER-PVR: the flashlight hotspot by carving
+/*
+   ████████╗ ██████╗ ██████╗  ██████╗██╗  ██╗
+   ╚══██╔══╝██╔═══██╗██╔══██╗██╔════╝██║  ██║
+      ██║   ██║   ██║██████╔╝██║     ███████║
+      ██║   ██║   ██║██╔══██╗██║     ██╔══██║
+      ██║   ╚██████╔╝██║  ██║╚██████╗██║  ██║
+      ╚═╝    ╚═════╝ ╚═╝  ╚═╝ ╚═════╝╚═╝  ╚═╝
+
+   SH4DER-PVR: the flashlight hotspot by carving
 
    sh4der_torch.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_torch.h
@@ -45,7 +54,7 @@
     scale already holds the factor must not be scaled again: twice puts the
     circle's centre on the right edge, twice as wide as tall.
 
-    Version: v0.50
+    Version and maturity: wiki/status/maturity.md
     The effect: a flashlight with no light source to pay for. A round lit
       patch with a hot centre lies ahead of the player, the dark stays dark
       round it, and the beam fades with distance.
@@ -127,30 +136,17 @@ typedef struct sh4der_torch_gate {
 
 /** \brief sqrt for the one-off setup (SH4ZAM's root on the SH4ZAM path, sqrtf on the plain path). */
 static inline float sh4der_torch_sqrt_(float x) {
-#ifdef SH4DER_CORE_NO_SH4ZAM
-    return sqrtf(x);
-#else
     return shz_sqrtf(x);
-#endif
 }
 
 /* The larger of two: SH4ZAM's on the SH4ZAM path. */
 static inline float sh4der_torch_max_(float a, float b) {
-#ifdef SH4DER_CORE_NO_SH4ZAM
-    return a > b ? a : b;
-#else
     return shz_fmaxf(a, b);
-#endif
 }
 
 /* Smoothstep: SH4ZAM's on the SH4ZAM path, written out on the plain one. */
 static inline float sh4der_torch_smooth_(float x, float e0, float e1) {
-#ifdef SH4DER_CORE_NO_SH4ZAM
-    const float t = sh4der_sat_(sh4der_div_(x - e0, e1 - e0));
-    return t * t * (3.0f - 2.0f * t);
-#else
     return shz_smoothstepf(x, e0, e1);
-#endif
 }
 
 /** \brief tan of a half angle from its cos^2 (for a cone's cos2 constant): sqrt((1 - c2) / c2). c2 in (0, 1]. */

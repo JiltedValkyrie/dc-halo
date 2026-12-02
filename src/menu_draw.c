@@ -162,6 +162,7 @@ typedef struct {
     const char *status;          /* the last line of the card, faint (the VMU save result) */
     uint32_t status_colour;
     int foot;                    /* the note and status stop above this baseline (FEET FIRST VIDEO: MEMORY under the card), 0: the card's bottom */
+    int note_bottom;             /* the panel: the note's last baseline may go down to here at full size before it shrinks (OBJECT SHADOWS' long notes, Gouache 2026-12-01), 0: the 3 reserved lines */
     int badge;                   /* the difficulty badge at the top right: MENU_ICON_* + 1, 0 none (the name then wraps short of it) */
     int badge_slate;             /* the badge as a word right of the name, slate, note size: "BEST HEROIC" (FIREFIGHT's best beaten, pass 2) */
     int value_dim;               /* the value is a choice this disc cannot play: dimmed (FIREFIGHT FIGHT) */
@@ -181,6 +182,7 @@ static int tw(const mw_sink_t *s, mw_font_t f, const char *t, int pct) { return 
 
 /* DOSSIER v2: a row's value in the rows' own font (FEET FIRST: SMALL) */
 #define VALUE_FONT (mw_theme->rules || md_panel ? MW_FONT_ITEM : MW_FONT_SMALL)
+#define PANEL_VALUE_FLOOR 75   /* a panel row's value shrinks to this, never lower (Gouache 2026-12-01: under it the type smears on a CRT); longer words are the fix, not the layout */
 #define VALUE_FLOOR 70   /* a row's value shrinks to this before it is shortened (pass 2: never a second line) */
 #define VALUE_PCT (mw_theme->rules ? MD_ROW_SCALE : 100)
 #define NUMBER_W 24   /* DOSSIER v2: the "01" before a numbered row's label */
@@ -397,11 +399,19 @@ static void panel_row(const page_t *p, int base, const list_item_t *it, int sele
     }
     const int has_value = value && value[0];
     const int two = has_value && it->two_line;   /* Gouache 2026-11-14 (OUTPOST profile backstory): the label alone on line 1 at the full width, the value on line 2 right-aligned, as list_row_at does */
-    int room = PANEL_VALUE_R - PANEL_TEXT_X;
+    int room = PANEL_VALUE_R - PANEL_TEXT_X, value_room = PANEL_VALUE_R - PANEL_TEXT_X - 40;
     if (has_value && !two) room -= tw(s, MW_FONT_ITEM, value, pct) + 14;
     const int row_end = base - PANEL_ROW_OFF + PANEL_PITCH + (two ? VALUE_LINE : 0);
     if (row_end > md_rows_end) md_rows_end = row_end;
     const int shift = (it->dim & LIST_ICON) ? LIST_ICON_W : 0;   /* an imported friend: its icon before the name (as the other rows) */
+    if (has_value && !two && !(it->dim & LIST_VALUE_COST)) {   /* every label at the page's one size (Gouache 2026-12-01): a long value gives way, the label never shrinks */
+        const int label_full = tw(s, MW_FONT_ITEM, it->label, pct) + shift;
+        if (room < label_full && label_full + 14 + 40 <= PANEL_VALUE_R - PANEL_TEXT_X) {
+            value_room = PANEL_VALUE_R - PANEL_TEXT_X - label_full - 14; room = label_full;
+            if (value == bracket && tw(s, MW_FONT_ITEM, value, PANEL_VALUE_FLOOR) > value_room)   /* ... first the arrows' padding */
+                lang_snprintf(bracket, sizeof(bracket), "%c%s%c", (it->dim & LIST_END_FIRST) ? FONT_GHOST_LT : '<', it->value, (it->dim & LIST_END_LAST) ? FONT_GHOST_GT : '>');
+        }
+    }
     if (shift) opi_draw(s, PANEL_TEXT_X, base - PANEL_ROW_OFF + 1, 1, dim ? 0.5f : 1.0f);
     const int label_w = mw_text_fit(s, MW_FONT_ITEM, PANEL_TEXT_X + shift, base, it->label, colour, room - shift, pct, 60, 0);
     if (it->dim & LIST_BUSY) busy_dots(p, PANEL_TEXT_X + shift + label_w + 2, base, pct, colour);
@@ -413,7 +423,7 @@ static void panel_row(const page_t *p, int base, const list_item_t *it, int sele
 #endif
     if (two) mw_text_fit(s, MW_FONT_ITEM, PANEL_VALUE_R, base + VALUE_LINE, value, value_colour, PANEL_VALUE_R - PANEL_TEXT_X - 12, pct, 60, 1);   /* also on the selected row: the panel's card is only the note, nothing else shows the current choice (list_row_at hides it because ITS card does) */
     else if (has_value && (it->dim & LIST_VALUE_COST)) cost_value(s, PANEL_VALUE_R, base, value, pct, (it->dim & LIST_COST_LOCKED) != 0, selected, on);
-    else if (has_value) mw_text_fit(s, MW_FONT_ITEM, PANEL_VALUE_R, base, value, value_colour, PANEL_VALUE_R - PANEL_TEXT_X - 40, pct, 60, 1);
+    else if (has_value) mw_text_fit(s, MW_FONT_ITEM, PANEL_VALUE_R, base, value, value_colour, value_room, pct, PANEL_VALUE_FLOOR, 1);
 }
 
 static void list_row_at(const page_t *p, int base, const list_item_t *it, int selected, int index) {
@@ -671,12 +681,16 @@ static void card_draw(const page_t *p, const card_t *c) {
             mw_text_right(s, MW_FONT_SMALL, PANEL_VALUE_R, 112 + 22, best[(c->badge - 1) % MENU_ICONS], MW_MUTE, 100);
             md_net_shown = 1;   /* it takes the version's place on this page */
         }
-        const int rule = md_rows_end + 4, base = rule + 18, warn = c->status && c->status[0];
+        const int long_note = c->note_bottom && c->note && c->note[0] && mw_wrap_lines(s, MW_FONT_SMALL, c->note, PANEL_VALUE_R - PANEL_TEXT_X, 100) > PANEL_NOTE_LINES;
+        const int rule = md_rows_end + 4, base = rule + 18 - (long_note ? 4 : 0), warn = c->status && c->status[0];   /* the ROCKFORT notes (4 / 5 lines) 4 px higher: 16 px clear over MEMORY (Gouache 2026-12-01) */
         s->rect(s->user, 0, rule, PANEL_PAGE_W, 1, mw_theme->hair);
         const int has_dim = c->note_dim && c->note_dim[0], lines_cap = PANEL_NOTE_LINES + (has_dim ? PANEL_DIM_LINES : 0);   /* a ledger run gets its own lines (5 in all) */
         if (c->pop_name && c->pop_alpha) { pop_card(s, 0, rule + 2, PANEL_PAGE_W, c->pop_name, c->pop_line, c->pop_alpha, 1); return; }   /* #199: in the note's place */
-        const int note_h = has_dim ? mw_wrap_fit2(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, c->note_dim, MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 14, base + (lines_cap - 1) * 14, 100, 70)
-                         : c->note && c->note[0] ? mw_wrap_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, PANEL_VALUE_R - PANEL_TEXT_X, 14, base + (PANEL_NOTE_LINES - 1) * 14, 100, 70) : 0;
+        const int widow_n = !has_dim && c->note_bottom && c->note && c->note[0] && base + (mw_wrap_lines(s, MW_FONT_SMALL, c->note, PANEL_VALUE_R - PANEL_TEXT_X, 100) - 1) * 14 <= c->note_bottom
+                          ? mw_wrap_widow(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, PANEL_VALUE_R - PANEL_TEXT_X, 14, 100) : 0;   /* full size, no one-word last line (Gouache) */
+        const int note_h = widow_n ? widow_n * 14 : has_dim ? mw_wrap_fit2(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, c->note_dim, MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 14, base + (lines_cap - 1) * 14, 100, 70)
+                         : c->note && c->note[0] ? mw_wrap_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, PANEL_VALUE_R - PANEL_TEXT_X, 14,
+                                                               c->note_bottom > base + (PANEL_NOTE_LINES - 1) * 14 ? c->note_bottom : base + (PANEL_NOTE_LINES - 1) * 14, 100, 70) : 0;
         const int status_n = warn ? status_lines(s, PANEL_TEXT_X, base + note_h + 2, c->status, c->status_colour ? c->status_colour : MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 14, PANEL_FOOT_RULE - 8) : 0;
         const int used = note_h + (warn ? 20 + (status_n - 1) * 14 : 8), fixed = lines_cap * 14 + 8;   /* #48: three note lines are reserved, so the OBJECTIVE sits at one place whatever the note says */
         const int ey = base + (used > fixed ? used : fixed) + 14;
@@ -848,7 +862,7 @@ static const char *const video_shape_names[VIDEO_SHAPE_COUNT] = { "4:3", "16:10"
 
 /* One row of a VIDEO tab, by id (menu.h video_row_id_t): its label, its value text ("" for an action row) and the help line under the list. */
 static const char *const shadow_names[VIDEO_SHADOW_COUNT] = { "OFF", "", "", "CHAO", "FAIRY", "", "", "",
-                                                                "", "ROCKFORT (HIGH)", "ROCKFORT (LOW)", "", "WORLD SERIES", "SH4DOW MAP", "", "" };   /* by stored value; "" = deprecated (15, YOKOSUKA, retired 2026-11-27: loads as 13).
+                                                                "", "ROCKFORT HIGH", "ROCKFORT LOW", "", "WORLD SERIES", "SHADOW MAP LOW", "", "", "SHADOW MAP HIGH" };   /* by stored value; "" = deprecated (15, YOKOSUKA, retired 2026-11-27: loads as 13).
                                                                  * CHAO was ITALIAN, ROCKFORT was FOGGY HILL (her 2026-11-03; identifiers keep the old names) */
 
 static void debug_row_text(const video_t *v, video_row_id_t id, const char **label, char *value, size_t cap, const char **note);   /* below the pages marker */
@@ -950,10 +964,10 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "CUTSCENE DETAIL"; *note = "The heroes in cutscenes. MEDIUM and up: Cortana glows.";
             lang_snprintf(value, cap, "%s", levels[v->cutscene_detail]); break;
         case VROW_OBJECT_LIGHTING:
-            *label = "OBJECT LIGHTING"; *note = lighting_notes[video_lighting_pos(v)];
+            *label = "LIGHTING";   /* Gouache 2026-12-01: the tab already says OBJECTS, and the long values fit at the row size */ *note = lighting_notes[video_lighting_pos(v)];
             lang_snprintf(value, cap, "%s", lighting[video_lighting_pos(v)]); break;
         case VROW_OBJECT_SHADOWS:
-            *label = "OBJECT SHADOWS";
+            *label = "SHADOWS";
             {   /* the user's names (2026-10-22); a deprecated value (never offered, menu_sanitize moves it) reads as its replacement */
                 const char *const *names = shadow_names;
                 static const char *const notes[VIDEO_SHADOW_COUNT] = {
@@ -963,13 +977,14 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
                     "", "",
                     "",
                     "",
-                    "Foot cones; the nearest few shade their own bodies, in play too.",
-                    "Foot cones; in cutscenes characters softly shade their own bodies.",
+                    "Character torso and limbs receive soft self-shadowing that appear in cutscenes and in-game for the nearest four actors. All characters receive FAIRY shadows in addition.",
+                    "Character torso and limbs receive soft self-shadowing that appear in cutscenes. All characters receive FAIRY shadows in addition.",
                     "",
                     "Body-shaped blue-grey shadows. Next load. Used with permission by John" MW_HARD_SPACE_S "Brooks.",   /* the credit's name never splits (menu_layout_test) */
                     "Soft shadows under the nearest characters and vehicles.",
                     "",
-                    "" };   /* 13: Gouache 2026-11-27 (F-SHADOW-MAP; SH4DOW MAP keeps its name in every language); 15 YOKOSUKA retired */
+                    "",
+                    "" };   /* 16 SHADOW MAP HIGH: no note until the self-shadow has been seen on a console (verified notes only); 13: Gouache 2026-11-27 (F-SHADOW-MAP; SH4DOW MAP keeps its name in every language); 15 YOKOSUKA retired */
                 const int s = video_shadow_kept[v->object_shadows < 0 ? 0 : v->object_shadows >= VIDEO_SHADOW_COUNT ? VIDEO_SHADOW_COUNT - 1 : v->object_shadows];
                 *note = notes[s];
                 lang_snprintf(value, cap, "< %s >", names[s]);
@@ -1843,7 +1858,7 @@ static void net_bars(const mw_sink_t *s, int x, int base, int lit, uint32_t on) 
 static int net_bars_lit(int quality) { return quality == NET_Q_GOOD ? 3 : quality == NET_Q_OKAY ? 2 : quality == NET_Q_BAD ? 1 : 0; }
 static uint32_t net_q_colour(int quality) {
 #if DCE_OPENCE
-    if (quality == 255) return MW_MUTE; /* native admission has no RTT sample */
+    if (quality == 255) return NET_DOT_GOOD; /* native admission has no RTT sample, no bars: the link is up, the dot is green (Jilted Valkyrie, b27; was MW_MUTE grey) */
 #endif
     return quality == NET_Q_GOOD ? NET_DOT_GOOD : quality == NET_Q_OKAY ? MW_ACCENT : NET_DOT_BAD;
 }
@@ -1868,6 +1883,17 @@ static int net_indicator(const page_t *p, const menu_net_view_t *v, const char *
     const int bars = v->ind.state == NET_IND_ONLINE || v->ind.state == NET_IND_WAITING ? net_bars_lit(quality) : 0;   /* CONNECTING / LEAVING / LOST: no bars */
     const int quiet = md_lobby && bars > 1;   /* #487, her order 2026-11-30: a good link in the LOBBY keeps its green dot and bars and its ping; only the text (ONLINE, link, ms) stays MW_MUTE; a weak or lost one keeps its colour */
     const uint32_t col = net_q_colour(quality), txt = quiet ? MW_MUTE : bars == 0 && quality == NET_Q_BAD ? NET_DOT_BAD : bars == 1 ? MW_WARN : MW_WHITE;   /* lost: red, alone */
+    if (md_lobby) {   /* her order 2026-11-30: a row on every lobby indicator change (once per change, never per frame) */
+        static int lg_state = -1, lg_q = -1, lg_bars = -1;
+        static uint32_t lg_col;
+        static uint8_t lg_rows;   /* 40 rows a session (Lead's ruling 2026-11-30), then one "ROWS capped" line */
+        if (v->ind.state != lg_state || quality != lg_q || bars != lg_bars || col != lg_col) {
+            lg_state = v->ind.state; lg_q = quality; lg_bars = bars; lg_col = col;
+            if (lg_rows == 40u) { lg_rows = 41u; printf("LOBBY DOT: ROWS capped\n"); }
+            else if (lg_rows < 40u && ++lg_rows)
+            printf("LOBBY DOT: state %d quality %d colour %08lX bars lit %d\n", v->ind.state, quality, (unsigned long)col, bars);
+        }
+    }
     const int base = md_lobby ? LOBBY_TITLE_Y : NET_IND_BASE;
     char t[48];
     if (ms >= 0) lang_snprintf(t, sizeof(t), "%s  %s %d ms", word, net_link_word(v->link), ms); else lang_snprintf(t, sizeof(t), "%s", word);
@@ -4657,6 +4683,8 @@ static void page_video(page_t *p, const menu_t *m) {
     if (video_tab_rows[tab][m->video_row] == VROW_BRIGHTNESS) { c.slider_max = 2 * VIDEO_GRADE_RANGE; c.slider_value = video_grade_clamp(m->video.grade_brightness) + VIDEO_GRADE_RANGE; }   /* BRIGHTNESS / CONTRAST: a slider, 50 in the middle */
     if (video_tab_rows[tab][m->video_row] == VROW_CONTRAST) { c.slider_max = 2 * VIDEO_GRADE_RANGE; c.slider_value = video_grade_clamp(m->video.grade_contrast) + VIDEO_GRADE_RANGE; }
     if (!p->info->saved_ok) { c.status = "No VMU: settings not saved."; c.status_colour = MW_WARN; }   /* G3: a save that worked is silence */
+    if (md_panel && video_tab_rows[tab][m->video_row] == VROW_OBJECT_SHADOWS)   /* her ROCKFORT notes (4 and 5 lines): full size down to one MEMORY step above MEMORY (pinned over the footer), a status line keeps its own */
+        c.note_bottom = PANEL_FOOT_RULE - 50 - 22 - (c.status ? 20 : 0);
     if (m->video_notice[0]) { c.extra_title = "NOT APPLIED"; c.extra = m->video_notice; }
     if (m->filter_pop) {   /* #199 the FILTER note card (Gouache's strings): what changes at the next load; menu.c closes it */
         const uint64_t t = p->info->now - m->filter_pop_at, left = t < MENU_FILTER_POP_MS ? MENU_FILTER_POP_MS - t : 0;

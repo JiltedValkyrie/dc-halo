@@ -166,6 +166,9 @@ def check(want, built):
             if (got.get(part, "0") != "0") != (want == "1"):
                 problems.append(f"{map_id}: {part} was baked with DCE_TORCH_BUMP={got.get(part, '0')}, this image is built with TORCH_BUMP={want}. "
                                 f"Fix: rebake {map_id} {part} with DCE_TORCH_BUMP={want}" + (" (unset)" if want == "0" else "") + f", or build with TORCH_BUMP={got.get(part, '0')}")
+        if want == "1" and got.get("bitmaps", "0") not in ("0", MODES.get(map_id, "1")):   # #490: "layers" keeps the soft baked relief under the live map, "1" bakes the base clean; only the bitmaps differ by mode
+            problems.append(f"{map_id}: bitmaps were baked in mode {got['bitmaps']}, this map's mode is {MODES.get(map_id, '1')} (#490: the soft baked relief under the live normal map). "
+                            f"Fix: rebake {map_id} bitmaps with DCE_TORCH_BUMP=1")
     return problems
 
 

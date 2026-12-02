@@ -1,4 +1,4 @@
-/* SH4DOW-DC
+/* Foot cones: the soft contact shadow under each foot
 
    sh4dow_foot.c
    Copyright (C) 2026 Jilted Valkyrie
@@ -12,7 +12,6 @@
 #include "sh4dow_dc.h"
 
 /* One small vector layer for both builds, so each step is written once. */
-#ifndef SH4DOW_DC_NO_SH4ZAM
 typedef shz_vec3_t v3_t;
 
 static inline v3_t v3(float x, float y, float z) { return shz_vec3_init(x, y, z); }
@@ -22,35 +21,11 @@ static inline v3_t v3_scale(v3_t a, float k) { return shz_vec3_scale(a, k); }
 static inline v3_t v3_cross(v3_t a, v3_t b) { return shz_vec3_cross(a, b); }
 static inline v3_t v3_unit(v3_t a) { return shz_vec3_normalize_safe(a); }
 static inline float v3_dot(v3_t a, v3_t b) { return shz_vec3_dot(a, b); }
-static inline float v3_len(v3_t a) { return shz_vec3_magnitude(a); }   /* 0 for the zero vector (SH4ZAM 0.10) */
+static inline float v3_len(v3_t a) { return shz_vec3_magnitude(a); }   /* 0 for the zero vector (SH4ZAM 0.10 and 0.11.0) */
 static inline float inv(float x) { return shz_invf(x); }
 static inline float root(float x) { return shz_sqrtf(x); }
 static inline float absf(float x) { return shz_fabsf(x); }
 static inline float smooth(float x, float e0, float e1) { return shz_smoothstepf_safe(x, e0, e1); }
-#else
-typedef struct { float x, y, z; } v3_t;
-
-static v3_t v3(float x, float y, float z) { v3_t r; r.x = x; r.y = y; r.z = z; return r; }
-static v3_t v3_add(v3_t a, v3_t b) { return v3(a.x + b.x, a.y + b.y, a.z + b.z); }
-static v3_t v3_sub(v3_t a, v3_t b) { return v3(a.x - b.x, a.y - b.y, a.z - b.z); }
-static v3_t v3_scale(v3_t a, float k) { return v3(a.x * k, a.y * k, a.z * k); }
-static v3_t v3_cross(v3_t a, v3_t b) { return v3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); }
-static float v3_dot(v3_t a, v3_t b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-static float v3_len(v3_t a) { return sqrtf(v3_dot(a, a)); }
-static v3_t v3_unit(v3_t a) { const float l = v3_len(a); return l > 0.0f ? v3_scale(a, 1.0f / l) : v3(0.0f, 0.0f, 0.0f); }
-static float inv(float x) { return 1.0f / x; }
-static float root(float x) { return sqrtf(x); }
-static float absf(float x) { return fabsf(x); }
-
-static float smooth(float x, float e0, float e1) {
-    float t;
-
-    if(e0 == e1)
-        return x < e0 ? 0.0f : 1.0f;
-    t = sh4dow_sat_((x - e0) / (e1 - e0));
-    return t * t * (3.0f - 2.0f * t);
-}
-#endif
 
 static v3_t v3_of(const float p[3]) { return v3(p[0], p[1], p[2]); }
 

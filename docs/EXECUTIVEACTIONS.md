@@ -884,3 +884,19 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Credits, her words: "Change his credit to 'Dreamcast Server Hosting by'" (Steven Lamb); "Cypress has not written any networking code, so add him as contributor instead"; "Steven Lamb can also go under contributor since we do still use some of his code"; the name stays as the credits already use it. Result: the roll has Dreamcast Server Hosting by (Steven Lamb) and Contributors (Steven Lamb, CYPRESS); no Networking heading.
 - Over-16 warning, her words (her menu spec): "If attempting to join a server with more than 16 players, warn user the game may experience significant slowdown and choose to accept or deny joining. The recommended maximum player count on Dreamcast is 16. You are about to join a ## player server and may experience some performance issues. Do you wish to proceed?" The sentence and the 16 are hers.
 - Crossplay note, her words: "Play with gamers on other platforms". GO ONLINE note: her line "Host or join an online lobby", with "Powered by RetroNetPlay and Chupathingy" only when crossplay is ON.
+
+## 2026-11-30 Route B (depth map shadows) is back on, SH4DOW MAP in cutscenes (her words, Lead GO)
+
+- Question: the Route B park (2026-11-27 and the hold of 2026-11-30: Low / High depth map, +32 KB, until she had run her benches) stays?
+- Her words: "There is literally no shadow map in the cutscene. Route B shadows don't show. There is also no Low non-self shadow that I asked for and no High self-shadow that I asked for. sh4der-pvr was just updated. Pull it in and fix everything."
+- Call: the park is LIFTED. Order: sync third_party/sh4der-core to SH4DER-PVR staging; remove the soft ROCKFORT limb columns from SH4DOW MAP (her YES, #486); Route B in the cutscene (SH4DOW MAP Low = depth map, no self-shadow; High = depth map with self-shadow) through the library's depth map code, plan with numbers to Lead before code. Route B never runs in a match (foot cones rule). Resident growth needs an offset; the b26 / b40 heap and VRAM reserve gates stay open with no waiver.
+- Why: her order, with the library's depth map now available.
+
+## 2026-11-30 Route B (SH4DOW MAP HIGH) calls; every feature ships rows (her orders, Lead calls)
+
+- Question: how to build SH4DOW MAP (HIGH), the self-shadow she asked for, with SH4DOW MAP (LOW) the existing mask. Her words: "SH4DOW MAP becomes <LOW> and then you add a new <HIGH> option"; OBJECT SHADOWS keeps every other value. Route B park of 2026-11-27 lifted by her.
+- Facts (Senior, from the synced SH4DER-PVR staging ddce0ea): the library has the receiver compare (shz_dce_shadow.h) but no shipped map draw / download; its demo SH-4 depth map cost 40 ms raw. HIGH cost 1 to 3 ms a frame is UNMEASURED.
+- Call: 64x64 map (8 KB VRAM + 8 KB heap) taken at cutscene start and given back at its end; cutscenes only, never gameplay, never a match; 128x128 only after a measured FULL cutscene log; the value ships only with a working self-shadow; the map draw is asked of the SH4DER-PVR lead first (whole library, no copying demo code), Senior writes only the thin caster draw if they decline. New stored value 16, default stays 13.
+- Rule (hers, standing): every feature ships its serial rows; reviews say "rows: present / missing"; missing is not PASS. First rows: SHADOW SCENE, SHADOW CUTSCENE, LOBBY DOT.
+- Her relief / normal map order: not touched until she says go (#490).
+- Why: her orders; no resident growth without an offset, cutscene keeps its own budget.

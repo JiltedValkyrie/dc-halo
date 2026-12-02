@@ -16,11 +16,10 @@
        sends half each (the sum is the two-sided count); an open triangle is sent at either cull; the caller's scratch
        is the only memory the call writes (a sentinel past vn is untouched, and garbage in the scratch changes nothing).
 
-   Runs on the plain C path (-DSH4DER_CORE_NO_SH4ZAM) and on the SH4ZAM software path (make test-shz). The demo's
+   Runs on SH4ZAM's software back-end. The demo's
    psm_ao2_send and its town test stay in demo/psm/ao/test/ao_layer_test.c.
 
-   Build: gcc -O2 -std=c99 -Wall -Wextra -Werror -DSH4DER_CORE_NO_SH4ZAM -Iinclude
-          test/aosky_test.c -lm */
+   Build: make test */
 
 #include <math.h>
 #include <stdint.h>

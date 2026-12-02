@@ -1,8 +1,17 @@
-/* SH4DER-PVR: a ray against a triangle, one kernel for the bakes and the bench: the numerators with the sign taken off, the
+/*
+   ██████╗  █████╗ ██╗   ██╗████████╗██████╗ ██╗
+   ██╔══██╗██╔══██╗╚██╗ ██╔╝╚══██╔══╝██╔══██╗██║
+   ██████╔╝███████║ ╚████╔╝    ██║   ██████╔╝██║
+   ██╔══██╗██╔══██║  ╚██╔╝     ██║   ██╔══██╗██║
+   ██║  ██║██║  ██║   ██║      ██║   ██║  ██║██║
+   ╚═╝  ╚═╝╚═╝  ╚═╝   ╚═╝      ╚═╝   ╚═╝  ╚═╝╚═╝
+
+   SH4DER-PVR: a ray against a triangle, one kernel for the bakes and the bench: the numerators with the sign taken off, the
    reciprocal form for a distance, the hit test with no divide, and a form prepared for one direction
 
    include/sh4der_raytri.h
-   Copyright (c) 2026 Jilted Valkyrie. See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   Copyright (c) 2026 Jilted Valkyrie. See ../LICENSE.
+   Needs: SH4ZAM
 
    RECOMMENDED (no console run of this kernel: its time is NOT MEASURED; wiki/effects/raytri.md)
    Cost:       one cross product and three dot products for the numerators, then the edge tests; a reciprocal only for a
@@ -25,13 +34,12 @@
 
    The arithmetic (one set of numerators, the sign taken off once):
      det  = e1 . (d x e2)          the band: refused when -1e-9 < det < 1e-9 (a NaN is not refused by the band)
-     neg  = !(det > 0)             a negative det (and a NaN, as the else branch of the old test) takes the sign off:
+     neg  = !(det > 0)             a negative det (and a NaN) takes the sign off:
                                    det, un, vn, wn are each negated ONCE, by a negate, never a multiply by a sign
      un   = s . (d x e2)           s = o - a; refused when un < 0 or un > det
      vn   = d . (s x e1)           refused when vn < 0 or un + vn > det (un + vn is formed once, as written)
      wn   = e2 . (s x e1)          the hit's numerator; t = wn / det
-   Negating an IEEE float is exact and the sums are symmetric under the sign, so the flipped frame gives the bits of the old
-   two-sided tests (aomesh's before this header: the same compares on the unflipped numbers).
+   Negating an IEEE float is exact and the sums are symmetric under the sign, so the flipped frame gives the bits of the two-sided tests on the unflipped numbers.
    Two band rules, both kept on purpose for the bytes (do not make one match the other): sh4der_raytri_num refuses
    -1e-9 < det < 1e-9, so |det| == 1e-9 passes; sh4der_raytri_dir_prep and the bench's ray_tri take |det| > 1e-9, so
    |det| == 1e-9 is refused.
@@ -39,13 +47,12 @@
    Limits:
      Not watertight. Each triangle computes from its own a, e1, e2: a ray through a shared edge is taken by at least one of
      the two triangles on the test's sampled diagonal, but no proof covers every ray. A watertight test needs the edge
-     functions with one shared ordering of the vertices, which this is not (a later option, NOT in this change).
+     functions with one shared ordering of the vertices, which this is not (a later option, not built).
      No far limit in sh4der_raytri_hit: it answers "is the hit beyond eps", for any distance. sh4der_raytri_t has a reach.
-     A later option, NOT in this change: a reach test with no reciprocal (wn x sign < reach x |det|) would save the
+     A later option, not built: a reach test with no reciprocal (wn x sign < reach x |det|) would save the
      reciprocal, but compares in a different arithmetic and can move aomesh's bytes at the limit (the pin would warn).
      The reciprocal is sh4der_recip_pos_, which takes x > 0: a NaN det passes the band and reaches it (the result is a miss).
-     The dir form takes 1 / det by sh4der_recip_pos_ (once a triangle a sun), like every reciprocal here. It was the
-     bench's plain division until 2026-11-26; the bench's bytes were moved on purpose for that rule (see dir_prep).
+     The dir form takes 1 / det by sh4der_recip_pos_ (once a triangle a sun), like every reciprocal here.
      recips: sh4der_raytri_t counts into *recips and always dereferences it: the pointer must not be NULL. The callers that
      have no counter pass a local one. No test is added to the hot path to check it.
    */
@@ -117,10 +124,8 @@ typedef struct sh4der_raytri_dir {
     float ok;
 } sh4der_raytri_dir_t;
 
-/* Prepares p for the direction d. 1 / det is sh4der_recip_pos_ with the sign taken off (FSRRA through SH4ZAM; a plain
-   1.0f / det only under SH4DER_CORE_NO_SH4ZAM), once a triangle a direction. It was the bench's plain divide until
-   2026-11-26: the bench's bytes were moved on purpose, to follow the rule that every reciprocal goes through SH4ZAM
-   (the difference is in the README section and the wiki page; the cost either way NOT MEASURED). */
+/* Prepares p for the direction d. 1 / det is sh4der_recip_pos_ with the sign taken off (FSRRA through SH4ZAM), once a triangle a direction.
+   The cost NOT MEASURED; see the README section and the wiki page. */
 static inline void sh4der_raytri_dir_prep(sh4der_raytri_dir_t *p, const float a[3], const float e1[3], const float e2[3],
                                           const float d[3]) {
     float h[3], det, ad, inv;

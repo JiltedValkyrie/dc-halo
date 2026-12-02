@@ -1,8 +1,17 @@
-/* SH4DER-PVR: a bank of mist as stacked translucent slices
+/*
+   ███╗   ███╗██╗███████╗████████╗
+   ████╗ ████║██║██╔════╝╚══██╔══╝
+   ██╔████╔██║██║███████╗   ██║
+   ██║╚██╔╝██║██║╚════██║   ██║
+   ██║ ╚═╝ ██║██║███████║   ██║
+   ╚═╝     ╚═╝╚═╝╚══════╝   ╚═╝
+
+   SH4DER-PVR: a bank of mist as stacked translucent slices
 
    sh4der_mist.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_mist.h
@@ -58,11 +67,10 @@
     test on, depth write off, no culling.
 
     No allocation, no globals. The maths is SH4ZAM through sh4der_core.h (fused
-    multiply-add, blend, clamp, divide, sine and cosine); define
-    SH4DER_CORE_NO_SH4ZAM for the plain C path. By hand: the integer hash and the
+    multiply-add, blend, clamp, divide, sine and cosine). By hand: the integer hash and the
     byte values of the noise.
 
-    Version: v0.10
+    Version and maturity: wiki/status/maturity.md
     The effect: a low bank of mist with a soft top that drifts and seethes; things
       walk into it and are lost.
     Typical use: ground fog lying across a scene.

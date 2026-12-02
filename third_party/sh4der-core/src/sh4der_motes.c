@@ -1,13 +1,14 @@
 /* SH4DER-PVR: motes, the KallistiOS draw
 
    sh4der_motes.c
-   Version: v0.10
+   Version and maturity: wiki/status/maturity.md
    The effect: a steady drift of embers, dust or ash fixed in the world, hard and small.
    Developed for: embers over a burning deck.
    Use it for: embers, dust in a shaft, pollen, snow, ash, falling sparks, floating seeds.
 
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /* The field maths and the sprite quads are sh4der_motes.h (host tested). This file is the PVR side: two polygon

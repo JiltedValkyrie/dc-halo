@@ -1,13 +1,14 @@
 /* SH4DER-PVR: branching bolts, the KallistiOS draw
 
    sh4der_bolt.c
-   Version: v0.10
+   Version and maturity: wiki/status/maturity.md
    The effect: thin jagged strands run down a surface, branching, and the pattern shifts a few times a second.
    Developed for: lightning around a large ship.
    Use it for: lightning, an arc, a spark gap, a discharge, cracks of light, a lit root system.
 
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /* The bolt state and the quad maths are sh4der_bolt.h (host tested). This file is the PVR side: one polygon header (32 B, the only memory it

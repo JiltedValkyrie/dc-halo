@@ -13,11 +13,12 @@ LEVEL = (SRC / "level.c").read_text(encoding="utf-8", errors="replace")
 ALWAYS = ("MSG item DROPPED x", "MSG DROPPED: HUD globals tag too small", "LOAD FAILED: x", "Texture upload failed: x", "UPFAIL 3 x", "RAM MODE x", "RAM STEP 1", "DEBUG FORCE x", "Object card skipped x", "Card request degraded x", "Cinematic models: x", "Cinematic preload: x",
           "KEEP CHECK x", "SCENE: no x", "Disc swap x", "HEAP after load: free 4534 KB", "HEAPLEAK level exit +3 KB", "VRAM LEDGER: end of load: 463 KB", "VRAM LEDGER: lazy reserve 448 KB",
           "LOADTIME files = 1743.0 ms in 15 rows", "Hitch #37 108ms", "Player body: x", "AICA TIERS: T1 1511 KB", "Campaign failure: x", "Actor model unavailable: x", "Vehicle: no baked path x", "DEATH x",
-          "ai_spawn_actor x no unit made", "LOGSPAM CINE WATCH: 7 rows 1081 B a frame", "SFX block ambd0 (3 clips) NOT loaded: no AICA room", "DIFF: normal 1 enemy column: damage 1.000", "a row nobody listed")
+          "ai_spawn_actor x no unit made", "LOGSPAM CINE WATCH: 7 rows 1081 B a frame", "SHADOW HIGH: map 64x64 heap taken 8192 B", "SHADOW HIGH: given back 8192 B", "NMAP load: bases clean 0, relief-only 7, mode dot3", "SFX block ambd0 (3 clips) NOT loaded: no AICA room", "DIFF: normal 1 enemy column: damage 1.000", "a row nobody listed")
 # FULL only.
 VERBOSE = ("SPAWNACT: enc 3 ref 00000003 track mission living 2 -> 3 cap-row 0 of 24 globals g16=1.100", "DIFFCTL: restore difficulty 2 track mission pc 27 g16=1.100", "DECALDIST 3: hover 0.000 wu", "UPDSPLIT 1: frame 212 ms", "LOADRAM 4428 KB free","HEAPCENSUS after load", "HEAPWALK hole x", "HEAPFRAG menu buffers", "HEAP menu buffers: free", "LOADTIME pvr start", "LOADTIME   file bsp dcb", "LOADTIME   sound voices",
            "LOADTIME slow anims", "LOADTIME kind models", "AUDIO: sfx clip 105 (tag 344) failed", "SFX block footsteps (campaign): 26 sounds", "CAMDIAG view", "VEH EVT op1 n2 no vehicle", "VEH DEL 3", "SCRIPT WAKE section1",
-           "AIFIRE x", "BOTTAKE: bot 1 item kind 0", "AIGREN: slot 1 variant 2 danger 120", "DOORSET: tick 9 device 32 to 0.00 accepted", "ACTORSVOL: tick 9 predicate 125 TRUE", "DEVFX x", "TEXANIM DEV x", "VOICE start x", "MUSIC start tag 1", "MSG item x", "ANIM damage x", "LOADING text sheet", "Dynamic lights 3", "HUD: message tags level hmt ok", "Change colour maps on", "CINE WATCH placement 1")
+           "AIFIRE x", "BOTTAKE: bot 1 item kind 0", "AIGREN: slot 1 variant 2 danger 120", "DOORSET: tick 9 device 32 to 0.00 accepted", "ACTORSVOL: tick 9 predicate 125 TRUE", "DEVFX x", "TEXANIM DEV x", "VOICE start x", "MUSIC start tag 1", "MSG item x", "ANIM damage x", "LOADING text sheet", "Dynamic lights 3", "HUD: message tags level hmt ok", "Change colour maps on", "CINE WATCH placement 1",
+           "SHADOW HIGH ms: build 900 us", "NMAP base material 3 tag 415: relief")
 
 
 class Table(unittest.TestCase):
@@ -130,6 +131,16 @@ class Wiring(unittest.TestCase):
             self.assertIn(f"build/{src.stem}.o", stamp.split(":")[0].split(), src.name)
             self.assertIn(f"build/mp/{src.stem}.o", mp_flag.split(":")[0].split(), src.name)
 
+
+
+class FullOnlyGuards(unittest.TestCase):
+    """Parity 2026-12-02: the HIGH timing and the per base NMAP rows are FULL only twice over (serial_verbose at the call and the table above); the take / give-back and NMAP load rows stay QUIET."""
+
+    def test_guards(self):
+        self.assertIn('if (serial_verbose) printf("SHADOW HIGH ms: build', LEVEL)
+        self.assertIn("if (serial_verbose && nmap_rows < NMAP_BASE_ROWS)", LEVEL)
+        self.assertIn('rows_ms < 40u && ++rows_ms', LEVEL)
+        self.assertNotIn('if (serial_verbose) printf("SHADOW HIGH: map', LEVEL)
 
 if __name__ == "__main__":
     unittest.main()

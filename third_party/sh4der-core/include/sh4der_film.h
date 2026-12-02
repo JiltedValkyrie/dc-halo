@@ -1,8 +1,20 @@
+/*
+   ███████╗██╗██╗     ███╗   ███╗
+   ██╔════╝██║██║     ████╗ ████║
+   █████╗  ██║██║     ██╔████╔██║
+   ██╔══╝  ██║██║     ██║╚██╔╝██║
+   ██║     ██║███████╗██║ ╚═╝ ██║
+   ╚═╝     ╚═╝╚══════╝╚═╝     ╚═╝
+*/
+
 /** \file    sh4der_film.h
     \brief   The wear of old film laid over a finished picture: exposure
              flicker, vertical scratches, dust specks and gate weave.
              Untextured, no frame read; pairs with sh4der_lens.h, which has
              the vignette and the grain.
+
+    Copyright (c) 2026 Jilted Valkyrie. See ../LICENSE.
+    Needs: SH4ZAM
 
     - Flicker: the whole picture's brightness wanders a few per cent, as a
       hand-cranked projector's lamp and shutter do. One full-screen multiply
@@ -42,11 +54,11 @@
     good as any other.
 
     Maths: SH4ZAM through sh4der_core.h (sine, multiply-add, divide, lerp,
-    saturate); define SH4DER_CORE_NO_SH4ZAM for the plain C path. By hand:
+    saturate). By hand:
     the integer hash and the float-to-tick conversion (commented where they
     stand).
 
-    Version: v0.1
+    Version and maturity: wiki/status/maturity.md
     The effect: makes a clean rendered picture look like worn film in a
       projector.
     Typical use: a silent-film cutscene, a flashback, a title card, an old

@@ -1,16 +1,22 @@
-/* SH4DER-PVR: the fault catcher (exception and hang screens, breadcrumbs, a stack scan)
+/*
+   ███████╗ █████╗ ██╗   ██╗██╗  ████████╗
+   ██╔════╝██╔══██╗██║   ██║██║  ╚══██╔══╝
+   █████╗  ███████║██║   ██║██║     ██║
+   ██╔══╝  ██╔══██║██║   ██║██║     ██║
+   ██║     ██║  ██║╚██████╔╝███████╗██║
+   ╚═╝     ╚═╝  ╚═╝ ╚═════╝ ╚══════╝╚═╝
+
+   SH4DER-PVR: the fault catcher (exception and hang screens, breadcrumbs, a stack scan)
 
    sh4der_fault.h
    Copyright (c) 2026 Jilted Valkyrie
    See ../LICENSE. Dreamcast: KallistiOS's IRQ, vblank and minifont (no SH4ZAM in this header).
 
-   RECOMMENDED (from the wiki ledger, one console; wiki/limits/header-recommended.md)
+   Measurements and recommended settings: wiki/effects/fault.md
    Start with: sh4der_fault_init(&crumbs) after pvr_init; sh4der_fault_beat once a frame; the watchdog at 120 vblanks
-   Cost:       not MEASURED. ESTIMATE from the code: a beat is one increment, a frame's setters under 100 instructions,
-               the watchdog about 20 instructions a vblank; about 3 KB of report buffers plus the breadcrumbs
    Status:     PROTOTYPE: host tested (test/fault_test.c); no console run has shown it catching a fault or a hang.
-               The address-error case is what it is for (VID-009, FACT). PVR-183 and PVR-208 froze with no HANG
-               screen (MEASURED, one run each): the watchdog did not report there, the cause OPEN
+               The address-error case is what it is for (FACT). On a console a program froze with no HANG
+               screen: the watchdog did not report there, and the cause is OPEN.
    Do:         define SH4DER_FAULT_IMPL in one source file only; call sh4der_fault_init again after any later pvr_init
    Do not:     leave SH4DER_FAULT_TEST in a build for players; expect a hang with interrupts masked to be reported
                (the watchdog is an interrupt)
@@ -59,9 +65,9 @@
        divide by zero raises nothing on the SH-4 either.
      - a picture that is wrong but still being drawn. That is not a fault.
 
-   Cost a frame: sh4der_fault_beat is one increment; the breadcrumb setters are a few stores each (a frame's worth is
-   under a hundred instructions; sh4der_fault_stage copies up to 11 characters). The watchdog is about twenty
-   instructions a vertical blank. No memory but the crumbs (SH4DER_FAULT_CRUMBS_BYTES) and about 3 KB of report buffers.
+   Cost a frame: sh4der_fault_beat is one increment; the breadcrumb setters are a few stores each
+   (sh4der_fault_stage copies up to 11 characters). The watchdog runs once a vertical blank.
+   No memory but the crumbs (SH4DER_FAULT_CRUMBS_BYTES) and the report buffers.
 
    Use, in ONE source file of the program (the others include it without the define):
        #define SH4DER_FAULT_IMPL

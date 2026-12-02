@@ -2,7 +2,8 @@
 
    test/warp_test.c
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 
    Host check of the warps: the ring, haze column and wobble, the frame-edge
    clamp, the sum of sources, the grid, the blur weights (sum 255), the pixel

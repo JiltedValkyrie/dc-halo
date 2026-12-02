@@ -1,8 +1,17 @@
-/* SH4DER-PVR: frame warps
+/*
+   ██╗    ██╗ █████╗ ██████╗ ██████╗
+   ██║    ██║██╔══██╗██╔══██╗██╔══██╗
+   ██║ █╗ ██║███████║██████╔╝██████╔╝
+   ██║███╗██║██╔══██║██╔══██╗██╔═══╝
+   ╚███╔███╔╝██║  ██║██║  ██║██║
+    ╚══╝╚══╝ ╚═╝  ╚═╝╚═╝  ╚═╝╚═╝
+
+   SH4DER-PVR: frame warps
 
    sh4der_warp.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_warp.h
@@ -36,7 +45,7 @@
     The draw code for the mesh and the copies is in src/sh4der_warp.c (KOS,
     under _arch_dreamcast). This header is the numbers: host tested.
 
-    Version: v0.10
+    Version and maturity: wiki/status/maturity.md
     The effect: bends the finished picture. A ring ripples outward, air
       shimmers with heat, water wobbles, a blur streams from the centre, the
       picture breaks into big square pixels.
@@ -119,11 +128,7 @@ typedef struct sh4der_warp_vtx {
 
 /* 1 / sqrt(x) for x > 0: SH4ZAM's safe form, or plain C on the host path. */
 static inline float sh4der_warp_rsqrt_(float x) {
-#ifndef SH4DER_CORE_NO_SH4ZAM
     return shz_inv_sqrtf(x);
-#else
-    return 1.0f / sqrtf(x);
-#endif
 }
 
 static inline float sh4der_warp_clampf_(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }

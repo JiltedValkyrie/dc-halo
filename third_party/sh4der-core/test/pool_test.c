@@ -119,16 +119,10 @@ static void reach(void) {
 
         CHECK(f >= 0.0f && f <= 1.0f && f <= was);                        /* never rises with distance */
         CHECK(NEAR_(f, old, tol));
-#ifdef SH4DER_CORE_NO_SH4ZAM
-        CHECK(f == old);                                                  /* the same bits */
-#endif
         CHECK(NEAR_(sh4der_pool_reach_fade2(&r, d * d), f, tol));
         h = (h ^ b) * 16777619u; h_old = (h_old ^ b_old) * 16777619u;
         was = f;
     }
-#ifdef SH4DER_CORE_NO_SH4ZAM
-    CHECK(h == h_old);
-#endif
     printf("pool reach: alpha bytes over 0 .. 75 m, fnv1a32 %08x (the old line: %08x)\n", (unsigned)h, (unsigned)h_old);
     CHECK(sh4der_pool_reach_fade(&r, 0.0f) == 1.0f && sh4der_pool_reach_fade(&r, 50.0f) == 1.0f);
     CHECK(NEAR_(sh4der_pool_reach_fade(&r, 55.0f), 0.5f, tol) && sh4der_pool_reach_fade(&r, 60.0f) == 0.0f && sh4der_pool_reach_fade(&r, 500.0f) == 0.0f);

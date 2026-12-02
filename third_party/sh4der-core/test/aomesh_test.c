@@ -10,8 +10,7 @@
    stride under 3 (in floats), a normal stride under 3, and each buffer one entry too small: refused, with every output (vertex bytes,
    grid, stats, scratch) left as it was.
 
-   Runs on the plain C path (-DSH4DER_CORE_NO_SH4ZAM) and on the SH4ZAM software path (make test-shz).
-   Build: cc -O2 -std=c99 -Wall -Wextra -DSH4DER_CORE_NO_SH4ZAM -Iinclude test/aomesh_test.c -lm */
+   Runs on SH4ZAM's software back-end. Build: make test */
 
 #include <math.h>
 #include <stdint.h>

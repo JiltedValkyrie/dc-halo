@@ -29,11 +29,11 @@ def build_and_run(sources, shz=False, defines=()):
     cc = shutil.which(os.environ.get("CC", "gcc"))
     if not cc:
         raise unittest.SkipTest("host gcc unavailable")
-    mode = ["-I", str(ROOT / "third_party" / "sh4zam" / "include")] if shz else ["-DSH4DOW_DC_NO_SH4ZAM"]
+    mode = ["-I", str(ROOT / "third_party" / "sh4zam" / "include"), "-I", str(ROOT / "third_party" / "sh4zam-dce" / "include")]   # 2026-11-30 sync: SH4ZAM only
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / "t.exe"
         subprocess.run([cc, "-std=gnu17", "-O2", "-Wall", "-Wextra", "-Werror", *mode, *defines, "-I", str(LIB / "include"),
-                        *[str(LIB / s) for s in sources], *([str(ROOT / "third_party" / "sh4zam" / "source" / "sw" / "shz_xmtrx_sw.c")] if shz and not any("xmtrx" in x for x in sources) else []), "-lm", "-o", str(exe)], check=True)
+                        *[str(LIB / s) for s in sources], *([str(ROOT / "third_party" / "sh4zam" / "source" / "sw" / "shz_xmtrx_sw.c")] if not any("xmtrx" in x for x in sources) else []), "-lm", "-o", str(exe)], check=True)
         return subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout
 
 
@@ -58,7 +58,7 @@ class LibraryTests(unittest.TestCase):
                         self.assert_no_private_path(text, "sample")
 
     def test_shade_test(self):
-        self.assertIn("ok", build_and_run(["test/shade_test.c", "src/sh4dow_dc.c"]))
+        self.assertIn("ok", build_and_run(["test/shade_test.c", "src/sh4dow_dc.c"], defines=["-DSH4DOW_TEST_TOL=0.0005f"]))   # no plain C path since the 2026-11-30 sync: same SH4ZAM build, same widened bound
 
     def test_shade_test_on_the_sh4zam_path(self):
         """SH4ZAM 0.10's routines (the perpendicular, the 2-vector length, the 4-term dot, XMTRX, FSRRA reciprocals of positive numbers) give the same shade as the plain C
@@ -106,7 +106,7 @@ class LibraryTests(unittest.TestCase):
                     continue
                 src = Path(tmp) / f"block{i}.c"
                 src.write_text(block if '#include "sh4dow_dc.h"' in block else '#include "sh4dow_dc.h"\n' + block, encoding="utf-8")
-                subprocess.run([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-DSH4DOW_DC_NO_SH4ZAM", "-I", str(LIB / "include"), str(src)], check=True)
+                subprocess.run([cc, "-std=c99", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-I", str(ROOT / "third_party" / "sh4zam" / "include"), "-I", str(ROOT / "third_party" / "sh4zam-dce" / "include"), "-I", str(LIB / "include"), str(src)], check=True)
 
     def test_readme_tuning_table_matches_header(self):
         """The Tuning table's Default column is the header's SH4DOW_* value, and every tuning macro of the header is in the table."""

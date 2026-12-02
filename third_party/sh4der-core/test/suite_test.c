@@ -115,6 +115,32 @@ static void pager(void) {
     CHECK(sizeof suite_mail.spare == sizeof(uint32_t) && sizeof(sh4der_menu_pack(&(sh4der_menu_t){ 0 })) == sizeof(uint32_t));
 }
 
+/* Leaving a live program (suite_hold_quit_step): A held SH4DER_MENU_HOLD_MS fires once; a tap or an early release does not. */
+static void hold_quit(void) {
+    sh4der_menu_hold_t h;
+    unsigned pm = 7u, t, fired = 0u, last = 0u;
+
+    memset(&h, 0, sizeof h);
+    CHECK(suite_hold_quit_step(&h, 0u, 0u, &pm) == 0 && pm == 0u);
+    CHECK(suite_hold_quit_step(&h, CONT_B | CONT_X, 20u, &pm) == 0 && pm == 0u);                    /* other buttons do not time */
+    CHECK(suite_hold_quit_step(&h, CONT_A, 40u, &pm) == 0 && pm == 0u);                             /* a tap: nothing */
+    CHECK(suite_hold_quit_step(&h, 0u, 60u, &pm) == 0 && pm == 0u);
+    CHECK(suite_hold_quit_step(&h, CONT_A, 100u, NULL) == 0);                                       /* a hold let go early: nothing */
+    CHECK(suite_hold_quit_step(&h, CONT_A, 1100u, &pm) == 0 && pm == 500u);
+    CHECK(suite_hold_quit_step(&h, 0u, 1900u, &pm) == 0 && pm == 0u);
+    for (t = 0u; t <= SH4DER_MENU_HOLD_MS + 200u; t += 20u) {                                         /* a full hold: once */
+        const int f = suite_hold_quit_step(&h, CONT_A | CONT_B, 5000u + t, &pm);
+
+        fired += (unsigned)f;
+        if (!f && t < SH4DER_MENU_HOLD_MS) { CHECK(pm >= last); last = pm; }
+        if (f) CHECK(t == SH4DER_MENU_HOLD_MS && pm == 1000u);
+    }
+    CHECK(fired == 1u);
+    sh4der_menu_hold_reset(&h, 1);                                                                   /* A down from the menu: not a hold */
+    CHECK(suite_hold_quit_step(&h, CONT_A, 20000u, &pm) == 0 && pm == 0u);
+    CHECK(suite_hold_quit_step(&h, CONT_A, 23000u, &pm) == 0 && pm == 0u);
+}
+
 int main(void) {
     static uint32_t words[4096];
     uint8_t *img = (uint8_t *)words;
@@ -174,7 +200,28 @@ int main(void) {
     CHECK(suite_mail_find(img, 0u) == NULL);
     CHECK((uint8_t *)suite_mail_find(img, 32u) == img);
 
+    /* the music mail: its own mark, 32 bytes, found alone; the suite mail's mark is not it and the reverse */
+    {
+        static const char music_text[16] = { 'P','S','M','-','M','U','S','I','C','-','M','A','I','L','-','1' };
+        suite_music_mail_t *mm;
+
+        CHECK(memcmp((const void *)suite_music_mail.mark, music_text, 16u) == 0);
+        CHECK(sizeof(suite_music_mail_t) == 32u && suite_music_mail.valid == 0u);
+        memset(img, 0, sizeof words);
+        memcpy(img + 400u, mark, 16u);
+        CHECK(suite_music_mail_find(img, sizeof words) == NULL);               /* the suite mail is not a music mail */
+        memcpy(img + 2000u, music_text, 16u);
+        mm = suite_music_mail_find(img, sizeof words);
+        CHECK((uint8_t *)mm == img + 2000u);
+        CHECK((uint8_t *)suite_mail_find(img, sizeof words) == img + 400u);    /* and the music mail does not disturb the suite's */
+        if (mm) { mm->valid = 1u; mm->count = 3u; mm->track = 2u; mm->pos = 4096u; CHECK(words[500 + 4] == 1u && words[500 + 7] == 4096u); }
+        memcpy(img + 6000u, music_text, 16u);
+        CHECK(suite_music_mail_find(img, sizeof words) == NULL);               /* two: refused */
+        memset(img, 0, sizeof words);
+    }
+
     /* no menu on a host build: the helpers say so */
+    suite_music_keep();
     CHECK(suite_present() == 0);
     CHECK(suite_chained() == 0);
     CHECK(strcmp(suite_keys_text("ABXY"), "ABXY") == 0);
@@ -182,6 +229,7 @@ int main(void) {
     CHECK(strcmp(rev, "HOLLY REV ---- SB --") == 0);
 
     pager();
+    hold_quit();
     printf("suite_test: %s\n", fails ? "FAILED" : "ok");
     return fails ? 1 : 0;
 }

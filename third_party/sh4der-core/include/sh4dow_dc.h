@@ -1,20 +1,27 @@
-/* SH4DOW-DC
+/*
+   ███████╗██╗  ██╗██╗  ██╗██████╗  ██████╗ ██╗    ██╗
+   ██╔════╝██║  ██║██║  ██║██╔══██╗██╔═══██╗██║    ██║
+   ███████╗███████║███████║██║  ██║██║   ██║██║ █╗ ██║
+   ╚════██║██╔══██║╚════██║██║  ██║██║   ██║██║███╗██║
+   ███████║██║  ██║     ██║██████╔╝╚██████╔╝╚███╔███╔╝
+   ╚══════╝╚═╝  ╚═╝     ╚═╝╚═════╝  ╚═════╝  ╚══╝╚══╝
+
+   Soft character shadows and foot cones
 
    sh4dow_dc.h
    Copyright (C) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 
-   RECOMMENDED (one console run by the library's author, REPORTED: not in the ledger yet; wiki/effects/sh4dow.md)
-   Cost:       the shade, REPORTED on a Dreamcast: 14.70 ms before the column lists and the one-FTRV loop, 4.5 ms after (one
-               cutscene, six characters, 84 columns, 5,406 vertices, 33 ms frame): about 0.83 us a vertex. The foot cones and
-               the packed loops: no time measured. RAM: about 3 KB a frame (one per character). VRAM: 0.
+   Measurements and recommended settings: wiki/effects/sh4dow.md
+   Cost:       VRAM: 0. The foot cones and the packed loops: no time measured.
    Start with: SH4DOW_INNER 1.25, SH4DOW_OUTER 1.35, SH4DOW_LENGTH 1.8, SH4DOW_HOLD 0.8, SH4DOW_DARK 0.65, SH4DOW_COLLAR 0.8,
                SH4DOW_FADE_IN 0.1 (the tuning table in README.md, "The sh4dow effect"; the header's macros are the source).
    Do:         call sh4dow_prepare once per character per frame, after posing; call the list or packed loops only with a ball
                that really holds the vertices; load your own XMTRX again after sh4dow_load_xmtrx or sh4dow_strength_packed_n.
    Do not:     use sh4dow_strength_list for a column far thinner than its distance from the frame's origin (the expanded square
                loses precision: a wrong answer near 1:3000); add a shadow-map pass or a floor blob under the name of this effect.
-   Maturity:   not stated in the source; the shade has one REPORTED console run, the foot cones none.
+   Maturity:   PROTOTYPE
 */
 
 /** \file    sh4dow_dc.h
@@ -43,8 +50,7 @@
     quad, sh4dow_foot_texture() draws the picture it carries and
     sh4dow_foot_range_fade() fades it with distance. They need no column frame.
 
-    The dot products, square roots and reciprocals are SH4ZAM. Define
-    SH4DOW_DC_NO_SH4ZAM to build the same steps in plain C.
+    The dot products, square roots and reciprocals are SH4ZAM.
 
     \author Jilted Valkyrie
 */
@@ -55,11 +61,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#ifndef SH4DOW_DC_NO_SH4ZAM
 #include <sh4zam/shz_sh4zam.h>
-#else
-#include <math.h>
-#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -194,11 +196,7 @@ typedef struct sh4dow_packed {
 
 /** \brief   The light and side axes, held in registers across a vertex loop. */
 typedef struct sh4dow_axes {
-#ifndef SH4DOW_DC_NO_SH4ZAM
     shz_vec3_t dir, u, w;
-#else
-    float dir[3], u[3], w[3];
-#endif
 } sh4dow_axes_t;
 
 /** \brief   Fill params with the shipped tuning.
@@ -530,7 +528,6 @@ unsigned sh4dow_pick_feet(const float *centre, const float *radius, unsigned cou
 #else
 #define SH4DOW_FORCE_INLINE_ static inline
 #endif
-#ifndef SH4DOW_DC_NO_SH4ZAM
 static inline float sh4dow_sqrt_(float x) { return shz_sqrtf(x); }
 static inline float sh4dow_sqrt_pos_(float x) { return shz_sqrtf_fsrra(x); }   /* x > 0: no zero guard */
 static inline float sh4dow_sat_(float x) { return shz_saturatef(x); }
@@ -546,25 +543,6 @@ static inline float sh4dow_disc_(const sh4dow_disc_t *d, float vu, float vw, flo
 }
 
 static inline float sh4dow_len2_(float a, float b) { return shz_vec2_magnitude_sqr(shz_vec2_init(a, b)); }
-#else
-static inline float sh4dow_sqrt_(float x) { return sqrtf(x); }
-static inline float sh4dow_sqrt_pos_(float x) { return sqrtf(x); }
-static inline float sh4dow_sat_(float x) { return x < 0.0f ? 0.0f : x > 1.0f ? 1.0f : x; }
-
-static inline float sh4dow_smooth01(float t) {
-    if(t <= 0.0f)
-        return 0.0f;
-    if(t >= 1.0f)
-        return 1.0f;
-    return t * t * (3.0f - 2.0f * t);
-}
-
-static inline float sh4dow_disc_(const sh4dow_disc_t *d, float vu, float vw, float vv) {
-    return d->c[0] * vu + d->c[1] * vw + d->c[2] * vv + d->c[3];
-}
-
-static inline float sh4dow_len2_(float a, float b) { return a * a + b * b; }
-#endif
 
 /* Strength across the feather, from the squared distance to the axis. */
 static inline float sh4dow_feather_(float perp2, float inner, float inv_feather) {
@@ -596,19 +574,9 @@ static inline float sh4dow_span_(const sh4dow_frame_t *f, float core, float t, f
 */
 static inline sh4dow_axes_t sh4dow_axes(const sh4dow_frame_t *frame) {
     sh4dow_axes_t a;
-#ifndef SH4DOW_DC_NO_SH4ZAM
     a.dir = shz_vec3_init(frame->dir[0], frame->dir[1], frame->dir[2]);
     a.u = shz_vec3_init(frame->u[0], frame->u[1], frame->u[2]);
     a.w = shz_vec3_init(frame->w[0], frame->w[1], frame->w[2]);
-#else
-    int k;
-
-    for(k = 0; k < 3; k++) {
-        a.dir[k] = frame->dir[k];
-        a.u[k] = frame->u[k];
-        a.w[k] = frame->w[k];
-    }
-#endif
     return a;
 }
 
@@ -622,7 +590,6 @@ static inline sh4dow_axes_t sh4dow_axes(const sh4dow_frame_t *frame) {
     \param  out             Light axis, u and w coordinates.
 */
 static inline void sh4dow_project(const sh4dow_frame_t *frame, float x, float y, float z, float out[3]) {
-#ifndef SH4DOW_DC_NO_SH4ZAM
     const shz_vec3_t r = shz_vec4_dot3(shz_vec4_init(x, y, z, 1.0f),
         shz_vec4_init(frame->rows[0][0], frame->rows[0][1], frame->rows[0][2], frame->rows[0][3]),
         shz_vec4_init(frame->rows[1][0], frame->rows[1][1], frame->rows[1][2], frame->rows[1][3]),
@@ -631,15 +598,8 @@ static inline void sh4dow_project(const sh4dow_frame_t *frame, float x, float y,
     out[0] = r.x;
     out[1] = r.y;
     out[2] = r.z;
-#else
-    int k;
-
-    for(k = 0; k < 3; k++)
-        out[k] = frame->rows[k][0] * x + frame->rows[k][1] * y + frame->rows[k][2] * z + frame->rows[k][3];
-#endif
 }
 
-#ifndef SH4DOW_DC_NO_SH4ZAM
 /** \brief   Load a frame's projection into XMTRX (SH4ZAM builds only).
 
     After it, shz_xmtrx_transform_point3(shz_vec3_init(x, y, z)) is
@@ -656,7 +616,6 @@ static inline void sh4dow_load_xmtrx(const sh4dow_frame_t *frame) {
 
     shz_xmtrx_load_rows_3x4(&r0, &r1, &r2);
 }
-#endif
 
 /** \brief   Shade strength at a vertex, against every column.
 
@@ -674,7 +633,6 @@ static inline float sh4dow_strength(const sh4dow_frame_t *frame, const sh4dow_ax
                                     float x, float y, float z, unsigned own) {
     float vt, vu, vw, dark = 0.0f;
     int j;
-#ifndef SH4DOW_DC_NO_SH4ZAM
     const shz_vec3_t v = shz_vec3_init(x, y, z);
     shz_vec2_t side;
 
@@ -684,13 +642,6 @@ static inline float sh4dow_strength(const sh4dow_frame_t *frame, const sh4dow_ax
     side = shz_vec3_dot2(v, axes->u, axes->w);
     vu = side.x;
     vw = side.y;
-#else
-    vt = x * axes->dir[0] + y * axes->dir[1] + z * axes->dir[2];
-    if(vt <= frame->first || vt >= frame->last)
-        return 0.0f;
-    vu = x * axes->u[0] + y * axes->u[1] + z * axes->u[2];
-    vw = x * axes->w[0] + y * axes->w[1] + z * axes->w[2];
-#endif
 
     for(j = 0; j < frame->count; j++) {
         const sh4dow_column_t *col = &frame->column[j];
@@ -836,7 +787,7 @@ SH4DOW_FORCE_INLINE_ const float *sh4dow_scan_c_(const float *f, const float *en
 
 /* The assembly side test is opt-in (-DSH4DOW_ASM_SCAN): on the pipeline emulator it lands within code-placement
    noise of the C walk, so it waits for a hardware A/B. */
-#if !defined(SH4DOW_DC_NO_SH4ZAM) && SHZ_BACKEND == SHZ_SH4 && defined(SH4DOW_ASM_SCAN)
+#if SHZ_BACKEND == SHZ_SH4 && defined(SH4DOW_ASM_SCAN)
 #define SH4DOW_HAVE_ASM_ 1
 /* Two entries a pass, interleaved, so one's load, subtract, square and sum fill the other's latency; squares by
    FMUL and FADD, not FMAC, so nothing waits on FR0; a miss falls through. It reads the second entry of a pass

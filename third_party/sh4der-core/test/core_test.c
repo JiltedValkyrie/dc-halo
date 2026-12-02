@@ -3,7 +3,7 @@
    test/core_test.c
    Copyright (c) 2026 Jilted Valkyrie
 
-   Host check of the shared parts: the falloff matches sh4dow-dc's feather, the
+   Host check of the shared parts: the falloff matches the library's feather, the
    core answers before any root (d2 = 0, a zero core), the SH4ZAM steps match their
    plain C mirror (fraction of a negative, lerp, divide, saturate), and the breath
    tracker and glint refuse bad input.
@@ -27,7 +27,7 @@ static int near(float a, float b, float tol) {
     return fabsf(a - b) <= tol;
 }
 
-/* Between the core and the outer radius sh4der_falloff_ is SH4DOW-DC's feather (sh4dow_feather_, its clamped form); inside the core both are 1. */
+/* Between the core and the outer radius sh4der_falloff_ is the library's feather (sh4dow_feather_, its clamped form); inside the core both are 1. */
 static int feather_is_sh4dow(void) {
     static const float edge[3][2] = { { 0.012f, 0.035f }, { 0.010f, 0.028f }, { 0.0f, 0.055f } };
     int e, k;
@@ -42,7 +42,7 @@ static int feather_is_sh4dow(void) {
             if (!(got >= -TOL && got <= 1.0f + TOL))
                 return fail("falloff NaN or out of range");
             if (!near(got, sh4dow_feather_(d2, inner, inv), TOL))
-                return fail("falloff is not sh4dow-dc's feather");
+                return fail("falloff is not the library's feather");
         }
     }
     if (sh4der_falloff_(0.0f, 0.0f, 1.0f / 0.055f) != 1.0f || sh4der_falloff_(0.0f, 0.01f, 1.0f / 0.045f) != 1.0f)

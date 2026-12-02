@@ -10,7 +10,7 @@
 #endif
 
 static const char *const SERIAL_VERBOSE_PREFIX[] = { "DYNSTEP ", "OCEAN GALLERY", "MULTIPLAYER AICA", "OCEAN VALUES", "AMBIENT: init", "SUN OCCL", "VRAM LEDGER: ocean", "SUN FLARE",
-    "LOADRAM", "ENV PROBES", "HEAPCENSUS", "HEAPWALK", "HEAPFRAG", "HEAP menu buffers", "LOADTIME", "AUDIO: sfx clip", "SFX block", "CAMDIAG", "VEH EVT", "VEH DEL", "SCRIPT WAKE", "AIFIRE", "BOTTAKE", "BOT stuck", "AIGREN", "DOORSET", "ACTORSVOL", "DEVFX",
+    "SHADOW HIGH ms", "NMAP base", "LOADRAM", "ENV PROBES", "HEAPCENSUS", "HEAPWALK", "HEAPFRAG", "HEAP menu buffers", "LOADTIME", "AUDIO: sfx clip", "SFX block", "CAMDIAG", "VEH EVT", "VEH DEL", "SCRIPT WAKE", "AIFIRE", "BOTTAKE", "BOT stuck", "AIGREN", "DOORSET", "ACTORSVOL", "DEVFX",
     "TEXANIM DEV", "VOICE start", "MUSIC start", "MSG item", "ANIM damage", "LOADING", "Dynamic lights", "HUD: message tags", "Change colour maps", "CINE WATCH", "DECALDIST", "UPDSPLIT", "SPAWNACT", "DIFFCTL", "ROD: " };
 
 /* 1: QUIET leaves this row out. The load's one total row and a sound block that did not load stay, whatever their prefix (the review gate reads them). */

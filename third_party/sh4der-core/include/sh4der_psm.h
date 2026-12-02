@@ -1,8 +1,27 @@
-/* SH4DER-PVR: perspective shadow map matrices
+/*
+   ██████╗ ███████╗██████╗ ███████╗██████╗ ███████╗ ██████╗████████╗██╗██╗   ██╗███████╗
+   ██╔══██╗██╔════╝██╔══██╗██╔════╝██╔══██╗██╔════╝██╔════╝╚══██╔══╝██║██║   ██║██╔════╝
+   ██████╔╝█████╗  ██████╔╝███████╗██████╔╝█████╗  ██║        ██║   ██║██║   ██║█████╗
+   ██╔═══╝ ██╔══╝  ██╔══██╗╚════██║██╔═══╝ ██╔══╝  ██║        ██║   ██║╚██╗ ██╔╝██╔══╝
+   ██║     ███████╗██║  ██║███████║██║     ███████╗╚██████╗   ██║   ██║ ╚████╔╝ ███████╗
+   ╚═╝     ╚══════╝╚═╝  ╚═╝╚══════╝╚═╝     ╚══════╝ ╚═════╝   ╚═╝   ╚═╝  ╚═══╝  ╚══════╝
+   ███████╗██╗  ██╗ █████╗ ██████╗  ██████╗ ██╗    ██╗    ███╗   ███╗ █████╗ ██████╗
+   ██╔════╝██║  ██║██╔══██╗██╔══██╗██╔═══██╗██║    ██║    ████╗ ████║██╔══██╗██╔══██╗
+   ███████╗███████║███████║██║  ██║██║   ██║██║ █╗ ██║    ██╔████╔██║███████║██████╔╝
+   ╚════██║██╔══██║██╔══██║██║  ██║██║   ██║██║███╗██║    ██║╚██╔╝██║██╔══██║██╔═══╝
+   ███████║██║  ██║██║  ██║██████╔╝╚██████╔╝╚███╔███╔╝    ██║ ╚═╝ ██║██║  ██║██║
+   ╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝╚═════╝  ╚═════╝  ╚══╝╚══╝     ╚═╝     ╚═╝╚═╝  ╚═╝╚═╝
+
+   SH4DER-PVR: perspective shadow map matrices
 
    sh4der_psm.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
+
+   STATIC LIGHT: the map's matrix and fit come from the light's direction. A light that moves makes them again, and with
+   them every caster drawn into the map and every receiver's coordinates or compare. A light fixed at build time avoids this. wiki/methods/static-lights.md
+   Measurements and recommended settings: wiki/effects/psm.md
 */
 
 /** \file    sh4der_psm.h
@@ -62,7 +81,7 @@
     0 (draw no map) for a bad input: a light inside the fit, a cone of 90 degrees or
     more, a point behind the camera.
 
-    Version: v0.10
+    Version and maturity: wiki/status/maturity.md
     The effect: sharper shadows near the camera for the same map size.
     Developed for: the software shadow demo in demo/psm.
     Use it for: shadows of a directional light (sun, moon) on ground seen at a low angle.
@@ -153,18 +172,21 @@ static inline float sh4der_psm_depth(const sh4der_psm_t *p, const float x[3]) { 
 
 /* A row vector times a row-form matrix. The 16 floats of a row-form matrix, read as the column-major matrix SH4ZAM
    keeps, are its transpose, so SH4ZAM's matrix x vector is (x, y, z, w) x m: four FIPR on the SH-4, 4-byte loads
-   only (m needs no more than float alignment), XMTRX not touched. Plain C without SH4ZAM, the same sums. */
+   only (m needs no more than float alignment), XMTRX not touched. SH4ZAM's software back end (a host's make test-shz)
+   reads the matrix as 16-byte vectors, so there m is copied to an aligned matrix first: the same sums. */
 static inline void sh4der_psm_row_(const float m[16], float x, float y, float z, float w, float out[4]) {
-#ifndef SH4DER_CORE_NO_SH4ZAM
+#if SHZ_BACKEND == SHZ_SH4
     const shz_vec4_t v = shz_mat4x4_transform_vec4((const shz_mat4x4_t *)(const void *)m, shz_vec4_init(x, y, z, w));
-
-    out[0] = v.x; out[1] = v.y; out[2] = v.z; out[3] = v.w;
 #else
+    shz_mat4x4_t a;
+    shz_vec4_t v;
     int c;
 
-    for (c = 0; c < 4; c++)
-        out[c] = x * m[c] + y * m[4 + c] + z * m[8 + c] + w * m[12 + c];
+    for (c = 0; c < 16; c++) a.elem[c] = m[c];
+    v = shz_mat4x4_transform_vec4(&a, shz_vec4_init(x, y, z, w));
 #endif
+
+    out[0] = v.x; out[1] = v.y; out[2] = v.z; out[3] = v.w;
 }
 
 /** \brief out = a then b (row vectors). `out` may be a or b. */
@@ -183,11 +205,7 @@ static inline void sh4der_psm_xform(const float m[16], const float p[3], float w
 
 /* One over the square root of x, x > 0: one FSRRA on the SH-4. */
 static inline float sh4der_psm_rsqrt_(float x) {
-#ifndef SH4DER_CORE_NO_SH4ZAM
     return shz_inv_sqrtf_fsrra(x);
-#else
-    return 1.0f / sqrtf(x);
-#endif
 }
 
 /** \brief The camera's world-to-clip rows for a near plane `zn` (the warp's; not the render's): x / (tan a),

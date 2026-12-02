@@ -1,16 +1,25 @@
-/* SH4DER-PVR: the blade effect
+/*
+   ██████╗ ██╗      █████╗ ██████╗ ███████╗
+   ██╔══██╗██║     ██╔══██╗██╔══██╗██╔════╝
+   ██████╔╝██║     ███████║██║  ██║█████╗
+   ██╔══██╗██║     ██╔══██║██║  ██║██╔══╝
+   ██████╔╝███████╗██║  ██║██████╔╝███████╗
+   ╚═════╝ ╚══════╝╚═╝  ╚═╝╚═════╝ ╚══════╝
+
+   SH4DER-PVR: the blade effect
 
    sh4der_blade.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 /** \file    sh4der_blade.h
     \brief   Moving glow on a chosen material group, from tubes and blockers.
 
-    Built on SH4DOW-DC's column. There a column darkens what lies inside it;
+    Built on the column of the soft shadows. There a column darkens what lies inside it;
     here the same soft-edged column is a TUBE of light that orbits an axis
-    (the effect's x axis), and SH4DOW-DC's limb ball is a BLOCKER that slides
+    (the effect's x axis), and the limb ball of the soft shadows is a BLOCKER that slides
     along the axis on a helix and masks the light as it passes through. A
     pulse breathes over the whole group. One period closes exactly, so the
     effect loops.
@@ -28,10 +37,10 @@
     Which parts get the effect is the client's choice, by material group
     (shader): this library sees only the vertices it is given.
 
-    The tube and blocker shapes, the feather (SH4DOW-DC's, required) and the
+    The tube and blocker shapes, the feather (the library's, required) and the
     SH4ZAM steps are SH4DER-PVR's shared parts (sh4der_core.h).
 
-    Version: v1.00
+    Version and maturity: wiki/status/maturity.md
     The effect: makes a flat, see-through blade look filled with moving
       energy. Bright streaks circle inside it, a dark knot travels along it, and
       the whole blade breathes brighter and dimmer. All of it is done in the

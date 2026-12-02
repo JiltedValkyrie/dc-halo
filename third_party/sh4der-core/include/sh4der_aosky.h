@@ -1,25 +1,35 @@
-/* SH4DER-PVR: occlusion of the sky drawn into a shadow target (the PVR's map pass, AO method 2)
+/*
+   ███████╗██╗  ██╗██╗   ██╗
+   ██╔════╝██║ ██╔╝╚██╗ ██╔╝
+   ███████╗█████╔╝  ╚████╔╝
+   ╚════██║██╔═██╗   ╚██╔╝
+   ███████║██║  ██╗   ██║
+   ╚══════╝╚═╝  ╚═╝   ╚═╝
+    ██████╗  ██████╗ ██████╗██╗     ██╗   ██╗███████╗██╗ ██████╗ ███╗   ██╗
+   ██╔═══██╗██╔════╝██╔════╝██║     ██║   ██║██╔════╝██║██╔═══██╗████╗  ██║
+   ██║   ██║██║     ██║     ██║     ██║   ██║███████╗██║██║   ██║██╔██╗ ██║
+   ██║   ██║██║     ██║     ██║     ██║   ██║╚════██║██║██║   ██║██║╚██╗██║
+   ╚██████╔╝╚██████╗╚██████╗███████╗╚██████╔╝███████║██║╚██████╔╝██║ ╚████║
+    ╚═════╝  ╚═════╝ ╚═════╝╚══════╝ ╚═════╝ ╚══════╝╚═╝ ╚═════╝ ╚═╝  ╚═══╝
+
+   SH4DER-PVR: occlusion of the sky drawn into a shadow target (the PVR's map pass, AO method 2)
 
    include/sh4der_aosky.h
-   Copyright (c) 2026 Jilted Valkyrie. See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   Copyright (c) 2026 Jilted Valkyrie. See ../LICENSE.
+   Needs: SH4ZAM
 
-   RECOMMENDED (from the wiki ledger, one console; wiki/limits/header-recommended.md)
+   Measurements and recommended settings: wiki/effects/aosky.md
    Start with: SH4DER_AOSKY_DIRS_MAX 8 (the most directions a call may take; sh4der_aosky_count rounds k to 0, 1, 2, 4, 8);
-               k 4 directions, one side, plain blending (sh4der_aosky_header(h, 0)): the start the ao4 scenes ran
-               (PVR-140); SH4DER_AOSKY_FLOOR 0.5f (what is left of the ground's light with every direction blocked)
-   Cost:       PVR, one sky direction in a 256 x 256 target: 451 us (scene A), 347 us (scene B) of PVR (PVR-140: DERIVED
-               from the MEASURED target passes). One side, 1,164 caster triangles: 753 us a direction (PVR-130, DERIVED)
-   SH-4:       the send 651 to 852 ns a vertex in the ao4 scenes (SH4-078, MEASURED; the per-vertex figure DERIVED);
-               ao0 measured 522 ns a vertex, 1,824 us for 1,164 triangles, both sides (SH4-071)
-   Frame:      the town at K 4 added +10.0 ms of frame (PVR-135, MEASURED; ao1, not the ao4 scenes)
-   Status:     PROVEN for the start above: the ao4 scenes ran it (PVR-138, PVR-152, PVR-153, PVR-176, PVR-186, ao4-d to
-               ao4-j, one console). The depth union (sh4der_aosky_header(h, 1)) FAILED on the PVR (PVR-127, MEASURED, cause
-               OPEN): not the start. This copy of the code is ADVISED until one console run of it: the host hashes of the
-               ao4 scenes match the code those rows measured (test/aosky_test.c, the ao4 scene hashes in the move notes)
-   Do:         draw one side (PVR-128: the same darkening as both sides for half the vertices; SH4-072: half the sending,
-               the same work), and cap k at what the frame can pay (about 0.35 to 0.45 ms of PVR a direction, DERIVED)
-   Do not:     use the depth union (PVR-127); send a warped map (not handled: a vertex with w <= 0 drops its triangle,
+               k 4 directions, one side, plain blending (sh4der_aosky_header(h, 0)): the start the scene tests used.
+               SH4DER_AOSKY_FLOOR 0.5f (what is left of the ground's light with every direction blocked)
+   Status:     PROVEN for the start above (the scene tests ran it on a console). The depth union (sh4der_aosky_header(h, 1)) FAILED on the PVR,
+               cause OPEN: not the start. This copy of the code is ADVISED until a console run of it (test/aosky_test.c checks its host hashes).
+   Do:         draw one side (the same darkening as both sides for half the vertices; half the sending,
+               the same work), and cap k at what the frame can pay.
+   Do not:     use the depth union; send a warped map (not handled: a vertex with w <= 0 drops its triangle,
                nothing is clipped); draw this over a receiver that is not the flat ground
+   Static light: the K directions go into the sun's shadow target with its map each time the target is drawn; a light that
+               moves makes that map, the target's casters and the ground's coordinates again. A light fixed at build time avoids this (wiki/methods/static-lights.md)
    Maturity:   PROTOTYPE v0.1 (proposed: maturity.md has no row for this method yet)
 
    The sun's casters are drawn once into the shadow target (the sun's grey). This header draws the same casters K more
@@ -39,8 +49,8 @@
    with half the vertices. It needs every caster closed and wound one way; a caster that is not closed sets its open
    flag and is drawn on both sides. cull 0 sends both sides.
    THE DEPTH UNION (sh4der_aosky_header(h, 1), depth "greater" with write, depth sh4der_aosky_depth(i)) was meant to give
-   one darkening a direction even where two triangles overlap. On the PVR it does not (PVR-127). It stays for a client that
-   wants to test it; ao4 and the town use unite 0 (plain blending).
+   one darkening a direction even where two triangles overlap. On the PVR it does not. It stays for a client that
+   wants to test it; the scene tests and the town use unite 0 (plain blending).
    Limits: the receiver is the flat ground only (no walls, no movers, no self-shadowing). The map is uniform (w is 1 in
    the target); a vertex behind a warped map's singularity (w <= 0) drops its triangle. Nothing is clipped.
 
@@ -60,11 +70,10 @@
      4. sh4der_aosky_dir leaves its matrix in XMTRX on the Dreamcast. Load your own matrix again before you transform
         anything else.
 
-   Maths: SH4ZAM on the Dreamcast (the matrix row load and the transform of sh4der_aosky_dir); plain C under
-   SH4DER_CORE_NO_SH4ZAM, which is the same loop without the matrix registers. Both paths are in test/aosky_test.c.
+   Maths: SH4ZAM (the matrix row load and the transform of sh4der_aosky_dir).
    Header only, all static inline. The caller owns every array.
 
-   Version: v0.1 (the maths of demo/psm/ao_layer.h, the sender of demo/psm/ao/ao4_draw.h, moved unchanged).
+   Version and maturity: wiki/status/maturity.md
 */
 
 /** \file    sh4der_aosky.h
@@ -132,8 +141,8 @@ static inline uint32_t sh4der_aosky_argb(unsigned k, float strength) {
     return (uint32_t)(a * 255.0f + 0.5f) << 24;
 }
 
-/* What a target texel holds after n of the k directions covered it, as a share of what was there (the model the ao0
-   image's level count is read against): the PVR's blend at 8 bits a channel is not modelled. */
+/* What a target texel holds after n of the k directions covered it, as a share of what was there (the model the baked image's
+   level count is read against): the PVR's blend at 8 bits a channel is not modelled. */
 static inline float sh4der_aosky_level(unsigned k, unsigned n) {
     float l = 1.0f;
     const float keep = 1.0f - sh4der_aosky_alpha(k);
@@ -207,25 +216,17 @@ static inline unsigned sh4der_aosky_dir(const sh4der_aosky_casters_t *c, const f
     unsigned i, n = 0;
 
     sh4der_aosky_slide_map(map, slope, ground_y, m);
-#ifndef SH4DER_CORE_NO_SH4ZAM
     {
         const shz_vec4_t r0 = shz_vec4_init(m[0], m[4], m[8], m[12]), r1 = shz_vec4_init(m[1], m[5], m[9], m[13]);
         const shz_vec4_t r2 = shz_vec4_init(m[2], m[6], m[10], m[14]), r3 = shz_vec4_init(m[3], m[7], m[11], m[15]);
 
         shz_xmtrx_load_rows_4x4(&r0, &r1, &r2, &r3);
     }
-#endif
     for (i = 0; i < c->vn; i++) {
         float h[4];
-#ifndef SH4DER_CORE_NO_SH4ZAM
         const shz_vec4_t v = shz_xmtrx_transform_vec4(shz_vec4_init(c->v[i][0], c->v[i][1], c->v[i][2], 1.0f));
 
         h[0] = v.x; h[1] = v.y; h[2] = v.z; h[3] = v.w;
-#else
-        unsigned k;
-
-        for (k = 0; k < 4u; k++) h[k] = c->v[i][0] * m[k] + c->v[i][1] * m[4u + k] + c->v[i][2] * m[8u + k] + m[12u + k];
-#endif
         ok[i] = (uint8_t)sh4der_aosky_px(h, 1.0f, half, xy[i]);   /* a uniform map: w is 1 */
     }
     for (i = 0; i < c->tn; i++) {
@@ -241,8 +242,8 @@ static inline unsigned sh4der_aosky_dir(const sh4der_aosky_casters_t *c, const f
 
 #ifdef _arch_dreamcast
 /* The header of the directions' triangles, for the translucent list of the map pass: untextured, no culling, the black
-   blended by its alpha. unite 1: depth "greater" and depth write (one shadow a direction; FAILS on the PVR, PVR-127); 0:
-   every triangle blends (what ao4 and the town run). */
+   blended by its alpha. unite 1: depth "greater" and depth write (one shadow a direction; FAILS on the PVR); 0:
+   every triangle blends (what the scene tests and the town run). */
 static inline void sh4der_aosky_header(pvr_poly_hdr_t *h, int unite) {
     pvr_poly_cxt_t c;
 

@@ -340,6 +340,46 @@ int mw_wrap_fit(const mw_sink_t *s, mw_font_t font, int x, int baseline, const c
     return n * pitch;
 }
 
+/* As mw_wrap at pct, by words, and the last line never one word alone (Gouache 2026-12-01): the line before gives it its last word when that still fits.
+ * Plain spaces only (no MW_HARD_SPACE, no word wider than the line: 0, the caller wraps it as before). Returns the lines drawn. */
+int mw_wrap_widow(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int max_w, int lead, int pct) {
+    enum { MAXL = 16 };
+    int start[MAXL], end[MAXL], n = 0;
+    char buf[256];
+    const int len = (int)strlen(text);
+    if (len >= (int)sizeof(buf) || memchr(text, MW_HARD_SPACE, (size_t)len)) return 0;
+    for (int i = 0; i < len && n < MAXL;) {
+        while (i < len && text[i] == ' ') i++;
+        if (i >= len) break;
+        int j = i, last = -1;
+        for (;;) {   /* the longest run of whole words from i that fits */
+            int k = j;
+            while (k < len && text[k] != ' ') k++;
+            memcpy(buf, text + i, (size_t)(k - i)); buf[k - i] = 0;
+            if (text_w(s, font, buf, pct) > max_w) break;
+            last = k;
+            if (k >= len) break;
+            j = k + 1;
+        }
+        if (last < 0) return 0;   /* a word wider than the line */
+        start[n] = i; end[n] = last; n++;
+        i = last;
+    }
+    if (n >= 2 && !memchr(text + start[n - 1], ' ', (size_t)(end[n - 1] - start[n - 1]))) {   /* a widow: pull the last word of the line before down */
+        int sp = end[n - 2] - 1;
+        while (sp > start[n - 2] && text[sp] != ' ') sp--;
+        if (sp > start[n - 2]) {
+            memcpy(buf, text + sp + 1, (size_t)(end[n - 1] - sp - 1)); buf[end[n - 1] - sp - 1] = 0;
+            if (text_w(s, font, buf, pct) <= max_w) { end[n - 2] = sp; start[n - 1] = sp + 1; }
+        }
+    }
+    for (int l = 0; l < n; l++) {
+        memcpy(buf, text + start[l], (size_t)(end[l] - start[l])); buf[end[l] - start[l]] = 0;
+        s->text(s->user, font, x, baseline + l * lead, buf, argb, pct);
+    }
+    return n;
+}
+
 /* Two runs under one fit (F-CONTRACT-LEDGER-DIM): text then dim, one scale for both, the last line of the pair at or above bottom, else both shrink together to the floor. Returns the height of both. */
 int mw_wrap_fit2(const mw_sink_t *s, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, const char *dim, uint32_t dim_argb, int max_w, int lead, int bottom, int pct, int floor_pct) {
     int p = pct, pitch = lead, n = 0, d = 0;

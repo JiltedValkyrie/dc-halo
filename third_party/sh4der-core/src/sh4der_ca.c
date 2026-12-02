@@ -1,7 +1,7 @@
 /* SH4DER-PVR: the frame texture and chromatic aberration, Dreamcast side
 
    sh4der_ca.c
-   Version: v0.50
+   Version and maturity: wiki/status/maturity.md
    The effect: splits the picture's colours toward the screen's edges, as a
      cheap lens does: red, green and blue fringes in the corners, none in the
      middle. To do it the game is first drawn into a texture, which this module
@@ -12,7 +12,8 @@
      for speed, or feeds a screen transition.
 
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 */
 
 #include "../include/sh4der_ca.h"

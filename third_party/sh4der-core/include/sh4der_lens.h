@@ -1,10 +1,19 @@
-/* SH4DER-PVR: the lens effects
+/*
+   ██╗     ███████╗███╗   ██╗███████╗
+   ██║     ██╔════╝████╗  ██║██╔════╝
+   ██║     █████╗  ██╔██╗ ██║███████╗
+   ██║     ██╔══╝  ██║╚██╗██║╚════██║
+   ███████╗███████╗██║ ╚████║███████║
+   ╚══════╝╚══════╝╚═╝  ╚═══╝╚══════╝
+
+   SH4DER-PVR: the lens effects
 
    sh4der_lens.h
    Copyright (c) 2026 Jilted Valkyrie
-   See ../LICENSE. Dreamcast math: SH4ZAM, Copyright (C) 2025, 2026 Falco Girgis (MIT).
+   See ../LICENSE.
+   Needs: SH4ZAM
 
-   RECOMMENDED (nothing here is measured; wiki/limits/header-recommended.md)
+   Measurements and recommended settings: wiki/effects/lens.md
    Start with: sh4der_lens_init, sh4der_lens_vignette_setup(w, h), then a frame sh4der_lens_vignette_draw and
                sh4der_lens_grain(frame, w, h): the first forms, at SH4DER_LENS_VIG_* and SH4DER_LENS_GRAIN_AMP 0.06.
                Reach for the variations only when a picture needs them: a grain of your own (sh4der_lens_grain_make,
@@ -12,15 +21,12 @@
                off, a tile of 16 to 128 a side, mono / chroma / soft, jump / hold / drift / still) and a vignette of
                your own (sh4der_lens_vignette_shape, sh4der_lens_vignette_draw_at, sh4der_lens_vignette_mesh_draw:
                strength, radii, round, tint, mesh size, the centre off the middle, the falloff curve)
-   Cost:       NOT MEASURED. Exact counts: video memory 2 B a texel, a tile of 16: 512 B, 32: 2 KB, 64: 8 KB (the first
-               form), 128: 32 KB, a texture of your own handed to sh4der_lens_grain_use: 0 more; RAM 64 B a
-               sh4der_lens_grain_t; TA a frame: grain 4 vertices and 1 header, 8 and 2 with neutral on; vignette
-               (rings + 1) x 2 x (spokes + 1) vertices (594 at 32 x 8, 350 at 24 x 6) and 1 header.
-               ESTIMATE: each grain layer over the whole screen is one translucent layer, about 3.1 ms of PVR at
-               640 x 480 (PVR-002 is a plain layer's cost, MEASURED on one console; not this layer's); neutral off
-               is one layer, not two; a rectangle costs its share of the screen; the tile's size, kind and movement
-               change no fill. SH-4: a few vertex writes and one or two hashes a grain draw; the vignette's first
-               draw rebuilds its bands every frame, sh4der_lens_vignette_mesh_draw copies a mesh built once
+   Cost:       NOT MEASURED. Video memory is the grain tile only; a texture of your own handed to sh4der_lens_grain_use
+               costs none more. TA a frame: grain 4 vertices and 1 header, 8 and 2 with neutral on;
+               vignette (rings + 1) x 2 x (spokes + 1) vertices and 1 header. Each grain layer over the whole screen is one
+               translucent layer; neutral off is one layer, not two; a rectangle costs its share of the screen; the tile's size,
+               kind and movement change no fill. SH-4: a few vertex writes and one or two hashes a grain draw; the vignette's
+               first draw rebuilds its bands every frame, sh4der_lens_vignette_mesh_draw copies a mesh built once.
    Status:     ADVISED; host tested (test/lens_test.c: the first forms' bytes are pinned there).
                To prove: the same view with each overlay on and off, PVR time and frame time
    Do:         build a caller's vignette mesh once; turn neutral off where the picture can take the darkening (it
@@ -40,7 +46,7 @@
       and no more. sh4der_lens_vig_mesh gives the strips; the colour is
       sh4der_lens_vig_m (smoothstep from INNER to OUTER, STRENGTH deep).
       Blend: multiply (the look's MULTIPLY layer, see README).
-    - Grain: a 64 x 64 ARGB4444 noise tile (8 KB VRAM), luma only, one
+    - Grain: a 64 x 64 ARGB4444 noise tile, luma only, one
       4-bit level a texel, drawn as a multiply (1 - a) + a x tile, then a
       flat boost by the tile's own mean, so the mean brightness holds.
       sh4der_lens_grain_uv moves the tile each frame.
@@ -68,7 +74,7 @@
     Default tuning is SH4DER_LENS_* below. Screen units: pixels, y down,
     the screen origin at the top left.
 
-    Version: v0.10
+    Version and maturity: wiki/status/maturity.md
     The effect: adds what a camera lens and film add to a picture: darker
       corners, moving grain, a marker that points at where a hit came from, a
       white flash. None of it reads the frame.
@@ -107,7 +113,7 @@ extern "C" {
 #define SH4DER_LENS_TINT_R       1.0f   /**< \brief Vignette tint: the multiplier per channel at full (1 = neutral). */
 #define SH4DER_LENS_TINT_G       1.0f
 #define SH4DER_LENS_TINT_B       1.0f
-#define SH4DER_LENS_GRAIN_TILE   64     /**< \brief Noise tile, texels a side (power of two, 64 x 64 x 2 B = 8 KB VRAM). */
+#define SH4DER_LENS_GRAIN_TILE   64     /**< \brief Noise tile, texels a side (power of two). */
 #define SH4DER_LENS_GRAIN_AMP    0.06f  /**< \brief Grain swing: the frame x (1 - a + a x noise), noise 0..1 (a = 0.06: about +-3 %). */
 #define SH4DER_LENS_GRAIN_PX     1      /**< \brief Screen pixels a texel covers (1 fine, 2 coarse). */
 #define SH4DER_LENS_GRAIN_SEED   0x9a1du
@@ -133,8 +139,8 @@ extern "C" {
 #define SH4DER_LENS_Z_GRAIN      432.0f
 #define SH4DER_LENS_Z_HIT        950.0f
 #define SH4DER_LENS_Z_FLASH      960.0f
-#define SH4DER_LENS_GRAIN_TILE_MIN 16   /**< \brief A caller's grain tile: the least texels a side (512 B of video memory). */
-#define SH4DER_LENS_GRAIN_TILE_MAX 128  /**< \brief And the most (32 KB). A power of two between the two. */
+#define SH4DER_LENS_GRAIN_TILE_MIN 16   /**< \brief A caller's grain tile: the least texels a side. */
+#define SH4DER_LENS_GRAIN_TILE_MAX 128  /**< \brief And the most. A power of two between the two. */
 #define SH4DER_LENS_GRAIN_HOLD   2      /**< \brief Frames a HOLD grain keeps one offset (2: film at 30 a second on a 60 Hz screen). */
 #define SH4DER_LENS_GRAIN_DRIFT  1      /**< \brief Texels a frame a DRIFT grain slides down. */
 #define SH4DER_LENS_GRAIN_AMP_MAX 0.5f  /**< \brief The most a grain's amplitude may be: past it the boost cannot give the mean back. */
@@ -186,11 +192,7 @@ typedef struct sh4der_lens_flash {
 /* Helpers (inline; a trailing underscore: not for callers). */
 
 static inline float sh4der_lens_sqrt_(float x) {
-#ifndef SH4DER_CORE_NO_SH4ZAM
     return shz_sqrtf(x);
-#else
-    return sqrtf(x);
-#endif
 }
 
 static inline float sh4der_lens_abs_(float x) { return x < 0.0f ? -x : x; }
@@ -463,7 +465,7 @@ static inline void sh4der_lens_grain_colours(float amp, const float mean[3], uin
 }
 
 /** \brief A grain of the caller's own: its header, its tile and how it moves. Filled by sh4der_lens_grain_make,
-    _load or _use (Dreamcast); the fields are for reading. 64 bytes on the Dreamcast, 32-byte aligned (the header is
+    _load or _use (Dreamcast); the fields are for reading. 32-byte aligned (the header is
     sent as it is). */
 typedef struct sh4der_lens_grain {
     uint32_t hdr[8];        /**< \brief The multiply header for this tile, compiled (all zero: not ready). */
@@ -589,7 +591,7 @@ static inline uint32_t sh4der_lens_flash_argb(float level, const float rgb[3], i
 #ifdef _arch_dreamcast
 /* The Dreamcast draw side (src/sh4der_lens.c). */
 
-/* Once per PVR start: makes the first form's grain tile (8 KB of video memory) and the polygon headers. Returns 1 once the
+/* Once per PVR start: makes the first form's grain tile and the polygon headers. Returns 1 once the
    headers are compiled, ALSO when video memory was short and there is no tile (the lens then draws what it can, without
    grain): ask sh4der_lens_ready for the tile. A second call does nothing and returns 1. */
 int sh4der_lens_init(void);
@@ -653,7 +655,8 @@ void sh4der_lens_grain_move(sh4der_lens_grain_t *g, unsigned move, unsigned step
    grain is not ready or the rectangle is empty. */
 unsigned sh4der_lens_grain_draw(const sh4der_lens_grain_t *g, uint32_t frame, float x0, float y0, float x1, float y1, float z, float amp, int neutral);
 /* Gives back the video memory the library allocated for g (after waiting for the PVR to finish with it) and marks g
-   not ready. A grain from sh4der_lens_grain_use keeps its texture. */
+   not ready. A grain from sh4der_lens_grain_use keeps its texture. The wait is sh4der_pvrx_wait_idle: polled when the
+   client turned the pvrx hook on (and then ends its scenes through sh4der_pvrx_scene_finish), else KallistiOS's. */
 void sh4der_lens_grain_free(sh4der_lens_grain_t *g);
 /* At a PVR start (the reset clears video memory): marks g not ready without freeing anything. Make it again. */
 void sh4der_lens_grain_forget(sh4der_lens_grain_t *g);

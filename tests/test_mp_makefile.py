@@ -168,6 +168,9 @@ class MpMakefile(unittest.TestCase):
                 # F-RAM-DEV-OVERLAYS (a7fe80c2, #481): DEV_OVERLAYS follows each ELF's own SERIAL_VERBOSE (campaign Makefile ahead of SHADOW_BENCH, mk/mp.mk MP_DEV_OVERLAYS next to the MP serial stamp, just ahead of SERIAL_VERBOSE)
                 self.assertEqual(want.count(" -DDEV_OVERLAYS=0 "), 1, obj)
                 want = want.replace(" -DDEV_OVERLAYS=0 ", " ").replace(" -DSERIAL_VERBOSE=1 ", " -DDEV_OVERLAYS=1 -DSERIAL_VERBOSE=1 ")
+            if obj == "build/bipmove.o":   # offset 2026-11-30: bipmove_decode_bench (the Mover page row) follows DEV_OVERLAYS like level.o, each ELF its own serial switch
+                self.assertEqual(want.count(" -DDEV_OVERLAYS=0 "), 1, obj)
+                want = want.replace(" -DDEV_OVERLAYS=0 ", " -DDEV_OVERLAYS=1 ")
             self.assertEqual(" ".join(got.replace(" -DDCE_MULTIPLAYER=1", "").split()), " ".join(want.split()), mobj)   # blanks: the empty `$(if ...)` of a default-off switch (TORCH_BUMP, PERF_MARKS) leaves one each
         self.assertNotIn("DCE_MULTIPLAYER", dry("all"))
 
