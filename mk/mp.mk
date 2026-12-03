@@ -151,6 +151,7 @@ MP_SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(MP_CDI_OUT)),1,0)
 # F15.exec: a campaign disc folder holding the MULTIPLAYER maps (the single image of both halves, build-game.ps1 -Content both) carries MP.BIN, so `make disc`
 # builds the MP ELF first; its serial rows follow the image's name. A campaign-only folder (no */mpgame.bin) changes nothing here.
 ifneq ($(wildcard $(DISC_ASSETS)/*/mpgame.bin),)
+disc: disc-mp-switch-gate
 disc: $(MP_TARGET)
 MP_SERIAL_VERBOSE = $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
 endif
@@ -383,7 +384,17 @@ mp-elf: $(MP_TARGET)
 
 # Disc 3, the PARITYTEST image: the staged disc3 folder (MP maps + shared root files), the MP ELF as 1ST_READ.BIN. No load-order sort file (tools/disc_sort.py
 # knows the campaign maps only) and no cutscene profile bake (campaign). Same disc serial as discs 1-2 (HALODCE001, docs/BUILD.md): one VMU card for the game.
-mp-disc: $(MP_TARGET)
+# TC-1: the MP image's name decides its serial tier, the dev screens and the ocean scene; an environment variable or make argument that disagrees is refused before the compile (tools/release_gate.py switches).
+# disc-mp-switch-gate is the same for the single image that carries the MP half (build-game.ps1 -Content both): the image is CDI_OUT, and the MP ELF takes its switches from that name (above).
+MP_RELEASE_SWITCHES = MP_SERIAL_VERBOSE MP_DEV_OVERLAYS OCEAN_SCENE XP_AUTOJOIN XP_QA_AUTOPILOT NET_CEILING_TEST NET_CEILING_AB NET_MODEM_DIAG MP_UPLOAD_LOG XP_VEHICLES MP_XP_MODEM_PROFILE OCEAN_GALLERY MP_OPENCE MP_OPENCE_WORLD_PROBE
+.PHONY: mp-release-switch-gate disc-mp-switch-gate
+mp-release-switch-gate:
+	"$(PYTHON)" tools/release_gate.py switches --cdi "$(MP_CDI_OUT)" --set "MP_CHUPATHINGY=$(MP_CHUPATHINGY)" $(foreach v,$(MP_RELEASE_SWITCHES),--set "$(v)=$($(v))")
+
+disc-mp-switch-gate:
+	"$(PYTHON)" tools/release_gate.py switches --cdi "$(CDI_OUT)" --set "MP_CHUPATHINGY=$(MP_CHUPATHINGY)" $(foreach v,$(MP_RELEASE_SWITCHES),--set "$(v)=$($(v))")
+
+mp-disc: mp-release-switch-gate $(MP_TARGET)
 	@case "$(MP_CDI_OUT)" in *-PARITYTEST.cdi) ;; *) echo "mp-disc: $(MP_CDI_OUT) must end in -PARITYTEST.cdi (the MP image is a Parity test image)"; exit 1 ;; esac
 	@test ! -e "$(MP_CDI_OUT)" || { echo "mp-disc: $(MP_CDI_OUT) exists; give another MP_CDI_OUT (an image is never overwritten)"; exit 1; }
 	@test -f "$(MP_DISC_ASSETS)/hangemhigh/mpgame.bin" -o -f "$(MP_DISC_ASSETS)/bloodgulch/mpgame.bin" || { echo "mp-disc: $(MP_DISC_ASSETS) holds no MP map (python tools/stage_discs.py after the MP bake, plan section 13)"; exit 1; }

@@ -3,12 +3,15 @@
     python tools/release_gate.py tree [--root DIR]            an image is built from a clean committed tree: exit 1 with one line when it is not
     python tools/release_gate.py disc FOLDER --cdi IMAGE [--crossplay 0|1] [--directory 0|1]
                                                            the staged single image says the content the image name and the make switches say
+    python tools/release_gate.py switches --cdi IMAGE [--env] [--half campaign|both|mp] [--set NAME=VALUE ...]
+                                                           a numbered image's make switches agree with its name (SERIAL_VERBOSE and the dev tiers follow PARITYTEST; a TESTER name keeps every test switch at its default)
 
 Standard library only (the Makefile runs it under either Python). Read only: it never writes a file.
 """
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -96,6 +99,67 @@ def disc_problem(folder, cdi, crossplay="", directory=""):
     return ""
 
 
+# The switches a numbered image's name decides (Makefile / mk/mp.mk read `?=`, so a make argument or an environment variable of the same name beats the name): each value
+# is what the name implies, as make writes it. A PARITYTEST name = the verbose image (every serial row, the dev screens, the dev PVR tier).
+DERIVED = {
+    "SERIAL_VERBOSE": lambda name: "1" if "PARITYTEST" in name else "0",
+    "MP_SERIAL_VERBOSE": lambda name: "1" if "PARITYTEST" in name else "0",
+    "DEV_OVERLAYS": lambda name: "1" if "PARITYTEST" in name else "0",
+    "MP_DEV_OVERLAYS": lambda name: "1" if "PARITYTEST" in name else "0",
+    "PVR_FX": lambda name: "1" if "PARITYTEST" in name else "2",
+    "OCEAN_SCENE": lambda name: "1" if "-OCEAN-" in name else "0",
+}
+# Held on EVERY numbered name, PARITYTEST too (Parity / Lead 2026-12-03: shipped-state switches, no documented A/B on a numbered image): the value the Makefile gives them.
+NUMBERED_FIXED = {"DISC_SORT": "1", "XP_VEHICLES": "0", "MP_XP_MODEM_PROFILE": "0", "OCEAN_GALLERY": "1"}
+# MP_OPENCE / MP_OPENCE_WORLD_PROBE: mk/mp.mk takes `?= 1` (:32-33) when MP_CHUPATHINGY is 1 and the later `?= 0` (:51-52) otherwise (the first `?=` that runs wins), so the release value is
+# the crossplay switch itself; MP_CHUPATHINGY=1 with either at 0 is a make error already, either at 1 without it is the "explicit native-PC test image" (mk/mp.mk), never a numbered one.
+CROSSPLAY_TIED = ("MP_OPENCE", "MP_OPENCE_WORLD_PROBE")
+CONTEXT = ("MP_CHUPATHINGY",)   # read, never judged: it decides CROSSPLAY_TIED
+MP_SWITCHES = ("MP_SERIAL_VERBOSE", "MP_DEV_OVERLAYS", "OCEAN_SCENE", "XP_AUTOJOIN", "XP_QA_AUTOPILOT", "NET_CEILING_TEST", "NET_CEILING_AB", "NET_MODEM_DIAG", "MP_UPLOAD_LOG",
+               "XP_VEHICLES", "MP_XP_MODEM_PROFILE", "OCEAN_GALLERY", *CROSSPLAY_TIED)
+# the MP ELF's own (mk/mp.mk defines them): read only when the image carries the multiplayer half
+# The test and A/B switches: a TESTER image (a numbered name without PARITYTEST, the one that goes out) keeps every one at the value the Makefile gives it. A PARITYTEST image
+# may vary these (the documented A/B runs: `make disc GREN_STAGGER=0`, CINE_SHAKE_OFF=1, COLLISION_O3=0 on a PARITYTEST name). tests/test_release_gate.py pins each default
+# against its `?=` line in the Makefile / mk/*.mk, so a changed default is a test failure here, not a silent mismatch.
+TESTER_DEFAULTS = {
+    "SHADERS_TEST": "0", "SHADOW_BENCH": "0", "X10PERF": "0", "CINE_SHAKE_OFF": "0", "GREN_STAGGER": "0",
+    "TITLE_PITCH": "7", "PERF_MARKS": "1", "PERCEPTION_ON": "1", "CAMPAIGN_OCEAN": "1", "FIREFIGHT_BSP_ARENA": "1",
+    "COLLISION_O3": "1", "MODEL_SUPPORT_O3": "1", "LEVEL_MODELS_O3": "1", "LEVEL_COLD_SIZE": "1",
+    "GALLERY_ONLY": "0", "OPTFLAGS": "-O2",
+    "XP_AUTOJOIN": "0", "XP_QA_AUTOPILOT": "0", "NET_CEILING_TEST": "0", "NET_CEILING_AB": "0", "NET_MODEM_DIAG": "0", "MP_UPLOAD_LOG": "0",
+}
+
+
+def switch_problem(cdi, values):
+    """'' or one line: a numbered image whose name and whose make switches disagree. `values` = {NAME: value} of the switches the caller set (a make argument, the environment,
+    or make's final value). A name that is not numbered promises nothing (CDI_OUT=out/x.cdi is the A/B and test image: any switch). An empty value is a value (make keeps it)."""
+    name = Path(str(cdi)).name
+    if not NUMBERED.match(name):
+        return ""
+    tester = "PARITYTEST" not in name
+    crossplay = "1" if str(values.get("MP_CHUPATHINGY", "0")).strip() == "1" else "0"
+    bad = []
+    for key, value in sorted(values.items()):
+        value = str(value).strip()
+        if key in DERIVED:
+            want = DERIVED[key](name)
+            if value != want:
+                bad.append(f"{key}={value or '(empty)'} but the name says {want}")
+        elif key in NUMBERED_FIXED:
+            if value != NUMBERED_FIXED[key]:
+                bad.append(f"{key}={value or '(empty)'} (the release value is {NUMBERED_FIXED[key]})")
+        elif key in CROSSPLAY_TIED:
+            if value != crossplay:
+                bad.append(f"{key}={value or '(empty)'} but MP_CHUPATHINGY is {crossplay} (the release value follows it)")
+        elif tester and key in TESTER_DEFAULTS and value != TESTER_DEFAULTS[key]:
+            bad.append(f"{key}={value or '(empty)'} on a tester image (its value is {TESTER_DEFAULTS[key]})")
+    if not bad:
+        return ""
+    return (f"{name} is a numbered {'TESTER' if tester else 'PARITYTEST'} image and these switches disagree with it: {'; '.join(bad)}. A numbered image takes them from its name "
+            "(PARITYTEST = every serial row and the dev screens, no PARITYTEST = quiet): unset the environment variable / make argument, or name the image what it is. "
+            "An A/B or test run uses an unnumbered CDI_OUT (out/x.cdi)")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -106,8 +170,19 @@ def main(argv=None):
     dp.add_argument("--cdi", required=True)
     dp.add_argument("--crossplay", default="")
     dp.add_argument("--directory", default="")
+    sp = sub.add_parser("switches")
+    sp.add_argument("--cdi", required=True)
+    sp.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="a switch as make sees it (repeat); NAME= with no value is an empty value")
+    sp.add_argument("--env", action="store_true", help="also read every known switch from this process's environment (--set wins)")
+    sp.add_argument("--half", choices=("campaign", "both", "mp"), help="the content the image carries: campaign ignores the MP ELF's own switches, mp checks only those (build-game.ps1 -Content)")
     a = ap.parse_args(argv)
-    line = tree_problem(root=a.root) if a.cmd == "tree" else disc_problem(a.folder, a.cdi, a.crossplay, a.directory)
+    if a.cmd == "switches":
+        values = {k: os.environ[k] for k in (*DERIVED, *TESTER_DEFAULTS, *NUMBERED_FIXED, *CROSSPLAY_TIED, *CONTEXT) if a.env and k in os.environ}
+        values.update(item.split("=", 1) for item in a.set if "=" in item)
+        values = {k: v for k, v in values.items() if k in CONTEXT or a.half is None or a.half == "both" or (k in MP_SWITCHES) == (a.half == "mp")}
+        line = switch_problem(a.cdi, values)
+    else:
+        line = tree_problem(root=a.root) if a.cmd == "tree" else disc_problem(a.folder, a.cdi, a.crossplay, a.directory)
     if line:
         print(f"release_gate: REFUSED: {line}", file=sys.stderr)
         return 1

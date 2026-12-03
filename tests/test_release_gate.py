@@ -428,5 +428,278 @@ class VerifyWiring(unittest.TestCase):
         self.assertEqual(vbi.torch_problems(built, ROOT), [])
 
 
+class SwitchGate(unittest.TestCase):
+    """TC-1 (Parity's 4.1a audit): the Makefile reads its test switches with `?=`, so an environment variable or a make argument beat the image name. A numbered name decides
+    SERIAL_VERBOSE, the dev screens and the PVR tier; a TESTER name (no PARITYTEST) keeps every test / A-B switch at its default. An unnumbered name is the free test image."""
+
+    TESTER = "out/halo-dce-v0.55-b2.cdi"
+    PARITY = "out/halo-dce-v0.55-b2-PARITYTEST.cdi"
+
+    def defaults(self, name):
+        return {**{k: f(Path(name).name) for k, f in rg.DERIVED.items()}, **rg.TESTER_DEFAULTS, **rg.NUMBERED_FIXED, **{k: "0" for k in rg.CROSSPLAY_TIED}, "MP_CHUPATHINGY": "0"}
+
+    def test_the_defaults_of_each_name_pass(self):
+        self.assertEqual(rg.switch_problem(self.TESTER, self.defaults(self.TESTER)), "")
+        parity = self.defaults(self.PARITY)
+        parity["GREN_STAGGER"] = "1"   # the Makefile default of a PARITYTEST name
+        self.assertEqual(rg.switch_problem(self.PARITY, parity), "")
+
+    def test_serial_verbose_follows_the_name_both_ways(self):
+        line = rg.switch_problem(self.TESTER, {"SERIAL_VERBOSE": "1"})
+        self.assertIn("SERIAL_VERBOSE=1 but the name says 0", line)
+        self.assertIn("TESTER", line)
+        self.assertIn("SERIAL_VERBOSE=0 but the name says 1", rg.switch_problem(self.PARITY, {"SERIAL_VERBOSE": "0"}))
+        self.assertIn("MP_SERIAL_VERBOSE=1 but the name says 0", rg.switch_problem(self.TESTER, {"MP_SERIAL_VERBOSE": "1"}))
+
+    def test_the_dev_tiers_follow_the_name(self):
+        for name, key, wrong in ((self.TESTER, "DEV_OVERLAYS", "1"), (self.TESTER, "MP_DEV_OVERLAYS", "1"), (self.TESTER, "PVR_FX", "1"),
+                                 (self.PARITY, "DEV_OVERLAYS", "0"), (self.PARITY, "PVR_FX", "2"), (self.TESTER, "OCEAN_SCENE", "1")):
+            self.assertIn(f"{key}={wrong}", rg.switch_problem(name, {key: wrong}), (name, key))
+
+    def test_the_ocean_gallery_name_carries_its_scene(self):
+        name = "out/halo-dce-v0.55-b2-mp0.15-OCEAN-PARITYTEST.cdi"
+        self.assertEqual(rg.switch_problem(name, {"OCEAN_SCENE": "1", "MP_SERIAL_VERBOSE": "1"}), "")
+        self.assertIn("OCEAN_SCENE=0", rg.switch_problem(name, {"OCEAN_SCENE": "0"}))
+
+    def test_a_tester_image_keeps_every_test_switch_at_its_default(self):
+        for key, default in rg.TESTER_DEFAULTS.items():
+            other = "9" if default != "9" else "8"
+            with self.subTest(key=key):
+                self.assertIn(f"{key}={other}", rg.switch_problem(self.TESTER, {key: other}))
+                self.assertEqual(rg.switch_problem(self.TESTER, {key: default}), "")
+
+    def test_a_parity_image_may_run_the_documented_ab_switches(self):
+        for key in ("CINE_SHAKE_OFF", "GREN_STAGGER", "COLLISION_O3", "PERF_MARKS", "PERCEPTION_ON", "CAMPAIGN_OCEAN"):
+            self.assertEqual(rg.switch_problem(self.PARITY, {key: "1" if key == "CINE_SHAKE_OFF" else "0"}), "", key)
+
+    def test_the_six_shipped_state_switches_hold_on_every_numbered_name(self):
+        """Parity / Lead 2026-12-03: MP_OPENCE, MP_OPENCE_WORLD_PROBE, XP_VEHICLES, MP_XP_MODEM_PROFILE, OCEAN_GALLERY, DISC_SORT keep the release value on a tester AND a PARITYTEST name."""
+        wrong = {"MP_OPENCE": "1", "MP_OPENCE_WORLD_PROBE": "1", "XP_VEHICLES": "1", "MP_XP_MODEM_PROFILE": "1", "OCEAN_GALLERY": "0", "DISC_SORT": "0"}
+        for name in (self.TESTER, self.PARITY):
+            for key, value in wrong.items():
+                with self.subTest(name=name, key=key):
+                    self.assertIn(f"{key}={value}", rg.switch_problem(name, {key: value}))
+        for key, value in wrong.items():   # and nothing is refused on the test image
+            self.assertEqual(rg.switch_problem("out/x.cdi", {key: value}), "", key)
+
+    def test_the_opence_pair_follows_the_crossplay_switch(self):
+        """mk/mp.mk: `?= 1` (:32-33) runs first when MP_CHUPATHINGY is 1, else the `?= 0` (:51-52): the release value of both is MP_CHUPATHINGY."""
+        for name in (self.TESTER, self.PARITY):
+            for key in rg.CROSSPLAY_TIED:
+                self.assertEqual(rg.switch_problem(name, {key: "1", "MP_CHUPATHINGY": "1"}), "", (name, key))
+                self.assertEqual(rg.switch_problem(name, {key: "0", "MP_CHUPATHINGY": "0"}), "", (name, key))
+                self.assertEqual(rg.switch_problem(name, {key: "0"}), "", (name, key))   # no crossplay switch given = 0
+                self.assertIn(f"{key}=1 but MP_CHUPATHINGY is 0", rg.switch_problem(name, {key: "1"}), (name, key))
+                self.assertIn(f"{key}=0 but MP_CHUPATHINGY is 1", rg.switch_problem(name, {key: "0", "MP_CHUPATHINGY": "1"}), (name, key))
+        self.assertEqual(rg.switch_problem(self.TESTER, {"MP_CHUPATHINGY": "1"}), "")   # the context key is read, never judged
+
+    def test_an_unnumbered_name_is_the_free_test_image(self):
+        for name in ("out/x.cdi", "out/gallery.cdi", "out/halo-dce-flat.cdi", "out/x10perf-1.cdi"):
+            self.assertEqual(rg.switch_problem(name, {"SERIAL_VERBOSE": "1", "COLLISION_O3": "0", "DEV_OVERLAYS": "0", "OPTFLAGS": "-O3"}), "", name)
+
+    def test_an_empty_value_is_a_value_and_an_unknown_switch_is_not_ours(self):
+        self.assertIn("SERIAL_VERBOSE=(empty)", rg.switch_problem(self.TESTER, {"SERIAL_VERBOSE": ""}))
+        self.assertEqual(rg.switch_problem(self.TESTER, {"MP_CHUPATHINGY": "1", "DC_OUT": "out", "CDI_OUT": "x"}), "")
+
+    def test_the_line_names_every_switch_and_the_way_out(self):
+        line = rg.switch_problem(self.TESTER, {"COLLISION_O3": "0", "OPTFLAGS": "-O3"})
+        for needle in ("COLLISION_O3=0", "OPTFLAGS=-O3", "unset the environment variable", "unnumbered CDI_OUT"):
+            self.assertIn(needle, line)
+        self.assertEqual(line.count("\n"), 0)
+
+    def run_gate(self, *args, env=None):
+        base = {k: v for k, v in os.environ.items() if k not in (*rg.DERIVED, *rg.TESTER_DEFAULTS)}
+        base.update(env or {})
+        return subprocess.run([sys.executable, str(ROOT / "tools" / "release_gate.py"), "switches", *args], capture_output=True, text=True, env=base, stdin=subprocess.DEVNULL)
+
+    def test_the_command_line_reads_the_environment_and_set_wins(self):
+        self.assertEqual(self.run_gate("--cdi", self.TESTER, "--env").returncode, 0)
+        done = self.run_gate("--cdi", self.TESTER, "--env", env={"SERIAL_VERBOSE": "1"})
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("release_gate: REFUSED:", done.stderr)
+        self.assertIn("SERIAL_VERBOSE=1", done.stderr)
+        fixed = self.run_gate("--cdi", self.TESTER, "--env", "--set", "SERIAL_VERBOSE=0", "--set", "DEV_OVERLAYS=0", "--set", "PVR_FX=2", "--set", "GREN_STAGGER=0",
+                              env={"SERIAL_VERBOSE": "1", "DEV_OVERLAYS": "1", "PVR_FX": "1", "GREN_STAGGER": "1"})
+        self.assertEqual(fixed.returncode, 0, fixed.stderr)
+        self.assertEqual(self.run_gate("--cdi", self.TESTER, env={"SERIAL_VERBOSE": "1"}).returncode, 0)   # without --env the environment is not read (make passes its own final values)
+
+    def test_the_half_leaves_out_the_switches_the_image_does_not_carry(self):
+        self.assertEqual(self.run_gate("--cdi", self.TESTER, "--half", "campaign", "--set", "MP_SERIAL_VERBOSE=1").returncode, 0)
+        self.assertEqual(self.run_gate("--cdi", self.TESTER, "--half", "both", "--set", "MP_SERIAL_VERBOSE=1").returncode, 1)
+        self.assertEqual(self.run_gate("--cdi", self.TESTER, "--half", "mp", "--set", "MP_SERIAL_VERBOSE=1").returncode, 1)
+        self.assertEqual(self.run_gate("--cdi", self.TESTER, "--half", "mp", "--set", "SERIAL_VERBOSE=1").returncode, 0)
+        self.assertEqual(self.run_gate("--cdi", self.TESTER, "--half", "campaign", "--set", "XP_VEHICLES=1").returncode, 0)   # the MP half's shipped-state switches are not the campaign image's
+        self.assertEqual(self.run_gate("--cdi", self.TESTER, "--half", "both", "--set", "XP_VEHICLES=1").returncode, 1)
+        self.assertEqual(self.run_gate("--cdi", self.TESTER, "--half", "campaign", "--set", "DISC_SORT=0").returncode, 1)
+        self.assertEqual(self.run_gate("--cdi", self.TESTER, "--half", "mp", "--set", "DISC_SORT=0").returncode, 0)
+        self.assertEqual(self.run_gate("--cdi", self.TESTER, "--half", "mp", "--set", "MP_OPENCE=1").returncode, 1)   # the crossplay switch survives the half filter
+        self.assertEqual(self.run_gate("--cdi", self.TESTER, "--half", "mp", "--set", "MP_OPENCE=1", "--set", "MP_CHUPATHINGY=1").returncode, 0)
+
+    def makefile_values(self):
+        out = {}
+        for rel in ("Makefile", *sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "mk").glob("*.mk"))):
+            for line in (ROOT / rel).read_text(encoding="utf-8").splitlines():
+                m = re.match(r"^([A-Z0-9_]+) \?= (.*)$", line)
+                if m:
+                    out.setdefault(m.group(1), []).append(m.group(2).strip())
+        return out
+
+    def test_every_default_is_the_makefiles_own(self):
+        values = self.makefile_values()
+        for key, default in {**rg.NUMBERED_FIXED, **{k: v for k, v in rg.TESTER_DEFAULTS.items() if k not in ("GREN_STAGGER",)}}.items():
+            with self.subTest(key=key):
+                self.assertIn(key, values, f"{key} has no `?=` line in the Makefile / mk/*.mk")
+                self.assertIn(default, values[key])
+        for key, default in rg.TESTER_DEFAULTS.items():
+            with self.subTest(key=key):
+                self.assertIn(key, values, f"{key} has no `?=` line in the Makefile / mk/*.mk")
+                if key == "GREN_STAGGER":
+                    self.assertEqual(values[key], ["$(SERIAL_VERBOSE)"])   # the tester value 0 is what a non-PARITYTEST SERIAL_VERBOSE gives
+                else:
+                    self.assertIn(default, values[key])
+        self.assertEqual(values["SERIAL_VERBOSE"], ["$(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)"])
+        self.assertEqual(values["MP_SERIAL_VERBOSE"][0], "$(if $(findstring PARITYTEST,$(MP_CDI_OUT)),1,0)")
+        self.assertEqual(values["PVR_FX"], ["$(if $(filter 1,$(SERIAL_VERBOSE)),1,2)"])
+        self.assertEqual(values["DEV_OVERLAYS"], ["$(SERIAL_VERBOSE)"])
+        self.assertEqual(values["MP_DEV_OVERLAYS"], ["$(MP_SERIAL_VERBOSE)"])
+        self.assertEqual(values["OCEAN_SCENE"], ["$(if $(findstring -OCEAN-,$(MP_CDI_OUT)),1,0)"])
+        mp = (ROOT / "mk" / "mp.mk").read_text(encoding="utf-8")   # the two `?=` of each OPENCE switch: 1 under MP_CHUPATHINGY=1 (first, so it wins there), 0 after it
+        for key in rg.CROSSPLAY_TIED:
+            self.assertEqual(values[key], ["1", "0"], key)
+            self.assertLess(mp.index(f"ifeq ($(MP_CHUPATHINGY),1)\n{rg.CROSSPLAY_TIED[0]} ?= 1"), mp.index(f"\n{key} ?= 0"))
+        self.assertIn("\nMP_OPENCE ?= 1\nMP_OPENCE_WORLD_PROBE ?= 1\n", mp)
+
+    def test_the_makefile_lists_exactly_the_switches_the_gate_knows(self):
+        text = (ROOT / "Makefile").read_text(encoding="utf-8")
+        listed = set(re.search(r"^RELEASE_SWITCHES = (.*)$", text, re.M).group(1).split())
+        self.assertEqual(listed | set(rg.MP_SWITCHES), set(rg.DERIVED) | set(rg.TESTER_DEFAULTS) | set(rg.NUMBERED_FIXED) | set(rg.CROSSPLAY_TIED))
+        self.assertFalse(listed & set(rg.MP_SWITCHES))   # the Makefile alone is the campaign: the MP half's switches are mk/mp.mk's (tests/test_mp_makefile.py compares the disc command line with and without it)
+        mp = (ROOT / "mk" / "mp.mk").read_text(encoding="utf-8")
+        self.assertEqual(set(re.search(r"^MP_RELEASE_SWITCHES = (.*)$", mp, re.M).group(1).split()), set(rg.MP_SWITCHES))
+
+    def test_make_disc_and_mp_disc_run_it_first(self):
+        text = (ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertIn("\ndisc: release-switch-gate h2-map $(TARGET) cutscene-profile-bake\n", text)
+        self.assertIn('tools/release_gate.py switches --cdi "$(CDI_OUT)"', text)
+        mp = (ROOT / "mk" / "mp.mk").read_text(encoding="utf-8")
+        self.assertIn("\nmp-disc: mp-release-switch-gate $(MP_TARGET)\n", mp)
+        self.assertIn('tools/release_gate.py switches --cdi "$(MP_CDI_OUT)"', mp)
+        # the single image that carries the MP maps: the same gate on CDI_OUT, a prerequisite of disc only in that case (ahead of the MP ELF)
+        block = mp[mp.index("ifneq ($(wildcard $(DISC_ASSETS)/*/mpgame.bin),)"):]
+        self.assertLess(block.index("disc: disc-mp-switch-gate\n"), block.index("disc: $(MP_TARGET)\n"))
+        self.assertIn('disc-mp-switch-gate:\n\t"$(PYTHON)" tools/release_gate.py switches --cdi "$(CDI_OUT)"', mp)
+
+    def stub_make(self, tmp, which):
+        """A makefile of the REAL `?=` lines and the REAL gate rule (the whole Makefile needs KOS), run by the real MSYS2 make from the checkout."""
+        mk = (ROOT / "Makefile").read_text(encoding="utf-8")
+        mp = (ROOT / "mk" / "mp.mk").read_text(encoding="utf-8")
+        listed = re.search(r"^RELEASE_SWITCHES = (.*)$", mk, re.M).group(1).split()
+        lines = []
+        for text in (mk, mp):
+            for ln in text.splitlines():
+                m = re.match(r"^([A-Z0-9_]+) \?= ", ln)
+                if m and m.group(1) in (*listed, *rg.MP_SWITCHES) and m.group(1) not in rg.CROSSPLAY_TIED:
+                    lines.append(ln)
+        lines.append(re.search(r"^OCEAN_GALLERY := [^\n]*$", mp, re.M).group(0))   # make's final OCEAN_GALLERY is the normalised one
+        lines.append("MP_CHUPATHINGY ?= 0")
+        lines.append(re.search(r"^ifeq \(\$\(MP_CHUPATHINGY\),1\)\nMP_OPENCE \?= 1\nMP_OPENCE_WORLD_PROBE \?= 1\n", mp, re.M).group(0) + "endif")
+        lines.append("MP_OPENCE ?= 0\nMP_OPENCE_WORLD_PROBE ?= 0")
+        if which == "campaign":
+            rule = re.search(r"^RELEASE_SWITCHES = [^\n]*\n\.PHONY: release-switch-gate\nrelease-switch-gate:\n\t[^\n]*\n", mk, re.M).group(0)
+            goal = "release-switch-gate"
+        else:
+            goal = {"mp": "mp-release-switch-gate", "single": "disc-mp-switch-gate"}[which]
+            rule = re.search(r"^MP_RELEASE_SWITCHES = [^\n]*\n", mp, re.M).group(0) + re.search(rf"^{goal}:\n\t[^\n]*\n", mp, re.M).group(0)
+        path = Path(tmp) / f"{which}.mk"
+        path.write_text("CDI_OUT ?= out/x.cdi\nMP_CDI_OUT ?= out/x.cdi\nDISC_ASSETS ?= no/such/folder\n" + "\n".join(lines) + "\n" + rule, encoding="utf-8", newline="\n")
+        return path, goal
+
+    def make(self, tmp, which, *args, env=None):
+        path, goal = self.stub_make(tmp, which)
+        base = {k: v for k, v in os.environ.items() if k not in (*rg.DERIVED, *rg.TESTER_DEFAULTS, "MAKEFLAGS", "MAKEFILES", "MFLAGS")}
+        base["PATH"] = str(MAKE.parent) + os.pathsep + base["PATH"]
+        base.update(env or {})
+        return subprocess.run([str(MAKE), "-f", str(path), goal, f"PYTHON={Path(sys.executable).as_posix()}", *args], cwd=ROOT, capture_output=True, text=True, env=base, stdin=subprocess.DEVNULL)
+
+    @unittest.skipUnless(MAKE.is_file(), "needs MSYS2 make")
+    def test_the_real_make_rule_refuses_and_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for args, env, ok in (
+                    (("CDI_OUT=out/halo-dce-v0.55-b2.cdi",), {}, True),
+                    (("CDI_OUT=out/halo-dce-v0.55-b2.cdi", "SERIAL_VERBOSE=1"), {}, False),
+                    (("CDI_OUT=out/halo-dce-v0.55-b2.cdi",), {"SERIAL_VERBOSE": "1"}, False),   # the environment, not only the make argument
+                    (("CDI_OUT=out/halo-dce-v0.55-b2.cdi", "COLLISION_O3=0"), {}, False),
+                    (("CDI_OUT=out/halo-dce-v0.55-b2.cdi",), {"PERF_MARKS": "0"}, False),
+                    (("CDI_OUT=out/halo-dce-v0.55-b2-PARITYTEST.cdi",), {}, True),
+                    (("CDI_OUT=out/halo-dce-v0.55-b2-PARITYTEST.cdi", "COLLISION_O3=0", "GREN_STAGGER=0"), {}, True),
+                    (("CDI_OUT=out/halo-dce-v0.55-b2-PARITYTEST.cdi", "SERIAL_VERBOSE=0"), {}, False),
+                    (("CDI_OUT=out/x.cdi", "SERIAL_VERBOSE=1", "COLLISION_O3=0"), {}, True)):
+                done = self.make(tmp, "campaign", *args, env=env)
+                self.assertEqual(done.returncode == 0, ok, (args, env, done.stdout[-300:], done.stderr[-600:]))
+                if not ok:
+                    self.assertIn("release_gate: REFUSED", done.stderr)
+
+    @unittest.skipUnless(MAKE.is_file(), "needs MSYS2 make")
+    def test_the_real_mp_rule_follows_the_mp_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            name = "MP_CDI_OUT=out/halo-dce-v0.55-b2-mp0.15-PARITYTEST.cdi"
+            self.assertEqual(self.make(tmp, "mp", name).returncode, 0)
+            self.assertNotEqual(self.make(tmp, "mp", name, "MP_SERIAL_VERBOSE=0").returncode, 0)
+            self.assertNotEqual(self.make(tmp, "mp", name, env={"MP_DEV_OVERLAYS": "0"}).returncode, 0)
+            self.assertEqual(self.make(tmp, "mp", name, "COLLISION_O3=0").returncode, 0)   # the campaign's switches are not the MP image's
+
+    @unittest.skipUnless(MAKE.is_file(), "needs MSYS2 make")
+    def test_the_real_single_image_rule_follows_the_image_name(self):
+        """-Content both: the MP ELF takes MP_SERIAL_VERBOSE from CDI_OUT (mk/mp.mk), so that is the name the gate reads; MP_CDI_OUT's default name says nothing here."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tester, parity = "CDI_OUT=out/halo-dce-v0.55-b2-full-mp0.15.cdi", "CDI_OUT=out/halo-dce-v0.55-b2-full-mp0.15-PARITYTEST.cdi"
+            self.assertEqual(self.make(tmp, "single", tester, "MP_SERIAL_VERBOSE=0").returncode, 0)
+            self.assertNotEqual(self.make(tmp, "single", tester, "MP_SERIAL_VERBOSE=1").returncode, 0)
+            self.assertNotEqual(self.make(tmp, "single", tester, env={"MP_DEV_OVERLAYS": "1"}).returncode, 0)
+            self.assertNotEqual(self.make(tmp, "single", tester, "OCEAN_SCENE=1").returncode, 0)
+            self.assertEqual(self.make(tmp, "single", parity, "MP_SERIAL_VERBOSE=1", "MP_DEV_OVERLAYS=1").returncode, 0)
+            self.assertNotEqual(self.make(tmp, "single", parity, "MP_SERIAL_VERBOSE=0").returncode, 0)
+
+    @unittest.skipUnless(MAKE.is_file(), "needs MSYS2 make")
+    def test_the_real_make_rules_refuse_each_of_the_six_by_make_argument_and_by_environment(self):
+        """Parity's list: DISC_SORT is the campaign rule's, the other five the MP rules' (the single image of both halves under a tester name, the MP-only image under its PARITYTEST name)."""
+        wrong = (("DISC_SORT", "0", "campaign", "CDI_OUT=out/halo-dce-v0.55-b2.cdi"),
+                 ("DISC_SORT", "0", "campaign", "CDI_OUT=out/halo-dce-v0.55-b2-PARITYTEST.cdi"),
+                 ("MP_OPENCE", "1", "single", "CDI_OUT=out/halo-dce-v0.55-b2-full-mp0.15.cdi"),
+                 ("MP_OPENCE_WORLD_PROBE", "1", "single", "CDI_OUT=out/halo-dce-v0.55-b2-full-mp0.15.cdi"),
+                 ("XP_VEHICLES", "1", "single", "CDI_OUT=out/halo-dce-v0.55-b2-full-mp0.15.cdi"),
+                 ("MP_XP_MODEM_PROFILE", "1", "single", "CDI_OUT=out/halo-dce-v0.55-b2-full-mp0.15.cdi"),
+                 ("OCEAN_GALLERY", "0", "single", "CDI_OUT=out/halo-dce-v0.55-b2-full-mp0.15.cdi"),
+                 ("MP_OPENCE", "1", "mp", "MP_CDI_OUT=out/halo-dce-v0.55-b2-mp0.15-PARITYTEST.cdi"),
+                 ("MP_OPENCE_WORLD_PROBE", "1", "mp", "MP_CDI_OUT=out/halo-dce-v0.55-b2-mp0.15-PARITYTEST.cdi"),
+                 ("XP_VEHICLES", "1", "mp", "MP_CDI_OUT=out/halo-dce-v0.55-b2-mp0.15-PARITYTEST.cdi"),
+                 ("MP_XP_MODEM_PROFILE", "1", "mp", "MP_CDI_OUT=out/halo-dce-v0.55-b2-mp0.15-PARITYTEST.cdi"),
+                 ("OCEAN_GALLERY", "0", "mp", "MP_CDI_OUT=out/halo-dce-v0.55-b2-mp0.15-PARITYTEST.cdi"))
+        with tempfile.TemporaryDirectory() as tmp:
+            for key, value, which, name in wrong:
+                for how, args, env in (("argument", (name, f"{key}={value}"), {}), ("environment", (name,), {key: value})):
+                    done = self.make(tmp, which, *args, env=env)
+                    self.assertNotEqual(done.returncode, 0, (key, which, how))
+                    self.assertIn(f"{key}={value}", done.stderr, (key, which, how))
+            # the release values pass, and crossplay carries the OPENCE pair with it (MP_CHUPATHINGY=1: both 1, as mk/mp.mk's first `?=` gives)
+            tester = "CDI_OUT=out/halo-dce-v0.55-b2-full-mp0.15.cdi"
+            self.assertEqual(self.make(tmp, "single", tester).returncode, 0)
+            self.assertEqual(self.make(tmp, "single", tester, "MP_CHUPATHINGY=1").returncode, 0)
+            self.assertNotEqual(self.make(tmp, "single", tester, "MP_CHUPATHINGY=1", "MP_OPENCE=0").returncode, 0)
+            self.assertEqual(self.make(tmp, "campaign", "CDI_OUT=out/halo-dce-v0.55-b2.cdi", "DISC_SORT=1").returncode, 0)
+
+    def test_build_game_asks_before_the_bake_with_the_name_this_build_will_get(self):
+        ps = PS_SCRIPT.read_text(encoding="utf-8")
+        door = ps.index('release_gate.py") switches --cdi "$switchImage" --env --half $switchHalf @switchSets')
+        self.assertGreater(door, ps.index('build_number.py") check'))
+        self.assertLess(door, ps.index("--refresh-stale"))
+        block = ps[ps.index("# TC-1"):door]
+        self.assertIn('$switchKey = if ($MakeArgs -contains "mp-disc") { "MP_CDI_OUT" } else { "CDI_OUT" }', block)
+        self.assertIn('"--tester"', block)                        # the -Tester name, as the later call builds it
+        self.assertIn('@("--content", "multiplayer")', block)     # the MP image's name
+        self.assertIn('$switchHalf = if ($MakeArgs -contains "mp-disc") { "mp" } elseif ($Content -eq "both") { "both" } else { "campaign" }', block)
+        self.assertIn("nothing was baked or built", ps[door:door + 400])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -100,6 +100,21 @@ else {
         # The build number must be free for this commit: a number already recorded for other code stops here, loudly, not as a skipped row after the image (src/version.h HALO_BUILD is Lead's)
         & $py (Join-Path $PSScriptRoot "build_number.py") check
         if ($LASTEXITCODE -ne 0) { throw "The build number is taken (the line above says by which image and what to set); nothing was baked or built (exit $LASTEXITCODE)" }
+        # TC-1 (Parity 4.1a audit): a numbered image's name decides SERIAL_VERBOSE, the dev screens and the PVR tier, and a TESTER name keeps every test / A-B switch at its default. The Makefile reads them with `?=`,
+        # so an environment variable or a make argument beats the name; tools/release_gate.py switches refuses that here, before the bake (make runs it again as the first prerequisite of disc / mp-disc).
+        $switchKey = if ($MakeArgs -contains "mp-disc") { "MP_CDI_OUT" } else { "CDI_OUT" }
+        $switchImage = $null
+        foreach ($a in $MakeArgs) { if ($a -match "^$switchKey=(.+)$") { $switchImage = $Matches[1] } }
+        if (-not $switchImage) { $switchImage = (Get-Item "env:$switchKey" -ErrorAction SilentlyContinue).Value }
+        if (-not $switchImage) {   # the name this build will get (the same call as below; it only reads)
+            $switchNameArgs = if ($switchKey -eq "MP_CDI_OUT") { @("--content", "multiplayer") } else { @(if ($Content -eq "both") { "--content", "both" }) + @(if ($Tester) { "--tester" }) }
+            $switchImage = (& $py (Join-Path $PSScriptRoot "build_number.py") name @switchNameArgs).Trim()
+            if ($LASTEXITCODE -ne 0 -or -not $switchImage) { throw "tools/build_number.py name failed (exit $LASTEXITCODE): no image name to check the make switches against" }
+        }
+        $switchHalf = if ($MakeArgs -contains "mp-disc") { "mp" } elseif ($Content -eq "both") { "both" } else { "campaign" }
+        $switchSets = @(); foreach ($a in $MakeArgs) { if ($a -match '^[A-Z][A-Z0-9_]*=') { $switchSets += @("--set", $a) } }
+        & $py (Join-Path $PSScriptRoot "release_gate.py") switches --cdi "$switchImage" --env --half $switchHalf @switchSets
+        if ($LASTEXITCODE -ne 0) { throw "The make switches disagree with the image name (the line above says which); nothing was baked or built (exit $LASTEXITCODE)" }
     }
     # #313: what a fresh clone lacks from outside the repo (tools/fresh_deps.py: SH4ZAM at its pin, Invader definitions, the OpenCE pinned commit for the
     # multiplayer directory) is cloned / fetched here, or the build stops now with one line, never after the long compile.

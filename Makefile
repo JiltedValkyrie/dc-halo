@@ -340,8 +340,17 @@ $(TARGET): $(OBJS) $(SH4ZAM_LIB)
 	@mkdir -p $(DC_OUT)
 	kos-cc -Wl$(comma)--wrap=pvr_prim $(if $(filter 1,$(SHADERS_TEST) $(SERIAL_VERBOSE)),-Wl$(comma)--wrap=malloc$(comma)--wrap=calloc$(comma)--wrap=realloc$(comma)--wrap=aligned_alloc$(comma)--wrap=memalign$(comma)--wrap=free) $(if $(filter 1,$(SERIAL_VERBOSE)),-Wl$(comma)--wrap=pvr_mem_malloc$(comma)--wrap=pvr_mem_free) -o $@ $(OBJS) $(SH4ZAM_LIB)
 
+# TC-1 (Parity 4.1a audit): a numbered image's name decides SERIAL_VERBOSE, the dev screens and the PVR tier, and a TESTER name (no PARITYTEST) keeps every test and A/B switch at its default.
+# Every switch above is `?=`, so an environment variable or a make argument of the same name beats the name; this prerequisite (first, before the compile) refuses a numbered CDI_OUT whose switches
+# disagree (tools/release_gate.py switches: one line, which switch, what the name says). An unnumbered CDI_OUT (out/x.cdi) is the A/B and test image: any switch.
+# The MP half's own MP_SERIAL_VERBOSE / MP_DEV_OVERLAYS / OCEAN_SCENE and the network test switches (XP_AUTOJOIN, NET_CEILING_*, ...) are mk/mp.mk's (disc-mp-switch-gate, only when the staged folder carries MP maps: this Makefile alone is the campaign). tests/test_release_gate.py pins each default against its line.
+RELEASE_SWITCHES = SERIAL_VERBOSE PVR_FX DEV_OVERLAYS SHADERS_TEST SHADOW_BENCH X10PERF CINE_SHAKE_OFF GREN_STAGGER TITLE_PITCH PERF_MARKS PERCEPTION_ON CAMPAIGN_OCEAN FIREFIGHT_BSP_ARENA COLLISION_O3 MODEL_SUPPORT_O3 LEVEL_MODELS_O3 LEVEL_COLD_SIZE GALLERY_ONLY OPTFLAGS DISC_SORT
+.PHONY: release-switch-gate
+release-switch-gate:
+	"$(PYTHON)" tools/release_gate.py switches --cdi "$(CDI_OUT)" $(foreach v,$(RELEASE_SWITCHES),--set "$(v)=$($(v))")
+
 # Self-boot MIL-CD, including bootstrap, scrambled executable and both sessions.
-disc: h2-map $(TARGET) cutscene-profile-bake
+disc: release-switch-gate h2-map $(TARGET) cutscene-profile-bake
 	@test ! -e "$(CDI_OUT)" || { echo "disc: $(CDI_OUT) exists; give another CDI_OUT (an image is never overwritten)"; exit 1; }
 	"$(PYTHON)" tools/release_gate.py disc "$(DISC_ASSETS)" --cdi "$(CDI_OUT)" --crossplay "$(if $(filter 1,$(MP_CHUPATHINGY)),1,0)" --directory "$(if $(filter 1,$(DIRECTORY_CONSOLE_SETUP)),1,0)"   # a direct make of a staged single image: the name and the crossplay switches say what the stage holds (Parity 4.1a)
 	"$(PYTHON)" tools/devmode.py "$(DISC_ASSETS)"   # /devmode.bin = 'RELS' at the disc root of every image: no dev builds (docs/VERSIONING.md "The flag file")
