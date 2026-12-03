@@ -248,6 +248,19 @@ static void team_scores(void) {
     static const uint8_t bad[4]={0,1,128,0};
     CHECK(!opence_authority_begin(&auth,1,7,roster,bad,4,0,&ops,&f));
 }
+/* F-MP-LOBBY-L4: roster sizes at begin: 0 refused, 1 (a lone player on a dedicated server) and 16 taken, 17, a local slot past the roster and one body twice refused; the 17th add refused */
+static void roster_sizes(void) {
+    uint8_t roster[OPENCE_AUTH_PLAYERS+1],team[OPENCE_AUTH_PLAYERS+1]={0};
+    for(unsigned i=0;i<sizeof roster;i++)roster[i]=(uint8_t)(20+i);
+    reset();
+    CHECK(!opence_authority_begin(&auth,1,7,roster,team,0,0,&ops,&f));
+    CHECK(opence_authority_begin(&auth,1,7,roster,team,1,0,&ops,&f) && auth.count==1 && auth.local_slot==0 && auth.active);
+    CHECK(!opence_authority_begin(&auth,1,7,roster,team,1,1,&ops,&f));
+    roster[1]=roster[0];CHECK(!opence_authority_begin(&auth,1,7,roster,team,2,0,&ops,&f));roster[1]=21;
+    CHECK(opence_authority_begin(&auth,1,7,roster,team,OPENCE_AUTH_PLAYERS,OPENCE_AUTH_PLAYERS-1,&ops,&f) && auth.count==OPENCE_AUTH_PLAYERS && auth.local_slot==OPENCE_AUTH_PLAYERS-1);
+    CHECK(!opence_authority_add(&auth,90,0));   /* a 17th */
+    CHECK(!opence_authority_begin(&auth,1,7,roster,team,OPENCE_AUTH_PLAYERS+1,0,&ops,&f));
+}
 static void failures_and_bounds(void) {
     uint8_t b[128];reset();opence_dist_view_t v=inventory(b,1,-1);
     memcpy(b+64,b,64);b[64+6]=4;v.count=2;v.size=128;
@@ -274,7 +287,7 @@ static void failures_and_bounds(void) {
     CHECK(!opence_authority_rebase(&auth,-1));
 }
 int main(void) {
-    inventory_history();inventory_selection_after_drop();deferred_and_pickup();death_and_replay();actions_and_metadata();team_scores();failures_and_bounds();
+    inventory_history();inventory_selection_after_drop();deferred_and_pickup();death_and_replay();actions_and_metadata();team_scores();roster_sizes();failures_and_bounds();
     printf("opence_authority: %u failures / %u checks; state=%zu own=%zu retry=%zu\n",failures,checks,sizeof auth,sizeof auth.own,sizeof auth.retry[0]);
     return failures?1:0;
 }

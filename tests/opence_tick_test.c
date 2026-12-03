@@ -32,6 +32,24 @@ static void finish(opence_tick_t *s, unsigned n) {
         CHECK(s->tick == before + 1); CHECK(!opence_tick_complete(s, &token));
     }
 }
+/* F-MP-LOBBY-L4: roster sizes at bind: 0 refused (and the tick closed), 1 and 16 taken, 17, a local slot past the roster and one body twice refused */
+static void roster_sizes(void) {
+    opence_tick_t s; opence_player_state_t p;
+    const unsigned counts[] = {0, 1, 16, 17};
+    for (unsigned n = 0; n < 4; ++n) {
+        opence_tick_init(&s); life(&p);
+        const unsigned count = counts[n];
+        p.count = (uint8_t)count; p.local_slot = count ? (uint8_t)(count - 1) : 0;
+        for (unsigned i = 0; i < OPENCE_PLAYER_SLOTS; ++i) p.roster[i] = (uint8_t)(3 + i);
+        CHECK(opence_tick_start(&s, 9, 7, 37));
+        if (count == 1 || count == 16) CHECK(opence_tick_bind(&s, &p) == 1 && s.player_ready && s.identity.slot == count - 1);
+        else CHECK(opence_tick_bind(&s, &p) == -1 && !s.active);
+    }
+    opence_tick_init(&s); life(&p); p.count = 1; p.local_slot = 1;   /* a second local slot in a roster of one */
+    CHECK(opence_tick_start(&s, 9, 7, 37) && opence_tick_bind(&s, &p) == -1 && !s.active);
+    opence_tick_init(&s); life(&p); p.count = 2; p.local_slot = 1; p.roster[0] = p.roster[1];   /* one body twice */
+    CHECK(opence_tick_start(&s, 9, 7, 37) && opence_tick_bind(&s, &p) == -1 && !s.active);
+}
 static void hold_and_plan(void) {
     opence_tick_t s; opence_player_state_t p; opence_tick_token_t token;
     opence_tick_init(&s); life(&p);
@@ -154,7 +172,7 @@ static void bounds_and_sequences(void) {
     CHECK(s.epoch == UINT32_MAX && !s.active);
 }
 int main(void) {
-    hold_and_plan(); correction_and_tokens(); life_and_session(); bounds_and_sequences();
+    roster_sizes(); hold_and_plan(); correction_and_tokens(); life_and_session(); bounds_and_sequences();
     printf("opence_tick: %u failures / %u checks; state=%zu token=%zu\n",
            failures, checks, sizeof(opence_tick_t), sizeof(opence_tick_token_t));
     return failures != 0;

@@ -143,6 +143,22 @@ int main(void) {
     memset(&co,0,sizeof co);v.weapon=4;
     CHECK(opence_control_sample(&s,&p,&co,&v)==-1);
     v.weapon=-1;v.generation=0;CHECK(opence_control_sample(&s,&p,&co,&v)==-1);
+    /* F-MP-LOBBY-L4: roster sizes: 0 players is no roster (0, state reset), 1 (the lone player of a dedicated server) and 16 sample, 17, a local slot past
+     * the roster and one body twice are no roster */
+    {
+        opence_player_state_t q;opence_control_sample_t w={.generation=4,.observed_host_tick=900,.yaw=1.0f,.pitch=-0.2f,.weapon=1,.grenade=0,.zoom=-1};
+        memset(&co,0,sizeof co);
+        alive(&q);q.count=1;q.local_slot=0;q.roster[0]=17;q.player[0]=q.player[1];opence_control_reset(&s);
+        CHECK(opence_control_sample(&s,&q,&co,&w)==1 && s.valid && s.slot==0 && s.sampled.player==17);
+        alive(&q);q.count=0;q.local_slot=0;opence_control_reset(&s);CHECK(opence_control_sample(&s,&q,&co,&w)==0 && !s.valid);
+        alive(&q);q.count=1;q.local_slot=1;opence_control_reset(&s);CHECK(opence_control_sample(&s,&q,&co,&w)==0 && !s.valid);
+        alive(&q);q.roster[0]=q.roster[1];opence_control_reset(&s);CHECK(opence_control_sample(&s,&q,&co,&w)==0 && !s.valid);
+        alive(&q);q.count=OPENCE_PLAYER_SLOTS;q.local_slot=OPENCE_PLAYER_SLOTS-1;
+        for(unsigned i=0;i<OPENCE_PLAYER_SLOTS;i++)q.roster[i]=(uint8_t)(30+i);
+        q.player[OPENCE_PLAYER_SLOTS-1]=q.player[1];q.player[OPENCE_PLAYER_SLOTS-1].unit.player=q.roster[OPENCE_PLAYER_SLOTS-1];
+        opence_control_reset(&s);CHECK(opence_control_sample(&s,&q,&co,&w)==1 && s.slot==OPENCE_PLAYER_SLOTS-1 && s.sampled.player==30+OPENCE_PLAYER_SLOTS-1);
+        q.count=OPENCE_PLAYER_SLOTS+1;opence_control_reset(&s);CHECK(opence_control_sample(&s,&q,&co,&w)==0 && !s.valid);
+    }
     printf("opence_control: %d failures, %d checks; state=%zu\n",failed,checks,sizeof s);
     return failed?1:0;
 }

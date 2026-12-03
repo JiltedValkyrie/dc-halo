@@ -150,13 +150,22 @@ static void overflow(void){
     CHECK(opence_reports_take(&s,INT32_MAX,current,NULL,bytes,sizeof bytes,&receipt)==116 && u32(bytes+4)==INT32_MAX);
     CHECK(opence_reports_commit(&s,&receipt));
 }
+/* F-MP-LOBBY-L4: roster sizes in the load ticket: 0 refused, 1 (the lone player) and 16 taken, 17 refused, the local slot must be one of the slots */
+static void roster_sizes(void){
+    setup();ticket.count=0;CHECK(!opence_reports_begin(&s,&ticket,&content,read_content,NULL) && !s.active);
+    setup();ticket.count=1;ticket.slots[0]=17;ticket.local_slot=17;CHECK(opence_reports_begin(&s,&ticket,&content,read_content,NULL) && s.active);
+    setup();ticket.count=1;ticket.slots[0]=17;ticket.local_slot=23;CHECK(!opence_reports_begin(&s,&ticket,&content,read_content,NULL) && !s.active);   /* the local player is not in the roster */
+    setup();ticket.count=OPENCE_XP_PLAYERS;for(unsigned i=0;i<OPENCE_XP_PLAYERS;i++)ticket.slots[i]=(uint8_t)(i+1u);ticket.local_slot=OPENCE_XP_PLAYERS;
+    CHECK(opence_reports_begin(&s,&ticket,&content,read_content,NULL) && s.active && s.player==OPENCE_XP_PLAYERS);
+    setup();ticket.count=OPENCE_XP_PLAYERS+1;CHECK(!opence_reports_begin(&s,&ticket,&content,read_content,NULL) && !s.active);
+}
 int main(int argc,char **argv){
     if(argc==2 && !strcmp(argv[1],"--wire")){
         setup();opence_hit_report_t r=report(100);uint8_t bytes[116];opence_reports_receipt_t receipt;
         if(!observe(105,&r,10)||opence_reports_take(&s,106,current,NULL,bytes,sizeof bytes,&receipt)!=116)return 2;
         return fwrite(bytes+8,1,108,stdout)==108?0:3;
     }
-    validation();transfer();pressure_and_lives();overflow();
+    validation();roster_sizes();transfer();pressure_and_lives();overflow();
     printf("opence_reports: %u failures / %u checks; state=%zu entry=%zu receipt=%zu\n",failures,checks,sizeof s,sizeof(opence_report_entry_t),sizeof(opence_reports_receipt_t));
     return failures?1:0;
 }

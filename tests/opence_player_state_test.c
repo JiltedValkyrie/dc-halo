@@ -107,6 +107,25 @@ static void test_init(void)
     CHECK(sizeof(s)<=OPENCE_PLAYER_STATE_MAX); /* 8 inboxes since the N-player roster (was 2 in 256) */
 }
 
+/* F-MP-LOBBY-L4: the roster sizes a dedicated server can send: 0 players refused, 1 and 16 (OPENCE_PLAYER_SLOTS) taken, 17 and a bad local slot refused, two entries for one body refused */
+static void test_roster_sizes(void)
+{
+    opence_player_state_t s, saved;
+    uint8_t roster[OPENCE_PLAYER_SLOTS + 1];
+    unsigned i;
+    for (i = 0; i < sizeof roster; ++i) roster[i] = (uint8_t)(10 + i);
+    memset(&s, 0x4a, sizeof s); saved = s;
+    CHECK(opence_player_state_init(&s, REV, roster, 0, 0) == OPENCE_PLAYER_INVALID && !memcmp(&s, &saved, sizeof s));   /* no player: nothing taken, state untouched */
+    CHECK(opence_player_state_init(&s, REV, roster, 1, 0) == 0 && s.count == 1 && s.local_slot == 0 && s.roster[0] == 10 && s.roster[1] == 255);   /* the lone player of a dedicated server */
+    CHECK(opence_player_state_init(&s, REV, roster, 1, 1) == OPENCE_PLAYER_INVALID);   /* a second local slot in a roster of one */
+    roster[1] = roster[0];
+    CHECK(opence_player_state_init(&s, REV, roster, 2, 0) == OPENCE_PLAYER_INVALID);   /* two slots on one machine's body: refused */
+    roster[1] = 11;
+    CHECK(opence_player_state_init(&s, REV, roster, OPENCE_PLAYER_SLOTS, OPENCE_PLAYER_SLOTS - 1) == 0 && s.count == OPENCE_PLAYER_SLOTS && s.roster[OPENCE_PLAYER_SLOTS - 1] == 10 + OPENCE_PLAYER_SLOTS - 1);
+    CHECK(opence_player_state_init(&s, REV, roster, OPENCE_PLAYER_SLOTS + 1, 0) == OPENCE_PLAYER_INVALID);   /* 17 */
+    CHECK(sizeof s <= OPENCE_PLAYER_STATE_MAX);
+}
+
 static void test_pose_vitality_and_atomicity(void)
 {
     opence_player_state_t s,saved;
@@ -436,7 +455,7 @@ static void test_native_kind_clock(void)
 
 int main(void)
 {
-    test_init(); test_pose_vitality_and_atomicity(); test_object_binding();
+    test_init(); test_roster_sizes(); test_pose_vitality_and_atomicity(); test_object_binding();
     test_death_and_new_life(); test_wire_rejection_and_reset(); test_pending_death_reordering(); test_three_players_need_distinct_bodies();
     test_wrap_and_unbound_death(); test_native_kind_clock();
     printf("opence_player_state: %u failures, %u checks, state=%zu player=%zu object=%zu\n",
