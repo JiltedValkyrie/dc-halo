@@ -14,7 +14,7 @@ One ordered queue. Lead owns it. Sessions work ONLY the item they own, in order.
 | 1.4 | Lead | commit by file list (Senior list + join_reasons.h, menu_room.h, tests), targeted tests, HALO_BUILD 33, recycle assets_build/disc_mp, build MP-only b33-mp0.77-PARITYTEST, BUILDS row, push to staging only on her order | waits 1.1-1.3 | all PASS |
 | 1.5 | her | boot b33 on console + Flycast (DCNet off both, join by LAN IP:5150), send logs | owed | |
 
-## Batch 2: MP lobby round (after b33 is built, before the Dec 15 freeze)
+## Batch 2: MP lobby round: DONE and committed bf72ca1e (Parity PASS). Left: Delta rows beyond L1/L2/L9 (Delta Peer post-release)
 
 2.1 Senior: C7 GAME STARTS IN n countdown (clear on BEGIN); C10/L7 no auto START SOONER, none on dedicated; details-pane tag line; D1 menu_net callers; L8 rejection status (code only).
 2.2 Senior: #494 fix 3 (reset ceiling/prof statics at match start, FRAMESUM underflow prof_gp_tick_last), fix 4 (once-per-event rows), hang diagnosis from her b33 logs.
