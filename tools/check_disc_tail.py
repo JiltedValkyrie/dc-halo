@@ -16,9 +16,11 @@ GUARDED = {
 GUARDED_SUFFIXES = {".dcn": "loader, discio_route.h"}
 # #424 follow-up: guarded BY READER. Each entry names the source files that read the file; main() checks them every run (a reader that stops using the guard fails the stage).
 GUARDED["pvp_manifest.bin"] = "opence_content_kos.c and net_manifest_io.h open it with disc_fopen / disc_fread (the native admission reads its 16 B head; net_manifest_verify reads the whole file)"
+GUARDED["tagindex.bin"] = "assets.c asset_tagindex_open (aim_tags.c, the level load): discio_route.h makes its fopen / fread disc_fopen / disc_fread; the MP join digest (opence_content_kos.c file_digest) reads it through disc_fopen / disc_fread directly"
 GUARDED_SUFFIXES[".dcc"] = "collision.c coll_load: discio_route.h makes its fopen disc_fopen"
 GUARDED_PATTERNS = (("lang_*.bin", "lang.c (menu / HUD / level tables): discio_route.h makes its fopen disc_fopen"),)
 READERS = {   # the files that must keep reading through the guard: "route" = includes discio_route.h, "direct" = calls disc_fopen and has no bare fopen
+    "src/assets.c": "route",
     "src/collision.c": "route",
     "src/lang.c": "route",
     "src/net/opence_content_kos.c": "direct",
