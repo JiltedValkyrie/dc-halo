@@ -1018,7 +1018,7 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 ## 2026-12-03 L8 join texts go into b33 after all (her order, Lead)
 
 - Her words: "We do not leave out patches". The hold of the 3 notes + 7 translations (decided earlier today to avoid the full MP rebake) is withdrawn.
-- Call: Junior restores the held patch (J:\dceuild\junior\l8_hold); b33 does the full MP rebake (every map hashes src/lang_*.json, bake_reuse.py:50-52). Cost: build time. Campaign rebakes at its next image the same way.
+- Call: Junior restores the held patch (from his scratch hold folder); b33 does the full MP rebake (every map hashes src/lang_*.json, bake_reuse.py:50-52). Cost: build time. Campaign rebakes at its next image the same way.
 - Tracker: F-MP-JOIN-REASONS-L8 back to DONE-pending-boot when restored.
 
 ## 2026-12-03 No image build until everything is done (her order, Lead)
@@ -1064,3 +1064,34 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Parity gate (R1): fix 4 adds MP +1,124 B with no offset; one logged call covers the pass. Release MP flags, measured by Senior: 2.1 +1,407 B, fix 3 +0, fix 4 +1,124 B = +2,531 B this pass. Campaign +0 (Cortana's changes, committed separately in the same commit, are net negative). VRAM 0, AICA 0.
 - Call: accepted. MP running total ~6.2 KB resident (about 0.07 % of the free heap; MP heap after load is megabytes free). Why: these rows and rules are what her multiplayer tests need to show where a match fails.
 - Tracker: F-MP-ROWS-494, F-MP-LOBBY-C7, F-MP-LOBBY-C10.
+
+## 2026-12-03 Midship/Lockout/Cyclotron lift cue and teleporter cue: AICA +7,536 B accepted (Lead)
+
+- Question (Cortana): the lift entry cue teleporter_activate (7,536 B mono) is not resident on Midship / Lockout / Cyclotron today. (A) load it there (+7,536 B AICA; runtime floor 1.33-1.37 MB of 1.896 MB, ~520 KB free) or (B) no new load, a pitch kick of the loop.
+- Call: A. +7,536 B audio chip on those three maps only; ~512 KB stays free. Lifts also get the plasma_projectile loop pitched down (already resident, one loop channel), pad glow + 3 stacked halos (no VRAM, vlight_halo discs). Campaign 0; MP text ~+1.2-1.8 KB estimated (Junior measures).
+- Why: her order "We cannot have invisible/unsounded lifts"; the real clip beats a fake kick and the audio margin is large.
+- Tracker: F-MP-LIFT, F15.tele, #499.
+
+## 2026-12-03 MP goal waypoints match OpenCE: blue hud_waypoints sprite, no departure (Lead)
+
+- Question (Parity): ours draws King crown / Race next flag as one flat gold triangle (level.c:~52857), no sprite, no distance scale or text; CTF/Oddball goals have no icon. OpenCE draws a blue hud_waypoints sprite, scaled 0.5-1.5 within 15 wu, distance text on screen only, per-mode visibility (Scholar, hud_nav_points.c).
+- Call: match OpenCE. Gold triangle goes; blue sprite (resident on both maps, 0 KB new). Gold would need a DEPARTURE row and a Gouache verdict; neither is wanted. Radar goal blips (pulsing light blue custom blip) and the resident announcer sounds follow in the same work. Owner Senior (F15.mode9 draw), Parity reviews, numbers first.
+- Tracker: F15.mode9, F15.mode5, F15.mode6, F15.mode8.
+
+## 2026-12-03 Lift FX and teleporter cue: Gouache check skipped, written (Lead)
+
+- Parity R5: the pad glow, rising halos and green teleporter disc are a new visible look chosen by Cortana.
+- Call: written skip of the Gouache check for this item. Her orders of 2026-12-03: "Skip Gouache and Cortana checks on design. Get these working first. I need to save time to test." and "We cannot have invisible/unsounded lifts. That makes no sense." Gouache looks at it after her boot, not before.
+- AICA: the +7,536 B call (teleporter_activate on Midship, Lockout, Cyclotron; ~512 KB of 1.896 MB stay free; runtime floor 1.33-1.37 MB on those maps) is logged in the entry above. MP text is accepted at the measured number once Junior reports it; frame cost is measured from her PARITYTEST boot.
+- Tracker: F-MP-LIFT-FX, F15.tele.
+
+## 2026-12-03 Midship platform crate + pillars (objects variant): MP RAM +~364 KB, VRAM +~76 KB accepted on projection (Lead)
+
+- Question (Parity gate, Junior projection from the plain-Midship b5 log, unproven until the objects variant boots): Midship stages the objects variant (platform crate with the glowing top, mid pillars, 2-node crate collision fixed). RAM ~+364 KB (up to +374), VRAM ~+75.8 KB, AICA 0. MP heap after load 7,730 -> ~7,356 KB free (gate 2 MB). VRAM LEDGER 1,354 -> ~1,278 KB (reserve 448). UPFAIL 0 expected. Triangles 9,265 -> 13,253 (+43 %). Campaign 0 B, src 0 B (tools/bake only); one Midship rebake.
+- Call: accepted on the projection, for her report (Midship platform missing, 2026-12-03). Gate stays hers to prove: the PARITYTEST boot must show HEAP after load >= 2 MB, VRAM LEDGER >= 448 KB, UPFAIL 0 and frame cost on Midship (+43 % triangles); if the ms is bad, the pillars go first.
+- Tracker: F-MP-MIDSHIP-OBJECTS, #499.
+
+## 2026-12-03: lift FX + teleporter cue MP code cost (#499)
+- Question: MP resident growth of the lift FX and teleporter cue hunks (level.c, MP only).
+- Measured (Junior, scratch copy of HEAD, release flags): MP level.o +1,999 B (text+rodata +1,924, data +8, bss +67); campaign 0 B. AICA +7,536 B (teleporter_activate on the 3 lift maps) was logged earlier.
+- Call (Lead): accepted. Lifts must show and sound (her order "We cannot have invisible/unsounded lifts"); MP launch gates are the MP heap numbers on hangemhigh / Lockout / Cyclotron, checked at the next boot from the HEAP row. Goal waypoint bytes (Cortana, Parity R1) are NOT covered here; they need their own release-build measure and call.
