@@ -956,3 +956,10 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Call: RGB565; TORCH_C_SKULL16 on; b40 gets its multi-pass normal maps back. Senior codes it, Parity reviews.
 - Why: no "no normal map" for any kept material; one skull ball look change that is nearly invisible.
 - Tracker: F-SKULLS, F-TORCH-C-DEBUG.
+
+## 2026-12-03 MP lobby details and host tag: resident +~493 B accepted (Lead budget call)
+
+- Question: Parity's gate: the MP image grows by about 493 B resident (text +450, rodata +40 EN, BSS +3) for the lobby details fix (#489) and the host-type tag (#493), no offset named.
+- Call: accepted. MP heap after load is megabytes free; 0.01 %. Campaign 0, VRAM 0, AICA 0.
+- Also: the tag strings DEDICATED SERVER / PLAYER HOSTED stay English in all languages (verified text only, her rule); a lobby with the details hidden until settings and roster agree is replaced by the spec rule (details shown with map known and profile OK / MISSING_CAP / BAD_ROSTER).
+- Tracker: F-MP-LOBBY-DETAILS-489, F-MP-HOST-TAG.

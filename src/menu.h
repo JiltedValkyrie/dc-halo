@@ -1108,6 +1108,7 @@ void menu_directory_refresh(menu_t *m) MENU_NET_OPTIONAL;
 void menu_directory_cancel(void) MENU_NET_OPTIONAL;
 const struct directory_browser_view *menu_directory_view(void) MENU_NET_OPTIONAL;
 const menu_xp_roster_t *menu_xp_roster(void) MENU_NET_OPTIONAL;
+int menu_xp_host_tag(void) MENU_NET_OPTIONAL;   /* the joined game's host tag: 0 none (the list did not say), 1 DEDICATED SERVER, 2 PLAYER HOSTED (menu_native_details.h) */
 int menu_directory_join(menu_t *m, unsigned row) MENU_NET_OPTIONAL;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 int menu_directory_page(menu_t *m, int delta) MENU_NET_OPTIONAL;

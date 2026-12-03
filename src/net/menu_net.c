@@ -38,6 +38,7 @@ _Static_assert(MENU_MP_NET_MAPS == MP_DATA_NET_MAPS, "the setup page's network m
 #include <string.h>
 #if DCE_OPENCE
 #include "opence_lobby.h"
+#include "menu_native_details.h"
 #include "../xp_name.h"
 #include "../map_mp.h"
 static opence_lobby_t *native; /* 4 B, paid by discarded 12 B icon header */
@@ -596,10 +597,11 @@ int menu_console_list_gated(void) {
 static menu_xp_roster_t xp_roster;
 /* The slots of the game being joined, as the list gave them: picked on the list (menu_directory_join), taken by the join that follows (menu_net_join_invite); a join that
  * did not come from the list (a game link) leaves 0. Past OPENCE_XP_TESTED_PLAYERS the JOIN page says the match is experimental. */
-static uint8_t xp_pick_capacity, xp_join_capacity;
+static uint8_t xp_pick_capacity, xp_join_capacity, xp_pick_hosting, xp_join_hosting;   /* hosting: CP_HOST_* of the picked row, the lobby's tag */
 /* opence_session.c's diagnostic; this weak copy lets harnesses that leave the session module out link (the real one wins). */
 __attribute__((weak)) uint16_t opence_session_failed_kind;
 const menu_xp_roster_t *menu_xp_roster(void) { return &xp_roster; }
+int menu_xp_host_tag(void) { return native ? menu_native_host_tag(xp_join_hosting) : MENU_HOST_TAG_NONE; }
 _Static_assert(MENU_XP_ROSTER_MAX == OPENCE_XP_PLAYERS, "the lobby lists the whole native roster");
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
@@ -616,6 +618,7 @@ static void xp_join_pending_tick(menu_t *m) {
         xp_join_pending = 0;
         printf("XPJOIN refused: the list worker did not drain in %u ms\n", (unsigned)NET_CLOSE_WAIT_MS);
     } else return;
+    xp_pick_hosting = CP_HOST_NONE; xp_pick_capacity = 0;   /* #493: a join that never started hands the next one no old tag or slots */
     crossplay_provider_fail(DB_ERR_JOIN);   /* the list page says the join failed (Try REFRESH), as a pick that failed at once */
     if (m->page == PAGE_MP_JOIN) m->page = PAGE_MP_BROWSER;
 }
@@ -623,6 +626,7 @@ static void xp_join_pending_tick(menu_t *m) {
 /* #489: who ended the native lobby (0 nobody the menu knows of, 1 a LEAVE / B on the join page, 2 menu_net_leave) and its last logged state: one XPLOBBY row a change, one at the close (no per frame print) */
 static uint8_t native_close_by;
 static uint32_t native_row_sig = 0xFFFFFFFFu;
+static uint8_t native_details;   /* #489: the host's game on screen, last logged */
 static void native_tick(menu_t *m) {
     menu_net_view_t *v = &m->mp_net;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
@@ -668,7 +672,7 @@ static void native_tick(menu_t *m) {
         if (s->settings_valid) v->ind.quality = 255;
         if (s->settings_valid) {
             const int profile = -(int)native->profile_result;
-            v->reason = profile == OPENCE_CONTENT_BAD_ROSTER || profile == OPENCE_CONTENT_BAD_STATE ? MENU_NATIVE_WAIT_PLAYER :
+            v->reason = menu_native_waits_player((int)native->profile_result) ? MENU_NATIVE_WAIT_PLAYER : profile == OPENCE_CONTENT_BAD_STATE ? 0 :   /* #489: a bad state no reason, no host game drawn (menu_draw.c lobby_info gate) */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
                 profile == OPENCE_CONTENT_MISSING_CAPABILITY || profile == OPENCE_CONTENT_OK ? MENU_NATIVE_GAME_PENDING : MENU_NATIVE_UNSUPPORTED;
 #else /* POC-ONLY BASELINE */
@@ -728,7 +732,14 @@ static void native_tick(menu_t *m) {
             }
             /* Show setup only after the exact native profile was recognized. */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-            if (native->map >= 0 && (profile == OPENCE_CONTENT_MISSING_CAPABILITY || profile == OPENCE_CONTENT_OK)) {
+            /* #489: a roster still settling keeps the host's game on screen (was: gone once the probe's profile said BAD_ROSTER) */
+            const int details = menu_native_details_shown(native->map, (int)native->profile_result);
+            if (details != native_details) {   /* once a change, no per frame print */
+                native_details = (uint8_t)details;
+                printf("XPLOBBY details=%u profile=%u map=%d players=%u ms=%lu\n", (unsigned)details, (unsigned)native->profile_result, (int)native->map,
+                       (unsigned)s->player_count, (unsigned long)net_link_ms());
+            }
+            if (details) {
 #else /* POC-ONLY BASELINE */
             if (profile == OPENCE_CONTENT_MISSING_CAPABILITY) {
 #endif /* POC-ONLY END */
@@ -770,7 +781,7 @@ static void native_tick(menu_t *m) {
         }
         printf("XPLOBBY close by=%s failure=%u phase=%u settings=%u players=%u ms=%lu\n", native->failure ? "failure" : native_close_by == 1 ? "leave" : native_close_by == 2 ? "link-close" : "none",
                (unsigned)native->failure, (unsigned)native->phase, (unsigned)(native->session.settings_valid != 0), (unsigned)native->session.player_count, (unsigned long)net_link_ms());
-        native_close_by = 0; native_row_sig = 0xFFFFFFFFu;
+        native_close_by = 0; native_row_sig = 0xFFFFFFFFu; native_details = 0;
         menu_native_arena_release(native); native = NULL;
     }
 }
@@ -1111,6 +1122,8 @@ int menu_net_join_invite(void *menu, const char *invite) {
     menu_t *m = menu;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
     xp_join_capacity = xp_pick_capacity; xp_pick_capacity = 0;
+    xp_join_hosting = xp_pick_hosting; xp_pick_hosting = CP_HOST_NONE;
+    printf("XPLOBBY host=%s tag=%d\n", crossplay_host_name(xp_join_hosting), menu_native_host_tag(xp_join_hosting));   /* once a lobby entry */
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
     if (!m || !invite || native || lobby.preparing || np.opened || (net_link_state() != NET_L_DOWN && net_link_state() != NET_L_UP)) return -1;
@@ -1254,6 +1267,7 @@ int menu_directory_join(menu_t *m,unsigned row) {
                crossplay_host_name(picked.hosting),crossplay_proto_name(picked.protocol),(unsigned)picked.players,(unsigned)picked.capacity,
                (unsigned)(crossplay_official_pin(picked.invite)>=0),(unsigned)picked.official);
 #endif
+        xp_pick_hosting = picked.hosting;
         xp_pick_capacity = picked.capacity;   /* the JOIN page's experimental line (past the tested 8 slots) */
         /* The join takes over the list's link: a route on a link closed and reopened here found no brokers (Flycast, 2026-11-07). */
         crossplay_provider_release();crossplay_provider_poll();

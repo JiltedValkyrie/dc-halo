@@ -20681,6 +20681,14 @@
   {
    "text": "Keeps surfaces clear at a slant.",
    "tr": "斜めの面をくっきり保つ。"
+  },
+  {
+   "text": "DEDICATED SERVER",
+   "tr": "DEDICATED SERVER"
+  },
+  {
+   "text": "PLAYER HOSTED",
+   "tr": "PLAYER HOSTED"
   }
 ]
 }

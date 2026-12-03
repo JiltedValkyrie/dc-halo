@@ -1806,6 +1806,8 @@ static void page_firefight(page_t *p, const menu_t *m) {
  * quality (net_play.h NET_Q_*: GOOD green, OKAY amber, BAD red), the words the state; a dial, a join and a lost link blink the dot (menu_draw_time_key). */
 #define NET_DOT_GOOD 0xff6fd08cu   /* sheet 3's two new colours (option A) */
 #define NET_DOT_BAD 0xffff6b5eu
+#define LOBBY_TAG_Y (LOBBY_TITLE_Y - 18)   /* the host tag's baseline: the title's cap height plus 4 px over it (Gouache) */
+#define LOBBY_TAG_RGB 0xffb38227u   /* MW_ACCENT at 70 % */
 #define LOBBY_TITLE_Y 142   /* #487: the LOBBY title's baseline, 8 px of air over the header's 134; its rule at 150 */
 #define NET_IND_BASE (md_panel ? 134 : 56)            /* the dot's baseline: beside the header, under the version */
 #define NET_BARS_W 13              /* the 3 bars: 3 px wide, 5 px apart */
@@ -2082,6 +2084,11 @@ static void lobby_begin(page_t *p, const menu_net_view_t *v) {
     md_lobby = 1;
     begin(p, "", 0, 0);
     s->text(s->user, MW_FONT_HEADER, PANEL_TEXT_X, LOBBY_TITLE_Y, "LOBBY", MW_HEAD, panel_pct(MW_FONT_HEADER, 12));
+    {   /* her words 2026-12-03, Gouache's look: the host tag one quiet line over the title, the accent at 70 %, nothing when the list did not say */
+        const int kind = menu_xp_host_tag ? menu_xp_host_tag() : 0;
+        const char *tag = kind == 1 ? "DEDICATED SERVER" : kind == 2 ? "PLAYER HOSTED" : NULL;
+        if (tag) s->text(s->user, MW_FONT_SMALL, PANEL_TEXT_X, LOBBY_TAG_Y, tag, LOBBY_TAG_RGB, 100);
+    }
     s->rect(s->user, 0, LOBBY_TITLE_Y + 8, PANEL_PAGE_W, 1, mw_theme->hair);
     net_indicator(p, v, "CONNECTION LOST");
     md_lobby = 0;
@@ -2346,7 +2353,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         lobby_fact_t f[LOBBY_FACTS_MAX];
         int nf = 0;
 #if DCE_OPENCE
-        if (!m->mp_native || v->reason == MENU_NATIVE_GAME_PENDING)
+        if (!m->mp_native || v->reason == MENU_NATIVE_GAME_PENDING || v->reason == MENU_NATIVE_WAIT_PLAYER)   /* #489: a roster still settling keeps the host's game (menu_native_details.h) */
 #endif
             lobby_info(p, v);   /* the host's match: MAP, GAME, SCORE, VEHICLES */
         nf = lobby_modem_facts(v, f, nf);

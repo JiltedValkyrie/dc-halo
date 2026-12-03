@@ -21285,6 +21285,14 @@
   {
    "text": "Keeps surfaces clear at a slant.",
    "tr": "Сохраняет чёткость поверхностей под углом."
+  },
+  {
+   "text": "DEDICATED SERVER",
+   "tr": "DEDICATED SERVER"
+  },
+  {
+   "text": "PLAYER HOSTED",
+   "tr": "PLAYER HOSTED"
   }
  ]
 }
