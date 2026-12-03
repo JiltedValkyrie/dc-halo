@@ -71,7 +71,7 @@ import convert_bitmaps as cbm  # noqa: E402
 import env_reflect as er  # noqa: E402
 import reflection_materials as rm  # noqa: E402  (per material reflection opt-out chosen in the map editor)
 import halotags as ht  # noqa: E402
-import torch_bump  # noqa: E402  (F-TORCH-BUMP-B40: the maps and bump maps of the live torch bump; off by default)
+import torch_bump  # noqa: E402  (F-TORCH-BUMP-B40: the maps and bump maps of the live normal map; always on since 2026-12-02)
 import import_3d as i3  # noqa: E402  (hand-decimated chunks from import/3d)
 import decimate as decimate_mod  # noqa: E402  (quadric edge collapse, from halo-64)
 import texanim as ta  # noqa: E402  (shader texture animation records, DCBS v7: CE fidelity Phase C)
@@ -843,7 +843,7 @@ TORCH_MAP = None   # the map being converted (main): torch_bump.py's key
 
 
 def torch_bump_layer(n, base_size, layers):
-    """F-TORCH-BUMP-B40 (#455; tools/assets/torch_bump.py, OFF unless DCE_TORCH_BUMP=1): on a listed map a senv material whose bump map is listed takes it as a
+    """F-TORCH-BUMP-B40 (#455; tools/assets/torch_bump.py, always on since 2026-12-02): on a listed map a senv material whose bump map is listed takes it as a
     native PVR bump layer in its free slot, beside its detail maps (the PVR draws it as one more pass, lit by the flashlight). Both slots taken: unchanged."""
     bump = n["bump map"] if "bump map" in n else None
     if not bump or not bump.tag or not torch_bump.side(TORCH_MAP, bump.tag.path):
@@ -2334,7 +2334,6 @@ def main(argv):
             print(f"  detail m{d['material']:<3} wu/uv {d['uv_ratio']:<8g} L0 {desc[0]:40} L1 {desc[1]:40} {d['shader']}")
     REFLECT.write_catalog(bsp_seen=done)
     (out / "bsp_index.json").write_text(json.dumps(index, indent=1))
-    torch_bump.note(name, out.parent, "bsp")   # F-TORCH-BUMP-B40: a listed map's bake record says whether the switch was on
     print(f"total {total / 1048576:.2f} MB")
 
 

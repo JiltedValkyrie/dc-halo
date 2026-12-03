@@ -18,7 +18,7 @@ MP_NAME      = halo-dce-mp
 MP_TARGET    = $(DC_OUT)/$(MP_NAME).elf
 MP_OBJS      = $(filter-out build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_shafts.o build/mp/sh4der_lens.o build/mp/pvr_fx.o build/mp/ocean_water.o,$(patsubst build/%,build/mp/%,$(OBJS)))   # #303: the SH4DER-PVR rows are the campaign ELF's (a match has no DEBUG rows); ocean_water.o: the campaign OCEAN flag (Makefile CAMPAIGN_OCEAN) never reaches the match ELF, mp.mk OCEAN_GALLERY adds its own
 MP_COLD_OBJS = $(patsubst build/%,build/mp/%,$(COLD_OBJS))
-MP_FLAGS     = -DDCE_MULTIPLAYER=1
+MP_FLAGS     = -DDCE_MULTIPLAYER=1   # TORCH_BUMP is 0 here by src/pvr_fx.h (F-MP-TORCHBUMP-BUILD: the muzzle normal-map code is campaign only; a match draws no torch normal map)
 # Experimental, direct native client. Requires both compile-time and menu opt-in.
 MP_CHUPATHINGY ?= 0
 # Exactly one word, 0 or 1: yes, "0 1" and an empty value are refused too (tests/test_nw_mp_gate.py pins each; the gate had lost its test)

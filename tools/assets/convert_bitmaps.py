@@ -30,7 +30,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import halotags as ht  # noqa: E402
-import torch_bump  # noqa: E402  (F-TORCH-BUMP-B40: the maps and bump maps of the live torch bump; off by default)
+import torch_bump  # noqa: E402  (F-TORCH-BUMP-B40: the maps and bump maps of the live normal map; always on since 2026-12-02)
 import env_reflect as er  # noqa: E402  (the Chief visor reflection: cube map -> sphere map)
 import import_3d as i3  # noqa: E402  (edited textures from import/3d/textures)
 import ring_sheen as rs  # noqa: E402  (the Halo ring water sheen masks)
@@ -2654,7 +2654,6 @@ def main(argv):
     # bitmap index inside a tag is implicit: entries are listed per tag in bitmap-data order (skipped ones omitted);
     # the json records which data indices were skipped.
     write_whole(out / "bitmaps.json", json.dumps(infos, indent=1))
-    torch_bump.note(name, out, "bitmaps")   # F-TORCH-BUMP-B40: a listed map's bake record says whether the switch was on
     if VEHICLE_BASES:
         vehicle_report(infos)
     skipped = sum(1 for i in infos for d in i.get("data", []) if "skipped" in d)

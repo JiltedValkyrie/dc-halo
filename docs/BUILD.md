@@ -384,7 +384,7 @@ step rewrites and that has no cache (campaign audio: music.bin, cutscene.bin, au
 PC only) and bake the others whole, as before. Current = the record is complete; every step's argv and the .py files its script imports or runs
 are unchanged; the tracked data (tools/assets, tools/audio, tools/mapeditor, import, assets_editable: the map's own editor folder only; the tag
 schema; src/lang_*.json, src/tag_text_en.json, src/menu_widgets.h and the Exo 2, Saira, IBM Plex JP / Greek fonts; the probe C files the host
-DLLs compile and every header they include) is unchanged; the settings (disc profile cuts, DCE_TORCH_BUMP, DCE_SENV_R565, DC_BAKE_NUMBA, the
+DLLs compile and every header they include) is unchanged; the settings (disc profile cuts, DCE_SENV_R565, DC_BAKE_NUMBA, the
 source discs, the Halo 2 maps, FFMPEG, KOS_BASE, src/level.c's `CORTANA2` switch), the tools (ffmpeg, wav2adpcm, gcc, numba, numpy, Pillow,
 Python) and `--bake-impostors` are unchanged; every file of the folder is the one the last whole bake left; the files it reads from other folders
 (ff-terminal donors, bloodgulch's tags for the skull, assets_build/h2) are unchanged and no such map is baked in the same run; and

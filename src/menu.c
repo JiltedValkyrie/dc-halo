@@ -368,7 +368,7 @@ const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3, 4, 4, 4, 7 + XF_INFO_N, 
 #endif
 #else
 #if PVR_FX_LIVE
-#if TORCH_C_DEBUG   /* F-TORCH-C-DEBUG: the MULTI-PASS row only in a TORCH_BUMP=1 debug build */
+#if TORCH_C_DEBUG   /* F-TORCH-C-DEBUG: the MULTI-PASS row only in a PARITYTEST image */
 #define PVR_FX_BUMP_ROWS { VROW_NM_RANGE, VROW_NM_AREA, VROW_NM_FADE, VROW_NM_LOAD, VROW_NM_MULTI },
 #define PVR_FX_BUMP_COUNTS 8, 4, 5,
 #else

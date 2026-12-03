@@ -110,7 +110,7 @@ class PlayerFire(unittest.TestCase):
         self.assertIn("player_vehicle >= 0", fn)
         # a higher preset never shows less light than Performance: the quad is off only where the bump pass carries the muzzle
         self.assertIn("if ((!muzzle_floor_on && bump_carries_muzzle) || player_vehicle >= 0 || gameplay.player.dead) return;", fn)
-        # torch_bump_map exists only under #if TORCH_BUMP (the default image builds TORCH_BUMP 0): the read is guarded, else 0
+        # torch_bump_map exists only under #if TORCH_BUMP (the MULTIPLAYER ELF is TORCH_BUMP 0, src/pvr_fx.h): the read is guarded, else 0
         self.assertIn("#if TORCH_BUMP\n    const int bump_carries_muzzle = torch_bump_map;", fn)
         self.assertIn("#else\n    const int bump_carries_muzzle = 0;\n#endif", fn)
         self.assertEqual(1, fn.count("torch_bump_map"))   # no other read in the function

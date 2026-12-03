@@ -224,7 +224,7 @@ extern int menu_carve_lum_pct, menu_carve_share_pct;
 extern int menu_nm_range, menu_nm_area, menu_nm_fade;
 #if TORCH_C_DEBUG
 #define MENU_NM_MULTI_STEPS 3     /* OFF (the b26 dot3 pass), BEST 2, BEST 3 (her 2026-12-02: 8 PASSES, BEST 4 and FIXED gone) */
-extern int menu_nm_multi;   /* F-TORCH-C-DEBUG: DEBUG > NORMAL > NORMAL MAP PASSES 0..2, session only, read by level.c at the next level load (a TORCH_BUMP=1 debug build only) */
+extern int menu_nm_multi;   /* F-TORCH-C-DEBUG: DEBUG > NORMAL > NORMAL MAP PASSES 0..2, session only, read by level.c at the next level load (a PARITYTEST image only) */
 #endif
 extern unsigned menu_nm_cells, menu_nm_cells_max, menu_nm_nodes, menu_nm_nodes_max, menu_nm_units, menu_nm_units_max;   /* last frame, and this level's caps */
 static inline float menu_nm_range_m(int i) { static const float m[MENU_NM_RANGE_STEPS] = { 3.0f, 5.0f, 8.0f, 12.0f, 20.0f, 0.0f }; return m[i >= 0 && i < MENU_NM_RANGE_STEPS ? i : MENU_NM_RANGE_DEFAULT]; }

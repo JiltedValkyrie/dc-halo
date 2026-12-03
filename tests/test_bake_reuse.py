@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import bake_reuse as br   # noqa: E402
 import build_map as bm   # noqa: E402
 
-SETTINGS = {"disc_profile": "full", "DCE_TORCH_BUMP": "off"}
+SETTINGS = {"disc_profile": "full", "DCE_SENV_R565": "off"}
 
 
 def table(name, gen):
@@ -98,9 +98,9 @@ class Reuse(Fake):
         self.assertFalse(current)
         self.assertEqual(why, "sources changed: tools/assets/shared_lib.py")
 
-    def test_torch_mode_and_disc_profile_rebake(self):
+    def test_setting_and_disc_profile_rebake(self):   # (DCE_TORCH_BUMP is no setting since 2026-12-02: the normal maps always bake)
         self.bake(["m1", "m2"])
-        self.settings["DCE_TORCH_BUMP"] = "layers"
+        self.settings["DCE_SENV_R565"] = "on"
         self.assertEqual(self.bake(["m1", "m2"]), ["m1", "m2"])
         self.settings["disc_profile"] = "map_mono+voice_rates"   # PLAY_MODE gdrom with cuts
         self.assertEqual(self.bake(["m1", "m2"]), ["m1", "m2"])

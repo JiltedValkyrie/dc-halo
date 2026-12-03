@@ -4,7 +4,7 @@
   - its record (assets_build/<map>/bake_reuse.json, PC only: .json is never staged) is complete and of this VERSION,
   - its fingerprint is unchanged: every step's argv and the local .py files its script imports or runs (step_stamps.source_closure plus the
     scripts named in string literals, followed all the way down), the tracked data the bakes read (DATA_DIRS non-.py, DATA_FILES, the
-    #include closure of the probe C files), the settings that change the bytes (disc profile cuts, torch bump mode, the source discs,
+    #include closure of the probe C files), the settings that change the bytes (disc profile cuts, the source discs,
     src/level.c's CORTANA2 switch, ...), the external tools (ffmpeg, wav2adpcm, gcc, numba, numpy, Pillow, Python) and the build_map flags
     that change the bytes (--bake-impostors),
   - every file of its folder is the one recorded after its last whole bake (a missing, extra, half-written or edited file: not current),
@@ -57,7 +57,7 @@ INCLUDE = re.compile(rb'^\s*#\s*include\s*"([^"]+)"', re.M)
 CORTANA2 = re.compile(r"^\s*#define\s+CORTANA2\s+(\S+)", re.M)   # src/level.c's engine switch (apply_preferred_models.CORTANA2_ENGINE): b40 / c40 / d40's look
 EDITOR_MAPS = "assets_editable/dce-map-editor/maps"   # one folder per map: another map's folder never moves this one
 # settings that change a bake's bytes (step_stamps.setting: environment first, then config.local; values hashed, never written)
-SETTINGS = ("HALO_XISO", "HALO2_XISO", "DCE_TORCH_BUMP", "DCE_SENV_R565", "DC_BAKE_NUMBA", "FFMPEG", "KOS_BASE")
+SETTINGS = ("HALO_XISO", "HALO2_XISO", "DCE_SENV_R565", "DC_BAKE_NUMBA", "FFMPEG", "KOS_BASE")
 TOOLS = ("ffmpeg", "wav2adpcm", "gcc", "numba")
 PACKAGES = ("numpy", "Pillow")   # Pillow: convert_bitmaps / convert_models / custom_models / apply_preferred_models / convert_fonts
 # not in the fingerprint, by design: --effort and the thread budget (how many at once, never the bytes), PLAY_MODE / DISC_CUTS as written

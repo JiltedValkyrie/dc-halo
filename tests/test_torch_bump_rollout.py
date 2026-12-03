@@ -42,21 +42,18 @@ class Bake(unittest.TestCase):
         self.assertFalse(torch_bump.frozen("d40", MONITORS))
         self.assertFalse(torch_bump.frozen("a10", BS.join(["levels", "a10", "bitmaps", "steel bump"])))
 
-    def test_modes_per_map(self):
-        os.environ["DCE_TORCH_BUMP"] = "1"
+    def test_modes_per_map(self):   # no switch since 2026-12-02 (her order): every listed map bakes "layers", whatever the environment
         for m in torch_bump.MAPS:   # F-RELIEF-BAKE-B21 (her order 2026-11-22, reverses 2026-11-21): the base keeps the relief baked from the SAME normal map, the live one lights on top
             self.assertEqual("layers", torch_bump.mode(m), m)
             self.assertTrue(torch_bump.keeps_relief(m), m)
         self.assertEqual({m: "layers" for m in torch_bump.MAPS}, torch_bump.MODES)
-        self.assertEqual("1", torch_bump.mode("c40"))   # a map out of MODES is a clean base map again (and not listed: side() answers None)
-        os.environ["DCE_TORCH_BUMP"] = "layers"
-        self.assertEqual("layers", torch_bump.mode("b40"))   # the old forcing switch still wins everywhere
-        os.environ.pop("DCE_TORCH_BUMP")
-        self.assertEqual("0", torch_bump.mode("a10"))
-        self.assertFalse(torch_bump.listed("a10"))
+        self.assertEqual("0", torch_bump.mode("c40"))   # a map out of MODES: not listed (side() answers None)
+        self.assertFalse(torch_bump.listed("c40"))
+        os.environ["DCE_TORCH_BUMP"] = "0"
+        self.assertEqual("layers", torch_bump.mode("a10"))   # the old variable changes nothing
+        self.assertTrue(torch_bump.listed("a10"))
 
     def test_sides(self):
-        os.environ["DCE_TORCH_BUMP"] = "1"
         steel = BS.join(["levels", "a10", "bitmaps", "steel bump"])
         self.assertEqual(128, torch_bump.side("a10", steel))
         self.assertEqual(128, torch_bump.side("d40", steel))
@@ -225,7 +222,7 @@ class Runtime(unittest.TestCase):
         self.assertIn("f = shz_fmaxf(f, TORCH_BUMP_MUZZLE_MAX);", LEVEL)   # the keep-pool
 
     def test_everything_is_behind_torch_bump(self):
-        # the default image (TORCH_BUMP 0) compiles none of it
+        # the MULTIPLAYER ELF (TORCH_BUMP 0, src/pvr_fx.h) compiles none of it
         a = LEVEL.index("static int torch_bump_listed(")
         self.assertIn("#if TORCH_BUMP", LEVEL[LEVEL.rindex("#if TORCH_BUMP", 0, a):a])
         b = LEVEL.index("static void torch_muzzle_frame(void) {")

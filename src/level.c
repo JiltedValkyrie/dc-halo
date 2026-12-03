@@ -918,15 +918,12 @@ static uint32_t detail_spent_row, detail_avail_row, detail_left_row;   /* DYNPOS
 #define BUMP_SCREEN_SHADER 3274u             /* a10 `monitors` senv (tests/test_a10_displays_locked.py MONITORS_SHADER) */
 static float bump_far;
 /* F-TORCH-BUMP-B40 (#455, her order 2026-11-20 after the torch walk demo on real hardware; DEPARTURE, reopens F-BUMP-REMOVE for one map; OFF = this file compiles
- * as before): on b40 the BSP floors and walls whose bump map the bake listed (tools/assets/torch_bump.py, DCE_TORCH_BUMP=1) take the native PVR bump layer again,
+ * as before): on b40 the BSP floors and walls whose bump map the bake listed (tools/assets/torch_bump.py; always since 2026-12-02) take the native PVR bump layer again,
  * lit by the flashlight only: no pass while it is off. The pass is draw_detail's (bump_setup: one light direction a chunk, toward the eye, where the torch is);
  * the strength is per vertex: the flashlight's power x a cone about the view axis (150 % of the torch's 31 degree edge, full strength to 80 % of that) x the
  * range (5 m, fading from 75 % of it). The bump texture is 128 x 128 and bilinear (her hardware test). OpenCE has no torch-lit bump: the bump map feeds its
  * bumped-cube reflection (rasterizer_xbox_environment.c); the flashlight there is a per-pixel projected light (object_lights.c). */
-#ifndef TORCH_BUMP
-#define TORCH_BUMP 0
-#endif
-#if TORCH_BUMP
+#if TORCH_BUMP   /* src/pvr_fx.h: 1 in the campaign ELF, 0 in the MULTIPLAYER ELF (no switch since 2026-12-02) */
 #define TORCH_BUMP_RANGE_WU (5.0f / 3.0f)      /* 5 m at the demo's 3 m a world unit */
 #define TORCH_BUMP_RANGE_FADE 0.75f            /* the fade starts at this share of the range */
 #define TORCH_BUMP_COS2_OUTER 0.844177f        /* cos^2 23.25 degrees: AREA 75 % of the torch's 31 degree edge (her "80 / 50" read, 2026-11-23) */
@@ -1004,7 +1001,7 @@ static int torch_nm_dropped(unsigned map, uint32_t tag) {
  * the source colour c V is what the destination factor takes from) where it is negative; c = strength at the corner x |weight|, V the texel under the pass's palette. At most 2 squares + 3 crosses x 2 halves = 8 passes, the ones that
  * weigh a byte. The passes commute (only the clamp at 1 does not). Weights from the piece's centre toward the eye (the torch and the muzzle light share the camera's direction, H = that direction), in the piece's own UV frame
  * (torch_tri_frame), strength at its corners. Bilinear (her order), no mips, no wrap line: the terms are values, not angles.
- * F-TORCH-C-DEBUG (Lead, her order 2026-11-30): back as a DEBUG row (DEBUG > BUMP MULTI-PASS, session only, read at the next load: torch_c_on), compiled only with TORCH_BUMP=1 and PVR_FX_LIVE (a release image has none of it);
+ * F-TORCH-C-DEBUG (Lead, her order 2026-11-30): back as a DEBUG row (DEBUG > BUMP MULTI-PASS, session only, read at the next load: torch_c_on), compiled only with TORCH_BUMP (every campaign ELF) and PVR_FX_LIVE (a release image has none of the row);
  * row OFF = the b26 dot3 pass, nothing below runs. The per map list below is DATA: the first TORCH_C_SLOTS tags are the materials that take it (floors first, then by area); a map not in it has the dot3 pass, and so has a layer of a listed map that is not on its list. a10's nav walls (BUMP_SCREEN_SHADER, F82) are walls
  * like the rest (her 11-22) lit by the eye within the BUMP DISTANCE row; their glow is another pass. */
 #define TORCH_C_SIDE 64u

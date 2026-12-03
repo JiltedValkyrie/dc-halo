@@ -32,7 +32,7 @@ class Palette(unittest.TestCase):
         self.assertIn("lst->bank_p * 256u + q", writes[0])
         for m in re.finditer(r"\{ (MAP_\w+), (\d+)u, \{", block("static const torch_c_list_t torch_c_list[] = {", "};")):
             self.assertEqual(int(m.group(2)), 0 if m.group(1) == "MAP_B40" else 3)   # 1 the HUD / dossier 4 bit palettes, 2 the sun ramp; b40 bank 0 (3 its volume light)
-        # the 16 bit skull ball (bank 0 free for b40): her yes 2026-12-02 (Lead), RGB565 (Cortana: no alpha, max error 7/255); a TORCH_BUMP 0 image keeps PAL8 on bank 0
+        # the 16 bit skull ball (bank 0 free for b40): her yes 2026-12-02 (Lead), RGB565 (Cortana: no alpha, max error 7/255); the MULTIPLAYER ELF (TORCH_BUMP 0) keeps PAL8 on bank 0
         self.assertIn("#define TORCH_C_SKULL16 1 ", LEVEL)
         self.assertIn("#if TORCH_C && TORCH_C_SKULL16\n    if (e->fmt == TEX_FMT_PAL8 && (e->flags & TEX_F_PAL0)) return PVR_TXRFMT_RGB565 | PVR_TXRFMT_TWIDDLED;", LEVEL)
         self.assertIn("wide[i] = (uint16_t)(((c >> 8) & 0xF800u) | ((c >> 5) & 0x07E0u) | ((c >> 3) & 0x001Fu));", LEVEL)

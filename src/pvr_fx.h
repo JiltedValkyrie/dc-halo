@@ -28,11 +28,18 @@
 #else
 #define PVR_FX_LIVE 0
 #endif
-#ifndef TORCH_BUMP
-#define TORCH_BUMP 0
+/* The normal maps are not a switch (her order 2026-12-02: "that shouldn't even be an option to NOT bake it"): the campaign ELF always has them, a clean checkout and tools/build-game.ps1
+ * build them with no environment and no make argument. The one exception is the MULTIPLAYER ELF: 0 (F-MP-TORCHBUMP-BUILD: level.c's muzzle code is campaign only; a match has no torch normal map). */
+#ifdef TORCH_BUMP
+#error "TORCH_BUMP is not a build switch since 2026-12-02: src/pvr_fx.h sets it (campaign 1, MULTIPLAYER 0)"
 #endif
-/* F-TORCH-C-DEBUG: the multi-pass bump and its DEBUG > BUMP MULTI-PASS row exist only in a TORCH_BUMP=1 debug build (level.o, menu.o and menu_draw.o all take -DTORCH_BUMP, Makefile). */
-#define TORCH_C (TORCH_BUMP && PVR_FX_SUBSET)   /* the multi-pass ENGINE (level.c, torch_c_palette.h): built in when TORCH_BUMP=1; the b27 release image is built that way (TORCH_BUMP defaults to 0, Makefile; it reaches make only on the command line, build-game forwards MakeArgs, and the b27 build does that; the bake switch DCE_TORCH_BUMP and DCE_STEP_STAMPS are operator environment; torch_bump.py --check refuses a disagreeing image). The NORMAL MAPS row ON = BEST 4 on the map of level.c torch_c_list: c20 */
+#if DCE_MULTIPLAYER
+#define TORCH_BUMP 0
+#else
+#define TORCH_BUMP 1
+#endif
+/* F-TORCH-C-DEBUG: the multi-pass bump's DEBUG > NORMAL MAP PASSES row exists only in a PARITYTEST image (TORCH_C_DEBUG). */
+#define TORCH_C (TORCH_BUMP && PVR_FX_SUBSET)   /* the multi-pass ENGINE (level.c, torch_c_palette.h): in every campaign ELF (TORCH_BUMP 1 above; the bake always makes the layers, tools/assets/torch_bump.py). The NORMAL MAPS row ON = BEST 4 on the map of level.c torch_c_list: c20 */
 #define TORCH_C_DEBUG (TORCH_BUMP && PVR_FX_LIVE)   /* its DEBUG > NORMAL > NORMAL MAP PASSES row and notes: PARITYTEST images only */
 /* The VRAM gate (#336, her b6: "Bloom and godrays dont even work": the fixed 448 KB reserve of 2026-11-12 left them idle at 170-292 KB free): the bloom map (17 KB), SH4FTS (16 KB) and
  * the grain tile (8 KB) are made when their size, this margin and the lazy bytes still to come (level.c level_lazy_left: the map's effects\ / weapons\ bitmaps and model spheres not
