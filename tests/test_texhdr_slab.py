@@ -19,8 +19,10 @@ PROGRAM = r"""
 #include <stdlib.h>
 #include <string.h>
 typedef struct { uint32_t w[8]; } __attribute__((aligned(32))) pvr_poly_hdr_t;
-typedef void *pvr_ptr_t;
+typedef uint32_t pvr_ptr_t;   /* the SH4's 4 B pointer: level.c's _Static_assert pins gpu_texture at 64 B and the field offsets for it */
 typedef struct { uint32_t tag; } pak_texture;
+#define DCE_MULTIPLAYER 0
+#include "tex_dedup.h"   /* gpu_texture carries a tex_share_t since upload once (5db13719) */
 @BLOCK@
 static void fill(texhdr_work_t *w, uint32_t seed) {
     uint32_t *p = (uint32_t *)&w->op;
@@ -84,7 +86,7 @@ class TexhdrSlab(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             src, exe = Path(tmp) / "slab.c", Path(tmp) / "slab.exe"
             src.write_text(PROGRAM.replace("@BLOCK@", block), encoding="utf-8")
-            subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", str(src), "-o", str(exe)], check=True)
+            subprocess.run([CC, "-std=gnu17", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", "-I", str(ROOT / "src"), str(src), "-o", str(exe)], check=True)
             bad, used_one, used = subprocess.run([str(exe)], capture_output=True, text=True, check=True).stdout.split()
         self.assertEqual(int(bad), 0)
         self.assertEqual(int(used_one), 40 + 70)   # the map's rows and one entry's

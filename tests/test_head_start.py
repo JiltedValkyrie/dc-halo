@@ -87,7 +87,7 @@ class HeadStart(unittest.TestCase):
         self.assertIn("if(second>=0 && !skull_two) {", held)
         self.assertIn("swap_latched=1; skull_second_try();", held)
         self.assertLess(held.index("skull_second_try"), held.index("hud_game_skull_prompt(profile_skull_name(skull_held-1u),1)"))   # the press is the second pickup before it can start a drop
-        self.assertIn("if(!skull_world_ok() || !campaign_armed || gameplay.player.dead || cinematic_on || player_vehicle>=0) return 0;", offer)   # never in a seat, a cutscene or a match
+        self.assertIn("if(!skull_world_ok() || gameplay.player.dead || cinematic_on || player_vehicle>=0) return 0;", offer)   # never in a seat, a cutscene or a match; no campaign_armed gate since #474 (a6737ee4): an unarmed Chief takes a skull too
 
     def test_the_skull_grenade_mode_ends_with_the_skull(self):
         self.assertIn("skull_held=0;skull_two=0;skull_drop_seen=1;viewmodel_init();", LEVEL)   # a drop

@@ -105,6 +105,7 @@ static gpu_texture *texture_for(int e) {   /* texture_for_scope's rule: a failed
     return textures[e].mem ? &textures[e] : NULL;
 }
 static void pvr_mem_free(void *m) { (void)m; pool++; }
+static void tex_vram_free(gpu_texture *t) { pvr_mem_free(t->mem); }   /* upload once (5db13719): no row borrows here, so tex_share_release says free */
 """ + function("static int holo_flip_upload") + """
 }
 int main(void) {

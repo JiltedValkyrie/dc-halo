@@ -71,6 +71,10 @@ DRIVER = r'''
 
 @@DEFINES@@
 @@PAKTEX@@
+#ifndef DCE_MULTIPLAYER
+#define DCE_MULTIPLAYER 0
+#endif
+#include "tex_dedup.h"   /* upload once (5db13719): gpu_texture carries a tex_share_t */
 @@GPUTEX@@
 @@BLOCK@@
 #ifndef GPU_TEXTURE_HDR
@@ -108,6 +112,8 @@ static int find_entry(uint32_t tag, int data_index) {
 static size_t vram_left;
 static uintptr_t vram_next = 0x00100000u;
 static unsigned upload_calls;
+static int upload_self = -1, upload_shared = -1;   /* upload once: the stub never shares, so texture_for_scope never borrows */
+static uint32_t upload_hash;
 pvr_ptr_t pvr_mem_malloc(size_t size) {
     if (size > vram_left) return NULL;
     vram_left -= size;
@@ -403,6 +409,7 @@ def build_source():
     slices = "\n".join([
         brace_slice(text, "static inline unsigned tex_pal8_bank(const pak_texture *e) {"),   # #474: the skull map's PAL8 bank
         brace_slice(text, "static size_t vram_free_now(void) {"),
+        brace_slice(text, "static void tex_vram_free(gpu_texture *t) {"),   # upload once: a row's VRAM goes through tex_share_release
         brace_slice(text, "static uint32_t pvr_format(const pak_texture *e) {"),
         brace_slice(text, "static void make_headers(gpu_texture *t, const pak_texture *e) {"),
         brace_slice(text, "static void make_headers_work(texhdr_work_t *t, const pak_texture *e) {") if "make_headers_work(texhdr_work_t *t, const pak_texture *e) {" in text else "",   # F-BITMAP-HDR-LAZY: the header code, built on the stack
@@ -470,7 +477,7 @@ class TextureHeaderTests(unittest.TestCase):
     def test_trim_release_statements_are_the_pinned_ones(self):
         text = LEVEL.read_text(encoding="utf-8")
         body = brace_slice(text, "static void trim_scene_textures(void) {")
-        self.assertIn("if (textures[i].mem) pvr_mem_free(textures[i].mem);", body)
+        self.assertIn("if (textures[i].mem) tex_vram_free(&textures[i]);", body)   # 5db13719: upload once, a borrower frees nothing
         self.assertIn("memset(&textures[i], 0, sizeof(textures[i]));", body)   # a release resets the row: the slot must go with it (hazard 1: never recycled mid-level)
 
 

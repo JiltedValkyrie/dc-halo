@@ -65,7 +65,9 @@ class Game(unittest.TestCase):
 
     def test_format_word(self):
         self.assertIn("#define TEX_FMT_PAL8 4\n#define TEX_PAL8_BANK 3u\n#define TEX_PAL8_HEAD 1024u\n", self.level)
-        self.assertIn("    if (e->fmt == TEX_FMT_PAL8) return PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(tex_pal8_bank(e)) | PVR_TXRFMT_TWIDDLED;   /* #405; #474: the skull map on bank 0 */", self.level)
+        self.assertIn("    if (e->fmt == TEX_FMT_PAL8) return PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(tex_pal8_bank(e)) | PVR_TXRFMT_TWIDDLED;   /* #405 */", self.level)
+        # the skull ball on a TORCH_C image (NM final, 5db13719): 16 bit ARGB4444 expanded at upload, bank 0 free for b40's normal map palette; other images keep it on bank 0
+        self.assertIn("if (e->fmt == TEX_FMT_PAL8 && (e->flags & TEX_F_PAL0)) return PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_TWIDDLED;", self.level)
 
     def test_upload_splits_palette_and_texels(self):
         up = self.level[self.level.index("static pvr_ptr_t upload_texture(const pak_texture *e) {"):self.level.index("static uint32_t pvr_format(const pak_texture *e) {")]

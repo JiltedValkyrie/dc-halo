@@ -29,7 +29,7 @@ class CameraSky(unittest.TestCase):
 
 class LostRead(unittest.TestCase):
     def test_failure_named_in_the_upload(self):
-        text = body("static pvr_ptr_t upload_texture(const pak_texture *e) {", 2500)   # #405 PAL8 palette block moved the line past 1500 chars
+        text = body("static pvr_ptr_t upload_texture(const pak_texture *e) {", 3600)   # #405 PAL8 palette block moved the line past 1500 chars; the upload-once and 16 bit skull blocks (5db13719) past 2500
         self.assertIn("upload_result = read_ok ? UPLOAD_NO_VRAM : UPLOAD_NO_READ;", text)
 
     def test_lost_read_skips_the_fit_ladder(self):

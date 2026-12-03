@@ -227,7 +227,9 @@ class TorchCellsHost(unittest.TestCase):
 class TorchCellsPins(unittest.TestCase):
     def test_hook_is_the_torch_layers_only(self):
         draw = function("draw_chunk")
-        self.assertIn("#if TORCH_BUMP\n    if (torch_bump_vertex) { torch_cells_chunk(c, idx, cull); return; }", draw)   # the one flag draw_detail sets for a torch layer; the a10 screen never sets it
+        # the one flag draw_detail sets for a torch layer; the a10 screen never sets it. NM final (5db13719) times the chunk on a TORCH_C image (the NM row's ms); the other builds keep the plain call
+        self.assertIn("#if TORCH_BUMP\n#if TORCH_C\n    if (torch_bump_vertex) { const uint64_t tc_t0 = timer_us_gettime64(); torch_cells_chunk(c, idx, cull); torch_c_us += (uint32_t)(timer_us_gettime64() - tc_t0); return; }", draw)
+        self.assertIn("#else\n    if (torch_bump_vertex) { torch_cells_chunk(c, idx, cull); return; }", draw)
         self.assertIn("if (torch_bump_vertex) o[5] = o[6] = o[7] = 0.0f; else", draw)   # the transform does no strength: the pieces grade their own corners
         self.assertIn("if (torch_layer) { torch_bump_vertex = 1; detail_xf_chunk = NULL; }", function("draw_detail"))
         self.assertNotIn("torch_bump_vertex", function("draw_lm_layer"))

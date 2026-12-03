@@ -102,6 +102,7 @@ static void *bump_basis;
 static void *detail_pool; static int32_t *detail_pool_slot; static uint32_t *detail_pool_stamp, detail_pool_used;
 static void render_drain(void) { drains++; }
 static void pvr_mem_free(void *p) { assert(drains);bump_frees++;free(p); }
+#define tex_vram_free(t) pvr_mem_free((t)->mem)   /* level.c upload once (5db13719): no row borrows here, so the row's VRAM is freed */
 
 static struct { struct { uint32_t objective; } state; } campaign;   /* the objective the pause screen names (hud_game.c hud_game_message_text) */
 static int campaign_valid, checkpoint_valid;   /* #215: SAVE AND QUIT says nothing is saved without both (and on an Alpha map, map.c map_info) */

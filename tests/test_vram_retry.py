@@ -43,7 +43,8 @@ class VehicleHullsLast(unittest.TestCase):
 #define VEHICLE_HULL_FLOOR 256
 #define TEXCAP_F_KEEP512 8
 typedef struct { uint32_t tag, offset, size; uint16_t w, h, side; uint8_t fmt, flags, mips, data_index; uint16_t height; uint8_t pad[8]; } pak_texture;
-typedef struct { void *mem; int tried; uint8_t shrink_ok, shrink_last; } gpu_texture;
+typedef struct { uint32_t hash; int16_t owner; uint16_t refs; } tex_share_t;   /* tex_dedup.h (upload once, 5db13719): no row shares here, so fit_shrink_one halves it */
+typedef struct { void *mem; int tried; uint8_t shrink_ok, shrink_last; tex_share_t sh; } gpu_texture;
 static pak_texture entries[4];
 static gpu_texture textures[4];
 static uint32_t entry_count = 4, fit_levels, fit_saved;

@@ -37,7 +37,8 @@ def function(source, signature):
 #   level.c 4e1333ed: b27 (the only level.c commit after 65a6a13e): the multi-pass NORMAL MAPS engine on c20 (torch_c_*, TORCH_BUMP builds), ocean grid block to the heap at the load (B0), MP / FIREFIGHT foot cones in video_live; campaign tokens change on purpose; before it 65a6a13e.
 #   level.c 65a6a13e: #486 A2 cutscene foot-shadow hand-off (SH4DOW MAP: sl->band replaces the distance band in shmap_char_weight and the p == 0 draw, SHMAP_HAND_TO, camera-cut slot reset cam_cut_since, zero-intensity cone feet skipped); campaign look only; before it a0f7fda6 (Parity checked the whole diff).
 #   level.c a0f7fda6: F-AI-HENS-EYES (gate line only, campaign + Firefight AI); before it 1a128a4b: F-AI-FAST-COLL (gate line only, campaign + Firefight AI); before it d03d11e4: F-ALLY-NEAR-SET (ally near set, campaign look); before it 2612afb3: F-HEAD-DEFAULTS (#480): seeded head pick for marines / crewman (perm_seed, perm_pick_*, region_permutation key); campaign only in effect (look); before it a7fe80c2: DEV_OVERLAYS flag + shadow map / vehicles / credits stack.
-BASELINES = {"src/level.c": "d11d6c97", "src/gameplay.c": "8fab0df8", "src/gameplay.h": "8fab0df8"}
+#   level.c 5d3b2e56: (A) water ripples / grass / snow removal (F-WATER-RIPPLES, F-NEAR-GROUND); before it, since d11d6c97: skull take unarmed (#474, a6737ee4) and NM final (adaptive BEST 2/3, upload-once tex_share, 5db13719); campaign look / VRAM only, MP state unchanged.
+BASELINES = {"src/level.c": "5d3b2e56", "src/gameplay.c": "8fab0df8", "src/gameplay.h": "8fab0df8"}
 
 
 def campaign_tokens(cc, text, file):

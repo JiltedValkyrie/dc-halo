@@ -124,7 +124,7 @@ class WiringTests(unittest.TestCase):
         frame = function("hero512_frame")
         self.assertIn("else if (!cut && hero512_planned) hero512_release();", frame)
         release = function("hero512_release")
-        for text in ("render_drain();", "pvr_mem_free(t->mem);", "memset(hero512_slot, 0, sizeof(hero512_slot));"):
+        for text in ("render_drain();", "tex_vram_free(t);", "memset(hero512_slot, 0, sizeof(hero512_slot));"):
             self.assertIn(text, release)   # the TA may still read it, the pool gets it back, the list is empty
         self.assertIn("hero512_forget();", function("unload_assets"))
         self.assertLess(function("unload_assets").index("hero512_forget();"), function("unload_assets").index("free(entries)"))

@@ -105,7 +105,10 @@ class RenumberTests(unittest.TestCase):
         self.assertIn("GALLERY_PAK_MARK", LEVEL)
         upload = LEVEL[LEVEL.index("static pvr_ptr_t upload_texture"):]
         upload = upload[:upload.index("\n}\n")]
-        self.assertIn("e->pad[1] == GALLERY_PAK_MARK && gallery_pak_file ? gallery_pak_file : pak", upload)   # every other texture reads the map's pak
+        self.assertIn("FILE *src = upload_src(e);", upload)   # upload once (5db13719): the source pick moved into upload_src, which the dedup compare reads the owner through too
+        pick = LEVEL[LEVEL.index("static FILE *upload_src(const pak_texture *e) {"):]
+        pick = pick[:pick.index("\n}\n")]
+        self.assertIn("e->pad[1] == GALLERY_PAK_MARK && gallery_pak_file ? gallery_pak_file : pak", pick)   # every other texture reads the map's pak
         slot = LEVEL[LEVEL.index("static model_t *load_slot(FILE *pakf, const uint32_t *table, uint32_t slot, uint32_t anim_key) {"):]
         slot = slot[:slot.index("\n}\n")]
         self.assertIn("gallery_name_override ? gallery_name_override : asset_tag_name(m->tag)", slot)

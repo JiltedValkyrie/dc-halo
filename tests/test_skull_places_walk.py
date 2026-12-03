@@ -120,7 +120,7 @@ class SkullTakePathPins(unittest.TestCase):
 
     def test_a10_unarmed_player_can_take_a_skull(self):
         """GitHub #474: a10a is the cryo BSP before the pistol (campaign_armed 0): skull_take_offer returns 0 and the action button is read only inside the armed block, so a skull
-        placed in the cryo deck can never be taken. Remove this expectedFailure when the take path works unarmed (or the skull moves out of the unarmed part)."""
+        placed in the cryo deck could never be taken. Fixed in a6737ee4: no campaign_armed gate in the offer, and the action button is read while unarmed too (pinned here)."""
         self.assertNotIn("!campaign_armed", self.offer_body().split("\n")[1])
         # the prompt while unarmed: the action button's hold reaches reload_hold outside the armed weapon block
         lv = self.level()

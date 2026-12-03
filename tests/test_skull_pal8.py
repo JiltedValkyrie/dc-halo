@@ -59,7 +59,7 @@ class Runtime(unittest.TestCase):
 
     def test_the_upload_sets_the_level_format_and_resyncs_the_4_bit_entries(self):
         body = LEVEL[LEVEL.index("static pvr_ptr_t upload_texture("):]
-        body = body[:body.index("free(tmp);")]
+        body = body[:body.index("    free(tmp);\n#if DCE_MULTIPLAYER")]   # the upload-once branch (5db13719) frees tmp earlier, so the slice ends at the function's own free
         self.assertIn("pvr_set_pal_format(PVR_PAL_ARGB8888);", body)
         self.assertIn("menu_hud_dossier_palette();", body)
         self.assertIn("pvr_txr_load((uint8_t *)tmp + TEX_PAL8_HEAD, mem, texels);", body)   # texels only: the palette is not in VRAM

@@ -344,6 +344,7 @@ static void coll_set_extra(void *fn) { extra_set=fn!=NULL; }   /* collision.h ho
 static void objcoll_clear(void) { objcoll_clears++; }
 static void unload_models(void) { model_unloads++; }
 static void pvr_mem_free(void *p) { assert(p);gpu_frees++;free(p); }
+#define tex_vram_free(t) pvr_mem_free((t)->mem)   /* level.c upload once (5db13719): no row borrows here, so the row's VRAM is freed */
 '''
         cases = r'''
 int main(void) {

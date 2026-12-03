@@ -74,7 +74,7 @@ class SkullPlaces(unittest.TestCase):
         self.assertIn("if(update_weapon_swap_weapons(feet)) return;", level)
         self.assertIn("if(!skull_take_offer(feet)) reload_hold=0;", level)
         take = level[level.index("static int skull_take_offer(const float feet[3]) {"):level.index("static void update_weapon_swap(const float feet[3]) {")]
-        self.assertIn("if(!skull_world_ok() || !campaign_armed || gameplay.player.dead || cinematic_on || player_vehicle>=0) return 0;", take)
+        self.assertIn("if(!skull_world_ok() || gameplay.player.dead || cinematic_on || player_vehicle>=0) return 0;", take)   # #474 (a6737ee4): the campaign_armed gate went, a10's unarmed cryo BSP takes a skull
         self.assertIn("if(reload_hold>0 && !swap_latched) {", take)   # a held button across a pause / cutscene (swap_latched is set there) takes nothing
         self.assertIn("gameplay_nearest_skull(&gameplay,feet,SKULL_TAKE_REACH,&combat_world)", take)
         # #276 (her reload / flashlight button): the tap window is SWAP_HOLD_TICKS with a skull or swap on offer (as before), CONTROLS_TAP_TIME only for a shared button with none;
