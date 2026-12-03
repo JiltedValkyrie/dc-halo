@@ -1095,3 +1095,8 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Question: MP resident growth of the lift FX and teleporter cue hunks (level.c, MP only).
 - Measured (Junior, scratch copy of HEAD, release flags): MP level.o +1,999 B (text+rodata +1,924, data +8, bss +67); campaign 0 B. AICA +7,536 B (teleporter_activate on the 3 lift maps) was logged earlier.
 - Call (Lead): accepted. Lifts must show and sound (her order "We cannot have invisible/unsounded lifts"); MP launch gates are the MP heap numbers on hangemhigh / Lockout / Cyclotron, checked at the next boot from the HEAP row. Goal waypoint bytes (Cortana, Parity R1) are NOT covered here; they need their own release-build measure and call.
+
+## 2026-12-03: goal waypoints MP code cost (3.7)
+- Question: MP resident growth of the OpenCE-style goal waypoints (level.c mp_goals_nav, hud_game.c nav arrow, level_mp.h).
+- Measured (Junior, scratch copy of HEAD plus only these hunks, current code without the LOS cache, release MP flags): level.o +1,257 B (text+rodata +1,251, bss +6), hud_game.o +180 B, MP total +1,437 B. Campaign 0 B (both objects identical). VRAM and AICA 0 by code (hud_waypoints sheet already resident); residency shows at the next boot in the HUD textures row.
+- Call (Lead): accepted. Goal markers are the reason the modes read at all; matches OpenCE (blue sprite, no departure). Running MP code total this stretch: +1,999 B lift/tele plus +1,437 B waypoints.
