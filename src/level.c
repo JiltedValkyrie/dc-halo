@@ -50571,6 +50571,7 @@ typedef struct {
     uint16_t end_ticks;
     uint8_t ready, skill, row_checked;
     uint8_t hitch_said;                    /* the MP HITCH row is printed (once a match) */
+    uint8_t over_said, start_said;         /* QUEUE 3.8: the game over line was asked, the Slayer start line was said (once a match; mp_level_game_lines) */
     mp_sound_queue_t sq;                   /* S6 HUD: the multiplayer sound queue (game_engine_multiplayer_sounds.c) */
     uint32_t sound_tag[MP_SOUND_COUNT];    /* matg multiplayer_information[0].sounds: the tag index of each (UINT32_MAX none) */
     uint64_t sound_said;                   /* a bit per sound whose "not resident" row was printed (once a match) */
@@ -51920,8 +51921,10 @@ static void mp_level_sounds_end(void) {
            mp_fanfare_state > 0 ? "resident" : mp_fanfare_state == 0 ? "NOT resident (no AICA room)" : "not in the pak", (unsigned long)mp_fanfare_bytes, (unsigned long)used, (unsigned long)pool, (long)pool - (long)used);
 }
 
-/* #206: the announcer's spoken lines; the teleporter, the respawn countdown, the respawn and the ting stay on the round robin (they would cut a line). */
-#define MP_SOUND_SPOKEN(s) ((s) != MP_SOUND_TELEPORTER_ACTIVATE && (s) != MP_SOUND_COUNTDOWN_FOR_RESPAWN && (s) != MP_SOUND_PLAYER_RESPAWN && (s) != MP_SOUND_TING)
+/* #206, QUEUE 3.8: the announcer's spoken lines are the QUEUED ones (sound_is_queueable, game_engine_multiplayer_sounds.c); the others (OpenCE plays each at once as its own
+ * impulse sound, it never waits for or cuts the queue) stay on the round robin: the countdown timer 26, the teleporter 27, the flag failure 28, the respawn countdown 29, the hill move 30,
+ * the respawn 31, the timer end 42 and the ting 43. Before, 26 / 28 / 30 / 42 took the announcer's channel and cut the line playing there. */
+#define MP_SOUND_SPOKEN(s) mp_sound_queueable(s)
 static void mp_level_sound_start(mp_run_t *r, int sound) {   /* _game_engine_play_multiplayer_sound: unspatialized_impulse_sound_new(tag, 1.0) */
     if (sound < 0 || sound >= MP_SOUND_COUNT) return;
     const uint32_t t = r->sound_tag[sound];
@@ -51934,10 +51937,14 @@ static void mp_level_sound_start(mp_run_t *r, int sound) {   /* _game_engine_pla
     if (!(r->sound_said & (1ull << sound))) { r->sound_said |= 1ull << sound; printf("MULTIPLAYER sound %d not played (%s)\n", sound, t == UINT32_MAX ? "no matg row" : "not resident"); }
 }
 
-static void mp_level_sound(mp_run_t *r, int sound) {   /* game_engine_play_multiplayer_sound; the length: the first permutation's (sfx_duration_ms; OpenCE the longest) */
+static void mp_level_sound(mp_run_t *r, int sound) {   /* game_engine_play_multiplayer_sound; the length: the LONGEST permutation's, as OpenCE (get_sound_length_in_ticks) */
     if (sound < 0 || sound >= MP_SOUND_COUNT) return;
+    if (sound == MP_SOUND_GAME_OVER) {   /* once a match: the type's own win call, the end seen here and the host's event all ask (game_engine_end_game plays it once, postgame_state) */
+        if (r->over_said) return;
+        r->over_said = 1;
+    }
     const uint32_t t = r->sound_tag[sound];
-    const int32_t len = t != UINT32_MAX ? (int32_t)(sfx_duration_ms(t) * MP_TICKS_PER_SECOND / 1000u) : 0;
+    const int32_t len = t != UINT32_MAX ? (int32_t)(sfx_duration_longest_ms(t) * MP_TICKS_PER_SECOND / 1000u) : 0;
 #if SERIAL_VERBOSE
     {   /* #206 probe: push_queued_sound drops a queueable line when the queue is full (OpenCE does the same); 16 rows a boot */
         static int rows;
@@ -51945,6 +51952,19 @@ static void mp_level_sound(mp_run_t *r, int sound) {   /* game_engine_play_multi
     }
 #endif
     mp_level_sound_start(r, mp_sound_queue_play(&r->sq, sound, len));
+}
+
+/* QUEUE 3.8 (1): the lines OpenCE plays that this port had no site for. Slayer start: slayer_engine_game_starting (game_engine_slayer.c:246-253) says the type's name, Team Slayer with teams, once at
+ * the start; King / CTF / Race play theirs at tick 1 / 2 from their own tick and tell the guests (mp_level_mode_note), an ONLINE Slayer has no mode events (mp_level_mode_online), so every console says
+ * it itself, here, the first tick the game runs. Game over: game_engine_end_game (game_engine.c:5848-5857) plays row 1 for EVERY type, host (:4966) and client (:9818) alike: King / CTF / Oddball
+ * already did at their win; Slayer, a time limit, Race and a guest's own rules frame did not. mp_level_sound drops the second ask. Queued like every announcer line (both rows are queueable). */
+static void mp_level_game_lines(mp_run_t *r) {
+    const mp_game_t *g = &r->match.game;
+    if (!r->start_said && g->tick >= 1 && g->v.mode == MP_MODE_SLAYER) {
+        r->start_said = 1;
+        mp_level_sound(r, g->v.teams ? MP_SOUND_TEAM_SLAYER : MP_SOUND_SLAYER);
+    }
+    if (g->over) mp_level_sound(r, MP_SOUND_GAME_OVER);
 }
 
 /* game_engine_player_killed's messages to the local player (multiplayer_message: local players only): to the dead one, then to the credited killer, with the
@@ -54330,11 +54350,13 @@ static void mp_level_step(mp_run_t *r) {
     if (mp_mode == 2 && r->online.ticket.role != NET_ROLE_HOST) {   /* guest authority is received, never simulated here; only the announcer queue runs */
         if (!r->match.game.over) mp_target_step(r);   /* F15.names: the crosshair's name is local on every console */
         mp_level_sound_start(r, mp_sound_queue_update(&r->sq));
+        mp_level_game_lines(r);   /* QUEUE 3.8: the Slayer start and the game over, said here on a guest */
         return;
     }
     mp_match_t *m = &r->match;
     const int n = m->game.count;
     mp_level_sound_start(r, mp_sound_queue_update(&r->sq));   /* game_engine_update_multiplayer_sound, every game tick */
+    mp_level_game_lines(r);   /* QUEUE 3.8: the Slayer start (tick 1) and the game over (the step the end is seen) */
     if (m->game.over) {
         if (r->end_ticks == 0) {
             const int lead = mp_leader(&m->game);
@@ -55876,7 +55898,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
 #endif /* POC-ONLY END */
         memset(r->trig, 0, sizeof(r->trig)); memset(r->pitch, 0, sizeof(r->pitch));
         r->ready = 0; r->end_ticks = 0; r->row_checked = 0; mp_leave = 0;
-        mp_sound_queue_init(&r->sq); r->sound_said = 0;   /* game_engine_intialize_queued_sounds: each match */
+        mp_sound_queue_init(&r->sq); r->sound_said = 0; r->over_said = r->start_said = 0;   /* game_engine_intialize_queued_sounds: each match */
         for (int p = 0; p < MP_MAX_PLAYERS; p++) { r->tele_idx[p] = -1; r->tele_frag[p] = 0; }   /* F15.tele: player_new teleporter_index NONE, telefrag_timeout 0 */
         r->tele_blocking = 0;
         r->tele_flash_tick = 0; r->tele_blocked_delay = 0; r->tele_failed_said = 0;

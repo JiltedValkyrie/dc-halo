@@ -1068,6 +1068,23 @@ uint32_t sfx_duration_ms(uint32_t tag_index) {
     return (uint32_t)((uint64_t)entries[t->first].samples * 1000u / entries[t->first].rate);
 }
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* QUEUE 3.8: the announcer queue's entry length is the LONGEST permutation (OpenCE game_engine_multiplayer_sounds.c get_sound_length_in_ticks: sound_definition_get()->longest_permutation_length),
+ * not the first one's. Every packed permutation of the tag counts, resident or not (the index holds them all; the length is a property of the tag, not of what the AICA kept). */
+uint32_t sfx_duration_longest_ms(uint32_t tag_index) {
+    const tag_row *t = slots ? find_tag(tag_index) : NULL;
+    uint32_t best = 0;
+    if (!t) return 0;
+    for (uint32_t i = 0; i < t->count && t->first + i < entry_count; i++) {
+        const sfx_entry *e = &entries[t->first + i];
+        if (e->tag != tag_index || !e->rate) continue;
+        const uint32_t ms = (uint32_t)((uint64_t)e->samples * 1000u / e->rate);
+        if (ms > best) best = ms;
+    }
+    return best;
+}
+#endif
+
 uint32_t sfx_first_bytes(uint32_t tag_index) {
     const tag_row *t = slots ? find_tag(tag_index) : NULL;
     return t && t->count && t->first < entry_count ? entries[t->first].size : 0u;

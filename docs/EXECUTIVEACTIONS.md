@@ -1109,3 +1109,7 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 ## 2026-12-03: #498 torch light layer, MP code cost
 - Measured (Senior, Parity): campaign level.o -15 B (text +32, rodata -89, bss +42); MP level.o +113 B (inline shift: draw_weapon_effects +1,648, mp_markers_draw -530; no #498 code in MP). Heap, VRAM, AICA 0.
 - Call (Lead): accepted. Campaign net <= 0 as required; MP +113 B is compiler inlining, not a feature.
+
+## 2026-12-03: kill announcer gaps, MP code cost (3.8)
+- Measured (Junior, release flags, Parity PASS on code): campaign level.o and sfx.o byte-identical (0 B); MP level.o +360 B, sfx.o +180 B = +540 B text, heap +2 B, VRAM 0, AICA 0 (rows already resident).
+- Call (Lead): accepted. Slayer start, game over and spoken-channel mask are OpenCE behaviour already paid for in RAM; the +540 B is the play code. Running MP code total this stretch: +1,999 (lift/tele) +1,437 (waypoints) +113 (#498 inline) +540 (announcer) B.

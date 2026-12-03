@@ -290,6 +290,7 @@ static void sound_queue(void) {
     mp_sound_queue_t q;
     CHECK(!mp_sound_queueable(MP_SOUND_COUNTDOWN_FOR_RESPAWN) && !mp_sound_queueable(MP_SOUND_PLAYER_RESPAWN) && !mp_sound_queueable(26) && !mp_sound_queueable(42),
           "26..31 and 42 play at once");
+    CHECK(!mp_sound_queueable(27) && !mp_sound_queueable(28) && !mp_sound_queueable(30) && !mp_sound_queueable(MP_SOUND_TING), "QUEUE 3.8: the teleporter, flag failure, hill move and ting play at once too (not spoken lines)");
     CHECK(mp_sound_queueable(0) && mp_sound_queueable(25) && mp_sound_queueable(32) && mp_sound_queueable(41) && mp_sound_queueable(MP_SOUND_DOUBLE_KILL), "the rest queue");
     mp_sound_queue_init(&q);
     CHECK(q.count == 1 && q.q[0].sound == MP_NONE && q.q[0].delay == 60, "the 2 s empty head");

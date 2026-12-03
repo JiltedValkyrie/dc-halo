@@ -41,7 +41,7 @@ class AnnouncerChannel(unittest.TestCase):
         self.assertEqual(SFXH.rfind("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER", 0, at), SFXH.rfind("#if", 0, at))
 
     def test_only_spoken_lines_use_it(self):
-        self.assertIn("#define MP_SOUND_SPOKEN(s) ((s) != MP_SOUND_TELEPORTER_ACTIVATE && (s) != MP_SOUND_COUNTDOWN_FOR_RESPAWN && (s) != MP_SOUND_PLAYER_RESPAWN && (s) != MP_SOUND_TING)", LEVEL)
+        self.assertIn("#define MP_SOUND_SPOKEN(s) mp_sound_queueable(s)\n", LEVEL)   # QUEUE 3.8: the queued lines only (was: all but 27 / 29 / 31 / 43); tests/test_mp_announcer_gaps_38.py
         start = body(LEVEL, "static void mp_level_sound_start(mp_run_t *r, int sound) {")
         self.assertEqual(len(re.findall(r"MP_SOUND_SPOKEN\(sound\) \? sfx_play_voice\(t, 255, 128\) : sfx_play\(t, 255, 128\)", start)), 2)   # release and SERIAL_VERBOSE
         self.assertIn("if (MP_SOUND_SPOKEN(sound)) sfx_watch_channel(", start)
