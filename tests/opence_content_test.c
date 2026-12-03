@@ -119,8 +119,14 @@ static int short_slayer_checks(const uint8_t *stock_native, const uint8_t *quick
         CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);
         t = s; t.settings.map_rules[238] = 129;
         CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);
-        t = s; t.settings.map_rules[236] = 4; t.settings.map_rules[238] = 128; t.settings.map_rules[242] = 3;
-        CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);   /* the dedicated host the VPS runs */
+        t = s; t.settings.map_rules[236] = 4;
+        CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);   /* 4 is OpenCE's co-op marker, not a Chupathingy value (cooperative_flags bits 0, 1): refused, and no longer says dedicated */
+        for (unsigned flags = 1; flags < 4; ++flags) {
+            t = s; t.settings.map_rules[236] = (uint8_t)flags;
+            CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);   /* Chupathingy cooperative_flags 1, 2, 3 (no player collisions, no ally damage): taken */
+        }
+        t = s; t.settings.map_rules[238] = 128; t.settings.map_rules[242] = 3; t.host_dedicated = 1;
+        CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);   /* the dedicated host the VPS runs: the flag from the advertisement or the list, never the settings byte */
         t = s; strcpy((char *)t.settings.map_rules + 4, "custom_maps\\bloodgulch");
         CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_MAP);
         t = s; t.settings_valid = 0;
@@ -348,13 +354,20 @@ int main(int argc, char **argv) {
     s.settings.map_rules[238] = 2;
     s.settings.map_rules[242] = OPENCE_SESSION_PLAYERS + 1;   /* the cap is OPENCE_SESSION_PLAYERS (8), one more with a dedicated host */
     CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == OPENCE_CONTENT_BAD_RULES);
-    s.settings.map_rules[236] = 4;
+    s.host_dedicated = 1;   /* the +1 machine is the dedicated host's (flag from the advertisement), not the settings byte's */
     CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == 0);
     s.settings.map_rules[242] = OPENCE_SESSION_PLAYERS + 2;
     CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == OPENCE_CONTENT_BAD_RULES);
     s.settings.map_rules[242] = 2;
+    s.host_dedicated = 0;
+    s.settings.map_rules[236] = 4;
+    CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == OPENCE_CONTENT_BAD_RULES);   /* 4 alone is no value of ours */
     s.settings.map_rules[236] = 5;
     CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == OPENCE_CONTENT_BAD_RULES);
+    for (unsigned flags = 1; flags < 4; ++flags) {
+        s.settings.map_rules[236] = (uint8_t)flags;
+        CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == 0);   /* Chupathingy co-op flags 1, 2, 3 */
+    }
     s.settings.map_rules[236] = 0;
     s.settings.map_rules[204] = 1;
     s.settings.ending[18] = s.settings.ending[19] = 1;

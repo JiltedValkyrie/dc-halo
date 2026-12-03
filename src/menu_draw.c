@@ -107,6 +107,7 @@ enum { PANEL_OFF, PANEL_PAGE, PANEL_MAIN };
 #define PANEL_ROWS_TOP 150
 #define PANEL_NOTE_RULE 400    /* the list may reach 386; the note sits under the last row (md_rows_end + 4 hairline, + 22 first line) */
 #define PANEL_DIM_LINES 2       /* F-CONTRACT-LEDGER-DIM: two more note lines reserved under a card that has a dim ledger run (measured with the real briefings, tests/ledger_fit_test.c: contract 1 is 5 lines at 100 %, no contract needs more; a longer pair shrinks together to 70 %) */
+#define LOBBY_TAG_RGB 0xffb38227u   /* the host tag (lobby title, JOIN list details): MW_ACCENT at 70 % */
 #define PANEL_NOTE_LINES 3     /* #48: the note lines reserved under every card (the third is where a page puts its own last line) */
 #define PANEL_FOOT_RULE 442
 #define PANEL_FOOT_BASE 456
@@ -169,7 +170,15 @@ typedef struct {
     unsigned ends;               /* #159: MENU_END_FIRST / MENU_END_LAST: a stepped value at an end, that chevron not drawn (its space kept) */
     const char *pop_name, *pop_line;   /* #199 the FILTER note card (Gouache's spec): in the note's place while it shows */
     unsigned pop_alpha;          /* ... 0..255, the fade */
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+    const char *tag;             /* #493: the panel note's first line, the accent at 70 % (the JOIN list's host tag), NULL none */
+#endif
 } card_t;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+#define CARD_TAG(c) ((c)->tag)
+#else
+#define CARD_TAG(c) ((const char *)0)
+#endif
 
 #include "menu_theme_colours.h"
 
@@ -686,11 +695,14 @@ static void card_draw(const page_t *p, const card_t *c) {
         s->rect(s->user, 0, rule, PANEL_PAGE_W, 1, mw_theme->hair);
         const int has_dim = c->note_dim && c->note_dim[0], lines_cap = PANEL_NOTE_LINES + (has_dim ? PANEL_DIM_LINES : 0);   /* a ledger run gets its own lines (5 in all) */
         if (c->pop_name && c->pop_alpha) { pop_card(s, 0, rule + 2, PANEL_PAGE_W, c->pop_name, c->pop_line, c->pop_alpha, 1); return; }   /* #199: in the note's place */
+        const int tag_h = CARD_TAG(c) ? 14 : 0;   /* #493: the tag takes the note's first line; the note keeps the same last line (2 lines, then it shrinks) */
+        if (tag_h) s->text(s->user, MW_FONT_SMALL, PANEL_TEXT_X, base, CARD_TAG(c), LOBBY_TAG_RGB, 100);
         const int widow_n = !has_dim && c->note_bottom && c->note && c->note[0] && base + (mw_wrap_lines(s, MW_FONT_SMALL, c->note, PANEL_VALUE_R - PANEL_TEXT_X, 100) - 1) * 14 <= c->note_bottom
                           ? mw_wrap_widow(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, PANEL_VALUE_R - PANEL_TEXT_X, 14, 100) : 0;   /* full size, no one-word last line (Gouache) */
-        const int note_h = widow_n ? widow_n * 14 : has_dim ? mw_wrap_fit2(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, c->note_dim, MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 14, base + (lines_cap - 1) * 14, 100, 70)
-                         : c->note && c->note[0] ? mw_wrap_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, PANEL_VALUE_R - PANEL_TEXT_X, 14,
+        const int note_h0 = widow_n ? widow_n * 14 : has_dim ? mw_wrap_fit2(s, MW_FONT_SMALL, PANEL_TEXT_X, base, c->note, MW_BODY, c->note_dim, MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 14, base + (lines_cap - 1) * 14, 100, 70)
+                         : c->note && c->note[0] ? mw_wrap_fit(s, MW_FONT_SMALL, PANEL_TEXT_X, base + tag_h, c->note, MW_BODY, PANEL_VALUE_R - PANEL_TEXT_X, 14,
                                                                c->note_bottom > base + (PANEL_NOTE_LINES - 1) * 14 ? c->note_bottom : base + (PANEL_NOTE_LINES - 1) * 14, 100, 70) : 0;
+        const int note_h = note_h0 + tag_h;
         const int status_n = warn ? status_lines(s, PANEL_TEXT_X, base + note_h + 2, c->status, c->status_colour ? c->status_colour : MW_MUTE, PANEL_VALUE_R - PANEL_TEXT_X, 14, PANEL_FOOT_RULE - 8) : 0;
         const int used = note_h + (warn ? 20 + (status_n - 1) * 14 : 8), fixed = lines_cap * 14 + 8;   /* #48: three note lines are reserved, so the OBJECTIVE sits at one place whatever the note says */
         const int ey = base + (used > fixed ? used : fixed) + 14;
@@ -1806,7 +1818,6 @@ static void page_firefight(page_t *p, const menu_t *m) {
 #define NET_DOT_GOOD 0xff6fd08cu   /* sheet 3's two new colours (option A) */
 #define NET_DOT_BAD 0xffff6b5eu
 #define LOBBY_TAG_Y (LOBBY_TITLE_Y - 18)   /* the host tag's baseline: the title's cap height plus 4 px over it (Gouache) */
-#define LOBBY_TAG_RGB 0xffb38227u   /* MW_ACCENT at 70 % */
 #define LOBBY_TITLE_Y 142   /* #487: the LOBBY title's baseline, 8 px of air over the header's 134; its rule at 150 */
 #define NET_IND_BASE (md_panel ? 134 : 56)            /* the dot's baseline: beside the header, under the version */
 #define NET_BARS_W 13              /* the 3 bars: 3 px wide, 5 px apart */
@@ -2085,6 +2096,8 @@ static void md_room_cut(void *user, mw_font_t font, int x, int baseline, const c
     size_t n = strlen(text); if (n > sizeof md_room.cut - 1u) n = sizeof md_room.cut - 1u;
     memcpy(md_room.cut, text, n); md_room.cut[n] = 0; md_room.pct = pct;
 }
+/* the host tag's words (her words 2026-12-03, Gouache's look; menu_native_details.h MENU_HOST_TAG_*): one source for the lobby and the JOIN list */
+static const char *host_tag_text(int kind) { return kind == 1 ? "DEDICATED SERVER" : kind == 2 ? "PLAYER HOSTED" : NULL; }
 static int md_lobby_right = PANEL_VALUE_R;   /* the connection word's left edge on the title line: the room name stops short of it */
 static void lobby_begin(page_t *p, const menu_net_view_t *v) {
     const mw_sink_t *s = p->s;
@@ -2092,8 +2105,7 @@ static void lobby_begin(page_t *p, const menu_net_view_t *v) {
     begin(p, "", 0, 0);
     s->text(s->user, MW_FONT_HEADER, PANEL_TEXT_X, LOBBY_TITLE_Y, "LOBBY", MW_HEAD, panel_pct(MW_FONT_HEADER, 12));
     {   /* her words 2026-12-03, Gouache's look: the host tag one quiet line over the title, the accent at 70 %, nothing when the list did not say */
-        const int kind = menu_xp_host_tag ? menu_xp_host_tag() : 0;
-        const char *tag = kind == 1 ? "DEDICATED SERVER" : kind == 2 ? "PLAYER HOSTED" : NULL;
+        const char *tag = host_tag_text(menu_xp_host_tag ? menu_xp_host_tag() : 0);
         if (tag) s->text(s->user, MW_FONT_SMALL, PANEL_TEXT_X, LOBBY_TAG_Y, tag, LOBBY_TAG_RGB, 100);
     }
     s->rect(s->user, 0, LOBBY_TITLE_Y + 8, PANEL_PAGE_W, 1, mw_theme->hair);
@@ -2346,6 +2358,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         case MENU_NATIVE_FULL: st = "GAME FULL"; break;   /* the legacy refusal's own status above (NET_PLAY_REFUSED) */
         case MENU_NATIVE_CONNECTION: st = "CONNECTION ENDED"; break;
         case MENU_NATIVE_GAME_RUNNING: st = "GAME ALREADY RUNNING"; break;
+        case MENU_NATIVE_GAME_OVER: st = "GAME OVER"; break;   /* C13 interim: the same words as the report's title (lang row exists) */
         case MENU_NATIVE_SETUP: st = "ONLINE SETUP NEEDED"; break;
         case MENU_NATIVE_VERSION: st = "HOST VERSION DIFFERS"; break;
         default: break;
@@ -2373,7 +2386,8 @@ static void page_mp_join(page_t *p, const menu_t *m) {
             }
         }
         const int grows = menu_mp_lobby_guest_rows(m), grow = m->mp_host_row < grows ? m->mp_host_row : grows - 1;
-        if (grows > 1) list_row_ex(p, 0, mp_lobby_my_ready_view(v) ? "NOT READY" : "READY", NULL, grow == 0, v->verified ? 0 : LIST_DIM | LIST_GATED);   /* faint until this console's own file check is done */
+        if (grows > 1 && menu_mp_crossplay_on(m)) list_row_ex(p, 0, "START SOONER", NULL, grow == 0, v->can_start & 2 ? 0 : LIST_DIM | LIST_GATED);   /* C10/L7: a PC player host; faint until pressable */
+        else if (grows > 1) list_row_ex(p, 0, mp_lobby_my_ready_view(v) ? "NOT READY" : "READY", NULL, grow == 0, v->verified ? 0 : LIST_DIM | LIST_GATED);   /* faint until this console's own file check is done */
         list_row_ex(p, grows - 1, "LEAVE", NULL, grow == grows - 1, 0);
         lobby_fact_t f[LOBBY_FACTS_MAX];
         int nf = 0;
@@ -2382,8 +2396,15 @@ static void page_mp_join(page_t *p, const menu_t *m) {
 #endif
             lobby_info(p, v);   /* the host's match: MAP, GAME, SCORE, VEHICLES */
         nf = lobby_modem_facts(v, f, nf);
-        const char *line = grows > 1 && !v->verified ? "Checking the game files. Please wait." : grows > 1 && !mp_lobby_my_ready_view(v) ? "Tell the host when you are set." : "Waiting for the host to start.";   /* Gouache 11-30, Cortana's lobby notes */
+        const int ready_rows = grows > 1 && !menu_mp_crossplay_on(m);   /* a DC host's READY row (C10/L7: a PC host's row is START SOONER, its line stays the wait) */
+        const char *line = ready_rows && !v->verified ? "Checking the game files. Please wait." : ready_rows && !mp_lobby_my_ready_view(v) ? "Tell the host when you are set." : "Waiting for the host to start.";   /* Gouache 11-30, Cortana's lobby notes */
 #if DCE_OPENCE
+        char starts[48];   /* C7: the host's countdown (packet 7 seconds), while it runs */
+        if (m->mp_native && v->starts_in) {
+            if (v->starts_in == 1) lang_snprintf(starts, sizeof starts, "Game starts in 1 second.");
+            else lang_snprintf(starts, sizeof starts, "Game starts in %u seconds.", (unsigned)v->starts_in);
+            line = starts;
+        }
         if (m->mp_native && v->reason == MENU_NATIVE_UNSUPPORTED) line = "Choose another game type.";
 #endif
         lobby_room_draw(p, m, v, 0);
@@ -2671,6 +2692,7 @@ static int public_browser_card(card_t *c, const directory_browser_view_t *v, int
                           r->reason < sizeof reasons / sizeof reasons[0] ? reasons[r->reason] : NULL;
         lang_snprintf(note, size, "%s  %s  v%u%s%s", r->map, r->mode, r->version, why ? "  " : "", why ? why : "");
         c->note = note;
+        c->tag = host_tag_text(menu_xp_row_host_tag ? menu_xp_row_host_tag((unsigned)(selected - 1)) : 0);   /* #493: the details pane's first line */
         return 1;
     }
     if (selected == 0 && v->pages > 1 && v->state != DB_LOADING) {

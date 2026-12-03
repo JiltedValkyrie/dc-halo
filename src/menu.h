@@ -44,7 +44,7 @@ typedef struct {
     uint8_t reason, lost, players, busy;    /* REJECT / BYE reason; CONNECTION LOST, kept until the next HOST / JOIN; plates present; a link to close (LEAVE asks) */
     uint8_t checking, data_error, verified, can_start; /* last byte reuses padding; start requires both verified READY */
     uint16_t port;                          /* this console's port, once up */
-    uint8_t pub_state;                      /* PA_* (src/net/pubaddr.h): the typed-direct HOST page's ADDRESS row; in the port's padding */
+    uint8_t pub_state, starts_in;           /* PA_* (src/net/pubaddr.h): the typed-direct HOST page's ADDRESS row; C7: native lobby "Game starts in n" (0 none); in the port's padding */
     uint32_t ip;                            /* this console's address, once up: a LOCAL (LAN) host only, 0 for a listed or typed-direct host */
     uint32_t pub_ip;                        /* F-MP-PUBADDR: the PUBLIC address (a << 24 | ...), HEAD-TO-HEAD (IP) host only, 0 = none; never a private range (pubaddr_shown) */
     net_match_t match;                      /* JOIN: the host's setup from WELCOME */
@@ -1022,7 +1022,8 @@ enum { MENU_NATIVE_WAIT_PLAYER = 1, MENU_NATIVE_UNSUPPORTED,
        MENU_NATIVE_GAME_PENDING, MENU_NATIVE_REJECTED, MENU_NATIVE_CONNECTION, MENU_NATIVE_GAME_RUNNING, MENU_NATIVE_SETUP,
        MENU_NATIVE_VERSION,
        MENU_NATIVE_NO_VPN,   /* the host refused our address: a VPN, Tor or data centre one (halo_join_reasons.h JOIN_REASON_NO_VPN, codes 8 and 9) */
-       MENU_NATIVE_PASSWORD, MENU_NATIVE_FULL, MENU_NATIVE_NOT_OPEN, MENU_NATIVE_DISCORD, MENU_NATIVE_ADDRESS_FULL };   /* src/net/join_reasons.h: codes 3, 4, 5, 10-12, 13 (F-MP-JOIN-REASONS-L8) */
+       MENU_NATIVE_PASSWORD, MENU_NATIVE_FULL, MENU_NATIVE_NOT_OPEN, MENU_NATIVE_DISCORD, MENU_NATIVE_ADDRESS_FULL,   /* src/net/join_reasons.h: codes 3, 4, 5, 10-12, 13 (F-MP-JOIN-REASONS-L8) */
+       MENU_NATIVE_GAME_OVER };   /* the game ended and the room closed after its report: no next-round stay yet (F-MP-LOBBY-C13-INTERIM) */
 #endif
 enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
 /* CUSTOMISE (UI-09, docs/archive/ui/CUSTOMISE_BRIEF.md "Her rows", Gouache): what other players see of you. NAME is menu_t mp_name (8 characters, HALOCFG 335..342; the
@@ -1063,8 +1064,9 @@ static inline int menu_mp_kind_first(const menu_t *m) {
     return MP_KIND_JOIN;
 #endif
 }
-/* The joined guest's LOBBY rows (F-LOBBY16): READY <-> NOT READY and LEAVE in a DC-hosted room; a PC host's room (native admission, no ready on its wire: Delta has none) LEAVE only. */
-static inline int menu_mp_lobby_guest_rows(const menu_t *m) { return menu_mp_crossplay_on(m) ? 1 : 2; }
+/* The joined guest's LOBBY rows (F-LOBBY16): READY <-> NOT READY and LEAVE in a DC-hosted room; a PC host's room (native admission, no ready on its wire: Delta has none)
+ * START SOONER and LEAVE on a player host, LEAVE only on a dedicated server (C10/L7, Delta peer.md "Lobby ready"; mp_net.can_start bit 0, menu_net.c native_tick). */
+static inline int menu_mp_lobby_guest_rows(const menu_t *m) { return menu_mp_crossplay_on(m) ? 1 + (m->mp_net.can_start & 1) : 2; }
 /* The last row of the kind page: #483 (Gouache 11-30): no HOST row where this build cannot host the match (a PC crossplay host: FIND MATCH, and LOCAL (LAN) with CROSSPLAY PC in POC) */
 static inline int menu_mp_kind_last(const menu_t *m) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -1109,8 +1111,9 @@ void menu_directory_refresh(menu_t *m) MENU_NET_OPTIONAL;
 void menu_directory_cancel(void) MENU_NET_OPTIONAL;
 const struct directory_browser_view *menu_directory_view(void) MENU_NET_OPTIONAL;
 const menu_xp_roster_t *menu_xp_roster(void) MENU_NET_OPTIONAL;
-int menu_xp_host_tag(void) MENU_NET_OPTIONAL;
-const char *menu_net_room_name(void) MENU_NET_OPTIONAL;   /* her 12-03: the joined room's name (list / LAN / address), NULL when none */   /* the joined game's host tag: 0 none (the list did not say), 1 DEDICATED SERVER, 2 PLAYER HOSTED (menu_native_details.h) */
+int menu_xp_host_tag(void) MENU_NET_OPTIONAL;   /* the joined game's host tag: 0 none (the list did not say), 1 DEDICATED SERVER, 2 PLAYER HOSTED (menu_native_details.h) */
+int menu_xp_row_host_tag(unsigned row) MENU_NET_OPTIONAL;   /* #493: the JOIN list's selected row (0-based on the page): MENU_HOST_TAG_*, the details pane's first line */
+const char *menu_net_room_name(void) MENU_NET_OPTIONAL;   /* her 12-03: the joined room's name (list / LAN / address), NULL when none */
 int menu_directory_join(menu_t *m, unsigned row) MENU_NET_OPTIONAL;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 int menu_directory_page(menu_t *m, int delta) MENU_NET_OPTIONAL;
@@ -1127,6 +1130,7 @@ void menu_online_act(menu_t *m) MENU_NET_OPTIONAL;    /* A on that page: SET UP 
 #endif
 int menu_net_host(menu_t *m) MENU_NET_OPTIONAL;     /* HOST: open or keep the link, wait for a player, this page's setup and callsign */
 int menu_net_ready_toggle(menu_t *m) MENU_NET_OPTIONAL;   /* F-LOBBY16: a guest's READY <-> NOT READY (DC-hosted room, wire v8) */
+int menu_net_start_sooner(void) MENU_NET_OPTIONAL;   /* C10/L7: a PC player host's lobby: ask its countdown to hurry (one packet 17 a press); 0 not sent */
 int menu_net_host_ready(void) MENU_NET_OPTIONAL;    /* #483: the last link's workers are done: a START held for them presses again (mp_start_wait 3) */
 int menu_net_joining(void) MENU_NET_OPTIONAL;       /* #484: a join is under way (picked, reaching the host, or waiting for its answer): B cancels it, REFRESH and DISCONNECT wait */
 int menu_net_join_busy(void) MENU_NET_OPTIONAL;     /* #484: a join is under way or still closing: no list fetch starts beside it */

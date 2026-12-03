@@ -49,6 +49,7 @@ typedef struct {
     opence_profile_t profile;
     uint8_t udp[OPENCE_TRANSPORT_UDP_BYTES];
     uint32_t generation, host_ip, profile_revision;
+    uint32_t countdown_ms;   /* C7: net_link_ms() of the last packet 7 (the host sends one about every 1 s; a pause sends NONE, a stop nothing) */
     uint16_t host_port;
     uint8_t phase, failure, data_pending, link_error;
     uint8_t transport_error, rejection, profile_result, verified;
@@ -92,6 +93,16 @@ int opence_lobby_begin_invite(opence_lobby_t *l, const char *player, const char 
 #endif /* POC-ONLY END */
 int opence_lobby_poll(opence_lobby_t *l);
 void opence_lobby_end(opence_lobby_t *l);
+/* C10/L7 (Delta peer.md "Lobby ready", HEAD pin 93e5a61c: a host without READY shows the Xbox's START SOONER; a dedicated server shows neither,
+ * its own countdown decides). Each press is one packet 17, event 1 (Chupathingy lobby_screen.c request_start_time_change; the server takes 5 s off,
+ * floor 999 ms). Pressable once this console's files are checked for the host's current settings. */
+static inline int opence_lobby_start_sooner_offered(const opence_lobby_t *l) {
+    return l && l->phase == OPENCE_LOBBY_SESSION && !l->failure && l->session.phase == OPENCE_LOBBY && l->session.precached &&
+           l->session.content_revision == l->session.revision && !opence_session_dedicated(&l->session);
+}
+static inline int opence_lobby_start_sooner(opence_lobby_t *l) {
+    return opence_lobby_start_sooner_offered(l) && opence_transport_request(&l->transport, OPENCE_REQUEST_START);
+}
 #if DCE_OPENCE_WORLD_PROBE
 int opence_lobby_probe_current(const opence_lobby_t *);
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */

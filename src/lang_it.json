@@ -21316,6 +21316,18 @@
   {
    "text": "PLAYER HOSTED",
    "tr": "PLAYER HOSTED"
+  },
+  {
+   "text": "Game starts in %u seconds.",
+   "tr": "Game starts in %u seconds."
+  },
+  {
+   "text": "Game starts in 1 second.",
+   "tr": "Game starts in 1 second."
+  },
+  {
+   "text": "START SOONER",
+   "tr": "START SOONER"
   }
 ]
 }

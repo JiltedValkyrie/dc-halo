@@ -132,6 +132,11 @@ int main(int argc,char **argv) {
                               b"".join(wire.frame(6, part) for part in fragments(initial)))
             second = tmp / "players.bin"
             second.write_bytes(b"".join(wire.frame(6, part) for part in fragments(populated)))
+            lone = bytearray(initial)   # C8: a dedicated server's roster, this console alone (DCE, machine 1)
+            struct.pack_into("<H", lone, wire.PLAYER_COUNT_OFFSET, 1)
+            lone[wire.PLAYER_OFFSET:wire.PLAYER_OFFSET+32] = populated[wire.PLAYER_OFFSET:wire.PLAYER_OFFSET+32]
+            third = tmp / "lone.bin"
+            third.write_bytes(b"".join(wire.frame(6, part) for part in fragments(lone)))
             sources = ["tests/opence_lobby_test.c", "src/menu.c", "src/lang.c", "src/controls.c", "src/map.c",
                        "src/net/menu_net.c", "src/net/pubaddr.c", "tests/net_aux_stub.c", "tests/directory_runtime_mock.c", "src/net/opence_lobby.c",
                        "src/net/opence_session.c", "src/net/opence_content.c"]
@@ -150,7 +155,7 @@ int main(int argc,char **argv) {
                                     "-I", str(ROOT / "src"), "-I", str(include),
                                     *(str(ROOT / s) for s in sources), "-lm", "-o", str(exe)],
                                    check=True, timeout=90)
-                    result = host_cc.run([str(exe), str(first), str(second)], capture_output=True, text=True, timeout=20)
+                    result = host_cc.run([str(exe), str(first), str(second), *([str(third)] if probe and not clock else [])], capture_output=True, text=True, timeout=20)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     expected = "opence_probe_clock: 0 failures" if clock else "opence_probe_lobby: 0 failures" if probe else "opence_lobby: 0 failures"
                     self.assertIn(expected, result.stdout)

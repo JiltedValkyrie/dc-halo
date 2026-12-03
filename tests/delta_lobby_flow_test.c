@@ -141,6 +141,9 @@ int main(int argc, char **argv) {
     row("C7-countdown-read", rig.seen.countdown == 1 && rig.s.countdown == 8, "packet 7 seconds_to_start");
     push(&rig.h, "countdown7.bin"); step(&rig.h, &rig.t, &rig.seen, 8);
     row("C7-countdown-updates", rig.seen.countdown == 2 && rig.s.countdown == 7, "a packet a second");
+    push(&rig.h, "countdown_none.bin"); step(&rig.h, &rig.t, &rig.seen, 8);
+    row("C7-countdown-none-clears", rig.seen.countdown == 3 && rig.s.countdown == -1, "-1: the host stopped the count");
+    push(&rig.h, "countdown7.bin"); step(&rig.h, &rig.t, &rig.seen, 8);
     /* the same record again (the server re-sends on every change) keeps the revision; a changed one (a second player) revokes precache and start */
     rig.s.precached = 1; rig.s.start_requested = 1; rig.s.content_revision = revision;
     push(&rig.h, "settings44.bin"); step(&rig.h, &rig.t, &rig.seen, 64);
@@ -152,6 +155,7 @@ int main(int argc, char **argv) {
     CHECK(rig.s.countdown == 7);
     push(&rig.h, "begin.bin"); step(&rig.h, &rig.t, &rig.seen, 8);
     CHECK(rig.s.phase == OPENCE_LOADING);
+    row("C7-begin-clears-countdown", rig.s.countdown == -1, "begin ends the lobby count (no NONE follows)");
     push(&rig.h, "countdown7.bin"); step(&rig.h, &rig.t, &rig.seen, 8);
     row("C14-countdown-while-loading-ignored", rig.s.phase == OPENCE_LOADING && rig.t.phase == OPENCE_TRANSPORT_STREAM, "packet 7 outside pregame is not fatal");
     opence_transport_close(&rig.t);
@@ -197,7 +201,7 @@ int main(int argc, char **argv) {
     row("D1-leave-before-join-writes-nothing", opence_transport_leave(&rig.t) == 1 && rig.h.written_size == 0 && rig.t.leave == 0, "no packet 18 before the host admitted us");
     opence_transport_close(&rig.t);
 
-    /* E2: this console never sends START (packet 17, START SOONER) to a dedicated server: the advertisement's flag 0x04 (version 39 on) or the settings' byte [236] == 4.
+    /* E2: this console never sends START (packet 17, START SOONER) to a dedicated server: the advertisement's flag 0x04 (version 39 on) (the settings' byte [236] == 4 no longer says so: OpenCE's marker, no Chupathingy value).
      * A player host's START still goes out. */
     for (unsigned dedicated = 0; dedicated < 2; dedicated++) {
         rig_ad(&rig, 44, dedicated ? 5 : 1, tag_golden); memcpy(rig.h.ad + 3 + 90, tag_golden, 26); rig.h.ad[3 + 92] = dedicated ? 5 : 1;
@@ -210,13 +214,18 @@ int main(int argc, char **argv) {
             row("E2-start-refused-on-dedicated", rig.s.host_dedicated == 5u && !sent && !again && !rig.s.start_requested && rig.h.written_size == 0, "no packet 17 to a dedicated host, told once (latch bit 2)");
         } else {
             row("E2-start-sent-to-player-host", rig.s.host_dedicated == 0 && sent && rig.s.start_requested && rig.h.written_size == 6 && rig.h.written[5] == 17, "a player host's START goes out");
+            /* C10/L7: START SOONER is a press, and each press is one packet 17, event 1 (Chupathingy lobby_screen.c request_start_time_change) */
+            rig.h.written_size = 0;
+            const int second = opence_transport_request(&rig.t, OPENCE_REQUEST_START);
+            step(&rig.h, &rig.t, &rig.seen, 8);
+            row("C10-start-each-press", second && rig.h.written_size == 6 && rig.h.written[5] == 17 && rig.h.written[3] == 0 && rig.h.written[4] == 1, "a second press in one revision goes out too");
         }
         opence_transport_close(&rig.t);
     }
     rig_ad(&rig, 44, 1, tag_golden); memcpy(rig.h.ad + 3 + 90, tag_golden, 26); rig.h.ad[3 + 92] = 1;
     rig_lobby(&rig, "settings44.bin");
     rig.s.precached = 1; rig.s.content_revision = rig.s.revision; rig.s.settings.map_rules[236] = 4;
-    row("E2-start-refused-by-rules-byte", opence_session_dedicated(&rig.s) && !opence_transport_request(&rig.t, OPENCE_REQUEST_START), "the settings' dedicated byte 4 alone");
+    row("E2-rules-byte-4-is-not-dedicated", !opence_session_dedicated(&rig.s) && opence_transport_request(&rig.t, OPENCE_REQUEST_START), "the settings' byte 4 alone is no dedicated host: START goes out");
     opence_transport_close(&rig.t);
 
     if (failures) { fprintf(stderr, "delta_lobby_flow: %u failures\n", failures); return 1; }

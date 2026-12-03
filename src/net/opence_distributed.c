@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Source label for every `network_*.c:lines` cite below: the OpenCE gameplay layer (stock 41 objects / damage, OpenCE 899219cc), whose rules stay truth for gameplay.
+ * The wire LAYOUT of a Chupathingy host (Delta 43/44) is Chupathingy's network_distributed.c / network_rules.[ch] (pin 93e5a61c), compared by tests/test_delta_wire.py
+ * (no mismatch found). The line numbers below are OpenCE's, not re-mapped to Chupathingy's files (F-MP-NET-RECITE, Lead 2026-12-03). */
 #include "opence_distributed.h"
 
 #include <sh4zam/shz_sh4zam.h>
@@ -747,7 +750,8 @@ size_t opence_dist_frame(void *dst, size_t cap, uint8_t kind, uint8_t count,
     return size + 8;
 }
 
-/* ---------- network version 42: the compact reliable forms (dce_compact.h) */
+/* ---------- network version 42: the compact reliable forms (dce_compact.h). DCE-fork wire (lamb2k/opence-dce-server, the official servers), not Chupathingy's and not Delta's:
+ * kept only for a 42 advertisement WITHOUT the Delta tag (see opence_session.h). */
 
 void opence_compact_reset(opence_compact_t *c)
 {

@@ -71,6 +71,30 @@ int main(void) {
     CHECK(d.level == 0 && up == (int)DF_LEVELS && down == 0, "all the way back");
     CHECK(dynfade_k(&d) == 1.0f && dynfade_budget(&d, 1500u) == 1500u, "back at level 0: k exactly 1 and the full budget (byte for byte as before)");
 
+    {   /* #496: a cycle (slow, headroom, one step back, slow again) backs the give-back off: the next step back waits FF_UP_S x DF_BACKOFF; a plain descent does not */
+        dynfade_t g; dynfade_reset(&g);
+        int gd = 0, gu = 0;
+        run(&g, 36.0f, DF_LOAD_GRACE_S + 5.0f, &gd, &gu);   /* down to the floor */
+        CHECK(g.back == 0, "a plain descent: no backoff");
+        run(&g, 20.0f, FF_UP_S + 3.0f, &gd, &gu);   /* headroom: some steps back */
+        CHECK(gu >= 1 && g.back == 1, "a step back: marked");
+        run(&g, 36.0f, 4.0f, &gd, &gu);              /* slow again: a step down follows the step back */
+        CHECK(g.back == 2, "a step down after a step back: the cycle is marked");
+        gu = 0;
+        run(&g, 20.0f, FF_UP_S * 1.5f, &gd, &gu);
+        CHECK(gu == 0, "after a cycle: no step back after 1.5 x FF_UP_S of headroom");
+        run(&g, 20.0f, FF_UP_S * (DF_BACKOFF - 1.5f) + 1.5f, &gd, &gu);
+        CHECK(gu >= 1, "after a cycle: a step back after FF_UP_S x DF_BACKOFF of headroom");
+        CHECK(FF_UP_S * DF_BACKOFF <= 8.0f + 1e-6f, "the backed-off wait is at most 8 s (Lead 2026-12-03)");
+        CHECK(g.back == 2, "still marked inside the decay time");
+        run(&g, 20.0f, DF_BACKOFF_DECAY_S, &gd, &gu);   /* unbroken headroom: forgotten */
+        CHECK(g.back == 0, "30 s of unbroken headroom: the cycle is forgotten");
+        run(&g, 36.0f, 4.0f, &gd, &gu);
+        CHECK(g.back == 0, "a later slow spell is a fresh descent (no backoff marked)");
+        dynfade_reset(&g);
+        CHECK(g.back == 0, "a level start clears it");
+    }
+
     dynfade_reset(&d);
     down = up = 0;
     for (int i = 0; i < 300; i++) if (dynfade_step(&d, 60.0f, 0.5f)) down++;   /* a load hitch every frame */

@@ -68,27 +68,25 @@ static uint8_t shafts_ok, shafts_tried, shade_dirty;
 static uint32_t read_us;
 
 /* The VRAM gate (#336): a part is made only when `kb` KB + SH4DER_FX_VRAM_MARGIN_KB + the lazy uploads still to come are free (they upload on first use and nothing frees then:
- * the part never takes their bytes, so no "Texture upload failed"); otherwise its row idles and tries again (fx_retry). */
+ * the part never takes their bytes, so no "Texture upload failed"); otherwise its row idles until the next wake (fx_wake, #496). */
 static uint32_t fx_lazy_kb;   /* the lazy bytes at the last check, KB (the log rows) */
 static int vram_fits(unsigned kb) {
     const uint32_t lazy = level_lazy_left();
     fx_lazy_kb = lazy / 1024u;
     return pvr_mem_available() >= (unsigned long)(kb + SH4DER_FX_VRAM_MARGIN_KB) * 1024ul + lazy;
 }
-/* A refused part asks again once SH4DER_FX_RETRY_MS has passed (the lazy loads land and VRAM frees through play); 0 = ask now. */
-static int fx_retry(uint64_t *at) {
-    const uint64_t now = timer_ms_gettime64();
-    if (*at && now < *at) return 0;
-    *at = now + SH4DER_FX_RETRY_MS;
-    return 1;
-}
-static uint64_t bloom_at, shafts_at, grain_at;
+/* #496 (her order 2026-12-03: "get rid of that retry thing"): no timer. A refused part waits for a WAKE, set where the answer can have changed (a load, a row change, a lazy texture that landed or
+ * failed in play: level.c): sh4der_fx_draw lets every pending part test its VRAM gate once while the flag is up, then clears it. Nothing asks twice for the same state, and the lazy walk
+ * (level_lazy_left, every texture entry) runs only on a wake. */
+static uint8_t fx_wake = 1;
+void sh4der_fx_wake(void) { fx_wake = 1; }
 
 void sh4der_fx_set(int bloom, int rays, int curve, int shafts) {
     row_shafts = shafts > 0 && shafts < SH4DER_FX_SHAFTS_STEPS ? shafts : 0;
     row_bloom = bloom > 0 && bloom < SH4DER_FX_BLOOM_STEPS ? bloom : 0;
     row_rays = rays > 0 && rays < SH4DER_FX_RAYS_STEPS ? rays : 0;
     row_curve = curve == 1;
+    fx_wake = 1;   /* a row changed: a part that was refused may fit now, or one just turned on asks once */
     if (fx && fx->bloom_ok) sh4der_glow_curve(fx->bloom.lut, 0.80f, row_curve);   /* her CURVE: straight 0.80 (the library's table is squared 0.62) */
 }
 
@@ -359,7 +357,7 @@ static void vig_pvr_draw(float fade) {
             }
 }
 
-void sh4der_fx_set_lens(int vignette, int grain) { row_vig = vignette == 1; row_grain = grain == 1; }
+void sh4der_fx_set_lens(int vignette, int grain) { row_vig = vignette == 1; row_grain = grain == 1; fx_wake = 1; }
 int sh4der_fx_active(void) { return row_bloom || row_rays || row_shafts || row_vig || row_grain; }
 uint32_t sh4der_fx_read_us(void) { return read_us; }
 void sh4der_fx_sun(float su, float sv, float share, float facing) { sun_u = su; sun_v = sv; sun_share = share; sun_facing = facing; }
@@ -391,7 +389,7 @@ void sh4der_fx_forget(void) {
 #endif
     fade_f = 0.0f; fade_us = 0;
     shafts_ok = shafts_tried = 0;
-    bloom_at = shafts_at = grain_at = 0;   /* #336: a new load asks at once */   /* the texture went with the PVR's; the RAM map stays and is cleared again */
+    fx_wake = 1;   /* #336: a new load asks at once */   /* the texture went with the PVR's; the RAM map stays and is cleared again */
     lens_ok = lens_tried = vig_set = vig_pvr_set = 0;   /* the grain tile went too */
     sh4der_lens_forget();
     shade_dirty = 1;
@@ -406,15 +404,15 @@ static int ensure(void) {
     return 1;
 }
 
-/* The bloom map and its shrink, 17 KB of texture RAM, while the row is on (#336: a refusal asks again every SH4DER_FX_RETRY_MS; bloom_tried = the idle row was said). */
+/* The bloom map and its shrink, 17 KB of texture RAM, while the row is on (#336: a refusal waits for the next wake, #496; bloom_tried = the idle row was said). */
 static void want_bloom(int on) {
     if (!fx) return;
     if (!on) {
         if (fx->bloom_ok) { sh4der_glow_free(&fx->bloom); fx->bloom_ok = fx->bloom_have = 0; }
-        fx->bloom_tried = 0; bloom_at = 0;
+        fx->bloom_tried = 0;
         return;
     }
-    if (fx->bloom_ok || !fx_retry(&bloom_at)) return;
+    if (fx->bloom_ok || !fx_wake) return;
     if (vram_fits(17) && sh4der_glow_init(&fx->bloom)) {
         fx->bloom_ok = 1;
         fx->bloom.keep = 128;   /* each upload half way to the new map: no pulse from a read that is one or two frames old (the demo's) */
@@ -426,16 +424,16 @@ static void want_bloom(int on) {
     }
 }
 
-/* SH4FTS: the shade map's texture (16 KB VRAM) and its RAM map (16 KB), while the row is on (#336: retried as the bloom; shafts_tried = the idle row was said). */
+/* SH4FTS: the shade map's texture (16 KB VRAM) and its RAM map (16 KB), while the row is on (#336: woken as the bloom; shafts_tried = the idle row was said). */
 static void want_shafts(int on) {
     if (!on) {
         if (shafts_ok) sh4der_shafts_shutdown(&shafts_gpu);
-        shafts_ok = shafts_tried = shade_dirty = 0; shafts_at = 0;
+        shafts_ok = shafts_tried = shade_dirty = 0;
         free(shade_buf);
         shade_buf = NULL;
         return;
     }
-    if (shafts_ok || !fx_retry(&shafts_at)) return;
+    if (shafts_ok || !fx_wake) return;
     if (vram_fits(16)) {
         if (!shade_buf) shade_buf = (uint16_t *)memalign(32, SH4DER_GLOW_TEX_W * SH4DER_GLOW_TEX_H * 2u);
         if (shade_buf && sh4der_shafts_init(&shafts_gpu) == 0) {
@@ -455,8 +453,7 @@ static void want_shafts(int on) {
 /* The grain tile while its row is on; it does not fit: says so once and idles. */
 static void want_lens(int vig, int grain) {
     (void)vig;
-    if (!grain) grain_at = 0;
-    else if (!lens_ok && fx_retry(&grain_at)) {   /* #336: retried as the bloom; lens_tried = the idle row was said */
+    if (grain && !lens_ok && fx_wake) {   /* #336: woken as the bloom; lens_tried = the idle row was said */
         lens_ok = vram_fits(8) ? sh4der_lens_init() : 0;
         if (lens_ok) printf("SH4DER FX: GRAIN on, 8 KB, VRAM %lu KB free, lazy %lu KB to come" FX_AT_FMT "\n", (unsigned long)(pvr_mem_available() / 1024u), (unsigned long)fx_lazy_kb FX_AT_ARG);
         else if (!lens_tried) { lens_tried = 1; printf("SH4DER FX: GRAIN needs 8 + %u KB over the lazy %lu KB, %lu KB free: idle, asks again\n", (unsigned)SH4DER_FX_VRAM_MARGIN_KB, (unsigned long)fx_lazy_kb, (unsigned long)(pvr_mem_available() / 1024u)); }
@@ -476,6 +473,7 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int paused) 
     want_bloom(row_bloom || row_rays);
     want_shafts(row_shafts);
     want_lens(row_vig, row_grain);
+    fx_wake = 0;   /* every pending part has asked once for this state */
     fx_t *s = fx;
     const uint64_t t0 = timer_us_gettime64();
     if (fade_f < 1.0f) {   /* #451: dt from the read's own timer, clamped to 0.1 s (a long first frame counts 0.1 s, never the whole fade) */

@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Native OpenCE v42 socket owner, linked only by explicit MP_OPENCE=1.
- * OpenCE 899219cc: networking/network_client_manager.c (search/join),
- * network_server_message_handler.c (advertisement and UDP return address),
+ * Wire contract: Chupathingy (pin 93e5a61c) source/networking/network_client_manager.c (search/join: add_advertised_game :2902, idle_searching :3205,
+ * send_join_request :3376), network_server_message_handler.c (advertisement and UDP return address: handle_message_client_broadcast_game_search :2119),
  * network_connection.c (nonblocking reliable/datagram connection).
  * Uses an already-up link; never initializes/dials/stops the shared network.
  */
@@ -100,8 +100,8 @@ int opence_transport_datagram(opence_transport_t *t, const void *frame, size_t s
 void opence_transport_close(opence_transport_t *t);
 /* D1/O4 (legacy lobby wire packet 18, graceful exit from the pregame lobby): queues the exit once and pushes it out, bounded by the caller's own wait. Source: Chupathingy's server
  * handler names the message (network_server_message_handler.c:471-474 payload, :3070-3122 handler, in the port copy); docs/archive/multiplayer/DELTA_SPEC_PIN.md:14 lists "18 exit" but
- * gives no source for the number; the number 18 and the 8-byte frame come from the legacy wire our codec speaks (opence_session.c, OpenCE-named): UNVERIFIED against Chupathingy's own
- * enum and codec (not in the copy). Returns 1 = done, nothing more to wait for: the exit is out, or there is none to send (the transport is not in the stream: idle, searching,
+ * gives no source for the number; the number 18 and the 8-byte frame are Chupathingy's: port/linux/network_format.txt "enum _message_client_graceful_game_exit_pregame 18" and "size
+ * message_client_graceful_game_exit_pregame 0x04" (pin 93e5a61c), 4 payload bytes + 4 of frame; checked by tests/test_delta_wire.py. Returns 1 = done, nothing more to wait for: the exit is out, or there is none to send (the transport is not in the stream: idle, searching,
  * connecting, closed, failed; the session is not admitted / in the lobby; or this is called from inside a poll). 0 = still writing: an earlier write is still draining (the exit is
  * queued once it is out) or the exit is going out; call again, then close. The close itself still sends nothing. */
 int opence_transport_leave(opence_transport_t *t);

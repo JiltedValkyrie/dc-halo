@@ -31,9 +31,9 @@ KNOWN_GAPS = {
 }
 ROWS = [
     "B1-golden-tag-44", "B1-layout2-is-not-a-wire", "B1-project-1-is-no-tag", "B1-bad-wire-is-no-tag", "B1-oldest-newer-than-own-is-no-tag",
-    "B1-good-layout1-at-42", "C1-settings-13200-in-lobby", "C7-countdown-read", "C7-countdown-updates", "C11-same-record-keeps-state",
-    "C11-changed-record-revokes", "C14-countdown-while-loading-ignored", "D1-exit-request-written", "D1-close-sends-exit", "D1-leave-before-join-writes-nothing", "D1-leave-waits-for-pending-write", "D1-pending-write-then-exit",
-    "E2-start-refused-on-dedicated", "E2-start-sent-to-player-host", "E2-start-refused-by-rules-byte",
+    "B1-good-layout1-at-42", "C1-settings-13200-in-lobby", "C7-countdown-read", "C7-countdown-updates", "C7-countdown-none-clears", "C11-same-record-keeps-state",
+    "C11-changed-record-revokes", "C14-countdown-while-loading-ignored", "C7-begin-clears-countdown", "D1-exit-request-written", "D1-close-sends-exit", "D1-leave-before-join-writes-nothing", "D1-leave-waits-for-pending-write", "D1-pending-write-then-exit",
+    "E2-start-refused-on-dedicated", "E2-start-sent-to-player-host", "C10-start-each-press", "E2-rules-byte-4-is-not-dedicated",
 ]
 
 
@@ -62,6 +62,7 @@ def build(cls, flags=()):
     (d / "settings44_two.bin").write_bytes(stream(delta_record(2)))
     (d / "countdown8.bin").write_bytes(session.frame(7, struct.pack("!h", 8)))
     (d / "countdown7.bin").write_bytes(session.frame(7, struct.pack("!h", 7)))
+    (d / "countdown_none.bin").write_bytes(session.frame(7, struct.pack("!h", -1)))
     (d / "begin.bin").write_bytes(session.frame(8, struct.pack("!h", 0)))
     (d / "golden_advert_tag.bin").write_bytes(peer.GOLDEN["advert_tag"])
     (d / "golden_advert_project.bin").write_bytes(peer.GOLDEN["advert_project"])

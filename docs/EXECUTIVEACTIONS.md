@@ -1030,3 +1030,37 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Question (Parity 1.3 cond. 1): Cortana's level.c hunks (detail_spread decl, draw_chunk_ranked store, torch constants) add MP text +152 B, data +4 B; no offset.
 - Call: accepted. Junior's combined MP level.o on the same tree: text -4 B, data +4 B (Cortana + Senior hunks together), so the net MP growth from level.c is ~0; MP total stays ~3.6 KB (0.04 %). Campaign net -664 B. VRAM 0, AICA 0.
 - Tracker: F-NM-Z-497.
+
+## 2026-12-03 map_rules[236] == 4 as "dedicated" dropped from the network path (Lead)
+
+- Question (Parity R3): the L4 / E2 clause "map_rules[236] == 4 means dedicated host" has no Chupathingy source (that byte is cooperative_flags, bits 0/1 only; a value 4 never occurs on a Chupathingy host). It is OpenCE-sourced on the network path.
+- Call: DROP it. Networking is Chupathingy only (her order 2026-11-23); where our code follows OpenCE on the network path it is a bug to replace. Dedicated stays sourced from the advertisement flag 0x04 (version 39 and up) and list hosting, both Chupathingy. No DCE/OpenCE-host exception.
+- Owner: Senior (opence_content_min_players, opence_session_dedicated), tests updated, bytes <= 0.
+- Tracker: F-MP-LOBBY-L4, F-MP-START-E2.
+
+## 2026-12-03 Lobby round 2.1 (C7 countdown, C10/L7 START SOONER, tag line, L8 gaps) + fix 3: MP +1,475 B accepted; rules byte [236] (Lead)
+
+- Question (Parity gate): MP resident +1,475 B (menu_net +935, menu_draw +312, menu +72, opence_lobby +88, crossplay_provider +88, opence_session -12, opence_content -8), measured by Senior (sh-elf -O2, release, vs ff0b5307). Campaign +0, VRAM 0, AICA 0. fix 3 (level.c ceiling/FRAMESUM reset): release +0.
+- Call: accepted. MP running total ~3.6 KB + 1.5 KB = ~5.1 KB resident, ~0.06 % of the free heap. Why: the countdown, START SOONER rules and the tag line are what lets her lobby work by Chupathingy's rules.
+- Rules byte [236] in opence_content rules_check / host_owned_values_fit: option (b). Accept bits 0 and 1 (Chupathingy cooperative_flags; a co-op host is not refused as BAD_RULES); "dedicated" for the +1 player machine comes from opence_session_dedicated only. Networking is Chupathingy only.
+- Tracker: F-MP-LOBBY-C7, F-MP-LOBBY-C10, F-MP-HOST-TAG, F-MP-START-E2, F-MP-LOBBY-L4.
+
+## 2026-12-03 C13 interim: join page word GAME OVER accepted without Gouache (Lead)
+
+- Parity note: GAME OVER on the join page is a new visible state (an existing report-title word).
+- Call: accepted as a word-only change, no Gouache (her order of 2026-12-03 skips design checks for the MP fixes). MP +28 B text, campaign 0. Boot check owed: finish a match as guest.
+- Tracker: F-MP-LOBBY-C13-INTERIM.
+- UPDATE: 2.1 MP cost after the [236] option b change is +1,571 B (opence_content +88, was +1,475): accepted the same way; MP running total ~5.2 KB.
+
+## 2026-12-03 Final MP numbers for the lobby round and fixes 3 + 4 (Lead, corrects the two lines above)
+
+- 2.1 (C7, C10/L7, tag line, L8 gaps, D1 log, [236]): +1,407 B, measured by Senior with the mk/mp.mk release flags and -Os (menu_net +935, menu_draw +312, menu +60, opence_lobby +40, crossplay_provider +88, session -20, content -8). Parity measured +1,435 with its flag set (28 B apart). The +1,475 and +1,571 above are superseded; my accept covers +1,407, and +1,435 as the upper figure.
+- Fixes 3 + 4 (once-per-event rows, ceiling/FRAMESUM reset, lazy VRAM dedupe, match-start re-arm): MP +1,124 B (level.o +1,048, opence_lobby.o +76), campaign level.o +0, VRAM/AICA 0: accepted, once Parity passes it.
+- MP running total after this: ~3.6 + 1.4 + 1.1 = ~6.1 KB resident, ~0.07 % of the free heap. Campaign: committed -468 B, plus Cortana's -215 B (pending commit).
+- Tracker: F-MP-ROWS-494, F-MP-LOBBY-C7, F-MP-LOBBY-C10.
+
+## 2026-12-03 Batch 2 MP resident total accepted: this pass +2,531 B, running ~6.2 KB (Lead)
+
+- Parity gate (R1): fix 4 adds MP +1,124 B with no offset; one logged call covers the pass. Release MP flags, measured by Senior: 2.1 +1,407 B, fix 3 +0, fix 4 +1,124 B = +2,531 B this pass. Campaign +0 (Cortana's changes, committed separately in the same commit, are net negative). VRAM 0, AICA 0.
+- Call: accepted. MP running total ~6.2 KB resident (about 0.07 % of the free heap; MP heap after load is megabytes free). Why: these rows and rules are what her multiplayer tests need to show where a match fails.
+- Tracker: F-MP-ROWS-494, F-MP-LOBBY-C7, F-MP-LOBBY-C10.

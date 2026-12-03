@@ -27,13 +27,16 @@
 #define DF_DOWN_DWELL_S 0.25f  /* at most one step down this often (FF_DWELL_S): 1.0 -> 0.5 in 2.5 s of slow frames */
 #define DF_UP_DWELL_S 1.0f     /* at most one step back this often, after FF_UP_S of headroom */
 #define DF_LOAD_GRACE_S 8.0f   /* #496: no step in the first seconds of a level (the first frame primes dwell_s at minus this): the map-start frames are slow for the loads' sake (lazy uploads, cold caches), not for the lamps', and a lamp scale that dips and recovers there reads as the screen darkening and brightening. dwell_s is the only clock it needs: a zero struct stays a reset one, no field */
+#define DF_BACKOFF 2.0f       /* #496: once a step back was followed by a step down (the lamps' return pushed the work over the line again: her "dark, bright, dark" every few seconds), a step back waits FF_UP_S x this of headroom (4 s x 2 = 8 s: the lamps are never down longer than that for it); a level start clears it (dynfade_reset) */
+#define DF_BACKOFF_DECAY_S 30.0f   /* #496: DF_BACKOFF is forgotten after this many seconds of unbroken headroom (fast_s only runs while there is no slow frame, so no step down came), back to 0: a later slow spell is a fresh descent */
 
 typedef struct {
-    unsigned level;            /* 0 .. DF_LEVELS: the decision, k = 1 - level x DF_STEP */
+    unsigned level;           /* 0 .. DF_LEVELS: the decision, k = 1 - level x DF_STEP */
     float cut;                 /* 1 - the k the frame uses: glides to level x DF_STEP (dynfade_step), 0 = k exactly 1 */
     int primed;
     float ema_ms, slow_s, fast_s, dwell_s;
     unsigned steps;            /* steps taken, either way (tests, rows) */
+    int back;                  /* #496: 0 no step back yet, 1 the last step was one back, 2 a step back was followed by a step down (a cycle: the lamps' return slowed the frame again) */
 } dynfade_t;
 
 static inline void dynfade_reset(dynfade_t *d) { memset(d, 0, sizeof(*d)); }
@@ -51,12 +54,15 @@ static inline int dynfade_step(dynfade_t *d, float work_ms, float dt_s) {
     if (d->ema_ms > FF_SLOW_MS) { d->slow_s += dt_s; d->fast_s = 0.0f; }
     else if (FF_BUDGET_MS - d->ema_ms > FF_MARGIN_MS) { d->fast_s += dt_s; d->slow_s = 0.0f; }
     else d->slow_s = d->fast_s = 0.0f;
+    if (d->back == 2 && d->fast_s >= DF_BACKOFF_DECAY_S) d->back = 0;
     if (d->slow_s >= FF_DOWN_S && d->dwell_s >= DF_DOWN_DWELL_S && d->level < DF_LEVELS) {
         d->level++; d->dwell_s = 0.0f; d->steps++;
+        if (d->back == 1) d->back = 2;
         return 1;
     }
-    if (d->fast_s >= FF_UP_S && d->dwell_s >= DF_UP_DWELL_S && d->level) {
+    if (d->fast_s >= (d->back == 2 ? FF_UP_S * DF_BACKOFF : FF_UP_S) && d->dwell_s >= DF_UP_DWELL_S && d->level) {
         d->level--; d->dwell_s = 0.0f; d->steps++;
+        if (!d->back) d->back = 1;
         return -1;
     }
     return 0;

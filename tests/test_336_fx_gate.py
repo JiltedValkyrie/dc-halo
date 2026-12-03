@@ -20,7 +20,8 @@ class Gate(unittest.TestCase):
     def test_the_gate(self):
         h, c = read("src/pvr_fx.h"), read("src/pvr_fx.c")
         self.assertNotIn("SH4DER_FX_VRAM_RESERVE_KB", h + c)
-        self.assertIn("#define SH4DER_FX_RETRY_MS 1000u", h)
+        self.assertNotIn("SH4DER_FX_RETRY_MS", h + c)   # #496 (her order: no retry timer): a wake, not a clock
+        self.assertIn("void sh4der_fx_wake(void);", h)
         self.assertIn("uint32_t level_lazy_left(void);", h)
         fits = body(c, "static int vram_fits(unsigned kb) {")
         self.assertIn("return pvr_mem_available() >= (unsigned long)(kb + SH4DER_FX_VRAM_MARGIN_KB) * 1024ul + lazy;", fits)
@@ -52,9 +53,11 @@ class Gate(unittest.TestCase):
     def test_retry_and_rows(self):
         c = read("src/pvr_fx.c")
         for part, kb in (("bloom", 17), ("shafts", 16)):
-            self.assertIn("|| !fx_retry(&%s_at)) return;" % part, c)
-        self.assertIn("else if (!lens_ok && fx_retry(&grain_at)) {", c)
-        self.assertIn("bloom_at = shafts_at = grain_at = 0;   /* #336: a new load asks at once */", c)
+            self.assertIn("|| !fx_wake) return;", c)
+        self.assertIn("if (grain && !lens_ok && fx_wake) {", c)
+        self.assertIn("fx_wake = 1;   /* #336: a new load asks at once */", c)
+        self.assertNotIn("fx_retry", c)
+        self.assertNotIn("timer_ms_gettime64", body(c, "static int vram_fits(unsigned kb) {"))
         for row in ("SH4DER FX: BLOOM / RAYS on, 17 KB, VRAM %lu KB free, lazy %lu KB to come", "SH4DER FX: SH4FTS on, 16 KB, VRAM %lu KB free, lazy %lu KB to come",
                     "SH4DER FX: GRAIN on, 8 KB, VRAM %lu KB free, lazy %lu KB to come"):
             self.assertIn(row, c)   # the boot proof: one row when a part starts

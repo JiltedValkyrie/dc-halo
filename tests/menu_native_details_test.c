@@ -28,6 +28,14 @@ int main(void) {
     CHECK(menu_native_host_tag(CP_HOST_NONE) == MENU_HOST_TAG_NONE);
     CHECK(menu_native_host_tag(CP_HOST_OTHER) == MENU_HOST_TAG_NONE);
     CHECK(menu_native_host_tag(200) == MENU_HOST_TAG_NONE);
+    /* C7: the countdown line (packet 7 seconds, -1 none: a pause sends -1; a stop sends nothing, so 2 s without one clears it) */
+    CHECK(menu_native_starts_in(-1, 0, 0) == 0);
+    CHECK(menu_native_starts_in(0, 0, 0) == 0);
+    CHECK(menu_native_starts_in(30, 1000, 1000) == 30);
+    CHECK(menu_native_starts_in(30, 1000, 3000) == 30);
+    CHECK(menu_native_starts_in(30, 1000, 3001) == 0);
+    CHECK(menu_native_starts_in(5, 0xFFFFFF00u, 0x100u) == 5);   /* the clock wraps: age 512 ms */
+    CHECK(menu_native_starts_in(300, 0, 0) == 255);
     printf("menu_native_details: %d failures\n", failures);
     return failures != 0;
 }

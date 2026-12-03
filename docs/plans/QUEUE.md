@@ -9,7 +9,7 @@ One ordered queue. Lead owns it. Sessions work ONLY the item they own, in order.
 | # | Owner | Item | State | Gate |
 |---|---|---|---|---|
 | 1.1 | Senior | MP_CRUMB no-op in opence_level_tick.inc, Parity notes (menu_room_copy bound, comments, room-name failed state), size lines on the final tree, test_opence_level_tick | BACK, fixing | Parity PASS |
-| 1.2 | Junior | D1/D4/ADVERT: POC timeout test, mk/mp.mk pin, XPROUTE casts, counter test; RESTORE the held L8 lang rows + 7 translations + 3 notes from J:\dceuild\junior\l8_hold (her order: no patch left out; b33 does the full MP rebake); L8 row to the tree; measure Cortana's hunks alone (campaign gate) | fixing | Parity PASS |
+| 1.2 | Junior | D1/D4/ADVERT: POC timeout test, mk/mp.mk pin, XPROUTE casts, counter test; RESTORE the held L8 lang rows + 7 translations + 3 notes from the scratch hold folder (her order: no patch left out; b33 does the full MP rebake); L8 row to the tree; measure Cortana's hunks alone (campaign gate) | fixing | Parity PASS |
 | 1.3 | Cortana | #496 calm + rows, #497 z + azimuth, BEST 3 gone, b40 dot3 azimuth: shares level.c with 1.1, so Parity reviews it in the same batch | Parity workflow running | Parity PASS, campaign net <= 0 |
 | 1.4 | Lead | commit by file list (Senior list + join_reasons.h, menu_room.h, tests), targeted tests, HALO_BUILD 33, recycle assets_build/disc_mp, build MP-only b33-mp0.77-PARITYTEST, BUILDS row, push to staging only on her order | waits 1.1-1.3 | all PASS |
 | 1.5 | her | boot b33 on console + Flycast (DCNet off both, join by LAN IP:5150), send logs | owed | |
@@ -20,7 +20,7 @@ One ordered queue. Lead owns it. Sessions work ONLY the item they own, in order.
 2.2 Senior: #494 fix 3 (reset ceiling/prof statics at match start, FRAMESUM underflow prof_gp_tick_last), fix 4 (once-per-event rows), hang diagnosis from her b33 logs.
 2.3 Junior: C8 scripted dedicated lobby test, remaining lane items, #496 log checks.
 2.4 Parity: review each, in order. Lead: build b34 MP-only.
-2.5 Rest of the Delta rows (plan J:\dce\build\net489\PLAN_FOR_LEAD.md); Delta Peer after release (needs Chupathingy answers: platform number, joins_locked/ping fields: her action).
+2.5 Rest of the Delta rows (plan in the net489 scratch folder); Delta Peer after release (needs Chupathingy answers: platform number, joins_locked/ping fields: her action).
 
 ## Batch 3: graphics fixes (one campaign image, after batch 2 is in or in parallel by other sessions only if Parity has no MP review waiting)
 
@@ -37,4 +37,12 @@ One ordered queue. Lead owns it. Sessions work ONLY the item they own, in order.
 C3 variant name, Delta Peer, Gouache/Cortana design checks (her order: skipped for MP fixes), per-map lang digest for bake_reuse.
 
 ## Her open items
-J:\dev\null (21 KB stray file outside the repo): recycle yes/no. Flycast DCNet off + LAN IP test.
+A 21 KB stray file named null in the dev root (outside the repo): recycle yes/no. Flycast DCNet off + LAN IP test.
+
+## Added after the queue was made
+
+- 3.4 (#496 related, S2): The Library campaign freeze 30-60 s with ONE Flycast open (her report 2026-12-03). Cause unknown; ruled out: two Flycast copies, game-loop frame (no Hitch row). Evidence comes with the image (t N ms column, hang watch). Owner Cortana, Senior reviews the blocking-disc-read side.
+- 3.5 (S3, Midship): energy bridge to the top of the chandelier looks missing (her report 2026-12-03). Scholar found it (#499): plain Midship staged, platform crate + mid_pillar missing, crate collision skipped; fix = stage --objects variant + multi-node collision, +~156 KB MP resident (needs Parity number + her yes). Senior, after batch 2.
+- Parked (her item): New Mombasa map LOD / perf / removal work. She will bring the list herself later; nothing to do until then. Read docs/plans/PERF_PLAN.md first when it starts.
+- 3.6 (#499, her order 2026-12-03: "We cannot have invisible/unsounded lifts"): Midship gravity lifts need a visible effect AND a sound. Scholar researches canon + the cheapest resident reuse (read-only, now); Senior codes after batch 2 with numbers (KB RAM/VRAM/audio chip; reuse a resident asset, no new load), Parity reviews. Folds into 3.5 (platform crate / pillars).
+- 3.6 PLAN (Scholar research 2026-12-03, Lead call): look = blue-white pad glow + 2-3 stacked additive halos on the beam column (shield-charge rings + soft flares, draw_lift_halos pattern, level.c:~23472); sound = resident plasma_projectile loop (13,153 B, 0 new) pitched down ~0.6-0.7, volume by distance, entry cue teleporter_activate (7,536 B). No new load. Senior codes after batch 2 with fill/ms numbers, Parity reviews. The staged --objects route (new mesh + shaders) stays the alternative for the platform crate (3.5) only.

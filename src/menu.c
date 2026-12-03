@@ -2531,6 +2531,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (rows > 1 && (movement & (INPUT_UP|INPUT_DOWN))) { m->mp_host_row = (uint8_t)((m->mp_host_row + ((movement & INPUT_DOWN) ? 1 : rows - 1)) % rows); return MENU_MOVE; }
         if (!(pressed & INPUT_ACCEPT)) return MENU_SILENT;
         if (rows > 1 && m->mp_host_row == 0) {   /* the toggle: faint (refused) until this console's own file check is done */
+            if (menu_mp_crossplay_on(m)) {   /* C10/L7: a PC player host's START SOONER, faint until pressable; each press asks once */
+                if (!(m->mp_net.can_start & 2) || !menu_net_start_sooner || !menu_net_start_sooner()) return MENU_SILENT;
+                return MENU_ACCEPT;
+            }
             if (!menu_net_ready_toggle || !menu_net_ready_toggle(m)) return MENU_SILENT;
             m->dirty = 1;
             return MENU_ACCEPT;

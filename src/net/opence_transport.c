@@ -16,9 +16,9 @@
 #include <time.h>
 #endif
 
-/* All wire offsets below: OpenCE 899219cc source/networking/network_messages.c,
- * network_game_manager.h, network_client_manager.c:2730-2910 and
- * network_server_message_handler.c:1727-1795. Search fields use data_encode -2;
+/* All wire offsets below: Chupathingy (pin 93e5a61c) source/networking/network_messages.c,
+ * network_game_manager.h, network_client_manager.c:2902-2990 (add_advertised_game), :3205-3300 (idle_searching), :3376 (send_join_request) and
+ * network_server_message_handler.c:2119-2200 (the advertisement answer). Search fields use data_encode -2;
  * advertisement is the native 276 B little-endian struct inside codec v1.
  */
 static unsigned be16(const uint8_t *p) { return (unsigned)p[0] << 8 | p[1]; }
@@ -95,7 +95,7 @@ static int advertisement(opence_transport_t *t, const uint8_t *p, unsigned n) {
     if (n != 280 || be16(p) != (280u << 4 | 12u) || p[2] != 1 || p[279] != 2 ||
         memcmp(p + 3, t->nonce, 8)) return 0;
     const uint8_t *a = p + 3;
-    if (le16(a + 54) != 2 || /* the nonce proves the answer; a forwarded port may differ (OpenCE network_client_manager.c:775-800) */
+    if (le16(a + 54) != 2 || /* the nonce proves the answer; a forwarded port may differ (Chupathingy network_client_message_handler.c:828-905, handle_message_server_game_advertise) */
         !(a[92] & 1) ||
         (a[92] & ~7u) || !(le16(a + 258) & 2) ||
         (le16(a + 248) != 0 && le16(a + 248) != 2) ||

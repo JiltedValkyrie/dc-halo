@@ -71,6 +71,9 @@ int opence_lobby_poll(opence_lobby_t *l) {
 void opence_lobby_end(opence_lobby_t *l) { ++ends; l->phase = OPENCE_LOBBY_CLOSED; net_link_close(); }
 int opence_lobby_probe_current(const opence_lobby_t *l) { (void)l; return 0; }
 void opence_lobby_probe_detach(opence_lobby_t *l) { (void)l; }
+/* the lobby page's session reads (menu_net.c native_tick: the XPLOBBY details row, C10/L7 START SOONER): no session runs in this harness */
+unsigned opence_content_min_players(const opence_session_t *s) { (void)s; return 2u; }
+int opence_transport_request(opence_transport_t *t, unsigned request) { (void)t; (void)request; return 0; }
 
 /* The public list's platform: one pinned official server on the disc; the fetch fails as on the console. The worker runs
  * inline (the host provider test runs the real threads). */
@@ -102,7 +105,7 @@ size_t crossplay_platform_pins(char *out, size_t cap) {
 int crossplay_platform_seed(void *c, uint8_t out[64], uint32_t *utc) { (void)c; memset(out, 1, 64); *utc = 1; return 0; }
 /* The list: the pinned server, listed (a pin only marks a listed row since 2026-11-19; the list down is an error page, tested by the provider's own test). */
 int crossplay_platform_get(const crossplay_fetch_t *f, crossplay_fetch_stats_t *s) {
-    static const char list[] = "warthog-list 1 1\n" PIN_INV "\tHalo Dreamcast\thangemhigh\t2\tSlayer\t0\t2\t42\tNA\topen\n" "end\n";
+    static const char list[] = "warthog-list 1 1\n" PIN_INV "\tHalo Dreamcast\thangemhigh\t2\tSlayer\t0\t2\t42\tNA\topen\tlinux\tdedicated\tdelta\n" "end\n";   /* #493: fields 11-13 platform, hosting, protocol */
     (void)s;
     if (fetch_error) return fetch_error;
     return f->sink(f->sink_user, list, sizeof list - 1u) ? DB_ERR_PROTOCOL : DB_ERR_NONE;
@@ -126,6 +129,7 @@ static void open_list(menu_t *m) {
     for (int i = 0; i < 8 && xv()->state == DB_LOADING; i++) tick(m);
     CHECK(xv()->state == DB_READY && !xv()->feed_down && xv()->count == 1);
     CHECK(xv()->rows[0].official && xv()->rows[0].joinable);   /* the listed server, marked by the pin */
+    CHECK(menu_xp_row_host_tag(0) == MENU_HOST_TAG_DEDICATED && menu_xp_row_host_tag(1) == MENU_HOST_TAG_NONE);   /* #493: the details pane's tag; past the rows none */
     m->mp_row = 1;   /* the cursor on the pinned row, as the player had it */
 }
 static void back_out(menu_t *m) {

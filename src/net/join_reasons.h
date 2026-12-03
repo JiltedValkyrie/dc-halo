@@ -3,7 +3,7 @@
  * Codes 0..6: Chupathingy source/networking/network_game_protocol.h (0 version too old, 1 too new, 2 bad join token, 3 bad password, 4 game is full,
  * 5 game is closed, 6 blacklisted machine; 7 is a name refused). Codes 8..13: an OpenCE dedicated server of network version 40 / 41, port/linux/game/
  * network_client_manager.c network_game_client_opence_refusal (8, 9 VPN; 10, 11, 12 Discord link; 13 address full). The sentences are
- * port/linux/include/halo_join_reasons.h JOIN_REASON_* (pin 69d7c1f3); they sit as literals in menu_draw.c (the language tool extracts them there).
+ * port/linux/include/halo_join_reasons.h JOIN_REASON_* (read at pin 93e5a61c; the Discord sentence there ends "with OpenCE", ours omits those words); they sit as literals in menu_draw.c (the language tool extracts them there).
  * Network rule: Chupathingy only, OpenCE is not consulted. */
 #ifndef DCE_JOIN_REASONS_H
 #define DCE_JOIN_REASONS_H

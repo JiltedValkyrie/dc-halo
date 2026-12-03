@@ -15,6 +15,12 @@ static int data_job, data_ticks, data_fail, cancelled, transport_stage, player_r
 static int reject_host, fail_transport;
 #ifdef OPENCE_PROBE_TEST
 static int ready_requests, ready_count, block_ready, block_loaded, game_packet;
+static int start_requests, hold_begin, countdown_send;   /* C10/L7: START packets asked; hold the host's BEGIN while set (a press never begins the game); C7: send one packet 7 of countdown_value seconds */
+static int16_t countdown_value;
+static int dedicated_host, lone_roster, early_begin, begin_sent;   /* C8: the advertisement says dedicated; the roster is this console alone; the host's BEGIN comes before the precache; BEGIN packets sent */
+static int precache_requests, precache_players, loaded_requests;   /* C8: PRECACHE packets asked and the roster they were asked with; CLIENT_LOADED packets */
+static uint8_t *lone_wire;
+static size_t lone_size;
 static int32_t ready_tick;
 #endif
 static uint32_t now, generation;
@@ -84,6 +90,9 @@ int opence_transport_start(opence_transport_t *t,uint32_t ip,uint16_t port,
     uint8_t request[350];CHECK(opence_session_prepare(t->session,OPENCE_REQUEST_JOIN,request,sizeof request)>0);
     CHECK(opence_session_sent(t->session));
     t->connection_generation=gen;t->phase=OPENCE_TRANSPORT_STREAM;transport_stage=0;
+#ifdef OPENCE_PROBE_TEST
+    if(dedicated_host)t->session->host_dedicated|=1u;   /* C8: what the advertisement's flag 0x04 sets (opence_transport.c) */
+#endif
     return 1;
 }
 static void feed(opence_transport_t *t, const uint8_t *p,size_t n,
@@ -104,11 +113,22 @@ int opence_transport_poll(opence_transport_t *t,opence_transport_callback_t fn,v
         if(reject_host){ const uint8_t wire[]={0,0x6c,1,0,2,5};feed(t,wire,sizeof wire,fn,ctx);return 1; }
         feed(t,initial_wire,initial_size,fn,ctx);transport_stage=1;
     } else if(transport_stage==1 && t->session->player_requested) {
-        feed(t,players_wire,players_size,fn,ctx);transport_stage=2;
+#ifdef OPENCE_PROBE_TEST
+        if(lone_roster)feed(t,lone_wire,lone_size,fn,ctx);   /* C8: a dedicated server's roster is this console alone */
+        else feed(t,players_wire,players_size,fn,ctx);
+        if(early_begin){const uint8_t begin[]={0,0x6c,1,0,0,8};feed(t,begin,sizeof begin,fn,ctx);transport_stage=3;++begin_sent;}   /* C8: the game already runs: BEGIN right behind the roster, before any PRECACHE */
+#else
+        feed(t,players_wire,players_size,fn,ctx);
+#endif
+        transport_stage=2;
     }
 #ifdef OPENCE_PROBE_TEST
-    else if(transport_stage==2 && t->session->precached) {
-        const uint8_t begin[]={0,0x6c,1,0,0,8};feed(t,begin,sizeof begin,fn,ctx);transport_stage=3;
+    else if(transport_stage==2 && countdown_send) {   /* C7: the host's packet 7 (seconds, -1 none) */
+        const uint16_t s=(uint16_t)countdown_value;const uint8_t cd[]={0,0x6c,1,(uint8_t)(s>>8),(uint8_t)s,7};
+        feed(t,cd,sizeof cd,fn,ctx);countdown_send=0;
+    }
+    else if(transport_stage==2 && t->session->precached && !hold_begin) {   /* C10/L7: the host begins on its own count, never on a START of ours */
+        const uint8_t begin[]={0,0x6c,1,0,0,8};feed(t,begin,sizeof begin,fn,ctx);transport_stage=3;++begin_sent;
     }
     if(game_packet) {
         const uint8_t message[]={0,0x4c,1,(uint8_t)game_packet};
@@ -130,6 +150,9 @@ int opence_transport_request(opence_transport_t *t,unsigned req) {
 #endif
     uint8_t request[350];CHECK(opence_session_prepare(t->session,req,request,sizeof request)>0);
 #ifdef OPENCE_PROBE_TEST
+    if(req==OPENCE_REQUEST_PRECACHE){++precache_requests;precache_players=t->session->player_count;}   /* C8 */
+    if(req==OPENCE_REQUEST_LOADED)++loaded_requests;
+    if(req==OPENCE_REQUEST_START){CHECK(request[5]==17 && request[3]==0 && request[4]==1);++start_requests;}   /* packet 17, event 1 (faster) */
 #endif
     CHECK(opence_session_sent(t->session));++player_requests;return 1;
 }

@@ -115,7 +115,7 @@ class PvrFx(unittest.TestCase):
         c = read("src/pvr_fx.c")
         self.assertIn("the frame read is black (an emulator?)", c)           # #277: idle, one row
         self.assertIn("SH4DER FX: BLOOM / RAYS need 17 + %u KB over the lazy %lu KB, %lu KB free: idle, asks again", c)   # refused: one row, idle
-        self.assertIn("if (fx->bloom_ok || !fx_retry(&bloom_at)) return;", c)    # #336: asks again every SH4DER_FX_RETRY_MS
+        self.assertIn("if (fx->bloom_ok || !fx_wake) return;", c)    # #336 / #496: asks again on a wake, no timer
         self.assertIn("if (sum < (SH4DER_FRAME_GRID_X * SH4DER_FRAME_GRID_Y) / 8u) {", c)   # the black-frame guard stays (the luma sum, no histogram)
 
     def test_sh4fts(self):

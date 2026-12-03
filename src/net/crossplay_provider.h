@@ -39,6 +39,7 @@ void crossplay_provider_release(void); /* as cancel, but the link stays up for a
  * word, and REFRESH or B work as on any failed list. The link stays as release left it; B (cancel) closes it. */
 void crossplay_provider_fail(int error);
 uint32_t crossplay_provider_requests(void); /* fetches started since boot */
+uint8_t crossplay_provider_hosting(unsigned row); /* the page row's CP_HOST_*, CP_HOST_NONE when the list does not say */
 
 /* Platform seam: KOS in crossplay_provider_kos.c, a mock in the host test. */
 enum { CROSSPLAY_LINK_DOWN, CROSSPLAY_LINK_OPENING, CROSSPLAY_LINK_UP, CROSSPLAY_LINK_FAILED };

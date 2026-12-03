@@ -29,6 +29,22 @@ class FxCalm(unittest.TestCase):
         self.assertIn("if (vig_pvr_set) vig_pvr_draw(fade); }", FX)
         self.assertIn("if (row_grain && lens_ok && fade_f >= 1.0f) sh4der_lens_grain(lens_frame++, w, h);", FX)
 
+    def test_wake_not_timer(self):   # her order 2026-12-03: "get rid of that retry thing": a pending part asks on a wake, never on a clock
+        header = (ROOT / "src" / "pvr_fx.h").read_text(encoding="utf-8", errors="replace")
+        level = (ROOT / "src" / "level.c").read_text(encoding="utf-8", errors="replace").replace(chr(13) + chr(10), chr(10))
+        self.assertNotIn("RETRY", header + FX)
+        self.assertIn("static uint8_t fx_wake = 1;", FX)
+        self.assertIn("void sh4der_fx_wake(void) { fx_wake = 1; }", FX)
+        self.assertIn("    fx_wake = 0;   /* every pending part has asked once for this state */", FX)   # after the three want_ calls
+        draw = FX[FX.index("void sh4der_fx_draw("):]
+        self.assertLess(draw.index("want_lens(row_vig, row_grain);"), draw.index("fx_wake = 0;"))
+        for source in ("void sh4der_fx_set(int bloom", "void sh4der_fx_set_lens(", "void sh4der_fx_forget(void) {"):
+            at = FX.index(source)
+            self.assertIn("fx_wake = 1;", FX[at:FX.index(chr(10) + "}", at) if source.endswith("{") else at + 700])   # a row change, a load
+        self.assertIn("#if PVR_FX_SUBSET" + chr(10) + "        if (!loading_textures) sh4der_fx_wake();", level)   # a lazy texture landed or failed in play
+        self.assertEqual(level.count("pause_active=0;stats_previous_end=0;stats_valid=0;" + chr(10) + "#if PVR_FX_SUBSET" + chr(10) + "    sh4der_fx_wake();"), 2)   # both pause exits: the pause fonts are freed, a pending part asks once
+        self.assertIn("pvr_mem_free(t->mem);" + chr(10) + "#if PVR_FX_SUBSET" + chr(10) + "    sh4der_fx_wake();", level)   # tex_vram_free: any texture's VRAM going wakes a refused part
+
     def test_fade_argb_maths(self):
         def fade_argb(argb, f):   # the C helper, in Python
             out = argb & 0xff000000

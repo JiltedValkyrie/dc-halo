@@ -48,6 +48,15 @@ class JoinReasons(unittest.TestCase):
         self.assertIn("join_reason_native(native->rejection)", net)
         self.assertIn('#include "join_reasons.h"', net)
 
+    def test_each_refusal_logs_and_codes_past_255_stay_generic(self):
+        """L8 gaps (Senior read, 2026-12-03): the XPFAIL row prints again for another refusal code (its once-guard keys the code too), and the
+        int16 code is clamped at the lobby copy, so 256 never reads as 0 (VERSION) nor 259 as 3 (PASSWORD)."""
+        net = (ROOT / "src/net/menu_net.c").read_text(encoding="utf-8")
+        self.assertIn("native->failure << 8 | native->rejection", net)
+        lobby = (ROOT / "src/net/opence_lobby.c").read_text(encoding="utf-8")
+        self.assertNotIn("l->rejection = (uint8_t)l->session.rejection_reason;", lobby)
+        self.assertEqual(lobby.count("l->session.rejection_reason > 255 ? 255"), 4)
+
     def test_language_rows(self):
         en = {r["text"] for r in json.loads((ROOT / "src/lang_en.json").read_text(encoding="utf-8"))["strings"]}
         for text in list(SENTENCES.values()):

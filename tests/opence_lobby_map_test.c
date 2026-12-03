@@ -11,6 +11,7 @@
 static int checks,failures,opens,link_state=NET_L_DOWN,job=-1,job_ticks,job_fail,cancelled,polls,begun;
 static opence_verified_content_t *job_out;
 static const char *host_map;
+static int precache_ok;static unsigned precache_calls,precache_reqs,precache_rev;   /* T2: the content check's answer, calls and the revision asked; PRECACHE packets sent */
 int net_link_state(void){return link_state;}
 static int closes;
 void net_link_close(void){closes++;link_state=NET_L_DOWN;}
@@ -43,7 +44,7 @@ void opence_transport_close(opence_transport_t *t){(void)t;++tclose;}
 int opence_transport_leave(opence_transport_t *t){(void)t;++leave_calls;if(leave_stuck)return 0;if(leave_pending>0){--leave_pending;return 0;}return 1;}
 int opence_transport_start(opence_transport_t *t,uint32_t ip,uint16_t port,uint16_t local,const uint8_t nonce[8],uint32_t generation){
     (void)ip;(void)port;(void)local;(void)nonce;t->connection_generation=generation;return 1;}
-int opence_transport_request(opence_transport_t *t,unsigned req){if(req==OPENCE_REQUEST_PLAYER)t->session->player_requested=1;return 1;}
+int opence_transport_request(opence_transport_t *t,unsigned req){if(req==OPENCE_REQUEST_PLAYER)t->session->player_requested=1;if(req==OPENCE_REQUEST_PRECACHE)++precache_reqs;return 1;}
 static opence_transport_callback_t event_callback;
 static void *event_context;
 static unsigned postgame_calls;
@@ -59,7 +60,12 @@ int opence_transport_poll(opence_transport_t *t,opence_transport_callback_t fn,v
     }
     return 0;
 }
-int opence_session_precache_complete(opence_session_t *s,uint32_t r,unsigned c){(void)s;(void)r;(void)c;return 0;}
+int opence_session_precache_complete(opence_session_t *s,uint32_t r,unsigned c){
+    (void)c;++precache_calls;precache_rev=r;
+    if(!precache_ok)return 0;
+    if(s->phase==OPENCE_LOADING && s->late_begin)s->precached=1;   /* as opence_session.c: a late begin sends no PRECACHE, the check itself marks it */
+    return 1;
+}
 int opence_session_load_complete(opence_session_t *s,uint32_t r){(void)s;(void)r;return 0;}
 int opence_transport_reliable(opence_transport_t *t,const void *b,size_t n){(void)t;(void)b;return (int)n;}
 int opence_world_take(opence_world_t *w,const void *f,size_t n,enum opence_dist_transport d){(void)w;(void)f;(void)n;(void)d;return 0;}
@@ -190,6 +196,34 @@ int main(void){
     now_ms+=1;opence_lobby_poll(&l);CHECK(tclose==1 && closes==1);
     { const int calls=leave_calls;opence_lobby_poll(&l);now_ms+=500;opence_lobby_poll(&l);CHECK(leave_calls==calls && tclose==1); }
     leave_stuck=0;leave_pending=0;
+
+    /* T2 (F-MP-LOBBY-C8-TEST): the late begin on the POC body's probe_poll (the body a crossplay image runs; the probe lobby test builds the legacy one). The host's
+     * game already runs (BEGIN before this console precached): the content check completes in LOADING (opence_session_precache_complete marks precached), and no
+     * PRECACHE goes out. In the lobby the same check ends in one PRECACHE; outside a late begin nothing is asked. */
+    {   static opence_world_t w2;
+        run("levels\\test\\hangemhigh\\hangemhigh");
+        for(int k=0;k<3 && !l.data_pending;k++)opence_lobby_poll(&l);
+        while(l.data_pending)opence_lobby_poll(&l);
+        opence_lobby_poll(&l);
+        CHECK(l.phase==OPENCE_LOBBY_SESSION && !l.failure && l.verified);
+        memset(&w2,0,sizeof w2);w2.active=1;l.world=&w2;l.probe_taken=1;l.probe_valid=1;   /* the ticket stage is done: the world borrowed, as the probe test above */
+        l.session.revision=1;l.probe_ticket.revision=1;w2.ticket=l.probe_ticket;l.session.loaded_revision=0;precache_ok=1;
+        l.session.phase=OPENCE_LOADING;l.session.late_begin=1;l.session.precached=0;precache_calls=precache_reqs=0;
+        opence_lobby_poll(&l);
+        CHECK(precache_calls==1 && precache_rev==1 && l.session.precached && !precache_reqs && !l.failure);   /* late: completed in LOADING, no PRECACHE */
+        precache_calls=0;opence_lobby_poll(&l);
+        CHECK(!precache_calls && !precache_reqs);   /* already precached: not asked again */
+        l.session.precached=0;precache_ok=0;
+        opence_lobby_poll(&l);
+        CHECK(precache_calls==1 && !l.session.precached && !precache_reqs);   /* the check not ready yet: waits, sends nothing */
+        l.session.late_begin=0;precache_calls=0;
+        opence_lobby_poll(&l);
+        CHECK(!precache_calls && !precache_reqs);   /* LOADING without a late begin: the lobby's PRECACHE time is past */
+        l.session.phase=OPENCE_LOBBY;l.session.late_begin=0;l.session.precached=0;precache_ok=1;
+        opence_lobby_poll(&l);
+        CHECK(precache_calls==1 && precache_reqs==1 && !l.failure);   /* the lobby: one PRECACHE */
+        l.world=NULL;l.probe_taken=0;precache_ok=0;
+    }
 
     /* F-XP-POSTGAME-EXIT (hardware 11-09, official TEST 2, modem): the report is up and the server starts its next game; this client refuses the
      * next round's settings (opence_session.c settings_fragment: STATE) and the transport ends SESSION. The match was decided, so the lobby closes

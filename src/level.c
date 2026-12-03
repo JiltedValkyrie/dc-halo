@@ -807,6 +807,10 @@ typedef struct {
     uint32_t fail_free;   /* tried and failed: pvr_mem_available() then; texture_for_scope retries once more VRAM is free */
     tex_share_t sh;       /* upload once (tex_dedup.h): an owner's byte hash and borrower count, or the owner this row borrows. In the row's tail padding: RAM 0 */
     uint8_t world;        /* a BSP material's base map (a floor, wall or ceiling): the pre-bake shrink (fit_props_only) never takes it. Tail padding: RAM 0 */
+#if DCE_MULTIPLAYER
+    uint8_t said;         /* #494 fix 4, rows once per tag: 1 its VRAM lazy row this load (the rows are calloc'd a load), 2 its read UPFAIL until it uploads. Tail padding: RAM 0.
+                           * MULTIPLAYER only: the campaign keeps the 64-row cap (its text stays +0 B) */
+#endif
 } gpu_texture;
 /* The rows array is calloc / realloc'd (8 B aligned on KOS), as the 256 B rows were: detail_mul2 sits where op did, at the row's start, and every row keeps a 32 B
  * stride, so the inline header's address modulo 32 is what the old op header's was. */
@@ -2116,6 +2120,8 @@ static size_t vram_pool;   /* texture pool after pvr_init (level_pvr_start): the
 static unsigned upload_fail_logged;   /* failed uploads printed since the last load_assets (UPLOAD_FAIL_LOG) */
 #define UPLOAD_FAIL_LOG 16
 static uint32_t resource_peak_audio;
+static unsigned anim_fail_logged;   /* load_graph: ANIM graph rows (ANIM_FAIL_LOG); re-armed at each match pass (mp_match_rows_rearm, #494 fix 4) */
+static uint8_t tex_hdr_logged;   /* make_headers: its slab row, once; re-armed at each match pass */
 static frame_profile_t frame_profile;
 static void sample_resource_peaks(void);
 /* PROFILE_JOB_ALWAYS: the mark whose bucket the game reads (FP_OVERLAY: frame_work / FRAME PACE take the overlay out of the frame); it is not a statistic, PERF_MARKS does not touch it. */
@@ -2613,6 +2619,9 @@ static uint32_t pvr_format(const pak_texture *e) {
 /* A row's VRAM goes (upload once): a borrower frees nothing, an owner with borrowers hands its VRAM to the first one (tex_share_release); the caller clears t->mem. */
 static void tex_vram_free(gpu_texture *t) {
     if (tex_share_release(&textures[0].sh, sizeof(gpu_texture), entry_count, (uint32_t)(t - textures))) pvr_mem_free(t->mem);
+#if PVR_FX_SUBSET
+    sh4der_fx_wake();   /* #496: a texture's VRAM went (a release or an eviction): a pending effect part asks its VRAM gate once */
+#endif
 }
 /* A row's headers: built on the stack, stored in its slot. No RAM for a slab chunk frees the upload, so the caller sees a failed one (t->mem NULL). */
 static void make_headers(gpu_texture *t, const pak_texture *e) {
@@ -2621,8 +2630,7 @@ static void make_headers(gpu_texture *t, const pak_texture *e) {
     w.mem = t->mem;
     make_headers_work(&w, e);
     if (!texhdr_store(t, &w)) {
-        static uint8_t logged;
-        if (!logged) { logged = 1; printf("Texture headers: no RAM for a slab chunk (%u B), upload dropped\n", (unsigned)(TEXHDR_CHUNK * sizeof(texhdr_t))); }
+        if (!tex_hdr_logged) { tex_hdr_logged = 1; printf("Texture headers: no RAM for a slab chunk (%u B), upload dropped\n", (unsigned)(TEXHDR_CHUNK * sizeof(texhdr_t))); }
         tex_vram_free(t);
         t->mem = NULL;
     }
@@ -2814,6 +2822,31 @@ static void mp_vram_min_sample(void) {
 static void mp_vram_min_end(void) {
     if (mp_vram_min_kb != 0xffffffffu)
         printf("MULTIPLAYER VRAM min free %lu KB over %lu s\n", (unsigned long)mp_vram_min_kb, (unsigned long)(((uint32_t)timer_ms_gettime64() - mp_vram_t0_ms + 500u) / 1000u));
+}
+/* #494 fix 4 (Lead 2026-12-03): a match's start in three once-a-match rows (MATCHF1 the first frame after the load, MATCHF2 the first frame that drew triangles, MATCHF3 the
+ * first simulation tick), and ZERODRAW, an error row once a match when MPM_ZERO_FRAMES frames in a row drew nothing (b32 console A: TRSPLIT all zero a whole third join). Armed by
+ * mp_match_rows_rearm at each match pass; release prints them (one-line summaries and an error row). */
+#define MPM_ZERO_FRAMES 60u
+static size_t sys_free_ram(void);
+static uint32_t mpm_t0_ms, mpm_tick0;
+static uint16_t mpm_frames, mpm_zero;
+static uint8_t mpm_step = 4u, mpm_zero_said;   /* 4: not armed (campaign, menus) */
+static void mp_match_frame(uint32_t tris, uint32_t drawn_chunks) {
+    if (mpm_step > 3u) return;
+    const uint32_t ms = (uint32_t)timer_ms_gettime64() - mpm_t0_ms;
+    if (mpm_frames < 0xffffu) mpm_frames++;
+    if (mpm_step == 0u) {
+        mpm_step = 1u;
+        printf("MATCHF1 load done %lu ms: %lu KB RAM free, %lu KB VRAM free\n", (unsigned long)ms, (unsigned long)(sys_free_ram() / 1024), (unsigned long)(vram_free_now() / 1024u));
+    }
+    if (mpm_step == 1u && tris) { mpm_step = 2u; printf("MATCHF2 first drawn frame %u at %lu ms: %lu tris, %lu chunks\n", (unsigned)mpm_frames, (unsigned long)ms, (unsigned long)tris, (unsigned long)drawn_chunks); }
+    if (mpm_step == 2u && gameplay.tick != mpm_tick0) { mpm_step = 3u; printf("MATCHF3 first tick %lu at %lu ms\n", (unsigned long)gameplay.tick, (unsigned long)ms); }
+    if (tris) mpm_zero = 0;
+    else if (++mpm_zero >= MPM_ZERO_FRAMES && !mpm_zero_said) {
+        mpm_zero_said = 1;
+        printf("ZERODRAW %u frames drew nothing: frame %u, %lu ms, chunks %lu, step %u, tick %lu\n", (unsigned)mpm_zero, (unsigned)mpm_frames, (unsigned long)ms,
+               (unsigned long)drawn_chunks, (unsigned)mpm_step, (unsigned long)gameplay.tick);
+    }
 }
 /* F-MP-SAIRA (Lead call 11-05, her words: Saira on the names, the carnage report and the scoreboard; the top-left help keeps the Halo font): dossier_fonts.pak's three atlases
  * (32 KB VRAM, menu_sink_hud.c) once a match, at its first frame after the world's textures, gated as the pause (free >= 448 + 32 KB, else the Halo fonts and one row);
@@ -3252,6 +3285,7 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
         if (loading_textures) load_kind_add(LOAD_KIND_TEXTURES, entries[entry].tag, t0, entries[entry].size);   /* F141 */
         prof_uploads++;
 #if DCE_MULTIPLAYER
+        if (t->mem) t->said &= (uint8_t)~2u;   /* uploaded: a later read failure is a new event */
         if (t->mem && t->read_fails) {
             t->read_fails = 0;
 #if defined(MP_UPLOAD_LOG) && MP_UPLOAD_LOG
@@ -3260,10 +3294,20 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
         }
 #endif
         if (t->mem) make_headers(t, &entries[entry]);   /* F-BITMAP-HDR-LAZY: no RAM for a header slot drops the upload (t->mem NULL): the failed path below */
+#if PVR_FX_SUBSET
+        if (!loading_textures) sh4der_fx_wake();   /* #496: a lazy texture landed or failed in play: the lazy bytes to come changed, a pending effect part asks its VRAM gate once (no timer) */
+#endif
         if (t->mem) {
-            if (serial_verbose && !loading_textures && lazy_vram_rows < 64) {   /* F-VRAM-LAZY-LOG (Lead 2026-11-07): what a lazy upload in play took, so the MULTIPLAYER VRAM min free steps can be read; 64 rows a load (#279: 32 ran out before a30's cave), FULL serial only */
+#if DCE_MULTIPLAYER
+            if (serial_verbose && !loading_textures && lazy_vram_rows < 64 && !(t->said & 1u)) {
+#else
+            if (serial_verbose && !loading_textures && lazy_vram_rows < 64) {
+#endif   /* F-VRAM-LAZY-LOG (Lead 2026-11-07): what a lazy upload in play took, so the MULTIPLAYER VRAM min free steps can be read; 64 rows a load (#279: 32 ran out before a30's cave), FULL serial only */
                 const char *lname = asset_tag_name(entries[entry].tag);
                 lazy_vram_rows++;
+#if DCE_MULTIPLAYER
+                t->said |= 1u;   /* #494 fix 4: an evicted map's re-upload is not a new row (b31 tag 483 printed 24 times a load) */
+#endif
                 pvr_free_valid = 0;
                 printf("VRAM lazy: +%s (tag %lu) %lu KB, %lu KB free\n", lname ? lname : "?", (unsigned long)entries[entry].tag, (unsigned long)((entries[entry].size + 31u) / 1024u), (unsigned long)(vram_free_now() / 1024u));   /* #279: the tag, a release drops the names */
             }
@@ -3272,9 +3316,11 @@ static gpu_texture *texture_for_scope(int entry, int scope) {
             pvr_free_valid = 0;
             t->fail_free = (uint32_t)vram_free_now();
 #if DCE_MULTIPLAYER
-            if (upload_result != UPLOAD_NO_VRAM)
-                upfail_note("texture", upload_result == UPLOAD_NO_READ ? "disc read failed" : "no RAM for the read", entries[entry].tag, entry, (entries[entry].size + 31u) & ~31u);
-            else
+            if (upload_result != UPLOAD_NO_VRAM) {
+                if (!(t->said & 2u))   /* #494 fix 4: once per tag until it uploads, not at every TEX_READ_RETRY_MS retry */
+                    upfail_note("texture", upload_result == UPLOAD_NO_READ ? "disc read failed" : "no RAM for the read", entries[entry].tag, entry, (entries[entry].size + 31u) & ~31u);
+                t->said |= 2u;
+            } else
 #endif
             upfail_note("texture", loading_textures ? "no VRAM at the load (fit_room shrank what it could)" : "no VRAM (a lazy upload in play)", entries[entry].tag, entry,
                         (entries[entry].size + 31u) & ~31u);
@@ -8650,7 +8696,6 @@ static graph_t *load_graph_read(uint32_t antr_tag) {
     uint32_t size, offset;
     /* Bug report b8 (a30 OUTPOST Contract 3, animations failed): every way a graph is refused is named on the serial log (and the UPFAILS list), so the next boot says whether
      * the pak was the trimmed campaign one (no row), the graph table was full, RAM ran out or the read failed. Up to ANIM_FAIL_LOG rows a load. */
-    static unsigned anim_fail_logged;
     const char *anim_why = NULL;
     int gi = 0;   /* the first hole (KEEP ACROSS BSP freed it), else the end */
     while (gi < graph_count && graphs[gi].tag != KEEP_HOLE_TAG) gi++;
@@ -29396,7 +29441,7 @@ static void frame_counters_reset(void) {
     cull_byp_f = prof_rect_bypassed;cull_clip_f = prof_clip_emit;cone_skipped_f = prof_cone_skipped;prof_cone_skipped = 0;vis_culled_f = prof_vis_culled;prof_vis_culled = 0;box_skipped_f = prof_box_skipped;prof_box_skipped = 0;occluded_f = prof_occluded;prof_occluded = 0;
     prof_portal_overruns = prof_rect_rejected = prof_rect_bypassed = prof_clip_emit = 0;
     sim_ai_f = prof_ai_ticks;prof_ai_ticks = 0;
-    sim_gp_f = gameplay.tick - prof_gp_tick_last;prof_gp_tick_last = gameplay.tick;
+    sim_gp_f = gameplay.tick >= prof_gp_tick_last ? gameplay.tick - prof_gp_tick_last : 0u;prof_gp_tick_last = gameplay.tick;   /* #494 fix 3: a new match (gameplay_init) or a revert sets the tick back: 0, never a 4e9 wrap (as F-FRAMESUM-UNDERFLOW) */
     for(int i=0;i<5;i++) { fx_us_f[i] = prof_fx_us[i];prof_fx_us[i] = 0; }
     refl_us_f = prof_refl_us; prof_refl_us = 0;
     soft_us_f = prof_soft_us; prof_soft_us = 0;
@@ -32491,6 +32536,9 @@ static void render_world(void) {
     prof_submit_us = (uint32_t)(timer_us_gettime64() - t_submit);
     if (frame_triangles > prof_peak_tris) prof_peak_tris = frame_triangles;
     last_frame_tris = frame_triangles;
+#if DCE_MULTIPLAYER
+    mp_match_frame(frame_triangles, frame_chunks);   /* #494 fix 4: MATCHF1-3, ZERODRAW (nothing until a match arms it) */
+#endif
     if (last_frame_tris > ACTOR_TRIS_ON) { actor_tris_low = 1; actor_tris_calm = 0; }
     else if (actor_tris_low && last_frame_tris < ACTOR_TRIS_OFF && ++actor_tris_calm >= ACTOR_LOW_HOLD) actor_tris_low = 0;
     const uint64_t pace_in=timer_us_gettime64();
@@ -33463,6 +33511,9 @@ static int resident_pause(void) {
     vehsound_set_paused(0);
     rumble_pause(0);
     pause_active=0;stats_previous_end=0;stats_valid=0;
+#if PVR_FX_SUBSET
+    sh4der_fx_wake();   /* #496: the pause's fonts are freed: a pending effect part asks its VRAM gate once */
+#endif
     return action;
 }
 
@@ -33494,6 +33545,9 @@ static void resident_help_screen(int index) {
     vehsound_set_paused(0);
     rumble_pause(0);
     pause_active=0;stats_previous_end=0;stats_valid=0;
+#if PVR_FX_SUBSET
+    sh4der_fx_wake();   /* #496: as the pause above */
+#endif
 }
 
 /* One game tick of the checkpoint request: safe when no enemy sees the player, nothing dangerous is flying or dying, and the player is on
@@ -43611,21 +43665,22 @@ static void start_floor_fix(void) {
 #if DCE_MULTIPLAYER && SERIAL_VERBOSE
 /* XPCEIL / MPCEIL: one serial row every 5 s of a match (PARITYTEST builds), for the broadband player-count sweep and its offline
  * baseline. Frame times are the wall clock between frames: under Flycast that is emulator timing, never console timing. */
+static uint64_t ceil_last_us,ceil_window_us,ceil_sum_us,ceil_worst_us; static uint32_t ceil_frames,ceil_last_rx;   /* the 5 s window; mp_ceiling_reset at each match start (#494 fix 3) */
+static void mp_ceiling_reset(void) { ceil_last_us=ceil_window_us=ceil_sum_us=ceil_worst_us=0; ceil_frames=ceil_last_rx=0; }
 static void ceiling_row(const char *tag, unsigned players, unsigned bound, unsigned objects, uint32_t rx_total) {
-    static uint64_t last_us,window_us,sum_us,worst_us; static uint32_t frames,last_rx;
     const uint64_t now=timer_us_gettime64();
-    if (last_us) { const uint64_t d=now-last_us; sum_us+=d; if (d>worst_us) worst_us=d; frames++; }
-    last_us=now;
-    if (!window_us) { window_us=now; last_rx=rx_total; return; }
-    if (now-window_us<5000000u || !frames) return;
+    if (ceil_last_us) { const uint64_t d=now-ceil_last_us; ceil_sum_us+=d; if (d>ceil_worst_us) ceil_worst_us=d; ceil_frames++; }
+    ceil_last_us=now;
+    if (!ceil_window_us) { ceil_window_us=now; ceil_last_rx=rx_total; return; }
+    if (now-ceil_window_us<5000000u || !ceil_frames) return;
     unsigned actors=0;
     for (unsigned s=0;s<GP_MAX_ACTORS;s++) actors+=gameplay.actors[s].occupied!=0;
     const struct mallinfo mi=mallinfo();
     printf("%s players=%u bound=%u frames=%lu avg_ms=%.2f worst_ms=%.2f ram_free_kb=%lu heap_free_kb=%lu vram_free_kb=%lu objects=%u actors=%u down_Bps=%lu tick=%lu\n",
-        tag,players,bound,(unsigned long)frames,(double)sum_us/frames/1000.0,(double)worst_us/1000.0,
+        tag,players,bound,(unsigned long)ceil_frames,(double)ceil_sum_us/ceil_frames/1000.0,(double)ceil_worst_us/1000.0,
         (unsigned long)(sys_free_ram()/1024),(unsigned long)(mi.fordblks/1024),(unsigned long)(pvr_mem_available()/1024),
-        objects,actors,(unsigned long)((uint64_t)(rx_total-last_rx)*1000000ull/(now-window_us)),(unsigned long)gameplay.tick);
-    window_us=now; sum_us=worst_us=0; frames=0; last_rx=rx_total;
+        objects,actors,(unsigned long)((uint64_t)(rx_total-ceil_last_rx)*1000000ull/(now-ceil_window_us)),(unsigned long)gameplay.tick);
+    ceil_window_us=now; ceil_sum_us=ceil_worst_us=0; ceil_frames=0; ceil_last_rx=rx_total;
 }
 static void mp_offline_ceiling_row(void);
 #endif
@@ -55377,6 +55432,20 @@ static void mp_native_unload(void) {
 #endif /* POC-ONLY END */
 }
 #endif
+/* #494 fix 4: each match pass starts its once-a-load diagnostics fresh. MULTIPLAYER has no cutscene, so the Hitch cap (40), the PEAK RAM / VRAM / AICA marks, the ANIM graph
+ * cap and the texture-header row kept the whole boot's count: after a failed match the next one hitched, refused graphs or dropped headers in silence. A status 5 rematch
+ * (continue) passes here too. Arms MATCHF1-3 / ZERODRAW (mp_match_frame). */
+static void mp_match_rows_rearm(void) {
+#if SERIAL_VERBOSE
+    printf("MPROWS re-armed: hitches %u, anim rows %u, header row %u\n", (unsigned)frame_profile.hitches, anim_fail_logged, (unsigned)tex_hdr_logged);
+    mp_ceiling_reset();   /* #494 fix 3: the last match's frame and receive clocks never reach this one's first XPCEIL / MPCEIL window */
+#endif
+    memset(&frame_profile, 0, sizeof(frame_profile));   /* as a scene start (cinematic_start); level_view_match sets its clocks at the load */
+    resource_peak_ram = resource_peak_vram = 0; resource_peak_audio = 0;
+    anim_fail_logged = 0; tex_hdr_logged = 0;
+    mpm_t0_ms = (uint32_t)timer_ms_gettime64(); mpm_tick0 = gameplay.tick;
+    mpm_frames = mpm_zero = 0; mpm_step = 0; mpm_zero_said = 0;
+}
 static int level_multiplayer_run(const controls_t *controls, const video_t *video, unsigned mp_index, int type, int team, unsigned bots, int skill, int32_t score_to_win, int human_female, int human_armour, const mp_net_ticket_t *online, void *native_probe) {
     campaign_error[0] = 0;
     release_menu_buffers();
@@ -55623,6 +55692,7 @@ static int level_multiplayer_run(const controls_t *controls, const video_t *vide
                online ? (unsigned)r->online.ticket.bots : (unsigned)(r->match.game.count - 1), (unsigned)r->skill, (long)r->match.game.v.score_to_win,
                (unsigned)r->match.starts, (unsigned long)nav_len, (unsigned)sizeof(*r), (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
         mp_vram_min_reset();
+        mp_match_rows_rearm();   /* #494 fix 3 / fix 4: every match pass, the status 5 rematch too */
         const int status = level_view_match(map_bsp_name(0), controls, video, 1, online);
         mp_vram_min_end();
         mp_fonts_close();   /* F-MP-SAIRA: before the next load's PVR set-up */

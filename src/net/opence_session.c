@@ -170,7 +170,7 @@ static int process(opence_session_t *s, opence_session_event_t *e) {
         if (s->phase != OPENCE_JOINING || n != 6 || be16(p + 4) >= 128) return fail(s, OPENCE_ERROR_STATE);
         s->admission_seed = be32(p); s->machine = (uint8_t)be16(p + 4); s->phase = OPENCE_ADMITTED;
         memset(s->token, 0, sizeof s->token); e->kind = OPENCE_EVENT_ACCEPTED; break;
-    case 5: /* OpenCE network_client_message_handler.c:910-913: joining or pregame (both of ours) */
+    case 5: /* Chupathingy network_client_message_handler.c:1047-1075 (handle_message_server_machine_rejected; pin 93e5a61c): joining or pregame (both of ours) */
         if ((s->phase != OPENCE_JOINING && s->phase != OPENCE_ADMITTED && s->phase != OPENCE_LOBBY) || n != 2) return fail(s, OPENCE_ERROR_STATE);
         s->rejection_reason = (int16_t)be16(p); s->phase = OPENCE_REJECTED;
         memset(s->token, 0, sizeof s->token); e->kind = OPENCE_EVENT_REJECTED; break;
@@ -187,11 +187,11 @@ static int process(opence_session_t *s, opence_session_event_t *e) {
     case 8:
         if (s->phase != OPENCE_LOBBY || n != 2 || s->settings_bytes != opence_session_settings_size(s))
             return fail(s, OPENCE_ERROR_STATE);
-        /* The host's game is already running (network_client_message_handler.c begin_game: a client in pregame loads at once): it
+        /* The host's game is already running (Chupathingy network_client_message_handler.c:1666-1727 handle_message_server_begin_game: a client in pregame loads at once, game_has_started): it
          * begins before this console precached, or before the settings show its player. A late begin: the load runs, the
          * settings that add its player still apply, the content check completes in LOADING (opence_session_precache_complete). */
         if (!s->precached || s->content_revision != s->revision || opence_session_local_player(s) < 0) s->late_begin = 1;
-        s->late_join_tick = be16(p); s->phase = OPENCE_LOADING;
+        s->late_join_tick = be16(p); s->phase = OPENCE_LOADING; s->countdown = -1;   /* C7: the lobby count ends at begin (the host sends no NONE) */
         e->kind = OPENCE_EVENT_BEGIN; break;
     case 9:
         if (n != 4) return fail(s, OPENCE_ERROR_FRAME);
@@ -277,16 +277,16 @@ size_t opence_session_prepare(opence_session_t *s, unsigned request, void *out, 
             s->settings_bytes != opence_session_settings_size(s)) return 0;
         kind = 19; n = 260; break;
     case OPENCE_REQUEST_START:
-        if (opence_session_dedicated(s)) {   /* E2: told once, then refused quietly (the lobby asks again each poll) */
+        if (opence_session_dedicated(s)) {   /* E2: told once, then refused quietly (a START SOONER press asks again; a dedicated lobby shows none) */
             if (!(s->host_dedicated & 4u)) {
                 s->host_dedicated |= 4u;
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
-                printf("XPSTART refused: dedicated host, no START sent (flag=%u rules=%u)\n", (unsigned)(s->host_dedicated & 3u), (unsigned)s->settings.map_rules[236]);
+                printf("XPSTART refused: dedicated host, no START sent (flag=%u)\n", (unsigned)(s->host_dedicated & 3u));
 #endif
             }
             return 0;
         }
-        if (s->phase != OPENCE_LOBBY || !s->precached || s->start_requested || s->content_revision != s->revision ||
+        if (s->phase != OPENCE_LOBBY || !s->precached || s->content_revision != s->revision ||   /* C10: each START SOONER press goes out (start_requested only records it) */
             s->settings_bytes != opence_session_settings_size(s)) return 0;
         kind = 17; n = 6; break;
     case OPENCE_REQUEST_LOADED:

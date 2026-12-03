@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Native OpenCE v42 session core, linked only by explicit MP_OPENCE=1.
- * Contract: OpenCE 899219cc, source/networking/network_messages.c and
+ * Contract: Chupathingy (pin 93e5a61c), source/networking/network_messages.c and
  * network_client_manager.c. DCE's DN protocol remains a separate mode.
  * No sockets, allocation, polling, clocks or automatic readiness live here.
  * The transport must bound its per-frame work and impose connection deadlines.
@@ -121,9 +121,10 @@ static inline int opence_session_delta(const opence_session_t *s) { return s && 
 static inline int opence_session_legacy_forms(const opence_session_t *s) {
     return s && (s->legacy || s->delta_version);
 }
-/* E2: the host is a dedicated server: its advertisement or the list says so (host_dedicated bits 0, 1), or the settings' dedicated byte [236] == 4 (opence_content_min_players).
+/* E2: the host is a dedicated server: its advertisement (flag 0x04, version 39 on) or the list's hosting says so (host_dedicated bits 0, 1). Chupathingy only (Lead 12-03,
+ * networking rule): the settings byte [236] is Chupathingy's cooperative_flags (bits 0, 1), never "dedicated", so it is not read here.
  * A dedicated server starts its own countdown; this console never sends START (packet 17, the player host's START SOONER) to it: OPENCE_REQUEST_START is refused. */
-static inline int opence_session_dedicated(const opence_session_t *s) { return s && ((s->host_dedicated & 3u) || s->settings.map_rules[236] == 4); }
+static inline int opence_session_dedicated(const opence_session_t *s) { return s && (s->host_dedicated & 3u); }
 extern uint16_t opence_session_failed_kind; /* the last failed packet: kind | phase << 8 | error << 12 (diagnostics) */
 static inline unsigned opence_session_player_cap(const opence_session_t *s) {
     return s && s->player_cap && s->player_cap < OPENCE_SESSION_PLAYERS ? s->player_cap : OPENCE_SESSION_PLAYERS;

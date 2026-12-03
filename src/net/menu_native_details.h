@@ -19,4 +19,12 @@ enum { MENU_HOST_TAG_NONE, MENU_HOST_TAG_DEDICATED, MENU_HOST_TAG_PLAYER };   /*
 static inline int menu_native_host_tag(unsigned hosting) {
     return hosting == CP_HOST_OFFICIAL || hosting == CP_HOST_DEDICATED ? MENU_HOST_TAG_DEDICATED : hosting == CP_HOST_PLAYER ? MENU_HOST_TAG_PLAYER : MENU_HOST_TAG_NONE;
 }
+/* C7: the lobby's "Game starts in n seconds." n = the host's packet 7 seconds (network_client_message_handler.c pregame_countdown, int16, -1 none),
+ * shown only while it is above 0 and heard in the last 2 s: the host sends about every 1 s, a pause sends NONE (-1, clears at once; Chupathingy
+ * network_server_manager.c:4439-4470) and a stop sends nothing (:5017-5019), so an old number clears itself. Our adaptation, display only, no wire change. Unsigned age: wrap safe. */
+#define MENU_NATIVE_COUNTDOWN_STALE_MS 2000u
+static inline uint8_t menu_native_starts_in(int cd, uint32_t seen, uint32_t now) {
+    if (cd <= 0 || now - seen > MENU_NATIVE_COUNTDOWN_STALE_MS) return 0;
+    return cd > 255 ? 255 : (uint8_t)cd;
+}
 #endif

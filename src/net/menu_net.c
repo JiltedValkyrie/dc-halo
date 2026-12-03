@@ -621,6 +621,7 @@ static uint8_t xp_pick_capacity, xp_join_capacity, xp_pick_hosting, xp_join_host
 __attribute__((weak)) uint16_t opence_session_failed_kind;
 const menu_xp_roster_t *menu_xp_roster(void) { return &xp_roster; }
 int menu_xp_host_tag(void) { return native ? menu_native_host_tag(xp_join_hosting) : MENU_HOST_TAG_NONE; }
+int menu_xp_row_host_tag(unsigned row) { return lan_ui ? MENU_HOST_TAG_NONE : menu_native_host_tag(crossplay_provider_hosting(row)); }   /* #493: LOCAL (LAN) rows carry no hosting */
 _Static_assert(MENU_XP_ROSTER_MAX == OPENCE_XP_PLAYERS, "the lobby lists the whole native roster");
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
@@ -646,6 +647,7 @@ static void xp_join_pending_tick(menu_t *m) {
 static uint8_t native_close_by;
 static uint32_t native_row_sig = 0xFFFFFFFFu;
 static uint8_t native_details;   /* #489: the host's game on screen, last logged */
+static uint8_t native_starts;    /* C7: a countdown on screen, last logged (start / stop rows, never a row a second) */
 static void native_tick(menu_t *m) {
     menu_net_view_t *v = &m->mp_net;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
@@ -687,6 +689,8 @@ static void native_tick(menu_t *m) {
         opence_session_t *s = &native->session;
         v->status = s->settings_valid ? NET_PLAY_JOINED : NET_PLAY_JOINING;
         v->ind.state = s->settings_valid ? NET_IND_ONLINE : NET_IND_JOINING;
+        v->starts_in = menu_native_starts_in(s->phase == OPENCE_LOBBY ? s->countdown : -1, native->countdown_ms, net_link_ms());   /* C7 */
+        v->can_start = (uint8_t)((opence_session_dedicated(s) ? 0u : 1u) | (opence_lobby_start_sooner_offered(native) ? 2u : 0u));   /* C10/L7: bit 0 START SOONER shown, bit 1 pressable */
         /* No native latency/quality estimate is measured by admission. */
         if (s->settings_valid) v->ind.quality = 255;
         if (s->settings_valid) {
@@ -774,18 +778,26 @@ static void native_tick(menu_t *m) {
             }
         }
     }
+    if ((v->starts_in != 0) != native_starts) {   /* C7: once a start, once a stop */
+        native_starts = v->starts_in != 0;
+        const opence_session_t *s = &native->session;
+        if (native_starts)
+            printf("XPLOBBY countdown start s=%u players=%u ded=%u ms=%lu\n", (unsigned)v->starts_in, (unsigned)s->player_count, (unsigned)opence_session_dedicated(s), (unsigned long)net_link_ms());
+        else
+            printf("XPLOBBY countdown stop by=%s ms=%lu\n", s->phase == OPENCE_LOADING || s->phase == OPENCE_LOADED ? "begin" : native->phase != OPENCE_LOBBY_SESSION || s->phase != OPENCE_LOBBY ? "close" : s->countdown <= 0 ? "host" : "stale", (unsigned long)net_link_ms());
+    }
     if (native->phase == OPENCE_LOBBY_CLOSED) {
 #if DCE_OPENCE_WORLD_PROBE
         if (native->probe_taken) return; /* loader/world borrower still owns this loan */
 #endif
         if (native->failure) {
-            {   static uint8_t told; if (told!=native->failure) { told=native->failure;
+            {   static uint16_t told; const uint16_t key = (uint16_t)(native->failure << 8 | native->rejection); if (told!=key) { told=key;   /* L8: a new refusal code (another host) prints again */
                 printf("XPFAIL lobby=%u phase=%u transport=%u session=%u/%u rejection=%d profile=%u failed=%04x late=%u ver=%u tag=%u delta=%u epoch=%lu msg=%u\n",(unsigned)native->failure,
                     (unsigned)native->phase,(unsigned)native->transport_error,(unsigned)native->session.phase,(unsigned)native->session.error,
                     (int)native->rejection,(unsigned)native->profile_result,(unsigned)opence_session_failed_kind,(unsigned)native->session.late_join_tick,
                     (unsigned)native->session.host_version,(unsigned)native->session.host_tagged,(unsigned)native->session.delta_version,(unsigned long)native->session.epoch,(unsigned)native->session.last_kind); } }
             /* (rejection codes 0 and 1 of network_game_protocol.h: the host says our version is too old or too new; 8 and 9, an OpenCE dedicated server of network version 40 / 41:
-             * our address is a VPN, Tor or data centre one: Chupathingy halo_join_reasons.h JOIN_REASON_NO_VPN. Her hotspot's carrier address read as one, 2026-11-22.) */
+             * our address is a VPN, Tor or data centre one: Chupathingy port/linux/include/halo_join_reasons.h JOIN_REASON_NO_VPN, returned for both codes by network_client_manager.c:2680 network_game_client_opence_refusal (pin 93e5a61c). Her hotspot's carrier address read as one, 2026-11-22.) */
             v->reason = native->failure == OPENCE_LOBBY_REFUSED ? join_reason_native(native->rejection) :   /* Junior, F-MP-JOIN-REASONS-L8: src/net/join_reasons.h */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
                 native->route_invite && native->transport_error == OPENCE_LOBBY_ROUTE_ERROR(XP_FAIL_ENTROPY) ? MENU_NATIVE_SETUP :
@@ -797,10 +809,13 @@ static void native_tick(menu_t *m) {
         }
         else if (!native_close_by) {   /* #489: the room closed and nobody (no LEAVE, no failure) asked for it: say so on screen, plainly (THE HOST LEFT) */
             v->status = NET_PLAY_ENDED; v->ind.state = NET_IND_NONE;
+#if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
+            if (native->finished) v->reason = MENU_NATIVE_GAME_OVER;   /* C13 interim: the game's own end (packet 23 / 30 seen), not the host leaving; the next round is not joined yet (`finished` exists in the POC lobby only) */
+#endif
         }
         printf("XPLOBBY close by=%s failure=%u phase=%u settings=%u players=%u ms=%lu\n", native->failure ? "failure" : native_close_by == 1 ? "leave" : native_close_by == 2 ? "link-close" : "none",
                (unsigned)native->failure, (unsigned)native->phase, (unsigned)(native->session.settings_valid != 0), (unsigned)native->session.player_count, (unsigned long)net_link_ms());
-        native_close_by = 0; native_row_sig = 0xFFFFFFFFu; native_details = 0;
+        native_close_by = 0; native_row_sig = 0xFFFFFFFFu; native_details = 0; native_starts = 0;
         menu_native_arena_release(native); native = NULL;
     }
 }
@@ -1045,6 +1060,18 @@ int menu_net_ready_toggle(menu_t *m) {
     (void)m;
     return mp_lobby_set_ready(&lobby, !mp_lobby_my_ready(&lobby));
 }
+#if DCE_OPENCE
+/* C10/L7: START SOONER on a PC player host's lobby: one packet 17 a press (opence_lobby_start_sooner). One row a press in every image, never a frame. */
+int menu_net_start_sooner(void) {
+    if (!native) return 0;
+    const opence_session_t *s = &native->session;
+    const unsigned busy = native->transport.tx_size != 0;
+    const int sent = opence_lobby_start_sooner(native);
+    printf("XPSOONER sent=%u busy=%u ded=%u countdown=%d rev=%lu ms=%lu\n", (unsigned)sent, busy, (unsigned)opence_session_dedicated(s), (int)s->countdown,
+           (unsigned long)s->revision, (unsigned long)net_link_ms());
+    return sent;
+}
+#endif
 /* #483 (b25: HOST did nothing and the log had no row): one row per HOST press in every image, the start or why it was refused. A press, never a frame. */
 static const char *host_kind(const menu_t *m) { return m->mp_kind == MP_KIND_FIND ? "find" : m->mp_kind == MP_KIND_LAN ? "lan" : m->mp_kind == MP_KIND_H2H ? "h2h" : "other"; }
 static int host_refused(const menu_t *m, const char *why) { printf("MPHOST refused kind=%s why=%s\n", host_kind(m), why); return -1; }
@@ -1200,7 +1227,7 @@ void menu_net_leave(void) {
     if(!online_workers_drained()&&!leave_forced()){directory_leave_pending=1;return;}
     directory_leave_pending=0;
 #if DCE_OPENCE
-    if (native) { native_close_by = 2; opence_lobby_end(native); return; }
+    if (native) { if (native->phase < OPENCE_LOBBY_CLOSING) native_close_by = 2; opence_lobby_end(native); return; }   /* D1: a LEAVE already closing keeps by=leave in the close row */
 #endif
     mp_lobby_end(&lobby, NET_R_QUIT, 1);
 }

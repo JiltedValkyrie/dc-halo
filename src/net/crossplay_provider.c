@@ -305,4 +305,10 @@ int crossplay_provider_select(unsigned row, crossplay_row_t *out) {
     *out = list[(unsigned)view.page * CROSSPLAY_PAGE_ROWS + row];
     return 1;
 }
+/* #493 (F-MP-HOST-TAG): the selected row's hosting (CP_HOST_*) for the details pane's tag line; CP_HOST_NONE while the list refreshes or past the page's rows */
+uint8_t crossplay_provider_hosting(unsigned row) {
+    if (!list || view.state == DB_LOADING || row >= view.count) return CP_HOST_NONE;
+    const unsigned i = (unsigned)view.page * CROSSPLAY_PAGE_ROWS + row;
+    return i < list_count ? list[i].hosting : CP_HOST_NONE;
+}
 uint32_t crossplay_provider_requests(void) { return requests; }

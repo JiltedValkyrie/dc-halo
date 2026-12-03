@@ -15,12 +15,13 @@
 /* D1/O4: packet 18 (graceful exit from the pregame lobby) is still being written in CLOSING; bounded by OPENCE_LEAVE_WAIT_MS (one lobby at a time, like close_started_ms). */
 static uint8_t leaving;
 #define OPENCE_LEAVE_WAIT_MS 1000u
+static uint32_t roster_said;   /* #494 fix 4: the last XPROSTER packet's hash; a resent 21/22 prints no second row (reset at each begin) */
 
 int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
                        uint16_t port, uint32_t generation) {
     if (!l) return -1;
     memset(l, 0, sizeof *l);
-    leaving = 0;
+    leaving = 0; roster_said = 0;
     l->phase = OPENCE_LOBBY_CLOSED;
     if (!player || !generation || !ip || !(ip >> 24) ||
         (ip >> 24) >= 224u || !port || (net_link_state() != NET_L_DOWN && !(net_link_state() == NET_L_UP && net_link_is_held()))) return -1;   /* F-NET-CONNECT-FIRST: or the UP link the MULTIPLAYER menus hold */
@@ -41,7 +42,7 @@ int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
 int opence_lobby_begin_invite(opence_lobby_t *l, const char *player, const char *invite, uint32_t generation) {
     if (!l) return -1;
     memset(l, 0, sizeof *l);
-    leaving = 0;
+    leaving = 0; roster_said = 0;
     l->phase = OPENCE_LOBBY_CLOSED;
     if (!player || !invite || !generation || (net_link_state() != NET_L_DOWN && net_link_state() != NET_L_UP)) return -1;
     l->generation = generation; l->host_ip = XP_ROUTE_IP; l->host_port = XP_GAME_PORT; l->route_invite = invite;
@@ -142,7 +143,7 @@ static int probe_clock_start(opence_lobby_t *l) {
         l->session.loaded_revision!=l->probe_ticket.revision) return 0;
     /* LOADED becomes true only after transport finishes the real CLIENT_LOADED
      * write (session_sent), including when packet20 follows in the same poll.
-     * OpenCE899219cc network_client_manager.c:1755-1790; game_time.c:485-503. */
+     * Chupathingy (pin 93e5a61c) network_client_manager.c:1953-2062 network_game_client_game_has_started (sends client_loaded); game_time.c:476-533 (client catch-up guard). */
     if (!l->probe_clock.gate.active) {
         opence_clock_start(&l->probe_clock.gate);
         l->probe_clock.decision=OPENCE_CLOCK_HOLD;
@@ -153,6 +154,7 @@ static int probe_clock_start(opence_lobby_t *l) {
 static void event(void *context, unsigned medium, const opence_session_event_t *e) {
     opence_lobby_t *l = context;
     (void)medium;
+    if (e->kind == OPENCE_EVENT_COUNTDOWN) l->countdown_ms = net_link_ms();   /* C7: menu_native_starts_in ages it */
 #if DCE_OPENCE_WORLD_PROBE
     if (l->failure) return;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
@@ -199,20 +201,24 @@ static void event(void *context, unsigned medium, const opence_session_event_t *
         /* Frozen presentation owns no simulation/history. Retain correction as
          * a prerequisite; do NOT assign gameplay.tick or notify completion. */
     }
-    /* Native network_messages.h: game over and postgame/pregame transitions end the match through ordinary teardown (no rematch or
+    /* Chupathingy network_messages.h (pin 93e5a61c): game over and postgame/pregame transitions end the match through ordinary teardown (no rematch or
      * migration). In-game roster changes do NOT: ADD_PLAYER_INGAME (21) and REMOVE_PLAYER_INGAME (22) leave the match running, as the
-     * stock client does (OpenCE network_client_message_handler.c: "a player this machine cannot add does not end its game", "nor one it
+     * stock client does (Chupathingy network_client_message_handler.c:1902-1903 and :1955, pin 93e5a61c: "a player this machine cannot add does not end its game", "nor one it
      * cannot remove"). The departed player's objects go through the world's ordinary deletes; a joiner outside the 2-player ticket stays a
      * soft row. v42 server 11-09: the DC's DISCONNECT made the other client leave in the same second. */
     if (l->probe_taken && e->kind==OPENCE_EVENT_PACKET) {
         if (e->packet_kind==21 || e->packet_kind==22) {
             /* A joiner is added to the match (the level draws them); a leaver's objects go through the world's deletes. */
             const int queued=e->packet_kind==21 && opence_lobby_queue_joined(l,e->frame,e->size);
+            uint32_t h=2166136261u^e->packet_kind;   /* FNV-1a over the frame: one row per roster event, not per resend */
+            for (size_t i=0;e->frame && i<e->size;i++) h=(h^e->frame[i])*16777619u;
+            if (h==roster_said) return;
+            roster_said=h;
             printf("XPROSTER in-game player %s (packet %u, %u B%s): the match goes on\n",e->packet_kind==21?"added":"removed",
                 (unsigned)e->packet_kind,(unsigned)e->size,e->packet_kind==21?(queued?", queued":", not queued"):"");
             return;
         }
-        /* network_messages.h: GAME_OVER, SWITCH_TO_PREGAME, EXIT_POSTGAME.
+        /* Chupathingy network_messages.h (pin 93e5a61c): GAME_OVER, SWITCH_TO_PREGAME, EXIT_POSTGAME.
          * A new roster/map requires a new session; do not keep stale objects. */
         if (e->packet_kind==23 || e->packet_kind==30 || e->packet_kind==31) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
@@ -229,7 +235,7 @@ static void event(void *context, unsigned medium, const opence_session_event_t *
     }
 #endif
     if (e->kind == OPENCE_EVENT_REJECTED) {
-        l->rejection = (uint8_t)l->session.rejection_reason;
+        l->rejection = (uint8_t)(l->session.rejection_reason < 0 || l->session.rejection_reason > 255 ? 255 : l->session.rejection_reason);   /* L8: 256 never reads as 0 (VERSION) */
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
         printf("QAREJECT reason=%u phase=%d ms=%lu\n",(unsigned)l->rejection,(int)l->session.phase,(unsigned long)net_link_ms());
 #endif
@@ -318,8 +324,7 @@ static void probe_poll(opence_lobby_t *l) {
     if (l->session.phase==OPENCE_LOBBY && !l->session.precached) {
         if (opence_session_precache_complete(&l->session,l->probe_ticket.revision,OPENCE_CONTENT_ALL))
             opence_transport_request(&l->transport,OPENCE_REQUEST_PRECACHE);
-    } else if (l->session.phase==OPENCE_LOBBY && !l->session.start_requested)
-        opence_transport_request(&l->transport,OPENCE_REQUEST_START);
+    }   /* C10/L7: no START of our own; only a START SOONER press asks (opence_lobby_start_sooner) */
     if (l->session.phase==OPENCE_LOADING && l->world && l->session.loaded_revision==l->probe_ticket.revision)
         opence_transport_request(&l->transport,OPENCE_REQUEST_LOADED);
     (void)probe_clock_start(l);
@@ -328,11 +333,11 @@ static void probe_poll(opence_lobby_t *l) {
         (!l->probe_ready || net_link_ms()-l->probe_request_ms>=l->probe_retry_ms)) {
         uint8_t ready[8];
         /* Native kind9 requests the host's object set; it is NOT an assertion
-         * that objects are synchronized (network_distributed.c:5102-5119).
+         * that objects are synchronized (Chupathingy, pin 93e5a61c: port/linux/game/network_objects.c:4509-4532 sends client_ready; network_distributed.c:6291-6310 takes objects_synchronized).
          * Only a later kind8 after successful construction marks that fact.
          * DEPARTURE: a frozen read-only probe has no completed simulation
          * ticks. Use wall time only for native 1/2/4 second request backoff
-         * (network_objects.c network_objects_client_tick), never for inputs. */
+         * (Chupathingy port/linux/game/network_objects.c:4509 network_objects_client_tick, ready interval doubled), never for inputs. */
         size_t n=opence_dist_frame(ready,sizeof ready,OPENCE_DIST_READY,l->world->retry_objects?1:0,l->probe_tick,NULL,0,
             OPENCE_DIST_TCP,OPENCE_DIST_FROM_CLIENT);
         if (n && opence_transport_reliable(&l->transport,ready,n)>0) {
@@ -346,9 +351,9 @@ static void probe_poll(opence_lobby_t *l) {
 #endif
 
 /* F-XP-POSTGAME-EXIT (hardware 11-09, official TEST 2 on a modem): once the match is decided (GAME_OVER seen: finished), the host moving on to its
- * next game ends this session from the host's side; that is not a lost connection. OpenCE's own client stays for the next round there
- * (network_client_message_handler.c:1479-1520 -> network_client_manager.c:1029-1052 network_game_client_switch_to_pregame, from idle_postgame
- * :3182-3220). This client has no next-round load (event() above: the probe returns through ordinary teardown), so it ends the session in order:
+ * next game ends this session from the host's side; that is not a lost connection. Chupathingy's own client stays for the next round there
+ * (network_client_message_handler.c:2023-2068 handle_message_server_switch_to_pregame -> network_client_manager.c:1152 network_game_client_switch_to_pregame, from idle_postgame
+ * :3702, pin 93e5a61c). This client has no next-round load (event() above: the probe returns through ordinary teardown), so it ends the session in order:
  * the game stream closes (the host logs the leave), the tunnel says BYE, the link closes, and the menus show no CONNECTION LOST. Orderly: the
  * next game's settings, countdown or start refused by the session (opence_session.c: STATE), the host closing its game connection, the host's
  * graceful exit (packet 9: session CLOSED). Still failures: the link and the tunnel (checked before the transport), a silent host (TIMEOUT), a
@@ -448,7 +453,7 @@ int opence_lobby_poll(opence_lobby_t *l) {
 #endif
         if (l->failure) opence_lobby_end(l);
         else if (l->session.phase == OPENCE_REJECTED) {
-            l->rejection = (uint8_t)l->session.rejection_reason;
+            l->rejection = (uint8_t)(l->session.rejection_reason < 0 || l->session.rejection_reason > 255 ? 255 : l->session.rejection_reason);   /* L8: 256 never reads as 0 (VERSION) */
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
         printf("QAREJECT reason=%u phase=%d ms=%lu\n",(unsigned)l->rejection,(int)l->session.phase,(unsigned long)net_link_ms());
 #endif
@@ -566,7 +571,7 @@ static int probe_clock_start(opence_lobby_t *l) {
         l->session.loaded_revision!=l->probe_ticket.revision) return 0;
     /* LOADED becomes true only after transport finishes the real CLIENT_LOADED
      * write (session_sent), including when packet20 follows in the same poll.
-     * OpenCE899219cc network_client_manager.c:1755-1790; game_time.c:485-503. */
+     * Chupathingy (pin 93e5a61c) network_client_manager.c:1953-2062 network_game_client_game_has_started (sends client_loaded); game_time.c:476-533 (client catch-up guard). */
     if (!l->probe_clock.gate.active) {
         opence_clock_start(&l->probe_clock.gate);
         l->probe_clock.decision=OPENCE_CLOCK_HOLD;
@@ -577,6 +582,7 @@ static int probe_clock_start(opence_lobby_t *l) {
 static void event(void *context, unsigned medium, const opence_session_event_t *e) {
     opence_lobby_t *l = context;
     (void)medium;
+    if (e->kind == OPENCE_EVENT_COUNTDOWN) l->countdown_ms = net_link_ms();   /* C7: menu_native_starts_in ages it */
 #if DCE_OPENCE_WORLD_PROBE
     if (l->failure) return;
     if (l->probe_taken && (!opence_lobby_probe_current(l) ||
@@ -601,7 +607,7 @@ static void event(void *context, unsigned medium, const opence_session_event_t *
         /* Frozen presentation owns no simulation/history. Retain correction as
          * a prerequisite; do NOT assign gameplay.tick or notify completion. */
     }
-    /* Native network_messages.h: in-game roster changes, game over and
+    /* Chupathingy network_messages.h (pin 93e5a61c): in-game roster changes, game over and
      * postgame/pregame transitions require a new load/session contract. The
      * read-only probe returns through ordinary teardown instead of retaining
      * stale actors or pretending to implement rematch or migration. */
@@ -615,7 +621,7 @@ static void event(void *context, unsigned medium, const opence_session_event_t *
     }
 #endif
     if (e->kind == OPENCE_EVENT_REJECTED) {
-        l->rejection = (uint8_t)l->session.rejection_reason;
+        l->rejection = (uint8_t)(l->session.rejection_reason < 0 || l->session.rejection_reason > 255 ? 255 : l->session.rejection_reason);   /* L8: 256 never reads as 0 (VERSION) */
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
         printf("QAREJECT reason=%u phase=%d ms=%lu\n",(unsigned)l->rejection,(int)l->session.phase,(unsigned long)net_link_ms());
 #endif
@@ -671,8 +677,7 @@ static void probe_poll(opence_lobby_t *l) {
     if (l->session.phase==OPENCE_LOBBY && !l->session.precached) {
         if (opence_session_precache_complete(&l->session,l->probe_ticket.revision,OPENCE_CONTENT_ALL))
             opence_transport_request(&l->transport,OPENCE_REQUEST_PRECACHE);
-    } else if (l->session.phase==OPENCE_LOBBY && !l->session.start_requested)
-        opence_transport_request(&l->transport,OPENCE_REQUEST_START);
+    }   /* C10/L7: no START of our own; only a START SOONER press asks (opence_lobby_start_sooner) */
     if (l->session.phase==OPENCE_LOADING && l->world && l->session.loaded_revision==l->probe_ticket.revision)
         opence_transport_request(&l->transport,OPENCE_REQUEST_LOADED);
     (void)probe_clock_start(l);
@@ -681,11 +686,11 @@ static void probe_poll(opence_lobby_t *l) {
         (!l->probe_ready || net_link_ms()-l->probe_request_ms>=l->probe_retry_ms)) {
         uint8_t ready[8];
         /* Native kind9 requests the host's object set; it is NOT an assertion
-         * that objects are synchronized (network_distributed.c:5102-5119).
+         * that objects are synchronized (Chupathingy, pin 93e5a61c: port/linux/game/network_objects.c:4509-4532 sends client_ready; network_distributed.c:6291-6310 takes objects_synchronized).
          * Only a later kind8 after successful construction marks that fact.
          * DEPARTURE: a frozen read-only probe has no completed simulation
          * ticks. Use wall time only for native 1/2/4 second request backoff
-         * (network_objects.c network_objects_client_tick), never for inputs. */
+         * (Chupathingy port/linux/game/network_objects.c:4509 network_objects_client_tick, ready interval doubled), never for inputs. */
         size_t n=opence_dist_frame(ready,sizeof ready,OPENCE_DIST_READY,l->world->retry_objects?1:0,l->probe_tick,NULL,0,
             OPENCE_DIST_TCP,OPENCE_DIST_FROM_CLIENT);
         if (n && opence_transport_reliable(&l->transport,ready,n)>0) {
@@ -748,7 +753,7 @@ int opence_lobby_poll(opence_lobby_t *l) {
         const int result = opence_transport_poll(&l->transport, event, l);
         if (l->failure) opence_lobby_end(l);
         else if (l->session.phase == OPENCE_REJECTED) {
-            l->rejection = (uint8_t)l->session.rejection_reason;
+            l->rejection = (uint8_t)(l->session.rejection_reason < 0 || l->session.rejection_reason > 255 ? 255 : l->session.rejection_reason);   /* L8: 256 never reads as 0 (VERSION) */
 #if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
         printf("QAREJECT reason=%u phase=%d ms=%lu\n",(unsigned)l->rejection,(int)l->session.phase,(unsigned long)net_link_ms());
 #endif

@@ -52,6 +52,12 @@ class DynFadeTests(unittest.TestCase):
         self.assertIn("#define BRIGHT_LEVEL_START() ((void)0)", LEVEL)   # a release image: nothing
         self.assertIn("dynfade_reset(&dyn_fade);BRIGHT_LEVEL_START();", LEVEL)
 
+    def test_backoff_496(self):   # Lead 2026-12-03: a cycle backs the step back off to 8 s at most (4 s x 2) and the mark decays after 30 s of unbroken headroom
+        self.assertIn("#define DF_BACKOFF 2.0f", FADE)
+        self.assertIn("#define DF_BACKOFF_DECAY_S 30.0f", FADE)
+        self.assertIn("if (d->back == 2 && d->fast_s >= DF_BACKOFF_DECAY_S) d->back = 0;", FADE)
+        self.assertIn("(d->back == 2 ? FF_UP_S * DF_BACKOFF : FF_UP_S)", FADE)
+
     def test_glide_lands_exact(self):
         self.assertIn("d->cut = d->cut + glide < target ? d->cut + glide : d->cut - glide > target ? d->cut - glide : target;   /* lands on the target exactly */", FADE)   # Gouache: glide, land exact
 
