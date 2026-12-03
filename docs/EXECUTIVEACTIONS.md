@@ -948,3 +948,11 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Call: the pre-bake fit shrink runs on all six normal map maps (a30, a50, d20, b40, c20, d40), props only (model base maps; BSP world maps never). This replaces the earlier "relaxed for a30, a50, d20 only" and the "zero shrink on b40, c20, d40" readings. The load fit pass on every map is unchanged (82 logs show world pictures get picked there today; changing it is new UPFAIL risk, not asked). The bake keeps 32 KB + max(448 KB, lazy_reserve) free; short room = the TORCH C SHORT crash row, numbers to her.
 - Note: her sentence is added to the existing NORMAL MAPS note (over the 100 char guide, 171 chars, long-note path); her order wins, exception logged here. Sentence is hers, sourced 2026-12-02.
 - Tracker: F-TORCH-C-DEBUG, F-NMAP-VIABILITY, F-TEX-DEDUP.
+
+## 2026-12-02 Skull ball to 16-bit, RGB565 (her yes, Lead)
+
+- Question: the oddball skull ball (gameball_l00, 32 px) holds palette bank 0, which the b40 multi-pass bakes (3 materials) need. Option: skull ball to 16-bit (RGB565, no alpha, max colour error 7/255; ARGB4444 would be 14/255). Cortana recommends RGB565.
+- Her call: "yeah fine" (2026-12-02), taken as yes to the skull ball 16-bit.
+- Call: RGB565; TORCH_C_SKULL16 on; b40 gets its multi-pass normal maps back. Senior codes it, Parity reviews.
+- Why: no "no normal map" for any kept material; one skull ball look change that is nearly invisible.
+- Tracker: F-SKULLS, F-TORCH-C-DEBUG.

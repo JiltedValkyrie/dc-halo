@@ -779,9 +779,9 @@ typedef struct {
  * bank 3 (b40 / c40's volume light), the sun ramp (bank 2, entries 512..767), the HUD / subtitle / glyph 4 bit bank 29 (464..479) or the pause DOSSIER bank 30 (480..495). No code writes entries 0..255
  * in a level (the torch normal maps' palettes went with F-TORCH-C, 2026-11-23). Bank 1 would clash with bank 29 above 208 entries. tests/test_skull_pal8.py pins the ranges. */
 #define TEX_F_PAL0 16u
-#define TORCH_C_SKULL16 0   /* the skull ball as 16 bit ARGB4444, freeing palette bank 0 for b40's normal maps: HELD for her yes (Lead 2026-12-02); 1 = the ball 4 bits a channel, +1 KB VRAM a campaign map, b40 joins */
+#define TORCH_C_SKULL16 1   /* the skull ball as 16 bit RGB565 (her yes 2026-12-02, Lead; Cortana: the ball has no alpha, max error 7/255, ARGB4444 was 14/255), freeing palette bank 0 for b40's normal maps; +1 KB VRAM a campaign map in a TORCH_C image, b40 joins */
 #if TORCH_C && TORCH_C_SKULL16
-static inline unsigned tex_pal8_bank(const pak_texture *e) { (void)e; return TEX_PAL8_BANK; }   /* a TEX_F_PAL0 picture (the skull's ball) has no bank since 2026-12-02: upload_texture expands it to ARGB4444 */
+static inline unsigned tex_pal8_bank(const pak_texture *e) { (void)e; return TEX_PAL8_BANK; }   /* a TEX_F_PAL0 picture (the skull's ball) has no bank since 2026-12-02: upload_texture expands it to RGB565 */
 #else
 static inline unsigned tex_pal8_bank(const pak_texture *e) { return (e->flags & TEX_F_PAL0) ? 0u : TEX_PAL8_BANK; }
 #endif
@@ -2555,8 +2555,8 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
         if (o >= 0) { free(tmp); upload_shared = o; return textures[o].mem; }   /* no VRAM taken: the owner's copy */
     }
 #if TORCH_C && TORCH_C_SKULL16   /* only a TORCH_C image (and her yes on the 16 bit ball) needs bank 0 for b40: a TORCH_BUMP 0 image keeps the skull on bank 0, byte-identical */
-    if (read_ok && e->fmt == TEX_FMT_PAL8 && (e->flags & TEX_F_PAL0)) {   /* her GO 2026-12-02: the skull's ball (#474, 32 px) as 16 bit ARGB4444, so palette bank 0 is free for
-        * b40's normal map palette; +1 KB of VRAM (32 x 32: 1 KB of 8 bit texels, 2 KB of 16 bit), 4 bits a channel. The twiddled order is a texel's, the same at 8 and 16 bit. */
+    if (read_ok && e->fmt == TEX_FMT_PAL8 && (e->flags & TEX_F_PAL0)) {   /* her GO 2026-12-02: the skull's ball (#474, 32 px) as 16 bit RGB565 (her yes; the palette's alpha is opaque), so palette bank 0 is free for
+        * b40's normal map palette; +1 KB of VRAM (32 x 32: 1 KB of 8 bit texels, 2 KB of 16 bit), 5 / 6 / 5 bits. The twiddled order is a texel's, the same at 8 and 16 bit. */
         const uint32_t n = e->size > TEX_PAL8_HEAD ? e->size - TEX_PAL8_HEAD : 0u, bytes = (n * 2u + 31u) & ~31u;
         uint16_t *wide = n ? memalign(32, bytes) : NULL;
         if (wide && (mem = pvr_mem_malloc(bytes))) {
@@ -2564,7 +2564,7 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
             const uint8_t *px = (const uint8_t *)tmp + TEX_PAL8_HEAD;
             for (uint32_t i = 0; i < n; i++) {
                 const uint32_t c = pal[px[i]];   /* ARGB8888 */
-                wide[i] = (uint16_t)(((c >> 16) & 0xF000u) | ((c >> 12) & 0x0F00u) | ((c >> 8) & 0x00F0u) | ((c >> 4) & 0x000Fu));
+                wide[i] = (uint16_t)(((c >> 8) & 0xF800u) | ((c >> 5) & 0x07E0u) | ((c >> 3) & 0x001Fu));   /* RGB565, truncated */
             }
             pvr_txr_load(wide, mem, bytes);
         }
@@ -2598,7 +2598,7 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
 static uint32_t pvr_format(const pak_texture *e) {
     static const uint32_t colour[3] = { PVR_TXRFMT_ARGB1555, PVR_TXRFMT_RGB565, PVR_TXRFMT_ARGB4444 };
 #if TORCH_C && TORCH_C_SKULL16
-    if (e->fmt == TEX_FMT_PAL8 && (e->flags & TEX_F_PAL0)) return PVR_TXRFMT_ARGB4444 | PVR_TXRFMT_TWIDDLED;   /* the skull's ball, expanded at upload (bank 0 freed, 2026-12-02) */
+    if (e->fmt == TEX_FMT_PAL8 && (e->flags & TEX_F_PAL0)) return PVR_TXRFMT_RGB565 | PVR_TXRFMT_TWIDDLED;   /* the skull's ball, expanded at upload (bank 0 freed, 2026-12-02) */
 #endif
     if (e->fmt == TEX_FMT_PAL8) return PVR_TXRFMT_PAL8BPP | PVR_TXRFMT_8BPP_PAL(tex_pal8_bank(e)) | PVR_TXRFMT_TWIDDLED;   /* #405 */
     uint32_t f = e->fmt == TEX_FMT_BUMP ? PVR_TXRFMT_BUMP : colour[e->fmt > 2 ? 2 : e->fmt];
@@ -10256,6 +10256,9 @@ static void skull_art_sync(void) {
             const int e = sm->shaders ? sm->tex[0] : -1;
             printf("SKULL art: ball map %s (%lu B), VRAM %lu KB free, fit levels %lu saved %lu KB (the VRAM LEDGER end of load line above counts it; the same map with the skull off is the baseline)\n",
                    e >= 0 && textures[e].mem ? "resident" : "NOT resident", e >= 0 ? (unsigned long)entries[e].size : 0ul, (unsigned long)(pvr_mem_available() / 1024), (unsigned long)fit_levels, (unsigned long)(fit_saved / 1024));
+#if TORCH_C && TORCH_C_SKULL16
+            printf("SKULL art: ball RGB565, 2 KB VRAM (PAL8 was 1 KB), palette bank 0 free (b40 normal maps)\n");   /* her yes 2026-12-02: once a load, TORCH_C images only */
+#endif
         }
     }
     if (skull_art_model < 0) { skull_unseen_drop(); return; }
