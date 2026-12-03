@@ -285,7 +285,7 @@ if ($MakeArgs -contains "mp-disc") {
 }
 # F15.content: the campaign single image says what it holds (/image.bin, src/disc_swap.h); refused when assets_build\disc holds an MP map from another build.
 if (($MakeArgs -contains "disc") -and -not ($MakeArgs -match '^DISC_ASSETS=') -and (Test-Path (Join-Path $root "assets_build\disc\a10\map.bin"))) {
-    $markArgs = @((Join-Path $root "tools\stage_discs.py"), "--marker", (Join-Path $root "assets_build\disc"), "--content", $(if ($Content -eq "both") { "both" } else { "campaign" }))
+    $markArgs = @((Join-Path $root "tools\stage_discs.py"), "--marker", (Join-Path $root "assets_build\disc"), "--content", $(if ($Content -eq "both") { "both" } else { "campaign" })) + $(if ($cdiTarget) { @("--cdi", "$cdiTarget") } else { @() })   # PF-7: a numbered name refuses a half with a map missing (stage_discs.py whole_problem)
     $addMp = @((Join-Path $root "tools\stage_discs.py"), "--add-mp", (Join-Path $root "assets_build\disc"))   # both: the MP maps next to the campaign's (after every restage above)
     if ($DryRun) { if ($Content -eq "both") { Write-Host "[dry run] <Windows Python> $($addMp -join ' ')" }; Write-Host "[dry run] <Windows Python> $($markArgs -join ' ')" }
     else {
@@ -317,6 +317,11 @@ if ($MakeArgs -contains "disc") {
     # -Content campaign and both build on the staged campaign half: a missing one used to skip this whole check and fall through to the compile (Parity 4.1a)
     if ($Content -ne "multiplayer" -and -not (Test-Path (Join-Path $preDisc "a10\map.bin"))) {
         throw "The staged campaign half is missing ($preDisc\a10\map.bin) and -Content $Content needs it: bake and stage first (build-game.ps1 without -SkipProfileBake); nothing was compiled"
+    }
+    if ($Content -ne "multiplayer") {
+        # PF-7 (Parity's 4.1a audit): a10 alone said "the half is there". A numbered image needs EVERY map of its half (campaign: all ten; both: and the MULTIPLAYER maps); a test image's own name keeps the old rule
+        & $py (Join-Path $PSScriptRoot "stage_discs.py") --require-whole $preDisc --content $Content --cdi "$cdiTarget"
+        if ($LASTEXITCODE -ne 0) { throw "The staged half is not whole for this image name (the line above names the maps); nothing was compiled (exit $LASTEXITCODE)" }
     }
     if (Test-Path (Join-Path $preDisc "a10\map.bin")) {
         # the same content gate make disc runs (after the compile): the image name and the crossplay switches against what was staged

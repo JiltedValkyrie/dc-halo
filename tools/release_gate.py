@@ -68,6 +68,17 @@ def read_content(folder):
     return data[8]
 
 
+def read_single(folder):
+    """The single-image flag of the staged folder's /image.bin (1 = a whole single image, 0 = a partly staged campaign or a release disc: INSERT DISC prompts), or None."""
+    try:
+        data = (Path(folder) / MARKER).read_bytes()
+    except OSError:
+        return None
+    if len(data) < 9 or data[:6] != MARKER_MAGIC or data[8] not in CONTENT_NAME:
+        return None
+    return data[7]
+
+
 def name_content(cdi):
     """The content an image name promises (docs/VERSIONING.md "CDI file names"): -full-mp<0.NN> both, -mp<0.NN> multiplayer only, else campaign."""
     name = Path(str(cdi)).name.lower()
@@ -86,6 +97,9 @@ def disc_problem(folder, cdi, crossplay="", directory=""):
     if staged is None:
         return ""   # no marker: an old stage or a release disc folder; the content check of stage_discs.py already ran where it matters
     wanted = name_content(cdi)
+    if read_single(folder) == 0 and NUMBERED.match(Path(str(cdi)).name):   # PF-7: tools/stage_discs.py --marker writes single 0 over a campaign with a map missing
+        return (f"{folder} says it is NOT a whole single image (a partly staged half: INSERT DISC prompts would stay on) and {Path(str(cdi)).name} is a numbered image: "
+                "stage the whole half (python tools/stage_discs.py --require-whole <folder> --content <half> --cdi <image> names the maps), then build again")
     if staged == 2:
         return f"{folder} is staged for the multiplayer-only image: that image is `make mp-disc`, never `make disc`"
     if staged != wanted and NUMBERED.match(Path(str(cdi)).name):

@@ -3,7 +3,8 @@
 
   python tools/stage_discs.py [SRC] [DEST]       SRC default assets_build/disc (build_map.py --map a10 + build_map.py --stage), DEST default assets_build/discs
   python tools/stage_discs.py --sizes [SRC]      copies nothing: each disc's size as mkdcdisc counts it (sectors, MiB) against the 800 MB CD-R
-  python tools/stage_discs.py --marker FOLDER --content campaign|multiplayer|both   a single image's /image.bin (F15.content), after the content check
+  python tools/stage_discs.py --marker FOLDER --content campaign|multiplayer|both [--cdi IMAGE]   a single image's /image.bin (F15.content), after the content check
+  python tools/stage_discs.py --require-whole FOLDER --content campaign|multiplayer|both --cdi IMAGE   a numbered image needs every map of its half staged (read only)
   python tools/stage_discs.py --mp-stage [DEST] [--release]   the MULTIPLAYER-only single image (assets_build/disc_mp) or release disc 3 from the built MP maps
   python tools/stage_discs.py --add-mp FOLDER    F15.exec: the built MP maps into a staged campaign folder (the single image of both halves; then --marker both)
 
@@ -34,6 +35,7 @@ import build_map  # noqa: E402
 import mp_maps  # noqa: E402
 sys.path.insert(0, str(ROOT / "tools"))
 import mp_exec_image  # noqa: E402
+import release_gate  # noqa: E402  (standard library only: NUMBERED, the name that promises a whole image)
 
 # Root files that only ONE disc carries (fnmatch pattern -> disc); every other root file goes to both. The numbers force it (docs/plans/DISC_LOAD_PLAN.md
 # "CD-R fit"): with every root file on both, disc 1 is 450,000 sectors and disc 2 364,000. Only songs are split, and every reader of them probes the file:
@@ -242,6 +244,19 @@ def content_missing(folder, content):
     return [m for m in want if not (folder / m / "map.bin").is_file()]
 
 
+def whole_problem(folder, content, cdi=""):
+    """PF-7 (Parity's 4.1a audit): None, or one line. A NUMBERED image name (docs/VERSIONING.md) promises a whole half: every map of `content` staged. content_missing is the
+    same list the marker uses; before this a partly staged campaign got a quiet `single 0` marker (INSERT DISC prompts) and the build went on, and the preflight looked at a10 only.
+    An unnumbered name (CDI_OUT=out/x.cdi, a test image) may keep the old rule: a partly staged disc builds, with its prompts."""
+    if not release_gate.NUMBERED.match(Path(str(cdi)).name):
+        return None
+    missing = content_missing(folder, content)
+    if not missing:
+        return None
+    return (f"{folder} is staged for {Path(str(cdi)).name}, a numbered image, but has no {', '.join(missing)} (map.bin): stage the whole half "
+            "(python tools/assets/build_map.py --all, then --map a10 --stage-only; --mp-all for MULTIPLAYER), then build again")
+
+
 def mp_root_files(single, build=None):
     """{name: source path} of the root files a MULTIPLAYER stage takes: the menu's boot files and songs (assets_build/menu, as stage_a10_disc), the gallery
     pak and its proxies, OUTPOST's story pictures, the credits pictures and the credits song when built. Single image: less MP_SINGLE_DROP; release disc 3: root_on_disc(name, 3)."""
@@ -358,9 +373,9 @@ def size_report(src, boot_bytes=BOOT_BYTES, exec_bytes=None):
 
 def main(argv):
     if argv and argv[0] == "--marker":   # --marker FOLDER --content campaign|multiplayer|both: a single image's marker, after the content check
-        if len(argv) != 4 or argv[2] != "--content" or argv[3] not in CONTENTS:
-            sys.exit("usage: stage_discs.py --marker FOLDER --content campaign|multiplayer|both")
-        problem = content_problem(argv[1], argv[3])
+        if len(argv) not in (4, 6) or argv[2] != "--content" or argv[3] not in CONTENTS or (len(argv) == 6 and argv[4] != "--cdi"):
+            sys.exit("usage: stage_discs.py --marker FOLDER --content campaign|multiplayer|both [--cdi IMAGE]")
+        problem = content_problem(argv[1], argv[3]) or (whole_problem(argv[1], argv[3], argv[5]) if len(argv) == 6 else None)
         if problem:
             sys.exit(f"stage_discs: {problem}")
         missing = content_missing(argv[1], argv[3])
@@ -372,6 +387,14 @@ def main(argv):
             return 0
         write_marker(argv[1], True, CONTENTS[argv[3]])
         print(f"stage_discs: {Path(argv[1]) / MARKER}: single image, {argv[3]}")
+        return 0
+    if argv and argv[0] == "--require-whole":   # --require-whole FOLDER --content campaign|multiplayer|both --cdi IMAGE: read only, the preflight of build-game.ps1 (PF-7)
+        if len(argv) != 6 or argv[2] != "--content" or argv[3] not in CONTENTS or argv[4] != "--cdi":
+            sys.exit("usage: stage_discs.py --require-whole FOLDER --content campaign|multiplayer|both --cdi IMAGE")
+        problem = whole_problem(argv[1], argv[3], argv[5])
+        if problem:
+            sys.exit(f"stage_discs: {problem}")
+        print(f"stage_discs: {argv[1]}: whole for {Path(argv[5]).name} ({argv[3]})")
         return 0
     if argv and argv[0] == "--add-mp":   # --add-mp FOLDER: the MP maps into a staged campaign folder (F15.exec, build-game.ps1 -Content both)
         if len(argv) != 2:

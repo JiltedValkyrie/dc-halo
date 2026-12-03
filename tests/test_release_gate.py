@@ -701,5 +701,95 @@ class SwitchGate(unittest.TestCase):
         self.assertIn("nothing was baked or built", ps[door:door + 400])
 
 
+class WholeHalf(unittest.TestCase):
+    """PF-7 (Parity's 4.1a audit): the campaign half was 'there' when a10/map.bin was. A numbered image needs every map of its half; a partly staged disc made a quiet single-0
+    marker and the build went on. A test image's own name keeps the old rule."""
+
+    NUMBERED = "out/halo-dce-v0.55-b2.cdi"
+    BOTH = "out/halo-dce-v0.55-b2-full-mp0.15-PARITYTEST.cdi"
+
+    def folder(self, tmp, skip=(), mp=False, sub=""):
+        folder = Path(tmp) / sub if sub else Path(tmp)
+        folder.mkdir(parents=True, exist_ok=True)
+        for m in (*stage_discs.build_map.MAPS, *(stage_discs.mp_maps.MP_MAPS if mp else ())):
+            if m not in skip:
+                (folder / m).mkdir(parents=True, exist_ok=True)
+                (folder / m / "map.bin").write_bytes(b"x")
+        return folder
+
+    def test_a_whole_campaign_passes_under_every_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.folder(tmp)
+            for name in (self.NUMBERED, "out/x.cdi"):
+                self.assertIsNone(stage_discs.whole_problem(folder, "campaign", name))
+
+    def test_one_missing_map_refuses_a_numbered_name_and_names_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for gone in stage_discs.build_map.MAPS:
+                with self.subTest(gone=gone):
+                    folder = self.folder(tmp, skip=(gone,), sub=gone)
+                    line = stage_discs.whole_problem(folder, "campaign", self.NUMBERED)
+                    self.assertIn(gone, line)
+                    self.assertIn("numbered image", line)
+
+    def test_a_test_images_name_keeps_the_partial_stage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.folder(tmp, skip=("c20", "d40"))
+            self.assertIsNone(stage_discs.whole_problem(folder, "campaign", "out/x.cdi"))
+            self.assertIsNone(stage_discs.whole_problem(folder, "campaign", ""))
+
+    def test_both_needs_the_multiplayer_maps_too(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            line = stage_discs.whole_problem(self.folder(tmp, mp=False, sub="camp"), "both", self.BOTH)
+            self.assertIn(next(iter(stage_discs.mp_maps.MP_MAPS)), line)
+            self.assertIsNone(stage_discs.whole_problem(self.folder(tmp, mp=True, sub="all"), "both", self.BOTH))
+
+    def run_stage(self, *args):
+        return subprocess.run([sys.executable, str(ROOT / "tools" / "stage_discs.py"), *args], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+
+    def test_the_command_line_refuses_and_passes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.folder(tmp, skip=("c10",))
+            done = self.run_stage("--require-whole", str(folder), "--content", "campaign", "--cdi", self.NUMBERED)
+            self.assertEqual(done.returncode, 1)
+            self.assertIn("c10", done.stderr)
+            self.assertEqual(self.run_stage("--require-whole", str(folder), "--content", "campaign", "--cdi", "out/x.cdi").returncode, 0)
+            self.assertEqual(self.run_stage("--require-whole", str(self.folder(tmp, sub="whole")), "--content", "campaign", "--cdi", self.NUMBERED).returncode, 0)
+            self.assertEqual(self.run_stage("--require-whole", str(folder), "--content", "campaign").returncode, 1)   # usage, never a pass
+
+    def test_the_marker_step_refuses_a_numbered_name_and_leaves_no_marker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.folder(tmp, skip=("d20",))
+            done = self.run_stage("--marker", str(folder), "--content", "campaign", "--cdi", self.NUMBERED)
+            self.assertEqual(done.returncode, 1)
+            self.assertIn("d20", done.stderr)
+            self.assertFalse((folder / "image.bin").exists())
+            test_image = self.run_stage("--marker", str(folder), "--content", "campaign", "--cdi", "out/x.cdi")   # the old rule: a partial stage builds, prompts on
+            self.assertEqual(test_image.returncode, 0)
+            self.assertEqual(rg.read_single(folder), 0)
+            self.assertEqual(self.run_stage("--marker", str(folder), "--content", "campaign").returncode, 0)   # no --cdi: as before
+
+    def test_the_direct_make_disc_gate_refuses_a_partial_marker_under_a_numbered_name(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.folder(tmp, skip=("d20",))
+            stage_discs.write_marker(folder, False, 1)   # what --marker writes over a partly staged campaign
+            line = rg.disc_problem(folder, self.NUMBERED)
+            self.assertIn("NOT a whole single image", line)
+            self.assertEqual(rg.disc_problem(folder, "out/x.cdi"), "")
+            stage_discs.write_marker(folder, True, 1)
+            self.assertEqual(rg.disc_problem(folder, self.NUMBERED), "")
+            self.assertEqual(rg.read_single(Path(tmp) / "nowhere"), None)
+
+    def test_build_game_asks_for_the_whole_half_before_the_compile(self):
+        ps = PS_SCRIPT.read_text(encoding="utf-8")
+        door = ps.index('stage_discs.py") --require-whole $preDisc --content $Content --cdi "$cdiTarget"')
+        self.assertGreater(door, ps.index("The staged campaign half is missing"))   # nothing staged at all keeps its own message
+        self.assertLess(door, ps.index('release_gate.py") disc $preDisc'))
+        self.assertLess(door, ps.index("$buildStart = Get-Date"))
+        self.assertIn('$Content -ne "multiplayer"', ps[door - 450:door])
+        self.assertIn('$(if ($cdiTarget) { @("--cdi", "$cdiTarget") } else { @() })', ps[ps.index("$markArgs = "):ps.index("$addMp = ")])   # the marker step knows the name
+        self.assertIn("nothing was compiled", ps[door:door + 400])
+
+
 if __name__ == "__main__":
     unittest.main()
