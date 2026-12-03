@@ -118,6 +118,11 @@ class MpMakefile(unittest.TestCase):
     def test_every_verbose_object_on_the_serial_stamp(self):   # an object compiled with -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) must rebuild when the tier flips
         mp = (ROOT / "mk" / "mp.mk").read_text(encoding="utf-8")
         self.assertIn("$(filter build/mp/crossplay_%.o build/mp/xp_route_kos.o,$(MP_ONLY_OBJS)): $(MP_SERIAL_STAMP)", mp)
+        # D1 / D4 / XPADVERT: the opence objects carry the tier too (XPLEAVE, XPEPOCH, XPSTART, XPADVERT rows), and rebuild when it flips
+        self.assertIn("$(filter build/mp/opence_%.o,$(MP_ONLY_OBJS)): $(MP_SERIAL_STAMP)", mp)
+        recipe = mp.split("build/mp/opence_%.o: src/net/opence_%.c $(SHADERS_STAMP)")[1].split("build/mp/")[0]
+        self.assertIn("-DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)", recipe)
+
         self.assertLess(mp.index("MP_ONLY_OBJS += build/mp/crossplay_catalog.o"), mp.index("$(filter build/mp/crossplay_%.o"))   # the list is whole when the rule is read
         rules = [l for l in mp.splitlines() if l.startswith("build/mp/") and ":" in l and "%" in l.split(":")[0]]
         self.assertIn("build/mp/crossplay_%.o: src/net/crossplay_%.c $(SHADERS_STAMP)", rules)

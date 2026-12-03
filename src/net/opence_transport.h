@@ -57,7 +57,7 @@ typedef struct {
     uint32_t connection_generation; /* caller-owned monotonic admission identity */
     uint16_t server_port, local_port, tx_size, tx_used;
     int tcp_fd, udp_fd;
-    uint8_t phase, error, searches, tx_session, polling, session_error, slow_line;
+    uint8_t phase, error, searches, tx_session, polling, session_error, slow_line, leave;   /* leave: 0 not asked, 1 packet 18 queued (opence_transport_leave) */
 } opence_transport_t;
 
 typedef void (*opence_transport_callback_t)(void *context, unsigned medium,
@@ -98,6 +98,13 @@ int opence_transport_request(opence_transport_t *t, unsigned request);
 int opence_transport_reliable(opence_transport_t *t, const void *frame, size_t size);
 int opence_transport_datagram(opence_transport_t *t, const void *frame, size_t size);
 void opence_transport_close(opence_transport_t *t);
+/* D1/O4 (legacy lobby wire packet 18, graceful exit from the pregame lobby): queues the exit once and pushes it out, bounded by the caller's own wait. Source: Chupathingy's server
+ * handler names the message (network_server_message_handler.c:471-474 payload, :3070-3122 handler, in the port copy); docs/archive/multiplayer/DELTA_SPEC_PIN.md:14 lists "18 exit" but
+ * gives no source for the number; the number 18 and the 8-byte frame come from the legacy wire our codec speaks (opence_session.c, OpenCE-named): UNVERIFIED against Chupathingy's own
+ * enum and codec (not in the copy). Returns 1 = done, nothing more to wait for: the exit is out, or there is none to send (the transport is not in the stream: idle, searching,
+ * connecting, closed, failed; the session is not admitted / in the lobby; or this is called from inside a poll). 0 = still writing: an earlier write is still draining (the exit is
+ * queued once it is out) or the exit is going out; call again, then close. The close itself still sends nothing. */
+int opence_transport_leave(opence_transport_t *t);
 const opence_transport_io_t *opence_transport_socket_io(void);
 
 /* Adapter storage is bounded; kernel socket queues are NOT included here.

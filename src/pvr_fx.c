@@ -14,6 +14,7 @@
 #include "sh4der_glow.h"
 #include "sh4der_shafts.h"
 #include "sh4der_lens.h"
+#include "serial_tier.h"   /* #496: SERIAL_VERBOSE (the Makefile passes it to this object: a PARITYTEST image 1) gates the evidence rows */
 /* sh4der_lens.c's Dreamcast side has no prototypes in sh4der_lens.h (reported to Cortana 2026-11-11): declared here as the .c defines them. */
 int sh4der_lens_init(void);
 void sh4der_lens_forget(void);
@@ -24,8 +25,16 @@ void sh4der_lens_grain(uint32_t frame, float w, float h);
 #define FX_BLOOM_Z 447.0f    /* the bloom and the rays, over the torch (432), under REC ROOM's map (450) and the HUD (1000) */
 #define FX_STAMP_Z 9500.0f   /* over everything the frame draws, REC ROOM's and AERIALS' layers (CRT_Z 9000) too */
 #define FX_SHAFTS_Z 425.0f   /* SH4FTS: under the glow, as the demo */
-#define FX_WARM_FRAMES 3     /* #451: frames after a load / PVR reset in which the effects neither read nor draw (see sh4der_fx_forget) */
-#define FX_FADE_S 0.5f       /* #451 (Gouache): the glow, the rays and the shade map ease in over this long after the plain frames, no hard step */
+#define FX_WARM_FRAMES 45    /* #451 / #496: frames after a load / PVR reset in which the effects neither read nor draw (see sh4der_fx_forget). Was 3: the effects then switched on in the middle of the map's first long frames (her c20 log: a 494 ms hitch, then 40-67 ms frames) and she saw the screen flicker, the HUD ghosted, light effects on and off. 45 frames = 1.5 s at 30 fps, 2.3 s at 20 fps: the frame cadence has settled when the read starts */
+#define FX_FADE_S 1.0f       /* #451 (Gouache) / #496: the glow, the rays, the shade map AND the vignette ease in together over this long after the plain frames, no hard step (was 0.5 s, the vignette had none); the grain follows when the fade is done */
+#if SERIAL_VERBOSE   /* #496: the evidence rows (ms since boot, the per-read BRIGHT row) are PARITYTEST only (Lead 2026-12-03: release logs stay QUIET, campaign +0) */
+#define FX_AT_FMT ", at %lu ms"
+#define FX_AT_ARG , (unsigned long)timer_ms_gettime64()
+#else
+#define FX_AT_FMT ""
+#define FX_AT_ARG
+#endif
+#define FX_ROWS 40u         /* #496: BRIGHT fx rows a load, one a read from the first read on (the stamp, the lag, the glow strength, the fade, the frame's light): her next boot shows whether the read is what flickers */
 #define FX_BLACK_FRAMES 60   /* reads this dark in a row: the emulator hands the CPU a black frame (#277): the effects idle */
 
 
@@ -43,6 +52,9 @@ static fx_t *fx;
 static float fade_f;      /* #451: 0..1, the fade-in's progress (smoothstep of it scales the passes); reset by sh4der_fx_forget */
 static uint64_t fade_us;   /* the last draw's timer_us (the frame read's own t0): the fade's time base */
 static uint8_t warm_left;   /* #451: FX_WARM_FRAMES after every sh4der_fx_forget */
+#if SERIAL_VERBOSE
+static uint8_t fx_rows;     /* #496: BRIGHT fx rows left this load (FX_ROWS at sh4der_fx_forget) */
+#endif
 static int row_bloom, row_rays, row_curve, row_shafts;
 static int row_box, row_edge, row_copies, row_halo, row_read;   /* #132: the box step, the stored-inverted ray copies and glow passes (pvr_fx.h) */
 /* VIGNETTE and GRAIN: the library's overlays with its own strengths */
@@ -323,8 +335,15 @@ static int vig_pvr_setup(float w, float h) {
     pvr_poly_compile(&vig_pvr_hdr, &c);
     return 1;
 }
-static void vig_pvr_draw(void) {
+static uint32_t vig_fade_argb(uint32_t argb, float f) {   /* #496: a multiply colour eased from white (no vignette) to its own: each colour channel c -> c + (255 - c) (1 - f), the alpha as it is */
+    uint32_t out = argb & 0xff000000u;
+    for (unsigned s = 0; s < 24u; s += 8u) { const uint32_t c = argb >> s & 255u; out |= (c + (uint32_t)((float)(255u - c) * (1.0f - f) + 0.5f)) << s; }
+    return out;
+}
+static void vig_pvr_draw(float fade) {
     const float hw = 0.5f * vig_pvr.w, hh = 0.5f * vig_pvr.h;
+    uint32_t col[VIG_PVR_RINGS];
+    for (int i = 0; i < VIG_PVR_RINGS; i++) col[i] = fade < 1.0f ? vig_fade_argb(vig_pvr_argb[i], fade) : vig_pvr_argb[i];
     const unsigned n = vig_pvr_spokes.n;
     pvr_vertex_t p = { 0 };
     p.z = SH4DER_LENS_Z_VIG;
@@ -335,7 +354,7 @@ static void vig_pvr_draw(void) {
                 p.flags = j == n && k ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
                 p.x = hw + vig_pvr_spokes.px[j] * vig_pvr_lam[b + k];
                 p.y = hh + vig_pvr_spokes.py[j] * vig_pvr_lam[b + k];
-                p.argb = vig_pvr_argb[b + k];
+                p.argb = col[b + k];
                 pvr_prim(&p, sizeof(p));
             }
 }
@@ -367,6 +386,9 @@ void sh4der_fx_forget(void) {
         fx->black_run = 0; fx->dead = 0;
     }
     warm_left = FX_WARM_FRAMES;
+#if SERIAL_VERBOSE
+    fx_rows = (uint8_t)FX_ROWS;
+#endif
     fade_f = 0.0f; fade_us = 0;
     shafts_ok = shafts_tried = 0;
     bloom_at = shafts_at = grain_at = 0;   /* #336: a new load asks at once */   /* the texture went with the PVR's; the RAM map stays and is cleared again */
@@ -397,7 +419,7 @@ static void want_bloom(int on) {
         fx->bloom_ok = 1;
         fx->bloom.keep = 128;   /* each upload half way to the new map: no pulse from a read that is one or two frames old (the demo's) */
         sh4der_glow_curve(fx->bloom.lut, 0.80f, row_curve);
-        printf("SH4DER FX: BLOOM / RAYS on, 17 KB, VRAM %lu KB free, lazy %lu KB to come\n", (unsigned long)(pvr_mem_available() / 1024u), (unsigned long)fx_lazy_kb);
+        printf("SH4DER FX: BLOOM / RAYS on, 17 KB, VRAM %lu KB free, lazy %lu KB to come" FX_AT_FMT "\n", (unsigned long)(pvr_mem_available() / 1024u), (unsigned long)fx_lazy_kb FX_AT_ARG);
     } else if (!fx->bloom_tried) {
         fx->bloom_tried = 1;
         printf("SH4DER FX: BLOOM / RAYS need 17 + %u KB over the lazy %lu KB, %lu KB free: idle, asks again\n", (unsigned)SH4DER_FX_VRAM_MARGIN_KB, (unsigned long)fx_lazy_kb, (unsigned long)(pvr_mem_available() / 1024u));
@@ -420,7 +442,7 @@ static void want_shafts(int on) {
             shafts_ok = 1;
             sh4der_shafts_clear(shade_buf, SH4DER_GLOW_TEX_W, SH4DER_GLOW_TEX_H);
             shade_dirty = 1;
-            printf("SH4DER FX: SH4FTS on, 16 KB, VRAM %lu KB free, lazy %lu KB to come\n", (unsigned long)(pvr_mem_available() / 1024u), (unsigned long)fx_lazy_kb);
+            printf("SH4DER FX: SH4FTS on, 16 KB, VRAM %lu KB free, lazy %lu KB to come" FX_AT_FMT "\n", (unsigned long)(pvr_mem_available() / 1024u), (unsigned long)fx_lazy_kb FX_AT_ARG);
             return;
         }
     }
@@ -436,7 +458,7 @@ static void want_lens(int vig, int grain) {
     if (!grain) grain_at = 0;
     else if (!lens_ok && fx_retry(&grain_at)) {   /* #336: retried as the bloom; lens_tried = the idle row was said */
         lens_ok = vram_fits(8) ? sh4der_lens_init() : 0;
-        if (lens_ok) printf("SH4DER FX: GRAIN on, 8 KB, VRAM %lu KB free, lazy %lu KB to come\n", (unsigned long)(pvr_mem_available() / 1024u), (unsigned long)fx_lazy_kb);
+        if (lens_ok) printf("SH4DER FX: GRAIN on, 8 KB, VRAM %lu KB free, lazy %lu KB to come" FX_AT_FMT "\n", (unsigned long)(pvr_mem_available() / 1024u), (unsigned long)fx_lazy_kb FX_AT_ARG);
         else if (!lens_tried) { lens_tried = 1; printf("SH4DER FX: GRAIN needs 8 + %u KB over the lazy %lu KB, %lu KB free: idle, asks again\n", (unsigned)SH4DER_FX_VRAM_MARGIN_KB, (unsigned long)fx_lazy_kb, (unsigned long)(pvr_mem_available() / 1024u)); }
     }
 }
@@ -448,7 +470,7 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int paused) 
     }
     if (paused || !ensure()) return;
     if (warm_left) {   /* #451: the first frames of a load are the plain game; the next real frame reads a game frame carrying the new stamp */
-        if (--warm_left == 0) printf("SH4DER FX: warm-up over (%d frames without a read or a pass after the load)\n", FX_WARM_FRAMES);
+        if (--warm_left == 0) printf("SH4DER FX: warm-up over (%d frames without a read or a pass after the load)" FX_AT_FMT "\n", FX_WARM_FRAMES FX_AT_ARG);
         return;
     }
     want_bloom(row_bloom || row_rays);
@@ -472,6 +494,9 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int paused) 
     if (++read_frames == 120u) printf("SH4DER FX: frame read %lu us (80 x 60 grid, %s)\n", (unsigned long)read_us, mode == 0 ? "one sample a cell" : mode == 1 ? "two samples a cell" : "one word a cell");
     unsigned sum = 0;
     for (unsigned i = 0; i < SH4DER_FRAME_GRID_X * SH4DER_FRAME_GRID_Y; i++) sum += sh4der_look_luma565(s->raw[i]);
+#if SERIAL_VERBOSE
+    if (fx_rows) { fx_rows--; printf("BRIGHT fx id %u last %u gl %.2f fade %.2f light %u blk %u read %lu us at %lu ms\n", id, s->hist.id, (double)s->hist.glow[id], (double)fade, sum * 100u / (SH4DER_FRAME_GRID_X * SH4DER_FRAME_GRID_Y), s->black_run, (unsigned long)read_us, (unsigned long)timer_ms_gettime64()); }   /* #496: id = the stamp this read saw, last = the newest frame's: last - id (mod 8) is how old the picture is; gl = what the glow was drawn with on it */
+#endif
     if (sum < (SH4DER_FRAME_GRID_X * SH4DER_FRAME_GRID_Y) / 8u) {   /* black: a lit frame has a mean luma well above 1/8 of a bin (Flycast reads zeros: issue #277) */
         if (++s->black_run >= FX_BLACK_FRAMES && !s->dead) {
             s->dead = 1;
@@ -527,8 +552,12 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int paused) 
         rays_merged(&s->bloom, w, h, sun_u, sun_v, shz_fminf(left, 4.0f), sh4der_fx_copies(row_copies), feathered);   /* the old four passes' cap; 6 copies (RAY COPIES, #132): a longer, smoother streak than the default 4 */
     }
     if (row_vig && vig_classic) { if (!vig_set) vig_set = (uint8_t)sh4der_lens_vignette_setup(w, h); if (vig_set) sh4der_lens_vignette_draw(); }   /* #333 CLASSIC: DEBUG > LENS */
-    else if (row_vig) { if (!vig_pvr_set) vig_pvr_set = (uint8_t)vig_pvr_setup(w, h); if (vig_pvr_set) vig_pvr_draw(); }   /* #333 PVR: the release vignette */
-    if (row_grain && lens_ok) sh4der_lens_grain(lens_frame++, w, h);
+    else if (row_vig) { if (!vig_pvr_set) { vig_pvr_set = (uint8_t)vig_pvr_setup(w, h); 
+#if SERIAL_VERBOSE
+        if (vig_pvr_set) printf("SH4DER FX: VIGNETTE on, at %lu ms\n", (unsigned long)timer_ms_gettime64());
+#endif
+    } if (vig_pvr_set) vig_pvr_draw(fade); }   /* #333 PVR: the release vignette, eased in with the glow (#496) */
+    if (row_grain && lens_ok && fade_f >= 1.0f) sh4der_lens_grain(lens_frame++, w, h);   /* #496: the grain follows once the rest has faded in */
     sh4der_frame_next(&s->hist, 1.0f, 0.0f, drawn);   /* this frame's stamp, and what it is drawn with (gain 1: no EYE) */
 }
 

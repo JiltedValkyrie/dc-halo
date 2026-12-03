@@ -27,6 +27,7 @@ typedef struct {
     uint8_t seed[64];
     uint32_t counter;
     volatile uint8_t stop, done, state, failure;
+    uint8_t brokers_listed;   /* the XPROUTE rows: how many brokers the worker tried to resolve */
     char invite[XP_INVITE_TEXT + 1];
 } route_t;
 static route_t *route;
@@ -122,9 +123,10 @@ static int lookup(route_t *r, const char *host, uint16_t port, xp_endpoint_t *ou
 }
 static void report(const route_t *r, const char *what) {
 #if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
-    printf("XPROUTE %s state=%u fail=%s in=%lu out=%lu in_b=%lu out_b=%lu heap=%lu ms=%lu lan=%s mapped=%s\n", what, r->state, xp_failure_text(r->failure),
+    printf("XPROUTE %s state=%u fail=%s in=%lu out=%lu in_b=%lu out_b=%lu heap=%lu ms=%lu lan=%s mapped=%s brokers=%u/%u bfail=%u stun=%u/%u answered=%u\n", what, (unsigned)r->state, xp_failure_text(r->failure),
         (unsigned long)r->tunnel.packets_in, (unsigned long)r->tunnel.packets_out, (unsigned long)r->tunnel.bytes_in, (unsigned long)r->tunnel.bytes_out,
-        (unsigned long)directory_platform_heap_free(), (unsigned long)k_now(NULL), xp_address_class_name(r->tunnel.lan_class), xp_address_class_name(r->tunnel.mapped_class));
+        (unsigned long)directory_platform_heap_free(), (unsigned long)k_now(NULL), xp_address_class_name(r->tunnel.lan_class), xp_address_class_name(r->tunnel.mapped_class),
+        (unsigned)r->tunnel.broker_n, (unsigned)r->brokers_listed, (unsigned)r->tunnel.broker_bad, (unsigned)r->tunnel.stun_ok, (unsigned)r->tunnel.stun_n, (unsigned)r->tunnel.answered);
 #else
     (void)r; (void)what;
 #endif
@@ -141,6 +143,7 @@ static void *worker(void *arg) {
 #endif
     unsigned i;
     memset(&s, 0, sizeof s);
+    r->brokers_listed = (uint8_t)(sizeof brokers / sizeof *brokers);
     /* #423: the VMU seed when there is one, else the list's local HKDF seed (a console with no DCE enrollment can join too): the session's ephemeral key and nonces come from it. */
     if (crossplay_platform_seed(NULL, r->seed, &utc)) { r->failure = XP_FAIL_ENTROPY; r->state = XP_FAILED; report(r, "seed"); goto wait; }
     {   /* #423 (Parity): key the stretch with the invite (it carries the host's key hash), so two sessions never share a stream and a table made ahead does not fit */

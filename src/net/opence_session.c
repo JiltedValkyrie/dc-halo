@@ -6,6 +6,9 @@
  */
 #include "opence_session.h"
 #include <string.h>
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+#include <stdio.h>
+#endif
 
 #define MACHINES_AT 276u
 #define PLAYERS_COUNT_AT (MACHINES_AT + 128u * 68u)
@@ -178,6 +181,7 @@ static int process(opence_session_t *s, opence_session_event_t *e) {
         break;
     }
     case 7: /* :1062 pregame: settings may still be arriving */
+        if (s->phase == OPENCE_LOADING || s->phase == OPENCE_LOADED) break; /* a late tick after begin: the host's game runs, not fatal (C14) */
         if ((s->phase != OPENCE_LOBBY && s->phase != OPENCE_ADMITTED) || n != 2) return fail(s, OPENCE_ERROR_STATE);
         s->countdown = (int16_t)be16(p); e->kind = OPENCE_EVENT_COUNTDOWN; break;
     case 8:
@@ -273,6 +277,15 @@ size_t opence_session_prepare(opence_session_t *s, unsigned request, void *out, 
             s->settings_bytes != opence_session_settings_size(s)) return 0;
         kind = 19; n = 260; break;
     case OPENCE_REQUEST_START:
+        if (opence_session_dedicated(s)) {   /* E2: told once, then refused quietly (the lobby asks again each poll) */
+            if (!(s->host_dedicated & 4u)) {
+                s->host_dedicated |= 4u;
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+                printf("XPSTART refused: dedicated host, no START sent (flag=%u rules=%u)\n", (unsigned)(s->host_dedicated & 3u), (unsigned)s->settings.map_rules[236]);
+#endif
+            }
+            return 0;
+        }
         if (s->phase != OPENCE_LOBBY || !s->precached || s->start_requested || s->content_revision != s->revision ||
             s->settings_bytes != opence_session_settings_size(s)) return 0;
         kind = 17; n = 6; break;

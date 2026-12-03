@@ -36,8 +36,9 @@ class NativeDetails(unittest.TestCase):
         self.assertIn("xp_pick_hosting = CP_HOST_NONE", tick[:fail])
         join = src[src.index("int menu_net_join_invite(void *menu"):]
         join = join[:join.index("\n}\n")]
-        self.assertIn("xp_join_hosting = xp_pick_hosting; xp_pick_hosting = CP_HOST_NONE;", join)
+        self.assertIn("pick_hosting = xp_pick_hosting; xp_pick_capacity = 0; xp_pick_hosting = CP_HOST_NONE;", join)
         self.assertLess(join.index("xp_pick_hosting = CP_HOST_NONE"), join.index("return -1"))   # cleared before any refusal
+        self.assertLess(join.index("opence_lobby_begin_invite("), join.index("xp_join_hosting = pick_hosting;"))   # Parity: a refused join keeps the live lobby's tag
         # the tag is only drawn while a native lobby exists
         self.assertIn("int menu_xp_host_tag(void) { return native ? menu_native_host_tag(xp_join_hosting) : MENU_HOST_TAG_NONE; }", src)
 

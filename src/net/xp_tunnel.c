@@ -203,7 +203,7 @@ int xp_dns_answer(const uint8_t *m, size_t n, const uint8_t *query, size_t query
 static void broker_close(xp_tunnel_t *t, broker_t *b) {
     if (b->fd >= 0) t->io->close(t->ctx, b->fd);
     /* a connect that never became ready counts as a failure (saturating at 255) */
-    if (t->signal && (b->state == B_CONNECTING || b->state == B_ACK) && t->signal->broker_fails < 255) t->signal->broker_fails++;
+    if (t->signal && (b->state == B_CONNECTING || b->state == B_ACK) && t->signal->broker_fails < 255) { t->signal->broker_fails++; if (t->broker_bad < 255) t->broker_bad++; }
     b->fd = -1; b->state = B_IDLE; b->since = now(t) | 1; b->in_used = b->out_used = 0;
 }
 static void broker_flush(xp_tunnel_t *t, broker_t *b) {
@@ -393,7 +393,7 @@ static void broker_update(xp_tunnel_t *t, broker_t *b) {
         b->fd = t->io->tcp_open(t->ctx, s->servers.brokers[b->entry].ip, s->servers.brokers[b->entry].port);
         b->since = now(t) | 1;
         if (b->fd >= 0) b->state = B_CONNECTING;
-        else if (s->broker_fails < 255) s->broker_fails++;
+        else if (s->broker_fails < 255) { s->broker_fails++; if (t->broker_bad < 255) t->broker_bad++; }
         return;
     }
     if (b->state == B_CONNECTING) {
@@ -506,7 +506,7 @@ static void stun_received(xp_tunnel_t *t, const uint8_t *p, size_t size, uint32_
             memcpy(pt, v + 2, 2); memcpy(a, v + 4, 4);
             if (type == 0x20) { for (k = 0; k < 2; k++) pt[k] ^= p[4+k]; for (k = 0; k < 4; k++) a[k] ^= p[4+k]; }
             memcpy(&s->stun[i].address.ip, a, 4); memcpy(&s->stun[i].address.port, pt, 2);
-            if (usable(s->stun[i].address.ip, s->stun[i].address.port)) { s->stun[i].mapped = 1; if (!t->mapped_class) t->mapped_class = (uint8_t)xp_address_class(s->stun[i].address.ip); }
+            if (usable(s->stun[i].address.ip, s->stun[i].address.port)) { if (!s->stun[i].mapped && t->stun_ok < 255) t->stun_ok++; s->stun[i].mapped = 1; if (!t->mapped_class) t->mapped_class = (uint8_t)xp_address_class(s->stun[i].address.ip); }
             return;
         }
         off += 4 + ((len + 3u) & ~3u);
@@ -582,7 +582,7 @@ int xp_begin(xp_tunnel_t *t, const xp_io_t *io, void *ctx, const char *invite, c
     if (!servers || !xp_invite_parse(invite, t->host_hash, token)) { t->failure = XP_FAIL_INVITE; return -1; }
     if (!servers->broker_count) { t->failure = XP_FAIL_NO_BROKER; return -1; }
     if (!(s = calloc(1, sizeof *s))) { t->failure = XP_FAIL_MEMORY; return -1; }
-    t->signal = s; s->servers = *servers;
+    t->signal = s; s->servers = *servers; t->broker_n = servers->broker_count; t->stun_n = servers->stun_count;
     for (i = 0; i < BROKERS; i++) s->brokers[i].fd = -1;
     id_from_hash(t->host_hash, t->host_id);
     io->random(ctx, s->secret, 32);

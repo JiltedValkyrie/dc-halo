@@ -77,7 +77,7 @@ class MenuBuffersTest(unittest.TestCase):
         probe_end = online.index("#endif", online.index("mp_net_native_probe_finish", probe_start)) + len("#endif")   # past the map choice's own #endif
         probe = " ".join(online[probe_start:probe_end].split())
         self.assertEqual(probe, "#if DCE_OPENCE_WORLD_PROBE opence_lobby_t *native=mp_net_native_probe_take(); "
-                         "if (native) { #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC "
+                         "if (native) { mp_hang_watch_start(); #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC "
                          "const int result=level_multiplayer_run(controls,video,(unsigned)native->map,0,0,1,"
                          "MP_SKILL_NORMAL,15,human_female,0,NULL,native); #else "
                          "const int result=level_multiplayer_run(controls,video,MAP_MP_DEFAULT,0,0,1,"
@@ -85,7 +85,7 @@ class MenuBuffersTest(unittest.TestCase):
         baseline = online[:probe_start] + online[probe_end:]
         prefix = baseline[:baseline.index("const int result = level_multiplayer_run(")]
         calls = set(re.findall(r"\b([A-Za-z_]\w*)\s*\(", prefix)) - {"if", "sizeof"}
-        self.assertLessEqual(calls, {"mp_net_poll", "mp_net_take_load", "snprintf", "level_set_alt_chief", "mp_net_directory_drained", "timer_ms_gettime64", "thd_sleep", "for", "thd_create_ex", "vblank_handler_add", "irq_set_handler", "irq_set_global_handler", "net_game_score_to_win"})
+        self.assertLessEqual(calls, {"mp_net_poll", "mp_net_take_load", "snprintf", "level_set_alt_chief", "mp_net_directory_drained", "timer_ms_gettime64", "thd_sleep", "for", "mp_hang_watch_start", "net_game_score_to_win"})
         for name in ENTRY_POINTS:
             self.assertIn(name, level, name)
             target = RELEASE_DELEGATES.get(name, name)

@@ -30,6 +30,22 @@ int main(void) {
     run(&d, 30.5f, 20.0f, &down, &up);
     CHECK(down == 0 && up == 0, "between the give-back line and the slow line: nothing moves");
 
+    {   /* #496: the first DF_LOAD_GRACE_S of a level never step (the map-start frames are slow for the load's sake), whatever the work; then the controller is as before */
+        dynfade_t g; dynfade_reset(&g);
+        int gd = 0, gu = 0;
+        run(&g, 60.0f, DF_LOAD_GRACE_S - 0.5f, &gd, &gu);
+        CHECK(gd == 0 && gu == 0 && g.level == 0 && dynfade_k(&g) == 1.0f && g.cut == 0.0f, "slow frames inside the load grace: no step, k exactly 1");
+        const float after = run(&g, 60.0f, 3.0f, &gd, &gu);
+        CHECK(gd >= 1 && after > 0.4f && after < 1.5f, "slow past the grace: the first step follows within a second or so");
+        dynfade_t z; memset(&z, 0, sizeof(z));
+        gd = gu = 0;
+        run(&z, 60.0f, DF_LOAD_GRACE_S - 0.5f, &gd, &gu);
+        CHECK(gd == 0, "a zero struct gets the same grace (a reset one)");
+        dynfade_reset(&z); gd = gu = 0;
+        for (int i = 0; i < 100; i++) dynfade_step(&z, 60.0f, 0.5f);   /* load hitches, over FF_MAX_DT: no frame, the grace has not started */
+        run(&z, 60.0f, DF_LOAD_GRACE_S - 0.5f, &gd, &gu);
+        CHECK(gd == 0, "hitch frames do not start the grace clock");
+    }
     float first = run(&d, 36.0f, 1.0f, &down, &up);
     CHECK(first > 0.2f && first < 0.6f, "slow: the first step after the EMA passes FF_SLOW_MS for FF_DOWN_S");
     run(&d, 36.0f, 4.0f, &down, &up);
@@ -41,7 +57,7 @@ int main(void) {
     {   /* Gouache: k glides between the decisions, at most one step a DF_DOWN_DWELL_S, and lands exactly */
         dynfade_t g; dynfade_reset(&g);
         float last = dynfade_k(&g), worst = 0.0f;
-        for (int i = 0; i < 240; i++) { dynfade_step(&g, 36.0f, DT); const float k = dynfade_k(&g); if (last - k > worst) worst = last - k; CHECK(k <= last + 1e-6f, "slow: k never rises"); last = k; }
+        for (int i = 0; i < 240 + (int)(DF_LOAD_GRACE_S * 30.0f); i++) { dynfade_step(&g, 36.0f, DT); const float k = dynfade_k(&g); if (last - k > worst) worst = last - k; CHECK(k <= last + 1e-6f, "slow: k never rises"); last = k; }
         CHECK(worst < DF_STEP * 0.2f, "no frame jumps a whole step: the glide");
         CHECK(g.cut == (float)DF_LEVELS * DF_STEP, "the glide lands on the floor exactly");
     }

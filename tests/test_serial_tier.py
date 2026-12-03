@@ -116,7 +116,7 @@ class Wiring(unittest.TestCase):
     def test_a_parity_image_is_full_a_numbered_one_quiet(self):
         make = (ROOT / "Makefile").read_text(encoding="utf-8")
         self.assertIn("SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)", make)
-        self.assertIn("build/level.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)", make)   # collision.o / objcoll.o: the verbose collision observer only (F-FRAMETIME-CATCHUP phase 2); devices.o: the ELEV rows (#36)
+        self.assertIn("build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)", make)   # collision.o / objcoll.o: the verbose collision observer only (F-FRAMETIME-CATCHUP phase 2); devices.o: the ELEV rows (#36)
 
     def test_every_file_that_tests_the_tier_gets_it(self):   # #36: devices.c ELEV rows were built with SERIAL_VERBOSE 0 on every image (no -D for devices.o)
         make = (ROOT / "Makefile").read_text(encoding="utf-8")
@@ -129,6 +129,9 @@ class Wiring(unittest.TestCase):
                 continue
             self.assertIn(f"build/{src.stem}.o", flag.split(":")[0].split(), src.name)
             self.assertIn(f"build/{src.stem}.o", stamp.split(":")[0].split(), src.name)
+            if src.stem == "pvr_fx":   # #496: the SH4DER frame effects have no MP object (mk/mp.mk filters build/mp/pvr_fx.o out), so no MP flag
+                self.assertIn("build/mp/pvr_fx.o", mp.split("filter-out", 1)[1].split(",")[0].split())
+                continue
             self.assertIn(f"build/mp/{src.stem}.o", mp_flag.split(":")[0].split(), src.name)
 
 

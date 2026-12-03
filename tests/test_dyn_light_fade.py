@@ -39,6 +39,19 @@ class DynFadeTests(unittest.TestCase):
         self.assertIn("if (d->ema_ms > FF_SLOW_MS)", FADE)
         self.assertIn("else if (FF_BUDGET_MS - d->ema_ms > FF_MARGIN_MS)", FADE)
 
+    def test_load_grace_496(self):   # #496: no step in the first seconds of a level; dwell_s is the clock, so no field and a zero struct stays a reset one
+        self.assertIn("#define DF_LOAD_GRACE_S 8.0f", FADE)
+        self.assertIn("d->primed = 1; d->dwell_s = -DF_LOAD_GRACE_S; }", FADE)
+        self.assertNotIn("grace", FADE.split("typedef struct {")[1].split("} dynfade_t;")[0].lower())   # no new field: +0 B of state
+
+    def test_bright_rows_496(self):   # the lamp rows: PARITYTEST only (SERIAL_VERBOSE; Lead 2026-12-03: a release image stays QUIET), ms since boot so they line up with the FX rows, same cap as DYNSTEP
+        row = body("static void dyn_step_row(const char *stage, float value, float ms) {")
+        self.assertIn("#if SERIAL_VERBOSE" + chr(10) + "    if (stage[1] == '1' && stage[3] == 'l') printf(\"BRIGHT lamps", row)
+        self.assertLess(row.index("if (*rows >= DYN_STEP_ROWS) return;"), row.index('printf("BRIGHT lamps'))
+        self.assertIn('#define BRIGHT_LEVEL_START() printf("BRIGHT level start at', LEVEL)
+        self.assertIn("#define BRIGHT_LEVEL_START() ((void)0)", LEVEL)   # a release image: nothing
+        self.assertIn("dynfade_reset(&dyn_fade);BRIGHT_LEVEL_START();", LEVEL)
+
     def test_glide_lands_exact(self):
         self.assertIn("d->cut = d->cut + glide < target ? d->cut + glide : d->cut - glide > target ? d->cut - glide : target;   /* lands on the target exactly */", FADE)   # Gouache: glide, land exact
 

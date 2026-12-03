@@ -83,7 +83,8 @@ int opence_transport_start(opence_transport_t *t,uint32_t ip,uint16_t port,
     CHECK(gen==generation && nonce[0]==(uint8_t)gen);
     uint8_t request[350];CHECK(opence_session_prepare(t->session,OPENCE_REQUEST_JOIN,request,sizeof request)>0);
     CHECK(opence_session_sent(t->session));
-    t->connection_generation=gen;t->phase=OPENCE_TRANSPORT_STREAM;transport_stage=0;return 1;
+    t->connection_generation=gen;t->phase=OPENCE_TRANSPORT_STREAM;transport_stage=0;
+    return 1;
 }
 static void feed(opence_transport_t *t, const uint8_t *p,size_t n,
                  opence_transport_callback_t fn,void *ctx) {
@@ -106,7 +107,7 @@ int opence_transport_poll(opence_transport_t *t,opence_transport_callback_t fn,v
         feed(t,players_wire,players_size,fn,ctx);transport_stage=2;
     }
 #ifdef OPENCE_PROBE_TEST
-    else if(transport_stage==2 && t->session->start_requested) {
+    else if(transport_stage==2 && t->session->precached) {
         const uint8_t begin[]={0,0x6c,1,0,0,8};feed(t,begin,sizeof begin,fn,ctx);transport_stage=3;
     }
     if(game_packet) {
@@ -116,6 +117,9 @@ int opence_transport_poll(opence_transport_t *t,opence_transport_callback_t fn,v
 #endif
     return 0;
 }
+/* D1/O4 (opence_transport_leave): packet 18 takes leave_pending polls to write; the lobby must not close the stream or the link before the leave says done. */
+static int leave_pending, leave_calls, leave_stuck;   /* leave_stuck: the write never finishes (the lobby's OPENCE_LEAVE_WAIT_MS cut ends it) */
+int opence_transport_leave(opence_transport_t *t) { (void)t;++leave_calls;if(leave_stuck)return 0;if(leave_pending>0){--leave_pending;return 0;}return 1; }
 int opence_transport_request(opence_transport_t *t,unsigned req) {
 #ifdef OPENCE_PROBE_TEST
     if(req==OPENCE_REQUEST_LOADED && block_loaded)return 0;
@@ -125,9 +129,11 @@ int opence_transport_request(opence_transport_t *t,unsigned req) {
     CHECK(req==OPENCE_REQUEST_PLAYER);if(req!=OPENCE_REQUEST_PLAYER){++forbidden;return 0;}
 #endif
     uint8_t request[350];CHECK(opence_session_prepare(t->session,req,request,sizeof request)>0);
+#ifdef OPENCE_PROBE_TEST
+#endif
     CHECK(opence_session_sent(t->session));++player_requests;return 1;
 }
-void opence_transport_close(opence_transport_t *t) { if(t->session)opence_session_close(t->session);t->phase=OPENCE_TRANSPORT_CLOSED; }
+void opence_transport_close(opence_transport_t *t) { CHECK(leave_pending==0 || leave_stuck);if(t->session)opence_session_close(t->session);t->phase=OPENCE_TRANSPORT_CLOSED; }
 int opence_transport_reliable(opence_transport_t *t,const void *f,size_t n){
 #ifdef OPENCE_PROBE_TEST
     CHECK(t->session->phase==OPENCE_LOADED);
@@ -230,6 +236,22 @@ int main(int argc,char **argv) {
     data_ticks=0;tick(&m);CHECK(link_state==NET_L_CLOSING && active);
     link_state=NET_L_DOWN;tick(&m);CHECK(!active && m.page==PAGE_MAIN && !m.launch_level);
 
+    /* D1/O4: DISCONNECT while packet 18 is still being written: the lobby waits in CLOSING (no stream close, no link close) until the leave says done. */
+    setup(&m);data_ticks=0;CHECK(menu_net_join(&m)==0);link_state=NET_L_UP;for(unsigned i=0;i<8;i++)tick(&m);
+    { const int calls=leave_calls,shut=closes;leave_pending=20;menu_net_leave();
+      CHECK(active && leave_calls>calls && closes==shut);
+      for(unsigned i=0;i<2;i++){tick(&m);CHECK(active && leave_pending>0 && closes==shut);}
+      for(unsigned i=0;i<30;i++)tick(&m);
+      CHECK(leave_pending==0 && closes>shut);   /* done: the stream closed, then the link */
+      link_state=NET_L_DOWN;tick(&m);CHECK(!active); }
+    /* ... and a leave that never finishes (the mock never says done) is cut after OPENCE_LEAVE_WAIT_MS (1000 ms; tick() adds 33 ms): the stream and the link close anyway, the leave is not asked again */
+    setup(&m);data_ticks=0;CHECK(menu_net_join(&m)==0);link_state=NET_L_UP;for(unsigned i=0;i<8;i++)tick(&m);
+    { const int shut=closes;leave_stuck=1;menu_net_leave();
+      for(unsigned i=0;i<20;i++){tick(&m);CHECK(closes==shut && active);}   /* 20 frames: 660 ms, still waiting */
+      for(unsigned i=0;i<20;i++)tick(&m);   /* past 1000 ms: cut */
+      CHECK(closes>shut);
+      { const int calls=leave_calls;for(unsigned i=0;i<5;i++)tick(&m);CHECK(leave_calls==calls); }   /* not asked once more after the cut */
+      leave_stuck=0;link_state=NET_L_DOWN;tick(&m);CHECK(!active); }
     /* LOCAL cannot escape an active native arena; Back cancels its deferred launch. */
     setup(&m);data_ticks=50;CHECK(menu_net_join(&m)==0);
     tap(&m,INPUT_BACK);tap(&m,INPUT_BACK);tap(&m,INPUT_BACK);CHECK(m.page==PAGE_MP_HUB && active);   /* KIND, PLAY ONLINE, the hub */

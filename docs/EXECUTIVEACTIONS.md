@@ -976,3 +976,57 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 
 - Running MP resident growth over b32: lobby details + host tag (#489, #493) ~493 B, roster minimum (L4, #495) ~244 B (measured), departed player never ends the match (#494 fix 1) ~444 B (opence_authority.o +427 B measured, BSS +1, level/.inc ~16 B est) = ~1.18 KB estimated; FINAL MEASURED for L4 + fix 1 together (sh-elf -O2 -m4-single, HEAD vs tree): opence_content.o +20, opence_transport.o +68, menu_net.o +116, opence_authority.o +427 (+1 BSS), level.o +36 = +667 B, plus #489/#493 493 B = ~1.16 KB resident on MP. Accepted as the Lead budget call: MP heap is megabytes free (0.01 %); campaign 0, VRAM 0, AICA 0. Later #494 fixes (hang watch, rows) get their own line and add to this total.
 - #494 fix 1 rule cites Chupathingy (network_client_message_handler.c:1956-1960: remove_player_ingame failing logs a network event, the result is TRUE, the game goes on), not OpenCE (network path: Chupathingy only, 2026-11-23).
+
+## 2026-12-03 #494 fix 2 (hang watch, raw crash line) and lobby room name: campaign NOT accepted, MP accepted (Lead, corrected after Parity BACK)
+
+- Question (Parity gate): fix 2 adds crash_screen +580 B (release, text only; rodata ~270 B not yet counted) in the CAMPAIGN image too, plus menu_net +316 B on MP; the room name adds ~920 B on MP only. PARITYTEST images add level +252 B (rows only there).
+- Parity BACK, point 1: my first call said campaign heap is megabytes free and checked only a10; b40_a (1558 KB free, b26 log) and d40 are already under the 2 MB gate (F-HEAP-GATE OPEN, F-D40-RAM-2MB waiver says never worsens it). Right. First call withdrawn.
+- Call, campaign: NO growth. The raw crash/hang line and its strings go in the MP build only (campaign +0 B text/rodata/bss). Campaign gets it later only with an offset.
+- Call, MP: accepted. MP heap is megabytes free. Corrected MP running total (text; rodata + bss to be measured by Senior, text+rodata+bss from now on): lobby details/tag 493 B, L4 + #494 fix 1 667 B, fix 2 crash_screen 580 B + menu_net 316 B, room name ~920 B, D1 leave ~388 B = ~3.4 KB resident, ~0.04 %. VRAM 0, AICA 0.
+- Her order for the visible text (source, written): 2026-12-03, in session: "Skip Gouache and Cortana checks on design. Get these working first. I need to save time to test." Room line ships in the existing lobby style without a Gouache verdict; Gouache looks at it after her tests, not before.
+- Tracker: F-MP-HANGWATCH-494, F-MP-LOBBY-ROOM.
+- UPDATE after Senior's fixes (MEASURED, size -A text+rodata+data+bss, release, MP flags): CAMPAIGN crash_screen.o byte-identical to HEAD (3175/0/520, disassembly identical; the crash/hang line is under DCE_MULTIPLAYER), campaign +0. MP: fix 2 +908 B (crash_screen +580, menu_net +328, level +0; PARITYTEST level +264), room name +1,000 B (menu_net +644, menu_draw +356; corrected by Senior, the 740 predated v3/v4), L8 status line +64 B. MP running total: 1,160 (lobby details/tag, L4, fix 1) + 908 + 1,096 + 64 + 388 (D1 leave, own entry) = ~3.6 KB resident, ~0.04 %. VRAM 0, AICA 0. Hang watch ISR cost (WD pass, DMTE0) UNMEASURED; first hardware log decides.
+
+## 2026-12-03 Leave sends EXIT packet 18 (D1/O4): resident +~0.4 KB accepted (Lead)
+
+- Question (Parity gate): leaving a lobby now queues Delta EXIT (packet 18), waits up to 1000 ms for it to flush, then closes (tx, close, route stop). Measured by Junior (sh-elf -O2 -m4-single, HEAD 133b0ba2 vs tree): POC=1 +388 B text +1 B bss (opence_lobby +268, opence_transport +120); the XPLEAVE row adds +397 B in test images only; POC=0 build -224 B text.
+- Call: accepted. MP running total ~2.4 KB + 0.39 KB = ~2.8 KB resident, ~0.03 % of the free heap. Campaign 0, VRAM 0, AICA 0.
+- Why: Delta spec, a leaving client tells the server, so the roster slot frees at once (rule: Chupathingy only for the network path).
+- Tracker: F-MP-LEAVE-D1.
+
+## 2026-12-03 NORMAL MAPS: BEST 3 dropped, BEST 2 is the top mode (her call, Lead)
+
+- Her words (2026-12-03): "Best 2 looks good. No need for 3."
+- Call: the BEST 3 option goes away (menu, presets, saved value maps to BEST 2). Modes left: as before minus BEST 3. BEST 2 stays default. Menu note, docs/GAME_GUIDE.md Video settings table and docs/CONTROLS.md change in the same commit (player video settings rule). Bake data and pass cap change only if it frees VRAM/RAM at no rebake cost; otherwise left as is.
+- Owner: Cortana (with #497), Parity reviews. Tracker: F-NMAP-VIABILITY.
+- UPDATE (Parity BACK fixes, Junior, MEASURED -Os, MP flags, HEAD vs tree, text incl rodata/bss): release POC=1 +320 B text +1 B bss (lobby +172/+1, transport +148/0); POC=0 +292/+5; PARITYTEST lobby +368/+1. This replaces the +388/-224 figures above. D4 route diag (XPROUTE brokers/bfail/stun/answered): release +124 B text MP only, heap +4 B/tunnel, +1 B/route: accepted in release (real-join failures need it in tester logs). XPADVERT row: PARITYTEST only, release 0 B. MP running total ~3.6 KB + 0.32 + 0.12 = ~4.1 KB resident, ~0.05 %. Campaign 0, VRAM 0, AICA 0.
+
+## 2026-12-03 Join refusal texts (L8): 3 lang rows + 7 translations: HOLD called, then RESTORED on her order (Lead)
+
+- Question (Junior): a refused join should say why (password, full, not open, Discord link, address full). Three new strings (Password needed. / the Discord sentence / Too many players from your address.) need a row in lang_en.json and in 7 translations. tools/assets/bake_reuse.py puts src/lang_*.json in DATA_FILES, so any change to them moves every map's bake fingerprint: all maps rebake (the earlier "sources changed: lang files" full rebake).
+- Call: HOLD the 3 rows, their 7 translations and the 3 note literals; they ship in the first build that rebakes anyway. In the tree now: the reason table (src/net/join_reasons.h), the MENU_NATIVE_* values, the status cases and the two notes that already had rows (Game is full., Not taking players right now.). PASSWORD, DISCORD and ADDRESS_FULL show the status line ("HOST REFUSED THE CONNECTION") until then. Patch and copies kept in the scratch l8_hold folder (Junior).
+- Cost (sh-elf -O2, MP flags, L8 hunks alone): MP menu_draw.o +160 B text incl rodata (all five notes + status cases), data 0, bss 0; campaign menu_draw.o byte-identical (all inside #if DCE_OPENCE); lang M blob 0 while held (+140..172 B per non-EN language when the rows land, loaded only while a menu page is up).
+- Later the same day (her order: "We do not leave out patches"): RESTORED. The 3 rows, 7 translations and 3 note literals are back in the tree; b33 does the full MP rebake, accepted (Lead). The HOLD cost analysis above stays as the record of what the rebake costs.
+- Tracker: F-MP-JOIN-REASONS-L8 (CODED, need boot).
+
+## 2026-12-03 #496 calm start (effects warm-up 3 -> 45 frames, fade 0.5 -> 1.0 s): ships without a Gouache check (Lead)
+
+- Question (Parity): the longer FX start is a new look and ships only after Gouache.
+- Call: ships now, no Gouache check. It is a bug fix for her report (screen darkens/brightens at the start of every map, #496), look-neutral once settled, and her order of 2026-12-03 skips Gouache/Cortana design checks to save test time ("Skip Gouache and Cortana checks on design. Get these working first. I need to save time to test."). Revert = 3 / 0.5 in pvr_fx.c; Gouache may look after her boot.
+- Tracker: F-BRIGHT-496.
+
+## 2026-12-03 L8 join texts go into b33 after all (her order, Lead)
+
+- Her words: "We do not leave out patches". The hold of the 3 notes + 7 translations (decided earlier today to avoid the full MP rebake) is withdrawn.
+- Call: Junior restores the held patch (J:\dceuild\junior\l8_hold); b33 does the full MP rebake (every map hashes src/lang_*.json, bake_reuse.py:50-52). Cost: build time. Campaign rebakes at its next image the same way.
+- Tracker: F-MP-JOIN-REASONS-L8 back to DONE-pending-boot when restored.
+
+## 2026-12-03 No image build until everything is done (her order, Lead)
+
+- Her words: "Don't build anything until everything is done". b33 is not built after Batch 1; one image builds after every queue item (batches 1-3) is done and she says go. Commits on staging go on per item after Parity PASS. QUEUE.md updated.
+
+## 2026-12-03 Cortana #497 detail spread: MP +~156 B accepted (Lead)
+
+- Question (Parity 1.3 cond. 1): Cortana's level.c hunks (detail_spread decl, draw_chunk_ranked store, torch constants) add MP text +152 B, data +4 B; no offset.
+- Call: accepted. Junior's combined MP level.o on the same tree: text -4 B, data +4 B (Cortana + Senior hunks together), so the net MP growth from level.c is ~0; MP total stays ~3.6 KB (0.04 %). Campaign net -664 B. VRAM 0, AICA 0.
+- Tracker: F-NM-Z-497.

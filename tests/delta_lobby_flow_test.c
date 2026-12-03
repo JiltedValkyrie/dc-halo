@@ -15,7 +15,7 @@ typedef struct {
     uint8_t ad[281], stream[160000], written[2000], udp[1201];
     size_t stream_size, read_at, written_size;
     uint32_t now;
-    unsigned closes, answered;
+    unsigned closes, answered, block;   /* block: the pipe takes no bytes (send says -2) */
 } host_t;
 static uint32_t fake_now(void *p) { host_t *h = p; return h->now; }   /* one millisecond a poll (the transport's per-poll time budget is 2 ms) */
 static int fake_udp(void *p, uint32_t ip, uint16_t port, uint16_t local, uint16_t *bound) { (void)p; (void)ip; (void)port; (void)local; *bound = 5151; return 10; }
@@ -24,6 +24,7 @@ static int fake_ready(void *p, int fd) { (void)p; (void)fd; return 1; }
 static int fake_send(void *p, int fd, const void *data, size_t n) {
     host_t *h = p;
     if (fd == 10) return (int)n;   /* the search datagram */
+    if (h->block) return -2;
     if (h->written_size + n > sizeof h->written) return -1;
     memcpy(h->written + h->written_size, data, n); h->written_size += n; return (int)n;
 }
@@ -148,6 +149,7 @@ int main(int argc, char **argv) {
     row("C11-changed-record-revokes", rig.s.revision != revision && !rig.s.precached && !rig.s.start_requested && rig.s.player_count == 2, "a roster change re-opens precache and start");
     /* a countdown after the host began the game (a late packet, or the server's next lobby) must be dropped, never end the session */
     rig.s.precached = 1; rig.s.content_revision = rig.s.revision;
+    CHECK(rig.s.countdown == 7);
     push(&rig.h, "begin.bin"); step(&rig.h, &rig.t, &rig.seen, 8);
     CHECK(rig.s.phase == OPENCE_LOADING);
     push(&rig.h, "countdown7.bin"); step(&rig.h, &rig.t, &rig.seen, 8);
@@ -168,8 +170,54 @@ int main(int argc, char **argv) {
     rig_ad(&rig, 44, 5, tag_golden); memcpy(rig.h.ad + 3 + 90, tag_golden, 26);
     rig_lobby(&rig, "settings44.bin");
     rig.h.written_size = 0;
+    CHECK(opence_transport_leave(&rig.t) == 1);   /* the lobby's leave step (opence_lobby.c): queues packet 18 and writes it, then the lobby closes */
+    row("D1-close-sends-exit", rig.h.written_size == 8 && rig.h.written[7] == 18 && rig.t.leave == 1 && rig.s.phase == OPENCE_CLOSED, "leave from the lobby says goodbye first");
+    CHECK(opence_transport_leave(&rig.t) == 1 && rig.h.written_size == 8);   /* asked again: nothing more is written */
     opence_transport_close(&rig.t);
-    row("D1-close-sends-exit", rig.h.written_size == 8 && rig.h.written[7] == 18, "close from the lobby says goodbye first");
+    /* a write still in the buffer (PRECACHE, 260 B, on a slow line) must not drop the exit: the leave drains it first (0 = still writing), then queues packet 18 */
+    rig_ad(&rig, 44, 5, tag_golden); memcpy(rig.h.ad + 3 + 90, tag_golden, 26);
+    rig_lobby(&rig, "settings44.bin");
+    rig.s.precached = 0; rig.s.content_revision = rig.s.revision;
+    rig.h.written_size = 0; rig.h.block = 1;
+    CHECK(opence_transport_request(&rig.t, OPENCE_REQUEST_PRECACHE) && rig.t.tx_size != 0);
+    {   int waits = 0, done = 0;
+        for (unsigned i = 0; i < 4; i++) if (opence_transport_leave(&rig.t) == 0) waits++;
+        row("D1-leave-waits-for-pending-write", waits == 4 && rig.t.leave == 0 && rig.h.written_size == 0, "a pending write holds the leave, no exit queued yet");
+        rig.h.block = 0;
+        for (unsigned i = 0; i < 8 && !done; i++) done = opence_transport_leave(&rig.t);
+        row("D1-pending-write-then-exit", done == 1 && rig.t.leave == 1 && rig.h.written_size > 8 && rig.h.written[rig.h.written_size - 1] == 18 &&
+            rig.h.written[rig.h.written_size - 9] == 19, "the pending PRECACHE goes out, then packet 18 once");
+    }
+    opence_transport_close(&rig.t);
+    /* not admitted yet (stream up, no JOIN answer): no exit to send, the leave is done at once and closes as before */
+    rig_ad(&rig, 44, 5, tag_golden); memcpy(rig.h.ad + 3 + 90, tag_golden, 26);
+    CHECK(rig_start(&rig) == 1);
+    step(&rig.h, &rig.t, &rig.seen, 8);   /* stream up, JOIN written, no answer yet: JOINING */
+    rig.h.written_size = 0;
+    row("D1-leave-before-join-writes-nothing", opence_transport_leave(&rig.t) == 1 && rig.h.written_size == 0 && rig.t.leave == 0, "no packet 18 before the host admitted us");
+    opence_transport_close(&rig.t);
+
+    /* E2: this console never sends START (packet 17, START SOONER) to a dedicated server: the advertisement's flag 0x04 (version 39 on) or the settings' byte [236] == 4.
+     * A player host's START still goes out. */
+    for (unsigned dedicated = 0; dedicated < 2; dedicated++) {
+        rig_ad(&rig, 44, dedicated ? 5 : 1, tag_golden); memcpy(rig.h.ad + 3 + 90, tag_golden, 26); rig.h.ad[3 + 92] = dedicated ? 5 : 1;
+        rig_lobby(&rig, "settings44.bin");
+        rig.s.precached = 1; rig.s.content_revision = rig.s.revision; rig.h.written_size = 0;
+        const int sent = opence_transport_request(&rig.t, OPENCE_REQUEST_START);
+        step(&rig.h, &rig.t, &rig.seen, 8);
+        if (dedicated) {
+            const int again = opence_transport_request(&rig.t, OPENCE_REQUEST_START);
+            row("E2-start-refused-on-dedicated", rig.s.host_dedicated == 5u && !sent && !again && !rig.s.start_requested && rig.h.written_size == 0, "no packet 17 to a dedicated host, told once (latch bit 2)");
+        } else {
+            row("E2-start-sent-to-player-host", rig.s.host_dedicated == 0 && sent && rig.s.start_requested && rig.h.written_size == 6 && rig.h.written[5] == 17, "a player host's START goes out");
+        }
+        opence_transport_close(&rig.t);
+    }
+    rig_ad(&rig, 44, 1, tag_golden); memcpy(rig.h.ad + 3 + 90, tag_golden, 26); rig.h.ad[3 + 92] = 1;
+    rig_lobby(&rig, "settings44.bin");
+    rig.s.precached = 1; rig.s.content_revision = rig.s.revision; rig.s.settings.map_rules[236] = 4;
+    row("E2-start-refused-by-rules-byte", opence_session_dedicated(&rig.s) && !opence_transport_request(&rig.t, OPENCE_REQUEST_START), "the settings' dedicated byte 4 alone");
+    opence_transport_close(&rig.t);
 
     if (failures) { fprintf(stderr, "delta_lobby_flow: %u failures\n", failures); return 1; }
     printf("delta_lobby_flow: 0 failures\n");

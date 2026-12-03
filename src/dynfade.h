@@ -26,6 +26,7 @@
 #define DF_K_MIN 0.5f          /* Lead 2026-11-10: 8 lamps, half reach, 750 wall vertices */
 #define DF_DOWN_DWELL_S 0.25f  /* at most one step down this often (FF_DWELL_S): 1.0 -> 0.5 in 2.5 s of slow frames */
 #define DF_UP_DWELL_S 1.0f     /* at most one step back this often, after FF_UP_S of headroom */
+#define DF_LOAD_GRACE_S 8.0f   /* #496: no step in the first seconds of a level (the first frame primes dwell_s at minus this): the map-start frames are slow for the loads' sake (lazy uploads, cold caches), not for the lamps', and a lamp scale that dips and recovers there reads as the screen darkening and brightening. dwell_s is the only clock it needs: a zero struct stays a reset one, no field */
 
 typedef struct {
     unsigned level;            /* 0 .. DF_LEVELS: the decision, k = 1 - level x DF_STEP */
@@ -44,7 +45,7 @@ static inline int dynfade_step(dynfade_t *d, float work_ms, float dt_s) {
     if (!(dt_s > 0.0f) || dt_s > FF_MAX_DT) return 0;
     const float target = (float)(int)d->level * DF_STEP, glide = dt_s * (DF_STEP / DF_DOWN_DWELL_S);   /* (int): a signed convert, no FPSCR switch on SH-4 */
     d->cut = d->cut + glide < target ? d->cut + glide : d->cut - glide > target ? d->cut - glide : target;   /* lands on the target exactly */
-    if (!d->primed) { d->ema_ms = work_ms; d->primed = 1; }
+    if (!d->primed) { d->ema_ms = work_ms; d->primed = 1; d->dwell_s = -DF_LOAD_GRACE_S; }
     else { const float a = dt_s / FF_EMA_S; d->ema_ms += (work_ms - d->ema_ms) * (a > 1.0f ? 1.0f : a); }
     d->dwell_s += dt_s;
     if (d->ema_ms > FF_SLOW_MS) { d->slow_s += dt_s; d->fast_s = 0.0f; }

@@ -13875,6 +13875,18 @@
    "tr": "Αυτός ο διακομιστής δεν επιτρέπει VPN."
   },
   {
+   "text": "Password needed.",
+   "tr": "Απαιτείται κωδικός πρόσβασης."
+  },
+  {
+   "text": "This server only lets in players who link a Discord account.",
+   "tr": "Αυτός ο διακομιστής δέχεται μόνο παίκτες με συνδεδεμένο λογαριασμό Discord."
+  },
+  {
+   "text": "Too many players from your address.",
+   "tr": "Πάρα πολλοί παίκτες από τη διεύθυνσή σου."
+  },
+  {
    "text": "The host stopped answering.",
    "tr": "Ο οικοδεσπότης σταμάτησε να απαντά."
   },

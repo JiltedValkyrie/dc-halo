@@ -89,9 +89,18 @@
  * seen along its length the far pixels sit under the noise. The detail / bump world layer (draw_detail, not water, not cinema) therefore takes an ADDITIVE offset on 1/w, one a chunk (every vertex of a strip agrees, the plane stays a plane):
  *   offset = BSP_DETAIL_SPREAD x (the chunk's nearest vertex 1/w), per vertex at most BSP_DETAIL_SPREAD_MAX x its own 1/w.
  * The clamp: 4e-5 of 1/w is 0.00096 wu at the 24 wu top of DETAIL DISTANCE, under the height a50's decals sit proud of their panel (0.0012 / 0.0046 wu), so a coplanar decal still sorts over the layer out to there (Parity: at 5e-5 the margin is 0.0000 and a LESSEQUAL tie would hang on draw order);
- * it is also 8 rank steps (BSP_RANK_STEP), 83x the rasteriser noise (4.8e-7). The model decals (MODEL_DECAL_Z_BIAS 9e-4) are above it. DEPARTURE, not OpenCE (rasterizer_xbox.c:3419-3420: the world pass is ZFUNC LESSEQUAL, ZBIAS 0, no depth offset for a detail or decal layer): the layer sits a hair closer than its base. tests/test_world_depth_ladder.py. */
+ * it is also 8 rank steps (BSP_RANK_STEP), 83x the rasteriser noise (4.8e-7). The model decals (MODEL_DECAL_Z_BIAS 9e-4) are above it. DEPARTURE, not OpenCE (rasterizer_xbox_environment.c:1079-1081: the world pass is ZFUNC LESSEQUAL, ZBIAS 0; its layer pass is ZFUNC EQUAL, 1382-1384 and 1461-1463): the layer sits a hair closer than its base. tests/test_world_depth_ladder.py. */
 #define BSP_DETAIL_SPREAD 1.2e-6f
 #define BSP_DETAIL_SPREAD_MAX 4.0e-5f
+/* #497 (her b31 / b32: the normal map z-fights very badly, "it sits at the opaque depth"): the detail layer's margin over the base pass is SPREAD x the nearest 1/w = 1.2e-6, against a plane error of two vertices' fsrra
+ * (2 x 2^-21 = 9.5e-7): 26 % of headroom, so any extra error (a cut piece's midpoint, a long base triangle, the PVR's own rounding) tips pixels of the layer under the opaque. The NORMAL MAP layer (every torch pass,
+ * dot3 and multi-pass) takes 3.0e-6 instead, 3.2 x that error and still under one BSP_RANK_STEP (5.0e-6, with the two passes' step 1.5e-7 on top: 3.15e-6), so a higher coplanar material's base still beats it. Rung and
+ * spread stay equal, as for the detail layer. Boot check, not measured: tests/test_world_depth_ladder.py.
+ * Its far-vertex clamp is its own, BSP_TORCH_SPREAD_MAX 1.8e-6 x the vertex's 1/w (the detail layer's 4e-5 reaches 8 rank steps far out): rung 3.0e-6 + clamp 1.8e-6 + the passes' step 1.5e-7 = 4.95e-6, under ONE BSP_RANK_STEP
+ * at any distance, and still 3.8 x the rasteriser noise (4.8e-7). */
+#define BSP_TORCH_SPREAD 3.0e-6f
+#define BSP_TORCH_Z_BIAS 1.000003f
+#define BSP_TORCH_SPREAD_MAX 1.8e-6f
 
 /* object_lights.c:471-484 default_object_lighting.reflection_tint_color { alpha, red, green, blue }. HYPOTHESIS for the port: the real value comes
  * from the object's lightmap samples (object_lights.c:2385-2391), which this port does not export; the default is what OpenCE uses without one. */

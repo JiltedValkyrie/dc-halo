@@ -65,7 +65,7 @@ class WorldLadder(unittest.TestCase):
         i = LEVEL.index("static void draw_chunk_ranked(const bsp_chunk *c) {")
         wrapper = LEVEL[i:LEVEL.index(chr(10) + "}" + chr(10), i)]
         self.assertIn("strip_z_scale = sz * rung; emit_z_scale = ez * rung;", wrapper)
-        self.assertIn("const float rung = detail_mode && !cinema_mode ? ms * BSP_LAYER_Z_BIAS : ms;", wrapper)   # a10 too (her 2026-11-10 lift, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry)
+        self.assertIn("const float rung = detail_mode && !cinema_mode ? ms * (nm_layer ? BSP_TORCH_Z_BIAS : BSP_LAYER_Z_BIAS) : ms;", wrapper)   # a10 too (her 2026-11-10 lift, docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry)
         self.assertIn("draw_chunk(c);", wrapper)
         self.assertNotIn("draw_chunk(c);", LEVEL.replace(wrapper, ""))   # every pass goes through the ranked wrapper
         self.assertIn("strip_z_scale = sz; emit_z_scale = ez;", wrapper)
@@ -79,6 +79,34 @@ class WorldLadder(unittest.TestCase):
         block = LEVEL[i:i + 900]
         # opaque 0 < alpha tested 1 < alpha blend 2 (water, glass) < additive 3 < multiply 4
         self.assertIn("materials[i].kind == 3 ? 1u : materials[i].kind == 1 ? 2u : materials[i].kind == 2 ? 3u : materials[i].kind == KIND_MULTIPLY ? 4u : 0u", block)
+
+
+class NormalMapRung(unittest.TestCase):
+    """#497: the NORMAL MAP layer's own rung and spread: wider than the detail layer's (26 % over the plane error), still under one rank step with the passes' step on top."""
+
+    def test_numbers(self):
+        spread, rung, noise = const("BSP_TORCH_SPREAD"), const("BSP_TORCH_Z_BIAS") - 1.0, 2.0 ** -21
+        self.assertAlmostEqual(spread, rung, places=9)   # rung and spread equal, as the detail layer's
+        self.assertGreater(spread, 3.0 * noise)   # over two vertices' plane error (2 x 2^-21) with 60 % to spare
+        self.assertGreater(spread, const("BSP_DETAIL_SPREAD") * 2.0)
+        step = float(re.search(r"#define TORCH_C_Z_STEP ([0-9.e-]+)f", LEVEL).group(1))
+        self.assertLess(spread + 7 * step, const("BSP_RANK_STEP"))   # a higher coplanar material's base still beats it
+        self.assertLess(spread, const("BSP_DETAIL_SPREAD_MAX"))
+        cap = const("BSP_TORCH_SPREAD_MAX")   # Parity 1.3: the layer's far-vertex clamp is under ONE rank step with the rung and the passes' step, at any distance
+        self.assertLess(rung + cap + step, const("BSP_RANK_STEP"))   # TORCH_C_CAP 2u: the second pass is one step on top
+        self.assertGreater(cap, 3.0 * noise)   # still over the rasteriser noise
+        self.assertLess(cap, const("BSP_DETAIL_SPREAD_MAX"))
+
+    def test_wiring(self):
+        self.assertIn("if (nm_layer) { detail_spread = BSP_TORCH_SPREAD; detail_cap = BSP_TORCH_SPREAD_MAX; }", LEVEL)
+        self.assertIn("    detail_spread = BSP_DETAIL_SPREAD; detail_cap = BSP_DETAIL_SPREAD_MAX;" + chr(10) + "}", LEVEL)   # restored after the draw: every other layer keeps 1.2e-6
+        self.assertIn("const int nm_layer = torch_bump_vertex;", LEVEL)   # dot3 and multi-pass alike
+        self.assertIn("const float want = detail_spread * (detail_imax - inv);", LEVEL)
+
+    def test_azimuth_both_paths(self):   # her "azimuth up, not down": the multi-pass sign and the dot3 (palette, b40) sign turn together
+        self.assertIn("#define TORCH_C_AZIMUTH_DOWN 0 ", LEVEL)
+        self.assertIn("#define TORCH_DOT3_AZIMUTH_FLIP 1 ", LEVEL)
+        self.assertIn("y = (TORCH_DOT3_AZIMUTH_FLIP ? -1.0f : 1.0f) * shz_vec3_dot(light, bitangent);", LEVEL)
 
 
 class DetailSpread(unittest.TestCase):
@@ -109,8 +137,8 @@ class DetailSpread(unittest.TestCase):
     def test_the_wiring(self):
         i = LEVEL.index("static inline __attribute__((always_inline)) float detail_zextra(")
         helper = LEVEL[i:LEVEL.index(chr(10) + "}" + chr(10), i)]
-        self.assertIn("BSP_DETAIL_SPREAD * (detail_imax - inv)", helper)
-        self.assertIn("BSP_DETAIL_SPREAD_MAX * inv", helper)
+        self.assertIn("detail_spread * (detail_imax - inv)", helper)   # #497: the spread of the layer being drawn (BSP_DETAIL_SPREAD, the NORMAL MAP layer BSP_TORCH_SPREAD)
+        self.assertIn("detail_cap * inv", helper)
         self.assertIn("if (detail_imax > 0.0f) out->z += detail_zextra(inv);", LEVEL)   # clipped triangles (emit)
         self.assertIn("if (mode == SM_GENERIC && s->imax > 0.0f) out->z += detail_zextra(inv);", LEVEL)   # strips: the base mode compiles without it
         self.assertIn("detail_mode ? detail_imax : 0.0f }, verts_left, 0, -1 };", LEVEL)

@@ -214,6 +214,8 @@ build/mp/alloc_tag.o: $(MP_ALLOC_WRAP_STAMP)
 $(DIRECTORY_SERIAL_OBJS): $(MP_SERIAL_STAMP)
 # the crossplay objects and xp_route_kos.o get -DSERIAL_VERBOSE in their own rules: without the stamp a TESTER build after a PARITYTEST one in the same tree kept their verbose copies (+1,064 B text)
 $(filter build/mp/crossplay_%.o build/mp/xp_route_kos.o,$(MP_ONLY_OBJS)): $(MP_SERIAL_STAMP)
+# the opence objects too (D1): the XPLEAVE, XPEPOCH and XPSTART rows were compiled into no image; a PARITYTEST image prints them, a release image stays quiet (SERIAL_VERBOSE 0)
+$(filter build/mp/opence_%.o,$(MP_ONLY_OBJS)): $(MP_SERIAL_STAMP)
 # F15.exec PARITYTEST switch (src/exec_hop.c): a PARITYTEST MP image takes the way back's prompt path on a single image too
 build/mp/exec_hop.o: $(MP_SERIAL_STAMP)
 build/mp/exec_hop.o: EXTRA_CFLAGS += -DMP_EXEC_FORCE_SWAP=$(MP_SERIAL_VERBOSE)
@@ -306,7 +308,7 @@ build/mp/net_manifest_io.o: src/net/net_manifest_io.c $(SHADERS_STAMP)
 
 build/mp/opence_%.o: src/net/opence_%.c $(SHADERS_STAMP)
 	@mkdir -p build/mp
-	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -Os -MMD -MP -c $< -o $@
+	kos-cc $(OPTFLAGS) -Wall -Wextra $(MATHFLAGS) $(MP_FLAGS) -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE) -Os -MMD -MP -c $< -o $@
 
 # Test images only (XP_QA_AUTOPILOT): the QA script that plays the local player, built for size
 build/mp/xp_autopilot.o: src/net/xp_autopilot.c src/net/xp_autopilot.h $(SHADERS_STAMP)

@@ -46,10 +46,13 @@ VOLATILE_SUFFIXES = (".tmp", ".restore")
 # tracked data the bake scripts read by name (not by import). Their .py files are keyed per step through the closure, so a code change only
 # moves the maps whose steps run it; a data change moves every map (no per-step data inventory exists for the undeclared steps).
 DATA_DIRS = ("tools/assets", "tools/audio", "tools/mapeditor", "import", "assets_editable")
-# the text and fonts convert_fonts / lang_strings / subtitle_blob / outpost_story / stage_lang_tables read (Parity 2026-11-29: src/ is outside DATA_DIRS)
-LANG_FILES = ("src/lang_*.json", "src/tag_text_en.json", "src/menu_widgets.h", "third_party/exo2/*.ttf", "third_party/saira-semi-condensed/*.ttf",
-              "third_party/ibm-plex-sans-jp/*.ttf", "third_party/ibm-plex-sans-greek/*.ttf")
-DATA_FILES = (step_stamps.TAG_DEFS, *step_stamps.VEHICLE_C, *LANG_FILES)
+# TEXT IS NOT MAP DATA (Lead 2026-12-03, her "Why does text rebake maps? That makes zero sense."). src/lang_*.json, tag_text_en.json, menu_widgets.h and the fonts were
+# data of EVERY map (Parity 2026-11-29: src/ is outside DATA_DIRS), so one new menu row rebaked every map. What reads them is not a map bake: stage_lang_map /
+# stage_lang_tables bake the tables at the disc stage (after all map jobs, into the disc folder, never assets_build/<map>), and convert_fonts writes assets_build/menu with its own
+# --if-stale stamp (the stage runs it). The ONE per-map output that reads text is the 'subtitles' step's Japanese blob and glyph file (convert_subtitles.py): the ids are
+# indexes into the charset of all of lang_ja.json, and the map's glyph file holds the characters of its H / T text. text_part() hashes exactly that, for the maps that run the step.
+TEXT_TTF = "third_party/ibm-plex-sans-jp/*.ttf"   # the glyph bitmaps of the ja glyph file
+DATA_FILES = (step_stamps.TAG_DEFS, *step_stamps.VEHICLE_C)
 # the C files cinematic_vehicles / recorded_paths compile into host DLLs: their #include "..." closure is data too (VEHICLE_C names the first level only)
 PROBE_C = ("tests/vehicle_bake_probe.c", "tests/plane_probe.c", "src/vehicle.c", "src/collision.c")
 INCLUDE_DIRS = ("src", "tests", "third_party/sh4zam/include")
@@ -179,6 +182,25 @@ def data_files(name: str, hasher: Hasher, root=None) -> dict:
     return out
 
 
+def text_part(name: str, table: dict, hasher: Hasher, root=None) -> dict:
+    """What a map's bake reads of the translations: only the Japanese subtitle blob and glyph file of a map that runs the 'subtitles' step and has ja rows. {} for every other map:
+    a new menu / HUD / tag row, a changed English string or a translation that adds no new Japanese character moves no map. {"charset", "level", "ttf"}: digests of the shared glyph
+    list (lang_ja.json + the ja subtitle texts: tools/assets/subtitle_blob.py _ja_charset), of this map's H / T ja text (lang_strings.ja_level_text) and the glyph font."""
+    root = Path(ROOT if root is None else root)
+    if "subtitles" not in table or not (root / "assets_editable" / "subtitles" / "ja" / f"{name}.json").is_file():
+        return {}
+    tools = str(root / "tools")
+    for extra in (tools, str(Path(tools) / "assets")):
+        if extra not in sys.path:
+            sys.path.append(extra)
+    import lang_strings
+    import subtitle_blob
+    charset = hashlib.sha1("".join(subtitle_blob._ja_charset()).encode("utf-8")).hexdigest()[:16]
+    level = hashlib.sha1(json.dumps(lang_strings.ja_level_text(name), ensure_ascii=True).encode()).hexdigest()[:16]
+    ttf = {p.relative_to(root).as_posix(): hasher(p, "data:" + p.relative_to(root).as_posix()) for p in sorted(root.glob(TEXT_TTF)) if p.is_file()}
+    return {"charset": charset, "level": level, **ttf}
+
+
 def include_closure(files, root=None) -> list:
     """Repo paths of the C files and every #include "..." they reach (own folder first, then INCLUDE_DIRS); a missing header is left out."""
     root = Path(ROOT if root is None else root)
@@ -303,6 +325,7 @@ def fingerprint(name: str, table: dict, flags: dict, hasher: Hasher, root=None, 
         "steps": steps,
         "sources": {s: step_stamps.sha16(Path(root) / s) for s in script_closure(scripts, root)},
         "data": data_files(name, hasher, root),
+        "text": text_part(name, table, hasher, root),
         "settings": settings_part(),
         "tools": tools_part(),
         "flags": dict(sorted(flags.items())),
@@ -321,7 +344,7 @@ def read(map_dir: Path) -> dict:
 def _first_difference(old: dict, new: dict) -> str:
     if old.get("version") != new.get("version"):
         return f"record version {old.get('version')} (now {new.get('version')})"
-    for part in ("steps", "sources", "data", "settings", "tools", "flags", "externals"):
+    for part in ("steps", "sources", "data", "text", "settings", "tools", "flags", "externals"):
         a, b = old.get(part, {}), new.get(part, {})
         moved = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
         if moved:

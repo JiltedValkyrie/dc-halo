@@ -52,6 +52,13 @@ class TunnelJoiner(unittest.TestCase):
         header = (ROOT / "src/net/opence_lobby.h").read_text(encoding="utf8")
         self.assertIn("128u + (unsigned)(xp_fail)", header)
 
+    def test_xproute_row_names_the_why(self):   # D4: the row and its counters (the host suite above asserts the counters)
+        src = (ROOT / "src/net/xp_route_kos.c").read_text(encoding="utf8")
+        self.assertIn("brokers=%u/%u bfail=%u stun=%u/%u answered=%u", src)
+        self.assertIn("(unsigned)r->state", src)
+        head = (ROOT / "src/net/xp_tunnel.h").read_text(encoding="utf8")
+        self.assertIn("uint8_t broker_n, broker_bad, stun_n, stun_ok;", head)
+
     def test_route_only_behind_the_feature(self):
         make = (ROOT / "mk/mp.mk").read_text(encoding="utf8")
         depth, inside = 0, False

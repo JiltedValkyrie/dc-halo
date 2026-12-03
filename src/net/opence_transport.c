@@ -45,6 +45,20 @@ void opence_transport_close(opence_transport_t *t) {
     if (!t || !t->io || t->polling) return;
     sockets_close(t); opence_session_close(t->session); t->phase = OPENCE_TRANSPORT_CLOSED;
 }
+int opence_transport_leave(opence_transport_t *t) {
+    if (!t || !t->io || t->polling || t->phase != OPENCE_TRANSPORT_STREAM) return 1;
+    if (!t->leave) {
+        if (t->tx_size) {   /* a write still in the buffer (PRECACHE, SETTINGS, a slow line): drain it first, the lobby bounds the wait */
+            (void)opence_transport_poll(t, NULL, NULL);
+            if (t->phase != OPENCE_TRANSPORT_STREAM) return 1;
+            if (t->tx_size) return 0;
+        }
+        if (!opence_transport_request(t, OPENCE_REQUEST_EXIT)) return 1;   /* the session refuses outside ADMITTED / LOBBY: nothing to send */
+        t->leave = 1;
+    }
+    (void)opence_transport_poll(t, NULL, NULL);   /* writes the 8 bytes; a failed stream is a stream with nothing left to write */
+    return t->phase != OPENCE_TRANSPORT_STREAM || !t->tx_size;
+}
 int opence_transport_init(opence_transport_t *t, opence_session_t *s,
                           const opence_transport_io_t *io, void *context,
                           const char *machine, const char *player,
@@ -106,6 +120,9 @@ static int advertisement(opence_transport_t *t, const uint8_t *p, unsigned n) {
     t->session->epoch = 0;   /* a Delta client takes nothing of a host until its first boundary */
     t->session->host_version = (uint16_t)version; t->session->host_tagged = (uint8_t)tagged;
     t->session->host_dedicated = (uint8_t)((t->session->host_dedicated & 2u) | (version >= 39u && (a[92] & 4u) ? 1u : 0u));   /* L4: 0x04 means dedicated only from version 39 on; an older host's 0x04 is its old-layout Delta flag (Delta peer.md), never read as dedicated */
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    printf("XPADVERT version=%u flags=0x%02x tagged=%u delta=%u dedicated=%u\n", version, (unsigned)a[92], (unsigned)tagged, (unsigned)delta, (unsigned)(t->session->host_dedicated & 1u));   /* once per adopted advertisement: what E2 would read */
+#endif
     t->session->player_cap = t->slow_line ? (uint8_t)OPENCE_XP_MODEM_PLAYERS : 0; /* a modem line carries two players */
     if (le16(a + 56) != 0) return -2; /* a well formed answer from a host whose game is already running */
     memcpy(t->session->token, a + 260, 16); return 1;

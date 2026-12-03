@@ -12,10 +12,15 @@
 #include <stdio.h>
 #include <string.h>
 
+/* D1/O4: packet 18 (graceful exit from the pregame lobby) is still being written in CLOSING; bounded by OPENCE_LEAVE_WAIT_MS (one lobby at a time, like close_started_ms). */
+static uint8_t leaving;
+#define OPENCE_LEAVE_WAIT_MS 1000u
+
 int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
                        uint16_t port, uint32_t generation) {
     if (!l) return -1;
     memset(l, 0, sizeof *l);
+    leaving = 0;
     l->phase = OPENCE_LOBBY_CLOSED;
     if (!player || !generation || !ip || !(ip >> 24) ||
         (ip >> 24) >= 224u || !port || (net_link_state() != NET_L_DOWN && !(net_link_state() == NET_L_UP && net_link_is_held()))) return -1;   /* F-NET-CONNECT-FIRST: or the UP link the MULTIPLAYER menus hold */
@@ -36,6 +41,7 @@ int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
 int opence_lobby_begin_invite(opence_lobby_t *l, const char *player, const char *invite, uint32_t generation) {
     if (!l) return -1;
     memset(l, 0, sizeof *l);
+    leaving = 0;
     l->phase = OPENCE_LOBBY_CLOSED;
     if (!player || !invite || !generation || (net_link_state() != NET_L_DOWN && net_link_state() != NET_L_UP)) return -1;
     l->generation = generation; l->host_ip = XP_ROUTE_IP; l->host_port = XP_GAME_PORT; l->route_invite = invite;
@@ -53,16 +59,27 @@ int opence_lobby_begin_invite(opence_lobby_t *l, const char *player, const char 
 
 /* When the close began (one lobby at a time): the route's drain is waited for NET_CLOSE_WAIT_MS, then the link closes anyway. */
 static uint32_t close_started_ms;
+/* The leave's last step: the stream closes (before network-stack teardown), then the route (its worker drains in poll). One serial row a leave. */
+static void leave_done(opence_lobby_t *l, const char *how) {
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    printf("XPLEAVE exit=%s by=%u ms=%lu\n", !l->transport.leave ? how : l->transport.phase != OPENCE_TRANSPORT_STREAM ? "failed" : !l->transport.tx_size ? "sent" : how, (unsigned)l->failure,
+           (unsigned long)(uint32_t)(net_link_ms() - close_started_ms));
+#else
+    (void)how;
+#endif
+    opence_transport_close(&l->transport);
+    if (l->route_invite) xp_route_stop();
+}
 void opence_lobby_end(opence_lobby_t *l) {
 #if DCE_OPENCE_WORLD_PROBE
     if (l) memset(&l->probe_clock,0,sizeof l->probe_clock);
 #endif
     if (!l || l->phase >= OPENCE_LOBBY_CLOSING) return;
     if (l->data_pending) mp_data_cancel();
-    opence_transport_close(&l->transport); /* before network-stack teardown */
-    if (l->route_invite) xp_route_stop();
     close_started_ms = net_wait_start(net_link_ms());
     l->phase = OPENCE_LOBBY_CLOSING;
+    if (opence_transport_leave(&l->transport)) leave_done(l, "none");
+    else leaving = 1;   /* the CLOSING poll finishes it */
 }
 
 static void fail(opence_lobby_t *l, unsigned failure) {
@@ -359,6 +376,11 @@ int opence_lobby_poll(opence_lobby_t *l) {
     }
     const int link = net_link_state();
     if (l->phase == OPENCE_LOBBY_CLOSING) {
+        if (leaving) {
+            if (!opence_transport_leave(&l->transport) && !net_wait_expired(close_started_ms, net_link_ms(), OPENCE_LEAVE_WAIT_MS)) return l->phase;
+            leaving = 0; leave_done(l, "timeout");
+            close_started_ms = net_wait_start(net_link_ms());   /* the route's drain wait starts here */
+        }
         if (l->route_invite) {
             /* A worker stuck in DNS or a socket must not keep the modem off hook: past the wait the link closes for the player (the line drops), but
              * net_kos.c keeps the KOS stack until the worker has ended (net_park), so nothing is freed under its call; xp_route_start or the link reaps it. */
@@ -453,12 +475,19 @@ int opence_lobby_poll(opence_lobby_t *l) {
 #include "../mp_data.h"
 #include "../map_mp.h"
 #include "../net.h"
+#include "net_wait.h"
+#include <stdio.h>
 #include <string.h>
+
+/* D1/O4: packet 18 (graceful exit from the pregame lobby) is still being written in CLOSING; bounded by OPENCE_LEAVE_WAIT_MS (one lobby at a time, like close_started_ms). */
+static uint8_t leaving;
+#define OPENCE_LEAVE_WAIT_MS 1000u
 
 int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
                        uint16_t port, uint32_t generation) {
     if (!l) return -1;
     memset(l, 0, sizeof *l);
+    leaving = 0;
     l->phase = OPENCE_LOBBY_CLOSED;
     if (!player || !generation || !ip || !(ip >> 24) ||
         (ip >> 24) >= 224u || !port || (net_link_state() != NET_L_DOWN && !(net_link_state() == NET_L_UP && net_link_is_held()))) return -1;   /* F-NET-CONNECT-FIRST: or the UP link the MULTIPLAYER menus hold */
@@ -474,14 +503,26 @@ int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
     return 0;
 }
 
+static uint32_t close_started_ms;
+static void leave_done(opence_lobby_t *l, const char *how) {
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    printf("XPLEAVE exit=%s by=%u ms=%lu\n", !l->transport.leave ? how : l->transport.phase != OPENCE_TRANSPORT_STREAM ? "failed" : !l->transport.tx_size ? "sent" : how, (unsigned)l->failure,
+           (unsigned long)(uint32_t)(net_link_ms() - close_started_ms));
+#else
+    (void)how;
+#endif
+    opence_transport_close(&l->transport); /* before network-stack teardown */
+}
 void opence_lobby_end(opence_lobby_t *l) {
 #if DCE_OPENCE_WORLD_PROBE
     if (l) memset(&l->probe_clock,0,sizeof l->probe_clock);
 #endif
     if (!l || l->phase >= OPENCE_LOBBY_CLOSING) return;
     if (l->data_pending) mp_data_cancel();
-    opence_transport_close(&l->transport); /* before network-stack teardown */
+    close_started_ms = net_wait_start(net_link_ms());
     l->phase = OPENCE_LOBBY_CLOSING;
+    if (opence_transport_leave(&l->transport)) leave_done(l, "none");
+    else leaving = 1;
 }
 
 static void fail(opence_lobby_t *l, unsigned failure) {
@@ -677,6 +718,10 @@ int opence_lobby_poll(opence_lobby_t *l) {
     }
     const int link = net_link_state();
     if (l->phase == OPENCE_LOBBY_CLOSING) {
+        if (leaving) {
+            if (!opence_transport_leave(&l->transport) && !net_wait_expired(close_started_ms, net_link_ms(), OPENCE_LEAVE_WAIT_MS)) return l->phase;
+            leaving = 0; leave_done(l, "timeout");
+        }
         if (!l->data_pending) {
             if (link == NET_L_DOWN || (link == NET_L_UP && net_link_is_held())) l->phase = OPENCE_LOBBY_CLOSED;   /* F-NET-CONNECT-FIRST: the session is over, the held link stays */
             else if (link != NET_L_CLOSING) net_link_close();

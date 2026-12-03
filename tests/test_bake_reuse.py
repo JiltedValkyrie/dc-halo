@@ -5,6 +5,7 @@ import os
 import re
 import sys
 import tempfile
+import types
 import threading
 import time
 import unittest
@@ -231,19 +232,51 @@ class Inputs(Fake):
         self.assertEqual(ident["Pillow"], "Pillow-9")
         self.assertEqual(ident["numpy"], "numpy-9")
 
-    def test_lang_text_and_fonts_are_data(self):
-        for rel in ("src/lang_ja.json", "src/lang_en.json", "src/tag_text_en.json", "src/menu_widgets.h",
+    def test_text_is_not_map_data(self):   # Lead 2026-12-03, her "Why does text rebake maps?": a changed row, tag text, widget header or font moves NO map
+        for rel in ("src/lang_ja.json", "src/lang_en.json", "src/lang_ru.json", "src/tag_text_en.json", "src/menu_widgets.h", "third_party/exo2/a.ttf",
                     "third_party/ibm-plex-sans-jp/IBMPlexSansJP-Medium-subset.ttf"):
             (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
             (self.root / rel).write_text("v1", encoding="utf-8")
         data = br.data_files("m1", br.Hasher(), self.root)
-        for rel in ("src/lang_ja.json", "src/lang_en.json", "src/tag_text_en.json", "third_party/ibm-plex-sans-jp/IBMPlexSansJP-Medium-subset.ttf"):
-            self.assertIn(rel, data)
+        for rel in data:
+            self.assertFalse(rel.startswith("src/lang_") or rel in ("src/tag_text_en.json", "src/menu_widgets.h") or rel.endswith(".ttf"), rel)
+        self.assertEqual(br.text_part("m1", self.tables["m1"], br.Hasher(), self.root), {})   # no 'subtitles' step: nothing of the text
         self.bake(["m1", "m2"])
-        self.touch(self.root / "src" / "lang_ja.json", "v2")   # stage_lang_tables / convert_fonts read it: every map
-        self.assertEqual(self.bake(["m1", "m2"]), ["m1", "m2"])
-        self.touch(self.root / "third_party" / "ibm-plex-sans-jp" / "IBMPlexSansJP-Medium-subset.ttf", "v2")
-        self.assertEqual(self.bake(["m1", "m2"]), ["m1", "m2"])
+        for rel in ("src/lang_en.json", "src/lang_ja.json", "src/lang_ru.json", "src/tag_text_en.json", "src/menu_widgets.h", "third_party/exo2/a.ttf",
+                    "third_party/ibm-plex-sans-jp/IBMPlexSansJP-Medium-subset.ttf"):
+            self.touch(self.root / rel, "v2")
+            self.assertEqual(self.bake(["m1", "m2"]), [], rel)   # every map is still current
+
+    def test_only_the_japanese_subtitle_output_reads_text(self):   # the 'subtitles' step's ja blob and glyph file: ids in the charset of lang_ja.json, the map's H / T ja text, the glyph font
+        ja = self.root / "assets_editable" / "subtitles" / "ja"
+        ja.mkdir(parents=True)
+        (ja / "m1.json").write_text("[]", encoding="utf-8")
+        (self.root / "src").mkdir(exist_ok=True)
+        (self.root / "src" / "lang_ja.json").write_text("あい", encoding="utf-8")
+        ttf = self.root / "third_party" / "ibm-plex-sans-jp" / "IBMPlexSansJP-Medium-subset.ttf"
+        ttf.parent.mkdir(parents=True, exist_ok=True)
+        ttf.write_text("t1", encoding="utf-8")
+        level = ["あ"]
+        root = self.root
+        sb = types.ModuleType("subtitle_blob")
+        sb._ja_charset = lambda: list((root / "src" / "lang_ja.json").read_text(encoding="utf-8"))
+        ls = types.ModuleType("lang_strings")
+        ls.ja_level_text = lambda name: list(level)
+        self.tables["m1"]["subtitles"] = ["tools/assets/gen_a.py", "--map", "m1"]
+        with mock.patch.dict(sys.modules, {"subtitle_blob": sb, "lang_strings": ls}):
+            self.assertEqual(sorted(br.text_part("m1", self.tables["m1"], br.Hasher(), root)), ["charset", "level", "third_party/ibm-plex-sans-jp/IBMPlexSansJP-Medium-subset.ttf"])
+            self.assertEqual(br.text_part("m2", self.tables["m2"], br.Hasher(), root), {})
+            self.bake(["m1", "m2"])
+            self.touch(root / "src" / "lang_en.json", "a new menu row")   # not read by the step
+            self.touch(root / "src" / "lang_ru.json", "russian")
+            self.assertEqual(self.bake(["m1", "m2"]), [])
+            self.touch(root / "src" / "lang_ja.json", "あいう")   # a new Japanese character: the glyph ids move, this map only
+            self.assertEqual(self.bake(["m1", "m2"]), ["m1"])
+            level.append("い")   # this map's H / T text
+            self.assertEqual(self.bake(["m1", "m2"]), ["m1"])
+            self.touch(ttf, "t2")
+            self.assertEqual(self.bake(["m1", "m2"]), ["m1"])
+            self.assertEqual(self.bake(["m1", "m2"]), [])
 
     def test_cortana2_switch_is_a_setting(self):
         (self.root / "src").mkdir(exist_ok=True)

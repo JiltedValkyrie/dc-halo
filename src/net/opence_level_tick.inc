@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
+#ifndef MP_CRUMB   /* #494: level.c names the steps (test images); a harness that includes this file alone: nothing */
+#define MP_CRUMB(step) ((void)0)
+#endif
 /* One actual distributed client tick. OpenCE899219cc game_time.c:393-524,
  * player_queues_new.c:709-715, units.c:11848-11916, weapons.c:3016.
  * The owner completes the clock ONLY after these real phases succeed. */
@@ -221,6 +224,7 @@ static void mp_native_ceiling_row(const mp_native_t *n) {
 #endif
 static int mp_native_frame(const controls_t *ctl,float dt) {
     mp_run_t *r=mp_run;mp_native_t *n=r->native;
+    MP_CRUMB("native frame begin");   /* #494: the WD row names the last step of a frame that never ended */
     if (r->match.game.over || r->last_tick) return mp_native_postgame_frame(r,dt);
     mp_native_take_joined(r);   /* players the host added since the last frame (packet 21) */
     if (n->tick.reset_pending) {
@@ -293,6 +297,7 @@ static int mp_native_frame(const controls_t *ctl,float dt) {
     bipmove_player_info_t pi;bipmove_kind_t kind;
     if (!amove_player_tags(&pi,&kind)) goto failed;
     gameplay_set_stun_limits(pi.minimum_stun_time,pi.maximum_stun_time);
+    MP_CRUMB("native ticks");
     while (n->tick.due) {
         opence_tick_token_t token;opence_player_input_t local;
         if (opence_tick_begin(&n->tick,&token)!=1 || opence_control_action(&n->control,&local)!=1 || gameplay.tick!=token.tick) goto failed;
@@ -336,8 +341,10 @@ static int mp_native_frame(const controls_t *ctl,float dt) {
 #if SERIAL_VERBOSE
     mp_native_ceiling_row(n);
 #endif
+    MP_CRUMB("native render");
     set_camera();sync_actor_models();dead_camera_frame(dt);
     dialogue_poll();render();
+    MP_CRUMB("native frame end");
     return !loading_error && !mp_leave;
 failed:
     snprintf(campaign_error,sizeof campaign_error,"Native client simulation failed");

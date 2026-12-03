@@ -111,7 +111,7 @@ class WiringTests(unittest.TestCase):
         self.assertIn("c.blend.src = PVR_BLEND_ONE;", trail)
         self.assertIn("c.blend.dst = PVR_BLEND_ONE;", trail)
         self.assertIn("#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE", trail)   # the trail's view row: PARITYTEST only
-        self.assertIn("build/level.o build/crt_filter.o ", (ROOT / "Makefile").read_text(encoding="utf-8"))   # the tier flag + its stamp (two lines)
+        self.assertIn("build/level.o build/pvr_fx.o build/crt_filter.o ", (ROOT / "Makefile").read_text(encoding="utf-8"))   # the tier flag + its stamp (two lines)
         for text in ("pvr_render_to_texture", "pvr_scene_begin_txr", "malloc(", "memalign("):
             self.assertNotIn(text, read)   # no RAM: the stack only
         h = (SRC / "crt_filter.h").read_text(encoding="utf-8")

@@ -36,9 +36,11 @@ static const menu_t *xplist_menu; /* menu_net_tick is first to use it */
 _Static_assert(MENU_MP_NET_MAPS == MP_DATA_NET_MAPS, "the setup page's network map test (menu.h menu_mp_net_rules)");
 #include <stdlib.h>   /* free / calloc: the LOCAL (LAN) list (F-DC-HOST-BBA-LIST) */
 #include <string.h>
+#include "menu_room.h"   /* the lobby's room name */
 #if DCE_OPENCE
 #include "opence_lobby.h"
 #include "menu_native_details.h"
+#include "join_reasons.h"
 #include "../xp_name.h"
 #include "../map_mp.h"
 static opence_lobby_t *native; /* 4 B, paid by discarded 12 B icon header */
@@ -201,7 +203,7 @@ static void directory_host_poll(void) {
 /* ---- F-DC-HOST-BBA-LIST: the LOCAL (LAN) list (her 2026-11-23). A BBA host in LOCAL (LAN) sends src/net_lan_beacon.h's datagram once a second to the subnet while its lobby is open; the JOIN page of
  * LOCAL (LAN) listens on LAN_BEACON_PORT and shows what it hears in the same browser page as FIND MATCH. Dreamcast only, no server, one held link (F-NET-CONNECT-FIRST). The list and its
  * view live on the heap only while the page is open: resident 0, 2,156 B (table + view) while it is. ---- */
-typedef struct { lan_list_t list; directory_browser_view_t view; uint32_t scan_until, seen_revision; uint8_t pick[DIRECTORY_BROWSER_ROWS], opened, scanned; } lan_ui_t;
+typedef struct { lan_list_t list; directory_browser_view_t view; uint32_t scan_until, seen_revision; uint16_t heard, decoded; uint8_t pick[DIRECTORY_BROWSER_ROWS], opened, scanned; } lan_ui_t;
 static lan_ui_t *lan_ui;
 static uint8_t lan_host, lan_host_logged;   /* host_open: this lobby is a LOCAL (LAN) one and sends the beacon */
 static uint32_t lan_beacon_next;
@@ -271,13 +273,17 @@ static void lan_list_tick(menu_t *m) {
         uint32_t ip; uint16_t port; lan_beacon_t b;
         const int n = net_lan_recv(buf, sizeof buf, &ip, &port);
         if (n <= 0) break;
-        if (lan_beacon_decode(&b, buf, (unsigned)n)) (void)lan_list_note(&u->list, ip, &b, now);
+        if (u->heard < 0xffffu) u->heard++;
+        if (lan_beacon_decode(&b, buf, (unsigned)n)) { if (u->decoded < 0xffffu) u->decoded++; (void)lan_list_note(&u->list, ip, &b, now); }
     }
     (void)lan_list_expire(&u->list, now);
     const int scanning = (int32_t)(now - u->scan_until) < 0;
     if (u->list.revision != u->seen_revision || (!scanning && !u->scanned)) {
+        const int scan_ended = !scanning && !u->scanned;
         u->seen_revision = u->list.revision; u->scanned = !scanning;
         lan_view_rebuild(u, now);
+        if (scan_ended)   /* once a scan: an empty list says whether nothing came (another network, an isolated emulator) or nothing matched */
+            printf("LANLIST scan heard=%u beacons=%u rows=%u\n", (unsigned)u->heard, (unsigned)u->decoded, (unsigned)u->view.count);
         m->mp_lan_revision = u->view.revision;   /* the title menu redraws only when menu_t changes: a new list shows there */
     }
 }
@@ -286,7 +292,7 @@ static void lan_list_refresh(menu_t *m) {
     if (!lan_ui) { lan_ui = calloc(1, sizeof *lan_ui); if (!lan_ui) return; }
     lan_ui_t *u = lan_ui;
     memset(&u->list, 0, sizeof u->list);
-    u->seen_revision = 0; u->scanned = 0; u->scan_until = net_link_ms() + 2u * LAN_BEACON_MS + 300u;
+    u->seen_revision = 0; u->scanned = 0; u->heard = u->decoded = 0; u->scan_until = net_link_ms() + 2u * LAN_BEACON_MS + 300u;
     u->view.state = DB_LOADING; u->view.error = 0; u->view.count = 0; u->view.protocol = DB_PROTOCOL_DCE; u->view.revision++;
     m->mp_lan_revision = u->view.revision;
 }
@@ -308,7 +314,8 @@ static void menu_net_fresh(menu_t *m) { m->mp_net.error = 0; m->mp_net.lost = 0;
 /* Guest through the relay. Token first, then the lobby, so game HELLO's 10 s clock never waits on
  * HTTPS. Hello repeats each 2 s until WELCOME: a lost one costs a retry, and repeats hold the relay's
  * 20 s guest timer through the file check. No relay (404): direct, the same lobby. Any other refusal: the join failed. */
-static struct { uint32_t ip,hello_due;uint16_t port;uint8_t pending,armed,hello[24]; } relay_guest;
+static struct { uint32_t ip,hello_due;uint16_t port;uint8_t pending,armed,hello[24];char name[MENU_ROOM_LEN+1u]; } relay_guest;   /* name: the entry's, the room once the lobby opens */
+static void room_set(const char *name);   /* below, with the room */
 static void relay_guest_stop(void) {
     if(relay_guest.pending)directory_relay_cancel();
     relay_guest.armed=0;
@@ -328,6 +335,7 @@ static void relay_guest_poll(menu_t *m) {
                 }
                 net_player_t me;menu_net_me(m,&me);
                 if(mp_lobby_open(&lobby,NET_ROLE_GUEST,NULL,&me,relay_guest.ip,relay_guest.port,SERIAL_VERBOSE)<0){m->mp_net.lost=1;relay_guest.armed=0;}
+                else room_set(relay_guest.name);
             }
         }
     }
@@ -566,6 +574,17 @@ static void join_wait_tick(menu_t *m) {
     if (refresh_after_join && !menu_net_join_busy()) { refresh_after_join = 0; if (m->page == PAGE_MP_BROWSER) menu_directory_refresh(m); }
 }
 
+static menu_room_t room;   /* her 12-03: the joined room's name for the lobby page (src/net/menu_room.h); 66 B BSS */
+static void room_set(const char *name) {   /* the join really started: named, one row */
+    menu_room_started(&room, name);
+    printf("XPLOBBY room=\"%s\"\n", room.name);   /* once a lobby entry */
+}
+const char *menu_net_room_name(void) {   /* contract: a room only while its lobby is live; closed, failed (even before the close) or left: none */
+#if DCE_OPENCE
+    if (native) return menu_room_shown(&room, native->failure == OPENCE_LOBBY_OK && native->phase < OPENCE_LOBBY_CLOSING);
+#endif
+    return menu_room_shown(&room, np.opened || lobby.preparing);
+}
 #if DCE_OPENCE
 int menu_net_crossplay(menu_t *m, int enabled) {
     if (!m || native || lobby.preparing || np.opened || (net_link_state() != NET_L_DOWN && !(connect_on && net_link_state() == NET_L_UP))) {
@@ -618,7 +637,7 @@ static void xp_join_pending_tick(menu_t *m) {
         xp_join_pending = 0;
         printf("XPJOIN refused: the list worker did not drain in %u ms\n", (unsigned)NET_CLOSE_WAIT_MS);
     } else return;
-    xp_pick_hosting = CP_HOST_NONE; xp_pick_capacity = 0;   /* #493: a join that never started hands the next one no old tag or slots */
+    xp_pick_hosting = CP_HOST_NONE; xp_pick_capacity = 0; room.pick[0] = 0;   /* #493: a join that never started hands the next one no old tag or slots */
     crossplay_provider_fail(DB_ERR_JOIN);   /* the list page says the join failed (Try REFRESH), as a pick that failed at once */
     if (m->page == PAGE_MP_JOIN) m->page = PAGE_MP_BROWSER;
 }
@@ -767,7 +786,7 @@ static void native_tick(menu_t *m) {
                     (unsigned)native->session.host_version,(unsigned)native->session.host_tagged,(unsigned)native->session.delta_version,(unsigned long)native->session.epoch,(unsigned)native->session.last_kind); } }
             /* (rejection codes 0 and 1 of network_game_protocol.h: the host says our version is too old or too new; 8 and 9, an OpenCE dedicated server of network version 40 / 41:
              * our address is a VPN, Tor or data centre one: Chupathingy halo_join_reasons.h JOIN_REASON_NO_VPN. Her hotspot's carrier address read as one, 2026-11-22.) */
-            v->reason = native->failure == OPENCE_LOBBY_REFUSED ? (native->rejection <= 1 ? MENU_NATIVE_VERSION : native->rejection == 8 || native->rejection == 9 ? MENU_NATIVE_NO_VPN : MENU_NATIVE_REJECTED) :
+            v->reason = native->failure == OPENCE_LOBBY_REFUSED ? join_reason_native(native->rejection) :   /* Junior, F-MP-JOIN-REASONS-L8: src/net/join_reasons.h */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC
                 native->route_invite && native->transport_error == OPENCE_LOBBY_ROUTE_ERROR(XP_FAIL_ENTROPY) ? MENU_NATIVE_SETUP :
 #endif
@@ -1094,6 +1113,7 @@ int menu_net_join(menu_t *m) {
     const uint32_t ip = menu_mp_join_ip(m);
     const uint16_t port = menu_mp_join_port(m);
     if (!ip || !port) return -1;
+    char at[24]; snprintf(at, sizeof at, "%u.%u.%u.%u:%u", (unsigned)(ip >> 24), (unsigned)(ip >> 16 & 255u), (unsigned)(ip >> 8 & 255u), (unsigned)(ip & 255u), (unsigned)port);   /* a direct connect has no name: its address, set once the join starts */
     net_player_t me;
     menu_net_me(m, &me);
 #if DCE_OPENCE
@@ -1109,11 +1129,13 @@ int menu_net_join(menu_t *m) {
             menu_native_arena_release(native); native = NULL;
             m->mp_net.data_error = NET_R_MAP; return -1;
         }
-        native_tick(m); return 0;
+        room_set(at); native_tick(m); return 0;
     }
 #endif
     menu_net_fresh(m);
-    return mp_lobby_open(&lobby, NET_ROLE_GUEST, NULL, &me, ip, port, SERIAL_VERBOSE);
+    const int error = mp_lobby_open(&lobby, NET_ROLE_GUEST, NULL, &me, ip, port, SERIAL_VERBOSE);
+    if (!error) room_set(at);
+    return error;
 }
 
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
@@ -1121,9 +1143,8 @@ static char route_invite[CROSSPLAY_INVITE_LEN + 1]; /* whole row identity for th
 int menu_net_join_invite(void *menu, const char *invite) {
     menu_t *m = menu;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-    xp_join_capacity = xp_pick_capacity; xp_pick_capacity = 0;
-    xp_join_hosting = xp_pick_hosting; xp_pick_hosting = CP_HOST_NONE;
-    printf("XPLOBBY host=%s tag=%d\n", crossplay_host_name(xp_join_hosting), menu_native_host_tag(xp_join_hosting));   /* once a lobby entry */
+    const uint8_t pick_capacity = xp_pick_capacity, pick_hosting = xp_pick_hosting; xp_pick_capacity = 0; xp_pick_hosting = CP_HOST_NONE;
+    char pick[MENU_ROOM_LEN + 1u]; menu_room_take(&room, pick);   /* refused or not, the next join never inherits the pick */
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
     if (!m || !invite || native || lobby.preparing || np.opened || (net_link_state() != NET_L_DOWN && net_link_state() != NET_L_UP)) return -1;
@@ -1140,8 +1161,10 @@ int menu_net_join_invite(void *menu, const char *invite) {
         menu_native_arena_release(native); native = NULL;
         m->mp_net.data_error = NET_R_MAP; return -1;
     }
+    xp_join_capacity = pick_capacity; xp_join_hosting = pick_hosting;   /* Parity: a refused join leaves the lobby under way its own tag and slots */
+    printf("XPLOBBY host=%s tag=%d\n", crossplay_host_name(xp_join_hosting), menu_native_host_tag(xp_join_hosting));   /* once a lobby entry */
     if (menu_native_host_tag(xp_join_hosting) == MENU_HOST_TAG_DEDICATED) native->session.host_dedicated |= 2u;   /* L4: the list says a dedicated server: 1 player starts */
-    native_tick(m); return 0;
+    room_set(pick); native_tick(m); return 0;
 }
 #else /* POC-ONLY BASELINE */
 #endif /* POC-ONLY END */
@@ -1152,7 +1175,7 @@ void menu_net_end(void) {
     xp_join_pending = 0;
 #endif
     pubaddr_stop(&pa); pa_tried = 0; host_listed = 0;
-    lan_host = 0;
+    lan_host = 0; menu_room_leave(&room);   /* Parity: the next lobby never shows this room */
     directory_publish_stop();
 #if DCE_OPENCE
     if (native) { native_close_by = 1; opence_lobby_end(native); return; }
@@ -1253,7 +1276,9 @@ static int lan_join(menu_t *m, unsigned row) {
     for (int i = 0; i < menu_mp_score_count(m->mp_type); i++) if (mp_type_score_value(m->mp_type, i) == (int)b.score) m->mp_score = i;
     net_player_t me;
     menu_net_me(m, &me); menu_net_fresh(m);
-    return mp_lobby_open(&lobby, NET_ROLE_GUEST, NULL, &me, ip, b.port, SERIAL_VERBOSE);
+    const int error = mp_lobby_open(&lobby, NET_ROLE_GUEST, NULL, &me, ip, b.port, SERIAL_VERBOSE);
+    if (!error) room_set(b.name);
+    return error;
 }
 int menu_directory_join(menu_t *m,unsigned row) {
     if(lan_ui)return lan_join(m,row);
@@ -1268,7 +1293,7 @@ int menu_directory_join(menu_t *m,unsigned row) {
                crossplay_host_name(picked.hosting),crossplay_proto_name(picked.protocol),(unsigned)picked.players,(unsigned)picked.capacity,
                (unsigned)(crossplay_official_pin(picked.invite)>=0),(unsigned)picked.official);
 #endif
-        xp_pick_hosting = picked.hosting;
+        xp_pick_hosting = picked.hosting; menu_room_pick(&room, picked.name);
         xp_pick_capacity = picked.capacity;   /* the JOIN page's experimental line (past the tested 8 slots) */
         /* The join takes over the list's link: a route on a link closed and reopened here found no brokers (Flycast, 2026-11-07). */
         crossplay_provider_release();crossplay_provider_poll();
@@ -1298,8 +1323,9 @@ int menu_directory_join(menu_t *m,unsigned row) {
     if(directory_relay_begin(entry.id)<0) {
         const int error=mp_lobby_open(&lobby,NET_ROLE_GUEST,NULL,&me,entry.ip,entry.port,SERIAL_VERBOSE);
         if(error)directory_runtime_fail(DB_ERR_JOIN);
+        else room_set(entry.name);
         return error;
     }
-    relay_guest.pending=1;
+    relay_guest.pending=1; menu_room_copy(relay_guest.name, entry.name);
     return 0;
 }

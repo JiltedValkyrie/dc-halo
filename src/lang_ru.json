@@ -14691,6 +14691,18 @@
    "tr": "Этот сервер не разрешает VPN."
   },
   {
+   "text": "Password needed.",
+   "tr": "Нужен пароль."
+  },
+  {
+   "text": "This server only lets in players who link a Discord account.",
+   "tr": "Этот сервер пускает только игроков с привязанным аккаунтом Discord."
+  },
+  {
+   "text": "Too many players from your address.",
+   "tr": "Слишком много игроков с вашего адреса."
+  },
+  {
    "text": "The host stopped answering.",
    "tr": "Хост перестал отвечать."
   },

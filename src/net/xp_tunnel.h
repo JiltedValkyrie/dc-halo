@@ -66,6 +66,7 @@ typedef struct {
     uint64_t send_counter, receive_highest, receive_window;
     xp_endpoint_t candidates[XP_MAX_CANDIDATES], endpoint;
     uint8_t lan_class, mapped_class;   /* xp_address_class of this console's own address and of the first STUN-mapped one (the XPROUTE rows: no address is printed) */
+    uint8_t broker_n, broker_bad, stun_n, stun_ok;   /* the XPROUTE rows (D4): brokers / STUN servers resolved, broker connects that failed (saturating), STUN answers with a usable address */
     uint32_t started, offered, heard, sent, endpoint_heard, kcp_conv, packets_in, packets_out;
     uint32_t stream_head, stream_used, gram_head, gram_used, bytes_in, bytes_out;
     uint32_t stat_recv_calls, stat_recv_bytes, stat_kcp_in, stat_kcp_bad, stat_flow_break, stat_gram_drop; /* DCESTREAM diagnostics */

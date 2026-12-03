@@ -4339,6 +4339,18 @@
    "tr": "このサーバーはVPNを許可していません。"
   },
   {
+   "text": "Password needed.",
+   "tr": "パスワードが必要です。"
+  },
+  {
+   "text": "This server only lets in players who link a Discord account.",
+   "tr": "このサーバーはDiscordアカウントを連携したプレイヤーのみ参加できます。"
+  },
+  {
+   "text": "Too many players from your address.",
+   "tr": "同じアドレスからの参加者が多すぎます。"
+  },
+  {
    "text": "The host stopped answering.",
    "tr": "ホストが応答しなくなった。"
   },

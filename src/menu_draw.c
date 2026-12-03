@@ -1116,11 +1116,10 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
 #if TORCH_C_DEBUG
         case VROW_NM_MULTI:   /* F-TORCH-C-DEBUG */
             *label = "NORMAL MAP PASSES";   /* the notes: her view, the wall at 70 degrees grazing, and the error against all eight passes (Cortana's sheet bump4_shot_adaptive.png, 70 deg wall, stand-in plate, host metric, unmeasured on SH-4; the numbers 0 / 0 / 49.3 / 68.5 % are Cortana's rerun, wall70_rerun.json in her bump4 rerun70 folder, 2026-11-30); OFF is the game's one light pass */
-            static const char *const names[MENU_NM_MULTI_STEPS] = { "OFF", "BEST 2", "BEST 3" };
+            static const char *const names[MENU_NM_MULTI_STEPS] = { "OFF", "BEST 2" };
             static const char *const notes[MENU_NM_MULTI_STEPS] = {
                 "One light pass, as in the game. Next load.",
-                "Wall, 70 deg grazing: Nx2, NxNz-. Error vs full 49 %. Next load.",
-                "Wall, 70 deg grazing: Nx2, NxNz-, NxNz+. Next load." };   /* her 2026-12-02; no error number measured for three */
+                "Wall, 70 deg grazing: Nx2, NxNz-. Error vs full 49 %. Next load." };
             const int nm = menu_nm_multi >= 0 && menu_nm_multi < MENU_NM_MULTI_STEPS ? menu_nm_multi : 0;
             *note = notes[nm];
             lang_snprintf(value, cap, "< %s >", names[nm]);
@@ -2079,6 +2078,14 @@ static int mp_lobby_my_ready_view(const menu_net_view_t *v) {
     return 0;
 }
 typedef struct { const char *label, *text; } lobby_fact_t;   /* label (mute) then text (white: it is read and typed); no label: the text mute */
+/* the lobby's room line, cut once (mw_text_fit through a sink that keeps the text): the name, its width, the cut text and its scale; 80 B BSS */
+static struct { char name[33], cut[37]; int width, pct; } md_room;
+static void md_room_cut(void *user, mw_font_t font, int x, int baseline, const char *text, uint32_t argb, int pct) {
+    (void)user; (void)font; (void)x; (void)baseline; (void)argb;
+    size_t n = strlen(text); if (n > sizeof md_room.cut - 1u) n = sizeof md_room.cut - 1u;
+    memcpy(md_room.cut, text, n); md_room.cut[n] = 0; md_room.pct = pct;
+}
+static int md_lobby_right = PANEL_VALUE_R;   /* the connection word's left edge on the title line: the room name stops short of it */
 static void lobby_begin(page_t *p, const menu_net_view_t *v) {
     const mw_sink_t *s = p->s;
     md_lobby = 1;
@@ -2090,7 +2097,7 @@ static void lobby_begin(page_t *p, const menu_net_view_t *v) {
         if (tag) s->text(s->user, MW_FONT_SMALL, PANEL_TEXT_X, LOBBY_TAG_Y, tag, LOBBY_TAG_RGB, 100);
     }
     s->rect(s->user, 0, LOBBY_TITLE_Y + 8, PANEL_PAGE_W, 1, mw_theme->hair);
-    net_indicator(p, v, "CONNECTION LOST");
+    {   const int edge = net_indicator(p, v, "CONNECTION LOST"); md_lobby_right = edge ? edge : PANEL_VALUE_R; }   /* 0: no word drawn, the line is free to the value edge */
     md_lobby = 0;
     p->list_top = LOBBY_ROWS_TOP + PANEL_ROW_OFF;
 }
@@ -2335,7 +2342,8 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         case MENU_NATIVE_UNSUPPORTED: st = "MATCH NOT AVAILABLE"; break;
         case MENU_NATIVE_GAME_PENDING: st = "WAITING FOR THE HOST"; break;   /* #428: matches work; was "NO MATCHES YET" */
         case MENU_NATIVE_REJECTED: st = "HOST REFUSED THE CONNECTION"; break;
-        case MENU_NATIVE_NO_VPN: st = "HOST REFUSED THE CONNECTION"; break;
+        case MENU_NATIVE_NO_VPN: case MENU_NATIVE_PASSWORD: case MENU_NATIVE_NOT_OPEN: case MENU_NATIVE_DISCORD: case MENU_NATIVE_ADDRESS_FULL: st = "HOST REFUSED THE CONNECTION"; break;
+        case MENU_NATIVE_FULL: st = "GAME FULL"; break;   /* the legacy refusal's own status above (NET_PLAY_REFUSED) */
         case MENU_NATIVE_CONNECTION: st = "CONNECTION ENDED"; break;
         case MENU_NATIVE_GAME_RUNNING: st = "GAME ALREADY RUNNING"; break;
         case MENU_NATIVE_SETUP: st = "ONLINE SETUP NEEDED"; break;
@@ -2347,6 +2355,23 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     if (net_joined(v)) {   /* #487 LOBBY: the guest's room: one row, LEAVE (A or B); the host's setup quiet under it; every present name white (a guest knows no file checks) */
         md_xp_roster = xp_roster_on(m);
         lobby_begin(p, v);
+        {   /* her 12-03: which room this is, on the title line after LOBBY (the host's own text: no translation), cut to fit before the connection word */
+            const char *room = menu_net_room_name ? menu_net_room_name() : NULL;
+            if (room) {
+                const int x = PANEL_TEXT_X + tw(p->s, MW_FONT_HEADER, "LOBBY", panel_pct(MW_FONT_HEADER, 12)) + 12, width = md_lobby_right - 12 - x;
+                if (width > 40) {
+                    lang_raw++;
+                    if (width != md_room.width || strcmp(room, md_room.name)) {   /* Lead: the cut once a name or width change, not each frame */
+                        mw_sink_t cut = *p->s; cut.text = md_room_cut;
+                        size_t n = strlen(room); if (n > sizeof md_room.name - 1u) n = sizeof md_room.name - 1u;
+                        memcpy(md_room.name, room, n); md_room.name[n] = 0; md_room.width = width;
+                        mw_text_fit(&cut, MW_FONT_ITEM, 0, 0, room, MW_MUTE, width, 100, 70, 0);
+                    }
+                    p->s->text(p->s->user, MW_FONT_ITEM, x, LOBBY_TITLE_Y, md_room.cut, MW_MUTE, md_room.pct);
+                    lang_raw--;
+                }
+            }
+        }
         const int grows = menu_mp_lobby_guest_rows(m), grow = m->mp_host_row < grows ? m->mp_host_row : grows - 1;
         if (grows > 1) list_row_ex(p, 0, mp_lobby_my_ready_view(v) ? "NOT READY" : "READY", NULL, grow == 0, v->verified ? 0 : LIST_DIM | LIST_GATED);   /* faint until this console's own file check is done */
         list_row_ex(p, grows - 1, "LEAVE", NULL, grow == grows - 1, 0);
@@ -2399,6 +2424,12 @@ static void page_mp_join(page_t *p, const menu_t *m) {
                  v->reason == MENU_NATIVE_SETUP ? "Online play is not set up on this console." :
                  v->reason == MENU_NATIVE_VERSION ? "The host runs another version. Update your disc, or ask the host to." :
                  v->reason == MENU_NATIVE_NO_VPN ? "This server doesn't allow VPNs." :   /* Chupathingy's words (halo_join_reasons.h JOIN_REASON_NO_VPN): rejection 8 / 9 */
+                 /* F-MP-JOIN-REASONS-L8, the same file's sentences (src/net/join_reasons.h has the codes): 3 PASSWORD, 4 FULL, 5 NOT_OPEN, 10-12 DISCORD (the host's "with OpenCE" cut: no engine name in a note), 13 ADDRESS_FULL */
+                 v->reason == MENU_NATIVE_PASSWORD ? "Password needed." :
+                 v->reason == MENU_NATIVE_FULL ? "Game is full." :
+                 v->reason == MENU_NATIVE_NOT_OPEN ? "Not taking players right now." :
+                 v->reason == MENU_NATIVE_DISCORD ? "This server only lets in players who link a Discord account." :
+                 v->reason == MENU_NATIVE_ADDRESS_FULL ? "Too many players from your address." :
 #endif
                  (v->status == NET_PLAY_JOINING || v->ind.state == NET_IND_CONNECTING) && m->mp_join_wait_s >= MP_JOIN_QUIET_S ? join_quiet_note(m->mp_join_wait_s) :   /* #484 */
                  v->status == NET_PLAY_JOINING || v->ind.state == NET_IND_CONNECTING ? "Waiting for the host to answer." :

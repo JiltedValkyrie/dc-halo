@@ -176,6 +176,7 @@ static void connect_full(void) {
     assert(T.state == XP_CONNECTED);
     assert(T.signal == NULL); /* drained once reached */
     assert(H.proven);
+    assert(T.broker_n == 2 && T.stun_n == 1 && T.stun_ok == 1 && T.answered == 1 && T.broker_bad <= T.broker_n);   /* D4: the XPROUTE row's counters (a broker torn down at connect counts as bfail) */
 }
 
 /* ---- vectors ---- */
@@ -271,7 +272,7 @@ static void t_timeouts(void) {
     assert(T.failure == XP_FAIL_NAT); xp_end(&T); assert(live == 0);
     /* all brokers down */
     { xp_servers_t s = servers(); net_reset(); host_setup(); brokers_dead = 1; assert(!xp_begin(&T, &io, 0, H.invite, &s));
-      for (i = 0; i < 9200 && T.state == XP_REACHING; i++) ticks(10, 1); assert(T.state == XP_FAILED && T.failure == XP_FAIL_NO_BROKER); xp_end(&T); assert(live == 0); }   /* review #238 E11: said at once, not NO_ANSWER at 90 s */
+      for (i = 0; i < 9200 && T.state == XP_REACHING; i++) ticks(10, 1); assert(T.state == XP_FAILED && T.failure == XP_FAIL_NO_BROKER); assert(T.broker_n == 2 && T.broker_bad >= 6 && !T.answered && T.stun_ok == 1); xp_end(&T); assert(live == 0); }   /* D4 counters; review #238 E11: said at once, not NO_ANSWER at 90 s */
     /* all brokers down: the failure comes well before the 90 s answer limit (BROKER_FAILS 3 per broker, 5 s retry) */
     { xp_servers_t s = servers(); uint32_t t0; net_reset(); host_setup(); brokers_dead = 1; assert(!xp_begin(&T, &io, 0, H.invite, &s)); t0 = clk;
       for (i = 0; i < 9200 && T.state == XP_REACHING; i++) ticks(10, 1); assert(T.failure == XP_FAIL_NO_BROKER && clk - t0 < 40000); xp_end(&T); assert(live == 0); }

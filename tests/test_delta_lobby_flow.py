@@ -28,13 +28,12 @@ KNOWN_GAPS = {
     "B1-project-1-is-no-tag": "B1: a layout 2 tag with project 0 or 1 is taken",
     "B1-bad-wire-is-no-tag": "B1: layout 1 tag letters / numbers are not checked",
     "B1-oldest-newer-than-own-is-no-tag": "B1: oldest compatible wire newer than the host's own is not checked",
-    "C14-countdown-while-loading-ignored": "C14: packet 7 outside pregame fails the whole session (opence_session.c case 7)",
-    "D1-close-sends-exit": "D1: leaving the lobby sends no packet 18",
 }
 ROWS = [
     "B1-golden-tag-44", "B1-layout2-is-not-a-wire", "B1-project-1-is-no-tag", "B1-bad-wire-is-no-tag", "B1-oldest-newer-than-own-is-no-tag",
     "B1-good-layout1-at-42", "C1-settings-13200-in-lobby", "C7-countdown-read", "C7-countdown-updates", "C11-same-record-keeps-state",
-    "C11-changed-record-revokes", "C14-countdown-while-loading-ignored", "D1-exit-request-written", "D1-close-sends-exit",
+    "C11-changed-record-revokes", "C14-countdown-while-loading-ignored", "D1-exit-request-written", "D1-close-sends-exit", "D1-leave-before-join-writes-nothing", "D1-leave-waits-for-pending-write", "D1-pending-write-then-exit",
+    "E2-start-refused-on-dedicated", "E2-start-sent-to-player-host", "E2-start-refused-by-rules-byte",
 ]
 
 
@@ -53,7 +52,7 @@ def stream(record):
     return b"".join(session.frame(6, f) for f in fragments(record))
 
 
-def build(cls):
+def build(cls, flags=()):
     cls.tmp = tempfile.TemporaryDirectory()
     d = Path(cls.tmp.name)
     nonce = bytes(range(1, 9))
@@ -67,7 +66,7 @@ def build(cls):
     (d / "golden_advert_tag.bin").write_bytes(peer.GOLDEN["advert_tag"])
     (d / "golden_advert_project.bin").write_bytes(peer.GOLDEN["advert_project"])
     exe = d / "delta_lobby_flow.exe"
-    result = subprocess.run([host_cc.cc_for([], CC, posix=True), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
+    result = subprocess.run([host_cc.cc_for([], CC, posix=True), "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", *flags,
                              "-isystem", str(ROOT / "third_party/sh4zam/include"), "-I", str(ROOT / "src"),
                              str(ROOT / "src/net/opence_session.c"), str(ROOT / "src/net/opence_transport.c"),
                              str(ROOT / "src/net/opence_distributed.c"), str(ROOT / "src/net/dce_compact.c"),
@@ -139,6 +138,23 @@ class LobbyFlow(unittest.TestCase):
 
     def test_exit_frame_is_packet_18(self):
         self.assertEqual(bytes.fromhex(self.vectors["exit"]), session.frame(18, bytes(4)))
+
+
+class AdvertRow(unittest.TestCase):
+    """The XPADVERT row (a[92] and the version, once per adopted advertisement; SERIAL_VERBOSE: PARITYTEST images): E2's input is in the log."""
+    @classmethod
+    def setUpClass(cls):
+        build(cls, ("-DSERIAL_VERBOSE=1",))
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_row_prints_flags_and_version(self):
+        rows = [l for l in self.output.splitlines() if l.startswith("XPADVERT ")]
+        self.assertTrue(rows, self.output[-400:])
+        self.assertIn("XPADVERT version=44 flags=0x05 tagged=1 delta=1 dedicated=1", rows)   # the E2 dedicated case: flag 0x04 from version 39 on
+        self.assertIn("XPADVERT version=44 flags=0x01 tagged=1 delta=1 dedicated=0", rows)   # a player host
 
 
 def make(row):

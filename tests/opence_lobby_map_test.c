@@ -38,7 +38,9 @@ int xp_route_drained(void){return !route_busy;}
 const opence_transport_io_t *xp_route_io(void){return NULL;}
 int opence_transport_init(opence_transport_t *t,opence_session_t *s,const opence_transport_io_t *io,void *c,const char *a,const char *b,void *u,size_t n){
     (void)io;(void)c;(void)a;(void)b;(void)u;(void)n;memset(t,0,sizeof *t);t->session=s;return 1;}
-void opence_transport_close(opence_transport_t *t){(void)t;}
+static int tclose,leave_pending,leave_stuck,leave_calls;   /* D1: the leave (packet 18) takes leave_pending polls to write, or never finishes (leave_stuck) */
+void opence_transport_close(opence_transport_t *t){(void)t;++tclose;}
+int opence_transport_leave(opence_transport_t *t){(void)t;++leave_calls;if(leave_stuck)return 0;if(leave_pending>0){--leave_pending;return 0;}return 1;}
 int opence_transport_start(opence_transport_t *t,uint32_t ip,uint16_t port,uint16_t local,const uint8_t nonce[8],uint32_t generation){
     (void)ip;(void)port;(void)local;(void)nonce;t->connection_generation=generation;return 1;}
 int opence_transport_request(opence_transport_t *t,unsigned req){if(req==OPENCE_REQUEST_PLAYER)t->session->player_requested=1;return 1;}
@@ -173,6 +175,21 @@ int main(void){
     opence_lobby_poll(&l);CHECK(l.phase==OPENCE_LOBBY_CLOSED);
     route_busy=0;run("levels\\test\\hangemhigh\\hangemhigh");l.route_invite="x";l.phase=OPENCE_LOBBY_SESSION;link_state=NET_L_UP;closes=0;
     opence_lobby_end(&l);opence_lobby_poll(&l);CHECK(closes==1);   /* a route that has ended: no wait */
+
+    /* D1/O4 on the POC body (the one a crossplay image runs): the stream and the link close only after the leave says done ... */
+    run("levels\\test\\hangemhigh\\hangemhigh");
+    l.phase=OPENCE_LOBBY_SESSION;link_state=NET_L_UP;closes=tclose=leave_calls=0;leave_pending=3;now_ms=9000;
+    opence_lobby_end(&l);CHECK(l.phase==OPENCE_LOBBY_CLOSING && !tclose && !closes && leave_calls==1);
+    for(unsigned i=0;i<2;i++){now_ms+=33;opence_lobby_poll(&l);CHECK(!tclose && !closes);}
+    now_ms+=33;opence_lobby_poll(&l);CHECK(tclose==1 && closes==1);
+    /* ... and a leave that never finishes is cut at OPENCE_LEAVE_WAIT_MS (1000 ms): the stream and the link close, the leave is not asked again */
+    run("levels\\test\\hangemhigh\\hangemhigh");
+    l.phase=OPENCE_LOBBY_SESSION;link_state=NET_L_UP;closes=tclose=leave_calls=0;leave_stuck=1;now_ms=20000;
+    opence_lobby_end(&l);CHECK(!tclose && !closes);
+    now_ms+=999;opence_lobby_poll(&l);CHECK(!tclose && !closes);
+    now_ms+=1;opence_lobby_poll(&l);CHECK(tclose==1 && closes==1);
+    { const int calls=leave_calls;opence_lobby_poll(&l);now_ms+=500;opence_lobby_poll(&l);CHECK(leave_calls==calls && tclose==1); }
+    leave_stuck=0;leave_pending=0;
 
     /* F-XP-POSTGAME-EXIT (hardware 11-09, official TEST 2, modem): the report is up and the server starts its next game; this client refuses the
      * next round's settings (opence_session.c settings_fragment: STATE) and the transport ends SESSION. The match was decided, so the lobby closes

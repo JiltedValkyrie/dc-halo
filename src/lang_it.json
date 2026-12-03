@@ -13866,6 +13866,18 @@
    "tr": "Questo server non consente le VPN."
   },
   {
+   "text": "Password needed.",
+   "tr": "Password richiesta."
+  },
+  {
+   "text": "This server only lets in players who link a Discord account.",
+   "tr": "Questo server ammette solo giocatori con un account Discord collegato."
+  },
+  {
+   "text": "Too many players from your address.",
+   "tr": "Troppi giocatori dal tuo indirizzo."
+  },
+  {
    "text": "The host stopped answering.",
    "tr": "L'host ha smesso di rispondere."
   },

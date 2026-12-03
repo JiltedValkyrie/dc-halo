@@ -7188,6 +7188,18 @@
    "tr": "Este servidor não permite VPNs."
   },
   {
+   "text": "Password needed.",
+   "tr": "Senha necessária."
+  },
+  {
+   "text": "This server only lets in players who link a Discord account.",
+   "tr": "Este servidor só aceita jogadores com uma conta Discord vinculada."
+  },
+  {
+   "text": "Too many players from your address.",
+   "tr": "Jogadores demais no seu endereço."
+  },
+  {
    "text": "The host stopped answering.",
    "tr": "O anfitrião parou de responder."
   },

@@ -4931,6 +4931,18 @@
 "tr": "Dieser Server erlaubt keine VPNs."
 },
 {
+"text": "Password needed.",
+"tr": "Passwort erforderlich."
+},
+{
+"text": "This server only lets in players who link a Discord account.",
+"tr": "Dieser Server lässt nur Spieler mit verknüpftem Discord-Konto herein."
+},
+{
+"text": "Too many players from your address.",
+"tr": "Zu viele Spieler von deiner Adresse."
+},
+{
 "text": "The host stopped answering.",
 "tr": "Der Host antwortet nicht mehr."
 },

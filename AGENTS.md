@@ -71,7 +71,7 @@ F78 (a10 command display layers) and F82 (a10 nav wall screens) DONE. Never touc
 - Map rebuild run all maps at once with Numba build Python. Stage disc after all map jobs finish.
 - Test/build workers hidden: stdout/stderr to own log, no console, no error popup.
 - No per-frame printf without once-guard or cap (serial 115200 baud: 1 KB = 94 ms, c40 CINE WATCH 8 fps, 2026-11-01). Diag rows once per load/scene/event; Hitch cap 40 stays.
-- Test scope (user, 2026-11-03): small change = run only tests it touches (modules for changed files + docs/test pins for same text; a10 golden + bridge isolation if shared code changed; test_no_local_paths). Full suite only before an image build and before a merge into `feature/multiplayer`. Run in progress finish, no cancel.
+- Test scope (user, 2026-11-03): small change = run only tests it touches (modules for changed files + docs/test pins for same text; a10 golden + bridge isolation if shared code changed; test_no_local_paths). Full suite NOT run any more unless we have to (user, 2026-12-03: new rule; before an image or a merge run the touched modules + a10 golden/isolation + no_local_paths; full suite only if something broad changed or she says so). Run in progress finish, no cancel.
 - Full test suite: ALWAYS 10 shards (user, 2026-11-01). Never one-by-one serial run (48 min). Shard hit MemoryError (zlib)? Rerun only those modules serially, say so in report. Runner: `python tools/run_tests.py` (hidden workers, per-shard log, serial list `tools/test_serial.txt`, MemoryError rerun built in).
 
 ## Player video settings

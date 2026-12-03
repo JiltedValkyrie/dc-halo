@@ -410,6 +410,11 @@ static struct { float pos[3], breath; uint32_t left; uint8_t seen, on, need; } c
 /* #282: OBJECT LIGHTING FULL lights every wall in a lamp's radius, as OpenCE: no vertex cap (the 1500 vertex DYN_WORLD_BUDGET was ROOM + LAMPS's, a value that is gone).
  * #260's slow-frame lamp fade runs on FULL now (Lead's ruling 2026-11-11: her own idea, the one safety valve of the presets that take FULL): reach and count x k, no wall cap. */
 static dynfade_t dyn_fade;               /* #260: the lamps' share of a slow frame (dynfade.h; dyn_fade_frame steps it, dyn_fade_apply uses it) */
+#if SERIAL_VERBOSE
+#define BRIGHT_LEVEL_START() printf("BRIGHT level start at %lu ms\n", (unsigned long)timer_ms_gettime64())   /* #496: the clock the BRIGHT / SH4DER FX rows' `at N ms` read against, PARITYTEST only */
+#else
+#define BRIGHT_LEVEL_START() ((void)0)
+#endif
 static int16_t *material_si;             /* per material: the dyn_set.si self-illumination row, -1 none (draw_self_illum) */
 static int *material_si_tex;             /* per material: its RED mask's bitmaps.pak entry, -1 none */
 static void dyn_bind(void);
@@ -1013,7 +1018,7 @@ static int torch_nm_dropped(unsigned map, uint32_t tag) {
 #define TORCH_C_STRENGTH 0.65f                 /* SH4DER_BUMP_STRENGTH (Halo's) x the demo's highlight gain AB_SPEC 1.0 */
 #define TORCH_C_MIN_W 0.004f                   /* a pass whose weight would not change a byte is left out (the demo's) */
 #define TORCH_C_Z_STEP 1.5e-7f                 /* each pass a hair nearer than the one before (#490 c20: was 3.0e-7, eight passes spanned 2.1e-6, past one BSP_LAYER_Z_BIAS rung of 1.2e-6 and into the next layer's): eight passes span 1.05e-6, BEST 4 4.5e-7, both under one rung; float32 keeps all eight distinct on the first 40 rungs (1.0e-7 rounds passes 3 and 4 together, Parity 2026-12-01; 2.0e-7 crosses the rung at 8). Boot check, not measured */
-#define TORCH_C_AZIMUTH_DOWN 1                 /* her screenshot: AZIMUTH "y down" = the frame's flip turned round (the demo's ROW_AZIMUTH) */
+#define TORCH_C_AZIMUTH_DOWN 0                 /* #497 (her 2026-12-03: the light azimuth points down, it should be up): 1 was her 2026-11-2x screenshot's AZIMUTH "y down" (the demo's ROW_AZIMUTH); 0 = the frame's own handedness, azimuth up. Runtime only: the grey terms are made at load from the same maps, no rebake */
 typedef struct {
     pvr_poly_hdr_t hdr[TORCH_C_HDRS];
     pvr_ptr_t mem[TORCH_C_VMAPS];
@@ -1043,7 +1048,7 @@ static int tc_flip;                            /* the triangle being cut: its fr
 static uint32_t torch_c_passes, torch_c_passes_peak;   /* F-TORCH-C: this frame's passes (one a term of a piece), the level's most */
 static uint32_t torch_c_us, torch_c_us_last, torch_c_passes_last;   /* the NM text on the VERBOSE GPU row (normal map viability test, Lead GO 2026-12-02): the torch cell pass's CPU us and passes, last frame */
 static int torch_c_on;                         /* the row, latched at the BSP load */
-static unsigned torch_c_cap = 2;               /* NORMAL MAP PASSES: the most passes a piece sends (BEST 2 2, BEST 3 3; her 2026-12-02: max 3) */
+#define TORCH_C_CAP 2u                         /* NORMAL MAP PASSES: the most passes a piece sends, BEST 2 (her 2026-12-03: "best 2 looks good, no need for 3": BEST 3 and the runtime cap went) */
 static int torch_c_map;                        /* this level uses the grey terms: its listed layers have no normal map texture; the unlisted bump layers keep theirs and their dot3 pass (her order 2026-11-30: nothing goes flat) */
 #endif
 #endif
@@ -4373,12 +4378,11 @@ static int load_assets(const char *name) {
         bump_screens = 0;
 #if TORCH_C
 #if TORCH_C_DEBUG
-        const int nm_mode = menu_nm_multi;   /* F-TORCH-C-DEBUG: DEBUG > NORMAL > NORMAL MAP PASSES (0 OFF = the b26 dot3 pass, 1 BEST 2, 2 BEST 3), read once a load; starts at BEST 2 */
+        const int nm_mode = menu_nm_multi;   /* F-TORCH-C-DEBUG: DEBUG > NORMAL > NORMAL MAP PASSES (0 OFF = the b26 dot3 pass, 1 BEST 2), read once a load; starts at BEST 2 */
 #else
         const int nm_mode = MENU_NM_MULTI_DEFAULT;   /* a release image: the NORMAL MAPS row ON is BEST 2 (the row OFF never gets here: torch_bump_map is 0) */
 #endif
         torch_c_on = nm_mode != 0;
-        torch_c_cap = nm_mode == 2 ? 3u : 2u;
         const torch_c_list_t *const c_list = torch_c_on && torch_bump_map ? torch_c_list_of(map_current()) : NULL;
         torch_c_map = c_list != NULL;
         torch_c_free_all();
@@ -5494,9 +5498,11 @@ static inline __attribute__((always_inline)) void ta_vertex(const pvr_vertex_t *
 static float emit_z_scale = 1.0f;
 /* #460: the detail layer's spread bias (env_reflect.h BSP_DETAIL_SPREAD): the chunk's nearest vertex 1/w while draw_detail lays a world layer, else 0 (every other pass, one compare). */
 static float detail_imax;
+static float detail_spread = BSP_DETAIL_SPREAD;   /* #497: the spread of the layer being drawn, the NORMAL MAP layer's wider one round its draw (draw_chunk_ranked) */
+static float detail_cap = BSP_DETAIL_SPREAD_MAX;   /* #497: the layer's far-vertex clamp, the NORMAL MAP layer's own (under one rank step) round its draw */
 static inline __attribute__((always_inline)) float detail_zextra(const float inv) {
-    const float want = BSP_DETAIL_SPREAD * (detail_imax - inv);   /* the vertex with the nearest 1/w gets 0: the rung (BSP_LAYER_Z_BIAS) already gives it SPREAD */
-    const float cap = BSP_DETAIL_SPREAD_MAX * inv;
+    const float want = detail_spread * (detail_imax - inv);   /* the vertex with the nearest 1/w gets 0: the rung (BSP_LAYER_Z_BIAS) already gives it SPREAD */
+    const float cap = detail_cap * inv;
     return want > 0.0f ? (want < cap ? want : cap) : 0.0f;
 }
 /* A translucent decal part's rung (draw_regions sets it, MODEL_DECAL_Z_BIAS in env_reflect.h): draw_part scales its strips' and clipped triangles' 1/w. 1 otherwise. */
@@ -6734,9 +6740,10 @@ LEVEL_HOT
 static void __attribute__((noinline)) chunk_strips_generic_m2(const bsp_chunk *c, const uint16_t *idx, int cull, uint8_t reject) { chunk_strips(c, idx, cull, reject, SM_GENERIC, 1); }
 
 #if TORCH_BUMP
+#define TORCH_DOT3_AZIMUTH_FLIP 1   /* #497, Lead 2026-12-03: the dot3 (palette) path turns its azimuth round like the multi-pass path's TORCH_C_AZIMUTH_DOWN 0; one sign, no bytes; boot check owed (b40) */
 /* bump_setup's offset colour (K1 + K2 = 255: a flat texel stays at unity), for any light direction in the frame's space. */
 static inline uint32_t torch_cell_light(shz_vec3_t light, shz_vec3_t tangent, shz_vec3_t bitangent, shz_vec3_t normal) {
-    const float x = shz_vec3_dot(light, tangent), y = shz_vec3_dot(light, bitangent);
+    const float x = shz_vec3_dot(light, tangent), y = (TORCH_DOT3_AZIMUTH_FLIP ? -1.0f : 1.0f) * shz_vec3_dot(light, bitangent);   /* #497: her "azimuth up, not down", b40's palette path too; 0 = the old sign */
     const float z = shz_saturatef(shz_vec3_dot(light, normal));
     const float planar = shz_vec2_magnitude_sqr(shz_vec2_init(x, y));
     float q = planar > 1e-12f ? shz_atan2f(y, x) : 0.0f;
@@ -6797,13 +6804,13 @@ static void __attribute__((noinline)) torch_c_cell(float r[3][XF_STRIDE], uint8_
             w[n] = a; hdr[n++] = (uint8_t)((TORCH_C_MAPS + j - 2u) * 2u + (t[j] > 0.0f ? 1u : 0u));
         }
     }
-    if (torch_c_cap < 8u) for (unsigned k = 0; k < torch_c_cap && k + 1u < n; k++) {   /* adaptive: this piece's heaviest passes (|coefficient| x the map's energy, both in w), heaviest first; the cap is 8 at 8 PASSES: no cut */
+    for (unsigned k = 0; k < TORCH_C_CAP && k + 1u < n; k++) {   /* adaptive: this piece's heaviest passes (|coefficient| x the map's energy, both in w), heaviest first */
         unsigned bi = k;
         for (unsigned q = k + 1u; q < n; q++) if (w[q] > w[bi]) bi = q;
         const float wt = w[k]; w[k] = w[bi]; w[bi] = wt;
         const uint8_t ht = hdr[k]; hdr[k] = hdr[bi]; hdr[bi] = ht;
     }
-    if (n > torch_c_cap) n = torch_c_cap;
+    if (n > TORCH_C_CAP) n = TORCH_C_CAP;
     float sv[3];
     for (unsigned i = 0; i < 3u; i++) sv[i] = r[i][5];
     bump_parameters = 0;
@@ -7052,10 +7059,17 @@ static void draw_chunk(const bsp_chunk *c) {
  * to their small rungs before the call), strips and clipped triangles alike. */
 static void draw_chunk_ranked(const bsp_chunk *c) {
     const float sz = strip_z_scale, ez = emit_z_scale, ms = mat_zs && !cinema_mode && c->material < counts[0] ? mat_zs[c->material] : 1.0f;   /* a baked scene keeps b10's flat world ladder (her order 2026-10-30: x10 unchanged) */
-    const float rung = detail_mode && !cinema_mode ? ms * BSP_LAYER_Z_BIAS : ms;   /* F-DETAIL-TIE: env_reflect.h */
+#if TORCH_BUMP
+    const int nm_layer = torch_bump_vertex;   /* #497: a NORMAL MAP pass (dot3 or multi-pass): its own wider rung and spread (env_reflect.h BSP_TORCH_*) */
+#else
+    const int nm_layer = 0;
+#endif
+    const float rung = detail_mode && !cinema_mode ? ms * (nm_layer ? BSP_TORCH_Z_BIAS : BSP_LAYER_Z_BIAS) : ms;   /* F-DETAIL-TIE: env_reflect.h */
+    if (nm_layer) { detail_spread = BSP_TORCH_SPREAD; detail_cap = BSP_TORCH_SPREAD_MAX; }
     strip_z_scale = sz * rung; emit_z_scale = ez * rung;
     draw_chunk(c);
     strip_z_scale = sz; emit_z_scale = ez;
+    detail_spread = BSP_DETAIL_SPREAD; detail_cap = BSP_DETAIL_SPREAD_MAX;
 }
 
 
@@ -20131,6 +20145,9 @@ static void dyn_step_row(const char *stage, float value, float ms) {
     if (*rows >= DYN_STEP_ROWS) return;
     ++*rows;
     printf("DYNSTEP %s %.0f, %.1f ms\n", stage, (double)value, (double)ms);
+#if SERIAL_VERBOSE
+    if (stage[1] == '1' && stage[3] == 'l') printf("BRIGHT lamps %.0f %%, ema %.1f ms, at %lu ms\n", (double)value, (double)ms, (unsigned long)timer_ms_gettime64());   /* #496: the lamp scale's steps, ms since boot, PARITYTEST only (a verbose image shows DYNSTEP only with SERIAL LOG FULL), same cap */
+#endif
 }
 
 /* S1 of the one frame budget (dyndist.h, her requests B/C/D 2026-10-29): frame_far_sat = nothing left to drop (the hand detail shed, every character in view far, the arms low or not drawn);
@@ -27177,7 +27194,7 @@ static void verbose_build(float y) {
         snprintf(line,sizeof(line),"GPU screen %.1fms (%s%s direct)%s",stats_present_ns*1e-6,screen_low?"320x240":screen_wide?"768x480":"640x480",screen_fsaa?" AA 2X":"",vol);
 #if TORCH_C
         if(torch_bump_map){const size_t n=strlen(line);   /* NM: passes last frame / NORMAL MAP PASSES cap, the level's peak, the torch cell pass CPU ms (0 passes: the dot3 layers) */
-            if(n+1<sizeof(line)) snprintf(line+n,sizeof(line)-n,"  NM %lu/%u pk %lu %.1fms",(unsigned long)torch_c_passes_last,torch_c_cap,(unsigned long)torch_c_passes_peak,torch_c_us_last*0.001f);}
+            if(n+1<sizeof(line)) snprintf(line+n,sizeof(line)-n,"  NM %lu/%u pk %lu %.1fms",(unsigned long)torch_c_passes_last,TORCH_C_CAP,(unsigned long)torch_c_passes_peak,torch_c_us_last*0.001f);}
 #endif
     }
     vb_row(y+84,line);
@@ -31958,6 +31975,9 @@ static void ft_window_row(void) {
            gameplay_step_cap, (unsigned)GP_MAX_STEPS, catchup.reduced ? "HALF" : "FULL", w->steps ? (double)w->moves / (double)w->steps : 0.0, w->steps ? (double)w->probes / (double)w->steps : 0.0,
            w->steps ? (double)w->probe_steps / (double)w->steps : 0.0, (unsigned long)(w->steps ? w->mover_us / w->steps : 0u), w->probe_capped, (unsigned long)(w->worst_us / 1000u),
            (double)w->worst_pos[0], (double)w->worst_pos[1], (double)w->worst_pos[2]);
+#if SERIAL_VERBOSE
+    { const size_t used = strlen(b); snprintf(b + used, sizeof(b) - used, " | t %lu ms", (unsigned long)timer_ms_gettime64()); }   /* #496: ms since boot, so a gap between two rows far over 120 frames shows a stall the frame clock did not see (the emulator's 30 s freeze) */
+#endif
     ft_push(b);
     const unsigned long oa = (unsigned long)(w->obs / (w->frames ? w->frames : 1u)), fa = (unsigned long)(w->f_us / (w->frames ? w->frames : 1u)), la = (unsigned long)(w->log_us / (w->frames ? w->frames : 1u));   /* the serial send's own cost (level_printf): F with it, F without it */
     snprintf(b, sizeof(b), "FRAMELOG map %d frames %u | avg F %lu.%02lu ms | log %lu us %lu B a frame | net F %lu.%02lu ms | obs %lu/fr ~%lu.%02lu ms", w->worst_map, w->frames, fa / 1000u, fa % 1000u / 10u, la, (unsigned long)(w->log_bytes / (w->frames ? w->frames : 1u)), (fa > la ? fa - la : 0ul) / 1000u, (fa > la ? fa - la : 0ul) % 1000u / 10u, oa, FTL_MS(oa * ftl_obs_ns / 1000u));
@@ -43691,7 +43711,7 @@ reload_scene:   /* level_resident_revert comes back here: the PVR, the video opt
     skull_offer=0;
     hud_game_saving(-1,0);
     controls_state_reset(&cstate);previous_start=1;campaign_ui_previous=CONTROLS_UI_ALL;pause_lock_until_ms=timer_ms_gettime64()+1000;walk_vel[0]=walk_vel[1]=0.0f;land_freeze=0.0f;grounded_ticks=PM_JUMP_TIMER_MAX;walk_speed_ticks=0.0f;
-    zoom_level=-1;zoom_prev=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);if(!(campaign_mode && chief_light_carry)) flashlight_unit_reset(&chief_light);chief_light_carry=0;chief_light_ticks=0.0f;   /* #300: OpenCE keeps the player's unit (integrated_light_on, power, battery in the unit datum) across a BSP switch, the object is not recreated */chief_light_toggle=0;head_power=0.0f;dynfade_reset(&dyn_fade);flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
+    zoom_level=-1;zoom_prev=-1;aim_has=0;aim_tracker_reset(&aim_track);aim_yaw_accel=aim_pitch_held=aim_yaw_held=aim_autolevel_held=0;aim_mouse_last=0;hud_game_reset();flashlight_reset(&flash);if(!(campaign_mode && chief_light_carry)) flashlight_unit_reset(&chief_light);chief_light_carry=0;chief_light_ticks=0.0f;   /* #300: OpenCE keeps the player's unit (integrated_light_on, power, battery in the unit datum) across a BSP switch, the object is not recreated */chief_light_toggle=0;head_power=0.0f;dynfade_reset(&dyn_fade);BRIGHT_LEVEL_START();flash_last_ms=flash_aim_next_ms=0;flash_aim.hit=0;last_hit_serial=gameplay.player.hit_serial;
     if (load_assets_chief2(name) < 0) {
         if (resident_reload || bsp_switch_keep) { resident_why = bsp_switch_keep ? "the kept switch could not load the level" : "the quick retry could not load the level"; goto resident_fallback; }   /* the full load tries: it is what a death did before */
         if (campaign_mode) {
@@ -50536,7 +50556,7 @@ static void mp_irq_census(irq_t evt, irq_context_t *c, void *d) {
     (void)d;
     const int code = (inside_int >> 16) & 0xf;   /* irq.c; irq_inside_int() is only a bool here */
     mp_irq_count[(evt >> 5) & 63u]++;
-    if (code == 3 && ((c->sr & 0xf0u) == 0xf0u || (c->sr & 0x10000000u))) {
+    if (code == 3 && evt != EXC_NMI && ((c->sr & 0xf0u) == 0xf0u || (c->sr & 0x10000000u))) {   /* #494: an NMI ignores IMASK, never "masked" */
         mp_irq_masked++;
         if (mp_masked_used < 16u) {   /* stashed only: this print must not be able to cause a halt. The heartbeat prints them. */
             mp_masked_t *m = &mp_masked[mp_masked_used];
@@ -50593,7 +50613,7 @@ static void mp_wd_vblank(uint32_t code, void *data) {
     static uint32_t seq, moved, next;
     (void)code; (void)data;
     const uint32_t now = (uint32_t)timer_ms_gettime64(), s = mp_crumb_seq;
-    if (mp_mode != 2 || !mp_run || !mp_run->ready || s != seq) { seq = s; moved = now; next = 0; return; }
+    if ((mp_mode != 2 && mp_mode != 3) || !mp_run || !mp_run->ready || s != seq) { seq = s; moved = now; next = 0; return; }   /* #494: 3 = native */
     if (now - moved < 2000u || (next && (int32_t)(now - next) < 0)) return;
     next = now + 10000u;
     const kthread_t *cur = thd_get_current();
@@ -55316,7 +55336,7 @@ static int mp_native_wait_loaded(void) {
 #endif /* POC-ONLY END */
             mp_native_all_posed(players)) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-            r->native->ready=r->ready=1;
+            r->native->ready=r->ready=1; MP_CRUMB("native bound");
             printf("Native client: %u objects, %u definitions; simulation bound, runtime qualification pending\n",r->native->world.objects,r->native->world.definitions);
 #else /* POC-ONLY BASELINE */
             printf("PC map test: %u objects, %u definitions; host clock observed, client frozen; gameplay incomplete\n",r->native.world.objects,r->native.world.definitions);
@@ -55655,11 +55675,26 @@ int level_multiplayer(const controls_t *controls, const video_t *video, unsigned
     return level_multiplayer_run(controls, video, mp_index, type, team, bots, skill, score_to_win, human_female, human_armour, NULL, NULL);
 }
 
+/* Test images (SERIAL_VERBOSE): the heartbeat thread (HB a second, the last step) and the vblank hang watchdog (WD rows after 2 s on one step), for a DCE match and a
+ * native one (#494: the native branch returned before this, so its b32 freeze printed nothing). Release: nothing. */
+static void mp_hang_watch_start(void) {
+#if SERIAL_VERBOSE
+    irq_set_handler(EXC_DMAC_DMTE0, mp_dmte0_diag, NULL);
+    static int hb_started;
+    if (!hb_started) {
+        const kthread_attr_t hb = { .create_detached = true, .stack_size = 16 * 1024, .prio = PRIO_DEFAULT - 1, .label = "mp-heartbeat" };
+        hb_started = thd_create_ex(&hb, mp_hb_thread, NULL) != NULL;
+        vblank_handler_add(mp_wd_vblank, NULL);
+        irq_set_global_handler(mp_irq_census, NULL);
+    }
+#endif
+}
 int level_multiplayer_online(const controls_t *controls, const video_t *video, int human_female, int human_armour) {
     level_set_alt_chief(0);   /* F-DATA-SCOPE: a campaign launch leaves this set; a network match never reads gallery.pak, outside its admission manifest */
 #if DCE_OPENCE_WORLD_PROBE
     opence_lobby_t *native=mp_net_native_probe_take();
     if (native) {
+        mp_hang_watch_start();
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
         /* the local human's own SEX (the menu's, as every other match): the death voice, and the body another view draws. No wire change: a PC host carries no sex field, so the
          * roster's other players stay male here and this console's player stays male on every other machine (Parity's ruling 2026-11-19; DEPARTURE row is Parity's). */
@@ -55677,16 +55712,7 @@ int level_multiplayer_online(const controls_t *controls, const video_t *video, i
     if (!mp_net_take_load(&ticket)) {
         snprintf(campaign_error, sizeof(campaign_error), "MULTIPLAYER: no current network match to load"); return -1;
     }
-#if SERIAL_VERBOSE
-    irq_set_handler(EXC_DMAC_DMTE0, mp_dmte0_diag, NULL);
-    static int hb_started;
-    if (!hb_started) {
-        const kthread_attr_t hb = { .create_detached = true, .stack_size = 16 * 1024, .prio = PRIO_DEFAULT - 1, .label = "mp-heartbeat" };
-        hb_started = thd_create_ex(&hb, mp_hb_thread, NULL) != NULL;
-        vblank_handler_add(mp_wd_vblank, NULL);
-        irq_set_global_handler(mp_irq_census, NULL);
-    }
-#endif
+    mp_hang_watch_start();
     /* Publisher held at LOAD (mp_lobby_publish_mode): let its TLS job and heap
      * go before the map allocates. Keep-alives continue. Bound 3 s, no frame drawn here: a job still running then ends during the load. */
     for (const uint64_t settle = timer_ms_gettime64(); !mp_net_directory_drained() && timer_ms_gettime64() - settle < 3000; thd_sleep(16))

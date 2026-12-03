@@ -223,8 +223,8 @@ extern int menu_carve_lum_pct, menu_carve_share_pct;
 #define MENU_NM_FADE_DEFAULT 0    /* 50 % */
 extern int menu_nm_range, menu_nm_area, menu_nm_fade;
 #if TORCH_C_DEBUG
-#define MENU_NM_MULTI_STEPS 3     /* OFF (the b26 dot3 pass), BEST 2, BEST 3 (her 2026-12-02: 8 PASSES, BEST 4 and FIXED gone) */
-extern int menu_nm_multi;   /* F-TORCH-C-DEBUG: DEBUG > NORMAL > NORMAL MAP PASSES 0..2, session only, read by level.c at the next level load (a PARITYTEST image only) */
+#define MENU_NM_MULTI_STEPS 2     /* OFF (the b26 dot3 pass), BEST 2 (her 2026-12-03: BEST 3 gone, "no need for 3"; 8 PASSES, BEST 4 and FIXED went 2026-12-02) */
+extern int menu_nm_multi;   /* F-TORCH-C-DEBUG: DEBUG > NORMAL > NORMAL MAP PASSES 0..1, session only, read by level.c at the next level load (a PARITYTEST image only) */
 #endif
 extern unsigned menu_nm_cells, menu_nm_cells_max, menu_nm_nodes, menu_nm_nodes_max, menu_nm_units, menu_nm_units_max;   /* last frame, and this level's caps */
 static inline float menu_nm_range_m(int i) { static const float m[MENU_NM_RANGE_STEPS] = { 3.0f, 5.0f, 8.0f, 12.0f, 20.0f, 0.0f }; return m[i >= 0 && i < MENU_NM_RANGE_STEPS ? i : MENU_NM_RANGE_DEFAULT]; }
@@ -1021,7 +1021,8 @@ static inline int menu_mp_join_rows(const menu_t *m) { return MP_JOIN_ROWS + (m-
 enum { MENU_NATIVE_WAIT_PLAYER = 1, MENU_NATIVE_UNSUPPORTED,
        MENU_NATIVE_GAME_PENDING, MENU_NATIVE_REJECTED, MENU_NATIVE_CONNECTION, MENU_NATIVE_GAME_RUNNING, MENU_NATIVE_SETUP,
        MENU_NATIVE_VERSION,
-       MENU_NATIVE_NO_VPN };   /* the host refused our address: a VPN, Tor or data centre one (halo_join_reasons.h JOIN_REASON_NO_VPN, codes 8 and 9) */
+       MENU_NATIVE_NO_VPN,   /* the host refused our address: a VPN, Tor or data centre one (halo_join_reasons.h JOIN_REASON_NO_VPN, codes 8 and 9) */
+       MENU_NATIVE_PASSWORD, MENU_NATIVE_FULL, MENU_NATIVE_NOT_OPEN, MENU_NATIVE_DISCORD, MENU_NATIVE_ADDRESS_FULL };   /* src/net/join_reasons.h: codes 3, 4, 5, 10-12, 13 (F-MP-JOIN-REASONS-L8) */
 #endif
 enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
 /* CUSTOMISE (UI-09, docs/archive/ui/CUSTOMISE_BRIEF.md "Her rows", Gouache): what other players see of you. NAME is menu_t mp_name (8 characters, HALOCFG 335..342; the
@@ -1108,7 +1109,8 @@ void menu_directory_refresh(menu_t *m) MENU_NET_OPTIONAL;
 void menu_directory_cancel(void) MENU_NET_OPTIONAL;
 const struct directory_browser_view *menu_directory_view(void) MENU_NET_OPTIONAL;
 const menu_xp_roster_t *menu_xp_roster(void) MENU_NET_OPTIONAL;
-int menu_xp_host_tag(void) MENU_NET_OPTIONAL;   /* the joined game's host tag: 0 none (the list did not say), 1 DEDICATED SERVER, 2 PLAYER HOSTED (menu_native_details.h) */
+int menu_xp_host_tag(void) MENU_NET_OPTIONAL;
+const char *menu_net_room_name(void) MENU_NET_OPTIONAL;   /* her 12-03: the joined room's name (list / LAN / address), NULL when none */   /* the joined game's host tag: 0 none (the list did not say), 1 DEDICATED SERVER, 2 PLAYER HOSTED (menu_native_details.h) */
 int menu_directory_join(menu_t *m, unsigned row) MENU_NET_OPTIONAL;
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
 int menu_directory_page(menu_t *m, int delta) MENU_NET_OPTIONAL;

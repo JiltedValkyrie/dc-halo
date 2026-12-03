@@ -116,6 +116,23 @@ static int cs_pair(int x, int line, const char *label, uint32_t v) {
     return cs_hex(cs_text(x, cs_y(line), label, 8u) + CS_ADV, cs_y(line), v) + CS_ADV;
 }
 
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER   /* Lead 12-03: the MP image only; the campaign page stays byte-identical (b40_a / d40 under the 2 MB gate) */
+/* #494: the SH-4 exception class of EXPEVT (SH7750 manual, exception codes): an unaligned access is an address error, a silent hard lock on real hardware */
+static const char *cs_class(uint32_t evt) {
+    switch (evt) {
+    case 0x0e0u: return "address error read/fetch";   /* a fetch when tea == pc (a jump to an odd address) */
+    case 0x100u: return "address error write";
+    case 0x040u: case 0x060u: return "TLB miss";
+    case 0x0a0u: case 0x0c0u: return "TLB protection";
+    case 0x080u: return "initial page write";
+    case 0x120u: return "FPU";
+    case 0x160u: return "trap";
+    case 0x180u: return "illegal instruction";
+    case 0x1a0u: return "illegal slot instruction";
+    default: return "other";
+    }
+}
+#endif
 /* One page: hang 0 = exception (evt = the EXPEVT KOS dispatched), 1 = hang (evt = the vertical blanks with no page flip). ctx is the stopped thread's registers. Interrupts are off
  * from here on and it never returns. */
 static void cs_page(int hang, uint32_t evt, const irq_context_t *ctx, uint32_t tea) {
@@ -127,6 +144,11 @@ static void cs_page(int hang, uint32_t evt, const irq_context_t *ctx, uint32_t t
     if ((sp & 3u) == 0 && arch_valid_address(sp) && arch_valid_address(sp + 511u))
         for (const uint32_t *w = (const uint32_t *)sp; w < (const uint32_t *)(sp + 512u) && n < 8; w++)
             if (arch_valid_text_address(*w) && *w != pr) st[n++] = *w;
+    /* #494: one raw serial line before the screen (dbgio, no stdout lock: the WD rows use it from an interrupt), so a log names the stop even when nobody sees the page */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    if (hang) dbgio_printf("HANG no page flip for %lu vblanks pc=%08lx pr=%08lx sp=%08lx\n", (unsigned long)evt, (unsigned long)ctx->pc, (unsigned long)pr, (unsigned long)sp);
+    else dbgio_printf("CRASH expevt=%03lx %s pc=%08lx pr=%08lx tea=%08lx sp=%08lx\n", (unsigned long)evt, cs_class(evt), (unsigned long)ctx->pc, (unsigned long)pr, (unsigned long)tea, (unsigned long)sp);
+#endif
     dbglog_set_level(DBG_DEAD);            /* vid_set_mode logs through printf (the stdout lock): silenced */
     vid_set_mode(DM_640x480, PM_RGB565);   /* then registers only; the PVR is not fed again */
     const char *stage = loading_last_stage(), *asset = loading_last_asset();
@@ -182,7 +204,13 @@ static void cs_exc(irq_t code, irq_context_t *ctx, void *data) {
     (void)data;
     if (cs_once) for (;;) {}               /* a fault inside the page (EXC_DOUBLE_FAULT): stop, keep what is on screen */
     cs_once = 1;
-    cs_page(0, (uint32_t)code, ctx, *(volatile uint32_t *)0xff00000cu);   /* TEA: the faulting address */
+    /* #494: KOS hands a fault inside an interrupt (a vblank handler, the watchdog) over as EXC_DOUBLE_FAULT; EXPEVT (0xff000024) still holds the real class */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    const uint32_t evt = code == EXC_DOUBLE_FAULT ? *(volatile uint32_t *)0xff000024u : (uint32_t)code;
+#else
+    const uint32_t evt = (uint32_t)code;
+#endif
+    cs_page(0, evt, ctx, *(volatile uint32_t *)0xff00000cu);   /* TEA: the faulting address */
 }
 
 /* The watchdog: runs in the vblank interrupt, so a main thread stuck waiting (the TA never finishing, a spin) cannot stop it. Armed by the first page flip: the boot before the

@@ -12,6 +12,7 @@
 #include "net/crossplay_provider.h"
 #include "net/crossplay_official.h"
 #include "net/opence_lobby.h"
+#include "net/menu_native_details.h"
 
 static int failures, checks;
 #define CHECK(x) do { ++checks; if (!(x)) { ++failures; printf("FAIL %d: %s\n", __LINE__, #x); } } while (0)

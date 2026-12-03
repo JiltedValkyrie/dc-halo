@@ -93,7 +93,7 @@ typedef struct {
     uint8_t legacy; /* the host answered at OPENCE_SESSION_NETWORK_LEGACY or a Delta version: it sends the legacy object, state and unit forms (set by the transport from its advertisement) */
     uint8_t delta_version; /* the host is Chupathingy's 42 (tagged) / 43 / 44: that number, else 0 (set by the transport) */
     uint8_t host_tagged; /* the advertisement carried Chupathingy's Delta tag (XPJOIN / XPFAIL rows) */
-    uint8_t host_dedicated; /* L4: the host is a dedicated server (no player of its own): bit 0 its advertisement (flag 0x04, version 39 on: Delta peer.md), bit 1 the list's hosting (menu_net) */
+    uint8_t host_dedicated; /* L4: the host is a dedicated server (no player of its own): bit 0 its advertisement (flag 0x04, version 39 on: Delta peer.md), bit 1 the list's hosting (menu_net); E2: bit 2 = the refused START was told (one XPSTART row), never read as dedicated */
     uint16_t host_version; /* the version word of the advertisement, as it came */
     uint8_t late_settings; /* settings the host sent after the load began (its in-game roster changes), read and left */
     uint8_t last_kind;     /* the last session packet's kind (a failure's, for the XPFAIL row) */
@@ -121,6 +121,9 @@ static inline int opence_session_delta(const opence_session_t *s) { return s && 
 static inline int opence_session_legacy_forms(const opence_session_t *s) {
     return s && (s->legacy || s->delta_version);
 }
+/* E2: the host is a dedicated server: its advertisement or the list says so (host_dedicated bits 0, 1), or the settings' dedicated byte [236] == 4 (opence_content_min_players).
+ * A dedicated server starts its own countdown; this console never sends START (packet 17, the player host's START SOONER) to it: OPENCE_REQUEST_START is refused. */
+static inline int opence_session_dedicated(const opence_session_t *s) { return s && ((s->host_dedicated & 3u) || s->settings.map_rules[236] == 4); }
 extern uint16_t opence_session_failed_kind; /* the last failed packet: kind | phase << 8 | error << 12 (diagnostics) */
 static inline unsigned opence_session_player_cap(const opence_session_t *s) {
     return s && s->player_cap && s->player_cap < OPENCE_SESSION_PLAYERS ? s->player_cap : OPENCE_SESSION_PLAYERS;

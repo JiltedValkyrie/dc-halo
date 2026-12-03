@@ -2926,10 +2926,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
 #if TORCH_C_DEBUG
             case VROW_NM_MULTI:   /* F-TORCH-C-DEBUG: LEFT / RIGHT / A flip; level.c reads it at the next load, never saved */
                 if (!menu_dev_image) return MENU_SILENT;
-                {   /* OFF, BEST 2 (the default: the first step from OFF), BEST 3; A steps and wraps */
+                {   /* OFF, BEST 2 (the default); A steps and wraps */
                     int to = accept ? (menu_nm_multi + 1) % MENU_NM_MULTI_STEPS : menu_nm_multi + ((movement & INPUT_LEFT) ? -1 : 1);
                     if (to < 0 || to >= MENU_NM_MULTI_STEPS) return MENU_SILENT;
-                    if (menu_nm_multi == 0 && to == 1) to = MENU_NM_MULTI_DEFAULT;
                     menu_nm_multi = to;
                 }
                 break;
