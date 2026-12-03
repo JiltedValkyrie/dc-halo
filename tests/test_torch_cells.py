@@ -194,7 +194,11 @@ int main(void) {
     assert(pieces >= 1); const unsigned q_right = lights[0] & 255u;
     clear(); tri(-0.9f, -0.3f, 0.8f, -0.5f, -0.3f, 0.8f, -0.9f, -0.3f, 1.2f);
     assert(pieces >= 1); const unsigned q_left = lights[0] & 255u;
+#if TORCH_DOT3_AZIMUTH_FLIP
+    assert(q_left + 40u < q_right);   /* #497 (her "azimuth up, not down"): the dot3 path's azimuth is turned round (torch_cell_light, TORCH_DOT3_AZIMUTH_FLIP 1), so the sides swap: 191..255 against 128..191; the boot check on b40 is owed */
+#else
     assert(q_right + 40u < q_left);   /* 128..191 against 191..255 */
+#endif
     return 0;
 }
 '''
@@ -205,7 +209,7 @@ class TorchCellsHost(unittest.TestCase):
         cc = shutil.which(os.environ.get("CC", "gcc"))
         if not cc:
             self.skipTest("host gcc unavailable")
-        defines = "\n".join(re.findall(r"^#define (?:TORCH_(?:BUMP|CELL|NODES)\w+|FAR_Z) [^\n]*", LEVEL, re.M))
+        defines = "\n".join(re.findall(r"^#define (?:TORCH_(?:BUMP|CELL|NODES|DOT3)\w+|FAR_Z) [^\n]*", LEVEL, re.M))
         defines += "\n#define NM_RANGE_WU TORCH_BUMP_RANGE_WU\n#define NM_COS2_OUTER 0.473832f\n#define NM_COS2_INNER 0.634460f\n#define NM_CELLS_MAX TORCH_CELLS_MAX\n#define NM_NODES_MAX TORCH_NODES_MAX"   # F-NM-DEBUG-ROWS names the release constants through these; the host build takes them as a release image does (dev rows off); the fixture's cone is the wide 46.5 / 37.2 degrees it was cut for (the release cone is AREA 75 % / FADE 50 %, TORCH_BUMP_COS2_*): the cutting geometry is what it checks
         statics = "\n".join(re.findall(r"^static (?:uint32_t torch_cells_used[^\n]*;|shz_vec3_t tc_tan[^\n]*;|const float \*tc_src[^\n]*;|int tc_have[^\n]*;)", LEVEL, re.M))
         self.assertIn("torch_cells_used", statics)
@@ -253,7 +257,8 @@ class TorchCellsPins(unittest.TestCase):
         self.assertIn("!(torch_cells_logged & 4)", frame)                     # the cell cap row: once a level
         self.assertIn("!(torch_cells_logged & 8)", frame)                     # the node budget row: once a level
         self.assertIn("if (serial_verbose) {", frame)                         # the peak rows: FULL serial only
-        self.assertIn("torch_cells_logged |= 3;", frame)                      # a jump past 256 prints the 256 row alone: no 128 row after it
+        self.assertIn("const uint8_t pk = torch_cells_peak >= 256 ? 3 : torch_cells_peak >= 128 ? 1 : 0;", frame)   # #498 one row: a jump past 256 marks both bits, so no 128 row after it
+        self.assertIn("if (pk & ~torch_cells_logged & 3) { torch_cells_logged |= pk;", frame)
         self.assertIn("torch_cells_peak = torch_cells_used = torch_nodes_peak = torch_nodes_used = 0; torch_cells_logged = 0;", LEVEL)   # a fresh count at the load
 
     def test_frame_is_per_triangle(self):

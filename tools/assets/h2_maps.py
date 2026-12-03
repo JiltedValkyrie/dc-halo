@@ -26,7 +26,7 @@ ASSETS = ROOT / "assets_build"
 # (arena_bake H2_ARENAS, mp_maps MP_H2_HOSTED). tests/test_h2_maps.py pins that a map named by those sources is in this list.
 H2_MAPS = ("01b_spacestation.map", "mainmenu.map", "shared.map", "single_player_shared.map", "03a_oldmombasa.map", "05b_deltatowers.map",
            "07b_forerunnership.map", "08b_deltacontrol.map", "cyclotron.map", "lockout.map", "midship.map", "zanzibar.map")
-ARENAS = ("lockout", "zanzibar", "midship", "cyclotron")   # arena_bake.H2_ARENAS: plain levels, no --objects (the H2_OBJECTS=1 variant is a separate, opt-in convert)
+ARENAS = ("lockout", "zanzibar", "midship", "cyclotron")   # arena_bake.H2_ARENAS: plain levels; the arenas in mp_maps.MP_H2_OBJECTS (Midship, #499) are converted with --objects too (the FIREFIGHT H2_OBJECTS=1 variant stays opt-in)
 SKY_NAME = "gallery_h2sky.bin"
 THEME_NAME = "gallery_h2theme.dcm"   # tools/extract-h2-music.py: the Halo 2 main menu theme out of mainmenu.map (decoded with ffmpeg)
 CHUNK = 1 << 22
@@ -103,13 +103,16 @@ def convert(assets=ASSETS, maps=MAPS, run=subprocess.run):
     assets = Path(assets)
     env = dict(os.environ, DCE_H2_MAPS=os.pathsep.join([p for p in os.environ.get("DCE_H2_MAPS", "").split(os.pathsep) if p] + [str(maps)]))   # h2map.MAP_DIRS order
     tools = ROOT / "tools" / "assets"
+    sys.path.insert(0, str(tools))
+    import mp_maps
     jobs = [(name, assets / "h2" / name / f"{name}.h2b.json",   # convert_h2bsp.py writes the report last: a run that died after the .dcb is converted again
-             [sys.executable, str(tools / "convert_h2bsp.py"), f"{name}.map", "--out", str(assets / "h2" / name)]) for name in ARENAS]
+             [sys.executable, str(tools / "convert_h2bsp.py"), f"{name}.map", "--out", str(assets / "h2" / name)] + (["--objects"] if name in mp_maps.MP_H2_OBJECTS else []))
+            for name in ARENAS]
     jobs.append(("gallery sky", assets / "menu" / SKY_NAME, [sys.executable, str(tools / "export_h2_sky.py"), "--output", str(assets / "menu")]))
     jobs.append(("gallery theme", assets / "menu" / THEME_NAME, [sys.executable, str(ROOT / "tools" / "extract-h2-music.py"), "--output", str(assets / "menu")]))
     made = []
     for name, product, argv in jobs:
-        if product.is_file():
+        if product.is_file() and ("--objects" not in argv or (product.parent / f"{name}.objects.dcb").is_file()):   # a plain conversion of an objects arena is made again (#499)
             continue
         print(f"Halo 2 conversion: {name} ...", flush=True)
         result = run(argv, env=env)

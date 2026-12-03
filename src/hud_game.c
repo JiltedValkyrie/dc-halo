@@ -1495,6 +1495,19 @@ int hud_game_motion_sensor(float *range, float *velocity_sensitivity) {
     return 1;
 }
 
+/* F15.mode9 goal waypoints: the hudg waypoint arrow of this exact name (interface/hud_nav_points.c:225-251 find_nav_point), its index for a hud_nav_point_t; -1 none. */
+int hud_game_nav_arrow(const char *name) {
+    uint32_t size;
+    const uint8_t *gb = hudg_tag == HUD_NONE ? NULL : tag_blob(NULL, hudg_tag, &size);
+    if (!gb || size < sizeof(hud_globals_t)) return -1;
+    const hud_waypoint_t *w = &((const hud_globals_t *)gb)->waypoint;
+    for (int i = 0; i < w->arrows.count; i++) {
+        const hud_waypoint_arrow_t *a = hud_block_at(gb, &w->arrows, sizeof(hud_waypoint_arrow_t), i);
+        if (a && !strncmp(a->name, name, sizeof(a->name))) return i;
+    }
+    return -1;
+}
+
 /* F15.names: hud_get_text_color (interface/hud_messaging.c:1226), whole (hud.c:1114 hud_player_name_color: an ally's name over the head); 0 no globals. */
 uint32_t hud_game_text_argb(void) {
     uint32_t size;

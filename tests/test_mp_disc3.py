@@ -78,7 +78,8 @@ class MpNavMapPaths(unittest.TestCase):
 
     def test_hosted_arena(self):
         dcc, game, out = mp_nav_bake.map_paths("hangemhigh", "X", arena="midship")
-        self.assertEqual((dcc, game, out), (Path("X/h2/midship/midship.dcc"), Path("X/hangemhigh/mpgame_midship.bin"), Path("X/hangemhigh/mpnav_midship.bin")))
+        self.assertEqual((dcc, game, out), (Path("X/h2/midship/midship.objects.dcc"), Path("X/hangemhigh/mpgame_midship.bin"), Path("X/hangemhigh/mpnav_midship.bin")))   # #499: the staged collision (the objects variant's)
+        self.assertEqual(mp_nav_bake.map_paths("hangemhigh", "X", arena="lockout")[0], Path("X/h2/lockout/lockout.dcc"))   # the plain level stays for the others
 
     def test_not_one_bsp_is_an_error(self):
         with tempfile.TemporaryDirectory() as t:
@@ -301,7 +302,11 @@ class MpHostedArenaStage(unittest.TestCase):
                 with self.assertRaises(SystemExit) as no_conversion:
                     build_map.stage_mp_hosted("hangemhigh", Path(tmp) / "dst")
                 self.assertIn("not converted", str(no_conversion.exception))
-                tree(Path(tmp), ["h2/midship/midship.dcb"])   # converted, but no .dcc / .dcm / host bitmaps.pak: stage_h2_arena refuses
+                tree(Path(tmp), ["h2/midship/midship.dcb"])   # converted plain, no objects variant (#499: Midship stages its objects): refused with the command to run
+                with self.assertRaises(SystemExit) as no_objects:
+                    build_map.stage_mp_hosted("hangemhigh", Path(tmp) / "dst")
+                self.assertIn("midship.objects.dcb is not converted", str(no_objects.exception))
+                tree(Path(tmp), ["h2/midship/midship.objects.dcb"])   # converted, but no .dcc / .dcm / host bitmaps.pak: stage_h2_arena refuses
                 with self.assertRaises(SystemExit) as bad_stage:
                     build_map.stage_mp_hosted("hangemhigh", Path(tmp) / "dst")
                 self.assertIn("did not stage", str(bad_stage.exception))
@@ -314,10 +319,15 @@ class MpHostedArenaStage(unittest.TestCase):
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 build_map.B = Path(tmp)
-                tree(Path(tmp), [f"h2/{h2}/{h2}.dcb" for h2 in mp_maps.MP_H2_HOSTED])
+                tree(Path(tmp), [f"h2/{h2}/{h2}.dcb" for h2 in mp_maps.MP_H2_HOSTED] + [f"h2/{h2}/{h2}.objects.dcb" for h2 in mp_maps.MP_H2_OBJECTS])
                 (Path(tmp) / "dst" / "bsp").mkdir(parents=True)
-                stage_h2_arena.stage = lambda src, host, name, force=False, objects=False: {}   # the arena's own files: stage_h2_arena's tests
+                staged = {}
+                def fake_stage(src, host, name, force=False, objects=False):   # the arena's own files: stage_h2_arena's tests
+                    staged[name] = objects
+                    return {}
+                stage_h2_arena.stage = fake_stage
                 self.assertEqual(build_map.stage_mp_hosted("hangemhigh", Path(tmp) / "dst"), ["midship", "lockout", "cyclotron"])
+                self.assertEqual(staged, {"midship": True, "lockout": False, "cyclotron": False})   # #499: only Midship stages its placed objects
                 for h2 in ("midship", "lockout", "cyclotron"):   # hangemhigh's; Zanzibar is bloodgulch's
                     pl = (Path(tmp) / "dst" / "bsp" / f"{h2}.pl").read_bytes()
                     self.assertEqual(pl, b"DCPL\0\0\0\0", h2)   # level.c load_models: 'DCPL', 0 rows, size 8 + 0 x PL_ROW_BYTES
@@ -334,6 +344,7 @@ class MpHostedArenaStage(unittest.TestCase):
     def test_verify_mirror_and_disc_check(self):
         import verify_build_inputs as v
         self.assertEqual(v.MP_H2_HOSTED, mp_maps.MP_H2_HOSTED)
+        self.assertEqual(v.MP_H2_OBJECTS, mp_maps.MP_H2_OBJECTS)
         import stage_h2_arena
         self.assertEqual(set(v.MP_HOSTED_BSP_FILES), set(stage_h2_arena.BSP_SUFFIXES) | {".dcm", ".h2bm", ".pl"})
         with tempfile.TemporaryDirectory() as tmp:

@@ -80,6 +80,14 @@ class _Tag:
 
 def collision_tables(mp, tag: str) -> list:
     """The collision bsps of an object tag's collision model (hlmt +0x0C -> coll) as Halo CE layout tables (h2_collision.read_tables), permutation 0 of every region; [] when it has none.
+    collision_bsps() is the same read with each bsp's node index."""
+    return [t for _node, t in collision_bsps(mp, tag)]
+
+
+def collision_bsps(mp, tag: str) -> list:
+    """[(node index, tables)] of collision_tables: a bsp element's first u16 is the model node whose local space the bsp is in (CONFIRMED on midship_platform_crate, 2 nodes: its bsp says
+    node 1 'center_platform', translation (0.09, 1.03, -1.08); the bsp's bounds shifted by that translation equal the render mesh's bounds on all six faces, and the same model's top face then
+    lies at the crate's walk surface).
     coll +0x1C regions (12 B: sid, permutations block at +4), permutation (20 B: sid, bsps block at +4), bsp element 0x44 with the eight tables from +4. CONFIRMED on Zanzibar
     (concrete chunk, palm, big wheel, house gate, crane: every bsp passes collision_features.Bsp.check; a chunk's centre is solid, a point 50 wu off is not)."""
     for g in OBJECT_GROUPS:
@@ -101,9 +109,28 @@ def collision_tables(mp, tag: str) -> list:
             for k in range(bn):
                 t = h2c.read_tables(_Tag(mp), bo + 0x44 * k + 4)
                 if t["n3"] and t["surf"]:
-                    out.append(t)
+                    out.append((struct.unpack_from("<H", mp.m, bo + 0x44 * k)[0], t))
         return out
     return []
+
+
+def node_offsets(mp, name: str):
+    """[translation (3,)] per node of a render model in its bind pose (the translation each node's local space sits at in model space: the parents' summed), or None for a node whose
+    chain turns (a rotation other than identity) or scales: only a pure translation chain is posed here, so a rotated part's collision stays out rather than land wrong. The render mesh
+    needs none of this (its vertices are stored in model space); a collision bsp is in its node's local space (collision_bsps). Midship's platform crate: root + 'center_platform'."""
+    nodes = mp.render_model(name)["nodes"]
+    out = []
+    for i, n in enumerate(nodes):
+        qx, qy, qz, qw = n["rotation"]
+        if n["parent"] >= i:   # a parent after its child: not a bind pose this reads
+            out.append(None)
+            continue
+        parent = out[n["parent"]] if n["parent"] >= 0 else np.zeros(3)
+        if parent is None or abs(qx) + abs(qy) + abs(qz) > 1e-6 or abs(abs(qw) - 1.0) > 1e-6 or abs(n["inverse"]["scale"] - 1.0) > 1e-6:
+            out.append(None)
+        else:
+            out.append(parent + np.array(n["translation"], np.float64))
+    return out
 
 
 def model_mesh(mp, name: str, lod: int = DEFAULT_LOD) -> dict:

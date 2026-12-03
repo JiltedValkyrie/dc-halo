@@ -137,6 +137,8 @@ class Stamps(unittest.TestCase):
             for h2 in ("zanzibar", "lockout", "midship", "cyclotron"):   # Parity 2026-11-12: an arena's stamp reads only the arena's own files,
                 for g in ss.STEPS[f"mp-nav-{h2}"]["inputs"]:          # never the host folder the host job is still writing
                     self.assertTrue(g.startswith("^h2/{arena}/") or g == "mpgame_{arena}.bin", g)
+            self.assertIn("^h2/{arena}/{arena}.objects.dcc", ss.STEPS["mp-nav-midship"]["inputs"])   # #499: the nav is baked over the collision the level stages
+            self.assertIn("^h2/{arena}/{arena}.dcc", ss.STEPS["mp-nav-lockout"]["inputs"])
             self.assertIn("sfx/sfx_quality.json", ss.STEPS["audio"]["inputs"])
             self.assertIn("src/vehicle.c", ss.STEPS["cinematics"]["data"])
             closure = ss.source_closure(ss.STEPS["mp-nav"]["sources"])

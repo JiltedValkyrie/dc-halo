@@ -1105,3 +1105,7 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Question: pin matg rows 14-18 in all game types (plan +33.94 KB AICA on every MP map) or leave the late load?
 - Facts (Junior, cites checked against OpenCE): OpenCE announces in every MP type. Today rows 14-18 are pinned in Slayer and load late elsewhere (yield only when AICA is full). Plan free AICA before the change: sidewinder 270 KB (tightest), bloodgulch 343 KB, all others >= 422 KB.
 - Call (Lead): leave as is. A pin costs 33.94 KB on every map for a guarantee the late load already gives on every map with room; runtime proof is a boot check (rows loaded, streak lines heard in CTF / King / Oddball / Race). If a boot shows "NOT loaded" for 14-18, pin on that map only. Slayer start / game over play sites, spoken-channel mask and longest-permutation length go to Senior as one row (sounds already resident, 0 KB).
+
+## 2026-12-03: #498 torch light layer, MP code cost
+- Measured (Senior, Parity): campaign level.o -15 B (text +32, rodata -89, bss +42); MP level.o +113 B (inline shift: draw_weapon_effects +1,648, mp_markers_draw -530; no #498 code in MP). Heap, VRAM, AICA 0.
+- Call (Lead): accepted. Campaign net <= 0 as required; MP +113 B is compiler inlining, not a feature.

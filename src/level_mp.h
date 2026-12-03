@@ -23,6 +23,8 @@ int hud_game_motion_sensor(float *range, float *velocity_sensitivity);
 /* hud_game.c S6 HUD: hud_print_message, a line of the message log (the kill feed); hud_set_state_text, the state line under no action prompt (NULL: none). */
 void hud_game_print(const char *text);
 void hud_game_mp_state(const char *text);
+/* hud_game.c F15.mode9: the hudg waypoint arrow named `name` (a goal's nav icon), its index for hud_nav_point_t; -1 none. */
+int hud_game_nav_arrow(const char *name);
 /* hud_game.c F15.names: the HUD's text colour, whole (an ally's name over the head); 0 no globals. */
 uint32_t hud_game_text_argb(void);
 

@@ -263,3 +263,47 @@ class ZanzibarHires(unittest.TestCase):
         self.assertEqual(total(big) - total(base), 15 * 16384)     # +240 KB
         self.assertEqual((len(full) - len(big), total(full) - total(big)), (6, 45060))   # the 6 detail maps, +44 KB
         self.assertEqual(len(details), 8)                          # on 8 bases
+
+
+MIDSHIP = h2bsp.h2map.find_map("midship.map")
+
+
+@unittest.skipUnless(MIDSHIP, "no midship.map")
+class MidshipPlatformCrate(unittest.TestCase):
+    """#499: the glowing platform crate (2 nodes: root + center_platform) is solid at the top. Its collision bsp is in node 1's local space (h2_objects.collision_bsps), so it is
+    moved by that node's bind translation (h2_objects.node_offsets), and then lies exactly where the render mesh is."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mp = h2bsp.open_map("midship.map")
+        cls.crate = next(p for p in h2o.placements(cls.mp) if p["tag"].endswith("midship_platform_crate"))
+        cls.name = h2o.model_name(cls.mp, cls.crate["tag"])
+
+    def test_node_offsets_are_the_bind_translations(self):
+        off = h2o.node_offsets(self.mp, self.name)
+        self.assertEqual(len(off), 2)
+        np.testing.assert_allclose(off[0], [0, 0, 0])
+        np.testing.assert_allclose(off[1], [0.0919, 1.0297, -1.0803], atol=1e-3)   # 'center_platform'
+
+    def test_the_bsp_names_its_node(self):
+        self.assertEqual([n for n, _t in h2o.collision_bsps(self.mp, self.crate["tag"])], [1])
+        self.assertEqual(len(h2o.collision_tables(self.mp, self.crate["tag"])), 1)   # the plain reader is unchanged
+
+    def test_the_solid_lies_on_the_render_mesh(self):
+        m = h2o.model_mesh(self.mp, self.name)
+        world = self.crate["position"] + self.crate["scale"] * (m["positions"] @ self.crate["R"])
+        extra = [e for e in c2.object_collision(self.mp) if any(np.array_equal(e[0], t) for _n, t in h2o.collision_bsps(self.mp, self.crate["tag"]))]
+        self.assertEqual(len(extra), 1)
+        t, scale, R, P = extra[0]
+        v = np.array([x[:3] for x in t["vert"]])
+        solid = P + scale * (v @ R)
+        np.testing.assert_allclose(solid.min(0), world.min(0), atol=0.05)   # all six faces of the box agree: the deck is where it is drawn
+        np.testing.assert_allclose(solid.max(0), world.max(0), atol=0.05)
+
+    def test_single_node_models_are_untouched(self):
+        pillars = [p for p in h2o.placements(self.mp) if p["tag"].endswith("mid_pillar")]
+        tables = h2o.collision_tables(self.mp, pillars[0]["tag"])
+        self.assertEqual((len(pillars), len(tables)), (3, 4))
+        solids = c2.object_collision(self.mp)
+        for p in pillars:   # every bsp of every pillar sits at the placement's own position, exactly (no node offset on a single-node model)
+            self.assertEqual(sum(1 for _t, _s, _R, P in solids if np.array_equal(P, p["position"])), 4)

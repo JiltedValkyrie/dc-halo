@@ -722,8 +722,12 @@ def stage_mp_hosted(host, dst):
         if not (B / "h2" / name / f"{name}.dcb").exists():
             raise SystemExit(f"MULTIPLAYER: {host} hosts {name}, but assets_build/h2/{name}/{name}.dcb is not converted "
                              f"(python tools/assets/convert_h2bsp.py <the Halo 2 {name}.map> --out assets_build/h2/{name})")
+        objects = name in mp_maps.MP_H2_OBJECTS   # #499: Midship stages its placed objects (platform crate, mid pillars) and the solids of them, not the plain level
+        if objects and not (B / "h2" / name / f"{name}.objects.dcb").exists():
+            raise SystemExit(f"MULTIPLAYER: {host} hosts {name} with its placed objects (mp_maps.MP_H2_OBJECTS), but assets_build/h2/{name}/{name}.objects.dcb is not converted "
+                             f"(python tools/assets/convert_h2bsp.py <the Halo 2 {name}.map> --out assets_build/h2/{name} --objects)")
         try:
-            stage_h2_arena.stage(B / "h2" / name, Path(dst), name, force=True)
+            stage_h2_arena.stage(B / "h2" / name, Path(dst), name, force=True, objects=objects)
         except (ValueError, FileNotFoundError) as exc:
             raise SystemExit(f"MULTIPLAYER: {name} did not stage into {dst}: {exc}") from None
         import h2_ambience

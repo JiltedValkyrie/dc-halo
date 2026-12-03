@@ -478,8 +478,10 @@ def host_phys(path):
 
 
 def object_collision(mp, kinds=("scenery", "crate")):
-    """[(tables, scale, R, position)] of the placed scenery and crates that have a collision model and a single node (a model with moving parts, nodes > 1, is posed in the
-    bind pose for drawing but its parts' collision is in their own nodes: machines and multi-node crates are left out), for collision_files(extra=)."""
+    """[(tables, scale, R, position)] of the placed scenery and crates that have a collision model, for collision_files(extra=). A single-node model's bsps go in as they are. A
+    multi-node model (nodes > 1: Midship's platform crate, root + center_platform) is posed in the bind pose for drawing, and each of its collision bsps is in its own node's local
+    space (h2_objects.collision_bsps), so the bsp is moved by that node's bind translation (h2_objects.node_offsets: world = position + scale * R * (v + node translation), folded into
+    the placement's position); a bsp whose node chain turns or scales stays out (None), as a machine's moving parts do (machines are not in `kinds`)."""
     out, names, tabs = [], {}, {}
     for pl in h2o.placements(mp):
         if pl["kind"] not in kinds:
@@ -489,11 +491,17 @@ def object_collision(mp, kinds=("scenery", "crate")):
             continue
         if name not in tabs:
             try:
-                single = h2o.model_mesh(mp, name)["nodes"] <= 1
+                nodes = h2o.model_mesh(mp, name)["nodes"]
             except h2o.h2map.H2Error:
-                single = False
-            tabs[name] = h2o.collision_tables(mp, pl["tag"]) if single else []
-        out += [(t, pl["scale"], pl["R"], pl["position"]) for t in tabs[name]]
+                nodes = None   # no render model to read: no collision (as before)
+            if nodes is None:
+                tabs[name] = []
+            elif nodes <= 1:
+                tabs[name] = [(t, np.zeros(3)) for t in h2o.collision_tables(mp, pl["tag"])]
+            else:
+                offsets = h2o.node_offsets(mp, name)
+                tabs[name] = [(t, offsets[node]) for node, t in h2o.collision_bsps(mp, pl["tag"]) if node < len(offsets) and offsets[node] is not None]
+        out += [(t, pl["scale"], pl["R"], pl["position"] + pl["scale"] * (off @ pl["R"])) for t, off in tabs[name]]
     return out
 
 

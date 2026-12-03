@@ -21,6 +21,7 @@ DISC_MP = 3
 MP_MAPS = {"beavercreek": DISC_MP, "sidewinder": DISC_MP, "damnation": DISC_MP, "ratrace": DISC_MP, "prisoner": DISC_MP, "hangemhigh": DISC_MP, "chillout": DISC_MP, "carousel": DISC_MP, "boardingaction": DISC_MP, "bloodgulch": DISC_MP, "wizard": DISC_MP, "putput": DISC_MP, "longest": DISC_MP}   # map name (her ISO maps/<name>.map) -> disc; the folder is the name
 BODY_PATHS = ("characters\\cyborg_mp\\cyborg_mp", "characters\\cyborg\\cyborg")   # the MP player unit (matg multiplayer information, CONFIRMED) first, the campaign Chief's second
 MP_H2_HOSTED = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch"}   # Halo 2 map -> its CE host folder (Scholar 2026-11-02, plan section 1)
+MP_H2_OBJECTS = ("midship",)   # the hosted Halo 2 maps staged as the convert_h2bsp.py --objects variant (placed scenery, machines and crates + their solids): Midship's platform crate (the glowing grav_bridge top) and mid pillars (#499; +about 0.4 MB disc, MP RAM in F-MP-MIDSHIP-OBJECTS)
 MP_H2_VEHICLES = ("zanzibar",)   # the hosted Halo 2 maps that place vehicles: <host>/vehicles_<h2>.bin (export_vehicles_h2.py, map_mp_t vehicles; #52)
 MP_STEPS = ("netgame", "mp-nav")
 

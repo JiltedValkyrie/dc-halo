@@ -900,6 +900,7 @@ static void texhdr_reset(void) {
     texhdr_chunks = texhdr_chunk_cap = texhdr_used = texhdr_free_head = 0;
 }
 static uint32_t pvr_format(const pak_texture *e);
+static void col_cxt(pvr_poly_cxt_t *c, pvr_list_t list, unsigned how);
 static void make_headers_work(texhdr_work_t *t, const pak_texture *e);
 /* TEXHDR-END */
 
@@ -977,6 +978,11 @@ static float torch_bump_reach = TORCH_BUMP_RANGE_WU;     /* the torch layers' dr
 #define TORCH_CELLS_MAX 384                    /* pieces a frame: 384 x 3 x 32 B = 36 KB of the PVR vertex buffer, 1,152 units of the list's vertex budget (2,304 with WORLD SERIES HIGH), the most the pass can send */
 #define TORCH_NODES_MAX 3072                   /* nodes a frame the cut visits, a dropped node counts: bounds the cut's time whatever the geometry (measured on the baked a10 and d40: mean about 1,000, worst about 2,800) */
 static uint32_t torch_cells_used, torch_cells_peak, torch_nodes_used, torch_nodes_peak;   /* this frame's pieces and nodes, the level's most */
+#if TORCH_C
+static uint16_t torch_l_pieces, torch_l_peak;   /* #498: light layer pieces this frame / the level's peak (TORCH CELLS row) */
+static pvr_poly_hdr_t torch_l_hdr __attribute__((aligned(32)));   /* #498: the light layer's header, compiled with the slots (torch_c_bake) */
+static void torch_l_hdr_make(void);
+#endif
 static uint8_t torch_cells_logged;             /* once-a-level rows: 1 peak reached 128, 2 peak reached 256, 4 the cell cap was hit, 8 the node budget was hit, 16 the muzzle reach was cut to the keep pool */
 static int torch_bump_listed(unsigned map) { return map == MAP_A10 || map == MAP_A30 || map == MAP_A50 || map == MAP_B30 || map == MAP_B40 || map == MAP_C10 || map == MAP_C20 || map == MAP_D20 || map == MAP_D40; }   /* F-TORCH-BUMP-ROLLOUT 2: a50, c20, d20 join; b30 joins; c10 joins; a30 joins */
 /* Her ruling 2026-12-02 (Cortana's flat audit, and Senior's surface audit for a50 / d20): no normal map at all (no dot3, no multi-pass, no upload) on the flat-looking ones; KEPT (real relief):
@@ -1578,6 +1584,16 @@ static void skull_art_sync(void);   /* sync_actor_models: the skulls as placemen
 #include "mp_h2_lifts.h"  /* #77 the gravity lifts of midship, lockout, cyclotron (DEPARTURE: Halo 2 phantoms, mp_lift.h) */
 static const mp_lift_t *mp_lift_rows;   /* the running match's lifts (level_multiplayer_run), mp_lift_n of them; none off the three arenas */
 static unsigned mp_lift_n;
+/* #499 (her order 2026-12-03: "we cannot have invisible / unsounded lifts") and F15.tele's cue for everyone: the lifts' glow and hum, the pads' flash. DEPARTURE (CE: the lifts are Halo 2 phantoms with no look or sound,
+ * and the teleporter is heard and seen by the jumper only: game_engine.c:4502-4712): her ask. Resident assets only: vlight_halo discs (no bitmap), the plasma rifle's charge hum loop (block wpncharge, pitched down),
+ * teleporter_activate. State below; draw next to draw_lift_halos, the hum next to mp_level_teleport. */
+#define MP_TELE_FX 4
+static struct { float pos[3]; uint32_t tick; } mp_tele_fx[MP_TELE_FX];   /* the last jumps' two ends (a ring), a flash 12 game ticks long */
+static uint8_t mp_tele_fx_n;                                              /* flashes made this match */
+static int mp_lift_chan = -1;                                             /* the hum's AICA channel, -1 none */
+static uint32_t mp_lift_entry = UINT32_MAX;                               /* its loop entry (the wpncharge block), UINT32_MAX = not looked up / none */
+static uint8_t mp_lift_said;                                              /* 1 the match's row said, 2 the hum's failure said */
+static uint8_t mp_lift_in, mp_lift_cue;                                   /* the human was inside a lift last frame; stepped into one since the last tick (the entry cue) */
 #define MP_FAR_CLIP 400.0f   /* #85: a match's far clip where the fog is not solid (map.h map_far_clip_open); DEPARTURE: OpenCE 1024 wu, here the bake's own 400 cap (export_map_info.py) */
 #define MP_DRAW_OPTION VIDEO_DRAW_MP   /* F15.d (her b3 item 2), 100 % since F-MP-DRAW-100 (her order 2026-11-06; menu.h VIDEO_DRAW_MP); DEPARTURE: a Dreamcast video option */
 static uint64_t mp_veh_allowed;   /* F15.v: bit pi = vehicles.bin placement pi stands in this match (mp_vehicles_filter, each BSP load) */
@@ -2512,6 +2528,7 @@ static int torch_c_bake(const pak_texture *e, const torch_c_list_t *lst, int idx
         c.blend.dst = dark ? PVR_BLEND_INVDESTCOLOR : PVR_BLEND_ONE;      /* (as the destination factor INVDESTCOLOR is 1 - the source colour) */
         pvr_poly_compile(&s->hdr[h], &c);
     }
+    torch_l_hdr_make();   /* #498 the light layer's header */
     s->entry = (int)(e - entries);
     if (idx >= (int)torch_c_n) torch_c_n = (unsigned)idx + 1u;
     printf("TORCH C: tag %u (%u px) -> %u maps, %u KB, palette bank %u\n", (unsigned)e->tag, side, TORCH_C_VMAPS, (unsigned)(TORCH_C_VMAPS * TORCH_C_BYTES / 1024u), lst->bank_p);
@@ -2601,6 +2618,22 @@ static pvr_ptr_t upload_texture(const pak_texture *e) {
     }
 #endif
     return mem;
+}
+
+/* One untextured header base (size saver, same bytes as the inline form): no culling; how bit 0 no z write, bit 1 no fog. */
+static void __attribute__((noinline)) col_cxt(pvr_poly_cxt_t *c, pvr_list_t list, unsigned how) {
+    pvr_poly_cxt_col(c, list);
+    c->gen.culling = PVR_CULLING_NONE;
+    if (how & 1u) c->depth.write = PVR_DEPTHWRITE_DISABLE;
+    if (how & 2u) c->gen.fog_type = PVR_FOG_DISABLE;
+}
+/* One header base for a pak texture (size saver, same bytes as the inline form): bilinear, no culling; how bit 0 no z write, bit 1 no fog, bit 2 the entry's mip flag. */
+static void __attribute__((noinline)) entry_cxt(pvr_poly_cxt_t *c, pvr_list_t list, const pak_texture *e, pvr_ptr_t mem, unsigned how) {
+    pvr_poly_cxt_txr(c, list, pvr_format(e), e->side, TEX_H(e), mem, PVR_FILTER_BILINEAR);
+    c->gen.culling = PVR_CULLING_NONE;
+    if (how & 1u) c->depth.write = PVR_DEPTHWRITE_DISABLE;
+    if (how & 2u) c->gen.fog_type = PVR_FOG_DISABLE;
+    if (how & 4u) c->txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
 }
 
 static uint32_t pvr_format(const pak_texture *e) {
@@ -2697,23 +2730,18 @@ static void make_headers_work(texhdr_work_t *t, const pak_texture *e) {
 
 static void make_glass_header(void) {
     pvr_poly_cxt_t c;
-    pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
-    c.gen.culling = PVR_CULLING_NONE;
-    c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    col_cxt(&c, PVR_LIST_TR_POLY, 1u);
     c.blend.src = PVR_BLEND_SRCALPHA;
     c.blend.dst = PVR_BLEND_INVSRCALPHA;
     pvr_poly_compile(&glass_header, &c);
     c.blend.src = PVR_BLEND_DESTCOLOR;   /* glass tint: frame x vertex colour */
     c.blend.dst = PVR_BLEND_ZERO;
     pvr_poly_compile(&glass_tint_header, &c);
-    pvr_poly_cxt_col(&c, PVR_LIST_OP_POLY);   /* #178: the flat soso (opaque, no texture) */
-    c.gen.culling = PVR_CULLING_NONE;
+    col_cxt(&c, PVR_LIST_OP_POLY, 0u);   /* #178: the flat soso (opaque, no texture) */
     pvr_poly_compile(&flat_model_header, &c);
     /* SH4DER-DC: a group drawn untextured and additive (src alpha / one, as the textured add header), its vertex colour alone (her ruling: not the sword's own texture) */
-    pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
-    c.gen.culling = PVR_CULLING_NONE;
+    col_cxt(&c, PVR_LIST_TR_POLY, 1u);
     c.gen.alpha = PVR_ALPHA_ENABLE;
-    c.depth.write = PVR_DEPTHWRITE_DISABLE;
     c.blend.src = PVR_BLEND_SRCALPHA;   /* the vertex alpha is draw_alpha: a fading weapon (draw_fade) fades its blades too */
     c.blend.dst = PVR_BLEND_ONE;
     pvr_poly_compile(&sh4der_header, &c);
@@ -3484,9 +3512,7 @@ const pvr_poly_hdr_t *level_hud_flat(void) {
     static int built;
     if (!built) {
         pvr_poly_cxt_t c;
-        pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
-        c.gen.culling = PVR_CULLING_NONE;
-        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        col_cxt(&c, PVR_LIST_TR_POLY, 1u);
         c.blend.src = PVR_BLEND_SRCALPHA;
         c.blend.dst = PVR_BLEND_ONE;
         pvr_poly_compile(&header, &c);
@@ -3499,14 +3525,10 @@ static void make_space_additive(pvr_poly_hdr_t *header, int entry) {
     const pak_texture *e = &entries[entry];
     gpu_texture *t = &textures[entry];
     pvr_poly_cxt_t c;
-    pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, pvr_format(e), e->side, TEX_H(e),
-                     t->mem, PVR_FILTER_BILINEAR);
-    c.gen.culling = PVR_CULLING_NONE;
-    c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    entry_cxt(&c, PVR_LIST_TR_POLY, e, t->mem, 5u);
     c.blend.src = PVR_BLEND_ONE;
     c.blend.dst = PVR_BLEND_ONE;
     c.txr.env = PVR_TXRENV_MODULATE;
-    c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
     pvr_poly_compile(header, &c);
 }
 
@@ -3629,6 +3651,15 @@ static void heap_leak_row(const char *where) {
  * size. The walk names the in-use chunks on both sides of the four largest free holes (address, size, first 16 bytes) so the block that splits the
  * old BSP's hole can be found. Fastbin chunks look in use (small). Diagnosis only, after a failed load; a size that makes no sense ends the walk. */
 extern uint8_t end[];   /* KOS kos/linker.h: the end of the program, where mm_sbrk starts */
+/* One heap chunk row (HEAPWALK / HEAPCENSUS, same text as before): "<tag> <s> address size B: first 16 bytes as hex |as text|". */
+static void __attribute__((noinline)) heap_hex_row(const char *tag, const char *s, uintptr_t p, unsigned long size) {
+    const uint8_t *m = (const uint8_t *)(p + 8);
+    char asc[17];
+    for (int k = 0; k < 16; k++) asc[k] = m[k] >= 32 && m[k] < 127 ? (char)m[k] : '.';
+    asc[16] = 0;
+    printf("%s %s %08lx %lu B: %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x |%s|\n", tag, s, (unsigned long)p, size,
+           m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15], asc);
+}
 static void heap_walk_row(void) {
     enum { HOLES = 4 };
     uintptr_t base = ((uintptr_t)end + 3u) & ~(uintptr_t)3u, top = (uintptr_t)mm_sbrk(0);
@@ -3658,13 +3689,7 @@ static void heap_walk_row(void) {
         const uintptr_t side[2] = { before[i], after[i] };
         for (int s = 0; s < 2; s++) {
             if (!side[s]) continue;
-            const uint8_t *m = (const uint8_t *)(side[s] + 8);
-            char asc[17];
-            for (int k = 0; k < 16; k++) asc[k] = m[k] >= 32 && m[k] < 127 ? (char)m[k] : '.';
-            asc[16] = 0;
-            printf("HEAPWALK   %s %08lx %lu B: %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x |%s|\n", s ? "after " : "before",
-                   (unsigned long)side[s], (unsigned long)(*(uint32_t *)(side[s] + 4) & ~7u), m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10],
-                   m[11], m[12], m[13], m[14], m[15], asc);
+            heap_hex_row("HEAPWALK  ", s ? "after " : "before", side[s], (unsigned long)(*(uint32_t *)(side[s] + 4) & ~7u));
         }
     }
 }
@@ -3688,12 +3713,7 @@ static void heap_census_walk(const char *where, int list) {
         else if (used) {
             big_n++; big_b += size;
             if (list && lines++ < HEAP_CENSUS_LINES) {
-                const uint8_t *m = (const uint8_t *)(p + 8);
-                char asc[17];
-                for (int k = 0; k < 16; k++) asc[k] = m[k] >= 32 && m[k] < 127 ? (char)m[k] : '.';
-                asc[16] = 0;
-                printf("HEAPCENSUS %s %08lx %lu B: %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x %02x%02x%02x%02x |%s|\n", where, (unsigned long)p, (unsigned long)size,
-                       m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15], asc);
+                heap_hex_row("HEAPCENSUS", where, p, (unsigned long)size);
             }
         }
         p = next;
@@ -4224,6 +4244,12 @@ static int ft_ring_yield(void);
 #else
 #define ft_ring_yield() 0
 #endif
+/* Load end, render buffers short (the campaign and FIREFIGHT loads share it): the need text, the UPFAIL note and the LOAD FAILED row. */
+static void __attribute__((noinline)) render_buffers_short(const char *name, char need[40]) {
+    snprintf(need, 40, "%lu KB free, %lu KB needed", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(render_buffer_bytes() / 1024));
+    upfail_note("render buffers", "no RAM at the end of the load: the load fails", UINT32_MAX, -1, (uint32_t)render_buffer_bytes());
+    printf("LOAD FAILED: %s: render buffers (%lu verts): %s\n", name, (unsigned long)max_chunk_vertices, need);
+}
 LEVEL_COLD
 static int load_assets(const char *name) {
 #if SHADERS_TEST
@@ -4416,6 +4442,9 @@ static int load_assets(const char *name) {
     }
 #if TORCH_BUMP
     torch_cells_peak = torch_cells_used = torch_nodes_peak = torch_nodes_used = 0; torch_cells_logged = 0;   /* F-TORCH-BUMP-CELLS: this level's count and rows */
+#if TORCH_C
+    torch_l_peak = torch_l_pieces = 0;   /* #498 */
+#endif
     torch_bump_map = torch_bump_listed(map_current()) && torch_normal;   /* NORMAL MAPS off: no listed bump layer gets a texture (material_detail_texture -1), so nothing uploads */
 #endif
     if (detail_layers && counts[0]) {
@@ -4763,13 +4792,9 @@ static int load_assets(const char *name) {
             if (t) {
                 const pak_texture *e = &entries[entry];
                 pvr_poly_cxt_t c;
-                pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, pvr_format(e), e->side, TEX_H(e),
-                                 t->mem, PVR_FILTER_BILINEAR);
-                c.gen.culling = PVR_CULLING_NONE;
-                c.depth.write = PVR_DEPTHWRITE_DISABLE;
+                entry_cxt(&c, PVR_LIST_TR_POLY, e, t->mem, 5u);
                 c.blend.src = PVR_BLEND_SRCALPHA;
                 c.blend.dst = PVR_BLEND_ONE;
-                c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
                 pvr_poly_compile(&space_engine_header, &c);
                 space_engine_ready = 1;
             }
@@ -4853,9 +4878,7 @@ static int load_assets(const char *name) {
     if(xf && xf_out && xf_argb && xf_scr && chunk_order && campaign_mode) sample_resource_peaks();
     if (!(xf && xf_out && xf_argb && xf_scr && chunk_order)) {   /* name it: the failure screen shows the last stage and asset */
         char need[40];
-        snprintf(need, sizeof(need), "%lu KB free, %lu KB needed", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(render_buffer_bytes() / 1024));
-        upfail_note("render buffers", "no RAM at the end of the load: the load fails", UINT32_MAX, -1, (uint32_t)render_buffer_bytes());
-        printf("LOAD FAILED: %s: render buffers (%lu verts): %s\n", name, (unsigned long)max_chunk_vertices, need);
+        render_buffers_short(name, need);
         heap_frag_row("load failed");
         free_render_buffers();   /* the ones that did fit: the failure screen needs main RAM for its text sheet (loading.c) and unload_assets frees NULLs */
         loading_show("Out of RAM: render buffers", need);
@@ -4872,12 +4895,9 @@ static int load_assets(const char *name) {
 /* The arena's flat (opaque) and glow (the barrier: translucent additive, no depth write) headers. */
 static void ff_arena_headers(void) {
     pvr_poly_cxt_t c;
-    pvr_poly_cxt_col(&c, PVR_LIST_OP_POLY);
-    c.gen.culling = PVR_CULLING_NONE;
+    col_cxt(&c, PVR_LIST_OP_POLY, 0u);
     pvr_poly_compile(&ff_flat_header, &c);
-    pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
-    c.gen.culling = PVR_CULLING_NONE;
-    c.depth.write = PVR_DEPTHWRITE_DISABLE;
+    col_cxt(&c, PVR_LIST_TR_POLY, 1u);
     c.blend.src = PVR_BLEND_SRCALPHA;
     c.blend.dst = PVR_BLEND_ONE;   /* additive: the barrier glows like the shield */
     pvr_poly_compile(&ff_glow_header, &c);
@@ -4992,9 +5012,7 @@ static int load_assets_firefight(const char *name) {
             if (t && t->mem) {
                 const pak_texture *e = &entries[ff_floor_entry];
                 pvr_poly_cxt_t c;
-                pvr_poly_cxt_txr(&c, PVR_LIST_OP_POLY, pvr_format(e), e->side, TEX_H(e), t->mem, PVR_FILTER_BILINEAR);
-                c.gen.culling = PVR_CULLING_NONE;
-                c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
+                entry_cxt(&c, PVR_LIST_OP_POLY, e, t->mem, 4u);
                 pvr_poly_compile(&ff_floor_header, &c);
                 printf("FIREFIGHT floor: %s (%ux%u, fmt %u), VRAM %lu KB free before, %lu KB after\n", asset_tag_name(e->tag), (unsigned)e->w, (unsigned)e->h, (unsigned)e->fmt, before, (unsigned long)(pvr_mem_available() / 1024));
             } else { printf("FIREFIGHT floor: no VRAM for the floor bitmap: a flat floor\n"); ff_floor_entry = -1; }
@@ -5028,9 +5046,7 @@ static int load_assets_firefight(const char *name) {
     if (xf && xf_out && xf_argb && xf_scr && chunk_order) sample_resource_peaks();
     if (!(xf && xf_out && xf_argb && xf_scr && chunk_order)) {
         char need[40];
-        snprintf(need, sizeof(need), "%lu KB free, %lu KB needed", (unsigned long)(sys_free_ram() / 1024), (unsigned long)(render_buffer_bytes() / 1024));
-        upfail_note("render buffers", "no RAM at the end of the load: the load fails", UINT32_MAX, -1, (uint32_t)render_buffer_bytes());
-        printf("LOAD FAILED: %s: render buffers (%lu verts): %s\n", name, (unsigned long)max_chunk_vertices, need);
+        render_buffers_short(name, need);
         heap_frag_row("load failed");
         free_render_buffers();   /* the ones that did fit: the failure screen needs main RAM for its text sheet (loading.c) and unload_assets frees NULLs */
         loading_show("Out of RAM: render buffers", need);
@@ -6831,6 +6847,59 @@ static int torch_tri_frame(const float *a, const float *b, const float *c) {
  * palette P (bright when its weight is positive, dark when negative); a cross is two: its positive half on palette P and its negative half on palette Q, the one bright, the other dark by the sign of the weight. Every
  * pass is c = strength at the corner x |weight| in a grey vertex colour. Each pass sits a hair nearer than the one before (TORCH_C_Z_STEP) so the auto sorted TR list keeps the order. Out of line, as the leaf, so its frame stays
  * as it was. */
+/* #498 (H2, Lead 12-03): the base adds the beam per BSP vertex (xform_chunk XF_BEAM) and c20 has no lightmap, so the middle of a big floor triangle stays dark and the normal map's DESTCOLOR passes multiply a
+ * dark frame (relief only near a corner). The torch-light layer puts back what the vertex light missed on each cut piece: D = F(p) - lerp F(vertex) (F, the beam's near add, is quadratic in p: D >= 0), as
+ * frame x (1 + D / V) (DESTCOLOR x ONE, untextured), V the base's lerped red. Exact while D <= V. Opaque vertex-lit chunks with a normal map slot only (torch_l_ok); sent one full TORCH_C_Z_STEP under pass 0
+ * (Cortana's rule) so the auto sorted TR list lights the frame before the passes multiply it. Pieces are the normal map's own cut (TORCH_CELL_WU, the a50 / b40 size), within NM_RANGE_WU. */
+#define TORCH_L_V_MIN (1.0f / 64.0f)
+static uint8_t torch_l_ok;   /* this chunk's normal map layer takes the light layer (draw_detail) */
+static float torch_l_bk;     /* brightness / 255 and the ambient floor, as xform_chunk, set with torch_l_ok */
+static uint8_t torch_l_floor;
+/* After the torch pass's transform: [5] the base's red at each BSP vertex (baked x brightness, the ambient floor, + F), [6] F there. The cut lerps both; torch_l_cell reads them. */
+static float __attribute__((noinline)) torch_l_f(float x, float y, float z) { return shz_fmaxf(flashlight_term(&flash, x, y, z), 0.0f); }
+static void __attribute__((noinline)) torch_l_fill(const bsp_chunk *c, const bsp_vertex *src) {
+    for (uint32_t i = 0; i < c->vertex_count; i++) {
+        float *o = &xf[i * XF_STRIDE];
+        const uint32_t argb = src[i].argb;
+        float r = ((argb >> 16) & 255u) * torch_l_bk, g = ((argb >> 8) & 255u) * torch_l_bk, b = (argb & 255u) * torch_l_bk;
+        if (torch_l_floor) flashlight_floor(&r, &g, &b);
+        const float f = torch_l_f(o[0], o[1], o[2]);
+        o[5] = r + f; o[6] = f;
+    }
+}
+/* draw_detail's gate for one chunk's normal map layer: opaque (kind 0), not water / flow (detail_spread_on), vertex lit (no lightmap layer), the beam on. Out of line: once a chunk. */
+static void __attribute__((noinline, cold)) torch_l_gate(const bsp_chunk *c) {
+    torch_l_ok = torch_c_cur && detail_spread_on && use_lighting && materials[c->material].kind == 0 && flash.power > 0.0f && !(lm_any && hero_tier >= MODEL_TIER_FIDELITY && lm_texture[c->material] >= 0);   /* lm_layer_on(), use_lighting above */
+    torch_l_bk = brightness * (1.0f / 255.0f); torch_l_floor = (uint8_t)ambient_floor_active();
+}
+/* The light layer's header (torch_c_bake, with the slots): untextured, frame x (1 + c), the passes' depth rules. */
+static void __attribute__((noinline, cold)) torch_l_hdr_make(void) {
+    pvr_poly_cxt_t c;
+    col_cxt(&c, PVR_LIST_TR_POLY, 3u);
+    c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+    c.blend.src = PVR_BLEND_DESTCOLOR;
+    c.blend.dst = PVR_BLEND_ONE;
+    pvr_poly_compile(&torch_l_hdr, &c);
+}
+/* One layered piece: the corners' grey c = D / V (the cut's lerped V at [5], F at [6] of src), sent before the normal map's passes (the corners' strengths are put back). */
+LEVEL_HOT
+static void __attribute__((noinline)) torch_l_cell(float r[3][XF_STRIDE], uint8_t out, const float *const src[3]) {
+    float lv[3], sv[3], lmax = 0.0f;
+    for (unsigned i = 0; i < 3u; i++) {
+        lv[i] = shz_saturatef((torch_l_f(src[i][0], src[i][1], shz_fmaxf(src[i][2], near_z)) - src[i][6]) * shz_invf(shz_fmaxf(shz_fminf(src[i][5], 1.0f), TORCH_L_V_MIN)));
+        lmax = shz_fmaxf(lmax, lv[i]);
+    }
+    if (lmax < TORCH_C_MIN_W) return;   /* a piece the layer would not change a byte of */
+    for (unsigned i = 0; i < 3u; i++) { sv[i] = r[i][5]; r[i][5] = r[i][6] = r[i][7] = lv[i]; }
+    bump_parameters = 0;
+    const float rung = emit_z_scale;
+    pvr_prim(&torch_l_hdr, sizeof(torch_l_hdr));
+    emit_z_scale = rung * (1.0f - TORCH_C_Z_STEP);
+    if (out & (OUT_NEAR | OUT_GUARD)) clip_emit(r[0], r[1], r[2]); else emit(r[0], r[1], r[2]);
+    emit_z_scale = rung;
+    torch_l_pieces++;
+    for (unsigned i = 0; i < 3u; i++) r[i][5] = r[i][6] = r[i][7] = sv[i];
+}
 LEVEL_HOT
 static void __attribute__((noinline)) torch_c_cell(float r[3][XF_STRIDE], uint8_t out, shz_vec3_t h, float smax) {
     const torch_c_slot_t *const s = torch_c_cur;
@@ -6882,6 +6951,7 @@ static void __attribute__((noinline)) torch_cell_leaf(const float *a, const floa
     float smax = 0.0f;
     for (int i = 0; i < 3; i++) {
         memcpy(r[i], src[i], XF_STRIDE * sizeof(float));
+
         const float s = torch_bump_strength(shz_vec3_init(src[i][0], src[i][1], shz_fmaxf(src[i][2], near_z)));   /* a corner behind the near plane grades as the plane's: the clip lerps it */
         r[i][5] = r[i][6] = r[i][7] = s;
         smax = shz_fmaxf(smax, s);
@@ -6891,14 +6961,19 @@ static void __attribute__((noinline)) torch_cell_leaf(const float *a, const floa
     if (tc_have < 0) return;
     const shz_vec3_t ctr = shz_vec3_init(a[0] + b[0] + c[0], a[1] + b[1] + c[1], a[2] + b[2] + c[2]);
 #if TORCH_C
-    if (torch_c_cur) { torch_cells_used++; torch_c_cell(r, out, shz_vec3_normalize_safe(shz_vec3_neg(ctr)), smax); return; }   /* the multi-pass bump (F-TORCH-C-DEBUG) */
+    if (torch_c_cur) {   /* the multi-pass bump (F-TORCH-C-DEBUG) */
+        torch_cells_used++;
+        if (torch_l_ok && verts_left > 9 && shz_mag_sqr3f(ctr.x, ctr.y, ctr.z) <= 9.0f * NM_RANGE_WU * NM_RANGE_WU) torch_l_cell(r, out, src);   /* #498: the centre within NM_RANGE_WU (ctr is 3x it) */
+        torch_c_cell(r, out, shz_vec3_normalize_safe(shz_vec3_neg(ctr)), smax);
+        return;
+    }
 #endif
     bump_parameters = torch_cell_light(shz_vec3_normalize_safe(shz_vec3_neg(ctr)), tc_tan, tc_bit, tc_nrm);   /* from the piece's centre toward the eye (the view's origin) */
     torch_cells_used++;
     if (out & (OUT_NEAR | OUT_GUARD)) clip_emit(r[0], r[1], r[2]); else emit(r[0], r[1], r[2]);
 }
 /* One triangle of a torch layer, view space, cut in two along its longest edge until every edge is at most TORCH_CELL_WU, the winding kept. A node is dropped when it is wholly behind the near plane, outside one side plane,
- * past the reach (nearest corner minus its edge), still too long at TORCH_CELL_DEPTH, or past the frame's cell or node budget; the torch's cone (46.5 degrees) is wider than the view, so no cone test. */
+ * past the reach (nearest corner minus its edge), still too long at TORCH_CELL_DEPTH, or past the frame's cell or node budget; the cone is graded at the leaf (torch_bump_strength), not here. */
 LEVEL_HOT
 static void torch_cell_cut(const float *a, const float *b, const float *c, int depth) {
     if (++torch_nodes_used > NM_NODES_MAX || torch_cells_used >= NM_CELLS_MAX || verts_left <= 6) return;
@@ -6914,8 +6989,8 @@ static void torch_cell_cut(const float *a, const float *b, const float *c, int d
         if (depth >= TORCH_CELL_DEPTH) return;
         const float *e0, *e1, *o;
         if (lmax == ab) { e0 = a; e1 = b; o = c; } else if (lmax == bc) { e0 = b; e1 = c; o = a; } else { e0 = c; e1 = a; o = b; }
-        float mid[XF_STRIDE] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };   /* the midpoint: x y z u v, the colours are the piece's own (torch_cell_leaf) */
-        for (int k = 0; k < 5; k++) mid[k] = 0.5f * (e0[k] + e1[k]);
+        float mid[XF_STRIDE] = { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f };   /* the midpoint: x y z u v, [5] [6] the base's V and F (#498, 0 without the light layer); the leaf grades its own colours */
+        for (int k = 0; k < 7; k++) mid[k] = 0.5f * (e0[k] + e1[k]);
         torch_cell_cut(e0, mid, o, depth + 1);   /* (e0, e1, o) keeps its winding as (e0, mid, o) and (mid, e1, o) */
         torch_cell_cut(mid, e1, o, depth + 1);
         return;
@@ -6993,6 +7068,9 @@ static void draw_chunk(const bsp_chunk *c) {
 #endif
                 o[5] = o[6] = o[7] = detail_fade_colour(detail_fade_at(detail_fade_p, shz_vec3_magnitude(p))); /* zero-safe: shz_sqrtf inside (tests/test_zero_vector.py) */
             }
+#if TORCH_C
+            if (torch_l_ok) torch_l_fill(c, src);   /* #498: the base's red and its beam at each vertex (torch_l_ok: a torch layer) */
+#endif
             detail_xf_chunk = c;
             detail_imax = 0.0f;
             if (detail_spread_on) {   /* #460: the nearest vertex of this chunk (clamped at the near plane), once a transform */
@@ -16446,10 +16524,18 @@ static void torch_muzzle_frame(void) {
     if (torch_nodes_used > torch_nodes_peak) torch_nodes_peak = torch_nodes_used;
     if (torch_cells_used >= NM_CELLS_MAX && !(torch_cells_logged & 4)) { torch_cells_logged |= 4; printf("TORCH CELLS: cell cap %u hit, node peak %u\n", (unsigned)NM_CELLS_MAX, (unsigned)torch_nodes_peak); }
     if (torch_nodes_used > NM_NODES_MAX && !(torch_cells_logged & 8)) { torch_cells_logged |= 8; printf("TORCH CELLS: node budget %u hit, cells peak %u\n", (unsigned)NM_NODES_MAX, (unsigned)torch_cells_peak); }
-    if (serial_verbose) {   /* the peak rows: FULL serial only, 128 then 256 (a jump straight past 256 prints the 256 row alone) */
-        if (torch_cells_peak >= 256 && !(torch_cells_logged & 2)) { torch_cells_logged |= 3; printf("TORCH CELLS: peak %u of %u cells, %u nodes\n", (unsigned)torch_cells_peak, (unsigned)NM_CELLS_MAX, (unsigned)torch_nodes_peak); }
-        else if (torch_cells_peak >= 128 && !(torch_cells_logged & 1)) { torch_cells_logged |= 1; printf("TORCH CELLS: peak %u of %u cells, %u nodes\n", (unsigned)torch_cells_peak, (unsigned)NM_CELLS_MAX, (unsigned)torch_nodes_peak); }
+#if TORCH_C
+    if (torch_l_pieces > torch_l_peak) torch_l_peak = torch_l_pieces;   /* #498 */
+    torch_l_pieces = 0;
+#define TORCH_L_PEAK ((unsigned)torch_l_peak)
+#else
+#define TORCH_L_PEAK 0u
+#endif
+    if (serial_verbose) {   /* the peak rows: FULL serial only, 128 then 256 (a jump straight past 256 prints the 256 row alone); #498: with the light layer's pieces */
+        const uint8_t pk = torch_cells_peak >= 256 ? 3 : torch_cells_peak >= 128 ? 1 : 0;
+        if (pk & ~torch_cells_logged & 3) { torch_cells_logged |= pk; printf("TORCH CELLS: peak %u of %u cells, %u nodes, %u layered\n", (unsigned)torch_cells_peak, (unsigned)NM_CELLS_MAX, (unsigned)torch_nodes_peak, TORCH_L_PEAK); }
     }
+#undef TORCH_L_PEAK
 #if TORCH_C
     if (torch_c_passes > torch_c_passes_peak) torch_c_passes_peak = torch_c_passes;   /* F-TORCH-C-DEBUG: last frame's passes: one row a level (the first time it passes 256: the cost of the terms on this map), no per frame print */
     if (torch_c_passes_peak >= 256u && !(torch_cells_logged & 32)) { torch_cells_logged |= 32; printf("TORCH C: peak %u passes, %u cells, %u list units (cap %u), %u slots\n", (unsigned)torch_c_passes_peak, (unsigned)torch_cells_peak, (unsigned)(3u * torch_c_passes_peak), (unsigned)DETAIL_VERTEX_BUDGET, torch_c_n); }
@@ -22201,10 +22287,7 @@ static int fx_tag_compile(unsigned i, uint32_t tag, unsigned bitmap) {
     const pak_texture *e = &entries[entry];
     for (int add = 0; add < 2; add++) {
         pvr_poly_cxt_t c;
-        pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, pvr_format(e), e->side, TEX_H(e), t->mem, PVR_FILTER_BILINEAR);
-        c.gen.culling = PVR_CULLING_NONE;
-        c.depth.write = PVR_DEPTHWRITE_DISABLE;
-        c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
+        entry_cxt(&c, PVR_LIST_TR_POLY, e, t->mem, 5u);
         if (add) { c.blend.src = PVR_BLEND_ONE; c.blend.dst = PVR_BLEND_ONE; }
         pvr_poly_compile(&fx_tag_hdr[i].hdr[add], &c);
     }
@@ -22233,10 +22316,7 @@ static int fx_sheet_ready(unsigned sheet) {
             const pak_texture *e = &entries[entry];
             for (int additive = 0; additive < 2; additive++) {
                 pvr_poly_cxt_t c;
-                pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, pvr_format(e), e->side, TEX_H(e), t->mem, PVR_FILTER_BILINEAR);
-                c.gen.culling = PVR_CULLING_NONE;
-                c.depth.write = PVR_DEPTHWRITE_DISABLE;
-                c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
+                entry_cxt(&c, PVR_LIST_TR_POLY, e, t->mem, 5u);
                 if (sheet == FX_SHEET_DECAL) {   /* OpenCE "double multiply" (the bullet hole decal tags): framebuffer * 2 * texel, the PVR's other-colour blend both ways */
                     c.blend.src = PVR_BLEND_DESTCOLOR;
                     c.blend.dst = PVR_BLEND_DESTCOLOR;   /* value 2 is the hardware "other colour": the source colour in the destination factor */
@@ -23086,12 +23166,10 @@ static void video_grade_draw(void) {
         static const int dst_of[4] = { PVR_BLEND_DESTCOLOR, PVR_BLEND_ONE, PVR_BLEND_ONE, PVR_BLEND_ZERO };
         for (int k = 0; k < 4; k++) {
             pvr_poly_cxt_t c;
-            pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
-            c.gen.culling = PVR_CULLING_NONE;
-            c.gen.fog_type = PVR_FOG_DISABLE;
+            col_cxt(&c, PVR_LIST_TR_POLY, 3u);
             c.depth.comparison = PVR_DEPTHCMP_ALWAYS;
-            c.depth.write = PVR_DEPTHWRITE_DISABLE;
-            c.blend.src = src_of[k]; c.blend.dst = dst_of[k];
+            c.blend.src = src_of[k];
+            c.blend.dst = dst_of[k];
             pvr_poly_compile(&hdr[k], &c);
         }
         hdr_ready = 1;
@@ -23552,6 +23630,61 @@ static void draw_lift_halos(void) {
         }
     }
 }
+
+#if DCE_MULTIPLAYER
+/* #499 the hosted Halo 2 arenas' gravity lifts (mp_h2_lifts.h: Midship 0-4, Lockout 5-6, Cyclotron 7-12), table driven: a pale blue-white pad glow on the column's foot and MP_LIFT_HALOS soft discs rising along its push
+ * direction on a MP_LIFT_CYCLE_S cycle (the a50 lift's halos, draw_lift_halos: vlight_halo discs, 54 vertices each, no bitmap). Only a lift within MP_LIFT_REACH wu of the camera draws; the frame's discs share
+ * MP_LIFT_FILL_SCREENS of screen area (a50: 1.5) and no disc is wider than MP_LIFT_DISC_MAX_PX on screen. The pads' flash (F15.tele, mp_tele_fx) rides the same budget. Campaign: not compiled. */
+#define MP_LIFT_REACH 40.0f
+#define MP_LIFT_HALOS 3
+#define MP_LIFT_CYCLE_S 2.0f
+#define MP_LIFT_FILL_SCREENS 0.75f
+#define MP_LIFT_DISC_MAX_PX 120.0f
+#define MP_TELE_FX_TICKS 12u
+static void mp_lift_disc(const float w[3], float radius, float level, const float rgb[3], float *fill_left) {
+    float c[3];
+    to_camera(w, c);
+    if (c[2] <= near_z || c[2] >= FAR_Z) return;
+    const float cap = MP_LIFT_DISC_MAX_PX * rscale, px = radius * focal * shz_invf_fsrra(c[2]) * rscale;
+    if (px > cap) radius *= cap / px;
+    const float r_px = shz_fminf(px, cap), area = 3.14159265f * r_px * r_px;
+    if (area > *fill_left) return;
+    *fill_left -= area;
+    vlight_halo(c, radius, rgb, level);
+}
+/* The column of lift row `l`: its foot, the vector along the push direction to its head, and its radius (a pill: a to b; a box: its centre +- half the third axis along the push). */
+static float mp_lift_column(const mp_lift_t *l, float foot[3], float up[3]) {
+    if (l->kind == MP_LIFT_PILL) { for (int k = 0; k < 3; k++) { foot[k] = l->a[k]; up[k] = l->b[k] - l->a[k]; } return l->half[0]; }
+    for (int k = 0; k < 3; k++) { foot[k] = l->a[k] - l->dir[k] * l->half[2]; up[k] = l->dir[k] * 2.0f * l->half[2]; }
+    return shz_fmaxf(l->half[0], l->half[1]);
+}
+static void mp_lift_fx_draw(void) {
+    if (!mp_mode || (!mp_lift_n && !mp_tele_fx_n) || CPERF_OFF(CP_LIGHTS) || cinema_mode || verts_left <= 24 + 54 * 8) return;
+    static const float blue[3] = { 0.55f, 0.78f, 1.0f }, green[3] = { 0.6f, 1.0f, 0.6f };
+    const float t = (float)(timer_ms_gettime64() % 1000000u) * 0.001f;
+    float fill_left = MP_LIFT_FILL_SCREENS * 640.0f * rscale * 480.0f * rscale;
+    for (unsigned i = 0; i < mp_lift_n; i++) {
+        float foot[3], up[3];
+        const float r = mp_lift_column(&mp_lift_rows[i], foot, up);
+        const float mx = foot[0] + up[0] * 0.5f - cam[0], my = foot[1] + up[1] * 0.5f - cam[1], mz = foot[2] + up[2] * 0.5f - cam[2];
+        if (shz_mag_sqr3f(mx, my, mz) > MP_LIFT_REACH * MP_LIFT_REACH) continue;
+        const float pad[3] = { foot[0], foot[1], foot[2] + 0.1f };
+        mp_lift_disc(pad, r * 1.6f, 0.30f + 0.08f * shz_sinf(t * 3.0f), blue, &fill_left);
+        for (int h = 0; h < MP_LIFT_HALOS; h++) {
+            const float phase = shz_fractf(t * (1.0f / MP_LIFT_CYCLE_S) + (float)h * (1.0f / MP_LIFT_HALOS)), fade = 4.0f * phase * (1.0f - phase);   /* 0 at the foot and the head, 1 mid column */
+            const float w[3] = { foot[0] + up[0] * phase, foot[1] + up[1] * phase, foot[2] + up[2] * phase };
+            mp_lift_disc(w, r * (1.1f + 0.5f * phase), 0.40f * fade, blue, &fill_left);
+        }
+    }
+    for (unsigned k = 0; k < MP_TELE_FX && k < mp_tele_fx_n; k++) {   /* F15.tele: a jump's two ends flash and fade over MP_TELE_FX_TICKS */
+        const uint32_t age = gameplay.tick - mp_tele_fx[k].tick;
+        if (age >= MP_TELE_FX_TICKS) continue;
+        const float f = 1.0f - (float)age * (1.0f / MP_TELE_FX_TICKS);
+        const float w[3] = { mp_tele_fx[k].pos[0], mp_tele_fx[k].pos[1], mp_tele_fx[k].pos[2] + 0.9f };
+        mp_lift_disc(w, 1.0f + 1.0f * (1.0f - f), 0.7f * f, green, &fill_left);
+    }
+}
+#endif
 
 /* Lens flares of placed non-dynamic lights (the alert light's `alert_light flare`, a door's `locklight`, the light lens flare scenery ...). OpenCE rasterizer_lights.c (read 2026-10-30):
  * :532-644 submit (far_fade cut, light colour alpha > 0, the frustum), :984-1045 reflection 0's brightness = clamp((depth - far) / (near - far)) x the occlusion fraction x the light colour
@@ -25806,6 +25939,7 @@ static void draw_detail(void) {
             if (torch_layer) { torch_bump_vertex = 1; detail_xf_chunk = NULL; }   /* this layer's vertex colours are its own */
 #if TORCH_C
             torch_c_cur = c_slot >= 0 ? &torch_c_slot[c_slot] : NULL;
+            if (torch_c_cur) torch_l_gate(c);   /* #498 the light layer */
 #endif
 #endif
             if (header) pvr_prim(header, sizeof(*header));
@@ -25814,7 +25948,7 @@ static void draw_detail(void) {
 #if TORCH_BUMP
             if (torch_bump_vertex) { torch_bump_vertex = 0; detail_xf_chunk = NULL; }
 #if TORCH_C
-            torch_c_cur = NULL;
+            torch_c_cur = NULL; torch_l_ok = 0;
 #endif
 #endif
         }
@@ -25923,12 +26057,8 @@ static void draw_space_glow(void) {
         if (!t) continue;
         const pak_texture *e = &entries[space_glow[g].tex];
         pvr_poly_cxt_t cx;
-        pvr_poly_cxt_txr(&cx, PVR_LIST_TR_POLY, pvr_format(e), e->side, TEX_H(e), t->mem, PVR_FILTER_BILINEAR);
-        cx.gen.culling = PVR_CULLING_NONE;
-        cx.gen.fog_type = PVR_FOG_DISABLE;
-        cx.depth.write = PVR_DEPTHWRITE_DISABLE;
+        entry_cxt(&cx, PVR_LIST_TR_POLY, e, t->mem, 7u);
         cx.depth.comparison = PVR_DEPTHCMP_GEQUAL;   /* on the base pass's own pixels, as the detail headers */
-        cx.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
         cx.txr.env = PVR_TXRENV_MODULATE;
         cx.blend.src = PVR_BLEND_ONE;
         cx.blend.dst = PVR_BLEND_ONE;
@@ -26079,11 +26209,9 @@ static void draw_planar_fog(void) {
     if (!pfog_on || !chunk_order_count || verts_left <= DETAIL_RESERVE + 6) return;
     if (!hdr_ready) {
         pvr_poly_cxt_t cx;
-        pvr_poly_cxt_col(&cx, PVR_LIST_TR_POLY);
-        cx.gen.culling = PVR_CULLING_NONE;
+        col_cxt(&cx, PVR_LIST_TR_POLY, 1u);
         cx.gen.fog_type = PVR_FOG_DISABLE;   /* the base pass carries the atmospheric fog; the colour has it folded in (planarfog_colour) */
         cx.gen.shading = PVR_SHADE_GOURAUD;
-        cx.depth.write = PVR_DEPTHWRITE_DISABLE;
         cx.depth.comparison = PVR_DEPTHCMP_GEQUAL;
         cx.blend.src = PVR_BLEND_SRCALPHA;
         cx.blend.dst = PVR_BLEND_INVSRCALPHA;
@@ -26791,6 +26919,9 @@ static void draw_list(int translucent) {
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_loot_beacons()));   /* FIREFIGHT: the loot's light shafts */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_vehicle_lights()));   /* the vehicles' headlights and taillights */
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_lift_halos()));   /* a50's gravity lift: a few big soft halos instead of ~150 sprites */
+#if DCE_MULTIPLAYER
+        PROFILE_JOB(FP_FX, FX_TIMED(2, mp_lift_fx_draw()));   /* #499: the hosted arenas' lifts (glow + rising halos) and the teleporters' flash */
+#endif
 #if !DCE_MULTIPLAYER
         PROFILE_JOB(FP_FX, FX_TIMED(2, draw_baton_halos()));   /* #259 the glow sticks' faint halos: in play and in a baked scene */
 #endif
@@ -26946,10 +27077,10 @@ static int vfx_ready(void) {
                 c.blend.src = PVR_BLEND_DESTCOLOR; c.blend.dst = two ? PVR_BLEND_DESTCOLOR : PVR_BLEND_ZERO;
                 pvr_poly_compile(&vfx_noise_hdr[two], &c);
             }
-            pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
-            c.gen.culling = PVR_CULLING_NONE; c.gen.fog_type = PVR_FOG_DISABLE;
-            c.depth.write = PVR_DEPTHWRITE_DISABLE; c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
-            c.blend.src = PVR_BLEND_DESTCOLOR; c.blend.dst = PVR_BLEND_DESTCOLOR;
+            col_cxt(&c, PVR_LIST_TR_POLY, 3u);
+            c.depth.comparison = PVR_DEPTHCMP_GEQUAL;
+            c.blend.src = PVR_BLEND_DESTCOLOR;
+            c.blend.dst = PVR_BLEND_DESTCOLOR;
             pvr_poly_compile(&vfx_boost_hdr, &c);
             vfx_state = 1;
         } else {
@@ -28775,6 +28906,9 @@ static void vmu_loadout_fill(vmu_loadout_t *l) {
         if (k != (unsigned)held && weapon.slots[k].owned) { loadout_gun(l, 1, k, weapon.slots[k].mag, weapon.slots[k].reserve, weapon.slots[k].age); break; }
 }
 
+#if DCE_MULTIPLAYER
+static void mp_goals_nav(hud_frame_t *f);   /* F15.mode9 goal waypoints (with the match's markers, below) */
+#endif
 static void draw_weapon_effects(void) {
     uint64_t flash_now = timer_ms_gettime64();
     float flash_dt = flash_last_ms ? (flash_now - flash_last_ms) * 0.001f : 0.0f;
@@ -28920,6 +29054,9 @@ static void draw_weapon_effects(void) {
         else hud_game_help(NULL);
         hud_game_help_flash(campaign.state.help_flash && campaign.state.help_show, f.ticks);
     }
+#if DCE_MULTIPLAYER
+    if (mp_mode && !campaign_mode && f.visible) mp_goals_nav(&f);   /* F15.mode9: the match's goals as the HUD's nav points */
+#endif
     f.autoaim_level = aim_has ? aim_cur.autoaim : 0.0f;
     f.target_distance = aim_has ? aim_cur.distance * 3.048f : 0.0f;   /* world units to metres */
     f.target_height = aim_has ? (aim_cur.position[2] - cam[2]) * 3.048f : 0.0f;
@@ -30164,8 +30301,7 @@ static void og_env_render(void) {
     {   /* the horizon colour behind the dome (where it has no part) */
         pvr_poly_cxt_t c;
         pvr_poly_hdr_t h;
-        pvr_poly_cxt_col(&c, PVR_LIST_OP_POLY);
-        c.gen.culling = PVR_CULLING_NONE;
+        col_cxt(&c, PVR_LIST_OP_POLY, 0u);
         pvr_poly_compile(&h, &c);
         pvr_prim(&h, sizeof(h));
         const uint32_t col = 0xff000000u | ((uint32_t)(int)(og_sky.horizon[0] * 255.0f) << 16) | ((uint32_t)(int)(og_sky.horizon[1] * 255.0f) << 8) | (uint32_t)(int)(og_sky.horizon[2] * 255.0f);
@@ -30201,10 +30337,7 @@ static void gsky_fade_draw(float depth) {
     static int ready;
     if (!ready) {
         pvr_poly_cxt_t c;
-        pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
-        c.gen.culling = PVR_CULLING_NONE;
-        c.gen.fog_type = PVR_FOG_DISABLE;
-        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        col_cxt(&c, PVR_LIST_TR_POLY, 3u);
         pvr_poly_compile(&hdr, &c);
         ready = 1;
     }
@@ -30520,16 +30653,12 @@ static int sun_flare_ready(void) {
         const pak_texture *e = &entries[entry];
         sun_flare_entry[i] = entry; sun_flare_mem[i] = t->mem; sun_flare_side[i] = e->side;
         pvr_poly_cxt_t c;
-        pvr_poly_cxt_txr(&c, PVR_LIST_TR_POLY, pvr_format(e), e->side, TEX_H(e), t->mem, PVR_FILTER_BILINEAR);
-        c.gen.culling = PVR_CULLING_NONE;
-        c.gen.fog_type = PVR_FOG_DISABLE;
-        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        entry_cxt(&c, PVR_LIST_TR_POLY, e, t->mem, 7u);
         c.depth.comparison = PVR_DEPTHCMP_ALWAYS;
         c.blend.src = PVR_BLEND_SRCALPHA;
         c.blend.dst = PVR_BLEND_ONE;
         c.txr.env = PVR_TXRENV_MODULATEALPHA;
         c.txr.uv_clamp = PVR_UVCLAMP_UV;
-        c.txr.mipmap = (e->flags & 4) ? PVR_MIPMAP_ENABLE : PVR_MIPMAP_DISABLE;
         pvr_poly_compile(&sun_flare_hdr[i], &c);
     }
     sun_flare_state = 1;
@@ -36512,8 +36641,8 @@ static void firefight_bot_apply_skill(unsigned i) {
     if (k->health > 0.0f && k->health != 1.0f) { a->max_body *= k->health; a->max_shield *= k->health; a->health *= k->health; a->shield *= k->health; }
     if (k->grenades_add && a->grenade_type != GP_NO_WEAPON) a->grenades = (uint8_t)(a->grenades + k->grenades_add > GP_GRENADE_MAX ? GP_GRENADE_MAX : a->grenades + k->grenades_add);
 }
-static unsigned firefight_resolve_bots(void) {
-    memset(&ff_bot_ros, 0, sizeof(ff_bot_ros));
+/* The host models.pak's index (DCMP head, 12 B rows), malloc'd, NULL when absent or unreadable; *mcount its row count (0 when no head). Shared by the two FIREFIGHT roster resolves. */
+static uint32_t * __attribute__((noinline)) models_pak_table(uint32_t *mcount_out) {
     uint32_t *table = NULL, mcount = 0;
     FILE *f = fopen(map_file("models.pak"), "rb");
     uint32_t head[2];
@@ -36523,6 +36652,13 @@ static unsigned firefight_resolve_bots(void) {
         if (table && !read_at(f, 8, table, (size_t)mcount * 12)) { free(table); table = NULL; }
     }
     if (f) fclose(f);
+    *mcount_out = mcount;
+    return table;
+}
+static unsigned firefight_resolve_bots(void) {
+    memset(&ff_bot_ros, 0, sizeof(ff_bot_ros));
+    uint32_t *table = NULL, mcount = 0;
+    table = models_pak_table(&mcount);
     unsigned n = 0;
     for (unsigned i = 0; i < FFA_BOTS; i++) { ffs_resolve(OUTPOST_RELEASE, firefight_bot_row(i), &ff_bot_skill[i]); memset(&ff_refill[i], 0, sizeof(ff_refill[i])); }
     for (unsigned i = 0; table && i < FFA_BOTS; i++)
@@ -43741,9 +43877,7 @@ full_start:
     stats_previous_end=0;stats_valid=0;
     {
         pvr_poly_cxt_t c;
-        pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
-        c.gen.culling = PVR_CULLING_NONE;
-        c.depth.write = PVR_DEPTHWRITE_DISABLE;
+        col_cxt(&c, PVR_LIST_TR_POLY, 1u);
         pvr_poly_compile(&flat_header, &c);
         c.blend.src = PVR_BLEND_ONE; c.blend.dst = PVR_BLEND_ONE;
         pvr_poly_compile(&screen_fx_header, &c);
@@ -44624,10 +44758,13 @@ resident_fallback:
             if (pm_tags && mp_mode && mp_lift_n && !gameplay.player.dead) {   /* #77 a gravity lift carries him (mp_lift.h) */
                 const float vel[3] = { walk_vel[0], walk_vel[1], -fall_speed };
                 float dv[3];
-                if (mp_lift_push(mp_lift_rows, mp_lift_n, gameplay.player_pos, vel, dt, dv)) {
+                const int lift_in = mp_lift_push(mp_lift_rows, mp_lift_n, gameplay.player_pos, vel, dt, dv);
+                if (lift_in) {
                     walk_vel[0] += dv[0]; walk_vel[1] += dv[1]; fall_speed -= dv[2];
                     if (fall_speed < 0.0f) { grounded = 0; grounded_ticks = 0.0f; }
                 }
+                if (lift_in && !mp_lift_in) mp_lift_cue = 1;   /* #499: stepping into a column: the cue (mp_lift_hum_tick plays it) */
+                mp_lift_in = (uint8_t)lift_in;
             }
 #endif
             float fwd = walk_mode ? move_f * speed : -deadzone(st->joyy) * speed;   /* fly mode keeps the raw stick */
@@ -47449,7 +47586,6 @@ int level_outpost_mark_vi_available(void) {
     known = found != 0;
     return known;
 }
-void gallery_reopen(void) { if (gallery_pak_file) { fclose(gallery_pak_file); gallery_pak_file = fopen("/cd/gallery.pak", "rb"); } }
 
 /* SETTINGS > MASTER CHIEF = HALO 2: called once the map's texture entries exist (load_assets, load_assets_firefight). Finds gallery.pak's ROW_ALT row and
  * appends its maps (pad[1] GALLERY_PAK_MARK: upload_texture reads them from gallery.pak); model_row then serves the cyborg tag from it. Not in the
@@ -49917,14 +50053,7 @@ static uint32_t firefight_music_tag(void) {
 static unsigned firefight_resolve(int side, unsigned groups) {
     unsigned defs = 0;
     uint32_t *table = NULL, mcount = 0;
-    FILE *f = fopen(map_file("models.pak"), "rb");
-    uint32_t head[2];
-    if (f && read_at(f, 0, head, 8) && !memcmp(head, "DCMP", 4) && head[1] <= 1024 && head[1]) {
-        mcount = head[1];
-        table = malloc((size_t)mcount * 12 + 4);
-        if (table && !read_at(f, 8, table, (size_t)mcount * 12)) { free(table); table = NULL; }
-    }
-    if (f) fclose(f);
+    table = models_pak_table(&mcount);
     memset(&ff_ros, 0, sizeof(ff_ros));
     int infection = 0;
     for (int g = 0; g < FF_GROUPS; g++) {
@@ -51684,6 +51813,7 @@ static void mp_level_sounds_load(void) {
     mp_rumble_said = 0;   /* one RUMBLE row a match */
 #endif
     for (int k = 0; k < MP_SOUND_COUNT; k++) r->sound_tag[k] = UINT32_MAX;
+    mp_tele_fx_n = 0; mp_lift_chan = -1; mp_lift_entry = UINT32_MAX; mp_lift_said = 0; mp_lift_in = mp_lift_cue = 0;   /* #499: the lifts' hum and the pads' flash start clean */
     const uint32_t matg = named_tag("gtam", "globals\\globals");
     asset_pak pak;
     unsigned found = 0;
@@ -51702,7 +51832,7 @@ static void mp_level_sounds_load(void) {
     sfx_voice_reserve();   /* #427: the announcer's channel first (before the vehicle loops / one-shots can use every channel) */
     static const int resident[] = { MP_SOUND_COUNTDOWN_FOR_RESPAWN, MP_SOUND_PLAYER_RESPAWN, MP_SOUND_TELEPORTER_ACTIVATE };
     unsigned bad = 0;
-    for (unsigned k = 0; k < (r->tele_n ? 3u : 2u); k++) {   /* F15.tele: teleporter_activate only on a map with teleporters */
+    for (unsigned k = 0; k < (r->tele_n || mp_lift_n ? 3u : 2u); k++) {   /* F15.tele: teleporter_activate only on a map with teleporters; #499 also on a map with lifts (the entry cue, +7,536 B AICA, Lead 2026-12-03 A) */
         const uint32_t t = r->sound_tag[resident[k]];
         if (t == UINT32_MAX) { bad++; continue; }
         preload_sound(t);
@@ -52613,6 +52743,63 @@ static void mp_ceil_draw(void) {
 }
 #endif
 
+/* #499 / F15.tele: a sound at a world point as the match's bots' voices are heard (mp_deathvox_play): the listener's ears, the volume by distance (aivox_volume), the pan. Not resident / out of earshot: nothing. */
+static void mp_pos_play(uint32_t tag, const float at[3], aivox_listener_t *ears, float d) {
+    if (tag == UINT32_MAX) return;
+    const int volume = (int)(255.0f * aivox_volume(d) + 0.5f);
+    if (volume < 3) return;
+    sfx_play(tag, volume, mp_dv_pan(at, ears, d));
+}
+static void mp_pos_cue(mp_run_t *r, const float at[3]) {   /* teleporter_activate at a pad, for any jumper: CE plays it to the jumper only (departure, her ask) */
+    aivox_listener_t ears;
+    memcpy(ears.eye, cam, 12); memcpy(ears.right, aim_right, 12); memcpy(ears.forward, aim_fwd, 12);
+    mp_pos_play(r->sound_tag[MP_SOUND_TELEPORTER_ACTIVATE], at, &ears, shz_vec3_distance(shz_vec3_init(cam[0], cam[1], cam[2]), shz_vec3_init(at[0], at[1], at[2])));
+}
+/* A jump's two ends: the sound at each (a jump of anyone but the human, whose own cue plays at once), the flash at each (everyone's). */
+static void mp_tele_cue(mp_run_t *r, int p, const float from[3], const float to[3]) {
+    if (p != 0) { mp_pos_cue(r, from); mp_pos_cue(r, to); }
+    memcpy(mp_tele_fx[mp_tele_fx_n % MP_TELE_FX].pos, from, 12); mp_tele_fx[mp_tele_fx_n++ % MP_TELE_FX].tick = gameplay.tick;
+    memcpy(mp_tele_fx[mp_tele_fx_n % MP_TELE_FX].pos, to, 12); mp_tele_fx[mp_tele_fx_n++ % MP_TELE_FX].tick = gameplay.tick;
+}
+/* The lifts' hum, once a game tick: the plasma rifle's charge loop (the resident wpncharge block, pitched down x0.65 so it is no gun), one AICA loop, its volume by the distance to the nearest lift column and
+ * its pan from the nearest point. Out of earshot the loop stops. The match's row says the pad count once and the hum's failure once (not resident / no channel). */
+#define MP_LIFT_HEAR 24.0f
+#define MP_LIFT_PITCH 166   /* 256 x 0.65 */
+static void mp_lift_hum_tick(mp_run_t *r) {
+    if (!mp_lift_n) return;
+    if (mp_lift_cue) { mp_lift_cue = 0; mp_level_sound(r, MP_SOUND_TELEPORTER_ACTIVATE); }   /* the human stepped into a column: the teleporter's cue, 2D as CE plays it for a jumper */
+    if (!mp_lift_said) {
+        sfx_block_t b;
+        if (sfx_block_find("wpncharge", &b) >= 0 && b.loop && b.count == 1) mp_lift_entry = b.first;
+        mp_lift_said = 1;
+        printf("MP lifts: %u pads, hum %s\n", mp_lift_n, mp_lift_entry == UINT32_MAX ? "no block (silent)" : "loop found");
+    }
+    if (mp_lift_entry == UINT32_MAX) return;
+    float best = MP_LIFT_HEAR * MP_LIFT_HEAR, at[3] = { 0.0f, 0.0f, 0.0f };
+    for (unsigned i = 0; i < mp_lift_n; i++) {   /* the nearest point of any column (the segment foot .. head) to the ears */
+        float foot[3], up[3];
+        mp_lift_column(&mp_lift_rows[i], foot, up);
+        const shz_vec3_t f = shz_vec3_init(foot[0], foot[1], foot[2]), u = shz_vec3_init(up[0], up[1], up[2]), d = shz_vec3_sub(shz_vec3_init(cam[0], cam[1], cam[2]), f);
+        const float len2 = shz_vec3_dot(u, u), s = len2 > 1.0e-8f ? shz_clampf(shz_divf(shz_vec3_dot(d, u), len2), 0.0f, 1.0f) : 0.0f;
+        const shz_vec3_t p = shz_vec3_add(f, shz_vec3_scale(u, s));
+        const float d2 = shz_vec3_distance_sqr(p, shz_vec3_init(cam[0], cam[1], cam[2]));
+        if (d2 < best) { best = d2; at[0] = p.x; at[1] = p.y; at[2] = p.z; }
+    }
+    int vol = 0;
+    float dist = shz_sqrtf(best);
+    if (dist < MP_LIFT_HEAR) { const float k = 1.0f - dist * (1.0f / MP_LIFT_HEAR); vol = (int)(190.0f * k * k); }
+    if (mp_lift_chan >= 0 && !sfx_loop_playing(mp_lift_chan, mp_lift_entry)) mp_lift_chan = -1;   /* a pause or a scene change took it */
+    if (vol < 6) { if (mp_lift_chan >= 0) { sfx_loop_stop(mp_lift_chan); mp_lift_chan = -1; } return; }
+    aivox_listener_t ears;
+    memcpy(ears.eye, cam, 12); memcpy(ears.right, aim_right, 12); memcpy(ears.forward, aim_fwd, 12);
+    const int pan = mp_dv_pan(at, &ears, dist);
+    if (mp_lift_chan < 0) {
+        mp_lift_chan = sfx_loop_start(mp_lift_entry, vol, pan);
+        if (mp_lift_chan < 0 && mp_lift_said < 2) { mp_lift_said = 2; printf("MP lifts: the hum did not start (not resident or no loop slot)\n"); }
+    } else sfx_loop_set(mp_lift_chan, vol, pan);
+    if (mp_lift_chan >= 0) sfx_loop_set_pitch(mp_lift_chan, MP_LIFT_PITCH);
+}
+
 /* ---- F15.tele: the teleporters (OpenCE game/game_engine.c:4502-4709 game_engine_update_teleporter, every player every tick, :4833) ----
  * A player whose feet come within 0.5 wu of a 'teleport from' flag (find_netgame_flags :5469, the first in flag order) goes to the first 'teleport to' flag of the
  * same team index (mp_netgame_teleport_to), its heading turned by the two flags' facings; teleporter_index (the source flag at the landing, if any) keeps it from
@@ -52681,6 +52868,7 @@ static void mp_level_teleport(mp_run_t *r) {
             continue;
         }
         const float turn = dst->facing - src->facing;
+        mp_tele_cue(r, p, src->pos, dst->pos);   /* #499 / F15.tele: the pads' flash for everyone, the sound at both ends for every jumper but the human (his own cue is below) */
         if (p == 0) {
             mp_level_sound(r, MP_SOUND_TELEPORTER_ACTIVATE);
             r->tele_flash_tick = gameplay.tick ? gameplay.tick : 1u;
@@ -52845,17 +53033,61 @@ static void mp_markers_draw(void) {
     mpm_draw(gallery_mw(), mpm_tri, NULL, &v, pl, n, 0, var->teams && var->friendly_navpoints, names, teams, text, range, mp_names_seen, pl);   /* game_engine.c:5376-5383 */
     mpm_draw_target(gallery_mw(), &mp_target, pl, n);
     mw_mp_saira = 0;
-    /* F15.mode9: where to go. ADAPT (VRAM 0): a flat triangle, as the teammate's, for OpenCE's nav icons: crown_blue at the hill (goal_matches_player: not on it, z + 0.63), flag_blue at the next Race flag */
-    float goal[3]; int want = 0;
-    if (var->mode == MP_MODE_KING) want = mp_king_nav(&mp_run->mode_st.king, 0, goal);
-    else if (var->mode == MP_MODE_RACE) {
-        const int s = mp_race_next_slot(&mp_run->mode_st.race, 0);
-        if (s >= 0 && mp_run->mode_st.race.laps[0] < var->score_to_win) { memcpy(goal, mp_race_slot_pos(&mp_run->mode_st.race, &mp_run->ng, s), 12); goal[2] += 1.0f; want = 1; }
+}
+
+/* F15.mode9 goal waypoints (Lead call, EXECUTIVEACTIONS 2026-12-03: match OpenCE; this replaces the flat gold triangle): the goals go into the HUD frame's nav points and the campaign's own
+ * renderer draws them (hud_nav_render: the blue hud_waypoints sprite, scale 0.5-1.5 within 15 wu, the distance in metres on screen only, the off-screen arrow, the occluded sprite). 0 KB new:
+ * the hud_waypoints sheet is one of the HUD's own sprite sheets. Icons by exact name (hud_nav_points.c:225-251): OpenCE asks only the _blue names (game_engine_ctf.c:767-781, oddball.c:843 / :959,
+ * king.c:878 / :895, race.c:1513), so one colour: flag_blue (CTF flag, Race next flag), ball_blue, target_blue (a carried "it"), crown_blue, and the carrier's "default" at his capture point.
+ * Drawn only when the variant's goal radar is the nav point (game_engine.c:5959-5985); the goal stands 0.63 over its position (game_engine_set_goal_position :7285-7303); who sees which goal is
+ * goal_matches_player (:3449-3475), in the pure helpers (mp_ctf_nav_flag / _capture, mp_oddball_nav, mp_king_nav, mp_race_next_slot). The line of sight to the goal (hud_nav_points.c :639-672, a hit = the occluded sprite) is asked every frame, as OpenCE and the
+ * campaign's nav points do (at most 4 traces; no cache, so no departure). Dead: no nav points (hud.c:1507-1514). */
+enum { MPN_DEFAULT, MPN_FLAG, MPN_BALL, MPN_CROWN, MPN_TARGET, MPN_KINDS };
+static void mp_goals_nav(hud_frame_t *f) {
+    static const char *const names[MPN_KINDS] = { "default", "flag_blue", "ball_blue", "crown_blue", "target_blue" };
+    static int8_t arrow[MPN_KINDS];
+    static uint8_t ready;
+    const mp_run_t *r = mp_run;
+    if (!r || r->match.game.over || gameplay.player.dead || r->match.game.v.goal_radar != MP_RADAR_NAV_POINT) return;
+    if (!ready) {
+        for (int k = 0; k < MPN_KINDS; k++) arrow[k] = (int8_t)hud_game_nav_arrow(names[k]);
+        printf("MP goals: nav arrows default %d flag %d ball %d crown %d target %d (-1 = not in the HUD tag)\n", arrow[0], arrow[1], arrow[2], arrow[3], arrow[4]);
+        ready = 1;
     }
-    fft_point_t at;
-    if (want && fft_project(&v, goal, &at) && fft_on_screen(&at)) {
-        const float x[3] = { at.x - MPM_TRI_W, at.x + MPM_TRI_W, at.x }, y[3] = { at.y - MPM_TRI_H * 2.0f, at.y - MPM_TRI_H * 2.0f, at.y };
-        mpm_tri(NULL, x, y, 0xffffd020u);
+    const mp_game_t *g = &r->match.game;
+    float at[3];
+    int kind[HUD_MAX_NAV], n = 0;
+    float where[HUD_MAX_NAV][3];
+#define MPN_ADD(k, dz) do { if (n < HUD_MAX_NAV && arrow[k] >= 0) { kind[n] = (k); memcpy(where[n], at, sizeof at); where[n][2] += (dz); n++; } } while (0)
+    switch (g->v.mode) {
+    case MP_MODE_KING: if (mp_king_nav(&r->mode_st.king, 0, at)) MPN_ADD(MPN_CROWN, 0.0f); break;   /* the helper stands it 0.63 up */
+    case MP_MODE_RACE: {
+        const int s = mp_race_next_slot(&r->mode_st.race, 0);
+        if (s >= 0 && r->mode_st.race.laps[0] < g->v.score_to_win) { memcpy(at, mp_race_slot_pos(&r->mode_st.race, &r->ng, s), sizeof at); MPN_ADD(MPN_FLAG, 0.63f); }
+        break;
+    }
+    case MP_MODE_CTF:
+        for (int t = 0; t < 2; t++) if (mp_ctf_nav_flag(&r->mode_st.ctf, g, 0, t, at)) MPN_ADD(MPN_FLAG, 0.63f);
+        if (mp_ctf_nav_capture(&r->mode_st.ctf, g, 0, at)) MPN_ADD(MPN_DEFAULT, 0.63f);
+        break;
+    case MP_MODE_ODDBALL: {
+        const mp_oddball_t *o = &r->mode_st.oddball;
+        float pos[MP_MAX_PLAYERS][3];   /* a carried "it" stands on its carrier: types 1 and 2 */
+        if (o->type != MP_BALL_NORMAL)
+            for (int p = 1; p < g->count && p < MP_MAX_PLAYERS; p++) { const int s = mp_level_bot_slot(p); if (s >= 0) memcpy(pos[p], gameplay.actors[s].pos, sizeof pos[p]); else memset(pos[p], 0, sizeof pos[p]); }
+        for (int b = 0; b < o->ball_count; b++) if (mp_oddball_nav(o, 0, b, (const float (*)[3])pos, at)) MPN_ADD(o->type == MP_BALL_NORMAL ? MPN_BALL : MPN_TARGET, 0.63f);
+        break;
+    }
+    default: break;
+    }
+#undef MPN_ADD
+    if (!n) return;
+    for (int i = 0; i < n; i++) {
+        hud_nav_point_t *np = &f->nav[f->nav_count++];
+        coll_trace_t los;
+        memcpy(np->pos, where[i], sizeof np->pos);
+        np->arrow = arrow[kind[i]];
+        np->occluded = coll_trace(cam, where[i], 0.0f, &los) && los.fraction < 0.995f;
     }
 }
 
@@ -54131,6 +54363,7 @@ static void mp_level_step(mp_run_t *r) {
     mp_level_bodies(r);
     mp_target_step(r);   /* F15.names: the crosshair's name, a tick at a time (game_engine.c:8531-8547) */
     mp_level_teleport(r);   /* game_engine_update: game_engine_update_teleporter per player, before the respawns' spawn test reads the bodies */
+    mp_lift_hum_tick(r);    /* #499: the lifts' hum, by the distance to the nearest column; the human's entry cue */
     float pos[MP_MAX_PLAYERS][3];
     uint8_t alive[MP_MAX_PLAYERS];
     for (int p = 0; p < MP_MAX_PLAYERS; p++) { memcpy(pos[p], r->body[p].pos, 12); alive[p] = r->body[p].alive; }

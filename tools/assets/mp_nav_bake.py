@@ -845,7 +845,9 @@ def map_paths(name, root=None, arena=None):
     root = Path(root or Path(__file__).resolve().parents[2] / "assets_build")
     base = root / name
     if arena:
-        return root / "h2" / arena / f"{arena}.dcc", base / f"mpgame_{arena}.bin", base / f"mpnav_{arena}.bin"
+        import mp_maps
+        stem = arena + (".objects" if arena in mp_maps.MP_H2_OBJECTS else "")   # the collision the match stages (build_map.stage_mp_hosted): the objects variant's solids are in the nav too
+        return root / "h2" / arena / f"{stem}.dcc", base / f"mpgame_{arena}.bin", base / f"mpnav_{arena}.bin"
     import mp_maps
     hosted = {h2 for h2, host in mp_maps.MP_H2_HOSTED.items() if host == name}   # the staged Halo 2 arenas' collision sits beside the host's own (midship.dcc in hangemhigh/bsp)
     dccs = sorted(p for p in (base / "bsp").glob("*.dcc") if p.stem not in hosted)

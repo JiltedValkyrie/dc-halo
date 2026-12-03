@@ -142,6 +142,8 @@ class ConvertTests(unittest.TestCase):
                     out = Path(argv[argv.index("--out") + 1])
                     out.mkdir(parents=True, exist_ok=True)
                     (out / (argv[2][:-4] + ".dcb")).write_bytes(b"x")
+                    if "--objects" in argv:
+                        (out / (argv[2][:-4] + ".objects.dcb")).write_bytes(b"x")
                     (out / (argv[2][:-4] + ".h2b.json")).write_bytes(b"{}")
                 else:
                     out = Path(argv[argv.index("--output") + 1])
@@ -156,6 +158,7 @@ class ConvertTests(unittest.TestCase):
         arenas = [c[0] for c in self.calls[:4]]
         self.assertEqual([a[2] for a in arenas], [n + ".map" for n in hm.ARENAS])
         self.assertEqual(arenas[0][3:], ["--out", str(self.assets / "h2" / "lockout")])   # docs/archive/multiplayer/H2B_WAR_GAMES.md: map + --out, plain level
+        self.assertEqual(arenas[2][3:], ["--out", str(self.assets / "h2" / "midship"), "--objects"])   # #499: Midship (mp_maps.MP_H2_OBJECTS) also as the objects variant
         self.assertEqual(self.calls[4][0][2:], ["--output", str(self.assets / "menu")])
         self.assertTrue(self.calls[5][0][1].endswith("extract-h2-music.py") and self.calls[5][0][2:] == ["--output", str(self.assets / "menu")])
         self.assertTrue(all(str(self.maps) in c[1]["DCE_H2_MAPS"] for c in self.calls))
@@ -170,8 +173,18 @@ class ConvertTests(unittest.TestCase):
         (self.assets / "h2" / "midship").mkdir(parents=True)
         (self.assets / "h2" / "midship" / "midship.dcb").write_bytes(b"mine")
         (self.assets / "h2" / "midship" / "midship.h2b.json").write_bytes(b"{}")
+        (self.assets / "h2" / "midship" / "midship.objects.dcb").write_bytes(b"mine too")
         self.assertNotIn("midship", hm.convert(self.assets, self.maps, run=self.fake()))
         self.assertEqual((self.assets / "h2" / "midship" / "midship.dcb").read_bytes(), b"mine")
+
+    def test_a_plain_midship_is_converted_again_for_its_objects(self):
+        """#499: a tree converted before Midship staged its placed objects has the report but no .objects.dcb: made again."""
+        (self.assets / "h2" / "midship").mkdir(parents=True)
+        (self.assets / "h2" / "midship" / "midship.dcb").write_bytes(b"plain")
+        (self.assets / "h2" / "midship" / "midship.h2b.json").write_bytes(b"{}")
+        made = hm.convert(self.assets, self.maps, run=self.fake())
+        self.assertIn("midship", made)
+        self.assertTrue((self.assets / "h2" / "midship" / "midship.objects.dcb").is_file())
 
     def test_a_failed_or_empty_conversion_stops_naming_the_step(self):
         for kwargs in ({"code": 3}, {"make": False}):
