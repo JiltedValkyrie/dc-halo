@@ -250,7 +250,7 @@ class BeamCore194c(unittest.TestCase):   # #194c (her b5 order 2026-11-09; Gouac
         self.assertIn("shz_fminf(BEAM_FLARE_PX, BEAM_FLARE_MAX_PX) * rscale", self.core)   # the tip glow, always on (OpenCE attachment, no function)
         self.assertLess(self.core.index("BEAM_FLARE_PX, BEAM_FLARE_MAX_PX"), self.core.index("if (k <= 0.0f ||"))   # drawn before the shot's early out
         self.assertIn("#define BEAM_HOLD_S 0.2f", self.t)   # full 0.2 s, then the 1.5 s fade
-        self.assertIn("coll_trace_vision(hot, view_eye, &ray)", self.core)   # #218 drive from the always-on tip glow
+        self.assertNotIn("coll_trace_vision(", self.core)   # bb5caa1b (B): the #218 expo drive (one ray, hotspot to eye) is gone with SH4DER EYE; the tip glow is drawn with no ray
         self.assertIn("#define BEAM_HALO_MAX_PX 46.0f", self.t)   # Gouache: no white-out cone near the camera
         self.assertIn("shz_clampf(BEAM_HALO_HALF_WU * px_wu * h.inv, BEAM_HALO_MIN_PX * rscale, hmax)", self.t)
         self.assertIn("if (verts_left <= 52 ||", self.core)   # column 8 + head 8 at most
