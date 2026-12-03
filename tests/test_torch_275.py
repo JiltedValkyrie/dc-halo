@@ -62,8 +62,8 @@ class TorchPins(unittest.TestCase):
         self.assertLess(text.index("static void torch_draw(void) {"), guard_end)
         call = text.index("    torch_draw();")
         self.assertIn("#if !DCE_MULTIPLAYER\n    torch_draw();", text)
-        self.assertLess(call, text.index("    expo_draw();   /* #218 EYE ADAPT"))
-        self.assertLess(text.index("expo_draw();   /* #218 EYE ADAPT"), text.index("#if SHADERS_TEST\n    ng_refused_line();"))
+        self.assertLess(call, text.index("    lh_frame_end();   /* #217"))
+        self.assertLess(text.index("    lh_frame_end();   /* #217"), text.index("    profile_overlay_draw();"))   # under the HUD (ng_refused_line left with (A))
 
     def test_torch_draw_uses_the_library_and_no_serial(self):
         text = read("src/level.c")

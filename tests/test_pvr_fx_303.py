@@ -1,4 +1,4 @@
-"""#303 step 2: the DEBUG > SH4DER rows (EYE, BLOOM, RAYS, BLOOM CURVE) and src/pvr_fx.c: wiring pins. The maths is the library's own tests (third_party/sh4der-core/test)."""
+"""#303 step 2: the DEBUG > SH4DER rows (BLOOM, RAYS, BLOOM CURVE; EYE, CA, TAA, FOCUS, CAVITY, THERMAL removed 2026-12-02, removal (B)) and src/pvr_fx.c: wiring pins. The maths is the library's own tests (third_party/sh4der-core/test)."""
 import unittest
 from pathlib import Path
 
@@ -26,7 +26,7 @@ class Ladder(unittest.TestCase):
         h, c = read("src/pvr_fx.h"), read("src/pvr_fx.c")
         for name in ("EYE", "BLOOM", "RAYS", "SHAFTS"):
             self.assertNotIn("SH4DER_FX_%s_LEVEL" % name, h + c)
-        for name in ("eye", "bloom", "rays", "shafts"):
+        for name in ("bloom", "rays", "shafts"):
             self.assertIn("sh4der_fx_%s_value(row_%s)" % (name, name), c)
 
 
@@ -34,19 +34,18 @@ class PvrFx(unittest.TestCase):
     def test_rows_are_off_and_release_forces_them_off(self):
         menu = read("src/menu.c")
         # her spec 2026-11-12: the strengths are her fixed values; a release image (or a value past its row) takes them, the dev-only effects stay 0 outside a dev image
-        self.assertIn("if (!menu_dev_image || v->fx_eye >= SH4DER_FX_EYE_STEPS || v->fx_bloom >= SH4DER_FX_BLOOM_STEPS", menu)
+        self.assertIn("if (!menu_dev_image || v->fx_bloom >= SH4DER_FX_BLOOM_STEPS", menu)
         self.assertIn("video_fx_values(v);   /* a release image, or a value past its row: her defaults */", menu)
-        self.assertIn("m->video.fx_taa = menu_dev_image && m->video.fx_taa < SH4DER_FX_TAA_STEPS ? m->video.fx_taa : 0;", menu)
         level = read("src/level.c")
-        self.assertIn("sh4der_fx_set(video ? video->fx_eye : 0, bloom_on ? video->fx_bloom : 0, rays_on ? video->fx_rays : 0,", level)   # EYE ADAPT, BLOOM, GODRAYS On run the value, else nothing
-        self.assertIn("if (video && menu_dev_image) { ca = video->fx_ca;", level)   # CA / TAA / FOCUS / CAVITY / THERMAL: dev images only
-        self.assertNotIn("fx_eye", read("src/settings.c"))   # never saved
+        self.assertIn("sh4der_fx_set(bloom_on ? video->fx_bloom : 0, rays_on ? video->fx_rays : 0,", level)   # BLOOM, GODRAYS On run the value, else nothing
+        for gone in ("fx_eye", "fx_ca", "fx_taa", "fx_focus", "fx_visor", "VROW_FX_AO", "sh4der_fx_composite", "torch_lit"):   # removal (B), 2026-12-02
+            for f in ("src/level.c", "src/menu.c", "src/menu.h", "src/menu_draw.c", "src/pvr_fx.c", "src/pvr_fx.h", "src/settings.c"):
+                self.assertNotIn(gone, read(f), (gone, f))
 
     def test_her_demo_presets(self):
         h = read("src/pvr_fx.h")
-        for name, steps, preset in (("EYE", 21, 5), ("BLOOM", 31, 20), ("RAYS", 41, 20), ("SHAFTS", 41, 10)):   # 0.05 per step (her 11-12 ask): the old maximums, every old stop reachable
+        for name, steps, preset in (("BLOOM", 31, 20), ("RAYS", 41, 20), ("SHAFTS", 41, 10)):   # 0.05 per step (her 11-12 ask): the old maximums, every old stop reachable
             self.assertIn("#define SH4DER_FX_%s_STEPS %d " % (name, steps), h)
-        self.assertIn("#define SH4DER_FX_EYE_DEFAULT_ON 5 ", h)        # EYE 0.25
         self.assertIn("#define SH4DER_FX_BLOOM_DEFAULT_ON 20", h)      # BLOOM 1.00
         self.assertIn("#define SH4DER_FX_RAYS_DEFAULT_ON 20", h)       # RAYS 1.00
         self.assertIn("(float)s / SH4DER_FX_STEP_DIV", h)
@@ -57,7 +56,7 @@ class PvrFx(unittest.TestCase):
 
     def test_frame_order_and_stamp_last(self):
         level = read("src/level.c")
-        frame = level[level.index("    expo_draw();   /* #218 EYE ADAPT: after the world's translucent list"):]
+        frame = level[level.index("    lh_frame_end();   /* #217: after the world's translucent list"):]
         self.assertLess(frame.index("sh4der_fx_hook();"), frame.index("firefight_draw(1);"))            # under the HUD
         self.assertGreater(level.index("sh4der_fx_stamp();"), level.index("crt_filter_draw(0.0f, 640.0f * hud_scale_x"))   # the stamp last, over everything
         self.assertEqual(level.count("sh4der_fx_forget();"), 2)                                          # both PVR restarts
@@ -68,33 +67,33 @@ class PvrFx(unittest.TestCase):
         self.assertIn("PVR_FX ?= $(if $(filter 1,$(SERIAL_VERBOSE)),1,2)", mk)   # two tiers (her 2026-11-12 spec): 1 dev (PARITYTEST), 2 the release subset
         self.assertIn("MATHFLAGS += -DDCE_PVR_FX=$(PVR_FX)", mk)
         self.assertIn("ifeq ($(PVR_FX),2)", mk)
-        self.assertIn("build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_lens.o", mk)   # the subset objects; ca / focus / visor only in the dev list below
+        self.assertEqual(mk.count("OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_lens.o"), 2)   # both tiers the same four objects (CA, FOCUS, VISOR left, removal (B))
         self.assertIn("ifeq ($(PVR_FX),1)", mk)
-        self.assertIn("build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_ca.o build/sh4der_lens.o build/sh4der_focus.o build/sh4der_visor.o", mk)
-        self.assertIn("filter-out build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_shafts.o build/mp/sh4der_ca.o build/mp/sh4der_lens.o build/mp/sh4der_focus.o build/mp/sh4der_visor.o build/mp/pvr_fx.o", read("mk/mp.mk"))
+        self.assertNotIn("sh4der_ca.o", mk)
+        self.assertIn("filter-out build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_shafts.o build/mp/sh4der_lens.o build/mp/pvr_fx.o", read("mk/mp.mk"))
         h = read("src/pvr_fx.h")
         self.assertIn("#if DCE_PVR_FX >= 1 && !DCE_MULTIPLAYER", h)
         self.assertIn("#define PVR_FX_SUBSET 1", h)
         self.assertIn("#if DCE_PVR_FX == 1 && !DCE_MULTIPLAYER", h)
         self.assertIn("#define PVR_FX_LIVE 1", h)
         self.assertIn("#define SH4DER_FX_VRAM_MARGIN_KB 48", h)   # #336: size + 32 KB + the lazy bytes still to come (tests/test_336_fx_gate.py), not a fixed 448 KB
-        for f in ("src/level.c", "src/main.c", "src/menu.c", "src/menu_draw.c", "src/menu.h", "src/pvr_fx.c"):
+        for f in ("src/menu.c", "src/menu_draw.c", "src/menu.h"):   # the DEBUG rows; level.c / pvr_fx.c have no dev-only part since removal (B)
             self.assertIn("PVR_FX_LIVE", read(f), f)
         lv = read("src/level.c")
         self.assertNotIn("#if !DCE_MULTIPLAYER"+chr(10)+"    sh4der_fx", lv)       # every hook is behind PVR_FX_LIVE
         self.assertIn("PVR_FX_ROW_ENUM", read("src/menu.h"))              # no row ids in a release switch (no -Wswitch)
 
-    def test_release_subset_and_vram_gate(self):   # release tier: BLOOM, RAYS, EYE, VIGNETTE, GRAIN, SH4FTS only; the dev parts and the objects stay out; every texture is gated by the reserve
+    def test_release_subset_and_vram_gate(self):   # release tier: BLOOM, RAYS, VIGNETTE, GRAIN, SH4FTS; every texture is gated by the reserve
         c = read("src/pvr_fx.c")
         self.assertTrue(c.index("#if PVR_FX_SUBSET") < c.index("#include <kos.h>"))
         self.assertIn("#endif /* PVR_FX_SUBSET */", c)
         for need in ("static int vram_fits(unsigned kb) {", "vram_fits(17)", "vram_fits(16)", "vram_fits(8)"):
             self.assertIn(need, c)
-        live = c.index("#if PVR_FX_LIVE   /* the dev tier only: FOCUS, AO, VISOR")
-        for dev in ("static sh4der_ca_gpu_t ca_gpu;", "static sh4der_focus_gpu_t focus_gpu;", "static sh4der_visor_gpu_t visor_gpu;", "static void ca_setup(", "int sh4der_fx_composite(void) {"):
-            self.assertGreater(c.index(dev), live, dev)   # CA, TAA, FOCUS, AO, VISOR sit in the dev tier's blocks
-        head = c[:c.index("#define FX_LOOK_Z")]
-        self.assertEqual(head.count("#if PVR_FX_LIVE"), 2)   # sh4der_ca / focus / visor / ao includes, and sh4der_taa.h
+        self.assertNotIn("PVR_FX_LIVE", c)   # removal (B): no dev-only effect left in pvr_fx.c
+        for gone in ("sh4der_ca.h", "sh4der_focus.h", "sh4der_visor.h", "sh4der_ao.h", "sh4der_taa.h", "sh4der_look_eye_step", "fade_layer"):
+            self.assertNotIn(gone, c, gone)
+        self.assertIn("sh4der_frame_next(&s->hist, 1.0f, 0.0f, drawn);", c)   # the gain stays 1.0: the bloom looks as with EYE OFF
+        self.assertIn("s->bloom_now = SH4DER_GLOW_STRENGTH * sh4der_fx_bloom_value(row_bloom);", c)
 
     def test_every_object_depends_on_the_pvr_fx_stamp(self):
         # PVR_FX changes the video_t / menu_t layout (menu.h fx_ fields): a PARITYTEST then TESTER build in ONE build/ dir (the image build does not clean per image)
@@ -117,7 +116,7 @@ class PvrFx(unittest.TestCase):
         self.assertIn("the frame read is black (an emulator?)", c)           # #277: idle, one row
         self.assertIn("SH4DER FX: BLOOM / RAYS need 17 + %u KB over the lazy %lu KB, %lu KB free: idle, asks again", c)   # refused: one row, idle
         self.assertIn("if (fx->bloom_ok || !fx_retry(&bloom_at)) return;", c)    # #336: asks again every SH4DER_FX_RETRY_MS
-        self.assertIn("const int eye_on = row_eye && !s->dead && !torch_lit;", c)   # the torch lit: the eye holds
+        self.assertIn("if (sum < (SH4DER_FRAME_GRID_X * SH4DER_FRAME_GRID_Y) / 8u) {", c)   # the black-frame guard stays (the luma sum, no histogram)
 
     def test_sh4fts(self):
         c = read("src/pvr_fx.c")
@@ -128,22 +127,6 @@ class PvrFx(unittest.TestCase):
         self.assertIn("const float toward = sun_share > 0.0f && !s->dead ?", c)         # no light in view / a black read: no cast
         level = read("src/level.c")
         self.assertIn("facing = z;", level)
-
-    def test_ca_and_taa(self):
-        h = read("src/pvr_fx.h")
-        self.assertIn("SH4DER_FX_CA_LEVEL[SH4DER_FX_CA_STEPS] = { 0.0f, 1.00f, 2.00f, 4.00f }", h)      # CA 1.00
-        self.assertIn("SH4DER_FX_TAA_LEVEL[SH4DER_FX_TAA_STEPS] = { 0.0f, 0.90f, 0.60f, 0.30f }", h)    # TAA 0.90
-        c = read("src/pvr_fx.c")
-        self.assertIn("const int taa_ok = row_taa && half && allowed;", c)                              # TAA locked off unless 320 x 240
-        self.assertIn("CA: needs %u KB more VRAM (%u frame texture(s) at %s)", c)           # her fail path: silent, one row
-        self.assertIn("if (half == ca_bad_half && n == ca_bad_n) return;", c)                           # not tried again until the request changes
-        self.assertIn("#define FX_TAA_MOVING 0.30f", c)                                                  # still 68 %, moving 30 %
-        level = read("src/level.c")
-        self.assertIn("!screen_wide && !screen_fsaa && crt_filter_mode() != 3 && fx_gallery_off()", level)    # no wide, no AA 2X, no REC ROOM (the one stride register)
-        self.assertIn("static int fx_gallery_off(void) { return !gallery_on; }", level)   # the gallery flag is read in this helper, not in render_world (test_gallery)
-        self.assertIn("PROFILE_JOB(FP_PRESENT, sh4der_fx_scene_begin());", level)
-        self.assertEqual(level.count("sh4der_fx_composite()"), 2)                                       # the split before the effects, and the never-left-in-the-texture guard
-        self.assertIn("-yaw, pitch, focal * rscale", level)                                             # this game's yaw grows turning left
 
     def test_box_and_passes(self):   # #132: the BOX clip, RAY COPIES and GLOW PASSES (stored inverted: 0 = the old 6 copies / 3 passes)
         h = read("src/pvr_fx.h")
@@ -158,24 +141,18 @@ class PvrFx(unittest.TestCase):
         self.assertIn("clip.cmd = PVR_CMD_USERCLIP;", c)
         self.assertIn("(mode << 16)", c)
         self.assertIn("sh4der_fx_copies(row_copies)", c)
-        self.assertIn("{ VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO },", read("src/menu.c"))
-        self.assertIn("#define PVR_FX_BUMP_COUNTS 11, 7,", read("src/menu.c"))   # #333 LENS + VIGNETTE MESH
+        self.assertIn("{ VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO },", read("src/menu.c"))
+        self.assertIn("#define PVR_FX_BUMP_COUNTS 8, 4,", read("src/menu.c"))   # SH4DER 8, LENS 4 (removal (B))
         self.assertIn("#define SH4DER_FX_EDGE_STEPS 7", h)   # BOX EDGE: HARD, then 0.05 .. 0.30 of the box
         self.assertIn("static void feather_layer(", c)       # the glow and the rays as a grid that fades to 0 over the edge inside the box
         self.assertIn("box_clip(sh, 1, w, h, 1);", c)         # SH4FTS: the hard tile edge only
 
-    def test_lens_page(self):
+    def test_lens_page(self):   # LENS tab since removal (B): FRAME READ, the two FOG rows, VIGNETTE MESH; VIGNETTE and GRAIN are CAMERA rows
         c = read("src/pvr_fx.c")
-        self.assertIn("want_lens(row_vig, row_grain, row_focus && full_mode, row_ao, row_visor && full_mode);", c)   # focus and visor: the library's 640 x 480 pixels only
-        self.assertIn("sh4der_shafts_draw(&ao_gpu, 0.5f, 0.5f, 1.0f, w, h, FX_AO_Z);", c)                           # the cavity map = the shafts mesh at scale 1
-        self.assertIn("sh4der_focus_mask_default(&mask,", c)
-        self.assertIn("sh4der_visor_thermal_grid(visor_lut, s->raw, visor_buf);", c)
-        for need in ("GRAIN needs 8 + %u KB over the lazy", "FOCUS needs 16 KB of VRAM and 16 KB of RAM", "AO needs 16 KB of VRAM and 40 KB of RAM", "VISOR needs about 20 KB of VRAM"):
-            self.assertIn(need, c)   # each part: one row, idle
-        menu = read("src/menu.c")
-        self.assertIn("{ VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH },", menu)   # #333
-        self.assertIn("m->video.fx_focus = menu_dev_image && m->video.fx_focus < SH4DER_FX_FOCUS_STEPS ? m->video.fx_focus : 0;", menu)
-        self.assertIn("sh4der_fx_set_lens(", read("src/level.c"))
+        self.assertIn("want_lens(row_vig, row_grain);", c)
+        self.assertIn("GRAIN needs 8 + %u KB over the lazy", c)   # one row, idle
+        self.assertIn("    { VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH },", read("src/menu.c"))   # #333
+        self.assertIn("sh4der_fx_set_lens(video ? video->fx_vig : 0, video ? video->fx_grain : 0);", read("src/level.c"))
 
     def test_fill_merge(self):   # Senior #303: the halo packed and the rays merged into layers of at most 1.0 (same light, fewer full-screen layers), the glow's second read only for the glow
         c = read("src/pvr_fx.c")
@@ -207,7 +184,7 @@ class PvrFx(unittest.TestCase):
 
     def test_notes_are_short(self):
         draw = read("src/menu_draw.c")
-        for note in ("The picture adapts to bright and dark. Not saved.", "Glow round bright spots. Uses 17 KB. Not saved.", "Sun streaks. Needs the glow's 17 KB. Not saved.", "How the glow starts: straight or squared. Not saved.", "Dark shapes cast shade from the sun. Uses 16 KB. Not saved.", "Colour split at the edges. Needs 160-640 KB. Not saved.", "Smooths edges over frames. 320x240 only, 320 KB.", "Darker corners of the picture.", "Fine film grain over the picture.", "Glow round bright spots.", "Streaks of light from the sun.", "Darker creases where light turns. Uses 16 KB. Not saved.", "Heat-camera colours. 640x480 only. Not saved.", "Blur round a sharp area. 640x480 only. Not saved."):
+        for note in ("Glow round bright spots. Uses 17 KB. Not saved.", "Sun streaks. Needs the glow's 17 KB. Not saved.", "How the glow starts: straight or squared. Not saved.", "Dark shapes cast shade from the sun. Uses 16 KB. Not saved.", "Darker corners of the picture.", "Fine film grain over the picture.", "Glow round bright spots.", "Streaks of light from the sun."):
             self.assertIn(note, draw)
             self.assertLess(len(note), 60)
 

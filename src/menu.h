@@ -1,7 +1,7 @@
 #ifndef DCE_MENU_H
 #include "pvr_fx.h"   /* #303: PVR_FX_LIVE, the build switch (plain header) */
 #if PVR_FX_LIVE
-#define PVR_FX_ROW_ENUM , VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH, VROW_NM_RANGE, VROW_NM_AREA, VROW_NM_FADE, VROW_NM_LOAD, VROW_NM_MULTI
+#define PVR_FX_ROW_ENUM , VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH, VROW_NM_RANGE, VROW_NM_AREA, VROW_NM_FADE, VROW_NM_LOAD, VROW_NM_MULTI
 #else
 #define PVR_FX_ROW_ENUM
 #endif
@@ -167,15 +167,14 @@ typedef struct {
                             * no preset sets it and changing it never reads CUSTOM. HALOCFG bytes 361-362 (step + 10, optional, no version step; a save without them: neutral). Both ELFs; level.c video_grade_draw */
 #if PVR_FX_SUBSET
     int8_t fx_bloom_on, fx_rays_on;   /* (last) her spec 2026-11-12: EFFECTS BLOOM / GODRAYS On / Off, QUALITY knobs (OFF on Performance; -1 = a save without them takes the preset's, settings_unpack). The strengths below are the debug values behind them */
-    uint8_t fx_eye, fx_bloom, fx_rays, fx_curve, fx_shafts;
+    uint8_t fx_bloom, fx_rays, fx_curve, fx_shafts;
     uint8_t fx_box, fx_edge, fx_copies, fx_halo, fx_read;   /* (last) #132 DEBUG > SH4DER BOX (0 OFF, 1..15 = size 0.30..1.00), RAY COPIES and GLOW PASSES (stored inverted: 0 = the old 6 copies / 3 passes, so a zeroed video_t keeps the old picture); this session only */
     int8_t fx_normal, fx_diffraction;   /* (last, her spec 2026-11-20) EFFECTS NORMAL MAPS (the torch bump pass, F-TORCH-BUMP-B40: b40 only) and DIFFRACTION (the SH4FTS pass 0.65, only with GODRAYS): 1 ON, 0 OFF, VIDEO_EYE_ANY = a save without the bits takes the preset's. HALOCFG byte 363 bits 4-5 */
     uint8_t fx_vig, fx_grain;   /* CAMERA VIGNETTE / GRAIN: player rows, both ON by default (VIGNETTE #333, GRAIN her order 2026-11-15), held OFF on Performance (#311), HALOCFG byte 363 */
 #endif
 #if PVR_FX_LIVE
-    uint8_t fx_ca, fx_taa;
     uint8_t fx_fog_colour, fx_fog_dist;   /* (last) #312 DEBUG > LENS FOG COLOUR (0 DEFAULT, 1 TAG, 2 BLACK, 3..5 GREY 12 / 25 / 50 %) and FOG DISTANCE (0 = 90 % of the far clip, then 100, 80, 70, 60, 50 %): dev images, this session only */
-    uint8_t fx_focus, fx_ao, fx_visor;   /* (last) #303 DEBUG > LENS: VIGNETTE, GRAIN, FOCUS (0 OFF, 1 DISC, 2 BAND, 3 RECT), AO, VISOR (thermal): same rules as the SH4DER rows */   /* (last) #303 DEBUG > SH4DER EYE / BLOOM / RAYS / CURVE (dev images only): a step each (pvr_fx.h SH4DER_FX_*_STEPS, 0 = OFF, CURVE 0 = STRAIGHT). This session only:
+                         /* (last) #303 DEBUG > SH4DER BLOOM / RAYS / CURVE (dev images only): a step each (pvr_fx.h SH4DER_FX_*_STEPS, 0 = OFF, CURVE 0 = STRAIGHT). This session only:
                            * settings.c neither saves nor loads them, no preset sets them, a release image keeps them 0 (menu_sanitize): the release picture is byte-identical */
 #endif
     uint8_t direct_fx;    /* (last) #278 DEBUG > TOOLS DIRECT RENDER (dev images only): 1 = draw_fx writes its particle vertices with KOS direct render, 0 = pvr_prim (the release

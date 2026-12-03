@@ -116,7 +116,7 @@ class BumpRemovedTests(unittest.TestCase):
         self.assertIn("for (uint32_t k = 0; material_detail_texture && world && k < chunk_order_count && verts_left > 6; k++) {", draw)
         self.assertIn("for (int l = 0; l < 2 && verts_left > 6; l++) {", draw)
         self.assertIn("if (d > loop_far_sq)", draw)             # sorted nearest first
-        self.assertEqual(draw.count("draw_chunk_ranked(c);"), 2)   # the water-ripple row and the one layer draw (the bump layer's), no second path for the screen
+        self.assertEqual(draw.count("draw_chunk_ranked(c);"), 1)   # the one layer draw (the water-ripple row left with (A), 2026-12-02) (the bump layer's), no second path for the screen
         self.assertIn("if (is_bump && c_slot < 0 && !bump_setup(c)) continue;", draw)   # b27: c_slot is -1 for the screen (not a torch layer: the multi-pass slot is read only for torch layers), so its bump_setup test is HEAD's
         self.assertIn("const int c_slot = torch_layer && material_c_slot ?", draw)   # the screen has no slot: torch_layer is 0 for BUMP_SCREEN_SHADER
         import struct

@@ -1705,7 +1705,7 @@ int main(void) {
         /* byte 363: BLOOM / GODRAYS / VIGNETTE / GRAIN, bit 7 = written; a save without it: BLOOM / GODRAYS by preset (OFF Performance), VIGNETTE and GRAIN OFF */
         menu_init(&a);
         assert(a.video.fx_bloom_on == 1 && a.video.fx_rays_on == 1 && a.video.fx_vig == 0 && a.video.fx_grain == 0);   /* VIGNETTE and GRAIN OFF by default (her change 2026-11-12: with both off the grain tile and the vignette mesh are not initialised) */
-        assert(a.video.fx_eye == SH4DER_FX_EYE_DEFAULT && a.video.fx_bloom == SH4DER_FX_BLOOM_DEFAULT && a.video.fx_rays == SH4DER_FX_RAYS_DEFAULT && a.video.fx_shafts == SH4DER_FX_SHAFTS_DEFAULT && a.video.fx_box == SH4DER_FX_BOX_DEFAULT && a.video.fx_edge == 0 && a.video.fx_read == SH4DER_FX_READ_DEFAULT);
+        assert(a.video.fx_bloom == SH4DER_FX_BLOOM_DEFAULT && a.video.fx_rays == SH4DER_FX_RAYS_DEFAULT && a.video.fx_shafts == SH4DER_FX_SHAFTS_DEFAULT && a.video.fx_box == SH4DER_FX_BOX_DEFAULT && a.video.fx_edge == 0 && a.video.fx_read == SH4DER_FX_READ_DEFAULT);
         a.video.fx_bloom_on = 0; a.video.fx_grain = 1;
         settings_pack(&a, blob);
         assert(blob[SETTINGS_SIZE_FX] == (128 | 2 | 8));
@@ -1717,8 +1717,8 @@ int main(void) {
         menu_init(&a); video_apply_preset(&a.video, VIDEO_PRESET_PERFORMANCE); settings_pack(&a, blob); blob[SETTINGS_SIZE_FX] = 0;
         menu_init(&b);
         assert(settings_unpack(&b, blob, SETTINGS_SIZE_FX) == 0 && b.video.fx_bloom_on == 0 && b.video.fx_rays_on == 0 && b.video.eye_adapt == 0);   /* a 363 B save, Performance: OFF */
-        menu_dev_image = 0; menu_init(&a); a.video.fx_eye = 3; a.video.fx_box = 1; menu_sanitize(&a);
-        assert(a.video.fx_eye == SH4DER_FX_EYE_DEFAULT && a.video.fx_box == SH4DER_FX_BOX_DEFAULT); menu_dev_image = 1;   /* a release image: her values, not a debug leftover */
+        menu_dev_image = 0; menu_init(&a); a.video.fx_bloom = 3; a.video.fx_box = 1; menu_sanitize(&a);
+        assert(a.video.fx_bloom == SH4DER_FX_BLOOM_DEFAULT && a.video.fx_box == SH4DER_FX_BOX_DEFAULT); menu_dev_image = 1;   /* a release image: her values, not a debug leftover */
 #endif
     }
     {   /* F-LANG-TABLE (her order 2026-11-13): byte 364 the LANGUAGE, optional; a shorter save or a value past LANG_COUNT reads English; no RESTORE DEFAULTS resets it */

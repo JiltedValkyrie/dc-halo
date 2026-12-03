@@ -1050,25 +1050,14 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_NORMAL_MAPS: *label = "NORMAL MAPS"; *note = "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map. Some props may use lower texture resolution to fit them."; lang_snprintf(value, cap, "%s", v->fx_normal == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-20: the torch bump pass (F-TORCH-BUMP-B40); its textures load with the level */
 #endif
 #if PVR_FX_LIVE   /* LANG DEV BEGIN: the SH4DER / LENS rows (dev images only) */
-        case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_SHAFTS: case VROW_FX_CA: case VROW_FX_TAA: {   /* #303 (dev images only): the library's frame effects */
-            const int s = id == VROW_FX_EYE ? v->fx_eye : id == VROW_FX_BLOOM ? v->fx_bloom : id == VROW_FX_RAYS ? v->fx_rays : id == VROW_FX_SHAFTS ? v->fx_shafts : id == VROW_FX_CA ? v->fx_ca : v->fx_taa;
-            const float lv = id == VROW_FX_EYE ? sh4der_fx_eye_value(s) : id == VROW_FX_BLOOM ? sh4der_fx_bloom_value(s) : id == VROW_FX_RAYS ? sh4der_fx_rays_value(s) : id == VROW_FX_SHAFTS ? sh4der_fx_shafts_value(s) : id == VROW_FX_CA ? sh4der_fx_ca_value(s) : sh4der_fx_taa_value(s);
-            *label = id == VROW_FX_EYE ? "EYE" : id == VROW_FX_BLOOM ? "BLOOM" : id == VROW_FX_RAYS ? "RAYS" : id == VROW_FX_SHAFTS ? "SH4FTS" : id == VROW_FX_CA ? "CA" : "TAA";
-            *note = id == VROW_FX_EYE ? "The picture adapts to bright and dark. Not saved."
-                  : id == VROW_FX_BLOOM ? "Glow round bright spots. Uses 17 KB. Not saved."
+        case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_SHAFTS: {   /* #303 (dev images only): the library's frame effects */
+            const int s = id == VROW_FX_BLOOM ? v->fx_bloom : id == VROW_FX_RAYS ? v->fx_rays : v->fx_shafts;
+            const float lv = id == VROW_FX_BLOOM ? sh4der_fx_bloom_value(s) : id == VROW_FX_RAYS ? sh4der_fx_rays_value(s) : sh4der_fx_shafts_value(s);
+            *label = id == VROW_FX_BLOOM ? "BLOOM" : id == VROW_FX_RAYS ? "RAYS" : "SH4FTS";
+            *note = id == VROW_FX_BLOOM ? "Glow round bright spots. Uses 17 KB. Not saved."
                   : id == VROW_FX_RAYS ? "Sun streaks. Needs the glow's 17 KB. Not saved."
-                  : id == VROW_FX_SHAFTS ? "Dark shapes cast shade from the sun. Uses 16 KB. Not saved."
-                  : id == VROW_FX_CA ? "Colour split at the edges. Needs 160-640 KB. Not saved."
-                  : "Smooths edges over frames. 320x240 only, 320 KB.";
+                  : "Dark shapes cast shade from the sun. Uses 16 KB. Not saved.";
             if (s) lang_snprintf(value, cap, "< %.2f >", (double)lv); else lang_snprintf(value, cap, "< OFF >");
-            break;
-        }
-        case VROW_FX_AO: case VROW_FX_VISOR: {   /* #303 step 5 (dev images only) */
-            const int on = id == VROW_FX_AO ? v->fx_ao : v->fx_visor;
-            *label = id == VROW_FX_AO ? "CAVITY" : "THERMAL";
-            *note = id == VROW_FX_AO ? "Darker creases where light turns. Uses 16 KB. Not saved."
-                  : "Heat-camera colours. 640x480 only. Not saved.";
-            lang_snprintf(value, cap, "< %s >", on ? "ON" : "OFF");
             break;
         }
         case VROW_FX_BOX:   /* #132 (dev images only): where the glow and rays may draw */
@@ -1091,13 +1080,6 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *note = "Extra passes add glow only above 1.00. Not saved.";
             lang_snprintf(value, cap, "< %d >", sh4der_fx_halo_passes(v->fx_halo));
             break;
-        case VROW_FX_FOCUS: {   /* #303 step 5 (dev images only) */
-            static const char *const shapes[SH4DER_FX_FOCUS_STEPS] = { "OFF", "DISC", "BAND", "RECT" };
-            *label = "FOCUS";
-            *note = "Blur round a sharp area. 640x480 only. Not saved.";
-            lang_snprintf(value, cap, "< %s >", shapes[v->fx_focus < SH4DER_FX_FOCUS_STEPS ? v->fx_focus : 0]);
-            break;
-        }
         case VROW_FX_CURVE:   /* #303 (dev images only) */
             *label = "BLOOM CURVE";
             *note = "How the glow starts: straight or squared. Not saved.";

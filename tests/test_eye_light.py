@@ -46,7 +46,7 @@ class CampaignOnly(unittest.TestCase):
         mp = mp_arm_removed(LEVEL)
         self.assertIn("static void draw_lens_flares(void)", mp)   # the filter keeps the shared code
         self.assertIn("lh_halo(", LEVEL)
-        for name in ("lh_halo(", "lh_head_halo(", "expo_draw(", "expo_add(", "expo_core(", "lh_ring_ready("):
+        for name in ("lh_halo(", "lh_head_halo(", "lh_frame_end(", "lh_ring_ready("):
             self.assertNotIn(name, mp, name)
         self.assertIn("#define lh_ring_forget() ((void)0)", LEVEL)
 
@@ -56,8 +56,8 @@ class CampaignOnly(unittest.TestCase):
             self.assertIn(gate, live)
         self.assertIn("lh_live()", function("lh_halo"))
         self.assertIn("lh_live()", function("lh_head_halo"))
-        self.assertIn("eye_adapt_on && lh_live()", function("expo_live"))
-        self.assertRegex(function("expo_draw"), r"expo\.d = expo_live\(\) \? expo_ease\(")
+        for gone in ("expo_draw", "expo_add(", "expo_core(", "expo_live", "EXPO_", "eye_adapt_on"):   # #218 darkening removed 2026-12-02 (removal (B))
+            self.assertNotIn(gone, LEVEL + text("eye_light.h"), gone)
 
     def test_row_only_in_the_campaign_tables(self):
         menu = text("menu.c")
@@ -94,23 +94,12 @@ class Halos217(unittest.TestCase):
 
 
 class EyeAdapt218(unittest.TestCase):
-    def test_layer(self):
-        d = function("expo_draw")
-        self.assertIn("PVR_BLEND_ZERO", d)
-        self.assertIn("PVR_BLEND_DESTCOLOR", d)
-        self.assertIn("PVR_DEPTHCMP_ALWAYS", d)
-        self.assertIn("v.z = EXPO_Z", d)
-        self.assertRegex(LEVEL, r"#define EXPO_Z 440\.0f")
-        crt = (SRC / "crt_filter.h").read_text(encoding="utf-8")
-        self.assertIn("#define CRT_BLEED_Z 450.0f", crt)   # the darkening sits under REC ROOM's map and the HUD
 
     def test_called_after_the_translucent_world(self):
-        # #275 (b6 tests): the torch carve goes in between, its own pass under EYE ADAPT; expo still follows the translucent world, before the HUD
-        self.assertRegex(LEVEL, r"draw_list\(1\);\n#if !DCE_MULTIPLAYER\n    torch_draw\(\);[^\n]*\n    expo_draw\(\);")
+        # #275: the torch carve after the translucent world; the halo count's frame end where expo_draw was
+        self.assertRegex(LEVEL, r"draw_list\(1\);\n#if !DCE_MULTIPLAYER\n    torch_draw\(\);[^\n]*\n    lh_frame_end\(\);")
 
     def test_cap_and_preset(self):
-        h = text("eye_light.h")
-        self.assertIn("#define EXPO_CAP 0.25f", h)
         menu = text("menu.c")
         rows = menu[menu.index("const video_preset_t video_presets[VIDEO_PRESETS] = {"):]
         rows = rows[:rows.index("};")]

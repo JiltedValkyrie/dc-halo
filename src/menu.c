@@ -370,13 +370,13 @@ const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3, 4, 4, 4, 7 + XF_INFO_N, 
 #if PVR_FX_LIVE
 #if TORCH_C_DEBUG   /* F-TORCH-C-DEBUG: the MULTI-PASS row only in a TORCH_BUMP=1 debug build */
 #define PVR_FX_BUMP_ROWS { VROW_NM_RANGE, VROW_NM_AREA, VROW_NM_FADE, VROW_NM_LOAD, VROW_NM_MULTI },
-#define PVR_FX_BUMP_COUNTS 11, 7, 5,
+#define PVR_FX_BUMP_COUNTS 8, 4, 5,
 #else
 #define PVR_FX_BUMP_ROWS { VROW_NM_RANGE, VROW_NM_AREA, VROW_NM_FADE, VROW_NM_LOAD },
-#define PVR_FX_BUMP_COUNTS 11, 7, 4,
+#define PVR_FX_BUMP_COUNTS 8, 4, 4,
 #endif
-#define PVR_FX_TAB_ROWS { VROW_FX_EYE, VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_CA, VROW_FX_TAA, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO },   /* SH4DER (#303): the library's frame effects, all OFF, this session only */ \
-    { VROW_FX_FOCUS, VROW_FX_AO, VROW_FX_VISOR, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH },   /* LENS (#303 step 5; FRAME READ: the glow tab is full; VIGNETTE and GRAIN are CAMERA rows since her spec 2026-11-12; #312 the two FOG rows; #333 VIGNETTE MESH) */ \
+#define PVR_FX_TAB_ROWS { VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO },   /* SH4DER (#303): the library's frame effects, all OFF, this session only */ \
+    { VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH },   /* LENS (#303 step 5; FRAME READ: the glow tab is full; VIGNETTE and GRAIN are CAMERA rows since her spec 2026-11-12; #312 the two FOG rows; #333 VIGNETTE MESH) */ \
     PVR_FX_BUMP_ROWS   /* BUMP (F-NM-DEBUG-ROWS): the torch's bump pass, this session only */
 #define PVR_FX_TAB_COUNTS PVR_FX_BUMP_COUNTS
 #else
@@ -556,11 +556,11 @@ void video_firefight_profile(const video_t *saved, int rate60, video_t *out) {
 #if PVR_FX_SUBSET
 /* The SH4DER values behind the player's rows (pvr_fx.h SH4DER_FX_*_DEFAULT: her defaults 2026-11-12). menu_init starts every one there; a dev image's DEBUG rows move them for the session. */
 static void video_fx_values(video_t *v) {
-    v->fx_eye = SH4DER_FX_EYE_DEFAULT; v->fx_bloom = SH4DER_FX_BLOOM_DEFAULT; v->fx_rays = SH4DER_FX_RAYS_DEFAULT; v->fx_shafts = SH4DER_FX_SHAFTS_DEFAULT;
+    v->fx_bloom = SH4DER_FX_BLOOM_DEFAULT; v->fx_rays = SH4DER_FX_RAYS_DEFAULT; v->fx_shafts = SH4DER_FX_SHAFTS_DEFAULT;
     v->fx_curve = 0; v->fx_box = SH4DER_FX_BOX_DEFAULT; v->fx_edge = 0; v->fx_copies = SH4DER_FX_COPIES_DEFAULT; v->fx_halo = SH4DER_FX_HALO_DEFAULT; v->fx_read = SH4DER_FX_READ_DEFAULT;
 }
 static void video_fx_sanitize(video_t *v) {
-    if (!menu_dev_image || v->fx_eye >= SH4DER_FX_EYE_STEPS || v->fx_bloom >= SH4DER_FX_BLOOM_STEPS || v->fx_rays >= SH4DER_FX_RAYS_STEPS || v->fx_shafts >= SH4DER_FX_SHAFTS_STEPS ||
+    if (!menu_dev_image || v->fx_bloom >= SH4DER_FX_BLOOM_STEPS || v->fx_rays >= SH4DER_FX_RAYS_STEPS || v->fx_shafts >= SH4DER_FX_SHAFTS_STEPS ||
         v->fx_curve >= SH4DER_FX_CURVE_STEPS || v->fx_box >= SH4DER_FX_BOX_STEPS || v->fx_edge >= SH4DER_FX_EDGE_STEPS || v->fx_copies >= SH4DER_FX_COPIES_STEPS || v->fx_halo >= SH4DER_FX_HALO_STEPS ||
         v->fx_read > 1)
         video_fx_values(v);   /* a release image, or a value past its row: her defaults */
@@ -949,11 +949,6 @@ void menu_sanitize(menu_t *m) {
     video_fx_sanitize(&m->video);   /* her spec 2026-11-12: the strengths are her fixed values unless a dev image's DEBUG rows moved them; the player rows keep what they hold */
 #endif
 #if PVR_FX_LIVE
-    m->video.fx_ca = menu_dev_image && m->video.fx_ca < SH4DER_FX_CA_STEPS ? m->video.fx_ca : 0;   /* #303: the dev-only effects: a release image draws none of them */
-    m->video.fx_taa = menu_dev_image && m->video.fx_taa < SH4DER_FX_TAA_STEPS ? m->video.fx_taa : 0;
-    m->video.fx_focus = menu_dev_image && m->video.fx_focus < SH4DER_FX_FOCUS_STEPS ? m->video.fx_focus : 0;
-    m->video.fx_ao = menu_dev_image && m->video.fx_ao == 1;
-    m->video.fx_visor = menu_dev_image && m->video.fx_visor == 1;
     m->video.fx_fog_colour = menu_dev_image && m->video.fx_fog_colour < MENU_FOG_COLOUR_STEPS ? m->video.fx_fog_colour : 0;   /* #312: a release image keeps the map's fog */
     m->video.fx_fog_dist = menu_dev_image && m->video.fx_fog_dist < MENU_FOG_DIST_STEPS ? m->video.fx_fog_dist : 0;
 #endif
@@ -1068,18 +1063,13 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_TOOL_LOOK_DIAG: return ends_at(v->look_diag + 2, 5);
         case VROW_TOOL_DIRECT_FX: return 0u;   /* #278: a toggle, every press flips it (no end, as FLASHLIGHT ON OBJECTS) */
 #if PVR_FX_LIVE
-        case VROW_FX_EYE: return ends_at(v->fx_eye, SH4DER_FX_EYE_STEPS);   /* #303 */
-        case VROW_FX_BLOOM: return ends_at(v->fx_bloom, SH4DER_FX_BLOOM_STEPS);
+        case VROW_FX_BLOOM: return ends_at(v->fx_bloom, SH4DER_FX_BLOOM_STEPS);   /* #303 */
         case VROW_FX_RAYS: return ends_at(v->fx_rays, SH4DER_FX_RAYS_STEPS);
         case VROW_FX_SHAFTS: return ends_at(v->fx_shafts, SH4DER_FX_SHAFTS_STEPS);
-        case VROW_FX_CA: return ends_at(v->fx_ca, SH4DER_FX_CA_STEPS);
-        case VROW_FX_TAA: return ends_at(v->fx_taa, SH4DER_FX_TAA_STEPS);
-        case VROW_FX_FOCUS: return ends_at(v->fx_focus, SH4DER_FX_FOCUS_STEPS);
         case VROW_FX_BOX: return ends_at(v->fx_box, SH4DER_FX_BOX_STEPS);   /* #132 */
         case VROW_FX_EDGE: return ends_at(v->fx_edge, SH4DER_FX_EDGE_STEPS);
         case VROW_FX_COPIES: return ends_at(SH4DER_FX_COPIES_STEPS - 1 - v->fx_copies, SH4DER_FX_COPIES_STEPS);   /* stored inverted: RIGHT = more copies */
         case VROW_FX_HALO: return ends_at(SH4DER_FX_HALO_STEPS - 1 - v->fx_halo, SH4DER_FX_HALO_STEPS);
-        case VROW_FX_AO: case VROW_FX_VISOR: return 0u;   /* OFF / ON toggles */
         case VROW_FX_CURVE: return 0u;   /* a toggle: STRAIGHT / SQUARED */
         case VROW_FX_READ: return 0u;    /* a toggle: 2 READS / 1 READ */
         case VROW_FX_FOG_COLOUR: return ends_at(v->fx_fog_colour, MENU_FOG_COLOUR_STEPS);   /* #312 */
@@ -2874,10 +2864,10 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             }
 #endif
 #if PVR_FX_LIVE
-            case VROW_FX_EYE: case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_SHAFTS: case VROW_FX_CA: case VROW_FX_TAA: {   /* #303: LEFT / RIGHT step, A steps up and wraps; applies at once (level.c video_apply_options), never saved */
+            case VROW_FX_BLOOM: case VROW_FX_RAYS: case VROW_FX_SHAFTS: {   /* #303: LEFT / RIGHT step, A steps up and wraps; applies at once (level.c video_apply_options), never saved */
                 const video_row_id_t fid = video_tab_rows[m->video_tab][*row];
-                uint8_t *f = fid == VROW_FX_EYE ? &m->video.fx_eye : fid == VROW_FX_BLOOM ? &m->video.fx_bloom : fid == VROW_FX_RAYS ? &m->video.fx_rays : fid == VROW_FX_SHAFTS ? &m->video.fx_shafts : fid == VROW_FX_CA ? &m->video.fx_ca : &m->video.fx_taa;
-                const int n = fid == VROW_FX_EYE ? SH4DER_FX_EYE_STEPS : fid == VROW_FX_BLOOM ? SH4DER_FX_BLOOM_STEPS : fid == VROW_FX_RAYS ? SH4DER_FX_RAYS_STEPS : fid == VROW_FX_SHAFTS ? SH4DER_FX_SHAFTS_STEPS : fid == VROW_FX_CA ? SH4DER_FX_CA_STEPS : SH4DER_FX_TAA_STEPS;
+                uint8_t *f = fid == VROW_FX_BLOOM ? &m->video.fx_bloom : fid == VROW_FX_RAYS ? &m->video.fx_rays : &m->video.fx_shafts;
+                const int n = fid == VROW_FX_BLOOM ? SH4DER_FX_BLOOM_STEPS : fid == VROW_FX_RAYS ? SH4DER_FX_RAYS_STEPS : SH4DER_FX_SHAFTS_STEPS;
                 if (!menu_dev_image) return MENU_SILENT;
                 const int to = accept ? (*f + 1) % n : *f + ((movement & INPUT_LEFT) ? -1 : 1);
                 if (to < 0 || to >= n) return MENU_SILENT;
@@ -2913,21 +2903,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 *f = (uint8_t)(n - 1 - to);
                 break;
             }
-            case VROW_FX_AO: case VROW_FX_VISOR: {   /* #303 step 5: OFF / ON, A or LEFT / RIGHT; applies at once, never saved */
-                const video_row_id_t tid = video_tab_rows[m->video_tab][*row];
-                uint8_t *t = tid == VROW_FX_AO ? &m->video.fx_ao : &m->video.fx_visor;
-                if (!menu_dev_image) return MENU_SILENT;
-                *t = !*t;
-                break;
-            }
-            case VROW_FX_FOCUS:   /* #303 step 5: OFF / DISC / BAND / RECT, LEFT / RIGHT step, A steps and wraps */
-                if (!menu_dev_image) return MENU_SILENT;
-                {
-                    const int to = accept ? (m->video.fx_focus + 1) % SH4DER_FX_FOCUS_STEPS : m->video.fx_focus + ((movement & INPUT_LEFT) ? -1 : 1);
-                    if (to < 0 || to >= SH4DER_FX_FOCUS_STEPS) return MENU_SILENT;
-                    m->video.fx_focus = (uint8_t)to;
-                }
-                break;
             case VROW_FX_CURVE:   /* #303: STRAIGHT / SQUARED */
                 if (!menu_dev_image) return MENU_SILENT;
                 m->video.fx_curve = !m->video.fx_curve;

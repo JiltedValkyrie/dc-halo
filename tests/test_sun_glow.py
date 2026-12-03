@@ -73,7 +73,7 @@ class SunGlowTests(unittest.TestCase):
         draw = level[level.index("static void draw_sun(void) {"):]
         draw = draw[:draw.index("/* WORLD SERIES, first person")]
         self.assertIn("const float shown = occl ? alpha * (float)sun_occ.visibility * (1.0f / 255.0f) : alpha;", draw)
-        self.assertIn("expo_add(EXPO_CORE_SUN * (float)sun_occ.visibility", draw)
+        self.assertNotIn("expo_add(", draw)   # #218 removed 2026-12-02
         self.assertEqual(draw.count("sun_occ.lens"), 1)
         update = level[level.index("static void sun_occl_update(int rays) {"):]
         update = update[:update.index("\n}\n")]

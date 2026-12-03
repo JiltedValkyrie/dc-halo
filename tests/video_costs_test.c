@@ -26,12 +26,12 @@ int main(void) {
             video_cost_t c;
             CHECK(!video_cost_value(row, n, &c) && !video_cost_value(row, -1, &c));
         }
-    CHECK(listed == 13 + (PVR_FX_SUBSET ? 5 : 0));   /* the rows with a figure (#307: the SHINE rows left the menu; OBJECT LIGHTING is back, #437; BLOOM, GODRAYS, EYE ADAPT, VIGNETTE, GRAIN are On / Off rows of the SH4DER subset); QUALITY, SCREEN SHAPE, HUD MARGIN, RESTORE DEFAULTS, CHEST MOTION, FLASHLIGHT, FLASHLIGHT SENSITIVITY, ARMOUR DETAIL, BRIGHTNESS, CONTRAST, FOV have none */
+    CHECK(listed == 13 + (PVR_FX_SUBSET ? 4 : 0));   /* the rows with a figure (#307: the SHINE rows left the menu; OBJECT LIGHTING is back, #437; BLOOM, GODRAYS, VIGNETTE, GRAIN are On / Off rows (EYE ADAPT's figure left with #218, 2026-12-02) of the SH4DER subset); QUALITY, SCREEN SHAPE, HUD MARGIN, RESTORE DEFAULTS, CHEST MOTION, FLASHLIGHT, FLASHLIGHT SENSITIVITY, ARMOUR DETAIL, BRIGHTNESS, CONTRAST, FOV have none */
     { video_cost_t c; CHECK(!video_cost_value(VROW_AGE, 0, &c) && !video_cost_value(VROW_QUALITY, 0, &c) && !video_cost_value(VROW_FLASHLIGHT, 0, &c)); }
 
 #if PVR_FX_SUBSET
     {   /* the On / Off effect rows: Off costs nothing, On costs something, and PERFORMANCE holds every one Off (#311: no full-screen layer, so no pip) */
-        static const video_row_id_t fx[] = { VROW_BLOOM_ON, VROW_GODRAYS_ON, VROW_EYE_ADAPT, VROW_FX_VIG, VROW_FX_GRAIN };
+        static const video_row_id_t fx[] = { VROW_BLOOM_ON, VROW_GODRAYS_ON, VROW_FX_VIG, VROW_FX_GRAIN };
         video_t perf; memset(&perf, 0, sizeof perf); video_apply_preset(&perf, VIDEO_PRESET_PERFORMANCE);
         for (unsigned k = 0; k < sizeof(fx) / sizeof(fx[0]); k++) {
             video_cost_t off, on, now;

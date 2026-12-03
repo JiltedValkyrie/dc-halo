@@ -141,8 +141,8 @@ SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
 SERIAL_STAMP = build/serial_verbose_stamp.txt
 # #303 SH4DER-PVR effects of DEBUG > SH4DER and LENS: compiled and linked ONLY into a PARITYTEST / dev campaign image (PVR_FX, default = SERIAL_VERBOSE; Lead's ruling 2026-11-11, Parity's memory line):
 # a release / TESTER image and the match ELF get no object, no hook, no menu row and no video_t field (src/pvr_fx.h PVR_FX_LIVE).
-# Two tiers (her 2026-11-12 spec, #132 / #303; src/pvr_fx.h): PVR_FX 2 = the RELEASE subset (the player's BLOOM, GODRAYS, EYE, VIGNETTE, GRAIN, SH4FTS: frame read, glow, shafts, lens objects),
-# PVR_FX 1 = the dev tier on a PARITYTEST image (the subset plus CA, TAA, FOCUS, AO, VISOR and the DEBUG tabs). The match ELF never gets either (mk/mp.mk filters the objects out).
+# Two tiers (her 2026-11-12 spec, #132 / #303; src/pvr_fx.h): PVR_FX 2 = the RELEASE subset (the player's BLOOM, GODRAYS, VIGNETTE, GRAIN, SH4FTS: frame read, glow, shafts, lens objects),
+# PVR_FX 1 = the dev tier on a PARITYTEST image (the subset plus the DEBUG tabs; CA, TAA, FOCUS, AO, VISOR removed 2026-12-02). The match ELF never gets either (mk/mp.mk filters the objects out).
 PVR_FX ?= $(if $(filter 1,$(SERIAL_VERBOSE)),1,2)
 # F-RAM-DEV-OVERLAYS (her 2026-11-27): the dev screens (src/dev_overlays.h) are compiled only into a PARITYTEST / dev image: default = SERIAL_VERBOSE, `make DEV_OVERLAYS=1` forces them. A release / TESTER image drops about 18 KB of text (tests/test_dev_overlays.py).
 DEV_OVERLAYS ?= $(SERIAL_VERBOSE)
@@ -152,7 +152,7 @@ OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/
 endif
 ifeq ($(PVR_FX),1)
 # pvr_fx.o is already in OBJS (src/pvr_fx.c is in the src/*.c wildcard; it compiles to an empty object when PVR_FX_LIVE is 0): listing it again here made the PARITYTEST link fail with multiple definitions (found by the first b2 image build).
-OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_ca.o build/sh4der_lens.o build/sh4der_focus.o build/sh4der_visor.o
+OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_lens.o   # CA, FOCUS, VISOR objects left with removal (B), 2026-12-02: both tiers link the same four
 endif
 $(SERIAL_STAMP): FORCE
 	@mkdir -p build

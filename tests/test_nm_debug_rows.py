@@ -102,7 +102,7 @@ class Rows(unittest.TestCase):
                 self.assertNotIn(gone, text)
         self.assertIn("VIDEO_TAB_NORMAL", MH)
         self.assertIn('"NORMAL",', DRAW.split("PVR_FX_TAB_NAMES", 2)[1][:80])   # her 2026-11-30: not a bump map, the tab says NORMAL
-        self.assertIn("#define PVR_FX_BUMP_COUNTS 11, 7, 5,", MENU)
+        self.assertIn("#define PVR_FX_BUMP_COUNTS 8, 4, 5,", MENU)
         self.assertIn('*label = "NORMAL MAPS"; *note = "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map. Some props may use lower texture resolution to fit them."', DRAW)   # the player's row (EFFECTS)
 
     def test_nothing_is_saved_and_release_resets(self):

@@ -59,7 +59,7 @@ class Gate(unittest.TestCase):
                     "SH4DER FX: GRAIN on, 8 KB, VRAM %lu KB free, lazy %lu KB to come"):
             self.assertIn(row, c)   # the boot proof: one row when a part starts
         self.assertEqual(c.count("idle, asks again"), 3)   # one idle row a load each (the _tried flags)
-        draw = body(c, "void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int torch_lit, int paused) {")
+        draw = body(c, "void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int paused) {")
         self.assertIn("if (paused || !ensure()) return;", draw)   # paused: no part is asked for (the pause menu's fonts keep their VRAM)
 
 

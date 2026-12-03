@@ -186,7 +186,7 @@ static void pickups_physics_reset(void);   /* F-PICKUP-STALE-PHYS: the drops' fa
 #include "vmu.h"
 #include "rumble.h"
 #include "weapon_shake.h"   /* #173 F-WEAPON-SHAKE: the view kick of each shot (OpenCE player_effects.c camera shake) */
-#include "eye_light.h"   /* #217 LIGHT HALOS, #218 EYE ADAPT (campaign only) */
+#include "eye_light.h"   /* #217 LIGHT HALOS (campaign only) */
 #include "perf_counters.h"
 #include "phys_split.h"
 #include "coll_prof.h"   /* the perf overlay's Collision and Models pages */
@@ -22899,20 +22899,15 @@ static void draw_floor_glow(const float pos[3], float half, uint32_t argb) {
 }
 
 #if !DCE_MULTIPLAYER
-/* #217 LIGHT HALOS and #218 EYE ADAPT (src/eye_light.h: the DEPARTURES and the numbers; her ideas, Gouache's picks, Lead GO b7). Campaign play only (walk_mode, never a cutscene),
+/* #217 LIGHT HALOS (src/eye_light.h: the DEPARTURE and the numbers; #218 EYE ADAPT's darkening removed 2026-12-02, removal (B); her ideas, Gouache's picks, Lead GO b7). Campaign play only (walk_mode, never a cutscene),
  * compiled out of the MULTIPLAYER image (her MP rule). The ring: a code-made 32 x 32 RGB565 texture (2 KB of VRAM, at first use, made again after a PVR start), additive;
  * the soft disc: the resident flash sprite. At most LH_FRAME_MAX halos a frame (8 vertices each). */
 #define LH_FRAME_MAX 10
-#define EXPO_Z 440.0f        /* the darkening: over the world and its glows, under REC ROOM's map (CRT_BLEED_Z 450), the sun's flare (900) and the HUD (1000) */
-#define EXPO_CORE_Z 445.0f   /* the cores drawn again over it */
-#define EXPO_SHARE_BEAM 0.55f   /* the a30 beam's hotspot: its on-screen share (sheet_exposure: ~14 %) */
 #define LH_RING_RESERVE (448u * 1024u + LH_RING_TEX * LH_RING_TEX * 2u)   /* the ring only while VRAM keeps the gameplay reserve after it (as crt_filter.h CRT_BLEED_RESERVE); else the soft disc only */
 static pvr_ptr_t lh_ring_tex;
 static pvr_poly_hdr_t lh_ring_hdr;
 static uint8_t lh_ring_state;   /* 0 untried, 1 ready, 2 no VRAM: the soft disc only */
 static unsigned lh_frame_n;
-static int eye_adapt_on = 1;   /* VIDEO > EFFECTS EYE ADAPT (video_apply_options) */
-static struct { float drive, d; uint64_t last_ms; unsigned n; float core[EXPO_CORES][4]; } expo;   /* this frame's drive and cores (x, y, radius in output pixels, white), the eased darkening */
 static uint8_t torch_said;   /* #293: the torch's serial row is out this load (a PARITYTEST image) */
 static void lh_ring_forget(void) { lh_ring_tex = NULL; lh_ring_state = 0; torch_said = 0; }
 static int lh_ring_ready(void) {
@@ -22961,14 +22956,6 @@ static void lh_halo(float cx, float cy, float inv, float r, const float rgb[3], 
     frame_vertices += 4;
     frame_triangles += 2;
 }
-/* #218: a bright core in view this frame: its drive, and (when its visibility is known: a ray) the core drawn again over the dark. */
-static int expo_live(void) { return eye_adapt_on && lh_live(); }
-static void expo_add(float drive) { if (expo_live() && drive > 0.0f) expo.drive += drive; }
-static void expo_core(float x, float y, float r, float white) {
-    if (!expo_live() || !(white > 0.0f) || !(r > 0.0f) || expo.n >= EXPO_CORES) return;
-    expo.core[expo.n][0] = x; expo.core[expo.n][1] = y; expo.core[expo.n][2] = r; expo.core[expo.n][3] = white;
-    expo.n++;
-}
 #if !DCE_MULTIPLAYER
 /* #275 TORCH (the release look: her approval 2026-11-10, the demo disc; SH4DER-CORE sh4der_torch.h): while the flashlight is on, its beam's edge is a screen circle
  * (the beam starts at the eye, so the cone is a circle about the centre at every depth). The carve darkens outside it, the boost lights the core. Under EYE ADAPT;
@@ -23011,52 +22998,8 @@ static void torch_draw(void) {
 }
 #endif
 
-/* After the world's translucent list: ease the darkening toward this frame's target, lay it (frame x (1 - d): one untextured quad, ZERO / "other colour"), the cores again over
- * it, and clear the frame's notes. Paused: dt 0 (it holds). Off, or a cutscene: 0 at once. 4 vertices, + 4 a core. */
-static void expo_draw(void) {
-    static pvr_poly_hdr_t hdr;
-    static uint8_t hdr_ready;
-    const uint64_t now = timer_ms_gettime64();
-    const float dt = expo.last_ms && !pause_active ? shz_fminf((float)(now - expo.last_ms) * 0.001f, 0.1f) : 0.0f;
-    expo.last_ms = now;
-    expo.d = expo_live() ? expo_ease(expo.d, expo_target(expo.drive), dt) : 0.0f;
-    if (expo.d * 255.0f >= 1.0f && verts_left > 8u + 4u * (expo.n + 1u)) {
-        if (!hdr_ready) {
-            pvr_poly_cxt_t c;
-            pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);
-            c.gen.culling = PVR_CULLING_NONE;
-            c.gen.fog_type = PVR_FOG_DISABLE;
-            c.depth.comparison = PVR_DEPTHCMP_ALWAYS;
-            c.depth.write = PVR_DEPTHWRITE_DISABLE;
-            c.blend.src = PVR_BLEND_ZERO;
-            c.blend.dst = PVR_BLEND_DESTCOLOR;   /* in the destination slot: the source colour, so the frame x the grey */
-            pvr_poly_compile(&hdr, &c);
-            hdr_ready = 1;
-        }
-        const uint32_t g = expo_argb(expo.d);
-        const float w = 640.0f * rscale_x + 2.0f * scr_off, h = 480.0f * rscale;   /* #306: rscale_x already carries fsaa_x (the torch had the same double scale) */
-        pvr_prim(&hdr, sizeof(hdr));
-        for (int q = 0; q < 4; q++) {
-            pvr_vertex_t v;
-            v.flags = q == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-            v.oargb = 0; v.argb = g;
-            v.x = (q & 1) ? w : 0.0f; v.y = (q & 2) ? h : 0.0f; v.z = EXPO_Z;
-            v.u = v.v = 0.0f;
-            pvr_prim(&v, sizeof(v));
-        }
-        verts_left -= 4;
-        frame_vertices += 4;
-        frame_triangles += 2;
-        const float boost = expo_core_boost(expo.d);
-        for (unsigned i = 0; i < expo.n && fx_sheet_ready(FX_SHEET_FLASH); i++) {
-            const float k = expo.core[i][3] * boost;
-            emit_glow_quad(FX_SHEET_FLASH, 1, expo.core[i][0], expo.core[i][1], EXPO_CORE_Z, expo.core[i][2], pack_rgb(0xff000000u, k, k, k));
-        }
-    }
-    expo.drive = 0.0f;
-    expo.n = 0;
-    lh_frame_n = 0;
-}
+/* The frame's end for #217: the halo count starts again (was the tail of #218's darkening pass, removed 2026-12-02). */
+static void lh_frame_end(void) { lh_frame_n = 0; }
 #else
 #define lh_ring_forget() ((void)0)
 #endif
@@ -23261,8 +23204,6 @@ static void lh_head_halo(const vehicle_t *v, const vehicle_pose_t *vp, int row, 
     const float white = fade * lh_head_white(dot);
     if (white > 0.0f && verts_left > 12) {
         emit_glow_quad(FX_SHEET_FLASH, 1, sx, sy, inv, 0.6f * r, pack_rgb(0xff000000u, white, white, white));
-        expo_add(expo_drive(EXPO_CORE_HEAD * white, 1.0f, r, EXPO_REF_PX * rscale));
-        expo_core(sx, sy, 0.6f * r, EXPO_CORE_HEAD * white);
     }
 }
 #endif
@@ -23679,7 +23620,6 @@ static void draw_lens_flares(void) {
         }
 #if !DCE_MULTIPLAYER
         lh_halo(sx, sy, inv, r, fr.rgb, bs, 1);   /* #217: the weak halo (ring + soft disc) */
-        expo_add(expo_drive(EXPO_CORE_LAMP * bs, 1.0f, r, EXPO_REF_PX * rscale));   /* #218: no ray, so no core drawn again over the dark */
 #endif
         if (verts_left <= 8) break;
     }
@@ -23805,10 +23745,6 @@ static __attribute__((noinline)) void beam_core_draw(void) {
                 emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, 1.6f * r, beam_grey(BEAM_TIP_RING_K, BEAM_TIP_RGB));   /* the faint ring */
                 emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, r, beam_grey(BEAM_TIP_CYAN_K, BEAM_TIP_RGB));   /* the cyan glow */
                 emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, r * BEAM_TIP_CORE, beam_grey(1.0f, 0xffffffu));   /* the white-hot core, a third of it; no arms (Gouache) */
-                if (expo_live()) {   /* #218: one ray, hotspot to eye; a wall between = no drive */
-                    coll_trace_t ray;
-                    if (!coll_trace_vision(hot, view_eye, &ray)) { expo_add(EXPO_CORE_BEAM * EXPO_SHARE_BEAM); expo_core(h.x, h.y, 0.5f * r, EXPO_CORE_BEAM); }
-                }
             }
         }
         const float k = running ? shz_lerpf(BEAM_FIRE_FLARE_K, 1.0f, x) : 1.0f - (tau - BEAM_FIRE_S) * (1.0f / BEAM_TOP_S);   /* x1.5 at the shot; the end flash fades */
@@ -23875,7 +23811,6 @@ static void monitor_eyes_draw(void) {
         emit_glow_quad(FX_SHEET_FLASH, 1, sx, sy, inv, monitor_eye_px(MONITOR_EYE_HALF_WU, focal, inv, rscale, MONITOR_EYE_MIN_PX, MONITOR_EYE_MAX_PX), monitor_eye_argb(eye_rgb, fade));
 #if !DCE_MULTIPLAYER
         lh_halo(sx, sy, inv, r_flare, fl.rgb, fl.brightness * fade, 1);   /* #217: play only (lh_live) */
-        expo_add(expo_drive(EXPO_CORE_EYE, fade, r_flare, EXPO_REF_PX * rscale));   /* #218 */
 #endif
     }
 }
@@ -29056,19 +28991,15 @@ static void video_apply_options(const video_t *video) {
     crt_filter_set(video->crt_filter);   /* #155 VIDEO FILTER */
     muzzle_floor_on = muzzle_floor_by_preset[video_preset_of(video)];   /* #470: the player's gunfire floor quad, one byte a quality preset (the MP image too: a match runs the Performance column, byte 1) */
 #if PVR_FX_SUBSET
-    {   /* #303 / #132, her spec 2026-11-12: the player's On / Off rows run the fixed strengths (the DEBUG rows can move them): the DEBUG > SH4DER EYE row is the EYE strength (players: 0, the row is gone, her order 2026-11-20), BLOOM and GODRAYS their value,
-         * SH4FTS follows GODRAYS, VIGNETTE and GRAIN their rows; the dev-only effects (CA, TAA, FOCUS, CAVITY, THERMAL) are 0 outside a dev image */
+    {   /* #303 / #132, her spec 2026-11-12: the player's On / Off rows run the fixed strengths (the DEBUG rows can move them): BLOOM and GODRAYS their value,
+         * SH4FTS follows GODRAYS, VIGNETTE and GRAIN their rows (EYE, CA, TAA, FOCUS, CAVITY, THERMAL removed 2026-12-02, removal (B)) */
         const int bloom_on = video && video->fx_bloom_on == 1, rays_on = video && video->fx_rays_on == 1;
-        int ca = 0, taa = 0, focus = 0, ao = 0, visor = 0;
-#if PVR_FX_LIVE
-        if (video && menu_dev_image) { ca = video->fx_ca; taa = video->fx_taa; focus = video->fx_focus; ao = video->fx_ao; visor = video->fx_visor; }
-#endif
         const int diff_on = video && video->fx_diffraction == 1;   /* DIFFRACTION (her spec 2026-11-20): the SH4FTS pass at step 13 (0.65) with GODRAYS on, OFF otherwise */
         const int shafts = rays_on && diff_on ? (menu_dev_image && video->fx_shafts ? video->fx_shafts : SH4DER_FX_SHAFTS_DIFFRACTION) : 0;   /* a dev image's DEBUG SH4FTS row, when set, replaces the 0.65 */
-        sh4der_fx_set(video ? video->fx_eye : 0, bloom_on ? video->fx_bloom : 0, rays_on ? video->fx_rays : 0, video ? video->fx_curve : 0, shafts, ca, taa);
+        sh4der_fx_set(bloom_on ? video->fx_bloom : 0, rays_on ? video->fx_rays : 0, video ? video->fx_curve : 0, shafts);
         sh4der_fx_set_box(video ? video->fx_box : 0, video ? video->fx_edge : 0, video ? video->fx_copies : 0, video ? video->fx_halo : 0);   /* #132 */
         sh4der_fx_set_read(video ? video->fx_read : 0);   /* #303 FRAME READ */
-        sh4der_fx_set_lens(video ? video->fx_vig : 0, video ? video->fx_grain : 0, focus, ao, visor);
+        sh4der_fx_set_lens(video ? video->fx_vig : 0, video ? video->fx_grain : 0);
         sh4der_fx_set_vig_classic(menu_dev_image && menu_vig_classic);   /* #333 DEBUG > LENS VIGNETTE MESH (dev images, this session); the release draws PVR */
     }
 #endif
@@ -29177,13 +29108,6 @@ static void video_apply_options(const video_t *video) {
     flash_objects = video ? video->flash_objects != 0 : 1;
     flash_models = flash_objects;
     armour_detail = video ? video->armour_detail != 0 : 1;
-#if !DCE_MULTIPLAYER
-#if PVR_FX_SUBSET
-    eye_adapt_on = 0;   /* her spec 2026-11-12: EYE ADAPT On runs the SH4DER EYE 0.40 (video_apply_options) in place of this darkening */
-#else
-    eye_adapt_on = video ? video->eye_adapt == 1 : 1;   /* #218 EYE ADAPT (expo_draw) */
-#endif
-#endif
     tf_point = video && video->texture_filter == VIDEO_TF_OFF; tf_fakeaf = video && video->texture_filter == VIDEO_TF_FAKE_AF;   /* TEXTURE FILTER (her order 2026-11-27): live, a10 and every map, MP too; the mip bias of every image since 2026-11-02 (0.75, her call) is BILINEAR's and FAKE AF's base, OFF is 1.00 and point sampled, VIDEO_TF_PLAIN (the gallery) none */
     gallery_bias = !video ? 0u : video->texture_filter == VIDEO_TF_OFF ? 4u : video->texture_filter == VIDEO_TF_PLAIN ? 0u : 3u;
     if (gallery_bias) gallery_ss = 0;
@@ -30798,9 +30722,6 @@ static void draw_sun(void) {
     if (chain) {
         const float inv = shz_invf(sv[2]);
         draw_sun_flare(sv[0] * inv, sv[1] * inv, sv[2], (cine ? cine_sun_vis : (float)sun_occ.lens * (1.0f / 255.0f)) * share);   /* #457: the lens chain's own fraction; the corona below and the exposure keep `visibility` */
-#if !DCE_MULTIPLAYER
-        if (!cine) expo_add(EXPO_CORE_SUN * (float)sun_occ.visibility * (1.0f / 255.0f) * share * shz_clampf(sv[2], 0.0f, 1.0f));   /* #218: the probe's visibility; its flare (z 900) is over the dark already */
-#endif
     }
     if (!sun_glow_eval(map_current(), sky_index, right_axis, up_axis, fwd_axis, corner, rgb, &alpha)) {
         sun_core_full = 0;
@@ -30832,7 +30753,7 @@ static void draw_sun(void) {
 #if PVR_FX_SUBSET
 /* #303 DEBUG > SH4DER (dev images; every row OFF otherwise: nothing here runs): the sun's place on screen and how much of it is seen (the glow's rays), then the frame read and the effects (pvr_fx.c). */
 static void sh4der_fx_hook(void) {
-    if (!sh4der_fx_active()) { sh4der_fx_draw(0.0f, 0.0f, 640u, 480u, 0, 1); return; }   /* all rows OFF: frees the state */
+    if (!sh4der_fx_active()) { sh4der_fx_draw(0.0f, 0.0f, 640u, 480u, 1); return; }   /* all rows OFF: frees the state */
     float d[3], su = 0.0f, sv = 0.0f, share = 0.0f, facing = 0.0f;
     if (!pause_active && sun_glow_direction(map_current(), sky_index, d)) {
         const shz_vec3_t dv = shz_vec3_init(d[0], d[1], d[2]);
@@ -30848,7 +30769,7 @@ static void sh4der_fx_hook(void) {
         }
     }
     sh4der_fx_sun(su, sv, share, facing);
-    sh4der_fx_draw(640.0f * hud_scale_x + 2.0f * hud_off, 480.0f * hud_scale, screen_low ? 320u : screen_wide ? 768u : 640u, screen_low ? 240u : 480u, flash_active() && flash.power > 0.0f, pause_active);
+    sh4der_fx_draw(640.0f * hud_scale_x + 2.0f * hud_off, 480.0f * hud_scale, screen_low ? 320u : screen_wide ? 768u : 640u, screen_low ? 240u : 480u, pause_active);
 }
 #endif
 
@@ -32339,10 +32260,6 @@ static void zoom_sound_frame(void) {
 static void hitchm_row(void);         /* F-HITCH-PROBES (defined with ai_body_trace_for) */
 static void hitchm_frame_end(void);
 #endif
-#if PVR_FX_LIVE
-static int fx_gallery_off(void) { return !gallery_on; }   /* #303: the gallery has no frame texture (kept out of render_world: test_gallery pins gameplay paths free of gallery_*) */
-static float fx_jit_x;   /* #303 TAA: this frame's horizontal jitter added to scr_mid, taken off after the composite (y stays: the centre row is a literal in about 25 draw sites) */
-#endif
 LEVEL_HOT
 static void render_world(void) {
     frame_profile_enter(&frame_profile, FP_VISIBILITY, timer_us_gettime64());
@@ -32356,18 +32273,6 @@ static void render_world(void) {
     set_camera();
     reflection_reach = reflection_far * reflection_zoom();
     flashlight_aim_update();
-#if PVR_FX_LIVE
-    {   /* #303 CA / TAA (DEBUG > SH4DER, dev images, all OFF): the frame goes through a texture of the VIDEO mode's size; nothing here changes a frame with both rows OFF */
-        static uint64_t fx_last_us;
-        const uint64_t fx_now = timer_us_gettime64();
-        const float fx_dt = fx_last_us && fx_now > fx_last_us ? shz_fminf((float)(fx_now - fx_last_us) * 1e-6f, 0.1f) : 1.0f / 30.0f;
-        fx_last_us = fx_now;
-        sh4der_fx_frame_begin(-yaw, pitch, focal * rscale, cam[0], cam[1], fx_dt, screen_low ? 320u : screen_wide ? 768u : 640u, screen_low ? 240u : 480u,
-                              !screen_wide && !screen_fsaa && crt_filter_mode() != 3 && fx_gallery_off());   /* the yaw is negated: this game's yaw grows turning left */
-        fx_jit_x = sh4der_fx_jitter_x();
-        scr_mid += fx_jit_x;
-    }
-#endif
     screen_consts();
     gsky_xf_frame = 0;
     sky_last = sky_stat;   /* the last whole frame's sky counters (the old SKY row went with the KOS panel) */
@@ -32442,11 +32347,7 @@ static void render_world(void) {
 #if OCEAN_GALLERY
     og_env_render();   /* F-OCEAN-GALLERY: the sky dome into the water's reflection, once, before this frame's scene */
 #endif
-#if PVR_FX_LIVE
-    PROFILE_JOB(FP_PRESENT, sh4der_fx_scene_begin());   /* #303: the frame texture when CA / TAA divert the frame, else pvr_scene_begin */
-#else
     PROFILE_JOB(FP_PRESENT, pvr_scene_begin());
-#endif
     ja_glyphs_frame();   /* F-LANG-JA: the glyph pool's line is this frame (HUD text, subtitles, pause) */
     scene_first_list(PVR_LIST_OP_POLY);   /* waits for last frame's render, which ran during update() */
     stats_present_ns=last_render_ns();
@@ -32481,10 +32382,7 @@ static void render_world(void) {
     draw_list(1);
 #if !DCE_MULTIPLAYER
     torch_draw();   /* #275 TORCH: the beam's edge, under EYE ADAPT */
-    expo_draw();   /* #218 EYE ADAPT: after the world's translucent list, under the HUD */
-#if PVR_FX_LIVE
-    if (sh4der_fx_composite()) { scr_mid -= fx_jit_x; fx_jit_x = 0.0f; }   /* #303: the texture's scene ends, the screen's begins with the picture (plain, CA, the TAA history); the effects and the HUD go on it */
-#endif
+    lh_frame_end();   /* #217: after the world's translucent list, under the HUD (#218 EYE ADAPT's darkening was here, removed 2026-12-02) */
 #if PVR_FX_SUBSET
     sh4der_fx_hook();   /* #303: the frame read, EYE / BLOOM / RAYS / SH4FTS / VIGNETTE / GRAIN (the SH4DER subset; the DEBUG rows move the values in a dev image) */
 #endif
@@ -32567,10 +32465,6 @@ static void render_world(void) {
     crt_filter_draw(0.0f, 640.0f * hud_scale_x + 2.0f * hud_off, 480.0f * hud_scale);   /* #155 VIDEO FILTER: last, over the HUD and the pause menu (nothing at OFF) */
 #if PVR_FX_SUBSET
     sh4der_fx_stamp();   /* #303: the frame's stamp, last of all (nothing with the rows OFF) */
-#endif
-#if PVR_FX_LIVE
-    if (sh4der_fx_composite()) { scr_mid -= fx_jit_x; fx_jit_x = 0.0f; }   /* never left in the texture: a path that skipped the composite (HUD absent that frame) */
-    if (fx_jit_x != 0.0f) { scr_mid -= fx_jit_x; fx_jit_x = 0.0f; }
 #endif
     frame_profile_enter(&frame_profile, FP_OTHER, timer_us_gettime64());
     pvr_list_finish();
