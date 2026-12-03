@@ -11,12 +11,22 @@ enum { INVENTORY_INTERVAL=3, INVENTORY_MARGIN=2, RETRY_TICKS=90,
 /* B-4 / E18 (review #239, #162): a failed callback or a malformed frame stops the authority for the match, as it did before
  * PR #162. The next facts would apply on a half-updated inventory or score. The world ends the match on it (mp_native_record
  * in level.c maps the stop to OPENCE_WORLD_INVALID). Logged once: the first failure, while active. */
-static int failure(opence_authority_t *s, int why) {
+static int failure_at(opence_authority_t *s, int why, int line) {
     if (s) {
-        if (s->active) printf("crossplay: host authority stopped (%d), match ends (logged once)\n", why);
+        if (s->active) printf("crossplay: host authority stopped (%d) at opence_authority.c:%d, match ends (logged once)\n", why, line);   /* #494: which check */
         s->active=0; s->failure=(int8_t)why;
     }
     return why;
+}
+#define failure(s,why) failure_at((s),(why),__LINE__)
+/* #494: a fact for a unit the game no longer has (its player left: packet 22, the world deleted it; or a stale life) is dropped and
+ * the match goes on, as Chupathingy's client keeps its game when a player it cannot remove leaves (Chupathingy main 254bbf11,
+ * network_client_message_handler.c:1956-1960: the remove fails, it logs, result TRUE; networking is Chupathingy's, AGENTS 2026-11-23).
+ * The callback says so by returning 0; -1 stays a malformed fact (B-4 above). Logged once a match. */
+static uint8_t stale_told;
+static int stale(int line) {
+    if (!stale_told) { stale_told=1; printf("crossplay: host fact for a departed or stale unit dropped at opence_authority.c:%d, match goes on (logged once)\n", line); }
+    return OPENCE_AUTH_IGNORED;
 }
 static int slot_for(const opence_authority_t *s, unsigned player) {
     for (unsigned i=0;i<s->count;i++) if (s->roster[i]==player) return (int)i;
@@ -194,7 +204,9 @@ static int inventory_apply(opence_authority_t *s, const opence_inventory_t *v,
             plan.inventory.grenades[i]=(int8_t)count; plan.grenade_mask|=(uint8_t)(1u<<i);
         }
     }
-    if (s->ops.inventory_apply(s->user,&unit,&plan)!=1) return failure(s,OPENCE_AUTH_CALLBACK);
+    {   const int applied=s->ops.inventory_apply(s->user,&unit,&plan);
+        if (applied<0 || applied>1) return failure(s,OPENCE_AUTH_CALLBACK);
+        if (!applied) return stale(__LINE__); }
     if (own) {
         r=read_inventory(s,&unit,&current);
         if (r!=1) return failure(s,OPENCE_AUTH_CALLBACK);
@@ -217,14 +229,14 @@ int opence_authority_add(opence_authority_t *s, unsigned native, unsigned team) 
 int opence_authority_begin(opence_authority_t *s, uint32_t connection,
     uint32_t revision, const uint8_t *roster, const uint8_t *team, unsigned count,
     unsigned local, const opence_authority_ops_t *ops, void *user) {
-    if (!s || !connection || !revision || !roster || !team || !ops || count<2 || count>OPENCE_AUTH_PLAYERS || local>=count ||
+    if (!s || !connection || !revision || !roster || !team || !ops || count<1 || count>OPENCE_AUTH_PLAYERS || local>=count ||
         !ops->resolve || !ops->inventory_read || !ops->weapon_limits || !ops->inventory_apply ||
         !ops->statistics || !ops->rules || !ops->pickup || !ops->damage || !ops->fallback_kill) return 0;
     for (unsigned i=0;i<count;i++) {
         if (roster[i]>=128 || team[i]>=128) return 0;
         for (unsigned k=0;k<i;k++) if (roster[k]==roster[i]) return 0;
     }
-    memset(s,0,sizeof *s); s->ops=*ops; s->user=user;
+    memset(s,0,sizeof *s); s->ops=*ops; s->user=user; stale_told=0;
     s->connection=connection; s->revision=revision; s->local_slot=(uint8_t)local; s->count=(uint8_t)count;
     memcpy(s->roster,roster,count); memcpy(s->team,team,count);
     s->active=1; s->aim_block_mouse=1; s->picked.definition=-1;
@@ -411,7 +423,9 @@ int opence_authority_units(opence_authority_t *s, const opence_player_state_t *p
     if (!found || object.generation!=p->generation || !object.alive) return OPENCE_AUTH_IGNORED;
     if (!p->death_pending) { p->death_pending=1; p->dead_since=now; return OPENCE_AUTH_DEFERRED; }
     if (now>=p->dead_since && now-p->dead_since>=DEATH_WAIT) {
-        if (s->ops.fallback_kill(s->user,slot,&object)!=1) return failure(s,OPENCE_AUTH_CALLBACK);
+        const int killed=s->ops.fallback_kill(s->user,slot,&object);
+        if (killed<0 || killed>1) return failure(s,OPENCE_AUTH_CALLBACK);
+        if (!killed) { p->death_pending=0; return stale(__LINE__); }
         p->death_pending=0; return OPENCE_AUTH_APPLIED;
     }
     return OPENCE_AUTH_DEFERRED;
@@ -438,7 +452,9 @@ static int ready_pickup(opence_authority_t *s, int32_t now) {
     if (matched<0) return OPENCE_AUTH_DEFERRED;
     opence_authority_inventory_plan_t plan; memset(&plan,0,sizeof plan);
     plan.inventory=current.inventory; plan.inventory.current_weapon=(int8_t)matched; plan.select_weapon=1;
-    if (s->ops.inventory_apply(s->user,&object,&plan)!=1) return failure(s,OPENCE_AUTH_CALLBACK);
+    {   const int applied=s->ops.inventory_apply(s->user,&object,&plan);
+        if (applied<0 || applied>1) return failure(s,OPENCE_AUTH_CALLBACK);
+        if (!applied) { p->definition=-1; return stale(__LINE__); } }   /* #494: the unit left before the pick applied */
     p->definition=-1; return OPENCE_AUTH_APPLIED;
 }
 int opence_authority_tick(opence_authority_t *s, const opence_player_state_t *players,

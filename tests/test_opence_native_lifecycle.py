@@ -207,5 +207,20 @@ class NativeTagNames(unittest.TestCase):
                 self.assertNotIn(word, text, inc.name + ": " + word)
 
 
+class LoneStart(unittest.TestCase):
+    """L4 (#495): a native match waits for EVERY roster player's pose, not players 0 and 1, so one player on a dedicated server can start."""
+
+    def test_wait_loaded_counts_the_roster(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        start = level.index("static int mp_native_all_posed(const opence_player_state_t *p) {")
+        helper = level[start:level.index("\n}\n", start)]
+        self.assertIn("for (unsigned i=0;i<p->count;i++) if (!(p->player[i].valid&OPENCE_PLAYER_POSE)) return 0;", helper)
+        self.assertIn("if (!p->count) return 0;", helper)
+        wait = level[level.index("static int mp_native_wait_loaded(void) {"):]
+        wait = wait[:wait.index("\n}\n")]
+        self.assertIn("mp_native_all_posed(players)", wait)
+        self.assertNotIn("players->player[1].valid", wait)
+
+
 if __name__ == "__main__":
     unittest.main()

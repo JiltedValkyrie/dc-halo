@@ -184,6 +184,12 @@ static int rules_match(const opence_settings_t *s, unsigned profile) { return ru
 static int rules_match_loose(const opence_settings_t *s, unsigned profile) {
     return host_owned_values_fit(s) && rules_check(s, profile, 1);
 }
+/* L4 (Chupathingy LOBBY rules, main 254bbf11): a dedicated host starts with 1 player (dedicated.c:449-456; its own player-less machine is the 2nd,
+ * network_server_manager.c:4155-4195); a player host needs 2 (nsm.c:5530, :4160-4163). Dedicated: the advertisement's flag, the list's hosting, or the
+ * settings' dedicated bit [236] == 4 as host_owned_values_fit reads it above (its source cite is that function's, not a Delta one). */
+unsigned opence_content_min_players(const opence_session_t *s) {
+    return s && (s->host_dedicated || s->settings.map_rules[236] == 4) ? 1u : 2u;
+}
 int opence_content_profile(const opence_session_t *s, unsigned profile,
                            uint32_t implemented, opence_profile_t *out) {
     if (!out) return OPENCE_CONTENT_BAD_STATE;
@@ -196,9 +202,9 @@ int opence_content_profile(const opence_session_t *s, unsigned profile,
          profile != OPENCE_PROFILE_ON_FOOT_WEAPONS) ||
         !(rules_match(v, profile) || (opence_session_player_cap(s) > OPENCE_XP_MODEM_PLAYERS && rules_match_loose(v, profile))))
         return OPENCE_CONTENT_BAD_RULES;
-    /* 2 to the session's cap of players (a modem: 2), one machine each, one of them this console's. */
+    /* The minimum (opence_content_min_players) to the session's cap of players (a modem: 2), one machine each, one of them this console's. */
     const unsigned count = v->player_count;
-    if (count < 2 || count > opence_session_player_cap(s) || s->player_count != count || s->machine >= 128)
+    if (count < opence_content_min_players(s) || count > opence_session_player_cap(s) || s->player_count != count || s->machine >= 128)
         return OPENCE_CONTENT_BAD_ROSTER;
     unsigned local = 0;
     for (unsigned i = 0; i < count; ++i) {

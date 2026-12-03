@@ -80,6 +80,7 @@ typedef struct {
     uint8_t local_slot, machine, profile, legacy, delta, reserved[2]; /* legacy: a v41 or Delta host (no compact kinds); delta: that host's version, 43 or 44, else 0 (the 12 byte distributed header, its epoch) */
 } opence_load_ticket_t;
 
+unsigned opence_content_min_players(const opence_session_t *s);   /* L4: 1 on a dedicated host, else 2 */
 int opence_content_profile(const opence_session_t *s, unsigned profile,
                            uint32_t implemented, opence_profile_t *out);
 /* expected_hashes = provisioned SHA256(source map), measured SHA256(tagindex.bin),

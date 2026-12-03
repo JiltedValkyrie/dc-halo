@@ -736,8 +736,8 @@ static void native_tick(menu_t *m) {
             const int details = menu_native_details_shown(native->map, (int)native->profile_result);
             if (details != native_details) {   /* once a change, no per frame print */
                 native_details = (uint8_t)details;
-                printf("XPLOBBY details=%u profile=%u map=%d players=%u ms=%lu\n", (unsigned)details, (unsigned)native->profile_result, (int)native->map,
-                       (unsigned)s->player_count, (unsigned long)net_link_ms());
+                printf("XPLOBBY details=%u profile=%u map=%d players=%u min=%u ded=%u ms=%lu\n", (unsigned)details, (unsigned)native->profile_result, (int)native->map,
+                       (unsigned)s->player_count, opence_content_min_players(s), (unsigned)s->host_dedicated, (unsigned long)net_link_ms());
             }
             if (details) {
 #else /* POC-ONLY BASELINE */
@@ -1140,6 +1140,7 @@ int menu_net_join_invite(void *menu, const char *invite) {
         menu_native_arena_release(native); native = NULL;
         m->mp_net.data_error = NET_R_MAP; return -1;
     }
+    if (menu_native_host_tag(xp_join_hosting) == MENU_HOST_TAG_DEDICATED) native->session.host_dedicated |= 2u;   /* L4: the list says a dedicated server: 1 player starts */
     native_tick(m); return 0;
 }
 #else /* POC-ONLY BASELINE */

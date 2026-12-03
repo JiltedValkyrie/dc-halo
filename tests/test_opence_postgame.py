@@ -62,7 +62,7 @@ int main(void) {
     now=5000;CHECK(mp_native_postgame_poll(&run)==1 && run.last_tick==1000);
     opence_slayer_player_t final={.postgame_state=1,.individual_score=10,.team_score=10,.speed=16384};
     CHECK(mp_native_rules(&run,0,&final)==1 && run.match.game.p[0].score==10 && run.last_tick==1000);
-    CHECK(mp_native_rules(&run,2,&final)==-1);
+    CHECK(mp_native_rules(&run,2,&final)==0);   /* #494: a slot past the players is absent (dropped), not malformed */
     CHECK(mp_native_postgame_ticks(1000,7999)==209);
     CHECK(mp_native_postgame_ticks(1000,8000)==210);
     CHECK(mp_native_postgame_ticks(1000,12999)==359);

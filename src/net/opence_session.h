@@ -93,6 +93,7 @@ typedef struct {
     uint8_t legacy; /* the host answered at OPENCE_SESSION_NETWORK_LEGACY or a Delta version: it sends the legacy object, state and unit forms (set by the transport from its advertisement) */
     uint8_t delta_version; /* the host is Chupathingy's 42 (tagged) / 43 / 44: that number, else 0 (set by the transport) */
     uint8_t host_tagged; /* the advertisement carried Chupathingy's Delta tag (XPJOIN / XPFAIL rows) */
+    uint8_t host_dedicated; /* L4: the host is a dedicated server (no player of its own): bit 0 its advertisement (flag 0x04, version 39 on: Delta peer.md), bit 1 the list's hosting (menu_net) */
     uint16_t host_version; /* the version word of the advertisement, as it came */
     uint8_t late_settings; /* settings the host sent after the load began (its in-game roster changes), read and left */
     uint8_t last_kind;     /* the last session packet's kind (a failure's, for the XPFAIL row) */

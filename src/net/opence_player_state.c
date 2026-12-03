@@ -29,7 +29,7 @@ int opence_player_state_init(opence_player_state_t *s, uint32_t revision,
 {
     opence_player_state_t next;
     unsigned i, k;
-    if (!s || !roster || !revision || count < 2 || count > OPENCE_PLAYER_SLOTS || local_slot >= count)
+    if (!s || !roster || !revision || count < 1 || count > OPENCE_PLAYER_SLOTS || local_slot >= count)
         return OPENCE_PLAYER_INVALID;
     for (i = 0; i < count; ++i) {
         if (roster[i] >= 128) return OPENCE_PLAYER_INVALID;

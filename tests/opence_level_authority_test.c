@@ -95,6 +95,12 @@ int main(void){
     r->native->world.definition[2]=(opence_world_definition_t){0x10003,125,OPENCE_WORLD_EQUIPMENT,{0}};
     opence_player_statistics_t stats={.kills={4,999,999,999},.deaths=2,.friendly_fire_kills=1,.multiple_kills=3};
     CHECK(mp_native_authority_ops.statistics(r,1,&stats)==1);
+    /* #494: a slot past this game's players (a departed one) is dropped (0), never a match-ending -1 */
+    {   const unsigned past=r->native->world.players.count;
+        CHECK(mp_native_authority_ops.statistics(r,past,&stats)==0);
+        opence_slayer_player_t gone; memset(&gone,0,sizeof gone); CHECK(mp_native_authority_ops.rules(r,past,&gone)==0);
+        opence_pickup_t none; memset(&none,0,sizeof none); CHECK(mp_native_authority_ops.pickup(r,past,&none)==0);
+        CHECK(mp_native_authority_ops.fallback_kill(r,past,&resolved)==0); }
     CHECK(r->match.game.p[0].kills==4 && r->match.game.p[0].deaths==2 && r->match.game.p[0].multiple_kills==3);
     /* Rules: playing state never begins the postgame; a host end before this
      * console is ready (no state to report) only marks it over; once ready it

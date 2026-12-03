@@ -54503,7 +54503,8 @@ static int mp_native_weapon_limits(void *ctx,const opence_authority_object_t *o,
 static int mp_native_inventory_apply(void *ctx,const opence_authority_object_t *o,
         const opence_authority_inventory_plan_t *p) {
     mp_run_t *r=ctx;int slot=mp_native_slot(r,o->player);
-    if (slot<0 || r->native->life_id[slot]!=o->id || r->native->life[slot]!=o->generation) return -1;
+    if (slot<0) return -1;   /* a unit of no player in this roster: malformed (Lead 12-03) */
+    if (r->native->life_id[slot]!=o->id || r->native->life[slot]!=o->generation) return 0;   /* #494: a stale life (the player left or respawned): dropped, the match goes on */
     if (opence_weapons_apply(&r->native->inventory[slot],mp_native_weapon(r,(unsigned)slot),p,mp_native_transfer,r)!=1) return -1;
     if (p->select_weapon && (unsigned)slot==r->native->world.players.local_slot) r->native->desired_weapon=p->inventory.current_weapon;
     for (unsigned i=0;i<2;i++) if (p->grenade_mask&(1u<<i)) {
@@ -55226,6 +55227,12 @@ static int mp_native_load_metadata(mp_run_t *r) {
 #else /* POC-ONLY BASELINE */
 static const opence_world_ops_t mp_native_ops={mp_native_create,mp_native_change,mp_native_destroy,mp_native_state,mp_native_unit};
 #endif /* POC-ONLY END */
+/* L4: every player of the roster has a pose (was players 0 and 1: alone on a dedicated server the 2nd never comes and the wait timed out) */
+static int mp_native_all_posed(const opence_player_state_t *p) {
+    if (!p->count) return 0;
+    for (unsigned i=0;i<p->count;i++) if (!(p->player[i].valid&OPENCE_PLAYER_POSE)) return 0;
+    return 1;
+}
 static int mp_native_wait_loaded(void) {
     mp_run_t *r=mp_run; if (!r || loading_error || !models || !placements || !counts[0] || !weapon_defs_loaded()) return -1;
     /* Existing unused cinematic/vehicle placement reserve, offset exactly. The host's objects take it up to the room each frame
@@ -55307,7 +55314,7 @@ static int mp_native_wait_loaded(void) {
 #else /* POC-ONLY BASELINE */
             r->native.world.synchronized && (players->player[0].valid&OPENCE_PLAYER_POSE) &&
 #endif /* POC-ONLY END */
-            (players->player[1].valid&OPENCE_PLAYER_POSE)) {
+            mp_native_all_posed(players)) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
             r->native->ready=r->ready=1;
             printf("Native client: %u objects, %u definitions; simulation bound, runtime qualification pending\n",r->native->world.objects,r->native->world.definitions);

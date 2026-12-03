@@ -10,7 +10,7 @@ typedef struct {
     opence_authority_inventory_state_t inventory[2];
     opence_authority_inventory_plan_t last_plan;
     unsigned present, applied, damage, kills, fallback, stats, rules, pickups, notices;
-    int fail_resolve, fail_read, fail_limits, fail_apply;
+    int fail_resolve, fail_read, fail_limits, fail_apply, stale_apply, stale_fallback;
 } fixture_t;
 static opence_authority_t auth;
 static fixture_t f;
@@ -33,7 +33,7 @@ static int limits(void *user,const opence_authority_object_t *o,opence_authority
     *v=(opence_authority_weapon_limits_t){{300,100},{60,5},2};return 1;
 }
 static int apply(void *user,const opence_authority_object_t *o,const opence_authority_inventory_plan_t *p) {
-    fixture_t *s=user;if(s->fail_apply)return -1;
+    fixture_t *s=user;if(s->fail_apply)return -1;if(s->stale_apply)return 0;
     opence_inventory_t *v=&s->inventory[o->local_unit].inventory;s->last_plan=*p;s->applied++;
     for(unsigned i=0;i<4;i++) {
         if(p->slot_mask&(1u<<i))v->weapon_ids[i]=p->inventory.weapon_ids[i];
@@ -56,7 +56,7 @@ static int damage(void *u,const opence_damage_event_t *v,const opence_authority_
     return 1;
 }
 static int fallback(void *u,unsigned slot,const opence_authority_object_t *o){
-    fixture_t *s=u;CHECK(slot<2);s->object[o->local_unit].alive=0;s->fallback++;return 1;
+    fixture_t *s=u;CHECK(slot<2);if(s->stale_fallback)return 0;s->object[o->local_unit].alive=0;s->fallback++;return 1;
 }
 static int notice(void *u,const opence_host_notice_t *v){CHECK(v->text[0]=='A');((fixture_t*)u)->notices++;return 1;}
 static const opence_authority_ops_t ops={resolve,read_inv,limits,apply,stats,rules,pickup,damage,fallback,notice};
@@ -163,6 +163,14 @@ static void deferred_and_pickup(void) {
     uint8_t pb[8]={17,OPENCE_PICKUP_WEAPON,1,0};p32(pb+4,D1);
     opence_dist_view_t pv={pb,8,2,OPENCE_DIST_PICKUPS,1};CHECK(opence_authority_take(&auth,&pv,1,6,0)==1);
     CHECK(opence_authority_tick(&auth,&players,2,6)==1);CHECK(f.inventory[0].inventory.current_weapon==1);
+    /* #494: the same pick, but the unit's life is stale when the weapon select applies (the game says 0): dropped, the match goes on */
+    reset();v=inventory(b,1,W1);b[6]=1;CHECK(opence_authority_take(&auth,&v,0,6,0)==1);
+    f.inventory[0].inventory.current_weapon=0;
+    v=inventory(b,2,W1);b[6]=1;CHECK(opence_authority_take(&auth,&v,1,6,0)==1);
+    CHECK(opence_authority_take(&auth,&pv,1,6,0)==1);CHECK(auth.picked.definition!=-1);
+    f.stale_apply=1;CHECK(opence_authority_tick(&auth,&players,2,6)>=0);
+    CHECK(auth.active && auth.picked.definition==-1 && f.inventory[0].inventory.current_weapon==0);
+    f.stale_apply=0;
     reset();v=inventory(b,1,W1);f.present&=~8u;
     CHECK(opence_authority_take(&auth,&v,0,6,0)==2);CHECK(opence_authority_rebase(&auth,89));
     CHECK(opence_authority_tick(&auth,&players,90,6)==1);CHECK(auth.retry_count==0);
@@ -178,6 +186,10 @@ static void death_and_replay(void) {
     players.player[1].host_tick=20;
     CHECK(opence_authority_units(&auth,&players,1,26)==1);CHECK(f.fallback==1);
     CHECK(opence_authority_units(&auth,&players,1,27)==0 && f.fallback==1);
+    /* #494: the dead player left before the fallback kill (the game has no such player: 0): dropped, the match goes on */
+    reset();players.player[1].unit.flags=0;f.stale_fallback=1;
+    CHECK(opence_authority_units(&auth,&players,1,10)==2);players.player[1].host_tick=20;
+    CHECK(opence_authority_units(&auth,&players,1,26)==OPENCE_AUTH_IGNORED && auth.active && !auth.player[1].death_pending && f.fallback==0);
     reset();players.player[1].unit.flags=0;CHECK(opence_authority_units(&auth,&players,1,10)==2);
     players.player[1].unit.flags=OPENCE_UNIT_ALIVE;CHECK(opence_authority_units(&auth,&players,1,24)==1);
     CHECK(!auth.player[1].death_pending);
@@ -248,6 +260,10 @@ static void failures_and_bounds(void) {
     CHECK(opence_authority_take(&auth,&v,0,6,0)==OPENCE_AUTH_CALLBACK && !auth.active);
     reset();v=inventory(b,1,-1);f.fail_apply=1;
     CHECK(opence_authority_take(&auth,&v,0,6,0)==OPENCE_AUTH_CALLBACK && !auth.active);
+    /* #494: a fact for a departed player's unit (the game says 0: no such life) is dropped, the match goes on */
+    reset();v=inventory(b,1,-1);f.stale_apply=1;
+    CHECK(opence_authority_take(&auth,&v,0,6,0)==OPENCE_AUTH_IGNORED && auth.active);
+    f.stale_apply=0;v.tick=2;CHECK(opence_authority_take(&auth,&v,2,6,0)==1 && auth.active);   /* and the next fact still applies */
     reset();v=inventory(b,1,-1);
     for(unsigned i=0;i<129;i++) {
         p32(b,0x90000u+i);v.tick=(int32_t)i;

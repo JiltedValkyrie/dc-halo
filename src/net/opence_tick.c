@@ -61,7 +61,7 @@ static int distinct_roster(const opence_player_state_t *p) {
 int opence_tick_bind(opence_tick_t *s, const opence_player_state_t *p) {
     if (!s || !s->active) return -1;
     if (!p || !p->active || p->content_revision != s->identity.revision ||
-        p->count < 2 || p->count > OPENCE_PLAYER_SLOTS || p->local_slot >= p->count || !distinct_roster(p)) {
+        p->count < 1 || p->count > OPENCE_PLAYER_SLOTS || p->local_slot >= p->count || !distinct_roster(p)) {
         opence_tick_close(s);
         return -1;
     }

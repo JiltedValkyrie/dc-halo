@@ -100,6 +100,21 @@ static int short_slayer_checks(const uint8_t *stock_native, const uint8_t *quick
         CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_ROSTER);
         t = s; t.settings.player_count = 1;
         CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_ROSTER);
+        /* L4 (#495; Chupathingy LOBBY rules): alone on a DEDICATED host is a game (min 1); a PLAYER host listing only itself (not this console) stays refused (min 2) */
+        {   unsigned me = 0; while (me < 2 && t.settings.players[me][28] != t.machine) me++;
+            CHECK(me < 2);
+            opence_session_t a = s; a.settings.player_count = 1; a.player_count = 1;
+            memcpy(a.settings.players[0], s.settings.players[me], 32); a.settings.player_slots[0] = s.settings.player_slots[me];
+            CHECK(opence_content_min_players(&a) == 2);
+            CHECK(rules(&a, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_ROSTER);          /* player host: you alone */
+            a.host_dedicated = 1; CHECK(opence_content_min_players(&a) == 1);
+            CHECK(rules(&a, OPENCE_PROFILE_SLAYER) == 0);                                   /* dedicated (advertisement 0x04): you alone starts */
+            a.host_dedicated = 2; CHECK(rules(&a, OPENCE_PROFILE_SLAYER) == 0);             /* dedicated (the list's hosting) */
+            opence_session_t h = s; h.settings.player_count = 1; h.player_count = 1; h.host_dedicated = 0;
+            memcpy(h.settings.players[0], s.settings.players[1 - me], 32); h.settings.player_slots[0] = s.settings.player_slots[1 - me];
+            CHECK(rules(&h, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_ROSTER);           /* player host, only the host listed */
+            h.host_dedicated = 1; CHECK(rules(&h, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_ROSTER);   /* never without this console */
+        }
         t = s; t.settings.map_rules[236] = 5;
         CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);
         t = s; t.settings.map_rules[238] = 129;

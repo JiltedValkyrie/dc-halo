@@ -963,3 +963,16 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Call: accepted. MP heap after load is megabytes free; 0.01 %. Campaign 0, VRAM 0, AICA 0.
 - Also: the tag strings DEDICATED SERVER / PLAYER HOSTED stay English in all languages (verified text only, her rule); a lobby with the details hidden until settings and roster agree is replaced by the spec rule (details shown with map known and profile OK / MISSING_CAP / BAD_ROSTER).
 - Tracker: F-MP-LOBBY-DETAILS-489, F-MP-HOST-TAG.
+
+## 2026-12-03 MP roster minimum: dedicated 1, player-hosted 2 (L4, #495); RAM sum accepted (Lead)
+
+- Question: a lone guest on a dedicated server was refused (roster < 2: no PRECACHE, the server drops the client at 90 s). Chupathingy's server minimum is 1 (dedicated.c:449-456, the server is the second machine, network_server_manager.c:4155-4195); a player-hosted game needs 2 unless split screen (Delta LOBBY_START_RULES item 8).
+- Call: opence_content_min_players = 1 for a dedicated host, 2 otherwise, at the 6 validator sites. Network path follows Chupathingy (Delta), not OpenCE.
+- RAM: MP resident +~244 B for L4 (MEASURED by Senior: opence_transport.o +68, menu_net.o +116, opence_content.o +20, level ready gate ~40 est; first estimate 81 B was low) on top of the +~493 B of the lobby details and tag change (fd554557): accepted, sum ~737 B, MP heap is megabytes free (0.01 %), campaign 0, VRAM 0, AICA 0.
+- Risk logged: a player host can set the dedicated advert bit and joiners then start with 1 player; the host controls its own game, low risk.
+- Tracker: F-MP-LOBBY-L4 (#495).
+
+## 2026-12-03 MP resident total accepted: ~1.16 KB for the lobby fixes and the departed-player fix (Lead)
+
+- Running MP resident growth over b32: lobby details + host tag (#489, #493) ~493 B, roster minimum (L4, #495) ~244 B (measured), departed player never ends the match (#494 fix 1) ~444 B (opence_authority.o +427 B measured, BSS +1, level/.inc ~16 B est) = ~1.18 KB estimated; FINAL MEASURED for L4 + fix 1 together (sh-elf -O2 -m4-single, HEAD vs tree): opence_content.o +20, opence_transport.o +68, menu_net.o +116, opence_authority.o +427 (+1 BSS), level.o +36 = +667 B, plus #489/#493 493 B = ~1.16 KB resident on MP. Accepted as the Lead budget call: MP heap is megabytes free (0.01 %); campaign 0, VRAM 0, AICA 0. Later #494 fixes (hang watch, rows) get their own line and add to this total.
+- #494 fix 1 rule cites Chupathingy (network_client_message_handler.c:1956-1960: remove_player_ingame failing logs a network event, the result is TRUE, the game goes on), not OpenCE (network path: Chupathingy only, 2026-11-23).

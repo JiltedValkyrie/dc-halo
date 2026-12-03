@@ -105,6 +105,7 @@ static int advertisement(opence_transport_t *t, const uint8_t *p, unsigned n) {
     opence_dist_set_delta(delta ? version : 0u);
     t->session->epoch = 0;   /* a Delta client takes nothing of a host until its first boundary */
     t->session->host_version = (uint16_t)version; t->session->host_tagged = (uint8_t)tagged;
+    t->session->host_dedicated = (uint8_t)((t->session->host_dedicated & 2u) | (version >= 39u && (a[92] & 4u) ? 1u : 0u));   /* L4: 0x04 means dedicated only from version 39 on; an older host's 0x04 is its old-layout Delta flag (Delta peer.md), never read as dedicated */
     t->session->player_cap = t->slow_line ? (uint8_t)OPENCE_XP_MODEM_PLAYERS : 0; /* a modem line carries two players */
     if (le16(a + 56) != 0) return -2; /* a well formed answer from a host whose game is already running */
     memcpy(t->session->token, a + 260, 16); return 1;
