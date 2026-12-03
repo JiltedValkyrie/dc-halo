@@ -100,6 +100,16 @@ class RecordOffsets(unittest.TestCase):
         self.assertNotIn("map_rules[236] == 4", src)
         self.assertIn("host_dedicated & 3u", src)
 
+    def test_options_block_is_little_endian_and_time_limit_is_its_first_short(self):
+        """C5 (Parity): game_variant_options (record `ending` + 8) is the Xbox's own little-endian layout on the wire. Chupathingy source/networking/network_game_manager.c
+        (pin 93e5a61c) swaps `variant_options.time_limit .. vehicle_respawn_time` as shorts ONLY under HALO_BIG_ENDIAN (network_game_byte_swap, to the wire's order), so a
+        little-endian host and the wire agree; source/game/game_engine.h struct game_variant_options: `short time_limit` (minutes) is the first member. Our reader is le16 at ending + 8."""
+        src = (ROOT / "src/net/opence_content.c").read_text(encoding="utf-8")
+        self.assertIn("static uint16_t le16(const uint8_t *p) { return (uint16_t)(p[0] | (unsigned)p[1] << 8); }", src)   # low byte first
+        self.assertIn("le16(s->ending + 8) == 5u", src)   # time_limit, minutes, the Quick Slay 5
+        self.assertIn("le16(s->ending + 8 + 2) > 3", src)   # friendly_fire, the second short, same reader
+        self.assertNotIn("be16(s->ending", src)
+
 
 if __name__ == "__main__":
     unittest.main()
