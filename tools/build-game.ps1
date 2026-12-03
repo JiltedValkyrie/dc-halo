@@ -34,6 +34,17 @@ if (Test-Path $cfg) {
         if ($l -match '^(KOS_BASE|KOS_CC_BASE|DC_OUT|CDI_OUT|MSYS2_ROOT|OPENCE_SOURCE)=(.+)$' -and -not (Test-Path "env:$($Matches[1])")) { Set-Item "env:$($Matches[1])" $Matches[2] }
     }
 }
+# Her order 2026-12-03 ("No temp is allowed in C"; Parity 4.1a): every child of this build (Python tempfile, gcc, make, mkdcdisc, ffmpeg) gets TEMP / TMP / TMPDIR under BUILD_TMP
+# (config.local) or <checkout>\build\tmp (git-ignored), never the caller's value and never the system drive. A checkout on the system drive needs BUILD_TMP on another one.
+$scratchTmp = if ($cfgValues.ContainsKey("BUILD_TMP")) { $cfgValues["BUILD_TMP"] } else { Join-Path $root "build\tmp" }
+if (-not [System.IO.Path]::IsPathRooted($scratchTmp)) { $scratchTmp = Join-Path $root $scratchTmp }
+$scratchTmp = [System.IO.Path]::GetFullPath($scratchTmp)
+if ($scratchTmp.StartsWith("$($env:SystemDrive)\", [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw "The build's temp folder would be on the system drive ($env:SystemDrive): set BUILD_TMP=<a folder on another drive> in config\config.local (her order: no temp on the system drive)"
+}
+New-Item -ItemType Directory -Force $scratchTmp | Out-Null
+foreach ($v in "TEMP", "TMP", "TMPDIR") { Set-Item "env:$v" $scratchTmp }
+Write-Host "Temp: $scratchTmp"
 if (-not $env:HALO2_XISO -and $cfgValues.ContainsKey("HALO2_XISO")) { $env:HALO2_XISO = $cfgValues["HALO2_XISO"] }
 if (-not $env:HALO2_XISO) {
     throw "HALO2_XISO is required: set it to your own Halo 2 Xbox XISO or extracted disc folder; DCE needs maps/01b_spacestation.map for Cortana."
@@ -65,11 +76,31 @@ function Find-WindowsPython {
     throw "No Windows Python found. Install Python 3.10+ and 'python -m pip install numpy pillow', or set PYTHON=<python.exe> in config\config.local."
 }
 
+# Release-path gates (Parity's audit, queue row 4.1a): decided BEFORE the long bake, so a refusal costs seconds and never comes after the compile.
+$wantsImage = (($MakeArgs -contains "disc") -or ($MakeArgs -contains "mp-disc")) -and -not $BakeOnly
+if ($wantsImage) {
+    # An image is never overwritten: a CDI_OUT / MP_CDI_OUT the caller named (make argument, environment or config.local) that is already on disk stops here (make says it too, after the compile)
+    $named = @()
+    foreach ($a in $MakeArgs) { if ($a -match '^(?:CDI_OUT|MP_CDI_OUT)=(.+)$') { $named += $Matches[1] } }
+    foreach ($v in "CDI_OUT", "MP_CDI_OUT") { $e = (Get-Item "env:$v" -ErrorAction SilentlyContinue).Value; if ($e) { $named += $e } }
+    foreach ($n in $named) {
+        $full = if ([System.IO.Path]::IsPathRooted($n)) { $n } else { Join-Path $root $n }
+        if (Test-Path -LiteralPath $full) { throw "$n already exists: an image is never overwritten. Name another CDI_OUT / MP_CDI_OUT, or move that image out first" }
+    }
+}
 $h2prep = Join-Path $root "tools\assets\h2_cortana.py"
 $h2maps = Join-Path $root "tools\assets\h2_maps.py"
 if ($DryRun) { Write-Host "[dry run] <Windows Python> $h2prep --prepare-map"; Write-Host "[dry run] <Windows Python> $h2maps"; Write-Host "[dry run] <Windows Python> $h2prep --no-preview --out build\cortana_check.dcactor (must equal the tracked package)" }
 else {
     $py = Find-WindowsPython
+    if ($wantsImage) {
+        # An image is built from a clean committed tree (no -dirty image, no BUILDS row for one): tools/release_gate.py tree counts tracked changes and untracked files under the build inputs
+        & $py (Join-Path $PSScriptRoot "release_gate.py") tree
+        if ($LASTEXITCODE -ne 0) { throw "The tree is not clean (the line above says what); nothing was baked or built (exit $LASTEXITCODE)" }
+        # The build number must be free for this commit: a number already recorded for other code stops here, loudly, not as a skipped row after the image (src/version.h HALO_BUILD is Lead's)
+        & $py (Join-Path $PSScriptRoot "build_number.py") check
+        if ($LASTEXITCODE -ne 0) { throw "The build number is taken (the line above says by which image and what to set); nothing was baked or built (exit $LASTEXITCODE)" }
+    }
     # #313: what a fresh clone lacks from outside the repo (tools/fresh_deps.py: SH4ZAM at its pin, Invader definitions, the OpenCE pinned commit for the
     # multiplayer directory) is cloned / fetched here, or the build stops now with one line, never after the long compile.
     # #314: the Cores number (BAKE_RESERVE_THREADS, launcher Build page) is the most logical cores the whole build uses: this process is pinned to the first
@@ -256,13 +287,44 @@ if ($DryRun -and ($MakeArgs -contains "mp-disc")) { Write-Host "[dry run] make $
 if ($DryRun) { Write-Host "[dry run] make $($MakeArgs -join ' ') with CDI_OUT=$(if ($env:CDI_OUT) { $env:CDI_OUT } else { "$(if ($env:DC_OUT) { $env:DC_OUT } else { 'out' })/halo-dce-v<NN>-b<N>.cdi (the next numbered name)" })"; exit 0 }
 # Preflight: the same input check make disc runs (tools/verify_build_inputs.py), now, before the compile, so a refusal costs seconds and not a 25 minute build.
 # make runs it again and writes the same flag file first (tools/devmode.py), so nothing changes between the two.
+if (-not $py) { $py = Find-WindowsPython }
+if ($wantsImage) {
+    & $py (Join-Path $PSScriptRoot "release_gate.py") tree   # the bake may not have changed a tracked file or left a new source behind (release_build.py keep compare says which)
+    if ($LASTEXITCODE -ne 0) { throw "The tree is not clean after the bake (see above); nothing was compiled (exit $LASTEXITCODE)" }
+}
+function Get-MakeSwitch([string]$name) {
+    foreach ($a in $MakeArgs) { if ($a -match "^$name=(.*)$") { return $Matches[1] } }
+    $e = (Get-Item "env:$name" -ErrorAction SilentlyContinue).Value
+    if ($e) { return $e } else { return "0" }
+}
 $preDisc = Join-Path $root "assets_build\disc"
-if (($MakeArgs -contains "disc") -and (Test-Path (Join-Path $preDisc "a10\map.bin"))) {
-    & $py (Join-Path $root "tools\devmode.py") $preDisc
-    $preArgs = @((Join-Path $root "tools\verify_build_inputs.py"), $preDisc)
-    if ($cdiTarget) { $preArgs += @("--cdi", $cdiTarget) }
-    & $py @preArgs
-    if ($LASTEXITCODE -ne 0) { throw "The build input check refused the staged disc (see above); nothing was compiled (exit $LASTEXITCODE)" }
+if ($MakeArgs -contains "disc") {
+    # -Content campaign and both build on the staged campaign half: a missing one used to skip this whole check and fall through to the compile (Parity 4.1a)
+    if ($Content -ne "multiplayer" -and -not (Test-Path (Join-Path $preDisc "a10\map.bin"))) {
+        throw "The staged campaign half is missing ($preDisc\a10\map.bin) and -Content $Content needs it: bake and stage first (build-game.ps1 without -SkipProfileBake); nothing was compiled"
+    }
+    if (Test-Path (Join-Path $preDisc "a10\map.bin")) {
+        # the same content gate make disc runs (after the compile): the image name and the crossplay switches against what was staged
+        & $py (Join-Path $PSScriptRoot "release_gate.py") disc $preDisc --cdi "$cdiTarget" --crossplay (Get-MakeSwitch "MP_CHUPATHINGY") --directory (Get-MakeSwitch "DIRECTORY_CONSOLE_SETUP")
+        if ($LASTEXITCODE -ne 0) { throw "The staged disc is not the image this build names (see above); nothing was compiled (exit $LASTEXITCODE)" }
+        & $py (Join-Path $root "tools\devmode.py") $preDisc
+        $preArgs = @((Join-Path $root "tools\verify_build_inputs.py"), $preDisc)
+        if ($cdiTarget) { $preArgs += @("--cdi", $cdiTarget) }
+        & $py @preArgs
+        if ($LASTEXITCODE -ne 0) { throw "The build input check refused the staged disc (see above); nothing was compiled (exit $LASTEXITCODE)" }
+    }
+}
+if ($MakeArgs -contains "mp-disc") {
+    # the MULTIPLAYER image's own preflight (make mp-disc runs the same check after ITS compile)
+    if (-not (Test-Path (Join-Path $mpDest "hangemhigh\mpgame.bin")) -and -not (Test-Path (Join-Path $mpDest "bloodgulch\mpgame.bin"))) { throw "The staged MULTIPLAYER folder ($mpDest) holds no MP map; nothing was compiled" }
+    $mpTarget = $null
+    foreach ($a in $MakeArgs) { if ($a -match '^MP_CDI_OUT=(.+)$') { $mpTarget = $Matches[1] } }
+    if (-not $mpTarget) { $mpTarget = $env:MP_CDI_OUT }
+    & $py (Join-Path $root "tools\devmode.py") $mpDest
+    $mpArgs = @((Join-Path $root "tools\verify_build_inputs.py"), $mpDest)
+    if ($mpTarget) { $mpArgs += @("--cdi", $mpTarget) }
+    & $py @mpArgs
+    if ($LASTEXITCODE -ne 0) { throw "The build input check refused the staged MULTIPLAYER disc (see above); nothing was compiled (exit $LASTEXITCODE)" }
 }
 # make -jN never above the thread budget (one -j on the command line stays as given when it fits; a larger one is lowered)
 if (-not $py) { $py = Find-WindowsPython }
@@ -292,7 +354,7 @@ if ($buildExit -eq 0) {
         if (-not [System.IO.Path]::IsPathRooted($cdi)) { $cdi = Join-Path (Split-Path $PSScriptRoot -Parent) $cdi }
         if ((Test-Path $cdi) -and ((Get-Item $cdi).LastWriteTime -ge $buildStart)) {
             & $(if ($py) { $py } else { "python" }) "$PSScriptRoot/build_number.py" record $cdi
-            if ($LASTEXITCODE -ne 0) { Write-Host "WARNING: the image was made but docs/BUILDS.md has no row for it (exit $LASTEXITCODE): add it by hand"; exit 1 }
+            if ($LASTEXITCODE -ne 0) { Write-Host "WARNING: the image was made but docs/BUILDS.md has no row for it (exit $LASTEXITCODE; a build number already recorded for other code is exit 3): tell dc-halo-lead, who sets HALO_BUILD and adds the row"; exit 1 }
         } else { Write-Host "No new image at ${cdi}: no row in docs/BUILDS.md" }
     }
 }

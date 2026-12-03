@@ -79,9 +79,10 @@ DISC_SORT_FILE = $(basename $(CDI_OUT)).sort.txt
 all: h2-map $(TARGET)
 
 # The version's build metadata (src/version.h): the build number (HALO_BUILD, committed: #411, a clone shows the same build; read with sed, no Python; tools/build_number.py reads the same line) and short hash from git, into src/version.c only. The stamp is rewritten only when it
-# changes, so only version.o recompiles (a commit or a dirty tree changes it). No git: hash "nogit".
+# changes, so only version.o recompiles (a commit or a dirty tree changes it). No git: hash "nogit". Dirty = a changed tracked file (docs/BUILDS.md aside) or an untracked file under src, mk, Makefile, tools, import
+# (tools/release_gate.py INPUT_PREFIXES keeps the same list); tools/build_number.py record writes no BUILDS row for a -dirty stamp.
 BUILD_NUMBER := $(shell sed -n 's/^.define HALO_BUILD \([0-9][0-9]*\).*/\1/p' src/version.h)
-BUILD_HASH := $(shell h=$$(git rev-parse --short=7 HEAD 2>/dev/null) || h=nogit; [ "$$h" = nogit ] || git diff --quiet HEAD -- . ':(exclude)docs/BUILDS.md' 2>/dev/null || h="$$h-dirty"; echo "$$h")
+BUILD_HASH := $(shell h=$$(git rev-parse --short=7 HEAD 2>/dev/null) || h=nogit; [ "$$h" = nogit ] || { git diff --quiet HEAD -- . ':(exclude)docs/BUILDS.md' 2>/dev/null && [ -z "$$(git ls-files --others --exclude-standard -- src mk Makefile tools import 2>/dev/null)" ]; } || h="$$h-dirty"; echo "$$h")
 VERSION_STAMP = build/version_stamp.h
 $(VERSION_STAMP): FORCE
 	@mkdir -p build
@@ -342,6 +343,7 @@ $(TARGET): $(OBJS) $(SH4ZAM_LIB)
 # Self-boot MIL-CD, including bootstrap, scrambled executable and both sessions.
 disc: h2-map $(TARGET) cutscene-profile-bake
 	@test ! -e "$(CDI_OUT)" || { echo "disc: $(CDI_OUT) exists; give another CDI_OUT (an image is never overwritten)"; exit 1; }
+	"$(PYTHON)" tools/release_gate.py disc "$(DISC_ASSETS)" --cdi "$(CDI_OUT)" --crossplay "$(if $(filter 1,$(MP_CHUPATHINGY)),1,0)" --directory "$(if $(filter 1,$(DIRECTORY_CONSOLE_SETUP)),1,0)"   # a direct make of a staged single image: the name and the crossplay switches say what the stage holds (Parity 4.1a)
 	"$(PYTHON)" tools/devmode.py "$(DISC_ASSETS)"   # /devmode.bin = 'RELS' at the disc root of every image: no dev builds (docs/VERSIONING.md "The flag file")
 	"$(PYTHON)" tools/verify_build_inputs.py "$(DISC_ASSETS)" --cdi "$(CDI_OUT)"   # forbidden / stale inputs (the Halo CE Cortana, a stale stage or bake, the gallery; a numbered CDI_OUT = release rules): docs/BUILD.md "Strict build requirements", "Build self-checks"
 	@test -f "$(MENU_ASSETS)/music.dat" || (echo "Run python tools/extract-menu-audio.py first"; exit 1)

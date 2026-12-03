@@ -89,6 +89,7 @@ class Fixture:
         for rel in vbi.GALLERY_SOURCES:
             if rel != vbi.PACKAGE_REL:
                 put(r / rel, f"# {rel}\n", OLD)
+        put(r / "tools/assets/torch_bump.py", "MAPS = {}\n", OLD)   # the list torch_problems reads (an input of models and bitmaps): no listed map in the fixture
         put(r / "tools/assets/jiggle_weights.py", "VERSION = 1\n", OLD)
         put(self.disc / "devmode.bin", b"RELS" + b"\0" * 2044, OLD)   # the flag file every build carries: a release (tools/devmode.py)
         put(r / "tools/assets/body_weights.py", "VERSION = 2\n", OLD)

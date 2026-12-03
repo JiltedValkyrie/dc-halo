@@ -3,7 +3,8 @@ starts at 1 again when the version changes. docs/BUILDS.md is the record, one ta
 "b0"): the number itself is COMMITTED, src/version.h HALO_BUILD, set by dc-halo-lead before each image; a clone of the same code shows the same build, and
 an image made anywhere else never moves it (record only adds the row to that tree's docs/BUILDS.md).
   build_number.py next                      print the number the next image gets (src/version.h HALO_BUILD)
-  build_number.py check                     exit 1 when docs/BUILDS.md already holds that number for this version from another commit (Lead: set HALO_BUILD first)
+  build_number.py check                     exit 1 when docs/BUILDS.md already holds that number for this version from another commit (Lead: set HALO_BUILD first);
+                                            tools/build-game.ps1 runs it before the bake of a numbered image, and `record` exits 3 on the same condition (no silent skip)
   build_number.py record CDI [--hash H]     append a row after the image was made (sha256 of CDI, today's date)
   build_number.py name                      print the image file name the next build writes: halo-dce-v<NN>-b<N>.cdi
   build_number.py name --content C          C = campaign (the name above), multiplayer (-b<N>-mp<0.NN>.cdi) or both (-b<N>-full-mp<0.NN>.cdi); one counter for all
@@ -152,9 +153,10 @@ def stamped():
     return (int(n.group(1)) if n else None), (h.group(1) if h else None)
 
 
-def record(cdi, commit=None, ver=None, today=None, number=None):
+def record(cdi, commit=None, ver=None, today=None, number=None, strict=False):
     """Append the row for an image just made. The row carries what the image was stamped with (number and hash, -dirty included), so the record
-    always matches the title screen; without a stamp it falls back to the next number and HEAD."""
+    always matches the title screen; without a stamp it falls back to the next number and HEAD. An image stamped -dirty gets NO row (Parity 4.1a, Lead 2026-12-03: a
+    row names a commit, and a dirty tree is no commit). strict (the command line): a number already recorded for another commit is an error (exit 3), not a silent skip."""
     ver = key(ver) if ver else version()
     cdi = Path(cdi)
     digest = hashlib.sha256()
@@ -168,9 +170,16 @@ def record(cdi, commit=None, ver=None, today=None, number=None):
     text = BUILDS.read_text(encoding="utf-8") if BUILDS.exists() else HEADER
     if any(m.group(1) == cdi.name for m in re.finditer(r"^\|[^|]*\|[^|]*\|[^|]*\| ([^|]*?) \|", text, re.M)):
         sys.exit("%s is already recorded: refusing a second row" % cdi.name)
+    if str(commit).endswith("-dirty"):
+        print("%s was built from a dirty tree (%s): no row in docs/BUILDS.md" % (cdi.name, commit))
+        return None
     if taken(ver, n, commit, text):   # #411: the committed number of other code; the row would lie (a clone's own image, or HALO_BUILD not set for a new image)
-        print("build %s of %s is already recorded for another commit: no row (dc-halo-lead sets src/version.h HALO_BUILD before a numbered image)" % (n, ver))
-        return None   # not an error: an image built anywhere else keeps the committed number and adds no row
+        line = "build %s of %s is already recorded for another commit: no row (dc-halo-lead sets src/version.h HALO_BUILD before a numbered image)" % (n, ver)
+        if strict:
+            print(line, file=sys.stderr)
+            sys.exit(3)
+        print(line)
+        return None   # as a function: not an error (the tests and a clone's own image); the command line is strict
     if not text.endswith("\n"):
         text += "\n"
     text += "| %s | %d | %s | %s | %s | %s |\n" % (ver, n, commit, cdi.name, digest.hexdigest(), today or datetime.date.today().isoformat())
@@ -203,6 +212,6 @@ if __name__ == "__main__":
     else:
         if not a.cdi:
             sys.exit("record needs the image path")
-        n = record(a.cdi, a.hash)
+        n = record(a.cdi, a.hash, strict=True)
         if n is not None:
             print(n)

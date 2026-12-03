@@ -18,6 +18,9 @@ PATTERNS = (
     ("drive scratch path", re.compile(r"(?<![A-Za-z])[A-Za-z]:[/\\]+(?:tm[p]\b|halo_scratc[h]|halo_recover[y]|dc-halo-tm[p]|hdce_releas[e]|dc-ou[t]\b|User[s][/\\]+jilt[e])",
                                       re.I)),
     ("msys workspace path", re.compile(r"/d/Workspac[e]")),
+    # a drive letter, a colon and a control character (not tab, newline, return): a path whose backslash met a string escape and became a character (a drive, then a backspace where a
+    # backslash and the letter b were; Lead 2026-12-03, docs/EXECUTIVEACTIONS.md). The path is gone from the text, the stray byte marks where one was.
+    ("drive path with a control character", re.compile(r"(?<![A-Za-z])[A-Za-z]:[\x00-\x08\x0b\x0c\x0e-\x1f]")),
     ("scratch root or clone path", re.compile(r"(?<![A-Za-z])(?:[A-Za-z]:[/\\]+|/[a-z]/)(?:dc[e][/\\]+build|de[v][/\\]+dc-halo)\b", re.I)),   # the session scratch root and the clone (Lead 2026-12-01: a tracker row held one; use <scratch>)
 )
 ALLOW = []   # [("path/in/repo", "why"), ...]
@@ -61,10 +64,11 @@ class NoLocalPathTests(unittest.TestCase):
         """Synthetic samples, built by joining so they are not themselves a hit."""
         samples = ["X:/Workspace-" + "Claude/x", "C:\\Users\\" + "jil" + "te\\x", "D:/" + "tmp/patches", "J:\\" + "halo_scratch", "C:/" + "halo_recovery",
                    "D:/" + "dc-halo-tmp/lead", "D:\\" + "hdce_release", "E:/" + "dc-out", "/d/" + "Workspace/x",
-                   "J:/" + "dce/build/cortana/x.json", "D:\\" + "dce\\build\\lead", "/j/" + "dce/build/x", "J:\\" + "dev\\dc-halo\\src", "/j/" + "dev/dc-halo"]
+                   "J:/" + "dce/build/cortana/x.json", "J:" + chr(8) + "uild" + chr(92) + "lead", "d:" + chr(7) + "x", "C:" + chr(27) + "[0m", "D:\\" + "dce\\build\\lead", "/j/" + "dce/build/x", "J:\\" + "dev\\dc-halo\\src", "/j/" + "dev/dc-halo"]
         for s in samples:
             self.assertTrue(any(rx.search(s) for _, rx in PATTERNS), s)
-        for s in ("JiltedValkyrie", "Jilted Valkyrie", "jiltedvalkyrie@example", "C:/msys64/mingw64/bin", "a:\\n", "out/tmp", "<scratch>/dce/build", "tools/dce/build_x.py"):
+        for s in ("JiltedValkyrie", "Jilted Valkyrie", "jiltedvalkyrie@example", "C:/msys64/mingw64/bin", "a:\\n", "out/tmp", "<scratch>/dce/build", "tools/dce/build_x.py",
+                  "Note:\tvalue", "key:\nnext", "a:\r\nb", "http://x", "v1:2", "std::string"):
             self.assertFalse(any(rx.search(s) for _, rx in PATTERNS), s)
 
 

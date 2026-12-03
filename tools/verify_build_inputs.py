@@ -32,6 +32,7 @@ Each failure names the map, the file, why, and the exact command that fixes it. 
      recorded bytes. Never a ray: it compares hashes.
   6. A release (numbered) image (--release, or --cdi named halo-dce-v<NN>-b<N>...cdi, or DCE_RELEASE=1): the Halo 2 maps of her
      scene clips (H2_SCENE_MAPS, in DCE_H2_MAPS or export/h2/maps).  Any other build: a warning.
+  8. The live normal map (tools/assets/torch_bump.py, always on): every listed map's bitmaps.json holds its listed bump maps at the listed side (torch_problems).
 """
 import ast
 import hashlib
@@ -54,6 +55,7 @@ import static_bakes  # noqa: E402  (#310 locked chunk visibility; standard libra
 ROOT = Path(__file__).resolve().parents[1]
 MAPS = ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40")
 MP_H2_VEHICLES = ("zanzibar",)   # mirror of mp_maps.MP_H2_VEHICLES
+MP_H2_OBJECTS = ("midship",)   # tools/assets/mp_maps.py MP_H2_OBJECTS (tests/test_mp_disc3.py pins both mirrors): the hosted maps staged as the --objects variant (#499)
 MP_H2_HOSTED = {"midship": "hangemhigh", "lockout": "hangemhigh", "cyclotron": "hangemhigh", "zanzibar": "bloodgulch"}   # tools/assets/mp_maps.py MP_H2_HOSTED (standard library only here: a mirror, tests/test_mp_disc3.py keeps them equal)
 MP_CE_MAPS = ("beavercreek", "sidewinder", "damnation", "ratrace", "prisoner", "hangemhigh", "chillout", "carousel", "boardingaction", "bloodgulch", "wizard", "putput", "longest")   # mp_maps.MP_MAPS (tests/test_mp_dco_touch.py keeps them equal)
 H2_ARENA_GENERATORS = ("tools/assets/convert_h2bsp.py", "tools/assets/h2bsp.py", "tools/assets/h2map.py", "tools/assets/h2_shader_roles.py", "tools/assets/h2_collision.py", "tools/assets/h2_objects.py")   # what makes assets_build/h2/<arena>/<arena>.dcb and .h2bm (the staged hosted arenas are copies of them)
@@ -78,9 +80,9 @@ H2_SCENE_MAPS = ("05b_deltatowers.map", "07b_forerunnership.map", "08b_deltacont
 RELEASE_NAME = re.compile(r"^halo-dce-v\d+\.\d+(?:\.\d+)?-b\d+([-.][^\\/]*)?\.cdi$", re.I)   # docs/VERSIONING.md: a numbered image
 # build step -> the generator files whose bytes its output depends on (bake_record.json keeps their hashes; point 5 of the hardening)
 STEP_SOURCES = {
-    "models": ("tools/assets/convert_models.py", "tools/assets/sky_cloud_mesh.py", "tools/assets/sky_clouds.py", "tools/assets/texanim.py", "tools/assets/custom_models.py", "tools/assets/convert_bsp.py", "tools/assets/lily_quads.py",
+    "models": ("tools/assets/convert_models.py", "tools/assets/torch_bump.py", "tools/assets/sky_cloud_mesh.py", "tools/assets/sky_clouds.py", "tools/assets/texanim.py", "tools/assets/custom_models.py", "tools/assets/convert_bsp.py", "tools/assets/lily_quads.py",
                "tools/assets/shadow_proxy.py", *(f"tools/assets/shadow_proxy/{n}.json" for n in ("crewman_shadow_proxy", "crewman_reference_boxes"))),   # shadow_proxy: convert_models writes shadow_proxy.pak in this step (F-SHADOW-PROXY-GUARD)
-    "bitmaps": ("tools/assets/convert_bitmaps.py", "tools/assets/convert_bsp.py", "tools/assets/holo_merge.py", "tools/assets/lily_quads.py", "tools/assets/opaque_runtime.py", "tools/assets/metal_relief.py", "tools/assets/metal_relief.json", "tools/assets/pvr_bump.py",
+    "bitmaps": ("tools/assets/convert_bitmaps.py", "tools/assets/torch_bump.py", "tools/assets/convert_bsp.py", "tools/assets/holo_merge.py", "tools/assets/lily_quads.py", "tools/assets/opaque_runtime.py", "tools/assets/metal_relief.py", "tools/assets/metal_relief.json", "tools/assets/pvr_bump.py",
                 *(f"tools/assets/opaque_runtime/{m}.json" for m in ("a10", "a30", "a50", "b30", "b40", "c10", "c20", "c40", "d20", "d40", "bloodgulch", "hangemhigh")),
                 *(f"tools/assets/holo_flip_side/{m}.json" for m in ("b40",))),   # opaque_runtime: the RGB565 stragglers table (F-RGB565-STRAGGLERS); convert_bsp.base_map: both steps read the map through it; holo_merge: the holo flipbook entries; lily_quads: the lily quads' quad (models) and baked bitmap (bitmaps)
     "vehicle-collision": ("tools/assets/convert_vehicle_collision.py",),
@@ -710,6 +712,14 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
         outputs = [built / "h2" / h2 / (h2 + s) for s in (".dcb", ".h2bm")]
         if not all(p.is_file() for p in outputs):
             continue
+        if h2 in MP_H2_OBJECTS:   # #499: the staged variant is the objects one; a conversion made before it (or without it) would stage the level without its crate and pillars
+            objects = [built / "h2" / h2 / (h2 + ".objects" + s) for s in (".dcb", ".h2bm", ".dcc", ".dcm")]
+            lacking = [p.name for p in objects if not p.is_file()]
+            if lacking:
+                (bad if release else warn).append(f"multiplayer: assets_build/h2/{h2} lacks {', '.join(lacking)} (the objects variant {host} stages). "
+                                                  f"Fix: python tools/assets/convert_h2bsp.py {h2}.map --out assets_build/h2/{h2} --objects")
+                continue
+            outputs += objects
         made = min(p.stat().st_mtime for p in outputs)
         newer = [g for g in H2_ARENA_GENERATORS if times(g) > made + 2]
         if newer:
@@ -883,6 +893,9 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
         elif not same_bytes(art, staged_art):
             bad.append(f"story art: staged story_art.pak differs from assets_build/story_art.pak (stale stage). Fix: {stage_cmd()}")
     bad += chunkvis_problems(disc, root)
+    if not gallery_only:
+        bad += profile_problems(disc, built, root)   # 6a: the disc profile gate was written and tested but never called (Parity 4.1a): a PLAY_MODE / DISC_CUTS switch after the bake reached the image
+        bad += torch_problems(built, root)
     return bad, warn
 
 
@@ -995,6 +1008,45 @@ def profile_problems(disc: Path, built: Path, root: Path) -> list:
             if got is not None and got != want_rate:
                 bad.append(f"songs: {folder.name}/{name} is {got} Hz, the disc profile '{want}' bakes the OUTPOST songs at {want_rate}. "
                            f"Fix: python tools/assets/outpost_music.py --only dcm, then {stage_cmd()}")
+    return bad
+
+
+def torch_problems(built: Path, root: Path) -> list:
+    """8. The live normal map (tools/assets/torch_bump.py, always on since 2026-12-02: no switch, no bake record key) against the bake: every listed map's bitmaps.json holds its
+    listed bump maps at the side torch_bump says. A map baked before the list (or before a side changed) draws the pass with the wrong picture; the fix is a bitmaps rebake
+    (the stale gate sees the same change through STEP_SOURCES, this reads the result). A map that is not built, or a tree without the list (a test tree), checks nothing."""
+    path = Path(root) / "tools" / "assets" / "torch_bump.py"
+    if not path.is_file():
+        return []
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("torch_bump_for_check", path)
+    module = importlib.util.module_from_spec(spec)
+    try:
+        spec.loader.exec_module(module)
+        listed = dict(module.MAPS)
+    except Exception as error:   # a tool that cannot be read must not pass for a clean bake
+        return [f"torch: tools/assets/torch_bump.py could not be read ({error})"]
+    bad = []
+    for name, bumps in sorted(listed.items()):
+        try:
+            rows = json.loads((built / name / "bitmaps.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        by_name = {str(r.get("name", "")).lower(): r for r in rows if isinstance(r, dict)}
+        found, wrong = 0, []
+        for tag, side in bumps.items():
+            row = by_name.get(tag.lower())
+            if row is None:
+                continue
+            found += 1
+            data = row.get("data") or [{}]
+            got = data[0].get("side") if isinstance(data[0], dict) else None
+            if got != side:
+                wrong.append(f"{tag.rsplit(chr(92), 1)[-1]} is {got}, torch_bump.py says {side}")
+        if bumps and not found:
+            wrong.append(f"none of its {len(bumps)} listed bump maps is in bitmaps.json (baked before the live normal map)")
+        if wrong:
+            bad.append(f"{name}: bitmaps.pak does not match the normal map list: {'; '.join(wrong[:3])}{' ...' if len(wrong) > 3 else ''}. Fix: {rebake_cmd(name, ['bitmaps'])}")
     return bad
 
 
