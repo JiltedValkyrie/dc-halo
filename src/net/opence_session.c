@@ -77,7 +77,11 @@ static int terminated(const uint8_t *p, unsigned n, unsigned step) {
 }
 static int settings_byte(opence_session_t *s, unsigned at, uint8_t value) {
     opence_settings_t *p = &s->pending_settings;
-    if (at >= 32 && at < MACHINES_AT) p->map_rules[at - 32] = value;
+    if (at < 30u) {   /* C4: the game name's first 15 wide characters (the 16th is its NUL): the low byte printable ASCII, any other character '?' */
+        char *c = &p->name[at >> 1];
+        if (!(at & 1u)) *c = (char)(value >= 32u && value < 127u ? value : value ? '?' : 0);
+        else if (value) *c = '?';   /* a wide character past ASCII */
+    } else if (at >= 32 && at < MACHINES_AT) p->map_rules[at - 32] = value;
     else if (at >= MACHINES_AT && at < PLAYERS_COUNT_AT) {
         unsigned i = (at - MACHINES_AT) % 68;
         s->entry[i] = value;
@@ -181,8 +185,13 @@ static int process(opence_session_t *s, opence_session_event_t *e) {
         break;
     }
     case 7: /* :1062 pregame: settings may still be arriving */
-        if (s->phase == OPENCE_LOADING || s->phase == OPENCE_LOADED) break; /* a late tick after begin: the host's game runs, not fatal (C14) */
-        if ((s->phase != OPENCE_LOBBY && s->phase != OPENCE_ADMITTED) || n != 2) return fail(s, OPENCE_ERROR_STATE);
+        if (s->phase != OPENCE_LOBBY && s->phase != OPENCE_ADMITTED) {   /* C14: outside pregame a 7 is ignored, never fatal (Chupathingy network_client_message_handler.c:1536-1579 checks the state before it decodes, pin 93e5a61c) */
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+            static uint16_t said; if (!(said & 1u << s->phase)) { said |= (uint16_t)(1u << s->phase); printf("XPCOUNT ignored: packet 7 outside pregame (phase=%u)\n", (unsigned)s->phase); }   /* once a phase */
+#endif
+            break;
+        }
+        if (n != 2) return fail(s, OPENCE_ERROR_STATE);
         s->countdown = (int16_t)be16(p); e->kind = OPENCE_EVENT_COUNTDOWN; break;
     case 8:
         if (s->phase != OPENCE_LOBBY || n != 2 || s->settings_bytes != opence_session_settings_size(s))

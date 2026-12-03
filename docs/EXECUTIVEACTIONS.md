@@ -1113,3 +1113,7 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 ## 2026-12-03: kill announcer gaps, MP code cost (3.8)
 - Measured (Junior, release flags, Parity PASS on code): campaign level.o and sfx.o byte-identical (0 B); MP level.o +360 B, sfx.o +180 B = +540 B text, heap +2 B, VRAM 0, AICA 0 (rows already resident).
 - Call (Lead): accepted. Slayer start, game over and spoken-channel mask are OpenCE behaviour already paid for in RAM; the +540 B is the play code. Running MP code total this stretch: +1,999 (lift/tele) +1,437 (waypoints) +113 (#498 inline) +540 (announcer) B.
+
+## 2026-12-03: lobby C4/C5/C6 + C14 align, MP code cost
+- Measured (Senior, release flags): MP +431 B text (menu_net +231, menu_draw +124, opence_session +76), opence_session_t +32 B (5,988 of 6,144), campaign 0, VRAM/AICA 0. Parity PASS on code; the C5 time_limit offset cite (game_engine.h:261-264 at the Chupathingy pin) is Senior's quote, not re-read by Parity (row says so).
+- Call (Lead): accepted. Players see map rules, player names and the time limit in the lobby; packet 7 outside pregame is ignored like Chupathingy. Running MP code total this stretch: +1,999 +1,437 +113 +540 +431 B.

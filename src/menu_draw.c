@@ -2135,16 +2135,28 @@ static void lobby_goal(const net_match_t *mt, char *out, size_t cap) {
     lang_snprintf(out, cap, mt->gametype == NET_GAME_CTF ? "%u captures" : mt->gametype == NET_GAME_RACE ? "%u laps" : kills ? "%u kills" : "%u min", (unsigned)mt->score);
 }
 /* #487 / b26 (Cortana's lobby notes, Gouache PASS): the four quiet lines MAP, GAME, SCORE, VEHICLES under the rows, the label mute at the left, the value white at the right */
-static void lobby_info(const page_t *p, const menu_net_view_t *v) {
+/* C5: a PC host's time limit (menu_xp_roster: minutes, 0 none), -1 when no native lobby holds it */
+static int lobby_time_limit(const menu_t *m) {
+#if DCE_OPENCE
+    const menu_xp_roster_t *xr = m->mp_native && menu_xp_roster ? menu_xp_roster() : NULL;
+    if (xr) return xr->time_limit;
+#else
+    (void)m;
+#endif
+    return -1;
+}
+static void lobby_info(const page_t *p, const menu_net_view_t *v, int time_limit) {   /* time_limit: minutes, 0 none, < 0 no row (C5: a PC host's lobby only) */
     const mw_sink_t *s = p->s;
     if (v->match.map >= MAP_MP_COUNT) return;
     const map_info_t *mi = map_info((unsigned)(MAP_MP_FIRST + v->match.map));
     char goal[24];
     lobby_goal(&v->match, goal, sizeof goal);
-    const char *lab[4] = { "MAP", "GAME", "SCORE", "VEHICLES" };
-    const char *val[4] = { mi ? mi->title : "?", mp_type_names[v->match.gametype < MP_TYPE_COUNT ? v->match.gametype : 0], goal, v->vehicles ? "ON" : "OFF" };
+    char mins[16];
+    if (time_limit > 0) lang_snprintf(mins, sizeof mins, "%u min", (unsigned)time_limit); else lang_snprintf(mins, sizeof mins, "No limit");
+    const char *lab[5] = { "MAP", "GAME", "SCORE", "VEHICLES", "TIME" };
+    const char *val[5] = { mi ? mi->title : "?", mp_type_names[v->match.gametype < MP_TYPE_COUNT ? v->match.gametype : 0], goal, v->vehicles ? "ON" : "OFF", mins };
     const int gy = LOBBY_ROWS_TOP + 2 * PANEL_PITCH + 30;   /* below two rows, whatever the page shows */
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0, rows = time_limit < 0 ? 4 : 5; i < rows; i++) {   /* C5: the 5th, TIME, at gy + 72, above the 4th bottom fact (LOBBY_LINE_Y - 72) */
         s->text(s->user, MW_FONT_SMALL, PANEL_TEXT_X, gy + i * LOBBY_FACT_PITCH, lab[i], MW_MUTE, 100);
         mw_text_right(s, MW_FONT_SMALL, PANEL_VALUE_R, gy + i * LOBBY_FACT_PITCH, val[i], MW_WHITE, 100);
     }
@@ -2288,7 +2300,7 @@ static void page_mp_host(page_t *p, const menu_t *m) {
         f[nf++] = (lobby_fact_t){ "ADDRESS", ln };
         addr_note = "Others on your network type this address.";
     }
-    lobby_info(p, v);   /* MAP, GAME, SCORE, VEHICLES */
+    lobby_info(p, v, -1);   /* MAP, GAME, SCORE, VEHICLES */
     const char *line;
     if (v->players) {   /* the link is up: the cards */
         nf = lobby_modem_facts(v, f, nf);
@@ -2394,7 +2406,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
 #if DCE_OPENCE
         if (!m->mp_native || v->reason == MENU_NATIVE_GAME_PENDING || v->reason == MENU_NATIVE_WAIT_PLAYER)   /* #489: a roster still settling keeps the host's game (menu_native_details.h) */
 #endif
-            lobby_info(p, v);   /* the host's match: MAP, GAME, SCORE, VEHICLES */
+            lobby_info(p, v, lobby_time_limit(m));   /* the host's match: MAP, GAME, SCORE, VEHICLES, a PC host's TIME (C5) */
         nf = lobby_modem_facts(v, f, nf);
         const int ready_rows = grows > 1 && !menu_mp_crossplay_on(m);   /* a DC host's READY row (C10/L7: a PC host's row is START SOONER, its line stays the wait) */
         const char *line = ready_rows && !v->verified ? "Checking the game files. Please wait." : ready_rows && !mp_lobby_my_ready_view(v) ? "Tell the host when you are set." : "Waiting for the host to start.";   /* Gouache 11-30, Cortana's lobby notes */

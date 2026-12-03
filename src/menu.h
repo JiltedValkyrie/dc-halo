@@ -60,6 +60,7 @@ typedef struct {
 typedef struct menu_xp_roster {
     uint8_t players, teams, you, revision;
     uint8_t capacity;
+    uint8_t time_limit;   /* C5: the host's time limit in minutes (variant_options.time_limit, 0 none, 1..120); in the padding before dreamcast */
     uint16_t dreamcast;   /* bit i: roster player i is a Dreamcast console (src/xp_name.h): "DC" after the name */
     uint8_t team[MENU_XP_ROSTER_MAX];
     uint8_t colour[MENU_XP_ROSTER_MAX];   /* each player's armour colour as the host's record says it (network_player primary_color_index, record byte 24): 0..17 a CUSTOMISE row, XP_COLOUR_NONE past it; the lobby draws the FFA card's 3 px edge in it (F-LOBBY16) */

@@ -172,7 +172,10 @@ static void invalid_frames(void) {
     admit(&s); CHECK(feed(&s, 7, count, 2, OPENCE_EVENT_COUNTDOWN) == 1 && s.countdown == 5 && s.phase == OPENCE_ADMITTED);
     CHECK(feed(&s, 5, late, 2, OPENCE_EVENT_REJECTED) == 1 && s.phase == OPENCE_REJECTED && s.rejection_reason == 3);
     lobby(&s, 1); CHECK(feed(&s, 5, late, 2, OPENCE_EVENT_REJECTED) == 1 && s.phase == OPENCE_REJECTED && s.rejection_reason == 3);
-    init(&s); request(&s, OPENCE_REQUEST_JOIN, 350); CHECK(feed(&s, 7, count, 2, 0) == -1);
+    /* C14 (Lead 2026-12-03, Chupathingy only): a 7 outside pregame is ignored in every phase it can reach (JOINING here, LOADING / LOADED in delta_lobby_flow; REJECTED / CLOSED read no frame), any size; a wrong size in pregame still fails */
+    init(&s); request(&s, OPENCE_REQUEST_JOIN, 350); CHECK(feed(&s, 7, count, 2, OPENCE_EVENT_PACKET) == 1 && s.phase == OPENCE_JOINING && s.countdown != 5);
+    CHECK(feed(&s, 7, count, 1, OPENCE_EVENT_PACKET) == 1 && s.phase == OPENCE_JOINING);
+    admit(&s); CHECK(feed(&s, 7, count, 1, 0) == -1);
 }
 static void compact_settings(void) {
     opence_session_t s;
@@ -181,6 +184,7 @@ static void compact_settings(void) {
     CHECK(!strcmp(opence_settings_map(&s.settings), "levels\\test\\bloodgulch\\bloodgulch"));
     CHECK(opence_settings_engine(&s.settings) == 2);
     CHECK(!memcmp(s.settings.map_rules, raw + 32, 244));
+    CHECK(!s.settings.name[0]);   /* C4: a record with no name: none */
     CHECK(!memcmp(s.settings.ending, raw + 13080, 52));
     CHECK(!memcmp(s.settings.players[1], raw + PLAYER_AT + 32, 32));
     /* Deliberately split every roster/header boundary differently from native
@@ -194,6 +198,14 @@ static void compact_settings(void) {
     size_t n = fragment(0, 3584), used; opence_session_event_t e;
     CHECK(opence_session_feed(&s, wire, n, &used, &e) == 1 && !s.content_revision);
     CHECK(settings(&s, 3584) == 1 && s.revision == 1);
+    {   /* C4: the game name, wide to ASCII: 'Chupa', a wide character past ASCII '?', 15 characters at most */
+        opence_session_t n; admit(&n); request(&n, OPENCE_REQUEST_SETTINGS, 69); record(2);
+        const char *w = "Chupa X CE 12345678";
+        for (unsigned i = 0; i < 16; i++) raw[i * 2] = (uint8_t)w[i];
+        raw[1 * 2 + 1] = 0x26; raw[15 * 2] = 0;   /* 'h' becomes U+2668; the 16th is the NUL */
+        CHECK(settings(&n, OPENCE_SESSION_FRAGMENT_BYTES) == 1 && n.settings_valid);
+        CHECK(!strcmp(n.settings.name, "C?upa X CE 1234"));
+    }
 }
 /* A game in progress: BEGIN comes in the lobby before this console precached; the load runs (late begin), the settings that
  * add its player still apply, the content check completes in LOADING and the load completes. Before: STATE, the session failed

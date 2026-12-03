@@ -72,7 +72,8 @@ class Vignette(unittest.TestCase):
     def test_draw_and_row(self):
         c = read("src/pvr_fx.c")
         self.assertIn("if (row_vig && vig_classic) {", c)
-        self.assertIn("else if (row_vig) { if (!vig_pvr_set) vig_pvr_set = (uint8_t)vig_pvr_setup(w, h); if (vig_pvr_set) vig_pvr_draw(); }", c)
+        self.assertIn("else if (row_vig) { if (!vig_pvr_set) { vig_pvr_set = (uint8_t)vig_pvr_setup(w, h);", c)
+        self.assertIn("} if (vig_pvr_set) vig_pvr_draw(fade); }", c)   # #496: the vignette eases in with the glow (FX_FADE_S), its VIGNETTE on row PARITYTEST only
         self.assertIn("lens_ok = lens_tried = vig_set = vig_pvr_set = 0;", c)   # rebuilt after a PVR start
         self.assertIn("c.blend.src = PVR_BLEND_DESTCOLOR;", c[c.index("static int vig_pvr_setup("):])   # multiply, as CLASSIC
         self.assertIn("sh4der_fx_set_vig_classic(menu_dev_image && menu_vig_classic);", read("src/level.c"))   # the release draws PVR

@@ -66,7 +66,7 @@ enum opence_content_check {
 /* Compact, lossless relevant settings bytes, all still in native little-endian
  * layout: map/version + complete variant/policy; seed, game number and complete
  * variant_options; up to two full player records. Never cast these to structs.
- * Session/server names, machine names and native local-data flags are omitted.
+ * The game name is kept as ASCII (C4); machine names and native local-data flags are omitted.
  * The adapter must validate EVERY retained rule before acknowledging readiness.
  */
 typedef struct {
@@ -75,6 +75,7 @@ typedef struct {
     uint8_t players[OPENCE_SESSION_PLAYERS][32];
     uint8_t player_slots[OPENCE_SESSION_PLAYERS];
     uint8_t player_count, reserved;
+    char name[16];        /* C4: the host's game name (network_game.name, wchar_t[16] at raw [0, 0x20)) as printable ASCII, '?' past it; 15 characters + NUL */
 } opence_settings_t;
 
 typedef struct {

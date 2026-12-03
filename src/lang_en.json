@@ -3389,7 +3389,7 @@
     {"text": "THIS WRECK IN 2552. THE OTHERS", "files": ["tools/assets/outpost_story"], "blob": "S"},
     {"text": "THREE SIDES WANT IT. KEEP IT.", "files": ["tools/assets/outpost_story"], "blob": "S"},
     {"text": "THROW GRENADE", "files": ["src/controls.c"], "blob": "MH"},
-    {"text": "TIME", "files": ["src/firefight_report.h", "src/level.c"], "blob": "FO"},
+    {"text": "TIME", "files": ["src/menu_draw.c", "src/firefight_report.h", "src/level.c"], "blob": "MFO"},
     {"text": "TO", "files": ["src/menu_draw.c"]},
     {"text": "TO PROTECT SOMEONE", "files": ["src/outpost_persona.h"], "blob": "O"},
     {"text": "TOP ARMOUR", "files": ["src/menu_draw.c"]},

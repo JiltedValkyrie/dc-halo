@@ -55,11 +55,13 @@ class ListKinds(unittest.TestCase):
 class VpnRefusal(unittest.TestCase):
     def test_codes_8_and_9_map_to_the_vpn_reason(self):
         net = src("src/net/menu_net.c")
-        self.assertIn("native->rejection <= 1 ? MENU_NATIVE_VERSION : native->rejection == 8 || native->rejection == 9 ? MENU_NATIVE_NO_VPN : MENU_NATIVE_REJECTED", net)
-        self.assertIn("MENU_NATIVE_NO_VPN };", src("src/menu.h"))
+        self.assertIn("native->failure == OPENCE_LOBBY_REFUSED ? join_reason_native(native->rejection)", net)   # the map moved to join_reasons.h (F-MP-JOIN-REASONS-L8)
+        self.assertIn("case 8: case 9: return MENU_NATIVE_NO_VPN;", src("src/net/join_reasons.h"))
+        self.assertIn("case 0: case 1: return MENU_NATIVE_VERSION;", src("src/net/join_reasons.h"))
+        self.assertIn("MENU_NATIVE_NO_VPN,", src("src/menu.h"))   # no longer the last member
         draw = src("src/menu_draw.c")
         self.assertIn('v->reason == MENU_NATIVE_NO_VPN ? "This server doesn\'t allow VPNs." :', draw)
-        self.assertIn("case MENU_NATIVE_NO_VPN: st = \"HOST REFUSED THE CONNECTION\"; break;", draw)
+        self.assertIn("case MENU_NATIVE_NO_VPN: case MENU_NATIVE_PASSWORD: case MENU_NATIVE_NOT_OPEN: case MENU_NATIVE_DISCORD: case MENU_NATIVE_ADDRESS_FULL: st = \"HOST REFUSED THE CONNECTION\"; break;", draw)
 
     def test_every_language_has_the_sentence(self):
         text = "This server doesn't allow VPNs."

@@ -581,7 +581,11 @@ static void room_set(const char *name) {   /* the join really started: named, on
 }
 const char *menu_net_room_name(void) {   /* contract: a room only while its lobby is live; closed, failed (even before the close) or left: none */
 #if DCE_OPENCE
-    if (native) return menu_room_shown(&room, native->failure == OPENCE_LOBBY_OK && native->phase < OPENCE_LOBBY_CLOSING);
+    if (native) {
+        const int live = native->failure == OPENCE_LOBBY_OK && native->phase < OPENCE_LOBBY_CLOSING;
+        if (live && native->phase == OPENCE_LOBBY_SESSION && native->session.settings_valid && native->session.settings.name[0]) return native->session.settings.name;   /* C4: the host's own game name once its settings came */
+        return menu_room_shown(&room, live);
+    }
 #endif
     return menu_room_shown(&room, np.opened || lobby.preparing);
 }
@@ -702,6 +706,10 @@ static void native_tick(menu_t *m) {
                 profile == OPENCE_CONTENT_MISSING_CAPABILITY ? MENU_NATIVE_GAME_PENDING : MENU_NATIVE_UNSUPPORTED;
 #endif /* POC-ONLY END */
             v->players = s->settings.player_count > NET_MAX_HUMANS ? NET_MAX_HUMANS : s->settings.player_count;
+            v->capacity = s->settings.map_rules[238];   /* C6: PLAYERS n / m on the plates too (h[238]) */
+            {   static char said[16];   /* C4: the host's game name, one row a change */
+                if (memcmp(said, s->settings.name, sizeof said)) { memcpy(said, s->settings.name, sizeof said); printf("XPLOBBY server=\"%s\" max=%u time=%u\n", said, (unsigned)s->settings.map_rules[238], (unsigned)(s->settings.ending[8] | s->settings.ending[9] << 8)); }
+            }
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
             /* The whole roster for the compact list past two players (menu_xp_lobby.h): names, Team Slayer teams, yours. */
             {
@@ -709,7 +717,8 @@ static void native_tick(menu_t *m) {
                 menu_xp_roster_t next; memset(&next, 0, sizeof next);
                 next.teams = s->settings.map_rules[156 + 4] ? 1u : 0u;
                 next.players = s->settings.player_count > 2u ? (uint8_t)(s->settings.player_count > MENU_XP_ROSTER_MAX ? MENU_XP_ROSTER_MAX : s->settings.player_count) : 0u;
-                next.capacity = xp_join_capacity;
+                next.time_limit = (uint8_t)(s->settings.ending[8] | s->settings.ending[9] << 8);   /* C5: variant_options.time_limit, a little endian short at ending[8] (Chupathingy network_game_manager.h struct network_game: random_seed, number_of_games_played, variant_options), 0..120 checked by opence_content */
+                next.capacity = s->settings.map_rules[238];   /* C6: the host's maximum players (settings h[238], 1..128 checked by settings_fragment): every route, not only a list pick */
                 /* which roster players are Dreamcast consoles (their name's ending, src/xp_name.h): every row, the two plates' too */
                 for (unsigned i = 0; i < s->settings.player_count && i < MENU_XP_ROSTER_MAX; i++) {
                     char whole[13] = { 0 };   /* the host's 12 wide characters, as the plates read them below */
