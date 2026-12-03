@@ -791,5 +791,140 @@ class WholeHalf(unittest.TestCase):
         self.assertIn("nothing was compiled", ps[door:door + 400])
 
 
+class ReuseGate(unittest.TestCase):
+    """PF-3 (Parity's 4.1a audit, item 12): the image gate compares the step hashes and file times and never read bake_reuse.json. Each staged map's record is now checked
+    against today's inputs, the verdict `build_map.py --all` acts on, so the two cannot disagree (PF-11)."""
+
+    def disc(self, tmp, campaign=("a10", "a30", "c20"), mp=("ratrace", "bloodgulch")):
+        disc = Path(tmp) / "disc"
+        for m in campaign:
+            (disc / m).mkdir(parents=True, exist_ok=True)
+            (disc / m / "map.bin").write_bytes(b"x")
+        for m in mp:
+            (disc / m).mkdir(parents=True, exist_ok=True)
+            (disc / m / "mpgame.bin").write_bytes(b"x")
+        return disc
+
+    def root(self, tmp):
+        root = Path(tmp) / "tree"
+        (root / "tools" / "assets").mkdir(parents=True)
+        (root / "tools" / "assets" / "bake_reuse.py").write_text("# a tree with the reuse tool\n", encoding="utf-8")
+        return root
+
+    def test_the_maps_are_the_staged_ones_but_a10(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(vbi.reuse_maps(self.disc(tmp)), ["a30", "c20", "ratrace", "bloodgulch"])
+            self.assertEqual(vbi.reuse_maps(Path(tmp) / "nowhere"), [])
+
+    def test_current_maps_pass_and_only_the_staged_ones_are_asked(self):
+        asked = []
+        with tempfile.TemporaryDirectory() as tmp:
+            bad, warn = vbi.reuse_problems(self.disc(tmp), Path(tmp) / "built", self.root(tmp), True, lambda n: (asked.append(n) or True, "current"))
+        self.assertEqual((bad, warn), ([], []))
+        self.assertEqual(asked, ["a30", "c20", "ratrace", "bloodgulch"])   # a10 has no record by design, the maps not staged are not this image's
+
+    def test_a_map_the_reuse_would_bake_again_is_refused_on_a_numbered_image_and_named(self):
+        verdict = {"c20": (False, "data changed: tools/assets/convert_models.py (+3)"), "ratrace": (False, "settings changed: disc_profile")}
+        with tempfile.TemporaryDirectory() as tmp:
+            args = (self.disc(tmp), Path(tmp) / "built", self.root(tmp))
+            bad, warn = vbi.reuse_problems(*args, True, lambda n: verdict.get(n, (True, "current")))
+        self.assertEqual(warn, [])
+        self.assertEqual(len(bad), 2)
+        self.assertIn("c20: bake_reuse.json says the bake is not current (data changed: tools/assets/convert_models.py (+3))", bad[0])
+        self.assertIn("python tools/assets/build_map.py --all", bad[0])
+        self.assertIn("ratrace: bake_reuse.json says the bake is not current (settings changed: disc_profile)", bad[1])
+        self.assertIn("python tools/assets/build_map.py --mp-all", bad[1])   # a MULTIPLAYER map is baked by --mp-all
+
+    def test_a_test_image_only_hears_about_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bad, warn = vbi.reuse_problems(self.disc(tmp), Path(tmp) / "built", self.root(tmp), False, lambda n: (False, "no reuse record yet"))
+        self.assertEqual(bad, [])
+        self.assertEqual(len(warn), 4)
+
+    def test_a_tree_without_the_tool_and_a_disc_without_such_maps_check_nothing(self):
+        def boom(name):
+            raise AssertionError("asked")
+        with tempfile.TemporaryDirectory() as tmp:
+            bare = Path(tmp) / "bare"
+            bare.mkdir()
+            self.assertEqual(vbi.reuse_problems(self.disc(tmp), Path(tmp) / "built", bare, True, boom), ([], []))
+            only_a10 = Path(tmp) / "only_a10"
+            only_a10.mkdir()
+            self.assertEqual(vbi.reuse_problems(self.disc(only_a10, campaign=("a10",), mp=()), Path(tmp) / "built", self.root(tmp), True, boom), ([], []))
+
+    def test_a_python_without_numpy_refuses_a_numbered_image_and_warns_a_test_image(self):
+        """Parity PF-3: a check that could not run is a hole on a release image."""
+        def no_numpy(name):
+            raise ImportError("No module named 'numpy'")
+        with tempfile.TemporaryDirectory() as tmp:
+            args = (self.disc(tmp), Path(tmp) / "built", self.root(tmp))
+            bad, warn = vbi.reuse_problems(*args, True, no_numpy)
+            self.assertEqual(warn, [])
+            self.assertEqual(len(bad), 1)
+            self.assertIn("bake reuse: cannot be checked here (No module named 'numpy')", bad[0])
+            self.assertIn("Windows Python", bad[0])
+            bad, warn = vbi.reuse_problems(*args, False, no_numpy)
+            self.assertEqual(bad, [])
+            self.assertIn("bake reuse: cannot be checked here (No module named 'numpy')", warn[0])
+
+    def test_check_runs_it_for_an_image_but_not_for_the_gallery_only_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            disc, built = root / "disc", root / "built"
+            disc.mkdir()
+            built.mkdir()
+            with mock.patch.object(vbi, "profile_problems", return_value=[]), mock.patch.object(vbi, "torch_problems", return_value=[]), \
+                    mock.patch.object(vbi, "reuse_problems", return_value=(["reuse: sentinel A"], ["reuse: sentinel W"])) as reuse:
+                bad, warn = vbi.check(disc, built, root, True, False, vbi.SourceTimes(root, use_git=False))
+                self.assertIn("reuse: sentinel A", bad)
+                self.assertIn("reuse: sentinel W", warn)
+                reuse.assert_called_once_with(disc, built, root, True)
+                bad_gallery, warn_gallery = vbi.check(disc, built, root, True, True, vbi.SourceTimes(root, use_git=False))
+                self.assertNotIn("reuse: sentinel A", bad_gallery)
+
+    def test_the_verdict_is_the_one_bake_reuse_check_gives_without_its_own_stale_step_pass(self):
+        """PF-11: bake_reuse.check runs stale_bake_steps itself; the gate runs it as step 3, so the call passes stale_steps=[] and the two read the same inputs."""
+        sys.path.insert(0, str(ROOT / "tools" / "assets"))
+        import bake_reuse
+        import build_map
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(bake_reuse, "check", return_value=(False, "sources changed: x.py", {}, None)) as check, \
+                mock.patch.object(build_map, "steps", return_value={"bsp": ["python", "x.py"]}):
+            got = vbi.reuse_verdicts(["ratrace"], Path(tmp), ROOT)
+        self.assertEqual(got, [("ratrace", False, "sources changed: x.py")])
+        args, kwargs = check.call_args
+        self.assertEqual(args[0], "ratrace")
+        self.assertEqual(kwargs, {"stale_steps": []})
+        self.assertEqual(args[3:5], (ROOT, Path(tmp)))
+
+    def test_the_real_check_reads_a_real_record(self):
+        """No record, an unfinished one, and a record of another fingerprint: the real bake_reuse.check refuses each through the gate (the real tree's data and scripts, a temp built folder)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            built = Path(tmp) / "built"
+            disc = self.disc(tmp, campaign=("a10",), mp=("ratrace",))
+            (built / "ratrace").mkdir(parents=True)
+            bad, _ = vbi.reuse_problems(disc, built, ROOT, True)
+            self.assertIn("ratrace: bake_reuse.json says the bake is not current (no reuse record yet)", bad[0])
+            (built / "ratrace" / "bake_reuse.json").write_text(json.dumps({"version": 1, "complete": False}), encoding="utf-8")
+            self.assertIn("record incomplete or from another version", vbi.reuse_problems(disc, built, ROOT, True)[0][0])
+            (built / "ratrace" / "bake_reuse.json").write_text(json.dumps({"version": 1, "complete": True, "stamp": "0000", "parts": {"version": 1}, "folder": {}}), encoding="utf-8")
+            self.assertIn("(steps changed:", vbi.reuse_problems(disc, built, ROOT, True)[0][0])   # another fingerprint: the first part that moved is named
+
+    def test_the_status_switch_prints_each_verdict_and_never_refuses(self):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(vbi, "reuse_verdicts", return_value=[("a30", True, "current"), ("c20", False, "no reuse record yet")]), \
+                contextlib.redirect_stdout(out):
+            code = vbi.main(["verify_build_inputs.py", "--reuse-status", str(self.disc(tmp)), "--built", str(Path(tmp) / "built"), "--root", str(ROOT)])
+        self.assertEqual(code, 0)
+        self.assertIn("a30              current", out.getvalue())
+        self.assertIn("c20              NOT current: no reuse record yet", out.getvalue())
+        self.assertIn("bake reuse: 1 of 2 maps current", out.getvalue())
+
+    def test_the_docstring_lists_the_gate(self):
+        self.assertIn("9. Bake reuse (PF-3, reuse_problems)", vbi.__doc__)
+        self.assertIn("--reuse-status", vbi.__doc__)
+
+
 if __name__ == "__main__":
     unittest.main()

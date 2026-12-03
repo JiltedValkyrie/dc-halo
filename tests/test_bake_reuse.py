@@ -496,7 +496,14 @@ class Command(unittest.TestCase):
 
     def test_make_disc_gate_unchanged(self):
         vbi = (ROOT / "tools" / "verify_build_inputs.py").read_text(encoding="utf-8")
-        self.assertNotIn("bake_reuse", vbi)   # make disc's verify_build_inputs stays the authority and does not trust the reuse record
+        # make disc's verify_build_inputs stays the authority and never TRUSTS the reuse record: no check is skipped because a record says current. PF-3 (Parity's 4.1a audit, Lead 2026-12-03)
+        # lets it READ the record to refuse more: the name appears only in the reuse gate (reuse_verdicts / reuse_problems), the usage text and the docstring, and the gate only ever adds a failure.
+        start = vbi.index("def reuse_maps(")
+        end = vbi.index("def parse(argv):")
+        outside = vbi[:start] + vbi[end:]
+        self.assertEqual([l.strip() for l in outside.splitlines() if "bake_reuse" in l and not l.lstrip().startswith(("#", "9. Bake reuse", "files read", "verify_build_inputs.py --reuse-status"))
+                          and "reuse_problems" not in l and "--reuse-status" not in l], [])
+        self.assertIn("(lines, []) if release else ([], lines)", vbi[start:end])   # refuse or warn, never a reason to skip a check
 
 
 if __name__ == "__main__":

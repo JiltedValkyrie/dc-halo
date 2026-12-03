@@ -9,6 +9,7 @@ usage:
   verify_build_inputs.py <disc assets dir> [assets_build dir] [--root DIR] [--cdi IMAGE] [--release] [--gallery-only]
   verify_build_inputs.py --gallery-status [--root DIR] [--built DIR] [--cdi IMAGE] [--release]
       exit 0 gallery.pak current, 3 stale (build-game.ps1 then runs build_gallery.py), 1 a release build lacks the Halo 2 scene maps
+  verify_build_inputs.py --reuse-status [DISC] [--root DIR] [--built DIR]   each map's bake_reuse verdict (read only, exit 0)
 
 Each failure names the map, the file, why, and the exact command that fixes it.  Hard failures (exit 1):
   1. Cortana is the Halo 2 model, never Halo CE's: in a10, b40, c40 and d40 the Cortana row of assets_build/<map>/models.json carries
@@ -33,6 +34,8 @@ Each failure names the map, the file, why, and the exact command that fixes it. 
   6. A release (numbered) image (--release, or --cdi named halo-dce-v<NN>-b<N>...cdi, or DCE_RELEASE=1): the Halo 2 maps of her
      scene clips (H2_SCENE_MAPS, in DCE_H2_MAPS or export/h2/maps).  Any other build: a warning.
   8. The live normal map (tools/assets/torch_bump.py, always on): every listed map's bitmaps.json holds its listed bump maps at the listed side (torch_problems).
+  9. Bake reuse (PF-3, reuse_problems): every staged map's assets_build/<map>/bake_reuse.json (complete, this VERSION, the fingerprint of today's steps, scripts, data, settings, tools, flags and
+     files read from other maps, its folder as recorded) is current: the verdict build_map.py --all acts on. A map it would bake again is refused on a numbered image, a warning on any other.
 """
 import ast
 import hashlib
@@ -896,6 +899,9 @@ def check(disc: Path, built: Path, root: Path = ROOT, release: bool = False, gal
     if not gallery_only:
         bad += profile_problems(disc, built, root)   # 6a: the disc profile gate was written and tested but never called (Parity 4.1a): a PLAY_MODE / DISC_CUTS switch after the bake reached the image
         bad += torch_problems(built, root)
+        reuse_bad, reuse_warn = reuse_problems(disc, built, root, release)
+        bad += reuse_bad
+        warn += reuse_warn
     return bad, warn
 
 
@@ -1050,8 +1056,60 @@ def torch_problems(built: Path, root: Path) -> list:
     return bad
 
 
+def reuse_maps(disc: Path) -> list:
+    """The maps whose bake the staged disc carries and bake_reuse records: the campaign maps but a10 (the full campaign is never part of --all, no record by design) and the
+    MULTIPLAYER maps, each when staged (map.bin / mpgame.bin)."""
+    disc = Path(disc)
+    return [m for m in MAPS[1:] if (disc / m / "map.bin").is_file()] + [m for m in MP_CE_MAPS if (disc / m / "mpgame.bin").is_file()]
+
+
+def reuse_verdicts(names, built: Path, root: Path, check_fn=None) -> list:
+    """PF-3 (Parity's audit item 12): [(map, current, reason)] from tools/assets/bake_reuse.py check(), the verdict `build_map.py --all` itself acts on: the record is complete and of this
+    VERSION, its fingerprint (the steps and the scripts they run, the tracked data, the settings, the tools, the flags, the files read from other maps) is the one of today's inputs, and
+    its folder is the one recorded. stale_bake_steps is left out (check() runs it itself), so the two gates read the same inputs and cannot disagree (PF-11). Raises ImportError when
+    build_map.py cannot be imported here (numpy); check_fn replaces the real check (tests)."""
+    if check_fn is None:
+        for extra in (str(Path(__file__).resolve().parent / "assets"),):
+            if extra not in sys.path:
+                sys.path.append(extra)
+        import bake_reuse
+        import build_map
+        flags = build_map.reuse_flags(False)
+
+        def check_fn(name):
+            return bake_reuse.check(name, build_map.steps(name), flags, root, built, stale_steps=[])[:2]
+    out = []
+    for name in names:
+        current, reason = check_fn(name)[:2]
+        out.append((name, bool(current), reason))
+    return out
+
+
+def reuse_problems(disc: Path, built: Path, root: Path, release: bool, check_fn=None) -> tuple:
+    """9. PF-3: the image gate read the step hashes and the file times and never bake_reuse.json, so a change of data, settings or flags the reuse fingerprint covers could pass it while the
+    file times looked current. Each staged map's record (assets_build/<map>/bake_reuse.json) against today's inputs: a map `build_map.py --all` would bake again is refused on a numbered image
+    (warned on a test image). A tree without bake_reuse.py (a test tree) and a disc with no such map check nothing; build_map.py not importable here (no numpy) is a refusal on a numbered image
+    (the check was skipped) and a warning on a test image. -> (bad, warn)."""
+    root = Path(root)
+    names = reuse_maps(disc)
+    if not names or not (root / "tools" / "assets" / "bake_reuse.py").is_file():
+        return [], []
+    try:
+        verdicts = reuse_verdicts(names, Path(built), root, check_fn)
+    except ImportError as error:
+        text = f"bake reuse: cannot be checked here ({error}): run the gate with the Windows Python (numpy), as tools/build-game.ps1 does"
+        return ([text], []) if release else ([], [text])   # a skipped check on a numbered image is a hole (Parity PF-3): refuse; a test image only hears of it
+    lines = []
+    for name, current, reason in verdicts:
+        if not current:
+            fix = "python tools/assets/build_map.py --mp-all" if name in MP_CE_MAPS else "python tools/assets/build_map.py --all"
+            lines.append(f"{name}: bake_reuse.json says the bake is not current ({reason}): the data, settings, flags or scripts the bake is made from moved after it. "
+                         f"Fix: {fix} (only this kind of map bakes again; a current one is kept), then {stage_cmd()}")
+    return (lines, []) if release else ([], lines)
+
+
 def parse(argv):
-    opts = {"root": ROOT, "cdi": None, "release": False, "gallery_only": False, "gallery_status": False, "built": None}
+    opts = {"root": ROOT, "cdi": None, "release": False, "gallery_only": False, "gallery_status": False, "built": None, "reuse_status": False}
     pos, it = [], iter(argv)
     for a in it:
         if a in ("--root", "--cdi", "--built"):
@@ -1062,6 +1120,8 @@ def parse(argv):
             opts["gallery_only"] = True
         elif a == "--gallery-status":
             opts["gallery_status"] = True
+        elif a == "--reuse-status":
+            opts["reuse_status"] = True
         elif a.startswith("-"):
             raise SystemExit(f"verify_build_inputs: unknown option {a}\n" + __doc__)
         else:
@@ -1087,6 +1147,19 @@ def main(argv) -> int:
                 print("  - " + r)
             return 3
         print("verify_build_inputs: gallery.pak current")
+        return 0
+    if o["reuse_status"]:   # --reuse-status [DISC] [--built DIR]: each map's bake_reuse verdict, read only, never refuses (what the image gate reads for the same maps)
+        built = Path(o["built"]) if o["built"] else root / "assets_build"
+        disc = Path(pos[0]) if pos else built / "disc"
+        names = reuse_maps(disc) or [m for m in (*MAPS[1:], *MP_CE_MAPS) if (built / m).is_dir()]
+        try:
+            verdicts = reuse_verdicts(names, built, root)
+        except ImportError as error:
+            print(f"verify_build_inputs: build_map.py cannot be imported here ({error}): use the Windows Python")
+            return 2
+        for name, current, reason in verdicts:
+            print(f"  {name:16} {'current' if current else 'NOT current: ' + reason}")
+        print(f"verify_build_inputs: bake reuse: {sum(1 for _, c, _ in verdicts if c)} of {len(verdicts)} maps current")
         return 0
     if not pos:
         print(__doc__)
