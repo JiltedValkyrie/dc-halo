@@ -1100,3 +1100,8 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 - Question: MP resident growth of the OpenCE-style goal waypoints (level.c mp_goals_nav, hud_game.c nav arrow, level_mp.h).
 - Measured (Junior, scratch copy of HEAD plus only these hunks, current code without the LOS cache, release MP flags): level.o +1,257 B (text+rodata +1,251, bss +6), hud_game.o +180 B, MP total +1,437 B. Campaign 0 B (both objects identical). VRAM and AICA 0 by code (hud_waypoints sheet already resident); residency shows at the next boot in the HUD textures row.
 - Call (Lead): accepted. Goal markers are the reason the modes read at all; matches OpenCE (blue sprite, no departure). Running MP code total this stretch: +1,999 B lift/tele plus +1,437 B waypoints.
+
+## 2026-12-03: kill announcer in every MP type (3.8)
+- Question: pin matg rows 14-18 in all game types (plan +33.94 KB AICA on every MP map) or leave the late load?
+- Facts (Junior, cites checked against OpenCE): OpenCE announces in every MP type. Today rows 14-18 are pinned in Slayer and load late elsewhere (yield only when AICA is full). Plan free AICA before the change: sidewinder 270 KB (tightest), bloodgulch 343 KB, all others >= 422 KB.
+- Call (Lead): leave as is. A pin costs 33.94 KB on every map for a guarantee the late load already gives on every map with room; runtime proof is a boot check (rows loaded, streak lines heard in CTF / King / Oddball / Race). If a boot shows "NOT loaded" for 14-18, pin on that map only. Slayer start / game over play sites, spoken-channel mask and longest-permutation length go to Senior as one row (sounds already resident, 0 KB).
