@@ -2,7 +2,7 @@
 
 Spec: docs/archive/multiplayer/DELTA_SPEC_PIN.md. The lobby itself is the legacy TCP protocol (packets 4, 6, 7, 8, 17, 18); Delta adds the advertisement
 tag and Delta Peer (UDP 5160, not built yet: the golden vectors below are the oracle it will be compared with). Every row is one line of the audit
-(J:\\dce\\build\\junior\\delta_gaps\\GAPS.md). KNOWN_GAPS rows are spec behaviour we do not have yet: expectedFailure, so a fix turns the row green and the
+(Junior's delta_gaps GAPS.md, in his scratch folder). KNOWN_GAPS rows are spec behaviour we do not have yet: expectedFailure, so a fix turns the row green and the
 decorator comes off (an unexpected success is reported). Synthetic host: not a live Chupathingy server, not a boot.
 """
 import os
