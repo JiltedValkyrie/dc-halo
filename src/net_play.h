@@ -95,6 +95,7 @@ typedef struct {
     net_player_t me;
     net_match_t match;                                    /* host: what WELCOME sends */
     uint32_t t_row, row_tx_bytes, row_rx_bytes;           /* the 1 Hz window */
+    uint32_t quiet_rx, quiet_since; uint8_t quiet_row;     /* #502: host, started: guests' rx count, when it last moved, the silent row printed */
     uint32_t win_rx, win_lost, win_drop;                  /* session / link counters at the window start (quality) */
     uint8_t quality, q_cand;                              /* shown NET_Q_*, and the better one waiting NET_PLAY_BETTER_MS */
     uint32_t q_since;
@@ -248,6 +249,12 @@ static inline void net_play_window(net_play_t *p, uint32_t now) {
 #ifdef NET_PLAY_KIND_COUNTS
     memset(p->kind_pkts, 0, sizeof p->kind_pkts); memset(p->kind_bytes, 0, sizeof p->kind_bytes); p->rx_dropped = 0;
 #endif
+    if (p->role == NET_ROLE_HOST && p->started) {   /* #502: her b34 host played on 88 s with its guest gone and no row; one row a session (release) */
+        uint32_t rx = 0;
+        for (unsigned i = 0; i < NET_MAX_GUESTS; i++) rx += p->peer[i].rx_pkts;
+        if (rx != p->quiet_rx) { p->quiet_rx = rx; p->quiet_since = now; }
+        else if (!p->quiet_row && now - p->quiet_since >= NET_PLAY_QUIET_MS) { p->quiet_row = 1; printf("NET %c guests silent %u s: rx %lu\n", p->tag, NET_PLAY_QUIET_MS / 1000u, (unsigned long)rx); }
+    }
     p->win_drop = net_link_tx_dropped();
     p->t_row = now; p->row_tx_bytes = p->row_rx_bytes = 0;
 }
@@ -470,7 +477,7 @@ static inline int net_play_poll(net_play_t *p, net_play_data_fn on_data, void *u
         p->s.last_nonce = p->last_nonce;
         net_session_set_me(&p->s, &p->me);
         if (p->role == NET_ROLE_HOST) net_session_set_match(&p->s, &p->match);
-        p->started = 1; p->t_row = now; p->last_state = 0xFF; p->quality = p->q_cand = NET_Q_GOOD;
+        p->started = 1; p->t_row = now; p->quiet_since = now; p->last_state = 0xFF; p->quality = p->q_cand = NET_Q_GOOD;
         p->win_rx = p->win_lost = 0; p->win_drop = net_link_tx_dropped();
     }
     const int was_joined = p->s.state == NET_S_JOINED;

@@ -1121,3 +1121,8 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 ## 2026-12-03: #500 DMTE0 ack from boot, MP code cost
 - Measured (Senior, Parity PASS on code): crash_screen.o MP +195 B (text +124, rodata +70, bss +1), campaign 0, level.o 0, VRAM/AICA 0. Ack clears TE and IE, never writes DE=1.
 - Call (Lead): accepted. The b33 host crashed in the lobby on an unhandled DMAC channel 0 interrupt (expevt 640); the ack keeps the match alive and the once-per-boot row names the step. Cause unproven: emulator or console unknown, the first boot decides; "does not fire on a SH7750" is an argument from KOS channel use, not a measurement. Running MP code total this stretch: +1,999 +1,437 +113 +540 +431 +195 B.
+
+## 2026-12-04: #502 PVR bin overflow mitigation, MP VRAM and code cost
+- Measured (Senior, release flags; Parity PASS on code with conditions): ta_watch.o MP +86 B, level.o MP +60 B text, bss about +12 B, campaign 0, AICA 0. VRAM: MP AA 2X matches get opb_overflow_count 7 instead of 6 = +150 KB (16/16 bins), worst case +225 KB (PT and modifier bins). Free 746 KB at match start, so 521 KB left worst case, above the 448 KB keep.
+- Question: the b34 guest hung ~1 s into a match (holly OPB out-of-memory, AA 2X 16-word bins). 32-word bins cost +1,050 KB, no fit; AA off in MP is her setting and a look change.
+- Call (Lead): accepted, mitigation only (about +17% bin room), not a proven fix. If the hang returns, AA off in MP matches goes to her. Running MP code total this stretch: +1,999 +1,437 +113 +540 +431 +195 B, plus this +146 B.

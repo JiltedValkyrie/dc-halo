@@ -10,7 +10,14 @@ static uint64_t last_print_ms;
 static void ta_event(uint32_t code, void *data) {
     (void)data;
     if (code == ASIC_EVT_PVR_ISP_OUTOFMEM) isp_count++;
-    else if (code == ASIC_EVT_PVR_OPB_OUTOFMEM) opb_count++;
+    else if (code == ASIC_EVT_PVR_OPB_OUTOFMEM) {
+        opb_count++;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+        /* #502: her b34 guest hung in the draw wait on this error before ta_watch_frame could print; one row from the interrupt names it.
+         * It names the hang only: KOS has no way to abort the stuck render. */
+        if (opb_count == 1u) dbgio_printf("TA OPB out of memory: the render will not finish (frame %lu)\n", (unsigned long)frame_no);
+#endif
+    }
     else if (code == ASIC_EVT_PVR_TA_INPUT_OVERFLOW) input_count++;
 }
 

@@ -29424,6 +29424,8 @@ static void level_pvr_start(const video_t *video) {
             world_pt_bin = (uint8_t)world_pt_map(mp_mode && !cinema_mode, world_pt_forced_off, mi ? mi->id : NULL);   /* #92: the PT bin, same bytes as the OP_MOD bin above */
             if (world_pt_bin) p.opb_sizes[PVR_LIST_PT_POLY] = PVR_BINSIZE_8;
         }
+        if (mp_mode && screen_fsaa) p.opb_overflow_count = 7;   /* #502 (Lead call, mitigation, not proven): her b34 guest's first match frame ran the AA 2X 16-word bins out (asic OPB out of memory, render never ended);
+                                                               * one more overflow block = the bins' bytes x 600 tiles x 2 banks (150 KB at 16/16, up to 225 KB with the PT and modifier 8-word bins) */
 #endif
         pvr_init(&p);
         ta_watch_start();   /* the TA out-of-memory interrupts counted for the serial line (ta_watch.c) */
