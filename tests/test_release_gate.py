@@ -926,5 +926,45 @@ class ReuseGate(unittest.TestCase):
         self.assertIn("--reuse-status", vbi.__doc__)
 
 
+class GatePython(unittest.TestCase):
+    """PF-3 follow-up (b33 stopped by it): the recipes' image gate needs numpy for the bake-reuse check and make's PYTHON is MSYS2's (none), so a numbered build was refused after
+    the whole bake. build-game.ps1 hands its Windows Python to make as VERIFY_PYTHON; only the verify_build_inputs.py step reads it; a bare `make disc` falls back to PYTHON
+    and still refuses a numbered name (the point of the gate)."""
+
+    def test_the_wiring(self):
+        ps = PS_SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("$env:VERIFY_PYTHON = $py", ps)
+        self.assertLess(ps.index("$env:VERIFY_PYTHON = $py"), ps.index("& $bash -lc \"bash '$script'"))   # before bash starts make
+        sh = (ROOT / "tools" / "build-game.sh").read_text(encoding="utf-8")
+        self.assertIn('VERIFY_PYTHON="$(cygpath -u "$VERIFY_PYTHON")" && export VERIFY_PYTHON', sh)   # a Windows path made one make's recipes can run
+        mk = (ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertIn("VERIFY_PYTHON ?= $(PYTHON)\n", mk)   # the fallback: no numpy there, so the numbered image is refused
+        self.assertIn('"$(VERIFY_PYTHON)" tools/verify_build_inputs.py "$(DISC_ASSETS)" --cdi "$(CDI_OUT)"', mk)
+        self.assertIn('"$(VERIFY_PYTHON)" tools/verify_build_inputs.py "$(MP_DISC_ASSETS)" --cdi "$(MP_CDI_OUT)"', (ROOT / "mk" / "mp.mk").read_text(encoding="utf-8"))
+
+    def test_nothing_else_moved_to_it(self):
+        for rel in ("Makefile", "mk/mp.mk"):
+            text = (ROOT / rel).read_text(encoding="utf-8")
+            self.assertEqual(len(re.findall(r"\$\(VERIFY_PYTHON\)", text)), 1, rel)   # the one gate step, no other recipe
+
+    def test_make_runs_the_gate_with_the_python_it_is_given(self):
+        if not MAKE.is_file():
+            self.skipTest("needs MSYS2 make")
+        base = dict(os.environ, HALO2_XISO="x", KOS_BASE=str(ROOT / "third_party" / "KallistiOS").replace("\\", "/"), OPENCE_SOURCE=os.environ.get("OPENCE_SOURCE", "x"))
+        base["PATH"] = str(MAKE.parent) + os.pathsep + base["PATH"]
+        base.pop("VERIFY_PYTHON", None)
+        for target, disc in (("disc", "assets_build/disc"), ("mp-disc", "--cdi")):
+            for given, want in ((None, '"python" tools/verify_build_inputs.py'), ("/winpy/python.exe", '"/winpy/python.exe" tools/verify_build_inputs.py')):
+                env = dict(base)
+                if given:
+                    env["VERIFY_PYTHON"] = given
+                run = subprocess.run([str(MAKE), "-n", target], cwd=ROOT, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=300)
+                if run.returncode:
+                    self.skipTest("make -n needs the build environment (" + run.stderr.strip()[-120:] + ")")
+                gate = [l for l in run.stdout.splitlines() if "verify_build_inputs.py" in l and "--cdi" in l]
+                self.assertEqual(len(gate), 1, (target, given))
+                self.assertIn(want, gate[0], (target, given))
+
+
 if __name__ == "__main__":
     unittest.main()

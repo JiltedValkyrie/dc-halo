@@ -354,7 +354,7 @@ disc: release-switch-gate h2-map $(TARGET) cutscene-profile-bake
 	@test ! -e "$(CDI_OUT)" || { echo "disc: $(CDI_OUT) exists; give another CDI_OUT (an image is never overwritten)"; exit 1; }
 	"$(PYTHON)" tools/release_gate.py disc "$(DISC_ASSETS)" --cdi "$(CDI_OUT)" --crossplay "$(if $(filter 1,$(MP_CHUPATHINGY)),1,0)" --directory "$(if $(filter 1,$(DIRECTORY_CONSOLE_SETUP)),1,0)"   # a direct make of a staged single image: the name and the crossplay switches say what the stage holds (Parity 4.1a)
 	"$(PYTHON)" tools/devmode.py "$(DISC_ASSETS)"   # /devmode.bin = 'RELS' at the disc root of every image: no dev builds (docs/VERSIONING.md "The flag file")
-	"$(PYTHON)" tools/verify_build_inputs.py "$(DISC_ASSETS)" --cdi "$(CDI_OUT)"   # forbidden / stale inputs (the Halo CE Cortana, a stale stage or bake, the gallery; a numbered CDI_OUT = release rules): docs/BUILD.md "Strict build requirements", "Build self-checks"
+	"$(VERIFY_PYTHON)" tools/verify_build_inputs.py "$(DISC_ASSETS)" --cdi "$(CDI_OUT)"   # forbidden / stale inputs (the Halo CE Cortana, a stale stage or bake, the gallery; a numbered CDI_OUT = release rules): docs/BUILD.md "Strict build requirements", "Build self-checks"
 	@test -f "$(MENU_ASSETS)/music.dat" || (echo "Run python tools/extract-menu-audio.py first"; exit 1)
 	"$(PYTHON)" tools/scrub_build_identity.py "$(TARGET)"   # the KOS banner carries user@host:/path; same-length scrub, fails on any identity string left in the ELF
 	$(if $(DISC_SORT_ON),"$(PYTHON)" tools/disc_sort.py "$(DISC_ASSETS)" "$(DISC_SORT_FILE)")
@@ -394,6 +394,9 @@ h2-map:
 # The bake needs WINDOWS Python with numpy + Pillow. tools/build-game.ps1 runs it first and sets PROFILE_BAKED=1 so this
 # target does nothing; run bare `make disc` and PYTHON must name that interpreter (MSYS2's python has no numpy).
 PYTHON ?= python
+# PF-3: the image gate's bake-reuse check needs numpy. build-game.ps1 passes the Windows Python here (env VERIFY_PYTHON); a bare `make disc` falls back to PYTHON (MSYS2's: no numpy), so a numbered name
+# is REFUSED there (the point of the gate). Only the verify_build_inputs.py step uses it.
+VERIFY_PYTHON ?= $(PYTHON)
 PROFILE_BAKED ?=
 cutscene-profile-bake:
 	@if [ -z "$(PROFILE_BAKED)" ] && { [ -f assets_editable/dce-map-editor/project.json ] || [ -f assets_editable/cutscene-editor/project.json ]; }; then \

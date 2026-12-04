@@ -353,6 +353,7 @@ $budgetText = (& $py (Join-Path $root "tools\assets\bake_limits.py") budget)
 if ($LASTEXITCODE -eq 0 -and "$budgetText".Trim() -match '^\d+$') { $jobBudget = [Math]::Max(1, [int]"$budgetText".Trim()) } else { Write-Host "warning: bake_limits budget failed, make -j capped at 1" }
 $MakeArgs = @($MakeArgs | ForEach-Object { if ($_ -match '^-j(\d+)$' -and [int]$Matches[1] -gt $jobBudget) { "-j$jobBudget" } else { $_ } })
 $buildStart = Get-Date
+$env:VERIFY_PYTHON = $py   # PF-3: the make recipes' image gate (verify_build_inputs.py) runs with this Windows Python (numpy); MSYS2's has none and the gate refuses a numbered image it cannot check
 $bash = Join-Path $msys "usr\bin\bash.exe"
 $env:MSYSTEM = "MINGW64"; $env:CHERE_INVOKING = "1"; $env:LANG = "C"
 $script = (& $bash -lc "cygpath -u '$PSScriptRoot\build-game.sh'")

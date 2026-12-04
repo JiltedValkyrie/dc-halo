@@ -7,6 +7,7 @@ set -eu
 KOS_BASE="$(cygpath -u "$KOS_BASE")"
 [ -n "${DC_OUT:-}" ] && DC_OUT="$(cygpath -u "$DC_OUT")" && export DC_OUT
 [ -n "${PYTHON:-}" ] && PYTHON="$(cygpath -u "$PYTHON")" && export PYTHON
+[ -n "${VERIFY_PYTHON:-}" ] && VERIFY_PYTHON="$(cygpath -u "$VERIFY_PYTHON")" && export VERIFY_PYTHON   # PF-3: the gate's Windows Python (numpy), for the recipes' verify_build_inputs step only
 # Mixed form (C:/...): read by a Windows python and by git, and safe in make's double quotes.
 [ -n "${OPENCE_SOURCE:-}" ] && OPENCE_SOURCE="$(cygpath -m "$OPENCE_SOURCE")" && export OPENCE_SOURCE
 # Default output is the next numbered image next to the ELF (DC_OUT): halo-dce-v<NN>-b<N>.cdi, the name tools/build_number.py prints.
