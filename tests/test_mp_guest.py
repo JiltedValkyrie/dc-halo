@@ -41,7 +41,8 @@ def function(source, signature):
 #   level.c bb5caa1b: (B) CA / TAA / FOCUS / AO / VISOR / SH4DER EYE and the #218 expo drive removed (F-SH4DER-PVR-303, F-EYE-ADAPT); campaign look only, MP state unchanged; before it 5d3b2e56. The Skull565 commit 0f6d6209 changes no campaign token.
 #   level.c 7c7fb3d1: #498 The Library floor torch light layer (campaign tokens, level.o -15 B), with the MP-only goal waypoints and lift FX in the same commit (not campaign); before it bb5caa1b.
 #   level.c 3302d37a: #504 MP_FB_OFF gates (token only: `!MP_FB_OFF` reads `!0` in the campaign, level.o byte-identical); before it 7c7fb3d1.
-BASELINES = {"src/level.c": "3302d37a", "src/gameplay.c": "8fab0df8", "src/gameplay.h": "8fab0df8"}
+#   level.c 7f1438a1: #504 MP AA off gates (campaign token only, level.o byte-identical); before it 3302d37a.
+BASELINES = {"src/level.c": "7f1438a1", "src/gameplay.c": "8fab0df8", "src/gameplay.h": "8fab0df8"}
 
 
 def campaign_tokens(cc, text, file):
