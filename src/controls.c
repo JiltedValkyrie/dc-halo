@@ -534,6 +534,7 @@ int controls_input_icon(unsigned input) {
 }
 
 int controls_second_stick_mode;
+int controls_rod_mode;
 int controls_second_stick_decide(int mode, unsigned caps, int seen) {
     if (mode == STICK2_ON) return 1;
     if (mode == STICK2_OFF) return 0;

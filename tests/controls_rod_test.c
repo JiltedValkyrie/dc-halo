@@ -98,6 +98,17 @@ int main(void) {
         for (unsigned i = 0; i < 40; i++) printed += (unsigned)controls_padlog_due(&log, (i & 1) ? &a : &b, ROD + i);   /* a device that keeps changing: capped */
         CHECK(printed == 8);
     }
+    {   /* #506: the rod on any port, the pad (VMU) beside it in either order; the 30-byte maple names, space padded (size 30 passed: the NUL is past it) */
+        static const char rodn[31] = " Dreamcast Fishing Controller ", padn[31] = "Dreamcast Controller          ";
+        const char *a_rod[4] = { rodn, padn, NULL, NULL }, *a_pad[4] = { padn, rodn, NULL, NULL }, *d_rod[4] = { padn, NULL, NULL, rodn };
+        const char *no_rod[4] = { NULL, padn, padn, NULL }, *rod_only[4] = { NULL, NULL, rodn, NULL }, *none[4] = { NULL, NULL, NULL, NULL };
+        CHECK(controls_rod_port(a_rod, 30) == 0 && controls_pad_port(a_rod, 0) == 1);     /* rod A, pad B */
+        CHECK(controls_rod_port(a_pad, 30) == 1 && controls_pad_port(a_pad, 1) == 0);     /* pad A, rod B: the case the first controller missed */
+        CHECK(controls_rod_port(d_rod, 30) == 3 && controls_pad_port(d_rod, 3) == 0);     /* pad A, rod D */
+        CHECK(controls_rod_port(no_rod, 30) == -1 && controls_pad_port(no_rod, -1) == 1); /* no rod: the first controller, as with the setting off */
+        CHECK(controls_rod_port(rod_only, 30) == 2 && controls_pad_port(rod_only, 2) == -1);
+        CHECK(controls_rod_port(none, 30) == -1 && controls_pad_port(none, -1) == -1);
+    }
     printf("controls_rod_test: ok\n");
     return 0;
 }

@@ -102,24 +102,59 @@ static void ctl_probe_fill(void) {
     }
 }
 
+/* #506 FISHING ROD (EXP) on any port: with the setting on, a rod on any port plays and the pad (always there too: the rod has no VMU slot) keeps START, the menus and the raw debug
+ * reads; off, or no rod: the first controller as before. Rod alone (no other pad): both are the rod (it has START). KOS maple_enum_dev (port, unit 0): a plain read of what the Maple
+ * DMA already brought. want_pad 0: the device that plays, 1: the pad beside it. */
+static maple_device_t *pick(int want_pad) {
+    if (controls_rod_mode) {
+        maple_device_t *dev[4]; const char *names[4];
+        for (int p = 0; p < 4; p++) {
+            dev[p] = maple_enum_dev(p, 0);
+            names[p] = dev[p] && (dev[p]->info.functions & MAPLE_FUNC_CONTROLLER) ? dev[p]->info.product_name : NULL;
+        }
+        static int last = -1;
+        static unsigned logs;
+        const int r = controls_rod_port(names, (unsigned)sizeof(dev[0]->info.product_name));
+        if (r >= 0) {
+            const int q = controls_pad_port(names, r);
+            if (r != last && logs < 8) { logs++; printf("CONTROLS: fishing rod on port %c plays, pad on port %c\n", 'A' + r, q >= 0 ? 'A' + q : '-'); }   /* a port change (hot-plug), 8 rows a boot */
+            last = r;
+            return dev[want_pad && q >= 0 ? q : r];
+        }
+        last = -1;
+    }
+    return maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
+}
+maple_device_t *controls_dc_player_pad(void) { return pick(0); }
+maple_device_t *controls_dc_pad(void) { return pick(1); }
+
+/* The pad's buttons and the triggers past 64 as PAD_ bits (controls_dc_poll, and the pad beside the rod in the menus). */
+static unsigned pad_bits(const cont_state_t *s) {
+    static const struct { uint16_t cont; uint8_t pad; } map[] = {   /* CONT_ bits 1..10 fit 16 bits: 32 B, not 64 */
+        { CONT_A, PAD_A }, { CONT_B, PAD_B }, { CONT_X, PAD_X }, { CONT_Y, PAD_Y },
+        { CONT_DPAD_UP, PAD_DUP }, { CONT_DPAD_DOWN, PAD_DDOWN }, { CONT_DPAD_LEFT, PAD_DLEFT }, { CONT_DPAD_RIGHT, PAD_DRIGHT },
+    };
+    unsigned bits = 0;
+    for (unsigned i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+        if (s->buttons & map[i].cont) bits |= 1u << map[i].pad;
+    if (s->ltrig > 64) bits |= 1u << PAD_L;
+    if (s->rtrig > 64) bits |= 1u << PAD_R;
+    return bits;
+}
+
+static cont_state_t *aux_state;   /* #506: the pad beside the rod, this poll (NULL: none, or the setting off) */
+
 void controls_dc_poll(controls_input_t *in, float dt) {
     memset(in, 0, sizeof(*in));
     if (menu_dev_image) ctl_probe_fill();   /* #442 */
-    maple_device_t *pad = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
+    maple_device_t *pad = controls_dc_player_pad();
     cont_state_t *s = pad ? maple_dev_status(pad) : NULL;
     static controls_stick2_t st2;   /* another pad, other capability bits or a poll with no pad in between: its own rest (controls_stick2_poll) */
     if (!s) controls_stick2_absent(&st2);
     if (s) {
         in->have_pad = 1;
-        static const struct { uint32_t cont; unsigned pad; } map[] = {
-            { CONT_A, PAD_A }, { CONT_B, PAD_B }, { CONT_X, PAD_X }, { CONT_Y, PAD_Y },
-            { CONT_DPAD_UP, PAD_DUP }, { CONT_DPAD_DOWN, PAD_DDOWN }, { CONT_DPAD_LEFT, PAD_DLEFT }, { CONT_DPAD_RIGHT, PAD_DRIGHT },
-        };
-        for (unsigned i = 0; i < sizeof(map) / sizeof(map[0]); i++)
-            if (s->buttons & map[i].cont) in->pad |= 1u << map[i].pad;
+        in->pad = pad_bits(s);
         in->ltrig = (uint8_t)s->ltrig; in->rtrig = (uint8_t)s->rtrig;
-        if (s->ltrig > 64) in->pad |= 1u << PAD_L;
-        if (s->rtrig > 64) in->pad |= 1u << PAD_R;
         in->lx = (int8_t)s->joyx; in->ly = (int8_t)s->joyy; in->rx = (int8_t)s->joy2x; in->ry = (int8_t)s->joy2y;
         {   /* a second stick: the capability bits (KOS cont_has_capabilities; a plain pad reports the first stick and the triggers only) or an axis seen to move from where it first rested
              * (an emulator may report an unused axis at a fixed raw 0, which KOS turns into -128: that is not a stick). Once seen, it stays. */
@@ -154,6 +189,12 @@ void controls_dc_poll(controls_input_t *in, float dt) {
         }
         if (s->buttons & CONT_START) in->start = 1;
     }
+    aux_state = NULL;
+    if (in->have_rod && controls_rod_mode) {   /* #506: the pad beside the rod: its START pauses; its stick and buttons do not play */
+        maple_device_t *aux = controls_dc_pad();
+        aux_state = aux && aux != pad ? maple_dev_status(aux) : NULL;   /* rod alone: aux is the rod, whose raw accel Z would hold L */
+        if (aux_state && (aux_state->buttons & CONT_START)) in->start = 1;
+    }
     maple_device_t *kd = maple_enum_type(0, MAPLE_FUNC_KEYBOARD);
     kbd_state_t *ks = kd ? kbd_get_state(kd) : NULL;
     if (ks) {
@@ -186,9 +227,20 @@ unsigned controls_dc_menu_input(int *have_input) {
         input |= menu_pad_input(&in);
     }
     if (in.have_pad) {   /* START as on the pad alone, unless the keyboard's escape is what is down */
-        maple_device_t *pad = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
+        maple_device_t *pad = controls_dc_player_pad();
         cont_state_t *s = pad ? maple_dev_status(pad) : NULL;
         if (s && (s->buttons & CONT_START)) input |= INPUT_ACCEPT;
+    }
+    {   /* #506: the pad beside the rod drives the menus too (D-pad, stick, A, B, L, R, START) */
+        const cont_state_t *as = aux_state;   /* the poll above found it */
+        if (as) {
+            controls_input_t pin;
+            memset(&pin, 0, sizeof(pin));
+            pin.have_pad = 1; pin.pad = pad_bits(as);
+            pin.lx = (int8_t)as->joyx; pin.ly = (int8_t)as->joyy;
+            input |= menu_pad_input(&pin);
+            if (as->buttons & CONT_START) input |= INPUT_ACCEPT;
+        }
     }
     if (in.have_keyboard) input |= menu_key_input(&in);
     return input;

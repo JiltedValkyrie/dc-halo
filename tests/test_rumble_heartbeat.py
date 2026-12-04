@@ -17,7 +17,7 @@ class Pins(unittest.TestCase):
         self.assertIn("else if (flags & ((1u << 2) | (1u << 3))) beat_on = 1;", hud)   # the shield-low and shield-empty alarm flags (hud_sound.c, OpenCE hud_unit.c:454-489)
         self.assertIn("else if (f->shield >= 1.0f) beat_on = 0;", hud)                # ends when full
         self.assertIn("if (!f->visible || f->dead || (f->hide & (HUD_PIECE_ALL | HUD_PIECE_SHIELD))) beat_on = 0;", hud)
-        self.assertIn("if (!pause_menu || pause_menu->heartbeat) rumble_heartbeat(hud_game_shield_beat());", read("src/level.c"))
+        self.assertIn("if (!pause_menu || pause_menu->heartbeat) rumble_heartbeat(cut ? -1.0f : hud_game_shield_beat());", read("src/level.c"))   # #505: -1 in a cutscene
         self.assertIn("rumble_set_heartbeat(pause_menu ? pause_menu->heartbeat : 1);", read("src/level.c"))
 
     def test_nothing_runs_without_a_pack_or_the_option(self):
@@ -55,6 +55,16 @@ class Pins(unittest.TestCase):
         self.assertIn("RUMBLE STRENGTH, HEARTBEAT, REMAP CONTROLS", controls)
         self.assertIn("HALOCFG byte 344 bit 7 = OFF", controls)
         self.assertIn("F-RUMBLE-HEARTBEAT", read("docs/plans/FEATURE_GAPS.md"))
+
+    def test_no_beat_in_a_cutscene_505(self):
+        """#505: a10x10 (Chief has no shield) beat the Jump Pack: the cutscene loop's rumble_tick fed the held HUD value. A cutscene or a script cinematic feeds -1 (no beat)."""
+        level = read("src/level.c")
+        tick = level[level.index("static void rumble_tick(float dt) {"):]
+        tick = tick[:tick.index("\n}\n")]
+        self.assertIn("const int cut = cinema_mode || cinematic_on;", tick)
+        self.assertIn("rumble_heartbeat(cut ? -1.0f : hud_game_shield_beat());", tick)
+        self.assertIn('printf("RUMBLE: heartbeat off, cutscene %d\\n", cinema_mode);', tick)
+        self.assertEqual(level.count("rumble_heartbeat("), 1)   # the only feed
 
 
 if __name__ == "__main__":

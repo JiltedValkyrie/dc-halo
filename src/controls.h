@@ -148,6 +148,17 @@ static inline int controls_rod_name(const char *name, unsigned size) {
     }
     return 0;
 }
+/* #506 FISHING ROD (EXP) on any port: the rod has no VMU slot, so a pad (with the VMU) is always plugged in too, in either order. names[p]: port p's controller name, NULL: no controller.
+ * controls_rod_port: the first port whose controller is a rod, -1 none. controls_pad_port: the first controller port that is not skip (the rod's port; -1 skips none), -1 none. */
+static inline int controls_rod_port(const char *const names[4], unsigned size) {
+    for (int p = 0; p < 4; p++) if (names[p] && controls_rod_name(names[p], size)) return p;
+    return -1;
+}
+static inline int controls_pad_port(const char *const names[4], int skip) {
+    for (int p = 0; p < 4; p++) if (names[p] && p != skip) return p;
+    return -1;
+}
+extern int controls_rod_mode;   /* #506: FISHING ROD (EXP) on: menu.c and settings.c keep it equal to the saved setting; controls_dc.c reads it at every poll */
 /* Log a pad's capability word and name ONCE per device (its id and word change): at most 8 lines a run (serial rule), so a pad that comes and goes cannot flood the line. */
 typedef struct { const void *id; unsigned word, logs; } controls_padlog_t;
 static inline int controls_padlog_due(controls_padlog_t *log, const void *id, unsigned word) {

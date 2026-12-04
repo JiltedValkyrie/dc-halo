@@ -40,6 +40,19 @@ class RodFilter(unittest.TestCase):
         self.assertIn("controls_padlog_due(&plog, pad, word)", text)   # the type word and name logged once per device
         self.assertLess(text.index("controls_padlog_due(&plog, pad, word)"), call)
 
+    def test_506_rod_on_any_port(self):
+        """#506: FISHING ROD (EXP) on: a rod on any port plays, the pad beside it keeps START and the menus; off: the first controller as before."""
+        text = (ROOT / "src" / "controls_dc.c").read_text(encoding="utf-8").replace("\r\n", "\n")
+        self.assertIn("maple_device_t *pad = controls_dc_player_pad();", text)
+        player = text[text.index("static maple_device_t *pick(int want_pad) {"):]
+        self.assertLess(player.index("if (controls_rod_mode) {"), player.index("return maple_enum_type(0, MAPLE_FUNC_CONTROLLER);"))
+        self.assertIn("CONTROLS: fishing rod on port %c plays, pad on port %c", text)
+        for path in ("src/menu.c", "src/settings.c"):
+            self.assertIn("controls_rod_mode = m->controls.rod_on;", (ROOT / path).read_text(encoding="utf-8"), path)
+        level = (ROOT / "src" / "level.c").read_text(encoding="utf-8")
+        self.assertIn("maple_device_t *dev = controls_dc_pad();", level)   # the gameplay loop's raw pad: not the rod (its accel Z and reel read as L + R held, the perf chord)
+        self.assertIn("return dev[want_pad && q >= 0 ? q : r];", text)   # rod alone: the pad helpers fall back to the rod (it has START)
+
 
 if __name__ == "__main__":
     unittest.main()

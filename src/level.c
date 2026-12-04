@@ -2029,7 +2029,14 @@ static void rumble_apply_strength(void) {   /* SETTINGS > RUMBLE STRENGTH, read 
 }
 static void rumble_tick(float dt) {
     rumble_apply_strength();
-    if (!pause_menu || pause_menu->heartbeat) rumble_heartbeat(hud_game_shield_beat());   /* the HUD's shield alarm, one float; nothing with the option off */
+    const int cut = cinema_mode || cinematic_on;
+    if (!pause_menu || pause_menu->heartbeat) rumble_heartbeat(cut ? -1.0f : hud_game_shield_beat());   /* the HUD's shield alarm, one float; nothing with the option off. #505: a cutscene (cinema_mode, e.g. a10x10 where Chief has no shield) or a script cinematic (cinematic_on) beats nothing: the held HUD value is gameplay's */
+    {   /* #505: one row when a cutscene holds off a beat the HUD still asks for (8 a boot at most) */
+        static int held; static unsigned rows;
+        const int now = cut && hud_game_shield_beat() >= 0.0f;
+        if (now && !held && rows < 8) { rows++; printf("RUMBLE: heartbeat off, cutscene %d\n", cinema_mode); }   /* 1 a scene, 0 a script cinematic */
+        held = now;
+    }
     rumble_update(dt);
 }
 static void (*pause_draw)(const menu_t *, int, uint64_t);
@@ -40809,9 +40816,9 @@ static void firefight_terminal_buy(void) {
 /* The menu's input this frame: controls_dc_menu_input with the pad's START as CLOSE (fft_menu_bits; it maps START to ACCEPT, which would BUY here). */
 static unsigned firefight_terminal_menu_input(int *have_input) {
     const unsigned input = controls_dc_menu_input(have_input);
-    maple_device_t *pad = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
-    cont_state_t *st = pad ? maple_dev_status(pad) : NULL;
-    return fft_menu_bits(input, st && (st->buttons & CONT_START));
+    maple_device_t *pad = controls_dc_player_pad(), *aux = controls_dc_pad();   /* #506: the rod's START or the pad's beside it */
+    cont_state_t *st = pad ? maple_dev_status(pad) : NULL, *at = aux && aux != pad ? maple_dev_status(aux) : NULL;
+    return fft_menu_bits(input, (st && (st->buttons & CONT_START)) || (at && (at->buttons & CONT_START)));
 }
 /* One frame of the menu's input (held bits). The menu closes when the run's report or the player's death takes the pad. */
 static void firefight_terminal_input(unsigned input) {
@@ -44367,7 +44374,7 @@ resident_fallback:
 #endif
 #endif
         static cont_state_t blank_pad;
-        maple_device_t *dev = maple_enum_type(0, MAPLE_FUNC_CONTROLLER);
+        maple_device_t *dev = controls_dc_pad();   /* #506: the plain pad's raw buttons (debug codes, perf chord): with FISHING ROD (EXP) on, not the rod (its accel Z and reel read as L + R held) */
         cont_state_t *st = dev ? maple_dev_status(dev) : NULL;
         uint64_t now = timer_ms_gettime64();
         float dt = (now - last) * 0.001f;
@@ -46268,7 +46275,7 @@ static int play_campaign_scene(unsigned scene,const video_t *video) {
     cinema_devices=devices.count>0;   /* a10 too since her 2026-11-10 lift (docs/EXECUTIVEACTIONS.md 2026-11-10 corrected entry): its movies run their machines as every map's */
     for(;;) {
         uint64_t now=timer_ms_gettime64();float dt=(now-last)*.001f;last=now;
-        maple_device_t *pad=maple_enum_type(0,MAPLE_FUNC_CONTROLLER);
+        maple_device_t *pad=controls_dc_pad();   /* #506: the pad's START skips (with FISHING ROD (EXP) on, the pad beside the rod) */
         cont_state_t *st=pad?maple_dev_status(pad):NULL;
         if(skippable && st && (st->buttons&~previous&CONT_START) && !(lock_at>=0.0f && cinematic_frame()->elapsed>=lock_at)) { scene_skipped=1;break; }
         previous=st?st->buttons:0;

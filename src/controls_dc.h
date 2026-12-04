@@ -10,6 +10,11 @@
 void controls_dc_poll(controls_input_t *in, float dt);
 /* Menu navigation (INPUT_* of menu.h) from the pad and the keyboard: arrows or D-pad/stick move, A START ENTER SPACE accept, B ESC BACKSPACE back. */
 unsigned controls_dc_menu_input(int *have_input);
+/* #506 FISHING ROD (EXP) on any port. controls_dc_player_pad: the device that plays (the rod with the setting on, else the first controller). controls_dc_pad: the plain pad's raw
+ * buttons (START, debug codes; with the setting on and a rod plugged, the first controller that is not the rod, NULL if none). Setting off: both are maple_enum_type(0, CONTROLLER). */
+struct maple_device;
+struct maple_device *controls_dc_player_pad(void);
+struct maple_device *controls_dc_pad(void);
 /* REMAP capture: call controls_dc_capture_begin() when menu.remap_capture turns on, then every frame controls_dc_capture() until it
  * returns nonzero: an input id (controls.h), or CONTROLS_CAPTURE_CLEAR for START or ESCAPE. Waits until everything is released first. */
 void controls_dc_capture_begin(void);

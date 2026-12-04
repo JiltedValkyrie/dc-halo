@@ -159,7 +159,7 @@ static void controls_defaults(menu_t *m) {
     m->controls.look_sens = 5;
     m->controls.second_stick = STICK2_AUTO; controls_second_stick_mode = STICK2_AUTO;   /* #442 */
     for (int s = 0; s < CONTROLS_SCHEMES; s++) controls_scheme_defaults(&m->controls.maps[s], s);
-    m->controls.rod_on = 0;   /* FISHING ROD (EXP): OFF, the automatic level */
+    m->controls.rod_on = 0; controls_rod_mode = 0;   /* FISHING ROD (EXP): OFF, the automatic level */
     m->controls.rod_level = 0;
     memset(m->controls.rod_rest, 0, sizeof(m->controls.rod_rest));
 }
@@ -3083,6 +3083,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 }
                 if (!horizontal) return MENU_SILENT;
                 m->controls.rod_on ^= 1;
+                controls_rod_mode = m->controls.rod_on;   /* #506 */
                 break;
         }
         return MENU_ACCEPT;

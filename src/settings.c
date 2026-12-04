@@ -416,6 +416,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     {   /* FISHING ROD (EXP): a shorter save reads OFF and the automatic level */
         const int rod = size >= SETTINGS_SIZE_ROD + 4;
         m->controls.rod_on = rod ? data[SETTINGS_SIZE_ROD] & 1 : 0;
+        controls_rod_mode = m->controls.rod_on;   /* #506 */
         m->controls.rod_level = rod ? data[SETTINGS_SIZE_ROD] >> 1 & 1 : 0;
         m->controls.second_stick = rod && (data[SETTINGS_SIZE_ROD] >> 2 & 3) < STICK2_MODES ? data[SETTINGS_SIZE_ROD] >> 2 & 3 : STICK2_AUTO;   /* #442: a shorter save, or the unused 3: AUTO */
         controls_second_stick_mode = m->controls.second_stick;
