@@ -131,6 +131,45 @@ class Names(unittest.TestCase):
                         self.assertTrue(all(mapping[b] != 0xFFFF for b in raw), (ui, size, lang, [hex(b) for b in raw if mapping[b] == 0xFFFF]))
 
 
+class TestImageSwitch(unittest.TestCase):
+    def test_lang_all_one_flag_never_gdrom(self):
+        """#431 (her call via Lead 2026-12-04: the test rides a numbered emulator image): DCE_LANG_ALL=1 turns Greek and Japanese on for objects and stage alike, any image name;
+        gdrom (DISC_GATE 1 / PLAY_MODE gdrom) and release_build.py never; unset = HEAD. src/lang.h keeps its default"""
+        self.assertIn("#define LANG_DISABLED_MASK ((1u << LANG_JA) | (1u << LANG_EL))", (SRC / "lang.h").read_text(encoding="utf-8"))
+        make = (ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertIn("LANG_ALL := $(if $(filter 1,$(DCE_LANG_ALL)),1,0)", make)
+        self.assertIn("LANG_ALL_NOW = $(if $(filter 1,$(DISC_GATE)),0,$(if $(filter gdrom GDROM Gdrom,$(LANG_PLAY_MODE)),0,$(LANG_ALL)))", make)   # a gdrom object never takes it
+        self.assertIn("LANG_PLAY_MODE := $(strip $(or $(PLAY_MODE),$(patsubst PLAY_MODE=%,%,$(filter PLAY_MODE=%,$(shell cat config/config.local 2>/dev/null)))))", make)   # Parity: the stage's PLAY_MODE too
+        import release_build   # Parity: the RC's make args and the launcher's release steps
+        self.assertIn("LANG_ALL=0", release_build.make_args(4))
+        self.assertIn('no_lang_all = "Remove-Item Env:DCE_LANG_ALL -ErrorAction SilentlyContinue; "', (ROOT / "launcher/launcher.py").read_text(encoding="utf-8"))
+        self.assertNotIn("SERIAL_VERBOSE)),$(if $(filter 1,$(LANG_ALL))", make)
+        self.assertIn("$(filter build/%.o,$(OBJS)): EXTRA_CFLAGS += $(if $(filter 1,$(LANG_ALL_NOW)),-DLANG_DISABLED_MASK=0u,)", make)
+        self.assertLess(make.index("DISC_GATE ?= 0"), make.index("LANG_ALL_NOW ="))
+        self.assertLess(make.index("$(filter build/%.o,$(OBJS)): $(LANG_ALL_STAMP)"), make.index("$(TARGET): $(OBJS) $(SH4ZAM_LIB)"))   # after the last OBJS +=
+        mp = (ROOT / "mk/mp.mk").read_text(encoding="utf-8")
+        self.assertIn("MP_LANG_ALL_NOW = $(LANG_ALL_NOW)", mp)
+        self.assertIn("$(MP_OBJS) $(MP_ONLY_OBJS): EXTRA_CFLAGS += $(if $(filter 1,$(MP_LANG_ALL_NOW)),-DLANG_DISABLED_MASK=0u,)", mp)
+        self.assertIn('os.environ.pop("DCE_LANG_ALL", None)', (ROOT / "tools/release_build.py").read_text(encoding="utf-8"))   # a release candidate drops it
+        ls = tools()
+        keys = ("DCE_LANG_ALL", "PLAY_MODE")
+        old = {k: os.environ.pop(k, None) for k in keys}
+        try:
+            for mode in ("emulator", "gdemu", "build"):
+                os.environ["PLAY_MODE"] = mode
+                os.environ.pop("DCE_LANG_ALL", None)
+                self.assertEqual(ls.disabled_codes(), {"ja", "el"}, mode)   # unset = HEAD
+                os.environ["DCE_LANG_ALL"] = "1"
+                self.assertEqual(ls.disabled_codes(), set(), mode)
+            os.environ["PLAY_MODE"] = "gdrom"
+            self.assertEqual(ls.disabled_codes(), {"ja", "el"})   # Parity: the stage follows the objects (gdrom: DISC_GATE 1, mask kept)
+        finally:
+            for k in keys:
+                os.environ.pop(k, None)
+                if old[k] is not None:
+                    os.environ[k] = old[k]
+
+
 class MainMenuOnly(unittest.TestCase):
     def test_no_language_change_in_a_running_game(self):
         """her rule: LANGUAGE only from the main menu. Every in-game menu sets campaign_active (the row is hidden, its action refuses) and every load locks lang_set."""

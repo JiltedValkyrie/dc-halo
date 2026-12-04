@@ -112,18 +112,19 @@ class ReleaseArguments(unittest.TestCase):
                                       "Compile the game and write the disc image"])
         script = str(ROOT / "tools" / "build-game.ps1")
         self.assertEqual(steps[4][1][1:], [str(rb.ROOT / "tools" / "release_build.py"), "preflight"])
-        self.assertEqual(steps[5][1], PS + ["-File", script, "-Content", "both", "-BakeOnly"])
+        no_lang_all = "Remove-Item Env:DCE_LANG_ALL -ErrorAction SilentlyContinue; "   # #431 (Parity): the release path never takes the Greek / Japanese test flag
+        self.assertEqual(steps[5][1], PS + ["-Command", f"{no_lang_all}& '{script}' -Content both -BakeOnly; exit $LASTEXITCODE"])
         self.assertEqual(steps[6][1][1:], [str(rb.ROOT / "tools" / "release_build.py"), "gates"])
         budget = launcher.bake_limits().budget(reserve="4")
         self.assertEqual(steps[7][1][:5], PS + ["-Command"])
-        self.assertEqual(steps[7][1][5], f"& '{script}' -Content both -SkipProfileBake -Tester -MakeArgs @('disc','-j{budget}'); exit $LASTEXITCODE")
+        self.assertEqual(steps[7][1][5], f"{no_lang_all}& '{script}' -Content both -SkipProfileBake -Tester -MakeArgs @('disc','-j{budget}','LANG_ALL=0'); exit $LASTEXITCODE")
         self.assertEqual(launcher.build_steps({"PLAY_MODE": "gdemu", "BUILD_CONTENT": "both", "BAKE_RESERVE_THREADS": "4"}), steps)   # GDemu = emulator image
 
     def test_launcher_image_is_the_tester_path(self):
         # Lead's TESTER image (bake_b13 Build-Image 'tester', now release_build.images): build-game.ps1 -Content both -SkipProfileBake -Tester -MakeArgs disc,-jN
         self.assertEqual(rb.RELEASE_IMAGE_ARGS, rb.PARITYTEST_IMAGE_ARGS + ("-Tester",))
         self.assertEqual(rb.PARITYTEST_IMAGE_ARGS, ("-Content", "both", "-SkipProfileBake"))
-        self.assertEqual(rb.make_args(28), ["disc", "-j28"])
+        self.assertEqual(rb.make_args(28), ["disc", "-j28", "LANG_ALL=0"])   # #431: an RC never takes DCE_LANG_ALL
         src = (ROOT / "tools" / "release_build.py").read_text(encoding="utf-8")
         self.assertIn('("tester", RELEASE_IMAGE_ARGS, tester)', src)   # Lead's batch and the launcher take the same tuple
         ps = (ROOT / "tools" / "build-game.ps1").read_text(encoding="utf-8")

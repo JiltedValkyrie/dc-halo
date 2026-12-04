@@ -60,7 +60,7 @@ class LauncherProfiles(unittest.TestCase):
                 if full:
                     self.assertEqual(labels[4:], ["Check the tree and note what the bake must not change", "Bake both halves", "Check the bake",
                                                   "Compile the game and write the disc image"], mode)   # #316: the release path (tests/test_release_build.py)
-                    self.assertEqual(steps[5][1], PS + ["-File", script, "-Content", "both", "-BakeOnly"])
+                    self.assertEqual(steps[5][1], PS + ["-Command", f"Remove-Item Env:DCE_LANG_ALL -ErrorAction SilentlyContinue; & '{script}' -Content both -BakeOnly; exit $LASTEXITCODE"])   # #431
                     self.assertEqual([i.name for i in images], ["halo-dce-v*-b*-full-mp*.cdi"], mode)   # the TESTER name, no -PARITYTEST
                     continue
                 self.assertEqual(camp, content in ("campaign", "both"), (mode, content))

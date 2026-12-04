@@ -1925,7 +1925,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         m->page = m->page == PAGE_MAIN ? PAGE_TITLE : (m->page == PAGE_GUIDE || m->page == PAGE_REMAP) ? PAGE_CONTROLS :
                   m->page == PAGE_VMU ? PAGE_CONSOLE : (m->page == PAGE_CONTROLS || m->page == PAGE_VIDEO || m->page == PAGE_AUDIO || m->page == PAGE_CONSOLE || m->page == PAGE_DEBUG) ? PAGE_SETTINGS :
                   (m->page == PAGE_FF_SCORES || m->page == PAGE_FF_CODEX) ? (m->page == PAGE_FF_CODEX && m->op_codex_hub ? PAGE_OUTPOST : PAGE_FIREFIGHT) :
+#if defined(DCE_MP_FF) && DCE_MP_FF
+                  PAGE_MAIN;   /* FF-NET S0: FIREFIGHT goes back to the MAIN menu (no OUTPOST hub in the MP ELF) */
+#else
                   m->page == PAGE_FIREFIGHT && OUTPOST_RELEASE ? PAGE_OUTPOST : PAGE_MAIN;   /* OUTPOST: FIREFIGHT and CODEX go back to the hub */
+#endif
         return MENU_BACK;
     }
     if (m->page == PAGE_VIDEO || m->page == PAGE_DEBUG) {   /* L / R: the next tab of this page, wrapping; the cursor starts at that tab's first setting. */
@@ -2640,10 +2644,17 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             m->page = PAGE_MP_HUB;   /* UI-13: the row left last time (FIND MATCH the first) */
             return MENU_ACCEPT;
         }
+#if defined(DCE_MP_FF) && DCE_MP_FF   /* FF-NET S0 (PARITYTEST MP images only, mk/mp.mk MP_FF): FIREFIGHT runs in this ELF, solo; CAMPAIGN still hops */
+        if (id == MAIN_CAMPAIGN && !m->campaign_active) {
+            m->launch_level = 19;
+            return MENU_ACCEPT;
+        }
+#else
         if ((id == MAIN_CAMPAIGN || id == MAIN_FIREFIGHT) && !m->campaign_active) {   /* F15.exec R1: the campaign half runs in the campaign ELF; main.c hops to HALO.BIN (exec_hop.h) */
             m->launch_level = 19;
             return MENU_ACCEPT;
         }
+#endif
 #else
         if (id == MAIN_MULTIPLAYER) {   /* F15.exec: main.c hops to the MP ELF (exec_hop.h: INSERT DISC 3 on a release disc, at once on the single image of both); hidden over a campaign in progress */
             if (m->campaign_active) return MENU_SILENT;
@@ -2659,7 +2670,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         }
         if (FIREFIGHT_MODE && id == MAIN_FIREFIGHT) {   /* FIREFIGHT (DEPARTURE, not OpenCE): its start page (FIGHT, START), then main.c runs level_firefight; not over a campaign in progress (it would drop that map's tables) */
             if (m->campaign_active) return MENU_SILENT;
+#if defined(DCE_MP_FF) && DCE_MP_FF
+            m->page = PAGE_FIREFIGHT;   /* FF-NET S0: the free-play page straight away, no OUTPOST hub in the MP ELF */
+#else
             m->page = !OUTPOST_RELEASE ? PAGE_FIREFIGHT : (m->op.flags & OPS_F_PROFILE) ? (m->train_new ? PAGE_OP_FIELDOPS : PAGE_OUTPOST) : PAGE_OP_PROFILE;   /* OUTPOST: the hub (STORY is separate from FIREFIGHT), your Spartan first on the first visit; without it FIREFIGHT as before; a VMU merge at start shows its FIELD OPS report first */
+#endif
             m->op_row = 0;
             m->profile_row = 0;
             m->profile_edit = 0;

@@ -270,6 +270,8 @@ if (($MakeArgs -contains "disc") -or ($MakeArgs -contains "mp-disc")) {   # DREA
 if ($MakeArgs -contains "mp-disc") {
     $mpDest = if ($MpRelease) { Join-Path $root "assets_build\discs\disc3" } else { Join-Path $root "assets_build\disc_mp" }
     $mpStage = @((Join-Path $root "tools\stage_discs.py"), "--mp-stage", $mpDest) + $(if ($MpRelease) { @("--release") } else { @() })
+    $mpName = "$env:MP_CDI_OUT"; foreach ($a in $MakeArgs) { if ($a -match '^MP_CDI_OUT=(.+)$') { $mpName = $Matches[1] } }
+    if ($MpRelease -and ($MakeArgs -contains "MP_FF=1") -and $mpName -match 'PARITYTEST') { $mpStage = @((Join-Path $root "tools\disc3_ff.py"), $mpDest) }   # FF-NET S0: disc 3 + /cd/ffc40, PARITYTEST only (tools/disc3_ff.py)
     if ($DryRun) { Write-Host "[dry run] <Windows Python> build_map.py --mp-all --effort $BakeEffort; <Windows Python> $($mpStage -join ' ')" }
     else {
         if (-not $py) { $py = Find-WindowsPython }

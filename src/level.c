@@ -49979,10 +49979,17 @@ _Static_assert((int)FF_GROUP_COVENANT == (int)FFM_G_COVENANT && (int)FF_GROUP_FL
 #define FF_MAW_FOLDER "ffmaw"   /* disc 1: the Maw's files FIREFIGHT reads, nothing of its campaign (build_map.py stage_firefight_host); no map id, so the CAMPAIGN list, the disc prompt and DREAMCAST MAGIC never see it */
 #define FF_C40_FOLDER "ffc40"   /* disc 1 (69 ARENA A4): Two Betrayals' files FIREFIGHT reads plus bsp/c40_a, its BSP arena (build_map.py stage_firefight_disc1); staged instead of ffmaw, which stays the fallback */
 typedef struct { const char *map, *folder; } ff_host_t;   /* folder NULL: the map's own /cd/<id> */
+#if defined(DCE_MP_FF) && DCE_MP_FF   /* FF-NET S0 (PARITYTEST MP images only, mk/mp.mk MP_FF): COVENANT also finds the ffc40 copy last, for disc 3 (no c40, d40, b30 or ffmaw there) */
+#define FF_HOSTS_MAX 5
+static const ff_host_t ff_hosts[FF_SIDES][FF_HOSTS_MAX] = {
+    [FF_SIDE_FLOOD]    = { { "c40", NULL }, { "d40", NULL }, { "c40", FF_C40_FOLDER }, { "d40", FF_MAW_FOLDER } },
+    [FF_SIDE_COVENANT] = { { "c40", NULL }, { "d40", NULL }, { "b30", NULL }, { "d40", FF_MAW_FOLDER }, { "c40", FF_C40_FOLDER } },
+#else
 #define FF_HOSTS_MAX 4
 static const ff_host_t ff_hosts[FF_SIDES][FF_HOSTS_MAX] = {
     [FF_SIDE_FLOOD]    = { { "c40", NULL }, { "d40", NULL }, { "c40", FF_C40_FOLDER }, { "d40", FF_MAW_FOLDER } },
     [FF_SIDE_COVENANT] = { { "c40", NULL }, { "d40", NULL }, { "b30", NULL }, { "d40", FF_MAW_FOLDER } },
+#endif
     [FF_SIDE_QUARANTINE] = { { "c40", NULL }, { "d40", NULL }, { "c40", FF_C40_FOLDER }, { "d40", FF_MAW_FOLDER } },   /* the maps that carry all three groups: Covenant, Flood and the sentinel (c20 has no Covenant; d20 no sentinel) */
 };
 static int firefight_map_index(const char *id, uint16_t disc) {
@@ -50195,6 +50202,9 @@ int level_firefight(const controls_t *controls, const video_t *video, int music_
     ff_match_level = ffd_level_from_flags(record ? record->flags : 0u);   /* DIFFICULTY (HALOFIRE flags bits 4-6; NORMAL without a file) */
     ff_match_step = ff_step_free(ff_match_level);
     printf("FIREFIGHT DIFFICULTY %s: step %u, enemies x%.2f, health x%.2f, score x%.2f\n", ff_diff_names[ff_match_level], ff_match_step, (double)ffd_steps[ff_match_step].units, (double)ff_step_health(ff_match_step), (double)ffd_steps[ff_match_step].score);
+#if defined(DCE_MP_FF) && DCE_MP_FF
+    printf("FIREFIGHT MP ELF (FF-NET S0, solo test): host %s%s%s\n", map_info((unsigned)host)->id, host_folder ? " from /cd/" : "", host_folder ? host_folder : "");   /* once a run */
+#endif
     printf("FIREFIGHT enter: %s in %s on %s%s%s, FRAME RATE %s, %lu KB RAM free, %lu KB VRAM free\n", ff_side_names[side], ff_arenas[arena].name, map_info((unsigned)host)->id, host_folder ? " from /cd/" : "", host_folder ? host_folder : "", ff_fps60 ? "60 (PERFORMANCE)" : "30 (saved video)",
            (unsigned long)(sys_free_ram() / 1024), (unsigned long)(pvr_mem_available() / 1024));
     /* FRAME RATE 60: the run's video set is video_firefight_profile (menu.c), in memory only. pause_menu is main.c's menu: its video is what the pause VIDEO page

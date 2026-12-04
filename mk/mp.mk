@@ -430,3 +430,26 @@ mp-clean:
 .PHONY: chupathingy-poc-elf
 chupathingy-poc-elf:
 	$(MAKE) mp-elf MP_CHUPATHINGY=1 MP_OPENCE=1 MP_OPENCE_WORLD_PROBE=1
+
+# LANG_ALL (Makefile, #431): the MP ELF's objects take the same flag and the same gdrom rule (DISC_GATE 1: never). Own stamp.
+MP_LANG_ALL_NOW = $(LANG_ALL_NOW)
+MP_LANG_ALL_STAMP = build/mp/lang_all_stamp.txt
+$(MP_LANG_ALL_STAMP): FORCE
+	@mkdir -p build/mp
+	@echo "$(MP_LANG_ALL_NOW)" > $@.tmp
+	@cmp -s $@.tmp $@ || cp -f $@.tmp $@
+$(MP_OBJS) $(MP_ONLY_OBJS): $(MP_LANG_ALL_STAMP)
+$(MP_OBJS) $(MP_ONLY_OBJS): EXTRA_CFLAGS += $(if $(filter 1,$(MP_LANG_ALL_NOW)),-DLANG_DISABLED_MASK=0u,)
+
+# MP_FF (FF-NET slice S0, Lead 2026-12-04; scope: Junior's ff_net_scope.md sec 5-6): the MP ELF's FIREFIGHT row opens FIREFIGHT in this ELF, SOLO, instead of the hop
+# to HALO.BIN, and COVENANT finds Two Betrayals' FIREFIGHT copy (/cd/ffc40) on a disc without c40 or b30 (disc 3). A memory and load test only: `make mp-disc MP_FF=1` with a
+# PARITYTEST name; honoured only with MP_SERIAL_VERBOSE 1, so a release MP ELF is byte-identical whatever is passed. Own stamp.
+MP_FF ?= 0
+MP_FF_NOW = $(if $(filter 1,$(MP_SERIAL_VERBOSE)),$(if $(filter 1,$(MP_FF)),1,0),0)
+MP_FF_STAMP = build/mp/mp_ff_stamp.txt
+$(MP_FF_STAMP): FORCE
+	@mkdir -p build/mp
+	@echo "$(MP_FF_NOW)" > $@.tmp
+	@cmp -s $@.tmp $@ || cp -f $@.tmp $@
+build/mp/menu.o build/mp/level.o: $(MP_FF_STAMP)
+build/mp/menu.o build/mp/level.o: EXTRA_CFLAGS += $(if $(filter 1,$(MP_FF_NOW)),-DDCE_MP_FF=1,)
