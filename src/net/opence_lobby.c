@@ -115,6 +115,9 @@ static void settings(opence_lobby_t *l) {
         result = opence_content_profile(s, OPENCE_PROFILE_ON_FOOT_WEAPONS,
                                        OPENCE_CONTENT_GAME_CAPABILITIES, &l->profile);
     l->profile_result = (uint8_t)(-result); /* exact refusal; no ready call */
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    printf("XPPROFILE result=%d revision=%lu rule236=%u delta=%u\n", result, (unsigned long)s->revision, (unsigned)s->settings.map_rules[236], (unsigned)opence_session_delta(s));   /* #503: once a revision (profile_revision) */
+#endif
 #if DCE_OPENCE_WORLD_PROBE
     if (l->probe_taken) {
         /* The host balanced teams while this console loads: same content, a new revision (opence_content_ticket_rebind). */
@@ -549,6 +552,9 @@ static void settings(opence_lobby_t *l) {
         result = opence_content_profile(s, OPENCE_PROFILE_ON_FOOT,
                                        OPENCE_CONTENT_GAME_CAPABILITIES, &l->profile);
     l->profile_result = (uint8_t)(-result); /* exact refusal; no ready call */
+#if defined(SERIAL_VERBOSE) && SERIAL_VERBOSE
+    printf("XPPROFILE result=%d revision=%lu rule236=%u delta=%u\n", result, (unsigned long)s->revision, (unsigned)s->settings.map_rules[236], (unsigned)opence_session_delta(s));   /* #503: once a revision (profile_revision) */
+#endif
 #if DCE_OPENCE_WORLD_PROBE
     if (l->probe_taken) {
         if (!opence_lobby_probe_current(l)) l->failure=OPENCE_LOBBY_DATA;

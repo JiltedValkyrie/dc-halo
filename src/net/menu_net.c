@@ -701,7 +701,8 @@ static void native_tick(menu_t *m) {
             const int profile = -(int)native->profile_result;
             v->reason = menu_native_waits_player((int)native->profile_result) ? MENU_NATIVE_WAIT_PLAYER : profile == OPENCE_CONTENT_BAD_STATE ? 0 :   /* #489: a bad state no reason, no host game drawn (menu_draw.c lobby_info gate) */
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
-                profile == OPENCE_CONTENT_MISSING_CAPABILITY || profile == OPENCE_CONTENT_OK ? MENU_NATIVE_GAME_PENDING : MENU_NATIVE_UNSUPPORTED;
+                profile == OPENCE_CONTENT_MISSING_CAPABILITY || profile == OPENCE_CONTENT_OK ? MENU_NATIVE_GAME_PENDING :
+                profile == OPENCE_CONTENT_BAD_RULES ? MENU_NATIVE_RULES : profile == OPENCE_CONTENT_BAD_MAP ? MENU_NATIVE_MAP : MENU_NATIVE_UNSUPPORTED;   /* #501 */
 #else /* POC-ONLY BASELINE */
                 profile == OPENCE_CONTENT_MISSING_CAPABILITY ? MENU_NATIVE_GAME_PENDING : MENU_NATIVE_UNSUPPORTED;
 #endif /* POC-ONLY END */
@@ -766,12 +767,14 @@ static void native_tick(menu_t *m) {
 #if defined(DCE_CHUPATHINGY_POC) && DCE_CHUPATHINGY_POC /* POC-ONLY BEGIN */
             /* #489: a roster still settling keeps the host's game on screen (was: gone once the probe's profile said BAD_ROSTER) */
             const int details = menu_native_details_shown(native->map, (int)native->profile_result);
+            const uint32_t engine = opence_settings_engine(&s->settings);   /* OpenCE game_engine.h: 1 CTF, 2 Slayer, 3 Oddball, 4 King, 5 Race (Chupathingy adds 6 Bomb) */
+            const int refused_info = native->map >= 0 && profile == OPENCE_CONTENT_BAD_RULES && (engine == 1u || engine == 2u || engine == 5u);   /* #501: a refused game's setup still shown, true to its engine (CTF caps, kills, laps: plain counts; Oddball/King time scores unverified, not shown) */
             if (details != native_details) {   /* once a change, no per frame print */
                 native_details = (uint8_t)details;
-                printf("XPLOBBY details=%u profile=%u map=%d players=%u min=%u ded=%u ms=%lu\n", (unsigned)details, (unsigned)native->profile_result, (int)native->map,
-                       (unsigned)s->player_count, opence_content_min_players(s), (unsigned)s->host_dedicated, (unsigned long)net_link_ms());
+                printf("XPLOBBY details=%u profile=%u map=%d engine=%lu players=%u min=%u ded=%u ms=%lu\n", (unsigned)details, (unsigned)native->profile_result, (int)native->map,
+                       (unsigned long)engine, (unsigned)s->player_count, opence_content_min_players(s), (unsigned)s->host_dedicated, (unsigned long)net_link_ms());
             }
-            if (details) {
+            if (details || refused_info) {
 #else /* POC-ONLY BASELINE */
             if (profile == OPENCE_CONTENT_MISSING_CAPABILITY) {
 #endif /* POC-ONLY END */
@@ -780,6 +783,7 @@ static void native_tick(menu_t *m) {
                 {   const uint8_t *u = s->settings.map_rules + 156;
                     const uint32_t win = (uint32_t)u[40] | (uint32_t)u[41] << 8 | (uint32_t)u[42] << 16 | (uint32_t)u[43] << 24;
                     v->match.map = native->map; v->match.gametype = u[4] ? NET_GAME_TEAM_SLAYER : NET_GAME_SLAYER;
+                    if (refused_info && engine != 2u) v->match.gametype = engine == 1u ? NET_GAME_CTF : NET_GAME_RACE;   /* #501: the refused game's own type */
                     v->match.score = (uint8_t)(win > 255u ? 255u : win); }
 #else /* POC-ONLY BASELINE */
                 v->match.map = MAP_MP_DEFAULT; v->match.gametype = 0; v->match.score = 15;

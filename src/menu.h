@@ -1024,7 +1024,8 @@ enum { MENU_NATIVE_WAIT_PLAYER = 1, MENU_NATIVE_UNSUPPORTED,
        MENU_NATIVE_VERSION,
        MENU_NATIVE_NO_VPN,   /* the host refused our address: a VPN, Tor or data centre one (halo_join_reasons.h JOIN_REASON_NO_VPN, codes 8 and 9) */
        MENU_NATIVE_PASSWORD, MENU_NATIVE_FULL, MENU_NATIVE_NOT_OPEN, MENU_NATIVE_DISCORD, MENU_NATIVE_ADDRESS_FULL,   /* src/net/join_reasons.h: codes 3, 4, 5, 10-12, 13 (F-MP-JOIN-REASONS-L8) */
-       MENU_NATIVE_GAME_OVER };   /* the game ended and the room closed after its report: no next-round stay yet (F-MP-LOBBY-C13-INTERIM) */
+       MENU_NATIVE_GAME_OVER,
+       MENU_NATIVE_RULES, MENU_NATIVE_MAP };   /* #501: the host's rules (opence_content BAD_RULES) or map (BAD_MAP) are not ones this disc plays: the cause named on the lobby line */   /* the game ended and the room closed after its report: no next-round stay yet (F-MP-LOBBY-C13-INTERIM) */
 #endif
 enum { MP_LEAVE_STAY, MP_LEAVE_DISCONNECT, MP_LEAVE_ROWS };
 /* CUSTOMISE (UI-09, docs/archive/ui/CUSTOMISE_BRIEF.md "Her rows", Gouache): what other players see of you. NAME is menu_t mp_name (8 characters, HALOCFG 335..342; the

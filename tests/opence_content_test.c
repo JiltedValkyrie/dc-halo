@@ -119,11 +119,27 @@ static int short_slayer_checks(const uint8_t *stock_native, const uint8_t *quick
         CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);
         t = s; t.settings.map_rules[238] = 129;
         CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);
-        t = s; t.settings.map_rules[236] = 4;
-        CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);   /* 4 is OpenCE's co-op marker, not a Chupathingy value (cooperative_flags bits 0, 1): refused, and no longer says dedicated */
-        for (unsigned flags = 1; flags < 4; ++flags) {
-            t = s; t.settings.map_rules[236] = (uint8_t)flags;
-            CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);   /* Chupathingy cooperative_flags 1, 2, 3 (no player collisions, no ally damage): taken */
+        /* #503 (b33 logs: "details=0 profile=3" on Lamb's pinned v41 server, b32 loaded the same match): settings [236] by host kind.
+         * OpenCE's own dedicated server sets cooperative_flags value 4 (network_game_manager.h:56 _network_game_cooperative_dedicated_bit = 2;
+         * OpenCE port/linux/game/server_director.c:518-519), so a stock v41 / untagged v42 host sends [236] = 4 and must be taken.
+         * Chupathingy's Delta layouts (42 tagged, 43, 44) use [236] as cooperative_flags bits 0, 1 only: 4 stays refused there. 8 is refused on both. */
+        for (unsigned kind = 0; kind < 2; ++kind) {
+            static const uint8_t flags_taken[] = {0, 1, 2, 3};
+            t = s; if (kind) { t.delta_version = 44; t.legacy = 1; t.settings_bytes = OPENCE_SESSION_SETTINGS_BYTES_DELTA; }
+            for (unsigned i = 0; i < sizeof flags_taken; ++i) {
+                opence_session_t u = t; u.settings.map_rules[236] = flags_taken[i];
+                CHECK(rules(&u, OPENCE_PROFILE_SLAYER) == 0);   /* cooperative_flags 0..3 (no player collisions, no ally damage): taken on every kind */
+            }
+            opence_session_t four = t; four.settings.map_rules[236] = 4;
+            CHECK(rules(&four, OPENCE_PROFILE_SLAYER) == (kind ? OPENCE_CONTENT_BAD_RULES : 0));   /* 4: OpenCE's dedicated marker, taken on stock / DCE hosts, refused on Delta */
+            opence_session_t eight = t; eight.settings.map_rules[236] = 8;
+            CHECK(rules(&eight, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);   /* 8: refused on both */
+            opence_session_t twelve = t; twelve.settings.map_rules[236] = 12;
+            CHECK(rules(&twelve, OPENCE_PROFILE_SLAYER) == OPENCE_CONTENT_BAD_RULES);  /* 4 | 8 */
+            if (!kind) {   /* the stock dedicated host's machine is the extra one: 3 machines for 2 players is fine with [236] = 4 as with the advertisement */
+                opence_session_t d = t; d.settings.map_rules[236] = 4; d.host_dedicated = 1;
+                CHECK(rules(&d, OPENCE_PROFILE_SLAYER) == 0);
+            }
         }
         t = s; t.settings.map_rules[238] = 128; t.settings.map_rules[242] = 3; t.host_dedicated = 1;
         CHECK(rules(&t, OPENCE_PROFILE_SLAYER) == 0);   /* the dedicated host the VPS runs: the flag from the advertisement or the list, never the settings byte */
@@ -361,7 +377,9 @@ int main(int argc, char **argv) {
     s.settings.map_rules[242] = 2;
     s.host_dedicated = 0;
     s.settings.map_rules[236] = 4;
-    CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == OPENCE_CONTENT_BAD_RULES);   /* 4 alone is no value of ours */
+    CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == 0);   /* #503: 4 is OpenCE's dedicated marker, taken on a stock / DCE host (this session is not Delta) */
+    { opence_session_t dl = s; dl.delta_version = 44; dl.legacy = 1; dl.settings_bytes = OPENCE_SESSION_SETTINGS_BYTES_DELTA;
+      CHECK(opence_content_profile(&dl, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == OPENCE_CONTENT_BAD_RULES); }   /* ... and no value of Chupathingy's on a Delta host */
     s.settings.map_rules[236] = 5;
     CHECK(opence_content_profile(&s, OPENCE_PROFILE_SLAYER, OPENCE_CAP_ALL, &p) == OPENCE_CONTENT_BAD_RULES);
     for (unsigned flags = 1; flags < 4; ++flags) {

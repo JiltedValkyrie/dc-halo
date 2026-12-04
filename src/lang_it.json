@@ -3111,6 +3111,14 @@
    "text": "Choose another game type.",
    "tr": "Scegli un altro tipo di partita."
   },
+{
+"text": "This server's rules are not supported.",
+"tr": "Le regole di questo server non sono supportate."
+},
+{
+"text": "This server's map is not available.",
+"tr": "La mappa di questo server non è disponibile."
+},
   {
    "text": "Choose any level to play.",
    "tr": "Scegli un livello qualsiasi da giocare."

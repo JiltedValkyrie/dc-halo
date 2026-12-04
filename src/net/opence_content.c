@@ -128,7 +128,7 @@ static int host_owned_values_fit(const opence_settings_t *s) {
 }
 /* loose: the host-owned bytes (host_owned_variant_byte / host_owned_option_byte) are not compared; their ranges are checked
  * by host_owned_values_fit first. Every other byte must be the stock (or Quick Slay) one. */
-static int rules_check(const opence_settings_t *s, unsigned profile, int loose, unsigned dedicated) {
+static int rules_check(const opence_settings_t *s, unsigned profile, int loose, unsigned dedicated, int stock) {
     static const uint8_t variant[80] = {
         [0] = 2, [8] = 3, [28] = 0x2c, [29] = 1,
         [38] = 0x80, [39] = 0x3f, [40] = 15, [48] = 2, [76] = 1
@@ -173,22 +173,26 @@ static int rules_check(const opence_settings_t *s, unsigned profile, int loose, 
      * taken, any other bit refused (Lead 12-03, networking is Chupathingy only; was OpenCE's "dedicated" 4). A dedicated host (opence_session_dedicated:
      * the advertisement or the list) is a machine with no player, so one more machine. [238] is what the host would admit, not who is here: the roster
      * check holds the match to the session's cap (opence_session_player_cap). */
-    return !(s->map_rules[236] & ~3u) && s->map_rules[237] <= 2 &&
+    /* #503 DEPARTURE, non-Delta only (Lead 12-04, revert of the 12-03 call for non-Delta hosts): a stock OpenCE dedicated server sets [236] = 4 (server_director.c:518-519); b32 loaded
+     * on it, b34 refused it (profile=3 BAD_RULES, no PRECACHE, no start). Non-Delta (v41, untagged v42): 0, 4, or Chupathingy's bits 0-1; Delta keeps bits 0-1 only.
+     * Value 4 is a player-less machine too. */
+    if (stock && s->map_rules[236] == 4u) dedicated = 1u;
+    return (!(s->map_rules[236] & ~3u) || (stock && s->map_rules[236] == 4u)) && s->map_rules[237] <= 2 &&
         s->map_rules[238] >= 2 && s->map_rules[238] <= 128 && s->map_rules[239] <= 2 &&
         le16(s->map_rules + 240) <= 3 &&
         le16(s->map_rules + 242) >= 1 && le16(s->map_rules + 242) <= OPENCE_SESSION_PLAYERS + dedicated;
 }
-static int rules_match(const opence_settings_t *s, unsigned profile, unsigned dedicated) { return rules_check(s, profile, 0, dedicated); }
+static int rules_match(const opence_settings_t *s, unsigned profile, unsigned dedicated, int stock) { return rules_check(s, profile, 0, dedicated, stock); }
 /* rules_match with the host-owned values free (within their ranges), compared in place: no copy of the settings (a copy
  * was 562 B of game-thread stack plus a 562 B memcpy per admission check; the lobby re-checks its ticket every frame). */
-static int rules_match_loose(const opence_settings_t *s, unsigned profile, unsigned dedicated) {
-    return host_owned_values_fit(s) && rules_check(s, profile, 1, dedicated);
+static int rules_match_loose(const opence_settings_t *s, unsigned profile, unsigned dedicated, int stock) {
+    return host_owned_values_fit(s) && rules_check(s, profile, 1, dedicated, stock);
 }
 /* L4 (Chupathingy LOBBY rules, main 254bbf11): a dedicated host starts with 1 player (dedicated.c:449-456; its own player-less machine is the 2nd,
  * network_server_manager.c:4155-4195); a player host needs 2 (nsm.c:5530, :4160-4163). Dedicated: the advertisement's flag or the list's hosting only
  * (opence_session_dedicated; Lead 12-03: Chupathingy's [236] is cooperative_flags, never "dedicated"). */
 unsigned opence_content_min_players(const opence_session_t *s) {
-    return opence_session_dedicated(s) ? 1u : 2u;
+    return opence_session_dedicated(s) || (!opence_session_delta(s) && s->settings_valid && s->settings.map_rules[236] == 4u) ? 1u : 2u;   /* #503: stock [236] = 4 is dedicated too */
 }
 int opence_content_profile(const opence_session_t *s, unsigned profile,
                            uint32_t implemented, opence_profile_t *out) {
@@ -200,8 +204,8 @@ int opence_content_profile(const opence_session_t *s, unsigned profile,
     if (!map) return OPENCE_CONTENT_BAD_MAP;
     if ((profile != OPENCE_PROFILE_SLAYER && profile != OPENCE_PROFILE_ON_FOOT &&
          profile != OPENCE_PROFILE_ON_FOOT_WEAPONS) ||
-        !(rules_match(v, profile, (unsigned)opence_session_dedicated(s)) ||
-          (opence_session_player_cap(s) > OPENCE_XP_MODEM_PLAYERS && rules_match_loose(v, profile, (unsigned)opence_session_dedicated(s)))))
+        !(rules_match(v, profile, (unsigned)opence_session_dedicated(s), !opence_session_delta(s)) ||
+          (opence_session_player_cap(s) > OPENCE_XP_MODEM_PLAYERS && rules_match_loose(v, profile, (unsigned)opence_session_dedicated(s), !opence_session_delta(s)))))
         return OPENCE_CONTENT_BAD_RULES;
     /* The minimum (opence_content_min_players) to the session's cap of players (a modem: 2), one machine each, one of them this console's. */
     const unsigned count = v->player_count;

@@ -20149,6 +20149,14 @@
    "text": "Choose another game type.",
    "tr": "Escolha outro tipo de jogo."
   },
+{
+"text": "This server's rules are not supported.",
+"tr": "As regras deste servidor não são suportadas."
+},
+{
+"text": "This server's map is not available.",
+"tr": "O mapa deste servidor não está disponível."
+},
   {
    "text": "This disc cannot go online. LOCAL (LAN) still works.",
    "tr": "Este disco não entra online. LOCAL (LAN) ainda funciona."

@@ -2363,7 +2363,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
     if (m->mp_native && !v->checking && !v->data_error && !v->error && v->ind.state != NET_IND_LEAVING) {
         switch (v->reason) {
         case MENU_NATIVE_WAIT_PLAYER: st = "WAITING FOR THE HOST"; break;   /* #428: the roster does not count this console yet; was "A SECOND PLAYER" (the POC's two-player wording) */
-        case MENU_NATIVE_UNSUPPORTED: st = "MATCH NOT AVAILABLE"; break;
+        case MENU_NATIVE_UNSUPPORTED: case MENU_NATIVE_RULES: case MENU_NATIVE_MAP: st = "MATCH NOT AVAILABLE"; break;
         case MENU_NATIVE_GAME_PENDING: st = "WAITING FOR THE HOST"; break;   /* #428: matches work; was "NO MATCHES YET" */
         case MENU_NATIVE_REJECTED: st = "HOST REFUSED THE CONNECTION"; break;
         case MENU_NATIVE_NO_VPN: case MENU_NATIVE_PASSWORD: case MENU_NATIVE_NOT_OPEN: case MENU_NATIVE_DISCORD: case MENU_NATIVE_ADDRESS_FULL: st = "HOST REFUSED THE CONNECTION"; break;
@@ -2404,7 +2404,7 @@ static void page_mp_join(page_t *p, const menu_t *m) {
         lobby_fact_t f[LOBBY_FACTS_MAX];
         int nf = 0;
 #if DCE_OPENCE
-        if (!m->mp_native || v->reason == MENU_NATIVE_GAME_PENDING || v->reason == MENU_NATIVE_WAIT_PLAYER)   /* #489: a roster still settling keeps the host's game (menu_native_details.h) */
+        if (!m->mp_native || v->reason == MENU_NATIVE_GAME_PENDING || v->reason == MENU_NATIVE_WAIT_PLAYER || v->reason == MENU_NATIVE_RULES)   /* #489: a roster still settling keeps the host's game (menu_native_details.h); #501: a refused game's setup too */
 #endif
             lobby_info(p, v, lobby_time_limit(m));   /* the host's match: MAP, GAME, SCORE, VEHICLES, a PC host's TIME (C5) */
         nf = lobby_modem_facts(v, f, nf);
@@ -2418,6 +2418,8 @@ static void page_mp_join(page_t *p, const menu_t *m) {
             line = starts;
         }
         if (m->mp_native && v->reason == MENU_NATIVE_UNSUPPORTED) line = "Choose another game type.";
+        if (m->mp_native && v->reason == MENU_NATIVE_RULES) line = "This server's rules are not supported.";   /* #501: the cause, in plain words */
+        if (m->mp_native && v->reason == MENU_NATIVE_MAP) line = "This server's map is not available.";
 #endif
         lobby_room_draw(p, m, v, 0);
         lobby_bottom(p, line, 0, f, nf);

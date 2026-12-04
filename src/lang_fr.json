@@ -3677,6 +3677,14 @@
    "text": "Choose another game type.",
    "tr": "Choisissez un autre type de jeu."
   },
+{
+"text": "This server's rules are not supported.",
+"tr": "Les règles de ce serveur ne sont pas prises en charge."
+},
+{
+"text": "This server's map is not available.",
+"tr": "La carte de ce serveur n'est pas disponible."
+},
   {
    "text": "Choose any level to play.",
    "tr": "Choisissez un niveau à jouer."

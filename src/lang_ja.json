@@ -1301,6 +1301,14 @@
    "text": "Choose another game type.",
    "tr": "別のゲームタイプを選んでください。"
   },
+{
+"text": "This server's rules are not supported.",
+"tr": "このサーバーのルールには対応していません。"
+},
+{
+"text": "This server's map is not available.",
+"tr": "このサーバーのマップは利用できません。"
+},
   {
    "text": "Choose any level to play.",
    "tr": "プレイするステージを選んでください。"

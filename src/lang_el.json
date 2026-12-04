@@ -3109,6 +3109,14 @@
    "text": "Choose another game type.",
    "tr": "Διάλεξε άλλον τύπο παιχνιδιού."
   },
+{
+"text": "This server's rules are not supported.",
+"tr": "Οι κανόνες αυτού του διακομιστή δεν υποστηρίζονται."
+},
+{
+"text": "This server's map is not available.",
+"tr": "Ο χάρτης αυτού του διακομιστή δεν είναι διαθέσιμος."
+},
   {
    "text": "Choose any level to play.",
    "tr": "Διάλεξε οποιοδήποτε επίπεδο."
