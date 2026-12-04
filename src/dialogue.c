@@ -436,6 +436,18 @@ static int start_channel(unsigned channel, uint32_t tag, int volume, int track_g
     return last_error = DIALOGUE_OK;
 }
 
+#if defined(DCE_DISC_GATE) && DCE_DISC_GATE   /* CD-R discs: DISCOGRAPHY's fight copies (main.c dg_probe) */
+size_t dialogue_index_read(const char *base_dir, uint8_t *out, size_t cap) {
+    char path[192];
+    snprintf(path, sizeof(path), "%s/dialogue_index.bin", base_dir);
+    FILE *file = fopen(path, "rb");
+    if (!file) return 0;
+    const size_t got = fread(out, 1, cap, file);
+    fclose(file);
+    return got;
+}
+#endif
+
 int dialogue_init(const char *base_dir) {
     dialogue_shutdown();
     char fallback[64];

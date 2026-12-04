@@ -3,11 +3,14 @@
  * DEPARTURE, not OpenCE: OpenCE has no music player. The HALO album is the whole pieces of Halo's music the port already ships on the disc (the title theme, the
  * cutscene and travel pieces that are one tag each, the credits); OpenCE's other music tags are loop layers the scripts mix, not songs, so they are not tracks.
  * File names are the disc root files (menu music: tools/extract-menu-audio.py, extract-gallery-music.py, export_credits_audio.py; DC EVOLVED:
- * tools/import-discography.py; OUTPOST, her own songs: tools/assets/outpost_music.py). A track whose file is not on the disc is left out of every list (audio.c audio_player_probe). */
+ * tools/import-discography.py; OUTPOST, her own songs: tools/assets/outpost_music.py). A track whose file is not on the disc is left out of every list (audio.c audio_player_probe);
+ * on the CD-R discs (DCE_DISC_GATE), which drop three stream files, it plays its fight copy when it has one (campaign_tag: discog_fight_ms, main.c discog_host). */
 #ifndef DCE_DISCOGRAPHY_H
 #define DCE_DISCOGRAPHY_H
 
+#include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 typedef struct {
     const char *title;       /* exact spelling: shown as is */
@@ -122,5 +125,42 @@ static inline uint32_t discog_campaign_tag(int flat) {
     const discog_track_t *t = discog_track(flat);
     return t ? t->campaign_tag : 0u;
 }
+
+/* CD-R discs only (DCE_DISC_GATE, PLAY_MODE gdrom: the only discs without the stream files). */
+#if defined(DCE_DISC_GATE) && DCE_DISC_GATE
+/* The fight copy of a track, read from the bytes of /cd/ffmusic/dialogue_index.bin (DCDL v4, src/dialogue.c dialogue_init; header 24 B, entries 32 B, loop rows 24 B): the length
+ * in ms of one pass of the loop row `loop_tag` (its loop sound's first entry, dialogue.c duration), 0 when the index has no such row or is not a DCDL v4 index. Reads by memcpy
+ * (the bytes may sit at any address). */
+static inline uint32_t discog_fight_ms(const uint8_t *index, size_t bytes, uint32_t loop_tag) {
+    uint32_t head[6];
+    if (!index || !loop_tag || bytes < sizeof(head)) return 0u;
+    memcpy(head, index, sizeof(head));
+    if (memcmp(head, "DCDL", 4) || head[1] != 4u || head[4] != 32u || head[5] != 24u || head[2] > 8192u || head[3] > 256u) return 0u;
+    const size_t entries = 24u, loops = entries + (size_t)head[2] * 32u;
+    if (bytes < loops + (size_t)head[3] * 24u) return 0u;
+    uint32_t sound = 0xFFFFFFFFu;
+    for (uint32_t i = 0; i < head[3]; i++) {
+        uint32_t row[3];
+        memcpy(row, index + loops + (size_t)i * 24u, sizeof(row));
+        if (row[0] == loop_tag) { sound = row[2]; break; }
+    }
+    for (uint32_t i = 0; sound != 0xFFFFFFFFu && i < head[2]; i++) {
+        uint32_t e[4];
+        uint16_t rate;
+        memcpy(e, index + entries + (size_t)i * 32u, sizeof(e));
+        memcpy(&rate, index + entries + (size_t)i * 32u + 16u, sizeof(rate));
+        if (e[0] == sound) return rate ? (uint32_t)(((uint64_t)e[3] * 1000u + rate - 1u) / rate) : 0u;
+    }
+    return 0u;
+}
+/* Where a listed track plays from: its stream file when it probed (stream_ok, stream_ms its length), else its fight copy when `index` has its loop row (a CD-R disc without
+ * the stream file), else nowhere (not listed). *length_ms: the stream's length, one pass of the copy, or 0. */
+enum { DISCOG_SRC_NONE, DISCOG_SRC_STREAM, DISCOG_SRC_FIGHT };
+static inline int discog_source(int stream_ok, uint32_t stream_ms, uint32_t campaign_tag, const uint8_t *index, size_t bytes, uint32_t *length_ms) {
+    if (stream_ok) { *length_ms = stream_ms; return DISCOG_SRC_STREAM; }
+    *length_ms = discog_fight_ms(index, bytes, campaign_tag);
+    return *length_ms ? DISCOG_SRC_FIGHT : DISCOG_SRC_NONE;
+}
+#endif
 
 #endif

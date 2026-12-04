@@ -543,6 +543,9 @@ in progress the row is not listed, like the other extras. Leaving the page stops
   fights, 2:33) and THE LONG WATCH (the end theme, 3:48). `python tools/assets/outpost_music.py` makes them from her four WAV files (in `import/music`, or the folder
   `OUTPOST_MUSIC_DIR` names) as 22050 Hz stereo files: 17.5, 13.1, 13.5 and 20.1 MB. A ROOM WITH A DOOR and THE LONG WATCH are on both discs; HOLD THE DOOR and
   THE WELD GIVES WAY are listed on disc 2 (the fights play their own copy on both discs).
+  On the CD-R discs (PLAY_MODE gdrom) HOLD THE DOOR, THE WELD GIVES WAY and No God Amongst Men are on no disc: DISCOGRAPHY plays the fights' own copies instead
+  (mono, 32 kHz), listed on discs 1 and 2. Such a copy has no seek: PAUSE then PLAY starts it again from 0:00; LOOP 1 loops it with no gap and the clock starts
+  again at 0:00; otherwise it plays once and the next track follows. While a copy plays the title music's stream is closed, which frees main RAM.
 - **The player** shows the title, the artist, the album, and the time as `M:SS / M:SS`. Five buttons, LEFT / RIGHT to pick, A to press: **BACK** (more than 3 seconds
   into a track it restarts the track, otherwise it goes to the one before), **PLAY / PAUSE**, **NEXT**, **LOOP 1** (repeat this track) and **LOOP ALL** (repeat the album,
   or all albums after PLAY ALL). Both loops are off when the page opens; LOOP 1 and LOOP ALL switch each other off. With no loop, the last track of the list stops and waits at 0:00.

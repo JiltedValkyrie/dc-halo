@@ -11,6 +11,9 @@
 #include "profile.h"   /* #23 / #33: the permanent profile */
 #include "version.h"
 #include "audio.h"
+#if defined(DCE_DISC_GATE) && DCE_DISC_GATE
+#include "dialogue.h"   /* DISCOGRAPHY: the fight copies (discog_host) */
+#endif
 #include "sfx.h"
 #include "scene.h"
 #include "crt_filter.h"   /* #155 VIDEO FILTER */
@@ -269,8 +272,14 @@ static void dossier_fonts_sync(const menu_t *m) {
     else { mw_dossier_loaded = 1; lang_table_open(); }   /* after a level: the table comes back with the pak */
 }
 
+#if defined(DCE_DISC_GATE) && DCE_DISC_GATE
+static int dg_fight_on;   /* discog_host: the dialogue streams play a fight copy, the menu stream is released (the footer must not say the music is unavailable) */
+#define DG_MUSIC_READY() (audio_music_ready() || dg_fight_on)
+#else
+#define DG_MUSIC_READY() audio_music_ready()
+#endif
 static void draw_menu(const menu_t *m, int controller, uint64_t now) {
-    menu_draw_info_t info = { controller, resident_menu, level_paused, saved_ok, audio_music_ready(), !m->music_enabled || !m->music_volume, now,
+    menu_draw_info_t info = { controller, resident_menu, level_paused, saved_ok, DG_MUSIC_READY(), !m->music_enabled || !m->music_volume, now,
                               halo_version_string(), level_save_message(), campaign_section_name, 0 };
     mw_sink_t sink;
     menu_hud_t hud;
@@ -351,6 +360,121 @@ static int wide_live_test(menu_t *m) {
     return result;
 }
 
+#if defined(DCE_DISC_GATE) && DCE_DISC_GATE
+/* DISCOGRAPHY (src/discog_player.h; menu level only): applies the player's state to the audio stream and reports the clock back. The page opening probes which tracks are on
+ * this disc; leaving the page closes the player, which brings the title music back. A file that will not open drops out of the lists.
+ * The fight copies (CD-R discs only, PLAY_MODE gdrom: DCE_DISC_GATE, the switch of the disc pop-up; her order 2026-12-04: the CD-R discs drop the stream files of HOLD THE DOOR, THE WELD GIVES WAY and No God Amongst Men, about 74 MiB off disc 2): a track
+ * whose stream file is missing but whose loop row (campaign_tag) is in FIREFIGHT's index, /cd/ffmusic (discs 1 and 2, tools/stage_discs.py ROOT_DIRS), plays that copy (mono
+ * 32 kHz ADPCM) on the dialogue streams, as a FIREFIGHT run does (level.c firefight_music): the menu stream and its buffers are released while it plays (audio_music_release; the
+ * menu sounds stay) and audio_init brings the title music back. The copy has no seek: its length is one pass of the loop (the index's entry); LOOP 1 runs the gapless loop and
+ * the clock starts again at 0:00 each pass; otherwise the host stops it after one pass and reports the end; PAUSE stops it and PLAY starts it again from 0:00. DEPARTURE, not OpenCE. */
+_Static_assert(DISCOG_UNLOCK_H2_CHIEF == MENU_UNLOCK_H2_CHIEF, "the discography's unlock bit is the menu's");
+#define DG_FIGHT_DIR "/cd/ffmusic"   /* level.c FF_MUSIC_DIR */
+static uint32_t dg_fight_mask, dg_fight_tag, dg_fight_pos;   /* the tracks that play their fight copy; the playing copy's loop tag; the clock */
+static uint32_t dg_fight_t0;   /* the wall clock (ms, low 32 bits) of the current pass's start */
+static int dg_fight_paused;
+/* The title music again on the menu stream (from its beginning, as audio_player_close). */
+static void dg_fight_end(void) {
+    if (!dg_fight_on) return;
+    dialogue_shutdown();
+    dg_fight_on = 0;
+    audio_shutdown();   /* the menu sounds audio_music_release kept: audio_init loads them again */
+    audio_init();
+}
+/* The copy of loop row `tag` from 0:00, or held at 0:00 when paused. 0 ok, -1 not played (the title music is back). */
+static int dg_fight_open(const menu_t *m, uint32_t tag, int paused) {
+    if (!dg_fight_on) {
+        audio_music_release();
+        if (dialogue_init(DG_FIGHT_DIR) != DIALOGUE_OK) { printf("DISCOGRAPHY: %s did not open, error %d\n", DG_FIGHT_DIR, dialogue_last_error()); dialogue_shutdown(); audio_shutdown(); audio_init(); return -1; }
+        dg_fight_on = 1;
+    }
+    dialogue_set_volumes(255, audio_music_menu_volume(m));
+    dialogue_music_kill();
+    dg_fight_tag = tag;
+    dg_fight_pos = 0;
+    dg_fight_paused = paused;
+    if (!paused && dialogue_music_start(tag, 255) != DIALOGUE_OK) { dg_fight_end(); return -1; }
+    dg_fight_t0 = (uint32_t)timer_ms_gettime64();
+    return 0;
+}
+/* The page opening: which tracks this disc has, and where each plays from (discog_source). */
+static void dg_probe(menu_t *m) {
+    uint8_t index[512];   /* the fight index, on the stack for this frame: 248 B on a disc with the three songs (rows past 512 B would not be found) */
+    size_t index_bytes = 0;
+    int index_read = 0, copies = 0;
+    dg_fight_mask = 0;
+    for (int f = 0; f < discog_total(); f++) {
+        uint32_t length = 0;
+        const int listed = audio_music_ready() && discog_unlocked(f, m->unlocks);
+        const int stream_ok = listed && audio_player_probe(discog_track(f)->path, &length) == 0;
+        if (listed && !stream_ok && discog_campaign_tag(f) && !index_read) { index_read = 1; index_bytes = dialogue_index_read(DG_FIGHT_DIR, index, sizeof(index)); }   /* no stream file: FIREFIGHT's index, once */
+        const int source = listed ? discog_source(stream_ok, length, discog_campaign_tag(f), index, index_bytes, &length) : DISCOG_SRC_NONE;
+        m->dg_present[f] = source != DISCOG_SRC_NONE;
+        if (source == DISCOG_SRC_FIGHT) { dg_fight_mask |= 1u << f; copies++; }
+        m->dg_length_ms[f] = length;
+    }
+    if (index_read) printf("DISCOGRAPHY: %d tracks play their fight copy (%s, index %u B)\n", copies, DG_FIGHT_DIR, (unsigned)index_bytes);   /* once a page opening */
+}
+/* A track that will not play drops out of the lists; the next one plays, else the player stops. */
+static void dg_drop(menu_t *m, discog_player_t *p) {
+    m->dg_present[p->flat] = 0;
+    if (discog_next(p, m->dg_present) < 0) discog_stop(p);
+}
+static void discog_host(menu_t *m) {
+    static uint32_t host_serial;
+    static int host_open, probed;
+    discog_player_t *p = &m->dg_player;
+    if (m->page != PAGE_DISCOG) probed = 0;
+    else if (!probed) {
+        probed = 1;
+        discog_player_init(p);
+        host_serial = p->serial;
+        dg_probe(m);
+    }
+    if (m->page != PAGE_DISCOG || !p->active) {
+        if (dg_fight_on) dg_fight_end();
+        else if (host_open) audio_player_close();
+        host_open = 0;
+        return;
+    }
+    if (p->serial != host_serial) {
+        host_serial = p->serial;
+        const discog_track_t *t = discog_track(p->flat);
+        const int fight = t && (dg_fight_mask >> p->flat & 1u);
+        if (!fight) dg_fight_end();
+        if (!t || (fight ? dg_fight_open(m, t->campaign_tag, p->paused) : audio_player_open(t->path, !discog_looping_one(p), p->paused))) { dg_drop(m, p); return; }
+        host_open = !fight;
+    }
+    uint32_t pos, len;
+    int ended = 0;
+    if (dg_fight_on) {
+        const uint32_t now = (uint32_t)timer_ms_gettime64();
+        len = m->dg_length_ms[p->flat];
+        if (p->paused != dg_fight_paused) {   /* no seek in the copy: PAUSE stops it, PLAY starts it again from 0:00 */
+            dg_fight_paused = p->paused;
+            dg_fight_pos = 0;
+            dg_fight_t0 = now;
+            if (dg_fight_paused) dialogue_music_kill();
+            else if (dialogue_music_start(dg_fight_tag, 255) != DIALOGUE_OK) { dg_fight_end(); dg_drop(m, p); return; }
+        }
+        dialogue_poll();
+        if (!dg_fight_paused) {
+            while (discog_looping_one(p) && len && now - dg_fight_t0 >= len) dg_fight_t0 += len;   /* LOOP 1: the gapless loop's next pass, the clock from 0:00 */
+            dg_fight_pos = now - dg_fight_t0;
+            if (!discog_looping_one(p) && len && dg_fight_pos >= len) { dialogue_music_kill(); dg_fight_pos = len; ended = 1; }
+        }
+        pos = dg_fight_pos;
+    } else {
+        audio_player_set_once(!discog_looping_one(p));
+        audio_player_pause(p->paused);
+        pos = audio_player_time_ms();
+        len = audio_player_length_ms();
+        ended = audio_player_ended();
+    }
+    discog_player_tick(p, m->dg_present, pos, len, ended);
+}
+
+#else
 /* DISCOGRAPHY (src/discog_player.h; menu level only): applies the player's state to the audio stream and reports the clock back. The page opening probes which tracks are on
  * this disc; leaving the page closes the player, which brings the title music back. A file that will not open drops out of the lists. */
 _Static_assert(DISCOG_UNLOCK_H2_CHIEF == MENU_UNLOCK_H2_CHIEF, "the discography's unlock bit is the menu's");
@@ -391,6 +515,8 @@ static void discog_host(menu_t *m) {
     audio_player_pause(p->paused);
     discog_player_tick(p, m->dg_present, audio_player_time_ms(), audio_player_length_ms(), audio_player_ended());
 }
+
+#endif
 
 /* OUTPOST music (53, outpost_music.h): the track of the page on screen, chosen when the page changes (a short CD read at menu level; the same track is not restarted). om_last -1: ask again (audio_init restarts the title theme). */
 static int om_last = -1;

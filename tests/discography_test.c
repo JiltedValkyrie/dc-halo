@@ -1,7 +1,13 @@
-/* Host test of src/discography.h and src/discog_player.h (DISCOGRAPHY): the table, the fight music rule, PLAY ALL, next / back, the loop modes, the end of the sequence.
- * gcc -std=c11 -Wall -Wextra -Werror -I src tests/discography_test.c -o t && ./t */
+/* Host test of src/discography.h and src/discog_player.h (DISCOGRAPHY): the table, the fight music rule, PLAY ALL, next / back, the loop modes, the end of the sequence,
+ * the fight copies (discog_fight_ms, discog_source: a CD-R disc without the stream files). With an argument, the path of a fight index (tools/assets/outpost_music.py
+ * fight_index): prints "fight <loop tag> <ms> <source>" per track with a fight copy, its stream file missing (tests/test_discography.py reads them).
+ * gcc -std=c11 -Wall -Wextra -Werror -I src tests/discography_test.c -o t && ./t [index] */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#ifndef DCE_DISC_GATE
+#define DCE_DISC_GATE 1   /* the fight copies are the CD-R discs' (src/discography.h) */
+#endif
 #include "discog_player.h"
 
 static int failures;
@@ -9,7 +15,40 @@ static int failures;
 
 static void all_present(uint8_t *present) { memset(present, 1, DISCOG_MAX_TRACKS); }
 
-int main(void) {
+/* a DCDL v4 index of one sound and one loop row at `at` (an odd offset: the reader takes no alignment) */
+static size_t put_index(uint8_t *at, uint32_t sound, uint32_t loop, uint32_t samples, uint16_t rate) {
+    const uint32_t head[6] = { 0x4C444344u, 4u, 1u, 1u, 32u, 24u };   /* "DCDL" little endian */
+    uint8_t entry[32] = { 0 }, row[24] = { 0 };
+    memcpy(entry, &sound, 4);
+    memcpy(entry + 12, &samples, 4);
+    memcpy(entry + 16, &rate, 2);
+    const uint32_t none = 0xFFFFFFFFu;
+    memcpy(row, &loop, 4);
+    memcpy(row + 4, &none, 4);
+    memcpy(row + 8, &sound, 4);
+    memcpy(row + 12, &none, 4);
+    memcpy(at, head, 24);
+    memcpy(at + 24, entry, 32);
+    memcpy(at + 56, row, 24);
+    memset(at + 80, 0xFF, 8);   /* its alternate row: none */
+    return 88;
+}
+
+int main(int argc, char **argv) {
+    if (argc > 1) {   /* the index the build writes: each track's source on a disc without the stream files */
+        FILE *f = fopen(argv[1], "rb");
+        if (!f) return 2;
+        static uint8_t data[4097];
+        const size_t n = fread(data + 1, 1, 4096, f);   /* +1: an odd address */
+        fclose(f);
+        for (int t = 0; t < discog_total(); t++) {
+            if (!discog_campaign_tag(t)) continue;
+            uint32_t ms = 0;
+            const int src = discog_source(0, 0, discog_campaign_tag(t), data + 1, n, &ms);
+            printf("fight %04x %u %d\n", (unsigned)discog_campaign_tag(t), (unsigned)ms, src);
+        }
+        return 0;
+    }
     uint8_t present[DISCOG_MAX_TRACKS];
     all_present(present);
 
@@ -173,6 +212,30 @@ int main(void) {
     CHECK(strcmp(t, "0:59") == 0);
     discog_time_text(3600000, t, sizeof(t));
     CHECK(strcmp(t, "60:00") == 0);
+
+    /* the fight copies: one pass of the loop row's sound (dialogue.c duration, rounded up), read from any address */
+    CHECK(discog_campaign_tag(DISCOG_T_HOLD) == DISCOG_TAG_COVENANT && discog_campaign_tag(DISCOG_T_WELD) == DISCOG_TAG_FLOOD && discog_campaign_tag(DISCOG_T_NO_GOD) == DISCOG_TAG_NO_GOD);
+    for (int f = 0; f < discog_total(); f++) CHECK(!discog_campaign_tag(f) || f == DISCOG_T_HOLD || f == DISCOG_T_WELD || f == DISCOG_T_NO_GOD);
+    {
+        static uint8_t buf[128];
+        const size_t n = put_index(buf + 1, 0xFFE4u, DISCOG_TAG_COVENANT, 32000u * 180u + 1u, 32000);
+        CHECK(discog_fight_ms(buf + 1, n, DISCOG_TAG_COVENANT) == 180001u);
+        CHECK(discog_fight_ms(buf + 1, n, DISCOG_TAG_FLOOD) == 0u);       /* no such row */
+        CHECK(discog_fight_ms(buf + 1, 79, DISCOG_TAG_COVENANT) == 0u);    /* cut inside the loop rows */
+        CHECK(discog_fight_ms(NULL, 0, DISCOG_TAG_COVENANT) == 0u && discog_fight_ms(buf + 1, n, 0) == 0u);
+        uint32_t ms = 7;
+        /* a gdrom disc: no stream file, the copy plays; the emulator / GDemu disc: the stream file wins; no index: not listed */
+        CHECK(discog_source(0, 0, DISCOG_TAG_COVENANT, buf + 1, n, &ms) == DISCOG_SRC_FIGHT && ms == 180001u);
+        CHECK(discog_source(1, 196240, DISCOG_TAG_COVENANT, buf + 1, n, &ms) == DISCOG_SRC_STREAM && ms == 196240u);
+        CHECK(discog_source(0, 0, DISCOG_TAG_COVENANT, NULL, 0, &ms) == DISCOG_SRC_NONE && ms == 0u);
+        CHECK(discog_source(0, 0, 0, buf + 1, n, &ms) == DISCOG_SRC_NONE);   /* a track with no fight copy */
+        buf[1] = 'X';
+        CHECK(discog_fight_ms(buf + 1, n, DISCOG_TAG_COVENANT) == 0u);    /* not a DCDL index */
+        buf[1] = 'D';
+        uint32_t v = 3;
+        memcpy(buf + 5, &v, 4);
+        CHECK(discog_fight_ms(buf + 1, n, DISCOG_TAG_COVENANT) == 0u);    /* another version */
+    }
 
     if (failures) { printf("discography_test: %d failures\n", failures); return 1; }
     printf("discography_test: ok\n");

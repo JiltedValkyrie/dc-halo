@@ -183,7 +183,7 @@ $(DISC_GATE_STAMP): FORCE
 	@mkdir -p build
 	@echo "$(DISC_GATE)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
-DISC_GATE_OBJS = build/main.o build/disc_prompt.o build/menu.o build/menu_draw.o build/exec_hop.o
+DISC_GATE_OBJS = build/main.o build/disc_prompt.o build/menu.o build/menu_draw.o build/exec_hop.o build/audio.o build/dialogue.o
 $(DISC_GATE_OBJS): $(DISC_GATE_STAMP)
 $(DISC_GATE_OBJS): EXTRA_CFLAGS += $(if $(filter 1,$(DISC_GATE)),-DDCE_DISC_GATE=1,)
 # CINE_SHAKE_OFF (src/level.c, tracker F-CINE-CHIEF-STAR): 1 draws no camera shake in a baked scene and prints one `CINE SHAKE OFF` row at every BSP load of the scene, to tell a shake desync from a model fault.

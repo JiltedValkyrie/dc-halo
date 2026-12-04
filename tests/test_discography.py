@@ -44,6 +44,28 @@ class Host(unittest.TestCase):
             out = subprocess.run([str(exe)], capture_output=True, text=True)
         self.assertEqual((out.returncode, out.stdout.strip()), (0, "discography_test: ok"), out.stdout)
 
+    def test_a_cd_r_disc_plays_the_fight_copies(self):
+        """PLAY_MODE gdrom drops the three stream files (her order 2026-12-04): each track with a campaign_tag plays its copy from the index the build writes
+        (tools/assets/outpost_music.py fight_index), one pass long; a disc built without No God Amongst Men lists the two side songs only."""
+        sys.path.insert(0, str(ROOT / "tools/assets"))
+        import outpost_music as om
+        rate = om.FIGHT_RATE
+        songs = {0xFFE2: rate * 301 + 7, 0xFFE4: rate * 196 + 1, 0xFFE5: rate * 233}
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "t.exe"
+            subprocess.run([CC, "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-I", str(ROOT / "src"), str(ROOT / "tests/discography_test.c"), "-o", str(exe)], check=True)
+            for drop in (None, 0xFFE2):
+                streams = {tag: (n, b"\0" * (n // 2)) for tag, n in songs.items() if tag != drop}
+                index, _pak = om.fight_index(streams)
+                (Path(tmp) / "dialogue_index.bin").write_bytes(index)
+                out = subprocess.run([str(exe), str(Path(tmp) / "dialogue_index.bin")], capture_output=True, text=True, check=True).stdout.split()
+                rows = {int(out[i + 1], 16): (int(out[i + 2]), int(out[i + 3])) for i in range(0, len(out), 4) if out[i] == "fight"}
+                for loop, sound in ((0xFFF4, 0xFFE4), (0xFFF5, 0xFFE5), (0xFFF2, 0xFFE2)):
+                    if sound == drop:
+                        self.assertEqual(rows[loop], (0, 0), "not listed: DISCOG_SRC_NONE")
+                    else:
+                        self.assertEqual(rows[loop], (-(-songs[sound] * 1000 // rate), 2), hex(loop))   # DISCOG_SRC_FIGHT, dialogue.c duration (rounded up)
+
 
 class Pins(unittest.TestCase):
     def assert_no_private_path(self, text, path):
@@ -106,6 +128,29 @@ class Pins(unittest.TestCase):
         self.assertIn("m->extras_row == EXTRAS_DISCOG", menu_c)   # a row of EXTRAS, found by its index
         self.assertIn("if (m->campaign_active) return MENU_SILENT;", menu_c)
         self.assertIn("discog_host(&menu);", main_c)
+        # the fight copies: FIREFIGHT's folder (both discs 1 and 2), the source rule, the menu stream released while a copy plays and back after
+        self.assertIn('#define DG_FIGHT_DIR "/cd/ffmusic"', main_c)
+        self.assertIn('#define FF_MUSIC_DIR "ffmusic"', read("src/level.c"))
+        self.assertIn('ROOT_DIRS = ("ffmusic",)', read("tools/stage_discs.py"))
+        self.assertIn('FIGHT_DIR = "ffmusic"', read("tools/assets/outpost_music.py"))
+        self.assertIn("discog_source(stream_ok, length, discog_campaign_tag(f), index, index_bytes, &length)", main_c)
+        self.assertIn("audio_music_release();", main_c)
+        self.assertIn("void audio_music_release(void) {", audio)
+        self.assertIn("memset(effects, 0, sizeof(effects));\n    audio_shutdown();\n    memcpy(effects, keep, sizeof(effects));", audio)   # the menu sounds stay loaded through a copy
+        # CD-R discs only (Lead 2026-12-04): every piece behind the gdrom switch, the old host compiled without it
+        gate = "#if defined(DCE_DISC_GATE) && DCE_DISC_GATE"
+        for path, needle in (("src/main.c", "static void dg_probe(menu_t *m) {"), ("src/main.c", "#define DG_MUSIC_READY() (audio_music_ready() || dg_fight_on)"),
+                             ("src/audio.c", "void audio_music_release(void) {"), ("src/dialogue.c", "size_t dialogue_index_read("),
+                             ("src/discography.h", "static inline uint32_t discog_fight_ms(")):
+            text = read(path)
+            at = text.index(needle)
+            head = text.rfind(gate, 0, at)
+            self.assertTrue(head >= 0 and text.find("#endif", head, at) < 0, f"{path}: {needle}")
+        for obj in ("build/audio.o", "build/dialogue.o"):
+            self.assertIn(obj, read("Makefile")[read("Makefile").index("DISC_GATE_OBJS ="):].split("\n")[0])
+        mp = read("mk/mp.mk")
+        for obj in ("build/mp/audio.o", "build/mp/dialogue.o"):
+            self.assertIn(obj, mp[mp.index("MP_DISC_GATE_OBJS ="):].split("\n")[0])
         for fn in ("audio_player_open", "audio_player_pause", "audio_player_time_ms", "audio_player_ended", "audio_player_close", "audio_player_probe"):
             self.assertIn(fn, audio)
         self.assertNotIn("more to come", (read("src/menu_draw.c") + read("src/discography.h")).lower())
@@ -117,6 +162,33 @@ class Pins(unittest.TestCase):
         self.assertIn("{ DISCOG_TAG_FLOOD, DISCOG_TAG_COVENANT, DISCOG_TAG_QUARANTINE }", table)   # by side, firefight_waves.h order
         self.assertIn("#define DISCOG_NO_GOD_WAVE 8", table)   # TERMINUS: No God Amongst Men from wave 8 on
         self.assertIn("if (terminus && wave >= DISCOG_NO_GOD_WAVE) return DISCOG_TAG_NO_GOD;", table)
+
+
+SH_GCC = Path("C:/msys64/opt/toolchains/dc/sh-elf/bin/sh-elf-gcc.exe")
+SH_NM = Path("C:/msys64/opt/toolchains/dc/sh-elf/bin/sh-elf-nm.exe")
+
+
+class GdromSwitch(unittest.TestCase):
+    def test_fallback_absent_without_the_switch(self):
+        """an emulator / GDemu / build object has none of the fight-copy code; the same file with DISC_GATE=1 has it"""
+        if not (SH_GCC.exists() and SH_NM.exists()):
+            self.skipTest("sh-elf toolchain unavailable")
+        kos = ROOT / "third_party" / "KallistiOS"
+        env = dict(os.environ)
+        env["PATH"] = str(SH_GCC.parent) + os.pathsep + "C:/msys64/mingw64/bin" + os.pathsep + env.get("PATH", "")
+        flags = ["-O2", "-m4-single", "-ml", "-ffunction-sections", "-D_arch_dreamcast=1", "-D_arch_sub_pristine=1", "-D__DREAMCAST__",
+                 "-I", str(kos / "include"), "-I", str(kos / "kernel/arch/dreamcast/include"), "-I", str(kos / "addons/include"),
+                 "-I", str(ROOT / "src"), "-I", str(ROOT / "src/net"), "-I", str(ROOT / "third_party/sh4zam/include"),
+                 "-I", str(ROOT / "third_party/sh4zam-dce/include"), "-I", str(ROOT / "third_party/sh4der-core/include")]
+        with tempfile.TemporaryDirectory() as tmp:
+            for src, symbol in (("src/audio.c", "audio_music_release"), ("src/dialogue.c", "dialogue_index_read"), ("src/main.c", "dialogue_index_read")):
+                names = []
+                for gate in ("", "-DDCE_DISC_GATE=1"):
+                    obj = Path(tmp) / f"{Path(src).stem}{gate and '_on'}.o"
+                    subprocess.run([str(SH_GCC), *flags, *([gate] if gate else []), "-c", str(ROOT / src), "-o", str(obj)], check=True, env=env, capture_output=True)
+                    names.append(subprocess.run([str(SH_NM), str(obj)], capture_output=True, text=True, env=env).stdout)
+                self.assertNotIn(symbol, names[0], src)
+                self.assertIn(symbol, names[1], src)
 
 
 class DiscAndDocs(unittest.TestCase):

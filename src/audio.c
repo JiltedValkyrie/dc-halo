@@ -175,6 +175,18 @@ void audio_shutdown(void) {
     player_paused = 0;
 }
 
+#if defined(DCE_DISC_GATE) && DCE_DISC_GATE
+/* DISCOGRAPHY's fight copies (CD-R discs, main.c dg_fight_open): audio_shutdown without unloading the menu sounds, so the cursor still clicks while a copy plays on the
+ * dialogue streams. Afterwards audio_shutdown + audio_init (the sounds are loaded again). */
+void audio_music_release(void) {
+    sfxhnd_t keep[3];
+    memcpy(keep, effects, sizeof(keep));
+    memset(effects, 0, sizeof(effects));
+    audio_shutdown();
+    memcpy(effects, keep, sizeof(effects));
+}
+#endif
+
 static void drop_music(void) {
     if (stream != SND_STREAM_INVALID) {
         snd_stream_destroy(stream);
