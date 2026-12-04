@@ -14,7 +14,7 @@ Junior, 2026-12-03. Every line: what to do, then what you should see, or which l
 4. **#497 light direction (b40 not verified).** Torch on a wall: the light should point UP. Tell us if it points down. This one is a test only, not release ready until you say it reads right.
 5. **#498 Library floor.** c20 floor under the flashlight: lit all across, no dark patches in the middle of a floor piece. Also look at a50 and b40 floors: they should look the same as before. Send the `TORCH CELLS ... layered` row.
 
-## MP image: console AND Flycast (two Flycasts need DCNet ON in both to see each other; with DCNet off each has its own private network at 172.20.1.5, so LAN list and join by address find nothing. Host: MULTIPLAYER > LOCAL (LAN) > HOST > SET UP MATCH > START. Other: LOCAL (LAN) > JOIN, or JOIN BY ADDRESS with the host address and 5150. Do not pick HOST under FIND MATCH on the second one.)
+## MP image: console AND Flycast. Two Flycasts cannot join each other (built-in network: each is 172.20.1.5; DCNet: outgoing only, no inbound to port 5150; her b33 logs 2245/2249). Use a real console as HOST and a Flycast to JOIN on the same home network (MULTIPLAYER > LOCAL (LAN) > HOST > SET UP MATCH > START on the console; Flycast: LOCAL (LAN) > JOIN, or JOIN BY ADDRESS with the console's LAN address and 5150). A single Flycast can host START alone against bots for the memory numbers.
 
 6. **#496 flicker** at match start: same as item 1. Send the log.
 7. **Midship lifts (#499).** Each of the 5 columns glows and the halos rise. A hum rises as you walk to a lift and fades as you leave. A cue sounds when you step in. If a lift is silent or invisible, send the `MP lifts:` row.
