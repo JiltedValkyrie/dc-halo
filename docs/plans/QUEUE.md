@@ -12,7 +12,7 @@ One ordered queue. Lead owns it. Sessions work ONLY the item they own, in order.
 | 1.2 | Junior | D1/D4/ADVERT: POC timeout test, mk/mp.mk pin, XPROUTE casts, counter test; RESTORE the held L8 lang rows + 7 translations + 3 notes from the scratch hold folder (her order: no patch left out; b33 does the full MP rebake); L8 row to the tree; measure Cortana's hunks alone (campaign gate) | fixing | Parity PASS |
 | 1.3 | Cortana | #496 calm + rows, #497 z + azimuth, BEST 3 gone, b40 dot3 azimuth: shares level.c with 1.1, so Parity reviews it in the same batch | Parity workflow running | Parity PASS, campaign net <= 0 |
 | 1.4 | Lead | commit by file list (Senior list + join_reasons.h, menu_room.h, tests), targeted tests, HALO_BUILD 33, recycle assets_build/disc_mp, build MP-only b33-mp0.77-PARITYTEST, BUILDS row, push to staging only on her order | waits 1.1-1.3 | all PASS |
-| 1.5 | her | boot b33 on console + Flycast (DCNet off both, join by LAN IP:5150), send logs | owed | |
+| 1.5 | her | boot b33 on console + Flycast (two Flycasts: DCNet ON in both, LOCAL (LAN) host and join), send logs | owed | |
 
 ## Batch 2: MP lobby round: DONE and committed bf72ca1e (Parity PASS). Left: Delta rows beyond L1/L2/L9 (Delta Peer post-release)
 
