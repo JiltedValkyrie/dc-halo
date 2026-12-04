@@ -11,7 +11,7 @@
 /* #411 (her 2026-11-15: a clone built elsewhere showed "b0"): the build number the next numbered image of this code carries, committed. dc-halo-lead sets it before
  * each image (the next number after docs/BUILDS.md's highest row for this version; 1 after a version change) and commits it with the code; a local image never moves it
  * (tools/build_number.py next / name read it, record only adds the row). The Makefile reads it with sed, no Python. */
-#define HALO_BUILD 38
+#define HALO_BUILD 39
 /* F-MP-VERSION (her 2026-11-03): the MULTIPLAYER half's own version, the same rule, set by hand by dc-halo-lead like the campaign's (never lowered). A label only: one
  * build counter for every image (docs/BUILDS.md). halo_version_string / halo_version_long do not carry it. */
 #define HALO_MP_VERSION_MAJOR 0
