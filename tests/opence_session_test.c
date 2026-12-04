@@ -362,10 +362,38 @@ static void vectors(void) {
     uint8_t begin[2] = {0,0}; CHECK(feed(&s, 8, begin, 2, OPENCE_EVENT_BEGIN) == 1);
     CHECK(opence_session_load_complete(&s, 1)); n = opence_session_prepare(&s, OPENCE_REQUEST_LOADED, out, sizeof out); print_hex("loaded", out, n);
 }
+/* #503 oracle (OpenCE networking/network_server_manager.c at 899219cc): the server starts at countdown 0 only when every joined machine with a player
+ * has its precached bit (:5202-5244, have_all_machines_have_precached; the bit is set by message 19 with the exact map name, :2153-2162, and CLEARED
+ * for every machine whenever the server sets its map, :3805-3820). A stock client repeats 19 every second (network_client_manager.c:2748-2757).
+ * Pinned here for OUR client: a changed settings payload (a roster change) revokes precached and the content check, so a fresh 19 must be
+ * preparable at the NEW revision (a 19 stamped with the old revision proves nothing to the server); an identical repeat keeps it. */
+static void precache_after_roster_change(void) {
+    opence_session_t s; uint8_t out[350];
+    lobby(&s, 1);
+    const uint32_t r1 = s.revision;
+    CHECK(opence_session_precache_complete(&s, r1, OPENCE_CONTENT_ALL));
+    CHECK(opence_session_prepare(&s, OPENCE_REQUEST_PRECACHE, out, sizeof out) == 260 && opence_session_sent(&s) && s.precached);
+    /* the same settings again: no new revision, still precached, no second 19 (ours sends one; OpenCE's client repeats it each second) */
+    CHECK(settings(&s, 3584) == 1 && s.revision == r1 && s.precached);
+    CHECK(!opence_session_prepare(&s, OPENCE_REQUEST_PRECACHE, out, sizeof out));
+    /* a second player joins: the host sends new settings, the revision bumps, precached and the content check are revoked */
+    record(2); CHECK(settings(&s, 3584) == 1);
+    CHECK(s.revision == r1 + 1 && !s.precached && !s.content_revision);
+    CHECK(!opence_session_prepare(&s, OPENCE_REQUEST_PRECACHE, out, sizeof out));   /* no check at the new revision yet: nothing to send */
+    CHECK(!opence_session_precache_complete(&s, r1, OPENCE_CONTENT_ALL));            /* the old revision cannot bless the new settings */
+    CHECK(opence_session_precache_complete(&s, s.revision, OPENCE_CONTENT_ALL));
+    CHECK(opence_session_prepare(&s, OPENCE_REQUEST_PRECACHE, out, sizeof out) == 260 && !memcmp(out + 3, opence_settings_map(&s.settings), 128));
+    CHECK(opence_session_sent(&s) && s.precached);
+    /* the player leaves again: the same cycle, a third 19 at revision r1 + 2 */
+    record(1); CHECK(settings(&s, 3584) == 1);
+    CHECK(s.revision == r1 + 2 && !s.precached);
+    CHECK(opence_session_precache_complete(&s, s.revision, OPENCE_CONTENT_ALL));
+    CHECK(opence_session_prepare(&s, OPENCE_REQUEST_PRECACHE, out, sizeof out) == 260 && opence_session_sent(&s) && s.precached);
+}
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--vectors")) vectors();
     else {
-        names_and_requests(); stream_boundaries(); invalid_frames(); compact_settings(); invalid_settings(); broadband_roster(); late_begin(); real_loader_barrier();
+        names_and_requests(); stream_boundaries(); invalid_frames(); compact_settings(); invalid_settings(); broadband_roster(); late_begin(); real_loader_barrier(); precache_after_roster_change();
         printf("opence_session: %u failures; %u assertions; session %zu B, settings %zu B\n",
                failures, checks, sizeof(opence_session_t), sizeof(opence_settings_t));
     }
