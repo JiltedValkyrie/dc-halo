@@ -102,6 +102,10 @@ void directory_read_diagnostic(int read,uint32_t now,const char *signature_time,
 #define FETCH_PHASE(value) ((void)0)
 #define FETCH_CALL(value,call) (call)
 #define FETCH_DNS(call) (call)
+#if defined(NET_MODEM_DIAG) && NET_MODEM_DIAG
+/* #504 quiet test image (NET_MODEM_DIAG without SERIAL_VERBOSE): the fetch is not traced, the pop-up's code stands alone (menu_draw.c page_mp_browser) */
+void directory_fetch_last_text(char *out,size_t size) { if(size)out[0]='\0'; }
+#endif
 #endif
 
 typedef struct {
