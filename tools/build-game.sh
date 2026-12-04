@@ -4,6 +4,7 @@
 # PYTHON must be a WINDOWS python (numpy + Pillow) for the pinned-profile bake; MSYS2's python has neither.
 # build-game.ps1 bakes first and sets PROFILE_BAKED=1; run directly, make bakes with $PYTHON itself.
 set -eu
+export VERIFY_KOS_BASE="$KOS_BASE"   # the Windows spelling the bake saw (bake_reuse hashes it): the recipes' verify_build_inputs step gets it back, else the gate sees the MSYS spelling and calls every map stale
 KOS_BASE="$(cygpath -u "$KOS_BASE")"
 [ -n "${DC_OUT:-}" ] && DC_OUT="$(cygpath -u "$DC_OUT")" && export DC_OUT
 [ -n "${PYTHON:-}" ] && PYTHON="$(cygpath -u "$PYTHON")" && export PYTHON
