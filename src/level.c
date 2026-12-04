@@ -29176,6 +29176,7 @@ static const video_t *video_live(video_t *dst, const video_t *src) {
     dst->crt_filter = VIDEO_CRT_OFF; dst->eye_adapt = 0;
     dst->object_shadows = VIDEO_SHADOW_FAIRY;   /* her standing rule 2026-11-30 (docs/EXECUTIVEACTIONS.md): a match and FIREFIGHT always get the foot cones, never a volume or mask; the row shows the saved value dim (menu_fx_row_forced) */
     dst->grade_brightness = dst->grade_contrast = 0;   /* CAMERA: BRIGHTNESS / CONTRAST neutral; FIELD OF VIEW stays */
+    if (MP_FB_OFF()) dst->anti_aliasing = VIDEO_AA_OFF;   /* #504 DEPARTURE (Lead call 2026-12-04): a match never renders AA 2X; its 16-word bins ran out of OPB (asic OPB out of memory, render never ended, b34/b39); menus and FIREFIGHT keep the setting */
 #if PVR_FX_SUBSET
     dst->fx_bloom_on = dst->fx_rays_on = 0; dst->fx_vig = dst->fx_grain = 0;
     dst->fx_normal = dst->fx_diffraction = 0;   /* her spec 2026-11-20: the match and FIREFIGHT run the Performance column (no torch bump pass, no SH4FTS) */
