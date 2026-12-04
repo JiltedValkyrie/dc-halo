@@ -76,11 +76,11 @@ int main(int argc, char **argv) {
     }
     lang_set(LANG_COUNT + 3);                               /* a code this image has no table for: English */
     CHECK(lang_get() == LANG_EN && lang_hook == NULL);
-    CHECK(!strcmp(lang_name(LANG_RU), "\x80\x81\x82\x82\x83\x84\x85") && !strcmp(lang_name(LANG_PT_BR), "PORTUGU\xCAS"));   /* H3: names in the Latin pak's codes */
+    CHECK(!strcmp(lang_name(LANG_RU), "RUSSIAN") && !strcmp(lang_name(LANG_PT_BR), "PORTUGUESE"));   /* #431: the names in the language in use (English) */
     lang_offered = 1u << LANG_EN | 1u << LANG_RU;           /* H3: Russian offered, no /cd here: the table is refused, English text, the language stays */
     lang_set(LANG_RU);
     CHECK(lang_get() == LANG_RU && lang_hook == NULL && lang_table_open() == -1);   /* refused once: not read again until a close */
-    CHECK(!strcmp(lang_name(LANG_RU), "\xD0\xD3\xD1\xD1\xCA\xC8\xC9") && !strcmp(lang_name(LANG_PT_BR), "PORTUGU\x80S"));   /* CP1251, the Ê in 0x80 */
+    CHECK(!strcmp(lang_name(LANG_RU), "\xD0\xD3\xD1\xD1\xCA\xC8\xC9") && !strcmp(lang_name(LANG_EN), "\xC0\xCD\xC3\xCB\xC8\xC9\xD1\xCA\xC8\xC9"));   /* #431: in Russian, CP1251 */
     CHECK(!strcmp(lang_dossier_pak(), "/cd/dossier_fonts_ru.pak"));
     CHECK(lang_table_release() == 0 && lang_hook == NULL);
     lang_offered = 1u << LANG_EN;

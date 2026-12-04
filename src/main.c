@@ -261,12 +261,12 @@ static menu_frame_t glow_state = { NULL, W, H, 0, 0, 0, 0, 0 };
 static void dossier_fonts_free(void) { font_dossier_free(); mw_dossier_loaded = 0; }
 static void dossier_fonts_sync(const menu_t *m) {
     (void)m;
-    static int refused, loaded_ru;
+    static int refused;
+    static const char *loaded_pak;
     const int want = MW_DOSSIER_SAIRA;   /* UI-11: both themes (Gouache 2026-11-04) */
     if (!want) { dossier_fonts_free(); refused = 0; return; }
-    const int ru = lang_get() == LANG_RU;   /* H3: the pak of the language in use; LANGUAGE (title only) swaps it at once */
-    if ((mw_dossier_loaded || refused) && ru != loaded_ru) { dossier_fonts_free(); refused = 0; }
-    loaded_ru = ru;
+    /* H3 / #431: the pak of the language in use; LANGUAGE (title only) swaps it at once, whichever two languages (it tracked only Russian: EN -> EL / JA kept the Latin pak) */
+    if (lang_dossier_changed(&loaded_pak) && (mw_dossier_loaded || refused)) { dossier_fonts_free(); refused = 0; }
     if (mw_dossier_loaded || refused) return;
     if (font_dossier_load(lang_dossier_pak())) { refused = 1; printf("MENU: %s not loaded, the Halo fonts\n", lang_dossier_pak() + 4); lang_table_close(); }   /* the Halo fonts have no Cyrillic: English text */
     else { mw_dossier_loaded = 1; lang_table_open(); }   /* after a level: the table comes back with the pak */

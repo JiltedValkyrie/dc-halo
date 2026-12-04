@@ -78,7 +78,7 @@ CODEPAGES = {"en": "latin-1", "pt-br": "latin-1", "ru": "cp1251", "fr": "latin-1
 # ja2 (F-LANG-JA, #418): ASCII stays one byte; every other character is two bytes 0x80|(g >> 7), 0x80|(g & 0x7F), g = its index in the language's glyph list
 # (ja_charset: every non-ASCII character of the whole file, sorted by code point; the font pak holds the glyphs in the same order). Both bytes are >= 0x80: no NUL,
 # no ASCII, a lead byte is told from a trail byte only by position. 14 bits = 16,384 glyphs. 2 B a character: the table is about the English size, UTF-8 would be 1.4x.
-JA_NAME_CHARS = "日本語ÊÇРУСКИЙΛ、。！？」ー・「"   # glyph ids 0..11 of every ja charset, so src/lang.c lang_name names the languages in the ja pak with fixed pairs (convert_fonts.py JA_NAME_CHARS: same string)
+JA_NAME_CHARS = "日本語英ポルトガロシアフ、。！？」ー・「ランスイタリドツギャ"   # #431: glyph ids 0..29 of every ja charset: 0..2 and 3..11 and 20..29 the letters of src/lang.c lang_name's ja row (the language names in Japanese), 12..19 the fixed punctuation (src/subtitles.c kinsoku); convert_fonts.py JA_NAME_CHARS: same string
 
 
 def ja_subtitle_text():
@@ -109,7 +109,7 @@ def ja_level_text(map_name):
 
 
 def ja_charset(translation, extra=()):
-    """The ja glyph list: JA_NAME_CHARS first (ids 0..10), then every other non-ASCII character of the translation rows and `extra` texts, sorted by code point."""
+    """The ja glyph list: JA_NAME_CHARS first (ids 0..29), then every other non-ASCII character of the translation rows and `extra` texts, sorted by code point."""
     rest = {ch for r in translation["strings"] for ch in r["tr"] if ord(ch) > 126} | {ch for t in extra for ch in t if ord(ch) > 126}
     return list(JA_NAME_CHARS) + sorted(rest - set(JA_NAME_CHARS))
 

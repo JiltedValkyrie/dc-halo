@@ -74,6 +74,7 @@ int lang_table_open(void);               /* the language in use's table into mem
 void lang_table_close(void);             /* the table freed and English text; the language in use stays */
 size_t lang_table_release(void);         /* menu_buffers owner: lang_table_close, the bytes it freed */
 const char *lang_dossier_pak(void);      /* the menu / pause Saira pak of the language in use: Russian has its own (Cyrillic, CP1251 map) */
+int lang_dossier_changed(const char **loaded);   /* #431: 1 when the pak in use is not *loaded (a LANGUAGE switch to or from any language with its own pak); *loaded takes it */
 enum { LANG_MODE_CAMPAIGN, LANG_MODE_FIREFIGHT, LANG_MODE_OUTPOST };   /* lang_level_open's mode: which B file (lang_<code>_ff.bin, lang_<code>_op.bin) */
 /* D2: the level's tables, read after the level's load (before the HEAP row): H, T (map_dir/lang_<code>.bin), B for a FIREFIGHT or OUTPOST mode. Each keeps
  * 2,048 KB free after it or is not read (English text, one serial line a level). Only for a language whose letters the HUD font draws (LANG_LEVEL_GLYPHS:

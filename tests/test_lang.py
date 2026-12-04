@@ -225,21 +225,12 @@ class TableTests(unittest.TestCase):
         u = level.index("static void unload_assets(void) {")
         self.assertIn("lang_level_close();", level[u:level.index("\n}\n", u)])
 
-    def test_language_names(self):   # each in itself, in the codes of the pak in use (convert_fonts LATIN_NAME_GLYPHS / RU_NAME_GLYPHS)
-        sys.path.insert(0, str(ROOT / "tools/assets"))
-        import convert_fonts as cf
+    def test_language_names(self):   # #431: in the language in use, in its own pak's codes (tests/test_lang_names_431.py has Scholar's whole table)
         c = (ROOT / "src/lang.c").read_text(encoding="utf-8")
-        latin = "".join(chr(code) for code, _ in cf.LATIN_NAME_GLYPHS)
-        to_latin = {ch: chr(code) for code, ch in cf.LATIN_NAME_GLYPHS}
-        self.assertEqual("".join(to_latin[ch] for ch in "\u0420\u0423\u0421\u0421\u041a\u0418\u0419"), "\x80\x81\x82\x82\x83\x84\x85")
-        self.assertTrue(latin)
-        self.assertIn('"\\x80\\x81\\x82\\x82\\x83\\x84\\x85"', c)
-        self.assertIn('"\\xD0\\xD3\\xD1\\xD1\\xCA\\xC8\\xC9"', c)
+        self.assertIn('"\\xD0\\xD3\\xD1\\xD1\\xCA\\xC8\\xC9"', c)   # РУССКИЙ in Russian, CP1251
         self.assertEqual("\u0420\u0423\u0421\u0421\u041a\u0418\u0419".encode("cp1251"), b"\xD0\xD3\xD1\xD1\xCA\xC8\xC9")
-        self.assertEqual(dict(cf.RU_NAME_GLYPHS)[0x80], "\u00ca")
-        self.assertIn('"PORTUGU\\x80" "S"', c)
-        text = "".join(r["tr"] for r in json.loads((ROOT / "src/lang_ru.json").read_text(encoding="utf-8"))["strings"])
-        self.assertNotIn(b"\x80", text.encode("cp1251"))   # the spare code is spare
+        self.assertIn('"\\xC5\\xCB\\xCB\\xC7\\xCD\\xC9\\xCA\\xC1"', c)   # ΕΛΛΗΝΙΚΑ in Greek, CP1253 (Scholar's bytes)
+        self.assertIn("return names[lang_now][lang_included(lang) ? lang : LANG_EN];", c)
 
     def test_table_only_off_gameplay(self):   # H3: the table never lives in gameplay; a pause page reads it, the close frees it
         lv = (ROOT / "src/level.c").read_text(encoding="utf-8")
@@ -398,7 +389,7 @@ class TablePathTests(unittest.TestCase):
                 rc, dump, err = overlap_dump(cc, exe, LANG_OFFER="1")
                 self.assertEqual(rc, 0, err)
                 hub = [l.rstrip(b"\r") for l in dump.split(b"\n") if l.startswith(b"T ")]
-                for text in (b" LANGUAGE", b" SUBTITLES", b" < PORTUGU\xcaS >", b" < ENGLISH >", b" < ON >", b" < OFF >"):
+                for text in (b" LANGUAGE", b" SUBTITLES", b" < PORTUGUESE >", b" < ENGLISH >", b" < ON >", b" < OFF >"):
                     self.assertTrue(any(l.endswith(text) for l in hub), text)
                 rc, ingame, err = overlap_dump(cc, exe, LANG_OFFER="1", LANG_INGAME="1")   # the pause / in-level SETTINGS: SUBTITLES, no LANGUAGE
                 self.assertEqual(rc, 0, err)

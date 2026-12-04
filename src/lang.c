@@ -66,13 +66,21 @@ static int lang_now = LANG_EN;
 unsigned lang_offered = 1u << LANG_EN;
 uint8_t lang_subtitle_data;
 
-const char *lang_name(int lang) {   /* each in itself, in the codes of the pak in use (tools/assets/convert_fonts.py LATIN_NAME_GLYPHS, RU_NAME_GLYPHS) */
-    static const char *const latin[LANG_COUNT] = { "ENGLISH", "PORTUGU\xCA" "S", "\x80\x81\x82\x82\x83\x84\x85", "FRAN\xC7" "AIS", "ITALIANO", "DEUTSCH", "\x86\x87\x88", "E\x89\x89HNIKA" };   /* Latin-1; РУССКИЙ in 0x80..0x85, 日本語 in 0x86..0x88 */
-    static const char *const cyrillic[LANG_COUNT] = { "ENGLISH", "PORTUGU\x80" "S", "\xD0\xD3\xD1\xD1\xCA\xC8\xC9", "FRANCAIS", "ITALIANO", "DEUTSCH", "\x81\x82\x83", "E\x84\x84HNIKA" };   /* CP1251; the Ê in 0x80, 日本語 in 0x81..0x83 */
-    /* the ja pak (2-byte glyph codes, tools/lang_strings.py JA_NAME_CHARS: id 0..11 = 日 本 語 Ê Ç Р У С К И Й Λ; a pair is 0x80 | id >> 7, 0x80 | id & 0x7F) */
-    static const char *const wide[LANG_COUNT] = { "ENGLISH", "PORTUGU" "\x80\x83" "S", "\x80\x85" "\x80\x86" "\x80\x87" "\x80\x87" "\x80\x88" "\x80\x89" "\x80\x8A", "FRAN" "\x80\x84" "AIS",
-                                                  "ITALIANO", "DEUTSCH", "\x80\x80" "\x80\x81" "\x80\x82", "E" "\x80\x8B" "\x80\x8B" "HNIKA" };   /* 日本語 and the Greek name by pair ids */
-    return (lang_now == LANG_RU ? cyrillic : lang_now == LANG_JA ? wide : latin)[lang_included(lang) ? lang : LANG_EN];
+/* #431 (her idea, Scholar's table 2026-12-04): the LANGUAGE row names every language in the language in use, in the codes of its own pak, so no pak needs another script's
+ * letters (the old names were each in itself: EL came out as Latin bytes in the Greek pak). The row order never changes, so a player finds their own by its place.
+ * Codes: Latin-1 (EN PT-BR FR IT DE), CP1251 (RU), CP1253 (EL), ja2 pairs (JA: tools/lang_strings.py JA_NAME_CHARS fixes the ids, 0x80 | id >> 7, 0x80 | id & 0x7F). */
+const char *lang_name(int lang) {
+    static const char *const names[LANG_COUNT][LANG_COUNT] = {
+        { "ENGLISH", "PORTUGUESE", "RUSSIAN", "FRENCH", "ITALIAN", "GERMAN", "JAPANESE", "GREEK" },   /* EN: ENGLISH PORTUGUESE RUSSIAN FRENCH ITALIAN GERMAN JAPANESE GREEK */
+        { "INGL\xCAS", "PORTUGU\xCAS", "RUSSO", "FRANC\xCAS", "ITALIANO", "ALEM\xC3O", "JAPON\xCAS", "GREGO" },   /* PT: INGLÊS PORTUGUÊS RUSSO FRANCÊS ITALIANO ALEMÃO JAPONÊS GREGO */
+        { "\xC0\xCD\xC3\xCB\xC8\xC9\xD1\xCA\xC8\xC9", "\xCF\xCE\xD0\xD2\xD3\xC3\xC0\xCB\xDC\xD1\xCA\xC8\xC9", "\xD0\xD3\xD1\xD1\xCA\xC8\xC9", "\xD4\xD0\xC0\xCD\xD6\xD3\xC7\xD1\xCA\xC8\xC9", "\xC8\xD2\xC0\xCB\xDC\xDF\xCD\xD1\xCA\xC8\xC9", "\xCD\xC5\xCC\xC5\xD6\xCA\xC8\xC9", "\xDF\xCF\xCE\xCD\xD1\xCA\xC8\xC9", "\xC3\xD0\xC5\xD7\xC5\xD1\xCA\xC8\xC9" },   /* RU: АНГЛИЙСКИЙ ПОРТУГАЛЬСКИЙ РУССКИЙ ФРАНЦУЗСКИЙ ИТАЛЬЯНСКИЙ НЕМЕЦКИЙ ЯПОНСКИЙ ГРЕЧЕСКИЙ */
+        { "ANGLAIS", "PORTUGAIS", "RUSSE", "FRAN\xC7" "AIS", "ITALIEN", "ALLEMAND", "JAPONAIS", "GREC" },   /* FR: ANGLAIS PORTUGAIS RUSSE FRANÇAIS ITALIEN ALLEMAND JAPONAIS GREC */
+        { "INGLESE", "PORTOGHESE", "RUSSO", "FRANCESE", "ITALIANO", "TEDESCO", "GIAPPONESE", "GRECO" },   /* IT: INGLESE PORTOGHESE RUSSO FRANCESE ITALIANO TEDESCO GIAPPONESE GRECO */
+        { "ENGLISCH", "PORTUGIESISCH", "RUSSISCH", "FRANZ\xD6SISCH", "ITALIENISCH", "DEUTSCH", "JAPANISCH", "GRIECHISCH" },   /* DE: ENGLISCH PORTUGIESISCH RUSSISCH FRANZÖSISCH ITALIENISCH DEUTSCH JAPANISCH GRIECHISCH */
+        { "\x80\x83\x80\x82", "\x80\x84\x80\x85\x80\x86\x80\x87\x80\x85\x80\x82", "\x80\x88\x80\x89\x80\x8A\x80\x82", "\x80\x8B\x80\x94\x80\x95\x80\x96\x80\x82", "\x80\x97\x80\x98\x80\x99\x80\x8A\x80\x82", "\x80\x9A\x80\x97\x80\x9B\x80\x82", "\x80\x80\x80\x81\x80\x82", "\x80\x9C\x80\x99\x80\x89\x80\x9D\x80\x82" },   /* JA: 英語 ポルトガル語 ロシア語 フランス語 イタリア語 ドイツ語 日本語 ギリシャ語 */
+        { "\xC1\xC3\xC3\xCB\xC9\xCA\xC1", "\xD0\xCF\xD1\xD4\xCF\xC3\xC1\xCB\xC9\xCA\xC1", "\xD1\xD9\xD3\xC9\xCA\xC1", "\xC3\xC1\xCB\xCB\xC9\xCA\xC1", "\xC9\xD4\xC1\xCB\xC9\xCA\xC1", "\xC3\xC5\xD1\xCC\xC1\xCD\xC9\xCA\xC1", "\xC9\xC1\xD0\xD9\xCD\xC9\xCA\xC1", "\xC5\xCB\xCB\xC7\xCD\xC9\xCA\xC1" },   /* EL: ΑΓΓΛΙΚΑ ΠΟΡΤΟΓΑΛΙΚΑ ΡΩΣΙΚΑ ΓΑΛΛΙΚΑ ΙΤΑΛΙΚΑ ΓΕΡΜΑΝΙΚΑ ΙΑΠΩΝΙΚΑ ΕΛΛΗΝΙΚΑ */
+    };
+    return names[lang_now][lang_included(lang) ? lang : LANG_EN];
 }
 
 int lang_step(int lang, int dir) {
@@ -328,6 +336,13 @@ void lang_level_close(void) {
 }
 
 const char *lang_dossier_pak(void) { return lang_now == LANG_RU ? "/cd/dossier_fonts_ru.pak" : lang_now == LANG_JA ? "/cd/dossier_fonts_ja.pak" : lang_now == LANG_EL ? "/cd/dossier_fonts_el.pak" : "/cd/dossier_fonts.pak"; }
+
+int lang_dossier_changed(const char **loaded) {
+    const char *pak = lang_dossier_pak();
+    const int changed = !*loaded || strcmp(*loaded, pak) != 0;
+    *loaded = pak;
+    return changed;
+}
 
 static uint8_t lang_mission_on;
 void lang_mission(int on) { lang_mission_on = on != 0; }

@@ -26,7 +26,7 @@ class Code(unittest.TestCase):
 
     def test_roundtrip_two_bytes_no_nul_no_ascii(self):
         cs = L.ja_charset(SAMPLE)
-        self.assertEqual("".join(cs[:len(L.JA_NAME_CHARS)]), L.JA_NAME_CHARS)   # ids 0..10: src/lang.c lang_name
+        self.assertEqual("".join(cs[:len(L.JA_NAME_CHARS)]), L.JA_NAME_CHARS)   # ids 0..29: src/lang.c lang_name, the fixed punctuation 12..19
         self.assertEqual(cs[len(L.JA_NAME_CHARS):], sorted(set("戻る設定決")))   # 、。 are fixed ids 12 and 13 (kinsoku, src/subtitles.c)
         b = L.encode_ja("戻る A", cs)
         self.assertEqual(len(b), 2 + 2 + 2)

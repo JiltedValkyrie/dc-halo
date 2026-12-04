@@ -268,7 +268,7 @@ def ja_codes(charset, row):
     return [(256 + i, ch, None) for i, ch in enumerate(charset)] + [(c, chr(c), EXO2_EM[row]) for c in range(32, 127)]
 
 
-JA_NAME_CHARS = "日本語ÊÇРУСКИЙΛ、。！？」ー・「"   # tools/lang_strings.py JA_NAME_CHARS: glyph ids 0..11 (the language names in the ja pak)
+JA_NAME_CHARS = "日本語英ポルトガロシアフ、。！？」ー・「ランスイタリドツギャ"   # tools/lang_strings.py JA_NAME_CHARS (#431): glyph ids 0..29, the language names in Japanese and the fixed punctuation 12..19
 
 
 def ja_charset_of(json_path):
