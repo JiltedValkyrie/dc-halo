@@ -532,6 +532,9 @@ static const pvr_init_params_t level_pvr_fsaa = {
     .fsaa_enabled = 1
 };
 static uint32_t verts_left;
+#if !DCE_MULTIPLAYER
+#define MP_FB_OFF() 0   /* #504: no match in the campaign image (the MP definition sits with mp_mode) */
+#endif
 #if DCE_MULTIPLAYER
 /* F-MP-VRAM-TA (MP ELF, a match only): the vertex bank 128 KB smaller, 256 KB more texture RAM (KOS lays out both banks twice in the 64-bit view); the Warthog's pictures take about 94 KB of it. Both lists' whole budget still fits with room for
  * 1,400 polygon headers; a frame never gets near it: Blood Gulch peaks about 8,400 vertices (Flycast) against 60,000. The budget is unchanged, so what draws is unchanged. */
@@ -1496,6 +1499,9 @@ static int mp_native_pose_actor(int);
 #endif
 #include "menu_mp_opt.h"   /* GAME OPTIONS (UI-12): menu_mp_opt_apply */
 static int mp_mode;
+/* #504 (her order 12-04: "multiplayer shouldn't have framebuffer effects on anyway, it should ignore them"): in a match every front-buffer read and the effects built on
+ * it stay off whatever the settings say: FBPROBE, VIDEO FILTER (crt_filter early + draw), SH4DER FX (sh4der_fx_draw frees its state), the sun core probe. The campaign object is unchanged. */
+#define MP_FB_OFF() (mp_mode != 0)
 static mp_match_t *mp_live;
 static int mp_leave;             /* the match is over and its end shown: level_view leaves (status 6) */
 static int32_t mp_human_fired;   /* gameplay tick of the human's last shot: a firing unit shows on the bots' radar (motion_sensor.c:1018) */
@@ -27144,7 +27150,7 @@ static void fb_probe_read(const uint16_t *fb64, unsigned width, unsigned stride)
            (unsigned long)nz, (unsigned long)sum, (double)acc, fb[240u * stride + 100u], fb[240u * stride + 200u], fb[240u * stride + 300u], fb[240u * stride + 400u]);
 }
 static void fb_probe_frame(void) {
-    if (!serial_verbose || fbp_rows >= FBP_ROWS || !walk_mode || cinema_mode || pause_active) return;
+    if (!serial_verbose || fbp_rows >= FBP_ROWS || !walk_mode || cinema_mode || pause_active || MP_FB_OFF()) return;
     const uint32_t f = fbp_frame++;
     const uint32_t end = FBP_START + 4u * FBP_BLOCKS;
     if (f < FBP_START || f > end) return;
@@ -30605,7 +30611,7 @@ static void sun_occl_update(int rays) {
     if (!centre_read) sun_occ.centre = (uint8_t)sun_ray_clear(0);   /* #457: the lens chain reads the pin point EVERY frame (one more ray, none when the round robin just read it); the corona's rays above are as before */
     frame_profile_enter(&frame_profile, job, timer_us_gettime64());
     int samples = 0, lit = 0;
-    if (SUN_PROBE_CORE && sun_core_full && sun_core_still(&sun_occ, sun_core_x, sun_core_y)) lit = sun_probe_read(&samples);
+    if (SUN_PROBE_CORE && !MP_FB_OFF() && sun_core_full && sun_core_still(&sun_occ, sun_core_x, sun_core_y)) lit = sun_probe_read(&samples);
     if (samples && !sun_occ.proven && !sun_probe_said) {
         if (lit) { sun_probe_said = 1; printf("SUN PROBE on: the frame shows the core\n"); }
         else if (sun_occ.clear == (1u << SUN_OCC_POINTS) - 1u && ++sun_probe_dark >= SUN_PROBE_UNPROVEN) {
@@ -30946,7 +30952,7 @@ static void draw_sun(void) {
 #if PVR_FX_SUBSET
 /* #303 DEBUG > SH4DER (dev images; every row OFF otherwise: nothing here runs): the sun's place on screen and how much of it is seen (the glow's rays), then the frame read and the effects (pvr_fx.c). */
 static void sh4der_fx_hook(void) {
-    if (!sh4der_fx_active()) { sh4der_fx_draw(0.0f, 0.0f, 640u, 480u, 1); return; }   /* all rows OFF: frees the state */
+    if (!sh4der_fx_active() || MP_FB_OFF()) { sh4der_fx_draw(0.0f, 0.0f, 640u, 480u, 1); return; }   /* all rows OFF, or a match (#504): frees the state */
     float d[3], su = 0.0f, sv = 0.0f, share = 0.0f, facing = 0.0f;
     if (!pause_active && sun_glow_direction(map_current(), sky_index, d)) {
         const shz_vec3_t dv = shz_vec3_init(d[0], d[1], d[2]);
@@ -32563,7 +32569,7 @@ static void render_world(void) {
     pvr_list_begin(PVR_LIST_TR_POLY);
     fb_probe_frame();   /* #199 probe: PARITYTEST only */
     screen_fx_video_draw(cinema_mode ? cinematic_frame() : NULL);   /* F-X1-VIDEO: the footage look first in the list (a full bin drops the late polygons); NULL outside a cutscene counts the idle frames that give the VRAM back */
-    crt_filter_early(0.0f, 640.0f * hud_scale_x + 2.0f * hud_off, 480.0f * hud_scale, screen_low ? 320u : screen_wide ? 768u : 640u, screen_low ? 240u : 480u,
+    if (!MP_FB_OFF()) crt_filter_early(0.0f, 640.0f * hud_scale_x + 2.0f * hud_off, 480.0f * hud_scale, screen_low ? 320u : screen_wide ? 768u : 640u, screen_low ? 240u : 480u,
                      0);   /* #199 GRAMPA'S TV: the bleed and the grain, early too, under the HUD (nothing for the other rows). The front buffer is the mode's width even under
                         * AA 2X (KOS pvr_buffers.c: frame_size = vid_mode width x height; only the tiles double, the scaler halves them on write-back): never 1280 */
     hud_game_cover(!pause_active && (firefight_ui_cover() || MP_UI_COVER()));   /* #81: no HUD messages under the terminal / START overlay; #91: nor under the MP report */
@@ -32658,7 +32664,7 @@ static void render_world(void) {
         if(pause_draw) pause_draw(pause_menu,!controller_missing,timer_ms_gettime64());
     }
     profile_overlay_draw();   /* the achievement toast and the SAVING corner, over everything (a pause, a cutscene: the toast sits under the top letterbox bar, #134) */
-    crt_filter_draw(0.0f, 640.0f * hud_scale_x + 2.0f * hud_off, 480.0f * hud_scale);   /* #155 VIDEO FILTER: last, over the HUD and the pause menu (nothing at OFF) */
+    if (!MP_FB_OFF()) crt_filter_draw(0.0f, 640.0f * hud_scale_x + 2.0f * hud_off, 480.0f * hud_scale);   /* #504: none in a match; #155 VIDEO FILTER: last, over the HUD and the pause menu (nothing at OFF) */
 #if PVR_FX_SUBSET
     sh4der_fx_stamp();   /* #303: the frame's stamp, last of all (nothing with the rows OFF) */
 #endif
