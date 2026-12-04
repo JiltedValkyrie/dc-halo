@@ -51,6 +51,7 @@ void crash_log_row(const char *row) {
 #include <kos.h>
 #include <dc/vblank.h>
 #include <dc/pvr.h>
+#include <dc/net/broadband_adapter.h>   /* #504: RT_ register names */
 #include "loading.h"   /* loading_last_stage / loading_last_asset: the load step a hang during a load stopped in */
 
 #define CS_W      640
@@ -216,11 +217,17 @@ static void cs_exc(irq_t code, irq_context_t *ctx, void *data) {
 
 /* The watchdog: runs in the vblank interrupt, so a main thread stuck waiting (the TA never finishing, a spin) cannot stop it. Armed by the first page flip: the boot before the
  * first frame (menu, VMU, language reads) draws nothing and is not watched. pvr_get_stats gives -1 while the PVR is shut down (a video change): the count restarts. */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static volatile uint32_t cs_vbl_seen;   /* #504: vblanks seen (cs_tp) */
+#endif
 static void cs_vbl(uint32_t code, void *data) {
     static uint32_t last_flips, quiet;
     static int armed;
     (void)code; (void)data;
     pvr_stats_t s;
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    cs_vbl_seen++;   /* #504: the timer interrupt's proof that vblank still runs (before the PVR-off return: a video change is not a stop) */
+#endif
     if (pvr_get_stats(&s) < 0) { quiet = 0; return; }
     if (s.frame_count != last_flips) { last_flips = s.frame_count; quiet = 0; armed = 1; return; }
     if (!armed || ++quiet < CRASH_HANG_VBLS || cs_once) return;
@@ -233,6 +240,28 @@ static void cs_vbl(uint32_t code, void *data) {
  * (bit 2: no further channel 0 interrupt) cleared and DE (bit 0) as it was: never set by us, so a real SH7750 is not re-armed; Flycast clears its pending bit on that
  * write when DE was already set (dmac.cpp WriteCHCR). KOS's own ack (dmac.c dmac_irq_hnd) writes CHCR 0. One row, the first time, names the crumb and CHCR. */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+/* #504 (her b35, Lamb's v41 server, 6-9 s into a match): the heartbeat thread, the WD and this file's vblank HANG page all went silent, so vblank (level 6) stopped too.
+ * The primary timer (TMU0, level 15, KOS timer.c TIMER_PRIO) still runs under any mask below 15: chained ahead of KOS's scheduler callback (it fires at the scheduler's wakeups), it prints ONE row a boot
+ * when vblank has not run for 2 s: the interrupted pc / pr / sr (sr bits 4-7 = the mask the stuck code holds), the running thread, the BBA's command and ring registers.
+ * No row at all = the stuck code holds mask 15 or BL (case A: even this timer is held off). Release builds too: an error row, once. */
+#define CS_NIC(reg) (0xa1000000u + 0x1700u + (reg))   /* broadband_adapter.c NIC() */
+static timer_primary_callback_t cs_tp_next;
+static void cs_tp(irq_context_t *c) {
+    static uint32_t seen, since;
+    static uint8_t said;
+    const uint32_t now = (uint32_t)timer_ms_gettime64();
+    if (cs_vbl_seen != seen || !seen) { seen = cs_vbl_seen; since = now; }
+    else if (!said && now - since >= 2000u) {
+        const kthread_t *cur = thd_get_current();
+        said = 1;
+        dbgio_printf("WDT vblank stopped %lums step=%s pc=%08lx pr=%08lx sr=%08lx thread=%s\n", (unsigned long)(now - since), cs_crumb,
+                     (unsigned long)c->pc, (unsigned long)c->pr, (unsigned long)c->sr, cur ? cur->label : "?");   /* first: a G2 read that stalls must not hide it */
+        /* RTL8139 INTRSTATUS is write-1-to-clear, not clear-on-read (assumed, boot check): reading it here does not eat the driver's pending bits */
+        dbgio_printf("WDT bba cmd=%02x intr=%04x head=%04x tail=%04x\n", (unsigned)g2_read_8(CS_NIC(RT_CHIPCMD)), (unsigned)g2_read_16(CS_NIC(RT_INTRSTATUS)),
+                     (unsigned)g2_read_16(CS_NIC(RT_RXBUFHEAD)), (unsigned)g2_read_16(CS_NIC(RT_RXBUFTAIL)));
+    }
+    if (cs_tp_next) cs_tp_next(c);
+}
 static void cs_dmte0(irq_t code, irq_context_t *c, void *d) {
     static uint8_t said;
     volatile uint32_t *const chcr0 = (volatile uint32_t *)0xffa0000cu;
@@ -252,6 +281,9 @@ void crash_screen_init(void) {
     irq_set_handler(EXC_DMAC_DMTE0, cs_dmte0, NULL);   /* #500: from boot, not only in a match (level.c mp_hang_watch_start's diag takes over there) */
 #endif
     vblank_handler_add(cs_vbl, NULL);
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    cs_tp_next = timer_primary_set_callback(cs_tp);   /* #504: chained, KOS's scheduler callback still runs at each primary-timer wakeup (timer.c:251-265) */
+#endif
 }
 #else
 void crash_screen_init(void) {}
