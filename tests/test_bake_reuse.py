@@ -172,6 +172,52 @@ class Externals(Fake):
             self.touch(self.built / "m2" / "models.pak", "outside")   # m2's pack changed by another run: m1 read the old one
             self.assertIn("externals changed: m2/models.pak", br.check("m1", self.tables["m1"], {}, self.root, self.built, [])[1])
 
+    def donor(self, rows):
+        """a10 with the buy terminal: tag 0 = the model, naming tag 1 (shader) and tag 2 (bitmap) in its blob; rows = the donor's tagindex."""
+        import struct
+        import custom_models as cm
+        d = self.built / "a10"
+        d.mkdir(parents=True, exist_ok=True)
+        blob = bytearray(112)
+        struct.pack_into("<H", blob, 12, 1)   # one shader
+        struct.pack_into("<I", blob, 52, 96)   # at 96: its tag, its base bitmap
+        struct.pack_into("<II", blob, 96, 1, 0)
+        struct.pack_into("<I", blob, 104, 2)
+        self.stamp = getattr(self, "stamp", 0) + 10
+        for name, data in (("tagindex.bin", cm.write_tagindex(rows)), ("models.pak", cm.write_models([(0, bytes(blob))]))):
+            (d / name).write_bytes(data)
+            os.utime(d / name, (time.time() + self.stamp, time.time() + self.stamp))   # a new mtime even on a coarse clock
+
+    def test_a_donor_tagindex_counts_by_the_rows_the_terminal_copies(self):
+        """a10's profile bake (after --all) appends rows to a10/tagindex.bin (skull model, fanfare): the FIREFIGHT maps' records must stay current.
+        Only a change to the terminal's own rows (model, shader, bitmap: id, class, name, flags) moves them."""
+        import ff_terminal_model as ff
+        rows = [(ff.MODE, ff.MODEL, 1), (b"2dhs", "levels\\a10\\shaders\\tech", 1), (ff.BITM, "levels\\a10\\bitmaps\\tech rack plate", 1), (ff.BITM, "levels\\a10\\bitmaps\\other", 1)]
+        steps = {"ff-terminal": ["tools/assets/ff_terminal_model.py", "--map", "m1"]}
+
+        def externals(table=steps):
+            return br.externals_part("m1", table, br.Hasher(), self.built)
+
+        with mock.patch.object(br, "external_paths", lambda name, t: {"a10/tagindex.bin": "a10", "a10/models.pak": "a10"}):
+            self.donor(rows)
+            before = externals()
+            self.assertTrue(before["a10/tagindex.bin"].startswith("rows:"), before)
+            self.assertEqual(len(before["a10/models.pak"]), 40)   # the pack stays a whole-file sha1
+            self.donor(rows + [(ff.MODE, "skull", 1)])   # appended after the terminal's rows
+            self.assertEqual(externals(), before)
+            self.donor([*rows[:3], (ff.BITM, "levels\\a10\\bitmaps\\a longer unrelated name", 1)])   # a row the terminal does not name
+            self.assertEqual(externals(), before)
+            self.donor([*rows[:2], (ff.BITM, "levels\\a10\\bitmaps\\renamed", 1), rows[3]])   # a row it copies
+            self.assertNotEqual(externals()["a10/tagindex.bin"], before["a10/tagindex.bin"])
+            self.donor([*rows[:2], (ff.BITM, rows[2][1], 3), rows[3]])   # its flags
+            self.assertNotEqual(externals()["a10/tagindex.bin"], before["a10/tagindex.bin"])
+            self.donor(rows[1:])   # no terminal model in the donor
+            self.assertEqual(externals()["a10/tagindex.bin"], "missing")
+            (self.built / "a10" / "tagindex.bin").unlink()
+            self.assertEqual(externals()["a10/tagindex.bin"], "missing")
+            self.donor(rows)
+            self.assertEqual(externals({"tags": ["tools/assets/gen_a.py"]})["a10/tagindex.bin"], br._sha1(self.built / "a10" / "tagindex.bin"))   # not an ff-terminal map: the whole file
+
     def test_audited_external_reads_of_the_real_tables(self):
         stop = self.patches[2]
         stop.stop()

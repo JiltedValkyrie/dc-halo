@@ -300,12 +300,44 @@ def external_paths(name: str, table: dict) -> dict:
     return {k: v for k, v in out.items() if v != name}
 
 
+@functools.lru_cache(maxsize=None)
+def _donor_rows(donor: str, index_stat: tuple, models_stat: tuple) -> str:   # the stats key the cache: a donor another step rewrote is read again
+    import ff_terminal_model as ff
+    rows = ff.cm.read_tagindex((Path(donor) / "tagindex.bin").read_bytes())
+    try:
+        dtag = next(i for i, (c, n, _f) in enumerate(rows) if c == ff.MODE and n == ff.MODEL)
+        blob = dict(ff.cm.read_models((Path(donor) / "models.pak").read_bytes()))[dtag]
+    except (StopIteration, KeyError):
+        return "missing"
+    used = sorted({dtag, *(t for _o, t in ff.tag_refs(blob))})
+    return "rows:" + hashlib.sha1(json.dumps([[t, rows[t][0].hex(), rows[t][1], rows[t][2]] for t in used if t < len(rows)]).encode()).hexdigest()
+
+
+def donor_terminal_rows(donor: Path) -> str:
+    """What ff_terminal_model.apply reads out of a donor's tagindex.bin, as a digest: tag id, class, name and flags of the buy terminal model and of
+    every tag its blob names (the step copies those rows by name). Rows appended after them (a10's skull model, the fanfare, custom models) do not move
+    it, so a10's profile bake (build-game.ps1, after --all) rewriting a10/tagindex.bin no longer leaves the FIREFIGHT maps' records stale. The donor's
+    models.pak and bitmaps.pak stay whole-file hashes. "missing" when the donor has no index, no models.pak or no terminal."""
+    donor = Path(donor)
+    try:
+        stats = [(s.st_size, s.st_mtime_ns) for s in ((donor / "tagindex.bin").stat(), (donor / "models.pak").stat())]
+        return _donor_rows(str(donor), *stats)
+    except (OSError, ValueError):   # no file; ValueError = custom_models.CustomModelError (not a DCTI / DCMP file)
+        return "missing"
+
+
 def externals_part(name: str, table: dict, hasher: Hasher, built=None) -> dict:
     built = Path(B if built is None else built)
     out = {}
+    donors = set()
+    if "ff-terminal" in table:   # ff_terminal_model DONORS: of the donor's tagindex.bin only the terminal's rows count
+        import ff_terminal_model
+        donors = {f"{d}/tagindex.bin" for d in ff_terminal_model.DONORS}
     for rel in sorted(external_paths(name, table)):
         p = Path(built) / rel
-        if p.is_dir():
+        if rel in donors and p.is_file():
+            out[rel] = donor_terminal_rows(p.parent)
+        elif p.is_dir():
             out.update({f"{rel}/{k}": v for k, v in folder_files(p, hasher, "ext:" + rel + "/").items()})
         elif p.is_file():
             out[rel] = hasher(p, "ext:" + rel)
