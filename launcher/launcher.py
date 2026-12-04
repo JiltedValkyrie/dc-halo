@@ -12,7 +12,7 @@ Usage:
   python launcher/launcher.py install   # offer to fetch/build missing emulators and tools (asks first)
   python launcher/launcher.py doctor    # every check, with a fix for each failure
   python launcher/launcher.py build     # menu assets, then compile and write the disc image
-  python launcher/launcher.py run       # start emulator on built image (Flycast first, or --emu demul; --console: Flycast's serial console to a log file)
+  python launcher/launcher.py run       # start emulator on built image (Flycast first, or --emu demul; --console: Flycast's serial console to a log file; --km: Dreamcast mouse + keyboard)
 """
 import os
 import re
@@ -182,7 +182,7 @@ FLYCAST_CONSOLE_CONFIG = "config:Debug.SerialConsoleEnabled=yes"
 PE_SUBSYSTEM_CONSOLE = 3
 CREATE_NO_WINDOW = 0x08000000
 # config.local flags that are not paths: no settings row, no doctor line (the same idea as UPDATE_KEYS)
-OPTION_KEYS = ("FLYCAST_CONSOLE", "BAKE_RESERVE_THREADS", "LAST_BUILD_SECONDS", "LAST_BUILD_CORES")   # the last three: launcher_cores.py (cores a build may use, the last build's time and cores)
+OPTION_KEYS = ("FLYCAST_CONSOLE", "FLYCAST_KM", "BAKE_RESERVE_THREADS", "LAST_BUILD_SECONDS", "LAST_BUILD_CORES")   # the last three: launcher_cores.py (cores a build may use, the last build's time and cores)
 HALO_MCC_URL = "https://www.halowaypoint.com/halo-the-master-chief-collection"
 STEAM_MCC_URL = "https://store.steampowered.com/app/976730/Halo_The_Master_Chief_Collection/"
 HALO2_REQUIRED = ("HALO2_XISO is required: set it to your own Halo 2 Xbox XISO or extracted disc folder; "
@@ -564,9 +564,49 @@ def console_allowed(cfg):
     return (cfg.get("EMU") or "").strip().lower() == "ask" or pick_emulator(cfg) == "flycast"
 
 
-def flycast_argv(exe, image, console=False):
-    """The Flycast command line: exe, [-config FLYCAST_CONSOLE_CONFIG], image. Unchecked it is exactly exe and image."""
-    return [str(exe), *(["-config", FLYCAST_CONSOLE_CONFIG] if console else []), str(image)]
+def flycast_km_on(cfg):
+    """FLYCAST_KM=1 in config.local (the Play tab checkbox, or `run --km`): a Dreamcast mouse and keyboard for the PC ones."""
+    return (cfg.get("FLYCAST_KM") or "").strip().lower() in ("1", "yes", "on", "true")
+
+
+# #507: Flycast gives a Dreamcast mouse / keyboard to the game only when a port is set to one AND the PC device is assigned to that port;
+# out of the box port A is the pad, ports B-D are empty, so KEYBOARD + MOUSE sees no mouse. The game reads both by type on any maple port
+# (src/controls_dc.c: maple_enum_type(0, MAPLE_FUNC_MOUSE / MAPLE_FUNC_KEYBOARD)). Mouse on port B, keyboard on port C, the pad stays on A.
+# Form of a -config value (core/cfg/cl.cpp parseConfigOption): section:key=value. The device types are options "device1".."device4" of
+# section "input" (core/cfg/option.cpp MapleMainDevices), values MDT_Keyboard 5 and MDT_Mouse 6 (core/hw/maple/maple_cfg.h); a PC device's
+# port is the key "maple_" + its id in section "input" (core/input/gamepad_device.cpp). Raw-input devices carry their own id, so the
+# names already in emu.cfg are read (never written). Read in the Flycast source, not yet seen in a boot (CONTROLS: keyboard row).
+FLYCAST_KM_PORTS = {"keyboard": 2, "mouse": 1}            # maple port index: A 0, B 1, C 2, D 3
+FLYCAST_KM_DEVICES = {"keyboard": 5, "mouse": 6}          # Flycast [input] deviceN type: 5 keyboard, 6 mouse
+# the whole key up to "=": a raw-input id is the Windows HID path (core/windows/rawinput.cpp), e.g. maple_raw_keyboard_VID_046D&PID_C31C&MI_00#7&2b8e0c4e&0&0000#{<guid>}
+FLYCAST_KM_HOST = re.compile(r"(?im)^[ \t]*(maple_(?:sdl|raw)_(keyboard|mouse)[^=\r\n]*?)[ \t]*=")
+
+
+def flycast_km_config(emu_cfg_text=""):
+    """The -config values (this run only, emu.cfg is never written) that put a Dreamcast mouse on port B and a keyboard on port C and
+    assign the PC keyboard / mouse to them. emu_cfg_text: Flycast's emu.cfg, read for the PC device names it already lists; the two SDL names are always set."""
+    host = {"maple_sdl_keyboard": "keyboard", "maple_sdl_mouse": "mouse"}
+    for m in FLYCAST_KM_HOST.finditer(emu_cfg_text or ""):
+        host.setdefault(m.group(1), m.group(2).lower())
+    out = [f"input:device{FLYCAST_KM_PORTS[k] + 1}={FLYCAST_KM_DEVICES[k]}" for k in ("mouse", "keyboard")]
+    return out + [f"input:{name}={FLYCAST_KM_PORTS[kind]}" for name, kind in sorted(host.items())]
+
+
+def flycast_km_values(cfg, emu):
+    """flycast_km_config for this install when FLYCAST_KM is on, else (). A missing or unreadable emu.cfg = the SDL names only."""
+    if not flycast_km_on(cfg):
+        return ()
+    try:
+        text = (Path(emu).parent / "emu.cfg").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = ""
+    return tuple(flycast_km_config(text))
+
+
+def flycast_argv(exe, image, console=False, extra=()):
+    """exe, [-config FLYCAST_CONSOLE_CONFIG], [-config value for each of extra], image. Unchecked it is exactly exe and image."""
+    more = [x for v in extra for x in ("-config", v)]
+    return [str(exe), *(["-config", FLYCAST_CONSOLE_CONFIG] if console else []), *more, str(image)]
 
 
 def serial_log_dir(cfg):
@@ -1554,13 +1594,14 @@ def launch_image(cfg, image_path=None, emulator=None):
         raise ValueError("Choose a bootable Dreamcast CDI or GDI image.")
     emu = emu.resolve()
     if which == "flycast":   # portable Flycast reads emu.cfg and data/ beside its exe; the image is its only argument (plus -config with the console)
+        km = flycast_km_values(cfg, emu)
         if not flycast_console_on(cfg):
-            return subprocess.Popen(flycast_argv(emu, image), cwd=str(emu.parent))
+            return subprocess.Popen(flycast_argv(emu, image, extra=km), cwd=str(emu.parent))
         log = serial_log_path(cfg, image)
         run_exe = console_copy(emu)
         flags = {"creationflags": CREATE_NO_WINDOW} if os.name == "nt" else {}
         with open(log, "xb") as out:   # the child inherits its own duplicate: closing ours here does not stop the log
-            proc = subprocess.Popen(flycast_argv(run_exe, image, True), cwd=str(emu.parent), stdout=out, stderr=subprocess.STDOUT, **flags)
+            proc = subprocess.Popen(flycast_argv(run_exe, image, True, km), cwd=str(emu.parent), stdout=out, stderr=subprocess.STDOUT, **flags)
         print(f"Flycast serial console is written to {log}")
         return proc
     # Demul retains its last GD-ROM plugin; gdrCHD cannot load our CDI.
@@ -1589,8 +1630,9 @@ def launch_image(cfg, image_path=None, emulator=None):
 
 
 def cmd_run(args):
-    """run [--emu flycast|demul] [--console] [image]: with both emulators found and no EMU saved, a terminal asks which.
-    --console starts Flycast with its serial console written to a log file (same as the Play tab checkbox, for this run only)."""
+    """run [--emu flycast|demul] [--console] [--km] [image]: with both emulators found and no EMU saved, a terminal asks which.
+    --console starts Flycast with its serial console written to a log file (same as the Play tab checkbox, for this run only).
+    --km starts Flycast with a Dreamcast mouse on port B and keyboard on port C (#507; same as the Play tab checkbox, this run only)."""
     args = list(args or [])
     emulator = None
     if "--emu" in args:
@@ -1600,8 +1642,8 @@ def cmd_run(args):
             return 2
         emulator = args[i + 1].lower()
         del args[i:i + 2]
-    console = "--console" in args
-    args = [a for a in args if a != "--console"]
+    console, km = "--console" in args, "--km" in args
+    args = [a for a in args if a not in ("--console", "--km")]
     try:
         cfg = load()
         if play_mode(cfg) != "emulator" and emulator is None and not args:
@@ -1614,6 +1656,10 @@ def cmd_run(args):
             cfg = {**cfg, "FLYCAST_CONSOLE": "1"}   # this run only: config.local is not written
             if (emulator or pick_emulator(cfg)) != "flycast":
                 print("--console saves Flycast's serial console; Demul has no such console, so it starts as usual.")
+        if km:
+            cfg = {**cfg, "FLYCAST_KM": "1"}        # this run only: config.local is not written
+            if (emulator or pick_emulator(cfg)) != "flycast":
+                print("--km sets Flycast's ports; Demul has its own input settings, so it starts as usual.")
         launch_image(cfg, args[0] if args else None, emulator)
         return 0
     except (OSError, ValueError) as exc:
@@ -1781,7 +1827,7 @@ HELP = f"""Halo: DCE launcher. First time? Run 'setup', then follow the line tha
   {L} repos       clone the public source repos (no BIOS, no game files)
   {L} doctor      every check, with a fix for each failure
   {L} build       build the game image
-  {L} run         start the game in the emulator ([--emu flycast|demul] [--console] [image]; --console: Flycast's serial console to a log file)
+  {L} run         start the game in the emulator ([--emu flycast|demul] [--console] [--km] [image]; --console: Flycast's serial console to a log file; --km: Dreamcast mouse + keyboard)
 """
 
 

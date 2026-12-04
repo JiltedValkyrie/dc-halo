@@ -501,6 +501,7 @@ class TkView:
         if m["state"] == "ready":
             self._emulator_menu(f, m).place(x=px(GUTTER), y=px(150))
             self._toggle(f, "Save the emulator's serial log", m["console"]["on"], lambda: c.set_console(not m["console"]["on"]), enabled=m["console"]["enabled"]).place(x=px(GUTTER), y=px(184))
+            self._toggle(f, "Play with keyboard and mouse", m["km"]["on"], lambda: c.set_km(not m["km"]["on"]), enabled=m["km"]["enabled"]).place(x=px(GUTTER), y=px(208))
             self._button(f, m["button"], c.launch, enabled=m["enabled"]).place(x=px(GUTTER), y=px(232))
             self._link(f, m["other"], c.browse_image).place(x=px(GUTTER), y=px(298))
             return

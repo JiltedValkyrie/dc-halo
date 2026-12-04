@@ -74,6 +74,7 @@ class Controller:
         if self.values.get("EMU", "") not in L.EMU_CHOICES:
             self.values["EMU"] = ""   # empty = the first emulator found (Flycast first); only a click on a choice saves one
         self.console = bool(L.flycast_console_on(self.file_cfg))
+        self.km = bool(L.flycast_km_on(self.file_cfg))   # PLAY checkbox (FLYCAST_KM, #507): Dreamcast mouse + keyboard for Flycast
         self.image = self.file_cfg.get("DC_IMAGE") or str(L.built_image(self.cfg))
         self.status = "Pick your image and emulator, then Play. Close any running emulator game first."
         self.building = False
@@ -109,6 +110,7 @@ class Controller:
                                  edited={k for k, v in now.items() if v != self.shown.get(k)})
         c.update({k: v for k, v in L.load_file().items() if k in L.UPDATE_KEYS})   # the update check writes these behind the window
         c["FLYCAST_CONSOLE"] = "1" if self.console else "0"
+        c["FLYCAST_KM"] = "1" if self.km else "0"
         L.save(c)
         self.file_cfg = L.load_file()
         self.shown.update(now)
@@ -175,7 +177,8 @@ class Controller:
         mode = L.play_mode(c)
         image = Path(self.image.strip().strip('"')) if self.image.strip() else None
         have = bool(image and image.is_file())
-        m = {"mode": mode, "playing": self.playing(), "console": {"on": self.console, "enabled": bool(L.console_allowed(c))}, "other": "Other image..."}
+        m = {"mode": mode, "playing": self.playing(), "console": {"on": self.console, "enabled": bool(L.console_allowed(c))},
+             "km": {"on": self.km, "enabled": bool(L.console_allowed(c))}, "other": "Other image..."}
         if not have:
             m.update(state="noimage", title="No image yet", line="Build one to play.", button="BUILD", action="build", link=None)
             return m
@@ -293,6 +296,11 @@ class Controller:
 
     def set_console(self, on):
         self.console = bool(on)
+        self.grab()
+        self.ui.refresh()
+
+    def set_km(self, on):
+        self.km = bool(on)
         self.grab()
         self.ui.refresh()
 

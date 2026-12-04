@@ -70,7 +70,7 @@ def make_logic(**over):
         MODE_NAMES={"emulator": "Emulator", "gdemu": "GDemu"}, CONTENTS=("campaign",), CONTENT_NAMES={"campaign": "Campaign"}, FILE_KEYS={"FLYCAST_EXE"},
         EMULATORS=("flycast", "demul"), STOPPED=130, UPDATE_KEYS=("UPDATE_CHECK", "UPDATE_LAST"), __file__=str(HERE / "launcher.py"),
         load_file=lambda: dict(disk), load=lambda: dict(disk), guess=lambda cfg: {"DC_OUT": "out"},
-        flycast_console_on=lambda cfg: cfg.get("FLYCAST_CONSOLE") == "1", built_image=lambda cfg: Path("out/halo.cdi"), update_choice=lambda cfg: None,
+        flycast_console_on=lambda cfg: cfg.get("FLYCAST_CONSOLE") == "1", flycast_km_on=lambda cfg: cfg.get("FLYCAST_KM") == "1", built_image=lambda cfg: Path("out/halo.cdi"), update_choice=lambda cfg: None,
         gui_config_to_save=lambda file_cfg, now, image, built, edited: {**file_cfg, "edited": ",".join(sorted(edited)), "DC_IMAGE": image},
         save=lambda c: (saved.append(dict(c)), disk.update(c)),
         build_problem=lambda c: "", acquire_build_lock=lambda owner: (True, ""), release_build_lock=lambda: None, prepare_build_env=lambda c, ask, say, run: None,
@@ -123,6 +123,18 @@ class StartUp(unittest.TestCase):
         c, ui, L = make(load_file=lambda: {"DC_IMAGE": "mine.cdi", "FLYCAST_CONSOLE": "1"})
         self.assertEqual(c.image, "mine.cdi")
         self.assertTrue(c.console)
+
+    def test_km_tick_is_saved_and_shown_on_the_play_page(self):   # #507
+        c, ui, L = make(load_file=lambda: {"FLYCAST_KM": "1"})
+        self.assertTrue(c.km)
+        c, ui, L = make()
+        self.assertFalse(c.km)
+        self.assertEqual(c.play_model()["km"], {"on": False, "enabled": True})
+        c.set_km(True)
+        self.assertEqual(L.saved[-1]["FLYCAST_KM"], "1")
+        self.assertTrue(c.play_model()["km"]["on"])
+        c.set_km(False)
+        self.assertEqual(L.saved[-1]["FLYCAST_KM"], "0")
 
     def test_first_page_and_start_say_the_hint_once(self):
         c, ui, L = make()

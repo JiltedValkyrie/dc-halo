@@ -345,6 +345,54 @@ class FlycastConsoleTests(unittest.TestCase):
         self.assertEqual(launcher.flycast_argv("a.exe", "b.cdi", False), ["a.exe", "b.cdi"])
         self.assertEqual(launcher.flycast_argv("a.exe", "b.cdi", True), ["a.exe", "-config", launcher.FLYCAST_CONSOLE_CONFIG, "b.cdi"])
 
+    def test_flycast_keyboard_mouse_values(self):
+        """#507: FLYCAST_KM = per-run -config values (mouse port B, keyboard port C, every PC device Flycast lists); emu.cfg is only read."""
+        self.assertFalse(launcher.flycast_km_on({}))
+        for value in ("1", "yes", "on", "TRUE"):
+            self.assertTrue(launcher.flycast_km_on({"FLYCAST_KM": value}))
+        self.assertFalse(launcher.flycast_km_on({"FLYCAST_KM": "0"}))
+        self.assertEqual(launcher.flycast_km_values({}, self.fly), ())
+        base = ["input:device2=6", "input:device3=5", "input:maple_sdl_keyboard=2", "input:maple_sdl_mouse=1"]
+        self.assertEqual(launcher.flycast_km_config(""), base)
+        text = "[input]\ndevice1 = 0\nmaple_sdl_keyboard = 0\nmaple_raw_keyboard_ab12 = 0\n maple_raw_mouse_cd34 = 0\nmaple_sdl_joystick_0 = 0\n"
+        self.assertEqual(launcher.flycast_km_config(text), base[:2] + ["input:maple_raw_keyboard_ab12=2", "input:maple_raw_mouse_cd34=1"] + base[2:])
+        hid_k = "maple_raw_keyboard_VID_046D&PID_C31C&MI_00#7&2b8e0c4e&0&0000#{884b96c3-56ef-11d1-bc8c-00a0c91405dd}"   # core/windows/rawinput.cpp
+        hid_m = "maple_raw_mouse_VID_046D&PID_C077&MI_00#8&1f2a3b4c&0&0000#{378de44c-56ef-11d1-bc8c-00a0c91405dd}"
+        real = f"[input]\n{hid_k} = 0\n{hid_m} = 0\nmaple_raw_keyboard_other = 4\n"
+        self.assertEqual(launcher.flycast_km_config(real), base[:2] + sorted(
+            [f"input:{hid_k}=2", f"input:{hid_m}=1", "input:maple_raw_keyboard_other=2", base[2], base[3]], key=lambda v: v.split("=")[0]))
+        self.emu_cfg.write_text(text, encoding="utf-8")
+        before = self.emu_cfg.read_bytes()
+        km = launcher.flycast_km_values({"FLYCAST_KM": "1"}, self.fly)
+        self.assertEqual(len(km), 6)
+        self.assertEqual(self.emu_cfg.read_bytes(), before)
+        self.assertEqual(launcher.flycast_km_values({"FLYCAST_KM": "1"}, self.root / "none" / "flycast.exe"), tuple(base))
+        self.assertEqual(launcher.flycast_argv("a.exe", "b.cdi", extra=km[:2]), ["a.exe", "-config", km[0], "-config", km[1], "b.cdi"])
+        self.assertEqual(launcher.flycast_argv("a.exe", "b.cdi", True, km[:1]), ["a.exe", "-config", launcher.FLYCAST_CONSOLE_CONFIG, "-config", km[0], "b.cdi"])
+        self.assertIn("FLYCAST_KM", launcher.OPTION_KEYS)
+        self.assertNotIn("FLYCAST_KM", launcher.KEYS)
+        example = (Path(launcher.__file__).resolve().parents[1] / "config" / "paths.example.cfg").read_text(encoding="utf-8")
+        self.assertIn("\nFLYCAST_KM=\n", example)
+
+    def test_launch_adds_km_values_only_when_on(self):
+        argv, _ = self.started({**self.cfg, "FLYCAST_KM": "1"})
+        self.assertEqual(argv[0], str(self.fly.resolve()))
+        self.assertEqual(argv[-1], str(self.image.resolve()))
+        self.assertIn("input:device2=6", argv)
+        self.assertEqual(argv[1::2][:2], ["-config", "-config"])
+        argv, _ = self.started({**self.cfg, "FLYCAST_KM": "0"})
+        self.assertEqual(argv, [str(self.fly.resolve()), str(self.image.resolve())])
+
+    def test_run_km_flag_is_this_run_only(self):
+        with patch.object(launcher, "load", return_value=dict(self.cfg)), patch.object(launcher, "launch_image") as launch:
+            self.assertEqual(launcher.cmd_run(["--km", "x.cdi"]), 0)
+            cfg, image, emulator = launch.call_args[0]
+            self.assertEqual((cfg["FLYCAST_KM"], image, emulator), ("1", "x.cdi", None))
+            self.assertNotIn("FLYCAST_KM", self.cfg)
+            launch.reset_mock()
+            self.assertEqual(launcher.cmd_run(["x.cdi"]), 0)
+            self.assertNotIn("FLYCAST_KM", launch.call_args[0][0])
+
     def test_saved_value_reads_as_on_or_off(self):
         for value in ("1", "yes", "on", "TRUE"):
             self.assertTrue(launcher.flycast_console_on({"FLYCAST_CONSOLE": value}))
