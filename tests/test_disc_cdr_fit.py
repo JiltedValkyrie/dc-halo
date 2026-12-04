@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / "tools" / "assets"))
 import build_map  # noqa: E402
+import disc_drop  # noqa: E402
 import stage_discs  # noqa: E402
 
 STAGED = ROOT / "assets_build" / "disc"
@@ -94,6 +95,73 @@ class Placement(unittest.TestCase):
                 self.assertIn("/ffmusic/music.bin", want[disc])
                 self.assertIn("/ffmusic/dialogue_index.bin", want[disc])
             self.assertEqual(len(want[0]), len(names))   # the single image keeps everything
+
+
+class GdromDrop(unittest.TestCase):
+    """tools/disc_drop.py: the GD-ROM split without the three DISCOGRAPHY stream songs (her order 2026-12-04). stage_discs.py itself stays byte-identical
+    (it is in every map's bake fingerprint), so the single image and the plain split keep them."""
+    DROPPED = ("dce_no_god_amongst_men.dcm", "dce_outpost_covenant.dcm", "dce_outpost_flood.dcm")
+
+    def test_names(self):
+        self.assertEqual(set(disc_drop.GDROM_DROP), set(self.DROPPED))
+        for name in ("dce_outpost_opening.dcm", "dce_outpost_endtheme.dcm", "dce_a_new_song.dcm"):   # her opening and end theme stay on both discs
+            self.assertNotIn(name, disc_drop.GDROM_DROP)
+
+    def test_placement_inside_and_after(self):
+        before = {n: (stage_discs.root_on_disc(n, 1), stage_discs.root_on_disc(n, 2), stage_discs.root_on_disc(n, 3)) for n in self.DROPPED + BOTH}
+        with disc_drop.applied():
+            for name in self.DROPPED:
+                self.assertFalse(any(stage_discs.root_on_disc(name, d) for d in (1, 2, 3)), name)
+            for name in BOTH:
+                self.assertTrue(stage_discs.root_on_disc(name, 1) and stage_discs.root_on_disc(name, 2), name)
+        self.assertEqual(before, {n: (stage_discs.root_on_disc(n, 1), stage_discs.root_on_disc(n, 2), stage_discs.root_on_disc(n, 3)) for n in self.DROPPED + BOTH})
+        for name in self.DROPPED:   # the plain split (and the bake fingerprint's file) still puts them on disc 2
+            self.assertTrue(stage_discs.root_on_disc(name, 2) and not stage_discs.root_on_disc(name, 1), name)
+
+    def test_stage_matches_plan_without_the_songs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "disc"
+            names = list(BOTH + DISC1_ONLY + DISC2_ONLY) + [f"{m}/map.bin" for m in build_map.MAPS] + ["c40/models.pak", "c40/bsp/c40_a.dcb",
+                                                                                                                        "c40/sfx/sfx_index.bin", "ffmusic/music.bin"]
+            for i, name in enumerate(names):
+                (src / name).parent.mkdir(parents=True, exist_ok=True)
+                (src / name).write_bytes(b"x" * (i + 1))
+            with disc_drop.applied():
+                stage_discs.stage(src, Path(tmp) / "out")
+                want = stage_discs.plan(src)
+            for disc in (1, 2):
+                folder = Path(tmp) / "out" / f"disc{disc}"
+                got = sorted("/" + p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file())
+                self.assertEqual(got, sorted(want[disc]), f"disc {disc}")
+                roots = {p.name for p in folder.iterdir() if p.is_file()} - {"image.bin"}
+                self.assertEqual(roots, set(BOTH) | set(DISC1_ONLY if disc == 1 else set(DISC2_ONLY) - set(self.DROPPED)))
+            for name in self.DROPPED:
+                self.assertIn("/" + name, want[0])   # the single image keeps them
+                self.assertTrue(all("/" + name not in want[d] for d in (1, 2)), name)
+            plain = stage_discs.plan(src)   # outside the wrapper: disc 2 holds them again
+            for name in self.DROPPED:
+                self.assertIn("/" + name, plain[2])
+
+    def test_launcher_runs_the_wrapper(self):
+        text = (ROOT / "launcher" / "launcher.py").read_text(encoding="utf-8")
+        self.assertIn('"tools" / "disc_drop.py"', text)   # the gdrom branch: the split without the songs
+
+    def test_not_in_a_map_bake_fingerprint(self):
+        """stage_discs.py is the fingerprinted file (script_closure); the wrapper must stay out of it: no bake script names it."""
+        sys.path.insert(0, str(ROOT / "tools" / "assets"))
+        import bake_reuse  # noqa: E402
+        closure = bake_reuse.script_closure(["tools/assets/build_map.py"], ROOT)
+        self.assertNotIn("tools/disc_drop.py", closure)
+        for f in sorted((ROOT / "tools" / "assets").glob("*.py")):
+            self.assertNotIn("disc_drop", f.read_text(encoding="utf-8", errors="replace"), f.name)
+
+    def test_gdrom_discs_fit(self):
+        if not (STAGED / "a10" / "map.bin").is_file():
+            self.skipTest("no staged disc folder (assets_build/disc)")
+        with disc_drop.applied():
+            p = stage_discs.plan(STAGED)
+        for disc in (1, 2):   # CD-R limit; the 3 % line is a warning as in StagedFolder
+            self.assertLessEqual(stage_discs.disc_sectors(p[disc]), stage_discs.CDR_SECTORS, f"disc {disc}")
 
 
 class Readers(unittest.TestCase):

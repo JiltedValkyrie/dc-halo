@@ -1440,7 +1440,7 @@ def build_steps(cfg):
         if play_mode(cfg) == "gdrom":
             # -File cannot pass a list to -MakeArgs, so the disc builds go through -Command (docs/BUILD.md "The two release discs").
             discs = ROOT / "assets_build" / "discs"
-            steps.append(("Split the game into disc 1 and disc 2", [py, str(ROOT / "tools" / "stage_discs.py")]))
+            steps.append(("Split the game into disc 1 and disc 2", [py, str(ROOT / "tools" / "disc_drop.py")]))   # stage_discs.py minus the three DISCOGRAPHY songs (a wrapper: stage_discs.py is in the bake fingerprint)
             for n, image in enumerate(built_images(cfg)[:2], 1):
                 make_args = ",".join(quote(a) for a in ("disc", f"DISC_ASSETS={(discs / f'disc{n}').as_posix()}", f"CDI_OUT={image.as_posix()}", "DISC_GATE=1"))   # DISC GATE: the CD-R discs only (Makefile)
                 command = f"& {quote(str(script))} -SkipProfileBake -MakeArgs @({make_args}); exit $LASTEXITCODE"

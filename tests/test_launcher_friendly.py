@@ -248,7 +248,7 @@ class PlayModeTests(Sandbox):
         steps = launcher.build_steps(self.ready_cfg("gdrom"))
         labels = [label for label, _ in steps]
         self.assertEqual(labels[5:], ["Split the game into disc 1 and disc 2", "Write the disc 1 image", "Write the disc 2 image"])
-        self.assertTrue(steps[5][1][1].endswith("stage_discs.py"))
+        self.assertTrue(steps[5][1][1].endswith("disc_drop.py"))
         for n, (_, argv) in enumerate(steps[6:], 1):
             self.assertEqual(argv[4], "-Command")   # -File cannot pass a list to -MakeArgs
             self.assertIn(f"DISC_ASSETS={(launcher.ROOT / 'assets_build' / 'discs' / f'disc{n}').as_posix()}", argv[5])
