@@ -129,6 +129,7 @@ static const char *cs_class(uint32_t evt) {
     case 0x160u: return "trap";
     case 0x180u: return "illegal instruction";
     case 0x1a0u: return "illegal slot instruction";
+    case 0x640u: return "DMA ch0 end (DMTE0)";   /* #500: an interrupt code, not a CPU fault: an unhandled one lands here */
     default: return "other";
     }
 }
@@ -227,12 +228,29 @@ static void cs_vbl(uint32_t code, void *data) {
     cs_page(1, quiet, irq_get_context(), 0);
 }
 
+/* #500 (her b33 host, DCNet, in the lobby: CRASH expevt=640): DMAC channel 0 (KOS dmac.h: "reserved for hardware") raised its transfer-end interrupt and KOS has no
+ * handler for it, so it went to the crash page. Acked here from boot, every MP build: CHCR written back with TE (bit 1, the SH7750 rule: read 1, write 0) and IE
+ * (bit 2: no further channel 0 interrupt) cleared and DE (bit 0) as it was: never set by us, so a real SH7750 is not re-armed; Flycast clears its pending bit on that
+ * write when DE was already set (dmac.cpp WriteCHCR). KOS's own ack (dmac.c dmac_irq_hnd) writes CHCR 0. One row, the first time, names the crumb and CHCR. */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+static void cs_dmte0(irq_t code, irq_context_t *c, void *d) {
+    static uint8_t said;
+    volatile uint32_t *const chcr0 = (volatile uint32_t *)0xffa0000cu;
+    const uint32_t v = *chcr0;
+    *chcr0 = v & ~6u;
+    (void)code; (void)d;
+    if (!said) { said = 1; dbgio_printf("DMTE0 acked step=%s chcr=%08lx pc=%08lx pr=%08lx\n", cs_crumb, (unsigned long)v, (unsigned long)c->pc, (unsigned long)c->pr); }   /* once a boot */
+}
+#endif
 void crash_screen_init(void) {
     static int done;
     if (done) return;
     done = 1;
     irq_set_handler(EXC_UNHANDLED_EXC, cs_exc, NULL);
     irq_set_handler(EXC_DOUBLE_FAULT, cs_exc, NULL);    /* a fault while inside an interrupt (KOS irq.c): holds the page */
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    irq_set_handler(EXC_DMAC_DMTE0, cs_dmte0, NULL);   /* #500: from boot, not only in a match (level.c mp_hang_watch_start's diag takes over there) */
+#endif
     vblank_handler_add(cs_vbl, NULL);
 }
 #else

@@ -64,5 +64,27 @@ class LanList(unittest.TestCase):
         self.assertIn("u->heard = u->decoded = 0;", refresh)
 
 
+
+class Dmte0Boot500(unittest.TestCase):
+    """#500: her b33 host died in the lobby on an unhandled DMA channel 0 interrupt (CRASH expevt=640). Acked from boot in every MP build; never sets DE."""
+    def test_handler_from_boot_mp_only(self):
+        cs = (ROOT / "src/crash_screen.c").read_text(encoding="utf-8")
+        init = body(cs, "void crash_screen_init(void) {")
+        self.assertIn("irq_set_handler(EXC_DMAC_DMTE0, cs_dmte0, NULL);", init)
+        self.assertLess(init.index("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER"), init.index("cs_dmte0"))   # the campaign object stays byte-identical
+        h = body(cs, "static void cs_dmte0(irq_t code, irq_context_t *c, void *d) {")
+        self.assertIn("*chcr0 = v & ~6u;", h)                  # TE and IE cleared, DE as it was
+        self.assertNotIn("| 1", h)
+        self.assertIn('dbgio_printf("DMTE0 acked step=%s chcr=%08lx', h)
+        self.assertIn("if (!said) { said = 1;", h)             # one row a boot, never a storm of rows
+        self.assertIn('case 0x640u: return "DMA ch0 end (DMTE0)";', cs)
+
+    def test_match_ack_never_forces_de(self):
+        level = (ROOT / "src/level.c").read_text(encoding="utf-8")
+        diag = body(level, "static void mp_dmte0_diag(irq_t code, irq_context_t *c, void *d) {")
+        self.assertIn("MP_DMAC[3] = MP_DMAC[3] & ~6u;", diag)
+        self.assertNotIn("MP_DMAC[3] = 1;", diag)
+
+
 if __name__ == "__main__":
     unittest.main()

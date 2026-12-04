@@ -1117,3 +1117,7 @@ Format: date | question | sides (who say what) | CALL | why | tracker row.
 ## 2026-12-03: lobby C4/C5/C6 + C14 align, MP code cost
 - Measured (Senior, release flags): MP +431 B text (menu_net +231, menu_draw +124, opence_session +76), opence_session_t +32 B (5,988 of 6,144), campaign 0, VRAM/AICA 0. Parity PASS on code; the C5 time_limit offset cite (game_engine.h:261-264 at the Chupathingy pin) is Senior's quote, not re-read by Parity (row says so).
 - Call (Lead): accepted. Players see map rules, player names and the time limit in the lobby; packet 7 outside pregame is ignored like Chupathingy. Running MP code total this stretch: +1,999 +1,437 +113 +540 +431 B.
+
+## 2026-12-03: #500 DMTE0 ack from boot, MP code cost
+- Measured (Senior, Parity PASS on code): crash_screen.o MP +195 B (text +124, rodata +70, bss +1), campaign 0, level.o 0, VRAM/AICA 0. Ack clears TE and IE, never writes DE=1.
+- Call (Lead): accepted. The b33 host crashed in the lobby on an unhandled DMAC channel 0 interrupt (expevt 640); the ack keeps the match alive and the once-per-boot row names the step. Cause unproven: emulator or console unknown, the first boot decides; "does not fire on a SH7750" is an argument from KOS channel use, not a measurement. Running MP code total this stretch: +1,999 +1,437 +113 +540 +431 +195 B.

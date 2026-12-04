@@ -50686,8 +50686,7 @@ static void mp_dmte0_diag(irq_t code, irq_context_t *c, void *d) {
             }
         }
     }
-    MP_DMAC[3] = 1;   /* Flycast clears its pending bit only on a write with DE set, TE clear (dmac.cpp WriteCHCR) */
-    MP_DMAC[3] = 0;
+    MP_DMAC[3] = MP_DMAC[3] & ~6u;   /* #500: TE and IE cleared, DE as it was (never set here: a real SH7750 is not re-armed); Flycast clears its pending bit on this write when DE was set (dmac.cpp WriteCHCR) */
 }
 static void mp_crumb(const char *step) {
     static unsigned rows, dmac_rows;
