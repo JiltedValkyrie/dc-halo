@@ -3628,6 +3628,7 @@
     {"text": "The salvagers had a dropship", "files": ["tools/assets/outpost_story"], "blob": "S"},
     {"text": "The saved setup is damaged. Set it up again.", "files": ["src/net/directory_console_text.h"]},
     {"text": "The scavengers had pulled the", "files": ["tools/assets/outpost_story"], "blob": "S"},
+    {"text": "The selected content is on Disc %u. Please insert it now.", "files": ["src/menu.c"], "fmt": true},
     {"text": "The sergeant asked if I wanted", "files": ["tools/assets/outpost_story"], "blob": "S"},
     {"text": "The sergeant chalked the last", "files": ["tools/assets/outpost_story"], "blob": "S"},
     {"text": "The sergeant is already at the", "files": ["tools/assets/outpost_story"], "blob": "S"},

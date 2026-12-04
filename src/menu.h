@@ -85,7 +85,7 @@ typedef enum { MENU_SILENT=-1, MENU_MOVE, MENU_ACCEPT, MENU_BACK } menu_sound_t;
 #define MENU_XPLAY_LAN 0x20u       /* LOCAL (LAN) CROSSPLAY PC */
 #define MENU_XPLAY_LAN_XBOX 0x40u  /* bit 6: stored by upstream's XBOX value (its probe is left out here); kept in the save, read as NONE */
 #define MENU_XPLAY_SAVED (MENU_XPLAY_FIND | MENU_XPLAY_LAN | MENU_XPLAY_LAN_XBOX)
-enum { MENU_POP_LOAD, MENU_POP_HOP, MENU_POP_JOIN, MENU_POP_NET, MENU_POP_HOST, MENU_POP_LOST, MENU_POP_CONNECTING };   /* CONNECTING (F-NET-STARTING-REFUSAL): the held link is dialling; its title is the existing CONNECTING word, the kind stays a MULTIPLAYER pop-up (>= MENU_POP_JOIN) */   /* menu_t load_error_back: COULD NOT LOAD LEVEL, the hop (no title), CANNOT JOIN, NO NETWORK, CANNOT HOST, CONNECTION LOST */
+enum { MENU_POP_LOAD, MENU_POP_HOP, MENU_POP_JOIN, MENU_POP_NET, MENU_POP_HOST, MENU_POP_LOST, MENU_POP_CONNECTING, MENU_POP_DISC };   /* CONNECTING (F-NET-STARTING-REFUSAL): the held link is dialling; its title is the existing CONNECTING word, the kind stays a MULTIPLAYER pop-up (>= MENU_POP_JOIN) */   /* menu_t load_error_back: COULD NOT LOAD LEVEL, the hop (no title), CANNOT JOIN, NO NETWORK, CANNOT HOST, CONNECTION LOST */
 typedef struct {
     int scheme;       /* SCHEME_* (controls.h): classic (stick moves), southpaw (stick looks), dual stick, keyboard + mouse */
     int invert_y;     /* push up to look down */
@@ -956,6 +956,13 @@ unsigned menu_key_input(const controls_input_t *in);
 /* A level load failed (main.c, after level_campaign / level_firefight): the whole text is shown as a pop-up until A, ENTER, START or B dismisses it. While it is up the page behind
  * gets no input (menu_update swallows every press but those). NULL or empty text shows nothing. */
 void menu_show_load_error(menu_t *m, const char *text);
+#if defined(DCE_DISC_GATE) && DCE_DISC_GATE
+/* DISC GATE (GD-ROM images only, Makefile DISC_GATE): the one pop-up of every disc prompt the menu asks for (her words 2026-12-04, generic): no title, B BACK only (A does not
+ * close it: the caller passes B alone), kind MENU_POP_DISC drawn as the hop card. menu_disc_gate: main.c's modal for a network JOIN (the match maps'
+ * disc, disc_prompt.h disc_gate_run with the menu drawing): 1 the disc reads, 0 B. Set by main.c; NULL in a host test. */
+void menu_disc_popup(menu_t *m, unsigned disc);
+extern int (*menu_disc_gate)(menu_t *m);
+#endif
 unsigned menu_pad_dpad(const controls_input_t *in);   /* only the D-pad's four directions as INPUT_* bits (the gallery's KEY LIGHT grab keeps these and drops the sticks') */
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
 /* MULTIPLAYER hub and shared setup (MP ELF only). User-requested navigation around

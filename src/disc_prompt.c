@@ -72,11 +72,10 @@ static int cancel(void *user) {
 }
 
 static void prompt_draw(const char *title, unsigned disc, int wrong) {   /* the map's prompt and F15.exec's file prompt */
-    char stage[24], hint[48];
+    char stage[24];
+    (void)wrong;   /* her rule 2026-12-04: the prompt never tells the player the disc in the drive is wrong; it asks again, same words */
     snprintf(stage, sizeof(stage), "INSERT DISC %u", disc);
-    if (wrong) snprintf(hint, sizeof(hint), "NOT DISC %u  -  B: BACK TO MENU", disc);
-    else snprintf(hint, sizeof(hint), "B: BACK TO MENU");
-    loading_set_banner(hint);
+    loading_set_banner("B: BACK TO MENU");
     loading_title(title);   /* G7 (Gouache 11-03): the screen's title is the level asked for, its name not repeated under it */
     loading_show_now(stage, "");   /* drawn at once: the prompt waits for the player, no load call redraws it */
 }
@@ -182,3 +181,31 @@ int disc_prompt_ensure(unsigned map) {
     if (!DISC_SWAP_PROMPT) return 1;   /* the caller's own check fails the load as before */
     return prompt_run(NULL, map);
 }
+
+#if defined(DCE_DISC_GATE) && DCE_DISC_GATE
+/* DISC GATE (GD-ROM images only, PLAY_MODE gdrom: Makefile DISC_GATE): the same swap state machine with the caller's pop-up instead of the loading screen, run while the
+ * menu still draws (main.c disc_gate_menu). The pop-up's words are one generic sentence (menu_disc_popup); a second disc that is not the one is shown the same words. */
+typedef struct { file_ask_t ask; const disc_gate_ui_t *ui; int cancelled; } gate_t;
+static int gate_present(void *u, unsigned map) { gate_t *g = u; return present(g->ask.path ? &g->ask : NULL, map); }
+static void gate_show(void *u, unsigned map, int wrong) {
+    gate_t *g = u;
+    const map_info_t *mi = g->ask.path ? NULL : map_info(map);
+    (void)wrong;
+    g->ui->show(g->ui->user, g->ask.path ? g->ask.disc : mi ? (unsigned)mi->disc : 1u);
+}
+static void gate_wait(void *u) { gate_t *g = u; if (g->ui->frame(g->ui->user)) g->cancelled = 1; }
+static int gate_cancel(void *u) { return ((gate_t *)u)->cancelled; }
+int disc_gate_run(const char *path, unsigned disc, unsigned map, const disc_gate_ui_t *ui) {
+    gate_t g = { { path, NULL, disc }, ui, 0 };
+    const disc_swap_io_t io = { &g, gate_present, reset_fs, lid, gate_cancel, gate_show, gate_wait, now_ms };
+    unsigned shown = 0;
+    const disc_swap_result_t r = path ? disc_swap_run(&io, 0, &shown) : disc_swap_ensure(&io, map, disc_single_image(), &shown);
+    if (shown) printf("DISC GATE: %s (disc %u) %s after %u prompt(s)\n", path ? path : "map", path ? disc : (unsigned)(map_info(map) ? map_info(map)->disc : 0),
+                      r == DISC_SWAP_OK ? "found" : "cancelled", shown);
+    return r == DISC_SWAP_OK;
+}
+int disc_gate_ready(const char *path) {
+    struct stat st;
+    return lid(NULL) == DISC_LID_READY && stat(path, &st) == 0;
+}
+#endif

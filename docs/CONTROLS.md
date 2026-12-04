@@ -287,7 +287,10 @@ maps (walkable, no AI, scripts, vehicles or cutscenes yet); on them, and on the 
 **Two discs.** Every map is selectable on both discs (for now; later a save game will unlock them). A map on the other disc asks for it before
 anything loads: the screen reads **INSERT DISC 1** (or 2) with the map's name. Open the lid, change the disc, close it; the game looks by itself and loads
 the map when it finds that map's files. A disc that is not the right one (the other game disc, or any other CD) keeps the prompt on screen with
-"NOT DISC N". **B** goes back to the menu and nothing has changed. This covers NEW CAMPAIGN / LEVEL, CONTINUE (also after a power-off: the save names its map),
+the same words (her rule 2026-12-04: the screen never says the disc is wrong). **B** goes back to the menu and nothing has changed.
+On the CD-R discs (PLAY_MODE gdrom, DISC GATE) a start from the menu that needs another disc (LEVEL SELECT, a FIREFIGHT fight, an OUTPOST contract, an offline match,
+the MULTIPLAYER / CAMPAIGN row, a network JOIN) first shows one pop-up over the menu: "The selected content is on Disc N. Please insert it now." with **B** BACK; the menu keeps
+drawing, nothing starts until the disc reads (`main.c disc_gate_menu`, `disc_prompt.c disc_gate_run`). Emulator, GDemu and build images do not have it. This covers NEW CAMPAIGN / LEVEL, CONTINUE (also after a power-off: the save names its map),
 and the map after a win: winning b40 saves, then asks for disc 2 before c10 loads. The title music stops while the screen waits and comes back with the menu.
 The single image (Emulator and GDemu) holds all ten maps: it never asks, and the LEVEL note and the OUTPOST contract list name no disc.
 

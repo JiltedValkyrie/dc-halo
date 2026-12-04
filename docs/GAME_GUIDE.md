@@ -567,6 +567,8 @@ Two VMUs: VMU 1 is the first VMU found (port A first), VMU 2 the next. Each show
 
 A third or fourth VMU stays dark in a level. Every VMU shows the Halo logo at the title, while loading and at INSERT DISC. With the title debug code the list also offers TRIS / VERTS, POSITION and FRAME TIME; a saved one of those shows the VMU's default on a normal boot and comes back with the code.
 
+**Changing discs (CD-R discs only).** When something you pick from the menu is on another disc (a level, a FIREFIGHT fight, an OUTPOST contract, MULTIPLAYER or CAMPAIGN, a match to join), a pop-up says "The selected content is on Disc N. Please insert it now." Open the lid, put that disc in and close it: the game goes on by itself once it reads the disc. B goes back. The emulator and GDemu images hold everything and never ask.
+
 # Debug (dev images only)
 
 There are no dev builds. SETTINGS > DEBUG (tabs INFO, RENDER, COMPARE, TOOLS, SKULLS; DEBUG INFO lives here) shows for one session only after the title code (UP UP DOWN DOWN UP UP UP UP on PRESS START); a normal boot has no DEBUG INFO: a saved panel reads OFF; the next boot hides it again, and its rows are off. Every row starts OFF and is saved with the other video settings, except the teleport pick, GODMODE and FREEZE AI (this session only; a small tag shows while those two are on).

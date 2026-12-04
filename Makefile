@@ -173,6 +173,19 @@ build/alloc_tag.o: $(ALLOC_WRAP_STAMP)
 # F15.exec PARITYTEST switch (MP_PORT_PLAN.md sec 12, Parity condition 3): a PARITYTEST image (SERIAL_VERBOSE 1, same stamp) takes the release disc's prompt path on a single image too; release images compile it out
 build/exec_hop.o: $(SERIAL_STAMP)
 build/exec_hop.o: EXTRA_CFLAGS += -DMP_EXEC_FORCE_SWAP=$(SERIAL_VERBOSE)
+# DISC GATE (her design 2026-12-04, src/disc_prompt.h disc_gate_run): a start that needs the other disc asks with one pop-up over the menu, B back. ONLY the GD-ROM (CD-R) discs:
+# the launcher passes DISC_GATE=1 for PLAY_MODE gdrom (launcher/launcher.py disc / mp-disc make arguments); emulator, GDemu and build images leave it 0 and compile none of it
+# (their objects are byte-identical: tests/test_disc_gate.py). The stamp is rewritten only when the value changes, so the objects that read it
+# rebuild on a mode switch and never link stale.
+DISC_GATE ?= 0
+DISC_GATE_STAMP = build/disc_gate_stamp.txt
+$(DISC_GATE_STAMP): FORCE
+	@mkdir -p build
+	@echo "$(DISC_GATE)" > $@.tmp
+	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+DISC_GATE_OBJS = build/main.o build/disc_prompt.o build/menu.o build/menu_draw.o build/exec_hop.o
+$(DISC_GATE_OBJS): $(DISC_GATE_STAMP)
+$(DISC_GATE_OBJS): EXTRA_CFLAGS += $(if $(filter 1,$(DISC_GATE)),-DDCE_DISC_GATE=1,)
 # CINE_SHAKE_OFF (src/level.c, tracker F-CINE-CHIEF-STAR): 1 draws no camera shake in a baked scene and prints one `CINE SHAKE OFF` row at every BSP load of the scene, to tell a shake desync from a model fault.
 # Honoured only when SERIAL_VERBOSE is 1 (a PARITYTEST name, or `make SERIAL_VERBOSE=1`): every image with SERIAL_VERBOSE 0 gets 0 whatever is passed, so a release level.o is byte-identical. `make disc CINE_SHAKE_OFF=1`. Its own stamp rebuilds level.o when the value changes.
 CINE_SHAKE_OFF ?= 0

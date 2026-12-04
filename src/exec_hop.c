@@ -32,6 +32,16 @@
 #define MP_EXEC_FORCE_SWAP 0
 #endif
 
+#if defined(DCE_DISC_GATE) && DCE_DISC_GATE
+/* DISC GATE (GD-ROM images only): the hop's file and disc for main.c's pop-up, asked before the menu is shut down; 1 when a release disc must be asked for it. */
+int exec_hop_gate(const char **path, unsigned *disc) {
+    disc_hop_t route = disc_hop_route(disc_single_image(), disc_image_halves(), HOP_HALF);
+    if (MP_EXEC_FORCE_SWAP && route == DISC_HOP_GO) route = DISC_HOP_PROMPT;
+    *path = HOP_PATH; *disc = HOP_DISC;
+    return route == DISC_HOP_PROMPT;
+}
+#endif
+
 const char *exec_hop(int main_id) {
     disc_hop_t route = disc_hop_route(disc_single_image(), disc_image_halves(), HOP_HALF);
     if (MP_EXEC_FORCE_SWAP && route == DISC_HOP_GO) route = DISC_HOP_PROMPT;

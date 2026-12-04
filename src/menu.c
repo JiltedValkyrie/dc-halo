@@ -697,6 +697,9 @@ static menu_sound_t mp_browser_join(menu_t *m, unsigned row, int asked) {
         m->mp_big_row = (uint8_t)row; m->mp_big_cap = v->rows[row].capacity; m->mp_big_cur = 1; m->page = PAGE_MP_BIG;   /* the cursor starts on BACK */
         return MENU_ACCEPT;
     }
+#if defined(DCE_DISC_GATE) && DCE_DISC_GATE
+    if (menu_disc_gate && !menu_disc_gate(m)) return MENU_SILENT;   /* DISC GATE: the match maps' disc (main.c disc_gate_join); B leaves, nothing joined */
+#endif
     if (menu_directory_join && !menu_directory_join(m, row)) {
         m->page = PAGE_MP_JOIN; m->mp_join_row = MP_JOIN_GO; m->mp_join_edit = 0; m->mp_join_listed = 1;
         return MENU_ACCEPT;
@@ -1545,6 +1548,14 @@ int menu_main_shown_row_of(const menu_t *m, int id) { return main_row_for(main_m
 
 #define MENU_REPEAT_DELAY_MS 400
 #define MENU_REPEAT_INTERVAL_MS 140
+#if defined(DCE_DISC_GATE) && DCE_DISC_GATE
+int (*menu_disc_gate)(menu_t *m);
+void menu_disc_popup(menu_t *m, unsigned disc) {
+    menu_show_load_error(m, NULL);
+    lang_snprintf(m->load_error, sizeof(m->load_error), "The selected content is on Disc %u. Please insert it now.", disc);   /* her words, never "wrong disc" */
+    m->load_error_back = MENU_POP_DISC;
+}
+#endif
 void menu_show_load_error(menu_t *m, const char *text) {
     lang_snprintf(m->load_error, sizeof(m->load_error), "%s", text ? text : "");
     m->load_error_back = 0;
@@ -1561,7 +1572,11 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
         if (pressed & (INPUT_ACCEPT | INPUT_BACK)) {
             m->load_error[0] = 0;
 #if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+#if defined(DCE_DISC_GATE) && DCE_DISC_GATE
+            if (m->load_error_back >= MENU_POP_JOIN && m->load_error_back != MENU_POP_DISC) return MENU_MOVE;   /* an MP failure: the tick only (Gouache); the DISC pop-up backs as the campaign's */
+#else
             if (m->load_error_back >= MENU_POP_JOIN) return MENU_MOVE;   /* an MP failure: the tick only (Gouache) */
+#endif
 #endif
             return (pressed & INPUT_ACCEPT) ? MENU_ACCEPT : MENU_BACK;
         }

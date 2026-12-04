@@ -1442,13 +1442,13 @@ def build_steps(cfg):
             discs = ROOT / "assets_build" / "discs"
             steps.append(("Split the game into disc 1 and disc 2", [py, str(ROOT / "tools" / "stage_discs.py")]))
             for n, image in enumerate(built_images(cfg)[:2], 1):
-                make_args = ",".join(quote(a) for a in ("disc", f"DISC_ASSETS={(discs / f'disc{n}').as_posix()}", f"CDI_OUT={image.as_posix()}"))
+                make_args = ",".join(quote(a) for a in ("disc", f"DISC_ASSETS={(discs / f'disc{n}').as_posix()}", f"CDI_OUT={image.as_posix()}", "DISC_GATE=1"))   # DISC GATE: the CD-R discs only (Makefile)
                 command = f"& {quote(str(script))} -SkipProfileBake -MakeArgs @({make_args}); exit $LASTEXITCODE"
                 steps.append((f"Write the disc {n} image", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command]))
     if content in ("multiplayer", "both"):
         if play_mode(cfg) == "gdrom":
             image = built_images(cfg)[-1]
-            make_args = ",".join(quote(a) for a in ("mp-disc", f"MP_CDI_OUT={image.as_posix()}"))
+            make_args = ",".join(quote(a) for a in ("mp-disc", f"MP_CDI_OUT={image.as_posix()}", "DISC_GATE=1"))   # DISC GATE: the CD-R discs only (Makefile)
             command = f"& {quote(str(script))} -Content multiplayer -MpRelease -MakeArgs @({make_args}); exit $LASTEXITCODE"
             steps.append(("Bake multiplayer and write the disc 3 image", ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command]))
         else:

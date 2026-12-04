@@ -8,6 +8,7 @@
 #include "net_wait.h"
 #include "../mp_data.h"
 #include "../map_mp.h"
+#include "../disc_prompt.h"   /* DISC GATE (GD-ROM images): disc_gate_ready */
 #include "../net.h"
 #include <stdio.h>
 #include <string.h>
@@ -101,6 +102,9 @@ static void settings(opence_lobby_t *l) {
      * A custom or unknown map starts no disc read and is refused below. */
     if (map && !l->probe_taken && (!l->verified || l->map != (int8_t)map->mp_index)) {
         l->verified = 0; l->probe_valid = 0; l->map = (int8_t)map->mp_index;
+#if defined(DCE_DISC_GATE) && DCE_DISC_GATE
+        if (!disc_gate_ready("/cd/MP.BIN")) { l->failure = OPENCE_LOBBY_DATA; return; }   /* DISC GATE: disc 3 out or the lid open: no read of an open drive; the menu's JOIN asks for it again */
+#endif
         if (mp_data_begin_native(l->map, &l->content) < 0) l->failure = OPENCE_LOBBY_DATA;
         else l->data_pending = 1;
         return;
@@ -482,6 +486,7 @@ int opence_lobby_poll(opence_lobby_t *l) {
 #include "opence_lobby.h"
 #include "../mp_data.h"
 #include "../map_mp.h"
+#include "../disc_prompt.h"   /* DISC GATE (GD-ROM images): disc_gate_ready */
 #include "../net.h"
 #include "net_wait.h"
 #include <stdio.h>
@@ -503,6 +508,9 @@ int opence_lobby_begin(opence_lobby_t *l, const char *player, uint32_t ip,
     if (!opence_transport_init(&l->transport, &l->session,
             opence_transport_socket_io(), NULL, "Halo DCE", player,
             l->udp, sizeof l->udp)) return -1;
+#if defined(DCE_DISC_GATE) && DCE_DISC_GATE
+    if (!disc_gate_ready("/cd/MP.BIN")) { opence_transport_close(&l->transport); return -1; }   /* DISC GATE: as the map check above */
+#endif
     if (mp_data_begin_native(MAP_MP_DEFAULT, &l->content) < 0) {
         opence_transport_close(&l->transport);
         return -1;

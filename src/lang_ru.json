@@ -21325,6 +21325,10 @@
   {
    "text": "START SOONER",
    "tr": "START SOONER"
+  },
+  {
+   "text": "The selected content is on Disc %u. Please insert it now.",
+   "tr": "Выбранное содержимое находится на диске %u. Пожалуйста, вставьте диск сейчас."
   }
  ]
 }

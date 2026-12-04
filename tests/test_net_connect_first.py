@@ -177,7 +177,7 @@ class StillConnecting(unittest.TestCase):
         rows = [r for r in json.loads(read("src/lang_en.json"))["strings"] if r["text"] == "CONNECTING"]
         self.assertEqual(len(rows), 1)                                      # the existing entry, not a new one
         self.assertIn("src/menu_draw.c", rows[0]["files"])
-        self.assertIn("MENU_POP_CONNECTING };", read("src/menu.h"))        # the kind is the last one; MULTIPLAYER pop-ups are >= MENU_POP_JOIN
+        self.assertIn("MENU_POP_CONNECTING, MENU_POP_DISC };", read("src/menu.h"))   # the last MULTIPLAYER kind; MULTIPLAYER pop-ups are >= MENU_POP_JOIN. DISC (GD-ROM DISC GATE) is drawn as the hop card before that test (menu_draw_load_error)
 
     def test_the_string_is_in_every_language_within_the_width_class(self):
         import json

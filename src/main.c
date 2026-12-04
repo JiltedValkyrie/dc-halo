@@ -491,6 +491,64 @@ static int ff_disc_ready(menu_t *m) {
     ff_arenas_refresh(m);
     return ok && menu_ff_side_ok(m, m->ff_side);
 }
+#if defined(DCE_DISC_GATE) && DCE_DISC_GATE
+/* DISC GATE (GD-ROM images only: Makefile DISC_GATE from PLAY_MODE gdrom; emulator, GDemu and build images compile none of it). Her design 2026-12-04: a start that needs
+ * the other disc shows one pop-up over the menu ("The selected content is on Disc N. Please insert it now.", menu_disc_popup), the menu keeps drawing, nothing goes on
+ * until the file reads (disc_gate_run: lid, iso_reset, stat), B leaves. It runs BEFORE the menu is shut down for the start; the start's own INSERT DISC check then
+ * finds the disc at once. The swap's iso_reset breaks the title music stream (music.dat): started again after. OpenCE has no discs: ADAPT. */
+static int gate_shown;   /* the pop-up was shown: the swap may have run iso_reset under the open music.dat */
+static void gate_show(void *u, unsigned disc) { gate_shown = 1; menu_disc_popup((menu_t *)u, disc); }
+__attribute__((cold)) static int gate_frame(void *u) {   /* cold: a rare wait, built for size (draw_menu is called, not copied in) */
+    menu_t *m = u;
+    int have = 0;
+    const unsigned input = controls_dc_menu_input(&have) & INPUT_BACK;   /* B only: A does not close it */
+    const uint64_t now = timer_ms_gettime64();
+    audio_update(m, menu_update(m, input, now));
+    if (!m->load_error[0]) return 1;   /* B closed the pop-up */
+    draw_menu(m, have, now);
+    scene_render(frame, m->page == PAGE_TITLE ? 0 : m->page == PAGE_MAIN || menu_draw_logo_shown() ? 1 : 2, now, video_xsq(VIDEO_RES_DEFAULT, m->video.widescreen));
+    return 0;
+}
+__attribute__((cold)) static int disc_gate_menu(menu_t *m, const char *path, unsigned disc, unsigned map) {
+    const disc_gate_ui_t ui = { m, gate_show, gate_frame };
+    gate_shown = 0;
+    const int ok = disc_gate_run(path, disc, map, &ui);
+    m->load_error[0] = 0;
+    m->previous = ~0u;   /* the B that closed it is not a press on the page */
+    if (gate_shown) { audio_shutdown(); audio_init(); om_last = -1; }   /* Parity: iso_reset breaks the open music.dat but leaves audio.c `ready` 1: restart it whenever the pop-up showed */
+    return ok;
+}
+/* A network JOIN (menu.c mp_browser_join): every match map is on disc 3 with MP.BIN (tools/stage_discs.py, mp-disc), so that file says the disc is in. */
+static int disc_gate_join(menu_t *m) { return disc_gate_menu(m, "/cd/MP.BIN", 3u, 0u); }
+/* The start `action` (menu.launch_level) that needs a disc: 1 the level select, 9 a FIREFIGHT fight, 13 an OUTPOST contract, 17 an offline match, 19 the hop. 0: B. */
+__attribute__((cold)) static int disc_gate_launch(menu_t *m, int action) {
+    switch (action) {
+    case 1: return disc_gate_menu(m, NULL, 0u, (unsigned)m->level);
+    case 9: {
+        if (menu_ff_side_ok(m, m->ff_side)) return 1;
+        const int map = level_firefight_side_map(m->ff_side);
+        return map < 0 || disc_gate_menu(m, NULL, 0u, (unsigned)map);
+    }
+    case 13: {
+        const unsigned n = (unsigned)m->launch_contract;
+        const opc_contract_t *c = opc_get(n);
+        if (!c || (m->con_present >> (n - 1u) & 1u)) return 1;
+        for (unsigned i = 0; i < MAP_COUNT; i++) { const map_info_t *mi = map_info(i); if (mi && !strcmp(mi->id, c->map)) return disc_gate_menu(m, NULL, 0u, i); }
+        return 1;
+    }
+#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER
+    case 17: return disc_gate_menu(m, NULL, 0u, MAP_MP_FIRST + (unsigned)m->mp_map);
+#endif
+    case 15: return disc_gate_menu(m, NULL, 0u, theatre_scenes[menu_theatre_pick].map);   /* DEBUG > TOOLS > PLAY SCENE */
+    case 16: {   /* RECORDINGS: the roll (no map) needs no disc */
+        const recording_t *row = &recordings[menu_recording_id(m, m->rec_row)];
+        return row->map == RECORDING_NO_MAP || disc_gate_menu(m, NULL, 0u, row->map);
+    }
+    case 19: { const char *path; unsigned disc; return !exec_hop_gate(&path, &disc) || disc_gate_menu(m, path, disc, 0u); }
+    }
+    return 1;
+}
+#endif
 /* outpost_story.bin (54 KB) is resident only while STORY, CONTRACTS or the BRIEFING is on screen: the briefing lines are read from it. story_release before any level starts.
  * #344: in another language its translation (lang_story_load, the same image and size) stands in, English when the disc has none. */
 static void *story_data;
@@ -597,6 +655,9 @@ int main(int argc, char **argv) {
         const int hop_row = menu_main_row_of(hop_rec_take((volatile uint32_t *)HOP_REC_ADDR));   /* -1: none, a cold boot */
         if (hop_row >= 0) { menu.page = PAGE_MAIN; menu.main_row = hop_row; menu_update(&menu, INPUT_ACCEPT, 0); }
     }
+#if defined(DCE_DISC_GATE) && DCE_DISC_GATE
+    menu_disc_gate = disc_gate_join;   /* the browser's JOIN asks through it (menu.c mp_browser_join) */
+#endif
     for (;;) {
         MTP_BEGIN(menu.page);
         int have_input = 0;
@@ -657,6 +718,9 @@ int main(int argc, char **argv) {
         profile_flush();   /* a write whose corner no page drew (it can only be armed by a page change) never holds the menu: it runs now */
         MTP_OUTER(MTP_SCENE);
         MTP_REPORT(menu.page, menu.launch_level);
+#if defined(DCE_DISC_GATE) && DCE_DISC_GATE
+        if (menu.launch_level && !disc_gate_launch(&menu, menu.launch_level)) { menu.launch_level = 0; continue; }   /* DISC GATE: B on the pop-up, the page as it was */
+#endif
         if (menu.launch_level) {
             int action=menu.launch_level;menu.launch_level=0;
             pvr_wait_ready();

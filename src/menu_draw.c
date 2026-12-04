@@ -4960,6 +4960,9 @@ static void mp_fail_popup(const mw_sink_t *s, const char *text, int kind) {
 #endif
 void menu_draw_load_error(const mw_sink_t *s, const char *text, int kind) {   /* kind MENU_POP_*: HOP = F15.exec's hop pop-up, no title, B BACK (Gouache 11-04) */
     if (!text || !text[0]) return;
+#if defined(DCE_DISC_GATE) && DCE_DISC_GATE
+    if (kind == MENU_POP_DISC) kind = MENU_POP_HOP;   /* DISC GATE: the hop's card, no title, B BACK */
+#endif
     const mw_sink_t lang_sink = mw_lang_sink(s);   /* lang.h: English, the sink itself */
     s = &lang_sink;
     mw_layer(s, 1);   /* the dim and the card over the page's letters */

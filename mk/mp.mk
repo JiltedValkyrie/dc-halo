@@ -220,6 +220,10 @@ $(filter build/mp/opence_%.o,$(MP_ONLY_OBJS)): $(MP_SERIAL_STAMP)
 # F15.exec PARITYTEST switch (src/exec_hop.c): a PARITYTEST MP image takes the way back's prompt path on a single image too
 build/mp/exec_hop.o: $(MP_SERIAL_STAMP)
 build/mp/exec_hop.o: EXTRA_CFLAGS += -DMP_EXEC_FORCE_SWAP=$(MP_SERIAL_VERBOSE)
+# DISC GATE for the MP ELF (the Makefile has the note): the same switch and stamp, plus the browser's JOIN (menu.o) and the lobby's data check
+MP_DISC_GATE_OBJS = build/mp/main.o build/mp/disc_prompt.o build/mp/menu.o build/mp/menu_draw.o build/mp/exec_hop.o build/mp/opence_lobby.o
+$(MP_DISC_GATE_OBJS): $(DISC_GATE_STAMP)
+$(MP_DISC_GATE_OBJS): EXTRA_CFLAGS += $(if $(filter 1,$(DISC_GATE)),-DDCE_DISC_GATE=1,)
 # CINE_SHAKE_OFF for the MP ELF's level.o (Makefile has the note): the same rule on the MP ELF's own SERIAL_VERBOSE, its own stamp
 CINE_SHAKE_OFF ?= 0
 MP_CINE_SHAKE_OFF_NOW = $(if $(filter 1,$(MP_SERIAL_VERBOSE)),$(if $(filter 1,$(CINE_SHAKE_OFF)),1,0),0)
