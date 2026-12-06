@@ -1,0 +1,18 @@
+{
+ "bsp": {},
+ "models": {
+  "scenery/c_field_generator": {
+   "enabled": true
+  },
+  "scenery/tree_pine_snow": {
+   "enabled": true
+  },
+  "scenery/tree_pine_snowsmall": {
+   "enabled": true
+  },
+  "vehicles/c_gun_turret": {
+   "enabled": true
+  }
+ },
+ "textures": {}
+}

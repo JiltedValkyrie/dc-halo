@@ -1,0 +1,12 @@
+{
+ "bsp": {},
+ "models": {
+  "scenery/c_field_generator": {
+   "enabled": true
+  },
+  "vehicles/c_gun_turret": {
+   "enabled": true
+  }
+ },
+ "textures": {}
+}

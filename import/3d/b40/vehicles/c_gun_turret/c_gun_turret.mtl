@@ -1,0 +1,12 @@
+newmtl beam_tendril
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/shield_noise_1094.png
+
+newmtl gun_turret_base
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/gun_turret_base_2507.png
+
+newmtl gun_turret_weapon
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/gun_turret_weapon_2510.png
+

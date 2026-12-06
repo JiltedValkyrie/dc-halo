@@ -2005,10 +2005,6 @@
    "tr": "КОЛЬЦЕ, ПО ЗАПИСЯМ, КОТОРЫМИ"
   },
   {
-   "text": "ANTI-ALIASING",
-   "tr": "СГЛАЖИВАНИЕ"
-  },
-  {
    "text": "AR AMMO",
    "tr": "ПАТРОНЫ ВИНТОВКИ"
   },
@@ -2595,10 +2591,6 @@
   {
    "text": "BRIEFING",
    "tr": "БРИФИНГ"
-  },
-  {
-   "text": "BRIGHTNESS",
-   "tr": "ЯРКОСТЬ"
   },
   {
    "text": "BROWN",
@@ -3244,10 +3236,6 @@
   {
    "text": "CONTRACTS",
    "tr": "КОНТРАКТЫ"
-  },
-  {
-   "text": "CONTRAST",
-   "tr": "КОНТРАСТ"
   },
   {
    "text": "CONTROL ROOM APPROACH",
@@ -4384,10 +4372,6 @@
   {
    "text": "Dark glass, one ice-blue line.",
    "tr": "Тёмное стекло и одна ледяно-голубая линия."
-  },
-  {
-   "text": "Darker corners of the picture.",
-   "tr": "Затемнённые углы картинки."
   },
   {
    "text": "Dead on.",
@@ -5642,10 +5626,6 @@
    "tr": "Мелкие детали брони. ВЫКЛ: гладкая."
   },
   {
-   "text": "Fine film grain over the picture.",
-   "tr": "Мелкое плёночное зерно поверх картинки."
-  },
-  {
    "text": "Fine shooting.",
    "tr": "Отличная стрельба."
   },
@@ -5988,10 +5968,6 @@
   {
    "text": "GOODBYE",
    "tr": "ПОКА"
-  },
-  {
-   "text": "GRAIN",
-   "tr": "ЗЕРНО"
   },
   {
    "text": "GRAV LIFT FIELD",
@@ -6938,10 +6914,6 @@
    "tr": "Как считается счёт команды."
   },
   {
-   "text": "How far light and dark are apart, 0 to 100. 50 adds nothing.",
-   "tr": "Разница между светом и тенью, от 0 до 100. 50 ничего не меняет."
-  },
-  {
    "text": "How far shine reaches. Further when zoomed.",
    "tr": "Как далеко виден блеск. При зуме — дальше."
   },
@@ -6956,10 +6928,6 @@
   {
    "text": "How hard the pad shakes.",
    "tr": "Сила вибрации геймпада."
-  },
-  {
-   "text": "How light the picture is, 0 to 100. 50 adds nothing.",
-   "tr": "Насколько светлая картинка, от 0 до 100. 50 ничего не меняет."
   },
   {
    "text": "How loud the music is.",
@@ -9542,10 +9510,6 @@
    "tr": "Нет гудка. Проверьте телефонный кабель."
   },
   {
-   "text": "No edge smoothing.",
-   "tr": "Без сглаживания краёв."
-  },
-  {
    "text": "No fancy stuff, just shoot.",
    "tr": "Без фокусов, просто стреляйте."
   },
@@ -10014,10 +9978,6 @@
    "tr": "Конечно!"
   },
   {
-   "text": "Off at 768x480.",
-   "tr": "При 768x480 выключено."
-  },
-  {
    "text": "Off in a match.",
    "tr": "В матче выключено."
   },
@@ -10028,10 +9988,6 @@
   {
    "text": "Off the vehicle.",
    "tr": "Из машины."
-  },
-  {
-   "text": "Off with AERIALS. Next load.",
-   "tr": "С АНТЕННОЙ выключено. При следующей загрузке."
   },
   {
    "text": "Off: everyone dies a lot faster.",
@@ -12923,10 +12879,6 @@
    "tr": "Ровно едем, ровно стреляем!"
   },
   {
-   "text": "Smooths edges, HUD too. Next load.",
-   "tr": "Сглаживает края, и HUD тоже. При следующей загрузке."
-  },
-  {
    "text": "So I ran, and shot, and kept",
    "tr": "Так что я бегал, стрелял и почти"
   },
@@ -15625,10 +15577,6 @@
   {
    "text": "VIDEO",
    "tr": "ВИДЕО"
-  },
-  {
-   "text": "VIGNETTE",
-   "tr": "ВИНЬЕТКА"
   },
   {
    "text": "VMU %c%u",

@@ -1474,10 +1474,6 @@
    "tr": "ΑΛΛΟ ΔΑΚΤΥΛΙΟ, ΑΠΟ ΑΡΧΕΙΑ ΠΟΥ ΕΧΟΥΝ ΟΙ"
   },
   {
-   "text": "ANTI-ALIASING",
-   "tr": "ANTI-ALIASING"
-  },
-  {
    "text": "AR AMMO",
    "tr": "ΠΥΡΟΜΑΧΙΚΑ AR"
   },
@@ -2080,10 +2076,6 @@
   {
    "text": "BRIGAND",
    "tr": "BRIGAND"
-  },
-  {
-   "text": "BRIGHTNESS",
-   "tr": "ΦΩΤΕΙΝΟΤΗΤΑ"
   },
   {
    "text": "BROWN",
@@ -2728,10 +2720,6 @@
   {
    "text": "CONTRACTS",
    "tr": "ΣΥΜΒΟΛΑΙΑ"
-  },
-  {
-   "text": "CONTRAST",
-   "tr": "ΑΝΤΙΘΕΣΗ"
   },
   {
    "text": "CONTROL ROOM APPROACH",
@@ -3824,10 +3812,6 @@
   {
    "text": "Dark glass, one ice-blue line.",
    "tr": "Σκούρο γυαλί, μία παγωμένη μπλε γραμμή."
-  },
-  {
-   "text": "Darker corners of the picture.",
-   "tr": "Πιο σκούρες γωνίες στην εικόνα."
   },
   {
    "text": "Dead Light",
@@ -5010,10 +4994,6 @@
    "tr": "Λεπτομέρεια στην πανοπλία. OFF: απλή."
   },
   {
-   "text": "Fine film grain over the picture.",
-   "tr": "Λεπτός κόκκος φιλμ πάνω στην εικόνα."
-  },
-  {
    "text": "Fine shooting.",
    "tr": "Ωραία βολή."
   },
@@ -5348,10 +5328,6 @@
   {
    "text": "GOODBYE",
    "tr": "ΑΝΤΙΟ"
-  },
-  {
-   "text": "GRAIN",
-   "tr": "ΚΟΚΚΟΣ"
   },
   {
    "text": "GRAV LIFT FIELD",
@@ -6298,10 +6274,6 @@
    "tr": "Πώς μετράται το σκορ μιας ομάδας."
   },
   {
-   "text": "How far light and dark are apart, 0 to 100. 50 adds nothing.",
-   "tr": "Πόσο απέχουν το φως και το σκοτάδι, 0 έως 100. Το 50 δεν προσθέτει τίποτα."
-  },
-  {
    "text": "How far shine reaches. Further when zoomed.",
    "tr": "Πόσο φτάνει η λάμψη. Πιο μακριά με ζουμ."
   },
@@ -6316,10 +6288,6 @@
   {
    "text": "How hard the pad shakes.",
    "tr": "Πόσο δυνατά κουνιέται το χειριστήριο."
-  },
-  {
-   "text": "How light the picture is, 0 to 100. 50 adds nothing.",
-   "tr": "Πόσο φωτεινή είναι η εικόνα, 0 έως 100. Το 50 δεν προσθέτει τίποτα."
   },
   {
    "text": "How loud the music is.",
@@ -8894,10 +8862,6 @@
    "tr": "Δεν υπάρχει ήχος κλήσης. Έλεγξε το καλώδιο τηλεφώνου."
   },
   {
-   "text": "No edge smoothing.",
-   "tr": "Χωρίς εξομάλυνση ακμών."
-  },
-  {
    "text": "No fancy stuff, just shoot.",
    "tr": "Χωρίς φανταχτερά, απλά πυροβόλα."
   },
@@ -9370,10 +9334,6 @@
    "tr": "Φυσικά!"
   },
   {
-   "text": "Off at 768x480.",
-   "tr": "Απενεργοποιημένο στα 768x480."
-  },
-  {
    "text": "Off in a match.",
    "tr": "Απενεργοποιημένο σε αγώνα."
   },
@@ -9384,10 +9344,6 @@
   {
    "text": "Off the vehicle.",
    "tr": "Εκτός οχήματος."
-  },
-  {
-   "text": "Off with AERIALS. Next load.",
-   "tr": "Απενεργοποιημένο με AERIALS. Στην επόμενη φόρτωση."
   },
   {
    "text": "Off: everyone dies a lot faster.",
@@ -12115,10 +12071,6 @@
    "tr": "Ομαλή οδήγηση, ομαλή βολή!"
   },
   {
-   "text": "Smooths edges, HUD too. Next load.",
-   "tr": "Εξομαλύνει τις άκρες, και το HUD. Στην επόμενη φόρτωση."
-  },
-  {
    "text": "So I ran, and shot, and kept",
    "tr": "Έτσι έτρεξα, πυροβόλησα και συνέχισα"
   },
@@ -14753,10 +14705,6 @@
   {
    "text": "VIDEO",
    "tr": "ΕΙΚΟΝΑ"
-  },
-  {
-   "text": "VIGNETTE",
-   "tr": "ΣΚΙΑΣΗ ΓΩΝΙΩΝ"
   },
   {
    "text": "VMU %c%u",

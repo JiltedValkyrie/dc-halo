@@ -1,0 +1,12 @@
+newmtl generator_engine
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/c_field_generator_100.png
+
+newmtl generator_shell
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/c_field_generator_100.png
+
+newmtl generator_shield
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/shield_noise_106.png
+

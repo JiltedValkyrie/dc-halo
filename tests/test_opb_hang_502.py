@@ -13,8 +13,8 @@ class OpbHang502(unittest.TestCase):
 
     def test_overflow_block_mp_aa_only(self):
         level = (ROOT / "src/level.c").read_text(encoding="utf-8")
-        self.assertIn("if (mp_mode && screen_fsaa) p.opb_overflow_count = 7;", level)
-        self.assertEqual(level.count(".opb_overflow_count = 6,"), 2)   # campaign and 1x setups unchanged
+        self.assertNotIn("opb_overflow_count = 7", level)   # AA 2X removed (her order 2026-12-05): no AA bins, no extra block
+        self.assertEqual(level.count(".opb_overflow_count = 6,"), 1)   # level_pvr only (level_pvr_fsaa gone)
 
     def test_host_guests_silent_row(self):
         play = (ROOT / "src/net_play.h").read_text(encoding="utf-8")

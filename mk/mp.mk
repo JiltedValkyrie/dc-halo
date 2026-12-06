@@ -16,7 +16,7 @@
 
 MP_NAME      = halo-dce-mp
 MP_TARGET    = $(DC_OUT)/$(MP_NAME).elf
-MP_OBJS      = $(filter-out build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_shafts.o build/mp/sh4der_lens.o build/mp/pvr_fx.o build/mp/ocean_water.o,$(patsubst build/%,build/mp/%,$(OBJS)))   # #303: the SH4DER-PVR rows are the campaign ELF's (a match has no DEBUG rows); ocean_water.o: the campaign OCEAN flag (Makefile CAMPAIGN_OCEAN) never reaches the match ELF, mp.mk OCEAN_GALLERY adds its own
+MP_OBJS      = $(filter-out build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_shafts.o build/mp/pvr_fx.o build/mp/ocean_water.o,$(patsubst build/%,build/mp/%,$(OBJS)))   # #303: the SH4DER-PVR rows are the campaign ELF's (a match has no DEBUG rows); ocean_water.o: the campaign OCEAN flag (Makefile CAMPAIGN_OCEAN) never reaches the match ELF, mp.mk OCEAN_GALLERY adds its own
 MP_COLD_OBJS = $(patsubst build/%,build/mp/%,$(COLD_OBJS))
 MP_FLAGS     = -DDCE_MULTIPLAYER=1   # TORCH_BUMP is 0 here by src/pvr_fx.h (F-MP-TORCHBUMP-BUILD: the muzzle normal-map code is campaign only; a match draws no torch normal map)
 # Experimental, direct native client. Requires both compile-time and menu opt-in.
@@ -200,8 +200,11 @@ build/mp/bipmove.o: EXTRA_CFLAGS += -DDEV_OVERLAYS=$(MP_DEV_OVERLAYS)
 build/mp/bipmove.o: $(MP_SERIAL_STAMP)
 $(MP_SERIAL_STAMP): FORCE
 	@mkdir -p build/mp
-	@echo "$(MP_SERIAL_VERBOSE) $(MP_DEV_OVERLAYS)" > $@.tmp
+	@echo "$(MP_SERIAL_VERBOSE) $(MP_DEV_OVERLAYS) $(SERIAL_BOOT)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
+# F-SERIAL-OFF: the match ELF boots with the same SERIAL_BOOT (Makefile: tester name 1 ERRORS, PARITYTEST / unnumbered 0 OFF)
+build/mp/main.o build/mp/serial_out.o build/mp/level.o build/mp/menu.o build/mp/menu_draw.o: EXTRA_CFLAGS += -DSERIAL_BOOT=$(SERIAL_BOOT)
+build/mp/main.o build/mp/serial_out.o: $(MP_SERIAL_STAMP)
 # campaign.o / map.o: the a10 HATCH start point rows (#121), as the Makefile's list
 build/mp/level.o build/mp/crt_filter.o build/mp/sfx.o build/mp/vehsound.o build/mp/menu_draw.o build/mp/menu.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o build/mp/loading.o build/mp/campaign.o build/mp/map.o build/mp/hud.o build/mp/menu_sink_hud.o: $(MP_SERIAL_STAMP)
 build/mp/level.o build/mp/crt_filter.o build/mp/sfx.o build/mp/vehsound.o build/mp/menu_draw.o build/mp/menu.o build/mp/menu_net.o build/mp/collision.o build/mp/objcoll.o build/mp/devices.o build/mp/mp_data_kos.o build/mp/alloc_tag.o build/mp/loading.o build/mp/campaign.o build/mp/map.o build/mp/hud.o build/mp/menu_sink_hud.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(MP_SERIAL_VERBOSE)

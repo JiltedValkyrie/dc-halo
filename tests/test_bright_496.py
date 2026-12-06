@@ -23,11 +23,9 @@ class FxCalm(unittest.TestCase):
         self.assertEqual(const("FX_FADE_S"), 1.0)
         self.assertEqual(const("FX_ROWS"), 40)
 
-    def test_vignette_eases_in_with_the_glow(self):
-        self.assertIn("static void vig_pvr_draw(float fade) {", FX)
-        self.assertIn("col[i] = fade < 1.0f ? vig_fade_argb(vig_pvr_argb[i], fade) : vig_pvr_argb[i];", FX)   # fade 1: the stored colours, byte for byte as before
-        self.assertIn("if (vig_pvr_set) vig_pvr_draw(fade); }", FX)
-        self.assertIn("if (row_grain && lens_ok && fade_f >= 1.0f) sh4der_lens_grain(lens_frame++, w, h);", FX)
+    def test_vignette_and_grain_gone(self):   # #511 (her order 2026-12-05): no vignette mesh, no grain
+        for gone in ("vig_pvr_draw", "sh4der_lens_grain", "row_grain", "lens_ok"):
+            self.assertNotIn(gone, FX)
 
     def test_wake_not_timer(self):   # her order 2026-12-03: "get rid of that retry thing": a pending part asks on a wake, never on a clock
         header = (ROOT / "src" / "pvr_fx.h").read_text(encoding="utf-8", errors="replace")
@@ -37,8 +35,8 @@ class FxCalm(unittest.TestCase):
         self.assertIn("void sh4der_fx_wake(void) { fx_wake = 1; }", FX)
         self.assertIn("    fx_wake = 0;   /* every pending part has asked once for this state */", FX)   # after the three want_ calls
         draw = FX[FX.index("void sh4der_fx_draw("):]
-        self.assertLess(draw.index("want_lens(row_vig, row_grain);"), draw.index("fx_wake = 0;"))
-        for source in ("void sh4der_fx_set(int bloom", "void sh4der_fx_set_lens(", "void sh4der_fx_forget(void) {"):
+        self.assertNotIn("want_lens", draw)   # #511
+        for source in ("void sh4der_fx_set(int bloom", "void sh4der_fx_forget(void) {"):
             at = FX.index(source)
             self.assertIn("fx_wake = 1;", FX[at:FX.index(chr(10) + "}", at) if source.endswith("{") else at + 700])   # a row change, a load
         self.assertIn("#if PVR_FX_SUBSET" + chr(10) + "        if (!loading_textures) sh4der_fx_wake();", level)   # a lazy texture landed or failed in play
@@ -61,12 +59,12 @@ class FxCalm(unittest.TestCase):
 
     def test_rows(self):   # Lead 2026-12-03: every evidence row is PARITYTEST only (SERIAL_VERBOSE here, SERIAL_VERBOSE in level.c): a release image keeps its rows byte for byte, campaign +0
         self.assertIn('printf("BRIGHT fx id %u last %u gl %.2f fade %.2f light %u blk %u read %lu us at %lu ms\\n"', FX)
-        for gated in ("static uint8_t fx_rows;", "fx_rows = (uint8_t)FX_ROWS;", "if (fx_rows) { fx_rows--;", 'printf("SH4DER FX: VIGNETTE on, at %lu ms\\n"'):
+        for gated in ("static uint8_t fx_rows;", "fx_rows = (uint8_t)FX_ROWS;", "if (fx_rows) { fx_rows--;"):
             at = FX.index(gated)
             self.assertIn("#if SERIAL_VERBOSE", FX[max(0, at - 160):at], gated)   # inside the PARITYTEST block
         self.assertIn("#if SERIAL_VERBOSE", FX[:FX.index("#define FX_AT_FMT")])
         self.assertIn('#define FX_AT_FMT ""' + chr(10) + "#define FX_AT_ARG" + chr(10) + "#endif", FX)   # a release image: the old rows' text, no new argument
-        for row in ("BLOOM / RAYS on", "SH4FTS on", "GRAIN on", "warm-up over"):
+        for row in ("BLOOM / RAYS on", "SH4FTS on", "warm-up over"):
             self.assertRegex(FX, r'"SH4DER FX: ' + row + r'[^"]*" FX_AT_FMT "\\n"')
         self.assertNotIn('"BRIGHT', TIER)   # not a verbose or flood prefix: a PARITYTEST log shows them without SERIAL LOG FULL
         level = (ROOT / "src" / "level.c").read_text(encoding="utf-8", errors="replace").replace(chr(13) + chr(10), chr(10))

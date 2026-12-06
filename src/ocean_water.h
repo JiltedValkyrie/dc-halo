@@ -100,6 +100,7 @@ typedef struct ocean_params {
     float ripple_dir;        /* RIPPLE DIRECTION, degrees: where the ripples travel to */
     float mesh_width;        /* MESH WIDTH: the grid's width over the frame's at each row (1.12 = 12 % over; a30 starts wider, 1.6) */
     const ocean_shore_t *shore;   /* the shore field, NULL: open sea everywhere */
+    int flat;                /* #515 (her order, a30 only): 1 a flat sheet: no wave, swell, ripple or shore sum, the normal straight up; the reflection, Fresnel, glint and body as before. 0 the waves */
 } ocean_params_t;
 
 void ocean_params_default(ocean_params_t *p);

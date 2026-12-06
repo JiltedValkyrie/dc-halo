@@ -1,0 +1,27 @@
+{
+ "bsp": {},
+ "models": {
+  "scenery/c_field_generator": {
+   "enabled": true
+  },
+  "scenery/c_uplink": {
+   "enabled": true
+  },
+  "scenery/shrub_large": {
+   "enabled": true
+  },
+  "scenery/tree_leafy": {
+   "enabled": true
+  },
+  "scenery/tree_leafy_doublewide": {
+   "enabled": true
+  },
+  "scenery/tree_leafy_medium": {
+   "enabled": true
+  },
+  "scenery/tree_leafydense_doublewide": {
+   "enabled": true
+  }
+ },
+ "textures": {}
+}

@@ -74,8 +74,6 @@ static const row_cost_t table[] = {
      * VIGNETTE one mesh of quads, GRAIN the 8 KB tile and one full-screen quad. VRAM 1 = under 20 KB (the 8 KB matcap is 1 too); AICA 0. */
     { VROW_BLOOM_ON, 2, "F-EFFECTS-CAMERA-LIGHTING: 17 KB glow map, box passes; an estimate", { { 0, 0, 0 }, { 1, 2, 1 } } },
     { VROW_GODRAYS_ON, 2, "F-EFFECTS-CAMERA-LIGHTING: ray copies and the frame read; an estimate", { { 0, 0, 0 }, { 1, 2, 0 } } },
-    { VROW_FX_VIG, 2, "F-EFFECTS-CAMERA-LIGHTING: one mesh of quads; an estimate", { { 0, 0, 0 }, { 0, 1, 0 } } },
-    { VROW_FX_GRAIN, 2, "F-EFFECTS-CAMERA-LIGHTING: 8 KB tile, one full-screen quad; an estimate", { { 0, 0, 0 }, { 0, 1, 1 } } },
     /* DIFFRACTION (her spec 2026-11-20): the SH4FTS pass at 0.65 with GODRAYS on: its 16 KB shade map and one more pass over the frame. An estimate, none measured.
      * (her spec 2026-11-20: the SH4FTS map is counted here only, not in the GODRAYS row). */
     { VROW_DIFFRACTION, 2, "F-EFFECTS-CAMERA-LIGHTING: SH4FTS 16 KB shade map, one pass; an estimate", { { 0, 0, 0 }, { 0, 1, 1 } } },
@@ -138,8 +136,6 @@ int video_cost_of(const video_t *v, video_row_id_t row, video_cost_t *cost) {
 #if PVR_FX_SUBSET
         case VROW_BLOOM_ON: value = v->fx_bloom_on == 1; break;   /* -1 (a save without it) is settled by settings_unpack before any row is drawn */
         case VROW_GODRAYS_ON: value = v->fx_rays_on == 1; break;
-        case VROW_FX_VIG: value = v->fx_vig != 0; break;
-        case VROW_FX_GRAIN: value = v->fx_grain != 0; break;
         case VROW_DIFFRACTION: value = v->fx_rays_on == 1 && v->fx_diffraction == 1; break;   /* her spec 2026-11-20: only with GODRAYS */
         case VROW_NORMAL_MAPS: value = v->fx_normal == 1; break;
 #endif

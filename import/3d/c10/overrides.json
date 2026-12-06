@@ -1,0 +1,15 @@
+{
+ "bsp": {},
+ "models": {
+  "devices/door_small_bashed": {
+   "enabled": true
+  },
+  "scenery/c_field_generator": {
+   "enabled": true
+  },
+  "vehicles/c_gun_turret": {
+   "enabled": true
+  }
+ },
+ "textures": {}
+}

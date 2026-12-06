@@ -1,0 +1,8 @@
+newmtl whitebark_leaves
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/whitebark_leaves_2682.png
+
+newmtl whitebark_trunk
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/whitebark_trunk_2680.png
+

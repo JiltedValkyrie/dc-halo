@@ -126,6 +126,7 @@ void ocean_params_default(ocean_params_t *p) {
     p->ripple_dir = 90.0f;
     p->mesh_width = 1.12f;
     p->shore = NULL;
+    p->flat = 0;
 }
 
 int ocean_shore_begin(ocean_shore_t *s, uint8_t *buf, const float lo[2], const float hi[2]) {
@@ -290,6 +291,7 @@ float ocean_water_height(const ocean_sky_t *sky, const ocean_params_t *p, float 
     const float xm = x_wu * OCEAN_WU_M, ym = y_wu * OCEAN_WU_M;
     const float gain = ocean_shore_gain(p, ocean_shore_m(p->shore, x_wu, y_wu));
     unsigned i;
+    if (p->flat) return sky->sea_z;   /* #515: the flat sheet the mesh draws */
     for (i = 0; i < 7; ++i) {   /* the same wave setup as ocean_water_build_p: the splash lands on the surface the mesh draws */
         waves[i] = ocean_waves[i];
         waves[i].amplitude *= scale; waves[i].wavelength *= scale; waves[i].speed *= slow * (waves[i].ripple ? p->ripple_speed : 1.0f);
@@ -325,12 +327,14 @@ unsigned ocean_water_build_p(const ocean_sky_t *sky, const ocean_view_t *view, c
         sh4der_sss_init(&sss, sky->sun_rgb, absorb, 0.25f, 0.0f, 0.0f);
         sss_ready = 1;
     }
-    for (x = 0; x < 7; ++x) {
-        waves[x] = ocean_waves[x];
-        waves[x].amplitude *= scale; waves[x].wavelength *= scale; waves[x].speed *= slow * (waves[x].ripple ? p->ripple_speed : 1.0f);
+    if (!p->flat) {   /* #515 flat: no wave set at all */
+        for (x = 0; x < 7; ++x) {
+            waves[x] = ocean_waves[x];
+            waves[x].amplitude *= scale; waves[x].wavelength *= scale; waves[x].speed *= slow * (waves[x].ripple ? p->ripple_speed : 1.0f);
+        }
+        ocean_turn(waves, 7, 0, p->wave_dir);
+        ocean_turn(waves, 7, 1, p->ripple_dir);
     }
-    ocean_turn(waves, 7, 0, p->wave_dir);
-    ocean_turn(waves, 7, 1, p->ripple_dir);
     sh4der_sincos_(p->horizon_lift * (3.14159265f / 180.0f), &lift_s, &lift_c);
     sh4der_sincos_(view->pitch_down, &sp, &cp);
     for (z = 0; z <= rows; ++z) rows_m[z] = ocean_row(e, z, rows);
@@ -347,12 +351,13 @@ unsigned ocean_water_build_p(const ocean_sky_t *sky, const ocean_view_t *view, c
             const float side = sh4der_fma_(ocean_uf(x) * 2.0f * shz_invf(ocean_uf(cols)), half, -half);
             const float px = sh4der_fma_(side, rx, sh4der_fma_(f, fx, ex)), py = sh4der_fma_(side, ry, sh4der_fma_(f, fy, ey));   /* metres, world */
             const float step = row_step > col_step ? row_step : col_step;
-            const float gain = ocean_shore_gain(p, ocean_shore_m(p->shore, px * (1.0f / OCEAN_WU_M), py * (1.0f / OCEAN_WU_M)));   /* the field takes wu, gives metres; no field: 255 m, the open sea */
-            const sh4der_water_surface_t surf = sh4der_water_sample(waves, 7, px, py, view->time, step, p->swell * gain, p->ripple * gain);
+            const float gain = p->flat ? 0.0f : ocean_shore_gain(p, ocean_shore_m(p->shore, px * (1.0f / OCEAN_WU_M), py * (1.0f / OCEAN_WU_M)));   /* the field takes wu, gives metres; no field: 255 m, the open sea */
+            const sh4der_water_surface_t flat0 = {0.0f, 0.0f, 0.0f};
+            const sh4der_water_surface_t surf = p->flat ? flat0 : sh4der_water_sample(waves, 7, px, py, view->time, step, p->swell * gain, p->ripple * gain);   /* #515 flat: no wave sum, no shore lookup */
             float n[3], vw[3], r[3], trans[3], rgb[3];
             float ndv, fresnel, weight, crest, light, base, flat, lobe;
             ocean_vertex_t *o = &out[z * (cols + 1) + x];
-            sh4der_water_normal(surf, n);
+            if (p->flat) { n[0] = 0.0f; n[1] = 1.0f; n[2] = 0.0f; } else sh4der_water_normal(surf, n);
             vw[0] = ex - px; vw[1] = e - surf.height; vw[2] = ey - py; sh4der_norm3_(vw);
             ndv = sh4der_sat_(sh4der_dot3_(n, vw));
             fresnel = sh4der_fma_(0.9796f, shz_powf(1.0f - ndv, p->fresnel_power), 0.0204f);   /* Schlick's form with the exponent free (5 = sh4der_water_fresnel) */

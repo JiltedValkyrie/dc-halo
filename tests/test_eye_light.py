@@ -64,7 +64,7 @@ class CampaignOnly(unittest.TestCase):
         mp_block = menu[menu.index("#if defined(DCE_MULTIPLAYER) && DCE_MULTIPLAYER\n/* The MULTIPLAYER ELF"):]
         mp_block = mp_block[:mp_block.index("#else")]
         self.assertNotIn("VROW_EYE_ADAPT", mp_block)
-        self.assertIn("VROW_CONTRAST PVR_FX_CAMERA_ROWS },", menu)   # CAMERA since her spec 2026-11-12 (was EFFECTS' last row)
+        self.assertIn("{ VROW_CAMPAIGN_FOV PVR_FX_CAMERA_ROWS },", menu)   # CAMERA since her spec 2026-11-12 (was EFFECTS' last row); #510: BRIGHTNESS / CONTRAST gone
 
 
 class Halos217(unittest.TestCase):

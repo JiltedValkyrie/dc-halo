@@ -2018,10 +2018,6 @@
    "tr": "UN AUTRE HALO, D'APRÈS LES REGISTRES DE NOTRE"
   },
   {
-   "text": "ANTI-ALIASING",
-   "tr": "ANTI-ALIASING"
-  },
-  {
    "text": "AR AMMO",
    "tr": "MUN. AR"
   },
@@ -2628,10 +2624,6 @@
   {
    "text": "BRIGAND",
    "tr": "BRIGAND"
-  },
-  {
-   "text": "BRIGHTNESS",
-   "tr": "LUMINOSITÉ"
   },
   {
    "text": "BROWN",
@@ -3288,10 +3280,6 @@
   {
    "text": "CONTRACTS",
    "tr": "CONTRATS"
-  },
-  {
-   "text": "CONTRAST",
-   "tr": "CONTRASTE"
   },
   {
    "text": "CONTROL ROOM APPROACH",
@@ -4436,10 +4424,6 @@
   {
    "text": "Dark glass, one ice-blue line.",
    "tr": "Verre sombre, une ligne bleu glacé."
-  },
-  {
-   "text": "Darker corners of the picture.",
-   "tr": "Coins de l'image plus sombres."
   },
   {
    "text": "Dead Light",
@@ -5718,10 +5702,6 @@
    "tr": "Détail fin sur l'armure. DÉSACTIVÉ : uni."
   },
   {
-   "text": "Fine film grain over the picture.",
-   "tr": "Grain de film fin sur l'image."
-  },
-  {
    "text": "Fine shooting.",
    "tr": "Beau tir."
   },
@@ -6068,10 +6048,6 @@
   {
    "text": "GOODBYE",
    "tr": "AU REVOIR"
-  },
-  {
-   "text": "GRAIN",
-   "tr": "GRAIN"
   },
   {
    "text": "GRAV LIFT FIELD",
@@ -7050,10 +7026,6 @@
    "tr": "Calcul du score d'équipe."
   },
   {
-   "text": "How far light and dark are apart, 0 to 100. 50 adds nothing.",
-   "tr": "Écart entre clair et sombre, 0 à 100. 50 ne change rien."
-  },
-  {
    "text": "How far shine reaches. Further when zoomed.",
    "tr": "Portée des reflets. Plus loin en zoom."
   },
@@ -7068,10 +7040,6 @@
   {
    "text": "How hard the pad shakes.",
    "tr": "Force de vibration de la manette."
-  },
-  {
-   "text": "How light the picture is, 0 to 100. 50 adds nothing.",
-   "tr": "Luminosité de l'image, 0 à 100. 50 ne change rien."
   },
   {
    "text": "How loud the music is.",
@@ -9706,10 +9674,6 @@
    "tr": "Pas de tonalité. Vérifiez le câble."
   },
   {
-   "text": "No edge smoothing.",
-   "tr": "Sans lissage des bords."
-  },
-  {
    "text": "No fancy stuff, just shoot.",
    "tr": "Pas de chichis, tire."
   },
@@ -10182,10 +10146,6 @@
    "tr": "Bien sûr !"
   },
   {
-   "text": "Off at 768x480.",
-   "tr": "Désactivé à 768x480."
-  },
-  {
    "text": "Off in a match.",
    "tr": "Désactivé en partie."
   },
@@ -10196,10 +10156,6 @@
   {
    "text": "Off the vehicle.",
    "tr": "Hors du véhicule."
-  },
-  {
-   "text": "Off with AERIALS. Next load.",
-   "tr": "Désactivé avec ANTENNES. Prochain chargement."
   },
   {
    "text": "Off: everyone dies a lot faster.",
@@ -13147,10 +13103,6 @@
    "tr": "Conduite douce, tir net !"
   },
   {
-   "text": "Smooths edges, HUD too. Next load.",
-   "tr": "Lisse les bords, HUD aussi. Prochain chargement."
-  },
-  {
    "text": "So I ran, and shot, and kept",
    "tr": "Alors j'ai couru, tiré, et continué"
   },
@@ -15865,10 +15817,6 @@
   {
    "text": "VIDEO",
    "tr": "VIDÉO"
-  },
-  {
-   "text": "VIGNETTE",
-   "tr": "VIGNETTE"
   },
   {
    "text": "VMU %c%u",

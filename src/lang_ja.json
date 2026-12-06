@@ -770,10 +770,6 @@
    "tr": "すでに分隊にいる: %s"
   },
   {
-   "text": "ANTI-ALIASING",
-   "tr": "アンチエイリアス"
-  },
-  {
    "text": "ARCHIVE",
    "tr": "アーカイブ"
   },
@@ -932,10 +928,6 @@
   {
    "text": "BRIEFING",
    "tr": "ブリーフィング"
-  },
-  {
-   "text": "BRIGHTNESS",
-   "tr": "明るさ"
   },
   {
    "text": "BROWN",
@@ -1192,10 +1184,6 @@
   {
    "text": "CONTRACTS",
    "tr": "契約"
-  },
-  {
-   "text": "CONTRAST",
-   "tr": "コントラスト"
   },
   {
    "text": "CONTROL SCHEME",
@@ -1550,10 +1538,6 @@
    "tr": "濃いガラス、アイスブルーの線が1本。"
   },
   {
-   "text": "Darker corners of the picture.",
-   "tr": "画面の隅を暗く。"
-  },
-  {
    "text": "Destroy the Pillar of Autumn.",
    "tr": "Pillar of Autumnを破壊する。"
   },
@@ -1906,10 +1890,6 @@
    "tr": "アーマーの細かい模様。OFFで無地。"
   },
   {
-   "text": "Fine film grain over the picture.",
-   "tr": "映像に細かいフィルムグレイン。"
-  },
-  {
    "text": "Fine surface detail on walls this close.",
    "tr": "この距離の壁に細かい質感。"
   },
@@ -2036,10 +2016,6 @@
   {
    "text": "GODRAYS",
    "tr": "ゴッドレイ"
-  },
-  {
-   "text": "GRAIN",
-   "tr": "グレイン"
   },
   {
    "text": "GRAVITY LIFT",
@@ -2222,10 +2198,6 @@
    "tr": "チームの得点の数え方。"
   },
   {
-   "text": "How far light and dark are apart, 0 to 100. 50 adds nothing.",
-   "tr": "明暗の差、0から100。50で変化なし。"
-  },
-  {
    "text": "How far shine reaches. Further when zoomed.",
    "tr": "反射の届く距離。ズーム中は遠くまで。"
   },
@@ -2240,10 +2212,6 @@
   {
    "text": "How hard the pad shakes.",
    "tr": "コントローラーの振動の強さ。"
-  },
-  {
-   "text": "How light the picture is, 0 to 100. 50 adds nothing.",
-   "tr": "映像の明るさ、0から100。50で変化なし。"
   },
   {
    "text": "How loud the music is.",
@@ -2942,10 +2910,6 @@
    "tr": "発信音がありません。電話線を確認。"
   },
   {
-   "text": "No edge smoothing.",
-   "tr": "エッジの平滑化なし。"
-  },
-  {
    "text": "No games are listed right now.",
    "tr": "今は一覧にゲームがありません。"
   },
@@ -3162,20 +3126,12 @@
    "tr": "Oddball"
   },
   {
-   "text": "Off at 768x480.",
-   "tr": "768x480 では OFF。"
-  },
-  {
    "text": "Off in a match.",
    "tr": "対戦中は OFF。"
   },
   {
    "text": "Off lets a dial-up match hold 4 players, on holds 2.",
    "tr": "OFFでダイヤルアップ対戦は4人、ONで2人。"
-  },
-  {
-   "text": "Off with AERIALS. Next load.",
-   "tr": "AERIALS を OFF。次の読み込みで反映。"
   },
   {
    "text": "Off: everyone dies a lot faster.",
@@ -4003,10 +3959,6 @@
    "tr": "テレポーターだけでつながる小さな研究室。"
   },
   {
-   "text": "Smooths edges, HUD too. Next load.",
-   "tr": "縁を滑らかにし、HUDも。次の読み込みで反映。"
-  },
-  {
    "text": "Sparks, smoke and marks at once, with shorter rocket trails.",
    "tr": "火花、煙、跡をまとめて表示し、ロケットの煙は短くする。"
   },
@@ -4625,10 +4577,6 @@
   {
    "text": "VIDEO",
    "tr": "ビデオ"
-  },
-  {
-   "text": "VIGNETTE",
-   "tr": "ビネット"
   },
   {
    "text": "VMU %c%u",

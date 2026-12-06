@@ -139,28 +139,34 @@ build/scene.o: EXTRA_CFLAGS += -DTITLE_PITCH_DEG=$(TITLE_PITCH)
 
 # SERIAL_VERBOSE (src/serial_tier.h, docs/BUILD.md): 1 the image sends every serial row, 0 the QUIET rows only. A PARITYTEST image (its CDI_OUT name) is 1, make argument or environment overrides. The stamp rebuilds these objects whenever the value changes (collision.o and objcoll.o carry only the verbose collision observer, F-FRAMETIME-CATCHUP phase 2; their release code is unchanged; devices.o only the ELEV rows, #36; campaign.o and map.o only the a10 HATCH start point, #121; hud.o and menu_sink_hud.o only the VRAM CHECK owners, #263).
 SERIAL_VERBOSE ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)
+# SERIAL_BOOT (F-SERIAL-OFF, her order 2026-12-05, Lead ruling; src/serial_out.h): the boot tier of the serial log, from the name. A numbered TESTER / release name 1 ERRORS (errors and one-line
+# summaries: the review gate's UPFAIL / Texture upload failed / SFX NOT loaded rows stay); a PARITYTEST or unnumbered name 0 OFF (no cable detect, 87 us a byte on hardware). 2 FULL, 3 FLOOD
+# (PARITYTEST only): a Flycast / Parity run, `make disc SERIAL_BOOT=2`. A dev image's DEBUG > SERIAL LOG changes it for the session.
+SERIAL_BOOT ?= $(if $(findstring PARITYTEST,$(CDI_OUT)),0,$(if $(filter halo-dce-v%,$(notdir $(CDI_OUT))),1,0))
 SERIAL_STAMP = build/serial_verbose_stamp.txt
 # #303 SH4DER-PVR effects of DEBUG > SH4DER and LENS: compiled and linked ONLY into a PARITYTEST / dev campaign image (PVR_FX, default = SERIAL_VERBOSE; Lead's ruling 2026-11-11, Parity's memory line):
 # a release / TESTER image and the match ELF get no object, no hook, no menu row and no video_t field (src/pvr_fx.h PVR_FX_LIVE).
-# Two tiers (her 2026-11-12 spec, #132 / #303; src/pvr_fx.h): PVR_FX 2 = the RELEASE subset (the player's BLOOM, GODRAYS, VIGNETTE, GRAIN, SH4FTS: frame read, glow, shafts, lens objects),
+# Two tiers (her 2026-11-12 spec, #132 / #303; src/pvr_fx.h): PVR_FX 2 = the RELEASE subset (the player's BLOOM, GODRAYS, SH4FTS: frame read, glow, shafts; VIGNETTE and GRAIN removed #511),
 # PVR_FX 1 = the dev tier on a PARITYTEST image (the subset plus the DEBUG tabs; CA, TAA, FOCUS, AO, VISOR removed 2026-12-02). The match ELF never gets either (mk/mp.mk filters the objects out).
 PVR_FX ?= $(if $(filter 1,$(SERIAL_VERBOSE)),1,2)
 # F-RAM-DEV-OVERLAYS (her 2026-11-27): the dev screens (src/dev_overlays.h) are compiled only into a PARITYTEST / dev image: default = SERIAL_VERBOSE, `make DEV_OVERLAYS=1` forces them. A release / TESTER image drops about 18 KB of text (tests/test_dev_overlays.py).
 DEV_OVERLAYS ?= $(SERIAL_VERBOSE)
 MATHFLAGS += -DDCE_PVR_FX=$(PVR_FX)
 ifeq ($(PVR_FX),2)
-OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_lens.o
+OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o
 endif
 ifeq ($(PVR_FX),1)
 # pvr_fx.o is already in OBJS (src/pvr_fx.c is in the src/*.c wildcard; it compiles to an empty object when PVR_FX_LIVE is 0): listing it again here made the PARITYTEST link fail with multiple definitions (found by the first b2 image build).
-OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_lens.o   # CA, FOCUS, VISOR objects left with removal (B), 2026-12-02: both tiers link the same four
+OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o   # CA, FOCUS, VISOR objects left with removal (B), 2026-12-02: both tiers link the same four
 endif
 $(SERIAL_STAMP): FORCE
 	@mkdir -p build
-	@echo "$(SERIAL_VERBOSE) $(PVR_FX) $(DEV_OVERLAYS)" > $@.tmp
+	@echo "$(SERIAL_VERBOSE) $(PVR_FX) $(DEV_OVERLAYS) $(SERIAL_BOOT)" > $@.tmp
 	@cmp -s $@.tmp $@ && rm -f $@.tmp || mv -f $@.tmp $@
 build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o: $(SERIAL_STAMP)
 build/level.o build/pvr_fx.o build/crt_filter.o build/sfx.o build/vehsound.o build/menu_draw.o build/menu.o build/collision.o build/objcoll.o build/devices.o build/alloc_tag.o build/loading.o build/campaign.o build/map.o build/hud.o build/menu_sink_hud.o: EXTRA_CFLAGS += -DSERIAL_VERBOSE=$(SERIAL_VERBOSE)
+build/main.o build/serial_out.o build/level.o build/menu.o build/menu_draw.o: EXTRA_CFLAGS += -DSERIAL_BOOT=$(SERIAL_BOOT)
+build/serial_out.o: $(SERIAL_STAMP)
 # #340 VRAM MAP: a SERIAL_VERBOSE=1 link also wraps pvr_mem_malloc / pvr_mem_free (alloc_tag.c, PARITYTEST only; a release link and its objects are unchanged).
 # alloc_tag.o (HEAP GATE) also has its own stamp holding the link's wrap condition, so the wrappers and the --wrap flags always agree (b12: an empty alloc_tag.o from the
 # older rule was newer than an unchanged serial stamp, so it was not rebuilt)
@@ -374,7 +380,7 @@ $(TARGET): $(OBJS) $(SH4ZAM_LIB)
 # Every switch above is `?=`, so an environment variable or a make argument of the same name beats the name; this prerequisite (first, before the compile) refuses a numbered CDI_OUT whose switches
 # disagree (tools/release_gate.py switches: one line, which switch, what the name says). An unnumbered CDI_OUT (out/x.cdi) is the A/B and test image: any switch.
 # The MP half's own MP_SERIAL_VERBOSE / MP_DEV_OVERLAYS / OCEAN_SCENE and the network test switches (XP_AUTOJOIN, NET_CEILING_*, ...) are mk/mp.mk's (disc-mp-switch-gate, only when the staged folder carries MP maps: this Makefile alone is the campaign). tests/test_release_gate.py pins each default against its line.
-RELEASE_SWITCHES = SERIAL_VERBOSE PVR_FX DEV_OVERLAYS SHADERS_TEST SHADOW_BENCH X10PERF CINE_SHAKE_OFF GREN_STAGGER TITLE_PITCH PERF_MARKS PERCEPTION_ON CAMPAIGN_OCEAN FIREFIGHT_BSP_ARENA COLLISION_O3 MODEL_SUPPORT_O3 LEVEL_MODELS_O3 LEVEL_COLD_SIZE GALLERY_ONLY OPTFLAGS DISC_SORT
+RELEASE_SWITCHES = SERIAL_VERBOSE SERIAL_BOOT PVR_FX DEV_OVERLAYS SHADERS_TEST SHADOW_BENCH X10PERF CINE_SHAKE_OFF GREN_STAGGER TITLE_PITCH PERF_MARKS PERCEPTION_ON CAMPAIGN_OCEAN FIREFIGHT_BSP_ARENA COLLISION_O3 MODEL_SUPPORT_O3 LEVEL_MODELS_O3 LEVEL_COLD_SIZE GALLERY_ONLY OPTFLAGS DISC_SORT
 .PHONY: release-switch-gate
 release-switch-gate:
 	"$(PYTHON)" tools/release_gate.py switches --cdi "$(CDI_OUT)" $(foreach v,$(RELEASE_SWITCHES),--set "$(v)=$($(v))")

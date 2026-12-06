@@ -2,7 +2,6 @@
 #include "menu.h"
 #include "lang.h"
 #include "pvr_fx.h"   /* #303: the SH4DER rows' step counts (plain header) */
-#include "video_grade.h"   /* BRIGHTNESS / CONTRAST: the step range (plain header) */
 #include "firefight_players.h"   /* PLAYERS: ffa_players_from_flags */
 #include "outpost_profile.h"    /* OUTPOST: the PROFILE page's picklists */
 #include "outpost_roster_data.h"  /* OUTPOST: the ROSTER page */
@@ -21,6 +20,7 @@ prf_state_t profile;   /* the one profile of the session (profile.h); profile_vm
 #include "net/directory_browser.h"
 #include "menu_mp_opt.h"   /* GAME OPTIONS (UI-12) */
 #endif
+#include "serial_out.h"   /* F-SERIAL-OFF: DEBUG SERIAL LOG steps */
 
 static void audio_defaults(menu_t *m) {
     m->music_enabled = 1;
@@ -223,7 +223,7 @@ int menu_theatre_pick = THEATRE_FIRST_PICK;
 int menu_carve_start = MENU_CARVE_START_DEFAULT, menu_carve_end = MENU_CARVE_END_DEFAULT, menu_carve_lum_pct, menu_carve_share_pct;   /* #293 */
 int menu_enemy_cap, menu_enemy_fade = MENU_ENEMY_FADE_DEFAULT;   /* #265 */
 int menu_ai_move_hz = MENU_AI_HZ_DEFAULT_IDX;   /* #441 */
-int menu_vig_classic;   /* #333 */
+int menu_mip_debug;     /* #512 */
 #if PVR_FX_LIVE
 int menu_nm_range = MENU_NM_RANGE_DEFAULT, menu_nm_area = MENU_NM_AREA_DEFAULT, menu_nm_fade = MENU_NM_FADE_DEFAULT;
 #if TORCH_C_DEBUG
@@ -292,9 +292,9 @@ int menu_fx_row_forced(int row) {   /* #354 (her order 2026-11-14): see menu.h; 
     if (!menu_match_fx_off) return 0;
 #endif
     switch (row) {
-        case VROW_PARTICLES: case VROW_VEHICLE_PARTICLES: case VROW_FILTER: case VROW_EYE_ADAPT: case VROW_BRIGHTNESS: case VROW_CONTRAST: case VROW_OBJECT_SHADOWS:   /* OBJECT SHADOWS: the foot cones in a match (level.c video_live) */
+        case VROW_PARTICLES: case VROW_VEHICLE_PARTICLES: case VROW_FILTER: case VROW_EYE_ADAPT: case VROW_OBJECT_SHADOWS:   /* OBJECT SHADOWS: the foot cones in a match (level.c video_live) */
 #if PVR_FX_SUBSET
-        case VROW_BLOOM_ON: case VROW_GODRAYS_ON: case VROW_FX_VIG: case VROW_FX_GRAIN: case VROW_DIFFRACTION: case VROW_NORMAL_MAPS:
+        case VROW_BLOOM_ON: case VROW_GODRAYS_ON: case VROW_DIFFRACTION: case VROW_NORMAL_MAPS:
 #endif
             return 1;
         default: return 0;
@@ -321,8 +321,8 @@ int menu_dbg_row_locked(int row) {   /* her order 2026-11-05: a match shows debu
 }
 int (*menu_debug_cluster_valid)(int cluster);
 #if PVR_FX_SUBSET
-#define PVR_FX_CAMERA_ROWS , VROW_FX_VIG, VROW_FX_GRAIN   /* CAMERA: VIGNETTE and GRAIN (her spec 2026-11-12), the SH4DER subset's player rows */
-#define PVR_FX_CAMERA_N 2
+#define PVR_FX_CAMERA_ROWS   /* VIGNETTE and GRAIN removed (#511, her order 2026-12-05): CAMERA is FIELD OF VIEW alone */
+#define PVR_FX_CAMERA_N 0
 #define PVR_FX_EFFECTS_ROWS , VROW_BLOOM_ON, VROW_GODRAYS_ON, VROW_DIFFRACTION, VROW_NORMAL_MAPS   /* EFFECTS: BLOOM and GODRAYS On / Off, DIFFRACTION (child of GODRAYS, greyed with it off), NORMAL MAPS (her spec 2026-11-20) */
 #define PVR_FX_EFFECTS_N 4
 #else
@@ -344,8 +344,8 @@ int (*menu_debug_cluster_valid)(int cluster);
  * shaders only: level.c ng_resolve), ENEMY HIDE/SLEEP (a match neither hides by range nor sleeps: level.c veil_on, gameplay_set_awake_range). Kept: WATER
  * RIPPLES (match maps have water). The saved values stay as they are. */
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
-    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_TEXTURE_FILTER, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_DEFAULTS },   /* FILTER: EFFECTS since her order 2026-11-13 */
-    { VROW_CAMPAIGN_FOV, VROW_BRIGHTNESS, VROW_CONTRAST },   /* CAMERA (#307): FIELD OF VIEW moved here from DISPLAY, BRIGHTNESS / CONTRAST (video_grade.h) */
+    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_TEXTURE_FILTER, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_DEFAULTS },   /* FILTER: EFFECTS since her order 2026-11-13 */
+    { VROW_CAMPAIGN_FOV },   /* CAMERA (#307): FIELD OF VIEW moved here from DISPLAY; BRIGHTNESS / CONTRAST removed (#510, her order 2026-12-05: no grade pass at all) */
     { VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_REFLECTION_DISTANCE },
     { VROW_OBJECT_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL },   /* OBJECT LIGHTING back (her order 2026-11-18, #437) */
 #if SHADERS_TEST
@@ -362,9 +362,9 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_SKULL_GRUNT, VROW_SKULL_ALL },   /* SKULLS (off in a match, greyed) */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3, 4, 4, 6, 7 + XF_INFO_N, 2, 8, 8, 9, 6, 2 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1, 4, 4, 6, 7 + XF_INFO_N, 2, 8, 8, 9, 6, 2 };
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3, 4, 4, 4, 7 + XF_INFO_N, 2, 8, 8, 9, 6, 2 };
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1, 4, 4, 4, 7 + XF_INFO_N, 2, 8, 8, 9, 6, 2 };
 #endif
 #else
 #if PVR_FX_LIVE
@@ -376,7 +376,7 @@ const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3, 4, 4, 4, 7 + XF_INFO_N, 
 #define PVR_FX_BUMP_COUNTS 8, 4, 4,
 #endif
 #define PVR_FX_TAB_ROWS { VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO },   /* SH4DER (#303): the library's frame effects, all OFF, this session only */ \
-    { VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH },   /* LENS (#303 step 5; FRAME READ: the glow tab is full; VIGNETTE and GRAIN are CAMERA rows since her spec 2026-11-12; #312 the two FOG rows; #333 VIGNETTE MESH) */ \
+    { VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_MIP },   /* LENS (#303 step 5; FRAME READ: the glow tab is full; VIGNETTE and GRAIN are CAMERA rows since her spec 2026-11-12; #312 the two FOG rows; #333 VIGNETTE MESH; #512 MIP TEST) */ \
     PVR_FX_BUMP_ROWS   /* BUMP (F-NM-DEBUG-ROWS): the torch's bump pass, this session only */
 #define PVR_FX_TAB_COUNTS PVR_FX_BUMP_COUNTS
 #else
@@ -384,8 +384,8 @@ const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3, 4, 4, 4, 7 + XF_INFO_N, 
 #define PVR_FX_TAB_COUNTS
 #endif
 const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
-    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_ANTI_ALIASING, VROW_TEXTURE_FILTER, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_DEFAULTS },   /* FILTER: EFFECTS since her order 2026-11-13 */
-    { VROW_CAMPAIGN_FOV, VROW_BRIGHTNESS, VROW_CONTRAST PVR_FX_CAMERA_ROWS },   /* CAMERA (#307): FIELD OF VIEW moved here from DISPLAY, BRIGHTNESS / CONTRAST (video_grade.h); her spec 2026-11-12: VIGNETTE, GRAIN (with the SH4DER subset) (EYE ADAPT left the menu, her order 2026-11-20) */
+    { VROW_QUALITY, VROW_WIDESCREEN, VROW_RESOLUTION, VROW_FRAME_RATE, VROW_TEXTURE_FILTER, VROW_HUD_MARGIN, VROW_HUD_SIZE, VROW_DEFAULTS },   /* FILTER: EFFECTS since her order 2026-11-13 */
+    { VROW_CAMPAIGN_FOV PVR_FX_CAMERA_ROWS },   /* CAMERA (#307): FIELD OF VIEW moved here from DISPLAY; BRIGHTNESS / CONTRAST removed (#510); her spec 2026-11-12: VIGNETTE, GRAIN (with the SH4DER subset) (EYE ADAPT left the menu, her order 2026-11-20) */
     { VROW_DRAW_DISTANCE, VROW_OBJECT_DISTANCE, VROW_FAR_PROPS, VROW_DETAIL_DISTANCE, VROW_REFLECTION_DISTANCE },
     { VROW_OBJECT_DETAIL, VROW_CUTSCENE_DETAIL, VROW_OBJECT_LIGHTING, VROW_OBJECT_SHADOWS, VROW_ARMOUR_DETAIL, VROW_AGE },   /* OBJECT LIGHTING back (her order 2026-11-18, #437: she had removed the row 2026-11-12) */
 #if SHADERS_TEST
@@ -405,9 +405,9 @@ const video_row_id_t video_tab_rows[VIDEO_TABS_ALL][VIDEO_TAB_MAX_ROWS] = {
     { VROW_SKULL_GRUNT, VROW_SKULL_ALL },   /* SKULLS */
 };
 #if SHADERS_TEST
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3 + PVR_FX_CAMERA_N, 5, 6, 6, 9 + XF_INFO_N, 11, 11, 10, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* SKULLS: GRUNT + ALL SKULLS (#473); the test image's EFFECTS has no BLOOM / GODRAYS rows (10 + 2 fits VIDEO_TAB_MAX_ROWS) */
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1 + PVR_FX_CAMERA_N, 5, 6, 6, 9 + XF_INFO_N, 11, 11, 10, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* SKULLS: GRUNT + ALL SKULLS (#473); the test image's EFFECTS has no BLOOM / GODRAYS rows (10 + 2 fits VIDEO_TAB_MAX_ROWS) */
 #else
-const int video_tab_row_count[VIDEO_TABS_ALL] = { 9, 3 + PVR_FX_CAMERA_N, 5, 6, 4 + PVR_FX_EFFECTS_N, 9 + XF_INFO_N, 11, 11, 11, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* FILTER: DISPLAY 9 -> 8, EFFECTS +1 (her order 2026-11-13) */
+const int video_tab_row_count[VIDEO_TABS_ALL] = { 8, 1 + PVR_FX_CAMERA_N, 5, 6, 4 + PVR_FX_EFFECTS_N, 9 + XF_INFO_N, 11, 11, 11, 9, 6, PVR_FX_TAB_COUNTS 2 };   /* FILTER: DISPLAY 9 -> 8, EFFECTS +1 (her order 2026-11-13) */
 #endif
 #endif
 const int video_lighting_order[VIDEO_LIGHTING_MENU] = { VIDEO_LIGHTING_LIGHTMAP, VIDEO_LIGHTING_WEAPONS, VIDEO_LIGHTING_LIGHTS_FULL };   /* ROOM LIGHTS, ROOM + WEAPONS, FULL LIGHTING (#437) */
@@ -482,14 +482,13 @@ static int video_preset_match_n(const video_t *v, int ignore_res, int count) {
             v->object_distance == p->object_distance && (ignore_res == 2 || v->far_props == p->far_props) &&
             v->reflection_environment == p->reflection_environment && v->reflection_vehicles == p->reflection_vehicles &&
             v->reflection_armour == p->reflection_armour && v->object_lighting == p->object_lighting && (v->object_shadows == p->object_shadows || (ignore_res == 2 && shadow_volume_on(v->object_shadows) != shadow_volume_on(p->object_shadows))) &&
-            v->reflection_distance == p->reflection_distance && (ignore_res == 2 || wide || v->anti_aliasing == p->anti_aliasing) && v->armour_detail == p->armour_detail &&
+            v->reflection_distance == p->reflection_distance && v->armour_detail == p->armour_detail &&
             (v->vehicle_particles == VIDEO_VEH_ANY || v->vehicle_particles == p->vehicle_particles) &&
             (v->cutscene_detail == VIDEO_CUT_ANY || v->cutscene_detail == p->cutscene_detail) &&   /* ANY: an old save mid-migration (settings_unpack) */
             v->texture_filter == p->texture_filter &&
             1   /* #218 EYE ADAPT: no row any more (her order 2026-11-20), not a quality knob: every preset matches whatever the value */
 #if PVR_FX_SUBSET
             && (v->fx_bloom_on == VIDEO_EYE_ANY || v->fx_bloom_on == p->fx_bloom_on) && (v->fx_rays_on == VIDEO_EYE_ANY || v->fx_rays_on == p->fx_rays_on)   /* BLOOM / GODRAYS: QUALITY knobs (her spec 2026-11-12) */
-            && (!p->fx_lens_off || !v->fx_vig)   /* #311: Performance draws no vignette, one on reads CUSTOM; GRAIN is the player's on every preset (her order 2026-11-15) */
             && (ignore_res == 2 || v->fx_normal == VIDEO_EYE_ANY || v->fx_normal == p->fx_normal) && (v->fx_diffraction == VIDEO_EYE_ANY || v->fx_diffraction == p->fx_diffraction)   /* NORMAL MAPS, DIFFRACTION (her spec 2026-11-20): QUALITY knobs, a change reads CUSTOM */
 #endif
             )
@@ -524,7 +523,7 @@ void video_apply_preset(video_t *v, int preset) {
     v->object_lighting = p->object_lighting;
     v->object_shadows = p->object_shadows;
     v->reflection_distance = p->reflection_distance;
-    v->anti_aliasing = p->anti_aliasing;
+    v->anti_aliasing = VIDEO_AA_OFF;   /* ANTI-ALIASING 2X removed (her order 2026-12-05): no preset turns it on */
     v->armour_detail = p->armour_detail;
     v->vehicle_particles = p->vehicle_particles;
     v->texture_filter = p->texture_filter;
@@ -532,7 +531,6 @@ void video_apply_preset(video_t *v, int preset) {
 #if PVR_FX_SUBSET
     v->fx_bloom_on = (int8_t)p->fx_bloom_on; v->fx_rays_on = (int8_t)p->fx_rays_on;
     v->fx_normal = (int8_t)p->fx_normal; v->fx_diffraction = (int8_t)p->fx_diffraction;   /* her spec 2026-11-20 */
-    if (p->fx_lens_off) v->fx_vig = 0;   /* #311; GRAIN stays the player's (ON by default), Performance too (her order 2026-11-15) */
 #endif
 }
 
@@ -566,8 +564,7 @@ static void video_fx_sanitize(video_t *v) {
         video_fx_values(v);   /* a release image, or a value past its row: her defaults */
     if (v->fx_bloom_on != VIDEO_EYE_ANY) v->fx_bloom_on = v->fx_bloom_on != 0;   /* VIDEO_EYE_ANY: settings_unpack's wildcard for a save without them (the preset's) */
     if (v->fx_rays_on != VIDEO_EYE_ANY) v->fx_rays_on = v->fx_rays_on != 0;
-    v->fx_vig = v->fx_vig == 1;
-    v->fx_grain = v->fx_grain == 1;
+    v->fx_vig = v->fx_grain = 0;   /* #511: VIGNETTE and GRAIN removed, a saved ON never comes back */
 }
 #endif
 
@@ -576,12 +573,12 @@ static void video_defaults(menu_t *m) {
     m->video.hud_margin = HUD_MARGIN_DEFAULT;
     m->video.hud_size = 0;
     m->video.crt_filter = VIDEO_CRT_OFF;
-    m->video.grade_brightness = VIDEO_GRADE_BRIGHTNESS_DEFAULT; m->video.grade_contrast = VIDEO_GRADE_CONTRAST_DEFAULT;   /* her defaults 2026-11-13: 50 / 60 (were 30 / 70) */
+    m->video.grade_brightness = m->video.grade_contrast = 0;   /* #510: BRIGHTNESS / CONTRAST removed, always neutral (nothing draws a grade) */
     m->video.age = VIDEO_AGE_DEFAULT;
     video_apply_preset(&m->video, VIDEO_PRESET_DEFAULT);
 #if PVR_FX_SUBSET
     video_fx_values(&m->video);
-    m->video.fx_vig = 1; m->video.fx_grain = 1;   /* VIGNETTE ON (#333, her b6), GRAIN ON (her order 2026-11-15; OFF before) by default; Performance's own pick holds both OFF (#311) */
+    m->video.fx_vig = m->video.fx_grain = 0;   /* #511 (her order 2026-12-05): VIGNETTE and GRAIN removed, nothing draws them */
 #endif
 }
 
@@ -924,7 +921,7 @@ void menu_sanitize(menu_t *m) {
     m->video.object_lighting = video_lighting_kept[clamp(m->video.object_lighting, 0, VIDEO_LIGHTING_COUNT - 1)];   /* #282: a retired value reads its nearest, SIMPLE or FULL */
     m->video.object_shadows = video_shadow_kept[clamp(m->video.object_shadows, 0, VIDEO_SHADOW_COUNT - 1)];   /* a deprecated value: its replacement */
     m->video.reflection_distance = clamp(m->video.reflection_distance, 0, VIDEO_REFLECTION_DISTANCE_COUNT - 1);
-    m->video.anti_aliasing = clamp(m->video.anti_aliasing, 0, VIDEO_AA_COUNT - 1);
+    m->video.anti_aliasing = VIDEO_AA_OFF;   /* ANTI-ALIASING 2X removed (her order 2026-12-05): a saved 2X reads OFF */
     m->video.armour_detail = m->video.armour_detail != 0;
     m->video.far_props = m->video.far_props != 0;
     if (m->video.vehicle_particles != VIDEO_VEH_ANY) m->video.vehicle_particles = clamp(m->video.vehicle_particles, 0, VIDEO_VEHICLE_PARTICLE_COUNT - 1);
@@ -938,7 +935,7 @@ void menu_sanitize(menu_t *m) {
     if (video_presets_active < VIDEO_PRESETS) m->video.flash_objects = 1;   /* FLASHLIGHT ON OBJECTS: ON for every preset, no row, no setting (her spec 2026-11-12: zero frame time measured); the saved bytes keep being written and are ignored */
     m->video.debug_ship_cards = menu_dev_image && m->video.debug_ship_cards != 0;   /* DEBUG rows: OFF in a release image, whatever the save holds */
     if (!menu_dev_image) memset(m->video.flash_tune, 0, sizeof(m->video.flash_tune));   /* F-FLASH-TUNE: a release image draws the release beam */
-    if (!menu_dev_image) { menu_carve_start = MENU_CARVE_START_DEFAULT; menu_carve_end = MENU_CARVE_END_DEFAULT; menu_vig_classic = 0; }   /* #293, #333: likewise */
+    if (!menu_dev_image) { menu_carve_start = MENU_CARVE_START_DEFAULT; menu_carve_end = MENU_CARVE_END_DEFAULT; menu_mip_debug = 0; }   /* #293, #333, #512: likewise */
     if (!menu_dev_image) { menu_enemy_cap = 0; menu_enemy_fade = MENU_ENEMY_FADE_DEFAULT; menu_ai_move_hz = MENU_AI_HZ_DEFAULT_IDX; }   /* #265, #441: a release image keeps the release rule */
 #if PVR_FX_LIVE
     if (!menu_dev_image) { menu_nm_range = MENU_NM_RANGE_DEFAULT; menu_nm_area = MENU_NM_AREA_DEFAULT; menu_nm_fade = MENU_NM_FADE_DEFAULT; }   /* F-NM-DEBUG-ROWS: likewise */
@@ -957,14 +954,13 @@ void menu_sanitize(menu_t *m) {
 #endif
     m->video.debug_all_cards = menu_dev_image && m->video.debug_all_cards != 0;
     m->video.debug_upfails = menu_dev_image && m->video.debug_upfails != 0;
-    m->video.debug_serial = menu_dev_image && m->video.debug_serial != 0;
+    m->video.debug_serial = menu_dev_image && m->video.debug_serial > 0 && m->video.debug_serial <= SERIAL_TIERS ? m->video.debug_serial : 0;   /* F-SERIAL-OFF: 0 = the image's SERIAL_BOOT */
     m->video.skull_all = menu_dev_image && m->video.skull_all != 0;   /* #473 ALL SKULLS: dev images only, session only */
     m->video.skull_party = m->video.skull_party != 0;   /* SKULLS tab (DEBUG page): a session-only dev override, not saved; level.c skull_party_on() also needs menu_dev_image */
     m->video.debug_bits = menu_dev_image ? m->video.debug_bits & MENU_DBG_ALL : 0u;
     m->video.debug_ladder = menu_dev_image ? clamp(m->video.debug_ladder, 0, MENU_DBG_LADDER_STEPS - 1) : 0;
     m->video.campaign_fov = clamp(m->video.campaign_fov, VIDEO_FOV_MIN, VIDEO_FOV_MAX);
-    m->video.grade_brightness = (int8_t)video_grade_clamp(m->video.grade_brightness);   /* BRIGHTNESS / CONTRAST: -10 .. 10 */
-    m->video.grade_contrast = (int8_t)video_grade_clamp(m->video.grade_contrast);
+    m->video.grade_brightness = m->video.grade_contrast = 0;   /* #510: a saved BRIGHTNESS / CONTRAST never comes back */
     m->video.frame_rate = clamp(m->video.frame_rate, 0, VIDEO_FPS_COUNT - 1);
     video_wide_fix(&m->video);
 }
@@ -1031,8 +1027,6 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_WIDESCREEN: { const int first = video_shape_first(v); return ends_at((v->widescreen < first ? first : v->widescreen) - first, VIDEO_SHAPE_COUNT - first); }
         case VROW_RESOLUTION: return ends_at(v->res_index, VIDEO_RES_COUNT);
         case VROW_CAMPAIGN_FOV: return ends_at(v->campaign_fov - VIDEO_FOV_MIN, VIDEO_FOV_MAX - VIDEO_FOV_MIN + 1);
-        case VROW_BRIGHTNESS: return ends_at(video_grade_clamp(v->grade_brightness) + VIDEO_GRADE_RANGE, 2 * VIDEO_GRADE_RANGE + 1);
-        case VROW_CONTRAST: return ends_at(video_grade_clamp(v->grade_contrast) + VIDEO_GRADE_RANGE, 2 * VIDEO_GRADE_RANGE + 1);
         case VROW_FRAME_RATE: return ends_at(v->frame_rate, VIDEO_FPS_COUNT);
         case VROW_DEBUG_CTL_A: case VROW_DEBUG_CTL_B: case VROW_DEBUG_CTL_C: case VROW_DEBUG_CTL_D: case VROW_DEBUG_CTL_SECOND: case VROW_DEBUG_CTL_SUBS: return MENU_END_FIRST | MENU_END_LAST;   /* #442: read only, LEFT and RIGHT change nothing */
         case VROW_HUD_MARGIN: return ends_at(v->hud_margin, HUD_MARGIN_MAX + 1);   /* A wraps it; LEFT / RIGHT stop */
@@ -1077,7 +1071,7 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_FX_READ: return 0u;    /* a toggle: 2 READS / 1 READ */
         case VROW_FX_FOG_COLOUR: return ends_at(v->fx_fog_colour, MENU_FOG_COLOUR_STEPS);   /* #312 */
         case VROW_FX_FOG_DIST: return ends_at(v->fx_fog_dist, MENU_FOG_DIST_STEPS);
-        case VROW_FX_VIG_MESH: return ends_at(menu_vig_classic, 2);   /* #333 */
+        case VROW_FX_MIP: return ends_at(menu_mip_debug, MENU_MIP_DEBUG_STEPS);   /* #512 */
         case VROW_NM_RANGE: return ends_at(menu_nm_range, MENU_NM_RANGE_STEPS);   /* F-NM-DEBUG-ROWS */
         case VROW_NM_AREA: return ends_at(menu_nm_area, MENU_NM_AREA_STEPS);
         case VROW_NM_FADE: return ends_at(menu_nm_fade, MENU_NM_FADE_STEPS);
@@ -1092,7 +1086,6 @@ unsigned menu_video_row_ends(const menu_t *m, int id) {
         case VROW_DEBUG_AI_MOVE_HZ: return ends_at(menu_ai_move_hz, MENU_AI_HZ_STEPS);   /* #441 */
         case VROW_FLASH_CARVE_END: return ends_at(menu_carve_end, MENU_CARVE_END_STEPS);
         case VROW_TOOL_TELEPORT: return ends_at(menu_debug_pick, menu_debug_clusters);
-        case VROW_ANTI_ALIASING: return ends_at(v->anti_aliasing, VIDEO_AA_COUNT);
         case VROW_TEXTURE_FILTER: return ends_at(v->texture_filter, VIDEO_TF_COUNT);
         default: return 0;   /* wraps (DEBUG INFO, NEXT CLUSTER) or flips (ON / OFF) */
     }
@@ -1142,14 +1135,14 @@ static void video_request(menu_t *m, const video_t *next, int xtreme) {
 
 /* Every video option, on every tab: VIDEO's RESTORE DEFAULTS and the hub's RESTORE ALL DEFAULTS. */
 static void video_restore(menu_t *m) {
-    { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.hud_size = 0; pending.age = VIDEO_AGE_DEFAULT; pending.frame_rate = VIDEO_FPS_CAP30; pending.crt_filter = VIDEO_CRT_OFF; pending.grade_brightness = VIDEO_GRADE_BRIGHTNESS_DEFAULT; pending.grade_contrast = VIDEO_GRADE_CONTRAST_DEFAULT;
+    { video_t pending = m->video; pending.widescreen = 0; pending.hud_margin = HUD_MARGIN_DEFAULT; pending.hud_size = 0; pending.age = VIDEO_AGE_DEFAULT; pending.frame_rate = VIDEO_FPS_CAP30; pending.crt_filter = VIDEO_CRT_OFF; pending.grade_brightness = pending.grade_contrast = 0;
 #if SHADERS_TEST
       pending.shader_force_detail = 0; pending.shader_detail_fade = 0;
 #endif
       video_apply_preset(&pending, VIDEO_PRESET_DEFAULT); video_request(m, &pending, 0); }
     m->weapon_shake = 1;   /* #197: WEAPON SHAKE sits on EFFECTS now; no preset sets it */
 #if PVR_FX_SUBSET
-    m->video.fx_vig = 1; m->video.fx_grain = 1;   /* VIGNETTE ON (#333), GRAIN ON (her order 2026-11-15); BLOOM / GODRAYS / EYE ADAPT come with the preset above */
+    m->video.fx_vig = m->video.fx_grain = 0;   /* #511: removed */
 #endif
 }
 
@@ -2737,13 +2730,6 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 video_request(m, &pending, 0);
                 break;
             }
-            case VROW_BRIGHTNESS: case VROW_CONTRAST: {   /* LEFT / RIGHT one step (5 on the 0 .. 100 scale), A steps up and wraps; applies at once (level.c video_grade_draw reads it), no preset sets it, never CUSTOM */
-                int8_t *g = video_tab_rows[m->video_tab][*row] == VROW_BRIGHTNESS ? &m->video.grade_brightness : &m->video.grade_contrast;
-                int index = video_grade_clamp(*g) + VIDEO_GRADE_RANGE;
-                if (!step_option(&index, 2 * VIDEO_GRADE_RANGE + 1, movement, accept)) return MENU_SILENT;
-                *g = (int8_t)(index - VIDEO_GRADE_RANGE);
-                break;
-            }
             case VROW_CAMPAIGN_FOV: {
                 int index = m->video.campaign_fov - VIDEO_FOV_MIN;
                 if (!step_option(&index, VIDEO_FOV_MAX - VIDEO_FOV_MIN + 1, movement, accept)) return MENU_SILENT;
@@ -2754,6 +2740,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 if (!step_option(&m->video.frame_rate, VIDEO_FPS_COUNT, movement, accept)) return MENU_SILENT;
                 break;
             case VROW_EYE_ADAPT: break;   /* #218: no row any more (her order 2026-11-20); the id stays, nothing to step */
+            case VROW_BRIGHTNESS: case VROW_CONTRAST: break;   /* #510: no rows any more (her order 2026-12-05); the ids stay, nothing to step */
             case VROW_HUD_MARGIN: {
                 if (!horizontal && !accept) return MENU_SILENT;
                 int margin = m->video.hud_margin + ((movement & INPUT_LEFT) ? -1 : 1);
@@ -2886,11 +2873,9 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 break;
             }
 #if PVR_FX_SUBSET
-            case VROW_FX_VIG: case VROW_FX_GRAIN: case VROW_BLOOM_ON: case VROW_GODRAYS_ON: case VROW_DIFFRACTION: case VROW_NORMAL_MAPS: {   /* her spec 2026-11-12: the player's On / Off rows (CAMERA VIGNETTE and GRAIN, EFFECTS BLOOM and GODRAYS); her spec 2026-11-20: DIFFRACTION and NORMAL MAPS; LEFT / RIGHT / A flip, applies at once (level.c video_apply_options), NORMAL MAPS at the next load up */
+            case VROW_BLOOM_ON: case VROW_GODRAYS_ON: case VROW_DIFFRACTION: case VROW_NORMAL_MAPS: {   /* her spec 2026-11-12: the player's On / Off rows (CAMERA VIGNETTE and GRAIN, EFFECTS BLOOM and GODRAYS); her spec 2026-11-20: DIFFRACTION and NORMAL MAPS; LEFT / RIGHT / A flip, applies at once (level.c video_apply_options), NORMAL MAPS at the next load up */
                 const video_row_id_t tid = video_tab_rows[m->video_tab][*row];
-                if (tid == VROW_FX_VIG) m->video.fx_vig = !m->video.fx_vig;
-                else if (tid == VROW_FX_GRAIN) m->video.fx_grain = !m->video.fx_grain;
-                else if (tid == VROW_BLOOM_ON) m->video.fx_bloom_on = m->video.fx_bloom_on != 1;
+                if (tid == VROW_BLOOM_ON) m->video.fx_bloom_on = m->video.fx_bloom_on != 1;
                 else if (tid == VROW_GODRAYS_ON) { m->video.fx_rays_on = m->video.fx_rays_on != 1; m->video.fx_diffraction = m->video.fx_rays_on; }   /* her spec 2026-11-20: GODRAYS ON turns DIFFRACTION on (the player may turn it off); GODRAYS OFF greys it and sets it OFF */
                 else if (tid == VROW_DIFFRACTION) { if (m->video.fx_rays_on == 1) m->video.fx_diffraction = m->video.fx_diffraction != 1; }   /* greyed with GODRAYS off (menu_draw locked): no change */
                 else m->video.fx_normal = m->video.fx_normal != 1;
@@ -2967,10 +2952,14 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
                 }
                 break;
 #endif
-            case VROW_FX_VIG_MESH:   /* #333: LEFT / RIGHT / A flip; applies at once (level.c video_apply_options), never saved */
+            case VROW_FX_VIG_MESH: break;   /* #511: no row any more (her order 2026-12-05); the id stays, nothing to step */
+            case VROW_FX_MIP: {   /* #512: LEFT / RIGHT step, A steps and wraps; applies at once (level.c video_apply_options), never saved */
                 if (!menu_dev_image) return MENU_SILENT;
-                menu_vig_classic = !menu_vig_classic;
+                const int to = accept ? (menu_mip_debug + 1) % MENU_MIP_DEBUG_STEPS : menu_mip_debug + ((movement & INPUT_LEFT) ? -1 : 1);
+                if (to < 0 || to >= MENU_MIP_DEBUG_STEPS) return MENU_SILENT;
+                menu_mip_debug = to;
                 break;
+            }
             case VROW_FX_FOG_COLOUR: case VROW_FX_FOG_DIST: {   /* #312: LEFT / RIGHT step, A steps and wraps; applies at once (level.c video_apply_options), never saved */
                 const int colour = video_tab_rows[m->video_tab][*row] == VROW_FX_FOG_COLOUR;
                 uint8_t *f = colour ? &m->video.fx_fog_colour : &m->video.fx_fog_dist;
@@ -2984,6 +2973,8 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
 #endif
 #if !PVR_FX_SUBSET
             case VROW_BLOOM_ON: case VROW_GODRAYS_ON: case VROW_FX_VIG: case VROW_FX_GRAIN: case VROW_DIFFRACTION: case VROW_NORMAL_MAPS: break;   /* never listed without the SH4DER subset */
+#else
+            case VROW_FX_VIG: case VROW_FX_GRAIN: break;   /* #511: VIGNETTE / GRAIN rows removed (her order 2026-12-05); the ids stay, nothing to step */
 #endif
             case VROW_TOOL_DIRECT_FX:   /* #278: OFF / ON, A or LEFT / RIGHT; applies at once (level.c video_apply_options), never saved */
                 if (!menu_dev_image) return MENU_SILENT;
@@ -3002,7 +2993,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case VROW_DEBUG_XF_MOVCA: if (!menu_dev_image) return MENU_SILENT; xf_movca ^= 1; break;   /* #438 / #436: this session only, the next frame; level.c prints the row */
 #endif
             case VROW_DEBUG_UPFAILS: if (!menu_dev_image) return MENU_SILENT; m->video.debug_upfails ^= 1; break;
-            case VROW_DEBUG_SERIAL: if (!menu_dev_image) return MENU_SILENT; m->video.debug_serial ^= 1; break;
+            case VROW_DEBUG_SERIAL: if (!menu_dev_image) return MENU_SILENT; m->video.debug_serial = serial_menu_next(m->video.debug_serial); break;   /* OFF, ERRORS, FULL (, FLOOD) */
             case VROW_SKULL_ALL: if (!menu_dev_image) return MENU_SILENT; m->video.skull_all ^= 1; break;   /* #473: session only; the campaign reads it at once (level.c video_apply_options) */
             case VROW_SKULL_GRUNT: m->video.skull_party ^= 1; break;   /* LEFT / RIGHT / A all flip it; the campaign reads it at once (level.c video_apply_options) */
             case VROW_DEBUG_MEMLOG: case VROW_DEBUG_LOGSCREEN: case VROW_DEBUG_KEEPNAMES: case VROW_CMP_HIDE: case VROW_CMP_TREES: case VROW_CMP_ROCKS:
@@ -3054,10 +3045,7 @@ static menu_sound_t update(menu_t *m, unsigned input, uint64_t now) {
             case VROW_TEXTURE_FILTER:   /* live: no reload, level.c video_apply_options reads it when the pause menu closes */
                 if (!step_option(&m->video.texture_filter, VIDEO_TF_COUNT, movement, accept)) return MENU_SILENT;
                 break;
-            case VROW_ANTI_ALIASING:
-                if (video_aa_locked(&m->video)) return MENU_SILENT;   /* greyed at 768x480 and with AERIALS (#199): nothing changes it */
-                if (!step_option(&m->video.anti_aliasing, VIDEO_AA_COUNT, movement, accept)) return MENU_SILENT;
-                break;
+            case VROW_ANTI_ALIASING: return MENU_SILENT;   /* no row any more (her order 2026-12-05) */
         }
         return MENU_ACCEPT;
     }

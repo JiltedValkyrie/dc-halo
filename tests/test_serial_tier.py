@@ -71,9 +71,11 @@ class Flood(unittest.TestCase):
     def test_wiring(self):
         send = LEVEL[LEVEL.index("static int level_printf(const char *fmt, ...) {"):]
         send = send[:send.index("\n}\n")]
-        self.assertIn("serial_row_quiet = serial_verbose ? !serial_flood && serial_row_flood(buf) : serial_row_verbose(buf);", send)
-        self.assertIn('v->debug_serial ? "FULL" : SERIAL_VERBOSE ? "GATE ROWS" : "QUIET"', (SRC / "menu_draw.c").read_text(encoding="utf-8", errors="replace"))
-        self.assertIn("GATE ROWS", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
+        self.assertIn("serial_row_quiet = serial_out_tier() == SERIAL_OFF || (serial_verbose ? !serial_flood && serial_row_flood(buf) : serial_row_verbose(buf));", send)   # F-SERIAL-OFF: OFF skips stdout
+        draw = (SRC / "menu_draw.c").read_text(encoding="utf-8", errors="replace")
+        self.assertIn('{ "OFF", "ERRORS", "FULL", "FLOOD" }', draw)
+        self.assertIn("tier_name[serial_menu_tier(v->debug_serial)]", draw)
+        self.assertIn("SERIAL_BOOT", (ROOT / "docs/CONTROLS.md").read_text(encoding="utf-8"))
 
 
 class Wiring(unittest.TestCase):
@@ -96,10 +98,15 @@ class Wiring(unittest.TestCase):
         self.assertIn("frame_profile_finish(&frame_profile,end);\n    logspam_frame();", LEVEL.replace("\r\n", "\n"))
 
     def test_the_row_flips_the_image_default_this_session_only(self):
-        self.assertIn("serial_flood = menu_dev_image && video && video->debug_serial;", LEVEL)
-        self.assertIn("serial_verbose = SERIAL_VERBOSE || serial_flood;", LEVEL)
+        # F-SERIAL-OFF: the row picks OFF / ERRORS / FULL (/ FLOOD on PARITYTEST); 0 = the image's SERIAL_BOOT (default OFF)
+        self.assertIn("const int tier = menu_dev_image && video && video->debug_serial ? video->debug_serial - 1 : SERIAL_BOOT;", LEVEL)
+        self.assertIn("serial_out_set(tier);", LEVEL)
+        self.assertIn("serial_verbose = tier >= SERIAL_FULL;", LEVEL)
+        self.assertIn("serial_flood = tier == SERIAL_FLOOD || (tier == SERIAL_FULL && !SERIAL_VERBOSE);", LEVEL)
         self.assertNotIn("debug_serial", (SRC / "settings.c").read_text(encoding="utf-8", errors="replace"))
-        self.assertIn("m->video.debug_serial = menu_dev_image && m->video.debug_serial != 0;", (SRC / "menu.c").read_text(encoding="utf-8", errors="replace"))
+        menu = (SRC / "menu.c").read_text(encoding="utf-8", errors="replace")
+        self.assertIn("m->video.debug_serial = menu_dev_image && m->video.debug_serial > 0 && m->video.debug_serial <= SERIAL_TIERS ? m->video.debug_serial : 0;", menu)
+        self.assertIn("m->video.debug_serial = serial_menu_next(m->video.debug_serial);", menu)
 
     def test_the_load_census_lists_only_after_3_s_of_play(self):   # F-CENSUS-STALL: ~200 rows in the first gameplay frame were her 2 s stall
         text = LEVEL.replace("\r\n", "\n")

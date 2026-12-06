@@ -1368,32 +1368,19 @@ int main(void) {
         settings_pack(&c, old);
         assert(!memcmp(old, blob, sizeof(blob)));   /* written back clean */
     }
-    {   /* VIDEO BRIGHTNESS / CONTRAST (video_grade.h): bytes 361-362 = step + 10; neutral (0) is the zeroed video_t; menu_init and a save without the bytes or past 20 read the default 50 / 60 (0 / 2); a save holding 10 / 10 keeps 50 / 50, one holding 6 / 14 keeps 30 / 70 (the old default stays as saved); a value is clamped to -10 .. 10 */
+    {   /* #510 (her order 2026-12-05): BRIGHTNESS / CONTRAST removed. Bytes 361-362 stay in the layout, written neutral (step 0 + 10); a save holding 60 (or any value) reads 0 / 0 */
         menu_t a, b; uint8_t blob[SETTINGS_SIZE];
         menu_init(&a);
-        assert(a.video.grade_brightness == VIDEO_GRADE_BRIGHTNESS_DEFAULT && a.video.grade_contrast == VIDEO_GRADE_CONTRAST_DEFAULT && VIDEO_GRADE_BRIGHTNESS_DEFAULT == 0 && VIDEO_GRADE_CONTRAST_DEFAULT == 2);
+        assert(a.video.grade_brightness == 0 && a.video.grade_contrast == 0);
         a.video.grade_brightness = -7; a.video.grade_contrast = 10;
         settings_pack(&a, blob);
-        assert(blob[SETTINGS_SIZE_GRADE] == 3 && blob[SETTINGS_SIZE_GRADE + 1] == 20);
-        menu_init(&b);
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.grade_brightness == -7 && b.video.grade_contrast == 10);
+        assert(blob[SETTINGS_SIZE_GRADE] == VIDEO_GRADE_RANGE && blob[SETTINGS_SIZE_GRADE + 1] == VIDEO_GRADE_RANGE);
+        blob[SETTINGS_SIZE_GRADE] = 10; blob[SETTINGS_SIZE_GRADE + 1] = 12;   /* her saved 50 / 60 */
         menu_init(&b); b.video.grade_brightness = 4;
-        assert(settings_unpack(&b, blob, SETTINGS_SIZE_GRADE) == 0 && b.video.grade_brightness == 0 && b.video.grade_contrast == 2);   /* the 361 B save of the build before: 50 / 60 */
-        blob[SETTINGS_SIZE_GRADE] = 21; blob[SETTINGS_SIZE_GRADE + 1] = 200;
-        menu_init(&b);
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.grade_brightness == 0 && b.video.grade_contrast == 2);   /* a byte past 20: 50 / 60 */
-        blob[SETTINGS_SIZE_GRADE] = 10; blob[SETTINGS_SIZE_GRADE + 1] = 10;
-        menu_init(&b);
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.grade_brightness == 0 && b.video.grade_contrast == 0);   /* a save holding 50 / 50 keeps it */
-        blob[SETTINGS_SIZE_GRADE] = 6; blob[SETTINGS_SIZE_GRADE + 1] = 14;
-        menu_init(&b);
-        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.grade_brightness == -4 && b.video.grade_contrast == 4);   /* a save made at the old 30 / 70 default keeps 30 / 70 */
+        assert(settings_unpack(&b, blob, sizeof(blob)) == 0 && b.video.grade_brightness == 0 && b.video.grade_contrast == 0);
+        assert(settings_unpack(&b, blob, SETTINGS_SIZE_GRADE) == 0 && b.video.grade_brightness == 0 && b.video.grade_contrast == 0);   /* a short save */
         menu_init(&a); a.video.grade_brightness = 99; a.video.grade_contrast = -99; menu_sanitize(&a);
-        assert(a.video.grade_brightness == 10 && a.video.grade_contrast == -10);
-        settings_pack(&a, blob);
-        assert(blob[SETTINGS_SIZE_GRADE] == 20 && blob[SETTINGS_SIZE_GRADE + 1] == 0);
-        menu_init(&a); a.video.grade_brightness = 5; a.video.grade_contrast = -3;
-        { menu_t quality = a; video_apply_preset(&quality.video, VIDEO_PRESET_XTREME); assert(quality.video.grade_brightness == 5 && quality.video.grade_contrast == -3); }   /* no preset sets it */
+        assert(a.video.grade_brightness == 0 && a.video.grade_contrast == 0);
     }
     {   /* #283 (her order 2026-11-11): the settings GENERATION in byte 325 (SETTINGS_GEN_MARK | generation). settings_apply_saved (settings_load) applies a save of
          * SETTINGS_MIN_GENERATION or later as settings_unpack; an older one (every save before #283: byte 325 was a step index or 2, never bit 7; a short save has no byte 325)

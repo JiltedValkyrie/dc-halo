@@ -1474,10 +1474,6 @@
    "tr": "UN ALTRO RING, DA ARCHIVI CHE I NOSTRI"
   },
   {
-   "text": "ANTI-ALIASING",
-   "tr": "ANTIALIASING"
-  },
-  {
    "text": "AR AMMO",
    "tr": "MUNIZ. FA"
   },
@@ -2080,10 +2076,6 @@
   {
    "text": "BRIGAND",
    "tr": "BRIGAND"
-  },
-  {
-   "text": "BRIGHTNESS",
-   "tr": "LUMINOSITÀ"
   },
   {
    "text": "BROWN",
@@ -2730,10 +2722,6 @@
   {
    "text": "CONTRACTS",
    "tr": "CONTRATTI"
-  },
-  {
-   "text": "CONTRAST",
-   "tr": "CONTRASTO"
   },
   {
    "text": "CONTROL ROOM APPROACH",
@@ -3826,10 +3814,6 @@
   {
    "text": "Dark glass, one ice-blue line.",
    "tr": "Vetro scuro, una linea blu ghiaccio."
-  },
-  {
-   "text": "Darker corners of the picture.",
-   "tr": "Angoli più scuri dell'immagine."
   },
   {
    "text": "Dead Light",
@@ -5012,10 +4996,6 @@
    "tr": "Dettaglio fine sull'armatura. OFF: liscia."
   },
   {
-   "text": "Fine film grain over the picture.",
-   "tr": "Fine grana di pellicola sull'immagine."
-  },
-  {
    "text": "Fine shooting.",
    "tr": "Bel tiro."
   },
@@ -5350,10 +5330,6 @@
   {
    "text": "GOODBYE",
    "tr": "ADDIO"
-  },
-  {
-   "text": "GRAIN",
-   "tr": "GRANA"
   },
   {
    "text": "GRAV LIFT FIELD",
@@ -6296,10 +6272,6 @@
    "tr": "Come si conta il punteggio di una squadra."
   },
   {
-   "text": "How far light and dark are apart, 0 to 100. 50 adds nothing.",
-   "tr": "Distanza tra luce e buio, da 0 a 100. 50 non aggiunge nulla."
-  },
-  {
    "text": "How far shine reaches. Further when zoomed.",
    "tr": "Quanto arriva la lucentezza. Di più con lo zoom."
   },
@@ -6314,10 +6286,6 @@
   {
    "text": "How hard the pad shakes.",
    "tr": "Quanto trema il pad."
-  },
-  {
-   "text": "How light the picture is, 0 to 100. 50 adds nothing.",
-   "tr": "Quanto è chiara l'immagine, da 0 a 100. 50 non aggiunge nulla."
   },
   {
    "text": "How loud the music is.",
@@ -8892,10 +8860,6 @@
    "tr": "Nessun tono di chiamata. Controlla il cavo del telefono."
   },
   {
-   "text": "No edge smoothing.",
-   "tr": "Bordi non smussati."
-  },
-  {
    "text": "No fancy stuff, just shoot.",
    "tr": "Niente fronzoli, spara e basta."
   },
@@ -9368,10 +9332,6 @@
    "tr": "Certo!"
   },
   {
-   "text": "Off at 768x480.",
-   "tr": "Off a 768x480."
-  },
-  {
    "text": "Off in a match.",
    "tr": "Off in partita."
   },
@@ -9382,10 +9342,6 @@
   {
    "text": "Off the vehicle.",
    "tr": "Fuori dal veicolo."
-  },
-  {
-   "text": "Off with AERIALS. Next load.",
-   "tr": "Off con AEREI. Al prossimo caricamento."
   },
   {
    "text": "Off: everyone dies a lot faster.",
@@ -12106,10 +12062,6 @@
    "tr": "Guida liscia, tiro liscio!"
   },
   {
-   "text": "Smooths edges, HUD too. Next load.",
-   "tr": "Bordi morbidi, anche HUD. Al prossimo carico."
-  },
-  {
    "text": "So I ran, and shot, and kept",
    "tr": "Così ho corso, sparato e tenuto il passo,"
   },
@@ -14744,10 +14696,6 @@
   {
    "text": "VIDEO",
    "tr": "VIDEO"
-  },
-  {
-   "text": "VIGNETTE",
-   "tr": "VIGNETTATURA"
   },
   {
    "text": "VMU %c%u",

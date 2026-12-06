@@ -1,0 +1,8 @@
+newmtl tree_leafydense_leaves
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/tree_leafydense_leaves_62.png
+
+newmtl tree_leafydense_trunk
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/tree_leafydense_bark_65.png
+

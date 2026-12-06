@@ -40,8 +40,8 @@ const char *profile_skull_name(unsigned skull) { return skull < PRF_SKULLS ? prf
 #include "menu_xp_lobby.h"
 #include "theatre.h"
 #include "serial_tier.h"   /* SERIAL LOG: the image's default */
+#include "serial_out.h"   /* F-SERIAL-OFF: OFF / ERRORS / FULL / FLOOD */
 #include "pvr_fx.h"   /* #303: the SH4DER rows' level names, PVR_FX_LIVE (plain header) */
-#include "video_grade.h"   /* BRIGHTNESS / CONTRAST: the shown 0 .. 100 (plain header) */
 #if PVR_FX_LIVE   /* LANG DEV BEGIN */
 #define PVR_FX_TAB_NAMES "SH4DER", "LENS", "NORMAL",
 #else
@@ -913,12 +913,6 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             *label = "FIELD OF VIEW";
             *note = "View width, 40 to 90 degrees. Cutscenes unchanged.";
             lang_snprintf(value, cap, "< %d DEG >", v->campaign_fov); break;
-        case VROW_BRIGHTNESS:   /* video_grade.h: 0 .. 100 on 21 steps, 50 = normal (a step from neutral stored) */
-            *label = "BRIGHTNESS"; *note = "How light the picture is, 0 to 100. 50 adds nothing.";
-            lang_snprintf(value, cap, "< %d >", video_grade_shown(v->grade_brightness)); break;
-        case VROW_CONTRAST:
-            *label = "CONTRAST"; *note = "How far light and dark are apart, 0 to 100. 50 adds nothing.";
-            lang_snprintf(value, cap, "< %d >", video_grade_shown(v->grade_contrast)); break;
         case VROW_FRAME_RATE:
             *label = "FRAME RATE";
             *note = v->frame_rate == VIDEO_FPS_UNCAPPED ? "Up to 60 frames a second. Camera and aim feel lighter."
@@ -1056,8 +1050,6 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
 #if PVR_FX_SUBSET
         case VROW_BLOOM_ON: *label = "BLOOM"; *note = "Glow round bright spots."; lang_snprintf(value, cap, "%s", v->fx_bloom_on == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-12: On / Off only, the strength is fixed (DEBUG > SH4DER) */
         case VROW_GODRAYS_ON: *label = "GODRAYS"; *note = "Streaks of light from the sun."; lang_snprintf(value, cap, "%s", v->fx_rays_on == 1 ? "ON" : "OFF"); break;
-        case VROW_FX_VIG: *label = "VIGNETTE"; *note = "Darker corners of the picture."; lang_snprintf(value, cap, "%s", v->fx_vig ? "ON" : "OFF"); break;
-        case VROW_FX_GRAIN: *label = "GRAIN"; *note = "Fine film grain over the picture."; lang_snprintf(value, cap, "%s", v->fx_grain ? "ON" : "OFF"); break;
         case VROW_DIFFRACTION: *label = "DIFFRACTION"; *note = "Colour fringes on the light streaks. Needs GODRAYS."; lang_snprintf(value, cap, "%s", v->fx_diffraction == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-20: SH4FTS 0.65 with GODRAYS on; the strength is fixed */
         case VROW_NORMAL_MAPS: *label = "NORMAL MAPS"; *note = "Blended passes that simulate complex surface details when a dynamic light source hits a surface with a normal map. Some props may use lower texture resolution to fit them."; lang_snprintf(value, cap, "%s", v->fx_normal == 1 ? "ON" : "OFF"); break;   /* her spec 2026-11-20: the torch bump pass (F-TORCH-BUMP-B40); its textures load with the level */
 #endif
@@ -1145,11 +1137,15 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
             lang_snprintf(value, cap, "%u", menu_nm_units);
             break;
         }
-        case VROW_FX_VIG_MESH:   /* #333 (dev images only): the vignette's mesh, the same look */
-            *label = "VIGNETTE MESH";
-            *note = menu_vig_classic ? "Darker edges. Uses more CPU. Not saved." : "Darker edges. Uses the least CPU. Not saved.";
-            lang_snprintf(value, cap, "< %s >", menu_vig_classic ? "CLASSIC" : "PVR");
+        case VROW_FX_MIP: {   /* #512 (dev images only): one mip bias for the world and the models */
+            static const char *const name[MENU_MIP_DEBUG_STEPS] = { "GAME", "SHARP", "SHARPEST", "SOFT" };
+            static const char *const say[MENU_MIP_DEBUG_STEPS] = { "Texture blur as the game sets it. Not saved.", "Sharper far textures. Not saved.",
+                                                                  "Sharpest: close to no mip maps. Not saved.", "Softer far textures. Not saved." };
+            *label = "MIP TEST";
+            *note = say[menu_mip_debug >= 0 && menu_mip_debug < MENU_MIP_DEBUG_STEPS ? menu_mip_debug : 0];
+            lang_snprintf(value, cap, "< %s >", name[menu_mip_debug >= 0 && menu_mip_debug < MENU_MIP_DEBUG_STEPS ? menu_mip_debug : 0]);
             break;
+        }
         case VROW_FX_FOG_DIST: {   /* #312 (dev images only): where the fog turns solid, as a share of DRAW DISTANCE */
             static const uint8_t pct[MENU_FOG_DIST_STEPS] = { 90, 100, 80, 70, 60, 50 };
             *label = "FOG DISTANCE";
@@ -1190,9 +1186,6 @@ static void video_row_text(const menu_t *m, video_row_id_t id, const char **labe
         case VROW_DEBUG_XF_MOVCA:   /* #438 / #436, a PARITYTEST image only */
 #endif
             debug_row_text(v, id, label, value, cap, note); break;
-        case VROW_ANTI_ALIASING:   /* the PVR's horizontal supersample (level.c level_pvr_fsaa); the PVR is set up when a level starts */
-            *label = "ANTI-ALIASING"; *note = v->res_index == VIDEO_RES_WIDE ? "Off at 768x480." : video_aa_locked(v) ? "Off with AERIALS. Next load." : v->anti_aliasing == VIDEO_AA_2X ? "Smooths edges, HUD too. Next load." : "No edge smoothing.";
-            lang_snprintf(value, cap, "< %s >", video_aa_on(v) ? "2X" : "OFF"); break;   /* #199: OFF while AERIALS */
         case VROW_TEXTURE_FILTER: {   /* her order 2026-11-27; the row name and the note are Gouache's (final): the values stay English, the note is translated */
             static const char *const filters[VIDEO_TF_COUNT] = { "< OFF >", "< FAKE AF >", "< BILINEAR >" };
             *label = "TEXTURE FILTER"; *note = "Keeps surfaces clear at a slant.";
@@ -1249,8 +1242,10 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
             lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_KEEPNAMES ? "ON" : "OFF"); break;
         case VROW_DEBUG_SERIAL:
             *label = "SERIAL LOG";
-            *note = "Full log on the serial cable. Loads take more time. Next load.";
-            lang_snprintf(value, cap, "%s", v->debug_serial ? "FULL" : SERIAL_VERBOSE ? "GATE ROWS" : "QUIET"); break;   /* a PARITYTEST image starts at GATE ROWS (the flood off), FULL sends all */
+            *note = "What goes out the cable; more rows, slower game. Next load.";
+            {   static const char *const tier_name[] = { "OFF", "ERRORS", "FULL", "FLOOD" };   /* F-SERIAL-OFF: the boot tier is SERIAL_BOOT (OFF) */
+                lang_snprintf(value, cap, "%s", tier_name[serial_menu_tier(v->debug_serial)]); }
+            break;
         case VROW_CMP_HIDE:
             *label = "ENEMY HIDE/SLEEP OFF";
             *note = "Enemies past 244 m drawn and targetable again; far ones keep thinking. Applies at once.";
@@ -1327,19 +1322,19 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
         case VROW_DEBUG_DETOUR_MEMO:   /* #441 */
             *label = "AI DETOUR MEMO";
             *note = "Stuck enemies reuse a way round found nearby. Not saved.";
-            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_DETOUR_MEMO ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_DETOUR_MEMO ? "OFF" : "ON"); break;   /* ON by default (2026-12-05): the bit set = OFF */
         case VROW_DEBUG_AI_UNREACHABLE:   /* #441 */
             *label = "AI UNREACHABLE";
             *note = "Enemies drop firing spots they cannot reach. Not saved.";
-            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_AI_UNREACHABLE ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_AI_UNREACHABLE ? "OFF" : "ON"); break;   /* ON by default (2026-12-05): the bit set = OFF */
         case VROW_DEBUG_AI_SWARM:   /* #441 */
             *label = "AI INFECTION SWARM";
             *note = "Infection forms run straight at you. Not saved.";
-            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_AI_SWARM ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_AI_SWARM ? "OFF" : "ON"); break;   /* ON by default (2026-12-05): the bit set = OFF */
         case VROW_DEBUG_AI_DETOUR_BUDGET:   /* #441 */
             *label = "AI DETOUR BUDGET";
             *note = "Stuck enemies look for a way round one at a time. Not saved.";
-            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_AI_DETOUR_BUDGET ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_AI_DETOUR_BUDGET ? "OFF" : "ON"); break;   /* ON by default (2026-12-05): the bit set = OFF */
         case VROW_DEBUG_CTL_A: case VROW_DEBUG_CTL_B: case VROW_DEBUG_CTL_C: case VROW_DEBUG_CTL_D: {   /* #442 (dev images): a port's main device, live; the note is the whole answer, for a photo */
             static const char *const names[4] = { "CONTROLLER PORT A", "CONTROLLER PORT B", "CONTROLLER PORT C", "CONTROLLER PORT D" };
             static char text[4][96];
@@ -1379,7 +1374,7 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
         case VROW_DEBUG_AI_SKIP_ASYNC:   /* #441 */
             *label = "AI SKIP ASYNC";
             *note = "Enemies check a shortcut over several ticks. Not saved.";
-            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_AI_SKIP_ASYNC ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_AI_SKIP_ASYNC ? "OFF" : "ON"); break;   /* ON by default (2026-12-05): the bit set = OFF */
         case VROW_DEBUG_BSP_CHUNKS:   /* F-BSP-CHUNKS */
             *label = "BSP CHUNKS";
             *note = "Loads one half of the first level at a time. Not saved.";
@@ -1387,7 +1382,7 @@ static void debug_row_text(const video_t *v, video_row_id_t id, const char **lab
         case VROW_DEBUG_AI_FAST_COLL:   /* F-AI-FAST-COLL */
             *label = "AI FAST COLL";
             *note = "Faster enemy collision walk and probes. Not saved.";
-            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_AI_FAST_COLL ? "ON" : "OFF"); break;
+            lang_snprintf(value, cap, "%s", v->debug_bits & MENU_DBG_AI_FAST_COLL ? "OFF" : "ON"); break;   /* ON by default (2026-12-05): the bit set = OFF */
         case VROW_DEBUG_AI_HENS_EYES:   /* F-AI-HENS-EYES */
             *label = "AI HENS EYES";
             *note = "Enemies look ahead on flat floors. Not saved.";
@@ -4583,7 +4578,6 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
     static const char *const off_on[2] = { "OFF", "ON" };
     static const char *const sizes[VIDEO_RES_COUNT] = { "320x240", "640x480", "768x480 EXP" };
     static const char *const particles[VIDEO_PARTICLE_COUNT] = { "32", "64", "96", "256" };
-    static const char *const aa[2] = { "OFF", "2X" };
     const char *wall[VIDEO_WALL_COUNT];
     c->count = 0; c->current = -1;
     switch (id) {
@@ -4607,8 +4601,6 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
 #if PVR_FX_SUBSET
         case VROW_BLOOM_ON: chips_from(c, off_on, 2, v->fx_bloom_on == 1); break;
         case VROW_GODRAYS_ON: chips_from(c, off_on, 2, v->fx_rays_on == 1); break;
-        case VROW_FX_VIG: chips_from(c, off_on, 2, !!v->fx_vig); break;
-        case VROW_FX_GRAIN: chips_from(c, off_on, 2, !!v->fx_grain); break;
         case VROW_DIFFRACTION: chips_from(c, off_on, 2, v->fx_diffraction == 1); break;
         case VROW_NORMAL_MAPS: chips_from(c, off_on, 2, v->fx_normal == 1); break;
 #endif
@@ -4644,7 +4636,6 @@ static void video_chips(const video_t *v, video_row_id_t id, chips_t *c, int qua
             chips_from(c, veh, VIDEO_VEHICLE_PARTICLE_COUNT, v->vehicle_particles);
             break;
         }
-        case VROW_ANTI_ALIASING: chips_from(c, aa, 2, video_aa_on(v)); break;
         default: break;
     }
 }
@@ -4701,7 +4692,6 @@ static void page_video(page_t *p, const menu_t *m) {
 #endif
 
         const int locked = dbg_off || fx_off || fx_nogodrays || main_only ||   /* greyed: nothing changes it in a running game (RESOLUTION, ANTI-ALIASING, FILTER, and in the campaign FAR PROPS, BUMP; OBJECT SHADOWS steps past the volume values, menu_shadow_blocked) */
-                           (video_aa_locked(&m->video) && row_id == VROW_ANTI_ALIASING) ||   /* ... or 2X anti-aliasing at 768x480 and with AERIALS (#199) */
                            (video_res_locked(&m->video) && row_id == VROW_RESOLUTION);   /* ... or the resolution with REC ROOM (#199) */
         video_chips(&m->video, row_id, &row_chips, quality);
         if (row_id == VROW_DEBUG_INFO) chips_from(&row_chips, debug_options, DEBUG_INFO_TIERS, m->debug_info);
@@ -4725,8 +4715,6 @@ static void page_video(page_t *p, const menu_t *m) {
     if (!mw_theme->rules && !md_panel) c.foot = MEM_TOP - 12;   /* pass 2 (Gouache): MEMORY under the card replaces the cost pips */
     if (video_tab_rows[tab][m->video_row] == VROW_CAMPAIGN_FOV) { c.slider_max = VIDEO_FOV_MAX - VIDEO_FOV_MIN; c.slider_value = m->video.campaign_fov - VIDEO_FOV_MIN; }
     if (video_tab_rows[tab][m->video_row] == VROW_AGE) { c.slider_max = VIDEO_AGE_MAX; c.slider_value = m->video.age; }   /* AGE: a number slider, no chips */
-    if (video_tab_rows[tab][m->video_row] == VROW_BRIGHTNESS) { c.slider_max = 2 * VIDEO_GRADE_RANGE; c.slider_value = video_grade_clamp(m->video.grade_brightness) + VIDEO_GRADE_RANGE; }   /* BRIGHTNESS / CONTRAST: a slider, 50 in the middle */
-    if (video_tab_rows[tab][m->video_row] == VROW_CONTRAST) { c.slider_max = 2 * VIDEO_GRADE_RANGE; c.slider_value = video_grade_clamp(m->video.grade_contrast) + VIDEO_GRADE_RANGE; }
     if (!p->info->saved_ok) { c.status = "No VMU: settings not saved."; c.status_colour = MW_WARN; }   /* G3: a save that worked is silence */
     if (md_panel && video_tab_rows[tab][m->video_row] == VROW_OBJECT_SHADOWS)   /* her ROCKFORT notes (4 and 5 lines): full size down to one MEMORY step above MEMORY (pinned over the footer), a status line keeps its own */
         c.note_bottom = PANEL_FOOT_RULE - 50 - 22 - (c.status ? 20 : 0);
@@ -4736,9 +4724,7 @@ static void page_video(page_t *p, const menu_t *m) {
         const uint64_t f = t < left ? t : left;
         c.pop_alpha = f >= MENU_FILTER_POP_FADE_MS ? 255u : (unsigned)(f * 255u / MENU_FILTER_POP_FADE_MS);
         c.pop_name = m->filter_pop == VIDEO_CRT_GRAMPA ? "REC ROOM" : "AERIALS";
-        c.pop_line = m->filter_pop == VIDEO_CRT_TV ? "Anti-aliasing turns off at the next load."
-                   : m->video.anti_aliasing == VIDEO_AA_2X ? "Resolution goes to 320x240 at the next load. Anti-aliasing stays on."
-                   : "Resolution goes to 320x240 at the next load.";   /* the player's AA OFF: nothing to keep on */
+        c.pop_line = m->filter_pop == VIDEO_CRT_TV ? "Takes effect at the next load." : "Resolution goes to 320x240 at the next load.";   /* ANTI-ALIASING removed (2026-12-05) */   /* the player's AA OFF: nothing to keep on */
     }
     card_draw(p, &c);
     if (md_panel) memory_draw(p, PANEL_TEXT_X, PANEL_VALUE_R);

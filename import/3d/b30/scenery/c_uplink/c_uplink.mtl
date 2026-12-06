@@ -1,0 +1,8 @@
+newmtl c_storage
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/c_storage_92.png
+
+newmtl c_uplink
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/c_uplink_122.png
+

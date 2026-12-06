@@ -199,7 +199,12 @@ class ReleaseOn(unittest.TestCase):
     def test_release_mask_is_the_five_and_campaign_only(self):
         level = read("src/level.c")
         self.assertIn("#define AI_RELEASE_ON (MENU_DBG_DETOUR_MEMO | MENU_DBG_AI_UNREACHABLE | MENU_DBG_AI_SWARM | MENU_DBG_AI_DETOUR_BUDGET | MENU_DBG_AI_SKIP_ASYNC)", level)
-        self.assertIn("const unsigned ai_bits = menu_dev_image ? dbg_bits : (campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on ? AI_RELEASE_ON : 0u);", level)
+        self.assertIn("const unsigned ai_base = (campaign_mode || firefight_mode) && !mp_mode && !cinema_mode && !cinematic_on ? AI_RELEASE_ON : 0u;", level)   # Lead call 2026-12-05: FIREFIGHT too
+        self.assertIn("const unsigned ai_bits = menu_dev_image ? ai_base & ~dbg_bits : ai_base;", level)   # dev / PARITYTEST: ON by default, the DEBUG bit = OFF
+        self.assertIn('printf("AI SWITCHES detour_memo %d unreachable %d swarm %d detour_budget %d skip_async %d', level)   # serial, on a change
+        draw = read("src/menu_draw.c")
+        for bit in ("DETOUR_MEMO", "AI_UNREACHABLE", "AI_SWARM", "AI_DETOUR_BUDGET", "AI_SKIP_ASYNC"):
+            self.assertIn(f'v->debug_bits & MENU_DBG_{bit} ? "OFF" : "ON"', draw)   # the rows show ON when the bit is clear
         self.assertNotIn("ai_set_infection_swarm(menu_dev_image", level)   # the setters read ai_bits now
         mask = level[level.index("#define AI_RELEASE_ON"):].splitlines()[0]
         for not_in in ("GRENADE_FLEE", "BSP_CHUNKS", "PERCEPTION", "HIDE_OFF"):
@@ -207,10 +212,10 @@ class ReleaseOn(unittest.TestCase):
         self.assertIn("ai_set_grenade_flee((dbg_bits & MENU_DBG_GRENADE_FLEE) != 0);", level)   # untouched
 
     def test_gate_mutation_is_caught(self):
-        gate = "(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on ? AI_RELEASE_ON : 0u)"
+        gate = "(campaign_mode || firefight_mode) && !mp_mode && !cinema_mode && !cinematic_on ? AI_RELEASE_ON : 0u"
         level = read("src/level.c")
         self.assertIn(gate, level)
-        self.assertNotIn(gate, level.replace("campaign_mode && !firefight_mode && !mp_mode", "campaign_mode && !firefight_mode"))   # mutation: a match would get the ON set
+        self.assertNotIn(gate, level.replace("(campaign_mode || firefight_mode) && !mp_mode", "(campaign_mode || firefight_mode)"))   # mutation: a match would get the ON set
 
 
 if __name__ == "__main__":

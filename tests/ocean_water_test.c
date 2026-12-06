@@ -155,6 +155,28 @@ int main(int argc, char **argv) {
         ocean_water_build(&sky, &view, again);
         assert(memcmp(grid, again, sizeof(grid)));
     }
+    { /* #515 flat (a30): 600 triangles = 336 vertices (level.c OG_A30_VERTS), every vertex on the sea level, the time changes nothing, the reflection still in range */
+        static ocean_vertex_t flat[OCEAN_MAX_VERTS], later[OCEAN_MAX_VERTS];
+        ocean_sky_t a30;
+        ocean_params_t p;
+        unsigned cols, rows;
+        ocean_sky_a30(&a30); a30.sea_z = -64.95f;
+        ocean_params_default(&p); p.tris = 600; p.flat = 1;
+        ocean_view_t fv = make_view(59.2f, 30.0f, 10.0f, 3.0f);
+        n = ocean_water_build_p(&a30, &fv, &p, flat, &cols, &rows);
+        assert(n == 336 && cols == 20 && rows == 15);
+        for (i = 0; i < n; ++i) {
+            assert(flat[i].z == a30.sea_z);
+            assert(flat[i].u >= 0 && flat[i].u <= 1 && flat[i].v >= 0 && flat[i].v <= 1);
+        }
+        fv.time += 1.7f;
+        ocean_water_build_p(&a30, &fv, &p, later, &cols, &rows);
+        assert(!memcmp(flat, later, n * sizeof(flat[0])));
+        assert(ocean_water_height(&a30, &p, 12.0f, 40.0f, 5.0f) == a30.sea_z);
+        p.flat = 0;
+        ocean_water_build_p(&a30, &fv, &p, later, &cols, &rows);
+        assert(memcmp(flat, later, n * sizeof(flat[0])));   /* the waves move the sheet off the level */
+    }
     puts("ocean_water_test: ok");
     if (argc > 1) {
         const float eye_z = argc > 2 ? (float)atof(argv[2]) : 2.7f, yaw = argc > 3 ? (float)atof(argv[3]) : 0.0f, pit = argc > 4 ? (float)atof(argv[4]) : 0.0f, t = argc > 5 ? (float)atof(argv[5]) : 3.0f;

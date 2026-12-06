@@ -802,10 +802,6 @@
 "tr": "SCHON IN DEINEM TRUPP: %s"
 },
 {
-"text": "ANTI-ALIASING",
-"tr": "KANTENGLÄTTUNG"
-},
-{
 "text": "ARCHIVE",
 "tr": "ARCHIV"
 },
@@ -1008,10 +1004,6 @@
 {
 "text": "BRIEFING",
 "tr": "EINSATZBESPRECHUNG"
-},
-{
-"text": "BRIGHTNESS",
-"tr": "HELLIGKEIT"
 },
 {
 "text": "BROWN",
@@ -1304,10 +1296,6 @@
 {
 "text": "CONTRACTS",
 "tr": "AUFTRÄGE"
-},
-{
-"text": "CONTRAST",
-"tr": "KONTRAST"
 },
 {
 "text": "CONTROL SCHEME",
@@ -1726,10 +1714,6 @@
 "tr": "Dunkles Glas, eine eisblaue Linie."
 },
 {
-"text": "Darker corners of the picture.",
-"tr": "Dunklere Ecken im Bild."
-},
-{
 "text": "Destroy the Pillar of Autumn.",
 "tr": "Zerstöre die Pillar of Autumn."
 },
@@ -2114,10 +2098,6 @@
 "tr": "Feine Details an der Rüstung. AUS: schlicht."
 },
 {
-"text": "Fine film grain over the picture.",
-"tr": "Feines Filmkorn über dem Bild."
-},
-{
 "text": "Fine surface detail on walls this close.",
 "tr": "Feine Oberflächendetails an Wänden in dieser Nähe."
 },
@@ -2244,10 +2224,6 @@
 {
 "text": "GODRAYS",
 "tr": "GODRAYS"
-},
-{
-"text": "GRAIN",
-"tr": "KORN"
 },
 {
 "text": "GRAVITY LIFT",
@@ -2474,10 +2450,6 @@
 "tr": "Wie die Punkte eines Teams gezählt werden."
 },
 {
-"text": "How far light and dark are apart, 0 to 100. 50 adds nothing.",
-"tr": "Wie weit Hell und Dunkel auseinanderliegen, 0 bis 100. 50 ändert nichts."
-},
-{
 "text": "How far shine reaches. Further when zoomed.",
 "tr": "Wie weit der Glanz reicht. Weiter beim Zoomen."
 },
@@ -2492,10 +2464,6 @@
 {
 "text": "How hard the pad shakes.",
 "tr": "Wie stark das Pad vibriert."
-},
-{
-"text": "How light the picture is, 0 to 100. 50 adds nothing.",
-"tr": "Wie hell das Bild ist, 0 bis 100. 50 ändert nichts."
 },
 {
 "text": "How loud the music is.",
@@ -3346,10 +3314,6 @@
 "tr": "Kein Wählton. Prüfe das Telefonkabel."
 },
 {
-"text": "No edge smoothing.",
-"tr": "Keine Kantenglättung."
-},
-{
 "text": "No games are listed right now.",
 "tr": "Derzeit sind keine Spiele aufgelistet."
 },
@@ -3574,20 +3538,12 @@
 "tr": "Oddball"
 },
 {
-"text": "Off at 768x480.",
-"tr": "Aus bei 768x480."
-},
-{
 "text": "Off in a match.",
 "tr": "Aus in einem Match."
 },
 {
 "text": "Off lets a dial-up match hold 4 players, on holds 2.",
 "tr": "Aus erlaubt in einem Einwahl-Match 4 Spieler, an erlaubt 2."
-},
-{
-"text": "Off with AERIALS. Next load.",
-"tr": "Aus mit LUFTZIELEN. Beim nächsten Laden."
 },
 {
 "text": "Off: everyone dies a lot faster.",
@@ -4559,10 +4515,6 @@
 "tr": "Kleine Laborräume, nur durch Teleporter verbunden."
 },
 {
-"text": "Smooths edges, HUD too. Next load.",
-"tr": "Glättet Kanten, auch am HUD. Beim nächsten Laden."
-},
-{
 "text": "Sparks, smoke and marks at once, with shorter rocket trails.",
 "tr": "Funken, Rauch und Spuren auf einmal, mit kürzeren Raketenspuren."
 },
@@ -5229,10 +5181,6 @@
 {
 "text": "VIDEO",
 "tr": "VIDEO"
-},
-{
-"text": "VIGNETTE",
-"tr": "VIGNETTE"
 },
 {
 "text": "VMU %c%u",

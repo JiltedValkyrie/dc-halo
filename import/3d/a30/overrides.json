@@ -1,0 +1,12 @@
+{
+ "bsp": {},
+ "models": {
+  "scenery/tree_pine": {
+   "enabled": true
+  },
+  "scenery/tree_pine_tall": {
+   "enabled": true
+  }
+ },
+ "textures": {}
+}

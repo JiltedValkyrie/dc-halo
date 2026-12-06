@@ -1,0 +1,9 @@
+{
+ "bsp": {},
+ "models": {
+  "scenery/c_field_generator": {
+   "enabled": true
+  }
+ },
+ "textures": {}
+}

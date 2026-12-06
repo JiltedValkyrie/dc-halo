@@ -49,7 +49,7 @@ class Reach(unittest.TestCase):
 
     def test_the_fade_is_the_existing_ramp(self):
         self.assertIn("#define REACH_FADE 0.15f", LEVEL)
-        self.assertIn("fade = reach_fade(object_reach_wu, dist2);", LEVEL)
+        self.assertIn("fade = handoff ? handoff_fade(object_reach_wu, dist2) : reach_fade(object_reach_wu, dist2);", LEVEL)
 
 
 class ReviewFixes(unittest.TestCase):

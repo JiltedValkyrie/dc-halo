@@ -244,10 +244,9 @@ _Static_assert((int)FFS_W_PISTOL == (int)WPN_PISTOL && (int)FFS_W_RIFLE == (int)
 #include "sh4der_bloom.h"   /* third_party/sh4der-core/include: SH4DER-CORE's blade effect (the tube / blocker glow of a material group: the energy sword's blades, sh4der_blade_*) and its bloom (sh4der_bloom_*) */
 #include "sh4der_holo.h"   /* CORTANA2: SH4DER-CORE's holo effect: Cortana's chest core constants (SH4DER_HOLO_*) and the shared breath span (SH4DER_BREATH_SPAN) */
 #include "sh4der_fakeaf.h"   /* SH4DER-PVR (vendored): faf_bias_code, TEXTURE FILTER FAKE AF (her order 2026-11-27), the cheap bias mode only (no stretched copies) */
-#include "sh4der_look.h"   /* VIDEO BRIGHTNESS / CONTRAST (video_grade_draw): the look grade's layers, header-only math (no object linked) */
-#include "video_grade.h"
 #include "ram_priority.h"   /* RAM PRIORITY (F68 / F84): the load steps in order, essential or addition; ram_step_row prints the heap at each */
 #include "serial_tier.h"   /* QUIET / FULL serial rows (F-SERIAL-TIER) */
+#include "serial_out.h"   /* F-SERIAL-OFF: OFF / ERRORS / FULL (DEBUG SERIAL LOG) */
 #include "dev_overlays.h"   /* F-RAM-DEV-OVERLAYS: the dev screens only in a PARITYTEST / dev image */
 #include "xxfar_band.h"   /* #265 diag: hostiles drawn per distance band (SERIAL_VERBOSE only) */
 #include "stack_peak.h"   /* STACK PEAK row (PARITYTEST image only) */
@@ -302,7 +301,7 @@ static int level_printf(const char *fmt, ...) {
     const int n = vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
     const int first = !serial_row_open;
-    if (first) serial_row_quiet = serial_verbose ? !serial_flood && serial_row_flood(buf) : serial_row_verbose(buf);
+    if (first) serial_row_quiet = serial_out_tier() == SERIAL_OFF || (serial_verbose ? !serial_flood && serial_row_flood(buf) : serial_row_verbose(buf));   /* OFF: not even newlib's stdout path */
     if (!serial_row_quiet) {
         LG_T0();
         if (n >= (int)sizeof(buf)) vprintf(fmt, full);   /* the serial line whole */
@@ -516,21 +515,8 @@ static const pvr_init_params_t level_pvr = {
      * while N renders, so every VRAM free goes through render_drain (pvr_wait_render_done). */
     .vbuf_doublebuf_disabled = 0
 };
-/* ANTI-ALIASING 2X (VIDEO EFFECTS; OpenCE port display.anti_aliasing, port/linux/src/d3d8_gl.c:90-131, "off" by default: the Xbox drew
- * without any). The PVR's one supersample is KOS fsaa: tiles twice the frame buffer's width (pvr_buffers.c:180), the scaler averaging
- * each horizontal pixel pair on write-back (PVR_SCALER_CFG_FSAA, pvr_init_shutdown.c:117); the frame buffer stays 640 (or 320) wide.
- * Dreamcast departure: horizontal only (OpenCE ssaa2x doubles both axes; no MSAA / FXAA on the PVR), and the HUD is drawn in the same
- * render, so it is supersampled too (OpenCE antialiases the 3D view before the HUD, render.c:419-421). Every vertex X goes through rscale_x /
- * hud_scale_x. VRAM: the OPBs scale with the tile count (pvr_buffers.c:221), so 32 / 32 bins over twice the tiles would take ~1 MiB of
- * texture memory; a half-width tile holds about half the primitives, so 16 / 16 keeps the OPB area at the 1x size (only the tile
- * matrix grows, 7 KB a bank). */
-static const pvr_init_params_t level_pvr_fsaa = {
-    .opb_sizes = { PVR_BINSIZE_16, PVR_BINSIZE_0, PVR_BINSIZE_16, PVR_BINSIZE_0, PVR_BINSIZE_0 },
-    .vertex_buf_size = 2 * 1024 * 1024,
-    .opb_overflow_count = 6,
-    .vbuf_doublebuf_disabled = 0,
-    .fsaa_enabled = 1
-};
+/* ANTI-ALIASING 2X (KOS fsaa, OpenCE port display.anti_aliasing, off by default there) removed (her order 2026-12-05): fill-bound (GPU screen 89.1 ms at
+ * 640x480 AA 2X); the PVR always starts with level_pvr, the freed tile matrix (and OP_MOD bins) stay in the texture pool. */
 static uint32_t verts_left;
 #if !DCE_MULTIPLAYER
 #define MP_FB_OFF() 0   /* #504: no match in the campaign image (the MP definition sits with mp_mode) */
@@ -1335,9 +1321,9 @@ static int fit_short;   /* the load could not free FIT_SLACK even after shrinkin
 static int wide_note;   /* the fallback to 640x480 is announced on the loading screen once */
 static int wide_forced_off;
 static float scr_off, scr_mid = 320.0f, view_half_w = 320.0f;
-/* ANTI-ALIASING 2X is active (level_pvr_fsaa): fsaa_x 2, the X scale of the PVR's tile space over the frame buffer; rscale_x = rscale *
+/* fsaa_x: the X scale of the PVR's tile space over the frame buffer, always 1 now (ANTI-ALIASING 2X removed 2026-12-05); rscale_x = rscale *
  * fsaa_x, the X scale of every vertex sent to the PVR (y keeps rscale). focal stays in output pixels, so pixel-size LOD tests do not move. */
-static int screen_fsaa;
+enum { screen_fsaa = 0 };   /* ANTI-ALIASING 2X removed (her order 2026-12-05): a constant, every AA branch folds away */
 static float fsaa_x = 1.0f, rscale_x = 1.0f;
 static float frustum_x, frustum_y; /* refreshed with camera, reused per vertex */
 static float right_axis[3], up_axis[3], fwd_axis[3];   /* the camera every DRAW pass sees (set_camera): the player effect's shake included, as OpenCE's one camera (main/main.c:1161-1220 set_window_camera_values, effects/player_effects.c player_effect_get_camera_effect_matrix) */
@@ -3622,9 +3608,9 @@ static int heap_probe_fits(size_t bytes,void *user) {
 static int heap_frag_text(char *out,size_t size) {
     const struct mallinfo mi=mallinfo();   /* before the probe: the probe may grow and trim the arena */
     const size_t free_ram=sys_free_ram();
-    dbgio_disable();
+    serial_out_pause();
     const size_t largest=heap_probe_largest(4096,free_ram,heap_probe_fits,NULL);
-    dbgio_enable();
+    serial_out_resume();   /* F-SERIAL-OFF: stays off on OFF */
     return snprintf(out,size,"largest %lu KB, arena %lu KB, ordblks %lu, keepcost %lu KB",(unsigned long)(largest/1024),(unsigned long)(mi.arena/1024),
                     (unsigned long)mi.ordblks,(unsigned long)(mi.keepcost/1024));
 }
@@ -4652,9 +4638,9 @@ static int load_assets(const char *name) {
         if(objcoll_part_count() && !objcoll_features_loaded()) printf("OpenCE mover off: %s has scenery collision but no usable objfeat.pak (rebuild with tools/assets/convert_object_collision.py) - old mover\n", name);
         else {
             const size_t free_ram = sys_free_ram();
-            dbgio_disable();   /* the probe's failed try prints "Out of memory. Requested sbrk_base" (mm_sbrk): not a real failure (heap_probe_fits) */
+            serial_out_pause();   /* the probe's failed try prints "Out of memory. Requested sbrk_base" (mm_sbrk): not a real failure (heap_probe_fits) */
             const size_t largest = heap_probe_largest(4096, free_ram, heap_probe_fits, NULL);
-            dbgio_enable();
+            serial_out_resume();
             printf("MOVER: %s: free RAM %lu KB, largest hole %lu KB, the body's hole %s\n", path, (unsigned long)(free_ram / 1024),
                    (unsigned long)(largest / 1024), campaign_body_placeholder_held() ? "held" : "not held");   /* the numbers a boot reads when it is off */
             load_mover(path);
@@ -5778,6 +5764,16 @@ static inline int back_facing(const float *a, const float *b, const float *c) {
  * the UVs; the fade colour depends on distance alone, so it stays, and the layer's n goes in through detail_offset_n). */
 static int detail_mode;
 static int detail_spread_on;   /* #460: draw_detail's world loop sets it for a chunk that is not water (draw_chunk then fills detail_imax) */
+/* A30 CUT 1 (her a30 report 2026-12-05, z-fighting everywhere; DEPARTURE as #460, OpenCE rasterizer_xbox_environment.c:1382-1384 / 1461-1463 draws the layer ZFUNC EQUAL): on a30 in play the
+ * self-illumination and planar fog passes take the #460 spread too (their rung alone, 1.2e-6, is 26 % over the plane error, #497). Every other map, a10 (F78 / F82) and a baked scene: unchanged. */
+#if !DCE_MULTIPLAYER
+static int a30_layer_spread(void) {
+    static uint8_t said;
+    const int on = !cinema_mode && map_current() == MAP_A30;
+    if (on && !said) { said = 1; printf("A30 CUT 1: layer spread on self-illum + planar fog\n"); }   /* one row a boot */
+    return on;
+}
+#endif
 static float detail_su, detail_sv;
 static uint8_t detail_mask;   /* draw_part detail mode: the layer's ShaderModelDetailMask (0 none, MODEL_DETAIL_MASK_RED*: the vertex pad byte) */
 static const bsp_chunk *detail_xf_chunk;
@@ -10269,9 +10265,9 @@ static void player_body_load(FILE *pakf, const uint32_t *table, uint32_t mcount)
      * itself; it does not create room (see the BSP placeholder above) - it only stops a false "it fits" that then fails at the real malloc with no model drawn
      * and no message naming why. */
     const size_t free_ram_total = sys_free_ram();
-    dbgio_disable();
+    serial_out_pause();
     const size_t free_ram_largest = heap_probe_largest(4096, free_ram_total, heap_probe_fits, NULL);
-    dbgio_enable();
+    serial_out_resume();
     printf("Player body: RAM %lu KB free (largest block %lu KB), needs %lu KB + %lu KB reserve (render buffers %lu KB), %s map\n", (unsigned long)(free_ram_total / 1024),
            (unsigned long)(free_ram_largest / 1024), (unsigned long)(body_bytes / 1024), (unsigned long)(body_reserve / 1024), (unsigned long)(render_buffer_bytes() / 1024), vehicle_map ? "vehicle" : "no vehicles");
     if (!player_body_fits(vehicle_map, free_ram_largest, body_bytes, render_buffer_missing(), PLAYER_BODY_RAM_RESERVE)) {
@@ -19362,13 +19358,22 @@ static void actor_veil_frame(float dt) {
     gameplay_set_awake_range(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on && !hide_off ? AI_AWAKE_RANGE : 0.0f);   /* a match: no distance cap (her rule; plan section 5) */
     gameplay_set_perception(PERCEPTION_NOW());   /* DEBUG COMPARE: ENEMY EYES FROM TAGS (session only, default off) */
     ai_set_grenade_flee((dbg_bits & MENU_DBG_GRENADE_FLEE) != 0);   /* #122 DEBUG RENDER: GRENADE FLEE (session only, default off: units ignore grenades) */
-    const unsigned ai_bits = menu_dev_image ? dbg_bits : (campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on ? AI_RELEASE_ON : 0u);   /* F-AI-RELEASE-ON: a release image has no rows, the campaign gets the five ON */
+    const unsigned ai_base = (campaign_mode || firefight_mode) && !mp_mode && !cinema_mode && !cinematic_on ? AI_RELEASE_ON : 0u;   /* F-AI-RELEASE-ON: the five ON in the campaign; Lead call 2026-12-05 (her order): FIREFIGHT and dev / PARITYTEST images too */
+    const unsigned ai_bits = menu_dev_image ? ai_base & ~dbg_bits : ai_base;   /* a dev image's DEBUG > AI bit set = that switch OFF (session only, never saved) */
+    {   /* serial: the AI switches, on a change only (a load, the DEBUG rows) */
+        static unsigned ai_shown = ~0u;
+        if (ai_bits != ai_shown) {
+            ai_shown = ai_bits;
+            printf("AI SWITCHES detour_memo %d unreachable %d swarm %d detour_budget %d skip_async %d\n", !!(ai_bits & MENU_DBG_DETOUR_MEMO), !!(ai_bits & MENU_DBG_AI_UNREACHABLE),
+                   !!(ai_bits & MENU_DBG_AI_SWARM), !!(ai_bits & MENU_DBG_AI_DETOUR_BUDGET), !!(ai_bits & MENU_DBG_AI_SKIP_ASYNC));
+        }
+    }
     ai_set_unreachable((ai_bits & MENU_DBG_AI_UNREACHABLE) != 0);   /* #441 DEBUG AI > AI UNREACHABLE (session only, default off = today): OpenCE actor_perception_unreachable's 150 tick rule for the firing positions a unit could not walk to */
     ai_set_skip_async((ai_bits & MENU_DBG_AI_SKIP_ASYNC) != 0);   /* #441 DEBUG AI > AI SKIP ASYNC (session only, default off = today): the corner skip's probe is a job the pump runs 3 mover calls a tick, the unit walks its leg until the answer */
     ai_set_detour_budget((ai_bits & MENU_DBG_AI_DETOUR_BUDGET) != 0);   /* #441 DEBUG AI > AI DETOUR BUDGET (session only, default off = today): one detour ring a tick over all stuck units, the rest hold and ask again next tick */
     ai_set_infection_swarm((ai_bits & MENU_DBG_AI_SWARM) != 0);   /* #441 DEBUG AI > AI INFECTION SWARM (session only, default off = today): the infection form walks at its target in a direct vector, OpenCE actor_type_infection.c:643-657 */
     ai_set_detour_memo((ai_bits & MENU_DBG_DETOUR_MEMO) != 0);   /* #441 DEBUG AI > AI DETOUR MEMO (session only, default off = the detour rings, byte for byte) */
-    amove_set_fast_ai(menu_dev_image && (dbg_bits & MENU_DBG_AI_FAST_COLL) && !mp_mode && !cinema_mode && !cinematic_on && (campaign_mode || firefight_mode));   /* F-AI-FAST-COLL: campaign + Firefight AI only; player and MP exact */
+    amove_set_fast_ai(!(menu_dev_image && (dbg_bits & MENU_DBG_AI_FAST_COLL)) && !mp_mode && !cinema_mode && !cinematic_on && (campaign_mode || firefight_mode));   /* F-AI-FAST-COLL: ON by default (her console compare 2026-12-05, release too); the DEBUG bit set = OFF (exact); campaign + Firefight AI only; player and MP exact */
     amove_set_hens_ai(menu_dev_image && (dbg_bits & MENU_DBG_AI_HENS_EYES) && !mp_mode && !cinema_mode && !cinematic_on && (campaign_mode || firefight_mode));   /* F-AI-HENS-EYES: campaign + Firefight AI only (user ruling 2026-11-27); player and MP exact */
     gameplay_set_move_groups(menu_dev_image && campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on ? (unsigned)((30 + menu_ai_move_hz_value() / 2) / menu_ai_move_hz_value()) : 1u);   /* #441 DEBUG AI > AI MOVE HZ: n = round(30 / Hz) (session only; 30 Hz = 1 = every tick, OpenCE: gameplay.c gp_move_groups) */
     gameplay_set_rate_tiers(campaign_mode && !firefight_mode && !mp_mode && !cinema_mode && !cinematic_on && rate_video_ok && menu_ai_move_hz_tiers());   /* F-AI-RATE-TIER (her order 2026-11-20): the enemy walk NEAR 30 / FAR 20 / SUPER FAR 10 Hz by range, drawn interpolated; on at Performance, Balanced and a hand mix, off at Fidelity and Xtreme; DEBUG AI MOVE HZ other than TIERS = off (a release image always TIERS) */
@@ -19553,10 +19558,19 @@ static float xfar_reach(void) {
 static float xfar_near_reach(void) {
     return firefight_mode ? FF_XFAR_MESH_WU : object_reach();
 }
+/* #513 PINE BAND (her order 2026-12-05 'prune the frame killers'; Junior's read: a30's pines, 512 vertices and no lower tier, are drawn WHOLE and alpha blended while they fade
+ * into their card, ~6 at once on the b42 grass slope, ~3,100 vertices of the 8.5 ms translucent pass): the mesh-to-XFAR handoff crossfades over the last XFAR_HANDOFF_FADE of the
+ * reach, not REACH_FADE. The band's ring holds (1 - 0.95^2) / (1 - 0.85^2) = 35 % of the pines it held. Still a fade, never a pop (Gouache); the card and its own far fade are as before. */
+#define XFAR_HANDOFF_FADE 0.05f
+static float handoff_fade(float reach, float dist2) {
+    const float start = reach * (1.0f - XFAR_HANDOFF_FADE);
+    if (dist2 <= start * start) return 1.0f;
+    return shz_saturatef((reach - shz_sqrtf(dist2)) * shz_invf(reach * XFAR_HANDOFF_FADE));
+}
 static float xfar_alpha(float dist2) {
     /* Complement the real mesh's fade; retain the outer tier's own fade-out. */
     if (xfar_near_reach() <= 0.0f) return reach_fade(xfar_reach(), dist2);   /* OUTPOST / FIREFIGHT: no mesh to hand off from */
-    return (1.0f - reach_fade(xfar_near_reach(), dist2)) * reach_fade(xfar_reach(), dist2);
+    return (1.0f - handoff_fade(xfar_near_reach(), dist2)) * reach_fade(xfar_reach(), dist2);
 }
 static int xfar_on(const model_t *m, const placement_t *pl) {
     const int mesh = m->xfar && !(dbg_bits & MENU_DBG_ROCKS_OFF), card = m->xquad && !(dbg_bits & MENU_DBG_QUADS_OFF);   /* DEBUG COMPARE: FAR ROCKS / CROSS-QUADS OFF */
@@ -20938,10 +20952,11 @@ static void draw_models(int translucent) {
         beam_only_m = NULL;   /* #408: each placement decides again */
         beam_vol_tint[0] = beam_vol_tint[1] = beam_vol_tint[2] = BEAM_VOL_GAIN;
         if (reach_fades) {
-            if (xfar_on(m, pl) && dist2 > object_reach_wu * object_reach_wu * (1.0f - REACH_FADE) * (1.0f - REACH_FADE))
+            const int handoff = xfar_on(m, pl);
+            if (handoff && dist2 > object_reach_wu * object_reach_wu * (1.0f - XFAR_HANDOFF_FADE) * (1.0f - XFAR_HANDOFF_FADE))
                 xfar_draw(m, pl, dist2, translucent, floor);   /* XFAR: complementary handoff, then out to XFAR_WU (far clip capped) */
             if (dist2 > object_reach_wu * object_reach_wu) continue;   /* past the reach: nothing more (trees and rocks are cards only as XFAR, her OK 2026-10-27) */
-            fade = reach_fade(object_reach_wu, dist2);
+            fade = handoff ? handoff_fade(object_reach_wu, dist2) : reach_fade(object_reach_wu, dist2);   /* #513: a prop with a far form hands off in the narrow band */
             if (beam_far_row(m, pl) && beam_body_reach(pl) < object_reach_wu) {   /* #408: fade is the beam's (over the far reach); the body keeps the slider's reach and its own fade */
                 const float body = beam_body_reach(pl);
                 beam_vol_tint[0] = beam_vol_tint[1] = beam_vol_tint[2] = BEAM_VOL_GAIN * fade;
@@ -23159,52 +23174,6 @@ static void lh_frame_end(void) { lh_frame_n = 0; }
 #define lh_ring_forget() ((void)0)
 #endif
 
-/* VIDEO BRIGHTNESS / CONTRAST (video_grade.h; Halo: DCE DEPARTURE, an addition, her request 2026-11-12; 3D picture only, under the HUD: the HUD keeps its colours): the picture's grade as SH4DER-CORE's
- * sh4der_look_solve gives it, laid after the world's translucent list as up to SH4DER_LOOK_LAYERS full-screen untextured quads (the kinds' blends are sh4der_look.h's: MULTIPLY src ZERO / dst DESTCOLOR, BOOST DESTCOLOR / ONE,
- * ADD ONE / ONE, INVERT INVDESTCOLOR / ZERO), each 4 vertices, z rising so the auto sort keeps their order. Neutral (both steps 0): no layer, nothing drawn, the picture is the one without the option.
- * Read from the menu's video options each frame so the pause menu shows it at once. 4 headers (128 B), no VRAM. */
-#define GRADE_Z 448.0f   /* over EYE ADAPT's darkening (440) and its cores (445), under REC ROOM's map (450), the sun's flare (900) and the HUD (1000) */
-static void video_grade_draw(void) {
-    static pvr_poly_hdr_t hdr[4];
-    static uint8_t hdr_ready;
-    if (!pause_menu || DCE_MULTIPLAYER || firefight_mode) return;   /* #354: BRIGHTNESS / CONTRAST are not used in a match or FIREFIGHT (the saved values stay) */
-    const int brightness = video_grade_clamp(pause_menu->video.grade_brightness), contrast = video_grade_clamp(pause_menu->video.grade_contrast);
-    if (!brightness && !contrast) return;
-    const sh4der_look_grade_t grade = { { 1.0f, 1.0f, 1.0f }, { 0.0f, 0.0f, 0.0f }, video_grade_contrast(contrast), video_grade_exposure(brightness) };
-    sh4der_look_layer_t layer[SH4DER_LOOK_LAYERS];
-    const int n = video_grade_fold(layer, sh4der_look_solve(&grade, layer));   /* 30 / 70: 3 quads, byte-identical to the 4 solved; the 50 / 60 default: its 4 */
-    if (n <= 0 || verts_left <= 8u + 4u * (uint32_t)n) return;
-    if (!hdr_ready) {
-        static const int src_of[4] = { PVR_BLEND_ZERO, PVR_BLEND_DESTCOLOR, PVR_BLEND_ONE, PVR_BLEND_INVDESTCOLOR };   /* sh4der_look.h's kinds: MULTIPLY, BOOST, ADD, INVERT */
-        static const int dst_of[4] = { PVR_BLEND_DESTCOLOR, PVR_BLEND_ONE, PVR_BLEND_ONE, PVR_BLEND_ZERO };
-        for (int k = 0; k < 4; k++) {
-            pvr_poly_cxt_t c;
-            col_cxt(&c, PVR_LIST_TR_POLY, 3u);
-            c.depth.comparison = PVR_DEPTHCMP_ALWAYS;
-            c.blend.src = src_of[k];
-            c.blend.dst = dst_of[k];
-            pvr_poly_compile(&hdr[k], &c);
-        }
-        hdr_ready = 1;
-    }
-    const float w = 640.0f * hud_scale_x + 2.0f * hud_off, h = 480.0f * hud_scale;   /* the screen in the PVR's own units (AA 2X doubles x, 320 x 240 halves both) */
-    for (int i = 0; i < n; i++) {
-        const uint32_t argb = sh4der_look_argb(&layer[i]);
-        pvr_prim(&hdr[layer[i].kind & 3], sizeof(hdr[0]));
-        for (int q = 0; q < 4; q++) {   /* KOS direct render (the header above stays pvr_prim, as ta_vertex): the vertex straight into the store queue */
-            pvr_vertex_t *d = pvr_dr_target();
-            d->flags = q == 3 ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-            d->oargb = 0; d->argb = argb;
-            d->x = (q & 1) ? w : 0.0f; d->y = (q & 2) ? h : 0.0f; d->z = GRADE_Z + 0.1f * (float)i;
-            d->u = d->v = 0.0f;
-            pvr_dr_commit(d);
-        }
-    }
-    verts_left -= 4u * (uint32_t)n;
-    frame_vertices += 4u * (uint32_t)n;
-    frame_triangles += 2u * (uint32_t)n;
-}
-
 /* #177 the wedge's strength this frame: lamps = the headlight spots in the frame. The gate is the torch carve's (above): the baked light round the player, low-passed
  * (flash.lum_avg; not the frame: the wedge would feed it), the library's ends. */
 static void wedge_frame(int lamps) {
@@ -23872,7 +23841,9 @@ static void draw_lens_flares(void) {
 #define BEAM_FLARE_PX 60.0f          /* the tip glow (Gouache: 60 px at 640 OK; R7 cap 160) */
 #define BEAM_TIP_CORE (1.0f / 3.0f)  /* #194d Gouache: the white core a third of the tip glow, cyan outside (b6: a near white disc) */
 #define BEAM_TIP_CYAN_K 0.8f
-#define BEAM_TIP_RING_K 0.25f        /* the ring faint */
+/* A30 CUT 2 (#509, her yes 2026-12-05 'prune the frame killers', Gouache OK): the tip's faint outer ring (BEAM_TIP_RING_K 0.25, a 192 px quad every frame) is gone, and the shot's
+ * ring stops at BEAM_RING_MAX_PX half size (was 1.6 x the 160 px cap: a 512 px quad for 1.3 s each 15 s). The cyan glow and the white cores are as before. */
+#define BEAM_RING_MAX_PX 96.0f
 #define BEAM_FLARE_LIFT_WU 1.0f      /* toward the camera: out of the emitter's tip / the column's core */
 static __attribute__((noinline)) uint32_t beam_grey(float k, uint32_t rgb) {   /* rgb x k, opaque */
     const uint32_t r = (uint32_t)shz_fminf((float)(rgb >> 16 & 255u) * k, 255.0f), g = (uint32_t)shz_fminf((float)(rgb >> 8 & 255u) * k, 255.0f), b = (uint32_t)shz_fminf((float)(rgb & 255u) * k, 255.0f);
@@ -23950,7 +23921,6 @@ static __attribute__((noinline)) void beam_core_draw(void) {
             beam_project(hc, &h);
             const float inv = shz_fmaxf(shz_invf_fsrra(hc[2] - BEAM_FLARE_LIFT_WU), vmin), r = shz_fminf(BEAM_FLARE_PX, BEAM_FLARE_MAX_PX) * rscale;
             if (h.x + 2.0f * r >= 0.0f && h.x - 2.0f * r <= 640.0f * rscale && h.y + 2.0f * r >= 0.0f && h.y - 2.0f * r <= 480.0f * rscale) {
-                emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, 1.6f * r, beam_grey(BEAM_TIP_RING_K, BEAM_TIP_RGB));   /* the faint ring */
                 emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, r, beam_grey(BEAM_TIP_CYAN_K, BEAM_TIP_RGB));   /* the cyan glow */
                 emit_glow_quad(FX_SHEET_FLASH, 1, h.x, h.y, inv, r * BEAM_TIP_CORE, beam_grey(1.0f, 0xffffffu));   /* the white-hot core, a third of it; no arms (Gouache) */
             }
@@ -23964,7 +23934,7 @@ static __attribute__((noinline)) void beam_core_draw(void) {
         const float inv = shz_fmaxf(shz_invf_fsrra(mc[2] - BEAM_FLARE_LIFT_WU), vmin);
         const float r = shz_fminf(shz_fmaxf(BEAM_HEAD_WU * focal * rscale * m.inv, BEAM_HEAD_MIN_PX * rscale) * (running ? 1.0f : BEAM_TOP_PX / BEAM_HEAD_MIN_PX), BEAM_FLARE_MAX_PX * rscale);
         if (m.x + 2.0f * r < 0.0f || m.x - 2.0f * r > 640.0f * rscale || m.y + 2.0f * r < 0.0f || m.y - 2.0f * r > 480.0f * rscale) continue;
-        emit_glow_quad(FX_SHEET_FLASH, 1, m.x, m.y, inv, 1.6f * r, beam_grey(0.45f * k, BEAM_TIP_RGB));   /* the cyan ring */
+        emit_glow_quad(FX_SHEET_FLASH, 1, m.x, m.y, inv, shz_fminf(1.6f * r, BEAM_RING_MAX_PX * rscale), beam_grey(0.45f * k, BEAM_TIP_RGB));   /* the cyan ring (A30 CUT 2: at most 192 px across) */
         emit_glow_quad(FX_SHEET_FLASH, 1, m.x, m.y, inv, r, beam_grey(k, 0xffffffu));   /* the white-hot head */
     }
 }
@@ -26242,6 +26212,9 @@ static void draw_planar_fog(void) {
     detail_xf_chunk = NULL;
     const shz_vec3_t n = shz_vec3_init(pfog_frame.n[0], pfog_frame.n[1], pfog_frame.n[2]);
     pvr_prim(&hdr, sizeof(hdr));
+#if !DCE_MULTIPLAYER
+    detail_spread_on = a30_layer_spread();   /* A30 CUT 1: the BSP chunks only, not the models below */
+#endif
     for (uint32_t k = 0; k < chunk_order_count && k < op_world_end && verts_left > 6; k++) {
         const bsp_chunk *c = &chunks[chunk_order[k].i];
         if (materials[c->material].kind != 0 || !texture_land(material_texture[c->material]))
@@ -26254,6 +26227,10 @@ static void draw_planar_fog(void) {
         }
         draw_chunk_ranked(c);
     }
+#if !DCE_MULTIPLAYER
+    detail_spread_on = 0;
+    detail_imax = 0.0f;
+#endif
     for (uint32_t k = 0; k < pfog_model_count && verts_left > 6; k++) {   /* the models in the fog: the opaque pass's pose, LOD and tier again */
         const pfog_model_t *q = &pfog_model[k];
         if (q->placement >= placement_count) continue;
@@ -26349,18 +26326,28 @@ typedef struct { float x, y, z; uint8_t ok; } og_scr_t;   /* ok: 1 drawn, 0 behi
  * freed by unload_assets (og_buf_free): a map without the ocean gains the bytes, the four ocean maps (a30_a, a30_b, Damnation, b30) hold the same bytes from the first draw. The block is cut in two, grid first, 32 B aligned. */
 #define OG_GRID_BYTES (((sizeof(ocean_vertex_t) * OCEAN_MAX_VERTS) + 31u) & ~31u)
 #define OG_BUF_BYTES (OG_GRID_BYTES + sizeof(og_scr_t) * OCEAN_MAX_VERTS)
+/* #515 (her order, Lead's option B): a30 (a and b) draws a FLAT sheet at its tuned 600 triangles at most (a 20 x 15 grid, 336 vertices; a30_b's 198 = 120): its block holds 336 vertices, 14,784 B, not 48,864 (-34,080 B on a30).
+ * The DEBUG panel's WATER TRIANGLES row stops at OG_A30_TRIS there. Every other ocean map keeps the full block. */
+#define OG_A30_TRIS 600u
+#define OG_A30_VERTS 336u
+#define OG_A30_GRID_BYTES (((sizeof(ocean_vertex_t) * OG_A30_VERTS) + 31u) & ~31u)
+#define OG_A30_BUF_BYTES (OG_A30_GRID_BYTES + sizeof(og_scr_t) * OG_A30_VERTS)
 static uint8_t *og_buf;
+static unsigned og_buf_verts;   /* the vertices the block holds: OCEAN_MAX_VERTS, OG_A30_VERTS on a30 */
 static ocean_vertex_t *og_grid;
 static og_scr_t *og_screen;
 static int og_buf_get(void) {
     if (og_buf) return 1;
-    og_buf = memalign(32, (OG_BUF_BYTES + 31u) & ~31u);
-    if (!og_buf) { printf("OCEAN GALLERY: no RAM for the %lu B grid\n", (unsigned long)OG_BUF_BYTES); return 0; }
+    const int a30 = og_map_kind() == 2;
+    const size_t bytes = a30 ? OG_A30_BUF_BYTES : OG_BUF_BYTES;
+    og_buf = memalign(32, (bytes + 31u) & ~31u);
+    if (!og_buf) { printf("OCEAN GALLERY: no RAM for the %lu B grid\n", (unsigned long)bytes); return 0; }
+    og_buf_verts = a30 ? OG_A30_VERTS : OCEAN_MAX_VERTS;
     og_grid = (ocean_vertex_t *)og_buf;
-    og_screen = (og_scr_t *)(og_buf + OG_GRID_BYTES);
+    og_screen = (og_scr_t *)(og_buf + (a30 ? OG_A30_GRID_BYTES : OG_GRID_BYTES));
     return 1;
 }
-static void og_buf_free(void) { free(og_buf); og_buf = NULL; og_grid = NULL; og_screen = NULL; }
+static void og_buf_free(void) { free(og_buf); og_buf = NULL; og_grid = NULL; og_screen = NULL; og_buf_verts = 0; }
 static uint32_t og_skip_lo, og_skip_why;   /* the readout: the first skipped strip and the reason bits of every skipped strip (1 near / far, 2 off the page) */
 /* The gallery scene: an offline match on Zanzibar of this image. No bots, no pickups, no vehicles (the rows below), the assault rifle in the human's hands is the variant's own start (mp_level_human_loadout). */
 /* Zanzibar of any match (offline, host, guest): the water, sky, sun, sea loop and splash are the game's own now (her 2026-11-19: "just put it in the game"). */
@@ -26516,8 +26503,8 @@ static int og_vram(int kind) {
            (unsigned)(og_env * og_env * 2 / 1024), (int)og_sky.sea_z, (int)(shz_fabsf(og_sky.sea_z) * 100.0f) % 100, og_band_k > 0.0f ? ", in the sky depth band" : "");
     printf("VRAM LEDGER: ocean env %u KB, %lu KB free\n", (unsigned)(og_env * og_env * 2 / 1024), (unsigned long)pvr_mem_available() / 1024);
     printf("OCEAN GALLERY: allocations (the RAM / VRAM the ocean takes): RAM bss grid %lu B + screen cache %lu B (max grid %ux%u, %u triangles) + shore field %lu B (heap) = %lu B; temporary %lu B (the env bake, freed after the upload); VRAM env %lu B%s\n",
-           (unsigned long)OG_GRID_BYTES, (unsigned long)(sizeof(og_scr_t) * OCEAN_MAX_VERTS), (unsigned)OCEAN_MAX_COLS, (unsigned)OCEAN_MAX_ROWS, (unsigned)OCEAN_TRIS_MAX, (unsigned long)(og_shore_buf ? OCEAN_SHORE_MAX_SIDE * OCEAN_SHORE_MAX_SIDE : 0u),
-           (unsigned long)(OG_BUF_BYTES + (og_shore_buf ? OCEAN_SHORE_MAX_SIDE * OCEAN_SHORE_MAX_SIDE : 0u)), (unsigned long)(og_env * og_env * 2u), (unsigned long)(og_env * og_env * 2u),
+           (unsigned long)(kind == 2 ? OG_A30_GRID_BYTES : OG_GRID_BYTES), (unsigned long)(sizeof(og_scr_t) * og_buf_verts), (unsigned)OCEAN_MAX_COLS, (unsigned)OCEAN_MAX_ROWS, (unsigned)(kind == 2 ? OG_A30_TRIS : OCEAN_TRIS_MAX), (unsigned long)(og_shore_buf ? OCEAN_SHORE_MAX_SIDE * OCEAN_SHORE_MAX_SIDE : 0u),
+           (unsigned long)((kind == 2 ? OG_A30_BUF_BYTES : OG_BUF_BYTES) + (og_shore_buf ? OCEAN_SHORE_MAX_SIDE * OCEAN_SHORE_MAX_SIDE : 0u)), (unsigned long)(og_env * og_env * 2u), (unsigned long)(og_env * og_env * 2u),
            kind == 1 ? " + the 512 px sky clouds 524,288 B (+16 KB each for the ring and the threshold at 256 VQ)" : "");
     if (kind >= 2) {   /* a30, Damnation, b30: the env is paid with the sky water part's texture and the sky upload tier (no departure row if the sum covers it) */
         const uint32_t paid = og_paid_water + og_paid_tier + og_paid_fit;
@@ -26577,6 +26564,12 @@ static int og_prepare(void) {
         og_band_k = og_band_on ? og_band_order() : 0.0f;   /* default WORLD depths: the SEA LEVEL row then shows */
         if (og_band_k == 0.0f) printf("OCEAN GALLERY: a30 / Damnation: no opaque sky part (no sky water): the water keeps real depths\n");
     }
+    og_p.flat = kind == 2;   /* #515 (her order): a30_a and a30_b a flat sheet, every look value kept; Zanzibar, Damnation, b30 keep the waves */
+    if (kind == 2) {   /* once a load (level_pvr_start, the only reset of og_state); a BSP swap does not print it again */
+        unsigned fc, fr;
+        ocean_grid_size(og_p.tris, &fc, &fr);
+        printf("OCEAN FLAT: %s on, %u verts (block %u), waves off\n", a30_b ? "a30_b" : "a30_a", (fc + 1) * (fr + 1), og_buf_verts);
+    }
     if (kind >= 2) { og_state = 3; return 0; }   /* a30, Damnation, b30: the VRAM is taken before the next scene (og_env_render) */
     return og_vram(kind);
 }
@@ -26591,7 +26584,7 @@ static const char *const og_source_name[OCEAN_SRC_COUNT] = { "SKY", "HORIZON COL
 static float og_step(float v, int dir, float step, float lo, float hi) { return shz_clampf(shz_fmaf((float)dir, step, v), lo, hi); }
 static void og_change(int dir) {
     switch (og_row) {
-    case OGR_TRIS: og_p.tris = (unsigned)(int)og_step((float)(int)og_p.tris, dir, OCEAN_TRIS_STEP, OCEAN_TRIS_MIN, OCEAN_TRIS_MAX);   /* through a signed int: an unsigned <-> float conversion switches the FPU mode (src/ocean_water.c ocean_uf, #443) */ break;
+    case OGR_TRIS: og_p.tris = (unsigned)(int)og_step((float)(int)og_p.tris, dir, OCEAN_TRIS_STEP, OCEAN_TRIS_MIN, og_map == 2 ? (float)(int)OG_A30_TRIS : OCEAN_TRIS_MAX);   /* #515: a30's block holds 600 */   /* through a signed int: an unsigned <-> float conversion switches the FPU mode (src/ocean_water.c ocean_uf, #443) */ break;
     case OGR_SOURCE: og_p.source = (og_p.source + OCEAN_SRC_COUNT + dir) % OCEAN_SRC_COUNT; break;
     case OGR_REFLECT: og_p.reflect = og_step(og_p.reflect, dir, 0.1f, 0.0f, 3.0f); break;
     case OGR_FRESNEL: og_p.fresnel_power = og_step(og_p.fresnel_power, dir, 0.5f, 1.0f, 8.0f); break;
@@ -26743,6 +26736,9 @@ static void draw_ocean_water(void) {
     v.time = (float)(int)(timer_ms_gettime64() % 3600000ull) * 0.001f;   /* one hour of waves; the wrap is the only jump */
     ocean_sky_t sky = og_sky;
     sky.sea_z = shz_fmaf((float)og_lift_cm, 0.01f / OCEAN_WU_M, og_sky.sea_z + og_sea_off);   /* SEA LEVEL, WATER LIFT */
+    {   unsigned gc, gr;   /* #515: never past the block (a30's holds 336) */
+        ocean_grid_size(og_p.tris, &gc, &gr);
+        if ((gc + 1) * (gr + 1) > og_buf_verts) return; }
     const unsigned nv = ocean_water_build_p(&sky, &v, &og_p, og_grid, &og_cols, &og_rows);
     if (!nv) return;
     const unsigned stride = og_cols + 1, strip_verts = 2u * stride * og_rows;
@@ -26952,7 +26948,13 @@ static void draw_list(int translucent) {
         { uint64_t t0 = show_stats ? timer_us_gettime64() : 0;
           PROFILE_JOB(FP_DETAIL, draw_world_reflections());
           if (show_stats) prof_refl_us += (uint32_t)(timer_us_gettime64() - t0); }
+#if !DCE_MULTIPLAYER
+        detail_spread_on = a30_layer_spread();   /* A30 CUT 1: here, not in the F82 body (a10 display lock) */
+#endif
         PROFILE_JOB(FP_DETAIL, draw_self_illum());   /* B3: the BSP's senv self-illumination (screens, lights) */
+#if !DCE_MULTIPLAYER
+        detail_spread_on = 0; detail_imax = 0.0f;
+#endif
         PROFILE_JOB(FP_DETAIL, draw_space_glow());   /* #103: the Autumn exterior's engine and running-light glow (a10_space) */
         PROFILE_JOB(FP_DETAIL, draw_planar_fog());   /* OpenCE's world fog pass (the a10a smoke), after the surfaces' passes */
 #endif
@@ -29173,7 +29175,7 @@ static float dd_map_ceiling(void) {
 static float dd_start_pct(void) { const float c = dd_map_ceiling(); return c < DYN_START_PCT ? c : DYN_START_PCT; }
 /* #354 (her order 2026-11-14: "Multiplayer and Firefight MUST RUN FAST. Nothing from the Effects tab is allowed on multiplayer or firefight and settings will be ignored"; Halo: DCE DEPARTURE):
  * in a match and in FIREFIGHT (OUTPOST runs as one) every non-light effect row takes the Performance row's value, whatever the saved video_t says: PARTICLES, VEHICLE PARTICLES, WATER RIPPLES,
- * VIDEO FILTER, EYE ADAPT, BLOOM, GODRAYS, VIGNETTE, GRAIN, and the CAMERA tab's BRIGHTNESS / CONTRAST (neutral; FIELD OF VIEW stays; video_grade_draw skips). One place: `dst` is a stack copy, the saved settings are never written. Dynamic lights keep the player's setting (OBJECT LIGHTING, the flashlight
+ * VIDEO FILTER, EYE ADAPT, BLOOM, GODRAYS, VIGNETTE, GRAIN (BRIGHTNESS / CONTRAST are gone everywhere, #510). One place: `dst` is a stack copy, the saved settings are never written. Dynamic lights keep the player's setting (OBJECT LIGHTING, the flashlight
  * and muzzle lights: flash_objects), her word the same day (a match is not dense with triangles). The campaign gets `src` itself. The preset test (surf_layers, tex_cap) reads the SAVED video_t. */
 static const video_t *video_live(video_t *dst, const video_t *src) {
     if (!src || !(DCE_MULTIPLAYER || firefight_mode)) return src;
@@ -29182,10 +29184,9 @@ static const video_t *video_live(video_t *dst, const video_t *src) {
     dst->particles = p->particles; dst->vehicle_particles = p->vehicle_particles;
     dst->crt_filter = VIDEO_CRT_OFF; dst->eye_adapt = 0;
     dst->object_shadows = VIDEO_SHADOW_FAIRY;   /* her standing rule 2026-11-30 (docs/EXECUTIVEACTIONS.md): a match and FIREFIGHT always get the foot cones, never a volume or mask; the row shows the saved value dim (menu_fx_row_forced) */
-    dst->grade_brightness = dst->grade_contrast = 0;   /* CAMERA: BRIGHTNESS / CONTRAST neutral; FIELD OF VIEW stays */
     if (MP_FB_OFF()) dst->anti_aliasing = VIDEO_AA_OFF;   /* #504 DEPARTURE (Lead call 2026-12-04): a match never renders AA 2X; its 16-word bins ran out of OPB (asic OPB out of memory, render never ended, b34/b39); menus and FIREFIGHT keep the setting */
 #if PVR_FX_SUBSET
-    dst->fx_bloom_on = dst->fx_rays_on = 0; dst->fx_vig = dst->fx_grain = 0;
+    dst->fx_bloom_on = dst->fx_rays_on = 0;
     dst->fx_normal = dst->fx_diffraction = 0;   /* her spec 2026-11-20: the match and FIREFIGHT run the Performance column (no torch bump pass, no SH4FTS) */
 #endif
     return dst;
@@ -29205,15 +29206,13 @@ static void video_apply_options(const video_t *video) {
     muzzle_floor_on = muzzle_floor_by_preset[video_preset_of(video)];   /* #470: the player's gunfire floor quad, one byte a quality preset (the MP image too: a match runs the Performance column, byte 1) */
 #if PVR_FX_SUBSET
     {   /* #303 / #132, her spec 2026-11-12: the player's On / Off rows run the fixed strengths (the DEBUG rows can move them): BLOOM and GODRAYS their value,
-         * SH4FTS follows GODRAYS, VIGNETTE and GRAIN their rows (EYE, CA, TAA, FOCUS, CAVITY, THERMAL removed 2026-12-02, removal (B)) */
+         * SH4FTS follows GODRAYS (VIGNETTE and GRAIN removed #511; EYE, CA, TAA, FOCUS, CAVITY, THERMAL removed 2026-12-02, removal (B)) */
         const int bloom_on = video && video->fx_bloom_on == 1, rays_on = video && video->fx_rays_on == 1;
         const int diff_on = video && video->fx_diffraction == 1;   /* DIFFRACTION (her spec 2026-11-20): the SH4FTS pass at step 13 (0.65) with GODRAYS on, OFF otherwise */
         const int shafts = rays_on && diff_on ? (menu_dev_image && video->fx_shafts ? video->fx_shafts : SH4DER_FX_SHAFTS_DIFFRACTION) : 0;   /* a dev image's DEBUG SH4FTS row, when set, replaces the 0.65 */
         sh4der_fx_set(bloom_on ? video->fx_bloom : 0, rays_on ? video->fx_rays : 0, video ? video->fx_curve : 0, shafts);
         sh4der_fx_set_box(video ? video->fx_box : 0, video ? video->fx_edge : 0, video ? video->fx_copies : 0, video ? video->fx_halo : 0);   /* #132 */
         sh4der_fx_set_read(video ? video->fx_read : 0);   /* #303 FRAME READ */
-        sh4der_fx_set_lens(video ? video->fx_vig : 0, video ? video->fx_grain : 0);
-        sh4der_fx_set_vig_classic(menu_dev_image && menu_vig_classic);   /* #333 DEBUG > LENS VIGNETTE MESH (dev images, this session); the release draws PVR */
     }
 #endif
     fx_direct = video && menu_dev_image && !mp_mode && video->direct_fx;   /* #278 DIRECT RENDER (dev images, the campaign, this session) */
@@ -29300,8 +29299,12 @@ static void video_apply_options(const video_t *video) {
     if (mp_mode) dbg_bits &= MENU_DBG_INFO;   /* MULTIPLAYER (her order 2026-11-05): debug information only, no cheat bit (menu.h MENU_DBG_CHEAT); mp_mode is the constant 0 in the campaign ELF */
     if (dbg_bits & MENU_DBG_LOCKS) { SKULL_CHEAT_SRC(1); prf_cheat(&profile); }   /* #23: a DEBUG / COMPARE / TOOLS switch that changes the game (GOD, FREEZE, LIFT, HIDE, ... MENU_DBG_LOCKS) locks the profile for the session: nothing is earned or found; #331: a draw-only one (MENU_DBG_LOOK) does not */
     dbg_ladder = menu_dev_image && video && !mp_mode ? video->debug_ladder : 0;
-    serial_flood = menu_dev_image && video && video->debug_serial;   /* DEBUG SERIAL LOG: this session's flip of the image's default; on a PARITYTEST image it is the flood (the default there is the gate rows only) */
-    serial_verbose = SERIAL_VERBOSE || serial_flood;
+    {   /* F-SERIAL-OFF: DEBUG SERIAL LOG (a dev image; 0 = the image's SERIAL_BOOT), else SERIAL_BOOT. OFF sends nothing, ERRORS the QUIET rows, FULL every row (a release image: and the flood, as before), FLOOD (PARITYTEST) the flood too */
+        const int tier = menu_dev_image && video && video->debug_serial ? video->debug_serial - 1 : SERIAL_BOOT;
+        serial_out_set(tier);
+        serial_verbose = tier >= SERIAL_FULL;
+        serial_flood = tier == SERIAL_FLOOD || (tier == SERIAL_FULL && !SERIAL_VERBOSE);
+    }
     sfx_log_verbose = serial_verbose;
     env_caps_apply();   /* again: COMPARE > SPHERE CAP OFF reads dbg_bits */
     dbg_capture_setup();   /* MEMORY LOG / LOG ON SCREEN rings */
@@ -29323,6 +29326,16 @@ static void video_apply_options(const video_t *video) {
     armour_detail = video ? video->armour_detail != 0 : 1;
     tf_point = video && video->texture_filter == VIDEO_TF_OFF; tf_fakeaf = video && video->texture_filter == VIDEO_TF_FAKE_AF;   /* TEXTURE FILTER (her order 2026-11-27): live, a10 and every map, MP too; the mip bias of every image since 2026-11-02 (0.75, her call) is BILINEAR's and FAKE AF's base, OFF is 1.00 and point sampled, VIDEO_TF_PLAIN (the gallery) none */
     gallery_bias = !video ? 0u : video->texture_filter == VIDEO_TF_OFF ? 4u : video->texture_filter == VIDEO_TF_PLAIN ? 0u : 3u;
+#if !DCE_MULTIPLAYER
+    if (menu_dev_image && menu_mip_debug > 0 && menu_mip_debug < MENU_MIP_DEBUG_STEPS && video && video->texture_filter != VIDEO_TF_PLAIN) {   /* #512 DEBUG > MIP TEST (dev images, never saved): one D-adjust for the world and the models, the slope bias off */
+        static const uint8_t code[MENU_MIP_DEBUG_STEPS] = { 0u, 2u, 1u, 4u };   /* GAME, SHARP 0.50, SHARPEST 0.25 (about the base level: mips nearly off), SOFT 1.00 */
+        gallery_bias = code[menu_mip_debug];
+        tf_fakeaf = 0;
+    }
+    {   static int8_t said = -1;   /* one row a change */
+        if (menu_dev_image && said != (int8_t)menu_mip_debug) { said = (int8_t)menu_mip_debug; printf("MIP TEST: %d bias code %u%s\n", menu_mip_debug, (unsigned)gallery_bias, tf_fakeaf ? " (slope)" : ""); }
+    }
+#endif
     if (gallery_bias) gallery_ss = 0;
 #if SHADERS_TEST
     detail_fade_late = video ? video->shader_detail_fade : 0;
@@ -29412,7 +29425,6 @@ static void level_pvr_start(const video_t *video) {
     video = video_live(&live, video);   /* #354: VIDEO FILTER OFF in a match, so REC ROOM's 320x240 and AERIALS' AA-off do not apply there */
     screen_low = video_low(video);
     screen_wide = video_wide(video);
-    screen_fsaa = video && video_aa_on(video) && !screen_wide;   /* #199: not with AERIALS (menu.h video_aa_on) */
     if (screen_low && vid_check_cable() != CT_VGA) {
         /* #210: KOS video.c DM_320x240_NTSC starts the picture at line 24 (bitmapy 24, bordery 24..263), DM_640x480_NTSC_IL at 18 (bitmapy 18, bordery 36..516 in
          * frame lines): 320x240 sat 6 lines low, its bottom rows past the 262-line field. The generic DM_320x240 on a non-VGA cable is that NTSC entry; the same
@@ -29428,7 +29440,7 @@ static void level_pvr_start(const video_t *video) {
      * 640x480 AA 2X 600 tiles = 262 KB, 640x480 300 tiles = 131 KB, 320x240 AA 2X 160 tiles = 70 KB. Logged below, VERBOSE VOL row. */
     {
         const int sv = video ? video_shadow_volume[video_option(video->object_shadows, VIDEO_SHADOW_COUNT, VIDEO_SHADOW_DEFAULT)] : 0;
-        pvr_init_params_t p = screen_fsaa ? level_pvr_fsaa : level_pvr;
+        pvr_init_params_t p = level_pvr;
         if (sv) p.opb_sizes[PVR_LIST_OP_MOD] = PVR_BINSIZE_8;
 #if DCE_MULTIPLAYER
         if (mp_mode) p.vertex_buf_size = MP_VERTEX_BUF;
@@ -29438,8 +29450,6 @@ static void level_pvr_start(const video_t *video) {
             world_pt_bin = (uint8_t)world_pt_map(mp_mode && !cinema_mode, world_pt_forced_off, mi ? mi->id : NULL);   /* #92: the PT bin, same bytes as the OP_MOD bin above */
             if (world_pt_bin) p.opb_sizes[PVR_LIST_PT_POLY] = PVR_BINSIZE_8;
         }
-        if (mp_mode && screen_fsaa) p.opb_overflow_count = 7;   /* #502 (Lead call, mitigation, not proven): her b34 guest's first match frame ran the AA 2X 16-word bins out (asic OPB out of memory, render never ended);
-                                                               * one more overflow block = the bins' bytes x 600 tiles x 2 banks (150 KB at 16/16, up to 225 KB with the PT and modifier 8-word bins) */
 #endif
         pvr_init(&p);
         ta_watch_start();   /* the TA out-of-memory interrupts counted for the serial line (ta_watch.c) */
@@ -29485,7 +29495,7 @@ static void level_pvr_start(const video_t *video) {
 static void menu_pvr_start(void) {
     pvr_shutdown();
     loading_forget_text_sheet();
-    screen_low = screen_fsaa = screen_wide = 0;
+    screen_low = screen_wide = 0;
     rscale = hud_scale = rscale_x = hud_scale_x = fsaa_x = 1.0f;
     scr_off = hud_off = 0.0f; scr_mid = view_half_w = 320.0f;
     vid_set_mode(DM_640x480, PM_RGB565);
@@ -29516,7 +29526,7 @@ static void video_setup(const video_t *video) {
         char draw[12];
         if (video->draw_distance == VIDEO_DRAW_DYNAMIC) snprintf(draw, sizeof(draw), "DYNAMIC");
         else snprintf(draw, sizeof(draw), "%d", video_draw_percent(video->draw_distance));
-        printf("VIDEO preset=%s res=%dx%d AA=%s draw=%s\n", preset >= 0 && preset < VIDEO_PRESETS ? names[preset] : "CUSTOM", video_res_width[res], video_res_height[res], screen_fsaa ? "2X" : "off", draw);
+        printf("VIDEO preset=%s res=%dx%d AA=%s draw=%s grade=off\n", preset >= 0 && preset < VIDEO_PRESETS ? names[preset] : "CUSTOM", video_res_width[res], video_res_height[res], screen_fsaa ? "2X" : "off", draw);
     }
     video_setup_target(video);
     video_apply_options(video);
@@ -32594,10 +32604,9 @@ static void render_world(void) {
     torch_draw();   /* #275 TORCH: the beam's edge, under EYE ADAPT */
     lh_frame_end();   /* #217: after the world's translucent list, under the HUD (#218 EYE ADAPT's darkening was here, removed 2026-12-02) */
 #if PVR_FX_SUBSET
-    sh4der_fx_hook();   /* #303: the frame read, EYE / BLOOM / RAYS / SH4FTS / VIGNETTE / GRAIN (the SH4DER subset; the DEBUG rows move the values in a dev image) */
+    sh4der_fx_hook();   /* #303: the frame read, EYE / BLOOM / RAYS / SH4FTS (the SH4DER subset; VIGNETTE / GRAIN removed #511; the DEBUG rows move the values in a dev image) */
 #endif
 #endif
-    video_grade_draw();   /* VIDEO BRIGHTNESS / CONTRAST: over the picture and the effects, under the HUD (neutral: nothing) */
     firefight_draw(1);   /* FIREFIGHT: the barrier */
     frame_profile_enter(&frame_profile, FP_HUD, timer_us_gettime64());
     if(pause_active) flash_last_ms=0;   /* the light power does not advance while paused (OpenCE ticks only in play): the first frame back has dt 0 */

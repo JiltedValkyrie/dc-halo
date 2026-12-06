@@ -102,10 +102,7 @@ void sh4der_fx_set_read(int one);
 
 /* The rows' steps, from video_apply_options (this session only). */
 void sh4der_fx_set(int bloom, int rays, int curve, int shafts);
-/* VIGNETTE and GRAIN (sh4der_lens), 0 / 1 each; the library's own strengths. */
-void sh4der_fx_set_lens(int vignette, int grain);
 /* #333 the vignette's mesh: 0 PVR (the release: 16 spokes x 3 bands, 102 vertices), 1 CLASSIC (the library's 32 x 9, 594). DEBUG > LENS VIGNETTE MESH, dev images, this session only. */
-void sh4der_fx_set_vig_classic(int classic);
 /* The PVR restarted: its textures went (like crt_filter_forget). */
 void sh4der_fx_forget(void);
 /* 1 while any row is on (the frame is read, a stamp is laid). */

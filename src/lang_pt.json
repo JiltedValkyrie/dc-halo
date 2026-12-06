@@ -970,10 +970,6 @@
    "tr": "NO GELO DE OUTRO HALO, SEGUNDO"
   },
   {
-   "text": "ANTI-ALIASING",
-   "tr": "ANTI-ALIASING"
-  },
-  {
    "text": "ARCHIVE",
    "tr": "ARQUIVO"
   },
@@ -1260,10 +1256,6 @@
   {
    "text": "BRIEFING",
    "tr": "INSTRUÇÕES"
-  },
-  {
-   "text": "BRIGHTNESS",
-   "tr": "BRILHO"
   },
   {
    "text": "BROWN",
@@ -1633,10 +1625,6 @@
   {
    "text": "CONTRACTS",
    "tr": "CONTRATOS"
-  },
-  {
-   "text": "CONTRAST",
-   "tr": "CONTRASTE"
   },
   {
    "text": "CONTROL ROOM APPROACH / COVENANT",
@@ -2173,10 +2161,6 @@
   {
    "text": "Dark glass, one ice-blue line.",
    "tr": "Vidro escuro, uma linha azul-gelo."
-  },
-  {
-   "text": "Darker corners of the picture.",
-   "tr": "Cantos da imagem mais escuros."
   },
   {
    "text": "Destroy the Pillar of Autumn.",
@@ -2775,10 +2759,6 @@
    "tr": "Detalhe fino na armadura. DESLIGADO: lisa."
   },
   {
-   "text": "Fine film grain over the picture.",
-   "tr": "Granulação fina de filme sobre a imagem."
-  },
-  {
    "text": "Fine surface detail on walls this close.",
    "tr": "Detalhe fino nas paredes até esta distância."
   },
@@ -2969,10 +2949,6 @@
   {
    "text": "GONE. THE CRADLES ARE NOT. HOLD IT.",
    "tr": "SE FORAM. OS BERÇOS, NÃO. SEGURE."
-  },
-  {
-   "text": "GRAIN",
-   "tr": "GRANULAÇÃO"
   },
   {
    "text": "GRAV LIFT FIELD / COVENANT",
@@ -3259,10 +3235,6 @@
    "tr": "Como a pontuação da equipe é contada."
   },
   {
-   "text": "How far light and dark are apart, 0 to 100. 50 adds nothing.",
-   "tr": "Distância entre claro e escuro, 0 a 100. 50 não muda nada."
-  },
-  {
    "text": "How far shine reaches. Further when zoomed.",
    "tr": "Até onde o reflexo alcança. Mais longe com zoom."
   },
@@ -3277,10 +3249,6 @@
   {
    "text": "How hard the pad shakes.",
    "tr": "Força da vibração do controle."
-  },
-  {
-   "text": "How light the picture is, 0 to 100. 50 adds nothing.",
-   "tr": "Claridade da imagem, 0 a 100. 50 não muda nada."
   },
   {
    "text": "How loud the music is.",
@@ -4611,10 +4579,6 @@
    "tr": "Sem linha. Confira o cabo do telefone."
   },
   {
-   "text": "No edge smoothing.",
-   "tr": "Sem suavização de bordas."
-  },
-  {
    "text": "No games are listed right now.",
    "tr": "Nenhum jogo listado agora."
   },
@@ -4875,20 +4839,12 @@
    "tr": "Oddball"
   },
   {
-   "text": "Off at 768x480.",
-   "tr": "Desligado em 768x480."
-  },
-  {
    "text": "Off in a match.",
    "tr": "Desligado na partida."
   },
   {
    "text": "Off lets a dial-up match hold 4 players, on holds 2.",
    "tr": "Desligado: partida por linha discada com 4 jogadores; ligado: 2."
-  },
-  {
-   "text": "Off with AERIALS. Next load.",
-   "tr": "Desligado com ANTENA. No próximo carregamento."
   },
   {
    "text": "Off: everyone dies a lot faster.",
@@ -6214,10 +6170,6 @@
   {
    "text": "Small lab rooms joined only by teleporters.",
    "tr": "Pequenas salas de laboratório ligadas só por teletransportes."
-  },
-  {
-   "text": "Smooths edges, HUD too. Next load.",
-   "tr": "Suaviza bordas, o HUD também. No próximo carregamento."
   },
   {
    "text": "So I ran, and shot, and kept",
@@ -7726,10 +7678,6 @@
   {
    "text": "VIDEO",
    "tr": "VÍDEO"
-  },
-  {
-   "text": "VIGNETTE",
-   "tr": "VINHETA"
   },
   {
    "text": "VMU %c%u",

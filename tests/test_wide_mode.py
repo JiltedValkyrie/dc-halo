@@ -105,7 +105,7 @@ class Pool(unittest.TestCase):
     def test_modes(self):
         level = text("src/level.c")
         self.assertIn("vid_set_mode(screen_wide ? DM_768x480 : screen_low ? DM_320x240 : DM_640x480, PM_RGB565);", level)
-        self.assertIn("screen_fsaa = video && video_aa_on(video) && !screen_wide;", level)   # #199: video_aa_on is off at 768x480 too (menu.h)
+        self.assertIn("enum { screen_fsaa = 0 };", level)   # ANTI-ALIASING 2X removed (2026-12-05): never on, 768x480 included
         # #210: 320x240 on a TV cable starts on 480i's line 18, not KOS's 24 (centred, the bottom rows and corners on screen); VGA keeps KOS's mode
         start = level[level.index("static void level_pvr_start("):]
         start = start[:start.index(chr(10) + "}" + chr(10))]
@@ -151,7 +151,7 @@ class Docs(unittest.TestCase):
             self.assertIn(needle, readme, needle)
         for needle in ("video_xsq", "768x480 WIDE", "WIDE_TEST_MS", "HALOCFG v32"):
             self.assertIn(needle, controls, needle)
-        for needle in ('"SCREEN SHAPE"', "Off at 768x480", "768x480 EXP", "ACCEPT CHANGES", "May blank the screen"):
+        for needle in ('"SCREEN SHAPE"', "768x480 EXP", "ACCEPT CHANGES", "May blank the screen"):
             self.assertIn(needle, draw, needle)
         self.assertNotIn("WIDESCREEN 16:9", draw)
 

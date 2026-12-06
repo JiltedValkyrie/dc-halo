@@ -18,13 +18,28 @@ def read(rel):
 class AiFastCollPins(unittest.TestCase):
     def test_debug_row_is_ai_only_unsaved_and_off_in_mp(self):
         mh, mc, md, lv, st = read("src/menu.h"), read("src/menu.c"), read("src/menu_draw.c"), read("src/level.c"), read("src/settings.c")
-        self.assertIn("MENU_DBG_AI_FAST_COLL = 8388608u", mh)
+        self.assertIn("MENU_DBG_AI_FAST_COLL = 8388608u /* set = AI FAST COLL OFF", mh)
         self.assertIn("VROW_DEBUG_AI_FAST_COLL", mh)
         self.assertNotIn("AI_FAST_COLL", st)
         self.assertIn('*label = "AI FAST COLL";', md)
         self.assertIn('*note = "Faster enemy collision walk and probes. Not saved.";', md)
-        self.assertIn("amove_set_fast_ai(menu_dev_image && (dbg_bits & MENU_DBG_AI_FAST_COLL) && !mp_mode && !cinema_mode && !cinematic_on && (campaign_mode || firefight_mode));", lv)
+        self.assertIn("amove_set_fast_ai(!(menu_dev_image && (dbg_bits & MENU_DBG_AI_FAST_COLL)) && !mp_mode && !cinema_mode && !cinematic_on && (campaign_mode || firefight_mode));", lv)   # default ON (2026-12-05), bit = OFF
+        self.assertIn('v->debug_bits & MENU_DBG_AI_FAST_COLL ? "OFF" : "ON"', md)
         self.assertIn("{ VROW_DEBUG_AI_FAST_COLL, MENU_DBG_AI_FAST_COLL }", mc)
+
+    def test_entry_cache_cleared(self):
+        """Parity 2026-12-05: the AI entry cache (bipmove_set_ai_fast's start node) never outlives its map or its body: a load (amove_load -> amove_unload -> amove_reset_all),
+        a body reset, a respawn (id / variant / kind / position jump -> start_state) and a switch change all clear it"""
+        am = read("src/actor_mover.c")
+        unload = am[am.index("void amove_unload(void) {"):am.index("int amove_load(const char *dcm_path) {")]
+        self.assertIn("amove_reset_all();", unload)
+        self.assertIn("int amove_load(const char *dcm_path) {\n    amove_unload();", am)
+        self.assertIn("for (unsigned i = 0; i < AMOVE_BODIES; i++) ai_entry[i].valid = 0;\n    hens_reset_all();", am)   # amove_reset_all
+        self.assertIn("if (body < AMOVE_BODIES) { ai_entry[body].valid = 0; hens_bodies[body].valid = 0; }", am)   # amove_reset
+        self.assertIn("start_state(b, k, pos);\n        ai_entry[body].valid = 0;", am)   # respawn / new body in the slot
+        setf = am[am.index("void amove_set_fast_ai(int on) {"):am.index("int amove_fast_ai(void)")]
+        self.assertIn("ai_entry[i].valid = 0;", setf)
+        self.assertIn('printf("AI FAST COLL %s\\n", v ? "ON" : "OFF");', setf)   # the serial row, on a change only
 
     def test_player_never_calls_fast_ai(self):
         am = read("src/actor_mover.c")

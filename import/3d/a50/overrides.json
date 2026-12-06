@@ -1,0 +1,24 @@
+{
+ "bsp": {},
+ "models": {
+  "scenery/c_field_generator": {
+   "enabled": true
+  },
+  "scenery/tree_desert_dead": {
+   "enabled": true
+  },
+  "scenery/tree_desert_whitebark": {
+   "enabled": true
+  },
+  "scenery/tree_wall1": {
+   "enabled": true
+  },
+  "scenery/tree_wallbig": {
+   "enabled": true
+  },
+  "vehicles/c_gun_turret": {
+   "enabled": true
+  }
+ },
+ "textures": {}
+}

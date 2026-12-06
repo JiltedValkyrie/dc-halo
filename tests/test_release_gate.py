@@ -546,7 +546,7 @@ class SwitchGate(unittest.TestCase):
 
     def test_every_default_is_the_makefiles_own(self):
         values = self.makefile_values()
-        for key, default in {**rg.NUMBERED_FIXED, **{k: v for k, v in rg.TESTER_DEFAULTS.items() if k not in ("GREN_STAGGER",)}}.items():
+        for key, default in {**rg.NUMBERED_FIXED, **{k: v for k, v in rg.TESTER_DEFAULTS.items() if k not in ("GREN_STAGGER", "SERIAL_BOOT")}}.items():
             with self.subTest(key=key):
                 self.assertIn(key, values, f"{key} has no `?=` line in the Makefile / mk/*.mk")
                 self.assertIn(default, values[key])
@@ -555,6 +555,8 @@ class SwitchGate(unittest.TestCase):
                 self.assertIn(key, values, f"{key} has no `?=` line in the Makefile / mk/*.mk")
                 if key == "GREN_STAGGER":
                     self.assertEqual(values[key], ["$(SERIAL_VERBOSE)"])   # the tester value 0 is what a non-PARITYTEST SERIAL_VERBOSE gives
+                elif key == "SERIAL_BOOT":   # F-SERIAL-OFF: a numbered tester name 1 (ERRORS), PARITYTEST / unnumbered 0 (OFF)
+                    self.assertEqual(values[key], ["$(if $(findstring PARITYTEST,$(CDI_OUT)),0,$(if $(filter halo-dce-v%,$(notdir $(CDI_OUT))),1,0))"])
                 else:
                     self.assertIn(default, values[key])
         self.assertEqual(values["SERIAL_VERBOSE"], ["$(if $(findstring PARITYTEST,$(CDI_OUT)),1,0)"])

@@ -1,0 +1,8 @@
+newmtl snowpine_bark
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/snowpine_bark_1070.png
+
+newmtl snowpine_leaf
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/snowpine_leaf_1073.png
+

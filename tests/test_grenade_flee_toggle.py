@@ -25,7 +25,7 @@ class GrenadeFleeToggle(unittest.TestCase):
 
     def test_menu_bit_is_session_only(self):
         menu_h = read("src/menu.h")
-        self.assertIn("MENU_DBG_KEEP_ON = 32768u, MENU_DBG_ALL = 65535u,\n       MENU_DBG_GRENADE_FLEE = 65536u, MENU_DBG_DETOUR_MEMO = 131072u, MENU_DBG_AI_UNREACHABLE = 262144u, MENU_DBG_AI_SWARM = 524288u, MENU_DBG_AI_DETOUR_BUDGET = 1048576u, MENU_DBG_AI_SKIP_ASYNC = 2097152u, MENU_DBG_BSP_CHUNKS = 4194304u, MENU_DBG_AI_FAST_COLL = 8388608u, MENU_DBG_AI_HENS_EYES = 16777216u };", menu_h)   # F-AI-HENS-EYES: above MENU_DBG_ALL too (never saved)
+        self.assertIn("MENU_DBG_KEEP_ON = 32768u, MENU_DBG_ALL = 65535u,\n       MENU_DBG_GRENADE_FLEE = 65536u, MENU_DBG_DETOUR_MEMO = 131072u, MENU_DBG_AI_UNREACHABLE = 262144u, MENU_DBG_AI_SWARM = 524288u, MENU_DBG_AI_DETOUR_BUDGET = 1048576u, MENU_DBG_AI_SKIP_ASYNC = 2097152u, MENU_DBG_BSP_CHUNKS = 4194304u, MENU_DBG_AI_FAST_COLL = 8388608u /* set = AI FAST COLL OFF (default ON, 2026-12-05) */, MENU_DBG_AI_HENS_EYES = 16777216u };", menu_h)   # F-AI-HENS-EYES: above MENU_DBG_ALL too (never saved)
         self.assertNotIn("GRENADE_FLEE", read("src/settings.c"))
         self.assertIn("ai_set_grenade_flee((dbg_bits & MENU_DBG_GRENADE_FLEE) != 0);", read("src/level.c"))
         menu_c = read("src/menu.c")

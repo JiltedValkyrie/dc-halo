@@ -28,8 +28,10 @@ class CameraMenu(unittest.TestCase):
         self.assertGreaterEqual(self.draw.count("MENU_FX_OFF_NOTE"), 3)   # the define, the VIDEO page and the MP DREAMCAST page
 
     def test_forced_rows(self):
-        for row in ("PARTICLES", "VEHICLE_PARTICLES", "FILTER", "EYE_ADAPT", "BRIGHTNESS", "CONTRAST", "BLOOM_ON", "GODRAYS_ON", "FX_VIG", "FX_GRAIN"):
+        for row in ("PARTICLES", "VEHICLE_PARTICLES", "FILTER", "EYE_ADAPT", "BLOOM_ON", "GODRAYS_ON"):
             self.assertIn("VROW_" + row, self.rows)
+        for row in ("FX_VIG", "FX_GRAIN"):   # #511: removed rows, never forced
+            self.assertNotIn("VROW_" + row, self.rows)
         self.assertIn("VROW_OBJECT_SHADOWS", self.rows)   # b27: a match and FIREFIGHT always draw the foot cones (video_live), so the row is dim there (her rule 2026-11-30)
         for row in ("CAMPAIGN_FOV", "OBJECT_LIGHTING", "WEAPON_SHAKE"):
             self.assertNotIn("VROW_" + row, self.rows)
@@ -43,9 +45,8 @@ class CameraMenu(unittest.TestCase):
 
     def test_gate_covers_the_camera_rows(self):
         gate = body(self.level, "static const video_t *video_live(video_t *dst, const video_t *src) {")
-        self.assertIn("dst->grade_brightness = dst->grade_contrast = 0;", gate)
         self.assertNotIn("campaign_fov", gate)
-        self.assertIn("if (!pause_menu || DCE_MULTIPLAYER || firefight_mode) return;", body(self.level, "static void video_grade_draw(void) {"))
+        self.assertNotIn("video_grade_draw", self.level)   # #510: BRIGHTNESS / CONTRAST removed, no grade pass anywhere (tests/test_video_grade.py)
 
     def test_flag_follows_the_firefight_run(self):
         self.assertRegex(self.level, r"menu_match_fx_off = 1;[^\n]*\n    firefight_mode = 1;")

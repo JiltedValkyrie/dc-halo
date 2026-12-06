@@ -13,14 +13,7 @@
 #include "sh4der_look.h"
 #include "sh4der_glow.h"
 #include "sh4der_shafts.h"
-#include "sh4der_lens.h"
 #include "serial_tier.h"   /* #496: SERIAL_VERBOSE (the Makefile passes it to this object: a PARITYTEST image 1) gates the evidence rows */
-/* sh4der_lens.c's Dreamcast side has no prototypes in sh4der_lens.h (reported to Cortana 2026-11-11): declared here as the .c defines them. */
-int sh4der_lens_init(void);
-void sh4der_lens_forget(void);
-int sh4der_lens_vignette_setup(float w, float h);
-void sh4der_lens_vignette_draw(void);
-void sh4der_lens_grain(uint32_t frame, float w, float h);
 
 #define FX_BLOOM_Z 447.0f    /* the bloom and the rays, over the torch (432), under REC ROOM's map (450) and the HUD (1000) */
 #define FX_STAMP_Z 9500.0f   /* over everything the frame draws, REC ROOM's and AERIALS' layers (CRT_Z 9000) too */
@@ -57,10 +50,7 @@ static uint8_t fx_rows;     /* #496: BRIGHT fx rows left this load (FX_ROWS at s
 #endif
 static int row_bloom, row_rays, row_curve, row_shafts;
 static int row_box, row_edge, row_copies, row_halo, row_read;   /* #132: the box step, the stored-inverted ray copies and glow passes (pvr_fx.h) */
-/* VIGNETTE and GRAIN: the library's overlays with its own strengths */
-static int row_vig, row_grain;
-static uint8_t lens_tried, lens_ok, vig_set;   /* the grain tile and the vignette (the release subset) */
-static uint32_t lens_frame;
+/* VIGNETTE and GRAIN: removed with their rows (#511, her order 2026-12-05): no lens object, no tile, no pass */
 static float sun_u, sun_v, sun_share, sun_facing;
 static sh4der_shafts_gpu_t shafts_gpu;   /* SH4FTS: the shade map's texture (16 KB VRAM) */
 static uint16_t *shade_buf;              /* its RAM map, 128 x 64 RGB565, 32 byte aligned (16 KB, malloc while SH4FTS is on) */
@@ -300,73 +290,13 @@ static void rays_merged(const sh4der_glow_t *g, float w, float h, float su, floa
     }
 }
 
-/* #333 PVR vignette (her b6 order; Cortana's mesh B, Gouache's pick "felt, not seen"): the library's look on fewer vertices. 16 spokes (sh4der_lens_vig_spokes on a 16 spoke
- * shape, the same rim past the corners), 3 bands, its rings at 0.60 / 0.80 / 1.00 and the rim, each ring the library's multiplier there (sh4der_lens_vig_m: 1.00, 0.84, 0.60, 0.55):
- * 102 vertices a frame for CLASSIC's 594; max 10.3 / 255 off CLASSIC (Cortana's raster, vig_mock numbers). Same fill (72 % of the screen), one TR header, pvr_prim strips. */
-#define VIG_PVR_RINGS 4
-static const float vig_pvr_ring[VIG_PVR_RINGS - 1] = { 0.60f, 0.80f, 1.00f };   /* metric radius (1 at the middle of a screen edge); the 4th ring is the rim */
-static uint8_t vig_classic, vig_pvr_set;
-static sh4der_lens_vig_t vig_pvr;
-static sh4der_lens_spokes_t vig_pvr_spokes;
-static float vig_pvr_lam[VIG_PVR_RINGS];   /* each ring as a share of the rim */
-static uint32_t vig_pvr_argb[VIG_PVR_RINGS];
-static pvr_poly_hdr_t vig_pvr_hdr;
-void sh4der_fx_set_vig_classic(int classic) { vig_classic = classic == 1; }
-static int vig_pvr_setup(float w, float h) {
-    pvr_poly_cxt_t c;
-    sh4der_lens_vig_default(&vig_pvr, w, h);
-    vig_pvr.spokes = 16;
-    if (!sh4der_lens_vig_spokes(&vig_pvr, &vig_pvr_spokes)) return 0;
-    const float rim = 1.1f * sh4der_lens_vig_r(&vig_pvr, 0.5f * w, 0.5f * h);   /* sh4der_lens_vig_band's rim */
-    for (int i = 0; i < VIG_PVR_RINGS; i++) {
-        const float rho = i < VIG_PVR_RINGS - 1 ? shz_fminf(vig_pvr_ring[i], rim) : rim;
-        vig_pvr_lam[i] = rho * shz_invf(rim);
-        vig_pvr_argb[i] = sh4der_lens_vig_argb(&vig_pvr, sh4der_lens_vig_m(&vig_pvr, rho));
-    }
-    pvr_poly_cxt_col(&c, PVR_LIST_TR_POLY);   /* the library's vignette header (sh4der_lens_init): multiply, no depth, no culling, Gouraud */
-    c.depth.comparison = PVR_DEPTHCMP_ALWAYS;
-    c.depth.write = PVR_DEPTHWRITE_DISABLE;
-    c.gen.culling = PVR_CULLING_NONE;
-    c.gen.shading = PVR_SHADE_GOURAUD;
-    c.blend.src = PVR_BLEND_DESTCOLOR;
-    c.blend.dst = PVR_BLEND_ZERO;
-    pvr_poly_compile(&vig_pvr_hdr, &c);
-    return 1;
-}
-static uint32_t vig_fade_argb(uint32_t argb, float f) {   /* #496: a multiply colour eased from white (no vignette) to its own: each colour channel c -> c + (255 - c) (1 - f), the alpha as it is */
-    uint32_t out = argb & 0xff000000u;
-    for (unsigned s = 0; s < 24u; s += 8u) { const uint32_t c = argb >> s & 255u; out |= (c + (uint32_t)((float)(255u - c) * (1.0f - f) + 0.5f)) << s; }
-    return out;
-}
-static void vig_pvr_draw(float fade) {
-    const float hw = 0.5f * vig_pvr.w, hh = 0.5f * vig_pvr.h;
-    uint32_t col[VIG_PVR_RINGS];
-    for (int i = 0; i < VIG_PVR_RINGS; i++) col[i] = fade < 1.0f ? vig_fade_argb(vig_pvr_argb[i], fade) : vig_pvr_argb[i];
-    const unsigned n = vig_pvr_spokes.n;
-    pvr_vertex_t p = { 0 };
-    p.z = SH4DER_LENS_Z_VIG;
-    pvr_prim(&vig_pvr_hdr, sizeof(vig_pvr_hdr));
-    for (int b = 0; b < VIG_PVR_RINGS - 1; b++)   /* band b: ring b to ring b + 1, one strip round the screen (spoke 0 again last) */
-        for (unsigned j = 0; j <= n; j++)
-            for (int k = 0; k < 2; k++) {
-                p.flags = j == n && k ? PVR_CMD_VERTEX_EOL : PVR_CMD_VERTEX;
-                p.x = hw + vig_pvr_spokes.px[j] * vig_pvr_lam[b + k];
-                p.y = hh + vig_pvr_spokes.py[j] * vig_pvr_lam[b + k];
-                p.argb = col[b + k];
-                pvr_prim(&p, sizeof(p));
-            }
-}
-
-void sh4der_fx_set_lens(int vignette, int grain) { row_vig = vignette == 1; row_grain = grain == 1; fx_wake = 1; }
-int sh4der_fx_active(void) { return row_bloom || row_rays || row_shafts || row_vig || row_grain; }
+int sh4der_fx_active(void) { return row_bloom || row_rays || row_shafts; }
 uint32_t sh4der_fx_read_us(void) { return read_us; }
 void sh4der_fx_sun(float su, float sv, float share, float facing) { sun_u = su; sun_v = sv; sun_share = share; sun_facing = facing; }
 
 static void want_shafts(int on);
-static void want_lens(int vig, int grain);
 static void release(void) {
     want_shafts(0);
-    want_lens(0, 0);
     if (!fx) return;
     if (fx->bloom_ok) sh4der_glow_free(&fx->bloom);
     free(fx);
@@ -390,8 +320,6 @@ void sh4der_fx_forget(void) {
     fade_f = 0.0f; fade_us = 0;
     shafts_ok = shafts_tried = 0;
     fx_wake = 1;   /* #336: a new load asks at once */   /* the texture went with the PVR's; the RAM map stays and is cleared again */
-    lens_ok = lens_tried = vig_set = vig_pvr_set = 0;   /* the grain tile went too */
-    sh4der_lens_forget();
     shade_dirty = 1;
 }
 
@@ -450,16 +378,6 @@ static void want_shafts(int on) {
     }
 }
 
-/* The grain tile while its row is on; it does not fit: says so once and idles. */
-static void want_lens(int vig, int grain) {
-    (void)vig;
-    if (grain && !lens_ok && fx_wake) {   /* #336: woken as the bloom; lens_tried = the idle row was said */
-        lens_ok = vram_fits(8) ? sh4der_lens_init() : 0;
-        if (lens_ok) printf("SH4DER FX: GRAIN on, 8 KB, VRAM %lu KB free, lazy %lu KB to come" FX_AT_FMT "\n", (unsigned long)(pvr_mem_available() / 1024u), (unsigned long)fx_lazy_kb FX_AT_ARG);
-        else if (!lens_tried) { lens_tried = 1; printf("SH4DER FX: GRAIN needs 8 + %u KB over the lazy %lu KB, %lu KB free: idle, asks again\n", (unsigned)SH4DER_FX_VRAM_MARGIN_KB, (unsigned long)fx_lazy_kb, (unsigned long)(pvr_mem_available() / 1024u)); }
-    }
-}
-
 void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int paused) {
     if (!sh4der_fx_active()) {
         if (fx) release();
@@ -472,7 +390,6 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int paused) 
     }
     want_bloom(row_bloom || row_rays);
     want_shafts(row_shafts);
-    want_lens(row_vig, row_grain);
     fx_wake = 0;   /* every pending part has asked once for this state */
     fx_t *s = fx;
     const uint64_t t0 = timer_us_gettime64();
@@ -549,13 +466,6 @@ void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int paused) 
         left = row_rays && sun_share > 0.0f ? sun_share * sh4der_fx_rays_value(row_rays) * fade : 0.0f;
         rays_merged(&s->bloom, w, h, sun_u, sun_v, shz_fminf(left, 4.0f), sh4der_fx_copies(row_copies), feathered);   /* the old four passes' cap; 6 copies (RAY COPIES, #132): a longer, smoother streak than the default 4 */
     }
-    if (row_vig && vig_classic) { if (!vig_set) vig_set = (uint8_t)sh4der_lens_vignette_setup(w, h); if (vig_set) sh4der_lens_vignette_draw(); }   /* #333 CLASSIC: DEBUG > LENS */
-    else if (row_vig) { if (!vig_pvr_set) { vig_pvr_set = (uint8_t)vig_pvr_setup(w, h); 
-#if SERIAL_VERBOSE
-        if (vig_pvr_set) printf("SH4DER FX: VIGNETTE on, at %lu ms\n", (unsigned long)timer_ms_gettime64());
-#endif
-    } if (vig_pvr_set) vig_pvr_draw(fade); }   /* #333 PVR: the release vignette, eased in with the glow (#496) */
-    if (row_grain && lens_ok && fade_f >= 1.0f) sh4der_lens_grain(lens_frame++, w, h);   /* #496: the grain follows once the rest has faded in */
     sh4der_frame_next(&s->hist, 1.0f, 0.0f, drawn);   /* this frame's stamp, and what it is drawn with (gain 1: no EYE) */
 }
 

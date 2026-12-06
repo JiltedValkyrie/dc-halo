@@ -1,0 +1,8 @@
+newmtl tree_leafy_leaves
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/tree_leafy_leaves_30.png
+
+newmtl tree_leafy_trunk
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/tree_leafy_trunk_27.png
+

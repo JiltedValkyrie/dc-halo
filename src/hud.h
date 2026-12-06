@@ -9,7 +9,7 @@ uintptr_t hud_font_atlas(int i, uint32_t *bytes);   /* #263 VRAM CHECK: font atl
 void hud_set_aspect(float squeeze);
 float hud_get_aspect(void);   /* the squeeze hud_text applies about the screen centre: flat quads placed next to HUD text (the credits roll) must apply it too, as level.c rect does */
 /* Screen scale of the 640x480 HUD coordinates: 1, or 0.5 in the 320x240 video mode (level.c level_pvr_start). hud_scale_x is the X
- * scale: hud_scale, doubled under ANTI-ALIASING 2X (the PVR tiles are twice as wide as the frame buffer, level.c level_pvr_fsaa). */
+ * scale: hud_scale, fsaa_x is always 1 since ANTI-ALIASING 2X was removed (2026-12-05), so it is never doubled. */
 extern float hud_scale, hud_scale_x;
 /* Frame pixels added to every HUD x: 64 in the 768x480 mode (the 640x480 layout centred in the wider frame, level.c video_setup_target), else 0. */
 extern float hud_off;

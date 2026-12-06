@@ -37,7 +37,7 @@ class Wiring(unittest.TestCase):
         self.assertNotIn("Locked in a running game", draw)
 
     def test_docs_say_it(self):
-        self.assertIn("RESOLUTION, ANTI-ALIASING and FILTER are greyed", self.text("docs/GAME_GUIDE.md"))   # v2: OBJECT SHADOWS stays live except across the volume bit
+        self.assertIn("RESOLUTION and FILTER are greyed", self.text("docs/GAME_GUIDE.md"))   # v2: OBJECT SHADOWS stays live except across the volume bit
         self.assertNotIn("XTREME", self.text("docs/GAME_GUIDE.md"))   # her call 2026-11-15: no FIDELITY / XTREME in the player's text (the save-and-quit route's code stays, the menu cannot reach it)
 
 

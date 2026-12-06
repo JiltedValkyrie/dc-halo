@@ -1,0 +1,8 @@
+newmtl pine_bough
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/tree_pine_bough_84.png
+
+newmtl pine_trunk
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/tree_pine_trunk_82.png
+

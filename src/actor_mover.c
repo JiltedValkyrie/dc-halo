@@ -188,6 +188,7 @@ void amove_set_fast_ai(int on) {
     if (v != fast_ai_on) {
         fast_ai_on = v;
         for (unsigned i = 0; i < AMOVE_BODIES; i++) ai_entry[i].valid = 0;
+        printf("AI FAST COLL %s\n", v ? "ON" : "OFF");   /* on a change only (a load or the DEBUG row), every serial tier */
     }
 }
 int amove_fast_ai(void) { return fast_ai_on; }

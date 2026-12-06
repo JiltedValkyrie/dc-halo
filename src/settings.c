@@ -288,14 +288,13 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[334] = m->mp_armour;   /* UI-09: written by the campaign ELF too, so a campaign save keeps the MULTIPLAYER armour */
     out[326] = 0;   /* WATER RIPPLES (removed 2026-12-02, Lead's order): the byte stays in the layout, written 0, never read; 328 / 329 (the test image's GRASS / SNOW) likewise */
     out[SETTINGS_GEN_BYTE] = (uint8_t)(SETTINGS_GEN_MARK | SETTINGS_GENERATION);   /* #283 the settings generation (byte 325 was the FLASHLIGHT SENSITIVITY / AUTO FLASHLIGHT step, retired by #276: an older build reads a value past its steps and clamps it) */
-    out[SETTINGS_SIZE_GRADE] = (uint8_t)(video_grade_clamp(m->video.grade_brightness) + VIDEO_GRADE_RANGE);   /* VIDEO BRIGHTNESS / CONTRAST (video_grade.h): step + 10, optional, no version step */
-    out[SETTINGS_SIZE_GRADE + 1] = (uint8_t)(video_grade_clamp(m->video.grade_contrast) + VIDEO_GRADE_RANGE);
+    out[SETTINGS_SIZE_GRADE] = out[SETTINGS_SIZE_GRADE + 1] = (uint8_t)VIDEO_GRADE_RANGE;   /* #510: BRIGHTNESS / CONTRAST removed: the two bytes keep the layout, always neutral (step 0 + 10) */
     out[SETTINGS_SIZE_LANG] = lang_included(m->language) ? m->language : LANG_EN;   /* every ELF writes both (the MP ELF saves too) */
     out[SETTINGS_SIZE_SUBS] = m->subtitles <= MENU_SUBS_ON ? m->subtitles : MENU_SUBS_FOLLOW;
     out[SETTINGS_SIZE_ROD] = (uint8_t)((m->controls.rod_on != 0) | (m->controls.rod_level != 0) << 1 | (m->controls.second_stick > 0 && m->controls.second_stick < STICK2_MODES ? m->controls.second_stick : 0) << 2);   /* FISHING ROD (EXP); #442 SECOND STICK */
     for (int i = 0; i < 3; i++) out[SETTINGS_SIZE_ROD + 1 + i] = (uint8_t)m->controls.rod_rest[i];
 #if PVR_FX_SUBSET
-    out[SETTINGS_SIZE_FX] = (uint8_t)(128 | (m->video.fx_bloom_on == 1) | (m->video.fx_rays_on == 1) << 1 | (m->video.fx_vig != 0) << 2 | (m->video.fx_grain != 0) << 3 | (m->video.fx_normal == 1) << 4 | (m->video.fx_diffraction == 1) << 5);   /* BLOOM / GODRAYS / VIGNETTE / GRAIN: bit 7 = written; v44: bit 4 NORMAL MAPS, bit 5 DIFFRACTION */
+    out[SETTINGS_SIZE_FX] = (uint8_t)(128 | (m->video.fx_bloom_on == 1) | (m->video.fx_rays_on == 1) << 1 | 0 << 2 | 0 << 3 |   /* #511: VIGNETTE / GRAIN bits written 0 */  (m->video.fx_normal == 1) << 4 | (m->video.fx_diffraction == 1) << 5);   /* BLOOM / GODRAYS / VIGNETTE / GRAIN: bit 7 = written; v44: bit 4 NORMAL MAPS, bit 5 DIFFRACTION */
 #endif
     out[343] = (uint8_t)(m->video.crt_filter >= 0 && m->video.crt_filter < VIDEO_CRT_COUNT ? m->video.crt_filter : VIDEO_CRT_OFF);   /* FILTER (#155): byte 343, optional, no version step */
     memcpy(out, "HALO", 4);
@@ -310,7 +309,7 @@ void settings_pack(const menu_t *m, uint8_t out[SETTINGS_SIZE]) {
     out[12] = (uint8_t)m->video.res_index;
     out[13] = (uint8_t)m->debug_info;   /* old saves hold 0 here = OFF */
     out[14] = (uint8_t)m->video.hud_margin;
-    out[15] = (uint8_t)m->video.anti_aliasing;   /* old saves hold 0 here = OFF */
+    out[15] = (uint8_t)VIDEO_AA_OFF;   /* ANTI-ALIASING 2X removed (her order 2026-12-05): written OFF */
     /* bindings from byte 16: every scheme, every action, both slots, 16 bit input ids; then the two chord modifiers */
     uint8_t *p = out + 16;
     for (int s = 0; s < CONTROLS_SCHEMES_LEGACY; s++)
@@ -400,15 +399,14 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
         : (version >= 43 && size >= SETTINGS_SIZE_V42 && (data[327] >> 3 & 1)) ? VIDEO_TF_BILINEAR : VIDEO_TF_FAKE_AF;   /* TEXTURE FILTER (her order 2026-11-27, no version step): byte 370, else the old MIP BIAS bit read once (1.00 = BILINEAR), else FAKE AF */
     m->video.campaign_fov = VIDEO_FOV_ANY;
     m->video.eye_adapt = 0;   /* #218 EYE ADAPT: the row is gone (her order 2026-11-20); an old save's bits 2-3 are ignored */
-    m->video.grade_brightness = size > SETTINGS_SIZE_GRADE && data[SETTINGS_SIZE_GRADE] <= 2 * VIDEO_GRADE_RANGE ? (int8_t)(data[SETTINGS_SIZE_GRADE] - VIDEO_GRADE_RANGE) : VIDEO_GRADE_BRIGHTNESS_DEFAULT;   /* BRIGHTNESS / CONTRAST: a shorter save, or a byte past 20: the default 50 / 60; a save keeps the pair it holds (50 / 50, the old default 30 / 70: the byte cannot tell a pick from an old default) */
-    m->video.grade_contrast = size > SETTINGS_SIZE_GRADE + 1 && data[SETTINGS_SIZE_GRADE + 1] <= 2 * VIDEO_GRADE_RANGE ? (int8_t)(data[SETTINGS_SIZE_GRADE + 1] - VIDEO_GRADE_RANGE) : VIDEO_GRADE_CONTRAST_DEFAULT;
+    m->video.grade_brightness = m->video.grade_contrast = 0;   /* #510 (her order 2026-12-05): BRIGHTNESS / CONTRAST removed; a saved 60 is ignored, the two bytes stay in the layout */
 #if PVR_FX_SUBSET
+    m->video.fx_vig = m->video.fx_grain = 0;   /* #511 (her order 2026-12-05): VIGNETTE and GRAIN removed; a saved ON is ignored (byte 363 bits 2-3) */
     if (size > SETTINGS_SIZE_FX && (data[SETTINGS_SIZE_FX] & 128)) {   /* her spec 2026-11-12: the player's On / Off rows */
         m->video.fx_bloom_on = data[SETTINGS_SIZE_FX] & 1; m->video.fx_rays_on = data[SETTINGS_SIZE_FX] >> 1 & 1;
-        m->video.fx_vig = data[SETTINGS_SIZE_FX] >> 2 & 1; m->video.fx_grain = data[SETTINGS_SIZE_FX] >> 3 & 1;
         m->video.fx_normal = data[SETTINGS_SIZE_FX] >> 4 & 1; m->video.fx_diffraction = data[SETTINGS_SIZE_FX] >> 5 & 1;   /* v44 */
     } else {   /* a save without them: BLOOM / GODRAYS take the QUALITY preset's (below), VIGNETTE and GRAIN OFF (her change 2026-11-12) */
-        m->video.fx_bloom_on = m->video.fx_rays_on = VIDEO_EYE_ANY; m->video.fx_vig = m->video.fx_grain = 0;
+        m->video.fx_bloom_on = m->video.fx_rays_on = VIDEO_EYE_ANY;
         m->video.fx_normal = m->video.fx_diffraction = VIDEO_EYE_ANY;   /* v44: the preset's column (below) */
     }
 #endif
@@ -526,7 +524,7 @@ int settings_unpack(menu_t *m, const uint8_t *data, size_t size) {
     }
     if (version >= 2) {
         m->video.hud_margin = data[14];
-        m->video.anti_aliasing = data[15];   /* zero padding before it existed: OFF */
+        m->video.anti_aliasing = data[15];   /* the old byte, for the v11 preset step below; forced OFF after it (2026-12-05) */
         const uint8_t *p = data + 16;
         for (int s = 0; s < CONTROLS_SCHEMES_LEGACY; s++)
             for (int a = 0; a < ACT_SAVED; a++)

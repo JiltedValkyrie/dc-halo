@@ -1,0 +1,8 @@
+newmtl pine_bark
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/pine_bark_71.png
+
+newmtl pine_tree
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/pine_tree_74.png
+

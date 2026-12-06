@@ -1,0 +1,4 @@
+newmtl tree_desert_dead_trunk
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/tree_desert_dead_trunk_2674.png
+

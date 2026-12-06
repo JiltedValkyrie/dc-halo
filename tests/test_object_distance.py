@@ -51,6 +51,7 @@ static int actor_shooter(int a) { return a >= 0 && shooter[a]; }
 static int faction_hostile_to_player(unsigned f) { return f == 1; }   /* faction 1: Covenant */
 static int placement_may_card(const model_t *m, const placement_t *pl) { (void)m; return pl->representation == 2; }
 #define XFAR_WU 50.0f
+#define XFAR_HANDOFF_FADE 0.05f   /* #513 level.c: the mesh-to-XFAR crossfade band */
 static unsigned dbg_bits;   /* level.c DEBUG COMPARE (dev images): off here */
 #define MENU_DBG_ROCKS_OFF 32u
 #define MENU_DBG_QUADS_OFF 64u
@@ -83,8 +84,9 @@ int main(void) {
     object_far = 16.0f;
     assert(near(xfar_reach(), 50.0f));
     assert(near(xfar_alpha(13.6f * 13.6f), 0.0f));
-    assert(near(xfar_alpha(14.8f * 14.8f), 0.5f));
-    assert(near(reach_fade(object_reach(), 14.8f * 14.8f) + xfar_alpha(14.8f * 14.8f), 1.0f));
+    assert(near(xfar_alpha(14.8f * 14.8f), 0.0f));   /* #513: the band is the last 5 %, 15.2 .. 16 */
+    assert(near(xfar_alpha(15.6f * 15.6f), 0.5f));
+    assert(near(handoff_fade(object_reach(), 15.6f * 15.6f) + xfar_alpha(15.6f * 15.6f), 1.0f));
     assert(near(xfar_alpha(16.0f * 16.0f), 1.0f));
     assert(near(xfar_alpha(24.0f * 24.0f), 1.0f));
     assert(near(xfar_alpha(46.25f * 46.25f), 0.5f));
@@ -244,7 +246,7 @@ class ReachRuleTests(unittest.TestCase):
         cull = re.search(r"^#define CULL_UNIT .*$", LEVEL, re.M).group()
         big = re.search(r"^#define BIG_MACHINE_WU .*$", LEVEL, re.M).group()
         beam = re.search(r"^static float beam_body_reach\(.*$", LEVEL, re.M).group()   # #408: a one line function (function() wants a closing brace in column 0)
-        body = big + "\n" + "\n".join(function(n) for n in ("big_machine", "object_reach", "far_scenery", "reach_fade", "xfar_reach", "xfar_near_reach", "xfar_alpha", "xfar_on", "vehicle_player_aboard", "vehicle_reach_exempt")) + "\n" + beam + "\n" + "\n".join(function(n) for n in ("beam_far_row",
+        body = big + "\n" + "\n".join(function(n) for n in ("big_machine", "object_reach", "far_scenery", "reach_fade", "xfar_reach", "xfar_near_reach", "handoff_fade", "xfar_alpha", "xfar_on", "vehicle_player_aboard", "vehicle_reach_exempt")) + "\n" + beam + "\n" + "\n".join(function(n) for n in ("beam_far_row",
                                                 "object_reach_rule", "placement_reach"))
         ffmesh = re.search(r"^#define FF_XFAR_MESH_WU .*$", LEVEL, re.M).group()
         pickup = "\n".join(re.search(rf"^#define {n} .*$", LEVEL, re.M).group() for n in ("PICKUP_REACH_SCALE", "PICKUP_REACH_CAP")) + "\n" + function("pickup_reach")
@@ -282,7 +284,7 @@ class WiringTests(unittest.TestCase):
     def test_draw_models_admits_the_fade_and_poses_allies(self):
         draw = function("draw_models")
         self.assertIn("object_reach_rule(m, pl, &reach_fades)", draw)
-        self.assertIn("fade = reach_fade(object_reach_wu, dist2);", draw)
+        self.assertIn("fade = handoff ? handoff_fade(object_reach_wu, dist2) : reach_fade(object_reach_wu, dist2);", draw)
         self.assertIn("object_reach_wu > 0.0f", draw)          # beyond_mesh off and the pose kept inside the reach
 
 

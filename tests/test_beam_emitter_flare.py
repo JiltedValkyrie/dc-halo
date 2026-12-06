@@ -231,7 +231,7 @@ class BeamCore194c(unittest.TestCase):   # #194c (her b5 order 2026-11-09; Gouac
         for line in ("#define BEAM_CORE_UP_WU 4000.0f", "#define BEAM_CORE_HALF_WU 0.51f", "#define BEAM_HALO_HALF_WU 1.83f", "#define BEAM_HALO_RGB 0x2d5880u", "#define BEAM_TIP_RGB 0x59b0ffu",
                      "#define BEAM_FLARE_PX 60.0f"):
             self.assertIn(line, self.t)   # Gouache's picks
-        self.assertEqual(self.core.count("emit_glow_quad("), 5)   # the tip glow (ring, cyan, white core a third; always on, canon) + #194d the head (glow + ring); no arms
+        self.assertEqual(self.core.count("emit_glow_quad("), 4)   # A30 CUT 2: the tip glow (cyan, white core a third; always on, canon; the faint ring gone) + #194d the head (glow + ring); no arms
         self.assertIn("#define BEAM_TIP_CORE (1.0f / 3.0f)", self.t)
         self.assertNotIn("beam_quad(&c, ", self.core)   # no streak
         self.assertIn("BEAM_FLARE_MAX_PX * rscale);", self.core)   # R7 cap
@@ -256,6 +256,14 @@ class BeamCore194c(unittest.TestCase):   # #194c (her b5 order 2026-11-09; Gouac
         self.assertIn("if (verts_left <= 52 ||", self.core)   # column 8 + head 8 at most
         self.assertAlmostEqual(math.exp(6.0), 403.428793, places=4)
         self.assertIn("#define BEAM_FIRE_E 403.428793f", self.t)
+
+
+class A30Cut2(unittest.TestCase):   # #509 her yes 2026-12-05: the shot's ring at most 192 px across, the tip's faint ring gone
+    def test_ring_cap(self):
+        level = open(os.path.join(ROOT, "src", "level.c"), encoding="utf-8", errors="replace").read()
+        self.assertIn("#define BEAM_RING_MAX_PX 96.0f", level)
+        self.assertIn("shz_fminf(1.6f * r, BEAM_RING_MAX_PX * rscale)", level)
+        self.assertNotIn("BEAM_TIP_RING_K)", level)
 
 
 if __name__ == "__main__":

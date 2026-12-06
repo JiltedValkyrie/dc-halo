@@ -54,14 +54,13 @@ class Gate(unittest.TestCase):
         c = read("src/pvr_fx.c")
         for part, kb in (("bloom", 17), ("shafts", 16)):
             self.assertIn("|| !fx_wake) return;", c)
-        self.assertIn("if (grain && !lens_ok && fx_wake) {", c)
+        self.assertNotIn("lens_ok", c)   # GRAIN removed (#511)
         self.assertIn("fx_wake = 1;   /* #336: a new load asks at once */", c)
         self.assertNotIn("fx_retry", c)
         self.assertNotIn("timer_ms_gettime64", body(c, "static int vram_fits(unsigned kb) {"))
-        for row in ("SH4DER FX: BLOOM / RAYS on, 17 KB, VRAM %lu KB free, lazy %lu KB to come", "SH4DER FX: SH4FTS on, 16 KB, VRAM %lu KB free, lazy %lu KB to come",
-                    "SH4DER FX: GRAIN on, 8 KB, VRAM %lu KB free, lazy %lu KB to come"):
+        for row in ("SH4DER FX: BLOOM / RAYS on, 17 KB, VRAM %lu KB free, lazy %lu KB to come", "SH4DER FX: SH4FTS on, 16 KB, VRAM %lu KB free, lazy %lu KB to come"):   # GRAIN's row went with it (#511)
             self.assertIn(row, c)   # the boot proof: one row when a part starts
-        self.assertEqual(c.count("idle, asks again"), 3)   # one idle row a load each (the _tried flags)
+        self.assertEqual(c.count("idle, asks again"), 2)   # BLOOM / RAYS, SH4FTS (GRAIN gone, #511)   # one idle row a load each (the _tried flags)
         draw = body(c, "void sh4der_fx_draw(float w, float h, unsigned fb_w, unsigned fb_h, int paused) {")
         self.assertIn("if (paused || !ensure()) return;", draw)   # paused: no part is asked for (the pause menu's fonts keep their VRAM)
 

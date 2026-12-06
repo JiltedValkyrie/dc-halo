@@ -67,10 +67,10 @@ class PvrFx(unittest.TestCase):
         self.assertIn("PVR_FX ?= $(if $(filter 1,$(SERIAL_VERBOSE)),1,2)", mk)   # two tiers (her 2026-11-12 spec): 1 dev (PARITYTEST), 2 the release subset
         self.assertIn("MATHFLAGS += -DDCE_PVR_FX=$(PVR_FX)", mk)
         self.assertIn("ifeq ($(PVR_FX),2)", mk)
-        self.assertEqual(mk.count("OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o build/sh4der_lens.o"), 2)   # both tiers the same four objects (CA, FOCUS, VISOR left, removal (B))
+        self.assertEqual(mk.count("OBJS    += build/sh4der_frame.o build/sh4der_glow.o build/sh4der_shafts.o"), 2)   # both tiers the same three objects (CA, FOCUS, VISOR left, removal (B); LENS #511)
         self.assertIn("ifeq ($(PVR_FX),1)", mk)
         self.assertNotIn("sh4der_ca.o", mk)
-        self.assertIn("filter-out build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_shafts.o build/mp/sh4der_lens.o build/mp/pvr_fx.o", read("mk/mp.mk"))
+        self.assertIn("filter-out build/mp/sh4der_frame.o build/mp/sh4der_glow.o build/mp/sh4der_shafts.o build/mp/pvr_fx.o", read("mk/mp.mk"))
         h = read("src/pvr_fx.h")
         self.assertIn("#if DCE_PVR_FX >= 1 && !DCE_MULTIPLAYER", h)
         self.assertIn("#define PVR_FX_SUBSET 1", h)
@@ -87,7 +87,7 @@ class PvrFx(unittest.TestCase):
         c = read("src/pvr_fx.c")
         self.assertTrue(c.index("#if PVR_FX_SUBSET") < c.index("#include <kos.h>"))
         self.assertIn("#endif /* PVR_FX_SUBSET */", c)
-        for need in ("static int vram_fits(unsigned kb) {", "vram_fits(17)", "vram_fits(16)", "vram_fits(8)"):
+        for need in ("static int vram_fits(unsigned kb) {", "vram_fits(17)", "vram_fits(16)"):   # GRAIN's 8 KB tile gone (#511)
             self.assertIn(need, c)
         self.assertNotIn("PVR_FX_LIVE", c)   # removal (B): no dev-only effect left in pvr_fx.c
         for gone in ("sh4der_ca.h", "sh4der_focus.h", "sh4der_visor.h", "sh4der_ao.h", "sh4der_taa.h", "sh4der_look_eye_step", "fade_layer"):
@@ -142,17 +142,17 @@ class PvrFx(unittest.TestCase):
         self.assertIn("(mode << 16)", c)
         self.assertIn("sh4der_fx_copies(row_copies)", c)
         self.assertIn("{ VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO },", read("src/menu.c"))
-        self.assertIn("#define PVR_FX_BUMP_COUNTS 8, 4,", read("src/menu.c"))   # SH4DER 8, LENS 4 (removal (B))
+        self.assertIn("#define PVR_FX_BUMP_COUNTS 8, 4,", read("src/menu.c"))   # SH4DER 8, LENS 4 (FRAME READ, FOG x2, MIP; VIGNETTE MESH gone #511)
         self.assertIn("#define SH4DER_FX_EDGE_STEPS 7", h)   # BOX EDGE: HARD, then 0.05 .. 0.30 of the box
         self.assertIn("static void feather_layer(", c)       # the glow and the rays as a grid that fades to 0 over the edge inside the box
         self.assertIn("box_clip(sh, 1, w, h, 1);", c)         # SH4FTS: the hard tile edge only
 
-    def test_lens_page(self):   # LENS tab since removal (B): FRAME READ, the two FOG rows, VIGNETTE MESH; VIGNETTE and GRAIN are CAMERA rows
+    def test_lens_page(self):   # LENS tab: FRAME READ, the two FOG rows, MIP; VIGNETTE MESH / VIGNETTE / GRAIN removed (#511)
         c = read("src/pvr_fx.c")
-        self.assertIn("want_lens(row_vig, row_grain);", c)
-        self.assertIn("GRAIN needs 8 + %u KB over the lazy", c)   # one row, idle
-        self.assertIn("    { VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH },", read("src/menu.c"))   # #333
-        self.assertIn("sh4der_fx_set_lens(video ? video->fx_vig : 0, video ? video->fx_grain : 0);", read("src/level.c"))
+        self.assertNotIn("want_lens", c)
+        self.assertNotIn("GRAIN needs", c)
+        self.assertIn("    { VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_MIP },", read("src/menu.c"))
+        self.assertNotIn("sh4der_fx_set_lens", read("src/level.c"))
 
     def test_fill_merge(self):   # Senior #303: the halo packed and the rays merged into layers of at most 1.0 (same light, fewer full-screen layers), the glow's second read only for the glow
         c = read("src/pvr_fx.c")
@@ -184,7 +184,7 @@ class PvrFx(unittest.TestCase):
 
     def test_notes_are_short(self):
         draw = read("src/menu_draw.c")
-        for note in ("Glow round bright spots. Uses 17 KB. Not saved.", "Sun streaks. Needs the glow's 17 KB. Not saved.", "How the glow starts: straight or squared. Not saved.", "Dark shapes cast shade from the sun. Uses 16 KB. Not saved.", "Darker corners of the picture.", "Fine film grain over the picture.", "Glow round bright spots.", "Streaks of light from the sun."):
+        for note in ("Glow round bright spots. Uses 17 KB. Not saved.", "Sun streaks. Needs the glow's 17 KB. Not saved.", "How the glow starts: straight or squared. Not saved.", "Dark shapes cast shade from the sun. Uses 16 KB. Not saved.", "Glow round bright spots.", "Streaks of light from the sun."):
             self.assertIn(note, draw)
             self.assertLess(len(note), 60)
 

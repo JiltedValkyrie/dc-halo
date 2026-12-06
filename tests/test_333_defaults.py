@@ -32,10 +32,10 @@ class Presets(unittest.TestCase):
         self.assertIn("PVR_FX_PRESET_FIDELITY", rows[2])   # her spec 2026-11-20: FIDELITY is a preset again (GODRAYS, NORMAL MAPS, DIFFRACTION ON; BLOOM ON as before)
         self.assertIn("PVR_FX_PRESET_FIDELITY", rows[3])   # the XTREME row (old saves only) keeps the same columns
 
-    def test_vignette_on_by_default(self):
+    def test_vignette_removed(self):   # #511 (her order 2026-12-05): VIGNETTE and GRAIN gone, defaults 0 (tests/test_video_grade.py NoLensPass)
         menu = read("src/menu.c")
-        self.assertEqual(menu.count("m->video.fx_vig = 1; m->video.fx_grain = 1;"), 2)   # video_defaults and video_restore; GRAIN ON too (her order 2026-11-15)
-        self.assertNotIn("m->video.fx_vig = m->video.fx_grain = 0;", menu)
+        self.assertNotIn("m->video.fx_vig = 1;", menu)
+        self.assertEqual(menu.count("m->video.fx_vig = m->video.fx_grain = 0;"), 2)
 
     def test_old_saves_keep_their_values(self):   # a save keeps what it stored: settings_unpack's steps read the rows before #333 (settings_test.c: an old Performance reads CUSTOM, kept)
         menu = read("src/menu.c")
@@ -51,37 +51,15 @@ class Presets(unittest.TestCase):
         self.assertIn("    video_presets_saved(1);   /* #333", s)
         self.assertIn("    video_preset_rows = rows_in_force;\n    if (!lighting_marked) video_lighting_from_preset(&m->video);", s)
         self.assertIn("const int on = video_preset_of(&m->video) != VIDEO_PRESET_PERFORMANCE;", s)   # a save without the FX byte: as before
-        self.assertIn("m->video.fx_vig = data[SETTINGS_SIZE_FX] >> 2 & 1;", s)   # a stored value is read as stored
+        self.assertNotIn("m->video.fx_vig = data[", s)   # #511: a stored VIGNETTE / GRAIN is ignored (forced 0)
 
 
 class Vignette(unittest.TestCase):
-    def test_mesh_b(self):   # Cortana vig_mock B: rings 0.60 / 0.80 / 1.00, the rim; multipliers 1.00 / 0.843 / 0.598, corner 0.55 (CLASSIC's falloff: smoothstep 0.60 .. 1.10, 0.45)
+    def test_gone(self):   # #511: the PVR mesh (102 verts a frame) and CLASSIC are removed with the row
         c = read("src/pvr_fx.c")
-        self.assertIn("static const float vig_pvr_ring[VIG_PVR_RINGS - 1] = { 0.60f, 0.80f, 1.00f };", c)
-        self.assertIn("#define VIG_PVR_RINGS 4", c)
-        self.assertIn("vig_pvr.spokes = 16;", c)
-        lens = read("third_party/sh4der-core/include/sh4der_lens.h")
-        inner, outer, k = (float(re.search(r"#define SH4DER_LENS_VIG_%s\s+([0-9.]+)f" % n, lens).group(1)) for n in ("INNER", "OUTER", "STRENGTH"))
-
-        def m(r):
-            t = min(max((r - inner) / (outer - inner), 0.0), 1.0)
-            return 1.0 - k * t * t * (3.0 - 2.0 * t)
-        self.assertEqual([round(m(r), 3) for r in (0.60, 0.80, 1.00, 1.5)], [1.0, 0.842, 0.597, 0.55])
-        self.assertEqual((4 - 1) * 2 * (16 + 1), 102)   # vertices a frame (CLASSIC: 9 bands x 66 = 594)
-
-    def test_draw_and_row(self):
-        c = read("src/pvr_fx.c")
-        self.assertIn("if (row_vig && vig_classic) {", c)
-        self.assertIn("else if (row_vig) { if (!vig_pvr_set) { vig_pvr_set = (uint8_t)vig_pvr_setup(w, h);", c)
-        self.assertIn("} if (vig_pvr_set) vig_pvr_draw(fade); }", c)   # #496: the vignette eases in with the glow (FX_FADE_S), its VIGNETTE on row PARITYTEST only
-        self.assertIn("lens_ok = lens_tried = vig_set = vig_pvr_set = 0;", c)   # rebuilt after a PVR start
-        self.assertIn("c.blend.src = PVR_BLEND_DESTCOLOR;", c[c.index("static int vig_pvr_setup("):])   # multiply, as CLASSIC
-        self.assertIn("sh4der_fx_set_vig_classic(menu_dev_image && menu_vig_classic);", read("src/level.c"))   # the release draws PVR
-        menu = read("src/menu.c")
-        self.assertIn("menu_vig_classic = 0; }   /* #293, #333: likewise */", menu)   # never saved: a release image resets it
-        self.assertNotIn("vig_classic", read("src/settings.c"))
-        self.assertIn('lang_snprintf(value, cap, "< %s >", menu_vig_classic ? "CLASSIC" : "PVR");', read("src/menu_draw.c"))
-
+        for gone in ("vig_pvr", "vig_classic", "row_vig"):
+            self.assertNotIn(gone, c)
+        self.assertNotIn("vig_classic", read("src/menu.c") + read("src/menu_draw.c") + read("src/level.c") + read("src/settings.c"))
 
 if __name__ == "__main__":
     unittest.main()

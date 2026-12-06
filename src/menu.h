@@ -1,7 +1,7 @@
 #ifndef DCE_MENU_H
 #include "pvr_fx.h"   /* #303: PVR_FX_LIVE, the build switch (plain header) */
 #if PVR_FX_LIVE
-#define PVR_FX_ROW_ENUM , VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH, VROW_NM_RANGE, VROW_NM_AREA, VROW_NM_FADE, VROW_NM_LOAD, VROW_NM_MULTI
+#define PVR_FX_ROW_ENUM , VROW_FX_BLOOM, VROW_FX_RAYS, VROW_FX_CURVE, VROW_FX_SHAFTS, VROW_FX_BOX, VROW_FX_EDGE, VROW_FX_COPIES, VROW_FX_HALO, VROW_FX_READ, VROW_FX_FOG_COLOUR, VROW_FX_FOG_DIST, VROW_FX_VIG_MESH, VROW_FX_MIP, VROW_NM_RANGE, VROW_NM_AREA, VROW_NM_FADE, VROW_NM_LOAD, VROW_NM_MULTI
 #else
 #define PVR_FX_ROW_ENUM
 #endif
@@ -125,8 +125,8 @@ typedef struct {
     int object_lighting;  /* VIDEO_LIGHTING_*: models lit from the lightmap under them (OpenCE) or by the old fixed sun */
     int object_shadows;   /* index into video_shadow_cap[]: how many objects cast a shadow, 0 = off */
     int reflection_distance;   /* index into video_reflection_distance[]: how far the world (environment) reflection pass draws */
-    int anti_aliasing;    /* VIDEO_AA_*: OpenCE port display.anti_aliasing; 2X is the PVR's horizontal supersample (level.c level_pvr_fsaa). QUALITY
-                           * sets 2X on every preset (the user's ruling 2026-10-20, Performance included 2026-10-20); applied when a level starts, like the resolution */
+    int anti_aliasing;    /* VIDEO_AA_*: OpenCE port display.anti_aliasing; kept in the layout only: ANTI-ALIASING 2X removed (her order 2026-12-05),
+                           * every preset, sanitize and HALOCFG byte 15 give OFF, video_aa_on is 0 */
     int campaign_fov;     /* Horizontal degrees, 40..90. Campaign gameplay only; HALOCFG byte 324. */
     int frame_rate;       /* FRAME RATE (VIDEO_FPS_*): 0 = 30 CAP (the default, OpenCE's rate), 1 = UNCAPPED. Not a QUALITY knob (no preset sets it). HALOCFG v34: byte 319 bit 7. level.c video_apply_options -> frame_pace.h */
 #if SHADERS_TEST
@@ -183,7 +183,7 @@ typedef struct {
 } video_t;
 enum { MENU_DBG_MEMLOG = 1u, MENU_DBG_LOGSCREEN = 2u, MENU_DBG_KEEPNAMES = 4u, MENU_DBG_HIDE_OFF = 8u, MENU_DBG_QUADS_OFF = 16u, MENU_DBG_ROCKS_OFF = 32u,
        MENU_DBG_BALANCED_OFF = 64u, MENU_DBG_SPHERE_OFF = 128u, MENU_DBG_GOD = 256u, MENU_DBG_FREEZE = 512u, MENU_DBG_VIS_OFF = 1024u, MENU_DBG_LIFT_OFF = 2048u, MENU_DBG_PERCEPTION = 4096u, MENU_DBG_BOULDER_HULLS = 8192u, MENU_DBG_REJECT_OFF = 16384u, MENU_DBG_KEEP_ON = 32768u, MENU_DBG_ALL = 65535u,
-       MENU_DBG_GRENADE_FLEE = 65536u, MENU_DBG_DETOUR_MEMO = 131072u, MENU_DBG_AI_UNREACHABLE = 262144u, MENU_DBG_AI_SWARM = 524288u, MENU_DBG_AI_DETOUR_BUDGET = 1048576u, MENU_DBG_AI_SKIP_ASYNC = 2097152u, MENU_DBG_BSP_CHUNKS = 4194304u, MENU_DBG_AI_FAST_COLL = 8388608u, MENU_DBG_AI_HENS_EYES = 16777216u };   /* #122: above MENU_DBG_ALL, so settings.c never saves or loads it: every boot starts OFF */   /* GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF and KEEP_ON are this session only (settings.c) */
+       MENU_DBG_GRENADE_FLEE = 65536u, MENU_DBG_DETOUR_MEMO = 131072u, MENU_DBG_AI_UNREACHABLE = 262144u, MENU_DBG_AI_SWARM = 524288u, MENU_DBG_AI_DETOUR_BUDGET = 1048576u, MENU_DBG_AI_SKIP_ASYNC = 2097152u, MENU_DBG_BSP_CHUNKS = 4194304u, MENU_DBG_AI_FAST_COLL = 8388608u /* set = AI FAST COLL OFF (default ON, 2026-12-05) */, MENU_DBG_AI_HENS_EYES = 16777216u };   /* #122: above MENU_DBG_ALL, so settings.c never saves or loads it: every boot starts OFF */   /* GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF and KEEP_ON are this session only (settings.c) */
 /* MULTIPLAYER (her order 2026-11-05: every debug enhancement and cheat is OFF in a match, a match shows debug INFORMATION only). INFO = the bits that only show or log:
  * MEMLOG, LOGSCREEN, KEEPNAMES (with DEBUG INFO, SERIAL LOG and UPFAILS, which are not bits). CHEAT = every other bit: they change what is drawn, simulated or given (HIDE_OFF, QUADS_OFF,
  * ROCKS_OFF, BALANCED_OFF, SPHERE_OFF, GOD, FREEZE, VIS_OFF, LIFT_OFF, PERCEPTION, BOULDER_HULLS, REJECT_OFF, KEEP_ON), and with them the cards, FORCE RAM LADDER, TELEPORT and GIVE.
@@ -207,7 +207,8 @@ extern int menu_debug_clusters, menu_debug_pick, menu_debug_teleport;
 #define MENU_CARVE_START_DEFAULT 6   /* 0.30 */
 #define MENU_CARVE_END_DEFAULT 12    /* 0.80 */
 extern int menu_carve_start, menu_carve_end;
-extern int menu_vig_classic;   /* #333 DEBUG > LENS VIGNETTE MESH: 0 PVR (the release), 1 CLASSIC; dev images, never saved */
+extern int menu_mip_debug;   /* #512 DEBUG > MIP TEST: 0 GAME (the release), 1 SHARP 0.50, 2 SHARPEST 0.25, 3 SOFT 1.00; dev images, never saved */
+#define MENU_MIP_DEBUG_STEPS 4
 extern int menu_carve_lum_pct, menu_carve_share_pct;
 #define MENU_NM_MULTI_DEFAULT 1   /* BEST 2 (her 2026-12-02: adaptive, default 2 passes, max 3; was BEST 4, her 2026-11-30): what the NORMAL MAPS row ON runs in every image, level.c torch_c_on; the debug row's start */
 #if PVR_FX_LIVE
@@ -621,7 +622,7 @@ extern const uint8_t video_shadow_soft[VIDEO_SHADOW_COUNT];
 static inline int video_res_locked(const video_t *v) { return v->crt_filter == VIDEO_CRT_GRAMPA; }   /* the RESOLUTION row greyed */
 static inline int video_res_effective(const video_t *v) { return video_res_locked(v) ? 0 : v->res_index; }   /* 0: 320x240 */
 static inline int video_aa_locked(const video_t *v) { return v->res_index == VIDEO_RES_WIDE || v->crt_filter == VIDEO_CRT_TV; }   /* the ANTI-ALIASING row greyed: 768x480, AERIALS */
-static inline int video_aa_on(const video_t *v) { return v->anti_aliasing == VIDEO_AA_2X && !video_aa_locked(v); }   /* the 2X a level starts with */
+static inline int video_aa_on(const video_t *v) { (void)v; return 0; }   /* ANTI-ALIASING 2X removed (her order 2026-12-05, fill-bound: GPU screen 89.1 ms at 640x480 AA 2X): never on, any save */
 #define VIDEO_REFLECTION_DISTANCE_COUNT 6
 #define VIDEO_REFLECTION_DISTANCE_DEFAULT 2   /* 12 wu: Balanced (v37, user 2026-10-22; 24 wu in v28-36, 9 wu in v25-27) */
 extern const float video_reflection_distance[VIDEO_REFLECTION_DISTANCE_COUNT];   /* world units: 6 7.2 12 16 24 32 (index 1 was 9 before the settings diet) */

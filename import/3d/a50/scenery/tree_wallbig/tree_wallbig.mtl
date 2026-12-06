@@ -1,0 +1,8 @@
+newmtl tree_wall_bark
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/tree_wall_bark_2702.png
+
+newmtl tree_wall_leaf
+Kd 0.8 0.8 0.8
+map_Kd ../../textures/tree_wall_leaf_2700.png
+
