@@ -327,6 +327,13 @@ def apply_cortana_scale(img):
 VEHICLE_TEXTURE_LIMIT = 512           # largest side of a vehicle shader_model base map (Xbox: 512; the per-model budget below halves it where needed)
 VEHICLE_TEXTURE_FLOOR = 64            # the budget loop never goes below this
 VQ_KMEANS_ITERS = 24                  # offline VQ codebook refinement; no runtime CPU work (was 10)
+# Small details one VQ codebook starves (F-AR-DOT-VQ, her order 2026-12-07): the 2x2 blocks inside each box (fractions of the map: x0, y0, x1, y1;
+# one block of margin, every mip level) count VQ_PROTECT_WEIGHT times in the codebook fit only, so they get entries of their own. Same side, same
+# bytes, 0 VRAM; the rest of the map loses a little (rifle at 256: dot colour error -32 %, the rest +2 %). The rifle's green dot came out grey-green at 256.
+VQ_PROTECT = {
+    "weapons\\assault rifle\\fp\\bitmaps\\assault rifle_fp": ((440 / 512, 404 / 512, 464 / 512, 420 / 512),),   # the green dot by the ammo display
+}
+VQ_PROTECT_WEIGHT = 64
 # HUD sheets kept resident in VRAM (level.c hud_keep_upload) whose art is big and soft enough for VQ: ~550 KB of ARGB4444 -> ~90 KB.
 # Thin lines, digits and outlines (counters, ammo alphas / outlines / icons) stay raw; the meters and crosshairs are flat pips.
 # Dreamcast VRAM adaptation (docs/HUD.md "VRAM"): 2x2 blocks soften the edges of these sheets slightly.
@@ -1252,9 +1259,10 @@ def kmeans(vecs, k=256, iters=10, seed=1, fixed=None):
     return centers, nearest(vecs, centers)
 
 
-def vq_encode(levels_px, fmt, fixed_px=None, iters=10):
+def vq_encode(levels_px, fmt, fixed_px=None, iters=10, protect=None):
     """levels_px: list of (h x w) uint16 arrays, largest first. Returns bytes (codebook + mip indices).
-    fixed_px: optional 16-bit pixel forced as codebook entry 0 (a flat 2x2 block of exactly that pixel)."""
+    fixed_px: optional 16-bit pixel forced as codebook entry 0 (a flat 2x2 block of exactly that pixel).
+    protect: optional boxes (VQ_PROTECT) whose blocks weigh VQ_PROTECT_WEIGHT in the fit; None keeps today's bytes."""
     blocks_per_level = []
     for lv in levels_px:
         s = lv.shape[0]
@@ -1267,7 +1275,19 @@ def vq_encode(levels_px, fmt, fixed_px=None, iters=10):
     all_blocks = np.concatenate([b.reshape(-1, 4) for b in blocks_per_level])
     vecs = unpack_vec(all_blocks, fmt).reshape(len(all_blocks), 16)
     fixed = None if fixed_px is None else unpack_vec(np.full(4, fixed_px, np.uint16), fmt).reshape(16)
-    centers, assign = kmeans(vecs, iters=iters, fixed=fixed)
+    if protect:
+        keep = []
+        for b in blocks_per_level:
+            by, bx = b.shape[:2]
+            for x0, y0, x1, y1 in protect:   # one block of margin: the filter blends the dot's edge into its neighbours
+                r0, r1 = max(0, int(y0 * by) - 1), min(by, -int(-y1 * by) + 1)
+                c0, c1 = max(0, int(x0 * bx) - 1), min(bx, -int(-x1 * bx) + 1)
+                keep.append(b[r0:r1, c0:c1].reshape(-1, 4))
+        dot = unpack_vec(np.concatenate(keep), fmt).reshape(-1, 16)
+        centers, _ = kmeans(np.concatenate([vecs] + [dot] * VQ_PROTECT_WEIGHT), iters=iters, fixed=fixed)
+        assign = nearest(vecs, centers)   # the real blocks only: the weighted copies shape the codebook, never the indices
+    else:
+        centers, assign = kmeans(vecs, iters=iters, fixed=fixed)
     # codebook entries: re-quantise the cluster mean back to the nearest member pixel format by rounding
     cb = np.zeros((256, 4), np.uint16)
     for i, c in enumerate(centers):
@@ -2016,7 +2036,11 @@ def convert_tag(m, tag, cc=None, twin=None, legacy=False):
         elif use_vq:
             iters_ = VEHICLE_KMEANS_ITERS if veh else VQ_KMEANS_ITERS
             blob = None
-            if DITHER_BAKE and not dither_excluded(tag.path) and cat in DITHER_CATS and fmt == FMT_565 and a.min() >= 250 and not veh and grey_px is None and (height in (0, None) or height == side) and bi == 0 and not cc and tag.index not in REFLECT and tag.index not in WEAR and tag.index not in TINT:
+            protect = VQ_PROTECT.get(tag.path.lower()) if bi == 0 else None
+            if protect:
+                blob = vq_encode(px, fmt, grey_px, iters_, protect)   # no dither: its noise would spend the dot's entries again
+                sub["vq_protect"] = len(protect)
+            elif DITHER_BAKE and not dither_excluded(tag.path) and cat in DITHER_CATS and fmt == FMT_565 and a.min() >= 250 and not veh and grey_px is None and (height in (0, None) or height == side) and bi == 0 and not cc and tag.index not in REFLECT and tag.index not in WEAR and tag.index not in TINT:
                 blob, dither_name = dither_vq_choice(levels, px, fmt, grey_px, iters_)   # opaque smooth RGB565 only: alpha is not touched (see DITHER BAKE)
                 if blob is not None:
                     sub["dither"] = dither_name
