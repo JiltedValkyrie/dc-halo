@@ -599,6 +599,7 @@ void hud_game_reset(void) {
 }
 
 /* ---- messages (hud_messaging.c:1378) ---- */
+static void trim_press_word(dc_run_t *prev);   /* #516: defined below, used by the help line first */
 static void to_ascii(const uint16_t *s, int n, char *out, int cap) {
     int k = 0;
     for (int i = 0; i < n && k < cap - 1; i++) {
